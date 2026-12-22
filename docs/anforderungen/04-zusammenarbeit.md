@@ -290,9 +290,9 @@
 - **Seit:** 4.27.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Versehentlich Gelöschtes lässt sich einzeln zurückholen, auch später, von anderen Personen und ohne das ganze Board auf eine frühere Version zu setzen.
 - **Akzeptanzkriterien:**
-  - Im Aktivitätsverlauf steht an gelöschten Elementen der Knopf „Wiederherstellen“, für alle, die das Board bearbeiten dürfen, auch Gäste mit diesem Recht. Das Element kommt mit Inhalt, Autor und Reaktionen an seine alte Stelle zurück, und die Ansicht springt dorthin.
+  - Im Aktivitätsverlauf steht an gelöschten Elementen der Knopf „Wiederherstellen“, für alle, die das Board bearbeiten dürfen. Das Element kommt mit Inhalt, Autor und Reaktionen an seine alte Stelle zurück, und die Ansicht springt dorthin.
   - Verbindungen, die nur mit dem Element gelöscht wurden, kommen mit, sobald beide Enden wieder da sind.
   - Kommentare kann nur zurückholen, wer sie gelöscht hat, oder der Besitzer; Inhalte verborgener Bereiche nur, wer sie sehen darf. Private Elemente werden nicht aufbewahrt. Anonyme Beiträge bleiben anonym, die Notiz eines Gastes bleibt seine.
   - Es gelten die Regeln fürs Bearbeiten: kein Wiederherstellen auf archivierten Boards, bei gesperrtem Bearbeiten oder in einen verborgenen Bereich hinein.
-  - Aufbewahrt wird so lange wie im Papierkorb (REQ-BOARD-009), höchstens 500 Elemente und 50 MB je Board; die ältesten entfallen zuerst. Dateianhänge und Kommentarbilder bleiben so lange erhalten. Kopien eines Boards enthalten Gelöschtes nicht.
+  - Aufbewahrt wird so lange wie im Papierkorb (REQ-BOARD-009), höchstens 500 Elemente und 50 MB je Board; Freihandstriche entfallen zuerst, dann das Älteste. Leere neue Texte und Mindmap-Knoten werden nicht aufbewahrt. Dateianhänge und Kommentarbilder bleiben so lange erhalten. Kopien eines Boards enthalten Gelöschtes nicht.
   - Der Verlauf vermerkt „hat wiederhergestellt“. Vor 4.27.0 Gelöschtes und durch das Wiederherstellen einer Version Ersetztes ist nicht aufbewahrt.

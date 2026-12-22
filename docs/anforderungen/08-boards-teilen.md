@@ -247,3 +247,4 @@
   - Durchsucht werden eigene und geteilte Boards, Team-Boards und schon besuchte Boards mit Link-Freigabe, auch archivierte; nicht der Papierkorb und nicht Boards hinter einem noch nicht eingegebenen Kennwort. Die Administration findet hier nichts aus fremden Boards.
   - Private Elemente anderer und verborgene Bereiche erscheinen nicht, auch nicht in der Zahl der Treffer. Autoren werden nicht genannt.
   - Höchstens 30 Boards, zuletzt bearbeitete zuerst; gibt es mehr, steht das dabei. Gäste haben keine Übersicht und keine Suche.
+  - Nach dem Update auf 4.27.0 trägt der Server den Suchtext vorhandener Elemente im Hintergrund nach, ohne den Start zu verzögern.

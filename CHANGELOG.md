@@ -13,7 +13,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 ### Geändert
 - Die Aufbewahrungsfrist des Papierkorbs (Administration, Standard 30 Tage) gilt auch für gelöschte Elemente.
-- Beim ersten Start nach dem Update berechnet die Datenbank den Suchtext aller vorhandenen Elemente. Bei großen Installationen kann das einige Minuten dauern.
+- Nach dem Update trägt der Server den Suchtext vorhandener Elemente im Hintergrund nach. Bis dahin findet die Suche in Board-Inhalten noch nicht alles; das Protokoll meldet, wenn es fertig ist.
 
 ## [4.26.0] – 2026-12-22
 

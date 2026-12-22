@@ -1444,6 +1444,21 @@ async function contentSearch(people, ids) {
   check(mine?.total === 4, 'Suche: eigene private Notiz fehlt');
   v = await seen(viewer, 'zwergspitzmaus');
   check(v?.total === 2 && !JSON.stringify(v).includes('privat'), 'Suche: fremde private Notiz');
+  // Nie geöffnetes Board mit verborgenem Bereich: samt Verbindung hinein, Kommentar am verborgenen Element und Verbindung zu diesem Kommentar
+  const closed = await ownBoard(owner, 'Ungeöffnet', [
+    { id: 'u1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Haselmaus offen', z: 1 },
+    { id: 'u2', type: 'frame', x: 2000, y: 0, w: 500, h: 500, title: 'Bereich', concealed: true, z: 2 },
+    { id: 'u3', type: 'sticky', x: 2100, y: 100, w: 100, h: 100, text: 'Haselmaus verborgen', z: 3 },
+    { id: 'u4', type: 'connector', from: { id: 'u1' }, to: { id: 'u3' }, label: 'Haselmaus Linie', z: 4 },
+    { id: 'u5', type: 'comment', x: 0, y: 900, anchor: { id: 'u3', dx: 0, dy: 0 }, thread: [{ author: 'x', text: 'Haselmaus Kommentar', ts: 1 }], z: 5 },
+    { id: 'u6', type: 'connector', from: { id: 'u1' }, to: { id: 'u5' }, label: 'Haselmaus Umweg', z: 6 },
+  ]);
+  await owner.json('POST', `${closed.url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
+  const inClosed = async (p) => (await find(p, 'haselmaus')).boards.find((b) => b.id === closed.id);
+  const everything = await inClosed(owner), little = await inClosed(viewer);
+  check(everything?.total === 5, `Suche: Gegenprobe im ungeöffneten Board → ${JSON.stringify(everything)}`);
+  check(little?.total === 1 && little.items[0].id === 'u1', `Suche: Verborgenes aus ungeöffnetem Board → ${JSON.stringify(little)}`);
+  await owner.json('DELETE', closed.url);
   // Gelöschtes ist sofort weg
   await send([{ op: 'privateMode', active: false }, { op: 'delete', id: 's1' }]);
   check(!(await seen(viewer, 'käfer')), 'Suche: Gelöschtes gefunden');
@@ -1516,6 +1531,15 @@ async function restoreDeleted(people) {
   check((await restore(owner, 'da')).status === 200, 'Wiederherstellen: anonyme Notiz');
   now = await els();
   check(now.da?.anon && now.da.author === undefined, 'Wiederherstellen: anonyme Notiz bekommt einen Namen');
+
+  // Sperre der Moderation bleibt, auch wenn jemand ohne dieses Recht zurückholt
+  await asOwner([{ op: 'upsert', el: note('dm', 1200, { modLock: true }) }]);
+  await asOwner([{ op: 'delete', id: 'dm' }]);
+  check((await restore(editor, 'dm')).status === 200 && (await els()).dm?.modLock === true, 'Wiederherstellen: Sperre der Moderation verloren');
+  // Leer Verworfenes wird nicht aufbewahrt
+  await asOwner([{ op: 'upsert', el: { id: 'dl', type: 'text', x: 0, y: 700, w: 100, h: 30, text: '', z: 9 } }]);
+  await asOwner([{ op: 'delete', id: 'dl' }]);
+  check((await restore(owner, 'dl')).status === 404, 'Wiederherstellen: leerer Text aufbewahrt');
 
   // Bearbeitungssperre der Moderation
   await asOwner([{ op: 'delete', id: 'd1' }, { op: 'moderation', active: true, editLock: true }]);

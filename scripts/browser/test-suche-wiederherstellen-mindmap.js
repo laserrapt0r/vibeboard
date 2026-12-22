@@ -94,6 +94,9 @@ const get = async (p, id) => (await all(p)).find((e) => e.id === id);
     return { x: r.left + v.x + (e.x + e.w / 2) * v.z, y: r.top + v.y + (e.y + e.h / 2) * v.z };
   }, eid);
   const drag = async (from, to, { key, check } = {}) => {
+    // Die Leiste an der bisherigen Auswahl könnte den Knoten verdecken
+    await core(A, (c) => c.setSelection([]));
+    await wait(150);
     const s = await at(A, from), t = await at(A, to);
     await A.mouse.move(s.x, s.y);
     await A.mouse.down();
@@ -135,7 +138,13 @@ const get = async (p, id) => (await all(p)).find((e) => e.id === id);
   await core(A, (c) => c.toggleFold(['l'], true));
   await wait(200);
   await drag('r2', 'l');
-  ok((await parentOf(A, 'r2')) === 'l' && !(await get(A, 'l')).collapsed, 'Eingeklapptes Ziel klappt auf');
+  ok((await parentOf(A, 'r2')) === 'l' && !(await get(A, 'l')).collapsed, 'Eingeklapptes Ziel klappt auf', [await parentOf(A, 'r2'), await get(A, 'l'), await get(A, 'r2')]);
+  await core(A, (c) => c.undo());
+  await wait(200);
+  // Gesperrter Unterknoten bleibt liegen
+  await core(A, (c) => c.act(() => c.updateEl('l1', { locked: true })));
+  await drag('l', 'r');
+  ok((await parentOf(A, 'l')) === 'r' && (await get(A, 'l1')).x === -700, 'Gesperrter Unterknoten bleibt liegen', await get(A, 'l1'));
   // Hauptthema an einen Knoten einer anderen Mindmap
   await core(A, (c) => c.act(() => {
     c.setEl(c.makeElement('shape', 0, 0, { id: 'z', x: 200, y: 300, w: 220, h: 64, mind: true, shape: 'roundrect', text: 'Zweites Thema' }));

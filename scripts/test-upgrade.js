@@ -141,7 +141,10 @@ const SEEDS = {
   },
   24: async (c) => {
     await c.query(`INSERT INTO deleted_elements (board_id, id, type, data, deleted_by) VALUES ('b1', 'weg1', 'sticky', '{"id":"weg1","type":"sticky","text":"Gelöscht"}', 1)`);
-    // Die Suchspalte füllt sich für vorhandene Elemente und verträgt unerwartete Formen
+    // Vorhandene Elemente warten auf das Nachtragen, neue füllen sich selbst; unerwartete Formen stören nicht
+    const open = (await c.query(`SELECT count(*)::int AS n FROM elements WHERE covers IS NULL`)).rows[0].n;
+    if (!open) throw new Error('Suchspalte: vorhandene Elemente gelten schon als nachgetragen');
+    await require('../lib/search').backfill(c, 0);
     await c.query(`INSERT INTO elements (board_id, id, data) VALUES
       ('b1', 's1', '{"id":"s1","type":"table","cells":[["Äpfel \\"rot\\"",3],"x",null]}'), ('b1', 's2', '{"id":"s2","type":"comment","text":{"a":1},"thread":[{"text":"HALLO Welt"},7]}'), ('b1', 's3', '[1]')`);
     const found = (await c.query(`SELECT string_agg(id, ',' ORDER BY id) AS ids FROM elements WHERE search LIKE '%äpfel "rot"%' OR search LIKE '%hallo%'`)).rows[0].ids;

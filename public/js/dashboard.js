@@ -905,6 +905,12 @@ document.getElementById('dash-search').addEventListener('input', () => {
   render();
   searchContents();
 });
+// Beim Zurückblättern stellt der Browser das Suchwort wieder her, ohne ein Ereignis am Feld auszulösen
+window.addEventListener('pageshow', () => setTimeout(() => {
+  if (!searchValue()) return;
+  render();
+  searchContents();
+}));
 document.getElementById('dash-tpl-toggle').addEventListener('click', () => {
   tplCollapsed = !tplCollapsed;
   savePref('dashTplCollapsed', tplCollapsed);

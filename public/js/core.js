@@ -2587,8 +2587,10 @@ export function mindAttach(id, targetId, origs = []) {
   const before = new Map(origs.map((o) => [o.id, o]));
   const at = (nodeId) => before.get(nodeId) || getEl(nodeId);
   const node = at(id);
-  const branch = getEl(id) ? mindBranch(getEl(id)) : [];
-  if (!target || !branch.length || branch.some((n) => n.id === targetId)) return false;
+  if (!target || !getEl(id) || mindBranch(getEl(id)).some((n) => n.id === targetId)) return false;
+  // Wie beim Ziehen: Gesperrte Knoten bleiben samt ihren Unterknoten liegen
+  const moving = followersOf([id]);
+  const branch = [getEl(id), ...mindBranch(getEl(id)).filter((n) => moving.has(n.id))];
   const oldParent = mindParent(getEl(id)), up = mindParent(target);
   const oldLink = mindLink(id);
   const mid = (el) => el.x + el.w / 2;
@@ -2605,7 +2607,7 @@ export function mindAttach(id, targetId, origs = []) {
   const groups = { keep: [], flip: [] };
   const taken = new Set([id]);
   for (const k of mindChildren(getEl(id))) {
-    const part = mindBranch(k).filter((n) => !taken.has(n.id));
+    const part = mindBranch(k).filter((n) => moving.has(n.id) && !taken.has(n.id));
     part.forEach((n) => taken.add(n.id));
     groups[(mid(at(k.id)) - mid(node)) * dir < 0 ? 'flip' : 'keep'].push(...part.map((n) => at(n.id)));
   }
@@ -2631,9 +2633,7 @@ export function mindAttach(id, targetId, origs = []) {
       setEl(open);
     }
     for (const n of branch) {
-      const cur = getEl(n.id);
-      if (isLocked(cur)) continue;
-      setEl(paint({ ...cur, ...place.get(n.id) }));
+      setEl(paint({ ...getEl(n.id), ...place.get(n.id) }));
     }
     const ids = new Set(branch.map((n) => n.id));
     for (const c of [...app.els.values()]) {
@@ -3040,7 +3040,10 @@ function onDown(e) {
     drag = { mode: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), z: app.view.z, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, vx: app.view.x, vy: app.view.y };
     draftRect = null;
     marquee = null;
+    mindDrop = null;
+    guides = [];
     layerDraft.innerHTML = '';
+    scheduleRender(true);
     return;
   }
   if (app.editing) finishEdit();
@@ -4061,7 +4064,7 @@ function onUp(e) {
   mindDrop = null;
   switch (d.mode) {
     case 'move':
-      if (d.moved && attachTo && e.type === 'pointerup' && mindAttach(d.mind.id, attachTo, d.origs)) scheduleRender(true);
+      if (d.moved && attachTo && e.type === 'pointerup' && !e.ctrlKey && !e.metaKey && mindAttach(d.mind.id, attachTo, d.origs)) scheduleRender(true);
       else if (d.moved) {
         applyColumnStatus(d.fromColumns);
         reanchorMoved(d.origs);
