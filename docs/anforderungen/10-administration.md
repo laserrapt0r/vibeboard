@@ -123,6 +123,7 @@
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Die Administration verwaltet Verbindungen zu Jira und Azure DevOps mit Test. Tokens werden nie ausgeliefert.
+  - Geändert in 4.28.1: Die Seite listet alle verknüpften Boards mit Abfrage und Projekt. Ruhende Verknüpfungen lassen sich freigeben, alle lösen.
 
 ### REQ-ADMIN-014 Eigene Formenpakete
 - **Seit:** 4.19.0 · **Priorität:** Soll · **Status:** umgesetzt

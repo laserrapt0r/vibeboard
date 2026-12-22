@@ -9,7 +9,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 Ergebnis einer Sicherheitsprüfung der gesamten Anwendung. Ein Update wird empfohlen.
 
 ### Sicherheit
-- **Jira und Azure DevOps:** Welche Tickets auf ein Board kommen, legt nur noch die Administration fest. Bisher konnte jede Person mit Bearbeiten-Recht auf einem Board eine eigene Abfrage hinterlegen und so alles lesen und ändern, was der Zugang der Verbindung erlaubt. Bestehende Verknüpfungen laufen weiter; bitte prüfen, ob sie gewollt sind.
+- **Jira und Azure DevOps:** Welche Tickets auf ein Board kommen, legt nur noch die Administration fest. Bisher konnte jede Person mit Bearbeiten-Recht auf einem Board eine eigene Abfrage hinterlegen und so alles lesen und ändern, was der Zugang der Verbindung erlaubt. Verknüpfungen, die nicht von der Administration stammen, ruhen nach dem Update, bis sie unter „Administration → Anbindungen“ freigegeben werden (Migration 26). Dort stehen jetzt alle verknüpften Boards.
 - **Konten:** E-Mail-Adresse ändern und Zwei-Faktor-Anmeldung einrichten verlangen das Kennwort oder eine frische Anmeldung. Die Bestätigung einer Registrierung verlangt das dabei gewählte Kennwort. Neue Adresse oder neues Kennwort entwerten offene Links, und die bisherige Adresse wird schon beim Antrag benachrichtigt.
 - **SCIM:** Übernimmt der Abgleich ein unbestätigtes Konto, gelten dessen Kennwort und Sitzungen nicht weiter.
 - **Private Beiträge:** Eine Version mit privaten Beiträgen anderer stellt nur der Besitzer wieder her. Nach dem Aufdecken ist zwischendurch Gelöschtes nicht mehr abrufbar.
@@ -19,7 +19,7 @@ Ergebnis einer Sicherheitsprüfung der gesamten Anwendung. Ein Update wird empfo
 - Elemente aus Dateien und Zwischenablage prüft der Browser vor dem Zeichnen. Interne Netzadressen sieht nur noch die Administration.
 
 ### Geändert
-- Fehlversuche bei der Anmeldung zählen je Konto und Adresse. Fremde Fehlversuche sperren ein Konto damit nicht mehr sofort.
+- Fehlversuche bei der Anmeldung zählen je Konto und Adresse, bei IPv6 je Netz (/64). Fremde Fehlversuche sperren ein Konto damit nicht mehr sofort.
 - `docker-compose.yml` kennt eine optionale Obergrenze für den Arbeitsspeicher (`APP_MEMORY_LIMIT`).
 
 ## [4.28.0] – 2026-12-22

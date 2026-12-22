@@ -44,7 +44,7 @@
   - Deaktivierte, unbestätigte und noch nicht freigeschaltete Konten erhalten eine passende Meldung (erst nach korrektem Kennwort).
   - Nach der Anmeldung wird zur ursprünglich aufgerufenen Seite weitergeleitet – nur innerhalb der Anwendung.
   - Geändert in 4.15.0: Bei der Anmeldung zählen nur Fehlversuche: 10 je Konto in 15 Minuten, 30 je Adresse in 10 Minuten; beim zweiten Faktor ebenso. Viele Personen hinter einer Adresse sperren sich damit nicht aus.
-  - Geändert in 4.28.1: Fehlversuche zählen je Konto und Adresse (10 in 15 Minuten) und je Konto insgesamt (60 in 15 Minuten). Fremde Fehlversuche sperren damit niemanden sofort aus.
+  - Geändert in 4.28.1: Fehlversuche zählen je Konto und Adresse (10 in 15 Minuten) und je Konto insgesamt (60 in 15 Minuten). IPv6-Adressen eines /64-Netzes zählen als eine. Fremde Fehlversuche sperren damit niemanden sofort aus.
 
 ### REQ-AUTH-006 Zwei-Faktor-Anmeldung (TOTP)
 - **Seit:** 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt

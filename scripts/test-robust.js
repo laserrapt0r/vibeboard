@@ -139,6 +139,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const part of ['“ hat ', ' „', ': ', '. ']) i18n.tr(part.repeat(200000), 'en');
   assert.ok(Date.now() - t0 < 3000, `Übersetzen langer Texte dauert ${Date.now() - t0} ms`);
 
+  // Versuche zählen: IPv6 je Netz, sonst je Adresse
+  const { limitIp } = require('../lib/http');
+  const from = (ip) => limitIp({ socket: { remoteAddress: ip }, headers: {} });
+  for (const [ip, want] of [['203.0.113.7', '203.0.113.7'], ['::ffff:203.0.113.7', '203.0.113.7'], ['2001:db8:1:2:3:4:5:6', '2001:db8:1:2::/64'], ['2001:DB8:1:2::9', '2001:db8:1:2::/64'], ['2001:db8::1', '2001:db8:0:0::/64'], ['::1', '0:0:0:0::/64']]) assert.strictEqual(from(ip), want);
+
   // Tippverlauf nach dem Aufdecken: Zwischentext ist weg, eine wiederholte Eingabe zählt nicht doppelt
   const { TextLog } = require('../lib/text-log');
   const tl = new TextLog(0);

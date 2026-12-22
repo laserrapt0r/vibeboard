@@ -79,7 +79,7 @@
   - Treffer werden zu Karten. Titel, Beschreibung, Status, Fälligkeit, Priorität und Schlagwörter gehen in beide Richtungen, zuständige Personen nur vom Ticket zur Karte.
   - Ändern sich Karte und Ticket gleichzeitig, gewinnt das Ticket; der Abgleich meldet die Anzahl. Statuswechsel laufen in Jira über erlaubte Übergänge, nicht erreichbare Status werden gemeldet.
   - Karten lassen sich als Ticket anlegen. Kopien sind nicht verbunden. Solange ein Ticket zur Abfrage passt, kehrt eine gelöschte Karte zurück.
-  - Geändert in 4.28.1: Verbinden sowie Abfrage und Projekt ändern darf nur die Administration, mit Bearbeiten-Recht auf dem Board. Alle anderen mit Bearbeiten-Recht gleichen ab, legen Tickets im hinterlegten Projekt an und lösen die Verbindung. Welche weiteren Verbindungen es gibt, erfahren sie nicht. Bestehende Verknüpfungen laufen weiter.
+  - Geändert in 4.28.1: Verbinden sowie Abfrage und Projekt ändern darf nur die Administration, mit Bearbeiten-Recht auf dem Board. Alle anderen mit Bearbeiten-Recht gleichen ab, legen Tickets im hinterlegten Projekt an und lösen die Verbindung. Abfrage, Projekt und weitere Verbindungen erfahren sie nicht. Verknüpfungen, die nicht von der Administration stammen, ruhen nach dem Update bis zur Freigabe.
 
 ### REQ-PROJ-009 Abhängigkeiten zwischen Karten
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt

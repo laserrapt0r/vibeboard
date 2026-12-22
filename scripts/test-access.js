@@ -1695,8 +1695,17 @@ async function boardSecurity(people, ids) {
     check(t.canLink === false && !t.connections.length && !t.link, `Tickets: ${p.name} sieht Verbindungen`);
   }
   await admin.json('PUT', `${url}/tracker`, link);
-  check((await editor.json('GET', `${url}/tracker`)).link?.project === 'GEHEIM', 'Tickets: Gegenprobe, Administration verbindet');
-  check((await editor.call('PUT', `${url}/tracker`, { ...link, query: 'project = ALLES' })).status === 403 && (await owner.json('GET', `${url}/tracker`)).link.query === link.query, 'Tickets: Abfrage geändert');
+  const shown = await editor.json('GET', `${url}/tracker`);
+  check(shown.link?.approved && !JSON.stringify(shown).includes('GEHEIM'), 'Tickets: Bearbeiten sieht Abfrage oder Projekt');
+  const linkOf = async () => (await admin.json('GET', '/api/admin/trackers')).links.find((l) => l.boardId === id);
+  check((await linkOf())?.query === link.query, 'Tickets: Gegenprobe, Administration verbindet');
+  check((await editor.call('PUT', `${url}/tracker`, { ...link, query: 'project = ALLES' })).status === 403 && (await linkOf()).query === link.query, 'Tickets: Abfrage geändert');
+  // Verknüpfungen aus älteren Versionen ruhen bis zur Freigabe
+  await require('../lib/db').query('UPDATE board_trackers SET approved = false WHERE board_id = $1', [id]);
+  check((await editor.call('POST', `${url}/tracker/sync`)).status === 403, 'Tickets: ruhende Verknüpfung gleicht ab');
+  check((await editor.call('POST', `/api/admin/tracker-links/${id}/approve`)).status === 403 && !(await linkOf()).approved, 'Tickets: Freigabe ohne Administration');
+  await admin.json('POST', `/api/admin/tracker-links/${id}/approve`);
+  check((await editor.call('POST', `${url}/tracker/sync`)).status === 424, 'Tickets: Gegenprobe, freigegeben erreicht der Abgleich den Dienst');
   check((await editor.call('DELETE', `${url}/tracker`)).status === 200, 'Tickets: Bearbeiten löst die Verbindung nicht');
 
   const oc = await pollClient(owner, url), ec = await pollClient(editor, url), vc = await pollClient(viewer, url);
