@@ -1,6 +1,7 @@
 // Projektarbeit: Aufgaben-Übersicht, Versionsverlauf, Import von Karten aus CSV, Direktlinks auf Elemente
 import { T, LOCALE } from './i18n.js';
 import { h, ICONS, toast, modal, api, initials, relTime, confirmDialog, promptDialog, throttle, uid } from './util.js';
+import { parseCsv, decodeText } from './csv.js';
 import { app, getEl, bounds, fitTo, setSelection } from './core.js';
 import { currentSidePanel, renderSidePanel, toggleSidePanel, placeElements } from './ui.js';
 
@@ -196,31 +197,6 @@ const FIELDS = {
   tags: ['labels', 'label', 'étiquettes', 'etiquetas', 'tags', 'schlagwörter', 'stichwörter'],
 };
 
-export function parseCsv(text) {
-  const firstLine = text.split(/\r?\n/, 1)[0] || '';
-  const count = (ch) => firstLine.split(ch).length - 1;
-  const delim = [['\t', count('\t')], [';', count(';')], [',', count(',')]].sort((a, b) => b[1] - a[1])[0][0];
-  const rows = [];
-  let row = [], cell = '', q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false;
-      else cell += c;
-    } else if (c === '"' && !cell) q = true;
-    else if (c === delim) { row.push(cell); cell = ''; } else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell);
-      if (row.some((x) => x.trim())) rows.push(row);
-      row = [];
-      cell = '';
-    } else cell += c;
-  }
-  row.push(cell);
-  if (row.some((x) => x.trim())) rows.push(row);
-  return rows.map((r) => r.map((x) => x.trim()));
-}
-
 export function normPriority(v) {
   const s = String(v || '').toLowerCase().trim();
   // Wörter zuerst, Ziffern nur als eigenständige Stufe (P1, Prio 2 …)
@@ -334,7 +310,7 @@ app.on('openCsvImport', () => {
   };
   ta.addEventListener('input', update);
   file.addEventListener('change', async () => {
-    if (file.files[0]) ta.value = await file.files[0].text();
+    if (file.files[0]) ta.value = decodeText(new Uint8Array(await file.files[0].arrayBuffer()));
     update();
   });
   const form = h('form', { class: 'form', onsubmit: (e) => {

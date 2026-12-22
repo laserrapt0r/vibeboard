@@ -1,7 +1,7 @@
 // Benutzeroberfläche des Board-Editors
 import { T, LOCALE, guestName } from './i18n.js';
 import {
-  h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName,
+  h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
 import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText } from './render.js';
@@ -26,7 +26,7 @@ import { holdContextMenu, dropGesture,
   app, $, stage, getEl, bounds, setTool, saveToolOpts, selectedEls, selectionBounds, act, begin, commit, setEl, updateEl, deleteEls,
   canEdit, undo, redo, canUndo, canRedo, zoomBy, zoomAt, fitAll, fitTo, toScreen, visibleRect, viewCenter, applyView, startEdit,
   duplicateEls, collectForCopy, bringToFront, sendToBack, stepLayer, groupSel, ungroupSel, toggleLock, alignSel, distributeSel, spotForNewFrame,
-  arrangeGrid, clusterByColor, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
+  arrangeGrid, clusterNotes, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
   saveSettings, toWorld, scheduleRender, autoHeight, animateView, lastPointer, frameChildren,
   matchSize, packSel, snapSelToGrid, copySize, pasteSize, hasCopiedSize, setGeometry, gridSize,
   tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
@@ -34,7 +34,7 @@ import { holdContextMenu, dropGesture,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
   rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, canHideSlide, setSlideOff,
 } from './core.js';
-import { boardCsv, tableCsv, plainText } from './text-export.js';
+import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
 import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
 
 /* ================================================================== */
@@ -202,11 +202,15 @@ function hasFlyout(id) {
   return ['sticky', 'shape', 'connector', 'pen', 'highlighter', 'emoji', 'code'].includes(id);
 }
 
+export const signIcon = (c) => `<svg class="sign" viewBox="0 0 20 24" aria-hidden="true">${colorSign(c, contrastText(c))}</svg>`;
+
 function swatchGrid(colors, current, onPick, cls = '') {
   return h('div', { class: 'swatches ' + cls }, colors.map((c) => h('button', {
     class: 'swatch' + (c === current ? ' active' : '') + (c === 'transparent' ? ' transparent' : ''),
     style: { background: c === 'transparent' ? '' : c },
     title: colorName(c), 'aria-label': colorName(c), 'data-color': c,
+    // Zugleich die Legende der Zeichen auf den Notizen
+    html: colors === STICKY_COLORS && app.settings.colorSigns ? signIcon(c) : '',
     onclick: () => onPick(c),
   })));
 }
@@ -713,7 +717,11 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     free && sel.length > 1 ? alignItem() : null,
     turnable ? { label: T('Um 90° drehen'), icon: 'rotate', onClick: () => rotateSel(90) } : null,
     turnable && sel.some((e) => rotOf(e)) ? { label: T('Drehung zurücksetzen'), icon: 'rotate', onClick: () => rotateSel(0, { reset: true }) } : null,
-    free && types.has('sticky') && sel.length > 1 ? { label: T('Nach Farbe clustern'), icon: 'cluster', onClick: clusterByColor } : null,
+    free && types.has('sticky') && sel.length > 1 ? { label: T('Notizen gruppieren'), icon: 'cluster', items: () => [
+      { label: T('Nach Farbe'), icon: 'cluster', onClick: () => clusterNotes('color') },
+      { label: T('Nach Schlagwort'), icon: 'tag', onClick: () => clusterNotes('tag') },
+      { label: T('Nach Autor'), icon: 'users', onClick: () => clusterNotes('author') },
+    ] } : null,
     ...group('arrange'),
     { label: T('Auswahl einpassen'), icon: 'fit', hint: T('Umschalt+2'), onClick: () => fitTo(selectionBounds(), { maxZ: 2 }) },
     { header: T('Format') },
@@ -1624,7 +1632,7 @@ async function exportPng(selection = false) {
     const els = selection ? collectForCopy([...app.sel]) : [...app.els.values()];
     if (!els.length) return toast(T('Nichts zu exportieren'));
     toast(T('PNG wird erstellt …'));
-    const url = await pngDataUrl(els, { scale: 2, background: '#ffffff' });
+    const url = await pngDataUrl(els, { scale: 2, background: '#ffffff', look: exportLook() });
     download(safeName(app.name) + '.png', url);
     toast(T('PNG exportiert'));
   } catch (e) {
@@ -1637,7 +1645,7 @@ async function exportSvg() {
     const els = [...app.els.values()];
     if (!els.length) return toast(T('Nichts zu exportieren'));
     await iconsFor(els);
-    download(safeName(app.name) + '.svg', new Blob([svgString(els)], { type: 'image/svg+xml' }));
+    download(safeName(app.name) + '.svg', new Blob([svgString(els, { look: exportLook() })], { type: 'image/svg+xml' }));
     toast(T('SVG exportiert'));
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
@@ -1656,8 +1664,11 @@ function exportJson() {
   }
 }
 
+// Bilddateien und Druck sehen aus wie die eigene Ansicht
+const exportLook = () => ({ lineJumps: !!app.settings.lineJumps, colorSigns: !!app.settings.colorSigns });
+
 // Dateien verlassen die Anwendung: Privates und verborgene Bereiche bleiben außen vor
-function exportable() {
+export function exportable() {
   const hidden = globalThis.ConcealOps ? globalThis.ConcealOps.concealedIds([...app.els.values()]) : new Set();
   // Eingeklappte Mindmap-Äste fehlen wie auf dem Board
   const open = (e) => !e.hidden && !e.priv && !hidden.has(e.id) && !isFolded(e.id);
@@ -1683,13 +1694,14 @@ const ALL_OFF = T('Alle Folien sind ausgeblendet. Einblenden lassen sie sich im 
 
 // Je Frame eine Seite, ohne Frames das ganze Board. Bilder außerhalb der Seite kosten nur Speicher. Alles andere bleibt, Verbindungen brauchen ihre Ziele.
 function pdfPages({ all, slides }) {
+  const look = exportLook();
   const onPage = (b) => all.filter((e) => e.type !== 'image' || rectsIntersect(bounds(e), b));
   return slides.length
     ? slides.map((f, i) => {
       const b = { x: f.x, y: f.y, w: f.w, h: f.h };
-      return { bounds: b, padding: 0, elements: onPage(b), title: f.title || T`Folie ${i + 1}` };
+      return { bounds: b, padding: 0, look, elements: onPage(b), title: f.title || T`Folie ${i + 1}` };
     })
-    : [{ padding: 40, elements: all, title: app.name }];
+    : [{ padding: 40, look, elements: all, title: app.name }];
 }
 
 async function exportPdf() {
@@ -1744,7 +1756,7 @@ async function copyAsImage() {
   if (!navigator.clipboard?.write || !globalThis.ClipboardItem) return toast(T('Dieser Browser kann hier keine Bilder kopieren.'), 7000, asFile);
   let failed = null;
   // Der Browser bekommt das Bild als Versprechen: Safari und Firefox erlauben das Kopieren nur unmittelbar nach dem Klick
-  const image = pngBlob(els, { scale: 2, background: '#ffffff' }).catch((e) => {
+  const image = pngBlob(els, { scale: 2, background: '#ffffff', look: exportLook() }).catch((e) => {
     failed = e;
     throw e;
   });
@@ -1920,6 +1932,7 @@ export const exportItems = () => (!app.canCopy ? [] : [
 export const importItems = () => (app.viewOnly ? [] : [
   { header: T('Importieren') },
   { label: T('Inhalte aus Datei importieren (JSON, draw.io, PowerPoint) …'), icon: 'upload', onClick: () => importInput.click() },
+  { label: T('Tabelle aus Datei (Excel, OpenDocument, CSV) …'), icon: 'table', onClick: () => app.emit('importTable') },
   { label: T('Karten aus CSV / Jira-Export …'), icon: 'card', onClick: () => app.emit('openCsvImport') },
   app.guest ? null : { label: T('Jira / Azure DevOps verbinden …'), icon: 'link', onClick: () => app.emit('openTracker') },
   { label: T('Diagramm aus Text (Mermaid) …'), icon: 'diagram', onClick: () => app.emit('openDiagramText') },
@@ -2053,6 +2066,8 @@ function settingsItems(reopen) {
     t('grid', T('Raster anzeigen')),
     t('dark', T('Dunkles Design')),
     t('showAuthor', T('Autor auf Notizen')),
+    t('colorSigns', T('Farbzeichen auf Notizen (Unterscheiden ohne Farbe)')),
+    t('lineJumps', T('Linienbrücken an Kreuzungen')),
     t('hideResolved', T('Erledigte Kommentare ausblenden')),
     t('hideCursors', T('Mauszeiger anderer ausblenden')),
     { header: T('Bearbeitung') },
@@ -2123,8 +2138,9 @@ const TYPE_NAMES = {
   frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), mindmap: T('Mindmap-Knoten'),
 };
 export const elementLabel = (el) => TYPE_NAMES[el.type] || T('Element');
-export const describeEl = (el) => {
-  const text = (el.title || textOf(el) || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+export const describeEl = (el, max = 120) => {
+  const full = (el.title || textOf(el) || '').trim().replace(/\s+/g, ' ');
+  const text = full.length > max ? full.slice(0, max) + '…' : full;
   // Bilder: Die Beschreibung ist ihr Inhalt. Fehlt sie, sagt die Liste das, damit sie sich nachtragen lässt.
   const alt = el.type === 'image' || el.type === 'file' ? (el.alt || '').slice(0, 200) : '';
   const name = el.type === 'image' && !alt ? T('Bild ohne Beschreibung') : TYPE_NAMES[el.type] || T('Element');
@@ -2133,19 +2149,36 @@ export const describeEl = (el) => {
 };
 
 function openElementList() {
-  const rows = () => [...app.els.values()].filter((e) => !e.hidden).sort((a, b) => (a.y - b.y) || (a.x - b.x)).map((el) => [el.id, describeEl(el), el.linkTo || '']);
-  const list = h('ul', { class: 'element-list' });
+  // Abschnitte: je Frame einer in der Reihenfolge des Panels, zuletzt, was in keinem Frame liegt. Der Text steht ganz da, hier wird gelesen.
+  const sections = () => {
+    const out = [];
+    for (const { el, frame } of inOrder([...app.els.values()].filter((e) => !e.hidden))) {
+      const isFrame = el.type === 'frame';
+      const key = isFrame ? el.id : frame?.id ?? '';
+      const row = [el.id, describeEl(el, 2000), el.linkTo || ''];
+      if (isFrame || out.at(-1)?.key !== key) out.push({ key, head: isFrame ? row : null, rows: [] });
+      if (!isFrame) out.at(-1).rows.push(row);
+    }
+    return out;
+  };
+  const list = h('div', { class: 'element-list' });
   const hint = h('p', { class: 'muted' });
   let sig = '';
   // Die Liste folgt dem Board, auch wenn andere gerade ändern. Der Fokus bleibt auf demselben Eintrag.
   const fill = () => {
-    const now = rows();
+    const now = sections();
     const next = JSON.stringify(now);
     if (next === sig) return;
     sig = next;
     const focus = document.activeElement?.closest?.('.element-list') ? document.activeElement.dataset.id : null;
-    list.replaceChildren(...now.map(([id, label, to]) => h('li', {}, h('button', { class: 'btn block', 'data-id': id, onclick: () => pick(id) }, label),
-      to ? h('button', { class: 'btn small', 'aria-label': T`Link folgen: ${label}`, onclick: () => { m.close(); app.emit('followLink', to, id); } }, T('Link folgen')) : null)));
+    const entry = ([id, label, to]) => [h('button', { class: 'btn block', 'data-id': id, onclick: () => pick(id) }, label),
+      to ? h('button', { class: 'btn small', 'aria-label': T`Link folgen: ${label}`, onclick: () => { m.close(); app.emit('followLink', to, id); } }, T('Link folgen')) : null];
+    const count = (n) => h('span', { class: 'muted small' }, n === 1 ? T('1 Element') : T`${n} Elemente`);
+    const framed = now.some((s) => s.key);
+    // Überschriften nur, wenn es etwas zu gliedern gibt: Bildschirmleser springen mit ihnen von Abschnitt zu Abschnitt
+    list.replaceChildren(...now.map((s) => h('section', {},
+      s.head ? h('h3', {}, entry(s.head), count(s.rows.length)) : framed ? h('h3', {}, h('span', { class: 'section-name' }, T('Ohne Frame')), count(s.rows.length)) : null,
+      s.rows.length ? h('ul', {}, s.rows.map((r) => h('li', {}, entry(r)))) : null)));
     hint.textContent = now.length ? (app.viewOnly ? T('Wähle ein Element aus, um dorthin zu springen.') : T('Wähle ein Element aus. Danach verschieben es die Pfeiltasten, Eingabe bearbeitet den Text, Entf löscht es.')) : T('Dieses Board ist noch leer.');
     if (focus) list.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus();
   };

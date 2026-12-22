@@ -9,10 +9,14 @@ import { currentEditor, followStruct, textCaretRects, gestureActive,
   BUSY_TTL, resendBusy, stageRect, isFolded,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
-import { goToStart, elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
+import { exportable, goToStart, elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
 import { facilitatorItems, toolsReserved, leads } from './moderation.js';
 import * as bell from './notifications.js';
 import { foldable } from './banners.js';
+import { placeTable } from './board-tables.js';
+import { voteTable, DELIM } from './text-export.js';
+import { toCsv } from './csv.js';
+import { download, safeName } from './exporter.js';
 import { handLabel, handQueue, lowerHand, toggleHand } from './hands.js';
 
 // Gesperrte Werkzeuge (Moderation): Hinweis statt Aktion
@@ -545,6 +549,43 @@ function openResults() {
   showSidePanel('votes');
 }
 
+// Ergebnis als Tabelle, nach Stimmen sortiert. Privates und Verborgenes bleibt wie in jedem Export außen vor.
+function voteResult() {
+  const { usable } = exportable();
+  // Plätze erst danach: Eine Lücke verriete, dass etwas fehlt
+  const ranked = withRanks(votedElements(app.session.voting).filter((r) => usable(r.el) && !r.el.concealed));
+  if (!ranked.length) toast(T('Nichts zu exportieren'));
+  return ranked.length ? voteTable(ranked, elementLabel) : null;
+}
+
+function exportVotes() {
+  const rows = voteResult();
+  if (!rows) return;
+  download(safeName(`${app.name}_${T('Abstimmung')}`) + '.csv', new Blob([toCsv(rows, DELIM)], { type: 'text/csv;charset=utf-8' }));
+  toast(T('Abstimmungsergebnis als CSV exportiert'));
+}
+
+function votesToBoard() {
+  const rows = voteResult();
+  if (!rows) return;
+  const title = app.session.voting.title;
+  // Eine Notiz, die mit = beginnt, ist hier Text und keine Formel
+  const cells = rows.map((r) => r.map((v) => (String(v).startsWith('=') ? `'${v}` : String(v))));
+  placeTable(cells.slice(0, 200));
+  toast(title ? T`Ergebnis von „${title}“ als Tabelle eingefügt` : T('Ergebnis als Tabelle eingefügt'));
+}
+
+// Gleich viele Stimmen, gleicher Platz: 1, 1, 3
+function withRanks(rows) {
+  rows.forEach((r, i) => (r.rank = i && rows[i - 1].n === r.n ? rows[i - 1].rank : i + 1));
+  return rows;
+}
+
+function votedElements(v) {
+  const rows = Object.entries(v?.votes || {}).map(([id, m]) => ({ id, el: getEl(id), n: Object.values(m).reduce((a, b) => a + b, 0), voters: Object.keys(m).length })).filter((r) => r.el).sort((a, b) => b.n - a.n);
+  return withRanks(rows);
+}
+
 app.on('renderVotesPanel', (side, close) => {
   const v = app.session.voting;
   side.append(h('div', { class: 'side-head' }, h('h3', {}, T('Abstimmungsergebnis')), h('span', { class: 'spacer' }), close));
@@ -557,22 +598,27 @@ app.on('renderVotesPanel', (side, close) => {
     side.append(h('p', { class: 'muted pad' }, T('Die Abstimmung läuft noch. Ergebnisse erscheinen nach dem Beenden.')));
     return;
   }
-  const rows = Object.entries(v.votes || {}).map(([id, m]) => ({ id, el: getEl(id), n: Object.values(m).reduce((a, b) => a + b, 0), voters: Object.keys(m).length })).filter((r) => r.el).sort((a, b) => b.n - a.n);
+  const rows = votedElements(v);
   const total = rows.reduce((s, r) => s + r.n, 0);
   side.append(h('p', { class: 'muted pad small' }, T`${total} Stimmen auf ${rows.length} Elemente verteilt`));
   const max = rows[0]?.n || 1;
-  rows.forEach((r, i) => {
+  rows.forEach((r) => {
     const label = r.el.text || r.el.title || r.el.char || r.el.name || elementLabel(r.el);
     side.append(h('div', { class: 'vote-row', onclick: () => {
       setSelection([r.id]);
       fitTo(bounds(r.el), { maxZ: 1.2, pad: 160 });
     } },
-    h('span', { class: 'vote-rank' }, i + 1),
+    h('span', { class: 'vote-rank' }, r.rank),
     h('span', { class: 'vote-swatch', style: { background: r.el.fill || r.el.color || '#ddd' } }),
     h('span', { class: 'vote-label' }, String(label).slice(0, 80)),
     h('span', { class: 'vote-bar' }, h('span', { style: { width: (r.n / max) * 100 + '%' } })),
     h('b', { class: 'vote-n' }, r.n)));
   });
+  if (rows.length && app.canCopy) {
+    side.append(h('div', { class: 'side-actions' },
+      h('button', { class: 'btn small', onclick: exportVotes }, T('Als CSV exportieren')),
+      app.viewOnly ? null : h('button', { class: 'btn small', onclick: votesToBoard }, T('Als Tabelle aufs Board'))));
+  }
   side.append(h('div', { class: 'side-actions' },
     h('button', { class: 'btn small', onclick: () => { hideResults = true; toggleSidePanel('votes'); renderVotes(); } }, T('Ausblenden')),
     app.viewOnly ? null : h('button', { class: 'btn small danger', onclick: () => { setVoting(null); toggleSidePanel('votes'); } }, T('Ergebnisse löschen'))));

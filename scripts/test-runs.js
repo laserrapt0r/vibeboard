@@ -138,6 +138,73 @@ function random(seed) {
   const own = JSON.stringify({ text: 'Prix\u00a0: rot', runs: [{ s: 7, e: 10, c: '#e03131', h: '#ffec99' }] });
   assert.deepStrictEqual(runsFromClipboard({ getData: (t) => (t === RUNS_MIME ? own : '') }, 'Prix : rot'), [{ s: 7, e: 10, c: '#e03131', h: '#ffec99' }]);
   console.log('Einfügen: bestanden');
+
+  // Linienbrücken
+  const { crossings, jumpsOf, jumpPath, JumpBook } = await import('../public/js/line-jumps.js');
+  const P = (...xy) => Array.from({ length: xy.length / 2 }, (_, i) => ({ x: xy[i * 2], y: xy[i * 2 + 1] }));
+  const line = (id, routing, ...xy) => {
+    const poly = P(...xy), xs = poly.map((p) => p.x), ys = poly.map((p) => p.y);
+    return { id, routing, poly, bbox: { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) } };
+  };
+  assert.deepStrictEqual(crossings(P(0, 50, 100, 50), P(40, 0, 40, 100)), [40]);
+  assert.deepStrictEqual(crossings(P(0, 50, 100, 50), P(40, 0, 40, 50, 80, 100)), [40], 'Ecke genau auf der Linie zählt einmal');
+  assert.deepStrictEqual(crossings(P(0, 50, 100, 50), P(3, 0, 3, 100)), [], 'am Ende ist kein Platz');
+  assert.deepStrictEqual(crossings(P(0, 50, 100, 50), P(20, 50, 80, 50)), [], 'gleiche Richtung');
+  assert.deepStrictEqual(crossings(P(0, 0, 0, 50, 100, 50), P(40, 0, 40, 100)), [90], 'Abstand zählt über die Ecke');
+  const flat = line('a', 'straight', 0, 50, 100, 50), tall = line('b', 'elbow', 40, 0, 40, 100), bow = line('c', undefined, 60, 0, 60, 100);
+  assert.deepStrictEqual([jumpsOf(flat, [flat, tall]), jumpsOf(tall, [flat, tall])], [[], [50]], 'die obere springt');
+  assert.deepStrictEqual([jumpsOf(flat, [flat, bow]), jumpsOf(bow, [flat, bow])], [[60], []], 'Kurven bleiben glatt');
+  assert.strictEqual(jumpPath(P(0, 50, 100, 50), [40]), 'M0,50 L33,50 A7,7 0 0 1 47,50 L100,50');
+  assert.strictEqual(jumpPath(P(100, 50, 0, 50), [60]), 'M100,50 L47,50 A7,7 180 0 0 33,50 L0,50', 'auch rückwärts nach oben');
+  assert.strictEqual(jumpPath(P(0, 50, 100, 50), [40, 50]), 'M0,50 L33,50 A12,7 0 0 1 57,50 L100,50', 'dichte Linien teilen sich einen Bogen');
+  // Schrittweise nachgeführt gleich wie ganz neu gerechnet
+  const kinds = ['straight', 'elbow', undefined];
+  const book = new JumpBook();
+  const all = new Map();
+  const roll = random(4711);
+  let seen = 0;
+  for (let step = 0; step < 1500; step++) {
+    const id = 'l' + roll(25);
+    const next = roll(5) ? line(id, kinds[roll(3)], roll(400), roll(400), roll(400), roll(400), roll(400), roll(400)) : null;
+    if (next) all.set(id, next);
+    else all.delete(id);
+    const order = [...all.keys()].sort();
+    book.update([[id, next]], order);
+    const lines = order.map((x) => all.get(x));
+    for (const l of lines) assert.deepStrictEqual(book.jumps.get(l.id) || [], jumpsOf(l, lines), `Brücken veraltet (${step})`);
+    assert(book.jumps.size <= lines.length);
+    seen += book.jumps.size;
+  }
+  // Viele auf einmal gehen über das Raster und müssen dasselbe liefern
+  const many2 = Array.from({ length: 400 }, (_, i) => {
+    const x = roll(6000) - 3000, y = roll(6000) - 3000, far = roll(20) ? 400 : 6000;
+    return line('m' + i, kinds[roll(3)], x, y, x + roll(far), y + roll(far), x + roll(far), y - roll(far));
+  });
+  const full = new JumpBook();
+  full.update(many2.map((l) => [l.id, l]), many2.map((l) => l.id));
+  for (const l of many2) assert.deepStrictEqual(full.jumps.get(l.id) || [], jumpsOf(l, many2), 'Raster findet andere Nachbarn');
+  assert(full.jumps.size > 100, `Raster: kaum Brücken (${full.jumps.size})`);
+  assert(seen > 1000, `Der Zufallstest traf kaum Brücken: ${seen}`);
+  console.log('Linienbrücken: bestanden');
+
+  // Zahlenformate aus Tabellendateien
+  const { formatKind, showNumber, csvRows } = await import('../public/js/table-file.js');
+  const de = { dec: ',', locale: 'de-DE' };
+  for (const [raw, code, want, more] of [
+    ['0.30000000000000004', '', '0,3'], ['1234.5', '#,##0.00', '1234,50'], ['1.25', '0.0#', '1,25'], ['1.2', '0.0#', '1,2'], ['0.155', '0%', '16 %'], ['0.155', '0.0%', '15,5 %'],
+    ['0.5', '# ?/?', '0,5'], ['12345', '0.00E+00', '12345'], ['-0.001', '0.00', '0,00'], ['3', '0" Tage"', '3'], ['5', '[Red]0;[Blue]-0', '5'], ['7.5', '#,##0.00 "€"', '7,50'], ['7.5', '[$€-407] 0.00', '7,50'],
+    ['46378', 'yyyy-mm-dd', '22.12.2026'], ['46378.75', 'dd.mm.yyyy hh:mm', '22.12.2026 18:00'], ['0.75', 'h:mm', '18:00'], ['1.5', '[h]:mm:ss', '36:00:00'], ['1', 'd.m.yy', '01.01.1900'], ['61', 'd.m.yy', '01.03.1900'],
+    ['0', 'd.m.yy', '01.01.1904', { base1904: true }], ['46378', 'mmmm', '22.12.2026'], ['abc', '0', 'abc'], ['1067', '00000', '01067'], ['7', '000.0', '007,0'], ['0.5', '[mm]:ss', '720:00'], ['0.001', '[s]', '86'], ['-5', 'd.m.yy', '-5'],
+  ]) assert.strictEqual(showNumber(raw, code, { ...de, ...more }), want, `${raw} mit ${code}`);
+  assert.deepStrictEqual(formatKind('General'), {});
+  assert.deepStrictEqual(csvRows('\ufeffa;"b;c"\r\n;\r\n"x\ny";=1+1\r\n').rows, [['a', 'b;c'], ['', ''], ['x\ny', "'=1+1"]]);
+  assert.deepStrictEqual(csvRows("sep=,\n'-abc,'=x\n-5,'n").rows, [['-abc', "'=x"], ['-5', "'n"]]);
+  assert.deepStrictEqual(csvRows('Regal 5" breit,Preis\nx,1').rows[0], ['Regal 5" breit', 'Preis']);
+  assert.deepStrictEqual(csvRows('"a,b,c";d\n1;2').rows, [['a,b,c', 'd'], ['1', '2']]);
+  assert.deepStrictEqual(csvRows('x;\u0000=1+1').rows, [['x', "'=1+1"]]);
+  const big = csvRows(Array.from({ length: 300 }, (_, r) => Array.from({ length: 60 }, (_, c) => `${r}.${c}`).join('\t')).join('\n'));
+  assert(big.cut && big.rows.length === 200 && big.rows[0].length === 50 && big.rows[199][49] === '199.49');
+  console.log('Tabellendateien: bestanden');
   process.exit(0);
 })().catch((e) => {
   console.error(e);

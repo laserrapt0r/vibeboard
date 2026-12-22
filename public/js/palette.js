@@ -87,6 +87,7 @@ function fromSettings() {
   return [
     toggle('grid', T('Raster anzeigen')), toggle('dark', T('Dunkles Design')), toggle('snap', T('Am Raster einrasten')),
     toggle('smartGuides', T('Intelligente Hilfslinien')), toggle('showAuthor', T('Autor auf Notizen')),
+    toggle('colorSigns', T('Farbzeichen auf Notizen (Unterscheiden ohne Farbe)')), toggle('lineJumps', T('Linienbrücken an Kreuzungen')),
     toggle('hideCursors', T('Mauszeiger anderer ausblenden')),
     { id: 'help', label: T('Tastenkürzel'), group: T('Hilfe'), also: T('tasten übersicht'), run: openShortcuts },
   ];

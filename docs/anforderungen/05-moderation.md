@@ -135,3 +135,12 @@
     PNG, SVG und JSON zeigen das Board und enthalten sie unverändert.
   - Gespeichert wird `slideOff: true` nur an Frames, die keine Themengruppen sind; Server und Darstellung verwerfen alles andere.
   - Das ist kein Schutz des Inhalts: Wer das Board öffnen darf, sieht den Frame dort. Zum Verbergen dienen verborgene Bereiche (REQ-MOD-010).
+
+### REQ-MOD-014 Abstimmungsergebnis weiterverwenden
+- **Seit:** 4.25.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Das Ergebnis einer beendeten Abstimmung ([REQ-MOD-002](#req-mod-002-abstimmungen)) lässt sich festhalten und weitergeben.
+- **Akzeptanzkriterien:**
+  - Das Panel „Abstimmungsergebnis“ bietet „Als CSV exportieren“ und, mit Bearbeitungsrecht, „Als Tabelle aufs Board“ (höchstens 200 Zeilen).
+  - Spalten: Platz, Stimmen, Abstimmende (Anzahl, keine Namen), Art, Text. Gleich viele Stimmen ergeben denselben Platz.
+  - Private Elemente, verborgene Bereiche und eingeklappte Äste fehlen wie in jedem Export. Wer nicht kopieren darf, sieht beides nicht.
+  - Die CSV-Datei folgt den Regeln aus [REQ-IO-011](07-export-import.md).

@@ -120,3 +120,19 @@
   - Private Elemente, verborgene Bereiche, eingeklappte Äste und Kommentare fehlen wie im PDF.
   - Kann oder erlaubt der Browser das Kopieren von Bildern nicht, sagt das eine Meldung und bietet die PNG-Datei an. Text wird
     ohne sichere Verbindung über den alten Kopierbefehl versucht; scheitert auch er, sagt das eine Meldung.
+
+### REQ-IO-013 Tabelle aus Datei
+- **Seit:** 4.25.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Tabellen aus Tabellenprogrammen kommen ohne Umweg über die Zwischenablage auf das Board.
+- **Akzeptanzkriterien:**
+  - „Importieren“ im Boardmenü bietet „Tabelle aus Datei“ für .xlsx, .ods, .csv, .tsv und .txt bis 20 MB. Gelesen wird im Browser.
+  - Hat die Datei mehrere Blätter mit Inhalt, fragt ein Dialog nach dem Blatt. Ausgeblendete Blätter in Excel-Dateien fehlen.
+  - Übernommen werden Werte: von Formeln das gespeicherte Ergebnis, Datum, Uhrzeit, Prozent und Nachkommastellen nach dem Zellformat.
+    Farben, verbundene Zellen, Währungszeichen und Tausenderpunkte aus Excel kommen nicht mit.
+  - Leere Ränder fallen weg. Übernommen werden höchstens 200 Zeilen und 50 Spalten, die Meldung nennt eine Kürzung. Sehr
+    große Textmengen (über 2 Mio. Zeichen) werden je Zelle gekürzt.
+  - Spaltenbreite und Zeilenhöhe richten sich nach dem Inhalt.
+  - Text, der mit = beginnt, wird nicht zur Formel: Er bekommt ein Hochkomma davor. Das Hochkomma, das der CSV-Export vor +, - und @
+    setzt, entfällt beim Einlesen.
+  - CSV: Trennzeichen Semikolon, Komma oder Tabulator, auch über eine Zeile `sep=`; Zeichensatz UTF-8, UTF-16 oder Windows-1252.
+  - Alte Excel-Dateien (.xls), Dateien mit Kennwort und beschädigte Dateien nennt eine verständliche Meldung.

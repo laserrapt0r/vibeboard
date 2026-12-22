@@ -364,3 +364,14 @@
     erhalten und entfallen auf einem anderen, ebenso beim Duplizieren des Boards, wenn das Ziel nicht mitkommt.
   - Gespeichert wird `linkTo` mit der Kennung des Ziels; Server und Darstellung verwerfen andere Werte und Elementarten. Exporte zeigen das Symbol nicht.
   - Die öffentliche API kennt Verweise nicht und lässt sie bei Änderungen stehen. Setzt sie eine Adresse (`link`), ersetzt diese den Verweis.
+
+### REQ-ELEM-029 Linienbrücken
+- **Seit:** 4.25.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** An Kreuzungen ist zu erkennen, dass sich zwei Verbindungen nicht treffen.
+- **Akzeptanzkriterien:**
+  - Einstellung „Linienbrücken an Kreuzungen“, von Haus aus aus, je Person und Browser. Am Board ändert sie nichts.
+  - Die obere von zwei sich kreuzenden Linien überspringt die untere mit einem Bogen nach oben, bei senkrechten Linien nach rechts.
+    Kurven bleiben glatt: Kreuzt eine Kurve eine gerade oder gewinkelte Linie, springt diese; zwei Kurven kreuzen sich ohne Brücke.
+  - Dicht nebeneinander liegende Linien überspannt ein gemeinsamer Bogen. An Ecken und Enden fehlt der Platz, dort gibt es keine Brücke.
+  - Die Bögen folgen beim Verschieben, auch wenn andere verschieben. PNG, SVG und PDF zeigen sie wie die eigene Ansicht, PowerPoint und
+    Vorschaubilder nicht.

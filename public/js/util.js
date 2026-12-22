@@ -134,20 +134,49 @@ const COLOR_NAMES = () => [
   ['#d5f692', T('Limettengrün')], ['#c9df56', T('Gelbgrün')], ['#93d275', T('Hellgrün')], ['#2f9e44', T('Grün')], ['#5c940d', T('Olivgrün')],
   ['#d4a373', T('Sandbraun')], ['#7c4a1e', T('Braun')],
 ];
+// Zeichen für Notizfarben, damit sie auch ohne Farbsehen zu unterscheiden sind: acht Formen, gefüllt und als Umriss, in der Reihenfolge der Palette
+const polar = (n, r, turn = 0) => Array.from({ length: n }, (_, i) => {
+  const a = ((i + turn) / n) * 2 * Math.PI - Math.PI / 2, d = Array.isArray(r) ? r[i % r.length] : r;
+  return `${(10 + d * Math.cos(a)).toFixed(1)},${(10 + d * Math.sin(a)).toFixed(1)}`;
+}).join(' ');
+const PLUS = '7,2 13,2 13,7 18,7 18,13 13,13 13,18 7,18 7,13 2,13 2,7 7,7';
+const SIGN_SHAPES = [
+  '<circle cx="10" cy="10" r="7.5"/>', '<rect x="3" y="3" width="14" height="14"/>', '<path d="M10 2.5 18 17H2z"/>', '<path d="M10 1.5 18.5 10 10 18.5 1.5 10z"/>',
+  `<polygon points="${polar(10, [9, 4])}"/>`, `<polygon points="${PLUS}"/>`, `<polygon points="${PLUS}" transform="rotate(45 10 10)"/>`, `<polygon points="${polar(6, 8.5)}"/>`,
+];
+
+/** Zeichen einer Notizfarbe als SVG in einem Feld von 20 × 20. Andere als die angebotenen Farben tragen das der ähnlichsten mit einem Strich darunter. */
+export function colorSign(fill, ink) {
+  const key = String(fill).toLowerCase();
+  let i = STICKY_COLORS.findIndex((c) => c.toLowerCase() === key);
+  const exact = i >= 0;
+  if (!exact) i = /^#[0-9a-f]{6}$/.test(key) ? nearestColor(key, STICKY_COLORS) : 0;
+  const filled = Math.floor(i / SIGN_SHAPES.length) % 2 === 0;
+  return `<g fill="${filled ? ink : 'none'}" stroke="${ink}" stroke-width="1.8" stroke-linejoin="round">${SIGN_SHAPES[i % SIGN_SHAPES.length]}</g>` +
+    (exact && i < SIGN_SHAPES.length * 2 ? '' : `<rect x="2" y="21" width="16" height="2" fill="${ink}"/>`);
+}
+
 const rgbOf = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 
 export function colorName(c) {
   if (!c || c === 'transparent') return T('Keine Füllung');
   if (!/^#[0-9a-f]{6}$/i.test(c)) return c;
+  const names = COLOR_NAMES();
+  return names[nearestColor(c, names.map(([hex]) => hex))][1];
+}
+
+// Stelle der ähnlichsten Farbe
+function nearestColor(c, list) {
   const [r, g, b] = rgbOf(c);
-  let best = null, dist = Infinity;
-  for (const [hex, name] of COLOR_NAMES()) {
+  let best = 0, dist = Infinity;
+  for (const [i, hex] of list.entries()) {
+    if (!/^#[0-9a-f]{6}$/i.test(hex)) continue;
     const [x, y, z] = rgbOf(hex);
     // Das Auge trennt Grün am feinsten, Blau am gröbsten
     const d = 2 * (r - x) ** 2 + 4 * (g - y) ** 2 + 3 * (b - z) ** 2;
     if (d < dist) {
       dist = d;
-      best = name;
+      best = i;
     }
   }
   return best;

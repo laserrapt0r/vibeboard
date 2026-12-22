@@ -39,6 +39,12 @@ body.dark {
 .skip-link:focus { top: 8px; }
 .element-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .element-list .btn { text-align: left; }
+.element-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.element-list section + section { margin-top: 12px; }
+.element-list h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 14px; }
+.element-list h3 .btn.block { flex: 1; min-width: 0; font-weight: 700; }
+.element-list h3 .section-name { flex: 1; }
+.element-list h3 + ul { padding-left: 12px; border-left: 2px solid var(--border); }
 .element-list li { display: flex; align-items: center; gap: 4px; }
 .element-list li .btn.block { flex: 1; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
@@ -201,6 +207,7 @@ body.dark .btn.danger:not(.primary):not(:hover) { color: #ff8f8f; }
 .custom-color .btn[hidden] { display: none; }
 .custom-color label { display: flex; align-items: center; gap: 8px; }
 .custom-color .icon-btn { width: 28px; height: 28px; }
+.swatch .sign { display: block; width: 14px; height: 17px; margin: auto; }
 .swatches.own { margin-top: 4px; }
 .swatches.own.removing .swatch { position: relative; }
 .swatches.own.removing .swatch::after {
