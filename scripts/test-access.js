@@ -966,6 +966,9 @@ async function archive(people, ids, list) {
   check(!(await editor.call('GET', '/api/tasks')).text.includes('Aufgabe im Archiv'), 'Archiv: Aufgabe weiter in „Meine Aufgaben“');
   const copy = (await viewer.json('POST', `${url}/duplicate`, {})).id;
   check((await listed(viewer, copy)).archived === false && (await viewer.call('PATCH', `/api/boards/${copy}`, { name: 'Kopie' })).status === 200, 'Archiv: Kopie ist archiviert');
+  // Auch eine Vorlage ist eine Kopie. Die Route liegt nicht unter /api/boards und fehlt deshalb im Durchlauf weiter unten.
+  const kept = await viewer.call('POST', '/api/templates', { name: 'Aus dem Archiv', boardId: ids.id, elements: [{ id: 'a1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'x' }] });
+  check(kept.status === 201, `Archiv: Vorlage aus dem archivierten Board lässt sich nicht speichern → ${kept.status}`);
   // Papierkorb: Der Zustand bleibt
   const other = (await owner.json('POST', '/api/boards', { name: 'Abgelegt' })).id;
   await owner.json('POST', `/api/boards/${other}/archive`);
