@@ -115,6 +115,7 @@
   - Gäste erhalten keine Benachrichtigungen. Hinweise werden nach 90 Tagen gelöscht.
   - Geändert in 4.15.0: Wird ein Board mit einer Person geteilt, steht das immer in ihrer Glocke, auch ohne Mailserver und auch beim Einlösen einer Einladung nach der Registrierung.
   - Geändert in 4.21.0: Auch Erwähnungen und Antworten im Board-Chat benachrichtigen (REQ-COLLAB-021). Wer die Nachricht im Chat liest, hat den Hinweis damit gelesen; Löschen der Nachricht entfernt ihn.
+  - Geändert in 4.26.0: Wer von neuen Beiträgen erfährt, lässt sich je Thread und je Board wählen (REQ-COLLAB-024).
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -260,3 +261,26 @@
   - Besitzer und Moderierende können einzelne oder alle Hände senken; der Server prüft das. Die betroffene Person erfährt davon.
   - Eine Hand gehört der Person und gilt in all ihren Fenstern. Sie entfällt beim Verlassen und beim Neuladen des Boards. Reißt nur die Verbindung ab, bleibt der Platz 30 Sekunden erhalten.
   - Wer später dazukommt, sieht bereits gehobene Hände. Gespeichert wird nichts.
+
+### REQ-COLLAB-023 Bilder in Kommentaren
+- **Seit:** 4.26.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Ein Bildschirmfoto erklärt oft schneller als Text, was gemeint ist.
+- **Akzeptanzkriterien:**
+  - Ein Beitrag fasst bis zu vier Bilder, mit oder ohne Text. Sie kommen über den Bild-Knopf, durch Einfügen aus der Zwischenablage oder durch Ziehen auf das Kommentarfenster dazu und lassen sich vor dem Senden entfernen.
+  - Der Beitrag zeigt Vorschaubilder; ein Klick öffnet das Bild groß. In Listen, Aufgaben und Benachrichtigungen steht für ein Bild ohne Text „🖼️“.
+  - Der Browser verkleinert große Bilder auf höchstens 1800 Pixel Kantenlänge und kodiert sie neu; Zusatzangaben wie der Aufnahmeort entfallen. GIFs bleiben unverändert, einschließlich ihrer Zusatzangaben. SVG wird vor dem Hochladen in ein Pixelbild umgewandelt.
+  - Der Server nimmt PNG, JPEG, GIF und WebP bis 5 MB an, erkennt den Typ am Inhalt und prüft jedes Bild auf Schadsoftware (REQ-UPL-001). Je Board sind 500 Bilder und zusammen 250 MB möglich, je Gast 50 Bilder.
+  - Anhängen darf, wer kommentieren darf, und nur selbst hochgeladene Bilder desselben Boards. Gäste nur, wenn die Administration es erlaubt (Standard: aus, REQ-ADMIN-010).
+  - Ansehen darf ein Bild, wer den Kommentar sehen darf; vor dem Absenden nur die hochladende Person. In verborgenen Bereichen bleibt es verborgen.
+  - Kopien eines Boards und Versionen enthalten die Bilder. Ein Import übernimmt sie nicht; Beiträge nur mit Bild entfallen dabei. Gesendete Bilder werden gelöscht, wenn seit sieben Tagen weder ein Kommentar noch eine Version darauf verweist. Nicht gesendete verschwinden beim Entfernen oder Schließen, spätestens nach einem Tag; je Person sind höchstens 20 zugleich möglich.
+
+### REQ-COLLAB-024 Kommentar-Threads folgen
+- **Seit:** 4.26.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Jede Person bestimmt selbst, welche Gespräche sie verfolgt.
+- **Akzeptanzkriterien:**
+  - Ohne eigene Angabe folgt einem Thread, wer darin geschrieben hat oder zuständig ist.
+  - Die Glocke im Kommentarfenster schaltet das Folgen für diesen Thread ein oder aus, auch für Personen, die das Board nur ansehen dürfen. Die Angabe bleibt bestehen, auch wenn die Person später im Thread schreibt.
+  - Im Kommentar-Panel lässt sich „Über alle neuen Kommentare benachrichtigen“ einschalten. Das gilt für alle Threads des Boards und meldet auch neue Kommentare. Die Angabe zu einem einzelnen Thread geht vor.
+  - @Erwähnungen und Zuweisungen benachrichtigen immer, auch in Threads, denen man nicht folgt.
+  - Benachrichtigt wird wie in REQ-COLLAB-010 (Glocke, sofort, E-Mail, Webhook). Neue Kommentare laufen beim Webhook unter „Antworten“. Kommentare in verborgenen Bereichen lösen nichts aus.
+  - Die Angaben sind persönlich; andere sehen sie nicht. Sie werden gelöscht, wenn die Person aus den Mitgliedern des Boards entfernt wird. Ohne Zugriff auf das Board kommt in keinem Fall eine Benachrichtigung. Gäste erhalten keine Benachrichtigungen und können nicht folgen. Auf archivierten Boards bleiben die Angaben änderbar.

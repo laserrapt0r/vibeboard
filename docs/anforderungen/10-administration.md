@@ -101,6 +101,7 @@
   - Geändert in 4.21.0: Dazu kommt „Dauerhaften Chat auf allen Boards anbieten“ (Standard: an), siehe [REQ-COLLAB-021](04-zusammenarbeit.md). Abgeschaltet ist der Chat weder les- noch beschreibbar, vorhandene Nachrichten bleiben gespeichert.
   - Die Übersicht zeigt die Zahl der Teams und aktiven Gastzugänge; Gäste zählen nicht als Benutzer.
   - Geändert in 4.22.0: Dazu kommt „Kennwort für Link-Freigaben verlangen“ (Standard: aus), siehe [REQ-ADMIN-016](#req-admin-016-kennwort-für-links-verlangen).
+  - Geändert in 4.26.0: Dazu kommt „Gäste dürfen Bilder an Kommentare anhängen“ (Standard: aus), siehe [REQ-COLLAB-023](04-zusammenarbeit.md).
 
 ### REQ-ADMIN-011 Anmeldung
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt

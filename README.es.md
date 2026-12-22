@@ -90,7 +90,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 | **Imágenes** | mediante carga, arrastrar y soltar o desde el portapapeles; las imágenes grandes se reducen automáticamente |
 | **Stickers** | Emojis como elementos que se colocan libremente |
 | **Enlaces** | Adjunta una URL a los elementos o enlaza con otro elemento o marco del mismo tablero (un clic salta hasta allí, «Atrás» regresa) |
-| **Comentarios** | Hilos en cualquier lugar o unidos a un elemento (lo siguen), @menciones con lista de sugerencias y notificación, estado «Hecho», asignar como tarea (con vencimiento), resumen de comentarios con el filtro «Asignado a mí» |
+| **Comentarios** | Hilos en cualquier lugar o unidos a un elemento (lo siguen), @menciones con lista de sugerencias y notificación, estado «Hecho», asignar como tarea (con vencimiento), resumen de comentarios con el filtro «Asignado a mí», imágenes adjuntas, seguir hilos concretos o todos |
 
 Al pegar texto de varias líneas en el tablero se crea automáticamente una nota por línea.
 
@@ -713,6 +713,8 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat del tablero: mensajes, reacciones, posición de lectura por persona |
 | `api_tokens` | Tokens de acceso personales para la API (solo como hash) con nombre, alcance, caducidad y último uso |
 | `board_favorites` | Qué tableros ha marcado cada persona con una estrella |
+| `comment_images` | Imágenes de los comentarios; se eliminan a los 7 días si no tienen referencia |
+| `comment_follows` | Qué hilos de comentarios sigue cada persona |
 | `link_unlocks` | Quién ha introducido la contraseña de un enlace protegido y cuándo |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
@@ -756,6 +758,8 @@ lib/
   boards.js            Zugriffsrechte, Board-Cache, verzögertes Speichern, Echtzeit-Räume, Long-Polling,
                        privater Modus, Schätzrunden, Versionen, Moderation
   comments.js          Kommentar-Operationen (Autorschaft, Erwähnungen, Zuweisung)
+  comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
+  comment-follows.js   Kommentar-Threads folgen
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
   guests.js            Gastlinks und Gastzugänge

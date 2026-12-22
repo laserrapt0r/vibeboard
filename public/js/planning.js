@@ -1,6 +1,6 @@
 // Projektarbeit: Aufgaben-Übersicht, Versionsverlauf, Import von Karten aus CSV, Direktlinks auf Elemente
 import { T, LOCALE } from './i18n.js';
-import { h, ICONS, toast, modal, api, initials, relTime, confirmDialog, promptDialog, throttle, uid } from './util.js';
+import { h, ICONS, toast, modal, api, initials, relTime, confirmDialog, promptDialog, throttle, uid, messageLabel } from './util.js';
 import { parseCsv, decodeText } from './csv.js';
 import { app, getEl, bounds, fitTo, setSelection } from './core.js';
 import { currentSidePanel, renderSidePanel, toggleSidePanel, placeElements } from './ui.js';
@@ -39,7 +39,7 @@ function jumpTo(el) {
 // Zugewiesene Kommentare erscheinen wie Karten in der Aufgabenliste
 function commentTasks() {
   return [...app.els.values()].filter((e) => e.type === 'comment' && e.task && (e.thread || []).length).map((c) => ({
-    id: c.id, type: 'comment', title: '💬 ' + String(c.thread[0].text).slice(0, 120), status: c.resolved ? T('Erledigt') : T('Offen'),
+    id: c.id, type: 'comment', title: '💬 ' + messageLabel(c.thread[0]).slice(0, 120), status: c.resolved ? T('Erledigt') : T('Offen'),
     due: c.task.due, assignee: c.task.assignee, assigneeId: c.task.assigneeId, color: '#f08c00',
   }));
 }

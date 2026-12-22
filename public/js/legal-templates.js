@@ -76,7 +76,7 @@ Ist ein Board-Link mit einem Kennwort geschützt, speichern wir nach der richtig
 
 # Kommentare, Erwähnungen und Benachrichtigungen
 
-Kommentare speichern wir mit deinem Anzeigenamen und dem Zeitpunkt. Erwähnst du jemanden mit @Name, antwortet jemand in einem Kommentar-Thread, an dem du beteiligt bist, oder wird dir ein Kommentar als Aufgabe zugewiesen, legen wir eine Benachrichtigung an (Board, auslösende Person, Ausschnitt des Kommentars). Sie erscheint in der Glocke und – sofern du das nicht im Profil abgeschaltet hast – per E-Mail. Benachrichtigungen werden nach 90 Tagen gelöscht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
+Kommentare speichern wir mit deinem Anzeigenamen und dem Zeitpunkt. Angehängte Bilder speichern wir mit der hochladenden Person, prüfen sie auf Schadsoftware und löschen sie mit dem Board; nicht mehr verwendete Bilder entfernen wir frühestens nach sieben Tagen. Erwähnst du jemanden mit @Name, antwortet jemand in einem Kommentar-Thread, an dem du beteiligt bist, oder wird dir ein Kommentar als Aufgabe zugewiesen, legen wir eine Benachrichtigung an (Board, auslösende Person, Ausschnitt des Kommentars). Sie erscheint in der Glocke und – sofern du das nicht im Profil abgeschaltet hast – per E-Mail. Benachrichtigungen werden nach 90 Tagen gelöscht. Folgst du einem Kommentar-Thread oder allen Kommentaren eines Boards oder schaltest das ab, speichern wir diese Auswahl mit deinem Konto; andere sehen sie nicht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
 
 # Board-Chat und Handzeichen
 
@@ -114,7 +114,7 @@ Teams bestehen aus ihren Mitgliedern (Name, Rolle im Team). Mitglied wird man nu
 
 # Gastzugang
 
-[Nur aufnehmen, wenn der Gastzugang in der Administration eingeschaltet ist:] Über einen Gastlink können Personen ohne Benutzerkonto ein einzelnes Board ansehen, kommentieren oder, falls eingeschaltet, eigene Notizen beitragen. Dabei verarbeiten wir den angegebenen Namen, die Inhalte, die der Gast erstellt (z. B. Kommentare, Nachrichten im Board-Chat und Notizen), die Zuordnung eigener Notizen zum Gastzugang sowie die technisch notwendigen Sitzungsdaten (Cookie, IP-Adresse, Browser-Kennung, Zeitpunkt der letzten Aktivität). Der Gastzugang und seine Sitzung werden gelöscht, sobald der Link abläuft oder gesperrt wird; die Zuordnung entfällt damit. Erstellte Kommentare, Chat-Nachrichten und Notizen bleiben mit dem angegebenen Namen auf dem Board, bis sie gelöscht werden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b bzw. f DSGVO (Durchführung der Zusammenarbeit, zu der eingeladen wurde).
+[Nur aufnehmen, wenn der Gastzugang in der Administration eingeschaltet ist:] Über einen Gastlink können Personen ohne Benutzerkonto ein einzelnes Board ansehen, kommentieren oder, falls eingeschaltet, eigene Notizen beitragen. Dabei verarbeiten wir den angegebenen Namen, die Inhalte, die der Gast erstellt (z. B. Kommentare und, falls eingeschaltet, daran angehängte Bilder, Nachrichten im Board-Chat und Notizen), die Zuordnung eigener Notizen zum Gastzugang sowie die technisch notwendigen Sitzungsdaten (Cookie, IP-Adresse, Browser-Kennung, Zeitpunkt der letzten Aktivität). Der Gastzugang und seine Sitzung werden gelöscht, sobald der Link abläuft oder gesperrt wird; die Zuordnung entfällt damit. Erstellte Kommentare, Chat-Nachrichten und Notizen bleiben mit dem angegebenen Namen auf dem Board, bis sie gelöscht werden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b bzw. f DSGVO (Durchführung der Zusammenarbeit, zu der eingeladen wurde).
 
 # Anmeldesitzungen und Cookies
 

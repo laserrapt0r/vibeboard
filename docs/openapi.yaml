@@ -286,8 +286,9 @@ components:
             properties:
               id: { type: [string, "null"] }
               author: { type: string }
-              text: { type: string }
+              text: { type: string, description: Empty if the message only contains images }
               createdAt: { type: [string, "null"], format: date-time }
+              imageCount: { type: integer, description: Number of attached images. The images themselves are not available through the API. }
     ElementType:
       type: string
       enum: [sticky, text, shape, frame, card, code, table, emoji, image, connector, pen, file, chart]

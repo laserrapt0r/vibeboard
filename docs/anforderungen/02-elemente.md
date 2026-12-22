@@ -202,6 +202,7 @@
   - Geändert in 4.12.0: Ein Kommentar auf einem Element hängt an diesem Element: Er folgt ihm bei jeder Bewegung und bleibt beim Skalieren an derselben Stelle. Zieht man ihn selbst, hängt er am Element unter ihm oder an keinem mehr. Wird das Element gelöscht, bleibt der Kommentar an seiner Stelle. Ältere Kommentare ändern sich erst, wenn sie verschoben werden.
   - Geändert in 4.12.0: Die Auswahl für Aufgaben enthält nur Personen, die den Kommentar auch erledigen dürfen.
   - Geändert in 4.15.0: Wird ein Kommentar gelöscht, während im Fenster eine Antwort steht, bleibt das Fenster mit Hinweis offen und der Entwurf lässt sich kopieren.
+  - Geändert in 4.26.0: Beiträge können Bilder enthalten, siehe [REQ-COLLAB-023](04-zusammenarbeit.md). Ein Beitrag braucht Text oder mindestens ein Bild.
 
 ### REQ-ELEM-015 Code-Blöcke
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
