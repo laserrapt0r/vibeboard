@@ -506,7 +506,7 @@ app.on('moderation', () => currentSidePanel() === 'chat' && render());
 
 app.on('buildCollabTools', (box) => {
   if (!enabled()) return;
-  const b = h('button', { class: 'icon-btn bell', id: 'btn-chat', 'aria-label': T('Board-Chat'), 'data-tip': T('Board-Chat'), 'data-panel': 'chat', onclick: () => toggleSidePanel('chat') },
+  const b = h('button', { class: 'icon-btn with-badge', id: 'btn-chat', 'aria-label': T('Board-Chat'), 'data-tip': T('Board-Chat'), 'data-panel': 'chat', onclick: () => toggleSidePanel('chat') },
     h('span', { html: ICONS.chat }), h('span', { class: 'bell-badge hidden', 'aria-hidden': 'true' }, '0'));
   const comments = box.querySelector('[data-panel="comments"]');
   if (comments) comments.after(b);
