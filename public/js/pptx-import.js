@@ -2,6 +2,7 @@
 import { T } from './i18n.js';
 import { uid } from './util.js';
 import { readZip } from './zip.js';
+import { normAngle } from './render.js';
 
 const EMU = 9525; // Einheiten je Pixel bei 96 dpi
 const SLIDE_GAP = 120;
@@ -46,6 +47,8 @@ function xfrmOf(spPr) {
   return {
     x: +off.getAttribute('x') / EMU, y: +off.getAttribute('y') / EMU, w: +ext.getAttribute('cx') / EMU, h: +ext.getAttribute('cy') / EMU,
     flipH: x.getAttribute('flipH') === '1', flipV: x.getAttribute('flipV') === '1',
+    // Drehung im Uhrzeigersinn in 60000stel Grad
+    rot: Number(x.getAttribute('rot')) / 60000 || 0,
   };
 }
 
@@ -154,6 +157,12 @@ async function dataUrl(zip, path) {
   return `data:${mime};base64,${btoa(bin)}`;
 }
 
+// Drehung einer Form übernehmen. In Gruppen mit ungleicher Streckung stimmte der Winkel nicht mehr: dort gerade lassen.
+function turned(box, tx) {
+  const r = normAngle(box.rot);
+  return r && Math.abs(tx.sx - tx.sy) < 1e-6 ? { rotation: r } : {};
+}
+
 async function readShapes(zip, tree, map, ctx, tx) {
   const out = [];
   if (!tree) return out;
@@ -176,14 +185,15 @@ async function readShapes(zip, tree, map, ctx, tx) {
         continue;
       }
       const fontSize = Math.round(t.size || 18);
-      if (isText) out.push({ id: uid(), type: 'text', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, color: t.color, align: t.align || 'left', autoHeight: false });
-      else out.push({ id: uid(), type: 'shape', shape: GEOM[geom] || 'rect', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, fill: fill || 'transparent', stroke: line || (fill ? 'transparent' : '#1a1a1a'), strokeWidth: 2 });
+      const turn = turned(box, tx);
+      if (isText) out.push({ id: uid(), type: 'text', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, color: t.color, align: t.align || 'left', autoHeight: false, ...turn });
+      else out.push({ id: uid(), type: 'shape', shape: GEOM[geom] || 'rect', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, fill: fill || 'transparent', stroke: line || (fill ? 'transparent' : '#1a1a1a'), strokeWidth: 2, ...turn });
     } else if (kind === 'pic') {
       const box = xfrmOf(child(node, 'spPr'));
       const id = q(node, 'a', 'blip')?.getAttributeNS(NS.r, 'embed');
       const src = id && map.has(id) ? await dataUrl(zip, map.get(id).path) : null;
       if (!box) continue;
-      if (src) out.push({ id: uid(), type: 'image', ...place(box), src });
+      if (src) out.push({ id: uid(), type: 'image', ...place(box), src, ...turned(box, tx) });
       else ctx.skipped.images++;
     } else if (kind === 'cxnSp') {
       const box = xfrmOf(child(node, 'spPr'));

@@ -45,12 +45,14 @@
 - **Akzeptanzkriterien:**
   - Geändert in 4.18.0: Der draw.io-Import bildet auch die Flussdiagramm-Formen und weitere Formen auf den neuen Katalog ab, Unbekanntes wird zum Rechteck.
   - `.drawio`-Dateien, auch komprimiert und mit mehreren Seiten, werden zu bearbeitbaren Formen, Texten, Frames und angedockten Verbindungen. Beschriftungen kommen als reiner Text.
+  - Geändert in 4.20.0: Die Drehung von Formen, Texten und Bildern (Stil `rotation`) wird übernommen (REQ-EDIT-026).
 
 ### REQ-IO-007 Import aus PowerPoint
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - `.pptx`-Dateien: Jede Folie wird ein Frame; Texte, Formen, Bilder, Linien, Tabellen und Gruppen bleiben bearbeitbar. Nicht Übernommenes wird gezählt. Das alte Format `.ppt` wird nicht unterstützt.
   - Möglich im Board und auf der Startseite (neues Board). Die Datei wird im Browser gelesen, beschädigte Dateien ergeben eine klare Meldung.
+  - Geändert in 4.20.0: Die Drehung von Formen, Texten und Bildern (`rot`) wird übernommen; in ungleich gestreckten Gruppen bleiben sie gerade.
 
 ### REQ-IO-008 Export nach PowerPoint
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -59,8 +61,9 @@
   - Geändert in 4.18.0: Formen mit passender PowerPoint-Vorlage bleiben als Form bearbeitbar, die übrigen kommen als Bild. Eine Beschriftung unter der Form gehört mit ins Bild.
   - Geändert in 4.18.0: Allgemeine Symbole kommen in SVG als Vektor, in PNG, PDF und PPTX als Bild. Alle Exporte warten auf die Symboldatei (REQ-ELEM-023).
   - Geändert in 4.19.0: Gleiches gilt für Fachsymbole und eigene Formenpakete (REQ-ELEM-024, REQ-ADMIN-014). Fehlt ein gelöschtes eigenes Paket, zeigt der Export den Platzhalter.
+  - Geändert in 4.20.0: Gedrehte Notizen, Texte, Formen und Bilder behalten ihre Drehung (`rot`); eingeklappte Mindmap-Äste fehlen (REQ-ELEM-025).
   - Geändert in 4.16.0: Der Frame-Titel steht im Titelfeld der Folie (Platzhalter `title`, sichtbar in der Gliederung von PowerPoint), die Inhalte rücken darunter. Folien ohne Titel und der Export ohne Frames nutzen die ganze Fläche.
-  - Geändert in 4.20.0: Bilder tragen ihre Bildbeschreibung als Alternativtext, Listenpunkte in Notizen, Texten und Formen einen hängenden Einzug (REQ-ELEM-NEU1, REQ-EDIT-NEU2).
+  - Geändert in 4.20.0: Bilder tragen ihre Bildbeschreibung als Alternativtext, Listenpunkte in Notizen, Texten und Formen einen hängenden Einzug (REQ-ELEM-026, REQ-EDIT-024).
 
 ### REQ-IO-009 PDF-Datei
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt

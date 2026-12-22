@@ -1240,7 +1240,7 @@ export function initCollab() {
       }
       case 'busy': {
         const ids = d && Array.isArray(d.ids) ? d.ids.filter((x) => typeof x === 'string').slice(0, 200).map((x) => x.slice(0, 64)) : [];
-        p.busy = ids.length && d && ['move', 'resize', 'card'].includes(d.what) ? { what: d.what, ids } : null;
+        p.busy = ids.length && d && ['move', 'resize', 'rotate', 'card'].includes(d.what) ? { what: d.what, ids } : null;
         scheduleRender(true);
         app.emit('busy');
         // Bleibt die Wiederholung aus (Absturz, Verbindung weg), verschwindet der Hinweis von selbst

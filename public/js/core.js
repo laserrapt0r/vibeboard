@@ -6,7 +6,8 @@ import {
   debounce, throttle, toast, contrastText, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL,
 } from './util.js';
 import { shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
-  outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, setElementLookup, sectionedText } from './render.js';
+  outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, setElementLookup, sectionedText,
+  ROTATABLE, rotOf, normAngle, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold } from './render.js';
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
 
@@ -216,6 +217,9 @@ export function viewCenter() {
 
 const nodes = new Map();
 const dirty = new Set();
+// Eingeklappte Mindmap-Äste (siehe mindFold in render.js), bei jedem Zeichnen mit Änderungen neu berechnet
+let fold = { hidden: new Set(), kids: new Map(), count: new Map() };
+export const isFolded = (id) => fold.hidden.has(id);
 let orderDirty = false;
 let overlayDirty = false;
 let raf = 0;
@@ -382,6 +386,7 @@ function flushRender() {
       if (el.type === 'connector' && ((el.from && el.from.id && dirty.has(el.from.id)) || (el.to && el.to.id && dirty.has(el.to.id)))) dirty.add(el.id);
     }
     if (surfaces) trackSurfaces();
+    refreshFold();
     const env = renderEnv();
     // Diagramme zeigen die Werte ihrer Tabelle
     for (const el of app.els.values()) if (el.type === 'chart' && dirty.has(el.sourceId)) dirty.add(el.id);
@@ -430,10 +435,56 @@ function updateCulling() {
   }
 }
 
+// Ein- und ausgeklappte Elemente neu zeichnen (die Knöpfe liegen in der Auswahlebene und folgen ohnehin)
+function refreshFold() {
+  const next = mindFold(app.els.values());
+  for (const id of next.hidden) if (!fold.hidden.has(id)) dirty.add(id);
+  for (const id of fold.hidden) if (!next.hidden.has(id)) dirty.add(id);
+  fold = next;
+}
+
+// Seite des Knopfs: dort, wo die Kinder liegen (in der Lage des ungedrehten Knotens)
+function foldSide(el, kids) {
+  const c = centerOfBox(el);
+  let dx = 0, dy = 0;
+  for (const id of kids) {
+    const k = app.els.get(id);
+    if (!k) continue;
+    const kc = toLocal(el, centerOfBox(k));
+    dx += kc.x - c.x;
+    dy += kc.y - c.y;
+  }
+  if (Math.abs(dx) >= Math.abs(dy) * 0.5) return dx >= 0 ? 'right' : 'left';
+  return dy >= 0 ? 'bottom' : 'top';
+}
+
+// Knopf zum Ein- und Ausklappen am Mindmap-Knoten. Er liegt in der Auswahlebene über den Linien, die an dieser Seite
+// austreten, und erscheint nur auf dem Board (nicht im Export): eingeklappt immer mit Zahl, offen am gewählten Knoten.
+// Auf dem Bildschirm gleich groß, beim Herauszoomen höchstens so hoch wie der Knoten.
+function foldButton(el, z) {
+  const kids = fold.kids.get(el.id);
+  if (!kids || !kids.length || el.hidden || el.type === 'connector' || el.type === 'comment' || fold.hidden.has(el.id)) return '';
+  const collapsed = el.collapsed === true;
+  const n = fold.count.get(el.id) || 0;
+  const side = foldSide(el, kids);
+  const R = Math.max(2, Math.min(11 / z, el.h / 2, el.w / 2));
+  const u = R / 11; // eine Bildschirmeinheit bei voller Größe
+  const c = centerOfBox(el);
+  const gap = R + 4 * u;
+  const off = { right: [el.w / 2 + gap, 0], left: [-el.w / 2 - gap, 0], bottom: [0, el.h / 2 + gap], top: [0, -el.h / 2 - gap] }[side];
+  const p = rotatePoint({ x: c.x + off[0], y: c.y + off[1] }, c, rotOf(el));
+  const label = collapsed ? String(n) : '−';
+  const w = Math.max(R * 2, (10 + label.length * 7) * u);
+  const tip = collapsed ? (n === 1 ? T('1 verborgener Knoten – klicken zum Ausklappen') : T`${n} verborgene Knoten – klicken zum Ausklappen`) : T('Ast einklappen');
+  return `<g class="mind-fold${collapsed ? ' folded' : ''}" data-fold="${escXml(el.id)}"><title>${escXml(tip)}</title>` +
+    `<rect x="${p.x - w / 2}" y="${p.y - R}" width="${w}" height="${R * 2}" rx="${R}" fill="${collapsed ? '#4262ff' : '#ffffff'}" stroke="#4262ff" stroke-width="${1.5 * u}"/>` +
+    `<text x="${p.x}" y="${p.y + 4 * u}" font-size="${(collapsed ? 11 : 14) * u}" font-weight="bold" font-family="Helvetica, Arial, sans-serif" text-anchor="middle" fill="${collapsed ? '#ffffff' : '#4262ff'}">${escXml(label)}</text></g>`;
+}
+
 function renderNode(id, env) {
   const el = app.els.get(id);
   let g = nodes.get(id);
-  if (!el) {
+  if (!el || fold.hidden.has(id)) {
     if (g) g.remove();
     nodes.delete(id);
     return;
@@ -575,7 +626,9 @@ function newCardInUse(el, created) {
 export function deleteSelection() {
   const ids = [...app.sel].filter((id) => !isLocked(getEl(id)));
   if (ids.length < app.sel.size) toast(T('Gesperrte Elemente bleiben unverändert'));
-  if (ids.length) deleteEls(ids);
+  // Ein eingeklappter Ast verschwindet mit seinem Knoten, statt verwaist wieder aufzutauchen (Rückgängig holt alles zurück)
+  const below = ids.flatMap((id) => foldedBelow(id)).filter((id) => !isLocked(getEl(id)));
+  if (ids.length) deleteEls([...new Set([...ids, ...below])]);
 }
 
 export function deleteEls(ids) {
@@ -772,13 +825,20 @@ function closeLostEdit(why) {
 
 // Lage als Anteil der Größe: So bleibt der Kommentar auch nach dem Skalieren an derselben Stelle
 const anchorable = (el) => !!el && !el.hidden && !el.priv && !el.anon && Number.isFinite(el.w) && Number.isFinite(el.h) && el.w > 0 && el.h > 0 && !['comment', 'connector', 'frame', 'pen'].includes(el.type);
-const makeAnchor = (p, t) => ({ id: t.id, rx: Math.round(((p.x - t.x) / t.w) * 1e4) / 1e4, ry: Math.round(((p.y - t.y) / t.h) * 1e4) / 1e4 });
-const anchoredAt = (c, t) => ({ x: Math.round(t.x + c.anchor.rx * t.w), y: Math.round(t.y + c.anchor.ry * t.h) });
+// Gedrehte Elemente: Die Lage gilt in der ungedrehten Form, der Kommentar dreht sich mit
+const makeAnchor = (p, t) => {
+  const q = toLocal(t, p);
+  return { id: t.id, rx: Math.round(((q.x - t.x) / t.w) * 1e4) / 1e4, ry: Math.round(((q.y - t.y) / t.h) * 1e4) / 1e4 };
+};
+const anchoredAt = (c, t) => {
+  const p = rotatePoint({ x: t.x + c.anchor.rx * t.w, y: t.y + c.anchor.ry * t.h }, centerOfBox(t), rotOf(t));
+  return { x: Math.round(p.x), y: Math.round(p.y) };
+};
 
 function anchorAt(p) {
   let best = null;
   for (const el of app.els.values()) {
-    if (anchorable(el) && rectContainsPoint(el, p) && (!best || (el.z || 0) >= (best.z || 0))) best = el;
+    if (anchorable(el) && !fold.hidden.has(el.id) && containsPoint(el, p) && (!best || (el.z || 0) >= (best.z || 0))) best = el;
   }
   return best;
 }
@@ -788,7 +848,7 @@ function followAnchors(t, extra = []) {
   const moved = new Set(extra);
   for (const [id, b] of t.before) {
     const a = app.els.get(id);
-    if (a && b && (a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h)) moved.add(id);
+    if (a && b && (a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h || rotOf(a) !== rotOf(b))) moved.add(id);
   }
   if (!moved.size) return;
   for (const c of [...app.els.values()]) {
@@ -955,7 +1015,12 @@ export function autoHeight(el) {
   const size = fontPx(el.fontSize);
   const lines = wrap(el.text || '', el.w - 8, size, el.bold, el.italic, true).length;
   const h = Math.max(1, lines) * size * LH + 8;
-  return Math.abs(h - el.h) > 0.5 ? { ...el, h } : el;
+  if (Math.abs(h - el.h) <= 0.5) return el;
+  // Gedrehter Text wächst in seiner eigenen Richtung nach unten: Die obere Kante bleibt, wo sie ist
+  const r = rotOf(el);
+  if (!r) return { ...el, h };
+  const d = rotatePoint({ x: 0, y: (h - el.h) / 2 }, { x: 0, y: 0 }, r);
+  return { ...el, h, x: el.x + d.x, y: el.y + d.y - (h - el.h) / 2 };
 }
 
 export function makeElement(type, x, y, o = {}) {
@@ -1030,6 +1095,51 @@ function scaleEl(o, ob, nb, singleCorner) {
     return autoHeight(n);
   }
   return n;
+}
+
+/* ---------------- Drehen ---------------- */
+
+// Lässt sich die Auswahl drehen? Alle freien Elemente (außer Linien und Kommentaren, die folgen) müssen drehbar sein.
+export function rotatableSel(sel = selectedEls()) {
+  const free = sel.filter((e) => !isLocked(e) && !e.hidden && e.type !== 'connector' && e.type !== 'comment');
+  return free.length > 0 && free.every((e) => ROTATABLE.has(e.type));
+}
+
+// Element um den Punkt c drehen: drehbare um ihre Mitte samt Winkel, freie Linienenden und Knickpunkte als Punkte
+function turnedEl(o, c, deg) {
+  if (o.type === 'connector') {
+    const n = { ...o };
+    if (!o.from.id) n.from = { ...o.from, ...rotatePoint(o.from, c, deg) };
+    if (!o.to.id) n.to = { ...o.to, ...rotatePoint(o.to, c, deg) };
+    if (o.waypoints && o.waypoints.length) n.waypoints = waypointsOf(o).map((p) => rotatePoint(p, c, deg));
+    return n;
+  }
+  if (!ROTATABLE.has(o.type)) return o;
+  const m = rotatePoint(centerOfBox(o), c, deg);
+  const n = { ...o, x: m.x - o.w / 2, y: m.y - o.h / 2, rotation: normAngle(rotOf(o) + deg) };
+  return n;
+}
+
+/** Auswahl um ihre Mitte drehen (Kontextmenü, Tastatur). reset: Drehung jedes Elements aufheben, die Lage bleibt. */
+export function rotateSel(deg, { reset = false } = {}) {
+  const sel = selectedEls().filter((e) => !isLocked(e) && !e.hidden);
+  if (!rotatableSel(sel)) return;
+  if (reset) {
+    act(() => sel.forEach((el) => ROTATABLE.has(el.type) && rotOf(el) && setEl({ ...el, rotation: 0 })));
+    return;
+  }
+  const b = unionRect(sel.filter((e) => e.type !== 'comment').map(bounds));
+  if (!b) return;
+  const c = centerOfBox(b);
+  act(() => sel.forEach((el) => el.type !== 'comment' && setEl(turnedEl(el, c, deg))));
+}
+
+/** Drehung aller drehbaren Elemente der Auswahl auf einen Winkel setzen (Eingabe im Eigenschaften-Fenster) */
+export function setRotation(deg) {
+  const r = normAngle(deg);
+  if (r === null) return;
+  const sel = selectedEls().filter((e) => !isLocked(e) && !e.hidden && ROTATABLE.has(e.type));
+  act(() => sel.forEach((el) => rotOf(el) !== r && setEl({ ...el, rotation: r })));
 }
 
 export function selectedEls() {
@@ -1123,8 +1233,8 @@ function elementAt(wx, wy, exclude, pad = 0) {
   const list = sortForRender([...app.els.values()]).reverse();
   for (const el of list) {
     if (exclude && exclude.has(el.id)) continue;
-    if (el.type === 'connector' || el.type === 'pen' || el.type === 'comment' || el.type === 'frame') continue;
-    if (wx >= el.x - pad && wx <= el.x + el.w + pad && wy >= el.y - pad && wy <= el.y + el.h + pad) return el;
+    if (el.type === 'connector' || el.type === 'pen' || el.type === 'comment' || el.type === 'frame' || fold.hidden.has(el.id)) continue;
+    if (containsPoint(el, { x: wx, y: wy }, pad)) return el;
   }
   return null;
 }
@@ -1134,7 +1244,8 @@ function elementAt(wx, wy, exclude, pad = 0) {
 /* ================================================================== */
 
 export function setSelection(ids) {
-  app.sel = withGroups(ids);
+  // In eingeklappten Mindmap-Ästen ist nichts auswählbar
+  app.sel = new Set([...withGroups(ids)].filter((id) => !fold.hidden.has(id)));
   selectionChanged();
 }
 
@@ -1195,21 +1306,25 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 //  – nahe einer Seitenmitte: diese Seite
 //  – nahe dem Umriss: fester Punkt auf dem Umriss
 //  – im Inneren: automatisch (wählt jeweils die günstigste Seite)
-function anchorEnd(t, w) {
-  const b = bounds(t);
+function anchorEnd(t, w0) {
+  // Gedrehte Elemente: in der ungedrehten Lage rechnen, der angezeigte Punkt dreht sich zurück
+  const b = t.type === 'comment' ? bounds(t) : { x: t.x, y: t.y, w: t.w, h: t.h };
+  const r = rotOf(t), c = centerOfBox(b);
+  const w = toLocal(t, w0);
+  const world = (p) => rotatePoint(p, c, r);
   // Bei kleinen Elementen darf die Schwelle nicht das ganze Innere abdecken
   const thr = Math.min(14 / app.view.z, b.w / 4, b.h / 4);
   const shapeKind = { ...b, shape: t.type === 'shape' ? t.shape : 'rect' };
   for (const side of SIDES) {
     const p = sideAnchor(shapeKind, side);
-    if (Math.hypot(p.x - w.x, p.y - w.y) < thr) return { end: { id: t.id, side }, pt: p };
+    if (Math.hypot(p.x - w.x, p.y - w.y) < thr) return { end: { id: t.id, side }, pt: world(p) };
   }
   const ax = (w.x - (b.x + b.w / 2)) / (b.w / 2 || 1), ay = (w.y - (b.y + b.h / 2)) / (b.h / 2 || 1);
   if (ax || ay) {
     const op = outlinePoint(shapeKind, ax, ay);
     if (Math.hypot(op.x - w.x, op.y - w.y) < thr) {
       const nx = (op.x - (b.x + b.w / 2)) / (b.w / 2 || 1), ny = (op.y - (b.y + b.h / 2)) / (b.h / 2 || 1);
-      return { end: { id: t.id, ax: r3(nx), ay: r3(ny) }, pt: op };
+      return { end: { id: t.id, ax: r3(nx), ay: r3(ny) }, pt: world(op) };
     }
   }
   return { end: { id: t.id }, pt: null };
@@ -1258,7 +1373,7 @@ function renderOverlay() {
     let labelAt = null;
     for (const id of new Set([...(p.sel || []), ...(p.busy?.ids || [])])) {
       const el = getEl(id);
-      if (!el) continue;
+      if (!el || fold.hidden.has(id)) continue;
       const b = bounds(el);
       out += `<rect x="${b.x - 3 / z}" y="${b.y - 3 / z}" width="${b.w + 6 / z}" height="${b.h + 6 / z}" fill="none" stroke="${p.color}" stroke-width="${2 / z}" rx="${3 / z}"/>`;
       if (!labelAt || b.y < labelAt.y) labelAt = b;
@@ -1271,7 +1386,7 @@ function renderOverlay() {
     const active = !ed && !secret && p.busy && p.busy.ids.map(getEl).find(Boolean);
     if (ed || active) labelAt = bounds(ed || active);
     if (labelAt) {
-      const doing = ed ? T(' schreibt …') : active ? { move: T(' verschiebt …'), resize: T(' ändert die Größe …'), card: T(' bearbeitet die Karte …') }[p.busy.what] : '';
+      const doing = ed ? T(' schreibt …') : active ? { move: T(' verschiebt …'), resize: T(' ändert die Größe …'), rotate: T(' dreht …'), card: T(' bearbeitet die Karte …') }[p.busy.what] : '';
       const label = (ed || active ? '✎ ' : '') + p.name + doing;
       const fs = 11 / z, lw = (label.length * 6.4 + 14) / z, lh = 18 / z;
       out += `<g class="peer-tag"><rect x="${labelAt.x - 3 / z}" y="${labelAt.y - 3 / z - lh}" width="${lw}" height="${lh}" rx="${4 / z}" fill="${p.color}"/>` +
@@ -1282,7 +1397,7 @@ function renderOverlay() {
   // Suchtreffer
   app.searchHits.forEach((id, i) => {
     const el = getEl(id);
-    if (!el) return;
+    if (!el || fold.hidden.has(id)) return;
     const b = bounds(el);
     out += `<rect x="${b.x - 6 / z}" y="${b.y - 6 / z}" width="${b.w + 12 / z}" height="${b.h + 12 / z}" fill="#ffd43b" fill-opacity="${i === app.searchIndex ? 0.35 : 0.15}" stroke="#f59f00" stroke-width="${(i === app.searchIndex ? 3 : 1.5) / z}" rx="${4 / z}"/>`;
   });
@@ -1294,8 +1409,10 @@ function renderOverlay() {
       out += `<path d="${g.d}" fill="none" stroke="#4262ff" stroke-width="${(el.strokeWidth || 2) + 4 / z}" stroke-opacity="0.35"/>`;
       continue;
     }
-    const b = bounds(el);
-    out += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="${isLocked(el) ? '#868e96' : '#4262ff'}" stroke-width="${sw}"${isLocked(el) ? T` stroke-dasharray="${4 / z} ${3 / z}"` : ''}/>`;
+    const r = rotOf(el);
+    const b = r ? { x: el.x, y: el.y, w: el.w, h: el.h } : bounds(el);
+    const c = centerOfBox(b);
+    out += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="${isLocked(el) ? '#868e96' : '#4262ff'}" stroke-width="${sw}"${isLocked(el) ? T` stroke-dasharray="${4 / z} ${3 / z}"` : ''}${r ? ` transform="rotate(${r} ${c.x} ${c.y})"` : ''}/>`;
   }
   const dragging = drag && (drag.mode === 'move' || drag.mode === 'marquee');
   if ((!app.viewOnly || (app.notesOpen && sel.every(ownNote))) && sel.length && !app.editing && !dragging) {
@@ -1324,8 +1441,12 @@ function renderOverlay() {
         }
       }
     } else if (!sel.every((e) => isLocked(e)) && !(sel.length === 1 && sel[0].type === 'comment')) {
-      const b = selectionBounds();
-      if (sel.length > 1) out += `<rect x="${b.x - 4 / z}" y="${b.y - 4 / z}" width="${b.w + 8 / z}" height="${b.h + 8 / z}" fill="none" stroke="#4262ff" stroke-width="${sw}" stroke-dasharray="${5 / z} ${4 / z}"/>`;
+      const box = selectionBounds();
+      if (sel.length > 1) out += `<rect x="${box.x - 4 / z}" y="${box.y - 4 / z}" width="${box.w + 8 / z}" height="${box.h + 8 / z}" fill="none" stroke="#4262ff" stroke-width="${sw}" stroke-dasharray="${5 / z} ${4 / z}"/>`;
+      // Ein einzelnes gedrehtes Element bekommt seine Griffe in der eigenen, gedrehten Lage
+      const rot = sel.length === 1 ? rotOf(sel[0]) : 0;
+      const b = rot ? { x: sel[0].x, y: sel[0].y, w: sel[0].w, h: sel[0].h } : box;
+      let hm = '';
       const pts = {
         nw: [b.x, b.y], n: [b.x + b.w / 2, b.y], ne: [b.x + b.w, b.y], e: [b.x + b.w, b.y + b.h / 2],
         se: [b.x + b.w, b.y + b.h], s: [b.x + b.w / 2, b.y + b.h], sw: [b.x, b.y + b.h], w: [b.x, b.y + b.h / 2],
@@ -1344,9 +1465,19 @@ function renderOverlay() {
       const hit = Math.max(hs, Math.min(18 / z, Math.min(b.w, b.h) * 0.45));
       for (const [k, [px, py]] of Object.entries(pts)) {
         if (!showHandle(k)) continue;
-        out += `<rect data-handle="${k}" class="h-${k} h-hit" x="${px - hit / 2}" y="${py - hit / 2}" width="${hit}" height="${hit}" fill="transparent"/>`;
-        out += `<rect data-handle="${k}" class="h-${k}" x="${px - hs / 2}" y="${py - hs / 2}" width="${hs}" height="${hs}" rx="${2 / z}" fill="#fff" stroke="#4262ff" stroke-width="${sw}"/>`;
+        hm += `<rect data-handle="${k}" class="h-${k} h-hit" x="${px - hit / 2}" y="${py - hit / 2}" width="${hit}" height="${hit}" fill="transparent"/>`;
+        hm += `<rect data-handle="${k}" class="h-${k}" x="${px - hs / 2}" y="${py - hs / 2}" width="${hs}" height="${hs}" rx="${2 / z}" fill="#fff" stroke="#4262ff" stroke-width="${sw}"/>`;
       }
+      // Dreh-Griff schräg über der oberen rechten Ecke (Seitenmitten tragen die Griffe für schnelle Verbindungen)
+      if (rotatableSel(sel)) {
+        const rx = b.x + b.w + 20 / z, ry = b.y - 20 / z;
+        hm += `<g data-handle="rotate" class="h-rotate"><title>${T('Drehen (Umschalt: in 15°-Schritten)')}</title><circle cx="${rx}" cy="${ry}" r="${10 / z}" fill="transparent"/>` +
+          `<circle cx="${rx}" cy="${ry}" r="${6 / z}" fill="#fff" stroke="#4262ff" stroke-width="${sw}"/><path d="M${rx - 3 / z},${ry - 1 / z} A${3 / z},${3 / z} 0 1 1 ${rx},${ry + 3 / z}" fill="none" stroke="#4262ff" stroke-width="${1.2 / z}"/></g>`;
+      }
+      if (rot) {
+        const c = centerOfBox(b);
+        out += `<g transform="rotate(${rot} ${c.x} ${c.y})">${hm}</g>`;
+      } else out += hm;
       if (sel.length === 1 && sel[0].type === 'table') {
         const t = sel[0];
         const { xs, ys, rows, cols } = tableLayout(t);
@@ -1361,23 +1492,37 @@ function renderOverlay() {
         for (let r = 1; r < rows; r++) out += `<rect data-handle="row-${r - 1}" class="tab-row" x="${t.x}" y="${ys[r] - hw / 2}" width="${t.w}" height="${hw}" fill="transparent"><title>${T('Ziehen: Zeilenhöhe ändern')}</title></rect>`;
       }
       if (!app.viewOnly && sel.length === 1 && ['sticky', 'shape', 'card', 'text', 'image'].includes(sel[0].type)) {
+        // Gedreht: an der achsparallelen Hülle, die neue Form entsteht in dieser Richtung
+        const b = box;
         const off = 24 / z;
         const qc = { top: [b.x + b.w / 2, b.y - off], right: [b.x + b.w + off, b.y + b.h / 2], bottom: [b.x + b.w / 2, b.y + b.h + off], left: [b.x - off, b.y + b.h / 2] };
+        // Mindmap-Knoten: Auf der Seite der Unterknoten sitzt der Knopf zum Einklappen
+        const kids = fold.kids.get(sel[0].id);
+        const foldAt = kids?.length && !rotOf(sel[0]) ? foldSide(sel[0], kids) : null;
         for (const [k, [px, py]] of Object.entries(qc)) {
+          if (k === foldAt) continue;
           out += `<g data-qc="${k}" class="qc"><circle cx="${px}" cy="${py}" r="${9 / z}" fill="#4262ff" fill-opacity="0.12"/><circle cx="${px}" cy="${py}" r="${5 / z}" fill="#fff" stroke="#4262ff" stroke-width="${1.5 / z}"/></g>`;
         }
       }
     }
   }
+  // Mindmap: Knöpfe zum Ein- und Ausklappen (nicht während der Bearbeitung des Knotens)
+  for (const id of fold.kids.keys()) {
+    const el = getEl(id);
+    if (el && (el.collapsed === true || app.sel.has(id)) && !(app.editing && app.editing.id === id)) out += foldButton(el, z);
+  }
   if (hoverTarget) {
-    const b = bounds(hoverTarget);
+    const r = rotOf(hoverTarget);
+    const b = r ? { x: hoverTarget.x, y: hoverTarget.y, w: hoverTarget.w, h: hoverTarget.h } : bounds(hoverTarget);
     const floating = !hoverAnchor || !hoverAnchor.pt;
     // Im Inneren: automatisch andocken (ganze Form hervorgehoben); am Rand: fester Punkt
-    out += `<rect x="${b.x - 4 / z}" y="${b.y - 4 / z}" width="${b.w + 8 / z}" height="${b.h + 8 / z}" fill="#4262ff" fill-opacity="${floating ? 0.12 : 0.04}" stroke="#4262ff" stroke-width="${(floating ? 2.5 : 1.5) / z}" rx="${4 / z}"/>`;
+    let hv = `<rect x="${b.x - 4 / z}" y="${b.y - 4 / z}" width="${b.w + 8 / z}" height="${b.h + 8 / z}" fill="#4262ff" fill-opacity="${floating ? 0.12 : 0.04}" stroke="#4262ff" stroke-width="${(floating ? 2.5 : 1.5) / z}" rx="${4 / z}"/>`;
     for (const side of SIDES) {
       const p = sideAnchor({ ...b, shape: hoverTarget.type === 'shape' ? hoverTarget.shape : 'rect' }, side);
-      out += `<circle cx="${p.x}" cy="${p.y}" r="${4 / z}" fill="#4262ff"/>`;
+      hv += `<circle cx="${p.x}" cy="${p.y}" r="${4 / z}" fill="#4262ff"/>`;
     }
+    const hc = centerOfBox(b);
+    out += r ? `<g transform="rotate(${r} ${hc.x} ${hc.y})">${hv}</g>` : hv;
     if (!floating) out += `<circle cx="${hoverAnchor.pt.x}" cy="${hoverAnchor.pt.y}" r="${8 / z}" fill="#4262ff" fill-opacity="0.25" stroke="#4262ff" stroke-width="${2 / z}"/><circle cx="${hoverAnchor.pt.x}" cy="${hoverAnchor.pt.y}" r="${3 / z}" fill="#fff"/>`;
   }
   if (marquee) out += `<rect x="${marquee.x}" y="${marquee.y}" width="${marquee.w}" height="${marquee.h}" fill="#4262ff" fill-opacity="0.08" stroke="#4262ff" stroke-width="${1 / z}"/>`;
@@ -1563,9 +1708,21 @@ export function textCaretRects(el, target, pos, end = pos) {
   const base = stage.getBoundingClientRect();
   const rel = (r) => ({ x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height });
   // Gedrehter Text: Der Spiegel ist mitgedreht, also ist die Marke kein senkrechter Strich, sondern ein waagerechter
-  const out = { caret: rel(mark.getBoundingClientRect()), rotated: el.type === 'shape' && textRotated(el.shape), lines: from === to ? [] : [...sel.getClientRects()].map(rel) };
+  const turn = (rotOf(el) - (el.type === 'shape' && textRotated(el.shape) ? 90 : 0)) * (Math.PI / 180);
+  const out = { caret: rel(mark.getBoundingClientRect()), rotated: Math.abs(Math.sin(turn)) > Math.SQRT1_2, lines: from === to ? [] : [...sel.getClientRects()].map(rel) };
   mirror.style.display = 'none';
   return out;
+}
+
+// Drehung des Eingabefelds: mit dem Element um dessen Mitte, senkrechte Beschriftungen zusätzlich um die eigene Mitte
+function editorTransform(el, box, height, z) {
+  const vertical = el.type === 'shape' && textRotated(el.shape);
+  const r = rotOf(el);
+  if (!r) return { transform: vertical ? 'rotate(-90deg)' : '', transformOrigin: '' };
+  const c = centerOfBox(el);
+  const ox = (c.x - box.x) * z, oy = (c.y - box.y) * z;
+  const own = vertical ? ` translate(${box.w * z / 2 - ox}px, ${height / 2 - oy}px) rotate(-90deg) translate(${ox - box.w * z / 2}px, ${oy - height / 2}px)` : '';
+  return { transform: `rotate(${r}deg)${own}`, transformOrigin: `${ox}px ${oy}px` };
 }
 
 function editorStyle(el, ed = app.editing, text = editor.value) {
@@ -1592,7 +1749,7 @@ function editorStyle(el, ed = app.editing, text = editor.value) {
     whiteSpace: el.type === 'code' ? 'pre' : '',
     tabSize: '2',
     background: el.type === 'connector' || el.type === 'frame' ? (app.settings.dark ? '#2a2b31' : '#ffffff') : 'transparent',
-    transform: el.type === 'shape' && textRotated(el.shape) ? 'rotate(-90deg)' : '',
+    ...editorTransform(el, box, Math.max(box.h, textH) * z, z),
   };
 }
 
@@ -2071,6 +2228,12 @@ export function mindAddChild(node) {
   });
   const conn = makeElement('connector', 0, 0, { from: { id: node.id }, to: { id: child.id }, stroke: color, strokeWidth: isRoot ? 4 : 2, routing: 'curve', arrowEnd: false, mind: true });
   createAndEdit(child.id, () => {
+    // Ein neuer Unterknoten an einem eingeklappten Knoten klappt den Ast auf
+    const cur = getEl(node.id);
+    if (cur?.collapsed) {
+      const { collapsed, ...open } = cur;
+      setEl(open);
+    }
     setEl(child);
     setEl(conn);
     const pushed = mindMakeRoom(child);
@@ -2085,12 +2248,85 @@ export function mindAddSibling(node) {
   else mindAddChild(node);
 }
 
+/* ---------------- Mindmap: Äste einklappen ---------------- */
+
+/** Hat der Knoten Unterknoten (und damit einen Ast zum Einklappen)? */
+export const hasMindKids = (el) => !!el && !!fold.kids.get(el.id)?.length;
+
+/** Unter einem eingeklappten Knoten verborgene Knoten (leer, wenn er nicht eingeklappt ist) */
+export function foldedBelow(id) {
+  const el = getEl(id);
+  if (!el || el.collapsed !== true) return [];
+  const out = [], seen = new Set([id]), stack = [...(fold.kids.get(id) || [])];
+  while (stack.length) {
+    const k = stack.pop();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (getEl(k)) out.push(k);
+    stack.push(...(fold.kids.get(k) || []));
+  }
+  return out;
+}
+
+/** Äste der gewählten Knoten ein- oder ausklappen. collapse: true/false erzwingt die Richtung. Gilt für alle (wie Miro). */
+export function toggleFold(ids = [...app.sel], collapse) {
+  if (app.viewOnly) {
+    explainReadOnly();
+    return false;
+  }
+  const list = ids.map(getEl).filter((el) => hasMindKids(el) && !el.hidden && !(el.modLock && !app.isFacilitator));
+  if (!list.length) return false;
+  const to = collapse ?? !list.every((el) => el.collapsed === true);
+  act(() => list.forEach((el) => {
+    if (to === (el.collapsed === true)) return;
+    const n = { ...el };
+    if (to) n.collapsed = true;
+    else delete n.collapsed;
+    setEl(n);
+  }));
+  // Was jetzt verborgen ist, kann nicht ausgewählt bleiben
+  const hidden = mindFold(app.els.values()).hidden;
+  if ([...app.sel].some((id) => hidden.has(id))) setSelection([...app.sel].filter((id) => !hidden.has(id)));
+  app.emit('selection');
+  return true;
+}
+
+/** Ein Element in einem eingeklappten Ast sichtbar machen (Suche): Äste darüber aufklappen, wer nicht ändern darf, erhält einen Hinweis */
+export function revealFolded(id) {
+  if (!fold.hidden.has(id)) return;
+  if (app.viewOnly) {
+    toast(T('Dieser Treffer liegt in einem eingeklappten Mindmap-Ast.'), 3500);
+    return;
+  }
+  // Knoten, Verbinder oder Kommentar: die Knoten, an denen es hängt
+  const el = getEl(id);
+  const start = !el ? [] : el.type === 'connector' ? [el.from?.id, el.to?.id] : el.type === 'comment' ? [el.anchor?.id] : [id];
+  const parents = new Map();
+  for (const c of app.els.values()) {
+    if (c.type === 'connector' && c.mind && c.from?.id && c.to?.id) parents.set(c.to.id, [...(parents.get(c.to.id) || []), c.from.id]);
+  }
+  const open = new Set(), seen = new Set(), stack = start.filter(Boolean);
+  while (stack.length) {
+    const k = stack.pop();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    for (const p of parents.get(k) || []) {
+      if (getEl(p)?.collapsed === true) open.add(p);
+      stack.push(p);
+    }
+  }
+  if (open.size) {
+    toggleFold([...open], false);
+    toast(T('Eingeklappten Ast für den Treffer aufgeklappt'), 2500);
+  }
+}
+
 // Nächstes Objekt gleicher Art daneben (Tab beim Tippen). Bleibt im selben Bereich: Liegt das Objekt in einer Spalte oder einem
 // Frame, geht es erst daneben und dann darunter weiter. Ist die Spalte voll, läuft es unten über: In die Nachbarspalte zu
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
 const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'blockedBy', 'action', 'priority'];
-const NEXT_DROP = ['id', 'text', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval'];
+const NEXT_DROP = ['id', 'text', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
 
 function freeSpotNextTo(el) {
   const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
@@ -2410,6 +2646,12 @@ function onDown(e) {
     window.open(badge.dataset.link, '_blank', 'noopener');
     return;
   }
+  // Knopf am Mindmap-Knoten: Ast ein- oder ausklappen
+  const foldBtn = e.target.closest && e.target.closest('[data-fold]');
+  if (foldBtn && e.button === 0 && (app.tool === 'select' || app.viewOnly)) {
+    toggleFold([foldBtn.dataset.fold]);
+    return;
+  }
 
   const hit = hitInfo(e.target);
   const handle = e.target.closest && e.target.closest('[data-handle]');
@@ -2478,9 +2720,16 @@ function onDown(e) {
             setEl({ ...c, waypoints: wps });
           }
           drag = { mode: 'wp', start, id, index, tx: true };
+        } else if (k === 'rotate') {
+          const sel = selectedEls().filter((x) => !isLocked(x) && !x.hidden && x.type !== 'comment');
+          const b = unionRect(sel.map(bounds));
+          const c = sel.length === 1 ? centerOfBox(sel[0]) : centerOfBox(b);
+          drag = { mode: 'rotate', start, c, a0: Math.atan2(w.y - c.y, w.x - c.x), origs: sel.map(clone), tx: true };
         } else {
           const sel = selectedEls().filter((x) => !isLocked(x));
-          drag = { mode: 'resize', start, handle: k, ob: selectionBounds(), origs: sel.map(clone), tx: true, cand: snapCandidates(new Set(sel.map((x) => x.id))) };
+          // Ein gedrehtes Element: Größe in seiner eigenen Lage ändern (ohne Einrasten an achsparallelen Kanten)
+          const local = sel.length === 1 && !!rotOf(sel[0]);
+          drag = { mode: 'resize', start, handle: k, ob: selectionBounds(), origs: sel.map(clone), tx: true, local, cand: snapCandidates(new Set(sel.map((x) => x.id))) };
         }
         return;
       }
@@ -2771,11 +3020,33 @@ function onMove(e) {
       app.emit('dragging', true);
       return;
     }
+    case 'rotate': {
+      if (!drag.announced) setBusy('rotate', [...app.sel]);
+      drag.announced = true;
+      const c = drag.c;
+      let deg = ((Math.atan2(w.y - c.y, w.x - c.x) - drag.a0) * 180) / Math.PI;
+      const one = drag.origs.length === 1 ? drag.origs[0] : null;
+      // Umschalt: in 15°-Schritten einrasten (ein Element auf ganze Winkel, mehrere um ganze Schritte)
+      if (e.shiftKey) {
+        const base = one ? rotOf(one) : 0;
+        deg = Math.round((base + deg) / 15) * 15 - base;
+      }
+      for (const o of drag.origs) applyGeom(o, turnedEl(o, c, deg));
+      const shown = one ? normAngle(rotOf(one) + deg) : normAngle(deg);
+      guides = [{ axis: 'label', x: c.x, y: c.y, text: `${Math.round(shown)}°`, color: '#4262ff' }];
+      app.emit('dragging', true);
+      return;
+    }
     case 'resize': {
       const ob = drag.ob;
       if (!ob) return;
       if (!drag.announced) setBusy('resize', [...app.sel]);
       drag.announced = true;
+      if (drag.local) {
+        localResize(e, w, s);
+        app.emit('dragging', true);
+        return;
+      }
       const dx = w.x - s.w.x, dy = w.y - s.w.y;
       const k = drag.handle;
       const z = app.view.z, thr = 6 / z;
@@ -2881,7 +3152,7 @@ function onMove(e) {
       marquee = r;
       const s2 = new Set(drag.base);
       for (const el of app.els.values()) {
-        if (drag.picking && (el.hidden || isLocked(el) || isBackdrop(el))) continue;
+        if (fold.hidden.has(el.id) || (drag.picking && (el.hidden || isLocked(el) || isBackdrop(el)))) continue;
         const b = bounds(el);
         if (el.type === 'frame' ? rectContains(r, b) : rectsIntersect(r, b)) s2.add(el.id);
       }
@@ -3014,9 +3285,53 @@ function onMove(e) {
   }
 }
 
+// Größe eines gedrehten Elements ändern: Zeiger in die ungedrehte Lage umrechnen, die gegenüberliegende Seite bleibt stehen
+function localResize(e, w, s) {
+  const o = drag.origs[0];
+  const r = rotOf(o), c0 = centerOfBox(o);
+  const p = rotatePoint(w, c0, -r), p0 = rotatePoint(s.w, c0, -r);
+  const dx = p.x - p0.x, dy = p.y - p0.y;
+  const k = drag.handle;
+  const fromCenter = e.altKey;
+  let x = o.x, y = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+  // Alt: von der Mitte aus, die Gegenseite wandert spiegelbildlich mit
+  const mx = k.includes('e') ? dx : k.includes('w') ? -dx : 0, my = k.includes('s') ? dy : k.includes('n') ? -dy : 0;
+  if (k.includes('e') || (fromCenter && k.includes('w'))) x2 += mx;
+  if (k.includes('w') || (fromCenter && k.includes('e'))) x -= mx;
+  if (k.includes('s') || (fromCenter && k.includes('n'))) y2 += my;
+  if (k.includes('n') || (fromCenter && k.includes('s'))) y -= my;
+  let bw = x2 - x, bh = y2 - y;
+  const keep = ['image', 'emoji'].includes(o.type) ? k.length === 2 && !e.shiftKey : e.shiftKey;
+  if (keep && o.w && o.h) {
+    const f = Math.max(10 / Math.min(o.w, o.h), k.length === 2 ? Math.max(bw / o.w, bh / o.h) : k === 'e' || k === 'w' ? bw / o.w : bh / o.h);
+    const nw = o.w * f, nh = o.h * f;
+    if (fromCenter || k === 'e' || k === 'w') y = o.y + (o.h - nh) / 2;
+    else if (k.includes('n')) y = o.y + o.h - nh;
+    if (fromCenter || k === 'n' || k === 's') x = o.x + (o.w - nw) / 2;
+    else if (k.includes('w')) x = o.x + o.w - nw;
+    bw = nw;
+    bh = nh;
+  }
+  if (bw < 10) {
+    if (k.includes('w')) x -= 10 - bw;
+    bw = 10;
+  }
+  if (bh < 10) {
+    if (k.includes('n')) y -= 10 - bh;
+    bh = 10;
+  }
+  // Neue Mitte in der ungedrehten Lage, zurück in die Welt gedreht
+  const m = rotatePoint({ x: x + bw / 2, y: y + bh / 2 }, c0, r);
+  const nb = { x: m.x - bw / 2, y: m.y - bh / 2, w: bw, h: bh };
+  applyGeom(o, scaleEl(o, { x: o.x, y: o.y, w: o.w, h: o.h }, nb, k.length === 2));
+  const cur = getEl(o.id) || nb;
+  const lb = bounds(cur);
+  guides = [{ axis: 'label', x: lb.x + lb.w / 2, y: lb.y + lb.h + 18 / app.view.z, text: `${Math.round(cur.w)} × ${Math.round(cur.h)}`, color: '#4262ff' }];
+}
+
 // Nur Position/Größe auf den aktuellen Stand übertragen – Änderungen anderer (Text, Farbe) bleiben erhalten,
 // und während des Ziehens gelöschte Elemente werden nicht wiederbelebt
-const GEOM_KEYS = ['x', 'y', 'w', 'h', 'points', 'from', 'to', 'fontSize', 'waypoints'];
+const GEOM_KEYS = ['x', 'y', 'w', 'h', 'rotation', 'points', 'from', 'to', 'fontSize', 'waypoints'];
 function applyGeom(orig, moved) {
   const cur = getEl(orig.id);
   if (!cur) return;
@@ -3280,6 +3595,7 @@ function onUp(e) {
   if (!pointers.size) {
     clearBusy('move');
     clearBusy('resize');
+    clearBusy('rotate');
   }
   if (!drag) return;
   const d = drag;
@@ -3332,6 +3648,7 @@ function onUp(e) {
       app.emit('dragging', false);
       break;
     case 'resize':
+    case 'rotate':
       commit();
       app.emit('dragging', false);
       break;
@@ -3457,7 +3774,7 @@ function quickConnect(d, w, target) {
   const src = d.src;
   if (!src) return;
   if (d.moved && target) {
-    const c = makeElement('connector', 0, 0, { from: { id: src.id, side: d.side }, to: { id: target.id } });
+    const c = makeElement('connector', 0, 0, { from: { id: src.id, side: rotOf(src) ? undefined : d.side }, to: { id: target.id } });
     act(() => setEl(c));
     setSelection([c.id]);
     return;
@@ -3465,6 +3782,10 @@ function quickConnect(d, w, target) {
   // neues Element in Pfeilrichtung (Klick) oder am Ablagepunkt (Ziehen)
   let copy = { ...clone(src), id: uid(), z: nextZ(), text: '', title: src.type === 'card' ? T('Neue Karte') : src.title, description: '', groupId: undefined, author: app.user.name || '' };
   delete copy.src;
+  delete copy.collapsed;
+  // Gedrehte Quelle: Die neue Form steht gerade neben ihrer Hülle, die Linie sucht sich die Seiten selbst
+  const turned = !!rotOf(src);
+  delete copy.rotation;
   if (src.type === 'image') {
     Object.assign(copy, { type: 'shape', shape: 'roundrect', fill: '#ffffff', stroke: '#1a1a1a', strokeWidth: 2, fontSize: 18 });
     copy.w = 200;
@@ -3475,14 +3796,15 @@ function quickConnect(d, w, target) {
     copy.y = w.y - copy.h / 2;
   } else {
     const gap = 100;
-    if (d.side === 'right') copy.x = src.x + src.w + gap, copy.y = src.y + (src.h - copy.h) / 2;
-    if (d.side === 'left') copy.x = src.x - gap - copy.w, copy.y = src.y + (src.h - copy.h) / 2;
-    if (d.side === 'bottom') copy.y = src.y + src.h + gap, copy.x = src.x + (src.w - copy.w) / 2;
-    if (d.side === 'top') copy.y = src.y - gap - copy.h, copy.x = src.x + (src.w - copy.w) / 2;
+    const sb = bounds(src);
+    if (d.side === 'right') copy.x = sb.x + sb.w + gap, copy.y = sb.y + (sb.h - copy.h) / 2;
+    if (d.side === 'left') copy.x = sb.x - gap - copy.w, copy.y = sb.y + (sb.h - copy.h) / 2;
+    if (d.side === 'bottom') copy.y = sb.y + sb.h + gap, copy.x = sb.x + (sb.w - copy.w) / 2;
+    if (d.side === 'top') copy.y = sb.y - gap - copy.h, copy.x = sb.x + (sb.w - copy.w) / 2;
   }
-  const toSide = d.moved ? undefined : OPPOSITE[d.side];
+  const toSide = d.moved || turned ? undefined : OPPOSITE[d.side];
   copy = inColumn(copy);
-  const c = makeElement('connector', 0, 0, { from: { id: src.id, side: d.side }, to: { id: copy.id, side: toSide } });
+  const c = makeElement('connector', 0, 0, { from: { id: src.id, side: turned ? undefined : d.side }, to: { id: copy.id, side: toSide } });
   const make = () => {
     setEl(copy);
     setEl(c);
@@ -3504,7 +3826,7 @@ stage.addEventListener('dblclick', (e) => {
   // Dateianhänge öffnen auch Betrachter (Vorschau bzw. Download)
   const fh = hitInfo(e.target);
   if (fh && fh.el.type === 'file') return app.emit('openFile', fh.el.id);
-  if (e.target === editor || stage.classList.contains('voting')) return;
+  if (e.target === editor || stage.classList.contains('voting') || e.target.closest?.('[data-fold]')) return;
   if (app.notesOpen && fh && !ownNote(fh.el) && !(fh.el.type === 'frame' && !fh.frameTitle)) {
     if (fh.el.type !== 'comment') explainReadOnly();
     return;
@@ -3593,6 +3915,8 @@ export function collectForCopy(ids) {
     const el = getEl(id);
     if (el && el.type === 'frame') withGroups(frameChildren(el).map((c) => c.id)).forEach((c) => set.add(c));
   }
+  // Eingeklappte Äste gehören zu ihrem Knoten und kommen ganz mit
+  for (const id of [...set]) for (const k of foldedBelow(id)) set.add(k);
   for (const el of app.els.values()) {
     if (el.type === 'connector' && el.from.id && el.to.id && set.has(el.from.id) && set.has(el.to.id)) set.add(el.id);
   }
@@ -4048,6 +4372,11 @@ export function tableAction(action) {
 // Neue Größe für ein Element (Freihandlinien skalieren ihre Punkte mit)
 function resized(el, w, h) {
   const n = { ...el, w: Math.max(4, w), h: Math.max(4, h) };
+  // Gedreht: um die Mitte wachsen, sonst wanderte das Element zur Seite
+  if (rotOf(el)) {
+    n.x = el.x + (el.w - n.w) / 2;
+    n.y = el.y + (el.h - n.h) / 2;
+  }
   if (el.type === 'pen') n.points = (el.points || []).map(([px, py, ...p]) => [px * (n.w / (el.w || 1)), py * (n.h / (el.h || 1)), ...p]);
   return autoHeight(n);
 }
@@ -4396,7 +4725,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (mod && key === 'a') {
     e.preventDefault();
-    setSelection(app.notesOpen ? [...app.els.values()].filter(ownNote).map((el) => el.id) : [...app.els.keys()]);
+    setSelection((app.notesOpen ? [...app.els.values()].filter(ownNote).map((el) => el.id) : [...app.els.keys()]).filter((id) => !fold.hidden.has(id)));
     return;
   }
   if (styleKey(e)) {
@@ -4424,6 +4753,12 @@ window.addEventListener('keydown', (e) => {
   if (mod && key === 'l') {
     e.preventDefault();
     toggleLock();
+    return;
+  }
+  // Strg+.: Mindmap-Ast ein- bzw. ausklappen
+  if (mod && e.code === 'Period' && !e.altKey) {
+    e.preventDefault();
+    if (app.sel.size) toggleFold();
     return;
   }
   if (mod && (key === '+' || key === '=')) {
