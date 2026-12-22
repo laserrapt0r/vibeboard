@@ -636,6 +636,7 @@ export function safeEl(el) {
   }
   if (o.type === 'shape' && !SHAPE_KEYS.has(o.shape) && !isIconKey(o.shape)) o.shape = 'rect';
   if (o.type === 'pen') o.points = Array.isArray(o.points) ? o.points.map((p) => (p && p.length > 2 ? [fin(p[0]), fin(p[1]), fin(p[2])] : [fin(p && p[0]), fin(p && p[1])])) : [];
+  if ('lanes' in o) o.lanes = o.type === 'frame' && Array.isArray(o.lanes) ? o.lanes.slice(0, 12).map((l) => ({ title: String((l && l.title) ?? '') })) : undefined;
   if (o.type === 'image' && o.crop) o.crop = { x: fin(o.crop.x), y: fin(o.crop.y), w: fin(o.crop.w) || 1, h: fin(o.crop.h) || 1 };
   if (o.type === 'connector') {
     const anchor = (e) => (Number.isFinite(Number(e.ax)) && Number.isFinite(Number(e.ay)) ? { ax: Math.max(-1, Math.min(1, Number(e.ax))), ay: Math.max(-1, Math.min(1, Number(e.ay))) } : {});
@@ -1361,8 +1362,8 @@ function concealMarkup(el, env) {
   if (!el.concealed) return '';
   const { x, y, w, h } = el;
   if (env.seesConcealed && !env.redactPrivate) {
-    return `<g class="conceal-badge"><title>Verborgen – nur Moderierende sehen den Inhalt</title><rect x="${x + w - 132}" y="${y + 8}" width="124" height="24" rx="12" fill="#212529" fill-opacity="0.8"/>` +
-      `<text x="${x + w - 70}" y="${y + 24}" font-family="${esc(FONT)}" font-size="12" text-anchor="middle" fill="#fff">🙈 Verborgen</text></g>`;
+    return `<g class="conceal-badge"><title>${esc(T('Verborgen – nur Moderierende sehen den Inhalt'))}</title><rect x="${x + w - 132}" y="${y + 8}" width="124" height="24" rx="12" fill="#212529" fill-opacity="0.8"/>` +
+      `<text x="${x + w - 70}" y="${y + 24}" font-family="${esc(FONT)}" font-size="12" text-anchor="middle" fill="#fff">🙈 ${esc(T('Verborgen'))}</text></g>`;
   }
   const fs = Math.max(14, Math.min(40, Math.min(w, h) / 12));
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#conceal-pattern)" stroke="#adb5bd" stroke-dasharray="10 6"/>` +

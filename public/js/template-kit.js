@@ -10,9 +10,11 @@ export const LIGHT = {
   red: '#fde8ec', teal: '#e6f6f5', grey: '#f4f4f5',
 };
 
+// Datum in lokaler Zeit: Das UTC-Datum läge nachts um einen Tag daneben
 export function dayOffset(n) {
-  const d = new Date(Date.now() + n * 86400000);
-  return d.toISOString().slice(0, 10);
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export class B {

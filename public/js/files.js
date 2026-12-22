@@ -214,7 +214,7 @@ app.on('ctxItems', (items, sel, { one }) => {
   }
   if (one.fileId) {
     items.push({ label: T('Herunterladen'), icon: 'download', onClick: () => {
-      const a = h('a', { href: fileUrl(one), download: one.name || 'datei' });
+      const a = h('a', { href: fileUrl(one), download: one.name || T('datei') });
       document.body.append(a);
       a.click();
       a.remove();

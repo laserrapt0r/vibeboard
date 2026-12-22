@@ -15,8 +15,7 @@ const boards = require('./lib/boards');
 const setup = require('./lib/setup');
 const versions = require('./lib/version');
 const { Router } = require('./lib/router');
-const fs = require('fs');
-const { isConnectionError, HttpError, json, redirect, serveFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
+const { isConnectionError, HttpError, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
 const pkg = require('./package.json');
 const settings = require('./lib/settings');
 const i18n = require('./lib/i18n');
@@ -125,7 +124,7 @@ async function handlePage(req, res, url) {
   // Unbekannte Seiten bekommen eine erklärende Seite, fehlende Dateien weiter nur den Status
   return serveStatic(res, PUBLIC_DIR, p, p.includes('.') ? null : () => {
     res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', ...noStore });
-    fs.createReadStream(page('notfound.html')).pipe(res);
+    pipeFile(page('notfound.html'), res);
   });
 }
 

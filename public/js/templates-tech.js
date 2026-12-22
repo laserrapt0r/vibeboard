@@ -255,7 +255,7 @@ export const TECH_TEMPLATES = [
       b.table(60, 190, 1100, 360, [[T('Methode'), T('Pfad'), T('Beschreibung'), T('Rechte')], ['GET', '/bestellungen', T('Liste (paginiert)'), 'lesen'], ['POST', '/bestellungen', T('Neue Bestellung'), 'schreiben'],
         ['GET', '/bestellungen/{id}', T('Einzelne Bestellung'), 'lesen'], ['PATCH', '/bestellungen/{id}', T('Status ändern'), 'schreiben'], ['DELETE', '/bestellungen/{id}', T('Stornieren'), 'admin']], { fontSize: 15 });
       const json = T('{\n  "id": 4711,\n  "status": "offen",\n  "kunde": { "id": 12, "name": "Muster GmbH" },\n  "positionen": [\n    { "artikel": 1, "menge": 2 }\n  ],\n  "summe": 99.90\n}');
-      b.add({ type: 'code', x: 1200, y: 190, w: 740, h: codeH(json), lang: 'json', theme: 'dark', fontSize: 14, title: 'Beispiel-Antwort', text: json });
+      b.add({ type: 'code', x: 1200, y: 190, w: 740, h: codeH(json), lang: 'json', theme: 'dark', fontSize: 14, title: T('Beispiel-Antwort'), text: json });
       b.text(60, 600, 500, T('Offene Fragen'), 22, { bold: true });
       [T('Pagination per Cursor oder Seite?'), T('Fehlerformat (RFC 9457)?'), T('Rate-Limits?')].forEach((t, i) => b.sticky(60 + i * 190, 650, t, C.pink, 170, 170));
       b.text(700, 640, 500, T('Entscheidungen'), 22, { bold: true });
@@ -634,7 +634,7 @@ export const TECH_TEMPLATES = [
   h --> i
   c --> i`, 60, 190);
       const cmds = T('# Status der Container\ndocker compose ps\n\n# Logs der letzten 15 Minuten\ndocker compose logs --since 15m app\n\n# Neustart\ndocker compose restart app\n\n# Erreichbarkeit prüfen\ncurl -fsS https://example.org/healthz');
-      b.add({ type: 'code', x: d.w + 140, y: 190, w: 680, h: codeH(cmds), lang: 'bash', theme: 'dark', fontSize: 14, title: 'Befehle', text: cmds });
+      b.add({ type: 'code', x: d.w + 140, y: 190, w: 680, h: codeH(cmds), lang: 'bash', theme: 'dark', fontSize: 14, title: T('Befehle'), text: cmds });
       const f = b.frame(0, 0, d.w + 900, Math.max(d.h, 560) + 280, T('Runbook'));
       b.els.splice(b.els.indexOf(f), 1);
       b.els.unshift(f);

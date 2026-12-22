@@ -72,7 +72,7 @@ function vertex(st, value, g) {
   const base = { x: g.x, y: g.y, w: Math.max(10, g.w), h: Math.max(10, g.h) };
   const text = plain(value);
   const fs = Number(st.fontSize) || 14;
-  if (st.text) return { ...base, type: 'text', text, fontSize: fs, textColor: color(st.fontColor), align: st.align || 'left' };
+  if (st.text) return { ...base, type: 'text', text, fontSize: fs, color: color(st.fontColor), align: st.align || 'left' };
   if (st.swimlane) return { ...base, type: 'frame', title: text };
   if (st.imageData) return { ...base, type: 'image', src: st.imageData };
   const key = st.shape || Object.keys(st).find((k) => SHAPES[k]);

@@ -232,7 +232,9 @@ export class Sync {
         // Anmelden am Board (liefert die Begrüßung mit dem aktuellen Stand)
         const r = await fetch(`/api/boards/${this.boardId}/events?${p}`, { cache: 'no-store', credentials: 'same-origin' });
         if (r.status === 403 || r.status === 404) {
+          this.connected = false;
           this.emit('status', false);
+          this.emitState();
           return;
         }
         // Abgemeldet: Nach einer erneuten Anmeldung, auch in einem anderen Tab, geht es von selbst weiter

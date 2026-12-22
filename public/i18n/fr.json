@@ -4209,5 +4209,8 @@
 "Formenpaket geändert (Admin)": "Pack de formes modifié (admin)",
 "Das Paket „{0}“ wird gelöscht. Symbole daraus erscheinen auf Boards danach als Platzhalter.": "Le pack « {0} » sera supprimé. Ses symboles apparaîtront ensuite sur les tableaux comme emplacements.",
 "Symbol fehlt": "Symbole manquant",
-"Symbolfarbe": "Couleur du symbole"
+"Symbolfarbe": "Couleur du symbole",
+"Verborgen": "Masqué",
+"Verborgen – nur Moderierende sehen den Inhalt": "Masqué – seuls les animateurs voient le contenu",
+"Beispiel-Antwort": "Exemple de réponse"
 }
