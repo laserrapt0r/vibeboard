@@ -4367,5 +4367,15 @@
 "Tabelle als CSV exportieren": "Exportar tabla como CSV",
 "Als CSV exportieren": "Exportar como CSV",
 "Als CSV-Tabelle": "Como tabla CSV",
-"Auswahl als CSV": "Selección como CSV"
+"Auswahl als CSV": "Selección como CSV",
+"Das Bild ist zu groß für diesen Browser.": "La imagen es demasiado grande para este navegador.",
+"Nichts zu kopieren": "Nada que copiar",
+"Dieser Browser kann hier keine Bilder kopieren.": "Este navegador no puede copiar imágenes aquí.",
+"Als Bild kopiert": "Copiado como imagen",
+"Kopieren nicht möglich: ": "No se pudo copiar: ",
+"Der Browser hat das Kopieren nicht erlaubt.": "El navegador no permitió copiar.",
+"Die Auswahl enthält keinen Text": "La selección no contiene texto",
+"Als Text kopiert": "Copiado como texto",
+"Als Bild kopieren": "Copiar como imagen",
+"Als Text kopieren": "Copiar como texto"
 }

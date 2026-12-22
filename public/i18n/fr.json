@@ -4367,5 +4367,15 @@
 "Tabelle als CSV exportieren": "Exporter le tableau en CSV",
 "Als CSV exportieren": "Exporter en CSV",
 "Als CSV-Tabelle": "En tableau CSV",
-"Auswahl als CSV": "Sélection en CSV"
+"Auswahl als CSV": "Sélection en CSV",
+"Das Bild ist zu groß für diesen Browser.": "L’image est trop grande pour ce navigateur.",
+"Nichts zu kopieren": "Rien à copier",
+"Dieser Browser kann hier keine Bilder kopieren.": "Ce navigateur ne peut pas copier d’images ici.",
+"Als Bild kopiert": "Copié en tant qu’image",
+"Kopieren nicht möglich: ": "Copie impossible : ",
+"Der Browser hat das Kopieren nicht erlaubt.": "Le navigateur n’a pas autorisé la copie.",
+"Die Auswahl enthält keinen Text": "La sélection ne contient pas de texte",
+"Als Text kopiert": "Copié en tant que texte",
+"Als Bild kopieren": "Copier en tant qu’image",
+"Als Text kopieren": "Copier en tant que texte"
 }

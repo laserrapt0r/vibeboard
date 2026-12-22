@@ -93,3 +93,15 @@
   - Schutz vor Formeln: Zellen, die mit =, +, - oder @ (auch nach Leerraum oder in Vollbreite), Tabulator oder Wagenrücklauf
     beginnen, bekommen ein Hochkomma davor. Reine Zahlen wie „-5“ bleiben Zahlen.
   - Private Elemente, verborgene Bereiche, eingeklappte Mindmap-Äste und Kommentare fehlen wie im PDF.
+
+### REQ-IO-NEU-C2 Als Bild oder Text kopieren
+- **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Auswahl gelangt ohne Umweg über eine Datei in andere Programme.
+- **Akzeptanzkriterien:**
+  - Das Kontextmenü bietet unter „Exportieren“ „Als Bild kopieren“ (PNG, doppelte Auflösung, weißer Grund) und „Als Text
+    kopieren“. Strg+C kopiert weiterhin Board-Elemente.
+  - Der Text steht in Lesereihenfolge (Frames wie im Panel, darin von oben nach unten), bei Karten mit Beschreibung, Tabellen mit
+    Tabulatoren zwischen den Spalten.
+  - Private Elemente, verborgene Bereiche, eingeklappte Äste und Kommentare fehlen wie im PDF.
+  - Kann oder erlaubt der Browser das Kopieren von Bildern nicht, sagt das eine Meldung und bietet die PNG-Datei an. Text wird
+    ohne sichere Verbindung über den alten Kopierbefehl versucht; scheitert auch er, sagt das eine Meldung.

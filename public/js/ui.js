@@ -33,7 +33,8 @@ import { holdContextMenu, dropGesture,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
   rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, canHideSlide, setSlideOff,
 } from './core.js';
-import { download, safeName, svgString, pngDataUrl, printFrames, pdfFile } from './exporter.js';
+import { boardCsv, tableCsv, plainText } from './text-export.js';
+import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
 
 /* ================================================================== */
 /* Allgemeine Popover / Menüs                                          */
@@ -733,6 +734,8 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     ...group('collab'),
     one ? { label: T('Link zu diesem Element kopieren'), icon: 'link', onClick: copyElementLink } : null,
     { header: T('Exportieren') },
+    { label: T('Als Bild kopieren'), icon: 'image', onClick: copyAsImage },
+    { label: T('Als Text kopieren'), icon: 'text', onClick: copyAsText },
     { label: T('Als PNG exportieren'), icon: 'download', onClick: () => exportPng(true) },
     one && only === 'table' ? { label: T('Tabelle als CSV exportieren'), icon: 'table', onClick: () => exportTableCsv(one.id) } : { label: T('Als CSV exportieren'), icon: 'table', onClick: () => exportCsv(true) },
     app.guest ? null : { label: T('Als Vorlage speichern …'), icon: 'template', onClick: () => app.emit('saveTemplate', true) },
@@ -1684,9 +1687,8 @@ const usableSelection = () => {
   return collectForCopy([...app.sel]).filter((e) => usable(e) && !e.concealed);
 };
 
-async function exportCsv(selection = false) {
+function exportCsv(selection = false) {
   try {
-    const { boardCsv } = await import('./text-export.js');
     const { csv, count } = boardCsv(selection ? usableSelection() : exportable().all.filter((e) => !e.concealed), elementLabel);
     if (!count) return toast(T('Nichts zu exportieren'));
     download(safeName(app.name) + '.csv', new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -1696,9 +1698,8 @@ async function exportCsv(selection = false) {
   }
 }
 
-async function exportTableCsv(id) {
+function exportTableCsv(id) {
   try {
-    const { tableCsv } = await import('./text-export.js');
     const el = getEl(id);
     if (!el || !exportable().usable(el)) return toast(T('Nichts zu exportieren'));
     download(safeName(`${app.name}_${T('Tabelle')}`) + '.csv', new Blob([tableCsv(el)], { type: 'text/csv;charset=utf-8' }));
@@ -1706,6 +1707,51 @@ async function exportTableCsv(id) {
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
   }
+}
+
+async function copyAsImage() {
+  const els = usableSelection();
+  if (!els.length) return toast(T('Nichts zu kopieren'));
+  const asFile = { label: T('Als PNG exportieren'), onClick: () => exportPng(true) };
+  if (!navigator.clipboard?.write || !globalThis.ClipboardItem) return toast(T('Dieser Browser kann hier keine Bilder kopieren.'), 7000, asFile);
+  let failed = null;
+  // Der Browser bekommt das Bild als Versprechen: Safari und Firefox erlauben das Kopieren nur unmittelbar nach dem Klick
+  const image = pngBlob(els, { scale: 2, background: '#ffffff' }).catch((e) => {
+    failed = e;
+    throw e;
+  });
+  image.catch(() => {});
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+    toast(T('Als Bild kopiert'));
+  } catch {
+    if (failed) toast(T('Kopieren nicht möglich: ') + failed.message, 5000);
+    else toast(T('Der Browser hat das Kopieren nicht erlaubt.'), 7000, asFile);
+  }
+}
+
+// Ohne sichere Verbindung fehlt navigator.clipboard, der alte Weg über ein Textfeld geht dort noch
+function copyViaField(text) {
+  const back = document.activeElement;
+  const field = h('textarea', { 'aria-hidden': 'true', style: { position: 'fixed', top: '0', left: '-9999px' } });
+  field.value = text;
+  document.body.append(field);
+  field.select();
+  let done = false;
+  try {
+    done = document.execCommand('copy');
+  } catch {}
+  field.remove();
+  back?.focus?.();
+  return done;
+}
+
+async function copyAsText() {
+  const text = plainText(usableSelection());
+  if (!text) return toast(T('Die Auswahl enthält keinen Text'));
+  let done = false;
+  if (navigator.clipboard?.writeText) done = await navigator.clipboard.writeText(text).then(() => true, () => false);
+  toast(done || copyViaField(text) ? T('Als Text kopiert') : T('Der Browser hat das Kopieren nicht erlaubt.'));
 }
 
 async function printPdf() {
