@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.24.0] – 2026-12-22
+
+### Hinzugefügt
+- **Links an einzelnen Wörtern:** In Notizen, Texten und Formen lassen sich markierte Wörter mit einer Adresse verknüpfen. Beim Betrachten öffnet sie ein Klick, beim Bearbeiten Strg+Klick oder das Kontextmenü.
+- **Formatiert einfügen:** Beim Schreiben eingefügter Text behält fett, kursiv, unterstrichen, durchgestrichen und Links, zwischen Texten in vibeboard auch Farbe und Textmarker.
+- **PowerPoint:** Export und Import übernehmen die Formatierung einzelner Wörter samt Links.
+- **Öffentliche API:** neues Feld `textRuns` an Notizen, Texten und Formen für die Formatierung einzelner Wörter.
+
+### Behoben
+- **PowerPoint-Export:** Kursive und durchgestrichene Formen verloren diese Formatierung.
+- **PowerPoint-Import:** Ein einzelnes fettes oder farbiges Wort machte den ganzen Text fett oder farbig.
+
 ## [4.23.0] – 2026-12-22
 
 ### Hinzugefügt

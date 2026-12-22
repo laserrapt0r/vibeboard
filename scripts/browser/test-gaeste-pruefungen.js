@@ -497,7 +497,12 @@ const joinGuest = async (b, token, name) => {
   }
   r = await api(A, 'POST', '/api/boards', { name: 'Import', elements: [{ id: 'imp1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'i', ownerId: String(gx.hello.me.userId) }] });
   ok(!JSON.stringify((await connect(A, r.body.id)).hello).includes('ownerId'), 'Import übernimmt kein Eigentum');
-  r = await api(A, 'POST', `/api/boards/${id}/versions/${ver.body.id}/restore`, {});
+  // Aus einem Tab ohne dieses Board: Offene Boards laden nach dem Wiederherstellen neu, manchmal noch vor der Antwort
+  const aside = await A.browserContext().newPage();
+  await aside.goto(BASE + '/', { waitUntil: 'load' });
+  r = await api(aside, 'POST', `/api/boards/${id}/versions/${ver.body.id}/restore`, {});
+  await aside.close();
+  await A.bringToFront();
   ok(r.status === 200, 'Version wiederhergestellt', r);
   await wait(1500);
   const gr = await connect(G, id);

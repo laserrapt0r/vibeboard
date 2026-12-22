@@ -117,6 +117,27 @@ function random(seed) {
   // Ohne Bereiche bleibt die Ausgabe, wie sie war
   assert(!textSvg(box, textLayout({ type: 'sticky', text: 'Hallo Welt', fontSize: 20 }, box)).includes('<rect'));
   console.log('Darstellung: bestanden');
+
+  // Einfügen: DOMParser ist hier nachgebaut, den echten prüft der Browsertest
+  const { runsFromHtml, runsFromClipboard, RUNS_MIME } = await import('../public/js/paste-format.js');
+  const node = (x) => (typeof x === 'string' ? { nodeType: 3, data: x } : { nodeType: 1, tagName: x[0], getAttribute: () => x[2] || null, childNodes: x[1].map(node) });
+  let dom;
+  globalThis.DOMParser = class {
+    parseFromString() {
+      return { body: node(['BODY', dom]) };
+    }
+  };
+  const paste = (nodes, plain) => {
+    dom = nodes;
+    return runsFromHtml('<p>', plain);
+  };
+  assert.deepStrictEqual(paste([['U', ['foo ', ['B', ['bar']], ' baz']]], 'foo bar baz'), [{ s: 0, e: 4, u: true }, { s: 4, e: 7, b: true, u: true }, { s: 7, e: 11, u: true }]);
+  assert.deepStrictEqual(paste([['A', [['SPAN', ['foo']], ['SPAN', [' ']], ['SPAN', ['bar']]], 'https://example.org/'], ' Ende'], 'foo bar Ende'), [{ s: 0, e: 7, l: 'https://example.org/' }]);
+  const many = Array.from({ length: 1200 }, () => 'x').join('\n');
+  assert.deepStrictEqual(paste([...many.split('\n').map((t) => ['P', [t]]), ['B', ['fett']]], `${many}\nfett`), [{ s: many.length + 1, e: many.length + 5, b: true }]);
+  const own = JSON.stringify({ text: 'Prix\u00a0: rot', runs: [{ s: 7, e: 10, c: '#e03131', h: '#ffec99' }] });
+  assert.deepStrictEqual(runsFromClipboard({ getData: (t) => (t === RUNS_MIME ? own : '') }, 'Prix : rot'), [{ s: 7, e: 10, c: '#e03131', h: '#ffec99' }]);
+  console.log('Einfügen: bestanden');
   process.exit(0);
 })().catch((e) => {
   console.error(e);

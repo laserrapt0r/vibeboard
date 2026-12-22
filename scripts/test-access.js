@@ -518,6 +518,12 @@ async function contributions(people, ids) {
   check(again.board.elements[eig1]?.text === 'neu' && !again.board.elements[eig2] && again.board.elements[eig3], 'Beiträge: eigene Notizen gehen nicht');
   check(!JSON.stringify(await board()).includes('ownerId') && again.board.elements[eig1]?.author !== 'Besitzer', 'Beiträge: Eigentum oder fremder Name am Element');
   check(again.mine.length === 2, 'Beiträge: Der Server kennt die eigenen Notizen nicht');
+  // Links setzt die Stufe nicht; der Absender bekommt den gültigen Stand zurück, sonst sähe nur er den Link
+  const linked = own(eig1);
+  Object.assign(linked.el, { text: 'neu', runs: [{ s: 0, e: 3, b: true, l: 'https://example.org/' }] });
+  const sent = await guest.send([linked]);
+  const back = (sent.revert || []).find((o) => o.el?.id === eig1)?.el;
+  check(back?.runs?.[0]?.b === true && !back.runs[0].l, `Beiträge: Link gesetzt oder Absender nicht berichtigt: ${JSON.stringify(sent)}`);
   // Eine Kommentar-Gegenprobe: Das darf die Stufe
   const beikommentar = ownId();
   const comment = await guest.send([{ op: 'comment', action: 'add', id: beikommentar, x: 0, y: 2500, text: 'Hallo' }]);
@@ -789,6 +795,16 @@ async function publicApi(people, ids, list) {
   // Privater Modus läuft: Eine neue Notiz sehen andere nicht
   const secret = await add(T.editor, { type: 'sticky', x: 0, y: 5200, text: 'nur für mich' });
   check(secret.status === 201 && secret.data.private === true && !(await raw('GET', `${board}/elements?limit=200`, T.owner)).text.includes('nur für mich'), 'API: Notiz im privaten Modus nicht privat');
+  // Formatierung einzelner Wörter: geprüft hinein, ausgeschrieben heraus, wandert mit dem Text
+  const styled = await add(T.editor, { type: 'text', x: 0, y: 5400, text: 'eins zwei', textRuns: [{ start: 5, end: 9, bold: true, link: 'https://example.org/' }] });
+  const styledUrl = `${board}/elements/${styled.data?.id}`;
+  check(styled.status === 201 && JSON.stringify(styled.data.textRuns) === '[{"start":5,"end":9,"bold":true,"link":"https://example.org/"}]', `API: textRuns → ${styled.text.slice(0, 200)}`);
+  const movedRuns = (await raw('PATCH', styledUrl, T.editor, { text: 'Und eins zwei' })).data?.textRuns?.[0];
+  check(movedRuns?.start === 9 && movedRuns?.end === 13, `API: Formatierung wandert nicht mit dem Text → ${JSON.stringify(movedRuns)}`);
+  for (const run of [{ start: 0, end: 3, link: 'javascript:alert(1)' }, { start: 0, end: 3 }, { start: 3, end: 3, bold: true }, { start: 0, end: 3, b: true }, { start: 0, end: 3, color: 'red' }, null]) {
+    check((await raw('PATCH', styledUrl, T.editor, { textRuns: [run] })).status === 400, `API: ungültige Formatierung angenommen: ${JSON.stringify(run)}`);
+  }
+  check((await raw('PATCH', styledUrl, T.editor, { textRuns: null })).data?.textRuns === undefined, 'API: Formatierung lässt sich nicht entfernen');
   // Bearbeitungssperre der Moderation
   const client = `apimod${Math.random().toString(36).slice(2, 12)}`;
   await owner.json('GET', `/api/boards/${ids.id}/events?client=${client}&transport=poll`);

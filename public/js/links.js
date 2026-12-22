@@ -1,7 +1,7 @@
 // Links an Elementen: Adressen im Netz und Verweise auf andere Elemente desselben Boards, mit Rückweg
 import { T } from './i18n.js';
 import { h, modal, toast, ICONS } from './util.js';
-import { app, act, bounds, frames, getEl, setEl, setSelection, fitTo, isLocked, isFolded, revealFolded, animateView } from './core.js';
+import { app, act, bounds, frames, getEl, setEl, setSelection, fitTo, isLocked, isFolded, revealFolded, animateView, wordStyle, formatWords, currentEditor } from './core.js';
 import { safeLink, LINKABLE, MAX_LINK } from './render.js';
 import { describeEl, buildCtx } from './ui.js';
 import { presenting, presentElement } from './collab.js';
@@ -53,6 +53,15 @@ export function followLink(id, fromId = null) {
 
 app.on('followLink', followLink);
 
+/** Link an einem Wort öffnen: ein Element dieses Boards direkt, alles andere in einem neuen Tab */
+export function openWordLink(href, fromId = null) {
+  const url = safeLink(href);
+  const own = url && ownElement(url);
+  if (own) followLink(own, fromId);
+  else if (url) window.open(url, '_blank', 'noopener');
+}
+app.on('openWordLink', openWordLink);
+
 /* ---------------- Dialog ---------------- */
 
 // Ein kopierter „Link zu diesem Element“ desselben Boards wird zum Verweis: Er springt, statt das Board neu zu öffnen
@@ -69,9 +78,44 @@ function ownElement(value) {
 
 const canLink = (el) => !!el && !app.viewOnly && LINKABLE.has(el.type) && !el.hidden && !isLocked(el);
 
+// Link für die beim Schreiben markierten Wörter. Das Feld bleibt dabei offen und behält seine Markierung.
+function editWordLink(words) {
+  const save = (l) => {
+    m.close();
+    currentEditor().focus({ preventScroll: true });
+    if (!formatWords({ l })) toast(T('Das Element lässt sich gerade nicht ändern.'));
+  };
+  const address = h('input', { type: 'text', value: words.link || 'https://', inputmode: 'url' });
+  const form = h('form', { class: 'form', onsubmit: (e) => {
+    e.preventDefault();
+    const v = address.value.trim();
+    if (!v || v === 'https://') return save(null);
+    const href = safeLink(v);
+    if (href.length > globalThis.TextRuns.MAX_LINK) return toast(T`Die Adresse ist zu lang (höchstens ${globalThis.TextRuns.MAX_LINK} Zeichen).`, 4000);
+    if (!globalThis.TextRuns.validValue('l', href)) return toast(T('Bitte eine gültige http(s)-Adresse angeben'));
+    save(href);
+  } },
+  h('label', {}, T('Adresse (leer lassen zum Entfernen)'), address),
+  h('p', { class: 'muted small' }, T('Öffnen: Strg+Klick auf das Wort, beim Betrachten genügt ein Klick.')),
+  h('div', { class: 'form-actions' },
+    words.link ? h('button', { type: 'button', class: 'btn danger', onclick: () => save(null) }, T('Link entfernen')) : null,
+    h('button', { type: 'button', class: 'btn', onclick: () => {
+      m.close();
+      currentEditor().focus({ preventScroll: true });
+    } }, T('Abbrechen')),
+    h('button', { type: 'submit', class: 'btn primary' }, T('OK'))));
+  const m = modal(T('Link für markierte Wörter'), form);
+  setTimeout(() => {
+    address.focus();
+    address.select();
+  }, 0);
+}
+
 function editLink(id) {
   const el = getEl(id);
   if (!canLink(el)) return;
+  const words = app.editing?.id === id ? wordStyle() : null;
+  if (words) return editWordLink(words);
   const target = el.linkTo ? getEl(el.linkTo) : null;
   const save = (patch) => {
     m.close();

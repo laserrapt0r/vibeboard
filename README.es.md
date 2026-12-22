@@ -76,7 +76,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 | Elemento | Posibilidades |
 |---------|---------------|
 | **Notas** | 16 colores, tamaño de letra automático, opcionalmente con el nombre de la persona autora |
-| **Texto** | Tamaño de letra, color, negrita, cursiva, alineación, fondo; negrita, cursiva, subrayado, tachado, color y resaltador también para palabras sueltas |
+| **Texto** | Tamaño de letra, color, negrita, cursiva, alineación, fondo; negrita, cursiva, subrayado, tachado, color y resaltador también para palabras sueltas; enlaces en palabras sueltas, pegado con formato |
 | **Formas** | 146 formas en once paquetes: formas básicas, diagrama de flujo según ISO 5807, BPMN (eventos por tipo, tareas, pasarelas, pool, carril), UML (clase, interfaz, objeto, línea de vida, fragmento y más), ERD, flujo de datos, flujo de valor, arquitectura, red y centro de datos (router, switch, firewall, balanceador de carga, punto de acceso, internet, servidor, armario de servidores, sistema de almacenamiento, PC, smartphone), software y TI, plataforma de contenedores (pod, deployment, service, ingress, node, ConfigMap, secret, volume): todo de dibujo propio, con relleno, borde, tipo de trazo y texto |
 | **Conectores** | rectos, en ángulo o curvos; se anclan en cualquier punto del contorno (o automáticamente); al arrastrar la línea se curva, se pueden insertar, mover y quitar puntos de quiebre; etiqueta movible; 9 extremos de línea (flecha, rombo, círculo, pata de gallo, etc.), tipo de trazo |
 | **Conexión rápida** | Haz clic en los puntos de un elemento seleccionado, o arrástralos, para crear elementos conectados |

@@ -289,6 +289,8 @@ body.board-page { overflow: hidden; position: fixed; inset: 0; overscroll-behavi
 #stage.voting #world .el-image, #stage.voting #world .el-text, #stage.voting #world .el-emoji { cursor: pointer; }
 #stage.voting #world .el-sticky:hover, #stage.voting #world .el-shape:hover, #stage.voting #world .el-card:hover { filter: brightness(0.95); }
 
+#world [data-href] { cursor: pointer; }
+
 #editor, #rich-editor, #text-mirror {
   position: absolute; display: none; border: 0; outline: none; resize: none; overflow: hidden; margin: 0;
   padding: 0; background: transparent; font-family: var(--font); white-space: pre-wrap; overflow-wrap: break-word;

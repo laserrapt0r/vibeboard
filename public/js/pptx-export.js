@@ -36,9 +36,22 @@ function dataBytes(url) {
 }
 
 // lists: Listenpunkte (siehe listItem in util.js) mit hängendem Einzug wie auf dem Board. Zeichen und Einzug bleiben Text.
-function paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists = false }) {
+// runs: einzeln formatierte Wörter, je Abschnitt ein eigener Textlauf. link(url) legt die Beziehung an und liefert ihre Kennung.
+function paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists = false, runs = null, link = null }) {
   const pts = Math.round(Math.max(6, Math.min(200, size * 0.75)) * 100);
-  const run = `<a:rPr lang="de-DE" sz="${pts}"${bold ? ' b="1"' : ''}${italic ? ' i="1"' : ''}${underline ? ' u="sng"' : ''}${strike ? ' strike="sngStrike"' : ''}>${hex(color) ? clr(color, textAlpha) : ''}</a:rPr>`;
+  const props = (r = {}) => {
+    const ink = r.c || (r.h ? contrastText(r.h) : color);
+    return `<a:rPr lang="de-DE" sz="${pts}"${(r.b ?? bold) ? ' b="1"' : ''}${(r.i ?? italic) ? ' i="1"' : ''}${(r.u ?? (underline || !!r.l)) ? ' u="sng"' : ''}${(r.x ?? strike) ? ' strike="sngStrike"' : ''}>`
+      + `${hex(ink) ? clr(ink, textAlpha) : ''}${hex(r.h) ? `<a:highlight><a:srgbClr val="${hex(r.h)}"/></a:highlight>` : ''}${r.l && link ? `<a:hlinkClick r:id="${link(r.l)}"/>` : ''}</a:rPr>`;
+  };
+  const source = String(text || '');
+  let at = 0;
+  const line = (l) => {
+    const from = at;
+    at += l.length + 1;
+    const parts = runs?.length ? globalThis.TextRuns.slices(runs, from, from + l.length) : [{ s: from, e: from + l.length }];
+    return parts.map((r) => `<a:r>${props(r)}<a:t>${x(source.slice(r.s, r.e))}</a:t></a:r>`).join('');
+  };
   const algn = { center: 'ctr', right: 'r', left: 'l' }[align] || 'l';
   const pPr = (l) => {
     const item = lists && algn === 'l' ? listItem(l) : null;
@@ -46,7 +59,7 @@ function paragraphs(text, size, { color, textAlpha, bold, align, italic, underli
     const hang = emu(measure(item.prefix, size, bold, italic));
     return `<a:pPr marL="${hang}" indent="${-hang}" algn="${algn}"><a:buNone/></a:pPr>`;
   };
-  return String(text || '').split('\n').map((l) => `<a:p>${pPr(l)}${l ? `<a:r>${run}<a:t>${x(l)}</a:t></a:r>` : `<a:endParaRPr lang="de-DE" sz="${pts}"/>`}</a:p>`).join('') || '<a:p/>';
+  return source.split('\n').map((l) => `<a:p>${pPr(l)}${line(l) || `<a:endParaRPr lang="de-DE" sz="${pts}"/>`}</a:p>`).join('') || '<a:p/>';
 }
 
 class Slide {
@@ -63,9 +76,14 @@ class Slide {
     const rot = b.rot ? Math.round((((b.rot % 360) + 360) % 360) * 60000) : 0;
     return `<a:xfrm${rot ? ` rot="${rot}"` : ''}><a:off x="${emu(b.x)}" y="${emu(b.y)}"/><a:ext cx="${emu(Math.max(1, b.w))}" cy="${emu(Math.max(1, b.h))}"/></a:xfrm>`;
   }
-  shape(b, { prst = 'rect', fill, stroke, width = 1, text, size = 18, color, bold, italic, underline, strike, align = 'center', anchor = 'ctr', txBox = false, name = 'Form', lists = true, alpha = 1, textAlpha = 1 }) {
+  shape(b, { prst = 'rect', fill, stroke, width = 1, text, size = 18, color, bold, italic, underline, strike, align = 'center', anchor = 'ctr', txBox = false, name = 'Form', lists = true, alpha = 1, textAlpha = 1, runs = null }) {
     const id = this.nextId++;
-    this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${x(name)} ${id}"/><p:cNvSpPr${txBox ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${this.box(b)}<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>${fillXml(fill, alpha)}<a:ln w="${emu(width)}">${fillXml(stroke, alpha)}</a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="${anchor}" lIns="45720" rIns="45720" tIns="45720" bIns="45720"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists })}</p:txBody></p:sp>`);
+    this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${x(name)} ${id}"/><p:cNvSpPr${txBox ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${this.box(b)}<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>${fillXml(fill, alpha)}<a:ln w="${emu(width)}">${fillXml(stroke, alpha)}</a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="${anchor}" lIns="45720" rIns="45720" tIns="45720" bIns="45720"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists, runs, link: (url) => this.link(url) })}</p:txBody></p:sp>`);
+  }
+  link(url) {
+    const rid = `rIdL${this.rels.length}`;
+    this.rels.push(`<Relationship Id="${rid}" Type="${REL}/hyperlink" Target="${x(url)}" TargetMode="External"/>`);
+    return rid;
   }
   // Echtes Titelfeld: PowerPoint zeigt es in der Gliederung und liest es als Folientitel vor
   title(text) {
@@ -127,12 +145,12 @@ async function addElement(slide, el, map, s, get, all) {
   const ink = (fill) => el.textColor || contrastText(alpha < 1 ? shownFill({ ...el, fill }, groundFor(el, all)) : fill);
   switch (el.type) {
     case 'sticky':
-      return slide.shape(nb, { alpha, fill: el.fill || '#fff9b1', text: el.text, size, color: ink(el.fill || '#fff9b1'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'center', name: 'Notiz' });
+      return slide.shape(nb, { alpha, fill: el.fill || '#fff9b1', text: el.text, size, color: ink(el.fill || '#fff9b1'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'center', runs: el.runs, name: 'Notiz' });
     case 'text':
-      return slide.shape(nb, { textAlpha: alpha, text: el.text, size, color: el.color || '#1a1a1a', italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, name: 'Text' });
+      return slide.shape(nb, { textAlpha: alpha, text: el.text, size, color: el.color || '#1a1a1a', italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, runs: el.runs, name: 'Text' });
     case 'shape':
       if (Object.hasOwn(PRST, el.shape || 'rect')) {
-        return slide.shape(nb, { alpha, prst: PRST[el.shape || 'rect'], fill: el.fill, stroke: el.stroke, width: el.strokeWidth ?? 2, text: el.text, size, color: ink(el.fill), bold: el.bold, underline: el.underline, align: el.align || 'center' });
+        return slide.shape(nb, { alpha, prst: PRST[el.shape || 'rect'], fill: el.fill, stroke: el.stroke, width: el.strokeWidth ?? 2, text: el.text, size, color: ink(el.fill), bold: el.bold, italic: el.italic, underline: el.underline, strike: el.strike, align: el.align || 'center', runs: el.runs });
       }
       break;
     case 'frame':

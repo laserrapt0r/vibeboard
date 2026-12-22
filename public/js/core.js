@@ -11,6 +11,7 @@ import { shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarku
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
 import { withRuns } from './text-sync.js';
+import { runsFromClipboard } from './paste-format.js';
 import { setupRichField, runSpans, EditHistory, RUN_TYPES, lineSteps } from './rich-field.js';
 
 const boardId = location.pathname.split('/').filter(Boolean).pop();
@@ -2017,6 +2018,28 @@ export function formatWords(set) {
   return true;
 }
 
+// Einfügen beim Schreiben: Bringt die Zwischenablage formatierte Wörter mit, kommen sie mit in den Text. Alles andere macht das Feld selbst.
+onEditor('paste', (e) => {
+  const open = wordsOpen();
+  if (!open || open.el.locked || !e.clipboardData) return;
+  const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+  const runs = text ? runsFromClipboard(e.clipboardData, text) : [];
+  if (!runs.length) return;
+  e.preventDefault();
+  const { ed, el } = open;
+  useRich();
+  const { selectionStart: a, selectionEnd: b } = editor;
+  const ops = [...(b > a ? [{ p: a, d: b - a }] : []), { p: a, i: text }];
+  ed.dirty = true;
+  ed.session.push(ops);
+  ed.session.format(runs.map(({ s, e: end, ...set }) => ({ p: a + s, n: end - s, set })));
+  noteStep(ed, 'paste');
+  showEditedText(ed, el, ed.session.value);
+  layoutEditor();
+  writeEditor(ed.session.value, a + text.length, a + text.length);
+  app.emit('textmoved', { id: ed.id, field: ed.field, cell: ed.cell, ops });
+});
+
 /** Textmarker für den ganzen Text der ausgewählten Elemente; color null entfernt ihn */
 export function markWhole(color) {
   act(() => {
@@ -2846,6 +2869,19 @@ window.addEventListener('pointerup', (e) => {
 });
 ['pointercancel', 'contextmenu'].forEach((k) => window.addEventListener(k, () => (tapVote = null)));
 
+// Verlinkte Wörter öffnen erst beim Loslassen an derselben Stelle: Wer von dort aus zieht, verschiebt die Ansicht
+let tapLink = null;
+window.addEventListener('pointerup', (e) => {
+  const t = tapLink;
+  if (!t || t.pointer !== e.pointerId) return;
+  tapLink = null;
+  if (e.pointerType === 'touch' && Date.now() - t.at >= TAP_MS) return;
+  if (Math.hypot(e.clientX - t.x, e.clientY - t.y) < 10) app.emit('openWordLink', t.href, t.id);
+});
+['pointercancel', 'contextmenu'].forEach((k) => window.addEventListener(k, () => (tapLink = null)));
+// Auf dem Mac ist Strg+Klick der Rechtsklick
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
+
 stage.addEventListener('pointerdown', onDown);
 // Formel: Der Klick auf eine Zelle fügt einen Bezug ein und darf der Eingabe den Fokus nicht nehmen
 stage.addEventListener('mousedown', (e) => {
@@ -2864,6 +2900,7 @@ function onDown(e) {
   const active = document.activeElement;
   if (active && active !== document.body && active !== editor) active.blur();
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  tapLink = null;
   if (pointers.size === 2) {
     // Pinch-Zoom
     const [a, b] = [...pointers.values()];
@@ -2901,6 +2938,17 @@ function onDown(e) {
     if (badge.dataset.target) app.emit('followLink', badge.dataset.target, badge.closest('g[data-id]')?.dataset.id);
     else window.open(badge.dataset.link, '_blank', 'noopener');
     return;
+  }
+  // Verlinkte Wörter: beim Betrachten und Präsentieren per Klick, beim Bearbeiten mit Strg, damit ein Klick weiter auswählt
+  const word = e.target.closest && e.target.closest('[data-href]');
+  if (word && e.button === 0 && app.tool === 'select' && !app.session.voting?.active) {
+    const id = word.closest('g[data-id]')?.dataset.id;
+    const withKey = e.metaKey || (e.ctrlKey && !IS_MAC);
+    // Eigene Notizen von Gästen verhalten sich wie beim Bearbeiten: Ein Klick greift sie
+    if (withKey || document.body.classList.contains('presenting') || (app.viewOnly && !ownNote(getEl(id)))) {
+      tapLink = { href: word.dataset.href, id, x: e.clientX, y: e.clientY, at: Date.now(), pointer: e.pointerId };
+      if (withKey) return;
+    }
   }
   // Knopf am Mindmap-Knoten: Ast ein- oder ausklappen
   const foldBtn = e.target.closest && e.target.closest('[data-fold]');

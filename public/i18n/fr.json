@@ -4591,5 +4591,9 @@
 "Für diese Datei gibt es keine Ansicht im Browser.": "Ce fichier ne peut pas être affiché dans le navigateur.",
 "Kennwort für Link gesetzt": "Mot de passe de lien défini",
 "Kennwort für Link entfernt": "Mot de passe de lien supprimé",
-"Rechte-Einstellungen des Boards geändert": "Réglages des droits du tableau modifiés"
+"Rechte-Einstellungen des Boards geändert": "Réglages des droits du tableau modifiés",
+"Link für markierte Wörter": "Lien pour les mots sélectionnés",
+"Öffnen: Strg+Klick auf das Wort, beim Betrachten genügt ein Klick.": "Pour ouvrir : Ctrl+clic sur le mot ; en lecture, un clic suffit.",
+"Öffnen: {0}": "Ouvrir : {0}",
+"Strg+Klick auf ein verlinktes Wort": "Ctrl+clic sur un mot lié"
 }

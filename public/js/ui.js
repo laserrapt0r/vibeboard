@@ -687,6 +687,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   const turnable = free && rotatableSel(sel);
   const foldable = sel.filter((e) => hasMindKids(e) && !isLocked(e));
   const folded = foldable.length && foldable.every((e) => e.collapsed === true);
+  const wordLinks = [...new Set((one?.runs || []).map((r) => r.l).filter(Boolean))].slice(0, 5);
   return tidyMenu([
     { header: T('Bearbeiten') },
     !bar && one && ((one.type === 'card' && !isLocked(one)) || canEdit(one)) ? { label: T('Text bearbeiten'), icon: 'edit', hint: T('Enter'), onClick: () => startEdit(one.id, { selectAll: false }) } : null,
@@ -698,6 +699,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     { header: T('Aktionen') },
     one?.linkTo ? { label: T('Zum verlinkten Element springen'), icon: 'link', onClick: () => app.emit('followLink', one.linkTo, one.id) }
       : one && safeLink(one.link) ? { label: T('Link öffnen'), icon: 'link', onClick: () => window.open(safeLink(one.link), '_blank', 'noopener') } : null,
+    ...wordLinks.map((l) => ({ label: T`Öffnen: ${l.replace(/^(https?:\/\/|mailto:)/i, '').slice(0, 40)}`, icon: 'link', onClick: () => app.emit('openWordLink', l, one.id) })),
     ...typed,
     foldable.length ? { label: folded ? T('Ast ausklappen') : T('Ast einklappen'), icon: folded ? 'plus' : 'minus', hint: T('Strg+.'), onClick: () => toggleFold(foldable.map((e) => e.id)) } : null,
     ...group('actions'),
@@ -805,7 +807,9 @@ export function buildCtx() {
   if (one && !locked && !notes && ['sticky', 'shape', 'text', 'card', 'image', 'emoji', 'frame', 'code'].includes(one.type)) {
     const to = one.linkTo && getEl(one.linkTo);
     const where = one.linkTo ? (to && !to.hidden ? linkName(to) || elementLabel(to) : T('Ziel nicht verfügbar')) : one.link;
-    items.push(toggleBtn('link', !!where, where ? T('Link: ') + where : T('Link hinzufügen'), () => app.emit('editLink', one.id)));
+    const words = wordStyle();
+    if (words) items.push(toggleBtn('link', !!words.link, words.link ? T('Link: ') + words.link : T('Link für markierte Wörter'), () => app.emit('editLink', one.id)));
+    else items.push(toggleBtn('link', !!where, where ? T('Link: ') + where : T('Link hinzufügen'), () => app.emit('editLink', one.id)));
   }
   if (items.length) items.push(sep());
   if (!notes) for (const it of selectionExtras(sel).filter((x) => x.primary)) items.push(actBtn(it.icon, it.label, leavingEdit((e) => it.onClick(e.currentTarget))));

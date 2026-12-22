@@ -28,6 +28,10 @@ async function rels(zip, path) {
   if (!text) return map;
   for (const r of xml(text).documentElement.children) {
     const target = r.getAttribute('Target');
+    if (r.getAttribute('TargetMode') === 'External') {
+      map.set(r.getAttribute('Id'), { type: r.getAttribute('Type'), path: '', url: target });
+      continue;
+    }
     const parts = (target.startsWith('/') ? target.slice(1) : `${dir}/${target}`).split('/');
     const norm = [];
     for (const p of parts) {
@@ -101,29 +105,59 @@ const styled = (sp, name) => {
   return ref && +ref.getAttribute('idx') > 0 ? colorOf(ref) : undefined;
 };
 
-function textOf(txBody) {
+// links: Beziehungen der Folie, für Adressen an Wörtern. Schnitt und Farbe des Elements kommen wie bisher vom ersten Textlauf mit einer
+// Angabe; was davon abweicht, wird zur Formatierung einzelner Wörter (runs).
+function textOf(txBody, links = null) {
   if (!txBody) return { text: '' };
+  const { clean, validValue } = globalThis.TextRuns;
   const paras = kids(txBody).filter((c) => c.localName === 'p');
-  const lines = [];
-  let size, bold, color, align;
-  for (const p of paras) {
-    let line = '';
+  const parts = [];
+  let text = '';
+  let size, align;
+  for (const [n, p] of paras.entries()) {
+    if (n) text += '\n';
     const pPr = child(p, 'pPr');
     if (pPr && pPr.getAttribute('algn') && !align) align = { ctr: 'center', r: 'right', l: 'left' }[pPr.getAttribute('algn')];
     for (const r of kids(p)) {
-      if (r.localName === 'br') line += '\n';
+      if (r.localName === 'br') text += '\n';
       if (r.localName !== 'r' && r.localName !== 'fld') continue;
-      line += child(r, 't')?.textContent || '';
+      const s = text.length;
+      text += child(r, 't')?.textContent || '';
       const rPr = child(r, 'rPr');
+      const part = { s, e: text.length };
       if (rPr) {
+        const on = (name) => ['1', 'true'].includes(rPr.getAttribute(name));
         if (!size && rPr.getAttribute('sz')) size = (+rPr.getAttribute('sz') / 100) * (96 / 72);
-        if (bold === undefined && rPr.getAttribute('b')) bold = rPr.getAttribute('b') === '1';
-        color = color || solid(rPr);
+        const mark = child(rPr, 'highlight');
+        const url = links?.get(child(rPr, 'hlinkClick')?.getAttributeNS(NS.r, 'id'))?.url;
+        Object.assign(part, {
+          b: on('b'), i: on('i'), u: !['none', '', null].includes(rPr.getAttribute('u')), x: !['noStrike', '', null].includes(rPr.getAttribute('strike')),
+          c: solid(rPr), h: mark ? colorOf(mark) : undefined, l: validValue('l', url) ? url : undefined,
+        });
       }
+      if (part.e > part.s) parts.push(part);
     }
-    lines.push(line);
   }
-  return { text: lines.join('\n').trim(), size, bold, color, align };
+  // Gilt etwas für den ganzen Text, gehört es an das Element. Abschnitte nur aus Leerraum entscheiden dabei nicht mit.
+  const seen = parts.filter((r) => text.slice(r.s, r.e).trim());
+  const whole = (k) => seen.length > 0 && seen.every((r) => r[k]);
+  // Fett und Farbe des Elements gibt der erste Abschnitt vor; was danach anders aussieht, steht in den Bereichen.
+  // Fehlt irgendwo die Farbe, gilt dort die übliche: Dann ist auch die des ersten Abschnitts nur dessen eigene.
+  const bold = !!seen[0]?.b;
+  const color = seen.every((r) => r.c || r.l) ? seen[0]?.c : undefined;
+  const own = { b: bold, i: whole('i'), u: whole('u') && !seen.some((r) => r.l), x: whole('x') };
+  const lead = text.length - text.trimStart().length;
+  const trimmed = text.trim();
+  const runs = clean(parts.map((r) => {
+    const o = { s: r.s - lead, e: r.e - lead };
+    for (const k of ['b', 'i', 'u', 'x']) if (!!r[k] !== own[k] && !(k === 'u' && r.l)) o[k] = !!r[k];
+    if (r.c && r.c !== color) o.c = r.c;
+    if (r.h) o.h = r.h;
+    if (r.l) o.l = r.l;
+    return o;
+  }).filter((r) => r.e > 0 && Object.keys(r).length > 2), trimmed.length);
+  const flags = Object.fromEntries([['italic', own.i], ['underline', own.u], ['strike', own.x]].filter(([, v]) => v));
+  return { text: trimmed, size, bold, color, align, extra: { ...flags, ...(runs.length ? { runs } : {}) } };
 }
 
 function placeholders(doc) {
@@ -173,7 +207,7 @@ async function readShapes(zip, tree, map, ctx, tx) {
       const spPr = child(node, 'spPr');
       const box = xfrmOf(spPr) || inherited(node, ctx.layout, ctx.master);
       if (!box) continue;
-      const t = textOf(child(node, 'txBody'));
+      const t = textOf(child(node, 'txBody'), map);
       const geom = child(spPr, 'prstGeom')?.getAttribute('prst');
       const noFill = !!child(spPr, 'noFill');
       const fill = solid(spPr) || (noFill ? undefined : styled(node, 'fillRef'));
@@ -186,8 +220,8 @@ async function readShapes(zip, tree, map, ctx, tx) {
       }
       const fontSize = Math.round(t.size || 18);
       const turn = turned(box, tx);
-      if (isText) out.push({ id: uid(), type: 'text', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, color: t.color, align: t.align || 'left', autoHeight: false, ...turn });
-      else out.push({ id: uid(), type: 'shape', shape: GEOM[geom] || 'rect', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, fill: fill || 'transparent', stroke: line || (fill ? 'transparent' : '#1a1a1a'), strokeWidth: 2, ...turn });
+      if (isText) out.push({ id: uid(), type: 'text', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, color: t.color, align: t.align || 'left', autoHeight: false, ...t.extra, ...turn });
+      else out.push({ id: uid(), type: 'shape', shape: GEOM[geom] || 'rect', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, fill: fill || 'transparent', stroke: line || (fill ? 'transparent' : '#1a1a1a'), strokeWidth: 2, ...t.extra, ...turn });
     } else if (kind === 'pic') {
       const box = xfrmOf(child(node, 'spPr'));
       const id = q(node, 'a', 'blip')?.getAttributeNS(NS.r, 'embed');

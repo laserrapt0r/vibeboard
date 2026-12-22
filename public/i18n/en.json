@@ -4591,5 +4591,9 @@
 "Für diese Datei gibt es keine Ansicht im Browser.": "This file can’t be viewed in the browser.",
 "Kennwort für Link gesetzt": "Link password set",
 "Kennwort für Link entfernt": "Link password removed",
-"Rechte-Einstellungen des Boards geändert": "Board permission settings changed"
+"Rechte-Einstellungen des Boards geändert": "Board permission settings changed",
+"Link für markierte Wörter": "Link for selected words",
+"Öffnen: Strg+Klick auf das Wort, beim Betrachten genügt ein Klick.": "To open: Ctrl+click the word; when viewing, a click is enough.",
+"Öffnen: {0}": "Open: {0}",
+"Strg+Klick auf ein verlinktes Wort": "Ctrl+click a linked word"
 }

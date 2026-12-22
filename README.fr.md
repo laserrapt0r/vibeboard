@@ -77,7 +77,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 | Élément | Possibilités |
 |---------|---------------|
 | **Notes** | 16 couleurs, taille de police automatique, en option avec le nom de l'auteur ou de l'autrice |
-| **Texte** | Taille de police, couleur, gras, italique, alignement, arrière-plan ; gras, italique, souligné, barré, couleur et surligneur aussi pour des mots isolés |
+| **Texte** | Taille de police, couleur, gras, italique, alignement, arrière-plan ; gras, italique, souligné, barré, couleur et surligneur aussi pour des mots isolés ; liens sur des mots isolés, collage avec mise en forme |
 | **Formes** | 146 formes en onze packs : formes de base, organigramme selon ISO 5807, BPMN (événements par type, tâches, passerelles, pool, couloir), UML (classe, interface, objet, ligne de vie, fragment, etc.), ERD, flux de données, chaîne de valeur, architecture, réseau et centre de données (routeur, switch, pare-feu, répartiteur de charge, point d'accès, internet, serveur, baie de serveurs, système de stockage, PC, smartphone), logiciel et informatique, plateforme de conteneurs (pod, deployment, service, ingress, node, ConfigMap, secret, volume) – toutes des dessins originaux, avec remplissage, bordure, type de trait et texte |
 | **Connecteurs** | droits, coudés ou courbes ; s'ancrent à n'importe quel endroit du contour (ou automatiquement) ; tirer sur la ligne la courbe, les points d'inflexion peuvent être insérés, déplacés et supprimés ; étiquette déplaçable ; 9 extrémités de ligne (flèche, losange, cercle, patte de corbeau, etc.), type de trait |
 | **Connexion rapide** | Cliquer sur les points d'un élément sélectionné, ou les faire glisser, pour créer des éléments reliés |
