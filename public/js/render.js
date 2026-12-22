@@ -1,6 +1,6 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
 import { T, LOCALE, DEC } from './i18n.js';
-import { esc, FONT, wrap, fitText, measure, contrastText, initials, unionRect, fontPx, MAX_ALT } from './util.js';
+import { esc, FONT, wrap, fitText, measure, contrastText, blend, initials, unionRect, fontPx, MAX_ALT } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
 import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
@@ -534,7 +534,7 @@ function umlClassSvg(el, x, y, w, h, outline, stroke, sw, color) {
   const size = fontPx(el.fontSize, 14), lh = size * LH, pad = 8, padY = 6;
   const secs = splitClassText(el.text);
   while (secs.length < (el.shape === 'umlclass' ? 3 : 2)) secs.push([]);
-  let out = `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${outline}`;
+  let out = '';
   let cy = y, seps = '';
   secs.forEach((sec, i) => {
     const name = i === 0;
@@ -554,8 +554,8 @@ function umlClassSvg(el, x, y, w, h, outline, stroke, sw, color) {
     cy += sh;
     if (!last && cy < y + h - 1) seps += lineD(x, cy, x + w, cy) + ' ';
   });
-  if (seps) out += `<path d="${seps}" fill="none" stroke="${stroke}" stroke-width="${sw}"/>`;
-  return out;
+  if (seps) seps = `<path d="${seps}" fill="none" stroke="${stroke}" stroke-width="${sw}"/>`;
+  return fade(el, `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${outline}${seps}`) + out;
 }
 
 export function shapeTextBox(kind, x, y, w, h, pad = 10) {
@@ -719,9 +719,28 @@ export function mindFold(elements) {
   return { hidden, kids, count };
 }
 
+/* ---------------- Deckkraft ---------------- */
+
+// Gleiche Werte in lib/sanitize.js
+export const FADING = new Set(['sticky', 'shape', 'text', 'image', 'emoji', 'pen']);
+export const MIN_OPACITY = 0.1;
+
+export function alphaOf(el) {
+  const v = el && FADING.has(el.type) && el.opacity != null ? Number(el.opacity) : 1;
+  return Number.isFinite(v) ? Math.max(MIN_OPACITY, Math.min(1, v)) : 1;
+}
+
+const fade = (el, markup) => (alphaOf(el) < 1 && markup ? `<g opacity="${alphaOf(el)}">${markup}</g>` : markup);
+
+// Sichtbare Füllung: Durch eine durchscheinende Fläche wirkt der Untergrund mit, danach richtet sich die automatische Schriftfarbe
+export const shownFill = (el, under) => (alphaOf(el) < 1 && el.fill ? blend(el.fill, under || '#ffffff', alphaOf(el)) : el.fill);
+
+const ownFill = (el, env) => shownFill(el, alphaOf(el) < 1 && env.under ? env.under(el) : null);
+
 export function safeEl(el) {
   const o = { ...el };
-  for (const k of ['x', 'y', 'w', 'h', 'strokeWidth', 'rows', 'cols', 'opacity']) if (k in o) o[k] = fin(o[k]);
+  for (const k of ['x', 'y', 'w', 'h', 'strokeWidth', 'rows', 'cols']) if (k in o) o[k] = fin(o[k]);
+  if ('opacity' in o) o.opacity = alphaOf(o);
   if (o.fontSize != null && o.fontSize !== 'auto') o.fontSize = fontPx(o.fontSize);
   for (const k of ['fill', 'stroke', 'textColor', 'color', 'headerFill', 'borderColor']) {
     if (!(k in o)) continue;
@@ -1138,7 +1157,7 @@ const inked = (env, el, color) => (env.ink ? env.ink(el, color) : color === '#f1
 export function shapeTextColor(el, env) {
   const open = !el.fill || el.fill === 'transparent' || el.fill === 'none';
   if (labelOutside(el.shape) || open) return inked(env, el, el.textColor || '#1a1a1a');
-  return el.textColor || contrastText(el.fill);
+  return el.textColor || contrastText(ownFill(el, env));
 }
 
 /* ---------------- Symbole aus Symbolsätzen ---------------- */
@@ -1175,19 +1194,24 @@ function iconSvg(el, env, x, y, w, h) {
   const at = `transform="translate(${tx} ${ty}) scale(${Math.round(s * 10000) / 10000})" color="${stroke}"`;
   // Linien (Tabler, Elektro, Verfahrenstechnik) und Flächen (Carbon) nehmen die Linienfarbe, farbige Symbole behalten ihre Farben
   const paint = mode === 'fill' ? ` fill="${stroke}" stroke="none"` : mode === 'color' ? '' : ` fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"`;
-  return `${hit}<g ${at}${paint}>${iconBody(el.shape)}</g>${label}`;
+  return `${hit}${fade(el, `<g ${at}${paint}>${iconBody(el.shape)}</g>`)}${label}`;
 }
 
-// Exporte kennen die Farbe des Untergrunds nicht. Für Symbole wird sie hier bestimmt: list steht in der Zeichenreihenfolge.
-export function iconForExport(el, list) {
-  if (!isIconKey(el.shape) || !AUTO_LINE.has(String(el.stroke || '#1a1a1a').toLowerCase())) return el;
+// Exporte kennen die Farbe des Untergrunds nicht. Hier wird sie bestimmt: list steht in der Zeichenreihenfolge.
+export function groundFor(el, list) {
   const cx = fin(el.x) + fin(el.w) / 2, cy = fin(el.y) + fin(el.h) / 2;
   let under = null;
   for (const s of list) {
     if (s.id === el.id) break;
     const open = !s.fill || s.fill === 'transparent' || s.fill === 'none';
-    if (['sticky', 'shape', 'frame'].includes(s.type) && !open && !isIconKey(s.shape) && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) under = s.fill;
+    if (['sticky', 'shape', 'frame'].includes(s.type) && !open && !isIconKey(s.shape) && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) under = shownFill(s, under);
   }
+  return under;
+}
+
+export function iconForExport(el, list) {
+  if (!isIconKey(el.shape) || !AUTO_LINE.has(String(el.stroke || '#1a1a1a').toLowerCase())) return el;
+  const under = groundFor(el, list);
   if (!under) return el;
   const c = contrastText(under);
   return { ...el, stroke: c, textColor: el.textColor || c };
@@ -1418,7 +1442,9 @@ function renderPlain(el, env) {
   // Vorschaubildern und Exporten ebenfalls verdeckt
   if (el.hidden || (el.priv && env.redactPrivate)) return hiddenMarkup(el);
   const own = el.priv ? privateBadge(el) : '';
-  return renderBody(el, env) + reviewBadgeSvg(el, env) + (el.link ? linkBadge(el) : '') + own + (el.type === 'sticky' || el.type === 'shape' ? stickyTags(el) : '') + reactionsMarkup(el, env);
+  const body = renderBody(el, env);
+  // Notizen, Formen und Stift blenden in renderBody nur ihre Zeichnung aus: Die Schrift bleibt lesbar, Marken und Reaktionen auch
+  return (['text', 'image', 'emoji'].includes(el.type) ? fade(el, body) : body) + reviewBadgeSvg(el, env) + (el.link ? linkBadge(el) : '') + own + (el.type === 'sticky' || el.type === 'shape' ? stickyTags(el) : '') + reactionsMarkup(el, env);
 }
 
 // Schlagwörter auf Notizen und Formen: kleine Etiketten oben links (zu lange werden gekürzt)
@@ -1517,9 +1543,10 @@ function renderBody(el, env) {
       const pad = Math.max(8, Math.min(w, h) * 0.08);
       const box = { x: x + pad, y: y + pad, w: w - pad * 2, h: h - pad * 2 };
       const lay = textLayout(el, box);
-      const author = env.showAuthor && el.author ? `<text x="${x + w - 8}" y="${y + h - 7}" font-family="${esc(FONT)}" font-size="${Math.max(8, Math.min(w, h) * 0.055)}" fill="${contrastText(el.fill)}" fill-opacity="0.55" text-anchor="end">${esc(el.author)}</text>` : '';
-      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#fff9b1'}" filter="url(#shadow)"/>` +
-        textSvg(box, lay, { color: el.textColor || contrastText(el.fill), align: el.align || 'center', valign: el.valign || 'middle', underline: el.underline, strike: el.strike }) + author;
+      const ink = contrastText(ownFill(el, env));
+      const author = env.showAuthor && el.author ? `<text x="${x + w - 8}" y="${y + h - 7}" font-family="${esc(FONT)}" font-size="${Math.max(8, Math.min(w, h) * 0.055)}" fill="${ink}" fill-opacity="0.55" text-anchor="end">${esc(el.author)}</text>` : '';
+      return fade(el, `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#fff9b1'}" filter="url(#shadow)"/>`) +
+        textSvg(box, lay, { color: el.textColor || ink, align: el.align || 'center', valign: el.valign || 'middle', underline: el.underline, strike: el.strike }) + author;
     }
     case 'shape': {
       const fill = el.fill || 'transparent';
@@ -1541,7 +1568,7 @@ function renderBody(el, env) {
       const box = shapeTextBox(kind, x, y, w, h);
       const lay = textLayout(el, box);
       const label = textSvg(box, lay, { color, align: el.align || 'center', valign: LABEL_BELOW.has(kind) ? 'top' : el.valign || 'middle', underline: el.underline, strike: el.strike });
-      return hit + deco.before + `${geo} ${outline}` + deco.after +
+      return hit + fade(el, deco.before + `${geo} ${outline}` + deco.after) +
         (label && CATALOG_VERTICAL.has(kind) ? `<g transform="rotate(-90 ${r1(box.x + box.w / 2)} ${r1(box.y + box.h / 2)})">${label}</g>` : label);
     }
     case 'text': {
@@ -1805,7 +1832,7 @@ export function renderSvgDocument(elements, { padding = 40, background = '#fffff
     vb.y -= 40;
     vb.h += 40;
   }
-  const body = list.map((e) => `<g>${renderElement(iconForExport(e, list), { get, redactPrivate, seesConcealed, noExternal: true })}</g>`).join('');
+  const body = list.map((e) => `<g>${renderElement(iconForExport(e, list), { get, redactPrivate, seesConcealed, noExternal: true, under: (x) => groundFor(x, list) })}</g>`).join('');
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${width || vb.w}" height="${height || vb.h}"><defs>${defsMarkup()}</defs>` +
       (background ? `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="${esc(background)}"/>` : '') + body + '</svg>',

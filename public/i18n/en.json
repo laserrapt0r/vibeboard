@@ -4339,5 +4339,7 @@
 "Bild↑ / Bild↓": "PgUp / PgDn",
 "Eine Ebene nach vorn / nach hinten": "Bring forward / send backward one layer",
 "Davor liegt nichts, was die Auswahl berührt": "Nothing in front touches the selection",
-"Dahinter liegt nichts, was die Auswahl berührt": "Nothing behind touches the selection"
+"Dahinter liegt nichts, was die Auswahl berührt": "Nothing behind touches the selection",
+"Deckkraft": "Opacity",
+"Deckkraft …": "Opacity …"
 }

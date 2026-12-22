@@ -3,11 +3,11 @@ import { T } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, contrastText, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL,
+  debounce, throttle, toast, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL,
 } from './util.js';
 import { shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
   outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, setElementLookup, sectionedText,
-  ROTATABLE, rotOf, normAngle, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold } from './render.js';
+  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold } from './render.js';
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
 
@@ -301,13 +301,14 @@ function surfaceFill(el) {
 function surfaceEntry(el) {
   // Flächen in eingeklappten Mindmap-Ästen sind nicht zu sehen: Text an ihrer Stelle steht auf dem Board
   const fill = el && !fold.hidden.has(el.id) && surfaceFill(el);
-  return fill ? { ...bounds(el), fill, z: el.z, backdrop: isBackdrop(el) } : null;
+  return fill ? { ...bounds(el), fill, a: alphaOf(el), z: el.z, backdrop: isBackdrop(el) } : null;
 }
 
 const INKED_TYPES = new Set(['text', 'shape', 'connector', 'pen']);
 
 function inkedEntry(el) {
-  if (!el || !INKED_TYPES.has(el.type)) return null;
+  // Auf durchscheinenden Notizen richtet sich die Schrift auch nach dem, was darunter liegt (Formen stehen ohnehin in der Liste)
+  if (!el || !(INKED_TYPES.has(el.type) || (el.type === 'sticky' && alphaOf(el) < 1))) return null;
   const b = bounds(el);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2, w: 0, h: 0 };
 }
@@ -336,16 +337,30 @@ function trackSurfaces() {
   for (const r of changed) for (const id of inked.find(r)) dirty.add(id);
 }
 
-// Füllung der obersten Fläche, die bei (x, y) unter el liegt
+// Entspricht --canvas in app.css
+const boardColor = () => (app.settings.dark ? '#1e1f24' : '#f5f6f8');
+
+// Farbe der Flächen, die bei (x, y) unter el liegen; durch durchscheinende wirkt mit, was unter ihnen liegt. null auf dem leeren Board.
 function fillBelow(el, x, y) {
   if (!surfaces) indexSurfaces();
-  let top = null;
+  const below = [];
   for (const id of surfaces.find({ x, y, w: 0, h: 0 })) {
     const s = app.els.get(id);
-    if (!s || id === el.id || renderOrder(s, el) > 0) continue;
-    if (!top || renderOrder(s, top) > 0) top = s;
+    if (s && id !== el.id && renderOrder(s, el) <= 0) below.push(s);
   }
-  return top && surfaces.rects.get(top.id).fill;
+  if (!below.length) return null;
+  below.sort(renderOrder);
+  let color = boardColor();
+  for (const s of below) {
+    const { fill, a } = surfaces.rects.get(s.id);
+    color = a < 1 ? blend(fill, color, a) : fill;
+  }
+  return color;
+}
+
+function groundBelow(el) {
+  const b = bounds(el);
+  return fillBelow(el, b.x + b.w / 2, b.y + b.h / 2) || boardColor();
 }
 
 function inkFor(el, color) {
@@ -367,6 +382,7 @@ function frameTitleInk(el, x, y) {
 function renderEnv() {
   return {
     ink: inkFor,
+    under: groundBelow,
     frameTitle: frameTitleInk,
     get: getEl,
     zoom: app.view.z,
@@ -1629,7 +1645,7 @@ function editorGeometry(el, ed = app.editing, text = editor.value) {
       box = { x: el.x + pad, y: el.y + pad, w: el.w - pad * 2, h: el.h - pad * 2 };
       lay = textLayout(el, box);
       align = el.align || 'center';
-      color = el.textColor || contrastText(el.fill);
+      color = el.textColor || contrastText(alphaOf(el) < 1 ? shownFill(el, groundBelow(el)) : el.fill);
       break;
     }
     case 'shape':
@@ -4150,9 +4166,9 @@ export function toggleTextStyle(prop) {
 const TEXT_FORMAT = ['fontSize', 'bold', 'italic', 'underline', 'strike', 'align', 'valign'];
 // Was sich je Elementart übertragen lässt. Über Arten hinweg gilt die Bedeutung: Fläche, Linie, Textfarbe, Schrift.
 const FORMAT_KEYS = {
-  sticky: ['fill', 'textColor', ...TEXT_FORMAT],
-  shape: ['shape', 'fill', 'stroke', 'strokeWidth', 'dash', 'textColor', ...TEXT_FORMAT],
-  text: ['fill', 'textColor', ...TEXT_FORMAT],
+  sticky: ['fill', 'textColor', 'opacity', ...TEXT_FORMAT],
+  shape: ['shape', 'fill', 'stroke', 'strokeWidth', 'dash', 'textColor', 'opacity', ...TEXT_FORMAT],
+  text: ['fill', 'textColor', 'opacity', ...TEXT_FORMAT],
   connector: ['stroke', 'strokeWidth', 'dash', 'routing', 'arrowStart', 'arrowEnd'],
   frame: ['fill'],
   card: ['fill'],

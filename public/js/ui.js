@@ -4,7 +4,7 @@ import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName,
   initials, relTime, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
 import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
-  ROTATABLE, rotOf, centerOfBox } from './render.js';
+  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -22,7 +22,7 @@ import { bellButton, refresh as refreshBell } from './notifications.js';
 export { popover, closePop, menu };
 import { holdContextMenu, dropGesture,
   finishEdit, typeIntoEdit, layoutEditor,
-  app, $, stage, getEl, bounds, setTool, saveToolOpts, selectedEls, selectionBounds, act, setEl, updateEl, deleteEls,
+  app, $, stage, getEl, bounds, setTool, saveToolOpts, selectedEls, selectionBounds, act, begin, commit, setEl, updateEl, deleteEls,
   canEdit, undo, redo, canUndo, canRedo, zoomBy, zoomAt, fitAll, fitTo, toScreen, visibleRect, viewCenter, applyView, startEdit,
   duplicateEls, collectForCopy, bringToFront, sendToBack, stepLayer, groupSel, ungroupSel, toggleLock, alignSel, distributeSel, spotForNewFrame,
   arrangeGrid, clusterByColor, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
@@ -317,13 +317,53 @@ const leavingEdit = (fn) => (...args) => {
   return fn(...args);
 };
 
-function colorBtn(color, title, palette, onPick, { ring = false } = {}) {
+// Regler für die Deckkraft der Auswahl. Ein Zug ist ein Schritt für Rückgängig.
+function opacityRow() {
+  const targets = () => selectedEls().filter((e) => FADING.has(e.type) && !isLocked(e));
+  const first = targets()[0];
+  const value = Math.round(alphaOf(first) * 100);
+  const out = h('output', {}, value + ' %');
+  let open = false;
+  const end = () => {
+    if (!open) return;
+    open = false;
+    commit();
+    buildCtx();
+  };
+  const range = h('input', {
+    type: 'range', min: MIN_OPACITY * 100, max: 100, step: 5, value, 'aria-label': T('Deckkraft'), 'aria-valuetext': value + ' %',
+    oninput: () => {
+      const v = Number(range.value);
+      out.textContent = v + ' %';
+      range.setAttribute('aria-valuetext', v + ' %');
+      if (!open) {
+        open = true;
+        begin();
+        // Auch wenn das Fenster während des Ziehens zugeht, endet der Schritt
+        document.addEventListener('pointerup', end, { once: true });
+        document.addEventListener('pointercancel', end, { once: true });
+      }
+      for (const el of targets()) setEl({ ...el, opacity: v < 100 ? v / 100 : undefined });
+    },
+    onchange: end, onblur: end,
+  });
+  return h('label', { class: 'opacity-row' }, T('Deckkraft'), range, out);
+}
+
+const openOpacity = (anchor) => {
+  popover(anchor, h('div', {}, h('div', { class: 'pop-title' }, T('Deckkraft')), opacityRow()), { placement: 'top' });
+  setTimeout(() => document.querySelector('.popover .opacity-row input')?.focus(), 0);
+};
+
+const opacityBtn = () => actBtn('opacity', T('Deckkraft'), (e) => openOpacity(e.currentTarget));
+
+function colorBtn(color, title, palette, onPick, { ring = false, extra = null } = {}) {
   const b = h('button', { class: 'ctx-btn color-btn', title });
   b.append(h('span', { class: 'color-dot' + (ring ? ' ring' : '') + (color === 'transparent' ? ' transparent' : ''), style: ring ? { borderColor: color } : { background: color === 'transparent' ? '' : color } }));
   b.onclick = () => {
     const custom = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(color) ? color : '#000000', oninput: (e) => onPick(e.target.value) });
     popover(b, h('div', {}, h('div', { class: 'pop-title' }, title), swatchGrid(palette, color, (c) => { onPick(c); closePop(); }),
-      h('label', { class: 'custom-color' }, T('Eigene Farbe '), custom)), { placement: 'top' });
+      h('label', { class: 'custom-color' }, T('Eigene Farbe '), custom), extra ? extra() : null), { placement: 'top' });
   };
   return b;
 }
@@ -362,7 +402,7 @@ function styleControls(sel) {
   const color = [], text = [], lead = [];
   const dashes = [[false, T('──── Durchgezogen')], [true, T('- - - Gestrichelt')], ['dotted', T('····· Gepunktet')]];
   if (only === 'sticky') {
-    color.push(colorBtn(f.fill, T('Farbe'), STICKY_COLORS, (c) => applySel({ fill: c })));
+    color.push(colorBtn(f.fill, T('Farbe'), STICKY_COLORS, (c) => applySel({ fill: c }), { extra: opacityRow }));
     text.push(colorBtn(f.textColor || contrastText(f.fill), T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ textColor: c }), { ring: false }));
     text.push(selectBtn(f.fontSize ?? 'auto', [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
@@ -372,6 +412,7 @@ function styleControls(sel) {
     const modes = new Set(sel.map((e) => iconMode(e.shape)));
     if (!modes.has('color')) color.push(colorBtn(f.stroke === 'none' ? '#1a1a1a' : f.stroke, modes.has('fill') && modes.size === 1 ? T('Symbolfarbe') : T('Linienfarbe'), PALETTE.slice(1), (c) => applySel({ stroke: c })));
     if (!modes.has('color') && !modes.has('fill')) color.push(selectBtn(f.strokeWidth ?? 2, ICON_STROKE, T('Linienstärke'), (v) => applySel({ strokeWidth: v }), 60));
+    color.push(opacityBtn());
     text.push(colorBtn(f.textColor || '#1a1a1a', T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ textColor: c }), { ring: false }));
     text.push(selectBtn(f.fontSize ?? 14, [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'center'));
@@ -380,11 +421,12 @@ function styleControls(sel) {
     color.push(colorBtn(f.stroke === 'none' ? 'transparent' : f.stroke, T('Rahmenfarbe'), PALETTE, (c) => applySel({ stroke: c === 'transparent' ? 'none' : c, strokeWidth: c === 'transparent' ? 0 : f.strokeWidth || 2 }), { ring: true }));
     color.push(selectBtn(f.strokeWidth ?? 2, STROKE_W, T('Rahmenstärke'), (v) => applySel({ strokeWidth: v, stroke: v && f.stroke === 'none' ? '#1a1a1a' : f.stroke }), 60));
     color.push(selectBtn(f.dash || false, dashes, T('Linienstil'), (v) => applySel({ dash: v }), 46));
+    color.push(opacityBtn());
     text.push(colorBtn(f.textColor || '#1a1a1a', T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ textColor: c }), { ring: false }));
     text.push(selectBtn(f.fontSize ?? 18, [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
   } else if (only === 'text') {
-    color.push(colorBtn(f.fill || 'transparent', T('Hintergrund'), PALETTE, (c) => applySel({ fill: c })));
+    color.push(colorBtn(f.fill || 'transparent', T('Hintergrund'), PALETTE, (c) => applySel({ fill: c }), { extra: opacityRow }));
     text.push(selectBtn(f.fontSize ?? 24, FONT_SIZES, T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(colorBtn(f.color || '#1a1a1a', T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ color: c })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'left'));
@@ -396,6 +438,7 @@ function styleControls(sel) {
   } else if (only === 'pen') {
     color.push(colorBtn(f.stroke, T('Farbe'), PALETTE.slice(1), (c) => applySel({ stroke: c })));
     color.push(selectBtn(f.strokeWidth, [[1, T('1 px')], [2, T('2 px')], [3, T('3 px')], [5, T('5 px')], [8, T('8 px')], [12, T('12 px')], [20, T('20 px')], [32, T('32 px')]], T('Stärke'), (v) => applySel({ strokeWidth: v }), 60));
+    color.push(opacityBtn());
   } else if (only === 'frame') {
     color.push(colorBtn(f.fill || '#ffffff', T('Hintergrund'), PALETTE, (c) => applySel({ fill: c })));
     if (one) text.push(actBtn('text', T('Umbenennen'), () => startEdit(one.id)));
@@ -428,7 +471,9 @@ function styleControls(sel) {
     lead.push(actBtn('<span style="font-size:18px">' + esc(f.char) + '</span>', T('Sticker ändern'), (e) => {
       const b = e.currentTarget;
       popover(b, h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn', onclick: () => { applySel({ char: em }); closePop(); } }, em))), { placement: 'top' });
-    }));
+    }), opacityBtn());
+  } else if (only === 'image') {
+    lead.push(opacityBtn());
   }
   return { color, text, lead };
 }
@@ -593,6 +638,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     { label: T('Auswahl einpassen'), icon: 'fit', hint: T('Umschalt+2'), onClick: () => fitTo(selectionBounds(), { maxZ: 2 }) },
     { header: T('Format') },
     ...(free ? formatItems(sel, one, only) : []),
+    free && sel.some((e) => FADING.has(e.type)) ? { label: T('Deckkraft …'), icon: 'opacity', onClick: () => openOpacity(anchor) } : null,
     fmt ? { label: T('Format übertragen'), icon: 'brush', onClick: () => startBrush(false) } : null,
     fmt ? { label: T('Format mehrfach übertragen'), icon: 'brush', onClick: () => startBrush(true) } : null,
     fmt ? { label: T('Format kopieren'), icon: 'brush', hint: T('Strg+Alt+C'), onClick: () => copyFormat() && toast(T('Format kopiert')) } : null,
@@ -2211,6 +2257,7 @@ const drawMinimap = throttle(() => {
     else if (el.type === 'card' || el.type === 'table' || el.type === 'image') fill = el.type === 'image' ? '#adb5bd' : '#ffffff';
     else if (!fill || fill === 'transparent') fill = '#ced4da';
     mctx.fillStyle = fill;
+    mctx.globalAlpha = alphaOf(el);
     if (r) {
       // Gedrehte Elemente auch hier gedreht
       const c = centerOfBox(b);
@@ -2227,6 +2274,7 @@ const drawMinimap = throttle(() => {
       mctx.strokeRect(b.x * s + ox, b.y * s + oy, b.w * s, b.h * s);
     }
   }
+  mctx.globalAlpha = 1;
   // Ansichten der anderen Teilnehmenden
   mctx.lineWidth = 1.5 * devicePixelRatio;
   for (const p of app.peers.values()) {
