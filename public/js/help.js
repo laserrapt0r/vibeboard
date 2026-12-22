@@ -1,7 +1,7 @@
 // Hilfe: erste Schritte, Kurzanleitung und durchsuchbare Tastenkürzel
 import { T } from './i18n.js';
 import { h, modal } from './util.js';
-import { app } from './core.js';
+import { app, saveSettings } from './core.js';
 
 // Bewegen auf der Fläche kommt auch im einmaligen Tipp vor: Beide sagen dasselbe
 const firstSteps = () => [
@@ -23,6 +23,7 @@ const shortcutGroups = () => [
   [T('Häufig'), [['V', T('Auswählen')], ['N', T('Notiz')], ['T', T('Text')], [T('H / Leertaste'), T('Ansicht verschieben')], [T('Strg+Z / Strg+Y'), T('Rückgängig / Wiederholen')], [T('Strg+C / X / V'), T('Kopieren / Ausschneiden / Einfügen')], [T('Strg+D'), T('Duplizieren')], [T('Strg+B / I / U'), T('Fett / Kursiv / Unterstrichen')], [T('Entf'), T('Löschen')], [T('Strg+K'), T('Befehle suchen')], [T('Strg+F'), T('Suchen')], [T('Strg + Mausrad'), T('Zoomen')]]],
   [T('Werkzeuge'), [['V', T('Auswählen')], [T('H / Leertaste'), T('Ansicht verschieben')], ['N', T('Notiz')], ['T', T('Text')], ['S', T('Form')], ['R / O', T('Rechteck / Ellipse')], ['L', T('Linie')], ['P', T('Stift')], ['E', T('Radierer')], ['F', T('Frame')], ['K', T('Karte')], ['B', T('Tabelle')], ['M', T('Mindmap')], ['D', T('Code')], ['C', T('Kommentar')], ['X', T('Laser')]]],
   [T('Bearbeiten'), [[T('Strg+Z / Strg+Y'), T('Rückgängig / Wiederholen')], [T('Strg+C / X / V'), T('Kopieren / Ausschneiden / Einfügen')], [T('Strg+D'), T('Duplizieren')], [T('Strg+B / I / U'), T('Fett / Kursiv / Unterstrichen (beim Tippen für das ganze Element, sonst für die Auswahl)')], [T('Strg+] / [ oder Strg+Bild↑ / Bild↓'), T('Ganz nach vorn / ganz nach hinten')], [T('Strg+Umschalt+↑ / ↓'), T('Ganz nach vorn / ganz nach hinten')], ['?', T('Diese Übersicht')], [T('Strg+Alt+C / V'), T('Format kopieren / einfügen')], [T('Strg+K'), T('Befehle suchen')], ['Alt+1 … 9', T('Gemerkte Ansichten')], [T('Tab (beim Tippen)'), T('Nächste Notiz oder Form daneben')], [T('Enter mit gewähltem Werkzeug'), T('Element in der Mitte der Ansicht anlegen')], [T('Doppelklick aufs Werkzeug / Umschalt+Taste'), T('Werkzeug bleibt aktiv')], [T('Alt + Ziehen'), T('Kopie ziehen')], [T('Entf'), T('Löschen')], [T('Strg+A'), T('Alles auswählen')], [T('Strg+G'), T('Gruppieren')], [T('Strg+Umschalt+G'), T('Gruppe auflösen')], [T('Strg+L'), T('Sperren')], [T('Pfeiltasten'), T('Verschieben (Umschalt: 10 px)')], [T('Enter / Doppelklick'), T('Text bearbeiten')], [T('Menütaste / Umschalt+F10'), T('Kontextmenü')], [T('Esc / Strg+Enter'), T('Bearbeitung beenden')]]],
+  [T('Listen im Text'), [[T('- oder * und Leertaste'), T('Aufzählung beginnen')], [T('1. und Leertaste'), T('Nummerierte Liste beginnen')], [T('Enter (in einer Liste)'), T('Nächster Punkt')], [T('Enter im leeren Punkt'), T('Ebene zurück bzw. Liste beenden')], [T('Tab / Umschalt+Tab (in einer Liste)'), T('Ebene tiefer / höher (bis 3 Ebenen)')], [T('Umschalt+Enter'), T('Zeilenumbruch ohne neuen Punkt')]]],
   [T('Tabellen'), [[T('Klick in ausgewählte Tabelle'), T('Zelle wählen')], [T('Umschalt + Klick / Pfeil'), T('Bereich wählen')], [T('Pfeiltasten'), T('Zellauswahl bewegen')], [T('Enter / F2'), T('Zelle bearbeiten')], [T('Tippen'), T('Zelle überschreiben')], [T('Entf'), T('Inhalt leeren')], ['Tab', T('Nächste Zelle (beim Bearbeiten)')], [T('Linie ziehen'), T('Spaltenbreite / Zeilenhöhe')]]],
   [T('Verbinder'), [[T('Linie ziehen'), T('Biegen (Knickpunkt)')], [T('◦ auf der Linie ziehen'), T('Knickpunkt einfügen')], [T('Doppelklick auf ▪'), T('Knickpunkt entfernen')], [T('Beschriftung ziehen'), T('Entlang der Linie verschieben')], [T('Ende an Rand ziehen'), T('Fester Andockpunkt')], [T('Ende in Formmitte'), T('Automatisch andocken')]]],
   [T('Mindmap'), [['Tab', T('Unterknoten hinzufügen')], [T('Enter (beim Tippen)'), T('Geschwisterknoten')], [T('Umschalt+Enter'), T('Geschwisterknoten')]]],
@@ -57,7 +58,27 @@ function keysView() {
     }
     none.classList.toggle('hidden', found > 0);
   });
-  return { node: [search, none, h('div', { class: 'shortcuts' }, groups.map((g) => g.box))], focus: () => search.focus() };
+  return { node: [singleKeysSwitch(), search, none, h('div', { class: 'shortcuts' }, groups.map((g) => g.box))], focus: () => search.focus() };
+}
+
+// Einzeltasten-Kürzel (WCAG 2.1.4): Zustand zeigen und hier umschalten; gilt in diesem Browser, auch für Gäste
+function singleKeysSwitch() {
+  const note = h('p', { class: 'muted small', id: 'single-keys-note' });
+  const box = h('input', { type: 'checkbox', id: 'single-keys', 'aria-describedby': 'single-keys-note' });
+  const show = () => {
+    const off = !!app.settings.noSingleKeys;
+    box.checked = !off;
+    note.textContent = off
+      ? T('Ausgeschaltet: Kürzel aus einer einzelnen Taste (Buchstaben, Ziffern, Zeichen wie ? und /) wirken nicht. Kürzel mit Strg oder Alt, Pfeile, Enter, Entf, Esc und die Leertaste bleiben.')
+      : T('Eingeschaltet: Einzelne Tasten wie V, N oder ? lösen Kürzel aus. Wer per Sprache steuert oder versehentlich Tasten drückt, kann sie hier ausschalten.');
+  };
+  box.addEventListener('change', () => {
+    app.settings.noSingleKeys = !box.checked;
+    saveSettings();
+    show();
+  });
+  show();
+  return h('div', { class: 'single-keys' }, h('label', { class: 'check' }, box, T('Kürzel mit einzelnen Tasten verwenden')), note);
 }
 
 export function openHelp(tab = 'start') {

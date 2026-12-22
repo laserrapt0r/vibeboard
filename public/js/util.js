@@ -25,6 +25,8 @@ export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // Schriftgröße in Pixeln. Ältere Boards können größere Werte enthalten, der Server lässt keine mehr durch (MAX_FONT_SIZE in lib/sanitize.js).
 export const MAX_FONT_SIZE = 128;
+// Längste Bildbeschreibung (Alternativtext); gleicher Wert in lib/sanitize.js
+export const MAX_ALT = 1000;
 export function fontPx(v, fallback = 16) {
   const n = Number(v);
   return Number.isFinite(n) && n ? clamp(n, 1, MAX_FONT_SIZE) : fallback;
@@ -193,42 +195,75 @@ export function measure(text, size, bold, italic) {
 // Wörter dürfen nach einem Bindestrich umbrechen („KI-|Zusammenfassung“)
 const chunksOf = (para) => para.split(' ').flatMap((word, i) => word.split(/(?<=-)(?=.)/).map((t, k) => ({ t, sp: i > 0 && k === 0 })));
 
-export function wrap(text, maxW, size, bold, italic) {
+function wrapPara(lines, para, maxW, size, bold, italic) {
+  let line = '';
+  for (const { t: word, sp } of chunksOf(para)) {
+    const test = line ? line + (sp ? ' ' : '') + word : word;
+    if (measure(test, size, bold, italic) <= maxW) {
+      line = test;
+      continue;
+    }
+    if (line) lines.push(line);
+    if (measure(word, size, bold, italic) > maxW) {
+      let part = '';
+      for (const ch of word) {
+        if (part && measure(part + ch, size, bold, italic) > maxW) {
+          lines.push(part);
+          part = ch;
+        } else part += ch;
+      }
+      line = part;
+    } else line = word;
+  }
+  lines.push(line);
+}
+
+/* ---------------- Listen im Text ---------------- */
+
+// Listen bleiben Klartext: je Ebene zwei Leerzeichen Einzug, dann Aufzählungszeichen oder Nummer und ein Leerzeichen
+// („  ◦ Punkt“, „1. Punkt“). So bleiben gemeinsames Tippen, Abgleich, Suche und Exporte unverändert gültig.
+export const BULLETS = ['•', '◦', '▪'];
+export const LIST_INDENT = '  ';
+export const MAX_LIST_LEVEL = 3;
+const LIST_RE = /^((?: {2}){0,2})([•◦▪*-]|\d{1,3}[.)]) (.*)$/s;
+
+/** Listenpunkt einer Zeile oder null. level zählt ab 0, prefix ist alles vor dem eigentlichen Text. */
+export function listItem(line) {
+  const m = LIST_RE.exec(String(line ?? ''));
+  if (!m) return null;
+  const num = /\d/.test(m[2]) ? Number.parseInt(m[2], 10) : null;
+  return { level: m[1].length / 2, marker: m[2], num, sep: num === null ? '' : m[2].slice(-1), prefix: `${m[1]}${m[2]} `, text: m[3] };
+}
+
+// lists: Listenpunkte mit hängendem Einzug umbrechen. Folgezeilen beginnen unter dem Text, nicht unter dem Zeichen; ihr Abstand
+// steht in lines.indents (Punkte, nur bei linksbündigem Text sinnvoll). Die erste Zeile behält Einzug und Zeichen als Text.
+export function wrap(text, maxW, size, bold, italic, lists = false) {
   const lines = [];
+  const indents = [];
   for (const para of String(text ?? '').split('\n')) {
     if (!para) {
       lines.push('');
       continue;
     }
-    let line = '';
-    for (const { t: word, sp } of chunksOf(para)) {
-      const test = line ? line + (sp ? ' ' : '') + word : word;
-      if (measure(test, size, bold, italic) <= maxW) {
-        line = test;
-        continue;
-      }
-      if (line) lines.push(line);
-      if (measure(word, size, bold, italic) > maxW) {
-        let part = '';
-        for (const ch of word) {
-          if (part && measure(part + ch, size, bold, italic) > maxW) {
-            lines.push(part);
-            part = ch;
-          } else part += ch;
-        }
-        line = part;
-      } else line = word;
-    }
-    lines.push(line);
+    const item = lists ? listItem(para) : null;
+    const hang = item ? measure(item.prefix, size, bold, italic) : 0;
+    const start = lines.length;
+    // Zu schmal für einen Einzug: wie gewöhnlicher Text
+    if (item && item.text && hang < maxW * 0.6) {
+      wrapPara(lines, item.text, maxW - hang, size, bold, italic);
+      lines[start] = item.prefix + lines[start];
+      for (let i = start + 1; i < lines.length; i++) indents[i] = hang;
+    } else wrapPara(lines, para, maxW, size, bold, italic);
   }
+  if (indents.length) lines.indents = Array.from({ length: lines.length }, (_, i) => indents[i] || 0);
   return lines;
 }
 
 const FIT_SIZES = [96, 80, 64, 56, 48, 42, 36, 32, 28, 24, 22, 20, 18, 16, 14, 13, 12, 11, 10, 9, 8, 7, 6];
 const fitCache = new Map();
 
-export function fitText(text, w, h, bold, lh = 1.25) {
-  const key = `${w}|${h}|${bold ? 1 : 0}|${text}`;
+export function fitText(text, w, h, bold, lh = 1.25, lists = false) {
+  const key = `${w}|${h}|${bold ? 1 : 0}|${lists ? 1 : 0}|${text}`;
   const hit = fitCache.get(key);
   if (hit) return hit;
   let res = null;
@@ -241,15 +276,15 @@ export function fitText(text, w, h, bold, lh = 1.25) {
     for (const s of FIT_SIZES) {
       if (s > maxSize || s < minSize) continue;
       if (noBreak && words.some((wd) => measure(wd, s, bold) > w)) continue;
-      const lines = wrap(text || '', w, s, bold);
-      if (lines.length * s * lh <= h && lines.every((l) => measure(l, s, bold) <= w + 0.5)) {
+      const lines = wrap(text || '', w, s, bold, false, lists);
+      if (lines.length * s * lh <= h && lines.every((l, i) => measure(l, s, bold) + (lines.indents?.[i] || 0) <= w + 0.5)) {
         res = { size: s, lines };
         break;
       }
     }
     if (res) break;
   }
-  if (!res) res = { size: 6, lines: wrap(text || '', w, 6, bold) };
+  if (!res) res = { size: 6, lines: wrap(text || '', w, 6, bold, false, lists) };
   if (fitCache.size > 5000) fitCache.clear();
   fitCache.set(key, res);
   return res;
