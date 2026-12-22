@@ -427,3 +427,25 @@
   - Mit „Immer automatisch anordnen“ ordnet sich die Mindmap nach jeder eigenen Änderung neu: anlegen, löschen, ziehen, Größe ändern, ein- und ausklappen. Ziehen ändert dann die Reihenfolge der Äste bzw. ihre Seite. Änderung und Anordnen sind ein Rückgängig-Schritt; haben andere inzwischen Knoten angelegt, ordnen Rückgängig und Wiederholen sie mit ein.
   - Eingeklappte Äste wandern mit ihrem Knoten. Gesperrte Knoten bleiben samt ihrem Ast liegen und können dann überlappen. Ist das Hauptthema gesperrt, lässt sich nichts umstellen, und die Automatik ruht.
   - Gespeichert werden `mindDir` (`right`, `down`; ohne Angabe beide Seiten) und `mindAuto` (`true`) am Hauptthema; Server und Darstellung verwerfen andere Werte. Wird das Hauptthema an eine andere Mindmap gehängt, entfallen beide.
+
+### REQ-ELEM-034 Karten zu Webadressen
+- **Seit:** 4.32.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Eine eingefügte Adresse zeigt, wohin sie führt, ohne dass man sie öffnen muss.
+- **Akzeptanzkriterien:**
+  - Ist die Linkvorschau eingeschaltet (REQ-ADMIN-019), wird aus einer einzelnen eingefügten Webadresse eine Karte mit Titel, Beschreibung, Seitenname und Bild, soweit die Seite sie nennt. Das ist ein Rückgängig-Schritt.
+  - Gelingt die Vorschau nicht oder ist sie abgeschaltet, entsteht wie bisher ein Text mit der Adresse.
+  - Doppelklick und „In neuem Tab öffnen“ öffnen die Seite. „Titel ändern …“ und „Vorschau aktualisieren“ stehen im Kontextmenü.
+  - Angaben und Bild werden mit dem Board gespeichert. Wer das Board öffnet, ruft die fremde Seite nicht auf. Bilder werden auf 640 Bildpunkte Breite verkleinert.
+  - Suche, Suchen und Ersetzen, Elementliste, Minimap, Kopieren und die Exporte (PNG, SVG, PDF, PowerPoint, Text, CSV, JSON) kennen den Typ. Für verborgene und private Karten gilt derselbe Schutz wie für andere Elemente.
+  - Gespeichert wird der Typ `link` mit `url` (nur http und https), `title`, `description`, `name`, `src` (PNG, JPEG, GIF oder WebP als Data-URL) und `embed`; Server und Darstellung verwerfen andere Werte.
+  - Sicherheit: [REQ-SEC-017](11-sicherheit.md).
+
+### REQ-ELEM-035 Eingebettete Inhalte
+- **Seit:** 4.32.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Videos und andere Webinhalte lassen sich ansehen, ohne das Board zu verlassen.
+- **Akzeptanzkriterien:**
+  - Eine eingefügte https-Adresse, deren Host erlaubt ist (REQ-ADMIN-019), wird zu einer Karte mit Abspielknopf, auch ohne Linkvorschau. Im Kontextmenü lässt sich zwischen Karte und eingebettetem Inhalt wechseln.
+  - Der Inhalt lädt erst nach einem Klick, nur bei der Person, die geklickt hat. Höchstens vier Inhalte sind gleichzeitig offen; der älteste schließt sich.
+  - Der Rahmen folgt Ansicht und Element und verschwindet, wenn das Element gelöscht, verborgen oder seine Adresse geändert wird. Auch wer nur ansehen darf, kann Inhalte öffnen.
+  - Exporte zeigen die Karte ohne Knopf.
+  - Es wird genau die eingefügte Adresse geladen. Bietet ein Dienst eine eigene Adresse zum Einbetten an, ist diese einzufügen.

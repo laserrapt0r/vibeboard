@@ -782,6 +782,9 @@ export const shownFill = (el, under) => (alphaOf(el) < 1 && el.fill ? blend(el.f
 
 const ownFill = (el, env) => shownFill(el, alphaOf(el) < 1 && env.under ? env.under(el) : null);
 
+// Adresse einer Linkkarte, sonst ''. Gleiche Regel in lib/sanitize.js.
+export const webUrl = (v) => (typeof v === 'string' && v.length <= 4096 && /^https?:\/\/[^\s"<>\\]+$/i.test(v.trim()) && URL.canParse(v.trim()) ? v.trim() : '');
+
 export function safeEl(el) {
   const o = { ...el };
   for (const k of ['x', 'y', 'w', 'h', 'strokeWidth', 'rows', 'cols']) if (k in o) o[k] = fin(o[k]);
@@ -813,6 +816,12 @@ export function safeEl(el) {
   if ('lanes' in o) o.lanes = o.type === 'frame' && Array.isArray(o.lanes) ? o.lanes.slice(0, 12).map((l) => ({ title: String((l && l.title) ?? '') })) : undefined;
   // Bildbeschreibung: nur Text, landet in <title> und aria-label
   if ('alt' in o) o.alt = (o.type === 'image' || o.type === 'file') && typeof o.alt === 'string' ? o.alt.slice(0, MAX_ALT) : '';
+  if (o.type === 'link') {
+    o.url = webUrl(o.url);
+    for (const k of ['title', 'description', 'name']) if (k in o) o[k] = String(o[k] ?? '').slice(0, 600);
+    if ('src' in o && !(typeof o.src === 'string' && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(o.src))) delete o.src;
+    o.embed = o.embed === true;
+  }
   if (o.type === 'image' && o.crop) o.crop = { x: fin(o.crop.x), y: fin(o.crop.y), w: fin(o.crop.w) || 1, h: fin(o.crop.h) || 1 };
   if (o.type === 'connector') {
     const anchor = (e) => (Number.isFinite(Number(e.ax)) && Number.isFinite(Number(e.ay)) ? { ax: Math.max(-1, Math.min(1, Number(e.ax))), ay: Math.max(-1, Math.min(1, Number(e.ay))) } : {});
@@ -1204,7 +1213,7 @@ export function pressurePath(points, sw) {
 /* ---------------- Diagramme aus Tabellen ---------------- */
 
 // „1.234,5“, „1,234.5“, „12 %“, „3 €“ – Zahlen, wie sie in Tabellen stehen
-export const REACT_TYPES = new Set(['sticky', 'card', 'shape', 'text', 'image', 'file', 'code', 'table']);
+export const REACT_TYPES = new Set(['sticky', 'card', 'shape', 'text', 'image', 'file', 'code', 'table', 'link']);
 
 // Standardfarben von Text, Linien und Stift folgen dem Untergrund (siehe inkFor in core.js); Exporte bleiben bei Schwarz auf Weiß
 const inked = (env, el, color) => (env.ink ? env.ink(el, color) : color === '#f1f1f1' || color === '#e6e6e6' ? '#1a1a1a' : color);
@@ -1471,6 +1480,8 @@ export function safeLink(url) {
   return '';
 }
 
+export const hostName = (url) => (webUrl(url) ? new URL(webUrl(url)).hostname : '');
+
 // Name eines Verweisziels, wie er am Link-Symbol steht
 export const linkName = (el) => String(el.title || el.text || el.name || el.alt || el.char || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
@@ -1736,6 +1747,37 @@ function renderBody(el, env) {
         return `${title}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"><image href="${esc(el.src)}" x="0" y="0" width="1" height="1" preserveAspectRatio="none"${named}/></svg>`;
       }
       return `${title}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><image href="${esc(el.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"${named}/>`;
+    }
+    case 'link': {
+      const pad = 12, inner = Math.max(10, w - pad * 2), foot = 24;
+      const button = el.embed && env.canEmbed?.(el.url);
+      const room = h - foot - 34; // Titel und Fußzeile bleiben immer sichtbar
+      const pic = el.src || button ? Math.max(0, Math.min(h * 0.62, room)) : 0;
+      const cid = `link-${el.id}`;
+      const cut = (text, size, bold, max) => {
+        const all = wrap(text, inner, size, bold), lines = all.slice(0, Math.max(0, max));
+        if (lines.length && all.length > lines.length) lines[lines.length - 1] = lines.at(-1).slice(0, -1) + '…';
+        return lines;
+      };
+      let out = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#ffffff" stroke="#dee2e6" filter="url(#shadow-sm)"/><clipPath id="${esc(cid)}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/></clipPath><g clip-path="url(#${esc(cid)})">`;
+      if (pic > 0) out += el.src ? `<image href="${esc(el.src)}" x="${x}" y="${y}" width="${w}" height="${pic}" preserveAspectRatio="xMidYMid slice"/>` : `<rect x="${x}" y="${y}" width="${w}" height="${pic}" fill="#eef1ff"/>`;
+      let ty = y + pic + 22;
+      const bottom = y + h - foot;
+      const text = (lines, size, lead, attrs) => {
+        for (const l of lines) {
+          if (ty > bottom) return;
+          out += `<text x="${x + pad}" y="${r1(ty)}" font-family="${esc(FONT)}" font-size="${size}" ${attrs}>${esc(l)}</text>`;
+          ty += lead;
+        }
+      };
+      text(cut(el.title || el.name || el.url || T('Link'), 15, true, pic ? 2 : 3), 15, 19, 'font-weight="bold" fill="#1a1a1a"');
+      text(cut(el.description || '', 12, false, Math.floor((bottom - ty) / 16) + 1), 12, 16, 'fill="#495057"');
+      out += `<text x="${x + pad}" y="${y + h - 9}" font-family="${esc(FONT)}" font-size="11" fill="#666c72">${esc(cut(`🔗 ${el.name || hostName(el.url) || T('Adresse fehlt')}`, 11, false, 1)[0] || '')}</text></g>`;
+      if (button) {
+        const r = Math.max(14, Math.min(30, pic * 0.3)), cx = x + w / 2, cy = y + (pic || h) / 2;
+        out += `<g class="embed-btn" data-embed="${esc(el.id)}"><title>${esc(T`Inhalt von ${hostName(el.url)} laden`)}</title><circle cx="${cx}" cy="${cy}" r="${r}" fill="#4262ff" stroke="#ffffff" stroke-width="2"/><path d="M${cx - r * 0.3},${cy - r * 0.45} L${cx + r * 0.5},${cy} L${cx - r * 0.3},${cy + r * 0.45} Z" fill="#ffffff"/></g>`;
+      }
+      return out;
     }
     case 'emoji': {
       return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent" class="hit"/><text x="${x + w / 2}" y="${y + h * 0.86}" font-size="${h * 0.9}" text-anchor="middle">${esc(el.char || '⭐')}</text>`;

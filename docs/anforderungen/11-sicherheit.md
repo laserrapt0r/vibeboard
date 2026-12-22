@@ -53,6 +53,7 @@ BSI IT-Grundschutz.
     - HSTS unter HTTPS
   - Kein Bestandteil der Anwendung verstößt gegen die Policy.
   - Geändert in 3.7.0: Für Aufzeichnungen erlaubt die Policy Medien von der eigenen Seite und `blob:` (`media-src 'self' blob:`), die `Permissions-Policy` das Mikrofon nur für die eigene Seite (`microphone=(self)`). Der Browser fragt vor jeder Tonaufnahme nach Erlaubnis.
+  - Geändert in 4.32.0: Hat die Administration Hosts für eingebettete Inhalte erlaubt, nennt `frame-src` auf der Board-Seite genau diese, sonst und auf allen anderen Seiten bleibt es bei `'none'` (REQ-SEC-017).
 
 ### REQ-SEC-007 Autorisierung
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -107,6 +108,7 @@ BSI IT-Grundschutz.
   - Die Verbindung geht genau an die geprüfte IP (kein erneutes Auflösen, kein DNS-Rebinding); keine Weiterleitungen, 5 s Zeitlimit, die Antwort wird verworfen.
   - Protokolliert werden nur Hostname, Ereignis und Ergebnis.
   - Geändert in 4.28.1: Höchstens zehn Sekunden je Zustellung, der Inhalt der Antwort wird nicht gelesen. Fehlertexte nennen keine Einzelheiten zum Netz des Servers.
+  - Geändert in 4.32.0: Die Prüfung der Adressen steht in `lib/net-guard.js` und gilt auch für die Linkvorschau, dort strenger (REQ-SEC-017).
 
 ### REQ-SEC-013 Auslieferung von Dateianhängen
 - **Seit:** 4.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -147,3 +149,15 @@ BSI IT-Grundschutz.
   - Ob die Link-Freigabe für eine Person gilt, entscheidet eine einzige Bedingung (`boards.linkOpen`), die jede Abfrage nutzt, die Boards über ihre Link-Freigabe findet.
   - Versuche werden gezählt, bevor das Kennwort geprüft wird. Freischalten und Ändern sind über eine Zeilensperre geordnet: Eine Eingabe des alten Kennworts wirkt nach der Änderung nicht mehr.
   - Eine Verbindung, die während einer Rechteänderung entsteht, prüft den Zugriff unmittelbar vor dem Beitritt erneut.
+
+### REQ-SEC-017 Schutz bei Linkvorschau und eingebetteten Inhalten
+- **Seit:** 4.32.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - Eine Vorschau fordert nur an, wer das Board bearbeiten darf, keine Gäste, höchstens 60-mal in zehn Minuten.
+  - Der Server ruft nur öffentliche Adressen auf den Ports 80 und 443 auf. Interne und reservierte Adressen sind immer gesperrt, auch wenn interne Webhook-Ziele erlaubt sind.
+  - Höchstens drei Weiterleitungen, jede wird neu aufgelöst und geprüft. Die Verbindung geht genau an die geprüfte IP.
+  - Grenzen: 512 KB je Seite, 3 MB je Bild, 8 s insgesamt, zehn Abrufe gleichzeitig. Es gehen keine Cookies, keine Herkunft und keine Angaben zu Person, Board oder Installation mit.
+  - Bilder werden am Inhalt erkannt (nur PNG, JPEG, GIF, WebP) und wie Uploads geprüft.
+  - Alle Fehlschläge ergeben dieselbe Meldung, frühestens nach 1,5 s. Das Protokoll nennt keine Adressen.
+  - Eingebettete Inhalte laufen in einem Rahmen mit `sandbox` ohne `allow-top-navigation` und mit `Referrer-Policy: no-referrer`. Der Browser prüft die Liste beim Anzeigen erneut; die eigene Adresse der Installation wird nie eingebettet.
+  - Geprüft durch `npm run test:link` und `npm run test:access` in der CI.

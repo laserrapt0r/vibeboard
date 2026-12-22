@@ -16,6 +16,7 @@ import './recording.js';
 import './retro.js';
 import './polls.js';
 import './files.js';
+import './link-cards.js';
 import './reviews.js';
 import './palette.js';
 import './guide.js';

@@ -393,6 +393,9 @@ function frameTitleInk(el, x, y) {
   return contrastText(fill) === '#ffffff' ? FRAME_TITLE_DARK : FRAME_TITLE;
 }
 
+// Adresse, die auf diesem Board in einem Rahmen erscheinen darf, sonst ''. Dieselbe Liste steht in der Content-Security-Policy der Seite.
+export const embedUrl = (url) => globalThis.EmbedHosts.allowed(url, app.features?.embedHosts, location.hostname);
+
 function renderEnv() {
   return {
     ink: inkFor,
@@ -407,6 +410,7 @@ function renderEnv() {
     boardId,
     seesConcealed: !!app.isFacilitator,
     slideMarks: app.baseViewOnly === false,
+    canEmbed: (url) => !!embedUrl(url),
     editingCell: app.editing && app.editing.cell,
     labelBg: app.settings.dark ? '#2a2b31' : '#ffffff',
     colorSigns: !!app.settings.colorSigns,
@@ -3247,6 +3251,11 @@ function onDown(e) {
     else window.open(badge.dataset.link, '_blank', 'noopener');
     return;
   }
+  const play = e.target.closest && e.target.closest('.embed-btn');
+  if (play && e.button === 0 && app.tool === 'select' && !app.session.voting?.active) {
+    app.emit('openEmbed', play.dataset.embed);
+    return;
+  }
   // Verlinkte Wörter: beim Betrachten und Präsentieren per Klick, beim Bearbeiten mit Strg, damit ein Klick weiter auswählt
   const word = e.target.closest && e.target.closest('[data-href]');
   if (word && e.button === 0 && app.tool === 'select' && !app.session.voting?.active) {
@@ -4391,7 +4400,7 @@ export function syncEraserCursor() {
 }
 
 // Deckt dieses Element Striche unter ihm zu? Was man nicht sieht, wird nicht wegradiert.
-const COVERING = new Set(['sticky', 'card', 'table', 'code', 'file', 'chart', 'image']);
+const COVERING = new Set(['sticky', 'card', 'table', 'code', 'file', 'chart', 'image', 'link']);
 const covers = (el) => alphaOf(el) >= 1 && (COVERING.has(el.type) || (el.type === 'shape' && !!el.fill && el.fill !== 'none' && el.fill !== 'transparent'));
 
 // Zugedeckte Fläche. Runde und eckige Formen füllen ihren Rahmen nicht aus: Bei ihnen zählt nur die Mitte.
@@ -4514,6 +4523,7 @@ stage.addEventListener('dblclick', (e) => {
   // Dateianhänge öffnen auch Betrachter (Vorschau bzw. Download)
   const fh = hitInfo(e.target);
   if (fh && fh.el.type === 'file') return app.emit('openFile', fh.el.id);
+  if (fh && fh.el.type === 'link' && !fh.el.hidden) return e.target.closest?.('.embed-btn') ? undefined : app.emit('openLinkCard', fh.el.id);
   if (e.target === editor || editor.contains(e.target) || stage.classList.contains('voting') || e.target.closest?.('[data-fold]')) return;
   if (app.notesOpen && fh && !ownNote(fh.el) && !(fh.el.type === 'frame' && !fh.frameTitle)) {
     if (fh.el.type !== 'comment') explainReadOnly();
@@ -5951,12 +5961,18 @@ function rectContainsPoint(r, p) {
   return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 }
 
+export function placePasted(el) {
+  const off = twinShift([el]);
+  addElements([translated(el, off, off)]);
+}
+
+export const pasteUrlText = (text, at) => placePasted(autoHeight(makeElement('text', at.x, at.y, { text, color: '#4262ff', fontSize: 18, w: 420 })));
+
 export function pasteText(text, at) {
   if (/^https?:\/\/\S+$/.test(text.trim())) {
-    const el = autoHeight(makeElement('text', at.x, at.y, { text: text.trim(), color: '#4262ff', fontSize: 18, w: 420 }));
-    const off = twinShift([el]);
-    addElements([translated(el, off, off)]);
-    return;
+    const url = text.trim();
+    // Mit eingeschalteter Vorschau oder erlaubter Einbettung entsteht eine Karte (link-cards.js)
+    return app.features?.linkPreviews || embedUrl(url) ? app.emit('pasteLink', url, at) : pasteUrlText(url, at);
   }
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (lines.length <= 1) {

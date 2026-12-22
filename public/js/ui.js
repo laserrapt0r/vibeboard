@@ -2304,7 +2304,7 @@ function textOf(el) {
 
 const TYPE_NAMES = {
   chart: T('Diagramm'), sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), image: T('Bild'), pen: T('Zeichnung'), highlighter: T('Markierung'),
-  frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), mindmap: T('Mindmap-Knoten'),
+  frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), link: T('Link'), mindmap: T('Mindmap-Knoten'),
 };
 export const elementLabel = (el) => TYPE_NAMES[el.type] || T('Element');
 export const describeEl = (el, max = 120) => {
@@ -2387,7 +2387,7 @@ let searchWatch = null;
 const find = { caseSens: false, word: false, kind: '', replace: false, by: '' };
 
 const SEARCH_KINDS = () => [['', T('Alle Elementarten')], ['sticky', T('Notizen')], ['text', T('Texte')], ['shape', T('Formen')], ['mindmap', T('Mindmaps')],
-  ['card', T('Karten')], ['table', T('Tabellen')], ['connector', T('Verbindungen')], ['code', T('Code')], ['frame', T('Frames')], ['comment', T('Kommentare')], ['image', T('Bilder und Dateien')]];
+  ['card', T('Karten')], ['table', T('Tabellen')], ['connector', T('Verbindungen')], ['code', T('Code')], ['frame', T('Frames')], ['comment', T('Kommentare')], ['image', T('Bilder und Dateien')], ['link', T('Links')]];
 const kindOf = (el) => (el.mind ? 'mindmap' : el.type === 'file' ? 'image' : el.type);
 const searchText = (el) => [textOf(el), el.alt].filter(Boolean).join(' ');
 
@@ -2412,6 +2412,7 @@ function replaceTargets(el) {
   if (text && el.type === 'connector') out.push({ field: 'label' });
   if (free && el.type === 'card') out.push({ field: 'title' }, { field: 'description', patch: true });
   if (free && (el.type === 'image' || el.type === 'file')) out.push({ field: 'alt', patch: true });
+  if (free && el.type === 'link') out.push({ field: 'title', patch: true }, { field: 'description', patch: true });
   if (text && el.type === 'table') {
     (el.cells || []).forEach((row, r) => (row || []).forEach((v, c) => {
       const [r0, c0] = rectOf(el, r, c); // Text in verdeckten Zellen ist nicht zu sehen
@@ -2713,7 +2714,7 @@ const drawMinimap = throttle(() => {
     let fill = el.fill;
     if (el.type === 'frame') fill = app.settings.dark ? '#3a3b42' : '#ffffff';
     else if (el.type === 'pen') fill = el.stroke;
-    else if (el.type === 'card' || el.type === 'table' || el.type === 'image') fill = el.type === 'image' ? '#adb5bd' : '#ffffff';
+    else if (el.type === 'card' || el.type === 'table' || el.type === 'image' || el.type === 'link') fill = el.type === 'image' ? '#adb5bd' : '#ffffff';
     else if (!fill || fill === 'transparent') fill = '#ced4da';
     mctx.fillStyle = fill;
     mctx.globalAlpha = alphaOf(el);

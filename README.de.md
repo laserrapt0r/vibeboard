@@ -196,6 +196,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
   (nach Schlagwort, Farbe, Person, Reaktionen, Maßnahmen) – nur in der eigenen Ansicht.
 - **Dateianhänge:** PDF, Word, Excel, PowerPoint, OpenDocument, Text, CSV und JSON auf das Board legen; PDFs mit
   Vorschau der ersten Seite und Betrachter (pdf.js), alles mit Virenscan und als Download.
+- **Linkvorschau und eingebettete Inhalte:** Eingefügte Webadressen werden zu Karten mit Titel, Beschreibung und Bild; Inhalte von Hosts, die die Administration erlaubt, etwa Videos, öffnen sich nach einem Klick direkt auf dem Board. Beides ist standardmäßig aus.
 - **Chat-Anbindung (Webhooks):** Benachrichtigungen in den eigenen Chat (Microsoft Teams, Slack, Matrix oder JSON),
   Team-Kanäle für neue Team-Boards und Retro-Zusammenfassungen. Standardmäßig abgeschaltet, mit Schutz vor Aufrufen
   ins interne Netz.
@@ -499,7 +500,8 @@ Unter `/admin`, nur für Administratoren:
   erlaubte Domains, Zwei-Faktor-Pflicht für Admins
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
   Teams anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Aufbewahrung im
-  Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind
+  Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau (standardmäßig aus) und
+  Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine)
 - **Mailserver:** SMTP-Host, Port, Verschlüsselung (STARTTLS, SSL/TLS, keine), Anmeldung, Absender,
   Zertifikatsprüfung; Testmail auch vor dem Speichern
 - **Design & Vorlagen:** Akzent- und Palettenfarben, zentrale Vorlagen, verfügbare Formenpakete und eigene Formenpakete (SVG oder ZIP importieren, umbenennen, ergänzen, löschen)
@@ -728,7 +730,8 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `slide_notes` | Sprechernotizen je Frame, lesbar nur für Personen, die das Board bearbeiten dürfen |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
-  zu den von Nutzenden eingerichteten Webhooks.
+  zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau, nur öffentliche Adressen).
+  Sind Hosts für eingebettete Inhalte erlaubt, verbindet sich der Browser direkt mit ihnen, aber erst nach einem Klick.
 - Im Browser speichert vibeboard nur Ansichtseinstellungen (Zoom, dunkles Design, Werkzeugoptionen) im `localStorage`;
   der Service Worker der installierbaren App hält Oberfläche und Skripte für den Offline-Fall vor (keine Board-Daten).
 - Das Repository enthält keine Nutzerdaten: `data/`, `.env` und Datenbankdateien sind in `.gitignore` ausgeschlossen.

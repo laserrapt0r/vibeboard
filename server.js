@@ -18,6 +18,7 @@ const { Router } = require('./lib/router');
 const { isConnectionError, HttpError, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
 const pkg = require('./package.json');
 const settings = require('./lib/settings');
+const EmbedHosts = require('./public/js/embed-hosts.js');
 const i18n = require('./lib/i18n');
 
 const httpLog = log.child('http');
@@ -56,7 +57,7 @@ router.route('GET', '/api/info', async (req, res) => {
 
 router.route('GET', '/healthz', async (req, res) => json(res, 200, { ok: true }));
 
-const CSP = [
+const csp = (frames = "'none'") => [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'", // Inline-Stile für dynamische Positionen/Farben
@@ -65,11 +66,12 @@ const CSP = [
   "connect-src 'self'",
   "media-src 'self' blob:", // Wiedergabe von Aufzeichnungen
   "object-src 'none'",
-  "frame-src 'none'",
+  `frame-src ${frames}`,
   "frame-ancestors 'none'",
   "base-uri 'none'",
   "form-action 'self'",
 ].join('; ');
+const CSP = csp();
 
 function securityHeaders(req, res) {
   res.setHeader('Content-Security-Policy', CSP);
@@ -81,6 +83,9 @@ function securityHeaders(req, res) {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()');
   if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 }
+
+// Hostname der Anfrage ohne Port
+const hostOf = (req) => String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
 
 const page = (name) => path.join(PUBLIC_DIR, name);
 const AUTH_PAGES = ['/login', '/register', '/forgot', '/reset', '/verify'];
@@ -107,7 +112,13 @@ async function handlePage(req, res, url) {
     return redirect(res, link ? '/board/' + link.board_id : '/login');
   }
   if (p === '/' || p === '/index.html') return user ? serveFile(res, page('index.html'), noStore) : toLogin();
-  if (/^\/board\/[^/]+$/.test(p)) return user ? serveFile(res, page('board.html'), noStore) : toLogin();
+  if (/^\/board\/[^/]+$/.test(p)) {
+    if (!user) return toLogin();
+    // Eingebettete Inhalte: Nur die Board-Seite darf Rahmen laden, und nur von den Hosts der Erlaubnisliste
+    const frames = EmbedHosts.sources(EmbedHosts.parseList((await settings.get()).collab.embedHosts).hosts, hostOf(req));
+    if (frames.length) res.setHeader('Content-Security-Policy', csp(frames.join(' ')));
+    return serveFile(res, page('board.html'), noStore);
+  }
   if (p === '/admin') {
     if (!user) return toLogin();
     if (user.role !== 'admin') return redirect(res, '/');

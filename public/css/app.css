@@ -308,6 +308,14 @@ body.board-page { overflow: hidden; position: fixed; inset: 0; overscroll-behavi
 #text-mirror { visibility: hidden; pointer-events: none; box-sizing: border-box; }
 
 /* Cursor anderer in einem Text */
+#embeds { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.embed-box { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; overflow: hidden; border-radius: 8px; background: #fff; box-shadow: var(--shadow); }
+.embed-bar { display: flex; align-items: center; height: 32px; padding: 0 4px 0 10px; background: var(--panel); color: var(--text); font-size: 12px; }
+.embed-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.embed-bar .icon-btn { width: 28px; height: 28px; }
+.embed-box iframe { display: block; border: 0; transform-origin: 0 0; background: #fff; }
+#world .embed-btn { cursor: pointer !important; }
+#world .embed-btn:hover circle { fill: #2f4bdb; }
 #text-carets { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
 body.presenting #text-carets { display: none; }
 .text-caret { position: absolute; width: 2px; border-radius: 1px; }

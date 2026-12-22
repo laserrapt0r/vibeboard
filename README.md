@@ -195,6 +195,7 @@ Pasting multi-line text into the board automatically creates one note per line.
   person, reactions, action items) – only in your own view.
 - **File attachments:** Place PDF, Word, Excel, PowerPoint, OpenDocument, text, CSV and JSON files on the board; PDFs
   with a preview of the first page and a viewer (pdf.js), all with virus scan and as a download.
+- **Link previews and embedded content:** Pasted web addresses become cards with title, description and picture; content from hosts allowed by the administration, such as videos, opens right on the board after a click. Both are switched off by default.
 - **Chat integration (webhooks):** Notifications to your own chat (Microsoft Teams, Slack, Matrix or JSON), team
   channels for new team boards and retro summaries. Switched off by default, with protection against calls into the
   internal network.
@@ -499,7 +500,8 @@ At `/admin`, for administrators only:
 - **Collaboration:** Emails for mentions, guest access (off by default) and its maximum validity, the “Contributions”
   guest level (off by default) and its note limit, who may create
   teams, allow recordings and their maximum duration, file attachments and maximum file size, retention in the trash,
-  webhooks (off by default) and whether internal webhook targets are allowed
+  webhooks (off by default) and whether internal webhook targets are allowed, link previews (off by default) and the hosts whose
+  content may be embedded (none by default)
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
   certificate check; test email also before saving
 - **Design & templates:** accent and palette colors, central templates, available shape packs, and custom shape packs (import SVG or ZIP, rename, add, delete)
@@ -727,7 +729,8 @@ All data is stored in your own PostgreSQL database:
 | `slide_notes` | Speaker notes per frame, readable only by people who can edit the board |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
-  to the webhooks set up by users.
+  to the webhooks set up by users and to pasted web addresses (link previews, public addresses only). If hosts for
+  embedded content are allowed, the browser connects to them directly, but only after a click.
 - In the browser, vibeboard stores only view settings (zoom, dark theme, tool options) in `localStorage`;
   the service worker of the installable app keeps the interface and scripts for offline use (no board data).
 - The repository contains no user data: `data/`, `.env` and database files are excluded in `.gitignore`.

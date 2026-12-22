@@ -203,6 +203,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   (par étiquette, couleur, personne, réactions, actions), uniquement dans votre propre vue.
 - **Pièces jointes :** Déposez sur le tableau des fichiers PDF, Word, Excel, PowerPoint, OpenDocument, texte, CSV et JSON ;
   les PDF avec aperçu de la première page et visionneuse (pdf.js), le tout avec analyse antivirus et en téléchargement.
+- **Aperçus de liens et contenus intégrés :** les adresses web collées deviennent des cartes avec titre, description et image ; les contenus des hôtes autorisés par l'administration, par exemple des vidéos, s'ouvrent directement sur le tableau après un clic. Les deux sont désactivés par défaut.
 - **Connexion aux messageries (webhooks) :** Notifications vers votre propre messagerie (Microsoft Teams, Slack, Matrix ou JSON),
   canaux d'équipe pour les nouveaux tableaux d'équipe et résumés de rétros. Désactivé par défaut, avec protection contre
   les appels vers le réseau interne.
@@ -509,7 +510,8 @@ Sous `/admin`, réservé aux administrateurs :
   bloqués ou autorisés, deux facteurs obligatoires pour les administrateurs
 - **Collaboration :** E-mails pour les mentions, accès invité (désactivé par défaut) et sa durée de validité maximale, le niveau invité « Contributions » (désactivé par défaut) et sa limite de notes, qui peut
   créer des équipes, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, conservation
-  dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées
+  dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
+  (désactivés par défaut) et hôtes dont les contenus peuvent être intégrés (aucun par défaut)
 - **Serveur de messagerie :** Hôte SMTP, port, chiffrement (STARTTLS, SSL/TLS, aucun), connexion, expéditeur,
   vérification du certificat ; e-mail de test également avant l'enregistrement
 - **Design et modèles :** couleurs d’accent et de palette, modèles centraux, packs de formes disponibles et packs de formes personnalisés (importer SVG ou ZIP, renommer, compléter, supprimer)
@@ -737,7 +739,8 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `slide_notes` | Notes du présentateur par cadre, lisibles uniquement par les personnes qui peuvent modifier le tableau |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
-  vers les webhooks configurés par les utilisateurs.
+  vers les webhooks configurés par les utilisateurs et vers les adresses web collées (aperçus de liens, adresses publiques
+  uniquement). Si des hôtes sont autorisés pour les contenus intégrés, le navigateur s'y connecte directement, mais seulement après un clic.
 - Dans le navigateur, vibeboard ne stocke que des paramètres d'affichage (zoom, thème sombre, options d'outils) dans le `localStorage` ;
   le service worker de l'application installable conserve l'interface et les scripts pour le mode hors ligne (pas de données de tableaux).
 - Le dépôt ne contient aucune donnée d'utilisateurs : `data/`, `.env` et les fichiers de base de données sont exclus dans `.gitignore`.

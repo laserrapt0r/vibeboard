@@ -91,6 +91,7 @@
   - Fehler haben eine einheitliche Form `{ error: { code, message, requestId } }`; `code` ist zugesagt.
   - Innerhalb von v1 werden Felder und Codes weder umbenannt noch entfernt.
   - Geändert in 4.22.0: Elemente und Kommentare zu lesen gilt als Export. Darf die Person auf dem Board nicht kopieren, antwortet die API mit 403 `copy_restricted`; Board lesen und Ändern bleiben möglich.
+  - Geändert in 4.32.0: Der Typ `link` (Karte zu einer Webadresse) lässt sich lesen, anlegen und ändern. Die API ruft die Adresse nicht auf.
 
 ### REQ-IO-011 CSV-Export
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

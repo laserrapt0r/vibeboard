@@ -1922,6 +1922,42 @@ async function restoreDeleted(people) {
 }
 
 // Ticket-Anbindung, private Beiträge in Versionen, Tippverlauf, Post an Beteiligte, übergroße Anfragen
+// Linkvorschau und eingebettete Inhalte: von Haus aus aus, nur für Bearbeitende, nie in interne Netze
+async function linkCards(people) {
+  const { admin, owner, editor, viewer, stranger } = people;
+  const { id, url } = await ownBoard(owner, 'Links');
+  await owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'commenter', days: 7 });
+  const visitor = new Person('linkgast');
+  await visitor.json('POST', '/api/guest/join', { token, name: 'Besuch', consent: true });
+  const ask = (p, target) => p.call('POST', `${url}/link-preview`, { url: target });
+  const frames = async (p, path) => /frame-src ([^;]*)/.exec((await fetch(BASE + path, { headers: { Cookie: p.cookie }, redirect: 'manual' })).headers.get('content-security-policy'))[1];
+  const set = (collab) => admin.call('PUT', '/api/admin/settings', { collab });
+
+  check((await ask(editor, 'http://127.0.0.1/')).status === 403 && (await frames(editor, `/board/${id}`)) === "'none'", 'Links: von Haus aus nicht aus');
+  check((await editor.call('PUT', '/api/admin/settings', { collab: { linkPreviews: true, embedHosts: 'a.example' } })).status === 403, 'Links: ohne Administration eingeschaltet');
+  // Dass Webhooks interne Ziele erreichen dürfen, gilt nicht für Vorschauen
+  check((await set({ linkPreviews: true, webhookPrivate: true, embedHosts: 'video.example.org\n*.example.com' })).status === 200, 'Links: einschalten');
+  for (const p of [viewer, stranger, visitor]) check([403, 404].includes((await ask(p, 'http://127.0.0.1/')).status), `Links: ${p.name} fordert eine Vorschau an`);
+  check((await ask(editor, '')).status === 400 && (await ask(editor, { a: 1 })).status === 400, 'Links: Unsinn angenommen');
+  const inside = await Promise.all([BASE, 'http://127.0.0.1/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/', 'http://10.0.0.1/', 'http://localhost/', 'file:///etc/passwd'].map((t) => ask(editor, t)));
+  check(inside.every((r) => r.status === 422) && new Set(inside.map((r) => r.text)).size === 1, `Links: interne Adressen unterscheidbar ${inside.map((r) => r.status)}`);
+
+  check((await frames(viewer, `/board/${id}`)) === 'https://video.example.org https://*.example.com', 'Links: frame-src auf dem Board');
+  check((await frames(editor, '/')) === "'none'" && (await frames(admin, '/admin')) === "'none'", 'Links: frame-src außerhalb des Boards');
+  for (const bad of ["a.example; script-src *", '*', '*.com', '127.0.0.1', "'self'", 'a.example:8443']) check((await set({ embedHosts: bad })).status === 400, `Links: Host angenommen: ${bad}`);
+  check((await frames(editor, `/board/${id}`)) === 'https://video.example.org https://*.example.com', 'Links: abgelehnte Liste wirkt');
+
+  // Karten: Der Server übernimmt nur Webadressen und Bilddaten
+  const c = await pollClient(editor, url);
+  await editor.json('POST', `${url}/ops`, { clientId: c.client, ops: [{ op: 'upsert', el: { id: 'lk', type: 'link', x: 0, y: 0, w: 300, h: 130, url: 'javascript:alert(1)', src: 'https://a.example/x.png', title: 'Karte', boese: 1, z: 1 } }] });
+  const stored = (await pollClient(viewer, url)).hello.elements.find((e) => e.id === 'lk');
+  check(stored?.title === 'Karte' && !('url' in stored) && !('src' in stored) && !('boese' in stored), 'Links: Karte nicht bereinigt');
+  await set({ linkPreviews: false, webhookPrivate: false, embedHosts: '' });
+  check((await frames(editor, `/board/${id}`)) === "'none'", 'Links: abschalten wirkt nicht');
+}
+
 async function boardSecurity(people, ids) {
   const { admin, owner, editor, viewer, stranger } = people;
   const { id, url } = await ownBoard(owner, 'Sicherheit', [{ id: 'z1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'offen', z: 1 }]);
@@ -2090,6 +2126,7 @@ async function main() {
     await sharePolicy(people);
     await slideNotes(people);
     await storageQuota(people);
+    await linkCards(people);
     await boardSecurity(people, ids);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
