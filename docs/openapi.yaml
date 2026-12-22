@@ -337,6 +337,11 @@ components:
       type: object
       properties:
         text: { type: string, maxLength: 50000 }
+        textRuns:
+          type: array
+          maxItems: 500
+          description: "Formatting of single words. `null` removes it. If you change `text` without `textRuns`, the existing formatting moves with the text."
+          items: { $ref: "#/components/schemas/TextRun" }
         fontSize: { oneOf: [{ type: number, minimum: 1, maximum: 128 }, { const: auto }] }
         bold: { type: boolean }
         italic: { type: boolean }
@@ -344,6 +349,21 @@ components:
         strike: { type: boolean }
         align: { type: string, enum: [left, center, right] }
         valign: { type: string, enum: [top, middle, bottom] }
+    TextRun:
+      type: object
+      description: "Range of characters in `text`, counted in UTF-16 code units, `end` exclusive. Give at least one format. What is missing follows the element; `false` switches a format of the element off. If ranges overlap, the one that starts first wins."
+      required: [start, end]
+      additionalProperties: false
+      properties:
+        start: { type: integer, minimum: 0 }
+        end: { type: integer, minimum: 1 }
+        bold: { type: boolean }
+        italic: { type: boolean }
+        underline: { type: boolean }
+        strike: { type: boolean }
+        color: { type: string, pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }
+        highlight: { type: string, pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }
+        link: { type: string, maxLength: 2000, description: "http, https or mailto" }
     Rotation: { type: number, minimum: -360, maximum: 360 }
     Opacity: { type: number, minimum: 0.1, maximum: 1, description: "1 or absent is opaque. `null` removes it." }
     Sticky:

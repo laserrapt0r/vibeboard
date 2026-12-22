@@ -133,7 +133,7 @@ function richLine({ text, runs, lines, size, bold, italic }, i, { x, top, base, 
     const fill = r.c || (r.h ? contrastText(r.h) : '');
     const weight = r.b === undefined ? '' : ` font-weight="${r.b ? 'bold' : 'normal'}"`;
     const slant = r.i === undefined ? '' : ` font-style="${r.i ? 'italic' : 'normal'}"`;
-    spans += `<tspan${at}${weight}${slant}${fill ? ` fill="${fill}"` : ''}${decoration(r.u ?? (underline || !!r.l), r.x ?? strike)}${r.l ? ` data-href="${esc(r.l)}"` : ''}>${esc(r.str)}</tspan>`;
+    spans += `<tspan${at}${weight}${slant}${fill ? ` fill="${fill}"` : ''}${decoration(r.u ?? (underline || !!r.l), r.x ?? strike)}${r.l ? ` data-href="${esc(r.l)}"><title>${esc(r.l)}</title>` : '>'}${esc(r.str)}</tspan>`;
     if (r.h) marks += `<rect x="${r1(left)}" y="${r1(top)}" width="${r1(r.w)}" height="${r1(size * LH)}" fill="${r.h}"/>`;
     left += r.w;
   });

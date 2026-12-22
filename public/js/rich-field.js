@@ -4,6 +4,7 @@
 // selbst ausgeführt. Nur während einer Silbenkomposition schreibt der Browser hinein; danach wird der Text gelesen und neu gezeichnet.
 // Fremdes HTML gelangt so nicht in die Seite, auch nicht über Einfügen oder Hineinziehen.
 import { contrastText, listItem } from './util.js';
+import { RUNS_MIME, clipboardFormat } from './paste-format.js';
 
 const TextRuns = globalThis.TextRuns;
 
@@ -206,6 +207,11 @@ export function setupRichField(field) {
     if (sel[0] === sel[1]) return false;
     e.preventDefault();
     e.clipboardData.setData('text/plain', text.slice(sel[0], sel[1]));
+    const rich = clipboardFormat(text, runs, sel[0], sel[1]);
+    if (rich) {
+      e.clipboardData.setData(RUNS_MIME, rich.own);
+      e.clipboardData.setData('text/html', rich.html);
+    }
     return true;
   };
   field.addEventListener('copy', copy);

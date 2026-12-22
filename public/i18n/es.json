@@ -4591,5 +4591,9 @@
 "Für diese Datei gibt es keine Ansicht im Browser.": "Este archivo no se puede ver en el navegador.",
 "Kennwort für Link gesetzt": "Contraseña de enlace establecida",
 "Kennwort für Link entfernt": "Contraseña de enlace eliminada",
-"Rechte-Einstellungen des Boards geändert": "Ajustes de permisos del tablero cambiados"
+"Rechte-Einstellungen des Boards geändert": "Ajustes de permisos del tablero cambiados",
+"Link für markierte Wörter": "Enlace para las palabras seleccionadas",
+"Öffnen: Strg+Klick auf das Wort, beim Betrachten genügt ein Klick.": "Para abrir: Ctrl+clic en la palabra; al ver el tablero basta un clic.",
+"Öffnen: {0}": "Abrir: {0}",
+"Strg+Klick auf ein verlinktes Wort": "Ctrl+clic en una palabra enlazada"
 }

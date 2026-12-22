@@ -11,6 +11,7 @@ import { shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarku
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
 import { withRuns } from './text-sync.js';
+import { runsFromClipboard } from './paste-format.js';
 import { setupRichField, runSpans, EditHistory, RUN_TYPES, lineSteps } from './rich-field.js';
 
 const boardId = location.pathname.split('/').filter(Boolean).pop();
@@ -2017,6 +2018,28 @@ export function formatWords(set) {
   return true;
 }
 
+// Einfügen beim Schreiben: Bringt die Zwischenablage formatierte Wörter mit, kommen sie mit in den Text. Alles andere macht das Feld selbst.
+onEditor('paste', (e) => {
+  const open = wordsOpen();
+  if (!open || open.el.locked || !e.clipboardData) return;
+  const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+  const runs = text ? runsFromClipboard(e.clipboardData, text) : [];
+  if (!runs.length) return;
+  e.preventDefault();
+  const { ed, el } = open;
+  useRich();
+  const { selectionStart: a, selectionEnd: b } = editor;
+  const ops = [...(b > a ? [{ p: a, d: b - a }] : []), { p: a, i: text }];
+  ed.dirty = true;
+  ed.session.push(ops);
+  ed.session.format(runs.map(({ s, e: end, ...set }) => ({ p: a + s, n: end - s, set })));
+  noteStep(ed, 'paste');
+  showEditedText(ed, el, ed.session.value);
+  layoutEditor();
+  writeEditor(ed.session.value, a + text.length, a + text.length);
+  app.emit('textmoved', { id: ed.id, field: ed.field, cell: ed.cell, ops });
+});
+
 /** Textmarker für den ganzen Text der ausgewählten Elemente; color null entfernt ihn */
 export function markWhole(color) {
   act(() => {
@@ -2900,6 +2923,12 @@ function onDown(e) {
   if (badge && e.button === 0 && app.tool === 'select') {
     if (badge.dataset.target) app.emit('followLink', badge.dataset.target, badge.closest('g[data-id]')?.dataset.id);
     else window.open(badge.dataset.link, '_blank', 'noopener');
+    return;
+  }
+  // Verlinkte Wörter: beim Betrachten und Präsentieren per Klick, beim Bearbeiten mit Strg, damit ein Klick weiter auswählt
+  const word = e.target.closest && e.target.closest('[data-href]');
+  if (word && e.button === 0 && app.tool === 'select' && !app.session.voting?.active && (app.viewOnly || document.body.classList.contains('presenting') || e.ctrlKey || e.metaKey)) {
+    app.emit('openWordLink', word.dataset.href, word.closest('g[data-id]')?.dataset.id);
     return;
   }
   // Knopf am Mindmap-Knoten: Ast ein- oder ausklappen

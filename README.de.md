@@ -76,7 +76,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 | Element | Möglichkeiten |
 |---------|---------------|
 | **Notizen** | 16 Farben, automatische Schriftgröße, optional mit Name der Autorin bzw. des Autors |
-| **Text** | Schriftgröße, Farbe, fett, kursiv, Ausrichtung, Hintergrund; Fett, Kursiv, Unterstrichen, Durchgestrichen, Farbe und Textmarker auch für einzelne Wörter |
+| **Text** | Schriftgröße, Farbe, fett, kursiv, Ausrichtung, Hintergrund; Fett, Kursiv, Unterstrichen, Durchgestrichen, Farbe und Textmarker auch für einzelne Wörter; Links an einzelnen Wörtern, formatiertes Einfügen |
 | **Formen** | 146 Formen in elf Paketen: Grundformen, Flussdiagramm nach ISO 5807, BPMN (Ereignisse je Art, Aufgaben, Gateways, Pool, Lane), UML (Klasse, Schnittstelle, Objekt, Lebenslinie, Fragment u. a.), ERD, Data Flow, Value Stream, Architektur, Netzwerk & Rechenzentrum (Router, Switch, Firewall, Load Balancer, Access Point, Internet, Server, Serverschrank, Speichersystem, PC, Smartphone), Software & IT, Container-Plattform (Pod, Deployment, Service, Ingress, Node, ConfigMap, Secret, Volume) – alles eigene Zeichnungen, mit Füllung, Rahmen, Strichart und Text |
 | **Verbindungen** | gerade, gewinkelt oder als Kurve; docken an jeder Stelle des Umrisses an (oder automatisch); Linie ziehen biegt sie, Knickpunkte einfügen, verschieben und entfernen; verschiebbare Beschriftung; 9 Linienenden (Pfeil, Raute, Kreis, Krähenfuß u. a.), Strichart |
 | **Quick Connect** | Punkte an einem ausgewählten Element anklicken oder ziehen, um verbundene Elemente zu erzeugen |

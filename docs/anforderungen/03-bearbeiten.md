@@ -318,7 +318,30 @@
     Rückgängig nimmt nur die eigene Änderung zurück.
   - Der gespeicherte Text bleibt reiner Text; Suche, Text- und CSV-Export sind unverändert. Die Formatierung steht im Feld `runs`.
     Der Server nimmt nur bekannte Angaben an und führt die Bereiche mit, wenn neuer Text ohne sie eintrifft.
+  - PowerPoint-Export und -Import übernehmen die Formatierung samt Links (ab 4.24.0), Bild- und PDF-Export zeigen sie. Die
+    öffentliche API liest und schreibt sie als `textRuns` (ab 4.24.0).
   - Texte ohne einzeln formatierte Wörter behalten Umbruch, Größe und Eingabefeld.
   - Geräte, die nur per Finger bedient werden, zeigen die Formatierung und behalten sie beim Schreiben; einzelne Wörter
     formatieren sie nicht.
   - Ausgenommen sind Titel, Beschriftungen von Linien, Tabellenzellen, Codeblöcke und Klassenformen.
+
+### REQ-EDIT-030 Links an einzelnen Wörtern
+- **Seit:** 4.24.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Markierte Wörter in Notizen, Texten und Formen verweisen auf eine Adresse.
+- **Akzeptanzkriterien:**
+  - Sind beim Schreiben einzelne Wörter markiert, gilt der Link-Knopf der Leiste für sie, sonst für das ganze Element.
+  - Verlinkte Wörter sind unterstrichen und zeigen ihre Adresse beim Darüberfahren. Beim Betrachten und Präsentieren öffnet sie ein
+    Klick, beim Bearbeiten Strg+Klick oder das Kontextmenü. So wählt ein gewöhnlicher Klick weiterhin aus.
+  - Erlaubt sind nur Adressen mit http, https und mailto bis 2000 Zeichen; der Server verwirft andere. Sie öffnen in einem neuen Tab.
+    Die Adresse eines Elements desselben Boards springt dorthin.
+  - Gäste mit der Stufe „Beiträge“ setzen keine Links, wie am ganzen Element.
+  - Hinter einem verlinkten Wort weitergeschriebener Text gehört nicht zum Link.
+
+### REQ-EDIT-031 Formatiert einfügen
+- **Seit:** 4.24.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Beim Schreiben in Notizen, Texten und Formen behält eingefügter Text die Formatierung einzelner Wörter.
+- **Akzeptanzkriterien:**
+  - Aus anderen Programmen kommen fett, kursiv, unterstrichen, durchgestrichen und Links mit; Farben und Schriftgrößen nicht.
+  - Zwischen Texten in vibeboard bleiben auch Farbe und Textmarker erhalten.
+  - Eingefügt wird immer der reine Text der Zwischenablage. Fremdes HTML gelangt nicht in die Seite; passt es nicht zum Text, wird
+    ohne Formatierung eingefügt.

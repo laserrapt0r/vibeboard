@@ -296,6 +296,94 @@ const ev = (p, fn, ...a) => p.evaluate(fn, ...a);
   ok(await until(async () => same(await runs(B, 'n5'), [{ s: 9, e: 13, b: true }])), 'Neuer Text ohne Angabe zur Formatierung: Sie wandert mit', await get(B, 'n5'));
   await post(A, [{ op: 'patch', id: 'n5', set: { runs: [{ s: 0, e: 3, c: '"><script>', b: true, l: 'javascript:alert(1)', evil: 1 }] } }]);
   ok(await until(async () => same(await runs(B, 'n5'), [{ s: 0, e: 3, b: true }])), 'Unerlaubte Angaben entfallen auf dem Server', await get(B, 'n5'));
+  // ---------- Links ----------
+  await mk(A, 'sticky', 'n8', { text: 'Siehe Anleitung hier', fontSize: 20, y: 900 });
+  await edit(A, 'n8');
+  await mark(A, 6, 15);
+  await wait(150);
+  ok(await button(A, 'Link für markierte Wörter'), 'Link-Knopf gilt für die markierten Wörter');
+  await until(() => ev(A, () => !!document.querySelector('.modal-back input')));
+  const address = async (v) => {
+    await ev(A, (v) => {
+      const i = document.querySelector('.modal-back input');
+      i.value = v;
+      i.form.requestSubmit();
+    }, v);
+    await wait(100);
+  };
+  await wait(50);
+  await address('javascript:alert(1)');
+  ok(await ev(A, () => !!document.querySelector('.modal-back')) && !(await runs(A, 'n8')).length, 'Unerlaubte Adresse wird abgelehnt, der Dialog bleibt');
+  await address('example.org/hilfe');
+  ok(same(await runs(A, 'n8'), [{ s: 6, e: 15, l: 'https://example.org/hilfe' }]), 'Adresse steht am Wort', await runs(A, 'n8'));
+  e = await field(A);
+  ok(e.focus && e.from === 6 && e.to === 15, 'Danach ist das Wort weiter markiert und das Feld aktiv', e);
+  await mark(A, 15, 15);
+  await A.keyboard.type('en');
+  ok(same(await runs(A, 'n8'), [{ s: 6, e: 15, l: 'https://example.org/hilfe' }]), 'Weitergeschriebenes gehört nicht zum Link', await runs(A, 'n8'));
+  await stop(A);
+  await until(async () => (await runs(V, 'n8')).length);
+  const click = async (p, ...mods) => {
+    await ev(p, async () => {
+      const c = await import('/js/core.js');
+      window.opened = [];
+      window.open = (u) => { window.opened.push(u); return null; };
+      c.fitTo({ x: 0, y: 900, w: 200, h: 200 }, { pad: 200, maxZ: 1 });
+    });
+    await wait(700);
+    const at = await ev(p, () => {
+      const r = document.querySelector('[data-id="n8"] [data-href]').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    for (const m of mods) await p.keyboard.down(m);
+    await p.mouse.click(at.x, at.y);
+    for (const m of mods) await p.keyboard.up(m);
+    await wait(150);
+    return ev(p, () => window.opened);
+  };
+  ok(!(await click(A)).length, 'Beim Bearbeiten wählt ein Klick nur aus');
+  ok(same(await click(A, 'Control'), ['https://example.org/hilfe']), 'Strg+Klick öffnet den Link', await ev(A, () => window.opened));
+  await V.bringToFront();
+  ok(same(await click(V), ['https://example.org/hilfe']), 'Beim Betrachten genügt ein Klick', await ev(V, () => window.opened));
+  await A.bringToFront();
+
+  // ---------- Formatiert einfügen ----------
+  const paste = (p, data) => ev(p, async (data) => {
+    const f = (await import('/js/core.js')).currentEditor();
+    const d = new DataTransfer();
+    for (const [k, v] of Object.entries(data)) d.setData(k, v);
+    f.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+  }, data);
+  await mk(A, 'sticky', 'n9', { text: 'Start: ', fontSize: 20, x: 300, y: 900 });
+  await edit(A, 'n9');
+  await paste(A, { 'text/plain': 'fett und Link\nneu', 'text/html': '<b style="font-weight:normal"><p><b>fett</b> und <a href="https://example.org/x" onclick="window.pwned=1">Link</a><img src=x onerror="window.pwned=1"></p><p style="color:red"><em>neu</em></p></b>' });
+  n = await get(A, 'n9');
+  ok(n.text === 'Start: fett und Link\nneu' && same(n.runs, [{ s: 7, e: 11, b: true }, { s: 16, e: 20, l: 'https://example.org/x' }, { s: 21, e: 24, i: true }]), 'Fett, kursiv und Links kommen beim Einfügen mit, Farben nicht', n);
+  ok(!(await ev(A, () => window.pwned)), 'Fremdes HTML wird nicht ausgeführt');
+  await key(A, 'z', 'Control');
+  ok((await get(A, 'n9')).text === 'Start: ' && !(await runs(A, 'n9')).length, 'Strg+Z nimmt das Eingefügte zurück', await get(A, 'n9'));
+  await paste(A, { 'text/plain': 'a b', 'text/html': '<b>etwas anderes</b>' });
+  ok(!(await runs(A, 'n9')).length, 'HTML, das nicht zum Text passt, zählt nicht', await get(A, 'n9'));
+  await stop(A);
+
+  // ---------- PowerPoint hin und zurück ----------
+  const px = await ev(A, async () => {
+    const { buildPptx } = await import('/js/pptx-export.js');
+    const { parsePptx } = await import('/js/pptx-import.js');
+    const { readZip } = await import('/js/zip.js');
+    const c = await import('/js/core.js');
+    const el = { id: 'p1', type: 'sticky', x: 0, y: 0, w: 300, h: 200, fontSize: 20, fill: '#fff9b1', textColor: '#1a1a1a', text: 'Ein <Wort> & mehr\nzweite Zeile', runs: [{ s: 4, e: 10, b: true, h: '#ffec99' }, { s: 13, e: 17, l: 'https://example.org/?a=1&b=2' }, { s: 18, e: 24, i: true, c: '#e03131' }] };
+    const buf = await (await buildPptx([{ bounds: { x: 0, y: 0, w: 400, h: 300 }, elements: [el] }], c.getEl)).arrayBuffer();
+    const z = await readZip(buf);
+    const slide = await z.text('ppt/slides/slide1.xml'), rel = await z.text('ppt/slides/_rels/slide1.xml.rels');
+    const bad = [slide, rel].some((x) => new DOMParser().parseFromString(x, 'application/xml').querySelector('parsererror'));
+    const back = (await parsePptx(buf)).elements.find((x) => String(x.text).includes('Wort'));
+    return { bad, rel: rel.includes('TargetMode="External"'), text: back?.text, bold: back?.bold, looks: (back?.runs || []).map(({ s, e, ...a }) => [back.text.slice(s, e), a]) };
+  });
+  const lookOf = (w) => (px.looks.find((x) => x[0] === w) || [])[1] || {};
+  ok(!px.bad && px.rel && px.text === 'Ein <Wort> & mehr\nzweite Zeile' && !px.bold, 'PowerPoint: gültiges XML, Text und Adresse vorhanden', px);
+  ok(lookOf('<Wort>').b && lookOf('<Wort>').h?.toLowerCase() === '#ffec99' && lookOf('mehr').l === 'https://example.org/?a=1&b=2' && lookOf('zweite').i && lookOf('zweite').c?.toLowerCase() === '#e03131' && px.looks.length === 3, 'PowerPoint: Formatierung und Link kommen beim Import zurück', px.looks);
+
   ok(errs.length === 0, 'keine Skriptfehler', errs);
   await b.close();
   await server.stop?.();
