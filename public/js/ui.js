@@ -37,6 +37,7 @@ import { holdContextMenu, dropGesture,
 } from './core.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
 import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
+import { editNotes } from './speaker-notes.js';
 
 /* ================================================================== */
 /* Allgemeine Popover / Menüs                                          */
@@ -674,6 +675,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   const group = (name) => extras.filter((it) => (it.group || 'actions') === name);
   const typed = [];
   if (free && only === 'frame' && one) typed.push({ label: T('Ab hier präsentieren'), icon: 'present', onClick: () => app.emit('present', one.id) });
+  if (only === 'frame' && one && !app.viewOnly) typed.push({ label: T('Sprechernotizen …'), icon: 'file', onClick: () => editNotes(one.id) });
   if (only === 'frame' && sel.some(canHideSlide)) {
     const off = sel.filter(canHideSlide).every((f) => f.slideOff);
     typed.push({ label: off ? (one ? T('Folie einblenden') : T('Folien einblenden')) : one ? T('Folie ausblenden') : T('Folien ausblenden'), icon: 'eyeOff', onClick: () => setSlideOff(sel, !off) });
@@ -2160,7 +2162,7 @@ export const boardMenuItems = () => {
     !app.guest && !app.archived && ['viewer', 'commenter'].includes(app.role) ? { label: T('Mehr Rechte anfragen …'), icon: 'share', onClick: () => openAccessRequestDialog(app.boardId, app.role) } : null,
     !app.guest && app.boardMeta?.needsPassword ? { label: T('Kennwort für den Link eingeben …'), icon: 'unlock', onClick: () => openLinkPasswordDialog(app.boardId) } : null,
     app.realRole === 'owner' ? (app.archived ? { label: T('Aus dem Archiv zurückholen'), icon: 'restore', onClick: () => unarchiveBoard(app.boardId) } : { label: T('Archivieren …'), icon: 'archive', onClick: () => archiveBoard(app.boardId, app.name) }) : null,
-    app.realRole === 'owner' ? { label: T('Board löschen …'), icon: 'trash', danger: true, onClick: deleteBoard } : null,
+    app.realRole === 'owner' && app.boardMeta?.mainOwner ? { label: T('Board löschen …'), icon: 'trash', danger: true, onClick: deleteBoard } : null,
   ];
 };
 

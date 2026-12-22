@@ -205,6 +205,8 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Boards archivieren:** Archivierte Boards sind für alle schreibgeschützt und verschwinden aus den normalen Ansichten; sie bleiben lesbar, exportierbar und kopierbar, und der Besitzer holt sie jederzeit zurück.
 - **Kennwort für Links:** Link-Freigabe und Gastlinks zusätzlich mit einem Kennwort schützen; die Administration kann es für neue Links verlangen. Eine Änderung sperrt alle aus, die über den Link hineinkamen.
 - **Geteilte Verwaltung:** Besitzer können Bearbeitenden das Verwalten der Teilnehmenden erlauben und festlegen, wer Inhalte kopieren und exportieren darf (kein technischer Kopierschutz, weil der Browser die Inhalte zum Anzeigen erhält).
+- **Mitbesitzer:** Mehrere Personen verantworten ein Board; löschen, übertragen und Mitbesitzer ernennen kann nur der Besitzer.
+- **Freigaberegeln:** Die Administration legt die höchste Stufe für Link-Freigaben fest, beendet ungenutzte und bestimmt die vorgeschlagene Rolle beim Einladen.
 
 ### Moderation
 - **Moderationsrechte:** Bearbeiten für Teilnehmende sperren, Timer/Abstimmung/Schätzrunde/privaten Modus den
@@ -221,6 +223,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
   wird. Der Server gibt den Inhalt vorher nicht heraus.
 - **Hand heben:** Alle Teilnehmenden, auch Betrachter und Gäste, können sich melden; Moderierende und Präsentierende sehen die Reihenfolge, Moderierende können Hände senken.
 - **Folien ausblenden:** Präsentation und PDF überspringen ausgeblendete Frames, PowerPoint erhält sie als ausgeblendete Folien.
+- **Sprechernotizen:** Notizen je Frame, die nur Personen sehen, die das Board bearbeiten dürfen; beim Präsentieren zeigt sie ein eigenes Vortragsfenster mit nächster Folie und Zeit.
 
 ### Retrospektiven
 - **Geführter Ablauf** (Knopf 🔁): Check-in → Rückblick → Sammeln → Aufdecken → Gruppieren → Abstimmen → Besprechen →
@@ -718,6 +721,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `board_follows` | Wer Änderungen an welchem Board abonniert hat |
 | `link_unlocks` | Wer das Kennwort eines geschützten Board-Links eingegeben hat, mit Zeitpunkt |
 | `deleted_elements` | Gelöschte Elemente zum Wiederherstellen; Frist wie beim Papierkorb, höchstens 500 je Board |
+| `slide_notes` | Sprechernotizen je Frame, lesbar nur für Personen, die das Board bearbeiten dürfen |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
   zu den von Nutzenden eingerichteten Webhooks.
@@ -766,6 +770,8 @@ lib/
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
+  link-policy.js       Vorgaben für Link-Freigaben: höchste Stufe, Ablauf ohne Nutzung
+  slide-notes.js       Sprechernotizen zu Frames
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   teams.js             Teams und Ordner

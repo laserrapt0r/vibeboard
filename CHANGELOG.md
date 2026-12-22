@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.29.0] – 2026-12-22
+
+### Hinzugefügt
+- **Mitbesitzer:** Der Besitzer ernennt im Teilen-Dialog Mitglieder zu Mitbesitzern. Sie verwalten Freigaben, Mitglieder, Team, Gastlinks und Archiv wie er. Löschen, den Besitz übertragen und Mitbesitzer ernennen oder entfernen kann weiterhin nur der Besitzer selbst. Zugriffsanfragen erreichen auch Mitbesitzer.
+- **Freigaberegeln:** Unter „Administration → Zusammenarbeit“ lassen sich die höchste Stufe für Link-Freigaben, eine Frist für ungenutzte Link-Freigaben und die vorgeschlagene Rolle beim Einladen festlegen. Strengere Vorgaben gelten sofort auch für bestehende Freigaben.
+- **Sprechernotizen:** Notizen je Frame über das Kontextmenü, lesbar nur für Personen, die das Board bearbeiten dürfen. Beim Präsentieren zeigt ein eigenes Vortragsfenster Notizen, nächste Folie und Zeit, zum Beispiel auf einem zweiten Bildschirm.
+
+### Geändert
+- Wird ein Konto gelöscht, gehen seine Boards an den Mitbesitzer, der am längsten Mitglied ist, falls es einen gibt.
+- Migration 27: Rolle „Mitbesitzer“, Zeitpunkt der letzten Nutzung einer Link-Freigabe, Tabelle für Sprechernotizen. Bestehende Freigaben gelten mit dem Update als gerade genutzt; ohne neue Einstellungen ändert sich an ihnen nichts.
+
 ## [4.28.1] – 2026-12-22
 
 Ergebnis einer Sicherheitsprüfung der gesamten Anwendung. Ein Update wird empfohlen.

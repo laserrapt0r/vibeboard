@@ -9,8 +9,10 @@ const LINK_OPTIONS = [
   ['edit', T('✏️ Alle angemeldeten Nutzer mit dem Link können bearbeiten')],
 ];
 const ROLE_OPTIONS = [['editor', T('bearbeiten')], ['commenter', T('kommentieren')], ['viewer', T('ansehen')]];
-const ROLE_TEXT = { editor: T('darf bearbeiten'), contributor: T('darf Notizen beitragen'), commenter: T('darf kommentieren'), viewer: T('darf ansehen') };
-const roleSelect = (cur, onchange) => h('select', { onchange }, ROLE_OPTIONS.map(([v, l]) => h('option', { value: v, selected: v === cur }, l)));
+const LINK_LEVELS = LINK_OPTIONS.map(([v]) => v);
+const ROLE_TEXT = { owner: T('Mitbesitzer'), editor: T('darf bearbeiten'), contributor: T('darf Notizen beitragen'), commenter: T('darf kommentieren'), viewer: T('darf ansehen') };
+// owner: Mitbesitzer anbieten (nur der Besitzer selbst ernennt sie)
+const roleSelect = (cur, onchange, owner = false) => h('select', { onchange }, [...(owner ? [['owner', T('Mitbesitzer')]] : []), ...ROLE_OPTIONS].map(([v, l]) => h('option', { value: v, selected: v === cur }, l)));
 
 // Kennwort für einen Link: Zustand, Setzen, Ändern und Entfernen. save(password) schickt es ab, null entfernt es.
 // Der Server speichert nur einen Hash, deshalb lässt es sich hier nicht noch einmal anzeigen.
@@ -87,7 +89,8 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
         access.value = info.linkAccess;
         toast(ex.message);
       }
-    } }, LINK_OPTIONS.map(([v, l]) => h('option', { value: v, selected: v === info.linkAccess }, l)));
+    // Stufen, die die Administration abgeschaltet hat, stehen gar nicht erst zur Wahl
+    } }, LINK_OPTIONS.filter(([v]) => !info.linkMax || v === info.linkAccess || LINK_LEVELS.indexOf(v) <= LINK_LEVELS.indexOf(info.linkMax)).map(([v, l]) => h('option', { value: v, selected: v === info.linkAccess }, l)));
     const passwordBox = h('div');
     const showPassword = () => {
       passwordBox.hidden = !owner || info.linkAccess === 'private';
@@ -99,12 +102,13 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       } }));
     };
     showPassword();
-    body.append(h('label', {}, T('Wer hat über den Link Zugriff?'), access), passwordBox);
+    body.append(h('label', {}, T('Wer hat über den Link Zugriff?'), access),
+      info.linkExpireDays ? h('p', { class: 'muted small' }, info.linkExpireDays === 1 ? T('Eine Link-Freigabe endet, wenn sie einen Tag lang niemand nutzt.') : T`Eine Link-Freigabe endet, wenn sie ${info.linkExpireDays} Tage lang niemand nutzt.`) : '', passwordBox);
 
     // Einladen: über die genaue E-Mail-Adresse oder aus den eigenen Teams – eine Suche über alle Nutzenden gibt es nicht
     if (manage) {
       const input = h('input', { type: 'email', placeholder: T('E-Mail-Adresse'), autocomplete: 'off', inputmode: 'email' });
-      const role = h('select', { 'aria-label': T('Rolle') }, ROLE_OPTIONS.map(([v]) => h('option', { value: v }, ROLE_TEXT[v])));
+      const role = h('select', { 'aria-label': T('Rolle') }, ROLE_OPTIONS.map(([v]) => h('option', { value: v, selected: v === info.defaultRole }, ROLE_TEXT[v])));
       const notify = h('input', { type: 'checkbox', checked: mailEnabled });
       const add = async (body) => {
         try {
@@ -171,9 +175,15 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     }
     for (const mem of info.members) {
       let controls = null;
-      if (owner || (manage && !(me && mem.id === me.id))) {
+      const self = me && mem.id === me.id;
+      // Mitbesitzer ändert nur der Besitzer selbst
+      if (info.mainOwner || (manage && !self && mem.role !== 'owner')) {
         controls = h('div', { class: 'row' },
           roleSelect(mem.role, async (e) => {
+            if (e.target.value === 'owner' && !(await confirmDialog(T('Mitbesitzer ernennen'), T`${mem.displayName} verwaltet dann wie du Freigaben, Mitglieder, Team, Gastlinks und Archiv und sieht verborgene Bereiche. Löschen, den Besitz übertragen und Mitbesitzer ernennen kannst weiterhin nur du.`, T('Ernennen')))) {
+              e.target.value = mem.role;
+              return;
+            }
             try {
               await api(`/api/boards/${boardId}/members/${mem.id}`, { method: 'PATCH', body: { role: e.target.value } });
               mem.role = e.target.value;
@@ -182,7 +192,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
               e.target.value = mem.role;
               toast(ex.message);
             }
-          }),
+          }, info.mainOwner),
           h('button', { type: 'button', class: 'btn small', title: T('Entfernen'), onclick: async () => {
             try {
               await api(`/api/boards/${boardId}/members/${mem.id}`, { method: 'DELETE' });
@@ -191,7 +201,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
               toast(ex.message);
             }
           } }, T('Entfernen')));
-      } else if (me && mem.id === me.id) {
+      } else if (self) {
         controls = h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
           if (!(await confirmDialog(T('Board verlassen'), T('Du verlierst den Zugriff auf dieses Board, bis du erneut eingeladen wirst.'), T('Verlassen'), true))) return;
           try {
@@ -211,7 +221,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       await teamSection(body, boardId);
       await guestSection(body, boardId, info.linkPasswordRequired);
       rightsSection(body, boardId, info);
-      ownerSection(body, boardId, info, me, m);
+      if (info.mainOwner) ownerSection(body, boardId, info, me, m);
     } else if (['viewer', 'commenter'].includes(info.myRole)) {
       // Wer nur ansehen oder kommentieren darf, bittet hier um mehr Rechte
       const box = h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Mehr Rechte anfragen')));
@@ -282,7 +292,7 @@ function rightsSection(body, boardId, info) {
   copy.onchange = () => save({ copyPolicy: copy.value });
   body.append(h('div', { class: 'share-block share-rights' }, h('div', { class: 'label' }, T('Rechte auf diesem Board')),
     h('label', { class: 'check' }, manage, T('Bearbeitende dürfen Personen einladen, entfernen, ihre Rolle ändern und Zugriffsanfragen beantworten')),
-    h('p', { class: 'muted small' }, T('Link-Freigabe, Gastlinks, Team und Besitz verwaltest weiterhin nur du. Wer nur über den Link bearbeitet, verwaltet niemanden.')),
+    h('p', { class: 'muted small' }, T('Link-Freigabe, Gastlinks und Team verwalten weiterhin nur Besitzer und Mitbesitzer. Wer nur über den Link bearbeitet, verwaltet niemanden.')),
     h('label', {}, T('Kopieren und Exportieren'), copy),
     h('p', { class: 'muted small' }, T('Betrifft Exportieren, Drucken, Duplizieren, Vorlagen, das Herunterladen von Dateien und das Kopieren in andere Boards. Das ist kein technischer Kopierschutz: Wer das Board sieht, kann Inhalte zum Beispiel abfotografieren.'))));
 }

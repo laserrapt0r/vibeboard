@@ -44,6 +44,7 @@
   - Der letzte aktive Administrator kann weder herabgestuft, deaktiviert noch gelöscht werden – auch bei gleichzeitigen Änderungen.
   - Administratoren können eigene Rolle und eigenen Status nicht über den Dialog ändern.
   - Geändert in 4.15.0: Ohne Mailserver bietet „Benutzer anlegen“ keine Einladung per E-Mail an, das Kennwort ist vorgewählt.
+  - Geändert in 4.29.0: Boards mit Mitbesitzern gehen beim Löschen eines Kontos an diese ([REQ-BOARD-021](08-boards-teilen.md)); der Dialog weist darauf hin.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -102,6 +103,7 @@
   - Die Übersicht zeigt die Zahl der Teams und aktiven Gastzugänge; Gäste zählen nicht als Benutzer.
   - Geändert in 4.22.0: Dazu kommt „Kennwort für Link-Freigaben verlangen“ (Standard: aus), siehe [REQ-ADMIN-016](#req-admin-016-kennwort-für-links-verlangen).
   - Geändert in 4.26.0: Dazu kommt „Gäste dürfen Bilder an Kommentare anhängen“ (Standard: aus), siehe [REQ-COLLAB-023](04-zusammenarbeit.md).
+  - Geändert in 4.29.0: Dazu kommen die Regeln unter „Teilen“, siehe [REQ-ADMIN-017](#req-admin-017-regeln-für-freigaben).
 
 ### REQ-ADMIN-011 Anmeldung
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -152,3 +154,13 @@
   - Unter „Zusammenarbeit“ gibt es den Schalter „Kennwort für Link-Freigaben verlangen“ (Standard: aus).
   - Eingeschaltet lehnt der Server neue Link-Freigaben und Gastlinks ohne Kennwort ab (400 `link_password_required`), auch für die Administration. Ein vorhandenes Kennwort lässt sich ändern, aber nicht entfernen, solange der Link gilt.
   - Bestehende Freigaben und Gastlinks bleiben unverändert. Ohne Kennwort sind sie im Teilen-Dialog und in der Spalte „Zugriff“ der Board-Verwaltung als „ohne Kennwort“ erkennbar.
+
+### REQ-ADMIN-017 Regeln für Freigaben
+- **Seit:** 4.29.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Die Administration begrenzt, wie weit Boards über ihren Link offenstehen.
+- **Akzeptanzkriterien:**
+  - Unter „Zusammenarbeit → Teilen“ stehen: vorgeschlagene Rolle beim Einladen (Standard: bearbeiten), höchste Stufe für Link-Freigaben (Standard: bearbeiten, also keine Einschränkung; „Keine Link-Freigaben“ schaltet sie ab) und die Frist, nach der ungenutzte Link-Freigaben enden (Standard: 0 = nie, höchstens 3650 Tage).
+  - Der Server lehnt höhere Stufen mit 403 `link_max` ab, auch für die Administration. Eine strengere Stufe senkt bestehende Freigaben sofort, nach einer Rückfrage; betroffene Verbindungen werden mit der neuen Rolle aufgebaut. Wird die Vorgabe später gelockert, bleiben sie gesenkt.
+  - Als Nutzung zählen Aufrufe (auch über die öffentliche API) und offene Verbindungen von Personen, die ihr Recht nur über den Link haben, ebenso das Ändern der Freigabe. Vorschaubilder in der Übersicht zählen nicht. Gespeichert wird je Board nur der Zeitpunkt, auf etwa eine Stunde genau. Geprüft wird beim Ändern der Einstellung und stündlich.
+  - Mitglieder, Teams und Gastlinks sind nicht betroffen. Ein gesetztes Kennwort bleibt für eine spätere Freigabe erhalten.
+  - Gesenkte und beendete Freigaben stehen im Sicherheitsprotokoll.

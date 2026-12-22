@@ -212,6 +212,8 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Archiver des tableaux :** Les tableaux archivés sont en lecture seule pour tous et disparaissent des vues habituelles ; ils restent lisibles, exportables et copiables, et le propriétaire peut les restaurer à tout moment.
 - **Mot de passe pour les liens :** Protéger le partage par lien et les liens invités par un mot de passe supplémentaire ; l’administration peut l’exiger pour les nouveaux liens. Le modifier retire l’accès à toutes les personnes entrées par le lien.
 - **Gestion partagée :** Le propriétaire peut autoriser les personnes qui modifient à gérer les participants et définir qui peut copier et exporter le contenu (pas de protection technique contre la copie, car le navigateur reçoit le contenu pour l’afficher).
+- **Copropriétaires :** Plusieurs personnes peuvent être responsables d’un tableau ; seul le propriétaire peut le supprimer, le transférer ou nommer des copropriétaires.
+- **Règles de partage :** L’administration fixe le niveau maximal du partage par lien, met fin aux partages inutilisés et choisit le rôle proposé lors de l’invitation.
 
 ### Animation
 - **Droits d'animation :** Verrouiller la modification pour les participants, réserver le minuteur, le vote, la session
@@ -229,6 +231,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   Le serveur ne communique pas le contenu auparavant.
 - **Lever la main :** Tous les participants, y compris lecteurs et invités, peuvent demander la parole ; les personnes qui animent ou présentent voient l’ordre, et celles qui animent peuvent baisser les mains.
 - **Masquer des diapositives :** La présentation et le PDF ignorent les cadres masqués ; PowerPoint les reçoit comme diapositives masquées.
+- **Notes du présentateur :** Notes par cadre, visibles uniquement par les personnes qui peuvent modifier le tableau ; pendant la présentation, une fenêtre séparée les affiche avec la diapositive suivante et le temps écoulé.
 
 ### Rétrospectives
 - **Déroulement guidé** (bouton 🔁) : Check-in → Revue → Collecter → Révéler → Regrouper → Voter → Discuter →
@@ -727,6 +730,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_follows` | Qui suit les modifications de quel tableau |
 | `link_unlocks` | Qui a saisi le mot de passe d’un lien protégé, et quand |
 | `deleted_elements` | Éléments supprimés pouvant être restaurés ; même délai que la corbeille, au plus 500 par tableau |
+| `slide_notes` | Notes du présentateur par cadre, lisibles uniquement par les personnes qui peuvent modifier le tableau |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
   vers les webhooks configurés par les utilisateurs.
@@ -775,6 +779,8 @@ lib/
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
+  link-policy.js       Vorgaben für Link-Freigaben: höchste Stufe, Ablauf ohne Nutzung
+  slide-notes.js       Sprechernotizen zu Frames
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   teams.js             Teams und Ordner
