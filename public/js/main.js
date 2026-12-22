@@ -21,6 +21,7 @@ import './board-tools.js';
 import './card-views.js';
 import './tracker-ui.js';
 import './board-extras.js';
+import './links.js';
 
 // Ladeanzeige ausblenden, sobald der Stand des Boards da ist
 export function hideLoader() {

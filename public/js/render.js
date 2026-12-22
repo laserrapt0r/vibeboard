@@ -753,6 +753,7 @@ export function safeEl(el) {
     if (r === null) delete o.rotation;
     else o.rotation = r;
   }
+  if ('linkTo' in o && !(LINKABLE.has(o.type) && /^[\w-]{1,64}$/.test(o.linkTo) && o.linkTo !== o.id)) delete o.linkTo;
   if ('collapsed' in o && o.collapsed !== true) delete o.collapsed;
   if ('slideOff' in o && (o.slideOff !== true || o.type !== 'frame' || o.kind === 'topic')) delete o.slideOff;
   if (o.type === 'pen') o.points = Array.isArray(o.points) ? o.points.map((p) => (p && p.length > 2 ? [fin(p[0]), fin(p[1]), fin(p[2])] : [fin(p && p[0]), fin(p && p[1])])) : [];
@@ -1405,7 +1406,7 @@ function reviewBadgeSvg(el, env) {
 
 const dashFor = (el) => (el.dash === 'dotted' ? `${el.strokeWidth || 2} ${(el.strokeWidth || 2) * 2}` : el.dash ? `${(el.strokeWidth || 2) * 4} ${(el.strokeWidth || 2) * 3}` : '');
 
-const LINKABLE = new Set(['sticky', 'shape', 'text', 'card', 'image', 'emoji', 'frame', 'code']);
+export const LINKABLE = new Set(['sticky', 'shape', 'text', 'card', 'image', 'emoji', 'frame', 'code']);
 
 export function safeLink(url) {
   const u = String(url || '').trim();
@@ -1415,12 +1416,25 @@ export function safeLink(url) {
   return '';
 }
 
-function linkBadge(el) {
-  const href = safeLink(el.link);
-  if (!href || !LINKABLE.has(el.type)) return '';
+// Name eines Verweisziels, wie er am Link-Symbol steht
+export const linkName = (el) => String(el.title || el.text || el.name || el.alt || el.char || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+function linkBadge(el, env) {
+  if (!LINKABLE.has(el.type)) return '';
+  // Verweis auf ein Element dieses Boards. In Exporten gibt es nichts, wohin er springen könnte.
+  const inner = el.linkTo && env.noExternal ? '' : el.linkTo;
+  const href = inner ? '' : safeLink(el.link);
+  if (!href && !inner) return '';
   const s = el.type === 'frame' ? 24 : Math.max(16, Math.min(28, Math.min(el.w, el.h) * 0.14));
   const cx = el.type === 'frame' ? el.x + el.w - s : el.x + el.w - s * 0.75, cy = el.type === 'frame' ? el.y - s : el.y + s * 0.75;
   const k = s / 24;
+  if (inner) {
+    // Gelöscht, privat oder verborgen: überall dieselbe Auskunft
+    const to = env.get ? env.get(inner) : null;
+    const known = to && !to.hidden;
+    return `<g class="link-badge" data-target="${esc(inner)}"><title>${esc(known ? T`Springen zu: ${linkName(to) || T('Element')}` : T('Ziel nicht verfügbar'))}</title><circle cx="${cx}" cy="${cy}" r="${s / 2}" fill="${known ? '#0b7285' : '#868e96'}"/>` +
+      `<g transform="translate(${cx - 12 * k * 0.6},${cy - 12 * k * 0.6}) scale(${k * 0.6})" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 5l7 7-7 7"/></g></g>`;
+  }
   return `<g class="link-badge" data-link="${esc(href)}"><title>${esc(href)}</title><circle cx="${cx}" cy="${cy}" r="${s / 2}" fill="#4262ff"/>` +
     `<g transform="translate(${cx - 12 * k * 0.6},${cy - 12 * k * 0.6}) scale(${k * 0.6})" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></g></g>`;
 }
@@ -1445,7 +1459,7 @@ function renderPlain(el, env) {
   const own = el.priv ? privateBadge(el) : '';
   const body = renderBody(el, env);
   // Notizen, Formen und Stift blenden in renderBody nur ihre Zeichnung aus: Die Schrift bleibt lesbar, Marken und Reaktionen auch
-  return (['text', 'image', 'emoji'].includes(el.type) ? fade(el, body) : body) + reviewBadgeSvg(el, env) + (el.link ? linkBadge(el) : '') + own + (el.type === 'sticky' || el.type === 'shape' ? stickyTags(el) : '') + reactionsMarkup(el, env);
+  return (['text', 'image', 'emoji'].includes(el.type) ? fade(el, body) : body) + reviewBadgeSvg(el, env) + (el.link || el.linkTo ? linkBadge(el, env) : '') + own + (el.type === 'sticky' || el.type === 'shape' ? stickyTags(el) : '') + reactionsMarkup(el, env);
 }
 
 // Schlagwörter auf Notizen und Formen: kleine Etiketten oben links (zu lange werden gekürzt)

@@ -3,7 +3,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
-import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
+import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
@@ -694,6 +694,8 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     free ? { label: T('Duplizieren'), icon: 'copy', hint: T('Strg+D'), onClick: () => duplicateEls(collectForCopy([...app.sel])) } : null,
     at ? { label: uploadLabel(), icon: 'image', onClick: () => pickFile(at) } : null,
     { header: T('Aktionen') },
+    one?.linkTo ? { label: T('Zum verlinkten Element springen'), icon: 'link', onClick: () => app.emit('followLink', one.linkTo, one.id) }
+      : one && safeLink(one.link) ? { label: T('Link öffnen'), icon: 'link', onClick: () => window.open(safeLink(one.link), '_blank', 'noopener') } : null,
     ...typed,
     foldable.length ? { label: folded ? T('Ast ausklappen') : T('Ast einklappen'), icon: folded ? 'plus' : 'minus', hint: T('Strg+.'), onClick: () => toggleFold(foldable.map((e) => e.id)) } : null,
     ...group('actions'),
@@ -799,13 +801,9 @@ export function buildCtx() {
   groupBtn('color', 'palette', T('Farbe'), groups.color);
   groupBtn('text', 'text', T('Text'), groups.text);
   if (one && !locked && !notes && ['sticky', 'shape', 'text', 'card', 'image', 'emoji', 'frame', 'code'].includes(one.type)) {
-    items.push(toggleBtn('link', !!one.link, one.link ? T('Link: ') + one.link : T('Link hinzufügen'), async () => {
-      const v = await promptDialog(T('Link'), T('Adresse (leer lassen zum Entfernen)'), one.link || 'https://');
-      if (v === null) return;
-      const href = safeLink(v);
-      if (v.trim() && v.trim() !== 'https://' && !href) return toast(T('Bitte eine gültige http(s)-Adresse angeben'));
-      applySel({ link: href || undefined });
-    }));
+    const to = one.linkTo && getEl(one.linkTo);
+    const where = one.linkTo ? (to && !to.hidden ? linkName(to) || elementLabel(to) : T('Ziel nicht verfügbar')) : one.link;
+    items.push(toggleBtn('link', !!where, where ? T('Link: ') + where : T('Link hinzufügen'), () => app.emit('editLink', one.id)));
   }
   if (items.length) items.push(sep());
   if (!notes) for (const it of selectionExtras(sel).filter((x) => x.primary)) items.push(actBtn(it.icon, it.label, leavingEdit((e) => it.onClick(e.currentTarget))));
@@ -1566,6 +1564,7 @@ function withNewIds(els) {
     }
     if (n.type === 'connector') Object.assign(n, { from: end(n.from), to: end(n.to) });
     if (n.type === 'chart' && ids.has(n.sourceId)) n.sourceId = ids.get(n.sourceId);
+    if (n.linkTo) n.linkTo = ids.get(n.linkTo);
     if (n.blockedBy) n.blockedBy = n.blockedBy.filter((id) => ids.has(id)).map((id) => ids.get(id));
     return n;
   });
@@ -2086,7 +2085,7 @@ const TYPE_NAMES = {
   frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), mindmap: T('Mindmap-Knoten'),
 };
 export const elementLabel = (el) => TYPE_NAMES[el.type] || T('Element');
-const describeEl = (el) => {
+export const describeEl = (el) => {
   const text = (el.title || textOf(el) || '').trim().replace(/\s+/g, ' ').slice(0, 120);
   // Bilder: Die Beschreibung ist ihr Inhalt. Fehlt sie, sagt die Liste das, damit sie sich nachtragen lässt.
   const alt = el.type === 'image' || el.type === 'file' ? (el.alt || '').slice(0, 200) : '';
@@ -2096,7 +2095,7 @@ const describeEl = (el) => {
 };
 
 function openElementList() {
-  const rows = () => [...app.els.values()].filter((e) => !e.hidden).sort((a, b) => (a.y - b.y) || (a.x - b.x)).map((el) => [el.id, describeEl(el)]);
+  const rows = () => [...app.els.values()].filter((e) => !e.hidden).sort((a, b) => (a.y - b.y) || (a.x - b.x)).map((el) => [el.id, describeEl(el), el.linkTo || '']);
   const list = h('ul', { class: 'element-list' });
   const hint = h('p', { class: 'muted' });
   let sig = '';
@@ -2107,7 +2106,8 @@ function openElementList() {
     if (next === sig) return;
     sig = next;
     const focus = document.activeElement?.closest?.('.element-list') ? document.activeElement.dataset.id : null;
-    list.replaceChildren(...now.map(([id, label]) => h('li', {}, h('button', { class: 'btn block', 'data-id': id, onclick: () => pick(id) }, label))));
+    list.replaceChildren(...now.map(([id, label, to]) => h('li', {}, h('button', { class: 'btn block', 'data-id': id, onclick: () => pick(id) }, label),
+      to ? h('button', { class: 'btn small', 'aria-label': T`Link folgen: ${label}`, onclick: () => { m.close(); app.emit('followLink', to, id); } }, T('Link folgen')) : null)));
     hint.textContent = now.length ? (app.viewOnly ? T('Wähle ein Element aus, um dorthin zu springen.') : T('Wähle ein Element aus. Danach verschieben es die Pfeiltasten, Eingabe bearbeitet den Text, Entf löscht es.')) : T('Dieses Board ist noch leer.');
     if (focus) list.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus();
   };

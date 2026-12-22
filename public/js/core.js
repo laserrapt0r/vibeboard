@@ -405,6 +405,8 @@ function flushRender() {
     for (const el of app.els.values()) {
       if (el.type === 'connector' && ((el.from && el.from.id && dirty.has(el.from.id)) || (el.to && el.to.id && dirty.has(el.to.id)))) dirty.add(el.id);
     }
+    // Das Link-Symbol nennt sein Ziel und zeigt, ob es noch da ist
+    for (const el of app.els.values()) if (el.linkTo && dirty.has(el.linkTo)) dirty.add(el.id);
     // Vor den Flächen: Was ein- oder ausgeklappt wurde, ändert auch, worauf Text steht
     refreshFold();
     if (surfaces) trackSurfaces();
@@ -2365,7 +2367,7 @@ export function revealFolded(id) {
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
 const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'blockedBy', 'action', 'priority'];
-const NEXT_DROP = ['id', 'text', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
+const NEXT_DROP = ['id', 'text', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
 
 function freeSpotNextTo(el) {
   const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
@@ -2682,7 +2684,8 @@ function onDown(e) {
 
   const badge = e.target.closest && e.target.closest('.link-badge');
   if (badge && e.button === 0 && app.tool === 'select') {
-    window.open(badge.dataset.link, '_blank', 'noopener');
+    if (badge.dataset.target) app.emit('followLink', badge.dataset.target, badge.closest('g[data-id]')?.dataset.id);
+    else window.open(badge.dataset.link, '_blank', 'noopener');
     return;
   }
   // Knopf am Mindmap-Knoten: Ast ein- oder ausklappen
@@ -3570,7 +3573,7 @@ function growColumn(zone, bottom) {
 }
 
 const COLUMN_MARGIN = 40;
-const COLUMN_DROP = ['modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'link', 'tags', 'ext', 'approval'];
+const COLUMN_DROP = ['modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'link', 'linkTo', 'tags', 'ext', 'approval'];
 
 // Neue Spalte rechts neben der letzten, nach deren Vorbild. Ohne Spalten auf dem Board: false.
 export function addBoardColumn(name) {
@@ -3990,6 +3993,8 @@ export function duplicateEls(list, dx = 20, dy = 20, select = true) {
       delete n.ext; // Die Kopie ist nicht mit demselben Ticket verbunden
       delete n.reactions; // Reaktionen galten dem Original
       if (n.type === 'chart' && idMap.has(n.sourceId)) n.sourceId = idMap.get(n.sourceId);
+      // Verweise zeigen innerhalb der Kopie auf die Kopie, sonst auf dasselbe Ziel. Auf fremden Boards gibt es das nicht.
+      if (n.linkTo) n.linkTo = idMap.get(n.linkTo) || (getEl(n.linkTo) ? n.linkTo : undefined);
       // Mitkopierte Blockierer: Die Kopie hängt an der Kopie. Andere gelten weiter, der Server streicht sie auf fremden Boards.
       if (n.blockedBy) n.blockedBy = n.blockedBy.map((id) => idMap.get(id) || id);
       // nur lokal benötigt (Auswahl beim Alt-Ziehen) – nicht aufzählbar, wird also nie gespeichert oder gesendet

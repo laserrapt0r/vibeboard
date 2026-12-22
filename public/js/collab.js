@@ -731,6 +731,30 @@ function showSlide() {
   }
 }
 
+export const presenting = () => !!present;
+
+// Interner Link in der Präsentation: Er wechselt zur Folie, auf der das Ziel liegt
+export function presentElement(el) {
+  const b = bounds(el), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const slides = present.list.map((s) => getEl(s.id) || s);
+  let at = slides.findIndex((s) => s.id === el.id);
+  if (at < 0) {
+    slides.forEach((s, i) => {
+      if (cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h && (at < 0 || s.w * s.h < slides[at].w * slides[at].h)) at = i;
+    });
+  }
+  if (at < 0) return toast(T('Das Ziel liegt auf keiner Folie dieser Präsentation'));
+  const from = present.i;
+  if (at === from) return toast(T('Das Ziel liegt auf dieser Folie'));
+  present.i = at;
+  showSlide();
+  toast(T`Folie ${at + 1}`, 6000, { label: T('Zurück'), onClick: () => {
+    if (!present) return;
+    present.i = from;
+    showSlide();
+  } });
+}
+
 // Sichtbar beim Start und nach jeder Aktivität, erst danach tritt die Leiste zurück
 let barTimer = 0;
 function wakeBar() {

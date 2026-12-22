@@ -39,6 +39,8 @@ body.dark {
 .skip-link:focus { top: 8px; }
 .element-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .element-list .btn { text-align: left; }
+.element-list li { display: flex; align-items: center; gap: 4px; }
+.element-list li .btn.block { flex: 1; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
@@ -546,6 +548,14 @@ body.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
   padding: 4px 6px 4px 14px; border-radius: 0 0 10px 10px; display: flex; align-items: center; gap: 10px; font-weight: 600;
 }
 #follow-banner .btn { height: 26px; }
+
+#link-back {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 4px; padding: 4px 6px;
+}
+#link-back.hidden { display: none; }
+#link-back .btn span { display: inline-flex; }
+.link-pick { display: flex; flex-direction: column; gap: 6px; }
+.link-targets { max-height: 260px; overflow-y: auto; }
 
 #search-box {
   position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 75; display: flex; flex-direction: column;
@@ -1461,6 +1471,7 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
   #voting-banner > span:nth-child(2) { flex: 1 1 0; min-width: 0; }
   #moderation-banner.banner-folded, #private-banner.banner-folded { padding: 4px 10px; flex-wrap: nowrap; }
   #toast { bottom: auto; top: var(--stack-top, 124px); transform: translate(-50%, -12px); }
+  #link-back { bottom: auto; top: var(--stack-top, 124px); }
   #estimation, #discussion-panel, #poll-panel { top: var(--stack-top, 124px); max-height: calc(100vh - var(--stack-top, 124px) - 140px); overflow-y: auto; }
   body:has(#estimation:not(.hidden)) #poll-panel { top: var(--stack-top, 124px); }
 }

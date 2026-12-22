@@ -65,6 +65,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(el({ type: 'frame', slideOff: true }).slideOff, true);
   for (const o of [{ type: 'frame', slideOff: 1 }, { type: 'frame', kind: 'topic', slideOff: true }, { slideOff: true }]) assert.ok(!('slideOff' in el(o)), 'ausgeblendete Folie nur an Frames');
 
+  assert.strictEqual(el({ linkTo: 'frame_1' }).linkTo, 'frame_1');
+  for (const o of [{ linkTo: 'e1' }, { linkTo: 'a b' }, { linkTo: '__proto__' }, { linkTo: ['x'] }, { linkTo: 5 }, { type: 'table', linkTo: 'x' }]) assert.ok(!('linkTo' in el(o)), `Verweis verworfen: ${JSON.stringify(o)}`);
+  for (const s of ['https://a.de/b', 'mailto:a@b.de', 'a.de', 'www.a-b.de/x?y=1']) assert.strictEqual(el({ link: ` ${s} ` }).link, s);
+  for (const s of ['javascript:alert(1)', ' JavaScript:x', 'data:text/html,x', '//a.de', 'a', '', null, 7, {}, 'https://' + 'a'.repeat(5000)]) assert.ok(!('link' in el({ link: s })), `Adresse verworfen: ${JSON.stringify(s)}`.slice(0, 80));
+
   const { csvCell, toCsv } = await import('../public/js/csv.js');
   for (const s of ['=1+1', '+A1', '-A1', '@SUM(A1)', '  =1+1', '\u00a0=1', '\uff1dA1', '- Punkt', '\t=1', '-1+cmd|x']) assert.match(csvCell(s), /^"?'/, `Formel entschärft: ${JSON.stringify(s)}`);
   for (const s of ['-5', '+3,5 %', '-1.234,50 €', '12', 'a=b', 'x@y.de']) assert.ok(!/^"?'/.test(csvCell(s)), `bleibt, wie es ist: ${s}`);
