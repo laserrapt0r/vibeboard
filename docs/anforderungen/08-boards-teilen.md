@@ -11,7 +11,7 @@
   - Geändert in 3.7.0: Navigation links mit „Alle Boards“, „Meine Boards“, „Mit mir geteilt“, eigenen Ordnern und Teams ([REQ-BOARD-007](#req-board-007-teams-und-ordner)); Board-Karten zeigen Team und Ordner; Glocke für Benachrichtigungen. Die zuletzt gewählte Ansicht bleibt erhalten.
   - Geändert in 3.2.0: Beim Duplizieren werden private Elemente anderer Personen nicht mitkopiert ([REQ-COLLAB-009](04-zusammenarbeit.md)). Die Übersicht zeigt zusätzlich „Meine Aufgaben“ ([REQ-PROJ-002](16-projektarbeit.md)).
   - Geändert in 4.16.0: Duplizieren, In Ordner verschieben und Löschen gehen auch im geöffneten Board über das Boardmenü, mit denselben Rechten.
-  - Geändert in 4.22.0: Neue Ansichten „Favoriten“ ([REQ-BOARD-NEU-D1](#req-board-neu-d1-favoriten)) und „Archiv“ ([REQ-BOARD-NEU-D3](#req-board-neu-d3-board-archivieren)); archivierte Boards erscheinen nur dort. Die Karten zeigen die Schlagwörter des Boards, Suche und Filterleiste berücksichtigen sie ([REQ-BOARD-NEU-D2](#req-board-neu-d2-schlagwörter-am-board)).
+  - Geändert in 4.22.0: Neue Ansichten „Favoriten“ ([REQ-BOARD-014](#req-board-014-favoriten)) und „Archiv“ ([REQ-BOARD-016](#req-board-016-board-archivieren)); archivierte Boards erscheinen nur dort. Die Karten zeigen die Schlagwörter des Boards, Suche und Filterleiste berücksichtigen sie ([REQ-BOARD-015](#req-board-015-schlagwörter-am-board)).
 
 ### REQ-BOARD-002 Besitz und Rollen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -103,7 +103,7 @@
   - Löschen, Wiederherstellen und endgültiges Löschen erscheinen im Sicherheitsprotokoll.
   - Geändert in 4.3.0: Der Papierkorb zeigt das Vorschaubild des Boards; nur für Besitzer und Administration abrufbar.
   - Geändert in 4.12.0: Boards lassen sich einzeln oder mit „Alle auswählen“ markieren und gemeinsam wiederherstellen oder nach einer Rückfrage endgültig löschen. Scheitert ein Board, bleibt es markiert, und die Meldung nennt die Anzahl.
-  - Geändert in 4.22.0: Ein archiviertes Board ist nach dem Wiederherstellen aus dem Papierkorb weiter archiviert ([REQ-BOARD-NEU-D3](#req-board-neu-d3-board-archivieren)).
+  - Geändert in 4.22.0: Ein archiviertes Board ist nach dem Wiederherstellen aus dem Papierkorb weiter archiviert ([REQ-BOARD-016](#req-board-016-board-archivieren)).
 
 ### REQ-BOARD-010 Einladung an Adressen ohne Konto
 - **Seit:** 4.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -157,7 +157,7 @@
   - Anfrage, Annahme und Ablehnung stehen im Sicherheitsprotokoll.
   - Die Administration kann Zugriffsanfragen abschalten (Standard: an, [REQ-ADMIN-010](10-administration.md)); dann zeigt die Seite „Kein Zugriff“ den bisherigen Hinweis bzw. einen Hinweis auf die Abschaltung, und der Server lehnt neue Anfragen mit 403 ab.
 
-### REQ-BOARD-NEU-D1 Favoriten
+### REQ-BOARD-014 Favoriten
 - **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Angemeldete Personen markieren wichtige Boards für sich und finden sie in einer eigenen Ansicht.
 - **Akzeptanzkriterien:**
@@ -168,7 +168,7 @@
   - Ohne Zugriff erscheint das Board nicht mehr. Wer als Mitglied entfernt wird oder das Board verlässt, verliert auch die Markierung.
   - Kopien, Versionen und Vorlagen übernehmen keine Favoriten. Im Papierkorb und bei einem Besitzwechsel bleiben sie erhalten; mit dem endgültigen Löschen des Boards oder des Kontos werden sie gelöscht.
 
-### REQ-BOARD-NEU-D2 Schlagwörter am Board
+### REQ-BOARD-015 Schlagwörter am Board
 - **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Boards tragen kurze Schlagwörter, zum Beispiel für Status oder Vertraulichkeit. Sie sind unabhängig von den Schlagwörtern an Elementen ([REQ-COLLAB-016](04-zusammenarbeit.md)).
 - **Akzeptanzkriterien:**
@@ -179,7 +179,7 @@
   - Kopien des Boards, Kopien aus einer Version und die nächste Retro einer Serie übernehmen die Schlagwörter. Versionen und Vorlagen enthalten sie nicht; das Wiederherstellen einer Version ändert sie nicht. Im Papierkorb und bei einem Besitzwechsel bleiben sie erhalten.
   - Die öffentliche API gibt sie als `tags` aus (nur lesen).
 
-### REQ-BOARD-NEU-D3 Board archivieren
+### REQ-BOARD-016 Board archivieren
 - **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Abgeschlossene Boards werden schreibgeschützt abgelegt und bleiben lesbar.
 - **Akzeptanzkriterien:**
