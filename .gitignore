@@ -28,3 +28,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Interne Notizen, nicht zur Veröffentlichung
+/docs/intern/

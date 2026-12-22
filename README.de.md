@@ -70,6 +70,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 - Minimap, „Alles anzeigen“, feste Zoomstufen
 - Punktraster, Einrasten am Raster, intelligente Hilfslinien beim Verschieben
 - Helles und dunkles Design; die Ansicht wird pro Board gemerkt
+- **Startansicht:** Bearbeitende legen fest, wo das Board beim ersten Öffnen beginnt – beim aktuellen Ausschnitt oder bei einem Frame.
 
 ### Inhalte
 | Element | Möglichkeiten |
@@ -88,7 +89,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 | **Mindmaps** | Knoten auswählen, dann **Tab** für einen Unterknoten und **Umschalt+Enter** für einen Geschwisterknoten; beim Tippen genügt **Enter** |
 | **Bilder** | per Upload, Drag & Drop oder aus der Zwischenablage; große Bilder werden automatisch verkleinert |
 | **Sticker** | Emojis als frei platzierbare Elemente |
-| **Links** | URL an Elemente hängen; ein Link-Symbol öffnet sie |
+| **Links** | URL an Elemente hängen oder auf ein anderes Element bzw. einen Frame desselben Boards verweisen (ein Klick springt hin, „Zurück“ führt wieder her) |
 | **Kommentare** | Threads an beliebiger Stelle oder am Element (sie folgen ihm), @Erwähnungen mit Vorschlagsliste und Benachrichtigung, „Erledigt“-Status, als Aufgabe zuweisen (mit Fälligkeit), Kommentarübersicht mit Filter „Mir zugewiesen“ |
 
 Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeile.
@@ -134,6 +135,9 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Suchen und Ersetzen:** Die Board-Suche (Strg+F) beachtet auf Wunsch Groß-/Kleinschreibung und ganze Wörter, filtert nach Elementart und ersetzt einzeln oder alle Treffer in einem Rückgängig-Schritt. Geändert wird nur, was man bearbeiten darf; Formelzellen bleiben unberührt, gleichzeitiges Tippen anderer bleibt erhalten.
 - **Listen im Text:** „- “, „* “ und „1. “ beginnen Aufzählungen bzw. nummerierte Listen in Notizen, Texten und Formen; Enter setzt fort, Tab/Umschalt+Tab ändert die Ebene (bis 3), Folgezeilen haben einen hängenden Einzug, auch im Export.
 - **Barrierefreiheit:** Kürzel mit einzelnen Tasten lassen sich abschalten (WCAG 2.1.4); Bilder und Dateien haben eine Bildbeschreibung für Bildschirmleser, Elementliste, Suche und SVG-/PowerPoint-Export.
+- **Ebenen schrittweise:** Bild↑ und Bild↓ setzen die Auswahl eine Ebene nach vorn oder hinten, bezogen auf die Elemente, die sie berührt.
+- **Deckkraft:** Notizen, Formen, Texte, Bilder, Sticker und Stiftstriche durchscheinend machen (10–100 %), auch in Bild- und PowerPoint-Exporten.
+- **Eigene Farben:** Bis zu 30 Farben im Browser merken und Farben vom Bildschirm aufnehmen (Pipette, Browser auf Chromium-Basis).
 
 ### Zusammenarbeit in Echtzeit
 - Änderungen erscheinen sofort bei allen Teilnehmenden
@@ -190,6 +194,8 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Chat-Anbindung (Webhooks):** Benachrichtigungen in den eigenen Chat (Microsoft Teams, Slack, Matrix oder JSON),
   Team-Kanäle für neue Team-Boards und Retro-Zusammenfassungen. Standardmäßig abgeschaltet, mit Schutz vor Aufrufen
   ins interne Netz.
+- **Board-Chat:** Dauerhafte Nachrichten je Board im Seitenpanel, mit Antworten, Reaktionen, @Erwähnungen und Zähler für Ungelesenes. Schreiben kann, wer kommentieren darf, auch Gäste; in der Administration abschaltbar.
+- **Öffentliche API:** Skripte und andere Programme lesen und ändern Boards und Elemente über `/api/v1` mit persönlichen Zugriffstokens. Standardmäßig aus; Anleitung: [docs/api.md](docs/api.md), Beschreibung: [docs/openapi.yaml](docs/openapi.yaml).
 
 ### Moderation
 - **Moderationsrechte:** Bearbeiten für Teilnehmende sperren, Timer/Abstimmung/Schätzrunde/privaten Modus den
@@ -204,6 +210,8 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Für alle präsentieren:** Teilnehmende folgen den Folien automatisch in einer reduzierten Ansicht, wer später kommt, wird mitgenommen, „Selbst umsehen“ und „Wieder folgen“ lassen die Wahl; offene Eingaben werden nicht unterbrochen
 - **Verborgene Bereiche:** Moderierende verdecken einen Frame; Teilnehmende sehen nur eine Abdeckung, bis aufgedeckt
   wird. Der Server gibt den Inhalt vorher nicht heraus.
+- **Hand heben:** Alle Teilnehmenden, auch Betrachter und Gäste, können sich melden; Moderierende und Präsentierende sehen die Reihenfolge, Moderierende können Hände senken.
+- **Folien ausblenden:** Präsentation und PDF überspringen ausgeblendete Frames, PowerPoint erhält sie als ausgeblendete Folien.
 
 ### Retrospektiven
 - **Geführter Ablauf** (Knopf 🔁): Check-in → Rückblick → Sammeln → Aufdecken → Gruppieren → Abstimmen → Besprechen →
@@ -253,6 +261,8 @@ Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
 - PDF-Datei mit einer Bildseite je Frame in Reihenfolge und Größe des Frames, Frame-Titel als Lesezeichen, im Browser erzeugt; „PDF drucken“ lässt den Text markierbar
 - JSON als Backup; Import ins Board oder als neues Board
 - Karten aus CSV/Tabellen, Diagramme aus Text (siehe oben)
+- CSV: Board, Auswahl oder einzelne Tabelle, geschützt gegen eingeschleuste Formeln
+- Auswahl als Bild oder Klartext in die Zwischenablage kopieren
 
 ### Übersicht
 - Navigation links: „+ Neues Board“, Start, Meine Aufgaben, alle/eigene/geteilte Boards, eigene Ordner, Teams
@@ -686,6 +696,8 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `board_polls` | Ergebnisse von Schnellumfragen (nur Anzahl je Antwort, keine Einzelstimmen) |
 | `user_templates` | Eigene und Team-Vorlagen |
 | `webhooks` | Chat-Anbindungen (Adresse, Format, Ereignisse, letzter Status) |
+| `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board-Chat: Nachrichten, Reaktionen, Lesestand je Person |
+| `api_tokens` | Persönliche Zugriffstokens für die API (nur als Hash) mit Bezeichnung, Umfang, Ablauf und letzter Verwendung |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
   zu den von Nutzenden eingerichteten Webhooks.

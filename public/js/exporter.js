@@ -52,6 +52,13 @@ export async function pngDataUrl(elements, opts) {
   return (await renderCanvas(elements, opts)).canvas.toDataURL('image/png');
 }
 
+export async function pngBlob(elements, opts) {
+  const { canvas } = await renderCanvas(elements, opts);
+  const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+  if (!blob) throw new Error(T('Das Bild ist zu groß für diesen Browser.'));
+  return blob;
+}
+
 export async function thumbnail(elements) {
   if (!elements.length) return null;
   // Vorschaubilder sehen alle Mitglieder – private Inhalte und verborgene Bereiche bleiben verdeckt

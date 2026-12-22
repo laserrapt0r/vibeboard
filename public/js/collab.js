@@ -9,10 +9,11 @@ import { followStruct, textCaretRects, gestureActive,
   BUSY_TTL, resendBusy, stageRect, isFolded,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
-import { elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
+import { goToStart, elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
 import { facilitatorItems, toolsReserved, leads } from './moderation.js';
 import * as bell from './notifications.js';
 import { foldable } from './banners.js';
+import { handLabel, handQueue, lowerHand, toggleHand } from './hands.js';
 
 // Gesperrte Werkzeuge (Moderation): Hinweis statt Aktion
 const reservedHint = () => toolsReserved() && (toast(T('Das ist während der Moderation den Moderierenden vorbehalten')), true);
@@ -31,13 +32,20 @@ function renderAvatars() {
   const box = $('#avatars');
   if (!box) return;
   box.innerHTML = '';
-  const peers = [...app.peers.values()];
+  // Wer sich meldet, steht vorn: Sonst verschwände die Hand hinter „+3“
+  const place = new Map(handQueue().map((x, i) => [x.userId, i + 1]));
+  const handNo = (p) => (p.hand && place.get(String(p.userId))) || 0;
+  const peers = [...app.peers.values()].sort((a, b) => (handNo(a) || Infinity) - (handNo(b) || Infinity) || 0);
   for (const p of peers.slice(0, 6)) {
-    const b = h('button', { class: 'avatar' + (app.following === p.clientId ? ' following' : '') + (p.away ? ' away' : ''), style: { background: p.color }, title: p.name + (p.role === 'contributor' ? T(' (Beiträge)') : p.role === 'commenter' ? T(' (kommentieren)') : p.viewOnly ? T(' (ansehen)') : '') + (p.away ? T(' – abwesend') : '') }, initials(p.name));
+    const no = handNo(p);
+    const b = h('button', { class: 'avatar' + (app.following === p.clientId ? ' following' : '') + (p.away ? ' away' : '') + (no ? ' hand' : ''), style: { background: p.color }, title: p.name + (p.role === 'contributor' ? T(' (Beiträge)') : p.role === 'commenter' ? T(' (kommentieren)') : p.viewOnly ? T(' (ansehen)') : '') + (p.away ? T(' – abwesend') : '') + (no ? ' – ' + T`Hand gehoben (Platz ${no})` : '') }, initials(p.name),
+      no ? h('span', { class: 'hand-badge', 'aria-hidden': 'true' }, '✋' + no) : null);
+    if (no) b.setAttribute('aria-label', b.title);
     b.onclick = () => menu(b, [
       { header: p.name },
       { label: app.following === p.clientId ? T('Nicht mehr folgen') : T('Folgen'), icon: 'users', onClick: () => follow(app.following === p.clientId ? null : p.clientId) },
       { label: T('Zur Position springen'), icon: 'fit', disabled: !p.view, onClick: () => p.view && fitTo(p.view, { pad: 0, maxZ: 8 }) },
+      ...(no && app.isFacilitator ? [{ label: T('Hand senken'), icon: 'handUp', onClick: () => lowerHand(p.userId) }] : []),
       ...facilitatorItems(p),
     ]);
     box.append(b);
@@ -659,10 +667,15 @@ function askWithoutFrames() {
       } }, T('Ganzes Board zeigen')))));
 }
 
-function startPresentation(startId, slides = frames()) {
-  const list = slides;
+function startPresentation(startId, slides) {
+  const all = slides || frames();
+  const list = all.filter((f) => !f.slideOff);
   if (audience?.following) return;
-  if (!list.length) return askWithoutFrames();
+  if (!all.length) return askWithoutFrames();
+  if (!list.length) return toast(T('Alle Folien sind ausgeblendet. Einblenden lassen sie sich im Panel „Frames“ und im Kontextmenü.'), 5000);
+  // Von einer ausgeblendeten Folie aus geht es mit der nächsten sichtbaren weiter, hinter der letzten bleibt es bei dieser
+  const from = all.findIndex((f) => f.id === startId);
+  if (from >= 0 && all[from].slideOff) startId = (all.slice(from).find((f) => !f.slideOff) || list.at(-1)).id;
   // Dieselbe Regel wie „Alle folgen mir“. Läuft schon eine Präsentation für alle, bleibt nur die eigene.
   if (app.viewOnly || toolsReserved() || audience) return beginPresentation(startId, list, false);
   const pick = (shared) => {
@@ -684,6 +697,7 @@ function beginPresentation(startId, list, shared) {
   document.body.classList.add('presenting');
   document.documentElement.requestFullscreen?.().catch(() => {});
   showSlide();
+  app.emit('presenting');
 }
 
 const mask = $('#present-mask');
@@ -726,6 +740,30 @@ function showSlide() {
   }
 }
 
+export const presenting = () => !!present;
+
+// Interner Link in der Präsentation: Er wechselt zur Folie, auf der das Ziel liegt
+export function presentElement(el) {
+  const b = bounds(el), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const slides = present.list.map((s) => getEl(s.id) || s);
+  let at = slides.findIndex((s) => s.id === el.id);
+  if (at < 0) {
+    slides.forEach((s, i) => {
+      if (cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h && (at < 0 || s.w * s.h < slides[at].w * slides[at].h)) at = i;
+    });
+  }
+  if (at < 0) return toast(T('Das Ziel liegt auf keiner Folie dieser Präsentation'));
+  const from = present.i;
+  if (at === from) return toast(T('Das Ziel liegt auf dieser Folie'));
+  present.i = at;
+  showSlide();
+  toast(T`Folie ${at + 1}`, 6000, { label: T('Zurück'), onClick: () => {
+    if (!present) return;
+    present.i = from;
+    showSlide();
+  } });
+}
+
 // Sichtbar beim Start und nach jeder Aktivität, erst danach tritt die Leiste zurück
 let barTimer = 0;
 function wakeBar() {
@@ -750,6 +788,7 @@ function stopPresentation() {
   mask.classList.add('hidden');
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   syncAudience();
+  app.emit('presenting');
 }
 
 /* ---------------- Publikum einer Präsentation für alle ---------------- */
@@ -809,10 +848,14 @@ function renderAudienceBar() {
     ? h('button', { class: 'btn small primary', onclick: followAgain }, T('Wieder folgen'))
     : h('button', { class: 'btn small', onclick: lookAround }, T('Selbst umsehen'));
   // Beim Warten kommt das alle 300 ms hier an: Ein ersetzter Knopf verlöre den Klick, der gerade läuft
-  const sig = JSON.stringify([text, audience.own, !!end]);
+  const sig = JSON.stringify([text, audience.own, !!end, !!app.hand]);
   if (sig === abar.dataset.sig && !abar.classList.contains('hidden')) return;
   abar.dataset.sig = sig;
-  abar.replaceChildren(h('span', {}, text), toggle, ...(end ? [end] : []));
+  // Die Kopfzeile ist beim Zuschauen ausgeblendet, melden will man sich gerade dann
+  const hand = h('button', { class: 'btn small' + (app.hand ? ' hand-on' : ''), onclick: toggleHand }, handLabel());
+  const focused = abar.contains(document.activeElement) ? [...abar.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+  abar.replaceChildren(h('span', {}, text), toggle, hand, ...(end ? [end] : []));
+  if (focused >= 0) abar.querySelectorAll('button')[focused]?.focus();
   abar.classList.remove('hidden');
 }
 
@@ -995,6 +1038,11 @@ export function openNotification(n) {
     else location.href = `/board/${encodeURIComponent(n.boardId)}#review=${encodeURIComponent(n.elementId)}`;
     return;
   }
+  if (n.kind.startsWith('chat_') && n.elementId) {
+    if (n.boardId === app.boardId) app.emit('openChat', n.elementId);
+    else location.href = `/board/${encodeURIComponent(n.boardId)}#chat=${encodeURIComponent(n.elementId)}`;
+    return;
+  }
   if (n.boardId === app.boardId && n.elementId) {
     if (location.hash === '#el=' + n.elementId) window.dispatchEvent(new HashChangeEvent('hashchange'));
     else location.hash = 'el=' + n.elementId;
@@ -1071,6 +1119,7 @@ export function initCollab() {
     cursorEls.forEach((c) => c.remove());
     cursorEls.clear();
     for (const p of msg.peers) app.peers.set(p.clientId, peerView(p));
+    app.hand = msg.me?.hand || null;
     app.loaded = true;
     app.emit('session', 'all');
     app.emit('name');
@@ -1079,7 +1128,7 @@ export function initCollab() {
     renderVoting();
     if (first) {
       first = false;
-      if (!hadView && !audience?.following) requestAnimationFrame(() => fitAll(false));
+      if (!hadView && !audience?.following) requestAnimationFrame(() => goToStart(false) || fitAll(false));
       if (app.session.voting && !app.session.voting.active && Object.keys(app.session.voting.votes || {}).length) hideResults = true;
     }
     rerenderAll();
@@ -1138,7 +1187,7 @@ export function initCollab() {
           toast(T`${op.voting.by || T('Jemand')} hat eine Abstimmung gestartet`);
         }
         renderVoting();
-      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation'].includes(op.op)) {
+      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView'].includes(op.op)) {
         app.session[op.op] = op[op.op];
         app.emit('session', op.op);
       }
@@ -1278,7 +1327,18 @@ export function initCollab() {
   s.on('recordings', () => app.emit('recordingsChanged'));
   s.on('reviews', () => app.emit('reviewsChanged'));
   // Benachrichtigung in Echtzeit (z. B. @Erwähnung): Glocke aktualisieren, Hinweis mit Sprung zum Kommentar
-  s.on('notify', (msg) => bell.push(msg.item, { onOpen: openNotification }));
+  s.on('notify', (msg) => {
+    bell.push(msg.item, { onOpen: openNotification });
+    app.emit('notified', msg.item);
+  });
+  s.on('chatMsg', (msg) => app.emit('chatMsg', msg.msg));
+  s.on('chatRead', (msg) => app.emit('chatRead', msg.lastRead));
+  s.on('hand', (msg) => {
+    if (msg.userId === String(app.user.id)) app.hand = msg.hand;
+    for (const p of app.peers.values()) if (String(p.userId) === msg.userId) p.hand = msg.hand;
+    app.emit('peers');
+    app.emit('hand', msg);
+  });
   let checking = false;
   // Vom Server abgelehnte Uploads (Virenscan/Dateityp): Sync nimmt sie zurück, hier nur der Hinweis
   s.on('rejected', (list) => {

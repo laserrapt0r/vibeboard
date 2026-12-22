@@ -98,6 +98,7 @@
   - Abschalten des Gastzugangs erfordert eine Bestätigung und beendet sofort alle Gastzugänge.
   - Geändert in 4.16.0: Dazu kommen die Gaststufe „Beiträge“ (Standard: aus) und die Höchstzahl eigener Notizen je Gast (Standard 50, höchstens 500), siehe [REQ-BOARD-011](08-boards-teilen.md).
   - Geändert in 4.20.0: Dazu kommt „Zugriffsanfragen erlauben“ (Standard: an), siehe [REQ-BOARD-013](08-boards-teilen.md).
+  - Geändert in 4.21.0: Dazu kommt „Dauerhaften Chat auf allen Boards anbieten“ (Standard: an), siehe [REQ-COLLAB-021](04-zusammenarbeit.md). Abgeschaltet ist der Chat weder les- noch beschreibbar, vorhandene Nachrichten bleiben gespeichert.
   - Die Übersicht zeigt die Zahl der Teams und aktiven Gastzugänge; Gäste zählen nicht als Benutzer.
 
 ### REQ-ADMIN-011 Anmeldung
@@ -134,3 +135,10 @@
   - Eigene Pakete erscheinen im Panel nach den eingebauten, mit Suche, Gruppen und Herkunft. Jede Person kann sie unter „Formen verwalten“ abwählen. Die Symbole behalten ihre Farben.
   - Ein gelöschtes Paket hinterlässt auf Boards Platzhalter mit „Symbol fehlt“, ohne Fehler. Eine Änderung am Paket gilt nach dem nächsten Laden.
   - Ein Element trägt nur den Namen `cu-<Paket>-<Nummer>`. Der Server entfernt mitgeschickte Zeichnungen.
+
+### REQ-ADMIN-015 Öffentliche API verwalten
+- **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - Unter „Anbindungen“ lässt sich die öffentliche API ein- und ausschalten (Standard: aus). Abschalten wirkt sofort auf alle Tokens; sie bleiben erhalten und gelten nach dem Einschalten wieder.
+  - Eine Übersicht zeigt die Tokens aller Personen mit Name, Anfang, Umfang, Ablauf und letzter Verwendung, nie den Klartext oder Hash. Jedes lässt sich widerrufen.
+  - Änderung des Schalters und Widerruf stehen im Sicherheitsprotokoll.

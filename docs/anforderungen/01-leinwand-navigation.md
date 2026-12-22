@@ -59,6 +59,7 @@
 - **Beschreibung:** Zoom und Position werden pro Board im Browser gespeichert und beim nächsten Öffnen wiederhergestellt.
 - **Akzeptanzkriterien:**
   - Beim ersten Öffnen eines Boards werden alle Inhalte eingepasst angezeigt.
+  - Geändert in 4.21.0: Hat das Board eine Startansicht, beginnt das erste Öffnen dort (REQ-CANVAS-009).
 
 ### REQ-CANVAS-008 Gliederung und gemerkte Ansichten
 - **Seit:** 4.10.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -69,3 +70,19 @@
   - Unter Linux belegen Browser Alt+Ziffer mit dem Tabwechsel; ohne gemerkte Ansicht auf dieser Ziffer bleibt es dabei.
   - Gemerkte Ansichten liegen nur im eigenen Browser und werden nicht geteilt.
   - Überschriften und gemerkte Ansichten sind auch über die Befehlspalette erreichbar.
+
+### REQ-CANVAS-009 Startansicht des Boards
+- **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Wer ein Board zum ersten Mal öffnet, landet an einer festgelegten Stelle statt vor dem ganzen Board.
+- **Akzeptanzkriterien:**
+  - Boardmenü „Startansicht“: „Aktuellen Ausschnitt als Startansicht“, bei einem gewählten Frame „Gewählten Frame als
+    Startansicht“, „Startansicht entfernen“ und für alle „Zur Startansicht“. Das Kontextmenü eines Frames bietet dasselbe, das
+    Panel „Frames“ nennt den gewählten Frame.
+  - Festlegen und entfernen dürfen Besitzer und Bearbeitende, nicht während einer Bearbeitungssperre der Moderation. Der Server
+    prüft das Recht, den Frame (vorhanden, sichtbar, nicht privat, keine Themengruppe) und die Zahlen des Ausschnitts;
+    Ungültiges ändert nichts.
+  - Sie gilt beim ersten Öffnen in einem Browser, der für das Board noch keine eigene Ansicht hat, auch für Gäste. Eine eigene
+    gemerkte Ansicht, ein Direktlink auf ein Element und eine laufende Präsentation für alle haben Vorrang.
+  - Ist der Frame gelöscht oder für die Person nicht sichtbar, wird wie bisher der ganze Inhalt eingepasst.
+  - Gespeichert wird sie bei den übrigen boardweiten Einstellungen (`boards.session`, Feld `startView`). Eine Kopie des Boards
+    übernimmt sie, das Wiederherstellen einer Version ändert sie nicht.

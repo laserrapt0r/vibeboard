@@ -14,6 +14,8 @@ const ROOT = path.join(__dirname, '..');
 
 // Testmarken: dürfen außerhalb der Berechtigten in keiner Antwort stehen
 const SECRET = { concealed: 'MARKE-VERBORGEN-7f3a', priv: 'MARKE-PRIVAT-91c2', token: 'MARKE-TOKEN-55de', file: 'MARKE-DATEI-20ab', template: 'MARKE-EIGENES-c4e1' };
+// Chat-Nachrichten sehen alle mit Zugriff auf das Board, Fremde und Abgemeldete nie
+const CHAT_MARK = 'MARKE-CHAT-b83d';
 
 // Öffentlich mit Begründung. Eine neue Route gehört nur nach bewusster Entscheidung hierher.
 const PUBLIC = new Map(Object.entries({
@@ -45,11 +47,14 @@ const READ_ROLE_WRITES = new Map(Object.entries({
   'DELETE /api/boards/:id/members/:uid': 'nur sich selbst entfernen; der Test nutzt eine fremde Kennung',
   'POST /api/boards/:id/access-request': 'mehr Rechte anfragen ändert das Board nicht; Gäste prüft accessRequests()',
   'DELETE /api/boards/:id/access-request': 'nur die eigene Anfrage; Gäste prüft accessRequests()',
+  'POST /api/boards/:id/chat/read': 'nur der eigene Lesestand im Chat, siehe chat()',
 }));
+// Chat: schreiben und reagieren ab Kommentieren. Ändern und Löschen stehen bewusst nicht hier: Der Durchlauf versucht es an einer fremden Nachricht.
+const CHAT_WRITES = ['POST /api/boards/:id/chat', 'POST /api/boards/:id/chat/:mid/reactions'];
 // Zusätzlich für die Rolle Kommentieren: bewusst erlaubt
-const COMMENTER_WRITES = new Set(['POST /api/boards/:id/recordings', 'POST /api/boards/:id/reviews/:rid/decision', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
+const COMMENTER_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/recordings', 'POST /api/boards/:id/reviews/:rid/decision', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
 // Gaststufe „Beiträge“: Nur diese Änderungen kommen überhaupt an, was sie bewirken dürfen, prüft contributions()
-const CONTRIBUTOR_WRITES = new Set(['POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
+const CONTRIBUTOR_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
 // Nur der Besitzer, auch nicht die Rolle Bearbeiten
 const OWNER_ONLY = [
   ['DELETE', '/api/boards/:id'], ['POST', '/api/boards/:id/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', '/api/boards/:id/members/:uid', { role: 'owner' }],
@@ -228,7 +233,8 @@ async function seed(people) {
     await fetch(`${BASE}/api/boards/${b}/thumb`, { method: 'PUT', body: PNG, headers: { 'X-Vibeboard': '1', 'Content-Type': 'text/plain', Cookie: owner.cookie } });
   }
   await owner.json('DELETE', `/api/boards/${trashed}`);
-  return { id, fid: file.id, rid, tracker: trk.id, vid: String(vid), recording: rec.id, team: team.id || team.team?.id, folder: folder.id || folder.folder?.id, template: template.id, trashed };
+  const chat = String((await owner.json('POST', `/api/boards/${id}/chat`, { text: `Nur für das Board ${CHAT_MARK}` })).msg.id);
+  return { id, chat, fid: file.id, rid, tracker: trk.id, vid: String(vid), recording: rec.id, team: team.id || team.team?.id, folder: folder.id || folder.folder?.id, template: template.id, trashed };
 }
 
 // Jede Route bekommt einen echten Gegenstand: Mit erfundenen Kennungen käme ein 404 und bewiese nichts
@@ -239,7 +245,7 @@ function fill(r, ids) {
     if (k === 'tid') return p.includes('trackers') ? ids.tracker : p.includes('templates') ? ids.template : ids.team;
     if (k === 'fid') return p.startsWith('/api/folders') ? ids.folder : ids.fid;
     if (k === 'rid') return p.includes('recordings') ? ids.recording : ids.rid;
-    return { vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
+    return { mid: ids.chat, vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
   };
   const url = p.replace(/:(\w+)/g, (m, k) => encodeURIComponent(value(k)));
   return /\/(events|poll)$/.test(p) ? `${url}?client=sweep${Math.random().toString(36).slice(2, 14)}` : url;
@@ -256,6 +262,7 @@ async function sweep(list, people, ids) {
     check(s.status !== 0, `${p.name}: ${r.key} → keine Antwort (${s.error})`);
     check(allowed(s.status), `${what}: ${p.name} ${r.key} → ${s.status}`);
     check(!leaks(s.text).length, `${p.name} sieht Geheimes: ${r.key}`);
+    if (p === anon || p === stranger) check(!s.text.includes(CHAT_MARK), `${p.name} sieht den Chat: ${r.key}`);
   };
   for (const r of list) {
     const url = fill(r, ids);
@@ -281,6 +288,7 @@ async function sweep(list, people, ids) {
         const s = await p.call('GET', fill(r, ids));
         const found = leaks(s.text);
         check(!found.length, `${p.name} sieht Geheimes über ${r.key}: ${found.join(', ')}`);
+        if (p === stranger) check(!s.text.includes(CHAT_MARK), `Fremde sehen den Chat über ${r.key}`);
       }
       // Gegenprobe: Lesen darf die Stufe nicht mehr als ein Gast mit Kommentieren
       if (hasParam(r)) {
@@ -448,6 +456,7 @@ async function contributions(people, ids) {
     { op: 'voting', voting: { active: true, startedAt: n, votesPerUser: 3 } },
     { op: 'estimation', action: 'start', elId: 'card1' },
     { op: 'retro', action: 'start' },
+    { op: 'startView', startView: { x: n, y: 0, w: 100, h: 100 } },
     { op: 'presentation', action: 'start', slide: { id: null, i: 0, n: 1, x: 0, y: 0, w: 10, h: 10 } },
     { op: 'delete', id: `opfer${n}` },
   ];
@@ -465,6 +474,16 @@ async function contributions(people, ids) {
   await editor.send(editorOps(2));
   const edited = await board();
   check(!edited.elements.opfer2 && edited.elements.neuFrame2 && edited.elements.neuForm2 && edited.elements.neuKarte2 && edited.elements.note1.text !== start.elements.note1.text, 'Gegenprobe: Bearbeiten darf diese Operationen nicht, der Test beweist nichts');
+  // Startansicht: Zahlen und Frame prüft der Server, Ungültiges lässt sie stehen
+  check(edited.session.startView?.x === 2, 'Gegenprobe: Bearbeiten legt die Startansicht nicht fest');
+  for (const startView of [{ x: 0, y: 0, w: 0, h: 5 }, { x: 'a', y: 0, w: 5, h: 5 }, { frame: 'gibtEsNicht' }, { frame: 'note1' }, 'x', undefined]) {
+    await editor.send([{ op: 'startView', startView }]);
+    check((await board()).session.startView?.x === 2, `Startansicht: ungültige Angabe übernommen: ${JSON.stringify(startView)}`);
+  }
+  await editor.send([{ op: 'startView', startView: { frame: 'neuFrame2', x: 5, extra: 'x' } }]);
+  check(JSON.stringify((await board()).session.startView) === '{"frame":"neuFrame2"}', 'Startansicht: Frame falsch gespeichert');
+  await editor.send([{ op: 'startView', startView: null }]);
+  check((await board()).session.startView === null, 'Startansicht lässt sich nicht entfernen');
   // Eigene Notizen: anlegen, ändern, löschen, höchstens drei, ohne Eigentum im Element
   // Kennung wie im Browser: Eine gelöschte Kennung lässt sich nicht übernehmen, eine selbst gewählte auch nicht
   const ownId = (key = guest.hello.idKey) => {
@@ -509,6 +528,316 @@ async function contributions(people, ids) {
   await people.contributor.json('POST', '/api/guest/join', { token, name: 'Beitrag', consent: true });
 }
 
+// Board-Chat: lesen ab Ansehen, schreiben ab Kommentieren, ändern nur Eigenes, löschen auch Besitzer und Moderierende
+async function chat(people, ids) {
+  const board = `/api/boards/${ids.id}`;
+  const url = `${board}/chat`;
+  const { owner, editor, commenter, viewer, guest, contributor, stranger, anon } = people;
+  const post = async (p, body) => (await p.json('POST', url, body)).msg;
+  const find = async (id, p = owner) => (await p.json('GET', `${url}?limit=200`)).messages.find((m) => m.id === Number(id));
+  for (const p of [viewer, commenter, editor, guest, contributor]) check((await p.call('GET', url)).text.includes(CHAT_MARK), `Chat: ${p.name} kann nicht lesen`);
+  for (const p of [stranger, anon]) {
+    const s = await p.call('GET', url);
+    check([401, 403].includes(s.status) && !s.text.includes(CHAT_MARK), `Chat: ${p.name} liest mit → ${s.status}`);
+  }
+  check((await viewer.call('POST', url, { text: 'x' })).status === 403, 'Chat: Betrachter schreibt');
+  check((await viewer.call('POST', `${url}/${ids.chat}/reactions`, { emoji: '👍', on: true })).status === 403, 'Chat: Betrachter reagiert');
+  // Name und Zuordnung bestimmt der Server
+  const fromGuest = await post(guest, { text: 'Hallo', author: 'owner', uid: people.ids.owner });
+  check(fromGuest.author === 'Gast (Gast)' && fromGuest.uid !== String(people.ids.owner), `Chat: Gast schreibt unter fremdem Namen (${fromGuest.author})`);
+  check((await post(contributor, { text: 'Hallo' })).author === 'Beitrag (Gast)', 'Chat: Stufe „Beiträge“ kann nicht schreiben');
+  check((await editor.call('POST', url, { text: '   ' })).status === 400, 'Chat: leere Nachricht angenommen');
+  check((await editor.call('POST', url, { text: 'x'.repeat(4001) })).status === 400, 'Chat: überlange Nachricht angenommen');
+  // Dieselbe Kennung noch einmal: keine zweite Nachricht
+  const key = `chat${Math.random().toString(36).slice(2, 12)}`;
+  check((await post(editor, { text: 'einmal', key })).id === (await post(editor, { text: 'einmal', key })).id, 'Chat: wiederholtes Senden verdoppelt die Nachricht');
+  // Nachrichten eines anderen Boards sind über dieses Board nicht erreichbar
+  const other = (await editor.json('POST', '/api/boards', { name: 'Anderes' })).id;
+  check((await editor.call('POST', `/api/boards/${other}/chat`, { text: 'x', replyTo: Number(ids.chat) })).status === 409, 'Chat: Antwort zitiert eine Nachricht eines anderen Boards');
+  for (const [method, path] of [['PATCH', ''], ['DELETE', ''], ['POST', '/reactions']]) {
+    const s = await editor.call(method, `/api/boards/${other}/chat/${ids.chat}${path}`, { text: 'x', emoji: '👍' });
+    check(s.status === 404, `Chat: ${method} über ein anderes Board → ${s.status}`);
+  }
+  // Ändern, erwähnen, antworten, löschen
+  const secret = `Entwurf ${Math.random().toString(36).slice(2)}`;
+  const mine = await post(commenter, { text: `@editor ${secret}` });
+  check(mine.mentions.some((m) => m.id === String(people.ids.editor)), 'Chat: Erwähnung nicht erkannt');
+  check((await editor.call('GET', '/api/notifications')).text.includes(secret), 'Chat: Erwähnung ohne Benachrichtigung');
+  for (const p of [owner, editor, guest]) check((await p.call('PATCH', `${url}/${mine.id}`, { text: 'fremd' })).status === 403, `Chat: ${p.name} ändert eine fremde Nachricht`);
+  for (const p of [editor, guest, contributor]) check((await p.call('DELETE', `${url}/${mine.id}`)).status === 403, `Chat: ${p.name} löscht eine fremde Nachricht`);
+  const edited = (await commenter.json('PATCH', `${url}/${mine.id}`, { text: `@editor ${secret} neu` })).msg;
+  check(edited.text.endsWith('neu') && edited.editedAt && edited.rev > mine.rev, 'Chat: Eigene Nachricht lässt sich nicht ändern');
+  const answer = await post(guest, { text: 'Antwort', replyTo: mine.id });
+  check(answer.reply.id === mine.id && answer.reply.text.includes(secret), 'Chat: Antwort ohne Bezug');
+  check((await commenter.call('GET', '/api/notifications')).text.includes('chat_reply'), 'Chat: Antwort ohne Benachrichtigung');
+  const liked = (await guest.json('POST', `${url}/${mine.id}/reactions`, { emoji: '👍', on: true })).msg;
+  check(Object.values(liked.reactions['👍'] || {}).join() === 'Gast (Gast)', 'Chat: Reaktion fehlt oder trägt einen falschen Namen');
+  check((await guest.call('POST', `${url}/${mine.id}/reactions`, { emoji: '<b>', on: true })).status === 400, 'Chat: beliebige Reaktion angenommen');
+  // Ein verbundener Browser erfährt vom Löschen, der Inhalt ist überall weg
+  const client = `chat${Math.random().toString(36).slice(2, 14)}`;
+  await viewer.json('GET', `${board}/events?client=${client}&transport=poll`);
+  await owner.json('DELETE', `${url}/${mine.id}`);
+  const live = (await viewer.json('GET', `${board}/poll?client=${client}`)).messages.filter((m) => m.type === 'chatMsg');
+  check(live.some((m) => m.msg.id === mine.id && m.msg.deleted), 'Chat: Löschen kommt nicht in Echtzeit an');
+  const all = (await owner.call('GET', `${url}?limit=200`)).text;
+  check(!all.includes(secret), 'Chat: gelöschter Text steht noch im Verlauf oder in einem Zitat');
+  const gone = await find(mine.id);
+  check(gone.deleted && !gone.author && !gone.uid && !Object.keys(gone.reactions).length, 'Chat: gelöschte Nachricht verrät noch Name oder Reaktionen');
+  check(!(await editor.call('GET', '/api/notifications')).text.includes(secret), 'Chat: Benachrichtigung überlebt das Löschen');
+  check((await commenter.call('PATCH', `${url}/${mine.id}`, { text: 'zurück' })).status === 404, 'Chat: gelöschte Nachricht lässt sich ändern');
+  // Moderierende dürfen fremde Nachrichten löschen, solange die Moderation läuft
+  const lead = `chat${Math.random().toString(36).slice(2, 14)}`;
+  const target = await post(commenter, { text: 'für die Moderation' });
+  const moderate = async (op) => {
+    await owner.json('GET', `${board}/events?client=${lead}&transport=poll`);
+    await owner.json('POST', `${board}/ops`, { clientId: lead, ops: [{ op: 'moderation', ...op }] });
+  };
+  await moderate({ active: true });
+  await moderate({ addFacilitator: String(people.ids.editor) });
+  check((await editor.call('DELETE', `${url}/${target.id}`)).status === 200, 'Chat: Moderierende können nicht löschen');
+  await moderate({ active: false });
+  // Wer verborgene Bereiche nun nicht mehr sieht, wird kurz darauf neu verbunden: abwarten, sonst träfe es den nächsten Abschnitt
+  await new Promise((r) => setTimeout(r, 600));
+  // Lesestand und Seiten
+  const page = await viewer.json('GET', `${url}?limit=2`);
+  check(page.messages.length === 2 && page.more && page.unread > 0, 'Chat: Seite oder Zähler falsch');
+  const older = await viewer.json('GET', `${url}?limit=2&before=${page.messages[0].id}`);
+  check(older.messages.length > 0 && older.messages.every((m) => m.id < page.messages[0].id), 'Chat: ältere Seite falsch');
+  await viewer.json('POST', `${url}/read`, { lastId: page.messages[1].id });
+  check((await viewer.json('GET', url)).unread === 0 && (await commenter.json('GET', url)).lastRead === 0, 'Chat: Lesestand falsch oder für andere gesetzt');
+  // Kopien beginnen mit leerem Chat
+  const copy = (await editor.json('POST', `${board}/duplicate`, {})).id;
+  check(!(await editor.json('GET', `/api/boards/${copy}/chat`)).messages.length, 'Chat: Kopie enthält Nachrichten');
+  // Abschalten
+  await people.admin.json('PUT', '/api/admin/settings', { collab: { chat: false } });
+  const off = await owner.call('GET', url);
+  check(off.status === 403 && !off.text.includes(CHAT_MARK), `Chat: abgeschaltet noch lesbar → ${off.status}`);
+  check((await owner.call('POST', url, { text: 'x' })).status === 403, 'Chat: abgeschaltet noch beschreibbar');
+  await people.admin.json('PUT', '/api/admin/settings', { collab: { chat: true } });
+  check((await find(ids.chat))?.text.includes(CHAT_MARK), 'Chat: Nachrichten nach dem Wiedereinschalten weg');
+}
+
+// Hand heben: jede Rolle für sich, die Hände anderer nur Besitzer und Moderierende
+async function hands(people, ids) {
+  const board = `/api/boards/${ids.id}`;
+  const join = async (p) => {
+    const client = `hand${Math.random().toString(36).slice(2, 14)}`;
+    const hello = (await p.json('GET', `${board}/events?client=${client}&transport=poll`)).messages[0];
+    return { hello, hand: (data) => p.call('POST', `${board}/signal`, { clientId: client, kind: 'hand', data }) };
+  };
+  const { owner, editor, viewer, guest } = people;
+  const raised = async () => (await join(owner)).hello.peers.filter((p) => p.hand).sort((a, b) => a.hand - b.hand).map((p) => p.name).filter((n, i, all) => all.indexOf(n) === i);
+  const v = await join(viewer), g = await join(guest), e = await join(editor), o = await join(owner);
+  check((await v.hand({ up: true, name: 'Jemand Anderes' })).status === 200 && (await g.hand({ up: true })).status === 200, 'Hand: Betrachter oder Gast kann sich nicht melden');
+  // Wer später kommt, sieht Hände und Reihenfolge, mit Namen vom Server
+  check((await raised()).join() === 'viewer,Gast (Gast)', `Hand: Reihenfolge oder Name falsch (${(await raised()).join()})`);
+  check((await e.hand({ userId: v.hello.me.userId })).status === 403 && (await e.hand({ all: true })).status === 403 && (await raised()).length === 2, 'Hand: Bearbeiten senkt fremde Hände');
+  await o.hand({ userId: v.hello.me.userId });
+  check((await raised()).join() === 'Gast (Gast)', 'Hand: Besitzer kann eine Hand nicht senken');
+  await v.hand({ up: true });
+  await o.hand({ all: true });
+  check(!(await raised()).length, 'Hand: Besitzer kann nicht alle Hände senken');
+}
+
+// Öffentliche API: Token und Sitzung gelten nie füreinander, die Rechte sind die der Person im Browser
+async function publicApi(people, ids, list) {
+  const { admin, owner, editor, commenter, viewer, stranger, guest, anon } = people;
+  const raw = async (method, path, token, body, headers = {}) => {
+    const r = await fetch(BASE + path, {
+      method, redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await r.text();
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      /* keine JSON-Antwort */
+    }
+    return { status: r.status, text, data, code: data?.error?.code, retry: r.headers.get('retry-after'), cors: r.headers.get('access-control-allow-origin') };
+  };
+  const board = `/api/v1/boards/${ids.id}`;
+  const make = (p, extra = {}) => p.call('POST', '/api/auth/tokens', { name: `Token ${p.name}`, scope: 'write', days: 30, password: PASSWORD, ...extra });
+  const token = async (p, extra) => {
+    const r = await make(p, extra);
+    check(r.status === 201, `API: ${p.name} kann kein Token anlegen → ${r.status} ${r.text.slice(0, 120)}`);
+    return r.status === 201 ? JSON.parse(r.text) : { token: '', info: {} };
+  };
+
+  // Von Haus aus aus
+  check((await make(owner)).status === 403, 'API: Token bei abgeschalteter API angelegt');
+  check((await raw('GET', '/api/v1/boards')).code === 'api_disabled', 'API: ohne Einschalten offen');
+  await admin.json('PUT', '/api/admin/settings', { api: { enabled: true } });
+
+  // Anlegen: nur mit Kennwort, nicht für Gäste, nicht unbegrenzt gültig
+  check((await make(owner, { password: 'falsch' })).status === 400, 'API: Token ohne richtiges Kennwort angelegt');
+  check((await make(owner, { days: 5000 })).status === 400 && (await make(owner, { scope: 'admin' })).status === 400, 'API: ungültiger Ablauf oder Umfang angenommen');
+  check((await make(guest)).status === 403 && (await guest.call('GET', '/api/auth/tokens')).status === 403, 'API: Gast legt Token an');
+  const tokens = {};
+  for (const p of [admin, owner, editor, commenter, viewer, stranger]) tokens[p.name] = await token(p);
+  const reader = await token(editor, { scope: 'read' });
+  const T = Object.fromEntries(Object.entries(tokens).map(([k, v]) => [k, v.token]));
+  const clear = [...Object.values(T), reader.token];
+  const hides = (text) => !clear.some((t) => text.includes(t));
+
+  // Klartext nur einmal: weder in der Datenbank noch in Listen oder im Sicherheitsprotokoll
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    check(hides(JSON.stringify((await db.query('SELECT * FROM api_tokens')).rows)), 'API: Klartext eines Tokens in der Datenbank');
+    const mine = await editor.call('GET', '/api/auth/tokens');
+    const all = await admin.call('GET', '/api/admin/api-tokens');
+    // Das Sicherheitsprotokoll wird nach der Antwort geschrieben: kurz auf den letzten Eintrag warten
+    let log = await admin.call('GET', '/api/admin/audit?event=api_token_created');
+    for (let i = 0; i < 40 && !log.text.includes(reader.info.prefix); i++) {
+      await new Promise((ok) => setTimeout(ok, 50));
+      log = await admin.call('GET', '/api/admin/audit?event=api_token_created');
+    }
+    check(mine.text.includes(reader.info.prefix) && hides(mine.text) && !/hash/i.test(mine.text), 'API: eigene Liste zeigt Klartext oder Hash');
+    check(all.text.includes(reader.info.prefix) && hides(all.text) && !/hash/i.test(all.text), 'API: Liste der Administration zeigt Klartext oder Hash');
+    check(log.text.includes(reader.info.prefix), 'API: Anlegen fehlt im Sicherheitsprotokoll');
+    check(hides(log.text), 'API: Token steht im Klartext im Sicherheitsprotokoll');
+
+    // Ohne, falsches, abgelaufenes Token, Sitzung statt Token
+    check((await raw('GET', '/api/v1/boards')).status === 401, 'API: ohne Token offen');
+    for (const bad of ['x', `vbp_${'A'.repeat(43)}`, `${T.owner}x`, T.owner.slice(0, -1)]) check((await raw('GET', '/api/v1/boards', bad)).status === 401, 'API: falsches Token angenommen');
+    check((await owner.call('GET', '/api/v1/boards')).status === 401 && (await owner.call('POST', '/api/v1/boards', { name: 'x' })).status === 401, 'API: Sitzungs-Cookie gilt für /api/v1');
+    check((await raw('GET', '/api/v1/boards', T.owner)).status === 200, 'Gegenprobe: gültiges Token abgelehnt');
+    const expire = (sql) => db.query(`UPDATE api_tokens SET expires_at = now() ${sql} WHERE id = $1`, [tokens.owner.info.id]);
+    await expire(`- interval '1 second'`);
+    check((await raw('GET', board, T.owner)).status === 401, 'API: abgelaufenes Token angenommen');
+    await expire(`+ interval '1 day'`);
+    check((await raw('GET', board, T.owner)).status === 200, 'Gegenprobe: verlängertes Token abgelehnt');
+  } finally {
+    await db.end();
+  }
+
+  // Ein Token öffnet keine interne Route, auch nicht das der Administration
+  for (const r of list) {
+    if (PUBLIC.has(r.key) || r.pattern.startsWith('/api/v1')) continue;
+    const s = await raw(r.method, fill(r, ids), T.admin, r.method === 'GET' ? undefined : {}, { 'X-Vibeboard': '1' });
+    check(allowed(s.status), `API: Token gilt für interne Route ${r.key} → ${s.status}`);
+  }
+  check((await raw('GET', '/admin', T.admin)).status === 302 && (await raw('GET', '/scim/v2/Users', T.admin)).status === 404, 'API: Token gilt für Administrationsseite oder SCIM');
+
+  // Fremde: Das Board gibt es für sie nicht
+  for (const p of ['', '/elements', '/elements/note1', '/comments']) check((await raw('GET', board + p, T.stranger)).status === 404, `API: fremdes Token liest ${p || 'Board'}`);
+  check((await raw('PATCH', board, T.stranger, { name: 'x' })).status === 404 && (await raw('DELETE', `${board}/elements/note1`, T.stranger)).status === 404, 'API: fremdes Token ändert');
+  check(!(await raw('GET', '/api/v1/boards?limit=200', T.stranger)).text.includes(ids.id), 'API: fremdes Board in der Liste');
+
+  // Privates und Verborgenes: nichts in Listen, einzeln „nicht gefunden“
+  for (const name of ['viewer', 'commenter', 'editor']) {
+    for (const p of ['', '/elements?limit=200', '/comments?limit=200', ...['noteP', 'noteX', 'cardX', 'fileX'].map((id) => `/elements/${id}`)]) {
+      const s = await raw('GET', board + p, T[name]);
+      check(!leaks(s.text).length, `API: ${name} sieht Geheimes über ${p || 'Board'}`);
+      check(s.status === (/\/(noteP|noteX|cardX|fileX)$/.test(p) ? 404 : 200), `API: ${name} ${p || 'Board'} → ${s.status}`);
+    }
+  }
+  const own = await raw('GET', `${board}/elements?limit=200`, T.owner);
+  check(own.text.includes(SECRET.concealed) && own.text.includes(SECRET.priv), 'Gegenprobe: Besitzer sieht private und verborgene Inhalte nicht über die API');
+  check(!/"(priv|privName|modLock|fileId|assigneeId|uid|ownerId|hidden|ext)":/.test(own.text), 'API: interne Felder in der Ausgabe');
+
+  // Blättern liefert alles genau einmal
+  const seen = [];
+  for (let cursor = ''; cursor !== null && seen.length < 500;) {
+    const page = (await raw('GET', `${board}/elements?limit=3${cursor ? `&cursor=${cursor}` : ''}`, T.owner)).data;
+    seen.push(...page.items.map((e) => e.id));
+    cursor = page.nextCursor;
+  }
+  check(seen.length === own.data.items.length && new Set(seen).size === seen.length, 'API: Blättern lässt Elemente aus oder doppelt sie');
+  const cards = (await raw('GET', `${board}/elements?type=card&limit=200`, T.owner)).data.items;
+  check(cards.length && cards.every((e) => e.type === 'card'), 'API: Filter nach Typ');
+
+  // Schreiben: nur mit Umfang „write“ und Rolle Bearbeiten
+  const add = (t, body) => raw('POST', `${board}/elements`, t, body);
+  const shape = { type: 'frame', x: 0, y: 5000, width: 200, height: 100, title: 'über die API' };
+  check((await add(reader.token, shape)).code === 'insufficient_scope' && (await raw('PATCH', board, reader.token, { name: 'x' })).code === 'insufficient_scope', 'API: nur-lesendes Token schreibt');
+  check((await raw('POST', '/api/v1/boards', reader.token, { name: 'x' })).status === 403, 'API: nur-lesendes Token legt Board an');
+  for (const name of ['viewer', 'commenter']) {
+    check((await add(T[name], shape)).status === 403 && (await raw('PATCH', `${board}/elements/note1`, T[name], { x: 1 })).status === 403
+      && (await raw('DELETE', `${board}/elements/note1`, T[name])).status === 403 && (await raw('PATCH', board, T[name], { name: 'x' })).status === 403, `API: ${name} ändert`);
+  }
+  const made = await add(T.editor, shape);
+  check(made.status === 201 && made.data.author === 'editor' && made.data.title === shape.title, `API: Bearbeiten legt nichts an → ${made.status} ${made.text.slice(0, 120)}`);
+  const el = `${board}/elements/${made.data?.id}`;
+  check((await raw('PATCH', el, T.editor, { title: 'umbenannt', x: 10 })).data?.title === 'umbenannt', 'API: Ändern geht nicht');
+  const live = await owner.call('GET', `/api/boards/${ids.id}/events?client=api${Math.random().toString(36).slice(2, 14)}&transport=poll`);
+  check(live.text.includes('umbenannt'), 'API: Änderung kommt nicht auf dem Board an');
+  for (const body of [{ modLock: true }, { author: 'Jemand' }, { priv: null }, { id: 'x' }, { title: 5 }, { x: null }, {}]) check((await raw('PATCH', el, T.editor, body)).status === 400, `API: unzulässige Änderung angenommen: ${JSON.stringify(body)}`);
+  for (const body of [{ type: 'comment', x: 0, y: 0 }, { type: 'file', x: 0, y: 0 }, { ...shape, concealed: true }, { ...shape, id: 'selbst' }, { type: 'constructor', x: 0, y: 0 }]) check((await add(T.editor, body)).status === 400, `API: unzulässiges Element angenommen: ${JSON.stringify(body)}`);
+  check((await raw('PATCH', el, T.editor, { locked: true })).status === 200 && (await raw('PATCH', el, T.editor, { x: 5 })).code === 'locked' && (await raw('DELETE', el, T.editor)).code === 'locked', 'API: gesperrtes Element geändert');
+  check((await raw('PATCH', el, T.editor, { locked: false })).status === 200, 'API: Entsperren geht nicht');
+  // Fremdes Privates und Verborgenes ist auch beim Schreiben unbekannt, in verborgene Bereiche kommt nichts hinein
+  for (const id of ['noteP', 'noteX']) check((await raw('PATCH', `${board}/elements/${id}`, T.editor, { x: 1 })).status === 404 && (await raw('DELETE', `${board}/elements/${id}`, T.editor)).status === 404, `API: ${id} geändert`);
+  check((await add(T.editor, { ...shape, x: 3300, y: 200 })).code === 'concealed' && (await raw('PATCH', el, T.editor, { x: 3300, y: 200 })).code === 'concealed', 'API: Element in verborgenen Bereich gelegt');
+  check((await add(T.editor, { type: 'connector', from: { elementId: 'noteX' }, to: { x: 0, y: 0 } })).status === 400, 'API: Verbinder an verborgenes Element');
+  // Privater Modus läuft: Eine neue Notiz sehen andere nicht
+  const secret = await add(T.editor, { type: 'sticky', x: 0, y: 5200, text: 'nur für mich' });
+  check(secret.status === 201 && secret.data.private === true && !(await raw('GET', `${board}/elements?limit=200`, T.owner)).text.includes('nur für mich'), 'API: Notiz im privaten Modus nicht privat');
+  // Bearbeitungssperre der Moderation
+  const client = `apimod${Math.random().toString(36).slice(2, 12)}`;
+  await owner.json('GET', `/api/boards/${ids.id}/events?client=${client}&transport=poll`);
+  const moderate = (op) => owner.json('POST', `/api/boards/${ids.id}/ops`, { clientId: client, ops: [{ op: 'moderation', ...op }] });
+  await moderate({ active: true, editLock: true });
+  check((await raw('PATCH', el, T.editor, { x: 6 })).code === 'moderation_locked' && (await add(T.editor, shape)).code === 'moderation_locked' && (await raw('DELETE', el, T.editor)).code === 'moderation_locked'
+    && (await raw('PATCH', board, T.editor, { name: 'x' })).code === 'moderation_locked', 'API: Bearbeitungssperre der Moderation greift nicht');
+  check((await raw('PATCH', el, T.owner, { x: 6 })).status === 200, 'Gegenprobe: Besitzer während der Moderation gesperrt');
+  await moderate({ active: false });
+  await new Promise((r) => setTimeout(r, 500));
+  check((await raw('DELETE', el, T.editor)).data?.deleted?.length === 1 && (await raw('GET', el, T.editor)).status === 404, 'API: Löschen geht nicht');
+  // Diese Fassung löscht keine Boards und verwaltet keine Freigaben
+  check((await raw('DELETE', board, T.owner)).status === 405 && (await raw('PATCH', board, T.owner, { linkAccess: 'edit' })).status === 400, 'API: Board gelöscht oder Freigabe geändert');
+  const created = await raw('POST', '/api/v1/boards', T.owner, { name: 'Per API' });
+  check(created.status === 201 && created.data.role === 'owner' && (await raw('PATCH', `/api/v1/boards/${created.data.id}`, T.owner, { name: 'Neu' })).data?.name === 'Neu', 'API: Board anlegen oder umbenennen geht nicht');
+  check((await raw('GET', '/api/v1/boards', T.owner, undefined, { Origin: 'https://fremd.example' })).cors === null, 'API: CORS-Freigabe');
+
+  // Widerruf: selbst, durch die Administration, nie fremde Tokens
+  check((await stranger.call('DELETE', `/api/auth/tokens/${reader.info.id}`)).status === 404 && (await editor.call('DELETE', `/api/admin/api-tokens/${tokens.owner.info.id}`)).status === 403, 'API: fremdes Token widerrufen');
+  check((await raw('GET', board, reader.token)).status === 200, 'Gegenprobe: Token nach fremdem Widerruf ungültig');
+  await editor.json('DELETE', `/api/auth/tokens/${reader.info.id}`);
+  await admin.json('DELETE', `/api/admin/api-tokens/${tokens.commenter.info.id}`);
+  check((await raw('GET', board, reader.token)).status === 401 && (await raw('GET', board, T.commenter)).status === 401, 'API: widerrufenes Token gilt weiter');
+
+  // Kennwort, Sitzungen, Sperre des Kontos
+  const other = 'Andere-Laterne-4711';
+  const { id: uid } = await admin.json('POST', '/api/admin/users', { name: 'apiperson', email: 'apiperson@example.org', password: PASSWORD, role: 'user' });
+  const person = await login(new Person('apiperson'), 'apiperson@example.org');
+  const works = async (t) => (await raw('GET', '/api/v1/boards', t)).status === 200;
+  const first = (await token(person)).token;
+  await person.json('POST', '/api/auth/sessions/revoke-others');
+  check(await works(first), 'API: „Andere Geräte abmelden“ widerruft Tokens');
+  await person.json('POST', '/api/auth/password', { current: PASSWORD, password: other });
+  check(!(await works(first)), 'API: Token gilt nach Kennwortänderung weiter');
+  const second = (await token(person, { password: other })).token;
+  await admin.json('POST', `/api/admin/users/${uid}/revoke-sessions`);
+  check(!(await works(second)), 'API: Token gilt weiter, nachdem die Administration alle Sitzungen beendet hat');
+  await person.json('POST', '/api/auth/login', { login: 'apiperson@example.org', password: other });
+  const third = (await token(person, { password: other })).token;
+  check(await works(third), 'Gegenprobe: neues Token abgelehnt');
+  await admin.json('PATCH', `/api/admin/users/${uid}`, { status: 'disabled' });
+  check(!(await works(third)), 'API: Token eines gesperrten Kontos gilt');
+  await admin.json('PATCH', `/api/admin/users/${uid}`, { status: 'active' });
+  check(!(await works(third)), 'API: Token lebt mit dem Entsperren des Kontos wieder auf');
+  await admin.json('DELETE', `/api/admin/users/${uid}`);
+
+  // Drosselung je Token
+  let last = null;
+  for (let i = 0; i < 130 && last?.status !== 429; i++) last = await raw('GET', '/api/v1/boards?limit=1', T.viewer);
+  check(last.status === 429 && Number(last.retry) >= 1 && last.code === 'rate_limited', `API: keine Drosselung → ${last.status}`);
+  check((await raw('GET', board, T.owner)).status === 200, 'API: Drosselung trifft auch andere Tokens');
+  // Auch abgelehnte Schreibversuche eines nur lesenden Tokens zählen
+  const idle = (await token(viewer, { scope: 'read' })).token;
+  let refused = null;
+  for (let i = 0; i < 130 && refused?.status !== 429; i++) refused = await raw('POST', '/api/v1/boards', idle, { name: 'x' });
+  check(refused.status === 429, `API: Schreibversuche mit nur lesendem Token sind nicht gedrosselt → ${refused.status}`);
+
+  // Abschalten wirkt sofort. Danach wieder an, damit der Durchlauf aller Routen auf die echte Anmeldung trifft
+  await admin.json('PUT', '/api/admin/settings', { api: { enabled: false } });
+  check((await raw('GET', board, T.owner)).status === 403 && (await raw('PATCH', board, T.owner, { name: 'x' })).status === 403, 'API: Tokens gelten nach dem Abschalten');
+  await admin.json('PUT', '/api/admin/settings', { api: { enabled: true } });
+  check((await anon.call('GET', board)).status === 401, 'API: ohne Anmeldung offen');
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -533,6 +862,9 @@ async function main() {
     await operations(people, ids);
     await contributions(people, ids);
     await accessRequests(people, ids);
+    await chat(people, ids);
+    await hands(people, ids);
+    await publicApi(people, ids, list);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');

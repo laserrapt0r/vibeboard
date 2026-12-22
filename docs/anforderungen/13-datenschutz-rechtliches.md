@@ -29,6 +29,8 @@
   - Sicherheitsprotokoll: 12 Monate. Abgelaufene Sitzungen und Einmal-Links: werden stündlich gelöscht.
   - Nie bestätigte Registrierungen: 14 Tage.
   - Sicherungen vor Upgrades: die letzten 10 (einstellbar).
+  - Geändert in 4.21.0: Nachrichten im Board-Chat bleiben, bis sie oder das Board endgültig gelöscht werden; die Vorlage der Datenschutzerklärung beschreibt Chat und Handzeichen.
+  - Geändert in 4.21.0: Zugriffstokens: mit dem Widerruf, sonst 30 Tage nach Ablauf.
 
 ### REQ-LEGAL-004 Rechte Dritter
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt

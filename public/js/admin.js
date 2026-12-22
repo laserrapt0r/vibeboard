@@ -8,6 +8,7 @@ import { accountMenuItems, openSecurityDialog } from './account.js';
 import { renderMarkdown } from './markdown.js';
 import { IMPRINT_TEMPLATE, PRIVACY_TEMPLATE } from './legal-templates.js';
 import { legalFooter } from './footer.js';
+import { adminApiSection } from './api-tokens-ui.js';
 
 const main = document.getElementById('admin-main');
 const nav = document.getElementById('admin-nav');
@@ -674,6 +675,7 @@ async function collab() {
   const c = all.collab;
   const err = errorBox();
   const mentionEmails = h('input', { type: 'checkbox', checked: c.mentionEmails });
+  const chat = h('input', { type: 'checkbox', checked: c.chat });
   const guestLinks = h('input', { type: 'checkbox', checked: c.guestLinks });
   const guestMaxDays = h('input', { type: 'number', min: 1, max: 365, value: c.guestMaxDays });
   const guestContributions = h('input', { type: 'checkbox', checked: c.guestContributions });
@@ -694,7 +696,7 @@ async function collab() {
     if (c.guestLinks && guestLinks.checked && c.guestContributions && !guestContributions.checked && !(await confirmDialog(T('Stufe „Beiträge“ abschalten'), T('Alle Gastlinks mit dieser Stufe werden gesperrt und ihre Gäste sofort abgemeldet. Ihre Notizen bleiben auf den Boards.'), T('Abschalten'), true))) return;
     try {
       await api('/api/admin/settings', { method: 'PUT', body: { collab: {
-        mentionEmails: mentionEmails.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
+        mentionEmails: mentionEmails.checked, chat: chat.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value),
         teamCreation: teamCreation.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), trashDays: Number(trashDays.value),
@@ -709,6 +711,9 @@ async function collab() {
   h('fieldset', {}, h('legend', {}, T('Benachrichtigungen')),
     h('label', { class: 'check' }, mentionEmails, T('E-Mails bei @Erwähnungen, Antworten und zugewiesenen Kommentaren verschicken')),
     h('p', { class: 'muted small' }, T('In der Glocke erscheinen Benachrichtigungen immer. E-Mails gehen nur an Personen, die gerade nicht im Board sind – höchstens eine je Board alle zehn Minuten. Jede Person kann sie im Profil abschalten. Voraussetzung ist ein eingerichteter Mailserver.'))),
+  h('fieldset', {}, h('legend', {}, T('Board-Chat')),
+    h('label', { class: 'check' }, chat, T('Dauerhaften Chat auf allen Boards anbieten')),
+    h('p', { class: 'muted small' }, T('Lesen kann, wer das Board sieht, schreiben, wer kommentieren darf, auch Gäste. Beim Abschalten bleiben vorhandene Nachrichten gespeichert und erscheinen nach dem Einschalten wieder. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   h('fieldset', {}, h('legend', {}, T('Gastzugang per Link')),
     h('label', { class: 'check' }, guestLinks, T('Besitzer dürfen Gastlinks erstellen (Zugang ohne Konto)')),
     h('label', {}, T('Längste Gültigkeit eines Gastlinks (Tage)'), guestMaxDays),
@@ -744,6 +749,7 @@ async function collab() {
 
 async function integrations() {
   const { connections } = await api('/api/admin/trackers');
+  const apiSection = await adminApiSection(integrations);
   const list = h('div', { class: 'form' });
   const test = async (c, out) => {
     out.textContent = T('Wird geprüft …');
@@ -788,7 +794,7 @@ async function integrations() {
     h('p', { class: 'muted small' }, T('Alle, die ein Board bearbeiten dürfen, können über diese Verbindung Tickets lesen und ändern. Gib dem Token daher nur Zugriff auf die nötigen Projekte.')),
     err.el,
     h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
-  section(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')), form);
+  section(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')), form, ...apiSection);
 }
 
 /* ---------------- Design und zentrale Vorlagen ---------------- */

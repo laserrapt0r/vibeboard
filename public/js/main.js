@@ -4,6 +4,8 @@ import { api, h } from './util.js';
 import { app, ensureThumb } from './core.js';
 import { initUI } from './ui.js';
 import { initCollab } from './collab.js';
+import './hands.js';
+import './chat.js';
 import { accessRequestForm } from './share.js';
 import './teamwork.js';
 import './planning.js';
@@ -21,6 +23,7 @@ import './board-tools.js';
 import './card-views.js';
 import './tracker-ui.js';
 import './board-extras.js';
+import './links.js';
 
 // Ladeanzeige ausblenden, sobald der Stand des Boards da ist
 export function hideLoader() {

@@ -278,3 +278,29 @@
   - PNG, SVG, PDF und Vorschaubilder zeigen die Drehung. Der PowerPoint-Export setzt bei bearbeitbaren Notizen, Texten, Formen
     und Bildern das Attribut `rot` (60000stel Grad), was als Bild kommt, ist schon gedreht gezeichnet.
   - Text eines gedrehten Textelements wächst in seiner eigenen Richtung; die obere Kante bleibt stehen.
+
+### REQ-EDIT-027 Ebenen schrittweise ändern
+- **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Auswahl lässt sich Schritt für Schritt vor oder hinter die Elemente legen, die sie berührt.
+- **Akzeptanzkriterien:**
+  - Kontextmenü „Eine Ebene nach vorn“ und „Eine Ebene nach hinten“, dazu Bild↑ und Bild↓ bei gewählten Elementen. Strg+] / [,
+    Strg+Bild↑ / Bild↓ und Strg+Umschalt+↑ / ↓ legen weiterhin ganz nach vorn und hinten.
+  - Steht der Fokus in einem Eingabefeld oder in einem Bereich mit eigenem Bildlauf (Chatverlauf, Listen in Panels und Menüs),
+    bleiben Bild↑ und Bild↓ dort und blättern. In der Präsentation wechseln sie die Folie.
+  - Ein Schritt überspringt alles, was die Auswahl nicht berührt; Linien zählen mit ihrem Verlauf, nicht mit ihrer Hülle.
+    Berührt sie in dieser Richtung nichts, sagt das eine Meldung.
+  - Mehrere gewählte Elemente behalten ihre Reihenfolge untereinander. Gesperrte Elemente bleiben, wo sie sind.
+  - Geändert wird nur `z` der gewählten Elemente, als ein Schritt, der sich rückgängig machen lässt. Frames, Themengruppen und
+    Inhalte bleiben in ihren Schichten; eine Vorlagenfläche, die vor einen Inhalt gelegt wird, zählt danach als Inhalt.
+
+### REQ-EDIT-028 Eigene Farben und Pipette
+- **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Häufig gebrauchte Farben lassen sich merken, Farben vom Bildschirm aufnehmen.
+- **Akzeptanzkriterien:**
+  - Jede Farbauswahl eines Elements zeigt unter der Palette „Eigene Farben“, sobald es welche gibt. „Merken“ legt die gewählte
+    Farbe dort ab, jede nur einmal und höchstens 30. „Entfernen …“ schaltet um: Ein Klick auf eine eigene Farbe entfernt sie dann.
+  - Notiz, Stift und Marker bieten die eigenen Farben auch für neue Elemente an.
+  - Gespeichert wird in diesem Browser für alle Boards, wie die übrigen persönlichen Einstellungen der Bedienung, auch für Gäste.
+    Der Server erfährt nichts davon.
+  - Der Knopf „Farbe vom Bildschirm aufnehmen“ erscheint nur, wenn der Browser die Schnittstelle EyeDropper anbietet (derzeit
+    Chromium über eine sichere Verbindung). Abbrechen mit Esc ändert nichts.

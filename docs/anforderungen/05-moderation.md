@@ -120,3 +120,18 @@
   - Die Präsentation endet für alle, wenn sie beendet wird oder die präsentierende Person geht. Kurze Aussetzer bis 6 Sekunden und ein Neustart des Servers beenden sie nicht; bleibt das Lebenszeichen 90 Sekunden aus, endet sie. Besitzer, Moderierende und, wenn niemand davon da ist, Bearbeitende können sie über „Für alle beenden“ beenden; die präsentierende Person behält dann ihre Folien für sich.
   - Bricht die eigene Verbindung ab, verlässt das Publikum die reduzierte Ansicht nach 8 Sekunden. Beim Wiederverbinden nimmt die Sitzung es wieder mit, falls die Präsentation noch läuft.
   - Geändert in 4.16.0: Die Leiste des Publikums wird nur bei einer Änderung neu aufgebaut, ein Klick auf „Selbst umsehen“ geht beim Warten nicht verloren.
+  - Geändert in 4.21.0: Das Publikum kann in seiner Leiste die Hand heben, die präsentierende Person sieht die Reihenfolge ([REQ-COLLAB-022](04-zusammenarbeit.md)).
+
+### REQ-MOD-013 Folie ausblenden
+- **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Ein Frame bleibt auf dem Board, die Präsentation überspringt ihn.
+- **Akzeptanzkriterien:**
+  - „Folie ausblenden“ und „Folie einblenden“ stehen im Kontextmenü von Frames (auch für mehrere) und als Auge im Panel „Frames“.
+    Nötig ist das Bearbeitungsrecht; die Moderationssperre eines Frames gilt auch hier, eine einfache Sperre nicht (wie beim Umordnen).
+  - Die Präsentation, allein oder für alle, zeigt und zählt nur die übrigen Folien. „Ab hier präsentieren“ auf einer
+    ausgeblendeten beginnt mit der nächsten sichtbaren. Sind alle ausgeblendet, sagt das eine Meldung.
+  - Bearbeitende sehen neben dem Frame-Titel ein durchgestrichenes Auge, im Panel „ausgeblendet“. In Exporten fehlt die Marke.
+  - PDF-Datei und Druck lassen ausgeblendete Folien aus und nennen ihre Zahl. PowerPoint erhält sie als ausgeblendete Folien.
+    PNG, SVG und JSON zeigen das Board und enthalten sie unverändert.
+  - Gespeichert wird `slideOff: true` nur an Frames, die keine Themengruppen sind; Server und Darstellung verwerfen alles andere.
+  - Das ist kein Schutz des Inhalts: Wer das Board öffnen darf, sieht den Frame dort. Zum Verbergen dienen verborgene Bereiche (REQ-MOD-010).

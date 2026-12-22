@@ -37,7 +37,9 @@ const router = new Router();
 require('./lib/routes/auth').register(router);
 require('./lib/routes/sso').register(router);
 const scim = require('./lib/routes/scim');
+const apiV1 = require('./lib/routes/api-v1');
 require('./lib/routes/boards').register(router);
+require('./lib/routes/api-tokens').register(router);
 require('./lib/routes/collab').register(router);
 require('./lib/routes/files').register(router);
 require('./lib/routes/admin').register(router);
@@ -160,6 +162,9 @@ async function handle(req, res, reqId) {
     pathname = url.pathname.replace(/^(\/g\/|\/api\/guest\/)(?!join$)[^/]+/, '$1***');
     // SCIM kommt vom Identitätsanbieter und hat ein eigenes Token
     if (url.pathname.startsWith('/scim/v2')) return await scim.handle(req, res, url);
+    // Öffentliche API: eigener Router, Anmeldung nur mit Zugriffstoken. Cookies liest sie nicht, darum braucht sie keinen CSRF-Header:
+    // Eine fremde Seite kann den Browser zwar anfragen lassen, aber kein Token mitschicken.
+    if (url.pathname === '/api/v1' || url.pathname.startsWith('/api/v1/')) return await apiV1.handle(req, res, url);
     if (url.pathname.startsWith('/api/') || url.pathname === '/healthz') {
       // Die Antwort des SAML-Dienstes ist ein Formular einer fremden Seite und durch ihre Signatur geschützt
       if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers[CSRF_HEADER] !== '1' && url.pathname !== '/api/auth/saml/acs') {
