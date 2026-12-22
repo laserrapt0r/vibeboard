@@ -4,7 +4,7 @@ import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
 import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
-  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY } from './render.js';
+  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -29,7 +29,7 @@ import { holdContextMenu, dropGesture,
   arrangeGrid, clusterByColor, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
   saveSettings, toWorld, scheduleRender, autoHeight, animateView, lastPointer, frameChildren,
   matchSize, packSel, snapSelToGrid, copySize, pasteSize, hasCopiedSize, setGeometry, gridSize,
-  tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, stepText, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
+  tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
   rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, canHideSlide, setSlideOff,
@@ -374,7 +374,7 @@ function applySel(patch, filter) {
       // Gesperrtes bleibt, auch wenn es mit freien Elementen ausgewählt ist
       if (isLocked(el)) continue;
       const p = typeof patch === 'function' ? patch(el) : patch;
-      if (p) setEl(autoHeight({ ...el, ...p }));
+      if (p) restyle(el, p);
     }
   });
   if (app.editing) layoutEditor();
@@ -432,9 +432,9 @@ const openOpacity = (anchor) => {
 
 const opacityBtn = () => actBtn('opacity', T('Deckkraft'), (e) => openOpacity(e.currentTarget));
 
-function colorBtn(color, title, palette, onPick, { ring = false, extra = null } = {}) {
+function colorBtn(color, title, palette, onPick, { ring = false, mark = false, extra = null } = {}) {
   const b = h('button', { class: 'ctx-btn color-btn', title });
-  b.append(h('span', { class: 'color-dot' + (ring ? ' ring' : '') + (color === 'transparent' ? ' transparent' : ''), style: ring ? { borderColor: color } : { background: color === 'transparent' ? '' : color } }));
+  b.append(h('span', { class: 'color-dot' + (ring ? ' ring' : '') + (mark ? ' mark' : '') + (color === 'transparent' ? ' transparent' : ''), style: ring ? { borderColor: color } : { background: color === 'transparent' ? '' : color } }));
   b.onclick = () => {
     popover(b, colorPanel(color, title, palette, onPick, extra), { placement: 'top' });
   };
@@ -474,7 +474,7 @@ function styleControls(sel) {
   const dashes = [[false, T('──── Durchgezogen')], [true, T('- - - Gestrichelt')], ['dotted', T('····· Gepunktet')]];
   if (only === 'sticky') {
     color.push(colorBtn(f.fill, T('Farbe'), STICKY_COLORS, (c) => applySel({ fill: c }), { extra: opacityRow }));
-    text.push(colorBtn(f.textColor || contrastText(f.fill), T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ textColor: c }), { ring: false }));
+    text.push(textColorBtn(f, 'textColor', contrastText(f.fill)));
     text.push(selectBtn(f.fontSize ?? 'auto', [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
   } else if (only === 'shape' && sel.every((e) => isIconKey(e.shape))) {
@@ -484,7 +484,7 @@ function styleControls(sel) {
     if (!modes.has('color')) color.push(colorBtn(f.stroke === 'none' ? '#1a1a1a' : f.stroke, modes.has('fill') && modes.size === 1 ? T('Symbolfarbe') : T('Linienfarbe'), PALETTE.slice(1), (c) => applySel({ stroke: c })));
     if (!modes.has('color') && !modes.has('fill')) color.push(selectBtn(f.strokeWidth ?? 2, ICON_STROKE, T('Linienstärke'), (v) => applySel({ strokeWidth: v }), 60));
     color.push(opacityBtn());
-    text.push(colorBtn(f.textColor || '#1a1a1a', T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ textColor: c }), { ring: false }));
+    text.push(textColorBtn(f, 'textColor'));
     text.push(selectBtn(f.fontSize ?? 14, [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'center'));
   } else if (only === 'shape') {
@@ -493,13 +493,13 @@ function styleControls(sel) {
     color.push(selectBtn(f.strokeWidth ?? 2, STROKE_W, T('Rahmenstärke'), (v) => applySel({ strokeWidth: v, stroke: v && f.stroke === 'none' ? '#1a1a1a' : f.stroke }), 60));
     color.push(selectBtn(f.dash || false, dashes, T('Linienstil'), (v) => applySel({ dash: v }), 46));
     color.push(opacityBtn());
-    text.push(colorBtn(f.textColor || '#1a1a1a', T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ textColor: c }), { ring: false }));
+    text.push(textColorBtn(f, 'textColor'));
     text.push(selectBtn(f.fontSize ?? 18, [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
   } else if (only === 'text') {
     color.push(colorBtn(f.fill || 'transparent', T('Hintergrund'), PALETTE, (c) => applySel({ fill: c }), { extra: opacityRow }));
     text.push(selectBtn(f.fontSize ?? 24, FONT_SIZES, T('Schriftgröße'), (v) => applySel({ fontSize: v })));
-    text.push(colorBtn(f.color || '#1a1a1a', T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ color: c })));
+    text.push(textColorBtn(f, 'color'));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'left'));
   } else if (only === 'connector') {
     color.push(colorBtn(f.stroke, T('Linienfarbe'), PALETTE.slice(1), (c) => applySel({ stroke: c })));
@@ -902,14 +902,24 @@ async function packWithGap() {
   packSel(b.w >= b.h ? 'h' : 'v', gap);
 }
 
+// Sind beim Schreiben Wörter markiert, gelten Schnitt, Farbe und Textmarker nur für sie, sonst für den ganzen Text
 function textStyleBtns(f) {
+  const words = wordStyle();
+  const now = words || f;
+  const btn = (prop, short, title) => toggleBtn(prop, now[prop], title, () => formatWords({ [short]: !now[prop] }) || applySel({ [prop]: !f[prop] }));
+  const marked = words ? words.mark : f.runs?.length === 1 && f.runs[0].h && f.runs[0].e - f.runs[0].s === String(f.text || '').length ? f.runs[0].h : undefined;
   return [
-    toggleBtn('bold', f.bold, T('Fett'), () => applySel({ bold: !f.bold })),
-    toggleBtn('italic', f.italic, T('Kursiv'), () => applySel({ italic: !f.italic })),
-    toggleBtn('underline', f.underline, T('Unterstrichen'), () => applySel({ underline: !f.underline })),
-    toggleBtn('strike', f.strike, T('Durchgestrichen'), () => applySel({ strike: !f.strike })),
+    btn('bold', 'b', T('Fett')), btn('italic', 'i', T('Kursiv')), btn('underline', 'u', T('Unterstrichen')), btn('strike', 'x', T('Durchgestrichen')),
+    ...(f.type === 'shape' && sectionedText(f.shape) ? [] : [colorBtn(marked || 'transparent', T('Textmarker'), MARKERS, (c) => {
+      const color = c === 'transparent' ? null : c;
+      return formatWords({ h: color }) || markWhole(color);
+    }, { mark: true })]),
   ];
 }
+
+const MARKERS = ['transparent', '#ffec99', '#b2f2bb', '#a5d8ff', '#fcc2d7', '#ffd8a8', '#d0bfff', '#dee2e6'];
+
+const textColorBtn = (f, key, auto = '#1a1a1a') => colorBtn(wordStyle()?.color || f[key] || auto, T('Textfarbe'), PALETTE.slice(1), (c) => formatWords({ c }) || applySel({ [key]: c }));
 
 function valignBtn(cur) {
   return selectBtn(cur, [['top', T('⯅ Oben')], ['middle', T('≡ Mitte')], ['bottom', T('⯆ Unten')]], T('Ausrichtung senkrecht'), (v) => applySel({ valign: v }), 70);
@@ -936,7 +946,7 @@ function positionCtx() {
   let y = sr.top + p1.y - ch - 40;
   if (app.editing) {
     // Der Editor kann höher sein als das Element. Passt die Leiste nirgends daneben, liegt sie am Rand gegenüber dem Text.
-    const ed = $('#editor').getBoundingClientRect();
+    const ed = currentEditor().getBoundingClientRect();
     const top = Math.min(sr.top + p1.y, ed.top), bottom = Math.max(sr.top + p2.y, ed.bottom);
     y = top - ch - 12;
     if (y < 64) y = bottom + 12;
@@ -953,6 +963,7 @@ function positionCtx() {
 }
 
 app.on('selection', buildCtx);
+app.on('wordstyle', buildCtx);
 app.on('tool', buildCtx);
 app.on('overlay', positionCtx);
 app.on('dragging', (d) => {

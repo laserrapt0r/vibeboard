@@ -131,7 +131,7 @@ export class Sync {
     if (['hello', 'ops', 'tsync'].includes(msg.type) && msg.seq > this.streamSeq) this.streamSeq = msg.seq;
     if (msg.type === 'tsync') {
       const target = this.texts.onSync(msg);
-      if (target) this.emit('textchange', { target, text: msg.gone ? undefined : msg.text });
+      if (target) this.emit('textchange', { target, text: msg.gone ? undefined : msg.text, runs: msg.runs });
       return;
     }
     if (msg.type === 'hello') {

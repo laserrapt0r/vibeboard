@@ -289,7 +289,7 @@ body.board-page { overflow: hidden; position: fixed; inset: 0; overscroll-behavi
 #stage.voting #world .el-image, #stage.voting #world .el-text, #stage.voting #world .el-emoji { cursor: pointer; }
 #stage.voting #world .el-sticky:hover, #stage.voting #world .el-shape:hover, #stage.voting #world .el-card:hover { filter: brightness(0.95); }
 
-#editor, #text-mirror {
+#editor, #rich-editor, #text-mirror {
   position: absolute; display: none; border: 0; outline: none; resize: none; overflow: hidden; margin: 0;
   padding: 0; background: transparent; font-family: var(--font); white-space: pre-wrap; overflow-wrap: break-word;
   caret-color: var(--accent); z-index: 5; user-select: text; -webkit-user-select: text;
@@ -426,6 +426,7 @@ body.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
 .ctx-btn .caret svg { width: 12px; height: 12px; opacity: 0.6; }
 .ctx-sep { width: 1px; height: 22px; background: var(--border); margin: 0 3px; }
 .color-dot { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.18); display: block; }
+.color-dot.mark { border-radius: 4px; width: 22px; }
 .color-dot.ring { background: transparent !important; border-width: 4px; }
 
 /* Unten */

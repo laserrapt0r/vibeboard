@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.23.0] – 2026-12-22
+
+### Hinzugefügt
+- **Einzelne Wörter formatieren:** In Notizen, Texten und Formen lassen sich markierte Wörter fett, kursiv, unterstrichen, durchgestrichen oder farbig setzen, über die Leiste oder mit Strg+B, Strg+I und Strg+U. Ohne Markierung gilt die Formatierung wie bisher für den ganzen Text. Geräte, die nur per Finger bedient werden, zeigen formatierte Wörter an und behalten sie beim Schreiben.
+- **Textmarker:** Hintergrundfarbe für einzelne Wörter oder den ganzen Text.
+
+### Geändert
+- Wird ein ganzes Element fett, kursiv, unterstrichen, durchgestrichen oder in einer Schriftfarbe formatiert, gilt das auch für Wörter, die darin einzeln anders formatiert waren.
+
 ## [4.22.0] – 2026-12-22
 
 ### Hinzugefügt

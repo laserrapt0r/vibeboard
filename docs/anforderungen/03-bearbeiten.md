@@ -304,3 +304,21 @@
     Der Server erfährt nichts davon.
   - Der Knopf „Farbe vom Bildschirm aufnehmen“ erscheint nur, wenn der Browser die Schnittstelle EyeDropper anbietet (derzeit
     Chromium über eine sichere Verbindung). Abbrechen mit Esc ändert nichts.
+
+### REQ-EDIT-029 Einzelne Wörter formatieren
+- **Seit:** 4.23.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** In Notizen, Texten und Formen lassen sich einzelne Wörter anders formatieren als der übrige Text.
+- **Akzeptanzkriterien:**
+  - Sind beim Schreiben Wörter markiert, wirken Fett, Kursiv, Unterstrichen, Durchgestrichen, Textfarbe und Textmarker nur auf sie,
+    in der Leiste und mit Strg+B, Strg+I und Strg+U. Ohne Markierung gelten sie für den ganzen Text.
+  - Ein Wort lässt sich auch in fettem Text normal setzen. Wird danach das ganze Element formatiert, gilt das auch für dieses Wort.
+  - Beim Schreiben in einem formatierten Wort und direkt dahinter läuft die Formatierung weiter, direkt davor nicht. Wird ein Wort
+    ersetzt, auch über Suchen und Ersetzen, behält der neue Text das Aussehen des ersten ersetzten Zeichens.
+  - Schreiben und formatieren mehrere gleichzeitig denselben Text, bleibt die Formatierung an ihren Wörtern, und alle sehen dasselbe.
+    Rückgängig nimmt nur die eigene Änderung zurück.
+  - Der gespeicherte Text bleibt reiner Text; Suche, Text- und CSV-Export sind unverändert. Die Formatierung steht im Feld `runs`.
+    Der Server nimmt nur bekannte Angaben an und führt die Bereiche mit, wenn neuer Text ohne sie eintrifft.
+  - Texte ohne einzeln formatierte Wörter behalten Umbruch, Größe und Eingabefeld.
+  - Geräte, die nur per Finger bedient werden, zeigen die Formatierung und behalten sie beim Schreiben; einzelne Wörter
+    formatieren sie nicht.
+  - Ausgenommen sind Titel, Beschriftungen von Linien, Tabellenzellen, Codeblöcke und Klassenformen.

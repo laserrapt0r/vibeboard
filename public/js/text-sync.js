@@ -1,23 +1,33 @@
-// Gemeinsames Tippen im Browser. Keine Abhängigkeiten außer TextOps, damit scripts/test-text.js beliebige Abläufe prüfen kann.
+// Gemeinsames Tippen im Browser. Keine Abhängigkeiten außer TextOps und TextRuns, damit scripts/test-text.js beliebige Abläufe prüfen kann.
 //
 // Ein Text, an dem man gerade schreibt, hat eine Sitzung:
 //   server  zuletzt bekannter Text des Servers, seq dessen Nummer
 //   flying  gesendete, noch nicht bestätigte Schritte (immer höchstens ein Paket)
 //   buffer  Schritte, die danach getippt wurden
-// Angezeigt wird server + flying + buffer. Jede Änderung vom Server bringt den ganzen Text mit: Er ersetzt server. Darum
+//   fmt     Formatschritte für einzelne Wörter; sie gelten für den Text nach buffer (im Paket: nach dessen ops)
+// Angezeigt wird server + flying + buffer, dazu die Formatierung (runs). Jede Änderung vom Server bringt den ganzen Text mit: Er ersetzt server. Darum
 // kann ein Rechenfehler höchstens etwas an die falsche Stelle setzen, aber nie Browser dauerhaft auseinanderlaufen lassen.
 // Reihenfolge: Bestätigungen kommen über den Live-Stream, also garantiert hinter allem, was der Server davor verteilt hat.
 
 const Ops = () => globalThis.TextOps;
+const Runs = () => globalThis.TextRuns;
 const RETRY_MS = 4000;
 let counter = 0;
 const newId = () => `${Date.now().toString(36)}${(++counter).toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 export const textKey = (t) => (t.cell ? `${t.id}|c|${t.cell[0]},${t.cell[1]}` : `${t.id}|f|${t.field}`);
 
+// Formatierung an einer eigenen Kopie des Elements setzen; ohne Bereiche fehlt das Feld
+export function withRuns(el, field, runs) {
+  if (field !== 'text') return el;
+  if (runs.length) el.runs = runs;
+  else delete el.runs;
+  return el;
+}
+
 export class TextSession {
-  constructor(target, text, seq, send) {
-    Object.assign(this, { target, server: String(text ?? ''), seq, send, flying: null, buffer: [], attached: false, listener: null, asked: 0, fresh: false });
+  constructor(target, text, seq, send, runs = []) {
+    Object.assign(this, { target, server: String(text ?? ''), serverRuns: runs || [], seq, send, flying: null, buffer: [], fmt: [], attached: false, listener: null, asked: 0, fresh: false });
   }
 
   get value() {
@@ -25,8 +35,24 @@ export class TextSession {
     return T.apply(T.apply(this.server, this.flying ? this.flying.ops : []), this.buffer);
   }
 
+  /** Formatierung des angezeigten Textes */
+  get runs() {
+    const T = Ops(), R = Runs();
+    let text = this.server, runs = this.serverRuns;
+    for (const [ops, fmt] of [[this.flying?.ops || [], this.flying?.fmt || []], [this.buffer, this.fmt]]) {
+      runs = R.map(runs, ops, text);
+      text = T.apply(text, ops);
+      runs = R.format(runs, fmt, text.length);
+    }
+    return runs;
+  }
+
+  get open() {
+    return this.buffer.length > 0 || this.fmt.length > 0;
+  }
+
   get busy() {
-    return !!this.flying || this.buffer.length > 0 || !!this.asked;
+    return !!this.flying || this.open || !!this.asked;
   }
 
   /** Eigene Eingabe: Der Editor zeigt jetzt next. */
@@ -37,25 +63,33 @@ export class TextSession {
   }
 
   push(ops) {
+    this.fmt = Runs().mapFmt(this.fmt, ops, true);
     this.buffer.push(...ops);
     this.flush();
   }
 
+  /** Formatschritte für den angezeigten Text */
+  format(fmt) {
+    this.fmt.push(...fmt);
+    this.flush();
+  }
+
   flush(now = Date.now()) {
-    if (this.flying || this.asked || !this.buffer.length) return;
+    if (this.flying || this.asked || !this.open) return;
     const T = Ops();
     let ops = T.compact(this.buffer);
     // Lange offline quer durch den Text getippt: als ein Unterschied senden
     if (ops.length > T.MAX_STEPS / 2) ops = T.diff(this.server, this.value);
     this.buffer = [];
-    if (!ops.length) return;
-    this.flying = { ops, opId: newId(), at: now };
+    const fmt = this.fmt.splice(0, Runs().MAX_FMT);
+    if (!ops.length && !fmt.length) return;
+    this.flying = { ops, fmt, opId: newId(), at: now };
     this.post();
   }
 
   post() {
     const { id, field, cell } = this.target;
-    this.send({ op: 'ttext', id, ...(cell ? { cell } : { field }), ops: this.flying.ops, base: this.seq, opId: this.flying.opId });
+    this.send({ op: 'ttext', id, ...(cell ? { cell } : { field }), ops: this.flying.ops, ...(this.flying.fmt.length ? { fmt: this.flying.fmt } : {}), base: this.seq, opId: this.flying.opId });
   }
 
   // Bis die Antwort da ist, zählt nichts aus dem Live-Stream: Es könnte schon die eigene, unbestätigte Eingabe enthalten.
@@ -75,15 +109,31 @@ export class TextSession {
   }
 
   /** Neuer Stand vom Server. edit: seine Schritte; ohne sie (z. B. Rückgängig eines anderen) wird verglichen. */
-  remote(text, edit, seq) {
+  remote(text, edit, seq, runs) {
     if (this.asked || seq <= this.seq) return;
-    this.step(String(text ?? ''), edit, seq);
+    this.watchRuns(() => this.step(String(text ?? ''), edit, seq, runs));
   }
 
-  step(text, edit, seq) {
-    const T = Ops();
+  // Weicht die Formatierung am Ende von der zuletzt gemeldeten ab, erfährt es der Editor mit leeren Schritten
+  watchRuns(fn) {
+    this.toldRuns = this.runs;
+    fn();
+    if (this.listener && !Runs().equal(this.toldRuns, this.runs)) this.tell([], this.value);
+    this.toldRuns = null;
+  }
+
+  tell(ops, before) {
+    const runsBefore = this.toldRuns || [];
+    this.toldRuns = this.runs;
+    if (this.listener) this.listener(ops, before, runsBefore);
+  }
+
+  // runs: Formatierung zu text; fehlt sie, wandert die bekannte mit
+  step(text, edit, seq, runs) {
+    const T = Ops(), R = Runs();
     this.seq = seq;
     if (edit && this.flying && edit.opId === this.flying.opId) {
+      this.serverRuns = runs || R.map(this.serverRuns, edit.ops, this.server);
       this.server = text;
       this.flying = null;
       this.flush();
@@ -91,13 +141,21 @@ export class TextSession {
     }
     // Stimmt die Rechnung nicht mit dem Text überein (Server hat gekürzt), zählt der Vergleich
     const ops = edit && T.apply(this.server, edit.ops) === text ? edit.ops : T.diff(this.server, text);
-    if (!ops.length) return;
+    if (!ops.length) {
+      this.serverRuns = runs || this.serverRuns;
+      return;
+    }
     const before = this.value;
     let r = ops;
-    if (this.flying) [this.flying.ops, r] = T.transform(this.flying.ops, r);
+    if (this.flying) {
+      [this.flying.ops, r] = T.transform(this.flying.ops, r);
+      this.flying.fmt = R.mapFmt(this.flying.fmt, r);
+    }
     [this.buffer, r] = T.transform(this.buffer, r);
+    this.fmt = R.mapFmt(this.fmt, r);
+    this.serverRuns = runs || R.map(this.serverRuns, ops, this.server);
     this.server = text;
-    if (r.length && this.listener) this.listener(r, before);
+    if (r.length) this.tell(r, before);
   }
 
   // Kein Verlauf mehr vorhanden oder Abweichung: am vollständigen Text ausrichten
@@ -106,14 +164,21 @@ export class TextSession {
     // Die Bestätigung ging verloren, der Server hat die Eingabe aber: nicht noch einmal senden
     if (this.flying && msg.text !== this.server && T.apply(this.server, this.flying.ops) === msg.text) {
       this.server = msg.text;
-      this.flying = null;
+      // Ob auch die Formatierung ankam, ist offen: Sie noch einmal zu setzen ändert dann nichts
+      if (this.flying.fmt.length) this.flying.ops = [];
+      else this.flying = null;
     }
-    if (msg.text !== this.server) this.step(msg.text, null, Math.max(msg.seq, this.seq + 1));
+    if (msg.text !== this.server) this.step(msg.text, null, Math.max(msg.seq, this.seq + 1), msg.runs);
+    if (msg.runs) this.serverRuns = msg.runs;
     this.seq = Math.max(this.seq, msg.seq);
   }
 
   /** Antwort auf eine Nachfrage. refused: Der Server nimmt nichts an, die offenen Schritte sind verworfen. */
   sync(msg) {
+    this.watchRuns(() => this.syncNow(msg));
+  }
+
+  syncNow(msg) {
     const T = Ops();
     this.asked = 0;
     if (this.fresh && !msg.refused && typeof msg.text === 'string') {
@@ -131,10 +196,12 @@ export class TextSession {
       const before = this.value;
       this.flying = null;
       this.buffer = [];
+      this.fmt = [];
       this.seq = Math.max(this.seq, msg.seq);
       if (typeof msg.text === 'string') this.server = msg.text;
+      this.serverRuns = msg.runs || Runs().clean(this.serverRuns, this.server.length);
       const after = this.value;
-      if (after !== before && this.listener) this.listener(T.diff(before, after), before);
+      if (after !== before) this.tell(T.diff(before, after), before);
       return;
     }
     for (const e of msg.entries || []) {
@@ -159,7 +226,7 @@ export class TextSessions {
 
   /** Noch nicht gesendete Eingaben: gehen beim Verlassen der Seite verloren. */
   get unsent() {
-    return [...this.map.values()].some((s) => s.buffer.length > 0);
+    return [...this.map.values()].some((s) => s.open);
   }
 
   get busy() {
@@ -170,11 +237,11 @@ export class TextSessions {
     return [...this.map.values()].filter((s) => s.target.id === id);
   }
 
-  open(target, text) {
+  open(target, text, runs) {
     const key = textKey(target);
     let s = this.map.get(key);
     if (!s) {
-      s = new TextSession(target, text, this.seq(), this.send);
+      s = new TextSession(target, text, this.seq(), this.send, runs);
       this.map.set(key, s);
       s.requestSync(Date.now(), true);
     }
@@ -213,7 +280,10 @@ export class TextSessions {
 
   /** Rückgängig setzt den Text gerade als Ganzes: Ungesendetes aus beendeten Eingaben käme sonst danach wieder dazu. */
   dropBuffered(ids) {
-    for (const s of this.map.values()) if (!s.attached && ids.has(s.target.id)) s.buffer = [];
+    for (const s of this.map.values()) if (!s.attached && ids.has(s.target.id)) {
+      s.buffer = [];
+      s.fmt = [];
+    }
   }
 
   /** Sicht auf das Element, wie sie der Server kennt: Der getippte Text geht nur als Schritte zu ihm. */
@@ -225,7 +295,7 @@ export class TextSessions {
       const { field, cell } = s.target;
       if (cell) {
         if (out.cells?.[cell[0]]) out = { ...out, cells: out.cells.map((row, r) => (r === cell[0] ? row.map((x, c) => (c === cell[1] ? s.server : x)) : row)) };
-      } else out = { ...out, [field]: s.server };
+      } else out = withRuns({ ...out, [field]: s.server }, field, s.serverRuns);
     }
     return out;
   }
@@ -249,7 +319,7 @@ export class TextSessions {
       }
       if (op.op === 'upsert') {
         if (op.el.hidden) continue;
-        s.remote(cell ? op.el.cells?.[cell[0]]?.[cell[1]] : op.el[field], edit, seq);
+        s.remote(cell ? op.el.cells?.[cell[0]]?.[cell[1]] : op.el[field], edit, seq, !cell && field === 'text' ? op.el.runs || [] : undefined);
       } else if (op.op === 'tpatch' && cell) {
         const hit = (op.cells || []).find((c) => c[0] === cell[0] && c[1] === cell[1]);
         if (hit) s.remote(hit[2], edit, seq);
@@ -271,6 +341,7 @@ export class TextSessions {
   abandon() {
     for (const s of this.map.values()) {
       s.flying = null;
+      s.fmt = [];
       s.buffer = [];
       s.asked = 0;
     }
@@ -293,7 +364,10 @@ export class TextSessions {
         if (out.cells?.[cell[0]] && out.cells[cell[0]][cell[1]] !== v) {
           out = { ...out, cells: out.cells.map((row, r) => (r === cell[0] ? row.map((x, c) => (c === cell[1] ? v : x)) : row)) };
         }
-      } else if ((out[field] ?? '') !== v) out = { ...out, [field]: v };
+      } else {
+        if ((out[field] ?? '') !== v) out = { ...out, [field]: v };
+        if (field === 'text' && !Runs().equal(out.runs, s.runs)) out = withRuns({ ...out }, field, s.runs);
+      }
     }
     return out;
   }
