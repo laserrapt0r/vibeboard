@@ -28,7 +28,8 @@ const clickText = (p, sel, text) => p.evaluate((sel, text) => {
   el.click();
 }, sel, text);
 // Board öffnen und warten, bis der Stand geladen ist
-const loaded = (p) => p.waitForFunction(async () => (await import('/js/core.js')).app.loaded === true, { timeout: 15000 });
+// Lädt die Seite gerade neu, scheitert der Import: weiter warten statt abbrechen
+const loaded = (p) => p.waitForFunction(() => import('/js/core.js').then((m) => m.app.loaded === true, () => false), { timeout: 15000 });
 const openBoard = async (p, url) => {
   await p.goto(url, { waitUntil: 'load' });
   await loaded(p);
@@ -36,7 +37,7 @@ const openBoard = async (p, url) => {
 const waitText = (p, text, timeout = 10000) => p.waitForFunction((t) => document.body.innerText.includes(t), { timeout }, text);
 const text = (p) => p.evaluate(() => document.body.innerText);
 const app = (p, key) => p.evaluate(async (key) => (await import('/js/core.js')).app[key], key);
-const waitApp = (p, key, value) => p.waitForFunction(async (key, value) => (await import('/js/core.js')).app[key] === value, { timeout: 10000 }, key, value);
+const waitApp = (p, key, value) => p.waitForFunction((key, value) => import('/js/core.js').then((m) => m.app[key] === value, () => false), { timeout: 10000 }, key, value);
 // Füllt das Feld im obersten Dialog aus und bestätigt
 const answer = async (p, value) => {
   await p.waitForFunction(() => document.querySelectorAll('.modal-back').length === 2, { timeout: 8000 });

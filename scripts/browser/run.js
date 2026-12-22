@@ -81,6 +81,9 @@ try {
     if (!good) {
       failed++;
       bad.slice(0, 10).forEach((l) => console.log(`     ${l.slice(0, 300)}`));
+      // Abbruch mitten im Test: Grund und Stelle stehen am Ende der Ausgabe
+      const stop = lines.findIndex((l) => l.startsWith('ABBRUCH'));
+      if (stop >= 0) console.log(lines.slice(stop, stop + 12).map((l) => `     ${l.slice(0, 300)}`).join('\n'));
       if (r.stderr) console.log(String(r.stderr).split('\n').slice(0, 12).join('\n'));
     }
   }
