@@ -18,7 +18,7 @@
       <span>vibeboard</span>
     </a>
     <div class="spacer"></div>
-    <input id="dash-search" type="search" placeholder="Boards durchsuchen …" aria-label="Boards durchsuchen">
+    <input id="dash-search" type="search" maxlength="100" placeholder="Boards und Inhalte durchsuchen …" aria-label="Boards und ihre Inhalte durchsuchen">
     <span id="dash-bell"></span>
     <a id="dash-admin" class="icon-btn hidden" href="/admin" title="Administration"></a>
     <button id="dash-dark" class="icon-btn" title="Dunkles Design"></button>
@@ -81,6 +81,13 @@
         <div id="dash-folderbar" class="dash-folderbar hidden"></div>
         <div id="dash-tagbar" class="dash-folderbar dash-tagbar hidden" role="group" aria-label="Nach Schlagwörtern filtern"></div>
         <div id="dash-boards" class="dash-boards"></div>
+        <div id="dash-hits" class="dash-hits hidden">
+          <div class="dash-section-head">
+            <h2>In Board-Inhalten</h2>
+            <span id="dash-hits-state" class="muted" role="status"></span>
+          </div>
+          <div id="dash-hits-list"></div>
+        </div>
       </section>
     </div>
   </main>

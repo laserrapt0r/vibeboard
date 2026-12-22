@@ -740,7 +740,7 @@ async function collab() {
     h('label', {}, T('Größte Datei (MB)'), fileMax),
     h('p', { class: 'muted small' }, T('Der Dateityp wird am Inhalt erkannt, jede Datei auf Schadsoftware geprüft und immer als Download ausgeliefert. Nicht mehr verwendete Dateien werden nach sieben Tagen entfernt.'))),
   h('fieldset', {}, h('legend', {}, T('Papierkorb')),
-    h('label', {}, T('Gelöschte Boards aufbewahren (Tage)'), trashDays),
+    h('label', {}, T('Gelöschte Boards und Elemente aufbewahren (Tage)'), trashDays),
     h('p', { class: 'muted small' }, T('Bis dahin können Besitzer gelöschte Boards wiederherstellen; danach werden sie endgültig entfernt.'))),
   h('fieldset', {}, h('legend', {}, T('Chat-Anbindung (Webhooks)')),
     h('label', { class: 'check' }, webhooks, T('Webhooks erlauben (Microsoft Teams, Slack, Matrix oder JSON)')),

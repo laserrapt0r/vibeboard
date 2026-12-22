@@ -133,7 +133,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Barra contextual compacta:** color, texto, enlace, comentario, bloquear, más, eliminar; el menú «Más» y el clic derecho tienen la misma estructura
 - **Barra de herramientas por frecuencia de uso** con descripciones propias (nombre y atajo, también con teclado); tecla B para tabla, D para código; las muestras de color indican el nombre del color
 - **Girar:** Notas, formas, textos, imágenes, pegatinas y trazos se giran libremente con el tirador de giro (Mayús: pasos de 15°), el menú contextual (90°, restablecer) o introduciendo un ángulo. Los conectores se acoplan al contorno girado; PNG, SVG, PDF y PowerPoint conservan el giro, y las importaciones de PowerPoint y draw.io lo leen.
-- **Mapas mentales plegables:** Las ramas se pliegan con el botón junto al nodo, Ctrl+. o el menú contextual; un número indica los nodos ocultos. Las ramas plegadas no se exportan y la búsqueda las despliega al encontrar resultados.
+- **Mapas mentales plegables:** Las ramas se pliegan con el botón junto al nodo, Ctrl+. o el menú contextual; un número indica los nodos ocultos. Las ramas plegadas no se exportan y la búsqueda las despliega al encontrar resultados. Al arrastrar un nodo sobre otro, toda su rama queda enlazada allí.
 - **Buscar y reemplazar:** La búsqueda (Ctrl+F) distingue mayúsculas, palabras completas y tipo de elemento, y reemplaza uno o todos los resultados en un solo paso de deshacer. Solo cambia lo que se puede editar; las celdas con fórmulas no se tocan y lo que otros escriben a la vez se conserva.
 - **Listas en el texto:** «- », «* » y «1. » inician listas con viñetas o numeradas en notas, textos y formas; Intro continúa, Tab/Mayús+Tab cambia el nivel (hasta 3) y las líneas siguientes tienen sangría francesa, también al exportar.
 - **Accesibilidad:** Los atajos de una sola tecla se pueden desactivar (WCAG 2.1.4); imágenes y archivos tienen texto alternativo para lectores de pantalla, la lista de elementos, la búsqueda y la exportación SVG/PowerPoint.
@@ -202,6 +202,8 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   llamadas a la red interna.
 - **Chat del tablero:** Mensajes permanentes por tablero en el panel lateral, con respuestas, reacciones, @menciones y contador de no leídos. Puede escribir quien pueda comentar, también los invitados; se puede desactivar en la administración.
 - **API pública:** Scripts y otros programas leen y modifican tableros y elementos mediante `/api/v1` con tokens de acceso personales. Desactivada por defecto; guía: [docs/api.md](docs/api.md), descripción: [docs/openapi.yaml](docs/openapi.yaml).
+- **Búsqueda en el contenido de los tableros:** El campo de búsqueda de la vista general también encuentra notas, textos, tarjetas, tablas y comentarios en todos los tableros accesibles y salta al lugar.
+- **Restaurar elementos eliminados:** Desde el historial de actividad se pueden devolver elementos eliminados a su lugar original mientras dure el plazo de la papelera.
 - **Favoritos y etiquetas de tableros:** Marca tableros con una estrella y encuéntralos en una vista propia; asigna hasta 8 etiquetas a cada tablero y filtra la vista general por ellas.
 - **Archivar tableros:** Los tableros archivados son de solo lectura para todos y desaparecen de las vistas normales; se pueden seguir leyendo, exportando y copiando, y el propietario puede recuperarlos en cualquier momento.
 - **Contraseña para enlaces:** Protege el acceso por enlace y los enlaces de invitado con una contraseña adicional; la administración puede exigirla para los enlaces nuevos. Al cambiarla, pierden el acceso quienes entraron por el enlace.
@@ -716,6 +718,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `comment_images` | Imágenes de los comentarios; se eliminan a los 7 días si no tienen referencia |
 | `comment_follows` | Qué hilos de comentarios sigue cada persona |
 | `link_unlocks` | Quién ha introducido la contraseña de un enlace protegido y cuándo |
+| `deleted_elements` | Elementos eliminados que se pueden restaurar; mismo plazo que la papelera, como máximo 500 por tablero |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
   hacia los webhooks configurados por los usuarios.
@@ -762,6 +765,8 @@ lib/
   comment-follows.js   Kommentar-Threads folgen
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
+  deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
+  search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   teams.js             Teams und Ordner
   recordings.js        Aufgezeichnete Rundgänge

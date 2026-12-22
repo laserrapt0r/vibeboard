@@ -133,7 +133,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Knappe Kontextleiste:** Farbe, Text, Link, Kommentar, Sperren, Mehr, Löschen; das Menü „Mehr“ und der Rechtsklick sind gleich gegliedert
 - **Werkzeugleiste nach Häufigkeit** mit eigenen Tooltips (Name und Kürzel, auch per Tastatur); Taste B für Tabelle, D für Code; Farbfelder nennen Farbnamen
 - **Drehen:** Notizen, Formen, Texte, Bilder, Sticker und Stiftstriche lassen sich frei drehen – per Dreh-Griff (Umschalt: 15°-Schritte), Kontextmenü (90°, zurücksetzen) oder Winkeleingabe. Verbinder docken am gedrehten Umriss an; PNG, SVG, PDF und PowerPoint behalten die Drehung, PowerPoint- und draw.io-Import lesen sie ein.
-- **Einklappbare Mindmaps:** Äste lassen sich per Knopf am Knoten, Strg+. oder Kontextmenü einklappen; eine Zahl zeigt die verborgenen Knoten. Eingeklappte Äste fehlen in Exporten, die Suche klappt sie bei Treffern auf.
+- **Einklappbare Mindmaps:** Äste lassen sich per Knopf am Knoten, Strg+. oder Kontextmenü einklappen; eine Zahl zeigt die verborgenen Knoten. Eingeklappte Äste fehlen in Exporten, die Suche klappt sie bei Treffern auf. Ein Knoten, der auf einen anderen gezogen wird, hängt samt Ast dort.
 - **Suchen und Ersetzen:** Die Board-Suche (Strg+F) beachtet auf Wunsch Groß-/Kleinschreibung und ganze Wörter, filtert nach Elementart und ersetzt einzeln oder alle Treffer in einem Rückgängig-Schritt. Geändert wird nur, was man bearbeiten darf; Formelzellen bleiben unberührt, gleichzeitiges Tippen anderer bleibt erhalten.
 - **Listen im Text:** „- “, „* “ und „1. “ beginnen Aufzählungen bzw. nummerierte Listen in Notizen, Texten und Formen; Enter setzt fort, Tab/Umschalt+Tab ändert die Ebene (bis 3), Folgezeilen haben einen hängenden Einzug, auch im Export.
 - **Barrierefreiheit:** Kürzel mit einzelnen Tasten lassen sich abschalten (WCAG 2.1.4); Bilder und Dateien haben eine Bildbeschreibung für Bildschirmleser, Elementliste, Suche und SVG-/PowerPoint-Export.
@@ -198,6 +198,8 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
   ins interne Netz.
 - **Board-Chat:** Dauerhafte Nachrichten je Board im Seitenpanel, mit Antworten, Reaktionen, @Erwähnungen und Zähler für Ungelesenes. Schreiben kann, wer kommentieren darf, auch Gäste; in der Administration abschaltbar.
 - **Öffentliche API:** Skripte und andere Programme lesen und ändern Boards und Elemente über `/api/v1` mit persönlichen Zugriffstokens. Standardmäßig aus; Anleitung: [docs/api.md](docs/api.md), Beschreibung: [docs/openapi.yaml](docs/openapi.yaml).
+- **Suche in Board-Inhalten:** Das Suchfeld der Übersicht findet auch Notizen, Texte, Karten, Tabellen und Kommentare in allen zugänglichen Boards und springt zur Stelle.
+- **Gelöschtes wiederherstellen:** Einzelne gelöschte Elemente lassen sich aus dem Aktivitätsverlauf an ihre alte Stelle zurückholen, solange die Frist des Papierkorbs läuft.
 - **Favoriten und Board-Schlagwörter:** Boards für sich mit einem Stern markieren und in einer eigenen Ansicht finden; Boards mit bis zu 8 Schlagwörtern versehen und die Übersicht danach filtern.
 - **Boards archivieren:** Archivierte Boards sind für alle schreibgeschützt und verschwinden aus den normalen Ansichten; sie bleiben lesbar, exportierbar und kopierbar, und der Besitzer holt sie jederzeit zurück.
 - **Kennwort für Links:** Link-Freigabe und Gastlinks zusätzlich mit einem Kennwort schützen; die Administration kann es für neue Links verlangen. Eine Änderung sperrt alle aus, die über den Link hineinkamen.
@@ -710,6 +712,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `comment_images` | Bilder in Kommentaren; ohne Verweis nach 7 Tagen entfernt |
 | `comment_follows` | Welchen Kommentar-Threads eine Person folgt |
 | `link_unlocks` | Wer das Kennwort eines geschützten Board-Links eingegeben hat, mit Zeitpunkt |
+| `deleted_elements` | Gelöschte Elemente zum Wiederherstellen; Frist wie beim Papierkorb, höchstens 500 je Board |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
   zu den von Nutzenden eingerichteten Webhooks.
@@ -756,6 +759,8 @@ lib/
   comment-follows.js   Kommentar-Threads folgen
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
+  deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
+  search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   teams.js             Teams und Ordner
   recordings.js        Aufgezeichnete Rundgänge

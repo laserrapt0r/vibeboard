@@ -1612,6 +1612,11 @@ function renderOverlay() {
     out += r ? `<g transform="rotate(${r} ${hc.x} ${hc.y})">${hv}</g>` : hv;
     if (!floating) out += `<circle cx="${hoverAnchor.pt.x}" cy="${hoverAnchor.pt.y}" r="${8 / z}" fill="#4262ff" fill-opacity="0.25" stroke="#4262ff" stroke-width="${2 / z}"/><circle cx="${hoverAnchor.pt.x}" cy="${hoverAnchor.pt.y}" r="${3 / z}" fill="#fff"/>`;
   }
+  const dropNode = mindDrop && getEl(mindDrop);
+  if (dropNode) {
+    const p = 5 / z, r = rotOf(dropNode), c = centerOfBox(dropNode);
+    out += `<rect class="mind-drop" x="${dropNode.x - p}" y="${dropNode.y - p}" width="${dropNode.w + p * 2}" height="${dropNode.h + p * 2}" rx="${10 / z}" fill="#4262ff" fill-opacity="0.12" stroke="#4262ff" stroke-width="${3 / z}"${r ? ` transform="rotate(${r} ${c.x} ${c.y})"` : ''}/>`;
+  }
   if (marquee) out += `<rect x="${marquee.x}" y="${marquee.y}" width="${marquee.w}" height="${marquee.h}" fill="#4262ff" fill-opacity="0.08" stroke="#4262ff" stroke-width="${1 / z}"/>`;
   if (draftRect) out += `<rect x="${draftRect.x}" y="${draftRect.y}" width="${draftRect.w}" height="${draftRect.h}" fill="#4262ff" fill-opacity="0.06" stroke="#4262ff" stroke-width="${1.5 / z}" stroke-dasharray="${6 / z} ${4 / z}"/>`;
   const tag = (x, y, text, color = '#f03e3e') => {
@@ -2552,6 +2557,107 @@ export function mindAddSibling(node) {
   else mindAddChild(node);
 }
 
+/* ---------------- Mindmap: Knoten umhängen ---------------- */
+
+let mindDrop = null; // Kennung des Knotens, an den das Loslassen den gezogenen Ast hängt
+
+const mindLink = (id) => [...app.els.values()].find((el) => el.type === 'connector' && el.mind && el.to?.id === id && getEl(el.from?.id)) || null;
+const isMindNode = (el) => !!el && el.type !== 'connector' && (el.mind === true || hasMindKids(el) || !!mindLink(el.id));
+
+// Zu Beginn des Ziehens: Lässt sich das Gezogene umhängen? Nur ein einzelner Knoten, der eigene Ast scheidet als Ziel aus.
+function mindDragOf() {
+  if (app.viewOnly || app.sel.size !== 1) return null;
+  const node = getEl([...app.sel][0]);
+  if (!isMindNode(node) || isLocked(node) || node.hidden) return null;
+  return { id: node.id, own: new Set(mindBranch(node).map((n) => n.id)), parent: mindParent(node)?.id };
+}
+
+function mindTargetAt(w, d) {
+  let best = null;
+  for (const el of app.els.values()) {
+    if (d.own.has(el.id) || el.id === d.parent || el.hidden || fold.hidden.has(el.id) || (el.modLock && !app.isFacilitator) || !containsPoint(el, w)) continue;
+    if (isMindNode(el) && (!best || (el.z || 0) >= (best.z || 0))) best = el;
+  }
+  return best;
+}
+
+/** Knoten samt Ast unter einen anderen hängen. origs: Lage vor dem Ziehen, sie bestimmt die Anordnung innerhalb des Asts. */
+export function mindAttach(id, targetId, origs = []) {
+  const target = getEl(targetId);
+  const before = new Map(origs.map((o) => [o.id, o]));
+  const at = (nodeId) => before.get(nodeId) || getEl(nodeId);
+  const node = at(id);
+  if (!target || !getEl(id) || mindBranch(getEl(id)).some((n) => n.id === targetId)) return false;
+  // Wie beim Ziehen: Gesperrte Knoten bleiben samt ihren Unterknoten liegen
+  const moving = followersOf([id]);
+  const branch = [getEl(id), ...mindBranch(getEl(id)).filter((n) => moving.has(n.id))];
+  const oldParent = mindParent(getEl(id)), up = mindParent(target);
+  const oldLink = mindLink(id);
+  const mid = (el) => el.x + el.w / 2;
+  // Seite wie bei einem neuen Unterknoten: am Hauptthema die mit weniger Ästen, sonst weg vom Elternknoten
+  const kids = mindChildren(target).filter((k) => k.id !== id);
+  const right = kids.filter((k) => k.x > target.x).length;
+  const dir = up ? (mid(target) >= mid(up) ? 1 : -1) : kids.length && right > kids.length - right ? -1 : 1;
+  const same = kids.filter((k) => (dir > 0 ? k.x > target.x : k.x < target.x));
+  const nx = dir > 0 ? target.x + target.w + 100 : target.x - 100 - node.w;
+  const ny = same.length ? Math.max(...same.map((k) => k.y + k.h)) + MIND_GAP : target.y + target.h / 2 - node.h / 2;
+  // Unteräste, die auf der falschen Seite lägen, werden gespiegelt und kommen unter die übrigen
+  const place = new Map([[id, { x: nx, y: ny }]]);
+  const flipped = new Set();
+  const groups = { keep: [], flip: [] };
+  const taken = new Set([id]);
+  for (const k of mindChildren(getEl(id))) {
+    const part = mindBranch(k).filter((n) => moving.has(n.id) && !taken.has(n.id));
+    part.forEach((n) => taken.add(n.id));
+    groups[(mid(at(k.id)) - mid(node)) * dir < 0 ? 'flip' : 'keep'].push(...part.map((n) => at(n.id)));
+  }
+  let drop = 0;
+  if (groups.keep.length && groups.flip.length) drop = Math.max(...groups.keep.map((n) => n.y + n.h)) + MIND_GAP - Math.min(...groups.flip.map((n) => n.y));
+  for (const n of groups.keep) place.set(n.id, { x: n.x + nx - node.x, y: n.y + ny - node.y });
+  for (const n of groups.flip) {
+    flipped.add(n.id);
+    place.set(n.id, { x: nx + node.w / 2 - (mid(n) - mid(node)) - n.w / 2, y: n.y + ny - node.y + drop });
+  }
+  // Farbe des neuen Asts: überall, wo bisher die alte Astfarbe stand. Am Hauptthema bleibt der Ast in seiner Farbe.
+  const own = (el) => (el.stroke && el.stroke !== 'none' ? el.stroke : el.fill);
+  const from = oldLink?.stroke;
+  const color = up ? own(target) : from || BRANCH_COLORS[kids.length % BRANCH_COLORS.length];
+  const paint = (el) => {
+    const out = { ...el };
+    if (from) for (const k of ['stroke', 'fill']) if (out[k] === from) out[k] = color;
+    return out;
+  };
+  act(() => {
+    if (target.collapsed) {
+      const { collapsed, ...open } = target;
+      setEl(open);
+    }
+    for (const n of branch) {
+      setEl(paint({ ...getEl(n.id), ...place.get(n.id) }));
+    }
+    const ids = new Set(branch.map((n) => n.id));
+    for (const c of [...app.els.values()]) {
+      if (c.type !== 'connector' || !ids.has(c.from?.id) || !ids.has(c.to?.id) || isLocked(c)) continue;
+      let next = c.mind ? paint(c) : { ...c };
+      const o = before.get(c.id);
+      if (waypointsOf(c).length) {
+        if (flipped.has(c.from.id) || flipped.has(c.to.id)) delete next.waypoints;
+        else if (o) next.waypoints = translated(o, nx - node.x, ny - node.y).waypoints;
+      }
+      setEl(next);
+    }
+    const width = up ? 2 : 4;
+    if (oldLink && oldParent) {
+      const { waypoints, ...link } = getEl(oldLink.id);
+      setEl({ ...link, from: { id: targetId }, to: { id }, stroke: color, strokeWidth: width });
+    } else setEl(makeElement('connector', 0, 0, { from: { id: targetId }, to: { id }, stroke: color, strokeWidth: width, routing: 'curve', arrowEnd: false, mind: true }));
+    mindMakeRoom(getEl(id));
+  });
+  refreshFold();
+  reveal(getEl(id));
+  return true;
+}
+
 /* ---------------- Mindmap: Äste einklappen ---------------- */
 
 /** Hat der Knoten Unterknoten (und damit einen Ast zum Einklappen)? */
@@ -2934,7 +3040,10 @@ function onDown(e) {
     drag = { mode: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), z: app.view.z, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, vx: app.view.x, vy: app.view.y };
     draftRect = null;
     marquee = null;
+    mindDrop = null;
+    guides = [];
     layerDraft.innerHTML = '';
+    scheduleRender(true);
     return;
   }
   if (app.editing) finishEdit();
@@ -3235,7 +3344,7 @@ function startMove(e, start) {
   const ob = unionRect((led.length ? led : origs).map((o) => elBounds(o, getEl)));
   // Kandidaten für Hilfslinien
   const cand = app.settings.smartGuides ? snapCandidates(moving) : { x: [], y: [], w: [], h: [], boxes: [] };
-  drag = { mode: 'move', start, origs, ob, cand, moved: false, tx: true };
+  drag = { mode: 'move', start, origs, ob, cand, moved: false, tx: true, mind: e.altKey ? null : mindDragOf() };
 }
 
 function onMove(e) {
@@ -3343,6 +3452,10 @@ function onMove(e) {
         const p = { x: drag.ob.x + dx, y: drag.ob.y + dy };
         guides.push({ axis: 'label', x: p.x + drag.ob.w / 2, y: p.y + drag.ob.h + 18 / app.view.z, text: `X ${Math.round(p.x)}  Y ${Math.round(p.y)}`, color: '#495057' });
       }
+      // Mindmap-Knoten über einem anderen: Loslassen hängt den Ast um. Mit Strg bleibt es beim Verschieben.
+      const drop = drag.mind && !e.ctrlKey && !e.metaKey ? mindTargetAt(w, drag.mind) : null;
+      mindDrop = drop && drop.id;
+      if (drop) guides = [{ axis: 'label', x: drop.x + drop.w / 2, y: drop.y - 20 / app.view.z, text: T('Hier anhängen') }];
       for (const o of drag.origs) applyGeom(o, translated(o, dx, dy));
       app.emit('dragging', true);
       return;
@@ -3947,9 +4060,12 @@ function onUp(e) {
   const hadHover = hoverTarget;
   hoverTarget = null;
   hoverAnchor = null;
+  const attachTo = mindDrop;
+  mindDrop = null;
   switch (d.mode) {
     case 'move':
-      if (d.moved) {
+      if (d.moved && attachTo && e.type === 'pointerup' && !e.ctrlKey && !e.metaKey && mindAttach(d.mind.id, attachTo, d.origs)) scheduleRender(true);
+      else if (d.moved) {
         applyColumnStatus(d.fromColumns);
         reanchorMoved(d.origs);
       }

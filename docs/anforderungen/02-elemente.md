@@ -137,6 +137,7 @@
   - Geändert in 4.15.0: Neue Äste und die Mindmap-Vorlage geben keine Schriftfarbe mehr vor, die Schrift passt sich der Füllung an.
   - Geändert in 4.15.0: Ein neuer Knoten überlappt auch andere Äste nicht. Tiefer liegende Äste rücken samt Unterknoten so weit wie nötig nach unten, alles andere bleibt liegen. Der Schritt lässt sich mit dem Knoten zusammen rückgängig machen; bleibt der Knoten leer, kehren die Äste zurück.
   - Geändert in 4.20.0: Äste lassen sich einklappen, siehe REQ-ELEM-025.
+  - Geändert in 4.27.0: Knoten lassen sich durch Ziehen umhängen, siehe REQ-ELEM-030.
 
 ### REQ-ELEM-025 Mindmap: Äste einklappen
 - **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -376,3 +377,14 @@
   - Dicht nebeneinander liegende Linien überspannt ein gemeinsamer Bogen. An Ecken und Enden fehlt der Platz, dort gibt es keine Brücke.
   - Die Bögen folgen beim Verschieben, auch wenn andere verschieben. PNG, SVG und PDF zeigen sie wie die eigene Ansicht, PowerPoint und
     Vorschaubilder nicht.
+
+### REQ-ELEM-030 Mindmap-Knoten umhängen
+- **Seit:** 4.27.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Eine Mindmap lässt sich durch Ziehen umbauen, ohne Verbindungen von Hand zu lösen.
+- **Akzeptanzkriterien:**
+  - Wird ein einzelner Mindmap-Knoten so gezogen, dass der Mauszeiger über einem anderen Knoten steht, hebt dieser sich mit „Hier anhängen“ hervor. Loslassen hängt den Knoten samt Ast dort an.
+  - Der eigene Ast und der bisherige Elternknoten sind keine Ziele, ebenso verdeckte und von der Moderation gesperrte Knoten. Mit Strg (Mac: Cmd) bleibt es beim Verschieben; eine Alt-Kopie wird nie umgehängt.
+  - Der Ast liegt danach neben dem neuen Elternknoten wie ein neuer Unterknoten. Wechselt er die Seite, wird er gespiegelt. Tiefer liegende Äste rücken so weit wie nötig nach unten.
+  - Verbindungen und Knoten in der alten Astfarbe übernehmen die Farbe des neuen Asts; direkt am Hauptthema behält der Ast seine Farbe. Form, Größe und Text bleiben.
+  - Auch ein Hauptthema lässt sich anhängen, es wird dann mit allen Ästen zum Unterast. Ein eingeklapptes Ziel klappt auf.
+  - Gesperrte Knoten bleiben liegen. Alles ist ein Rückgängig-Schritt.

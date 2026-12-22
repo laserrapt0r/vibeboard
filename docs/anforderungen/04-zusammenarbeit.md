@@ -127,6 +127,7 @@
   - Panel „Aktivität“ (für alle mit Zugriff, auch Gäste): neueste zuerst, „Ältere laden“, ein Klick springt zum Element bzw. öffnet den Kommentar; gelöschte Elemente melden einen Hinweis.
   - Seit dem letzten Besuch (gemeint ist das Ende des Besuchs; ein erneutes Verbinden innerhalb von 30 Minuten zählt nicht als neuer Besuch): Beim Öffnen zeigt ein Hinweis, wie viele Elemente andere geändert haben; „Anzeigen“ öffnet das Panel, markiert die Elemente auf der Leinwand und springt zu ihnen. Im Panel sind neue Einträge markiert, der letzte Besuch ist als Trenner sichtbar.
   - Einträge werden nach 90 Tagen gelöscht, höchstens 2000 je Board.
+  - Geändert in 4.27.0: Gelöschte Elemente lassen sich hier wiederherstellen, siehe REQ-COLLAB-025.
 
 ### REQ-COLLAB-012 Geführte Aufzeichnungen (Rundgänge)
 - **Seit:** 3.7.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -284,3 +285,14 @@
   - @Erwähnungen und Zuweisungen benachrichtigen immer, auch in Threads, denen man nicht folgt.
   - Benachrichtigt wird wie in REQ-COLLAB-010 (Glocke, sofort, E-Mail, Webhook). Neue Kommentare laufen beim Webhook unter „Antworten“. Kommentare in verborgenen Bereichen lösen nichts aus.
   - Die Angaben sind persönlich; andere sehen sie nicht. Sie werden gelöscht, wenn die Person aus den Mitgliedern des Boards entfernt wird. Ohne Zugriff auf das Board kommt in keinem Fall eine Benachrichtigung. Gäste erhalten keine Benachrichtigungen und können nicht folgen. Auf archivierten Boards bleiben die Angaben änderbar.
+
+### REQ-COLLAB-025 Gelöschte Elemente wiederherstellen
+- **Seit:** 4.27.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Versehentlich Gelöschtes lässt sich einzeln zurückholen, auch später, von anderen Personen und ohne das ganze Board auf eine frühere Version zu setzen.
+- **Akzeptanzkriterien:**
+  - Im Aktivitätsverlauf steht an gelöschten Elementen der Knopf „Wiederherstellen“, für alle, die das Board bearbeiten dürfen. Das Element kommt mit Inhalt, Autor und Reaktionen an seine alte Stelle zurück, und die Ansicht springt dorthin.
+  - Verbindungen, die nur mit dem Element gelöscht wurden, kommen mit, sobald beide Enden wieder da sind.
+  - Kommentare kann nur zurückholen, wer sie gelöscht hat, oder der Besitzer; Inhalte verborgener Bereiche nur, wer sie sehen darf. Private Elemente werden nicht aufbewahrt. Anonyme Beiträge bleiben anonym, die Notiz eines Gastes bleibt seine.
+  - Es gelten die Regeln fürs Bearbeiten: kein Wiederherstellen auf archivierten Boards, bei gesperrtem Bearbeiten oder in einen verborgenen Bereich hinein.
+  - Aufbewahrt wird so lange wie im Papierkorb (REQ-BOARD-009), höchstens 500 Elemente und 50 MB je Board; Freihandstriche entfallen zuerst, dann das Älteste. Leere neue Texte und Mindmap-Knoten werden nicht aufbewahrt. Dateianhänge und Kommentarbilder bleiben so lange erhalten. Kopien eines Boards enthalten Gelöschtes nicht.
+  - Der Verlauf vermerkt „hat wiederhergestellt“. Vor 4.27.0 Gelöschtes und durch das Wiederherstellen einer Version Ersetztes ist nicht aufbewahrt.

@@ -698,6 +698,14 @@ body.dash-page { min-height: 100vh; }
 .board-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .online { color: #2f9e44; font-weight: 600; }
+.dash-hits { margin-top: 28px; }
+.dash-hits h3 { margin: 18px 0 4px; font-size: 14px; }
+.dash-hits h3 a { color: inherit; }
+.dash-hit { display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 14px; }
+.dash-hit:hover { background: var(--panel-2); }
+.dash-hit .tag { flex: none; }
+.dash-hit-text { min-width: 0; overflow-wrap: anywhere; }
+.dash-hit mark { background: #ffe066; color: #1a1a1a; border-radius: 2px; }
 .dash-empty { grid-column: 1 / -1; padding: 40px; text-align: center; color: var(--muted); border: 2px dashed var(--border); border-radius: 12px; }
 
 /* ================================================================== */
@@ -1089,6 +1097,9 @@ body:has(#timer-widget:not(.hidden)) #moderation-banner { top: 124px; }
 /* Aktivität */
 .activity-list { display: flex; flex-direction: column; padding: 0 8px 12px; overflow-y: auto; }
 .activity-row { display: flex; gap: 10px; align-items: flex-start; text-align: left; border: 0; background: transparent; padding: 8px; border-radius: 8px; color: var(--text); font-size: 13px; }
+.activity-item { display: flex; align-items: center; gap: 6px; }
+.activity-item .activity-row { flex: 1; min-width: 0; }
+.activity-item .btn { flex: none; }
 .activity-row:hover { background: var(--panel-2); }
 .activity-row.new { box-shadow: inset 3px 0 0 #f08c00; }
 .activity-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
