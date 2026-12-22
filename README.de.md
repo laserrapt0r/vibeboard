@@ -129,6 +129,11 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Aufgeräumte Kopfzeile:** Boardmenü neben dem Namen (Exportieren, Importieren, Verlauf, Aktivität, Elementliste, Als Vorlage speichern, Duplizieren, Verschieben, Löschen), „Moderieren“, beschriftete Knöpfe „Teilen“ und „Präsentieren“; was keinen Platz hat, steht unter „Mehr“
 - **Knappe Kontextleiste:** Farbe, Text, Link, Kommentar, Sperren, Mehr, Löschen; das Menü „Mehr“ und der Rechtsklick sind gleich gegliedert
 - **Werkzeugleiste nach Häufigkeit** mit eigenen Tooltips (Name und Kürzel, auch per Tastatur); Taste B für Tabelle, D für Code; Farbfelder nennen Farbnamen
+- **Drehen:** Notizen, Formen, Texte, Bilder, Sticker und Stiftstriche lassen sich frei drehen – per Dreh-Griff (Umschalt: 15°-Schritte), Kontextmenü (90°, zurücksetzen) oder Winkeleingabe. Verbinder docken am gedrehten Umriss an; PNG, SVG, PDF und PowerPoint behalten die Drehung, PowerPoint- und draw.io-Import lesen sie ein.
+- **Einklappbare Mindmaps:** Äste lassen sich per Knopf am Knoten, Strg+. oder Kontextmenü einklappen; eine Zahl zeigt die verborgenen Knoten. Eingeklappte Äste fehlen in Exporten, die Suche klappt sie bei Treffern auf.
+- **Suchen und Ersetzen:** Die Board-Suche (Strg+F) beachtet auf Wunsch Groß-/Kleinschreibung und ganze Wörter, filtert nach Elementart und ersetzt einzeln oder alle Treffer in einem Rückgängig-Schritt. Geändert wird nur, was man bearbeiten darf; Formelzellen bleiben unberührt, gleichzeitiges Tippen anderer bleibt erhalten.
+- **Listen im Text:** „- “, „* “ und „1. “ beginnen Aufzählungen bzw. nummerierte Listen in Notizen, Texten und Formen; Enter setzt fort, Tab/Umschalt+Tab ändert die Ebene (bis 3), Folgezeilen haben einen hängenden Einzug, auch im Export.
+- **Barrierefreiheit:** Kürzel mit einzelnen Tasten lassen sich abschalten (WCAG 2.1.4); Bilder und Dateien haben eine Bildbeschreibung für Bildschirmleser, Elementliste, Suche und SVG-/PowerPoint-Export.
 
 ### Zusammenarbeit in Echtzeit
 - Änderungen erscheinen sofort bei allen Teilnehmenden
@@ -261,6 +266,8 @@ Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
 - **Installierbare App (PWA):** im Browser über „App installieren“ (Kontomenü) als eigenes Fenster nutzbar
 - „Meine Aufgaben“ über alle Boards (Karten und zugewiesene Kommentare)
 - Glocke mit Benachrichtigungen
+- Besitz übertragen: Ein Board lässt sich an ein Mitglied oder eine Person aus den eigenen Teams übergeben; die bisherige Person bleibt mit „Bearbeiten“ Mitglied.
+- Zugriff anfragen: Wer angemeldet ein Board ohne Berechtigung öffnet, bittet den Besitzer um Zugriff (mit gewünschtem Recht und Nachricht); Betrachter und Kommentierende fragen mehr Rechte an. Der Besitzer nimmt im Teilen-Dialog an oder lehnt ab. In der Administration abschaltbar.
 
 ---
 
