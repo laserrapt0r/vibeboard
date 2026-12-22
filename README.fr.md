@@ -71,6 +71,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 - Mini-carte, « Tout afficher », niveaux de zoom fixes
 - Grille de points, magnétisme de la grille, repères intelligents lors du déplacement
 - Thème clair et sombre ; l'affichage est mémorisé par tableau
+- **Vue de départ :** Les personnes qui modifient le tableau définissent où il s’ouvre la première fois : sur la section actuelle ou sur un cadre.
 
 ### Contenus
 | Élément | Possibilités |
@@ -89,7 +90,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 | **Cartes mentales** | Sélectionner un nœud, puis **Tab** pour un nœud enfant et **Entrée** pour un nœud frère |
 | **Images** | par téléversement, glisser-déposer ou depuis le presse-papiers ; les grandes images sont réduites automatiquement |
 | **Stickers** | Emojis comme éléments librement positionnables |
-| **Liens** | Associer une URL à des éléments ; une icône de lien l'ouvre |
+| **Liens** | Associer une URL à des éléments ou renvoyer vers un autre élément ou cadre du même tableau (un clic y mène, « Retour » ramène) |
 | **Commentaires** | Fils de discussion n'importe où ou liés à un élément (ils le suivent), @mentions avec liste de suggestions et notification, statut « Terminé », attribution comme tâche (avec échéance), aperçu des commentaires avec le filtre « Attribué à moi » |
 
 Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une note par ligne.
@@ -135,6 +136,9 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Rechercher et remplacer :** la recherche (Ctrl+F) respecte la casse, les mots entiers et un filtre par type d'élément, et remplace un ou tous les résultats en une seule étape d'annulation. Seul ce que l'on peut modifier change ; les cellules contenant une formule restent intactes et la saisie simultanée des autres est préservée.
 - **Listes dans le texte :** « - », « * » et « 1. » commencent des listes à puces ou numérotées dans les notes, textes et formes ; Entrée continue, Tab/Maj+Tab change le niveau (jusqu'à 3), les lignes suivantes ont un retrait suspendu, y compris à l'export.
 - **Accessibilité :** les raccourcis à une seule touche peuvent être désactivés (WCAG 2.1.4) ; images et fichiers ont un texte alternatif pour les lecteurs d'écran, la liste des éléments, la recherche et l'export SVG/PowerPoint.
+- **Calques pas à pas :** Page préc. et Page suiv. déplacent la sélection d’un niveau vers l’avant ou l’arrière par rapport aux éléments qu’elle touche.
+- **Opacité :** Rendre translucides notes, formes, textes, images, stickers et traits de stylo (10–100 %), y compris dans les exports image et PowerPoint.
+- **Couleurs personnelles :** Mémoriser jusqu’à 30 couleurs dans le navigateur et prélever une couleur à l’écran (pipette, navigateurs basés sur Chromium).
 
 ### Collaboration en temps réel
 - Les modifications apparaissent immédiatement chez tous les participants
@@ -197,6 +201,8 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Connexion aux messageries (webhooks) :** Notifications vers votre propre messagerie (Microsoft Teams, Slack, Matrix ou JSON),
   canaux d'équipe pour les nouveaux tableaux d'équipe et résumés de rétros. Désactivé par défaut, avec protection contre
   les appels vers le réseau interne.
+- **Chat du tableau :** Messages permanents par tableau dans le panneau latéral, avec réponses, réactions, @mentions et compteur de non lus. Peut écrire toute personne autorisée à commenter, y compris les invités ; désactivable dans l’administration.
+- **API publique :** Des scripts et d’autres programmes lisent et modifient tableaux et éléments via `/api/v1` avec des jetons d’accès personnels. Désactivée par défaut ; guide : [docs/api.md](docs/api.md), description : [docs/openapi.yaml](docs/openapi.yaml).
 
 ### Animation
 - **Droits d'animation :** Verrouiller la modification pour les participants, réserver le minuteur, le vote, la session
@@ -212,6 +218,8 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Présenter à tout le monde :** les participants suivent automatiquement les diapositives dans une vue réduite, les retardataires sont intégrés, et « Explorer par moi-même » et « Suivre de nouveau » leur laissent le choix ; les saisies en cours ne sont pas interrompues
 - **Zones masquées :** Les animateurs masquent un cadre ; les participants ne voient qu'un cache jusqu'à la révélation.
   Le serveur ne communique pas le contenu auparavant.
+- **Lever la main :** Tous les participants, y compris lecteurs et invités, peuvent demander la parole ; les personnes qui animent ou présentent voient l’ordre, et celles qui animent peuvent baisser les mains.
+- **Masquer des diapositives :** La présentation et le PDF ignorent les cadres masqués ; PowerPoint les reçoit comme diapositives masquées.
 
 ### Rétrospectives
 - **Déroulement guidé** (bouton 🔁) : Check-in → Revue → Collecter → Révéler → Regrouper → Voter → Discuter →
@@ -261,6 +269,8 @@ Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais)
 - Fichier PDF avec une page image par cadre dans l'ordre et la taille du cadre, titres en signets, généré dans le navigateur ; « Imprimer en PDF » garde le texte sélectionnable
 - JSON comme sauvegarde ; import dans le tableau ou comme nouveau tableau
 - Cartes depuis CSV/tableaux, diagrammes à partir d'un texte (voir ci-dessus)
+- CSV : tableau entier, sélection ou une seule table, avec protection contre l’injection de formules
+- Copier la sélection dans le presse-papiers sous forme d’image ou de texte brut
 
 ### Aperçu
 - Navigation à gauche : « + Nouveau tableau », Accueil, Mes tâches, tous les tableaux / personnels / partagés, dossiers
@@ -695,6 +705,8 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_polls` | Résultats des sondages rapides (uniquement le nombre par réponse, pas de voix individuelles) |
 | `user_templates` | Modèles personnels et d'équipe |
 | `webhooks` | Connexions aux messageries (adresse, format, événements, dernier statut) |
+| `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat du tableau : messages, réactions, position de lecture par personne |
+| `api_tokens` | Jetons d’accès personnels pour l’API (uniquement sous forme de hash) avec nom, portée, expiration et dernière utilisation |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
   vers les webhooks configurés par les utilisateurs.

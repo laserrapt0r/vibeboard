@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.21.0] – 2026-12-22
+
+### Hinzugefügt
+- **Board-Chat (Migration 19):** dauerhafte Nachrichten je Board im Seitenpanel, mit Antworten, Reaktionen, @Erwähnungen und Zähler für Ungelesenes. Schreiben kann, wer kommentieren darf, auch Gäste. In der Administration abschaltbar (Standard: an). Betreiber sollten ihre Datenschutzerklärung ergänzen; die Vorlage ist aktualisiert.
+- **Hand heben:** Alle Teilnehmenden, auch Betrachter und Gäste, können sich melden. Moderierende und Präsentierende sehen die Reihenfolge, Moderierende können Hände senken.
+- **Öffentliche API (Migration 20):** Programme lesen und ändern Boards und Elemente unter `/api/v1` mit persönlichen Zugriffstokens, Kommentare lesen sie. Standardmäßig aus, einzuschalten unter Administration → Anbindungen. Kennwortwechsel, Kontosperre und „Alle Sitzungen beenden“ durch die Administration widerrufen alle Tokens. Anleitung: `docs/api.md`, Beschreibung: `docs/openapi.yaml`. Wer die API einschaltet, ergänzt die Datenschutzerklärung.
+- **Ebenen schrittweise:** Bild↑ und Bild↓ setzen die Auswahl eine Ebene nach vorn oder hinten, bezogen auf die Elemente, die sie berührt.
+- **Deckkraft** für Notizen, Formen, Texte, Bilder, Sticker und Stiftstriche, auch in Bild- und PowerPoint-Exporten.
+- **Eigene Farben** merken (bis 30, je Browser) und Farben vom Bildschirm aufnehmen (Pipette, Browser auf Chromium-Basis).
+- **Folien ausblenden:** Präsentation und PDF überspringen sie, PowerPoint erhält sie als ausgeblendete Folien.
+- **CSV-Export** für Board, Auswahl und einzelne Tabellen, geschützt gegen eingeschleuste Formeln.
+- **Als Bild oder Text kopieren:** Die Auswahl gelangt ohne Umweg über eine Datei in die Zwischenablage.
+- **Startansicht:** Wer ein Board zum ersten Mal öffnet, beginnt an der festgelegten Stelle.
+- **Interne Links:** Elemente verweisen auf Elemente oder Frames desselben Boards, mit Rückweg.
+
+### Geändert
+- Die Browsertests laufen in der CI auf sechs Jobs verteilt.
+
 ## [4.20.0] – 2026-12-22
 
 ### Hinzugefügt

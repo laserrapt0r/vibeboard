@@ -70,6 +70,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 - Minimapa, «Mostrar todo», niveles de zoom fijos
 - Cuadrícula de puntos, ajuste a la cuadrícula, guías inteligentes al mover
 - Tema claro y oscuro; la vista se recuerda por tablero
+- **Vista inicial:** Quienes editan fijan dónde empieza el tablero al abrirlo por primera vez: en la sección actual o en un marco.
 
 ### Contenido
 | Elemento | Posibilidades |
@@ -88,7 +89,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 | **Mapas mentales** | Selecciona un nodo y pulsa **Tab** para un nodo hijo y **Enter** para un nodo hermano |
 | **Imágenes** | mediante carga, arrastrar y soltar o desde el portapapeles; las imágenes grandes se reducen automáticamente |
 | **Stickers** | Emojis como elementos que se colocan libremente |
-| **Enlaces** | Adjunta una URL a los elementos; un icono de enlace la abre |
+| **Enlaces** | Adjunta una URL a los elementos o enlaza con otro elemento o marco del mismo tablero (un clic salta hasta allí, «Atrás» regresa) |
 | **Comentarios** | Hilos en cualquier lugar o unidos a un elemento (lo siguen), @menciones con lista de sugerencias y notificación, estado «Hecho», asignar como tarea (con vencimiento), resumen de comentarios con el filtro «Asignado a mí» |
 
 Al pegar texto de varias líneas en el tablero se crea automáticamente una nota por línea.
@@ -134,6 +135,9 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Buscar y reemplazar:** La búsqueda (Ctrl+F) distingue mayúsculas, palabras completas y tipo de elemento, y reemplaza uno o todos los resultados en un solo paso de deshacer. Solo cambia lo que se puede editar; las celdas con fórmulas no se tocan y lo que otros escriben a la vez se conserva.
 - **Listas en el texto:** «- », «* » y «1. » inician listas con viñetas o numeradas en notas, textos y formas; Intro continúa, Tab/Mayús+Tab cambia el nivel (hasta 3) y las líneas siguientes tienen sangría francesa, también al exportar.
 - **Accesibilidad:** Los atajos de una sola tecla se pueden desactivar (WCAG 2.1.4); imágenes y archivos tienen texto alternativo para lectores de pantalla, la lista de elementos, la búsqueda y la exportación SVG/PowerPoint.
+- **Capas paso a paso:** Re Pág y Av Pág llevan la selección una capa hacia delante o hacia atrás respecto a los elementos que toca.
+- **Opacidad:** Haz translúcidos notas, formas, textos, imágenes, stickers y trazos de lápiz (10–100 %), también al exportar a imagen y PowerPoint.
+- **Colores propios:** Guarda hasta 30 colores en el navegador y toma colores de la pantalla (cuentagotas, navegadores basados en Chromium).
 
 ### Colaboración en tiempo real
 - Los cambios aparecen al instante para todos los participantes
@@ -194,6 +198,8 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Conexión con chats (webhooks):** Notificaciones a tu propio chat (Microsoft Teams, Slack, Matrix o JSON), canales
   de equipo para tableros de equipo nuevos y resúmenes de retros. Desactivado por defecto, con protección contra
   llamadas a la red interna.
+- **Chat del tablero:** Mensajes permanentes por tablero en el panel lateral, con respuestas, reacciones, @menciones y contador de no leídos. Puede escribir quien pueda comentar, también los invitados; se puede desactivar en la administración.
+- **API pública:** Scripts y otros programas leen y modifican tableros y elementos mediante `/api/v1` con tokens de acceso personales. Desactivada por defecto; guía: [docs/api.md](docs/api.md), descripción: [docs/openapi.yaml](docs/openapi.yaml).
 
 ### Moderación
 - **Permisos de moderación:** Bloquear la edición para los participantes, reservar el temporizador, la votación, la
@@ -209,6 +215,8 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Presentar para todos:** los participantes siguen las diapositivas automáticamente en una vista reducida, quien llega tarde se incorpora, y «Explorar por mi cuenta» y «Volver a seguir» dejan la elección en sus manos; lo que se está escribiendo no se interrumpe
 - **Áreas ocultas:** Los moderadores tapan un marco; los participantes solo ven una cubierta hasta que se revela.
   Antes de eso el servidor no entrega el contenido.
+- **Levantar la mano:** Todos los participantes, también lectores e invitados, pueden pedir la palabra; quienes moderan o presentan ven el orden, y quienes moderan pueden bajar manos.
+- **Ocultar diapositivas:** La presentación y el PDF omiten los marcos ocultos; PowerPoint los recibe como diapositivas ocultas.
 
 ### Retrospectivas
 - **Desarrollo guiado** (botón 🔁): Check-in → Repaso → Recopilar → Revelar → Agrupar → Votar → Debatir →
@@ -258,6 +266,8 @@ Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
 - Archivo PDF con una página de imagen por marco en el orden y tamaño del marco, títulos como marcadores, generado en el navegador; «Imprimir a PDF» mantiene el texto seleccionable
 - JSON como copia de seguridad; importación al tablero o como tablero nuevo
 - Tarjetas desde CSV/tablas, diagramas a partir de texto (véase arriba)
+- CSV: tablero, selección o una sola tabla, con protección contra la inyección de fórmulas
+- Copiar la selección al portapapeles como imagen o texto sin formato
 
 ### Resumen
 - Navegación a la izquierda: «+ Tablero nuevo», Inicio, Mis tareas, todos los tableros / propios / compartidos,
@@ -692,6 +702,8 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_polls` | Resultados de encuestas rápidas (solo el número por respuesta, sin votos individuales) |
 | `user_templates` | Plantillas propias y de equipo |
 | `webhooks` | Conexiones con chats (dirección, formato, eventos, último estado) |
+| `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat del tablero: mensajes, reacciones, posición de lectura por persona |
+| `api_tokens` | Tokens de acceso personales para la API (solo como hash) con nombre, alcance, caducidad y último uso |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
   hacia los webhooks configurados por los usuarios.

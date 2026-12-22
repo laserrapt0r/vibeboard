@@ -68,6 +68,7 @@ All content in the screenshots is sample data.
 - Minimap, “Show all”, fixed zoom levels
 - Dot grid, snap to grid, smart guides when moving
 - Light and dark theme; the view is remembered per board
+- **Start view:** Editors set where the board opens for people visiting it for the first time – the current section or a frame.
 
 ### Content
 | Element | Options |
@@ -86,7 +87,7 @@ All content in the screenshots is sample data.
 | **Mind maps** | Select a node, then **Tab** for a child node and **Enter** for a sibling node |
 | **Images** | by upload, drag & drop or from the clipboard; large images are scaled down automatically |
 | **Stickers** | Emojis as freely placeable elements |
-| **Links** | Attach a URL to elements; a link icon opens it |
+| **Links** | Attach a URL to elements, or link to another element or frame of the same board (a click jumps there, “Back” returns) |
 | **Comments** | Threads anywhere or attached to an element (they follow it), @mentions with suggestion list and notification, “Done” status, assign as a task (with due date), comment overview with the “Assigned to me” filter |
 
 Pasting multi-line text into the board automatically creates one note per line.
@@ -132,6 +133,9 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Search and replace:** Board search (Ctrl+F) with match case, whole words and an element-type filter; replace one or all matches in a single undo step. Only elements you may edit are changed, formula cells stay untouched, and other people's simultaneous typing is preserved.
 - **Lists in text:** "- ", "* " and "1. " start bulleted and numbered lists in sticky notes, text and shapes; Enter continues, Tab/Shift+Tab changes the level (up to 3), wrapped lines get a hanging indent, also in exports.
 - **Accessibility:** Single-key shortcuts can be turned off (WCAG 2.1.4); images and files carry alt text for screen readers, the element list, search and SVG/PowerPoint export.
+- **Layers step by step:** Page Up and Page Down move the selection one step forward or backward among the elements it touches.
+- **Opacity:** Make notes, shapes, text, images, stickers and pen strokes translucent (10–100 %), also in image and PowerPoint exports.
+- **Your own colors:** Save up to 30 colors in the browser and pick colors from the screen (eyedropper, Chromium-based browsers).
 
 ### Real-time collaboration
 - Changes appear immediately for all participants
@@ -189,6 +193,8 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Chat integration (webhooks):** Notifications to your own chat (Microsoft Teams, Slack, Matrix or JSON), team
   channels for new team boards and retro summaries. Switched off by default, with protection against calls into the
   internal network.
+- **Board chat:** Permanent messages per board in the side panel, with replies, reactions, @mentions and an unread counter. Everyone who may comment can write, including guests; can be switched off in the administration.
+- **Public API:** Scripts and other programs read and change boards and elements through `/api/v1` with personal access tokens. Off by default; guide: [docs/api.md](docs/api.md), description: [docs/openapi.yaml](docs/openapi.yaml).
 
 ### Facilitation
 - **Facilitation rights:** Lock editing for participants, reserve timer/vote/estimation round/private mode for
@@ -202,6 +208,8 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Present to everyone:** participants follow the slides automatically in a reduced view, latecomers join in, and "Look around myself" and "Follow again" keep the choice with them; unfinished input is never interrupted
 - **Hidden areas:** Facilitators cover a frame; participants see only a cover until it is revealed. The server does
   not hand out the content beforehand.
+- **Raise hand:** All participants, including viewers and guests, can ask to speak; facilitators and presenters see the order, and facilitators can lower hands.
+- **Hide slides:** Presentations and PDFs skip hidden frames; PowerPoint receives them as hidden slides.
 
 ### Retrospectives
 - **Guided flow** (🔁 button): Check-in → Look back → Collect → Reveal → Group → Vote → Discuss → Action items →
@@ -252,6 +260,8 @@ More: [docs/integrations.md](docs/integrations.md).
 - PDF file with one image page per frame in frame order and size, frame titles as bookmarks, generated in the browser; “Print to PDF” keeps text selectable
 - JSON as a backup; import into the board or as a new board
 - Cards from CSV/tables, diagrams from text (see above)
+- CSV: the board, a selection or a single table, protected against formula injection
+- Copy the selection to the clipboard as an image or plain text
 
 ### Overview
 - Navigation on the left: “+ New board”, Home, My tasks, all/own/shared boards, own folders, teams
@@ -685,6 +695,8 @@ All data is stored in your own PostgreSQL database:
 | `board_polls` | Results of quick polls (only the count per answer, no individual votes) |
 | `user_templates` | Own and team templates |
 | `webhooks` | Chat integrations (address, format, events, last status) |
+| `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board chat: messages, reactions, read position per person |
+| `api_tokens` | Personal access tokens for the API (only as a hash) with name, scope, expiry and last use |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
   to the webhooks set up by users.
