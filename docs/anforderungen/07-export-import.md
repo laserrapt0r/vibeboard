@@ -60,6 +60,7 @@
   - Geändert in 4.18.0: Allgemeine Symbole kommen in SVG als Vektor, in PNG, PDF und PPTX als Bild. Alle Exporte warten auf die Symboldatei (REQ-ELEM-023).
   - Geändert in 4.19.0: Gleiches gilt für Fachsymbole und eigene Formenpakete (REQ-ELEM-024, REQ-ADMIN-014). Fehlt ein gelöschtes eigenes Paket, zeigt der Export den Platzhalter.
   - Geändert in 4.16.0: Der Frame-Titel steht im Titelfeld der Folie (Platzhalter `title`, sichtbar in der Gliederung von PowerPoint), die Inhalte rücken darunter. Folien ohne Titel und der Export ohne Frames nutzen die ganze Fläche.
+  - Geändert in 4.20.0: Bilder tragen ihre Bildbeschreibung als Alternativtext, Listenpunkte in Notizen, Texten und Formen einen hängenden Einzug (REQ-ELEM-NEU1, REQ-EDIT-NEU2).
 
 ### REQ-IO-009 PDF-Datei
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
