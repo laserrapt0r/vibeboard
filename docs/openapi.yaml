@@ -330,7 +330,7 @@ components:
             y: { $ref: "#/components/schemas/Coordinate" }
             width: { $ref: "#/components/schemas/Length" }
             height: { $ref: "#/components/schemas/Length" }
-            link: { type: string, maxLength: 2000, description: "http, https or mailto. Not on pen, file and chart." }
+            link: { type: string, maxLength: 2000, description: "http, https or mailto. Not on table, pen, file and chart." }
     TextFormat:
       type: object
       properties:

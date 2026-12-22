@@ -819,6 +819,11 @@ async function publicApi(people, ids, list) {
   for (let i = 0; i < 130 && last?.status !== 429; i++) last = await raw('GET', '/api/v1/boards?limit=1', T.viewer);
   check(last.status === 429 && Number(last.retry) >= 1 && last.code === 'rate_limited', `API: keine Drosselung → ${last.status}`);
   check((await raw('GET', board, T.owner)).status === 200, 'API: Drosselung trifft auch andere Tokens');
+  // Auch abgelehnte Schreibversuche eines nur lesenden Tokens zählen
+  const idle = (await token(viewer, { scope: 'read' })).token;
+  let refused = null;
+  for (let i = 0; i < 130 && refused?.status !== 429; i++) refused = await raw('POST', '/api/v1/boards', idle, { name: 'x' });
+  check(refused.status === 429, `API: Schreibversuche mit nur lesendem Token sind nicht gedrosselt → ${refused.status}`);
 
   // Abschalten wirkt sofort. Danach wieder an, damit der Durchlauf aller Routen auf die echte Anmeldung trifft
   await admin.json('PUT', '/api/admin/settings', { api: { enabled: false } });
