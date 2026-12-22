@@ -4331,5 +4331,13 @@
 "− / Zahl am Knoten": "− / número en el nodo",
 "Ast ein- bzw. ausklappen (Zahl: verborgene Knoten)": "Plegar o desplegar rama (número: nodos ocultos)",
 "Dreh-Griff ziehen": "Arrastrar el tirador de giro",
-"Der Besitzer sieht mit der Anfrage deinen Namen und deine E-Mail-Adresse.": "El propietario verá tu nombre y tu dirección de correo electrónico con la solicitud."
+"Der Besitzer sieht mit der Anfrage deinen Namen und deine E-Mail-Adresse.": "El propietario verá tu nombre y tu dirección de correo electrónico con la solicitud.",
+"Eine Ebene nach vorn": "Traer una capa adelante",
+"Eine Ebene nach hinten": "Enviar una capa atrás",
+"Bild↑": "RePág",
+"Bild↓": "AvPág",
+"Bild↑ / Bild↓": "RePág / AvPág",
+"Eine Ebene nach vorn / nach hinten": "Una capa adelante / atrás",
+"Davor liegt nichts, was die Auswahl berührt": "Delante no hay nada que toque la selección",
+"Dahinter liegt nichts, was die Auswahl berührt": "Detrás no hay nada que toque la selección"
 }

@@ -4331,5 +4331,13 @@
 "− / Zahl am Knoten": "− / number on the node",
 "Ast ein- bzw. ausklappen (Zahl: verborgene Knoten)": "Collapse or expand branch (number: hidden nodes)",
 "Dreh-Griff ziehen": "Drag rotation handle",
-"Der Besitzer sieht mit der Anfrage deinen Namen und deine E-Mail-Adresse.": "The owner will see your name and email address with the request."
+"Der Besitzer sieht mit der Anfrage deinen Namen und deine E-Mail-Adresse.": "The owner will see your name and email address with the request.",
+"Eine Ebene nach vorn": "Bring forward one layer",
+"Eine Ebene nach hinten": "Send backward one layer",
+"Bild↑": "PgUp",
+"Bild↓": "PgDn",
+"Bild↑ / Bild↓": "PgUp / PgDn",
+"Eine Ebene nach vorn / nach hinten": "Bring forward / send backward one layer",
+"Davor liegt nichts, was die Auswahl berührt": "Nothing in front touches the selection",
+"Dahinter liegt nichts, was die Auswahl berührt": "Nothing behind touches the selection"
 }

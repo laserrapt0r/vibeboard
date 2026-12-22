@@ -4554,6 +4554,78 @@ export function sendToBack() {
   restack((free) => free.sort((a, b) => b.z - a.z).map((el) => [el, --minZ]));
 }
 
+// Berühren sich zwei Elemente? Linien zählen mit ihrem Verlauf: Ihre Hülle deckt oft eine große leere Fläche ab.
+function touching(a, b) {
+  if (!rectsIntersect(bounds(a), bounds(b))) return false;
+  if (a.type !== 'connector' && b.type !== 'connector') return true;
+  const [line, other] = a.type === 'connector' ? [a, b] : [b, a];
+  const poly = other.type === 'connector' ? null : connectorGeom(line, getEl)?.poly;
+  if (!poly) return true;
+  const r = bounds(other);
+  return poly.some((q, i) => {
+    const p = poly[i - 1];
+    if (!p) return false;
+    // Strecke am Rechteck abschneiden: Bleibt nichts übrig, geht die Linie vorbei
+    let t0 = 0, t1 = 1;
+    for (const [from, d, lo, hi] of [[p.x, q.x - p.x, r.x, r.x + r.w], [p.y, q.y - p.y, r.y, r.y + r.h]]) {
+      if (!d) {
+        if (from < lo || from > hi) return false;
+        continue;
+      }
+      const u = (lo - from) / d, v = (hi - from) / d;
+      t0 = Math.max(t0, Math.min(u, v));
+      t1 = Math.min(t1, Math.max(u, v));
+    }
+    return t0 <= t1;
+  });
+}
+
+// Eine Ebene nach vorn (dir 1) oder hinten (−1): hinter bzw. vor das nächste Element, das die Auswahl berührt. Was nirgends berührt,
+// ändert am Bild nichts und wird übersprungen. Es bekommen nur die gewählten Elemente ein neues z, damit gesperrte und
+// gleichzeitig bearbeitete Nachbarn unberührt bleiben.
+export function stepLayer(dir) {
+  if (app.viewOnly) return;
+  const sel = selectedEls().filter((e) => e.type !== 'comment');
+  const free = sel.filter((e) => !isLocked(e) && !e.hidden);
+  if (!free.length) return sel.length ? toast(T('Gesperrte Elemente bleiben unverändert')) : undefined;
+  const chosen = new Set(free.map((e) => e.id));
+  // Frames, Themengruppen und Inhalte haben eigene Schichten (siehe sortForRender), geordnet wird darin
+  const layer = (e) => (e.type === 'frame' ? (e.kind === 'topic' ? 'topic' : 'frame') : 'content');
+  // In Zeichenrichtung sortiert: Vorn in der Liste liegt, was dem Ziel am fernsten ist
+  const order = sortForRender([...app.els.values()].filter((e) => e.type !== 'comment' && !fold.hidden.has(e.id)));
+  if (dir < 0) order.reverse();
+  const moves = new Map();
+  const now = (e) => moves.get(e.id) || e;
+  // Das vorderste zuerst: So behalten die gewählten Elemente untereinander ihre Reihenfolge
+  for (const el of order.filter((e) => chosen.has(e.id)).reverse()) {
+    const at = order.indexOf(el);
+    const peer = (e) => layer(e) === layer(el);
+    // Vorlagenflächen liegen immer unter den Inhalten: Nach hinten geht es nicht zwischen sie
+    const to = order.findIndex((e, i) => i > at && !chosen.has(e.id) && peer(e) && touching(el, e) && (dir > 0 || isBackdrop(now(e)) === isBackdrop(el)));
+    if (to < 0) continue;
+    // Nicht an einem gewählten Element vorbei, das eben noch davor lag
+    const stop = order.findIndex((e, i) => i > at && i <= to && chosen.has(e.id) && peer(e) && touching(el, e));
+    if (stop >= 0) continue;
+    const backdrop = isBackdrop(now(order[to]));
+    const same = (e) => peer(e) && e.id !== el.id && isBackdrop(now(e)) === backdrop;
+    const near = now(order[to]).z || 0;
+    // Gleiches z (gleichzeitig angelegt) lässt keinen Platz dazwischen: Dann geht es hinter alle mit diesem Wert
+    let i = to, next = null;
+    for (let k = to + 1; k < order.length && !next; k++) {
+      if (!same(order[k])) continue;
+      const z = now(order[k]).z || 0;
+      const mid = (near + z) / 2;
+      if (mid !== near && mid !== z) next = mid;
+      else i = k;
+    }
+    moves.set(el.id, { ...el, z: next ?? near + dir, ...(backdrop ? {} : { backdrop: false }) });
+    order.splice(at, 1);
+    order.splice(i, 0, el);
+  }
+  if (!moves.size) return toast(dir > 0 ? T('Davor liegt nichts, was die Auswahl berührt') : T('Dahinter liegt nichts, was die Auswahl berührt'));
+  act(() => moves.forEach((el) => setEl(el)));
+}
+
 export function groupSel() {
   if (app.viewOnly) return;
   const sel = selectedEls();
@@ -4801,6 +4873,12 @@ window.addEventListener('keydown', (e) => {
   if (mod && (e.key === '[' || e.key === 'PageDown' || (e.shiftKey && e.key === 'ArrowDown'))) {
     e.preventDefault();
     sendToBack();
+    return;
+  }
+  // Bild↑ / Bild↓ allein: eine Ebene, mit Strg (oben) ganz nach vorn bzw. hinten
+  if ((e.key === 'PageUp' || e.key === 'PageDown') && !mod && !e.altKey && !e.shiftKey && !app.viewOnly && app.sel.size) {
+    e.preventDefault();
+    stepLayer(e.key === 'PageUp' ? 1 : -1);
     return;
   }
   if (!cellOnly && e.shiftKey && (e.code === 'Digit1')) {

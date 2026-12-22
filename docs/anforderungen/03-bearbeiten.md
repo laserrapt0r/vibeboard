@@ -278,3 +278,15 @@
   - PNG, SVG, PDF und Vorschaubilder zeigen die Drehung. Der PowerPoint-Export setzt bei bearbeitbaren Notizen, Texten, Formen
     und Bildern das Attribut `rot` (60000stel Grad), was als Bild kommt, ist schon gedreht gezeichnet.
   - Text eines gedrehten Textelements wächst in seiner eigenen Richtung; die obere Kante bleibt stehen.
+
+### REQ-EDIT-NEU-C1 Ebenen schrittweise ändern
+- **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Auswahl lässt sich Schritt für Schritt vor oder hinter die Elemente legen, die sie berührt.
+- **Akzeptanzkriterien:**
+  - Kontextmenü „Eine Ebene nach vorn“ und „Eine Ebene nach hinten“, dazu Bild↑ und Bild↓ bei gewählten Elementen. Strg+] / [,
+    Strg+Bild↑ / Bild↓ und Strg+Umschalt+↑ / ↓ legen weiterhin ganz nach vorn und hinten.
+  - Ein Schritt überspringt alles, was die Auswahl nicht berührt; Linien zählen mit ihrem Verlauf, nicht mit ihrer Hülle.
+    Berührt sie in dieser Richtung nichts, sagt das eine Meldung.
+  - Mehrere gewählte Elemente behalten ihre Reihenfolge untereinander. Gesperrte Elemente bleiben, wo sie sind.
+  - Geändert wird nur `z` der gewählten Elemente, als ein Schritt, der sich rückgängig machen lässt. Frames, Themengruppen und
+    Inhalte bleiben in ihren Schichten; eine Vorlagenfläche, die vor einen Inhalt gelegt wird, zählt danach als Inhalt.

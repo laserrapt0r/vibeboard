@@ -4331,5 +4331,13 @@
 "− / Zahl am Knoten": "− / nombre sur le nœud",
 "Ast ein- bzw. ausklappen (Zahl: verborgene Knoten)": "Replier ou déplier la branche (nombre : nœuds masqués)",
 "Dreh-Griff ziehen": "Faire glisser la poignée de rotation",
-"Der Besitzer sieht mit der Anfrage deinen Namen und deine E-Mail-Adresse.": "Le propriétaire verra votre nom et votre adresse e-mail avec la demande."
+"Der Besitzer sieht mit der Anfrage deinen Namen und deine E-Mail-Adresse.": "Le propriétaire verra votre nom et votre adresse e-mail avec la demande.",
+"Eine Ebene nach vorn": "Avancer d’un plan",
+"Eine Ebene nach hinten": "Reculer d’un plan",
+"Bild↑": "PgPréc",
+"Bild↓": "PgSuiv",
+"Bild↑ / Bild↓": "PgPréc / PgSuiv",
+"Eine Ebene nach vorn / nach hinten": "Avancer / reculer d’un plan",
+"Davor liegt nichts, was die Auswahl berührt": "Rien devant ne touche la sélection",
+"Dahinter liegt nichts, was die Auswahl berührt": "Rien derrière ne touche la sélection"
 }
