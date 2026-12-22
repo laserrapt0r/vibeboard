@@ -98,7 +98,8 @@
     exportieren“. Ein gewählter Frame nimmt seinen Inhalt mit. Verfügbar für alle, die auch die übrigen Exporte haben.
   - Spalten: Art, Frame, Text, Beschreibung, Status, Zuständig, Beginn, Fällig am, Priorität, Story Points, Schlüssel,
     Schlagwörter, Link. Eine Zeile je Element mit lesbarem Inhalt; Zeichnungen, Linien ohne Beschriftung und Bilder ohne
-    Beschreibung fehlen. Reihenfolge: Frames wie im Panel, darin von oben nach unten, zuletzt, was in keinem Frame liegt.
+    Beschreibung fehlen. Reihenfolge: Frames wie im Panel, jeder gefolgt von seinem Inhalt von oben nach unten, zuletzt, was in
+    keinem Frame liegt. Die Spalte „Frame“ nennt nur Frames, die selbst in die Datei dürften (nicht privat, nicht verborgen).
   - „Tabelle als CSV exportieren“ bei einer gewählten Tabelle schreibt deren Zeilen und Spalten; Formeln erscheinen als Ergebnis.
   - UTF-8 mit BOM, Zeilenende CRLF, Maskierung nach RFC 4180. Trennzeichen ist das Semikolon, wo die Sprache der Oberfläche ein
     Dezimalkomma hat, sonst das Komma.
@@ -112,8 +113,8 @@
 - **Akzeptanzkriterien:**
   - Das Kontextmenü bietet unter „Exportieren“ „Als Bild kopieren“ (PNG, doppelte Auflösung, weißer Grund) und „Als Text
     kopieren“. Strg+C kopiert weiterhin Board-Elemente.
-  - Der Text steht in Lesereihenfolge (Frames wie im Panel, darin von oben nach unten), bei Karten mit Beschreibung, Tabellen mit
-    Tabulatoren zwischen den Spalten.
+  - Der Text steht in Lesereihenfolge (Frames wie im Panel, jeder gefolgt von seinem Inhalt von oben nach unten), bei Karten mit
+    Beschreibung, Tabellen mit Tabulatoren zwischen den Spalten.
   - Private Elemente, verborgene Bereiche, eingeklappte Äste und Kommentare fehlen wie im PDF.
   - Kann oder erlaubt der Browser das Kopieren von Bildern nicht, sagt das eine Meldung und bietet die PNG-Datei an. Text wird
     ohne sichere Verbindung über den alten Kopierbefehl versucht; scheitert auch er, sagt das eine Meldung.

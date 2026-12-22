@@ -4770,6 +4770,15 @@ function isTyping(e) {
   return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) && t !== editor;
 }
 
+// Steht der Fokus in einem Bereich mit eigenem Bildlauf (Chatverlauf, Listen in Panels und Menüs)? Dort blättern Bild↑ und Bild↓.
+function inScroller(t) {
+  for (let n = t; n instanceof Element && n !== document.body; n = n.parentElement) {
+    // Ein Pixel Spiel: Gerundete Höhen weichen auch ohne Bildlauf voneinander ab (Leiste an der Auswahl)
+    if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return true;
+  }
+  return false;
+}
+
 const TOOL_KEYS = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', c: 'comment', k: 'card', m: 'mindmap', x: 'laser', b: 'table', d: 'code' };
 
 let keysPausedUntil = 0;
@@ -4909,8 +4918,8 @@ window.addEventListener('keydown', (e) => {
     sendToBack();
     return;
   }
-  // Bild↑ / Bild↓ allein: eine Ebene, mit Strg (oben) ganz nach vorn bzw. hinten
-  if ((e.key === 'PageUp' || e.key === 'PageDown') && !mod && !e.altKey && !e.shiftKey && !app.viewOnly && app.sel.size) {
+  // Bild↑ / Bild↓ allein: eine Ebene, mit Strg (oben) ganz nach vorn bzw. hinten. Im Chatverlauf und in Listen blättern die Tasten.
+  if ((e.key === 'PageUp' || e.key === 'PageDown') && !mod && !e.altKey && !e.shiftKey && !app.viewOnly && app.sel.size && !inScroller(e.target)) {
     e.preventDefault();
     stepLayer(e.key === 'PageUp' ? 1 : -1);
     return;

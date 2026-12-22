@@ -330,7 +330,7 @@ components:
             y: { $ref: "#/components/schemas/Coordinate" }
             width: { $ref: "#/components/schemas/Length" }
             height: { $ref: "#/components/schemas/Length" }
-            link: { type: string, maxLength: 2000, description: "http, https or mailto. Not on table, pen, file and chart." }
+            link: { type: string, maxLength: 2000, description: "http, https or mailto. Not on table, pen, file and chart. Setting it replaces a link to another element of the board made in the browser." }
     TextFormat:
       type: object
       properties:
@@ -343,6 +343,7 @@ components:
         align: { type: string, enum: [left, center, right] }
         valign: { type: string, enum: [top, middle, bottom] }
     Rotation: { type: number, minimum: -360, maximum: 360 }
+    Opacity: { type: number, minimum: 0.1, maximum: 1, description: "1 or absent is opaque. `null` removes it." }
     Sticky:
       allOf:
         - $ref: "#/components/schemas/Box"
@@ -351,6 +352,7 @@ components:
           properties:
             type: { const: sticky }
             rotation: { $ref: "#/components/schemas/Rotation" }
+            opacity: { $ref: "#/components/schemas/Opacity" }
             fill: { $ref: "#/components/schemas/Color" }
             textColor: { $ref: "#/components/schemas/Color" }
             tags: { $ref: "#/components/schemas/Tags" }
@@ -362,6 +364,7 @@ components:
           properties:
             type: { const: text }
             rotation: { $ref: "#/components/schemas/Rotation" }
+            opacity: { $ref: "#/components/schemas/Opacity" }
             color: { $ref: "#/components/schemas/Color" }
     Shape:
       allOf:
@@ -372,6 +375,7 @@ components:
           properties:
             type: { const: shape }
             rotation: { $ref: "#/components/schemas/Rotation" }
+            opacity: { $ref: "#/components/schemas/Opacity" }
             shape: { type: string, pattern: "^[a-zA-Z0-9_-]{1,40}$", default: rect, description: Name of the shape as read from an existing element }
             fill: { $ref: "#/components/schemas/Color" }
             textColor: { $ref: "#/components/schemas/Color" }
@@ -448,6 +452,7 @@ components:
             type: { const: emoji }
             char: { type: string, minLength: 1, maxLength: 16 }
             rotation: { $ref: "#/components/schemas/Rotation" }
+            opacity: { $ref: "#/components/schemas/Opacity" }
     Image:
       allOf:
         - $ref: "#/components/schemas/Box"
@@ -458,6 +463,7 @@ components:
             name: { type: string, maxLength: 200 }
             alt: { type: string, description: Alternative text }
             rotation: { $ref: "#/components/schemas/Rotation" }
+            opacity: { $ref: "#/components/schemas/Opacity" }
     Connector:
       allOf:
         - $ref: "#/components/schemas/Layer"

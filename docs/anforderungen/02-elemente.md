@@ -178,7 +178,7 @@
 - **Akzeptanzkriterien:**
   - Ein Link-Symbol am Element öffnet die Adresse in einem neuen Tab (ohne Zugriff auf das Ursprungsfenster).
   - Erlaubt sind nur http(s)- und mailto-Adressen; Adressen ohne Schema werden als https ergänzt.
-  - Geändert in 4.21.0: Auch der Server verwirft andere Adressen und solche über 4096 Zeichen. Statt einer Adresse lässt sich ein Ziel auf demselben Board wählen (REQ-ELEM-028).
+  - Geändert in 4.21.0: Auch der Server verwirft andere Adressen und solche über 65536 Zeichen; der Link-Dialog nimmt höchstens 4096 Zeichen an und sagt das in einer Meldung. Statt einer Adresse lässt sich ein Ziel auf demselben Board wählen (REQ-ELEM-028).
 
 ### REQ-ELEM-014 Kommentare
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -342,6 +342,8 @@
   - SVG, PNG, PDF, Druck, Vorschaubilder und Minimap zeigen die Deckkraft. PowerPoint erhält sie als echten Alphawert an
     Füllung, Linie, Schrift (Text) und Bild.
   - Format übertragen nimmt sie zwischen Notizen, Formen und Texten mit. Gäste mit „Beiträge“ dürfen sie an eigenen Notizen ändern.
+  - Die öffentliche API (REQ-IO-010) liest und setzt `opacity` an Notizen, Formen, Texten, Bildern und Stickern in denselben
+    Grenzen; an Stiftstrichen ist sie nur lesbar.
 
 ### REQ-ELEM-028 Links auf Elemente desselben Boards
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -361,3 +363,4 @@
   - Kopieren, Duplizieren und Vorlagen richten Verweise innerhalb der Kopie auf die Kopien. Ziele außerhalb bleiben auf demselben Board
     erhalten und entfallen auf einem anderen, ebenso beim Duplizieren des Boards, wenn das Ziel nicht mitkommt.
   - Gespeichert wird `linkTo` mit der Kennung des Ziels; Server und Darstellung verwerfen andere Werte und Elementarten. Exporte zeigen das Symbol nicht.
+  - Die öffentliche API kennt Verweise nicht und lässt sie bei Änderungen stehen. Setzt sie eine Adresse (`link`), ersetzt diese den Verweis.

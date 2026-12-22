@@ -100,6 +100,29 @@ const inView = (p, x, y) =>
   await undo(A);
   await wait(150);
   ok((await get(A, 'e1')).z > 4, 'Rückgängig nimmt genau einen Schritt zurück');
+  // Im Chatverlauf und in Listen blättern die Tasten: Dort ändern sie nichts an der Auswahl auf dem Board
+  await ev(A, async () => {
+    (await import('/js/core.js')).setSelection(['e1']);
+    const box = document.createElement('div');
+    box.id = 'blaettern';
+    box.tabIndex = 0;
+    Object.assign(box.style, { position: 'fixed', left: '0', top: '0', width: '40px', height: '40px', overflowY: 'auto' });
+    const inner = document.createElement('div');
+    inner.style.height = '400px';
+    box.append(inner);
+    document.body.append(box);
+    box.focus();
+  });
+  await A.keyboard.press('PageDown');
+  await wait(150);
+  ok((await get(A, 'e1')).z > 4, 'Bild↓ in einem Bereich mit eigenem Bildlauf lässt die Ebene stehen', (await get(A, 'e1')).z);
+  await ev(A, () => {
+    document.getElementById('blaettern').remove();
+    document.getElementById('stage').focus();
+  });
+  await A.keyboard.press('PageDown');
+  await wait(150);
+  ok((await get(A, 'e1')).z < 4, 'Danach wirkt die Taste wieder auf die Auswahl', (await get(A, 'e1')).z);
   await A.keyboard.down('Control');
   await A.keyboard.press('BracketLeft');
   await A.keyboard.up('Control');
@@ -242,6 +265,13 @@ const inView = (p, x, y) =>
   await ctxMore(A, 'Als Text kopieren');
   await wait(200);
   ok((await ev(A, () => window.__clip.text)) === 'Name\tWert\na\t6', 'Tabelle als Text mit Tabulatoren', await ev(A, () => window.__clip.text));
+  await select(A, 'f1', 'f3');
+  await wait(200);
+  await ctxMore(A, 'Als Text kopieren');
+  await wait(200);
+  ok((await ev(A, () => window.__clip.text)) === 'Folie f1\n\n=1+1\n\nFolie f3\n\nName\tWert\na\t6', 'Mehrere Frames: jeder mit seinem Inhalt, in der Reihenfolge des Panels', await ev(A, () => window.__clip.text));
+  await select(A, 'tab');
+  await wait(200);
   await ctxMore(A, 'Als Bild kopieren');
   await wait(1200);
   ok((await ev(A, () => window.__clip.image)) > 100, 'PNG liegt in der Zwischenablage', await toastText(A));
@@ -289,6 +319,19 @@ const inView = (p, x, y) =>
   await A.keyboard.press('Enter');
   await wait(300);
   ok((await get(A, 'e2')).linkTo === 'f3' && !(await ev(A, () => !!document.querySelector('.modal'))), 'Ziel aus der Liste gewählt', await get(A, 'e2'));
+  ok(await ev(A, () => document.querySelector('#ctxbar [title="Link: Folie f3"]')?.classList.contains('active')), 'Knopf in der Leiste nennt das Ziel sofort');
+  // Eine Adresse, die der Server verwürfe, nimmt schon der Dialog nicht an
+  await ev(A, () => document.querySelector('#ctxbar [title^="Link: "]').click());
+  await wait(200);
+  await ev(A, () => {
+    const field = document.querySelector('.modal form input[type=text]');
+    field.value = 'https://a.de/' + 'x'.repeat(4100);
+    field.closest('form').requestSubmit();
+  });
+  await wait(200);
+  ok(/zu lang/.test(await toastText(A)) && (await get(A, 'e2')).linkTo === 'f3' && !(await get(A, 'e2')).link, 'Zu lange Adresse: Meldung, der bisherige Link bleibt', await toastText(A));
+  await A.keyboard.press('Escape');
+  await wait(150);
   ok(/data-target="f3"/.test(await markup(A, 'e2')) && /Springen zu: Folie f3/.test(await markup(A, 'e2')), 'Symbol nennt das Ziel');
   await ev(A, async () => {
     const c = await import('/js/core.js');

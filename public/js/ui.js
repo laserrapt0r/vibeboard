@@ -260,6 +260,7 @@ function colorPanel(color, title, palette, onPick, extra) {
     toggle.classList.toggle('primary', removing);
   };
   const add = h('button', { type: 'button', class: 'btn small', title: T('Die gewählte Farbe unter „Eigene Farben“ ablegen'), onclick: () => {
+    if (/^(none|transparent)$/.test(cur || '')) return toast(T('„Transparent“ lässt sich nicht merken'));
     const c = HEX_COLOR.test(cur) ? cur : custom.value;
     const list = ownColors();
     if (list.includes(c)) return toast(T('Diese Farbe ist schon gemerkt'));
@@ -1697,7 +1698,10 @@ const usableSelection = () => {
 
 function exportCsv(selection = false) {
   try {
-    const { csv, count } = boardCsv(selection ? usableSelection() : exportable().all.filter((e) => !e.concealed), elementLabel);
+    const { usable, all } = exportable();
+    const open = (e) => usable(e) && !e.concealed;
+    // Auch die Spalte „Frame“ nennt nur, was selbst in die Datei dürfte
+    const { csv, count } = boardCsv(selection ? usableSelection() : all.filter(open), elementLabel, open);
     if (!count) return toast(T('Nichts zu exportieren'));
     download(safeName(app.name) + '.csv', new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     toast(count === 1 ? T('CSV-Datei mit 1 Zeile exportiert') : T`CSV-Datei mit ${count} Zeilen exportiert`);

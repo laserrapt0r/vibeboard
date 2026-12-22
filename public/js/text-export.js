@@ -34,9 +34,10 @@ function contentOf(el, sep) {
   }
 }
 
-// Lesereihenfolge: Frames wie im Panel, darin von oben nach unten, zuletzt, was in keinem Frame liegt
-function inOrder(els) {
-  const all = [...frames(), ...[...app.els.values()].filter(isTopic)].filter((f) => !f.hidden);
+// Lesereihenfolge: Frames wie im Panel, darin von oben nach unten, zuletzt, was in keinem Frame liegt.
+// named: welche Frames genannt werden dürfen. Auch der Name eines privaten oder verborgenen Frames gehört nicht in eine Datei.
+function inOrder(els, named = () => true) {
+  const all = [...frames(), ...[...app.els.values()].filter(isTopic)].filter((f) => !f.hidden && named(f));
   const size = (f) => f.w * f.h;
   const frameOf = (el) => {
     const b = bounds(el), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
@@ -49,7 +50,9 @@ function inOrder(els) {
     }
     return best;
   };
-  const rank = (f) => (f ? all.indexOf(f) : all.length);
+  // Nach der Kennung: Eine Auswahl kommt als Kopie, ihre Frames sind nicht dieselben Objekte wie die des Boards
+  const place = new Map(all.map((f, i) => [f.id, i]));
+  const rank = (f) => place.get(f?.id) ?? all.length;
   return els.map((el) => {
     const frame = frameOf(el);
     const b = bounds(el);
@@ -57,16 +60,15 @@ function inOrder(els) {
   }).sort((a, b) => a.group - b.group || a.head - b.head || a.y - b.y || a.x - b.x);
 }
 
-/** Zeilen für die CSV-Datei; label nennt die Elementart. Ohne Inhalt keine Zeile. */
-export function boardCsv(els, label) {
+/** Zeilen für die CSV-Datei; label nennt die Elementart, named sagt, welche Frames in der Spalte „Frame“ stehen dürfen. Ohne Inhalt keine Zeile. */
+export function boardCsv(els, label, named) {
   const head = [T('Art'), T('Frame'), T('Text'), T('Beschreibung'), T('Status'), T('Zuständig'), T('Beginn'), T('Fällig am'), T('Priorität'), T('Story Points'), T('Schlüssel'), T('Schlagwörter'), T('Link')];
   const rows = [];
-  for (const { el, frame } of inOrder(els)) {
+  for (const { el, frame } of inOrder(els, named)) {
     const text = contentOf(el, ' | ');
     const card = el.type === 'card' ? el : {};
     const tags = cardTags(el).join(', ');
-    // Verborgene Frames lassen ihren Titel nicht in die Datei
-    const name = frame && !frame.concealed ? frame.title || T('Frame') : '';
+    const name = frame ? frame.title || T('Frame') : '';
     if (!String(text).trim() && !tags && el.type !== 'card') continue;
     rows.push([isTopic(el) ? T('Thema') : label(el), name, text, card.description, card.status, card.assignee, card.start, card.due,
       Object.hasOwn(PRIORITIES, card.priority || '') ? PRIORITIES[card.priority].label : '', card.points, card.key, tags, safeLink(el.link)]);

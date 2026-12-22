@@ -4500,5 +4500,7 @@
 "Link folgen": "Seguir enlace",
 "Link folgen: {0}": "Seguir enlace: {0}",
 "Das Ziel liegt auf keiner Folie dieser Präsentation": "El destino no está en ninguna diapositiva de esta presentación",
-"Das Ziel liegt auf dieser Folie": "El destino está en esta diapositiva"
+"Das Ziel liegt auf dieser Folie": "El destino está en esta diapositiva",
+"Die Adresse ist zu lang (höchstens {0} Zeichen).": "La dirección es demasiado larga (máximo {0} caracteres).",
+"„Transparent“ lässt sich nicht merken": "«Transparente» no se puede guardar"
 }

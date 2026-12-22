@@ -285,6 +285,8 @@
 - **Akzeptanzkriterien:**
   - Kontextmenü „Eine Ebene nach vorn“ und „Eine Ebene nach hinten“, dazu Bild↑ und Bild↓ bei gewählten Elementen. Strg+] / [,
     Strg+Bild↑ / Bild↓ und Strg+Umschalt+↑ / ↓ legen weiterhin ganz nach vorn und hinten.
+  - Steht der Fokus in einem Eingabefeld oder in einem Bereich mit eigenem Bildlauf (Chatverlauf, Listen in Panels und Menüs),
+    bleiben Bild↑ und Bild↓ dort und blättern. In der Präsentation wechseln sie die Folie.
   - Ein Schritt überspringt alles, was die Auswahl nicht berührt; Linien zählen mit ihrem Verlauf, nicht mit ihrer Hülle.
     Berührt sie in dieser Richtung nichts, sagt das eine Meldung.
   - Mehrere gewählte Elemente behalten ihre Reihenfolge untereinander. Gesperrte Elemente bleiben, wo sie sind.

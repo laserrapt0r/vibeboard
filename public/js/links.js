@@ -2,8 +2,8 @@
 import { T } from './i18n.js';
 import { h, modal, toast, ICONS } from './util.js';
 import { app, act, bounds, frames, getEl, setEl, setSelection, fitTo, isLocked, isFolded, revealFolded, animateView } from './core.js';
-import { safeLink, LINKABLE } from './render.js';
-import { describeEl } from './ui.js';
+import { safeLink, LINKABLE, MAX_LINK } from './render.js';
+import { describeEl, buildCtx } from './ui.js';
 import { presenting, presentElement } from './collab.js';
 
 const MAX_TRAIL = 20;
@@ -78,6 +78,8 @@ function editLink(id) {
     const cur = getEl(id);
     if (!canLink(cur)) return toast(T('Das Element lässt sich gerade nicht ändern.'));
     act(() => setEl({ ...cur, link: undefined, linkTo: undefined, ...patch }));
+    // Der Link-Knopf der Leiste zeigt, ob und wohin das Element verlinkt
+    buildCtx();
   };
   const linkTo = (to) => {
     if (to === id) return toast(T('Ein Element kann nicht auf sich selbst verweisen'));
@@ -115,6 +117,8 @@ function editLink(id) {
     if (!v || v === 'https://') return el.linkTo ? m.close() : save({});
     const href = safeLink(v);
     if (!href) return toast(T('Bitte eine gültige http(s)-Adresse angeben'));
+    // Der Server verwürfe sie stillschweigend: Der Link stünde nur hier und wäre nach dem Neuladen weg
+    if (href.length > MAX_LINK) return toast(T`Die Adresse ist zu lang (höchstens ${MAX_LINK} Zeichen).`, 4000);
     save({ link: href });
   } },
   h('label', {}, T('Adresse (leer lassen zum Entfernen)'), address),

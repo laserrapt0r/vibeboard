@@ -4500,5 +4500,7 @@
 "Link folgen": "Follow link",
 "Link folgen: {0}": "Follow link: {0}",
 "Das Ziel liegt auf keiner Folie dieser Präsentation": "The target is not on any slide of this presentation",
-"Das Ziel liegt auf dieser Folie": "The target is on this slide"
+"Das Ziel liegt auf dieser Folie": "The target is on this slide",
+"Die Adresse ist zu lang (höchstens {0} Zeichen).": "The address is too long (at most {0} characters).",
+"„Transparent“ lässt sich nicht merken": "“Transparent” can’t be saved"
 }

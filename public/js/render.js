@@ -1407,6 +1407,7 @@ function reviewBadgeSvg(el, env) {
 const dashFor = (el) => (el.dash === 'dotted' ? `${el.strokeWidth || 2} ${(el.strokeWidth || 2) * 2}` : el.dash ? `${(el.strokeWidth || 2) * 4} ${(el.strokeWidth || 2) * 3}` : '');
 
 export const LINKABLE = new Set(['sticky', 'shape', 'text', 'card', 'image', 'emoji', 'frame', 'code']);
+export const MAX_LINK = 4096; // Grenze für neue Adressen im Link-Dialog. Der Server lässt mehr zu (lib/sanitize.js), damit ältere erhalten bleiben.
 
 export function safeLink(url) {
   const u = String(url || '').trim();
