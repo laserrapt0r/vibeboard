@@ -50,6 +50,8 @@ jobs:
         run: npm run test:formula
       - name: Verbundene Tabellenzellen prüfen
         run: npm run test:table
+      - name: Radierer, Mindmap-Anordnung und Nachbarsuche prüfen
+        run: npm run test:surface
       - name: Gemeinsames Tippen prüfen
         run: npm run test:text
       - name: Formatierung einzelner Wörter prüfen

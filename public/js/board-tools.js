@@ -1,7 +1,7 @@
 // Werkzeuge am ausgewählten Element: automatisch anordnen, Swimlanes, Diagramme aus Tabellen, Bilder zuschneiden, Skizzen zu Formen
 import { T } from './i18n.js';
 import { h, toast, modal } from './util.js';
-import { app, getEl, act, updateEl, setEl, deleteEls, addElements, makeElement, bounds, selectedEls, frameChildren, setSelection, isFolded, foldedBelow, translated } from './core.js';
+import { app, getEl, act, updateEl, setEl, deleteEls, addElements, makeElement, bounds, selectedEls, frameChildren, setSelection, isFolded, foldedBelow, translated, mindState, mindArrange } from './core.js';
 import { menu } from './menu.js';
 import { buildCtx } from './ui.js';
 import { layered, tree, lanes } from './layout.js';
@@ -78,6 +78,19 @@ function arrangeMenu(anchor, sel) {
     { label: T('Von links nach rechts'), onClick: () => arrange(list, 'LR') },
     { label: T('Von oben nach unten'), onClick: () => arrange(list, 'TB') },
     { label: T('Als Mindmap'), onClick: () => arrange(list, 'tree') },
+  ]);
+}
+
+// Richtung und Automatik gelten für die ganze Mindmap, egal welcher Knoten gewählt ist
+function mindMenu(anchor, node) {
+  const s = mindState(getEl(node.id));
+  if (!s) return;
+  const dirs = [['both', T('Nach beiden Seiten')], ['right', T('Nach rechts')], ['down', T('Nach unten')]];
+  menu(anchor, [
+    { header: T('Mindmap anordnen') },
+    ...dirs.map(([dir, label]) => ({ label, checked: s.dir === dir, onClick: () => mindArrange(s.id, { dir }) })),
+    '-',
+    { label: T('Immer automatisch anordnen'), checked: s.auto, onClick: () => mindArrange(s.id, { auto: !s.auto }) },
   ]);
 }
 
@@ -330,6 +343,7 @@ app.on('ctxItems', (items, sel, { locked, one }) => {
   if (sel.filter(isNode).length >= 1 && (sel.length > 1 || connectors().some((c) => c.from.id === one?.id || c.to.id === one?.id))) {
     items.push({ label: T('Automatisch anordnen'), icon: 'sitemap', group: 'arrange', onClick: (anchor) => arrangeMenu(anchor, sel) });
   }
+  if (one && mindState(one) && !mindState(one).locked) items.push({ label: T('Mindmap anordnen'), icon: 'mindmap', group: 'arrange', onClick: (anchor) => mindMenu(anchor, one) });
   if (one?.type === 'frame' && one.kind !== 'topic') {
     items.push({ label: T('Swimlanes'), icon: 'lanes', onClick: () => editLanes(latest(one)) });
     if (one.lanes?.length) items.push({ label: T('In den Bahnen anordnen'), icon: 'sitemap', group: 'arrange', onClick: () => arrangeLanes(latest(one)) });

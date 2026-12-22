@@ -201,3 +201,60 @@ export function lanes(nodes, edges, laneOf, laneCount) {
   });
   return { rank, cells, colW, laneH, colCount, GAP_LAYER, GAP_NODE };
 }
+
+/* ---------------- Mindmap in fester Richtung ---------------- */
+
+// Abstand zwischen den Ebenen und zwischen Geschwistern, wie beim Anlegen neuer Knoten
+export const MIND_LEVEL = 100, MIND_LEVEL_DOWN = 60, MIND_GAP = 24;
+
+/**
+ * Mindmap oder Ast um seine Wurzel ordnen, die Wurzel bleibt liegen.
+ * boxes: Map id → { x, y, w, h }, kids: Map id → [id, …].
+ * dir: 'both' (Äste links und rechts), 'right', 'left' oder 'down'.
+ * was: bisherige Richtung, sie bestimmt die Reihenfolge der Geschwister (von oben nach unten bzw. von links nach rechts).
+ * spread: Hauptäste neu auf beide Seiten verteilen, statt sie auf ihrer Seite zu lassen.
+ * Ergebnis: Map id → { x, y }.
+ */
+export function mindTree(boxes, kids, rootId, { dir = 'both', was = dir, spread = false } = {}) {
+  const down = dir === 'down';
+  const mid = (id) => boxes.get(id).x + boxes.get(id).w / 2;
+  const [first, second] = was === 'down' ? ['x', 'y'] : ['y', 'x'];
+  // Jeder Knoten zählt einmal, auch wenn er an zwei Eltern hängt oder ein Kreis entstanden ist
+  const own = new Map(), seen = new Set([rootId]), order = [rootId];
+  for (const id of order) {
+    const list = [...new Set(kids.get(id) || [])].filter((k) => boxes.has(k) && !seen.has(k));
+    list.forEach((k) => seen.add(k));
+    list.sort((a, b) => boxes.get(a)[first] - boxes.get(b)[first] || boxes.get(a)[second] - boxes.get(b)[second]);
+    own.set(id, list);
+    order.push(...list);
+  }
+  const cross = down ? 'w' : 'h';
+  const size = new Map();
+  const total = (list) => list.reduce((s, k) => s + size.get(k), 0) + MIND_GAP * Math.max(0, list.length - 1);
+  for (const id of [...order].reverse()) size.set(id, Math.max(boxes.get(id)[cross], total(own.get(id))));
+  const root = boxes.get(rootId);
+  const out = new Map([[rootId, { x: root.x, y: root.y }]]);
+  const stack = [];
+  // Geschwister mittig neben (bzw. unter) ihren Elternknoten
+  const row = (id, list, side) => {
+    const p = { ...boxes.get(id), ...out.get(id) };
+    let at = (down ? p.x + p.w / 2 : p.y + p.h / 2) - total(list) / 2;
+    for (const k of list) {
+      const b = boxes.get(k), c = at + (size.get(k) - b[cross]) / 2;
+      out.set(k, down ? { x: c, y: p.y + p.h + MIND_LEVEL_DOWN } : { x: side > 0 ? p.x + p.w + MIND_LEVEL : p.x - MIND_LEVEL - b.w, y: c });
+      stack.push([k, side]);
+      at += size.get(k) + MIND_GAP;
+    }
+  };
+  const top = own.get(rootId);
+  if (dir === 'both') {
+    const right = spread ? top.filter((_, i) => i % 2 === 0) : top.filter((k) => mid(k) >= mid(rootId));
+    row(rootId, right, 1);
+    row(rootId, top.filter((k) => !right.includes(k)), -1);
+  } else row(rootId, top, dir === 'left' ? -1 : 1);
+  while (stack.length) {
+    const [id, side] = stack.pop();
+    row(id, own.get(id), side);
+  }
+  return out;
+}

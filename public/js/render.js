@@ -806,6 +806,8 @@ export function safeEl(el) {
     else delete o.runs;
   }
   if ('collapsed' in o && o.collapsed !== true) delete o.collapsed;
+  if ('mindDir' in o && o.mindDir !== 'right' && o.mindDir !== 'down') delete o.mindDir;
+  if ('mindAuto' in o && o.mindAuto !== true) delete o.mindAuto;
   if ('slideOff' in o && (o.slideOff !== true || o.type !== 'frame' || o.kind === 'topic')) delete o.slideOff;
   if (o.type === 'pen') o.points = Array.isArray(o.points) ? o.points.map((p) => (p && p.length > 2 ? [fin(p[0]), fin(p[1]), fin(p[2])] : [fin(p && p[0]), fin(p && p[1])])) : [];
   if ('lanes' in o) o.lanes = o.type === 'frame' && Array.isArray(o.lanes) ? o.lanes.slice(0, 12).map((l) => ({ title: String((l && l.title) ?? '') })) : undefined;

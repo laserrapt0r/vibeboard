@@ -71,6 +71,11 @@
   - Geändert in 4.25.0: Mit „Farbzeichen auf Notizen“ (Einstellungen, je Person und Browser) trägt jede Notiz unten links ein Zeichen für
     ihre Farbe (WCAG 1.4.1). Jede angebotene Farbe hat ein eigenes; andere tragen das der ähnlichsten mit einem Strich darunter. Farbauswahl
     und Filter zeigen die Zeichen als Legende, PNG, SVG und PDF wie die eigene Ansicht.
+  - Geändert in 4.30.0: Von Element zu Element geht es mit der Tastatur, auch beim bloßen Ansehen: Strg+Pfeiltaste zum Nachbarn (erst
+    im selben Frame, dann darüber hinaus), Alt+Bild↓ und Alt+Bild↑ in der Reihenfolge der Elementliste, Alt+Enter in den gewählten
+    Frame, Alt+Umschalt+Enter zum umgebenden Frame. Alt+I nennt Anzahl und Art der Elemente und die Stelle der Auswahl. Ohne Auswahl
+    beginnt Strg+Pfeiltaste in der Mitte der Ansicht. Die Ansage einer Auswahl nennt auch den Frame. Verborgene Inhalte anderer und
+    eingeklappte Äste werden übersprungen.
 
 ### REQ-NFR-010 Große Boards
 - **Seit:** 4.10.0 · **Priorität:** Soll · **Status:** umgesetzt

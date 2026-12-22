@@ -27,7 +27,7 @@ import { holdContextMenu, dropGesture,
   app, $, stage, getEl, bounds, setTool, saveToolOpts, selectedEls, selectionBounds, act, begin, commit, setEl, updateEl, deleteEls,
   canEdit, undo, redo, canUndo, canRedo, zoomBy, zoomAt, fitAll, fitTo, toScreen, visibleRect, viewCenter, applyView, startEdit,
   duplicateEls, collectForCopy, bringToFront, sendToBack, stepLayer, groupSel, ungroupSel, toggleLock, alignSel, distributeSel, spotForNewFrame,
-  arrangeGrid, clusterNotes, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
+  arrangeGrid, clusterNotes, ERASER_SIZES, syncEraserCursor, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
   saveSettings, toWorld, scheduleRender, autoHeight, animateView, lastPointer, frameChildren,
   matchSize, packSel, snapSelToGrid, copySize, pasteSize, hasCopiedSize, setGeometry, gridSize,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
@@ -201,7 +201,7 @@ function fitTools() {
 }
 
 function hasFlyout(id) {
-  return ['sticky', 'shape', 'connector', 'pen', 'highlighter', 'emoji', 'code'].includes(id);
+  return ['sticky', 'shape', 'connector', 'pen', 'highlighter', 'eraser', 'emoji', 'code'].includes(id);
 }
 
 export const signIcon = (c) => `<svg class="sign" viewBox="0 0 20 24" aria-hidden="true">${colorSign(c, contrastText(c))}</svg>`;
@@ -337,6 +337,22 @@ function showFlyout(id, anchor) {
         }))));
       break;
     }
+    case 'eraser': {
+      const part = o.eraser === 'part';
+      const pick = (patch) => {
+        Object.assign(o, patch);
+        syncEraserCursor();
+        done();
+      };
+      content = h('div', {}, h('div', { class: 'pop-title' }, T('Radierer')),
+        h('div', { class: 'row' }, [['stroke', T('Ganze Striche')], ['part', T('Nur Berührtes')]].map(([k, l]) =>
+          h('button', { class: 'btn small' + ((part ? 'part' : 'stroke') === k ? ' primary' : ''), 'aria-pressed': String((part ? 'part' : 'stroke') === k), onclick: () => pick({ eraser: k }) }, l))),
+        part ? h('div', { class: 'row', style: { marginTop: '8px' } }, ERASER_SIZES.map((s) => h('button', {
+          class: 'width-btn' + ((o.eraserSize || 20) === s ? ' active' : ''), title: s + T(' px'), 'aria-label': s + T(' px'),
+          html: `<span style="width:${Math.round(s / 4) + 3}px;height:${Math.round(s / 4) + 3}px"></span>`, onclick: () => pick({ eraserSize: s }),
+        }))) : null);
+      break;
+    }
     case 'emoji':
       content = h('div', {}, h('div', { class: 'pop-title' }, T('Sticker')), h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn' + (o.emoji === em ? ' active' : ''), onclick: () => { o.emoji = em; done(); } }, em))));
       break;
@@ -355,6 +371,8 @@ function syncToolButtons() {
   }
   $('#tools-more')?.classList.toggle('active', !!document.querySelector('#tools [data-tool].folded.active'));
 }
+
+syncEraserCursor();
 
 app.on('tool', (t) => {
   syncToolButtons();
@@ -2357,7 +2375,8 @@ function selectionAnnouncer() {
   app.on('selection', () => {
     const n = app.sel.size;
     const first = n === 1 ? getEl([...app.sel][0]) : null;
-    live.textContent = !n ? '' : first ? T`Ausgewählt: ${describeEl(first)}` : T`${n} Elemente ausgewählt`;
+    const frame = first && inOrder([first])[0].frame;
+    live.textContent = !n ? '' : first ? T`Ausgewählt: ${describeEl(first)}` + (frame ? T`, in Frame „${(frame.title || '').slice(0, 60)}“` : '') : T`${n} Elemente ausgewählt`;
   });
 }
 selectionAnnouncer();

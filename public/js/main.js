@@ -20,6 +20,7 @@ import './reviews.js';
 import './palette.js';
 import './guide.js';
 import './board-tools.js';
+import './key-nav.js';
 import './card-views.js';
 import './tracker-ui.js';
 import './board-extras.js';

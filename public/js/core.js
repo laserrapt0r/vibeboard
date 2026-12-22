@@ -6,6 +6,8 @@ import {
   debounce, throttle, toast, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName,
 } from './util.js';
 import { JumpBook } from './line-jumps.js';
+import { eraseStroke } from './ink.js';
+import { mindTree, MIND_GAP, MIND_LEVEL, MIND_LEVEL_DOWN } from './layout.js';
 import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
   outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, mergesOf, rectOf, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, safeEl, setElementLookup, sectionedText,
   ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags } from './render.js';
@@ -610,6 +612,7 @@ export function begin() {
 export function commit() {
   if (!tx) return;
   if (--tx.depth > 0) return;
+  autoMind(tx);
   followAnchors(tx);
   const t = tx;
   tx = null;
@@ -2426,7 +2429,7 @@ export function finishEdit() {
   if (el && !keep && ((el.type === 'text' && !el.locked) || ed.drop) && !String(el[ed.field] || '').trim()) {
     deleteEls([el.id]);
     // Für den verworfenen Knoten beiseitegeschobene Äste kehren zurück
-    for (const [id, y] of ed.pushed || []) if (getEl(id)) setEl({ ...getEl(id), y });
+    for (const [id, at] of ed.pushed || []) if (getEl(id)) setEl({ ...getEl(id), ...at });
   }
   cancelEditUI();
   commit();
@@ -2496,35 +2499,151 @@ function mindBranch(node) {
   return [...out.values()];
 }
 
-const MIND_GAP = 24;
+// Hauptthema der Mindmap, zu der der Knoten gehört
+function mindRoot(node) {
+  const seen = new Set();
+  let cur = node;
+  for (let up = cur; up && !seen.has(up.id); up = mindParent(up)) {
+    seen.add(up.id);
+    cur = up;
+  }
+  return cur;
+}
 
-// Wie weit b nach unten muss, damit kein Knoten mehr auf einem aus a liegt
-function mindClash(a, b) {
+const mindDirOf = (root) => (root?.mindDir === 'right' || root?.mindDir === 'down' ? root.mindDir : 'both');
+
+// Lage eines Asts oder einer ganzen Mindmap berechnen. Was unter einem eingeklappten Knoten liegt, wandert mit ihm. Gesperrte und
+// verborgene Knoten bleiben samt ihrem Ast liegen. at: abweichende Ausgangslagen. Liefert Map Kennung → Verschiebung.
+function mindShifts(rootId, opts, at = getEl) {
+  const kids = new Map();
+  for (const c of app.els.values()) {
+    if (c.type === 'connector' && c.mind && c.from?.id && c.to?.id) kids.set(c.from.id, [...(kids.get(c.from.id) || []), c.to.id]);
+  }
+  const boxes = new Map([[rootId, bounds(at(rootId))]]), open = new Map();
+  const below = new Map(); // eingeklappter Knoten → was mit ihm wandert
+  const walk = (start, visit) => {
+    const queue = [start];
+    for (const id of queue) {
+      if (!visit(id)) continue;
+      for (const k of kids.get(id) || []) {
+        const el = getEl(k);
+        if (el && !boxes.has(k) && !isLocked(el) && !el.hidden) {
+          boxes.set(k, bounds(at(k)));
+          queue.push(k);
+        }
+      }
+    }
+    return queue;
+  };
+  const folded = [];
+  walk(rootId, (id) => {
+    if (getEl(id).collapsed !== true) return true;
+    folded.push(id);
+    return false;
+  });
+  const shown = new Set(boxes.keys());
+  for (const id of folded) below.set(id, walk(id, () => true).slice(1));
+  for (const id of shown) if (!below.has(id)) open.set(id, (kids.get(id) || []).filter((k) => shown.has(k)));
+  const out = new Map();
+  for (const [id, p] of mindTree(new Map([...shown].map((id) => [id, boxes.get(id)])), open, rootId, opts)) {
+    const b = boxes.get(id), d = { x: Math.round(p.x - b.x), y: Math.round(p.y - b.y) };
+    out.set(id, d);
+    for (const k of below.get(id) || []) out.set(k, d);
+  }
+  return out;
+}
+
+// Verschiebungen anwenden, liefert die alten Lagen
+function mindApply(shifts) {
+  const old = new Map();
+  for (const [id, d] of shifts) {
+    const el = getEl(id);
+    if (!el || (!d.x && !d.y)) continue;
+    old.set(id, { x: el.x, y: el.y });
+    setEl({ ...el, x: el.x + d.x, y: el.y + d.y });
+  }
+  // Von Hand gesetzte Knickpunkte passen nach dem Ordnen nicht mehr
+  for (const c of old.size ? [...app.els.values()] : []) {
+    if (c.type !== 'connector' || !c.mind || !waypointsOf(c).length || !(old.has(c.from?.id) || old.has(c.to?.id)) || isLocked(c)) continue;
+    const { waypoints, ...rest } = c;
+    setEl(rest);
+  }
+  return old;
+}
+
+// Mindmaps mit „Immer automatisch anordnen“ ordnen sich am Ende jeder eigenen Änderung, als Teil desselben Schritts
+function autoMind(t) {
+  if (app.viewOnly || ![...app.els.values()].some((el) => el.mindAuto === true)) return;
+  const roots = new Map();
+  const touch = (id) => {
+    const el = id && getEl(id);
+    const root = el && mindRoot(el);
+    if (root?.mindAuto === true) roots.set(root.id, root);
+  };
+  const same = (a, b) => ['x', 'y', 'w', 'h', 'rotation', 'collapsed', 'mindDir', 'mindAuto', 'locked', 'modLock'].every((k) => a[k] === b[k]);
+  for (const [id, b] of t.before) {
+    const a = app.els.get(id);
+    if ((a || b)?.type === 'connector') {
+      if (!(a || b).mind) continue;
+      for (const c of [a, b]) for (const end of [c?.from?.id, c?.to?.id]) touch(end);
+    } else if (a && !(b && same(a, b))) touch(id);
+  }
+  for (const root of roots.values()) mindApply(mindShifts(root.id, { dir: mindDirOf(root) }));
+}
+
+/** Zustand der Mindmap, zu der ein Knoten gehört (für Menüs), oder null */
+export function mindState(node) {
+  const root = isMindNode(node) ? mindRoot(node) : null;
+  return root && mindChildren(root).length ? { id: root.id, dir: mindDirOf(root), auto: root.mindAuto === true, locked: isLocked(root) || !!root.hidden } : null;
+}
+
+/** Mindmap ordnen. dir: neue Richtung (both, right, down), auto: künftig von selbst ordnen. */
+export function mindArrange(rootId, { dir, auto } = {}) {
+  const root = getEl(rootId);
+  if (!root) return;
+  if (app.viewOnly) return explainReadOnly();
+  if (isLocked(root)) return toast(T('Gesperrte Elemente bleiben unverändert'));
+  const was = mindDirOf(root), to = dir || was;
+  act(() => {
+    const { mindDir, mindAuto, ...next } = root;
+    if (to !== 'both') next.mindDir = to;
+    if (auto ?? mindAuto === true) next.mindAuto = true;
+    setEl(next);
+    mindApply(mindShifts(rootId, { dir: to, was, spread: to === 'both' && was !== 'both' }));
+  });
+  refreshFold();
+  app.emit('selection');
+}
+
+// Wie weit b nach unten (down: nach rechts) muss, damit kein Knoten mehr auf einem aus a liegt
+function mindClash(a, b, down) {
   let need = 0;
-  for (const p of a) for (const q of b) if (rectsIntersect(p, q)) need = Math.max(need, p.y + p.h + MIND_GAP - q.y);
+  for (const p of a) for (const q of b) if (rectsIntersect(p, q)) need = Math.max(need, down ? p.x + p.w + MIND_GAP - q.x : p.y + p.h + MIND_GAP - q.y);
   return need;
 }
 
-// Der neue Knoten macht seinen Ast größer: Stößt der an Nachbaräste, rücken die tieferen nach unten, Ebene für Ebene bis zur
+// Der neue Knoten macht seinen Ast größer: Stößt der an Nachbaräste, rücken die tieferen nach unten (in einer Mindmap, die nach
+// unten wächst: die rechten nach rechts), Ebene für Ebene bis zur
 // Wurzel. Nur was im Weg liegt, bewegt sich; alles andere bleibt, wo es hingezogen wurde. Liefert die alten Lagen.
 function mindMakeRoom(node) {
+  const down = mindDirOf(mindRoot(node)) === 'down', axis = down ? 'x' : 'y';
   const pushed = new Map();
   const seen = new Set([node.id]);
   for (let cur = node, up = mindParent(cur); up && !seen.has(up.id); cur = up, up = mindParent(cur)) {
     seen.add(up.id);
-    const sibs = mindChildren(up).sort((a, b) => a.y - b.y);
+    const sibs = mindChildren(up).sort((a, b) => a[axis] - b[axis]);
     const changed = new Set([cur.id]);
     sibs.forEach((sib, j) => {
       let need = 0;
       for (let i = 0; i < j; i++) {
         if (!changed.has(sibs[i].id) && !changed.has(sib.id)) continue;
-        need = Math.max(need, mindClash(mindBranch(getEl(sibs[i].id)), mindBranch(getEl(sib.id))));
+        need = Math.max(need, mindClash(mindBranch(getEl(sibs[i].id)), mindBranch(getEl(sib.id)), down));
       }
       if (need <= 0 || isLocked(sib)) return;
       for (const n of mindBranch(getEl(sib.id))) {
         if (isLocked(n)) continue;
-        if (!pushed.has(n.id)) pushed.set(n.id, n.y);
-        setEl({ ...n, y: n.y + need });
+        if (!pushed.has(n.id)) pushed.set(n.id, { x: n.x, y: n.y });
+        setEl({ ...n, [axis]: n[axis] + need });
       }
       changed.add(sib.id);
     });
@@ -2542,12 +2661,17 @@ export function mindAddChild(node) {
     dir = r > l ? -1 : 1;
   }
   const isRoot = !parent;
-  const sameSide = kids.filter((k) => (dir > 0 ? k.x > node.x : k.x < node.x));
+  const root = mindRoot(node), mode = mindDirOf(root), down = mode === 'down';
+  if (mode === 'right') dir = 1;
+  const sameSide = down ? kids : kids.filter((k) => (dir > 0 ? k.x > node.x : k.x < node.x));
   const color = isRoot ? BRANCH_COLORS[kids.length % BRANCH_COLORS.length] : (node.stroke && node.stroke !== 'none' ? node.stroke : node.fill);
   const w = isRoot ? 220 : 180, h = isRoot ? 64 : 50;
-  const x = dir > 0 ? node.x + node.w + 100 : node.x - 100 - w;
+  let x = dir > 0 ? node.x + node.w + MIND_LEVEL : node.x - MIND_LEVEL - w;
   let y = node.y + node.h / 2 - h / 2;
-  if (sameSide.length) y = Math.max(...sameSide.map((k) => k.y + k.h)) + 24;
+  if (down) {
+    x = sameSide.length ? Math.max(...sameSide.map((k) => k.x + k.w)) + MIND_GAP : node.x + node.w / 2 - w / 2;
+    y = node.y + node.h + MIND_LEVEL_DOWN;
+  } else if (sameSide.length) y = Math.max(...sameSide.map((k) => k.y + k.h)) + MIND_GAP;
   const child = makeElement('shape', 0, 0, {
     x, y, w, h, mind: true, shape: isRoot ? 'roundrect' : 'pill',
     fill: isRoot ? color : '#ffffff', stroke: isRoot ? 'none' : color, strokeWidth: 2,
@@ -2563,7 +2687,7 @@ export function mindAddChild(node) {
     }
     setEl(child);
     setEl(conn);
-    const pushed = mindMakeRoom(child);
+    const pushed = root.mindAuto === true ? mindApply(mindShifts(root.id, { dir: mode })) : mindMakeRoom(child);
     reveal(getEl(child.id));
     return pushed;
   });
@@ -2615,10 +2739,12 @@ export function mindAttach(id, targetId, origs = []) {
   // Seite wie bei einem neuen Unterknoten: am Hauptthema die mit weniger Ästen, sonst weg vom Elternknoten
   const kids = mindChildren(target).filter((k) => k.id !== id);
   const right = kids.filter((k) => k.x > target.x).length;
-  const dir = up ? (mid(target) >= mid(up) ? 1 : -1) : kids.length && right > kids.length - right ? -1 : 1;
-  const same = kids.filter((k) => (dir > 0 ? k.x > target.x : k.x < target.x));
-  const nx = dir > 0 ? target.x + target.w + 100 : target.x - 100 - node.w;
-  const ny = same.length ? Math.max(...same.map((k) => k.y + k.h)) + MIND_GAP : target.y + target.h / 2 - node.h / 2;
+  const mode = mindDirOf(mindRoot(target)), was = mindDirOf(mindRoot(getEl(id)));
+  const down = mode === 'down';
+  const dir = mode === 'right' ? 1 : up ? (mid(target) >= mid(up) ? 1 : -1) : kids.length && right > kids.length - right ? -1 : 1;
+  const same = down ? kids : kids.filter((k) => (dir > 0 ? k.x > target.x : k.x < target.x));
+  const nx = down ? (same.length ? Math.max(...same.map((k) => k.x + k.w)) + MIND_GAP : mid(target) - node.w / 2) : dir > 0 ? target.x + target.w + MIND_LEVEL : target.x - MIND_LEVEL - node.w;
+  const ny = down ? target.y + target.h + MIND_LEVEL_DOWN : same.length ? Math.max(...same.map((k) => k.y + k.h)) + MIND_GAP : target.y + target.h / 2 - node.h / 2;
   // Unteräste, die auf der falschen Seite lägen, werden gespiegelt und kommen unter die übrigen
   const place = new Map([[id, { x: nx, y: ny }]]);
   const flipped = new Set();
@@ -2636,6 +2762,15 @@ export function mindAttach(id, targetId, origs = []) {
     flipped.add(n.id);
     place.set(n.id, { x: nx + node.w / 2 - (mid(n) - mid(node)) - n.w / 2, y: n.y + ny - node.y + drop });
   }
+  // Wechselt die Richtung (senkrecht statt waagerecht oder umgekehrt), ordnet sich der ganze Ast neu
+  if (down || was === 'down') {
+    for (const [k, d] of mindShifts(id, { dir: down ? 'down' : dir > 0 ? 'right' : 'left', was }, at)) {
+      if (k === id || !moving.has(k)) continue;
+      const from = at(k);
+      place.set(k, { x: from.x + d.x + nx - node.x, y: from.y + d.y + ny - node.y });
+      flipped.add(k);
+    }
+  }
   // Farbe des neuen Asts: überall, wo bisher die alte Astfarbe stand. Am Hauptthema bleibt der Ast in seiner Farbe.
   const own = (el) => (el.stroke && el.stroke !== 'none' ? el.stroke : el.fill);
   const from = oldLink?.stroke;
@@ -2651,7 +2786,10 @@ export function mindAttach(id, targetId, origs = []) {
       setEl(open);
     }
     for (const n of branch) {
-      setEl(paint({ ...getEl(n.id), ...place.get(n.id) }));
+      const el = paint({ ...getEl(n.id), ...place.get(n.id) });
+      // Ein bisheriges Hauptthema folgt jetzt der Mindmap, an der es hängt
+      if (n.id === id) for (const k of ['mindDir', 'mindAuto']) delete el[k];
+      setEl(el);
     }
     const ids = new Set(branch.map((n) => n.id));
     for (const c of [...app.els.values()]) {
@@ -2751,7 +2889,7 @@ export function revealFolded(id) {
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
 const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'coAssignees', 'blockedBy', 'action', 'priority'];
-const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
+const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed', 'mindDir', 'mindAuto'];
 
 function freeSpotNextTo(el) {
   const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
@@ -3289,8 +3427,8 @@ function onDown(e) {
       return;
     case 'eraser':
       begin();
-      drag = { mode: 'erase', start, tx: true };
-      eraseAt(e);
+      drag = { mode: 'erase', start, last: w, tx: true };
+      eraseAt(e, w);
       return;
     case 'emoji': {
       const el = makeElement('emoji', w.x, w.y);
@@ -3741,7 +3879,7 @@ function onMove(e) {
       return;
     }
     case 'erase':
-      eraseAt(e);
+      eraseAt(e, w);
       return;
   }
 }
@@ -4180,14 +4318,9 @@ function onUp(e) {
       break;
     case 'draw': {
       layerDraft.innerHTML = '';
-      const pts = d.points;
-      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-      const minX = Math.min(...xs), minY = Math.min(...ys);
       const hl = app.tool === 'highlighter';
       const el = {
-        id: uid(), type: 'pen', z: nextZ(), x: minX, y: minY,
-        w: Math.max(1, Math.max(...xs) - minX), h: Math.max(1, Math.max(...ys) - minY),
-        points: pts.map(([px, py, ...p]) => [Math.round((px - minX) * 10) / 10, Math.round((py - minY) * 10) / 10, ...p]),
+        id: uid(), type: 'pen', z: nextZ(), ...penBox(d.points),
         stroke: hl ? app.toolOpts.hlColor : app.toolOpts.penColor,
         strokeWidth: hl ? Math.max(12, app.toolOpts.penWidth * 4) : app.toolOpts.penWidth,
         opacity: hl ? 0.45 : 1,
@@ -4226,7 +4359,70 @@ function drawConnectorDraft() {
 // Nur Stifte liefern echten Druck; die Maus meldet immer denselben Wert
 const stylusPressure = (e) => (e.pointerType === 'pen' && e.pressure > 0 ? [Math.round(e.pressure * 100) / 100] : []);
 
-function eraseAt(e) {
+export const ERASER_SIZES = [10, 20, 40, 80]; // Durchmesser in Bildschirmpunkten
+const eraserSize = () => (ERASER_SIZES.includes(app.toolOpts.eraserSize) ? app.toolOpts.eraserSize : 20);
+
+// Der Mauszeiger zeigt beim teilweisen Radieren, wie viel verschwindet
+export function syncEraserCursor() {
+  const s = eraserSize(), c = s / 2 + 1;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${s + 2}" height="${s + 2}"><circle cx="${c}" cy="${c}" r="${s / 2}" fill="#fff" fill-opacity=".35" stroke="#fff" stroke-width="2"/><circle cx="${c}" cy="${c}" r="${s / 2}" fill="none" stroke="#1a1a1a"/></svg>`;
+  if (app.toolOpts.eraser === 'part') stage.style.setProperty('--eraser-cursor', `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${c} ${c}, cell`);
+  else stage.style.removeProperty('--eraser-cursor');
+}
+
+// Deckt dieses Element Striche unter ihm zu? Was man nicht sieht, wird nicht wegradiert.
+const COVERING = new Set(['sticky', 'card', 'table', 'code', 'file', 'chart', 'image']);
+const covers = (el) => alphaOf(el) >= 1 && (COVERING.has(el.type) || (el.type === 'shape' && !!el.fill && el.fill !== 'none' && el.fill !== 'transparent'));
+
+// Nur entfernen, was der Radierer zwischen letzter und jetziger Lage überstreicht. Der Strich zerfällt dabei in eigene Elemente;
+// das längste Stück behält die Kennung, damit Verbinder und Kommentare daran hängen bleiben.
+function erasePart(e, w) {
+  const from = drag.last;
+  drag.last = w;
+  const size = eraserSize() / 2 / app.view.z;
+  const lid = document.elementsFromPoint(e.clientX, e.clientY).map((t) => hitInfo(t)?.el).find((el) => el && covers(el));
+  for (const el of [...app.els.values()]) {
+    if (el.type !== 'pen' || isLocked(el) || el.hidden || isFolded(el.id) || (lid && renderOrder(el, lid) < 0)) continue;
+    const r = size + (el.strokeWidth || 3) / 2;
+    const b = bounds(el);
+    if (b.x > Math.max(from.x, w.x) + r || b.x + b.w < Math.min(from.x, w.x) - r || b.y > Math.max(from.y, w.y) + r || b.y + b.h < Math.min(from.y, w.y) - r) continue;
+    const c = centerOfBox(el), deg = rotOf(el);
+    const points = (el.points || []).map(([x, y, ...p]) => {
+      const q = rotatePoint({ x: el.x + x, y: el.y + y }, c, deg);
+      return [q.x, q.y, ...p];
+    });
+    const rest = eraseStroke(points, from, w, r, Math.max(1, (el.strokeWidth || 3) / 4));
+    if (!rest) continue;
+    if (!rest.length) {
+      deleteEl(el.id);
+      continue;
+    }
+    const length = (pts) => pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+    rest.sort((p, q) => length(q) - length(p));
+    const { rotation, ...base } = el;
+    rest.forEach((pts, i) => {
+      const next = { ...base, ...penBox(pts) };
+      if (i) {
+        next.id = uid();
+        for (const k of ['reactions', 'votes', 'approval', 'ext']) delete next[k];
+      }
+      setEl(next);
+    });
+  }
+}
+
+// Lage, Größe und Punkte eines Strichs aus Weltpunkten
+function penBox(pts) {
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return {
+    x, y, w: Math.max(1, Math.max(...xs) - x), h: Math.max(1, Math.max(...ys) - y),
+    points: pts.map(([px, py, ...p]) => [Math.round((px - x) * 10) / 10, Math.round((py - y) * 10) / 10, ...p.map((v) => Math.round(v * 100) / 100)]),
+  };
+}
+
+function eraseAt(e, w) {
+  if (app.toolOpts.eraser === 'part') return erasePart(e, w);
   const t = document.elementFromPoint(e.clientX, e.clientY);
   const hit = hitInfo(t);
   if (hit && hit.el.type === 'pen' && !isLocked(hit.el)) deleteEl(hit.el.id);
