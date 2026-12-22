@@ -809,6 +809,12 @@ async function publicApi(people, ids, list) {
   for (const body of [{ type: 'comment', x: 0, y: 0 }, { type: 'file', x: 0, y: 0 }, { ...shape, concealed: true }, { ...shape, id: 'selbst' }, { type: 'constructor', x: 0, y: 0 }]) check((await add(T.editor, body)).status === 400, `API: unzulässiges Element angenommen: ${JSON.stringify(body)}`);
   check((await raw('PATCH', el, T.editor, { locked: true })).status === 200 && (await raw('PATCH', el, T.editor, { x: 5 })).code === 'locked' && (await raw('DELETE', el, T.editor)).code === 'locked', 'API: gesperrtes Element geändert');
   check((await raw('PATCH', el, T.editor, { locked: false })).status === 200, 'API: Entsperren geht nicht');
+  // Weitere Zuständige sind außen Namen
+  const team = await add(T.editor, { type: 'card', x: 0, y: 5500, title: 'Zu dritt', assignee: 'Eins', coAssignees: ['Zwei', 'Drei'] });
+  check(team.status === 201 && JSON.stringify(team.data.coAssignees) === '["Zwei","Drei"]', `API: weitere Zuständige → ${team.status} ${team.text.slice(0, 200)}`);
+  for (const coAssignees of [['a', 'b', 'c'], [''], [{ name: 'x' }], 'x']) check((await raw('PATCH', `${board}/elements/${team.data.id}`, T.editor, { coAssignees })).status === 400, `API: unzulässige Zuständige angenommen: ${JSON.stringify(coAssignees)}`);
+  check((await raw('PATCH', `${board}/elements/${team.data.id}`, T.editor, { coAssignees: null })).data?.coAssignees === undefined, 'API: weitere Zuständige lassen sich nicht entfernen');
+  await raw('DELETE', `${board}/elements/${team.data.id}`, T.editor);
   // Fremdes Privates und Verborgenes ist auch beim Schreiben unbekannt, in verborgene Bereiche kommt nichts hinein
   for (const id of ['noteP', 'noteX']) check((await raw('PATCH', `${board}/elements/${id}`, T.editor, { x: 1 })).status === 404 && (await raw('DELETE', `${board}/elements/${id}`, T.editor)).status === 404, `API: ${id} geändert`);
   check((await add(T.editor, { ...shape, x: 3300, y: 200 })).code === 'concealed' && (await raw('PATCH', el, T.editor, { x: 3300, y: 200 })).code === 'concealed', 'API: Element in verborgenen Bereich gelegt');
