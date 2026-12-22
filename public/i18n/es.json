@@ -4212,5 +4212,22 @@
 "Symbolfarbe": "Color del símbolo",
 "Verborgen": "Oculto",
 "Verborgen – nur Moderierende sehen den Inhalt": "Oculto: solo los moderadores ven el contenido",
-"Beispiel-Antwort": "Respuesta de ejemplo"
+"Beispiel-Antwort": "Respuesta de ejemplo",
+"1 verborgener Knoten – klicken zum Ausklappen": "1 nodo oculto – haz clic para desplegar",
+"{0} verborgene Knoten – klicken zum Ausklappen": "{0} nodos ocultos – haz clic para desplegar",
+"Ast einklappen": "Plegar rama",
+"Ast ausklappen": "Desplegar rama",
+" dreht …": " está girando …",
+"Drehen (Umschalt: in 15°-Schritten)": "Girar (Mayús: en pasos de 15°)",
+"Dieser Treffer liegt in einem eingeklappten Mindmap-Ast.": "Este resultado está en una rama plegada del mapa mental.",
+"Eingeklappten Ast für den Treffer aufgeklappt": "Se desplegó la rama plegada para este resultado",
+"Strg+.": "Ctrl+.",
+"Um 90° drehen": "Girar 90°",
+"Drehung zurücksetzen": "Restablecer giro",
+"Bitte einen Winkel in Grad eingeben": "Introduce un ángulo en grados",
+"Drehung (°)": "Giro (°)",
+"Ast ein- oder ausklappen": "Plegar o desplegar rama",
+"− / Zahl am Knoten": "− / número en el nodo",
+"Ast ein- bzw. ausklappen (Zahl: verborgene Knoten)": "Plegar o desplegar rama (número: nodos ocultos)",
+"Dreh-Griff ziehen": "Arrastrar el tirador de giro"
 }
