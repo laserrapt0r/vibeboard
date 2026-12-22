@@ -178,11 +178,11 @@ const scr = (p, x, y) =>
     const c = await import('/js/core.js');
     c.toggleFold(['m1'], true);
   });
-  const f = await boxes();
-  ok(f.m2.y - f.m1.y === 74 && f.m12.y - f.m1.y === m.m12.y - m.m1.y, 'eingeklappter Ast braucht nur den Platz seines Knotens und nimmt ihn mit', f);
+  const folded = await boxes();
+  ok(folded.m2.y - folded.m1.y === 74 && folded.m12.y - folded.m1.y === m.m12.y - m.m1.y, 'eingeklappter Ast braucht nur den Platz seines Knotens und nimmt ihn mit', f);
   await wait(1200);
   const v = await boxes(V);
-  ok(['m1', 'm2', 'm3'].every((i) => v[i].y === f[i].y) && v.m0.mindAuto === true, 'andere sehen dieselbe Anordnung', v);
+  ok(['m1', 'm2', 'm3'].every((i) => v[i].y === folded[i].y) && v.m0.mindAuto === true, 'andere sehen dieselbe Anordnung', v);
   const before = JSON.stringify(v);
   await ev(V, async () => (await import('/js/core.js')).mindArrange('m0', { dir: 'down' }));
   ok(JSON.stringify(await boxes(V)) === before, 'nur Ansehen: ordnet nichts');
@@ -225,7 +225,7 @@ const scr = (p, x, y) =>
   await A.reload({ waitUntil: 'load' });
   await wait(1300);
   m = await boxes();
-  ok(m.m0.mindDir === 'right' && m.m0.mindAuto === true && m.m2.y === f.m2.y, 'nach dem Neuladen gleich', m.m0);
+  ok(m.m0.mindDir === 'right' && m.m0.mindAuto === true && m.m2.y === folded.m2.y, 'nach dem Neuladen gleich', m.m0);
   await ev(A, async () => {
     const c = await import('/js/core.js');
     c.act(() => [...c.app.els.keys()].forEach((k) => c.deleteEl(k)));
