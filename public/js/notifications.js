@@ -3,7 +3,9 @@ import { T, guestName } from './i18n.js';
 import { h, api, ICONS, relTime, toast, initials } from './util.js';
 import { popover, closePop } from './menu.js';
 
-const KIND = { review: T('bittet dich um eine Prüfung'), review_result: T('hat über deine Prüfung entschieden'), review_approved: T('hat deine Prüfung genehmigt'), review_rejected: T('hat deine Prüfung abgelehnt'), mention: T('hat dich erwähnt'), reply: T('hat geantwortet'), chat_mention: T('hat dich im Board-Chat erwähnt'), chat_reply: T('hat dir im Board-Chat geantwortet'), comment: T('hat einen Kommentar geschrieben'), task: T('hat dir einen Kommentar zugewiesen'), team_invite: T('lädt dich in ein Team ein'), board_shared: T('hat ein Board mit dir geteilt'), board_owner: T('hat dir ein Board übertragen'), access_request: T('bittet um Zugriff auf ein Board'), access_granted: T('hat deine Zugriffsanfrage angenommen'), access_denied: T('Deine Zugriffsanfrage wurde abgelehnt') };
+const KIND = { review: T('bittet dich um eine Prüfung'), review_result: T('hat über deine Prüfung entschieden'), review_approved: T('hat deine Prüfung genehmigt'), review_rejected: T('hat deine Prüfung abgelehnt'), mention: T('hat dich erwähnt'), reply: T('hat geantwortet'), chat_mention: T('hat dich im Board-Chat erwähnt'), chat_reply: T('hat dir im Board-Chat geantwortet'), comment: T('hat einen Kommentar geschrieben'), task: T('hat dir einen Kommentar zugewiesen'), team_invite: T('lädt dich in ein Team ein'), board_shared: T('hat ein Board mit dir geteilt'), board_owner: T('hat dir ein Board übertragen'), access_request: T('bittet um Zugriff auf ein Board'), access_granted: T('hat deine Zugriffsanfrage angenommen'), access_denied: T('Deine Zugriffsanfrage wurde abgelehnt'), board_changes: T('– neue Änderungen auf dem Board') };
+// Abonnierte Boards nennen mehrere Personen: „Anna, Ben +2“
+const actorOf = (n) => (n.kind === 'board_changes' ? String(n.actor || '').split(', ').map((p) => (p === 'Anonym' ? T('Anonym') : guestName(p))).join(', ') : guestName(n.actor));
 
 let state = { unread: 0, items: [] };
 const buttons = new Set();
@@ -30,6 +32,9 @@ export async function refresh() {
   }
 }
 
+// Das geöffnete Board gilt als gesehen: Der Server hat die Meldung darüber schon als gelesen vermerkt
+export const boardSeen = (boardId) => state.items.some((n) => !n.read && n.kind === 'board_changes' && n.boardId === boardId) && refresh();
+
 export async function markRead(body) {
   try {
     state = await api('/api/notifications/read', { method: 'POST', body });
@@ -43,7 +48,7 @@ export async function markRead(body) {
 export function push(item, { onOpen } = {}) {
   state = { unread: state.unread + 1, items: [item, ...state.items].slice(0, 50) };
   paint();
-  toast(T`🔔 ${guestName(item.actor)} ${KIND[item.kind] || ''}: „${String(item.excerpt).slice(0, 80)}“`, 6000, onOpen ? { label: T('Öffnen'), onClick: () => onOpen(item) } : undefined);
+  toast(T`🔔 ${actorOf(item)} ${KIND[item.kind] || ''}: „${String(item.excerpt || item.boardName || '').slice(0, 80)}“`, 6000, onOpen ? { label: T('Öffnen'), onClick: () => onOpen(item) } : undefined);
 }
 
 // open(item): Navigation zum Kommentar (im Board ggf. ohne Neuladen)
@@ -54,7 +59,7 @@ export function bellButton({ open } = {}) {
   b.onclick = async () => {
     await refresh();
     const list = h('div', { class: 'notif-list' });
-    if (!state.items.length) list.append(h('p', { class: 'muted pad' }, T('Keine Benachrichtigungen. Hier erscheint, wenn jemand ein Board mit dir teilt, dich in einem Kommentar oder im Board-Chat @erwähnt, dir antwortet, dir einen Kommentar zuweist, in einem Thread schreibt, dem du folgst, dich um eine Prüfung bittet, über deine Prüfung entscheidet oder in ein Team einlädt.')));
+    if (!state.items.length) list.append(h('p', { class: 'muted pad' }, T('Keine Benachrichtigungen. Hier erscheint, wenn jemand ein Board mit dir teilt, dich in einem Kommentar oder im Board-Chat @erwähnt, dir antwortet, dir einen Kommentar zuweist, in einem Thread schreibt, dem du folgst, dich um eine Prüfung bittet, über deine Prüfung entscheidet oder in ein Team einlädt, und wenn sich ein abonniertes Board ändert.')));
     for (const n of state.items) {
       list.append(h('button', { class: 'notif-item' + (n.read ? '' : ' unread'), onclick: () => {
         closePop();
@@ -63,8 +68,8 @@ export function bellButton({ open } = {}) {
       } },
       h('span', { class: 'avatar xs' }, initials(n.actor || '?')),
       h('span', { class: 'notif-main' },
-        h('span', {}, h('b', {}, guestName(n.actor)), ' ', KIND[n.kind] || ''),
-        h('span', { class: 'notif-excerpt' }, n.excerpt),
+        h('span', {}, h('b', {}, actorOf(n)), ' ', KIND[n.kind] || ''),
+        n.excerpt ? h('span', { class: 'notif-excerpt' }, n.excerpt) : null,
         h('span', { class: 'muted small' }, `${n.teamId ? T('Team') : n.boardName || T('Board')} · ${relTime(n.createdAt)}`))));
     }
     popover(b, h('div', { class: 'notif-pop' },

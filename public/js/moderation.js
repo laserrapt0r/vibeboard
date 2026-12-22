@@ -138,6 +138,7 @@ const REASONS = {
   archived: T('Dieses Board ist archiviert und schreibgeschützt.'),
   contributor: T('Als Gast kannst du nur eigene Notizen ändern.'),
   noteLimit: T('Du hast die höchste Zahl an Notizen auf diesem Board erreicht. Lösche eine eigene Notiz, um eine neue anzulegen.'),
+  mergeCells: T('Jemand hat diese Zellen gerade geändert. Bitte noch einmal verbinden.'),
   noteSize: T('Diese Notiz ist zu groß oder liegt zu weit außerhalb.'),
 };
 let lastBlocked = 0;

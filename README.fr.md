@@ -206,6 +206,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Chat du tableau :** Messages permanents par tableau dans le panneau latéral, avec réponses, réactions, @mentions et compteur de non lus. Peut écrire toute personne autorisée à commenter, y compris les invités ; désactivable dans l’administration.
 - **API publique :** Des scripts et d’autres programmes lisent et modifient tableaux et éléments via `/api/v1` avec des jetons d’accès personnels. Désactivée par défaut ; guide : [docs/api.md](docs/api.md), description : [docs/openapi.yaml](docs/openapi.yaml).
 - **Recherche dans le contenu des tableaux :** Le champ de recherche de la vue d’ensemble trouve aussi les notes, textes, cartes, tableaux et commentaires de tous les tableaux accessibles et mène directement à l’endroit.
+- **Suivre les modifications d’un tableau :** Sur demande, la cloche signale les modifications des autres en votre absence, regroupées et avec une fréquence d’e-mails au choix.
 - **Restaurer des éléments supprimés :** L’historique d’activité permet de remettre des éléments supprimés à leur ancienne place tant que court le délai de la corbeille.
 - **Favoris et étiquettes de tableaux :** Marquer des tableaux d’une étoile et les retrouver dans une vue dédiée ; attribuer jusqu’à 8 étiquettes par tableau et filtrer la vue d’ensemble.
 - **Archiver des tableaux :** Les tableaux archivés sont en lecture seule pour tous et disparaissent des vues habituelles ; ils restent lisibles, exportables et copiables, et le propriétaire peut les restaurer à tout moment.
@@ -250,6 +251,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   - Toutes les cartes sous forme de liste, groupées par statut, avec les sommes de story points.
   - Filtres « Ouverte », « Attribué à moi », « En retard » ; un clic mène à la carte.
 - **Mes tâches** sur la page d'accueil : toutes les cartes qui me sont attribuées dans tous mes tableaux, triées par échéance.
+- **Plusieurs responsables :** Jusqu’à trois personnes par carte ; elle apparaît dans « Mes tâches » pour chacune.
 - **Historique des versions :**
   - Enregistrer des états, versions automatiques toutes les 30 minutes pendant l'édition.
   - Restaurer des états antérieurs (l'état actuel est enregistré auparavant) ou les ouvrir comme copie.
@@ -267,6 +269,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Jira et Azure DevOps :** Cartes et tickets synchronisés dans les deux sens.
 - **Mise en page automatique et couloirs :** Organisez des éléments reliés ou des cartes mentales en un clic.
 - **Graphiques à partir de tableaux :** Barres, courbes et secteurs qui suivent les données.
+- **Cellules fusionnées :** Des titres sur plusieurs colonnes ou lignes ; aucun contenu n’est perdu lors de la fusion.
 - **Images et croquis :** Recadrage, pression du stylet et croquis convertis en formes.
 
 Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais).
@@ -720,6 +723,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_favorites` | Quels tableaux une personne a marqués d’une étoile |
 | `comment_images` | Images des commentaires ; supprimées après 7 jours sans référence |
 | `comment_follows` | Quels fils de commentaires une personne suit |
+| `board_follows` | Qui suit les modifications de quel tableau |
 | `link_unlocks` | Qui a saisi le mot de passe d’un lien protégé, et quand |
 | `deleted_elements` | Éléments supprimés pouvant être restaurés ; même délai que la corbeille, au plus 500 par tableau |
 
@@ -765,6 +769,7 @@ lib/
                        privater Modus, Schätzrunden, Versionen, Moderation
   comments.js          Kommentar-Operationen (Autorschaft, Erwähnungen, Zuweisung)
   comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
+  board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)

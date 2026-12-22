@@ -248,9 +248,14 @@ async function readShapes(zip, tree, map, ctx, tx) {
       const box = { x: +off.getAttribute('x') / EMU, y: +off.getAttribute('y') / EMU, w: +ext.getAttribute('cx') / EMU, h: +ext.getAttribute('cy') / EMU };
       const rows = kids(tbl).filter((c) => c.localName === 'tr').map((tr) => kids(tr).filter((c) => c.localName === 'tc').map((tc) => textOf(child(tc, 'txBody')).text));
       const cols = Math.max(1, ...rows.map((r) => r.length));
+      // Verbundene Zellen; die verdeckten stehen in der Datei als eigene Zellen (hMerge, vMerge)
+      const styles = kids(tbl).filter((c) => c.localName === 'tr').map((tr) => kids(tr).filter((c) => c.localName === 'tc').map((tc) => {
+        const covered = ['hMerge', 'vMerge'].some((k) => ['1', 'true'].includes(tc.getAttribute(k)));
+        return covered ? null : globalThis.TableOps?.withSpan(null, Number(tc.getAttribute('rowSpan')) || 1, Number(tc.getAttribute('gridSpan')) || 1) ?? null;
+      }));
       const widths = all(tbl, 'a', 'gridCol').map((g) => +g.getAttribute('w'));
       const sum = widths.reduce((s, v) => s + v, 0) || 1;
-      out.push({ id: uid(), type: 'table', ...place(box), rows: rows.length, cols, cells: rows.map((r) => [...r, ...Array(cols - r.length).fill('')]), header: true, fontSize: 14, ...(widths.length === cols ? { colW: widths.map((w) => w / sum) } : {}) });
+      out.push({ id: uid(), type: 'table', ...place(box), rows: rows.length, cols, cells: rows.map((r) => [...r, ...Array(cols - r.length).fill('')]), header: true, fontSize: 14, ...(styles.some((r) => r.some(Boolean)) ? { styles } : {}), ...(widths.length === cols ? { colW: widths.map((w) => w / sum) } : {}) });
     } else if (kind === 'grpSp') {
       const pr = child(child(node, 'grpSpPr'), 'xfrm');
       if (!pr) {

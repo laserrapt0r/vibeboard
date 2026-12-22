@@ -83,6 +83,27 @@ async function restore(i, button) {
   if (currentSidePanel() === 'activity') renderSidePanel();
 }
 
+// Änderungen an diesem Board abonnieren (nur für einen selbst); null = noch nicht bekannt
+let follow = null, followAsked = false;
+async function loadFollow() {
+  followAsked = true;
+  try {
+    follow = (await api(`/api/boards/${app.boardId}/follow`, { quiet: true })).follow;
+    if (currentSidePanel() === 'activity') renderSidePanel();
+  } catch {
+    followAsked = false; // beim nächsten Öffnen noch einmal
+  }
+}
+async function setFollow(on, box) {
+  try {
+    follow = (await api(`/api/boards/${app.boardId}/follow`, { method: 'PUT', body: { follow: on } })).follow;
+    toast(follow ? T('Du erfährst jetzt gesammelt von Änderungen an diesem Board, während du nicht da bist.') : T('Du erfährst nicht mehr von Änderungen an diesem Board.'), 4000);
+  } catch (e) {
+    box.checked = !!follow;
+    toast(e.message, 4000);
+  }
+}
+
 async function renderPanel(side, close) {
   side.append(h('div', { class: 'side-head' }, h('h3', {}, T('Aktivität')), h('span', { class: 'spacer' }), close));
   const n = changedSince.size;
@@ -90,7 +111,9 @@ async function renderPanel(side, close) {
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: highlight, onchange: (e) => {
       highlight = e.target.checked;
       scheduleRender(true);
-    } }), T`Änderungen seit meinem letzten Besuch markieren${n ? ` (${n})` : ''}`)));
+    } }), T`Änderungen seit meinem letzten Besuch markieren${n ? ` (${n})` : ''}`),
+    follow === null ? null : h('label', { class: 'check board-follow' }, h('input', { type: 'checkbox', checked: follow, onchange: (e) => setFollow(e.target.checked, e.target) }), T('Bei Änderungen an diesem Board benachrichtigen'))));
+  if (!app.guest && !followAsked) loadFollow();
   if (Date.now() - loadedAt > 15000) {
     await load();
     if (currentSidePanel() !== 'activity') return;

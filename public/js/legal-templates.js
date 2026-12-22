@@ -76,7 +76,7 @@ Ist ein Board-Link mit einem Kennwort geschützt, speichern wir nach der richtig
 
 # Kommentare, Erwähnungen und Benachrichtigungen
 
-Kommentare speichern wir mit deinem Anzeigenamen und dem Zeitpunkt. Angehängte Bilder speichern wir mit der hochladenden Person, prüfen sie auf Schadsoftware und löschen sie mit dem Board; nicht mehr verwendete Bilder entfernen wir frühestens nach sieben Tagen. Erwähnst du jemanden mit @Name, antwortet jemand in einem Kommentar-Thread, an dem du beteiligt bist, oder wird dir ein Kommentar als Aufgabe zugewiesen, legen wir eine Benachrichtigung an (Board, auslösende Person, Ausschnitt des Kommentars). Sie erscheint in der Glocke und – sofern du das nicht im Profil abgeschaltet hast – per E-Mail. Benachrichtigungen werden nach 90 Tagen gelöscht. Folgst du einem Kommentar-Thread oder allen Kommentaren eines Boards oder schaltest das ab, speichern wir diese Auswahl mit deinem Konto; andere sehen sie nicht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
+Kommentare speichern wir mit deinem Anzeigenamen und dem Zeitpunkt. Angehängte Bilder speichern wir mit der hochladenden Person, prüfen sie auf Schadsoftware und löschen sie mit dem Board; nicht mehr verwendete Bilder entfernen wir frühestens nach sieben Tagen. Erwähnst du jemanden mit @Name, antwortet jemand in einem Kommentar-Thread, an dem du beteiligt bist, oder wird dir ein Kommentar als Aufgabe zugewiesen, legen wir eine Benachrichtigung an (Board, auslösende Person, Ausschnitt des Kommentars). Sie erscheint in der Glocke und – sofern du das nicht im Profil abgeschaltet hast – per E-Mail. Benachrichtigungen werden nach 90 Tagen gelöscht. Abonnierst du die Änderungen an einem Board, speichern wir diese Angabe sowie die Zeitpunkte der letzten Meldung und E-Mail dazu. Die Meldung nennt das Board und die Anzeigenamen der Personen, die es geändert haben, aber keine Inhalte; wie oft du dazu E-Mails bekommst, bestimmst du im Profil. Das Abo endet, wenn du es abschaltest oder deine Mitgliedschaft endet, spätestens mit dem Board oder deinem Konto. Folgst du einem Kommentar-Thread oder allen Kommentaren eines Boards oder schaltest das ab, speichern wir diese Auswahl mit deinem Konto; andere sehen sie nicht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
 
 # Board-Chat und Handzeichen
 
@@ -128,7 +128,7 @@ Zum Schutz vor Missbrauch protokollieren wir sicherheitsrelevante Ereignisse (z.
 
 # E-Mails
 
-Wir senden E-Mails zur Bestätigung deiner E-Mail-Adresse, zum Zurücksetzen des Kennworts, zu Einladungen und Freigaben von Boards, bei Erwähnungen, Antworten und zugewiesenen Kommentaren (abschaltbar im Profil) sowie bei sicherheitsrelevanten Änderungen an deinem Konto. Der Versand erfolgt über [Mailserver bzw. E-Mail-Anbieter, ggf. mit Auftragsverarbeitungsvertrag].
+Wir senden E-Mails zur Bestätigung deiner E-Mail-Adresse, zum Zurücksetzen des Kennworts, zu Einladungen und Freigaben von Boards, bei Erwähnungen, Antworten, zugewiesenen Kommentaren und Änderungen an abonnierten Boards (abschaltbar im Profil) sowie bei sicherheitsrelevanten Änderungen an deinem Konto. Der Versand erfolgt über [Mailserver bzw. E-Mail-Anbieter, ggf. mit Auftragsverarbeitungsvertrag].
 
 # Prüfung auf kompromittierte Kennwörter
 

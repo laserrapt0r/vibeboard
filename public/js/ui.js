@@ -4,7 +4,7 @@ import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel } from './util.js';
 import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
-  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText } from './render.js';
+  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -19,7 +19,7 @@ import { SHAPE_PACKS } from './shape-catalog.js';
 import { isIconKey, iconsFor, iconMode } from './icons.js';
 import { shapePreview, shapeName, mountShapesPanel, openShapesPanel, availablePacks, shapeUsable } from './shapes-panel.js';
 import { MAX_IMAGES, canAttach, imageFiles, uploadImage, discardImage, messageImages } from './comment-images.js';
-import { bellButton, refresh as refreshBell } from './notifications.js';
+import { bellButton, refresh as refreshBell, boardSeen } from './notifications.js';
 
 export { popover, closePop, menu };
 import { holdContextMenu, dropGesture,
@@ -30,7 +30,7 @@ import { holdContextMenu, dropGesture,
   arrangeGrid, clusterNotes, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
   saveSettings, toWorld, scheduleRender, autoHeight, animateView, lastPointer, frameChildren,
   matchSize, packSel, snapSelToGrid, copySize, pasteSize, hasCopiedSize, setGeometry, gridSize,
-  tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
+  tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
   rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, canHideSlide, setSlideOff,
@@ -532,7 +532,7 @@ function styleControls(sel) {
     const rg = tableRange();
     const st = cellStyle(one, rg.r0, rg.c0);
     const colName = (c) => { let n = ''; c += 1; while (c > 0) { const m = (c - 1) % 26; n = String.fromCharCode(65 + m) + n; c = Math.floor((c - 1) / 26); } return n; };
-    const where = rg.whole ? T('Ganze Tabelle') : rg.r0 === rg.r1 && rg.c0 === rg.c1 ? T`Zelle ${colName(rg.c0)}${rg.r0 + 1}` : `${colName(rg.c0)}${rg.r0 + 1}:${colName(rg.c1)}${rg.r1 + 1}`;
+    const where = rg.whole ? T('Ganze Tabelle') : rg.one ? T`Zelle ${colName(rg.c0)}${rg.r0 + 1}` : `${colName(rg.c0)}${rg.r0 + 1}:${colName(rg.c1)}${rg.r1 + 1}`;
     color.push(colorBtn(st.bg || 'transparent', T('Zellenfarbe'), PALETTE, (c) => formatCells({ bg: c === 'transparent' ? undefined : c })));
     text.push(h('span', { class: 'ctx-label', title: T('Klick in die ausgewählte Tabelle wählt eine Zelle, Umschalt-Klick oder Umschalt+Pfeil einen Bereich') }, where));
     text.push(toggleBtn('bold', st.bold, T('Fett'), () => formatCells({ b: !st.bold })));
@@ -591,6 +591,8 @@ function tableItems(one, anchor) {
     { label: T('Berechnen'), icon: 'sigma', items: () => [
       [T('SUMME'), T('Summe')], [T('MITTELWERT'), T('Mittelwert')], [T('ANZAHL'), T('Anzahl')], ['MIN', T('Kleinster Wert')], ['MAX', T('Größter Wert')],
     ].map(([name, label]) => ({ label, onClick: () => tableAggregate(name) })).concat(['-', { label: T('Formeln: Zelle mit = beginnen, z. B. =B2*C2'), disabled: true }]) },
+    rg.whole || rg.one ? null : { label: T('Zellen verbinden'), icon: 'mergeCells', onClick: mergeCells },
+    mergedInRange().length ? { label: T('Verbundene Zellen trennen'), icon: 'splitCells', onClick: splitCells } : null,
     { label: T('Zeilen & Spalten'), icon: 'table', items: () => [
       { header: rg.whole ? T('Am Ende der Tabelle') : T('An der Auswahl') },
       rg.whole ? null : { label: T('Zeile oberhalb einfügen'), icon: 'plus', onClick: () => tableAction('rowAbove') },
@@ -1016,20 +1018,45 @@ app.on('editCard', (id) => {
   let color = el.color || '#4262ff';
   const title = h('input', { type: 'text', value: el.title || '' });
   const desc = h('textarea', { rows: 4 }, el.description || '');
-  const assignee = h('input', { type: 'text', value: el.assignee || '', placeholder: T('Name'), list: 'assignee-list' });
-  // Zuständige Person aus dem Board wählen (eindeutig per ID – Namen können doppelt vorkommen)
-  let assigneeId = el.assigneeId || '';
-  const who = h('select', { 'aria-label': T('Person auswählen') }, h('option', { value: '' }, T('– Person wählen –')));
-  boardPeople().then((people) => {
-    for (const p of people.filter((x) => !x.guest)) who.append(h('option', { value: p.id, selected: p.id === assigneeId }, p.displayName + (p.id === myId() ? T(' (du)') : '')));
-  });
-  who.addEventListener('change', () => {
-    assigneeId = who.value;
-    if (who.value) boardPeople().then((list) => (assignee.value = list.find((p) => p.id === who.value)?.displayName || ''));
-  });
-  assignee.addEventListener('input', () => {
-    assigneeId = '';
-    who.value = '';
+  // Bis zu drei Zuständige: aus dem Board gewählt (eindeutig per ID – Namen können doppelt vorkommen) oder als Name eingetragen
+  const people = assigneesOf(el);
+  let known = [];
+  const peopleChips = h('div', { class: 'assignee-chips' });
+  const who = h('select', { 'aria-label': T('Person auswählen'), onchange: () => {
+    const p = known.find((x) => x.id === who.value);
+    if (p) addPerson({ name: p.displayName, id: p.id });
+  } });
+  const assignee = h('input', { type: 'text', placeholder: T('Name eintragen'), maxlength: 200, 'aria-label': T('Name eintragen'), list: 'assignee-list', onkeydown: (e) => {
+    if (e.key !== 'Enter' || !assignee.value.trim()) return;
+    e.preventDefault();
+    addTyped();
+  }, onchange: () => addTyped() });
+  const samePerson = (a, b) => (a.id || b.id ? a.id === b.id : a.name.toLowerCase() === b.name.toLowerCase());
+  const addPerson = (p) => {
+    if (people.length < MAX_ASSIGNEES && !people.some((x) => samePerson(x, p))) people.push(p);
+    showPeople();
+  };
+  // Auch ein getippter, noch nicht übernommener Name zählt beim Speichern
+  const addTyped = () => {
+    const name = assignee.value.trim();
+    assignee.value = '';
+    if (name) addPerson({ name });
+  };
+  const showPeople = () => {
+    peopleChips.replaceChildren(...people.map((p) => h('span', { class: 'blocker' }, p.name + (p.id === myId() ? T(' (du)') : ''),
+      h('button', { type: 'button', class: 'icon-btn small', title: T`„${p.name}“ entfernen`, 'aria-label': T`„${p.name}“ entfernen`, html: ICONS.close, onclick: () => {
+        people.splice(people.indexOf(p), 1);
+        showPeople();
+        (who.disabled ? assignee : who).focus();
+      } }))));
+    const free = known.filter((p) => !people.some((x) => x.id === p.id));
+    who.replaceChildren(h('option', { value: '' }, people.length ? T('– weitere Person –') : T('– Person wählen –')), ...free.map((p) => h('option', { value: p.id }, p.displayName + (p.id === myId() ? T(' (du)') : ''))));
+    who.disabled = assignee.disabled = people.length >= MAX_ASSIGNEES;
+  };
+  showPeople();
+  boardPeople().then((list) => {
+    known = list.filter((x) => !x.guest);
+    showPeople();
   });
   const due = h('input', { type: 'date', value: el.due || '' });
   const start = h('input', { type: 'date', value: el.start || '' });
@@ -1060,25 +1087,34 @@ app.on('editCard', (id) => {
     blockerPick.disabled = !free.length;
   };
   showBlockers();
-  const names = [...new Set([app.user.name, ...[...app.peers.values()].map((p) => p.name), ...[...app.els.values()].filter((e) => e.assignee).map((e) => e.assignee)].filter(Boolean))];
+  const names = [...new Set([app.user.name, ...[...app.peers.values()].map((p) => p.name), ...[...app.els.values()].filter((e) => e.type === 'card').flatMap((e) => assigneesOf(e).map((p) => p.name))].filter(Boolean))];
   const sw = swatchGrid(PALETTE.slice(6), color, (c) => {
     color = c;
     sw.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('active', s.dataset.color === c));
   });
+  // Zuständige nur schreiben, wenn man sie selbst geändert hat, und dann auf dem heutigen Stand: Wen andere inzwischen dazunahmen, der bleibt
+  const peopleChange = () => {
+    const before = assigneesOf(el), now = assigneesOf(getEl(id) || el);
+    const has = (list, p) => list.some((x) => samePerson(x, p));
+    if (before.length === people.length && before.every((p) => has(people, p))) return {};
+    const kept = people.filter((p) => !has(before, p) || has(now, p));
+    return assigneeFields([...kept, ...now.filter((p) => !has(before, p) && !has(kept, p))].slice(0, MAX_ASSIGNEES));
+  };
   // Was im Dialog anders steht als in base
   const changes = (base) => {
     const next = {
-      title: title.value, description: desc.value, assignee: assignee.value.trim(), assigneeId: assigneeId || undefined, due: due.value, start: start.value || undefined, status: knownStatus(status.value), color,
+      title: title.value, description: desc.value, due: due.value, start: start.value || undefined, status: knownStatus(status.value), color,
       key: key.value.trim() || undefined, priority: prio.value || undefined, points: points.value.trim() || undefined,
       tags: tags.value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 8),
       blockedBy: blockers,
     };
-    return Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v ?? '') !== JSON.stringify((k === 'tags' || k === 'blockedBy' ? base[k] || [] : base[k]) ?? '')));
+    return Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v ?? '') !== JSON.stringify((k === 'tags' || k === 'blockedBy' ? base[k] || [] : base[k]) ?? '')).concat(Object.entries(peopleChange())));
   };
   let saved = false;
   const form = h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
     if (start.value && due.value && start.value > due.value) return toast(T('Der Beginn muss vor der Fälligkeit liegen.'));
+    addTyped();
     // Nur Geändertes schreiben: Sonst überschriebe der offene Dialog, was andere inzwischen an der Karte geändert haben
     const patch = changes(el);
     // Hat jemand währenddessen am selben Text geschrieben, bleibt beides erhalten
@@ -1102,7 +1138,7 @@ app.on('editCard', (id) => {
   } },
   h('label', {}, T('Titel'), title),
   h('label', {}, T('Beschreibung'), desc),
-  h('div', { class: 'form-row' }, h('label', {}, T('Zuständig'), who, assignee), h('div', { class: 'form' }, h('label', {}, T('Beginn'), start), h('label', {}, T('Fällig am'), due))),
+  h('div', { class: 'form-row' }, h('div', { class: 'assignee-field' }, h('div', { class: 'label' }, T('Zuständig (bis zu drei)')), peopleChips, who, assignee), h('div', { class: 'form' }, h('label', {}, T('Beginn'), start), h('label', {}, T('Fällig am'), due))),
   h('div', { class: 'form-row' }, h('label', {}, T('Status'), status), h('label', {}, T('Priorität'), prio)),
   h('div', { class: 'form-row' }, h('label', {}, T('Schlüssel / Ticket'), key), h('label', {}, T('Story Points'), points)),
   h('label', {}, T('Labels (durch Komma getrennt)'), tags),
@@ -2238,7 +2274,7 @@ export function elementText(el) {
 function textOf(el) {
   // Auch Formelergebnisse und Dateinamen findet man, nicht nur die Formel
   const shown = el.cells ? shownCells(el).flat() : [];
-  return [el.text, el.title, el.description, el.label, el.assignee, el.status, el.name, ...(el.thread || []).map((m) => m.text), ...(el.cells || []).flat(), ...shown].filter(Boolean).join(' ');
+  return [el.text, el.title, el.description, el.label, ...assigneesOf(el).map((p) => p.name), el.status, el.name, ...(el.thread || []).map((m) => m.text), ...(el.cells || []).flat(), ...shown].filter(Boolean).join(' ');
 }
 
 /* ================================================================== */
@@ -2356,7 +2392,8 @@ function replaceTargets(el) {
   if (free && (el.type === 'image' || el.type === 'file')) out.push({ field: 'alt', patch: true });
   if (text && el.type === 'table') {
     (el.cells || []).forEach((row, r) => (row || []).forEach((v, c) => {
-      if (r < el.rows && c < el.cols && typeof v === 'string' && v && !isFormula(v)) out.push({ cell: [r, c] });
+      const [r0, c0] = rectOf(el, r, c); // Text in verdeckten Zellen ist nicht zu sehen
+      if (r < el.rows && c < el.cols && r0 === r && c0 === c && typeof v === 'string' && v && !isFormula(v)) out.push({ cell: [r, c] });
     }));
   }
   return out;
@@ -2810,7 +2847,8 @@ function buildTopbar() {
     h('button', { class: 'btn small top-label', id: 'btn-present', onclick: () => app.emit('present', null) }, h('span', { html: ICONS.present }), T('Präsentieren')),
     app.guest ? null : h('button', { class: 'btn primary small share-btn', onclick: openShare }, h('span', { html: ICONS.share }), T('Teilen')));
   if (!app.guest) {
-    refreshBell();
+    refreshBell().then(() => boardSeen(app.boardId));
+    app.on('loaded', () => boardSeen(app.boardId));
     setInterval(refreshBell, 60000);
   }
   app.emit('buildCollabTools', strip);

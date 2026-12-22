@@ -88,3 +88,13 @@
   - Der Server prüft das Feld: nur Kennungen sichtbarer Karten, kein Bezug auf sich selbst, keine Kreise, höchstens 50 Einträge. Wer gleichzeitig die Gegenrichtung einträgt, bekommt den geprüften Stand zurück.
   - Gelöschte Karten verschwinden aus Liste und Anzeige. Kommen sie per Rückgängig zurück, gilt der Bezug wieder.
   - Kopien mit Blockierer hängen an dessen Kopie. Im JSON-Backup bleibt das Feld erhalten, beim Import werden die Kennungen umgesetzt.
+
+### REQ-PROJ-010 Mehrere Zuständige je Karte
+- **Seit:** 4.28.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Aufgaben, die mehrere Personen gemeinsam erledigen, gehören allen Beteiligten.
+- **Akzeptanzkriterien:**
+  - Der Kartendialog nimmt bis zu drei Zuständige auf, aus der Liste der Personen des Boards oder als frei eingetragenen Namen. Jede lässt sich einzeln entfernen; dieselbe Person steht nur einmal da.
+  - Die Karte erscheint bei allen unter „Meine Aufgaben“ (REQ-PROJ-002) und „Mir zugewiesen“ (REQ-PROJ-001). Es gilt je Person dieselbe Regel: gewählte Personen nach Konto, eingetragene nach Namen.
+  - Karte, Aufgaben-Panel und Kartenansichten zeigen je Person einen Kreis mit Initialen. Suche und CSV-Export kennen alle Namen; mehrere trennt dort ein Semikolon, das der Karten-Import versteht.
+  - Speichert jemand den Dialog, während eine andere Person ihn noch offen hat, bleibt beim späteren Speichern erhalten, wen die erste hinzugefügt hat, bis zur Grenze von drei. Speichern beide im selben Augenblick, gilt die Angabe, die zuletzt ankommt.
+  - Vorhandene Karten, Ticket-Abgleich und das API-Feld `assignee` betreffen weiter die erste Person. Weitere Namen stehen im API-Feld `coAssignees`.

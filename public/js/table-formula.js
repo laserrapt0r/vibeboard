@@ -239,6 +239,15 @@
       return v === undefined || v === null ? '' : String(v);
     };
 
+    // Verdeckte Zellen verbundener Bereiche (table-ops.js, erst beim Rechnen geladen: Es braucht selbst diese Datei) → erste Zelle
+    const Ops = typeof module !== 'undefined' && module.exports ? require('./table-ops.js') : root.TableOps;
+    const covered = new Map();
+    for (const [r0, c0, r1, c1] of Ops ? Ops.merges(table) : []) {
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (r !== r0 || c !== c0) covered.set(r * 1000 + c, [r0, c0]);
+    }
+    // Ein einzelner Bezug in den Bereich meint dessen sichtbaren Inhalt
+    const shown = (a) => value(...(covered.get(a.r * 1000 + a.c) || [a.r, a.c]));
+
     function value(r, c) {
       const key = r * 1000 + c;
       if (++steps > MAX_STEPS) return new Failure(ERR.num);
@@ -280,9 +289,9 @@
           const r0 = Math.min(a.a.r, a.b.r), r1 = Math.min(rows - 1, Math.max(a.a.r, a.b.r));
           const c0 = Math.min(a.a.c, a.b.c), c1 = Math.min(cols - 1, Math.max(a.a.c, a.b.c));
           if (r0 < 0 || c0 < 0 || r0 >= rows || c0 >= cols) yield { v: new Failure(ERR.ref), direct: true };
-          else for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) yield { v: value(r, c), direct: false };
+          else for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (!covered.has(r * 1000 + c)) yield { v: value(r, c), direct: false };
         } else if (a.k === 'ref') {
-          yield { v: inside(a.v) ? value(a.v.r, a.v.c) : new Failure(ERR.ref), direct: false };
+          yield { v: inside(a.v) ? shown(a.v) : new Failure(ERR.ref), direct: false };
         } else yield { v: evaluate(a), direct: true };
       }
     }
@@ -369,7 +378,7 @@
       switch (n.k) {
         case 'val': return n.v;
         case 'fail': return new Failure(n.code);
-        case 'ref': return inside(n.v) ? value(n.v.r, n.v.c) : new Failure(ERR.ref);
+        case 'ref': return inside(n.v) ? shown(n.v) : new Failure(ERR.ref);
         case 'range': return new Failure(ERR.value);
         case 'neg': {
           const x = toNum(evaluate(n.a));

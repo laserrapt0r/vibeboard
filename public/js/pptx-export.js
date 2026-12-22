@@ -1,6 +1,6 @@
 // Export nach PowerPoint: Jeder Frame wird eine Folie. Text, Formen, Linien, Bilder und Tabellen bleiben in PowerPoint
 // bearbeitbar, alles andere (Karten, Diagramme, Code, Zeichnungen) kommt als Bild.
-import { connectorGeom, textLayout, elBounds, shownCells, labelBelow, shapeTextBox, iconForExport, groundFor, alphaOf, shownFill, rotOf, rotatePoint } from './render.js';
+import { connectorGeom, textLayout, elBounds, shownCells, labelBelow, shapeTextBox, iconForExport, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { pngDataUrl } from './exporter.js';
 import { contrastText, unionRect, listItem, measure } from './util.js';
@@ -117,7 +117,15 @@ class Slide {
     const sum = colW.reduce((s, v) => s + v, 0) || 1;
     const rowH = b.h / Math.max(1, rows.length);
     const grid = colW.map((w) => `<a:gridCol w="${emu((b.w * w) / sum)}"/>`).join('');
-    const tr = rows.map((r, i) => `<a:tr h="${emu(rowH)}">${Array.from({ length: cols }, (_, c) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${paragraphs(r[c] || '', size, { bold: el.header && i === 0, align: 'left' })}</a:txBody><a:tcPr><a:lnL w="6350">${fillXml('#adb5bd')}</a:lnL><a:lnR w="6350">${fillXml('#adb5bd')}</a:lnR><a:lnT w="6350">${fillXml('#adb5bd')}</a:lnT><a:lnB w="6350">${fillXml('#adb5bd')}</a:lnB>${el.header && i === 0 ? fillXml(el.headerFill || '#e9ecef') : ''}</a:tcPr></a:tc>`).join('')}</a:tr>`).join('');
+    // Verbundene Zellen: Die erste nennt ihre Größe, die verdeckten sind leer und als Fortsetzung gekennzeichnet
+    const spanOf = (r, c) => {
+      const [r0, c0, r1, c1] = rectOf(el, r, c);
+      if (r0 === r1 && c0 === c1) return '';
+      if (r === r0 && c === c0) return (r1 > r0 ? ` rowSpan="${r1 - r0 + 1}"` : '') + (c1 > c0 ? ` gridSpan="${c1 - c0 + 1}"` : '');
+      return (r > r0 ? (c === c0 && c1 > c0 ? ` gridSpan="${c1 - c0 + 1}"` : '') : r1 > r0 ? ` rowSpan="${r1 - r0 + 1}"` : '') + (c > c0 ? ' hMerge="1"' : '') + (r > r0 ? ' vMerge="1"' : '');
+    };
+    const text = (r, c) => (/Merge/.test(spanOf(r, c)) ? '' : rows[r][c] || '');
+    const tr = rows.map((_, i) => `<a:tr h="${emu(rowH)}">${Array.from({ length: cols }, (__, c) => `<a:tc${spanOf(i, c)}><a:txBody><a:bodyPr/><a:lstStyle/>${paragraphs(text(i, c), size, { bold: el.header && i === 0, align: 'left' })}</a:txBody><a:tcPr><a:lnL w="6350">${fillXml('#adb5bd')}</a:lnL><a:lnR w="6350">${fillXml('#adb5bd')}</a:lnR><a:lnT w="6350">${fillXml('#adb5bd')}</a:lnT><a:lnB w="6350">${fillXml('#adb5bd')}</a:lnB>${el.header && i === 0 ? fillXml(el.headerFill || '#e9ecef') : ''}</a:tcPr></a:tc>`).join('')}</a:tr>`).join('');
     this.xml.push(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Tabelle ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${emu(b.x)}" y="${emu(b.y)}"/><a:ext cx="${emu(b.w)}" cy="${emu(b.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid>${grid}</a:tblGrid>${tr}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
   }
   render() {

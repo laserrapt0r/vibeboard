@@ -296,3 +296,14 @@
   - Es gelten die Regeln fürs Bearbeiten: kein Wiederherstellen auf archivierten Boards, bei gesperrtem Bearbeiten oder in einen verborgenen Bereich hinein.
   - Aufbewahrt wird so lange wie im Papierkorb (REQ-BOARD-009), höchstens 500 Elemente und 50 MB je Board; Freihandstriche entfallen zuerst, dann das Älteste. Leere neue Texte und Mindmap-Knoten werden nicht aufbewahrt. Dateianhänge und Kommentarbilder bleiben so lange erhalten. Kopien eines Boards enthalten Gelöschtes nicht.
   - Der Verlauf vermerkt „hat wiederhergestellt“. Vor 4.27.0 Gelöschtes und durch das Wiederherstellen einer Version Ersetztes ist nicht aufbewahrt.
+
+### REQ-COLLAB-026 Board-Änderungen abonnieren
+- **Seit:** 4.28.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Von Änderungen an einem Board erfahren, ohne es regelmäßig zu öffnen.
+- **Akzeptanzkriterien:**
+  - Das Panel „Aktivität“ bietet „Bei Änderungen an diesem Board benachrichtigen“ für alle mit Konto und Zugriff, auch zum bloßen Ansehen und auf archivierten Boards. Voreinstellung: aus. Niemand sonst erfährt davon. Gäste können nicht abonnieren.
+  - Gemeldet werden Änderungen anderer seit dem letzten eigenen Besuch, nicht die eigenen und keine, während man im Board ist. Kommentare zählen nicht, sie haben ein eigenes Abo ([REQ-COLLAB-010](#req-collab-010-benachrichtigungen)).
+  - Die Meldung kommt gebündelt: nach fünf Minuten Ruhe, spätestens gut 30 Minuten nach der ersten neuen Änderung. Solange sie ungelesen ist, wird sie aufgefrischt, statt dass weitere dazukommen. Wer das Board öffnet, hat sie gelesen.
+  - Sie nennt das Board und bis zu drei Namen, aber keine Inhalte. Private Elemente lösen keine Meldung aus, anonyme Beiträge erscheinen als „Anonym“.
+  - E-Mails dazu kommen je Board höchstens täglich; im Profil sind auch „höchstens stündlich“ und „nie“ wählbar. Ohne Mailserver, ohne öffentliche Adresse oder mit abgeschalteten E-Mails im Profil bleibt es bei der Glocke. Der eigene Webhook kennt das Ereignis ebenfalls.
+  - Endet der Zugriff, endet das Abo. Ohne Zugriff kommt keine Meldung.

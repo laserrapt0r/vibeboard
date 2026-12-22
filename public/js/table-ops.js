@@ -3,6 +3,7 @@
  * Im Browser als klassisches Skript geladen (globalThis.TableOps), auf dem Server per require().
  *
  * Patch:     { cells: [[r, c, text]], styles: [[r, c, style | null]], props: { … } }
+ *            was = beim Verbinden von Zellen die bisherigen Texte [[r, c, text]] des Bereichs (siehe mergeFits)
  * Struktur:  { action: 'insertRows' | 'insertCols' | 'deleteRows' | 'deleteCols', at, count, size }
  *            size = Höhe bzw. Breite jeder eingefügten Zeile/Spalte in Pixeln
  */
@@ -70,16 +71,127 @@
     return out;
   }
 
+  /* Verbundene Zellen: Die erste Zelle trägt in ihrem Format, wie viele Zeilen (rs) und Spalten (cs) sie einnimmt. Die übrigen Zellen des
+     Bereichs sind verdeckt, ihr Inhalt bleibt gespeichert. So wandert die Angabe bei allen Änderungen mit der Zelle mit. */
+
+  const MAX_ROWS = 200, MAX_COLS = 50;
+  const span = (v) => (Number.isInteger(v) && v > 1 ? v : 1);
+
+  // Alle verbundenen Bereiche [r0, c0, r1, c1]. Ragt einer über den Rand, endet er dort; überschneiden sich zwei, gilt der obere bzw. linke.
+  // Das Ergebnis wird je Formatliste gemerkt: Formate werden nie an Ort und Stelle geändert, und gefragt wird für jede einzelne Zelle.
+  const known = new WeakMap();
+  function merges(t) {
+    if (!t || !Array.isArray(t.styles)) return [];
+    const rows = Math.max(1, t.rows | 0), cols = Math.max(1, t.cols | 0);
+    const hit = known.get(t.styles);
+    if (hit && hit.rows === rows && hit.cols === cols) return hit.list;
+    const list = findMerges(t, rows, cols);
+    known.set(t.styles, { rows, cols, list });
+    return list;
+  }
+
+  function findMerges(t, rows, cols) {
+    const out = [];
+    for (let r = 0; r < Math.min(rows, t.styles.length); r++) {
+      const line = t.styles[r];
+      if (!Array.isArray(line)) continue;
+      for (let c = 0; c < Math.min(cols, line.length); c++) {
+        const st = line[c];
+        if (!st || (span(st.rs) === 1 && span(st.cs) === 1)) continue;
+        const m = [r, c, Math.min(rows, r + span(st.rs)) - 1, Math.min(cols, c + span(st.cs)) - 1];
+        if ((m[2] > r || m[3] > c) && !out.some((o) => overlaps(o, m))) out.push(m);
+      }
+    }
+    return out;
+  }
+  const overlaps = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+
+  // Der Bereich, zu dem eine Zelle gehört; eine einzelne Zelle ist ihr eigener. list: Ergebnis von merges()
+  const rectOf = (list, r, c) => list.find((m) => r >= m[0] && r <= m[2] && c >= m[1] && c <= m[3]) || [r, c, r, c];
+
+  // Auswahl so erweitern, dass sie keinen verbundenen Bereich durchschneidet
+  function cover(list, rect) {
+    let cur = [...rect];
+    for (let grown = true; grown;) {
+      grown = false;
+      for (const m of list) {
+        if (!overlaps(m, cur)) continue;
+        const next = [Math.min(cur[0], m[0]), Math.min(cur[1], m[1]), Math.max(cur[2], m[2]), Math.max(cur[3], m[3])];
+        if (next.some((v, i) => v !== cur[i])) {
+          cur = next;
+          grown = true;
+        }
+      }
+    }
+    return cur;
+  }
+
+  /** Darf eine Verbindung so gelten? was: die Texte [r, c, text] aller Zellen des Bereichs, wie sie beim Verbinden zu sehen waren.
+   *  Hat inzwischen jemand darin geschrieben, einen überlappenden Bereich verbunden oder die Struktur geändert, ginge sonst Text verloren. */
+  function mergeFits(prev, next, was) {
+    if (!Array.isArray(was) || !was.length || !was.every((w) => Array.isArray(w))) return false;
+    const rect = [Infinity, Infinity, -1, -1];
+    for (const [r, c, text] of was) {
+      const now = prev.cells && prev.cells[r] && prev.cells[r][c];
+      if (String(now == null ? '' : now) !== String(text == null ? '' : text)) return false;
+      rect[0] = Math.min(rect[0], r);
+      rect[1] = Math.min(rect[1], c);
+      rect[2] = Math.max(rect[2], r);
+      rect[3] = Math.max(rect[3], c);
+    }
+    const same = (m) => m.every((v, i) => v === rect[i]);
+    return (rect[2] - rect[0] + 1) * (rect[3] - rect[1] + 1) === was.length && same(cover(merges(prev), rect)) && merges(next).some(same);
+  }
+
+  // Format mit anderer Spannweite; ohne sonstige Angaben null
+  function withSpan(st, rs, cs) {
+    const next = { ...(st || {}) };
+    delete next.rs;
+    delete next.cs;
+    if (rs > 1) next.rs = rs;
+    if (cs > 1) next.cs = cs;
+    return Object.keys(next).length ? next : null;
+  }
+
+  // Bereiche nach einer Strukturänderung: Einfügen mitten hinein vergrößert, Löschen verkleinert
+  function moveMerges(list, s, count) {
+    const at = s.at | 0, i = s.action.endsWith('Rows') ? 0 : 1;
+    return list.map((m) => {
+      const n = [...m];
+      if (s.action.startsWith('insert')) {
+        if (at <= m[i]) n[i] += count;
+        if (at <= m[i + 2]) n[i + 2] += count;
+      } else {
+        const gone = (v) => Math.max(0, Math.min(count, v - at)); // gelöschte Zeilen bzw. Spalten vor v
+        n[i] = m[i] - gone(m[i]);
+        n[i + 2] = m[i + 2] - gone(m[i + 2] + 1);
+      }
+      return n;
+    }).filter((m) => m[2] >= m[0] && m[3] >= m[1]);
+  }
+
   // Zeilen/Spalten einfügen oder löschen; liefert null, wenn die Änderung nicht passt
   function applyStruct(t, s) {
     if (!t || t.type !== 'table' || !s) return null;
     const g = grid(t);
     const count = Math.max(1, Math.min(100, s.count | 0 || 1));
     const avg = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+    const joined = merges(t);
+    // Verschwindet nur der Anfang eines verbundenen Bereichs, behält der Rest Inhalt und Format
+    if (s.action === 'deleteRows' || s.action === 'deleteCols') {
+      const at = s.at | 0, end = at + count, rows = s.action === 'deleteRows';
+      for (const [r0, c0, r1, c1] of joined) {
+        const [first, last] = rows ? [r0, r1] : [c0, c1];
+        if (!(first >= at && first < end && last >= end)) continue;
+        const [r, c] = rows ? [end, c0] : [r0, end];
+        g.cells[r][c] = g.cells[r0][c0];
+        g.styles[r][c] = g.styles[r0][c0];
+      }
+    }
     switch (s.action) {
       case 'insertRows': {
         const at = Math.max(0, Math.min(g.rows, s.at | 0));
-        if (g.rows + count > 200) return null;
+        if (g.rows + count > MAX_ROWS) return null;
         const size = Number(s.size) > 0 ? Number(s.size) : avg(g.rowPx);
         for (let i = 0; i < count; i++) {
           g.cells.splice(at, 0, Array(g.cols).fill(''));
@@ -90,7 +202,7 @@
       }
       case 'insertCols': {
         const at = Math.max(0, Math.min(g.cols, s.at | 0));
-        if (g.cols + count > 50) return null;
+        if (g.cols + count > MAX_COLS) return null;
         const size = Number(s.size) > 0 ? Number(s.size) : avg(g.colPx);
         for (let i = 0; i < count; i++) {
           g.cells.forEach((row) => row.splice(at, 0, ''));
@@ -117,6 +229,10 @@
       }
       default:
         return null;
+    }
+    if (joined.length) {
+      g.styles = g.styles.map((row) => row.map((st) => (st && (st.rs || st.cs) ? withSpan(st, 1, 1) : st)));
+      for (const [r0, c0, r1, c1] of moveMerges(joined, s, count)) g.styles[r0][c0] = withSpan(g.styles[r0][c0], r1 - r0 + 1, c1 - c0 + 1);
     }
     // Formeln zeigen weiter auf dieselben Zellen
     g.cells = g.cells.map((row) => row.map((v) => Formula.adjust(v, s.action, s.at | 0, count)));
@@ -152,7 +268,7 @@
     return out;
   }
 
-  const api = { applyPatch, applyStruct, mapCell, relocate, fractions, PROPS };
+  const api = { applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, withSpan, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

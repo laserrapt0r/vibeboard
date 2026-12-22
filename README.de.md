@@ -199,6 +199,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Board-Chat:** Dauerhafte Nachrichten je Board im Seitenpanel, mit Antworten, Reaktionen, @Erwähnungen und Zähler für Ungelesenes. Schreiben kann, wer kommentieren darf, auch Gäste; in der Administration abschaltbar.
 - **Öffentliche API:** Skripte und andere Programme lesen und ändern Boards und Elemente über `/api/v1` mit persönlichen Zugriffstokens. Standardmäßig aus; Anleitung: [docs/api.md](docs/api.md), Beschreibung: [docs/openapi.yaml](docs/openapi.yaml).
 - **Suche in Board-Inhalten:** Das Suchfeld der Übersicht findet auch Notizen, Texte, Karten, Tabellen und Kommentare in allen zugänglichen Boards und springt zur Stelle.
+- **Board-Änderungen abonnieren:** Auf Wunsch meldet die Glocke Änderungen anderer an einem Board, während man nicht da ist – gebündelt und mit wählbarer E-Mail-Häufigkeit.
 - **Gelöschtes wiederherstellen:** Einzelne gelöschte Elemente lassen sich aus dem Aktivitätsverlauf an ihre alte Stelle zurückholen, solange die Frist des Papierkorbs läuft.
 - **Favoriten und Board-Schlagwörter:** Boards für sich mit einem Stern markieren und in einer eigenen Ansicht finden; Boards mit bis zu 8 Schlagwörtern versehen und die Übersicht danach filtern.
 - **Boards archivieren:** Archivierte Boards sind für alle schreibgeschützt und verschwinden aus den normalen Ansichten; sie bleiben lesbar, exportierbar und kopierbar, und der Besitzer holt sie jederzeit zurück.
@@ -242,6 +243,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
   - Alle Karten als Liste, gruppiert nach Status, mit Story-Point-Summen.
   - Filter „Offen“, „Mir zugewiesen“, „Überfällig“; ein Klick springt zur Karte.
 - **Meine Aufgaben** auf der Startseite: alle mir zugewiesenen Karten aus allen meinen Boards, nach Fälligkeit sortiert.
+- **Mehrere Zuständige:** Bis zu drei Personen je Karte; sie erscheint bei allen unter „Meine Aufgaben“.
 - **Versionsverlauf:**
   - Stände sichern, automatische Versionen alle 30 Minuten während der Bearbeitung.
   - Frühere Stände wiederherstellen (der aktuelle wird vorher gesichert) oder als Kopie öffnen.
@@ -259,6 +261,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Jira und Azure DevOps:** Karten und Tickets bleiben in beide Richtungen abgeglichen.
 - **Automatisches Layout und Swimlanes:** Verbundene Elemente oder Mindmaps mit einem Klick anordnen.
 - **Diagramme aus Tabellen:** Balken, Linien und Torte, die der Tabelle folgen.
+- **Verbundene Tabellenzellen:** Überschriften über mehrere Spalten oder Zeilen; beim Verbinden geht kein Inhalt verloren.
 - **Bilder und Skizzen:** Bilder zuschneiden, Stiftdruck, Skizzen zu sauberen Formen umwandeln.
 
 Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
@@ -711,6 +714,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `board_favorites` | Welche Boards eine Person mit einem Stern markiert hat |
 | `comment_images` | Bilder in Kommentaren; ohne Verweis nach 7 Tagen entfernt |
 | `comment_follows` | Welchen Kommentar-Threads eine Person folgt |
+| `board_follows` | Wer Änderungen an welchem Board abonniert hat |
 | `link_unlocks` | Wer das Kennwort eines geschützten Board-Links eingegeben hat, mit Zeitpunkt |
 | `deleted_elements` | Gelöschte Elemente zum Wiederherstellen; Frist wie beim Papierkorb, höchstens 500 je Board |
 
@@ -756,6 +760,7 @@ lib/
                        privater Modus, Schätzrunden, Versionen, Moderation
   comments.js          Kommentar-Operationen (Autorschaft, Erwähnungen, Zuweisung)
   comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
+  board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)

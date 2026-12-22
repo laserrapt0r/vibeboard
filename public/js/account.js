@@ -50,11 +50,14 @@ export function openProfileDialog(me, onSaved) {
     ? h('span', { class: 'field-hint warn' }, T`Änderung auf ${me.pendingEmail} wartet auf Bestätigung – bitte den Link in der E-Mail öffnen.`)
     : h('span', { class: 'field-hint' }, me.emailVerified && me.email ? T('✓ bestätigt. Eine neue Adresse wird erst nach Bestätigung übernommen.') : T('Für Einladungen und „Kennwort vergessen“.'));
   const notifyEmail = h('input', { type: 'checkbox', checked: me.notifyEmail !== false });
+  const changeMail = h('select', {}, [['hour', T('höchstens stündlich je Board')], ['day', T('höchstens täglich je Board')], ['off', T('nie, nur in der Glocke')]].map(([k, l]) => h('option', { value: k, selected: (me.changeMail || 'day') === k }, l)));
+  notifyEmail.addEventListener('change', () => (changeMail.disabled = !notifyEmail.checked));
+  changeMail.disabled = !notifyEmail.checked;
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     err.hide();
     try {
-      const r = await api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, email: email.value, color, notifyEmail: notifyEmail.checked } });
+      const r = await api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, email: email.value, color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value } });
       m.close();
       toast(r.mailed ? T`Gespeichert – bitte bestätige die neue Adresse über den Link an ${email.value}` : T('Profil gespeichert'), r.mailed ? 6000 : 2200);
       onSaved && onSaved(r.user);
@@ -69,6 +72,7 @@ export function openProfileDialog(me, onSaved) {
   h('div', {}, h('div', { class: 'label' }, T('Farbe (Cursor & Avatar)')), colorPicker(color, (c) => (color = c))),
   h('label', { class: 'check' }, notifyEmail, T('E-Mail bei Erwähnungen, Antworten und zugewiesenen Kommentaren')),
   h('span', { class: 'field-hint' }, T('Höchstens eine E-Mail je Board alle zehn Minuten – und nur, wenn du gerade nicht im Board bist. In der Glocke erscheinen die Hinweise immer.')),
+  h('label', {}, T('E-Mail zu Änderungen an abonnierten Boards'), changeMail, h('span', { class: 'field-hint' }, T('Ein Board abonnierst du dort unter „Aktivität“.'))),
   err.box,
   h('div', { class: 'form-actions' },
     h('button', { type: 'button', class: 'btn', onclick: () => { m.close(); openSecurityDialog(me, onSaved); } }, T('Sicherheit …')),

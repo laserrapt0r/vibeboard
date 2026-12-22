@@ -2,7 +2,7 @@
 import { T, LOCALE } from './i18n.js';
 import { h, modal, toast, initials, readableOn, throttle, columnName, SVGNS } from './util.js';
 import { app, getEl, act, updateEl, bounds, fitTo, setSelection, isLocked, boardColumns, cardToColumn, addBoardColumn, addCardToColumn, cardBlockers } from './core.js';
-import { DONE_RE } from './planning.js';
+import { DONE_RE, assigneeAvatars } from './planning.js';
 
 const DAY = 86400000;
 const NO_STATUS = '';
@@ -10,7 +10,7 @@ let view = 'kanban';
 
 const cards = () => [...app.els.values()].filter((e) => e.type === 'card' && !e.hidden);
 const statusOf = (c) => String(c.status || '').trim();
-const signature = () => JSON.stringify([boardColumns(), cards().map((c) => [c.id, c.title, c.status, c.assignee, c.start, c.due, c.color, c.key, c.points, c.blockedBy])]);
+const signature = () => JSON.stringify([boardColumns(), cards().map((c) => [c.id, c.title, c.status, c.assignee, c.coAssignees, c.start, c.due, c.color, c.key, c.points, c.blockedBy])]);
 
 // Spalten des Boards in dessen Reihenfolge, dahinter alles andere: offen vor erledigt
 function columns(list, onBoard, extra) {
@@ -62,7 +62,7 @@ function kanban(close, added, rerender, adding) {
         h('button', { 'data-focus': c.id + ':title', class: 'kanban-title', title: T('Auf dem Board zeigen'), onclick: () => jump(c.id, close) }, c.title || T('Neue Karte')),
         by.length ? h('div', { class: 'kanban-blocked' + (stillBlocked(by) ? ' open' : '') }, blockedText(by)) : null,
         h('div', { class: 'kanban-meta' },
-          c.assignee ? h('span', { class: 'avatar xs', title: c.assignee }, initials(c.assignee)) : null,
+          assigneeAvatars(c),
           c.due ? h('span', { class: 'muted small' }, new Date(c.due + 'T00:00').toLocaleDateString(LOCALE)) : null,
           h('span', { class: 'spacer' }),
           readOnly(c) ? null : h('button', { class: 'btn small', onclick: () => app.emit('editCard', c.id) }, T('Bearbeiten'))),

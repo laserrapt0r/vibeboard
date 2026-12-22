@@ -431,6 +431,7 @@ components:
             status: { type: string, maxLength: 100 }
             priority: { type: string, enum: [critical, high, medium, low] }
             assignee: { type: string, maxLength: 200, description: A name. Setting it removes the link to an account. }
+            coAssignees: { type: array, maxItems: 2, items: { type: string, maxLength: 200 }, description: Names of further assignees. Setting it removes their links to accounts. }
             start: { type: string, format: date }
             due: { type: string, format: date }
             points: { type: string, maxLength: 20 }
@@ -461,6 +462,17 @@ components:
               items: { type: array, maxItems: 50, items: { type: string, maxLength: 10000 } }
             rows: { type: integer, readOnly: true }
             columns: { type: integer, readOnly: true }
+            mergedCells:
+              type: array
+              readOnly: true
+              description: Merged areas. Only the first cell of an area is visible on the board; text written to its other cells stays hidden until the area is split.
+              items:
+                type: object
+                properties:
+                  row: { type: integer }
+                  column: { type: integer }
+                  rows: { type: integer }
+                  columns: { type: integer }
             header: { type: boolean }
             headerFill: { $ref: "#/components/schemas/Color" }
             fill: { $ref: "#/components/schemas/Color" }

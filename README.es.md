@@ -203,6 +203,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Chat del tablero:** Mensajes permanentes por tablero en el panel lateral, con respuestas, reacciones, @menciones y contador de no leídos. Puede escribir quien pueda comentar, también los invitados; se puede desactivar en la administración.
 - **API pública:** Scripts y otros programas leen y modifican tableros y elementos mediante `/api/v1` con tokens de acceso personales. Desactivada por defecto; guía: [docs/api.md](docs/api.md), descripción: [docs/openapi.yaml](docs/openapi.yaml).
 - **Búsqueda en el contenido de los tableros:** El campo de búsqueda de la vista general también encuentra notas, textos, tarjetas, tablas y comentarios en todos los tableros accesibles y salta al lugar.
+- **Seguir los cambios de un tablero:** Si se desea, la campana avisa de los cambios de otras personas mientras no estás, agrupados y con frecuencia de correo configurable.
 - **Restaurar elementos eliminados:** Desde el historial de actividad se pueden devolver elementos eliminados a su lugar original mientras dure el plazo de la papelera.
 - **Favoritos y etiquetas de tableros:** Marca tableros con una estrella y encuéntralos en una vista propia; asigna hasta 8 etiquetas a cada tablero y filtra la vista general por ellas.
 - **Archivar tableros:** Los tableros archivados son de solo lectura para todos y desaparecen de las vistas normales; se pueden seguir leyendo, exportando y copiando, y el propietario puede recuperarlos en cualquier momento.
@@ -247,6 +248,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   - Todas las tarjetas como lista, agrupadas por estado, con sumas de story points.
   - Filtros «Abierto», «Asignado a mí», «Vencida»; un clic salta a la tarjeta.
 - **Mis tareas** en la página de inicio: todas las tarjetas que me están asignadas en todos mis tableros, ordenadas por vencimiento.
+- **Varios responsables:** Hasta tres personas por tarjeta; aparece en «Mis tareas» de todas ellas.
 - **Historial de versiones:**
   - Guardar versiones, versiones automáticas cada 30 minutos durante la edición.
   - Restaurar versiones anteriores (la actual se guarda antes) o abrirlas como copia.
@@ -264,6 +266,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Jira y Azure DevOps:** Tarjetas y tickets sincronizados en ambas direcciones.
 - **Diseño automático y carriles:** Ordena elementos conectados o mapas mentales con un clic.
 - **Gráficos a partir de tablas:** Barras, líneas y circular, que siguen a la tabla.
+- **Celdas combinadas:** Títulos que abarcan varias columnas o filas; al combinar no se pierde contenido.
 - **Imágenes y bocetos:** Recorte de imágenes, presión del lápiz y bocetos convertidos en formas.
 
 Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
@@ -717,6 +720,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_favorites` | Qué tableros ha marcado cada persona con una estrella |
 | `comment_images` | Imágenes de los comentarios; se eliminan a los 7 días si no tienen referencia |
 | `comment_follows` | Qué hilos de comentarios sigue cada persona |
+| `board_follows` | Quién sigue los cambios de qué tablero |
 | `link_unlocks` | Quién ha introducido la contraseña de un enlace protegido y cuándo |
 | `deleted_elements` | Elementos eliminados que se pueden restaurar; mismo plazo que la papelera, como máximo 500 por tablero |
 
@@ -762,6 +766,7 @@ lib/
                        privater Modus, Schätzrunden, Versionen, Moderation
   comments.js          Kommentar-Operationen (Autorschaft, Erwähnungen, Zuweisung)
   comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
+  board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
