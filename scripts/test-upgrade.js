@@ -129,6 +129,11 @@ const SEEDS = {
     await c.query(`INSERT INTO board_favorites (user_id, board_id) VALUES (1, 'b1')`);
     await c.query(`UPDATE boards SET tags = '{Vertraulich,In Arbeit}', archived_at = now() WHERE id = 'b1'`);
   },
+  22: async (c) => {
+    await c.query(`UPDATE boards SET link_password = 'beispielhash', editors_manage = true, copy_policy = 'editors' WHERE id = 'b1'`);
+    await c.query(`UPDATE guest_links SET password_hash = 'beispielhash' WHERE board_id = 'b1'`);
+    await c.query(`INSERT INTO link_unlocks (board_id, user_id) VALUES ('b1', 1)`);
+  },
 };
 
 async function structure(c, schema) {

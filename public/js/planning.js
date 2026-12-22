@@ -146,7 +146,7 @@ async function renderVersions(side, close) {
             toast(e.message);
           }
         } }, T('Wiederherstellen')),
-        h('button', { class: 'btn small', onclick: async () => {
+        !app.canCopy ? null : h('button', { class: 'btn small', onclick: async () => {
           // Tab sofort (im Klick) öffnen, sonst blockieren Pop-up-Blocker ihn nach dem Warten auf den Server
           const win = window.open('about:blank', '_blank');
           try {

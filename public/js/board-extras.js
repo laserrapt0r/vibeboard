@@ -203,7 +203,7 @@ app.on('saveTemplate', async (selectionOnly) => {
     try {
       // Inhalte ohne Autorschaft, Reaktionen und Zuweisungen speichern
       const clean = usable.map(({ reactions, author, anon, task, modLock, concealed, ...rest }) => rest);
-      await api('/api/templates', { method: 'POST', body: { name: name.value.trim(), description: desc.value.trim(), icon: icon.value.trim(), teamId: scope.value === 'org' ? null : scope.value || null, org: scope.value === 'org', elements: clean } });
+      await api('/api/templates', { method: 'POST', body: { boardId: app.boardId, name: name.value.trim(), description: desc.value.trim(), icon: icon.value.trim(), teamId: scope.value === 'org' ? null : scope.value || null, org: scope.value === 'org', elements: clean } });
       m.close();
       toast(scope.value === 'org' ? T`Vorlage „${name.value.trim()}“ gespeichert – sie erscheint in der Vorlagengalerie unter „Unsere Vorlagen“` : T`Vorlage „${name.value.trim()}“ gespeichert – sie erscheint in der Vorlagengalerie unter „Eigene Vorlagen“`, 4500);
     } catch (ex) {

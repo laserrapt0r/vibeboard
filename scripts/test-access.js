@@ -61,6 +61,8 @@ const CONTRIBUTOR_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/ops', 
 const OWNER_ONLY = [
   ['DELETE', '/api/boards/:id'], ['POST', '/api/boards/:id/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', '/api/boards/:id/members/:uid', { role: 'owner' }],
   ['GET', '/api/boards/:id/guest-links'], ['POST', '/api/boards/:id/guest-links', {}], ['PATCH', '/api/boards/:id', { linkAccess: 'edit' }],
+  ['PATCH', '/api/boards/:id', { linkPassword: 'Laterne-im-Wind-4' }], ['PATCH', '/api/boards/:id', { linkPassword: null }], ['PATCH', '/api/boards/:id', { editorsManage: true }], ['PATCH', '/api/boards/:id', { copyPolicy: 'all' }],
+  ['PATCH', '/api/boards/:id/guest-links/:lid', { password: null }], ['DELETE', '/api/boards/:id/pending/:pid'], ['GET', '/api/boards/:id/share-candidates'],
   ['POST', '/api/boards/:id/owner', { userId: '1' }], ['GET', '/api/boards/:id/access-requests'], ['POST', '/api/boards/:id/access-requests/:qid', { action: 'grant', role: 'editor' }],
   ['POST', '/api/boards/:id/archive'], ['DELETE', '/api/boards/:id/archive'],
 ];
@@ -69,6 +71,7 @@ const ARCHIVE_ALLOWED = new Map(Object.entries({
   'DELETE /api/boards/:id': 'in den Papierkorb legen',
   'POST /api/boards/:id/archive': 'schon archiviert, ohne Wirkung', 'DELETE /api/boards/:id/archive': 'zurückholen',
   'PUT /api/boards/:id/favorite': 'persönlich', 'DELETE /api/boards/:id/favorite': 'persönlich', 'POST /api/boards/:id/chat/read': 'eigener Lesestand',
+  'POST /api/boards/:id/unlock': 'eigener Zugang zum Lesen; der Besitzer braucht kein Kennwort',
   'POST /api/boards/:id/duplicate': 'neues Board', 'POST /api/boards/:id/versions/:vid/copy': 'neues Board', 'POST /api/boards/:id/next-retro': 'neues Board',
   'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen',
   'DELETE /api/boards/:id/access-request': 'eigene Anfrage zurückziehen', 'POST /api/boards/:id/signal': 'flüchtig, ändert nichts; ohne Verbindung ohnehin 409',
@@ -983,6 +986,263 @@ async function archive(people, ids, list) {
   check(back.hello.archived === false && reply.status === 200 && !reply.text.includes('blocked'), 'Archiv: nach dem Zurückholen nicht beschreibbar');
 }
 
+// Wartet auf Einträge im Sicherheitsprotokoll: audit.log schreibt nach der Antwort im Hintergrund
+async function auditEntry(admin, event, fits) {
+  for (let i = 0; i < 40; i++) {
+    const hit = (await admin.json('GET', `/api/admin/audit?event=${event}`)).entries.find(fits);
+    if (hit) return hit;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return null;
+}
+
+// Eigenes Board mit einer Marke, das nach dem Test wieder verschwindet: Fremde müssen für den Durchlauf fremd bleiben
+const ownBoard = async (owner, name, elements = []) => {
+  const id = (await owner.json('POST', '/api/boards', { name, elements })).id;
+  return { id, url: `/api/boards/${id}` };
+};
+const pollClient = async (p, url) => {
+  const client = `rechte${Math.random().toString(36).slice(2, 14)}`;
+  const hello = JSON.parse((await p.call('GET', `${url}/events?client=${client}&transport=poll`)).text).messages[0];
+  return { client, hello, next: async () => (await p.call('GET', `${url}/poll?client=${client}`)).text };
+};
+
+// Kennwort für Link-Freigabe und Gastlinks: Vor der Eingabe gibt es das Board für niemanden, der es nur über den Link kennt
+async function linkPasswords(people) {
+  const { owner, editor, viewer, stranger, admin, anon } = people;
+  const mark = `MARKE-KENNWORT-${Math.random().toString(36).slice(2, 8)}`;
+  const PW = 'Laterne-im-Wind-4';
+  const { id, url } = await ownBoard(owner, mark, [
+    { id: 'k1', type: 'card', x: 0, y: 0, w: 300, h: 140, title: `${mark} Karte`, assignee: 'stranger', assigneeId: String(people.ids.stranger), z: 1 },
+  ]);
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer' });
+  await owner.json('PATCH', url, { linkAccess: 'edit' });
+  // Besucht, erwähnt, zugewiesen: Danach steht das Board überall in den Listen der Person
+  check((await pollClient(stranger, url)).hello.role === 'editor', 'Kennwort: Gegenprobe, Link-Freigabe ohne Kennwort öffnet nicht');
+  await new Promise((r) => setTimeout(r, 200)); // Der Besuch wird nach der Antwort vermerkt
+  await owner.json('POST', `${url}/chat`, { text: `@stranger ${mark}` });
+  const { info, token } = await stranger.json('POST', '/api/auth/tokens', { name: 'Kennwort', scope: 'write', days: 30, password: PASSWORD });
+  const viaApi = async (path) => {
+    const r = await fetch(BASE + '/api/v1/boards' + path, { headers: { Authorization: `Bearer ${token}` } });
+    return { status: r.status, text: await r.text() };
+  };
+  const lists = async () => ({
+    Übersicht: (await stranger.call('GET', '/api/boards')).text, Aufgaben: (await stranger.call('GET', '/api/tasks')).text,
+    Benachrichtigungen: (await stranger.call('GET', '/api/notifications')).text, API: (await viaApi('?limit=200')).text,
+  });
+  for (const [name, text] of Object.entries(await lists())) check(text.includes(mark), `Kennwort: Gegenprobe, Board fehlt ohne Kennwort in: ${name}`);
+  const unread = async () => (await stranger.json('GET', '/api/notifications')).unread;
+  const before = await unread();
+
+  for (const bad of ['kurz', '', 5, {}, 'x'.repeat(201)]) check((await owner.call('PATCH', url, { linkPassword: bad })).status === 400, `Kennwort: unzulässiger Wert angenommen: ${JSON.stringify(bad).slice(0, 20)}`);
+  // Setzen trennt, wer nur über den Link da ist, nicht aber Mitglieder
+  const open = await pollClient(stranger, url);
+  const member = await pollClient(viewer, url);
+  const set = await owner.call('PATCH', url, { linkPassword: PW });
+  check(set.status === 200 && !/scrypt|Laterne/.test(set.text), `Kennwort setzen → ${set.status}`);
+  check((await open.next()).includes('"reload"'), 'Kennwort: offene Verbindung über den Link bleibt bestehen');
+  check((await stranger.call('POST', `${url}/ops`, { clientId: open.client, ops: [] })).status >= 400, 'Kennwort: alte Verbindung darf noch ändern');
+  // Der Link gäbe mehr als die Mitgliedschaft: Ohne Kennwort bleibt die eigene Rolle
+  check((await member.next()).includes('"reload"') && (await viewer.json('GET', url)).role === 'viewer' && (await viewer.json('GET', url)).needsPassword === true, 'Kennwort: Mitglied verliert den Zugang oder behält die Rolle des Links');
+  const locked = await stranger.call('GET', url);
+  check(locked.status === 403 && JSON.parse(locked.text).code === 'link_password' && !locked.text.includes(mark) && !locked.text.includes('owner'), `Kennwort: gesperrtes Board antwortet falsch → ${locked.status} ${locked.text.slice(0, 120)}`);
+  for (const [name, text] of Object.entries(await lists())) check(!text.includes(mark) && !text.includes(id), `Kennwort: gesperrtes Board steht in: ${name}`);
+  check((await unread()) < before, 'Kennwort: Zähler der Benachrichtigungen verrät gesperrtes Board');
+  for (const p of ['/events?client=gesperrt000001', '/events?client=gesperrt000001&transport=poll', '/people', '/members', '/thumb', '/chat', '/activity', '/versions', '/reviews', '/access-request']) {
+    const s = await stranger.call('GET', url + p);
+    check((p === '/access-request' ? s.status === 200 : s.status === 403) && !s.text.includes(mark), `Kennwort: ${p} am gesperrten Board → ${s.status}`);
+  }
+  check((await stranger.call('POST', `${url}/duplicate`, {})).status === 403, 'Kennwort: gesperrtes Board dupliziert');
+  check((await viaApi(`/${id}`)).status === 404 && (await viaApi(`/${id}/elements`)).status === 404, 'Kennwort: API liest gesperrtes Board');
+  check(!(await owner.json('GET', `${url}/people`)).people.some((p) => p.id === String(people.ids.stranger)), 'Kennwort: ausgesperrte Person lässt sich noch erwähnen');
+  // Eingeben
+  check((await anon.call('POST', `${url}/unlock`, { password: PW })).status === 401 && (await owner.call('POST', `${url}/unlock`, { password: PW })).status === 409, 'Kennwort: Eingabe ohne Anmeldung oder durch den Besitzer');
+  const wrong = await stranger.call('POST', `${url}/unlock`, { password: 'falsch-falsch' });
+  check(wrong.status === 403 && !wrong.text.includes(mark) && (await stranger.call('GET', url)).status === 403, `Kennwort: falsche Eingabe → ${wrong.status}`);
+  for (const bad of [null, 7, { a: 1 }, undefined]) check((await stranger.call('POST', `${url}/unlock`, { password: bad })).status === 403, 'Kennwort: Eingabe anderer Art angenommen');
+  await stranger.json('POST', `${url}/unlock`, { password: PW });
+  check((await stranger.json('GET', url)).role === 'editor', 'Kennwort: richtige Eingabe öffnet nicht');
+  for (const [name, text] of Object.entries(await lists())) check(text.includes(mark), `Kennwort: freigeschaltetes Board fehlt in: ${name}`);
+  check((await unread()) === before, 'Kennwort: Zähler der Benachrichtigungen nach dem Freischalten falsch');
+  // Nur der Besitzer erfährt, ob es eines gibt, den Hash niemand
+  for (const p of [owner, stranger, viewer]) for (const path of ['', '/members']) check(!/scrypt|link_password"|Laterne/.test((await p.call('GET', url + path)).text), 'Kennwort: Hash oder Kennwort in einer Antwort');
+  check((await owner.json('GET', `${url}/members`)).hasLinkPassword === true && !(await stranger.call('GET', `${url}/members`)).text.includes('hasLinkPassword'), 'Kennwort: Anzeige im Teilen-Dialog falsch');
+  const boardRow = (await admin.json('GET', '/api/admin/boards')).find((b) => b.id === id);
+  check(boardRow.hasLinkPassword === true, 'Kennwort: Administration sieht den Schutz nicht');
+  const entry = await auditEntry(admin, 'link_password_set', (e) => e.details?.board === id);
+  check(entry && !/scrypt|Laterne/.test(JSON.stringify(entry)), 'Kennwort: Eintrag im Sicherheitsprotokoll fehlt oder enthält es');
+  // Ändern sperrt sofort wieder, auch die offene Verbindung; das alte Kennwort gilt nicht mehr
+  const again = await pollClient(stranger, url);
+  await owner.json('PATCH', url, { linkPassword: `${PW}-neu` });
+  check((await again.next()).includes('"reload"') && (await stranger.call('GET', url)).status === 403, 'Kennwort: Änderung sperrt nicht sofort');
+  check((await stranger.call('POST', `${url}/unlock`, { password: PW })).status === 403, 'Kennwort: altes Kennwort gilt weiter');
+  await stranger.json('POST', `${url}/unlock`, { password: `${PW}-neu` });
+  // Kopien nehmen Freigabe und Kennwort nicht mit
+  const copy = (await stranger.json('POST', `${url}/duplicate`, {})).id;
+  const copied = await stranger.json('GET', `/api/boards/${copy}/members`);
+  check(copied.linkAccess === 'private' && copied.hasLinkPassword === false && copied.copyPolicy === 'all' && copied.editorsManage === false, 'Kennwort: Kopie übernimmt Freigabe');
+  // Entfernte Personen müssen es neu eingeben
+  await owner.json('DELETE', `${url}/members/${people.ids.stranger}`);
+  check((await stranger.call('GET', url)).status === 403, 'Kennwort: entfernte Person bleibt freigeschaltet');
+  // Zugriff anfragen führt an dem Kennwort vorbei, wenn der Besitzer zustimmt
+  check((await stranger.call('POST', `${url}/access-request`, { role: 'viewer' })).status === 201, 'Kennwort: Anfrage am gesperrten Board nicht möglich');
+  const [request] = (await owner.json('GET', `${url}/access-requests`)).requests;
+  await owner.json('POST', `${url}/access-requests/${request.id}`, { action: 'grant', role: 'viewer' });
+  check((await stranger.json('GET', url)).role === 'viewer', 'Kennwort: Mitglied muss es trotzdem eingeben');
+  await owner.json('DELETE', `${url}/members/${people.ids.stranger}`);
+  // Drosselung: nach zehn Fehlversuchen hilft auch das richtige nicht
+  let last = null;
+  for (let i = 0; i < 12 && last?.status !== 429; i++) last = await stranger.call('POST', `${url}/unlock`, { password: `falsch-${i}-falsch` });
+  check(last.status === 429 && (await stranger.call('POST', `${url}/unlock`, { password: `${PW}-neu` })).status === 429, `Kennwort: keine Drosselung → ${last.status}`);
+  // Entfernen öffnet wieder für alle mit dem Link
+  await owner.json('PATCH', url, { linkPassword: null });
+  check((await stranger.json('GET', url)).role === 'editor', 'Kennwort: Entfernen öffnet nicht wieder');
+
+  // Gastlink mit Kennwort
+  const made = await owner.json('POST', `${url}/guest-links`, { role: 'commenter', days: 1, password: PW });
+  check(made.link.hasPassword === true && !/scrypt|Laterne/.test(JSON.stringify(made)), 'Gastlink: Kennwort nicht gesetzt oder in der Antwort');
+  const page = await anon.call('GET', `/api/guest/${made.token}`);
+  check(page.status === 200 && JSON.parse(page.text).passwordRequired === true && !page.text.includes(mark), 'Gastlink: Beitrittsseite nennt das Board vor der Eingabe');
+  const guest = new Person('gast-kennwort');
+  const join = (password) => guest.call('POST', '/api/guest/join', { token: made.token, name: 'Gast', consent: true, password });
+  check((await join(undefined)).status === 403 && (await join('falsch-falsch')).status === 403 && !guest.cookie, 'Gastlink: Beitritt ohne richtiges Kennwort');
+  check((await join(PW)).status === 200 && (await guest.json('GET', url)).role === 'commenter', 'Gastlink: Beitritt mit Kennwort geht nicht');
+  const live = await pollClient(guest, url);
+  await owner.json('PATCH', `${url}/guest-links/${made.link.id}`, { password: `${PW}-neu` });
+  const out = await guest.call('GET', url);
+  check((await live.next()).includes('"reload"') && out.status === 403 && JSON.parse(out.text).code === 'link_password' && !out.text.includes(mark), 'Gastlink: Änderung sperrt beigetretene Gäste nicht sofort');
+  await guest.json('POST', `${url}/unlock`, { password: `${PW}-neu` });
+  check((await guest.json('GET', url)).role === 'commenter', 'Gastlink: Gast kommt mit dem neuen Kennwort nicht weiter');
+  check((await owner.call('PATCH', `${url}/guest-links/999999`, { password: PW })).status === 404, 'Gastlink: unbekannter Link geändert');
+  // Das Kennwort der Link-Freigabe betrifft Gäste nicht
+  await owner.json('PATCH', url, { linkPassword: PW });
+  check((await guest.call('GET', url)).status === 200, 'Gastlink: Kennwort der Link-Freigabe sperrt Gäste');
+  await owner.json('PATCH', url, { linkPassword: null });
+
+  // Vorgabe der Administration
+  const free = await ownBoard(owner, 'Vorgabe');
+  await admin.json('PUT', '/api/admin/settings', { collab: { linkPasswordRequired: true } });
+  const need = await owner.call('PATCH', free.url, { linkAccess: 'view' });
+  check(need.status === 400 && JSON.parse(need.text).code === 'link_password_required', `Vorgabe: Link-Freigabe ohne Kennwort → ${need.status}`);
+  check((await owner.call('POST', `${free.url}/guest-links`, { role: 'viewer' })).status === 400, 'Vorgabe: Gastlink ohne Kennwort');
+  check((await owner.call('PATCH', url, { linkAccess: 'view' })).status === 200 && (await stranger.call('GET', url)).status === 200, 'Vorgabe: bestehende Freigabe betroffen');
+  await owner.json('PATCH', free.url, { linkAccess: 'view', linkPassword: PW });
+  check((await owner.call('PATCH', free.url, { linkPassword: null })).status === 400, 'Vorgabe: Kennwort lässt sich entfernen');
+  await admin.json('PUT', '/api/admin/settings', { collab: { linkPasswordRequired: false } });
+  await stranger.json('DELETE', `/api/auth/tokens/${info.id}`);
+  for (const b of [url, free.url]) await owner.json('DELETE', b);
+  check((await editor.call('GET', url)).status === 404, 'Kennwort: Testboard bleibt übrig');
+}
+
+// Bearbeitende verwalten Teilnehmende, solange der Besitzer es erlaubt. Alles andere bleibt ihm vorbehalten.
+async function editorsManage(people) {
+  const { owner, editor, commenter, stranger, admin } = people;
+  const { id, url } = await ownBoard(owner, 'Verwaltung');
+  for (const role of ['editor', 'commenter']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role });
+  await owner.json('PATCH', url, { linkAccess: 'edit' });
+  const uid = (n) => String(people.ids[n]);
+  const invite = (p, body = {}) => p.call('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', ...body });
+  check((await invite(editor)).status === 403 && (await editor.json('GET', url)).canManage === false, 'Verwaltung: Standard ist nicht aus');
+  check((await owner.call('PATCH', url, { editorsManage: 'ja' })).status === 400, 'Verwaltung: ungültiger Wert angenommen');
+  await owner.json('PATCH', url, { editorsManage: true });
+  check((await editor.json('GET', url)).canManage === true, 'Verwaltung: Einschalten wirkt nicht');
+  // Nur Bearbeitende aus Mitgliedschaft oder Team, nicht über den Link und nicht mit weniger Rechten
+  check((await stranger.json('GET', url)).role === 'editor', 'Gegenprobe: Link-Freigabe gibt kein Bearbeiten');
+  for (const p of [stranger, commenter]) {
+    check((await p.json('GET', url)).canManage === false && (await invite(p)).status === 403, `Verwaltung: ${p.name} lädt ein`);
+    check((await p.call('PATCH', `${url}/members/${uid('editor')}`, { role: 'viewer' })).status === 403 && (await p.call('DELETE', `${url}/members/${uid('editor')}`)).status === 403
+      && (await p.call('GET', `${url}/access-requests`)).status === 403, `Verwaltung: ${p.name} verwaltet Mitglieder`);
+  }
+  check((await invite(editor, { role: 'owner' })).status === 200, 'Verwaltung: Bearbeiten lädt nicht ein');
+  const list = await editor.json('GET', `${url}/members`);
+  check(list.members.find((m) => m.id === uid('viewer'))?.role === 'editor' && !JSON.stringify(list).includes('@example.org'), 'Verwaltung: Rolle über „Bearbeiten“ oder E-Mail-Adressen sichtbar');
+  check((await editor.call('PATCH', `${url}/members/${uid('viewer')}`, { role: 'commenter' })).status === 200, 'Verwaltung: Rolle ändern geht nicht');
+  check((await editor.call('DELETE', `${url}/members/${uid('viewer')}`)).status === 200, 'Verwaltung: Entfernen geht nicht');
+  // Der Besitzer ist unantastbar, ebenso alles, was über Teilnehmende hinausgeht
+  const live = await pollClient(owner, url);
+  await editor.call('PATCH', `${url}/members/${uid('owner')}`, { role: 'viewer' });
+  check((await editor.call('DELETE', `${url}/members/${uid('owner')}`)).status === 404 && (await invite(editor, { email: 'owner@example.org' })).status === 400 && (await owner.json('GET', url)).role === 'owner', 'Verwaltung: Besitzer geändert oder entfernt');
+  await owner.json('PATCH', url, { name: 'Verwaltung 2' });
+  check(!(await live.next()).includes('"reload"'), 'Verwaltung: Besitzer aus dem offenen Board geworfen');
+  for (const [method, path, body] of [['PATCH', '', { linkAccess: 'private' }], ['PATCH', '', { linkPassword: 'Laterne-im-Wind-4' }], ['PATCH', '', { editorsManage: true }], ['PATCH', '', { copyPolicy: 'owner' }], ['PATCH', '', { teamId: null }],
+    ['GET', '/guest-links'], ['POST', '/guest-links', {}], ['PATCH', '/guest-links/1', { password: null }], ['DELETE', '/guest-links/1'], ['POST', '/owner', { userId: uid('editor') }], ['DELETE', '']]) {
+    check((await editor.call(method, url + path, body)).status === 403, `Verwaltung: Bearbeiten darf ${method} ${path || 'Board'} ${JSON.stringify(body || '')}`);
+  }
+  // Zugriffsanfragen: ohne E-Mail-Adresse, Protokoll nennt die handelnde Person
+  await owner.json('PATCH', url, { linkAccess: 'private' });
+  await stranger.json('POST', `${url}/access-request`, { role: 'viewer', message: 'Bitte' });
+  const asked = await editor.json('GET', `${url}/access-requests`);
+  check(asked.requests.length === 1 && !JSON.stringify(asked).includes('@example.org'), 'Verwaltung: Anfrage fehlt oder zeigt die E-Mail-Adresse');
+  await editor.json('POST', `${url}/access-requests/${asked.requests[0].id}`, { action: 'grant', role: 'viewer' });
+  check((await stranger.json('GET', url)).role === 'viewer', 'Verwaltung: Anfrage annehmen geht nicht');
+  check(await auditEntry(admin, 'access_granted', (e) => e.details?.board === id && JSON.stringify(e).includes('"editor"')), 'Verwaltung: Sicherheitsprotokoll nennt die annehmende Person nicht');
+  // Abschalten wirkt mit der nächsten Anfrage, die Eingeladenen bleiben
+  await owner.json('PATCH', url, { editorsManage: false });
+  check((await invite(editor)).status === 403 && (await editor.call('DELETE', `${url}/members/${uid('stranger')}`)).status === 403 && (await editor.call('GET', `${url}/access-requests`)).status === 403, 'Verwaltung: Abschalten wirkt nicht sofort');
+  check((await stranger.call('GET', url)).status === 200, 'Verwaltung: Abschalten entfernt Eingeladene');
+  await owner.json('DELETE', url);
+}
+
+// Kopieren und Exportieren: Was über den Server läuft, lehnt er ab. Ansehen und Arbeiten im Board gehen weiter.
+async function copyPolicy(people) {
+  const { owner, editor, viewer, admin } = people;
+  const { id, url } = await ownBoard(owner, 'Kopieren', [{ id: 'c1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Inhalt', z: 1 }]);
+  for (const role of ['editor', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role });
+  const upload = async (name, body) => (await fetch(`${BASE}${url}/files`, { method: 'POST', body, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', 'X-File-Name': name, Cookie: owner.cookie } })).json();
+  const pdf = (await upload('Plan.pdf', '%PDF-1.4 probe')).id;
+  const vid = String((await owner.json('POST', `${url}/versions`, { label: 'Stand' })).id);
+  const tokens = {};
+  for (const [name, p] of Object.entries({ owner, editor, viewer })) tokens[name] = await p.json('POST', '/api/auth/tokens', { name: 'Kopieren', scope: 'write', days: 30, password: PASSWORD });
+  const viaApi = async (name, method, path, body) => {
+    const r = await fetch(`${BASE}/api/v1/boards/${id}${path}`, { method, headers: { Authorization: `Bearer ${tokens[name].token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    return { status: r.status, text: await r.text() };
+  };
+  const template = { name: 'Aus dem Board', boardId: id, elements: [{ id: 'a1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'x' }] };
+  // Jeder Weg, der Inhalte mitnimmt: [Bezeichnung, Aufruf, ab welcher Rolle er ohne Einschränkung geht]
+  const ways = (p, name) => [
+    ['duplizieren', () => p.call('POST', `${url}/duplicate`, {})],
+    ['Datei laden', () => p.call('GET', `${url}/files/${pdf}`)],
+    ['Vorlage', () => p.call('POST', '/api/templates', template)],
+    ['API: Elemente', () => viaApi(name, 'GET', '/elements')],
+    ['API: Element', () => viaApi(name, 'GET', '/elements/c1')],
+    ['API: Kommentare', () => viaApi(name, 'GET', '/comments')],
+    ...(name === 'viewer' ? [] : [
+      ['Versionskopie', () => p.call('POST', `${url}/versions/${vid}/copy`, {})],
+      ['nächste Retro', () => p.call('POST', `${url}/next-retro`, {})],
+    ]),
+  ];
+  const expect = async (policy, may) => {
+    for (const [name, p] of Object.entries({ owner, editor, viewer })) {
+      check((await p.json('GET', url)).canCopy === may.includes(name), `Kopieren (${policy}): canCopy für ${name} falsch`);
+      for (const [what, run] of ways(p, name)) {
+        const s = await run();
+        const ok = may.includes(name) ? s.status < 300 : s.status === 403 && s.text.includes('copy_restricted');
+        check(ok, `Kopieren (${policy}): ${name} ${what} → ${s.status} ${s.text.slice(0, 80)}`);
+      }
+      // Ansehen bleibt für alle möglich
+      check((await p.call('GET', `${url}/files/${pdf}/view`)).status === 200 && (await p.call('GET', `${url}/files/${pdf}/pdf`)).status === 200 && (await p.call('GET', `${url}/files/${pdf}/info`)).status === 200, `Kopieren (${policy}): ${name} kann die Datei nicht ansehen`);
+      check((await pollClient(p, url)).hello.board.elements.c1?.text === 'Inhalt' && (await viaApi(name, 'GET', '')).status === 200, `Kopieren (${policy}): ${name} sieht das Board nicht`);
+    }
+  };
+  await expect('all', ['owner', 'editor', 'viewer']);
+  const live = await pollClient(viewer, url);
+  await owner.json('PATCH', url, { copyPolicy: 'editors' });
+  check((await live.next()).includes('"rights"'), 'Kopieren: offene Seiten erfahren nichts von der Änderung');
+  await expect('editors', ['owner', 'editor']);
+  await owner.json('PATCH', url, { copyPolicy: 'owner' });
+  await expect('owner', ['owner']);
+  check((await viaApi('editor', 'PATCH', '/elements/c1', { x: 5 })).status === 200, 'Kopieren: API ändert nichts mehr');
+  // Verschicken der Zusammenfassung: moderierende Bearbeitende brauchen dafür dasselbe Recht
+  const mod = await pollClient(owner, url);
+  await owner.json('POST', `${url}/ops`, { clientId: mod.client, ops: [{ op: 'moderation', active: true, addFacilitator: String(people.ids.editor) }] });
+  const summary = await editor.call('POST', `${url}/summary`, { lines: ['x'] });
+  check(summary.status === 403 && summary.text.includes('copy_restricted'), `Kopieren: Zusammenfassung verschickt → ${summary.status}`);
+  check((await owner.call('PATCH', url, { copyPolicy: 'niemand' })).status === 400, 'Kopieren: ungültiger Wert angenommen');
+  check(await auditEntry(admin, 'board_rights_changed', (e) => e.details?.board === id && e.details.copyPolicy === 'owner'), 'Kopieren: Änderung fehlt im Sicherheitsprotokoll');
+  for (const [name, p] of Object.entries({ owner, editor, viewer })) await p.json('DELETE', `/api/auth/tokens/${tokens[name].info.id}`);
+  await owner.json('DELETE', url);
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -1012,6 +1272,10 @@ async function main() {
     await organize(people, ids);
     await publicApi(people, ids, list);
     await archive(people, ids, list);
+    // Nach publicApi: Das prüft zuerst, dass die API von Haus aus aus ist
+    await linkPasswords(people);
+    await editorsManage(people);
+    await copyPolicy(people);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');

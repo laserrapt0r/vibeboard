@@ -458,15 +458,15 @@ export async function openSummary() {
     }
   };
   const m = modal(T('Retro-Zusammenfassung'), h('div', { class: 'form' },
-    h('p', { class: 'muted' }, T('Themen, Stimmung und Maßnahmen dieser Retro – zum Kopieren, Herunterladen, Drucken oder Verschicken.')),
+    h('p', { class: 'muted' }, !app.canCopy ? T('Themen, Stimmung und Maßnahmen dieser Retro. Kopieren und Exportieren hat der Besitzer eingeschränkt.') : T('Themen, Stimmung und Maßnahmen dieser Retro – zum Kopieren, Herunterladen, Drucken oder Verschicken.')),
     pre,
-    h('div', { class: 'row wrap' },
+    !app.canCopy ? null : h('div', { class: 'row wrap' },
       h('button', { class: 'btn small', onclick: () => navigator.clipboard.writeText(md).then(() => toast(T('Kopiert')), () => toast(T('Kopieren nicht möglich'))) }, T('Kopieren')),
       h('button', { class: 'btn small', onclick: () => download(safeName(app.name) + '-' + T('zusammenfassung') + '.md', new Blob([md], { type: 'text/markdown' })) }, T('Als Markdown herunterladen')),
       h('button', { class: 'btn small', onclick: () => printSummary(md) }, T('Drucken / PDF')),
       isFacilitator() && app.boardMeta?.mailEnabled ? h('button', { class: 'btn small', onclick: () => send({ email: true }, (r) => T`Zusammenfassung verschickt, Empfänger: ${r.mailed}`) }, T('Per E-Mail an Beteiligte')) : null,
       isFacilitator() && app.boardMeta?.team ? h('button', { class: 'btn small', onclick: () => send({ webhook: true }, () => T('An den Team-Kanal geschickt (sofern ein Team-Webhook eingerichtet ist)')) }, T('An Team-Kanal')) : null),
-    app.viewOnly ? null : h('div', { class: 'form-actions' }, h('button', { class: 'btn primary', onclick: () => {
+    app.viewOnly || !app.canCopy ? null : h('div', { class: 'form-actions' }, h('button', { class: 'btn primary', onclick: () => {
       m.close();
       nextRetro();
     } }, T('Nächste Retro anlegen …')))), { wide: true });
@@ -578,7 +578,7 @@ export function retroItems() {
     { label: T('Maßnahmen'), icon: 'tasks', onClick: () => showSidePanel('actions') },
     { label: T('Zusammenfassung'), icon: 'download', onClick: openSummary },
     { label: T('Umfrage-Verlauf'), icon: 'activity', onClick: () => app.emit('openPollHistory') },
-    app.viewOnly ? null : { label: T('Nächste Retro anlegen …'), icon: 'plus', onClick: nextRetro },
+    app.viewOnly || !app.canCopy ? null : { label: T('Nächste Retro anlegen …'), icon: 'plus', onClick: nextRetro },
   ].filter(Boolean);
 }
 

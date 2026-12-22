@@ -12,6 +12,7 @@
   - Geändert in 3.2.0: Beim Duplizieren werden private Elemente anderer Personen nicht mitkopiert ([REQ-COLLAB-009](04-zusammenarbeit.md)). Die Übersicht zeigt zusätzlich „Meine Aufgaben“ ([REQ-PROJ-002](16-projektarbeit.md)).
   - Geändert in 4.16.0: Duplizieren, In Ordner verschieben und Löschen gehen auch im geöffneten Board über das Boardmenü, mit denselben Rechten.
   - Geändert in 4.22.0: Neue Ansichten „Favoriten“ ([REQ-BOARD-014](#req-board-014-favoriten)) und „Archiv“ ([REQ-BOARD-016](#req-board-016-board-archivieren)); archivierte Boards erscheinen nur dort. Die Karten zeigen die Schlagwörter des Boards, Suche und Filterleiste berücksichtigen sie ([REQ-BOARD-015](#req-board-015-schlagwörter-am-board)).
+  - Geändert in 4.22.0: „Duplizieren“ fehlt, wenn der Besitzer das Kopieren eingeschränkt hat ([REQ-BOARD-019](#req-board-019-kopieren-und-exportieren-einschränken)). Boards hinter einem noch nicht eingegebenen Kennwort erscheinen nicht.
 
 ### REQ-BOARD-002 Besitz und Rollen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -37,6 +38,7 @@
   - Rolle ändern und entfernen; Fehler werden angezeigt, die Auswahl springt dann zurück.
   - Geändert in 4.12.0: Wer schon Mitglied ist, erhält keine zweite Einladung. Mit gleicher Rolle ändert sich nichts, mit anderer wird nur die Rolle geändert und das gemeldet.
   - Geändert in 4.15.0: Einladungen legen immer eine Benachrichtigung an. Ohne Mailserver entfällt das Häkchen „Per E-Mail benachrichtigen“, Dialog und Meldung sagen, dass der Link selbst weitergegeben werden muss. Die Grenze liegt bei 150 Versuchen je Stunde.
+  - Geändert in 4.22.0: Erlaubt es der Besitzer, laden auch Bearbeitende ein und ändern Rollen ([REQ-BOARD-018](#req-board-018-bearbeitende-verwalten-teilnehmende)).
 
 ### REQ-BOARD-004 Freigabe per Link
 - **Seit:** 2.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -45,6 +47,7 @@
   - Geändert in 3.7.0: zusätzlich „… dürfen kommentieren“. Gäste ([REQ-BOARD-006](#req-board-006-gastzugang-per-link)) erhalten über die Link-Freigabe keinen Zugriff.
   - Über einen Link geöffnete Boards erscheinen unter „Mit mir geteilt“, solange die Freigabe besteht.
   - Geändert in 4.16.0: Der Teilen-Dialog meldet „Zugriff geändert“. Die Administration zeigt dieselbe Einstellung in der Spalte „Zugriff“.
+  - Geändert in 4.22.0: Die Freigabe lässt sich mit einem Kennwort schützen ([REQ-BOARD-017](#req-board-017-kennwort-für-links)).
 
 ### REQ-BOARD-005 Speicherung
 - **Seit:** 1.0.0, geändert in 2.0.0 (PostgreSQL) · **Priorität:** Muss · **Status:** umgesetzt
@@ -68,6 +71,7 @@
   - Geändert in 4.11.5: Abgeschnittene Gastlinks und beendete Gastzugänge führen zur Seite „Link nicht gültig“, nicht zur Anmeldung. Gäste haben kein Profilmenü.
   - Geändert in 4.16.0: Gastlinks gibt es zusätzlich mit der Stufe „Beiträge“, siehe [REQ-BOARD-011](#req-board-011-gaststufe-beiträge).
   - Geändert in 4.15.0: Der Beitritt ist auf 300 je Link in 10 Minuten begrenzt, je Adresse zählen nur Fehlversuche (20 in 10 Minuten). Die Beitrittsseite erlaubt 600 Abrufe je Adresse in 10 Minuten.
+  - Geändert in 4.22.0: Jeder Gastlink kann ein Kennwort haben. Die Beitrittsseite nennt dann den Namen des Boards nicht ([REQ-BOARD-017](#req-board-017-kennwort-für-links)).
 
 ### REQ-BOARD-007 Teams und Ordner
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -142,6 +146,7 @@
   - Offene Verbindungen beider Personen werden mit den neuen Rechten neu aufgebaut.
   - Gleichzeitige Übertragungen: Der Server prüft innerhalb der Transaktion, ob die handelnde Person noch Besitzer ist; hat sie den Besitz inzwischen abgegeben, lehnt er mit 403 ab (Administration ausgenommen).
   - Die neue Person erhält eine Benachrichtigung in der Glocke und – nach den Einstellungen für E-Mail-Benachrichtigungen und ihrem Profil – eine E-Mail. Der Aktivitätsverlauf zeigt „hat den Besitz des Boards übertragen an …“, das Sicherheitsprotokoll den Eintrag „Board an neuen Besitzer übertragen“ mit bisheriger und neuer Person.
+  - Geändert in 4.22.0: Kennwörter der Links, die Verwaltung durch Bearbeitende und die Einschränkung des Kopierens bleiben unverändert; die neue Person kann sie ändern.
 
 ### REQ-BOARD-013 Zugriff anfragen
 - **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -156,6 +161,7 @@
   - Entschiedene und zurückgezogene Anfragen werden gelöscht, offene nach 30 Tagen. Wird die Person auf anderem Weg eingeladen oder erhält sie im Mitglieder-Abschnitt mindestens das gewünschte Recht, entfällt ihre Anfrage.
   - Anfrage, Annahme und Ablehnung stehen im Sicherheitsprotokoll.
   - Die Administration kann Zugriffsanfragen abschalten (Standard: an, [REQ-ADMIN-010](10-administration.md)); dann zeigt die Seite „Kein Zugriff“ den bisherigen Hinweis bzw. einen Hinweis auf die Abschaltung, und der Server lehnt neue Anfragen mit 403 ab.
+  - Geändert in 4.22.0: Bei einem Board mit Kennwort steht die Anfrage unter „Kein Kennwort? Zugriff anfragen“ auf der Kennwortseite. Wer so Mitglied wird, braucht das Kennwort nicht. Verwalten Bearbeitende die Teilnehmenden, entscheiden auch sie; die E-Mail-Adresse der anfragenden Person sieht weiterhin nur der Besitzer, und nur er wird benachrichtigt.
 
 ### REQ-BOARD-014 Favoriten
 - **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -190,3 +196,41 @@
   - Auf dem Board steht ein Hinweis mit Datum, für den Besitzer mit „Wiederherstellen“. Wer das Board offen hat, wechselt beim Archivieren sofort in den Lesemodus und beim Zurückholen zurück; eine laufende Präsentation und der Timer enden mit dem Archivieren.
   - Ohne Zugriff erfährt niemand, ob ein Board archiviert ist.
   - Papierkorb und Besitzwechsel durch die Administration ändern den Zustand nicht. Versionen und Vorlagen enthalten ihn nicht.
+
+### REQ-BOARD-017 Kennwort für Links
+- **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Ein weitergeleiteter Link allein öffnet ein Board nicht mehr, wenn der Besitzer ihn mit einem Kennwort schützt.
+- **Akzeptanzkriterien:**
+  - Im Teilen-Dialog setzt, ändert und entfernt der Besitzer (oder die Administration) ein Kennwort (8 bis 200 Zeichen) für die Link-Freigabe und für jeden Gastlink einzeln. Der Dialog zeigt nur, ob eines gesetzt ist.
+  - Es gilt nur für den Zugang über den Link. Besitzer, Mitglieder, Teammitglieder und Administration brauchen es nicht. Ist ein Mitglied mit weniger Rechten eingetragen, als der Link gibt, behält es seine Rolle; die höhere erhält es nach Eingabe des Kennworts (Boardmenü „Kennwort für den Link eingeben …“).
+  - Gespeichert wird nur ein scrypt-Hash wie bei Kontokennwörtern. Das Kennwort und der Hash stehen in keiner Antwort, keiner Protokollzeile und nicht im Sicherheitsprotokoll; dieses vermerkt nur „Kennwort für Link gesetzt“ bzw. „entfernt“.
+  - Wer es richtig eingibt, bleibt freigeschaltet (Tabelle `link_unlocks`), bis es geändert oder entfernt wird. Setzen oder Ändern hebt alle Freischaltungen auf: Wer nur über den Link hineinkam, verliert den Zugang sofort, auch in offenen Verbindungen, und gibt das neue Kennwort ein. Das gilt auch für beigetretene Gäste dieses Links; ihr Gastkonto und ihre Notizen bleiben. Entfernt der Besitzer eine Person, endet auch ihre Freischaltung.
+  - Vor der Eingabe nennt die Seite weder Namen noch Besitzer noch Inhalt des Boards. Es fehlt bis dahin in Board-Übersicht, „Meine Aufgaben“, Benachrichtigungen (samt Zähler), Personenlisten für Erwähnungen und öffentlicher API; Vorschaubild und alle übrigen Schnittstellen antworten mit 403.
+  - Höchstens 10 falsche Eingaben je Person und Link, 100 je Adresse und 300 je Link in 10 Minuten; richtige zählen nicht.
+  - Duplizierte Boards und Kopien aus Versionen haben keine Link-Freigabe und kein Kennwort. „Nächste Retro“ übernimmt beim Besitzer Freigabe und Kennwort; eingegeben wird es im neuen Board erneut. Papierkorb und Besitzwechsel ändern nichts, mit Konto oder Board verschwinden die Freischaltungen.
+  - Die Administration kann ein Kennwort verlangen ([REQ-ADMIN-016](10-administration.md)).
+
+### REQ-BOARD-018 Bearbeitende verwalten Teilnehmende
+- **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Der Besitzer gibt das Einladen ab, ohne das Board abzugeben.
+- **Akzeptanzkriterien:**
+  - Unter „Rechte auf diesem Board“ im Teilen-Dialog schaltet der Besitzer die Verwaltung durch Bearbeitende ein (Standard: aus).
+  - Eingeschaltet dürfen Bearbeitende Personen einladen (auch Adressen ohne Konto), Rollen bis höchstens „Bearbeiten“ vergeben und ändern, eingetragene Mitglieder entfernen und Zugriffsanfragen beantworten.
+  - Nicht erlaubt bleiben: Besitzer ändern oder entfernen, Besitz übertragen, Link-Freigabe, Kennwörter, Gastlinks und Team ändern, diesen Schalter oder die Einschränkung des Kopierens ändern, Board löschen.
+  - Es zählt nur die Rolle aus Mitgliedschaft oder Team. Wer allein über die Link-Freigabe bearbeitet, verwaltet niemanden, ebenso Gäste.
+  - Der Server prüft jede Anfrage gegen die aktuelle Einstellung; Ein- und Abschalten wirken sofort, offene Seiten passen ihre Menüs an.
+  - Verwaltende Bearbeitende sehen keine E-Mail-Adressen von Mitgliedern und Anfragenden, und von offenen Einladungen an Adressen ohne Konto nur die eigenen, die sie auch zurückziehen können.
+  - Einladung, Benachrichtigung und die Einträge „Einladung an neue Adresse verschickt“, „Zugriffsanfrage angenommen“ und „abgelehnt“ im Sicherheitsprotokoll nennen die handelnde Person.
+  - Kopien beginnen mit ausgeschaltetem Schalter; „Nächste Retro“ übernimmt ihn beim Besitzer.
+
+### REQ-BOARD-019 Kopieren und Exportieren einschränken
+- **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Der Besitzer legt je Board fest, wer Inhalte mitnehmen darf. Das ist eine Regel für die Bedienung und die Schnittstellen, **kein technischer Kopierschutz**: Der Browser erhält alle Inhalte, um sie anzuzeigen, und wer das Board sieht, kann sie abfotografieren oder mit eigenen Mitteln auslesen.
+- **Akzeptanzkriterien:**
+  - Auswahl im Teilen-Dialog: „Alle mit Zugriff“ (Standard), „Nur Bearbeitende“, „Nur Besitzer“. Der Dialog sagt, dass es kein Kopierschutz ist. Die Administration zählt wie der Besitzer.
+  - Der Server lehnt mit 403 `copy_restricted` ab: Board duplizieren, Kopie aus einer Version, nächste Retro anlegen, Dateianhang herunterladen, Zusammenfassung verschicken, Elemente und Kommentare über die öffentliche API lesen sowie Vorlagen, deren Herkunft die Anfrage nennt (der Browser tut das immer).
+  - Der Browser bietet nicht an: Exporte, Drucken, als Bild oder Text kopieren, Code kopieren, Bild herunterladen, als Vorlage speichern, Duplizieren.
+  - Kopieren, Ausschneiden, Einfügen und Duplizieren innerhalb des Boards bleibt Bearbeitenden möglich. In die Zwischenablage kommt dann nur ein Verweis; einfügen lässt sich im selben Board und Tab. In einem anderen Board erklärt eine Meldung, warum es nicht geht.
+  - Seiten von PDF-Dateien, Textdateien, Vorschauen und „Seiten auf das Board legen“ funktionieren weiter. Dafür liefert `GET /api/boards/:id/files/:fid/view` PDF- und Textdateien aus; Office-Dateien ohne Vorschau sind nicht erreichbar.
+  - Änderungen wirken sofort auf dem Server; offene Seiten passen ihre Menüs an.
+  - Kopien beginnen ohne Einschränkung; „Nächste Retro“ übernimmt sie beim Besitzer. Das Sicherheitsprotokoll vermerkt Änderungen.
