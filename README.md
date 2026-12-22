@@ -88,7 +88,7 @@ All content in the screenshots is sample data.
 | **Images** | by upload, drag & drop or from the clipboard; large images are scaled down automatically |
 | **Stickers** | Emojis as freely placeable elements |
 | **Links** | Attach a URL to elements, or link to another element or frame of the same board (a click jumps there, “Back” returns) |
-| **Comments** | Threads anywhere or attached to an element (they follow it), @mentions with suggestion list and notification, “Done” status, assign as a task (with due date), comment overview with the “Assigned to me” filter |
+| **Comments** | Threads anywhere or attached to an element (they follow it), @mentions with suggestion list and notification, “Done” status, assign as a task (with due date), comment overview with the “Assigned to me” filter, attached images, follow single or all threads |
 
 Pasting multi-line text into the board automatically creates one note per line.
 
@@ -706,6 +706,8 @@ All data is stored in your own PostgreSQL database:
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board chat: messages, reactions, read position per person |
 | `api_tokens` | Personal access tokens for the API (only as a hash) with name, scope, expiry and last use |
 | `board_favorites` | Which boards a person has starred |
+| `comment_images` | Images in comments; removed after 7 days without a reference |
+| `comment_follows` | Which comment threads a person follows |
 | `link_unlocks` | Who has entered the password of a protected board link, and when |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
@@ -749,6 +751,8 @@ lib/
   boards.js            Zugriffsrechte, Board-Cache, verzögertes Speichern, Echtzeit-Räume, Long-Polling,
                        privater Modus, Schätzrunden, Versionen, Moderation
   comments.js          Kommentar-Operationen (Autorschaft, Erwähnungen, Zuweisung)
+  comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
+  comment-follows.js   Kommentar-Threads folgen
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
   guests.js            Gastlinks und Gastzugänge

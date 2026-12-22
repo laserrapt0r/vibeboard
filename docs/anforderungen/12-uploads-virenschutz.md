@@ -9,6 +9,7 @@
     - Bilder in importierten Boards (JSON) und beim einmaligen Import alter Daten
     - Vorschaubilder
     - Geändert in 4.1.0: Dateianhänge (PDF, Office, Text), deren PDF-Vorschauen und Bilder in eigenen Vorlagen
+    - Geändert in 4.26.0: Bilder in Kommentaren
   - Die Prüfung erfolgt mit ClamAV über das clamd-Protokoll (INSTREAM).
   - Infizierte Dateien werden abgelehnt:
     - Das Element wird nicht gespeichert und nicht an andere verteilt.

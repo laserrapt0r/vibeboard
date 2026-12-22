@@ -134,6 +134,11 @@ const SEEDS = {
     await c.query(`UPDATE guest_links SET password_hash = 'beispielhash' WHERE board_id = 'b1'`);
     await c.query(`INSERT INTO link_unlocks (board_id, user_id) VALUES ('b1', 1)`);
   },
+  23: async (c) => {
+    await c.query(`INSERT INTO comment_images (board_id, id, mime, size, w, h, data, created_by) VALUES ('b1', 'bild0001', 'image/png', 4, 10, 10, '\\x89504e47', 1)`);
+    await c.query(`INSERT INTO comment_follows (board_id, user_id, element_id, follow) VALUES ('b1', 1, '', true), ('b1', 1, 'k1', false)`);
+    await c.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, element_id, excerpt) VALUES (1, 'b1', 'comment', 1, 'alt', 'k1', 'Hallo')`);
+  },
 };
 
 async function structure(c, schema) {

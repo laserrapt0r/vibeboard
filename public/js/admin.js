@@ -679,6 +679,7 @@ async function collab() {
   const guestLinks = h('input', { type: 'checkbox', checked: c.guestLinks });
   const guestMaxDays = h('input', { type: 'number', min: 1, max: 365, value: c.guestMaxDays });
   const guestContributions = h('input', { type: 'checkbox', checked: c.guestContributions });
+  const guestCommentImages = h('input', { type: 'checkbox', checked: c.guestCommentImages });
   const guestNoteLimit = h('input', { type: 'number', min: 1, max: 500, value: c.guestNoteLimit });
   const linkPasswordRequired = h('input', { type: 'checkbox', checked: c.linkPasswordRequired });
   const accessRequests = h('input', { type: 'checkbox', checked: c.accessRequests });
@@ -698,7 +699,7 @@ async function collab() {
     try {
       await api('/api/admin/settings', { method: 'PUT', body: { collab: {
         mentionEmails: mentionEmails.checked, chat: chat.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
-        guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value),
+        guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
         teamCreation: teamCreation.value, linkPasswordRequired: linkPasswordRequired.checked, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), trashDays: Number(trashDays.value),
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked,
@@ -720,6 +721,7 @@ async function collab() {
     h('label', {}, T('Längste Gültigkeit eines Gastlinks (Tage)'), guestMaxDays),
     h('label', { class: 'check' }, guestContributions, T('Gastlinks mit der Stufe „Beiträge“ erlauben (Gäste legen eigene Notizen an)')),
     h('label', {}, T('Höchstzahl eigener Notizen je Gast'), guestNoteLimit),
+    h('label', { class: 'check' }, guestCommentImages, T('Gäste dürfen Bilder an Kommentare anhängen')),
     h('p', { class: 'muted small' }, T('Gäste geben nur einen Namen an und sehen ausschließlich das eine Board. Sie dürfen ansehen oder kommentieren, mit der Stufe „Beiträge“ zusätzlich eigene Notizen anlegen, ändern und löschen. Ihre Zugänge werden mit Ablauf oder Sperre des Links gelöscht, ihre Beiträge bleiben. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   h('fieldset', {}, h('legend', {}, T('Kennwort für Links')),
     h('label', { class: 'check' }, linkPasswordRequired, T('Kennwort für Link-Freigaben verlangen')),

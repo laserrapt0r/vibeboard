@@ -13,7 +13,7 @@ const PASSWORD = 'Rechte-Pruefung-2026';
 const ROOT = path.join(__dirname, '..');
 
 // Testmarken: dürfen außerhalb der Berechtigten in keiner Antwort stehen
-const SECRET = { concealed: 'MARKE-VERBORGEN-7f3a', priv: 'MARKE-PRIVAT-91c2', token: 'MARKE-TOKEN-55de', file: 'MARKE-DATEI-20ab', template: 'MARKE-EIGENES-c4e1' };
+const SECRET = { concealed: 'MARKE-VERBORGEN-7f3a', priv: 'MARKE-PRIVAT-91c2', token: 'MARKE-TOKEN-55de', file: 'MARKE-DATEI-20ab', template: 'MARKE-EIGENES-c4e1', image: 'MARKE-BILD-a7d2' };
 // Chat-Nachrichten sehen alle mit Zugriff auf das Board, Fremde und Abgemeldete nie
 const CHAT_MARK = 'MARKE-CHAT-b83d';
 
@@ -50,13 +50,14 @@ const READ_ROLE_WRITES = new Map(Object.entries({
   'POST /api/boards/:id/chat/read': 'nur der eigene Lesestand im Chat, siehe chat()',
   'PUT /api/boards/:id/favorite': 'nur für einen selbst; Gäste prüft organize()',
   'DELETE /api/boards/:id/favorite': 'nur für einen selbst; Gäste prüft organize()',
+  'PUT /api/boards/:id/comment-follows': 'nur für einen selbst; Gäste prüft commentExtras()',
 }));
 // Chat: schreiben und reagieren ab Kommentieren. Ändern und Löschen stehen bewusst nicht hier: Der Durchlauf versucht es an einer fremden Nachricht.
 const CHAT_WRITES = ['POST /api/boards/:id/chat', 'POST /api/boards/:id/chat/:mid/reactions'];
 // Zusätzlich für die Rolle Kommentieren: bewusst erlaubt
-const COMMENTER_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/recordings', 'POST /api/boards/:id/reviews/:rid/decision', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
+const COMMENTER_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-images', 'POST /api/boards/:id/recordings', 'POST /api/boards/:id/reviews/:rid/decision', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
 // Gaststufe „Beiträge“: Nur diese Änderungen kommen überhaupt an, was sie bewirken dürfen, prüft contributions()
-const CONTRIBUTOR_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
+const CONTRIBUTOR_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-images', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
 // Nur der Besitzer, auch nicht die Rolle Bearbeiten
 const OWNER_ONLY = [
   ['DELETE', '/api/boards/:id'], ['POST', '/api/boards/:id/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', '/api/boards/:id/members/:uid', { role: 'owner' }],
@@ -71,6 +72,7 @@ const ARCHIVE_ALLOWED = new Map(Object.entries({
   'DELETE /api/boards/:id': 'in den Papierkorb legen',
   'POST /api/boards/:id/archive': 'schon archiviert, ohne Wirkung', 'DELETE /api/boards/:id/archive': 'zurückholen',
   'PUT /api/boards/:id/favorite': 'persönlich', 'DELETE /api/boards/:id/favorite': 'persönlich', 'POST /api/boards/:id/chat/read': 'eigener Lesestand',
+  'PUT /api/boards/:id/comment-follows': 'persönlich',
   'POST /api/boards/:id/unlock': 'eigener Zugang zum Lesen; der Besitzer braucht kein Kennwort',
   'POST /api/boards/:id/duplicate': 'neues Board', 'POST /api/boards/:id/versions/:vid/copy': 'neues Board', 'POST /api/boards/:id/next-retro': 'neues Board',
   'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen',
@@ -231,6 +233,9 @@ async function seed(people) {
     { op: 'upsert', el: { id: 'cardX', type: 'card', x: 3200, y: 50, w: 300, h: 140, title: SECRET.concealed, z: 7 } },
     { op: 'upsert', el: { id: 'fileX', type: 'file', x: 3050, y: 200, w: 220, h: 260, fileId: file.id, name: `${SECRET.file}.pdf`, mime: 'application/pdf', size: 14, z: 8 } },
   ]);
+  // Ein Kommentar mit Bild im verborgenen Bereich; die Marke steht hinter den Bilddaten
+  const image = (await uploadImage(owner, id, SECRET.image)).id;
+  await send([{ op: 'comment', action: 'add', id: 'bildX', x: 3100, y: 450, text: '', images: [image] }]);
   await send([{ op: 'privateMode', action: 'start', active: true }]);
   await send([{ op: 'upsert', el: { id: 'noteP', type: 'sticky', x: 1000, y: 300, w: 100, h: 100, text: SECRET.priv, z: 9 } }]);
   await new Promise((r) => setTimeout(r, 300));
@@ -249,8 +254,20 @@ async function seed(people) {
   }
   await owner.json('DELETE', `/api/boards/${trashed}`);
   const chat = String((await owner.json('POST', `/api/boards/${id}/chat`, { text: `Nur für das Board ${CHAT_MARK}` })).msg.id);
-  return { id, chat, fid: file.id, rid, tracker: trk.id, vid: String(vid), recording: rec.id, team: team.id || team.team?.id, folder: folder.id || folder.folder?.id, template: template.id, trashed };
+  return { id, chat, image, fid: file.id, rid, tracker: trk.id, vid: String(vid), recording: rec.id, team: team.id || team.team?.id, folder: folder.id || folder.folder?.id, template: template.id, trashed };
 }
+
+// Bild für einen Kommentar hochladen, wie im Browser: rohe Bilddaten, Maße in der Adresse
+async function sendImage(p, board, bytes) {
+  const r = await fetch(`${BASE}/api/boards/${board}/comment-images?w=10&h=10`, { method: 'POST', body: bytes, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', ...(p.cookie ? { Cookie: p.cookie } : {}) } });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+const pngBytes = (mark = '') => Buffer.concat([Buffer.from(PNG.split(',')[1], 'base64'), Buffer.from(mark)]);
+const uploadImage = async (p, board, mark) => {
+  const r = await sendImage(p, board, pngBytes(mark));
+  if (r.status !== 201) throw new Error(`Bild hochladen: ${p.name} → ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body;
+};
 
 // Jede Route bekommt einen echten Gegenstand: Mit erfundenen Kennungen käme ein 404 und bewiese nichts
 function fill(r, ids) {
@@ -260,7 +277,7 @@ function fill(r, ids) {
     if (k === 'tid') return p.includes('trackers') ? ids.tracker : p.includes('templates') ? ids.template : ids.team;
     if (k === 'fid') return p.startsWith('/api/folders') ? ids.folder : ids.fid;
     if (k === 'rid') return p.includes('recordings') ? ids.recording : ids.rid;
-    return { mid: ids.chat, vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
+    return { iid: ids.image, mid: ids.chat, vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
   };
   const url = p.replace(/:(\w+)/g, (m, k) => encodeURIComponent(value(k)));
   return /\/(events|poll)$/.test(p) ? `${url}?client=sweep${Math.random().toString(36).slice(2, 14)}` : url;
@@ -338,6 +355,8 @@ async function duplicates(people, ids) {
       const f = await who.call('GET', `/api/boards/${copy}/files/${ids.fid}${suffix}`);
       check(f.status === 404, `${how}: Datei aus verborgenem Bereich in der Kopie → ${f.status}`);
     }
+    const img = await who.call('GET', `/api/boards/${copy}/comment-images/${ids.image}`);
+    check(img.status === 404, `${how}: Kommentarbild aus verborgenem Bereich in der Kopie → ${img.status}`);
   };
   const a = await people.viewer.json('POST', `/api/boards/${ids.id}/duplicate`, {});
   await check2(people.viewer, a.id, 'Betrachter dupliziert');
@@ -907,6 +926,87 @@ async function organize(people, ids) {
   await owner.json('DELETE', `/api/boards/${own}/members/${people.ids.stranger}`);
 }
 
+// Bilder in Kommentaren und Threads folgen, auf einem eigenen Board
+async function commentExtras(people) {
+  const { admin, owner, editor, commenter, viewer, stranger, anon } = people;
+  const { id, url } = await ownBoard(owner, 'Kommentare');
+  for (const role of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'commenter', days: 7 });
+  const guest = new Person('gast-bilder');
+  await guest.json('POST', '/api/guest/join', { token, name: 'Bildgast', consent: true });
+  const join = async (p) => {
+    const { client, hello } = await pollClient(p, url);
+    return { hello, op: (o) => p.json('POST', `${url}/ops`, { clientId: client, ops: [{ op: 'comment', x: 0, y: 0, ...o }] }) };
+  };
+  const w = { owner: await join(owner), editor: await join(editor), commenter: await join(commenter), guest: await join(guest) };
+  const thread = async (el) => (await join(owner)).hello.board.elements[el]?.thread || [];
+  const add = (who, el, text, images) => w[who].op({ action: 'add', id: el, text, ...(images ? { images } : {}) });
+  const image = (iid, p, u = url) => p.call('GET', `${u}/comment-images/${iid}`);
+
+  // Hochladen: Rolle, Inhalt, Gäste nur nach dem Einschalten
+  for (const p of [viewer, stranger, anon]) check([401, 403].includes((await sendImage(p, id, pngBytes())).status), `Kommentarbild: ${p.name} lädt hoch`);
+  check((await sendImage(guest, id, pngBytes())).status === 403, 'Kommentarbild: Gast lädt ohne Einschalten hoch');
+  for (const [what, bytes, status] of [['SVG', '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>', 415], ['Text', 'x', 415], ['leer', '', 400]]) {
+    const s = await sendImage(commenter, id, bytes);
+    check(s.status === status, `Kommentarbild: ${what} → ${s.status}`);
+  }
+  check((await sendImage(commenter, id, Buffer.concat([pngBytes(), Buffer.alloc(5 * 1024 * 1024)]))).status === 413, 'Kommentarbild: über 5 MB angenommen');
+  const mine = await uploadImage(commenter, id);
+  check((await image(mine.id, commenter)).status === 200, 'Kommentarbild: eigenes vor dem Absenden nicht sichtbar');
+  for (const p of [owner, editor, viewer, guest]) check((await image(mine.id, p)).status === 404, `Kommentarbild: ${p.name} sieht es vor dem Absenden`);
+  // Anhängen: nur eigene Bilder von diesem Board, höchstens vier
+  check(!!(await add('editor', 'k1', 'fremd', [mine.id])).error && !(await thread('k1')).length, 'Kommentarbild: fremdes Bild angehängt');
+  check(!!(await add('commenter', 'k1', 'x', ['gibtesnicht1'])).error, 'Kommentarbild: erfundene Kennung angenommen');
+  const five = [];
+  for (let i = 0; i < 5; i++) five.push((await uploadImage(commenter, id)).id);
+  check(!!(await add('commenter', 'k1', 'x', five)).error && !(await thread('k1')).length, 'Kommentarbild: fünf Bilder angenommen');
+  await add('commenter', 'k1', '', [mine.id]);
+  const [first] = await thread('k1');
+  check(first?.text === '' && JSON.stringify(first.images) === JSON.stringify([{ id: mine.id, w: 10, h: 10 }]), `Kommentarbild: Beitrag nur mit Bild → ${JSON.stringify(first)}`);
+  check(!!(await add('commenter', 'k2', '', [])).error, 'Leerer Kommentar angenommen');
+  for (const p of [owner, editor, viewer, guest]) check((await image(mine.id, p)).status === 200, `Kommentarbild: ${p.name} sieht es nicht`);
+  for (const p of [stranger, anon]) check([401, 403].includes((await image(mine.id, p)).status), `Kommentarbild: ${p.name} sieht es`);
+  // Über ein anderes Board nicht erreichbar, in der eigenen Kopie vorhanden; ein Import übernimmt keine Verweise
+  const other = await ownBoard(commenter, 'Import', [{ id: 'k9', type: 'comment', x: 0, y: 0, thread: [{ author: 'x', text: 'x', ts: 1, images: [{ id: mine.id, w: 1, h: 1 }] }] }]);
+  check((await image(mine.id, commenter, other.url)).status === 404 && !(await pollClient(commenter, other.url)).hello.board.elements.k9.thread[0].images, 'Kommentarbild: über ein anderes Board erreichbar');
+  const copy = (await viewer.json('POST', `${url}/duplicate`, {})).id;
+  check((await image(mine.id, viewer, `/api/boards/${copy}`)).status === 200, 'Kommentarbild fehlt in der Kopie');
+  // Gäste nach dem Einschalten
+  await admin.json('PUT', '/api/admin/settings', { collab: { guestCommentImages: true } });
+  const fromGuest = await uploadImage(guest, id);
+  await add('guest', 'k1', 'vom Gast', [fromGuest.id]);
+  check((await thread('k1')).at(-1).images?.[0].id === fromGuest.id, 'Kommentarbild: Gast kann nach dem Einschalten nicht anhängen');
+  await admin.json('PUT', '/api/admin/settings', { collab: { guestCommentImages: false } });
+
+  // Folgen
+  const follow = (p, body) => p.call('PUT', `${url}/comment-follows`, body);
+  const told = async (p, text) => (await p.json('GET', '/api/notifications')).items.find((n) => n.boardId === id && n.excerpt === text)?.kind || null;
+  for (const p of [guest, stranger, anon]) for (const m of ['GET', 'PUT']) check([401, 403].includes((await p.call(m, `${url}/comment-follows`, m === 'PUT' ? { follow: true } : undefined)).status), `Folgen: ${p.name} darf ${m}`);
+  check((await follow(viewer, { elementId: 'gibtesnicht', follow: true })).status === 404, 'Folgen: unbekannter Thread');
+  check((await follow(viewer, { elementId: 'k1' })).status === 400, 'Folgen: ohne Angabe angenommen');
+  await add('owner', 'k1', 'eins');
+  check((await told(commenter, 'eins')) === 'reply' && (await told(viewer, 'eins')) === null, 'Folgen: Beteiligte erfahren nichts oder Unbeteiligte doch');
+  await follow(viewer, { elementId: 'k1', follow: true });
+  await follow(commenter, { elementId: 'k1', follow: false });
+  check(JSON.stringify(await commenter.json('GET', `${url}/comment-follows`)) === '{"all":false,"threads":{"k1":false}}', 'Folgen: Stand falsch');
+  await add('owner', 'k1', 'zwei');
+  check((await told(viewer, 'zwei')) === 'reply' && (await told(commenter, 'zwei')) === null, 'Folgen: einzelner Thread wirkt nicht');
+  await add('owner', 'k1', '@commenter drei');
+  check((await told(commenter, '@commenter drei')) === 'mention', 'Folgen: Erwähnung kommt nach dem Entfolgen nicht an');
+  await follow(editor, { follow: true });
+  await add('owner', 'k3', 'neu');
+  check((await told(editor, 'neu')) === 'comment' && (await told(viewer, 'neu')) === null && (await told(owner, 'neu')) === null, 'Folgen: alle Threads wirkt nicht oder erreicht andere');
+  await follow(editor, { elementId: 'k3', follow: false });
+  await add('owner', 'k3', 'still');
+  check((await told(editor, 'still')) === null, 'Folgen: einzelner Thread geht nicht vor');
+  // Ohne Zugriff kommt nichts mehr, und eine neue Einladung beginnt von vorn
+  await owner.json('DELETE', `${url}/members/${people.ids.editor}`);
+  await add('owner', 'k4', 'ohne Zugriff');
+  await owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+  check((await told(editor, 'ohne Zugriff')) === null && (await editor.json('GET', `${url}/comment-follows`)).all === false, 'Folgen überlebt das Ende der Mitgliedschaft');
+  await owner.json('DELETE', url);
+}
+
 // Archiv: jede ändernde Route einzeln, als Besitzer. Neue Routen sind damit gesperrt oder stehen mit Begründung in ARCHIVE_ALLOWED.
 async function archive(people, ids, list) {
   const url = `/api/boards/${ids.id}`;
@@ -1289,6 +1389,7 @@ async function main() {
     await chat(people, ids);
     await hands(people, ids);
     await organize(people, ids);
+    await commentExtras(people);
     await publicApi(people, ids, list);
     await archive(people, ids, list);
     // Nach publicApi: Das prüft zuerst, dass die API von Haus aus aus ist

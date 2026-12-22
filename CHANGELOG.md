@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.26.0] – 2026-12-22
+
+### Hinzugefügt
+- **Bilder in Kommentaren:** Bis zu vier Bilder je Beitrag anhängen, über den Bild-Knopf, durch Einfügen oder Ziehen auf das Kommentarfenster. Ein Klick zeigt sie groß. Gäste können das erst, wenn die Administration es einschaltet.
+- **Threads folgen:** Die Glocke im Kommentarfenster schaltet Benachrichtigungen für einen Thread ein oder aus, auch ohne selbst geschrieben zu haben. Im Kommentar-Panel lassen sich alle neuen Kommentare eines Boards abonnieren.
+- **Öffentliche API:** neues Feld `imageCount` an den Beiträgen eines Kommentars.
+
 ## [4.25.0] – 2026-12-22
 
 ### Hinzugefügt

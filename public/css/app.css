@@ -532,6 +532,18 @@ body.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
 .comment-meta .muted { font-size: 12px; }
 .comment-text { margin-top: 4px; white-space: pre-wrap; line-height: 1.45; overflow-wrap: anywhere; }
 .mention { color: var(--accent-text); font-weight: 600; }
+/* Bilder in Kommentaren */
+.comment-images { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.comment-image { padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--panel-2); cursor: zoom-in; display: block; max-width: 100%; }
+.comment-image img { display: block; width: auto; height: auto; max-width: 100%; max-height: 150px; }
+.comment-image-full { display: block; margin: 0 auto; max-width: 100%; max-height: 75vh; }
+.comment-attach { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 0; }
+.comment-attach:empty { display: none; }
+.comment-attach-item { position: relative; display: block; }
+.comment-attach-item img { display: block; width: 56px; height: 56px; object-fit: cover; border: 1px solid var(--border); border-radius: 6px; }
+.comment-attach-item.busy img { opacity: 0.4; }
+.comment-attach-item .icon-btn { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; padding: 4px; border-radius: 50%; background: var(--panel); border: 1px solid var(--border); }
+.comment-follow-all { padding: 0 14px 8px; font-size: 13px; }
 .comment-input { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); align-items: flex-end; }
 .comment-input textarea { flex: 1; resize: none; border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: var(--panel); min-height: 38px; }
 

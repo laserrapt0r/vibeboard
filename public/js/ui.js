@@ -2,7 +2,7 @@
 import { T, LOCALE, guestName } from './i18n.js';
 import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel } from './util.js';
 import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText } from './render.js';
 import { LANGUAGES } from './highlight.js';
@@ -18,6 +18,7 @@ import { openHelp } from './help.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { isIconKey, iconsFor, iconMode } from './icons.js';
 import { shapePreview, shapeName, mountShapesPanel, openShapesPanel, availablePacks, shapeUsable } from './shapes-panel.js';
+import { MAX_IMAGES, canAttach, imageFiles, uploadImage, messageImages } from './comment-images.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
 export { popover, closePop, menu };
@@ -1169,6 +1170,40 @@ const commentOp = (action, id, extra = {}) => app.sync.op({ op: 'comment', actio
 const myId = () => String(app.user.id);
 const fmtDate = (d) => (d ? new Date(d + 'T00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 
+/* ---------------- Threads folgen ---------------- */
+
+// Eigene Angaben zu diesem Board: { all, threads: { id: true|false } }; null = noch nicht geladen
+let follows = null, followsAsked = false;
+async function loadFollows() {
+  if (app.guest) return;
+  followsAsked = true;
+  try {
+    showFollows(await api(`/api/boards/${app.boardId}/comment-follows`, { quiet: true }));
+  } catch {
+    /* Der Knopf erscheint erst, wenn der Stand bekannt ist */
+  }
+}
+function showFollows(next) {
+  follows = next;
+  renderCommentPop();
+  if (sidePanel === 'comments') renderSidePanel();
+}
+// Ohne eigene Angabe folgt, wer im Thread geschrieben hat oder zuständig ist (wie in lib/comment-follows.js)
+const isFollowing = (el) => follows.threads[el.id] ?? (follows.all || el.task?.assigneeId === myId() || (el.thread || []).some((m) => m.uid === myId()));
+async function setFollow(elementId, follow) {
+  try {
+    showFollows(await api(`/api/boards/${app.boardId}/comment-follows`, { method: 'PUT', body: { elementId, follow } }));
+    toast(elementId === null
+      ? (follow ? T('Du erfährst jetzt von jedem neuen Kommentar auf diesem Board.') : T('Du folgst nur noch einzelnen Threads.'))
+      : (follow ? T('Du folgst diesem Thread und erfährst von neuen Antworten.') : T('Du folgst diesem Thread nicht mehr. @Erwähnungen erreichen dich weiterhin.')), 4000);
+  } catch (e) {
+    toast(e.message, 4000);
+    if (sidePanel === 'comments') renderSidePanel(); // Häkchen zurücknehmen
+  }
+  // Der Neuaufbau hat den bedienten Knopf ersetzt
+  if (document.activeElement === document.body) (elementId === null ? document.querySelector('.comment-follow-all input') : commentPop?.box.querySelector('.comment-follow'))?.focus();
+}
+
 function openComment(id, isNew) {
   closeComment();
   const el = getEl(id);
@@ -1180,8 +1215,22 @@ function openComment(id, isNew) {
     if (e.key === 'Escape') closeComment();
   });
   document.body.append(box);
-  commentPop = { id, box, sig: null, taskForm: false };
+  commentPop = { id, box, sig: null, taskForm: false, images: [] };
+  // Bilder einfügen oder auf das Fenster ziehen
+  box.addEventListener('paste', (e) => {
+    const files = imageFiles(e.clipboardData?.files);
+    if (!files.length || !canAttach()) return;
+    e.preventDefault();
+    attachImages(files);
+  });
+  box.addEventListener('dragover', (e) => e.preventDefault());
+  box.addEventListener('drop', (e) => {
+    if (!e.dataTransfer?.files.length) return;
+    e.preventDefault();
+    if (canAttach()) attachImages(imageFiles(e.dataTransfer.files));
+  });
   renderCommentPop();
+  loadFollows();
   positionComment();
   if (isNew) box.querySelector('textarea')?.focus();
   // Benachrichtigungen zu diesem Kommentar gelten als gelesen
@@ -1272,12 +1321,38 @@ function commentHtml(m) {
   return out + esc(m.text.slice(last));
 }
 
+// Bilder am Entwurf: { file, url, info } – info fehlt, solange hochgeladen wird
+async function attachImages(files) {
+  const pop = commentPop;
+  if (!pop || pop.gone || !files.length) return;
+  const free = MAX_IMAGES - pop.images.length;
+  if (files.length > free) toast(T('Ein Beitrag kann höchstens 4 Bilder enthalten.'), 4000);
+  const added = files.slice(0, Math.max(0, free)).map((file) => ({ file, url: URL.createObjectURL(file), info: null }));
+  pop.images.push(...added);
+  pop.paintImages?.();
+  await Promise.all(added.map(async (x) => {
+    try {
+      x.info = await uploadImage(x.file);
+    } catch (e) {
+      dropImage(pop, x);
+      toast(e.message, 5000);
+    }
+  }));
+  pop.paintImages?.();
+}
+function dropImage(pop, x) {
+  URL.revokeObjectURL(x.url);
+  pop.images = pop.images.filter((y) => y !== x);
+  pop.paintImages?.();
+}
+const dropImages = (pop) => pop.images.slice().forEach((x) => dropImage(pop, x));
+
 function renderCommentPop() {
   if (!commentPop) return;
   const el = getEl(commentPop.id);
   if (!el) return commentGone();
   const thread = el.thread || [];
-  const sig = JSON.stringify([thread.length, thread.at(-1)?.pending, el.resolved, el.task || null, commentPop.taskForm]);
+  const sig = JSON.stringify([thread.length, thread.at(-1)?.pending, el.resolved, el.task || null, commentPop.taskForm, follows && isFollowing(el)]);
   if (commentPop.sig === sig) return;
   commentPop.sig = sig;
   const box = commentPop.box;
@@ -1290,11 +1365,15 @@ function renderCommentPop() {
   const mention = mentionInput(input, (commentPop.picked ||= new Map()));
   const send = () => {
     const t = input.value.trim();
-    if (!t) return;
+    const images = commentPop.images;
+    if (!t && !images.length) return;
+    if (images.some((x) => !x.info)) return toast(T('Das Bild wird noch hochgeladen …'));
     const cur = getEl(commentPop.id);
+    const sent = images.map((x) => x.info);
     // Sofort anzeigen; der Server ergänzt Autor und Zeitpunkt und schickt den gültigen Stand
-    applyRemoteOp({ op: 'upsert', el: { ...cur, thread: [...(cur.thread || []), { author: app.user.name, color: app.user.color, text: t, ts: Date.now(), pending: true }] } });
-    commentOp('add', cur.id, { x: cur.x, y: cur.y, anchor: cur.anchor, text: t, mentions: mention.mentions() });
+    applyRemoteOp({ op: 'upsert', el: { ...cur, thread: [...(cur.thread || []), { author: app.user.name, color: app.user.color, text: t, ts: Date.now(), pending: true, ...(sent.length ? { images: sent } : {}) }] } });
+    commentOp('add', cur.id, { x: cur.x, y: cur.y, anchor: cur.anchor, text: t, mentions: mention.mentions(), ...(sent.length ? { images: sent.map((x) => x.id) } : {}) });
+    dropImages(commentPop);
     mention.reset();
     input.value = '';
     renderCommentPop();
@@ -1313,10 +1392,24 @@ function renderCommentPop() {
   const own = thread.length && thread.every((m) => m.uid === myId());
   const canDelete = !el.draft && (!app.viewOnly || (app.canComment && own));
   const setLocal = (patch) => applyRemoteOp({ op: 'upsert', el: { ...getEl(el.id), ...patch } });
+  const pop = commentPop;
+  const strip = h('div', { class: 'comment-attach' });
+  pop.paintImages = () => {
+    strip.replaceChildren(...pop.images.map((x) => h('span', { class: 'comment-attach-item' + (x.info ? '' : ' busy') },
+      h('img', { src: x.url, alt: x.info ? T('Angehängtes Bild') : T('Das Bild wird noch hochgeladen …') }),
+      iconBtn('close', T('Bild entfernen'), () => { dropImage(pop, x); input.focus(); }))));
+    if (commentPop === pop) positionComment();
+  };
+  const picker = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'hidden', onchange: () => {
+    attachImages(imageFiles(picker.files));
+    picker.value = '';
+    input.focus();
+  } });
   append(box,
     h('div', { class: 'comment-head' },
       h('strong', {}, el.resolved ? T('Erledigt') : T('Kommentar')),
       h('span', { class: 'spacer' }),
+      follows && !el.draft ? iconBtn(isFollowing(el) ? 'bell' : 'bellOff', isFollowing(el) ? T('Diesem Thread nicht mehr folgen') : T('Diesem Thread folgen'), () => setFollow(el.id, !isFollowing(getEl(el.id) || el)), { class: 'comment-follow' + (isFollowing(el) ? ' active' : '') }) : null,
       app.canComment && !app.contributor && !el.draft ? iconBtn(el.resolved ? 'undo' : 'check', el.resolved ? T('Wieder öffnen') : T('Als erledigt markieren'), () => {
         setLocal({ resolved: !el.resolved });
         commentOp('resolve', el.id, { resolved: !el.resolved });
@@ -1332,9 +1425,12 @@ function renderCommentPop() {
     taskRow(el),
     h('div', { class: 'comment-list' }, thread.map((m) => h('div', { class: 'comment-msg' + (m.pending ? ' pending' : '') },
       h('div', { class: 'comment-meta' }, h('span', { class: 'avatar xs', style: { background: m.color || '#888' } }, initials(m.author)), h('b', {}, guestName(m.author)), h('span', { class: 'muted' }, m.pending ? T('wird gesendet …') : relTime(m.ts))),
-      h('div', { class: 'comment-text', html: commentHtml(m) })))),
-    app.canComment ? h('div', { class: 'comment-input' }, h('div', { class: 'mention-wrap' }, input, mention.list), h('button', { class: 'btn primary small', onclick: send }, T('Senden'))) : null,
+      m.text ? h('div', { class: 'comment-text', html: commentHtml(m) }) : null,
+      messageImages(m, guestName(m.author))))),
+    app.canComment ? strip : null,
+    app.canComment ? h('div', { class: 'comment-input' }, canAttach() ? [picker, iconBtn('image', T('Bild anhängen'), () => picker.click())] : null, h('div', { class: 'mention-wrap' }, input, mention.list), h('button', { class: 'btn primary small', onclick: send }, T('Senden'))) : null,
   );
+  pop.paintImages();
   const list = box.querySelector('.comment-list');
   list.scrollTop = list.scrollHeight;
   if (focused) {
@@ -1395,10 +1491,12 @@ function commentGone() {
   if (commentPop.gone) return;
   const draft = commentPop.box.querySelector('textarea')?.value.trim();
   if (!draft) {
+    if (commentPop.images.length) toast(T('Dieser Kommentar wurde gelöscht. Deine Antwort wurde nicht gesendet.'), 5000);
     closeComment();
     return;
   }
   commentPop.gone = true;
+  dropImages(commentPop);
   const text = h('textarea', { rows: 4, readOnly: true, 'aria-label': T('Dein nicht gesendeter Text') }, draft);
   const copy = async () => {
     try {
@@ -1419,6 +1517,8 @@ function closeComment() {
   if (!commentPop) return;
   const el = getEl(commentPop.id);
   commentPop.box.remove();
+  commentPop.paintImages = null;
+  dropImages(commentPop);
   const id = commentPop.id;
   commentPop = null;
   // Nie abgeschickter Entwurf: lokalen Platzhalter entfernen
@@ -1434,6 +1534,7 @@ app.on('overlay', positionComment);
 document.addEventListener('pointerdown', (e) => {
   // Angefangener Text geht nicht durch einen Klick daneben verloren
   if (commentPop && [...commentPop.box.querySelectorAll('textarea')].some((t) => t.value.trim())) return;
+  if (commentPop && (commentPop.images.length || e.target.closest?.('.modal-back'))) return;
   if (commentPop && !commentPop.gone && !commentPop.box.contains(e.target) && !(e.target.closest && e.target.closest('.el-comment'))) closeComment();
 }, true);
 
@@ -1521,6 +1622,8 @@ export function renderSidePanel() {
       saveSettings();
       renderSidePanel();
     } }, l)))));
+    if (!followsAsked) loadFollows();
+    if (follows) side.append(h('label', { class: 'check comment-follow-all' }, h('input', { type: 'checkbox', checked: follows.all, onchange: (e) => setFollow(null, e.target.checked) }), T('Über alle neuen Kommentare benachrichtigen')));
     const list = (f === 'mine' ? mine : f === 'open' ? open : all).sort((a, b) => (b.thread.at(-1)?.ts || 0) - (a.thread.at(-1)?.ts || 0));
     if (!list.length) side.append(h('p', { class: 'muted pad' }, f === 'mine' ? T('Dir sind keine offenen Kommentare zugewiesen.') : (app.canComment ? T('Keine Kommentare. Mit dem Kommentar-Werkzeug (C) kannst du überall auf dem Board Feedback hinterlassen und mit @Name jemanden erwähnen.') : T('Noch keine Kommentare.'))));
     for (const c of list) {
@@ -1531,7 +1634,7 @@ export function renderSidePanel() {
         setTimeout(() => openComment(c.id), 320);
       } },
       h('div', { class: 'comment-meta' }, h('span', { class: 'avatar xs', style: { background: first.color || '#888' } }, initials(first.author)), h('b', {}, guestName(first.author)), h('span', { class: 'muted' }, relTime(last.ts))),
-      h('div', { class: 'comment-text' }, first.text),
+      h('div', { class: 'comment-text' }, messageLabel(first)),
       c.task ? h('div', { class: 'comment-task small' }, h('span', { html: ICONS.tasks }), h('span', {}, c.task.assignee + (c.task.due ? T` · fällig ${fmtDate(c.task.due)}` : ''))) : null,
       c.thread.length > 1 ? h('div', { class: 'muted small' }, T`Antworten: ${c.thread.length - 1}`) : null));
     }
