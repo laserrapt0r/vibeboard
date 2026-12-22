@@ -1,14 +1,15 @@
 // Werkzeuge am ausgewählten Element: automatisch anordnen, Swimlanes, Diagramme aus Tabellen, Bilder zuschneiden, Skizzen zu Formen
 import { T } from './i18n.js';
 import { h, toast, modal } from './util.js';
-import { app, getEl, act, updateEl, setEl, deleteEls, addElements, makeElement, bounds, selectedEls, frameChildren, setSelection } from './core.js';
+import { app, getEl, act, updateEl, setEl, deleteEls, addElements, makeElement, bounds, selectedEls, frameChildren, setSelection, isFolded, foldedBelow, translated } from './core.js';
 import { menu } from './menu.js';
 import { buildCtx } from './ui.js';
 import { layered, tree, lanes } from './layout.js';
 
 /* ---------------- Automatisch anordnen ---------------- */
 
-const isNode = (e) => !['connector', 'frame', 'comment', 'pen'].includes(e.type) && !e.hidden;
+// Knoten in eingeklappten Ästen ordnen sich nicht mit ein: Sie wandern mit ihrem eingeklappten Knoten
+const isNode = (e) => !['connector', 'frame', 'comment', 'pen'].includes(e.type) && !e.hidden && !isFolded(e.id);
 const connectors = () => [...app.els.values()].filter((e) => e.type === 'connector' && e.from.id && e.to.id);
 
 // Alles, was über Verbindungen mit den Startelementen zusammenhängt
@@ -39,7 +40,16 @@ const edgesOf = (list) => {
 function place(positions, edges) {
   for (const [id, p] of positions) {
     const el = getEl(id);
-    if (el && !el.locked) updateEl(id, { x: Math.round(p.x), y: Math.round(p.y) });
+    if (!el || el.locked) continue;
+    // Die Lage gilt für die Hülle (gedrehte Elemente sind dort breiter als ihr eigenes Maß)
+    const b = bounds(el);
+    const dx = Math.round(p.x + (el.x - b.x)) - el.x, dy = Math.round(p.y + (el.y - b.y)) - el.y;
+    if (!dx && !dy) continue;
+    updateEl(id, { x: el.x + dx, y: el.y + dy });
+    for (const k of foldedBelow(id)) {
+      const kid = getEl(k);
+      if (kid && !kid.locked) setEl(translated(kid, dx, dy));
+    }
   }
   // Von Hand gesetzte Zwischenpunkte passen nach dem Umordnen nicht mehr
   for (const e of edges) if (getEl(e.id)?.waypoints?.length) updateEl(e.id, { waypoints: undefined });

@@ -3,7 +3,8 @@ import { T, LOCALE, guestName } from './i18n.js';
 import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName,
   initials, relTime, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
-import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle } from './render.js';
+import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
+  ROTATABLE, rotOf, centerOfBox } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -30,6 +31,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, stepText, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded,
 } from './core.js';
 import { download, safeName, svgString, pngDataUrl, printFrames, pdfFile } from './exporter.js';
 
@@ -561,6 +563,9 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   const canPaste = !!navigator.clipboard?.readText;
   const allLocked = sel.every((x) => x.locked);
   const modLocked = sel.every((e) => e.modLock);
+  const turnable = free && rotatableSel(sel);
+  const foldable = sel.filter((e) => hasMindKids(e) && !isLocked(e));
+  const folded = foldable.length && foldable.every((e) => e.collapsed === true);
   return tidyMenu([
     { header: T('Bearbeiten') },
     !bar && one && ((one.type === 'card' && !isLocked(one)) || canEdit(one)) ? { label: T('Text bearbeiten'), icon: 'edit', hint: T('Enter'), onClick: () => startEdit(one.id, { selectAll: false }) } : null,
@@ -571,6 +576,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     at ? { label: uploadLabel(), icon: 'image', onClick: () => pickFile(at) } : null,
     { header: T('Aktionen') },
     ...typed,
+    foldable.length ? { label: folded ? T('Ast ausklappen') : T('Ast einklappen'), icon: folded ? 'plus' : 'minus', hint: T('Strg+.'), onClick: () => toggleFold(foldable.map((e) => e.id)) } : null,
     ...group('actions'),
     { header: T('Anordnen') },
     free ? { label: T('In den Vordergrund'), icon: 'front', hint: T('Strg+]'), onClick: bringToFront } : null,
@@ -578,6 +584,8 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     free && sel.length > 1 && !grouped ? { label: T('Gruppieren'), icon: 'group', hint: T('Strg+G'), onClick: groupSel } : null,
     free && grouped ? { label: T('Gruppierung aufheben'), icon: 'group', hint: T('Strg+Umschalt+G'), onClick: ungroupSel } : null,
     free && sel.length > 1 ? alignItem() : null,
+    turnable ? { label: T('Um 90° drehen'), icon: 'rotate', onClick: () => rotateSel(90) } : null,
+    turnable && sel.some((e) => rotOf(e)) ? { label: T('Drehung zurücksetzen'), icon: 'rotate', onClick: () => rotateSel(0, { reset: true }) } : null,
     free && types.has('sticky') && sel.length > 1 ? { label: T('Nach Farbe clustern'), icon: 'cluster', onClick: clusterByColor } : null,
     ...group('arrange'),
     { label: T('Auswahl einpassen'), icon: 'fit', hint: T('Umschalt+2'), onClick: () => fitTo(selectionBounds(), { maxZ: 2 }) },
@@ -722,6 +730,10 @@ function openGeometry(anchor) {
   const ix = num(b.x), iy = num(b.y);
   const iw = num(multi ? (sameW ? sel[0].w : '') : sel[0].w, multi ? 'gemischt' : '');
   const ih = num(multi ? (sameH ? sel[0].h : '') : sel[0].h, multi ? 'gemischt' : '');
+  // Drehung in Grad, nur wenn sich etwas in der Auswahl drehen lässt
+  const turnable = sel.filter((e) => ROTATABLE.has(e.type) && !isLocked(e));
+  const sameR = turnable.every((e) => rotOf(e) === rotOf(turnable[0]));
+  const ir = turnable.length ? num(sameR ? rotOf(turnable[0]) : '', sameR ? '' : T('gemischt')) : null;
   const ratio = h('input', { type: 'checkbox' });
   const MAX = 1e6;
   const apply = () => {
@@ -732,13 +744,20 @@ function openGeometry(anchor) {
       if (!Number.isFinite(v) || Math.abs(v) > MAX) return toast(T('Bitte Werte bis ') + MAX.toLocaleString(LOCALE) + T(' eingeben')), false;
       if ((k === 'w' || k === 'h') && v < 1) return toast(T('Breite und Höhe müssen mindestens 1 sein')), false;
     }
-    setGeometry({ ...vals, keepRatio: ratio.checked });
+    const rv = ir ? val(ir) : NaN;
+    if (ir && !Number.isNaN(rv) && !Number.isFinite(rv)) return toast(T('Bitte einen Winkel in Grad eingeben')), false;
+    // Erst drehen: X/Y beziehen sich auf die Hülle der gedrehten Auswahl
+    act(() => {
+      if (ir && !Number.isNaN(rv)) setRotation(rv);
+      setGeometry({ ...vals, keepRatio: ratio.checked });
+    });
     buildCtx();
     return true;
   };
   const form = h('form', { class: 'geo-form', onsubmit: (e) => { e.preventDefault(); if (apply()) closePop(); } },
     h('div', { class: 'pop-title' }, multi ? T`Position und Größe (${sel.length} Elemente)` : T('Position und Größe')),
-    h('div', { class: 'geo-grid' }, h('label', {}, 'X', ix), h('label', {}, 'Y', iy), h('label', {}, T('Breite'), iw), h('label', {}, T('Höhe'), ih)),
+    h('div', { class: 'geo-grid' }, h('label', {}, 'X', ix), h('label', {}, 'Y', iy), h('label', {}, T('Breite'), iw), h('label', {}, T('Höhe'), ih),
+      ir ? h('label', {}, T('Drehung (°)'), ir) : null),
     h('label', { class: 'check' }, ratio, T('Seitenverhältnis beibehalten')),
     multi ? h('p', { class: 'muted small' }, T('X/Y verschieben die ganze Auswahl; Breite/Höhe gelten für jedes Element.')) : null,
     h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn primary small' }, T('Übernehmen'))));
@@ -1494,7 +1513,8 @@ function exportJson() {
 // Dateien verlassen die Anwendung: Privates und verborgene Bereiche bleiben außen vor
 function exportable() {
   const hidden = globalThis.ConcealOps ? globalThis.ConcealOps.concealedIds([...app.els.values()]) : new Set();
-  const open = (e) => !e.hidden && !e.priv && !hidden.has(e.id);
+  // Eingeklappte Mindmap-Äste fehlen wie auf dem Board
+  const open = (e) => !e.hidden && !e.priv && !hidden.has(e.id) && !isFolded(e.id);
   // Ein Diagramm trägt die Werte seiner Tabelle
   const usable = (e) => open(e) && e.type !== 'comment' && !(e.type === 'chart' && getEl(e.sourceId) && !open(getEl(e.sourceId)));
   return { usable, all: [...app.els.values()].filter(usable), slides: frames().filter((f) => usable(f) && !f.concealed) };
@@ -1957,6 +1977,7 @@ export function openSearch() {
     if (!app.searchHits.length) return;
     app.searchIndex = (app.searchIndex + d + app.searchHits.length) % app.searchHits.length;
     const el = getEl(app.searchHits[app.searchIndex]);
+    if (el) revealFolded(el.id);
     if (el) fitTo(bounds(el), { maxZ: 1.5, pad: 200 });
     showCount();
     scheduleRender(true);
@@ -2173,14 +2194,25 @@ const drawMinimap = throttle(() => {
   mctx.clearRect(0, 0, W, H);
   const list = [...app.els.values()].sort((a, b) => (a.type === 'frame' ? -1 : 0) - (b.type === 'frame' ? -1 : 0));
   for (const el of list) {
-    if (el.type === 'connector' || el.type === 'comment') continue;
-    const b = bounds(el);
+    if (el.type === 'connector' || el.type === 'comment' || isFolded(el.id)) continue;
+    const r = rotOf(el);
+    const b = r ? { x: el.x, y: el.y, w: el.w, h: el.h } : bounds(el);
     let fill = el.fill;
     if (el.type === 'frame') fill = app.settings.dark ? '#3a3b42' : '#ffffff';
     else if (el.type === 'pen') fill = el.stroke;
     else if (el.type === 'card' || el.type === 'table' || el.type === 'image') fill = el.type === 'image' ? '#adb5bd' : '#ffffff';
     else if (!fill || fill === 'transparent') fill = '#ced4da';
     mctx.fillStyle = fill;
+    if (r) {
+      // Gedrehte Elemente auch hier gedreht
+      const c = centerOfBox(b);
+      mctx.save();
+      mctx.translate(c.x * s + ox, c.y * s + oy);
+      mctx.rotate((r * Math.PI) / 180);
+      mctx.fillRect(-b.w * s / 2, -b.h * s / 2, Math.max(1, b.w * s), Math.max(1, b.h * s));
+      mctx.restore();
+      continue;
+    }
     mctx.fillRect(b.x * s + ox, b.y * s + oy, Math.max(1, b.w * s), Math.max(1, b.h * s));
     if (el.type === 'frame') {
       mctx.strokeStyle = '#ced4da';

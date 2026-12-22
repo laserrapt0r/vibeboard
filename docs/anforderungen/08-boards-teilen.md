@@ -22,7 +22,7 @@
   - Rechteänderungen wirken sofort: offene Verbindungen der betroffenen Person werden neu aufgebaut.
   - Geändert in 3.7.0 – Rolle „Kommentieren“ zwischen Betrachter und Bearbeiter: wie Betrachter, zusätzlich Kommentare schreiben, beantworten, erledigen und zuweisen sowie Rundgänge aufzeichnen. Wählbar für Mitglieder, für die Link-Freigabe und für Teams. Gilt aus mehreren Quellen eine Rolle (Mitgliedschaft, Team, Link), zählt die höchste. Im Board steht die eigene Rolle als Hinweis neben dem Namen.
   - Geändert in 4.15.0: Wer nicht bearbeiten darf, bekommt beim Doppelklick oder einer Werkzeugtaste einmal je Seite einen Hinweis, was die eigene Rolle kann; Gäste einen eigenen Wortlaut.
-  - Geändert in 4.20.0: Der Besitzer kann das Board an eine andere Person übertragen ([REQ-BOARD-NEU1](#req-board-neu1-besitz-übertragen)); wer keinen oder zu wenig Zugriff hat, kann ihn anfragen ([REQ-BOARD-NEU2](#req-board-neu2-zugriff-anfragen)).
+  - Geändert in 4.20.0: Der Besitzer kann das Board an eine andere Person übertragen ([REQ-BOARD-012](#req-board-012-besitz-übertragen)); wer keinen oder zu wenig Zugriff hat, kann ihn anfragen ([REQ-BOARD-013](#req-board-013-zugriff-anfragen)).
 
 ### REQ-BOARD-003 Teilen mit Personen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -130,7 +130,7 @@
   - Geändert in 4.16.0: Änderungen an eigenen Notizen sind auf 3000 je Minute und Gast begrenzt. Darüber nimmt der Server sie zurück, Eingaben sendet der Browser später erneut.
   - Geändert in 4.16.0: Eingabeschritte (`tsync`) bekommt der Gast nur für eigene Notizen, sonst den sichtbaren Text.
 
-### REQ-BOARD-NEU1 Besitz übertragen
+### REQ-BOARD-012 Besitz übertragen
 - **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Bei Personalwechsel übergibt der Besitzer ein Board selbst an eine andere Person, ohne die Administration zu bemühen.
 - **Akzeptanzkriterien:**
@@ -140,7 +140,7 @@
   - Offene Verbindungen beider Personen werden mit den neuen Rechten neu aufgebaut.
   - Die neue Person erhält eine Benachrichtigung in der Glocke und – nach den Einstellungen für E-Mail-Benachrichtigungen und ihrem Profil – eine E-Mail. Der Aktivitätsverlauf zeigt „hat den Besitz des Boards übertragen an …“, das Sicherheitsprotokoll den Eintrag „Board an neuen Besitzer übertragen“ mit bisheriger und neuer Person.
 
-### REQ-BOARD-NEU2 Zugriff anfragen
+### REQ-BOARD-013 Zugriff anfragen
 - **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Wer angemeldet einen Board-Link ohne Berechtigung öffnet, landet nicht in einer Sackgasse, sondern bittet den Besitzer um Zugriff. Wer nur ansehen oder kommentieren darf, bittet um mehr Rechte.
 - **Akzeptanzkriterien:**

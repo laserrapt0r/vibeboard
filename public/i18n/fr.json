@@ -4313,5 +4313,22 @@
 "Optionen und Ersetzen": "Options et remplacer",
 "Aa: Groß-/Kleinschreibung beachten": "Aa : respecter la casse",
 "Ganzes Wort": "Mot entier",
-"Nur ganze Wörter finden": "Rechercher uniquement des mots entiers"
+"Nur ganze Wörter finden": "Rechercher uniquement des mots entiers",
+"1 verborgener Knoten – klicken zum Ausklappen": "1 nœud masqué – cliquer pour déplier",
+"{0} verborgene Knoten – klicken zum Ausklappen": "{0} nœuds masqués – cliquer pour déplier",
+"Ast einklappen": "Replier la branche",
+"Ast ausklappen": "Déplier la branche",
+" dreht …": " fait pivoter …",
+"Drehen (Umschalt: in 15°-Schritten)": "Faire pivoter (Maj : par pas de 15°)",
+"Dieser Treffer liegt in einem eingeklappten Mindmap-Ast.": "Ce résultat se trouve dans une branche repliée de la carte mentale.",
+"Eingeklappten Ast für den Treffer aufgeklappt": "Branche repliée dépliée pour ce résultat",
+"Strg+.": "Ctrl+.",
+"Um 90° drehen": "Faire pivoter de 90°",
+"Drehung zurücksetzen": "Réinitialiser la rotation",
+"Bitte einen Winkel in Grad eingeben": "Veuillez saisir un angle en degrés",
+"Drehung (°)": "Rotation (°)",
+"Ast ein- oder ausklappen": "Replier ou déplier la branche",
+"− / Zahl am Knoten": "− / nombre sur le nœud",
+"Ast ein- bzw. ausklappen (Zahl: verborgene Knoten)": "Replier ou déplier la branche (nombre : nœuds masqués)",
+"Dreh-Griff ziehen": "Faire glisser la poignée de rotation"
 }
