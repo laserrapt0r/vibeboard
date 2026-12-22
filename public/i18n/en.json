@@ -4350,5 +4350,15 @@
 "Die gewählte Farbe unter „Eigene Farben“ ablegen": "Save the selected color under “My colors”",
 "Diese Farbe ist schon gemerkt": "This color is already saved",
 "Mehr als {0} eigene Farben sind nicht möglich": "No more than {0} custom colors are possible",
-"Farbe vom Bildschirm aufnehmen": "Pick a color from the screen"
+"Farbe vom Bildschirm aufnehmen": "Pick a color from the screen",
+"Folie ausgeblendet: Die Präsentation überspringt sie": "Slide hidden: the presentation skips it",
+"Alle Folien sind ausgeblendet. Einblenden lassen sie sich im Panel „Frames“ und im Kontextmenü.": "All slides are hidden. You can show them again in the “Frames” panel and in the context menu.",
+"Folie ausblenden": "Hide slide",
+"Folien ausblenden": "Hide slides",
+"Folie einblenden": "Show slide",
+"Folien einblenden": "Show slides",
+"ausgeblendet": "hidden",
+" (1 ausgeblendete Folie ausgelassen)": " (1 hidden slide left out)",
+" ({0} ausgeblendete Folien ausgelassen)": " ({0} hidden slides left out)",
+"PDF drucken": "Print PDF"
 }

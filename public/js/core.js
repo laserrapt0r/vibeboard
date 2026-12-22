@@ -392,6 +392,7 @@ function renderEnv() {
     me: app.user && app.user.id,
     boardId,
     seesConcealed: !!app.isFacilitator,
+    slideMarks: app.baseViewOnly === false,
     editingCell: app.editing && app.editing.cell,
     labelBg: app.settings.dark ? '#2a2b31' : '#ffffff',
   };
@@ -1207,6 +1208,18 @@ export function frameChildren(frame) {
 export function frames() {
   // Themengruppen (Retro) sind keine Folien
   return [...app.els.values()].filter((e) => e.type === 'frame' && e.kind !== 'topic').sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : 1));
+}
+
+// Folien aus- und einblenden. Eine einfache Sperre hält Lage und Inhalt fest, nicht den Ablauf der Präsentation (wie das Umordnen).
+export const canHideSlide = (f) => !app.viewOnly && f.type === 'frame' && f.kind !== 'topic' && !f.hidden && !(f.modLock && !app.isFacilitator);
+
+export function setSlideOff(list, off) {
+  act(() => {
+    for (const f of list) {
+      const cur = getEl(f.id);
+      if (cur && canHideSlide(cur) && !!cur.slideOff !== off) setEl({ ...cur, slideOff: off || undefined });
+    }
+  });
 }
 
 // Frames ohne Nummer rutschen vor einen neuen, der eine hat: Dann lieber erst alle durchnummerieren, die Nummer des neuen liegt dahinter

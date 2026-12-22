@@ -4350,5 +4350,15 @@
 "Die gewählte Farbe unter „Eigene Farben“ ablegen": "Guardar el color elegido en «Mis colores»",
 "Diese Farbe ist schon gemerkt": "Este color ya está guardado",
 "Mehr als {0} eigene Farben sind nicht möglich": "No se pueden guardar más de {0} colores propios",
-"Farbe vom Bildschirm aufnehmen": "Tomar un color de la pantalla"
+"Farbe vom Bildschirm aufnehmen": "Tomar un color de la pantalla",
+"Folie ausgeblendet: Die Präsentation überspringt sie": "Diapositiva oculta: la presentación la omite",
+"Alle Folien sind ausgeblendet. Einblenden lassen sie sich im Panel „Frames“ und im Kontextmenü.": "Todas las diapositivas están ocultas. Se pueden volver a mostrar en el panel «Marcos» y en el menú contextual.",
+"Folie ausblenden": "Ocultar diapositiva",
+"Folien ausblenden": "Ocultar diapositivas",
+"Folie einblenden": "Mostrar diapositiva",
+"Folien einblenden": "Mostrar diapositivas",
+"ausgeblendet": "oculta",
+" (1 ausgeblendete Folie ausgelassen)": " (1 diapositiva oculta omitida)",
+" ({0} ausgeblendete Folien ausgelassen)": " ({0} diapositivas ocultas omitidas)",
+"PDF drucken": "Imprimir PDF"
 }

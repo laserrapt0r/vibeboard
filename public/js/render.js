@@ -754,6 +754,7 @@ export function safeEl(el) {
     else o.rotation = r;
   }
   if ('collapsed' in o && o.collapsed !== true) delete o.collapsed;
+  if ('slideOff' in o && (o.slideOff !== true || o.type !== 'frame' || o.kind === 'topic')) delete o.slideOff;
   if (o.type === 'pen') o.points = Array.isArray(o.points) ? o.points.map((p) => (p && p.length > 2 ? [fin(p[0]), fin(p[1]), fin(p[2])] : [fin(p && p[0]), fin(p && p[1])])) : [];
   if ('lanes' in o) o.lanes = o.type === 'frame' && Array.isArray(o.lanes) ? o.lanes.slice(0, 12).map((l) => ({ title: String((l && l.title) ?? '') })) : undefined;
   // Bildbeschreibung: nur Text, landet in <title> und aria-label
@@ -1527,6 +1528,12 @@ function concealMarkup(el, env) {
     `<text x="${x + w / 2}" y="${y + h / 2 + fs * 1.4}" font-family="${esc(FONT)}" font-size="${fs * 0.6}" text-anchor="middle" fill="#495057">${esc(T('Verborgen – die Moderation deckt diesen Bereich auf'))}</text>`;
 }
 
+// Ausgeblendete Folie: durchgestrichenes Auge neben dem Titel, nur für Bearbeitende und nie in Exporten
+function slideOffMark(x, y, s) {
+  return `<g class="slide-off"><title>${esc(T('Folie ausgeblendet: Die Präsentation überspringt sie'))}</title><rect x="${x}" y="${y}" width="${s}" height="${s}" fill="transparent"/>` +
+    `<g transform="translate(${r1(x)},${r1(y)}) scale(${r1((s / 24) * 100) / 100})" fill="none" stroke="#e8590c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7-0.4 1-1.2 2.3-2.4 3.5M6.2 6.3C3.9 7.7 2.5 9.9 2 12c1 2.5 5 7 10 7 1.6 0 3.1-.4 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></g></g>`;
+}
+
 // Höhe eines Code-Blocks aus der Zeilenzahl
 export function codeMetrics(el) {
   const fs = fontPx(el.fontSize, 14);
@@ -1593,7 +1600,7 @@ function renderBody(el, env) {
       const tw = measure(title, ts, true) + 8;
       return `<rect class="frame-body" x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#ffffff'}" stroke="${el.stroke || '#d6d6d6'}" stroke-width="1"/>` +
         `<rect class="frame-title" x="${x}" y="${y - ts * 1.6}" width="${tw}" height="${ts * 1.5}" fill="transparent"/>` +
-        `<text class="frame-title-text" x="${x + 2}" y="${y - ts * 0.5}" font-family="${esc(FONT)}" font-size="${ts}" font-weight="bold" fill="${env.frameTitle ? env.frameTitle(el, x + 2, y - ts * 0.5) : '#6b6b6b'}">${esc(title)}</text>` + (Array.isArray(el.lanes) && el.lanes.length ? lanesSvg(el) : '') + concealMarkup(el, env);
+        `<text class="frame-title-text" x="${x + 2}" y="${y - ts * 0.5}" font-family="${esc(FONT)}" font-size="${ts}" font-weight="bold" fill="${env.frameTitle ? env.frameTitle(el, x + 2, y - ts * 0.5) : '#6b6b6b'}">${esc(title)}</text>` + (el.slideOff && env.slideMarks ? slideOffMark(x + tw + ts * 0.3, y - ts * 1.45, ts * 1.2) : '') + (Array.isArray(el.lanes) && el.lanes.length ? lanesSvg(el) : '') + concealMarkup(el, env);
     }
     case 'connector': {
       const g = connectorGeom(el, get);

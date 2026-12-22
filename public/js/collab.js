@@ -659,10 +659,15 @@ function askWithoutFrames() {
       } }, T('Ganzes Board zeigen')))));
 }
 
-function startPresentation(startId, slides = frames()) {
-  const list = slides;
+function startPresentation(startId, slides) {
+  const all = slides || frames();
+  const list = all.filter((f) => !f.slideOff);
   if (audience?.following) return;
-  if (!list.length) return askWithoutFrames();
+  if (!all.length) return askWithoutFrames();
+  if (!list.length) return toast(T('Alle Folien sind ausgeblendet. Einblenden lassen sie sich im Panel „Frames“ und im Kontextmenü.'), 5000);
+  // Von einer ausgeblendeten Folie aus geht es mit der nächsten sichtbaren weiter, hinter der letzten bleibt es bei dieser
+  const from = all.findIndex((f) => f.id === startId);
+  if (from >= 0 && all[from].slideOff) startId = (all.slice(from).find((f) => !f.slideOff) || list.at(-1)).id;
   // Dieselbe Regel wie „Alle folgen mir“. Läuft schon eine Präsentation für alle, bleibt nur die eigene.
   if (app.viewOnly || toolsReserved() || audience) return beginPresentation(startId, list, false);
   const pick = (shared) => {

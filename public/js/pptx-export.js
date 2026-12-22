@@ -56,6 +56,7 @@ class Slide {
     this.xml = [];
     this.rels = [`<Relationship Id="rId1" Type="${REL}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`];
     this.nextId = 2;
+    this.off = false;
   }
   // rot: Drehung in Grad im Uhrzeigersinn (PowerPoint: 60000stel Grad, 0 … 360)
   box(b) {
@@ -102,7 +103,7 @@ class Slide {
     this.xml.push(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Tabelle ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${emu(b.x)}" y="${emu(b.y)}"/><a:ext cx="${emu(b.w)}" cy="${emu(b.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid>${grid}</a:tblGrid>${tr}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
   }
   render() {
-    return `${HEAD}<p:sld ${XMLNS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${this.xml.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
+    return `${HEAD}<p:sld ${XMLNS}${this.off ? ' show="0"' : ''}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${this.xml.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
   }
 }
 
@@ -183,7 +184,7 @@ const TREE = `<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:
 const TITLE_STYLE = '<p:txStyles><p:titleStyle><a:lvl1pPr algn="l"><a:defRPr sz="2800" b="1"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mj-lt"/></a:defRPr></a:lvl1pPr></p:titleStyle></p:txStyles>';
 
 /**
- * slides: [{ bounds, elements, title }]; get: Nachschlagen von Elementen (Verbindungen).
+ * slides: [{ bounds, elements, title, off }]; get: Nachschlagen von Elementen (Verbindungen).
  * Liefert die Datei als Blob.
  */
 export async function buildPptx(slides, get) {
@@ -196,6 +197,7 @@ export async function buildPptx(slides, get) {
     const ox = (SLIDE_W - bounds.w * s) / 2, oy = top + (SLIDE_H - top - bounds.h * s) / 2;
     const map = (b) => ({ x: ox + (b.x - bounds.x) * s, y: oy + (b.y - bounds.y) * s, w: (b.w || 0) * s, h: (b.h || 0) * s });
     const slide = new Slide(i + 1, media);
+    slide.off = !!slides[i].off; // in PowerPoint „Folie ausblenden“
     if (title) slide.title(title);
     await iconsFor(elements);
     for (const el of elements) await addElement(slide, el, map, s, get, elements);

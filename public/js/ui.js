@@ -31,7 +31,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, stepText, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded,
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, canHideSlide, setSlideOff,
 } from './core.js';
 import { download, safeName, svgString, pngDataUrl, printFrames, pdfFile } from './exporter.js';
 
@@ -664,6 +664,10 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   const group = (name) => extras.filter((it) => (it.group || 'actions') === name);
   const typed = [];
   if (free && only === 'frame' && one) typed.push({ label: T('Ab hier präsentieren'), icon: 'present', onClick: () => app.emit('present', one.id) });
+  if (only === 'frame' && sel.some(canHideSlide)) {
+    const off = sel.filter(canHideSlide).every((f) => f.slideOff);
+    typed.push({ label: off ? (one ? T('Folie einblenden') : T('Folien einblenden')) : one ? T('Folie ausblenden') : T('Folien ausblenden'), icon: 'eyeOff', onClick: () => setSlideOff(sel, !off) });
+  }
   if (free && only === 'card') typed.push({ label: one ? T('Schätzrunde starten') : T`Schätzrunde für ${sel.length} Karten starten`, icon: 'poker', onClick: () => app.emit('startEstimation', sel.map((e) => e.id)) });
   if (free && only === 'code' && one) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => navigator.clipboard.writeText(one.text || '').then(() => toast(T('Code kopiert')), () => toast(T('Kopieren nicht möglich'))) });
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
@@ -1460,15 +1464,17 @@ export function renderSidePanel() {
       const ids = new Set(kids.map((k) => k.id));
       for (const c of app.els.values()) if (c.type === 'connector' && c.from.id && c.to.id && ids.has(c.from.id) && ids.has(c.to.id)) kids.push(c);
       prev.innerHTML = renderSvgDocument([f, ...kids], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0 }).svg;
-      ul.append(h('div', { class: 'frame-item' + (app.sel.has(f.id) ? ' active' : ''), onclick: () => {
+      ul.append(h('div', { class: 'frame-item' + (app.sel.has(f.id) ? ' active' : '') + (f.slideOff && !app.baseViewOnly ? ' off' : ''), onclick: () => {
         setSelection([f.id]);
         fitTo({ x: f.x, y: f.y, w: f.w, h: f.h }, { pad: 40, maxZ: 4 });
       } },
       h('span', { class: 'frame-no' }, i + 1), prev,
-      h('span', { class: 'frame-name' }, f.title || T('Frame')),
-      app.viewOnly ? null : h('span', { class: 'frame-ord' },
-        iconBtn('chevUp', T('Nach oben'), (e) => { e.stopPropagation(); moveFrame(list, i, -1); }, { disabled: i === 0 }),
-        iconBtn('chevDown', T('Nach unten'), (e) => { e.stopPropagation(); moveFrame(list, i, 1); }, { disabled: i === list.length - 1 }))));
+      h('span', { class: 'frame-name' }, f.title || T('Frame'), f.slideOff && !app.baseViewOnly ? h('small', {}, T('ausgeblendet')) : null),
+      app.viewOnly ? null : h('span', { class: 'frame-tools' },
+        iconBtn('eyeOff', f.slideOff ? T('Folie einblenden') : T('Folie ausblenden'), (e) => { e.stopPropagation(); setSlideOff([f], !f.slideOff); }, { class: 'frame-off' + (f.slideOff ? ' active' : ''), disabled: !canHideSlide(f) }),
+        h('span', { class: 'frame-ord' },
+          iconBtn('chevUp', T('Nach oben'), (e) => { e.stopPropagation(); moveFrame(list, i, -1); }, { disabled: i === 0 }),
+          iconBtn('chevDown', T('Nach unten'), (e) => { e.stopPropagation(); moveFrame(list, i, 1); }, { disabled: i === list.length - 1 })))));
     });
     side.append(ul);
     app.emit('framesPanel', side);
@@ -1637,6 +1643,15 @@ function exportable() {
   return { usable, all: [...app.els.values()].filter(usable), slides: frames().filter((f) => usable(f) && !f.concealed) };
 }
 
+// PDF und Druck zeigen, was die Präsentation zeigt: Ausgeblendete Folien fehlen. PowerPoint kennt sie selbst und erhält sie ausgeblendet.
+function shownPages() {
+  const open = exportable();
+  const slides = open.slides.filter((f) => !f.slideOff);
+  return { ...open, slides, off: open.slides.length - slides.length };
+}
+const offNote = (n) => (!n ? '' : n === 1 ? T(' (1 ausgeblendete Folie ausgelassen)') : T` (${n} ausgeblendete Folien ausgelassen)`);
+const ALL_OFF = T('Alle Folien sind ausgeblendet. Einblenden lassen sie sich im Panel „Frames“ und im Kontextmenü.');
+
 // Je Frame eine Seite, ohne Frames das ganze Board. Bilder außerhalb der Seite kosten nur Speicher. Alles andere bleibt, Verbindungen brauchen ihre Ziele.
 function pdfPages({ all, slides }) {
   const onPage = (b) => all.filter((e) => e.type !== 'image' || rectsIntersect(bounds(e), b));
@@ -1650,12 +1665,13 @@ function pdfPages({ all, slides }) {
 
 async function exportPdf() {
   try {
-    const open = exportable();
+    const open = shownPages();
     if (!open.all.length) return toast(T('Nichts zu exportieren'));
+    if (open.off && !open.slides.length) return toast(ALL_OFF, 5000);
     const pages = pdfPages(open);
     const file = await pdfFile(pages, app.name, (n, total) => toast(T`PDF wird erstellt: Seite ${n} von ${total}`, 60000));
     download(safeName(app.name) + '.pdf', file);
-    toast(pages.length === 1 ? T('PDF mit 1 Seite exportiert') : T`PDF mit ${pages.length} Seiten exportiert`);
+    toast((pages.length === 1 ? T('PDF mit 1 Seite exportiert') : T`PDF mit ${pages.length} Seiten exportiert`) + offNote(open.off));
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
   }
@@ -1664,8 +1680,10 @@ async function exportPdf() {
 async function printPdf() {
   try {
     // Dieselbe Auswahl wie die PDF-Datei: nichts Privates oder Verborgenes
-    const open = exportable();
+    const open = shownPages();
     if (!open.all.length) return toast(T('Nichts zu exportieren'));
+    if (open.off && !open.slides.length) return toast(ALL_OFF, 5000);
+    if (open.off) toast(T('PDF drucken') + offNote(open.off), 5000);
     await printFrames(pdfPages(open), app.name);
   } catch (e) {
     toast(e.message);
@@ -1698,7 +1716,7 @@ async function exportPptx() {
       return sortForRender([...els.filter(usable), ...all.filter((e) => e.type === 'connector' && e.from.id && e.to.id && ids.has(e.from.id) && ids.has(e.to.id) && !ids.has(e.id))]);
     };
     const slides = list.length
-      ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: withLines(frameChildren(f)), title: f.title }))
+      ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: withLines(frameChildren(f)), title: f.title, off: !!f.slideOff }))
       : [{ bounds: unionRect(all.map(bounds)), elements: sortForRender(all) }];
     if (!all.length) return toast(T('Nichts zu exportieren'));
     download(safeName(app.name) + '.pptx', await buildPptx(slides, getEl));

@@ -64,6 +64,7 @@
   - Geändert in 4.20.0: Gedrehte Notizen, Texte, Formen und Bilder behalten ihre Drehung (`rot`); eingeklappte Mindmap-Äste fehlen (REQ-ELEM-025).
   - Geändert in 4.16.0: Der Frame-Titel steht im Titelfeld der Folie (Platzhalter `title`, sichtbar in der Gliederung von PowerPoint), die Inhalte rücken darunter. Folien ohne Titel und der Export ohne Frames nutzen die ganze Fläche.
   - Geändert in 4.20.0: Bilder tragen ihre Bildbeschreibung als Alternativtext, Listenpunkte in Notizen, Texten und Formen einen hängenden Einzug (REQ-ELEM-026, REQ-EDIT-024).
+  - Geändert in 4.21.0: Ausgeblendete Folien sind enthalten und in PowerPoint als ausgeblendet gekennzeichnet (`show="0"`). Die Deckkraft kommt als Alphawert mit (REQ-MOD-NEU-C1, REQ-ELEM-NEU-C1).
 
 ### REQ-IO-009 PDF-Datei
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -75,3 +76,4 @@
   - Die Datei entsteht im Browser. Es kommt keine Abhängigkeit hinzu, die Content-Security-Policy bleibt unverändert.
   - Große Boards: Höchstens 2400 Pixel je Seite, ab 31 Seiten 1600. Die Seiten werden nacheinander gerendert. Über 300 MB bricht der Export mit einem Hinweis ab.
   - Private Inhalte, verborgene Bereiche und Kommentare fehlen wie beim Export nach PowerPoint.
+  - Geändert in 4.21.0: Ausgeblendete Folien fehlen, ebenso beim Drucken. Die Meldung nennt ihre Zahl; sind alle ausgeblendet, entsteht keine Datei (REQ-MOD-NEU-C1).
