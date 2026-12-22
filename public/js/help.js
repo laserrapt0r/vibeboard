@@ -16,6 +16,7 @@ const guide = () => [
   app.viewOnly ? null : [T('Anlegen'), T('Wähle links ein Werkzeug und klicke auf die Fläche. Ein Doppelklick auf die Fläche legt eine Notiz an.')],
   app.viewOnly ? null : [T('Bearbeiten'), T('Doppelklick oder Enter bearbeitet den Text. Die Leiste am Element ändert Farbe und Format, auch während du tippst.')],
   [T('Zusammenarbeiten'), T('Alle sehen Änderungen und Mauszeiger sofort. Taste C setzt einen Kommentar, die Taste / schreibt eine kurze Nachricht am Mauszeiger.')],
+  [T('Chat und Handzeichen'), T('Der Board-Chat in der Kopfzeile bewahrt Nachrichten dauerhaft auf. Mit „Hand heben“ meldest du dich zu Wort, ohne zu unterbrechen.')],
   [T('Finden'), T('Strg+K sucht Befehle und Inhalte, Strg+F sucht Text auf dem Board.')],
 ].filter(Boolean);
 

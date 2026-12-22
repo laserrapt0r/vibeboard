@@ -1471,3 +1471,64 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 .est-progress progress { flex: 1; min-width: 0; height: 6px; accent-color: var(--accent); }
 .est-queue { margin: 0; padding-left: 20px; max-height: 160px; overflow-y: auto; font-size: 13px; }
 .est-pick { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+
+/* Board-Chat */
+#sidepanel:has(.chat-panel):not(.hidden) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+.chat-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Der Verlauf hält die Leseposition selbst (chat.js) */
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 4px 8px 10px; }
+.chat-older { display: flex; margin: 4px auto 8px; }
+.chat-older.hidden { display: none; }
+.chat-msg { position: relative; padding: 8px 8px 2px; border-radius: 8px; }
+.chat-msg.follows { padding-top: 2px; }
+.chat-msg:hover, .chat-msg:focus-within { background: var(--panel-2); }
+.chat-msg.flash { background: var(--accent-soft); }
+.chat-msg:focus:not(:focus-visible) { outline: none; }
+.chat-msg .comment-text { font-size: 14px; }
+.chat-quote {
+  display: block; width: 100%; margin-top: 4px; padding: 3px 8px; border: 0; border-left: 3px solid var(--accent); border-radius: 0 6px 6px 0;
+  background: var(--panel-2); color: var(--muted); font-size: 12px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chat-msg:hover .chat-quote, .chat-msg:focus-within .chat-quote { background: var(--panel); }
+.chat-quote b { margin-right: 6px; color: var(--text); }
+.chat-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.chat-chip { height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 12px; }
+.chat-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.chat-acts {
+  position: absolute; right: 6px; top: -10px; display: flex; background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: var(--shadow); opacity: 0; pointer-events: none; z-index: 1;
+}
+.chat-msg:hover .chat-acts, .chat-msg:focus-within .chat-acts { opacity: 1; pointer-events: auto; }
+.chat-msg:first-child .chat-acts { top: 0; }
+/* Ohne Hover stünden die Knöpfe sonst nie zur Verfügung */
+@media (hover: none) { .chat-acts { position: static; width: max-content; margin-top: 4px; opacity: 1; pointer-events: auto; box-shadow: none; } }
+.chat-end { position: relative; }
+.chat-to-end { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 2; box-shadow: var(--shadow); }
+.chat-mode { display: flex; align-items: center; gap: 6px; padding: 6px 8px 0 14px; border-top: 1px solid var(--border); font-size: 12px; }
+.chat-mode.hidden { display: none; }
+.chat-mode:not(.hidden) + .comment-input { border-top: 0; }
+.chat-mode-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-form textarea { min-width: 0; color: var(--text); font: inherit; font-size: 14px; }
+.chat-note { margin: 0; padding: 10px 16px; border-top: 1px solid var(--border); }
+.chat-react { flex-wrap: wrap; max-width: 180px; }
+
+/* Hand heben */
+#avatars .avatar.hand { position: relative; margin-right: 8px; box-shadow: 0 0 0 2px #f59f00; }
+.hand-badge {
+  position: absolute; right: -10px; bottom: -4px; padding: 0 4px; border-radius: 8px; background: #ffec99; color: #5c4300;
+  font-size: 10px; font-weight: 700; line-height: 16px; white-space: nowrap; pointer-events: none;
+}
+#audience-bar .hand-on { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+#hands-panel { position: fixed; top: 72px; left: 72px; z-index: 56; width: 240px; max-width: calc(100vw - 24px); padding: 8px 10px; }
+#hands-panel.hidden { display: none; }
+body:has(#sidepanel.left:not(.hidden)) #hands-panel { left: 404px; }
+body.presenting #hands-panel { top: 12px; left: 12px; z-index: 91; }
+.hands-head { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; }
+.hands-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 30vh; overflow-y: auto; }
+.hands-list li { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; }
+.hands-no { min-width: 16px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.hands-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) {
+  body #hands-panel, body:has(#sidepanel.left:not(.hidden)) #hands-panel { left: 12px; z-index: 71; }
+  .hands-list { max-height: 96px; }
+}

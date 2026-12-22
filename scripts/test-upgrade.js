@@ -115,6 +115,13 @@ const SEEDS = {
     await c.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, excerpt) VALUES (1, 'b1', 'access_request', 1, 'alt', 'Bitte um Bearbeitungsrecht')`);
     await c.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, excerpt) VALUES (1, 'b1', 'board_owner', 1, 'alt', 'Altes Board')`);
   },
+  19: async (c) => {
+    await c.query(`INSERT INTO board_chat (id, board_id, user_id, author, text, send_key) VALUES (1, 'b1', 1, 'alt', 'Hallo zusammen', 'k1')`);
+    await c.query(`INSERT INTO board_chat (id, board_id, user_id, author, text, mentions, reply_to) VALUES (2, 'b1', 1, 'alt', '@alt Hallo', '[{"id":"1","name":"alt"}]', 1)`);
+    await c.query(`INSERT INTO board_chat_reactions (message_id, emoji, user_id, name) VALUES (1, '👍', 1, 'alt')`);
+    await c.query(`INSERT INTO board_chat_reads (board_id, user_id, last_id) VALUES ('b1', 1, 2)`);
+    await c.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, element_id, excerpt) VALUES (1, 'b1', 'chat_mention', 1, 'alt', '2', '@alt Hallo')`);
+  },
 };
 
 async function structure(c, schema) {

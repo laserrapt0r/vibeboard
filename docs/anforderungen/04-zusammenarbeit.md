@@ -50,6 +50,7 @@
     - Auch Verschieben, Größe ändern und der offene Kartendialog erscheinen als „✎ Name …“ am Element; wer dieselbe Karte öffnet, sieht im Dialog, bei wem sie noch offen ist.
     - Die Hinweise sperren nichts, gelten nicht für anonyme Beiträge und verschwinden nach spätestens 12 Sekunden von selbst, wenn die Verbindung abreißt.
   - Geändert in 4.14.0: Im Long-Polling erkennt der Server selbst, dass eine Abfrage abgerissen ist: Weggegangene verschwinden nach rund 4 Sekunden, auch nach einem Absturz des Tabs. Nur wenn die Verbindung gerade zwischen zwei Abfragen lag, dauert es wie zuvor bis zu 75 Sekunden.
+  - Geändert in 4.21.0: Avatare von Personen mit gehobener Hand stehen vorn (REQ-COLLAB-NEU-A2).
 
 ### REQ-COLLAB-005 Folgen und Zusammenholen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -113,6 +114,7 @@
   - E-Mail: nur wenn in der Administration erlaubt, im eigenen Profil nicht abgeschaltet, ein Mailserver eingerichtet ist und die Person gerade nicht im Board ist; höchstens eine E-Mail je Person und Board in zehn Minuten.
   - Gäste erhalten keine Benachrichtigungen. Hinweise werden nach 90 Tagen gelöscht.
   - Geändert in 4.15.0: Wird ein Board mit einer Person geteilt, steht das immer in ihrer Glocke, auch ohne Mailserver und auch beim Einlösen einer Einladung nach der Registrierung.
+  - Geändert in 4.21.0: Auch Erwähnungen und Antworten im Board-Chat benachrichtigen (REQ-COLLAB-NEU-A1). Wer die Nachricht im Chat liest, hat den Hinweis damit gelesen; Löschen der Nachricht entfernt ihn.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -178,6 +180,7 @@
   - Sicherheit: [REQ-SEC-012](11-sicherheit.md).
   - Geändert in 4.3.1: Sind Webhooks abgeschaltet, sind die Menüpunkte für Person und Team deaktiviert.
   - Geändert in 4.17.0: Eigene Webhooks lassen sich auch für Prüfungen abonnieren.
+  - Geändert in 4.21.0: Erwähnungen und Antworten im Board-Chat gehen an dieselben Webhooks wie die in Kommentaren.
 
 ### REQ-COLLAB-018 Prüfungen
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -229,3 +232,31 @@
   - Ein Zellbezug, der per Klick oder Ziehen in eine Formel kommt, bleibt an seiner Stelle, auch wenn jemand gleichzeitig in derselben Zelle schreibt. Geändert in 4.14.0.
   - Zelländerungen, die unterwegs sind, während jemand die Tabellenstruktur ändert, landen an der neuen Stelle derselben Zeile und Spalte; Formeln passen sich an. Wurde die Zeile oder Spalte gelöscht, entfällt die Änderung. Das gilt für Tippen wie für Einfügen, Leeren und Formatieren. Geändert in 4.14.0.
   - Geprüft durch `npm run test:text` (Simulation mit der echten Logik) in der CI.
+
+### REQ-COLLAB-NEU-A1 Board-Chat
+- **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Absprachen, die das ganze Board betreffen, stehen dauerhaft neben dem Board statt in einem anderen Programm.
+- **Akzeptanzkriterien:**
+  - Ein Knopf in der Kopfzeile öffnet den Chat als Seitenpanel und zeigt die Zahl ungelesener Nachrichten, ab 100 „99+“. Gelesen ist eine Nachricht, wenn das Ende des Verlaufs wirklich zu sehen war. Der Lesestand gilt für die Person in allen Fenstern.
+  - Lesen darf, wer das Board ansehen darf, auch Gäste; schreiben und reagieren ab Kommentieren, auch die Gaststufe „Beiträge“. Der Server prüft das bei jeder Anfrage und bestimmt Name und Zuordnung selbst.
+  - Nachrichten lassen sich beantworten (mit Zitat und Sprung zur ursprünglichen Nachricht) und mit denselben Emojis wie Elemente versehen. Eigene lassen sich bearbeiten (mit Hinweis „bearbeitet“) und löschen; fremde löschen nur der Besitzer und Moderierende.
+  - Löschen entfernt Text, Name, Reaktionen und Benachrichtigungen, auch in Zitaten. Übrig bleibt der Hinweis „Nachricht gelöscht“.
+  - @Erwähnungen und Antworten benachrichtigen wie bei Kommentaren (REQ-COLLAB-010). Ein Klick auf den Hinweis oder die Adresse `/board/<id>#chat=<Nummer>` springt zur Nachricht und lädt dafür ältere nach.
+  - Neues erscheint über Stream und Long-Polling. Nach jedem Verbinden wird der neueste Teil des Verlaufs vollständig geladen, sodass keine Nachricht, Änderung oder Löschung fehlt. Scheitert das Senden, bleibt der Text im Feld; erneutes Senden ergibt keine doppelte Nachricht.
+  - Geladen werden zuerst 50 Nachrichten, ältere mit „Ältere laden“. Eine Nachricht hat höchstens 4000 Zeichen, je Person sind 40 Nachrichten und 120 Änderungen oder Reaktionen pro Minute möglich.
+  - Nachrichten sind reiner Text. Adressen mit `http://`, `https://` oder `www.` werden zu Links, die in einem neuen Tab öffnen.
+  - Der Chat gehört nicht zum Inhalt des Boards: Versionen, Kopien, Vorlagen und Exporte enthalten ihn nicht, das Wiederherstellen einer Version ändert ihn nicht. Im Papierkorb bleibt er erhalten, mit dem endgültigen Löschen des Boards verschwindet er.
+  - Wird ein Konto gelöscht oder läuft ein Gastzugang ab, bleiben Nachrichten mit Namen erhalten wie Kommentare; Reaktionen und Lesestand der Person werden gelöscht.
+  - Die Administration kann den Chat für die ganze Installation abschalten (REQ-ADMIN-010).
+  - Der Chat ist mit der Tastatur bedienbar: Enter sendet, Umschalt+Enter beginnt eine Zeile, Esc beendet zuerst Antwort oder Bearbeitung. Neue Nachrichten werden Bildschirmlesern gemeldet.
+
+### REQ-COLLAB-NEU-A2 Hand heben
+- **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Wer etwas sagen möchte, meldet sich, ohne die Runde zu unterbrechen.
+- **Akzeptanzkriterien:**
+  - Alle Teilnehmenden, auch Betrachter und Gäste, heben und senken ihre Hand über einen Knopf in der Kopfzeile. Wer einer Präsentation für alle folgt, findet ihn in der Leiste des Publikums.
+  - Avatare von Personen mit gehobener Hand stehen vorn und zeigen ✋ mit dem Platz in der Reihenfolge des Meldens. Reihenfolge und Namen kommen vom Server.
+  - Besitzer, Moderierende und wer gerade präsentiert sehen zusätzlich eine Liste der gehobenen Hände, auch während der Präsentation, und einen Hinweis, wenn sich jemand meldet.
+  - Besitzer und Moderierende können einzelne oder alle Hände senken; der Server prüft das. Die betroffene Person erfährt davon.
+  - Eine Hand gehört der Person und gilt in all ihren Fenstern. Sie entfällt beim Verlassen und beim Neuladen des Boards. Reißt nur die Verbindung ab, bleibt der Platz 30 Sekunden erhalten.
+  - Wer später dazukommt, sieht bereits gehobene Hände. Gespeichert wird nichts.

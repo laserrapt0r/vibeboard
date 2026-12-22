@@ -1041,7 +1041,7 @@ function openComment(id, isNew) {
 }
 
 // @Erwähnung: Vorschläge beim Tippen von „@“; Pfeiltasten wählen, Enter/Tab übernimmt
-function mentionInput(input, picked = new Map()) {
+export function mentionInput(input, picked = new Map()) {
   const list = h('div', { class: 'mention-list hidden', role: 'listbox' });
   let items = [], active = 0;
   const query = () => {
@@ -1066,6 +1066,8 @@ function mentionInput(input, picked = new Map()) {
     const q = query();
     if (q === null) return close();
     const people = await boardPeople();
+    // Inzwischen weitergetippt: Eine späte Antwort darf die Liste nicht wieder öffnen, sonst nähme sie das nächste Enter an sich
+    if (query() !== q) return;
     items = people.filter((p) => p.displayName.toLowerCase().includes(q)).slice(0, 6);
     if (!items.length) return close();
     active = Math.min(active, items.length - 1);
