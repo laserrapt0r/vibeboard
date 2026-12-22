@@ -7,7 +7,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ## [4.23.0] – 2026-12-22
 
 ### Hinzugefügt
-- **Einzelne Wörter formatieren:** In Notizen, Texten und Formen lassen sich markierte Wörter fett, kursiv, unterstrichen, durchgestrichen oder farbig setzen, über die Leiste oder mit Strg+B, Strg+I und Strg+U. Ohne Markierung gilt die Formatierung wie bisher für den ganzen Text. Geräte, die nur per Finger bedient werden, zeigen formatierte Wörter an und behalten sie beim Schreiben.
+- **Einzelne Wörter formatieren:** In Notizen, Texten und Formen lassen sich markierte Wörter fett, kursiv, unterstrichen, durchgestrichen oder farbig setzen, über die Leiste oder mit Strg+B, Strg+I und Strg+U. Ist nichts oder der ganze Text markiert, gilt die Formatierung wie bisher für das ganze Element. Geräte, die nur per Finger bedient werden, zeigen formatierte Wörter an und behalten sie beim Schreiben.
 - **Textmarker:** Hintergrundfarbe für einzelne Wörter oder den ganzen Text.
 
 ### Geändert

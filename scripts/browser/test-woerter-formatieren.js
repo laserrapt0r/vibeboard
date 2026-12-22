@@ -158,13 +158,14 @@ const ev = (p, fn, ...a) => p.evaluate(fn, ...a);
 
   // ---------- Rückgängig im Feld ----------
   const now = await get(A, 'n1');
-  await key(A, 'a', 'Control');
+  await mark(A, 0, 12);
   await key(A, 'i', 'Control');
-  ok((await runs(A, 'n1')).every((r) => r.i), 'Alles markiert: kursiv an jeder Stelle', await runs(A, 'n1'));
+  const slanted = await runs(A, 'n1');
+  ok(slanted[0].s === 0 && slanted[0].i && slanted.some((r) => r.b && r.i) && slanted.some((r) => r.b && !r.i), 'Überlappende Formatierung: kursiv nur im markierten Teil', slanted);
   await key(A, 'z', 'Control');
   ok(same(await runs(A, 'n1'), now.runs) && (await get(A, 'n1')).text === now.text, 'Strg+Z nimmt nur die letzte Formatierung zurück', await get(A, 'n1'));
   await key(A, 'y', 'Control');
-  ok((await runs(A, 'n1')).every((r) => r.i), 'Strg+Y stellt sie wieder her');
+  ok(same(await runs(A, 'n1'), slanted), 'Strg+Y stellt sie wieder her', await runs(A, 'n1'));
   await key(A, 'z', 'Control');
   await stop(A);
   await wait(400);
@@ -209,6 +210,30 @@ const ev = (p, fn, ...a) => p.evaluate(fn, ...a);
   n = await get(A, 'n2');
   ok(!n.bold && n.runs.every((r) => r.b === undefined), 'Fett für das ganze Element gilt auch für einzeln formatierte Wörter', n);
   ok(await until(async () => same(await runs(B, 'n2'), n.runs)), 'und beide sehen dasselbe', [await runs(B, 'n2'), n.runs]);
+
+  // ---------- Ganzer Text markiert ----------
+  await mk(A, 'sticky', 'n6', { text: 'ganz normal', fontSize: 20, x: 600 });
+  await ev(A, async () => (await import('/js/core.js')).startEdit('n6'));
+  await key(A, 'b', 'Control');
+  n = await get(A, 'n6');
+  ok(n.bold === true && !n.runs && (await field(A)).id === 'editor', 'Gleich nach dem Öffnen gilt Strg+B dem ganzen Element, das Feld bleibt das gewöhnliche', n);
+  await stop(A);
+
+  // ---------- Ohne Editor formatieren, während jemand tippt ----------
+  await mk(A, 'sticky', 'n7', { text: 'Hallo Welt', fontSize: 20, x: 600, y: 300, runs: [{ s: 6, e: 10, c: '#e03131' }] });
+  await until(() => get(B, 'n7'));
+  await edit(B, 'n7');
+  await mark(B, 0, 0);
+  await wait(300);
+  await Promise.all([
+    B.keyboard.type('Oh, '),
+    ev(A, async () => { const c = await import('/js/core.js'); c.setSelection(['n7']); c.markWhole('#ffec99'); }),
+  ]);
+  const red = (e) => (e.runs || []).filter((r) => r.c).map((r) => e.text.slice(r.s, r.e)).join('|');
+  ok(await until(async () => { const [x, y] = [await get(A, 'n7'), await get(B, 'n7')]; return x.text === 'Oh, Hallo Welt' && same(x.runs, y.runs) && red(x) === 'Welt'; }), 'Textmarker von außen und Tippen gleichzeitig: Rot bleibt auf „Welt“, beide sehen dasselbe', [await get(A, 'n7'), await get(B, 'n7')]);
+  await stop(B);
+  await ev(A, async () => (await import('/js/core.js')).undo());
+  ok(await until(async () => { const y = await get(B, 'n7'); return red(y) === 'Welt' && !y.runs.some((r) => r.h); }), 'Rückgängig entfernt nur den Textmarker', await get(B, 'n7'));
 
   // ---------- Zwei Personen im selben Text ----------
   await mk(A, 'sticky', 'n3', { text: 'eins zwei drei', fontSize: 20, y: 300 });

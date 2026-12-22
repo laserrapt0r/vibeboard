@@ -56,6 +56,51 @@ function random(seed) {
   }
   console.log(`Umbruch: ${n} Texte, mit und ohne Bereiche gleich`);
 
+  // Listen umnummerieren: Schritte führen genau zum neuen Text, und Formatierung bleibt an ihren Wörtern
+  const { lineSteps, EditHistory } = await import('../public/js/rich-field.js');
+  const O = globalThis.TextOps, R = globalThis.TextRuns;
+  for (let seed = 1; seed <= 20000; seed++) {
+    const r = random(seed * 104729);
+    const list = (k) => Array.from({ length: k }, () => ['1. eins', '2. zwei', '3. ', '  ◦ drei', '• eins', 'frei', '', '10. zwei'][r(8)]);
+    const a = list(1 + r(6)), b = list(1 + r(6));
+    assert.strictEqual(O.apply(a.join('\n'), lineSteps(a, b)), b.join('\n'), JSON.stringify({ a, b }));
+  }
+  const old = '1. eins\n2. zwei fett\n3. drei', bold = [{ s: 16, e: 20, b: true }];
+  const steps = lineSteps(old.split('\n'), ['1. eins', '2. ', '3. zwei fett', '4. drei']);
+  assert.deepStrictEqual(R.map(bold, steps, old), [{ s: 20, e: 24, b: true }]);
+
+  // Rückgängig: Nach allen Schritten bleibt genau das Fremde, auch wenn es davor und dahinter steht
+  for (let seed = 1; seed <= 20000; seed++) {
+    const r = random(seed * 15485863);
+    let cur = { text: 'aaa bbb ccc', runs: [] };
+    const hist = new EditHistory(cur);
+    let theirs = '';
+    const n = 3 + r(6);
+    for (let i = 0; i < n; i++) {
+      if (r(3) === 0) {
+        const ops = [{ p: r(cur.text.length + 1), i: '#' }];
+        theirs += '#';
+        cur = R.advance(cur, { ops, fmt: [] });
+        hist.others(ops, cur);
+      } else {
+        const p = r(cur.text.length), set = [{ b: true }, { i: true }, { c: '#ff0000' }][r(3)];
+        const step = r(2) ? { ops: [{ p, i: 'X' }], fmt: [] } : { ops: [], fmt: [{ p, n: 1 + r(4), set }] };
+        cur = R.advance(cur, step);
+        hist.note(cur, r(2) ? 'type' : 'format', i * 500);
+      }
+    }
+    const full = cur;
+    let count = 0;
+    for (let s = hist.take(-1, cur); s; s = hist.take(-1, cur), count++) cur = R.advance(cur, s);
+    assert.strictEqual(cur.text.replace(/#/g, ''), 'aaa bbb ccc', `Rückgängig unvollständig (${seed})`);
+    assert.strictEqual(cur.text.replace(/[^#]/g, ''), theirs, `Fremdes verloren (${seed})`);
+    // Fremdes direkt hinter einem formatierten Wort hat dessen Aussehen übernommen und behält es; Eigenes ist überall zurückgenommen
+    for (const x of cur.runs) assert(/^#+$/.test(cur.text.slice(x.s, x.e)), `Formatierung bleibt übrig (${seed}): ${JSON.stringify(cur)}`);
+    for (; count > 0; count--) cur = R.advance(cur, hist.take(1, cur) || { ops: [], fmt: [] });
+    assert.strictEqual(cur.text, full.text, `Wiederholen weicht ab (${seed})`);
+  }
+  console.log('Listen und Rückgängig: bestanden');
+
   const box = { x: 0, y: 0, w: 300, h: 100 };
   const el = { type: 'sticky', text: 'Bitte <bald> prüfen', fontSize: 20, underline: true, runs: [{ s: 6, e: 12, b: true, u: false, h: '#ffec99' }, { s: 13, e: 19, l: 'https://example.org/?a=1&b="2"', c: '#1971c2' }] };
   const svg = textSvg(box, textLayout(safeEl(el), box), { align: 'left', underline: el.underline });

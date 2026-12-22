@@ -310,7 +310,7 @@
 - **Beschreibung:** In Notizen, Texten und Formen lassen sich einzelne Wörter anders formatieren als der übrige Text.
 - **Akzeptanzkriterien:**
   - Sind beim Schreiben Wörter markiert, wirken Fett, Kursiv, Unterstrichen, Durchgestrichen, Textfarbe und Textmarker nur auf sie,
-    in der Leiste und mit Strg+B, Strg+I und Strg+U. Ohne Markierung gelten sie für den ganzen Text.
+    in der Leiste und mit Strg+B, Strg+I und Strg+U. Ist nichts oder der ganze Text markiert, gelten sie für das ganze Element.
   - Ein Wort lässt sich auch in fettem Text normal setzen. Wird danach das ganze Element formatiert, gilt das auch für dieses Wort.
   - Beim Schreiben in einem formatierten Wort und direkt dahinter läuft die Formatierung weiter, direkt davor nicht. Wird ein Wort
     ersetzt, auch über Suchen und Ersetzen, behält der neue Text das Aussehen des ersten ersetzten Zeichens.

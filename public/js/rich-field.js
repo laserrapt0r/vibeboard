@@ -3,7 +3,7 @@
 // Maßgeblich ist immer der eigene Stand aus Text und Bereichen (text-runs.js), nie das HTML des Feldes: Eingaben werden abgefangen und
 // selbst ausgeführt. Nur während einer Silbenkomposition schreibt der Browser hinein; danach wird der Text gelesen und neu gezeichnet.
 // Fremdes HTML gelangt so nicht in die Seite, auch nicht über Einfügen oder Hineinziehen.
-import { contrastText } from './util.js';
+import { contrastText, listItem } from './util.js';
 
 const TextRuns = globalThis.TextRuns;
 
@@ -165,6 +165,8 @@ export function setupRichField(field) {
     if (kind === 'insertLineBreak' || kind === 'insertParagraph') insert = '\n';
     else if (kind.startsWith('insert')) insert = clean(e.data ?? e.dataTransfer?.getData('text/plain'));
     else if (!kind.startsWith('delete')) return; // Formatbefehle des Browsers: Das Programm hat eigene
+    // Bild in der Zwischenablage und Ähnliches: ohne Text bleibt das Markierte stehen
+    if (kind.startsWith('insert') && !insert) return;
     if (kind.startsWith('delete') || kind === 'insertReplacementText' || kind === 'insertFromDrop') {
       const t = target(e);
       if (t && (a === b || kind === 'insertReplacementText' || kind === 'insertFromDrop')) [a, b] = t;
@@ -215,44 +217,101 @@ export function setupRichField(field) {
   field.addEventListener('dragstart', (e) => e.preventDefault());
 }
 
+/* ---------------- Listen ---------------- */
+
+/**
+ * Schritte von alten zu neuen Listenzeilen, Zeile für Zeile. Ein einziger Unterschied reichte beim Umnummerieren über alle Punkte
+ * hinweg, und die Formatierung dazwischen ginge verloren. Gleiche Punkte erkennt man am Text ohne Zeichen und Nummer.
+ */
+export function lineSteps(old, next) {
+  const { diff } = globalThis.TextOps;
+  const body = (l) => listItem(l)?.text ?? l;
+  const room = Math.min(old.length, next.length);
+  let top = 0, tail = 0;
+  while (top < room && body(old[top]) === body(next[top])) top++;
+  while (tail < room - top && body(old[old.length - 1 - tail]) === body(next[next.length - 1 - tail])) tail++;
+  const starts = [];
+  old.reduce((p, l) => (starts.push(p), p + l.length + 1), 0);
+  const ops = [];
+  const put = (p, from, to) => ops.push(...diff(from, to).map((o) => ({ ...o, p: o.p + p })));
+  // Von hinten nach vorn: So gelten die Stellen des alten Textes
+  for (let i = 1; i <= tail; i++) put(starts[old.length - i], old[old.length - i], next[next.length - i]);
+  const was = old.slice(top, old.length - tail), now = next.slice(top, next.length - tail);
+  if (was.length && now.length) {
+    // Geteilte oder verbundene Zeile: gemeinsam vergleichen
+    put(starts[top], was.join('\n'), now.join('\n'));
+  } else if (was.length || now.length) {
+    const lines = (was.length ? was : now).join('\n');
+    // Ganze Zeilen samt Umbruch: dahinter, in der letzten Zeile davor
+    const end = top === old.length - was.length;
+    const p = end && top > 0 ? starts[top - 1] + old[top - 1].length : starts[top] ?? 0;
+    const text = end && top > 0 ? `\n${lines}` : end ? lines : `${lines}\n`;
+    ops.push(was.length ? { p, d: text.length } : { p, i: text });
+  }
+  for (let i = top - 1; i >= 0; i--) put(starts[i], old[i], next[i]);
+  return ops;
+}
+
 /* ---------------- Rückgängig im Feld ---------------- */
 
-// Der Verlauf des Browsers übersteht das Neuzeichnen nicht. Jeder Schritt merkt sich den Stand davor und danach; zurückgenommen wird
-// nur der eigene Unterschied, was andere inzwischen geschrieben oder formatiert haben, bleibt (TextRuns.revert).
+// Der Verlauf des Browsers übersteht das Neuzeichnen nicht. Jeder Eintrag enthält die Schritte { ops, fmt }, die eine eigene Änderung
+// zurücknehmen. Schreiben andere dazwischen, werden sie umgerechnet: So nimmt Rückgängig nur Eigenes zurück.
 const JOIN_MS = 800;
 const MAX_STEPS = 200;
 
 export class EditHistory {
   constructor(state) {
-    Object.assign(this, { past: [], future: [], last: state, at: 0, kind: '' });
+    Object.assign(this, { past: [], future: [], last: state, at: 0, kind: '', edge: null });
   }
 
-  /** Eigene Änderung ist geschehen. kind: Gleiche Art kurz hintereinander zählt als ein Schritt. */
+  /** Eigene Änderung ist geschehen. Was kurz hintereinander an derselben Stelle getippt oder gelöscht wird, zählt als ein Schritt. */
   note(state, kind, now = Date.now()) {
-    const before = this.last;
+    const old = this.last;
     this.last = state;
-    if (before.text === state.text && TextRuns.equal(before.runs, state.runs)) return;
+    if (old.text === state.text && TextRuns.equal(old.runs, state.runs)) return;
     const top = this.past[this.past.length - 1];
-    if (top && kind === 'type' && this.kind === 'type' && now - this.at < JOIN_MS) top.after = state;
-    else this.past.push({ before, after: state });
+    const steps = globalThis.TextOps.diff(old.text, state.text);
+    // Nur Anschließendes: Zwei entfernte Stellen in einem Schritt hieße, beim Zurücknehmen auch alles dazwischen zu ersetzen
+    const next = steps.length > 0 && (steps[0].p === this.edge || steps[0].p + (steps[0].d || 0) === this.edge);
+    const joined = top?.before && next && kind === 'type' && this.kind === 'type' && now - this.at < JOIN_MS;
+    const last = steps[steps.length - 1];
+    this.edge = last ? last.p + (last.i?.length || 0) : null;
+    if (joined) this.past.pop();
+    const before = joined ? top.before : old;
+    this.past.push({ ...TextRuns.revert(state, before, state), before });
     if (this.past.length > MAX_STEPS) this.past.shift();
     this.future = [];
     this.at = now;
     this.kind = kind;
   }
 
-  /** Änderung anderer: gehört zu keinem eigenen Schritt */
-  others(state) {
+  /** Andere haben geschrieben oder formatiert: ops sind ihre Schritte, state der Stand danach */
+  others(ops, state) {
+    for (const list of [this.past, this.future]) {
+      let theirs = ops;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const [own, rest] = globalThis.TextOps.transform(list[i].ops, theirs);
+        list[i] = { ops: own, fmt: TextRuns.mapFmt(list[i].fmt, rest) };
+        theirs = rest;
+      }
+    }
     this.last = state;
     this.kind = '';
   }
 
   /** Schritte für Rückgängig (-1) oder Wiederholen (1); null, wenn es nichts gibt */
   take(dir, cur) {
-    const step = (dir < 0 ? this.past : this.future).pop();
-    if (!step) return null;
-    (dir < 0 ? this.future : this.past).push(step);
+    const [from, to] = dir < 0 ? [this.past, this.future] : [this.future, this.past];
     this.kind = '';
-    return dir < 0 ? TextRuns.revert(step.after, step.before, cur) : TextRuns.revert(step.before, step.after, cur);
+    while (from.length) {
+      const { ops, fmt } = from.pop();
+      const next = TextRuns.advance(cur, { ops, fmt });
+      // Was andere inzwischen gelöscht haben, lässt nichts mehr übrig: gleich zum nächsten Schritt
+      if (next.text === cur.text && TextRuns.equal(next.runs, cur.runs)) continue;
+      to.push(TextRuns.revert(next, cur, next));
+      this.last = next;
+      return { ops, fmt };
+    }
+    return null;
   }
 }

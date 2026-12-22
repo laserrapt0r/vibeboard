@@ -11,7 +11,7 @@ import { shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarku
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
 import { withRuns } from './text-sync.js';
-import { setupRichField, runSpans, EditHistory, RUN_TYPES } from './rich-field.js';
+import { setupRichField, runSpans, EditHistory, RUN_TYPES, lineSteps } from './rich-field.js';
 
 const boardId = location.pathname.split('/').filter(Boolean).pop();
 
@@ -758,7 +758,11 @@ function applySnapshot(map, opposite = new Map()) {
     }
     if (el) {
       if (cur && other) {
-        setEl(withOwnChanges(el, other, cur));
+        const next = withOwnChanges(el, other, cur);
+        if (next.text === cur.text && !TextRuns.equal(next.runs, cur.runs)) {
+          setEl(withRuns({ ...next }, 'text', cur.runs || []));
+          formatClosed(getEl(id), (runs, length) => TextRuns.diff(runs, next.runs || [], length));
+        } else setEl(next);
         continue;
       }
       // Privat-Kennzeichen bestimmt der Server – den aktuellen Stand behalten statt den aus der Historie
@@ -1747,12 +1751,15 @@ function editorGeometry(el, ed = app.editing, text = editor.value) {
   return { box, lay, align, valign, color, z };
 }
 
+// Im formatierbaren Feld tragen die Abschnitte ihre Linien selbst: Eine Linie am Behälter ließe sich im Wort nicht aufheben
+const fieldStyle = (el) => ({ ...editorStyle(el), ...(editor === richEditor ? { textDecoration: 'none' } : {}) });
+
 export function layoutEditor() {
   const ed = app.editing;
   if (!ed) return;
   const el = getEl(ed.id);
   if (!el || !cellValid(el, ed.cell)) return abortEdit();
-  Object.assign(editor.style, editorStyle(el));
+  Object.assign(editor.style, fieldStyle(el));
   if (editor === richEditor && !ed.composing) showRich(ed, el);
 }
 
@@ -1931,6 +1938,10 @@ function showRich(ed, el) {
   richEditor.show(ed.session.value, ed.session.runs, { bold: !!el.bold, italic: !!el.italic, underline: !!el.underline, strike: !!el.strike });
 }
 
+// Nur ein Teil des Textes ist markiert. Ist es der ganze (auch gleich nach dem Öffnen), gilt Formatieren dem Element: So zeigt die Leiste
+// es auch ohne Editor richtig an, und „Format übertragen“ nimmt es mit.
+const partMarked = (ed) => editor.selectionStart !== editor.selectionEnd && editor.selectionEnd - editor.selectionStart < ed.session.value.length;
+
 // Auf das formatierbare Feld wechseln, Markierung und Fokus gehen mit
 function useRich() {
   const open = editor === plainEditor && wordsOpen();
@@ -1945,7 +1956,7 @@ function useRich() {
   editor = richEditor;
   showRich(ed, el);
   richEditor.setAttribute('aria-label', T('Text'));
-  Object.assign(richEditor.style, editorStyle(el), { display: 'block' });
+  Object.assign(richEditor.style, fieldStyle(el), { display: 'block' });
   richEditor.setSelectionRange(selectionStart, selectionEnd);
   if (focused) richEditor.focus({ preventScroll: true });
   plainEditor.style.display = 'none';
@@ -1959,7 +1970,6 @@ function stepHistory(dir) {
   ed.dirty = true;
   if (step.ops.length) ed.session.push(step.ops);
   if (step.fmt.length) ed.session.format(step.fmt);
-  ed.history.last = stateOf(ed);
   const last = step.ops[step.ops.length - 1];
   const caret = last ? last.p + (last.i?.length || 0) : selectionEnd;
   const el = getEl(ed.id);
@@ -1974,10 +1984,10 @@ richEditor.addEventListener('history', (e) => stepHistory(e.detail));
 
 const RUN_KEYS = { bold: 'b', italic: 'i', underline: 'u', strike: 'x', textColor: 'c', color: 'c' };
 
-/** Aussehen der markierten Wörter ({ bold, italic, underline, strike, color, mark }) oder null, wenn keine markiert sind. */
+/** Aussehen der markierten Wörter ({ bold, italic, underline, strike, color, mark }) oder null, wenn keine einzelnen markiert sind. */
 export function wordStyle() {
   const open = wordsOpen();
-  if (!open || editor.selectionStart === editor.selectionEnd) return null;
+  if (!open || !partMarked(open.ed)) return null;
   const { ed, el } = open;
   const list = TextRuns.slices(ed.session.runs, editor.selectionStart, editor.selectionEnd);
   const all = (k, own) => list.every((r) => r[k] ?? !!own);
@@ -1988,10 +1998,10 @@ export function wordStyle() {
   };
 }
 
-/** Markierte Wörter formatieren; set mit den Angaben aus text-runs.js. Liefert false, wenn nichts markiert ist. */
+/** Markierte Wörter formatieren; set mit den Angaben aus text-runs.js. Liefert false, wenn keine einzelnen markiert sind. */
 export function formatWords(set) {
   const open = wordsOpen();
-  if (!open || editor.selectionStart === editor.selectionEnd || open.el.locked) return false;
+  if (!open || !partMarked(open.ed) || open.el.locked) return false;
   const { ed, el } = open;
   const own = { b: !!el.bold, i: !!el.italic, u: !!el.underline, x: !!el.strike };
   // Wie das ganze Element: keine eigene Angabe nötig. Bei Links ist „nicht unterstrichen“ dagegen eine Angabe.
@@ -2026,7 +2036,20 @@ function setRunsOf(el, set) {
     noteStep(ed, 'format');
     if (ed.session.runs.length) useRich();
     showEditedText(ed, el, ed.session.value);
-  } else setEl(autoHeight(withRuns({ ...el }, 'text', TextRuns.format(el.runs, fmt, text.length))));
+  } else formatClosed(el, () => fmt);
+}
+
+/**
+ * Formatierung ohne Editor ändern. Sie geht wie beim Schreiben als Schritte zum Server: Als ganzes Feld träfe sie falsche Wörter,
+ * sobald andere gleichzeitig tippen. make(runs, länge) liefert die Formatschritte für den eigenen Stand.
+ */
+function formatClosed(el, make) {
+  const target = { id: el.id, field: 'text', cell: null };
+  const session = app.sync.texts.open(target, String(el.text || ''), el.runs || []);
+  const fmt = make(session.runs, session.value.length);
+  if (fmt.length) session.format(fmt);
+  showEditedText({ ...target, session }, el, session.value);
+  app.sync.texts.close(session);
 }
 
 /** Das ganze Element formatieren: Dieselbe Angabe an einzelnen Wörtern entfällt, sonst bliebe es dort scheinbar wirkungslos. */
@@ -2065,7 +2088,7 @@ function onRemoteText(ops, before, runsBefore = []) {
   ed.plainRuns = TextRuns.map(ed.plainRuns, mine, ed.plain);
   ed.plain = TextOps.apply(ed.plain, mine);
   if (theirFmt.length) ed.plainRuns = TextRuns.format(ed.plainRuns, TextRuns.mapFmt(theirFmt, TextOps.diff(at, ed.plain)), ed.plain.length);
-  ed.history?.others(stateOf(ed));
+  ed.history?.others(ops, stateOf(ed));
   if (ed.composing) {
     ed.composing.held.push(...ops);
     return;
@@ -2148,6 +2171,18 @@ function replaceLines(a, b, lines, sel) {
   const at = ([row, col]) => a + lines.slice(0, row).reduce((n, l) => n + l.length + 1, 0) + Math.min(col, lines[row].length);
   editor.setSelectionRange(a, b);
   const before = editor.value;
+  const ed = app.editing;
+  if (before.slice(a, b) !== text && ed.session.runs.length && ed.session.value === before) {
+    const ops = lineSteps(before.slice(a, b).split('\n'), lines).map((o) => ({ ...o, p: o.p + a }));
+    ed.dirty = true;
+    ed.session.push(ops);
+    showEditedText(ed, getEl(ed.id), ed.session.value);
+    noteStep(ed, 'list');
+    app.emit('textmoved', { id: ed.id, field: ed.field, cell: ed.cell, ops });
+    layoutEditor();
+    writeEditor(ed.session.value, at(sel[0]), at(sel[1]));
+    return;
+  }
   if (before.slice(a, b) !== text) {
     if (editor === plainEditor) document.execCommand('insertText', false, text);
     // Fällt execCommand aus (ältere Browser; manche tun bei leerem Text nichts), geht es ohne Rückgängig im Textfeld.
@@ -2546,7 +2581,7 @@ export function revealFolded(id) {
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
 const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'blockedBy', 'action', 'priority'];
-const NEXT_DROP = ['id', 'text', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
+const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
 
 function freeSpotNextTo(el) {
   const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
@@ -3771,7 +3806,7 @@ export function addBoardColumn(name) {
   const around = framesAround(last);
   act(() => {
     setEl(copy(last));
-    setEl(copy(columnHead(last), { text: name }));
+    setEl(copy(columnHead(last), { text: name, runs: undefined }));
     const right = last.x + dx + last.w + COLUMN_MARGIN;
     for (const f of around) if (right > f.x + f.w) setEl({ ...f, w: right - f.x });
   });
