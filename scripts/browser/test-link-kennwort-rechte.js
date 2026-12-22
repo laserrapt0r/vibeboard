@@ -28,8 +28,7 @@ const clickText = (p, sel, text) => p.evaluate((sel, text) => {
   el.click();
 }, sel, text);
 // Board öffnen und warten, bis der Stand geladen ist
-// Erst am Ende der Ladeanzeige nach dem Stand fragen: Ein Import von core.js, bevor die neu geladene Seite selbst startet, würde
-// die Reihenfolge ihrer Module ändern. Die Kennwortseite (dash-page) hat keine Ladeanzeige.
+// Erst am Ende der Ladeanzeige nach dem Stand fragen, damit der Import nicht mit dem Neuladen zusammenfällt. Die Kennwortseite (dash-page) hat keine Ladeanzeige.
 const loaded = (p) => p.waitForFunction(() => document.readyState === 'complete' && !document.body.classList.contains('dash-page')
   && !document.getElementById('board-loader') && import('/js/core.js').then((m) => m.app.loaded === true), { timeout: 15000 });
 const openBoard = async (p, url) => {
@@ -120,6 +119,8 @@ const pages = [];
   await enter(C, 'falsch-falsch');
   await waitText(C, 'Das Kennwort ist falsch.');
   ok(true, 'Falsches Kennwort wird gemeldet');
+  await wait(100);
+  ok(await C.evaluate(() => !document.querySelector('.link-password-form button[type=submit]').disabled), 'Nach einem falschen Kennwort bleibt das Formular benutzbar');
   await enter(C, PW);
   await loaded(C);
   ok((await app(C, 'name')) === name && (await app(C, 'role')) === 'editor', 'Richtiges Kennwort öffnet das Board');

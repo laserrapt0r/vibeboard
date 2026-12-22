@@ -14,6 +14,9 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - **Bearbeitende verwalten Teilnehmende:** Schalter des Besitzers im Teilen-Dialog (Standard: aus). Besitz, Link-Freigabe, Gastlinks, Team und Löschen bleiben beim Besitzer.
 - **Kopieren und Exportieren einschränken:** je Board für alle mit Zugriff (Standard), nur Bearbeitende oder nur den Besitzer, auch für Lesezugriffe über die API. Das ist kein technischer Kopierschutz, weil der Browser die Inhalte zum Anzeigen erhält.
 
+### Behoben
+- **Gesperrte Knöpfe nach einem Fehler:** Schlug „Zugriff anfragen“, der Verbindungstest der Anmeldung oder der Import eines Formenpakets fehl, blieb der Knopf bis zum Neuladen der Seite gesperrt.
+
 ## [4.21.0] – 2026-12-22
 
 ### Hinzugefügt

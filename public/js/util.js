@@ -441,10 +441,11 @@ function guardAsync(el, fn) {
       e.preventDefault();
       return;
     }
-    const r = fn(e);
-    if (!r || typeof r.then !== 'function') return;
+    // Zustand vor dem Aufruf merken: Sperrt der Handler seinen Knopf selbst, bliebe er sonst nach einem Fehler für immer gesperrt
     const btns = el.tagName === 'FORM' ? [...el.querySelectorAll('button')] : [el];
     const prev = btns.map((b) => b.disabled);
+    const r = fn(e);
+    if (!r || typeof r.then !== 'function') return;
     el._busy = true;
     btns.forEach((b) => (b.disabled = true));
     r.finally(() => {
