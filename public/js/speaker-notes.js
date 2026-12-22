@@ -55,34 +55,76 @@ export async function editNotes(frameId) {
 
 /* ---------------- Vortragsfenster ---------------- */
 
-let win = null, slides = null, startedAt = 0, ticker = 0;
+const PAGE = '/speaker.html';
+let win = null, slides = null, startedAt = 0, ticker = 0, shown = '';
 export const presenterOpen = () => !!win && !win.closed;
 
 const two = (n) => String(n).padStart(2, '0');
+function onKey(e) {
+  // Auf einer Schaltfläche lösen Leertaste und Enter diese aus
+  if (e.target.closest?.('button') && [' ', 'Enter'].includes(e.key)) return;
+  // Bild auf und Bild ab senden auch Fernbedienungen; durch lange Notizen führen die Pfeile nach oben und unten
+  const d = ['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key) ? -1 : 0;
+  if (!d && e.key !== 'Escape') return;
+  e.preventDefault();
+  if (d) slides?.go(d);
+  else slides?.stop();
+}
+
+// Das Fenster lädt eine eigene leere Seite. Erst danach lässt es sich füllen, und nach einem Neuladen dort von vorn.
+function ready() {
+  try {
+    const doc = win.document;
+    if (win.location.pathname !== PAGE || doc.readyState === 'loading') return null;
+    if (!doc.documentElement.dataset.ready) {
+      doc.documentElement.dataset.ready = '1';
+      doc.documentElement.lang = document.documentElement.lang;
+      doc.documentElement.className = document.documentElement.className;
+      doc.addEventListener('keydown', onKey);
+      shown = '';
+    }
+    return doc;
+  } catch {
+    return null; // Fehlerseite des Browsers, etwa ohne Verbindung
+  }
+}
+
 function tick() {
-  if (!presenterOpen()) return closePresenter();
+  if (!presenterOpen()) {
+    // Von Hand geschlossen: Die Leiste der Präsentation richtet sich danach
+    const closed = slides?.closed;
+    closePresenter();
+    return closed?.();
+  }
+  render();
   const s = Math.floor((Date.now() - startedAt) / 1000);
-  const time = win.document.getElementById('sp-time');
+  const time = ready()?.getElementById('sp-time');
   if (time) time.textContent = `${s >= 3600 ? Math.floor(s / 3600) + ':' : ''}${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
 }
 
 function render() {
-  if (!presenterOpen() || !slides) return;
+  const doc = presenterOpen() && slides && ready();
+  if (!doc) return;
   const { list, i, go, stop } = slides;
   const title = (f) => (f ? getEl(f.id)?.title || f.title || T('Frame') : '');
   const text = notes.get(list[i].id)?.text;
   const next = list[i + 1];
-  win.document.title = T('Vortragsfenster') + ' – ' + app.name;
-  win.document.body.replaceChildren(h('main', { class: 'speaker-view' },
+  // Nur bei Änderungen neu aufbauen: Sonst sprängen lange Notizen immer wieder an den Anfang
+  const now = JSON.stringify([i, list.length, list[i].id, title(list[i]), text, title(next)]);
+  if (now === shown) return;
+  shown = now;
+  const focused = doc.activeElement?.id;
+  doc.title = T('Vortragsfenster') + ' – ' + app.name;
+  doc.body.replaceChildren(h('main', { class: 'speaker-view' },
     h('div', { class: 'speaker-head' }, h('span', {}, `${i + 1} / ${list.length}`), h('span', { id: 'sp-time', title: T('Zeit seit dem Öffnen dieses Fensters') })),
     h('h1', {}, title(list[i])),
     h('div', { class: 'speaker-notes-text', tabindex: '0' }, text || h('span', { class: 'muted' }, T('Zu dieser Folie gibt es keine Notizen.'))),
     h('p', { class: 'muted' }, next ? T`Als Nächstes: ${title(next)}` : T('Das ist die letzte Folie.')),
     h('div', { class: 'speaker-actions' },
-      h('button', { type: 'button', class: 'btn', disabled: i === 0, onclick: () => go(-1) }, h('span', { html: ICONS.chevLeft }), T('Zurück')),
-      h('button', { type: 'button', class: 'btn primary', disabled: !next, onclick: () => go(1) }, T('Weiter'), h('span', { html: ICONS.chevRight })),
+      h('button', { type: 'button', class: 'btn', id: 'sp-back', disabled: i === 0, onclick: () => go(-1) }, h('span', { html: ICONS.chevLeft }), T('Zurück')),
+      h('button', { type: 'button', class: 'btn primary', id: 'sp-next', disabled: !next, onclick: () => go(1) }, T('Weiter'), h('span', { html: ICONS.chevRight })),
       h('button', { type: 'button', class: 'btn', onclick: stop }, T('Präsentation beenden')))));
-  tick();
+  if (focused) doc.getElementById(focused)?.focus();
 }
 
 // Bei jeder neuen Folie; ohne offenes Fenster geschieht nichts
@@ -93,29 +135,12 @@ export function showNotes(state) {
 
 export function openPresenter(state) {
   if (presenterOpen()) return win.focus();
-  win = window.open('', '_blank', 'popup,width=760,height=620');
+  win = window.open(PAGE, '_blank', 'popup,width=760,height=620');
   if (!win) return toast(T('Der Browser hat das Fenster blockiert. Erlaube Pop-ups für diese Seite.'), 6000);
-  const doc = win.document;
-  doc.documentElement.lang = document.documentElement.lang;
-  doc.documentElement.className = document.documentElement.className;
-  for (const l of document.querySelectorAll('link[rel="stylesheet"]')) {
-    const link = doc.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = l.href;
-    doc.head.append(link);
-  }
-  doc.addEventListener('keydown', (e) => {
-    // Auf einer Schaltfläche lösen Leertaste und Enter diese aus
-    if (e.target.closest?.('button') && [' ', 'Enter'].includes(e.key)) return;
-    const d = ['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key) ? 1 : ['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key) ? -1 : 0;
-    if (!d && e.key !== 'Escape') return;
-    e.preventDefault();
-    if (d) slides?.go(d);
-    else slides?.stop();
-  });
   startedAt = Date.now();
+  shown = '';
   clearInterval(ticker);
-  ticker = setInterval(tick, 500);
+  ticker = setInterval(tick, 250);
   showNotes(state);
   load().then(render, (e) => toast(e.message));
 }

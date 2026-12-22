@@ -113,6 +113,7 @@ async function handlePage(req, res, url) {
     if (user.role !== 'admin') return redirect(res, '/');
     return serveFile(res, page('admin.html'), noStore);
   }
+  if (p === '/speaker.html') return serveFile(res, page('speaker.html')); // leeres Vortragsfenster, gefüllt vom Board
   if (p === '/offline.html') return serveFile(res, page('offline.html'));
   if (p.endsWith('.html')) return redirect(res, '/');
   // pdf.js (Vorschau von PDF-Anhängen) direkt aus dem npm-Paket

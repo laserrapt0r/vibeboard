@@ -161,6 +161,6 @@
 - **Akzeptanzkriterien:**
   - Unter „Zusammenarbeit → Teilen“ stehen: vorgeschlagene Rolle beim Einladen (Standard: bearbeiten), höchste Stufe für Link-Freigaben (Standard: bearbeiten, also keine Einschränkung; „Keine Link-Freigaben“ schaltet sie ab) und die Frist, nach der ungenutzte Link-Freigaben enden (Standard: 0 = nie, höchstens 3650 Tage).
   - Der Server lehnt höhere Stufen mit 403 `link_max` ab, auch für die Administration. Eine strengere Stufe senkt bestehende Freigaben sofort, nach einer Rückfrage; betroffene Verbindungen werden mit der neuen Rolle aufgebaut. Wird die Vorgabe später gelockert, bleiben sie gesenkt.
-  - Als Nutzung zählt jeder Aufruf durch eine Person, die ihr Recht nur über den Link hat, ebenso das Ändern der Freigabe. Gespeichert wird je Board nur der Zeitpunkt, auf etwa eine Stunde genau. Geprüft wird beim Ändern der Einstellung und stündlich.
+  - Als Nutzung zählen Aufrufe (auch über die öffentliche API) und offene Verbindungen von Personen, die ihr Recht nur über den Link haben, ebenso das Ändern der Freigabe. Vorschaubilder in der Übersicht zählen nicht. Gespeichert wird je Board nur der Zeitpunkt, auf etwa eine Stunde genau. Geprüft wird beim Ändern der Einstellung und stündlich.
   - Mitglieder, Teams und Gastlinks sind nicht betroffen. Ein gesetztes Kennwort bleibt für eine spätere Freigabe erhalten.
   - Gesenkte und beendete Freigaben stehen im Sicherheitsprotokoll.

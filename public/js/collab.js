@@ -778,8 +778,8 @@ function showSlide() {
     h('span', {}, `${present.i + 1} / ${present.list.length} · ${el.title || T('Frame')}`),
     h('button', { class: 'icon-btn', title: T('Weiter (→)'), html: ICONS.chevRight, disabled: present.i === present.list.length - 1, onclick: () => go(1) }),
     mayReadNotes() && f.id ? h('button', { class: 'icon-btn', id: 'btn-presenter', 'aria-label': T('Vortragsfenster mit Notizen öffnen'), title: T('Vortragsfenster mit Notizen öffnen'), html: ICONS.file, onclick: () => openPresenter(notesState()) }) : null,
-    // Das zweite Fenster beendet in manchen Browsern den Vollbildmodus
-    presenterOpen() && !document.fullscreenElement && document.documentElement.requestFullscreen ? h('button', { class: 'icon-btn', 'aria-label': T('Vollbild'), title: T('Vollbild'), html: ICONS.fit, onclick: () => document.documentElement.requestFullscreen().catch(() => {}) }) : null,
+    // Das Vortragsfenster beendet in manchen Browsern den Vollbildmodus
+    !document.fullscreenElement && document.documentElement.requestFullscreen ? h('button', { class: 'icon-btn', 'aria-label': T('Vollbild'), title: T('Vollbild'), html: ICONS.fit, onclick: () => document.documentElement.requestFullscreen().catch(() => {}) }) : null,
     h('button', { class: 'icon-btn', title: T('Beenden (Esc)'), html: ICONS.close, onclick: stopPresentation }),
   ]);
   pbar.classList.remove('hidden');
@@ -792,7 +792,7 @@ function showSlide() {
   }
 }
 
-const notesState = () => ({ list: present.list, i: present.i, go, stop: stopPresentation });
+const notesState = () => ({ list: present.list, i: present.i, go, stop: stopPresentation, closed: () => present && showSlide() });
 
 export const presenting = () => !!present;
 
@@ -1011,9 +1011,9 @@ window.addEventListener('wheel', (e) => audience?.following && e.ctrlKey && e.pr
 
 document.addEventListener('fullscreenchange', () => {
   if (!present) return;
-  // Mit Vortragsfenster läuft die Präsentation auch ohne Vollbild weiter, die Leiste bietet ihn wieder an
-  if (presenterOpen()) showSlide();
-  else if (!document.fullscreenElement) stopPresentation();
+  // Mit Vortragsfenster läuft die Präsentation auch ohne Vollbild weiter, die Leiste bietet es wieder an
+  if (document.fullscreenElement || presenterOpen()) showSlide();
+  else stopPresentation();
 });
 window.addEventListener('resize', () => {
   if (present) setTimeout(showSlide, 50);

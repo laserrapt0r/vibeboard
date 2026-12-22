@@ -1380,7 +1380,8 @@ async function coOwners(people) {
   check((await editor.call('POST', `${url}/members`, { email: 'commenter@example.org', role: 'viewer' })).status === 400 && (await roleOf(commenter)) === 'owner', 'Mitbesitzer: durch erneutes Einladen herabgestuft');
   await editor.call('PATCH', `${url}/members/${uid('owner')}`, { role: 'viewer' });
   await editor.call('DELETE', `${url}/members/${uid('owner')}`);
-  check((await roleOf(owner)) === 'owner', 'Mitbesitzer: Besitzer verändert');
+  await owner.json('PUT', `${url}/favorite`);
+  check((await editor.call('DELETE', `${url}/members/${uid('owner')}`)).status === 400 && (await owner.json('GET', url)).favorite === true && (await roleOf(owner)) === 'owner', 'Mitbesitzer: Besitzer verändert');
   // Adressen
   const seen = await editor.json('GET', `${url}/members`);
   check(seen.mainOwner === false && !JSON.stringify(seen).includes('@example.org'), 'Mitbesitzer: E-Mail-Adressen sichtbar');
@@ -1457,8 +1458,16 @@ async function sharePolicy(people) {
     check(await fresh(), 'Vorgaben: Nutzung über den Link nicht vermerkt');
     await set({ linkExpireDays: 8 });
     check((await stranger.call('GET', url)).status === 200, 'Vorgaben: genutzte Freigabe beendet');
+    // Durchgehend verbunden ist auch Nutzung
+    const open = await pollClient(stranger, url);
     await old();
     await set({ linkExpireDays: 7 });
+    check((await stranger.call('GET', url)).status === 200, 'Vorgaben: Freigabe endet trotz offener Verbindung');
+    await owner.json('PATCH', url, { linkAccess: 'private' });
+    await open.next();
+    await owner.json('PATCH', url, { linkAccess: 'view' });
+    await old();
+    await set({ linkExpireDays: 6 });
     check((await stranger.call('GET', url)).status === 403 && (await viewer.call('GET', url)).status === 200, 'Vorgaben: ungenutzte Freigabe nicht beendet');
     check(await auditEntry(admin, 'link_expired', (e) => (e.details?.boards || []).includes(id)), 'Vorgaben: Ablauf fehlt im Sicherheitsprotokoll');
   } finally {
@@ -1491,12 +1500,33 @@ async function slideNotes(people) {
   check((await put(owner, 'n1', 'alt', 0)).status === 409 && (await put(owner, 'n1', mark, 1)).status === 200 && (await put(editor, 'n1', 'alt', 1)).status === 409, 'Notizen: veralteter Stand überschreibt');
   check((await put(editor, 'n1', 'x'.repeat(5001), 2)).status === 400 && (await put(editor, 'n1', { a: 1 }, 2)).status === 400 && (await put(editor, 'n1', 'x', '2')).status === 400, 'Notizen: ungültige Angaben angenommen');
   // Sonst nirgends: Begrüßung, Verlauf, Suche
+  // Der verbergende Frame selbst, eine Sperre der Moderation und eine Version aus der Zeit vor dem Verbergen
+  check((await put(owner, 'n2', secret)).status === 200 && !(await editor.call('GET', `${url}/slide-notes`)).text.includes(secret) && (await put(editor, 'n2', 'x', 1)).status === 404, 'Notizen: verbergender Frame offen');
+  const { client } = await pollClient(owner, url);
+  const ops = (p, id, ...list) => p.json('POST', `${url}/ops`, { clientId: id, ops: list });
+  await ops(owner, client, { op: 'moderation', active: true, editLock: true });
+  check((await put(editor, 'n1', 'gesperrt', 2)).status === 403, 'Notizen: Sperre der Moderation gilt nicht');
+  await ops(owner, client, { op: 'moderation', active: false });
+  const n1 = { id: 'n1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Eins', z: 0 };
+  const { id: vid } = await owner.json('POST', `${url}/versions`, {});
+  await ops(owner, client, { op: 'upsert', el: { ...n1, concealed: true } });
+  const old = `/api/boards/${(await editor.json('POST', `${url}/versions/${vid}/copy`, {})).id}`;
+  check(!(await editor.call('GET', `${old}/slide-notes`)).text.includes(mark), 'Notizen: Kopie einer alten Version gibt verborgene Notizen heraus');
+  await editor.json('DELETE', old);
+  await ops(owner, client, { op: 'upsert', el: n1 });
+  // Verborgen gelöscht, dann mit derselben Kennung neu angelegt
+  await ops(owner, client, { op: 'delete', id: 'n3' });
+  await owner.json('POST', `${url}/versions`, {}); // speichert den Stand
+  const other = (await pollClient(editor, url)).client;
+  await ops(editor, other, { op: 'upsert', el: { id: 'n3', type: 'frame', x: 5000, y: 0, w: 100, h: 100, title: 'Neu', z: 1 } });
+  check((await editor.call('GET', url)).status === 200 && !(await editor.call('GET', `${url}/slide-notes`)).text.includes(secret) && (await put(editor, 'n3', 'x', 1)).status === 409, 'Notizen: wiederverwendete Kennung gibt alte Notiz heraus');
+  check((await owner.call('GET', `${url}/slide-notes`)).text.includes('"n3"'), 'Notizen: Gegenprobe, neuer Frame fehlt');
   for (const p of [viewer, editor]) {
     const texts = [JSON.stringify((await pollClient(p, url)).hello), (await p.call('GET', `${url}/activity`)).text, (await p.call('GET', url)).text, (await p.call('GET', '/api/boards')).text];
     check(!texts.join().includes(mark), `Notizen: stehen bei ${p.name} in anderen Antworten`);
   }
   // Kopie: Wer nur ansieht, bekommt sie auch so nicht; wer bearbeitet, nur die sichtbaren
-  for (const [p, want] of [[viewer, 0], [editor, 1], [owner, 2]]) {
+  for (const [p, want] of [[viewer, 0], [editor, 1], [owner, 3]]) {
     const copy = `/api/boards/${(await p.json('POST', `${url}/duplicate`, {})).id}`;
     const n = (await p.json('GET', `${copy}/slide-notes`)).notes.length;
     check(n === want, `Notizen: Kopie von ${p.name} enthält ${n} statt ${want}`);

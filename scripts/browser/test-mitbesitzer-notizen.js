@@ -140,7 +140,12 @@ const waitText = (p, text, timeout = 8000) => p.waitForFunction((t) => document.
   ok((await api(C, 'GET', `/api/boards/${id}/slide-notes`)).status === 403, 'Ansehen: Notizen nicht abrufbar');
   ok(!(await C.evaluate(() => document.documentElement.innerHTML.includes('ergänzt'))), 'Ansehen: Notizen stehen nicht auf der Seite');
   const closed = new Promise((r) => popup.once('close', () => r(true)));
-  await popup.keyboard.press('Escape');
+  // Neu geladen füllt sich das Fenster wieder, von Hand geschlossen läuft die Präsentation weiter
+  await popup.reload();
+  await popup.waitForFunction(() => document.body.innerText.includes('2 / 2'), { timeout: 5000 });
+  ok(true, 'Vortragsfenster nach dem Neuladen wieder gefüllt');
+  // Das Fenster schließt sich schon beim Drücken, das Loslassen der Taste kommt nicht mehr an
+  await popup.keyboard.press('Escape').catch(() => {});
   ok(await Promise.race([closed, wait(5000)]), 'Ende der Präsentation schließt das Fenster');
   ok(!(await A.evaluate(() => document.body.classList.contains('presenting'))), 'Präsentation beendet');
 
