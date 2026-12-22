@@ -195,6 +195,10 @@ Pasting multi-line text into the board automatically creates one note per line.
   internal network.
 - **Board chat:** Permanent messages per board in the side panel, with replies, reactions, @mentions and an unread counter. Everyone who may comment can write, including guests; can be switched off in the administration.
 - **Public API:** Scripts and other programs read and change boards and elements through `/api/v1` with personal access tokens. Off by default; guide: [docs/api.md](docs/api.md), description: [docs/openapi.yaml](docs/openapi.yaml).
+- **Favorites and board tags:** Star boards for yourself and find them in their own view; label boards with up to 8 tags and filter the overview by them.
+- **Archive boards:** Archived boards are read-only for everyone and leave the normal views; they can still be read, exported and copied, and the owner can bring them back at any time.
+- **Passwords for links:** Protect link sharing and guest links with an additional password; the administration can require one for new links. Changing it locks out everyone who came in through the link.
+- **Shared management:** Owners can let editors manage participants, and set who may copy and export a board's content (no technical copy protection, as the browser receives the content for display).
 
 ### Facilitation
 - **Facilitation rights:** Lock editing for participants, reserve timer/vote/estimation round/private mode for
@@ -697,6 +701,8 @@ All data is stored in your own PostgreSQL database:
 | `webhooks` | Chat integrations (address, format, events, last status) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board chat: messages, reactions, read position per person |
 | `api_tokens` | Personal access tokens for the API (only as a hash) with name, scope, expiry and last use |
+| `board_favorites` | Which boards a person has starred |
+| `link_unlocks` | Who has entered the password of a protected board link, and when |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
   to the webhooks set up by users.
