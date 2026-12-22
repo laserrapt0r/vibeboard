@@ -99,6 +99,7 @@
   - Geändert in 4.16.0: Bleibt der Titel einer neuen Karte leer, verschwindet sie ohne Eintrag im Verlauf. Sie bleibt, wenn jemand sie inzwischen geändert oder mit Linie, Kommentar oder Abhängigkeit genutzt hat.
   - Geändert in 4.16.0: Wer bei offener Schnelleingabe „Karte bearbeiten“ wählt, speichert den Titel aus dem Dialog wie Getipptes, Speichern beendet die Eingabe.
   - Geändert in 4.15.0: Beim Öffnen einer neuen Karte ist der Titel markiert. Bricht man sie unverändert ab (Esc, Abbrechen, Schließen), verschwindet sie ohne Eintrag im Verlauf. Das Statusfeld bietet die Spalten und vorhandenen Status an und gleicht die Schreibweise an eine vorhandene an; eine Änderung nimmt die Karte auf dem Board in die passende Spalte mit.
+  - Geändert in 4.28.0: Eine Karte hat bis zu drei Zuständige, siehe [REQ-PROJ-010](16-projektarbeit.md).
 
 ### REQ-ELEM-009 Tabellen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -125,6 +126,7 @@
     - Fügt jemand Zeilen oder Spalten ein oder löscht sie, während eine andere Person eine Zelle bearbeitet oder ausgewählt hat, wandern Bearbeitung und Auswahl mit der Zelle mit. Wurde die Zelle gelöscht, endet die Bearbeitung.
     - Rückgängig nimmt nur die eigenen Zelländerungen zurück, nicht die anderer Personen.
   - Geändert in 4.12.0: Strg+C, Strg+X und Strg+V gelten bei ausgewählten Zellen für diese Zellen. Andere Programme erhalten die sichtbaren Werte als Tabellentext; Tabellentext aus Excel lässt sich einfügen; ein einzelner Wert füllt eine größere Auswahl. Innerhalb von vibeboard bleiben Formeln erhalten, und ihre Bezüge wandern mit (mit $ festgehaltene bleiben). Ohne Zellauswahl gilt Kopieren weiter für die ganze Tabelle.
+  - Geändert in 4.28.0: Zellen lassen sich verbinden, siehe [REQ-ELEM-031](#req-elem-031-tabellenzellen-verbinden).
 
 ### REQ-ELEM-010 Mindmaps
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -388,3 +390,16 @@
   - Verbindungen und Knoten in der alten Astfarbe übernehmen die Farbe des neuen Asts; direkt am Hauptthema behält der Ast seine Farbe. Form, Größe und Text bleiben.
   - Auch ein Hauptthema lässt sich anhängen, es wird dann mit allen Ästen zum Unterast. Ein eingeklapptes Ziel klappt auf.
   - Gesperrte Knoten bleiben liegen. Alles ist ein Rückgängig-Schritt.
+
+### REQ-ELEM-031 Tabellenzellen verbinden
+- **Seit:** 4.28.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Überschriften über mehrere Spalten oder Zeilen, ohne dass Inhalte verloren gehen.
+- **Akzeptanzkriterien:**
+  - Sind mehrere Zellen ausgewählt, bietet das Menü der Tabelle „Zellen verbinden“. Der Bereich erscheint als eine Zelle mit dem Format der ersten; der Text aller Zellen steht untereinander darin. „Verbundene Zellen trennen“ macht daraus wieder einzelne Zellen.
+  - Enthält der Bereich eine Formel und weiteren Inhalt, oder wäre der Text zusammen zu lang, wird nicht verbunden; ein Hinweis nennt den Grund.
+  - Auswahl, Pfeiltasten, Tab, Enter, Doppelklick und Formelbezüge behandeln den Bereich als eine Zelle. Eine Auswahl, die ihn berührt, umfasst ihn ganz.
+  - Werden mitten im Bereich Zeilen oder Spalten eingefügt, wächst er; beim Löschen schrumpft er. Fällt dabei nur sein Anfang weg, bleiben Inhalt und Format erhalten.
+  - Formatierung entfernen, Format übertragen und das Rückgängigmachen einer Formatierung lösen die Verbindung nicht. Verbinden und Trennen lassen sich rückgängig machen.
+  - Verbinden zwei Personen gleichzeitig überlappende Bereiche, gilt für alle derselbe: der obere bzw. linke. Wer gerade in einer Zelle schreibt, die jemand anderes verbindet, erfährt es, und die Bearbeitung endet.
+  - Eingefügter Text landet nicht unsichtbar in verdeckten Zellen; passt etwas nicht, sagt es ein Hinweis.
+  - Bild-, PDF- und PowerPoint-Export zeigen verbundene Zellen, der PowerPoint-Import übernimmt sie. CSV und Klartext enthalten den Inhalt an der ersten Zelle.

@@ -1510,6 +1510,9 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 }
 
 /* Karten: Abhängigkeiten, Kanban-Kopf, Zeitleiste */
+.avatar-row { display: inline-flex; flex: none; }
+.avatar-row .avatar + .avatar { margin-left: -6px; }
+.assignee-chips .blocker { overflow-wrap: anywhere; }
 .blocker-field { display: flex; flex-direction: column; gap: 6px; }
 .blocker-list { display: flex; flex-wrap: wrap; gap: 4px; }
 .blocker-list:empty { display: none; }

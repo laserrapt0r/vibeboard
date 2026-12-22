@@ -1,0 +1,102 @@
+'use strict';
+// Verbundene Tabellenzellen (public/js/table-ops.js): zufällige Folgen von Einfügen, Löschen und Verbinden gegen ein einfaches Modell.
+// Aufruf: npm run test:table
+const Ops = require('../public/js/table-ops.js');
+const { sanitizeElement } = require('../lib/sanitize');
+
+let failed = 0;
+const check = (ok, msg) => {
+  if (ok) return;
+  failed++;
+  if (failed <= 10) console.error('✗ ' + msg);
+};
+const eq = (a, b, msg) => check(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)} statt ${JSON.stringify(b)}`);
+
+function random(seed) {
+  let s = seed * 7919;
+  return (n) => {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    return Math.floor((s / 0x7fffffff) * n) % n;
+  };
+}
+const table = (rows, cols, text = (r, c) => `${r}/${c}`) => ({
+  id: 't', type: 'table', x: 0, y: 0, w: cols * 100, h: rows * 40, rows, cols, cells: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => text(r, c))),
+});
+const merge = (t, [r0, c0, r1, c1]) => Ops.applyPatch(t, { styles: [[r0, c0, Ops.withSpan(t.styles?.[r0]?.[c0], r1 - r0 + 1, c1 - c0 + 1)]] });
+
+/* ---------------- Einzelfälle ---------------- */
+
+const base = merge(table(5, 5), [1, 1, 3, 2]);
+eq(Ops.merges(base), [[1, 1, 3, 2]], 'Bereich');
+eq(Ops.rectOf(Ops.merges(base), 2, 2), [1, 1, 3, 2], 'verdeckte Zelle');
+eq(Ops.rectOf(Ops.merges(base), 0, 0), [0, 0, 0, 0], 'einzelne Zelle');
+eq(Ops.cover([[1, 1, 3, 2], [3, 3, 4, 4]], [0, 2, 3, 3]), [0, 1, 4, 4], 'Auswahl wächst über mehrere Bereiche');
+const after = (s) => Ops.applyStruct(base, s);
+eq(Ops.merges(after({ action: 'insertRows', at: 2, count: 2 })), [[1, 1, 5, 2]], 'Einfügen mitten im Bereich');
+eq(Ops.merges(after({ action: 'insertRows', at: 1, count: 1 })), [[2, 1, 4, 2]], 'Einfügen davor');
+eq(Ops.merges(after({ action: 'insertRows', at: 4, count: 1 })), [[1, 1, 3, 2]], 'Einfügen dahinter');
+eq(Ops.merges(after({ action: 'insertCols', at: 2, count: 1 })), [[1, 1, 3, 3]], 'Spalte mitten im Bereich');
+eq(Ops.merges(after({ action: 'deleteRows', at: 2, count: 1 })), [[1, 1, 2, 2]], 'Löschen mitten im Bereich');
+eq(Ops.merges(after({ action: 'deleteRows', at: 1, count: 3 })), [], 'ganzer Bereich gelöscht');
+const cut = after({ action: 'deleteRows', at: 0, count: 2 });
+eq(Ops.merges(cut), [[0, 1, 1, 2]], 'Anfang gelöscht');
+eq(cut.cells[0][1], '1/1', 'Inhalt überlebt das Löschen des Anfangs');
+eq(Ops.merges(after({ action: 'deleteCols', at: 1, count: 1 })), [[1, 1, 3, 1]], 'erste Spalte gelöscht');
+eq(after({ action: 'deleteCols', at: 1, count: 1 }).cells[1][1], '1/1', 'Inhalt überlebt das Löschen der ersten Spalte');
+// Überlappung: der obere gilt, über den Rand hinaus wird gekürzt
+eq(Ops.merges(merge(base, [2, 2, 4, 4])), [[1, 1, 3, 2]], 'überlappende Bereiche');
+eq(Ops.merges({ ...table(2, 2), styles: [[{ rs: 9, cs: 9 }]] }), [[0, 0, 1, 1]], 'über den Rand');
+eq(Ops.merges({ ...table(2, 2), styles: 'x' }), [], 'kaputte Angabe');
+eq(Ops.withSpan({ b: true, rs: 2 }, 1, 1), { b: true }, 'trennen behält das Format');
+eq(Ops.withSpan({ rs: 2 }, 1, 1), null, 'trennen ohne Format');
+// Der Server lässt nur ganze Zahlen über 1 durch
+const clean = sanitizeElement({ ...table(3, 3), styles: [[{ rs: 2, cs: 999, b: true }, { rs: '2' }, { cs: 1.5 }], [{ rs: -1 }, { cs: 1 }]] });
+eq(clean.styles[0][0], { b: true, rs: 2, cs: 50 }, 'Prüfung auf dem Server');
+check(!clean.styles[0][1] && !clean.styles[0][2] && !clean.styles[1][0] && !clean.styles[1][1], 'Prüfung auf dem Server: ungültige Spannweiten');
+
+/* ---------------- Zufällige Folgen ---------------- */
+
+const RUNS = Number(process.env.TABLE_RUNS) || 20000;
+for (let seed = 1; seed <= RUNS; seed++) {
+  const rnd = random(seed);
+  let t = table(3 + rnd(5), 3 + rnd(5));
+  // Modell: Jede Zeile und Spalte hat eine Kennung, ein Bereich ist die Menge seiner Kennungen
+  let next = 100;
+  const rows = Array.from({ length: t.rows }, (_, i) => i), cols = Array.from({ length: t.cols }, (_, i) => i);
+  let areas = [];
+  for (let step = 0; step < 8; step++) {
+    const kind = rnd(3);
+    if (kind === 0) {
+      const r0 = rnd(t.rows), c0 = rnd(t.cols), rect = [r0, c0, Math.min(t.rows - 1, r0 + rnd(3)), Math.min(t.cols - 1, c0 + rnd(3))];
+      if ((rect[0] === rect[2] && rect[1] === rect[3]) || Ops.merges(t).some((m) => m[0] <= rect[2] && rect[0] <= m[2] && m[1] <= rect[3] && rect[1] <= m[3])) continue;
+      // Auf eine Zelle geschrumpfte Bereiche sind keine mehr: Ein neuer darf sie überdecken
+      const idsR = new Set(rows.slice(rect[0], rect[2] + 1)), idsC = new Set(cols.slice(rect[1], rect[3] + 1));
+      areas = areas.filter((a) => !(a.rows.size === 1 && a.cols.size === 1 && idsR.has([...a.rows][0]) && idsC.has([...a.cols][0])));
+      t = merge(t, rect);
+      areas.push({ rows: new Set(rows.slice(rect[0], rect[2] + 1)), cols: new Set(cols.slice(rect[1], rect[3] + 1)), text: t.cells[rect[0]][rect[1]] });
+      continue;
+    }
+    const byRow = rnd(2) === 0, list = byRow ? rows : cols, axis = byRow ? 'rows' : 'cols', count = 1 + rnd(2);
+    const at = rnd(list.length);
+    const s = { action: (kind === 1 ? 'insert' : 'delete') + (byRow ? 'Rows' : 'Cols'), at, count };
+    const n = Ops.applyStruct(t, s);
+    if (!n) continue;
+    if (kind === 1) {
+      const fresh = Array.from({ length: count }, () => next++);
+      for (const a of areas) if (at > 0 && a[axis].has(list[at - 1]) && a[axis].has(list[at])) fresh.forEach((id) => a[axis].add(id));
+      list.splice(at, 0, ...fresh);
+    } else {
+      for (const id of list.splice(at, count)) for (const a of areas) a[axis].delete(id);
+      areas = areas.filter((a) => a[axis].size);
+    }
+    t = n;
+  }
+  const want = areas.map((a) => ({ rect: [rows.findIndex((x) => a.rows.has(x)), cols.findIndex((x) => a.cols.has(x)), rows.findLastIndex((x) => a.rows.has(x)), cols.findLastIndex((x) => a.cols.has(x))], text: a.text }));
+  const real = want.filter(({ rect }) => rect[0] !== rect[2] || rect[1] !== rect[3]);
+  const sort = (l) => l.map((x) => x.join()).sort();
+  eq(sort(Ops.merges(t)), sort(real.map((w) => w.rect)), `Lauf ${seed}: Bereiche`);
+  for (const w of want) eq(t.cells[w.rect[0]][w.rect[1]], w.text, `Lauf ${seed}: Inhalt`);
+  check(t.cells.length === t.rows && t.styles.length === t.rows && t.cells.every((r) => r.length === t.cols), `Lauf ${seed}: Form der Tabelle`);
+}
+console.log(failed ? `${failed} Abweichungen` : `Verbundene Zellen: Einzelfälle und ${RUNS} zufällige Folgen bestanden`);
+process.exit(failed ? 1 : 0);

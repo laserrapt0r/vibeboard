@@ -7,7 +7,7 @@ import {
 } from './util.js';
 import { JumpBook } from './line-jumps.js';
 import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
-  outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, setElementLookup, sectionedText,
+  outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, mergesOf, rectOf, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, setElementLookup, sectionedText,
   ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags } from './render.js';
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
@@ -677,7 +677,7 @@ export function deleteEl(id) {
 }
 
 // Karte ohne Titel: Sie bleibt nur, wenn andere inzwischen etwas an ihr geändert oder an sie gehängt haben
-const CARD_DETAILS = ['description', 'assignee', 'status', 'start', 'due', 'priority', 'points', 'key', 'tags', 'blockedBy'];
+const CARD_DETAILS = ['description', 'assignee', 'coAssignees', 'status', 'start', 'due', 'priority', 'points', 'key', 'tags', 'blockedBy'];
 
 function newCardInUse(el, created) {
   const same = (k) => JSON.stringify(el[k] ?? '') === JSON.stringify(created[k] ?? '');
@@ -728,7 +728,10 @@ function tableUndoPatch(target, other, cur) {
         else if (![tv, ov, cv].some((v) => v.startsWith('='))) p.cells.push([r, c, TextOps.merge3(ov, tv, cv)]);
       }
       const ts = target.styles?.[r]?.[c] || null, os = other.styles?.[r]?.[c] || null;
-      if (JSON.stringify(ts) !== JSON.stringify(os) && here(r, c)) p.styles.push([r, c, ts]);
+      if (JSON.stringify(ts) === JSON.stringify(os) || !here(r, c)) continue;
+      // Nur das Format geändert: Hat jemand die Zelle inzwischen verbunden oder getrennt, bleibt es dabei
+      const cs = cur.styles?.[r]?.[c] || {};
+      p.styles.push([r, c, ts?.rs === os?.rs && ts?.cs === os?.cs ? TableOps.withSpan(ts, cs.rs, cs.cs) : ts]);
     }
   }
   for (const k of TableOps.PROPS) {
@@ -875,7 +878,12 @@ export function applyRemoteOp(op) {
     if (ed && ed.id === op.el.id) {
       // Eine bisher leere Notiz hat jemand im privaten Modus zuerst beschrieben: Sie gehört jetzt dieser Person
       if (op.el.hidden) closeLostEdit(T('Diese Notiz hat gerade jemand anderes privat beschrieben'));
-      else requestAnimationFrame(layoutEditor);
+      else if (ed.cell && isCovered(op.el, ...ed.cell)) {
+        // Jemand hat die Zelle in einen Bereich aufgenommen: Weiter Getipptes wäre nicht zu sehen
+        finishEdit();
+        keysPausedUntil = Date.now() + 1500;
+        toast(T('Diese Zelle hat gerade jemand mit anderen verbunden'), 5000);
+      } else requestAnimationFrame(layoutEditor);
     }
   } else if (op.op === 'delete') {
     app.els.delete(op.id);
@@ -1431,6 +1439,7 @@ function formulaOverlay(z) {
   const el = getEl(app.editing.id);
   if (!el) return '';
   const { xs, ys, rows, cols } = tableLayout(el);
+  const joined = mergesOf(el);
   const fs = 11 / z, tag = 16 / z;
   const label = (x, y, w, h, text) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#4262ff"/><text x="${x + w / 2}" y="${y + h / 2 + fs * 0.36}" font-size="${fs}" font-weight="bold" fill="#fff" text-anchor="middle" font-family="Helvetica, Arial, sans-serif">${text}</text>`;
   let out = '';
@@ -1442,8 +1451,8 @@ function formulaOverlay(z) {
   for (const m of text.matchAll(/(?<![A-Za-z0-9_$.])(\$?[A-Za-z]{1,2}\$?\d{1,3})(?::(\$?[A-Za-z]{1,2}\$?\d{1,3}))?(?![A-Za-z0-9_.(])/g)) {
     const a = Formula.parseRef(m[1]), b = Formula.parseRef(m[2] || m[1]);
     if (!a || !b) continue;
-    const r0 = Math.min(a.r, b.r), r1 = Math.min(rows - 1, Math.max(a.r, b.r)), c0 = Math.min(a.c, b.c), c1 = Math.min(cols - 1, Math.max(a.c, b.c));
-    if (r0 >= rows || c0 >= cols) continue;
+    if (Math.min(a.r, b.r) >= rows || Math.min(a.c, b.c) >= cols) continue;
+    const [r0, c0, r1, c1] = TableOps.cover(joined, [Math.min(a.r, b.r), Math.min(a.c, b.c), Math.min(rows - 1, Math.max(a.r, b.r)), Math.min(cols - 1, Math.max(a.c, b.c))]);
     const col = colors[i++ % colors.length];
     out += `<rect x="${xs[c0]}" y="${ys[r0]}" width="${xs[c1 + 1] - xs[c0]}" height="${ys[r1 + 1] - ys[r0]}" fill="${col}" fill-opacity="0.12" stroke="${col}" stroke-width="${2 / z}"/>`;
   }
@@ -1570,8 +1579,8 @@ function renderOverlay() {
         const { xs, ys, rows, cols } = tableLayout(t);
         const cs = app.cellSel && app.cellSel.id === t.id ? app.cellSel : null;
         if (cs) {
-          const r0 = Math.min(cs.r0, cs.r1), r1 = Math.max(cs.r0, cs.r1), c0 = Math.min(cs.c0, cs.c1), c1 = Math.max(cs.c0, cs.c1);
-          if (r1 < rows && c1 < cols) out += `<rect x="${xs[c0]}" y="${ys[r0]}" width="${xs[c1 + 1] - xs[c0]}" height="${ys[r1 + 1] - ys[r0]}" fill="#4262ff" fill-opacity="0.1" stroke="#4262ff" stroke-width="${2 / z}"/>`;
+          const [r0, c0, r1, c1] = selRect(t, cs);
+          if (r0 <= r1 && c0 <= c1) out += `<rect x="${xs[c0]}" y="${ys[r0]}" width="${xs[c1 + 1] - xs[c0]}" height="${ys[r1 + 1] - ys[r0]}" fill="#4262ff" fill-opacity="0.1" stroke="#4262ff" stroke-width="${2 / z}"/>`;
         }
         // Spaltenbreiten und Zeilenhöhen an den Linien ziehen
         const hw = 8 / z;
@@ -1676,7 +1685,7 @@ export function startEdit(id, opts = {}) {
   const field = el.type === 'frame' || el.type === 'card' ? 'title' : el.type === 'connector' ? 'label' : 'text';
   let cell = null;
   if (el.type === 'table') {
-    cell = opts.cell || [0, 0];
+    cell = rectOf(el, ...(opts.cell || [0, 0])).slice(0, 2); // verdeckte Zellen führen zur ersten ihres Bereichs
     app.cellSel = { id, r0: cell[0], c0: cell[1], r1: cell[0], c1: cell[1] };
   }
   begin();
@@ -1769,7 +1778,8 @@ function editorGeometry(el, ed = app.editing, text = editor.value) {
       const [r, c] = ed.cell;
       const { xs, ys } = tableLayout(el);
       const st = cellStyle(el, r, c);
-      box = { x: xs[c] + 8, y: ys[r] + 6, w: Math.max(40, xs[c + 1] - xs[c] - 16), h: Math.max(st.size, ys[r + 1] - ys[r] - 12) };
+      const [, , r1, c1] = rectOf(el, r, c);
+      box = { x: xs[c] + 8, y: ys[r] + 6, w: Math.max(40, xs[c1 + 1] - xs[c] - 16), h: Math.max(st.size, ys[r1 + 1] - ys[r] - 12) };
       lay = { size: st.size, lines: wrap(text, box.w, st.size, st.bold, st.italic), bold: st.bold, italic: st.italic, underline: st.underline, strike: st.strike };
       align = st.align;
       valign = st.valign;
@@ -2355,7 +2365,8 @@ onEditor('keydown', (e) => {
     e.preventDefault();
     const [r, c] = ed.cell, t = getEl(ed.id);
     finishEdit();
-    const next = Math.min(r + 1, t.rows - 1);
+    const below = rectOf(t, r, c)[2] + 1;
+    const next = below < t.rows ? below : r;
     app.cellSel = { id: t.id, r0: next, c0: c, r1: next, c1: c };
     app.emit('selection');
     scheduleRender(true);
@@ -2368,9 +2379,12 @@ onEditor('keydown', (e) => {
     } else if (el && el.type === 'table') {
       finishEdit();
       let [r, c] = ed.cell;
-      c += e.shiftKey ? -1 : 1;
-      if (c >= el.cols) { c = 0; r = (r + 1) % el.rows; }
-      if (c < 0) { c = el.cols - 1; r = (r - 1 + el.rows) % el.rows; }
+      // Verdeckte Zellen überspringen: Jeder verbundene Bereich kommt einmal an die Reihe
+      do {
+        c += e.shiftKey ? -1 : 1;
+        if (c >= el.cols) { c = 0; r = (r + 1) % el.rows; }
+        if (c < 0) { c = el.cols - 1; r = (r - 1 + el.rows) % el.rows; }
+      } while (isCovered(el, r, c));
       startEdit(el.id, { cell: [r, c] });
     } else if (el && el.mind) {
       if (blank()) return;
@@ -2732,7 +2746,7 @@ export function revealFolded(id) {
 // Frame, geht es erst daneben und dann darunter weiter. Ist die Spalte voll, läuft es unten über: In die Nachbarspalte zu
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
-const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'blockedBy', 'action', 'priority'];
+const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'coAssignees', 'blockedBy', 'action', 'priority'];
 const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
 
 function freeSpotNextTo(el) {
@@ -4529,8 +4543,51 @@ export function tableRange() {
   let cs = app.cellSel && app.cellSel.id === t.id ? app.cellSel : null;
   // Zellauswahl außerhalb der Tabelle (z. B. nachdem jemand Zeilen gelöscht hat) verwerfen
   if (cs && Math.min(cs.r0, cs.r1) >= t.rows || cs && Math.min(cs.c0, cs.c1) >= t.cols) cs = app.cellSel = null;
-  if (!cs) return { t, r0: 0, c0: 0, r1: t.rows - 1, c1: t.cols - 1, whole: true };
-  return { t, r0: Math.min(cs.r0, cs.r1), r1: Math.min(t.rows - 1, Math.max(cs.r0, cs.r1)), c0: Math.min(cs.c0, cs.c1), c1: Math.min(t.cols - 1, Math.max(cs.c0, cs.c1)), whole: false };
+  if (!cs) return { t, r0: 0, c0: 0, r1: t.rows - 1, c1: t.cols - 1, whole: true, one: false };
+  const [r0, c0, r1, c1] = selRect(t, cs);
+  // one: eine einzelne sichtbare Zelle, auch eine verbundene
+  return { t, r0, c0, r1, c1, whole: false, one: rectOf(t, r0, c0).join() === [r0, c0, r1, c1].join() };
+}
+
+// Zellauswahl als Bereich; verbundene Zellen sind immer ganz dabei
+function selRect(t, cs) {
+  return TableOps.cover(mergesOf(t), [Math.min(cs.r0, cs.r1), Math.min(cs.c0, cs.c1), Math.min(t.rows - 1, Math.max(cs.r0, cs.r1)), Math.min(t.cols - 1, Math.max(cs.c0, cs.c1))]);
+}
+
+/* Zellen verbinden: Der Inhalt aller Zellen steht danach untereinander in der ersten, damit nichts verschwindet. */
+export function mergeCells() {
+  if (app.editing) finishEdit();
+  const rg = tableRange();
+  if (!rg || rg.whole || rg.one) return toast(T('Zuerst mehrere Zellen auswählen'));
+  const { t, r0, c0, r1, c1 } = rg;
+  const filled = [];
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (String(t.cells?.[r]?.[c] ?? '').trim()) filled.push([r, c, String(t.cells[r][c])]);
+  if (filled.length > 1 && filled.some((f) => Formula.isFormula(f[2]))) return toast(T('Zellen mit Formeln lassen sich nur verbinden, wenn die übrigen Zellen leer sind'), 4500);
+  const text = filled.map((f) => f[2]).join('\n');
+  if (text.length > 10000) return toast(T('Zusammen ist der Text für eine Zelle zu lang'), 4500);
+  const cells = filled.filter(([r, c]) => r !== r0 || c !== c0).map(([r, c]) => [r, c, '']);
+  if (cells.length) cells.push([r0, c0, text]);
+  const styles = mergesOf(t).filter((m) => m[0] >= r0 && m[2] <= r1 && m[1] >= c0 && m[3] <= c1 && (m[0] !== r0 || m[1] !== c0)).map(([r, c]) => [r, c, TableOps.withSpan(t.styles[r][c], 1, 1)]);
+  styles.push([r0, c0, TableOps.withSpan(t.styles?.[r0]?.[c0], r1 - r0 + 1, c1 - c0 + 1)]);
+  act(() => tablePatch(t, { cells, styles }));
+  app.cellSel = { id: t.id, r0, c0, r1: r0, c1: c0 };
+  scheduleRender(true);
+  app.emit('selection');
+}
+
+// Verbundene Bereiche in der Auswahl; ohne Zellauswahl alle der Tabelle
+export function mergedInRange() {
+  const rg = tableRange();
+  return rg ? mergesOf(rg.t).filter((m) => m[0] <= rg.r1 && m[2] >= rg.r0 && m[1] <= rg.c1 && m[3] >= rg.c0) : [];
+}
+
+export function splitCells() {
+  if (app.editing) finishEdit();
+  const list = mergedInRange(), rg = tableRange();
+  if (!list.length) return;
+  act(() => tablePatch(rg.t, { styles: list.map(([r, c]) => [r, c, TableOps.withSpan(rg.t.styles[r][c], 1, 1)]) }));
+  scheduleRender(true);
+  app.emit('selection');
 }
 
 // Formatierung auf den Bereich anwenden: patch ist ein Objekt oder eine Funktion (bisheriges Format → neues)
@@ -4611,7 +4668,7 @@ export function copyFormat() {
   copiedFormat = { type: el.type, style: {} };
   for (const k of FORMAT_KEYS[el.type]) copiedFormat.style[k] = el[formatField(el.type, k)];
   // Tabellen: Das Format von Kopf und erster Inhaltszeile gilt für die ganze Kopfzeile bzw. den ganzen Inhalt
-  if (el.type === 'table') copiedFormat.style.cellStyles = { head: el.styles?.[0]?.[0] || null, body: el.styles?.[1]?.[0] || null };
+  if (el.type === 'table') copiedFormat.style.cellStyles = { head: TableOps.withSpan(el.styles?.[0]?.[0], 1, 1), body: TableOps.withSpan(el.styles?.[1]?.[0], 1, 1) };
   return true;
 }
 
@@ -4647,7 +4704,7 @@ function applyFormatTo(list) {
       if (!Object.keys(patch).length && !cellStyles) continue;
       if (el.type === 'table' && cellStyles) {
         const styles = [];
-        for (let r = 0; r < el.rows; r++) for (let c = 0; c < el.cols; c++) styles.push([r, c, r === 0 ? cellStyles.head : cellStyles.body]);
+        for (let r = 0; r < el.rows; r++) for (let c = 0; c < el.cols; c++) styles.push([r, c, TableOps.withSpan(r === 0 ? cellStyles.head : cellStyles.body, el.styles?.[r]?.[c]?.rs, el.styles?.[r]?.[c]?.cs)]);
         tablePatch(el, { styles, props: patch });
       } else setEl(autoHeight({ ...el, ...patch }));
       done++;
@@ -4731,9 +4788,10 @@ export function tableAggregate(name) {
   const px = (list, n, total) => TableOps.fractions(list, n).map((f) => f * total);
   const avg = (list) => list.reduce((x, y) => x + y, 0) / list.length;
   const isNum = (r, c) => Formula.cellNumber(t.cells?.[r]?.[c]) !== null || Formula.isFormula(t.cells?.[r]?.[c]);
-  const empty = (r, c) => !String(t.cells?.[r]?.[c] ?? '').trim();
+  const visible = (r, c) => !isCovered(t, r, c);
+  const empty = (r, c) => !String(t.cells?.[r]?.[c] ?? '').trim() && visible(r, c);
   const fx = (a, b) => `=${name}(${Formula.refName(...a)}:${Formula.refName(...b)})`;
-  if (rg.r0 === rg.r1 && rg.c0 === rg.c1) {
+  if (rg.one) {
     const { r0: r, c0: c } = rg;
     if (!empty(r, c)) return toast(T('Zuerst Zellen auswählen'));
     let top = r, left = c;
@@ -4758,7 +4816,8 @@ export function tableAggregate(name) {
     }
     const cells = [];
     if (byRow) cells.push([rg.r0, at, fx([rg.r0, rg.c0], [rg.r0, rg.c1])]);
-    else for (let c = rg.c0; c <= rg.c1; c++) cells.push([at, c, fx([rg.r0, c], [rg.r1, c])]);
+    // Spalten, die oben ganz von einer verbundenen Zelle verdeckt sind, haben nichts zu rechnen
+    else for (let c = rg.c0; c <= rg.c1; c++) if (Array.from({ length: rg.r1 - rg.r0 + 1 }, (_, i) => visible(rg.r0 + i, c)).some(Boolean)) cells.push([at, c, fx([rg.r0, c], [rg.r1, c])]);
     tablePatch(table, { cells });
   });
 }
@@ -4802,7 +4861,7 @@ export function tableAction(action) {
       }
       case 'clearFormat': {
         const styles = [];
-        for (let r = rg.r0; r <= rg.r1; r++) for (let c = rg.c0; c <= rg.c1; c++) styles.push([r, c, null]);
+        for (let r = rg.r0; r <= rg.r1; r++) for (let c = rg.c0; c <= rg.c1; c++) styles.push([r, c, TableOps.withSpan(null, t.styles?.[r]?.[c]?.rs, t.styles?.[r]?.[c]?.cs)]);
         tablePatch(t, { styles });
         break;
       }
@@ -5366,7 +5425,11 @@ window.addEventListener('keydown', (e) => {
     if (e.key.startsWith('Arrow')) {
       e.preventDefault();
       const dr = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, dc = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      const r = clamp(cs.r1 + dr, 0, tbl.rows - 1), c = clamp(cs.c1 + dc, 0, tbl.cols - 1);
+      // Vom Rand der verbundenen Zelle aus weiter; am Rand der Tabelle bleibt die Auswahl stehen
+      const at = rectOf(tbl, cs.r1, cs.c1);
+      let r = dr ? (dr > 0 ? at[2] : at[0]) + dr : cs.r1, c = dc ? (dc > 0 ? at[3] : at[1]) + dc : cs.c1;
+      if (r < 0 || r >= tbl.rows || c < 0 || c >= tbl.cols) [r, c] = [cs.r1, cs.c1];
+      if (!e.shiftKey) [r, c] = rectOf(tbl, r, c);
       app.cellSel = e.shiftKey ? { ...cs, r1: r, c1: c } : { id: cs.id, r0: r, c0: c, r1: r, c1: c };
       scheduleRender(true);
       app.emit('selection');
@@ -5466,8 +5529,12 @@ function cellClip() {
   const cs = app.cellSel && app.sel.size === 1 && app.sel.has(app.cellSel.id) ? app.cellSel : null;
   const t = cs && getEl(cs.id);
   if (!t || t.type !== 'table') return null;
-  return { t, r0: Math.min(cs.r0, cs.r1), r1: Math.max(cs.r0, cs.r1), c0: Math.min(cs.c0, cs.c1), c1: Math.max(cs.c0, cs.c1) };
+  const [r0, c0, r1, c1] = selRect(t, cs);
+  return { t, r0, c0, r1, c1 };
 }
+
+// Verdeckt von einer verbundenen Zelle: Text darin wäre nicht zu sehen
+const isCovered = (t, r, c) => rectOf(t, r, c).slice(0, 2).join() !== `${r},${c}`;
 
 const CELL_MIME = 'text/x-vibeboard-cells';
 let lastCells = null;
@@ -5489,7 +5556,7 @@ const tsvCell = (v) => (/[\t\n\r"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 // Für andere Programme die sichtbaren Werte, für die eigene Tabelle zusätzlich die Formeln
 function writeCells(e, cl) {
   const shown = shownCells(cl.t);
-  const pick = (m) => m.slice(cl.r0, cl.r1 + 1).map((row) => row.slice(cl.c0, cl.c1 + 1).map((v) => String(v ?? '')));
+  const pick = (m) => m.slice(cl.r0, cl.r1 + 1).map((row, r) => row.slice(cl.c0, cl.c1 + 1).map((v, c) => (isCovered(cl.t, cl.r0 + r, cl.c0 + c) ? '' : String(v ?? ''))));
   e.preventDefault();
   const plain = pick(shown).map((row) => row.map(tsvCell).join('\t')).join('\n');
   const raw = JSON.stringify({ r0: cl.r0, c0: cl.c0, cells: pick(cl.t.cells || []) });
@@ -5545,12 +5612,14 @@ function pasteCells(cl, raw, text) {
   const single = src.length === 1 && src[0].length === 1;
   // Ein einzelner Wert füllt eine größere Auswahl
   if (single) {
-    for (let r = cl.r0; r <= cl.r1; r++) for (let c = cl.c0; c <= cl.c1; c++) cells.push([r, c, value(0, 0, r, c)]);
+    for (let r = cl.r0; r <= cl.r1; r++) for (let c = cl.c0; c <= cl.c1; c++) if (!isCovered(cl.t, r, c)) cells.push([r, c, value(0, 0, r, c)]);
   } else {
-    src.forEach((row, r) => row.forEach((_, c) => {
-      if (cl.r0 + r < cl.t.rows && cl.c0 + c < cl.t.cols) cells.push([cl.r0 + r, cl.c0 + c, value(r, c, cl.r0 + r, cl.c0 + c)]);
+    let lost = false;
+    src.forEach((row, r) => row.forEach((text, c) => {
+      if (isCovered(cl.t, cl.r0 + r, cl.c0 + c)) lost ||= !!String(text ?? '').trim();
+      else if (cl.r0 + r < cl.t.rows && cl.c0 + c < cl.t.cols) cells.push([cl.r0 + r, cl.c0 + c, value(r, c, cl.r0 + r, cl.c0 + c)]);
     }));
-    if (src.length > cl.t.rows - cl.r0 || Math.max(...src.map((r) => r.length)) > cl.t.cols - cl.c0) toast(T('Nicht alles passte in die Tabelle'), 3500);
+    if (lost || src.length > cl.t.rows - cl.r0 || Math.max(...src.map((r) => r.length)) > cl.t.cols - cl.c0) toast(T('Nicht alles passte in die Tabelle'), 3500);
   }
   if (cells.length) act(() => tablePatch(cl.t, { cells }));
   scheduleRender(true);

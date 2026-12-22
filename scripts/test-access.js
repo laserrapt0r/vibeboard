@@ -51,6 +51,7 @@ const READ_ROLE_WRITES = new Map(Object.entries({
   'PUT /api/boards/:id/favorite': 'nur für einen selbst; Gäste prüft organize()',
   'DELETE /api/boards/:id/favorite': 'nur für einen selbst; Gäste prüft organize()',
   'PUT /api/boards/:id/comment-follows': 'nur für einen selbst; Gäste prüft commentExtras()',
+  'PUT /api/boards/:id/follow': 'nur für einen selbst; Gäste prüft boardFollows()',
 }));
 // Chat: schreiben und reagieren ab Kommentieren. Ändern und Löschen stehen bewusst nicht hier: Der Durchlauf versucht es an einer fremden Nachricht.
 const CHAT_WRITES = ['POST /api/boards/:id/chat', 'POST /api/boards/:id/chat/:mid/reactions'];
@@ -73,6 +74,7 @@ const ARCHIVE_ALLOWED = new Map(Object.entries({
   'POST /api/boards/:id/archive': 'schon archiviert, ohne Wirkung', 'DELETE /api/boards/:id/archive': 'zurückholen',
   'PUT /api/boards/:id/favorite': 'persönlich', 'DELETE /api/boards/:id/favorite': 'persönlich', 'POST /api/boards/:id/chat/read': 'eigener Lesestand',
   'PUT /api/boards/:id/comment-follows': 'persönlich',
+  'PUT /api/boards/:id/follow': 'persönlich',
   'POST /api/boards/:id/unlock': 'eigener Zugang zum Lesen; der Besitzer braucht kein Kennwort',
   'POST /api/boards/:id/duplicate': 'neues Board', 'POST /api/boards/:id/versions/:vid/copy': 'neues Board', 'POST /api/boards/:id/next-retro': 'neues Board',
   'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen',
@@ -1470,6 +1472,104 @@ async function contentSearch(people, ids) {
   check(!(await seen(owner, 'zwergspitzmaus')), 'Suche: Board im Papierkorb gefunden');
 }
 
+// Änderungen an einem Board abonnieren. Der Zeitgeber des Servers läuft jede Minute; hier läuft dieselbe Prüfung sofort, mit zurückdatierten Zeiten.
+async function boardFollows(people) {
+  const { owner, editor, viewer, stranger, anon } = people;
+  const follows = require('../lib/board-follows');
+  const db = require('../lib/db');
+  const { id, url } = await ownBoard(owner, 'Abonniert', [
+    { id: 'a1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'offen', z: 1 },
+    { id: 'a2', type: 'frame', x: 2000, y: 0, w: 500, h: 500, title: 'Bereich', concealed: true, z: 2 },
+  ]);
+  for (const role of ['viewer', 'editor']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 });
+  const guest = new Person('gast-abo');
+  await guest.json('POST', '/api/guest/join', { token, name: 'Abogast', consent: true });
+  for (const p of [guest, stranger, anon]) for (const m of ['GET', 'PUT']) check([401, 403].includes((await p.call(m, `${url}/follow`, m === 'PUT' ? { follow: true } : undefined)).status), `Abo: ${p.name} darf ${m}`);
+  check((await viewer.call('PUT', `${url}/follow`, {})).status === 400, 'Abo: ohne Angabe angenommen');
+  check((await viewer.json('GET', `${url}/follow`)).follow === false, 'Abo: von Haus aus an');
+  for (const p of [viewer, owner]) check((await p.json('PUT', `${url}/follow`, { follow: true })).follow === true, `Abo: ${p.name} kann nicht abonnieren`);
+
+  const o = await pollClient(owner, url);
+  const send = (ops) => owner.json('POST', `${url}/ops`, { clientId: o.client, ops });
+  // Verlauf speichern lassen, zurückdatieren, dann prüfen. age: so alt sind die Änderungen in Minuten
+  const round = async (age = 10) => {
+    await owner.json('GET', `${url}/activity`);
+    await db.query(`UPDATE board_follows SET created_at = now() - interval '2 hours' WHERE board_id = $1`, [id]);
+    await db.query(`UPDATE board_activity SET at = now() - $2 * interval '1 minute' WHERE board_id = $1 AND at > now() - interval '150 minutes'`, [id, age]);
+    await follows.run();
+  };
+  const backdate = () => db.query(`UPDATE board_follows SET checked_at = now() - interval '1 hour' WHERE board_id = $1`, [id]);
+  const told = async (p) => (await p.json('GET', '/api/notifications')).items.filter((n) => n.boardId === id && n.kind === 'board_changes');
+  await db.query('DELETE FROM board_visits WHERE board_id = $1', [id]);
+  await backdate();
+  await send([{ op: 'patch', id: 'a1', set: { text: 'geändert' }, unset: [] }, { op: 'upsert', el: { id: 'a3', type: 'sticky', x: 2100, y: 100, w: 100, h: 100, text: SECRET.concealed, z: 3 } }]);
+  await round(1);
+  check(!(await told(viewer)).length, 'Abo: gemeldet, obwohl gerade noch gearbeitet wird');
+  await round(10);
+  const first = await told(viewer);
+  check(first.length === 1 && !first[0].read && first[0].actor && !leaks(JSON.stringify(first)).length && !first[0].excerpt, `Abo: Meldung → ${JSON.stringify(first)}`);
+  check(!(await told(owner)).length, 'Abo: eigene Änderungen gemeldet');
+  check(!(await told(editor)).length, 'Abo: ohne Abo gemeldet');
+  await round(10);
+  check((await told(viewer)).length === 1, 'Abo: zweimal gemeldet');
+  // Neue Änderungen frischen die ungelesene Meldung auf
+  await backdate();
+  const at = (await told(viewer))[0].createdAt;
+  await round(8);
+  const again = await told(viewer);
+  check(again.length === 1 && again[0].id === first[0].id && again[0].createdAt > at, `Abo: ungelesene Meldung nicht aufgefrischt → ${JSON.stringify(again)}`);
+  // Das Öffnen liest sie; danach zählt nur, was später kommt
+  await pollClient(viewer, url);
+  check((await told(viewer)).every((n) => n.read), 'Abo: nach dem Öffnen noch ungelesen');
+  await backdate();
+  await round(8);
+  check((await told(viewer)).length === 1, 'Abo: Änderungen vor dem Besuch gemeldet');
+  // Kommentare haben ein eigenes Abo; das Bisherige rückt vor den Beginn des Abos
+  await db.query('DELETE FROM board_visits WHERE board_id = $1', [id]);
+  await db.query(`UPDATE board_activity SET at = now() - interval '3 hours' WHERE board_id = $1`, [id]);
+  await send([{ op: 'comment', action: 'add', id: 'k1', x: 0, y: 500, text: 'nur ein Kommentar' }]);
+  await backdate();
+  await round(10);
+  check((await told(viewer)).length === 1, 'Abo: Kommentar als Board-Änderung gemeldet');
+  // Ohne Zugriff keine Meldung, nach dem Ende der Mitgliedschaft kein Abo
+  await db.query(`INSERT INTO board_follows (board_id, user_id) VALUES ($1, $2)`, [id, people.ids.stranger]);
+  await send([{ op: 'patch', id: 'a1', set: { text: 'noch einmal' }, unset: [] }]);
+  await backdate();
+  await round(10);
+  check(!(await told(stranger)).length, 'Abo: Fremde erhalten Meldungen');
+  check((await told(viewer)).length === 2, 'Abo: Gegenprobe, neue Änderung nicht gemeldet');
+  await owner.json('DELETE', `${url}/members/${people.ids.viewer}`);
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
+  check((await viewer.json('GET', `${url}/follow`)).follow === false, 'Abo überlebt das Ende der Mitgliedschaft');
+  // Häufigkeit der E-Mails im Profil
+  const me = async (body) => (await viewer.json('PATCH', '/api/auth/me', body)).user.changeMail;
+  check((await me({})) === 'day' && (await me({ changeMail: 'hour' })) === 'hour' && (await me({ changeMail: 'ständig' })) === 'hour' && (await me({ changeMail: 'day' })) === 'day', 'Abo: E-Mail-Häufigkeit');
+  await owner.json('DELETE', url);
+}
+
+// Weitere Zuständige einer Karte: „Meine Aufgaben“, Suche und Prüfung der Eingaben
+async function severalAssignees(people) {
+  const { owner, editor, viewer, stranger } = people;
+  const { id, url } = await ownBoard(owner, 'Zuständige', [
+    { id: 'z1', type: 'card', x: 0, y: 0, w: 300, h: 140, title: 'Gemeinsam', assignee: 'Erste', assigneeId: String(people.ids.owner), z: 1,
+      coAssignees: [{ name: 'Mitarbeit', id: String(people.ids.editor), geheim: 1 }, { name: ' ' }, { name: 'viewer' }, { name: 'zu viel' }] },
+    { id: 'z2', type: 'sticky', x: 400, y: 0, w: 100, h: 100, text: 'x', coAssignees: [{ name: 'falsch' }], z: 2 },
+  ]);
+  for (const role of ['editor', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const { hello } = await pollClient(owner, url);
+  const stored = hello.board.elements.z1.coAssignees;
+  check(stored.length === 2 && stored[0].id === String(people.ids.editor) && !('geheim' in stored[0]) && stored[1].name === 'viewer' && !hello.board.elements.z2.coAssignees, `Zuständige: gespeichert → ${JSON.stringify(stored)}`);
+  const mine = async (p) => (await p.json('GET', '/api/tasks')).tasks.some((t) => t.boardId === id);
+  const viewerNamed = (await viewer.json('GET', '/api/auth/me')).user;
+  for (let i = 0; i < 40 && !(await mine(editor)); i++) await new Promise((r) => setTimeout(r, 100));
+  for (const p of [owner, editor]) check(await mine(p), `Zuständige: Aufgabe fehlt bei ${p.name}`);
+  check((await mine(viewer)) === [viewerNamed.displayName, viewerNamed.username].some((n) => String(n).toLowerCase() === 'viewer'), 'Zuständige: eingetragener Name');
+  check(!(await mine(stranger)), 'Zuständige: Fremde sehen die Aufgabe');
+  check((await viewer.json('GET', '/api/search?q=mitarbeit')).boards.some((b) => b.id === id), 'Zuständige: Suche findet weitere Namen nicht');
+  await owner.json('DELETE', url);
+}
+
 // Gelöschte Elemente aus dem Aktivitätsverlauf zurückholen
 async function restoreDeleted(people) {
   const { owner, editor, commenter, viewer, stranger, anon } = people;
@@ -1578,6 +1678,8 @@ async function main() {
     await commentExtras(people);
     await contentSearch(people, ids);
     await restoreDeleted(people);
+    await boardFollows(people);
+    await severalAssignees(people);
     await publicApi(people, ids, list);
     await archive(people, ids, list);
     // Nach publicApi: Das prüft zuerst, dass die API von Haus aus aus ist

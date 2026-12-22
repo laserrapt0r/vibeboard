@@ -6,7 +6,7 @@ import { app, getEl, bounds, fitTo, setSelection } from './core.js';
 import { currentSidePanel, renderSidePanel, toggleSidePanel, placeElements } from './ui.js';
 
 const renderSidePanelClose = () => toggleSidePanel(currentSidePanel());
-import { PRIORITIES, cardTags } from './render.js';
+import { PRIORITIES, cardTags, assigneesOf, assigneeFields } from './render.js';
 
 export const DONE_RE = /^(fertig|erledigt|done|geschlossen|closed|abgeschlossen|resolved|gelöst|übernommen|completed|finished|hecho|terminado|completado|cerrado|resuelto|transferido|terminé|fait|fermé|résolu|reporté|carried over|terminée|terminada|hecha|fermée|cerrada|completada|resuelta|résolue|reportée|transferida)$/i;
 
@@ -50,10 +50,15 @@ function commentTasks() {
 
 let taskFilter = 'open';
 
+// Zuständige als kleine Kreise, auch für die Kartenansichten
+export function assigneeAvatars(c) {
+  const list = assigneesOf(c);
+  return list.length ? h('span', { class: 'avatar-row' }, list.map((p) => h('span', { class: 'avatar xs', title: p.name }, initials(p.name)))) : null;
+}
+
 function matchesMe(c) {
-  if (c.type === 'comment' || c.assigneeId) return c.assigneeId === String(app.user.id);
-  const a = String(c.assignee || '').trim().toLowerCase();
-  return !!a && [app.user.name, app.me && app.me.username].filter(Boolean).some((n) => n.toLowerCase() === a);
+  const mine = [app.user.name, app.me && app.me.username].filter(Boolean).map((n) => n.toLowerCase());
+  return assigneesOf(c).some((p) => (p.id ? p.id === String(app.user.id) : c.type !== 'comment' && mine.includes(p.name.trim().toLowerCase())));
 }
 
 function renderTasks(side, close) {
@@ -92,7 +97,7 @@ function renderTasks(side, close) {
             c.due ? h('span', { class: isOverdue(c) ? 'overdue' : '' }, '📅 ' + fmtDue(c.due)) : null,
             c.points ? h('span', { title: T('Story Points') }, T`${c.points} SP`) : null,
             cardTags(c).slice(0, 3).map((t) => h('span', { class: 'task-tag' }, t)))),
-        c.assignee ? h('span', { class: 'avatar xs', title: c.assignee }, initials(c.assignee)) : null));
+        assigneeAvatars(c)));
     }
   }
   side.append(h('div', { class: 'side-actions' }, h('a', { class: 'btn small', href: '/#aufgaben', target: '_blank', rel: 'noopener' }, T('Meine Aufgaben auf allen Boards'))));
@@ -172,7 +177,7 @@ app.on('renderPanel', (kind, side, close) => {
 let taskSig = '';
 app.on('render', throttle(() => {
   if (currentSidePanel() !== 'tasks') return (taskSig = '');
-  const sig = JSON.stringify([...app.els.values()].filter((e) => e.type === 'card').map((c) => [c.id, c.title, c.status, c.assignee, c.due, c.priority, c.points, c.key, c.tags, c.color, c.hidden]));
+  const sig = JSON.stringify([...app.els.values()].filter((e) => e.type === 'card').map((c) => [c.id, c.title, c.status, c.assignee, c.coAssignees, c.due, c.priority, c.points, c.key, c.tags, c.color, c.hidden]));
   if (sig === taskSig) return;
   taskSig = sig;
   const side = document.getElementById('sidepanel');
@@ -251,7 +256,8 @@ export function cardsFromRows(rows) {
     return {
       title: (hasHeader ? titleOf(r) : r.filter(Boolean).join(' – ')).slice(0, 300) || T('Ohne Titel'),
       description: get(r, 'description').slice(0, 2000),
-      assignee: get(r, 'assignee'),
+      // Mehrere Zuständige stehen beim Export mit Semikolon getrennt
+      ...assigneeFields(assigneesOf({ coAssignees: get(r, 'assignee').split(';').map((n) => ({ name: n.trim() })) })),
       status: get(r, 'status'),
       due: normDate(get(r, 'due')),
       points: get(r, 'points') ? (Number.isFinite(Number(get(r, 'points').replace(',', '.'))) ? String(Number(get(r, 'points').replace(',', '.'))) : get(r, 'points')).slice(0, 5) : undefined,

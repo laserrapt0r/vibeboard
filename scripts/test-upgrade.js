@@ -151,6 +151,14 @@ const SEEDS = {
     await c.query(`DELETE FROM elements WHERE id IN ('s1', 's2', 's3')`);
     if (found !== 'e1,s1,s2') throw new Error('Suchspalte: gefunden ' + found);
   },
+  25: async (c) => {
+    await c.query(`INSERT INTO board_follows (board_id, user_id) VALUES ('b1', 1)`);
+    await c.query(`INSERT INTO notifications (user_id, board_id, kind, actor_name) VALUES (1, 'b1', 'board_changes', 'alt, neu')`);
+    await c.query(`INSERT INTO elements (board_id, id, data) VALUES ('b1', 'z1', '{"id":"z1","type":"card","title":"Karte","assignee":"Erste","coAssignees":[{"name":"Zweite Person"},7]}'), ('b1', 'z2', '{"id":"z2","coAssignees":"x"}')`);
+    const found = (await c.query(`SELECT string_agg(id, ',') AS ids FROM elements WHERE search LIKE '%erste%zweite person%'`)).rows[0].ids;
+    await c.query(`DELETE FROM elements WHERE id IN ('z1', 'z2')`);
+    if (found !== 'z1') throw new Error('Weitere Zuständige fehlen im Suchtext: ' + found);
+  },
 };
 
 async function structure(c, schema) {

@@ -4,6 +4,7 @@ import { T, LOCALE, DEC } from './i18n.js';
 import { h, append, api, ICONS, toast, modal, promptDialog, esc, throttle } from './util.js';
 import { app, getEl, bounds, fitTo, act, updateEl, addElements, makeElement, frameChildren, now, markDirty, viewCenter, setTouchPick } from './core.js';
 import { showSidePanel, currentSidePanel, renderSidePanel, boardPeople } from './ui.js';
+import { assigneeNames } from './render.js';
 import { isFacilitator, leads } from './moderation.js';
 import { foldable } from './banners.js';
 import { setTimer, setVoting } from './collab.js';
@@ -282,6 +283,7 @@ export async function openActionDialog({ title = '', near = null, el = null } = 
     e.preventDefault();
     const p = people.find((x) => x.id === who.value);
     const patch = { title: t.value.trim(), assignee: p ? p.displayName : name.value.trim(), assigneeId: p ? p.id : undefined, due: due.value };
+    // Weitere Zuständige aus dem Kartendialog bleiben
     if (el) act(() => updateEl(el.id, patch));
     else {
       // unter dem Beitrag, sonst in der Bildmitte
@@ -330,7 +332,7 @@ app.on('renderPanel', (kind, side, close) => {
       h('input', { type: 'checkbox', checked: done, disabled: app.viewOnly, title: done ? T('Wieder öffnen') : T('Als erledigt markieren'), onchange: (e) => act(() => updateEl(c.id, { status: e.target.checked ? T('Erledigt') : T('Offen') })) }),
       h('button', { class: 'action-main linkish', onclick: () => fitTo(bounds(c), { pad: 160, maxZ: 1.2 }) },
         h('span', { class: 'action-title' }, c.title || T('Maßnahme')),
-        h('span', { class: 'muted small' }, [c.assignee || T('niemand zugeordnet'), c.due ? T`fällig ${fmtDate(c.due)}` : ''].filter(Boolean).join(' · '))),
+        h('span', { class: 'muted small' }, [assigneeNames(c) || T('niemand zugeordnet'), c.due ? T`fällig ${fmtDate(c.due)}` : ''].filter(Boolean).join(' · '))),
       app.viewOnly ? null : h('button', { class: 'icon-btn small', title: T('Bearbeiten'), html: ICONS.edit, onclick: () => openActionDialog({ el: c, title: c.title }) })));
   }
   // Maßnahmen der vorherigen Retro (Serie)
@@ -356,11 +358,11 @@ app.on('renderPanel', (kind, side, close) => {
             e.target.checked = !e.target.checked;
           }
         } }),
-        h('span', { class: 'action-main' }, h('span', { class: 'action-title' }, a.title), h('span', { class: 'muted small' }, [a.assignee, a.due ? T`fällig ${fmtDate(a.due)}` : '', a.status].filter(Boolean).join(' · '))),
+        h('span', { class: 'action-main' }, h('span', { class: 'action-title' }, a.title), h('span', { class: 'muted small' }, [assigneeNames(a), a.due ? T`fällig ${fmtDate(a.due)}` : '', a.status].filter(Boolean).join(' · '))),
         app.viewOnly || a.done || list.some((c) => c.fromAction === a.id) ? null : h('button', { class: 'btn small', title: T('Als offene Maßnahme in diese Retro übernehmen'), onclick: async (e) => {
           e.target.disabled = true;
           const c = viewCenter();
-          const card = makeElement('card', c.x, c.y, { title: a.title, assignee: a.assignee, assigneeId: a.assigneeId || undefined, due: a.due, status: T('Offen'), action: true, fromAction: a.id, color: '#12b886', tags: [T('Maßnahme'), T('Übernommen')] });
+          const card = makeElement('card', c.x, c.y, { title: a.title, assignee: a.assignee, assigneeId: a.assigneeId || undefined, ...(a.coAssignees?.length ? { coAssignees: a.coAssignees } : {}), due: a.due, status: T('Offen'), action: true, fromAction: a.id, color: '#12b886', tags: [T('Maßnahme'), T('Übernommen')] });
           if (!a.assigneeId) delete card.assigneeId;
           const all = actionCards().map(bounds);
           if (all.length) Object.assign(card, { x: Math.max(...all.map((r) => r.x + r.w)) + 40, y: Math.min(...all.map((r) => r.y)) });
@@ -437,10 +439,10 @@ function summaryMarkdown(d) {
   }
   out.push(T('## Maßnahmen'));
   if (!d.actions.length) out.push(T('- keine'));
-  for (const c of d.actions) out.push(`- [${DONE.test(String(c.status || '').trim()) ? 'x' : ' '}] ${c.title || T('Maßnahme')}${c.assignee ? ` – ${c.assignee}` : ''}${c.due ? T` (bis ${fmtDate(c.due)})` : ''}`);
+  for (const c of d.actions) out.push(`- [${DONE.test(String(c.status || '').trim()) ? 'x' : ' '}] ${c.title || T('Maßnahme')}${assigneeNames(c) ? ` – ${assigneeNames(c)}` : ''}${c.due ? T` (bis ${fmtDate(c.due)})` : ''}`);
   if (d.prev.previous && d.prev.actions.length) {
     out.push('', T`## Maßnahmen der letzten Retro („${d.prev.previous.name}“)`);
-    for (const a of d.prev.actions) out.push(`- [${a.done ? 'x' : ' '}] ${a.title}${a.assignee ? ` – ${a.assignee}` : ''}`);
+    for (const a of d.prev.actions) out.push(`- [${a.done ? 'x' : ' '}] ${a.title}${assigneeNames(a) ? ` – ${assigneeNames(a)}` : ''}`);
   }
   return out.join('\n');
 }
@@ -658,7 +660,7 @@ app.on('actionsChanged', () => {
 let actionSig = '';
 app.on('render', throttle(() => {
   if (currentSidePanel() !== 'actions') return;
-  const sig = JSON.stringify(actionCards().map((c) => [c.id, c.title, c.status, c.assignee, c.due]));
+  const sig = JSON.stringify(actionCards().map((c) => [c.id, c.title, c.status, c.assignee, c.coAssignees, c.due]));
   if (sig !== actionSig) {
     actionSig = sig;
     renderSidePanel();

@@ -166,8 +166,12 @@ export function cellAt(el, wx, wy) {
   let c = 0, r = 0;
   while (c < cols - 1 && wx > xs[c + 1]) c++;
   while (r < rows - 1 && wy > ys[r + 1]) r++;
-  return [r, c];
+  return rectOf(el, r, c).slice(0, 2);
 }
+
+// Verbundene Zellen (public/js/table-ops.js). Die Startseite zeichnet Vorschauen ohne die Tabellenlogik.
+export const mergesOf = (el) => globalThis.TableOps?.merges(el) || [];
+export const rectOf = (el, r, c) => globalThis.TableOps?.rectOf(mergesOf(el), r, c) || [r, c, r, c];
 
 // Formatierung einer Zelle (Kopfzeile ist standardmäßig fett)
 export function cellStyle(el, r, c) {
@@ -828,6 +832,7 @@ export function safeEl(el) {
         if (['top', 'middle', 'bottom'].includes(st.va)) c.va = st.va;
         if (Number(st.fs) > 0) c.fs = Math.min(200, Number(st.fs));
         for (const k of ['c', 'bg']) if (typeof st[k] === 'string' && COLOR_RE.test(st[k].trim())) c[k] = st[k].trim();
+        for (const k of ['rs', 'cs']) if (Number.isInteger(st[k]) && st[k] > 1) c[k] = st[k];
         return c;
       }) : []));
     } else delete o.styles;
@@ -1791,7 +1796,9 @@ function renderBody(el, env) {
       // Fußzeile: links Status, Priorität, Punkte – nur so viel, wie neben Datum und Avatar (rechts) passt
       let fx = x + pad;
       const dueW = el.due ? measure('📅 00.00.', 12) + 6 : 0;
-      const right = x + w - pad - (el.assignee ? 28 : 0) - dueW;
+      const people = assigneesOf(el);
+      const peopleW = people.length ? 28 + (people.length - 1) * 16 : 0;
+      const right = x + w - pad - peopleW - dueW;
       const chip = (label, bold, minW = 0) => Math.max(minW, measure(label, 11, bold) + 14);
       const pt = el.points !== undefined && el.points !== null && el.points !== '' ? String(el.points).slice(0, 5) : '';
       const prio = own(PRIORITIES, el.priority);
@@ -1819,10 +1826,12 @@ function renderBody(el, env) {
       if (el.due) {
         const ds = new Date(el.due + 'T00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit' });
         const overdue = new Date(el.due + 'T23:59') < new Date();
-        out += `<text x="${x + w - pad - (el.assignee ? 30 : 0)}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="12" text-anchor="end" fill="${overdue ? '#e03131' : '#888888'}">📅 ${ds}</text>`;
+        out += `<text x="${x + w - pad - (peopleW ? peopleW + 2 : 0)}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="12" text-anchor="end" fill="${overdue ? '#e03131' : '#888888'}">📅 ${ds}</text>`;
       }
-      if (el.assignee) {
-        out += `<circle cx="${x + w - pad - 10}" cy="${fy + 9}" r="11" fill="${color}"/><text x="${x + w - pad - 10}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="10" font-weight="bold" text-anchor="middle" fill="#fff">${esc(initials(el.assignee))}</text>`;
+      // Mehrere Zuständige überlappen sich, die erste Person steht links vorn
+      for (let i = people.length - 1; i >= 0; i--) {
+        const cx = x + w - pad - 10 - (people.length - 1 - i) * 16;
+        out += `<circle cx="${cx}" cy="${fy + 9}" r="11" fill="${color}"${people.length > 1 ? ' stroke="#ffffff" stroke-width="1.5"' : ''}/><text x="${cx}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="10" font-weight="bold" text-anchor="middle" fill="#fff">${esc(initials(people[i].name))}</text>`;
       }
       return out;
     }
@@ -1830,23 +1839,40 @@ function renderBody(el, env) {
       const { xs, ys, rows, cols } = tableLayout(el);
       const line = el.stroke || '#d0d0d0';
       let out = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#ffffff'}"/>`;
+      const joined = mergesOf(el);
+      const areaOf = (r, c) => (joined.length ? globalThis.TableOps.rectOf(joined, r, c) : [r, c, r, c]);
       // Zellhintergründe
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
+          const [r0, c0, rEnd, cEnd] = areaOf(r, c);
+          if (r0 !== r || c0 !== c) continue; // verdeckt
           const bg = cellStyle(el, r, c).bg;
-          if (bg) out += `<rect x="${r1(xs[c])}" y="${r1(ys[r])}" width="${r1(xs[c + 1] - xs[c])}" height="${r1(ys[r + 1] - ys[r])}" fill="${bg}"/>`;
+          if (bg) out += `<rect x="${r1(xs[c])}" y="${r1(ys[r])}" width="${r1(xs[cEnd + 1] - xs[c])}" height="${r1(ys[rEnd + 1] - ys[r])}" fill="${bg}"/>`;
         }
       }
-      for (let r = 1; r < rows; r++) out += `<line x1="${x}" y1="${r1(ys[r])}" x2="${x + w}" y2="${r1(ys[r])}" stroke="${line}"/>`;
-      for (let c = 1; c < cols; c++) out += `<line x1="${r1(xs[c])}" y1="${y}" x2="${r1(xs[c])}" y2="${y + h}" stroke="${line}"/>`;
+      // Linien, unterbrochen, wo sie durch einen verbundenen Bereich liefen
+      const lines = (n, across, cut, draw) => {
+        for (let i = 1; i < n; i++) {
+          const cuts = joined.filter((m) => cut(m)[0] < i && i <= cut(m)[1]).map((m) => cut(m).slice(2)).sort((a, b) => a[0] - b[0]);
+          let from = 0;
+          for (const [a, b] of [...cuts, [across, across]]) {
+            if (a > from) out += draw(i, from, a);
+            from = Math.max(from, b + 1);
+          }
+        }
+      };
+      lines(rows, cols, (m) => [m[0], m[2], m[1], m[3]], (r, a, b) => `<line x1="${r1(xs[a])}" y1="${r1(ys[r])}" x2="${r1(xs[b])}" y2="${r1(ys[r])}" stroke="${line}"/>`);
+      lines(cols, rows, (m) => [m[1], m[3], m[0], m[2]], (c, a, b) => `<line x1="${r1(xs[c])}" y1="${r1(ys[a])}" x2="${r1(xs[c])}" y2="${r1(ys[b])}" stroke="${line}"/>`);
       out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${el.stroke || '#b9b9b9'}"/>`;
       const shown = shownCells(el);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const t = shown[r]?.[c];
           if (!t || (env.editingCell && env.editingCell[0] === r && env.editingCell[1] === c)) continue;
+          const [r0, c0, rEnd, cEnd] = areaOf(r, c);
+          if (r0 !== r || c0 !== c) continue;
           const st = cellStyle(el, r, c);
-          const box = { x: xs[c] + 8, y: ys[r] + 6, w: xs[c + 1] - xs[c] - 16, h: ys[r + 1] - ys[r] - 12 };
+          const box = { x: xs[c] + 8, y: ys[r] + 6, w: xs[cEnd + 1] - xs[c] - 16, h: ys[rEnd + 1] - ys[r] - 12 };
           // Was nicht in die Zeile passt, läuft nicht über die Nachbarn: Der volle Text steht beim Bearbeiten
           const fits = Math.max(1, Math.floor(box.h / (st.size * LH)));
           const all = wrap(t, box.w, st.size, st.bold, st.italic);
@@ -1870,6 +1896,17 @@ function renderBody(el, env) {
   }
   return '';
 }
+
+// Alle Zuständigen einer Karte als [{ name, id? }], höchstens drei. Gegenstück in lib/sanitize.js.
+export const MAX_ASSIGNEES = 3;
+export function assigneesOf(el) {
+  const more = (Array.isArray(el.coAssignees) ? el.coAssignees : []).filter((p) => p && p.name).map((p) => ({ name: String(p.name), ...(p.id ? { id: String(p.id) } : {}) }));
+  const list = [...(el.assignee ? [{ name: String(el.assignee), ...(el.assigneeId ? { id: String(el.assigneeId) } : {}) }] : []), ...more];
+  return list.filter((p, i) => list.findIndex((q) => (p.id || q.id ? p.id === q.id : p.name.toLowerCase() === q.name.toLowerCase())) === i).slice(0, MAX_ASSIGNEES);
+}
+export const assigneeNames = (el, sep = ', ') => assigneesOf(el).map((p) => p.name).join(sep);
+// Zuständige als Felder der Karte
+export const assigneeFields = ([first, ...more]) => ({ assignee: first?.name || '', assigneeId: first?.id || undefined, coAssignees: more.length ? more : undefined });
 
 export const PRIORITIES = {
   critical: { label: T('Kritisch'), color: '#e03131', icon: '⏫' },

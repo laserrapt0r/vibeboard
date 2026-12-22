@@ -48,6 +48,8 @@ jobs:
         run: npm run test:sync
       - name: Formeln prüfen
         run: npm run test:formula
+      - name: Verbundene Tabellenzellen prüfen
+        run: npm run test:table
       - name: Gemeinsames Tippen prüfen
         run: npm run test:text
       - name: Formatierung einzelner Wörter prüfen

@@ -198,6 +198,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Board chat:** Permanent messages per board in the side panel, with replies, reactions, @mentions and an unread counter. Everyone who may comment can write, including guests; can be switched off in the administration.
 - **Public API:** Scripts and other programs read and change boards and elements through `/api/v1` with personal access tokens. Off by default; guide: [docs/api.md](docs/api.md), description: [docs/openapi.yaml](docs/openapi.yaml).
 - **Search in board contents:** The search field of the overview also finds notes, texts, cards, tables and comments in all boards you can access and jumps to the spot.
+- **Follow board changes:** On request, the bell reports other people’s changes to a board while you are away, bundled and with a choice of how often emails arrive.
 - **Restore deleted elements:** Bring back single deleted elements to their old place from the activity history, as long as the trash retention period lasts.
 - **Favorites and board tags:** Star boards for yourself and find them in their own view; label boards with up to 8 tags and filter the overview by them.
 - **Archive boards:** Archived boards are read-only for everyone and leave the normal views; they can still be read, exported and copied, and the owner can bring them back at any time.
@@ -240,6 +241,7 @@ Pasting multi-line text into the board automatically creates one note per line.
   - All cards as a list, grouped by status, with story point totals.
   - Filters “Open”, “Assigned to me”, “Overdue”; a click jumps to the card.
 - **My tasks** on the home page: all cards assigned to me from all my boards, sorted by due date.
+- **Several assignees:** Up to three people per card; it shows up under “My tasks” for each of them.
 - **Version history:**
   - Save snapshots, automatic versions every 30 minutes during editing.
   - Restore earlier snapshots (the current one is saved first) or open them as a copy.
@@ -257,6 +259,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Jira and Azure DevOps:** Cards and tickets stay in sync in both directions.
 - **Automatic layout and swimlanes:** Arrange connected elements or a mind map with one click.
 - **Charts from tables:** Bar, line and pie charts that follow the table.
+- **Merged table cells:** Headings across several columns or rows; no content is lost when merging.
 - **Images and sketches:** Crop images, pen pressure, turn sketches into clean shapes.
 
 More: [docs/integrations.md](docs/integrations.md).
@@ -710,6 +713,7 @@ All data is stored in your own PostgreSQL database:
 | `board_favorites` | Which boards a person has starred |
 | `comment_images` | Images in comments; removed after 7 days without a reference |
 | `comment_follows` | Which comment threads a person follows |
+| `board_follows` | Who follows changes to which board |
 | `link_unlocks` | Who has entered the password of a protected board link, and when |
 | `deleted_elements` | Deleted elements that can be restored; same retention as the trash, at most 500 per board |
 
@@ -755,6 +759,7 @@ lib/
                        privater Modus, Schätzrunden, Versionen, Moderation
   comments.js          Kommentar-Operationen (Autorschaft, Erwähnungen, Zuweisung)
   comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
+  board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)

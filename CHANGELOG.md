@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.28.0] – 2026-12-22
+
+### Hinzugefügt
+- **Mehrere Zuständige je Karte:** Bis zu drei Personen, aus dem Board gewählt oder als Name eingetragen. Alle sehen die Karte unter „Meine Aufgaben“ und „Mir zugewiesen“.
+- **Tabellenzellen verbinden und trennen:** Mehrere Zellen auswählen und im Menü der Tabelle „Zellen verbinden“ wählen. Inhalte aller Zellen bleiben erhalten; Einfügen und Löschen von Zeilen und Spalten, Kopieren sowie PowerPoint-Import und -Export berücksichtigen verbundene Zellen.
+- **Board-Änderungen abonnieren (Migration 25):** Unter „Aktivität“ lässt sich je Board einschalten, dass die Glocke über Änderungen anderer informiert, gebündelt und nur, während man nicht im Board ist. Wie oft dazu E-Mails kommen, steht im Profil (stündlich, täglich, nie). Auch als Ereignis für den eigenen Webhook.
+- **Öffentliche API:** neues Feld `coAssignees` an Karten und `mergedCells` an Tabellen.
+
+### Geändert
+- Im CSV-Export stehen mehrere Zuständige mit Semikolon getrennt, der Karten-Import liest sie so wieder ein.
+
 ## [4.27.0] – 2026-12-22
 
 ### Hinzugefügt
