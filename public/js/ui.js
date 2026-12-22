@@ -18,7 +18,7 @@ import { openHelp } from './help.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { isIconKey, iconsFor, iconMode } from './icons.js';
 import { shapePreview, shapeName, mountShapesPanel, openShapesPanel, availablePacks, shapeUsable } from './shapes-panel.js';
-import { MAX_IMAGES, canAttach, imageFiles, uploadImage, messageImages } from './comment-images.js';
+import { MAX_IMAGES, canAttach, imageFiles, uploadImage, discardImage, messageImages } from './comment-images.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
 export { popover, closePop, menu };
@@ -1173,12 +1173,14 @@ const fmtDate = (d) => (d ? new Date(d + 'T00:00').toLocaleDateString(LOCALE, { 
 /* ---------------- Threads folgen ---------------- */
 
 // Eigene Angaben zu diesem Board: { all, threads: { id: true|false } }; null = noch nicht geladen
-let follows = null, followsAsked = false;
+let follows = null, followsAsked = false, followsRequest = 0;
 async function loadFollows() {
   if (app.guest) return;
   followsAsked = true;
+  const request = ++followsRequest;
   try {
-    showFollows(await api(`/api/boards/${app.boardId}/comment-follows`, { quiet: true }));
+    const next = await api(`/api/boards/${app.boardId}/comment-follows`, { quiet: true });
+    if (request === followsRequest) showFollows(next); // sonst überholt von einer Änderung
   } catch {
     /* Der Knopf erscheint erst, wenn der Stand bekannt ist */
   }
@@ -1191,8 +1193,10 @@ function showFollows(next) {
 // Ohne eigene Angabe folgt, wer im Thread geschrieben hat oder zuständig ist (wie in lib/comment-follows.js)
 const isFollowing = (el) => follows.threads[el.id] ?? (follows.all || el.task?.assigneeId === myId() || (el.thread || []).some((m) => m.uid === myId()));
 async function setFollow(elementId, follow) {
+  const request = ++followsRequest;
   try {
-    showFollows(await api(`/api/boards/${app.boardId}/comment-follows`, { method: 'PUT', body: { elementId, follow } }));
+    const next = await api(`/api/boards/${app.boardId}/comment-follows`, { method: 'PUT', body: { elementId, follow } });
+    if (request === followsRequest) showFollows(next);
     toast(elementId === null
       ? (follow ? T('Du erfährst jetzt von jedem neuen Kommentar auf diesem Board.') : T('Du folgst nur noch einzelnen Threads.'))
       : (follow ? T('Du folgst diesem Thread und erfährst von neuen Antworten.') : T('Du folgst diesem Thread nicht mehr. @Erwähnungen erreichen dich weiterhin.')), 4000);
@@ -1221,6 +1225,7 @@ function openComment(id, isNew) {
     const files = imageFiles(e.clipboardData?.files);
     if (!files.length || !canAttach()) return;
     e.preventDefault();
+    e.stopPropagation(); // sonst landete es neben dem Textfeld zusätzlich auf dem Board
     attachImages(files);
   });
   box.addEventListener('dragover', (e) => e.preventDefault());
@@ -1332,7 +1337,10 @@ async function attachImages(files) {
   pop.paintImages?.();
   await Promise.all(added.map(async (x) => {
     try {
-      x.info = await uploadImage(x.file);
+      const info = await uploadImage(x.file);
+      // Inzwischen entfernt oder Fenster geschlossen
+      if (!pop.images.includes(x)) return discardImage(info);
+      x.info = info;
     } catch (e) {
       dropImage(pop, x);
       toast(e.message, 5000);
@@ -1340,12 +1348,13 @@ async function attachImages(files) {
   }));
   pop.paintImages?.();
 }
-function dropImage(pop, x) {
+function dropImage(pop, x, sent = false) {
+  if (x.info && !sent) discardImage(x.info);
   URL.revokeObjectURL(x.url);
   pop.images = pop.images.filter((y) => y !== x);
   pop.paintImages?.();
 }
-const dropImages = (pop) => pop.images.slice().forEach((x) => dropImage(pop, x));
+const dropImages = (pop, sent) => pop.images.slice().forEach((x) => dropImage(pop, x, sent));
 
 function renderCommentPop() {
   if (!commentPop) return;
@@ -1373,7 +1382,7 @@ function renderCommentPop() {
     // Sofort anzeigen; der Server ergänzt Autor und Zeitpunkt und schickt den gültigen Stand
     applyRemoteOp({ op: 'upsert', el: { ...cur, thread: [...(cur.thread || []), { author: app.user.name, color: app.user.color, text: t, ts: Date.now(), pending: true, ...(sent.length ? { images: sent } : {}) }] } });
     commentOp('add', cur.id, { x: cur.x, y: cur.y, anchor: cur.anchor, text: t, mentions: mention.mentions(), ...(sent.length ? { images: sent.map((x) => x.id) } : {}) });
-    dropImages(commentPop);
+    dropImages(commentPop, true);
     mention.reset();
     input.value = '';
     renderCommentPop();

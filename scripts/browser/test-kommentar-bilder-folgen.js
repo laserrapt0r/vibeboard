@@ -21,7 +21,7 @@ const has = (p, sel) => ev(p, (sel) => !!document.querySelector(sel), sel);
 const label = (p, sel) => ev(p, (sel) => document.querySelector(sel)?.getAttribute('aria-label') || '', sel);
 const ready = (p, n) => until(() => ev(p, (n) => document.querySelectorAll('.comment-attach-item:not(.busy)').length === n && !document.querySelector('.comment-attach-item.busy'), n));
 // Bild aus der Zwischenablage bzw. gezogen: 3000 × 1500 Pixel, also größer als erlaubt
-const give = (p, kind) => ev(p, async (kind) => {
+const give = (p, kind, at = '.comment-pop textarea') => ev(p, async (kind, at) => {
   const c = document.createElement('canvas');
   c.width = 3000;
   c.height = 1500;
@@ -29,9 +29,9 @@ const give = (p, kind) => ev(p, async (kind) => {
   const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg'));
   const data = new DataTransfer();
   data.items.add(new File([blob], 'foto.jpg', { type: 'image/jpeg' }));
-  const target = document.querySelector('.comment-pop textarea');
+  const target = document.querySelector(at);
   target.dispatchEvent(kind === 'paste' ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }) : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
-}, kind);
+}, kind, at);
 
 (async () => {
   const b = await launch();
@@ -58,7 +58,7 @@ const give = (p, kind) => ev(p, async (kind) => {
   const picker = await A.$('.comment-pop input[type=file]');
   await picker.uploadFile(FIXTURES + 'foto.png');
   ok(await ready(A, 1), 'Bild aus einer Datei hochgeladen');
-  await give(A, 'paste');
+  await give(A, 'paste', '.comment-pop .comment-head');
   ok(await ready(A, 2), 'Bild eingefügt');
   await give(A, 'drop');
   ok(await ready(A, 3), 'Bild auf das Fenster gezogen');
@@ -78,7 +78,7 @@ const give = (p, kind) => ev(p, async (kind) => {
   await openPop(B, c1.id);
   ok(await until(() => ev(B, () => {
     const l = [...document.querySelectorAll('.comment-pop .comment-image img')];
-    return l.length === 2 && l.every((i) => i.complete && i.naturalWidth > 1);
+    return l.length === 2 && l.every((i) => i.complete && i.naturalWidth > 0);
   })), 'Bilder sind auch für Betrachter zu sehen');
   ok(!(await has(B, '.comment-pop input[type=file]')), 'Betrachter können nichts anhängen');
   await ev(B, () => document.querySelector('.comment-pop .comment-image').click());

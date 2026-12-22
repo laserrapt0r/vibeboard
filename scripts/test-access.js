@@ -926,6 +926,29 @@ async function organize(people, ids) {
   await owner.json('DELETE', `/api/boards/${own}/members/${people.ids.stranger}`);
 }
 
+// Aufräumen mit vorgezogenen Zeitpunkten: Es läuft im Prozess des Tests gegen dieselbe Datenbank
+async function cleanupImages(board, used, unsent, owner, url) {
+  const { cleanup } = require('../lib/comment-images');
+  const db = require('../lib/db');
+  const left = async () => (await db.query('SELECT id, loose_since IS NOT NULL AS loose FROM comment_images WHERE board_id = $1', [board])).rows;
+  const has = async (id) => (await left()).find((r) => r.id === id);
+  const put = (id, sent, loose) => db.query(`INSERT INTO comment_images (board_id, id, mime, size, w, h, data, created_at, sent, loose_since) VALUES ($1, $2, 'image/png', 1, 1, 1, 'x', now() - interval '30 days', $3, now() - $4::interval)`, [board, id, sent, loose]);
+  await owner.json('POST', `${url}/versions`, { label: 'Bilder' }); // speichert zugleich den Stand
+  await db.query(`UPDATE board_versions SET data = data || '[{"id":"alt","type":"comment","thread":[{"images":[{"id":"nurversion"}]}]}]'::jsonb WHERE board_id = $1`, [board]);
+  await put('verwaist01', true, null);
+  await put('verwaist08', true, '8 days');
+  await put('nurversion', true, '8 days');
+  await db.query(`UPDATE comment_images SET loose_since = now() - interval '8 days' WHERE board_id = $1 AND id = $2`, [board, used]);
+  await db.query(`UPDATE comment_images SET created_at = now() - interval '2 days' WHERE board_id = $1 AND id = $2`, [board, unsent]);
+  await cleanup();
+  check((await has(used))?.loose === false, 'Aufräumen: verwendetes Bild gelöscht oder noch vorgemerkt');
+  check(!(await has(unsent)), 'Aufräumen: nie gesendetes Bild nach zwei Tagen noch da');
+  check((await has('verwaist01'))?.loose === true, 'Aufräumen: Frist beginnt nicht mit dem Wegfall des Verweises');
+  check(!(await has('verwaist08')), 'Aufräumen: Bild ohne Verweis nach acht Tagen noch da');
+  check(!!(await has('nurversion')), 'Aufräumen: Bild einer Version gelöscht');
+  await db.pool.end();
+}
+
 // Bilder in Kommentaren und Threads folgen, auf einem eigenen Board
 async function commentExtras(people) {
   const { admin, owner, editor, commenter, viewer, stranger, anon } = people;
@@ -954,21 +977,32 @@ async function commentExtras(people) {
   const mine = await uploadImage(commenter, id);
   check((await image(mine.id, commenter)).status === 200, 'Kommentarbild: eigenes vor dem Absenden nicht sichtbar');
   for (const p of [owner, editor, viewer, guest]) check((await image(mine.id, p)).status === 404, `Kommentarbild: ${p.name} sieht es vor dem Absenden`);
-  // Anhängen: nur eigene Bilder von diesem Board, höchstens vier
-  check(!!(await add('editor', 'k1', 'fremd', [mine.id])).error && !(await thread('k1')).length, 'Kommentarbild: fremdes Bild angehängt');
+  // Anhängen: nur eigene Bilder von diesem Board, höchstens vier. Den Thread legt der Besitzer an: Mit frei gewählter Kennung darf das nur, wer bearbeitet.
+  await add('owner', 'k1', 'Start');
+  const only = async () => (await thread('k1')).length === 1;
+  check(await only(), 'Gegenprobe: Thread nicht angelegt');
+  check(!!(await add('editor', 'k1', 'fremd', [mine.id])).error && (await only()), 'Kommentarbild: fremdes Bild angehängt');
   check(!!(await add('commenter', 'k1', 'x', ['gibtesnicht1'])).error, 'Kommentarbild: erfundene Kennung angenommen');
   const five = [];
   for (let i = 0; i < 5; i++) five.push((await uploadImage(commenter, id)).id);
-  check(!!(await add('commenter', 'k1', 'x', five)).error && !(await thread('k1')).length, 'Kommentarbild: fünf Bilder angenommen');
+  check(!!(await add('commenter', 'k1', 'x', five)).error && (await only()), 'Kommentarbild: fünf Bilder angenommen');
   await add('commenter', 'k1', '', [mine.id]);
-  const [first] = await thread('k1');
+  const first = (await thread('k1')).at(-1);
   check(first?.text === '' && JSON.stringify(first.images) === JSON.stringify([{ id: mine.id, w: 10, h: 10 }]), `Kommentarbild: Beitrag nur mit Bild → ${JSON.stringify(first)}`);
-  check(!!(await add('commenter', 'k2', '', [])).error, 'Leerer Kommentar angenommen');
+  check(!!(await add('commenter', 'k1', '', [])).error, 'Leerer Kommentar angenommen');
   for (const p of [owner, editor, viewer, guest]) check((await image(mine.id, p)).status === 200, `Kommentarbild: ${p.name} sieht es nicht`);
   for (const p of [stranger, anon]) check([401, 403].includes((await image(mine.id, p)).status), `Kommentarbild: ${p.name} sieht es`);
+  // Verwerfen: nur eigene, noch nicht gesendete
+  check((await commenter.call('DELETE', `${url}/comment-images/${five[0]}`)).status === 200 && (await image(five[0], commenter)).status === 404, 'Kommentarbild: nicht gesendetes lässt sich nicht verwerfen');
+  check((await owner.call('DELETE', `${url}/comment-images/${five[1]}`)).status === 404 && (await image(five[1], commenter)).status === 200, 'Kommentarbild: fremdes verworfen');
+  check((await commenter.call('DELETE', `${url}/comment-images/${mine.id}`)).status === 404, 'Kommentarbild: gesendetes verworfen');
+  let last = 0;
+  for (let i = 0; i < 25 && last !== 400; i++) last = (await sendImage(editor, id, pngBytes())).status;
+  check(last === 400, 'Kommentarbild: unbegrenzt viele nicht gesendete Bilder');
+  await cleanupImages(id, mine.id, five[1], owner, url);
   // Über ein anderes Board nicht erreichbar, in der eigenen Kopie vorhanden; ein Import übernimmt keine Verweise
-  const other = await ownBoard(commenter, 'Import', [{ id: 'k9', type: 'comment', x: 0, y: 0, thread: [{ author: 'x', text: 'x', ts: 1, images: [{ id: mine.id, w: 1, h: 1 }] }] }]);
-  check((await image(mine.id, commenter, other.url)).status === 404 && !(await pollClient(commenter, other.url)).hello.board.elements.k9.thread[0].images, 'Kommentarbild: über ein anderes Board erreichbar');
+  const other = await ownBoard(commenter, 'Import', [{ id: 'k9', type: 'comment', x: 0, y: 0, thread: [{ author: 'x', text: 'x', ts: 1, images: [{ id: mine.id, w: 1, h: 1 }] }, { author: 'x', text: '', ts: 2, images: [{ id: mine.id, w: 1, h: 1 }] }] }]);
+  check((await image(mine.id, commenter, other.url)).status === 404 && JSON.stringify((await pollClient(commenter, other.url)).hello.board.elements.k9.thread) === '[{"author":"x","text":"x","ts":1}]', 'Kommentarbild: über ein anderes Board erreichbar');
   const copy = (await viewer.json('POST', `${url}/duplicate`, {})).id;
   check((await image(mine.id, viewer, `/api/boards/${copy}`)).status === 200, 'Kommentarbild fehlt in der Kopie');
   // Gäste nach dem Einschalten
@@ -980,7 +1014,15 @@ async function commentExtras(people) {
 
   // Folgen
   const follow = (p, body) => p.call('PUT', `${url}/comment-follows`, body);
-  const told = async (p, text) => (await p.json('GET', '/api/notifications')).items.find((n) => n.boardId === id && n.excerpt === text)?.kind || null;
+  // Folgende erfahren es kurz nach der Antwort des Servers; null heißt: auch nach 600 ms nichts
+  const told = async (p, text) => {
+    for (let i = 0; i < 12; i++) {
+      const hit = (await p.json('GET', '/api/notifications')).items.find((n) => n.boardId === id && n.excerpt === text);
+      if (hit) return hit.kind;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return null;
+  };
   for (const p of [guest, stranger, anon]) for (const m of ['GET', 'PUT']) check([401, 403].includes((await p.call(m, `${url}/comment-follows`, m === 'PUT' ? { follow: true } : undefined)).status), `Folgen: ${p.name} darf ${m}`);
   check((await follow(viewer, { elementId: 'gibtesnicht', follow: true })).status === 404, 'Folgen: unbekannter Thread');
   check((await follow(viewer, { elementId: 'k1' })).status === 400, 'Folgen: ohne Angabe angenommen');

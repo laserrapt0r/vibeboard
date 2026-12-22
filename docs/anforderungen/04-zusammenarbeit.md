@@ -272,7 +272,7 @@
   - Der Server nimmt PNG, JPEG, GIF und WebP bis 5 MB an, erkennt den Typ am Inhalt und prüft jedes Bild auf Schadsoftware (REQ-UPL-001). Je Board sind 500 Bilder und zusammen 250 MB möglich, je Gast 50 Bilder.
   - Anhängen darf, wer kommentieren darf, und nur selbst hochgeladene Bilder desselben Boards. Gäste nur, wenn die Administration es erlaubt (Standard: aus, REQ-ADMIN-010).
   - Ansehen darf ein Bild, wer den Kommentar sehen darf; vor dem Absenden nur die hochladende Person. In verborgenen Bereichen bleibt es verborgen.
-  - Kopien eines Boards und Versionen enthalten die Bilder. Ein Import übernimmt sie nicht. Bilder, auf die weder ein Kommentar noch eine Version verweist, werden frühestens nach sieben Tagen gelöscht.
+  - Kopien eines Boards und Versionen enthalten die Bilder. Ein Import übernimmt sie nicht; Beiträge nur mit Bild entfallen dabei. Gesendete Bilder werden gelöscht, wenn seit sieben Tagen weder ein Kommentar noch eine Version darauf verweist. Nicht gesendete verschwinden beim Entfernen oder Schließen, spätestens nach einem Tag; je Person sind höchstens 20 zugleich möglich.
 
 ### REQ-COLLAB-024 Kommentar-Threads folgen
 - **Seit:** 4.26.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -283,4 +283,4 @@
   - Im Kommentar-Panel lässt sich „Über alle neuen Kommentare benachrichtigen“ einschalten. Das gilt für alle Threads des Boards und meldet auch neue Kommentare. Die Angabe zu einem einzelnen Thread geht vor.
   - @Erwähnungen und Zuweisungen benachrichtigen immer, auch in Threads, denen man nicht folgt.
   - Benachrichtigt wird wie in REQ-COLLAB-010 (Glocke, sofort, E-Mail, Webhook). Neue Kommentare laufen beim Webhook unter „Antworten“. Kommentare in verborgenen Bereichen lösen nichts aus.
-  - Die Angaben sind persönlich; andere sehen sie nicht. Sie enden mit der Mitgliedschaft auf dem Board. Gäste erhalten keine Benachrichtigungen und können nicht folgen. Auf archivierten Boards bleiben die Angaben änderbar.
+  - Die Angaben sind persönlich; andere sehen sie nicht. Sie werden gelöscht, wenn die Person aus den Mitgliedern des Boards entfernt wird. Ohne Zugriff auf das Board kommt in keinem Fall eine Benachrichtigung. Gäste erhalten keine Benachrichtigungen und können nicht folgen. Auf archivierten Boards bleiben die Angaben änderbar.

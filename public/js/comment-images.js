@@ -1,6 +1,6 @@
 // Bilder in Kommentaren: vorbereiten, hochladen und anzeigen. Der Beitrag trägt nur Kennung und Maße, siehe lib/comment-images.js
 import { T } from './i18n.js';
-import { h, modal } from './util.js';
+import { h, api, modal } from './util.js';
 import { app } from './core.js';
 
 export const MAX_IMAGES = 4;
@@ -62,6 +62,9 @@ export async function uploadImage(file) {
   if (!r.ok) throw new Error(info.error || r.statusText);
   return info;
 }
+
+// Nicht gesendetes Bild auf dem Server verwerfen; misslingt das, räumt er es selbst auf
+export const discardImage = (info) => api(`${base()}/${encodeURIComponent(info.id)}`, { method: 'DELETE', quiet: true }).catch(() => {});
 
 const valid = (x) => x && /^[A-Za-z0-9_-]{8,32}$/.test(String(x.id));
 export const imageUrl = (x) => `${base()}/${encodeURIComponent(x.id)}`;
