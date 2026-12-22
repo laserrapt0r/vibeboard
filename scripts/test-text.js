@@ -35,14 +35,14 @@ class Server {
     this.clients = [];
   }
 
-  sync(c, base, stale) {
+  sync(c, base, stale, opId) {
     const entries = this.log.since(this.key, base);
-    c.down.push({ type: 'tsync', key: this.key, seq: this.seq, text: this.text, runs: this.runs, ...(entries && !stale ? { entries } : {}) });
+    c.down.push({ type: 'tsync', key: this.key, seq: this.seq, text: this.text, runs: this.runs, ...(entries && !stale ? { entries } : opId && this.log.seen(this.key, opId) ? { acked: opId } : {}) });
   }
 
   receive(c, m) {
-    if (m.op === 'tsync') return this.sync(c, m.base);
-    if (this.log.seen(this.key, m.opId)) return this.sync(c, m.base);
+    if (m.op === 'tsync') return this.sync(c, m.base, false, m.opId);
+    if (this.log.seen(this.key, m.opId)) return this.sync(c, m.base, false, m.opId);
     assert(TextOps.valid(m.ops) && (m.fmt === undefined || TextRuns.validFmt(m.fmt)), 'ungültiges Paket');
     const r = this.log.rebaseAll(this.key, m.ops, m.fmt || [], m.base);
     if (!r) return this.sync(c, m.base, true);
@@ -63,6 +63,13 @@ class Server {
     const seq = ++this.seq;
     this.log.add(this.key, ops, seq);
     for (const x of this.clients) if (x.online) x.down.push({ type: 'ops', seq, text, runs: this.runs, edit: null });
+  }
+
+  // Aufdecken: Der Verlauf ist weg, der Text geht als ganzer Stand an alle
+  reveal() {
+    const seq = ++this.seq;
+    this.log.reset('n', seq);
+    for (const x of this.clients) if (x.online) x.down.push({ type: 'ops', seq, text: this.text, runs: this.runs, edit: null });
   }
 
   restart() {
@@ -140,6 +147,7 @@ class Server {
     for (let n = 0; n < steps; n++) {
       const c = clients[rnd(clients.length)];
       if (opts.paint && rnd(4) === 0) c.paint();
+      if (opts.reveal && rnd(15) === 0) srv.reveal();
       switch (rnd(opts.flaky ? 7 : 5)) {
         case 0: case 1: c.typeChar(String.fromCharCode(next++), opts); break;
         case 2: if (c.online && c.up.length) srv.receive(c, c.up.shift()); break;
@@ -229,6 +237,8 @@ class Server {
     ['Abbrüche', { flaky: true }],
     ['Tippen und Formatieren', { deletes: true, paint: true }],
     ['alles mit Formatieren', { deletes: true, replace: true, flaky: true, restart: true, paint: true }],
+    ['Aufdecken und Abbrüche', { flaky: true, reveal: true }],
+    ['Aufdecken mit Formatieren', { deletes: true, replace: true, flaky: true, reveal: true, paint: true }],
     ['alles zusammen', { deletes: true, replace: true, flaky: true, restart: true }],
   ];
   for (const [i, [name, opts]] of SETS.entries()) {

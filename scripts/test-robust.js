@@ -50,6 +50,29 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(50);
   assert.strictEqual(uncaught, null, 'kein Absturz nach abgerissener Verbindung');
 
+  // Wer nichts abholt, füllt nicht den Speicher
+  const slow = await open();
+  slow.res.pause();
+  const lazy = seen.at(-1);
+  const chunk = 'x'.repeat(1024 * 1024);
+  let taken = 0;
+  while (taken < 200 && !lazy.destroyed) {
+    safeWrite(lazy, chunk);
+    taken++;
+  }
+  assert.ok(lazy.destroyed && taken < 40, `Verbindung mit Rückstau endet nach ${taken} MB`);
+  slow.res.on('error', () => {});
+  slow.req.on('error', () => {});
+  slow.req.destroy();
+  const whole = await open();
+  whole.res.pause();
+  assert.ok(safeWrite(seen.at(-1), 'x'.repeat(30 * 1024 * 1024)) !== undefined && !seen.at(-1).destroyed, 'ein großer Board-Stand beendet die Verbindung nicht');
+  whole.res.on('error', () => {});
+  whole.req.on('error', () => {});
+  whole.req.destroy();
+  await wait(50);
+  assert.strictEqual(uncaught, null, 'kein Absturz nach Rückstau');
+
   for (const code of ['EPIPE', 'ECONNRESET', 'ERR_STREAM_WRITE_AFTER_END']) assert.ok(isConnectionError({ code }), code);
   assert.ok(!isConnectionError(new TypeError('Programmfehler')), 'Programmfehler zählen nicht als Verbindungsfehler');
   assert.ok(!isConnectionError(null));
@@ -90,6 +113,45 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(csvCell('sagt "ja"; nein\nZeile 2', ';'), '"sagt ""ja""; nein\nZeile 2"');
   assert.strictEqual(csvCell(null), '');
   assert.strictEqual(toCsv([['ä', 'b'], ['1', '']], ';'), '\ufeffä;b\r\n1;\r\n');
+
+  // Übersetzen: dieselben Werte wie der naheliegende reguläre Ausdruck, aber auch bei langen Texten schnell
+  const i18n = require('../lib/i18n');
+  const dict = require('../public/i18n/en.json');
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const keys = Object.keys(dict).filter((k) => /\{\d+\}/.test(k) && k.replace(/\{\d+\}/g, '').trim().length > 3).sort((x, y) => y.length - x.length)
+    .map((k) => ({ k, order: [...k.matchAll(/\{(\d+)\}/g)].map((m) => m[1]), re: new RegExp('^' + k.split(/\{\d+\}/).map(esc).join('([\\s\\S]*?)') + '$') }));
+  const slowTr = (s) => {
+    if (dict[s] !== undefined) return dict[s];
+    for (const p of keys) {
+      const m = p.re.exec(s);
+      if (!m) continue;
+      const vals = {};
+      p.order.forEach((n, i) => (vals[n] = m[i + 1]));
+      return dict[p.k].replace(/\{(\d+)\}/g, (_, n) => vals[n] ?? '');
+    }
+    return s;
+  };
+  for (const { k } of keys) for (const fill of ['', 'Clara', 'a „b“ hat c: d. e, f']) {
+    const text = k.replace(/\{\d+\}/g, fill);
+    assert.strictEqual(i18n.tr(text, 'en'), slowTr(text), `Übersetzung: ${text}`);
+  }
+  const t0 = Date.now();
+  for (const part of ['“ hat ', ' „', ': ', '. ']) i18n.tr(part.repeat(200000), 'en');
+  assert.ok(Date.now() - t0 < 3000, `Übersetzen langer Texte dauert ${Date.now() - t0} ms`);
+
+  // Versuche zählen: IPv6 je Netz, sonst je Adresse
+  const { limitIp } = require('../lib/http');
+  const from = (ip) => limitIp({ socket: { remoteAddress: ip }, headers: {} });
+  for (const [ip, want] of [['203.0.113.7', '203.0.113.7'], ['::ffff:203.0.113.7', '203.0.113.7'], ['2001:db8:1:2:3:4:5:6', '2001:db8:1:2::/64'], ['2001:DB8:1:2::9', '2001:db8:1:2::/64'], ['2001:db8::1', '2001:db8:0:0::/64'], ['::1', '0:0:0:0::/64']]) assert.strictEqual(from(ip), want);
+
+  // Tippverlauf nach dem Aufdecken: Zwischentext ist weg, eine wiederholte Eingabe zählt nicht doppelt
+  const { TextLog } = require('../lib/text-log');
+  const tl = new TextLog(0);
+  tl.add('n1|f|text', [{ p: 0, i: 'geheim' }], 5, 'o1');
+  tl.add('n2|f|text', [{ p: 0, i: 'offen' }], 6, 'o2');
+  tl.reset('n1', 7);
+  assert.ok(tl.since('n1|f|text', 4) === null && !tl.since('n1|f|text', 7).length && tl.seen('n1|f|text', 'o1'), 'Tippverlauf vergessen');
+  assert.strictEqual(tl.since('n2|f|text', 4).length, 1, 'anderer Text behält seinen Verlauf');
   console.log('Robustheit: bestanden');
   process.exit(0);
 })().catch((e) => {

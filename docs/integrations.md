@@ -12,10 +12,14 @@ Cards can stay in sync with tickets in both directions.
 | Jira Data Center | your instance | empty | personal access token |
 | Azure DevOps | `https://dev.azure.com/organization` | empty | personal access token (Work Items: read & write) |
 
-Everyone who can edit a board can read and change tickets through a connection, so limit the token to the projects it needs.
+Only administrators decide which board shows which tickets. Everyone who can edit a connected board can read and change the
+tickets of its query and create tickets in its project, so limit the token to the projects it needs and check who has access to
+the board. *Administration → Integrations* lists all connected boards. Links that were not created by an administrator (possible
+before 4.28.1) stay paused until you approve them there.
 Tokens are stored in the database like the mail server password, so protect your backups.
 
-**Connect a board** with *Export & import → Connect Jira / Azure DevOps*. Enter a JQL or WIQL query. A project is required for
+**Connect a board** as an administrator with *Export & import → Connect Jira / Azure DevOps*. You need edit access to the board.
+Editors can then sync, create tickets and disconnect the board. Enter a JQL or WIQL query. A project is required for
 Azure DevOps, and for Jira if you want to create tickets from cards.
 
 **What happens:** The sync runs every five minutes or on demand.

@@ -1680,6 +1680,132 @@ async function restoreDeleted(people) {
   await owner.json('DELETE', url);
 }
 
+// Ticket-Anbindung, private Beiträge in Versionen, Tippverlauf, Post an Beteiligte, übergroße Anfragen
+async function boardSecurity(people, ids) {
+  const { admin, owner, editor, viewer, stranger } = people;
+  const { id, url } = await ownBoard(owner, 'Sicherheit', [{ id: 'z1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'offen', z: 1 }]);
+  await owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
+
+  // Welche Tickets auf ein Board kommen, bestimmt nur die Administration, auch auf eigenen Boards
+  const link = { connectionId: ids.tracker, query: 'project = GEHEIM', project: 'GEHEIM' };
+  for (const p of [owner, editor]) {
+    check((await p.call('PUT', `${url}/tracker`, link)).status === 403, `Tickets: ${p.name} verbindet ein Board`);
+    const t = await p.json('GET', `${url}/tracker`);
+    check(t.canLink === false && !t.connections.length && !t.link, `Tickets: ${p.name} sieht Verbindungen`);
+  }
+  await admin.json('PUT', `${url}/tracker`, link);
+  const shown = await editor.json('GET', `${url}/tracker`);
+  check(shown.link?.approved && !JSON.stringify(shown).includes('GEHEIM'), 'Tickets: Bearbeiten sieht Abfrage oder Projekt');
+  const linkOf = async () => (await admin.json('GET', '/api/admin/trackers')).links.find((l) => l.boardId === id);
+  check((await linkOf())?.query === link.query, 'Tickets: Gegenprobe, Administration verbindet');
+  check((await editor.call('PUT', `${url}/tracker`, { ...link, query: 'project = ALLES' })).status === 403 && (await linkOf()).query === link.query, 'Tickets: Abfrage geändert');
+  // Verknüpfungen aus älteren Versionen ruhen bis zur Freigabe
+  await require('../lib/db').query('UPDATE board_trackers SET approved = false WHERE board_id = $1', [id]);
+  check((await editor.call('POST', `${url}/tracker/sync`)).status === 403, 'Tickets: ruhende Verknüpfung gleicht ab');
+  check((await editor.call('POST', `/api/admin/tracker-links/${id}/approve`)).status === 403 && !(await linkOf()).approved, 'Tickets: Freigabe ohne Administration');
+  await admin.json('POST', `/api/admin/tracker-links/${id}/approve`);
+  check((await editor.call('POST', `${url}/tracker/sync`)).status === 424, 'Tickets: Gegenprobe, freigegeben erreicht der Abgleich den Dienst');
+  check((await editor.call('DELETE', `${url}/tracker`)).status === 200, 'Tickets: Bearbeiten löst die Verbindung nicht');
+
+  const oc = await pollClient(owner, url), ec = await pollClient(editor, url), vc = await pollClient(viewer, url);
+  const ops = (p, c, list) => p.json('POST', `${url}/ops`, { clientId: c.client, ops: list });
+
+  // Private Beiträge: Eine Version bringt sie nicht über den Umweg des Wiederherstellens ans Licht
+  await ops(owner, oc, [{ op: 'privateMode', active: true, anonymous: false }]);
+  await ops(owner, oc, [{ op: 'upsert', el: { id: 'zp', type: 'sticky', x: 300, y: 0, w: 100, h: 100, text: 'Entwurf', z: 2 } }]);
+  const before = (await pollClient(owner, url)).hello.seq;
+  await ops(owner, oc, [{ op: 'ttext', id: 'zp', field: 'text', ops: [{ p: 7, i: ' heikler Zwischentext' }], base: before, opId: 'sicher1' }]);
+  await ops(owner, oc, [{ op: 'ttext', id: 'zp', field: 'text', ops: [{ p: 7, d: 21 }], base: before + 1, opId: 'sicher2' }]);
+  const vid = (await editor.json('POST', `${url}/versions`, { label: 'mit Privatem' })).id;
+  await ops(owner, oc, [{ op: 'privateMode', active: false }]);
+  await ops(editor, ec, [{ op: 'tsync', id: 'zp', field: 'text', base: before }]);
+  const seen = await ec.next();
+  check(seen.includes('Entwurf') && !seen.includes('heikler'), 'Aufdecken: Zwischentext lesbar');
+  const restore = await editor.call('POST', `${url}/versions/${vid}/restore`, {});
+  check(restore.status === 403, `Version mit fremden privaten Beiträgen wiederhergestellt → ${restore.status}`);
+
+  // Abstimmen: Mehrere Stimmen einer Anfrage gehen als ein Stand an alle
+  await ops(owner, oc, [{ op: 'voting', voting: { active: true, votesPerUser: 5, startedAt: Date.now() } }]);
+  await ec.next();
+  const many = Array.from({ length: 5000 }, (_, i) => ({ op: 'vote', elId: 'z1', delta: i % 2 ? -1 : 1 }));
+  check((await viewer.call('POST', `${url}/ops`, { clientId: vc.client, ops: many })).status === 200, 'Abstimmen: Anfrage abgelehnt');
+  check(((await ec.next()).match(/"op":"voting"/g) || []).length === 1, 'Abstimmen: jede Stimme einzeln an alle verteilt');
+
+  // Zusammenfassung verschicken: nicht mit bloßem Bearbeiten-Link
+  await owner.json('PATCH', url, { linkAccess: 'edit' });
+  const sc = await pollClient(stranger, url);
+  await ops(stranger, sc, [{ op: 'moderation', active: true }]);
+  check((await stranger.call('POST', `${url}/summary`, { lines: ['x'] })).status === 403, 'Zusammenfassung: über Link verschickt');
+  check((await owner.call('POST', `${url}/summary`, { lines: ['x'] })).status === 200, 'Zusammenfassung: Gegenprobe');
+
+  // Größe: kleine Routen nehmen keine großen Anfragen an, auch keine angekündigten
+  const big = 'x'.repeat(2 * 1024 * 1024);
+  check([0, 413].includes((await owner.call('POST', '/api/teams', { name: big })).status), 'Große Anfrage an eine kleine Route');
+  check([0, 413].includes((await editor.call('POST', `${url}/signal`, { clientId: ec.client, kind: 'chat', data: { text: big } })).status), 'Großes Signal');
+  check((await stranger.call('POST', `/api/boards/${ids.id}/ops`, { clientId: 'niemand00000001', ops: [] })).status === 409, 'Operationen ohne Verbindung');
+  check((await owner.json('GET', '/api/info')).addresses.length === 0, 'Interne Netzadressen für alle Konten');
+
+  // Zwischenspeicher: Der Browser fragt jedes Mal nach
+  const r = await fetch(`${BASE}/api/boards/${ids.id}/files/${ids.fid}`, { headers: { Cookie: owner.cookie } });
+  const etag = r.headers.get('etag');
+  const get = (who) => fetch(`${BASE}/api/boards/${ids.id}/files/${ids.fid}`, { headers: { Cookie: who.cookie, 'If-None-Match': etag } });
+  check(r.headers.get('cache-control') === 'private, no-cache' && !!etag && (await get(owner)).status === 304, 'Datei: Zwischenspeicher ohne Nachfrage');
+  check([403, 404].includes((await get(stranger)).status), 'Datei: Nachfrage ohne Rechte bestätigt');
+}
+
+// Übernahme fremder Konten: alte Links, unbestätigte Konten, offene Sitzungen, übergroße Anfragen
+async function accountSecurity(admin, scimToken) {
+  const auth = require('../lib/auth');
+  const db = require('../lib/db');
+  const add = async (n, verified) => (await db.one(`INSERT INTO users (username, email, display_name, password_hash, role, status, color, email_verified_at) VALUES ($1, $2, $1, $3, 'user', 'active', '#4262ff', $4) RETURNING *`,
+    [n, `${n}@example.org`, await auth.hashPassword(PASSWORD), verified ? new Date() : null]));
+  const user = (id) => db.one('SELECT * FROM users WHERE id = $1', [id]);
+  const open = async (id) => (await db.query('SELECT purpose FROM tokens WHERE user_id = $1', [id])).rows.length;
+  const tryLogin = (n, password = PASSWORD) => new Person(n).call('POST', '/api/auth/login', { login: `${n}@example.org`, password });
+  const scim = (method, url, body) => fetch(`${BASE}/scim/v2${url}`, { method, headers: { Authorization: `Bearer ${scimToken}`, 'Content-Type': 'application/scim+json' }, body: JSON.stringify(body) });
+
+  // Mit fremder Adresse vorab registriert: Der Abgleich bestätigt das Konto, das Kennwort darf nicht weiter gelten
+  const squat = await add('vorab', false);
+  await auth.createToken(squat.id, 'verify', 48, squat.email);
+  check((await scim('PATCH', `/Users/${squat.id}`, { Operations: [{ op: 'replace', path: 'active', value: true }] })).status === 200, 'SCIM: Änderung abgelehnt');
+  const after = await user(squat.id);
+  check(!!after.email_verified_at && after.password_hash === auth.EXTERNAL_HASH && !(await open(squat.id)), 'SCIM: Kennwort eines unbestätigten Kontos gilt weiter');
+  check((await tryLogin('vorab')).status === 401, 'SCIM: Anmeldung mit dem fremden Kennwort');
+  const known = await add('bekannt', true);
+  await scim('PATCH', `/Users/${known.id}`, { Operations: [{ op: 'replace', path: 'displayName', value: 'Bekannt' }] });
+  check((await tryLogin('bekannt')).status === 200, 'SCIM: Gegenprobe, bestätigtes Konto verliert sein Kennwort');
+
+  // Bestätigung nur mit dem Kennwort der Registrierung und nur für die Adresse, an die der Link ging
+  const fresh = await add('neu', false), anon = new Person('ohne Anmeldung');
+  const verify = (token, password) => anon.call('POST', '/api/auth/verify', { token, password });
+  const link = await auth.createToken(fresh.id, 'verify', 48, fresh.email);
+  check((await verify(link)).status === 403 && (await verify(link, 'falsch-falsch')).status === 400 && !(await user(fresh.id)).email_verified_at, 'Bestätigung ohne Kennwort');
+  check((await verify(link, PASSWORD)).status === 200 && !!(await user(fresh.id)).email_verified_at, 'Bestätigung: Gegenprobe');
+  const moved = await add('umzug', false);
+  const stale = await auth.createToken(moved.id, 'verify', 48, 'frueher@example.org');
+  check((await verify(stale, PASSWORD)).status === 400 && !(await user(moved.id)).email_verified_at, 'Bestätigung gilt für eine andere Adresse');
+
+  // Neues Kennwort und neue Adresse entwerten alle offenen Links
+  const invite = await auth.createToken(known.id, 'invite', 72), reset = await auth.createToken(known.id, 'reset', 1);
+  const OTHER = 'Ganz-Anderes-Wort-58';
+  check((await anon.call('POST', '/api/auth/reset', { token: reset, password: OTHER })).status === 200, 'Zurücksetzen: Gegenprobe');
+  check((await anon.call('POST', '/api/auth/reset', { token: invite, password: PASSWORD })).status === 400, 'Alter Einladungslink gilt nach neuem Kennwort weiter');
+  await auth.createToken(known.id, 'invite', 72);
+  await admin.json('PATCH', `/api/admin/users/${known.id}`, { email: 'berichtigt@example.org' });
+  check(!(await open(known.id)), 'Alter Link gilt nach neuer Adresse weiter');
+
+  // Offene Sitzung: Zweiter Faktor nur mit Kennwort
+  const me = await login(new Person('neu'), 'neu@example.org');
+  check((await me.call('POST', '/api/auth/2fa/setup', {})).status === 403 && (await me.call('POST', '/api/auth/2fa/setup', { password: 'falsch' })).status === 400, 'Zweiter Faktor ohne Kennwort');
+  check((await me.call('POST', '/api/auth/2fa/setup', { password: PASSWORD })).status === 200, 'Zweiter Faktor: Gegenprobe');
+
+  // Ohne Konto keine großen Anfragen
+  const big = { login: `${'x'.repeat(200000)}@example.org`, password: 'x' };
+  check([0, 413].includes((await anon.call('POST', '/api/auth/login', big)).status), 'Anmeldung nimmt große Anfragen an');
+  check((await anon.call('POST', '/api/auth/login', { login: 'x'.repeat(300), password: 'x' })).status === 400, 'Anmeldung nimmt überlange Namen an');
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -1719,6 +1845,7 @@ async function main() {
     await linkPasswords(people);
     await editorsManage(people);
     await copyPolicy(people);
+    await boardSecurity(people, ids);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');
@@ -1733,8 +1860,9 @@ async function main() {
     const scimPaths = ['/scim/v2/Users', '/scim/v2/ServiceProviderConfig', '/scim/v2/Schemas', '/scim/v2/ResourceTypes', `/scim/v2/Users/${ids.uid}`];
     for (const p of scimPaths) check((await people.anon.call('GET', p)).status === 404, `SCIM ohne Einschalten offen: ${p}`);
     await admin.json('PUT', '/api/admin/settings', { scim: { enabled: true } });
-    await admin.json('POST', '/api/admin/scim/token');
+    const scim = await admin.json('POST', '/api/admin/scim/token');
     for (const p of scimPaths) check((await people.anon.call('GET', p)).status === 401, `SCIM ohne Token offen: ${p}`);
+    await accountSecurity(admin, scim.token);
     console.log(`${list.length} Routen, ${checks} Prüfungen, ${failures} Fehler`);
   } finally {
     proc.kill();

@@ -7,7 +7,7 @@ import {
 } from './util.js';
 import { JumpBook } from './line-jumps.js';
 import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
-  outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, mergesOf, rectOf, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, setElementLookup, sectionedText,
+  outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, mergesOf, rectOf, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, safeEl, setElementLookup, sectionedText,
   ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags } from './render.js';
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
@@ -1146,6 +1146,9 @@ export function addElements(list, { select = true } = {}) {
   if (select) setSelection(list.filter((e) => e.type !== 'connector' || list.length === 1).map((e) => e.id));
 }
 
+// Lage eines gedrehten Elements ohne Drehung, als geprüfte Zahlen (geht direkt ins Markup der Auswahl)
+const ownBox = (el) => ({ x: Number(el.x) || 0, y: Number(el.y) || 0, w: Number(el.w) || 0, h: Number(el.h) || 0 });
+
 export function translated(o, dx, dy) {
   const n = { ...o };
   if (o.type === 'connector') {
@@ -1506,7 +1509,7 @@ function renderOverlay() {
       continue;
     }
     const r = rotOf(el);
-    const b = r ? { x: el.x, y: el.y, w: el.w, h: el.h } : bounds(el);
+    const b = r ? ownBox(el) : bounds(el);
     const c = centerOfBox(b);
     out += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="${isLocked(el) ? '#868e96' : '#4262ff'}" stroke-width="${sw}"${isLocked(el) ? T` stroke-dasharray="${4 / z} ${3 / z}"` : ''}${r ? ` transform="rotate(${r} ${c.x} ${c.y})"` : ''}/>`;
   }
@@ -1541,7 +1544,7 @@ function renderOverlay() {
       if (sel.length > 1) out += `<rect x="${box.x - 4 / z}" y="${box.y - 4 / z}" width="${box.w + 8 / z}" height="${box.h + 8 / z}" fill="none" stroke="#4262ff" stroke-width="${sw}" stroke-dasharray="${5 / z} ${4 / z}"/>`;
       // Ein einzelnes gedrehtes Element bekommt seine Griffe in der eigenen, gedrehten Lage
       const rot = sel.length === 1 ? rotOf(sel[0]) : 0;
-      const b = rot ? { x: sel[0].x, y: sel[0].y, w: sel[0].w, h: sel[0].h } : box;
+      const b = rot ? ownBox(sel[0]) : box;
       let hm = '';
       const pts = {
         nw: [b.x, b.y], n: [b.x + b.w / 2, b.y], ne: [b.x + b.w, b.y], e: [b.x + b.w, b.y + b.h / 2],
@@ -1575,7 +1578,7 @@ function renderOverlay() {
         out += `<g transform="rotate(${rot} ${c.x} ${c.y})">${hm}</g>`;
       } else out += hm;
       if (sel.length === 1 && sel[0].type === 'table') {
-        const t = sel[0];
+        const t = safeEl(sel[0]);
         const { xs, ys, rows, cols } = tableLayout(t);
         const cs = app.cellSel && app.cellSel.id === t.id ? app.cellSel : null;
         if (cs) {
@@ -1609,7 +1612,7 @@ function renderOverlay() {
   }
   if (hoverTarget) {
     const r = rotOf(hoverTarget);
-    const b = r ? { x: hoverTarget.x, y: hoverTarget.y, w: hoverTarget.w, h: hoverTarget.h } : bounds(hoverTarget);
+    const b = r ? ownBox(hoverTarget) : bounds(hoverTarget);
     const floating = !hoverAnchor || !hoverAnchor.pt;
     // Im Inneren: automatisch andocken (ganze Form hervorgehoben); am Rand: fester Punkt
     let hv = `<rect x="${b.x - 4 / z}" y="${b.y - 4 / z}" width="${b.w + 8 / z}" height="${b.h + 8 / z}" fill="#4262ff" fill-opacity="${floating ? 0.12 : 0.04}" stroke="#4262ff" stroke-width="${(floating ? 2.5 : 1.5) / z}" rx="${4 / z}"/>`;
@@ -1621,9 +1624,10 @@ function renderOverlay() {
     out += r ? `<g transform="rotate(${r} ${hc.x} ${hc.y})">${hv}</g>` : hv;
     if (!floating) out += `<circle cx="${hoverAnchor.pt.x}" cy="${hoverAnchor.pt.y}" r="${8 / z}" fill="#4262ff" fill-opacity="0.25" stroke="#4262ff" stroke-width="${2 / z}"/><circle cx="${hoverAnchor.pt.x}" cy="${hoverAnchor.pt.y}" r="${3 / z}" fill="#fff"/>`;
   }
-  const dropNode = mindDrop && getEl(mindDrop);
+  const dropEl = mindDrop && getEl(mindDrop);
+  const dropNode = dropEl && ownBox(dropEl);
   if (dropNode) {
-    const p = 5 / z, r = rotOf(dropNode), c = centerOfBox(dropNode);
+    const p = 5 / z, r = rotOf(dropEl), c = centerOfBox(dropNode);
     out += `<rect class="mind-drop" x="${dropNode.x - p}" y="${dropNode.y - p}" width="${dropNode.w + p * 2}" height="${dropNode.h + p * 2}" rx="${10 / z}" fill="#4262ff" fill-opacity="0.12" stroke="#4262ff" stroke-width="${3 / z}"${r ? ` transform="rotate(${r} ${c.x} ${c.y})"` : ''}/>`;
   }
   if (marquee) out += `<rect x="${marquee.x}" y="${marquee.y}" width="${marquee.w}" height="${marquee.h}" fill="#4262ff" fill-opacity="0.08" stroke="#4262ff" stroke-width="${1 / z}"/>`;
@@ -4463,6 +4467,8 @@ function clipped(data) {
 
 export function pasteElements(list, at) {
   if (!list.length) return;
+  // Dateien und Zwischenablage können von anderen stammen: Hier entstehen die Elemente ungeprüft im Browser
+  list = list.map(safeEl);
   const b = unionRect(list.map((e) => elBounds(e, (id) => list.find((x) => x.id === id))));
   let dx = 30, dy = 30;
   if (at && b) {

@@ -102,6 +102,7 @@
   - Geändert in 4.15.0: Wer im privaten Modus eine bisher leere Notiz, einen leeren Text, eine leere Form, einen leeren Code-Block oder eine leere Karte beschreibt, schreibt privat: Schon der erste Buchstabe erreicht niemanden, auch nicht über das gemeinsame Tippen. Elemente mit Inhalt und Tabellen bleiben, wie sie sind. Schreiben zwei gleichzeitig, gewinnt die erste Eingabe, bei der anderen Person schließt sich der Editor mit einem Hinweis.
   - Geändert in 4.15.0: Im anonymen Modus stehen an Mauszeigern keine Namen, die Zeiger sind neutral grau.
   - Geändert in 4.15.0: Aufdecken erscheint nur für die startende Person, Besitzer und Moderierende; sind sie alle weg, für Bearbeitende.
+  - Geändert in 4.28.1: Mit dem Aufdecken vergisst der Server den Tippverlauf der Beiträge. Zwischendurch Gelöschtes bleibt verborgen, ebenso beim Freigeben verborgener Bereiche.
 
 ### REQ-COLLAB-010 Benachrichtigungen
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt

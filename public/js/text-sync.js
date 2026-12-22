@@ -100,7 +100,7 @@ export class TextSession {
     this.asked = now;
     this.fresh = this.fresh || fresh;
     if (this.flying) this.flying.at = now;
-    this.send({ op: 'tsync', id, ...(cell ? { cell } : { field }), base: this.seq });
+    this.send({ op: 'tsync', id, ...(cell ? { cell } : { field }), base: this.seq, ...(this.flying ? { opId: this.flying.opId } : {}) });
   }
 
   /** Antwort bleibt aus (verlorene Bestätigung, abgelehnt): nachfragen. */
@@ -181,6 +181,14 @@ export class TextSession {
   syncNow(msg) {
     const T = Ops();
     this.asked = 0;
+    // Die offene Eingabe steckt schon im Text des Servers, ihre Schritte kennt er nicht mehr: Sie gehört ab jetzt zum bekannten Stand
+    if (msg.acked && this.flying?.opId === msg.acked) {
+      const R = Runs(), { ops, fmt } = this.flying;
+      const known = T.apply(this.server, ops);
+      this.serverRuns = R.format(R.map(this.serverRuns, ops, this.server), fmt, known.length);
+      this.server = known;
+      this.flying = null;
+    }
     if (this.fresh && !msg.refused && typeof msg.text === 'string') {
       this.fresh = false;
       this.align(msg);

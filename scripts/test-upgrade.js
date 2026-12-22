@@ -159,6 +159,11 @@ const SEEDS = {
     await c.query(`DELETE FROM elements WHERE id IN ('z1', 'z2')`);
     if (found !== 'z1') throw new Error('Weitere Zuständige fehlen im Suchtext: ' + found);
   },
+  26: async (c) => {
+    // Die Verknüpfung aus Schema 10 hat niemanden als Urheber: Sie wartet auf die Freigabe
+    const t = (await c.query(`SELECT approved, query FROM board_trackers WHERE board_id = 'b1'`)).rows[0];
+    if (t?.approved !== false || t.query !== 'project = VB') throw new Error('Ticket-Verknüpfung: ' + JSON.stringify(t));
+  },
 };
 
 async function structure(c, schema) {

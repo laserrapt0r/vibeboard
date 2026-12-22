@@ -46,10 +46,10 @@ require('./lib/routes/admin').register(router);
 require('./lib/routes/shape-packs').register(router);
 require('./lib/routes/legal').register(router);
 
-// Netzwerkadressen für den Teilen-Dialog – nur für angemeldete Nutzer
+// Netzwerkadressen für den Teilen-Dialog – nur für die Administration: Sie beschreiben das interne Netz des Servers
 router.route('GET', '/api/info', async (req, res) => {
-  await auth.requireUser(req);
-  const addresses = Object.values(os.networkInterfaces()).flat()
+  const u = await auth.requireUser(req);
+  const addresses = u.role !== 'admin' ? [] : Object.values(os.networkInterfaces()).flat()
     .filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a.address);
   json(res, 200, { name: 'vibeboard', version: pkg.version, addresses });
 });
@@ -182,7 +182,7 @@ async function handle(req, res, reqId) {
     if (e.status && e.status < 500) httpLog.debug('Anfrage abgelehnt', { method: req.method, path: pathname, status: e.status, reason: e.message });
     else httpLog.error('Unerwarteter Fehler bei der Anfrage', { method: req.method, path: pathname, err: e });
     // Die Request-ID hilft, eine Fehlermeldung im Protokoll wiederzufinden
-    if (!res.headersSent) json(res, e.status || 500, e.status && e.status < 500 ? { error: i18n.tr(e.message), ...(e.code ? { code: e.code } : {}) } : { error: i18n.tr('Interner Serverfehler'), requestId: reqId });
+    if (!res.headersSent) json(res, e.status || 500, e.status && e.status < 500 ? { error: i18n.tr(e.message), ...(e.code ? { code: e.code } : {}) } : { error: i18n.tr('Interner Serverfehler'), requestId: reqId }, e.status === 413 ? { Connection: 'close' } : {});
     else res.end();
   }
 }

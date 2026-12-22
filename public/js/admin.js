@@ -754,7 +754,7 @@ async function collab() {
 /* ---------------- Anbindungen ---------------- */
 
 async function integrations() {
-  const { connections } = await api('/api/admin/trackers');
+  const { connections, links } = await api('/api/admin/trackers');
   const apiSection = await adminApiSection(integrations);
   const list = h('div', { class: 'form' });
   const test = async (c, out) => {
@@ -776,6 +776,16 @@ async function integrations() {
         integrations();
       } }, T('Löschen'))));
   }
+  const linkAct = async (l, method, path = '') => {
+    await api(`/api/admin/tracker-links/${encodeURIComponent(l.boardId)}${path}`, { method }).catch((e) => toast(e.message));
+    integrations();
+  };
+  const linked = links.map((l) => h('div', { class: 'row wrap' },
+    h('div', {}, h('b', {}, l.board), l.approved ? null : h('span', { class: 'pill' }, T('ruht')),
+      h('div', { class: 'muted small' }, [l.connection, l.project, l.by].filter(Boolean).join(' · ')), h('code', { class: 'small' }, l.query)),
+    h('span', { class: 'spacer' }),
+    l.approved ? null : h('button', { class: 'btn small', onclick: () => linkAct(l, 'POST', '/approve') }, T('Freigeben')),
+    h('button', { class: 'btn small danger', onclick: () => linkAct(l, 'DELETE') }, T('Verbindung lösen'))));
   const err = errorBox();
   const kind = h('select', {}, h('option', { value: 'jira' }, 'Jira'), h('option', { value: 'azure' }, 'Azure DevOps'));
   const name = h('input', { type: 'text', required: true, maxlength: 80 });
@@ -797,10 +807,11 @@ async function integrations() {
     h('div', { class: 'form-row' }, h('label', {}, T('Dienst'), kind), h('label', {}, T('Name'), name)),
     h('label', {}, T('Adresse'), baseUrl, h('span', { class: 'field-hint' }, T('Jira: Adresse der Instanz. Azure DevOps: https://dev.azure.com/organisation'))),
     h('div', { class: 'form-row' }, h('label', {}, T('Benutzer (Jira Cloud: E-Mail-Adresse, sonst leer)'), username), h('label', {}, T('API-Token oder persönliches Zugriffstoken'), secret)),
-    h('p', { class: 'muted small' }, T('Alle, die ein Board bearbeiten dürfen, können über diese Verbindung Tickets lesen und ändern. Gib dem Token daher nur Zugriff auf die nötigen Projekte.')),
+    h('p', { class: 'muted small' }, T('Welche Tickets auf ein Board kommen, legst nur du fest. Alle, die ein verbundenes Board bearbeiten dürfen, können diese Tickets lesen und ändern. Gib dem Token daher nur Zugriff auf die nötigen Projekte.')),
     err.el,
     h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
-  section(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')), form, ...apiSection);
+  section(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')),
+    ...(links.length ? [h('h3', {}, T('Verknüpfte Boards')), h('p', { class: 'muted small' }, T('Ruhende Verknüpfungen stammen nicht von der Administration. Sie gleichen erst nach der Freigabe wieder ab.')), h('div', { class: 'form' }, linked)] : []), form, ...apiSection);
 }
 
 /* ---------------- Design und zentrale Vorlagen ---------------- */

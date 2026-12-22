@@ -61,6 +61,7 @@ BSI IT-Grundschutz.
   - Operationen werden nur von der eigenen, aktiven Verbindung des angemeldeten Benutzers angenommen; fremde Verbindungskennungen werden abgelehnt.
   - `/api/info` (Netzwerkadressen) nur für angemeldete Nutzer.
   - Geändert in 3.7.0: Gastzugänge ([REQ-BOARD-006](08-boards-teilen.md)) werden von jeder Schnittstelle abgelehnt, die sie nicht ausdrücklich zulässt (nur das eigene Board: Inhalte, Echtzeitkanal, Kommentare, Personen, Aktivität, Aufzeichnungen). Kommentar-, Moderations- und Teamrechte prüft ausschließlich der Server.
+  - Geändert in 4.28.1: Interne Netzadressen des Servers sieht nur die Administration.
 
 ### REQ-SEC-008 Header hinter Proxys
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -77,6 +78,7 @@ BSI IT-Grundschutz.
   - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
   - Fehlerhafte Eingaben (ungültige Cookies, URLs, IDs) führen zu 400/404, nie zu einem Absturz; unbehandelte Fehler werden protokolliert.
   - Fehlermeldungen an den Client enthalten keine internen Details.
+  - Geändert in 4.28.1: Anfragen dürfen höchstens 1 MB groß sein, nur Board-Inhalte, Vorlagen, Bilder und Dateien mehr; angekündigte Übergröße wird vor dem Lesen abgelehnt. Wer empfangene Daten nicht abholt, wird getrennt. Stimmen, Schätzwerte und Signale sind je Person bzw. Verbindung begrenzt, mehrere Stimmen einer Anfrage gehen als ein Stand an alle.
 
 ### REQ-SEC-010 Prüfung von Board-Inhalten
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -88,6 +90,7 @@ BSI IT-Grundschutz.
     - Zeichen, die die Datenbank ablehnt, werden entfernt
   - Beim Darstellen wird jedes Element erneut geprüft (Schutz auch für Altdaten); Benutzertexte werden immer maskiert.
   - Rechtstexte werden ohne HTML dargestellt; Links nur http(s), mailto, tel.
+  - Geändert in 4.28.1: Der Browser prüft auch Elemente aus Dateien und Zwischenablage, bevor er sie zeichnet.
 
 ### REQ-SEC-011 Betrieb im Container
 - **Seit:** 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -103,6 +106,7 @@ BSI IT-Grundschutz.
   - Die Zieladresse wird aufgelöst; Loopback, private Netze, Link-Local, CGNAT, Multicast, reservierte und IPv4-gemappte IPv6-Adressen sind gesperrt, solange die Administration interne Ziele nicht freigibt.
   - Die Verbindung geht genau an die geprüfte IP (kein erneutes Auflösen, kein DNS-Rebinding); keine Weiterleitungen, 5 s Zeitlimit, die Antwort wird verworfen.
   - Protokolliert werden nur Hostname, Ereignis und Ergebnis.
+  - Geändert in 4.28.1: Höchstens zehn Sekunden je Zustellung, der Inhalt der Antwort wird nicht gelesen. Fehlertexte nennen keine Einzelheiten zum Netz des Servers.
 
 ### REQ-SEC-013 Auslieferung von Dateianhängen
 - **Seit:** 4.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -110,6 +114,7 @@ BSI IT-Grundschutz.
   - Dateien werden immer als Download (Content-Disposition: attachment, RFC 6266) mit `Content-Security-Policy: sandbox` ausgeliefert, nie im Kontext der Anwendung angezeigt.
   - Vorschauen (PDF) rendert der Browser mit pdf.js (ohne eval) und lädt sie als PNG hoch; sie werden wie Bilder geprüft.
   - Geändert in 4.22.0: Für die Anzeige im Browser gibt es `…/files/:fid/view` für PDF- und Textdateien, ebenfalls als `attachment` mit `sandbox`. Der Download selbst folgt der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
+  - Geändert in 4.28.1: Dateien, Vorschaubilder, Kommentarbilder und Tonspuren darf der Browser zwischenspeichern, fragt aber jedes Mal nach. Nach Abmelden oder Entzug der Rechte liefert er nichts mehr daraus.
 
 ### REQ-SEC-014 Automatische Prüfung der Zugriffsrechte
 - **Seit:** 4.5.0 · **Priorität:** Muss · **Status:** umgesetzt
