@@ -63,9 +63,14 @@ jobs:
           DATABASE_URL: postgres://vb:vb@localhost:5432/vb_access
 
   browser:
-    name: Browsertests
+    name: Browsertests (${{ matrix.teil }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Sechs Teile gleichzeitig, jeder mit eigener Datenbank; ein Fehlschlag bricht die anderen Teile nicht ab
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2, 3, 4, 5, 6]
     services:
       postgres:
         image: postgres:16-alpine
@@ -93,6 +98,7 @@ jobs:
         env:
           DATABASE_URL: postgres://vb:vb@localhost:5432/vb_browser
           CHROME_PATH: /usr/bin/google-chrome
+          BROWSER_SHARD: ${{ matrix.teil }}/6
 
   manifests:
     name: Kubernetes und Helm
