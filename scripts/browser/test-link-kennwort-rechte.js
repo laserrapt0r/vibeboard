@@ -28,8 +28,10 @@ const clickText = (p, sel, text) => p.evaluate((sel, text) => {
   el.click();
 }, sel, text);
 // Board öffnen und warten, bis der Stand geladen ist
-// Lädt die Seite gerade neu, scheitert der Import: weiter warten statt abbrechen
-const loaded = (p) => p.waitForFunction(() => import('/js/core.js').then((m) => m.app.loaded === true, () => false), { timeout: 15000 });
+// Erst am Ende der Ladeanzeige nach dem Stand fragen: Ein Import von core.js, bevor die neu geladene Seite selbst startet, würde
+// die Reihenfolge ihrer Module ändern. Die Kennwortseite (dash-page) hat keine Ladeanzeige.
+const loaded = (p) => p.waitForFunction(() => document.readyState === 'complete' && !document.body.classList.contains('dash-page')
+  && !document.getElementById('board-loader') && import('/js/core.js').then((m) => m.app.loaded === true), { timeout: 15000 });
 const openBoard = async (p, url) => {
   await p.goto(url, { waitUntil: 'load' });
   await loaded(p);
@@ -71,10 +73,14 @@ const menuLabels = async (p) => {
   return labels;
 };
 
+const errs = [];
+const pages = [];
 (async () => {
   const b = await launch();
-  const errs = [];
-  const watch = (page, who) => page.on('pageerror', (e) => errs.push(who + ': ' + e.message));
+  const watch = (page, who) => {
+    pages.push([who, page]);
+    page.on('pageerror', (e) => errs.push(who + ': ' + e.message));
+  };
   const person = async (email) => {
     const page = await (await b.createBrowserContext()).newPage();
     watch(page, email);
@@ -197,7 +203,9 @@ const menuLabels = async (p) => {
   await api(B, 'DELETE', `/api/boards/${other}`);
   await b.close();
   console.log(f ? f + ' FEHLER' : 'ALLE OK');
-})().catch((e) => {
-  console.log('ABBRUCH', e);
+})().catch(async (e) => {
+  console.log('ABBRUCH', e.message, String(e.stack).split('\n').filter((l) => l.includes('test-link')).join(' '));
+  console.log('Skriptfehler:', JSON.stringify(errs));
+  for (const [who, p] of pages) console.log(`${who}: ${p.url()} „${(await text(p).catch((x) => x.message)).replace(/\s+/g, ' ').slice(0, 160)}“`);
   process.exit(1);
 });
