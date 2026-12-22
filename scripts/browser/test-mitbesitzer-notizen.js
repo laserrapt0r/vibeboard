@@ -150,7 +150,10 @@ const waitText = (p, text, timeout = 8000) => p.waitForFunction((t) => document.
   ok(!(await A.evaluate(() => document.body.classList.contains('presenting'))), 'Präsentation beendet');
 
   // 5. Entziehen
-  await api(A, 'PATCH', `/api/boards/${id}/members/${ids.Ben}`, { role: 'editor' });
+  // Bens offene Seite lädt mit der neuen Rolle von selbst neu
+  await Promise.all([B.waitForNavigation({ waitUntil: 'networkidle2', timeout: 15000 }), api(A, 'PATCH', `/api/boards/${id}/members/${ids.Ben}`, { role: 'editor' })]);
+  await B.waitForFunction(async () => (await import('/js/core.js')).app.realRole === 'editor', { timeout: 15000 });
+  ok(true, 'Bens Seite lädt mit der neuen Rolle neu');
   ok((await api(B, 'PATCH', `/api/boards/${id}`, { linkAccess: 'view' })).status === 403, 'Ohne Mitbesitz keine Freigabe mehr');
   await api(A, 'DELETE', `/api/boards/${id}`);
 
