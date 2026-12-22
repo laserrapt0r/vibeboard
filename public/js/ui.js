@@ -1374,6 +1374,7 @@ export function renderSidePanel() {
     for (const c of list) {
       const first = c.thread[0], last = c.thread.at(-1);
       side.append(h('div', { class: 'comment-card' + (c.resolved ? ' resolved' : ''), onclick: () => {
+        revealFolded(c.id);
         fitTo({ x: c.x - 200, y: c.y - 200, w: 400, h: 400 }, { maxZ: 1.5 });
         setTimeout(() => openComment(c.id), 320);
       } },
@@ -1852,6 +1853,7 @@ function openElementList() {
       return fill();
     }
     m.close();
+    revealFolded(id); // In einem eingeklappten Mindmap-Ast wäre nichts zu wählen und nichts zu sehen
     setSelection([id]);
     fitTo(bounds(el), { maxZ: 1.5, pad: 200 });
     stage.focus({ preventScroll: true }); // Pfeiltasten und Eingabe wirken jetzt auf das Element
@@ -1931,6 +1933,8 @@ function replaceInElement(id, re, by) {
   for (const t of replaceTargets(getEl(id))) {
     const cur = getEl(id);
     if (!cur) break;
+    // Ohne Treffer in diesem Feld bzw. dieser Zelle gibt es nichts zu tun: Jede Text-Sitzung fragt sonst beim Server nach
+    if (!countIn(targetValue(cur, t), re)) continue;
     if (t.patch) {
       const v = targetValue(cur, t);
       const k = countIn(v, re);
@@ -1973,12 +1977,14 @@ export function openSearch() {
     replaceOne.disabled = !el || !!fixed;
     replaceAll.disabled = !n;
   };
-  const go = (d) => {
+  // reveal: Nur bewusstes Springen (Enter, Pfeile, Ersetzen) klappt einen Mindmap-Ast auf – das ändert das Board für alle.
+  // Beim Tippen ins Suchfeld bleibt ein verborgener Treffer zugeklappt, die Ansicht springt nicht ins Leere.
+  const go = (d, reveal = true) => {
     if (!app.searchHits.length) return;
     app.searchIndex = (app.searchIndex + d + app.searchHits.length) % app.searchHits.length;
     const el = getEl(app.searchHits[app.searchIndex]);
-    if (el) revealFolded(el.id);
-    if (el) fitTo(bounds(el), { maxZ: 1.5, pad: 200 });
+    if (el && reveal) revealFolded(el.id);
+    if (el && !isFolded(el.id)) fitTo(bounds(el), { maxZ: 1.5, pad: 200 });
     showCount();
     scheduleRender(true);
   };
@@ -1987,7 +1993,7 @@ export function openSearch() {
     app.searchIndex = -1;
     showCount();
     scheduleRender(true);
-    if (app.searchHits.length) go(1);
+    if (app.searchHits.length) go(1, false);
   };
   input.addEventListener('input', refresh);
   // Treffer folgen dem Board, ohne die Ansicht zu bewegen: Der aktuelle Treffer bleibt aktuell, solange es ihn gibt

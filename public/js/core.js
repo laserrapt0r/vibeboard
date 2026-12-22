@@ -197,7 +197,9 @@ export function fitTo(rect, { pad = 80, animate = true, maxZ = 2 } = {}) {
 }
 
 export function fitAll(animate = true) {
-  const b = unionRect([...app.els.values()].filter((e) => !isOrphan(e, getEl)).map(bounds));
+  // Eingeklappte Mindmap-Äste sind nicht zu sehen und zählen nicht mit (beim ersten Aufruf ist noch nichts gezeichnet)
+  const folded = mindFold(app.els.values()).hidden;
+  const b = unionRect([...app.els.values()].filter((e) => !folded.has(e.id) && !isOrphan(e, getEl)).map(bounds));
   if (b) fitTo(b, { animate, maxZ: 1 });
   else {
     const r = stageRect();
@@ -297,7 +299,8 @@ function surfaceFill(el) {
 }
 
 function surfaceEntry(el) {
-  const fill = el && surfaceFill(el);
+  // Flächen in eingeklappten Mindmap-Ästen sind nicht zu sehen: Text an ihrer Stelle steht auf dem Board
+  const fill = el && !fold.hidden.has(el.id) && surfaceFill(el);
   return fill ? { ...bounds(el), fill, z: el.z, backdrop: isBackdrop(el) } : null;
 }
 
@@ -385,8 +388,9 @@ function flushRender() {
     for (const el of app.els.values()) {
       if (el.type === 'connector' && ((el.from && el.from.id && dirty.has(el.from.id)) || (el.to && el.to.id && dirty.has(el.to.id)))) dirty.add(el.id);
     }
-    if (surfaces) trackSurfaces();
+    // Vor den Flächen: Was ein- oder ausgeklappt wurde, ändert auch, worauf Text steht
     refreshFold();
+    if (surfaces) trackSurfaces();
     const env = renderEnv();
     // Diagramme zeigen die Werte ihrer Tabelle
     for (const el of app.els.values()) if (el.type === 'chart' && dirty.has(el.sourceId)) dirty.add(el.id);
@@ -441,6 +445,12 @@ function refreshFold() {
   for (const id of next.hidden) if (!fold.hidden.has(id)) dirty.add(id);
   for (const id of fold.hidden) if (!next.hidden.has(id)) dirty.add(id);
   fold = next;
+  // Eingeklappt von anderen, durch Rückgängig oder mit eingefügt: Verborgenes bleibt nicht ausgewählt
+  const gone = [...app.sel].filter((id) => next.hidden.has(id));
+  if (gone.length) {
+    gone.forEach((id) => app.sel.delete(id));
+    selectionChanged();
+  }
 }
 
 // Seite des Knopfs: dort, wo die Kinder liegen (in der Lage des ungedrehten Knotens)
@@ -1933,9 +1943,12 @@ function replaceLines(a, b, lines, sel) {
   const text = lines.join('\n');
   const at = ([row, col]) => a + lines.slice(0, row).reduce((n, l) => n + l.length + 1, 0) + Math.min(col, lines[row].length);
   editor.setSelectionRange(a, b);
-  if (editor.value.slice(a, b) !== text) {
-    // Fällt execCommand aus (ältere Browser), geht es ohne Rückgängig im Textfeld
-    if (!document.execCommand('insertText', false, text)) {
+  const before = editor.value;
+  if (before.slice(a, b) !== text) {
+    document.execCommand('insertText', false, text);
+    // Fällt execCommand aus (ältere Browser; manche tun bei leerem Text nichts), geht es ohne Rückgängig im Textfeld.
+    // Maßgeblich ist der Inhalt, nicht der Rückgabewert: Sonst würde im Zweifel zweimal ersetzt.
+    if (editor.value === before) {
       editor.setRangeText(text, a, b, 'end');
       editor.dispatchEvent(new Event('input'));
     }
@@ -2284,9 +2297,9 @@ export function toggleFold(ids = [...app.sel], collapse) {
     else delete n.collapsed;
     setEl(n);
   }));
-  // Was jetzt verborgen ist, kann nicht ausgewählt bleiben
-  const hidden = mindFold(app.els.values()).hidden;
-  if ([...app.sel].some((id) => hidden.has(id))) setSelection([...app.sel].filter((id) => !hidden.has(id)));
+  // Sofort nachführen, nicht erst beim Zeichnen: Was jetzt verborgen ist, kann nicht ausgewählt bleiben,
+  // was aufgeklappt wurde, lässt sich gleich auswählen (Sprung zu einem Treffer)
+  refreshFold();
   app.emit('selection');
   return true;
 }
@@ -2315,10 +2328,7 @@ export function revealFolded(id) {
       stack.push(p);
     }
   }
-  if (open.size) {
-    toggleFold([...open], false);
-    toast(T('Eingeklappten Ast für den Treffer aufgeklappt'), 2500);
-  }
+  if (open.size && toggleFold([...open], false)) toast(T('Eingeklappten Ast für den Treffer aufgeklappt'), 2500);
 }
 
 // Nächstes Objekt gleicher Art daneben (Tab beim Tippen). Bleibt im selben Bereich: Liegt das Objekt in einer Spalte oder einem
@@ -3021,6 +3031,9 @@ function onMove(e) {
       return;
     }
     case 'rotate': {
+      // Ein Klick oder Tippen auf den Griff wackelt immer etwas: Das dreht noch nichts
+      if (!far && !drag.moved) return;
+      drag.moved = true;
       if (!drag.announced) setBusy('rotate', [...app.sel]);
       drag.announced = true;
       const c = drag.c;
@@ -3355,7 +3368,7 @@ function snapCandidates(exclude) {
   const area = { x: vr.x - vr.w, y: vr.y - vr.h, w: vr.w * 3, h: vr.h * 3 };
   const cand = { x: [], y: [], w: [], h: [], boxes: [] };
   for (const el of app.els.values()) {
-    if (exclude.has(el.id) || el.hidden || el.type === 'connector' || el.type === 'pen' || el.type === 'comment') continue;
+    if (exclude.has(el.id) || el.hidden || fold.hidden.has(el.id) || el.type === 'connector' || el.type === 'pen' || el.type === 'comment') continue;
     const b = bounds(el);
     if (!rectsIntersect(b, area)) continue;
     cand.x.push(b.x, b.x + b.w / 2, b.x + b.w);
@@ -4692,7 +4705,9 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
-  if (singleKeysOff() && charKey(e) && !typingIntoCell()) return;
+  // Ausgeschaltete Einzeltasten: Das Zeichen geht höchstens als Eingabe in die gewählte Tabellenzelle, nie an ein Kürzel (?, /, Umschalt+1)
+  const cellOnly = singleKeysOff() && charKey(e);
+  if (cellOnly && !typingIntoCell()) return;
   // Schaltflächen und Links reagieren selbst auf die Tastatur
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('button, a, summary')) return;
   const mod = e.ctrlKey || e.metaKey;
@@ -4702,7 +4717,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   // Zuerst Module (z. B. Präsentation) reagieren lassen, damit dort auch die Leertaste ankommt
-  app.emit('key', e);
+  if (!cellOnly) app.emit('key', e);
   if (e.defaultPrevented) return;
   // Während der Präsentation legen Buchstaben nichts an
   if (document.body.classList.contains('presenting')) return;
@@ -4788,12 +4803,12 @@ window.addEventListener('keydown', (e) => {
     sendToBack();
     return;
   }
-  if (e.shiftKey && (e.code === 'Digit1')) {
+  if (!cellOnly && e.shiftKey && (e.code === 'Digit1')) {
     e.preventDefault();
     fitAll();
     return;
   }
-  if (e.shiftKey && (e.code === 'Digit2')) {
+  if (!cellOnly && e.shiftKey && (e.code === 'Digit2')) {
     e.preventDefault();
     if (app.sel.size) fitTo(selectionBounds(), { maxZ: 2 });
     return;

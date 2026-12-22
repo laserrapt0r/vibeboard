@@ -44,7 +44,8 @@ export class B {
     return this.shape(x, y, w, h, { shape: 'roundrect', fill, stroke: 'none', strokeWidth: 0, locked: true, ...o });
   }
   text(x, y, w, text, size = 16, o = {}) {
-    const lines = wrap(text, w - 8, size, o.bold, o.italic).length;
+    // Wie autoHeight in core.js: Listenpunkte brechen mit hängendem Einzug um
+    const lines = wrap(text, w - 8, size, o.bold, o.italic, true).length;
     return this.add({ type: 'text', x, y, w, h: Math.ceil(lines * size * 1.25 + 8), text, fontSize: size, color: '#1a1a1a', align: 'left', ...o });
   }
   heading(x, y, title, sub, w = 1200) {

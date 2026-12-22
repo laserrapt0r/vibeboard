@@ -3,7 +3,7 @@
 import { T } from './i18n.js';
 import { h, modal, loadPref, savePref, ICONS } from './util.js';
 import {
-  app, getEl, bounds, fitTo, frames, setSelection, saveSettings, applyView,
+  app, getEl, bounds, fitTo, frames, setSelection, saveSettings, applyView, revealFolded,
 } from './core.js';
 import { TEMPLATES } from './templates.js';
 import { hideBuiltin } from './gallery.js';
@@ -95,6 +95,7 @@ function fromSettings() {
 const jump = (id) => {
   const el = getEl(id);
   if (!el) return;
+  revealFolded(id);
   setSelection([id]);
   fitTo(bounds(el), { maxZ: 1.5, pad: 160 });
 };

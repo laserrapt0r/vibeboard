@@ -42,7 +42,8 @@ function showError(title, text, extra = null) {
 // Kein Zugriff: Angemeldete Personen (keine Gäste) können den Besitzer um Zugriff bitten. Name und Inhalt des Boards bleiben verborgen.
 async function noAccess(me) {
   const form = me && !me.guest ? await accessRequestForm(app.boardId) : null;
-  if (form && form.childElementCount) {
+  // Nur mit Formular oder offener Anfrage; sind Anfragen abgeschaltet, bleibt es beim bisherigen Hinweis
+  if (form && form.querySelector('form, button')) {
     return showError(T('Kein Zugriff'), T('Du hast keine Berechtigung für dieses Board. Du kannst den Besitzer um Zugriff bitten.'), form);
   }
   showError(T('Kein Zugriff'), T('Du hast keine Berechtigung für dieses Board. Bitte die Besitzerin oder den Besitzer, es mit dir zu teilen.'));
