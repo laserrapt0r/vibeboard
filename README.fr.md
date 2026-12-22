@@ -112,7 +112,9 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
     écart fixe, disposer en grille.
   - Même largeur, hauteur ou taille ; copier et appliquer la taille ; aligner sur la grille.
 - **Duplication intelligente :** Ctrl+D répète le dernier décalage utilisé.
-- Regrouper les notes par couleur
+- Classer les notes en groupes par couleur, étiquette ou auteur
+- **Ponts aux croisements :** en option, les connecteurs qui se croisent s'enjambent par un petit arc.
+- **Distinguer les notes sans la couleur :** en option, chaque note porte un symbole de sa couleur.
 - **Panneau « Toutes les formes » :** cherchez une forme par nom ou synonyme, même avec une faute de frappe, glissez-la sur le tableau et choisissez vos packs dans « Gérer les formes ». L'administration décide quels packs sont disponibles.
 - **Icônes générales :** environ 4 800 icônes au trait de [Tabler Icons](https://tabler.io/icons) (MIT), sous forme de pack dans le panneau, classées par groupes : flèches et navigation, communication, personnes, fichiers, météo, etc. La recherche trouve formes et icônes ensemble, en allemand et en anglais, et aussi en espagnol et en français pour les motifs courants. Les icônes ont une couleur et une épaisseur de trait et une légende, et les connecteurs s'y accrochent. Les données ne se chargent qu'au besoin : les tableaux normaux ne démarrent pas plus lentement.
 - **Symboles informatiques et techniques :** Kubernetes (le jeu officiel, Apache-2.0), environ 1 700 symboles informatiques d’IBM Carbon (Apache-2.0) pour l’IA et l’apprentissage automatique, le cloud, les données, la sécurité, le développement, les appareils, les fichiers, la finance et les commandes d’interface, ainsi que des symboles électriques selon la CEI 60617 et de génie des procédés selon l’ISO 10628 dessinés pour vibeboard (pompes, réservoirs, échangeurs de chaleur, robinetterie, instrumentation). Les symboles électriques et de procédés gardent leur taille et les connecteurs s’accrochent à leurs bornes.
@@ -273,6 +275,8 @@ Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais)
 - Fichier PDF avec une page image par cadre dans l'ordre et la taille du cadre, titres en signets, généré dans le navigateur ; « Imprimer en PDF » garde le texte sélectionnable
 - JSON comme sauvegarde ; import dans le tableau ou comme nouveau tableau
 - Cartes depuis CSV/tableaux, diagrammes à partir d'un texte (voir ci-dessus)
+- Tableaux depuis des fichiers Excel (.xlsx), OpenDocument (.ods) et CSV
+- Résultats de vote en CSV ou sous forme de tableau sur le board
 - CSV : tableau entier, sélection ou une seule table, avec protection contre l’injection de formules
 - Copier la sélection dans le presse-papiers sous forme d’image ou de texte brut
 

@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.25.0] – 2026-12-22
+
+### Hinzugefügt
+- **Tabelle aus Datei:** Excel- (.xlsx), OpenDocument- (.ods) und CSV-Dateien werden zu einer Tabelle auf dem Board, bei mehreren Blättern mit Auswahl.
+- **Linienbrücken:** Auf Wunsch überspringen sich kreuzende Verbindungen mit einem kleinen Bogen (Einstellungen, für jede Person einzeln).
+- **Unterscheiden ohne Farbe:** Auf Wunsch trägt jede Notiz ein Zeichen für ihre Farbe; die Farbauswahl zeigt es ebenfalls.
+- **Abstimmungsergebnis weiterverwenden:** als CSV-Datei oder als Tabelle auf dem Board.
+- **Notizen gruppieren:** außer nach Farbe jetzt auch nach Schlagwort und Autor.
+
+### Geändert
+- **Elementliste:** gegliedert nach Frames mit Überschriften, lange Texte stehen vollständig da.
+- **Abstimmungsergebnis:** Gleich viele Stimmen ergeben denselben Platz.
+- **Karten aus CSV:** Dateien in Windows-1252 und UTF-16 behalten ihre Umlaute, eine Trennzeichen-Zeile (`sep=;`) wird erkannt.
+
 ## [4.24.0] – 2026-12-22
 
 ### Hinzugefügt

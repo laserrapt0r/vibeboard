@@ -42,6 +42,8 @@
 - **Akzeptanzkriterien:**
   - Links, horizontal mittig, rechts, oben, vertikal mittig, unten; horizontal/vertikal gleichmäßig verteilen; als Raster anordnen.
   - Notizen lassen sich nach Farbe in Gruppen clustern.
+  - Geändert in 4.25.0: „Notizen gruppieren“ im Kontextmenü ordnet nach Farbe, Schlagwort (bei mehreren zählt das erste) oder Autor.
+    Notizen ohne Schlagwort oder Autor sowie anonyme Beiträge kommen ans Ende. Eine Meldung nennt die Gruppen von links nach rechts.
   - Geändert in 3.4.0:
     - Gleiche Breite, gleiche Höhe oder gleiche Größe; Referenz ist das zuerst ausgewählte Element.
     - Lückenlos oder mit festem Abstand aneinanderreihen (Reihenfolge nach Lage).

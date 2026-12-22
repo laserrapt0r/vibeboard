@@ -5,9 +5,9 @@ import { bounds, frames, app } from './core.js';
 import { toCsv } from './csv.js';
 
 // Tabellenprogramme erwarten das Semikolon, wo das Komma die Nachkommastellen trennt
-const DELIM = DEC === ',' ? ';' : ',';
+export const DELIM = DEC === ',' ? ';' : ',';
 
-const isTopic = (e) => e.type === 'frame' && e.kind === 'topic';
+export const isTopic = (e) => e.type === 'frame' && e.kind === 'topic';
 
 function tableText(el, sep) {
   return tableRows(el).map((r) => r.join(sep).trimEnd()).filter(Boolean).join('\n');
@@ -36,7 +36,7 @@ function contentOf(el, sep) {
 
 // Lesereihenfolge: Frames wie im Panel, darin von oben nach unten, zuletzt, was in keinem Frame liegt.
 // named: welche Frames genannt werden dürfen. Auch der Name eines privaten oder verborgenen Frames gehört nicht in eine Datei.
-function inOrder(els, named = () => true) {
+export function inOrder(els, named = () => true) {
   const all = [...frames(), ...[...app.els.values()].filter(isTopic)].filter((f) => !f.hidden && named(f));
   const size = (f) => f.w * f.h;
   const frameOf = (el) => {
@@ -74,6 +74,12 @@ export function boardCsv(els, label, named) {
       Object.hasOwn(PRIORITIES, card.priority || '') ? PRIORITIES[card.priority].label : '', card.points, card.key, tags, safeLink(el.link)]);
   }
   return { count: rows.length, csv: toCsv([head, ...rows], DELIM) };
+}
+
+/** Abstimmungsergebnis als Zeilen. ranked: [{ el, n, voters, rank }], label nennt die Elementart */
+export function voteTable(ranked, label) {
+  return [[T('Platz'), T('Stimmen'), T('Abstimmende'), T('Art'), T('Text')],
+    ...ranked.map(({ el, n, voters, rank }) => [rank, n, voters, isTopic(el) ? T('Thema') : label(el), String(contentOf(el, ' | ')).trim()])];
 }
 
 export const tableCsv = (el) => toCsv(tableRows(el), DELIM);

@@ -24,6 +24,7 @@ import './card-views.js';
 import './tracker-ui.js';
 import './board-extras.js';
 import './links.js';
+import './board-tables.js';
 import './archive.js';
 
 // Ladeanzeige ausblenden, sobald der Stand des Boards da ist

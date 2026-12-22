@@ -66,6 +66,11 @@
   - Die Elementliste bietet den Boardinhalt als Text; ein gewähltes Element lässt sich per Tastatur verschieben, bearbeiten und löschen.
   - Bekannte Grenze: Freies Zeichnen und das Anordnen auf der Zeichenfläche bleiben visuell. Ein Test mit echten Bildschirmlesern steht noch aus.
   - Geändert in 4.20.0: Einzeltasten-Kürzel lassen sich abschalten (WCAG 2.1.4, REQ-EDIT-025), Bilder haben eine Bildbeschreibung (WCAG 1.1.1, REQ-ELEM-026).
+  - Geändert in 4.25.0: Die Elementliste ist nach Frames gegliedert (Überschriften, Reihenfolge wie im Panel „Frames“, zuletzt Inhalte
+    ohne Frame) und nennt lange Texte vollständig, höchstens 2000 Zeichen.
+  - Geändert in 4.25.0: Mit „Farbzeichen auf Notizen“ (Einstellungen, je Person und Browser) trägt jede Notiz unten links ein Zeichen für
+    ihre Farbe (WCAG 1.4.1). Jede angebotene Farbe hat ein eigenes; andere tragen das der ähnlichsten mit einem Strich darunter. Farbauswahl
+    und Filter zeigen die Zeichen als Legende, PNG, SVG und PDF wie die eigene Ansicht.
 
 ### REQ-NFR-010 Große Boards
 - **Seit:** 4.10.0 · **Priorität:** Soll · **Status:** umgesetzt

@@ -111,6 +111,9 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
     separación fija, ordenar en cuadrícula.
   - Mismo ancho, alto o tamaño; copiar y aplicar tamaño; alinear a la cuadrícula.
 - **Duplicado inteligente:** Ctrl+D repite el último desplazamiento utilizado.
+- Ordenar notas en grupos por color, etiqueta o autor
+- **Puentes en los cruces:** Si lo activas, los conectores que se cruzan se saltan con un pequeño arco.
+- **Distinguir notas sin color:** Si lo activas, cada nota muestra un símbolo de su color.
 - **Panel «Todas las formas»:** busca formas por nombre o sinónimo, incluso con una errata, arrástralas al tablero y elige tus paquetes en «Gestionar formas». La administración decide qué paquetes están disponibles.
 - **Iconos generales:** unos 4800 iconos de línea de [Tabler Icons](https://tabler.io/icons) (MIT) como paquete en el panel, ordenados en grupos como flechas y navegación, comunicación, personas, archivos y tiempo atmosférico. La búsqueda encuentra formas e iconos a la vez, en alemán e inglés, y los motivos más habituales también en español y francés. Los iconos tienen color y grosor de línea y una etiqueta, y las líneas se acoplan a ellos. Los datos se cargan solo cuando hacen falta, así que los tableros normales no tardan más en abrirse.
 - **Símbolos de TI e ingeniería:** Kubernetes (el conjunto oficial, Apache-2.0), unos 1700 símbolos de TI de IBM Carbon (Apache-2.0) para IA y aprendizaje automático, nube, datos, seguridad, desarrollo, dispositivos, archivos, finanzas y controles de interfaz, además de símbolos eléctricos según IEC 60617 y de ingeniería de procesos según ISO 10628 dibujados para vibeboard (bombas, recipientes, intercambiadores de calor, válvulas, instrumentos). Los símbolos eléctricos y de procesos conservan su tamaño y los conectores se acoplan a sus terminales.
@@ -119,7 +122,6 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - Paleta de comandos (Ctrl+K) para comandos, ajustes, marcos, plantillas y contenido del tablero; copiar formato (menú «Más» de la barra contextual, Ctrl+Alt+C/V).
 - Fórmulas en tablas: `=SUMA(B2:B5)`, `=B2*C2` y más; un clic en una celda inserta su referencia, y Σ calcula sobre las celdas seleccionadas.
 - Orientación: un tablero vacío sugiere cómo empezar, el panel de marcos muestra títulos y vistas guardadas (Alt+1–9) y el filtro incluye el estado de las tarjetas. Los tableros grandes solo dibujan lo que está cerca de la vista.
-- Agrupar notas por color
 - Agrupar, bloquear, capas (primer plano y fondo), duplicar (también arrastrando con Alt); un segundo clic en un grupo
   selecciona un solo elemento para editarlo
 - Copiar y pegar, también entre tableros
@@ -270,6 +272,8 @@ Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
 - Archivo PDF con una página de imagen por marco en el orden y tamaño del marco, títulos como marcadores, generado en el navegador; «Imprimir a PDF» mantiene el texto seleccionable
 - JSON como copia de seguridad; importación al tablero o como tablero nuevo
 - Tarjetas desde CSV/tablas, diagramas a partir de texto (véase arriba)
+- Tablas desde archivos de Excel (.xlsx), OpenDocument (.ods) y CSV
+- Resultados de votación como CSV o como tabla en el tablero
 - CSV: tablero, selección o una sola tabla, con protección contra la inyección de fórmulas
 - Copiar la selección al portapapeles como imagen o texto sin formato
 

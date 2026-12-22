@@ -3,7 +3,7 @@
 import { T, LOCALE } from './i18n.js';
 import { h, api, ICONS, toast, modal, colorName } from './util.js';
 import { app, getEl, act, updateEl, rerenderAll, collectForCopy, $ } from './core.js';
-import { popover, closePop, showSidePanel, toggleSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
+import { signIcon, popover, closePop, showSidePanel, toggleSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
 import { REACTIONS, REACT_TYPES, cardTags } from './render.js';
 
 /* ================================================================== */
@@ -140,7 +140,7 @@ app.on('renderPanel', (kind, side, close) => {
   const colors = [...new Set([...app.els.values()].filter((e) => e.type === 'sticky' && !e.hidden).map((e) => String(e.fill || '#fff9b1').toLowerCase()))];
   if (colors.length) {
     side.append(h('div', { class: 'filter-group' }, h('div', { class: 'label' }, T('Farbe (Notizen)')),
-      h('div', { class: 'tag-chips' }, colors.map((c) => h('button', { class: 'swatch' + (filter.colors.has(c) ? ' active' : ''), title: colorName(c), 'aria-label': colorName(c), 'aria-pressed': String(filter.colors.has(c)), style: { background: c }, onclick: () => toggle(filter.colors, c) })))));
+      h('div', { class: 'tag-chips' }, colors.map((c) => h('button', { class: 'swatch' + (filter.colors.has(c) ? ' active' : ''), title: colorName(c), 'aria-label': colorName(c), 'aria-pressed': String(filter.colors.has(c)), style: { background: c }, html: app.settings.colorSigns ? signIcon(c) : '', onclick: () => toggle(filter.colors, c) })))));
   }
   const authors = [...new Set([...app.els.values()].filter((e) => e.author && !e.anon && !e.hidden).map((e) => e.author))].sort();
   if (authors.length) {

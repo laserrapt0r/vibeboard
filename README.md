@@ -109,7 +109,9 @@ Pasting multi-line text into the board automatically creates one note per line.
     arrange as a grid.
   - Same width, height or size; copy and apply size; align to grid.
 - **Smart duplicate:** Ctrl+D repeats the most recently used offset.
-- Cluster notes by color
+- Sort notes into groups by color, tag or author
+- **Line jumps:** Optionally, crossing connectors hop over each other with a small arc.
+- **Tell notes apart without color:** Optionally, every note shows a symbol for its color.
 - **All shapes panel:** Search shapes by name or synonym, even with a typo, drag them onto the board, and choose your packs under "Manage shapes". Admins set which packs are available.
 - **General icons:** About 4,800 line icons from [Tabler Icons](https://tabler.io/icons) (MIT) as a pack in the panel, sorted into groups such as arrows and navigation, communication, people, files and weather. Search finds shapes and icons together, in German and English, and for common motifs also in Spanish and French. Icons have a line color, a line width and a label, and connectors dock to them. The data loads only when needed, so normal boards do not start slower.
 - **IT and engineering symbols:** Kubernetes (the official icon set, Apache-2.0), about 1,700 IT symbols from IBM Carbon (Apache-2.0) for AI and machine learning, cloud, data, security, development, devices, files, finance and UI controls, plus self-drawn electrical symbols after IEC 60617 and process engineering symbols after ISO 10628 (pumps, vessels, heat exchangers, valves, instruments). Electrical and process symbols keep their drawn size and connectors dock at their terminals.
@@ -264,6 +266,8 @@ More: [docs/integrations.md](docs/integrations.md).
 - PDF file with one image page per frame in frame order and size, frame titles as bookmarks, generated in the browser; “Print to PDF” keeps text selectable
 - JSON as a backup; import into the board or as a new board
 - Cards from CSV/tables, diagrams from text (see above)
+- Tables from Excel (.xlsx), OpenDocument (.ods) and CSV files
+- Voting results as CSV or as a table on the board
 - CSV: the board, a selection or a single table, protected against formula injection
 - Copy the selection to the clipboard as an image or plain text
 

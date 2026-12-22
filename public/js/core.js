@@ -1,13 +1,14 @@
 // Kern des Board-Editors: Zustand, Ansicht, Rendering, Historie, Interaktion
-import { T } from './i18n.js';
+import { T, LOCALE, guestName } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL,
+  debounce, throttle, toast, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName,
 } from './util.js';
-import { shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
+import { JumpBook } from './line-jumps.js';
+import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
   outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, setElementLookup, sectionedText,
-  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold } from './render.js';
+  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags } from './render.js';
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
 import { withRuns } from './text-sync.js';
@@ -406,7 +407,28 @@ function renderEnv() {
     slideMarks: app.baseViewOnly === false,
     editingCell: app.editing && app.editing.cell,
     labelBg: app.settings.dark ? '#2a2b31' : '#ffffff',
+    colorSigns: !!app.settings.colorSigns,
+    jumps: jumpBook ? (id) => jumpBook.jumps.get(id) : null,
   };
+}
+
+// Linienbrücken: Neu gezeichnet werden auch die Nachbarn einer geänderten Linie, sofern ihre Brücken anders liegen
+let jumpBook = null;
+function trackJumps() {
+  if (!app.settings.lineJumps) {
+    jumpBook = null;
+    return;
+  }
+  jumpBook ||= new JumpBook();
+  const changed = [];
+  for (const id of dirty) {
+    const el = app.els.get(id);
+    if (el?.type === 'connector' && !el.hidden && !fold.hidden.has(id)) changed.push([id, jumpLine(el, getEl)]);
+    else if (jumpBook.lines.has(id)) changed.push([id, null]);
+  }
+  if (!changed.length) return;
+  const order = [...app.els.values()].filter((e) => e.type === 'connector').sort(renderOrder).map((e) => e.id);
+  for (const id of jumpBook.update(changed, order)) dirty.add(id);
 }
 
 function flushRender() {
@@ -421,6 +443,7 @@ function flushRender() {
     // Vor den Flächen: Was ein- oder ausgeklappt wurde, ändert auch, worauf Text steht
     refreshFold();
     if (surfaces) trackSurfaces();
+    trackJumps();
     const env = renderEnv();
     // Diagramme zeigen die Werte ihrer Tabelle
     for (const el of app.els.values()) if (el.type === 'chart' && dirty.has(el.sourceId)) dirty.add(el.id);
@@ -4812,27 +4835,42 @@ function smartDuplicate() {
   setSelection(lastDup.copies.length ? lastDup.copies : copies.map((c) => c.id));
 }
 
-export function clusterByColor() {
+// Wonach sich Notizen sortieren lassen: Schlüssel der Gruppe, ihr Name und die Reihenfolge. Ohne Schlüssel kommt eine Notiz ans Ende.
+const CLUSTER_BY = {
+  color: { key: (s) => String(s.fill || '').toLowerCase(), name: (s) => colorName(s.fill), sort: (a, b) => STICKY_COLORS.indexOf(a) - STICKY_COLORS.indexOf(b) },
+  // Bei mehreren Schlagwörtern zählt das erste: Eine Notiz kann nur an einer Stelle liegen
+  tag: { key: (s) => (cardTags(s)[0] || '').toLowerCase(), name: (s) => cardTags(s)[0], none: T('ohne Schlagwort'), sort: (a, b) => a.localeCompare(b, LOCALE) },
+  // Anonyme Beiträge bleiben anonym
+  author: { key: (s) => (s.anon ? '' : String(s.author || '').trim()), name: (s) => guestName(s.author), none: T('ohne Autor'), sort: (a, b) => a.localeCompare(b, LOCALE) },
+};
+
+export function clusterNotes(kind) {
+  const by = CLUSTER_BY[kind];
   const stickies = selectedEls().filter((e) => e.type === 'sticky' && !isLocked(e));
   if (stickies.length < 2) return toast(T('Bitte mehrere Notizen auswählen'));
   const groups = new Map();
   for (const s of stickies) {
-    if (!groups.has(s.fill)) groups.set(s.fill, []);
-    groups.get(s.fill).push(s);
+    const k = by.key(s);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(s);
   }
   const b = unionRect(stickies.map(bounds));
   const sw = Math.max(...stickies.map((s) => s.w)), sh = Math.max(...stickies.map((s) => s.h));
   let x = b.x;
-  const order = [...groups.keys()].sort((a, c) => STICKY_COLORS.indexOf(a) - STICKY_COLORS.indexOf(c));
+  const order = [...groups.keys()].sort((a, c) => (by.none && (!a || !c) ? !a - !c : by.sort(a, c)));
+  if (by.none && order.length === 1 && !order[0]) return toast(kind === 'tag' ? T('Die ausgewählten Notizen haben keine Schlagwörter') : T('Zu den ausgewählten Notizen ist kein Autor bekannt'));
   act(() => {
-    for (const color of order) {
-      const g = groups.get(color);
+    for (const key of order) {
+      const g = groups.get(key);
       const cols = Math.ceil(Math.sqrt(g.length));
       g.forEach((s, i) => setEl({ ...s, x: x + (i % cols) * (sw + 15), y: b.y + Math.floor(i / cols) * (sh + 15) }));
       x += cols * (sw + 15) + 80;
     }
   });
-  toast(T`${groups.size} Farb-Cluster gebildet`);
+  // Von links nach rechts, damit klar ist, welche Gruppe welche ist
+  const names = order.map((k) => (k || !by.none ? by.name(groups.get(k)[0]) : by.none));
+  const list = names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : '');
+  toast(names.length === 1 ? T`1 Gruppe gebildet: ${list}` : T`${names.length} Gruppen gebildet: ${list}`, 5000);
 }
 
 // Gesperrtes behält seine Ebene. Eine bewusst verschobene Vorlagenfläche ist ab dann ein normales Element.

@@ -1,9 +1,10 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
 import { T, LOCALE, DEC } from './i18n.js';
-import { esc, FONT, wrap, fitText, measure, contrastText, blend, initials, unionRect, fontPx, MAX_ALT } from './util.js';
+import { esc, FONT, wrap, fitText, measure, contrastText, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
 import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
+import { jumpPath, JumpBook } from './line-jumps.js';
 import { isIconKey, iconReady, iconBody, iconMissing, iconBox as iconViewBox, iconMode, loadFor } from './icons.js';
 
 const own = (map, key) => (Object.hasOwn(map, key) ? map[key] : undefined);
@@ -1613,7 +1614,9 @@ function renderBody(el, env) {
       const lay = textLayout(el, box);
       const ink = contrastText(ownFill(el, env));
       const author = env.showAuthor && el.author ? `<text x="${x + w - 8}" y="${y + h - 7}" font-family="${esc(FONT)}" font-size="${Math.max(8, Math.min(w, h) * 0.055)}" fill="${ink}" fill-opacity="0.55" text-anchor="end">${esc(el.author)}</text>` : '';
+      const sign = Math.max(8, Math.min(20, pad * 0.8));
       return fade(el, `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#fff9b1'}" filter="url(#shadow)"/>`) +
+        (env.colorSigns ? `<g class="color-sign" transform="translate(${r1(x + sign * 0.35)},${r1(y + h - sign * 1.35)}) scale(${r1(sign) / 20})">${colorSign(el.fill || '#fff9b1', ink)}</g>` : '') +
         textSvg(box, lay, { color: el.textColor || ink, align: el.align || 'center', valign: el.valign || 'middle', underline: el.underline, strike: el.strike }) + author;
     }
     case 'shape': {
@@ -1672,7 +1675,8 @@ function renderBody(el, env) {
       const ah = 7 + sw * 2.2;
       const bg = env.labelBg || '#ffffff';
       let out = `<path class="hit" d="${g.d}" fill="none" stroke="transparent" stroke-width="${Math.max(14, sw + 10)}"/>`;
-      out += `<path d="${g.d}" fill="none" stroke="${color}" stroke-width="${sw}"${dash ? T` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
+      const jumps = env.jumps?.(el.id);
+      out += `<path d="${jumps?.length ? jumpPath(g.poly, jumps) : g.d}" fill="none" stroke="${color}" stroke-width="${sw}"${dash ? T` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
       out += arrowHead(headType(el.arrowEnd, 'arrow'), g.p2, g.endDir, ah, color, bg, sw);
       out += arrowHead(headType(el.arrowStart, 'none'), g.p1, g.startDir, ah, color, bg, sw);
       if (el.label) {
@@ -1884,13 +1888,26 @@ export function cardTags(el) {
   return t.map((x) => String(x).trim()).filter(Boolean).slice(0, 8);
 }
 
-/* Vollständiges SVG für eine Menge von Elementen (Vorschau, Export) */
-export function renderSvgDocument(elements, { padding = 40, background = '#ffffff', width, height, bounds, redactPrivate = false, seesConcealed = true } = {}) {
+/** Was die Linienbrücken von einer Verbindung wissen müssen; null ohne Geometrie */
+export function jumpLine(el, get) {
+  const g = connectorGeom(el, get);
+  return g && { id: el.id, routing: el.routing, poly: g.poly, bbox: g.bbox };
+}
+
+/* Vollständiges SVG für eine Menge von Elementen (Vorschau, Export). look: Linienbrücken und Farbzeichen wie in der eigenen Ansicht */
+export function renderSvgDocument(elements, { padding = 40, background = '#ffffff', width, height, bounds, redactPrivate = false, seesConcealed = true, look = {} } = {}) {
   const map = new Map(elements.map((e) => [e.id, e]));
   const get = (id) => map.get(id);
   // Eingeklappte Mindmap-Äste fehlen wie auf dem Board
   const folded = mindFold(elements).hidden;
   const list = sortForRender(elements.filter((e) => e.type !== 'comment' && !folded.has(e.id) && !isOrphan(e, get)));
+  let jumps = null;
+  if (look.lineJumps) {
+    const book = new JumpBook();
+    const lines = list.filter((e) => e.type === 'connector' && !e.hidden && !(e.priv && redactPrivate));
+    book.update(lines.map((e) => [e.id, jumpLine(e, get)]), lines.map((e) => e.id));
+    jumps = (id) => book.jumps.get(id);
+  }
   const b = (bounds && { x: fin(bounds.x), y: fin(bounds.y), w: fin(bounds.w), h: fin(bounds.h) }) ||
     unionRect(list.map((e) => elBounds(e, get))) || { x: 0, y: 0, w: 100, h: 100 };
   padding = fin(padding);
@@ -1900,7 +1917,7 @@ export function renderSvgDocument(elements, { padding = 40, background = '#fffff
     vb.y -= 40;
     vb.h += 40;
   }
-  const body = list.map((e) => `<g>${renderElement(iconForExport(e, list), { get, redactPrivate, seesConcealed, noExternal: true, under: (x) => groundFor(x, list) })}</g>`).join('');
+  const body = list.map((e) => `<g>${renderElement(iconForExport(e, list), { get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noExternal: true, under: (x) => groundFor(x, list) })}</g>`).join('');
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${width || vb.w}" height="${height || vb.h}"><defs>${defsMarkup()}</defs>` +
       (background ? `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="${esc(background)}"/>` : '') + body + '</svg>',

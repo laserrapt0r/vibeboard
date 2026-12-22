@@ -111,7 +111,9 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
     aneinanderreihen, als Raster anordnen.
   - Gleiche Breite, Höhe oder Größe; Größe kopieren und übernehmen; am Raster ausrichten.
 - **Intelligentes Duplizieren:** Strg+D wiederholt den zuletzt verwendeten Versatz.
-- Notizen nach Farbe clustern
+- Notizen nach Farbe, Schlagwort oder Autor gruppieren
+- **Linienbrücken:** Auf Wunsch überspringen sich kreuzende Verbindungen mit einem kleinen Bogen.
+- **Notizen ohne Farbe unterscheiden:** Auf Wunsch trägt jede Notiz ein Zeichen für ihre Farbe.
 - **Panel „Alle Formen“:** Formen nach Name oder Synonym suchen, auch mit Tippfehler, aufs Board ziehen und unter „Formen verwalten“ die eigenen Pakete wählen. Die Administration legt fest, welche Pakete verfügbar sind.
 - **Allgemeine Symbole:** Rund 4.800 Liniensymbole aus [Tabler Icons](https://tabler.io/icons) (MIT) als Paket im Panel, gegliedert etwa in Pfeile und Navigation, Kommunikation, Personen, Dateien und Wetter. Die Suche findet Formen und Symbole zusammen, auf Deutsch und Englisch, häufige Motive auch auf Spanisch und Französisch. Symbole haben Linienfarbe, Linienstärke und Beschriftung, Linien docken an ihnen an. Die Daten kommen erst bei Bedarf, normale Boards starten dadurch nicht langsamer.
 - **Symbole für IT und Technik:** Kubernetes (der offizielle Symbolsatz, Apache-2.0), rund 1.700 IT-Symbole aus IBM Carbon (Apache-2.0) für KI und maschinelles Lernen, Cloud, Daten, Sicherheit, Entwicklung, Geräte, Dateien, Finanzen und Bedienelemente, dazu selbst gezeichnete Schaltzeichen nach IEC 60617 und Symbole der Verfahrenstechnik nach ISO 10628 (Pumpen, Behälter, Wärmeübertrager, Armaturen, PLT-Stellen). Elektro- und Verfahrenssymbole behalten ihre gezeichnete Größe, Verbinder docken an ihren Anschlüssen an.
@@ -265,6 +267,8 @@ Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
 - PDF-Datei mit einer Bildseite je Frame in Reihenfolge und Größe des Frames, Frame-Titel als Lesezeichen, im Browser erzeugt; „PDF drucken“ lässt den Text markierbar
 - JSON als Backup; Import ins Board oder als neues Board
 - Karten aus CSV/Tabellen, Diagramme aus Text (siehe oben)
+- Tabellen aus Excel- (.xlsx), OpenDocument- (.ods) und CSV-Dateien
+- Abstimmungsergebnisse als CSV oder als Tabelle auf dem Board
 - CSV: Board, Auswahl oder einzelne Tabelle, geschützt gegen eingeschleuste Formeln
 - Auswahl als Bild oder Klartext in die Zwischenablage kopieren
 
