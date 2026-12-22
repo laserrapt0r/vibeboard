@@ -200,6 +200,10 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   llamadas a la red interna.
 - **Chat del tablero:** Mensajes permanentes por tablero en el panel lateral, con respuestas, reacciones, @menciones y contador de no leídos. Puede escribir quien pueda comentar, también los invitados; se puede desactivar en la administración.
 - **API pública:** Scripts y otros programas leen y modifican tableros y elementos mediante `/api/v1` con tokens de acceso personales. Desactivada por defecto; guía: [docs/api.md](docs/api.md), descripción: [docs/openapi.yaml](docs/openapi.yaml).
+- **Favoritos y etiquetas de tableros:** Marca tableros con una estrella y encuéntralos en una vista propia; asigna hasta 8 etiquetas a cada tablero y filtra la vista general por ellas.
+- **Archivar tableros:** Los tableros archivados son de solo lectura para todos y desaparecen de las vistas normales; se pueden seguir leyendo, exportando y copiando, y el propietario puede recuperarlos en cualquier momento.
+- **Contraseña para enlaces:** Protege el acceso por enlace y los enlaces de invitado con una contraseña adicional; la administración puede exigirla para los enlaces nuevos. Al cambiarla, pierden el acceso quienes entraron por el enlace.
+- **Gestión compartida:** El propietario puede permitir que quienes editan gestionen a los participantes y decidir quién puede copiar y exportar el contenido (no es una protección técnica contra copia, ya que el navegador recibe el contenido para mostrarlo).
 
 ### Moderación
 - **Permisos de moderación:** Bloquear la edición para los participantes, reservar el temporizador, la votación, la
@@ -704,6 +708,8 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `webhooks` | Conexiones con chats (dirección, formato, eventos, último estado) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat del tablero: mensajes, reacciones, posición de lectura por persona |
 | `api_tokens` | Tokens de acceso personales para la API (solo como hash) con nombre, alcance, caducidad y último uso |
+| `board_favorites` | Qué tableros ha marcado cada persona con una estrella |
+| `link_unlocks` | Quién ha introducido la contraseña de un enlace protegido y cuándo |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
   hacia los webhooks configurados por los usuarios.

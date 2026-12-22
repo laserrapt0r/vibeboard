@@ -21,7 +21,7 @@ curl -H "Authorization: Bearer $TOKEN" "$VB/api/v1/boards"
 ```json
 {
   "items": [
-    { "id": "aB3dE5fG7h", "name": "Roadmap", "role": "owner", "owner": "Anna", "createdAt": "2026-11-02T08:15:00.000Z", "updatedAt": "2026-12-01T10:30:00.000Z" }
+    { "id": "aB3dE5fG7h", "name": "Roadmap", "role": "owner", "owner": "Anna", "tags": ["In progress"], "archived": false, "createdAt": "2026-11-02T08:15:00.000Z", "updatedAt": "2026-12-01T10:30:00.000Z" }
   ],
   "nextCursor": null
 }
@@ -97,6 +97,14 @@ in the browser; the board list shows only their own, shared, team and visited bo
 Tokens work **only** for `/api/v1`. They don't open account settings, the administration or any other address of vibeboard. In
 the other direction, a browser session doesn't work for `/api/v1`.
 
+**Restricted copying:** the owner of a board can limit copying and exporting to editors or to themselves. Reading elements or
+comments through the API is an export, so without that right these requests return `403 copy_restricted`. Reading the board itself
+(name, role, dates) and changing elements still work, and the answer to a change contains the element you changed. This setting is a
+rule, not technical copy protection.
+
+**Links with a password:** a board you reach only through a protected link doesn't exist for the API (`404`, missing from the list)
+until you have entered the password in the browser, and again after the owner changes it.
+
 This version can't delete boards, manage sharing or write comments. Do that in the browser.
 
 ## Elements
@@ -156,7 +164,9 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 | 403 | `forbidden` | your role on the board doesn't allow this |
 | 403 | `insufficient_scope` | the token can only read |
 | 403 | `api_disabled` | the API is turned off |
+| 403 | `copy_restricted` | the owner has restricted copying and exporting, so content can't be read |
 | 403 | `moderation_locked`, `concealed` | blocked by a facilitator, or the place is a hidden area |
+| 403 | `archived` | the board is archived and read-only for everyone. Reading still works |
 | 404 | `not_found` | doesn't exist, or you have no access |
 | 405 | `method_not_allowed` | this address doesn't support the method |
 | 409 | `locked`, `conflict` | the element is locked, or the change wasn't applied |
@@ -164,6 +174,11 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 | 422 | `upload_rejected` | the image was refused by the upload check |
 | 429 | `rate_limited` | too many requests |
 | 500 | `internal` | an error on the server |
+
+## Archived boards
+
+The board list includes archived boards; they have `"archived": true`. You can read them, but every change is refused with `archived`
+until the owner restores the board in the web interface. `tags` are the tags of the board and read-only in the API.
 
 ## Limits
 

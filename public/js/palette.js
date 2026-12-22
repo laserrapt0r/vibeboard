@@ -70,7 +70,7 @@ function fromMenu(items, deep = true, start = '') {
 }
 
 function fromCommands(deep) {
-  const invite = app.role === 'owner' ? [{ id: 'invite', label: T('Personen einladen'), group: T('Board'), also: T('teilen freigeben mitglied'), icon: ICONS.share, run: () => app.emit('openShare') }] : [];
+  const invite = app.canManage ? [{ id: 'invite', label: T('Personen einladen'), group: T('Board'), also: T('teilen freigeben mitglied'), icon: ICONS.share, run: () => app.emit('openShare') }] : [];
   return [...invite, ...fromMenu(exportItems()), ...fromMenu(importItems()), ...fromMenu(retroItems()), ...fromMenu(headerCommands(), deep)];
 }
 

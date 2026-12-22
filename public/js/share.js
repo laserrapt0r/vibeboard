@@ -1,6 +1,6 @@
 // Teilen-Dialog: Link-Freigabe und Mitglieder eines Boards verwalten
 import { T, LOCALE } from './i18n.js';
-import { existing, h, api, modal, toast, initials, confirmDialog, relTime, ICONS } from './util.js';
+import { existing, h, api, modal, toast, initials, confirmDialog, promptDialog, relTime, ICONS } from './util.js';
 
 const LINK_OPTIONS = [
   ['private', T('🔒 Nur eingeladene Personen')],
@@ -11,6 +11,29 @@ const LINK_OPTIONS = [
 const ROLE_OPTIONS = [['editor', T('bearbeiten')], ['commenter', T('kommentieren')], ['viewer', T('ansehen')]];
 const ROLE_TEXT = { editor: T('darf bearbeiten'), contributor: T('darf Notizen beitragen'), commenter: T('darf kommentieren'), viewer: T('darf ansehen') };
 const roleSelect = (cur, onchange) => h('select', { onchange }, ROLE_OPTIONS.map(([v, l]) => h('option', { value: v, selected: v === cur }, l)));
+
+// Kennwort für einen Link: Zustand, Setzen, Ändern und Entfernen. save(password) schickt es ab, null entfernt es.
+// Der Server speichert nur einen Hash, deshalb lässt es sich hier nicht noch einmal anzeigen.
+const askPassword = () => promptDialog(T('Kennwort für den Link'), T('Neues Kennwort (mindestens 8 Zeichen). Gib es getrennt vom Link weiter, es wird später nicht mehr angezeigt.'));
+function passwordRow({ has, required, save }) {
+  const send = async (password, done) => {
+    try {
+      await save(password);
+      toast(done);
+    } catch (ex) {
+      toast(ex.message, 5000);
+    }
+  };
+  return h('div', { class: 'row wrap link-password' },
+    h('span', { class: 'muted small' }, has ? T('🔑 Mit Kennwort geschützt') : T('Ohne Kennwort')),
+    h('button', { type: 'button', class: 'btn small', onclick: async () => {
+      const password = await askPassword();
+      if (password) send(password, T('Kennwort gespeichert. Wer nur über den Link hineinkommt, gibt es beim nächsten Öffnen ein.'));
+    } }, has ? T('Kennwort ändern …') : T('Kennwort setzen …')),
+    has && !required ? h('button', { type: 'button', class: 'btn small', onclick: async () => {
+      if (await confirmDialog(T('Kennwort entfernen'), T('Danach genügt der Link, um das Board zu öffnen.'), T('Entfernen'), true)) send(null, T('Kennwort entfernt'));
+    } }, T('Kennwort entfernen')) : null);
+}
 
 // onClose: z. B. Startseite neu laden, damit Team, Freigabe und Mitglieder sofort stimmen
 export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
@@ -29,6 +52,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       return;
     }
     const owner = info.myRole === 'owner';
+    const manage = !!info.canManage; // Besitzer oder, wenn er es erlaubt, Bearbeitende
     body.innerHTML = '';
 
     // Link
@@ -45,18 +69,40 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
 
     const access = h('select', { disabled: !owner, onchange: async (e) => {
       try {
-        await api(`/api/boards/${boardId}`, { method: 'PATCH', body: { linkAccess: e.target.value } });
-        info.linkAccess = e.target.value;
+        const change = { linkAccess: e.target.value };
+        // Verlangt die Installation ein Kennwort, gehört es zur neuen Freigabe gleich dazu
+        if (info.linkPasswordRequired && !info.hasLinkPassword && info.linkAccess === 'private' && change.linkAccess !== 'private') {
+          change.linkPassword = await askPassword();
+          if (!change.linkPassword) {
+            access.value = info.linkAccess;
+            return;
+          }
+        }
+        await api(`/api/boards/${boardId}`, { method: 'PATCH', body: change });
+        info.linkAccess = change.linkAccess;
+        if (change.linkPassword) info.hasLinkPassword = true;
+        showPassword();
         toast(T('Zugriff geändert'));
       } catch (ex) {
-        e.target.value = info.linkAccess;
+        access.value = info.linkAccess;
         toast(ex.message);
       }
     } }, LINK_OPTIONS.map(([v, l]) => h('option', { value: v, selected: v === info.linkAccess }, l)));
-    body.append(h('label', {}, T('Wer hat über den Link Zugriff?'), access));
+    const passwordBox = h('div');
+    const showPassword = () => {
+      passwordBox.hidden = !owner || info.linkAccess === 'private';
+      if (passwordBox.hidden) return;
+      passwordBox.replaceChildren(passwordRow({ has: info.hasLinkPassword, required: info.linkPasswordRequired, save: async (linkPassword) => {
+        await api(`/api/boards/${boardId}`, { method: 'PATCH', body: { linkPassword } });
+        info.hasLinkPassword = linkPassword !== null;
+        showPassword();
+      } }));
+    };
+    showPassword();
+    body.append(h('label', {}, T('Wer hat über den Link Zugriff?'), access), passwordBox);
 
     // Einladen: über die genaue E-Mail-Adresse oder aus den eigenen Teams – eine Suche über alle Nutzenden gibt es nicht
-    if (owner) {
+    if (manage) {
       const input = h('input', { type: 'email', placeholder: T('E-Mail-Adresse'), autocomplete: 'off', inputmode: 'email' });
       const role = h('select', { 'aria-label': T('Rolle') }, ROLE_OPTIONS.map(([v]) => h('option', { value: v }, ROLE_TEXT[v])));
       const notify = h('input', { type: 'checkbox', checked: mailEnabled });
@@ -99,8 +145,8 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       }).catch(() => {});
     }
 
-    // Offene Zugriffsanfragen (nur Besitzer); Platz vorab reservieren, damit die Reihenfolge stabil bleibt
-    if (owner) {
+    // Offene Zugriffsanfragen; Platz vorab reservieren, damit die Reihenfolge stabil bleibt
+    if (manage) {
       const requestBox = h('div');
       body.append(requestBox);
       await requestSection(requestBox, boardId, render);
@@ -125,7 +171,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     }
     for (const mem of info.members) {
       let controls = null;
-      if (owner) {
+      if (owner || (manage && !(me && mem.id === me.id))) {
         controls = h('div', { class: 'row' },
           roleSelect(mem.role, async (e) => {
             try {
@@ -163,7 +209,8 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
 
     if (owner) {
       await teamSection(body, boardId);
-      await guestSection(body, boardId);
+      await guestSection(body, boardId, info.linkPasswordRequired);
+      rightsSection(body, boardId, info);
       ownerSection(body, boardId, info, me, m);
     } else if (['viewer', 'commenter'].includes(info.myRole)) {
       // Wer nur ansehen oder kommentieren darf, bittet hier um mehr Rechte
@@ -215,8 +262,33 @@ async function teamSection(body, boardId) {
     h('div', { class: 'row' }, team, h('span', { class: 'muted small' }, T('alle Mitglieder dürfen')), role)));
 }
 
+// Was Bearbeitende verwalten dürfen und wer Inhalte aus dem Board mitnehmen darf
+const COPY_OPTIONS = [['all', T('Alle mit Zugriff')], ['editors', T('Nur Bearbeitende')], ['owner', T('Nur Besitzer')]];
+function rightsSection(body, boardId, info) {
+  const manage = h('input', { type: 'checkbox', checked: info.editorsManage });
+  const copy = h('select', {}, COPY_OPTIONS.map(([v, l]) => h('option', { value: v, selected: v === info.copyPolicy }, l)));
+  const save = async (change) => {
+    try {
+      await api(`/api/boards/${boardId}`, { method: 'PATCH', body: change });
+      Object.assign(info, change);
+      toast(T('Einstellung gespeichert'));
+    } catch (ex) {
+      manage.checked = info.editorsManage;
+      copy.value = info.copyPolicy;
+      toast(ex.message);
+    }
+  };
+  manage.onchange = () => save({ editorsManage: manage.checked });
+  copy.onchange = () => save({ copyPolicy: copy.value });
+  body.append(h('div', { class: 'share-block share-rights' }, h('div', { class: 'label' }, T('Rechte auf diesem Board')),
+    h('label', { class: 'check' }, manage, T('Bearbeitende dürfen Personen einladen, entfernen, ihre Rolle ändern und Zugriffsanfragen beantworten')),
+    h('p', { class: 'muted small' }, T('Link-Freigabe, Gastlinks, Team und Besitz verwaltest weiterhin nur du. Wer nur über den Link bearbeitet, verwaltet niemanden.')),
+    h('label', {}, T('Kopieren und Exportieren'), copy),
+    h('p', { class: 'muted small' }, T('Betrifft Exportieren, Drucken, Duplizieren, Vorlagen, das Herunterladen von Dateien und das Kopieren in andere Boards. Das ist kein technischer Kopierschutz: Wer das Board sieht, kann Inhalte zum Beispiel abfotografieren.'))));
+}
+
 // Gastlinks: Zugang ohne Konto, befristet, zum Ansehen, Kommentieren oder (falls erlaubt) mit eigenen Notizen
-async function guestSection(body, boardId) {
+async function guestSection(body, boardId, passwordRequired) {
   let info, maxDays = 30, contributions = false, noteLimit = 50;
   try {
     [info, { features: { guestMaxDays: maxDays = 30, guestContributions: contributions = false, guestNoteLimit: noteLimit = 50 } = {} }] = await Promise.all([api(`/api/boards/${boardId}/guest-links`), api(`/api/boards/${boardId}`)]);
@@ -234,6 +306,7 @@ async function guestSection(body, boardId) {
   const choices = [...new Set([1, 7, 14, 30, maxDays].filter((d) => d <= maxDays))].sort((a, b) => a - b);
   const days = h('select', { 'aria-label': T('Gültigkeit') }, choices.map((d) => h('option', { value: d, selected: d === Math.min(7, maxDays) }, d === 1 ? T('1 Tag') : T`${d} Tage`)));
   const label = h('input', { type: 'text', maxlength: 80, placeholder: T('Bezeichnung, z. B. „Workshop Kunde“') });
+  const password = h('input', { type: 'text', maxlength: 200, autocomplete: 'off', spellcheck: 'false', required: passwordRequired, placeholder: passwordRequired ? T('Kennwort (mindestens 8 Zeichen)') : T('Kennwort (optional, mindestens 8 Zeichen)'), 'aria-label': T('Kennwort für den Link') });
   const result = h('div');
   const list = h('div', { class: 'guest-links' });
   const renderList = (links) => {
@@ -242,7 +315,11 @@ async function guestSection(body, boardId) {
       list.append(h('div', { class: 'member' },
         h('span', { class: 'avatar sm guest', html: ICONS.guest }),
         h('div', { class: 'member-name' }, h('b', {}, l.label || T('Gastlink')),
-          h('span', { class: 'muted small' }, T`${ROLE_TEXT[l.role]} · ${l.expired ? T('abgelaufen') : T('gültig bis ') + new Date(l.expiresAt).toLocaleDateString(LOCALE)} · ${l.guests} Gast/Gäste`)),
+          h('span', { class: 'muted small' }, T`${ROLE_TEXT[l.role]} · ${l.expired ? T('abgelaufen') : T('gültig bis ') + new Date(l.expiresAt).toLocaleDateString(LOCALE)} · ${l.guests} Gast/Gäste`),
+          l.expired ? null : passwordRow({ has: l.hasPassword, required: passwordRequired, save: async (value) => {
+            await api(`/api/boards/${boardId}/guest-links/${l.id}`, { method: 'PATCH', body: { password: value } });
+            renderList((await api(`/api/boards/${boardId}/guest-links`)).links);
+          } })),
         h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
           if (!(await confirmDialog(T('Gastlink sperren'), T('Der Link funktioniert danach nicht mehr, und alle darüber angemeldeten Gäste verlieren sofort den Zugriff.'), T('Sperren'), true))) return;
           try {
@@ -258,9 +335,9 @@ async function guestSection(body, boardId) {
   box.append(
     ...existing(h('p', { class: 'muted small' }, T('Gäste geben nur ihren Namen an und sehen ausschließlich dieses Board. Der Link läuft automatisch ab; danach werden die Gastzugänge gelöscht.')),
     contributions ? h('p', { class: 'muted small guest-contrib-hint' }, T`„Notizen beitragen“ heißt: Gäste legen bis zu ${noteLimit} eigene Notizen an, ändern nur diese, kommentieren und stimmen ab. Alles andere bleibt für sie unveränderlich.`) : null,
-    h('div', { class: 'row wrap' }, role, days, label, h('button', { type: 'button', class: 'btn', onclick: async () => {
+    h('div', { class: 'row wrap' }, role, days, label, password, h('button', { type: 'button', class: 'btn', onclick: async () => {
       try {
-        const r = await api(`/api/boards/${boardId}/guest-links`, { method: 'POST', body: { role: role.value, days: Number(days.value), label: label.value } });
+        const r = await api(`/api/boards/${boardId}/guest-links`, { method: 'POST', body: { role: role.value, days: Number(days.value), label: label.value, password: password.value || null } });
         const url = `${location.origin}/g/${r.token}`;
         const input = h('input', { type: 'text', value: url, readonly: true, onclick: (e) => e.target.select() });
         result.innerHTML = '';
@@ -275,6 +352,7 @@ async function guestSection(body, boardId) {
             toast(T('Gastlink kopiert'));
           } }, T('Kopieren')))));
         label.value = '';
+        password.value = '';
         renderList((await api(`/api/boards/${boardId}/guest-links`)).links);
       } catch (ex) {
         toast(ex.message);
@@ -399,12 +477,40 @@ export async function accessRequestForm(boardId, { current = null } = {}) {
     } },
     h('label', {}, T('Gewünschtes Recht'), role),
     h('label', {}, T('Nachricht'), message),
-    h('p', { class: 'muted small' }, T('Der Besitzer sieht mit der Anfrage deinen Namen und deine E-Mail-Adresse.')),
+    h('p', { class: 'muted small' }, T('Der Besitzer sieht mit der Anfrage deinen Namen und deine E-Mail-Adresse. Verwalten auch Bearbeitende die Teilnehmenden, sehen sie deinen Namen und die Nachricht.')),
     status,
     h('div', { class: 'form-actions start' }, send)));
   };
   show();
   return box;
+}
+
+// Kennwort eines geschützten Links eingeben; done läuft nach dem Freischalten
+export function linkPasswordForm(boardId, done) {
+  const input = h('input', { type: 'password', required: true, maxlength: 200, autocomplete: 'off' });
+  const err = h('div', { class: 'form-error hidden', role: 'alert' });
+  const send = h('button', { type: 'submit', class: 'btn primary' }, T('Board öffnen'));
+  const form = h('form', { class: 'form link-password-form', onsubmit: async (e) => {
+    e.preventDefault();
+    err.classList.add('hidden');
+    send.disabled = true;
+    try {
+      await api(`/api/boards/${boardId}/unlock`, { method: 'POST', body: { password: input.value } });
+      done();
+    } catch (ex) {
+      err.textContent = ex.message;
+      err.classList.remove('hidden');
+      send.disabled = false;
+      input.select();
+    }
+  } }, h('label', {}, T('Kennwort'), input), err, h('div', { class: 'form-actions start' }, send));
+  setTimeout(() => input.focus(), 0);
+  return form;
+}
+
+// Im Board: Der Link gibt mehr Rechte als die eigene Rolle, verlangt aber ein Kennwort. Der Server verbindet danach mit der neuen Rolle.
+export function openLinkPasswordDialog(boardId) {
+  const m = modal(T('Kennwort für den Link'), linkPasswordForm(boardId, () => m.close()));
 }
 
 // Im Board: Dialog „Mehr Rechte anfragen“

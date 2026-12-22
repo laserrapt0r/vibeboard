@@ -196,6 +196,10 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
   ins interne Netz.
 - **Board-Chat:** Dauerhafte Nachrichten je Board im Seitenpanel, mit Antworten, Reaktionen, @Erwähnungen und Zähler für Ungelesenes. Schreiben kann, wer kommentieren darf, auch Gäste; in der Administration abschaltbar.
 - **Öffentliche API:** Skripte und andere Programme lesen und ändern Boards und Elemente über `/api/v1` mit persönlichen Zugriffstokens. Standardmäßig aus; Anleitung: [docs/api.md](docs/api.md), Beschreibung: [docs/openapi.yaml](docs/openapi.yaml).
+- **Favoriten und Board-Schlagwörter:** Boards für sich mit einem Stern markieren und in einer eigenen Ansicht finden; Boards mit bis zu 8 Schlagwörtern versehen und die Übersicht danach filtern.
+- **Boards archivieren:** Archivierte Boards sind für alle schreibgeschützt und verschwinden aus den normalen Ansichten; sie bleiben lesbar, exportierbar und kopierbar, und der Besitzer holt sie jederzeit zurück.
+- **Kennwort für Links:** Link-Freigabe und Gastlinks zusätzlich mit einem Kennwort schützen; die Administration kann es für neue Links verlangen. Eine Änderung sperrt alle aus, die über den Link hineinkamen.
+- **Geteilte Verwaltung:** Besitzer können Bearbeitenden das Verwalten der Teilnehmenden erlauben und festlegen, wer Inhalte kopieren und exportieren darf (kein technischer Kopierschutz, weil der Browser die Inhalte zum Anzeigen erhält).
 
 ### Moderation
 - **Moderationsrechte:** Bearbeiten für Teilnehmende sperren, Timer/Abstimmung/Schätzrunde/privaten Modus den
@@ -698,6 +702,8 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `webhooks` | Chat-Anbindungen (Adresse, Format, Ereignisse, letzter Status) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board-Chat: Nachrichten, Reaktionen, Lesestand je Person |
 | `api_tokens` | Persönliche Zugriffstokens für die API (nur als Hash) mit Bezeichnung, Umfang, Ablauf und letzter Verwendung |
+| `board_favorites` | Welche Boards eine Person mit einem Stern markiert hat |
+| `link_unlocks` | Wer das Kennwort eines geschützten Board-Links eingegeben hat, mit Zeitpunkt |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
   zu den von Nutzenden eingerichteten Webhooks.

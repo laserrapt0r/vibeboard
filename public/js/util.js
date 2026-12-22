@@ -441,10 +441,11 @@ function guardAsync(el, fn) {
       e.preventDefault();
       return;
     }
-    const r = fn(e);
-    if (!r || typeof r.then !== 'function') return;
+    // Zustand vor dem Aufruf merken: Sperrt der Handler seinen Knopf selbst, bliebe er sonst nach einem Fehler für immer gesperrt
     const btns = el.tagName === 'FORM' ? [...el.querySelectorAll('button')] : [el];
     const prev = btns.map((b) => b.disabled);
+    const r = fn(e);
+    if (!r || typeof r.then !== 'function') return;
     el._busy = true;
     btns.forEach((b) => (b.disabled = true));
     r.finally(() => {
@@ -753,4 +754,6 @@ export const ICONS = {
   cut: I('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/>'),
   paste: I('<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>'),
   restore: I('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
+  star: I('<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>'),
+  archive: I('<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/>'),
 };

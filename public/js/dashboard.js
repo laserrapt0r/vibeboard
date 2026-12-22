@@ -1,5 +1,6 @@
 // Board-Übersicht (Startseite)
 import { openFolderDialog } from './board-folder.js';
+import { archiveBoard, countTags, openBoardTags, setFavorite, unarchiveBoard } from './board-organize.js';
 import { T, LOCALE } from './i18n.js';
 import { h, api, ICONS, toast, modal, promptDialog, confirmDialog, initials, relTime, loadPref, savePref, readableOn, design, designReady } from './util.js';
 import { TEMPLATES } from './templates.js';
@@ -11,9 +12,10 @@ import { legalFooter } from './footer.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
 let data = { owned: [], shared: [], teams: [], folderList: [] };
-// Ansicht: start | tasks | all | mine | shared | folder (id) | team (id, optional mit Ordner im Team)
+// Ansicht: start | tasks | all | favorites | mine | shared | archive | trash | folder (id) | team (id, optional mit Ordner im Team)
 let view = location.hash === '#aufgaben' ? { kind: 'tasks' } : location.hash === '#einladungen' ? { kind: 'start' } : loadPref('dashView', { kind: 'start' });
-const BOARD_VIEWS = new Set(['all', 'mine', 'shared', 'folder', 'team']);
+const BOARD_VIEWS = new Set(['all', 'favorites', 'mine', 'shared', 'archive', 'folder', 'team']);
+const tagFilter = new Set(); // gewählte Schlagwörter (klein geschrieben), gilt über alle Board-Ansichten hinweg
 let me = null;
 let canCreateTeam = true;
 // „neon“: Einstellung aus 3.5.0, wird als dunkles Design übernommen
@@ -225,7 +227,11 @@ function renderTemplates() {
 
 const ROLE_LABEL = { owner: T('Besitzer'), editor: T('Bearbeiten'), commenter: T('Kommentieren'), viewer: T('Ansehen') };
 
-const allBoards = () => [...data.owned, ...data.shared];
+// Archivierte Boards erscheinen nur unter „Archiv“
+const active = (list) => list.filter((b) => !b.archived);
+const allBoards = () => active([...data.owned, ...data.shared]);
+const archivedBoards = () => [...data.owned, ...data.shared].filter((b) => b.archived);
+const favoriteBoards = () => allBoards().filter((b) => b.favorite);
 const inTeam = (b, id) => b.team && b.team.id === id && (b.team.member || b.role === 'owner');
 const teamById = (id) => data.teams.find((t) => t.id === id);
 const folderById = (id) => data.folderList.find((f) => f.id === id);
@@ -234,8 +240,25 @@ function sortList(list) {
   const q = document.getElementById('dash-search').value.trim().toLowerCase();
   const sort = document.getElementById('dash-sort').value;
   return list
-    .filter((b) => !q || b.name.toLowerCase().includes(q) || (b.owner && b.owner.displayName.toLowerCase().includes(q)))
+    .filter((b) => [...tagFilter].every((key) => b.tags.some((t) => t.toLowerCase() === key)))
+    .filter((b) => !q || b.name.toLowerCase().includes(q) || b.tags.some((t) => t.toLowerCase().includes(q)) || (b.owner && b.owner.displayName.toLowerCase().includes(q)))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, LOCALE) : sort === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt));
+}
+
+// Stern an der Karte: Zustand auch über die Beschriftung und die gefüllte Form, nicht nur über die Farbe
+function favoriteButton(b) {
+  const star = h('button', { class: 'icon-btn small board-star', 'data-star': b.id, 'aria-pressed': String(b.favorite), 'aria-label': T`„${b.name}“ als Favorit`, title: b.favorite ? T('Aus Favoriten entfernen') : T('Zu Favoriten hinzufügen'), html: ICONS.star });
+  star.onclick = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const on = !b.favorite;
+    if (!(await setFavorite(b.id, on))) return;
+    b.favorite = on;
+    render();
+    // Neu gezeichnet: Der Fokus bleibt am Stern, in „Favoriten“ gibt es die Karte evtl. nicht mehr
+    ([...document.querySelectorAll('[data-star]')].find((x) => x.dataset.star === b.id && x.offsetParent) || document.getElementById('dash-main')).focus({ preventScroll: true });
+  };
+  return star;
 }
 
 function card(b) {
@@ -250,6 +273,7 @@ function card(b) {
     boardMenu(more, b);
   };
   const badges = [];
+  if (b.archived) badges.push(h('span', { class: 'tag', title: T('Dieses Board ist archiviert und schreibgeschützt.') }, T('Archiviert')));
   // Team nur anzeigen, wenn man selbst dazugehört (oder das Board besitzt)
   if (b.team && (b.team.member || b.role === 'owner')) badges.push(h('span', { class: 'tag', title: T`Team „${b.team.name}“ (${ROLE_LABEL[b.team.role]})` }, '👥 ' + b.team.name));
   if (b.linkAccess !== 'private') badges.push(h('span', { class: 'tag', title: T('Per Link freigegeben') }, '🔗'));
@@ -258,7 +282,8 @@ function card(b) {
     const f = folderById(fid);
     if (f && !(view.kind === 'folder' && view.id === fid)) badges.push(h('span', { class: 'tag', title: T('Ordner') }, '📁 ' + f.name));
   }
-  return h('a', { class: 'board-card', href: '/board/' + b.id }, thumb,
+  for (const t of b.tags) badges.push(h('span', { class: 'tag board-tag', title: T`Schlagwort „${t}“` }, t));
+  return h('a', { class: 'board-card' + (b.archived ? ' archived' : ''), href: '/board/' + b.id }, thumb,
     h('div', { class: 'board-info' },
       h('div', { class: 'board-name' }, b.name),
       h('div', { class: 'board-meta' },
@@ -266,7 +291,7 @@ function card(b) {
         T`${relTime(b.updatedAt)} · ${b.elementCount} Elemente`,
         b.online ? h('span', { class: 'online' }, T` · ${b.online} online`) : null),
       badges.length ? h('div', { class: 'board-tags' }, badges) : null),
-    more);
+    favoriteButton(b), more);
 }
 
 /* ---------------- Navigation: Alle, Meine, Geteilt, Ordner, Teams ---------------- */
@@ -447,8 +472,9 @@ function renderNav() {
     item(T('Meine Aufgaben'), { kind: 'tasks' }, overdue || openTasks().length + reviews.length || null, 'tasks', overdue ? 'alert' : ''),
     h('div', { class: 'dash-nav-head' }, h('span', {}, T('Boards'))),
     item(T('Alle Boards'), { kind: 'all' }, allBoards().length, 'template'),
-    item(T('Meine Boards'), { kind: 'mine' }, data.owned.length, 'users'),
-    item(T('Mit mir geteilt'), { kind: 'shared' }, data.shared.length, 'share'));
+    item(T('Favoriten'), { kind: 'favorites' }, favoriteBoards().length || null, 'star'),
+    item(T('Meine Boards'), { kind: 'mine' }, active(data.owned).length, 'users'),
+    item(T('Mit mir geteilt'), { kind: 'shared' }, active(data.shared).length, 'share'));
   const personal = data.folderList.filter((f) => !f.teamId);
   nav.append(h('div', { class: 'dash-nav-head' }, h('span', {}, T('Ordner')), h('button', { class: 'icon-btn small', title: T('Neuer Ordner'), html: ICONS.plus, onclick: () => newFolder(null) })));
   if (!personal.length) nav.append(h('div', { class: 'dash-nav-hint' }, T('Eigene Ordner – nur für dich sichtbar.')));
@@ -457,7 +483,7 @@ function renderNav() {
   if (invitations.length) nav.append(h('button', { class: 'dash-nav-item invite-link', onclick: () => setView({ kind: 'start' }) }, h('span', { class: 'nav-icon', html: ICONS.bell }), h('span', { class: 'nav-label' }, T('Einladungen')), h('span', { class: 'nav-count alert' }, invitations.length)));
   if (!data.teams.length) nav.append(h('div', { class: 'dash-nav-hint' }, T('Teams teilen Boards mit allen Mitgliedern auf einmal.')));
   for (const t of data.teams) nav.append(item(t.name, { kind: 'team', id: t.id }, allBoards().filter((b) => inTeam(b, t.id)).length, 'team'));
-  nav.append(h('div', { class: 'dash-nav-sep' }), item(T('Papierkorb'), { kind: 'trash' }, trash.boards.length || null, 'trash'));
+  nav.append(h('div', { class: 'dash-nav-sep' }), item(T('Archiv'), { kind: 'archive' }, archivedBoards().length || null, 'archive'), item(T('Papierkorb'), { kind: 'trash' }, trash.boards.length || null, 'trash'));
 }
 
 function renderBoards() {
@@ -479,11 +505,19 @@ function renderBoards() {
   let empty = T('Noch keine Boards – lege links über „Neues Board“ eines an.');
   if (view.kind === 'mine') {
     title.textContent = T('Meine Boards');
-    list = data.owned;
+    list = active(data.owned);
   } else if (view.kind === 'shared') {
     title.textContent = T('Mit mir geteilt');
-    list = data.shared;
+    list = active(data.shared);
     empty = T('Noch keine geteilten Boards. Boards, zu denen du eingeladen wirst oder die ein Team mit dir teilt, erscheinen hier.');
+  } else if (view.kind === 'favorites') {
+    title.textContent = T('Favoriten');
+    list = favoriteBoards();
+    empty = T('Noch keine Favoriten. Der Stern an einem Board legt es hier ab – nur für dich sichtbar.');
+  } else if (view.kind === 'archive') {
+    title.textContent = T('Archiv');
+    list = archivedBoards();
+    empty = T('Das Archiv ist leer. Abgeschlossene Boards legst du über „…“ → „Archivieren“ hier ab; sie bleiben lesbar.');
   } else if (view.kind === 'folder') {
     const f = folderById(view.id);
     title.textContent = '📁 ' + f.name;
@@ -524,11 +558,31 @@ function renderBoards() {
       if (cur) actions.append(folderActions(cur));
     }
   } else title.textContent = BOARD_VIEWS.has(view.kind) ? T('Alle Boards') : T('Suchergebnisse');
+  renderTagFilter(list);
   const box = document.getElementById('dash-boards');
   box.innerHTML = '';
   const sorted = sortList(list);
   if (sorted.length) sorted.forEach((b) => box.append(card(b)));
   else box.append(h('div', { class: 'dash-empty' }, list.length ? T('Keine passenden Boards.') : empty));
+}
+
+// Schlagwörter der gezeigten Ansicht als Filter. Mehrere gewählte müssen alle passen; gewählte bleiben sichtbar, auch wenn die Ansicht keines hat.
+function renderTagFilter(list) {
+  const bar = document.getElementById('dash-tagbar');
+  const focused = bar.contains(document.activeElement) ? document.activeElement.dataset.tag : undefined;
+  const tags = countTags(list);
+  for (const key of tagFilter) if (!tags.some((t) => t.key === key)) tags.push({ key, label: countTags([...data.owned, ...data.shared]).find((t) => t.key === key)?.label || key, n: 0 });
+  bar.classList.toggle('hidden', !tags.length);
+  bar.replaceChildren(h('span', { class: 'muted small' }, T('Schlagwörter:')),
+    ...tags.map((t) => h('button', { class: 'chip' + (tagFilter.has(t.key) ? ' active' : ''), 'data-tag': t.key, 'aria-pressed': String(tagFilter.has(t.key)), onclick: () => {
+      if (!tagFilter.delete(t.key)) tagFilter.add(t.key);
+      renderBoards();
+    } }, tagFilter.has(t.key) ? '✓ ' : '', t.label, h('span', { class: 'muted' }, ` ${t.n}`))),
+    ...(tagFilter.size ? [h('button', { class: 'btn small', 'data-tag': '', onclick: () => {
+      tagFilter.clear();
+      renderBoards();
+    } }, T('Filter aufheben'))] : []));
+  if (focused !== undefined) ([...bar.querySelectorAll('[data-tag]')].find((x) => x.dataset.tag === focused) || bar.querySelector('button'))?.focus({ preventScroll: true });
 }
 
 function folderMenuItems(f) {
@@ -700,20 +754,28 @@ async function openTeamDialog(id) {
   await render();
 }
 
+// Mit dem Archiv ändern sich auch die eigenen Aufgaben
+const refresh = () => {
+  load();
+  loadTasks(true);
+};
+
 function boardMenu(anchor, b) {
   const owner = b.role === 'owner';
+  const edit = ['owner', 'editor'].includes(b.role) && !b.archived;
   menu(anchor, [
     { label: T('Öffnen'), icon: 'fit', onClick: () => (location.href = '/board/' + b.id) },
     { label: owner ? T('Teilen & Team …') : T('Teilen …'), icon: 'share', onClick: () => openShareDialog(b.id, { me, onLeave: load, onClose: load }) },
     { label: T('In Ordner verschieben …'), icon: 'folder', onClick: () => moveToFolder(b) },
-    ['owner', 'editor'].includes(b.role) ? { label: T('Umbenennen'), icon: 'edit', onClick: async () => {
+    edit ? { label: T('Umbenennen'), icon: 'edit', onClick: async () => {
       const n = await promptDialog(T('Board umbenennen'), T('Name'), b.name);
       if (n && n.trim()) {
         await api('/api/boards/' + b.id, { method: 'PATCH', body: { name: n.trim() } }).catch((e) => toast(e.message));
         load();
       }
     } } : null,
-    { label: T('Duplizieren'), icon: 'copy', onClick: async () => {
+    edit ? { label: T('Schlagwörter des Boards …'), icon: 'tag', onClick: () => openBoardTags(b, { onSaved: () => load() }) } : null,
+    !b.canCopy ? null : { label: T('Duplizieren'), icon: 'copy', onClick: async () => {
       try {
         await api(`/api/boards/${b.id}/duplicate`, { method: 'POST' });
         toast(T('Board dupliziert – die Kopie gehört dir'));
@@ -731,6 +793,8 @@ function boardMenu(anchor, b) {
       }
     } },
     '-',
+    owner ? (b.archived ? { label: T('Aus dem Archiv zurückholen'), icon: 'restore', onClick: async () => (await unarchiveBoard(b.id)) && refresh() }
+      : { label: T('Archivieren …'), icon: 'archive', onClick: async () => (await archiveBoard(b.id, b.name)) && refresh() }) : null,
     owner ? { label: T('In den Papierkorb'), icon: 'trash', danger: true, onClick: async () => {
       if (await confirmDialog(T('Board löschen'), T`„${b.name}“ kommt in den Papierkorb und ist für alle Mitglieder nicht mehr erreichbar. Du kannst es dort wiederherstellen, bis es nach Ablauf der Frist endgültig gelöscht wird.`, T('In den Papierkorb'), true)) {
         try {

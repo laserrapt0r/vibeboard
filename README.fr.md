@@ -203,6 +203,10 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   les appels vers le réseau interne.
 - **Chat du tableau :** Messages permanents par tableau dans le panneau latéral, avec réponses, réactions, @mentions et compteur de non lus. Peut écrire toute personne autorisée à commenter, y compris les invités ; désactivable dans l’administration.
 - **API publique :** Des scripts et d’autres programmes lisent et modifient tableaux et éléments via `/api/v1` avec des jetons d’accès personnels. Désactivée par défaut ; guide : [docs/api.md](docs/api.md), description : [docs/openapi.yaml](docs/openapi.yaml).
+- **Favoris et étiquettes de tableaux :** Marquer des tableaux d’une étoile et les retrouver dans une vue dédiée ; attribuer jusqu’à 8 étiquettes par tableau et filtrer la vue d’ensemble.
+- **Archiver des tableaux :** Les tableaux archivés sont en lecture seule pour tous et disparaissent des vues habituelles ; ils restent lisibles, exportables et copiables, et le propriétaire peut les restaurer à tout moment.
+- **Mot de passe pour les liens :** Protéger le partage par lien et les liens invités par un mot de passe supplémentaire ; l’administration peut l’exiger pour les nouveaux liens. Le modifier retire l’accès à toutes les personnes entrées par le lien.
+- **Gestion partagée :** Le propriétaire peut autoriser les personnes qui modifient à gérer les participants et définir qui peut copier et exporter le contenu (pas de protection technique contre la copie, car le navigateur reçoit le contenu pour l’afficher).
 
 ### Animation
 - **Droits d'animation :** Verrouiller la modification pour les participants, réserver le minuteur, le vote, la session
@@ -707,6 +711,8 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `webhooks` | Connexions aux messageries (adresse, format, événements, dernier statut) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat du tableau : messages, réactions, position de lecture par personne |
 | `api_tokens` | Jetons d’accès personnels pour l’API (uniquement sous forme de hash) avec nom, portée, expiration et dernière utilisation |
+| `board_favorites` | Quels tableaux une personne a marqués d’une étoile |
+| `link_unlocks` | Qui a saisi le mot de passe d’un lien protégé, et quand |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
   vers les webhooks configurés par les utilisateurs.
