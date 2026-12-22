@@ -1323,7 +1323,8 @@ async function editorsManage(people) {
     check((await p.call('PATCH', `${url}/members/${uid('editor')}`, { role: 'viewer' })).status === 403 && (await p.call('DELETE', `${url}/members/${uid('editor')}`)).status === 403
       && (await p.call('GET', `${url}/access-requests`)).status === 403, `Verwaltung: ${p.name} verwaltet Mitglieder`);
   }
-  check((await invite(editor, { role: 'owner' })).status === 200, 'Verwaltung: Bearbeiten lädt nicht ein');
+  check((await invite(editor, { role: 'owner' })).status === 400, 'Verwaltung: Einladung als Mitbesitzer angenommen');
+  check((await invite(editor, { role: 'editor' })).status === 200, 'Verwaltung: Bearbeiten lädt nicht ein');
   const list = await editor.json('GET', `${url}/members`);
   check(list.members.find((m) => m.id === uid('viewer'))?.role === 'editor' && !JSON.stringify(list).includes('@example.org'), 'Verwaltung: Rolle über „Bearbeiten“ oder E-Mail-Adressen sichtbar');
   check((await editor.call('PATCH', `${url}/members/${uid('viewer')}`, { role: 'commenter' })).status === 200, 'Verwaltung: Rolle ändern geht nicht');
@@ -1350,6 +1351,159 @@ async function editorsManage(people) {
   await owner.json('PATCH', url, { editorsManage: false });
   check((await invite(editor)).status === 403 && (await editor.call('DELETE', `${url}/members/${uid('stranger')}`)).status === 403 && (await editor.call('GET', `${url}/access-requests`)).status === 403, 'Verwaltung: Abschalten wirkt nicht sofort');
   check((await stranger.call('GET', url)).status === 200, 'Verwaltung: Abschalten entfernt Eingeladene');
+  await owner.json('DELETE', url);
+}
+
+// Mitbesitzer: alle Rechte des Besitzers, außer Löschen, Übertragen und dem Umgang mit Mitbesitzern. E-Mail-Adressen anderer sehen sie nicht.
+async function coOwners(people) {
+  const { owner, editor, commenter, viewer, stranger, admin } = people;
+  const { id, url } = await ownBoard(owner, 'Mitbesitz', [{ id: 'f1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Folie', z: 0 }]);
+  const uid = (n) => String(people.ids[n]);
+  const role = (p, n, r) => p.call('PATCH', `${url}/members/${uid(n)}`, { role: r });
+  const roleOf = async (p) => JSON.parse((await p.call('GET', url)).text).role;
+  for (const r of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${r}@example.org`, role: r });
+  await owner.json('PATCH', url, { editorsManage: true });
+  check((await owner.call('POST', `${url}/members`, { email: 'stranger@example.org', role: 'owner' })).status === 400 && (await stranger.call('GET', url)).status === 403, 'Mitbesitzer: direkt als Mitbesitzer eingeladen');
+  for (const p of [editor, commenter, viewer, stranger]) check((await role(p, 'editor', 'owner')).status === 403, `Mitbesitzer: ${p.name} ernennt`);
+  check((await role(owner, 'editor', 'owner')).status === 200 && (await roleOf(editor)) === 'owner', 'Mitbesitzer: Ernennen wirkt nicht');
+  check(await auditEntry(admin, 'co_owner_added', (e) => e.details?.board === id), 'Mitbesitzer: Ernennung fehlt im Sicherheitsprotokoll');
+  // Darf verwalten …
+  for (const [method, path, body] of [['PATCH', '', { linkAccess: 'view' }], ['PATCH', '', { copyPolicy: 'editors' }], ['GET', '/guest-links'], ['POST', '/archive'], ['DELETE', '/archive'], ['PATCH', `/members/${uid('viewer')}`, { role: 'commenter' }]]) {
+    check((await editor.call(method, url + path, body)).status === 200, `Mitbesitzer: darf nicht ${method} ${path || 'Board'} ${JSON.stringify(body || '')}`);
+  }
+  await owner.json('PATCH', url, { linkAccess: 'private' });
+  // … aber nicht löschen, übertragen oder über Mitbesitzer entscheiden
+  check((await role(owner, 'commenter', 'owner')).status === 200, 'Mitbesitzer: zweite Person nicht ernannt');
+  for (const [method, path, body] of [['DELETE', ''], ['POST', '/owner', { userId: uid('editor') }], ['PATCH', `/members/${uid('viewer')}`, { role: 'owner' }], ['PATCH', `/members/${uid('commenter')}`, { role: 'viewer' }], ['DELETE', `/members/${uid('commenter')}`]]) {
+    check((await editor.call(method, url + path, body)).status === 403, `Mitbesitzer: darf ${method} ${path || 'Board'} ${JSON.stringify(body || '')}`);
+  }
+  check((await editor.call('POST', `${url}/members`, { email: 'commenter@example.org', role: 'viewer' })).status === 400 && (await roleOf(commenter)) === 'owner', 'Mitbesitzer: durch erneutes Einladen herabgestuft');
+  await editor.call('PATCH', `${url}/members/${uid('owner')}`, { role: 'viewer' });
+  await editor.call('DELETE', `${url}/members/${uid('owner')}`);
+  check((await roleOf(owner)) === 'owner', 'Mitbesitzer: Besitzer verändert');
+  // Adressen
+  const seen = await editor.json('GET', `${url}/members`);
+  check(seen.mainOwner === false && !JSON.stringify(seen).includes('@example.org'), 'Mitbesitzer: E-Mail-Adressen sichtbar');
+  check(JSON.stringify(await owner.json('GET', `${url}/members`)).includes('editor@example.org'), 'Mitbesitzer: Besitzer sieht die Adressen nicht mehr');
+  // Anfragen erreichen auch Mitbesitzer
+  await stranger.json('POST', `${url}/access-request`, { role: 'viewer', message: 'Mitbesitz' });
+  check((await editor.call('GET', '/api/notifications')).text.includes('access_request'), 'Mitbesitzer: keine Meldung über Zugriffsanfragen');
+  const asked = await editor.json('GET', `${url}/access-requests`);
+  check(asked.requests.length === 1 && !JSON.stringify(asked).includes('@example.org'), 'Mitbesitzer: Anfrage fehlt oder zeigt die Adresse');
+  await editor.json('POST', `${url}/access-requests/${asked.requests[0].id}`, { action: 'deny' });
+  // Die nächste Retro gehört wie die Serie dem Besitzer, der Mitbesitzer bleibt es
+  const next = `/api/boards/${(await editor.json('POST', `${url}/next-retro`, {})).id}`;
+  check((await owner.json('GET', next)).mainOwner === true && (await editor.json('GET', next)).mainOwner === false && (await editor.json('GET', next)).role === 'owner', 'Mitbesitzer: nächste Retro wechselt den Besitzer');
+  await owner.json('DELETE', next);
+  // Übersicht: geteilt, nicht als eigenes Board
+  const list = await editor.json('GET', '/api/boards');
+  check(!list.owned.some((b) => b.id === id) && list.shared.find((b) => b.id === id)?.role === 'owner' && list.shared.find((b) => b.id === id).mainOwner === false, 'Mitbesitzer: Übersicht');
+  // Entziehen wirkt sofort, auch in der offenen Verbindung; selbst gehen darf man immer
+  const live = await pollClient(editor, url);
+  await owner.json('PATCH', `${url}/members/${uid('editor')}`, { role: 'editor' });
+  check((await live.next()).includes('"reload"') && (await roleOf(editor)) === 'editor' && (await editor.call('PATCH', url, { linkAccess: 'edit' })).status === 403, 'Mitbesitzer: Entziehen wirkt nicht sofort');
+  check((await commenter.call('DELETE', `${url}/members/${uid('commenter')}`)).status === 200 && (await commenter.call('GET', url)).status === 403, 'Mitbesitzer: kann nicht selbst gehen');
+  await owner.json('DELETE', url);
+
+  // Konto gelöscht, Boards ebenfalls: Das Board mit Mitbesitzer bleibt bei diesem, das andere verschwindet
+  const u = await admin.json('POST', '/api/admin/users', { name: 'geht', email: 'geht@example.org', password: PASSWORD, role: 'user' });
+  const leaving = await login(new Person('geht'), 'geht@example.org');
+  const shared = await ownBoard(leaving, 'Bleibt'), alone = await ownBoard(leaving, 'Geht');
+  await leaving.json('POST', `${shared.url}/members`, { email: 'editor@example.org', role: 'editor' });
+  await leaving.json('PATCH', `${shared.url}/members/${uid('editor')}`, { role: 'owner' });
+  await admin.json('DELETE', `/api/admin/users/${u.id}?boards=delete`);
+  const kept = await editor.json('GET', shared.url);
+  check(kept.mainOwner === true && !(await editor.json('GET', `${shared.url}/members`)).members.length && (await admin.call('GET', alone.url)).status === 404, 'Mitbesitzer: Boards nach dem Löschen des Kontos');
+  await editor.json('DELETE', shared.url);
+}
+
+// Vorgaben der Administration für Link-Freigaben
+async function sharePolicy(people) {
+  const { owner, viewer, stranger, admin } = people;
+  const set = (collab) => admin.json('PUT', '/api/admin/settings', { collab });
+  const { id, url } = await ownBoard(owner, 'Vorgaben');
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer' });
+  await owner.json('PATCH', url, { linkAccess: 'edit' });
+  check((await stranger.json('GET', url)).role === 'editor', 'Vorgaben: Gegenprobe');
+  // Senken wirkt sofort, auch in der offenen Verbindung; darüber geht nichts mehr
+  const live = await pollClient(stranger, url);
+  await set({ linkMax: 'view' });
+  check((await live.next()).includes('"reload"') && (await stranger.json('GET', url)).role === 'viewer', 'Vorgaben: bestehende Freigabe nicht gesenkt');
+  for (const p of [owner, admin]) check((await p.call('PATCH', url, { linkAccess: 'comment' })).status === 403, `Vorgaben: ${p.name} gibt mehr frei als erlaubt`);
+  check((await owner.call('PATCH', url, { linkAccess: 'view' })).status === 200, 'Vorgaben: erlaubte Stufe abgelehnt');
+  await set({ linkMax: 'private' });
+  check((await stranger.call('GET', url)).status === 403 && (await viewer.call('GET', url)).status === 200, 'Vorgaben: Link-Freigaben ganz abgeschaltet');
+  await set({ linkMax: 'unsinn' });
+  check((await admin.json('GET', '/api/admin/settings')).collab.linkMax === 'private', 'Vorgaben: ungültige Stufe übernommen');
+  await set({ linkMax: 'edit' });
+  // Rolle beim Einladen
+  await set({ shareDefaultRole: 'viewer' });
+  await owner.json('POST', `${url}/members`, { email: 'commenter@example.org' });
+  check((await people.commenter.json('GET', url)).role === 'viewer' && (await owner.json('GET', `${url}/members`)).defaultRole === 'viewer', 'Vorgaben: Rolle beim Einladen');
+  await set({ shareDefaultRole: 'editor' });
+  // Ablauf ohne Nutzung: Ein Aufruf über den Link verlängert, der eines Mitglieds nicht
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const old = () => db.query(`UPDATE boards SET link_used_at = now() - interval '10 days' WHERE id = $1`, [id]);
+    const fresh = async () => (await db.query(`SELECT link_used_at > now() - interval '1 day' AS x FROM boards WHERE id = $1`, [id])).rows[0].x;
+    await owner.json('PATCH', url, { linkAccess: 'view' });
+    await old();
+    for (const p of [owner, viewer, admin]) await p.json('GET', url);
+    await new Promise((r) => setTimeout(r, 200));
+    check(!(await fresh()), 'Vorgaben: Aufruf eines Mitglieds zählt als Nutzung des Links');
+    await stranger.json('GET', url);
+    for (let i = 0; i < 40 && !(await fresh()); i++) await new Promise((r) => setTimeout(r, 50));
+    check(await fresh(), 'Vorgaben: Nutzung über den Link nicht vermerkt');
+    await set({ linkExpireDays: 8 });
+    check((await stranger.call('GET', url)).status === 200, 'Vorgaben: genutzte Freigabe beendet');
+    await old();
+    await set({ linkExpireDays: 7 });
+    check((await stranger.call('GET', url)).status === 403 && (await viewer.call('GET', url)).status === 200, 'Vorgaben: ungenutzte Freigabe nicht beendet');
+    check(await auditEntry(admin, 'link_expired', (e) => (e.details?.boards || []).includes(id)), 'Vorgaben: Ablauf fehlt im Sicherheitsprotokoll');
+  } finally {
+    await db.end();
+  }
+  await set({ linkExpireDays: 0 });
+  await owner.json('DELETE', url);
+}
+
+// Sprechernotizen: nur ab Bearbeiten, nur zu sichtbaren Frames, in keiner anderen Antwort
+async function slideNotes(people) {
+  const { owner, editor, commenter, viewer, stranger, anon } = people;
+  const mark = `MARKE-NOTIZ-${Math.random().toString(36).slice(2, 8)}`, secret = `${mark}-VERBORGEN`;
+  const { url } = await ownBoard(owner, 'Notizen', [
+    { id: 'n1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Eins', z: 0 }, { id: 'n2', type: 'frame', x: 1000, y: 0, w: 400, h: 300, title: 'Zwei', concealed: true, z: 0 },
+    { id: 'n3', type: 'frame', x: 1050, y: 50, w: 100, h: 100, title: 'Drei', z: 1 }, { id: 'n4', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'x', z: 2 },
+  ]);
+  for (const r of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${r}@example.org`, role: r });
+  const put = (p, eid, text, rev = 0) => p.call('PUT', `${url}/slide-notes/${eid}`, { text, rev });
+  check((await put(editor, 'n1', mark)).status === 200, 'Notizen: Bearbeiten speichert nicht');
+  check((await put(owner, 'n3', secret)).status === 200, 'Notizen: Besitzer speichert nicht im verborgenen Bereich');
+  for (const p of [anon, stranger, viewer, commenter]) {
+    const r = await p.call('GET', `${url}/slide-notes`), w = await put(p, 'n1', 'fremd', 1);
+    check([401, 403].includes(r.status) && [401, 403].includes(w.status) && !r.text.includes(mark), `Notizen: ${p.name} liest oder schreibt (${r.status}, ${w.status})`);
+  }
+  const mine = await editor.call('GET', `${url}/slide-notes`);
+  check(mine.text.includes(mark) && !mine.text.includes(secret) && !mine.text.includes('n3'), 'Notizen: Bearbeiten sieht Notizen verborgener Bereiche');
+  check((await put(editor, 'n3', 'x', 1)).status === 404 && (await put(editor, 'n4', 'x')).status === 404 && (await put(editor, 'fehlt', 'x')).status === 404, 'Notizen: zu verborgenem, falschem oder fehlendem Element gespeichert');
+  // Gleichzeitig geändert: nichts still überschreiben
+  check((await put(owner, 'n1', 'alt', 0)).status === 409 && (await put(owner, 'n1', mark, 1)).status === 200 && (await put(editor, 'n1', 'alt', 1)).status === 409, 'Notizen: veralteter Stand überschreibt');
+  check((await put(editor, 'n1', 'x'.repeat(5001), 2)).status === 400 && (await put(editor, 'n1', { a: 1 }, 2)).status === 400 && (await put(editor, 'n1', 'x', '2')).status === 400, 'Notizen: ungültige Angaben angenommen');
+  // Sonst nirgends: Begrüßung, Verlauf, Suche
+  for (const p of [viewer, editor]) {
+    const texts = [JSON.stringify((await pollClient(p, url)).hello), (await p.call('GET', `${url}/activity`)).text, (await p.call('GET', url)).text, (await p.call('GET', '/api/boards')).text];
+    check(!texts.join().includes(mark), `Notizen: stehen bei ${p.name} in anderen Antworten`);
+  }
+  // Kopie: Wer nur ansieht, bekommt sie auch so nicht; wer bearbeitet, nur die sichtbaren
+  for (const [p, want] of [[viewer, 0], [editor, 1], [owner, 2]]) {
+    const copy = `/api/boards/${(await p.json('POST', `${url}/duplicate`, {})).id}`;
+    const n = (await p.json('GET', `${copy}/slide-notes`)).notes.length;
+    check(n === want, `Notizen: Kopie von ${p.name} enthält ${n} statt ${want}`);
+    await p.json('DELETE', copy);
+  }
+  await owner.json('POST', `${url}/archive`);
+  check((await put(owner, 'n1', 'x', 2)).status === 403 && (await owner.call('GET', `${url}/slide-notes`)).status === 200, 'Notizen: im Archiv änderbar oder nicht lesbar');
   await owner.json('DELETE', url);
 }
 
@@ -1845,6 +1999,9 @@ async function main() {
     await linkPasswords(people);
     await editorsManage(people);
     await copyPolicy(people);
+    await coOwners(people);
+    await sharePolicy(people);
+    await slideNotes(people);
     await boardSecurity(people, ids);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);

@@ -17,6 +17,7 @@ import { placeTable } from './board-tables.js';
 import { voteTable, DELIM } from './text-export.js';
 import { toCsv } from './csv.js';
 import { download, safeName } from './exporter.js';
+import { mayReadNotes, openPresenter, presenterOpen, showNotes, closePresenter } from './speaker-notes.js';
 import { handLabel, handQueue, lowerHand, toggleHand } from './hands.js';
 
 // Gesperrte Werkzeuge (Moderation): Hinweis statt Aktion
@@ -772,13 +773,17 @@ function showSlide() {
   mask.classList.remove('hidden');
   fitTo({ x: el.x, y: el.y, w: el.w, h: el.h }, { pad: 24, maxZ: 8 });
   pbar.innerHTML = '';
-  pbar.append(
+  append(pbar, [
     h('button', { class: 'icon-btn', title: T('Zurück (←)'), html: ICONS.chevLeft, disabled: present.i === 0, onclick: () => go(-1) }),
     h('span', {}, `${present.i + 1} / ${present.list.length} · ${el.title || T('Frame')}`),
     h('button', { class: 'icon-btn', title: T('Weiter (→)'), html: ICONS.chevRight, disabled: present.i === present.list.length - 1, onclick: () => go(1) }),
+    mayReadNotes() && f.id ? h('button', { class: 'icon-btn', id: 'btn-presenter', 'aria-label': T('Vortragsfenster mit Notizen öffnen'), title: T('Vortragsfenster mit Notizen öffnen'), html: ICONS.file, onclick: () => openPresenter(notesState()) }) : null,
+    // Das zweite Fenster beendet in manchen Browsern den Vollbildmodus
+    presenterOpen() && !document.fullscreenElement && document.documentElement.requestFullscreen ? h('button', { class: 'icon-btn', 'aria-label': T('Vollbild'), title: T('Vollbild'), html: ICONS.fit, onclick: () => document.documentElement.requestFullscreen().catch(() => {}) }) : null,
     h('button', { class: 'icon-btn', title: T('Beenden (Esc)'), html: ICONS.close, onclick: stopPresentation }),
-  );
+  ]);
   pbar.classList.remove('hidden');
+  showNotes(notesState());
   wakeBar();
   // Beim Einpassen nach einer Größenänderung bleibt die Folie dieselbe: Das Publikum braucht dann nichts
   if (present.shared && present.sent !== present.i) {
@@ -786,6 +791,8 @@ function showSlide() {
     present.sent = present.i;
   }
 }
+
+const notesState = () => ({ list: present.list, i: present.i, go, stop: stopPresentation });
 
 export const presenting = () => !!present;
 
@@ -830,6 +837,7 @@ function stopPresentation() {
   if (!present) return;
   if (present.shared) app.sync.op({ op: 'presentation', action: 'stop' });
   present = null;
+  closePresenter();
   document.body.classList.remove('presenting');
   pbar.classList.add('hidden');
   mask.classList.add('hidden');
@@ -1002,7 +1010,10 @@ setInterval(() => {
 window.addEventListener('wheel', (e) => audience?.following && e.ctrlKey && e.preventDefault(), { passive: false });
 
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && present) stopPresentation();
+  if (!present) return;
+  // Mit Vortragsfenster läuft die Präsentation auch ohne Vollbild weiter, die Leiste bietet ihn wieder an
+  if (presenterOpen()) showSlide();
+  else if (!document.fullscreenElement) stopPresentation();
 });
 window.addEventListener('resize', () => {
   if (present) setTimeout(showSlide, 50);

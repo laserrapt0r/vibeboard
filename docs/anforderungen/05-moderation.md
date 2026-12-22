@@ -144,3 +144,15 @@
   - Spalten: Platz, Stimmen, Abstimmende (Anzahl, keine Namen), Art, Text. Gleich viele Stimmen ergeben denselben Platz.
   - Private Elemente, verborgene Bereiche und eingeklappte Äste fehlen wie in jedem Export. Wer nicht kopieren darf, sieht beides nicht.
   - Die CSV-Datei folgt den Regeln aus [REQ-IO-011](07-export-import.md).
+
+### REQ-MOD-015 Sprechernotizen und Vortragsfenster
+- **Seit:** 4.29.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer präsentiert, hat Stichworte zur Folie im Blick, ohne dass das Publikum sie sieht.
+- **Akzeptanzkriterien:**
+  - „Sprechernotizen …“ im Kontextmenü eines Frames öffnet ein Textfeld (höchstens 5000 Zeichen).
+  - Lesen und schreiben dürfen nur Personen mit der Rolle Bearbeiten oder höher. Die Notizen stehen nicht am Element und in keiner anderen Antwort des Servers, auch nicht in Suche, Verlauf, Versionen, Exporten oder der öffentlichen API. Notizen zu Frames in verborgenen Bereichen sehen nur Moderierende.
+  - Hat inzwischen jemand anderes gespeichert, zeigt der Dialog dessen Stand; erst ein weiteres Speichern ersetzt ihn.
+  - In der Präsentation öffnet ein Knopf der Leiste das Vortragsfenster: Notizen, Titel der Folie und der nächsten, Foliennummer und Zeit. Tasten und Knöpfe darin steuern die Präsentation. Es schließt sich mit deren Ende.
+  - Solange es offen ist, beendet das Verlassen des Vollbilds die Präsentation nicht; die Leiste bietet das Vollbild wieder an.
+  - Duplizieren, „Version als neues Board“ und „Nächste Retro“ übernehmen die Notizen der mitkopierten Frames, wenn die Person sie lesen darf. Innerhalb eines Boards kopierte Frames beginnen ohne Notizen.
+  - Auf archivierten Boards sind sie lesbar, aber nicht änderbar. Notizen gelöschter Frames bleiben so lange wie der Papierkorb und sind nach dem Zurückholen des Frames wieder da.

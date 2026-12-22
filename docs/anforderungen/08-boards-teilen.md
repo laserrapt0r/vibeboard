@@ -26,6 +26,7 @@
   - Geändert in 3.7.0 – Rolle „Kommentieren“ zwischen Betrachter und Bearbeiter: wie Betrachter, zusätzlich Kommentare schreiben, beantworten, erledigen und zuweisen sowie Rundgänge aufzeichnen. Wählbar für Mitglieder, für die Link-Freigabe und für Teams. Gilt aus mehreren Quellen eine Rolle (Mitgliedschaft, Team, Link), zählt die höchste. Im Board steht die eigene Rolle als Hinweis neben dem Namen.
   - Geändert in 4.15.0: Wer nicht bearbeiten darf, bekommt beim Doppelklick oder einer Werkzeugtaste einmal je Seite einen Hinweis, was die eigene Rolle kann; Gäste einen eigenen Wortlaut.
   - Geändert in 4.20.0: Der Besitzer kann das Board an eine andere Person übertragen ([REQ-BOARD-012](#req-board-012-besitz-übertragen)); wer keinen oder zu wenig Zugriff hat, kann ihn anfragen ([REQ-BOARD-013](#req-board-013-zugriff-anfragen)).
+  - Geändert in 4.29.0: Dazu kommt „Mitbesitzer“ ([REQ-BOARD-021](#req-board-021-mitbesitzer)).
 
 ### REQ-BOARD-003 Teilen mit Personen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -40,6 +41,7 @@
   - Geändert in 4.12.0: Wer schon Mitglied ist, erhält keine zweite Einladung. Mit gleicher Rolle ändert sich nichts, mit anderer wird nur die Rolle geändert und das gemeldet.
   - Geändert in 4.15.0: Einladungen legen immer eine Benachrichtigung an. Ohne Mailserver entfällt das Häkchen „Per E-Mail benachrichtigen“, Dialog und Meldung sagen, dass der Link selbst weitergegeben werden muss. Die Grenze liegt bei 150 Versuchen je Stunde.
   - Geändert in 4.22.0: Erlaubt es der Besitzer, laden auch Bearbeitende ein und ändern Rollen ([REQ-BOARD-018](#req-board-018-bearbeitende-verwalten-teilnehmende)).
+  - Geändert in 4.29.0: Die Administration legt die vorgeschlagene Rolle fest ([REQ-ADMIN-017](10-administration.md)); sie gilt auch, wenn eine Anfrage keine oder eine unbekannte Rolle nennt.
 
 ### REQ-BOARD-004 Freigabe per Link
 - **Seit:** 2.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -49,6 +51,7 @@
   - Über einen Link geöffnete Boards erscheinen unter „Mit mir geteilt“, solange die Freigabe besteht.
   - Geändert in 4.16.0: Der Teilen-Dialog meldet „Zugriff geändert“. Die Administration zeigt dieselbe Einstellung in der Spalte „Zugriff“.
   - Geändert in 4.22.0: Die Freigabe lässt sich mit einem Kennwort schützen ([REQ-BOARD-017](#req-board-017-kennwort-für-links)).
+  - Geändert in 4.29.0: Die Administration kann die höchste Stufe und eine Frist für ungenutzte Freigaben festlegen ([REQ-ADMIN-017](10-administration.md)). Nicht erlaubte Stufen bietet der Teilen-Dialog nicht an, die Frist nennt er.
 
 ### REQ-BOARD-005 Speicherung
 - **Seit:** 1.0.0, geändert in 2.0.0 (PostgreSQL) · **Priorität:** Muss · **Status:** umgesetzt
@@ -149,6 +152,7 @@
   - Gleichzeitige Übertragungen: Der Server prüft innerhalb der Transaktion, ob die handelnde Person noch Besitzer ist; hat sie den Besitz inzwischen abgegeben, lehnt er mit 403 ab (Administration ausgenommen).
   - Die neue Person erhält eine Benachrichtigung in der Glocke und – nach den Einstellungen für E-Mail-Benachrichtigungen und ihrem Profil – eine E-Mail. Der Aktivitätsverlauf zeigt „hat den Besitz des Boards übertragen an …“, das Sicherheitsprotokoll den Eintrag „Board an neuen Besitzer übertragen“ mit bisheriger und neuer Person.
   - Geändert in 4.22.0: Kennwörter der Links, die Verwaltung durch Bearbeitende und die Einschränkung des Kopierens bleiben unverändert; die neue Person kann sie ändern.
+  - Geändert in 4.29.0: Mitbesitzer können den Besitz nicht übertragen, aber selbst Besitzer werden.
 
 ### REQ-BOARD-013 Zugriff anfragen
 - **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -164,6 +168,7 @@
   - Anfrage, Annahme und Ablehnung stehen im Sicherheitsprotokoll.
   - Die Administration kann Zugriffsanfragen abschalten (Standard: an, [REQ-ADMIN-010](10-administration.md)); dann zeigt die Seite „Kein Zugriff“ den bisherigen Hinweis bzw. einen Hinweis auf die Abschaltung, und der Server lehnt neue Anfragen mit 403 ab.
   - Geändert in 4.22.0: Bei einem Board mit Kennwort steht die Anfrage unter „Kein Kennwort? Zugriff anfragen“ auf der Kennwortseite. Wer so Mitglied wird, braucht das Kennwort nicht. Verwalten Bearbeitende die Teilnehmenden, entscheiden auch sie; die E-Mail-Adresse der anfragenden Person sieht weiterhin nur der Besitzer, und nur er wird benachrichtigt.
+  - Geändert in 4.29.0: Mitbesitzer werden ebenfalls benachrichtigt und entscheiden mit. Wer inzwischen Mitbesitzer ist, wird durch eine alte Anfrage nicht herabgestuft.
 
 ### REQ-BOARD-014 Favoriten
 - **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -248,3 +253,17 @@
   - Private Elemente anderer und verborgene Bereiche erscheinen nicht, auch nicht in der Zahl der Treffer. Autoren werden nicht genannt.
   - Höchstens 30 Boards, zuletzt bearbeitete zuerst; gibt es mehr, steht das dabei. Gäste haben keine Übersicht und keine Suche.
   - Nach dem Update auf 4.27.0 trägt der Server den Suchtext vorhandener Elemente im Hintergrund nach, ohne den Start zu verzögern.
+
+### REQ-BOARD-021 Mitbesitzer
+- **Seit:** 4.29.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Mehrere Personen verantworten ein Board, damit es bei Urlaub oder Krankheit niemandem fehlt.
+- **Akzeptanzkriterien:**
+  - Im Teilen-Dialog gibt der Besitzer (oder die Administration) einem Mitglied die Rolle „Mitbesitzer“, nach einer Rückfrage. Direkt als Mitbesitzer einladen geht nicht.
+  - Mitbesitzer dürfen alles, was der Besitzer darf: Freigaben, Kennwörter, Gastlinks, Team, Mitglieder, Rechte-Einstellungen, Archiv, verborgene Bereiche und Moderation. Ausgenommen sind: Board löschen, Besitz übertragen, Mitbesitzer ernennen, ändern oder entfernen. Der Server prüft das bei jeder Anfrage.
+  - E-Mail-Adressen von Mitgliedern und Anfragenden und fremde Einladungen an Adressen ohne Konto sieht weiterhin nur der Besitzer selbst.
+  - Ein Mitbesitzer kann das Board selbst verlassen. Verwaltende Bearbeitende ([REQ-BOARD-018](#req-board-018-bearbeitende-verwalten-teilnehmende)) können Mitbesitzer weder ändern noch entfernen, auch nicht durch erneutes Einladen.
+  - Entziehen wirkt sofort, offene Verbindungen werden mit der neuen Rolle aufgebaut.
+  - In der Übersicht steht das Board unter „Mit mir geteilt“ mit dem Vermerk „Mitbesitzer“.
+  - Legt ein Mitbesitzer die „Nächste Retro“ an, gehört sie dem Besitzer der Serie, Mitbesitzer bleiben Mitbesitzer.
+  - Löscht die Administration das Konto des Besitzers, geht das Board an den aktiven Mitbesitzer, der am längsten Mitglied ist, auch bei „Boards ebenfalls löschen“. Dann ausgenommen sind Boards im Papierkorb.
+  - Ernennen und Entfernen stehen im Sicherheitsprotokoll.

@@ -349,7 +349,8 @@ function deleteUser(u) {
     h('p', {}, T`„${u.displayName}“ (${u.email || T('ohne E-Mail-Adresse')}) wird endgültig gelöscht.`),
     u.boardCount ? h('div', {}, h('div', { class: 'label' }, T`Was passiert mit den eigenen Boards (${u.boardCount})?`),
       h('label', { class: 'check' }, transfer, T('An mich übertragen')),
-      h('label', { class: 'check' }, del, T('Ebenfalls löschen'))) : null,
+      h('label', { class: 'check' }, del, T('Ebenfalls löschen')),
+      h('p', { class: 'muted small' }, T('Boards mit Mitbesitzern gehen in beiden Fällen an die Person, die am längsten Mitglied ist. Ausgenommen sind beim Löschen Boards im Papierkorb.'))) : null,
     h('div', { class: 'form-actions' }, h('button', { class: 'btn', onclick: () => m.close() }, T('Abbrechen')),
       h('button', { class: 'btn danger primary', onclick: async () => {
         try {
@@ -682,6 +683,9 @@ async function collab() {
   const guestCommentImages = h('input', { type: 'checkbox', checked: c.guestCommentImages });
   const guestNoteLimit = h('input', { type: 'number', min: 1, max: 500, value: c.guestNoteLimit });
   const linkPasswordRequired = h('input', { type: 'checkbox', checked: c.linkPasswordRequired });
+  const linkMax = h('select', {}, [['edit', T('Ansehen, Kommentieren und Bearbeiten')], ['comment', T('Ansehen und Kommentieren')], ['view', T('Nur Ansehen')], ['private', T('Keine Link-Freigaben')]].map(([v, l]) => h('option', { value: v, selected: c.linkMax === v }, l)));
+  const linkExpireDays = h('input', { type: 'number', min: 0, max: 3650, value: c.linkExpireDays });
+  const shareDefaultRole = h('select', {}, [['editor', T('bearbeiten')], ['commenter', T('kommentieren')], ['viewer', T('ansehen')]].map(([v, l]) => h('option', { value: v, selected: c.shareDefaultRole === v }, l)));
   const accessRequests = h('input', { type: 'checkbox', checked: c.accessRequests });
   const teamCreation = h('select', {}, h('option', { value: 'all', selected: c.teamCreation === 'all' }, T('alle angemeldeten Benutzer')), h('option', { value: 'admins', selected: c.teamCreation === 'admins' }, T('nur Administratoren')));
   const recordings = h('input', { type: 'checkbox', checked: c.recordings });
@@ -696,11 +700,14 @@ async function collab() {
     err.hide();
     if (c.guestLinks && !guestLinks.checked && !(await confirmDialog(T('Gastzugang abschalten'), T('Alle bestehenden Gastlinks werden gesperrt und alle Gäste sofort abgemeldet.'), T('Abschalten'), true))) return;
     if (c.guestLinks && guestLinks.checked && c.guestContributions && !guestContributions.checked && !(await confirmDialog(T('Stufe „Beiträge“ abschalten'), T('Alle Gastlinks mit dieser Stufe werden gesperrt und ihre Gäste sofort abgemeldet. Ihre Notizen bleiben auf den Boards.'), T('Abschalten'), true))) return;
+    const levels = ['private', 'view', 'comment', 'edit'], expire = Number(linkExpireDays.value) || 0;
+    if (levels.indexOf(linkMax.value) < levels.indexOf(c.linkMax) && !(await confirmDialog(T('Link-Freigaben einschränken'), T('Bestehende Link-Freigaben über dieser Stufe werden sofort gesenkt. Das lässt sich nicht gesammelt rückgängig machen. Eingeladene Personen behalten ihren Zugriff.'), T('Einschränken'), true))) return;
+    if (expire && (!c.linkExpireDays || expire < c.linkExpireDays) && !(await confirmDialog(T('Ungenutzte Link-Freigaben beenden'), T('Link-Freigaben, die schon länger als diese Frist niemand genutzt hat, enden sofort. Eingeladene Personen behalten ihren Zugriff.'), T('Einschalten'), true))) return;
     try {
       await api('/api/admin/settings', { method: 'PUT', body: { collab: {
         mentionEmails: mentionEmails.checked, chat: chat.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
-        teamCreation: teamCreation.value, linkPasswordRequired: linkPasswordRequired.checked, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
+        teamCreation: teamCreation.value, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), trashDays: Number(trashDays.value),
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked,
       } } });
@@ -723,6 +730,11 @@ async function collab() {
     h('label', {}, T('Höchstzahl eigener Notizen je Gast'), guestNoteLimit),
     h('label', { class: 'check' }, guestCommentImages, T('Gäste dürfen Bilder an Kommentare anhängen')),
     h('p', { class: 'muted small' }, T('Gäste geben nur einen Namen an und sehen ausschließlich das eine Board. Sie dürfen ansehen oder kommentieren, mit der Stufe „Beiträge“ zusätzlich eigene Notizen anlegen, ändern und löschen. Ihre Zugänge werden mit Ablauf oder Sperre des Links gelöscht, ihre Beiträge bleiben. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
+  h('fieldset', {}, h('legend', {}, T('Teilen')),
+    h('label', {}, T('Vorgeschlagene Rolle beim Einladen'), shareDefaultRole),
+    h('label', {}, T('Link-Freigaben erlauben höchstens'), linkMax),
+    h('label', {}, T('Ungenutzte Link-Freigaben nach so vielen Tagen beenden (0 = nie)'), linkExpireDays),
+    h('p', { class: 'muted small' }, T('Betrifft den Zugriff über den Link zum Board. Gespeichert wird dafür je Board nur, wann er zuletzt genutzt wurde, nicht von wem. Für Gastlinks gelten die Einstellungen oben.'))),
   h('fieldset', {}, h('legend', {}, T('Kennwort für Links')),
     h('label', { class: 'check' }, linkPasswordRequired, T('Kennwort für Link-Freigaben verlangen')),
     h('p', { class: 'muted small' }, T('Neue Link-Freigaben und Gastlinks lassen sich dann nur mit Kennwort anlegen. Bestehende bleiben unverändert; im Teilen-Dialog und unter „Boards“ steht bei ihnen „ohne Kennwort“.'))),

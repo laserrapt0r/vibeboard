@@ -164,6 +164,12 @@ const SEEDS = {
     const t = (await c.query(`SELECT approved, query FROM board_trackers WHERE board_id = 'b1'`)).rows[0];
     if (t?.approved !== false || t.query !== 'project = VB') throw new Error('Ticket-Verknüpfung: ' + JSON.stringify(t));
   },
+  27: async (c) => {
+    const b = (await c.query(`SELECT link_used_at > now() - interval '1 hour' AS fresh FROM boards WHERE id = 'b1'`)).rows[0];
+    if (!b?.fresh) throw new Error('Bestehende Freigaben gelten nicht als gerade genutzt');
+    await c.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ('b1', 1, 'owner') ON CONFLICT (board_id, user_id) DO UPDATE SET role = 'owner'`);
+    await c.query(`INSERT INTO slide_notes (board_id, element_id, text) VALUES ('b1', 'e1', 'Notiz')`);
+  },
 };
 
 async function structure(c, schema) {

@@ -209,6 +209,8 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Archivar tableros:** Los tableros archivados son de solo lectura para todos y desaparecen de las vistas normales; se pueden seguir leyendo, exportando y copiando, y el propietario puede recuperarlos en cualquier momento.
 - **Contraseña para enlaces:** Protege el acceso por enlace y los enlaces de invitado con una contraseña adicional; la administración puede exigirla para los enlaces nuevos. Al cambiarla, pierden el acceso quienes entraron por el enlace.
 - **Gestión compartida:** El propietario puede permitir que quienes editan gestionen a los participantes y decidir quién puede copiar y exportar el contenido (no es una protección técnica contra copia, ya que el navegador recibe el contenido para mostrarlo).
+- **Copropietarios:** Varias personas pueden responder de un tablero; solo el propietario puede eliminarlo, transferirlo o nombrar copropietarios.
+- **Reglas para compartir:** La administración fija el nivel máximo del acceso por enlace, finaliza los que nadie usa y elige el rol sugerido al invitar.
 
 ### Moderación
 - **Permisos de moderación:** Bloquear la edición para los participantes, reservar el temporizador, la votación, la
@@ -226,6 +228,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   Antes de eso el servidor no entrega el contenido.
 - **Levantar la mano:** Todos los participantes, también lectores e invitados, pueden pedir la palabra; quienes moderan o presentan ven el orden, y quienes moderan pueden bajar manos.
 - **Ocultar diapositivas:** La presentación y el PDF omiten los marcos ocultos; PowerPoint los recibe como diapositivas ocultas.
+- **Notas del orador:** Notas por marco que solo ven quienes pueden editar el tablero; al presentar, una ventana aparte las muestra con la siguiente diapositiva y el tiempo.
 
 ### Retrospectivas
 - **Desarrollo guiado** (botón 🔁): Check-in → Repaso → Recopilar → Revelar → Agrupar → Votar → Debatir →
@@ -724,6 +727,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_follows` | Quién sigue los cambios de qué tablero |
 | `link_unlocks` | Quién ha introducido la contraseña de un enlace protegido y cuándo |
 | `deleted_elements` | Elementos eliminados que se pueden restaurar; mismo plazo que la papelera, como máximo 500 por tablero |
+| `slide_notes` | Notas del orador por marco, legibles solo para quienes pueden editar el tablero |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
   hacia los webhooks configurados por los usuarios.
@@ -772,6 +776,8 @@ lib/
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
+  link-policy.js       Vorgaben für Link-Freigaben: höchste Stufe, Ablauf ohne Nutzung
+  slide-notes.js       Sprechernotizen zu Frames
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   teams.js             Teams und Ordner

@@ -262,7 +262,7 @@ function favoriteButton(b) {
 }
 
 function card(b) {
-  const shared = b.role !== 'owner';
+  const shared = !b.mainOwner;
   const thumb = h('div', { class: 'board-thumb' });
   if (b.hasThumb) thumb.append(h('img', { src: `/api/boards/${b.id}/thumb?t=${b.updatedAt}`, alt: '', loading: 'lazy' }));
   else thumb.append(h('div', { class: 'board-thumb-empty' }, '🗒️'));
@@ -287,7 +287,7 @@ function card(b) {
     h('div', { class: 'board-info' },
       h('div', { class: 'board-name' }, b.name),
       h('div', { class: 'board-meta' },
-        shared && b.owner ? T`von ${b.owner.displayName} · ${ROLE_LABEL[b.role]} · ` : '',
+        shared && b.owner ? T`von ${b.owner.displayName} · ${b.role === 'owner' ? T('Mitbesitzer') : ROLE_LABEL[b.role]} · ` : '',
         T`${relTime(b.updatedAt)} · ${b.elementCount} Elemente`,
         b.online ? h('span', { class: 'online' }, T` · ${b.online} online`) : null),
       badges.length ? h('div', { class: 'board-tags' }, badges) : null),
@@ -848,7 +848,7 @@ function boardMenu(anchor, b) {
     '-',
     owner ? (b.archived ? { label: T('Aus dem Archiv zurückholen'), icon: 'restore', onClick: async () => (await unarchiveBoard(b.id)) && refresh() }
       : { label: T('Archivieren …'), icon: 'archive', onClick: async () => (await archiveBoard(b.id, b.name)) && refresh() }) : null,
-    owner ? { label: T('In den Papierkorb'), icon: 'trash', danger: true, onClick: async () => {
+    b.mainOwner ? { label: T('In den Papierkorb'), icon: 'trash', danger: true, onClick: async () => {
       if (await confirmDialog(T('Board löschen'), T`„${b.name}“ kommt in den Papierkorb und ist für alle Mitglieder nicht mehr erreichbar. Du kannst es dort wiederherstellen, bis es nach Ablauf der Frist endgültig gelöscht wird.`, T('In den Papierkorb'), true)) {
         try {
           await api('/api/boards/' + b.id, { method: 'DELETE' });

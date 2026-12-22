@@ -1619,3 +1619,12 @@ body.board-archived #moderation-banner, body.board-archived #private-banner { di
 @media (max-width: 760px) {
   #archive-banner { left: 12px; right: 12px; transform: none; max-width: none; flex-wrap: wrap; font-size: 12px; }
 }
+
+/* Sprechernotizen und Vortragsfenster */
+.speaker-notes-text { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 400; }
+.speaker-view { height: 100vh; box-sizing: border-box; padding: 20px 28px; display: flex; flex-direction: column; gap: 14px; background: var(--panel); }
+.speaker-view h1 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
+.speaker-view p { margin: 0; }
+.speaker-view .speaker-notes-text { flex: 1; min-height: 0; overflow-y: auto; font-size: 20px; line-height: 1.5; }
+.speaker-head { display: flex; justify-content: space-between; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.speaker-actions { display: flex; flex-wrap: wrap; gap: 8px; }

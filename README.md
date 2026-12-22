@@ -204,6 +204,8 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Archive boards:** Archived boards are read-only for everyone and leave the normal views; they can still be read, exported and copied, and the owner can bring them back at any time.
 - **Passwords for links:** Protect link sharing and guest links with an additional password; the administration can require one for new links. Changing it locks out everyone who came in through the link.
 - **Shared management:** Owners can let editors manage participants, and set who may copy and export a board's content (no technical copy protection, as the browser receives the content for display).
+- **Co-owners:** Several people can be responsible for a board; only the owner can delete it, transfer it or appoint co-owners.
+- **Sharing rules:** The administration sets the highest level for link sharing, ends link shares nobody uses, and chooses the suggested role for invitations.
 
 ### Facilitation
 - **Facilitation rights:** Lock editing for participants, reserve timer/vote/estimation round/private mode for
@@ -219,6 +221,7 @@ Pasting multi-line text into the board automatically creates one note per line.
   not hand out the content beforehand.
 - **Raise hand:** All participants, including viewers and guests, can ask to speak; facilitators and presenters see the order, and facilitators can lower hands.
 - **Hide slides:** Presentations and PDFs skip hidden frames; PowerPoint receives them as hidden slides.
+- **Speaker notes:** Notes per frame that only people who can edit the board can see; while presenting, a separate presenter window shows them with the next slide and the elapsed time.
 
 ### Retrospectives
 - **Guided flow** (🔁 button): Check-in → Look back → Collect → Reveal → Group → Vote → Discuss → Action items →
@@ -717,6 +720,7 @@ All data is stored in your own PostgreSQL database:
 | `board_follows` | Who follows changes to which board |
 | `link_unlocks` | Who has entered the password of a protected board link, and when |
 | `deleted_elements` | Deleted elements that can be restored; same retention as the trash, at most 500 per board |
+| `slide_notes` | Speaker notes per frame, readable only by people who can edit the board |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
   to the webhooks set up by users.
@@ -765,6 +769,8 @@ lib/
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
+  link-policy.js       Vorgaben für Link-Freigaben: höchste Stufe, Ablauf ohne Nutzung
+  slide-notes.js       Sprechernotizen zu Frames
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   teams.js             Teams und Ordner
