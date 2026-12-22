@@ -125,7 +125,10 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
   ok(!(await hits()).includes('t1'), 'Nur ganze Wörter: „Apfelbaum“ ist kein Treffer', await hits());
   await ev(A, () => document.querySelector('#search-box [data-opt="caseSens"]').click());
   await wait(200);
-  ok((await hits()).includes('n1'), 'Groß-/Kleinschreibung: „Apfel“ trifft weiter');
+  const cased = await hits();
+  ok(cased.includes('n1') && !cased.includes('c1'), 'Groß-/Kleinschreibung: „apfel“ trifft „Apfel und apfel“, nicht „Apfel“', cased);
+  await ev(A, () => document.querySelector('#search-box [data-opt="caseSens"]').click());
+  await wait(200);
   await ev(A, () => {
     const s = document.querySelector('#search-box .search-kind');
     s.value = 'card';
@@ -137,7 +140,6 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     const s = document.querySelector('#search-box .search-kind');
     s.value = '';
     s.dispatchEvent(new Event('change'));
-    document.querySelector('#search-box [data-opt="caseSens"]').click();
   });
   await wait(200);
 
