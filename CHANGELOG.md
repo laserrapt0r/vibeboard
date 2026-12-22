@@ -14,6 +14,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 ### Behoben
 - **PowerPoint-Export:** Kursive und durchgestrichene Formen verloren diese Formatierung.
+- **PowerPoint-Import:** Ein einzelnes fettes oder farbiges Wort machte den ganzen Text fett oder farbig.
 
 ## [4.23.0] – 2026-12-22
 

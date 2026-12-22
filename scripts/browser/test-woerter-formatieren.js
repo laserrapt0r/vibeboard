@@ -345,6 +345,19 @@ const ev = (p, fn, ...a) => p.evaluate(fn, ...a);
   ok(same(await click(A, 'Control'), ['https://example.org/hilfe']), 'Strg+Klick öffnet den Link', await ev(A, () => window.opened));
   await V.bringToFront();
   ok(same(await click(V), ['https://example.org/hilfe']), 'Beim Betrachten genügt ein Klick', await ev(V, () => window.opened));
+  const pulled = await ev(V, async () => {
+    const c = await import('/js/core.js');
+    window.opened = [];
+    const r = document.querySelector('[data-id="n8"] [data-href]').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, vx: c.app.view.x };
+  });
+  await V.mouse.move(pulled.x, pulled.y);
+  await V.mouse.down();
+  await V.mouse.move(pulled.x + 80, pulled.y, { steps: 4 });
+  await V.mouse.up();
+  await wait(150);
+  const after = await ev(V, async () => ({ vx: (await import('/js/core.js')).app.view.x, opened: window.opened }));
+  ok(!after.opened.length && after.vx !== pulled.vx, 'Ziehen ab einem verlinkten Wort verschiebt die Ansicht, statt den Link zu öffnen', { pulled, after });
   await A.bringToFront();
 
   // ---------- Formatiert einfügen ----------
@@ -383,6 +396,18 @@ const ev = (p, fn, ...a) => p.evaluate(fn, ...a);
   const lookOf = (w) => (px.looks.find((x) => x[0] === w) || [])[1] || {};
   ok(!px.bad && px.rel && px.text === 'Ein <Wort> & mehr\nzweite Zeile' && !px.bold, 'PowerPoint: gültiges XML, Text und Adresse vorhanden', px);
   ok(lookOf('<Wort>').b && lookOf('<Wort>').h?.toLowerCase() === '#ffec99' && lookOf('mehr').l === 'https://example.org/?a=1&b=2' && lookOf('zweite').i && lookOf('zweite').c?.toLowerCase() === '#e03131' && px.looks.length === 3, 'PowerPoint: Formatierung und Link kommen beim Import zurück', px.looks);
+
+  // Nur ein späteres Wort ist fett
+  const foreign = await ev(A, async () => {
+    const { buildPptx } = await import('/js/pptx-export.js');
+    const { parsePptx } = await import('/js/pptx-import.js');
+    const c = await import('/js/core.js');
+    const el = { id: 'p2', type: 'sticky', x: 0, y: 0, w: 300, h: 200, fontSize: 20, fill: '#fff9b1', text: 'normal wichtig', runs: [{ s: 7, e: 14, b: true, c: '#e03131' }] };
+    const buf = await (await buildPptx([{ bounds: { x: 0, y: 0, w: 400, h: 300 }, elements: [el] }], c.getEl)).arrayBuffer();
+    const back = (await parsePptx(buf)).elements.find((x) => x.text === 'normal wichtig');
+    return { bold: !!back?.bold, runs: back?.runs };
+  });
+  ok(!foreign.bold && foreign.runs?.length === 1 && foreign.runs[0].s === 7 && foreign.runs[0].b, 'PowerPoint: Ein fettes Wort macht nicht den ganzen Text fett', foreign);
 
   ok(errs.length === 0, 'keine Skriptfehler', errs);
   await b.close();

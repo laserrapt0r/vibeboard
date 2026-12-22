@@ -2869,6 +2869,19 @@ window.addEventListener('pointerup', (e) => {
 });
 ['pointercancel', 'contextmenu'].forEach((k) => window.addEventListener(k, () => (tapVote = null)));
 
+// Verlinkte Wörter öffnen erst beim Loslassen an derselben Stelle: Wer von dort aus zieht, verschiebt die Ansicht
+let tapLink = null;
+window.addEventListener('pointerup', (e) => {
+  const t = tapLink;
+  if (!t || t.pointer !== e.pointerId) return;
+  tapLink = null;
+  if (e.pointerType === 'touch' && Date.now() - t.at >= TAP_MS) return;
+  if (Math.hypot(e.clientX - t.x, e.clientY - t.y) < 10) app.emit('openWordLink', t.href, t.id);
+});
+['pointercancel', 'contextmenu'].forEach((k) => window.addEventListener(k, () => (tapLink = null)));
+// Auf dem Mac ist Strg+Klick der Rechtsklick
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
+
 stage.addEventListener('pointerdown', onDown);
 // Formel: Der Klick auf eine Zelle fügt einen Bezug ein und darf der Eingabe den Fokus nicht nehmen
 stage.addEventListener('mousedown', (e) => {
@@ -2887,6 +2900,7 @@ function onDown(e) {
   const active = document.activeElement;
   if (active && active !== document.body && active !== editor) active.blur();
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  tapLink = null;
   if (pointers.size === 2) {
     // Pinch-Zoom
     const [a, b] = [...pointers.values()];
@@ -2927,9 +2941,14 @@ function onDown(e) {
   }
   // Verlinkte Wörter: beim Betrachten und Präsentieren per Klick, beim Bearbeiten mit Strg, damit ein Klick weiter auswählt
   const word = e.target.closest && e.target.closest('[data-href]');
-  if (word && e.button === 0 && app.tool === 'select' && !app.session.voting?.active && (app.viewOnly || document.body.classList.contains('presenting') || e.ctrlKey || e.metaKey)) {
-    app.emit('openWordLink', word.dataset.href, word.closest('g[data-id]')?.dataset.id);
-    return;
+  if (word && e.button === 0 && app.tool === 'select' && !app.session.voting?.active) {
+    const id = word.closest('g[data-id]')?.dataset.id;
+    const withKey = e.metaKey || (e.ctrlKey && !IS_MAC);
+    // Eigene Notizen von Gästen verhalten sich wie beim Bearbeiten: Ein Klick greift sie
+    if (withKey || document.body.classList.contains('presenting') || (app.viewOnly && !ownNote(getEl(id)))) {
+      tapLink = { href: word.dataset.href, id, x: e.clientX, y: e.clientY, at: Date.now(), pointer: e.pointerId };
+      if (withKey) return;
+    }
   }
   // Knopf am Mindmap-Knoten: Ast ein- oder ausklappen
   const foldBtn = e.target.closest && e.target.closest('[data-fold]');

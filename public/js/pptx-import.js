@@ -113,7 +113,7 @@ function textOf(txBody, links = null) {
   const paras = kids(txBody).filter((c) => c.localName === 'p');
   const parts = [];
   let text = '';
-  let size, bold, color, align;
+  let size, align;
   for (const [n, p] of paras.entries()) {
     if (n) text += '\n';
     const pPr = child(p, 'pPr');
@@ -128,8 +128,6 @@ function textOf(txBody, links = null) {
       if (rPr) {
         const on = (name) => ['1', 'true'].includes(rPr.getAttribute(name));
         if (!size && rPr.getAttribute('sz')) size = (+rPr.getAttribute('sz') / 100) * (96 / 72);
-        if (bold === undefined && rPr.getAttribute('b')) bold = on('b');
-        color = color || solid(rPr);
         const mark = child(rPr, 'highlight');
         const url = links?.get(child(rPr, 'hlinkClick')?.getAttributeNS(NS.r, 'id'))?.url;
         Object.assign(part, {
@@ -140,9 +138,14 @@ function textOf(txBody, links = null) {
       if (part.e > part.s) parts.push(part);
     }
   }
-  // Gilt etwas für den ganzen Text, gehört es an das Element
-  const whole = (k) => parts.length > 0 && parts.every((r) => r[k]);
-  const own = { b: !!bold, i: whole('i'), u: whole('u') && !parts.some((r) => r.l), x: whole('x') };
+  // Gilt etwas für den ganzen Text, gehört es an das Element. Abschnitte nur aus Leerraum entscheiden dabei nicht mit.
+  const seen = parts.filter((r) => text.slice(r.s, r.e).trim());
+  const whole = (k) => seen.length > 0 && seen.every((r) => r[k]);
+  // Fett und Farbe des Elements gibt der erste Abschnitt vor; was danach anders aussieht, steht in den Bereichen.
+  // Fehlt irgendwo die Farbe, gilt dort die übliche: Dann ist auch die des ersten Abschnitts nur dessen eigene.
+  const bold = !!seen[0]?.b;
+  const color = seen.every((r) => r.c || r.l) ? seen[0]?.c : undefined;
+  const own = { b: bold, i: whole('i'), u: whole('u') && !seen.some((r) => r.l), x: whole('x') };
   const lead = text.length - text.trimStart().length;
   const trimmed = text.trim();
   const runs = clean(parts.map((r) => {
@@ -152,7 +155,7 @@ function textOf(txBody, links = null) {
     if (r.h) o.h = r.h;
     if (r.l) o.l = r.l;
     return o;
-  }).filter((r) => r.e > 0), trimmed.length);
+  }).filter((r) => r.e > 0 && Object.keys(r).length > 2), trimmed.length);
   const flags = Object.fromEntries([['italic', own.i], ['underline', own.u], ['strike', own.x]].filter(([, v]) => v));
   return { text: trimmed, size, bold, color, align, extra: { ...flags, ...(runs.length ? { runs } : {}) } };
 }

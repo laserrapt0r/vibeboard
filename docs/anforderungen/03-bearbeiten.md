@@ -332,6 +332,7 @@
   - Sind beim Schreiben einzelne Wörter markiert, gilt der Link-Knopf der Leiste für sie, sonst für das ganze Element.
   - Verlinkte Wörter sind unterstrichen und zeigen ihre Adresse beim Darüberfahren. Beim Betrachten und Präsentieren öffnet sie ein
     Klick, beim Bearbeiten Strg+Klick oder das Kontextmenü. So wählt ein gewöhnlicher Klick weiterhin aus.
+  - Ziehen ab einem verlinkten Wort verschiebt die Ansicht und öffnet nichts.
   - Erlaubt sind nur Adressen mit http, https und mailto bis 2000 Zeichen; der Server verwirft andere. Sie öffnen in einem neuen Tab.
     Die Adresse eines Elements desselben Boards springt dorthin.
   - Gäste mit der Stufe „Beiträge“ setzen keine Links, wie am ganzen Element.

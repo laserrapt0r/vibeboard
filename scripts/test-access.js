@@ -518,6 +518,12 @@ async function contributions(people, ids) {
   check(again.board.elements[eig1]?.text === 'neu' && !again.board.elements[eig2] && again.board.elements[eig3], 'Beiträge: eigene Notizen gehen nicht');
   check(!JSON.stringify(await board()).includes('ownerId') && again.board.elements[eig1]?.author !== 'Besitzer', 'Beiträge: Eigentum oder fremder Name am Element');
   check(again.mine.length === 2, 'Beiträge: Der Server kennt die eigenen Notizen nicht');
+  // Links setzt die Stufe nicht; der Absender bekommt den gültigen Stand zurück, sonst sähe nur er den Link
+  const linked = own(eig1);
+  Object.assign(linked.el, { text: 'neu', runs: [{ s: 0, e: 3, b: true, l: 'https://example.org/' }] });
+  const sent = await guest.send([linked]);
+  const back = (sent.revert || []).find((o) => o.el?.id === eig1)?.el;
+  check(back?.runs?.[0]?.b === true && !back.runs[0].l, `Beiträge: Link gesetzt oder Absender nicht berichtigt: ${JSON.stringify(sent)}`);
   // Eine Kommentar-Gegenprobe: Das darf die Stufe
   const beikommentar = ownId();
   const comment = await guest.send([{ op: 'comment', action: 'add', id: beikommentar, x: 0, y: 2500, text: 'Hallo' }]);

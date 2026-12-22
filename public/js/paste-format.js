@@ -35,6 +35,9 @@ function look(node, parent) {
   return a;
 }
 
+const common = (a, b) => (a === b ? a : Object.fromEntries(Object.entries(a).filter(([k, v]) => b[k] === v)));
+const sameLook = (a, b) => a === b || (Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]));
+
 /** Bereiche für den Text plain aus dem HTML derselben Zwischenablage; leer, wenn beide nicht zusammenpassen. */
 export function runsFromHtml(html, plain) {
   if (!html || html.length > MAX_HTML) return [];
@@ -52,15 +55,24 @@ export function runsFromHtml(html, plain) {
   };
   walk(new DOMParser().parseFromString(html, 'text/html').body, {});
   if (chars.join('') !== plain.replace(/\s+/g, '')) return [];
-  // Leerraum zählt je Programm anders: Zugeordnet wird über die sichtbaren Zeichen
+  // Leerraum zählt je Programm anders: Zugeordnet wird über die sichtbaren Zeichen. Dazwischen gilt, was beide Nachbarn gemeinsam haben,
+  // sonst risse eine Unterstreichung oder ein Link an jedem Leerzeichen ab.
   const list = [];
+  const add = (s, e, attrs) => {
+    if (e <= s || !Object.keys(attrs).length) return;
+    const last = list[list.length - 1];
+    if (last && last.e === s && sameLook(last.attrs, attrs)) last.e = e;
+    else list.push({ s, e, attrs });
+  };
   let n = 0;
+  let end = 0;
   for (let p = 0; p < plain.length; p++) {
     if (/\s/.test(plain[p])) continue;
-    const attrs = looks[n++];
-    const last = list[list.length - 1];
-    if (last && last.attrs === attrs) last.e = p + 1;
-    else list.push({ s: p, e: p + 1, attrs });
+    const attrs = looks[n];
+    if (n && p > end) add(end, p, common(looks[n - 1], attrs));
+    add(p, p + 1, attrs);
+    end = p + 1;
+    n++;
   }
   return TextRuns.clean(list.map(({ s, e, attrs }) => ({ s, e, ...attrs })), plain.length);
 }
@@ -69,7 +81,8 @@ export function runsFromHtml(html, plain) {
 export function runsFromClipboard(data, plain) {
   try {
     const own = JSON.parse(data.getData(RUNS_MIME) || 'null');
-    if (own && own.text === plain) return TextRuns.clean(own.runs, plain.length);
+    // plain kommt ohne geschützte Leerzeichen an, die Stellen bleiben dieselben
+    if (own && String(own.text).replace(/\u00a0/g, ' ') === plain) return TextRuns.clean(own.runs, plain.length);
   } catch {
     // Fremder Inhalt unter diesem Namen: wie gewöhnlicher Text
   }
