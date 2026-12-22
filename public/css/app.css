@@ -194,6 +194,17 @@ body.dark .btn.danger:not(.primary):not(:hover) { color: #ff8f8f; }
   background: linear-gradient(135deg, transparent 45%, #e03131 45%, #e03131 55%, transparent 55%), var(--panel) !important;
 }
 .custom-color { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.color-panel { max-width: 250px; }
+.color-panel .custom-color { flex-wrap: wrap; }
+.custom-color .btn[hidden] { display: none; }
+.custom-color label { display: flex; align-items: center; gap: 8px; }
+.custom-color .icon-btn { width: 28px; height: 28px; }
+.swatches.own { margin-top: 4px; }
+.swatches.own.removing .swatch { position: relative; }
+.swatches.own.removing .swatch::after {
+  content: '×'; position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%;
+  background: #e03131; color: #fff; font-size: 13px; line-height: 15px; text-align: center;
+}
 .custom-color input { width: 36px; height: 24px; padding: 0; border: 0; background: none; }
 .opacity-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); }
 .opacity-row input { flex: 1; min-width: 110px; padding: 0; accent-color: var(--accent); }

@@ -2,7 +2,7 @@
 import { T, LOCALE, guestName } from './i18n.js';
 import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName,
-  initials, relTime, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
 import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY } from './render.js';
 import { LANGUAGES } from './highlight.js';
@@ -209,6 +209,77 @@ function swatchGrid(colors, current, onPick, cls = '') {
   })));
 }
 
+// Persönliche Farben: in diesem Browser und für alle Boards, wie die übrigen Einstellungen der Bedienung (auch bei Gästen)
+const MAX_OWN_COLORS = 30;
+const HEX_COLOR = /^#[0-9a-f]{6}$/;
+const ownColors = () => {
+  const list = loadPref('myColors', []);
+  return Array.isArray(list) ? list.filter((c) => typeof c === 'string' && HEX_COLOR.test(c)).slice(0, MAX_OWN_COLORS) : [];
+};
+
+const ownSwatches = (current, onPick, removing = false) => h('div', { class: 'swatches own' + (removing ? ' removing' : '') }, ownColors().map((c) => {
+  const title = removing ? T`Farbe ${c} entfernen` : T`Eigene Farbe ${c}`;
+  return h('button', { type: 'button', class: 'swatch' + (c === current ? ' active' : ''), style: { background: c }, title, 'aria-label': title, 'data-color': c, onclick: () => onPick(c) });
+}));
+
+// Eigene Farben in den Auswahlen der Werkzeuge: nur zum Wählen, verwaltet werden sie in der Farbauswahl eines Elements
+const ownColorPicks = (current, onPick) => (ownColors().length ? [h('div', { class: 'pop-title' }, T('Eigene Farben')), ownSwatches(current, onPick)] : []);
+
+// Farbauswahl: Palette, eigene Farben, freie Farbe und, wo der Browser sie hat, die Pipette
+function colorPanel(color, title, palette, onPick, extra) {
+  let cur = String(color || '').toLowerCase();
+  let removing = false;
+  const custom = h('input', { type: 'color', value: HEX_COLOR.test(cur) ? cur : '#000000', oninput: () => {
+    cur = custom.value;
+    onPick(cur);
+  } });
+  const pick = (c) => {
+    onPick(c);
+    closePop();
+  };
+  const own = h('div', {});
+  const store = (list) => {
+    savePref('myColors', list);
+    if (!list.length) removing = false;
+    draw();
+  };
+  const toggle = h('button', { type: 'button', class: 'btn small', onclick: () => {
+    removing = !removing;
+    draw();
+  } }, T('Entfernen …'));
+  const draw = () => {
+    const list = ownColors();
+    own.replaceChildren(...(list.length ? [h('div', { class: 'pop-title' }, T('Eigene Farben')), ownSwatches(cur, (c) => {
+      if (!removing) return pick(c);
+      store(ownColors().filter((x) => x !== c));
+      (own.querySelector('.swatch') || add).focus();
+    }, removing)] : []));
+    toggle.hidden = !list.length;
+    toggle.setAttribute('aria-pressed', String(removing));
+    toggle.classList.toggle('primary', removing);
+  };
+  const add = h('button', { type: 'button', class: 'btn small', title: T('Die gewählte Farbe unter „Eigene Farben“ ablegen'), onclick: () => {
+    const c = HEX_COLOR.test(cur) ? cur : custom.value;
+    const list = ownColors();
+    if (list.includes(c)) return toast(T('Diese Farbe ist schon gemerkt'));
+    if (list.length >= MAX_OWN_COLORS) return toast(T`Mehr als ${MAX_OWN_COLORS} eigene Farben sind nicht möglich`);
+    store([...list, c]);
+  } }, T('Merken'));
+  // Nur Chrome, Edge und Opera kennen die Pipette, und nur über eine sichere Verbindung
+  const dropper = !('EyeDropper' in window) ? null : h('button', { type: 'button', class: 'icon-btn', title: T('Farbe vom Bildschirm aufnehmen'), 'aria-label': T('Farbe vom Bildschirm aufnehmen'), html: ICONS.pipette, onclick: async () => {
+    // Mit Esc abgebrochen: Es bleibt bei der bisherigen Farbe
+    const hit = await new window.EyeDropper().open().catch(() => null);
+    const c = String(hit?.sRGBHex || '').toLowerCase();
+    if (!HEX_COLOR.test(c)) return;
+    cur = custom.value = c;
+    onPick(c);
+    draw();
+  } });
+  draw();
+  return h('div', { class: 'color-panel' }, h('div', { class: 'pop-title' }, title), swatchGrid(palette, color, pick), own,
+    h('div', { class: 'custom-color' }, h('label', {}, T('Eigene Farbe '), custom), dropper, add, toggle), extra ? extra() : null);
+}
+
 // Schnellzugriff: zuletzt verwendet und Grundformen, alles andere liegt im Panel
 function shapePopover(o, done) {
   const groups = [[T('Zuletzt verwendet'), (o.recentShapes || []).filter(shapeUsable)], [SHAPE_PACKS[0].name, SHAPE_PACKS[0].keys]].filter(([, keys]) => keys.length);
@@ -232,7 +303,7 @@ function showFlyout(id, anchor) {
   let content;
   switch (id) {
     case 'sticky':
-      content = h('div', {}, h('div', { class: 'pop-title' }, T('Farbe der Notiz')), swatchGrid(STICKY_COLORS, o.stickyColor, (c) => { o.stickyColor = c; done(); }));
+      content = h('div', {}, h('div', { class: 'pop-title' }, T('Farbe der Notiz')), swatchGrid(STICKY_COLORS, o.stickyColor, (c) => { o.stickyColor = c; done(); }), ownColorPicks(o.stickyColor, (c) => { o.stickyColor = c; done(); }));
       break;
     case 'shape':
       content = shapePopover(o, done);
@@ -250,6 +321,7 @@ function showFlyout(id, anchor) {
       const hl = id === 'highlighter';
       content = h('div', {}, h('div', { class: 'pop-title' }, hl ? T('Marker') : T('Stift')),
         swatchGrid(hl ? HL_COLORS : PEN_COLORS, hl ? o.hlColor : o.penColor, (c) => { if (hl) o.hlColor = c; else o.penColor = c; done(); }),
+        ownColorPicks(hl ? o.hlColor : o.penColor, (c) => { if (hl) o.hlColor = c; else o.penColor = c; done(); }),
         hl ? null : h('div', { class: 'row', style: { marginTop: '8px' } }, [2, 3, 5, 8, 12].map((wd) => h('button', {
           class: 'width-btn' + (o.penWidth === wd ? ' active' : ''), title: wd + T(' px'),
           html: `<span style="width:${wd + 2}px;height:${wd + 2}px"></span>`, onclick: () => { o.penWidth = wd; done(); },
@@ -361,18 +433,14 @@ function colorBtn(color, title, palette, onPick, { ring = false, extra = null } 
   const b = h('button', { class: 'ctx-btn color-btn', title });
   b.append(h('span', { class: 'color-dot' + (ring ? ' ring' : '') + (color === 'transparent' ? ' transparent' : ''), style: ring ? { borderColor: color } : { background: color === 'transparent' ? '' : color } }));
   b.onclick = () => {
-    const custom = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(color) ? color : '#000000', oninput: (e) => onPick(e.target.value) });
-    popover(b, h('div', {}, h('div', { class: 'pop-title' }, title), swatchGrid(palette, color, (c) => { onPick(c); closePop(); }),
-      h('label', { class: 'custom-color' }, T('Eigene Farbe '), custom), extra ? extra() : null), { placement: 'top' });
+    popover(b, colorPanel(color, title, palette, onPick, extra), { placement: 'top' });
   };
   return b;
 }
 
 // Farbauswahl als Popover an einem beliebigen Anker (z. B. aus einem Menü heraus)
 function colorBtnMenu(anchor, color, title, onPick) {
-  const custom = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(color) ? color : '#000000', oninput: (e) => onPick(e.target.value) });
-  setTimeout(() => popover(anchor, h('div', {}, h('div', { class: 'pop-title' }, title), swatchGrid(PALETTE, color, (c) => { onPick(c); closePop(); }),
-    h('label', { class: 'custom-color' }, T('Eigene Farbe '), custom)), { placement: 'top' }), 0);
+  setTimeout(() => popover(anchor, colorPanel(color, title, PALETTE, onPick), { placement: 'top' }), 0);
 }
 
 function selectBtn(value, options, title, onPick, width = 64) {

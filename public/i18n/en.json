@@ -4341,5 +4341,14 @@
 "Davor liegt nichts, was die Auswahl berührt": "Nothing in front touches the selection",
 "Dahinter liegt nichts, was die Auswahl berührt": "Nothing behind touches the selection",
 "Deckkraft": "Opacity",
-"Deckkraft …": "Opacity …"
+"Deckkraft …": "Opacity …",
+"Farbe {0} entfernen": "Remove color {0}",
+"Eigene Farbe {0}": "Custom color {0}",
+"Eigene Farben": "My colors",
+"Entfernen …": "Remove …",
+"Merken": "Save",
+"Die gewählte Farbe unter „Eigene Farben“ ablegen": "Save the selected color under “My colors”",
+"Diese Farbe ist schon gemerkt": "This color is already saved",
+"Mehr als {0} eigene Farben sind nicht möglich": "No more than {0} custom colors are possible",
+"Farbe vom Bildschirm aufnehmen": "Pick a color from the screen"
 }

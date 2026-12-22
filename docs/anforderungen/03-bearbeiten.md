@@ -290,3 +290,15 @@
   - Mehrere gewählte Elemente behalten ihre Reihenfolge untereinander. Gesperrte Elemente bleiben, wo sie sind.
   - Geändert wird nur `z` der gewählten Elemente, als ein Schritt, der sich rückgängig machen lässt. Frames, Themengruppen und
     Inhalte bleiben in ihren Schichten; eine Vorlagenfläche, die vor einen Inhalt gelegt wird, zählt danach als Inhalt.
+
+### REQ-EDIT-NEU-C2 Eigene Farben und Pipette
+- **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Häufig gebrauchte Farben lassen sich merken, Farben vom Bildschirm aufnehmen.
+- **Akzeptanzkriterien:**
+  - Jede Farbauswahl eines Elements zeigt unter der Palette „Eigene Farben“, sobald es welche gibt. „Merken“ legt die gewählte
+    Farbe dort ab, jede nur einmal und höchstens 30. „Entfernen …“ schaltet um: Ein Klick auf eine eigene Farbe entfernt sie dann.
+  - Notiz, Stift und Marker bieten die eigenen Farben auch für neue Elemente an.
+  - Gespeichert wird in diesem Browser für alle Boards, wie die übrigen persönlichen Einstellungen der Bedienung, auch für Gäste.
+    Der Server erfährt nichts davon.
+  - Der Knopf „Farbe vom Bildschirm aufnehmen“ erscheint nur, wenn der Browser die Schnittstelle EyeDropper anbietet (derzeit
+    Chromium über eine sichere Verbindung). Abbrechen mit Esc ändert nichts.

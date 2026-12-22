@@ -4341,5 +4341,14 @@
 "Davor liegt nichts, was die Auswahl berührt": "Rien devant ne touche la sélection",
 "Dahinter liegt nichts, was die Auswahl berührt": "Rien derrière ne touche la sélection",
 "Deckkraft": "Opacité",
-"Deckkraft …": "Opacité …"
+"Deckkraft …": "Opacité …",
+"Farbe {0} entfernen": "Supprimer la couleur {0}",
+"Eigene Farbe {0}": "Couleur personnelle {0}",
+"Eigene Farben": "Mes couleurs",
+"Entfernen …": "Supprimer …",
+"Merken": "Mémoriser",
+"Die gewählte Farbe unter „Eigene Farben“ ablegen": "Enregistrer la couleur choisie dans « Mes couleurs »",
+"Diese Farbe ist schon gemerkt": "Cette couleur est déjà enregistrée",
+"Mehr als {0} eigene Farben sind nicht möglich": "Pas plus de {0} couleurs personnelles",
+"Farbe vom Bildschirm aufnehmen": "Prélever une couleur à l’écran"
 }

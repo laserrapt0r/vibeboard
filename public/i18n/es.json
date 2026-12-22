@@ -4341,5 +4341,14 @@
 "Davor liegt nichts, was die Auswahl berührt": "Delante no hay nada que toque la selección",
 "Dahinter liegt nichts, was die Auswahl berührt": "Detrás no hay nada que toque la selección",
 "Deckkraft": "Opacidad",
-"Deckkraft …": "Opacidad …"
+"Deckkraft …": "Opacidad …",
+"Farbe {0} entfernen": "Quitar el color {0}",
+"Eigene Farbe {0}": "Color propio {0}",
+"Eigene Farben": "Mis colores",
+"Entfernen …": "Quitar …",
+"Merken": "Guardar",
+"Die gewählte Farbe unter „Eigene Farben“ ablegen": "Guardar el color elegido en «Mis colores»",
+"Diese Farbe ist schon gemerkt": "Este color ya está guardado",
+"Mehr als {0} eigene Farben sind nicht möglich": "No se pueden guardar más de {0} colores propios",
+"Farbe vom Bildschirm aufnehmen": "Tomar un color de la pantalla"
 }
