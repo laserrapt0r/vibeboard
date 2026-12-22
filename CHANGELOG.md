@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.20.0] – 2026-12-22
+
+### Hinzugefügt
+- **Besitz übertragen:** Der Besitzer übergibt ein Board im Teilen-Dialog an ein Mitglied oder eine Person aus seinen Teams und bleibt selbst mit „Bearbeiten“ Mitglied; die neue Person wird benachrichtigt, Aktivitätsverlauf und Sicherheitsprotokoll halten den Wechsel fest.
+- **Zugriff anfragen (Migration 18):** Wer angemeldet ein Board ohne Berechtigung öffnet, bittet den Besitzer um Zugriff (mit gewünschtem Recht und Nachricht); Betrachter und Kommentierende fragen im Board mehr Rechte an. Der Besitzer nimmt im Teilen-Dialog an oder lehnt ab. Board-Name und Besitzer bleiben Unberechtigten verborgen; offene Anfragen verfallen nach 30 Tagen. Abschaltbar in der Administration (Standard: an).
+- **Suchen und Ersetzen:** Die Suche (Strg+F) beachtet auf Wunsch Groß-/Kleinschreibung und ganze Wörter, filtert nach Elementart und ersetzt einzeln oder alle Treffer in einem Rückgängig-Schritt. Ersetzt wird nur, was man bearbeiten darf; Formelzellen bleiben unberührt, gleichzeitiges Tippen anderer bleibt erhalten.
+- **Einzeltasten-Kürzel abschaltbar** (WCAG 2.1.4) im Zahnrad-Menü oder in der Hilfe; die Einstellung gilt im Browser, auch für Gäste.
+- **Bildbeschreibung (Alternativtext)** für Bilder und Dateien: im Kontextmenü bearbeitbar, für Bildschirmleser, in Elementliste, Suche, SVG- und PowerPoint-Export.
+- **Listen im Text:** „- “, „* “ und „1. “ beginnen Aufzählungen bzw. nummerierte Listen in Notizen, Texten und Formen; Enter setzt fort, Tab/Umschalt+Tab ändert die Ebene (bis 3), Folgezeilen mit hängendem Einzug, auch im Export.
+- **Elemente drehen:** Notizen, Formen, Texte, Bilder, Sticker und Stiftstriche per Dreh-Griff (Umschalt: 15°-Schritte), Kontextmenü (90°, zurücksetzen) oder Winkeleingabe. Verbinder docken am gedrehten Umriss an, Exporte und PowerPoint übernehmen die Drehung, PowerPoint- und draw.io-Import lesen sie ein.
+- **Mindmap-Äste einklappen** per Knopf, Strg+. oder Kontextmenü; die Zahl zeigt die verborgenen Knoten. Der Zustand gilt für alle, eingeklappte Äste fehlen in Exporten, die Suche klappt sie bei Treffern auf.
+- `docs/funktionsluecken.md`: priorisierte Liste fehlender Funktionen gegenüber Miro und Conceptboard.
+
+### Geändert
+- Administration: Beim Ändern des Besitzers bleibt die bisherige Person mit „Bearbeiten“ Mitglied, die neue wird benachrichtigt.
+- Gäste mit „Beiträge“ dürfen eigene Notizen drehen.
+
 ## [4.19.1] – 2026-12-22
 
 ### Behoben

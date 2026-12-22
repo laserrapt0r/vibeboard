@@ -130,6 +130,11 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **En-tête épuré :** menu du tableau à côté du nom (exporter, importer, historique, activité, liste des éléments, enregistrer comme modèle, dupliquer, déplacer, supprimer), « Animer », boutons libellés « Partager » et « Présenter » ; ce qui ne tient pas passe dans « Plus »
 - **Barre contextuelle compacte :** couleur, texte, lien, commentaire, verrouiller, plus, supprimer ; le menu « Plus » et le clic droit ont la même structure
 - **Barre d'outils par fréquence d'usage** avec infobulles propres (nom et raccourci, aussi au clavier) ; touche B pour le tableau, D pour le code ; les nuanciers indiquent le nom des couleurs
+- **Rotation :** notes, formes, textes, images, autocollants et traits tournent librement avec la poignée de rotation (Maj : pas de 15°), le menu contextuel (90°, réinitialiser) ou en saisissant un angle. Les connecteurs s'accrochent au contour tourné ; PNG, SVG, PDF et PowerPoint conservent la rotation, les imports PowerPoint et draw.io la lisent.
+- **Cartes mentales repliables :** les branches se replient avec le bouton à côté du nœud, Ctrl+. ou le menu contextuel ; un nombre indique les nœuds masqués. Les branches repliées ne sont pas exportées et la recherche les déplie en cas de résultat.
+- **Rechercher et remplacer :** la recherche (Ctrl+F) respecte la casse, les mots entiers et un filtre par type d'élément, et remplace un ou tous les résultats en une seule étape d'annulation. Seul ce que l'on peut modifier change ; les cellules contenant une formule restent intactes et la saisie simultanée des autres est préservée.
+- **Listes dans le texte :** « - », « * » et « 1. » commencent des listes à puces ou numérotées dans les notes, textes et formes ; Entrée continue, Tab/Maj+Tab change le niveau (jusqu'à 3), les lignes suivantes ont un retrait suspendu, y compris à l'export.
+- **Accessibilité :** les raccourcis à une seule touche peuvent être désactivés (WCAG 2.1.4) ; images et fichiers ont un texte alternatif pour les lecteurs d'écran, la liste des éléments, la recherche et l'export SVG/PowerPoint.
 
 ### Collaboration en temps réel
 - Les modifications apparaissent immédiatement chez tous les participants
@@ -269,6 +274,8 @@ Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais)
 - **Application installable (PWA) :** utilisable dans sa propre fenêtre depuis le navigateur via « Installer l'application » (menu du compte)
 - « Mes tâches » sur tous les tableaux (cartes et commentaires attribués)
 - Cloche avec notifications
+- Transférer la propriété d'un tableau à un membre ou à une personne de vos équipes ; l'ancien propriétaire reste éditeur.
+- Demander l'accès : toute personne connectée qui ouvre un tableau sans autorisation peut demander l'accès au propriétaire (avec le rôle souhaité et un message) ; lecteurs et commentateurs peuvent demander davantage de droits. Le propriétaire accepte ou refuse dans la boîte de dialogue de partage. Désactivable dans l'administration.
 
 ---
 
