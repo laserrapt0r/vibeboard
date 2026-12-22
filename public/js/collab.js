@@ -3,7 +3,7 @@ import { T } from './i18n.js';
 import { applyPatch, equal, idOf } from './merge.js';
 import { textKey } from './text-sync.js';
 import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey } from './util.js';
-import { followStruct, textCaretRects, gestureActive,
+import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, abortEdit, initCore, lastPointer,
   BUSY_TTL, resendBusy, stageRect, isFolded,
@@ -190,7 +190,6 @@ app.on('editing', (on) => app.sync && app.sync.signal('editing', on && app.editi
 /* ---------------- Cursor anderer in einem Text ---------------- */
 
 const caretLayer = $('#text-carets');
-const textEditor = $('#editor');
 const CARET_QUIET_MS = 3000;
 let caretFrame = 0;
 
@@ -199,10 +198,10 @@ const secretText = (el) => !el || isAnonymous(el) || !!el.priv || !!globalThis.C
 const sendCaret = throttle(() => {
   const ed = app.editing;
   if (!ed || !app.sync || secretText(getEl(ed.id))) return;
-  app.sync.signal('caret', { id: ed.id, ...(ed.cell ? { cell: ed.cell } : { field: ed.field }), pos: textEditor.selectionStart, end: textEditor.selectionEnd });
+  app.sync.signal('caret', { id: ed.id, ...(ed.cell ? { cell: ed.cell } : { field: ed.field }), pos: currentEditor().selectionStart, end: currentEditor().selectionEnd });
 }, 150);
-document.addEventListener('selectionchange', () => document.activeElement === textEditor && sendCaret());
-['input', 'keyup', 'mouseup', 'focus'].forEach((k) => textEditor.addEventListener(k, sendCaret));
+document.addEventListener('selectionchange', () => document.activeElement === currentEditor() && sendCaret());
+['input', 'keyup', 'mouseup', 'focus'].forEach((k) => ['#editor', '#rich-editor'].forEach((f) => $(f).addEventListener(k, sendCaret)));
 // Signale haben keine feste Reihenfolge: Ein später Cursor darf das Ende nicht überholen
 app.on('editing', (on) => {
   if (!on) setTimeout(() => !app.editing && app.sync?.signal('caret', null), 400);
@@ -378,7 +377,7 @@ const archiveNote = (archived) => (archived ? T('Das Board wurde archiviert. Du 
 
 function noteForNextLoad(text) {
   try {
-    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: app.editing?.dirty ? document.querySelector('#editor')?.value || '' : '' }));
+    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: app.editing?.dirty ? currentEditor().value || '' : '' }));
   } catch {
     /* Speicher gesperrt – dann eben ohne Hinweis */
   }
@@ -1160,12 +1159,12 @@ export function initCollab() {
   };
   s.on('apply', (ops) => ops.forEach(show));
   // Antwort auf eine Nachfrage zum gemeinsamen Tippen: Das Element zeigt den Stand des Servers plus Offenes
-  s.on('textchange', ({ target, text }) => {
+  s.on('textchange', ({ target, text, runs }) => {
     const el = getEl(target.id);
     if (!el) return;
     if (text === undefined) return applyRemoteOp({ op: 'upsert', el });
     const { cell, field } = target;
-    applyRemoteOp({ op: 'upsert', el: cell ? { ...el, cells: el.cells.map((row, r) => (r === cell[0] ? row.map((x, c) => (c === cell[1] ? text : x)) : row)) } : { ...el, [field]: text } });
+    applyRemoteOp({ op: 'upsert', el: cell ? { ...el, cells: el.cells.map((row, r) => (r === cell[0] ? row.map((x, c) => (c === cell[1] ? text : x)) : row)) } : { ...el, [field]: text, ...(runs ? { runs: runs.length ? runs : undefined } : {}) } });
   });
   s.on('ops', (msg) => {
     for (const op of msg.ops) {

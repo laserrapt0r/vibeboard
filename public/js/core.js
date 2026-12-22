@@ -10,6 +10,8 @@ import { shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarku
   ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold } from './render.js';
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
+import { withRuns } from './text-sync.js';
+import { setupRichField, runSpans, EditHistory, RUN_TYPES, lineSteps } from './rich-field.js';
 
 const boardId = location.pathname.split('/').filter(Boolean).pop();
 
@@ -64,7 +66,14 @@ const layerFrames = $('#layer-frames');
 const layerEls = $('#layer-els');
 const layerOverlay = $('#layer-overlay');
 const layerDraft = $('#layer-draft');
-const editor = $('#editor');
+// Zwei Eingabefelder: Das gewöhnliche für alle Texte, das formatierbare nur, wenn einzelne Wörter anders aussehen (useRich).
+// Es gilt immer nur eines; editor ist das gerade benutzte.
+const plainEditor = $('#editor');
+const richEditor = $('#rich-editor');
+setupRichField(richEditor);
+let editor = plainEditor;
+export const currentEditor = () => editor;
+const onEditor = (type, fn) => [plainEditor, richEditor].forEach((f) => f.addEventListener(type, (e) => f === editor && fn(e)));
 const mirror = $('#text-mirror');
 $('#defs').innerHTML = defsMarkup();
 
@@ -711,7 +720,15 @@ const TEXT_KEYS = ['text', 'title', 'label', 'description'];
 
 function withOwnChanges(target, other, cur) {
   const out = { ...cur };
+  // Formatierte Wörter: Text und Bereiche gehören zusammen
+  const rich = [target, other, cur].some((e) => e.runs) && [target.text ?? '', other.text ?? '', cur.text ?? ''].every((v) => typeof v === 'string');
+  if (rich) {
+    const state = (e) => ({ text: e.text ?? '', runs: e.runs || [] });
+    const next = TextRuns.advance(state(cur), TextRuns.revert(state(other), state(target), state(cur)));
+    withRuns(Object.assign(out, { text: next.text }), 'text', next.runs);
+  }
   for (const k of new Set([...Object.keys(target), ...Object.keys(other)])) {
+    if (rich && (k === 'text' || k === 'runs')) continue;
     if (k === 'priv' || k === 'privName' || JSON.stringify(target[k]) === JSON.stringify(other[k])) continue;
     // Texte: Nur die eigene Änderung zurücknehmen, was andere dazugeschrieben haben, bleibt
     if (TEXT_KEYS.includes(k) && [target[k] ?? '', other[k], cur[k]].every((v) => typeof v === 'string')) out[k] = TextOps.merge3(other[k], target[k] ?? '', cur[k]);
@@ -741,7 +758,11 @@ function applySnapshot(map, opposite = new Map()) {
     }
     if (el) {
       if (cur && other) {
-        setEl(withOwnChanges(el, other, cur));
+        const next = withOwnChanges(el, other, cur);
+        if (next.text === cur.text && !TextRuns.equal(next.runs, cur.runs)) {
+          setEl(withRuns({ ...next }, 'text', cur.runs || []));
+          formatClosed(getEl(id), (runs, length) => TextRuns.diff(runs, next.runs || [], length));
+        } else setEl(next);
         continue;
       }
       // Privat-Kennzeichen bestimmt der Server – den aktuellen Stand behalten statt den aus der Historie
@@ -1043,7 +1064,7 @@ export function autoHeight(el) {
   }
   if (el.type !== 'text') return el;
   const size = fontPx(el.fontSize);
-  const lines = wrap(el.text || '', el.w - 8, size, el.bold, el.italic, true).length;
+  const lines = wrap(el.text || '', el.w - 8, size, el.bold, el.italic, true, el.runs).length;
   const h = Math.max(1, lines) * size * LH + 8;
   if (Math.abs(h - el.h) <= 0.5) return el;
   // Gedrehter Text wächst in seiner eigenen Richtung nach unten: Die obere Kante bleibt, wo sie ist
@@ -1631,7 +1652,7 @@ export function startEdit(id, opts = {}) {
   }
   begin();
   const first = cell ? el.cells?.[cell[0]]?.[cell[1]] ?? '' : el[field] ?? '';
-  const session = app.sync.texts.open({ id, field, cell }, first);
+  const session = app.sync.texts.open({ id, field, cell }, first, runsOf(el, field));
   app.editing = { id, field, cell, isNew: !!opts.isNew, drop: !!opts.drop, session, plain: session.value, sawRemote: false };
   session.listener = onRemoteText;
   if (cell) scheduleRender(true);
@@ -1640,7 +1661,10 @@ export function startEdit(id, opts = {}) {
   else if (el.type === 'card') hintOnce('cardHint', T('Tipp: Enter übernimmt den Titel, Tab legt die nächste Karte an. Details stehen unter „Karte bearbeiten“.'));
   else if (cell) hintOnce('tableHint', T('Tipp: Eine Zelle mit = rechnet, zum Beispiel =SUMME(B2:B5).'));
   setSelection([id]);
+  app.editing.plainRuns = session.runs;
+  editor = plainEditor;
   editor.value = session.value;
+  if (session.runs.length) useRich();
   editor.style.display = 'block';
   layoutEditor();
   markDirty(id);
@@ -1727,12 +1751,16 @@ function editorGeometry(el, ed = app.editing, text = editor.value) {
   return { box, lay, align, valign, color, z };
 }
 
+// Im formatierbaren Feld tragen die Abschnitte ihre Linien selbst: Eine Linie am Behälter ließe sich im Wort nicht aufheben
+const fieldStyle = (el) => ({ ...editorStyle(el), ...(editor === richEditor ? { textDecoration: 'none' } : {}) });
+
 export function layoutEditor() {
   const ed = app.editing;
   if (!ed) return;
   const el = getEl(ed.id);
   if (!el || !cellValid(el, ed.cell)) return abortEdit();
-  Object.assign(editor.style, editorStyle(el));
+  Object.assign(editor.style, fieldStyle(el));
+  if (editor === richEditor && !ed.composing) showRich(ed, el);
 }
 
 /** Wo ein Cursor oder eine Markierung in einem Text steht, in Bildschirmpunkten der Bühne. Null, wenn der Text nicht da ist. */
@@ -1746,7 +1774,11 @@ export function textCaretRects(el, target, pos, end = pos) {
   sel.textContent = text.slice(from, to);
   Object.assign(mirror.style, editorStyle(el, target, text), { display: 'block' });
   // Ein leeres Element bricht keine Zeile um; das Zeichen ohne Breite hält die letzte, leere Zeile offen
-  mirror.replaceChildren(text.slice(0, from), sel, mark, `${text.slice(to)}\u200b`);
+  const runs = !target.cell && target.field === 'text' ? el.runs : null;
+  if (runs?.length) {
+    sel.replaceChildren(...runSpans(text, runs, el, from, to));
+    mirror.replaceChildren(...runSpans(text, runs, el, 0, from), sel, mark, ...runSpans(text, runs, el, to), '\u200b');
+  } else mirror.replaceChildren(text.slice(0, from), sel, mark, `${text.slice(to)}\u200b`);
   const base = stage.getBoundingClientRect();
   const rel = (r) => ({ x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height });
   // Gedrehter Text: Der Spiegel ist mitgedreht, also ist die Marke kein senkrechter Strich, sondern ein waagerechter
@@ -1802,16 +1834,18 @@ function cellValid(el, cell) {
 
 // Text im Element auf den Stand der Eingabe bringen. Der Text selbst geht als Schritte (ttext) zum Server; sync.upsert
 // nimmt ihn heraus, sodass nur übrig bleibt, was er nach sich zieht, etwa die Höhe.
+const runsOf = (el, field) => (field === 'text' ? el.runs || [] : []);
+
 function showEditedText(ed, el, value) {
   if (ed.cell) {
     setEl(TableOps.applyPatch(el, { cells: [[ed.cell[0], ed.cell[1], value]] }), false);
     scheduleRender(true);
     return;
   }
-  setEl(autoHeight({ ...el, [ed.field]: value }));
+  setEl(autoHeight(withRuns({ ...el, [ed.field]: value }, ed.field, ed.session.runs)));
 }
 
-editor.addEventListener('input', () => {
+onEditor('input', () => {
   const ed = app.editing;
   if (!ed) return;
   const el = getEl(ed.id);
@@ -1821,18 +1855,19 @@ editor.addEventListener('input', () => {
   if (!ed.composing) {
     const ops = ed.session.type(editor.value, editor.selectionStart);
     showEditedText(ed, el, ed.session.value);
+    noteStep(ed, 'type');
     if (ops.length) app.emit('textmoved', { id: ed.id, field: ed.field, cell: ed.cell, ops });
   }
   layoutEditor();
 });
 
-editor.addEventListener('compositionstart', () => {
+onEditor('compositionstart', () => {
   const ed = app.editing;
   if (!ed) return;
   ed.composing = { shown: editor.value, held: [] };
 });
 
-editor.addEventListener('compositionend', () => endComposition(app.editing));
+onEditor('compositionend', () => endComposition(app.editing));
 
 function endComposition(ed) {
   if (!ed?.composing) return;
@@ -1842,6 +1877,7 @@ function endComposition(ed) {
   const [steps] = TextOps.transform(own, held);
   const caret = TextOps.mapPos(editor.selectionStart, held);
   if (steps.length) ed.session.push(steps);
+  noteStep(ed, 'type');
   writeEditor(ed.session.value, caret, caret);
   const el = getEl(ed.id);
   if (el && cellValid(el, ed.cell)) showEditedText(ed, el, ed.session.value);
@@ -1872,15 +1908,168 @@ export function stepText(id, target, steps) {
   const ed = app.editing;
   if (ed && ed.id === id && (cell ? ed.cell?.[0] === cell[0] && ed.cell?.[1] === cell[1] : !ed.cell && ed.field === field)) return false;
   const now = cell ? el.cells[cell[0]][cell[1]] ?? '' : el[field] ?? '';
-  const session = app.sync.texts.open({ id, field, cell }, String(now));
+  const session = app.sync.texts.open({ id, field, cell }, String(now), runsOf(el, field));
   const ops = steps(session.value) || [];
   if (ops.length) {
     session.push(ops);
-    showEditedText({ field, cell }, el, session.value);
+    showEditedText({ field, cell, session }, el, session.value);
   }
   app.sync.texts.close(session);
   return ops.length > 0;
 }
+
+/* ---------------- Einzelne Wörter formatieren ---------------- */
+
+const TextRuns = globalThis.TextRuns;
+const stateOf = (ed) => ({ text: ed.session.value, runs: ed.session.runs });
+const noteStep = (ed, kind) => ed.history?.note(stateOf(ed), kind);
+
+// Bildschirmtastaturen arbeiten in formatierbaren Feldern je nach Browser unterschiedlich. Reine Fingerbedienung behält darum das
+// gewöhnliche Feld: Formatierung bleibt erhalten und wandert mit, einzelne Wörter formatiert man dort nicht.
+const touchOnly = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+
+function wordsOpen() {
+  const ed = app.editing;
+  const el = ed && getEl(ed.id);
+  return el && !touchOnly && !ed.cell && !ed.composing && ed.field === 'text' && RUN_TYPES.has(el.type) && !(el.type === 'shape' && sectionedText(el.shape)) ? { ed, el } : null;
+}
+
+function showRich(ed, el) {
+  richEditor.show(ed.session.value, ed.session.runs, { bold: !!el.bold, italic: !!el.italic, underline: !!el.underline, strike: !!el.strike });
+}
+
+// Nur ein Teil des Textes ist markiert. Ist es der ganze (auch gleich nach dem Öffnen), gilt Formatieren dem Element: So zeigt die Leiste
+// es auch ohne Editor richtig an, und „Format übertragen“ nimmt es mit.
+const partMarked = (ed) => editor.selectionStart !== editor.selectionEnd && editor.selectionEnd - editor.selectionStart < ed.session.value.length;
+
+// Auf das formatierbare Feld wechseln, Markierung und Fokus gehen mit
+function useRich() {
+  const open = editor === plainEditor && wordsOpen();
+  if (!open) return;
+  const { ed, el } = open;
+  const { selectionStart, selectionEnd } = plainEditor;
+  const focused = document.activeElement === plainEditor;
+  const now = stateOf(ed);
+  ed.history = new EditHistory({ text: ed.plain, runs: ed.plainRuns });
+  ed.history.note(now, 'type');
+  ed.history.kind = '';
+  editor = richEditor;
+  showRich(ed, el);
+  richEditor.setAttribute('aria-label', T('Text'));
+  Object.assign(richEditor.style, fieldStyle(el), { display: 'block' });
+  richEditor.setSelectionRange(selectionStart, selectionEnd);
+  if (focused) richEditor.focus({ preventScroll: true });
+  plainEditor.style.display = 'none';
+}
+
+function stepHistory(dir) {
+  const ed = app.editing;
+  const step = ed?.history?.take(dir, stateOf(ed));
+  if (!step) return;
+  const { selectionEnd } = editor;
+  ed.dirty = true;
+  if (step.ops.length) ed.session.push(step.ops);
+  if (step.fmt.length) ed.session.format(step.fmt);
+  const last = step.ops[step.ops.length - 1];
+  const caret = last ? last.p + (last.i?.length || 0) : selectionEnd;
+  const el = getEl(ed.id);
+  if (!el) return;
+  showEditedText(ed, el, ed.session.value);
+  layoutEditor();
+  writeEditor(ed.session.value, caret, caret);
+  if (step.ops.length) app.emit('textmoved', { id: ed.id, field: ed.field, cell: ed.cell, ops: step.ops });
+  app.emit('selection');
+}
+richEditor.addEventListener('history', (e) => stepHistory(e.detail));
+
+const RUN_KEYS = { bold: 'b', italic: 'i', underline: 'u', strike: 'x', textColor: 'c', color: 'c' };
+
+/** Aussehen der markierten Wörter ({ bold, italic, underline, strike, color, mark }) oder null, wenn keine einzelnen markiert sind. */
+export function wordStyle() {
+  const open = wordsOpen();
+  if (!open || !partMarked(open.ed)) return null;
+  const { ed, el } = open;
+  const list = TextRuns.slices(ed.session.runs, editor.selectionStart, editor.selectionEnd);
+  const all = (k, own) => list.every((r) => r[k] ?? !!own);
+  const one = (k) => (list.every((r) => r[k] === list[0][k]) ? list[0][k] : undefined);
+  return {
+    bold: all('b', el.bold), italic: all('i', el.italic), underline: list.every((r) => r.u ?? (!!el.underline || !!r.l)), strike: all('x', el.strike),
+    color: one('c'), mark: one('h'), link: one('l'),
+  };
+}
+
+/** Markierte Wörter formatieren; set mit den Angaben aus text-runs.js. Liefert false, wenn keine einzelnen markiert sind. */
+export function formatWords(set) {
+  const open = wordsOpen();
+  if (!open || !partMarked(open.ed) || open.el.locked) return false;
+  const { ed, el } = open;
+  const own = { b: !!el.bold, i: !!el.italic, u: !!el.underline, x: !!el.strike };
+  // Wie das ganze Element: keine eigene Angabe nötig. Bei Links ist „nicht unterstrichen“ dagegen eine Angabe.
+  const fmt = Object.fromEntries(Object.entries(set).map(([k, v]) => [k, k !== 'u' && own[k] === v ? null : v]));
+  useRich();
+  const { selectionStart: a, selectionEnd: b } = editor;
+  ed.dirty = true;
+  ed.session.format([{ p: a, n: b - a, set: fmt }]);
+  noteStep(ed, 'format');
+  showEditedText(ed, getEl(ed.id), ed.session.value);
+  layoutEditor();
+  app.emit('selection');
+  return true;
+}
+
+/** Textmarker für den ganzen Text der ausgewählten Elemente; color null entfernt ihn */
+export function markWhole(color) {
+  act(() => {
+    for (const el of selectedEls()) if (RUN_TYPES.has(el.type) && !isLocked(el)) setRunsOf(el, { h: color });
+  });
+  if (app.editing) layoutEditor();
+  app.emit('selection');
+}
+
+function setRunsOf(el, set) {
+  const text = String(el.text || '');
+  if (!text) return;
+  const fmt = [{ p: 0, n: text.length, set }];
+  const ed = app.editing;
+  if (ed?.id === el.id && ed.field === 'text' && !ed.cell) {
+    ed.session.format(fmt);
+    noteStep(ed, 'format');
+    if (ed.session.runs.length) useRich();
+    showEditedText(ed, el, ed.session.value);
+  } else formatClosed(el, () => fmt);
+}
+
+/**
+ * Formatierung ohne Editor ändern. Sie geht wie beim Schreiben als Schritte zum Server: Als ganzes Feld träfe sie falsche Wörter,
+ * sobald andere gleichzeitig tippen. make(runs, länge) liefert die Formatschritte für den eigenen Stand.
+ */
+function formatClosed(el, make) {
+  const target = { id: el.id, field: 'text', cell: null };
+  const session = app.sync.texts.open(target, String(el.text || ''), el.runs || []);
+  const fmt = make(session.runs, session.value.length);
+  if (fmt.length) session.format(fmt);
+  showEditedText({ ...target, session }, el, session.value);
+  app.sync.texts.close(session);
+}
+
+/** Das ganze Element formatieren: Dieselbe Angabe an einzelnen Wörtern entfällt, sonst bliebe es dort scheinbar wirkungslos. */
+export function restyle(el, patch) {
+  const next = autoHeight({ ...el, ...patch });
+  const set = {};
+  if (el.runs?.length) for (const [k, short] of Object.entries(RUN_KEYS)) if (k in patch) set[short] = null;
+  setEl(next);
+  if (Object.keys(set).length) setRunsOf(next, set);
+}
+
+// Die Leiste zeigt den Stand der markierten Wörter
+let shownStyle = 'null';
+document.addEventListener('selectionchange', () => {
+  if (!app.editing || document.activeElement !== editor) return;
+  const now = JSON.stringify(wordStyle());
+  if (now === shownStyle) return;
+  shownStyle = now;
+  app.emit('wordstyle');
+});
 
 function writeEditor(value, from, to) {
   if (editor.value !== value) editor.value = value;
@@ -1888,13 +2077,18 @@ function writeEditor(value, from, to) {
 }
 
 // Jemand anders hat in denselben Text geschrieben; ops gelten für die bisher angezeigte Fassung
-function onRemoteText(ops, before) {
+function onRemoteText(ops, before, runsBefore = []) {
   const ed = app.editing;
   if (!ed) return;
   ed.sawRemote = true;
   // Stand ohne die eigene Eingabe mitführen: Rückgängig nimmt später nur sie heraus
   const [mine] = TextOps.transform(ops, TextOps.diff(before, ed.plain));
+  const at = TextOps.apply(before, ops);
+  const theirFmt = TextRuns.diff(TextRuns.map(runsBefore, ops, before), ed.session.runs, at.length);
+  ed.plainRuns = TextRuns.map(ed.plainRuns, mine, ed.plain);
   ed.plain = TextOps.apply(ed.plain, mine);
+  if (theirFmt.length) ed.plainRuns = TextRuns.format(ed.plainRuns, TextRuns.mapFmt(theirFmt, TextOps.diff(at, ed.plain)), ed.plain.length);
+  ed.history?.others(ops, stateOf(ed));
   if (ed.composing) {
     ed.composing.held.push(...ops);
     return;
@@ -1907,7 +2101,8 @@ function onRemoteText(ops, before) {
   const { selectionStart, selectionEnd } = editor;
   writeEditor(ed.session.value, TextOps.mapPos(selectionStart, ops), TextOps.mapPos(selectionEnd, ops));
   const el = getEl(ed.id);
-  if (el?.type === 'text') showEditedText(ed, el, ed.session.value); // Die Höhe richtet sich nach dem Text
+  if (el?.type === 'text' || (el && !ed.cell && !TextRuns.equal(el.runs, ed.session.runs))) showEditedText(ed, el, ed.session.value); // Die Höhe richtet sich nach dem Text
+  if (ed.session.runs.length) useRich();
   app.emit('textmoved', { id: ed.id, field: ed.field, cell: ed.cell, ops });
   requestAnimationFrame(layoutEditor);
 }
@@ -1976,8 +2171,20 @@ function replaceLines(a, b, lines, sel) {
   const at = ([row, col]) => a + lines.slice(0, row).reduce((n, l) => n + l.length + 1, 0) + Math.min(col, lines[row].length);
   editor.setSelectionRange(a, b);
   const before = editor.value;
+  const ed = app.editing;
+  if (before.slice(a, b) !== text && ed.session.runs.length && ed.session.value === before) {
+    const ops = lineSteps(before.slice(a, b).split('\n'), lines).map((o) => ({ ...o, p: o.p + a }));
+    ed.dirty = true;
+    ed.session.push(ops);
+    showEditedText(ed, getEl(ed.id), ed.session.value);
+    noteStep(ed, 'list');
+    app.emit('textmoved', { id: ed.id, field: ed.field, cell: ed.cell, ops });
+    layoutEditor();
+    writeEditor(ed.session.value, at(sel[0]), at(sel[1]));
+    return;
+  }
   if (before.slice(a, b) !== text) {
-    document.execCommand('insertText', false, text);
+    if (editor === plainEditor) document.execCommand('insertText', false, text);
     // Fällt execCommand aus (ältere Browser; manche tun bei leerem Text nichts), geht es ohne Rückgängig im Textfeld.
     // Maßgeblich ist der Inhalt, nicht der Rückgabewert: Sonst würde im Zweifel zweimal ersetzt.
     if (editor.value === before) {
@@ -2058,7 +2265,7 @@ function listKey(e, ed) {
   return false;
 }
 
-editor.addEventListener('keydown', (e) => {
+onEditor('keydown', (e) => {
   e.stopPropagation();
   // Enter und Esc bestätigen hier nur die Silbenkomposition, nicht die Eingabe
   if (e.isComposing) return;
@@ -2075,6 +2282,11 @@ editor.addEventListener('keydown', (e) => {
   if (styleKey(e)) {
     e.preventDefault();
     toggleTextStyle(styleKey(e));
+    return;
+  }
+  if (editor === richEditor && (e.ctrlKey || e.metaKey) && !e.altKey && ['z', 'y'].includes(e.key.toLowerCase())) {
+    e.preventDefault();
+    stepHistory(e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1);
     return;
   }
   if (listKey(e, ed)) {
@@ -2129,7 +2341,7 @@ editor.addEventListener('keydown', (e) => {
 
 // Wer in der Kontextleiste formatiert, schreibt danach weiter: Menüs, Farbwahl und Dialoge dieser Leiste beenden die Eingabe nicht
 const KEEPS_EDIT = '#ctxbar, .popover, .modal-back';
-editor.addEventListener('blur', () => setTimeout(() => {
+onEditor('blur', () => setTimeout(() => {
   if (app.editing && document.activeElement !== editor && !document.activeElement?.closest?.(KEEPS_EDIT)) finishEdit();
 }, 0));
 // Ein Menü gibt den Fokus an seinen Knopf zurück, die Eingabe geht aber im Editor weiter. Die Einfügestelle hält das Textfeld selbst.
@@ -2180,11 +2392,12 @@ function cancelEditUI() {
     const b = ed.sawRemote && tx?.before.get(ed.id);
     if (b && ed.cell) {
       if (b.cells?.[ed.cell[0]]) b.cells[ed.cell[0]][ed.cell[1]] = ed.plain;
-    } else if (b) b[ed.field] = ed.plain;
+    } else if (b) withRuns(Object.assign(b, { [ed.field]: ed.plain }), ed.field, ed.plainRuns);
     app.sync.texts.close(ed.session);
   }
   editor.style.display = 'none';
   editor.blur();
+  editor = plainEditor;
   if (ed) markDirty(ed.id);
   scheduleRender(true);
   app.emit('editing', false);
@@ -2368,7 +2581,7 @@ export function revealFolded(id) {
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
 const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'blockedBy', 'action', 'priority'];
-const NEXT_DROP = ['id', 'text', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
+const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
 
 function freeSpotNextTo(el) {
   const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
@@ -2645,7 +2858,7 @@ window.addEventListener('pointercancel', onUp);
 function onDown(e) {
   if (app.brushing && pointers.size === 0 && e.button === 0 && brushClick(e)) return;
   if (e.button === 0 && formulaClick(e)) return;
-  if (e.target === editor) return;
+  if (e.target === editor || editor.contains(e.target)) return;
   // Verhindert, dass das folgende mousedown einem gerade geöffneten Editor den Fokus nimmt
   e.preventDefault();
   const active = document.activeElement;
@@ -3593,7 +3806,7 @@ export function addBoardColumn(name) {
   const around = framesAround(last);
   act(() => {
     setEl(copy(last));
-    setEl(copy(columnHead(last), { text: name }));
+    setEl(copy(columnHead(last), { text: name, runs: undefined }));
     const right = last.x + dx + last.w + COLUMN_MARGIN;
     for (const f of around) if (right > f.x + f.w) setEl({ ...f, w: right - f.x });
   });
@@ -3872,7 +4085,7 @@ stage.addEventListener('dblclick', (e) => {
   // Dateianhänge öffnen auch Betrachter (Vorschau bzw. Download)
   const fh = hitInfo(e.target);
   if (fh && fh.el.type === 'file') return app.emit('openFile', fh.el.id);
-  if (e.target === editor || stage.classList.contains('voting') || e.target.closest?.('[data-fold]')) return;
+  if (e.target === editor || editor.contains(e.target) || stage.classList.contains('voting') || e.target.closest?.('[data-fold]')) return;
   if (app.notesOpen && fh && !ownNote(fh.el) && !(fh.el.type === 'frame' && !fh.frameTitle)) {
     if (fh.el.type !== 'comment') explainReadOnly();
     return;
@@ -4172,10 +4385,12 @@ export function toggleTextStyle(prop) {
     app.emit('selection');
     return;
   }
+  const words = wordStyle();
+  if (words && formatWords({ [RUN_KEYS[prop]]: !words[prop] })) return;
   const list = (ed ? [getEl(ed.id)] : selectedEls()).filter((el) => el && STYLED_TYPES.has(el.type) && !isLocked(el));
   if (!list.length) return;
   const on = !list[0][prop];
-  act(() => list.forEach((el) => setEl(autoHeight({ ...el, [prop]: on }))));
+  act(() => list.forEach((el) => restyle(el, { [prop]: on })));
   if (ed) layoutEditor();
   app.emit('selection');
 }

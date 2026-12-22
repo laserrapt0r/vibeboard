@@ -50,6 +50,8 @@ jobs:
         run: npm run test:formula
       - name: Gemeinsames Tippen prüfen
         run: npm run test:text
+      - name: Formatierung einzelner Wörter prüfen
+        run: npm run test:runs
       - name: Robustheit bei Verbindungsfehlern prüfen
         run: npm run test:robust
       - name: Bereinigung hochgeladener Symbole prüfen

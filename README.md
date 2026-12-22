@@ -74,7 +74,7 @@ All content in the screenshots is sample data.
 | Element | Options |
 |---------|---------|
 | **Notes** | 16 colors, automatic font size, optionally with the author's name |
-| **Text** | Font size, color, bold, italic, alignment, background |
+| **Text** | Font size, color, bold, italic, alignment, background; bold, italic, underline, strikethrough, color and highlighter also for single words |
 | **Shapes** | 146 shapes in eleven packs: basic shapes, flowchart per ISO 5807, BPMN (events by type, tasks, gateways, pool, lane), UML (class, interface, object, lifeline, fragment and more), ERD, data flow, value stream, architecture, network & data center (router, switch, firewall, load balancer, access point, internet, server, server rack, storage system, PC, smartphone), software & IT, container platform (pod, deployment, service, ingress, node, ConfigMap, secret, volume) – all custom drawings, with fill, border, line style and text |
 | **Connectors** | straight, angled or curved; attach at any point of the outline (or automatically); dragging the line curves it, bend points can be inserted, moved and removed; movable label; 9 line ends (arrow, diamond, circle, crow's foot, etc.), line style |
 | **Quick connect** | Click or drag the dots on a selected element to create connected elements |

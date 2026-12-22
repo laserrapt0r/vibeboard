@@ -3834,7 +3834,7 @@
 "Häufig": "Common",
 "Strg+B / I / U": "Ctrl+B / I / U",
 "Fett / Kursiv / Unterstrichen": "Bold / Italic / Underline",
-"Fett / Kursiv / Unterstrichen (beim Tippen für das ganze Element, sonst für die Auswahl)": "Bold / Italic / Underline (while typing for the whole element, otherwise for the selection)",
+"Fett / Kursiv / Unterstrichen (markierte Wörter, sonst das ganze Element)": "Bold / italic / underline (selected words, otherwise the whole element)",
 "Strg+Umschalt+↑ / ↓": "Ctrl+Shift+↑ / ↓",
 "Esc (im Publikum)": "Esc (in the audience)",
 "Kein Kürzel gefunden": "No shortcut found",

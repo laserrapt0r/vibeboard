@@ -22,6 +22,8 @@ export function diff(prev, next) {
   // undefined übersteht JSON nicht: Ein so geleertes Feld muss als entfernt gelten, sonst behält es der Server
   for (const k of Object.keys(next)) if (next[k] !== undefined && !same(prev[k], next[k])) set[k] = copy(next[k]);
   for (const k of Object.keys(prev)) if (prev[k] !== undefined && next[k] === undefined) unset.push(k);
+  // Neuer Text geht immer mit seiner Formatierung: Fehlt sie, verschiebt der Server die bisherige selbst
+  if ('text' in set && next.runs !== undefined) set.runs = copy(next.runs);
   return Object.keys(set).length || unset.length ? { set, unset } : null;
 }
 

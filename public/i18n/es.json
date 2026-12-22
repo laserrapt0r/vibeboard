@@ -3834,7 +3834,7 @@
 "Häufig": "Habituales",
 "Strg+B / I / U": "Ctrl+B / I / U",
 "Fett / Kursiv / Unterstrichen": "Negrita / Cursiva / Subrayado",
-"Fett / Kursiv / Unterstrichen (beim Tippen für das ganze Element, sonst für die Auswahl)": "Negrita / Cursiva / Subrayado (al escribir, para todo el elemento; si no, para la selección)",
+"Fett / Kursiv / Unterstrichen (markierte Wörter, sonst das ganze Element)": "Negrita / cursiva / subrayado (palabras seleccionadas; si no, todo el elemento)",
 "Strg+Umschalt+↑ / ↓": "Ctrl+Mayús+↑ / ↓",
 "Esc (im Publikum)": "Esc (entre el público)",
 "Kein Kürzel gefunden": "No se ha encontrado ningún atajo",

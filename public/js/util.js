@@ -251,7 +251,9 @@ export function listItem(line) {
 
 // lists: Listenpunkte mit hängendem Einzug umbrechen. Folgezeilen beginnen unter dem Text, nicht unter dem Zeichen; ihr Abstand
 // steht in lines.indents (Punkte, nur bei linksbündigem Text sinnvoll). Die erste Zeile behält Einzug und Zeichen als Text.
-export function wrap(text, maxW, size, bold, italic, lists = false) {
+// runs: Formatierung einzelner Wörter (siehe text-runs.js); lines.parts sagt dann je Zeile, aus welchen Stellen des Textes sie besteht.
+export function wrap(text, maxW, size, bold, italic, lists = false, runs = null) {
+  if (runs?.length) return wrapRuns(String(text ?? ''), maxW, size, bold, italic, lists, runs);
   const lines = [];
   const indents = [];
   for (const para of String(text ?? '').split('\n')) {
@@ -273,11 +275,71 @@ export function wrap(text, maxW, size, bold, italic, lists = false) {
   return lines;
 }
 
+/** Breite der Stelle from bis to, wenn einzelne Wörter anders formatiert sind als der Rest */
+export function measureRuns(text, from, to, size, bold, italic, runs) {
+  let w = 0;
+  for (const r of globalThis.TextRuns.slices(runs, from, to)) w += measure(text.slice(r.s, r.e), size, r.b ?? bold, r.i ?? italic);
+  return w;
+}
+
+// Umbruch wie in wrap und wrapPara, aber auf Stellen im Text statt auf Zeichenketten: Nur so ist bekannt, welche Formatierung wo gilt.
+// Beide Wege müssen ohne abweichende Formatierung dieselben Zeilen liefern (scripts/test-runs.js).
+function wrapRuns(text, maxW, size, bold, italic, lists, runs) {
+  const width = (a, b) => measureRuns(text, a, b, size, bold, italic, runs);
+  const parts = [];
+  const indents = [];
+  const para = (from, to, max) => {
+    let a = from, b = from; // laufende Zeile, leer bei a === b
+    let p = from;
+    for (const { t, sp } of chunksOf(text.slice(from, to))) {
+      if (sp) p++;
+      const s = p, e = p + t.length;
+      p = e;
+      if (width(a === b ? s : a, e) <= max) {
+        if (a === b) a = s;
+        b = e;
+        continue;
+      }
+      if (a !== b) parts.push([[a, b]]);
+      a = s;
+      b = e;
+      if (width(s, e) <= max) continue;
+      b = s;
+      for (const ch of t) {
+        if (b > a && width(a, b + ch.length) > max) {
+          parts.push([[a, b]]);
+          a = b;
+        }
+        b += ch.length;
+      }
+    }
+    parts.push(a === b ? [] : [[a, b]]);
+  };
+  let at = 0;
+  for (const line of text.split('\n')) {
+    const from = at, to = at + line.length;
+    at = to + 1;
+    const item = lists ? listItem(line) : null;
+    const hang = item ? width(from, from + item.prefix.length) : 0;
+    const start = parts.length;
+    if (item && item.text && hang < maxW * 0.6) {
+      para(from + item.prefix.length, to, maxW - hang);
+      parts[start].unshift([from, from + item.prefix.length]);
+      for (let i = start + 1; i < parts.length; i++) indents[i] = hang;
+    } else para(from, to, maxW);
+  }
+  const lines = parts.map((l) => l.map(([a, b]) => text.slice(a, b)).join(''));
+  if (indents.length) lines.indents = Array.from({ length: lines.length }, (_, i) => indents[i] || 0);
+  lines.parts = parts;
+  return lines;
+}
+
 const FIT_SIZES = [96, 80, 64, 56, 48, 42, 36, 32, 28, 24, 22, 20, 18, 16, 14, 13, 12, 11, 10, 9, 8, 7, 6];
 const fitCache = new Map();
 
-export function fitText(text, w, h, bold, lh = 1.25, lists = false) {
-  const key = `${w}|${h}|${bold ? 1 : 0}|${lists ? 1 : 0}|${text}`;
+export function fitText(text, w, h, bold, lh = 1.25, lists = false, runs = null) {
+  const rich = runs?.length ? runs : null;
+  const key = `${w}|${h}|${bold ? 1 : 0}|${lists ? 1 : 0}|${rich ? JSON.stringify(rich) : ''}|${text}`;
   const hit = fitCache.get(key);
   if (hit) return hit;
   let res = null;
@@ -285,20 +347,27 @@ export function fitText(text, w, h, bold, lh = 1.25, lists = false) {
   // Unterhalb dieser Größe wird ein langes Wort lieber umbrochen als weiter verkleinert
   const readable = Math.min(14, maxSize);
   const words = String(text || '').split(/\s+/).filter(Boolean).flatMap((wd) => wd.split(/(?<=-)(?=.)/));
+  // Bei gemischter Formatierung kommt es auf die Stelle an: dieselben Wörter als Bereiche im Text
+  const spots = rich ? [...String(text || '').matchAll(/\S+/g)].flatMap((m) => {
+    let p = m.index;
+    return m[0].split(/(?<=-)(?=.)/).map((t) => [p, p += t.length]);
+  }) : null;
+  const wide = (s) => (rich ? spots.some(([a, b]) => measureRuns(text, a, b, s, bold, false, rich) > w) : words.some((wd) => measure(wd, s, bold) > w));
+  const lineW = (lines, l, i, s) => (rich ? lines.parts[i].reduce((sum, [a, b]) => sum + measureRuns(text, a, b, s, bold, false, rich), 0) : measure(l, s, bold));
   const passes = [[true, readable], [false, 0], [true, 0]];
   for (const [noBreak, minSize] of passes) {
     for (const s of FIT_SIZES) {
       if (s > maxSize || s < minSize) continue;
-      if (noBreak && words.some((wd) => measure(wd, s, bold) > w)) continue;
-      const lines = wrap(text || '', w, s, bold, false, lists);
-      if (lines.length * s * lh <= h && lines.every((l, i) => measure(l, s, bold) + (lines.indents?.[i] || 0) <= w + 0.5)) {
+      if (noBreak && wide(s)) continue;
+      const lines = wrap(text || '', w, s, bold, false, lists, rich);
+      if (lines.length * s * lh <= h && lines.every((l, i) => lineW(lines, l, i, s) + (lines.indents?.[i] || 0) <= w + 0.5)) {
         res = { size: s, lines };
         break;
       }
     }
     if (res) break;
   }
-  if (!res) res = { size: 6, lines: wrap(text || '', w, 6, bold, false, lists) };
+  if (!res) res = { size: 6, lines: wrap(text || '', w, 6, bold, false, lists, rich) };
   if (fitCache.size > 5000) fitCache.clear();
   fitCache.set(key, res);
   return res;

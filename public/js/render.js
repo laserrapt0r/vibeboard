@@ -64,26 +64,29 @@ export function defsMarkup() {
 export function textLayout(el, box) {
   const bold = !!el.bold;
   const italic = !!el.italic;
+  const text = el.text || '';
+  const runs = el.runs?.length ? el.runs : null;
+  const rich = runs ? { runs, text } : {};
   if (el.fontSize === 'auto' || el.fontSize == null) {
-    const r = fitText(el.text || '', box.w, box.h, bold, LH, true);
-    return { size: r.size, lines: r.lines, bold, italic };
+    const r = fitText(text, box.w, box.h, bold, LH, true, runs);
+    return { size: r.size, lines: r.lines, bold, italic, ...rich };
   }
   const size = fontPx(el.fontSize);
-  const lines = wrap(el.text || '', box.w, size, bold, italic, true);
+  const lines = wrap(text, box.w, size, bold, italic, true, runs);
   // Notizen und Formen wachsen nicht mit: Mehrzeiliger Text wird so wenig wie nötig kleiner, statt aus der Form zu laufen.
   // Eine einzelne Zeile bleibt: Flache Formen sind oft knapp so hoch wie ihre Schrift.
   if ((el.type === 'sticky' || el.type === 'shape') && lines.length > 1 && lines.length * size * LH > box.h) {
     for (let s = size - 1; s >= 6; s -= Math.max(1, Math.round(s * 0.06))) {
-      const next = wrap(el.text || '', box.w, s, bold, italic, true);
-      if (next.length * s * LH <= box.h || s <= 6) return { size: s, lines: next, bold, italic };
+      const next = wrap(text, box.w, s, bold, italic, true, runs);
+      if (next.length * s * LH <= box.h || s <= 6) return { size: s, lines: next, bold, italic, ...rich };
     }
-    return { size: 6, lines: wrap(el.text || '', box.w, 6, bold, italic, true), bold, italic };
+    return { size: 6, lines: wrap(text, box.w, 6, bold, italic, true, runs), bold, italic, ...rich };
   }
-  return { size, lines, bold, italic };
+  return { size, lines, bold, italic, ...rich };
 }
 
 export function textSvg(box, layout, { color = '#1a1a1a', align = 'center', valign = 'middle', cls = 't', underline = false, strike = false } = {}) {
-  const { size, lines, bold, italic } = layout;
+  const { size, lines, bold, italic, runs } = layout;
   if (!lines.length || (lines.length === 1 && !lines[0])) return '';
   const total = lines.length * size * LH;
   let ty = valign === 'top' ? box.y : valign === 'bottom' ? box.y + box.h - total : box.y + (box.h - total) / 2;
@@ -92,12 +95,49 @@ export function textSvg(box, layout, { color = '#1a1a1a', align = 'center', vali
   const base = size * ((LH - 1) / 2 + 0.8);
   // Hängender Einzug von Listen nur bei linksbündigem Text: Mittig gesetzte Zeilen stehen ohnehin jede für sich
   const indents = align === 'left' && Array.isArray(lines.indents) ? lines.indents : null;
+  const rich = runs && lines.parts;
   let spans = '';
+  let marks = '';
   lines.forEach((l, i) => {
-    if (l) spans += `<tspan x="${r1(tx + (indents?.[i] || 0))}" y="${r1(ty + i * size * LH + base)}">${esc(l)}</tspan>`;
+    if (!l) return;
+    const x = tx + (indents?.[i] || 0), top = ty + i * size * LH;
+    if (!rich) spans += `<tspan x="${r1(x)}" y="${r1(top + base)}">${esc(l)}</tspan>`;
+    else {
+      const line = richLine(layout, i, { x, top, base, align, underline, strike });
+      spans += line.spans;
+      marks += line.marks;
+    }
   });
-  const deco = [underline && 'underline', strike && 'line-through'].filter(Boolean).join(' ');
-  return `<text class="${cls}" font-family="${esc(FONT)}" font-size="${size}" fill="${color}" text-anchor="${anchor}"${bold ? T(' font-weight="bold"') : ''}${italic ? T(' font-style="italic"') : ''}${deco ? T` text-decoration="${deco}"` : ''} xml:space="preserve">${spans}</text>`;
+  const deco = rich ? '' : decoration(underline, strike);
+  return `${marks}<text class="${cls}" font-family="${esc(FONT)}" font-size="${size}" fill="${color}" text-anchor="${anchor}"${bold ? T(' font-weight="bold"') : ''}${italic ? T(' font-style="italic"') : ''}${deco} xml:space="preserve">${spans}</text>`;
+}
+
+const decoration = (underline, strike) => {
+  const v = [underline && 'underline', strike && 'line-through'].filter(Boolean).join(' ');
+  return v ? T` text-decoration="${v}"` : '';
+};
+
+// Eine Zeile mit Formatierung einzelner Wörter: je Abschnitt ein tspan, dahinter die Flächen des Textmarkers. SVG kennt keinen
+// Texthintergrund, darum werden sie aus den gemessenen Breiten gelegt. Unterstreichungen stehen am Abschnitt statt am ganzen Text:
+// Was das äußere Element unterstreicht, könnte ein inneres nicht wieder aufheben.
+function richLine({ text, runs, lines, size, bold, italic }, i, { x, top, base, align, underline, strike }) {
+  const list = lines.parts[i].flatMap(([a, b]) => globalThis.TextRuns.slices(runs, a, b)).map((r) => {
+    const str = text.slice(r.s, r.e);
+    return { ...r, str, w: measure(str, size, r.b ?? bold, r.i ?? italic) };
+  });
+  const width = list.reduce((sum, r) => sum + r.w, 0);
+  let left = align === 'left' ? x : align === 'right' ? x - width : x - width / 2;
+  let spans = '', marks = '';
+  list.forEach((r, n) => {
+    const at = n ? '' : ` x="${r1(x)}" y="${r1(top + base)}"`;
+    const fill = r.c || (r.h ? contrastText(r.h) : '');
+    const weight = r.b === undefined ? '' : ` font-weight="${r.b ? 'bold' : 'normal'}"`;
+    const slant = r.i === undefined ? '' : ` font-style="${r.i ? 'italic' : 'normal'}"`;
+    spans += `<tspan${at}${weight}${slant}${fill ? ` fill="${fill}"` : ''}${decoration(r.u ?? (underline || !!r.l), r.x ?? strike)}${r.l ? ` data-href="${esc(r.l)}"` : ''}>${esc(r.str)}</tspan>`;
+    if (r.h) marks += `<rect x="${r1(left)}" y="${r1(top)}" width="${r1(r.w)}" height="${r1(size * LH)}" fill="${r.h}"/>`;
+    left += r.w;
+  });
+  return { spans, marks };
 }
 
 /* ---------------- Tabellen ---------------- */
@@ -754,6 +794,12 @@ export function safeEl(el) {
     else o.rotation = r;
   }
   if ('linkTo' in o && !(LINKABLE.has(o.type) && /^[\w-]{1,64}$/.test(o.linkTo) && o.linkTo !== o.id)) delete o.linkTo;
+  // Formatierung einzelner Wörter: landet in SVG-Attributen, auch aus importierten Dateien
+  if ('runs' in o) {
+    const runs = ['sticky', 'shape', 'text'].includes(o.type) && typeof o.text === 'string' ? globalThis.TextRuns.clean(o.runs, o.text.length) : [];
+    if (runs.length) o.runs = runs;
+    else delete o.runs;
+  }
   if ('collapsed' in o && o.collapsed !== true) delete o.collapsed;
   if ('slideOff' in o && (o.slideOff !== true || o.type !== 'frame' || o.kind === 'topic')) delete o.slideOff;
   if (o.type === 'pen') o.points = Array.isArray(o.points) ? o.points.map((p) => (p && p.length > 2 ? [fin(p[0]), fin(p[1]), fin(p[2])] : [fin(p && p[0]), fin(p && p[1])])) : [];
