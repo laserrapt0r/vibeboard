@@ -1021,7 +1021,7 @@ app.on('editCard', (id) => {
   // Bis zu drei Zuständige: aus dem Board gewählt (eindeutig per ID – Namen können doppelt vorkommen) oder als Name eingetragen
   const people = assigneesOf(el);
   let known = [];
-  const peopleChips = h('div', { class: 'blocker-list assignee-chips' });
+  const peopleChips = h('div', { class: 'assignee-chips' });
   const who = h('select', { 'aria-label': T('Person auswählen'), onchange: () => {
     const p = known.find((x) => x.id === who.value);
     if (p) addPerson({ name: p.displayName, id: p.id });

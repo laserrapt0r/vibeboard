@@ -1546,8 +1546,7 @@ async function boardFollows(people) {
   await db.query(`UPDATE board_follows SET pending_since = now() - interval '31 minutes' WHERE board_id = $1`, [id]);
   await round(1);
   check((await told(viewer)).length === 2 && !(await waiting()), 'Abo: bei fortlaufender Arbeit nach 30 Minuten nicht gemeldet');
-  await pollClient(viewer, url);
-  await db.query('DELETE FROM board_visits WHERE board_id = $1', [id]);
+  await follows.seen(id, people.ids.viewer); // nicht über einen Besuch: Dessen Vermerk entsteht erst nach der Antwort
   await db.query(`UPDATE board_activity SET at = now() - interval '3 hours' WHERE board_id = $1`, [id]);
   // Ohne Zugriff keine Meldung und kein Abo mehr, ebenso nach dem Ende der Mitgliedschaft
   await db.query(`INSERT INTO board_follows (board_id, user_id) VALUES ($1, $2)`, [id, people.ids.stranger]);

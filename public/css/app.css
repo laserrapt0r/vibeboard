@@ -1514,8 +1514,8 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 .avatar-row .avatar + .avatar { margin-left: -6px; }
 .assignee-chips .blocker { overflow-wrap: anywhere; }
 .blocker-field, .assignee-field { display: flex; flex-direction: column; gap: 6px; }
-.blocker-list { display: flex; flex-wrap: wrap; gap: 4px; }
-.blocker-list:empty { display: none; }
+.blocker-list, .assignee-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.blocker-list:empty, .assignee-chips:empty { display: none; }
 .blocker { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; background: var(--panel-2); border-radius: 12px; padding: 1px 2px 1px 10px; font-size: 13px; }
 .kanban-head { display: flex; align-items: center; gap: 6px; }
 .kanban-points { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
