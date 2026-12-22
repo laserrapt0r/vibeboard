@@ -62,6 +62,20 @@ const get = (p, id) =>
     }, n);
     ok(r.svg && r.err.includes('hidden') && shapes.every((s) => r.shapes.includes(s)) && !r.hit, name + ': Vorschau ohne Überlappung', r);
   }
+  const parsed = await ev(A, async () => {
+    const { textToElements } = await import('/js/diagram-parse.js');
+    const run = (t) => {
+      try {
+        const els = textToElements(t);
+        return `${els.filter((e) => e.type === 'shape' && !e.dash).length}/${els.filter((e) => e.type === 'connector').length}`;
+      } catch (e) {
+        return 'Fehler';
+      }
+    };
+    return ['classDiagram\nclass Prüfung\nclass Prüfung wichtig', 'erDiagram\nA:::x ||--o{ C : y', 'classDiagram\nclass Leer {}', 'classDiagram\nlink "1" --> "*" title : hat', 'classDiagram\nclass A {\nB --> C',
+      'stateDiagram\nA --> B\nnote right of A\nC --> D', 'flowchart TD\n' + 'A --> B\n'.repeat(1001)].map(run);
+  });
+  ok(parsed.join() === '1/0,2/1,1/0,2/1,Fehler,Fehler,Fehler', 'Sonderfälle der Schreibweise', parsed);
   await ev(A, () => document.querySelector('.modal form').requestSubmit());
   await wait(500);
   ok((await count()) >= 7, 'Datenmodell eingefügt');
@@ -116,6 +130,26 @@ const get = (p, id) =>
   await ev(A, () => document.querySelector('.a11y-list li[data-id=blass] .btn.block').click());
   await wait(500);
   ok(await ev(A, async () => (await import('/js/core.js')).app.sel.has('blass') && !document.querySelector('.modal-back')), 'springt zum Element');
+
+  // Automatische Farben gelten so, wie sie zu sehen sind; auf mittleren Tönen hilft reines Schwarz oder Weiß
+  await ev(A, async () => {
+    const c = await import('/js/core.js');
+    const add = (type, o) => c.setEl({ ...c.makeElement(type, 0, 0, {}), ...o });
+    c.act(() => {
+      [...c.app.els.keys()].forEach((k) => c.deleteEl(k));
+      add('connector', { id: 'hell', from: { x: 0, y: 300 }, to: { x: 300, y: 300 }, stroke: '#e6e6e6' });
+      add('sticky', { id: 'lila', x: 0, y: 400, w: 200, h: 200, fill: '#8b5cf6', text: 'lila', fontSize: 16 });
+      add('frame', { id: 'dunkel', x: 1000, y: 0, w: 600, h: 400, title: 'Dunkel', fill: '#333333' });
+      add('shape', { id: 'offen', x: 1200, y: 100, w: 200, h: 100, shape: 'rect', fill: 'transparent', text: 'offen', fontSize: 16, textColor: '#888888' });
+    });
+  });
+  await wait(300);
+  ok((await problems()) === 'lila:contrast,offen:contrast', 'automatische Farben richtig beurteilt', await problems());
+  await ev(A, async () => (await import('/js/core.js')).app.emit('openA11yCheck'));
+  await wait(300);
+  await ev(A, () => document.querySelector('.a11y-list h3 .btn').click());
+  await wait(300);
+  ok((await problems()) === '' && (await get(A, 'lila')).textColor === '#000000' && (await get(A, 'offen')).textColor === '#ffffff', 'mittlerer und dunkler Untergrund behoben', await problems());
 
   console.log('=== Speicher im Profil');
   await A.goto(BASE + '/', { waitUntil: 'networkidle0' });

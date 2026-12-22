@@ -355,7 +355,7 @@ function trackSurfaces() {
 const boardColor = () => (app.settings.dark ? '#1e1f24' : '#f5f6f8');
 
 // Farbe der Flächen, die bei (x, y) unter el liegen; durch durchscheinende wirkt mit, was unter ihnen liegt. null auf dem leeren Board.
-function fillBelow(el, x, y) {
+export function fillBelow(el, x, y, base = boardColor()) {
   if (!surfaces) indexSurfaces();
   const below = [];
   for (const id of surfaces.find({ x, y, w: 0, h: 0 })) {
@@ -364,7 +364,7 @@ function fillBelow(el, x, y) {
   }
   if (!below.length) return null;
   below.sort(renderOrder);
-  let color = boardColor();
+  let color = base;
   for (const s of below) {
     const { fill, a } = surfaces.rects.get(s.id);
     color = a < 1 ? blend(fill, color, a) : fill;

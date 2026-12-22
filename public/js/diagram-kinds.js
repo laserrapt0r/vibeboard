@@ -50,18 +50,23 @@ const NAME = '[\\p{L}\\p{N}_][\\p{L}\\p{N}_.]*(?:-(?!-)[\\p{L}\\p{N}_.]+)*';
 
 const unclear = (line) => new Error(T`Unverständlich: „${line.slice(0, 40)}“`);
 
-// Zeilen ohne Kommentare. Ein „{ … }“ in einer Zeile wird auf mehrere verteilt.
+// Zeilen ohne Kommentare und ohne „:::stil“. Ein „{ … }“ in einer Zeile wird auf mehrere verteilt.
+const STYLE = /(?<=[\p{L}\p{N}_`"~\]}])\s*:::[\p{L}\p{N}_]+(?:-(?!-)[\p{L}\p{N}_]+)*/gu;
 function linesOf(text) {
-  return text.split('\n').slice(1).map((l) => l.replace(/%%.*$/, '').trim())
+  return text.split('\n').slice(1).map((l) => l.replace(/%%.*$/, '').replace(STYLE, '').trim())
     .flatMap((l) => {
-      const m = /^([^{"]*[^{"|o}\s-][^{"]*)\{(.+)\}$/.exec(l);
-      return m ? [`${m[1].trim()} {`, ...m[2].split(';').map((x) => x.trim()), '}'] : [l];
+      const i = l.endsWith('}') ? l.indexOf('{') : -1, head = l.slice(0, Math.max(0, i)), body = l.slice(i + 1, -1);
+      return i > 0 && !head.includes('"') && /[^|o}\s-]/.test(head) ? [`${head.trim()} {`, ...body.split(';').map((x) => x.trim()), '}'] : [l];
     })
     .filter(Boolean);
 }
 
 // Angaben, die nur Aussehen oder Verhalten betreffen. So heißen darf ein Element trotzdem: Dann folgt ein Pfeil, ein Doppelpunkt oder eine Klammer.
-const cosmetic = (l) => /^(?:class\s+[\w,]+\s+\w+$|(?:classDef|style|linkStyle|cssClass|click|link|callback|accTitle|accDescr|title|hide|scale)\s+(?![-.<>*|}{o:]))/.test(l);
+const STYLED = new RegExp(`^class\\s+${NAME}(?:\\s*,\\s*${NAME})*\\s+${NAME}$`, 'u');
+const cosmetic = (l) => STYLED.test(l) || /^acc(?:Title|Descr)\s*:/.test(l) ||
+  /^(?:classDef|style|linkStyle|cssClass|click|link|callback|title|hide|scale)\s+(?!(?:"[^"]*"\s*)?[<*o|}()]{0,2}(?:--|\.\.)|[:{])/.test(l);
+
+const unclosed = (l) => new Error(T`Nicht abgeschlossen: „${l.slice(0, 40)}“`);
 
 function graph() {
   const g = { dir: 'TB', nodes: new Map(), order: [], edges: [], groups: [] };
@@ -95,9 +100,9 @@ export function parseState(text) {
   let marks = 0, note = null;
   const scope = () => scopes.at(-1) || g;
   const see = (id, props) => {
-    const isNew = !g.nodes.has(id);
     g.add(id, props);
-    if (isNew) for (const s of scopes) s.ids.add(id);
+    // Ein vorher außerhalb genannter Zustand gehört in den Rahmen, in dem er vorkommt
+    if (scopes.length && g.groups.every((s) => !s.ids.has(id) || scopes.includes(s))) for (const s of scopes) s.ids.add(id);
     return id;
   };
   // [*]: links vom Pfeil der Anfang, rechts das Ende, je einmal in jedem zusammengesetzten Zustand
@@ -110,9 +115,9 @@ export function parseState(text) {
     const id = see(`[note]${++marks}`, { ...NOTE, label: t });
     raw.push(line(end(at, true), id, { dashed: true }));
   };
-  const edge = new RegExp(`^(\\[\\*\\]|${NAME})(?::::\\w+)?\\s*-->\\s*(\\[\\*\\]|${NAME})(?::::\\w+)?\\s*(?::\\s*(.*))?$`, 'u');
+  const edge = new RegExp(`^(\\[\\*\\]|${NAME})\\s*-->\\s*(\\[\\*\\]|${NAME})\\s*(?::\\s*(.*))?$`, 'u');
   const open = new RegExp(`^state\\s+(?:"([^"]*)"\\s+as\\s+)?(${NAME})\\s*(\\{|<<(\\w+)>>|\\[\\[(\\w+)\\]\\])?$`, 'u');
-  const about = new RegExp(`^(${NAME})(?::::\\w+)?\\s*(?::\\s*(.+))?$`, 'u');
+  const about = new RegExp(`^(${NAME})\\s*(?::\\s*(.+))?$`, 'u');
   for (const l of linesOf(text)) {
     let m;
     if (note) {
@@ -124,11 +129,12 @@ export function parseState(text) {
     else if ((m = edge.exec(l))) raw.push(line(end(m[1], true), end(m[2], false), { arrow: 'arrow', label: cleanLabel(m[3] || '') }));
     else if ((m = /^note\s+(?:left|right)\s+of\s+(\S+?)\s*(?::\s*(.*))?$/i.exec(l))) {
       if (m[2]) addNote(m[1], cleanLabel(m[2]));
-      else note = { at: m[1], lines: [] };
+      else note = { at: m[1], lines: [], open: l };
     } else if ((m = open.exec(l))) {
       const [, title, id, tail, kind, kind2] = m;
       if (tail === '{') {
-        const s = { title: title || titles.get(id) || g.nodes.get(id)?.label || id, ids: new Set(), parent: scopes.at(-1) };
+        const s = { title: title || titles.get(id) || g.nodes.get(id)?.label || id, ids: new Set(), parent: scopes.at(-1), open: l };
+        if (g.groups.length >= MAX_NODES) throw new Error(T`Höchstens ${MAX_NODES} Knoten je Diagramm`);
         composite.set(id, s);
         g.groups.push(s);
         scopes.push(s);
@@ -151,6 +157,7 @@ export function parseState(text) {
       }
     } else throw unclear(l);
   }
+  if (note || scopes.length) throw unclosed((note || scopes.at(-1)).open);
   // Ein zusammengesetzter Zustand ist ein Rahmen: Pfeile an ihm enden an seinem Anfang bzw. beginnen an seinem Ende.
   // Leere bleiben gewöhnliche Zustände.
   const real = (s) => [...s.ids].filter((id) => !composite.has(id) || !composite.get(id).ids.size);
@@ -185,7 +192,7 @@ function boxed(n, shape, sections, style) {
 }
 
 // Beschriftung mit Vielfachheiten an beiden Enden: Ein Verbinder trägt nur einen Text
-const withCounts = (label, a, b) => [cleanLabel(label), a || b ? `(${a || '1'} : ${b || '1'})` : ''].filter(Boolean).join(' ');
+const withCounts = (label, a, b) => [cleanLabel(label), a || b ? `(${a || '–'} : ${b || '–'})` : ''].filter(Boolean).join(' ');
 
 const HEADS = { '<|': 'triangle', '|>': 'triangle', '*': 'diamondFilled', o: 'diamond', '<': 'open', '>': 'open', '()': 'circle' };
 
@@ -193,7 +200,7 @@ export function parseClass(text) {
   const g = graph();
   const info = new Map();
   const groups = [];
-  let cur = null, marks = 0;
+  let cur = null, opened = '', marks = 0;
   const generic = (s) => s.replace(/~([^~]*)~/g, '<$1>');
   const cls = (name) => {
     const id = name.replace(/`/g, '').replace(/~.*$/, '');
@@ -207,11 +214,11 @@ export function parseClass(text) {
   const member = (id, t) => {
     const c = info.get(id), s = /^<<(.+)>>$/.exec(t);
     if (s) c.stereo.push(`«${s[1].trim()}»`);
-    else (t.includes('(') ? c.ops : c.attrs).push(generic(t.replace(/[$*]$/, '')));
+    else (t.includes('(') ? c.ops : c.attrs).push(generic(t.replace(/\)[$*]/, ')').replace(/[$*]$/, '')));
   };
   const N = '(`[^`]+`|[\\p{L}\\p{N}_][\\p{L}\\p{N}_.]*(?:~[^~]*~)?)';
   const relation = new RegExp(`^${N}\\s*(?:"([^"]*)"\\s*)?(<\\||\\*|o|<|\\(\\))?(--|\\.\\.)(\\|>|\\*|o(?=[\\s"])|>|\\(\\))?\\s*(?:"([^"]*)"\\s*)?${N}\\s*(?::\\s*(.*))?$`, 'u');
-  const declare = new RegExp(`^class\\s+${N}\\s*(?:\\["([^"]*)"\\])?(?::::\\w+)?\\s*(\\{)?$`, 'u');
+  const declare = new RegExp(`^class\\s+${N}\\s*(?:\\["([^"]*)"\\])?\\s*(?:(\\{)\\s*(\\})?)?$`, 'u');
   const outside = new RegExp(`^${N}\\s*:\\s*(.+)$`, 'u');
   for (const l of linesOf(text)) {
     let m;
@@ -222,7 +229,7 @@ export function parseClass(text) {
     else if ((m = declare.exec(l))) {
       const id = cls(m[1]);
       if (m[2]) info.get(id).title = cleanLabel(m[2]);
-      if (m[3]) cur = id;
+      if (m[3] && !m[4]) [cur, opened] = [id, l];
     } else if ((m = /^namespace\s+(\S+)\s*\{$/.exec(l))) {
       const s = { title: m[1], ids: new Set(), parent: groups.at(-1) };
       g.groups.push(s);
@@ -238,6 +245,7 @@ export function parseClass(text) {
     } else if ((m = outside.exec(l))) member(cls(m[1]), m[2].trim());
     else throw unclear(l);
   }
+  if (cur) throw unclosed(opened);
   if (!info.size) throw new Error(T('Keine Klassen gefunden'));
   for (const [id, c] of info) boxed(g.nodes.get(id), 'umlclass', [[...c.stereo, c.title], c.attrs, c.ops], ['#ffffff', '#4262ff']);
   return g;
@@ -250,7 +258,7 @@ const RIGHT = { 'o|': LEFT['|o'], '||': LEFT['||'], 'o{': LEFT['}o'], '|{': LEFT
 export function parseEr(text) {
   const g = graph();
   const info = new Map();
-  let cur = null;
+  let cur = null, opened = '';
   const entity = (name, title) => {
     const id = name.replace(/"/g, '');
     if (!info.has(id)) {
@@ -282,9 +290,10 @@ export function parseEr(text) {
       g.edges.push(line(entity(m[1]), entity(m[5]), { dashed: m[3] === '..', arrowStart: a[0], arrow: b[0], label: withCounts(m[6] || '', a[1], b[1]) }));
     } else if ((m = declare.exec(l))) {
       const id = entity(m[1], m[2]);
-      if (m[3] && !m[4]) cur = id;
+      if (m[3] && !m[4]) [cur, opened] = [id, l];
     } else throw unclear(l);
   }
+  if (cur) throw unclosed(opened);
   if (!info.size) throw new Error(T('Keine Entitäten gefunden'));
   for (const [id, e] of info) boxed(g.nodes.get(id), 'ertable', [[e.title], e.rows], ['#ffffff', '#12b886']);
   return g;

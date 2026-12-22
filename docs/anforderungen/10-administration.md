@@ -170,7 +170,7 @@
 - **Beschreibung:** Ein einzelnes Konto kann den Speicher des Servers nicht aufbrauchen.
 - **Akzeptanzkriterien:**
   - „Speicher je Konto (MB)“ begrenzt Dateianhänge, Kommentarbilder und Aufzeichnungen eines Kontos zusammen, über alle Boards. Standard: 0 = unbegrenzt.
-  - Es zählt, wer hochgeladen hat; bei kopierten Boards das Konto, dem die Kopie gehört. Bilder auf der Zeichenfläche und Vorschaubilder zählen nicht.
+  - Es zählt, wer hochgeladen hat; bei kopierten Boards das Konto, dem die Kopie gehört. Uploads von Gästen und gelöschten Konten zählen für den Besitzer des Boards. Bilder auf der Zeichenfläche und Vorschaubilder zählen nicht. Dateien in Kopien, die vor 4.31.0 entstanden, zählen weiter für das Konto, das sie hochgeladen hat.
   - Der Server lehnt Uploads und Kopien über der Grenze mit 413 ab, auch bei gleichzeitigen Uploads. Eine abgelehnte Kopie hinterlässt kein Board.
   - Wird die Grenze gesenkt, bleiben vorhandene Dateien erhalten; Neues ist erst wieder möglich, wenn Platz ist.
   - Das Profil zeigt den eigenen Stand. Andere Konten sehen ihn nicht.

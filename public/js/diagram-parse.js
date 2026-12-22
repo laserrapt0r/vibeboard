@@ -48,6 +48,7 @@ const BRACKETS = [
 ];
 
 export const MAX_NODES = 400;
+const MAX_EDGES = 1000;
 
 const SHAPE_STYLE = {
   rect: ['#eef1ff', '#4262ff'], roundrect: ['#eef1ff', '#4262ff'], subprocess: ['#eef1ff', '#4262ff'], diamond: ['#fff4e6', '#f08c00'],
@@ -430,6 +431,13 @@ export function layoutSequence({ parts, steps, auto }) {
   return [...lifelines, ...els];
 }
 
+// Knoten zählen schon beim Lesen; Verbindungen und Rahmen ohne Grenze legten das Board lahm
+function bounded(g) {
+  if (g.edges.length > MAX_EDGES) throw new Error(T`Höchstens ${MAX_EDGES} Verbindungen je Diagramm`);
+  if (g.groups.length > MAX_NODES) throw new Error(T`Höchstens ${MAX_NODES} Knoten je Diagramm`);
+  return layoutFlowchart(g);
+}
+
 export function textToElements(text) {
   const t = String(text || '').replace(/\r/g, '')
     .replace(/^\s*---\n[\s\S]*?\n---\s*\n/, '') // Front-Matter (Titel, Konfiguration)
@@ -439,9 +447,9 @@ export function textToElements(text) {
   if (!t) throw new Error(T('Bitte einen Diagrammtext eingeben'));
   const first = t.split('\n', 1)[0].trim();
   if (/^sequenceDiagram\b/i.test(first)) return layoutSequence(parseSequence(t));
-  if (/^(flowchart|graph)\b/i.test(first)) return layoutFlowchart(parseFlowchart(t));
-  if (/^stateDiagram(-v2)?\b/i.test(first)) return layoutFlowchart(parseState(t));
-  if (/^classDiagram(-v2)?\b/i.test(first)) return layoutFlowchart(parseClass(t));
-  if (/^erDiagram\b/i.test(first)) return layoutFlowchart(parseEr(t));
+  if (/^(flowchart|graph)\b/i.test(first)) return bounded(parseFlowchart(t));
+  if (/^stateDiagram(-v2)?\b/i.test(first)) return bounded(parseState(t));
+  if (/^classDiagram(-v2)?\b/i.test(first)) return bounded(parseClass(t));
+  if (/^erDiagram\b/i.test(first)) return bounded(parseEr(t));
   throw new Error(T('Die erste Zeile muss die Diagrammart nennen: flowchart, sequenceDiagram, stateDiagram-v2, classDiagram oder erDiagram'));
 }

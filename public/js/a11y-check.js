@@ -1,9 +1,9 @@
 // Board auf Barrierefreiheit prüfen (WCAG 2.2 AA): Kontrast von Text und Linien, Bildbeschreibungen, Frame-Titel. Mit Korrektur per Klick.
-// Geprüft wird die helle Darstellung, wie sie auch Exporte zeigen.
+// Geprüft wird die helle Darstellung am Bildschirm.
 import { T, LOCALE } from './i18n.js';
 import { h, modal, toast, throttle, luminance, contrastRatio, contrastText, blend, promptDialog, fontPx } from './util.js';
-import { app, getEl, act, setEl, isLocked, isFolded, setSelection, fitTo, bounds, stage } from './core.js';
-import { sortForRender, groundFor, shownFill, labelOutside } from './render.js';
+import { app, getEl, act, setEl, isLocked, isFolded, setSelection, fitTo, bounds, stage, fillBelow } from './core.js';
+import { sortForRender, shownFill, labelOutside } from './render.js';
 import { describeEl, editAltText } from './ui.js';
 
 const TEXT_MIN = 4.5, LARGE_MIN = 3, LINE_MIN = 3;
@@ -19,9 +19,19 @@ const minFor = (el, bold) => {
   return size >= 24 || (bold && size >= 18.66) ? LARGE_MIN : TEXT_MIN;
 };
 
+const BOARD = '#f5f6f8'; // --canvas in app.css, helles Design
+const groundOf = (el) => {
+  const b = bounds(el);
+  return fillBelow(el, b.x + b.w / 2, b.y + b.h / 2, BOARD) || BOARD;
+};
+
+// Standardfarben folgen dem Untergrund (siehe inkFor in core.js): Geprüft wird, was zu sehen ist
+const AUTO_INK = new Set(['#1a1a1a', '#f1f1f1', '#e6e6e6']);
+const inked = (color, under) => (AUTO_INK.has(String(color || '#1a1a1a').toLowerCase()) ? contrastText(solid(under)) : color);
+const onOwnFill = (el) => el.type !== 'text' && !(el.type === 'shape' && (labelOutside(el.shape) || open(el.fill)));
+
 // Hintergrund, auf dem der Text eines Elements steht
-function textGround(el, list) {
-  const under = groundFor(el, list) || '#ffffff';
+function textGround(el, under) {
   if (el.type === 'shape' && (labelOutside(el.shape) || open(el.fill))) return under;
   return open(el.fill) ? under : shownFill(el, under);
 }
@@ -29,19 +39,23 @@ function textGround(el, list) {
 // Bereiche mit eigener Farbe, die sich zu wenig abhebt
 const badRun = (el, r, bg) => !!r.c && contrast(r.c, r.h || bg) < minFor(el, r.b ?? !!el.bold);
 
-function textProblem(el, list) {
+function textProblem(el) {
   if (!['sticky', 'shape', 'text'].includes(el.type) || !String(el.text || '').trim()) return null;
-  const bg = textGround(el, list);
-  const color = el.type === 'text' ? el.color : el.textColor;
-  // Ohne eigene Farbe wählt vibeboard selbst eine lesbare
-  const whole = !!color && contrast(color, bg) < minFor(el, !!el.bold);
+  const under = groundOf(el), bg = textGround(el, under), min = minFor(el, !!el.bold);
+  const key = el.type === 'text' ? 'color' : 'textColor';
+  const shown = (c) => (onOwnFill(el) ? c || contrastText(solid(bg)) : inked(c, under));
+  const color = shown(el[key]);
+  const whole = contrast(color, bg) < min;
   if (!whole && !(el.runs || []).some((r) => badRun(el, r, bg))) return null;
   const values = [...(whole ? [contrast(color, bg)] : []), ...(el.runs || []).filter((r) => badRun(el, r, bg)).map((r) => contrast(r.c, r.h || bg))];
   return { ratio: Math.min(...values), fix: (cur) => {
     const next = { ...cur };
     if (whole) {
-      if (cur.type === 'text') next.color = contrastText(solid(bg));
-      else delete next.textColor;
+      // Möglichst die automatische Farbe. Auf mittleren Tönen reicht sie nicht, reines Schwarz oder Weiß immer.
+      const auto = contrastText(solid(bg));
+      if (contrast(shown(auto), bg) < min) next[key] = contrast('#000000', bg) > contrast('#ffffff', bg) ? '#000000' : '#ffffff';
+      else if (onOwnFill(el)) delete next[key];
+      else next[key] = auto;
     }
     if (cur.runs) {
       next.runs = cur.runs.map((r) => {
@@ -55,9 +69,9 @@ function textProblem(el, list) {
   } };
 }
 
-function lineProblem(el, list) {
+function lineProblem(el) {
   if (el.type !== 'connector') return null;
-  const color = el.stroke || '#1a1a1a', bg = groundFor({ id: el.id, ...bounds(el) }, list) || '#ffffff';
+  const bg = groundOf(el), color = inked(el.stroke, bg);
   const ratio = contrast(color, bg);
   if (ratio >= LINE_MIN) return null;
   return { ratio, fix: (cur) => {
@@ -78,7 +92,7 @@ export function findProblems() {
   const out = [];
   const num = (n) => n.toLocaleString(LOCALE, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
   for (const el of list) {
-    const text = textProblem(el, list), stroke = lineProblem(el, list);
+    const text = textProblem(el), stroke = lineProblem(el);
     if (text) out.push({ id: el.id, kind: 'contrast', text: T`Textfarbe hebt sich zu wenig ab (Kontrast ${num(text.ratio)} : 1)`, fix: text.fix });
     if (stroke) out.push({ id: el.id, kind: 'contrast', text: T`Linie hebt sich zu wenig ab (Kontrast ${num(stroke.ratio)} : 1)`, fix: stroke.fix });
     if ((el.type === 'image' || el.type === 'file') && !(el.alt || '').trim() && !(el.type === 'file' && !el.preview)) out.push({ id: el.id, kind: 'alt', text: T('Bildbeschreibung fehlt') });

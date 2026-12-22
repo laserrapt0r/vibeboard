@@ -1573,9 +1573,23 @@ async function storageQuota(people) {
   check((await editor.call('POST', `${url}/duplicate`, {})).status === 413 && (await editor.call('POST', `${url}/versions/${vid}/copy`, {})).status === 413, 'Speicher: Kopie über der Grenze angelegt');
   check((await mine()) === count && (await own(editor)).used === used, 'Speicher: abgelehnte Kopie hinterlässt etwas');
   await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 0 } });
+  // Uploads von Gästen zählen für den Besitzer des Boards, auch über ihr Gastkonto hinaus
+  const { token } = await editor.json('POST', `${url}/guest-links`, { role: 'commenter', days: 7 });
+  const visitor = new Person('besuch');
+  await visitor.json('POST', '/api/guest/join', { token, name: 'Besuch', consent: true });
+  const track = Array.from({ length: 40 }, (_, i) => ({ t: i * 40, k: 'c', x: i, y: i }));
+  await visitor.json('POST', `${url}/recordings`, { durationMs: 2000, track });
+  check((await own(editor)).used > used, 'Speicher: Aufzeichnung eines Gasts zählt nicht für den Besitzer');
+  for (let i = 0; i < 3; i++) await upload(editor); // sicher über 1 MB
+  const withGuest = (await own(editor)).used;
+  await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 1 } });
+  check((await own(editor)).max === 1048576 && (await visitor.call('POST', `${url}/recordings`, { durationMs: 2000, track })).status === 413, 'Speicher: Gast umgeht die Grenze');
+  await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 0 } });
+  for (const l of (await editor.json('GET', `${url}/guest-links`)).links) await editor.json('DELETE', `${url}/guest-links/${l.id}`);
+  check((await own(editor)).used === withGuest, 'Speicher: Aufzeichnung eines entfernten Gasts zählt für niemanden');
   const was = (await own(viewer)).used;
   const copy = await viewer.json('POST', `${url}/duplicate`, {});
-  check((await own(viewer)).used === was + files.length * part.length && (await own(editor)).used === used, 'Speicher: Kopie zählt für das falsche Konto');
+  check((await own(viewer)).used === was + files.length * part.length && (await own(editor)).used === withGuest, 'Speicher: Kopie zählt für das falsche Konto');
   await viewer.json('DELETE', `/api/boards/${copy.id}`);
   await editor.json('DELETE', url);
 }
