@@ -48,6 +48,8 @@ const READ_ROLE_WRITES = new Map(Object.entries({
   'POST /api/boards/:id/access-request': 'mehr Rechte anfragen ändert das Board nicht; Gäste prüft accessRequests()',
   'DELETE /api/boards/:id/access-request': 'nur die eigene Anfrage; Gäste prüft accessRequests()',
   'POST /api/boards/:id/chat/read': 'nur der eigene Lesestand im Chat, siehe chat()',
+  'PUT /api/boards/:id/favorite': 'nur für einen selbst; Gäste prüft organize()',
+  'DELETE /api/boards/:id/favorite': 'nur für einen selbst; Gäste prüft organize()',
 }));
 // Chat: schreiben und reagieren ab Kommentieren. Ändern und Löschen stehen bewusst nicht hier: Der Durchlauf versucht es an einer fremden Nachricht.
 const CHAT_WRITES = ['POST /api/boards/:id/chat', 'POST /api/boards/:id/chat/:mid/reactions'];
@@ -60,7 +62,17 @@ const OWNER_ONLY = [
   ['DELETE', '/api/boards/:id'], ['POST', '/api/boards/:id/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', '/api/boards/:id/members/:uid', { role: 'owner' }],
   ['GET', '/api/boards/:id/guest-links'], ['POST', '/api/boards/:id/guest-links', {}], ['PATCH', '/api/boards/:id', { linkAccess: 'edit' }],
   ['POST', '/api/boards/:id/owner', { userId: '1' }], ['GET', '/api/boards/:id/access-requests'], ['POST', '/api/boards/:id/access-requests/:qid', { action: 'grant', role: 'editor' }],
+  ['POST', '/api/boards/:id/archive'], ['DELETE', '/api/boards/:id/archive'],
 ];
+// Auf archivierten Boards bewusst nicht gesperrt. Alles andere muss der Server auch dem Besitzer verweigern, siehe archive().
+const ARCHIVE_ALLOWED = new Map(Object.entries({
+  'DELETE /api/boards/:id': 'in den Papierkorb legen',
+  'POST /api/boards/:id/archive': 'schon archiviert, ohne Wirkung', 'DELETE /api/boards/:id/archive': 'zurückholen',
+  'PUT /api/boards/:id/favorite': 'persönlich', 'DELETE /api/boards/:id/favorite': 'persönlich', 'POST /api/boards/:id/chat/read': 'eigener Lesestand',
+  'POST /api/boards/:id/duplicate': 'neues Board', 'POST /api/boards/:id/versions/:vid/copy': 'neues Board', 'POST /api/boards/:id/next-retro': 'neues Board',
+  'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen',
+  'DELETE /api/boards/:id/access-request': 'eigene Anfrage zurückziehen', 'POST /api/boards/:id/signal': 'flüchtig, ändert nichts; ohne Verbindung ohnehin 409',
+}));
 // Geben ohne Objekt-Bezug bewusst 404 auch für Berechtigte (kein Testinhalt vorhanden)
 const NO_FIXTURE = new Set(['GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSFIhAJbzBA3rQ8u4AAAAAElFTkSuQmCC';
@@ -838,6 +850,139 @@ async function publicApi(people, ids, list) {
   check((await anon.call('GET', board)).status === 401, 'API: ohne Anmeldung offen');
 }
 
+// Favoriten sind persönlich, Schlagwörter setzt nur, wer bearbeiten darf
+async function organize(people, ids) {
+  const url = `/api/boards/${ids.id}`;
+  const { owner, editor, commenter, viewer, stranger, guest, contributor, anon } = people;
+  const listed = async (p, id = ids.id) => {
+    const d = await p.json('GET', '/api/boards');
+    return [...d.owned, ...d.shared].find((b) => b.id === id);
+  };
+  check((await viewer.call('PUT', `${url}/favorite`)).status === 200, 'Favorit: Betrachter kann nicht markieren');
+  check((await viewer.call('PUT', `${url}/favorite`)).status === 200, 'Favorit: zweites Markieren scheitert');
+  check((await listed(viewer)).favorite === true && (await viewer.json('GET', url)).favorite === true, 'Favorit fehlt in Übersicht oder Board');
+  for (const p of [owner, editor]) check((await listed(p)).favorite === false && (await p.json('GET', url)).favorite === false, `Favorit einer anderen Person bei ${p.name}`);
+  for (const p of [guest, contributor, anon, stranger]) for (const m of ['PUT', 'DELETE']) check([401, 403].includes((await p.call(m, `${url}/favorite`)).status), `Favorit: ${p.name} darf ${m}`);
+  await viewer.json('DELETE', `${url}/favorite`);
+  check((await listed(viewer)).favorite === false, 'Favorit lässt sich nicht entfernen');
+  // Schlagwörter
+  const put = (p, tags, u = url) => p.call('PUT', `${u}/tags`, { tags });
+  const set = await put(editor, ['  In   Arbeit ', 'in arbeit', 'Vertraulich, intern', '']);
+  check(set.status === 200 && JSON.parse(set.text).tags.join('|') === 'In Arbeit|Vertraulich intern', `Schlagwörter: nicht bereinigt → ${set.text.slice(0, 120)}`);
+  for (const p of [viewer, commenter, guest, contributor, stranger, anon]) check([401, 403].includes((await put(p, ['fremd'])).status), `Schlagwörter: ${p.name} darf setzen`);
+  for (const bad of [Array.from({ length: 9 }, (_, i) => `t${i}`), ['x'.repeat(31)], 'x', [1], undefined]) check((await put(owner, bad)).status === 400, `Schlagwörter: unzulässig angenommen: ${JSON.stringify(bad)}`);
+  check((await listed(viewer)).tags.length === 2 && (await guest.json('GET', url)).tags.length === 2, 'Schlagwörter: nicht für alle mit Zugriff sichtbar');
+  check(!(await stranger.call('GET', '/api/boards')).text.includes('Vertraulich intern'), 'Schlagwörter eines fremden Boards in der Übersicht');
+  const copy = (await viewer.json('POST', `${url}/duplicate`, {})).id;
+  check((await listed(viewer, copy)).tags.join('|') === 'In Arbeit|Vertraulich intern', 'Schlagwörter fehlen in der Kopie');
+  // Ohne Zugriff verschwindet der Favorit und lebt mit einer neuen Einladung nicht wieder auf
+  const own = (await owner.json('POST', '/api/boards', { name: 'Favorit' })).id;
+  const invite = () => owner.json('POST', `/api/boards/${own}/members`, { email: 'stranger@example.org', role: 'viewer', notify: false });
+  await invite();
+  await stranger.json('PUT', `/api/boards/${own}/favorite`);
+  check((await listed(stranger, own))?.favorite === true, 'Gegenprobe: Favorit nicht gesetzt');
+  await owner.json('DELETE', `/api/boards/${own}/members/${people.ids.stranger}`);
+  check(!(await listed(stranger, own)), 'Favorit nach dem Entzug des Zugriffs noch in der Übersicht');
+  await invite();
+  check((await listed(stranger, own)).favorite === false, 'Favorit überlebt das Entfernen der Mitgliedschaft');
+  await owner.json('DELETE', `/api/boards/${own}/members/${people.ids.stranger}`);
+}
+
+// Archiv: jede ändernde Route einzeln, als Besitzer. Neue Routen sind damit gesperrt oder stehen mit Begründung in ARCHIVE_ALLOWED.
+async function archive(people, ids, list) {
+  const url = `/api/boards/${ids.id}`;
+  const { admin, owner, editor, commenter, viewer, guest } = people;
+  const listed = async (p, id) => {
+    const d = await p.json('GET', '/api/boards');
+    return [...d.owned, ...d.shared].find((b) => b.id === id);
+  };
+  const blocked = (s, what) => check(s.status === 403 && s.text.includes('"code":"archived"'), `Archiv: ${what} → ${s.status} ${s.text.slice(0, 100)}`);
+  const join = async (p) => {
+    const client = `arch${Math.random().toString(36).slice(2, 14)}`;
+    const hello = (await p.json('GET', `${url}/events?client=${client}&transport=poll`)).messages[0];
+    return { hello, send: (ops) => p.call('POST', `${url}/ops`, { clientId: client, ops }) };
+  };
+  // Aufgaben auf einem eigenen Board: Hier läuft noch der private Modus
+  const todo = (await owner.json('POST', '/api/boards', { name: 'Aufgaben', elements: [{ id: 'taskA', type: 'card', x: 0, y: 0, w: 300, h: 140, title: 'Aufgabe im Archiv', assignee: 'editor', z: 1 }] })).id;
+  await owner.json('POST', `/api/boards/${todo}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+  check((await editor.call('GET', '/api/tasks')).text.includes('Aufgabe im Archiv'), 'Gegenprobe: Aufgabe fehlt vor dem Archivieren');
+  await owner.json('POST', `/api/boards/${todo}/archive`);
+
+  // Eine offene Verbindung erfährt es sofort
+  const aborter = new AbortController();
+  const timer = setTimeout(() => aborter.abort(), 10000);
+  const stream = await fetch(`${BASE}${url}/events?client=archlive${Math.random().toString(36).slice(2, 10)}`, { headers: { Cookie: editor.cookie, 'X-Vibeboard': '1' }, signal: aborter.signal });
+  const told = (async () => {
+    let text = '';
+    try {
+      for await (const part of stream.body) {
+        text += Buffer.from(part).toString();
+        if (text.includes('"reason":"archived"')) break;
+      }
+    } catch {
+      /* Frist abgelaufen */
+    }
+    return text.includes('"reason":"archived"');
+  })();
+  await owner.json('POST', `${url}/archive`);
+  check(await told, 'Archiv: offene Verbindung erfährt nichts');
+  clearTimeout(timer);
+  aborter.abort();
+
+  for (const r of list) {
+    if (r.method === 'GET' || !r.pattern.startsWith('/api/boards/:id') || ARCHIVE_ALLOWED.has(r.key) || r.key === 'POST /api/boards/:id/ops') continue;
+    blocked(await owner.call(r.method, fill(r, ids), r.key === 'PATCH /api/boards/:id' ? { name: 'x' } : {}), r.key);
+  }
+  // Freigaben: entziehen ja, erweitern nein, auch nicht im selben Aufruf
+  for (const body of [{ linkAccess: 'edit' }, { linkAccess: 'private', name: 'x' }, { teamId: ids.team }, { linkAccess: 'private', teamId: ids.team }, { teamRole: 'editor' }]) blocked(await owner.call('PATCH', url, body), `PATCH ${JSON.stringify(body)}`);
+  check((await owner.call('PATCH', url, { linkAccess: 'private' })).status === 200, 'Archiv: Link-Freigabe lässt sich nicht entziehen');
+  blocked(await admin.call('PATCH', url, { name: 'x' }), 'Administration benennt um');
+  blocked(await commenter.call('POST', `${url}/chat`, { text: 'x' }), 'Kommentieren schreibt im Chat');
+  // Echtzeit: Inhalte, Stimmen, Reaktionen und Kommentare
+  for (const p of [owner, editor, commenter, viewer, guest]) {
+    const c = await join(p);
+    check(c.hello.archived === true, `Archiv: ${p.name} erfährt den Zustand nicht`);
+    for (const op of [{ op: 'upsert', el: { id: 'archNote', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'x' } }, { op: 'delete', id: 'note1' }, { op: 'vote', elId: 'note1' }, { op: 'react', elId: 'note1', emoji: '👍' }, { op: 'pollVote', elId: 'note1' }, { op: 'comment', action: 'create', x: 0, y: 0, text: 'x' }]) blocked(await c.send([op]), `${p.name} ${op.op}`);
+  }
+  check(!JSON.stringify((await join(owner)).hello.board).includes('archNote'), 'Archiv: Element trotz Sperre angelegt');
+  // Öffentliche API: lesen ja, ändern nein
+  const { token } = await owner.json('POST', '/api/auth/tokens', { name: 'Archiv', scope: 'write', days: 1, password: PASSWORD });
+  const api = async (method, path, body) => {
+    const r = await fetch(`${BASE}/api/v1/boards/${ids.id}${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    return { status: r.status, text: await r.text() };
+  };
+  const seen = await api('GET', '');
+  check(seen.status === 200 && JSON.parse(seen.text).archived === true, `Archiv: API liest nicht → ${seen.status}`);
+  blocked(await api('PATCH', '', { name: 'x' }), 'API benennt um');
+  blocked(await api('POST', '/elements', { type: 'frame', x: 0, y: 0, width: 10, height: 10 }), 'API legt an');
+  blocked(await api('PATCH', '/elements/note1', { x: 1 }), 'API ändert');
+  blocked(await api('DELETE', '/elements/note1'), 'API löscht');
+  // Lesen und kopieren geht weiter, Aufgaben fehlen
+  for (const p of [viewer, guest]) check((await p.call('GET', url)).status === 200, `Archiv: ${p.name} kann nicht lesen`);
+  check((await listed(viewer, ids.id)).archived === true, 'Archiv: Zustand fehlt in der Übersicht');
+  check(!(await editor.call('GET', '/api/tasks')).text.includes('Aufgabe im Archiv'), 'Archiv: Aufgabe weiter in „Meine Aufgaben“');
+  const copy = (await viewer.json('POST', `${url}/duplicate`, {})).id;
+  check((await listed(viewer, copy)).archived === false && (await viewer.call('PATCH', `/api/boards/${copy}`, { name: 'Kopie' })).status === 200, 'Archiv: Kopie ist archiviert');
+  // Papierkorb: Der Zustand bleibt
+  const other = (await owner.json('POST', '/api/boards', { name: 'Abgelegt' })).id;
+  await owner.json('POST', `/api/boards/${other}/archive`);
+  await owner.json('DELETE', `/api/boards/${other}`);
+  await owner.json('POST', `/api/trash/${other}/restore`);
+  blocked(await owner.call('PATCH', `/api/boards/${other}`, { name: 'x' }), 'nach dem Papierkorb umbenennen');
+  // Das Sicherheitsprotokoll wird nach der Antwort geschrieben
+  let log = { text: '' };
+  for (let i = 0; i < 40 && !log.text.includes(ids.id); i++) {
+    if (i) await new Promise((r) => setTimeout(r, 50));
+    log = await admin.call('GET', '/api/admin/audit?event=board_archived');
+  }
+  check(log.text.includes(ids.id), 'Archivieren fehlt im Sicherheitsprotokoll');
+  // Zurückholen durch die Administration: wieder beschreibbar
+  await admin.json('DELETE', `${url}/archive`);
+  const back = await join(editor);
+  const reply = await back.send([{ op: 'upsert', el: { id: 'archBack', type: 'frame', x: 0, y: 7000, w: 100, h: 100, title: 'x', z: 91 } }]);
+  check(back.hello.archived === false && reply.status === 200 && !reply.text.includes('blocked'), 'Archiv: nach dem Zurückholen nicht beschreibbar');
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -864,7 +1009,9 @@ async function main() {
     await accessRequests(people, ids);
     await chat(people, ids);
     await hands(people, ids);
+    await organize(people, ids);
     await publicApi(people, ids, list);
+    await archive(people, ids, list);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');

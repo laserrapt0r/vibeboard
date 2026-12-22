@@ -13,6 +13,7 @@ const VERB = {
   created: T('hat erstellt'), changed: T('hat bearbeitet'), deleted: T('hat gelöscht'), commented: T('hat kommentiert'), resolved: T('hat erledigt'),
   reopened: T('hat wieder geöffnet'), assigned: T('hat zugewiesen'), renamed: T('hat das Board umbenannt in'), revealed: T('hat aufgedeckt'),
   restored: T('hat eine frühere Version wiederhergestellt'), recorded: T('hat einen Rundgang aufgezeichnet:'), owner: T('hat den Besitz des Boards übertragen an'),
+  archived: T('hat das Board archiviert'), unarchived: T('hat das Board aus dem Archiv zurückgeholt'),
 };
 
 let items = [];

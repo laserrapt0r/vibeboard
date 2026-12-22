@@ -10,6 +10,7 @@ import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
 import './tooltip.js';
 import { openFolderDialog } from './board-folder.js';
+import { archiveBoard, openBoardTags, setFavorite, unarchiveBoard } from './board-organize.js';
 import { openShareDialog, openAccessRequestDialog } from './share.js';
 import { accountMenuItems } from './account.js';
 import { legalLinks } from './footer.js';
@@ -1933,6 +1934,14 @@ async function duplicateBoard() {
   }
 }
 
+async function toggleFavorite() {
+  const on = !app.boardMeta.favorite;
+  if (await setFavorite(app.boardId, on)) app.boardMeta.favorite = on;
+}
+
+// Eingetragen wird die Antwort des Servers; andere Verbundene erfahren sie über die Echtzeit-Verbindung
+const editBoardTags = () => openBoardTags({ id: app.boardId, name: app.name, tags: app.boardMeta.tags || [] }, { readOnly: app.viewOnly, onSaved: (tags) => (app.boardMeta.tags = tags) });
+
 async function moveBoard() {
   try {
     const d = await api('/api/boards');
@@ -1968,10 +1977,13 @@ export const boardMenuItems = () => {
     { label: T('Elementliste'), icon: 'list', onClick: openElementList },
     startViewItems().length ? { label: T('Startansicht'), icon: 'fit', items: startViewItems } : null,
     '-',
+    app.guest ? null : { label: app.boardMeta?.favorite ? T('Aus Favoriten entfernen') : T('Zu Favoriten hinzufügen'), icon: 'star', onClick: toggleFavorite },
+    { label: app.viewOnly ? T('Schlagwörter des Boards') : T('Schlagwörter des Boards …'), icon: 'tag', onClick: editBoardTags },
     app.guest ? null : { label: T('Board duplizieren'), icon: 'copy', onClick: duplicateBoard },
     app.guest ? null : { label: T('In Ordner verschieben …'), icon: 'folder', onClick: moveBoard },
-    !app.guest && ['viewer', 'commenter'].includes(app.role) ? { label: T('Mehr Rechte anfragen …'), icon: 'share', onClick: () => openAccessRequestDialog(app.boardId, app.role) } : null,
-    app.role === 'owner' ? { label: T('Board löschen …'), icon: 'trash', danger: true, onClick: deleteBoard } : null,
+    !app.guest && !app.archived && ['viewer', 'commenter'].includes(app.role) ? { label: T('Mehr Rechte anfragen …'), icon: 'share', onClick: () => openAccessRequestDialog(app.boardId, app.role) } : null,
+    app.realRole === 'owner' ? (app.archived ? { label: T('Aus dem Archiv zurückholen'), icon: 'restore', onClick: () => unarchiveBoard(app.boardId) } : { label: T('Archivieren …'), icon: 'archive', onClick: () => archiveBoard(app.boardId, app.name) }) : null,
+    app.realRole === 'owner' ? { label: T('Board löschen …'), icon: 'trash', danger: true, onClick: deleteBoard } : null,
   ];
 };
 
@@ -2605,7 +2617,7 @@ function buildTopbar() {
     iconBtn('chevDown', T('Boardmenü'), (e) => menu(e.currentTarget, boardMenuItems(), { placement: 'bottom' }), { id: 'btn-board-menu', 'aria-haspopup': 'menu' }),
     status,
     app.guest ? h('span', { class: 'badge guest', title: T('Du bist als Gast auf diesem Board') }, T('Gast')) : null,
-    app.role === 'contributor' ? h('span', { class: 'badge', title: T('Du kannst eigene Notizen anlegen und ändern, kommentieren und abstimmen') }, T('Beiträge')) : app.role === 'viewer' ? h('span', { class: 'badge' }, T('Nur ansehen')) : app.role === 'commenter' ? h('span', { class: 'badge', title: T('Du kannst ansehen und kommentieren') }, T('Kommentieren')) : null,
+    app.archived ? h('span', { class: 'badge', title: T('Dieses Board ist archiviert und schreibgeschützt.') }, T('Archiviert')) : app.role === 'contributor' ? h('span', { class: 'badge', title: T('Du kannst eigene Notizen anlegen und ändern, kommentieren und abstimmen') }, T('Beiträge')) : app.role === 'viewer' ? h('span', { class: 'badge' }, T('Nur ansehen')) : app.role === 'commenter' ? h('span', { class: 'badge', title: T('Du kannst ansehen und kommentieren') }, T('Kommentieren')) : null,
     h('span', { class: 'top-sep' }),
     strip, moreBtn,
   );

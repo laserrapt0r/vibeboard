@@ -24,6 +24,7 @@ import './card-views.js';
 import './tracker-ui.js';
 import './board-extras.js';
 import './links.js';
+import './archive.js';
 
 // Ladeanzeige ausblenden, sobald der Stand des Boards da ist
 export function hideLoader() {
@@ -68,13 +69,16 @@ async function boot() {
   }
   app.me = me;
   app.user = { id: me.id, name: me.displayName, color: me.color };
-  app.role = meta.role;
-  app.viewOnly = !['editor', 'owner'].includes(meta.role);
+  // Archiv: Die Oberfläche verhält sich wie beim Ansehen, app.realRole ist die eigentliche Rolle (Wiederherstellen, Löschen, Freigaben)
+  app.archived = !!meta.archived;
+  app.realRole = meta.role;
+  app.role = app.archived ? 'viewer' : meta.role;
+  app.viewOnly = !['editor', 'owner'].includes(app.role);
   app.baseViewOnly = app.viewOnly;
-  app.canComment = meta.role !== 'viewer';
+  app.canComment = app.role !== 'viewer';
   app.isFacilitator = meta.role === 'owner';
   app.guest = !!meta.guest;
-  app.contributor = meta.role === 'contributor';
+  app.contributor = app.role === 'contributor';
   app.notesOpen = app.contributor;
   app.features = meta.features || {};
   app.boardMeta = meta;

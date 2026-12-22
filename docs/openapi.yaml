@@ -248,19 +248,21 @@ components:
               type: string
               description: |
                 400 invalid_request, invalid_field, unknown_field; 401 unauthorized; 403 forbidden, insufficient_scope, api_disabled,
-                moderation_locked, concealed; 404 not_found; 405 method_not_allowed; 409 conflict, locked; 413 too_large;
+                moderation_locked, concealed, archived; 404 not_found; 405 method_not_allowed; 409 conflict, locked; 413 too_large;
                 422 upload_rejected; 429 rate_limited; 500 internal
               examples: [insufficient_scope]
             message: { type: string, description: For people. Follows Accept-Language. }
             requestId: { type: string, description: Also in the server log }
     Board:
       type: object
-      required: [id, name, role, owner, createdAt, updatedAt]
+      required: [id, name, role, owner, tags, archived, createdAt, updatedAt]
       properties:
         id: { type: string }
         name: { type: string }
         role: { type: string, enum: [owner, editor, commenter, viewer], description: Your role }
         owner: { type: [string, "null"], description: Name of the owner }
+        tags: { type: array, maxItems: 8, items: { type: string, maxLength: 30 }, readOnly: true, description: Tags of the board }
+        archived: { type: boolean, readOnly: true, description: Archived boards are read-only for everyone }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     Comment:
