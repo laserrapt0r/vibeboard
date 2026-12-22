@@ -566,6 +566,59 @@ function renderBoards() {
   else box.append(h('div', { class: 'dash-empty' }, list.length ? T('Keine passenden Boards.') : empty));
 }
 
+/* ---------------- Suche in Board-Inhalten ---------------- */
+
+const HIT_TYPES = {
+  sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), frame: T('Frame'), card: T('Karte'), table: T('Tabelle'),
+  code: T('Code'), image: T('Bild'), file: T('Datei'), comment: T('Kommentar'), chart: T('Diagramm'),
+};
+const searchValue = () => document.getElementById('dash-search').value.trim();
+let hits = { q: '', state: 'idle', boards: [], more: false };
+let hitTimer = null;
+
+function searchContents() {
+  clearTimeout(hitTimer);
+  const q = searchValue();
+  if (q === hits.q) return;
+  // Bisherige Treffer bleiben bis zur Antwort stehen, sonst springt die Seite bei jedem Buchstaben
+  hits = { ...hits, q, state: q.length < 2 ? 'idle' : 'busy', ...(q.length < 2 ? { boards: [], more: false } : {}) };
+  renderHits();
+  if (hits.state === 'idle') return;
+  hitTimer = setTimeout(async () => {
+    let next;
+    try {
+      next = { state: 'done', ...(await api('/api/search?q=' + encodeURIComponent(q), { quiet: true })) };
+    } catch (e) {
+      next = { state: 'failed', error: e.message, boards: [], more: false };
+    }
+    if (hits.q !== q) return; // inzwischen weitergetippt
+    hits = { q, ...next };
+    renderHits();
+  }, 300);
+}
+
+// Suchwörter im Ausschnitt hervorheben
+function marked(text) {
+  const list = [...new Set(hits.q.toLowerCase().split(/\s+/).filter(Boolean))].sort((a, b) => b.length - a.length);
+  const re = new RegExp(`(${list.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  return text.split(re).map((part, i) => (i % 2 ? h('mark', {}, part) : part));
+}
+
+function renderHits() {
+  document.getElementById('dash-hits').classList.toggle('hidden', hits.state === 'idle');
+  const n = hits.boards.length;
+  document.getElementById('dash-hits-state').textContent = hits.state === 'busy' ? T('Suche läuft …') : hits.state === 'failed' ? hits.error
+    : !n ? T('Keine Treffer in Notizen, Texten und Kommentaren.') : hits.more ? T('Viele Treffer – gezeigt werden die zuletzt bearbeiteten Boards.') : n === 1 ? T('Treffer in 1 Board') : T`Treffer in ${n} Boards`;
+  document.getElementById('dash-hits-list').replaceChildren(...hits.boards.map((b) => {
+    const rest = b.total - b.items.length;
+    return h('div', { 'data-hits': b.id },
+      h('h3', {}, h('a', { href: '/board/' + b.id }, b.name), b.archived ? h('span', { class: 'tag' }, T('Archiviert')) : null),
+      b.items.map((i) => h('a', { class: 'dash-hit', href: `/board/${b.id}#el=${encodeURIComponent(i.id)}` },
+        h('span', { class: 'tag' }, i.mind ? T('Mindmap-Knoten') : HIT_TYPES[i.type] || T('Element')), h('span', { class: 'dash-hit-text' }, marked(i.text)))),
+      rest > 0 ? h('p', { class: 'muted small' }, rest === 1 ? T('1 weiterer Treffer – mit Strg+F im Board') : T`${rest} weitere Treffer – mit Strg+F im Board`) : null);
+  }));
+}
+
 // Schlagwörter der gezeigten Ansicht als Filter. Mehrere gewählte müssen alle passen; gewählte bleiben sichtbar, auch wenn die Ansicht keines hat.
 function renderTagFilter(list) {
   const bar = document.getElementById('dash-tagbar');
@@ -848,7 +901,10 @@ function applyDark() {
   document.getElementById('dash-dark').innerHTML = ICONS.moon;
 }
 
-document.getElementById('dash-search').addEventListener('input', render);
+document.getElementById('dash-search').addEventListener('input', () => {
+  render();
+  searchContents();
+});
 document.getElementById('dash-tpl-toggle').addEventListener('click', () => {
   tplCollapsed = !tplCollapsed;
   savePref('dashTplCollapsed', tplCollapsed);

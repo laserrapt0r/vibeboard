@@ -139,6 +139,15 @@ const SEEDS = {
     await c.query(`INSERT INTO comment_follows (board_id, user_id, element_id, follow) VALUES ('b1', 1, '', true), ('b1', 1, 'k1', false)`);
     await c.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, element_id, excerpt) VALUES (1, 'b1', 'comment', 1, 'alt', 'k1', 'Hallo')`);
   },
+  24: async (c) => {
+    await c.query(`INSERT INTO deleted_elements (board_id, id, type, data, deleted_by) VALUES ('b1', 'weg1', 'sticky', '{"id":"weg1","type":"sticky","text":"Gelöscht"}', 1)`);
+    // Die Suchspalte füllt sich für vorhandene Elemente und verträgt unerwartete Formen
+    await c.query(`INSERT INTO elements (board_id, id, data) VALUES
+      ('b1', 's1', '{"id":"s1","type":"table","cells":[["Äpfel \\"rot\\"",3],"x",null]}'), ('b1', 's2', '{"id":"s2","type":"comment","text":{"a":1},"thread":[{"text":"HALLO Welt"},7]}'), ('b1', 's3', '[1]')`);
+    const found = (await c.query(`SELECT string_agg(id, ',' ORDER BY id) AS ids FROM elements WHERE search LIKE '%äpfel "rot"%' OR search LIKE '%hallo%'`)).rows[0].ids;
+    await c.query(`DELETE FROM elements WHERE id IN ('s1', 's2', 's3')`);
+    if (found !== 'e1,s1,s2') throw new Error('Suchspalte: gefunden ' + found);
+  },
 };
 
 async function structure(c, schema) {

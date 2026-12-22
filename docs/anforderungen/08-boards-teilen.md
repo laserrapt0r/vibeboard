@@ -13,6 +13,7 @@
   - Geändert in 4.16.0: Duplizieren, In Ordner verschieben und Löschen gehen auch im geöffneten Board über das Boardmenü, mit denselben Rechten.
   - Geändert in 4.22.0: Neue Ansichten „Favoriten“ ([REQ-BOARD-014](#req-board-014-favoriten)) und „Archiv“ ([REQ-BOARD-016](#req-board-016-board-archivieren)); archivierte Boards erscheinen nur dort. Die Karten zeigen die Schlagwörter des Boards, Suche und Filterleiste berücksichtigen sie ([REQ-BOARD-015](#req-board-015-schlagwörter-am-board)).
   - Geändert in 4.22.0: „Duplizieren“ fehlt, wenn der Besitzer das Kopieren eingeschränkt hat ([REQ-BOARD-019](#req-board-019-kopieren-und-exportieren-einschränken)). Boards hinter einem noch nicht eingegebenen Kennwort erscheinen nicht.
+  - Geändert in 4.27.0: Das Suchfeld findet auch Inhalte der Boards ([REQ-BOARD-020](#req-board-020-suche-in-board-inhalten)).
 
 ### REQ-BOARD-002 Besitz und Rollen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -108,6 +109,7 @@
   - Geändert in 4.3.0: Der Papierkorb zeigt das Vorschaubild des Boards; nur für Besitzer und Administration abrufbar.
   - Geändert in 4.12.0: Boards lassen sich einzeln oder mit „Alle auswählen“ markieren und gemeinsam wiederherstellen oder nach einer Rückfrage endgültig löschen. Scheitert ein Board, bleibt es markiert, und die Meldung nennt die Anzahl.
   - Geändert in 4.22.0: Ein archiviertes Board ist nach dem Wiederherstellen aus dem Papierkorb weiter archiviert ([REQ-BOARD-016](#req-board-016-board-archivieren)).
+  - Geändert in 4.27.0: Die Frist gilt auch für einzelne gelöschte Elemente ([REQ-COLLAB-025](04-zusammenarbeit.md)).
 
 ### REQ-BOARD-010 Einladung an Adressen ohne Konto
 - **Seit:** 4.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -234,3 +236,14 @@
   - Seiten von PDF-Dateien, Textdateien, Vorschauen und „Seiten auf das Board legen“ funktionieren weiter. Dafür liefert `GET /api/boards/:id/files/:fid/view` PDF- und Textdateien aus; Office-Dateien ohne Vorschau sind nicht erreichbar.
   - Änderungen wirken sofort auf dem Server; offene Seiten passen ihre Menüs an.
   - Kopien beginnen ohne Einschränkung; „Nächste Retro“ übernimmt sie beim Besitzer. Das Sicherheitsprotokoll vermerkt Änderungen.
+
+### REQ-BOARD-020 Suche in Board-Inhalten
+- **Seit:** 4.27.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer nur noch weiß, was auf einem Board stand, findet es über die Übersicht.
+- **Akzeptanzkriterien:**
+  - Das Suchfeld der Übersicht zeigt unter den passenden Boards den Abschnitt „In Board-Inhalten“: je Board bis zu fünf Treffer mit Elementart und Ausschnitt, dazu die Zahl der weiteren. Gesucht wird ab zwei Zeichen.
+  - Durchsucht werden dieselben Felder wie bei der Suche im Board: Texte, Titel, Beschreibungen, Beschriftungen, Zuständige, Status, Dateinamen, Bildbeschreibungen, Tabellenzellen und Kommentare. Mehrere Wörter müssen alle im selben Element stehen; Groß- und Kleinschreibung ist egal. Ergebnisse von Formeln werden nicht gefunden.
+  - Ein Klick öffnet das Board und springt zum Element bzw. öffnet den Kommentar.
+  - Durchsucht werden eigene und geteilte Boards, Team-Boards und schon besuchte Boards mit Link-Freigabe, auch archivierte; nicht der Papierkorb und nicht Boards hinter einem noch nicht eingegebenen Kennwort. Die Administration findet hier nichts aus fremden Boards.
+  - Private Elemente anderer und verborgene Bereiche erscheinen nicht, auch nicht in der Zahl der Treffer. Autoren werden nicht genannt.
+  - Höchstens 30 Boards, zuletzt bearbeitete zuerst; gibt es mehr, steht das dabei. Gäste haben keine Übersicht und keine Suche.

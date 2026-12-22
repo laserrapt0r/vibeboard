@@ -94,7 +94,7 @@
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Bereich „Zusammenarbeit“: E-Mails bei Erwähnungen/Antworten/Zuweisungen (Standard: an), Gastzugang (Standard: aus) mit längster Gültigkeit (Standard 30 Tage), wer Teams anlegen darf (Standard: alle), Aufzeichnungen erlauben (Standard: an) mit Höchstdauer (Standard 10 Minuten, höchstens 30).
-  - Geändert in 4.1.0: zusätzlich Dateianhänge erlauben (Standard: an) mit größter Datei (Standard 20 MB, höchstens 100), Aufbewahrung im Papierkorb (Standard 30 Tage), Webhooks erlauben (Standard: aus) und interne Webhook-Ziele zulassen (Standard: aus).
+  - Geändert in 4.1.0: zusätzlich Dateianhänge erlauben (Standard: an) mit größter Datei (Standard 20 MB, höchstens 100), Aufbewahrung im Papierkorb (Standard 30 Tage; seit 4.27.0 auch für gelöschte Elemente), Webhooks erlauben (Standard: aus) und interne Webhook-Ziele zulassen (Standard: aus).
   - Abschalten des Gastzugangs erfordert eine Bestätigung und beendet sofort alle Gastzugänge.
   - Geändert in 4.16.0: Dazu kommen die Gaststufe „Beiträge“ (Standard: aus) und die Höchstzahl eigener Notizen je Gast (Standard 50, höchstens 500), siehe [REQ-BOARD-011](08-boards-teilen.md).
   - Geändert in 4.20.0: Dazu kommt „Zugriffsanfragen erlauben“ (Standard: an), siehe [REQ-BOARD-013](08-boards-teilen.md).

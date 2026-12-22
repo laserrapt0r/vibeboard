@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.27.0] – 2026-12-22
+
+### Hinzugefügt
+- **Suche in Board-Inhalten (Migration 24):** Das Suchfeld der Übersicht findet jetzt auch Notizen, Texte, Karten, Tabellen und Kommentare in allen zugänglichen Boards und springt mit einem Klick zur Stelle.
+- **Gelöschtes wiederherstellen:** Der Aktivitätsverlauf holt einzelne gelöschte Elemente samt ihren Verbindungen an die alte Stelle zurück, auch Tage später und wenn jemand anderes sie gelöscht hat.
+- **Mindmap-Knoten umhängen:** Ein Knoten, der auf einen anderen gezogen wird, hängt danach samt seinem Ast dort. Mit gedrückter Strg-Taste bleibt es beim Verschieben.
+
+### Geändert
+- Die Aufbewahrungsfrist des Papierkorbs (Administration, Standard 30 Tage) gilt auch für gelöschte Elemente.
+- Beim ersten Start nach dem Update berechnet die Datenbank den Suchtext aller vorhandenen Elemente. Bei großen Installationen kann das einige Minuten dauern.
+
 ## [4.26.0] – 2026-12-22
 
 ### Hinzugefügt

@@ -1406,6 +1406,124 @@ async function copyPolicy(people) {
   await owner.json('DELETE', url);
 }
 
+// Suche in Board-Inhalten: nur Boards mit Zugriff, nichts Privates und nichts aus verborgenen Bereichen, auch nicht in der Trefferzahl
+async function contentSearch(people, ids) {
+  const { admin, owner, editor, viewer, stranger, anon } = people;
+  const find = (p, q) => p.json('GET', `/api/search?q=${encodeURIComponent(q)}`);
+  const { id, url } = await ownBoard(owner, 'Fundstellen', [
+    { id: 's1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Zwergspitzmaus frisst 100% Käfer', z: 1 },
+    { id: 's2', type: 'table', x: 0, y: 300, w: 300, h: 100, rows: 1, cols: 2, cells: [['ZWERGSPITZMAUS', 'zählt "doppelt"']], z: 2 },
+    { id: 's3', type: 'frame', x: 2000, y: 0, w: 500, h: 500, title: 'Bereich', z: 3 },
+    { id: 's4', type: 'sticky', x: 2100, y: 100, w: 100, h: 100, text: 'Zwergspitzmaus geheim', z: 4 },
+  ]);
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
+  const seen = async (p, q) => (await find(p, q)).boards.find((b) => b.id === id);
+  check((await seen(viewer, 'zwergspitzmaus'))?.total === 3, 'Suche: Gegenprobe, Mitglied findet nicht alles');
+  const hit = (await seen(viewer, 'käfer zwerg'))?.items;
+  check(hit?.length === 1 && hit[0].id === 's1' && hit[0].text.includes('Käfer'), `Suche: mehrere Wörter → ${JSON.stringify(hit)}`);
+  check((await seen(viewer, '"doppelt"'))?.items[0]?.id === 's2', 'Suche: Anführungszeichen in Tabellenzellen');
+  check((await seen(viewer, '100%'))?.total === 1 && !(await seen(viewer, 'zwerg%maus')) && !(await seen(viewer, 'zwerg_pitzmaus')), 'Suche: Platzhalter der Datenbank wirken');
+  check(!(await find(viewer, 'z')).boards.length, 'Suche: ein Zeichen genügt');
+  for (const p of [stranger, editor, admin]) check(!(await seen(p, 'zwergspitzmaus')), `Suche: ${p.name} findet Inhalte ohne Zugriff`);
+  check((await anon.call('GET', '/api/search?q=zwerg')).status === 401, 'Suche ohne Anmeldung');
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 });
+  const guest = new Person('gast-suche');
+  await guest.json('POST', '/api/guest/join', { token, name: 'Suchgast', consent: true });
+  check([401, 403].includes((await guest.call('GET', '/api/search?q=zwerg')).status), 'Suche: Gast darf suchen');
+  // Verborgener Bereich und private Notiz: sofort, auch bevor gespeichert ist
+  const o = await pollClient(owner, url);
+  const send = (ops) => owner.json('POST', `${url}/ops`, { clientId: o.client, ops });
+  await send([{ op: 'patch', id: 's3', set: { concealed: true }, unset: [] }]);
+  let v = await seen(viewer, 'zwergspitzmaus');
+  check(v?.total === 2 && !v.items.some((i) => i.id === 's4'), `Suche: verborgener Inhalt → ${JSON.stringify(v)}`);
+  check((await seen(owner, 'zwergspitzmaus'))?.total === 3, 'Suche: Besitzer findet verborgenen Inhalt nicht');
+  await send([{ op: 'privateMode', active: true }]);
+  await send([{ op: 'upsert', el: { id: 's5', type: 'sticky', x: 500, y: 0, w: 100, h: 100, text: 'Zwergspitzmaus privat', z: 5 } }]);
+  let mine;
+  for (let i = 0; i < 40 && mine?.total !== 4; i++, await new Promise((r) => setTimeout(r, 100))) mine = await seen(owner, 'zwergspitzmaus');
+  check(mine?.total === 4, 'Suche: eigene private Notiz fehlt');
+  v = await seen(viewer, 'zwergspitzmaus');
+  check(v?.total === 2 && !JSON.stringify(v).includes('privat'), 'Suche: fremde private Notiz');
+  // Gelöschtes ist sofort weg
+  await send([{ op: 'privateMode', active: false }, { op: 'delete', id: 's1' }]);
+  check(!(await seen(viewer, 'käfer')), 'Suche: Gelöschtes gefunden');
+  // Die geheimen Marken der übrigen Prüfungen, auch das Board im Papierkorb
+  for (const p of [viewer, editor, people.commenter, stranger, admin]) check(!leaks(JSON.stringify(await find(p, 'MARKE-'))).length, `Suche: ${p.name} sieht Geheimes`);
+  const all = JSON.stringify(await find(owner, 'MARKE-'));
+  check(all.includes(SECRET.concealed) && !(await find(owner, SECRET.template)).boards.some((b) => b.id === ids.trashed), 'Suche: Besitzer findet eigenes nicht oder etwas aus dem Papierkorb');
+  await owner.json('DELETE', url);
+  check(!(await seen(owner, 'zwergspitzmaus')), 'Suche: Board im Papierkorb gefunden');
+}
+
+// Gelöschte Elemente aus dem Aktivitätsverlauf zurückholen
+async function restoreDeleted(people) {
+  const { owner, editor, commenter, viewer, stranger, anon } = people;
+  const note = (id, x, extra = {}) => ({ id, type: 'sticky', x, y: 0, w: 100, h: 100, text: `Notiz ${id}`, z: 1, ...extra });
+  const { id, url } = await ownBoard(owner, 'Wiederherstellen', [
+    note('d1', 0), note('d2', 300), { id: 'dv', type: 'connector', from: { id: 'd1' }, to: { id: 'd2' }, z: 2 },
+    { id: 'df', type: 'frame', x: 2000, y: 0, w: 500, h: 500, title: 'Bereich', z: 3 }, note('dg', 2100, { y: 100, text: SECRET.concealed }),
+  ]);
+  for (const role of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const { client: oc } = await pollClient(owner, url);
+  const ec = await pollClient(editor, url);
+  const asOwner = (ops) => owner.json('POST', `${url}/ops`, { clientId: oc, ops });
+  const asEditor = (ops) => editor.json('POST', `${url}/ops`, { clientId: ec.client, ops });
+  const els = async (p = owner) => (await pollClient(p, url)).hello.board.elements;
+  const offers = async (p) => (await p.json('GET', `${url}/activity`)).items.filter((i) => i.restorable).map((i) => i.elementId).sort().join();
+  const restore = (p, eid) => p.call('POST', `${url}/deleted/${eid}/restore`);
+
+  await asOwner([{ op: 'delete', id: 'd1' }, { op: 'delete', id: 'dv' }]);
+  check((await offers(editor)) === 'd1,dv' && (await offers(owner)) === 'd1,dv', `Wiederherstellen: Angebot → ${await offers(editor)}`);
+  for (const p of [commenter, viewer]) check((await offers(p)) === '', `Wiederherstellen: ${p.name} bekommt es angeboten`);
+  for (const p of [commenter, viewer, stranger, anon]) check([401, 403].includes((await restore(p, 'd1')).status), `Wiederherstellen: ${p.name} darf es`);
+  check((await restore(editor, 'dv')).status === 409, 'Wiederherstellen: Verbindung ohne Ende');
+  check((await restore(editor, 'd2')).status === 409, 'Wiederherstellen: vorhandenes Element überschrieben');
+  check((await restore(editor, 'gibtesnicht')).status === 404, 'Wiederherstellen: unbekanntes Element');
+  const got = await restore(editor, 'd1');
+  check(got.status === 200, `Wiederherstellen: → ${got.status} ${got.text}`);
+  let now = await els();
+  check(now.d1?.text === 'Notiz d1' && now.d1.x === 0 && now.dv?.to.id === 'd2', 'Wiederherstellen: Element oder Verbindung fehlt');
+  check((await ec.next()).includes('Notiz d1'), 'Wiederherstellen: kommt nicht über den Echtzeit-Kanal');
+  const kinds = (await owner.json('GET', `${url}/activity`)).items.filter((i) => ['recovered', 'created'].includes(i.kind));
+  check(kinds.length === 1 && kinds[0].elementId === 'd1' && kinds[0].kind === 'recovered', `Wiederherstellen: Verlauf → ${JSON.stringify(kinds)}`);
+  check((await offers(editor)) === '', 'Wiederherstellen: Vorhandenes weiter angeboten');
+
+  // Kommentare: nur wer gelöscht hat, oder der Besitzer
+  await asOwner([{ op: 'comment', action: 'add', id: 'dk', x: 5, y: 5, text: 'Heikel' }]);
+  await asOwner([{ op: 'delete', id: 'dk' }]);
+  check((await offers(editor)) === '' && (await restore(editor, 'dk')).status === 404, 'Wiederherstellen: fremd gelöschter Kommentar');
+  check((await restore(owner, 'dk')).status === 200 && (await els()).dk?.thread?.[0]?.text === 'Heikel', 'Wiederherstellen: Kommentar unvollständig');
+  await asEditor([{ op: 'delete', id: 'dk' }]);
+  check((await offers(editor)) === 'dk' && (await restore(editor, 'dk')).status === 200, 'Wiederherstellen: selbst gelöschter Kommentar');
+
+  // Verborgener Bereich: Inhalt nur für die Moderation, und nichts hinein
+  await asOwner([{ op: 'upsert', el: note('dh', 2200, { y: 200 }) }, { op: 'delete', id: 'dh' }]);
+  await asOwner([{ op: 'patch', id: 'df', set: { concealed: true }, unset: [] }]);
+  await asOwner([{ op: 'delete', id: 'dg' }]);
+  check((await offers(owner)) === 'dg,dh' && (await offers(editor)) === 'dh', `Wiederherstellen: verborgen → ${await offers(editor)}`);
+  check((await restore(editor, 'dg')).status === 404 && (await restore(editor, 'dh')).status === 403, 'Wiederherstellen: in verborgenen Bereich');
+  check((await restore(owner, 'dg')).status === 200 && !JSON.stringify(await els(editor)).includes(SECRET.concealed), 'Wiederherstellen: verborgener Inhalt sichtbar');
+
+  // Privater Modus: Privates wird nicht aufbewahrt, vorher Sichtbares bleibt sichtbar, Anonymes anonym
+  await asOwner([{ op: 'delete', id: 'd2' }, { op: 'privateMode', active: true, anonymous: true }]);
+  await asEditor([{ op: 'upsert', el: note('dp', 700, { author: 'editor' }) }, { op: 'delete', id: 'dp' }, { op: 'upsert', el: note('da', 900, { author: 'editor' }) }]);
+  check((await restore(owner, 'dp')).status === 404 && (await restore(editor, 'dp')).status === 404, 'Wiederherstellen: private Notiz aufbewahrt');
+  check((await restore(editor, 'd2')).status === 200, 'Wiederherstellen im privaten Modus');
+  now = await els();
+  check(now.d2 && !now.d2.hidden && !now.d2.priv, 'Wiederherstellen: öffentliches Element wird privat');
+  await asOwner([{ op: 'privateMode', active: false }]);
+  await asOwner([{ op: 'delete', id: 'da' }]);
+  check((await restore(owner, 'da')).status === 200, 'Wiederherstellen: anonyme Notiz');
+  now = await els();
+  check(now.da?.anon && now.da.author === undefined, 'Wiederherstellen: anonyme Notiz bekommt einen Namen');
+
+  // Bearbeitungssperre der Moderation
+  await asOwner([{ op: 'delete', id: 'd1' }, { op: 'moderation', active: true, editLock: true }]);
+  check((await restore(editor, 'd1')).status === 403, 'Wiederherstellen trotz Bearbeitungssperre');
+  check((await restore(owner, 'd1')).status === 200, 'Wiederherstellen: Moderation darf nicht');
+  await owner.json('DELETE', url);
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -1434,6 +1552,8 @@ async function main() {
     await hands(people, ids);
     await organize(people, ids);
     await commentExtras(people);
+    await contentSearch(people, ids);
+    await restoreDeleted(people);
     await publicApi(people, ids, list);
     await archive(people, ids, list);
     // Nach publicApi: Das prüft zuerst, dass die API von Haus aus aus ist

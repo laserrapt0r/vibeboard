@@ -131,7 +131,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Compact context bar:** color, text, link, comment, lock, more, delete; the "More" menu and the right-click menu share one structure
 - **Toolbar by frequency** with custom tooltips (name and shortcut, also by keyboard); key B for table, D for code; color swatches show color names
 - **Rotate:** Sticky notes, shapes, text, images, stickers and pen strokes rotate freely with a rotation handle (Shift snaps to 15°), via the context menu (90°, reset) or by entering an angle. Connectors dock to the rotated outline; PNG, SVG, PDF and PowerPoint keep the rotation, PowerPoint and draw.io imports read it.
-- **Collapsible mind maps:** Collapse branches with the button next to a node, Ctrl+. or the context menu; a counter shows the hidden nodes. Collapsed branches are left out of exports, search expands them on a match.
+- **Collapsible mind maps:** Collapse branches with the button next to a node, Ctrl+. or the context menu; a counter shows the hidden nodes. Collapsed branches are left out of exports, search expands them on a match. Drag a node onto another to attach its whole branch there.
 - **Search and replace:** Board search (Ctrl+F) with match case, whole words and an element-type filter; replace one or all matches in a single undo step. Only elements you may edit are changed, formula cells stay untouched, and other people's simultaneous typing is preserved.
 - **Lists in text:** "- ", "* " and "1. " start bulleted and numbered lists in sticky notes, text and shapes; Enter continues, Tab/Shift+Tab changes the level (up to 3), wrapped lines get a hanging indent, also in exports.
 - **Accessibility:** Single-key shortcuts can be turned off (WCAG 2.1.4); images and files carry alt text for screen readers, the element list, search and SVG/PowerPoint export.
@@ -197,6 +197,8 @@ Pasting multi-line text into the board automatically creates one note per line.
   internal network.
 - **Board chat:** Permanent messages per board in the side panel, with replies, reactions, @mentions and an unread counter. Everyone who may comment can write, including guests; can be switched off in the administration.
 - **Public API:** Scripts and other programs read and change boards and elements through `/api/v1` with personal access tokens. Off by default; guide: [docs/api.md](docs/api.md), description: [docs/openapi.yaml](docs/openapi.yaml).
+- **Search in board contents:** The search field of the overview also finds notes, texts, cards, tables and comments in all boards you can access and jumps to the spot.
+- **Restore deleted elements:** Bring back single deleted elements to their old place from the activity history, as long as the trash retention period lasts.
 - **Favorites and board tags:** Star boards for yourself and find them in their own view; label boards with up to 8 tags and filter the overview by them.
 - **Archive boards:** Archived boards are read-only for everyone and leave the normal views; they can still be read, exported and copied, and the owner can bring them back at any time.
 - **Passwords for links:** Protect link sharing and guest links with an additional password; the administration can require one for new links. Changing it locks out everyone who came in through the link.
@@ -709,6 +711,7 @@ All data is stored in your own PostgreSQL database:
 | `comment_images` | Images in comments; removed after 7 days without a reference |
 | `comment_follows` | Which comment threads a person follows |
 | `link_unlocks` | Who has entered the password of a protected board link, and when |
+| `deleted_elements` | Deleted elements that can be restored; same retention as the trash, at most 500 per board |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
   to the webhooks set up by users.
@@ -755,6 +758,8 @@ lib/
   comment-follows.js   Kommentar-Threads folgen
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
+  deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
+  search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   teams.js             Teams und Ordner
   recordings.js        Aufgezeichnete Rundgänge

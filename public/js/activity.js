@@ -13,7 +13,7 @@ const VERB = {
   created: T('hat erstellt'), changed: T('hat bearbeitet'), deleted: T('hat gelöscht'), commented: T('hat kommentiert'), resolved: T('hat erledigt'),
   reopened: T('hat wieder geöffnet'), assigned: T('hat zugewiesen'), renamed: T('hat das Board umbenannt in'), revealed: T('hat aufgedeckt'),
   restored: T('hat eine frühere Version wiederhergestellt'), recorded: T('hat einen Rundgang aufgezeichnet:'), owner: T('hat den Besitz des Boards übertragen an'),
-  archived: T('hat das Board archiviert'), unarchived: T('hat das Board aus dem Archiv zurückgeholt'),
+  recovered: T('hat wiederhergestellt'), archived: T('hat das Board archiviert'), unarchived: T('hat das Board aus dem Archiv zurückgeholt'),
 };
 
 let items = [];
@@ -68,6 +68,21 @@ function jump(i) {
   }
 }
 
+// Gelöschtes an seine alte Stelle zurückholen. Das Element selbst kommt über den Echtzeit-Kanal, evtl. erst nach der Antwort.
+async function restore(i, button) {
+  button.disabled = true;
+  try {
+    await api(`/api/boards/${app.boardId}/deleted/${encodeURIComponent(i.elementId)}/restore`, { method: 'POST' });
+    for (let n = 0; n < 50 && !getEl(i.elementId); n++) await new Promise((r) => setTimeout(r, 100));
+    if (getEl(i.elementId)) jump(i);
+    toast(T('Element wiederhergestellt'));
+  } catch (e) {
+    toast(e.message, 6000);
+  }
+  await load();
+  if (currentSidePanel() === 'activity') renderSidePanel();
+}
+
 async function renderPanel(side, close) {
   side.append(h('div', { class: 'side-head' }, h('h3', {}, T('Aktivität')), h('span', { class: 'spacer' }), close));
   const n = changedSince.size;
@@ -93,12 +108,19 @@ async function renderPanel(side, close) {
       list.append(h('div', { class: 'activity-marker' }, T`Dein letzter Besuch · ${new Date(app.lastVisit).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })}`));
     }
     const isNew = app.lastVisit && i.at > app.lastVisit && i.userId !== String(app.user.id);
-    list.append(h('button', { class: 'activity-row' + (isNew ? ' new' : ''), onclick: () => jump(i), title: new Date(i.at).toLocaleString(LOCALE) },
+    const row = h('button', { class: 'activity-row' + (isNew ? ' new' : ''), onclick: () => jump(i), title: new Date(i.at).toLocaleString(LOCALE) },
       h('span', { class: 'avatar xs', style: { background: i.color || '#888' } }, initials(i.user || '?')),
       h('span', { class: 'activity-main' },
         h('span', {}, h('b', {}, i.user === 'Anonym' ? T('Anonym') : guestName(i.user) || T('Jemand')), ' ', describe(i)),
         i.label && !['renamed', 'recorded', 'owner'].includes(i.kind) ? h('span', { class: 'activity-label' }, i.label) : null,
-        h('span', { class: 'muted small' }, relTime(i.at)))));
+        h('span', { class: 'muted small' }, relTime(i.at))));
+    if (!i.restorable || getEl(i.elementId)) {
+      list.append(row);
+      continue;
+    }
+    const what = `${TYPE[i.elementType] || T('Element')}${i.label ? ` „${i.label}“` : ''}`;
+    list.append(h('div', { class: 'activity-item' }, row,
+      h('button', { class: 'btn small', 'data-restore': i.elementId, 'aria-label': T`Wiederherstellen: ${what}`, onclick: (e) => restore(i, e.currentTarget) }, h('span', { html: ICONS.restore }), T('Wiederherstellen'))));
   }
   side.append(list);
   // Scrollposition über den Neuaufbau erhalten

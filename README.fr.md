@@ -134,7 +134,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Barre contextuelle compacte :** couleur, texte, lien, commentaire, verrouiller, plus, supprimer ; le menu « Plus » et le clic droit ont la même structure
 - **Barre d'outils par fréquence d'usage** avec infobulles propres (nom et raccourci, aussi au clavier) ; touche B pour le tableau, D pour le code ; les nuanciers indiquent le nom des couleurs
 - **Rotation :** notes, formes, textes, images, autocollants et traits tournent librement avec la poignée de rotation (Maj : pas de 15°), le menu contextuel (90°, réinitialiser) ou en saisissant un angle. Les connecteurs s'accrochent au contour tourné ; PNG, SVG, PDF et PowerPoint conservent la rotation, les imports PowerPoint et draw.io la lisent.
-- **Cartes mentales repliables :** les branches se replient avec le bouton à côté du nœud, Ctrl+. ou le menu contextuel ; un nombre indique les nœuds masqués. Les branches repliées ne sont pas exportées et la recherche les déplie en cas de résultat.
+- **Cartes mentales repliables :** les branches se replient avec le bouton à côté du nœud, Ctrl+. ou le menu contextuel ; un nombre indique les nœuds masqués. Les branches repliées ne sont pas exportées et la recherche les déplie en cas de résultat. Glisser un nœud sur un autre y rattache toute sa branche.
 - **Rechercher et remplacer :** la recherche (Ctrl+F) respecte la casse, les mots entiers et un filtre par type d'élément, et remplace un ou tous les résultats en une seule étape d'annulation. Seul ce que l'on peut modifier change ; les cellules contenant une formule restent intactes et la saisie simultanée des autres est préservée.
 - **Listes dans le texte :** « - », « * » et « 1. » commencent des listes à puces ou numérotées dans les notes, textes et formes ; Entrée continue, Tab/Maj+Tab change le niveau (jusqu'à 3), les lignes suivantes ont un retrait suspendu, y compris à l'export.
 - **Accessibilité :** les raccourcis à une seule touche peuvent être désactivés (WCAG 2.1.4) ; images et fichiers ont un texte alternatif pour les lecteurs d'écran, la liste des éléments, la recherche et l'export SVG/PowerPoint.
@@ -205,6 +205,8 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   les appels vers le réseau interne.
 - **Chat du tableau :** Messages permanents par tableau dans le panneau latéral, avec réponses, réactions, @mentions et compteur de non lus. Peut écrire toute personne autorisée à commenter, y compris les invités ; désactivable dans l’administration.
 - **API publique :** Des scripts et d’autres programmes lisent et modifient tableaux et éléments via `/api/v1` avec des jetons d’accès personnels. Désactivée par défaut ; guide : [docs/api.md](docs/api.md), description : [docs/openapi.yaml](docs/openapi.yaml).
+- **Recherche dans le contenu des tableaux :** Le champ de recherche de la vue d’ensemble trouve aussi les notes, textes, cartes, tableaux et commentaires de tous les tableaux accessibles et mène directement à l’endroit.
+- **Restaurer des éléments supprimés :** L’historique d’activité permet de remettre des éléments supprimés à leur ancienne place tant que court le délai de la corbeille.
 - **Favoris et étiquettes de tableaux :** Marquer des tableaux d’une étoile et les retrouver dans une vue dédiée ; attribuer jusqu’à 8 étiquettes par tableau et filtrer la vue d’ensemble.
 - **Archiver des tableaux :** Les tableaux archivés sont en lecture seule pour tous et disparaissent des vues habituelles ; ils restent lisibles, exportables et copiables, et le propriétaire peut les restaurer à tout moment.
 - **Mot de passe pour les liens :** Protéger le partage par lien et les liens invités par un mot de passe supplémentaire ; l’administration peut l’exiger pour les nouveaux liens. Le modifier retire l’accès à toutes les personnes entrées par le lien.
@@ -719,6 +721,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `comment_images` | Images des commentaires ; supprimées après 7 jours sans référence |
 | `comment_follows` | Quels fils de commentaires une personne suit |
 | `link_unlocks` | Qui a saisi le mot de passe d’un lien protégé, et quand |
+| `deleted_elements` | Éléments supprimés pouvant être restaurés ; même délai que la corbeille, au plus 500 par tableau |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
   vers les webhooks configurés par les utilisateurs.
@@ -765,6 +768,8 @@ lib/
   comment-follows.js   Kommentar-Threads folgen
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
+  deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
+  search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   teams.js             Teams und Ordner
   recordings.js        Aufgezeichnete Rundgänge
