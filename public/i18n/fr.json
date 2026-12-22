@@ -4377,5 +4377,13 @@
 "Die Auswahl enthält keinen Text": "La sélection ne contient pas de texte",
 "Als Text kopiert": "Copié en tant que texte",
 "Als Bild kopieren": "Copier en tant qu’image",
-"Als Text kopieren": "Copier en tant que texte"
+"Als Text kopieren": "Copier en tant que texte",
+"Startansicht": "Vue de départ",
+"Startansicht festgelegt. Sie gilt für alle, die das Board zum ersten Mal öffnen.": "Vue de départ définie. Elle s’applique à toute personne ouvrant le tableau pour la première fois.",
+"Startansicht entfernt": "Vue de départ supprimée",
+"Startansicht entfernen": "Supprimer la vue de départ",
+"Als Startansicht festlegen": "Définir comme vue de départ",
+"Zur Startansicht": "Aller à la vue de départ",
+"Aktuellen Ausschnitt als Startansicht": "Utiliser la vue actuelle comme vue de départ",
+"Gewählten Frame als Startansicht": "Utiliser le cadre sélectionné comme vue de départ"
 }

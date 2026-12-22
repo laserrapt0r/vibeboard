@@ -669,6 +669,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     const off = sel.filter(canHideSlide).every((f) => f.slideOff);
     typed.push({ label: off ? (one ? T('Folie einblenden') : T('Folien einblenden')) : one ? T('Folie ausblenden') : T('Folien ausblenden'), icon: 'eyeOff', onClick: () => setSlideOff(sel, !off) });
   }
+  if (one && isStartFrame(one) && !app.viewOnly) typed.push(startFrameItem(one));
   if (free && only === 'card') typed.push({ label: one ? T('Schätzrunde starten') : T`Schätzrunde für ${sel.length} Karten starten`, icon: 'poker', onClick: () => app.emit('startEstimation', sel.map((e) => e.id)) });
   if (free && only === 'code' && one) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => navigator.clipboard.writeText(one.text || '').then(() => toast(T('Code kopiert')), () => toast(T('Kopieren nicht möglich'))) });
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
@@ -1473,7 +1474,7 @@ export function renderSidePanel() {
         fitTo({ x: f.x, y: f.y, w: f.w, h: f.h }, { pad: 40, maxZ: 4 });
       } },
       h('span', { class: 'frame-no' }, i + 1), prev,
-      h('span', { class: 'frame-name' }, f.title || T('Frame'), f.slideOff && !app.baseViewOnly ? h('small', {}, T('ausgeblendet')) : null),
+      h('span', { class: 'frame-name' }, f.title || T('Frame'), frameNotes(f)),
       app.viewOnly ? null : h('span', { class: 'frame-tools' },
         iconBtn('eyeOff', f.slideOff ? T('Folie einblenden') : T('Folie ausblenden'), (e) => { e.stopPropagation(); setSlideOff([f], !f.slideOff); }, { class: 'frame-off' + (f.slideOff ? ' active' : ''), disabled: !canHideSlide(f) }),
         h('span', { class: 'frame-ord' },
@@ -1647,6 +1648,12 @@ function exportable() {
   return { usable, all: [...app.els.values()].filter(usable), slides: frames().filter((f) => usable(f) && !f.concealed) };
 }
 
+// Zusatz unter dem Namen im Panel „Frames“
+function frameNotes(f) {
+  const notes = [f.slideOff && !app.baseViewOnly ? T('ausgeblendet') : '', app.session.startView?.frame === f.id ? T('Startansicht') : ''].filter(Boolean);
+  return notes.length ? h('small', {}, notes.join(' · ')) : null;
+}
+
 // PDF und Druck zeigen, was die Präsentation zeigt: Ausgeblendete Folien fehlen. PowerPoint kennt sie selbst und erhält sie ausgeblendet.
 function shownPages() {
   const open = exportable();
@@ -1753,6 +1760,50 @@ async function copyAsText() {
   if (navigator.clipboard?.writeText) done = await navigator.clipboard.writeText(text).then(() => true, () => false);
   toast(done || copyViaField(text) ? T('Als Text kopiert') : T('Der Browser hat das Kopieren nicht erlaubt.'));
 }
+
+/* ---------------- Startansicht des Boards ---------------- */
+
+// Rechteck der Startansicht; null, wenn keine gilt oder der Frame für diese Person nicht (mehr) da ist
+function startRect() {
+  const v = app.session.startView;
+  if (!v) return null;
+  if (!v.frame) return [v.x, v.y, v.w, v.h].every(Number.isFinite) && v.w > 0 && v.h > 0 ? { rect: v, pad: 0 } : null;
+  const f = getEl(v.frame);
+  return f && f.type === 'frame' && !f.hidden ? { rect: { x: f.x, y: f.y, w: f.w, h: f.h }, pad: 40 } : null;
+}
+
+export function goToStart(animate = true) {
+  const s = startRect();
+  if (s) fitTo(s.rect, { pad: s.pad, maxZ: 8, animate });
+  return !!s;
+}
+
+function setStartView(startView) {
+  app.sync.op({ op: 'startView', startView });
+  toast(startView ? T('Startansicht festgelegt. Sie gilt für alle, die das Board zum ersten Mal öffnen.') : T('Startansicht entfernt'), 4000);
+}
+
+const startFrameItem = (f) => (app.session.startView?.frame === f.id
+  ? { label: T('Startansicht entfernen'), icon: 'fit', onClick: () => setStartView(null) }
+  : { label: T('Als Startansicht festlegen'), icon: 'fit', onClick: () => setStartView({ frame: f.id }) });
+
+const isStartFrame = (e) => e?.type === 'frame' && e.kind !== 'topic' && !e.hidden && !e.priv;
+
+function startViewItems() {
+  const sel = selectedEls();
+  const f = sel.length === 1 && isStartFrame(sel[0]) ? sel[0] : null;
+  return [
+    startRect() ? { label: T('Zur Startansicht'), icon: 'fit', onClick: () => goToStart() } : null,
+    app.viewOnly ? null : { label: T('Aktuellen Ausschnitt als Startansicht'), icon: 'fit', onClick: () => {
+      const { x, y, w, h: height } = visibleRect();
+      setStartView({ x, y, w, h: height });
+    } },
+    f && !app.viewOnly && app.session.startView?.frame !== f.id ? { label: T('Gewählten Frame als Startansicht'), icon: 'frame', onClick: () => setStartView({ frame: f.id }) } : null,
+    app.session.startView && !app.viewOnly ? { label: T('Startansicht entfernen'), icon: 'close', onClick: () => setStartView(null) } : null,
+  ].filter(Boolean);
+}
+
+app.on('session', (what) => (what === 'startView' || what === 'all') && sidePanel === 'frames' && renderSidePanel());
 
 async function printPdf() {
   try {
@@ -1910,6 +1961,7 @@ export const boardMenuItems = () => {
     app.viewOnly ? null : { label: T('Verlauf'), icon: 'history', key: 'versions', onClick: () => openPanel('versions') },
     { label: T('Aktivität'), icon: 'activity', key: 'activity', onClick: () => openPanel('activity') },
     { label: T('Elementliste'), icon: 'list', onClick: openElementList },
+    startViewItems().length ? { label: T('Startansicht'), icon: 'fit', items: startViewItems } : null,
     '-',
     app.guest ? null : { label: T('Board duplizieren'), icon: 'copy', onClick: duplicateBoard },
     app.guest ? null : { label: T('In Ordner verschieben …'), icon: 'folder', onClick: moveBoard },

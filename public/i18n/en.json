@@ -4377,5 +4377,13 @@
 "Die Auswahl enthält keinen Text": "The selection contains no text",
 "Als Text kopiert": "Copied as text",
 "Als Bild kopieren": "Copy as image",
-"Als Text kopieren": "Copy as text"
+"Als Text kopieren": "Copy as text",
+"Startansicht": "Start view",
+"Startansicht festgelegt. Sie gilt für alle, die das Board zum ersten Mal öffnen.": "Start view set. It applies to everyone opening the board for the first time.",
+"Startansicht entfernt": "Start view removed",
+"Startansicht entfernen": "Remove start view",
+"Als Startansicht festlegen": "Set as start view",
+"Zur Startansicht": "Go to start view",
+"Aktuellen Ausschnitt als Startansicht": "Use current view as start view",
+"Gewählten Frame als Startansicht": "Use selected frame as start view"
 }

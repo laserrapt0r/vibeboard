@@ -4377,5 +4377,13 @@
 "Die Auswahl enthält keinen Text": "La selección no contiene texto",
 "Als Text kopiert": "Copiado como texto",
 "Als Bild kopieren": "Copiar como imagen",
-"Als Text kopieren": "Copiar como texto"
+"Als Text kopieren": "Copiar como texto",
+"Startansicht": "Vista inicial",
+"Startansicht festgelegt. Sie gilt für alle, die das Board zum ersten Mal öffnen.": "Vista inicial definida. Se aplica a quien abra el tablero por primera vez.",
+"Startansicht entfernt": "Vista inicial eliminada",
+"Startansicht entfernen": "Eliminar vista inicial",
+"Als Startansicht festlegen": "Definir como vista inicial",
+"Zur Startansicht": "Ir a la vista inicial",
+"Aktuellen Ausschnitt als Startansicht": "Usar la vista actual como vista inicial",
+"Gewählten Frame als Startansicht": "Usar el marco seleccionado como vista inicial"
 }

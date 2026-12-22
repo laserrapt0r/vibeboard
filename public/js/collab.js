@@ -9,7 +9,7 @@ import { followStruct, textCaretRects, gestureActive,
   BUSY_TTL, resendBusy, stageRect, isFolded,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
-import { elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
+import { goToStart, elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
 import { facilitatorItems, toolsReserved, leads } from './moderation.js';
 import * as bell from './notifications.js';
 import { foldable } from './banners.js';
@@ -1084,7 +1084,7 @@ export function initCollab() {
     renderVoting();
     if (first) {
       first = false;
-      if (!hadView && !audience?.following) requestAnimationFrame(() => fitAll(false));
+      if (!hadView && !audience?.following) requestAnimationFrame(() => goToStart(false) || fitAll(false));
       if (app.session.voting && !app.session.voting.active && Object.keys(app.session.voting.votes || {}).length) hideResults = true;
     }
     rerenderAll();
@@ -1143,7 +1143,7 @@ export function initCollab() {
           toast(T`${op.voting.by || T('Jemand')} hat eine Abstimmung gestartet`);
         }
         renderVoting();
-      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation'].includes(op.op)) {
+      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView'].includes(op.op)) {
         app.session[op.op] = op[op.op];
         app.emit('session', op.op);
       }
