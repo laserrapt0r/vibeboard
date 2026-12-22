@@ -67,8 +67,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   assert.strictEqual(el({ linkTo: 'frame_1' }).linkTo, 'frame_1');
   for (const o of [{ linkTo: 'e1' }, { linkTo: 'a b' }, { linkTo: '__proto__' }, { linkTo: ['x'] }, { linkTo: 5 }, { type: 'table', linkTo: 'x' }]) assert.ok(!('linkTo' in el(o)), `Verweis verworfen: ${JSON.stringify(o)}`);
-  for (const s of ['https://a.de/b', 'mailto:a@b.de', 'a.de', 'www.a-b.de/x?y=1']) assert.strictEqual(el({ link: ` ${s} ` }).link, s);
-  for (const s of ['javascript:alert(1)', ' JavaScript:x', 'data:text/html,x', '//a.de', 'a', '', null, 7, {}, 'https://' + 'a'.repeat(5000)]) assert.ok(!('link' in el({ link: s })), `Adresse verworfen: ${JSON.stringify(s)}`.slice(0, 80));
+  for (const s of ['https://a.de/b', 'mailto:a@b.de', 'a.de', 'www.a-b.de/x?y=1', 'https://a.de/' + 'a'.repeat(5000)]) assert.strictEqual(el({ link: ` ${s} ` }).link, s);
+  for (const s of ['javascript:alert(1)', ' JavaScript:x', 'data:text/html,x', '//a.de', 'a', '', null, 7, {}, 'https://' + 'a'.repeat(70000)]) assert.ok(!('link' in el({ link: s })), `Adresse verworfen: ${JSON.stringify(s)}`.slice(0, 80));
 
   // Öffentliche API: Deckkraft in denselben Grenzen, und eine Adresse ersetzt den Verweis auf ein Element des Boards
   const E = require('../lib/api-elements');
