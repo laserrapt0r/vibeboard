@@ -98,6 +98,7 @@
   - Geändert in 4.16.0: Die Übersicht liegt in der Hilfe, hat ein Suchfeld und zeigt Häufiges zuerst, siehe [REQ-EDIT-021](#req-edit-021-hilfe). `?` öffnet sie weiterhin direkt.
   - Geändert in 4.16.0: Strg+Umschalt+Pfeil hoch und runter legen die Auswahl ganz nach vorn und ganz nach hinten, auch auf deutscher Tastatur.
   - Geändert in 4.16.0: Die Kontextleiste bleibt beim Tippen sichtbar, siehe [REQ-EDIT-020](#req-edit-020-formatieren-beim-tippen).
+  - Geändert in 4.20.0: Die Suche hat Optionen (Groß-/Kleinschreibung, ganze Wörter, Elementart), findet Bildbeschreibungen und ersetzt Text, siehe REQ-EDIT-NEU1. Einzeltasten-Kürzel lassen sich abschalten, siehe REQ-EDIT-NEU3.
 
 ### REQ-EDIT-009 Automatisches Layout und Swimlanes
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -218,3 +219,37 @@
   - Im Modus nimmt Tippen Elemente in die Auswahl auf oder heraus, Ziehen auf leerer Fläche erweitert sie um einen Rahmen. Flächen, Frames und Gesperrtes zählen dabei als leere Fläche.
   - Zwei schnelle Tipps öffnen im Modus keinen Editor. Wer das Werkzeug wechselt, verlässt den Modus.
   - Im Retro-Schritt „Gruppieren“ bietet die Retro-Leiste den Modus an, „Themengruppe bilden“ ist danach erreichbar.
+
+### REQ-EDIT-NEU1 Suchen und Ersetzen
+- **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Text auf großen Boards gezielt finden und in einem Schritt ändern, ohne Rechte, Sperren oder die Eingaben anderer zu verletzen.
+- **Akzeptanzkriterien:**
+  - Die Suche (Strg+F) klappt „Optionen und Ersetzen“ auf: Groß-/Kleinschreibung beachten, nur ganze Wörter (auch mit Umlauten) und ein Filter nach Elementart (Notizen, Texte, Formen, Mindmaps, Karten, Tabellen, Verbindungen, Code, Frames, Kommentare, Bilder und Dateien). Die Optionen gelten auch für das bloße Suchen.
+  - Die Suche findet auch Bildbeschreibungen (REQ-ELEM-NEU1).
+  - „Ersetzen“ ersetzt alle Stellen im aktuellen Treffer und springt zum nächsten, „Alle ersetzen“ alle Stellen in allen Treffern. Enter im Ersetzen-Feld ersetzt, Strg+Enter ersetzt alle.
+  - Ersetzt wird in Notizen, Texten, Formen, Mindmap-Knoten, Code-Blöcken, Frame-Titeln, Verbindungsbeschriftungen, Kartentitel und -beschreibung, Tabellenzellen und Bildbeschreibungen.
+  - Ersetzt wird nur, was die Person bearbeiten darf: nicht beim Ansehen und Kommentieren, nicht in gesperrten oder von der Moderation gesperrten Elementen, nicht in fremden privaten oder verborgenen Elementen, bei Gästen mit „Beiträge“ nur in eigenen Notizen. Fixierte Elemente („Text bleibt bearbeitbar“) zählen als bearbeitbar. Der Server prüft jede Änderung wie beim Bearbeiten.
+  - Treffer, die sich nicht ändern lassen (auch Kommentare, Dateinamen und Formelergebnisse), bleiben angezeigt und sind als „nicht änderbar“ gekennzeichnet; „Alle ersetzen“ nennt ihre Zahl.
+  - Tabellenzellen mit einer Formel (beginnen mit „=“) werden nicht verändert, damit Bezüge und Funktionsnamen nicht zerbrechen; eine Zelle, die durch das Ersetzen mit „=“ begänne, bleibt ebenfalls unverändert.
+  - „Alle ersetzen“ ist ein Schritt: Ein Strg+Z nimmt alle Ersetzungen zurück, Änderungen anderer am selben Text bleiben dabei erhalten.
+  - Texte laufen als Eingabeschritte über das gemeinsame Tippen: Tippt jemand gleichzeitig im selben Text, bleiben beide Änderungen erhalten, und alle sehen denselben Text. Betrachter sehen keine Ersetzen-Felder.
+
+### REQ-EDIT-NEU2 Listen im Text
+- **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Aufzählungen und nummerierte Listen in Notizen, Texten und Formen, ohne Rich Text: Listen bleiben Klartext, damit gemeinsames Tippen, Abgleich, Suche, Kopieren und Exporte unverändert funktionieren.
+- **Akzeptanzkriterien:**
+  - „- “ oder „* “ am Zeilenanfang wird zu „• “, „1. “ (bzw. „1) “) beginnt eine nummerierte Liste. Strg+Z im Textfeld nimmt die Umwandlung zurück.
+  - Enter setzt die Liste mit demselben Zeichen bzw. der nächsten Nummer fort und nummeriert folgende Punkte derselben Ebene neu. Enter in einem leeren Punkt geht eine Ebene zurück, auf der obersten Ebene endet die Liste. Umschalt+Enter macht einen Zeilenumbruch ohne neuen Punkt.
+  - Tab und Umschalt+Tab ändern die Ebene der Punkte in der Auswahl (bis 3 Ebenen, je zwei Leerzeichen Einzug, Zeichen • ◦ ▪); nummerierte Punkte zählen auf jeder Ebene eigen. Die Rücktaste direkt hinter dem Zeichen geht eine Ebene zurück bzw. entfernt das Zeichen.
+  - Außerhalb von Listen behalten Tab (nächste Notiz daneben) und Enter ihr Verhalten. In Mindmap-Knoten, Tabellenzellen, Code und Formen mit Abschnitten (UML-Klasse) gibt es keine Listen.
+  - Linksbündige Listenpunkte werden mit hängendem Einzug umbrochen: Folgezeilen beginnen unter dem Text, nicht unter dem Zeichen. Das gilt auch für PNG, SVG, PDF und Druck; PowerPoint erhält den hängenden Einzug als Absatzformat. Auch „- “ und „* “ aus eingefügtem Text werden so dargestellt.
+  - Bekannte Grenze: Beim Tippen zeigt das Textfeld Folgezeilen ohne hängenden Einzug; fremde Cursor in umbrochenen Listenpunkten können deshalb leicht versetzt stehen.
+
+### REQ-EDIT-NEU3 Einzeltasten-Kürzel abschaltbar
+- **Seit:** 4.20.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** WCAG 2.1.4 (Stufe A): Kürzel aus einer einzelnen Zeichentaste lösen bei Sprachsteuerung und versehentlichen Tastendrücken ungewollt Aktionen aus und müssen sich abschalten lassen.
+- **Akzeptanzkriterien:**
+  - Im Zahnrad-Menü des Boards („Tastatur“) und in der Hilfe unter „Tastenkürzel“ schaltet „Kürzel mit einzelnen Tasten …“ sie aus und ein. Die Hilfe zeigt den Zustand und was dann noch wirkt.
+  - Ausgeschaltet wirken Buchstaben, Ziffern, Satz- und Sonderzeichen ohne Strg, Alt oder Cmd nicht mehr (auch mit Umschalt, etwa Werkzeugtasten, „?“, „/“, Umschalt+1/2). Leertaste, Enter, Entf, Rücktaste, Pfeile, Tab, Esc und alle Kürzel mit Strg, Alt oder Cmd bleiben.
+  - Tippen in eine gewählte Tabellenzelle bleibt möglich: Das ist Eingabe in das Element mit dem Fokus, kein Kürzel.
+  - Die Einstellung gilt persönlich in diesem Browser für alle Boards, auch für Gäste, und bleibt nach dem Neuladen. Standard: eingeschaltet (bisheriges Verhalten).

@@ -65,6 +65,7 @@
   - Meldungen und Änderungen der Auswahl werden Bildschirmlesern angesagt; `lang` folgt der Sprache der Oberfläche.
   - Die Elementliste bietet den Boardinhalt als Text; ein gewähltes Element lässt sich per Tastatur verschieben, bearbeiten und löschen.
   - Bekannte Grenze: Freies Zeichnen und das Anordnen auf der Zeichenfläche bleiben visuell. Ein Test mit echten Bildschirmlesern steht noch aus.
+  - Geändert in 4.20.0: Einzeltasten-Kürzel lassen sich abschalten (WCAG 2.1.4, REQ-EDIT-NEU3), Bilder haben eine Bildbeschreibung (WCAG 1.1.1, REQ-ELEM-NEU1).
 
 ### REQ-NFR-010 Große Boards
 - **Seit:** 4.10.0 · **Priorität:** Soll · **Status:** umgesetzt
