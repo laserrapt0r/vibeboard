@@ -4360,5 +4360,12 @@
 "ausgeblendet": "oculta",
 " (1 ausgeblendete Folie ausgelassen)": " (1 diapositiva oculta omitida)",
 " ({0} ausgeblendete Folien ausgelassen)": " ({0} diapositivas ocultas omitidas)",
-"PDF drucken": "Imprimir PDF"
+"PDF drucken": "Imprimir PDF",
+"CSV-Datei mit 1 Zeile exportiert": "Archivo CSV con 1 fila exportado",
+"CSV-Datei mit {0} Zeilen exportiert": "Archivo CSV con {0} filas exportado",
+"Tabelle als CSV exportiert": "Tabla exportada como CSV",
+"Tabelle als CSV exportieren": "Exportar tabla como CSV",
+"Als CSV exportieren": "Exportar como CSV",
+"Als CSV-Tabelle": "Como tabla CSV",
+"Auswahl als CSV": "Selección como CSV"
 }

@@ -734,6 +734,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     one ? { label: T('Link zu diesem Element kopieren'), icon: 'link', onClick: copyElementLink } : null,
     { header: T('Exportieren') },
     { label: T('Als PNG exportieren'), icon: 'download', onClick: () => exportPng(true) },
+    one && only === 'table' ? { label: T('Tabelle als CSV exportieren'), icon: 'table', onClick: () => exportTableCsv(one.id) } : { label: T('Als CSV exportieren'), icon: 'table', onClick: () => exportCsv(true) },
     app.guest ? null : { label: T('Als Vorlage speichern …'), icon: 'template', onClick: () => app.emit('saveTemplate', true) },
     '-',
     free ? { label: T('Löschen'), icon: 'trash', hint: T('Entf'), danger: true, onClick: deleteSelection } : null,
@@ -1677,6 +1678,36 @@ async function exportPdf() {
   }
 }
 
+// Dieselben Regeln wie bei PDF und PowerPoint: nichts Privates, Verborgenes oder Eingeklapptes, keine Kommentare
+const usableSelection = () => {
+  const { usable } = exportable();
+  return collectForCopy([...app.sel]).filter((e) => usable(e) && !e.concealed);
+};
+
+async function exportCsv(selection = false) {
+  try {
+    const { boardCsv } = await import('./text-export.js');
+    const { csv, count } = boardCsv(selection ? usableSelection() : exportable().all.filter((e) => !e.concealed), elementLabel);
+    if (!count) return toast(T('Nichts zu exportieren'));
+    download(safeName(app.name) + '.csv', new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    toast(count === 1 ? T('CSV-Datei mit 1 Zeile exportiert') : T`CSV-Datei mit ${count} Zeilen exportiert`);
+  } catch (e) {
+    toast(T('Export fehlgeschlagen: ') + e.message);
+  }
+}
+
+async function exportTableCsv(id) {
+  try {
+    const { tableCsv } = await import('./text-export.js');
+    const el = getEl(id);
+    if (!el || !exportable().usable(el)) return toast(T('Nichts zu exportieren'));
+    download(safeName(`${app.name}_${T('Tabelle')}`) + '.csv', new Blob([tableCsv(el)], { type: 'text/csv;charset=utf-8' }));
+    toast(T('Tabelle als CSV exportiert'));
+  } catch (e) {
+    toast(T('Export fehlgeschlagen: ') + e.message);
+  }
+}
+
 async function printPdf() {
   try {
     // Dieselbe Auswahl wie die PDF-Datei: nichts Privates oder Verborgenes
@@ -1763,6 +1794,8 @@ export const exportItems = () => [
   { label: T('Als PDF-Datei'), icon: 'present', onClick: exportPdf },
   { label: T('PDF drucken (Text markierbar)'), icon: 'present', onClick: printPdf },
   { label: T('Als PowerPoint-Datei'), icon: 'present', onClick: exportPptx },
+  { label: T('Als CSV-Tabelle'), icon: 'table', onClick: () => exportCsv(false) },
+  app.sel.size ? { label: T('Auswahl als CSV'), icon: 'table', onClick: () => exportCsv(true) } : null,
   { label: T('Als JSON-Datei (Backup)'), icon: 'download', onClick: exportJson },
 ];
 

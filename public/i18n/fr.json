@@ -4360,5 +4360,12 @@
 "ausgeblendet": "masquée",
 " (1 ausgeblendete Folie ausgelassen)": " (1 diapositive masquée omise)",
 " ({0} ausgeblendete Folien ausgelassen)": " ({0} diapositives masquées omises)",
-"PDF drucken": "Imprimer en PDF"
+"PDF drucken": "Imprimer en PDF",
+"CSV-Datei mit 1 Zeile exportiert": "Fichier CSV avec 1 ligne exporté",
+"CSV-Datei mit {0} Zeilen exportiert": "Fichier CSV avec {0} lignes exporté",
+"Tabelle als CSV exportiert": "Tableau exporté en CSV",
+"Tabelle als CSV exportieren": "Exporter le tableau en CSV",
+"Als CSV exportieren": "Exporter en CSV",
+"Als CSV-Tabelle": "En tableau CSV",
+"Auswahl als CSV": "Sélection en CSV"
 }

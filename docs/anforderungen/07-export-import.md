@@ -77,3 +77,19 @@
   - Große Boards: Höchstens 2400 Pixel je Seite, ab 31 Seiten 1600. Die Seiten werden nacheinander gerendert. Über 300 MB bricht der Export mit einem Hinweis ab.
   - Private Inhalte, verborgene Bereiche und Kommentare fehlen wie beim Export nach PowerPoint.
   - Geändert in 4.21.0: Ausgeblendete Folien fehlen, ebenso beim Drucken. Die Meldung nennt ihre Zahl; sind alle ausgeblendet, entsteht keine Datei (REQ-MOD-NEU-C1).
+
+### REQ-IO-NEU-C1 CSV-Export
+- **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Inhalte des Boards und einzelne Tabellen lassen sich in Tabellenprogrammen weiterverwenden.
+- **Akzeptanzkriterien:**
+  - „Exportieren“ im Boardmenü bietet „Als CSV-Tabelle“ und bei einer Auswahl „Auswahl als CSV“, das Kontextmenü „Als CSV
+    exportieren“. Ein gewählter Frame nimmt seinen Inhalt mit. Verfügbar für alle, die auch die übrigen Exporte haben.
+  - Spalten: Art, Frame, Text, Beschreibung, Status, Zuständig, Beginn, Fällig am, Priorität, Story Points, Schlüssel,
+    Schlagwörter, Link. Eine Zeile je Element mit lesbarem Inhalt; Zeichnungen, Linien ohne Beschriftung und Bilder ohne
+    Beschreibung fehlen. Reihenfolge: Frames wie im Panel, darin von oben nach unten, zuletzt, was in keinem Frame liegt.
+  - „Tabelle als CSV exportieren“ bei einer gewählten Tabelle schreibt deren Zeilen und Spalten; Formeln erscheinen als Ergebnis.
+  - UTF-8 mit BOM, Zeilenende CRLF, Maskierung nach RFC 4180. Trennzeichen ist das Semikolon, wo die Sprache der Oberfläche ein
+    Dezimalkomma hat, sonst das Komma.
+  - Schutz vor Formeln: Zellen, die mit =, +, - oder @ (auch nach Leerraum oder in Vollbreite), Tabulator oder Wagenrücklauf
+    beginnen, bekommen ein Hochkomma davor. Reine Zahlen wie „-5“ bleiben Zahlen.
+  - Private Elemente, verborgene Bereiche, eingeklappte Mindmap-Äste und Kommentare fehlen wie im PDF.

@@ -1,5 +1,6 @@
 'use strict';
 // Prüft, dass Fehler auf einer Verbindung den Prozess nicht beenden: echte HTTP-Antworten, die schon beendet oder abgerissen sind.
+// Dazu die Bereinigung neuer Elementfelder und das Schreiben von CSV-Dateien.
 const assert = require('assert');
 const http = require('http');
 const { safeWrite, isConnectionError } = require('../lib/http');
@@ -54,6 +55,22 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.ok(!isConnectionError(null));
   server.closeAllConnections();
   server.close();
+
+  const { sanitizeElement } = require('../lib/sanitize');
+  const el = (o) => sanitizeElement({ id: 'e1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, ...o });
+  for (const [v, want] of [[0.5, 0.5], ['0.55', 0.55], [0, 0.1], [-3, 0.1], [7, 1], [NaN, undefined], ['x', undefined], [null, undefined], [true, undefined]]) {
+    assert.strictEqual(el({ opacity: v }).opacity, want, `Deckkraft ${v}`);
+  }
+  assert.ok(!('opacity' in el({ type: 'table', opacity: 0.5 })), 'Deckkraft nur an Elementen, die sie zeigen');
+  assert.strictEqual(el({ type: 'frame', slideOff: true }).slideOff, true);
+  for (const o of [{ type: 'frame', slideOff: 1 }, { type: 'frame', kind: 'topic', slideOff: true }, { slideOff: true }]) assert.ok(!('slideOff' in el(o)), 'ausgeblendete Folie nur an Frames');
+
+  const { csvCell, toCsv } = await import('../public/js/csv.js');
+  for (const s of ['=1+1', '+A1', '-A1', '@SUM(A1)', '  =1+1', '\u00a0=1', '\uff1dA1', '- Punkt', '\t=1', '-1+cmd|x']) assert.match(csvCell(s), /^"?'/, `Formel entschärft: ${JSON.stringify(s)}`);
+  for (const s of ['-5', '+3,5 %', '-1.234,50 €', '12', 'a=b', 'x@y.de']) assert.ok(!/^"?'/.test(csvCell(s)), `bleibt, wie es ist: ${s}`);
+  assert.strictEqual(csvCell('sagt "ja"; nein\nZeile 2', ';'), '"sagt ""ja""; nein\nZeile 2"');
+  assert.strictEqual(csvCell(null), '');
+  assert.strictEqual(toCsv([['ä', 'b'], ['1', '']], ';'), '\ufeffä;b\r\n1;\r\n');
   console.log('Robustheit: bestanden');
   process.exit(0);
 })().catch((e) => {
