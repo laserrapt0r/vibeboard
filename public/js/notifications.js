@@ -3,7 +3,7 @@ import { T, guestName } from './i18n.js';
 import { h, api, ICONS, relTime, toast, initials } from './util.js';
 import { popover, closePop } from './menu.js';
 
-const KIND = { review: T('bittet dich um eine Prüfung'), review_result: T('hat über deine Prüfung entschieden'), review_approved: T('hat deine Prüfung genehmigt'), review_rejected: T('hat deine Prüfung abgelehnt'), mention: T('hat dich erwähnt'), reply: T('hat geantwortet'), task: T('hat dir einen Kommentar zugewiesen'), team_invite: T('lädt dich in ein Team ein'), board_shared: T('hat ein Board mit dir geteilt') };
+const KIND = { review: T('bittet dich um eine Prüfung'), review_result: T('hat über deine Prüfung entschieden'), review_approved: T('hat deine Prüfung genehmigt'), review_rejected: T('hat deine Prüfung abgelehnt'), mention: T('hat dich erwähnt'), reply: T('hat geantwortet'), task: T('hat dir einen Kommentar zugewiesen'), team_invite: T('lädt dich in ein Team ein'), board_shared: T('hat ein Board mit dir geteilt'), board_owner: T('hat dir ein Board übertragen'), access_request: T('bittet um Zugriff auf ein Board'), access_granted: T('hat deine Zugriffsanfrage angenommen'), access_denied: T('Deine Zugriffsanfrage wurde abgelehnt') };
 
 let state = { unread: 0, items: [] };
 const buttons = new Set();
@@ -85,6 +85,8 @@ export function openTeamInvite() {
 
 function defaultOpen(n) {
   if (n.teamId) return openTeamInvite();
+  // Zugriffsanfragen entscheidet der Besitzer im Teilen-Dialog
+  if (n.kind === 'access_request' && n.boardId) return (location.href = `/board/${encodeURIComponent(n.boardId)}#share`);
   const target = n.kind?.startsWith('review') ? 'review' : 'el';
   if (n.boardId) location.href = `/board/${encodeURIComponent(n.boardId)}${n.elementId ? `#${target}=${encodeURIComponent(n.elementId)}` : ''}`;
 }

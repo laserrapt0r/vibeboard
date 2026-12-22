@@ -1123,6 +1123,12 @@ body.dark .due-hint.overdue { background: #3b1f22; border-color: #5c2a2f; color:
   #moderation-banner, #private-banner { top: 64px; }
 }
 
+/* Teilen: Zugriffsanfragen und Besitzwechsel */
+.access-request { flex-wrap: wrap; }
+.access-request-message { font-style: italic; white-space: pre-wrap; overflow-wrap: anywhere; }
+.access-request-form textarea { width: 100%; resize: vertical; }
+.access-request-form .form-actions { margin-top: 4px; }
+
 /* Teilen: Vorschläge aus den eigenen Teams */
 .share-candidates .label { margin-top: 10px; }
 .candidate-list { display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow-y: auto; }

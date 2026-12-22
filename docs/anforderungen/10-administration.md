@@ -69,6 +69,7 @@
 - **Akzeptanzkriterien:**
   - Alle Boards mit Besitzer, Elementen, Mitgliedern, Freigabe, Personen online und letzter Änderung.
   - Besitzer ändern (offene Verbindungen erhalten sofort die neuen Rechte) und löschen.
+  - Geändert in 4.20.0: Beim Ändern des Besitzers bleibt die bisherige Person mit der Rolle „Bearbeiten“ Mitglied, die neue wird benachrichtigt, und der Wechsel steht im Aktivitätsverlauf (wie [REQ-BOARD-NEU1](08-boards-teilen.md)).
 
 ### REQ-ADMIN-008 Sicherheitsprotokoll
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -80,6 +81,7 @@
     - Zwei-Faktor an/aus und Verwendung von Wiederherstellungscodes
     - beendete Sitzungen und Admin-Aktionen
     - abgelehnte Uploads und Upgrades der Anwendung
+    - Geändert in 4.20.0: Besitzwechsel von Boards sowie Zugriffsanfragen und ihre Entscheidung
   - Je Eintrag: Zeitpunkt, Ereignis, betroffene Person, handelnde Person, IP-Adresse, Browser, Details – nie Kennwörter oder Tokens.
   - Suche nach Benutzer oder IP, Filter nach Ereignis, Nachladen älterer Einträge.
   - Aufbewahrung 12 Monate.
@@ -95,6 +97,7 @@
   - Geändert in 4.1.0: zusätzlich Dateianhänge erlauben (Standard: an) mit größter Datei (Standard 20 MB, höchstens 100), Aufbewahrung im Papierkorb (Standard 30 Tage), Webhooks erlauben (Standard: aus) und interne Webhook-Ziele zulassen (Standard: aus).
   - Abschalten des Gastzugangs erfordert eine Bestätigung und beendet sofort alle Gastzugänge.
   - Geändert in 4.16.0: Dazu kommen die Gaststufe „Beiträge“ (Standard: aus) und die Höchstzahl eigener Notizen je Gast (Standard 50, höchstens 500), siehe [REQ-BOARD-011](08-boards-teilen.md).
+  - Geändert in 4.20.0: Dazu kommt „Zugriffsanfragen erlauben“ (Standard: an), siehe [REQ-BOARD-NEU2](08-boards-teilen.md).
   - Die Übersicht zeigt die Zahl der Teams und aktiven Gastzugänge; Gäste zählen nicht als Benutzer.
 
 ### REQ-ADMIN-011 Anmeldung

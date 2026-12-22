@@ -407,7 +407,7 @@ async function boards() {
 }
 
 function changeOwner(b, userList) {
-  const sel = h('select', {}, userList.filter((u) => u.status === 'active').map((u) => h('option', { value: u.id, selected: u.id === b.ownerId }, `${u.displayName} (${u.email || T('ohne E-Mail')})`)));
+  const sel = h('select', {}, userList.filter((u) => u.status === 'active' && u.role !== 'guest').map((u) => h('option', { value: u.id, selected: u.id === b.ownerId }, `${u.displayName} (${u.email || T('ohne E-Mail')})`)));
   const m = modal(T('Besitzer ändern'), h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     try {
@@ -419,6 +419,7 @@ function changeOwner(b, userList) {
       toast(ex.message);
     }
   } }, h('p', {}, T`Neuer Besitzer für „${b.name}“:`), sel,
+  h('p', { class: 'muted small' }, T('Die bisherige Person bleibt mit der Rolle „Bearbeiten“ Mitglied; die neue wird benachrichtigt.')),
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Übernehmen')))));
 }
 
@@ -677,6 +678,7 @@ async function collab() {
   const guestMaxDays = h('input', { type: 'number', min: 1, max: 365, value: c.guestMaxDays });
   const guestContributions = h('input', { type: 'checkbox', checked: c.guestContributions });
   const guestNoteLimit = h('input', { type: 'number', min: 1, max: 500, value: c.guestNoteLimit });
+  const accessRequests = h('input', { type: 'checkbox', checked: c.accessRequests });
   const teamCreation = h('select', {}, h('option', { value: 'all', selected: c.teamCreation === 'all' }, T('alle angemeldeten Benutzer')), h('option', { value: 'admins', selected: c.teamCreation === 'admins' }, T('nur Administratoren')));
   const recordings = h('input', { type: 'checkbox', checked: c.recordings });
   const recordingMax = h('input', { type: 'number', min: 1, max: 30, value: c.recordingMaxMinutes });
@@ -694,7 +696,7 @@ async function collab() {
       await api('/api/admin/settings', { method: 'PUT', body: { collab: {
         mentionEmails: mentionEmails.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value),
-        teamCreation: teamCreation.value, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
+        teamCreation: teamCreation.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), trashDays: Number(trashDays.value),
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked,
       } } });
@@ -715,6 +717,9 @@ async function collab() {
     h('p', { class: 'muted small' }, T('Gäste geben nur einen Namen an und sehen ausschließlich das eine Board. Sie dürfen ansehen oder kommentieren, mit der Stufe „Beiträge“ zusätzlich eigene Notizen anlegen, ändern und löschen. Ihre Zugänge werden mit Ablauf oder Sperre des Links gelöscht, ihre Beiträge bleiben. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   h('fieldset', {}, h('legend', {}, T('Teams')),
     h('label', {}, T('Teams anlegen dürfen'), teamCreation)),
+  h('fieldset', {}, h('legend', {}, T('Zugriffsanfragen')),
+    h('label', { class: 'check' }, accessRequests, T('Angemeldete Personen ohne Berechtigung dürfen beim Besitzer Zugriff oder mehr Rechte anfragen')),
+    h('p', { class: 'muted small' }, T('Die Anfrage verrät der anfragenden Person weder Namen noch Inhalt des Boards. Der Besitzer sieht sie in der Glocke und im Teilen-Dialog und nimmt sie an oder lehnt sie ab. Offene Anfragen werden nach 30 Tagen gelöscht.'))),
   h('fieldset', {}, h('legend', {}, T('Aufzeichnungen (Rundgänge)')),
     h('label', { class: 'check' }, recordings, T('Aufzeichnungen erlauben (Ansicht, Zeiger, Laser – optional mit Ton)')),
     h('label', {}, T('Längste Aufzeichnung (Minuten)'), recordingMax),

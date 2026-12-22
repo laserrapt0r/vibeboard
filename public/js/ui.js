@@ -9,7 +9,7 @@ import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
 import './tooltip.js';
 import { openFolderDialog } from './board-folder.js';
-import { openShareDialog } from './share.js';
+import { openShareDialog, openAccessRequestDialog } from './share.js';
 import { accountMenuItems } from './account.js';
 import { legalLinks } from './footer.js';
 import { openHelp } from './help.js';
@@ -1666,6 +1666,7 @@ export const boardMenuItems = () => {
     '-',
     app.guest ? null : { label: T('Board duplizieren'), icon: 'copy', onClick: duplicateBoard },
     app.guest ? null : { label: T('In Ordner verschieben …'), icon: 'folder', onClick: moveBoard },
+    !app.guest && ['viewer', 'commenter'].includes(app.role) ? { label: T('Mehr Rechte anfragen …'), icon: 'share', onClick: () => openAccessRequestDialog(app.boardId, app.role) } : null,
     app.role === 'owner' ? { label: T('Board löschen …'), icon: 'trash', danger: true, onClick: deleteBoard } : null,
   ];
 };
@@ -1678,6 +1679,19 @@ function openShare() {
   openShareDialog(app.boardId, { me: app.me });
 }
 app.on('openShare', () => openShareDialog(app.boardId, { me: app.me }));
+
+// Direktlink „#share“ (z. B. aus der Benachrichtigung über eine Zugriffsanfrage) öffnet den Teilen-Dialog
+function shareFromHash() {
+  if (location.hash !== '#share' || app.guest) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  openShare();
+}
+let shareHashChecked = false;
+app.on('loaded', () => {
+  if (!shareHashChecked) shareFromHash();
+  shareHashChecked = true;
+});
+window.addEventListener('hashchange', shareFromHash);
 
 // Profil wurde gespeichert: Anzeige und Echtzeit-Identität aktualisieren
 function profileSaved(user) {
