@@ -78,7 +78,7 @@ All content in the screenshots is sample data.
 | **Shapes** | 146 shapes in eleven packs: basic shapes, flowchart per ISO 5807, BPMN (events by type, tasks, gateways, pool, lane), UML (class, interface, object, lifeline, fragment and more), ERD, data flow, value stream, architecture, network & data center (router, switch, firewall, load balancer, access point, internet, server, server rack, storage system, PC, smartphone), software & IT, container platform (pod, deployment, service, ingress, node, ConfigMap, secret, volume) – all custom drawings, with fill, border, line style and text |
 | **Connectors** | straight, angled or curved; attach at any point of the outline (or automatically); dragging the line curves it, bend points can be inserted, moved and removed; movable label; 9 line ends (arrow, diamond, circle, crow's foot, etc.), line style |
 | **Quick connect** | Click or drag the dots on a selected element to create connected elements |
-| **Freehand** | Pen, highlighter, eraser |
+| **Freehand** | Pen, highlighter, eraser (whole strokes or only the part you touch) |
 | **Frames** | Areas or slides with formats (16:9, 4:3, A4, square, smartphone); the content moves along when the frame is moved |
 | **Cards** | Tasks with description, assignee, due date, status, priority, story points, ticket number, labels and color |
 | **Code blocks** | Source code with syntax highlighting for 13 languages, line numbers, light or dark scheme, copy button |
@@ -131,6 +131,8 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Compact context bar:** color, text, link, comment, lock, more, delete; the "More" menu and the right-click menu share one structure
 - **Toolbar by frequency** with custom tooltips (name and shortcut, also by keyboard); key B for table, D for code; color swatches show color names
 - **Rotate:** Sticky notes, shapes, text, images, stickers and pen strokes rotate freely with a rotation handle (Shift snaps to 15°), via the context menu (90°, reset) or by entering an angle. Connectors dock to the rotated outline; PNG, SVG, PDF and PowerPoint keep the rotation, PowerPoint and draw.io imports read it.
+- **Arranging mind maps:** “Arrange mind map” on a node tidies the whole map to both sides, to the right or downwards; optionally it stays tidy automatically with every change.
+- **From item to item with the keyboard:** Ctrl+arrow key selects the neighbour, Alt+Page Down/Page Up follows the reading order, Alt+Enter enters a frame, Alt+Shift+Enter leaves it, Alt+I summarizes the board. This also works with view-only access.
 - **Collapsible mind maps:** Collapse branches with the button next to a node, Ctrl+. or the context menu; a counter shows the hidden nodes. Collapsed branches are left out of exports, search expands them on a match. Drag a node onto another to attach its whole branch there.
 - **Search and replace:** Board search (Ctrl+F) with match case, whole words and an element-type filter; replace one or all matches in a single undo step. Only elements you may edit are changed, formula cells stay untouched, and other people's simultaneous typing is preserved.
 - **Lists in text:** "- ", "* " and "1. " start bulleted and numbered lists in sticky notes, text and shapes; Enter continues, Tab/Shift+Tab changes the level (up to 3), wrapped lines get a hanging indent, also in exports.

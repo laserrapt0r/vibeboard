@@ -76,6 +76,7 @@
 - **Akzeptanzkriterien:**
   - Stift mit 8 Farben und 5 Stärken; Textmarker halbtransparent; Radierer entfernt Freihandstriche.
   - Striche werden geglättet dargestellt.
+  - Geändert in 4.30.0: Der Radierer entfernt wahlweise nur Teile eines Strichs, siehe REQ-ELEM-032.
 
 ### REQ-ELEM-007 Frames
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -140,6 +141,7 @@
   - Geändert in 4.15.0: Ein neuer Knoten überlappt auch andere Äste nicht. Tiefer liegende Äste rücken samt Unterknoten so weit wie nötig nach unten, alles andere bleibt liegen. Der Schritt lässt sich mit dem Knoten zusammen rückgängig machen; bleibt der Knoten leer, kehren die Äste zurück.
   - Geändert in 4.20.0: Äste lassen sich einklappen, siehe REQ-ELEM-025.
   - Geändert in 4.27.0: Knoten lassen sich durch Ziehen umhängen, siehe REQ-ELEM-030.
+  - Geändert in 4.30.0: Mindmaps lassen sich in einer gewählten Richtung ordnen, auch laufend, siehe REQ-ELEM-033.
 
 ### REQ-ELEM-025 Mindmap: Äste einklappen
 - **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -404,3 +406,22 @@
   - Hat inzwischen jemand anderes im Bereich geschrieben, ihn umgebaut oder einen überlappenden verbunden, lehnt der Server das Verbinden mit einem Hinweis ab; kein Text geht verloren. Wer gerade in einer Zelle schreibt, die jemand anderes verbindet, erfährt es, und die Bearbeitung endet.
   - Eingefügter Text landet nicht unsichtbar in verdeckten Zellen; passt etwas nicht, sagt es ein Hinweis.
   - Bild-, PDF- und PowerPoint-Export zeigen verbundene Zellen, der PowerPoint-Import übernimmt sie. CSV und Klartext enthalten den Inhalt an der ersten Zelle.
+
+### REQ-ELEM-032 Teile eines Strichs radieren
+- **Seit:** 4.30.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Kleine Korrekturen an einer Zeichnung, ohne den ganzen Strich neu zu ziehen.
+- **Akzeptanzkriterien:**
+  - Am Radierer lässt sich zwischen „Ganze Striche“ (Vorgabe) und „Nur Berührtes“ wählen, dazu eine von vier Größen in Bildschirmpunkten. Der Mauszeiger zeigt die Größe. Die Wahl merkt sich der Browser.
+  - „Nur Berührtes“ entfernt die Teile eines Strichs, über die der Radierer fährt, auch bei schnellen Bewegungen. Übrige Stücke sind eigene Striche mit gleicher Farbe, Stärke, Deckkraft, Ebene und Gruppe; das längste behält Verbinder und Kommentare. Stiftdruck und Drehung bleiben sichtbar gleich.
+  - Bleibt nichts übrig, verschwindet der Strich. Eine Bewegung mit gedrückter Taste ist ein Rückgängig-Schritt.
+  - Gesperrte Striche bleiben unverändert, ebenso der Teil eines Strichs, der unter einem deckenden Element liegt. Bei Formen, die ihren Rahmen nicht ausfüllen (etwa Kreis oder Raute), zählt nur ihre Mitte.
+
+### REQ-ELEM-033 Mindmap anordnen
+- **Seit:** 4.30.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Eine gewachsene Mindmap lässt sich mit einem Klick aufräumen und bleibt auf Wunsch von selbst geordnet.
+- **Akzeptanzkriterien:**
+  - „Mindmap anordnen“ in Leiste und Kontextmenü eines Knotens bietet „Nach beiden Seiten“ (Vorgabe), „Nach rechts“ und „Nach unten“ und ordnet die ganze Mindmap. Das Hauptthema bleibt liegen, die Reihenfolge der Äste bleibt erhalten, kein Knoten überlappt einen anderen derselben Mindmap.
+  - Die Richtung gilt für alle und für neue und umgehängte Knoten. Ein Ast, der aus einer Mindmap mit anderer Richtung kommt, wird passend umgelegt.
+  - Mit „Immer automatisch anordnen“ ordnet sich die Mindmap nach jeder eigenen Änderung neu: anlegen, löschen, ziehen, Größe ändern, ein- und ausklappen. Ziehen ändert dann die Reihenfolge der Äste bzw. ihre Seite. Änderung und Anordnen sind ein Rückgängig-Schritt; haben andere inzwischen Knoten angelegt, ordnen Rückgängig und Wiederholen sie mit ein.
+  - Eingeklappte Äste wandern mit ihrem Knoten. Gesperrte Knoten bleiben samt ihrem Ast liegen und können dann überlappen. Ist das Hauptthema gesperrt, lässt sich nichts umstellen, und die Automatik ruht.
+  - Gespeichert werden `mindDir` (`right`, `down`; ohne Angabe beide Seiten) und `mindAuto` (`true`) am Hauptthema; Server und Darstellung verwerfen andere Werte. Wird das Hauptthema an eine andere Mindmap gehängt, entfallen beide.

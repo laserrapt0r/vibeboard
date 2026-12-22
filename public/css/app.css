@@ -290,7 +290,7 @@ body.board-page { overflow: hidden; position: fixed; inset: 0; overscroll-behavi
 #stage[data-tool=frame] #world .el { cursor: crosshair; }
 #stage[data-tool=text], #stage[data-tool=text] #world .el { cursor: text; }
 #stage[data-tool=comment], #stage[data-tool=comment] #world .el { cursor: copy; }
-#stage[data-tool=eraser], #stage[data-tool=eraser] #world .el { cursor: cell; }
+#stage[data-tool=eraser], #stage[data-tool=eraser] #world .el { cursor: var(--eraser-cursor, cell); }
 #stage[data-tool=laser], #stage[data-tool=laser] #world .el { cursor: none; }
 #stage.voting #world .el-sticky, #stage.voting #world .el-shape, #stage.voting #world .el-card,
 #stage.voting #world .el-image, #stage.voting #world .el-text, #stage.voting #world .el-emoji { cursor: pointer; }

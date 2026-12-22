@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.30.0] – 2026-12-22
+
+### Hinzugefügt
+- **Radierer für Teile eines Strichs:** Der Radierer entfernt wahlweise ganze Striche (wie bisher) oder nur, was er berührt, in vier Größen. Striche unter einer deckenden Notiz, Karte oder Form bleiben beim teilweisen Radieren stehen.
+- **Mindmaps anordnen:** „Mindmap anordnen“ am gewählten Knoten ordnet die ganze Mindmap nach beiden Seiten, nach rechts oder nach unten; neue Knoten folgen dieser Richtung. Mit „Immer automatisch anordnen“ bleibt sie auch beim Anlegen, Ziehen, Löschen und Einklappen geordnet.
+- **Mit der Tastatur von Element zu Element:** Strg+Pfeiltaste wählt den Nachbarn, Alt+Bild↓ und Alt+Bild↑ gehen in Leserichtung weiter, Alt+Enter und Alt+Umschalt+Enter in einen Frame hinein und wieder hinaus, Alt+I nennt den Inhalt des Boards. Das geht auch, wenn du das Board nur ansehen darfst.
+
+### Geändert
+- Die Ansage für Bildschirmleser nennt bei einem gewählten Element auch seinen Frame.
+
 ## [4.29.0] – 2026-12-22
 
 ### Hinzugefügt

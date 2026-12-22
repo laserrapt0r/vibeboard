@@ -1,6 +1,6 @@
 {
   "name": "vibeboard",
-  "version": "4.29.0",
+  "version": "4.30.0",
   "description": "Kollaboratives Online-Whiteboard mit Echtzeit-Zusammenarbeit, Vorlagen, Benutzerverwaltung und PostgreSQL",
   "main": "server.js",
   "scripts": {
@@ -11,6 +11,7 @@
     "test:sync": "node scripts/test-sync.js",
     "test:formula": "node scripts/test-formula.js",
     "test:table": "node scripts/test-table.js",
+    "test:surface": "node scripts/test-surface.js",
     "test:text": "node scripts/test-text.js",
     "test:runs": "node scripts/test-runs.js",
     "test:robust": "node scripts/test-robust.js",
