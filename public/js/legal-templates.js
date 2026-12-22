@@ -76,6 +76,12 @@ Lädt dich jemand per E-Mail zu einem Board oder Team ein, ohne dass du ein Kont
 
 Kommentare speichern wir mit deinem Anzeigenamen und dem Zeitpunkt. Erwähnst du jemanden mit @Name, antwortet jemand in einem Kommentar-Thread, an dem du beteiligt bist, oder wird dir ein Kommentar als Aufgabe zugewiesen, legen wir eine Benachrichtigung an (Board, auslösende Person, Ausschnitt des Kommentars). Sie erscheint in der Glocke und – sofern du das nicht im Profil abgeschaltet hast – per E-Mail. Benachrichtigungen werden nach 90 Tagen gelöscht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
 
+# Board-Chat und Handzeichen
+
+[Nur aufnehmen, wenn der Board-Chat in der Administration eingeschaltet ist:] Nachrichten im Board-Chat speichern wir mit deinem Anzeigenamen, dem Zeitpunkt, erwähnten Personen, dem Bezug auf beantwortete Nachrichten und den Reaktionen anderer. Sie sind für alle Personen sichtbar, die das Board ansehen können. Außerdem speichern wir, bis zu welcher Nachricht du gelesen hast; das sehen andere nicht. Bei Erwähnungen und Antworten legen wir eine Benachrichtigung mit einem Ausschnitt der Nachricht an. Löschst du eine Nachricht, entfernen wir Text, Name, Reaktionen und Benachrichtigungen dazu; sichtbar bleibt nur, dass dort eine Nachricht stand. Alle Nachrichten werden mit dem Board endgültig gelöscht. Löschst du dein Konto, bleiben deine Nachrichten mit dem angegebenen Namen erhalten, deine Reaktionen und dein Lesestand werden gelöscht. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
+
+Hebst du die Hand, sehen das alle, die gerade auf dem Board sind, zusammen mit deinem Anzeigenamen. Das Handzeichen wird nicht gespeichert und entfällt, wenn du es zurücknimmst oder das Board verlässt.
+
 [Nur aufnehmen, wenn Jira oder Azure DevOps angebunden sind:] # Anbindung an Ticketsysteme
 
 Boards können mit [Jira/Azure DevOps] verbunden sein. Dann gleichen wir Titel, Beschreibung, Status, Termine, Priorität und Schlagwörter von Karten mit dem jeweiligen Ticket ab und zeigen die dort eingetragene zuständige Person an. Anbieter des Dienstes ist [Anbieter].
@@ -102,7 +108,7 @@ Teams bestehen aus ihren Mitgliedern (Name, Rolle im Team). Mitglied wird man nu
 
 # Gastzugang
 
-[Nur aufnehmen, wenn der Gastzugang in der Administration eingeschaltet ist:] Über einen Gastlink können Personen ohne Benutzerkonto ein einzelnes Board ansehen, kommentieren oder, falls eingeschaltet, eigene Notizen beitragen. Dabei verarbeiten wir den angegebenen Namen, die Inhalte, die der Gast erstellt (z. B. Kommentare und Notizen), die Zuordnung eigener Notizen zum Gastzugang sowie die technisch notwendigen Sitzungsdaten (Cookie, IP-Adresse, Browser-Kennung, Zeitpunkt der letzten Aktivität). Der Gastzugang und seine Sitzung werden gelöscht, sobald der Link abläuft oder gesperrt wird; die Zuordnung entfällt damit. Erstellte Kommentare und Notizen bleiben mit dem angegebenen Namen auf dem Board, bis sie gelöscht werden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b bzw. f DSGVO (Durchführung der Zusammenarbeit, zu der eingeladen wurde).
+[Nur aufnehmen, wenn der Gastzugang in der Administration eingeschaltet ist:] Über einen Gastlink können Personen ohne Benutzerkonto ein einzelnes Board ansehen, kommentieren oder, falls eingeschaltet, eigene Notizen beitragen. Dabei verarbeiten wir den angegebenen Namen, die Inhalte, die der Gast erstellt (z. B. Kommentare, Nachrichten im Board-Chat und Notizen), die Zuordnung eigener Notizen zum Gastzugang sowie die technisch notwendigen Sitzungsdaten (Cookie, IP-Adresse, Browser-Kennung, Zeitpunkt der letzten Aktivität). Der Gastzugang und seine Sitzung werden gelöscht, sobald der Link abläuft oder gesperrt wird; die Zuordnung entfällt damit. Erstellte Kommentare, Chat-Nachrichten und Notizen bleiben mit dem angegebenen Namen auf dem Board, bis sie gelöscht werden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b bzw. f DSGVO (Durchführung der Zusammenarbeit, zu der eingeladen wurde).
 
 # Anmeldesitzungen und Cookies
 
