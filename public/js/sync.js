@@ -55,11 +55,12 @@ function applyTableOp(el, op) {
 }
 
 export class Sync {
-  constructor(boardId, user, { viewOnly = false, canComment = false, notes = false } = {}) {
+  constructor(boardId, user, { viewOnly = false, canComment = false, notes = false, archived = false } = {}) {
     this.boardId = boardId;
     this.user = user;
     this.viewOnly = viewOnly;
     this.canComment = canComment;
+    this.archived = archived;
     this.notes = notes; // Gaststufe „Beiträge“: eigene Notizen trotz viewOnly, der Server prüft jede Operation
     this.clientId = uid();
     this.queue = new Map(); // je Element eine Operation: upsert (neu), patch (geänderte Felder) oder delete
@@ -340,6 +341,8 @@ export class Sync {
   }
 
   op(o) {
+    // Im Archiv nimmt der Server nichts an, auch keine Stimmen und Reaktionen
+    if (this.archived) return void (['vote', 'estimate', 'pollVote', 'romanVote', 'react'].includes(o.op) && this.emit('blocked', 'archived'));
     // Abstimmen und Schätzen dürfen auch Betrachter, Kommentieren ab der Rolle „Kommentieren“
     // „Moderation beenden“ gibt es gerade für die, die eine verwaiste Sperre aussperrt; der Server prüft das Recht
     // Eine Bearbeitungssperre hält keine laufende Präsentation an; auch hier prüft der Server

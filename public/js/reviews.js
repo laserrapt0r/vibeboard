@@ -142,8 +142,8 @@ function renderPanel(side, close) {
         p.comment ? h('div', { class: 'small' }, p.comment) : null))),
       pastRounds(r),
       h('div', { class: 'row wrap' },
-        mine && !app.guest ? h('button', { class: 'btn small primary', onclick: () => decide(r, 'approved') }, T('Genehmigen')) : null,
-        mine && !app.guest ? h('button', { class: 'btn small', onclick: () => decide(r, 'rejected') }, T('Ablehnen')) : null,
+        mine && !app.guest && !app.archived ? h('button', { class: 'btn small primary', onclick: () => decide(r, 'approved') }, T('Genehmigen')) : null,
+        mine && !app.guest && !app.archived ? h('button', { class: 'btn small', onclick: () => decide(r, 'rejected') }, T('Ablehnen')) : null,
         manage && !app.viewOnly && r.status !== 'open' ? h('button', { class: 'btn small', onclick: () => restart(r) }, T('Erneut vorlegen')) : null,
         manage && !app.viewOnly ? h('button', { class: 'btn small danger', onclick: async () => {
           if (await confirmDialog(T('Prüfung entfernen'), T('Die Prüfung mit allen Entscheidungen wird gelöscht.'), T('Entfernen'), true)) send(() => api(`${base()}/${r.id}`, { method: 'DELETE' }));

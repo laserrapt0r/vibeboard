@@ -374,6 +374,8 @@ const mayChangeSession = () => !app.viewOnly || (toast(T('Das Bearbeiten ist ger
 // Hinweis, der einen Neuaufbau überlebt. Bei offener Eingabe bleibt der Text kopierbar, statt verloren zu gehen.
 const NOTE_KEY = 'vibeboard.note';
 
+const archiveNote = (archived) => (archived ? T('Das Board wurde archiviert. Du kannst es weiter ansehen, aber nicht mehr ändern.') : T('Das Board wurde aus dem Archiv zurückgeholt.'));
+
 function noteForNextLoad(text) {
   try {
     sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: app.editing?.dirty ? document.querySelector('#editor')?.value || '' : '' }));
@@ -1058,7 +1060,11 @@ export function initCollab() {
   let first = true;
   s.on('hello', (msg) => {
     // Rechte haben sich geändert (z. B. Rolle angepasst) – Oberfläche neu aufbauen
-    if (msg.role && msg.role !== app.role) {
+    if (msg.role && !!msg.archived !== app.archived) {
+      noteForNextLoad(archiveNote(msg.archived));
+      return location.reload();
+    }
+    if (msg.role && msg.role !== app.realRole) {
       noteForNextLoad(T('Deine Rolle auf diesem Board wurde geändert.'));
       return location.reload();
     }
@@ -1311,6 +1317,7 @@ export function initCollab() {
     if (msg.reason === 'disabled') location.href = app.guest ? '/g/beendet' : '/login';
     else {
       if (msg.reason === 'restored') noteForNextLoad(T('Das Board wurde auf einen früheren Stand zurückgesetzt. Der vorige Stand liegt im Versionsverlauf.'));
+      if (['archived', 'unarchived'].includes(msg.reason)) noteForNextLoad(archiveNote(msg.reason === 'archived'));
       location.reload();
       // Wer die Rückfrage des Browsers mit „Bleiben“ beantwortet, soll nicht in einem toten Tab sitzen
       setTimeout(() => s.connect(), 1500);
@@ -1324,6 +1331,9 @@ export function initCollab() {
   });
   s.on('error', (err) => toast(err, 5000));
   s.on('blocked', (why) => app.emit('blocked', why));
+  s.on('boardTags', (msg) => {
+    app.boardMeta.tags = msg.tags;
+  });
   s.on('recordings', () => app.emit('recordingsChanged'));
   s.on('reviews', () => app.emit('reviewsChanged'));
   // Benachrichtigung in Echtzeit (z. B. @Erwähnung): Glocke aktualisieren, Hinweis mit Sprung zum Kommentar

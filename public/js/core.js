@@ -16,6 +16,7 @@ const boardId = location.pathname.split('/').filter(Boolean).pop();
 export const app = {
   boardId,
   viewOnly: false,   // wird nach dem Laden aus der Rolle gesetzt (auch während einer Bearbeitungssperre der Moderation)
+  archived: false,   // im Archiv: für alle schreibgeschützt, role ist dann „viewer“, realRole die eigentliche Rolle
   canComment: false, // Rolle „Kommentieren“ oder höher
   contributor: false, // Gaststufe „Beiträge“: bleibt viewOnly, darf aber eigene Notizen
   notesOpen: false,  // contributor und gerade keine Bearbeitungssperre
@@ -5296,7 +5297,7 @@ stage.addEventListener('drop', (e) => {
 /* ================================================================== */
 
 export function initCore() {
-  app.sync = new Sync(boardId, app.user, { viewOnly: app.viewOnly, canComment: app.canComment, notes: app.notesOpen });
+  app.sync = new Sync(boardId, app.user, { viewOnly: app.viewOnly, canComment: app.canComment, notes: app.notesOpen, archived: app.archived });
   const saved = loadPref('view.' + boardId, null);
   if (saved) app.view = saved;
   stage.dataset.tool = app.tool;

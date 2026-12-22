@@ -16,7 +16,7 @@ const myId = () => String(app.user.id);
 
 export function isFacilitator() {
   const m = mod();
-  return app.role === 'owner' || !!(m && (m.facilitators || []).includes(myId()));
+  return app.realRole === 'owner' || !!(m && (m.facilitators || []).includes(myId()));
 }
 
 // Darf ich steuern, was startedBy begonnen hat? Wie leads() auf dem Server: Ist niemand mit Steuerrecht mehr da,
@@ -135,6 +135,7 @@ const REASONS = {
   retroLead: T('Die Retro steuert, wer sie gestartet hat.'),
   voting: T('Die Abstimmung beendet, wer sie gestartet hat.'),
   presenting: T('Gerade präsentiert schon jemand für alle.'),
+  archived: T('Dieses Board ist archiviert und schreibgeschützt.'),
   contributor: T('Als Gast kannst du nur eigene Notizen ändern.'),
   noteLimit: T('Du hast die höchste Zahl an Notizen auf diesem Board erreicht. Lösche eine eigene Notiz, um eine neue anzulegen.'),
   noteSize: T('Diese Notiz ist zu groß oder liegt zu weit außerhalb.'),
