@@ -129,6 +129,11 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Cabecera ordenada:** menú del tablero junto al nombre (exportar, importar, historial, actividad, lista de elementos, guardar como plantilla, duplicar, mover, eliminar), «Moderar», botones con texto «Compartir» y «Presentar»; lo que no cabe pasa a «Más»
 - **Barra contextual compacta:** color, texto, enlace, comentario, bloquear, más, eliminar; el menú «Más» y el clic derecho tienen la misma estructura
 - **Barra de herramientas por frecuencia de uso** con descripciones propias (nombre y atajo, también con teclado); tecla B para tabla, D para código; las muestras de color indican el nombre del color
+- **Girar:** Notas, formas, textos, imágenes, pegatinas y trazos se giran libremente con el tirador de giro (Mayús: pasos de 15°), el menú contextual (90°, restablecer) o introduciendo un ángulo. Los conectores se acoplan al contorno girado; PNG, SVG, PDF y PowerPoint conservan el giro, y las importaciones de PowerPoint y draw.io lo leen.
+- **Mapas mentales plegables:** Las ramas se pliegan con el botón junto al nodo, Ctrl+. o el menú contextual; un número indica los nodos ocultos. Las ramas plegadas no se exportan y la búsqueda las despliega al encontrar resultados.
+- **Buscar y reemplazar:** La búsqueda (Ctrl+F) distingue mayúsculas, palabras completas y tipo de elemento, y reemplaza uno o todos los resultados en un solo paso de deshacer. Solo cambia lo que se puede editar; las celdas con fórmulas no se tocan y lo que otros escriben a la vez se conserva.
+- **Listas en el texto:** «- », «* » y «1. » inician listas con viñetas o numeradas en notas, textos y formas; Intro continúa, Tab/Mayús+Tab cambia el nivel (hasta 3) y las líneas siguientes tienen sangría francesa, también al exportar.
+- **Accesibilidad:** Los atajos de una sola tecla se pueden desactivar (WCAG 2.1.4); imágenes y archivos tienen texto alternativo para lectores de pantalla, la lista de elementos, la búsqueda y la exportación SVG/PowerPoint.
 
 ### Colaboración en tiempo real
 - Los cambios aparecen al instante para todos los participantes
@@ -266,6 +271,8 @@ Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
 - **Aplicación instalable (PWA):** se puede usar en su propia ventana desde el navegador con «Instalar app» (menú de la cuenta)
 - «Mis tareas» de todos los tableros (tarjetas y comentarios asignados)
 - Campana con notificaciones
+- Transferir la propiedad de un tablero a un miembro o a una persona de tus equipos; la persona anterior sigue como editora.
+- Solicitar acceso: quien abre con sesión iniciada un tablero sin permiso puede pedir acceso al propietario (con el rol deseado y un mensaje); quienes solo ven o comentan pueden pedir más permisos. El propietario acepta o rechaza en el diálogo de compartir. Se puede desactivar en la administración.
 
 ---
 

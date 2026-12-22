@@ -99,6 +99,13 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       }).catch(() => {});
     }
 
+    // Offene Zugriffsanfragen (nur Besitzer); Platz vorab reservieren, damit die Reihenfolge stabil bleibt
+    if (owner) {
+      const requestBox = h('div');
+      body.append(requestBox);
+      await requestSection(requestBox, boardId, render);
+    }
+
     // Mitglieder
     const row = (u, roleLabel, controls) => h('div', { class: 'member' },
       h('span', { class: 'avatar sm', style: { background: u.color } }, initials(u.displayName)),
@@ -157,6 +164,12 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     if (owner) {
       await teamSection(body, boardId);
       await guestSection(body, boardId);
+      ownerSection(body, boardId, info, me, m);
+    } else if (['viewer', 'commenter'].includes(info.myRole)) {
+      // Wer nur ansehen oder kommentieren darf, bittet hier um mehr Rechte
+      const box = h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Mehr Rechte anfragen')));
+      body.append(box);
+      box.append(await accessRequestForm(boardId, { current: info.myRole }));
     }
 
     // Hinweis auf Netzwerkadressen, falls lokal geöffnet
@@ -268,4 +281,133 @@ async function guestSection(body, boardId) {
       }
     } }, T('Gastlink erstellen'))),
     result, list));
+}
+
+const REQUEST_ROLES = [['viewer', T('ansehen')], ['commenter', T('kommentieren')], ['editor', T('bearbeiten')]];
+const RANK = { viewer: 1, commenter: 2, editor: 3 };
+
+// Offene Zugriffsanfragen: annehmen (Rolle wählbar) oder ablehnen
+async function requestSection(box, boardId, rerender) {
+  let requests;
+  try {
+    ({ requests } = await api(`/api/boards/${boardId}/access-requests`));
+  } catch {
+    return;
+  }
+  if (!requests.length) return;
+  const list = h('div', { class: 'members' });
+  for (const q of requests) {
+    const role = h('select', { 'aria-label': T`Rolle für ${q.user.displayName}` }, ROLE_OPTIONS.map(([v]) => h('option', { value: v, selected: v === q.role }, ROLE_TEXT[v])));
+    const decide = async (action) => {
+      try {
+        await api(`/api/boards/${boardId}/access-requests/${q.id}`, { method: 'POST', body: { action, role: role.value } });
+        toast(action === 'grant' ? T('Anfrage angenommen') : T('Anfrage abgelehnt'));
+      } catch (ex) {
+        toast(ex.message);
+      }
+      rerender();
+    };
+    list.append(h('div', { class: 'member access-request' },
+      h('span', { class: 'avatar sm', style: { background: q.user.color } }, initials(q.user.displayName)),
+      h('div', { class: 'member-name' }, h('b', {}, q.user.displayName),
+        q.user.email ? h('span', { class: 'muted small' }, q.user.email) : null,
+        h('span', { class: 'muted small' }, T`möchte: ${ROLE_TEXT[q.role] || q.role} · ${relTime(q.createdAt)}`),
+        q.message ? h('span', { class: 'access-request-message' }, `„${q.message}“`) : null),
+      h('div', { class: 'row' }, role,
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => decide('grant') }, T('Annehmen')),
+        h('button', { type: 'button', class: 'btn small', onclick: () => decide('deny') }, T('Ablehnen')))));
+  }
+  box.append(h('div', { class: 'share-block' }, h('div', { class: 'label' }, requests.length === 1 ? T('1 offene Zugriffsanfrage') : T`${requests.length} offene Zugriffsanfragen`), list));
+}
+
+// Besitz übertragen: an ein Mitglied oder an jemanden aus einem gemeinsamen Team. Der bisherige Besitzer bleibt mit „Bearbeiten“.
+function ownerSection(body, boardId, info, me, dialog) {
+  const select = h('select', { 'aria-label': T('Neuer Besitzer') }, h('option', { value: '' }, T('– Person wählen –')));
+  const members = info.members.filter((u) => !me || u.id !== me.id);
+  if (members.length) select.append(h('optgroup', { label: T('Mitglieder') }, members.map((u) => h('option', { value: u.id }, u.email ? `${u.displayName} (${u.email})` : u.displayName))));
+  const button = h('button', { type: 'button', class: 'btn', disabled: true }, T('Übertragen …'));
+  select.onchange = () => (button.disabled = !select.value);
+  button.onclick = async () => {
+    const name = select.selectedOptions[0]?.textContent || '';
+    if (!select.value || !(await confirmDialog(T('Besitz übertragen'), T`${name} wird Besitzer dieses Boards und verwaltet danach Freigaben, Team und Gastlinks. Du bleibst mit der Rolle „Bearbeiten“ Mitglied und kannst das nicht selbst rückgängig machen.`, T('Übertragen'), true))) return;
+    try {
+      await api(`/api/boards/${boardId}/owner`, { method: 'POST', body: { userId: select.value } });
+      toast(T('Besitz übertragen'));
+      dialog.close();
+    } catch (ex) {
+      toast(ex.message, 5000);
+    }
+  };
+  body.append(h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Besitz übertragen')),
+    h('p', { class: 'muted small' }, T('Zur Wahl stehen Mitglieder des Boards und Personen aus deinen Teams.')),
+    h('div', { class: 'row' }, select, button)));
+  // Personen aus gemeinsamen Teams, die noch nicht Mitglied sind
+  api(`/api/boards/${boardId}/share-candidates`, { quiet: true }).then(({ candidates }) => {
+    if (candidates.length) select.append(h('optgroup', { label: T('Aus deinen Teams') }, candidates.map((c) => h('option', { value: c.id }, `${c.displayName} (${c.teams.join(', ')})`))));
+  }).catch(() => {});
+}
+
+// Zugriff bzw. mehr Rechte anfragen: auf der Seite „Kein Zugriff“ und im Board für Ansehen/Kommentieren.
+// current: eigene Rolle (null ohne Zugriff). Liefert das Formular oder einen Hinweis.
+export async function accessRequestForm(boardId, { current = null } = {}) {
+  const box = h('div', { class: 'access-request-form' });
+  let state;
+  try {
+    state = await api(`/api/boards/${boardId}/access-request`, { quiet: true });
+  } catch {
+    return box;
+  }
+  const show = () => {
+    box.innerHTML = '';
+    if (!state.enabled) {
+      box.append(h('p', { class: 'muted small' }, T('Zugriffsanfragen sind in dieser Installation abgeschaltet. Bitte die Besitzerin oder den Besitzer direkt.')));
+      return;
+    }
+    if (state.pending) {
+      box.append(h('p', { role: 'status' }, T`Deine Anfrage (${ROLE_TEXT[state.pending.role] || state.pending.role}) ist gestellt · ${relTime(state.pending.createdAt)}. Du wirst benachrichtigt, sobald sie entschieden ist.`),
+        h('button', { type: 'button', class: 'btn small', onclick: async () => {
+          try {
+            await api(`/api/boards/${boardId}/access-request`, { method: 'DELETE' });
+            state.pending = null;
+            show();
+          } catch (ex) {
+            toast(ex.message);
+          }
+        } }, T('Anfrage zurückziehen')));
+      return;
+    }
+    const options = REQUEST_ROLES.filter(([v]) => !current || RANK[v] > (RANK[current] || 0));
+    if (!options.length) return;
+    // Ohne Zugriff zunächst Ansehen, mit Zugriff gleich die höchste Stufe
+    const preset = current ? options[options.length - 1][0] : 'viewer';
+    const role = h('select', {}, options.map(([v, l]) => h('option', { value: v, selected: v === preset }, l)));
+    const message = h('textarea', { rows: 3, maxlength: 500, placeholder: T('Nachricht an den Besitzer (optional)') });
+    const status = h('p', { class: 'muted small', role: 'status' });
+    const send = h('button', { type: 'submit', class: 'btn primary' }, current ? T('Mehr Rechte anfragen') : T('Zugriff anfragen'));
+    box.append(h('form', { class: 'form', onsubmit: async (e) => {
+      e.preventDefault();
+      send.disabled = true;
+      try {
+        await api(`/api/boards/${boardId}/access-request`, { method: 'POST', body: { role: role.value, message: message.value } });
+        state.pending = { role: role.value, createdAt: Date.now() };
+        show();
+        toast(T('Anfrage verschickt'));
+      } catch (ex) {
+        status.textContent = ex.message;
+        send.disabled = false;
+      }
+    } },
+    h('label', {}, T('Gewünschtes Recht'), role),
+    h('label', {}, T('Nachricht'), message),
+    h('p', { class: 'muted small' }, T('Der Besitzer sieht mit der Anfrage deinen Namen und deine E-Mail-Adresse.')),
+    status,
+    h('div', { class: 'form-actions start' }, send)));
+  };
+  show();
+  return box;
+}
+
+// Im Board: Dialog „Mehr Rechte anfragen“
+export async function openAccessRequestDialog(boardId, current) {
+  modal(T('Mehr Rechte anfragen'), await accessRequestForm(boardId, { current }));
 }

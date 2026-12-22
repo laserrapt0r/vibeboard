@@ -1,6 +1,6 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
 import { T, LOCALE, DEC } from './i18n.js';
-import { esc, FONT, wrap, fitText, measure, contrastText, initials, unionRect, fontPx } from './util.js';
+import { esc, FONT, wrap, fitText, measure, contrastText, initials, unionRect, fontPx, MAX_ALT } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
 import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
@@ -60,23 +60,24 @@ export function defsMarkup() {
 
 /* ---------------- Text ---------------- */
 
+// Notizen, Texte und Formen: Listenpunkte erhalten einen hängenden Einzug (siehe wrap in util.js)
 export function textLayout(el, box) {
   const bold = !!el.bold;
   const italic = !!el.italic;
   if (el.fontSize === 'auto' || el.fontSize == null) {
-    const r = fitText(el.text || '', box.w, box.h, bold, LH);
+    const r = fitText(el.text || '', box.w, box.h, bold, LH, true);
     return { size: r.size, lines: r.lines, bold, italic };
   }
   const size = fontPx(el.fontSize);
-  const lines = wrap(el.text || '', box.w, size, bold, italic);
+  const lines = wrap(el.text || '', box.w, size, bold, italic, true);
   // Notizen und Formen wachsen nicht mit: Mehrzeiliger Text wird so wenig wie nötig kleiner, statt aus der Form zu laufen.
   // Eine einzelne Zeile bleibt: Flache Formen sind oft knapp so hoch wie ihre Schrift.
   if ((el.type === 'sticky' || el.type === 'shape') && lines.length > 1 && lines.length * size * LH > box.h) {
     for (let s = size - 1; s >= 6; s -= Math.max(1, Math.round(s * 0.06))) {
-      const next = wrap(el.text || '', box.w, s, bold, italic);
+      const next = wrap(el.text || '', box.w, s, bold, italic, true);
       if (next.length * s * LH <= box.h || s <= 6) return { size: s, lines: next, bold, italic };
     }
-    return { size: 6, lines: wrap(el.text || '', box.w, 6, bold, italic), bold, italic };
+    return { size: 6, lines: wrap(el.text || '', box.w, 6, bold, italic, true), bold, italic };
   }
   return { size, lines, bold, italic };
 }
@@ -89,9 +90,11 @@ export function textSvg(box, layout, { color = '#1a1a1a', align = 'center', vali
   const anchor = align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle';
   const tx = align === 'left' ? box.x : align === 'right' ? box.x + box.w : box.x + box.w / 2;
   const base = size * ((LH - 1) / 2 + 0.8);
+  // Hängender Einzug von Listen nur bei linksbündigem Text: Mittig gesetzte Zeilen stehen ohnehin jede für sich
+  const indents = align === 'left' && Array.isArray(lines.indents) ? lines.indents : null;
   let spans = '';
   lines.forEach((l, i) => {
-    if (l) spans += `<tspan x="${r1(tx)}" y="${r1(ty + i * size * LH + base)}">${esc(l)}</tspan>`;
+    if (l) spans += `<tspan x="${r1(tx + (indents?.[i] || 0))}" y="${r1(ty + i * size * LH + base)}">${esc(l)}</tspan>`;
   });
   const deco = [underline && 'underline', strike && 'line-through'].filter(Boolean).join(' ');
   return `<text class="${cls}" font-family="${esc(FONT)}" font-size="${size}" fill="${color}" text-anchor="${anchor}"${bold ? T(' font-weight="bold"') : ''}${italic ? T(' font-style="italic"') : ''}${deco ? T` text-decoration="${deco}"` : ''} xml:space="preserve">${spans}</text>`;
@@ -156,6 +159,8 @@ export const labelOutside = (k) => labelBelow(k) || ICON_SHAPES.has(k) || k === 
 const iconSize = (w, h) => Math.min(w, h * ICON_F);
 // Text steht um 90° gedreht (Kopfstreifen von Pool und Lane)
 export const textRotated = (k) => CATALOG_VERTICAL.has(k);
+// Formen mit Abschnitten (UML-Klasse u. a.): Jede Zeile hat dort eine eigene Bedeutung, Listen gibt es nicht
+export const sectionedText = (k) => k === 'umlclass' || CATALOG_COLUMNS.has(k);
 
 // full = Symbol füllt die ganze Fläche (Vorschau in der Formenauswahl)
 function iconBox(x, y, w, h, full) {
@@ -625,6 +630,95 @@ const fin = (v) => {
 };
 const SHAPE_KEYS = new Set(SHAPES.map(([k]) => k));
 
+/* ---------------- Drehung ---------------- */
+
+// Frei drehbar sind Elemente ohne eigene Bedienung im Inneren. Frames tragen Inhalt und sind Folien, Verbinder folgen ihren
+// Enden, Tabellen, Code, Karten, Dateien und Diagramme haben Zellen, Felder oder Bedienelemente, die achsparallel bleiben.
+export const ROTATABLE = new Set(['sticky', 'shape', 'text', 'image', 'emoji', 'pen']);
+
+/** Winkel in Grad auf −180 … 180 bringen (0,01° genau); null bei ungültigen Werten. Gleiche Regel in lib/sanitize.js. */
+export function normAngle(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  const r = Math.round((((n % 360) + 540) % 360 - 180) * 100) / 100;
+  return r === -180 ? 180 : r || 0;
+}
+
+/** Drehung eines Elements in Grad (0, wenn es nicht drehbar ist) */
+export const rotOf = (el) => (el && ROTATABLE.has(el.type) && Number(el.rotation) ? normAngle(el.rotation) || 0 : 0);
+
+/** Punkt p um die Mitte c um deg Grad drehen (im Uhrzeigersinn, wie SVG) */
+export function rotatePoint(p, c, deg) {
+  if (!deg) return { x: p.x, y: p.y };
+  const a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const dx = p.x - c.x, dy = p.y - c.y;
+  return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos };
+}
+
+export const centerOfBox = (b) => ({ x: fin(b.x) + fin(b.w) / 2, y: fin(b.y) + fin(b.h) / 2 });
+
+/** Weltpunkt in die ungedrehte Lage des Elements umrechnen (für Treffer, Griffe, Andockpunkte) */
+export function toLocal(el, p) {
+  const r = rotOf(el);
+  return r ? rotatePoint(p, centerOfBox(el), -r) : { x: p.x, y: p.y };
+}
+
+/** Liegt der Weltpunkt im (gedrehten) Element? pad: Rand in Weltpunkten */
+export function containsPoint(el, p, pad = 0) {
+  const q = toLocal(el, p);
+  return q.x >= fin(el.x) - pad && q.x <= fin(el.x) + fin(el.w) + pad && q.y >= fin(el.y) - pad && q.y <= fin(el.y) + fin(el.h) + pad;
+}
+
+// Achsparallele Hülle eines um seine Mitte gedrehten Rechtecks
+function rotatedBox(b, deg) {
+  const a = (deg * Math.PI) / 180, cos = Math.abs(Math.cos(a)), sin = Math.abs(Math.sin(a));
+  const w = b.w * cos + b.h * sin, h = b.w * sin + b.h * cos;
+  const c = centerOfBox(b);
+  return { x: c.x - w / 2, y: c.y - h / 2, w, h };
+}
+
+/* ---------------- Mindmap: eingeklappte Äste ---------------- */
+
+/**
+ * Was eingeklappte Mindmap-Knoten verbergen. Knoten hängen über Verbinder mit „mind“ aneinander (von Eltern zu Kind).
+ * hidden: verborgene Knoten, alle Verbinder an ihnen und an ihnen verankerte Kommentare.
+ * kids: Kinder je Knoten, count: Zahl aller Unterknoten eines eingeklappten Knotens.
+ */
+export function mindFold(elements) {
+  const byId = new Map();
+  for (const el of elements) byId.set(el.id, el);
+  const kids = new Map();
+  let anyCollapsed = false;
+  for (const el of byId.values()) {
+    if (el.collapsed === true) anyCollapsed = true;
+    if (el.type !== 'connector' || !el.mind || !el.from?.id || !el.to?.id || el.from.id === el.to.id) continue;
+    if (!byId.has(el.from.id) || !byId.has(el.to.id)) continue;
+    if (!kids.has(el.from.id)) kids.set(el.from.id, []);
+    kids.get(el.from.id).push(el.to.id);
+  }
+  const hidden = new Set(), count = new Map();
+  if (!anyCollapsed) return { hidden, kids, count };
+  for (const el of byId.values()) {
+    if (el.collapsed !== true || !kids.has(el.id)) continue;
+    const seen = new Set([el.id]);
+    const stack = [...kids.get(el.id)];
+    while (stack.length) {
+      const id = stack.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      hidden.add(id);
+      stack.push(...(kids.get(id) || []));
+    }
+    count.set(el.id, seen.size - 1);
+  }
+  if (!hidden.size) return { hidden, kids, count };
+  for (const el of byId.values()) {
+    if (el.type === 'connector' && ((el.from?.id && hidden.has(el.from.id)) || (el.to?.id && hidden.has(el.to.id)))) hidden.add(el.id);
+    else if (el.type === 'comment' && el.anchor?.id && hidden.has(el.anchor.id)) hidden.add(el.id);
+  }
+  return { hidden, kids, count };
+}
+
 export function safeEl(el) {
   const o = { ...el };
   for (const k of ['x', 'y', 'w', 'h', 'strokeWidth', 'rows', 'cols', 'opacity']) if (k in o) o[k] = fin(o[k]);
@@ -635,8 +729,16 @@ export function safeEl(el) {
     else delete o[k];
   }
   if (o.type === 'shape' && !SHAPE_KEYS.has(o.shape) && !isIconKey(o.shape)) o.shape = 'rect';
+  if ('rotation' in o) {
+    const r = normAngle(o.rotation);
+    if (r === null) delete o.rotation;
+    else o.rotation = r;
+  }
+  if ('collapsed' in o && o.collapsed !== true) delete o.collapsed;
   if (o.type === 'pen') o.points = Array.isArray(o.points) ? o.points.map((p) => (p && p.length > 2 ? [fin(p[0]), fin(p[1]), fin(p[2])] : [fin(p && p[0]), fin(p && p[1])])) : [];
   if ('lanes' in o) o.lanes = o.type === 'frame' && Array.isArray(o.lanes) ? o.lanes.slice(0, 12).map((l) => ({ title: String((l && l.title) ?? '') })) : undefined;
+  // Bildbeschreibung: nur Text, landet in <title> und aria-label
+  if ('alt' in o) o.alt = (o.type === 'image' || o.type === 'file') && typeof o.alt === 'string' ? o.alt.slice(0, MAX_ALT) : '';
   if (o.type === 'image' && o.crop) o.crop = { x: fin(o.crop.x), y: fin(o.crop.y), w: fin(o.crop.w) || 1, h: fin(o.crop.h) || 1 };
   if (o.type === 'connector') {
     const anchor = (e) => (Number.isFinite(Number(e.ax)) && Number.isFinite(Number(e.ay)) ? { ax: Math.max(-1, Math.min(1, Number(e.ax))), ay: Math.max(-1, Math.min(1, Number(e.ay))) } : {});
@@ -671,7 +773,9 @@ export function elBounds(el, get) {
     return g ? g.bbox : { x: 0, y: 0, w: 0, h: 0 };
   }
   if (el.type === 'comment') return { x: fin(el.x), y: fin(el.y) - 30, w: 30, h: 30 };
-  return { x: fin(el.x), y: fin(el.y), w: fin(el.w), h: fin(el.h) };
+  const b = { x: fin(el.x), y: fin(el.y), w: fin(el.w), h: fin(el.h) };
+  const r = rotOf(el);
+  return r ? rotatedBox(b, r) : b;
 }
 
 // Verbindungen, deren Ziel nicht (mehr) existiert, haben keine Geometrie
@@ -764,7 +868,7 @@ export function anchorSide(ax, ay) {
 function endTarget(end, get) {
   if (end && end.id) {
     const t = get(end.id);
-    if (t && t.type !== 'connector') return { x: fin(t.x), y: fin(t.y), w: fin(t.w), h: fin(t.h), shape: t.type === 'shape' ? t.shape : t.type === 'sticky' ? 'rect' : t.type };
+    if (t && t.type !== 'connector') return { x: fin(t.x), y: fin(t.y), w: fin(t.w), h: fin(t.h), shape: t.type === 'shape' ? t.shape : t.type === 'sticky' ? 'rect' : t.type, rot: rotOf(t) };
   }
   return null;
 }
@@ -772,7 +876,21 @@ function endTarget(end, get) {
 const hasAnchor = (end) => end && Number.isFinite(end.ax) && Number.isFinite(end.ay);
 
 // Lage eines angedockten Endes: fester Punkt auf dem Umriss, feste Seitenmitte oder automatisch (zur Gegenseite)
+// Seite, in deren Richtung ein Vektor zeigt
+const vecSide = (dx, dy) => (Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'bottom' : 'top');
+
+// Gedrehte Elemente: in der ungedrehten Lage rechnen, dann Punkt und Austrittsrichtung mitdrehen
 function attach(end, t, toward) {
+  if (t.rot) {
+    const c = centerOfBox(t);
+    const a = attachFlat(end, t, rotatePoint(toward, c, -t.rot));
+    const v = rotatePoint({ x: SIDE_VEC[a.s][0], y: SIDE_VEC[a.s][1] }, { x: 0, y: 0 }, t.rot);
+    return { p: rotatePoint(a.p, c, t.rot), s: vecSide(v.x, v.y), fixed: a.fixed };
+  }
+  return attachFlat(end, t, toward);
+}
+
+function attachFlat(end, t, toward) {
   if (hasAnchor(end)) return { p: outlinePoint(t, end.ax, end.ay), s: anchorSide(end.ax, end.ay), fixed: true };
   if (SIDE_VEC[end.side]) return { p: sideAnchor(t, end.side), s: end.side, fixed: true };
   const s = autoSide(t, toward);
@@ -1284,6 +1402,18 @@ function linkBadge(el) {
 
 export function renderElement(el, env = {}) {
   el = safeEl(el);
+  return rotated(el, renderPlain(el, env));
+}
+
+/** Markup um die Mitte des Elements drehen (Board, Vorschau und Export gleichermaßen) */
+export function rotated(el, markup) {
+  const r = rotOf(el);
+  if (!r || !markup) return markup;
+  const c = centerOfBox(el);
+  return `<g transform="rotate(${r} ${r1(c.x)} ${r1(c.y)})">${markup}</g>`;
+}
+
+function renderPlain(el, env) {
   // Privater Modus: fremde private Elemente kommen ohne Inhalt vom Server (hidden); eigene werden in
   // Vorschaubildern und Exporten ebenfalls verdeckt
   if (el.hidden || (el.priv && env.redactPrivate)) return hiddenMarkup(el);
@@ -1403,7 +1533,7 @@ function renderBody(el, env) {
       const fillAttr = fill === 'transparent' ? 'rgba(255,255,255,0.001)' : fill;
       const color = shapeTextColor(el, env);
       const outline = T`fill="${fillAttr}" stroke="${stroke}" stroke-width="${sw}"${dash ? T` stroke-dasharray="${dash}"` : ''} stroke-linejoin="round"/>`;
-      if (kind === 'umlclass' || CATALOG_COLUMNS.has(kind)) return umlClassSvg(el, x, y, w, h, outline, stroke, sw, color);
+      if (sectionedText(kind)) return umlClassSvg(el, x, y, w, h, outline, stroke, sw, color);
       const geo = shapeGeom(kind, x, y, w, h);
       const deco = shapeDecor(kind, x, y, w, h, { fill: fillAttr, stroke, sw, dash, ink: inked(env, el, el.stroke || '#1a1a1a') });
       // Symbole mit Beschriftung darunter: auch neben dem Symbol und auf dem Text anklickbar
@@ -1473,7 +1603,7 @@ function renderBody(el, env) {
     case 'file': {
       const [label, color] = fileKind(el.name);
       const head = 44;
-      let out = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#ffffff" stroke="#dee2e6" filter="url(#shadow-sm)"/>`;
+      let out = `${el.alt ? `<title>${esc(el.alt)}</title>` : ''}<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#ffffff" stroke="#dee2e6" filter="url(#shadow-sm)"/>`;
       // Vorschau (erste Seite) – nur im Board, nicht in Exporten (dort lädt der Browser keine Adressen nach)
       const pv = el.preview && el.fileId && env.boardId && !env.noExternal;
       if (pv) {
@@ -1491,12 +1621,15 @@ function renderBody(el, env) {
       return out;
     }
     case 'image': {
-      if (!el.src) return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#eee" stroke="#ccc"/>`;
+      // Bildbeschreibung: <title> als erstes Kind benennt die Gruppe (Tooltip, Bildschirmleser, SVG-Export), aria-label das Bild selbst
+      const title = el.alt ? `<title>${esc(el.alt)}</title>` : '';
+      const named = el.alt ? ` role="img" aria-label="${esc(el.alt)}"` : '';
+      if (!el.src) return `${title}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#eee" stroke="#ccc"/>`;
       if (el.crop) {
         const c = el.crop;
-        return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"><image href="${esc(el.src)}" x="0" y="0" width="1" height="1" preserveAspectRatio="none"/></svg>`;
+        return `${title}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"><image href="${esc(el.src)}" x="0" y="0" width="1" height="1" preserveAspectRatio="none"${named}/></svg>`;
       }
-      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><image href="${esc(el.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>`;
+      return `${title}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><image href="${esc(el.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"${named}/>`;
     }
     case 'emoji': {
       return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent" class="hit"/><text x="${x + w / 2}" y="${y + h * 0.86}" font-size="${h * 0.9}" text-anchor="middle">${esc(el.char || '⭐')}</text>`;
@@ -1660,7 +1793,9 @@ export function cardTags(el) {
 export function renderSvgDocument(elements, { padding = 40, background = '#ffffff', width, height, bounds, redactPrivate = false, seesConcealed = true } = {}) {
   const map = new Map(elements.map((e) => [e.id, e]));
   const get = (id) => map.get(id);
-  const list = sortForRender(elements.filter((e) => e.type !== 'comment' && !isOrphan(e, get)));
+  // Eingeklappte Mindmap-Äste fehlen wie auf dem Board
+  const folded = mindFold(elements).hidden;
+  const list = sortForRender(elements.filter((e) => e.type !== 'comment' && !folded.has(e.id) && !isOrphan(e, get)));
   const b = (bounds && { x: fin(bounds.x), y: fin(bounds.y), w: fin(bounds.w), h: fin(bounds.h) }) ||
     unionRect(list.map((e) => elBounds(e, get))) || { x: 0, y: 0, w: 100, h: 100 };
   padding = fin(padding);

@@ -2,14 +2,15 @@
 import { T, LOCALE, guestName } from './i18n.js';
 import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName,
-  initials, relTime, rectsIntersect, throttle, uid, api, contrastText, readableOn } from './util.js';
-import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle } from './render.js';
+  initials, relTime, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
+import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
+  ROTATABLE, rotOf, centerOfBox } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
 import './tooltip.js';
 import { openFolderDialog } from './board-folder.js';
-import { openShareDialog } from './share.js';
+import { openShareDialog, openAccessRequestDialog } from './share.js';
 import { accountMenuItems } from './account.js';
 import { legalLinks } from './footer.js';
 import { openHelp } from './help.js';
@@ -27,9 +28,10 @@ import { holdContextMenu, dropGesture,
   arrangeGrid, clusterByColor, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
   saveSettings, toWorld, scheduleRender, autoHeight, animateView, lastPointer, frameChildren,
   matchSize, packSel, snapSelToGrid, copySize, pasteSize, hasCopiedSize, setGeometry, gridSize,
-  tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
+  tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, stepText, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded,
 } from './core.js';
 import { download, safeName, svgString, pngDataUrl, printFrames, pdfFile } from './exporter.js';
 
@@ -554,12 +556,16 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
   if (free && only === 'connector' && one) typed.push(connectorItem(one));
   if (free && only === 'image' && one) typed.push({ label: T('Bild herunterladen'), icon: 'download', onClick: () => download(one.name || T('bild') + '.png', one.src) });
+  if (free && one && (only === 'image' || only === 'file')) typed.push({ label: one.alt ? T('Bildbeschreibung ändern …') : T('Bildbeschreibung hinzufügen …'), icon: 'edit', onClick: () => editAltText(one.id) });
   const grouped = sel.some((e) => e.groupId);
   const fmt = sel.some(canCopyFormat);
   const sizeable = free && sel.some((e) => e.type !== 'connector' && e.type !== 'comment');
   const canPaste = !!navigator.clipboard?.readText;
   const allLocked = sel.every((x) => x.locked);
   const modLocked = sel.every((e) => e.modLock);
+  const turnable = free && rotatableSel(sel);
+  const foldable = sel.filter((e) => hasMindKids(e) && !isLocked(e));
+  const folded = foldable.length && foldable.every((e) => e.collapsed === true);
   return tidyMenu([
     { header: T('Bearbeiten') },
     !bar && one && ((one.type === 'card' && !isLocked(one)) || canEdit(one)) ? { label: T('Text bearbeiten'), icon: 'edit', hint: T('Enter'), onClick: () => startEdit(one.id, { selectAll: false }) } : null,
@@ -570,6 +576,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     at ? { label: uploadLabel(), icon: 'image', onClick: () => pickFile(at) } : null,
     { header: T('Aktionen') },
     ...typed,
+    foldable.length ? { label: folded ? T('Ast ausklappen') : T('Ast einklappen'), icon: folded ? 'plus' : 'minus', hint: T('Strg+.'), onClick: () => toggleFold(foldable.map((e) => e.id)) } : null,
     ...group('actions'),
     { header: T('Anordnen') },
     free ? { label: T('In den Vordergrund'), icon: 'front', hint: T('Strg+]'), onClick: bringToFront } : null,
@@ -577,6 +584,8 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     free && sel.length > 1 && !grouped ? { label: T('Gruppieren'), icon: 'group', hint: T('Strg+G'), onClick: groupSel } : null,
     free && grouped ? { label: T('Gruppierung aufheben'), icon: 'group', hint: T('Strg+Umschalt+G'), onClick: ungroupSel } : null,
     free && sel.length > 1 ? alignItem() : null,
+    turnable ? { label: T('Um 90° drehen'), icon: 'rotate', onClick: () => rotateSel(90) } : null,
+    turnable && sel.some((e) => rotOf(e)) ? { label: T('Drehung zurücksetzen'), icon: 'rotate', onClick: () => rotateSel(0, { reset: true }) } : null,
     free && types.has('sticky') && sel.length > 1 ? { label: T('Nach Farbe clustern'), icon: 'cluster', onClick: clusterByColor } : null,
     ...group('arrange'),
     { label: T('Auswahl einpassen'), icon: 'fit', hint: T('Umschalt+2'), onClick: () => fitTo(selectionBounds(), { maxZ: 2 }) },
@@ -610,6 +619,18 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     free ? { label: T('Löschen'), icon: 'trash', hint: T('Entf'), danger: true, onClick: deleteSelection } : null,
     sel.some((x) => x.type === 'frame') ? { label: T('Frame samt Inhalt löschen'), icon: 'trash', danger: true, onClick: deleteFramesWithContent } : null,
   ]);
+}
+
+// Alternativtext für Bilder und Dateivorschauen: Bildschirmleser lesen ihn vor, Exporte (SVG, PowerPoint) nehmen ihn mit
+async function editAltText(id) {
+  const el = getEl(id);
+  if (!el) return;
+  const v = await promptDialog(T('Bildbeschreibung'), T('Was zeigt das Bild? Bildschirmleser lesen die Beschreibung vor, Exporte nehmen sie mit. Leer lassen zum Entfernen.'), el.alt || '');
+  const cur = getEl(id);
+  if (v === null || !cur || app.viewOnly || isLocked(cur) || cur.hidden) return;
+  const alt = v.replace(/\s+/g, ' ').trim().slice(0, MAX_ALT);
+  if (alt === (cur.alt || '')) return;
+  act(() => setEl({ ...cur, alt: alt || undefined }));
 }
 
 // Für die Befehlssuche: Auch was nur in „Mehr“ steht, muss sich finden lassen
@@ -709,6 +730,10 @@ function openGeometry(anchor) {
   const ix = num(b.x), iy = num(b.y);
   const iw = num(multi ? (sameW ? sel[0].w : '') : sel[0].w, multi ? 'gemischt' : '');
   const ih = num(multi ? (sameH ? sel[0].h : '') : sel[0].h, multi ? 'gemischt' : '');
+  // Drehung in Grad, nur wenn sich etwas in der Auswahl drehen lässt
+  const turnable = sel.filter((e) => ROTATABLE.has(e.type) && !isLocked(e));
+  const sameR = turnable.every((e) => rotOf(e) === rotOf(turnable[0]));
+  const ir = turnable.length ? num(sameR ? rotOf(turnable[0]) : '', sameR ? '' : T('gemischt')) : null;
   const ratio = h('input', { type: 'checkbox' });
   const MAX = 1e6;
   const apply = () => {
@@ -719,13 +744,20 @@ function openGeometry(anchor) {
       if (!Number.isFinite(v) || Math.abs(v) > MAX) return toast(T('Bitte Werte bis ') + MAX.toLocaleString(LOCALE) + T(' eingeben')), false;
       if ((k === 'w' || k === 'h') && v < 1) return toast(T('Breite und Höhe müssen mindestens 1 sein')), false;
     }
-    setGeometry({ ...vals, keepRatio: ratio.checked });
+    const rv = ir ? val(ir) : NaN;
+    if (ir && !Number.isNaN(rv) && !Number.isFinite(rv)) return toast(T('Bitte einen Winkel in Grad eingeben')), false;
+    // Erst drehen: X/Y beziehen sich auf die Hülle der gedrehten Auswahl
+    act(() => {
+      if (ir && !Number.isNaN(rv)) setRotation(rv);
+      setGeometry({ ...vals, keepRatio: ratio.checked });
+    });
     buildCtx();
     return true;
   };
   const form = h('form', { class: 'geo-form', onsubmit: (e) => { e.preventDefault(); if (apply()) closePop(); } },
     h('div', { class: 'pop-title' }, multi ? T`Position und Größe (${sel.length} Elemente)` : T('Position und Größe')),
-    h('div', { class: 'geo-grid' }, h('label', {}, 'X', ix), h('label', {}, 'Y', iy), h('label', {}, T('Breite'), iw), h('label', {}, T('Höhe'), ih)),
+    h('div', { class: 'geo-grid' }, h('label', {}, 'X', ix), h('label', {}, 'Y', iy), h('label', {}, T('Breite'), iw), h('label', {}, T('Höhe'), ih),
+      ir ? h('label', {}, T('Drehung (°)'), ir) : null),
     h('label', { class: 'check' }, ratio, T('Seitenverhältnis beibehalten')),
     multi ? h('p', { class: 'muted small' }, T('X/Y verschieben die ganze Auswahl; Breite/Höhe gelten für jedes Element.')) : null,
     h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn primary small' }, T('Übernehmen'))));
@@ -1342,6 +1374,7 @@ export function renderSidePanel() {
     for (const c of list) {
       const first = c.thread[0], last = c.thread.at(-1);
       side.append(h('div', { class: 'comment-card' + (c.resolved ? ' resolved' : ''), onclick: () => {
+        revealFolded(c.id);
         fitTo({ x: c.x - 200, y: c.y - 200, w: 400, h: 400 }, { maxZ: 1.5 });
         setTimeout(() => openComment(c.id), 320);
       } },
@@ -1481,7 +1514,8 @@ function exportJson() {
 // Dateien verlassen die Anwendung: Privates und verborgene Bereiche bleiben außen vor
 function exportable() {
   const hidden = globalThis.ConcealOps ? globalThis.ConcealOps.concealedIds([...app.els.values()]) : new Set();
-  const open = (e) => !e.hidden && !e.priv && !hidden.has(e.id);
+  // Eingeklappte Mindmap-Äste fehlen wie auf dem Board
+  const open = (e) => !e.hidden && !e.priv && !hidden.has(e.id) && !isFolded(e.id);
   // Ein Diagramm trägt die Werte seiner Tabelle
   const usable = (e) => open(e) && e.type !== 'comment' && !(e.type === 'chart' && getEl(e.sourceId) && !open(getEl(e.sourceId)));
   return { usable, all: [...app.els.values()].filter(usable), slides: frames().filter((f) => usable(f) && !f.concealed) };
@@ -1666,6 +1700,7 @@ export const boardMenuItems = () => {
     '-',
     app.guest ? null : { label: T('Board duplizieren'), icon: 'copy', onClick: duplicateBoard },
     app.guest ? null : { label: T('In Ordner verschieben …'), icon: 'folder', onClick: moveBoard },
+    !app.guest && ['viewer', 'commenter'].includes(app.role) ? { label: T('Mehr Rechte anfragen …'), icon: 'share', onClick: () => openAccessRequestDialog(app.boardId, app.role) } : null,
     app.role === 'owner' ? { label: T('Board löschen …'), icon: 'trash', danger: true, onClick: deleteBoard } : null,
   ];
 };
@@ -1678,6 +1713,19 @@ function openShare() {
   openShareDialog(app.boardId, { me: app.me });
 }
 app.on('openShare', () => openShareDialog(app.boardId, { me: app.me }));
+
+// Direktlink „#share“ (z. B. aus der Benachrichtigung über eine Zugriffsanfrage) öffnet den Teilen-Dialog
+function shareFromHash() {
+  if (location.hash !== '#share' || app.guest) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  openShare();
+}
+let shareHashChecked = false;
+app.on('loaded', () => {
+  if (!shareHashChecked) shareFromHash();
+  shareHashChecked = true;
+});
+window.addEventListener('hashchange', shareFromHash);
 
 // Profil wurde gespeichert: Anzeige und Echtzeit-Identität aktualisieren
 function profileSaved(user) {
@@ -1716,6 +1764,8 @@ function settingsItems(reopen) {
     } },
     t('smartGuides', T('Intelligente Hilfslinien')),
     t('wheelPan', T('Mausrad verschiebt die Ansicht (statt zu zoomen)')),
+    { header: T('Tastatur') },
+    t('noSingleKeys', T('Kürzel mit einzelnen Tasten ausschalten')),
   ];
 }
 
@@ -1753,7 +1803,7 @@ export const openShortcuts = () => openHelp('keys');
 const searchBox = $('#search-box');
 
 export function elementText(el) {
-  return textOf(el);
+  return [textOf(el), el.alt].filter(Boolean).join(' ');
 }
 
 function textOf(el) {
@@ -1773,7 +1823,11 @@ const TYPE_NAMES = {
 export const elementLabel = (el) => TYPE_NAMES[el.type] || T('Element');
 const describeEl = (el) => {
   const text = (el.title || textOf(el) || '').trim().replace(/\s+/g, ' ').slice(0, 120);
-  return `${TYPE_NAMES[el.type] || T('Element')}${text ? `: ${text}` : ''}`;
+  // Bilder: Die Beschreibung ist ihr Inhalt. Fehlt sie, sagt die Liste das, damit sie sich nachtragen lässt.
+  const alt = el.type === 'image' || el.type === 'file' ? (el.alt || '').slice(0, 200) : '';
+  const name = el.type === 'image' && !alt ? T('Bild ohne Beschreibung') : TYPE_NAMES[el.type] || T('Element');
+  const parts = [text, alt].filter(Boolean).join(' – ');
+  return `${name}${parts ? `: ${parts}` : ''}`;
 };
 
 function openElementList() {
@@ -1799,6 +1853,7 @@ function openElementList() {
       return fill();
     }
     m.close();
+    revealFolded(id); // In einem eingeklappten Mindmap-Ast wäre nichts zu wählen und nichts zu sehen
     setSelection([id]);
     fitTo(bounds(el), { maxZ: 1.5, pad: 200 });
     stage.focus({ preventScroll: true }); // Pfeiltasten und Eingabe wirken jetzt auf das Element
@@ -1822,40 +1877,129 @@ function selectionAnnouncer() {
 selectionAnnouncer();
 
 let searchWatch = null;
+// Einstellungen der Suche bleiben, solange die Seite offen ist
+const find = { caseSens: false, word: false, kind: '', replace: false, by: '' };
+
+const SEARCH_KINDS = () => [['', T('Alle Elementarten')], ['sticky', T('Notizen')], ['text', T('Texte')], ['shape', T('Formen')], ['mindmap', T('Mindmaps')],
+  ['card', T('Karten')], ['table', T('Tabellen')], ['connector', T('Verbindungen')], ['code', T('Code')], ['frame', T('Frames')], ['comment', T('Kommentare')], ['image', T('Bilder und Dateien')]];
+const kindOf = (el) => (el.mind ? 'mindmap' : el.type === 'file' ? 'image' : el.type);
+const searchText = (el) => [textOf(el), el.alt].filter(Boolean).join(' ');
+
+// Suchbegriff als Muster: wörtlich, wahlweise mit Groß- und Kleinschreibung und nur als ganzes Wort (auch mit Umlauten)
+function searchPattern(q, { caseSens, word }) {
+  if (!q) return null;
+  const src = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(word ? `(?<![\\p{L}\\p{N}_])${src}(?![\\p{L}\\p{N}_])` : src, caseSens ? 'gu' : 'giu');
+}
+const countIn = (text, re) => (re && text ? (String(text).match(re) || []).length : 0);
+const isFormula = (v) => String(v ?? '').startsWith('=');
+
+// Was diese Person an einem Element ersetzen darf: dieselben Regeln wie beim Bearbeiten (Rolle, Sperren, Moderation, eigene Beiträge).
+// Der Server prüft jede Änderung noch einmal. Formeln in Tabellen bleiben unberührt: Ersetzen könnte Bezüge und Namen zerstören.
+function replaceTargets(el) {
+  if (!el || el.hidden) return [];
+  const text = app.viewOnly ? ownNote(el) : canEdit(el);
+  const free = !app.viewOnly && !isLocked(el);
+  const out = [];
+  if (text && ['sticky', 'shape', 'text', 'code'].includes(el.type)) out.push({ field: 'text' });
+  if (text && el.type === 'frame') out.push({ field: 'title' });
+  if (text && el.type === 'connector') out.push({ field: 'label' });
+  if (free && el.type === 'card') out.push({ field: 'title' }, { field: 'description', patch: true });
+  if (free && (el.type === 'image' || el.type === 'file')) out.push({ field: 'alt', patch: true });
+  if (text && el.type === 'table') {
+    (el.cells || []).forEach((row, r) => (row || []).forEach((v, c) => {
+      if (r < el.rows && c < el.cols && typeof v === 'string' && v && !isFormula(v)) out.push({ cell: [r, c] });
+    }));
+  }
+  return out;
+}
+const targetValue = (el, t) => String((t.cell ? el.cells?.[t.cell[0]]?.[t.cell[1]] : el[t.field]) ?? '');
+const replaceableIn = (el, re) => replaceTargets(el).reduce((n, t) => n + countIn(targetValue(el, t), re), 0);
+
+// Eingabeschritte für „alle Stellen ersetzen“, von hinten: So verschiebt kein Schritt die Stellen der übrigen
+function replaceSteps(text, re, by) {
+  const ops = [];
+  for (const m of [...String(text).matchAll(re)].reverse()) {
+    if (!m[0].length) continue;
+    ops.push({ p: m.index, d: m[0].length });
+    if (by) ops.push({ p: m.index, i: by });
+  }
+  return ops;
+}
+
+// Alle Stellen in einem Element ersetzen; Texte laufen über den Text-Abgleich (stepText), übrige Felder als Änderung. Liefert die Anzahl.
+function replaceInElement(id, re, by) {
+  let n = 0;
+  for (const t of replaceTargets(getEl(id))) {
+    const cur = getEl(id);
+    if (!cur) break;
+    // Ohne Treffer in diesem Feld bzw. dieser Zelle gibt es nichts zu tun: Jede Text-Sitzung fragt sonst beim Server nach
+    if (!countIn(targetValue(cur, t), re)) continue;
+    if (t.patch) {
+      const v = targetValue(cur, t);
+      const k = countIn(v, re);
+      if (!k) continue;
+      let next = v.replace(re, () => by);
+      if (t.field === 'alt') next = next.replace(/\s+/g, ' ').trim().slice(0, MAX_ALT);
+      setEl({ ...cur, [t.field]: next || (t.field === 'alt' ? undefined : '') });
+      n += k;
+      continue;
+    }
+    stepText(id, t, (text) => {
+      if (t.cell && isFormula(text)) return [];
+      const ops = replaceSteps(text, re, by);
+      // Eine Zelle, die durch das Ersetzen mit „=“ begänne, würde zur Formel
+      if (!ops.length || (t.cell && isFormula(globalThis.TextOps.apply(text, ops)))) return [];
+      n += countIn(text, re);
+      return ops;
+    });
+  }
+  return n;
+}
 
 export function openSearch() {
   if (searchWatch) app.off('render', searchWatch);
   searchBox.classList.remove('hidden');
   searchBox.innerHTML = '';
-  const count = h('span', { class: 'muted small' });
-  const input = h('input', { type: 'search', placeholder: T('Auf dem Board suchen …') });
+  const count = h('span', { class: 'muted small', role: 'status', 'aria-live': 'polite' });
+  const input = h('input', { type: 'search', placeholder: T('Auf dem Board suchen …'), 'aria-label': T('Auf dem Board suchen') });
+  const pattern = () => searchPattern(input.value.trim(), find);
   const findHits = () => {
-    const q = input.value.trim().toLowerCase();
-    return q ? [...app.els.values()].filter((e) => textOf(e).toLowerCase().includes(q)).map((e) => e.id) : [];
+    const re = pattern();
+    return re ? [...app.els.values()].filter((e) => (!find.kind || kindOf(e) === find.kind) && countIn(searchText(e), re)).map((e) => e.id) : [];
   };
+  const current = () => (app.searchIndex >= 0 ? getEl(app.searchHits[app.searchIndex]) : null);
   const showCount = () => {
     const n = app.searchHits.length;
-    count.textContent = n && app.searchIndex >= 0 ? `${app.searchIndex + 1} / ${n}` : input.value.trim() ? T`${n} Treffer` : '';
+    const el = current();
+    const fixed = find.replace && el && !replaceableIn(el, pattern());
+    count.textContent = (n && app.searchIndex >= 0 ? `${app.searchIndex + 1} / ${n}` : input.value.trim() ? T`${n} Treffer` : '') + (fixed ? T(' · nicht änderbar') : '');
+    replaceOne.disabled = !el || !!fixed;
+    replaceAll.disabled = !n;
   };
-  const go = (d) => {
+  // reveal: Nur bewusstes Springen (Enter, Pfeile, Ersetzen) klappt einen Mindmap-Ast auf – das ändert das Board für alle.
+  // Beim Tippen ins Suchfeld bleibt ein verborgener Treffer zugeklappt, die Ansicht springt nicht ins Leere.
+  const go = (d, reveal = true) => {
     if (!app.searchHits.length) return;
     app.searchIndex = (app.searchIndex + d + app.searchHits.length) % app.searchHits.length;
     const el = getEl(app.searchHits[app.searchIndex]);
-    if (el) fitTo(bounds(el), { maxZ: 1.5, pad: 200 });
+    if (el && reveal) revealFolded(el.id);
+    if (el && !isFolded(el.id)) fitTo(bounds(el), { maxZ: 1.5, pad: 200 });
     showCount();
     scheduleRender(true);
   };
-  input.addEventListener('input', () => {
+  const refresh = () => {
     app.searchHits = findHits();
     app.searchIndex = -1;
     showCount();
     scheduleRender(true);
-    if (app.searchHits.length) go(1);
-  });
+    if (app.searchHits.length) go(1, false);
+  };
+  input.addEventListener('input', refresh);
   // Treffer folgen dem Board, ohne die Ansicht zu bewegen: Der aktuelle Treffer bleibt aktuell, solange es ihn gibt
   searchWatch = throttle(() => {
     const hits = findHits();
-    if (JSON.stringify(hits) === JSON.stringify(app.searchHits)) return;
+    if (JSON.stringify(hits) === JSON.stringify(app.searchHits)) return showCount();
     const at = hits.indexOf(app.searchHits[app.searchIndex]);
     app.searchHits = hits;
     if (at >= 0) app.searchIndex = at;
@@ -1864,14 +2008,93 @@ export function openSearch() {
     scheduleRender(true);
   }, 300);
   app.on('render', searchWatch);
-  input.addEventListener('keydown', (e) => {
+  const keys = (field, onEnter) => field.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.key === 'Enter') go(e.shiftKey ? -1 : 1);
+    if (e.key === 'Enter') onEnter(e);
     if (e.key === 'Escape') closeSearch();
   });
-  searchBox.append(h('span', { html: ICONS.search, class: 'muted' }), input, count,
-    iconBtn('chevUp', T('Vorheriger'), () => go(-1)), iconBtn('chevDown', T('Nächster'), () => go(1)), iconBtn('close', T('Schließen'), closeSearch));
+  keys(input, (e) => go(e.shiftKey ? -1 : 1));
+
+  // Optionen: Groß-/Kleinschreibung, ganzes Wort, Elementart
+  // Der sichtbare Text steckt im zugänglichen Namen (WCAG 2.5.3), die Erklärung steht im Tooltip
+  const toggle = (label, tip, key, name = null) => {
+    const b = h('button', { type: 'button', class: 'btn small search-opt', title: tip, 'aria-label': name, 'data-opt': key, 'aria-pressed': String(find[key]) }, label);
+    b.addEventListener('click', () => {
+      find[key] = !find[key];
+      b.setAttribute('aria-pressed', String(find[key]));
+      refresh();
+    });
+    return b;
+  };
+  const kind = h('select', { class: 'search-kind', 'aria-label': T('Nur in dieser Elementart suchen') }, SEARCH_KINDS().map(([v, l]) => h('option', { value: v, selected: v === find.kind }, l)));
+  kind.addEventListener('change', () => {
+    find.kind = kind.value;
+    refresh();
+  });
+
+  // Ersetzen: nur in Elementen, die man bearbeiten darf. Alle ersetzen ist ein Schritt für Rückgängig.
+  const by = h('input', { type: 'text', class: 'search-by', placeholder: T('Ersetzen durch …'), 'aria-label': T('Ersetzen durch'), value: find.by });
+  by.addEventListener('input', () => (find.by = by.value));
+  const run = (ids) => {
+    const re = pattern();
+    if (!re || !ids.length) return null;
+    if (app.editing) finishEdit();
+    let n = 0, touched = 0;
+    act(() => {
+      for (const id of ids) {
+        const k = replaceInElement(id, re, by.value);
+        n += k;
+        if (k) touched++;
+      }
+    });
+    return { n, touched };
+  };
+  const replaceOne = h('button', { type: 'button', class: 'btn small' }, T('Ersetzen'));
+  replaceOne.addEventListener('click', () => {
+    const el = current();
+    const r = el && run([el.id]);
+    if (!r) return;
+    if (!r.n) toast(T('Dieser Treffer lässt sich nicht ändern'));
+    // Der nächste Treffer wird aktuell: Der eben ersetzte fällt beim Neuberechnen heraus, wenn nichts mehr passt
+    const next = app.searchHits.slice(app.searchIndex + 1).concat(app.searchHits.slice(0, app.searchIndex));
+    app.searchHits = findHits();
+    const to = next.find((id) => app.searchHits.includes(id));
+    app.searchIndex = to ? app.searchHits.indexOf(to) - 1 : -1;
+    if (app.searchHits.length) go(1);
+    else {
+      showCount();
+      scheduleRender(true);
+    }
+  });
+  const replaceAll = h('button', { type: 'button', class: 'btn small' }, T('Alle ersetzen'));
+  replaceAll.addEventListener('click', () => {
+    const ids = app.searchHits.filter((id) => getEl(id));
+    const re = pattern();
+    const fixed = ids.filter((id) => !replaceableIn(getEl(id), re)).length;
+    const r = run(ids);
+    if (!r) return;
+    const done = r.n === 1 ? T('1 Stelle ersetzt') : T`${r.n} Stellen ersetzt`;
+    const left = !fixed ? '' : fixed === 1 ? T(' · 1 Treffer lässt sich nicht ändern') : T` · ${fixed} Treffer lassen sich nicht ändern`;
+    toast(done + left, 5000);
+    refresh();
+  });
+  keys(by, (e) => (e.ctrlKey || e.metaKey ? replaceAll : replaceOne).click());
+
+  const more = h('div', { class: 'search-more' + (find.replace ? '' : ' hidden') },
+    h('div', { class: 'search-row' }, toggle('Aa', T('Groß-/Kleinschreibung beachten'), 'caseSens', T('Aa: Groß-/Kleinschreibung beachten')), toggle(T('Ganzes Wort'), T('Nur ganze Wörter finden'), 'word'), kind),
+    app.viewOnly && !app.notesOpen ? null : h('div', { class: 'search-row' }, by, replaceOne, replaceAll));
+  const expand = iconBtn('more', T('Optionen und Ersetzen'), () => {
+    find.replace = !find.replace;
+    more.classList.toggle('hidden', !find.replace);
+    expand.setAttribute('aria-expanded', String(find.replace));
+    showCount();
+  }, { 'aria-expanded': String(find.replace), 'aria-controls': 'search-more' });
+  more.id = 'search-more';
+  searchBox.append(h('div', { class: 'search-row' }, h('span', { html: ICONS.search, class: 'muted' }), input, count,
+    iconBtn('chevUp', T('Vorheriger'), () => go(-1)), iconBtn('chevDown', T('Nächster'), () => go(1)), expand, iconBtn('close', T('Schließen'), closeSearch)), more);
+  showCount();
   input.focus();
+  if (input.value) refresh();
 }
 
 function closeSearch() {
@@ -1977,14 +2200,25 @@ const drawMinimap = throttle(() => {
   mctx.clearRect(0, 0, W, H);
   const list = [...app.els.values()].sort((a, b) => (a.type === 'frame' ? -1 : 0) - (b.type === 'frame' ? -1 : 0));
   for (const el of list) {
-    if (el.type === 'connector' || el.type === 'comment') continue;
-    const b = bounds(el);
+    if (el.type === 'connector' || el.type === 'comment' || isFolded(el.id)) continue;
+    const r = rotOf(el);
+    const b = r ? { x: el.x, y: el.y, w: el.w, h: el.h } : bounds(el);
     let fill = el.fill;
     if (el.type === 'frame') fill = app.settings.dark ? '#3a3b42' : '#ffffff';
     else if (el.type === 'pen') fill = el.stroke;
     else if (el.type === 'card' || el.type === 'table' || el.type === 'image') fill = el.type === 'image' ? '#adb5bd' : '#ffffff';
     else if (!fill || fill === 'transparent') fill = '#ced4da';
     mctx.fillStyle = fill;
+    if (r) {
+      // Gedrehte Elemente auch hier gedreht
+      const c = centerOfBox(b);
+      mctx.save();
+      mctx.translate(c.x * s + ox, c.y * s + oy);
+      mctx.rotate((r * Math.PI) / 180);
+      mctx.fillRect(-b.w * s / 2, -b.h * s / 2, Math.max(1, b.w * s), Math.max(1, b.h * s));
+      mctx.restore();
+      continue;
+    }
     mctx.fillRect(b.x * s + ox, b.y * s + oy, Math.max(1, b.w * s), Math.max(1, b.h * s));
     if (el.type === 'frame') {
       mctx.strokeStyle = '#ced4da';

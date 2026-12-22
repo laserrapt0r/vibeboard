@@ -6,7 +6,7 @@ import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onA
 import { followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, abortEdit, initCore, lastPointer,
-  BUSY_TTL, resendBusy, stageRect,
+  BUSY_TTL, resendBusy, stageRect, isFolded,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
 import { elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
@@ -600,7 +600,8 @@ function renderVotes() {
   let out = '';
   for (const [id, m] of Object.entries(v.votes || {})) {
     const el = getEl(id);
-    if (!el) continue;
+    // In einem eingeklappten Mindmap-Ast schwebte die Zahl über einer leeren Stelle
+    if (!el || isFolded(id)) continue;
     const n = v.active ? m[app.user.id] || 0 : Object.values(m).reduce((a, b) => a + b, 0);
     if (!n) continue;
     const b = bounds(el);
@@ -984,6 +985,11 @@ function showUpdateBanner(version) {
 export function openNotification(n) {
   bell.markRead({ ids: [n.id] });
   if (n.teamId) return bell.openTeamInvite();
+  if (n.kind === 'access_request' && n.boardId) {
+    if (n.boardId === app.boardId) app.emit('openShare');
+    else location.href = `/board/${encodeURIComponent(n.boardId)}#share`;
+    return;
+  }
   if (n.kind.startsWith('review') && n.elementId) {
     if (n.boardId === app.boardId) app.emit('openReview', n.elementId);
     else location.href = `/board/${encodeURIComponent(n.boardId)}#review=${encodeURIComponent(n.elementId)}`;
@@ -1235,7 +1241,7 @@ export function initCollab() {
       }
       case 'busy': {
         const ids = d && Array.isArray(d.ids) ? d.ids.filter((x) => typeof x === 'string').slice(0, 200).map((x) => x.slice(0, 64)) : [];
-        p.busy = ids.length && d && ['move', 'resize', 'card'].includes(d.what) ? { what: d.what, ids } : null;
+        p.busy = ids.length && d && ['move', 'resize', 'rotate', 'card'].includes(d.what) ? { what: d.what, ids } : null;
         scheduleRender(true);
         app.emit('busy');
         // Bleibt die Wiederholung aus (Absturz, Verbindung weg), verschwindet der Hinweis von selbst

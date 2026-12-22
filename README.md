@@ -127,6 +127,11 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Tidy header:** board menu next to the name (export, import, history, activity, element list, save as template, duplicate, move, delete), "Facilitate", labeled "Share" and "Present" buttons; whatever does not fit moves to "More"
 - **Compact context bar:** color, text, link, comment, lock, more, delete; the "More" menu and the right-click menu share one structure
 - **Toolbar by frequency** with custom tooltips (name and shortcut, also by keyboard); key B for table, D for code; color swatches show color names
+- **Rotate:** Sticky notes, shapes, text, images, stickers and pen strokes rotate freely with a rotation handle (Shift snaps to 15°), via the context menu (90°, reset) or by entering an angle. Connectors dock to the rotated outline; PNG, SVG, PDF and PowerPoint keep the rotation, PowerPoint and draw.io imports read it.
+- **Collapsible mind maps:** Collapse branches with the button next to a node, Ctrl+. or the context menu; a counter shows the hidden nodes. Collapsed branches are left out of exports, search expands them on a match.
+- **Search and replace:** Board search (Ctrl+F) with match case, whole words and an element-type filter; replace one or all matches in a single undo step. Only elements you may edit are changed, formula cells stay untouched, and other people's simultaneous typing is preserved.
+- **Lists in text:** "- ", "* " and "1. " start bulleted and numbered lists in sticky notes, text and shapes; Enter continues, Tab/Shift+Tab changes the level (up to 3), wrapped lines get a hanging indent, also in exports.
+- **Accessibility:** Single-key shortcuts can be turned off (WCAG 2.1.4); images and files carry alt text for screen readers, the element list, search and SVG/PowerPoint export.
 
 ### Real-time collaboration
 - Changes appear immediately for all participants
@@ -260,6 +265,8 @@ More: [docs/integrations.md](docs/integrations.md).
 - **Installable app (PWA):** can be used in its own window via “Install app” (account menu) in the browser
 - “My tasks” across all boards (cards and assigned comments)
 - Bell with notifications
+- Transfer ownership of a board to a member or a person from your teams; the previous owner stays as editor.
+- Request access: anyone signed in who opens a board without permission can ask the owner for access (with desired role and message); viewers and commenters can request more rights. The owner accepts or declines in the share dialog. Can be turned off in the administration.
 
 ---
 

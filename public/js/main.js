@@ -4,6 +4,7 @@ import { api, h } from './util.js';
 import { app, ensureThumb } from './core.js';
 import { initUI } from './ui.js';
 import { initCollab } from './collab.js';
+import { accessRequestForm } from './share.js';
 import './teamwork.js';
 import './planning.js';
 import './diagram-text.js';
@@ -30,12 +31,22 @@ export function hideLoader() {
   setTimeout(() => l.remove(), 300);
 }
 
-function showError(title, text) {
+function showError(title, text, extra = null) {
   document.body.innerHTML = '';
   document.body.className = 'dash-page';
   document.body.append(h('div', { class: 'auth-wrap' }, h('div', { class: 'auth-card' },
-    h('h1', {}, title), h('p', { class: 'muted' }, text),
-    h('a', { class: 'btn primary', href: '/' }, T('Zur Übersicht')))));
+    h('h1', {}, title), h('p', { class: 'muted' }, text), extra,
+    h('a', { class: extra ? 'btn' : 'btn primary', href: '/' }, T('Zur Übersicht')))));
+}
+
+// Kein Zugriff: Angemeldete Personen (keine Gäste) können den Besitzer um Zugriff bitten. Name und Inhalt des Boards bleiben verborgen.
+async function noAccess(me) {
+  const form = me && !me.guest ? await accessRequestForm(app.boardId) : null;
+  // Nur mit Formular oder offener Anfrage; sind Anfragen abgeschaltet, bleibt es beim bisherigen Hinweis
+  if (form && form.querySelector('form, button')) {
+    return showError(T('Kein Zugriff'), T('Du hast keine Berechtigung für dieses Board. Du kannst den Besitzer um Zugriff bitten.'), form);
+  }
+  showError(T('Kein Zugriff'), T('Du hast keine Berechtigung für dieses Board. Bitte die Besitzerin oder den Besitzer, es mit dir zu teilen.'));
 }
 
 async function boot() {
@@ -45,7 +56,7 @@ async function boot() {
     meta = await api(`/api/boards/${app.boardId}`);
   } catch (e) {
     if (e.status === 404) return showError(T('Board nicht gefunden'), T('Dieses Board existiert nicht (mehr).'));
-    if (e.status === 403) return showError(T('Kein Zugriff'), T('Du hast keine Berechtigung für dieses Board. Bitte die Besitzerin oder den Besitzer, es mit dir zu teilen.'));
+    if (e.status === 403) return noAccess(me);
     if (e.code === 'auth') return;
     // „Failed to fetch“ des Browsers hilft niemandem; Meldungen des Servers bleiben, wie sie sind
     if (e instanceof TypeError) showError(T('Keine Verbindung'), T('Der Server ist gerade nicht erreichbar. Lade die Seite gleich noch einmal.'));

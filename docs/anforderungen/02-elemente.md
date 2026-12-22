@@ -136,6 +136,27 @@
   - Geändert in 4.12.0: Ziehen und Pfeiltasten nehmen die Unterknoten mit. Gesperrte Knoten bleiben liegen, eine Alt-Kopie kopiert nur die Auswahl.
   - Geändert in 4.15.0: Neue Äste und die Mindmap-Vorlage geben keine Schriftfarbe mehr vor, die Schrift passt sich der Füllung an.
   - Geändert in 4.15.0: Ein neuer Knoten überlappt auch andere Äste nicht. Tiefer liegende Äste rücken samt Unterknoten so weit wie nötig nach unten, alles andere bleibt liegen. Der Schritt lässt sich mit dem Knoten zusammen rückgängig machen; bleibt der Knoten leer, kehren die Äste zurück.
+  - Geändert in 4.20.0: Äste lassen sich einklappen, siehe REQ-ELEM-025.
+
+### REQ-ELEM-025 Mindmap: Äste einklappen
+- **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Große Mindmaps bleiben übersichtlich, wenn sich Äste einklappen lassen. Der Zustand gilt für alle.
+- **Akzeptanzkriterien:**
+  - Am gewählten Knoten mit Unterknoten erscheint auf der Seite der Unterknoten ein Knopf „−“. Ein Klick klappt den Ast ein; der
+    Knopf zeigt dann immer (auch ohne Auswahl) die Zahl aller verborgenen Unterknoten, ein Klick klappt wieder aus.
+  - Eingeklappt sind alle Unterknoten (auch tiefere), alle Linien an ihnen und an ihnen verankerte Kommentare verborgen. Sie lassen
+    sich nicht auswählen (auch nicht mit Strg+A oder Rahmen) und erscheinen nicht in Minimap, PNG, SVG, PDF, PowerPoint und Vorschaubild.
+    Die JSON-Sicherung enthält alles.
+  - Strg+. und der Kontextmenü-Eintrag „Ast einklappen“/„Ast ausklappen“ schalten die gewählten Knoten um; die Hilfe nennt das Kürzel.
+  - Gespeichert wird `collapsed: true` am Knoten (Server und Darstellung lassen nur `true` zu). Umklappen ist eine normale
+    Änderung: Rückgängig, gleichzeitiges Bearbeiten und Long-Polling übernehmen sie. Wer nur ansehen darf, kann nicht umklappen
+    und erhält einen Hinweis; die Zahl sieht er trotzdem.
+  - Verschieben eines eingeklappten Knotens nimmt die verborgenen Unterknoten mit, ebenso automatisches Anordnen. Kopieren und
+    Duplizieren nehmen den eingeklappten Ast mit, Löschen ebenso (Rückgängig holt alles zurück).
+  - Tab an einem eingeklappten Knoten klappt ihn auf und legt den Unterknoten an.
+  - Springt die Suche bewusst zu einem Treffer in einem eingeklappten Ast (Enter, Pfeile, Ersetzen), klappen die Äste darüber
+    auf; wer nur ansehen darf, erhält stattdessen einen Hinweis. Beim bloßen Tippen ins Suchfeld bleibt der Ast zugeklappt,
+    weil Aufklappen das Board für alle ändert.
 
 ### REQ-ELEM-011 Bilder
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -145,6 +166,7 @@
   - Bilder über 1800 px oder 1,5 MB werden vor dem Hochladen verkleinert.
   - Seitenverhältnis bleibt beim Skalieren erhalten. Alle Uploads werden geprüft (siehe [12](12-uploads-virenschutz.md)).
   - Geändert in 4.15.0: Ohne gewählten Zielpunkt (Werkzeug, Hochladen) suchen Bilder und Dateien freien Platz wie Vorlagen und legen sich nicht über Inhalte; die Ansicht folgt. Ablegen und Einfügen an einer Stelle bleiben dort.
+  - Geändert in 4.20.0: Bilder und Dateien haben eine Bildbeschreibung (Alternativtext), siehe REQ-ELEM-026.
 
 ### REQ-ELEM-012 Sticker
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -292,3 +314,13 @@
   - SVG, PNG, PDF, Druck und PPTX zeigen die Fachsymbole wie die Allgemeinen Symbole.
   - Herkunft und Lizenz stehen in „Formen verwalten“ und in `THIRD_PARTY_NOTICES.md`.
 
+### REQ-ELEM-026 Bildbeschreibung (Alternativtext)
+- **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Bilder brauchen für Bildschirmleser eine Textbeschreibung (WCAG 1.1.1). Dasselbe gilt für die Vorschau von Dateien.
+- **Akzeptanzkriterien:**
+  - Bei einem einzelnen Bild oder einer Datei bieten Kontextmenü, „Mehr“ und Befehlssuche „Bildbeschreibung hinzufügen …“ bzw. „… ändern …“. Leer gelassen wird die Beschreibung entfernt. Rückgängig gilt wie bei jeder Änderung.
+  - Ändern darf, wer das Element bearbeiten darf (nicht gesperrt, nicht von der Moderation gesperrt, nicht nur ansehen).
+  - Der Server nimmt die Beschreibung nur an Bildern und Dateien an, als eine Zeile mit höchstens 1000 Zeichen; Steuerzeichen werden zu Leerzeichen. Die Darstellung (`safeEl`) begrenzt ebenso.
+  - Auf dem Board und im SVG-Export trägt das Bild `<title>` und `aria-label` mit der Beschreibung; im PowerPoint-Export steht sie als Alternativtext (`descr`). Die PDF-Datei besteht aus Seitenbildern und enthält sie nicht; der Druck („PDF drucken“) übernimmt das SVG.
+  - Die Elementliste und die Ansage der Auswahl nennen die Beschreibung („Bild: …“), Bilder ohne Beschreibung heißen dort „Bild ohne Beschreibung“. Suche und Befehlssuche finden sie.
+  - Fremde private Elemente erreichen den Browser ohne Beschreibung (wie ohne Inhalt).
