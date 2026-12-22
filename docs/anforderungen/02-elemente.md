@@ -145,6 +145,7 @@
   - Bilder über 1800 px oder 1,5 MB werden vor dem Hochladen verkleinert.
   - Seitenverhältnis bleibt beim Skalieren erhalten. Alle Uploads werden geprüft (siehe [12](12-uploads-virenschutz.md)).
   - Geändert in 4.15.0: Ohne gewählten Zielpunkt (Werkzeug, Hochladen) suchen Bilder und Dateien freien Platz wie Vorlagen und legen sich nicht über Inhalte; die Ansicht folgt. Ablegen und Einfügen an einer Stelle bleiben dort.
+  - Geändert in 4.20.0: Bilder und Dateien haben eine Bildbeschreibung (Alternativtext), siehe REQ-ELEM-NEU1.
 
 ### REQ-ELEM-012 Sticker
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -292,3 +293,13 @@
   - SVG, PNG, PDF, Druck und PPTX zeigen die Fachsymbole wie die Allgemeinen Symbole.
   - Herkunft und Lizenz stehen in „Formen verwalten“ und in `THIRD_PARTY_NOTICES.md`.
 
+### REQ-ELEM-NEU1 Bildbeschreibung (Alternativtext)
+- **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Bilder brauchen für Bildschirmleser eine Textbeschreibung (WCAG 1.1.1). Dasselbe gilt für die Vorschau von Dateien.
+- **Akzeptanzkriterien:**
+  - Bei einem einzelnen Bild oder einer Datei bieten Kontextmenü, „Mehr“ und Befehlssuche „Bildbeschreibung hinzufügen …“ bzw. „… ändern …“. Leer gelassen wird die Beschreibung entfernt. Rückgängig gilt wie bei jeder Änderung.
+  - Ändern darf, wer das Element bearbeiten darf (nicht gesperrt, nicht von der Moderation gesperrt, nicht nur ansehen).
+  - Der Server nimmt die Beschreibung nur an Bildern und Dateien an, als eine Zeile mit höchstens 1000 Zeichen; Steuerzeichen werden zu Leerzeichen. Die Darstellung (`safeEl`) begrenzt ebenso.
+  - Auf dem Board und im SVG-Export trägt das Bild `<title>` und `aria-label` mit der Beschreibung; im PowerPoint-Export steht sie als Alternativtext (`descr`). Die PDF-Datei besteht aus Seitenbildern und enthält sie nicht; der Druck („PDF drucken“) übernimmt das SVG.
+  - Die Elementliste und die Ansage der Auswahl nennen die Beschreibung („Bild: …“), Bilder ohne Beschreibung heißen dort „Bild ohne Beschreibung“. Suche und Befehlssuche finden sie.
+  - Fremde private Elemente erreichen den Browser ohne Beschreibung (wie ohne Inhalt).

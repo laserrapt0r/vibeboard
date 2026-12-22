@@ -2,7 +2,7 @@
 import { T, LOCALE, guestName } from './i18n.js';
 import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName,
-  initials, relTime, rectsIntersect, throttle, uid, api, contrastText, readableOn } from './util.js';
+  initials, relTime, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
 import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
@@ -27,7 +27,7 @@ import { holdContextMenu, dropGesture,
   arrangeGrid, clusterByColor, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
   saveSettings, toWorld, scheduleRender, autoHeight, animateView, lastPointer, frameChildren,
   matchSize, packSel, snapSelToGrid, copySize, pasteSize, hasCopiedSize, setGeometry, gridSize,
-  tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
+  tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, stepText, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
 } from './core.js';
@@ -554,6 +554,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
   if (free && only === 'connector' && one) typed.push(connectorItem(one));
   if (free && only === 'image' && one) typed.push({ label: T('Bild herunterladen'), icon: 'download', onClick: () => download(one.name || T('bild') + '.png', one.src) });
+  if (free && one && (only === 'image' || only === 'file')) typed.push({ label: one.alt ? T('Bildbeschreibung ändern …') : T('Bildbeschreibung hinzufügen …'), icon: 'edit', onClick: () => editAltText(one.id) });
   const grouped = sel.some((e) => e.groupId);
   const fmt = sel.some(canCopyFormat);
   const sizeable = free && sel.some((e) => e.type !== 'connector' && e.type !== 'comment');
@@ -610,6 +611,18 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     free ? { label: T('Löschen'), icon: 'trash', hint: T('Entf'), danger: true, onClick: deleteSelection } : null,
     sel.some((x) => x.type === 'frame') ? { label: T('Frame samt Inhalt löschen'), icon: 'trash', danger: true, onClick: deleteFramesWithContent } : null,
   ]);
+}
+
+// Alternativtext für Bilder und Dateivorschauen: Bildschirmleser lesen ihn vor, Exporte (SVG, PowerPoint) nehmen ihn mit
+async function editAltText(id) {
+  const el = getEl(id);
+  if (!el) return;
+  const v = await promptDialog(T('Bildbeschreibung'), T('Was zeigt das Bild? Bildschirmleser lesen die Beschreibung vor, Exporte nehmen sie mit. Leer lassen zum Entfernen.'), el.alt || '');
+  const cur = getEl(id);
+  if (v === null || !cur || app.viewOnly || isLocked(cur) || cur.hidden) return;
+  const alt = v.replace(/\s+/g, ' ').trim().slice(0, MAX_ALT);
+  if (alt === (cur.alt || '')) return;
+  act(() => setEl({ ...cur, alt: alt || undefined }));
 }
 
 // Für die Befehlssuche: Auch was nur in „Mehr“ steht, muss sich finden lassen
@@ -1716,6 +1729,8 @@ function settingsItems(reopen) {
     } },
     t('smartGuides', T('Intelligente Hilfslinien')),
     t('wheelPan', T('Mausrad verschiebt die Ansicht (statt zu zoomen)')),
+    { header: T('Tastatur') },
+    t('noSingleKeys', T('Kürzel mit einzelnen Tasten ausschalten')),
   ];
 }
 
@@ -1753,7 +1768,7 @@ export const openShortcuts = () => openHelp('keys');
 const searchBox = $('#search-box');
 
 export function elementText(el) {
-  return textOf(el);
+  return [textOf(el), el.alt].filter(Boolean).join(' ');
 }
 
 function textOf(el) {
@@ -1773,7 +1788,11 @@ const TYPE_NAMES = {
 export const elementLabel = (el) => TYPE_NAMES[el.type] || T('Element');
 const describeEl = (el) => {
   const text = (el.title || textOf(el) || '').trim().replace(/\s+/g, ' ').slice(0, 120);
-  return `${TYPE_NAMES[el.type] || T('Element')}${text ? `: ${text}` : ''}`;
+  // Bilder: Die Beschreibung ist ihr Inhalt. Fehlt sie, sagt die Liste das, damit sie sich nachtragen lässt.
+  const alt = el.type === 'image' || el.type === 'file' ? (el.alt || '').slice(0, 200) : '';
+  const name = el.type === 'image' && !alt ? T('Bild ohne Beschreibung') : TYPE_NAMES[el.type] || T('Element');
+  const parts = [text, alt].filter(Boolean).join(' – ');
+  return `${name}${parts ? `: ${parts}` : ''}`;
 };
 
 function openElementList() {
@@ -1822,20 +1841,103 @@ function selectionAnnouncer() {
 selectionAnnouncer();
 
 let searchWatch = null;
+// Einstellungen der Suche bleiben, solange die Seite offen ist
+const find = { caseSens: false, word: false, kind: '', replace: false, by: '' };
+
+const SEARCH_KINDS = () => [['', T('Alle Elementarten')], ['sticky', T('Notizen')], ['text', T('Texte')], ['shape', T('Formen')], ['mindmap', T('Mindmaps')],
+  ['card', T('Karten')], ['table', T('Tabellen')], ['connector', T('Verbindungen')], ['code', T('Code')], ['frame', T('Frames')], ['comment', T('Kommentare')], ['image', T('Bilder und Dateien')]];
+const kindOf = (el) => (el.mind ? 'mindmap' : el.type === 'file' ? 'image' : el.type);
+const searchText = (el) => [textOf(el), el.alt].filter(Boolean).join(' ');
+
+// Suchbegriff als Muster: wörtlich, wahlweise mit Groß- und Kleinschreibung und nur als ganzes Wort (auch mit Umlauten)
+function searchPattern(q, { caseSens, word }) {
+  if (!q) return null;
+  const src = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(word ? `(?<![\\p{L}\\p{N}_])${src}(?![\\p{L}\\p{N}_])` : src, caseSens ? 'gu' : 'giu');
+}
+const countIn = (text, re) => (re && text ? (String(text).match(re) || []).length : 0);
+const isFormula = (v) => String(v ?? '').startsWith('=');
+
+// Was diese Person an einem Element ersetzen darf: dieselben Regeln wie beim Bearbeiten (Rolle, Sperren, Moderation, eigene Beiträge).
+// Der Server prüft jede Änderung noch einmal. Formeln in Tabellen bleiben unberührt: Ersetzen könnte Bezüge und Namen zerstören.
+function replaceTargets(el) {
+  if (!el || el.hidden) return [];
+  const text = app.viewOnly ? ownNote(el) : canEdit(el);
+  const free = !app.viewOnly && !isLocked(el);
+  const out = [];
+  if (text && ['sticky', 'shape', 'text', 'code'].includes(el.type)) out.push({ field: 'text' });
+  if (text && el.type === 'frame') out.push({ field: 'title' });
+  if (text && el.type === 'connector') out.push({ field: 'label' });
+  if (free && el.type === 'card') out.push({ field: 'title' }, { field: 'description', patch: true });
+  if (free && (el.type === 'image' || el.type === 'file')) out.push({ field: 'alt', patch: true });
+  if (text && el.type === 'table') {
+    (el.cells || []).forEach((row, r) => (row || []).forEach((v, c) => {
+      if (r < el.rows && c < el.cols && typeof v === 'string' && v && !isFormula(v)) out.push({ cell: [r, c] });
+    }));
+  }
+  return out;
+}
+const targetValue = (el, t) => String((t.cell ? el.cells?.[t.cell[0]]?.[t.cell[1]] : el[t.field]) ?? '');
+const replaceableIn = (el, re) => replaceTargets(el).reduce((n, t) => n + countIn(targetValue(el, t), re), 0);
+
+// Eingabeschritte für „alle Stellen ersetzen“, von hinten: So verschiebt kein Schritt die Stellen der übrigen
+function replaceSteps(text, re, by) {
+  const ops = [];
+  for (const m of [...String(text).matchAll(re)].reverse()) {
+    if (!m[0].length) continue;
+    ops.push({ p: m.index, d: m[0].length });
+    if (by) ops.push({ p: m.index, i: by });
+  }
+  return ops;
+}
+
+// Alle Stellen in einem Element ersetzen; Texte laufen über den Text-Abgleich (stepText), übrige Felder als Änderung. Liefert die Anzahl.
+function replaceInElement(id, re, by) {
+  let n = 0;
+  for (const t of replaceTargets(getEl(id))) {
+    const cur = getEl(id);
+    if (!cur) break;
+    if (t.patch) {
+      const v = targetValue(cur, t);
+      const k = countIn(v, re);
+      if (!k) continue;
+      let next = v.replace(re, () => by);
+      if (t.field === 'alt') next = next.replace(/\s+/g, ' ').trim().slice(0, MAX_ALT);
+      setEl({ ...cur, [t.field]: next || (t.field === 'alt' ? undefined : '') });
+      n += k;
+      continue;
+    }
+    stepText(id, t, (text) => {
+      if (t.cell && isFormula(text)) return [];
+      const ops = replaceSteps(text, re, by);
+      // Eine Zelle, die durch das Ersetzen mit „=“ begänne, würde zur Formel
+      if (!ops.length || (t.cell && isFormula(globalThis.TextOps.apply(text, ops)))) return [];
+      n += countIn(text, re);
+      return ops;
+    });
+  }
+  return n;
+}
 
 export function openSearch() {
   if (searchWatch) app.off('render', searchWatch);
   searchBox.classList.remove('hidden');
   searchBox.innerHTML = '';
-  const count = h('span', { class: 'muted small' });
-  const input = h('input', { type: 'search', placeholder: T('Auf dem Board suchen …') });
+  const count = h('span', { class: 'muted small', role: 'status', 'aria-live': 'polite' });
+  const input = h('input', { type: 'search', placeholder: T('Auf dem Board suchen …'), 'aria-label': T('Auf dem Board suchen') });
+  const pattern = () => searchPattern(input.value.trim(), find);
   const findHits = () => {
-    const q = input.value.trim().toLowerCase();
-    return q ? [...app.els.values()].filter((e) => textOf(e).toLowerCase().includes(q)).map((e) => e.id) : [];
+    const re = pattern();
+    return re ? [...app.els.values()].filter((e) => (!find.kind || kindOf(e) === find.kind) && countIn(searchText(e), re)).map((e) => e.id) : [];
   };
+  const current = () => (app.searchIndex >= 0 ? getEl(app.searchHits[app.searchIndex]) : null);
   const showCount = () => {
     const n = app.searchHits.length;
-    count.textContent = n && app.searchIndex >= 0 ? `${app.searchIndex + 1} / ${n}` : input.value.trim() ? T`${n} Treffer` : '';
+    const el = current();
+    const fixed = find.replace && el && !replaceableIn(el, pattern());
+    count.textContent = (n && app.searchIndex >= 0 ? `${app.searchIndex + 1} / ${n}` : input.value.trim() ? T`${n} Treffer` : '') + (fixed ? T(' · nicht änderbar') : '');
+    replaceOne.disabled = !el || !!fixed;
+    replaceAll.disabled = !n;
   };
   const go = (d) => {
     if (!app.searchHits.length) return;
@@ -1845,17 +1947,18 @@ export function openSearch() {
     showCount();
     scheduleRender(true);
   };
-  input.addEventListener('input', () => {
+  const refresh = () => {
     app.searchHits = findHits();
     app.searchIndex = -1;
     showCount();
     scheduleRender(true);
     if (app.searchHits.length) go(1);
-  });
+  };
+  input.addEventListener('input', refresh);
   // Treffer folgen dem Board, ohne die Ansicht zu bewegen: Der aktuelle Treffer bleibt aktuell, solange es ihn gibt
   searchWatch = throttle(() => {
     const hits = findHits();
-    if (JSON.stringify(hits) === JSON.stringify(app.searchHits)) return;
+    if (JSON.stringify(hits) === JSON.stringify(app.searchHits)) return showCount();
     const at = hits.indexOf(app.searchHits[app.searchIndex]);
     app.searchHits = hits;
     if (at >= 0) app.searchIndex = at;
@@ -1864,14 +1967,93 @@ export function openSearch() {
     scheduleRender(true);
   }, 300);
   app.on('render', searchWatch);
-  input.addEventListener('keydown', (e) => {
+  const keys = (field, onEnter) => field.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.key === 'Enter') go(e.shiftKey ? -1 : 1);
+    if (e.key === 'Enter') onEnter(e);
     if (e.key === 'Escape') closeSearch();
   });
-  searchBox.append(h('span', { html: ICONS.search, class: 'muted' }), input, count,
-    iconBtn('chevUp', T('Vorheriger'), () => go(-1)), iconBtn('chevDown', T('Nächster'), () => go(1)), iconBtn('close', T('Schließen'), closeSearch));
+  keys(input, (e) => go(e.shiftKey ? -1 : 1));
+
+  // Optionen: Groß-/Kleinschreibung, ganzes Wort, Elementart
+  // Der sichtbare Text steckt im zugänglichen Namen (WCAG 2.5.3), die Erklärung steht im Tooltip
+  const toggle = (label, tip, key, name = null) => {
+    const b = h('button', { type: 'button', class: 'btn small search-opt', title: tip, 'aria-label': name, 'data-opt': key, 'aria-pressed': String(find[key]) }, label);
+    b.addEventListener('click', () => {
+      find[key] = !find[key];
+      b.setAttribute('aria-pressed', String(find[key]));
+      refresh();
+    });
+    return b;
+  };
+  const kind = h('select', { class: 'search-kind', 'aria-label': T('Nur in dieser Elementart suchen') }, SEARCH_KINDS().map(([v, l]) => h('option', { value: v, selected: v === find.kind }, l)));
+  kind.addEventListener('change', () => {
+    find.kind = kind.value;
+    refresh();
+  });
+
+  // Ersetzen: nur in Elementen, die man bearbeiten darf. Alle ersetzen ist ein Schritt für Rückgängig.
+  const by = h('input', { type: 'text', class: 'search-by', placeholder: T('Ersetzen durch …'), 'aria-label': T('Ersetzen durch'), value: find.by });
+  by.addEventListener('input', () => (find.by = by.value));
+  const run = (ids) => {
+    const re = pattern();
+    if (!re || !ids.length) return null;
+    if (app.editing) finishEdit();
+    let n = 0, touched = 0;
+    act(() => {
+      for (const id of ids) {
+        const k = replaceInElement(id, re, by.value);
+        n += k;
+        if (k) touched++;
+      }
+    });
+    return { n, touched };
+  };
+  const replaceOne = h('button', { type: 'button', class: 'btn small' }, T('Ersetzen'));
+  replaceOne.addEventListener('click', () => {
+    const el = current();
+    const r = el && run([el.id]);
+    if (!r) return;
+    if (!r.n) toast(T('Dieser Treffer lässt sich nicht ändern'));
+    // Der nächste Treffer wird aktuell: Der eben ersetzte fällt beim Neuberechnen heraus, wenn nichts mehr passt
+    const next = app.searchHits.slice(app.searchIndex + 1).concat(app.searchHits.slice(0, app.searchIndex));
+    app.searchHits = findHits();
+    const to = next.find((id) => app.searchHits.includes(id));
+    app.searchIndex = to ? app.searchHits.indexOf(to) - 1 : -1;
+    if (app.searchHits.length) go(1);
+    else {
+      showCount();
+      scheduleRender(true);
+    }
+  });
+  const replaceAll = h('button', { type: 'button', class: 'btn small' }, T('Alle ersetzen'));
+  replaceAll.addEventListener('click', () => {
+    const ids = app.searchHits.filter((id) => getEl(id));
+    const re = pattern();
+    const fixed = ids.filter((id) => !replaceableIn(getEl(id), re)).length;
+    const r = run(ids);
+    if (!r) return;
+    const done = r.n === 1 ? T('1 Stelle ersetzt') : T`${r.n} Stellen ersetzt`;
+    const left = !fixed ? '' : fixed === 1 ? T(' · 1 Treffer lässt sich nicht ändern') : T` · ${fixed} Treffer lassen sich nicht ändern`;
+    toast(done + left, 5000);
+    refresh();
+  });
+  keys(by, (e) => (e.ctrlKey || e.metaKey ? replaceAll : replaceOne).click());
+
+  const more = h('div', { class: 'search-more' + (find.replace ? '' : ' hidden') },
+    h('div', { class: 'search-row' }, toggle('Aa', T('Groß-/Kleinschreibung beachten'), 'caseSens', T('Aa: Groß-/Kleinschreibung beachten')), toggle(T('Ganzes Wort'), T('Nur ganze Wörter finden'), 'word'), kind),
+    app.viewOnly && !app.notesOpen ? null : h('div', { class: 'search-row' }, by, replaceOne, replaceAll));
+  const expand = iconBtn('more', T('Optionen und Ersetzen'), () => {
+    find.replace = !find.replace;
+    more.classList.toggle('hidden', !find.replace);
+    expand.setAttribute('aria-expanded', String(find.replace));
+    showCount();
+  }, { 'aria-expanded': String(find.replace), 'aria-controls': 'search-more' });
+  more.id = 'search-more';
+  searchBox.append(h('div', { class: 'search-row' }, h('span', { html: ICONS.search, class: 'muted' }), input, count,
+    iconBtn('chevUp', T('Vorheriger'), () => go(-1)), iconBtn('chevDown', T('Nächster'), () => go(1)), expand, iconBtn('close', T('Schließen'), closeSearch)), more);
+  showCount();
   input.focus();
+  if (input.value) refresh();
 }
 
 function closeSearch() {

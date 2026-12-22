@@ -3,10 +3,10 @@ import { T } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, contrastText, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE,
+  debounce, throttle, toast, contrastText, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL,
 } from './util.js';
 import { shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
-  outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, setElementLookup } from './render.js';
+  outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, setElementLookup, sectionedText } from './render.js';
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
 
@@ -953,7 +953,7 @@ export function autoHeight(el) {
   }
   if (el.type !== 'text') return el;
   const size = fontPx(el.fontSize);
-  const lines = wrap(el.text || '', el.w - 8, size, el.bold, el.italic).length;
+  const lines = wrap(el.text || '', el.w - 8, size, el.bold, el.italic, true).length;
   const h = Math.max(1, lines) * size * LH + 8;
   return Math.abs(h - el.h) > 0.5 ? { ...el, h } : el;
 }
@@ -1658,6 +1658,31 @@ export function typeIntoEdit(id, field, text) {
   return true;
 }
 
+/**
+ * Text eines Elements ohne Editor ändern (Suchen und Ersetzen). Das läuft wie Getipptes als Eingabeschritte über den Text-Abgleich:
+ * Was andere gleichzeitig in denselben Text schreiben, bleibt erhalten, auch wenn es den Server vor diesen Schritten erreicht.
+ * target: { field } oder { cell: [r, c] }. steps(text) liefert die Schritte (TextOps) für den aktuellen eigenen Stand.
+ * Gehört in eine Transaktion (act): Dann nimmt Rückgängig die Änderung zurück, und nur sie (siehe withOwnChanges, tableUndoPatch).
+ * Liefert, ob sich etwas geändert hat. Ein offener Editor auf demselben Text muss vorher beendet sein.
+ */
+export function stepText(id, target, steps) {
+  const el = getEl(id);
+  const cell = target.cell || null;
+  const field = cell ? 'text' : target.field;
+  if (!el || el.hidden || !cellValid(el, cell)) return false;
+  const ed = app.editing;
+  if (ed && ed.id === id && (cell ? ed.cell?.[0] === cell[0] && ed.cell?.[1] === cell[1] : !ed.cell && ed.field === field)) return false;
+  const now = cell ? el.cells[cell[0]][cell[1]] ?? '' : el[field] ?? '';
+  const session = app.sync.texts.open({ id, field, cell }, String(now));
+  const ops = steps(session.value) || [];
+  if (ops.length) {
+    session.push(ops);
+    showEditedText({ field, cell }, el, session.value);
+  }
+  app.sync.texts.close(session);
+  return ops.length > 0;
+}
+
 function writeEditor(value, from, to) {
   if (editor.value !== value) editor.value = value;
   editor.setSelectionRange(from, to);
@@ -1688,6 +1713,149 @@ function onRemoteText(ops, before) {
   requestAnimationFrame(layoutEditor);
 }
 
+/* ---------------- Listen beim Tippen ---------------- */
+
+// Notizen, Texte und Formen: „- “ und „* “ am Zeilenanfang werden zum Aufzählungszeichen, „1. “ beginnt eine nummerierte Liste. Enter setzt
+// die Liste fort, Enter im leeren Punkt beendet sie, Tab und Umschalt+Tab ändern die Ebene. Alles bleibt Klartext (listItem in util.js) und
+// geht als Eingabe in das Textfeld: So läuft es über das gemeinsame Tippen, und Strg+Z im Textfeld nimmt es zurück.
+// Nicht in Mindmaps (Enter und Tab legen dort Knoten an) und nicht in Formen mit Abschnitten (UML: „- name“ heißt dort privat).
+const listsIn = (el) => !!el && ['sticky', 'shape', 'text'].includes(el.type) && !el.mind && !(el.type === 'shape' && sectionedText(el.shape));
+
+const lineStartAt = (v, pos) => v.lastIndexOf('\n', pos - 1) + 1;
+const lineEndAt = (v, pos) => {
+  const e = v.indexOf('\n', pos);
+  return e < 0 ? v.length : e;
+};
+
+// Zusammenhängende Listenzeilen um den Bereich [from, to]: [Anfang, Ende] als Zeichenstellen
+function listBlock(v, from, to) {
+  let a = lineStartAt(v, from), b = lineEndAt(v, to);
+  while (a > 0) {
+    const s = lineStartAt(v, a - 1);
+    if (!listItem(v.slice(s, a - 1))) break;
+    a = s;
+  }
+  while (b < v.length) {
+    const e = lineEndAt(v, b + 1);
+    if (!listItem(v.slice(b + 1, e))) break;
+    b = e;
+  }
+  return [a, b];
+}
+
+const itemLine = (level, item, num = item.num) => `${LIST_INDENT.repeat(level)}${num === null ? BULLETS[level] : `${num}${item.sep}`} ${item.text}`;
+
+// Nummern einer Liste fortlaufend: je Ebene weiterzählen, eine höhere Ebene beginnt die tieferen neu. Die erste Nummer einer Ebene bleibt.
+function renumber(lines) {
+  const counters = [];
+  return lines.map((l) => {
+    const it = listItem(l);
+    if (!it) {
+      counters.length = 0;
+      return l;
+    }
+    counters.length = it.level + 1;
+    if (it.num === null) {
+      counters[it.level] = undefined;
+      return l;
+    }
+    const n = counters[it.level] === undefined ? it.num : counters[it.level] + 1;
+    counters[it.level] = n;
+    return n === it.num ? l : itemLine(it.level, it, n);
+  });
+}
+
+// Stelle in einer umgeschriebenen Zeile: hinter dem Listenzeichen bleibt sie beim selben Zeichen des Texts
+function mapInLine(oldLine, newLine, col) {
+  const a = listItem(oldLine)?.prefix.length ?? 0, b = listItem(newLine)?.prefix.length ?? 0;
+  return col >= a ? b + col - a : Math.min(col, b);
+}
+
+// Bereich [a, b] des Editors durch Zeilen ersetzen, als Eingabe. caret: [Zeile, Spalte] je Ende der Auswahl im neuen Text.
+function replaceLines(a, b, lines, sel) {
+  const text = lines.join('\n');
+  const at = ([row, col]) => a + lines.slice(0, row).reduce((n, l) => n + l.length + 1, 0) + Math.min(col, lines[row].length);
+  editor.setSelectionRange(a, b);
+  if (editor.value.slice(a, b) !== text) {
+    // Fällt execCommand aus (ältere Browser), geht es ohne Rückgängig im Textfeld
+    if (!document.execCommand('insertText', false, text)) {
+      editor.setRangeText(text, a, b, 'end');
+      editor.dispatchEvent(new Event('input'));
+    }
+  }
+  editor.setSelectionRange(at(sel[0]), at(sel[1]));
+}
+
+function listKey(e, ed) {
+  if (e.ctrlKey || e.metaKey || e.altKey || ed.cell || ed.field !== 'text' || !listsIn(getEl(ed.id))) return false;
+  const v = editor.value;
+  const { selectionStart: s0, selectionEnd: s1 } = editor;
+  const ls = lineStartAt(v, s0);
+  const line = v.slice(ls, lineEndAt(v, s0));
+  const item = listItem(line);
+  const col = s0 - ls;
+  if (e.key === ' ' && s0 === s1) {
+    // „- “ bzw. „* “ am Zeilenanfang (auch eingerückt): Aufzählungszeichen der Ebene
+    const m = /^((?: {2}){0,2})[-*]$/.exec(v.slice(ls, s0));
+    if (!m) return false;
+    const level = m[1].length / 2;
+    const rest = v.slice(s0, lineEndAt(v, s0));
+    replaceLines(ls, ls + line.length, [`${m[1]}${BULLETS[level]} ${rest}`], [[0, m[1].length + 2], [0, m[1].length + 2]]);
+    return true;
+  }
+  if (e.key === 'Enter' && !e.shiftKey && s0 === s1 && item && col >= item.prefix.length) {
+    if (!item.text.trim()) {
+      // Leerer Punkt: eine Ebene zurück, auf der obersten Ebene endet die Liste
+      const out = item.level ? itemLine(item.level - 1, item, item.num === null ? null : 1) : '';
+      const [a, b] = listBlock(v, s0, s0);
+      const lines = v.slice(a, b).split('\n');
+      const row = v.slice(a, ls).split('\n').length - 1;
+      lines[row] = out;
+      const done = item.level ? renumber(lines) : lines;
+      const c = listItem(done[row])?.prefix.length ?? 0;
+      replaceLines(a, b, done, [[row, c], [row, c]]);
+      return true;
+    }
+    const [a, b] = listBlock(v, s0, s0);
+    const next = `${LIST_INDENT.repeat(item.level)}${item.num === null ? item.marker : `${item.num + 1}${item.sep}`} `;
+    const lines = renumber(`${v.slice(a, s0)}\n${next}${v.slice(s0, b)}`.split('\n'));
+    const row = v.slice(a, s0).split('\n').length;
+    const c = listItem(lines[row])?.prefix.length ?? 0;
+    replaceLines(a, b, lines, [[row, c], [row, c]]);
+    return true;
+  }
+  if (e.key === 'Backspace' && s0 === s1 && item && col === item.prefix.length) {
+    // Rücktaste direkt hinter dem Zeichen: eine Ebene zurück bzw. Listenzeichen entfernen
+    const [a, b] = listBlock(v, s0, s0);
+    const lines = v.slice(a, b).split('\n');
+    const row = v.slice(a, ls).split('\n').length - 1;
+    lines[row] = item.level ? itemLine(item.level - 1, item, item.num === null ? null : 1) : item.text;
+    const done = renumber(lines);
+    const c = listItem(done[row])?.prefix.length ?? 0;
+    replaceLines(a, b, done, [[row, c], [row, c]]);
+    return true;
+  }
+  if (e.key === 'Tab') {
+    const [a, b] = listBlock(v, s0, s1);
+    const old = v.slice(a, b).split('\n');
+    const r0 = v.slice(a, s0).split('\n').length - 1, r1 = v.slice(a, s1).split('\n').length - 1;
+    if (!old.slice(r0, r1 + 1).some(listItem)) return false;
+    const lines = old.slice();
+    for (let r = r0; r <= r1; r++) {
+      const it = listItem(lines[r]);
+      if (!it) continue;
+      const level = clamp(it.level + (e.shiftKey ? -1 : 1), 0, MAX_LIST_LEVEL - 1);
+      // Neue Ebene: Aufzählungszeichen der Ebene, Nummern zählen dort von vorn (renumber schließt an Vorgänger an)
+      if (level !== it.level) lines[r] = itemLine(level, it, it.num === null ? null : 1);
+    }
+    const done = renumber(lines);
+    const pos = (row, p) => [row, mapInLine(old[row], done[row], p - (a + old.slice(0, row).reduce((n, l) => n + l.length + 1, 0)))];
+    replaceLines(a, b, done, [pos(r0, s0), pos(r1, s1)]);
+    return true;
+  }
+  return false;
+}
+
 editor.addEventListener('keydown', (e) => {
   e.stopPropagation();
   // Enter und Esc bestätigen hier nur die Silbenkomposition, nicht die Eingabe
@@ -1705,6 +1873,10 @@ editor.addEventListener('keydown', (e) => {
   if (styleKey(e)) {
     e.preventDefault();
     toggleTextStyle(styleKey(e));
+    return;
+  }
+  if (listKey(e, ed)) {
+    e.preventDefault();
     return;
   }
   if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
@@ -4154,6 +4326,18 @@ const TOOL_KEYS = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', 
 
 let keysPausedUntil = 0;
 
+// Barrierefreiheit (WCAG 2.1.4): Kürzel aus einer einzelnen Zeichentaste (Buchstabe, Ziffer, Satz- oder Sonderzeichen, auch mit
+// Umschalt) lassen sich abschalten. Sprachsteuerung und versehentliche Tastendrücke lösen sonst Werkzeuge aus. Leertaste, Enter, Entf,
+// Pfeile, Esc und Tab sind keine Zeichentasten und bleiben, ebenso alles mit Strg, Alt oder Cmd.
+export const singleKeysOff = () => !!app.settings.noSingleKeys;
+const charKey = (e) => [...e.key].length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey;
+// Tippen in eine gewählte Tabellenzelle ist Eingabe in das Element mit dem Fokus, kein Kürzel: Das bleibt
+const typingIntoCell = () => {
+  const cs = app.cellSel && app.sel.size === 1 && app.sel.has(app.cellSel.id) ? app.cellSel : null;
+  const t = cs && getEl(cs.id);
+  return !app.viewOnly && t?.type === 'table' && !isLocked(t);
+};
+
 // Beiträge: die Tasten, die eigene Notizen betreffen. Alles andere bleibt wie beim Ansehen.
 function noteKey(e, key) {
   const one = app.sel.size === 1 ? selectedEls()[0] : null;
@@ -4179,6 +4363,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  if (singleKeysOff() && charKey(e) && !typingIntoCell()) return;
   // Schaltflächen und Links reagieren selbst auf die Tastatur
   if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('button, a, summary')) return;
   const mod = e.ctrlKey || e.metaKey;
