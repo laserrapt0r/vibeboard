@@ -8,6 +8,7 @@ import { accountMenuItems, openSecurityDialog } from './account.js';
 import { renderMarkdown } from './markdown.js';
 import { IMPRINT_TEMPLATE, PRIVACY_TEMPLATE } from './legal-templates.js';
 import { legalFooter } from './footer.js';
+import { adminApiSection } from './api-tokens-ui.js';
 
 const main = document.getElementById('admin-main');
 const nav = document.getElementById('admin-nav');
@@ -748,6 +749,7 @@ async function collab() {
 
 async function integrations() {
   const { connections } = await api('/api/admin/trackers');
+  const apiSection = await adminApiSection(integrations);
   const list = h('div', { class: 'form' });
   const test = async (c, out) => {
     out.textContent = T('Wird geprüft …');
@@ -792,7 +794,7 @@ async function integrations() {
     h('p', { class: 'muted small' }, T('Alle, die ein Board bearbeiten dürfen, können über diese Verbindung Tickets lesen und ändern. Gib dem Token daher nur Zugriff auf die nötigen Projekte.')),
     err.el,
     h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
-  section(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')), form);
+  section(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')), form, ...apiSection);
 }
 
 /* ---------------- Design und zentrale Vorlagen ---------------- */

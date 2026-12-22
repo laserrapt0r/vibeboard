@@ -2,6 +2,7 @@
 import { T, LOCALE } from './i18n.js';
 import { h, api, modal, toast, initials, USER_COLORS, logout, relTime, fmtDate, confirmDialog, colorName } from './util.js';
 import { passwordMeter } from './pwmeter.js';
+import { apiTokensSection } from './api-tokens-ui.js';
 
 let minLength = 12;
 let webhooks = true;
@@ -135,7 +136,7 @@ export async function openSecurityDialog(me, onSaved) {
   const m = modal(T('Sicherheit'), body);
 
   async function render() {
-    const [{ user, recoveryCodesLeft, mfaRequired }, sessions] = await Promise.all([api('/api/auth/me'), api('/api/auth/sessions')]);
+    const [{ user, recoveryCodesLeft, mfaRequired }, sessions, tokens] = await Promise.all([api('/api/auth/me'), api('/api/auth/sessions'), apiTokensSection(render)]);
     body.innerHTML = '';
 
     // Zwei-Faktor
@@ -180,6 +181,8 @@ export async function openSecurityDialog(me, onSaved) {
         toast(T('Andere Geräte abgemeldet'));
         render();
       } }, T('Alle anderen Geräte abmelden')) : null));
+
+    if (tokens) body.append(tokens);
 
     if (!user.external) body.append(h('section', { class: 'sec-block' }, h('h3', {}, T('Kennwort')),
       h('button', { type: 'button', class: 'btn small', onclick: () => openPasswordDialog() }, T('Kennwort ändern'))));
