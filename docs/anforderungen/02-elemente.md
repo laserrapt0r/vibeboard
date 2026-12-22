@@ -414,7 +414,7 @@
   - Am Radierer lässt sich zwischen „Ganze Striche“ (Vorgabe) und „Nur Berührtes“ wählen, dazu eine von vier Größen in Bildschirmpunkten. Der Mauszeiger zeigt die Größe. Die Wahl merkt sich der Browser.
   - „Nur Berührtes“ entfernt die Teile eines Strichs, über die der Radierer fährt, auch bei schnellen Bewegungen. Übrige Stücke sind eigene Striche mit gleicher Farbe, Stärke, Deckkraft, Ebene und Gruppe; das längste behält Verbinder und Kommentare. Stiftdruck und Drehung bleiben sichtbar gleich.
   - Bleibt nichts übrig, verschwindet der Strich. Eine Bewegung mit gedrückter Taste ist ein Rückgängig-Schritt.
-  - Gesperrte Striche bleiben unverändert, ebenso Striche, die an dieser Stelle unter einem deckenden Element liegen.
+  - Gesperrte Striche bleiben unverändert, ebenso der Teil eines Strichs, der unter einem deckenden Element liegt. Bei Formen, die ihren Rahmen nicht ausfüllen (etwa Kreis oder Raute), zählt nur ihre Mitte.
 
 ### REQ-ELEM-033 Mindmap anordnen
 - **Seit:** 4.30.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -422,6 +422,6 @@
 - **Akzeptanzkriterien:**
   - „Mindmap anordnen“ in Leiste und Kontextmenü eines Knotens bietet „Nach beiden Seiten“ (Vorgabe), „Nach rechts“ und „Nach unten“ und ordnet die ganze Mindmap. Das Hauptthema bleibt liegen, die Reihenfolge der Äste bleibt erhalten, kein Knoten überlappt einen anderen derselben Mindmap.
   - Die Richtung gilt für alle und für neue und umgehängte Knoten. Ein Ast, der aus einer Mindmap mit anderer Richtung kommt, wird passend umgelegt.
-  - Mit „Immer automatisch anordnen“ ordnet sich die Mindmap nach jeder eigenen Änderung neu: anlegen, löschen, ziehen, Größe ändern, ein- und ausklappen. Ziehen ändert dann die Reihenfolge der Äste bzw. ihre Seite. Änderung und Anordnen sind ein Rückgängig-Schritt.
-  - Eingeklappte Äste wandern mit ihrem Knoten. Gesperrte Knoten bleiben samt ihrem Ast liegen und können dann überlappen. Ein gesperrtes Hauptthema lässt sich nicht umstellen.
+  - Mit „Immer automatisch anordnen“ ordnet sich die Mindmap nach jeder eigenen Änderung neu: anlegen, löschen, ziehen, Größe ändern, ein- und ausklappen. Ziehen ändert dann die Reihenfolge der Äste bzw. ihre Seite. Änderung und Anordnen sind ein Rückgängig-Schritt; haben andere inzwischen Knoten angelegt, ordnen Rückgängig und Wiederholen sie mit ein.
+  - Eingeklappte Äste wandern mit ihrem Knoten. Gesperrte Knoten bleiben samt ihrem Ast liegen und können dann überlappen. Ist das Hauptthema gesperrt, lässt sich nichts umstellen, und die Automatik ruht.
   - Gespeichert werden `mindDir` (`right`, `down`; ohne Angabe beide Seiten) und `mindAuto` (`true`) am Hauptthema; Server und Darstellung verwerfen andere Werte. Wird das Hauptthema an eine andere Mindmap gehängt, entfallen beide.

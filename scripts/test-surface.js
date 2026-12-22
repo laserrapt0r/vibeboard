@@ -35,6 +35,12 @@ function random(seed) {
   check(near(r[0][1][2], 0.52) && near(r[1][0][2], 0.68), 'Stiftdruck am Schnitt');
   check(eraseStroke([[5, 5]], P(0, 0), P(0, 0), 10)?.length === 0 && eraseStroke([[50, 5]], P(0, 0), P(0, 0), 10) === null, 'einzelner Punkt');
   check(eraseStroke([], P(0, 0), P(0, 0), 10) === null, 'leerer Strich');
+  r = eraseStroke(line, P(0, 0), P(100, 0), 5, 1, [{ x: 40, y: -10, w: 20, h: 20 }]);
+  check(r?.length === 1 && near(r[0][0][0], 40) && near(r[0].at(-1)[0], 60), 'Verdecktes bleibt stehen: ' + JSON.stringify(r));
+  check(eraseStroke(line, P(50, 0), P(50, 0), 5, 1, [{ x: 0, y: -10, w: 100, h: 20 }]) === null, 'ganz verdeckt: unberührt');
+  r = eraseStroke(line, P(0, 0), P(100, 0), 5, 1, [{ x: 40, y: -20, w: 20, h: 40, deg: 90 }]);
+  check(r?.length === 1 && near(r[0][0][0], 30) && near(r[0].at(-1)[0], 70), 'gedrehte Abdeckung');
+  check(eraseStroke([[5, 5]], P(0, 0), P(0, 0), 10, 1, [{ x: 0, y: 0, w: 10, h: 10 }]) === null, 'verdeckter Punkt');
   // Zufällige Striche: Kein Rest liegt unter dem Radierer, und von außerhalb fehlt nichts
   const dist = (p, a, b) => {
     const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
@@ -46,13 +52,15 @@ function random(seed) {
     const rnd = random(n);
     const pts = Array.from({ length: 2 + Math.floor(rnd() * 12) }, () => [rnd() * 300, rnd() * 300]);
     const a = P(rnd() * 300, rnd() * 300), b = rnd() < 0.3 ? a : P(rnd() * 300, rnd() * 300), rad = 3 + rnd() * 40;
-    const rest = eraseStroke(pts, a, b, rad, 0);
-    const outside = samples(pts).filter((p) => dist(p, a, b) > rad + 0.01);
+    const lid = rnd() < 0.5 ? null : { x: rnd() * 200, y: rnd() * 200, w: 20 + rnd() * 150, h: 20 + rnd() * 150 };
+    const under = (p, pad) => !!lid && p[0] > lid.x - pad && p[0] < lid.x + lid.w + pad && p[1] > lid.y - pad && p[1] < lid.y + lid.h + pad;
+    const rest = eraseStroke(pts, a, b, rad, 0, lid ? [lid] : []);
+    const outside = samples(pts).filter((p) => dist(p, a, b) > rad + 0.01 || under(p, -0.01));
     if (!rest) {
-      check(outside.length === samples(pts).length, `Strich ${n}: Berührung übersehen`);
+      check(samples(pts).every((p) => dist(p, a, b) >= rad - 0.01 || under(p, 0.01)), `Strich ${n}: Berührung übersehen`);
       continue;
     }
-    check(rest.every((s) => s.length > 1 && samples(s).every((p) => dist(p, a, b) >= rad - 0.01)), `Strich ${n}: Rest unter dem Radierer`);
+    check(rest.every((s) => s.length > 1 && samples(s).every((p) => dist(p, a, b) >= rad - 0.01 || under(p, 0.01))), `Strich ${n}: Rest unter dem Radierer`);
     const segs = rest.flatMap((s) => s.slice(1).map((q, i) => [P(...s[i]), P(...q)]));
     check(outside.every((p) => segs.some(([u, v]) => dist(p, u, v) < 0.02)), `Strich ${n}: zu viel radiert`);
   }

@@ -16,15 +16,43 @@ function between(p, q, t) {
 
 const lengthOf = (pts) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
 
+// Teil [von, bis] des Abschnitts p–q in einem um deg Grad gedrehten Rechteck, sonst null
+function insideBox(p, q, box) {
+  const a = (-(box.deg || 0) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  const turn = ([x, y]) => [(x - cx) * cos - (y - cy) * sin, (x - cx) * sin + (y - cy) * cos];
+  const u = turn(p), v = turn(q);
+  let from = 0, to = 1;
+  for (const [k, half] of [[0, box.w / 2], [1, box.h / 2]]) {
+    const d = v[k] - u[k];
+    if (!d) {
+      if (Math.abs(u[k]) > half) return null;
+      continue;
+    }
+    const s = (-half - u[k]) / d, t = (half - u[k]) / d;
+    from = Math.max(from, Math.min(s, t));
+    to = Math.min(to, Math.max(s, t));
+  }
+  return from < to || (from === to && u[0] === v[0] && u[1] === v[1]) ? [from, to] : null;
+}
+
+// Bereich ohne die zugedeckten Teile
+function minus(span, covered) {
+  let list = [span];
+  for (const [a, b] of covered) list = list.flatMap(([from, to]) => [[from, Math.min(to, a)], [Math.max(from, b), to]].filter(([s, t]) => s < t));
+  return list;
+}
+
 /**
  * Was von einem Strich bleibt, wenn der Radierer (Kreis mit Radius r) von a nach b fährt.
  * points: [[x, y, Druck?], …]. Ergebnis: Liste der übrigen Stücke, null, wenn der Radierer den Strich nicht berührt.
  * Stücke, die kürzer als min sind, entfallen: Von ihnen bliebe nur ein Punkt.
+ * lids: Rechtecke [{ x, y, w, h, deg }], unter denen der Strich verdeckt ist und deshalb stehen bleibt.
  */
-export function eraseStroke(points, a, b, r, min = 1) {
+export function eraseStroke(points, a, b, r, min = 1, lids = []) {
   if (!points?.length) return null;
   const at = (p) => distance({ x: p[0], y: p[1] }, a, b);
-  if (points.length === 1) return at(points[0]) <= r ? [] : null;
+  if (points.length === 1) return at(points[0]) <= r && !lids.some((l) => insideBox(points[0], points[0], l)) ? [] : null;
   const box = { x0: Math.min(a.x, b.x) - r, x1: Math.max(a.x, b.x) + r, y0: Math.min(a.y, b.y) - r, y1: Math.max(a.y, b.y) + r };
   const pieces = [];
   let piece = [points[0]], hit = false;
@@ -34,20 +62,17 @@ export function eraseStroke(points, a, b, r, min = 1) {
   };
   for (let i = 0; i + 1 < points.length; i++) {
     const p = points[i], q = points[i + 1];
+    if (!piece.length) piece.push(p);
     const inside = inner(p, q);
-    if (!inside) {
-      if (!piece.length) piece.push(p);
-      piece.push(q);
-      continue;
+    let end = 0;
+    for (const [from, to] of inside ? minus(inside, lids.map((l) => insideBox(p, q, l)).filter(Boolean)) : []) {
+      hit = true;
+      if (from > 0) piece.push(between(p, q, from));
+      cut();
+      if (to < 1) piece.push(between(p, q, to));
+      end = to;
     }
-    hit = true;
-    const [from, to] = inside;
-    if (from > 0) {
-      if (!piece.length) piece.push(p);
-      piece.push(between(p, q, from));
-    }
-    cut();
-    if (to < 1) piece = [between(p, q, to), q];
+    if (end < 1) piece.push(q);
   }
   cut();
   return hit ? pieces.filter((s) => lengthOf(s) >= min) : null;

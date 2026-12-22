@@ -612,7 +612,12 @@ export function begin() {
 export function commit() {
   if (!tx) return;
   if (--tx.depth > 0) return;
-  autoMind(tx);
+  // Ein Fehler beim Ordnen darf den Schritt nicht offen lassen, sonst ginge kein Rückgängig mehr
+  try {
+    autoMind(tx.before);
+  } catch (e) {
+    console.error('Mindmap konnte nicht geordnet werden:', e);
+  }
   followAnchors(tx);
   const t = tx;
   tx = null;
@@ -830,6 +835,7 @@ export function undo() {
   // Wird ein Element wieder entfernt, merkt sich Wiederholen dessen aktuellen Stand: auch Änderungen anderer daran
   for (const [id, b] of e.before) if (!b && app.els.has(id)) e.after.set(id, clone(app.els.get(id)));
   applySnapshot(e.before, e.after);
+  autoMind(e.after);
   redoStack.push(e);
   app.emit('history');
 }
@@ -843,6 +849,7 @@ export function redo() {
   app.sync.texts.dropBuffered(new Set(e.after.keys()));
   for (const [id, a] of e.after) if (!a && app.els.has(id)) e.before.set(id, clone(app.els.get(id)));
   applySnapshot(e.after, e.before);
+  autoMind(e.before);
   undoStack.push(e);
   app.emit('history');
 }
@@ -2429,7 +2436,10 @@ export function finishEdit() {
   if (el && !keep && ((el.type === 'text' && !el.locked) || ed.drop) && !String(el[ed.field] || '').trim()) {
     deleteEls([el.id]);
     // Für den verworfenen Knoten beiseitegeschobene Äste kehren zurück
-    for (const [id, at] of ed.pushed || []) if (getEl(id)) setEl({ ...getEl(id), ...at });
+    for (const [id, at] of ed.pushed || []) {
+      const cur = getEl(id);
+      if (cur) setEl(cur.type === 'connector' ? { ...at, ...cur, waypoints: at.waypoints } : { ...cur, ...at });
+    }
   }
   cancelEditUI();
   commit();
@@ -2500,16 +2510,18 @@ function mindBranch(node) {
 }
 
 // Hauptthema der Mindmap, zu der der Knoten gehört
-function mindRoot(node) {
+function mindRoot(node, parentOf = mindParent) {
   const seen = new Set();
   let cur = node;
-  for (let up = cur; up && !seen.has(up.id); up = mindParent(up)) {
+  for (let up = cur; up && !seen.has(up.id); up = parentOf(up)) {
     seen.add(up.id);
     cur = up;
   }
   return cur;
 }
 
+// Ein gesperrtes Hauptthema hält auch die Automatik an: Sie ließe sich sonst von denen, die es betrifft, nicht abstellen
+const mindAutoOn = (root) => root?.mindAuto === true && !isLocked(root) && !root.hidden;
 const mindDirOf = (root) => (root?.mindDir === 'right' || root?.mindDir === 'down' ? root.mindDir : 'both');
 
 // Lage eines Asts oder einer ganzen Mindmap berechnen. Was unter einem eingeklappten Knoten liegt, wandert mit ihm. Gesperrte und
@@ -2553,7 +2565,7 @@ function mindShifts(rootId, opts, at = getEl) {
   return out;
 }
 
-// Verschiebungen anwenden, liefert die alten Lagen
+// Verschiebungen anwenden, liefert die alten Lagen (Knoten: x und y, Verbinder: der ganze Stand)
 function mindApply(shifts) {
   const old = new Map();
   for (const [id, d] of shifts) {
@@ -2566,22 +2578,28 @@ function mindApply(shifts) {
   for (const c of old.size ? [...app.els.values()] : []) {
     if (c.type !== 'connector' || !c.mind || !waypointsOf(c).length || !(old.has(c.from?.id) || old.has(c.to?.id)) || isLocked(c)) continue;
     const { waypoints, ...rest } = c;
+    old.set(c.id, c);
     setEl(rest);
   }
   return old;
 }
 
-// Mindmaps mit „Immer automatisch anordnen“ ordnen sich am Ende jeder eigenen Änderung, als Teil desselben Schritts
-function autoMind(t) {
+// Mindmaps mit „Immer automatisch anordnen“ ordnen sich am Ende jeder eigenen Änderung, als Teil desselben Schritts. Nach Rückgängig
+// und Wiederholen ebenso: Andere können inzwischen Knoten angelegt haben, denen die alten Lagen im Weg sind.
+// changed: Map Kennung → Stand vor der Änderung
+function autoMind(changed) {
   if (app.viewOnly || ![...app.els.values()].some((el) => el.mindAuto === true)) return;
+  const parents = new Map();
+  for (const c of app.els.values()) if (c.type === 'connector' && c.mind && c.to?.id && !parents.has(c.to.id)) parents.set(c.to.id, c.from?.id);
+  const parentOf = (node) => getEl(parents.get(node.id));
   const roots = new Map();
   const touch = (id) => {
     const el = id && getEl(id);
-    const root = el && mindRoot(el);
-    if (root?.mindAuto === true) roots.set(root.id, root);
+    const root = el && mindRoot(el, parentOf);
+    if (mindAutoOn(root)) roots.set(root.id, root);
   };
   const same = (a, b) => ['x', 'y', 'w', 'h', 'rotation', 'collapsed', 'mindDir', 'mindAuto', 'locked', 'modLock'].every((k) => a[k] === b[k]);
-  for (const [id, b] of t.before) {
+  for (const [id, b] of changed) {
     const a = app.els.get(id);
     if ((a || b)?.type === 'connector') {
       if (!(a || b).mind) continue;
@@ -2662,7 +2680,9 @@ export function mindAddChild(node) {
   }
   const isRoot = !parent;
   const root = mindRoot(node), mode = mindDirOf(root), down = mode === 'down';
-  if (mode === 'right') dir = 1;
+  // Ein von Hand auf die andere Seite gezogener Knoten wächst dort weiter, sonst läge das Neue auf seinem Elternknoten
+  if (mode === 'right' && !parent) dir = 1;
+  const above = down && parent && node.y + node.h <= parent.y;
   const sameSide = down ? kids : kids.filter((k) => (dir > 0 ? k.x > node.x : k.x < node.x));
   const color = isRoot ? BRANCH_COLORS[kids.length % BRANCH_COLORS.length] : (node.stroke && node.stroke !== 'none' ? node.stroke : node.fill);
   const w = isRoot ? 220 : 180, h = isRoot ? 64 : 50;
@@ -2670,7 +2690,7 @@ export function mindAddChild(node) {
   let y = node.y + node.h / 2 - h / 2;
   if (down) {
     x = sameSide.length ? Math.max(...sameSide.map((k) => k.x + k.w)) + MIND_GAP : node.x + node.w / 2 - w / 2;
-    y = node.y + node.h + MIND_LEVEL_DOWN;
+    y = above ? node.y - MIND_LEVEL_DOWN - h : node.y + node.h + MIND_LEVEL_DOWN;
   } else if (sameSide.length) y = Math.max(...sameSide.map((k) => k.y + k.h)) + MIND_GAP;
   const child = makeElement('shape', 0, 0, {
     x, y, w, h, mind: true, shape: isRoot ? 'roundrect' : 'pill',
@@ -2687,7 +2707,7 @@ export function mindAddChild(node) {
     }
     setEl(child);
     setEl(conn);
-    const pushed = root.mindAuto === true ? mindApply(mindShifts(root.id, { dir: mode })) : mindMakeRoom(child);
+    const pushed = mindAutoOn(root) ? mindApply(mindShifts(root.id, { dir: mode })) : mindMakeRoom(child);
     reveal(getEl(child.id));
     return pushed;
   });
@@ -2741,7 +2761,7 @@ export function mindAttach(id, targetId, origs = []) {
   const right = kids.filter((k) => k.x > target.x).length;
   const mode = mindDirOf(mindRoot(target)), was = mindDirOf(mindRoot(getEl(id)));
   const down = mode === 'down';
-  const dir = mode === 'right' ? 1 : up ? (mid(target) >= mid(up) ? 1 : -1) : kids.length && right > kids.length - right ? -1 : 1;
+  const dir = mode === 'right' && !up ? 1 : up ? (mid(target) >= mid(up) ? 1 : -1) : kids.length && right > kids.length - right ? -1 : 1;
   const same = down ? kids : kids.filter((k) => (dir > 0 ? k.x > target.x : k.x < target.x));
   const nx = down ? (same.length ? Math.max(...same.map((k) => k.x + k.w)) + MIND_GAP : mid(target) - node.w / 2) : dir > 0 ? target.x + target.w + MIND_LEVEL : target.x - MIND_LEVEL - node.w;
   const ny = down ? target.y + target.h + MIND_LEVEL_DOWN : same.length ? Math.max(...same.map((k) => k.y + k.h)) + MIND_GAP : target.y + target.h / 2 - node.h / 2;
@@ -4374,15 +4394,23 @@ export function syncEraserCursor() {
 const COVERING = new Set(['sticky', 'card', 'table', 'code', 'file', 'chart', 'image']);
 const covers = (el) => alphaOf(el) >= 1 && (COVERING.has(el.type) || (el.type === 'shape' && !!el.fill && el.fill !== 'none' && el.fill !== 'transparent'));
 
+// Zugedeckte Fläche. Runde und eckige Formen füllen ihren Rahmen nicht aus: Bei ihnen zählt nur die Mitte.
+const lidBox = (el) => {
+  const k = el.type === 'shape' && !['rect', 'roundrect'].includes(el.shape) ? 0.15 : 0;
+  return { x: el.x + el.w * k, y: el.y + el.h * k, w: el.w * (1 - 2 * k), h: el.h * (1 - 2 * k), deg: rotOf(el) };
+};
+
 // Nur entfernen, was der Radierer zwischen letzter und jetziger Lage überstreicht. Der Strich zerfällt dabei in eigene Elemente;
 // das längste Stück behält die Kennung, damit Verbinder und Kommentare daran hängen bleiben.
-function erasePart(e, w) {
+function erasePart(w) {
   const from = drag.last;
   drag.last = w;
   const size = eraserSize() / 2 / app.view.z;
-  const lid = document.elementsFromPoint(e.clientX, e.clientY).map((t) => hitInfo(t)?.el).find((el) => el && covers(el));
+  const pad = size + 60; // reicht auch für breite Striche
+  const area = { x: Math.min(from.x, w.x) - pad, y: Math.min(from.y, w.y) - pad, w: Math.abs(from.x - w.x) + pad * 2, h: Math.abs(from.y - w.y) + pad * 2 };
+  const lids = [...app.els.values()].filter((el) => covers(el) && !el.hidden && !isFolded(el.id) && rectsIntersect(area, bounds(el)));
   for (const el of [...app.els.values()]) {
-    if (el.type !== 'pen' || isLocked(el) || el.hidden || isFolded(el.id) || (lid && renderOrder(el, lid) < 0)) continue;
+    if (el.type !== 'pen' || isLocked(el) || el.hidden || isFolded(el.id)) continue;
     const r = size + (el.strokeWidth || 3) / 2;
     const b = bounds(el);
     if (b.x > Math.max(from.x, w.x) + r || b.x + b.w < Math.min(from.x, w.x) - r || b.y > Math.max(from.y, w.y) + r || b.y + b.h < Math.min(from.y, w.y) - r) continue;
@@ -4391,7 +4419,7 @@ function erasePart(e, w) {
       const q = rotatePoint({ x: el.x + x, y: el.y + y }, c, deg);
       return [q.x, q.y, ...p];
     });
-    const rest = eraseStroke(points, from, w, r, Math.max(1, (el.strokeWidth || 3) / 4));
+    const rest = eraseStroke(points, from, w, r, Math.max(1, (el.strokeWidth || 3) / 4), lids.filter((l) => renderOrder(el, l) < 0).map(lidBox));
     if (!rest) continue;
     if (!rest.length) {
       deleteEl(el.id);
@@ -4422,7 +4450,7 @@ function penBox(pts) {
 }
 
 function eraseAt(e, w) {
-  if (app.toolOpts.eraser === 'part') return erasePart(e, w);
+  if (app.toolOpts.eraser === 'part') return erasePart(w);
   const t = document.elementFromPoint(e.clientX, e.clientY);
   const hit = hitInfo(t);
   if (hit && hit.el.type === 'pen' && !isLocked(hit.el)) deleteEl(hit.el.id);

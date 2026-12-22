@@ -72,6 +72,7 @@ const scr = (p, x, y) =>
     c.app.view.x = 0;
     c.app.view.y = 0;
     c.app.view.z = 1;
+    c.applyView();
     c.act(() => els.forEach((e) => c.setEl({ ...c.makeElement(e.type, 0, 0, {}), ...e })));
   }, els);
   const opts = (p, o) => ev(p, async (o) => {
@@ -112,8 +113,8 @@ const scr = (p, x, y) =>
   await undo(A);
   await put(A, [{ id: 'lid', type: 'sticky', x: 500, y: 220, w: 200, h: 200, fill: '#fff9b1', text: '', z: 9000 }]);
   await wait(200);
-  await drag(A, 600, 250, 600, 400, 4);
-  ok((await pens(A)).length === 2, 'unter einer Notiz wird nichts wegradiert');
+  await drag(A, 600, 200, 600, 440);
+  ok((await pens(A)).length === 2 && (await get(A, 's1')).w === 400, 'unter einer Notiz wird nichts wegradiert');
   await opts(A, { eraser: 'stroke' });
   ok((await ev(A, () => getComputedStyle(document.querySelector('#stage')).cursor)) === 'cell', 'ganze Striche: üblicher Mauszeiger');
   await drag(A, 450, 300, 451, 300);
@@ -185,6 +186,42 @@ const scr = (p, x, y) =>
   const before = JSON.stringify(v);
   await ev(V, async () => (await import('/js/core.js')).mindArrange('m0', { dir: 'down' }));
   ok(JSON.stringify(await boxes(V)) === before, 'nur Ansehen: ordnet nichts');
+  // Gleichzeitig: Nach dem Rückgängigmachen ordnet sich ein, was inzwischen von anderen kam
+  await ev(A, async () => {
+    const c = await import('/js/core.js');
+    c.act(() => c.updateEl('m2', { h: 300 }));
+    c.applyRemoteOp({ op: 'upsert', el: { ...c.makeElement('shape', 0, 0, {}), id: 'mx', mind: true, x: 900, y: 9000, w: 180, h: 50, text: 'fremd' } });
+    c.applyRemoteOp({ op: 'upsert', el: { ...c.makeElement('connector', 0, 0, {}), id: 'l-mx', mind: true, from: { id: 'm0' }, to: { id: 'mx' } } });
+    c.undo();
+  });
+  const [m2, mx] = [await get(A, 'm2'), await get(A, 'mx')];
+  ok(m2.h === 150 && mx.y === m2.y + 174, 'Rückgängig ordnet neu, wenn andere etwas angelegt haben', { m2, mx });
+  // Leer verworfener Knoten: Knickpunkte bleiben, kein Schritt im Verlauf
+  const empty = await ev(A, async () => {
+    const c = await import('/js/core.js');
+    c.act(() => ['mx', 'l-mx'].forEach((k) => c.deleteEl(k)));
+    c.act(() => c.updateEl('l-m2', { waypoints: [{ x: 850, y: 100 }] }));
+    const state = () => JSON.stringify([...c.app.els.values()].sort((a, b) => (a.id < b.id ? -1 : 1)));
+    const was = state();
+    c.mindAddChild(c.getEl('m0'));
+    c.finishEdit();
+    const same = state() === was;
+    c.undo();
+    return { same, undone: !c.getEl('l-m2').waypoints?.length };
+  });
+  ok(empty.same && empty.undone, 'leerer Knoten hinterlässt nichts', empty);
+  // Gesperrtes Hauptthema: Die Automatik ruht
+  const rest = await ev(A, async () => {
+    const c = await import('/js/core.js');
+    c.act(() => c.updateEl('m0', { locked: true }));
+    c.act(() => c.updateEl('m2', { x: 1500 }));
+    const x = c.getEl('m2').x;
+    c.undo();
+    c.undo();
+    return { x, locked: !!c.getEl('m0').locked };
+  });
+  ok(rest.x === 1500 && !rest.locked, 'gesperrtes Hauptthema: keine Automatik', rest);
+  await wait(900);
   await A.reload({ waitUntil: 'load' });
   await wait(1300);
   m = await boxes();
@@ -204,6 +241,7 @@ const scr = (p, x, y) =>
       const c = await import('/js/core.js');
       c.app.view.x = c.app.view.y = 0;
       c.app.view.z = 1;
+      c.applyView();
       c.setSelection(['n1']);
       c.stage.focus();
     });
