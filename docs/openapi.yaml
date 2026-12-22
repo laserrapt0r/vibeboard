@@ -1,0 +1,585 @@
+openapi: 3.1.0
+info:
+  title: vibeboard API
+  version: "1"
+  description: |
+    Read and change boards with personal access tokens. Off by default; an administrator turns it on.
+    Guide with examples, limits and the life cycle of tokens: api.md.
+    No CORS headers are sent. New fields, element types and error codes can be added within v1.
+servers:
+  - url: https://{host}/api/v1
+    variables:
+      host:
+        default: board.example.org
+security:
+  - token: []
+tags:
+  - name: Boards
+  - name: Elements
+  - name: Comments
+paths:
+  /boards:
+    get:
+      tags: [Boards]
+      operationId: listBoards
+      summary: List boards
+      description: Your own boards, boards shared with you or your teams, and boards visited through a link. Ordered by id.
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: One page of boards
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Board" } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Boards]
+      operationId: createBoard
+      summary: Create a board
+      description: Needs the scope read and write.
+      requestBody: { $ref: "#/components/requestBodies/BoardName" }
+      responses:
+        "201": { $ref: "#/components/responses/Board" }
+        default: { $ref: "#/components/responses/Error" }
+  /boards/{boardId}:
+    parameters:
+      - $ref: "#/components/parameters/boardId"
+    get:
+      tags: [Boards]
+      operationId: getBoard
+      summary: Read a board
+      responses:
+        "200": { $ref: "#/components/responses/Board" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Boards]
+      operationId: renameBoard
+      summary: Rename a board
+      description: Needs the scope read and write and the role owner or editor.
+      requestBody: { $ref: "#/components/requestBodies/BoardName" }
+      responses:
+        "200": { $ref: "#/components/responses/Board" }
+        default: { $ref: "#/components/responses/Error" }
+  /boards/{boardId}/elements:
+    parameters:
+      - $ref: "#/components/parameters/boardId"
+    get:
+      tags: [Elements]
+      operationId: listElements
+      summary: List elements
+      description: Only elements you can see in the browser. Without comments, image data and pen points. Ordered by id.
+      parameters:
+        - name: type
+          in: query
+          description: One or more types, separated by commas
+          style: form
+          explode: false
+          schema: { type: array, minItems: 1, items: { $ref: "#/components/schemas/ElementType" } }
+          example: [sticky, card]
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: One page of elements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Element" } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Elements]
+      operationId: createElement
+      summary: Create an element
+      description: Needs the scope read and write and the role owner or editor. The body can be up to 12 MB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ElementCreate" }
+            examples:
+              sticky: { value: { type: sticky, x: 0, y: 0, text: Hello } }
+              table: { value: { type: table, x: 0, y: 400, cells: [[Item, State], [Server, ok]] } }
+      responses:
+        "201": { $ref: "#/components/responses/Element" }
+        default: { $ref: "#/components/responses/Error" }
+  /boards/{boardId}/elements/{elementId}:
+    parameters:
+      - $ref: "#/components/parameters/boardId"
+      - name: elementId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Elements]
+      operationId: getElement
+      summary: Read an element
+      description: Includes image data (`src`) and pen `points`.
+      responses:
+        "200": { $ref: "#/components/responses/Element" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Elements]
+      operationId: updateElement
+      summary: Change an element
+      description: |
+        Changes only the fields sent. `null` removes an optional field. Which fields are allowed depends on the type,
+        see the schemas. `type`, `cells` and `src` can't be changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ElementPatch" }
+      responses:
+        "200": { $ref: "#/components/responses/Element" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Elements]
+      operationId: deleteElement
+      summary: Delete an element and the connectors attached to it
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: array, description: Ids of all deleted elements, items: { type: string } }
+        default: { $ref: "#/components/responses/Error" }
+  /boards/{boardId}/comments:
+    parameters:
+      - $ref: "#/components/parameters/boardId"
+    get:
+      tags: [Comments]
+      operationId: listComments
+      summary: List comments
+      description: Read only. Ordered by id.
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: One page of comments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Comment" } }
+                  nextCursor: { $ref: "#/components/schemas/NextCursor" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      description: Personal access token starting with `vbp_`, created under Security & devices. Cookies aren't accepted.
+  parameters:
+    boardId:
+      name: boardId
+      in: path
+      required: true
+      schema: { type: string }
+    limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    cursor:
+      name: cursor
+      in: query
+      description: "`nextCursor` of the previous page"
+      schema: { type: string }
+  requestBodies:
+    BoardName:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name]
+            additionalProperties: false
+            properties:
+              name: { type: string, minLength: 1, maxLength: 200 }
+  responses:
+    Board:
+      description: The board
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Board" }
+    Element:
+      description: The element as it is now on the board
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Element" }
+    Error:
+      description: Any error. 401 comes with `WWW-Authenticate`, 429 with `Retry-After`.
+      headers:
+        Retry-After: { description: "Seconds to wait, only with 429", schema: { type: integer } }
+        WWW-Authenticate: { description: "`Bearer`, only with 401", schema: { type: string } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    NextCursor:
+      type: [string, "null"]
+      description: Pass as `cursor` to get the next page. `null` on the last page.
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              description: |
+                400 invalid_request, invalid_field, unknown_field; 401 unauthorized; 403 forbidden, insufficient_scope, api_disabled,
+                moderation_locked, concealed; 404 not_found; 405 method_not_allowed; 409 conflict, locked; 413 too_large;
+                422 upload_rejected; 429 rate_limited; 500 internal
+              examples: [insufficient_scope]
+            message: { type: string, description: For people. Follows Accept-Language. }
+            requestId: { type: string, description: Also in the server log }
+    Board:
+      type: object
+      required: [id, name, role, owner, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [owner, editor, commenter, viewer], description: Your role }
+        owner: { type: [string, "null"], description: Name of the owner }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Comment:
+      type: object
+      required: [id, x, y, elementId, resolved, task, messages]
+      properties:
+        id: { type: string }
+        x: { type: number }
+        y: { type: number }
+        elementId: { type: [string, "null"], description: Element the comment is attached to }
+        resolved: { type: boolean }
+        task:
+          type: [object, "null"]
+          properties:
+            assignee: { type: string }
+            due: { type: [string, "null"] }
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: [string, "null"] }
+              author: { type: string }
+              text: { type: string }
+              createdAt: { type: [string, "null"], format: date-time }
+    ElementType:
+      type: string
+      enum: [sticky, text, shape, frame, card, code, table, emoji, image, connector, pen, file, chart]
+    Color:
+      type: string
+      maxLength: 60
+      description: CSS color such as `#fff9b1`
+    Coordinate: { type: number, minimum: -10000000, maximum: 10000000 }
+    Length: { type: number, minimum: 1, maximum: 100000 }
+    Tags: { type: array, maxItems: 8, items: { type: string, minLength: 1, maxLength: 60 } }
+    ConnectorEnd:
+      description: An element or a point
+      oneOf:
+        - type: object
+          required: [elementId]
+          additionalProperties: false
+          properties:
+            elementId: { type: string }
+            side: { type: string, enum: [top, right, bottom, left] }
+        - type: object
+          required: [x, y]
+          additionalProperties: false
+          properties:
+            x: { $ref: "#/components/schemas/Coordinate" }
+            y: { $ref: "#/components/schemas/Coordinate" }
+    ArrowHead:
+      oneOf:
+        - type: boolean
+        - type: string
+          enum: [none, arrow, open, triangle, diamond, diamondFilled, circle, bar, crow]
+    Layer:
+      type: object
+      properties:
+        z: { type: number, description: Higher is in front. New elements go on top. }
+        locked: { enum: [true, false, text], description: "`text` keeps texts editable" }
+    Box:
+      allOf:
+        - $ref: "#/components/schemas/Layer"
+        - type: object
+          properties:
+            x: { $ref: "#/components/schemas/Coordinate" }
+            y: { $ref: "#/components/schemas/Coordinate" }
+            width: { $ref: "#/components/schemas/Length" }
+            height: { $ref: "#/components/schemas/Length" }
+            link: { type: string, maxLength: 2000, description: "http, https or mailto. Not on pen, file and chart." }
+    TextFormat:
+      type: object
+      properties:
+        text: { type: string, maxLength: 50000 }
+        fontSize: { oneOf: [{ type: number, minimum: 1, maximum: 128 }, { const: auto }] }
+        bold: { type: boolean }
+        italic: { type: boolean }
+        underline: { type: boolean }
+        strike: { type: boolean }
+        align: { type: string, enum: [left, center, right] }
+        valign: { type: string, enum: [top, middle, bottom] }
+    Rotation: { type: number, minimum: -360, maximum: 360 }
+    Sticky:
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/TextFormat"
+        - type: object
+          properties:
+            type: { const: sticky }
+            rotation: { $ref: "#/components/schemas/Rotation" }
+            fill: { $ref: "#/components/schemas/Color" }
+            textColor: { $ref: "#/components/schemas/Color" }
+            tags: { $ref: "#/components/schemas/Tags" }
+    Text:
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/TextFormat"
+        - type: object
+          properties:
+            type: { const: text }
+            rotation: { $ref: "#/components/schemas/Rotation" }
+            color: { $ref: "#/components/schemas/Color" }
+    Shape:
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/TextFormat"
+        - $ref: "#/components/schemas/Line"
+        - type: object
+          properties:
+            type: { const: shape }
+            rotation: { $ref: "#/components/schemas/Rotation" }
+            shape: { type: string, pattern: "^[a-zA-Z0-9_-]{1,60}$", default: rect, description: Name of the shape as read from an existing element }
+            fill: { $ref: "#/components/schemas/Color" }
+            textColor: { $ref: "#/components/schemas/Color" }
+            tags: { $ref: "#/components/schemas/Tags" }
+    Line:
+      type: object
+      properties:
+        stroke: { $ref: "#/components/schemas/Color" }
+        strokeWidth: { type: number, minimum: 0, maximum: 100 }
+        dash: { enum: [true, false, dotted] }
+    Frame:
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: frame }
+            title: { type: string, maxLength: 1000 }
+            fill: { $ref: "#/components/schemas/Color" }
+            order: { type: number, description: Position when presenting. New frames go last. }
+            concealed: { type: boolean, readOnly: true, description: Hidden area. Its content is only returned to the owner and facilitators. }
+    Card:
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: card }
+            title: { type: string, maxLength: 1000 }
+            description: { type: string, maxLength: 50000 }
+            color: { $ref: "#/components/schemas/Color" }
+            status: { type: string, maxLength: 100 }
+            priority: { type: string, enum: [critical, high, medium, low] }
+            assignee: { type: string, maxLength: 200, description: A name. Setting it removes the link to an account. }
+            start: { type: string, format: date }
+            due: { type: string, format: date }
+            points: { type: string, maxLength: 20 }
+            tags: { $ref: "#/components/schemas/Tags" }
+            blockedBy: { type: array, maxItems: 50, items: { type: string }, description: Ids of cards. Invalid entries are dropped. }
+            key: { type: string, readOnly: true, description: Ticket key }
+    Code:
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: code }
+            text: { type: string, maxLength: 50000 }
+            language: { type: string, enum: [plain, js, python, java, csharp, go, php, sql, bash, json, yaml, html, css, dockerfile] }
+            theme: { type: string, enum: [dark, light] }
+            fontSize: { type: number, minimum: 1, maximum: 128 }
+    Table:
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: table }
+            cells:
+              type: array
+              description: Rows of cell texts. Only when creating; use `cellUpdates` afterwards.
+              minItems: 1
+              maxItems: 200
+              items: { type: array, maxItems: 50, items: { type: string, maxLength: 10000 } }
+            rows: { type: integer, readOnly: true }
+            columns: { type: integer, readOnly: true }
+            header: { type: boolean }
+            headerFill: { $ref: "#/components/schemas/Color" }
+            fill: { $ref: "#/components/schemas/Color" }
+            stroke: { $ref: "#/components/schemas/Color" }
+            textColor: { $ref: "#/components/schemas/Color" }
+            fontSize: { type: number, minimum: 1, maximum: 128 }
+    Emoji:
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: emoji }
+            char: { type: string, minLength: 1, maxLength: 16 }
+            rotation: { $ref: "#/components/schemas/Rotation" }
+    Image:
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: image }
+            src: { type: string, description: "Data URL (PNG, JPEG, GIF, WebP or SVG, base64). Only when creating; returned only when reading a single element." }
+            name: { type: string, maxLength: 200 }
+            alt: { type: string, description: Alternative text }
+            rotation: { $ref: "#/components/schemas/Rotation" }
+    Connector:
+      allOf:
+        - $ref: "#/components/schemas/Layer"
+        - $ref: "#/components/schemas/Line"
+        - type: object
+          properties:
+            type: { const: connector }
+            from: { $ref: "#/components/schemas/ConnectorEnd" }
+            to: { $ref: "#/components/schemas/ConnectorEnd" }
+            label: { type: string, maxLength: 1000 }
+            routing: { type: string, enum: [straight, elbow, curve] }
+            arrowStart: { $ref: "#/components/schemas/ArrowHead" }
+            arrowEnd: { $ref: "#/components/schemas/ArrowHead" }
+    Pen:
+      description: Can't be created. Position, rotation and lock can be changed.
+      allOf:
+        - $ref: "#/components/schemas/Layer"
+        - type: object
+          properties:
+            type: { const: pen }
+            x: { $ref: "#/components/schemas/Coordinate" }
+            y: { $ref: "#/components/schemas/Coordinate" }
+            rotation: { $ref: "#/components/schemas/Rotation" }
+            width: { type: number, readOnly: true }
+            height: { type: number, readOnly: true }
+            stroke: { type: string, readOnly: true }
+            strokeWidth: { type: number, readOnly: true }
+            opacity: { type: number, readOnly: true }
+            points: { type: array, readOnly: true, description: Only when reading a single element, items: {} }
+    File:
+      description: Can't be created. Position, size, lock and `alt` can be changed.
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: file }
+            alt: { type: string, description: Alternative text }
+            name: { type: string, readOnly: true }
+            mime: { type: string, readOnly: true }
+            size: { type: integer, readOnly: true, description: Bytes }
+    Chart:
+      description: Can't be created. Position, size, lock and title can be changed.
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: chart }
+            title: { type: string, maxLength: 1000 }
+            chartKind: { type: string, readOnly: true }
+            sourceId: { type: string, readOnly: true, description: Id of the table with the values }
+    AnyElement:
+      oneOf:
+        - $ref: "#/components/schemas/Sticky"
+        - $ref: "#/components/schemas/Text"
+        - $ref: "#/components/schemas/Shape"
+        - $ref: "#/components/schemas/Frame"
+        - $ref: "#/components/schemas/Card"
+        - $ref: "#/components/schemas/Code"
+        - $ref: "#/components/schemas/Table"
+        - $ref: "#/components/schemas/Emoji"
+        - $ref: "#/components/schemas/Image"
+        - $ref: "#/components/schemas/Connector"
+        - $ref: "#/components/schemas/Pen"
+        - $ref: "#/components/schemas/File"
+        - $ref: "#/components/schemas/Chart"
+      discriminator:
+        propertyName: type
+        mapping:
+          sticky: "#/components/schemas/Sticky"
+          text: "#/components/schemas/Text"
+          shape: "#/components/schemas/Shape"
+          frame: "#/components/schemas/Frame"
+          card: "#/components/schemas/Card"
+          code: "#/components/schemas/Code"
+          table: "#/components/schemas/Table"
+          emoji: "#/components/schemas/Emoji"
+          image: "#/components/schemas/Image"
+          connector: "#/components/schemas/Connector"
+          pen: "#/components/schemas/Pen"
+          file: "#/components/schemas/File"
+          chart: "#/components/schemas/Chart"
+    Element:
+      description: Fields without a value are left out.
+      type: object
+      required: [id, type]
+      properties:
+        id: { type: string }
+        author: { type: string, readOnly: true, description: Missing for anonymous contributions }
+        private: { const: true, readOnly: true, description: "Your own note, not revealed yet" }
+        moderationLocked: { const: true, readOnly: true, description: Locked for participants by a facilitator }
+      allOf:
+        - $ref: "#/components/schemas/AnyElement"
+    ElementCreate:
+      description: |
+        Always needs `type`. All types but connector need `x` and `y`, connector `from` and `to`, table `cells`, emoji `char`, image `src`.
+        Everything else has a default. Unknown fields are refused.
+      type: object
+      required: [type]
+      properties:
+        type: { enum: [sticky, text, shape, frame, card, code, table, emoji, image, connector] }
+      allOf:
+        - $ref: "#/components/schemas/AnyElement"
+    ElementPatch:
+      description: |
+        Fields of the element's type, without `type`, `cells`, `src` and read-only fields. `null` removes an optional field.
+        Unknown fields are refused.
+      type: object
+      minProperties: 1
+      properties:
+        cellUpdates:
+          type: array
+          description: Tables only. Rows and columns count from 0.
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            required: [row, column, text]
+            additionalProperties: false
+            properties:
+              row: { type: integer, minimum: 0 }
+              column: { type: integer, minimum: 0 }
+              text: { type: string, maxLength: 10000 }
+      additionalProperties: true
+      examples:
+        - { text: Hello again, link: null }

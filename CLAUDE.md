@@ -22,6 +22,7 @@ aktualisieren → testen.
 - Gemeinsames Tippen: `public/js/text-ops.js` (Umrechnen), `lib/text-log.js` (Server), `public/js/text-sync.js` (Browser) (`npm run test:text`).
 - Browsertests: `scripts/browser/` (`npm run test:browser`, einzeln mit `-- name`), Lasttest: `npm run test:load`.
 - Board-Elemente werden in `lib/sanitize.js` (Server) und `safeEl()` in `public/js/render.js` (Darstellung) geprüft.
+- Öffentliche API: `lib/routes/api-v1.js` (Routen), `lib/api-elements.js` (zugesagtes Format, Positivlisten), `lib/api-tokens.js`. Format in `docs/openapi.yaml` und `docs/api.md` mitpflegen.
 - Uploads (Bilder als Data-URL) laufen durch `lib/uploads.js` (Dateityp + ClamAV).
 - Content-Security-Policy erlaubt keine Inline-Skripte und keine fremden Quellen.
 - Texte: Quellsprache Deutsch, im Browser mit `T` aus `public/js/i18n.js` markiert, Wörterbücher in `public/i18n/`

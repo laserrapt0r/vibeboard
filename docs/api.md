@@ -1,0 +1,178 @@
+# REST API
+
+With personal access tokens, scripts and programs can read and change boards. The API lives under `/api/v1` and is **off by
+default**. An administrator turns it on under *Administration → Integrations → Public API*.
+
+The full description of all fields is in [openapi.yaml](openapi.yaml) (OpenAPI 3.1).
+
+## Quick start
+
+1. Open the user menu, *Security & devices*, *New access token …*. Choose a name, the scope and how long it is valid, and
+   confirm with your password. The token is shown once. Copy it now.
+2. Call the API:
+
+```bash
+export VB=https://board.example.org
+read -rs TOKEN   # paste the token; it doesn't end up in the shell history
+
+curl -H "Authorization: Bearer $TOKEN" "$VB/api/v1/boards"
+```
+
+```json
+{
+  "items": [
+    { "id": "aB3dE5fG7h", "name": "Roadmap", "role": "owner", "owner": "Anna", "createdAt": "2026-11-02T08:15:00.000Z", "updatedAt": "2026-12-01T10:30:00.000Z" }
+  ],
+  "nextCursor": null
+}
+```
+
+## Examples
+
+```bash
+AUTH="Authorization: Bearer $TOKEN"
+JSON="Content-Type: application/json"
+
+# Create and rename a board
+curl -H "$AUTH" -H "$JSON" -d '{"name":"Weekly report"}' "$VB/api/v1/boards"
+curl -X PATCH -H "$AUTH" -H "$JSON" -d '{"name":"Report, week 51"}' "$VB/api/v1/boards/$BOARD"
+
+# Read sticky notes and cards, 100 per page
+curl -H "$AUTH" "$VB/api/v1/boards/$BOARD/elements?type=sticky,card&limit=100"
+
+# Add a sticky note and a card
+curl -H "$AUTH" -H "$JSON" -d '{"type":"sticky","x":0,"y":0,"text":"Hello"}' "$VB/api/v1/boards/$BOARD/elements"
+curl -H "$AUTH" -H "$JSON" -d '{"type":"card","x":300,"y":0,"title":"Check backups","priority":"high","due":"2027-01-15"}' \
+  "$VB/api/v1/boards/$BOARD/elements"
+
+# Connect two elements
+curl -H "$AUTH" -H "$JSON" -d "{\"type\":\"connector\",\"from\":{\"elementId\":\"$A\"},\"to\":{\"elementId\":\"$B\"}}" \
+  "$VB/api/v1/boards/$BOARD/elements"
+
+# Add a table, then change one cell (rows and columns count from 0)
+curl -H "$AUTH" -H "$JSON" -d '{"type":"table","x":0,"y":400,"cells":[["Item","State"],["Server","ok"]]}' "$VB/api/v1/boards/$BOARD/elements"
+curl -X PATCH -H "$AUTH" -H "$JSON" -d '{"cellUpdates":[{"row":1,"column":1,"text":"down"}]}' "$VB/api/v1/boards/$BOARD/elements/$TABLE"
+
+# Change, remove a field, delete
+curl -X PATCH -H "$AUTH" -H "$JSON" -d '{"text":"Hello again","link":null}' "$VB/api/v1/boards/$BOARD/elements/$ELEMENT"
+curl -X DELETE -H "$AUTH" "$VB/api/v1/boards/$BOARD/elements/$ELEMENT"
+
+# Read comments
+curl -H "$AUTH" "$VB/api/v1/boards/$BOARD/comments"
+```
+
+People who have the board open see changes at once.
+
+## Tokens
+
+- A token starts with `vbp_`. The server stores only its hash, so a lost token can't be shown again.
+- **Scope:** *read only* or *read and write*. Choose read only if the program doesn't change anything.
+- **Validity:** 30 days unless you choose otherwise, 365 at most. Accounts managed by an external sign-in service get 30 at most,
+  because people disabled there only lose access when the token expires. Disable their vibeboard account to end access at once.
+- Each person can have 10 valid tokens. Guests can't create tokens.
+- Creating a token needs your password. Accounts without a vibeboard password need a sign-in from the last 15 minutes instead.
+- You get an e-mail when a token is created, if mail is set up. Creating and revoking are recorded in the audit log.
+
+**A token stops working at once when**
+
+| Event | Effect |
+|---|---|
+| You or an administrator revoke it | revoked |
+| Your password is changed or reset | all your tokens are revoked |
+| An administrator ends all your sessions | all your tokens are revoked |
+| Your account is disabled or deleted | all your tokens are revoked; enabling the account doesn't bring them back |
+| An administrator turns the API off | tokens are kept but don't work until the API is turned on again |
+
+*Sign out all other devices* in your own account keeps your tokens. They are listed right next to it and can be revoked one by one.
+
+Treat a token like a password. Don't put it in a URL, a repository or a board. If it leaks, revoke it.
+
+## What a token may do
+
+A token has the rights of its owner, checked again on every request. It never sees or changes more than that person can in the
+browser. Private notes of others and the content of hidden areas don't appear, and asking for them returns `404`, as does a board you can't access.
+Editing blocked by a facilitator is blocked for the API too. Tokens of administrators reach the same boards as administrators do
+in the browser; the board list shows only their own, shared, team and visited boards.
+
+Tokens work **only** for `/api/v1`. They don't open account settings, the administration or any other address of vibeboard. In
+the other direction, a browser session doesn't work for `/api/v1`.
+
+This version can't delete boards, manage sharing or write comments. Do that in the browser.
+
+## Elements
+
+| Type | Create | Change |
+|---|---|---|
+| `sticky`, `text`, `shape`, `frame`, `card`, `code`, `emoji`, `connector` | yes | all listed fields |
+| `table` | yes, with `cells` | position, colors; content through `cellUpdates` |
+| `image` | yes, with `src` as a data URL | all but `src` |
+| `pen` | no | position, rotation, lock |
+| `file` | no | position, size, `alt` |
+| `chart` | no | position, size, `title` |
+
+- `PATCH` changes only the fields you send. `null` removes an optional field. Unknown fields are refused, not ignored.
+- Coordinates are board units; `x` and `y` are the top left corner.
+- Locked elements return `409 locked`. Send `{"locked": false}` first. With `"locked": "text"`, texts can still be changed, except on cards.
+- Deleting an element also deletes the connectors attached to it. The answer lists all deleted ids.
+- Moving a frame doesn't move what is inside it. Text height isn't adjusted to longer text.
+- `blockedBy` entries that don't exist, that you can't see or that would form a circle are dropped. Compare the answer with what you sent.
+- `private: true` marks your own note while private mode is running. Others see it only after it is revealed.
+- Images are checked like uploads in the browser. Image data (`src`) and pen `points` are only returned when you read a single element.
+
+A change is in effect when you get the answer. It is written to the database about a second later.
+
+## Paging
+
+Lists return `items` and `nextCursor`. Pass `nextCursor` as `cursor` until it is `null`. `limit` is 1 to 200, 50 by default. Pages with
+very large content can be shorter than `limit`. Items are ordered by id, not by date, so paging never skips or repeats an item
+that exists the whole time.
+
+```bash
+cursor=""
+while :; do
+  page=$(curl -sf -H "$AUTH" "$VB/api/v1/boards/$BOARD/elements?limit=200${cursor:+&cursor=$cursor}") || break
+  jq -c '.items[]' <<<"$page"
+  cursor=$(jq -r '.nextCursor // empty' <<<"$page")
+  [ -n "$cursor" ] || break
+done
+```
+
+## Errors
+
+```json
+{ "error": { "code": "insufficient_scope", "message": "This access token is read-only.", "requestId": "…" } }
+```
+
+Rely on `code`. The message follows `Accept-Language` and can change. Administrators find the request in the server log by its `requestId`.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `invalid_request` | not valid JSON, an invalid address or no change |
+| 400 | `invalid_field`, `unknown_field` | a field is missing, invalid or can't be set |
+| 401 | `unauthorized` | the token is missing, invalid, expired or revoked |
+| 403 | `forbidden` | your role on the board doesn't allow this |
+| 403 | `insufficient_scope` | the token can only read |
+| 403 | `api_disabled` | the API is turned off |
+| 403 | `moderation_locked`, `concealed` | blocked by a facilitator, or the place is a hidden area |
+| 404 | `not_found` | doesn't exist, or you have no access |
+| 405 | `method_not_allowed` | this address doesn't support the method |
+| 409 | `locked`, `conflict` | the element is locked, or the change wasn't applied |
+| 413 | `too_large` | more than 1 MB, or 12 MB when creating an element |
+| 422 | `upload_rejected` | the image was refused by the upload check |
+| 429 | `rate_limited` | too many requests |
+| 500 | `internal` | an error on the server |
+
+## Limits
+
+- 120 requests per minute and token. Then the API answers `429` with a `Retry-After` header in seconds.
+- 60 requests per minute and IP address with an invalid token. Valid tokens aren't affected.
+
+## Use from web pages
+
+The API sends no CORS headers, so other websites can't call it from the browser. This is intended: a token in a web page can be
+read by everyone who opens it. Call the API from a server or a script.
+
+## Stability
+
+Within `/api/v1`, fields and codes aren't renamed or removed. New fields, element types and error codes can be added, so ignore
+what you don't know.

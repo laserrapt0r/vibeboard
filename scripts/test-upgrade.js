@@ -115,6 +115,9 @@ const SEEDS = {
     await c.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, excerpt) VALUES (1, 'b1', 'access_request', 1, 'alt', 'Bitte um Bearbeitungsrecht')`);
     await c.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, excerpt) VALUES (1, 'b1', 'board_owner', 1, 'alt', 'Altes Board')`);
   },
+  19: async (c) => {
+    await c.query(`INSERT INTO api_tokens (user_id, name, token_hash, prefix, scope, expires_at) VALUES (1, 'Skript', 'beispielhash', 'vbp_abc123', 'read', now() + interval '30 days')`);
+  },
 };
 
 async function structure(c, schema) {

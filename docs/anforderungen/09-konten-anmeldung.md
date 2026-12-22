@@ -59,6 +59,7 @@
   - Link per E-Mail, eine Stunde gültig, einmal verwendbar; die Antwort verrät nicht, ob ein Konto existiert.
   - Nach dem Zurücksetzen werden alle Sitzungen beendet; die E-Mail-Adresse gilt dadurch als bestätigt.
   - Bei ungültigem neuem Kennwort bleibt der Link gültig.
+  - Geändert in 4.21.0: Das Zurücksetzen widerruft auch alle Zugriffstokens (REQ-AUTH-NEU-B1).
 
 ### REQ-AUTH-008 Profil
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -67,6 +68,7 @@
   - Geändert in 4.0.0: Der Name ist Pflicht und für alle Funktionen der angezeigte Name (Board, Kommentare, Teams, Aktivität, Administration). Konten ohne E-Mail-Adresse werden auf der Startseite gebeten, eine Adresse zu ergänzen.
   - Eine neue E-Mail-Adresse wird erst nach Bestätigung über einen Link an die neue Adresse übernommen; die alte Adresse erhält einen Hinweis.
   - Kennwort ändern erfordert das aktuelle Kennwort, meldet andere Geräte ab und verschickt einen Hinweis.
+  - Geändert in 4.21.0: Der Kennwortwechsel widerruft auch alle Zugriffstokens (REQ-AUTH-NEU-B1).
 
 ### REQ-AUTH-009 Sitzungen und Geräte
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -74,6 +76,7 @@
   - Sitzungen gelten 30 Tage und enden nach 14 Tagen ohne Aktivität.
   - Unter „Sicherheit & Geräte“ sind alle Sitzungen mit Browser, Betriebssystem, IP-Adresse und letzter Aktivität sichtbar; einzelne oder alle anderen lassen sich beenden.
   - Abmelden, Kennwortwechsel und Deaktivierung beenden auch offene Live-Verbindungen der betroffenen Sitzungen.
+  - Geändert in 4.21.0: „Alle anderen Geräte abmelden“ lässt Zugriffstokens bestehen, der Dialog sagt das und bietet daneben den Widerruf an (REQ-AUTH-NEU-B1).
 
 ### REQ-AUTH-010 Anmeldung über Keycloak
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -130,3 +133,16 @@
   - SCIM 2.0 für Benutzer: anlegen, lesen, suchen (`userName eq`), ändern (PUT, PATCH), sperren. Standardmäßig aus.
   - Zugriff nur mit Token aus der Administration; gespeichert wird nur sein Hash, angezeigt wird es einmal.
   - DELETE sperrt, statt zu löschen: Boards bleiben, Sitzungen enden sofort. Das letzte lokale Admin-Konto lässt sich nicht sperren, die Adresse lokaler Admins nicht ändern. Gruppen werden nicht übertragen.
+
+### REQ-AUTH-NEU-B1 Persönliche Zugriffstokens
+- **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Eigene Programme und Skripte greifen im Namen einer Person auf die öffentliche API zu ([REQ-IO-NEU-B1](07-export-import.md)), ohne deren Kennwort zu kennen.
+- **Akzeptanzkriterien:**
+  - Unter „Sicherheit & Geräte“ lassen sich Tokens anlegen (Bezeichnung, Umfang „nur lesen“ oder „lesen und schreiben“, Gültigkeit), auflisten und widerrufen. Der Abschnitt erscheint nur bei eingeschalteter API oder vorhandenen Tokens.
+  - Vorbelegt sind „nur lesen“ und 30 Tage, höchstens 365. Unbegrenzt gültige Tokens gibt es nicht. Für extern verwaltete Konten sind es höchstens 30 Tage, weil im Verzeichnis gesperrte Personen nur über den Ablauf herausfallen.
+  - Der Klartext erscheint genau einmal nach dem Anlegen. Gespeichert wird nur der SHA-256-Hash eines 256-Bit-Zufallswerts. Die Liste zeigt den Anfang (`vbp_` und sechs Zeichen), Umfang, Ablauf und letzte Verwendung (höchstens alle fünf Minuten geschrieben).
+  - Anlegen erfordert das Kennwort, bei Konten ohne nutzbares lokales Kennwort eine höchstens 15 Minuten alte Anmeldung. Widerrufen geht ohne erneute Bestätigung und auch bei abgeschalteter API.
+  - Höchstens 10 gültige Tokens je Person. Gäste können keine anlegen.
+  - Alle Tokens werden widerrufen bei Kennwortwechsel, Zurücksetzen, neuem Kennwort durch die Administration, Sperren des Kontos (auch über SCIM) und wenn die Administration alle Sitzungen beendet. Mit dem Konto werden sie gelöscht. Entsperren belebt sie nicht wieder.
+  - Anlegen und Widerrufen stehen im Sicherheitsprotokoll, ohne Klartext und Hash. Über ein neues Token informiert eine E-Mail.
+  - Abgelaufene Tokens werden 30 Tage nach Ablauf gelöscht.

@@ -38,6 +38,7 @@ BSI IT-Grundschutz.
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Alle ändernden API-Aufrufe erfordern den Header `X-Vibeboard: 1`; ohne ihn antwortet der Server mit 403.
+  - Geändert in 4.21.0: `/api/v1` braucht den Header nicht. Dort zählt nur das Token, das ein Browser nie von selbst mitschickt (REQ-SEC-NEU-B1).
 
 ### REQ-SEC-006 Sicherheits-Header
 - **Seit:** 2.0.0, verschärft in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -114,9 +115,20 @@ BSI IT-Grundschutz.
 - **Akzeptanzkriterien:**
   - Bei jedem Push auf `main` und jedem Pull Request wird jede Route aus dem Router gelesen und mit echten Gegenständen aufgerufen: ohne Anmeldung, als fremde Person, mit den Rollen Ansehen, Kommentieren und Gast; Bearbeiten für die Rechte des Besitzers und die Administration. Neue Routen sind ohne Zutun erfasst.
   - Geändert in 4.16.0: Auch die Gaststufe „Beiträge“ läuft mit. Die Gegenprobe führt aus, was Bearbeitende dürfen, und zeigt, dass dieselben Operationen von dieser Stufe nichts bewirken.
+  - Geändert in 4.21.0: Auch die öffentliche API läuft mit: ohne Token, mit falschem, abgelaufenem, widerrufenem und nur lesendem Token, Token einer fremden Person, Token auf jeder internen Route, Sitzung auf `/api/v1`, abgeschaltete API.
   - Eine Gegenprobe stellt für jede Leseroute sicher, dass Berechtigte sie erreichen. Abbrüche gelten als Fehler, Ablehnen zählt nur mit 401, 403, 404, 405, 409 oder 410.
   - Kopien (Board duplizieren, Version kopieren) dürfen keine verborgenen Inhalte und Dateien mitnehmen.
   - Öffentliche Routen stehen mit Begründung in einer Liste; alles andere muss ohne Anmeldung scheitern. Die Administration ist nur für Administratoren erreichbar.
   - Testmarken in privaten Elementen, verborgenen Bereichen, Dateien und Geheimnissen dürfen in keiner Antwort an Unberechtigte stehen. Gegenproben stellen sicher, dass Berechtigte sie sehen.
   - Neuer Code entscheidet die Sichtbarkeit von Elementen mit `boards.canSeeElement`; Prüfungen auf das Feld `hidden`, das nur geschwärzte Kopien haben, lassen den Test fehlschlagen.
   - Grenze: Der Test prüft HTTP-Antworten. Regeln innerhalb einzelner Board-Operationen brauchen eigene Prüfungen.
+
+### REQ-SEC-NEU-B1 Trennung und Rechte der öffentlichen API
+- **Seit:** 4.21.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - `/api/v1` nimmt nur `Authorization: Bearer` an, Sitzungs-Cookies zählen dort nicht. Zugriffstokens gelten umgekehrt für keine andere Route, auch nicht für Konto, Administration und SCIM.
+  - Token, Kontostatus und Rolle am Board werden bei jeder Anfrage in der Datenbank geprüft, beim Schreiben erneut unmittelbar vor der Änderung.
+  - Ein Token darf höchstens, was seine Person im Browser darf. Es gelten dieselben Regeln für private und verborgene Inhalte, Sperren und Moderation; geändert wird nur über `boards.applyOps`, Bilder durchlaufen die Upload-Prüfung.
+  - Unbekannte und nicht zugängliche Boards und Elemente antworten gleich mit 404.
+  - Höchstens 120 Anfragen je Token und Minute, 60 mit ungültigem Token je IP-Adresse und Minute; danach 429 mit `Retry-After`.
+  - Es gibt keine CORS-Freigabe. Tokens stehen in keiner Protokollzeile.

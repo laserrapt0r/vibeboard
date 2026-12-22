@@ -75,3 +75,15 @@
   - Die Datei entsteht im Browser. Es kommt keine Abhängigkeit hinzu, die Content-Security-Policy bleibt unverändert.
   - Große Boards: Höchstens 2400 Pixel je Seite, ab 31 Seiten 1600. Die Seiten werden nacheinander gerendert. Über 300 MB bricht der Export mit einem Hinweis ab.
   - Private Inhalte, verborgene Bereiche und Kommentare fehlen wie beim Export nach PowerPoint.
+
+### REQ-IO-NEU-B1 Öffentliche API
+- **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Programme lesen und ändern Boards über `/api/v1` mit einem persönlichen Zugriffstoken ([REQ-AUTH-NEU-B1](09-konten-anmeldung.md)). Anleitung: [docs/api.md](../api.md), Beschreibung aller Felder: [docs/openapi.yaml](../openapi.yaml). Sicherheit: [REQ-SEC-NEU-B1](11-sicherheit.md).
+- **Akzeptanzkriterien:**
+  - Boards: auflisten, lesen, anlegen, umbenennen. Elemente: auflisten (Filter nach Typ), lesen, anlegen, ändern, löschen. Kommentare: lesen. Löschen von Boards und Freigaben gehören nicht dazu.
+  - Listen sind geblättert (`limit` 1–200, Standard 50; `cursor`, `nextCursor`) und nach Kennung geordnet, sodass nichts doppelt oder ausgelassen wird, was die ganze Zeit vorhanden ist.
+  - Eingabe und Ausgabe sind Positivlisten. Unbekannte Felder werden mit 400 abgelehnt, interne Felder nie ausgegeben. Ein geändertes Element ändert nur die genannten Felder.
+  - Änderungen erscheinen sofort bei allen, die das Board offen haben. Autor ist die Person, der das Token gehört.
+  - Stifteingaben, Dateien und Diagramme lassen sich lesen, verschieben und löschen, aber nicht anlegen. Beim Löschen verschwinden angeschlossene Verbinder mit, die Antwort nennt alle gelöschten Kennungen.
+  - Fehler haben eine einheitliche Form `{ error: { code, message, requestId } }`; `code` ist zugesagt.
+  - Innerhalb von v1 werden Felder und Codes weder umbenannt noch entfernt.

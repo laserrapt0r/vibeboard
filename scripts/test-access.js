@@ -509,6 +509,194 @@ async function contributions(people, ids) {
   await people.contributor.json('POST', '/api/guest/join', { token, name: 'Beitrag', consent: true });
 }
 
+// Öffentliche API: Token und Sitzung gelten nie füreinander, die Rechte sind die der Person im Browser
+async function publicApi(people, ids, list) {
+  const { admin, owner, editor, commenter, viewer, stranger, guest, anon } = people;
+  const raw = async (method, path, token, body, headers = {}) => {
+    const r = await fetch(BASE + path, {
+      method, redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await r.text();
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      /* keine JSON-Antwort */
+    }
+    return { status: r.status, text, data, code: data?.error?.code, retry: r.headers.get('retry-after'), cors: r.headers.get('access-control-allow-origin') };
+  };
+  const board = `/api/v1/boards/${ids.id}`;
+  const make = (p, extra = {}) => p.call('POST', '/api/auth/tokens', { name: `Token ${p.name}`, scope: 'write', days: 30, password: PASSWORD, ...extra });
+  const token = async (p, extra) => {
+    const r = await make(p, extra);
+    check(r.status === 201, `API: ${p.name} kann kein Token anlegen → ${r.status} ${r.text.slice(0, 120)}`);
+    return r.status === 201 ? JSON.parse(r.text) : { token: '', info: {} };
+  };
+
+  // Von Haus aus aus
+  check((await make(owner)).status === 403, 'API: Token bei abgeschalteter API angelegt');
+  check((await raw('GET', '/api/v1/boards')).code === 'api_disabled', 'API: ohne Einschalten offen');
+  await admin.json('PUT', '/api/admin/settings', { api: { enabled: true } });
+
+  // Anlegen: nur mit Kennwort, nicht für Gäste, nicht unbegrenzt gültig
+  check((await make(owner, { password: 'falsch' })).status === 400, 'API: Token ohne richtiges Kennwort angelegt');
+  check((await make(owner, { days: 5000 })).status === 400 && (await make(owner, { scope: 'admin' })).status === 400, 'API: ungültiger Ablauf oder Umfang angenommen');
+  check((await make(guest)).status === 403 && (await guest.call('GET', '/api/auth/tokens')).status === 403, 'API: Gast legt Token an');
+  const tokens = {};
+  for (const p of [admin, owner, editor, commenter, viewer, stranger]) tokens[p.name] = await token(p);
+  const reader = await token(editor, { scope: 'read' });
+  const T = Object.fromEntries(Object.entries(tokens).map(([k, v]) => [k, v.token]));
+  const clear = [...Object.values(T), reader.token];
+  const hides = (text) => !clear.some((t) => text.includes(t));
+
+  // Klartext nur einmal: weder in der Datenbank noch in Listen oder im Sicherheitsprotokoll
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    check(hides(JSON.stringify((await db.query('SELECT * FROM api_tokens')).rows)), 'API: Klartext eines Tokens in der Datenbank');
+    const mine = await editor.call('GET', '/api/auth/tokens');
+    const all = await admin.call('GET', '/api/admin/api-tokens');
+    const log = await admin.call('GET', '/api/admin/audit?event=api_token_created');
+    check(mine.text.includes(reader.info.prefix) && hides(mine.text) && !/hash/i.test(mine.text), 'API: eigene Liste zeigt Klartext oder Hash');
+    check(all.text.includes(reader.info.prefix) && hides(all.text) && !/hash/i.test(all.text), 'API: Liste der Administration zeigt Klartext oder Hash');
+    check(log.text.includes(reader.info.prefix) && hides(log.text), 'API: Anlegen fehlt im Sicherheitsprotokoll oder steht dort im Klartext');
+
+    // Ohne, falsches, abgelaufenes Token, Sitzung statt Token
+    check((await raw('GET', '/api/v1/boards')).status === 401, 'API: ohne Token offen');
+    for (const bad of ['x', `vbp_${'A'.repeat(43)}`, `${T.owner}x`, T.owner.slice(0, -1)]) check((await raw('GET', '/api/v1/boards', bad)).status === 401, 'API: falsches Token angenommen');
+    check((await owner.call('GET', '/api/v1/boards')).status === 401 && (await owner.call('POST', '/api/v1/boards', { name: 'x' })).status === 401, 'API: Sitzungs-Cookie gilt für /api/v1');
+    check((await raw('GET', '/api/v1/boards', T.owner)).status === 200, 'Gegenprobe: gültiges Token abgelehnt');
+    const expire = (sql) => db.query(`UPDATE api_tokens SET expires_at = now() ${sql} WHERE id = $1`, [tokens.owner.info.id]);
+    await expire(`- interval '1 second'`);
+    check((await raw('GET', board, T.owner)).status === 401, 'API: abgelaufenes Token angenommen');
+    await expire(`+ interval '1 day'`);
+    check((await raw('GET', board, T.owner)).status === 200, 'Gegenprobe: verlängertes Token abgelehnt');
+  } finally {
+    await db.end();
+  }
+
+  // Ein Token öffnet keine interne Route, auch nicht das der Administration
+  for (const r of list) {
+    if (PUBLIC.has(r.key) || r.pattern.startsWith('/api/v1')) continue;
+    const s = await raw(r.method, fill(r, ids), T.admin, r.method === 'GET' ? undefined : {}, { 'X-Vibeboard': '1' });
+    check(allowed(s.status), `API: Token gilt für interne Route ${r.key} → ${s.status}`);
+  }
+  check((await raw('GET', '/admin', T.admin)).status === 302 && (await raw('GET', '/scim/v2/Users', T.admin)).status === 404, 'API: Token gilt für Administrationsseite oder SCIM');
+
+  // Fremde: Das Board gibt es für sie nicht
+  for (const p of ['', '/elements', '/elements/note1', '/comments']) check((await raw('GET', board + p, T.stranger)).status === 404, `API: fremdes Token liest ${p || 'Board'}`);
+  check((await raw('PATCH', board, T.stranger, { name: 'x' })).status === 404 && (await raw('DELETE', `${board}/elements/note1`, T.stranger)).status === 404, 'API: fremdes Token ändert');
+  check(!(await raw('GET', '/api/v1/boards?limit=200', T.stranger)).text.includes(ids.id), 'API: fremdes Board in der Liste');
+
+  // Privates und Verborgenes: nichts in Listen, einzeln „nicht gefunden“
+  for (const name of ['viewer', 'commenter', 'editor']) {
+    for (const p of ['', '/elements?limit=200', '/comments?limit=200', ...['noteP', 'noteX', 'cardX', 'fileX'].map((id) => `/elements/${id}`)]) {
+      const s = await raw('GET', board + p, T[name]);
+      check(!leaks(s.text).length, `API: ${name} sieht Geheimes über ${p || 'Board'}`);
+      check(s.status === (/\/(noteP|noteX|cardX|fileX)$/.test(p) ? 404 : 200), `API: ${name} ${p || 'Board'} → ${s.status}`);
+    }
+  }
+  const own = await raw('GET', `${board}/elements?limit=200`, T.owner);
+  check(own.text.includes(SECRET.concealed) && own.text.includes(SECRET.priv), 'Gegenprobe: Besitzer sieht private und verborgene Inhalte nicht über die API');
+  check(!/"(priv|privName|modLock|fileId|assigneeId|uid|ownerId|hidden|ext)":/.test(own.text), 'API: interne Felder in der Ausgabe');
+
+  // Blättern liefert alles genau einmal
+  const seen = [];
+  for (let cursor = ''; cursor !== null && seen.length < 500;) {
+    const page = (await raw('GET', `${board}/elements?limit=3${cursor ? `&cursor=${cursor}` : ''}`, T.owner)).data;
+    seen.push(...page.items.map((e) => e.id));
+    cursor = page.nextCursor;
+  }
+  check(seen.length === own.data.items.length && new Set(seen).size === seen.length, 'API: Blättern lässt Elemente aus oder doppelt sie');
+  const cards = (await raw('GET', `${board}/elements?type=card&limit=200`, T.owner)).data.items;
+  check(cards.length && cards.every((e) => e.type === 'card'), 'API: Filter nach Typ');
+
+  // Schreiben: nur mit Umfang „write“ und Rolle Bearbeiten
+  const add = (t, body) => raw('POST', `${board}/elements`, t, body);
+  const shape = { type: 'frame', x: 0, y: 5000, width: 200, height: 100, title: 'über die API' };
+  check((await add(reader.token, shape)).code === 'insufficient_scope' && (await raw('PATCH', board, reader.token, { name: 'x' })).code === 'insufficient_scope', 'API: nur-lesendes Token schreibt');
+  check((await raw('POST', '/api/v1/boards', reader.token, { name: 'x' })).status === 403, 'API: nur-lesendes Token legt Board an');
+  for (const name of ['viewer', 'commenter']) {
+    check((await add(T[name], shape)).status === 403 && (await raw('PATCH', `${board}/elements/note1`, T[name], { x: 1 })).status === 403
+      && (await raw('DELETE', `${board}/elements/note1`, T[name])).status === 403 && (await raw('PATCH', board, T[name], { name: 'x' })).status === 403, `API: ${name} ändert`);
+  }
+  const made = await add(T.editor, shape);
+  check(made.status === 201 && made.data.author === 'editor' && made.data.title === shape.title, `API: Bearbeiten legt nichts an → ${made.status} ${made.text.slice(0, 120)}`);
+  const el = `${board}/elements/${made.data?.id}`;
+  check((await raw('PATCH', el, T.editor, { title: 'umbenannt', x: 10 })).data?.title === 'umbenannt', 'API: Ändern geht nicht');
+  const live = await owner.call('GET', `/api/boards/${ids.id}/events?client=api${Math.random().toString(36).slice(2, 14)}&transport=poll`);
+  check(live.text.includes('umbenannt'), 'API: Änderung kommt nicht auf dem Board an');
+  for (const body of [{ modLock: true }, { author: 'Jemand' }, { priv: null }, { id: 'x' }, { title: 5 }, { x: null }, {}]) check((await raw('PATCH', el, T.editor, body)).status === 400, `API: unzulässige Änderung angenommen: ${JSON.stringify(body)}`);
+  for (const body of [{ type: 'comment', x: 0, y: 0 }, { type: 'file', x: 0, y: 0 }, { ...shape, concealed: true }, { ...shape, id: 'selbst' }, { type: 'constructor', x: 0, y: 0 }]) check((await add(T.editor, body)).status === 400, `API: unzulässiges Element angenommen: ${JSON.stringify(body)}`);
+  check((await raw('PATCH', el, T.editor, { locked: true })).status === 200 && (await raw('PATCH', el, T.editor, { x: 5 })).code === 'locked' && (await raw('DELETE', el, T.editor)).code === 'locked', 'API: gesperrtes Element geändert');
+  check((await raw('PATCH', el, T.editor, { locked: false })).status === 200, 'API: Entsperren geht nicht');
+  // Fremdes Privates und Verborgenes ist auch beim Schreiben unbekannt, in verborgene Bereiche kommt nichts hinein
+  for (const id of ['noteP', 'noteX']) check((await raw('PATCH', `${board}/elements/${id}`, T.editor, { x: 1 })).status === 404 && (await raw('DELETE', `${board}/elements/${id}`, T.editor)).status === 404, `API: ${id} geändert`);
+  check((await add(T.editor, { ...shape, x: 3300, y: 200 })).code === 'concealed' && (await raw('PATCH', el, T.editor, { x: 3300, y: 200 })).code === 'concealed', 'API: Element in verborgenen Bereich gelegt');
+  check((await add(T.editor, { type: 'connector', from: { elementId: 'noteX' }, to: { x: 0, y: 0 } })).status === 400, 'API: Verbinder an verborgenes Element');
+  // Privater Modus läuft: Eine neue Notiz sehen andere nicht
+  const secret = await add(T.editor, { type: 'sticky', x: 0, y: 5200, text: 'nur für mich' });
+  check(secret.status === 201 && secret.data.private === true && !(await raw('GET', `${board}/elements?limit=200`, T.owner)).text.includes('nur für mich'), 'API: Notiz im privaten Modus nicht privat');
+  // Bearbeitungssperre der Moderation
+  const client = `apimod${Math.random().toString(36).slice(2, 12)}`;
+  await owner.json('GET', `/api/boards/${ids.id}/events?client=${client}&transport=poll`);
+  const moderate = (op) => owner.json('POST', `/api/boards/${ids.id}/ops`, { clientId: client, ops: [{ op: 'moderation', ...op }] });
+  await moderate({ active: true, editLock: true });
+  check((await raw('PATCH', el, T.editor, { x: 6 })).code === 'moderation_locked' && (await add(T.editor, shape)).code === 'moderation_locked' && (await raw('DELETE', el, T.editor)).code === 'moderation_locked'
+    && (await raw('PATCH', board, T.editor, { name: 'x' })).code === 'moderation_locked', 'API: Bearbeitungssperre der Moderation greift nicht');
+  check((await raw('PATCH', el, T.owner, { x: 6 })).status === 200, 'Gegenprobe: Besitzer während der Moderation gesperrt');
+  await moderate({ active: false });
+  await new Promise((r) => setTimeout(r, 500));
+  check((await raw('DELETE', el, T.editor)).data?.deleted?.length === 1 && (await raw('GET', el, T.editor)).status === 404, 'API: Löschen geht nicht');
+  // Diese Fassung löscht keine Boards und verwaltet keine Freigaben
+  check((await raw('DELETE', board, T.owner)).status === 405 && (await raw('PATCH', board, T.owner, { linkAccess: 'edit' })).status === 400, 'API: Board gelöscht oder Freigabe geändert');
+  const created = await raw('POST', '/api/v1/boards', T.owner, { name: 'Per API' });
+  check(created.status === 201 && created.data.role === 'owner' && (await raw('PATCH', `/api/v1/boards/${created.data.id}`, T.owner, { name: 'Neu' })).data?.name === 'Neu', 'API: Board anlegen oder umbenennen geht nicht');
+  check((await raw('GET', '/api/v1/boards', T.owner, undefined, { Origin: 'https://fremd.example' })).cors === null, 'API: CORS-Freigabe');
+
+  // Widerruf: selbst, durch die Administration, nie fremde Tokens
+  check((await stranger.call('DELETE', `/api/auth/tokens/${reader.info.id}`)).status === 404 && (await editor.call('DELETE', `/api/admin/api-tokens/${tokens.owner.info.id}`)).status === 403, 'API: fremdes Token widerrufen');
+  check((await raw('GET', board, reader.token)).status === 200, 'Gegenprobe: Token nach fremdem Widerruf ungültig');
+  await editor.json('DELETE', `/api/auth/tokens/${reader.info.id}`);
+  await admin.json('DELETE', `/api/admin/api-tokens/${tokens.commenter.info.id}`);
+  check((await raw('GET', board, reader.token)).status === 401 && (await raw('GET', board, T.commenter)).status === 401, 'API: widerrufenes Token gilt weiter');
+
+  // Kennwort, Sitzungen, Sperre des Kontos
+  const other = 'Andere-Laterne-4711';
+  const { id: uid } = await admin.json('POST', '/api/admin/users', { name: 'apiperson', email: 'apiperson@example.org', password: PASSWORD, role: 'user' });
+  const person = await login(new Person('apiperson'), 'apiperson@example.org');
+  const works = async (t) => (await raw('GET', '/api/v1/boards', t)).status === 200;
+  const first = (await token(person)).token;
+  await person.json('POST', '/api/auth/sessions/revoke-others');
+  check(await works(first), 'API: „Andere Geräte abmelden“ widerruft Tokens');
+  await person.json('POST', '/api/auth/password', { current: PASSWORD, password: other });
+  check(!(await works(first)), 'API: Token gilt nach Kennwortänderung weiter');
+  const second = (await token(person, { password: other })).token;
+  await admin.json('POST', `/api/admin/users/${uid}/revoke-sessions`);
+  check(!(await works(second)), 'API: Token gilt weiter, nachdem die Administration alle Sitzungen beendet hat');
+  await person.json('POST', '/api/auth/login', { login: 'apiperson@example.org', password: other });
+  const third = (await token(person, { password: other })).token;
+  check(await works(third), 'Gegenprobe: neues Token abgelehnt');
+  await admin.json('PATCH', `/api/admin/users/${uid}`, { status: 'disabled' });
+  check(!(await works(third)), 'API: Token eines gesperrten Kontos gilt');
+  await admin.json('PATCH', `/api/admin/users/${uid}`, { status: 'active' });
+  check(!(await works(third)), 'API: Token lebt mit dem Entsperren des Kontos wieder auf');
+  await admin.json('DELETE', `/api/admin/users/${uid}`);
+
+  // Drosselung je Token
+  let last = null;
+  for (let i = 0; i < 130 && last?.status !== 429; i++) last = await raw('GET', '/api/v1/boards?limit=1', T.viewer);
+  check(last.status === 429 && Number(last.retry) >= 1 && last.code === 'rate_limited', `API: keine Drosselung → ${last.status}`);
+  check((await raw('GET', board, T.owner)).status === 200, 'API: Drosselung trifft auch andere Tokens');
+
+  // Abschalten wirkt sofort. Danach wieder an, damit der Durchlauf aller Routen auf die echte Anmeldung trifft
+  await admin.json('PUT', '/api/admin/settings', { api: { enabled: false } });
+  check((await raw('GET', board, T.owner)).status === 403 && (await raw('PATCH', board, T.owner, { name: 'x' })).status === 403, 'API: Tokens gelten nach dem Abschalten');
+  await admin.json('PUT', '/api/admin/settings', { api: { enabled: true } });
+  check((await anon.call('GET', board)).status === 401, 'API: ohne Anmeldung offen');
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -533,6 +721,7 @@ async function main() {
     await operations(people, ids);
     await contributions(people, ids);
     await accessRequests(people, ids);
+    await publicApi(people, ids, list);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');
