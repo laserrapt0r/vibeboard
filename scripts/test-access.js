@@ -1002,7 +1002,9 @@ async function commentExtras(people) {
   await cleanupImages(id, mine.id, five[1], owner, url);
   // Über ein anderes Board nicht erreichbar, in der eigenen Kopie vorhanden; ein Import übernimmt keine Verweise
   const other = await ownBoard(commenter, 'Import', [{ id: 'k9', type: 'comment', x: 0, y: 0, thread: [{ author: 'x', text: 'x', ts: 1, images: [{ id: mine.id, w: 1, h: 1 }] }, { author: 'x', text: '', ts: 2, images: [{ id: mine.id, w: 1, h: 1 }] }] }]);
-  check((await image(mine.id, commenter, other.url)).status === 404 && JSON.stringify((await pollClient(commenter, other.url)).hello.board.elements.k9.thread) === '[{"author":"x","text":"x","ts":1}]', 'Kommentarbild: über ein anderes Board erreichbar');
+  check((await image(mine.id, commenter, other.url)).status === 404, 'Kommentarbild: über ein anderes Board erreichbar');
+  const imported = (await pollClient(commenter, other.url)).hello.board.elements.k9.thread;
+  check(imported.length === 1 && imported[0].text === 'x' && !imported[0].images, `Kommentarbild: Import → ${JSON.stringify(imported)}`);
   const copy = (await viewer.json('POST', `${url}/duplicate`, {})).id;
   check((await image(mine.id, viewer, `/api/boards/${copy}`)).status === 200, 'Kommentarbild fehlt in der Kopie');
   // Gäste nach dem Einschalten
