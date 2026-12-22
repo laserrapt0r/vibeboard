@@ -111,7 +111,9 @@ const ev = (p, fn, ...a) => p.evaluate(fn, ...a);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const runs = async (p, eid) => (await get(p, eid))?.runs || [];
   const button = (p, title) => ev(p, (title) => {
-    const btn = [...document.querySelectorAll('#ctxbar .ctx-btn')].find((x) => x.title === title);
+    const find = (t) => [...document.querySelectorAll('#ctxbar .ctx-btn')].find((x) => x.title === t);
+    if (!find(title)) find('Text')?.click(); // Zusatzzeile öffnen
+    const btn = find(title);
     if (!btn) return null;
     btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     btn.click();
