@@ -687,10 +687,16 @@ async function publicApi(people, ids, list) {
     check(hides(JSON.stringify((await db.query('SELECT * FROM api_tokens')).rows)), 'API: Klartext eines Tokens in der Datenbank');
     const mine = await editor.call('GET', '/api/auth/tokens');
     const all = await admin.call('GET', '/api/admin/api-tokens');
-    const log = await admin.call('GET', '/api/admin/audit?event=api_token_created');
+    // Das Sicherheitsprotokoll wird nach der Antwort geschrieben: kurz auf den letzten Eintrag warten
+    let log = await admin.call('GET', '/api/admin/audit?event=api_token_created');
+    for (let i = 0; i < 40 && !log.text.includes(reader.info.prefix); i++) {
+      await new Promise((ok) => setTimeout(ok, 50));
+      log = await admin.call('GET', '/api/admin/audit?event=api_token_created');
+    }
     check(mine.text.includes(reader.info.prefix) && hides(mine.text) && !/hash/i.test(mine.text), 'API: eigene Liste zeigt Klartext oder Hash');
     check(all.text.includes(reader.info.prefix) && hides(all.text) && !/hash/i.test(all.text), 'API: Liste der Administration zeigt Klartext oder Hash');
-    check(log.text.includes(reader.info.prefix) && hides(log.text), 'API: Anlegen fehlt im Sicherheitsprotokoll oder steht dort im Klartext');
+    check(log.text.includes(reader.info.prefix), 'API: Anlegen fehlt im Sicherheitsprotokoll');
+    check(hides(log.text), 'API: Token steht im Klartext im Sicherheitsprotokoll');
 
     // Ohne, falsches, abgelaufenes Token, Sitzung statt Token
     check((await raw('GET', '/api/v1/boards')).status === 401, 'API: ohne Token offen');
