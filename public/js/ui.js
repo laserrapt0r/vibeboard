@@ -1119,6 +1119,8 @@ function renderCommentPop() {
   };
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();
+    // Enter bestätigt hier nur die Silbenkomposition (z. B. Japanisch), nicht den Kommentar
+    if (e.isComposing) return;
     if (mention.onKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -1165,7 +1167,10 @@ function taskRow(el) {
   const t = el.task;
   if (!commentPop.taskForm) {
     if (!t) return app.canComment && !app.contributor && (el.thread || []).length ? h('div', { class: 'comment-task-row' }, h('button', { class: 'btn small', onclick: () => { commentPop.taskForm = true; renderCommentPop(); } }, h('span', { html: ICONS.tasks }), T('Als Aufgabe zuweisen'))) : null;
-    const overdue = t.due && !el.resolved && t.due < new Date().toISOString().slice(0, 10);
+    // Heute in lokaler Zeit (wie in der Aufgabenliste): Das UTC-Datum ist kurz vor oder nach Mitternacht ein anderes
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const overdue = t.due && !el.resolved && t.due < today;
     return h('div', { class: 'comment-task' + (el.resolved ? ' done' : '') },
       h('span', { html: ICONS.tasks }),
       h('span', {}, h('b', {}, t.assignee), t.due ? h('span', { class: overdue ? 'overdue' : 'muted' }, T` · fällig ${fmtDate(t.due)}`) : null, el.resolved ? h('span', { class: 'muted' }, T(' · erledigt')) : null),
@@ -2071,7 +2076,7 @@ function buildTopbar() {
   });
   nameInput.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.key === 'Enter') nameInput.blur();
+    if (e.key === 'Enter' && !e.isComposing) nameInput.blur();
   });
   app.on('name', () => {
     nameInput.value = app.name;

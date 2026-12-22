@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.19.1] – 2026-12-22
+
+### Behoben
+- **Echtzeit:** Wer im Long-Polling-Rückfall die Verbindung erneuerte und allein auf dem Board war, landete in einem Raum, den der Server nicht mehr kannte (Änderungen mit 409 abgelehnt). Ein beim Verbindungsaufbau abgebrochener Live-Stream blieb als „Geist“ online. Nach 403/404 meldete das Long-Polling weiter „verbunden“.
+- **Änderungen während des Wiederherstellens** einer Version werden nach Datei- und Virenprüfung erneut abgewiesen, statt still verloren zu gehen.
+- **Server-Stabilität:** Nicht lesbare statische Dateien beendeten den Server; Pfade mit Nullbyte ergaben 500; abgebrochene Webhook-Antworten blockierten alle weiteren Zustellungen; defekte Datenbankverbindungen gingen nach gescheitertem ROLLBACK zurück in den Pool; nach gescheitertem LDAP-StartTLS blieb die Verbindung offen.
+- **Gastzugang:** Ein Gast, der einem ungültigen oder abgelaufenen zweiten Link beitreten wollte, verlor sein bisheriges Gastkonto.
+- **Rechte:** Die Vorschau einer Datei ließ sich auch von Personen überschreiben, die die Datei nicht sehen dürfen.
+- **Signale:** Größe auf 64 KB begrenzt; angezeigte Namen bei Herbeirufen, Führen und Reaktionen setzt jetzt der Server, sie lassen sich nicht mehr fälschen.
+- **Eingaben:** Überlange Benutzer- und Symbolnummern sowie ungültige Aufzeichnungsdaten ergaben 500 statt 404 bzw. 400; SCIM meldet zu große Anfragen als 413 statt „Invalid JSON“.
+- **Import/Export:** Textfarbe aus PowerPoint- und draw.io-Importen ging verloren; PowerPoint-Linien bekamen fälschlich Pfeile; fehlende Foliengröße oder Folie brach den ganzen Import ab; PowerPoint-Export mit eingefärbter Kopfzeile war ungültig.
+- **Formeln:** Bereiche ab Zeile oder Spalte 0 (z. B. `=SUMME(A0:A2)`) ergeben jetzt `#REF!`.
+- **Bedienung:** Enter beim Bestätigen einer Eingabemethode (z. B. Japanisch) schickte Kommentare, Cursor-Chat und Board-Namen zu früh ab; Fälligkeiten von Kommentar-Aufgaben und Vorlagen nutzten das UTC-Datum statt des lokalen; doppelt gestartete Wiedergaben und Aufnahmen von Rundgängen liefen parallel; Frames mit fehlerhaften Swimlane-Daten brachten die Darstellung zum Absturz.
+- **Übersetzung:** „Verborgen“-Hinweis, Titel von Code-Blöcken in Vorlagen und der Standard-Dateiname waren immer deutsch; das Vorlagensymbol wird maskiert ausgegeben.
+
 ## [4.19.0] – 2026-11-03
 
 ### Hinzugefügt

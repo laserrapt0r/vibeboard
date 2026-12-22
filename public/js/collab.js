@@ -155,6 +155,7 @@ function openCursorChat() {
   input.addEventListener('input', () => sendChat(input.value.slice(0, 120)));
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();
+    if (e.isComposing) return;
     if (e.key === 'Escape') close(true);
     else if (e.key === 'Enter') {
       app.sync.signal('chat', { text: input.value.slice(0, 120) });

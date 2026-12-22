@@ -1,6 +1,6 @@
 // Vorlagen-Galerie (wird im Board und im Dashboard verwendet)
 import { T } from './i18n.js';
-import { h, api, toast, confirmDialog, design } from './util.js';
+import { h, api, toast, confirmDialog, design, esc } from './util.js';
 import { renderSvgDocument } from './render.js';
 import { TEMPLATES, CATEGORIES } from './templates.js';
 import { isIconKey, iconReady } from './icons.js';
@@ -58,7 +58,7 @@ export async function loadTemplate(t) {
 
 export function fillPreview(prev, t) {
   if (t.custom) {
-    prev.innerHTML = previewCache.get(t.id) || `<div class="tpl-blank">${t.icon}</div>`;
+    prev.innerHTML = previewCache.get(t.id) || `<div class="tpl-blank">${esc(t.icon)}</div>`;
     if (!previewCache.has(t.id)) elementsOf(t).then((els) => (prev.innerHTML = templatePreview(t, els))).catch(() => {});
   } else prev.innerHTML = templatePreview(t);
 }

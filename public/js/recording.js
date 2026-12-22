@@ -44,6 +44,9 @@ function openRecordDialog() {
 }
 
 async function start(title, withMic) {
+  // Belegt schon während der Mikrofon-Abfrage: Ein zweiter Start ergäbe zwei Aufnahmen nebeneinander
+  if (rec) return;
+  rec = { starting: true };
   let stream = null, recorder = null, chunks = [];
   const mime = pickMime();
   if (withMic && mime) {
@@ -208,6 +211,8 @@ async function play(id) {
       toast(T('Die Tonspur konnte nicht geladen werden – Wiedergabe ohne Ton'), 4000);
     }
   }
+  // Während des Ladens kann eine andere Wiedergabe begonnen haben: Es läuft immer nur eine
+  stopPlayer();
   const cursor = h('div', { class: 'peer-cursor rec-cursor hidden' },
     h('span', { class: 'peer-arrow', html: '<svg width="18" height="18" viewBox="0 0 18 18"><path d="M1 1l6 15 2-6 6-2z" fill="#e8590c" stroke="#fff" stroke-width="1.2"/></svg>' }),
     h('span', { class: 'peer-name', style: { background: '#e8590c' } }, '▶ ' + data.by));

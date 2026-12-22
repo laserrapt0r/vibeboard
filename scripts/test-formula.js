@@ -154,6 +154,10 @@ eq('Spaltenname zweistellig', F.refName(0, 27), 'AB1');
   eq('Struktur: Ergebnis nach Löschen', F.compute(b).text(3, 0, 'de'), '2');
 }
 
+// Zeile 0 gibt es nicht: im Bereich ebenso ungültig wie als einzelner Bezug
+eq('Bereich ab Zeile 0', calc([['1', '=SUMME(A0:A2)'], ['3', '']], 0, 1), '#REF!');
+eq('Einzelbezug Zeile 0', calc([['1', '=A0']], 0, 1), '#REF!');
+
 // Kopieren in andere Zellen
 eq('Kopieren: Bezug wandert', F.move('=A1+B2', 1, 2), '=C2+D3');
 eq('Kopieren: $ bleibt', F.move('=$A$1+B$2+$C3', 1, 1), '=$A$1+C$2+$C4');

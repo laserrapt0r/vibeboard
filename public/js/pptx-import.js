@@ -156,6 +156,7 @@ async function dataUrl(zip, path) {
 
 async function readShapes(zip, tree, map, ctx, tx) {
   const out = [];
+  if (!tree) return out;
   const place = (b) => ({ x: ctx.x + tx.ox + b.x * tx.sx, y: ctx.y + tx.oy + b.y * tx.sy, w: Math.max(2, b.w * tx.sx), h: Math.max(2, b.h * tx.sy) });
   for (const node of kids(tree)) {
     const kind = node.localName;
@@ -175,7 +176,7 @@ async function readShapes(zip, tree, map, ctx, tx) {
         continue;
       }
       const fontSize = Math.round(t.size || 18);
-      if (isText) out.push({ id: uid(), type: 'text', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, align: t.align || 'left', autoHeight: false });
+      if (isText) out.push({ id: uid(), type: 'text', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, color: t.color, align: t.align || 'left', autoHeight: false });
       else out.push({ id: uid(), type: 'shape', shape: GEOM[geom] || 'rect', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, fill: fill || 'transparent', stroke: line || (fill ? 'transparent' : '#1a1a1a'), strokeWidth: 2 });
     } else if (kind === 'pic') {
       const box = xfrmOf(child(node, 'spPr'));
@@ -191,7 +192,7 @@ async function readShapes(zip, tree, map, ctx, tx) {
       const ln = child(child(node, 'spPr'), 'ln');
       const [x1, x2] = box.flipH ? [b.x + b.w, b.x] : [b.x, b.x + b.w];
       const [y1, y2] = box.flipV ? [b.y + b.h, b.y] : [b.y, b.y + b.h];
-      out.push({ id: uid(), type: 'connector', from: { x: x1, y: y1 }, to: { x: x2, y: y2 }, routing: 'straight', stroke: (ln && solid(ln)) || '#1a1a1a', strokeWidth: 2, arrowEnd: ln && child(ln, 'tailEnd') ? true : false });
+      out.push({ id: uid(), type: 'connector', from: { x: x1, y: y1 }, to: { x: x2, y: y2 }, routing: 'straight', stroke: (ln && solid(ln)) || '#1a1a1a', strokeWidth: 2, arrowEnd: !!ln && !!child(ln, 'tailEnd') && (child(ln, 'tailEnd').getAttribute('type') || 'none') !== 'none' });
     } else if (kind === 'graphicFrame') {
       const tbl = q(node, 'a', 'tbl');
       const x = child(node, 'xfrm');
@@ -232,8 +233,9 @@ export async function parsePptx(buffer) {
   if (!presText) throw new Error('pptx');
   const pres = xml(presText);
   readScheme(await zip.text('ppt/theme/theme1.xml'));
+  // sldSz ist optional; PowerPoint nimmt dann 4:3 an
   const size = q(pres, 'p', 'sldSz');
-  const w = +size.getAttribute('cx') / EMU, h = +size.getAttribute('cy') / EMU;
+  const w = (+size?.getAttribute('cx') || 9144000) / EMU, h = (+size?.getAttribute('cy') || 6858000) / EMU;
   const presRels = await rels(zip, presPath);
   const skipped = { images: 0, other: 0 };
   const out = [];
@@ -241,7 +243,10 @@ export async function parsePptx(buffer) {
   for (const s of all(pres, 'p', 'sldId')) {
     const rel = presRels.get(s.getAttributeNS(NS.r, 'id'));
     if (!rel) continue;
-    const doc = xml(await zip.text(rel.path));
+    // Fehlt eine Folie im Archiv, geht der Rest trotzdem
+    const slideText = await zip.text(rel.path);
+    if (!slideText) continue;
+    const doc = xml(slideText);
     const map = await rels(zip, rel.path);
     const layoutRel = [...map.values()].find((r) => r.type.endsWith('/slideLayout'));
     let layout = new Map(), master = new Map();
