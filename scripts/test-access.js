@@ -1951,9 +1951,12 @@ async function linkCards(people) {
 
   // Karten: Der Server übernimmt nur Webadressen und Bilddaten
   const c = await pollClient(editor, url);
-  await editor.json('POST', `${url}/ops`, { clientId: c.client, ops: [{ op: 'upsert', el: { id: 'lk', type: 'link', x: 0, y: 0, w: 300, h: 130, url: 'javascript:alert(1)', src: 'https://a.example/x.png', title: 'Karte', z: 1 } }] });
-  const stored = (await pollClient(viewer, url)).hello.board.elements.lk;
-  check(stored?.title === 'Karte' && !('url' in stored) && !('src' in stored), 'Links: Karte nicht bereinigt');
+  const card = (id, more) => ({ op: 'upsert', el: { id, type: 'link', x: 0, y: 0, w: 300, h: 130, title: 'Karte', z: 1, ...more } });
+  await editor.json('POST', `${url}/ops`, { clientId: c.client, ops: [card('lk1', { url: 'javascript:alert(1)' }), card('lk2', { url: 'https://a.example/' }), card('lk3', { url: 'https://a.example/', src: 'https://a.example/x.png' }),
+    card('lk4', { url: 'https://a.example/', src: `data:image/png;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64')}` })] });
+  const stored = (await pollClient(viewer, url)).hello.board.elements;
+  check(stored.lk1?.title === 'Karte' && !('url' in stored.lk1) && stored.lk2?.url === 'https://a.example/', 'Links: Karte nicht bereinigt');
+  check(!stored.lk3 && !stored.lk4, 'Links: ungeprüftes Bild übernommen');
   await set({ linkPreviews: false, webhookPrivate: false, embedHosts: '' });
   check((await frames(editor, `/board/${id}`)) === "'none'", 'Links: abschalten wirkt nicht');
 }
