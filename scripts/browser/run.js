@@ -2,6 +2,8 @@
 // Browsertests: echte Tastatur und Maus, mehrere Personen, gegen einen echten Server mit PostgreSQL.
 //   npm run test:browser                    alle Tests; startet den Server selbst (DATABASE_URL nötig, Chrome installiert)
 //   npm run test:browser -- gemeinsam-tippen nur diesen
+//   BROWSER_SHARD=2/6 npm run test:browser  nur der zweite von sechs Teilen (CI: Teile laufen gleichzeitig, jeder mit eigener Datenbank)
+//   npm run test:browser -- --list           nur ausgeben, was laufen würde
 // Mit BASE und VB_SERVER_CMD laufen sie gegen einen fertigen Server, zum Beispiel einen Testcontainer.
 // Jeder Test beginnt mit frisch gestartetem Server, sonst griffen die Anmeldegrenzen über die Tests hinweg.
 const { spawnSync } = require('child_process');
@@ -28,10 +30,39 @@ const ctl = (action) => {
 };
 const sleep = (ms) => spawnSync(process.execPath, ['-e', `setTimeout(() => {}, ${ms})`]);
 
-const wanted = process.argv.slice(2);
+const listOnly = process.argv.includes('--list');
+const wanted = process.argv.slice(2).filter((a) => a !== '--list');
 const all = fs.readdirSync(__dirname).filter((f) => /^test-.*\.js$/.test(f)).map((f) => f.slice(5, -3)).sort();
-const list = wanted.length ? all.filter((t) => wanted.includes(t)) : all;
-if (wanted.length && list.length !== wanted.length) throw new Error(`Unbekannter Test. Vorhanden: ${all.join(', ')}`);
+if (wanted.some((t) => !all.includes(t))) throw new Error(`Unbekannter Test. Vorhanden: ${all.join(', ')}`);
+
+// Aufteilen: lange Tests zuerst, jeder in den bisher kürzesten Teil. Alle Teile rechnen dasselbe aus,
+// damit läuft jeder Test in genau einem Teil. Die Sekunden stammen aus einem CI-Lauf und steuern nur die Verteilung;
+// wer hier fehlt, zählt mit dem üblichen Wert.
+const SECONDS = {
+  'zusammenspiel': 211, 'kommentare-zellen-mindmap': 111, 'gleichzeitig-aendern': 110, 'offline': 89,
+  'touch-export-karten': 89, 'praesentieren-formatieren': 79, 'rechte-bedienung': 70, 'hinweise-beim-arbeiten': 63,
+  'datenverlust': 62, 'gemeinsam-tippen': 62, 'lesbarkeit-reihenfolge': 54, 'cursor-und-tabellen': 50,
+  'gaeste-pruefungen': 48, 'anordnung-karten': 47, 'symbole': 43, 'oberflaeche': 42,
+  'palette-format-formeln': 42,
+};
+const seconds = (name) => SECONDS[name] || 20;
+function shard(names, spec) {
+  if (!spec) return names;
+  const [, i, n] = (/^(\d+)\/(\d+)$/.exec(spec) || []).map(Number);
+  if (!(i >= 1 && i <= n)) throw new Error(`BROWSER_SHARD ungültig: ${spec} (erwartet z. B. 2/6)`);
+  const parts = Array.from({ length: n }, () => ({ sec: 0, names: [] }));
+  for (const name of [...names].sort((a, b) => seconds(b) - seconds(a) || (a < b ? -1 : 1))) {
+    const part = parts.reduce((min, x) => (x.sec < min.sec ? x : min));
+    part.sec += seconds(name);
+    part.names.push(name);
+  }
+  return parts[i - 1].names.sort();
+}
+const list = shard(wanted.length ? all.filter((t) => wanted.includes(t)) : all, process.env.BROWSER_SHARD);
+if (listOnly) {
+  console.log(list.join('\n'));
+  process.exit(0);
+}
 
 let failed = 0;
 try {
