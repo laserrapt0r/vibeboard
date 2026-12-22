@@ -1450,7 +1450,7 @@ async function contentSearch(people, ids) {
     { id: 'u2', type: 'frame', x: 2000, y: 0, w: 500, h: 500, title: 'Bereich', concealed: true, z: 2 },
     { id: 'u3', type: 'sticky', x: 2100, y: 100, w: 100, h: 100, text: 'Haselmaus verborgen', z: 3 },
     { id: 'u4', type: 'connector', from: { id: 'u1' }, to: { id: 'u3' }, label: 'Haselmaus Linie', z: 4 },
-    { id: 'u5', type: 'comment', x: 0, y: 900, anchor: { id: 'u3', dx: 0, dy: 0 }, thread: [{ author: 'x', text: 'Haselmaus Kommentar', ts: 1 }], z: 5 },
+    { id: 'u5', type: 'comment', x: 0, y: 900, anchor: { id: 'u3', rx: 0.5, ry: 0.5 }, thread: [{ author: 'x', text: 'Haselmaus Kommentar', ts: 1 }], z: 5 },
     { id: 'u6', type: 'connector', from: { id: 'u1' }, to: { id: 'u5' }, label: 'Haselmaus Umweg', z: 6 },
   ]);
   await owner.json('POST', `${closed.url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
