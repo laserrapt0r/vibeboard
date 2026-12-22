@@ -155,7 +155,6 @@ const waitText = (p, text, timeout = 8000) => p.waitForFunction((t) => document.
   await B.waitForFunction(async () => (await import('/js/core.js')).app.realRole === 'editor', { timeout: 15000 });
   ok(true, 'Bens Seite lädt mit der neuen Rolle neu');
   ok((await api(B, 'PATCH', `/api/boards/${id}`, { linkAccess: 'view' })).status === 403, 'Ohne Mitbesitz keine Freigabe mehr');
-  await api(A, 'DELETE', `/api/boards/${id}`);
 
   ok(!errs.length, 'Keine Seitenfehler', errs);
   await b.close();
