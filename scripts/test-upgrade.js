@@ -110,6 +110,11 @@ const SEEDS = {
     await c.query(`INSERT INTO shape_packs (id, name, source, groups, created_by) VALUES ('abc123', 'Testpaket', 'eigene Zeichnung', '["Gruppe"]', 1)`);
     await c.query(`INSERT INTO shape_pack_icons (pack_id, n, name, drawing, bytes) VALUES ('abc123', 0, 'Kreis', '{"vb":[0,0,10,10],"nodes":[["circle",{"cx":"5","cy":"5","r":"4"}]]}', 60)`);
   },
+  18: async (c) => {
+    await c.query(`INSERT INTO access_requests (board_id, user_id, role, message) VALUES ('b1', 1, 'editor', 'Bitte um Bearbeitungsrecht')`);
+    await c.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, excerpt) VALUES (1, 'b1', 'access_request', 1, 'alt', 'Bitte um Bearbeitungsrecht')`);
+    await c.query(`INSERT INTO notifications (user_id, board_id, kind, actor_id, actor_name, excerpt) VALUES (1, 'b1', 'board_owner', 1, 'alt', 'Altes Board')`);
+  },
 };
 
 async function structure(c, schema) {

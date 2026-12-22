@@ -984,6 +984,11 @@ function showUpdateBanner(version) {
 export function openNotification(n) {
   bell.markRead({ ids: [n.id] });
   if (n.teamId) return bell.openTeamInvite();
+  if (n.kind === 'access_request' && n.boardId) {
+    if (n.boardId === app.boardId) app.emit('openShare');
+    else location.href = `/board/${encodeURIComponent(n.boardId)}#share`;
+    return;
+  }
   if (n.kind.startsWith('review') && n.elementId) {
     if (n.boardId === app.boardId) app.emit('openReview', n.elementId);
     else location.href = `/board/${encodeURIComponent(n.boardId)}#review=${encodeURIComponent(n.elementId)}`;

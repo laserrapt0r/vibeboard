@@ -22,6 +22,7 @@
   - Rechteänderungen wirken sofort: offene Verbindungen der betroffenen Person werden neu aufgebaut.
   - Geändert in 3.7.0 – Rolle „Kommentieren“ zwischen Betrachter und Bearbeiter: wie Betrachter, zusätzlich Kommentare schreiben, beantworten, erledigen und zuweisen sowie Rundgänge aufzeichnen. Wählbar für Mitglieder, für die Link-Freigabe und für Teams. Gilt aus mehreren Quellen eine Rolle (Mitgliedschaft, Team, Link), zählt die höchste. Im Board steht die eigene Rolle als Hinweis neben dem Namen.
   - Geändert in 4.15.0: Wer nicht bearbeiten darf, bekommt beim Doppelklick oder einer Werkzeugtaste einmal je Seite einen Hinweis, was die eigene Rolle kann; Gäste einen eigenen Wortlaut.
+  - Geändert in 4.20.0: Der Besitzer kann das Board an eine andere Person übertragen ([REQ-BOARD-NEU1](#req-board-neu1-besitz-übertragen)); wer keinen oder zu wenig Zugriff hat, kann ihn anfragen ([REQ-BOARD-NEU2](#req-board-neu2-zugriff-anfragen)).
 
 ### REQ-BOARD-003 Teilen mit Personen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -128,3 +129,27 @@
   - Geändert in 4.16.0: Eine Ablehnung erreicht den Browser auch bei fremden privaten Notizen.
   - Geändert in 4.16.0: Änderungen an eigenen Notizen sind auf 3000 je Minute und Gast begrenzt. Darüber nimmt der Server sie zurück, Eingaben sendet der Browser später erneut.
   - Geändert in 4.16.0: Eingabeschritte (`tsync`) bekommt der Gast nur für eigene Notizen, sonst den sichtbaren Text.
+
+### REQ-BOARD-NEU1 Besitz übertragen
+- **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Bei Personalwechsel übergibt der Besitzer ein Board selbst an eine andere Person, ohne die Administration zu bemühen.
+- **Akzeptanzkriterien:**
+  - Im Teilen-Dialog wählt der Besitzer (oder eine Administratorin) unter „Besitz übertragen“ ein Mitglied des Boards oder eine Person aus einem gemeinsamen Team und bestätigt in einem Dialog (`POST /api/boards/:id/owner`).
+  - Der Server lässt nur aktive Konten ohne Gaststatus zu, die Mitglied des Boards, Mitglied des zugeordneten Teams oder mit der handelnden Person in einem Team sind; Administratoren dürfen jedes aktive Konto wählen. Sonst antwortet er mit 404, Bearbeitende und alle anderen Rollen mit 403.
+  - Die neue Person wird Besitzer und verliert ihre bisherige Mitgliedschaft; die bisherige Besitzerin bzw. der bisherige Besitzer bleibt mit der Rolle „Bearbeiten“ Mitglied. Team-Zuordnung, Ordner, Link-Freigabe, Gastlinks und Mitglieder bleiben unverändert. Eine offene Zugriffsanfrage der neuen Person entfällt.
+  - Offene Verbindungen beider Personen werden mit den neuen Rechten neu aufgebaut.
+  - Die neue Person erhält eine Benachrichtigung in der Glocke und – nach den Einstellungen für E-Mail-Benachrichtigungen und ihrem Profil – eine E-Mail. Der Aktivitätsverlauf zeigt „hat den Besitz des Boards übertragen an …“, das Sicherheitsprotokoll den Eintrag „Board an neuen Besitzer übertragen“ mit bisheriger und neuer Person.
+
+### REQ-BOARD-NEU2 Zugriff anfragen
+- **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer angemeldet einen Board-Link ohne Berechtigung öffnet, landet nicht in einer Sackgasse, sondern bittet den Besitzer um Zugriff. Wer nur ansehen oder kommentieren darf, bittet um mehr Rechte.
+- **Akzeptanzkriterien:**
+  - Die Seite „Kein Zugriff“ zeigt angemeldeten Personen (nicht Gästen) ein Formular mit gewünschtem Recht (ansehen, kommentieren, bearbeiten) und optionaler Nachricht (höchstens 500 Zeichen). Im Board bieten Boardmenü („Mehr Rechte anfragen …“) und Teilen-Dialog dasselbe für die Rollen Ansehen und Kommentieren an; angeboten werden nur höhere Rechte.
+  - Name, Besitzer und Inhalt des Boards erfährt die anfragende Person nicht. Ob es das Board gibt, verrät die Seite nur so weit wie bisher (403 statt 404); gelöschte Boards bleiben „nicht gefunden“.
+  - Je Person und Board gibt es höchstens eine offene Anfrage; eine weitere wird mit 409 abgelehnt, ebenso eine Anfrage nach Rechten, die die Person schon hat. Höchstens 10 Anfragen je Stunde und Person und 3 je Tag, Person und Board. Gäste und Personen ohne Anmeldung können nicht anfragen.
+  - Die anfragende Person sieht ihre offene Anfrage und kann sie zurückziehen.
+  - Der Besitzer erhält eine Benachrichtigung in der Glocke (Klick öffnet den Teilen-Dialog) und – nach den Einstellungen für E-Mail-Benachrichtigungen und seinem Profil – eine E-Mail mit Name, gewünschtem Recht und Nachricht.
+  - Im Teilen-Dialog sieht der Besitzer offene Anfragen mit Name, E-Mail-Adresse, gewünschtem Recht, Nachricht und Zeitpunkt. Er nimmt an (Rolle wählbar, vorbelegt mit dem gewünschten Recht; die Person wird Mitglied mit dieser Rolle, offene Verbindungen werden neu aufgebaut) oder lehnt ab. Die anfragende Person wird benachrichtigt; bei einer Ablehnung ohne bestehenden Zugriff nennt die Meldung weder Namen des Boards noch den Besitzer, nur die Adresse des Boards.
+  - Entschiedene und zurückgezogene Anfragen werden gelöscht, offene nach 30 Tagen. Wird die Person auf anderem Weg eingeladen, entfällt ihre Anfrage.
+  - Anfrage, Annahme und Ablehnung stehen im Sicherheitsprotokoll.
+  - Die Administration kann Zugriffsanfragen abschalten (Standard: an, [REQ-ADMIN-010](10-administration.md)); dann zeigt die Seite „Kein Zugriff“ den bisherigen Hinweis bzw. einen Hinweis auf die Abschaltung, und der Server lehnt neue Anfragen mit 403 ab.

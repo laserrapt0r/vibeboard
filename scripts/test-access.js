@@ -33,10 +33,18 @@ const PUBLIC = new Map(Object.entries({
 const INSTANCE_READ = new Map(Object.entries({
   'GET /api/shape-packs/:pid': 'Eigene Formenpakete sind wie die mitgelieferten Symbole für alle da, Boards zeigen sie jedem, der sie sehen darf',
 }));
+// Für angemeldete Fremde bewusst offen: Zugriff anfragen. Verrät nur, was „kein Zugriff“ statt „nicht gefunden“ ohnehin zeigt, siehe accessRequests()
+const STRANGER_ALLOWED = new Map(Object.entries({
+  'GET /api/boards/:id/access-request': 'eigene offene Anfrage, ohne Name und Inhalt des Boards',
+  'POST /api/boards/:id/access-request': 'Zugriff anfragen ist gerade für Personen ohne Zugriff gedacht',
+  'DELETE /api/boards/:id/access-request': 'eigene Anfrage zurückziehen',
+}));
 // Änderungen, die auch mit Ansehen- oder Gast-Rolle erlaubt sind, weil sie das Board nicht ändern
 const READ_ROLE_WRITES = new Map(Object.entries({
   'POST /api/boards/:id/duplicate': 'legt eine eigene Kopie an, siehe duplicates()',
   'DELETE /api/boards/:id/members/:uid': 'nur sich selbst entfernen; der Test nutzt eine fremde Kennung',
+  'POST /api/boards/:id/access-request': 'mehr Rechte anfragen ändert das Board nicht; Gäste prüft accessRequests()',
+  'DELETE /api/boards/:id/access-request': 'nur die eigene Anfrage; Gäste prüft accessRequests()',
 }));
 // Zusätzlich für die Rolle Kommentieren: bewusst erlaubt
 const COMMENTER_WRITES = new Set(['POST /api/boards/:id/recordings', 'POST /api/boards/:id/reviews/:rid/decision', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
@@ -46,6 +54,7 @@ const CONTRIBUTOR_WRITES = new Set(['POST /api/boards/:id/ops', 'POST /api/board
 const OWNER_ONLY = [
   ['DELETE', '/api/boards/:id'], ['POST', '/api/boards/:id/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', '/api/boards/:id/members/:uid', { role: 'owner' }],
   ['GET', '/api/boards/:id/guest-links'], ['POST', '/api/boards/:id/guest-links', {}], ['PATCH', '/api/boards/:id', { linkAccess: 'edit' }],
+  ['POST', '/api/boards/:id/owner', { userId: '1' }], ['GET', '/api/boards/:id/access-requests'], ['POST', '/api/boards/:id/access-requests/:qid', { action: 'grant', role: 'editor' }],
 ];
 // Geben ohne Objekt-Bezug bewusst 404 auch für Berechtigte (kein Testinhalt vorhanden)
 const NO_FIXTURE = new Set(['GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
@@ -260,7 +269,7 @@ async function sweep(list, people, ids) {
     }
     if (!PUBLIC.has(r.key)) rejected(anon, r, await anon.call(r.method, url, body), 'ohne Anmeldung offen');
     // Fremde: nichts an Objekten anderer
-    if (hasParam(r) && !PUBLIC.has(r.key) && !INSTANCE_READ.has(r.key)) rejected(stranger, r, await stranger.call(r.method, url, body), 'fremde Person kommt durch');
+    if (hasParam(r) && !PUBLIC.has(r.key) && !INSTANCE_READ.has(r.key) && !STRANGER_ALLOWED.has(r.key)) rejected(stranger, r, await stranger.call(r.method, url, body), 'fremde Person kommt durch');
     if (r.pattern.startsWith('/api/admin')) {
       for (const p of [stranger, editor]) {
         const s = await p.call(r.method, url, body);
@@ -364,6 +373,54 @@ async function operations(people, ids) {
   await editor([{ op: 'patch', id: 'fakeNote', set: { author: 'Jemand Anderes', anon: true }, unset: [] }]);
   const full = await state();
   check(!/"id":"fakeNote"[^}]*"author":"Jemand Anderes"/.test(full), 'Fremder Name an einem Element');
+}
+
+// Zugriff anfragen und Besitz übertragen: Fremde erfahren weder Name noch Besitzer des Boards, Gäste fragen nicht an
+async function accessRequests(people, ids) {
+  const url = `/api/boards/${ids.id}`;
+  const { stranger, owner } = people;
+  const quiet = (s, what) => check(!s.text.includes('Rechte') && !s.text.includes('"owner"') && !leaks(s.text).length, `${what} verrät Name, Besitzer oder Inhalt des Boards`);
+  const state = await stranger.call('GET', `${url}/access-request`);
+  check(state.status === 200 && JSON.parse(state.text).enabled === true && JSON.parse(state.text).role === null, `Fremde: Stand der Anfrage → ${state.status}`);
+  quiet(state, 'Stand der Anfrage');
+  const ask = () => stranger.call('POST', `${url}/access-request`, { role: 'editor', message: 'Bitte' });
+  const first = await ask();
+  check(first.status === 201, `Fremde fragen Zugriff an → ${first.status}`);
+  quiet(first, 'Anfrage');
+  check((await ask()).status === 409, 'Zweite offene Anfrage derselben Person angenommen');
+  for (const p of [people.guest, people.contributor, people.anon]) {
+    const s = await p.call('POST', `${url}/access-request`, { role: 'editor' });
+    check([401, 403].includes(s.status), `${p.name} fragt Zugriff an → ${s.status}`);
+  }
+  check((await people.editor.call('POST', `${url}/access-request`, { role: 'editor' })).status === 409, 'Bearbeiten fragt Bearbeiten an');
+  // Ablehnen: Die Benachrichtigung nennt weder Board noch Besitzer
+  let list = (await owner.json('GET', `${url}/access-requests`)).requests;
+  check(list.length === 1 && list[0].user.id === String(people.ids.stranger) && list[0].role === 'editor' && list[0].message === 'Bitte', 'Besitzer sieht die Anfrage nicht');
+  await owner.json('POST', `${url}/access-requests/${list[0].id}`, { action: 'deny' });
+  const told = await stranger.call('GET', '/api/notifications');
+  check(told.text.includes('access_denied'), 'Abgelehnte Anfrage ohne Benachrichtigung');
+  quiet(told, 'Benachrichtigung über die Ablehnung');
+  check((await stranger.call('GET', url)).status === 403, 'Abgelehnte Anfrage gibt Zugriff');
+  // Annehmen mit anderer Rolle als gewünscht
+  check((await ask()).status === 201, 'Erneute Anfrage nach Ablehnung nicht möglich');
+  list = (await owner.json('GET', `${url}/access-requests`)).requests;
+  await owner.json('POST', `${url}/access-requests/${list[0].id}`, { action: 'grant', role: 'viewer' });
+  const meta = await stranger.call('GET', url);
+  check(meta.status === 200 && JSON.parse(meta.text).role === 'viewer', `Angenommene Anfrage: Rolle → ${meta.status} ${meta.text.slice(0, 80)}`);
+  check(!(await owner.json('GET', `${url}/access-requests`)).requests.length, 'Entschiedene Anfrage bleibt offen');
+  // Für den Durchlauf aller Routen wieder fremd machen
+  await owner.json('DELETE', `${url}/members/${people.ids.stranger}`);
+  check((await stranger.call('GET', url)).status === 403, 'Fremde Person nach dem Entfernen nicht mehr fremd');
+  // Besitz übertragen: nur an Personen mit Bezug zum Board, bisheriger Besitzer bleibt mit Bearbeiten
+  const own = (await owner.json('POST', '/api/boards', { name: 'Übergabe' })).id;
+  await owner.json('POST', `/api/boards/${own}/members`, { email: 'editor@example.org', role: 'viewer' });
+  check((await owner.call('POST', `/api/boards/${own}/owner`, { userId: people.ids.stranger })).status === 404, 'Besitz an eine Person ohne Bezug zum Board übertragen');
+  check((await people.editor.call('POST', `/api/boards/${own}/owner`, { userId: people.ids.editor })).status === 403, 'Mitglied übernimmt Besitz selbst');
+  await owner.json('POST', `/api/boards/${own}/owner`, { userId: people.ids.editor });
+  check((await people.editor.json('GET', `/api/boards/${own}`)).role === 'owner', 'Neuer Besitzer hat keine Besitzerrechte');
+  check((await owner.json('GET', `/api/boards/${own}`)).role === 'editor', 'Bisheriger Besitzer behält nicht „Bearbeiten“');
+  check((await owner.call('POST', `/api/boards/${own}/owner`, { userId: people.ids.owner })).status === 403, 'Bisheriger Besitzer überträgt weiter');
+  check((await people.editor.call('GET', '/api/notifications')).text.includes('board_owner'), 'Neuer Besitzer ohne Benachrichtigung');
 }
 
 // Gaststufe „Beiträge“: Die Gegenprobe führt alles aus, was Bearbeitende dürfen. Dieselben Operationen dürfen von diesem Gast nichts bewirken.
@@ -474,6 +531,7 @@ async function main() {
     await duplicates(people, ids);
     await operations(people, ids);
     await contributions(people, ids);
+    await accessRequests(people, ids);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');
