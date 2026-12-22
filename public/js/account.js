@@ -71,6 +71,11 @@ export function openProfileDialog(me, onSaved) {
   const changeMail = h('select', {}, [['hour', T('höchstens stündlich je Board')], ['day', T('höchstens täglich je Board')], ['off', T('nie, nur in der Glocke')]].map(([k, l]) => h('option', { value: k, selected: (me.changeMail || 'day') === k }, l)));
   notifyEmail.addEventListener('change', () => (changeMail.disabled = !notifyEmail.checked));
   changeMail.disabled = !notifyEmail.checked;
+  const storage = h('p', { class: 'muted small' });
+  const size = (n) => T`${(n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} MB`;
+  api('/api/auth/me/storage').then((s) => {
+    storage.textContent = s.max ? T`Speicher für Dateien, Kommentarbilder und Aufzeichnungen: ${size(s.used)} von ${size(s.max)} belegt.` : T`Speicher für Dateien, Kommentarbilder und Aufzeichnungen: ${size(s.used)} belegt.`;
+  }).catch(() => {});
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     err.hide();
@@ -95,6 +100,7 @@ export function openProfileDialog(me, onSaved) {
   h('label', { class: 'check' }, notifyEmail, T('E-Mail bei Erwähnungen, Antworten und zugewiesenen Kommentaren')),
   h('span', { class: 'field-hint' }, T('Höchstens eine E-Mail je Board alle zehn Minuten – und nur, wenn du gerade nicht im Board bist. In der Glocke erscheinen die Hinweise immer.')),
   h('label', {}, T('E-Mail zu Änderungen an abonnierten Boards'), changeMail, h('span', { class: 'field-hint' }, T('Ein Board abonnierst du dort unter „Aktivität“.'))),
+  storage,
   err.box,
   h('div', { class: 'form-actions' },
     h('button', { type: 'button', class: 'btn', onclick: () => { m.close(); openSecurityDialog(me, onSaved); } }, T('Sicherheit …')),

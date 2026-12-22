@@ -784,7 +784,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
 }
 
 // Alternativtext für Bilder und Dateivorschauen: Bildschirmleser lesen ihn vor, Exporte (SVG, PowerPoint) nehmen ihn mit
-async function editAltText(id) {
+export async function editAltText(id) {
   const el = getEl(id);
   if (!el) return;
   const v = await promptDialog(T('Bildbeschreibung'), T('Was zeigt das Bild? Bildschirmleser lesen die Beschreibung vor, Exporte nehmen sie mit. Leer lassen zum Entfernen.'), el.alt || '');
@@ -2171,6 +2171,7 @@ export const boardMenuItems = () => {
     app.viewOnly ? null : { label: T('Verlauf'), icon: 'history', key: 'versions', onClick: () => openPanel('versions') },
     { label: T('Aktivität'), icon: 'activity', key: 'activity', onClick: () => openPanel('activity') },
     { label: T('Elementliste'), icon: 'list', onClick: openElementList },
+    { label: T('Barrierefreiheit prüfen'), icon: 'check', onClick: () => app.emit('openA11yCheck') },
     startViewItems().length ? { label: T('Startansicht'), icon: 'fit', items: startViewItems } : null,
     '-',
     app.guest ? null : { label: app.boardMeta?.favorite ? T('Aus Favoriten entfernen') : T('Zu Favoriten hinzufügen'), icon: 'star', onClick: toggleFavorite },

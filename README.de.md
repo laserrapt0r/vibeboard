@@ -84,7 +84,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 | **Frames** | Bereiche bzw. Folien mit Formaten (16:9, 4:3, A4, Quadrat, Smartphone); der Inhalt wandert beim Verschieben mit |
 | **Karten** | Aufgaben mit Beschreibung, Zuständigkeit, Fälligkeitsdatum, Status, Priorität, Story Points, Ticketnummer, Labels und Farbe |
 | **Code-Blöcke** | Quelltext mit Syntaxhervorhebung für 13 Sprachen, Zeilennummern, hellem oder dunklem Schema, Kopieren-Knopf |
-| **Diagramm aus Text** | Fluss- und Sequenzdiagramme in Mermaid-Schreibweise eingeben, mit Live-Vorschau; es entstehen normale, bearbeitbare Formen und Verbindungen |
+| **Diagramm aus Text** | Fluss-, Sequenz-, Zustands- und Klassendiagramme sowie Datenmodelle (ER) in Mermaid-Schreibweise eingeben, mit Live-Vorschau; es entstehen normale, bearbeitbare Formen und Verbindungen |
 | **Tabellen** | Zellen und Bereiche auswählen; Zellen kopieren und einfügen, auch mit Tabellenprogrammen; je Zelle fett, kursiv, unterstrichen, durchgestrichen, Ausrichtung, Schriftgröße, Text- und Zellenfarbe; Zeilen/Spalten an beliebiger Stelle einfügen und löschen; Spaltenbreiten und Zeilenhöhen ziehen; Tastaturbedienung wie in einer Tabellenkalkulation |
 | **Mindmaps** | Knoten auswählen, dann **Tab** für einen Unterknoten und **Umschalt+Enter** für einen Geschwisterknoten; beim Tippen genügt **Enter** |
 | **Bilder** | per Upload, Drag & Drop oder aus der Zwischenablage; große Bilder werden automatisch verkleinert |
@@ -138,6 +138,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Einklappbare Mindmaps:** Äste lassen sich per Knopf am Knoten, Strg+. oder Kontextmenü einklappen; eine Zahl zeigt die verborgenen Knoten. Eingeklappte Äste fehlen in Exporten, die Suche klappt sie bei Treffern auf. Ein Knoten, der auf einen anderen gezogen wird, hängt samt Ast dort.
 - **Suchen und Ersetzen:** Die Board-Suche (Strg+F) beachtet auf Wunsch Groß-/Kleinschreibung und ganze Wörter, filtert nach Elementart und ersetzt einzeln oder alle Treffer in einem Rückgängig-Schritt. Geändert wird nur, was man bearbeiten darf; Formelzellen bleiben unberührt, gleichzeitiges Tippen anderer bleibt erhalten.
 - **Listen im Text:** „- “, „* “ und „1. “ beginnen Aufzählungen bzw. nummerierte Listen in Notizen, Texten und Formen; Enter setzt fort, Tab/Umschalt+Tab ändert die Ebene (bis 3), Folgezeilen haben einen hängenden Einzug, auch im Export.
+- **Barrierefreiheit prüfen:** Das Boardmenü findet schwer lesbare Farben, Bilder und Dateien ohne Bildbeschreibung und Frames ohne eindeutigen Titel und behebt Kontraste mit einem Klick.
 - **Barrierefreiheit:** Kürzel mit einzelnen Tasten lassen sich abschalten (WCAG 2.1.4); Bilder und Dateien haben eine Bildbeschreibung für Bildschirmleser, Elementliste, Suche und SVG-/PowerPoint-Export.
 - **Ebenen schrittweise:** Bild↑ und Bild↓ setzen die Auswahl eine Ebene nach vorn oder hinten, bezogen auf die Elemente, die sie berührt.
 - **Deckkraft:** Notizen, Formen, Texte, Bilder, Sticker und Stiftstriche durchscheinend machen (10–100 %), auch in Bild- und PowerPoint-Exporten.
@@ -208,6 +209,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Kennwort für Links:** Link-Freigabe und Gastlinks zusätzlich mit einem Kennwort schützen; die Administration kann es für neue Links verlangen. Eine Änderung sperrt alle aus, die über den Link hineinkamen.
 - **Geteilte Verwaltung:** Besitzer können Bearbeitenden das Verwalten der Teilnehmenden erlauben und festlegen, wer Inhalte kopieren und exportieren darf (kein technischer Kopierschutz, weil der Browser die Inhalte zum Anzeigen erhält).
 - **Mitbesitzer:** Mehrere Personen verantworten ein Board; löschen, übertragen und Mitbesitzer ernennen kann nur der Besitzer.
+- **Speicherkontingent:** Die Administration begrenzt auf Wunsch, wie viel Speicher Dateien, Kommentarbilder und Aufzeichnungen eines Kontos belegen; den eigenen Stand zeigt das Profil.
 - **Freigaberegeln:** Die Administration legt die höchste Stufe für Link-Freigaben fest, beendet ungenutzte und bestimmt die vorgeschlagene Rolle beim Einladen.
 
 ### Moderation

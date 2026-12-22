@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.31.0] – 2026-12-22
+
+### Hinzugefügt
+- **Weitere Diagramme aus Text:** „Diagramm aus Text“ zeichnet auch Zustandsdiagramme, Klassendiagramme und Datenmodelle (ER) in Mermaid-Schreibweise.
+- **Barrierefreiheit prüfen:** Das Boardmenü findet schwer lesbare Farben, Bilder und Dateien ohne Bildbeschreibung sowie Frames ohne eindeutigen Titel. Kontraste lassen sich einzeln oder alle auf einmal beheben.
+- **Speicherkontingent je Konto:** Die Administration begrenzt, wie viel Speicher die Dateien, Kommentarbilder und Aufzeichnungen eines Kontos zusammen belegen (Vorgabe: unbegrenzt). Das Profil zeigt den eigenen Stand.
+
+### Geändert
+- Dateien in kopierten Boards zählen für das Konto, dem die Kopie gehört.
+
 ## [4.30.0] – 2026-12-22
 
 ### Hinzugefügt
