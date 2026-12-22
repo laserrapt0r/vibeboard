@@ -6,7 +6,7 @@ import { initUI } from './ui.js';
 import { initCollab } from './collab.js';
 import './hands.js';
 import './chat.js';
-import { accessRequestForm } from './share.js';
+import { accessRequestForm, linkPasswordForm } from './share.js';
 import './teamwork.js';
 import './planning.js';
 import './diagram-text.js';
@@ -52,6 +52,14 @@ async function noAccess(me) {
   showError(T('Kein Zugriff'), T('Du hast keine Berechtigung für dieses Board. Bitte die Besitzerin oder den Besitzer, es mit dir zu teilen.'));
 }
 
+// Geschützter Link: erst das Kennwort. Personen mit Konto können stattdessen um Zugriff bitten, dann brauchen sie es nicht.
+async function askPassword(me) {
+  const request = me && !me.guest ? await accessRequestForm(app.boardId) : null;
+  showError(T('Kennwort erforderlich'), T('Dieses Board ist mit einem Kennwort geschützt. Du bekommst es von der Person, die dir den Link geschickt hat.'), h('div', {},
+    linkPasswordForm(app.boardId, () => location.reload()),
+    request && request.querySelector('form, button') ? h('details', {}, h('summary', {}, T('Kein Kennwort? Zugriff anfragen')), request) : null));
+}
+
 async function boot() {
   let me, meta;
   try {
@@ -59,7 +67,7 @@ async function boot() {
     meta = await api(`/api/boards/${app.boardId}`);
   } catch (e) {
     if (e.status === 404) return showError(T('Board nicht gefunden'), T('Dieses Board existiert nicht (mehr).'));
-    if (e.status === 403) return noAccess(me);
+    if (e.status === 403) return e.code === 'link_password' ? askPassword(me) : noAccess(me);
     if (e.code === 'auth') return;
     // „Failed to fetch“ des Browsers hilft niemandem; Meldungen des Servers bleiben, wie sie sind
     if (e instanceof TypeError) showError(T('Keine Verbindung'), T('Der Server ist gerade nicht erreichbar. Lade die Seite gleich noch einmal.'));
@@ -78,6 +86,8 @@ async function boot() {
   app.notesOpen = app.contributor;
   app.features = meta.features || {};
   app.boardMeta = meta;
+  app.canCopy = meta.canCopy;
+  app.canManage = meta.canManage;
   app.name = meta.name;
   document.title = meta.name + T(' – vibeboard');
   initUI();

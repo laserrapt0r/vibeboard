@@ -10,7 +10,7 @@ import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
 import './tooltip.js';
 import { openFolderDialog } from './board-folder.js';
-import { openShareDialog, openAccessRequestDialog } from './share.js';
+import { openShareDialog, openAccessRequestDialog, openLinkPasswordDialog } from './share.js';
 import { accountMenuItems } from './account.js';
 import { legalLinks } from './footer.js';
 import { openHelp } from './help.js';
@@ -672,10 +672,10 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   }
   if (one && isStartFrame(one) && !app.viewOnly) typed.push(startFrameItem(one));
   if (free && only === 'card') typed.push({ label: one ? T('Schätzrunde starten') : T`Schätzrunde für ${sel.length} Karten starten`, icon: 'poker', onClick: () => app.emit('startEstimation', sel.map((e) => e.id)) });
-  if (free && only === 'code' && one) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => navigator.clipboard.writeText(one.text || '').then(() => toast(T('Code kopiert')), () => toast(T('Kopieren nicht möglich'))) });
+  if (free && only === 'code' && one && app.canCopy) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => navigator.clipboard.writeText(one.text || '').then(() => toast(T('Code kopiert')), () => toast(T('Kopieren nicht möglich'))) });
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
   if (free && only === 'connector' && one) typed.push(connectorItem(one));
-  if (free && only === 'image' && one) typed.push({ label: T('Bild herunterladen'), icon: 'download', onClick: () => download(one.name || T('bild') + '.png', one.src) });
+  if (free && only === 'image' && one && app.canCopy) typed.push({ label: T('Bild herunterladen'), icon: 'download', onClick: () => download(one.name || T('bild') + '.png', one.src) });
   if (free && one && (only === 'image' || only === 'file')) typed.push({ label: one.alt ? T('Bildbeschreibung ändern …') : T('Bildbeschreibung hinzufügen …'), icon: 'edit', onClick: () => editAltText(one.id) });
   const grouped = sel.some((e) => e.groupId);
   const fmt = sel.some(canCopyFormat);
@@ -738,11 +738,11 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     ...group('collab'),
     one ? { label: T('Link zu diesem Element kopieren'), icon: 'link', onClick: copyElementLink } : null,
     { header: T('Exportieren') },
-    { label: T('Als Bild kopieren'), icon: 'image', onClick: copyAsImage },
+    ...(app.canCopy ? [{ label: T('Als Bild kopieren'), icon: 'image', onClick: copyAsImage },
     { label: T('Als Text kopieren'), icon: 'text', onClick: copyAsText },
     { label: T('Als PNG exportieren'), icon: 'download', onClick: () => exportPng(true) },
     one && only === 'table' ? { label: T('Tabelle als CSV exportieren'), icon: 'table', onClick: () => exportTableCsv(one.id) } : { label: T('Als CSV exportieren'), icon: 'table', onClick: () => exportCsv(true) },
-    app.guest ? null : { label: T('Als Vorlage speichern …'), icon: 'template', onClick: () => app.emit('saveTemplate', true) },
+    app.guest ? null : { label: T('Als Vorlage speichern …'), icon: 'template', onClick: () => app.emit('saveTemplate', true) }] : []),
     '-',
     free ? { label: T('Löschen'), icon: 'trash', hint: T('Entf'), danger: true, onClick: deleteSelection } : null,
     sel.some((x) => x.type === 'frame') ? { label: T('Frame samt Inhalt löschen'), icon: 'trash', danger: true, onClick: deleteFramesWithContent } : null,
@@ -1888,7 +1888,7 @@ app.on('importFile', importFile);
 const uploadLabel = () => (filesAllowed() ? T('Bild oder Datei hier einfügen …') : T('Bild hier einfügen …'));
 
 // Auch die Befehlssuche bietet diese Einträge an
-export const exportItems = () => [
+export const exportItems = () => (!app.canCopy ? [] : [
   { header: T('Exportieren') },
   { label: T('Als PNG-Bild'), icon: 'image', onClick: () => exportPng(false) },
   app.sel.size ? { label: T('Auswahl als PNG'), icon: 'image', onClick: () => exportPng(true) } : null,
@@ -1899,7 +1899,7 @@ export const exportItems = () => [
   { label: T('Als CSV-Tabelle'), icon: 'table', onClick: () => exportCsv(false) },
   app.sel.size ? { label: T('Auswahl als CSV'), icon: 'table', onClick: () => exportCsv(true) } : null,
   { label: T('Als JSON-Datei (Backup)'), icon: 'download', onClick: exportJson },
-];
+]);
 
 export const importItems = () => (app.viewOnly ? [] : [
   { header: T('Importieren') },
@@ -1913,7 +1913,7 @@ export const importItems = () => (app.viewOnly ? [] : [
   filesAllowed() ? { label: T('Datei als Anhang einfügen (PDF, Office, Text) …'), icon: 'file', onClick: () => app.emit('pickFile') } : null,
 ]);
 
-const templateItems = () => (app.guest ? [] : [
+const templateItems = () => (app.guest || !app.canCopy ? [] : [
   { label: T('Board als Vorlage speichern …'), icon: 'template', onClick: () => app.emit('saveTemplate', false) },
   app.sel.size ? { label: T('Auswahl als Vorlage speichern …'), icon: 'template', onClick: () => app.emit('saveTemplate', true) } : null,
 ]);
@@ -1959,7 +1959,7 @@ async function deleteBoard() {
 export const boardMenuItems = () => {
   const imports = importItems();
   return [
-    { label: T('Exportieren'), icon: 'download', items: exportItems },
+    app.canCopy ? { label: T('Exportieren'), icon: 'download', items: exportItems } : null,
     imports.length ? { label: T('Importieren'), icon: 'upload', items: importItems } : null,
     ...templateItems(),
     '-',
@@ -1968,9 +1968,10 @@ export const boardMenuItems = () => {
     { label: T('Elementliste'), icon: 'list', onClick: openElementList },
     startViewItems().length ? { label: T('Startansicht'), icon: 'fit', items: startViewItems } : null,
     '-',
-    app.guest ? null : { label: T('Board duplizieren'), icon: 'copy', onClick: duplicateBoard },
+    app.guest || !app.canCopy ? null : { label: T('Board duplizieren'), icon: 'copy', onClick: duplicateBoard },
     app.guest ? null : { label: T('In Ordner verschieben …'), icon: 'folder', onClick: moveBoard },
     !app.guest && ['viewer', 'commenter'].includes(app.role) ? { label: T('Mehr Rechte anfragen …'), icon: 'share', onClick: () => openAccessRequestDialog(app.boardId, app.role) } : null,
+    !app.guest && app.boardMeta?.needsPassword ? { label: T('Kennwort für den Link eingeben …'), icon: 'unlock', onClick: () => openLinkPasswordDialog(app.boardId) } : null,
     app.role === 'owner' ? { label: T('Board löschen …'), icon: 'trash', danger: true, onClick: deleteBoard } : null,
   ];
 };
@@ -1982,6 +1983,10 @@ export const boardMenuItems = () => {
 function openShare() {
   openShareDialog(app.boardId, { me: app.me });
 }
+app.on('rights', () => {
+  buildCtx();
+  renderSidePanel();
+});
 app.on('openShare', () => openShareDialog(app.boardId, { me: app.me }));
 
 // Direktlink „#share“ (z. B. aus der Benachrichtigung über eine Zugriffsanfrage) öffnet den Teilen-Dialog

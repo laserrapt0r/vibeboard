@@ -97,6 +97,14 @@ in the browser; the board list shows only their own, shared, team and visited bo
 Tokens work **only** for `/api/v1`. They don't open account settings, the administration or any other address of vibeboard. In
 the other direction, a browser session doesn't work for `/api/v1`.
 
+**Restricted copying:** the owner of a board can limit copying and exporting to editors or to themselves. Reading elements or
+comments through the API is an export, so without that right these requests return `403 copy_restricted`. Reading the board itself
+(name, role, dates) and changing elements still work, and the answer to a change contains the element you changed. This setting is a
+rule, not technical copy protection.
+
+**Links with a password:** a board you reach only through a protected link doesn't exist for the API (`404`, missing from the list)
+until you have entered the password in the browser, and again after the owner changes it.
+
 This version can't delete boards, manage sharing or write comments. Do that in the browser.
 
 ## Elements
@@ -156,6 +164,7 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 | 403 | `forbidden` | your role on the board doesn't allow this |
 | 403 | `insufficient_scope` | the token can only read |
 | 403 | `api_disabled` | the API is turned off |
+| 403 | `copy_restricted` | the owner has restricted copying and exporting, so content can't be read |
 | 403 | `moderation_locked`, `concealed` | blocked by a facilitator, or the place is a hidden area |
 | 404 | `not_found` | doesn't exist, or you have no access |
 | 405 | `method_not_allowed` | this address doesn't support the method |

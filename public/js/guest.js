@@ -30,25 +30,28 @@ async function main() {
     location.replace('/board/' + info.joinedBoardId);
     return;
   }
+  // Bei einem Link mit Kennwort nennt der Server das Board erst nach dem Beitritt
+  const title = info.boardName || T('Einladung zu einem Board');
   if (info.signedIn) {
-    card.append(h('h1', {}, info.boardName), h('p', { class: 'muted' }, T('Du bist bereits mit einem Konto angemeldet. Gastlinks sind für Personen ohne Konto gedacht – bitte die Besitzerin oder den Besitzer, dich direkt einzuladen.')),
+    card.append(h('h1', {}, title), h('p', { class: 'muted' }, T('Du bist bereits mit einem Konto angemeldet. Gastlinks sind für Personen ohne Konto gedacht – bitte die Besitzerin oder den Besitzer, dich direkt einzuladen.')),
       h('a', { class: 'btn primary', href: '/' }, T('Zur Übersicht')));
     return;
   }
   const legal = await legalLinks();
   const name = h('input', { type: 'text', required: true, minlength: 2, maxlength: 40, autocomplete: 'name', placeholder: T('z. B. Alex Beispiel') });
+  const password = info.passwordRequired ? h('input', { type: 'password', required: true, maxlength: 200, autocomplete: 'off' }) : null;
   const consent = h('input', { type: 'checkbox', required: true });
   const err = h('div', { class: 'form-error hidden', role: 'alert' });
   const until = new Date(info.expiresAt).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' });
   card.append(
-    ...existing(h('h1', {}, info.boardName),
+    ...existing(h('h1', {}, title),
     h('p', { class: 'muted' }, T`Du wurdest eingeladen, dieses Board als Gast ${ROLE[info.role] || 'anzusehen'}. Der Zugang gilt bis ${until}.`),
     info.role === 'contributor' ? h('p', {}, T`Du kannst bis zu ${info.noteLimit} eigene Notizen anlegen, bearbeiten, verschieben und löschen, kommentieren und abstimmen. Andere Inhalte bleiben unverändert. Deine Beiträge bleiben auf dem Board, auch wenn dein Zugang endet.`) : null,
     h('form', { class: 'form', onsubmit: async (e) => {
       e.preventDefault();
       err.classList.add('hidden');
       try {
-        const r = await api('/api/guest/join', { method: 'POST', body: { token, name: name.value, consent: consent.checked } });
+        const r = await api('/api/guest/join', { method: 'POST', body: { token, name: name.value, consent: consent.checked, password: password?.value } });
         location.href = '/board/' + r.boardId;
       } catch (ex) {
         err.textContent = ex.message;
@@ -56,6 +59,7 @@ async function main() {
       }
     } },
     h('label', {}, T('Dein Name (für die anderen sichtbar)'), name),
+    password ? h('label', {}, T('Kennwort (du bekommst es von der Person, die dir den Link geschickt hat)'), password) : null,
     h('label', { class: 'check' }, consent, h('span', {}, T('Ich habe zur Kenntnis genommen, dass mein Name, meine Beiträge und technisch nötige Daten (Sitzung, Zugriffszeit) gespeichert werden.'),
       legal.privacy ? [' ', h('a', { href: '/datenschutz', target: '_blank', rel: 'noopener' }, T('Datenschutzerklärung'))] : null)),
     err,

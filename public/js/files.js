@@ -8,6 +8,8 @@ import { fileKind, fileSize } from './render.js';
 const ACCEPT = '.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.txt,.md,.csv,.json';
 const TEXT = /\.(txt|md|csv|json)$/i;
 const fileUrl = (el) => `/api/boards/${encodeURIComponent(app.boardId)}/files/${encodeURIComponent(el.fileId)}`;
+// Zum Anzeigen: gilt auch, wenn das Herunterladen eingeschränkt ist
+const viewUrl = (el) => fileUrl(el) + '/view';
 
 let pdfjs = null;
 async function loadPdfJs() {
@@ -103,7 +105,7 @@ api('/api/config', { quiet: true }).then((c) => (converter = !!c.officeConverter
 
 async function pdfBytes(el) {
   const pdf = /\.pdf$/i.test(el.name || '');
-  const r = await fetch(fileUrl(el) + (pdf ? '' : '/pdf'), { credentials: 'same-origin' });
+  const r = await fetch(pdf ? viewUrl(el) : fileUrl(el) + '/pdf', { credentials: 'same-origin' });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || T('Die Datei ist auf diesem Board nicht vorhanden.'));
   return new Uint8Array(await r.arrayBuffer());
 }
@@ -165,7 +167,7 @@ app.on('openFile', async (id) => {
   const dl = h('a', { class: 'btn small primary', href: el.fileId ? fileUrl(el) : '#', download: el.name || T('datei') }, h('span', { html: ICONS.download }), T('Herunterladen'));
   const m = modal(el.name || T('Datei'), h('div', {},
     h('div', { class: 'row' }, h('span', { class: 'file-kind', style: { background: color } }, label), h('span', { class: 'muted' }, fileSize(el.size) + (el.pages ? T` · Seiten: ${el.pages}` : '')),
-      h('span', { class: 'spacer' }), el.fileId ? dl : null),
+      h('span', { class: 'spacer' }), !el.fileId ? null : app.canCopy ? dl : h('span', { class: 'muted small' }, T('Herunterladen hat der Besitzer eingeschränkt'))),
     body), { wide: true });
   if (!el.fileId) {
     body.append(h('p', { class: 'muted pad' }, T('Die Datei ist auf diesem Board nicht vorhanden (z. B. aus einem Import ohne Anhänge).')));
@@ -174,7 +176,7 @@ app.on('openFile', async (id) => {
   try {
     if (/\.pdf$/i.test(el.name || '')) {
       body.append(h('p', { class: 'muted small' }, T('Vorschau wird geladen …')));
-      const r = await fetch(fileUrl(el), { credentials: 'same-origin' });
+      const r = await fetch(viewUrl(el), { credentials: 'same-origin' });
       if (!r.ok) throw Object.assign(new Error('missing'), { code: 'missing' });
       const doc = await openPdf(new Uint8Array(await r.arrayBuffer()));
       body.innerHTML = '';
@@ -188,19 +190,19 @@ app.on('openFile', async (id) => {
         c.setAttribute('aria-label', T`Seite ${n}`);
         body.append(c);
       }
-      if (doc.numPages > max) body.append(h('p', { class: 'muted pad' }, T`Vorschau zeigt die ersten ${max} von ${doc.numPages} Seiten – die vollständige Datei gibt es per Download.`));
+      if (doc.numPages > max) body.append(h('p', { class: 'muted pad' }, app.canCopy ? T`Vorschau zeigt die ersten ${max} von ${doc.numPages} Seiten – die vollständige Datei gibt es per Download.` : T`Vorschau zeigt die ersten ${max} von ${doc.numPages} Seiten.`));
     } else if (TEXT.test(el.name || '')) {
-      const r = await fetch(fileUrl(el), { credentials: 'same-origin' });
+      const r = await fetch(viewUrl(el), { credentials: 'same-origin' });
       if (!r.ok) throw Object.assign(new Error('missing'), { code: 'missing' });
       const txt = decodeText(await r.arrayBuffer());
       body.append(h('pre', { class: 'file-text' }, txt.slice(0, 200000) + (txt.length > 200000 ? '\n…' : '')));
     } else {
       body.append(h('div', { class: 'file-noprev' }, h('span', { class: 'file-kind big', style: { background: color } }, label),
-        h('p', { class: 'muted' }, converter && !app.viewOnly && OFFICE.test(el.name || '') ? T('Über „Seiten auf das Board legen“ wird die Datei umgewandelt und lässt sich direkt auf dem Board prüfen.') : T('Für Office-Dateien gibt es im Browser keine Vorschau. Lade die Datei herunter und öffne sie mit deinem Office-Programm.'))));
+        h('p', { class: 'muted' }, converter && !app.viewOnly && OFFICE.test(el.name || '') ? T('Über „Seiten auf das Board legen“ wird die Datei umgewandelt und lässt sich direkt auf dem Board prüfen.') : !app.canCopy ? T('Für Office-Dateien gibt es im Browser keine Vorschau.') : T('Für Office-Dateien gibt es im Browser keine Vorschau. Lade die Datei herunter und öffne sie mit deinem Office-Programm.'))));
     }
   } catch (e) {
     body.innerHTML = '';
-    body.append(h('p', { class: 'muted pad' }, e.code === 'missing' ? T('Die Datei ist auf diesem Board nicht vorhanden.') : T('Die Vorschau konnte nicht angezeigt werden. Die Datei lässt sich aber herunterladen.')));
+    body.append(h('p', { class: 'muted pad' }, e.code === 'missing' ? T('Die Datei ist auf diesem Board nicht vorhanden.') : !app.canCopy ? T('Die Vorschau konnte nicht angezeigt werden.') : T('Die Vorschau konnte nicht angezeigt werden. Die Datei lässt sich aber herunterladen.')));
   }
   void m;
 });
@@ -212,7 +214,7 @@ app.on('ctxItems', (items, sel, { one }) => {
   if (one.fileId && !app.viewOnly && (/\.pdf$/i.test(one.name || '') || (converter && OFFICE.test(one.name || '')))) {
     items.push({ label: T('Seiten auf das Board legen'), icon: 'layers', onClick: () => placePages(one) });
   }
-  if (one.fileId) {
+  if (one.fileId && app.canCopy) {
     items.push({ label: T('Herunterladen'), icon: 'download', onClick: () => {
       const a = h('a', { href: fileUrl(one), download: one.name || T('datei') });
       document.body.append(a);

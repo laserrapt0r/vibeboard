@@ -1052,6 +1052,18 @@ export function openNotification(n) {
 app.on('readNotifications', (body) => bell.markRead(body));
 app.on('openNotification', openNotification);
 
+// Der Besitzer hat geändert, wer Teilnehmende verwaltet oder kopieren darf: Menüs folgen ohne Neuladen. Geprüft wird auf dem Server.
+async function refreshRights() {
+  try {
+    app.boardMeta = await api(`/api/boards/${app.boardId}`, { quiet: true });
+  } catch {
+    return; // Verbindung weg: Die nächste Begrüßung holt es nach
+  }
+  app.canCopy = app.boardMeta.canCopy;
+  app.canManage = app.boardMeta.canManage;
+  app.emit('rights');
+}
+
 export function initCollab() {
   const hadView = initCore();
   const s = app.sync;
@@ -1062,6 +1074,7 @@ export function initCollab() {
       noteForNextLoad(T('Deine Rolle auf diesem Board wurde geändert.'));
       return location.reload();
     }
+    if (!first) refreshRights();
     app.serverOffset = msg.serverTime - Date.now();
     for (const id of msg.mine || []) app.mine.add(id);
     setIdKey(msg.idKey);
@@ -1306,6 +1319,7 @@ export function initCollab() {
       }
     }
   });
+  s.on('rights', refreshRights);
   s.on('reload', (msg) => {
     s.close();
     if (msg.reason === 'disabled') location.href = app.guest ? '/g/beendet' : '/login';

@@ -125,6 +125,11 @@ const SEEDS = {
   20: async (c) => {
     await c.query(`INSERT INTO api_tokens (user_id, name, token_hash, prefix, scope, expires_at) VALUES (1, 'Skript', 'beispielhash', 'vbp_abc123', 'read', now() + interval '30 days')`);
   },
+  21: async (c) => {
+    await c.query(`UPDATE boards SET link_password = 'beispielhash', editors_manage = true, copy_policy = 'editors' WHERE id = 'b1'`);
+    await c.query(`UPDATE guest_links SET password_hash = 'beispielhash' WHERE board_id = 'b1'`);
+    await c.query(`INSERT INTO link_unlocks (board_id, user_id) VALUES ('b1', 1)`);
+  },
 };
 
 async function structure(c, schema) {

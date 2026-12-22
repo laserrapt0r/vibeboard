@@ -74,7 +74,7 @@ paths:
       tags: [Elements]
       operationId: listElements
       summary: List elements
-      description: Only elements you can see in the browser. Without comments, image data and pen points. Ordered by id.
+      description: Only elements you can see in the browser. Without comments, image data and pen points. Ordered by id. Returns 403 copy_restricted if the owner has restricted copying and exporting.
       parameters:
         - name: type
           in: query
@@ -124,7 +124,7 @@ paths:
       tags: [Elements]
       operationId: getElement
       summary: Read an element
-      description: Includes image data (`src`) and pen `points`.
+      description: Includes image data (`src`) and pen `points`. Returns 403 copy_restricted if the owner has restricted copying and exporting.
       responses:
         "200": { $ref: "#/components/responses/Element" }
         default: { $ref: "#/components/responses/Error" }
@@ -165,7 +165,7 @@ paths:
       tags: [Comments]
       operationId: listComments
       summary: List comments
-      description: Read only. Ordered by id.
+      description: Read only. Ordered by id. Returns 403 copy_restricted if the owner has restricted copying and exporting.
       parameters:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
@@ -248,7 +248,7 @@ components:
               type: string
               description: |
                 400 invalid_request, invalid_field, unknown_field; 401 unauthorized; 403 forbidden, insufficient_scope, api_disabled,
-                moderation_locked, concealed; 404 not_found; 405 method_not_allowed; 409 conflict, locked; 413 too_large;
+                moderation_locked, concealed, copy_restricted; 404 not_found; 405 method_not_allowed; 409 conflict, locked; 413 too_large;
                 422 upload_rejected; 429 rate_limited; 500 internal
               examples: [insufficient_scope]
             message: { type: string, description: For people. Follows Accept-Language. }

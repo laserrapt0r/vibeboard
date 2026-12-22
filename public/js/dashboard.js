@@ -713,7 +713,7 @@ function boardMenu(anchor, b) {
         load();
       }
     } } : null,
-    { label: T('Duplizieren'), icon: 'copy', onClick: async () => {
+    !b.canCopy ? null : { label: T('Duplizieren'), icon: 'copy', onClick: async () => {
       try {
         await api(`/api/boards/${b.id}/duplicate`, { method: 'POST' });
         toast(T('Board dupliziert – die Kopie gehört dir'));

@@ -100,6 +100,7 @@
   - Geändert in 4.20.0: Dazu kommt „Zugriffsanfragen erlauben“ (Standard: an), siehe [REQ-BOARD-013](08-boards-teilen.md).
   - Geändert in 4.21.0: Dazu kommt „Dauerhaften Chat auf allen Boards anbieten“ (Standard: an), siehe [REQ-COLLAB-021](04-zusammenarbeit.md). Abgeschaltet ist der Chat weder les- noch beschreibbar, vorhandene Nachrichten bleiben gespeichert.
   - Die Übersicht zeigt die Zahl der Teams und aktiven Gastzugänge; Gäste zählen nicht als Benutzer.
+  - Geändert in 4.22.0: Dazu kommt „Kennwort für Link-Freigaben verlangen“ (Standard: aus), siehe [REQ-ADMIN-NEU-E1](#req-admin-neu-e1-kennwort-für-links-verlangen).
 
 ### REQ-ADMIN-011 Anmeldung
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -142,3 +143,10 @@
   - Unter „Anbindungen“ lässt sich die öffentliche API ein- und ausschalten (Standard: aus). Abschalten wirkt sofort auf alle Tokens; sie bleiben erhalten und gelten nach dem Einschalten wieder.
   - Eine Übersicht zeigt die Tokens aller Personen mit Name, Anfang, Umfang, Ablauf und letzter Verwendung, nie den Klartext oder Hash. Jedes lässt sich widerrufen.
   - Änderung des Schalters und Widerruf stehen im Sicherheitsprotokoll.
+
+### REQ-ADMIN-NEU-E1 Kennwort für Links verlangen
+- **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - Unter „Zusammenarbeit“ gibt es den Schalter „Kennwort für Link-Freigaben verlangen“ (Standard: aus).
+  - Eingeschaltet lehnt der Server neue Link-Freigaben und Gastlinks ohne Kennwort ab (400 `link_password_required`), auch für die Administration. Ein vorhandenes Kennwort lässt sich ändern, aber nicht entfernen, solange der Link gilt.
+  - Bestehende Freigaben und Gastlinks bleiben unverändert. Ohne Kennwort sind sie im Teilen-Dialog und in der Spalte „Zugriff“ der Board-Verwaltung als „ohne Kennwort“ erkennbar.

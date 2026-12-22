@@ -56,6 +56,7 @@
   - Nicht übernommen werden Kommentare, Dateianhänge, Reaktionen, Autorennamen, Zuweisungen, Moderationssperren und private Inhalte. Geändert in 4.8.0: Klargestellt, dass eigene Sperren und Fixierungen erhalten bleiben; sie gehören zum Aufbau einer Vorlage. Bilder werden geprüft. Höchstens 10 MB und 100 Vorlagen je Person bzw. Team.
   - Die Galerie (Startseite und Board) zeigt sie unter „Eigene Vorlagen“ mit Vorschau. Team-Vorlagen sehen alle Mitglieder.
   - Löschen dürfen, wer sie angelegt hat, und bei Team-Vorlagen die Team-Verwaltung.
+  - Geändert in 4.22.0: Aus einem Board mit eingeschränktem Kopieren speichern nur Berechtigte eine Vorlage ([REQ-BOARD-NEU-E3](08-boards-teilen.md)).
 
 ### REQ-TPL-008 Zentrale Vorlagen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

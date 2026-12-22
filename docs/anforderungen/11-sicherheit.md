@@ -109,6 +109,7 @@ BSI IT-Grundschutz.
 - **Akzeptanzkriterien:**
   - Dateien werden immer als Download (Content-Disposition: attachment, RFC 6266) mit `Content-Security-Policy: sandbox` ausgeliefert, nie im Kontext der Anwendung angezeigt.
   - Vorschauen (PDF) rendert der Browser mit pdf.js (ohne eval) und lädt sie als PNG hoch; sie werden wie Bilder geprüft.
+  - Geändert in 4.22.0: Für die Anzeige im Browser gibt es `…/files/:fid/view` für PDF- und Textdateien, ebenfalls als `attachment` mit `sandbox`. Der Download selbst folgt der Einschränkung aus [REQ-BOARD-NEU-E3](08-boards-teilen.md).
 
 ### REQ-SEC-014 Automatische Prüfung der Zugriffsrechte
 - **Seit:** 4.5.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -122,6 +123,7 @@ BSI IT-Grundschutz.
   - Testmarken in privaten Elementen, verborgenen Bereichen, Dateien und Geheimnissen dürfen in keiner Antwort an Unberechtigte stehen. Gegenproben stellen sicher, dass Berechtigte sie sehen.
   - Neuer Code entscheidet die Sichtbarkeit von Elementen mit `boards.canSeeElement`; Prüfungen auf das Feld `hidden`, das nur geschwärzte Kopien haben, lassen den Test fehlschlagen.
   - Grenze: Der Test prüft HTTP-Antworten. Regeln innerhalb einzelner Board-Operationen brauchen eigene Prüfungen.
+  - Geändert in 4.22.0: Geprüft werden auch Kennwörter für Links (Übersicht, Aufgaben, Benachrichtigungen, API, offene Verbindungen, Drosselung), die Verwaltung durch Bearbeitende und das eingeschränkte Kopieren.
 
 ### REQ-SEC-015 Trennung und Rechte der öffentlichen API
 - **Seit:** 4.21.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -132,3 +134,11 @@ BSI IT-Grundschutz.
   - Unbekannte und nicht zugängliche Boards und Elemente antworten gleich mit 404.
   - Höchstens 120 Anfragen je Token und Minute, 60 mit ungültigem Token je IP-Adresse und Minute; danach 429 mit `Retry-After`.
   - Es gibt keine CORS-Freigabe. Tokens stehen in keiner Protokollzeile.
+  - Geändert in 4.22.0: Schränkt der Besitzer das Kopieren und Exportieren ein, liest die API von diesem Board keine Elemente und Kommentare mehr ([REQ-BOARD-NEU-E3](08-boards-teilen.md)).
+
+### REQ-SEC-NEU-E1 Schutz geschützter Links
+- **Seit:** 4.22.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - Ob die Link-Freigabe für eine Person gilt, entscheidet eine einzige Bedingung (`boards.linkOpen`), die jede Abfrage nutzt, die Boards über ihre Link-Freigabe findet.
+  - Versuche werden gezählt, bevor das Kennwort geprüft wird. Freischalten und Ändern sind über eine Zeilensperre geordnet: Eine Eingabe des alten Kennworts wirkt nach der Änderung nicht mehr.
+  - Eine Verbindung, die während einer Rechteänderung entsteht, prüft den Zugriff unmittelbar vor dem Beitritt erneut.

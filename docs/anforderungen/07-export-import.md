@@ -6,6 +6,7 @@
   - PNG des ganzen Boards (doppelte Auflösung, max. 8000 px) oder der Auswahl; SVG des ganzen Boards.
   - Der Export enthält keine Kommentare und keine verwaisten Verbindungen.
   - Geändert in 4.16.0: SVG und JSON melden das Ergebnis wie PNG. Ein leeres Board meldet „Nichts zu exportieren“.
+  - Geändert in 4.22.0: Der Besitzer kann alle Exporte (REQ-IO-001 bis 003, 008, 009, 011 und 012) auf Bearbeitende oder sich selbst beschränken ([REQ-BOARD-NEU-E3](08-boards-teilen.md)).
 
 ### REQ-IO-002 PDF-Export
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -89,6 +90,7 @@
   - Stifteingaben, Dateien und Diagramme lassen sich lesen, verschieben und löschen, aber nicht anlegen. Beim Löschen verschwinden angeschlossene Verbinder mit, die Antwort nennt alle gelöschten Kennungen.
   - Fehler haben eine einheitliche Form `{ error: { code, message, requestId } }`; `code` ist zugesagt.
   - Innerhalb von v1 werden Felder und Codes weder umbenannt noch entfernt.
+  - Geändert in 4.22.0: Elemente und Kommentare zu lesen gilt als Export. Darf die Person auf dem Board nicht kopieren, antwortet die API mit 403 `copy_restricted`; Board lesen und Ändern bleiben möglich.
 
 ### REQ-IO-011 CSV-Export
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

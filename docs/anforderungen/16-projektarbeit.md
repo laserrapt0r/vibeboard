@@ -30,6 +30,7 @@
   - Enthält die Version noch nicht aufgedeckte private Elemente, bleiben diese privat und der private Modus wird wieder aktiviert, damit sie nur gemeinsam aufgedeckt werden.
   - „Als Kopie öffnen“ legt aus einer Version ein neues Board der aufrufenden Person an, ohne private Elemente anderer.
   - Versionen gehören zum Board und werden mit ihm gelöscht. Die Rechte prüft der Server; eine Version lässt sich nur über ihr eigenes Board abrufen.
+  - Geändert in 4.22.0: „Als Kopie öffnen“ richtet sich nach der Einschränkung aus [REQ-BOARD-NEU-E3](08-boards-teilen.md).
 
 ### REQ-PROJ-004 Kommentar als Aufgabe
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -49,12 +50,14 @@
   - Panel „Maßnahmen“: alle Maßnahmen des Boards mit Abhaken, Bearbeiten und Sprung zur Karte.
   - „Nächste Retro anlegen“ erzeugt ein neues Board mit der Struktur dieses Boards (ohne Beiträge, Karten, Kommentare, Dateien, Themengruppen) und verknüpft es als Serie. Besitzer übernehmen dabei Team, Freigabe und Mitglieder.
   - Im Rückblick zeigt das Panel die Maßnahmen der vorherigen Retro: abhaken (mit Bearbeitungsrecht dort) oder als offene Maßnahme übernehmen.
+  - Geändert in 4.22.0: „Nächste Retro anlegen“ richtet sich nach der Einschränkung aus [REQ-BOARD-NEU-E3](08-boards-teilen.md).
 
 ### REQ-PROJ-006 Retro-Zusammenfassung
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Zusammenfassung aus Stimmung (Umfragen), Themen mit Stimmen und Beiträgen, Maßnahmen und den Maßnahmen der letzten Retro – als Markdown zum Kopieren, Herunterladen oder Drucken (PDF).
   - Moderierende verschicken sie per E-Mail an die Beteiligten des Boards (höchstens 5-mal je Stunde und Board) oder an den Team-Webhook (REQ-COLLAB-017).
+  - Geändert in 4.22.0: Kopieren, Herunterladen, Drucken und Verschicken richtet sich nach der Einschränkung aus [REQ-BOARD-NEU-E3](08-boards-teilen.md).
 
 ### REQ-PROJ-007 Kanban und Zeitleiste
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt

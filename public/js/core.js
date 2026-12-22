@@ -5053,6 +5053,19 @@ function cellClip() {
 
 const CELL_MIME = 'text/x-vibeboard-cells';
 let lastCells = null;
+
+// Hat der Besitzer das Kopieren eingeschränkt, kommt nur ein Verweis in die Zwischenablage. Der Inhalt bleibt in diesem Tab:
+// Innerhalb des Boards lässt er sich weiter einfügen, in anderen Boards und Programmen nicht.
+let heldClip = null;
+function writeClip(e, text, cells = '') {
+  if (app.canCopy !== false) {
+    e.clipboardData.setData('text/plain', text);
+    if (cells) e.clipboardData.setData(CELL_MIME, cells);
+    return;
+  }
+  heldClip = { key: uid(), text, cells };
+  e.clipboardData.setData('text/plain', CLIP_PREFIX + JSON.stringify({ from: boardId, held: heldClip.key }));
+}
 const tsvCell = (v) => (/[\t\n\r"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 // Für andere Programme die sichtbaren Werte, für die eigene Tabelle zusätzlich die Formeln
@@ -5062,8 +5075,7 @@ function writeCells(e, cl) {
   e.preventDefault();
   const plain = pick(shown).map((row) => row.map(tsvCell).join('\t')).join('\n');
   const raw = JSON.stringify({ r0: cl.r0, c0: cl.c0, cells: pick(cl.t.cells || []) });
-  e.clipboardData.setData('text/plain', plain);
-  e.clipboardData.setData(CELL_MIME, raw);
+  writeClip(e, plain, raw);
   // Das Einfügen übers Kontextmenü liest nur Text: So bleiben Formeln auch dort erhalten
   lastCells = { plain, raw };
 }
@@ -5131,7 +5143,7 @@ document.addEventListener('copy', (e) => {
   const cl = cellClip();
   if (cl) return writeCells(e, cl);
   e.preventDefault();
-  e.clipboardData.setData('text/plain', CLIP_PREFIX + JSON.stringify({ from: boardId, els: collectForCopy([...app.sel]) }));
+  writeClip(e, CLIP_PREFIX + JSON.stringify({ from: boardId, els: collectForCopy([...app.sel]) }));
 });
 
 document.addEventListener('cut', (e) => {
@@ -5145,7 +5157,7 @@ document.addEventListener('cut', (e) => {
   }
   e.preventDefault();
   const copied = collectForCopy([...app.sel]);
-  e.clipboardData.setData('text/plain', CLIP_PREFIX + JSON.stringify({ from: boardId, els: copied }));
+  writeClip(e, CLIP_PREFIX + JSON.stringify({ from: boardId, els: copied }));
   // Mitkopierter Inhalt von Frames zieht mit um, sonst läge er nach dem Einfügen doppelt da. Gesperrtes bleibt.
   const gone = copied.filter((c) => getEl(c.id) && !isLocked(getEl(c.id))).map((c) => c.id);
   if (gone.length < copied.length) toast(T('Gesperrte Elemente bleiben unverändert'));
@@ -5198,7 +5210,12 @@ function pasteClipboardText(text, at, cellData = '') {
   if (cl) return isLocked(cl.t) ? toast(T('Gesperrte Elemente bleiben unverändert')) : pasteCells(cl, cellData, text);
   if (text.startsWith(CLIP_PREFIX)) {
     try {
-      pasteElements(clipped(JSON.parse(text.slice(CLIP_PREFIX.length))), at);
+      const data = JSON.parse(text.slice(CLIP_PREFIX.length));
+      if (data.held) {
+        if (heldClip?.key === data.held) return pasteClipboardText(heldClip.text, at, heldClip.cells);
+        return toast(T('Der Besitzer hat das Kopieren eingeschränkt: Einfügen geht nur im selben Board und im selben Tab.'), 6000);
+      }
+      pasteElements(clipped(data), at);
     } catch {
       toast(T('Einfügen fehlgeschlagen'));
     }

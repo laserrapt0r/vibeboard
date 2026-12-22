@@ -397,7 +397,7 @@ async function boards() {
           h('td', {}, b.owner || h('span', { class: 'muted' }, T('ohne'))),
           h('td', {}, b.elements),
           h('td', {}, b.members),
-          h('td', {}, LINK[b.linkAccess]),
+          h('td', {}, LINK[b.linkAccess] + (b.linkAccess === 'private' ? '' : b.hasLinkPassword ? T(' · mit Kennwort') : T(' · ohne Kennwort'))),
           h('td', { title: fmtDate(b.updatedAt) }, relTime(new Date(b.updatedAt).getTime())),
           h('td', { class: 'actions' }, actions));
       }))));
@@ -680,6 +680,7 @@ async function collab() {
   const guestMaxDays = h('input', { type: 'number', min: 1, max: 365, value: c.guestMaxDays });
   const guestContributions = h('input', { type: 'checkbox', checked: c.guestContributions });
   const guestNoteLimit = h('input', { type: 'number', min: 1, max: 500, value: c.guestNoteLimit });
+  const linkPasswordRequired = h('input', { type: 'checkbox', checked: c.linkPasswordRequired });
   const accessRequests = h('input', { type: 'checkbox', checked: c.accessRequests });
   const teamCreation = h('select', {}, h('option', { value: 'all', selected: c.teamCreation === 'all' }, T('alle angemeldeten Benutzer')), h('option', { value: 'admins', selected: c.teamCreation === 'admins' }, T('nur Administratoren')));
   const recordings = h('input', { type: 'checkbox', checked: c.recordings });
@@ -698,7 +699,7 @@ async function collab() {
       await api('/api/admin/settings', { method: 'PUT', body: { collab: {
         mentionEmails: mentionEmails.checked, chat: chat.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value),
-        teamCreation: teamCreation.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
+        teamCreation: teamCreation.value, linkPasswordRequired: linkPasswordRequired.checked, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), trashDays: Number(trashDays.value),
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked,
       } } });
@@ -720,6 +721,9 @@ async function collab() {
     h('label', { class: 'check' }, guestContributions, T('Gastlinks mit der Stufe „Beiträge“ erlauben (Gäste legen eigene Notizen an)')),
     h('label', {}, T('Höchstzahl eigener Notizen je Gast'), guestNoteLimit),
     h('p', { class: 'muted small' }, T('Gäste geben nur einen Namen an und sehen ausschließlich das eine Board. Sie dürfen ansehen oder kommentieren, mit der Stufe „Beiträge“ zusätzlich eigene Notizen anlegen, ändern und löschen. Ihre Zugänge werden mit Ablauf oder Sperre des Links gelöscht, ihre Beiträge bleiben. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
+  h('fieldset', {}, h('legend', {}, T('Kennwort für Links')),
+    h('label', { class: 'check' }, linkPasswordRequired, T('Kennwort für Link-Freigaben verlangen')),
+    h('p', { class: 'muted small' }, T('Neue Link-Freigaben und Gastlinks lassen sich dann nur mit Kennwort anlegen. Bestehende bleiben unverändert; im Teilen-Dialog und unter „Boards“ steht bei ihnen „ohne Kennwort“.'))),
   h('fieldset', {}, h('legend', {}, T('Teams')),
     h('label', {}, T('Teams anlegen dürfen'), teamCreation)),
   h('fieldset', {}, h('legend', {}, T('Zugriffsanfragen')),
