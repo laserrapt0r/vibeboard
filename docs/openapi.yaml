@@ -372,7 +372,7 @@ components:
           properties:
             type: { const: shape }
             rotation: { $ref: "#/components/schemas/Rotation" }
-            shape: { type: string, pattern: "^[a-zA-Z0-9_-]{1,60}$", default: rect, description: Name of the shape as read from an existing element }
+            shape: { type: string, pattern: "^[a-zA-Z0-9_-]{1,40}$", default: rect, description: Name of the shape as read from an existing element }
             fill: { $ref: "#/components/schemas/Color" }
             textColor: { $ref: "#/components/schemas/Color" }
             tags: { $ref: "#/components/schemas/Tags" }
