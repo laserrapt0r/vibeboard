@@ -3,6 +3,7 @@
  * Im Browser als klassisches Skript geladen (globalThis.TableOps), auf dem Server per require().
  *
  * Patch:     { cells: [[r, c, text]], styles: [[r, c, style | null]], props: { … } }
+ *            was = beim Verbinden von Zellen die bisherigen Texte [[r, c, text]] des Bereichs (siehe mergeFits)
  * Struktur:  { action: 'insertRows' | 'insertCols' | 'deleteRows' | 'deleteCols', at, count, size }
  *            size = Höhe bzw. Breite jeder eingefügten Zeile/Spalte in Pixeln
  */
@@ -77,10 +78,20 @@
   const span = (v) => (Number.isInteger(v) && v > 1 ? v : 1);
 
   // Alle verbundenen Bereiche [r0, c0, r1, c1]. Ragt einer über den Rand, endet er dort; überschneiden sich zwei, gilt der obere bzw. linke.
+  // Das Ergebnis wird je Formatliste gemerkt: Formate werden nie an Ort und Stelle geändert, und gefragt wird für jede einzelne Zelle.
+  const known = new WeakMap();
   function merges(t) {
-    const out = [];
-    if (!t || !Array.isArray(t.styles)) return out;
+    if (!t || !Array.isArray(t.styles)) return [];
     const rows = Math.max(1, t.rows | 0), cols = Math.max(1, t.cols | 0);
+    const hit = known.get(t.styles);
+    if (hit && hit.rows === rows && hit.cols === cols) return hit.list;
+    const list = findMerges(t, rows, cols);
+    known.set(t.styles, { rows, cols, list });
+    return list;
+  }
+
+  function findMerges(t, rows, cols) {
+    const out = [];
     for (let r = 0; r < Math.min(rows, t.styles.length); r++) {
       const line = t.styles[r];
       if (!Array.isArray(line)) continue;
@@ -113,6 +124,23 @@
       }
     }
     return cur;
+  }
+
+  /** Darf eine Verbindung so gelten? was: die Texte [r, c, text] aller Zellen des Bereichs, wie sie beim Verbinden zu sehen waren.
+   *  Hat inzwischen jemand darin geschrieben, einen überlappenden Bereich verbunden oder die Struktur geändert, ginge sonst Text verloren. */
+  function mergeFits(prev, next, was) {
+    if (!Array.isArray(was) || !was.length || !was.every((w) => Array.isArray(w))) return false;
+    const rect = [Infinity, Infinity, -1, -1];
+    for (const [r, c, text] of was) {
+      const now = prev.cells && prev.cells[r] && prev.cells[r][c];
+      if (String(now == null ? '' : now) !== String(text == null ? '' : text)) return false;
+      rect[0] = Math.min(rect[0], r);
+      rect[1] = Math.min(rect[1], c);
+      rect[2] = Math.max(rect[2], r);
+      rect[3] = Math.max(rect[3], c);
+    }
+    const same = (m) => m.every((v, i) => v === rect[i]);
+    return (rect[2] - rect[0] + 1) * (rect[3] - rect[1] + 1) === was.length && same(cover(merges(prev), rect)) && merges(next).some(same);
   }
 
   // Format mit anderer Spannweite; ohne sonstige Angaben null
@@ -240,7 +268,7 @@
     return out;
   }
 
-  const api = { applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, withSpan, PROPS };
+  const api = { applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, withSpan, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

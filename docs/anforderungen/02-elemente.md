@@ -400,6 +400,7 @@
   - Auswahl, Pfeiltasten, Tab, Enter, Doppelklick und Formelbezüge behandeln den Bereich als eine Zelle. Eine Auswahl, die ihn berührt, umfasst ihn ganz.
   - Werden mitten im Bereich Zeilen oder Spalten eingefügt, wächst er; beim Löschen schrumpft er. Fällt dabei nur sein Anfang weg, bleiben Inhalt und Format erhalten.
   - Formatierung entfernen, Format übertragen und das Rückgängigmachen einer Formatierung lösen die Verbindung nicht. Verbinden und Trennen lassen sich rückgängig machen.
-  - Verbinden zwei Personen gleichzeitig überlappende Bereiche, gilt für alle derselbe: der obere bzw. linke. Wer gerade in einer Zelle schreibt, die jemand anderes verbindet, erfährt es, und die Bearbeitung endet.
+  - Einzelne Formelbezüge auf eine verdeckte Zelle meinen den sichtbaren Inhalt des Bereichs. Bezüge auf mehrere Zellen (`A1:B5`) zählen ihn einmal, sofern sie seine erste Zelle enthalten.
+  - Hat inzwischen jemand anderes im Bereich geschrieben, ihn umgebaut oder einen überlappenden verbunden, lehnt der Server das Verbinden mit einem Hinweis ab; kein Text geht verloren. Wer gerade in einer Zelle schreibt, die jemand anderes verbindet, erfährt es, und die Bearbeitung endet.
   - Eingefügter Text landet nicht unsichtbar in verdeckten Zellen; passt etwas nicht, sagt es ein Hinweis.
   - Bild-, PDF- und PowerPoint-Export zeigen verbundene Zellen, der PowerPoint-Import übernimmt sie. CSV und Klartext enthalten den Inhalt an der ersten Zelle.

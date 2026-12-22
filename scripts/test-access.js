@@ -954,7 +954,6 @@ async function cleanupImages(board, used, unsent, owner, url) {
   check((await has('verwaist01'))?.loose === true, 'Aufräumen: Frist beginnt nicht mit dem Wegfall des Verweises');
   check(!(await has('verwaist08')), 'Aufräumen: Bild ohne Verweis nach acht Tagen noch da');
   check(!!(await has('nurversion')), 'Aufräumen: Bild einer Version gelöscht');
-  await db.pool.end();
 }
 
 // Bilder in Kommentaren und Threads folgen, auf einem eigenen Board
@@ -1538,13 +1537,26 @@ async function boardFollows(people) {
   await backdate();
   await round(10);
   check((await told(viewer)).length === 1, 'Abo: Kommentar als Board-Änderung gemeldet');
-  // Ohne Zugriff keine Meldung, nach dem Ende der Mitgliedschaft kein Abo
+  // Wird ununterbrochen gearbeitet, kommt die Meldung trotzdem: Gezählt wird ab der ersten neuen Änderung
+  const waiting = async () => (await db.one('SELECT pending_since FROM board_follows WHERE board_id = $1 AND user_id = $2', [id, people.ids.viewer])).pending_since;
+  await send([{ op: 'patch', id: 'a1', set: { text: 'laufend' }, unset: [] }]);
+  await backdate();
+  await round(1);
+  check((await told(viewer)).length === 1 && !!(await waiting()), 'Abo: Beginn des Wartens nicht vermerkt');
+  await db.query(`UPDATE board_follows SET pending_since = now() - interval '31 minutes' WHERE board_id = $1`, [id]);
+  await round(1);
+  check((await told(viewer)).length === 2 && !(await waiting()), 'Abo: bei fortlaufender Arbeit nach 30 Minuten nicht gemeldet');
+  await pollClient(viewer, url);
+  await db.query('DELETE FROM board_visits WHERE board_id = $1', [id]);
+  await db.query(`UPDATE board_activity SET at = now() - interval '3 hours' WHERE board_id = $1`, [id]);
+  // Ohne Zugriff keine Meldung und kein Abo mehr, ebenso nach dem Ende der Mitgliedschaft
   await db.query(`INSERT INTO board_follows (board_id, user_id) VALUES ($1, $2)`, [id, people.ids.stranger]);
   await send([{ op: 'patch', id: 'a1', set: { text: 'noch einmal' }, unset: [] }]);
   await backdate();
   await round(10);
   check(!(await told(stranger)).length, 'Abo: Fremde erhalten Meldungen');
-  check((await told(viewer)).length === 2, 'Abo: Gegenprobe, neue Änderung nicht gemeldet');
+  check(!(await db.one('SELECT 1 AS x FROM board_follows WHERE board_id = $1 AND user_id = $2', [id, people.ids.stranger])), 'Abo: bleibt ohne Zugriff bestehen');
+  check((await told(viewer)).length === 3, 'Abo: Gegenprobe, neue Änderung nicht gemeldet');
   await owner.json('DELETE', `${url}/members/${people.ids.viewer}`);
   await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
   check((await viewer.json('GET', `${url}/follow`)).follow === false, 'Abo überlebt das Ende der Mitgliedschaft');
@@ -1573,6 +1585,21 @@ async function severalAssignees(people) {
   check((await mine(viewer)) === [viewerNamed.displayName, viewerNamed.username].some((n) => String(n).toLowerCase() === 'viewer'), 'Zuständige: eingetragener Name');
   check(!(await mine(stranger)), 'Zuständige: Fremde sehen die Aufgabe');
   check((await viewer.json('GET', '/api/search?q=mitarbeit')).boards.some((b) => b.id === id), 'Zuständige: Suche findet weitere Namen nicht');
+  await owner.json('DELETE', url);
+}
+
+// Tabellenzellen verbinden, während jemand anderes darin schreibt: Der Server lehnt ab, statt Text zu verlieren
+async function joinCells(people) {
+  const { owner } = people;
+  const { id, url } = await ownBoard(owner, 'Verbinden', [{ id: 'tz', type: 'table', x: 0, y: 0, w: 300, h: 120, rows: 2, cols: 2, cells: [['a', 'b'], ['c', 'd']], z: 1 }]);
+  const { client } = await pollClient(owner, url);
+  const send = (op) => owner.json('POST', `${url}/ops`, { clientId: client, ops: [{ op: 'tpatch', id: 'tz', ...op }] });
+  const stored = async () => (await pollClient(owner, url)).hello.board.elements.tz;
+  const join = { cells: [[0, 1, ''], [0, 0, 'a\nb']], styles: [[0, 0, { cs: 2 }]], was: [[0, 0, 'a'], [0, 1, 'b']] };
+  await send({ cells: [[0, 1, 'neu']] });
+  check((await send(join)).blocked === 'mergeCells' && (await stored()).cells[0].join() === 'a,neu' && !(await stored()).styles?.[0]?.[0], 'Verbinden: fremde Eingabe überschrieben');
+  await send({ cells: [[0, 1, 'b']] });
+  check(!(await send(join)).blocked && (await stored()).cells[0][0] === 'a\nb' && (await stored()).styles[0][0].cs === 2, 'Verbinden: Gegenprobe abgelehnt');
   await owner.json('DELETE', url);
 }
 
@@ -1686,6 +1713,7 @@ async function main() {
     await restoreDeleted(people);
     await boardFollows(people);
     await severalAssignees(people);
+    await joinCells(people);
     await publicApi(people, ids, list);
     await archive(people, ids, list);
     // Nach publicApi: Das prüft zuerst, dass die API von Haus aus aus ist

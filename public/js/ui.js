@@ -1138,7 +1138,7 @@ app.on('editCard', (id) => {
   } },
   h('label', {}, T('Titel'), title),
   h('label', {}, T('Beschreibung'), desc),
-  h('div', { class: 'form-row' }, h('div', { class: 'blocker-field' }, h('div', { class: 'label' }, T('Zuständig (bis zu drei)')), peopleChips, who, assignee), h('div', { class: 'form' }, h('label', {}, T('Beginn'), start), h('label', {}, T('Fällig am'), due))),
+  h('div', { class: 'form-row' }, h('div', { class: 'assignee-field' }, h('div', { class: 'label' }, T('Zuständig (bis zu drei)')), peopleChips, who, assignee), h('div', { class: 'form' }, h('label', {}, T('Beginn'), start), h('label', {}, T('Fällig am'), due))),
   h('div', { class: 'form-row' }, h('label', {}, T('Status'), status), h('label', {}, T('Priorität'), prio)),
   h('div', { class: 'form-row' }, h('label', {}, T('Schlüssel / Ticket'), key), h('label', {}, T('Story Points'), points)),
   h('label', {}, T('Labels (durch Komma getrennt)'), tags),

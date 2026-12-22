@@ -283,8 +283,8 @@ export async function openActionDialog({ title = '', near = null, el = null } = 
     e.preventDefault();
     const p = people.find((x) => x.id === who.value);
     const patch = { title: t.value.trim(), assignee: p ? p.displayName : name.value.trim(), assigneeId: p ? p.id : undefined, due: due.value };
-    // Weitere Zuständige aus dem Kartendialog bleiben
-    if (el) act(() => updateEl(el.id, patch));
+    // Weitere Zuständige aus dem Kartendialog bleiben, außer es soll niemand mehr zuständig sein
+    if (el) act(() => updateEl(el.id, patch.assignee ? patch : { ...patch, coAssignees: undefined }));
     else {
       // unter dem Beitrag, sonst in der Bildmitte
       const nb = near ? bounds(near) : null;

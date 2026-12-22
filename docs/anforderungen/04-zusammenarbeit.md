@@ -306,4 +306,4 @@
   - Die Meldung kommt gebündelt: nach fünf Minuten Ruhe, spätestens gut 30 Minuten nach der ersten neuen Änderung. Solange sie ungelesen ist, wird sie aufgefrischt, statt dass weitere dazukommen. Wer das Board öffnet, hat sie gelesen.
   - Sie nennt das Board und bis zu drei Namen, aber keine Inhalte. Private Elemente lösen keine Meldung aus, anonyme Beiträge erscheinen als „Anonym“.
   - E-Mails dazu kommen je Board höchstens täglich; im Profil sind auch „höchstens stündlich“ und „nie“ wählbar. Ohne Mailserver, ohne öffentliche Adresse oder mit abgeschalteten E-Mails im Profil bleibt es bei der Glocke. Der eigene Webhook kennt das Ereignis ebenfalls.
-  - Endet die Mitgliedschaft, endet das Abo. Ohne Zugriff kommt keine Meldung.
+  - Endet der Zugriff, endet das Abo. Ohne Zugriff kommt keine Meldung.

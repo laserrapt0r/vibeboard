@@ -2,6 +2,7 @@
 // Verbundene Tabellenzellen (public/js/table-ops.js): zufällige Folgen von Einfügen, Löschen und Verbinden gegen ein einfaches Modell.
 // Aufruf: npm run test:table
 const Ops = require('../public/js/table-ops.js');
+const Formula = require('../public/js/table-formula.js');
 const { sanitizeElement } = require('../lib/sanitize');
 
 let failed = 0;
@@ -53,6 +54,34 @@ eq(Ops.withSpan({ rs: 2 }, 1, 1), null, 'trennen ohne Format');
 const clean = sanitizeElement({ ...table(3, 3), styles: [[{ rs: 2, cs: 999, b: true }, { rs: '2' }, { cs: 1.5 }], [{ rs: -1 }, { cs: 1 }]] });
 eq(clean.styles[0][0], { b: true, rs: 2, cs: 50 }, 'Prüfung auf dem Server');
 check(!clean.styles[0][1] && !clean.styles[0][2] && !clean.styles[1][0] && !clean.styles[1][1], 'Prüfung auf dem Server: ungültige Spannweiten');
+
+// Verbinden auf veraltetem Stand: nur, wenn der Bereich noch so aussieht wie beim Absender
+const plain = table(4, 4);
+const seen = (t, [r0, c0, r1, c1]) => {
+  const out = [];
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) out.push([r, c, t.cells[r][c]]);
+  return out;
+};
+const fits = (now, rect, was = seen(plain, rect)) => Ops.mergeFits(now, merge(now, rect), was);
+check(fits(plain, [0, 0, 1, 1]), 'Verbinden: unverändert abgelehnt');
+check(fits(merge(plain, [0, 0, 1, 1]), [0, 0, 2, 2]), 'Verbinden: umschlossener Bereich abgelehnt');
+check(!fits(Ops.applyPatch(plain, { cells: [[1, 1, 'neu']] }), [0, 0, 1, 1]), 'Verbinden: fremde Eingabe übergangen');
+check(fits(Ops.applyPatch(plain, { cells: [[2, 2, 'neu']] }), [0, 0, 1, 1]), 'Verbinden: Eingabe außerhalb stört');
+for (const other of [[1, 1, 2, 2], [0, 1, 0, 2]]) check(!fits(merge(plain, other), [0, 0, 1, 1]), `Verbinden: überlappt ${other}`);
+const moved = (s) => {
+  const now = Ops.applyStruct(plain, s), styles = Ops.relocate([[0, 0, { rs: 2, cs: 2 }]], [s], false);
+  return Ops.mergeFits(now, Ops.applyPatch(now, { styles }), Ops.relocate(seen(plain, [0, 0, 1, 1]), [s], true));
+};
+check(moved({ action: 'insertRows', at: 0, count: 1 }), 'Verbinden: Zeile davor eingefügt');
+check(!moved({ action: 'insertRows', at: 1, count: 1 }), 'Verbinden: Zeile mitten im Bereich eingefügt');
+check(!moved({ action: 'deleteRows', at: 1, count: 1 }), 'Verbinden: Zeile des Bereichs gelöscht');
+for (const bad of [null, [], [1], 'x']) check(!Ops.mergeFits(plain, plain, bad), 'Verbinden: ungültige Angabe');
+
+// Formeln: Ein Bezug auf eine verdeckte Zelle meint den sichtbaren Inhalt, ein Bereich zählt ihn einmal
+const sums = merge(table(3, 3, (r, c) => [['5', '7', '=B1+1'], ['1', '2', '=SUMME(A1:B2)'], ['=SUMME(B1)', '=A1', '']][r][c]), [0, 0, 0, 1]);
+const shown = Formula.compute(sums);
+eq([[0, 2], [1, 2], [2, 0], [2, 1]].map(([r, c]) => shown.text(r, c, 'de')), ['6', '8', '5', '5'], 'Formeln und verbundene Zellen');
+eq(Formula.compute(merge(table(2, 2, (r, c) => (r || c ? '' : '=B1')), [0, 0, 0, 1])).text(0, 0, 'de'), Formula.ERR.cycle, 'Formel auf den eigenen Bereich');
 
 /* ---------------- Zufällige Folgen ---------------- */
 

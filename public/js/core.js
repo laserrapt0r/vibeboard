@@ -725,7 +725,7 @@ function tableUndoPatch(target, other, cur) {
         const cv = cur.cells?.[r]?.[c] ?? '';
         // Hat jemand weitergeschrieben, nimmt Rückgängig nur die eigene Eingabe heraus. Formeln bleiben: Halbe sind nichts wert.
         if (cv === ov) p.cells.push([r, c, tv]);
-        else if (![tv, ov, cv].some((v) => v.startsWith('='))) p.cells.push([r, c, TextOps.merge3(ov, tv, cv)]);
+        else if (cv !== tv && ![tv, ov, cv].some((v) => v.startsWith('='))) p.cells.push([r, c, TextOps.merge3(ov, tv, cv)]);
       }
       const ts = target.styles?.[r]?.[c] || null, os = other.styles?.[r]?.[c] || null;
       if (JSON.stringify(ts) === JSON.stringify(os) || !here(r, c)) continue;
@@ -4555,13 +4555,19 @@ function selRect(t, cs) {
 }
 
 /* Zellen verbinden: Der Inhalt aller Zellen steht danach untereinander in der ersten, damit nichts verschwindet. */
-export function mergeCells() {
+export async function mergeCells() {
   if (app.editing) finishEdit();
+  // Eben Getipptes muss erst beim Server sein, sonst träfe es hinterher eine verdeckte Zelle
+  const cs = app.cellSel;
+  const typing = () => cs && app.sync?.texts.of(cs.id).some((s) => s.busy);
+  for (let i = 0; i < 40 && typing(); i++) await new Promise((r) => setTimeout(r, 50));
+  if (app.cellSel !== cs || app.editing) return;
   const rg = tableRange();
   if (!rg || rg.whole || rg.one) return toast(T('Zuerst mehrere Zellen auswählen'));
   const { t, r0, c0, r1, c1 } = rg;
-  const filled = [];
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (String(t.cells?.[r]?.[c] ?? '').trim()) filled.push([r, c, String(t.cells[r][c])]);
+  const was = [];
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) was.push([r, c, String(t.cells?.[r]?.[c] ?? '')]);
+  const filled = was.filter((w) => w[2].trim());
   if (filled.length > 1 && filled.some((f) => Formula.isFormula(f[2]))) return toast(T('Zellen mit Formeln lassen sich nur verbinden, wenn die übrigen Zellen leer sind'), 4500);
   const text = filled.map((f) => f[2]).join('\n');
   if (text.length > 10000) return toast(T('Zusammen ist der Text für eine Zelle zu lang'), 4500);
@@ -4569,7 +4575,7 @@ export function mergeCells() {
   if (cells.length) cells.push([r0, c0, text]);
   const styles = mergesOf(t).filter((m) => m[0] >= r0 && m[2] <= r1 && m[1] >= c0 && m[3] <= c1 && (m[0] !== r0 || m[1] !== c0)).map(([r, c]) => [r, c, TableOps.withSpan(t.styles[r][c], 1, 1)]);
   styles.push([r0, c0, TableOps.withSpan(t.styles?.[r0]?.[c0], r1 - r0 + 1, c1 - c0 + 1)]);
-  act(() => tablePatch(t, { cells, styles }));
+  act(() => tablePatch(t, { cells, styles, was })); // was: Der Server verbindet nur, wenn der Bereich noch so aussieht
   app.cellSel = { id: t.id, r0, c0, r1: r0, c1: c0 };
   scheduleRender(true);
   app.emit('selection');

@@ -3847,6 +3847,7 @@
 "Als Gast kannst du nur eigene Notizen ändern.": "As a guest you can only change your own notes.",
 "Du hast die höchste Zahl an Notizen auf diesem Board erreicht. Lösche eine eigene Notiz, um eine neue anzulegen.": "You have reached the maximum number of notes on this board. Delete one of your notes to add a new one.",
 "Diese Notiz ist zu groß oder liegt zu weit außerhalb.": "This note is too large or too far outside the board.",
+"Jemand hat diese Zellen gerade geändert. Bitte noch einmal verbinden.": "Someone has just changed these cells. Please merge them again.",
 "Deine Notizen": "Your notes",
 "Die Taste N oder ein Doppelklick auf die Fläche legt eine Notiz an. Deine eigenen Notizen kannst du bearbeiten, verschieben und löschen. Andere Inhalte bleiben unverändert.": "Press N or double-click the canvas to add a note. You can edit, move and delete your own notes. Other content stays as it is.",
 "anzusehen und eigene Beiträge zu ergänzen": "view and add your own contributions",
