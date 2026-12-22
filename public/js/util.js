@@ -610,6 +610,7 @@ export const ICONS = {
   redo: I('<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>'),
   plus: I('<path d="M12 5v14M5 12h14"/>'),
   minus: I('<path d="M5 12h14"/>'),
+  rotate: I('<path d="M4.05 11a8 8 0 1 1 .5 4"/><path d="M4 20v-5h5"/>'),
   fit: I('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'),
   close: I('<path d="M18 6L6 18M6 6l12 12"/>'),
   trash: I('<path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>'),

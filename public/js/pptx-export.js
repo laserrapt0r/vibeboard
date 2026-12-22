@@ -1,6 +1,6 @@
 // Export nach PowerPoint: Jeder Frame wird eine Folie. Text, Formen, Linien, Bilder und Tabellen bleiben in PowerPoint
 // bearbeitbar, alles andere (Karten, Diagramme, Code, Zeichnungen) kommt als Bild.
-import { connectorGeom, textLayout, elBounds, shownCells, labelBelow, shapeTextBox, iconForExport } from './render.js';
+import { connectorGeom, textLayout, elBounds, shownCells, labelBelow, shapeTextBox, iconForExport, rotOf, rotatePoint } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { pngDataUrl } from './exporter.js';
 import { contrastText, unionRect } from './util.js';
@@ -49,8 +49,10 @@ class Slide {
     this.rels = [`<Relationship Id="rId1" Type="${REL}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`];
     this.nextId = 2;
   }
+  // rot: Drehung in Grad im Uhrzeigersinn (PowerPoint: 60000stel Grad, 0 … 360)
   box(b) {
-    return `<a:xfrm><a:off x="${emu(b.x)}" y="${emu(b.y)}"/><a:ext cx="${emu(Math.max(1, b.w))}" cy="${emu(Math.max(1, b.h))}"/></a:xfrm>`;
+    const rot = b.rot ? Math.round((((b.rot % 360) + 360) % 360) * 60000) : 0;
+    return `<a:xfrm${rot ? ` rot="${rot}"` : ''}><a:off x="${emu(b.x)}" y="${emu(b.y)}"/><a:ext cx="${emu(Math.max(1, b.w))}" cy="${emu(Math.max(1, b.h))}"/></a:xfrm>`;
   }
   shape(b, { prst = 'rect', fill, stroke, width = 1, text, size = 18, color, bold, italic, underline, strike, align = 'center', anchor = 'ctr', txBox = false, name = 'Form' }) {
     const id = this.nextId++;
@@ -104,17 +106,20 @@ function labelHeight(el, box) {
 async function addElement(slide, el, map, s, get, all) {
   const b0 = elBounds(el, get);
   const b = map(b0);
+  // Bearbeitbare Formen, Texte und Bilder behalten ihre Drehung; was als Bild kommt, ist schon gedreht gezeichnet
+  const r = rotOf(el);
+  const nb = r ? { ...map({ x: el.x, y: el.y, w: el.w, h: el.h }), rot: r } : b;
   // Gewählte Größen messen wie auf dem Board im Innenrahmen, sonst stünde die verkleinerte Schrift hier wieder groß
   const inset = typeof el.fontSize === 'number' ? Math.max(8, Math.min(el.w, el.h) * 0.08) : 0;
   const size = (textLayout(el, { x: 0, y: 0, w: el.w - inset * 2, h: el.h - inset * 2 }).size || (typeof el.fontSize === 'number' ? el.fontSize : 18)) * s;
   switch (el.type) {
     case 'sticky':
-      return slide.shape(b, { fill: el.fill || '#fff9b1', text: el.text, size, color: el.textColor || contrastText(el.fill || '#fff9b1'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'center', name: 'Notiz' });
+      return slide.shape(nb, { fill: el.fill || '#fff9b1', text: el.text, size, color: el.textColor || contrastText(el.fill || '#fff9b1'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'center', name: 'Notiz' });
     case 'text':
-      return slide.shape(b, { text: el.text, size, color: el.color || '#1a1a1a', italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, name: 'Text' });
+      return slide.shape(nb, { text: el.text, size, color: el.color || '#1a1a1a', italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, name: 'Text' });
     case 'shape':
       if (Object.hasOwn(PRST, el.shape || 'rect')) {
-        return slide.shape(b, { prst: PRST[el.shape || 'rect'], fill: el.fill, stroke: el.stroke, width: el.strokeWidth ?? 2, text: el.text, size, color: el.textColor || contrastText(el.fill), bold: el.bold, underline: el.underline, align: el.align || 'center' });
+        return slide.shape(nb, { prst: PRST[el.shape || 'rect'], fill: el.fill, stroke: el.stroke, width: el.strokeWidth ?? 2, text: el.text, size, color: el.textColor || contrastText(el.fill), bold: el.bold, underline: el.underline, align: el.align || 'center' });
       }
       break;
     case 'frame':
@@ -122,7 +127,7 @@ async function addElement(slide, el, map, s, get, all) {
       if (el.title) slide.shape({ x: b.x, y: b.y - size * 1.4, w: b.w, h: size * 1.4 }, { text: el.title, size: Math.min(size, 14), color: '#5b6270', bold: true, align: 'left', anchor: 'b', txBox: true });
       return undefined;
     case 'image':
-      if (el.src && slide.image(b, el.src, el.crop)) return undefined;
+      if (el.src && slide.image(nb, el.src, el.crop)) return undefined;
       break;
     case 'table':
       return slide.table(b, el, size);
@@ -144,7 +149,14 @@ async function addElement(slide, el, map, s, get, all) {
   // Alles andere als Bild, damit nichts verloren geht
   // Eine Beschriftung unter der Form gehört mit ins Bild
   const below = el.type === 'shape' && el.text && labelBelow(el.shape) ? shapeTextBox(el.shape, el.x, el.y, el.w, el.h) : null;
-  const area = below ? unionRect([b0, { ...below, h: labelHeight(el, below) }]) : b0;
+  let area = below ? unionRect([b0, { ...below, h: labelHeight(el, below) }]) : b0;
+  if (below && r) {
+    // Gedreht: Die Beschriftung dreht sich mit um die Mitte der Form
+    const u = unionRect([{ x: el.x, y: el.y, w: el.w, h: el.h }, { ...below, h: labelHeight(el, below) }]);
+    const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
+    const pts = [[u.x, u.y], [u.x + u.w, u.y], [u.x, u.y + u.h], [u.x + u.w, u.y + u.h]].map(([px, py]) => rotatePoint({ x: px, y: py }, c, r));
+    area = unionRect([b0, ...pts.map((p) => ({ ...p, w: 0, h: 0 }))]);
+  }
   // Symbole sind Linien und klein: Mit mehr Bildpunkten bleiben sie auch auf großen Folien scharf
   const icon = isIconKey(el.shape);
   const url = await pngDataUrl([icon ? iconForExport(el, all) : el], { scale: icon ? 6 : 2, maxSize: 2000, padding: 0, background: 'transparent', bounds: area, redactPrivate: true }).catch(() => null);

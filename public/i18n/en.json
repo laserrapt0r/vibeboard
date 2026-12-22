@@ -4212,5 +4212,22 @@
 "Symbolfarbe": "Symbol colour",
 "Verborgen": "Hidden",
 "Verborgen – nur Moderierende sehen den Inhalt": "Hidden – only facilitators see the content",
-"Beispiel-Antwort": "Example response"
+"Beispiel-Antwort": "Example response",
+"1 verborgener Knoten – klicken zum Ausklappen": "1 hidden node – click to expand",
+"{0} verborgene Knoten – klicken zum Ausklappen": "{0} hidden nodes – click to expand",
+"Ast einklappen": "Collapse branch",
+"Ast ausklappen": "Expand branch",
+" dreht …": " is rotating …",
+"Drehen (Umschalt: in 15°-Schritten)": "Rotate (Shift: in 15° steps)",
+"Dieser Treffer liegt in einem eingeklappten Mindmap-Ast.": "This match is inside a collapsed mind map branch.",
+"Eingeklappten Ast für den Treffer aufgeklappt": "Expanded the collapsed branch for this match",
+"Strg+.": "Ctrl+.",
+"Um 90° drehen": "Rotate 90°",
+"Drehung zurücksetzen": "Reset rotation",
+"Bitte einen Winkel in Grad eingeben": "Please enter an angle in degrees",
+"Drehung (°)": "Rotation (°)",
+"Ast ein- oder ausklappen": "Collapse or expand branch",
+"− / Zahl am Knoten": "− / number on the node",
+"Ast ein- bzw. ausklappen (Zahl: verborgene Knoten)": "Collapse or expand branch (number: hidden nodes)",
+"Dreh-Griff ziehen": "Drag rotation handle"
 }

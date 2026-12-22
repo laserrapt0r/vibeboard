@@ -136,6 +136,26 @@
   - Geändert in 4.12.0: Ziehen und Pfeiltasten nehmen die Unterknoten mit. Gesperrte Knoten bleiben liegen, eine Alt-Kopie kopiert nur die Auswahl.
   - Geändert in 4.15.0: Neue Äste und die Mindmap-Vorlage geben keine Schriftfarbe mehr vor, die Schrift passt sich der Füllung an.
   - Geändert in 4.15.0: Ein neuer Knoten überlappt auch andere Äste nicht. Tiefer liegende Äste rücken samt Unterknoten so weit wie nötig nach unten, alles andere bleibt liegen. Der Schritt lässt sich mit dem Knoten zusammen rückgängig machen; bleibt der Knoten leer, kehren die Äste zurück.
+  - Geändert in 4.20.0: Äste lassen sich einklappen, siehe REQ-ELEM-NEU1.
+
+### REQ-ELEM-NEU1 Mindmap: Äste einklappen
+- **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Große Mindmaps bleiben übersichtlich, wenn sich Äste einklappen lassen. Der Zustand gilt für alle.
+- **Akzeptanzkriterien:**
+  - Am gewählten Knoten mit Unterknoten erscheint auf der Seite der Unterknoten ein Knopf „−“. Ein Klick klappt den Ast ein; der
+    Knopf zeigt dann immer (auch ohne Auswahl) die Zahl aller verborgenen Unterknoten, ein Klick klappt wieder aus.
+  - Eingeklappt sind alle Unterknoten (auch tiefere), alle Linien an ihnen und an ihnen verankerte Kommentare verborgen. Sie lassen
+    sich nicht auswählen (auch nicht mit Strg+A oder Rahmen) und erscheinen nicht in Minimap, PNG, SVG, PDF, PowerPoint und Vorschaubild.
+    Die JSON-Sicherung enthält alles.
+  - Strg+. und der Kontextmenü-Eintrag „Ast einklappen“/„Ast ausklappen“ schalten die gewählten Knoten um; die Hilfe nennt das Kürzel.
+  - Gespeichert wird `collapsed: true` am Knoten (Server und Darstellung lassen nur `true` zu). Umklappen ist eine normale
+    Änderung: Rückgängig, gleichzeitiges Bearbeiten und Long-Polling übernehmen sie. Wer nur ansehen darf, kann nicht umklappen
+    und erhält einen Hinweis; die Zahl sieht er trotzdem.
+  - Verschieben eines eingeklappten Knotens nimmt die verborgenen Unterknoten mit, ebenso automatisches Anordnen. Kopieren und
+    Duplizieren nehmen den eingeklappten Ast mit, Löschen ebenso (Rückgängig holt alles zurück).
+  - Tab an einem eingeklappten Knoten klappt ihn auf und legt den Unterknoten an.
+  - Springt die Suche zu einem Treffer in einem eingeklappten Ast, klappen die Äste darüber auf; wer nur ansehen darf, erhält
+    stattdessen einen Hinweis.
 
 ### REQ-ELEM-011 Bilder
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt

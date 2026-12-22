@@ -218,3 +218,28 @@
   - Im Modus nimmt Tippen Elemente in die Auswahl auf oder heraus, Ziehen auf leerer Fläche erweitert sie um einen Rahmen. Flächen, Frames und Gesperrtes zählen dabei als leere Fläche.
   - Zwei schnelle Tipps öffnen im Modus keinen Editor. Wer das Werkzeug wechselt, verlässt den Modus.
   - Im Retro-Schritt „Gruppieren“ bietet die Retro-Leiste den Modus an, „Themengruppe bilden“ ist danach erreichbar.
+
+### REQ-EDIT-NEU1 Elemente drehen
+- **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Notizen, Formen, Texte, Bilder, Sticker und Stiftstriche lassen sich frei um ihre Mitte drehen. Frames
+  (Folien mit Inhalt), Verbinder (folgen ihren Enden), Tabellen, Code, Karten, Dateien und Diagramme bleiben gerade, weil ihre
+  Zellen, Felder und Bedienelemente achsparallel arbeiten.
+- **Akzeptanzkriterien:**
+  - An der Auswahl drehbarer Elemente sitzt schräg über der oberen rechten Ecke ein Dreh-Griff. Ziehen dreht um die Mitte des
+    Elements bzw. der Auswahl; mit Umschalt rastet der Winkel in 15°-Schritten ein. Während des Drehens zeigt ein Schild den Winkel.
+  - Mehrfachauswahl: Die Elemente drehen sich als Gruppe um die Mitte der Auswahl (Lage und Winkel), freie Linienenden und
+    Knickpunkte drehen mit. Enthält die Auswahl nicht drehbare Elemente (außer Linien und Kommentaren), gibt es keinen Dreh-Griff.
+  - Kontextmenü „Um 90° drehen“ und „Drehung zurücksetzen“; im Fenster „Position und Größe“ lässt sich der Winkel in Grad eingeben.
+  - Gespeichert wird `rotation` in Grad, auf −180 … 180 gebracht (0,01° genau). Server (`lib/sanitize.js`) und Darstellung
+    (`safeEl`) verwerfen ungültige Werte. Drehen ist ein normales Feld-Update: Rückgängig, gleichzeitiges Bearbeiten,
+    Long-Polling, Kopieren, Duplizieren und Vorlagen übernehmen es. Gäste mit „Beiträge“ dürfen eigene Notizen drehen.
+  - Ein einzelnes gedrehtes Element zeigt Auswahlrahmen und Griffe in seiner gedrehten Lage; Größe ändern wirkt in der eigenen
+    Lage, die gegenüberliegende Seite bleibt stehen (Alt: von der Mitte, Umschalt: Seitenverhältnis). Einrasten an Kanten anderer
+    Elemente gibt es dabei nicht. Bei Mehrfachauswahl gilt die achsparallele Hülle; gleichmäßiges Skalieren bleibt exakt.
+  - Treffer, Rahmenauswahl, Hilfslinien, Ausrichten und Verteilen, Frame-Zugehörigkeit, Minimap und automatisches Anordnen
+    arbeiten mit der gedrehten Fläche bzw. ihrer achsparallelen Hülle.
+  - Verbinder docken am gedrehten Umriss an: Seitenmitten und feste Andockpunkte drehen mit, ebenso die Austrittsrichtung.
+  - Kommentare an einem Element drehen mit ihm. Der Texteditor beim Tippen ist mitgedreht.
+  - PNG, SVG, PDF und Vorschaubilder zeigen die Drehung. Der PowerPoint-Export setzt bei bearbeitbaren Notizen, Texten, Formen
+    und Bildern das Attribut `rot` (60000stel Grad), was als Bild kommt, ist schon gedreht gezeichnet.
+  - Text eines gedrehten Textelements wächst in seiner eigenen Richtung; die obere Kante bleibt stehen.

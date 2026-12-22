@@ -1,6 +1,7 @@
 // Import von draw.io-Dateien (.drawio, .xml): Formen, Text, Verbindungen und Seiten werden zu normalen Board-Elementen
 import { uid } from './util.js';
 import { inflateRaw } from './zip.js';
+import { normAngle } from './render.js';
 
 const SHAPES = {
   rhombus: 'diamond', ellipse: 'ellipse', triangle: 'triangle', hexagon: 'hexagon', parallelogram: 'parallelogram', trapezoid: 'trapezoid',
@@ -69,7 +70,9 @@ function geometry(cell) {
 }
 
 function vertex(st, value, g) {
-  const base = { x: g.x, y: g.y, w: Math.max(10, g.w), h: Math.max(10, g.h) };
+  // draw.io dreht wie vibeboard im Uhrzeigersinn um die Mitte (Stil „rotation“); Rahmen (swimlane) bleiben gerade
+  const turn = !st.swimlane && normAngle(st.rotation);
+  const base = { x: g.x, y: g.y, w: Math.max(10, g.w), h: Math.max(10, g.h), ...(turn ? { rotation: turn } : {}) };
   const text = plain(value);
   const fs = Number(st.fontSize) || 14;
   if (st.text) return { ...base, type: 'text', text, fontSize: fs, color: color(st.fontColor), align: st.align || 'left' };
