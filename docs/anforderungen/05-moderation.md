@@ -120,4 +120,4 @@
   - Die Präsentation endet für alle, wenn sie beendet wird oder die präsentierende Person geht. Kurze Aussetzer bis 6 Sekunden und ein Neustart des Servers beenden sie nicht; bleibt das Lebenszeichen 90 Sekunden aus, endet sie. Besitzer, Moderierende und, wenn niemand davon da ist, Bearbeitende können sie über „Für alle beenden“ beenden; die präsentierende Person behält dann ihre Folien für sich.
   - Bricht die eigene Verbindung ab, verlässt das Publikum die reduzierte Ansicht nach 8 Sekunden. Beim Wiederverbinden nimmt die Sitzung es wieder mit, falls die Präsentation noch läuft.
   - Geändert in 4.16.0: Die Leiste des Publikums wird nur bei einer Änderung neu aufgebaut, ein Klick auf „Selbst umsehen“ geht beim Warten nicht verloren.
-  - Geändert in 4.21.0: Das Publikum kann in seiner Leiste die Hand heben, die präsentierende Person sieht die Reihenfolge ([REQ-COLLAB-NEU-A2](04-zusammenarbeit.md)).
+  - Geändert in 4.21.0: Das Publikum kann in seiner Leiste die Hand heben, die präsentierende Person sieht die Reihenfolge ([REQ-COLLAB-022](04-zusammenarbeit.md)).

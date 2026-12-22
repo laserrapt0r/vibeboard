@@ -50,7 +50,7 @@
     - Auch Verschieben, Größe ändern und der offene Kartendialog erscheinen als „✎ Name …“ am Element; wer dieselbe Karte öffnet, sieht im Dialog, bei wem sie noch offen ist.
     - Die Hinweise sperren nichts, gelten nicht für anonyme Beiträge und verschwinden nach spätestens 12 Sekunden von selbst, wenn die Verbindung abreißt.
   - Geändert in 4.14.0: Im Long-Polling erkennt der Server selbst, dass eine Abfrage abgerissen ist: Weggegangene verschwinden nach rund 4 Sekunden, auch nach einem Absturz des Tabs. Nur wenn die Verbindung gerade zwischen zwei Abfragen lag, dauert es wie zuvor bis zu 75 Sekunden.
-  - Geändert in 4.21.0: Avatare von Personen mit gehobener Hand stehen vorn (REQ-COLLAB-NEU-A2).
+  - Geändert in 4.21.0: Avatare von Personen mit gehobener Hand stehen vorn (REQ-COLLAB-022).
 
 ### REQ-COLLAB-005 Folgen und Zusammenholen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -114,7 +114,7 @@
   - E-Mail: nur wenn in der Administration erlaubt, im eigenen Profil nicht abgeschaltet, ein Mailserver eingerichtet ist und die Person gerade nicht im Board ist; höchstens eine E-Mail je Person und Board in zehn Minuten.
   - Gäste erhalten keine Benachrichtigungen. Hinweise werden nach 90 Tagen gelöscht.
   - Geändert in 4.15.0: Wird ein Board mit einer Person geteilt, steht das immer in ihrer Glocke, auch ohne Mailserver und auch beim Einlösen einer Einladung nach der Registrierung.
-  - Geändert in 4.21.0: Auch Erwähnungen und Antworten im Board-Chat benachrichtigen (REQ-COLLAB-NEU-A1). Wer die Nachricht im Chat liest, hat den Hinweis damit gelesen; Löschen der Nachricht entfernt ihn.
+  - Geändert in 4.21.0: Auch Erwähnungen und Antworten im Board-Chat benachrichtigen (REQ-COLLAB-021). Wer die Nachricht im Chat liest, hat den Hinweis damit gelesen; Löschen der Nachricht entfernt ihn.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -233,7 +233,7 @@
   - Zelländerungen, die unterwegs sind, während jemand die Tabellenstruktur ändert, landen an der neuen Stelle derselben Zeile und Spalte; Formeln passen sich an. Wurde die Zeile oder Spalte gelöscht, entfällt die Änderung. Das gilt für Tippen wie für Einfügen, Leeren und Formatieren. Geändert in 4.14.0.
   - Geprüft durch `npm run test:text` (Simulation mit der echten Logik) in der CI.
 
-### REQ-COLLAB-NEU-A1 Board-Chat
+### REQ-COLLAB-021 Board-Chat
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Absprachen, die das ganze Board betreffen, stehen dauerhaft neben dem Board statt in einem anderen Programm.
 - **Akzeptanzkriterien:**
@@ -250,7 +250,7 @@
   - Die Administration kann den Chat für die ganze Installation abschalten (REQ-ADMIN-010).
   - Der Chat ist mit der Tastatur bedienbar: Enter sendet, Umschalt+Enter beginnt eine Zeile, Esc beendet zuerst Antwort oder Bearbeitung. Neue Nachrichten werden Bildschirmlesern gemeldet.
 
-### REQ-COLLAB-NEU-A2 Hand heben
+### REQ-COLLAB-022 Hand heben
 - **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
 - **Beschreibung:** Wer etwas sagen möchte, meldet sich, ohne die Runde zu unterbrechen.
 - **Akzeptanzkriterien:**
