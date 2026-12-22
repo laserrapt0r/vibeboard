@@ -18,7 +18,17 @@ export function tableSize(rows) {
   return { cols, w: Math.round(sum(colW)), h: Math.round(sum(rowH)), colW: colW.map((v) => v / sum(colW)), rowH: rowH.map((v) => v / sum(rowH)) };
 }
 
-export function placeTable(rows) {
+// Der Server nimmt Elemente bis 8 MB an. Weit darunter bleiben: Eine abgelehnte Tabelle verschwände sonst gleich wieder.
+const MAX_CHARS = 2e6;
+function fitTexts(rows) {
+  const size = (max) => rows.reduce((n, r) => n + r.reduce((m, v) => m + Math.min(String(v ?? '').length, max), 0), 0);
+  const max = [Infinity, 5000, 2000, 1000, 500, 200].find((m) => size(m) <= MAX_CHARS) ?? 100;
+  return { rows: rows.map((r) => r.map((v) => (String(v ?? '').length > max ? String(v).slice(0, max - 1) + '…' : v))), short: max !== Infinity };
+}
+
+/** Legt die Zeilen als Tabelle ab. Liefert true, wenn dafür lange Texte gekürzt wurden. */
+export function placeTable(all) {
+  const { rows, short } = fitTexts(all);
   const { cols, ...size } = tableSize(rows);
   const cells = rows.map((r) => Array.from({ length: cols }, (_, c) => String(r[c] ?? '')));
   const at = freeCenter(size.w, size.h);
@@ -26,7 +36,7 @@ export function placeTable(rows) {
   act(() => setEl(el));
   setSelection([el.id]);
   reveal(el);
-  return el;
+  return short;
 }
 
 /* ---------------- Tabellendatei ---------------- */
@@ -36,8 +46,9 @@ document.body.append(input);
 
 const place = (sheet) => {
   if (app.viewOnly) return toast(T('Du darfst dieses Board nur ansehen.'));
-  placeTable(sheet.rows);
-  toast(sheet.cut ? T`Tabelle eingefügt, gekürzt auf ${sheet.rows.length} Zeilen und ${sheet.rows[0].length} Spalten` : T('Tabelle eingefügt'), sheet.cut ? 6000 : undefined);
+  const short = placeTable(sheet.rows);
+  const text = sheet.cut ? T`Tabelle eingefügt, gekürzt auf ${sheet.rows.length} Zeilen und ${sheet.rows[0].length} Spalten` : T('Tabelle eingefügt');
+  toast(text + (short ? T('. Lange Texte wurden gekürzt.') : ''), sheet.cut || short ? 6000 : undefined);
 };
 
 function chooseSheet(sheets) {

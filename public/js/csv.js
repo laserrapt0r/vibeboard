@@ -17,11 +17,14 @@ export const toCsv = (rows, delim = ',') => '\ufeff' + rows.map((r) => r.map((c)
 // Trennzeichen der ersten Zeile, das am häufigsten außerhalb von Anführungszeichen steht
 function delimiterOf(text) {
   const count = { '\t': 0, ';': 0, ',': 0 };
-  let q = false;
+  // Wie beim Lesen beginnt ein Anführungszeichen nur am Anfang einer Zelle: „Regal 5" breit“ ist gewöhnlicher Text
+  let q = false, start = true;
   for (const c of text) {
-    if (c === '"') q = !q;
-    else if (!q && (c === '\n' || c === '\r')) break;
-    else if (!q && c in count) count[c]++;
+    if (q) q = c !== '"';
+    else if (c === '\n' || c === '\r') break;
+    else if (c === '"' && start) q = true;
+    else if (c in count) count[c]++;
+    start = !q && c in count;
   }
   return Object.entries(count).sort((a, b) => b[1] - a[1])[0][0];
 }

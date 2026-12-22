@@ -129,7 +129,8 @@
   - Hat die Datei mehrere Blätter mit Inhalt, fragt ein Dialog nach dem Blatt. Ausgeblendete Blätter in Excel-Dateien fehlen.
   - Übernommen werden Werte: von Formeln das gespeicherte Ergebnis, Datum, Uhrzeit, Prozent und Nachkommastellen nach dem Zellformat.
     Farben, verbundene Zellen, Währungszeichen und Tausenderpunkte aus Excel kommen nicht mit.
-  - Leere Ränder fallen weg. Übernommen werden höchstens 200 Zeilen und 50 Spalten, die Meldung nennt eine Kürzung.
+  - Leere Ränder fallen weg. Übernommen werden höchstens 200 Zeilen und 50 Spalten, die Meldung nennt eine Kürzung. Sehr
+    große Textmengen (über 2 Mio. Zeichen) werden je Zelle gekürzt.
   - Spaltenbreite und Zeilenhöhe richten sich nach dem Inhalt.
   - Text, der mit = beginnt, wird nicht zur Formel: Er bekommt ein Hochkomma davor. Das Hochkomma, das der CSV-Export vor +, - und @
     setzt, entfällt beim Einlesen.

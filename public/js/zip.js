@@ -1,5 +1,6 @@
 // ZIP lesen und schreiben mit den Bordmitteln des Browsers (Office-Dateien sind ZIP-Archive)
 const MAX_FILES = 5000;
+export const TOO_BIG = 'Archiv zu groß';
 const MAX_TOTAL = 400 * 1024 * 1024; // Schutz vor Archiven, die beim Entpacken explodieren
 
 async function pipe(data, stream) {
@@ -18,7 +19,7 @@ async function inflateLimited(data, budget) {
     size += value.length;
     if (size > budget.left) {
       await reader.cancel();
-      throw new Error('Archiv zu groß');
+      throw new Error(TOO_BIG);
     }
     chunks.push(value);
   }
@@ -33,7 +34,7 @@ async function inflateLimited(data, budget) {
 }
 
 // maxFiles: Symbol-Archive der Hersteller haben mehrere Tausend Einträge (Bilder in allen Größen), gelesen werden davon nur die SVG-Dateien
-export async function readZip(buffer, { maxFiles = MAX_FILES } = {}) {
+export async function readZip(buffer, { maxFiles = MAX_FILES, maxTotal = MAX_TOTAL } = {}) {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;
@@ -59,11 +60,11 @@ export async function readZip(buffer, { maxFiles = MAX_FILES } = {}) {
     const offset = view.getUint32(at + 42, true);
     const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLen));
     total += size;
-    if (total > MAX_TOTAL) throw new Error('Archiv zu groß');
+    if (total > maxTotal) throw new Error(TOO_BIG);
     entries.set(name, { method, compSize, offset });
     at += 46 + nameLen + extra + comment;
   }
-  const budget = { left: MAX_TOTAL };
+  const budget = { left: maxTotal };
   const read = async (name) => {
     const e = entries.get(name);
     if (!e) return null;

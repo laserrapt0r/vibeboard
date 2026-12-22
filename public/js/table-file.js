@@ -2,13 +2,14 @@
 // Bezüge auf andere Blätter und Zellen außerhalb des Ausschnitts gingen sonst ins Leere.
 import { T, DEC, LOCALE } from './i18n.js';
 import { parseCsv, decodeText } from './csv.js';
-import { readZip } from './zip.js';
+import { readZip, TOO_BIG } from './zip.js';
 
 // Zellformate speichert der Server für höchstens 200 Zeilen und 50 Spalten; darüber wäre eine Tabelle auf dem Board auch nicht lesbar
 export const MAX_ROWS = 200;
 export const MAX_COLS = 50;
 const MAX_FILE = 20 * 1024 * 1024;
 const MAX_XML = 60 * 1024 * 1024;
+const MAX_UNZIPPED = 150 * 1024 * 1024;
 const MAX_CELL = 5000;
 
 // Meldung, die so gezeigt werden darf (alles andere heißt: Datei nicht lesbar)
@@ -31,11 +32,11 @@ function xml(text) {
 const BUILTIN = { 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 14: 'yyyy-mm-dd', 15: 'd-mmm-yy', 16: 'd-mmm', 17: 'mmm-yy', 18: 'h:mm', 19: 'h:mm:ss', 20: 'h:mm', 21: 'h:mm:ss',
   22: 'yyyy-mm-dd h:mm', 37: '#,##0', 38: '#,##0', 39: '#,##0.00', 40: '#,##0.00', 45: 'mm:ss', 46: '[h]:mm:ss', 47: 'mm:ss' };
 
-/** Zahlenformat einordnen: { date, time, elapsed, seconds, percent, min, max } (Nachkommastellen) */
+/** Zahlenformat einordnen: { date, time, elapsed, seconds, percent, lead (Stellen vor dem Komma), min, max (Nachkommastellen) } */
 export function formatKind(code) {
   // Nur der erste Abschnitt (positive Zahlen), ohne wörtlichen Text, Farben und Währungsangaben
   const plain = String(code || '').replace(/"[^"]*"|\\.|_./g, '').split(';')[0];
-  const elapsed = /\[(h+|m+|s+)\]/i.test(plain);
+  const elapsed = /\[(h+|m+|s+)\]/i.exec(plain)?.[1][0].toLowerCase();
   const s = plain.replace(/\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '').toLowerCase();
   if (!s || s === 'general' || s === '@') return {};
   const time = /[hs]/.test(s);
@@ -45,7 +46,9 @@ export function formatKind(code) {
   // Brüche und Zehnerpotenzen zeigt das Board als gewöhnliche Zahl
   if (!/[0#?]/.test(s) || /[/e]/.test(s)) return { percent };
   const dec = /\.([0#?]+)/.exec(s)?.[1] || '';
-  return { percent, min: dec.replace(/[^0]/g, '').length, max: dec.length };
+  // Nullen vor dem Komma füllen auf: Postleitzahlen und Artikelnummern
+  const lead = s.split('.')[0].replace(/[^0]/g, '').length;
+  return { percent, lead, min: dec.replace(/[^0]/g, '').length, max: dec.length };
 }
 
 const two = (n) => String(n).padStart(2, '0');
@@ -57,6 +60,8 @@ export function showNumber(raw, code, { base1904 = false, dec = DEC, locale = LO
   const k = formatKind(code);
   if ((k.date || k.time) && v >= 0 && v < 2958466) {
     const secs = Math.round(v * 86400);
+    if (k.elapsed === 's') return String(secs);
+    if (k.elapsed === 'm') return `${two(Math.floor(secs / 60))}${k.seconds ? ':' + two(secs % 60) : ''}`;
     if (k.elapsed || !k.date) {
       const day = k.elapsed ? secs : secs % 86400;
       return `${two(Math.floor(day / 3600))}:${two(Math.floor(day / 60) % 60)}${k.seconds ? ':' + two(day % 60) : ''}`;
@@ -75,7 +80,9 @@ export function showNumber(raw, code, { base1904 = false, dec = DEC, locale = LO
     for (let i = k.max; i > k.min && s.endsWith('0'); i--) s = s.slice(0, -1);
     s = s.replace(/\.$/, '');
   }
-  return (/^-0(\.0*)?$/.test(s) ? s.slice(1) : s).replace('.', dec) + (k.percent ? ' %' : '');
+  if (/^-0(\.0*)?$/.test(s)) s = s.slice(1);
+  if (k.lead > 1) s = s.replace(/\d+/, (whole) => whole.padStart(Math.min(k.lead, 30), '0'));
+  return s.replace('.', dec) + (k.percent ? ' %' : '');
 }
 
 /* ---------------- Excel ---------------- */
@@ -92,25 +99,25 @@ function place(ref) {
 
 async function readXlsx(zip) {
   const book = xml(await zip.text('xl/workbook.xml'));
-  const rels = new Map(kids(xml(await zip.text('xl/_rels/workbook.xml.rels')).documentElement).map((r) => [r.getAttribute('Id'), r.getAttribute('Target') || '']));
+  const rels = new Map(kids(xml(await zip.text('xl/_rels/workbook.xml.rels')).documentElement).map((r) => [r.getAttribute('Id'), { target: r.getAttribute('Target') || '', type: r.getAttribute('Type') || '' }]));
   const part = (target) => (target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, ''));
-  const find = (end) => part([...rels.values()].find((t) => t.toLowerCase().endsWith(end)) || end);
+  const find = (end) => part([...rels.values()].find((r) => r.target.toLowerCase().endsWith(end))?.target || end);
   const strings = await zip.text(find('sharedstrings.xml'));
   const shared = strings ? kids(xml(strings).documentElement, 'si').map(richText) : [];
   const styleText = await zip.text(find('styles.xml'));
   const styles = styleText && xml(styleText);
-  const own = new Map(styles ? all(styles, 'numFmt').map((f) => [f.getAttribute('numFmtId'), f.getAttribute('formatCode')]) : []);
+  // Nur die Liste der Zellformate: Auch bedingte Formate bringen Einträge mit denselben Nummern mit
+  const own = new Map(styles ? kids(all(styles, 'numFmts')[0], 'numFmt').map((f) => [f.getAttribute('numFmtId'), f.getAttribute('formatCode')]) : []);
   const formats = styles && all(styles, 'cellXfs')[0] ? kids(all(styles, 'cellXfs')[0], 'xf').map((x) => own.get(x.getAttribute('numFmtId')) ?? BUILTIN[x.getAttribute('numFmtId')] ?? '') : [];
   const base1904 = ['1', 'true'].includes(all(book, 'workbookPr')[0]?.getAttribute('date1904'));
 
   const value = (c) => {
     const type = c.getAttribute('t');
-    if (type === 'inlineStr') return literal(kids(c, 'is').map(richText).join(''));
+    if (type === 'inlineStr') return kids(c, 'is').map(richText).join('');
     const v = kids(c, 'v')[0]?.textContent ?? '';
-    if (type === 's') return literal(shared[Number(v)] ?? '');
-    if (type === 'str') return literal(v);
+    if (type === 's') return shared[Number(v)] ?? '';
+    if (type === 'str' || type === 'e') return v;
     if (type === 'b') return v === '1' ? T('WAHR') : T('FALSCH');
-    if (type === 'e') return v;
     if (type === 'd') return v.replace('T', ' ').replace(/ 00:00:00.*$/, '');
     return v === '' ? '' : showNumber(v, formats[Number(c.getAttribute('s')) || 0], { base1904 });
   };
@@ -118,8 +125,8 @@ async function readXlsx(zip) {
   const sheets = [];
   for (const s of all(book, 'sheet')) {
     if (s.getAttribute('state') && s.getAttribute('state') !== 'visible') continue;
-    const target = rels.get(relId(s));
-    const text = target && /worksheets\//i.test(target) ? await zip.text(part(target)) : null;
+    const rel = rels.get(relId(s));
+    const text = rel && (/\/worksheet$/i.test(rel.type) || /worksheets\//i.test(rel.target)) ? await zip.text(part(rel.target)) : null;
     if (!text) continue; // Diagrammblätter haben keine Zellen
     const grid = new Grid();
     let r = -1;
@@ -130,6 +137,7 @@ async function readXlsx(zip) {
         c = place(cell.getAttribute('r'))?.[1] ?? c + 1;
         grid.set(r, c, value(cell));
       }
+      if (grid.full) break;
     }
     sheets.push({ name: s.getAttribute('name') || '', ...grid.done() });
   }
@@ -151,6 +159,14 @@ function odsText(node) {
   return out;
 }
 
+// Der angezeigte Text ist im Format freiwillig; ohne ihn bleibt der gespeicherte Wert
+function odsValue(cell) {
+  const at = (name) => cell.getAttribute('office:' + name);
+  if (at('value')) return showNumber(at('value'), at('value-type') === 'percentage' ? '0.##########%' : '');
+  if (at('boolean-value')) return at('boolean-value') === 'true' ? T('WAHR') : T('FALSCH');
+  return at('string-value') || (at('date-value') || '').replace('T', ' ') || '';
+}
+
 async function readOds(zip) {
   const doc = xml(await zip.text('content.xml'));
   const times = (el, name) => Math.max(1, Number(el.getAttribute(name)) || 1);
@@ -159,6 +175,7 @@ async function readOds(zip) {
     let r = 0;
     const rows = (parent) => {
       for (const el of kids(parent)) {
+        if (grid.full) return;
         if (/^table-(header-)?rows$|^table-row-group$/.test(el.localName)) rows(el);
         if (el.localName !== 'table-row') continue;
         const line = [];
@@ -166,8 +183,7 @@ async function readOds(zip) {
         for (const cell of kids(el)) {
           if (!['table-cell', 'covered-table-cell'].includes(cell.localName)) continue;
           const n = times(cell, 'table:number-columns-repeated');
-          const text = kids(cell, 'p').map(odsText).join('\n');
-          const v = ['float', 'percentage', 'currency', 'date', 'time'].includes(cell.getAttribute('office:value-type')) ? text : literal(text);
+          const v = kids(cell, 'p').map(odsText).join('\n') || odsValue(cell);
           // Leere Zellen bis zum Blattrand stehen als eine einzige mit Wiederholung in der Datei
           if (v) for (let i = 0; i < Math.min(n, MAX_COLS + 1); i++) line.push([c + i, v]);
           c += n;
@@ -184,10 +200,8 @@ async function readOds(zip) {
 
 /* ---------------- Gemeinsam ---------------- */
 
-// Text, der wie eine Formel beginnt, bleibt Text: Das Board rechnet, was mit = anfängt
-const literal = (s) => (s.startsWith('=') ? "'" + s : s);
-
-// Sammelt Zellen, schneidet leere Ränder weg und merkt sich, ob etwas nicht mehr passte
+// Sammelt Zellen und schneidet leere Ränder weg. Behalten wird nur, was noch in den Ausschnitt passen kann: Mit Wiederholungen beschreibt
+// eine kleine Datei sonst Millionen Zellen.
 class Grid {
   constructor() {
     this.cells = [];
@@ -196,13 +210,20 @@ class Grid {
   }
 
   set(r, c, v) {
-    const text = String(v ?? '').replace(/\u0000/g, '').slice(0, MAX_CELL);
+    let text = String(v ?? '').replace(/\u0000/g, '').slice(0, MAX_CELL);
     if (!text.trim()) return;
-    this.cells.push([r, c, text]);
+    // Text, der wie eine Formel beginnt, bleibt Text: Das Board rechnet, was mit = anfängt
+    if (text[0] === '=') text = "'" + text;
     this.top = Math.min(this.top, r);
     this.left = Math.min(this.left, c);
     this.bottom = Math.max(this.bottom, r);
     this.right = Math.max(this.right, c);
+    if (r < this.top + MAX_ROWS && c < this.left + MAX_COLS) this.cells.push([r, c, text]);
+  }
+
+  /** Zeilen stehen aufsteigend in der Datei: Ist etwas unterhalb des Ausschnitts angekommen, braucht niemand weiterzulesen */
+  get full() {
+    return this.bottom >= this.top + MAX_ROWS;
   }
 
   done() {
@@ -217,7 +238,7 @@ class Grid {
 /** Zeilen einer CSV-Datei. Ein Hochkomma vor +, - oder @ ist der Formelschutz aus Exporten, das vor = bleibt: Sonst rechnete die Zelle. */
 export function csvRows(text) {
   const grid = new Grid();
-  parseCsv(text, { raw: true }).forEach((row, r) => row.forEach((v, c) => grid.set(r, c, /^'[+\-@]/.test(v) ? v.slice(1) : literal(v))));
+  parseCsv(text, { raw: true }).forEach((row, r) => row.forEach((v, c) => grid.set(r, c, /^'[+\-@]/.test(v) ? v.slice(1) : v)));
   return grid.done();
 }
 
@@ -227,8 +248,11 @@ export async function readTableFile(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (/\.xls$/i.test(file.name) || (bytes[0] === 0xd0 && bytes[1] === 0xcf)) throw refuse(T('Alte oder mit Kennwort geschützte Excel-Dateien lassen sich nicht lesen. Speichere die Datei ohne Kennwort als .xlsx.'));
   let sheets;
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
-    const zip = await readZip(bytes.buffer);
+  // Vier Zeichen: Eine CSV-Datei kann mit „PK“ anfangen (PKW;Preis)
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4) {
+    const zip = await readZip(bytes.buffer, { maxTotal: MAX_UNZIPPED }).catch((e) => {
+      throw e.message === TOO_BIG ? refuse(T('Die Datei ist zu groß.')) : e;
+    });
     sheets = zip.names.includes('content.xml') ? await readOds(zip) : await readXlsx(zip);
   } else sheets = [{ name: '', ...csvRows(decodeText(bytes)) }];
   return sheets.filter((s) => s.rows.length);

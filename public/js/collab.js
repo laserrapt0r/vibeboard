@@ -552,7 +552,8 @@ function openResults() {
 // Ergebnis als Tabelle, nach Stimmen sortiert. Privates und Verborgenes bleibt wie in jedem Export außen vor.
 function voteResult() {
   const { usable } = exportable();
-  const ranked = votedElements(app.session.voting).filter((r) => usable(r.el) && !r.el.concealed);
+  // Plätze erst danach: Eine Lücke verriete, dass etwas fehlt
+  const ranked = withRanks(votedElements(app.session.voting).filter((r) => usable(r.el) && !r.el.concealed));
   if (!ranked.length) toast(T('Nichts zu exportieren'));
   return ranked.length ? voteTable(ranked, elementLabel) : null;
 }
@@ -575,10 +576,14 @@ function votesToBoard() {
 }
 
 // Gleich viele Stimmen, gleicher Platz: 1, 1, 3
-function votedElements(v) {
-  const rows = Object.entries(v?.votes || {}).map(([id, m]) => ({ id, el: getEl(id), n: Object.values(m).reduce((a, b) => a + b, 0), voters: Object.keys(m).length })).filter((r) => r.el).sort((a, b) => b.n - a.n);
+function withRanks(rows) {
   rows.forEach((r, i) => (r.rank = i && rows[i - 1].n === r.n ? rows[i - 1].rank : i + 1));
   return rows;
+}
+
+function votedElements(v) {
+  const rows = Object.entries(v?.votes || {}).map(([id, m]) => ({ id, el: getEl(id), n: Object.values(m).reduce((a, b) => a + b, 0), voters: Object.keys(m).length })).filter((r) => r.el).sort((a, b) => b.n - a.n);
+  return withRanks(rows);
 }
 
 app.on('renderVotesPanel', (side, close) => {

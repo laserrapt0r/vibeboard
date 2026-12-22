@@ -175,6 +175,15 @@ function random(seed) {
     assert(book.jumps.size <= lines.length);
     seen += book.jumps.size;
   }
+  // Viele auf einmal gehen über das Raster und müssen dasselbe liefern
+  const many2 = Array.from({ length: 400 }, (_, i) => {
+    const x = roll(6000) - 3000, y = roll(6000) - 3000, far = roll(20) ? 400 : 6000;
+    return line('m' + i, kinds[roll(3)], x, y, x + roll(far), y + roll(far), x + roll(far), y - roll(far));
+  });
+  const full = new JumpBook();
+  full.update(many2.map((l) => [l.id, l]), many2.map((l) => l.id));
+  for (const l of many2) assert.deepStrictEqual(full.jumps.get(l.id) || [], jumpsOf(l, many2), 'Raster findet andere Nachbarn');
+  assert(full.jumps.size > 100, `Raster: kaum Brücken (${full.jumps.size})`);
   assert(seen > 1000, `Der Zufallstest traf kaum Brücken: ${seen}`);
   console.log('Linienbrücken: bestanden');
 
@@ -185,11 +194,14 @@ function random(seed) {
     ['0.30000000000000004', '', '0,3'], ['1234.5', '#,##0.00', '1234,50'], ['1.25', '0.0#', '1,25'], ['1.2', '0.0#', '1,2'], ['0.155', '0%', '16 %'], ['0.155', '0.0%', '15,5 %'],
     ['0.5', '# ?/?', '0,5'], ['12345', '0.00E+00', '12345'], ['-0.001', '0.00', '0,00'], ['3', '0" Tage"', '3'], ['5', '[Red]0;[Blue]-0', '5'], ['7.5', '#,##0.00 "€"', '7,50'], ['7.5', '[$€-407] 0.00', '7,50'],
     ['46378', 'yyyy-mm-dd', '22.12.2026'], ['46378.75', 'dd.mm.yyyy hh:mm', '22.12.2026 18:00'], ['0.75', 'h:mm', '18:00'], ['1.5', '[h]:mm:ss', '36:00:00'], ['1', 'd.m.yy', '01.01.1900'], ['61', 'd.m.yy', '01.03.1900'],
-    ['0', 'd.m.yy', '01.01.1904', { base1904: true }], ['46378', 'mmmm', '22.12.2026'], ['abc', '0', 'abc'], ['-5', 'd.m.yy', '-5'],
+    ['0', 'd.m.yy', '01.01.1904', { base1904: true }], ['46378', 'mmmm', '22.12.2026'], ['abc', '0', 'abc'], ['1067', '00000', '01067'], ['7', '000.0', '007,0'], ['0.5', '[mm]:ss', '720:00'], ['0.001', '[s]', '86'], ['-5', 'd.m.yy', '-5'],
   ]) assert.strictEqual(showNumber(raw, code, { ...de, ...more }), want, `${raw} mit ${code}`);
   assert.deepStrictEqual(formatKind('General'), {});
   assert.deepStrictEqual(csvRows('\ufeffa;"b;c"\r\n;\r\n"x\ny";=1+1\r\n').rows, [['a', 'b;c'], ['', ''], ['x\ny', "'=1+1"]]);
   assert.deepStrictEqual(csvRows("sep=,\n'-abc,'=x\n-5,'n").rows, [['-abc', "'=x"], ['-5', "'n"]]);
+  assert.deepStrictEqual(csvRows('Regal 5" breit,Preis\nx,1').rows[0], ['Regal 5" breit', 'Preis']);
+  assert.deepStrictEqual(csvRows('"a,b,c";d\n1;2').rows, [['a,b,c', 'd'], ['1', '2']]);
+  assert.deepStrictEqual(csvRows('x;\u0000=1+1').rows, [['x', "'=1+1"]]);
   const big = csvRows(Array.from({ length: 300 }, (_, r) => Array.from({ length: 60 }, (_, c) => `${r}.${c}`).join('\t')).join('\n'));
   assert(big.cut && big.rows.length === 200 && big.rows[0].length === 50 && big.rows[199][49] === '199.49');
   console.log('Tabellendateien: bestanden');

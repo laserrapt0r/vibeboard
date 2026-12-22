@@ -73,6 +73,30 @@ export function jumpPath(pts, jumps) {
   return d;
 }
 
+// Nachbarn über ein Raster finden: Beim Verschieben des ganzen Boards vergliche sich sonst jede Linie mit jeder
+const INDEX_FROM = 30;
+function nearIndex(lines) {
+  const cell = Math.max(100, lines.reduce((n, l) => n + l.bbox.w + l.bbox.h, 0) / lines.length);
+  const span = ({ x, y, w, h }) => [x, y, x + w, y + h].map((v) => Math.floor(v / cell));
+  const cells = new Map(), wide = [];
+  const each = ([x0, y0, x1, y1], fn) => {
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) fn(`${x},${y}`);
+  };
+  const big = ([x0, y0, x1, y1]) => !((x1 - x0 + 1) * (y1 - y0 + 1) <= 64);
+  lines.forEach((l, i) => {
+    const s = span(l.bbox);
+    if (big(s)) wide.push(i);
+    else each(s, (k) => (cells.has(k) ? cells.get(k).push(i) : cells.set(k, [i])));
+  });
+  return (l) => {
+    const s = span(l.bbox);
+    if (big(s)) return lines;
+    const found = new Set(wide);
+    each(s, (k) => cells.get(k)?.forEach((i) => found.add(i)));
+    return [...found].sort((a, b) => a - b).map((i) => lines[i]);
+  };
+}
+
 /** Hält die Brücken eines Boards aktuell und rechnet nur neu, was sich berührt */
 export class JumpBook {
   constructor() {
@@ -98,11 +122,14 @@ export class JumpBook {
     }
     if (!areas.length) return [];
     const lines = order.map((id) => this.lines.get(id)).filter(Boolean);
-    for (const l of lines) if (!again.has(l.id) && areas.some((b) => meets(l.bbox, b))) again.add(l.id);
+    // Ändert sich fast alles, ist die Suche nach den Übrigen teurer, als sie mitzurechnen
+    if (areas.length > lines.length) lines.forEach((l) => again.add(l.id));
+    else for (const l of lines) if (!again.has(l.id) && areas.some((b) => meets(l.bbox, b))) again.add(l.id);
+    const near = again.size > INDEX_FROM ? nearIndex(lines) : () => lines;
     const out = [];
     for (const l of lines) {
       if (!again.has(l.id)) continue;
-      const next = jumpsOf(l, lines);
+      const next = jumpsOf(l, near(l));
       const was = this.jumps.get(l.id) || [];
       if (next.length !== was.length || next.some((v, i) => Math.abs(v - was[i]) > 0.05)) out.push(l.id);
       if (next.length) this.jumps.set(l.id, next);

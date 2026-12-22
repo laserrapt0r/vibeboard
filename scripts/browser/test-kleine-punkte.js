@@ -31,18 +31,18 @@ const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xm
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const XLSX = {
   'xl/workbook.xml': `<workbook ${NS}><sheets><sheet name="Plan &amp; Ist" sheetId="7" r:id="rId3"/><sheet name="Geheim" sheetId="8" state="hidden" r:id="rId4"/><sheet name="Leer" sheetId="9" r:id="rId5"/><sheet name="Zwei" sheetId="10" r:id="rId6"/></sheets></workbook>`,
-  'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${[[3, 'worksheets/sheet1.xml'], [4, 'worksheets/sheet2.xml'], [5, '/xl/worksheets/sheet3.xml'], [6, 'worksheets/sheet4.xml'], [7, 'sharedStrings.xml'], [8, 'styles.xml']].map(([n, t]) => `<Relationship Id="rId${n}" Type="${REL}/x" Target="${t}"/>`).join('')}</Relationships>`,
+  'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${[[3, 'worksheets/sheet1.xml'], [4, 'worksheets/sheet2.xml'], [5, '/xl/worksheets/sheet3.xml'], [6, 'blatt4.xml'], [7, 'sharedStrings.xml'], [8, 'styles.xml']].map(([n, t]) => `<Relationship Id="rId${n}" Type="${REL}/${n < 7 ? 'worksheet' : 'x'}" Target="${t}"/>`).join('')}</Relationships>`,
   'xl/sharedStrings.xml': `<sst ${NS}><si><t>Name</t></si><si><r><t xml:space="preserve">Zwei </t></r><r><rPr><b/></rPr><t>Teile</t></r><rPh sb="0" eb="1"><t>weg</t></rPh></si><si><t>=SUMME(A1)</t></si></sst>`,
-  'xl/styles.xml': `<styleSheet ${NS}><numFmts><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/></numFmts><cellStyleXfs><xf numFmtId="9"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="10"/></cellXfs></styleSheet>`,
+  'xl/styles.xml': `<styleSheet ${NS}><numFmts><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/></numFmts><dxfs><dxf><numFmt numFmtId="164" formatCode="General"/></dxf></dxfs><cellStyleXfs><xf numFmtId="9"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="10"/></cellXfs></styleSheet>`,
   'xl/worksheets/sheet1.xml': `<worksheet ${NS}><sheetData><row r="3"><c r="B3" t="s"><v>0</v></c><c r="C3" t="s"><v>1</v></c><c r="D3" t="inlineStr"><is><t>Drei_x000A_Zeilen</t></is></c></row><row r="5"><c r="B5" s="1"><v>46378</v></c><c r="C5" s="2"><v>0.125</v></c><c r="D5"><f>1+1</f><v>2.5</v></c><c r="E5" t="s"><v>2</v></c><c r="F5" t="b"><v>1</v></c><c r="G5" t="e"><v>#DIV/0!</v></c></row></sheetData></worksheet>`,
   'xl/worksheets/sheet2.xml': `<worksheet ${NS}><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>`,
   'xl/worksheets/sheet3.xml': `<worksheet ${NS}><sheetData/></worksheet>`,
-  'xl/worksheets/sheet4.xml': `<worksheet ${NS}><sheetData><row><c><v>1</v></c><c><v>2</v></c></row></sheetData></worksheet>`,
+  'xl/blatt4.xml': `<worksheet ${NS}><sheetData><row><c><v>1</v></c><c><v>2</v></c></row></sheetData></worksheet>`,
 };
 const O = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
 const ODS = {
   mimetype: 'application/vnd.oasis.opendocument.spreadsheet',
-  'content.xml': `<office:document-content ${O}><office:body><office:spreadsheet><table:table table:name="Blatt"><table:table-header-rows><table:table-row><table:table-cell office:value-type="string"><text:p>Kopf<text:s text:c="2"/>eins</text:p><office:annotation><text:p>Notiz</text:p></office:annotation></table:table-cell><table:table-cell table:number-columns-repeated="2" office:value-type="float" office:value="3.5"><text:p>3,50</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16381"/></table:table-row></table:table-header-rows><table:table-row table:number-rows-repeated="2"><table:table-cell/><table:covered-table-cell/><table:table-cell office:value-type="string"><text:p>=x</text:p><text:p>y</text:p></table:table-cell></table:table-row><table:table-row table:number-rows-repeated="1048573"><table:table-cell table:number-columns-repeated="16384"/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`,
+  'content.xml': `<office:document-content ${O}><office:body><office:spreadsheet><table:table table:name="Blatt"><table:table-header-rows><table:table-row><table:table-cell office:value-type="string"><text:p>Kopf<text:s text:c="2"/>eins</text:p><office:annotation><text:p>Notiz</text:p></office:annotation></table:table-cell><table:table-cell table:number-columns-repeated="2" office:value-type="float" office:value="3.5"><text:p>3,50</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16381"/></table:table-row></table:table-header-rows><table:table-row table:number-rows-repeated="2"><table:table-cell/><table:covered-table-cell office:value-type="percentage" office:value="0.5"/><table:table-cell office:value-type="string"><text:p>=x</text:p><text:p>y</text:p></table:table-cell></table:table-row><table:table-row table:number-rows-repeated="1048573"><table:table-cell table:number-columns-repeated="16384"/></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`,
 };
 
 (async () => {
@@ -102,19 +102,29 @@ const ODS = {
   ok(t?.rows === 3 && t.cols === 6 && t.colW.length === 6 && t.rowH.length === 3 && t.rowH[0] > t.rowH[1], 'Größe folgt dem Inhalt', t);
   done = await importTable(await file('liste.ods', ODS));
   t = await done();
-  ok(same(t?.cells, [['Kopf  eins', '3,50', '3,50'], ['', '', "'=x\ny"], ['', '', "'=x\ny"]]), 'OpenDocument: Wiederholungen, Leerzeichen, ohne Kommentar', t?.cells);
+  ok(same(t?.cells, [['Kopf  eins', '3,50', '3,50'], ['', '50 %', "'=x\ny"], ['', '50 %', "'=x\ny"]]), 'OpenDocument: Wiederholungen, Leerzeichen, ohne Kommentar', t?.cells);
   fs.writeFileSync(`${TMP}/alt.csv`, Buffer.from('Stadt;Wert\r\nM\xfcnchen;1,5\r\n', 'latin1'));
   done = await importTable(`${TMP}/alt.csv`);
   t = await done();
   ok(same(t?.cells, [['Stadt', 'Wert'], ['München', '1,5']]), 'CSV in Windows-1252', t?.cells);
-  fs.writeFileSync(`${TMP}/kaputt.xlsx`, Buffer.concat([Buffer.from('PK'), Buffer.alloc(100, 7)]));
+  fs.writeFileSync(`${TMP}/pkw.csv`, 'PKW;Preis\nGolf;20000\n');
+  done = await importTable(`${TMP}/pkw.csv`);
+  t = await done();
+  ok(same(t?.cells, [['PKW', 'Preis'], ['Golf', '20000']]), 'CSV, die mit „PK“ anfängt', t?.cells);
+  const bomb = '<table:table-row table:number-rows-repeated="1000"><table:table-cell table:number-columns-repeated="1000"><text:p>x</text:p></table:table-cell></table:table-row>'.repeat(3000);
+  const start = Date.now();
+  done = await importTable(await file('viel.ods', { ...ODS, 'content.xml': ODS['content.xml'].replace(/<table:table-header-rows>.*<\/table:table>/s, () => `${bomb}</table:table>`) }));
+  t = await done();
+  ok(t?.rows === 200 && t.cols === 50 && Date.now() - start < 15000 && /gekürzt auf 200 Zeilen und 50 Spalten/.test(await toastText(A)), 'Millionen wiederholte Zellen: gekürzt und flott', [t?.rows, t?.cols, Date.now() - start]);
+  await ev(A, async () => (await import('/js/core.js')).undo());
+  fs.writeFileSync(`${TMP}/kaputt.xlsx`, Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.alloc(100, 7)]));
   const count = (await els(A)).length;
   await importTable(`${TMP}/kaputt.xlsx`);
   ok(await until(async () => /konnte nicht gelesen werden/.test(await toastText(A))) && (await els(A)).length === count, 'Beschädigte Datei: Meldung, keine Tabelle', await toastText(A));
   fs.writeFileSync(`${TMP}/alt.xls`, Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 1, 2, 3]));
   await importTable(`${TMP}/alt.xls`);
   ok(await until(async () => /als \.xlsx/.test(await toastText(A))), 'Altes Excel-Format: Hinweis', await toastText(A));
-  ok(await until(async () => (await els(B)).filter((e) => e.type === 'table').length === 3), 'Tabellen kommen bei anderen an');
+  ok(await until(async () => (await els(B)).filter((e) => e.type === 'table').length === 4), 'Tabellen kommen bei anderen an');
 
   console.log('=== Linienbrücken');
   const path = (p, x) => ev(p, (x) => document.querySelector(`g[data-id="${x}"] path:not(.hit)`).getAttribute('d'), x);
