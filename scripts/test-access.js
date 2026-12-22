@@ -456,6 +456,7 @@ async function contributions(people, ids) {
     { op: 'voting', voting: { active: true, startedAt: n, votesPerUser: 3 } },
     { op: 'estimation', action: 'start', elId: 'card1' },
     { op: 'retro', action: 'start' },
+    { op: 'startView', startView: { x: n, y: 0, w: 100, h: 100 } },
     { op: 'presentation', action: 'start', slide: { id: null, i: 0, n: 1, x: 0, y: 0, w: 10, h: 10 } },
     { op: 'delete', id: `opfer${n}` },
   ];
@@ -473,6 +474,16 @@ async function contributions(people, ids) {
   await editor.send(editorOps(2));
   const edited = await board();
   check(!edited.elements.opfer2 && edited.elements.neuFrame2 && edited.elements.neuForm2 && edited.elements.neuKarte2 && edited.elements.note1.text !== start.elements.note1.text, 'Gegenprobe: Bearbeiten darf diese Operationen nicht, der Test beweist nichts');
+  // Startansicht: Zahlen und Frame prüft der Server, Ungültiges lässt sie stehen
+  check(edited.session.startView?.x === 2, 'Gegenprobe: Bearbeiten legt die Startansicht nicht fest');
+  for (const startView of [{ x: 0, y: 0, w: 0, h: 5 }, { x: 'a', y: 0, w: 5, h: 5 }, { frame: 'gibtEsNicht' }, { frame: 'note1' }, 'x', undefined]) {
+    await editor.send([{ op: 'startView', startView }]);
+    check((await board()).session.startView?.x === 2, `Startansicht: ungültige Angabe übernommen: ${JSON.stringify(startView)}`);
+  }
+  await editor.send([{ op: 'startView', startView: { frame: 'neuFrame2', x: 5, extra: 'x' } }]);
+  check(JSON.stringify((await board()).session.startView) === '{"frame":"neuFrame2"}', 'Startansicht: Frame falsch gespeichert');
+  await editor.send([{ op: 'startView', startView: null }]);
+  check((await board()).session.startView === null, 'Startansicht lässt sich nicht entfernen');
   // Eigene Notizen: anlegen, ändern, löschen, höchstens drei, ohne Eigentum im Element
   // Kennung wie im Browser: Eine gelöschte Kennung lässt sich nicht übernehmen, eine selbst gewählte auch nicht
   const ownId = (key = guest.hello.idKey) => {

@@ -64,6 +64,7 @@
   - Geändert in 4.20.0: Gedrehte Notizen, Texte, Formen und Bilder behalten ihre Drehung (`rot`); eingeklappte Mindmap-Äste fehlen (REQ-ELEM-025).
   - Geändert in 4.16.0: Der Frame-Titel steht im Titelfeld der Folie (Platzhalter `title`, sichtbar in der Gliederung von PowerPoint), die Inhalte rücken darunter. Folien ohne Titel und der Export ohne Frames nutzen die ganze Fläche.
   - Geändert in 4.20.0: Bilder tragen ihre Bildbeschreibung als Alternativtext, Listenpunkte in Notizen, Texten und Formen einen hängenden Einzug (REQ-ELEM-026, REQ-EDIT-024).
+  - Geändert in 4.21.0: Ausgeblendete Folien sind enthalten und in PowerPoint als ausgeblendet gekennzeichnet (`show="0"`). Die Deckkraft kommt als Alphawert mit (REQ-MOD-013, REQ-ELEM-027).
 
 ### REQ-IO-009 PDF-Datei
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -75,6 +76,7 @@
   - Die Datei entsteht im Browser. Es kommt keine Abhängigkeit hinzu, die Content-Security-Policy bleibt unverändert.
   - Große Boards: Höchstens 2400 Pixel je Seite, ab 31 Seiten 1600. Die Seiten werden nacheinander gerendert. Über 300 MB bricht der Export mit einem Hinweis ab.
   - Private Inhalte, verborgene Bereiche und Kommentare fehlen wie beim Export nach PowerPoint.
+  - Geändert in 4.21.0: Ausgeblendete Folien fehlen, ebenso beim Drucken. Die Meldung nennt ihre Zahl; sind alle ausgeblendet, entsteht keine Datei (REQ-MOD-013).
 
 ### REQ-IO-010 Öffentliche API
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -87,3 +89,31 @@
   - Stifteingaben, Dateien und Diagramme lassen sich lesen, verschieben und löschen, aber nicht anlegen. Beim Löschen verschwinden angeschlossene Verbinder mit, die Antwort nennt alle gelöschten Kennungen.
   - Fehler haben eine einheitliche Form `{ error: { code, message, requestId } }`; `code` ist zugesagt.
   - Innerhalb von v1 werden Felder und Codes weder umbenannt noch entfernt.
+
+### REQ-IO-011 CSV-Export
+- **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Inhalte des Boards und einzelne Tabellen lassen sich in Tabellenprogrammen weiterverwenden.
+- **Akzeptanzkriterien:**
+  - „Exportieren“ im Boardmenü bietet „Als CSV-Tabelle“ und bei einer Auswahl „Auswahl als CSV“, das Kontextmenü „Als CSV
+    exportieren“. Ein gewählter Frame nimmt seinen Inhalt mit. Verfügbar für alle, die auch die übrigen Exporte haben.
+  - Spalten: Art, Frame, Text, Beschreibung, Status, Zuständig, Beginn, Fällig am, Priorität, Story Points, Schlüssel,
+    Schlagwörter, Link. Eine Zeile je Element mit lesbarem Inhalt; Zeichnungen, Linien ohne Beschriftung und Bilder ohne
+    Beschreibung fehlen. Reihenfolge: Frames wie im Panel, darin von oben nach unten, zuletzt, was in keinem Frame liegt.
+  - „Tabelle als CSV exportieren“ bei einer gewählten Tabelle schreibt deren Zeilen und Spalten; Formeln erscheinen als Ergebnis.
+  - UTF-8 mit BOM, Zeilenende CRLF, Maskierung nach RFC 4180. Trennzeichen ist das Semikolon, wo die Sprache der Oberfläche ein
+    Dezimalkomma hat, sonst das Komma.
+  - Schutz vor Formeln: Zellen, die mit =, +, - oder @ (auch nach Leerraum oder in Vollbreite), Tabulator oder Wagenrücklauf
+    beginnen, bekommen ein Hochkomma davor. Reine Zahlen wie „-5“ bleiben Zahlen.
+  - Private Elemente, verborgene Bereiche, eingeklappte Mindmap-Äste und Kommentare fehlen wie im PDF.
+
+### REQ-IO-012 Als Bild oder Text kopieren
+- **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Auswahl gelangt ohne Umweg über eine Datei in andere Programme.
+- **Akzeptanzkriterien:**
+  - Das Kontextmenü bietet unter „Exportieren“ „Als Bild kopieren“ (PNG, doppelte Auflösung, weißer Grund) und „Als Text
+    kopieren“. Strg+C kopiert weiterhin Board-Elemente.
+  - Der Text steht in Lesereihenfolge (Frames wie im Panel, darin von oben nach unten), bei Karten mit Beschreibung, Tabellen mit
+    Tabulatoren zwischen den Spalten.
+  - Private Elemente, verborgene Bereiche, eingeklappte Äste und Kommentare fehlen wie im PDF.
+  - Kann oder erlaubt der Browser das Kopieren von Bildern nicht, sagt das eine Meldung und bietet die PNG-Datei an. Text wird
+    ohne sichere Verbindung über den alten Kopierbefehl versucht; scheitert auch er, sagt das eine Meldung.

@@ -1,6 +1,6 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
 import { T, LOCALE, DEC } from './i18n.js';
-import { esc, FONT, wrap, fitText, measure, contrastText, initials, unionRect, fontPx, MAX_ALT } from './util.js';
+import { esc, FONT, wrap, fitText, measure, contrastText, blend, initials, unionRect, fontPx, MAX_ALT } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
 import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
@@ -534,7 +534,7 @@ function umlClassSvg(el, x, y, w, h, outline, stroke, sw, color) {
   const size = fontPx(el.fontSize, 14), lh = size * LH, pad = 8, padY = 6;
   const secs = splitClassText(el.text);
   while (secs.length < (el.shape === 'umlclass' ? 3 : 2)) secs.push([]);
-  let out = `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${outline}`;
+  let out = '';
   let cy = y, seps = '';
   secs.forEach((sec, i) => {
     const name = i === 0;
@@ -554,8 +554,8 @@ function umlClassSvg(el, x, y, w, h, outline, stroke, sw, color) {
     cy += sh;
     if (!last && cy < y + h - 1) seps += lineD(x, cy, x + w, cy) + ' ';
   });
-  if (seps) out += `<path d="${seps}" fill="none" stroke="${stroke}" stroke-width="${sw}"/>`;
-  return out;
+  if (seps) seps = `<path d="${seps}" fill="none" stroke="${stroke}" stroke-width="${sw}"/>`;
+  return fade(el, `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${outline}${seps}`) + out;
 }
 
 export function shapeTextBox(kind, x, y, w, h, pad = 10) {
@@ -719,9 +719,28 @@ export function mindFold(elements) {
   return { hidden, kids, count };
 }
 
+/* ---------------- Deckkraft ---------------- */
+
+// Gleiche Werte in lib/sanitize.js
+export const FADING = new Set(['sticky', 'shape', 'text', 'image', 'emoji', 'pen']);
+export const MIN_OPACITY = 0.1;
+
+export function alphaOf(el) {
+  const v = el && FADING.has(el.type) && el.opacity != null ? Number(el.opacity) : 1;
+  return Number.isFinite(v) ? Math.max(MIN_OPACITY, Math.min(1, v)) : 1;
+}
+
+const fade = (el, markup) => (alphaOf(el) < 1 && markup ? `<g opacity="${alphaOf(el)}">${markup}</g>` : markup);
+
+// Sichtbare Füllung: Durch eine durchscheinende Fläche wirkt der Untergrund mit, danach richtet sich die automatische Schriftfarbe
+export const shownFill = (el, under) => (alphaOf(el) < 1 && el.fill ? blend(el.fill, under || '#ffffff', alphaOf(el)) : el.fill);
+
+const ownFill = (el, env) => shownFill(el, alphaOf(el) < 1 && env.under ? env.under(el) : null);
+
 export function safeEl(el) {
   const o = { ...el };
-  for (const k of ['x', 'y', 'w', 'h', 'strokeWidth', 'rows', 'cols', 'opacity']) if (k in o) o[k] = fin(o[k]);
+  for (const k of ['x', 'y', 'w', 'h', 'strokeWidth', 'rows', 'cols']) if (k in o) o[k] = fin(o[k]);
+  if ('opacity' in o) o.opacity = alphaOf(o);
   if (o.fontSize != null && o.fontSize !== 'auto') o.fontSize = fontPx(o.fontSize);
   for (const k of ['fill', 'stroke', 'textColor', 'color', 'headerFill', 'borderColor']) {
     if (!(k in o)) continue;
@@ -734,7 +753,9 @@ export function safeEl(el) {
     if (r === null) delete o.rotation;
     else o.rotation = r;
   }
+  if ('linkTo' in o && !(LINKABLE.has(o.type) && /^[\w-]{1,64}$/.test(o.linkTo) && o.linkTo !== o.id)) delete o.linkTo;
   if ('collapsed' in o && o.collapsed !== true) delete o.collapsed;
+  if ('slideOff' in o && (o.slideOff !== true || o.type !== 'frame' || o.kind === 'topic')) delete o.slideOff;
   if (o.type === 'pen') o.points = Array.isArray(o.points) ? o.points.map((p) => (p && p.length > 2 ? [fin(p[0]), fin(p[1]), fin(p[2])] : [fin(p && p[0]), fin(p && p[1])])) : [];
   if ('lanes' in o) o.lanes = o.type === 'frame' && Array.isArray(o.lanes) ? o.lanes.slice(0, 12).map((l) => ({ title: String((l && l.title) ?? '') })) : undefined;
   // Bildbeschreibung: nur Text, landet in <title> und aria-label
@@ -1138,7 +1159,7 @@ const inked = (env, el, color) => (env.ink ? env.ink(el, color) : color === '#f1
 export function shapeTextColor(el, env) {
   const open = !el.fill || el.fill === 'transparent' || el.fill === 'none';
   if (labelOutside(el.shape) || open) return inked(env, el, el.textColor || '#1a1a1a');
-  return el.textColor || contrastText(el.fill);
+  return el.textColor || contrastText(ownFill(el, env));
 }
 
 /* ---------------- Symbole aus Symbolsätzen ---------------- */
@@ -1175,19 +1196,24 @@ function iconSvg(el, env, x, y, w, h) {
   const at = `transform="translate(${tx} ${ty}) scale(${Math.round(s * 10000) / 10000})" color="${stroke}"`;
   // Linien (Tabler, Elektro, Verfahrenstechnik) und Flächen (Carbon) nehmen die Linienfarbe, farbige Symbole behalten ihre Farben
   const paint = mode === 'fill' ? ` fill="${stroke}" stroke="none"` : mode === 'color' ? '' : ` fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"`;
-  return `${hit}<g ${at}${paint}>${iconBody(el.shape)}</g>${label}`;
+  return `${hit}${fade(el, `<g ${at}${paint}>${iconBody(el.shape)}</g>`)}${label}`;
 }
 
-// Exporte kennen die Farbe des Untergrunds nicht. Für Symbole wird sie hier bestimmt: list steht in der Zeichenreihenfolge.
-export function iconForExport(el, list) {
-  if (!isIconKey(el.shape) || !AUTO_LINE.has(String(el.stroke || '#1a1a1a').toLowerCase())) return el;
+// Exporte kennen die Farbe des Untergrunds nicht. Hier wird sie bestimmt: list steht in der Zeichenreihenfolge.
+export function groundFor(el, list) {
   const cx = fin(el.x) + fin(el.w) / 2, cy = fin(el.y) + fin(el.h) / 2;
   let under = null;
   for (const s of list) {
     if (s.id === el.id) break;
     const open = !s.fill || s.fill === 'transparent' || s.fill === 'none';
-    if (['sticky', 'shape', 'frame'].includes(s.type) && !open && !isIconKey(s.shape) && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) under = s.fill;
+    if (['sticky', 'shape', 'frame'].includes(s.type) && !open && !isIconKey(s.shape) && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) under = shownFill(s, under);
   }
+  return under;
+}
+
+export function iconForExport(el, list) {
+  if (!isIconKey(el.shape) || !AUTO_LINE.has(String(el.stroke || '#1a1a1a').toLowerCase())) return el;
+  const under = groundFor(el, list);
   if (!under) return el;
   const c = contrastText(under);
   return { ...el, stroke: c, textColor: el.textColor || c };
@@ -1380,7 +1406,7 @@ function reviewBadgeSvg(el, env) {
 
 const dashFor = (el) => (el.dash === 'dotted' ? `${el.strokeWidth || 2} ${(el.strokeWidth || 2) * 2}` : el.dash ? `${(el.strokeWidth || 2) * 4} ${(el.strokeWidth || 2) * 3}` : '');
 
-const LINKABLE = new Set(['sticky', 'shape', 'text', 'card', 'image', 'emoji', 'frame', 'code']);
+export const LINKABLE = new Set(['sticky', 'shape', 'text', 'card', 'image', 'emoji', 'frame', 'code']);
 
 export function safeLink(url) {
   const u = String(url || '').trim();
@@ -1390,12 +1416,25 @@ export function safeLink(url) {
   return '';
 }
 
-function linkBadge(el) {
-  const href = safeLink(el.link);
-  if (!href || !LINKABLE.has(el.type)) return '';
+// Name eines Verweisziels, wie er am Link-Symbol steht
+export const linkName = (el) => String(el.title || el.text || el.name || el.alt || el.char || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+function linkBadge(el, env) {
+  if (!LINKABLE.has(el.type)) return '';
+  // Verweis auf ein Element dieses Boards. In Exporten gibt es nichts, wohin er springen könnte.
+  const inner = el.linkTo && env.noExternal ? '' : el.linkTo;
+  const href = inner ? '' : safeLink(el.link);
+  if (!href && !inner) return '';
   const s = el.type === 'frame' ? 24 : Math.max(16, Math.min(28, Math.min(el.w, el.h) * 0.14));
   const cx = el.type === 'frame' ? el.x + el.w - s : el.x + el.w - s * 0.75, cy = el.type === 'frame' ? el.y - s : el.y + s * 0.75;
   const k = s / 24;
+  if (inner) {
+    // Gelöscht, privat oder verborgen: überall dieselbe Auskunft
+    const to = env.get ? env.get(inner) : null;
+    const known = to && !to.hidden;
+    return `<g class="link-badge" data-target="${esc(inner)}"><title>${esc(known ? T`Springen zu: ${linkName(to) || T('Element')}` : T('Ziel nicht verfügbar'))}</title><circle cx="${cx}" cy="${cy}" r="${s / 2}" fill="${known ? '#0b7285' : '#868e96'}"/>` +
+      `<g transform="translate(${cx - 12 * k * 0.6},${cy - 12 * k * 0.6}) scale(${k * 0.6})" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 5l7 7-7 7"/></g></g>`;
+  }
   return `<g class="link-badge" data-link="${esc(href)}"><title>${esc(href)}</title><circle cx="${cx}" cy="${cy}" r="${s / 2}" fill="#4262ff"/>` +
     `<g transform="translate(${cx - 12 * k * 0.6},${cy - 12 * k * 0.6}) scale(${k * 0.6})" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></g></g>`;
 }
@@ -1418,7 +1457,9 @@ function renderPlain(el, env) {
   // Vorschaubildern und Exporten ebenfalls verdeckt
   if (el.hidden || (el.priv && env.redactPrivate)) return hiddenMarkup(el);
   const own = el.priv ? privateBadge(el) : '';
-  return renderBody(el, env) + reviewBadgeSvg(el, env) + (el.link ? linkBadge(el) : '') + own + (el.type === 'sticky' || el.type === 'shape' ? stickyTags(el) : '') + reactionsMarkup(el, env);
+  const body = renderBody(el, env);
+  // Notizen, Formen und Stift blenden in renderBody nur ihre Zeichnung aus: Die Schrift bleibt lesbar, Marken und Reaktionen auch
+  return (['text', 'image', 'emoji'].includes(el.type) ? fade(el, body) : body) + reviewBadgeSvg(el, env) + (el.link || el.linkTo ? linkBadge(el, env) : '') + own + (el.type === 'sticky' || el.type === 'shape' ? stickyTags(el) : '') + reactionsMarkup(el, env);
 }
 
 // Schlagwörter auf Notizen und Formen: kleine Etiketten oben links (zu lange werden gekürzt)
@@ -1501,6 +1542,12 @@ function concealMarkup(el, env) {
     `<text x="${x + w / 2}" y="${y + h / 2 + fs * 1.4}" font-family="${esc(FONT)}" font-size="${fs * 0.6}" text-anchor="middle" fill="#495057">${esc(T('Verborgen – die Moderation deckt diesen Bereich auf'))}</text>`;
 }
 
+// Ausgeblendete Folie: durchgestrichenes Auge neben dem Titel, nur für Bearbeitende und nie in Exporten
+function slideOffMark(x, y, s) {
+  return `<g class="slide-off"><title>${esc(T('Folie ausgeblendet: Die Präsentation überspringt sie'))}</title><rect x="${x}" y="${y}" width="${s}" height="${s}" fill="transparent"/>` +
+    `<g transform="translate(${r1(x)},${r1(y)}) scale(${r1((s / 24) * 100) / 100})" fill="none" stroke="#e8590c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7-0.4 1-1.2 2.3-2.4 3.5M6.2 6.3C3.9 7.7 2.5 9.9 2 12c1 2.5 5 7 10 7 1.6 0 3.1-.4 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></g></g>`;
+}
+
 // Höhe eines Code-Blocks aus der Zeilenzahl
 export function codeMetrics(el) {
   const fs = fontPx(el.fontSize, 14);
@@ -1517,9 +1564,10 @@ function renderBody(el, env) {
       const pad = Math.max(8, Math.min(w, h) * 0.08);
       const box = { x: x + pad, y: y + pad, w: w - pad * 2, h: h - pad * 2 };
       const lay = textLayout(el, box);
-      const author = env.showAuthor && el.author ? `<text x="${x + w - 8}" y="${y + h - 7}" font-family="${esc(FONT)}" font-size="${Math.max(8, Math.min(w, h) * 0.055)}" fill="${contrastText(el.fill)}" fill-opacity="0.55" text-anchor="end">${esc(el.author)}</text>` : '';
-      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#fff9b1'}" filter="url(#shadow)"/>` +
-        textSvg(box, lay, { color: el.textColor || contrastText(el.fill), align: el.align || 'center', valign: el.valign || 'middle', underline: el.underline, strike: el.strike }) + author;
+      const ink = contrastText(ownFill(el, env));
+      const author = env.showAuthor && el.author ? `<text x="${x + w - 8}" y="${y + h - 7}" font-family="${esc(FONT)}" font-size="${Math.max(8, Math.min(w, h) * 0.055)}" fill="${ink}" fill-opacity="0.55" text-anchor="end">${esc(el.author)}</text>` : '';
+      return fade(el, `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#fff9b1'}" filter="url(#shadow)"/>`) +
+        textSvg(box, lay, { color: el.textColor || ink, align: el.align || 'center', valign: el.valign || 'middle', underline: el.underline, strike: el.strike }) + author;
     }
     case 'shape': {
       const fill = el.fill || 'transparent';
@@ -1541,7 +1589,7 @@ function renderBody(el, env) {
       const box = shapeTextBox(kind, x, y, w, h);
       const lay = textLayout(el, box);
       const label = textSvg(box, lay, { color, align: el.align || 'center', valign: LABEL_BELOW.has(kind) ? 'top' : el.valign || 'middle', underline: el.underline, strike: el.strike });
-      return hit + deco.before + `${geo} ${outline}` + deco.after +
+      return hit + fade(el, deco.before + `${geo} ${outline}` + deco.after) +
         (label && CATALOG_VERTICAL.has(kind) ? `<g transform="rotate(-90 ${r1(box.x + box.w / 2)} ${r1(box.y + box.h / 2)})">${label}</g>` : label);
     }
     case 'text': {
@@ -1566,7 +1614,7 @@ function renderBody(el, env) {
       const tw = measure(title, ts, true) + 8;
       return `<rect class="frame-body" x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#ffffff'}" stroke="${el.stroke || '#d6d6d6'}" stroke-width="1"/>` +
         `<rect class="frame-title" x="${x}" y="${y - ts * 1.6}" width="${tw}" height="${ts * 1.5}" fill="transparent"/>` +
-        `<text class="frame-title-text" x="${x + 2}" y="${y - ts * 0.5}" font-family="${esc(FONT)}" font-size="${ts}" font-weight="bold" fill="${env.frameTitle ? env.frameTitle(el, x + 2, y - ts * 0.5) : '#6b6b6b'}">${esc(title)}</text>` + (Array.isArray(el.lanes) && el.lanes.length ? lanesSvg(el) : '') + concealMarkup(el, env);
+        `<text class="frame-title-text" x="${x + 2}" y="${y - ts * 0.5}" font-family="${esc(FONT)}" font-size="${ts}" font-weight="bold" fill="${env.frameTitle ? env.frameTitle(el, x + 2, y - ts * 0.5) : '#6b6b6b'}">${esc(title)}</text>` + (el.slideOff && env.slideMarks ? slideOffMark(x + tw + ts * 0.3, y - ts * 1.45, ts * 1.2) : '') + (Array.isArray(el.lanes) && el.lanes.length ? lanesSvg(el) : '') + concealMarkup(el, env);
     }
     case 'connector': {
       const g = connectorGeom(el, get);
@@ -1805,7 +1853,7 @@ export function renderSvgDocument(elements, { padding = 40, background = '#fffff
     vb.y -= 40;
     vb.h += 40;
   }
-  const body = list.map((e) => `<g>${renderElement(iconForExport(e, list), { get, redactPrivate, seesConcealed, noExternal: true })}</g>`).join('');
+  const body = list.map((e) => `<g>${renderElement(iconForExport(e, list), { get, redactPrivate, seesConcealed, noExternal: true, under: (x) => groundFor(x, list) })}</g>`).join('');
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${width || vb.w}" height="${height || vb.h}"><defs>${defsMarkup()}</defs>` +
       (background ? `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="${esc(background)}"/>` : '') + body + '</svg>',

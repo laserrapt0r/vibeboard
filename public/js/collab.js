@@ -9,7 +9,7 @@ import { followStruct, textCaretRects, gestureActive,
   BUSY_TTL, resendBusy, stageRect, isFolded,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
-import { elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
+import { goToStart, elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
 import { facilitatorItems, toolsReserved, leads } from './moderation.js';
 import * as bell from './notifications.js';
 import { foldable } from './banners.js';
@@ -667,10 +667,15 @@ function askWithoutFrames() {
       } }, T('Ganzes Board zeigen')))));
 }
 
-function startPresentation(startId, slides = frames()) {
-  const list = slides;
+function startPresentation(startId, slides) {
+  const all = slides || frames();
+  const list = all.filter((f) => !f.slideOff);
   if (audience?.following) return;
-  if (!list.length) return askWithoutFrames();
+  if (!all.length) return askWithoutFrames();
+  if (!list.length) return toast(T('Alle Folien sind ausgeblendet. Einblenden lassen sie sich im Panel „Frames“ und im Kontextmenü.'), 5000);
+  // Von einer ausgeblendeten Folie aus geht es mit der nächsten sichtbaren weiter, hinter der letzten bleibt es bei dieser
+  const from = all.findIndex((f) => f.id === startId);
+  if (from >= 0 && all[from].slideOff) startId = (all.slice(from).find((f) => !f.slideOff) || list.at(-1)).id;
   // Dieselbe Regel wie „Alle folgen mir“. Läuft schon eine Präsentation für alle, bleibt nur die eigene.
   if (app.viewOnly || toolsReserved() || audience) return beginPresentation(startId, list, false);
   const pick = (shared) => {
@@ -733,6 +738,30 @@ function showSlide() {
     app.sync.op({ op: 'presentation', action: present.sent < 0 ? 'start' : 'slide', slide: { id: f.id || null, i: present.i, n: present.list.length, x: el.x, y: el.y, w: el.w, h: el.h } });
     present.sent = present.i;
   }
+}
+
+export const presenting = () => !!present;
+
+// Interner Link in der Präsentation: Er wechselt zur Folie, auf der das Ziel liegt
+export function presentElement(el) {
+  const b = bounds(el), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const slides = present.list.map((s) => getEl(s.id) || s);
+  let at = slides.findIndex((s) => s.id === el.id);
+  if (at < 0) {
+    slides.forEach((s, i) => {
+      if (cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h && (at < 0 || s.w * s.h < slides[at].w * slides[at].h)) at = i;
+    });
+  }
+  if (at < 0) return toast(T('Das Ziel liegt auf keiner Folie dieser Präsentation'));
+  const from = present.i;
+  if (at === from) return toast(T('Das Ziel liegt auf dieser Folie'));
+  present.i = at;
+  showSlide();
+  toast(T`Folie ${at + 1}`, 6000, { label: T('Zurück'), onClick: () => {
+    if (!present) return;
+    present.i = from;
+    showSlide();
+  } });
 }
 
 // Sichtbar beim Start und nach jeder Aktivität, erst danach tritt die Leiste zurück
@@ -1099,7 +1128,7 @@ export function initCollab() {
     renderVoting();
     if (first) {
       first = false;
-      if (!hadView && !audience?.following) requestAnimationFrame(() => fitAll(false));
+      if (!hadView && !audience?.following) requestAnimationFrame(() => goToStart(false) || fitAll(false));
       if (app.session.voting && !app.session.voting.active && Object.keys(app.session.voting.votes || {}).length) hideResults = true;
     }
     rerenderAll();
@@ -1158,7 +1187,7 @@ export function initCollab() {
           toast(T`${op.voting.by || T('Jemand')} hat eine Abstimmung gestartet`);
         }
         renderVoting();
-      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation'].includes(op.op)) {
+      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView'].includes(op.op)) {
         app.session[op.op] = op[op.op];
         app.emit('session', op.op);
       }

@@ -39,6 +39,8 @@ body.dark {
 .skip-link:focus { top: 8px; }
 .element-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .element-list .btn { text-align: left; }
+.element-list li { display: flex; align-items: center; gap: 4px; }
+.element-list li .btn.block { flex: 1; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
@@ -194,7 +196,21 @@ body.dark .btn.danger:not(.primary):not(:hover) { color: #ff8f8f; }
   background: linear-gradient(135deg, transparent 45%, #e03131 45%, #e03131 55%, transparent 55%), var(--panel) !important;
 }
 .custom-color { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.color-panel { max-width: 250px; }
+.color-panel .custom-color { flex-wrap: wrap; }
+.custom-color .btn[hidden] { display: none; }
+.custom-color label { display: flex; align-items: center; gap: 8px; }
+.custom-color .icon-btn { width: 28px; height: 28px; }
+.swatches.own { margin-top: 4px; }
+.swatches.own.removing .swatch { position: relative; }
+.swatches.own.removing .swatch::after {
+  content: '×'; position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%;
+  background: #e03131; color: #fff; font-size: 13px; line-height: 15px; text-align: center;
+}
 .custom-color input { width: 36px; height: 24px; padding: 0; border: 0; background: none; }
+.opacity-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.opacity-row input { flex: 1; min-width: 110px; padding: 0; accent-color: var(--accent); }
+.opacity-row output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
 
 .shape-grid { display: grid; grid-template-columns: repeat(4, 48px); gap: 4px; }
 .shape-pop { max-height: min(70vh, 560px); overflow-y: auto; }
@@ -474,6 +490,11 @@ body.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
 .frame-thumb { width: 72px; height: 44px; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: #fff; }
 .frame-thumb svg { width: 100%; height: 100%; display: block; }
 .frame-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.frame-name small { display: block; color: var(--muted); font-weight: 400; font-size: 11px; }
+.frame-item.off .frame-thumb, .frame-item.off .frame-no { opacity: 0.45; }
+.frame-tools { display: flex; align-items: center; gap: 2px; }
+.frame-tools .frame-off { width: 26px; height: 26px; }
+.frame-tools .frame-off svg { width: 16px; height: 16px; }
 .frame-ord { display: flex; flex-direction: column; }
 .frame-ord .icon-btn { width: 22px; height: 18px; }
 .frame-ord svg { width: 14px; height: 14px; }
@@ -527,6 +548,14 @@ body.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
   padding: 4px 6px 4px 14px; border-radius: 0 0 10px 10px; display: flex; align-items: center; gap: 10px; font-weight: 600;
 }
 #follow-banner .btn { height: 26px; }
+
+#link-back {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 4px; padding: 4px 6px;
+}
+#link-back.hidden { display: none; }
+#link-back .btn span { display: inline-flex; }
+.link-pick { display: flex; flex-direction: column; gap: 6px; }
+.link-targets { max-height: 260px; overflow-y: auto; }
 
 #search-box {
   position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 75; display: flex; flex-direction: column;
@@ -1442,6 +1471,7 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
   #voting-banner > span:nth-child(2) { flex: 1 1 0; min-width: 0; }
   #moderation-banner.banner-folded, #private-banner.banner-folded { padding: 4px 10px; flex-wrap: nowrap; }
   #toast { bottom: auto; top: var(--stack-top, 124px); transform: translate(-50%, -12px); }
+  #link-back { bottom: auto; top: var(--stack-top, 124px); }
   #estimation, #discussion-panel, #poll-panel { top: var(--stack-top, 124px); max-height: calc(100vh - var(--stack-top, 124px) - 140px); overflow-y: auto; }
   body:has(#estimation:not(.hidden)) #poll-panel { top: var(--stack-top, 124px); }
 }

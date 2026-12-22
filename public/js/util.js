@@ -175,6 +175,20 @@ export const contrastText = (bg) => {
   return contrastRatio(l, 1) > contrastRatio(l, luminance('#1a1a1a')) ? '#ffffff' : '#1a1a1a';
 };
 
+const rgb = (c) => {
+  const m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(c || '');
+  if (m) return (m[1].length < 6 ? [...m[1]].map((d) => d + d).join('') : m[1]).slice(0, 6).match(/../g).map((d) => parseInt(d, 16));
+  const f = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(c || '');
+  return f && [1, 2, 3].map((i) => Math.min(255, Number(f[i])));
+};
+
+/** Farbe, die zu sehen ist, wenn fill mit der Deckkraft a (0 … 1) über under liegt */
+export function blend(fill, under, a) {
+  const f = rgb(fill), u = rgb(under);
+  if (!f || !u) return fill;
+  return '#' + f.map((v, i) => Math.round(v * a + u[i] * (1 - a)).toString(16).padStart(2, '0')).join('');
+}
+
 /* ---------------- Textmessung & Umbruch ---------------- */
 
 const mctx = document.createElement('canvas').getContext('2d');
@@ -656,6 +670,8 @@ export const ICONS = {
   lock: I('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
   unlock: I('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>'),
   front: I('<rect x="8" y="8" width="13" height="13" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M4 16V4h12"/>'),
+  pipette: I('<path d="M14 6l4 4M12.5 7.5l4 4M15 9l-8.5 8.5L3 21l1-4.5L12.8 7.7"/><path d="M14.5 6.5l2.6-2.6a2.1 2.1 0 0 1 3 3l-2.6 2.6"/>'),
+  opacity: I('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" fill-opacity=".45"/>'),
   back: I('<rect x="3" y="3" width="13" height="13" rx="2"/><path d="M8 21h13V8" stroke-dasharray="2 2"/>'),
   template: I('<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>'),
   timer: I('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/>'),

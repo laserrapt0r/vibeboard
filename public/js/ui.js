@@ -2,9 +2,9 @@
 import { T, LOCALE, guestName } from './i18n.js';
 import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName,
-  initials, relTime, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
-import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
-  ROTATABLE, rotOf, centerOfBox } from './render.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT } from './util.js';
+import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
+  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -22,18 +22,19 @@ import { bellButton, refresh as refreshBell } from './notifications.js';
 export { popover, closePop, menu };
 import { holdContextMenu, dropGesture,
   finishEdit, typeIntoEdit, layoutEditor,
-  app, $, stage, getEl, bounds, setTool, saveToolOpts, selectedEls, selectionBounds, act, setEl, updateEl, deleteEls,
+  app, $, stage, getEl, bounds, setTool, saveToolOpts, selectedEls, selectionBounds, act, begin, commit, setEl, updateEl, deleteEls,
   canEdit, undo, redo, canUndo, canRedo, zoomBy, zoomAt, fitAll, fitTo, toScreen, visibleRect, viewCenter, applyView, startEdit,
-  duplicateEls, collectForCopy, bringToFront, sendToBack, groupSel, ungroupSel, toggleLock, alignSel, distributeSel, spotForNewFrame,
+  duplicateEls, collectForCopy, bringToFront, sendToBack, stepLayer, groupSel, ungroupSel, toggleLock, alignSel, distributeSel, spotForNewFrame,
   arrangeGrid, clusterByColor, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
   saveSettings, toWorld, scheduleRender, autoHeight, animateView, lastPointer, frameChildren,
   matchSize, packSel, snapSelToGrid, copySize, pasteSize, hasCopiedSize, setGeometry, gridSize,
   tableRange, formatCells, tableAction, applyRemoteOp, isLocked, ownNote, stepText, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded,
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, canHideSlide, setSlideOff,
 } from './core.js';
-import { download, safeName, svgString, pngDataUrl, printFrames, pdfFile } from './exporter.js';
+import { boardCsv, tableCsv, plainText } from './text-export.js';
+import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
 
 /* ================================================================== */
 /* Allgemeine Popover / Menüs                                          */
@@ -209,6 +210,77 @@ function swatchGrid(colors, current, onPick, cls = '') {
   })));
 }
 
+// Persönliche Farben: in diesem Browser und für alle Boards, wie die übrigen Einstellungen der Bedienung (auch bei Gästen)
+const MAX_OWN_COLORS = 30;
+const HEX_COLOR = /^#[0-9a-f]{6}$/;
+const ownColors = () => {
+  const list = loadPref('myColors', []);
+  return Array.isArray(list) ? list.filter((c) => typeof c === 'string' && HEX_COLOR.test(c)).slice(0, MAX_OWN_COLORS) : [];
+};
+
+const ownSwatches = (current, onPick, removing = false) => h('div', { class: 'swatches own' + (removing ? ' removing' : '') }, ownColors().map((c) => {
+  const title = removing ? T`Farbe ${c} entfernen` : T`Eigene Farbe ${c}`;
+  return h('button', { type: 'button', class: 'swatch' + (c === current ? ' active' : ''), style: { background: c }, title, 'aria-label': title, 'data-color': c, onclick: () => onPick(c) });
+}));
+
+// Eigene Farben in den Auswahlen der Werkzeuge: nur zum Wählen, verwaltet werden sie in der Farbauswahl eines Elements
+const ownColorPicks = (current, onPick) => (ownColors().length ? [h('div', { class: 'pop-title' }, T('Eigene Farben')), ownSwatches(current, onPick)] : []);
+
+// Farbauswahl: Palette, eigene Farben, freie Farbe und, wo der Browser sie hat, die Pipette
+function colorPanel(color, title, palette, onPick, extra) {
+  let cur = String(color || '').toLowerCase();
+  let removing = false;
+  const custom = h('input', { type: 'color', value: HEX_COLOR.test(cur) ? cur : '#000000', oninput: () => {
+    cur = custom.value;
+    onPick(cur);
+  } });
+  const pick = (c) => {
+    onPick(c);
+    closePop();
+  };
+  const own = h('div', {});
+  const store = (list) => {
+    savePref('myColors', list);
+    if (!list.length) removing = false;
+    draw();
+  };
+  const toggle = h('button', { type: 'button', class: 'btn small', onclick: () => {
+    removing = !removing;
+    draw();
+  } }, T('Entfernen …'));
+  const draw = () => {
+    const list = ownColors();
+    own.replaceChildren(...(list.length ? [h('div', { class: 'pop-title' }, T('Eigene Farben')), ownSwatches(cur, (c) => {
+      if (!removing) return pick(c);
+      store(ownColors().filter((x) => x !== c));
+      (own.querySelector('.swatch') || add).focus();
+    }, removing)] : []));
+    toggle.hidden = !list.length;
+    toggle.setAttribute('aria-pressed', String(removing));
+    toggle.classList.toggle('primary', removing);
+  };
+  const add = h('button', { type: 'button', class: 'btn small', title: T('Die gewählte Farbe unter „Eigene Farben“ ablegen'), onclick: () => {
+    const c = HEX_COLOR.test(cur) ? cur : custom.value;
+    const list = ownColors();
+    if (list.includes(c)) return toast(T('Diese Farbe ist schon gemerkt'));
+    if (list.length >= MAX_OWN_COLORS) return toast(T`Mehr als ${MAX_OWN_COLORS} eigene Farben sind nicht möglich`);
+    store([...list, c]);
+  } }, T('Merken'));
+  // Nur Chrome, Edge und Opera kennen die Pipette, und nur über eine sichere Verbindung
+  const dropper = !('EyeDropper' in window) ? null : h('button', { type: 'button', class: 'icon-btn', title: T('Farbe vom Bildschirm aufnehmen'), 'aria-label': T('Farbe vom Bildschirm aufnehmen'), html: ICONS.pipette, onclick: async () => {
+    // Mit Esc abgebrochen: Es bleibt bei der bisherigen Farbe
+    const hit = await new window.EyeDropper().open().catch(() => null);
+    const c = String(hit?.sRGBHex || '').toLowerCase();
+    if (!HEX_COLOR.test(c)) return;
+    cur = custom.value = c;
+    onPick(c);
+    draw();
+  } });
+  draw();
+  return h('div', { class: 'color-panel' }, h('div', { class: 'pop-title' }, title), swatchGrid(palette, color, pick), own,
+    h('div', { class: 'custom-color' }, h('label', {}, T('Eigene Farbe '), custom), dropper, add, toggle), extra ? extra() : null);
+}
+
 // Schnellzugriff: zuletzt verwendet und Grundformen, alles andere liegt im Panel
 function shapePopover(o, done) {
   const groups = [[T('Zuletzt verwendet'), (o.recentShapes || []).filter(shapeUsable)], [SHAPE_PACKS[0].name, SHAPE_PACKS[0].keys]].filter(([, keys]) => keys.length);
@@ -232,7 +304,7 @@ function showFlyout(id, anchor) {
   let content;
   switch (id) {
     case 'sticky':
-      content = h('div', {}, h('div', { class: 'pop-title' }, T('Farbe der Notiz')), swatchGrid(STICKY_COLORS, o.stickyColor, (c) => { o.stickyColor = c; done(); }));
+      content = h('div', {}, h('div', { class: 'pop-title' }, T('Farbe der Notiz')), swatchGrid(STICKY_COLORS, o.stickyColor, (c) => { o.stickyColor = c; done(); }), ownColorPicks(o.stickyColor, (c) => { o.stickyColor = c; done(); }));
       break;
     case 'shape':
       content = shapePopover(o, done);
@@ -250,6 +322,7 @@ function showFlyout(id, anchor) {
       const hl = id === 'highlighter';
       content = h('div', {}, h('div', { class: 'pop-title' }, hl ? T('Marker') : T('Stift')),
         swatchGrid(hl ? HL_COLORS : PEN_COLORS, hl ? o.hlColor : o.penColor, (c) => { if (hl) o.hlColor = c; else o.penColor = c; done(); }),
+        ownColorPicks(hl ? o.hlColor : o.penColor, (c) => { if (hl) o.hlColor = c; else o.penColor = c; done(); }),
         hl ? null : h('div', { class: 'row', style: { marginTop: '8px' } }, [2, 3, 5, 8, 12].map((wd) => h('button', {
           class: 'width-btn' + (o.penWidth === wd ? ' active' : ''), title: wd + T(' px'),
           html: `<span style="width:${wd + 2}px;height:${wd + 2}px"></span>`, onclick: () => { o.penWidth = wd; done(); },
@@ -317,22 +390,58 @@ const leavingEdit = (fn) => (...args) => {
   return fn(...args);
 };
 
-function colorBtn(color, title, palette, onPick, { ring = false } = {}) {
+// Regler für die Deckkraft der Auswahl. Ein Zug ist ein Schritt für Rückgängig.
+function opacityRow() {
+  const targets = () => selectedEls().filter((e) => FADING.has(e.type) && !isLocked(e));
+  const first = targets()[0];
+  const value = Math.round(alphaOf(first) * 100);
+  const out = h('output', {}, value + ' %');
+  let open = false;
+  const end = () => {
+    if (!open) return;
+    open = false;
+    commit();
+    buildCtx();
+  };
+  const range = h('input', {
+    type: 'range', min: MIN_OPACITY * 100, max: 100, step: 5, value, 'aria-label': T('Deckkraft'), 'aria-valuetext': value + ' %',
+    oninput: () => {
+      const v = Number(range.value);
+      out.textContent = v + ' %';
+      range.setAttribute('aria-valuetext', v + ' %');
+      if (!open) {
+        open = true;
+        begin();
+        // Auch wenn das Fenster während des Ziehens zugeht, endet der Schritt
+        document.addEventListener('pointerup', end, { once: true });
+        document.addEventListener('pointercancel', end, { once: true });
+      }
+      for (const el of targets()) setEl({ ...el, opacity: v < 100 ? v / 100 : undefined });
+    },
+    onchange: end, onblur: end,
+  });
+  return h('label', { class: 'opacity-row' }, T('Deckkraft'), range, out);
+}
+
+const openOpacity = (anchor) => {
+  popover(anchor, h('div', {}, h('div', { class: 'pop-title' }, T('Deckkraft')), opacityRow()), { placement: 'top' });
+  setTimeout(() => document.querySelector('.popover .opacity-row input')?.focus(), 0);
+};
+
+const opacityBtn = () => actBtn('opacity', T('Deckkraft'), (e) => openOpacity(e.currentTarget));
+
+function colorBtn(color, title, palette, onPick, { ring = false, extra = null } = {}) {
   const b = h('button', { class: 'ctx-btn color-btn', title });
   b.append(h('span', { class: 'color-dot' + (ring ? ' ring' : '') + (color === 'transparent' ? ' transparent' : ''), style: ring ? { borderColor: color } : { background: color === 'transparent' ? '' : color } }));
   b.onclick = () => {
-    const custom = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(color) ? color : '#000000', oninput: (e) => onPick(e.target.value) });
-    popover(b, h('div', {}, h('div', { class: 'pop-title' }, title), swatchGrid(palette, color, (c) => { onPick(c); closePop(); }),
-      h('label', { class: 'custom-color' }, T('Eigene Farbe '), custom)), { placement: 'top' });
+    popover(b, colorPanel(color, title, palette, onPick, extra), { placement: 'top' });
   };
   return b;
 }
 
 // Farbauswahl als Popover an einem beliebigen Anker (z. B. aus einem Menü heraus)
 function colorBtnMenu(anchor, color, title, onPick) {
-  const custom = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(color) ? color : '#000000', oninput: (e) => onPick(e.target.value) });
-  setTimeout(() => popover(anchor, h('div', {}, h('div', { class: 'pop-title' }, title), swatchGrid(PALETTE, color, (c) => { onPick(c); closePop(); }),
-    h('label', { class: 'custom-color' }, T('Eigene Farbe '), custom)), { placement: 'top' }), 0);
+  setTimeout(() => popover(anchor, colorPanel(color, title, PALETTE, onPick), { placement: 'top' }), 0);
 }
 
 function selectBtn(value, options, title, onPick, width = 64) {
@@ -362,7 +471,7 @@ function styleControls(sel) {
   const color = [], text = [], lead = [];
   const dashes = [[false, T('──── Durchgezogen')], [true, T('- - - Gestrichelt')], ['dotted', T('····· Gepunktet')]];
   if (only === 'sticky') {
-    color.push(colorBtn(f.fill, T('Farbe'), STICKY_COLORS, (c) => applySel({ fill: c })));
+    color.push(colorBtn(f.fill, T('Farbe'), STICKY_COLORS, (c) => applySel({ fill: c }), { extra: opacityRow }));
     text.push(colorBtn(f.textColor || contrastText(f.fill), T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ textColor: c }), { ring: false }));
     text.push(selectBtn(f.fontSize ?? 'auto', [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
@@ -372,6 +481,7 @@ function styleControls(sel) {
     const modes = new Set(sel.map((e) => iconMode(e.shape)));
     if (!modes.has('color')) color.push(colorBtn(f.stroke === 'none' ? '#1a1a1a' : f.stroke, modes.has('fill') && modes.size === 1 ? T('Symbolfarbe') : T('Linienfarbe'), PALETTE.slice(1), (c) => applySel({ stroke: c })));
     if (!modes.has('color') && !modes.has('fill')) color.push(selectBtn(f.strokeWidth ?? 2, ICON_STROKE, T('Linienstärke'), (v) => applySel({ strokeWidth: v }), 60));
+    color.push(opacityBtn());
     text.push(colorBtn(f.textColor || '#1a1a1a', T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ textColor: c }), { ring: false }));
     text.push(selectBtn(f.fontSize ?? 14, [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'center'));
@@ -380,11 +490,12 @@ function styleControls(sel) {
     color.push(colorBtn(f.stroke === 'none' ? 'transparent' : f.stroke, T('Rahmenfarbe'), PALETTE, (c) => applySel({ stroke: c === 'transparent' ? 'none' : c, strokeWidth: c === 'transparent' ? 0 : f.strokeWidth || 2 }), { ring: true }));
     color.push(selectBtn(f.strokeWidth ?? 2, STROKE_W, T('Rahmenstärke'), (v) => applySel({ strokeWidth: v, stroke: v && f.stroke === 'none' ? '#1a1a1a' : f.stroke }), 60));
     color.push(selectBtn(f.dash || false, dashes, T('Linienstil'), (v) => applySel({ dash: v }), 46));
+    color.push(opacityBtn());
     text.push(colorBtn(f.textColor || '#1a1a1a', T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ textColor: c }), { ring: false }));
     text.push(selectBtn(f.fontSize ?? 18, [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
   } else if (only === 'text') {
-    color.push(colorBtn(f.fill || 'transparent', T('Hintergrund'), PALETTE, (c) => applySel({ fill: c })));
+    color.push(colorBtn(f.fill || 'transparent', T('Hintergrund'), PALETTE, (c) => applySel({ fill: c }), { extra: opacityRow }));
     text.push(selectBtn(f.fontSize ?? 24, FONT_SIZES, T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(colorBtn(f.color || '#1a1a1a', T('Textfarbe'), PALETTE.slice(1), (c) => applySel({ color: c })));
     text.push(...textStyleBtns(f), alignBtn(f.align || 'left'));
@@ -396,6 +507,7 @@ function styleControls(sel) {
   } else if (only === 'pen') {
     color.push(colorBtn(f.stroke, T('Farbe'), PALETTE.slice(1), (c) => applySel({ stroke: c })));
     color.push(selectBtn(f.strokeWidth, [[1, T('1 px')], [2, T('2 px')], [3, T('3 px')], [5, T('5 px')], [8, T('8 px')], [12, T('12 px')], [20, T('20 px')], [32, T('32 px')]], T('Stärke'), (v) => applySel({ strokeWidth: v }), 60));
+    color.push(opacityBtn());
   } else if (only === 'frame') {
     color.push(colorBtn(f.fill || '#ffffff', T('Hintergrund'), PALETTE, (c) => applySel({ fill: c })));
     if (one) text.push(actBtn('text', T('Umbenennen'), () => startEdit(one.id)));
@@ -428,7 +540,9 @@ function styleControls(sel) {
     lead.push(actBtn('<span style="font-size:18px">' + esc(f.char) + '</span>', T('Sticker ändern'), (e) => {
       const b = e.currentTarget;
       popover(b, h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn', onclick: () => { applySel({ char: em }); closePop(); } }, em))), { placement: 'top' });
-    }));
+    }), opacityBtn());
+  } else if (only === 'image') {
+    lead.push(opacityBtn());
   }
   return { color, text, lead };
 }
@@ -551,6 +665,11 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   const group = (name) => extras.filter((it) => (it.group || 'actions') === name);
   const typed = [];
   if (free && only === 'frame' && one) typed.push({ label: T('Ab hier präsentieren'), icon: 'present', onClick: () => app.emit('present', one.id) });
+  if (only === 'frame' && sel.some(canHideSlide)) {
+    const off = sel.filter(canHideSlide).every((f) => f.slideOff);
+    typed.push({ label: off ? (one ? T('Folie einblenden') : T('Folien einblenden')) : one ? T('Folie ausblenden') : T('Folien ausblenden'), icon: 'eyeOff', onClick: () => setSlideOff(sel, !off) });
+  }
+  if (one && isStartFrame(one) && !app.viewOnly) typed.push(startFrameItem(one));
   if (free && only === 'card') typed.push({ label: one ? T('Schätzrunde starten') : T`Schätzrunde für ${sel.length} Karten starten`, icon: 'poker', onClick: () => app.emit('startEstimation', sel.map((e) => e.id)) });
   if (free && only === 'code' && one) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => navigator.clipboard.writeText(one.text || '').then(() => toast(T('Code kopiert')), () => toast(T('Kopieren nicht möglich'))) });
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
@@ -575,11 +694,15 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     free ? { label: T('Duplizieren'), icon: 'copy', hint: T('Strg+D'), onClick: () => duplicateEls(collectForCopy([...app.sel])) } : null,
     at ? { label: uploadLabel(), icon: 'image', onClick: () => pickFile(at) } : null,
     { header: T('Aktionen') },
+    one?.linkTo ? { label: T('Zum verlinkten Element springen'), icon: 'link', onClick: () => app.emit('followLink', one.linkTo, one.id) }
+      : one && safeLink(one.link) ? { label: T('Link öffnen'), icon: 'link', onClick: () => window.open(safeLink(one.link), '_blank', 'noopener') } : null,
     ...typed,
     foldable.length ? { label: folded ? T('Ast ausklappen') : T('Ast einklappen'), icon: folded ? 'plus' : 'minus', hint: T('Strg+.'), onClick: () => toggleFold(foldable.map((e) => e.id)) } : null,
     ...group('actions'),
     { header: T('Anordnen') },
     free ? { label: T('In den Vordergrund'), icon: 'front', hint: T('Strg+]'), onClick: bringToFront } : null,
+    free ? { label: T('Eine Ebene nach vorn'), icon: 'front', hint: T('Bild↑'), onClick: () => stepLayer(1) } : null,
+    free ? { label: T('Eine Ebene nach hinten'), icon: 'back', hint: T('Bild↓'), onClick: () => stepLayer(-1) } : null,
     free ? { label: T('In den Hintergrund'), icon: 'back', hint: T('Strg+['), onClick: sendToBack } : null,
     free && sel.length > 1 && !grouped ? { label: T('Gruppieren'), icon: 'group', hint: T('Strg+G'), onClick: groupSel } : null,
     free && grouped ? { label: T('Gruppierung aufheben'), icon: 'group', hint: T('Strg+Umschalt+G'), onClick: ungroupSel } : null,
@@ -591,6 +714,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     { label: T('Auswahl einpassen'), icon: 'fit', hint: T('Umschalt+2'), onClick: () => fitTo(selectionBounds(), { maxZ: 2 }) },
     { header: T('Format') },
     ...(free ? formatItems(sel, one, only) : []),
+    free && sel.some((e) => FADING.has(e.type)) ? { label: T('Deckkraft …'), icon: 'opacity', onClick: () => openOpacity(anchor) } : null,
     fmt ? { label: T('Format übertragen'), icon: 'brush', onClick: () => startBrush(false) } : null,
     fmt ? { label: T('Format mehrfach übertragen'), icon: 'brush', onClick: () => startBrush(true) } : null,
     fmt ? { label: T('Format kopieren'), icon: 'brush', hint: T('Strg+Alt+C'), onClick: () => copyFormat() && toast(T('Format kopiert')) } : null,
@@ -613,7 +737,10 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     ...group('collab'),
     one ? { label: T('Link zu diesem Element kopieren'), icon: 'link', onClick: copyElementLink } : null,
     { header: T('Exportieren') },
+    { label: T('Als Bild kopieren'), icon: 'image', onClick: copyAsImage },
+    { label: T('Als Text kopieren'), icon: 'text', onClick: copyAsText },
     { label: T('Als PNG exportieren'), icon: 'download', onClick: () => exportPng(true) },
+    one && only === 'table' ? { label: T('Tabelle als CSV exportieren'), icon: 'table', onClick: () => exportTableCsv(one.id) } : { label: T('Als CSV exportieren'), icon: 'table', onClick: () => exportCsv(true) },
     app.guest ? null : { label: T('Als Vorlage speichern …'), icon: 'template', onClick: () => app.emit('saveTemplate', true) },
     '-',
     free ? { label: T('Löschen'), icon: 'trash', hint: T('Entf'), danger: true, onClick: deleteSelection } : null,
@@ -674,13 +801,9 @@ export function buildCtx() {
   groupBtn('color', 'palette', T('Farbe'), groups.color);
   groupBtn('text', 'text', T('Text'), groups.text);
   if (one && !locked && !notes && ['sticky', 'shape', 'text', 'card', 'image', 'emoji', 'frame', 'code'].includes(one.type)) {
-    items.push(toggleBtn('link', !!one.link, one.link ? T('Link: ') + one.link : T('Link hinzufügen'), async () => {
-      const v = await promptDialog(T('Link'), T('Adresse (leer lassen zum Entfernen)'), one.link || 'https://');
-      if (v === null) return;
-      const href = safeLink(v);
-      if (v.trim() && v.trim() !== 'https://' && !href) return toast(T('Bitte eine gültige http(s)-Adresse angeben'));
-      applySel({ link: href || undefined });
-    }));
+    const to = one.linkTo && getEl(one.linkTo);
+    const where = one.linkTo ? (to && !to.hidden ? linkName(to) || elementLabel(to) : T('Ziel nicht verfügbar')) : one.link;
+    items.push(toggleBtn('link', !!where, where ? T('Link: ') + where : T('Link hinzufügen'), () => app.emit('editLink', one.id)));
   }
   if (items.length) items.push(sep());
   if (!notes) for (const it of selectionExtras(sel).filter((x) => x.primary)) items.push(actBtn(it.icon, it.label, leavingEdit((e) => it.onClick(e.currentTarget))));
@@ -1346,15 +1469,17 @@ export function renderSidePanel() {
       const ids = new Set(kids.map((k) => k.id));
       for (const c of app.els.values()) if (c.type === 'connector' && c.from.id && c.to.id && ids.has(c.from.id) && ids.has(c.to.id)) kids.push(c);
       prev.innerHTML = renderSvgDocument([f, ...kids], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0 }).svg;
-      ul.append(h('div', { class: 'frame-item' + (app.sel.has(f.id) ? ' active' : ''), onclick: () => {
+      ul.append(h('div', { class: 'frame-item' + (app.sel.has(f.id) ? ' active' : '') + (f.slideOff && !app.baseViewOnly ? ' off' : ''), onclick: () => {
         setSelection([f.id]);
         fitTo({ x: f.x, y: f.y, w: f.w, h: f.h }, { pad: 40, maxZ: 4 });
       } },
       h('span', { class: 'frame-no' }, i + 1), prev,
-      h('span', { class: 'frame-name' }, f.title || T('Frame')),
-      app.viewOnly ? null : h('span', { class: 'frame-ord' },
-        iconBtn('chevUp', T('Nach oben'), (e) => { e.stopPropagation(); moveFrame(list, i, -1); }, { disabled: i === 0 }),
-        iconBtn('chevDown', T('Nach unten'), (e) => { e.stopPropagation(); moveFrame(list, i, 1); }, { disabled: i === list.length - 1 }))));
+      h('span', { class: 'frame-name' }, f.title || T('Frame'), frameNotes(f)),
+      app.viewOnly ? null : h('span', { class: 'frame-tools' },
+        iconBtn('eyeOff', f.slideOff ? T('Folie einblenden') : T('Folie ausblenden'), (e) => { e.stopPropagation(); setSlideOff([f], !f.slideOff); }, { class: 'frame-off' + (f.slideOff ? ' active' : ''), disabled: !canHideSlide(f) }),
+        h('span', { class: 'frame-ord' },
+          iconBtn('chevUp', T('Nach oben'), (e) => { e.stopPropagation(); moveFrame(list, i, -1); }, { disabled: i === 0 }),
+          iconBtn('chevDown', T('Nach unten'), (e) => { e.stopPropagation(); moveFrame(list, i, 1); }, { disabled: i === list.length - 1 })))));
     });
     side.append(ul);
     app.emit('framesPanel', side);
@@ -1441,6 +1566,7 @@ function withNewIds(els) {
     }
     if (n.type === 'connector') Object.assign(n, { from: end(n.from), to: end(n.to) });
     if (n.type === 'chart' && ids.has(n.sourceId)) n.sourceId = ids.get(n.sourceId);
+    if (n.linkTo) n.linkTo = ids.get(n.linkTo);
     if (n.blockedBy) n.blockedBy = n.blockedBy.filter((id) => ids.has(id)).map((id) => ids.get(id));
     return n;
   });
@@ -1523,6 +1649,21 @@ function exportable() {
   return { usable, all: [...app.els.values()].filter(usable), slides: frames().filter((f) => usable(f) && !f.concealed) };
 }
 
+// Zusatz unter dem Namen im Panel „Frames“
+function frameNotes(f) {
+  const notes = [f.slideOff && !app.baseViewOnly ? T('ausgeblendet') : '', app.session.startView?.frame === f.id ? T('Startansicht') : ''].filter(Boolean);
+  return notes.length ? h('small', {}, notes.join(' · ')) : null;
+}
+
+// PDF und Druck zeigen, was die Präsentation zeigt: Ausgeblendete Folien fehlen. PowerPoint kennt sie selbst und erhält sie ausgeblendet.
+function shownPages() {
+  const open = exportable();
+  const slides = open.slides.filter((f) => !f.slideOff);
+  return { ...open, slides, off: open.slides.length - slides.length };
+}
+const offNote = (n) => (!n ? '' : n === 1 ? T(' (1 ausgeblendete Folie ausgelassen)') : T` (${n} ausgeblendete Folien ausgelassen)`);
+const ALL_OFF = T('Alle Folien sind ausgeblendet. Einblenden lassen sie sich im Panel „Frames“ und im Kontextmenü.');
+
 // Je Frame eine Seite, ohne Frames das ganze Board. Bilder außerhalb der Seite kosten nur Speicher. Alles andere bleibt, Verbindungen brauchen ihre Ziele.
 function pdfPages({ all, slides }) {
   const onPage = (b) => all.filter((e) => e.type !== 'image' || rectsIntersect(bounds(e), b));
@@ -1536,22 +1677,142 @@ function pdfPages({ all, slides }) {
 
 async function exportPdf() {
   try {
-    const open = exportable();
+    const open = shownPages();
     if (!open.all.length) return toast(T('Nichts zu exportieren'));
+    if (open.off && !open.slides.length) return toast(ALL_OFF, 5000);
     const pages = pdfPages(open);
     const file = await pdfFile(pages, app.name, (n, total) => toast(T`PDF wird erstellt: Seite ${n} von ${total}`, 60000));
     download(safeName(app.name) + '.pdf', file);
-    toast(pages.length === 1 ? T('PDF mit 1 Seite exportiert') : T`PDF mit ${pages.length} Seiten exportiert`);
+    toast((pages.length === 1 ? T('PDF mit 1 Seite exportiert') : T`PDF mit ${pages.length} Seiten exportiert`) + offNote(open.off));
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
   }
 }
 
+// Dieselben Regeln wie bei PDF und PowerPoint: nichts Privates, Verborgenes oder Eingeklapptes, keine Kommentare
+const usableSelection = () => {
+  const { usable } = exportable();
+  return collectForCopy([...app.sel]).filter((e) => usable(e) && !e.concealed);
+};
+
+function exportCsv(selection = false) {
+  try {
+    const { csv, count } = boardCsv(selection ? usableSelection() : exportable().all.filter((e) => !e.concealed), elementLabel);
+    if (!count) return toast(T('Nichts zu exportieren'));
+    download(safeName(app.name) + '.csv', new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    toast(count === 1 ? T('CSV-Datei mit 1 Zeile exportiert') : T`CSV-Datei mit ${count} Zeilen exportiert`);
+  } catch (e) {
+    toast(T('Export fehlgeschlagen: ') + e.message);
+  }
+}
+
+function exportTableCsv(id) {
+  try {
+    const el = getEl(id);
+    if (!el || !exportable().usable(el)) return toast(T('Nichts zu exportieren'));
+    download(safeName(`${app.name}_${T('Tabelle')}`) + '.csv', new Blob([tableCsv(el)], { type: 'text/csv;charset=utf-8' }));
+    toast(T('Tabelle als CSV exportiert'));
+  } catch (e) {
+    toast(T('Export fehlgeschlagen: ') + e.message);
+  }
+}
+
+async function copyAsImage() {
+  const els = usableSelection();
+  if (!els.length) return toast(T('Nichts zu kopieren'));
+  const asFile = { label: T('Als PNG exportieren'), onClick: () => exportPng(true) };
+  if (!navigator.clipboard?.write || !globalThis.ClipboardItem) return toast(T('Dieser Browser kann hier keine Bilder kopieren.'), 7000, asFile);
+  let failed = null;
+  // Der Browser bekommt das Bild als Versprechen: Safari und Firefox erlauben das Kopieren nur unmittelbar nach dem Klick
+  const image = pngBlob(els, { scale: 2, background: '#ffffff' }).catch((e) => {
+    failed = e;
+    throw e;
+  });
+  image.catch(() => {});
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+    toast(T('Als Bild kopiert'));
+  } catch {
+    if (failed) toast(T('Kopieren nicht möglich: ') + failed.message, 5000);
+    else toast(T('Der Browser hat das Kopieren nicht erlaubt.'), 7000, asFile);
+  }
+}
+
+// Ohne sichere Verbindung fehlt navigator.clipboard, der alte Weg über ein Textfeld geht dort noch
+function copyViaField(text) {
+  const back = document.activeElement;
+  const field = h('textarea', { 'aria-hidden': 'true', style: { position: 'fixed', top: '0', left: '-9999px' } });
+  field.value = text;
+  document.body.append(field);
+  field.select();
+  let done = false;
+  try {
+    done = document.execCommand('copy');
+  } catch {}
+  field.remove();
+  back?.focus?.();
+  return done;
+}
+
+async function copyAsText() {
+  const text = plainText(usableSelection());
+  if (!text) return toast(T('Die Auswahl enthält keinen Text'));
+  let done = false;
+  if (navigator.clipboard?.writeText) done = await navigator.clipboard.writeText(text).then(() => true, () => false);
+  toast(done || copyViaField(text) ? T('Als Text kopiert') : T('Der Browser hat das Kopieren nicht erlaubt.'));
+}
+
+/* ---------------- Startansicht des Boards ---------------- */
+
+// Rechteck der Startansicht; null, wenn keine gilt oder der Frame für diese Person nicht (mehr) da ist
+function startRect() {
+  const v = app.session.startView;
+  if (!v) return null;
+  if (!v.frame) return [v.x, v.y, v.w, v.h].every(Number.isFinite) && v.w > 0 && v.h > 0 ? { rect: v, pad: 0 } : null;
+  const f = getEl(v.frame);
+  return f && f.type === 'frame' && !f.hidden ? { rect: { x: f.x, y: f.y, w: f.w, h: f.h }, pad: 40 } : null;
+}
+
+export function goToStart(animate = true) {
+  const s = startRect();
+  if (s) fitTo(s.rect, { pad: s.pad, maxZ: 8, animate });
+  return !!s;
+}
+
+function setStartView(startView) {
+  app.sync.op({ op: 'startView', startView });
+  toast(startView ? T('Startansicht festgelegt. Sie gilt für alle, die das Board zum ersten Mal öffnen.') : T('Startansicht entfernt'), 4000);
+}
+
+const startFrameItem = (f) => (app.session.startView?.frame === f.id
+  ? { label: T('Startansicht entfernen'), icon: 'fit', onClick: () => setStartView(null) }
+  : { label: T('Als Startansicht festlegen'), icon: 'fit', onClick: () => setStartView({ frame: f.id }) });
+
+const isStartFrame = (e) => e?.type === 'frame' && e.kind !== 'topic' && !e.hidden && !e.priv;
+
+function startViewItems() {
+  const sel = selectedEls();
+  const f = sel.length === 1 && isStartFrame(sel[0]) ? sel[0] : null;
+  return [
+    startRect() ? { label: T('Zur Startansicht'), icon: 'fit', onClick: () => goToStart() } : null,
+    app.viewOnly ? null : { label: T('Aktuellen Ausschnitt als Startansicht'), icon: 'fit', onClick: () => {
+      const { x, y, w, h: height } = visibleRect();
+      setStartView({ x, y, w, h: height });
+    } },
+    f && !app.viewOnly && app.session.startView?.frame !== f.id ? { label: T('Gewählten Frame als Startansicht'), icon: 'frame', onClick: () => setStartView({ frame: f.id }) } : null,
+    app.session.startView && !app.viewOnly ? { label: T('Startansicht entfernen'), icon: 'close', onClick: () => setStartView(null) } : null,
+  ].filter(Boolean);
+}
+
+app.on('session', (what) => (what === 'startView' || what === 'all') && sidePanel === 'frames' && renderSidePanel());
+
 async function printPdf() {
   try {
     // Dieselbe Auswahl wie die PDF-Datei: nichts Privates oder Verborgenes
-    const open = exportable();
+    const open = shownPages();
     if (!open.all.length) return toast(T('Nichts zu exportieren'));
+    if (open.off && !open.slides.length) return toast(ALL_OFF, 5000);
+    if (open.off) toast(T('PDF drucken') + offNote(open.off), 5000);
     await printFrames(pdfPages(open), app.name);
   } catch (e) {
     toast(e.message);
@@ -1584,7 +1845,7 @@ async function exportPptx() {
       return sortForRender([...els.filter(usable), ...all.filter((e) => e.type === 'connector' && e.from.id && e.to.id && ids.has(e.from.id) && ids.has(e.to.id) && !ids.has(e.id))]);
     };
     const slides = list.length
-      ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: withLines(frameChildren(f)), title: f.title }))
+      ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: withLines(frameChildren(f)), title: f.title, off: !!f.slideOff }))
       : [{ bounds: unionRect(all.map(bounds)), elements: sortForRender(all) }];
     if (!all.length) return toast(T('Nichts zu exportieren'));
     download(safeName(app.name) + '.pptx', await buildPptx(slides, getEl));
@@ -1631,6 +1892,8 @@ export const exportItems = () => [
   { label: T('Als PDF-Datei'), icon: 'present', onClick: exportPdf },
   { label: T('PDF drucken (Text markierbar)'), icon: 'present', onClick: printPdf },
   { label: T('Als PowerPoint-Datei'), icon: 'present', onClick: exportPptx },
+  { label: T('Als CSV-Tabelle'), icon: 'table', onClick: () => exportCsv(false) },
+  app.sel.size ? { label: T('Auswahl als CSV'), icon: 'table', onClick: () => exportCsv(true) } : null,
   { label: T('Als JSON-Datei (Backup)'), icon: 'download', onClick: exportJson },
 ];
 
@@ -1699,6 +1962,7 @@ export const boardMenuItems = () => {
     app.viewOnly ? null : { label: T('Verlauf'), icon: 'history', key: 'versions', onClick: () => openPanel('versions') },
     { label: T('Aktivität'), icon: 'activity', key: 'activity', onClick: () => openPanel('activity') },
     { label: T('Elementliste'), icon: 'list', onClick: openElementList },
+    startViewItems().length ? { label: T('Startansicht'), icon: 'fit', items: startViewItems } : null,
     '-',
     app.guest ? null : { label: T('Board duplizieren'), icon: 'copy', onClick: duplicateBoard },
     app.guest ? null : { label: T('In Ordner verschieben …'), icon: 'folder', onClick: moveBoard },
@@ -1823,7 +2087,7 @@ const TYPE_NAMES = {
   frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), mindmap: T('Mindmap-Knoten'),
 };
 export const elementLabel = (el) => TYPE_NAMES[el.type] || T('Element');
-const describeEl = (el) => {
+export const describeEl = (el) => {
   const text = (el.title || textOf(el) || '').trim().replace(/\s+/g, ' ').slice(0, 120);
   // Bilder: Die Beschreibung ist ihr Inhalt. Fehlt sie, sagt die Liste das, damit sie sich nachtragen lässt.
   const alt = el.type === 'image' || el.type === 'file' ? (el.alt || '').slice(0, 200) : '';
@@ -1833,7 +2097,7 @@ const describeEl = (el) => {
 };
 
 function openElementList() {
-  const rows = () => [...app.els.values()].filter((e) => !e.hidden).sort((a, b) => (a.y - b.y) || (a.x - b.x)).map((el) => [el.id, describeEl(el)]);
+  const rows = () => [...app.els.values()].filter((e) => !e.hidden).sort((a, b) => (a.y - b.y) || (a.x - b.x)).map((el) => [el.id, describeEl(el), el.linkTo || '']);
   const list = h('ul', { class: 'element-list' });
   const hint = h('p', { class: 'muted' });
   let sig = '';
@@ -1844,7 +2108,8 @@ function openElementList() {
     if (next === sig) return;
     sig = next;
     const focus = document.activeElement?.closest?.('.element-list') ? document.activeElement.dataset.id : null;
-    list.replaceChildren(...now.map(([id, label]) => h('li', {}, h('button', { class: 'btn block', 'data-id': id, onclick: () => pick(id) }, label))));
+    list.replaceChildren(...now.map(([id, label, to]) => h('li', {}, h('button', { class: 'btn block', 'data-id': id, onclick: () => pick(id) }, label),
+      to ? h('button', { class: 'btn small', 'aria-label': T`Link folgen: ${label}`, onclick: () => { m.close(); app.emit('followLink', to, id); } }, T('Link folgen')) : null)));
     hint.textContent = now.length ? (app.viewOnly ? T('Wähle ein Element aus, um dorthin zu springen.') : T('Wähle ein Element aus. Danach verschieben es die Pfeiltasten, Eingabe bearbeitet den Text, Entf löscht es.')) : T('Dieses Board ist noch leer.');
     if (focus) list.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus();
   };
@@ -2211,6 +2476,7 @@ const drawMinimap = throttle(() => {
     else if (el.type === 'card' || el.type === 'table' || el.type === 'image') fill = el.type === 'image' ? '#adb5bd' : '#ffffff';
     else if (!fill || fill === 'transparent') fill = '#ced4da';
     mctx.fillStyle = fill;
+    mctx.globalAlpha = alphaOf(el);
     if (r) {
       // Gedrehte Elemente auch hier gedreht
       const c = centerOfBox(b);
@@ -2227,6 +2493,7 @@ const drawMinimap = throttle(() => {
       mctx.strokeRect(b.x * s + ox, b.y * s + oy, b.w * s, b.h * s);
     }
   }
+  mctx.globalAlpha = 1;
   // Ansichten der anderen Teilnehmenden
   mctx.lineWidth = 1.5 * devicePixelRatio;
   for (const p of app.peers.values()) {

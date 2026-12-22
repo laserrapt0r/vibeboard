@@ -3,11 +3,11 @@ import { T } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, contrastText, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL,
+  debounce, throttle, toast, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL,
 } from './util.js';
 import { shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
   outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, setElementLookup, sectionedText,
-  ROTATABLE, rotOf, normAngle, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold } from './render.js';
+  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold } from './render.js';
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
 
@@ -301,13 +301,14 @@ function surfaceFill(el) {
 function surfaceEntry(el) {
   // Flächen in eingeklappten Mindmap-Ästen sind nicht zu sehen: Text an ihrer Stelle steht auf dem Board
   const fill = el && !fold.hidden.has(el.id) && surfaceFill(el);
-  return fill ? { ...bounds(el), fill, z: el.z, backdrop: isBackdrop(el) } : null;
+  return fill ? { ...bounds(el), fill, a: alphaOf(el), z: el.z, backdrop: isBackdrop(el) } : null;
 }
 
 const INKED_TYPES = new Set(['text', 'shape', 'connector', 'pen']);
 
 function inkedEntry(el) {
-  if (!el || !INKED_TYPES.has(el.type)) return null;
+  // Auf durchscheinenden Notizen richtet sich die Schrift auch nach dem, was darunter liegt (Formen stehen ohnehin in der Liste)
+  if (!el || !(INKED_TYPES.has(el.type) || (el.type === 'sticky' && alphaOf(el) < 1))) return null;
   const b = bounds(el);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2, w: 0, h: 0 };
 }
@@ -336,16 +337,30 @@ function trackSurfaces() {
   for (const r of changed) for (const id of inked.find(r)) dirty.add(id);
 }
 
-// Füllung der obersten Fläche, die bei (x, y) unter el liegt
+// Entspricht --canvas in app.css
+const boardColor = () => (app.settings.dark ? '#1e1f24' : '#f5f6f8');
+
+// Farbe der Flächen, die bei (x, y) unter el liegen; durch durchscheinende wirkt mit, was unter ihnen liegt. null auf dem leeren Board.
 function fillBelow(el, x, y) {
   if (!surfaces) indexSurfaces();
-  let top = null;
+  const below = [];
   for (const id of surfaces.find({ x, y, w: 0, h: 0 })) {
     const s = app.els.get(id);
-    if (!s || id === el.id || renderOrder(s, el) > 0) continue;
-    if (!top || renderOrder(s, top) > 0) top = s;
+    if (s && id !== el.id && renderOrder(s, el) <= 0) below.push(s);
   }
-  return top && surfaces.rects.get(top.id).fill;
+  if (!below.length) return null;
+  below.sort(renderOrder);
+  let color = boardColor();
+  for (const s of below) {
+    const { fill, a } = surfaces.rects.get(s.id);
+    color = a < 1 ? blend(fill, color, a) : fill;
+  }
+  return color;
+}
+
+function groundBelow(el) {
+  const b = bounds(el);
+  return fillBelow(el, b.x + b.w / 2, b.y + b.h / 2) || boardColor();
 }
 
 function inkFor(el, color) {
@@ -367,6 +382,7 @@ function frameTitleInk(el, x, y) {
 function renderEnv() {
   return {
     ink: inkFor,
+    under: groundBelow,
     frameTitle: frameTitleInk,
     get: getEl,
     zoom: app.view.z,
@@ -376,6 +392,7 @@ function renderEnv() {
     me: app.user && app.user.id,
     boardId,
     seesConcealed: !!app.isFacilitator,
+    slideMarks: app.baseViewOnly === false,
     editingCell: app.editing && app.editing.cell,
     labelBg: app.settings.dark ? '#2a2b31' : '#ffffff',
   };
@@ -388,6 +405,8 @@ function flushRender() {
     for (const el of app.els.values()) {
       if (el.type === 'connector' && ((el.from && el.from.id && dirty.has(el.from.id)) || (el.to && el.to.id && dirty.has(el.to.id)))) dirty.add(el.id);
     }
+    // Das Link-Symbol nennt sein Ziel und zeigt, ob es noch da ist
+    for (const el of app.els.values()) if (el.linkTo && dirty.has(el.linkTo)) dirty.add(el.id);
     // Vor den Flächen: Was ein- oder ausgeklappt wurde, ändert auch, worauf Text steht
     refreshFold();
     if (surfaces) trackSurfaces();
@@ -1193,6 +1212,18 @@ export function frames() {
   return [...app.els.values()].filter((e) => e.type === 'frame' && e.kind !== 'topic').sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : 1));
 }
 
+// Folien aus- und einblenden. Eine einfache Sperre hält Lage und Inhalt fest, nicht den Ablauf der Präsentation (wie das Umordnen).
+export const canHideSlide = (f) => !app.viewOnly && f.type === 'frame' && f.kind !== 'topic' && !f.hidden && !(f.modLock && !app.isFacilitator);
+
+export function setSlideOff(list, off) {
+  act(() => {
+    for (const f of list) {
+      const cur = getEl(f.id);
+      if (cur && canHideSlide(cur) && !!cur.slideOff !== off) setEl({ ...cur, slideOff: off || undefined });
+    }
+  });
+}
+
 // Frames ohne Nummer rutschen vor einen neuen, der eine hat: Dann lieber erst alle durchnummerieren, die Nummer des neuen liegt dahinter
 function nextFrameOrder() {
   const list = frames();
@@ -1629,7 +1660,7 @@ function editorGeometry(el, ed = app.editing, text = editor.value) {
       box = { x: el.x + pad, y: el.y + pad, w: el.w - pad * 2, h: el.h - pad * 2 };
       lay = textLayout(el, box);
       align = el.align || 'center';
-      color = el.textColor || contrastText(el.fill);
+      color = el.textColor || contrastText(alphaOf(el) < 1 ? shownFill(el, groundBelow(el)) : el.fill);
       break;
     }
     case 'shape':
@@ -2336,7 +2367,7 @@ export function revealFolded(id) {
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
 const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'blockedBy', 'action', 'priority'];
-const NEXT_DROP = ['id', 'text', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
+const NEXT_DROP = ['id', 'text', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed'];
 
 function freeSpotNextTo(el) {
   const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
@@ -2653,7 +2684,8 @@ function onDown(e) {
 
   const badge = e.target.closest && e.target.closest('.link-badge');
   if (badge && e.button === 0 && app.tool === 'select') {
-    window.open(badge.dataset.link, '_blank', 'noopener');
+    if (badge.dataset.target) app.emit('followLink', badge.dataset.target, badge.closest('g[data-id]')?.dataset.id);
+    else window.open(badge.dataset.link, '_blank', 'noopener');
     return;
   }
   // Knopf am Mindmap-Knoten: Ast ein- oder ausklappen
@@ -3541,7 +3573,7 @@ function growColumn(zone, bottom) {
 }
 
 const COLUMN_MARGIN = 40;
-const COLUMN_DROP = ['modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'link', 'tags', 'ext', 'approval'];
+const COLUMN_DROP = ['modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'link', 'linkTo', 'tags', 'ext', 'approval'];
 
 // Neue Spalte rechts neben der letzten, nach deren Vorbild. Ohne Spalten auf dem Board: false.
 export function addBoardColumn(name) {
@@ -3961,6 +3993,8 @@ export function duplicateEls(list, dx = 20, dy = 20, select = true) {
       delete n.ext; // Die Kopie ist nicht mit demselben Ticket verbunden
       delete n.reactions; // Reaktionen galten dem Original
       if (n.type === 'chart' && idMap.has(n.sourceId)) n.sourceId = idMap.get(n.sourceId);
+      // Verweise zeigen innerhalb der Kopie auf die Kopie, sonst auf dasselbe Ziel. Auf fremden Boards gibt es das nicht.
+      if (n.linkTo) n.linkTo = idMap.get(n.linkTo) || (getEl(n.linkTo) ? n.linkTo : undefined);
       // Mitkopierte Blockierer: Die Kopie hängt an der Kopie. Andere gelten weiter, der Server streicht sie auf fremden Boards.
       if (n.blockedBy) n.blockedBy = n.blockedBy.map((id) => idMap.get(id) || id);
       // nur lokal benötigt (Auswahl beim Alt-Ziehen) – nicht aufzählbar, wird also nie gespeichert oder gesendet
@@ -4150,9 +4184,9 @@ export function toggleTextStyle(prop) {
 const TEXT_FORMAT = ['fontSize', 'bold', 'italic', 'underline', 'strike', 'align', 'valign'];
 // Was sich je Elementart übertragen lässt. Über Arten hinweg gilt die Bedeutung: Fläche, Linie, Textfarbe, Schrift.
 const FORMAT_KEYS = {
-  sticky: ['fill', 'textColor', ...TEXT_FORMAT],
-  shape: ['shape', 'fill', 'stroke', 'strokeWidth', 'dash', 'textColor', ...TEXT_FORMAT],
-  text: ['fill', 'textColor', ...TEXT_FORMAT],
+  sticky: ['fill', 'textColor', 'opacity', ...TEXT_FORMAT],
+  shape: ['shape', 'fill', 'stroke', 'strokeWidth', 'dash', 'textColor', 'opacity', ...TEXT_FORMAT],
+  text: ['fill', 'textColor', 'opacity', ...TEXT_FORMAT],
   connector: ['stroke', 'strokeWidth', 'dash', 'routing', 'arrowStart', 'arrowEnd'],
   frame: ['fill'],
   card: ['fill'],
@@ -4554,6 +4588,78 @@ export function sendToBack() {
   restack((free) => free.sort((a, b) => b.z - a.z).map((el) => [el, --minZ]));
 }
 
+// Berühren sich zwei Elemente? Linien zählen mit ihrem Verlauf: Ihre Hülle deckt oft eine große leere Fläche ab.
+function touching(a, b) {
+  if (!rectsIntersect(bounds(a), bounds(b))) return false;
+  if (a.type !== 'connector' && b.type !== 'connector') return true;
+  const [line, other] = a.type === 'connector' ? [a, b] : [b, a];
+  const poly = other.type === 'connector' ? null : connectorGeom(line, getEl)?.poly;
+  if (!poly) return true;
+  const r = bounds(other);
+  return poly.some((q, i) => {
+    const p = poly[i - 1];
+    if (!p) return false;
+    // Strecke am Rechteck abschneiden: Bleibt nichts übrig, geht die Linie vorbei
+    let t0 = 0, t1 = 1;
+    for (const [from, d, lo, hi] of [[p.x, q.x - p.x, r.x, r.x + r.w], [p.y, q.y - p.y, r.y, r.y + r.h]]) {
+      if (!d) {
+        if (from < lo || from > hi) return false;
+        continue;
+      }
+      const u = (lo - from) / d, v = (hi - from) / d;
+      t0 = Math.max(t0, Math.min(u, v));
+      t1 = Math.min(t1, Math.max(u, v));
+    }
+    return t0 <= t1;
+  });
+}
+
+// Eine Ebene nach vorn (dir 1) oder hinten (−1): hinter bzw. vor das nächste Element, das die Auswahl berührt. Was nirgends berührt,
+// ändert am Bild nichts und wird übersprungen. Es bekommen nur die gewählten Elemente ein neues z, damit gesperrte und
+// gleichzeitig bearbeitete Nachbarn unberührt bleiben.
+export function stepLayer(dir) {
+  if (app.viewOnly) return;
+  const sel = selectedEls().filter((e) => e.type !== 'comment');
+  const free = sel.filter((e) => !isLocked(e) && !e.hidden);
+  if (!free.length) return sel.length ? toast(T('Gesperrte Elemente bleiben unverändert')) : undefined;
+  const chosen = new Set(free.map((e) => e.id));
+  // Frames, Themengruppen und Inhalte haben eigene Schichten (siehe sortForRender), geordnet wird darin
+  const layer = (e) => (e.type === 'frame' ? (e.kind === 'topic' ? 'topic' : 'frame') : 'content');
+  // In Zeichenrichtung sortiert: Vorn in der Liste liegt, was dem Ziel am fernsten ist
+  const order = sortForRender([...app.els.values()].filter((e) => e.type !== 'comment' && !fold.hidden.has(e.id)));
+  if (dir < 0) order.reverse();
+  const moves = new Map();
+  const now = (e) => moves.get(e.id) || e;
+  // Das vorderste zuerst: So behalten die gewählten Elemente untereinander ihre Reihenfolge
+  for (const el of order.filter((e) => chosen.has(e.id)).reverse()) {
+    const at = order.indexOf(el);
+    const peer = (e) => layer(e) === layer(el);
+    // Vorlagenflächen liegen immer unter den Inhalten: Nach hinten geht es nicht zwischen sie
+    const to = order.findIndex((e, i) => i > at && !chosen.has(e.id) && peer(e) && touching(el, e) && (dir > 0 || isBackdrop(now(e)) === isBackdrop(el)));
+    if (to < 0) continue;
+    // Nicht an einem gewählten Element vorbei, das eben noch davor lag
+    const stop = order.findIndex((e, i) => i > at && i <= to && chosen.has(e.id) && peer(e) && touching(el, e));
+    if (stop >= 0) continue;
+    const backdrop = isBackdrop(now(order[to]));
+    const same = (e) => peer(e) && e.id !== el.id && isBackdrop(now(e)) === backdrop;
+    const near = now(order[to]).z || 0;
+    // Gleiches z (gleichzeitig angelegt) lässt keinen Platz dazwischen: Dann geht es hinter alle mit diesem Wert
+    let i = to, next = null;
+    for (let k = to + 1; k < order.length && !next; k++) {
+      if (!same(order[k])) continue;
+      const z = now(order[k]).z || 0;
+      const mid = (near + z) / 2;
+      if (mid !== near && mid !== z) next = mid;
+      else i = k;
+    }
+    moves.set(el.id, { ...el, z: next ?? near + dir, ...(backdrop ? {} : { backdrop: false }) });
+    order.splice(at, 1);
+    order.splice(i, 0, el);
+  }
+  if (!moves.size) return toast(dir > 0 ? T('Davor liegt nichts, was die Auswahl berührt') : T('Dahinter liegt nichts, was die Auswahl berührt'));
+  act(() => moves.forEach((el) => setEl(el)));
+}
+
 export function groupSel() {
   if (app.viewOnly) return;
   const sel = selectedEls();
@@ -4801,6 +4907,12 @@ window.addEventListener('keydown', (e) => {
   if (mod && (e.key === '[' || e.key === 'PageDown' || (e.shiftKey && e.key === 'ArrowDown'))) {
     e.preventDefault();
     sendToBack();
+    return;
+  }
+  // Bild↑ / Bild↓ allein: eine Ebene, mit Strg (oben) ganz nach vorn bzw. hinten
+  if ((e.key === 'PageUp' || e.key === 'PageDown') && !mod && !e.altKey && !e.shiftKey && !app.viewOnly && app.sel.size) {
+    e.preventDefault();
+    stepLayer(e.key === 'PageUp' ? 1 : -1);
     return;
   }
   if (!cellOnly && e.shiftKey && (e.code === 'Digit1')) {

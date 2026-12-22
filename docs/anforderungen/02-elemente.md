@@ -178,6 +178,7 @@
 - **Akzeptanzkriterien:**
   - Ein Link-Symbol am Element öffnet die Adresse in einem neuen Tab (ohne Zugriff auf das Ursprungsfenster).
   - Erlaubt sind nur http(s)- und mailto-Adressen; Adressen ohne Schema werden als https ergänzt.
+  - Geändert in 4.21.0: Auch der Server verwirft andere Adressen und solche über 4096 Zeichen. Statt einer Adresse lässt sich ein Ziel auf demselben Board wählen (REQ-ELEM-028).
 
 ### REQ-ELEM-014 Kommentare
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -324,3 +325,39 @@
   - Auf dem Board und im SVG-Export trägt das Bild `<title>` und `aria-label` mit der Beschreibung; im PowerPoint-Export steht sie als Alternativtext (`descr`). Die PDF-Datei besteht aus Seitenbildern und enthält sie nicht; der Druck („PDF drucken“) übernimmt das SVG.
   - Die Elementliste und die Ansage der Auswahl nennen die Beschreibung („Bild: …“), Bilder ohne Beschreibung heißen dort „Bild ohne Beschreibung“. Suche und Befehlssuche finden sie.
   - Fremde private Elemente erreichen den Browser ohne Beschreibung (wie ohne Inhalt).
+
+### REQ-ELEM-027 Deckkraft
+- **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Notizen, Formen, Symbole, Texte, Bilder, Sticker und Stiftstriche lassen sich durchscheinend machen.
+- **Akzeptanzkriterien:**
+  - Regler von 10 bis 100 % in den Farben der Auswahl (Notiz und Text: im Farbfenster, sonst Knopf „Deckkraft“) und unter
+    „Deckkraft …“ im Kontextmenü, auch für gemischte Auswahl. Mit den Pfeiltasten bedienbar. Ein Zug am Regler ist ein Schritt
+    für Rückgängig. Gesperrte Elemente bleiben unverändert.
+  - Bei Notizen, Formen und Symbolen scheinen Fläche und Linien durch, die Schrift bleibt deckend. Text, Bild und Sticker
+    verblassen ganz. Marken (Link, Privat, Prüfungen), Schlagwörter und Reaktionen bleiben immer deckend.
+  - Die automatische Schriftfarbe richtet sich nach der sichtbaren Mischfarbe aus Fläche und Untergrund, auch über mehrere
+    durchscheinende Flächen hinweg und im dunklen Design; ändert sich der Untergrund, folgt sie.
+  - Gespeichert wird `opacity` von 0,1 bis 1. Server (`lib/sanitize.js`) und Darstellung (`safeEl`) begrenzen auf diesen Bereich,
+    damit nichts unauffindbar wird, und verwerfen ungültige Werte und das Feld an anderen Elementarten.
+  - SVG, PNG, PDF, Druck, Vorschaubilder und Minimap zeigen die Deckkraft. PowerPoint erhält sie als echten Alphawert an
+    Füllung, Linie, Schrift (Text) und Bild.
+  - Format übertragen nimmt sie zwischen Notizen, Formen und Texten mit. Gäste mit „Beiträge“ dürfen sie an eigenen Notizen ändern.
+
+### REQ-ELEM-028 Links auf Elemente desselben Boards
+- **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Notizen, Formen, Texte, Karten, Bilder, Sticker, Frames und Code-Blöcke können auf ein anderes Element oder einen Frame desselben Boards verweisen.
+- **Akzeptanzkriterien:**
+  - Der Link-Dialog bietet neben der Adresse eine durchsuchbare Liste der Frames und Elemente. Ein eingefügter „Link zu diesem
+    Element“ desselben Boards wird ebenfalls zum Verweis. Ein Element trägt eine Adresse oder einen Verweis; auf sich selbst
+    kann es nicht verweisen.
+  - Ein Klick auf das Pfeil-Symbol springt zum Ziel und wählt es. Per Tastatur geht das über „Mehr“, das Kontextmenü und die Elementliste
+    („Link folgen“), auch für Personen, die nur ansehen dürfen.
+  - Danach führt „Zurück“ Schritt für Schritt zu den vorigen Ansichten (bis zu 20 Sprünge).
+  - Liegt das Ziel in einem eingeklappten Mindmap-Ast, klappt er auf; wer nicht bearbeiten darf, erhält den Hinweis darauf.
+  - In der Präsentation wechselt der Klick zur Folie, auf der das Ziel liegt, mit „Zurück“. Wer einer Präsentation für alle
+    folgt, bleibt bei der gezeigten Folie.
+  - Gelöschte, private und verborgene Ziele werden mit derselben Meldung und demselben grauen Symbol angezeigt, ohne Namen. Auch der Server gibt
+    keine Auskunft, ob es ein Ziel gibt.
+  - Kopieren, Duplizieren und Vorlagen richten Verweise innerhalb der Kopie auf die Kopien. Ziele außerhalb bleiben auf demselben Board
+    erhalten und entfallen auf einem anderen, ebenso beim Duplizieren des Boards, wenn das Ziel nicht mitkommt.
+  - Gespeichert wird `linkTo` mit der Kennung des Ziels; Server und Darstellung verwerfen andere Werte und Elementarten. Exporte zeigen das Symbol nicht.
