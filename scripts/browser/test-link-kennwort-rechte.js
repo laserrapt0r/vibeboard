@@ -78,6 +78,7 @@ const pages = [];
   const b = await launch();
   const watch = (page, who) => {
     pages.push([who, page]);
+    page.on('dialog', (d) => d.accept().catch(() => {})); // „Dieses Board wurde gelöscht.“ beim Aufräumen
     page.on('pageerror', (e) => errs.push(who + ': ' + e.message));
   };
   const person = async (email) => {
@@ -200,6 +201,8 @@ const pages = [];
   ok((await app(A, 'canCopy')) === true, 'Der Besitzer behält alle Möglichkeiten');
 
   ok(!errs.length, 'keine Skriptfehler', errs);
+  // Wer das Board noch offen hat, würde beim Löschen zur Startseite geschickt
+  await Promise.all([A, B].map((p) => p.goto(`${BASE}/`, { waitUntil: 'load' })));
   await api(A, 'DELETE', `/api/boards/${id}`);
   await api(B, 'DELETE', `/api/boards/${other}`);
   await b.close();
