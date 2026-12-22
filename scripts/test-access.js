@@ -1952,7 +1952,7 @@ async function linkCards(people) {
   // Karten: Der Server übernimmt nur Webadressen und Bilddaten
   const c = await pollClient(editor, url);
   await editor.json('POST', `${url}/ops`, { clientId: c.client, ops: [{ op: 'upsert', el: { id: 'lk', type: 'link', x: 0, y: 0, w: 300, h: 130, url: 'javascript:alert(1)', src: 'https://a.example/x.png', title: 'Karte', boese: 1, z: 1 } }] });
-  const stored = (await pollClient(viewer, url)).hello.board.elements.find((e) => e.id === 'lk');
+  const stored = (await pollClient(viewer, url)).hello.board.elements.lk;
   check(stored?.title === 'Karte' && !('url' in stored) && !('src' in stored) && !('boese' in stored), 'Links: Karte nicht bereinigt');
   await set({ linkPreviews: false, webhookPrivate: false, embedHosts: '' });
   check((await frames(editor, `/board/${id}`)) === "'none'", 'Links: abschalten wirkt nicht');
