@@ -399,6 +399,7 @@ export async function accessRequestForm(boardId, { current = null } = {}) {
     } },
     h('label', {}, T('Gewünschtes Recht'), role),
     h('label', {}, T('Nachricht'), message),
+    h('p', { class: 'muted small' }, T('Der Besitzer sieht mit der Anfrage deinen Namen und deine E-Mail-Adresse.')),
     status,
     h('div', { class: 'form-actions start' }, send)));
   };

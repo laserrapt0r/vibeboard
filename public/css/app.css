@@ -248,7 +248,7 @@ body.board-page { overflow: hidden; position: fixed; inset: 0; overscroll-behavi
 
 /* Mindmap: Knopf zum Ein- und Ausklappen (Auswahlebene): eingeklappt immer mit Zahl, offen am gewählten Knoten */
 #layer-overlay .mind-fold, #layer-overlay .mind-fold * { pointer-events: all; cursor: pointer; }
-#layer-overlay .mind-fold:hover rect { stroke-width: 2.5; }
+#layer-overlay .mind-fold:hover rect { filter: brightness(0.9); }
 
 #world .el { cursor: default; }
 #world .el-frame .frame-title, #world .el-frame .frame-title-text { cursor: move; }

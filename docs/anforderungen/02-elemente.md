@@ -154,8 +154,9 @@
   - Verschieben eines eingeklappten Knotens nimmt die verborgenen Unterknoten mit, ebenso automatisches Anordnen. Kopieren und
     Duplizieren nehmen den eingeklappten Ast mit, Löschen ebenso (Rückgängig holt alles zurück).
   - Tab an einem eingeklappten Knoten klappt ihn auf und legt den Unterknoten an.
-  - Springt die Suche zu einem Treffer in einem eingeklappten Ast, klappen die Äste darüber auf; wer nur ansehen darf, erhält
-    stattdessen einen Hinweis.
+  - Springt die Suche bewusst zu einem Treffer in einem eingeklappten Ast (Enter, Pfeile, Ersetzen), klappen die Äste darüber
+    auf; wer nur ansehen darf, erhält stattdessen einen Hinweis. Beim bloßen Tippen ins Suchfeld bleibt der Ast zugeklappt,
+    weil Aufklappen das Board für alle ändert.
 
 ### REQ-ELEM-011 Bilder
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt

@@ -138,6 +138,7 @@
   - Der Server lässt nur aktive Konten ohne Gaststatus zu, die Mitglied des Boards, Mitglied des zugeordneten Teams oder mit der handelnden Person in einem Team sind; Administratoren dürfen jedes aktive Konto wählen. Sonst antwortet er mit 404, Bearbeitende und alle anderen Rollen mit 403.
   - Die neue Person wird Besitzer und verliert ihre bisherige Mitgliedschaft; die bisherige Besitzerin bzw. der bisherige Besitzer bleibt mit der Rolle „Bearbeiten“ Mitglied. Team-Zuordnung, Ordner, Link-Freigabe, Gastlinks und Mitglieder bleiben unverändert. Eine offene Zugriffsanfrage der neuen Person entfällt.
   - Offene Verbindungen beider Personen werden mit den neuen Rechten neu aufgebaut.
+  - Gleichzeitige Übertragungen: Der Server prüft innerhalb der Transaktion, ob die handelnde Person noch Besitzer ist; hat sie den Besitz inzwischen abgegeben, lehnt er mit 403 ab (Administration ausgenommen).
   - Die neue Person erhält eine Benachrichtigung in der Glocke und – nach den Einstellungen für E-Mail-Benachrichtigungen und ihrem Profil – eine E-Mail. Der Aktivitätsverlauf zeigt „hat den Besitz des Boards übertragen an …“, das Sicherheitsprotokoll den Eintrag „Board an neuen Besitzer übertragen“ mit bisheriger und neuer Person.
 
 ### REQ-BOARD-013 Zugriff anfragen
@@ -150,6 +151,6 @@
   - Die anfragende Person sieht ihre offene Anfrage und kann sie zurückziehen.
   - Der Besitzer erhält eine Benachrichtigung in der Glocke (Klick öffnet den Teilen-Dialog) und – nach den Einstellungen für E-Mail-Benachrichtigungen und seinem Profil – eine E-Mail mit Name, gewünschtem Recht und Nachricht.
   - Im Teilen-Dialog sieht der Besitzer offene Anfragen mit Name, E-Mail-Adresse, gewünschtem Recht, Nachricht und Zeitpunkt. Er nimmt an (Rolle wählbar, vorbelegt mit dem gewünschten Recht; die Person wird Mitglied mit dieser Rolle, offene Verbindungen werden neu aufgebaut) oder lehnt ab. Die anfragende Person wird benachrichtigt; bei einer Ablehnung ohne bestehenden Zugriff nennt die Meldung weder Namen des Boards noch den Besitzer, nur die Adresse des Boards.
-  - Entschiedene und zurückgezogene Anfragen werden gelöscht, offene nach 30 Tagen. Wird die Person auf anderem Weg eingeladen, entfällt ihre Anfrage.
+  - Entschiedene und zurückgezogene Anfragen werden gelöscht, offene nach 30 Tagen. Wird die Person auf anderem Weg eingeladen oder erhält sie im Mitglieder-Abschnitt mindestens das gewünschte Recht, entfällt ihre Anfrage.
   - Anfrage, Annahme und Ablehnung stehen im Sicherheitsprotokoll.
   - Die Administration kann Zugriffsanfragen abschalten (Standard: an, [REQ-ADMIN-010](10-administration.md)); dann zeigt die Seite „Kein Zugriff“ den bisherigen Hinweis bzw. einen Hinweis auf die Abschaltung, und der Server lehnt neue Anfragen mit 403 ab.

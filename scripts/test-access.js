@@ -379,7 +379,8 @@ async function operations(people, ids) {
 async function accessRequests(people, ids) {
   const url = `/api/boards/${ids.id}`;
   const { stranger, owner } = people;
-  const quiet = (s, what) => check(!s.text.includes('Rechte') && !s.text.includes('"owner"') && !leaks(s.text).length, `${what} verrät Name, Besitzer oder Inhalt des Boards`);
+  // Das Board heißt inzwischen „Umbenannt 2“ (contributions), in der Datenbank bis zum nächsten Speichern noch „Rechte“
+  const quiet = (s, what) => check(!/Rechte|Umbenannt/.test(s.text) && !s.text.includes('"owner"') && !leaks(s.text).length, `${what} verrät Name, Besitzer oder Inhalt des Boards`);
   const state = await stranger.call('GET', `${url}/access-request`);
   check(state.status === 200 && JSON.parse(state.text).enabled === true && JSON.parse(state.text).role === null, `Fremde: Stand der Anfrage → ${state.status}`);
   quiet(state, 'Stand der Anfrage');

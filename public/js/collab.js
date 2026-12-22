@@ -6,7 +6,7 @@ import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onA
 import { followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, abortEdit, initCore, lastPointer,
-  BUSY_TTL, resendBusy, stageRect,
+  BUSY_TTL, resendBusy, stageRect, isFolded,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
 import { elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
@@ -600,7 +600,8 @@ function renderVotes() {
   let out = '';
   for (const [id, m] of Object.entries(v.votes || {})) {
     const el = getEl(id);
-    if (!el) continue;
+    // In einem eingeklappten Mindmap-Ast schwebte die Zahl über einer leeren Stelle
+    if (!el || isFolded(id)) continue;
     const n = v.active ? m[app.user.id] || 0 : Object.values(m).reduce((a, b) => a + b, 0);
     if (!n) continue;
     const b = bounds(el);
