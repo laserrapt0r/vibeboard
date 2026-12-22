@@ -32,6 +32,7 @@
   - „Als Kopie öffnen“ legt aus einer Version ein neues Board der aufrufenden Person an, ohne private Elemente anderer.
   - Versionen gehören zum Board und werden mit ihm gelöscht. Die Rechte prüft der Server; eine Version lässt sich nur über ihr eigenes Board abrufen.
   - Geändert in 4.22.0: „Als Kopie öffnen“ richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
+  - Geändert in 4.28.1: Eine Version mit privaten Beiträgen anderer stellt nur der Besitzer wieder her.
 
 ### REQ-PROJ-004 Kommentar als Aufgabe
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -59,6 +60,7 @@
   - Zusammenfassung aus Stimmung (Umfragen), Themen mit Stimmen und Beiträgen, Maßnahmen und den Maßnahmen der letzten Retro – als Markdown zum Kopieren, Herunterladen oder Drucken (PDF).
   - Moderierende verschicken sie per E-Mail an die Beteiligten des Boards (höchstens 5-mal je Stunde und Board) oder an den Team-Webhook (REQ-COLLAB-017).
   - Geändert in 4.22.0: Kopieren, Herunterladen, Drucken und Verschicken richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
+  - Geändert in 4.28.1: Verschicken dürfen nur der Besitzer und moderierende Mitglieder des Boards mit Bearbeiten-Recht, nicht wer nur über einen Link bearbeitet.
 
 ### REQ-PROJ-007 Kanban und Zeitleiste
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -77,6 +79,7 @@
   - Treffer werden zu Karten. Titel, Beschreibung, Status, Fälligkeit, Priorität und Schlagwörter gehen in beide Richtungen, zuständige Personen nur vom Ticket zur Karte.
   - Ändern sich Karte und Ticket gleichzeitig, gewinnt das Ticket; der Abgleich meldet die Anzahl. Statuswechsel laufen in Jira über erlaubte Übergänge, nicht erreichbare Status werden gemeldet.
   - Karten lassen sich als Ticket anlegen. Kopien sind nicht verbunden. Solange ein Ticket zur Abfrage passt, kehrt eine gelöschte Karte zurück.
+  - Geändert in 4.28.1: Verbinden sowie Abfrage und Projekt ändern darf nur die Administration, mit Bearbeiten-Recht auf dem Board. Alle anderen mit Bearbeiten-Recht gleichen ab, legen Tickets im hinterlegten Projekt an und lösen die Verbindung. Welche weiteren Verbindungen es gibt, erfahren sie nicht. Bestehende Verknüpfungen laufen weiter.
 
 ### REQ-PROJ-009 Abhängigkeiten zwischen Karten
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt

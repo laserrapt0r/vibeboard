@@ -17,6 +17,37 @@ async function syncNow() {
   }
 }
 
+const lastSync = (link) => [
+  h('p', { class: 'muted' }, link.lastSync ? T`Zuletzt abgeglichen ${relTime(link.lastSync)}.` : T('Noch nicht abgeglichen.')),
+  link.lastError ? h('p', { class: 'notice warn' }, link.lastError) : null,
+];
+
+const linkButtons = (close) => [
+  h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+    try {
+      await api(base(), { method: 'DELETE' });
+    } catch (ex) {
+      return toast(ex.message);
+    }
+    close();
+    toast(T('Verbindung gelöst. Die Karten bleiben auf dem Board.'));
+  } }, T('Verbindung lösen')),
+  h('button', { type: 'button', class: 'btn', onclick: () => {
+    close();
+    syncNow();
+  } }, T('Jetzt abgleichen')),
+];
+
+// Ohne Administrationsrechte: Stand der Verbindung, abgleichen und lösen
+function linkedInfo(link) {
+  if (!link) return toast(T('Dieses Board ist nicht verbunden. Verbinden kann es nur die Administration.'), 6000);
+  const m = modal(T('Jira / Azure DevOps'), h('div', { class: 'form' },
+    h('p', {}, `${link.name} (${link.kind === 'azure' ? 'Azure DevOps' : 'Jira'})`),
+    ...lastSync(link),
+    h('p', { class: 'muted small' }, T('Abfrage und Projekt legt die Administration fest.')),
+    h('div', { class: 'form-actions' }, ...linkButtons(() => m.close()))));
+}
+
 app.on('openTracker', async () => {
   let info;
   try {
@@ -24,7 +55,8 @@ app.on('openTracker', async () => {
   } catch (e) {
     return toast(e.message, 5000);
   }
-  const { connections, link } = info;
+  const { connections, link, canLink } = info;
+  if (!canLink) return linkedInfo(link);
   if (!connections.length) return toast(T('Es gibt noch keine Verbindung. Eine Administratorin oder ein Administrator kann sie unter „Anbindungen“ einrichten.'), 6000);
   const conn = h('select', {}, connections.map((c) => h('option', { value: c.id, selected: link && link.connectionId === c.id }, `${c.name} (${c.kind === 'azure' ? 'Azure DevOps' : 'Jira'})`)));
   const query = h('textarea', { rows: 3, spellcheck: 'false', required: true }, link ? link.query : '');
@@ -46,23 +78,14 @@ app.on('openTracker', async () => {
       err.classList.remove('hidden');
     }
   } },
-  link ? h('p', { class: 'muted' }, link.lastSync ? T`Zuletzt abgeglichen ${relTime(link.lastSync)}.` : T('Noch nicht abgeglichen.')) : null,
-  link && link.lastError ? h('p', { class: 'notice warn' }, link.lastError) : null,
+  ...(link ? lastSync(link) : []),
   h('label', {}, T('Verbindung'), conn),
   h('label', {}, T('Abfrage (JQL oder WIQL)'), query, hint),
   h('label', {}, T('Projekt (für neue Tickets, bei Azure DevOps immer nötig)'), project),
   h('p', { class: 'muted small' }, T('Der Abgleich läuft alle fünf Minuten: Treffer werden zu Karten, Änderungen gehen in beide Richtungen. Zuständige Personen kommen nur aus dem Ticket. Ändern sich Karte und Ticket gleichzeitig, gewinnt das Ticket.')),
   err,
   h('div', { class: 'form-actions' },
-    link ? h('button', { type: 'button', class: 'btn danger', onclick: async () => {
-      await api(base(), { method: 'DELETE' }).catch((ex) => toast(ex.message));
-      m.close();
-      toast(T('Verbindung gelöst. Die Karten bleiben auf dem Board.'));
-    } }, T('Verbindung lösen')) : null,
-    link ? h('button', { type: 'button', class: 'btn', onclick: () => {
-      m.close();
-      syncNow();
-    } }, T('Jetzt abgleichen')) : null,
+    ...(link ? linkButtons(() => m.close()) : []),
     h('span', { class: 'spacer' }),
     h('button', { type: 'submit', class: 'btn primary' }, T('Speichern und abgleichen'))));
   const m = modal(T('Jira / Azure DevOps'), form);

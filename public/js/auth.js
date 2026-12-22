@@ -196,18 +196,33 @@ async function renderRegister() {
 
 /* ---------------- E-Mail bestätigen ---------------- */
 
-async function renderVerify() {
+async function renderVerify(password) {
   const token = params.get('token');
   if (!token) return shell(T('Link unvollständig'), T('Bitte öffne den Link aus der E-Mail vollständig.'), toLogin());
   shell(T('E-Mail wird bestätigt …'), null);
   try {
-    const r = await api('/api/auth/verify', { method: 'POST', body: { token } });
+    const r = await api('/api/auth/verify', { method: 'POST', body: { token, password } });
     if (r.changed) return shell(T('Neue Adresse bestätigt'), T('Deine E-Mail-Adresse wurde geändert.'), h('a', { class: 'btn primary block', href: '/' }, T('Weiter')));
     if (r.status === 'pending') return shell(T('E-Mail bestätigt'), T('Danke! Ein Administrator schaltet dein Konto in Kürze frei. Du bekommst dann eine E-Mail.'), toLogin());
     shell(T('E-Mail bestätigt'), T('Dein Konto ist aktiv. Du kannst dich jetzt anmelden.'), toLogin(T('Jetzt anmelden')));
   } catch (ex) {
+    if (ex.code === 'password_required') return askVerifyPassword();
+    if (password !== undefined) return askVerifyPassword(ex.message);
     shell(T('Bestätigung fehlgeschlagen'), ex.message, toLogin());
   }
+}
+
+// Das Kennwort der Registrierung zeigt, dass dieselbe Person das Konto angelegt hat
+function askVerifyPassword(message) {
+  const err = errorBox();
+  const pw = field(T('Kennwort'), { type: 'password', autocomplete: 'current-password', required: true });
+  const form = h('form', { class: 'form', onsubmit: (e) => {
+    e.preventDefault();
+    renderVerify(pw.input.value);
+  } }, pw.el, err.el, h('button', { type: 'submit', class: 'btn primary block' }, T('E-Mail-Adresse bestätigen')));
+  shell(T('E-Mail-Adresse bestätigen'), T('Bitte gib das Kennwort ein, das du bei der Registrierung gewählt hast. Hast du dich nicht selbst registriert, setze über „Kennwort vergessen“ ein eigenes.'), form,
+    h('div', { class: 'auth-links' }, h('a', { href: '/forgot' }, T('Kennwort vergessen?'))));
+  if (message) err.show(message);
 }
 
 /* ---------------- Kennwort vergessen / zurücksetzen ---------------- */

@@ -36,6 +36,24 @@ function errorBox() {
   };
 }
 
+// Änderungen am Konto bestätigen: Eine offen gelassene Sitzung reicht dafür nicht
+function askPassword(title, text, fn) {
+  const err = errorBox();
+  const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const f = h('form', { class: 'form', onsubmit: async (e) => {
+    e.preventDefault();
+    try {
+      await fn(pw.value);
+      mm.close();
+    } catch (ex) {
+      err.show(ex.message);
+    }
+  } }, h('p', {}, text), h('label', {}, T('Kennwort zur Bestätigung'), pw), err.box,
+  h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => mm.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Bestätigen'))));
+  const mm = modal(title, f);
+  setTimeout(() => pw.focus(), 0);
+}
+
 /* ---------------- Profil ---------------- */
 
 export function openProfileDialog(me, onSaved) {
@@ -56,12 +74,16 @@ export function openProfileDialog(me, onSaved) {
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     err.hide();
-    try {
-      const r = await api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, email: email.value, color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value } });
+    const save = async (password) => {
+      const r = await api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, email: email.value, color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, password } });
       m.close();
       toast(r.mailed ? T`Gespeichert – bitte bestätige die neue Adresse über den Link an ${email.value}` : T('Profil gespeichert'), r.mailed ? 6000 : 2200);
       onSaved && onSaved(r.user);
+    };
+    try {
+      await save();
     } catch (ex) {
+      if (ex.code === 'password_required') return askPassword(T('E-Mail-Adresse ändern'), T`Die neue Adresse ${email.value} gilt, sobald du sie über den Link in der E-Mail bestätigt hast.`, save);
       err.show(ex.message);
     }
   } },
@@ -165,7 +187,7 @@ export async function openSecurityDialog(me, onSaved) {
       mfaBox.append(
         h('p', {}, mfaRequired ? h('b', {}, T('Für Administratoren vorgeschrieben. ')) : null,
           T('Schützt dein Konto zusätzlich mit einem Code aus einer Authenticator-App (z. B. Aegis, FreeOTP, 2FAS, Google oder Microsoft Authenticator).')),
-        h('button', { type: 'button', class: 'btn primary small', onclick: () => setupMfa(render) }, T('Einrichten')));
+        h('button', { type: 'button', class: 'btn primary small', onclick: () => (user.external ? setupMfa(render) : askPassword(T('Zwei-Faktor-Anmeldung einrichten'), T('Danach zeigen wir dir den QR-Code für deine Authenticator-App.'), (password) => setupMfa(render, password))) }, T('Einrichten')));
     }
     body.append(mfaBox);
 
@@ -193,28 +215,12 @@ export async function openSecurityDialog(me, onSaved) {
     onSaved && onSaved(user);
   }
 
-  function askPassword(title, text, fn) {
-    const err = errorBox();
-    const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true });
-    const f = h('form', { class: 'form', onsubmit: async (e) => {
-      e.preventDefault();
-      try {
-        await fn(pw.value);
-        mm.close();
-      } catch (ex) {
-        err.show(ex.message);
-      }
-    } }, h('p', {}, text), h('label', {}, T('Kennwort zur Bestätigung'), pw), err.box,
-    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => mm.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Bestätigen'))));
-    const mm = modal(title, f);
-    setTimeout(() => pw.focus(), 0);
-  }
-
-  async function setupMfa(done) {
+  async function setupMfa(done, password) {
     let data;
     try {
-      data = await api('/api/auth/2fa/setup', { method: 'POST' });
+      data = await api('/api/auth/2fa/setup', { method: 'POST', body: { password } });
     } catch (ex) {
+      if (password !== undefined) throw ex; // zeigt die Kennwortabfrage selbst an
       return toast(ex.message);
     }
     const err = errorBox();

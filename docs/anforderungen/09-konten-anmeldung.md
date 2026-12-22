@@ -17,6 +17,7 @@
   - Eine Anmeldung ist erst nach Bestätigung möglich; die Anmeldeseite bietet dann „Bestätigungsmail erneut senden“ an.
   - Nie bestätigte Konten ohne Boards werden nach 14 Tagen gelöscht.
   - Der Token wird nach dem Öffnen aus der Adresszeile entfernt.
+  - Geändert in 4.28.1: Die Bestätigung verlangt das Kennwort der Registrierung und gilt nur für die Adresse, an die der Link ging.
 
 ### REQ-AUTH-003 Keine Wegwerf-E-Mail-Adressen
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -43,6 +44,7 @@
   - Deaktivierte, unbestätigte und noch nicht freigeschaltete Konten erhalten eine passende Meldung (erst nach korrektem Kennwort).
   - Nach der Anmeldung wird zur ursprünglich aufgerufenen Seite weitergeleitet – nur innerhalb der Anwendung.
   - Geändert in 4.15.0: Bei der Anmeldung zählen nur Fehlversuche: 10 je Konto in 15 Minuten, 30 je Adresse in 10 Minuten; beim zweiten Faktor ebenso. Viele Personen hinter einer Adresse sperren sich damit nicht aus.
+  - Geändert in 4.28.1: Fehlversuche zählen je Konto und Adresse (10 in 15 Minuten) und je Konto insgesamt (60 in 15 Minuten). Fremde Fehlversuche sperren damit niemanden sofort aus.
 
 ### REQ-AUTH-006 Zwei-Faktor-Anmeldung (TOTP)
 - **Seit:** 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -52,6 +54,7 @@
   - Bei aktivierter Zwei-Faktor-Anmeldung wird nach dem Kennwort ein Code verlangt; ein Code kann nicht zweimal verwendet werden.
   - Ausschalten nur mit Kennwort; Hinweis-Mail bei Aktivierung und Deaktivierung.
   - Für Administratoren kann sie verpflichtend gemacht werden ([REQ-ADMIN-005](10-administration.md)).
+  - Geändert in 4.28.1: Die Einrichtung verlangt das Kennwort, ohne nutzbares lokales Kennwort eine frische Anmeldung.
 
 ### REQ-AUTH-007 Kennwort vergessen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -60,6 +63,7 @@
   - Nach dem Zurücksetzen werden alle Sitzungen beendet; die E-Mail-Adresse gilt dadurch als bestätigt.
   - Bei ungültigem neuem Kennwort bleibt der Link gültig.
   - Geändert in 4.21.0: Das Zurücksetzen widerruft auch alle Zugriffstokens (REQ-AUTH-016).
+  - Geändert in 4.28.1: Nach dem Zurücksetzen geht ein Hinweis per E-Mail an das Konto. Neues Kennwort und neue Adresse entwerten alle offenen Links.
 
 ### REQ-AUTH-008 Profil
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -69,6 +73,7 @@
   - Eine neue E-Mail-Adresse wird erst nach Bestätigung über einen Link an die neue Adresse übernommen; die alte Adresse erhält einen Hinweis.
   - Kennwort ändern erfordert das aktuelle Kennwort, meldet andere Geräte ab und verschickt einen Hinweis.
   - Geändert in 4.21.0: Der Kennwortwechsel widerruft auch alle Zugriffstokens (REQ-AUTH-016).
+  - Geändert in 4.28.1: Eine neue E-Mail-Adresse verlangt das Kennwort, ohne nutzbares lokales Kennwort eine frische Anmeldung. Der Hinweis an die bisherige Adresse geht schon beim Antrag hinaus, nach dem Wechsel enden die anderen Sitzungen. Ob eine Adresse bereits vergeben ist, verrät die Oberfläche nicht.
 
 ### REQ-AUTH-009 Sitzungen und Geräte
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -133,6 +138,7 @@
   - SCIM 2.0 für Benutzer: anlegen, lesen, suchen (`userName eq`), ändern (PUT, PATCH), sperren. Standardmäßig aus.
   - Zugriff nur mit Token aus der Administration; gespeichert wird nur sein Hash, angezeigt wird es einmal.
   - DELETE sperrt, statt zu löschen: Boards bleiben, Sitzungen enden sofort. Das letzte lokale Admin-Konto lässt sich nicht sperren, die Adresse lokaler Admins nicht ändern. Gruppen werden nicht übertragen.
+  - Geändert in 4.28.1: Übernimmt SCIM ein noch unbestätigtes Konto, verliert es Kennwort, Sitzungen und offene Links.
 
 ### REQ-AUTH-016 Persönliche Zugriffstokens
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

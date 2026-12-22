@@ -62,6 +62,8 @@ services:
     volumes:
       - ./data:/import:ro
       - backups:/backups
+    # Optionale Obergrenze für den Arbeitsspeicher, z. B. 2g (0 = keine)
+    mem_limit: ${APP_MEMORY_LIMIT:-0}
     # Härtung: schreibgeschütztes Dateisystem, keine zusätzlichen Rechte
     read_only: true
     tmpfs:
