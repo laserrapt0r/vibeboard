@@ -82,7 +82,7 @@ All content in the screenshots is sample data.
 | **Frames** | Areas or slides with formats (16:9, 4:3, A4, square, smartphone); the content moves along when the frame is moved |
 | **Cards** | Tasks with description, assignee, due date, status, priority, story points, ticket number, labels and color |
 | **Code blocks** | Source code with syntax highlighting for 13 languages, line numbers, light or dark scheme, copy button |
-| **Diagram from text** | Enter flowcharts and sequence diagrams in Mermaid syntax, with live preview; the result is normal, editable shapes and connectors |
+| **Diagram from text** | Enter flowcharts, sequence, state, class and ER diagrams in Mermaid syntax, with live preview; the result is normal, editable shapes and connectors |
 | **Tables** | Select cells and ranges; copy and paste cells, also with spreadsheet programs; per cell bold, italic, underline, strikethrough, alignment, font size, text and cell color; insert and delete rows/columns anywhere; drag column widths and row heights; keyboard control like a spreadsheet |
 | **Mind maps** | Select a node, then **Tab** for a child node and **Enter** for a sibling node |
 | **Images** | by upload, drag & drop or from the clipboard; large images are scaled down automatically |
@@ -136,6 +136,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Collapsible mind maps:** Collapse branches with the button next to a node, Ctrl+. or the context menu; a counter shows the hidden nodes. Collapsed branches are left out of exports, search expands them on a match. Drag a node onto another to attach its whole branch there.
 - **Search and replace:** Board search (Ctrl+F) with match case, whole words and an element-type filter; replace one or all matches in a single undo step. Only elements you may edit are changed, formula cells stay untouched, and other people's simultaneous typing is preserved.
 - **Lists in text:** "- ", "* " and "1. " start bulleted and numbered lists in sticky notes, text and shapes; Enter continues, Tab/Shift+Tab changes the level (up to 3), wrapped lines get a hanging indent, also in exports.
+- **Accessibility check:** “Check accessibility” in the board menu finds hard-to-read colors, images and files without alt text, and frames without a unique title, and fixes contrast with one click.
 - **Accessibility:** Single-key shortcuts can be turned off (WCAG 2.1.4); images and files carry alt text for screen readers, the element list, search and SVG/PowerPoint export.
 - **Layers step by step:** Page Up and Page Down move the selection one step forward or backward among the elements it touches.
 - **Opacity:** Make notes, shapes, text, images, stickers and pen strokes translucent (10–100 %), also in image and PowerPoint exports.
@@ -207,6 +208,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Passwords for links:** Protect link sharing and guest links with an additional password; the administration can require one for new links. Changing it locks out everyone who came in through the link.
 - **Shared management:** Owners can let editors manage participants, and set who may copy and export a board's content (no technical copy protection, as the browser receives the content for display).
 - **Co-owners:** Several people can be responsible for a board; only the owner can delete it, transfer it or appoint co-owners.
+- **Storage quota:** The administration can limit how much storage the files, comment images and recordings of one account use; everyone sees their own usage in the profile.
 - **Sharing rules:** The administration sets the highest level for link sharing, ends link shares nobody uses, and chooses the suggested role for invitations.
 
 ### Facilitation

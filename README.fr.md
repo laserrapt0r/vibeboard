@@ -85,7 +85,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 | **Cadres** | Zones ou diapositives avec formats (16:9, 4:3, A4, carré, smartphone) ; le contenu suit lors du déplacement |
 | **Cartes** | Tâches avec description, responsable, date d'échéance, statut, priorité, story points, numéro de ticket, étiquettes et couleur |
 | **Blocs de code** | Code source avec coloration syntaxique pour 13 langages, numéros de ligne, thème clair ou sombre, bouton de copie |
-| **Diagramme à partir d'un texte** | Saisir des organigrammes et des diagrammes de séquence en syntaxe Mermaid, avec aperçu en direct ; il en résulte des formes et des connecteurs normaux et modifiables |
+| **Diagramme à partir d'un texte** | Saisir des organigrammes et des diagrammes de séquence, d'états, de classes et entité-association en syntaxe Mermaid, avec aperçu en direct ; il en résulte des formes et des connecteurs normaux et modifiables |
 | **Tableaux** | Sélectionner des cellules et des plages ; copier et coller des cellules, aussi avec les tableurs ; par cellule gras, italique, souligné, barré, alignement, taille de police, couleur du texte et de la cellule ; insérer et supprimer des lignes/colonnes à n'importe quel endroit ; faire glisser les largeurs de colonne et les hauteurs de ligne ; utilisation au clavier comme dans un tableur |
 | **Cartes mentales** | Sélectionner un nœud, puis **Tab** pour un nœud enfant et **Entrée** pour un nœud frère |
 | **Images** | par téléversement, glisser-déposer ou depuis le presse-papiers ; les grandes images sont réduites automatiquement |
@@ -139,6 +139,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Cartes mentales repliables :** les branches se replient avec le bouton à côté du nœud, Ctrl+. ou le menu contextuel ; un nombre indique les nœuds masqués. Les branches repliées ne sont pas exportées et la recherche les déplie en cas de résultat. Glisser un nœud sur un autre y rattache toute sa branche.
 - **Rechercher et remplacer :** la recherche (Ctrl+F) respecte la casse, les mots entiers et un filtre par type d'élément, et remplace un ou tous les résultats en une seule étape d'annulation. Seul ce que l'on peut modifier change ; les cellules contenant une formule restent intactes et la saisie simultanée des autres est préservée.
 - **Listes dans le texte :** « - », « * » et « 1. » commencent des listes à puces ou numérotées dans les notes, textes et formes ; Entrée continue, Tab/Maj+Tab change le niveau (jusqu'à 3), les lignes suivantes ont un retrait suspendu, y compris à l'export.
+- **Vérifier l'accessibilité :** le menu du tableau trouve les couleurs difficiles à lire, les images et fichiers sans texte alternatif et les cadres sans titre unique, et corrige les contrastes en un clic.
 - **Accessibilité :** les raccourcis à une seule touche peuvent être désactivés (WCAG 2.1.4) ; images et fichiers ont un texte alternatif pour les lecteurs d'écran, la liste des éléments, la recherche et l'export SVG/PowerPoint.
 - **Calques pas à pas :** Page préc. et Page suiv. déplacent la sélection d’un niveau vers l’avant ou l’arrière par rapport aux éléments qu’elle touche.
 - **Opacité :** Rendre translucides notes, formes, textes, images, stickers et traits de stylo (10–100 %), y compris dans les exports image et PowerPoint.
@@ -215,6 +216,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Mot de passe pour les liens :** Protéger le partage par lien et les liens invités par un mot de passe supplémentaire ; l’administration peut l’exiger pour les nouveaux liens. Le modifier retire l’accès à toutes les personnes entrées par le lien.
 - **Gestion partagée :** Le propriétaire peut autoriser les personnes qui modifient à gérer les participants et définir qui peut copier et exporter le contenu (pas de protection technique contre la copie, car le navigateur reçoit le contenu pour l’afficher).
 - **Copropriétaires :** Plusieurs personnes peuvent être responsables d’un tableau ; seul le propriétaire peut le supprimer, le transférer ou nommer des copropriétaires.
+- **Quota de stockage :** l'administration peut limiter l'espace occupé par les fichiers, images de commentaires et enregistrements d'un compte ; chacun voit sa propre utilisation dans son profil.
 - **Règles de partage :** L’administration fixe le niveau maximal du partage par lien, met fin aux partages inutilisés et choisit le rôle proposé lors de l’invitation.
 
 ### Animation

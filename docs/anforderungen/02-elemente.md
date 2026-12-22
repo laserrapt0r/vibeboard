@@ -226,6 +226,7 @@
   - Dialog „Diagramm aus Text“ (Werkzeugleiste und Boardmenü → Importieren) mit Live-Vorschau, Beispielen und Kurzreferenz; Fehler werden verständlich auf Deutsch gemeldet.
   - Flussdiagramme (`flowchart`/`graph` mit TD, LR, BT, RL): Knotenformen Rechteck, abgerundet, Raute, Kreis, Start/Ende, Datenbank, Unterprozess, Sechseck, Parallelogramm, Trapez; Kanten mit/ohne Pfeil, gestrichelt, dick, beidseitig, mit Beschriftung; `A & B --> C`; Gruppen (`subgraph … end`); Kommentare `%%`. Die Anordnung erfolgt automatisch in Ebenen, auch bei Zyklen.
   - Sequenzdiagramme (`sequenceDiagram`): Teilnehmer und Akteure (mit `as`-Namen), synchrone/asynchrone Nachrichten, Antworten, Selbstnachrichten, Notizen, `autonumber`, Blöcke `alt/else`, `loop`, `opt`, `par`, `critical`, `break`.
+  - Geändert in 4.31.0: Zustandsdiagramme (`stateDiagram`, `stateDiagram-v2`), Klassendiagramme (`classDiagram`) und Datenmodelle (`erDiagram`) entstehen als bearbeitbare UML- und Tabellenformen, mit passenden Linienenden für Vererbung, Komposition, Aggregation und Kardinalitäten. Zusammengesetzte Zustände werden zu Rahmen. Angaben zum Aussehen werden übergangen.
   - Ergebnis sind normale, frei bearbeitbare Formen, Verbindungen und Texte; sie werden ohne Überlappung mit bestehenden Inhalten eingefügt und ausgewählt.
   - Eigene Umsetzung ohne fremde Bibliothek.
 
@@ -237,6 +238,7 @@
   - Das Element zeigt Dateityp, Name und Größe, bei PDFs die erste Seite als Vorschau.
   - Doppelklick öffnet den Betrachter – auch für Betrachter und Gäste: PDF-Seiten (bis 50), Text direkt, Office-Dateien mit Hinweis; jederzeit Download.
   - Kopien eines Boards und Versionskopien übernehmen die Dateien. Dateien ohne Verweis aus Elementen oder Versionen werden nach sieben Tagen entfernt; mit dem Board werden sie gelöscht.
+  - Geändert in 4.31.0: Ein Speicherkontingent je Konto ist möglich, siehe REQ-ADMIN-018.
 
 ### REQ-ELEM-018 Diagramme aus Tabellen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

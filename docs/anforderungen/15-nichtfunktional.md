@@ -76,6 +76,7 @@
     Frame, Alt+Umschalt+Enter zum umgebenden Frame. Alt+I nennt Anzahl und Art der Elemente und die Stelle der Auswahl. Ohne Auswahl
     beginnt Strg+Pfeiltaste in der Mitte der Ansicht. Die Ansage einer Auswahl nennt auch den Frame. Verborgene Inhalte anderer und
     eingeklappte Äste werden übersprungen.
+  - Geändert in 4.31.0: „Barrierefreiheit prüfen“ untersucht die Inhalte eines Boards, siehe REQ-NFR-014.
 
 ### REQ-NFR-010 Große Boards
 - **Seit:** 4.10.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -113,3 +114,12 @@
   - Banner stapeln sich ohne Überlappung unter der Kopfzeile und über der Werkzeugleiste. Rückgängig und Hilfe rücken darüber.
   - Meldungen stehen auf dem Handy oben unter den Bannern und verdecken keine Leiste und kein „Weiter“.
   - Am Rechner ändert sich nichts.
+
+### REQ-NFR-014 Inhalte auf Barrierefreiheit prüfen
+- **Seit:** 4.31.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer ein Board gestaltet, findet Hürden für andere, ohne die Regeln zu kennen.
+- **Akzeptanzkriterien:**
+  - „Barrierefreiheit prüfen“ im Boardmenü listet Schrift und Linien mit zu geringem Kontrast, Bilder und Dateien ohne Bildbeschreibung sowie Frames ohne oder mit mehrfach vergebenem Titel. Ein Klick springt zum Element.
+  - „Beheben“ ändert die Farbe so weit wie nötig bzw. fragt nach Beschreibung oder Titel. „Alle beheben“ korrigiert alle Kontraste in einem Rückgängig-Schritt; Fettdruck und andere Formatierungen bleiben.
+  - Gesperrte Elemente werden genannt, aber nicht geändert. Wer nur ansehen darf, sieht die Liste ohne Korrekturen.
+  - Verborgene Inhalte anderer erscheinen nicht. Die Prüfung läuft im Browser und sendet nichts.

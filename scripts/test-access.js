@@ -1537,6 +1537,49 @@ async function slideNotes(people) {
   await owner.json('DELETE', url);
 }
 
+// Speicherkontingent: gilt je Konto über alle Boards, auch bei gleichzeitigen Uploads und für Kopien; niemand erfährt fremde Zahlen
+async function storageQuota(people) {
+  const { owner, editor, viewer, admin, guest } = people;
+  const { id, url } = await ownBoard(editor, 'Speicher');
+  const part = '%PDF-1.4 ' + 'x'.repeat(400 * 1024);
+  const upload = async (p) => {
+    const r = await fetch(`${BASE}${url}/files`, { method: 'POST', body: part, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', 'X-File-Name': 'Plan.pdf', Cookie: p.cookie } });
+    return { status: r.status, body: await r.json() };
+  };
+  const own = async (p) => p.json('GET', '/api/auth/me/storage');
+  const before = (await own(editor)).used;
+  check(guest ? (await guest.call('GET', '/api/auth/me/storage')).status === 403 : true, 'Speicher: Gast fragt ab');
+  const others = JSON.stringify([await own(owner), await own(viewer)]);
+  const first = await upload(editor);
+  check(first.status === 201 && (await own(editor)).used === before + part.length && (await own(editor)).max === 0, 'Speicher: Verbrauch falsch gezählt');
+  check(JSON.stringify([await own(owner), await own(viewer)]) === others, 'Speicher: zählt für andere mit');
+  // Ein MB über dem bisherigen Stand: Platz für höchstens zwei bis vier weitere Dateien, zwölf kommen gleichzeitig
+  const limitMb = Math.ceil(before / 1048576) + 1;
+  check((await editor.call('PUT', '/api/admin/settings', { collab: { storageMaxMb: 1 } })).status === 403, 'Speicher: ohne Administration geändert');
+  await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: limitMb } });
+  const many = await Promise.all(Array.from({ length: 12 }, () => upload(editor)));
+  const used = (await own(editor)).used;
+  check(many.some((r) => r.status === 413 && r.body.error.includes(String(limitMb))) && many.every((r) => r.status === 201 || r.status === 413) && used <= limitMb * 1048576, `Speicher: Grenze überschritten (${used}) ${many.map((r) => r.status)}`);
+  // Kopien zählen für das Konto, dem die Kopie gehört, und nehmen nur mit, worauf ein Element verweist
+  const live = await pollClient(editor, url);
+  const files = [first, ...many.filter((r) => r.status === 201)].map((r) => r.body);
+  await editor.json('POST', `${url}/ops`, { clientId: live.client, ops: files.map((x, i) => ({ op: 'upsert', el: { id: `datei${i}`, type: 'file', x: i * 300, y: 0, w: 200, h: 200, fileId: x.id, name: 'Plan.pdf', z: i } })) });
+  await editor.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer' });
+  const mine = async () => (await editor.json('GET', '/api/boards')).owned.length;
+  const count = await mine();
+  const vid = String((await editor.json('POST', `${url}/versions`, { label: 'Stand' })).id);
+  // Bis die Kopie nicht mehr passt: Eine abgelehnte hinterlässt weder Board noch Dateien
+  await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 1 } });
+  check((await editor.call('POST', `${url}/duplicate`, {})).status === 413 && (await editor.call('POST', `${url}/versions/${vid}/copy`, {})).status === 413, 'Speicher: Kopie über der Grenze angelegt');
+  check((await mine()) === count && (await own(editor)).used === used, 'Speicher: abgelehnte Kopie hinterlässt etwas');
+  await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 0 } });
+  const was = (await own(viewer)).used;
+  const copy = await viewer.json('POST', `${url}/duplicate`, {});
+  check((await own(viewer)).used === was + files.length * part.length && (await own(editor)).used === used, 'Speicher: Kopie zählt für das falsche Konto');
+  await viewer.json('DELETE', `/api/boards/${copy.id}`);
+  await editor.json('DELETE', url);
+}
+
 // Kopieren und Exportieren: Was über den Server läuft, lehnt er ab. Ansehen und Arbeiten im Board gehen weiter.
 async function copyPolicy(people) {
   const { owner, editor, viewer, admin } = people;
@@ -2032,6 +2075,7 @@ async function main() {
     await coOwners(people);
     await sharePolicy(people);
     await slideNotes(people);
+    await storageQuota(people);
     await boardSecurity(people, ids);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);

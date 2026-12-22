@@ -196,7 +196,8 @@ export function luminance(hex) {
   return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
 }
 
-const contrastRatio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+// Kontrast zweier Leuchtdichten (siehe luminance)
+export const contrastRatio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 // Die Farbe mit dem höheren Kontrast
 export const contrastText = (bg) => {

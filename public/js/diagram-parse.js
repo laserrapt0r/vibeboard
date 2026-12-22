@@ -1,8 +1,9 @@
-// Diagramme aus Text: Flussdiagramme und Sequenzdiagramme in der verbreiteten Mermaid-Schreibweise
+// Diagramme aus Text: Fluss- und Sequenzdiagramme in der verbreiteten Mermaid-Schreibweise (weitere Arten in diagram-kinds.js)
 // werden in normale, bearbeitbare Board-Elemente (Formen, Verbindungen, Texte) umgewandelt.
 // Eigene Umsetzung ohne Fremdbibliothek; reine Funktionen (auch für Vorlagen nutzbar).
 import { T } from './i18n.js';
 import { uid, measure, wrap } from './util.js';
+import { parseState, parseClass, parseEr } from './diagram-kinds.js';
 
 export const EXAMPLES = {
   flow: T`flowchart TD
@@ -46,7 +47,7 @@ const BRACKETS = [
   ['[', ']', 'rect'], ['(', ')', 'roundrect'], ['{', '}', 'diamond'], ['>', ']', 'callout'],
 ];
 
-const MAX_NODES = 400;
+export const MAX_NODES = 400;
 
 const SHAPE_STYLE = {
   rect: ['#eef1ff', '#4262ff'], roundrect: ['#eef1ff', '#4262ff'], subprocess: ['#eef1ff', '#4262ff'], diamond: ['#fff4e6', '#f08c00'],
@@ -54,7 +55,7 @@ const SHAPE_STYLE = {
   parallelogram: ['#e7f5ff', '#1971c2'], trapezoid: ['#e7f5ff', '#1971c2'], callout: ['#fff9db', '#e67700'],
 };
 
-const cleanLabel = (t) => String(t || '').trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/&quot;/g, '"');
+export const cleanLabel = (t) => String(t || '').trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/&quot;/g, '"');
 
 // Ende einer Beschriftung: Text in Anführungszeichen darf Klammern enthalten
 function findClose(s, from, close) {
@@ -155,7 +156,7 @@ export function parseFlowchart(text) {
     let m;
     if ((m = /^subgraph\s+(.+)$/i.exec(line))) {
       const t = /^([\w-]+)\s*\[(.+)\]$/.exec(m[1].trim());
-      const g = { title: cleanLabel(t ? t[2] : m[1]), ids: new Set() };
+      const g = { title: cleanLabel(t ? t[2] : m[1]), ids: new Set(), parent: stack.at(-1) };
       groups.push(g);
       stack.push(g);
       continue;
@@ -185,6 +186,7 @@ export function parseFlowchart(text) {
 }
 
 function nodeSize(n) {
+  if (n.size) return n.size;
   const fs = 16;
   const longest = Math.max(...n.label.split('\n').map((l) => measure(l, fs)));
   let w = Math.max(140, Math.min(280, longest + 48));
@@ -282,22 +284,26 @@ export function layoutFlowchart(g) {
   }
   const els = [];
   const idMap = new Map();
+  // Ein Rahmen, der andere enthält, braucht mehr Rand: Sonst lägen beide aufeinander
+  const inner = new Map();
+  for (const grp of groups) for (let p = grp.parent, n = 1; p; p = p.parent, n++) inner.set(p, Math.max(inner.get(p) || 0, n));
   for (const grp of groups) {
+    const more = (inner.get(grp) || 0) * 30;
     const bs = [...grp.ids].map((id) => box.get(id)).filter(Boolean);
     if (!bs.length) continue;
-    const x1 = Math.min(...bs.map((b) => b.x)) - 40, y1 = Math.min(...bs.map((b) => b.y)) - 50;
-    const x2 = Math.max(...bs.map((b) => b.x + b.w)) + 40, y2 = Math.max(...bs.map((b) => b.y + b.h)) + 40;
+    const x1 = Math.min(...bs.map((b) => b.x)) - 40 - more, y1 = Math.min(...bs.map((b) => b.y)) - 50 - more;
+    const x2 = Math.max(...bs.map((b) => b.x + b.w)) + 40 + more, y2 = Math.max(...bs.map((b) => b.y + b.h)) + 40 + more;
     els.push({ id: uid(), type: 'shape', shape: 'roundrect', x: x1, y: y1, w: x2 - x1, h: y2 - y1, fill: '#f8f9fa', stroke: '#adb5bd', strokeWidth: 1.5, dash: true, text: grp.title, fontSize: 16, bold: true, align: 'left', valign: 'top', textColor: '#495057' });
   }
   for (const id of order) {
     const n = nodes.get(id), b = box.get(id);
-    const [fill, stroke] = SHAPE_STYLE[n.shape] || SHAPE_STYLE.rect;
-    const el = { id: uid(), type: 'shape', shape: n.shape, x: Math.round(b.x), y: Math.round(b.y), w: b.w, h: b.h, fill, stroke, strokeWidth: 2, text: n.label, fontSize: 16 };
+    const [fill, stroke] = n.style || SHAPE_STYLE[n.shape] || SHAPE_STYLE.rect;
+    const el = { id: uid(), type: 'shape', shape: n.shape, x: Math.round(b.x), y: Math.round(b.y), w: b.w, h: b.h, fill, stroke, strokeWidth: 2, text: n.label, fontSize: 16, ...n.props };
     idMap.set(id, el.id);
     els.push(el);
   }
   // Vorwärtskanten laufen in Flussrichtung; Rückkanten (Schleifen) als Bogen außen herum
-  const SIDES = { TD: ['bottom', 'top', 'right'], BT: ['top', 'bottom', 'right'], LR: ['right', 'left', 'bottom'], RL: ['left', 'right', 'bottom'] };
+  const SIDES = { TB: ['bottom', 'top', 'right'], TD: ['bottom', 'top', 'right'], BT: ['top', 'bottom', 'right'], LR: ['right', 'left', 'bottom'], RL: ['left', 'right', 'bottom'] };
   const [fwdFrom, fwdTo, around] = SIDES[dir] || SIDES.TD;
   for (const e of edges) {
     const backwards = rank.get(e.to) <= rank.get(e.from);
@@ -434,5 +440,8 @@ export function textToElements(text) {
   const first = t.split('\n', 1)[0].trim();
   if (/^sequenceDiagram\b/i.test(first)) return layoutSequence(parseSequence(t));
   if (/^(flowchart|graph)\b/i.test(first)) return layoutFlowchart(parseFlowchart(t));
-  throw new Error(T('Die erste Zeile muss „flowchart TD“, „flowchart LR“ oder „sequenceDiagram“ lauten'));
+  if (/^stateDiagram(-v2)?\b/i.test(first)) return layoutFlowchart(parseState(t));
+  if (/^classDiagram(-v2)?\b/i.test(first)) return layoutFlowchart(parseClass(t));
+  if (/^erDiagram\b/i.test(first)) return layoutFlowchart(parseEr(t));
+  throw new Error(T('Die erste Zeile muss die Diagrammart nennen: flowchart, sequenceDiagram, stateDiagram-v2, classDiagram oder erDiagram'));
 }

@@ -164,3 +164,13 @@
   - Als Nutzung zählen Aufrufe (auch über die öffentliche API) und offene Verbindungen von Personen, die ihr Recht nur über den Link haben, ebenso das Ändern der Freigabe. Vorschaubilder in der Übersicht zählen nicht. Gespeichert wird je Board nur der Zeitpunkt, auf etwa eine Stunde genau. Geprüft wird beim Ändern der Einstellung und stündlich.
   - Mitglieder, Teams und Gastlinks sind nicht betroffen. Ein gesetztes Kennwort bleibt für eine spätere Freigabe erhalten.
   - Gesenkte und beendete Freigaben stehen im Sicherheitsprotokoll.
+
+### REQ-ADMIN-018 Speicherkontingent je Konto
+- **Seit:** 4.31.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Ein einzelnes Konto kann den Speicher des Servers nicht aufbrauchen.
+- **Akzeptanzkriterien:**
+  - „Speicher je Konto (MB)“ begrenzt Dateianhänge, Kommentarbilder und Aufzeichnungen eines Kontos zusammen, über alle Boards. Standard: 0 = unbegrenzt.
+  - Es zählt, wer hochgeladen hat; bei kopierten Boards das Konto, dem die Kopie gehört. Bilder auf der Zeichenfläche und Vorschaubilder zählen nicht.
+  - Der Server lehnt Uploads und Kopien über der Grenze mit 413 ab, auch bei gleichzeitigen Uploads. Eine abgelehnte Kopie hinterlässt kein Board.
+  - Wird die Grenze gesenkt, bleiben vorhandene Dateien erhalten; Neues ist erst wieder möglich, wenn Platz ist.
+  - Das Profil zeigt den eigenen Stand. Andere Konten sehen ihn nicht.

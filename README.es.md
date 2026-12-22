@@ -84,7 +84,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 | **Marcos** | Áreas o diapositivas con formatos (16:9, 4:3, A4, cuadrado, smartphone); el contenido se mueve junto con el marco |
 | **Tarjetas** | Tareas con descripción, responsable, fecha de vencimiento, estado, prioridad, story points, número de ticket, etiquetas y color |
 | **Bloques de código** | Código fuente con resaltado de sintaxis para 13 lenguajes, números de línea, esquema claro u oscuro, botón de copiar |
-| **Diagrama a partir de texto** | Introduce diagramas de flujo y de secuencia en sintaxis Mermaid, con vista previa en vivo; el resultado son formas y conectores normales y editables |
+| **Diagrama a partir de texto** | Introduce diagramas de flujo, de secuencia, de estados, de clases y entidad-relación en sintaxis Mermaid, con vista previa en vivo; el resultado son formas y conectores normales y editables |
 | **Tablas** | Seleccionar celdas y rangos; copiar y pegar celdas, también con programas de hojas de cálculo; por celda negrita, cursiva, subrayado, tachado, alineación, tamaño de letra, color de texto y de celda; insertar y eliminar filas/columnas en cualquier posición; arrastrar anchos de columna y alturas de fila; manejo con el teclado como en una hoja de cálculo |
 | **Mapas mentales** | Selecciona un nodo y pulsa **Tab** para un nodo hijo y **Enter** para un nodo hermano |
 | **Imágenes** | mediante carga, arrastrar y soltar o desde el portapapeles; las imágenes grandes se reducen automáticamente |
@@ -138,6 +138,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Mapas mentales plegables:** Las ramas se pliegan con el botón junto al nodo, Ctrl+. o el menú contextual; un número indica los nodos ocultos. Las ramas plegadas no se exportan y la búsqueda las despliega al encontrar resultados. Al arrastrar un nodo sobre otro, toda su rama queda enlazada allí.
 - **Buscar y reemplazar:** La búsqueda (Ctrl+F) distingue mayúsculas, palabras completas y tipo de elemento, y reemplaza uno o todos los resultados en un solo paso de deshacer. Solo cambia lo que se puede editar; las celdas con fórmulas no se tocan y lo que otros escriben a la vez se conserva.
 - **Listas en el texto:** «- », «* » y «1. » inician listas con viñetas o numeradas en notas, textos y formas; Intro continúa, Tab/Mayús+Tab cambia el nivel (hasta 3) y las líneas siguientes tienen sangría francesa, también al exportar.
+- **Comprobar la accesibilidad:** El menú del tablero encuentra colores difíciles de leer, imágenes y archivos sin texto alternativo y marcos sin título único, y corrige el contraste con un clic.
 - **Accesibilidad:** Los atajos de una sola tecla se pueden desactivar (WCAG 2.1.4); imágenes y archivos tienen texto alternativo para lectores de pantalla, la lista de elementos, la búsqueda y la exportación SVG/PowerPoint.
 - **Capas paso a paso:** Re Pág y Av Pág llevan la selección una capa hacia delante o hacia atrás respecto a los elementos que toca.
 - **Opacidad:** Haz translúcidos notas, formas, textos, imágenes, stickers y trazos de lápiz (10–100 %), también al exportar a imagen y PowerPoint.
@@ -212,6 +213,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Contraseña para enlaces:** Protege el acceso por enlace y los enlaces de invitado con una contraseña adicional; la administración puede exigirla para los enlaces nuevos. Al cambiarla, pierden el acceso quienes entraron por el enlace.
 - **Gestión compartida:** El propietario puede permitir que quienes editan gestionen a los participantes y decidir quién puede copiar y exportar el contenido (no es una protección técnica contra copia, ya que el navegador recibe el contenido para mostrarlo).
 - **Copropietarios:** Varias personas pueden responder de un tablero; solo el propietario puede eliminarlo, transferirlo o nombrar copropietarios.
+- **Cuota de almacenamiento:** La administración puede limitar cuánto ocupan los archivos, las imágenes de comentarios y las grabaciones de una cuenta; cada persona ve su propio uso en el perfil.
 - **Reglas para compartir:** La administración fija el nivel máximo del acceso por enlace, finaliza los que nadie usa y elige el rol sugerido al invitar.
 
 ### Moderación
