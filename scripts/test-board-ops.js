@@ -593,8 +593,8 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual(set({ borderColor: '#ff0000', borderWidth: 4, borderOpacity: 0.5, radius: 12, mask: 'circle', origW: 800 }), { borderColor: '#ff0000', borderWidth: 4, borderOpacity: 0.5, radius: 12, mask: 'circle', origW: 800 });
     assert.deepStrictEqual(set({ borderWidth: 1e9, borderOpacity: 0, radius: 1e300, origW: -5 }), { borderWidth: 40, borderOpacity: 0.1, radius: 500, origW: 1 }, 'Zahlen sind begrenzt');
     assert.deepStrictEqual(set({ borderColor: '"/><script>', borderWidth: '4" onload="x', borderOpacity: null, radius: [5], mask: 'url(#x)', origW: true }), {}, 'Unsinn entfällt');
-    send(b, ed, { op: 'upsert', el: { ...b.elements.get('n1'), radius: 5, borderWidth: 5, mask: 'circle', origW: 5 } });
-    assert.ok(['radius', 'borderWidth', 'mask', 'origW'].every((k) => !(k in b.elements.get('n1'))), 'nur an Bildern');
+    send(b, ed, { op: 'upsert', el: { ...b.elements.get('n1'), radius: 5, borderWidth: 5, borderColor: '#ff0000', fileId: 'datei-1234', mask: 'circle', origW: 5 } });
+    assert.ok(['radius', 'borderWidth', 'borderColor', 'fileId', 'mask', 'origW'].every((k) => !(k in b.elements.get('n1'))), 'nur an Bildern');
     // Feldänderung ohne die Bilddaten, wie sie der Browser sendet
     set({ radius: 5 });
     send(b, ed, { op: 'patch', id: 'p1', set: { borderWidth: 99 }, unset: ['radius'] });
@@ -629,6 +629,8 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual(both.places, ['beides1'], 'nur sichtbare Fundstellen, auch nicht als Zahl');
     assert.ok((await files.list(b, '3', 'editor')).every((f) => !f.canDelete) && (await files.list(b, '2', 'editor')).every((f) => f.canDelete) && (await files.list(b, '2', 'viewer')).every((f) => !f.canDelete));
 
+    // Eine Zeile mit altem Datum: Gerade Hochgeladenes hat eine Schonfrist
+    for (const r of rows) r.created_at = new Date(Date.now() - 3600e3);
     const who = (uid, role) => ({ uid, role, user: { name: 'P' + uid, color: '#000', clientId: null } });
     const refused = (id, p, opts, status, code) => assert.rejects(files.remove(b, 'datei-' + id, p, opts), (e) => e.status === status && e.code === code, `${id} ${status}`);
     const all = { elements: true, force: true };
@@ -656,12 +658,169 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     kept = true;
     await files.remove(b, 'datei-beides', who('1', 'owner'), all);
     assert.ok(!b.elements.has('beides1') && !b.elements.has('beides2') && gone.length === 2, 'Besitzer löscht auch, was noch gebraucht wird');
+    kept = false;
+    // Ganz oder gar nicht: Ein gesperrtes Element unter mehreren verhindert alles
+    const add = (name, ...els) => {
+      rows.push({ id: 'datei-' + name, name: name + '.pdf', size: 7, created_at: new Date(Date.now() - 3600e3), created_by: '2', display_name: 'P2' });
+      els.forEach((e) => b.elements.set(e.id, e));
+    };
+    b.session.layers = [{ id: 'l_fest', name: 'Fest', locked: true }];
+    add('ebene', file('e1', 'datei-ebene'), file('e2', 'datei-ebene', 300, { layer: 'l_fest' }));
+    add('mod', file('m1', 'datei-mod'), file('m2', 'datei-mod', 300, { modLock: true }));
+    await refused('ebene', who('1', 'owner'), all, 409, 'locked');
+    await refused('mod', who('2', 'editor'), all, 409, 'locked');
+    assert.ok(['e1', 'e2', 'm1', 'm2'].every((id) => b.elements.has(id)) && gone.length === 2, 'gemischter Fall: nichts verschwindet');
+    await files.remove(b, 'datei-mod', who('1', 'owner'), all);
+    assert.ok(!b.elements.has('m1') && !b.elements.has('m2'), 'der Besitzer darf trotz Sperre der Moderation');
+    // Verbinder verschwinden mit
+    add('linie', file('k', 'datei-linie'), card('ziel'), { id: 'v', type: 'connector', from: { id: 'k' }, to: { id: 'ziel' }, z: 2 }, { id: 'v2', type: 'connector', from: { id: 'ziel' }, to: { x: 1, y: 1 }, z: 2 });
+    await files.remove(b, 'datei-linie', who('2', 'editor'), { elements: true });
+    assert.ok(!b.elements.has('v') && b.elements.has('v2') && b.elements.has('ziel'), 'angeschlossene Verbinder verschwinden mit');
+    // Eben Gelöschtes, das noch nicht in der Datenbank steht
+    add('korb');
+    b.trash.set('weg', { el: file('weg', 'datei-korb') });
+    const { flushBoard } = boards;
+    b.flushing = false;
+    boards.flushBoard = async () => {};
+    await refused('korb', who('2', 'editor'), all, 409, 'file_needed');
+    await refused('korb', who('1', 'owner'), { elements: true }, 409, 'file_kept');
+    boards.flushBoard = flushBoard;
+    b.trash.clear();
+    // Gerade hochgeladen, noch nicht abgelegt
+    add('neu');
+    rows.at(-1).created_at = new Date();
+    await refused('neu', who('1', 'owner'), all, 409, 'file_fresh');
+    await files.remove(b, 'datei-neu', who('2', 'editor'), all);
+
+    // Wer eine Datei an ein Element hängen darf
+    const ed = { ...person(b, 3, 'editor'), files: new Set(['datei-ebene', 'datei-geheim', 'datei-andere', 'datei-frei']) };
+    const put = (el, by = ed) => send(b, by, { op: 'upsert', el });
+    add('geheim', file('g1', 'datei-geheim', 5010));
+    put(file('neu1', 'datei-ebene'));
+    put(file('neu2', 'datei-geheim'));
+    put(file('neu3', 'datei-fremdes-board'));
+    put(file('neu4', 'datei-frei'));
+    put(file('neu5', 'datei-ebene'), { ...ed, files: undefined });
+    assert.deepStrictEqual(['neu1', 'neu2', 'neu3', 'neu4', 'neu5'].map((id) => b.elements.get(id).fileId), ['datei-ebene', undefined, undefined, 'datei-frei', undefined], 'nur Dateien dieses Boards, die die Person sehen kann');
+    const back = send(b, ed, { op: 'patch', id: 'neu1', set: { fileId: 'datei-geheim', x: 7 } });
+    assert.ok(b.elements.get('neu1').fileId === 'datei-ebene' && b.elements.get('neu1').x === 0 && back.revert[0].el.fileId === 'datei-ebene', 'auch nicht nachträglich');
+    send(b, ed, { op: 'patch', id: 'neu1', set: { x: 9 } });
+    assert.ok(b.elements.get('neu1').x === 9 && b.elements.get('neu1').fileId === 'datei-ebene', 'andere Änderungen gehen');
+    send(b, ed, { op: 'delete', id: 'neu1' });
+    put(file('neu1', 'datei-ebene'));
+    assert.strictEqual(b.elements.get('neu1').fileId, 'datei-ebene', 'Rückgängig behält die Datei');
+    // Rückgängig auch, wenn die Datei inzwischen nur noch in einem verborgenen Bereich liegt
+    add('nur', file('sicht', 'datei-nur'), file('zu2', 'datei-nur', 5020));
+    ed.files.add('datei-nur');
+    send(b, ed, { op: 'delete', id: 'sicht' });
+    put(file('anders', 'datei-nur'));
+    put(file('sicht', 'datei-nur'));
+    assert.ok(!b.elements.get('anders').fileId && b.elements.get('sicht').fileId === 'datei-nur', 'das eigene gelöschte Element ja, ein neues nicht');
+    // Eine gelöschte Datei hängt danach niemand mehr an, auch nicht mit einer älteren Prüfung
+    add('eben', file('eb', 'datei-eben'));
+    ed.files.add('datei-eben');
+    await files.remove(b, 'datei-eben', who('1', 'owner'), all);
+    put(file('spaet', 'datei-eben'));
+    assert.ok(!b.elements.get('spaet').fileId, 'gleichzeitig gelöschte Datei');
+    // Ein privater Beitrag wird nicht zur Datei: Der Besitzer sähe ihn nicht und könnte die Datei nie löschen
+    b.session.privateMode = { active: true, by: 'P1', byId: '1', startedAt: 1, anonymous: false };
+    put({ id: 'priv', type: 'sticky', x: 900, y: 900, w: 100, h: 100, text: 'geheim', z: 1, author: '' });
+    assert.strictEqual(b.elements.get('priv').priv, '3');
+    put(file('priv', 'datei-frei'));
+    send(b, ed, { op: 'patch', id: 'priv', set: { type: 'file', fileId: 'datei-frei' } }, { op: 'patch', id: 'neu4', set: { type: 'sticky', text: 'x' } });
+    assert.ok(b.elements.get('priv').type === 'sticky' && !b.elements.get('priv').fileId && b.elements.get('neu4').type === 'file', 'kein Wechsel von oder zu einer Datei');
+    // Altbestand: Der Besitzer erfährt, woran es liegt
+    add('alt', file('alt1', 'datei-alt', 0, { priv: '3' }), file('alt2', 'datei-alt'));
+    await refused('alt', who('1', 'owner'), all, 409, 'file_private');
+    b.session.privateMode = null;
     // Fehlende Dateien in einer Version
     db.query = async () => ({ rows: [{ id: 'da-ist-sie' }] });
     const old = [file('a', 'da-ist-sie'), file('b', 'geloescht1', 0, { preview: true })];
     await files.dropMissing(b.id, old);
     assert.ok(old[0].fileId && !old[1].fileId && !old[1].preview);
     Object.assign(db, real);
+  }
+  /* ---- Kleine Änderung an großen Elementen: Nur die Felder gehen hinaus ---- */
+  {
+    const src = 'data:image/png;base64,iVBORw0KGgo' + 'A'.repeat(2 * 1024 * 1024);
+    const b = board([{ id: 'p1', type: 'image', x: 0, y: 0, w: 100, h: 100, src, z: 1, author: '' }, { id: 'p2', type: 'image', x: 0, y: 0, w: 100, h: 100, src, z: 1, author: '', priv: '2', privName: 'P2' },
+      { id: 'l1', type: 'link', x: 0, y: 0, w: 100, h: 100, url: 'https://example.org/', title: 'T', src, z: 1 }, { id: 's1', type: 'pen', x: 0, y: 0, w: 100, h: 100, points: Array.from({ length: 5000 }, (_, i) => [i % 90, i % 80]), stroke: '#ff0000', z: 1 },
+      { id: 'n1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'a'.repeat(9000), z: 1, author: '' }, { id: 'n2', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'kurz', z: 1, author: '' },
+      { id: 't1', type: 'table', x: 0, y: 0, w: 100, h: 100, rows: 40, cols: 10, cells: Array.from({ length: 40 }, () => Array(10).fill('Inhalt')), z: 1 }]);
+    const ed = person(b, 2, 'editor'), now = person(b, 3, 'viewer'), old = person(b, 4, 'viewer');
+    for (const c of [ed, now]) c.fields = true; // „old“ ist ein Fenster von vor dem Update
+    const state = (c) => (c.els = new Map(Object.entries(JSON.parse(JSON.stringify(boards.serialize(b, c.uid, boards.isFacilitator(b, c.uid, c.role), c.role).elements)))));
+    [now, old].forEach(state);
+    // wie der Browser: ganze Elemente ersetzen, Felder einsetzen
+    const take = (c) => {
+      for (const o of JSON.parse(JSON.stringify(c.res.got.splice(0)))) {
+        if (o.op === 'upsert') c.els.set(o.el.id, o.el);
+        else if (o.op === 'delete') c.els.delete(o.id);
+        else if (o.op === 'patch') {
+          assert.ok(c.els.has(o.id) && !c.els.get(o.id).hidden, `Felder für ein unbekanntes Element ${o.id}`);
+          const el = { ...c.els.get(o.id), ...o.set };
+          o.unset.forEach((k) => delete el[k]);
+          c.els.set(o.id, el);
+        }
+      }
+    };
+    const step = (label, max, ...ops) => {
+      now.res.bytes = old.res.bytes = 0;
+      const reply = send(b, ed, ...ops);
+      assert.ok(now.res.bytes < max, `${label}: ${now.res.bytes} Byte je Person`);
+      assert.ok(!now.res.got.concat(old.res.got).some((o) => 'base' in o || 'fields' in o), 'Angaben für den Server bleiben dort');
+      assert.ok(!old.res.got.some((o) => o.op === 'patch'), 'ältere Fenster erhalten ganze Elemente');
+      for (const c of [now, old]) {
+        take(c);
+        const want = boards.serialize(b, c.uid, boards.isFacilitator(b, c.uid, c.role), c.role).elements;
+        assert.deepStrictEqual(Object.fromEntries([...c.els].sort()), JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(want).sort()))), `${label}: gleicher Stand`);
+      }
+      return reply;
+    };
+    const patch = (id, set, unset = []) => ({ op: 'patch', id, set, unset });
+    step('Rahmen', 400, patch('p1', { borderWidth: 5, borderColor: '#ff0000' }));
+    console.log(`Rahmen an einem Bild von 2 MB: ${now.res.bytes} Byte je Person`);
+    step('Verschieben', 400, patch('p1', { x: 5, y: 6 }));
+    step('Deckkraft', 400, patch('p1', { opacity: 0.5 }, ['borderColor']));
+    step('Ohne Wirkung', 400, patch('p1', { x: 5 }));
+    step('Ganzes Element vom Browser', 400, { op: 'upsert', el: { ...b.elements.get('p1'), x: 44 } });
+    step('Zweimal im selben Paket', 800, { op: 'upsert', el: { ...b.elements.get('p1'), x: 1 } }, { op: 'upsert', el: { ...b.elements.get('p1'), x: 1, w: 90 } });
+    step('Linkkarte', 400, patch('l1', { x: 9 }));
+    step('Skizze', 400, patch('s1', { stroke: '#00ff00' }));
+    step('Langer Text', 400, patch('n1', { fill: '#ffffff' }));
+    step('Tabelle', 400, patch('t1', { x: 70 }));
+    step('Zelle und Lage zugleich', 1e6, { op: 'tpatch', id: 't1', cells: [[0, 0, 'neu']], opId: 'q1' }, patch('t1', { x: 80 }));
+    step('Kleines Element', 600, patch('n2', { x: 3 }));
+    assert.ok(send(b, ed, patch('n2', { x: 4 })) && now.res.got.at(-1).op === 'upsert', 'kleine Elemente gehen wie bisher ganz');
+    [now, old].forEach(take);
+    step('Neuer Inhalt', 400, patch('p1', { src: 'data:image/png;base64,iVBORw0KGgo=' }));
+    step('Zurück', 3e6, patch('p1', { src }));
+    step('Löschen und Zurückholen', 3e6, { op: 'delete', id: 'p1' }, { op: 'upsert', el: { ...b.elements.get('p1') } });
+    step('Fremdes Privates', 600, patch('p2', { x: 8 }));
+    // Reaktionen dürfen auch Ansehende setzen
+    now.res.bytes = 0;
+    const light = new Set();
+    boards.applyReaction(b, { id: 'l1', emoji: require('../lib/retro').REACTIONS[0] }, { id: 3, username: 'P3' }, 'viewer', light);
+    boards.sendLight(b, light);
+    assert.ok(!light.size || now.res.bytes < 400, `Reaktion: ${now.res.bytes} Byte`);
+    [now, old].forEach(take);
+    // Verborgener Bereich: Wer das Element erst jetzt sieht, braucht es ganz
+    step('Bereich', 1e4, { op: 'upsert', el: { id: 'f1', type: 'frame', x: 5000, y: 0, w: 900, h: 900, title: 'Zu', z: 0 } });
+    const owner = { ...person(b, 1, 'owner'), fields: true };
+    const lead = (...ops) => {
+      send(b, owner, ...ops);
+      [now, old].forEach(take);
+      for (const c of [now, old]) assert.deepStrictEqual([...c.els.keys()].sort(), Object.keys(boards.serialize(b, c.uid, false, c.role).elements).sort());
+    };
+    lead(patch('f1', { concealed: true }));
+    lead(patch('p1', { x: 5100, y: 100 }));
+    assert.ok(!now.els.has('p1'), 'im verborgenen Bereich verschwindet es');
+    lead(patch('p1', { opacity: 0.9 }));
+    lead(patch('p1', { x: 0 }));
+    assert.ok(now.els.get('p1').src === src && now.els.get('p1').opacity === 0.9 && old.els.get('p1').src === src, 'wieder sichtbar kommt es ganz');
+    lead(patch('p1', { x: 5100 }));
+    lead(patch('f1', {}, ['concealed']));
+    assert.strictEqual(now.els.get('p1').src, src, 'auch beim Aufdecken');
   }
   console.log('Board-Operationen: bestanden');
   process.exit(0);

@@ -38,8 +38,10 @@ class Server {
   receive(from, ops, m, { refuse }) {
     const seq = ++this.seq;
     const others = [], all = [], refused = new Set(), gone = [];
+    const start = new Map();
     for (const op of ops) {
       const id = m.idOf(op);
+      if (this.els.has(id) && !start.has(id)) start.set(id, this.els.get(id));
       if (refuse(op)) refused.add(id);
       else if (op.op === 'patch') {
         const prev = this.els.get(id);
@@ -49,10 +51,11 @@ class Server {
         }
         const el = m.applyPatch(prev, op);
         this.els.set(id, el);
-        others.push({ op: 'upsert', el });
+        others.push({ op: 'upsert', el, base: start.get(id) });
       } else if (op.op === 'upsert') {
+        const base = this.els.has(id) ? start.get(id) : undefined;
         this.els.set(id, clone(op.el));
-        others.push(op);
+        others.push({ ...op, base });
       } else if (op.op === 'delete') {
         if (this.els.delete(id)) others.push(op);
       } else if (this.seen.has(op.opId)) {
@@ -80,8 +83,13 @@ class Server {
     const final = (list) => list
       .filter((o) => !((o.op === 'tstruct' || o.op === 'tpatch') && whole.has(o.id)))
       .map((o) => (o.op === 'upsert' && this.els.has(o.el.id) ? { ...o, el: this.els.get(o.el.id) } : o));
+    // wie partial in lib/boards.js: Wer es versteht, erhält nur die geänderten Felder. Zeilen einer Tabelle gehen immer als Ganzes.
+    const shorten = (c) => ({ base, ...o }) => {
+      const d = c.fields && base && (m.diff(base, o.el) || { set: {}, unset: [] });
+      return d && !d.set.rows ? { op: 'patch', id: o.el.id, ...d } : o;
+    };
     for (const c of this.clients) {
-      const list = final(c === from ? all : [...others, ...all]);
+      const list = final(c === from ? all : [...others, ...all]).map((o) => (o.op === 'upsert' ? shorten(c)(o) : o));
       if (list.length) c.stream.push({ ops: clone(list), seq, epoch: c.epoch });
     }
     return { seq, revert: clone(revert), gone };
@@ -100,6 +108,7 @@ class Browser {
     this.replies = []; // Antworten auf POST: unabhängig davon
     this.outbox = [];
     this.epoch = 0;
+    this.missing = 0; // Feldänderungen ohne Element: Der echte Browser verbände sich neu
     this.connected = true;
   }
 
@@ -163,7 +172,10 @@ class Browser {
   raw(op) {
     if (op.op === 'delete') this.els.delete(op.id);
     else if (op.op === 'upsert') this.els.set(op.el.id, op.el);
-    else if (this.els.has(op.id)) this.els.set(op.id, applyTable(this.els.get(op.id), op));
+    else if (op.op === 'patch') {
+      if (this.els.has(op.id)) this.els.set(op.id, this.m.applyPatch(this.els.get(op.id), op));
+      else this.missing++;
+    } else if (this.els.has(op.id)) this.els.set(op.id, applyTable(this.els.get(op.id), op));
   }
 
   onStream(msg) {
@@ -238,6 +250,8 @@ function run(seed, m, opts) {
   const server = new Server(start);
   const clients = ['P', 'Q', 'R'].slice(0, 2 + r(2)).map((n) => new Browser(n, server, start, m));
   server.clients = clients;
+  // Nach einem Update sind ältere Browserfenster noch offen: Beide Formen müssen nebeneinander gehen
+  clients.forEach((c, i) => (c.fields = opts.fields === 'all' || (!!opts.fields && (seed >> i) % 2 === 1)));
   const FIELDS = ['x', 'y', 'text', 'color'];
   let counter = 0;
   const trace = [];
@@ -325,7 +339,7 @@ function run(seed, m, opts) {
   const want = canon(server.els);
   for (const c of clients) {
     const got = canon(c.els);
-    if (got !== want) return { seed, client: c.name, want, got, trace };
+    if (got !== want || c.missing) return { seed, client: c.name, want, got, trace };
   }
   return null;
 }
@@ -503,6 +517,8 @@ function rules(m) {
     ['Verlorene Pakete', { flaky: true, structure: true }],
     ['Wiederverbinden', { reconnect: true, structure: true }],
     ['alles zusammen', { flaky: true, structure: true, tables: true, refuse: true, reconnect: true }],
+    ['Feldänderungen', { fields: 'all', structure: true, tables: true, refuse: true }],
+    ['Feldänderungen mit Störungen', { fields: 'some', flaky: true, structure: true, tables: true, refuse: true, reconnect: true }],
   ];
   for (const [name, opts] of SETS) {
     let bad = null, count = 0;

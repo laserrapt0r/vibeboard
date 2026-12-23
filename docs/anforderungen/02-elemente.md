@@ -172,7 +172,7 @@
   - Seitenverhältnis bleibt beim Skalieren erhalten. Alle Uploads werden geprüft (siehe [12](12-uploads-virenschutz.md)).
   - Geändert in 4.15.0: Ohne gewählten Zielpunkt (Werkzeug, Hochladen) suchen Bilder und Dateien freien Platz wie Vorlagen und legen sich nicht über Inhalte; die Ansicht folgt. Ablegen und Einfügen an einer Stelle bleiben dort.
   - Geändert in 4.20.0: Bilder und Dateien haben eine Bildbeschreibung (Alternativtext), siehe REQ-ELEM-026.
-  - Geändert in 4.37.0: BMP, AVIF, HEIC und TIFF wandelt der Browser beim Einfügen in PNG oder JPEG um, soweit er sie lesen kann. Sonst nennt eine Meldung den Ausweg. Dateien über 60 MB und Bilder über 100 Megapixel lehnt er ab. Photoshop-Dateien werden nicht unterstützt.
+  - Geändert in 4.37.0: BMP, AVIF, HEIC und TIFF wandelt der Browser beim Einfügen in PNG oder JPEG um, soweit er sie lesen kann. Sonst nennt eine Meldung den Ausweg. Dateien über 60 MB lehnt er ab, ebenso Bilder über 100 Megapixel, die er dafür umwandeln oder verkleinern müsste. Das betrifft alle Formate außer GIF und SVG: Sie bleiben unverändert, für sie zählt nur die Dateigröße. Photoshop-Dateien werden nicht unterstützt.
   - Geändert in 4.37.0: „@2x“ und „@3x“ am Ende des Dateinamens stehen für hohe Auflösung: Das Bild erscheint entsprechend kleiner.
 
 ### REQ-ELEM-012 Sticker
@@ -480,6 +480,10 @@
   - Der Server begrenzt alle Werte und entfernt sie an anderen Elementen. Die Darstellung prüft sie noch einmal.
   - PNG, PDF und SVG zeigen die Gestaltung. PowerPoint übernimmt Rahmen und runde Ecken bearbeitbar, einen Kreis ohne eigenen Zuschnitt als fertiges Bild. Visio erhält gestaltete Bilder als fertiges Bild.
   - Vorlagen, Kopien, Einbettungen und die API ([REQ-IO-010](07-export-import.md)) nehmen die Angaben mit. „Format übertragen“ überträgt Rahmen, Ecken und Deckkraft, nicht den Kreis.
+  - Zuschnitt und Kreis blenden den Rest nur aus: Alle auf dem Board, Einbettungen und die API erhalten das ganze Bild. Das sagen der Dialog zum Zuschneiden und der zum Einbetten.
+  - Beim Zuschneiden entfernt „Rest des Bildes entfernen“ bei PNG, JPEG und WebP den ausgeblendeten Teil aus den Bilddaten. Lage und Aussehen bleiben, Rückgängig holt das ganze Bild zurück. Frühere Versionen des Boards enthalten es weiter. Bei einem Kreis bleiben die Ecken des umschließenden Quadrats im Bild.
+  - Bei GIF und SVG geht das nicht. Der Dialog und die Meldung nach „Als Kopie herausziehen“ sagen, dass auch die Kopie das ganze Bild enthält.
+  - PowerPoint übernimmt auch Rahmenfarben mit eigener Deckkraft.
 
 ### REQ-ELEM-038 Bilder ersetzen und auf Originalgröße bringen
 - **Seit:** 4.37.0 · **Priorität:** Soll · **Status:** umgesetzt

@@ -281,6 +281,7 @@
   - Bei einem Frame gehört dazu, was mit der Mitte darin liegt. Der Name des Boards und alles Übrige verlassen den Server nicht. Wird der Frame gelöscht, privat oder verborgen, zeigt die Einbettung nichts mehr.
   - Der Dialog weist darauf hin, dass die Adresse auch ohne die einbettende Seite funktioniert, später Hinzugefügtes ebenfalls zu sehen ist und Vergrößern oder Verschieben eines Frames mehr veröffentlicht.
   - Ist die Einbettung nicht verfügbar, fragt die Seite nur noch etwa alle zehn Minuten nach, in einem verborgenen Tab gar nicht.
+  - Geändert in 4.37.0: Zugeschnittene Bilder und Kreise liefert die Einbettung mit dem ganzen Bild aus, der Rest ist nur ausgeblendet. Der Dialog sagt das und nennt den Weg, ihn zu entfernen ([REQ-ELEM-037](02-elemente.md)).
 
 ### REQ-BOARD-023 Einladungslink für Teams
 - **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt

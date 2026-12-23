@@ -2191,6 +2191,15 @@ async function attachments(people) {
   check((await del(owner, saved)).status === 403 && (await list(owner)).every((f) => !f.canDelete), 'Anhänge: Löschen auf archiviertem Board');
   await owner.json('DELETE', `${url}/archive`);
   check((await del(owner, saved)).status === 200 && !(await have(saved)), 'Anhänge: Besitzer kann nicht löschen');
+  const fromVersion = (await owner.json('POST', `${url}/versions/${vid}/copy`, {})).id;
+  const copied = (await pollClient(owner, `/api/boards/${fromVersion}`)).hello.board.elements;
+  check(copied.t3 && !copied.t3.fileId && copied.t1?.fileId === open, 'Anhänge: Kopie einer Version verweist auf gelöschte Datei');
+  // Über den Änderungsweg an eine Datei zu kommen, die nur verborgen liegt, geht nicht
+  const ec = await pollClient(editor, url);
+  await editor.json('POST', `${url}/ops`, { clientId: ec.client, ops: [tile('fremd', hidden, 900), tile('eigen', open, 1200), { op: 'upsert', el: { id: 'zettel', type: 'sticky', x: 1500, y: 0, w: 100, h: 100, text: 'a', z: 4 } }] });
+  await editor.json('POST', `${url}/ops`, { clientId: ec.client, ops: [{ op: 'patch', id: 'zettel', set: { type: 'file', fileId: open } }, { op: 'patch', id: 'eigen', set: { fileId: hidden } }] });
+  const after = (await pollClient(owner, url)).hello.board.elements;
+  check(after.fremd && !after.fremd.fileId && after.eigen?.fileId === open && after.zettel?.type === 'sticky' && !after.zettel.fileId, 'Anhänge: Datei an ein Element gehängt, das sie nicht haben darf');
   await owner.json('POST', `${url}/versions/${vid}/restore`, {});
   const back = (await pollClient(owner, url)).hello.board.elements;
   check(back.t3 && !back.t3.fileId && back.t1?.fileId === open, 'Anhänge: Version verweist auf gelöschte Datei');

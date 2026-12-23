@@ -108,7 +108,7 @@ Fügst du auf einem Board eine Webadresse ein, ruft unser Server diese Seite auf
 
 [Nur aufnehmen, wenn das Einfügen über Webadressen in der Administration eingeschaltet ist:] # Einfügen über Webadressen
 
-Fügst du ein Bild oder Dokument über seine Webadresse ein, lädt unser Server es von dort und legt es auf dem Board ab. Der Betreiber der Adresse sieht dabei die IP-Adresse unseres Servers, nicht deine, und erhält keine Angaben zu dir oder zum Board. Enthält die Adresse selbst persönliche Angaben, werden diese mit übertragen. Die Adresse speichern wir nicht. Der Inhalt bleibt gespeichert, bis er oder das Board gelöscht wird. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
+Fügst du ein Bild oder Dokument über seine Webadresse ein, lädt unser Server es von dort und legt es auf dem Board ab. Der Betreiber der Adresse sieht dabei die IP-Adresse unseres Servers, nicht deine, und erhält keine Angaben zu dir oder zum Board. Enthält die Adresse selbst persönliche Angaben, werden diese mit übertragen. Die Adresse speichern wir nicht. Endet sie auf einen Dateinamen, der zum Inhalt passt (z. B. „bericht.pdf“), übernehmen wir diesen Namen; er ist auf dem Board zu sehen. Der Inhalt bleibt gespeichert, bis er oder das Board gelöscht wird. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
 
 [Nur aufnehmen, wenn in der Administration Hosts für eingebettete Inhalte eingetragen sind:] # Eingebettete Inhalte anderer Anbieter
 

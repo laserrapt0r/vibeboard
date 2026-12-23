@@ -192,6 +192,38 @@ const near = (a, b, d = 1) => Math.abs(a - b) <= d;
   ok(JSON.stringify(await get(A, p1.id)) === JSON.stringify(before), 'Original bleibt');
   ok(red(await pixel(A, cut.id, 0.95, 0.5)), 'Ausschnitt zeigt die linke Hälfte');
 
+  console.log('=== Rest entfernen');
+  await update(A, p1.id, { crop: undefined, w: 400, h: 200 });
+  const uncut = await get(A, p1.id);
+  const cropDialog = async (good, right = '50') => {
+    await select(A, [p1.id]);
+    await ctxMore(A, 'Zuschneiden');
+    await A.waitForSelector('.crop-stage img');
+    await until(() => ev(A, () => document.querySelector('.crop-stage img').naturalWidth > 0));
+    await ev(A, (good, right) => {
+      const field = document.querySelectorAll('.modal .form-row input')[1];
+      field.value = right;
+      field.dispatchEvent(new Event('input'));
+      document.querySelector('.modal .check input').checked = good;
+      document.querySelector('.modal form').requestSubmit();
+    }, good, right);
+  };
+  await cropDialog(true);
+  const trimmed = await until(async () => {
+    const e = await get(A, p1.id);
+    return e.src !== uncut.src && e;
+  });
+  ok(trimmed && !trimmed.crop && near(trimmed.w, 200) && near(trimmed.h, 200) && near(trimmed.x, uncut.x) && (await size(A, trimmed.src)).join() === '200,200' && red(await pixel(A, p1.id, 0.95, 0.5)), 'die Bilddaten enthalten nur noch den Ausschnitt', trimmed && { ...trimmed, src: 0 });
+  await undo(A);
+  ok(JSON.stringify(await get(A, p1.id)) === JSON.stringify(uncut), 'Rückgängig holt das ganze Bild zurück');
+  await cropDialog(false);
+  const masked = await until(async () => {
+    const e = await get(A, p1.id);
+    return e.crop && e;
+  });
+  ok(masked && masked.src === uncut.src && near(masked.w, 200), 'ohne Haken bleibt das Bild vollständig', masked && { ...masked, src: 0 });
+  await update(A, p1.id, { crop: before.crop, x: before.x, y: before.y, w: before.w, h: before.h });
+
   console.log('=== Ersetzen');
   await ev(A, async (k) => {
     const c = await import('/js/core.js');
@@ -224,6 +256,47 @@ const near = (a, b, d = 1) => Math.abs(a - b) <= d;
     return l.every((e) => e.mask === 'circle' && e.borderColor === '#00aa00' && e.borderWidth === 6) && l;
   });
   ok(both, 'gleichzeitige Änderungen verschiedener Felder bleiben beide');
+
+  console.log('=== Kleine Änderung an einem großen Bild');
+  // Rauschen lässt sich nicht verkleinern: rund 1 MB Bilddaten
+  const big = await ev(A, async () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 600;
+    const x = c.getContext('2d'), d = x.createImageData(600, 600);
+    for (let i = 0; i < d.data.length; i += 65536) crypto.getRandomValues(new Uint8Array(d.data.buffer, i, Math.min(65536, d.data.length - i)));
+    for (let i = 3; i < d.data.length; i += 4) d.data[i] = 255;
+    x.putImageData(d, 0, 0);
+    const k = await import('/js/core.js');
+    const el = k.makeElement('image', 3000, 3000, { src: c.toDataURL('image/png'), name: 'rauschen.png', w: 300, h: 300 });
+    k.addElements([el]);
+    return { id: el.id, src: el.src };
+  });
+  ok(big.src.length > 500000 && (await until(async () => (await get(B, big.id))?.src === big.src, 15000)), 'großes Bild kommt an', big.src.length);
+  for (const p of [A, B]) await ev(p, async (id) => {
+    const { app } = await import('/js/core.js');
+    window.wire = [];
+    const real = app.sync.dispatch.bind(app.sync);
+    app.sync.dispatch = (msg) => {
+      for (const o of msg.type === 'ops' ? msg.ops : []) if ((o.el?.id || o.id) === id) window.wire.push([o.op, JSON.stringify(o).length]);
+      return real(msg);
+    };
+  }, big.id);
+  const agree = (fields) => until(async () => {
+    const l = [await get(A, big.id), await get(B, big.id)];
+    return l.every((e) => e?.src === big.src && Object.entries(fields).every(([k, v]) => e[k] === v));
+  });
+  for (const [p, name, fields] of [[A, 'Verschieben', { x: 3100, y: 3050 }], [A, 'Rahmen', { borderColor: '#00aa00', borderWidth: 7 }], [B, 'Deckkraft', { opacity: 0.5 }]]) {
+    await update(p, big.id, fields);
+    ok(await agree(fields), `${name} kommt an, das Bild bleibt`);
+  }
+  await Promise.all([update(A, big.id, { x: 3333 }), update(B, big.id, { y: 3444, borderWidth: 2 })]);
+  ok(await agree({ x: 3333, y: 3444, borderWidth: 2, borderColor: '#00aa00', opacity: 0.5 }), 'auch gleichzeitig');
+  const wires = [await ev(A, () => window.wire), await ev(B, () => window.wire)];
+  ok(wires.every((l) => l.length && l.every(([op, n]) => op === 'patch' && n < 1000)), 'übertragen werden nur die geänderten Felder, über Stream und Rückfall', wires);
+  await undo(A);
+  ok(await agree({ x: 3100, y: 3444, borderWidth: 2 }), 'Rückgängig nimmt nur die eigene Änderung zurück', { ...(await get(B, big.id)), src: 0 });
+  await open(B, '?transport=poll');
+  ok(await agree({ x: 3100, y: 3444, borderWidth: 2, opacity: 0.5 }), 'nach dem Neuladen derselbe Stand');
 
   console.log('=== Webadresse');
   ok(!(await ev(A, async () => (await import('/js/ui.js')).importItems().some((i) => /Webadresse/.test(i?.label)))), 'ohne Einstellung kein Eintrag');

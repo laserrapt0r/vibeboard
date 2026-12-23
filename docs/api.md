@@ -125,6 +125,7 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 - `opacity` (0.1 to 1) exists on `sticky`, `text`, `shape`, `emoji` and `image`; on `pen` it can only be read.
 - `image` can have a border (`borderColor`, `borderWidth` 0 to 40, `borderOpacity` 0.1 to 1), rounded corners (`cornerRadius` 0 to 500) or a
   circular outline (`mask`: `circle`). `null` removes each of them.
+  Cropping and the circle only hide the rest: `src` always returns the whole picture, unless the rest was removed when cropping.
 - `font` (`serif` or `mono`) exists on `sticky`, `text`, `shape` and `card`; `null` returns to the standard font. The fonts come from the viewer's device.
 - Setting `link` replaces a link to another element of the same board that was made in the browser. Such links, hidden slides and
   the board's start view aren't part of this version; changing an element through the API keeps them.

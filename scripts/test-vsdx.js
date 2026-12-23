@@ -114,7 +114,7 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   assert.ok(Number(/PageWidth" V="([\d.]+)"/.exec(await big.text('visio/pages/pages.xml'))[1]) <= 200.01);
   /* ---- Bilder mit Rahmen und Form: Board und PowerPoint ---- */
   const { renderElement, safeEl } = await import('../public/js/render.js');
-  const { buildPptx } = await import('../public/js/pptx-export.js');
+  const { buildPptx, tint } = await import('../public/js/pptx-export.js');
   const photo = { id: 'bild', type: 'image', x: 10, y: 20, w: 200, h: 100, z: 1, src: 'data:image/png;base64,iVBORw0KGgo=' };
   const drawn = (o) => renderElement(safeEl({ ...photo, ...o }));
   assert.strictEqual(drawn({}), `<rect x="10" y="20" width="200" height="100" fill="#fff"/><image href="${photo.src}" x="10" y="20" width="200" height="100" preserveAspectRatio="xMidYMid slice"/>`, 'schlichte Bilder unverändert');
@@ -130,6 +130,11 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   const pics = all(parse(await deck.text('ppt/slides/slide1.xml')), 'p:pic');
   assert.deepStrictEqual(pics.map((p) => all(p, 'a:prstGeom')[0].attrs.prst), ['roundRect', 'ellipse', 'rect']);
   assert.ok(all(pics[0], 'a:ln')[0].attrs.w === '95250' && all(pics[0], 'a:alpha')[0].attrs.val === '50000' && !all(pics[2], 'a:ln').length, 'Rahmen mit Deckkraft');
+  // Farben mit eigener Deckkraft kommen über die API: PowerPoint braucht Farbe und Deckkraft getrennt
+  for (const [c, want] of [['#ff0000', ['#ff0000', 1]], ['#f008', ['#f00', 136 / 255]], ['#ff000080', ['#ff0000', 128 / 255]], ['rgba(255, 0, 16, 0.25)', ['#ff0010', 0.25]], ['rgb(100%,0%,0%)', ['#ff0000', 1]], ['rgba(0,0,0,50%)', ['#000000', 0.5]]]) assert.deepStrictEqual(tint(c), want, c);
+  const soft = await readZip(await (await buildPptx([{ bounds: { x: 0, y: 0, w: 1280, h: 720 }, title: '', elements: [{ ...photo, borderColor: 'rgba(255,0,0,0.5)', borderWidth: 10, borderOpacity: 0.5 }] }], () => null)).arrayBuffer());
+  const edge = all(all(parse(await soft.text('ppt/slides/slide1.xml')), 'p:pic')[0], 'a:ln')[0];
+  assert.ok(all(edge, 'a:srgbClr')[0].attrs.val === 'FF0000' && all(edge, 'a:alpha')[0].attrs.val === '25000', 'Rahmen mit durchscheinender Farbe');
   console.log('Visio-Export: bestanden');
   process.exit(0);
 })().catch((e) => {

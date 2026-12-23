@@ -10,6 +10,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - **Bilder gestalten:** Rahmen mit Farbe, Stärke und Deckkraft, runde Ecken und Zuschnitt als Kreis, auch für mehrere Bilder zugleich. PNG, PDF, SVG, PowerPoint, Visio, Einbettungen und die API nehmen das mit.
 - **Bild ersetzen:** Der neue Inhalt kommt an dieselbe Stelle, in gleicher Breite. Rahmen, Verbinder, Kommentare und Bildbeschreibung bleiben.
 - **Ausschnitt als Kopie:** Im Dialog „Bild zuschneiden“ lässt sich der gewählte Bereich als eigenes Bild herausziehen, das Original bleibt.
+- **Rest des Bildes entfernen:** Zuschneiden blendet den Rest auf Wunsch nicht nur aus, sondern entfernt ihn aus den Bilddaten (PNG, JPEG, WebP).
 - **Originalgröße:** Bilder lassen sich auf 100, 150, 200, 300 % oder einen freien Wert ihrer Originalgröße bringen. „@2x“ und „@3x“ im Dateinamen werden beim Einfügen beachtet.
 - **Weitere Bildformate:** BMP und, soweit der Browser sie lesen kann, AVIF, HEIC und TIFF. Der Browser wandelt sie in PNG oder JPEG um.
 - **Über Webadresse einfügen:** Der Server lädt ein Bild oder Dokument von einer öffentlichen Adresse. Die Administration schaltet das ein; Standard: aus.
@@ -18,7 +19,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Geändert
 - „Format übertragen“ gilt auch für Bilder (Rahmen, runde Ecken, Deckkraft).
 - Wird ein transparentes Bild als JPEG gespeichert, ist der Hintergrund weiß statt schwarz. WebP mit Transparenz bleibt beim Verkleinern durchsichtig.
-- Beim Wiederherstellen einer Version erscheinen Dateien, die es nicht mehr gibt, gleich als „nicht verfügbar“.
+- Kleine Änderungen an großen Elementen (etwa ein Bild verschieben) übertragen nur noch die geänderten Felder an die Verbundenen, nicht mehr das ganze Bild.
+- Beim Wiederherstellen und Kopieren einer Version erscheinen Dateien, die es nicht mehr gibt, gleich als „nicht verfügbar“.
 
 ### Behoben
 - Bilder, die nicht im eigenen Seitenverhältnis lagen, verzerrten sich beim Zuschneiden.
@@ -26,6 +28,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Sicherheit
 - Der Abruf fremder Adressen nutzt denselben Schutz wie die Linkvorschau: interne Netze sind gesperrt, jede Weiterleitung wird neu geprüft, alle Fehlschläge sehen gleich aus. Dazu kommen Grenzen für Größe, Zeit und Anzahl, die Typprüfung am Inhalt und der Virenscan.
 - Die Liste der Dateien nennt nichts aus privaten Elementen und verborgenen Bereichen, auch nicht als Zahl.
+- Elemente verweisen nur noch auf Dateien, die die Person auf diesem Board sehen darf, auch bei nachträglichen Änderungen.
+- Der Dialog zum Einbetten weist darauf hin, dass zugeschnittene Bilder vollständig ausgeliefert werden.
 
 ## [4.36.0] – 2026-12-23
 

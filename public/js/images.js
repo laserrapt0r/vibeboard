@@ -61,6 +61,17 @@ export function visiblePart(el, nw, nh) {
   return !(w < 0.995 || high < 0.995) ? { x: 0, y: 0, w: 1, h: 1 } : { x: (1 - w) / 2, y: (1 - high) / 2, w, h: high };
 }
 
+// Neuer Zuschnitt next (Anteile des ganzen Bildes) als Feldänderung: Was zu sehen bleibt, bleibt an seiner Stelle. Ein Kreis bleibt ein Kreis.
+export function cropped(el, next, nw, nh) {
+  const had = visiblePart(el, nw, nh);
+  const fullW = el.w / had.w, fullH = el.h / had.h;
+  const patch = {
+    crop: next.w > 0.995 && next.h > 0.995 ? undefined : next,
+    x: el.x + (next.x - had.x) * fullW, y: el.y + (next.y - had.y) * fullH, w: fullW * next.w, h: fullH * next.h,
+  };
+  return el.mask === 'circle' ? { ...patch, ...round({ ...el, ...patch }) } : patch;
+}
+
 function setMask(on) {
   act(() => {
     for (const el of targets()) if ((el.mask === 'circle') !== on) updateEl(el.id, on ? round(el) : { mask: undefined });
@@ -176,6 +187,40 @@ export async function replaceImage(id, file) {
 
 /* ---------------- Ausschnitt als Kopie ---------------- */
 
+const typeOf = (el) => /^data:(image\/[a-z+]+)/i.exec(el.src || '')?.[1].toLowerCase().replace('jpg', 'jpeg');
+// Bewegte Bilder und SVG lassen sich nicht neu zeichnen, ohne sie zu verändern: Dort bleibt es beim Ausblenden
+export const canRedraw = (el) => !['image/gif', 'image/svg+xml'].includes(typeOf(el));
+
+/** Schneidet das Bild auf next zu und entfernt den Rest aus den Bilddaten. Ein Schritt für Rückgängig. */
+export async function trimImage(id, next) {
+  const first = getEl(id);
+  if (!first) return toast(T('Dieses Element gibt es nicht mehr.'));
+  let s, part, patch;
+  try {
+    s = await scaleOf(first);
+    patch = cropped(first, next, s.nw, s.nh);
+    part = redraw(s.img, typeOf(first), visiblePart({ ...first, ...patch }, s.nw, s.nh));
+  } catch (e) {
+    return toast(e.message, 6000);
+  }
+  // Während des Lesens kann das Bild ersetzt, verschoben oder gesperrt worden sein
+  const el = getEl(id);
+  if (!el) return toast(T('Dieses Element gibt es nicht mehr.'));
+  if (!free(el)) return toast(T('Gesperrte Elemente bleiben unverändert'));
+  if (el.src !== first.src) return toast(T('Das Bild hat sich inzwischen geändert. Versuche es noch einmal.'));
+  patch = cropped(el, next, s.nw, s.nh);
+  const box = visiblePart({ ...el, ...patch }, s.nw, s.nh);
+  if (JSON.stringify(box) !== JSON.stringify(visiblePart({ ...first, ...cropped(first, next, s.nw, s.nh) }, s.nw, s.nh))) return toast(T('Das Bild hat sich inzwischen geändert. Versuche es noch einmal.'));
+  if (box.w > 0.995 && box.h > 0.995) {
+    act(() => updateEl(id, patch));
+    return refresh(); // nichts zu entfernen, die Bilddaten bleiben unberührt
+  }
+  const full = s.full * box.w;
+  act(() => updateEl(id, { ...patch, src: part.src, crop: undefined, fileRef: undefined, origW: Math.abs(full - part.width) > 0.5 ? full : undefined }));
+  refresh();
+  return toast(T('Der Rest des Bildes ist entfernt'));
+}
+
 /** Legt den Ausschnitt box (Anteile des ganzen Bildes) als eigenes Bild neben das Original */
 export async function cutOut(id, box) {
   let el = getEl(id);
@@ -186,13 +231,12 @@ export async function cutOut(id, box) {
   } catch (e) {
     return toast(e.message);
   }
-  const type = /^data:(image\/[a-z+]+)/i.exec(el.src)?.[1].toLowerCase().replace('jpg', 'jpeg');
   const origin = el.src;
   // Wirklich ausschneiden: Der Rest des Bildes soll nicht in der Kopie stecken. Bewegte Bilder und SVG behalten dafür nur den Zuschnitt.
   let part = { src: origin, crop: box };
-  if (type !== 'image/gif' && type !== 'image/svg+xml') {
+  if (canRedraw(el)) {
     try {
-      part = redraw(s.img, type, box);
+      part = redraw(s.img, typeOf(el), box);
     } catch (e) {
       return toast(e.message);
     }
@@ -204,7 +248,7 @@ export async function cutOut(id, box) {
   const b = bounds(el);
   addElements([{ id: uid(), type: 'image', z: nextZ(), x: b.x + b.w + 24, y: b.y, w, h: high, src: part.src, name: el.name, author: app.user.name || '',
     ...(part.crop ? { crop: box, ...(el.origW ? { origW: el.origW } : {}) } : Math.abs(full - part.width) > 0.5 ? { origW: full } : {}) }]);
-  return toast(T('Der Ausschnitt liegt als eigenes Bild daneben'));
+  return toast(part.crop ? T('Der Ausschnitt liegt als eigenes Bild daneben. Es enthält weiter das ganze Bild und blendet den Rest nur aus.') : T('Der Ausschnitt liegt als eigenes Bild daneben'), part.crop ? 8000 : undefined);
 }
 
 /* ---------------- Webadresse ---------------- */

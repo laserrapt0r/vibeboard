@@ -173,6 +173,7 @@ BSI IT-Grundschutz.
   - Je Anfrage nimmt der Server höchstens 200 solcher Änderungen an. Weitere lehnt er ab und sagt das; der Absender erhält den gültigen Stand.
   - Mehrere Stimmen, Daumen und Reaktionen einer Anfrage verteilt er gemeinsam.
   - `npm run test:ops` misst den Umfang bei jedem Pull Request.
+  - Geändert in 4.37.0: Ändert sich an einem großen Element (Bild, Linkkarte, Skizze, langer Text, Tabelle) nur Lage oder Gestaltung, gehen nur die geänderten Felder an die Verbundenen, nicht die Bilddaten. Das gilt auch für Reaktionen. Wer das Element vorher nicht sah, erhält es ganz, ebenso Seiten, die von vor dem Update noch offen sind. Geänderter Text und geänderte Zellen gehen weiter mit dem ganzen Element. `npm run test:ops` misst die Größe je Person, `npm run test:sync` prüft den Abgleich mit überholenden und verlorenen Nachrichten.
 
 ### REQ-SEC-019 Trennung eingebetteter Boards
 - **Seit:** 4.35.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -197,6 +198,7 @@ BSI IT-Grundschutz.
   - Hinaus gehen keine Cookies, keine Angaben zu Person, Board oder Installation.
   - Jeder gescheiterte Abruf erhält dieselbe Antwort und dauert mindestens 1,5 Sekunden. Gesperrte Adressen sind nicht von unerreichbaren oder ungeeigneten zu unterscheiden.
   - Ein Abruf dauert höchstens 20 Sekunden und endet an der Größengrenze, auch ohne Längenangabe.
-  - Je Konto läuft ein Abruf zur selben Zeit, auf dem ganzen Server drei. Je Konto sind es höchstens 30 in zehn Minuten.
+  - Je Konto läuft ein Abruf zur selben Zeit, auf dem ganzen Server vier. Weitere warten bis zu acht Sekunden, höchstens 20 zugleich. Je Konto sind es höchstens 30 in zehn Minuten.
+  - Abrufe eines Kontos belegen in zehn Minuten zusammen etwa eine Minute; ist sie verbraucht, muss es warten. So halten wenige Konten mit langsamen eigenen Servern die Funktion nicht für alle besetzt.
   - Das Protokoll nennt nie die Adresse.
   - Geprüft durch `npm run test:link` und `npm run test:access`.

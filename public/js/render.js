@@ -898,6 +898,7 @@ export function safeEl(el) {
     else delete o[k];
   }
   if ('mask' in o && !(o.type === 'image' && o.mask === 'circle')) delete o.mask;
+  if (o.type !== 'image') delete o.borderColor;
   if (o.type === 'image' && o.crop) o.crop = { x: fin(o.crop.x), y: fin(o.crop.y), w: fin(o.crop.w) || 1, h: fin(o.crop.h) || 1 };
   if (o.type === 'connector') {
     const anchor = (e) => (Number.isFinite(Number(e.ax)) && Number.isFinite(Number(e.ay)) ? { ax: Math.max(-1, Math.min(1, Number(e.ax))), ay: Math.max(-1, Math.min(1, Number(e.ay))) } : {});

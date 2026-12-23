@@ -425,6 +425,7 @@ async function embedSection(body, boardId) {
   const label = h('input', { type: 'text', maxlength: 80, placeholder: T('Bezeichnung, z. B. „Intranet-Startseite“') });
   box.append(
     h('p', { class: 'muted small' }, T('Zeigt das Board auf einer anderen Seite, nur zum Ansehen und ohne Konto. Kommentare, Autoren, Zuständige, Personenspalten, Reaktionen sowie private und verborgene Inhalte bleiben hier. Dateien lassen sich dort nicht öffnen, ihr Name, Typ, ihre Größe und Beschreibung sind aber zu sehen.')),
+    h('p', { class: 'muted small' }, T('Zugeschnittene Bilder und Kreise blenden den Rest nur aus: Die Einbettung liefert das ganze Bild mit. Soll er nicht hinaus, setze beim Zuschneiden den Haken „Rest des Bildes entfernen“.')),
     h('p', { class: 'muted small' }, T`Einbetten dürfen nur diese Seiten: ${info.sites.map((s) => s.replace('https://', '')).join(', ')}. Wer die Adresse der Einbettung kennt, kann sie aber auch direkt öffnen: Behandle sie wie eine Veröffentlichung. Was andere später in diesen Bereich legen, ist ebenfalls zu sehen. Wer einen eingebetteten Frame vergrößert oder verschiebt, veröffentlicht auch, was dann darin liegt.`),
     h('div', { class: 'row wrap' }, frame, days, label, h('button', { type: 'button', class: 'btn', onclick: async () => {
       try {

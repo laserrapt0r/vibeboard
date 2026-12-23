@@ -27,6 +27,16 @@ export const x = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000
 const emu = (v) => Math.round(v * EMU);
 export const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.slice(1).toUpperCase() : /^#[0-9a-f]{3}$/i.test(c || '') ? [...c.slice(1)].map((d) => d + d).join('').toUpperCase() : null);
 const clr = (c, alpha = 1) => `<a:solidFill><a:srgbClr val="${hex(c)}"${alpha < 1 ? `><a:alpha val="${Math.round(alpha * 1e5)}"/></a:srgbClr>` : '/>'}</a:solidFill>`;
+// Farbe mit eigener Deckkraft (#rgba, #rrggbbaa, rgb(), rgba()): [Farbe als #rrggbb, Deckkraft]
+export function tint(c) {
+  const s = String(c || '').trim();
+  const m = /^#(?:([0-9a-f]{3})([0-9a-f])|([0-9a-f]{6})([0-9a-f]{2}))$/i.exec(s);
+  if (m) return ['#' + (m[1] || m[3]), parseInt(m[2] ? m[2] + m[2] : m[4], 16) / 255];
+  const p = /^rgba?\(([^)]*)\)$/i.exec(s)?.[1].split(',').map((v) => v.trim());
+  if (!p || p.length < 3) return [s, 1];
+  const part = (v, full) => Math.max(0, Math.min(full, v.endsWith('%') ? (parseFloat(v) / 100) * full : parseFloat(v))) || 0;
+  return ['#' + p.slice(0, 3).map((v) => Math.round(part(v, 255)).toString(16).padStart(2, '0')).join(''), p.length > 3 ? part(p[3], 1) : 1];
+}
 const fillXml = (c, alpha) => (hex(c) ? clr(c, alpha) : '<a:noFill/>');
 
 // So nachsichtig wie der Server: Überzähliges hinter dem Ende der Daten darf nicht den ganzen Export abbrechen
@@ -107,7 +117,8 @@ class Slide {
     const at = { ...b, x: b.x + inset, y: b.y + inset, w: b.w - inset * 2, h: b.h - inset * 2 };
     const adj = frame?.radius ? Math.round(Math.min(0.5, Math.max(0, frame.radius - inset) / Math.max(1, Math.min(at.w, at.h))) * 1e5) : 0;
     const geom = frame?.circle ? '<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>' : adj ? `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${adj}"/></a:avLst></a:prstGeom>` : '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>';
-    const line = frame?.border ? `<a:ln w="${emu(frame.border)}">${fillXml(frame.color, frame.alpha * alpha)}<a:miter lim="800000"/></a:ln>` : '';
+    const [color, clear] = tint(frame?.color);
+    const line = frame?.border ? `<a:ln w="${emu(frame.border)}">${fillXml(color, frame.alpha * alpha * clear)}<a:miter lim="800000"/></a:ln>` : '';
     const src = crop ? `<a:srcRect l="${Math.round(crop.x * 1e5)}" t="${Math.round(crop.y * 1e5)}" r="${Math.round((1 - crop.x - crop.w) * 1e5)}" b="${Math.round((1 - crop.y - crop.h) * 1e5)}"/>` : '';
     this.xml.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Bild ${id}"${alt ? ` descr="${x(alt)}"` : ''}/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"${alpha < 1 ? `><a:alphaModFix amt="${Math.round(alpha * 1e5)}"/></a:blip>` : '/>'}${src}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${this.box(at)}${geom}${line}</p:spPr></p:pic>`);
     return true;
