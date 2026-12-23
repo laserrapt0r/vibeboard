@@ -86,7 +86,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 | **Tarjetas** | Tareas con descripción, responsable, fecha de vencimiento, estado, prioridad, story points, número de ticket, etiquetas y color |
 | **Bloques de código** | Código fuente con resaltado de sintaxis para 13 lenguajes, números de línea, esquema claro u oscuro, botón de copiar |
 | **Diagrama a partir de texto** | Introduce diagramas de flujo, de secuencia, de estados, de clases y entidad-relación en sintaxis Mermaid, con vista previa en vivo; el resultado son formas y conectores normales y editables |
-| **Tablas** | Seleccionar celdas y rangos; copiar y pegar celdas, también con programas de hojas de cálculo; por celda negrita, cursiva, subrayado, tachado, alineación, tamaño de letra, color de texto y de celda; insertar y eliminar filas/columnas en cualquier posición; arrastrar anchos de columna y alturas de fila; manejo con el teclado como en una hoja de cálculo |
+| **Tablas** | Seleccionar celdas y rangos; copiar y pegar celdas, también con programas de hojas de cálculo; por celda negrita, cursiva, subrayado, tachado, alineación, tamaño de letra, color de texto y de celda; insertar y eliminar filas/columnas en cualquier posición; arrastrar anchos de columna y alturas de fila; manejo con el teclado como en una hoja de cálculo; columnas como número, moneda, porcentaje, barra de progreso, fecha, selección o persona, con totales y celdas resaltadas |
 | **Mapas mentales** | Selecciona un nodo y pulsa **Tab** para un nodo hijo y **Enter** para un nodo hermano |
 | **Imágenes** | mediante carga, arrastrar y soltar o desde el portapapeles; las imágenes grandes se reducen automáticamente |
 | **Stickers** | Emojis como elementos que se colocan libremente |
@@ -201,6 +201,8 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   color, persona, reacciones, acciones), solo en tu propia vista.
 - **Archivos adjuntos:** Coloca en el tablero PDF, Word, Excel, PowerPoint, OpenDocument, texto, CSV y JSON; los PDF con
   vista previa de la primera página y visor (pdf.js), todo con análisis antivirus y como descarga.
+- **Insertar tableros en otras páginas:** Muestra un tablero o un solo marco en tu intranet, solo para ver y sin cuenta, con caducidad y revocable en cualquier momento. Desactivado por defecto; la administración indica los sitios permitidos.
+- **Conferencia del tablero:** Añade la dirección de una videoconferencia o crea una sala con nombre aleatorio en tu propio servidor (por ejemplo, Jitsi). Se abre en una pestaña nueva, sin scripts externos y sin transmitir nombres. Desactivada por defecto.
 - **Vistas previas de enlaces y contenido incrustado:** Las direcciones web pegadas se convierten en tarjetas con título, descripción e imagen; el contenido de los hosts que permita la administración, como vídeos, se abre en el propio tablero tras un clic. Ambas funciones están desactivadas por defecto.
 - **Conexión con chats (webhooks):** Notificaciones a tu propio chat (Microsoft Teams, Slack, Matrix o JSON), canales
   de equipo para tableros de equipo nuevos y resúmenes de retros. Desactivado por defecto, con protección contra
@@ -515,7 +517,8 @@ En `/admin`, solo para administradores:
 - **Colaboración:** Correos por menciones, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
   crear equipos, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
-  (desactivadas por defecto) y hosts cuyo contenido se puede incrustar (ninguno por defecto)
+  (desactivadas por defecto) y hosts cuyo contenido se puede incrustar (ninguno por defecto),
+  inserción de tableros en otros sitios (desactivada por defecto) y conferencias (desactivadas por defecto)
 - **Servidor de correo:** Host SMTP, puerto, cifrado (STARTTLS, SSL/TLS, ninguno), inicio de sesión, remitente,
   comprobación del certificado; correo de prueba también antes de guardar
 - **Diseño y plantillas:** colores de acento y de paleta, plantillas centrales, paquetes de formas disponibles y paquetes de formas propios (importar SVG o ZIP, renombrar, ampliar, eliminar)
@@ -659,7 +662,7 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
 
 **Web**
 - Content-Security-Policy estricta: solo scripts propios, sin scripts en línea, sin fuentes externas, sin incrustación en
-  marcos.
+  marcos. La única excepción es la página de solo lectura para tableros insertados, y solo para los sitios que permita la administración.
 - Otras cabeceras: HSTS (con HTTPS), `X-Frame-Options: DENY`, `X-Content-Type-Options`,
   `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Referrer-Policy`, `Permissions-Policy`
   (micrófono solo para el propio sitio, para recorridos con sonido; sin cámara, sin ubicación).
@@ -720,6 +723,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `notifications` | Notificaciones (mención, respuesta, asignación), conservadas 90 días |
 | `board_activity` | Historial de actividad, resumido, 90 días o como máximo 2000 entradas por tablero |
 | `guest_links` | Enlaces de invitado (solo como hash) con rol y caducidad; los accesos de invitado son cuentas con el rol `guest` |
+| `board_embeds` | Inserciones de un tablero o marco (solo como hash) con caducidad |
 | `element_owners` | A qué invitado pertenece una nota; se elimina con el acceso de invitado |
 | `anon_deleted` | Notas anónimas eliminadas, para que deshacer las mantenga anónimas tras un reinicio |
 | `server_secrets` | Secreto generado por el servidor para comprobar los identificadores de elementos; se crea en el primer inicio |
@@ -794,6 +798,8 @@ lib/
   slide-notes.js       Sprechernotizen zu Frames
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
+  embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
+  conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
@@ -809,6 +815,7 @@ public/
   legal.html           Impressum, Datenschutzerklärung (öffentlich)  → js/legal.js, js/markdown.js
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
+  embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
                        moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),

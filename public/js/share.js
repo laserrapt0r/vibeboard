@@ -220,6 +220,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     if (owner) {
       await teamSection(body, boardId);
       await guestSection(body, boardId, info.linkPasswordRequired);
+      await embedSection(body, boardId);
       rightsSection(body, boardId, info);
       if (info.mainOwner) ownerSection(body, boardId, info, me, m);
     } else if (['viewer', 'commenter'].includes(info.myRole)) {
@@ -369,6 +370,76 @@ async function guestSection(body, boardId, passwordRequired) {
       }
     } }, T('Gastlink erstellen'))),
     result, list));
+}
+
+// Kopierbare Zeile bzw. kopierbarer Text mit Knopf
+const copyRow = (field, done) => h('div', { class: 'copy-row' }, field, h('button', { type: 'button', class: 'btn', onclick: async () => {
+  try {
+    await navigator.clipboard.writeText(field.value);
+  } catch {
+    field.select();
+    document.execCommand('copy');
+  }
+  toast(done);
+} }, T('Kopieren')));
+
+const EMBED_BLOCKED = {
+  sites: T('Die Administration hat noch keine Seiten zum Einbetten erlaubt.'),
+  links: T('Die Administration hat Link-Freigaben abgeschaltet. Damit ruhen auch Einbettungen.'),
+  password: T('Die Administration verlangt ein Kennwort für Links. Einbettungen haben keines und ruhen deshalb.'),
+};
+
+// Einbettungen: das Board oder ein einzelner Frame zum Ansehen in anderen Seiten
+async function embedSection(body, boardId) {
+  let info;
+  try {
+    info = await api(`/api/boards/${boardId}/embeds`);
+  } catch {
+    return;
+  }
+  // Abgeschaltet ist der Regelfall: Dann fehlt der Abschnitt einfach
+  if (info.blocked === 'off') return;
+  const box = h('div', { class: 'share-block', id: 'embed-share' }, h('div', { class: 'label' }, T('In andere Seiten einbetten')));
+  body.append(box);
+  const list = h('div', { class: 'guest-links' }), result = h('div');
+  const reload = async () => paint((await api(`/api/boards/${boardId}/embeds`)).embeds);
+  const paint = (embeds) => list.replaceChildren(...embeds.map((e) => {
+    const what = !e.frame ? T('Ganzes Board') : e.frame.available ? T`Frame „${e.frame.title || T('ohne Titel')}“` : T('Frame nicht mehr verfügbar');
+    const until = e.expired ? T('abgelaufen') : e.expiresAt ? T`gültig bis ${new Date(e.expiresAt).toLocaleDateString(LOCALE)}` : T('unbefristet');
+    return h('div', { class: 'member' },
+      h('div', { class: 'member-name' }, h('b', {}, e.label || T('Einbettung')), h('span', { class: 'muted small' }, `${what} · ${until}`)),
+      h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
+        if (!(await confirmDialog(T('Einbettung widerrufen'), T('Alle Seiten mit dieser Einbettung zeigen das Board danach nicht mehr.'), T('Widerrufen'), true))) return;
+        try {
+          await api(`/api/boards/${boardId}/embeds/${e.id}`, { method: 'DELETE' });
+          await reload();
+        } catch (ex) {
+          toast(ex.message);
+        }
+      } }, T('Widerrufen')));
+  }));
+  paint(info.embeds);
+  if (info.blocked) return box.append(h('p', { class: 'muted small' }, EMBED_BLOCKED[info.blocked] || ''), list);
+  const frame = h('select', { 'aria-label': T('Umfang') }, h('option', { value: '' }, T('Ganzes Board')), info.frames.map((f) => h('option', { value: f.id }, T`Nur Frame „${f.title || T('ohne Titel')}“`)));
+  const days = h('select', { 'aria-label': T('Gültigkeit') }, [7, 30, 90, 365].map((d) => h('option', { value: d, selected: d === 90 }, T`${d} Tage`)), h('option', { value: 0 }, T('unbefristet')));
+  const label = h('input', { type: 'text', maxlength: 80, placeholder: T('Bezeichnung, z. B. „Intranet-Startseite“') });
+  box.append(
+    h('p', { class: 'muted small' }, T('Zeigt das Board auf einer anderen Seite, nur zum Ansehen und ohne Konto. Kommentare, Autoren, Zuständige, Personenspalten, Reaktionen, private und verborgene Inhalte sowie Dateien bleiben hier.')),
+    h('p', { class: 'muted small' }, T`Einbetten dürfen nur diese Seiten: ${info.sites.map((s) => s.replace('https://', '')).join(', ')}. Wer die Adresse der Einbettung kennt, kann sie aber auch direkt öffnen: Behandle sie wie eine Veröffentlichung. Was andere später in diesen Bereich legen, ist ebenfalls zu sehen.`),
+    h('div', { class: 'row wrap' }, frame, days, label, h('button', { type: 'button', class: 'btn', onclick: async () => {
+      try {
+        const r = await api(`/api/boards/${boardId}/embeds`, { method: 'POST', body: { frameId: frame.value || null, days: Number(days.value), label: label.value } });
+        const url = `${location.origin}/embed#${r.token}`;
+        const code = h('textarea', { class: 'embed-code', rows: 3, readonly: true, 'aria-label': T('Code zum Einbetten'), onclick: (e) => e.target.select() });
+        code.value = `<iframe src="${url}" width="800" height="450" style="border:0" loading="lazy" referrerpolicy="no-referrer" title="vibeboard"></iframe>`;
+        result.replaceChildren(h('div', { class: 'hint' }, h('b', {}, T('Neue Einbettung – jetzt kopieren, sie wird nur einmal angezeigt:')), copyRow(code, T('Code kopiert'))));
+        label.value = '';
+        await reload();
+      } catch (ex) {
+        toast(ex.message);
+      }
+    } }, T('Einbettung erstellen'))),
+    result, list);
 }
 
 const REQUEST_ROLES = [['viewer', T('ansehen')], ['commenter', T('kommentieren')], ['editor', T('bearbeiten')]];

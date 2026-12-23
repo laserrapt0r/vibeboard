@@ -158,6 +158,13 @@ eq('Spaltenname zweistellig', F.refName(0, 27), 'AB1');
 eq('Bereich ab Zeile 0', calc([['1', '=SUMME(A0:A2)'], ['3', '']], 0, 1), '#REF!');
 eq('Einzelbezug Zeile 0', calc([['1', '=A0']], 0, 1), '#REF!');
 
+// Prozentspalten: „45“ zählt als 45 %, wie es dort zu lesen ist
+{
+  const t = (defs) => F.compute({ rows: 4, cols: 1, cells: [['100'], ['40'], ['60 %'], ['=MITTELWERT(A2:A3)']], ...(defs ? { colDefs: defs } : {}) });
+  eq('Prozentspalte: Mittel', t([{ t: 'percent' }]).value(3, 0), 0.5);
+  eq('Ohne Typ unverändert', t().value(3, 0), 20.3);
+}
+
 // Kopieren in andere Zellen
 eq('Kopieren: Bezug wandert', F.move('=A1+B2', 1, 2), '=C2+D3');
 eq('Kopieren: $ bleibt', F.move('=$A$1+B$2+$C3', 1, 1), '=$A$1+C$2+$C4');

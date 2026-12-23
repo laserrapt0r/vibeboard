@@ -176,6 +176,10 @@ const SEEDS = {
     await c.query(`DELETE FROM elements WHERE id IN ('z1', 'z2')`);
     if (found !== 'z1') throw new Error('Werte der Kartenfelder im Suchtext: ' + found);
   },
+  29: async (c) => {
+    await c.query(`INSERT INTO board_embeds (board_id, token_hash, frame_id, label, created_by) VALUES ('b1', 'hash-einbettung', 'f1', 'Intranet', 1)`);
+    await c.query(`UPDATE boards SET conference = 'https://konferenz.example.org/raum' WHERE id = 'b1'`);
+  },
 };
 
 async function structure(c, schema) {

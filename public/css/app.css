@@ -1558,6 +1558,14 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 #tl-tip-late path { fill: var(--danger); }
 .tl-blocked { font-size: 12px; }
 
+/* Spalten von Tabellen */
+.col-set { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.col-rows { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.col-row { display: flex; gap: 6px; align-items: center; }
+.col-row input { flex: 1; min-width: 0; }
+.col-row select { flex: 0 1 auto; width: auto; max-width: 45%; }
+.cell-date { padding: 8px; }
+
 /* Kartenfelder und Ebenen */
 .config-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .config-list li { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 8px; }
@@ -1682,3 +1690,15 @@ body.board-archived #moderation-banner, body.board-archived #private-banner { di
 .speaker-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .a11y-list .btn.block { height: auto; padding: 6px 12px; flex-direction: column; align-items: flex-start; white-space: normal; }
 .a11y-what { display: block; font-weight: 400; }
+
+/* Eingebettetes Board (embed.html) */
+.embed-page { margin: 0; overflow: hidden; }
+#embed-stage { position: fixed; inset: 0; background: var(--canvas); touch-action: none; cursor: grab; }
+#embed-stage:active { cursor: grabbing; }
+#embed-stage svg { width: 100%; height: 100%; display: block; user-select: none; }
+#embed-stage .embed-link { cursor: pointer; }
+#embed-note { position: fixed; inset: 0; margin: auto; height: fit-content; padding: 16px; text-align: center; color: var(--muted); pointer-events: none; }
+#embed-bar { position: fixed; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 2px; padding: 4px; max-width: calc(100% - 16px); }
+#embed-name { padding: 0 8px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#embed-name:empty { display: none; }
+.embed-code { width: 100%; font-family: monospace; font-size: 12px; }

@@ -114,7 +114,7 @@ class Slide {
   }
   table(b, el, size) {
     const id = this.nextId++;
-    const rows = shownCells(el);
+    const rows = shownCells(el, { formatted: true });
     const cols = Math.max(1, ...rows.map((r) => r.length));
     const colW = el.colW && el.colW.length === cols ? el.colW : Array(cols).fill(1);
     const sum = colW.reduce((s, v) => s + v, 0) || 1;

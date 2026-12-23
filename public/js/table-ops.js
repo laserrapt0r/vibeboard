@@ -3,6 +3,7 @@
  * Im Browser als klassisches Skript geladen (globalThis.TableOps), auf dem Server per require().
  *
  * Patch:     { cells: [[r, c, text]], styles: [[r, c, style | null]], props: { … } }
+ *            defs = Feldtypen einzelner Spalten [[c, Angabe | null]] (siehe table-fields.js)
  *            was = beim Verbinden von Zellen die bisherigen Texte [[r, c, text]] des Bereichs (siehe mergeFits)
  * Struktur:  { action: 'insertRows' | 'insertCols' | 'deleteRows' | 'deleteCols', at, count, size }
  *            size = Höhe bzw. Breite jeder eingefügten Zeile/Spalte in Pixeln
@@ -11,6 +12,8 @@
   'use strict';
 
   const Formula = typeof module !== 'undefined' && module.exports ? require('./table-formula.js') : root.TableFormula;
+
+  const Fields = typeof module !== 'undefined' && module.exports ? require('./table-fields.js') : root.TableFields;
 
   // Diese Eigenschaften dürfen per Patch geändert werden (Zellinhalte und -formate laufen separat)
   const PROPS = ['x', 'y', 'w', 'h', 'z', 'colW', 'rowH', 'header', 'headerFill', 'stroke', 'fill', 'fontSize', 'textColor', 'locked', 'groupId', 'link'];
@@ -28,6 +31,7 @@
       rows, cols,
       cells: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => (t.cells && t.cells[r] && t.cells[r][c] != null ? String(t.cells[r][c]) : ''))),
       styles: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => (t.styles && t.styles[r] && t.styles[r][c]) || null)),
+      colDefs: Array.isArray(t.colDefs) ? Array.from({ length: cols }, (_, c) => t.colDefs[c] || null) : null,
       colPx: fractions(t.colW, cols).map((f) => f * t.w),
       rowPx: fractions(t.rowH, rows).map((f) => f * t.h),
     };
@@ -35,7 +39,10 @@
 
   function rebuild(t, g) {
     const w = g.colPx.reduce((a, b) => a + b, 0), h = g.rowPx.reduce((a, b) => a + b, 0);
-    return { ...t, rows: g.rowPx.length, cols: g.colPx.length, cells: g.cells, styles: g.styles, w, h, colW: g.colPx.map((v) => v / w), rowH: g.rowPx.map((v) => v / h) };
+    const out = { ...t, rows: g.rowPx.length, cols: g.colPx.length, cells: g.cells, styles: g.styles, w, h, colW: g.colPx.map((v) => v / w), rowH: g.rowPx.map((v) => v / h) };
+    if (g.colDefs && g.colDefs.some(Boolean)) out.colDefs = g.colDefs;
+    else delete out.colDefs;
+    return out;
   }
 
   // Zellinhalte, Zellformate und Eigenschaften setzen; Zellen außerhalb der Tabelle werden ignoriert
@@ -60,6 +67,11 @@
         if (!(r >= 0 && r < t.rows && c >= 0 && c < t.cols)) continue;
         out.styles[r][c] = st && typeof st === 'object' && Object.keys(st).length ? st : null;
       }
+    }
+    if (Array.isArray(p.defs) && p.defs.length) {
+      const defs = Fields.patchDefs(t.colDefs, t.cols, p.defs);
+      if (defs) out.colDefs = defs;
+      else delete out.colDefs;
     }
     if (p.props && typeof p.props === 'object') {
       for (const k of PROPS) {
@@ -208,6 +220,7 @@
           g.cells.forEach((row) => row.splice(at, 0, ''));
           g.styles.forEach((row) => row.splice(at, 0, null));
           g.colPx.splice(at, 0, size);
+          if (g.colDefs) g.colDefs.splice(at, 0, null);
         }
         break;
       }
@@ -225,6 +238,7 @@
         g.cells.forEach((row) => row.splice(at, count));
         g.styles.forEach((row) => row.splice(at, count));
         g.colPx.splice(at, count);
+        if (g.colDefs) g.colDefs.splice(at, count);
         break;
       }
       default:
@@ -268,7 +282,20 @@
     return out;
   }
 
-  const api = { applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, withSpan, PROPS };
+  /** Dasselbe für Angaben zu Spalten [c, wert]: Zeilen spielen keine Rolle. */
+  function relocateCols(list, structs) {
+    if (!Array.isArray(list)) return list;
+    const out = [];
+    for (const item of list) {
+      if (!Array.isArray(item)) continue;
+      let c = item[0];
+      for (const s of structs) if (c !== null && s.action.endsWith('Cols')) c = (mapCell(s, 0, c) || [0, null])[1];
+      if (c !== null) out.push([c, item[1]]);
+    }
+    return out;
+  }
+
+  const api = { relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, withSpan, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

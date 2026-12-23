@@ -84,7 +84,7 @@ All content in the screenshots is sample data.
 | **Cards** | Tasks with description, assignee, due date, status, priority, story points, ticket number, labels and color |
 | **Code blocks** | Source code with syntax highlighting for 13 languages, line numbers, light or dark scheme, copy button |
 | **Diagram from text** | Enter flowcharts, sequence, state, class and ER diagrams in Mermaid syntax, with live preview; the result is normal, editable shapes and connectors |
-| **Tables** | Select cells and ranges; copy and paste cells, also with spreadsheet programs; per cell bold, italic, underline, strikethrough, alignment, font size, text and cell color; insert and delete rows/columns anywhere; drag column widths and row heights; keyboard control like a spreadsheet |
+| **Tables** | Select cells and ranges; copy and paste cells, also with spreadsheet programs; per cell bold, italic, underline, strikethrough, alignment, font size, text and cell color; insert and delete rows/columns anywhere; drag column widths and row heights; keyboard control like a spreadsheet; columns as number, currency, percent, progress bar, date, selection or person, with totals and highlighted cells |
 | **Mind maps** | Select a node, then **Tab** for a child node and **Enter** for a sibling node |
 | **Images** | by upload, drag & drop or from the clipboard; large images are scaled down automatically |
 | **Stickers** | Emojis as freely placeable elements |
@@ -196,6 +196,8 @@ Pasting multi-line text into the board automatically creates one note per line.
   person, reactions, action items) – only in your own view.
 - **File attachments:** Place PDF, Word, Excel, PowerPoint, OpenDocument, text, CSV and JSON files on the board; PDFs
   with a preview of the first page and a viewer (pdf.js), all with virus scan and as a download.
+- **Embed boards in other pages:** Show a board or a single frame on your intranet, view only and without an account, with expiry and revocable at any time. Off by default; the administration names the allowed sites.
+- **Conference for a board:** Add a video conference address or create a randomly named room on your own server (for example Jitsi). It opens in a new tab; no external scripts, no names passed on. Off by default.
 - **Link previews and embedded content:** Pasted web addresses become cards with title, description and picture; content from hosts allowed by the administration, such as videos, opens right on the board after a click. Both are switched off by default.
 - **Chat integration (webhooks):** Notifications to your own chat (Microsoft Teams, Slack, Matrix or JSON), team
   channels for new team boards and retro summaries. Switched off by default, with protection against calls into the
@@ -508,7 +510,7 @@ At `/admin`, for administrators only:
   guest level (off by default) and its note limit, who may create
   teams, allow recordings and their maximum duration, file attachments and maximum file size, retention in the trash,
   webhooks (off by default) and whether internal webhook targets are allowed, link previews (off by default) and the hosts whose
-  content may be embedded (none by default)
+  content may be embedded (none by default), embedding boards in other sites (off by default) and conferences (off by default)
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
   certificate check; test email also before saving
 - **Design & templates:** accent and palette colors, central templates, available shape packs, and custom shape packs (import SVG or ZIP, rename, add, delete)
@@ -652,7 +654,7 @@ The interface, templates, error messages and emails are available in English, Ge
 
 **Web**
 - Strict Content Security Policy: only own scripts, no inline scripts, no third-party sources, no embedding in
-  frames.
+  frames. The only exception is the view-only page for embedded boards, and only for the sites the administration allows.
 - Further headers: HSTS (under HTTPS), `X-Frame-Options: DENY`, `X-Content-Type-Options`,
   `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Referrer-Policy`, `Permissions-Policy`
   (microphone only for the site itself, for walkthroughs with audio; no camera, no location).
@@ -713,6 +715,7 @@ All data is stored in your own PostgreSQL database:
 | `notifications` | Notifications (mention, reply, assignment), kept for 90 days |
 | `board_activity` | Activity history, summarized, 90 days or at most 2000 entries per board |
 | `guest_links` | Guest links (only as a hash) with role and expiry; guest accesses are accounts with the role `guest` |
+| `board_embeds` | Embeds of a board or frame (only as a hash) with expiry |
 | `element_owners` | Which guest a note belongs to; deleted together with the guest access |
 | `anon_deleted` | Deleted anonymous notes, so that undo keeps them anonymous after a restart |
 | `server_secrets` | Server-generated secret used to verify element IDs; created on first start |
@@ -787,6 +790,8 @@ lib/
   slide-notes.js       Sprechernotizen zu Frames
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
+  embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
+  conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
@@ -802,6 +807,7 @@ public/
   legal.html           Impressum, Datenschutzerklärung (öffentlich)  → js/legal.js, js/markdown.js
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
+  embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
                        moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),

@@ -184,3 +184,13 @@
   - Ungültige Einträge (IP-Adressen, Ports, `*.com`, andere Zeichen) lehnt der Server mit einer Meldung ab, die den Eintrag nennt.
   - Wird ein Host entfernt, bleiben vorhandene Karten erhalten, ihr Inhalt lädt nach dem nächsten Öffnen des Boards nicht mehr.
   - Ohne neue Einstellungen verhalten sich bestehende Installationen wie vorher.
+
+### REQ-ADMIN-020 Einbetten von Boards und Konferenzen freigeben
+- **Seit:** 4.35.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Die Administration entscheidet, ob Boards auf anderen Seiten erscheinen und ob Boards auf Konferenzen verweisen.
+- **Akzeptanzkriterien:**
+  - Einbetten ist von Haus aus aus. Eingeschaltet wirkt es erst, wenn mindestens eine Seite eingetragen ist (Hostname oder `*.example.com`, höchstens 100 mit zusammen 3000 Zeichen, immer https). Ungültiges lehnt der Server ab.
+  - Abschalten widerruft nach einer Rückfrage alle Einbettungen. Ist die Liste leer, sind Link-Freigaben abgeschaltet oder ist ein Kennwort für Links Pflicht, ruhen sie nur.
+  - Die Frist für ungenutzte Link-Freigaben (REQ-ADMIN-017) gilt auch für Einbettungen.
+  - Konferenzen sind von Haus aus aus. Ein eigener Konferenzserver (https) ist wahlweise eintragbar; ohne ihn lassen sich nur Adressen hinterlegen.
+  - Ohne neue Einstellungen verhalten sich bestehende Installationen wie vorher.

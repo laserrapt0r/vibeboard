@@ -1412,6 +1412,7 @@ export function initCollab() {
     bell.push(msg.item, { onOpen: openNotification });
     app.emit('notified', msg.item);
   });
+  s.on('conference', () => app.emit('conference'));
   s.on('chatMsg', (msg) => app.emit('chatMsg', msg.msg));
   s.on('chatRead', (msg) => app.emit('chatRead', msg.lastRead));
   s.on('hand', (msg) => {

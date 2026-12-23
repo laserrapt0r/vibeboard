@@ -86,7 +86,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 | **Karten** | Aufgaben mit Beschreibung, Zuständigkeit, Fälligkeitsdatum, Status, Priorität, Story Points, Ticketnummer, Labels und Farbe |
 | **Code-Blöcke** | Quelltext mit Syntaxhervorhebung für 13 Sprachen, Zeilennummern, hellem oder dunklem Schema, Kopieren-Knopf |
 | **Diagramm aus Text** | Fluss-, Sequenz-, Zustands- und Klassendiagramme sowie Datenmodelle (ER) in Mermaid-Schreibweise eingeben, mit Live-Vorschau; es entstehen normale, bearbeitbare Formen und Verbindungen |
-| **Tabellen** | Zellen und Bereiche auswählen; Zellen kopieren und einfügen, auch mit Tabellenprogrammen; je Zelle fett, kursiv, unterstrichen, durchgestrichen, Ausrichtung, Schriftgröße, Text- und Zellenfarbe; Zeilen/Spalten an beliebiger Stelle einfügen und löschen; Spaltenbreiten und Zeilenhöhen ziehen; Tastaturbedienung wie in einer Tabellenkalkulation |
+| **Tabellen** | Zellen und Bereiche auswählen; Zellen kopieren und einfügen, auch mit Tabellenprogrammen; je Zelle fett, kursiv, unterstrichen, durchgestrichen, Ausrichtung, Schriftgröße, Text- und Zellenfarbe; Zeilen/Spalten an beliebiger Stelle einfügen und löschen; Spaltenbreiten und Zeilenhöhen ziehen; Tastaturbedienung wie in einer Tabellenkalkulation; Spalten als Zahl, Währung, Prozent, Fortschrittsbalken, Datum, Auswahl oder Person, mit Summen und hervorgehobenen Zellen |
 | **Mindmaps** | Knoten auswählen, dann **Tab** für einen Unterknoten und **Umschalt+Enter** für einen Geschwisterknoten; beim Tippen genügt **Enter** |
 | **Bilder** | per Upload, Drag & Drop oder aus der Zwischenablage; große Bilder werden automatisch verkleinert |
 | **Sticker** | Emojis als frei platzierbare Elemente |
@@ -197,6 +197,8 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
   (nach Schlagwort, Farbe, Person, Reaktionen, Maßnahmen) – nur in der eigenen Ansicht.
 - **Dateianhänge:** PDF, Word, Excel, PowerPoint, OpenDocument, Text, CSV und JSON auf das Board legen; PDFs mit
   Vorschau der ersten Seite und Betrachter (pdf.js), alles mit Virenscan und als Download.
+- **Boards in andere Seiten einbetten:** Ein Board oder einen einzelnen Frame im Intranet zeigen, nur zum Ansehen und ohne Konto, befristbar und jederzeit widerrufbar. Standardmäßig aus; die Administration nennt die erlaubten Seiten.
+- **Konferenz zum Board:** Die Adresse einer Videokonferenz hinterlegen oder einen Raum mit zufälligem Namen auf dem eigenen Server erzeugen (zum Beispiel Jitsi). Sie öffnet sich in einem neuen Tab, ohne fremde Skripte und ohne Namen weiterzugeben. Standardmäßig aus.
 - **Linkvorschau und eingebettete Inhalte:** Eingefügte Webadressen werden zu Karten mit Titel, Beschreibung und Bild; Inhalte von Hosts, die die Administration erlaubt, etwa Videos, öffnen sich nach einem Klick direkt auf dem Board. Beides ist standardmäßig aus.
 - **Chat-Anbindung (Webhooks):** Benachrichtigungen in den eigenen Chat (Microsoft Teams, Slack, Matrix oder JSON),
   Team-Kanäle für neue Team-Boards und Retro-Zusammenfassungen. Standardmäßig abgeschaltet, mit Schutz vor Aufrufen
@@ -508,7 +510,8 @@ Unter `/admin`, nur für Administratoren:
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
   Teams anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Aufbewahrung im
   Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau (standardmäßig aus) und
-  Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine)
+  Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus) und
+  Konferenzen (standardmäßig aus)
 - **Mailserver:** SMTP-Host, Port, Verschlüsselung (STARTTLS, SSL/TLS, keine), Anmeldung, Absender,
   Zertifikatsprüfung; Testmail auch vor dem Speichern
 - **Design & Vorlagen:** Akzent- und Palettenfarben, zentrale Vorlagen, verfügbare Formenpakete und eigene Formenpakete (SVG oder ZIP importieren, umbenennen, ergänzen, löschen)
@@ -653,7 +656,7 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
 
 **Web**
 - Strenge Content-Security-Policy: nur eigene Skripte, keine Inline-Skripte, keine fremden Quellen, kein Einbetten in
-  Frames.
+  Frames. Einzige Ausnahme ist die Leseseite für eingebettete Boards, und nur für die Seiten, die die Administration erlaubt.
 - Weitere Header: HSTS (unter HTTPS), `X-Frame-Options: DENY`, `X-Content-Type-Options`,
   `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Referrer-Policy`, `Permissions-Policy`
   (Mikrofon nur für die eigene Seite, für Rundgänge mit Ton; keine Kamera, kein Standort).
@@ -714,6 +717,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `notifications` | Benachrichtigungen (Erwähnung, Antwort, Zuweisung), 90 Tage aufbewahrt |
 | `board_activity` | Aktivitätsverlauf, zusammengefasst, 90 Tage bzw. höchstens 2000 Einträge je Board |
 | `guest_links` | Gastlinks (nur als Hash) mit Rolle und Ablauf; Gastzugänge sind Konten mit der Rolle `guest` |
+| `board_embeds` | Einbettungen eines Boards oder Frames (nur als Hash) mit Ablauf |
 | `element_owners` | Welchem Gast eine Notiz gehört; wird mit dem Gastzugang gelöscht |
 | `anon_deleted` | Gelöschte anonyme Notizen, damit Rückgängig sie auch nach einem Neustart anonym lässt |
 | `server_secrets` | Vom Server erzeugtes Geheimnis zum Prüfen von Element-Kennungen; entsteht beim ersten Start |
@@ -788,6 +792,8 @@ lib/
   slide-notes.js       Sprechernotizen zu Frames
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
+  embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
+  conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
@@ -803,6 +809,7 @@ public/
   legal.html           Impressum, Datenschutzerklärung (öffentlich)  → js/legal.js, js/markdown.js
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
+  embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
                        moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),

@@ -6,6 +6,7 @@ import { initUI } from './ui.js';
 import { initCollab } from './collab.js';
 import './hands.js';
 import './chat.js';
+import './conference.js';
 import { accessRequestForm, linkPasswordForm } from './share.js';
 import './teamwork.js';
 import './planning.js';

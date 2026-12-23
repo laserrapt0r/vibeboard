@@ -48,6 +48,7 @@ BSI IT-Grundschutz.
     - `X-Frame-Options: DENY`
     - `X-Content-Type-Options: nosniff`
     - `Referrer-Policy: same-origin`
+  - Geändert in 4.35.0: Einzige Ausnahme bei `frame-ancestors` und `X-Frame-Options` ist die Seite für eingebettete Boards, wenn die Administration sie freigibt (REQ-SEC-019).
     - `Cross-Origin-Opener-Policy` und `Cross-Origin-Resource-Policy`: `same-origin`
     - `Permissions-Policy` ohne Kamera, Mikrofon, Standort und Zahlung
     - HSTS unter HTTPS
@@ -172,3 +173,16 @@ BSI IT-Grundschutz.
   - Je Anfrage nimmt der Server höchstens 200 solcher Änderungen an. Weitere lehnt er ab und sagt das; der Absender erhält den gültigen Stand.
   - Mehrere Stimmen, Daumen und Reaktionen einer Anfrage verteilt er gemeinsam.
   - `npm run test:ops` misst den Umfang bei jedem Pull Request.
+
+### REQ-SEC-019 Trennung eingebetteter Boards
+- **Seit:** 4.35.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Eine Einbettung darf weder Rechte eines Kontos noch Nichtöffentliches nach außen tragen.
+- **Akzeptanzkriterien:**
+  - Nur `/embed` lässt sich in einen Rahmen setzen, und nur von den Seiten der Liste (`frame-ancestors`). Alle übrigen Antworten behalten `frame-ancestors 'none'` und `X-Frame-Options: DENY`. Ist das Einbetten aus oder die Liste leer, gilt das auch für `/embed`.
+  - Seite und Datenweg lesen keine Sitzung und setzen keine Cookies. Eine Anmeldung im selben Browser ändert nichts. Die Kennung (192 Bit) öffnet nichts außer ihrer Einbettung.
+  - Die Kennung steht im Fragment der Adresse und in einer eigenen Kopfzeile, nie in Pfad oder Protokoll. Gespeichert ist nur ihr Hash.
+  - Der Inhalt entsteht aus einer Positivliste je Elementart. Neue Felder gehen nicht von selbst hinaus.
+  - Gültigkeit und Vorgaben prüft der Server bei jedem Abruf. Der Inhalt selbst darf bis zu fünf Sekunden alt sein.
+  - Ungültig, abgelaufen, widerrufen, verborgen oder im Papierkorb: überall dieselbe Antwort.
+  - Abrufe sind je Herkunft und je Einbettung begrenzt, ebenso die Menge der Bilddaten. Unverändertes kommt nicht noch einmal.
+  - Geprüft durch `npm run test:access`, `npm run test:ops` und die Browsertests in der CI.

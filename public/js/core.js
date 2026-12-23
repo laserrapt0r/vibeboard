@@ -867,7 +867,7 @@ const BLOCKED = Symbol('blocked');
 function tableUndoPatch(target, other, cur) {
   if (!other || !cur || cur.type !== 'table' || target.type !== 'table' || other.type !== 'table') return null;
   if (target.rows !== other.rows || target.cols !== other.cols) {
-    const untouched = JSON.stringify(cur.cells) === JSON.stringify(other.cells) && cur.rows === other.rows && cur.cols === other.cols;
+    const untouched = JSON.stringify(cur.cells) === JSON.stringify(other.cells) && JSON.stringify(cur.colDefs) === JSON.stringify(other.colDefs) && cur.rows === other.rows && cur.cols === other.cols;
     return untouched ? null : BLOCKED;
   }
   const p = { cells: [], styles: [], props: {} };
@@ -888,6 +888,10 @@ function tableUndoPatch(target, other, cur) {
       p.styles.push([r, c, ts?.rs === os?.rs && ts?.cs === os?.cs ? TableOps.withSpan(ts, cs.rs, cs.cs) : ts]);
     }
   }
+  // Feldtypen: nur die Spalten, die dieser Schritt geändert hat und die niemand inzwischen anders eingerichtet hat
+  const defOf = (e, c) => JSON.stringify(e.colDefs?.[c] || null);
+  p.defs = [];
+  for (let c = 0; c < Math.min(target.cols, cur.cols); c++) if (defOf(target, c) !== defOf(other, c) && defOf(cur, c) === defOf(other, c)) p.defs.push([c, target.colDefs?.[c] || null]);
   for (const k of TableOps.PROPS) {
     if (['rowH', 'colW', 'h', 'w'].includes(k) && (cur.rows !== target.rows || cur.cols !== target.cols)) continue;
     if (JSON.stringify(target[k]) !== JSON.stringify(other[k])) p.props[k] = target[k] === undefined ? null : target[k];
@@ -1852,6 +1856,8 @@ export function startEdit(id, opts = {}) {
   let cell = null;
   if (el.type === 'table') {
     cell = rectOf(el, ...(opts.cell || [0, 0])).slice(0, 2); // verdeckte Zellen führen zur ersten ihres Bereichs
+    // Spalten mit Auswahl, Datum oder Person: passende Eingabe statt des Textfelds (table-columns.js)
+    if (!opts.typed && app.cellPicker?.(el, cell)) return;
     app.cellSel = { id, r0: cell[0], c0: cell[1], r1: cell[0], c1: cell[1] };
   }
   begin();
@@ -5862,7 +5868,7 @@ window.addEventListener('keydown', (e) => {
     if (e.key.length === 1 && !e.altKey) {
       // Tippen überschreibt die Zelle (wie in einer Tabellenkalkulation)
       e.preventDefault();
-      startEdit(tbl.id, { cell: [cs.r1, cs.c1] });
+      startEdit(tbl.id, { cell: [cs.r1, cs.c1], typed: true });
       editor.value = e.key;
       editor.dispatchEvent(new Event('input'));
       editor.setSelectionRange(1, 1);

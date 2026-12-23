@@ -346,6 +346,69 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.ok(!('align' in el({ align: '__proto__' })) && !('valign' in el({ valign: 'constructor' })) && el({ align: 'right' }).align === 'right' && el({ valign: 'bottom' }).valign === 'bottom');
   }
 
+  /* ---- Feldtypen der Spalten ---- */
+  {
+    const tab = () => ({ id: 't1', type: 'table', x: 0, y: 0, w: 300, h: 100, rows: 2, cols: 3, cells: [['a', 'b', 'c'], ['1', '2', '3']], styles: [], z: 1 });
+    const b = board([tab()]);
+    const ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer');
+    const long = { t: 'select', opts: Array.from({ length: 30 }, (_, i) => ({ n: `${i}`.padEnd(60, 'x'), c: 'red' })) };
+    send(b, ed, { op: 'tpatch', id: 't1', defs: [[1, long]] });
+    assert.strictEqual(b.elements.get('t1').colDefs[1].opts.length, 30);
+    send(b, ed, { op: 'tstruct', id: 't1', action: 'insertCols', at: 0, count: 1, size: 50 });
+    assert.deepStrictEqual(b.elements.get('t1').colDefs.map((d) => d?.t), [undefined, undefined, 'select', undefined], 'Typ wandert mit');
+    // Kein Verstärkungshebel: viele kurze Verweise auf eine lange Angabe
+    viewer.res.got = [];
+    viewer.res.bytes = 0;
+    send(b, ed, { op: 'tpatch', id: 't1', defs: Array.from({ length: 1000 }, () => [2, long]) });
+    assert.ok(viewer.res.bytes > 1000 && viewer.res.bytes < 6000, `Angabe nur einmal verteilt: ${viewer.res.bytes}`);
+    send(b, ed, { op: 'tpatch', id: 't1', defs: 'abc' }, { op: 'tpatch', id: 't1', defs: [[2, { t: '__proto__' }]] });
+    assert.ok(!('colDefs' in b.elements.get('t1')) && b.elements.get('t1').cells[1][1] === '1', 'Unbekanntes entfernt nur den Typ, nie den Inhalt');
+  }
+
+  /* ---- Einbettungen: Nur Genanntes und Sichtbares geht hinaus ---- */
+  {
+    const embeds = require('../lib/embeds');
+    const SECRET = 'GEHEIM-';
+    const note = (id, x, o = {}) => ({ id, type: 'sticky', x, y: 10, w: 20, h: 20, text: id, z: 1, author: SECRET + 'autor', ...o });
+    const fr = (id, x, o = {}) => ({ id, type: 'frame', x, y: 0, w: 100, h: 100, title: 'T-' + id, z: 0, ...o });
+    const line = (id, from, to, o = {}) => ({ id, type: 'connector', from, to, z: 1, ...o });
+    const b = board([
+      fr('offen', 0), fr('zu', 200, { concealed: true, title: SECRET + 'rahmen' }), fr('privat', 400, { priv: '2', privName: SECRET + 'p' }),
+      note('n1', 10, { link: 'mailto:' + SECRET + '@example.org', runs: [{ s: 0, e: 1, l: 'mailto:' + SECRET }], reactions: { '👍': { 2: SECRET + 'name' } }, linkTo: 'n2', notes: SECRET, modLock: true, [SECRET]: 1 }),
+      note('n2', 210, { text: SECRET + 'verborgen' }), note('n3', 600, { text: SECRET + 'privat', priv: '2' }), note('draussen', 700), note('eigenes', 60, { type: 'shape', shape: 'cu-abcdef-1' }),
+      { id: 'k', type: 'comment', x: 10, y: 10, thread: [{ author: SECRET, text: SECRET }] },
+      { id: 'c', type: 'card', x: 30, y: 30, w: 20, h: 20, title: 'Karte', assignee: SECRET + 'person', assigneeId: '2', coAssignees: [{ name: SECRET + 'zwei' }], cf_abcd: SECRET + 'feld', ext: { id: SECRET } },
+      { id: 'd', type: 'file', x: 30, y: 30, w: 20, h: 20, name: 'Plan.pdf', fileId: SECRET + '12345678', preview: true },
+      { id: 't', type: 'table', x: 0, y: 50, w: 50, h: 20, rows: 3, cols: 2, cells: [['Wer', 'Was'], [SECRET + 'ada', '=A2'], ['x', SECRET + 'verdeckt']], styles: [[], [], [{ cs: 2 }]], colDefs: [{ t: 'person', rules: [{ op: 'eq', v: SECRET, c: 'red' }] }, null], z: 1 },
+      { id: 'fremd', type: SECRET, x: 10, y: 10, w: 5, h: 5 },
+      note('ast', 800, { collapsed: true }), note('blatt', 850, { text: SECRET + 'eingeklappt' }), line('m', { id: 'ast' }, { id: 'blatt' }, { mind: true }),
+      line('l1', { id: 'n1' }, { id: 'c' }), line('l2', { id: 'n1' }, { id: 'n2' }, { label: SECRET + 'linie' }), line('l3', { id: 'n1' }, { id: 'draussen' }, { label: 'nach draussen' }), line('l4', { id: 'n1' }, { id: 'n3' }, { label: SECRET }),
+    ]);
+    b.name = 'Boardname';
+    b.session.layers = [{ id: 'l_abcd', name: SECRET + 'ebene' }];
+    const all = embeds.content(b, null), ids = (d) => d.elements.map((e) => e.id).sort();
+    assert.ok(!JSON.stringify(all).includes(SECRET), JSON.stringify(all).slice(Math.max(0, JSON.stringify(all).indexOf(SECRET) - 80)).slice(0, 160));
+    assert.deepStrictEqual(ids(all), ['ast', 'c', 'd', 'draussen', 'eigenes', 'l1', 'l3', 'n1', 'offen', 't']);
+    assert.deepStrictEqual(all.elements.find((e) => e.id === 't').cells, [['Wer', 'Was'], ['–', '=A2'], ['–', '']]);
+    assert.strictEqual(all.elements.find((e) => e.id === 'eigenes').shape, 'rect');
+    const part = embeds.content(b, 'offen');
+    assert.deepStrictEqual(ids(part), ['c', 'd', 'eigenes', 'l1', 'n1', 'offen', 't'], 'nur der Frame');
+    assert.ok(!/Boardname|draussen/.test(JSON.stringify(part)), 'Rest des Boards bleibt auf dem Server');
+    for (const id of ['zu', 'privat', 'n1', 'gibtsnicht', '__proto__']) assert.strictEqual(embeds.content(b, id), null, id);
+    // Der Frame gerät in einen verborgenen Bereich: nichts mehr zu sehen
+    b.elements.set('decke', { id: 'decke', type: 'frame', x: -50, y: -50, w: 300, h: 300, concealed: true });
+    b.seq++;
+    assert.strictEqual(embeds.content(b, 'offen'), null, 'verborgen');
+    assert.ok(b.elements.get('t').cells[1][0].includes(SECRET), 'das Board selbst bleibt unverändert');
+    // Vorgaben der Administration
+    const on = { boardEmbeds: true, boardEmbedSites: 'a.example.org', linkMax: 'edit', linkPasswordRequired: false };
+    assert.deepStrictEqual([on, { ...on, boardEmbeds: false }, { ...on, boardEmbedSites: '' }, { ...on, linkMax: 'private' }, { ...on, linkPasswordRequired: true }].map(embeds.blocked), [null, 'off', 'sites', 'links', 'password']);
+    const { cleanUrl, cleanServer } = require('../lib/conference');
+    for (const bad of ['http://a.example', 'javascript:alert(1)', 'https://', 'https://u:p@a.example/', 'https://a.example/\u202ex', 'https://a.example/"x', 'https://a.example/' + 'x'.repeat(2000), null, {}, ['https://a.example']]) assert.strictEqual(cleanUrl(bad), null, String(bad));
+    assert.strictEqual(cleanUrl(' https://Meet.example.org/raum?x=1#pw=2 '), 'https://meet.example.org/raum?x=1#pw=2');
+    assert.deepStrictEqual([cleanServer('https://meet.example.org/'), cleanServer('https://meet.example.org/a/'), cleanServer('https://meet.example.org/?x')], ['https://meet.example.org', 'https://meet.example.org/a', null]);
+  }
+
   /* ---- Schriftart ---- */
   {
     const b = board([{ id: 'n1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'a', z: 1, author: '' }, card('c1'), frame('f1', 0)]);

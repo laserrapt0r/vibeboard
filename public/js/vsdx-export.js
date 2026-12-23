@@ -274,7 +274,7 @@ class Page {
 
 function addTable(page, el) {
   const { xs, ys, rows, cols } = tableLayout(el);
-  const shown = shownCells(el);
+  const shown = shownCells(el, { formatted: true });
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const [r0, c0, r1, c1] = rectOf(el, r, c);

@@ -698,9 +698,14 @@ async function collab() {
   const webhookPrivate = h('input', { type: 'checkbox', checked: c.webhookPrivate });
   const linkPreviews = h('input', { type: 'checkbox', checked: c.linkPreviews });
   const embedHosts = h('textarea', { rows: 4, spellcheck: 'false', placeholder: 'video.example.org\n*.example.com' }, c.embedHosts);
+  const boardEmbeds = h('input', { type: 'checkbox', checked: c.boardEmbeds });
+  const boardEmbedSites = h('textarea', { rows: 3, spellcheck: 'false', placeholder: 'intranet.example.org\n*.example.com' }, c.boardEmbedSites);
+  const conference = h('input', { type: 'checkbox', checked: c.conference });
+  const conferenceServer = h('input', { type: 'url', maxlength: 2000, placeholder: 'https://konferenz.example.org', value: c.conferenceServer });
   const form = h('form', { class: 'form admin-form', onsubmit: async (e) => {
     e.preventDefault();
     err.hide();
+    if (c.boardEmbeds && !boardEmbeds.checked && !(await confirmDialog(T('Einbetten abschalten'), T('Alle bestehenden Einbettungen werden widerrufen und zeigen nichts mehr an. Beim späteren Einschalten leben sie nicht wieder auf.'), T('Abschalten'), true))) return;
     if (c.guestLinks && !guestLinks.checked && !(await confirmDialog(T('Gastzugang abschalten'), T('Alle bestehenden Gastlinks werden gesperrt und alle Gäste sofort abgemeldet.'), T('Abschalten'), true))) return;
     if (c.guestLinks && guestLinks.checked && c.guestContributions && !guestContributions.checked && !(await confirmDialog(T('Stufe „Beiträge“ abschalten'), T('Alle Gastlinks mit dieser Stufe werden gesperrt und ihre Gäste sofort abgemeldet. Ihre Notizen bleiben auf den Boards.'), T('Abschalten'), true))) return;
     const levels = ['private', 'view', 'comment', 'edit'], expire = Number(linkExpireDays.value) || 0;
@@ -713,6 +718,7 @@ async function collab() {
         teamCreation: teamCreation.value, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, embedHosts: embedHosts.value,
+        boardEmbeds: boardEmbeds.checked, boardEmbedSites: boardEmbedSites.value, conference: conference.checked, conferenceServer: conferenceServer.value.trim(),
       } } });
       toast(T('Einstellungen gespeichert'));
       collab();
@@ -768,6 +774,14 @@ async function collab() {
     h('p', { class: 'muted small' }, T('Der Server ruft dafür die eingefügte Adresse auf; die Seite sieht seine IP-Adresse, aber keine Angaben zu Person oder Board. Das geschieht bei jeder einzeln eingefügten Adresse: Links, die nur einmal gelten, sind danach verbraucht. Interne Netze sind immer gesperrt; eigene Netze mit öffentlichen Adressen sperrt BLOCKED_NETWORKS.')),
     h('label', {}, T('Inhalte dieser Hosts dürfen auf Boards eingebettet werden (einer je Zeile, leer = keine)'), embedHosts),
     h('p', { class: 'muted small' }, T('Zum Beispiel video.example.org oder *.example.com für alle Unterdomains. Geladen wird erst nach einem Klick, dann verbindet sich der Browser direkt mit dem Anbieter. Trage nur Hosts ein, denen du vertraust. Offene Boards übernehmen Änderungen nach dem Neuladen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
+  h('fieldset', {}, h('legend', {}, T('Boards in andere Seiten einbetten')),
+    h('label', { class: 'check' }, boardEmbeds, T('Besitzer dürfen Boards zum Ansehen einbetten (ohne Konto)')),
+    h('label', {}, T('Diese Seiten dürfen Boards einbetten (ein Host je Zeile, leer = keine)'), boardEmbedSites),
+    h('p', { class: 'muted small' }, T('Zum Beispiel intranet.example.org oder *.example.com für alle Unterdomains, immer über https. Die Liste bestimmt, wo ein Browser die Einbettung in einem Rahmen zeigt. Wer ihre Adresse kennt, kann sie auch direkt öffnen. Einbettungen ruhen, solange Link-Freigaben abgeschaltet sind oder ein Kennwort verlangt wird. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
+  h('fieldset', {}, h('legend', {}, T('Video- und Audiokonferenz')),
+    h('label', { class: 'check' }, conference, T('Besitzer dürfen zu einem Board eine Konferenz hinterlegen')),
+    h('label', {}, T('Eigener Konferenzserver für neue Räume (leer = nur hinterlegte Adressen)'), conferenceServer),
+    h('p', { class: 'muted small' }, T('Zum Beispiel eine eigene Jitsi-Instanz: Boards erzeugen dort einen Raum mit zufälligem Namen. Die Konferenz öffnet sich immer in einem neuen Tab. vibeboard lädt nichts von dort und übergibt keine Namen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
   section(T('Zusammenarbeit'), form);

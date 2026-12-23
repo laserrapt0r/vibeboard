@@ -87,7 +87,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 | **Cartes** | Tâches avec description, responsable, date d'échéance, statut, priorité, story points, numéro de ticket, étiquettes et couleur |
 | **Blocs de code** | Code source avec coloration syntaxique pour 13 langages, numéros de ligne, thème clair ou sombre, bouton de copie |
 | **Diagramme à partir d'un texte** | Saisir des organigrammes et des diagrammes de séquence, d'états, de classes et entité-association en syntaxe Mermaid, avec aperçu en direct ; il en résulte des formes et des connecteurs normaux et modifiables |
-| **Tableaux** | Sélectionner des cellules et des plages ; copier et coller des cellules, aussi avec les tableurs ; par cellule gras, italique, souligné, barré, alignement, taille de police, couleur du texte et de la cellule ; insérer et supprimer des lignes/colonnes à n'importe quel endroit ; faire glisser les largeurs de colonne et les hauteurs de ligne ; utilisation au clavier comme dans un tableur |
+| **Tableaux** | Sélectionner des cellules et des plages ; copier et coller des cellules, aussi avec les tableurs ; par cellule gras, italique, souligné, barré, alignement, taille de police, couleur du texte et de la cellule ; insérer et supprimer des lignes/colonnes à n'importe quel endroit ; faire glisser les largeurs de colonne et les hauteurs de ligne ; utilisation au clavier comme dans un tableur ; colonnes en nombre, devise, pourcentage, barre de progression, date, sélection ou personne, avec totaux et cellules mises en évidence |
 | **Cartes mentales** | Sélectionner un nœud, puis **Tab** pour un nœud enfant et **Entrée** pour un nœud frère |
 | **Images** | par téléversement, glisser-déposer ou depuis le presse-papiers ; les grandes images sont réduites automatiquement |
 | **Stickers** | Emojis comme éléments librement positionnables |
@@ -204,6 +204,8 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   (par étiquette, couleur, personne, réactions, actions), uniquement dans votre propre vue.
 - **Pièces jointes :** Déposez sur le tableau des fichiers PDF, Word, Excel, PowerPoint, OpenDocument, texte, CSV et JSON ;
   les PDF avec aperçu de la première page et visionneuse (pdf.js), le tout avec analyse antivirus et en téléchargement.
+- **Intégrer des tableaux dans d’autres pages :** Affichez un tableau ou un seul cadre dans votre intranet, en lecture seule et sans compte, avec expiration et révocable à tout moment. Désactivé par défaut ; l’administration indique les sites autorisés.
+- **Conférence du tableau :** Ajoutez l’adresse d’une visioconférence ou créez une salle au nom aléatoire sur votre propre serveur (par exemple Jitsi). Elle s’ouvre dans un nouvel onglet, sans script externe et sans transmettre de nom. Désactivée par défaut.
 - **Aperçus de liens et contenus intégrés :** les adresses web collées deviennent des cartes avec titre, description et image ; les contenus des hôtes autorisés par l'administration, par exemple des vidéos, s'ouvrent directement sur le tableau après un clic. Les deux sont désactivés par défaut.
 - **Connexion aux messageries (webhooks) :** Notifications vers votre propre messagerie (Microsoft Teams, Slack, Matrix ou JSON),
   canaux d'équipe pour les nouveaux tableaux d'équipe et résumés de rétros. Désactivé par défaut, avec protection contre
@@ -518,7 +520,8 @@ Sous `/admin`, réservé aux administrateurs :
 - **Collaboration :** E-mails pour les mentions, accès invité (désactivé par défaut) et sa durée de validité maximale, le niveau invité « Contributions » (désactivé par défaut) et sa limite de notes, qui peut
   créer des équipes, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
-  (désactivés par défaut) et hôtes dont les contenus peuvent être intégrés (aucun par défaut)
+  (désactivés par défaut) et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
+  intégration de tableaux dans d’autres sites (désactivée par défaut) et conférences (désactivées par défaut)
 - **Serveur de messagerie :** Hôte SMTP, port, chiffrement (STARTTLS, SSL/TLS, aucun), connexion, expéditeur,
   vérification du certificat ; e-mail de test également avant l'enregistrement
 - **Design et modèles :** couleurs d’accent et de palette, modèles centraux, packs de formes disponibles et packs de formes personnalisés (importer SVG ou ZIP, renommer, compléter, supprimer)
@@ -662,7 +665,7 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
 
 **Web**
 - Content-Security-Policy stricte : uniquement des scripts propres, pas de scripts en ligne, pas de sources externes, pas
-  d'intégration dans des cadres.
+  d'intégration dans des cadres. Seule exception : la page en lecture seule des tableaux intégrés, et uniquement pour les sites autorisés par l'administration.
 - Autres en-têtes : HSTS (sous HTTPS), `X-Frame-Options: DENY`, `X-Content-Type-Options`,
   `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Referrer-Policy`, `Permissions-Policy`
   (microphone uniquement pour le site lui-même, pour les visites guidées avec le son ; pas de caméra, pas de localisation).
@@ -723,6 +726,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `notifications` | Notifications (mention, réponse, attribution), conservées 90 jours |
 | `board_activity` | Historique d'activité, résumé, 90 jours ou au plus 2000 entrées par tableau |
 | `guest_links` | Liens invités (uniquement sous forme de hash) avec rôle et expiration ; les accès invités sont des comptes avec le rôle `guest` |
+| `board_embeds` | Intégrations d’un tableau ou d’un cadre (uniquement sous forme de hash) avec expiration |
 | `element_owners` | À quel invité appartient une note ; supprimé avec l’accès invité |
 | `anon_deleted` | Notes anonymes supprimées, pour qu’annuler les garde anonymes après un redémarrage |
 | `server_secrets` | Secret généré par le serveur pour vérifier les identifiants d’éléments ; créé au premier démarrage |
@@ -797,6 +801,8 @@ lib/
   slide-notes.js       Sprechernotizen zu Frames
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
+  embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
+  conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
@@ -812,6 +818,7 @@ public/
   legal.html           Impressum, Datenschutzerklärung (öffentlich)  → js/legal.js, js/markdown.js
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
+  embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
                        moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),
