@@ -51,6 +51,10 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   const { readZip } = await import('../public/js/zip.js');
   const near = (a, b, m) => assert.ok(Math.abs(a - b) < 0.02, `${m}: ${a} statt ${b}`);
 
+  // Bilddaten mit Überzähligem am Ende nimmt der Server an: Sie dürfen den Export nicht abbrechen
+  const { dataBytes } = await import('../public/js/pptx-export.js');
+  for (const s of ['iVBORw0KGg==', 'iVBORw0KGg==A', 'iVBORw0KGg', 'iVBO\nRw0KGg==', 'iVBORw0KGgAAA']) assert.strictEqual(dataBytes('data:image/png;base64,' + s)[1], 0x50, s);
+
   // Pfade: Halbkreis, relative Befehle, geschlossene Teilstücke, Unfug ohne Endlosschleife
   const half = subpaths('M0,5 A5,5 0 0 1 10,5')[0].segs;
   assert.strictEqual(half.length, 3);
@@ -71,6 +75,7 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
     { id: 'f', type: 'frame', x: -40, y: -40, w: 900, h: 700, title: evil, fill: '#ffffff' },
     { id: 's', type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: evil, fill: '#fff9b1', fontSize: 'auto', font: 'serif' },
     { id: 't', type: 'text', x: 300, y: 0, w: 300, h: 60, text: 'Fett und kursiv\nzweite Zeile', fontSize: 20, color: '#e03131', runs: [{ s: 0, e: 4, b: true, l: 'https://example.org/?a=1&b="2"' }, { s: 9, e: 15, i: true }], font: 'mono' },
+    { id: 'al', type: 'text', x: 300, y: 60, w: 300, h: 30, text: 'Ausrichtung', fontSize: 14, align: '__proto__', valign: 'constructor' },
     { id: 'l', type: 'text', x: 300, y: 100, w: 300, h: 60, text: 'Böser Link', fontSize: 20, link: 'javascript:alert(1)' },
     { id: 'tb', type: 'table', x: 300, y: 200, w: 300, h: 90, rows: 2, cols: 2, cells: [['A', 'B'], [evil, '=1+1']], header: true, fontSize: 14 },
     { id: 'k1', type: 'connector', from: { x: 0, y: 300 }, to: { x: 200, y: 400 }, routing: 'straight', stroke: '#1a1a1a', strokeWidth: 2, label: evil, arrowEnd: true },
@@ -99,7 +104,7 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   near(Number(value(note, 'Width')), 200 / 96, 'Breite der Notiz');
   const fonts = all(page, 'Cell').filter((c) => c.attrs.N === 'Font').map((c) => c.attrs.V);
   assert.ok(fonts.includes('Georgia') && fonts.includes('Courier New') && fonts.includes('Arial'), 'Schriftarten');
-  for (const c of all(page, 'Cell')) assert.ok(!/NaN|Infinity|undefined|null/.test(c.attrs.V), `Wert von ${c.attrs.N}`);
+  for (const c of all(page, 'Cell')) assert.ok(!/NaN|Infinity|undefined|null|object|function/.test(c.attrs.V), `Wert von ${c.attrs.N}`);
   const pic = shapes.find((s) => s.attrs.Type === 'Foreign');
   assert.ok(pic && all(doc['visio/pages/_rels/page1.xml.rels'], 'Relationship')[0].attrs.Target === '../media/image1.png');
   // Sehr großes Board: Das Blatt bleibt in den Grenzen

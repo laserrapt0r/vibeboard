@@ -175,6 +175,7 @@ export function outlineOf(kind, w, h) {
 
 /* ---------------- Visio-Formen ---------------- */
 
+const pick = (map, key) => (Object.hasOwn(map, key ?? '') ? map[key] : 1); // ohne gültige Angabe mittig
 const POSITION = { left: 0, center: 1, right: 2 }, UPRIGHT = { top: 0, middle: 1, bottom: 2 };
 // Pfeilspitzen aus der Liste von Visio
 const ARROWS = { none: 0, arrow: 4, open: 1, triangle: 14, diamond: 22, diamondFilled: 22, circle: 20, bar: 24, crow: 27 };
@@ -218,9 +219,9 @@ class Page {
     return {
       cells: cells({
         TxtPinX: (box.x + box.w / 2) * s, TxtPinY: (b.h - box.y - box.h / 2) * s, TxtWidth: Math.max(0.01, box.w * s), TxtHeight: Math.max(0.01, box.h * s), TxtLocPinX: Math.max(0.01, box.w * s) / 2, TxtLocPinY: Math.max(0.01, box.h * s) / 2, TxtAngle: 0,
-        LeftMargin: 0, RightMargin: 0, TopMargin: 0, BottomMargin: 0, VerticalAlign: UPRIGHT[t.valign] ?? 1,
+        LeftMargin: 0, RightMargin: 0, TopMargin: 0, BottomMargin: 0, VerticalAlign: pick(UPRIGHT, t.valign),
       }),
-      sections: `<Section N="Character">${looks.map((l, i) => `<Row IX="${i}">${l}</Row>`).join('')}</Section><Section N="Paragraph"><Row IX="0">${cells({ HorzAlign: POSITION[t.align] ?? 1, SpLine: -1.2 })}</Row></Section>`,
+      sections: `<Section N="Character">${looks.map((l, i) => `<Row IX="${i}">${l}</Row>`).join('')}</Section><Section N="Paragraph"><Row IX="0">${cells({ HorzAlign: pick(POSITION, t.align), SpLine: -1.2 })}</Row></Section>`,
       body: `<Text><pp IX="0"/>${rows.join('')}</Text>`,
     };
   }

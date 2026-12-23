@@ -29,8 +29,10 @@ export const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.slice(1).toUpperC
 const clr = (c, alpha = 1) => `<a:solidFill><a:srgbClr val="${hex(c)}"${alpha < 1 ? `><a:alpha val="${Math.round(alpha * 1e5)}"/></a:srgbClr>` : '/>'}</a:solidFill>`;
 const fillXml = (c, alpha) => (hex(c) ? clr(c, alpha) : '<a:noFill/>');
 
+// So nachsichtig wie der Server: Überzähliges hinter dem Ende der Daten darf nicht den ganzen Export abbrechen
 export function dataBytes(url) {
-  const bin = atob(url.slice(url.indexOf(',') + 1));
+  const raw = url.slice(url.indexOf(',') + 1).replace(/\s+/g, ''), end = raw.indexOf('='), data = end < 0 ? raw : raw.slice(0, end);
+  const bin = atob(data.length % 4 === 1 ? data.slice(0, -1) : data);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;

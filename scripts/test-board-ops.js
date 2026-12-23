@@ -282,6 +282,24 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     for (let u = 0; u < 100; u++) vote(100 + u, Array.from({ length: 5 }, (_, i) => `w${u}-${i}`));
     assert.ok(close().words.length === 60 && b.session.poll.results.different === 500, 'Ergebnis bleibt begrenzt');
 
+    // Halbe Zeichen lehnt die Datenbank ab, unsichtbare täuschen verschiedene Begriffe vor
+    start({ kind: 'words', perPerson: 5 });
+    vote(2, ['\ud800abc', 'a\u200bb', 'ab', '\u200b', '\u200d', '👩\u200d💻', 'y'.repeat(29) + '😀']);
+    assert.deepStrictEqual(b.session.poll.votes[2], ['abc', 'ab', '👩\u200d💻', 'y'.repeat(29) + '😀']);
+    assert.ok(b.session.poll.votes[2].every((w) => w.isWellFormed()));
+    // Dieselbe Stimme noch einmal: weder speichern noch verteilen
+    const sent = viewer.res.got.length;
+    b.metaDirty = false;
+    vote(2, [...b.session.poll.votes[2]]);
+    vote(3, null);
+    assert.ok(!b.metaDirty && viewer.res.got.length === sent, 'unveränderte Stimme');
+    // Objekte mit eigenem toString lösen keinen Fehler aus
+    start({ kind: 'custom', question: { toString: 1 }, options: [{ toString: 1 }, 'A', 'B'] });
+    assert.deepStrictEqual([b.session.poll.question, b.session.poll.options], ['', ['A', 'B']]);
+    start({ kind: 'health', items: ['T'] });
+    vote(2, { i0: { toString: 1 } }, { i0: 2 });
+    assert.deepStrictEqual(b.session.poll.votes[2], { i0: '2' });
+
     // Skala, Rangfolge, Matrix
     start({ kind: 'scale', min: 0, max: 1e9, low: 'l'.repeat(999), high: { a: 1 } });
     assert.deepStrictEqual([b.session.poll.min, b.session.poll.max, b.session.poll.low.length, b.session.poll.high], [0, 5, 40, '']);
@@ -319,6 +337,13 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     vote(77, ['spät']);
     assert.ok(!(77 in b.session.poll.votes) && start({ kind: 'words' }).blocked === 'archived');
     db.query = async () => ({ rows: [], rowCount: 0 });
+  }
+
+  /* ---- Ausrichtung ---- */
+  {
+    const { sanitizeElement } = require('../lib/sanitize');
+    const el = (o) => sanitizeElement({ id: 'x', type: 'shape', shape: 'rect', x: 0, y: 0, w: 1, h: 1, ...o });
+    assert.ok(!('align' in el({ align: '__proto__' })) && !('valign' in el({ valign: 'constructor' })) && el({ align: 'right' }).align === 'right' && el({ valign: 'bottom' }).valign === 'bottom');
   }
 
   /* ---- Schriftart ---- */
