@@ -1,6 +1,6 @@
 // Export: SVG, PNG, JSON, PDF (Datei und Druck), Vorschaubilder
 import { T } from './i18n.js';
-import { renderSvgDocument } from './render.js';
+import { renderSvgDocument, headingLevel, elBounds } from './render.js';
 import { esc } from './util.js';
 import { iconsFor } from './icons.js';
 
@@ -84,7 +84,7 @@ function pdfText(s) {
 
 /**
  * Minimale PDF-Datei: Je Seite ein JPEG, das die Seite ganz ausfüllt, dazu Lesezeichen und Dokumenttitel.
- * pages: [{ jpeg: Uint8Array, px: { w, h }, pt: { w, h }, title }]
+ * pages: [{ jpeg: Uint8Array, px: { w, h }, pt: { w, h }, title, headings?: [{ title, level, y }] }], y in Punkten von oben. Überschriften stehen als Lesezeichen unter ihrer Seite.
  */
 export function buildPdf(pages, title) {
   const parts = [];
@@ -104,6 +104,20 @@ export function buildPdf(pages, title) {
   // Feste Nummern: 1 Katalog, 2 Seitenbaum, 3 Angaben, 4 Lesezeichen, dann je Seite Seite, Inhalt, Bild und Lesezeichen
   const FIRST = 5, PER_PAGE = 4;
   const at = (i, k) => FIRST + i * PER_PAGE + k;
+  // Überschriften bekommen Nummern hinter allen Seiten. parent -1: hängt an der Seite.
+  let next = FIRST + pages.length * PER_PAGE;
+  const marks = pages.map((p) => {
+    const list = [], path = [];
+    for (const it of p.headings || []) {
+      while (path.length && list[path.at(-1)].level >= it.level) path.pop();
+      list.push({ ...it, n: next++, parent: path.length ? path.at(-1) : -1 });
+      path.push(list.length - 1);
+    }
+    return list;
+  });
+  const under = (list, parent) => list.filter((m) => m.parent === parent);
+  // Untergeordnete Lesezeichen beginnen zugeklappt, daher die negative Anzahl
+  const family = (kids) => (kids.length ? `/First ${kids[0].n} 0 R /Last ${kids.at(-1).n} 0 R /Count -${kids.length} ` : '');
   push(ascii('%PDF-1.4\n'));
   push(Uint8Array.of(0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a)); // Kennzeichen für Binärdaten
   object(1, `<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /PageMode /UseOutlines >>`);
@@ -116,14 +130,27 @@ export function buildPdf(pages, title) {
     object(at(i, 1), `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
     object(at(i, 2), `<< /Type /XObject /Subtype /Image /Width ${p.px.w} /Height ${p.px.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n`, p.jpeg, '\nendstream');
     const links = `${i ? `/Prev ${at(i - 1, 3)} 0 R ` : ''}${i < pages.length - 1 ? `/Next ${at(i + 1, 3)} 0 R ` : ''}`;
-    object(at(i, 3), `<< /Title ${pdfText(p.title)} /Parent 4 0 R ${links}/Dest [${at(i, 0)} 0 R /Fit] >>`);
+    object(at(i, 3), `<< /Title ${pdfText(p.title)} /Parent 4 0 R ${links}${family(under(marks[i], -1))}/Dest [${at(i, 0)} 0 R /Fit] >>`);
   });
-  const size = FIRST + pages.length * PER_PAGE;
+  marks.forEach((list, i) => list.forEach((m, k) => {
+    const row = under(list, m.parent), at0 = row.indexOf(m);
+    const links = `${at0 ? `/Prev ${row[at0 - 1].n} 0 R ` : ''}${at0 < row.length - 1 ? `/Next ${row[at0 + 1].n} 0 R ` : ''}`;
+    object(m.n, `<< /Title ${pdfText(m.title)} /Parent ${m.parent < 0 ? at(i, 3) : list[m.parent].n} 0 R ${links}${family(under(list, k))}/Dest [${at(i, 0)} 0 R /XYZ null ${num(m.y)} null] >>`);
+  }));
+  const size = next;
   const start = pos;
   let xref = `xref\n0 ${size}\n0000000000 65535 f \n`;
   for (let n = 1; n < size; n++) xref += `${String(offsets[n]).padStart(10, '0')} 00000 n \n`;
   push(ascii(`${xref}trailer\n<< /Size ${size} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${start}\n%%EOF\n`));
   return new Blob(parts, { type: 'application/pdf' });
+}
+
+// Überschriften (Textart) auf dieser Seite, von oben nach unten. y zählt im PDF von unten.
+function pageHeadings(elements, view, fit) {
+  return elements.filter((e) => headingLevel(e) && !e.hidden && String(e.text || '').trim()).map((e) => ({ e, b: elBounds(e) }))
+    .filter(({ b }) => b.x + b.w / 2 >= view.x && b.x + b.w / 2 <= view.x + view.w && b.y + b.h / 2 >= view.y && b.y + b.h / 2 <= view.y + view.h)
+    .sort((p, q) => p.b.y - q.b.y || p.b.x - q.b.x).slice(0, 200)
+    .map(({ e, b }) => ({ title: String(e.text).replace(/\s+/g, ' ').trim().slice(0, 200), level: headingLevel(e), y: Math.max(0, Math.min(view.h, view.y + view.h - b.y)) * fit }));
 }
 
 /**
@@ -146,7 +173,7 @@ export async function pdfFile(list, title, onPage = () => {}) {
     if (total > PDF_MAX_BYTES) throw new Error(T('Die PDF-Datei würde zu groß. Exportiere weniger Frames oder drucke das Board als PDF.'));
     // 96 Punkte je Zoll wie auf dem Board, zu große Frames werden auf das Höchstmaß des Formats verkleinert
     const fit = Math.min(0.75, PDF_MAX_PT / viewBox.w, PDF_MAX_PT / viewBox.h);
-    pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), px, pt: { w: viewBox.w * fit, h: viewBox.h * fit }, title: name });
+    pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), px, pt: { w: viewBox.w * fit, h: viewBox.h * fit }, title: name, headings: pageHeadings(elements, viewBox, fit) });
   }
   return buildPdf(pages, title);
 }

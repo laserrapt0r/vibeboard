@@ -1,10 +1,13 @@
-// Administration: eigene Formenpakete anlegen, aus SVG-Dateien oder ZIP-Archiven füllen, umbenennen und löschen
+// Eigene Formenpakete: aus SVG-Dateien oder ZIP-Archiven füllen, umbenennen und löschen. Für die Administration (Pakete für alle) und über
+// own-shapes.js für Personen und Teams.
 import { T } from './i18n.js';
 import { h, api, toast, modal, confirmDialog } from './util.js';
 import { readZip } from './zip.js';
 import { planImport } from './shape-import.js';
 
 const BATCH = 50;
+// Pakete der Administration. bytes: Umfang der Zeichnungen je Aufruf
+const ADMIN = { url: '/api/admin/shape-packs', bytes: 20e6 };
 const MAX_FILE = 512 * 1024; // Gleiche Grenze in lib/svg-clean.js
 
 // Gründe des Servers (lib/svg-clean.js, lib/routes/shape-packs.js) in der Sprache der Oberfläche
@@ -37,24 +40,34 @@ async function collect(files) {
   return { plan: planImport([...byName.keys()], ''), read: (p) => byName.get(p).text(), sizes: new Map([...byName].map(([k, f]) => [k, f.size])) };
 }
 
-async function upload(packId, data, progress) {
+async function upload(target, packId, data, progress) {
   const { items } = data.plan;
   let added = 0;
   const rejected = [];
+  let icons = [], size = 0;
+  const send = async () => {
+    if (!icons.length) return;
+    const res = await api(`${target.url}/${packId}/icons`, { method: 'POST', body: { icons } });
+    added += res.added.length;
+    rejected.push(...res.rejected);
+    icons = [];
+    size = 0;
+  };
   for (let i = 0; i < items.length; i += BATCH) {
     const part = items.slice(i, i + BATCH);
-    const icons = [];
     for (const it of part) {
       const svg = await data.read(it.path).catch(() => null);
       if (svg == null) rejected.push({ name: it.name, reason: T('Die Datei konnte nicht gelesen werden.') });
       else if (svg.length > MAX_FILE) rejected.push({ name: it.name, reason: 'zu groß' });
-      else icons.push({ name: it.name, group: it.group, svg });
+      else {
+        // In der Übertragung zählen Bytes, nicht Zeichen, und Anführungszeichen doppelt
+        const bytes = new Blob([JSON.stringify(svg)]).size + 300;
+        if (size + bytes > target.bytes) await send();
+        icons.push({ name: it.name, group: it.group, svg });
+        size += bytes;
+      }
     }
-    if (icons.length) {
-      const res = await api(`/api/admin/shape-packs/${packId}/icons`, { method: 'POST', body: { icons } });
-      added += res.added.length;
-      rejected.push(...res.rejected);
-    }
+    await send();
     progress(Math.min(items.length, i + BATCH), items.length);
   }
   return { added, rejected };
@@ -70,7 +83,8 @@ function resultDialog(added, rejected) {
 }
 
 // Import: erkennen, Namen und Herkunft bestätigen, hochladen. pack: vorhandenes Paket oder null für ein neues.
-async function importFiles(files, pack, done) {
+// target: { url, bytes, owner?: { el: Auswahl, wem das Paket gehört, value(): Angabe dazu } }
+export async function importFiles(files, pack, done, target = ADMIN) {
   let data;
   try {
     data = await collect(files);
@@ -92,9 +106,9 @@ async function importFiles(files, pack, done) {
     go.disabled = true;
     try {
       let id = pack?.id;
-      if (!id) id = (await api('/api/admin/shape-packs', { method: 'POST', body: { name: name.value, source: source.value } })).id;
-      else if (name.value !== pack.name || source.value !== pack.source) await api('/api/admin/shape-packs/' + id, { method: 'PATCH', body: { name: name.value, source: source.value } });
-      const res = await upload(id, data, (n, total) => (status.textContent = T`${n} von ${total} Dateien verarbeitet …`));
+      if (!id) id = (await api(target.url, { method: 'POST', body: { name: name.value, source: source.value, ...target.owner?.value() } })).id;
+      else if (name.value !== pack.name || source.value !== pack.source) await api(`${target.url}/${id}`, { method: 'PATCH', body: { name: name.value, source: source.value } });
+      const res = await upload(target, id, data, (n, total) => (status.textContent = T`${n} von ${total} Dateien verarbeitet …`));
       m.close();
       resultDialog(res.added, res.rejected);
       done();
@@ -106,6 +120,7 @@ async function importFiles(files, pack, done) {
   h('p', {}, summary, ' ', vendor ? T`Aufbau erkannt: ${vendor}.` : '', ' ', plan.skipped ? T`${plan.skipped} andere Dateien werden übersprungen.` : ''),
   groups.size > 1 ? h('p', { class: 'muted small' }, [...groups].slice(0, 16).map(([g, n]) => `${g || T('Ohne Gruppe')} (${n})`).join(' · ') + (groups.size > 16 ? ' …' : '')) : null,
   h('label', {}, T('Name des Pakets'), name),
+  pack ? null : target.owner?.el,
   h('label', {}, T('Herkunft und Lizenz'), source, h('span', { class: 'field-hint' }, T('Erscheint in der Formenverwaltung bei allen, die das Paket nutzen.'))),
   status,
   h('div', { class: 'form-actions' }, go));
@@ -114,7 +129,7 @@ async function importFiles(files, pack, done) {
   return undefined;
 }
 
-function pickFiles(onPick) {
+export function pickFiles(onPick) {
   const input = h('input', { type: 'file', accept: '.zip,.svg,image/svg+xml,application/zip', multiple: true, hidden: true, onchange: () => {
     if (input.files.length) onPick(input.files);
     input.remove();
@@ -123,14 +138,14 @@ function pickFiles(onPick) {
   input.click();
 }
 
-function editPack(p, done) {
+export function editPack(p, done, target = ADMIN) {
   const name = h('input', { type: 'text', maxlength: 80, required: true, value: p.name });
   const source = h('input', { type: 'text', maxlength: 300, value: p.source });
   const err = h('p', { class: 'form-error', hidden: true });
   const m = modal(T('Formenpaket bearbeiten'), h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     try {
-      await api('/api/admin/shape-packs/' + p.id, { method: 'PATCH', body: { name: name.value, source: source.value } });
+      await api(`${target.url}/${p.id}`, { method: 'PATCH', body: { name: name.value, source: source.value } });
       m.close();
       done();
     } catch (ex) {

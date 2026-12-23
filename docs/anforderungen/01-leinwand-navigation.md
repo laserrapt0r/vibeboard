@@ -70,6 +70,7 @@
   - Unter Linux belegen Browser Alt+Ziffer mit dem Tabwechsel; ohne gemerkte Ansicht auf dieser Ziffer bleibt es dabei.
   - Gemerkte Ansichten liegen nur im eigenen Browser und werden nicht geteilt.
   - Überschriften und gemerkte Ansichten sind auch über die Befehlspalette erreichbar.
+  - Geändert in 4.42.0: Überschriften mit gewählter Textart (REQ-ELEM-042) erscheinen nach Ebene eingerückt, unabhängig von ihrer Schriftgröße.
 
 ### REQ-CANVAS-009 Startansicht des Boards
 - **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt

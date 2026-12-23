@@ -46,6 +46,7 @@ require('./lib/routes/collab').register(router);
 require('./lib/routes/files').register(router);
 require('./lib/routes/admin').register(router);
 require('./lib/routes/shape-packs').register(router);
+require('./lib/routes/own-shapes').register(router);
 require('./lib/routes/legal').register(router);
 
 // Netzwerkadressen für den Teilen-Dialog – nur für die Administration: Sie beschreiben das interne Netz des Servers

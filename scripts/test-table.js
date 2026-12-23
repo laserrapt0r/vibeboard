@@ -164,5 +164,26 @@ for (let seed = 1; seed <= RUNS; seed++) {
   for (const w of want) eq(t.cells[w.rect[0]][w.rect[1]], w.text, `Lauf ${seed}: Inhalt`);
   check(t.cells.length === t.rows && t.styles.length === t.rows && t.cells.every((r) => r.length === t.cols), `Lauf ${seed}: Form der Tabelle`);
 }
+/* ---------------- Rahmen ---------------- */
+
+{
+  let t = table(3, 3);
+  check(!Ops.hasBorders(t), 'ohne eigene Rahmen');
+  t = Ops.applyPatch(t, { styles: [[1, 1, { bc: '#e03131', bd: 'dashed' }]] });
+  check(Ops.hasBorders(t), 'eigener Rahmen');
+  // Alle vier Kanten der Zelle, sonst keine
+  for (const [across, i, j, own] of [[true, 1, 1, true], [true, 2, 1, true], [false, 1, 1, true], [false, 2, 1, true], [true, 1, 0, false], [true, 0, 1, false], [false, 3, 1, false]]) {
+    const e = Ops.edge(t, across, i, j);
+    eq([e.own, e.color, e.style, e.outer], [own, own ? '#e03131' : null, own ? 'dashed' : 'solid', i === 0 || i === 3], `Kante ${across}/${i}/${j}`);
+  }
+  // Zwei eigene Rahmen an einer Kante: Es gilt der rechte bzw. untere
+  t = Ops.applyPatch(t, { styles: [[1, 2, { bd: 'none' }]] });
+  eq(Ops.edge(t, false, 2, 1).style, 'none', 'rechte Zelle gewinnt');
+  // Durch verbundene Zellen läuft keine Linie, ihr Rahmen gilt ringsum
+  t = merge(Ops.applyPatch(table(3, 3), { styles: [[0, 0, { bc: '#1971c2' }]] }), [0, 0, 1, 1]);
+  eq([Ops.edge(t, true, 1, 0), Ops.edge(t, false, 1, 1)], [null, null], 'keine Linie im Bereich');
+  eq([Ops.edge(t, true, 2, 1).color, Ops.edge(t, false, 2, 1).color, Ops.edge(t, true, 2, 2).color], ['#1971c2', '#1971c2', null], 'Rahmen um den Bereich');
+}
+
 console.log(failed ? `${failed} Abweichungen` : `Verbundene Zellen: Einzelfälle und ${RUNS} zufällige Folgen bestanden`);
 process.exit(failed ? 1 : 0);

@@ -80,3 +80,14 @@
   - Eine Datei, die noch auf keinem Element liegt und vor weniger als zehn Minuten hochgeladen wurde, kann nur löschen, wer sie hochgeladen hat.
   - Steckt die Datei in einem privaten Beitrag einer anderen Person, erfährt der Besitzer diesen Grund und kann sie nach dem Aufdecken löschen.
   - Ein Element verweist nur auf Dateien dieses Boards, die die Person sehen darf. Das prüft der Server beim Anlegen und bei jeder Änderung. Ein vorhandenes Element wird weder zur Datei noch von einer Datei zu etwas anderem. Während des Löschens nimmt er keine neuen Verweise auf die Datei an.
+
+### REQ-UPL-009 Bilder im Web suchen
+- **Seit:** 4.42.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Bearbeitende suchen Bilder und legen sie als Kopie auf das Board.
+- **Akzeptanzkriterien:**
+  - Es gibt den Eintrag nur, wenn die Administration ihn freigibt ([REQ-ADMIN-025](10-administration.md)), nur für Bearbeitende mit Konto und nicht im Inkognito-Modus.
+  - Alle Anfragen stellt der Server, auch die für Vorschaubilder. Der Anbieter erhält Suchwort und Sprache, keine Angaben zu Person oder Board. Der Server fragt nur Adressen des Anbieters über https ab, auch nach Weiterleitungen, mit demselben Schutz wie beim Einfügen über Webadressen ([REQ-SEC-020](11-sicherheit.md)).
+  - Abrufen lassen sich nur Bilder aus einer Suche der letzten 24 Stunden. So lange merkt sich der Server Suchwörter und Treffer im Arbeitsspeicher, wie es der Anbieter verlangt, ohne Bezug zur Person.
+  - Der Dialog nennt Herkunft und Urheber. Das gewählte Bild wird am Inhalt erkannt, auf Schadsoftware geprüft und als gewöhnliches Bild gespeichert; Urheber und Nummer stehen in seinem Namen, die Schlagwörter in seiner Beschreibung.
+  - Je Person höchstens 30 Suchen und 30 Bilder in zehn Minuten, für den ganzen Server zusammen 60 je Minute.
+  - Bewegte Bilder (GIF) gehören nicht dazu.

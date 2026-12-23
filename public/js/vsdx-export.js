@@ -1,7 +1,7 @@
 // Export als Visio-Zeichnung (.vsdx): das ganze Board auf einem Blatt. Notizen, Formen, Texte, Frames, Tabellen und Linien bleiben
 // bearbeitbar, alles andere (Karten, Symbole, Diagramme, Code, Zeichnungen) kommt wie beim PowerPoint-Export als Bild.
 // Maße in Zoll, der Ursprung liegt unten links. Verbindungen werden Linien mit fester Lage, sie kleben nicht an den Formen.
-import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, cellStyle, rectOf, exportInk, groundFor, alphaOf, shownFill, rotOf, safeLink, headType, imageFrame } from './render.js';
+import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, tableLines, cellStyle, rectOf, exportInk, groundFor, alphaOf, shownFill, rotOf, safeLink, headType, imageFrame } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { CATALOG_VERTICAL } from './shape-catalog.js';
 import { contrastText, titleInkOn, unionRect, fontOf, officeFont, fontPx, measure } from './util.js';
@@ -275,16 +275,23 @@ class Page {
 function addTable(page, el) {
   const { xs, ys, rows, cols } = tableLayout(el);
   const shown = shownCells(el, { formatted: true });
+  // Eigene Zellrahmen: Benachbarte Formen lägen mit ihren Kanten übereinander, darum kommen die Linien als eigene Formen
+  const custom = globalThis.TableOps.hasBorders(el);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const [r0, c0, r1, c1] = rectOf(el, r, c);
       if (r0 !== r || c0 !== c) continue;
       const st = cellStyle(el, r, c), b = { x: xs[c], y: ys[r], w: xs[c1 + 1] - xs[c], h: ys[r1 + 1] - ys[r] };
       page.shape('Zelle', b, {
-        fill: st.bg || el.fill || '#ffffff', stroke: el.stroke || '#d0d0d0', width: 1,
+        fill: st.bg || el.fill || '#ffffff', stroke: el.stroke || '#d0d0d0', width: custom ? 0 : 1,
         text: { text: shown[r]?.[c] || '', size: st.size, ink: st.color, bold: st.bold, italic: st.italic, underline: st.underline, strike: st.strike, align: st.align, valign: st.valign, box: { x: 8, y: 6, w: Math.max(1, b.w - 16), h: Math.max(1, b.h - 12) } },
       });
     }
+  }
+  if (!custom) return;
+  for (const l of tableLines(el)) {
+    const p1 = { x: l.x1, y: l.y1 }, p2 = { x: l.x2, y: l.y2 };
+    page.line('Rahmen', { d: `M${l.x1},${l.y1} L${l.x2},${l.y2}`, p1, p2 }, { strokeWidth: l.own ? 1.5 : 1, dash: l.dash, arrowStart: 'none', arrowEnd: 'none' }, l.color);
   }
 }
 

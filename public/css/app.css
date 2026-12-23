@@ -47,6 +47,26 @@ body.dark {
 .element-list h3 + ul { padding-left: 12px; border-left: 2px solid var(--border); }
 .element-list li { display: flex; align-items: center; gap: 4px; }
 .element-list li .btn.block { flex: 1; min-width: 0; }
+.connection-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.connection-list li { display: flex; align-items: center; gap: 4px; }
+.connection-list .btn { text-align: left; }
+.connection-list .btn.block, .connection-list .btn-like { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.connection-list .btn-like { padding: 6px 12px; color: var(--muted); }
+.image-search-form input { flex: 1; min-width: 0; }
+.image-hits { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.image-hit { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); text-align: left; overflow: hidden; }
+.image-hit:hover { border-color: var(--accent); }
+.image-hit img { width: 100%; height: 110px; object-fit: cover; border-radius: 5px; background: var(--panel-2); }
+.image-hit .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-presets { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); max-width: 320px; }
+.tool-presets .pop-title { margin: 0; }
+.tool-presets > :empty { display: none; }
+.preset-size { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; font-size: 13px; }
+.preset-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }
+.preset-row { display: flex; align-items: center; gap: 4px; }
+.preset-row .btn { display: flex; align-items: center; gap: 8px; max-width: 240px; }
+.preset-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell-borders .border-kinds { flex-wrap: wrap; margin-bottom: 10px; max-width: 320px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
@@ -497,6 +517,13 @@ body.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
 .shape-hits { margin-top: 6px; }
 .shape-status { padding: 4px 10px; }
 .shape-recent { padding-top: 4px; }
+#own-shapes-upload[hidden] { display: none; }
+.own-manage { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+.own-pack-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; overflow-wrap: anywhere; }
+.own-pack-row .row { flex-wrap: wrap; }
+.own-shape-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.own-shape-list li { display: flex; align-items: center; gap: 10px; }
+.own-shape-list li > span:first-child { flex: 0 0 30px; height: 30px; }
 .shape-recent .pop-title { margin-bottom: 4px; }
 .shape-foot { border-top: 1px solid var(--border); padding: 8px 16px; margin: 0; }
 .shape-manage { padding: 4px 4px 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -1588,6 +1615,11 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 .outline-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 0; }
 .outline-item { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; }
 .outline-item:hover { background: var(--panel-2); }
+.outline-item[data-level='1'] { font-weight: 600; }
+.outline-item[data-level='2'] { padding-left: 20px; }
+.outline-item[data-level='3'] { padding-left: 32px; }
+.outline-item[data-level='4'] { padding-left: 44px; }
+.outline-item[data-level='5'] { padding-left: 56px; }
 
 /* Lange Menütexte brechen um, statt abgeschnitten zu werden */
 .menu-item .mi-label { white-space: normal; }

@@ -112,3 +112,10 @@
   - Höchstens 50.000 Elemente und 300 MB, wie beim Duplizieren von Ordnern ([REQ-BOARD-029](08-boards-teilen.md)). Ein größeres Board wird abgelehnt, ohne eine Kopie zu zählen.
   - Höchstens 20 Kopien je Stunde und Person. Ungültige, abgelaufene, aufgebrauchte und widerrufene Links erhalten dieselbe Antwort.
   - Erstellen, Widerrufen und Kopieren stehen im Sicherheitsprotokoll. Wer eine Kopie anlegt, erfährt die Person, die den Link erstellt hat, nicht; sie sieht nur die Anzahl.
+
+### REQ-TPL-014 Layout-Bausteine
+- **Seit:** 4.42.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Fertige kleine Anordnungen beschleunigen den Aufbau eines Boards.
+- **Akzeptanzkriterien:**
+  - „Layout-Baustein einfügen …“ im Boardmenü und im Kontextmenü zeigt neun Bausteine mit Vorschau, etwa drei Schritte, Zeitstrahl, Gegenüberstellung, Kennzahlen und Organigramm.
+  - Ein Baustein kommt auf freie Fläche, ist gruppiert und ausgewählt und besteht aus gewöhnlichen, frei änderbaren Elementen. Einfügen ist ein Schritt für Rückgängig.

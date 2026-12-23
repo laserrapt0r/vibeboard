@@ -396,6 +396,48 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   assert.deepStrictEqual(Object.keys(E.toApi({ ...made, id: 'l1', src: 'data:image/png;base64,AAAA' })).filter((k) => ['url', 'siteName', 'src', 'name'].includes(k)).sort(), ['siteName', 'url'], 'Bilddaten nur beim Einzelabruf');
   for (const o of [{}, { url: 'javascript:x' }, { url: 'https://a.de/', src: 'data:image/svg+xml;base64,AAAA' }, { url: 'https://a.de/', embed: 1 }]) assert.throws(() => E.forCreate({ type: 'link', x: 0, y: 0, ...o }), (e) => e.status === 400);
 
+  /* ---------------- Bildsuche ---------------- */
+  {
+    const linkPreview = require('../lib/link-preview'), search = require('../lib/image-search');
+    const real = { load: linkPreview.load, get: settings.get };
+    let images = { search: false, pixabayKey: 'schluessel-123' }, asked = [], answer = null;
+    settings.get = async () => ({ images });
+    linkPreview.load = async (url, opts, net) => {
+      asked.push({ url, net });
+      if (url.startsWith('https://pixabay.com/api/')) return { body: Buffer.from(answer) };
+      return { body: url.includes('kaputt') ? Buffer.from('<svg></svg>') : PNG };
+    };
+    await assert.rejects(search.search('Katze', 'de'), (e) => e.status === 403, 'von Haus aus aus');
+    images = { search: true, pixabayKey: '' };
+    await assert.rejects(search.search('Katze', 'de'), (e) => e.status === 403, 'ohne Schlüssel aus');
+    images = { search: true, pixabayKey: 'schluessel-123' };
+    const hit = (id, o = {}) => ({ id, previewURL: `https://cdn.pixabay.com/${id}_150.jpg`, largeImageURL: `https://pixabay.com/get/${id}.jpg`, imageWidth: 100, imageHeight: 50, tags: 'katze, tier', user: 'ab\u0007c', ...o });
+    answer = JSON.stringify({ hits: [hit(1), hit(2, { previewURL: 'https://pixabay.com.boese.test/x.jpg' }), hit(3, { largeImageURL: 'http://pixabay.com/x.jpg' }), hit('../4'), null, hit(5, { largeImageURL: 'https://pixabay.com/kaputt.jpg' })] });
+    const found = await search.search('  Katze ', 'xx');
+    assert.deepStrictEqual(found, [{ id: '1', w: 100, h: 50, tags: 'katze, tier', user: 'ab c' }, { id: '5', w: 100, h: 50, tags: 'katze, tier', user: 'ab c' }], 'nur Adressen des Anbieters, keine Adresse geht hinaus');
+    const q = new URL(asked[0].url).searchParams;
+    assert.deepStrictEqual([q.get('q'), q.get('lang'), q.get('safesearch'), [...q.keys()].sort().join()], ['katze', 'en', 'true', 'key,lang,per_page,q,safesearch']);
+    await search.search('KATZE', 'en');
+    assert.strictEqual(asked.length, 1, 'dieselbe Suche fragt 24 Stunden lang nicht noch einmal');
+    // Auch Weiterleitungen führen nirgends anders hin
+    for (const host of ['a.example', 'pixabay.com.boese.test', 'boesepixabay.com', '127.0.0.1']) await assert.rejects(asked[0].net.resolve(host), undefined, host);
+    assert.deepStrictEqual([...asked[0].net.ports], ['', '443']);
+    assert.strictEqual((await search.thumb('1')).type, 'png');
+    await search.thumb('1');
+    assert.strictEqual(asked.length, 2, 'Vorschaubild nur einmal geladen');
+    const pic = await search.picture('1');
+    assert.ok(pic.type === 'png' && pic.name === 'Pixabay 1 (ab c)' && pic.body.equals(PNG));
+    await assert.rejects(search.picture('5'), (e) => e.status === 502, 'SVG ist kein Bild');
+    for (const id of ['2', '999', '__proto__', undefined]) await assert.rejects(search.picture(id), (e) => e.status === 410, String(id));
+    for (const bad of ['kein json', '{}', '{"hits":7}']) {
+      answer = bad;
+      await assert.rejects(search.search(`x${bad}`, 'de'), (e) => e.status === 502 && !/schluessel/.test(e.message));
+    }
+    await assert.rejects(search.search('   ', 'de'), (e) => e.status === 400);
+    Object.assign(linkPreview, { load: real.load });
+    settings.get = real.get;
+  }
+
   console.log('Linkvorschau und Einbettung: bestanden');
   process.exit(0);
 })().catch((e) => {

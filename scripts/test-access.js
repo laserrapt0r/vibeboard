@@ -308,7 +308,7 @@ function fill(r, ids) {
     if (k === 'tid') return p.includes('trackers') ? ids.tracker : p.includes('templates') ? ids.template : ids.team;
     if (k === 'fid') return p.startsWith('/api/folders') ? ids.folder : ids.fid;
     if (k === 'rid') return p.includes('recordings') ? ids.recording : ids.rid;
-    return { iid: ids.image, mid: ids.chat, vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
+    return { iid: ids.image, mid: ids.chat, vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, opid: ids.ownPack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
   };
   const url = p.replace(/:(\w+)/g, (m, k) => encodeURIComponent(value(k)));
   return /\/(events|poll)$/.test(p) ? `${url}?client=sweep${Math.random().toString(36).slice(2, 14)}` : url;
@@ -2283,6 +2283,85 @@ async function attachments(people) {
   void id;
 }
 
+const SHAPE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
+
+// Eigene Formen: Persönliches sieht nur die Person, auch nicht die Administration. Im Team ändern nur Verwaltende, Fremde erfahren nichts.
+async function ownShapes(people) {
+  const { admin, owner, editor, viewer, stranger, guest } = people;
+  const all = [admin, editor, viewer, stranger];
+  const make = async (p, body) => (await p.json('POST', '/api/own-shapes', body)).id;
+  const mine = await make(owner, { name: 'Nur für mich', source: 'Zeile 1\nZeile 2' });
+  const up = (p, id, icons = [{ name: 'Kreis', svg: SHAPE_SVG }]) => p.call('POST', `/api/own-shapes/${id}/icons`, { icons });
+  check((await up(owner, mine)).status === 200, 'Eigene Formen: eigenes Paket nimmt nichts an');
+  const calls = (p, id) => [p.call('GET', `/api/own-shapes/${id}`), p.call('PATCH', `/api/own-shapes/${id}`, { name: 'x' }), up(p, id), p.call('DELETE', `/api/own-shapes/${id}/icons/0`), p.call('DELETE', `/api/own-shapes/${id}`)];
+  const none = await stranger.call('GET', '/api/own-shapes/0123456789ab');
+  for (const p of all) {
+    const got = await Promise.all(calls(p, mine));
+    check(got.every((r) => r.status === 404 && r.text === none.text), `Eigene Formen: ${p.name} erreicht ein fremdes Paket ${got.map((r) => r.status)}`);
+    check(!(await p.call('GET', '/api/own-shapes')).text.includes('Nur für mich'), `Eigene Formen: ${p.name} sieht ein fremdes Paket in der Liste`);
+  }
+  check((await guest.call('GET', '/api/own-shapes')).status === 403 && (await guest.call('POST', '/api/own-shapes', { name: 'x' })).status === 403, 'Eigene Formen: Gast kommt durch');
+
+  const team = await owner.json('POST', '/api/teams', { name: 'Formenteam' }), tid = team.id || team.team?.id;
+  await owner.json('POST', `/api/teams/${tid}/invitations`, { email: 'viewer@example.org', role: 'member' });
+  await viewer.json('POST', `/api/team-invitations/${tid}/accept`, {});
+  const shared = await make(owner, { name: 'Für das Team', teamId: tid });
+  await up(owner, shared);
+  check((await stranger.call('POST', '/api/own-shapes', { name: 'x', teamId: tid })).status === 404 && (await admin.call('POST', '/api/own-shapes', { name: 'x', teamId: tid })).status === 404, 'Eigene Formen: Fremde legen im Team an');
+  check((await stranger.call('GET', `/api/own-shapes/${shared}`)).status === 404, 'Eigene Formen: Fremde lesen im Team');
+  const joined = (await viewer.call('GET', `/api/own-shapes/${shared}`)).status;
+  check(joined === 200, `Eigene Formen: Mitglied liest nicht → ${joined}`);
+  const asMember = await Promise.all(calls(viewer, shared).slice(1));
+  check(asMember.every((r) => r.status === 403) && (await viewer.call('POST', '/api/own-shapes', { name: 'x', teamId: tid })).status === 403, `Eigene Formen: Mitglied ändert ${asMember.map((r) => r.status)}`);
+  await owner.json('DELETE', `/api/teams/${tid}/members/${people.ids.viewer}`);
+  check((await viewer.call('GET', `/api/own-shapes/${shared}`)).status === 404, 'Eigene Formen: nach dem Austritt noch lesbar');
+
+  // Bereinigung wie bei der Administration, dazu Grenzen
+  const bad = await up(owner, mine, [{ name: 'Böse', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script><image href="https://a.example/x.png"/><rect width="4" height="4" onclick="alert(1)" fill="url(https://a.example/)"/></svg>' }, { name: 'Leer', svg: '' }]);
+  const text = (await owner.call('GET', `/api/own-shapes/${mine}`)).text;
+  check(JSON.parse(bad.text).rejected.length === 1 && !/script|onclick|a\.example/.test(text), 'Eigene Formen: Unerlaubtes gespeichert');
+  for (const icons of [[], 'x', Array(101).fill({ name: 'a', svg: SHAPE_SVG })]) check((await up(owner, mine, icons)).status === 400, 'Eigene Formen: ungültige Anzahl angenommen');
+  const made = [];
+  for (let i = 0; i < 11; i++) made.push((await editor.call('POST', '/api/own-shapes', { name: `Paket ${i}` })).status);
+  check(made.slice(0, 10).every((s) => s === 201) && made[10] === 409, `Eigene Formen: Grenze für Pakete fehlt ${made}`);
+
+  await admin.json('PUT', '/api/admin/settings', { collab: { ownShapes: false } });
+  check((await owner.json('GET', '/api/own-shapes')).enabled === false && (await Promise.all(calls(owner, mine))).every((r) => r.status === 403), 'Eigene Formen: abgeschaltet und doch erreichbar');
+  await admin.json('PUT', '/api/admin/settings', { collab: { ownShapes: true } });
+}
+
+async function toolPresets(people) {
+  const { owner, editor, guest } = people, path = '/api/auth/me/tool-presets';
+  const made = await owner.json('POST', path, { tool: 'pen', name: 'Rot\u202e', settings: { color: '#E03131', width: 8, fremd: 'x' } });
+  const p = made.presets.at(-1);
+  check(p.name === 'Rot' && JSON.stringify(p.settings) === '{"color":"#e03131","width":8}', `Voreinstellungen: ungeprüft gespeichert ${JSON.stringify(p)}`);
+  for (const body of [{}, { tool: 'constructor', name: 'x', settings: { color: '#000000' } }, { tool: 'pen', name: 'x', settings: { color: 'url(x)' } }, { tool: 'pen', name: ' ', settings: { color: '#000000' } }]) check((await owner.call('POST', path, body)).status === 400, 'Voreinstellungen: Unsinn angenommen');
+  await editor.call('DELETE', `${path}/${p.id}`);
+  check((await owner.json('GET', path)).presets.some((x) => x.id === p.id) && !(await editor.json('GET', path)).presets.length, 'Voreinstellungen: fremde gelöscht oder sichtbar');
+  check((await guest.call('GET', path)).status === 403, 'Voreinstellungen: Gast kommt durch');
+  const many = await Promise.all(Array.from({ length: 45 }, () => owner.call('POST', path, { tool: 'pen', name: 'x', settings: { width: 3 } })));
+  check(many.some((r) => r.status === 409) && (await owner.json('GET', path)).presets.length === 40, 'Voreinstellungen: Grenze fehlt');
+}
+
+// Bildsuche: von Haus aus aus, der Schlüssel geht nie hinaus. Der Abruf selbst ist in test:ops geprüft, hier gibt es kein Internet.
+async function imageSearch(people) {
+  const { admin, owner, viewer, commenter, stranger, guest } = people;
+  const { url } = await ownBoard(owner, 'Bildsuche', []);
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
+  await owner.json('POST', `${url}/members`, { email: 'commenter@example.org', role: 'commenter', notify: false });
+  const calls = (p) => Promise.all([p.call('POST', `${url}/image-search`, { q: 'x' }), p.call('GET', `${url}/image-search/1`), p.call('POST', `${url}/image-search/1`, {})]);
+  check((await calls(owner)).every((r) => r.status === 403), 'Bildsuche: von Haus aus nicht aus');
+  check((await admin.call('PUT', '/api/admin/settings', { images: { search: true } })).status === 400, 'Bildsuche: ohne Schlüssel eingeschaltet');
+  const key = 'MARKE-SCHLUESSEL-51b7';
+  const saved = await admin.call('PUT', '/api/admin/settings', { images: { search: true, pixabayKey: key } });
+  check(saved.status === 200 && !saved.text.includes(key) && !(await admin.call('GET', '/api/admin/settings')).text.includes(key), 'Bildsuche: Schlüssel ausgeliefert');
+  check((await owner.json('GET', url)).features.imageSearch === true && (await viewer.json('GET', url)).features.imageSearch === false, 'Bildsuche: falsch angeboten');
+  for (const p of [viewer, commenter, stranger, guest]) check((await calls(p)).every((r) => [403, 404].includes(r.status)), `Bildsuche: ${p.name} sucht`);
+  check((await owner.call('GET', `${url}/image-search/1`)).status === 410 && (await owner.call('POST', `${url}/image-search/1`, {})).status === 410, 'Bildsuche: Bild ohne vorherige Suche');
+  check((await owner.call('POST', `${url}/image-search`, { q: ' ' })).status === 400, 'Bildsuche: leeres Suchwort angenommen');
+  await admin.json('PUT', '/api/admin/settings', { images: { search: false, clearKey: true } });
+}
+
 async function boardSecurity(people, ids) {
   const { admin, owner, editor, viewer, stranger } = people;
   const { id, url } = await ownBoard(owner, 'Sicherheit', [{ id: 'z1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'offen', z: 1 }]);
@@ -3690,6 +3769,8 @@ async function main() {
     // Ein eigenes Formenpaket mit einem Symbol, damit die Routen einen echten Gegenstand haben
     ids.pack = (await people.admin.json('POST', '/api/admin/shape-packs', { name: 'Paket' })).id;
     await people.admin.json('POST', `/api/admin/shape-packs/${ids.pack}/icons`, { icons: [{ name: 'Kreis', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>' }] });
+    ids.ownPack = (await people.owner.json('POST', '/api/own-shapes', { name: 'Eigenes Paket' })).id;
+    await people.owner.json('POST', `/api/own-shapes/${ids.ownPack}/icons`, { icons: [{ name: SECRET.template, svg: SHAPE_SVG }] });
     await liveState(people, ids);
     await duplicates(people, ids);
     await operations(people, ids);
@@ -3732,6 +3813,9 @@ async function main() {
     await collaboration(people);
     await branding(people, ids);
     await otherPersonInTab(people);
+    await ownShapes(people);
+    await toolPresets(people);
+    await imageSearch(people);
     await idleSignOut(people);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);

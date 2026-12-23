@@ -3,7 +3,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack
+  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT,
 } from './util.js';
 import { readImage, isImageFile } from './image-read.js';
 import { JumpBook } from './line-jumps.js';
@@ -1360,7 +1360,8 @@ export function autoHeight(el) {
     const h = m.head + m.pad * 2 + Math.max(1, m.lines) * m.lh;
     return Math.abs(h - el.h) > 0.5 ? { ...el, h } : el;
   }
-  if (el.type !== 'text') return el;
+  // Eingepasste Schrift: Hier gibt der Rahmen die Größe vor, nicht der Text
+  if (el.type !== 'text' || el.fontSize === 'auto') return el;
   const size = fontPx(el.fontSize);
   const lines = wrap(el.text || '', el.w - 8, size, el.bold, el.italic, true, el.runs, fontOf(el)).length;
   const h = Math.max(1, lines) * size * LH + 8;
@@ -1372,12 +1373,24 @@ export function autoHeight(el) {
   return { ...el, h, x: el.x + d.x, y: el.y + d.y - (h - el.h) / 2 };
 }
 
+/** Eigene Vorgaben des Form- und des Textwerkzeugs. Nur für Elemente, die jemand mit dem Werkzeug anlegt: Mindmaps und Importe haben ihr eigenes Aussehen. */
+export function toolLook(type, kind = app.toolOpts.shape) {
+  const o = app.toolOpts;
+  const set = (v) => Object.fromEntries(Object.entries(v || {}).filter(([, x]) => x !== undefined && x !== null));
+  if (type === 'text') return set(o.textStyle);
+  if (type !== 'shape' || !o.shapeStyle) return {};
+  const { fontSize, ...look } = set(o.shapeStyle);
+  // Symbole haben eigene Farben und Größen, manche Formen eine eigene Schriftgröße
+  const own = isIconKey(kind) ? {} : SHAPE_DEFAULTS[kind] || {};
+  return { ...(isIconKey(kind) || own.fill ? {} : look), ...(fontSize && !isIconKey(kind) && !own.fontSize ? { fontSize } : {}) };
+}
+
 export function makeElement(type, x, y, o = {}) {
   const base = { id: uid(), type, z: nextZ(), author: app.user.name || '', ...(type === 'comment' ? {} : onActiveLayer()) };
   switch (type) {
     case 'sticky': {
       const w = app.toolOpts.stickyShape === 'wide' ? 320 : 200;
-      return { ...base, x: x - w / 2, y: y - 100, w, h: 200, fill: app.toolOpts.stickyColor, text: '', fontSize: 'auto', ...o };
+      return { ...base, x: x - w / 2, y: y - 100, w, h: 200, fill: app.toolOpts.stickyColor, text: '', fontSize: app.toolOpts.stickySize || 'auto', ...o };
     }
     case 'shape': {
       const kind = o.shape || app.toolOpts.shape;
@@ -1436,7 +1449,8 @@ export function translated(o, dx, dy) {
   return n;
 }
 
-function scaleEl(o, ob, nb, singleCorner) {
+// withFont: Die Schrift wächst und schrumpft mit (Umschalt beim Ziehen). Eingepasste Schrift tut das ohnehin.
+function scaleEl(o, ob, nb, singleCorner, withFont = false) {
   const fx = nb.w / (ob.w || 1), fy = nb.h / (ob.h || 1);
   const mx = (v) => nb.x + (v - ob.x) * fx, my = (v) => nb.y + (v - ob.y) * fy;
   if (o.type === 'connector') {
@@ -1450,9 +1464,14 @@ function scaleEl(o, ob, nb, singleCorner) {
   const n = { ...o, x: mx(o.x), y: my(o.y), w: Math.max(4, o.w * fx), h: Math.max(4, o.h * fy) };
   if (o.type === 'pen') n.points = o.points.map(([px, py, ...p]) => [px * fx, py * fy, ...p]);
   if (o.type === 'code') return autoHeight(n);
+  const font = (f) => Math.min(MAX_FONT_SIZE, Math.max(6, Math.round(o.fontSize * f * 10) / 10));
   if (o.type === 'text') {
-    if (singleCorner && typeof o.fontSize === 'number') n.fontSize = Math.min(MAX_FONT_SIZE, Math.max(6, Math.round(o.fontSize * fy * 10) / 10));
+    if (typeof o.fontSize === 'number' && (singleCorner || withFont)) n.fontSize = font(withFont ? Math.min(fx, fy) : fy);
     return autoHeight(n);
+  }
+  if (withFont && (o.type === 'shape' || o.type === 'sticky')) {
+    // Ältere Formen ohne Angabe zeigen eingepasste Schrift
+    if (typeof o.fontSize === 'number') n.fontSize = font(Math.min(fx, fy));
   }
   return n;
 }
@@ -1833,7 +1852,7 @@ function renderOverlay() {
       // Flach oder schmal: nur Seitengriffe (Ecken lägen darauf); winzig: nur Eckgriffe
       const flat = b.h * z < 30, narrow = b.w * z < 30, tiny = flat && narrow;
       // Text und Code-Blöcke: Höhe ergibt sich aus dem Inhalt (keine Griffe oben/unten); Ecken skalieren die Schrift
-      const autoH = sel.every((x) => x.type === 'text' || x.type === 'code');
+      const autoH = sel.every((x) => (x.type === 'text' && x.fontSize !== 'auto') || x.type === 'code');
       const showHandle = (k) => {
         if (autoH) return k.length === 2 || k === 'e' || k === 'w' ? !(k.length === 1 && narrow) : false;
         return k.length === 2 ? tiny || !(flat || narrow) : !tiny;
@@ -3282,7 +3301,7 @@ function createAtCenter() {
     newComment(c);
     return;
   }
-  let el = makeElement(app.tool, snapV(c.x), snapV(c.y));
+  let el = makeElement(app.tool, snapV(c.x), snapV(c.y), toolLook(app.tool));
   const off = twinShift([el]);
   el = inColumn(translated(el, off, off));
   if (el.type === 'card') {
@@ -3307,7 +3326,7 @@ export function placeShape(kind, at) {
     createAtCenter();
     return;
   }
-  const el = inColumn(makeElement('shape', snapV(at.x), snapV(at.y), { shape: kind }));
+  const el = inColumn(makeElement('shape', snapV(at.x), snapV(at.y), { ...toolLook('shape', kind), shape: kind }));
   rememberShape(kind);
   afterCreate();
   if (!typesFirst(el)) {
@@ -4109,7 +4128,7 @@ function onMove(e) {
       }
       const nb = { x, y, w: bw, h: bh };
       const single = drag.origs.length === 1 && k.length === 2;
-      for (const o of drag.origs) applyGeom(o, scaleEl(o, ob, nb, single));
+      for (const o of drag.origs) applyGeom(o, scaleEl(o, ob, nb, single, e.shiftKey));
       // Größenanzeige
       const cur = drag.origs.length === 1 ? bounds(getEl(drag.origs[0].id) || nb) : nb;
       guides.push({ axis: 'label', x: cur.x + cur.w / 2, y: cur.y + cur.h + 18 / z, text: `${Math.round(cur.w)} × ${Math.round(cur.h)}${eqTags.length ? '  ' + eqTags.join(' ') : ''}`, color: eqTags.length ? '#e64980' : '#4262ff' });
@@ -4315,7 +4334,7 @@ function localResize(e, w, s) {
   // Neue Mitte in der ungedrehten Lage, zurück in die Welt gedreht
   const m = rotatePoint({ x: x + bw / 2, y: y + bh / 2 }, c0, r);
   const nb = { x: m.x - bw / 2, y: m.y - bh / 2, w: bw, h: bh };
-  applyGeom(o, scaleEl(o, { x: o.x, y: o.y, w: o.w, h: o.h }, nb, k.length === 2));
+  applyGeom(o, scaleEl(o, { x: o.x, y: o.y, w: o.w, h: o.h }, nb, k.length === 2, e.shiftKey));
   const cur = getEl(o.id) || nb;
   const lb = bounds(cur);
   guides = [{ axis: 'label', x: lb.x + lb.w / 2, y: lb.y + lb.h + 18 / app.view.z, text: `${Math.round(cur.w)} × ${Math.round(cur.h)}`, color: '#4262ff' }];
@@ -4715,11 +4734,11 @@ function onUp(e) {
         break;
       }
       if (r && far) {
-        el = makeElement(d.type, 0, 0);
+        el = makeElement(d.type, 0, 0, toolLook(d.type));
         Object.assign(el, { x: r.x, y: r.y, w: Math.max(r.w, 20), h: Math.max(r.h, 20) });
         if (d.type === 'text' || d.type === 'code') el = autoHeight(el);
       } else {
-        el = makeElement(d.type, snapV(d.start.w.x), snapV(d.start.w.y));
+        el = makeElement(d.type, snapV(d.start.w.x), snapV(d.start.w.y), toolLook(d.type));
       }
       el = inColumn(el);
       if (d.type === 'shape') rememberShape(el.shape);
@@ -6071,7 +6090,7 @@ window.addEventListener('keydown', (e) => {
     toggleLock();
     return;
   }
-  // Strg+.: Mindmap-Ast ein- bzw. ausklappen
+  // Strg+.: Mindmap-Ast ein- bzw. ausklappen. Hat das gewählte Element keinen, öffnete schon connection-list.js die Liste seiner Verbindungen.
   if (mod && e.code === 'Period' && !e.altKey) {
     e.preventDefault();
     if (app.sel.size) toggleFold();
@@ -6467,7 +6486,7 @@ export function pasteText(text, at) {
 /* Bilder                                                              */
 /* ================================================================== */
 
-export async function insertImageFile(file, at) {
+export async function insertImageFile(file, at, { alt } = {}) {
   if (!file || !isImageFile(file) || app.viewOnly) return;
   let pic;
   try {
@@ -6479,7 +6498,7 @@ export async function insertImageFile(file, at) {
   if (app.viewOnly) return; // Die Rechte können sich während des Lesens geändert haben
   const dispW = Math.min(600, pic.w), dispH = (dispW / pic.w) * pic.h;
   const p = at || freeCenter(dispW, dispH);
-  const el = { id: uid(), type: 'image', z: nextZ(), x: p.x - dispW / 2, y: p.y - dispH / 2, w: dispW, h: dispH, src: pic.src, name: file.name, author: app.user.name || '', ...(pic.origW ? { origW: pic.origW } : {}), ...onActiveLayer() };
+  const el = { id: uid(), type: 'image', z: nextZ(), x: p.x - dispW / 2, y: p.y - dispH / 2, w: dispW, h: dispH, src: pic.src, name: file.name, author: app.user.name || '', ...(alt ? { alt: alt.slice(0, MAX_ALT) } : {}), ...(pic.origW ? { origW: pic.origW } : {}), ...onActiveLayer() };
   addElements([el]);
   if (!at) reveal(el);
 }

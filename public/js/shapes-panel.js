@@ -5,6 +5,7 @@ import { app, placeShape, setTool, saveToolOpts, toWorld } from './core.js';
 import { SHAPES, SHAPE_DEFAULTS, shapeGeom, shapeDecor } from './render.js';
 import { SHAPE_PACKS, ICON_GROUPS, visiblePacks, shapeSynonyms } from './shape-catalog.js';
 import { isIconKey, iconReady, iconBody, iconBox, iconMode, iconLabel, iconMotives, setOf, setLoaded, setItems, setGroups, loadSet, forgetSet, onIconsLoaded } from './icons.js';
+import { fetchOwn, manageOwn, ownEnabled, ownSections, ownStamp, searchOwn, uploadOwn } from './own-shapes.js';
 import { closePop, showSidePanel, toggleSidePanel, currentSidePanel } from './ui.js';
 
 const SHAPE_NAMES = new Map(SHAPES);
@@ -205,16 +206,17 @@ function markActive() {
 }
 
 let suppressClick = false;
+const wasDragged = () => suppressClick;
 
 // Ziehen aufs Board. Nur mit Maus oder Stift: Auf Touch-Geräten scrollt der Finger das Panel.
-function startDrag(e, k) {
+function startDrag(e, html, drop) {
   if (e.button !== 0 || e.pointerType === 'touch') return;
   const sx = e.clientX, sy = e.clientY;
   let ghost = null;
   const move = (ev) => {
     if (!ghost && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
     if (!ghost) {
-      ghost = h('div', { class: 'shape-ghost', html: shapePreview(k) });
+      ghost = h('div', { class: 'shape-ghost', html });
       document.body.append(ghost);
     }
     ghost.style.left = ev.clientX + 'px';
@@ -233,7 +235,7 @@ function startDrag(e, k) {
     if (ev?.type !== 'pointerup') return;
     const over = document.elementFromPoint(ev.clientX, ev.clientY);
     if (!over || over.closest('.chrome')) return;
-    placeShape(k, toWorld(ev.clientX, ev.clientY));
+    drop(toWorld(ev.clientX, ev.clientY));
     markActive();
   };
   const esc = (ev) => {
@@ -252,7 +254,7 @@ function shapeButton(k, label) {
   const b = h('button', {
     class: 'shape-btn' + (app.tool === 'shape' && app.toolOpts.shape === k ? ' active' : ''), type: 'button', html: shapePreview(k), tabindex: '-1', 'aria-label': name,
     onclick: () => !suppressClick && pick(k),
-    onpointerdown: (e) => startDrag(e, k),
+    onpointerdown: (e) => startDrag(e, shapePreview(k), (at) => placeShape(k, at)),
   });
   b.dataset.shape = k;
   b.dataset.tip = name;
@@ -274,6 +276,7 @@ function gridKey(e) {
   if (!b) return;
   if (e.key === 'Enter') {
     e.preventDefault();
+    if (!b.dataset.shape) return b.click(); // eigene Form: legt sich selbst ab
     placeShape(b.dataset.shape);
     closePop();
     markActive();
@@ -305,7 +308,7 @@ function gridKey(e) {
 
 /* ---------------- Aufbau ---------------- */
 
-let panel = null, body = null, searchInput = null, builtFor = '', manage = false;
+let panel = null, body = null, searchInput = null, ownButton = null, builtFor = '', manage = false;
 
 const closedGroups = () => new Set(app.toolOpts.shapeGroupsClosed || []);
 const openedGroups = () => new Set(app.toolOpts.shapeGroupsOpen || []);
@@ -450,11 +453,11 @@ function recentSection() {
   return h('section', { class: 'shape-group shape-recent' }, h('div', { class: 'pop-title' }, T('Zuletzt verwendet')), grid);
 }
 
-const stampNow = () => JSON.stringify([adminOff(), userOff(), customPacks.map((p) => [p.id, p.version, p.name])]);
+const stampNow = () => JSON.stringify([adminOff(), userOff(), customPacks.map((p) => [p.id, p.version, p.name]), ownStamp()]);
 
 function fillGroups() {
   builtFor = stampNow();
-  body.replaceChildren(...[recentSection(), ...availablePacks().map(group)].filter(Boolean));
+  body.replaceChildren(...[recentSection(), ...ownSections(startDrag, wasDragged), ...availablePacks().map(group)].filter(Boolean));
 }
 
 // Formen und Symbole stehen untereinander in einer Trefferliste. Die Symbole folgen, sobald ihre Daten da sind.
@@ -466,6 +469,8 @@ function showResults(q) {
   const icons = searchIcons(q);
   const waiting = sets.filter((s) => !setLoaded(s));
   const parts = [];
+  const own = searchOwn(q, startDrag, wasDragged, () => !manage && searchInput.value.trim() === q && refreshBody());
+  if (own.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Eigene Formen')), h('div', { class: 'shape-grid', role: 'group', 'aria-label': T('Eigene Formen') }, own));
   if (keys.length) parts.push(h('div', { class: 'shape-grid', role: 'group', 'aria-label': T('Suchergebnis') }, keys.map((k) => shapeButton(k))));
   if (icons.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Symbole')), pagedGrid(icons, T('Symbole')));
   if (waiting.length) parts.push(iconStatus(waiting));
@@ -480,6 +485,15 @@ function refreshBody() {
   if (q) showResults(q);
   else fillGroups();
 }
+
+// Nach dem Hochladen oder Ändern eigener Formen
+const reloadOwn = () => fetchOwn().then(() => {
+  if (!panel) return;
+  if (manage) body.replaceChildren(manageView());
+  else refreshBody();
+  syncOwnButton();
+});
+const syncOwnButton = () => (ownButton.hidden = !ownEnabled());
 
 async function setPack(id, on, box) {
   const before = userOff();
@@ -496,7 +510,7 @@ async function setPack(id, on, box) {
 
 function manageView() {
   const off = adminOff();
-  return h('div', { class: 'shape-manage' },
+  return h('div', { class: 'shape-manage' }, manageOwn(reloadOwn),
     h('p', { class: 'muted small' }, T('Wähle, welche Pakete im Panel erscheinen. Vorhandene Elemente bleiben davon unberührt. Die Grundformen sind immer dabei.')),
     allPacks().filter((p) => p.id !== 'basic' && !off.includes(p.id)).map((p) => {
       const box = h('input', { type: 'checkbox', checked: !userOff().includes(p.id), onchange: () => setPack(p.id, box.checked, box) });
@@ -533,6 +547,7 @@ function build(closeButton) {
     },
   });
   body = h('div', { class: 'shape-body' });
+  ownButton = h('button', { class: 'btn small', type: 'button', id: 'own-shapes-upload', hidden: true, onclick: () => uploadOwn(reloadOwn) }, T('Eigene Formen hochladen …'));
   const toggle = h('button', { class: 'btn small', type: 'button', onclick: () => {
     manage = !manage;
     renderView(toggle);
@@ -555,7 +570,7 @@ function build(closeButton) {
   h('div', { class: 'side-head' }, h('h3', {}, T('Alle Formen')), h('span', { class: 'spacer' }), closeButton),
   h('div', { class: 'shape-search' }, searchInput),
   body,
-  h('div', { class: 'side-actions shape-foot' }, toggle));
+  h('div', { class: 'side-actions shape-foot' }, toggle, ownButton));
   renderView(toggle);
   return toggle;
 }
@@ -568,8 +583,10 @@ export function mountShapesPanel(side, closeButton) {
   markActive();
   // Erst nach dem Aufbau: Die Formen stehen sofort, die Allgemeinen Symbole und eigene Pakete kommen dazu
   if (!failed.has('ti')) fetchSet('ti', false);
-  fetchCustomPacks().then((changed) => {
-    if (!changed || !panel) return;
+  Promise.all([fetchCustomPacks(), fetchOwn()]).then(([a, b]) => {
+    if (!panel) return;
+    syncOwnButton();
+    if (!a && !b) return;
     iconIndex.clear();
     if (manage) body.replaceChildren(manageView());
     else refreshBody();

@@ -1,6 +1,6 @@
 // Export nach PowerPoint: Jeder Frame wird eine Folie. Text, Formen, Linien, Bilder und Tabellen bleiben in PowerPoint
 // bearbeitbar, alles andere (Karten, Diagramme, Code, Zeichnungen) kommt als Bild.
-import { connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, shapeTextBox, iconForExport, exportInk, ROUNDABLE, cornerRadius, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf, imageFrame } from './render.js';
+import { headingLevel, connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, shapeTextBox, iconForExport, exportInk, ROUNDABLE, cornerRadius, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf, imageFrame } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { pngDataUrl } from './exporter.js';
 import { contrastText, titleInkOn, unionRect, listItem, measure, fontOf, officeFont } from './util.js';
@@ -144,8 +144,19 @@ class Slide {
       if (r === r0 && c === c0) return (r1 > r0 ? ` rowSpan="${r1 - r0 + 1}"` : '') + (c1 > c0 ? ` gridSpan="${c1 - c0 + 1}"` : '');
       return (r > r0 ? (c === c0 && c1 > c0 ? ` gridSpan="${c1 - c0 + 1}"` : '') : r1 > r0 ? ` rowSpan="${r1 - r0 + 1}"` : '') + (c > c0 ? ' hMerge="1"' : '') + (r > r0 ? ' vMerge="1"' : '');
     };
+    // Rahmen wie auf dem Board. Ohne eigene Zellrahmen bleibt es bei der Farbe der Tabelle.
+    const ops = globalThis.TableOps, custom = ops.hasBorders(el), merged = ops.merges(el);
+    const side = (tag, e) => {
+      if (custom && e?.style === 'none') return `<a:${tag} w="0"><a:noFill/></a:${tag}>`;
+      const dash = { dashed: 'dash', dotted: 'sysDot' }[custom && e?.style];
+      return `<a:${tag} w="${custom && e?.own ? 12700 : 6350}">${fillXml((custom && e?.color) || el.stroke || '#adb5bd')}${dash ? `<a:prstDash val="${dash}"/>` : ''}</a:${tag}>`;
+    };
+    const lines = (r, c) => {
+      const [r0, c0, r1, c1] = rectOf(el, r, c);
+      return side('lnL', ops.edge(el, false, c0, r, merged)) + side('lnR', ops.edge(el, false, c1 + 1, r, merged)) + side('lnT', ops.edge(el, true, r0, c, merged)) + side('lnB', ops.edge(el, true, r1 + 1, c, merged));
+    };
     const text = (r, c) => (/Merge/.test(spanOf(r, c)) ? '' : rows[r][c] || '');
-    const tr = rows.map((_, i) => `<a:tr h="${emu(rowH)}">${Array.from({ length: cols }, (__, c) => `<a:tc${spanOf(i, c)}><a:txBody><a:bodyPr/><a:lstStyle/>${paragraphs(text(i, c), size, { bold: el.header && i === 0, align: 'left' })}</a:txBody><a:tcPr><a:lnL w="6350">${fillXml('#adb5bd')}</a:lnL><a:lnR w="6350">${fillXml('#adb5bd')}</a:lnR><a:lnT w="6350">${fillXml('#adb5bd')}</a:lnT><a:lnB w="6350">${fillXml('#adb5bd')}</a:lnB>${el.header && i === 0 ? fillXml(el.headerFill || '#e9ecef') : ''}</a:tcPr></a:tc>`).join('')}</a:tr>`).join('');
+    const tr = rows.map((_, i) => `<a:tr h="${emu(rowH)}">${Array.from({ length: cols }, (__, c) => `<a:tc${spanOf(i, c)}><a:txBody><a:bodyPr/><a:lstStyle/>${paragraphs(text(i, c), size, { bold: el.header && i === 0, align: 'left' })}</a:txBody><a:tcPr>${lines(i, c)}${el.header && i === 0 ? fillXml(el.headerFill || '#e9ecef') : ''}</a:tcPr></a:tc>`).join('')}</a:tr>`).join('');
     this.xml.push(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Tabelle ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${emu(b.x)}" y="${emu(b.y)}"/><a:ext cx="${emu(b.w)}" cy="${emu(b.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid>${grid}</a:tblGrid>${tr}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
   }
   render() {
@@ -177,7 +188,7 @@ async function addElement(slide, el, map, s, get, all, board) {
     case 'sticky':
       return slide.shape(nb, { alpha, fill: el.fill || '#fff9b1', text: el.text, size, color: ink(el.fill || '#fff9b1'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'center', runs: el.runs, font: fontOf(el), name: 'Notiz' });
     case 'text':
-      return slide.shape(nb, { textAlpha: alpha, alpha, fill: el.fill, text: el.text, size, color: hex(el.fill) ? el.color || '#1a1a1a' : auto(el.color || '#1a1a1a'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, runs: el.runs, font: fontOf(el), name: 'Text' });
+      return slide.shape(nb, { textAlpha: alpha, alpha, fill: el.fill, text: el.text, size, color: hex(el.fill) ? el.color || '#1a1a1a' : auto(el.color || '#1a1a1a'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, runs: el.runs, font: fontOf(el), name: headingLevel(el) ? `Überschrift ${headingLevel(el)}` : 'Text' });
     case 'shape':
       if (Object.hasOwn(PRST, el.shape || 'rect')) {
         return slide.shape(nb, { alpha, prst: PRST[el.shape || 'rect'], radius: typeof el.radius === 'number' && ROUNDABLE.has(el.shape || 'rect') ? cornerRadius(el) * s : null, fill: el.fill, stroke: auto(el.stroke), width: el.strokeWidth ?? 2, text: el.text, size, color: ink(el.fill), bold: el.bold, italic: el.italic, underline: el.underline, strike: el.strike, align: el.align || 'center', runs: el.runs, font: fontOf(el) });

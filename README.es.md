@@ -206,6 +206,13 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   vista previa de la primera página y visor (pdf.js), todo con análisis antivirus y como descarga. Una lista muestra todos los archivos del tablero
   con su tamaño, origen y ubicaciones, y permite eliminarlos.
 - **Insertar desde una dirección web:** El servidor descarga una imagen o un documento público y lo coloca en el tablero. Desactivado por defecto.
+- **Búsqueda de imágenes (desactivada por defecto):** Busca en Pixabay desde el tablero. El servidor hace las solicitudes con tu propia clave de API y en el tablero queda una copia comprobada.
+- **Formas propias:** Sube dibujos SVG para ti o tu equipo y colócalos desde el panel de formas. Cada archivo se depura; el tablero recibe una copia.
+- **Títulos:** Marca textos como título 1 a 5. Los usan el esquema, los lectores de pantalla, SVG, PowerPoint y los marcadores del PDF.
+- **Bordes de celda:** Color y estilo de línea por celda, fila, columna o para toda la tabla.
+- **Ajustes predefinidos de herramientas:** Guarda con un nombre los ajustes de lápiz, marcador, notas, formas y texto, y elige un tamaño de letra estándar.
+- **Bloques de diseño:** Composiciones agrupadas y listas para usar, como línea de tiempo, comparación o cifras clave.
+- **Conexiones en una lista:** Ctrl+. muestra adónde llevan las líneas de un elemento y salta allí, también para lectores de pantalla.
 - **Insertar tableros en otras páginas:** Muestra un tablero o un solo marco en tu intranet, solo para ver y sin cuenta, con caducidad y revocable en cualquier momento. Desactivado por defecto; la administración indica los sitios permitidos.
 - **Conferencia del tablero:** Añade la dirección de una videoconferencia o crea una sala con nombre aleatorio en tu propio servidor (por ejemplo, Jitsi). Se abre en una pestaña nueva, sin scripts externos y sin transmitir nombres. Desactivada por defecto.
 - **Vistas previas de enlaces y contenido incrustado:** Las direcciones web pegadas se convierten en tarjetas con título, descripción e imagen; el contenido de los hosts que permita la administración, como vídeos, se abre en el propio tablero tras un clic. Ambas funciones están desactivadas por defecto.
@@ -306,6 +313,7 @@ Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
 
 ### Exportación e importación
 - PNG (todo el tablero o la selección) y SVG
+- Marcos seleccionados por separado como PDF o PNG
 - PowerPoint: una diapositiva por marco con texto y formas editables y el título del marco en el campo de título
 - Dibujo de Visio (`.vsdx`) de todo el tablero con formas, líneas, textos y tablas editables; abierto en LibreOffice Draw, sin probar en Visio
 - Archivo PDF con una página de imagen por marco en el orden y tamaño del marco, títulos como marcadores, generado en el navegador; «Imprimir a PDF» mantiene el texto seleccionable
@@ -537,7 +545,7 @@ En `/admin`, solo para administradores:
 - **Colaboración:** Correos por menciones, enlaces de invitación a equipos (desactivados por defecto), equipos por dominio de correo, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
   crear equipos, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
-  e inserción desde direcciones web (desactivadas por defecto) y hosts cuyo contenido se puede incrustar (ninguno por defecto),
+  e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia) y hosts cuyo contenido se puede incrustar (ninguno por defecto),
   inserción de tableros en otros sitios (desactivada por defecto) y conferencias (desactivadas por defecto)
 - **Servidor de correo:** Host SMTP, puerto, cifrado (STARTTLS, SSL/TLS, ninguno), inicio de sesión, remitente,
   comprobación del certificado; correo de prueba también antes de guardar
@@ -748,6 +756,8 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `anon_deleted` | Notas anónimas eliminadas, para que deshacer las mantenga anónimas tras un reinicio |
 | `server_secrets` | Secreto generado por el servidor para comprobar los identificadores de elementos; se crea en el primer inicio |
 | `shape_packs`, `shape_pack_icons` | Paquetes de formas propios: nombre, origen y nota de licencia, dibujos limpiados (nunca el archivo subido) |
+| `own_shape_packs`, `own_shapes` | Formas propias de personas y equipos: nombre, origen, dibujos depurados |
+| `tool_presets` | Ajustes predefinidos de herramientas de una persona |
 | `reviews`, `review_people`, `review_rounds`, `review_round_people` | Revisiones, personas revisoras y sus decisiones, rondas anteriores con motivos |
 | `teams`, `team_members`, `folders`, `folder_boards` | Equipos, pertenencias, carpetas |
 | `board_recordings` | Recorridos grabados con pista de tiempo y pista de audio opcional |
@@ -772,7 +782,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
   hacia los webhooks configurados por los usuarios y hacia las direcciones web pegadas (vistas previas e inserción de archivos, solo direcciones
-  públicas). Si se permiten hosts para contenido incrustado, el navegador se conecta directamente con ellos, pero solo tras un clic.
+  públicas) y a Pixabay para la búsqueda de imágenes. Si se permiten hosts para contenido incrustado, el navegador se conecta directamente con ellos, pero solo tras un clic.
 - En el navegador, vibeboard solo guarda ajustes de vista (zoom, tema oscuro, opciones de herramientas) en el `localStorage`;
   el service worker de la aplicación instalable conserva la interfaz y los scripts para el caso sin conexión (sin datos de los tableros).
 - El repositorio no contiene datos de usuarios: `data/`, `.env` y los archivos de base de datos están excluidos en `.gitignore`.

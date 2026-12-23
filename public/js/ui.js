@@ -5,7 +5,7 @@ import { applyBrand,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
-  REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
+  headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -41,7 +41,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff,
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook,
 } from './core.js';
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
@@ -212,7 +212,7 @@ function fitTools() {
 }
 
 function hasFlyout(id) {
-  return ['sticky', 'shape', 'connector', 'pen', 'highlighter', 'eraser', 'emoji', 'code'].includes(id);
+  return ['sticky', 'shape', 'connector', 'pen', 'highlighter', 'eraser', 'emoji', 'code', 'text'].includes(id);
 }
 
 export const signIcon = (c) => `<svg class="sign" viewBox="0 0 20 24" aria-hidden="true">${colorSign(c, contrastText(c))}</svg>`;
@@ -374,6 +374,12 @@ function showFlyout(id, anchor) {
       content = h('div', {}, h('div', { class: 'pop-title' }, T('Sticker')), h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn' + (o.emoji === em ? ' active' : ''), onclick: () => { o.emoji = em; done(); } }, em))));
       break;
   }
+  if (id === 'text') content = h('div', {}, h('div', { class: 'pop-title' }, T('Neue Texte')));
+  // Schriftgröße, eigenes Aussehen und gemerkte Voreinstellungen (tool-presets.js)
+  app.emit('toolFlyout', id, content, () => {
+    syncEraserCursor();
+    done();
+  });
   popover(anchor, content, { placement: 'right' });
 }
 
@@ -394,7 +400,8 @@ syncEraserCursor();
 app.on('tool', (t) => {
   syncToolButtons();
   const b = document.querySelector(`#tools [data-tool="${t}"]`);
-  if (b && hasFlyout(t) && !app.viewOnly) showFlyout(t, toolAnchor(b));
+  // Text: Wer schreiben will, braucht kein Fenster davor. Die Vorgaben öffnet der zweite Klick aufs Werkzeug.
+  if (b && hasFlyout(t) && t !== 'text' && !app.viewOnly) showFlyout(t, toolAnchor(b));
   else closePop();
 });
 
@@ -517,6 +524,18 @@ const actBtn = (icon, title, onClick, cls = '') => h('button', { class: 'ctx-btn
 const sep = () => h('span', { class: 'ctx-sep' });
 
 const FONT_SIZES = [[10, '10'], [12, '12'], [14, '14'], [16, '16'], [18, '18'], [20, '20'], [24, '24'], [28, '28'], [32, '32'], [40, '40'], [48, '48'], [64, '64'], [80, '80'], [96, '96'], [128, '128']];
+// Textart: Überschriften gliedern das Board für Gliederung, Exporte und Bildschirmleser. Die Größe ist nur ein Vorschlag.
+const HEADING_SIZES = [0, 48, 40, 32, 24, 20];
+export const TEXT_KINDS = [[0, T('Normaler Text')], ...[1, 2, 3, 4, 5].map((n) => [n, T`Überschrift ${n}`])];
+function asHeading(el, level) {
+  if (level) return { level, fontSize: HEADING_SIZES[level], bold: true };
+  const had = headingLevel(el);
+  if (!had) return null;
+  // Eine selbst gewählte Größe bleibt
+  return { level: undefined, ...(el.fontSize === HEADING_SIZES[had] ? { fontSize: 24, bold: false } : {}) };
+}
+// „Auto“ passt die Schrift in den Rahmen ein. Der bekommt so viel Luft, dass eine Zeile dabei nicht kleiner wird.
+const textSize = (el, v) => (v !== 'auto' ? { fontSize: v } : el.fontSize === 'auto' ? null : { fontSize: v, h: Math.max(el.h, Math.round((Number(el.fontSize) || 24) / 0.45) + 8) });
 const FONT_NAMES = [['', T('Standard')], ['serif', T('Serifen')], ['mono', T('Schreibmaschine')]];
 const fontBtn = (f) => selectBtn(fontOf(f), FONT_NAMES, T('Schriftart'), (v) => applySel({ font: v || undefined }), 76);
 const ICON_STROKE = [[1, T('Fein')], [1.5, T('Dünn')], [2, T('Normal')], [2.5, T('Kräftig')], [3, T('Fett')]];
@@ -557,7 +576,8 @@ function styleControls(sel) {
     text.push(fontBtn(f), ...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
   } else if (only === 'text') {
     color.push(colorBtn(f.fill || 'transparent', T('Hintergrund'), PALETTE, (c) => applySel({ fill: c }), { extra: opacityRow }));
-    text.push(selectBtn(f.fontSize ?? 24, FONT_SIZES, T('Schriftgröße'), (v) => applySel({ fontSize: v })));
+    text.push(selectBtn(headingLevel(f), TEXT_KINDS, T('Textart'), (v) => applySel((el) => asHeading(el, v)), 108));
+    text.push(selectBtn(f.fontSize ?? 24, [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel((el) => textSize(el, v))));
     text.push(textColorBtn(f, 'color'));
     text.push(fontBtn(f), ...textStyleBtns(f), alignBtn(f.align || 'left'));
   } else if (only === 'connector') {
@@ -588,6 +608,7 @@ function styleControls(sel) {
     const colName = (c) => { let n = ''; c += 1; while (c > 0) { const m = (c - 1) % 26; n = String.fromCharCode(65 + m) + n; c = Math.floor((c - 1) / 26); } return n; };
     const where = rg.whole ? T('Ganze Tabelle') : rg.one ? T`Zelle ${colName(rg.c0)}${rg.r0 + 1}` : `${colName(rg.c0)}${rg.r0 + 1}:${colName(rg.c1)}${rg.r1 + 1}`;
     color.push(colorBtn(st.bg || 'transparent', T('Zellenfarbe'), PALETTE, (c) => formatCells({ bg: c === 'transparent' ? undefined : c })));
+    lead.push(actBtn('borders', T('Rahmen der Zellen'), (e) => openCellBorders(e.currentTarget)));
     text.push(h('span', { class: 'ctx-label', title: T('Klick in die ausgewählte Tabelle wählt eine Zelle, Umschalt-Klick oder Umschalt+Pfeil einen Bereich') }, where));
     text.push(toggleBtn('bold', st.bold, T('Fett'), () => formatCells({ b: !st.bold })));
     text.push(toggleBtn('italic', st.italic, T('Kursiv'), () => formatCells({ i: !st.italic })));
@@ -606,6 +627,30 @@ function styleControls(sel) {
     lead.push(opacityBtn());
   }
   return { color, text, lead };
+}
+
+const BORDER_KINDS = [['solid', T('Durchgezogen')], ['dashed', T('Gestrichelt')], ['dotted', T('Gepunktet')], ['none', T('Ohne Linie')]];
+// Rahmen der gewählten Zellen, ohne Zellauswahl der ganzen Tabelle
+function openCellBorders(anchor) {
+  const rg = tableRange();
+  if (!rg) return;
+  const st = rg.t.styles?.[rg.r0]?.[rg.c0] || {}, own = st.bc || st.bd;
+  // Die Leiste baut sich nach jeder Änderung neu auf, dann fehlte der Knopf als Bezug
+  const place = anchor.getBoundingClientRect();
+  const at = { getBoundingClientRect: () => place, contains: () => false };
+  const kinds = h('div', { class: 'row border-kinds' }, BORDER_KINDS.map(([k, l]) => {
+    const on = !!own && (st.bd || 'solid') === k;
+    return h('button', { type: 'button', class: 'btn small' + (on ? ' primary' : ''), 'aria-pressed': String(on), onclick: () => {
+      formatCells({ bd: k });
+      openCellBorders(at);
+    } }, l);
+  }));
+  const reset = () => h('button', { type: 'button', class: 'btn small', onclick: () => {
+    formatCells({ bc: undefined, bd: undefined });
+    closePop();
+  } }, T('Wie die Tabelle'));
+  popover(at, h('div', { class: 'cell-borders' }, h('div', { class: 'pop-title' }, T('Strichart')), kinds,
+    colorPanel(st.bc || rg.t.stroke || '#b9b9b9', T('Rahmenfarbe'), PALETTE.filter((c) => c !== 'transparent'), (c) => c !== 'transparent' && formatCells({ bc: c }), reset)), { placement: 'top' });
 }
 
 // Auswahl als Untermenü: Häkchen am aktuellen Wert
@@ -661,6 +706,7 @@ function tableItems(one, anchor) {
       : rg.c0 === rg.c1 || rg.one ? { label: T`Spalte „${columnTitle(one, rg.c0)}“`, icon: 'settings', items: () => columnItems(getEl(one.id) || one, rg.c0) } : null,
     rg.whole || rg.one ? null : { label: T('Zellen verbinden'), icon: 'mergeCells', onClick: mergeCells },
     mergedInRange().length ? { label: T('Verbundene Zellen trennen'), icon: 'splitCells', onClick: splitCells } : null,
+    { label: T('Rahmen der Zellen …'), icon: 'borders', onClick: () => setTimeout(() => openCellBorders(anchor), 0) },
     { label: T('Zeilen & Spalten'), icon: 'table', items: () => [
       { header: rg.whole ? T('Am Ende der Tabelle') : T('An der Auswahl') },
       rg.whole ? null : { label: T('Zeile oberhalb einfügen'), icon: 'plus', onClick: () => tableAction('rowAbove') },
@@ -742,6 +788,10 @@ function stageItems(list) {
   }));
 }
 
+// Verbindungen eines Elements als Liste (connection-list.js)
+const connectionItem = (sel, folds) => (sel.length === 1 && sel[0].type !== 'connector' && sel[0].type !== 'comment'
+  ? { label: T('Verbindungen anzeigen …'), icon: 'connector', hint: folds ? T('Strg+Umschalt+.') : T('Strg+.'), onClick: () => app.emit('openConnections', sel[0].id) } : null);
+
 // Gemeinsamer Aufbau von „Mehr“ in der Kontextleiste, Rechtsklickmenü und Befehlssuche.
 // bar: Was in der Leiste schon sichtbar ist, steht nicht noch einmal im Menü. at: Stelle des Rechtsklicks.
 function selectionMenu(anchor, { bar = false, at = null } = {}) {
@@ -791,6 +841,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
       : one && safeLink(one.link) ? { label: T('Link öffnen'), icon: 'link', onClick: () => openLink(safeLink(one.link)) } : null,
     ...wordLinks.map((l) => ({ label: T`Öffnen: ${l.replace(/^(https?:\/\/|mailto:)/i, '').slice(0, 40)}`, icon: 'link', onClick: () => app.emit('openWordLink', l, one.id) })),
     ...typed,
+    connectionItem(sel, foldable.length > 0),
     foldable.length ? { label: folded ? T('Ast ausklappen') : T('Ast einklappen'), icon: folded ? 'plus' : 'minus', hint: T('Strg+.'), onClick: () => toggleFold(foldable.map((e) => e.id)) } : null,
     ...group('actions'),
     { header: T('Anordnen') },
@@ -838,6 +889,8 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     ...(app.canCopy ? [{ label: T('Als Bild kopieren'), icon: 'image', onClick: copyAsImage },
     { label: T('Als Text kopieren'), icon: 'text', onClick: copyAsText },
     { label: T('Als PNG exportieren'), icon: 'download', onClick: () => exportPng(true) },
+    only === 'frame' && chosenFrames().length ? { label: one ? T('Frame als PDF') : T('Frames als PDF'), icon: 'present', onClick: () => exportFrames('pdf') } : null,
+    only === 'frame' && chosenFrames().length ? { label: one ? T('Frame als PNG') : T('Frames als PNG (je Frame eine Datei)'), icon: 'image', onClick: () => exportFrames('png') } : null,
     one && only === 'table' ? { label: T('Tabelle als CSV exportieren'), icon: 'table', onClick: () => exportTableCsv(one.id) } : { label: T('Als CSV exportieren'), icon: 'table', onClick: () => exportCsv(true) },
     app.guest ? null : { label: T('Als Vorlage speichern …'), icon: 'template', onClick: () => app.emit('saveTemplate', true) }] : []),
     '-',
@@ -2083,6 +2136,38 @@ async function exportPdf() {
   }
 }
 
+// Nur die gewählten Frames, in der Reihenfolge des Panels: ein PDF mit einer Seite je Frame oder je Frame ein Bild.
+// Wer eine ausgeblendete Folie eigens auswählt, bekommt sie auch.
+const chosenFrames = () => (app.canCopy && selectedEls().some((e) => e.type === 'frame') ? exportable().slides.filter((f) => app.sel.has(f.id)) : []);
+async function exportFrames(kind) {
+  try {
+    const slides = chosenFrames();
+    if (!slides.length) return toast(T('Nichts zu exportieren'));
+    const pages = pdfPages({ all: exportable().all, slides });
+    const names = new Map();
+    const fileName = (title) => {
+      const base = safeName(`${app.name}_${title}`), n = (names.get(base.toLowerCase()) || 0) + 1;
+      names.set(base.toLowerCase(), n);
+      return n > 1 ? `${base}_${n}` : base;
+    };
+    if (kind === 'pdf') {
+      const name = pages.length === 1 ? pages[0].title : app.name;
+      const file = await pdfFile(pages, name, (n, total) => toast(T`PDF wird erstellt: Seite ${n} von ${total}`, 60000));
+      download((pages.length === 1 ? fileName(name) : safeName(app.name)) + '.pdf', file);
+      return toast(pages.length === 1 ? T('PDF mit 1 Seite exportiert') : T`PDF mit ${pages.length} Seiten exportiert`);
+    }
+    for (const [i, p] of pages.entries()) {
+      toast(T`PNG wird erstellt: Bild ${i + 1} von ${pages.length}`, 60000);
+      download(fileName(p.title) + '.png', await pngBlob(p.elements, { scale: 2, board: p.board, look: p.look, bounds: p.bounds, padding: 0 }));
+      // Mehrere Dateien kurz nacheinander verschlucken manche Browser
+      if (i < pages.length - 1) await new Promise((done) => setTimeout(done, 300));
+    }
+    return toast(pages.length === 1 ? T('PNG exportiert') : T`${pages.length} PNG-Dateien exportiert`);
+  } catch (e) {
+    return toast(T('Export fehlgeschlagen: ') + e.message);
+  }
+}
+
 // Die geprüfte Fassung eines Frames als PDF: nach den Regeln für Exporte und nur mit dem, was zur Prüfung gehört. Was bloß in den Frame ragt, fehlt,
 // denn seine Änderung hätte die Genehmigung nicht aufgehoben. false: Der Frame lässt sich nicht exportieren.
 export async function exportReviewedPdf(id, name) {
@@ -2324,6 +2409,8 @@ export const exportItems = () => (!app.canCopy ? [] : [
   app.sel.size ? { label: T('Auswahl als PNG'), icon: 'image', onClick: () => exportPng(true) } : null,
   { label: T('Als SVG-Vektorgrafik'), icon: 'shape', onClick: exportSvg },
   { label: T('Als PDF-Datei'), icon: 'present', onClick: exportPdf },
+  chosenFrames().length ? { label: chosenFrames().length === 1 ? T('Gewählten Frame als PDF') : T('Gewählte Frames als PDF'), icon: 'present', onClick: () => exportFrames('pdf') } : null,
+  chosenFrames().length ? { label: chosenFrames().length === 1 ? T('Gewählten Frame als PNG') : T('Gewählte Frames als PNG'), icon: 'image', onClick: () => exportFrames('png') } : null,
   { label: T('PDF drucken (Text markierbar)'), icon: 'present', onClick: printPdf },
   { label: T('Als PowerPoint-Datei'), icon: 'present', onClick: exportPptx },
   { label: T('Als Visio-Zeichnung'), icon: 'shape', onClick: exportVsdx },
@@ -2331,6 +2418,9 @@ export const exportItems = () => (!app.canCopy ? [] : [
   app.sel.size ? { label: T('Auswahl als CSV'), icon: 'table', onClick: () => exportCsv(true) } : null,
   { label: T('Als JSON-Datei (Backup)'), icon: 'download', onClick: exportJson },
 ]);
+
+// Nur, wenn die Administration sie eingeschaltet hat. Inkognito bleibt sie aus: Der Suchtext ginge an einen Dritten.
+const imageSearchItem = (at = null) => (app.features?.imageSearch && !app.sync?.incognito ? { label: T('Bilder im Web suchen …'), icon: 'search', onClick: () => app.emit('openImageSearch', at) } : null);
 
 export const importItems = () => (app.viewOnly ? [] : [
   { header: T('Importieren') },
@@ -2344,6 +2434,8 @@ export const importItems = () => (app.viewOnly ? [] : [
   { label: filesAllowed() ? T('Bild oder Datei einfügen') : T('Bild einfügen'), icon: 'image', onClick: () => pickFile() },
   filesAllowed() ? { label: T('Datei als Anhang einfügen (PDF, Office, Text) …'), icon: 'file', onClick: () => app.emit('pickFile') } : null,
   app.features?.urlImports ? { label: T('Über Webadresse einfügen …'), icon: 'link', onClick: () => app.emit('insertFromUrl') } : null,
+  imageSearchItem(),
+  { label: T('Layout-Baustein einfügen …'), icon: 'template', onClick: () => app.emit('openLayoutBlocks') },
 ]);
 
 const templateItems = () => (app.guest || !app.canCopy ? [] : [
@@ -2553,13 +2645,13 @@ const TYPE_NAMES = {
   chart: T('Diagramm'), sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), image: T('Bild'), pen: T('Zeichnung'), highlighter: T('Markierung'),
   frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), link: T('Link'), mindmap: T('Mindmap-Knoten'),
 };
-export const elementLabel = (el) => TYPE_NAMES[el.type] || T('Element');
+export const elementLabel = (el) => (headingLevel(el) ? T`Überschrift ${headingLevel(el)}` : null) || TYPE_NAMES[el.type] || T('Element');
 export const describeEl = (el, max = 120) => {
   const full = (el.title || textOf(el) || '').trim().replace(/\s+/g, ' ');
   const text = full.length > max ? full.slice(0, max) + '…' : full;
   // Bilder: Die Beschreibung ist ihr Inhalt. Fehlt sie, sagt die Liste das, damit sie sich nachtragen lässt.
   const alt = el.type === 'image' || el.type === 'file' ? (el.alt || '').slice(0, 200) : '';
-  const name = el.type === 'image' && !alt ? T('Bild ohne Beschreibung') : TYPE_NAMES[el.type] || T('Element');
+  const name = el.type === 'image' && !alt ? T('Bild ohne Beschreibung') : elementLabel(el);
   const parts = [text, alt].filter(Boolean).join(' – ');
   return `${name}${parts ? `: ${parts}` : ''}`;
 };
@@ -2906,10 +2998,12 @@ stage.addEventListener('contextmenu', (e) => {
   const anchor = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 }), contains: () => false };
   const items = has ? selectionMenu(anchor, { at: w }) : tidyMenu([
     { label: T('Notiz hier'), icon: 'sticky', onClick: () => { const s = makeElement('sticky', w.x, w.y); addElements([s]); startEdit(s.id, { isNew: true }); } },
-    { label: T('Text hier'), icon: 'text', onClick: () => { const s = makeElement('text', w.x, w.y); act(() => setEl(s)); startEdit(s.id, { isNew: true }); } },
+    { label: T('Text hier'), icon: 'text', onClick: () => { const s = makeElement('text', w.x, w.y, toolLook('text')); act(() => setEl(s)); startEdit(s.id, { isNew: true }); } },
     { label: T('Kommentar hier'), icon: 'comment', onClick: () => newComment(w) },
     { label: place, icon: 'image', onClick: () => pickFile(w) },
     app.features?.urlImports ? { label: T('Über Webadresse einfügen …'), icon: 'link', onClick: () => app.emit('insertFromUrl', w) } : null,
+    imageSearchItem(w),
+    { label: T('Layout-Baustein einfügen …'), icon: 'template', onClick: () => app.emit('openLayoutBlocks', w) },
     { label: T('Vorlage einfügen …'), icon: 'template', onClick: openTemplates },
     canPaste ? { label: T('Einfügen'), hint: T('Strg+V'), onClick: () => pasteFromClipboard(w) } : null,
     '-',

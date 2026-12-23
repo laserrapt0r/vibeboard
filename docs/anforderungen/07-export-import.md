@@ -79,6 +79,7 @@
   - Große Boards: Höchstens 2400 Pixel je Seite, ab 31 Seiten 1600. Die Seiten werden nacheinander gerendert. Über 300 MB bricht der Export mit einem Hinweis ab.
   - Private Inhalte, verborgene Bereiche und Kommentare fehlen wie beim Export nach PowerPoint.
   - Geändert in 4.21.0: Ausgeblendete Folien fehlen, ebenso beim Drucken. Die Meldung nennt ihre Zahl; sind alle ausgeblendet, entsteht keine Datei (REQ-MOD-013).
+  - Geändert in 4.42.0: Gekennzeichnete Überschriften (REQ-ELEM-042) stehen als verschachtelte Lesezeichen unter ihrer Seite.
 
 ### REQ-IO-010 Öffentliche API
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -149,3 +150,11 @@
   - Private Inhalte, verborgene Bereiche und Kommentare fehlen. Ist das Kopieren eingeschränkt, fehlt der Menüpunkt wie bei allen Exporten.
   - Was sich nicht übernehmen ließ, zählt die Meldung.
   - Die Datei entsteht im Browser. `npm run test:vsdx` prüft Aufbau und Maskierung in der CI.
+
+### REQ-IO-015 Einzelne Frames exportieren
+- **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Ausgewählte Frames lassen sich ohne den Rest des Boards ausgeben.
+- **Akzeptanzkriterien:**
+  - Sind Frames ausgewählt, bieten „Mehr“ und das Export-Menü sie als PDF (eine Seite je Frame, in der Reihenfolge des Panels) und als PNG (eine Datei je Frame, genau der Ausschnitt des Frames) an.
+  - Es gelten die Regeln der übrigen Exporte: Privates, verborgene Bereiche und Kommentare fehlen, und bei eingeschränktem Kopieren fehlen die Einträge.
+  - Eine eigens ausgewählte ausgeblendete Folie wird mit ausgegeben.
