@@ -2385,8 +2385,8 @@ async function embedding(people) {
     check(!JSON.stringify((await db.query('SELECT * FROM board_embeds')).rows).includes(whole.token), 'Einbetten: Kennung im Klartext gespeichert');
 
     // Inhalt
-    const client = (await pollClient(owner, url)).client;
-    const send = (...ops) => owner.json('POST', `${url}/ops`, { clientId: client, ops });
+    // Je Aufruf neu verbunden: Zwischen den Schritten endet die Verbindung sonst mangels Abfrage
+    const send = async (...ops) => owner.json('POST', `${url}/ops`, { clientId: (await pollClient(owner, url)).client, ops });
     await send({ op: 'upsert', el: { id: 'fx', type: 'frame', x: 0, y: 1000, w: 400, h: 300, title: 'Zu', concealed: true, z: 0 } }, { op: 'upsert', el: { id: 'nx', type: 'sticky', x: 20, y: 1020, w: 80, h: 80, text: SECRET.concealed, z: 1 } },
       { op: 'comment', action: 'add', id: 'kx', x: 30, y: 200, text: SECRET.concealed }, { op: 'privateMode', action: 'start', active: true });
     await send({ op: 'upsert', el: { id: 'np', type: 'sticky', x: 150, y: 20, w: 80, h: 80, text: SECRET.priv, z: 1 } });
