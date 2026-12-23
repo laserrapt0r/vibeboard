@@ -9,6 +9,7 @@ import { isFacilitator, leads } from './moderation.js';
 import { foldable } from './banners.js';
 import { setTimer, setVoting } from './collab.js';
 import { download, safeName } from './exporter.js';
+import { headline } from './poll-results.js';
 
 const myId = () => String(app.user.id);
 const op = (o) => app.sync.op(o);
@@ -393,6 +394,10 @@ function pollLine(p) {
       return `${it.label}: 🟢 ${c['3'] || 0} 🟡 ${c['2'] || 0} 🔴 ${c['1'] || 0}`;
     });
     return rows.length ? T`Team-Health-Check – ${rows.join(' · ')}` : null;
+  }
+  if (['words', 'scale', 'rank', 'quiz', 'matrix'].includes(p.kind)) {
+    const line = headline(p);
+    return line && `${p.question || T('Umfrage')}: ${line.text}`;
   }
   const counts = (p.results && p.results.counts) || {};
   const n = Object.values(counts).reduce((a, b) => a + b, 0);

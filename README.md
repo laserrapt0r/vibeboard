@@ -75,7 +75,7 @@ All content in the screenshots is sample data.
 | Element | Options |
 |---------|---------|
 | **Notes** | 16 colors, automatic font size, optionally with the author's name |
-| **Text** | Font size, color, bold, italic, alignment, background; bold, italic, underline, strikethrough, color and highlighter also for single words; links on single words, formatted pasting |
+| **Text** | Font (standard, serif, typewriter), font size, color, bold, italic, alignment, background; bold, italic, underline, strikethrough, color and highlighter also for single words; links on single words, formatted pasting |
 | **Shapes** | 146 shapes in eleven packs: basic shapes, flowchart per ISO 5807, BPMN (events by type, tasks, gateways, pool, lane), UML (class, interface, object, lifeline, fragment and more), ERD, data flow, value stream, architecture, network & data center (router, switch, firewall, load balancer, access point, internet, server, server rack, storage system, PC, smartphone), software & IT, container platform (pod, deployment, service, ingress, node, ConfigMap, secret, volume) – all custom drawings, with fill, border, line style and text |
 | **Connectors** | straight, angled or curved; attach at any point of the outline (or automatically); dragging the line curves it, bend points can be inserted, moved and removed; movable label; 9 line ends (arrow, diamond, circle, crow's foot, etc.), line style |
 | **Quick connect** | Click or drag the dots on a selected element to create connected elements |
@@ -240,6 +240,8 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Anonymous contributions:** Without names even after the reveal – none is stored.
 - **Quick polls:** Mood meter, Fist of Five, ROTI, team health check, custom question – anonymous, with a trend across
   the retro series.
+- **Activities:** Word cloud, scale, group ranking, quiz with a correct answer and 2×2 matrix – anonymous, with the result placed on
+  the board as editable elements on request.
 - **Action items with follow-up:** Contribution → “Record as action item” (person, due date) – appears under “My
   tasks”. “Create next retro” carries over the structure; there the look back shows the open action items from the last
   retro to tick off or carry over.
@@ -278,6 +280,7 @@ More: [docs/integrations.md](docs/integrations.md).
 ### Export and import
 - PNG (whole board or selection) and SVG
 - PowerPoint: one slide per frame, with editable text and shapes and the frame title in the slide's title field
+- Visio drawing (`.vsdx`) of the whole board with editable shapes, lines, texts and tables; opened in LibreOffice Draw, not tested in Visio itself
 - Import from draw.io and PowerPoint
 - PDF file with one image page per frame in frame order and size, frame titles as bookmarks, generated in the browser; “Print to PDF” keeps text selectable
 - JSON as a backup; import into the board or as a new board
@@ -719,7 +722,7 @@ All data is stored in your own PostgreSQL database:
 | `board_recordings` | Recorded walkthroughs with time track and optional audio track |
 | `team_invitations`, `pending_invites` | Open invitations to teams or to addresses without an account (address, role, inviting person; at most 30 days) |
 | `board_files` | File attachments (content, name, type, size, PDF preview); removed after 7 days without a reference |
-| `board_polls` | Results of quick polls (only the count per answer, no individual votes) |
+| `board_polls` | Results of quick polls (only totals, no individual votes) |
 | `user_templates` | Own and team templates |
 | `webhooks` | Chat integrations (address, format, events, last status) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board chat: messages, reactions, read position per person |

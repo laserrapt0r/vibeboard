@@ -77,7 +77,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 | Elemento | Posibilidades |
 |---------|---------------|
 | **Notas** | 16 colores, tamaño de letra automático, opcionalmente con el nombre de la persona autora |
-| **Texto** | Tamaño de letra, color, negrita, cursiva, alineación, fondo; negrita, cursiva, subrayado, tachado, color y resaltador también para palabras sueltas; enlaces en palabras sueltas, pegado con formato |
+| **Texto** | Tipo de letra (estándar, con serifa, máquina de escribir), tamaño de letra, color, negrita, cursiva, alineación, fondo; negrita, cursiva, subrayado, tachado, color y resaltador también para palabras sueltas; enlaces en palabras sueltas, pegado con formato |
 | **Formas** | 146 formas en once paquetes: formas básicas, diagrama de flujo según ISO 5807, BPMN (eventos por tipo, tareas, pasarelas, pool, carril), UML (clase, interfaz, objeto, línea de vida, fragmento y más), ERD, flujo de datos, flujo de valor, arquitectura, red y centro de datos (router, switch, firewall, balanceador de carga, punto de acceso, internet, servidor, armario de servidores, sistema de almacenamiento, PC, smartphone), software y TI, plataforma de contenedores (pod, deployment, service, ingress, node, ConfigMap, secret, volume): todo de dibujo propio, con relleno, borde, tipo de trazo y texto |
 | **Conectores** | rectos, en ángulo o curvos; se anclan en cualquier punto del contorno (o automáticamente); al arrastrar la línea se curva, se pueden insertar, mover y quitar puntos de quiebre; etiqueta movible; 9 extremos de línea (flecha, rombo, círculo, pata de gallo, etc.), tipo de trazo |
 | **Conexión rápida** | Haz clic en los puntos de un elemento seleccionado, o arrástralos, para crear elementos conectados |
@@ -247,6 +247,8 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Aportaciones anónimas:** También después de revelar, sin nombres; no se guarda ninguno.
 - **Encuestas rápidas:** Termómetro de ánimo, Fist of Five, ROTI, chequeo de salud del equipo, pregunta propia:
   anónimas, con evolución a lo largo de la serie de retros.
+- **Actividades:** Nube de palabras, escala, clasificación conjunta, cuestionario con respuesta correcta y matriz 2×2: anónimas; si se
+  desea, el resultado se coloca en el tablero como elementos editables.
 - **Acciones con seguimiento:** Aportación → «Anotar como acción» (persona, vencimiento); aparece en «Mis tareas».
   «Crear siguiente retro» conserva la estructura; allí el repaso muestra las acciones abiertas de la última retro para
   marcarlas o transferirlas.
@@ -285,6 +287,7 @@ Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
 ### Exportación e importación
 - PNG (todo el tablero o la selección) y SVG
 - PowerPoint: una diapositiva por marco con texto y formas editables y el título del marco en el campo de título
+- Dibujo de Visio (`.vsdx`) de todo el tablero con formas, líneas, textos y tablas editables; abierto en LibreOffice Draw, sin probar en Visio
 - Archivo PDF con una página de imagen por marco en el orden y tamaño del marco, títulos como marcadores, generado en el navegador; «Imprimir a PDF» mantiene el texto seleccionable
 - JSON como copia de seguridad; importación al tablero o como tablero nuevo
 - Tarjetas desde CSV/tablas, diagramas a partir de texto (véase arriba)
@@ -726,7 +729,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_recordings` | Recorridos grabados con pista de tiempo y pista de audio opcional |
 | `team_invitations`, `pending_invites` | Invitaciones pendientes a equipos o a direcciones sin cuenta (dirección, rol, persona que invita; como máximo 30 días) |
 | `board_files` | Archivos adjuntos (contenido, nombre, tipo, tamaño, vista previa de PDF); se eliminan a los 7 días si no tienen referencia |
-| `board_polls` | Resultados de encuestas rápidas (solo el número por respuesta, sin votos individuales) |
+| `board_polls` | Resultados de encuestas rápidas (solo totales, sin votos individuales) |
 | `user_templates` | Plantillas propias y de equipo |
 | `webhooks` | Conexiones con chats (dirección, formato, eventos, último estado) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat del tablero: mensajes, reacciones, posición de lectura por persona |

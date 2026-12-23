@@ -123,6 +123,7 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 
 - `PATCH` changes only the fields you send. `null` removes an optional field. Unknown fields are refused, not ignored.
 - `opacity` (0.1 to 1) exists on `sticky`, `text`, `shape`, `emoji` and `image`; on `pen` it can only be read.
+- `font` (`serif` or `mono`) exists on `sticky`, `text`, `shape` and `card`; `null` returns to the standard font. The fonts come from the viewer's device.
 - Setting `link` replaces a link to another element of the same board that was made in the browser. Such links, hidden slides and
   the board's start view aren't part of this version; changing an element through the API keeps them.
 - Coordinates are board units; `x` and `y` are the top left corner.

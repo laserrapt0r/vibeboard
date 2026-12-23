@@ -1,6 +1,6 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
 import { T, LOCALE, DEC } from './i18n.js';
-import { esc, FONT, wrap, fitText, measure, contrastText, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
+import { esc, FONT, fontOf, fontStack, wrap, fitText, measure, contrastText, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
 import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
@@ -67,27 +67,28 @@ export function textLayout(el, box) {
   const italic = !!el.italic;
   const text = el.text || '';
   const runs = el.runs?.length ? el.runs : null;
-  const rich = runs ? { runs, text } : {};
+  const font = fontOf(el);
+  const rich = { ...(runs ? { runs, text } : {}), ...(font ? { font } : {}) };
   if (el.fontSize === 'auto' || el.fontSize == null) {
-    const r = fitText(text, box.w, box.h, bold, LH, true, runs);
+    const r = fitText(text, box.w, box.h, bold, LH, true, runs, font);
     return { size: r.size, lines: r.lines, bold, italic, ...rich };
   }
   const size = fontPx(el.fontSize);
-  const lines = wrap(text, box.w, size, bold, italic, true, runs);
+  const lines = wrap(text, box.w, size, bold, italic, true, runs, font);
   // Notizen und Formen wachsen nicht mit: Mehrzeiliger Text wird so wenig wie nötig kleiner, statt aus der Form zu laufen.
   // Eine einzelne Zeile bleibt: Flache Formen sind oft knapp so hoch wie ihre Schrift.
   if ((el.type === 'sticky' || el.type === 'shape') && lines.length > 1 && lines.length * size * LH > box.h) {
     for (let s = size - 1; s >= 6; s -= Math.max(1, Math.round(s * 0.06))) {
-      const next = wrap(text, box.w, s, bold, italic, true, runs);
+      const next = wrap(text, box.w, s, bold, italic, true, runs, font);
       if (next.length * s * LH <= box.h || s <= 6) return { size: s, lines: next, bold, italic, ...rich };
     }
-    return { size: 6, lines: wrap(text, box.w, 6, bold, italic, true, runs), bold, italic, ...rich };
+    return { size: 6, lines: wrap(text, box.w, 6, bold, italic, true, runs, font), bold, italic, ...rich };
   }
   return { size, lines, bold, italic, ...rich };
 }
 
 export function textSvg(box, layout, { color = '#1a1a1a', align = 'center', valign = 'middle', cls = 't', underline = false, strike = false } = {}) {
-  const { size, lines, bold, italic, runs } = layout;
+  const { size, lines, bold, italic, runs, font } = layout;
   if (!lines.length || (lines.length === 1 && !lines[0])) return '';
   const total = lines.length * size * LH;
   let ty = valign === 'top' ? box.y : valign === 'bottom' ? box.y + box.h - total : box.y + (box.h - total) / 2;
@@ -110,7 +111,7 @@ export function textSvg(box, layout, { color = '#1a1a1a', align = 'center', vali
     }
   });
   const deco = rich ? '' : decoration(underline, strike);
-  return `${marks}<text class="${cls}" font-family="${esc(FONT)}" font-size="${size}" fill="${color}" text-anchor="${anchor}"${bold ? T(' font-weight="bold"') : ''}${italic ? T(' font-style="italic"') : ''}${deco} xml:space="preserve">${spans}</text>`;
+  return `${marks}<text class="${cls}" font-family="${esc(fontStack(font))}" font-size="${size}" fill="${color}" text-anchor="${anchor}"${bold ? T(' font-weight="bold"') : ''}${italic ? T(' font-style="italic"') : ''}${deco} xml:space="preserve">${spans}</text>`;
 }
 
 const decoration = (underline, strike) => {
@@ -121,10 +122,10 @@ const decoration = (underline, strike) => {
 // Eine Zeile mit Formatierung einzelner Wörter: je Abschnitt ein tspan, dahinter die Flächen des Textmarkers. SVG kennt keinen
 // Texthintergrund, darum werden sie aus den gemessenen Breiten gelegt. Unterstreichungen stehen am Abschnitt statt am ganzen Text:
 // Was das äußere Element unterstreicht, könnte ein inneres nicht wieder aufheben.
-function richLine({ text, runs, lines, size, bold, italic }, i, { x, top, base, align, underline, strike }) {
+function richLine({ text, runs, lines, size, bold, italic, font }, i, { x, top, base, align, underline, strike }) {
   const list = lines.parts[i].flatMap(([a, b]) => globalThis.TextRuns.slices(runs, a, b)).map((r) => {
     const str = text.slice(r.s, r.e);
-    return { ...r, str, w: measure(str, size, r.b ?? bold, r.i ?? italic) };
+    return { ...r, str, w: measure(str, size, r.b ?? bold, r.i ?? italic, font) };
   });
   const width = list.reduce((sum, r) => sum + r.w, 0);
   let left = align === 'left' ? x : align === 'right' ? x - width : x - width / 2;
@@ -586,7 +587,7 @@ function umlClassSvg(el, x, y, w, h, outline, stroke, sw, color) {
     const lines = [];
     for (const l of sec) {
       const stereo = name && /^\s*(«|<<)/.test(l);
-      for (const t of wrap(l, w - pad * 2, size, name && !stereo, el.italic)) lines.push({ t, bold: name && !stereo });
+      for (const t of wrap(l, w - pad * 2, size, name && !stereo, el.italic, false, null, fontOf(el))) lines.push({ t, bold: name && !stereo });
     }
     const last = i === secs.length - 1;
     const sh = Math.max(1, lines.length) * lh + padY * 2;
@@ -594,7 +595,7 @@ function umlClassSvg(el, x, y, w, h, outline, stroke, sw, color) {
       const ty = cy + padY + k * lh;
       if (ty + lh > y + h + 0.5) return;
       out += textSvg({ x: x + pad, y: ty, w: w - pad * 2, h: lh },
-        { size, lines: [ln.t], bold: ln.bold || (!name && !!el.bold), italic: !!el.italic }, { color, align: name ? 'center' : 'left', valign: 'top', underline: el.underline || (name && el.shape === 'umlobject'), strike: el.strike });
+        { size, lines: [ln.t], bold: ln.bold || (!name && !!el.bold), italic: !!el.italic, font: fontOf(el) }, { color, align: name ? 'center' : 'left', valign: 'top', underline: el.underline || (name && el.shape === 'umlobject'), strike: el.strike });
     });
     cy += sh;
     if (!last && cy < y + h - 1) seps += lineD(x, cy, x + w, cy) + ' ';
@@ -810,6 +811,7 @@ export function safeEl(el) {
     if (runs.length) o.runs = runs;
     else delete o.runs;
   }
+  if ('font' in o && !fontOf(o)) delete o.font;
   if ('collapsed' in o && o.collapsed !== true) delete o.collapsed;
   if ('mindDir' in o && o.mindDir !== 'right' && o.mindDir !== 'down') delete o.mindDir;
   if ('mindAuto' in o && o.mindAuto !== true) delete o.mindAuto;
@@ -1817,6 +1819,8 @@ function renderBody(el, env) {
     case 'card': {
       const color = el.color || '#4262ff';
       const pad = 14;
+      // Titel, Felder und Beschreibung in der Schrift der Karte; Kennzeichen und Fußzeile bleiben in der Grundschrift
+      const font = fontOf(el);
       let out = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#ffffff" stroke="#e3e3e3" filter="url(#shadow-sm)"/>`;
       out += `<path d="M${x + 8},${y} H${x + w - 8} Q${x + w},${y} ${x + w},${y + 8} V${y + 6} H${x} V${y + 8} Q${x},${y} ${x + 8},${y} Z" fill="${color}"/>`;
       let top = y + 16;
@@ -1826,21 +1830,21 @@ function renderBody(el, env) {
       }
       const tags = cardTags(el);
       let footer = 28 + (tags.length ? 24 : 0);
-      const tlay = { size: 15, bold: true, italic: false, lines: wrap(el.title || T('Neue Karte'), w - pad * 2, 15, true).slice(0, 3) };
+      const tlay = { size: 15, bold: true, italic: false, font, lines: wrap(el.title || T('Neue Karte'), w - pad * 2, 15, true, false, false, null, font).slice(0, 3) };
       out += textSvg({ x: x + pad, y: top, w: w - pad * 2, h: 60 }, tlay, { align: 'left', valign: 'top', color: '#1a1a1a' });
       const ty = top + tlay.lines.length * 15 * LH + 6;
       // Eigene Felder über den Schlagwörtern, so viele wie hineinpassen. Sie gehen der Beschreibung vor.
       const shown = cardValues(el).filter((v) => v.field.show).slice(0, Math.max(0, Math.floor((y + h - footer - 8 - ty) / 16)));
       shown.forEach(({ field, text }, i) => {
-        const line = wrap(`${field.name}: ${text}`, w - pad * 2, 12)[0] || '';
+        const line = wrap(`${field.name}: ${text}`, w - pad * 2, 12, false, false, false, null, font)[0] || '';
         const cut = line.length < field.name.length + 2 + text.length ? line.trimEnd() + ' …' : line;
-        out += `<text x="${x + pad}" y="${y + h - footer - 8 - (shown.length - 1 - i) * 16}" font-family="${esc(FONT)}" font-size="12" fill="#495057">${esc(cut)}<title>${esc(`${field.name}: ${text}`)}</title></text>`;
+        out += `<text x="${x + pad}" y="${y + h - footer - 8 - (shown.length - 1 - i) * 16}" font-family="${esc(fontStack(font))}" font-size="12" fill="#495057">${esc(cut)}<title>${esc(`${field.name}: ${text}`)}</title></text>`;
       });
       footer += shown.length * 16;
       if (el.description) {
         const maxL = Math.max(0, Math.floor((y + h - footer - 12 - ty) / (13 * LH)));
-        const dl = wrap(el.description, w - pad * 2, 13).slice(0, maxL);
-        out += textSvg({ x: x + pad, y: ty, w: w - pad * 2, h: 200 }, { size: 13, lines: dl }, { align: 'left', valign: 'top', color: '#666666' });
+        const dl = wrap(el.description, w - pad * 2, 13, false, false, false, null, font).slice(0, maxL);
+        out += textSvg({ x: x + pad, y: ty, w: w - pad * 2, h: 200 }, { size: 13, lines: dl, font }, { align: 'left', valign: 'top', color: '#666666' });
       }
       const fy = y + h - 28;
       if (tags.length) {

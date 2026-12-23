@@ -66,6 +66,7 @@
   - Geändert in 4.16.0: Der Frame-Titel steht im Titelfeld der Folie (Platzhalter `title`, sichtbar in der Gliederung von PowerPoint), die Inhalte rücken darunter. Folien ohne Titel und der Export ohne Frames nutzen die ganze Fläche.
   - Geändert in 4.20.0: Bilder tragen ihre Bildbeschreibung als Alternativtext, Listenpunkte in Notizen, Texten und Formen einen hängenden Einzug (REQ-ELEM-026, REQ-EDIT-024).
   - Geändert in 4.21.0: Ausgeblendete Folien sind enthalten und in PowerPoint als ausgeblendet gekennzeichnet (`show="0"`). Die Deckkraft kommt als Alphawert mit (REQ-MOD-013, REQ-ELEM-027).
+  - Geändert in 4.34.0: Die Schriftart kommt mit (REQ-EDIT-032).
 
 ### REQ-IO-009 PDF-Datei
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -137,3 +138,14 @@
     setzt, entfällt beim Einlesen.
   - CSV: Trennzeichen Semikolon, Komma oder Tabulator, auch über eine Zeile `sep=`; Zeichensatz UTF-8, UTF-16 oder Windows-1252.
   - Alte Excel-Dateien (.xls), Dateien mit Kennwort und beschädigte Dateien nennt eine verständliche Meldung.
+
+### REQ-IO-014 Export als Visio-Zeichnung
+- **Seit:** 4.34.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Diagramme lassen sich in Programmen weiterbearbeiten, die `.vsdx` lesen.
+- **Akzeptanzkriterien:**
+  - „Als Visio-Zeichnung“ legt das ganze Board auf ein Blatt. Über 200 Zoll Kantenlänge wird es verkleinert.
+  - Notizen, Texte, Frames, Tabellen, Linien und die meisten Formen bleiben bearbeitbar, mit Farbe, Drehung, Deckkraft, Schriftart, einzeln formatierten Wörtern und Links. Textmarker fehlen. Karten, Symbole, Diagramme, Code, Zeichnungen, sehr große Tabellen und Formen mit überlappenden Flächen kommen als Bild.
+  - Linien behalten Verlauf und Enden, kleben aber nicht an den Formen.
+  - Private Inhalte, verborgene Bereiche und Kommentare fehlen. Ist das Kopieren eingeschränkt, fehlt der Menüpunkt wie bei allen Exporten.
+  - Was sich nicht übernehmen ließ, zählt die Meldung.
+  - Die Datei entsteht im Browser. `npm run test:vsdx` prüft Aufbau und Maskierung in der CI.

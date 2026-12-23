@@ -2,7 +2,7 @@
 import { T, LOCALE, guestName } from './i18n.js';
 import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
@@ -486,6 +486,8 @@ const actBtn = (icon, title, onClick, cls = '') => h('button', { class: 'ctx-btn
 const sep = () => h('span', { class: 'ctx-sep' });
 
 const FONT_SIZES = [[10, '10'], [12, '12'], [14, '14'], [16, '16'], [18, '18'], [20, '20'], [24, '24'], [28, '28'], [32, '32'], [40, '40'], [48, '48'], [64, '64'], [80, '80'], [96, '96'], [128, '128']];
+const FONT_NAMES = [['', T('Standard')], ['serif', T('Serifen')], ['mono', T('Schreibmaschine')]];
+const fontBtn = (f) => selectBtn(fontOf(f), FONT_NAMES, T('Schriftart'), (v) => applySel({ font: v || undefined }), 76);
 const ICON_STROKE = [[1, T('Fein')], [1.5, T('Dünn')], [2, T('Normal')], [2.5, T('Kräftig')], [3, T('Fett')]];
 const STROKE_W = [[0, T('Ohne')], [1, T('1 px')], [2, T('2 px')], [3, T('3 px')], [4, T('4 px')], [6, T('6 px')], [8, T('8 px')], [12, T('12 px')]];
 
@@ -501,7 +503,7 @@ function styleControls(sel) {
     color.push(colorBtn(f.fill, T('Farbe'), STICKY_COLORS, (c) => applySel({ fill: c }), { extra: opacityRow }));
     text.push(textColorBtn(f, 'textColor', contrastText(f.fill)));
     text.push(selectBtn(f.fontSize ?? 'auto', [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
-    text.push(...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
+    text.push(fontBtn(f), ...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
   } else if (only === 'shape' && sel.every((e) => isIconKey(e.shape))) {
     // Symbole sind Linien: Sie haben keine Füllung und keinen Linienstil. 0,5 bis 4 zählen im Raster des Symbols.
     // Farbige Symbole (Kubernetes, eigene Pakete) behalten ihre Farben, Flächensymbole (Carbon) haben keine Linie
@@ -511,7 +513,7 @@ function styleControls(sel) {
     color.push(opacityBtn());
     text.push(textColorBtn(f, 'textColor'));
     text.push(selectBtn(f.fontSize ?? 14, [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
-    text.push(...textStyleBtns(f), alignBtn(f.align || 'center'));
+    text.push(fontBtn(f), ...textStyleBtns(f), alignBtn(f.align || 'center'));
   } else if (only === 'shape') {
     color.push(colorBtn(f.fill, T('Füllfarbe'), PALETTE, (c) => applySel({ fill: c })));
     color.push(colorBtn(f.stroke === 'none' ? 'transparent' : f.stroke, T('Rahmenfarbe'), PALETTE, (c) => applySel({ stroke: c === 'transparent' ? 'none' : c, strokeWidth: c === 'transparent' ? 0 : f.strokeWidth || 2 }), { ring: true }));
@@ -520,12 +522,12 @@ function styleControls(sel) {
     color.push(opacityBtn());
     text.push(textColorBtn(f, 'textColor'));
     text.push(selectBtn(f.fontSize ?? 18, [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
-    text.push(...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
+    text.push(fontBtn(f), ...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
   } else if (only === 'text') {
     color.push(colorBtn(f.fill || 'transparent', T('Hintergrund'), PALETTE, (c) => applySel({ fill: c }), { extra: opacityRow }));
     text.push(selectBtn(f.fontSize ?? 24, FONT_SIZES, T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(textColorBtn(f, 'color'));
-    text.push(...textStyleBtns(f), alignBtn(f.align || 'left'));
+    text.push(fontBtn(f), ...textStyleBtns(f), alignBtn(f.align || 'left'));
   } else if (only === 'connector') {
     color.push(colorBtn(f.stroke, T('Linienfarbe'), PALETTE.slice(1), (c) => applySel({ stroke: c })));
     color.push(selectBtn(f.strokeWidth || 2, STROKE_W.slice(1), T('Linienstärke'), (v) => applySel({ strokeWidth: v }), 60));
@@ -601,6 +603,7 @@ function formatItems(sel, one, only) {
       applySel({ w, h: hh });
     }));
   }
+  if (only === 'card') out.push(pickItem(T('Schriftart'), 'text', fontOf(f), FONT_NAMES, (v) => applySel({ font: v || undefined })));
   if (only === 'card') out.push(pickItem(T('Priorität'), 'chevUp', f.priority || '', [['', T('Ohne Priorität')], ...Object.entries(PRIORITIES).map(([k, p]) => [k, p.label])], (v) => applySel({ priority: v || undefined })));
   return out;
 }
@@ -2061,6 +2064,21 @@ async function exportPptx() {
   }
 }
 
+// Das ganze Board auf ein Zeichenblatt. Was fehlt (Privates, Verborgenes, Kommentare), entscheidet exportable wie bei den übrigen Formaten.
+async function exportVsdx() {
+  const all = exportable().all.filter((e) => !e.concealed);
+  if (!all.length) return toast(T('Nichts zu exportieren'));
+  toast(T('Visio-Datei wird erstellt …'));
+  try {
+    const { buildVsdx } = await import('./vsdx-export.js');
+    const { blob, missing } = await buildVsdx(sortForRender(all), getEl, app.name);
+    download(safeName(app.name) + '.vsdx', blob);
+    toast(!missing ? T('Visio-Datei erstellt') : missing === 1 ? T('Visio-Datei erstellt, 1 Element ließ sich nicht übernehmen') : T`Visio-Datei erstellt, ${missing} Elemente ließen sich nicht übernehmen`, 4000);
+  } catch (e) {
+    toast(T('Export fehlgeschlagen: ') + e.message);
+  }
+}
+
 const importInput = h('input', { type: 'file', accept: '.json,application/json,.drawio,.pptx', style: { display: 'none' } });
 document.body.append(importInput);
 importInput.addEventListener('change', () => {
@@ -2099,6 +2117,7 @@ export const exportItems = () => (!app.canCopy ? [] : [
   { label: T('Als PDF-Datei'), icon: 'present', onClick: exportPdf },
   { label: T('PDF drucken (Text markierbar)'), icon: 'present', onClick: printPdf },
   { label: T('Als PowerPoint-Datei'), icon: 'present', onClick: exportPptx },
+  { label: T('Als Visio-Zeichnung'), icon: 'shape', onClick: exportVsdx },
   { label: T('Als CSV-Tabelle'), icon: 'table', onClick: () => exportCsv(false) },
   app.sel.size ? { label: T('Auswahl als CSV'), icon: 'table', onClick: () => exportCsv(true) } : null,
   { label: T('Als JSON-Datei (Backup)'), icon: 'download', onClick: exportJson },
