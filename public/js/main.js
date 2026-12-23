@@ -21,6 +21,8 @@ import './attachments.js';
 import './images.js';
 import './link-cards.js';
 import './reviews.js';
+import './avatars.js';
+import './comment-marks.js';
 import './palette.js';
 import './guide.js';
 import './board-tools.js';

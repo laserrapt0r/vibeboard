@@ -53,6 +53,7 @@ const READ_ROLE_WRITES = new Map(Object.entries({
   'PUT /api/boards/:id/favorite': 'nur für einen selbst; Gäste prüft organize()',
   'DELETE /api/boards/:id/favorite': 'nur für einen selbst; Gäste prüft organize()',
   'PUT /api/boards/:id/comment-follows': 'nur für einen selbst; Gäste prüft commentExtras()',
+  'PUT /api/boards/:id/comment-marks': 'nur für einen selbst; Gäste prüft collaboration()',
   'PUT /api/boards/:id/follow': 'nur für einen selbst; Gäste prüft boardFollows()',
 }));
 // Chat: schreiben und reagieren ab Kommentieren. Ändern und Löschen stehen bewusst nicht hier: Der Durchlauf versucht es an einer fremden Nachricht.
@@ -78,7 +79,7 @@ const ARCHIVE_ALLOWED = new Map(Object.entries({
   'DELETE /api/boards/:id': 'in den Papierkorb legen',
   'POST /api/boards/:id/archive': 'schon archiviert, ohne Wirkung', 'DELETE /api/boards/:id/archive': 'zurückholen',
   'PUT /api/boards/:id/favorite': 'persönlich', 'DELETE /api/boards/:id/favorite': 'persönlich', 'POST /api/boards/:id/chat/read': 'eigener Lesestand',
-  'PUT /api/boards/:id/comment-follows': 'persönlich',
+  'PUT /api/boards/:id/comment-follows': 'persönlich', 'PUT /api/boards/:id/comment-marks': 'persönlich',
   'PUT /api/boards/:id/follow': 'persönlich',
   'POST /api/boards/:id/unlock': 'eigener Zugang zum Lesen; der Besitzer braucht kein Kennwort',
   'POST /api/boards/:id/duplicate': 'neues Board', 'POST /api/boards/:id/versions/:vid/copy': 'neues Board', 'POST /api/boards/:id/next-retro': 'neues Board',
@@ -91,7 +92,7 @@ const INCOGNITO_READABLE = new Map(Object.entries({
   '': 'Name, Rolle und Einstellungen', '/events': 'Verbindung; ohne Anwesende', '/poll': 'nur die eigene Verbindung', '/activity': 'im Modus ohne Namen',
   '/versions': 'Neues entsteht im Modus nur von selbst', '/previous-actions': 'andere Boards', '/polls': 'frühere Ergebnisse, neue sind gesperrt',
   '/members': 'Zugriff vergibt nur der Besitzer', '/share-candidates': 'Konten, kein Bezug zum Board', '/access-request': 'eigene Anfrage', '/access-requests': 'wer anfragt, zeigt sich bewusst; steht im Dialog',
-  '/slide-notes': 'ohne Namen', '/thumb': 'Bild', '/reviews': 'von vorher, neue sind gesperrt', '/chat': 'von vorher, neue sind gesperrt', '/comment-follows': 'eigene Einstellung', '/follow': 'eigene Einstellung',
+  '/slide-notes': 'ohne Namen', '/thumb': 'Bild', '/reviews': 'von vorher, neue sind gesperrt', '/chat': 'von vorher, neue sind gesperrt', '/comment-follows': 'eigene Einstellung', '/comment-marks': 'eigene Einstellung', '/follow': 'eigene Einstellung',
   '/comment-images/:iid': 'von vorher', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/template-links': 'ohne Namen, zum Widerrufen', '/conference': 'steht im Dialog als nicht verborgen',
   '/recordings': 'von vorher', '/recordings/:rid': 'von vorher', '/recordings/:rid/audio': 'von vorher', '/files': 'von vorher', '/files/:fid': 'von vorher', '/files/:fid/view': 'von vorher', '/files/:fid/pdf': 'von vorher', '/files/:fid/info': 'von vorher', '/files/:fid/preview': 'von vorher',
 }));
@@ -142,7 +143,16 @@ class Person {
         }
         controller.abort();
       } else text = await r.text();
-      return { status: r.status, text };
+      return {
+        status: r.status, text,
+        get data() {
+          try {
+            return JSON.parse(text);
+          } catch {
+            return null; // keine JSON-Antwort
+          }
+        },
+      };
     } catch (e) {
       return { status: 0, text: '', error: e.message };
     } finally {
@@ -3408,7 +3418,7 @@ async function templateLinks(people) {
     { id: 'karte', type: 'card', x: 0, y: 500, w: 300, h: 140, title: 'Karte', assignee: SECRET.concealed }]);
   const { client } = await pollClient(owner, url), send = (ops) => owner.json('POST', `${url}/ops`, { clientId: client, ops });
   await send([{ op: 'upsert', el: { id: 'zu', type: 'frame', x: 3000, y: 0, w: 800, h: 500, title: SECRET.concealed, concealed: true } }, { op: 'upsert', el: { id: 'drin', type: 'sticky', x: 3050, y: 50, w: 100, h: 100, text: SECRET.concealed } },
-    { op: 'comment', action: 'add', id: 'kommentar', x: 10, y: 10, text: SECRET.concealed }, { op: 'privateMode', action: 'start', active: true }, { op: 'moderation', active: true, addFacilitator: '0' }]);
+    { op: 'comment', action: 'add', id: 'kommentar', x: 10, y: 10, text: SECRET.concealed }, { op: 'privateMode', action: 'start', active: true }, { op: 'moderation', active: true, addFacilitator: '0' }, { op: 'commentLabels', action: 'add', item: { id: 'k_intern', name: SECRET.concealed, color: '#ff0000' } }]);
   await send([{ op: 'upsert', el: { id: 'privat', type: 'sticky', x: 0, y: 900, w: 100, h: 100, text: SECRET.priv } }]);
   const base = `${url}/template-links`;
   const make = async (body = {}, p = owner, u = base) => (await p.json('POST', u, body)).path.split('#')[1];
@@ -3428,6 +3438,7 @@ async function templateLinks(people) {
   check(made.status === 201 && (await mine(stranger)) === before + 1, `Vorlagenlink: Kopie → ${made.status} ${made.text.slice(0, 120)}`);
   const opened = await stranger.call('GET', `/api/boards/${copyId}/events?client=vorlage${Date.now()}&transport=poll`), els = Object.values(JSON.parse(opened.text).messages[0].board.elements);
   check(els.some((e) => e.id === 'offen') && !leaks(opened.text).length && els.length === 3 && !els.some((e) => e.type === 'comment' || e.priv || e.concealed || e.author || e.task || e.stage), `Vorlagenlink: Kopie enthält zu viel → ${els.map((e) => e.id).join()}`);
+  check(JSON.stringify((await pollClient(owner, url)).hello).includes('k_intern') && !opened.text.includes('k_intern'), 'Vorlagenlink: Labels für Kommentare gehen mit');
   check((await stranger.call('GET', url)).status === 403, 'Vorlagenlink: Zugriff auf das Original entstanden');
   check(await auditEntry(admin, 'template_link_used', (e) => e.details?.board === source && !JSON.stringify(e).includes(token)), 'Vorlagenlink: Sicherheitsprotokoll');
   // Eine Kopie ist noch frei, zwei Personen kommen gleichzeitig
@@ -3504,6 +3515,162 @@ async function templateInfo(people) {
   await owner.json('DELETE', `/api/templates/${own}`);
 }
 
+// Kommentare und Zusammenarbeit: Kennzeichen je Person, Profilbilder, Folgen über den Boardwechsel, Sperre einer Prüfung
+async function collaboration(people) {
+  const { admin, owner, editor, commenter, viewer, stranger, anon } = people;
+  const db = require('../lib/db');
+  const { id, url } = await ownBoard(owner, 'Zusammenarbeit', [
+    { id: 'f1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Entwurf', z: 1 }, { id: 'n1', type: 'sticky', x: 20, y: 20, w: 100, h: 100, text: 'drin', z: 2 },
+    { id: 'geheimF', type: 'frame', x: 5000, y: 0, w: 400, h: 300, title: 'zu', concealed: true, z: 1 }]);
+  for (const role of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'commenter', days: 7 });
+  const guest = new Person('gast-profil');
+  await guest.json('POST', '/api/guest/join', { token, name: 'Profilgast', consent: true });
+  const join = async (p, u = url) => {
+    const { client, hello, next } = await pollClient(p, u);
+    return { client, hello, next, send: (...ops) => p.call('POST', `${u}/ops`, { clientId: client, ops }).then((r) => r.data) };
+  };
+  const O = await join(owner), E = await join(editor);
+  const comment = (who, o) => who.send({ op: 'comment', x: 500, y: 500, ...o });
+  await comment(O, { action: 'add', id: 'k1', text: 'eins' });
+  await comment(O, { action: 'add', id: 'versteckt', text: 'geheim', x: 5050, y: 50 });
+
+  /* Kennzeichen: nur für einen selbst, nur an sichtbaren Threads */
+  const mark = (p, body) => p.call('PUT', `${url}/comment-marks`, body);
+  for (const p of [guest, stranger, anon]) for (const m of ['GET', 'PUT']) check([401, 403].includes((await p.call(m, `${url}/comment-marks`, m === 'PUT' ? { elementId: 'k1', pinned: true } : undefined)).status), `Kennzeichen: ${p.name} darf ${m}`);
+  check(JSON.stringify((await mark(viewer, { elementId: 'k1', pinned: true })).data) === '{"pinned":["k1"],"unread":[]}', 'Kennzeichen: Anheften geht nicht');
+  await mark(viewer, { elementId: 'k1', unread: true });
+  check(JSON.stringify((await mark(viewer, { elementId: 'k1', pinned: false })).data) === '{"pinned":[],"unread":["k1"]}', 'Kennzeichen: beide Angaben hängen aneinander');
+  check(JSON.stringify(await editor.json('GET', `${url}/comment-marks`)) === '{"pinned":[],"unread":[]}', 'Kennzeichen anderer sichtbar');
+  const none = await mark(viewer, { elementId: 'gibtesnicht', unread: true }), hidden = await mark(viewer, { elementId: 'versteckt', unread: true }), frame = await mark(viewer, { elementId: 'f1', unread: true });
+  check(none.status === 404 && hidden.status === 404 && none.text === hidden.text && frame.status === 404, 'Kennzeichen: Verborgenes verrät sich');
+  check((await mark(viewer, { elementId: 'k1' })).status === 400 && (await mark(viewer, { elementId: 'k1', pinned: 'ja' })).status === 400, 'Kennzeichen: Ungültiges angenommen');
+  await db.query(`INSERT INTO comment_marks (board_id, user_id, element_id, pinned) SELECT $1, $2, 'fest' || n, true FROM generate_series(1, 20) n`, [id, people.ids.viewer]);
+  check((await mark(viewer, { elementId: 'k1', pinned: true })).status === 409, 'Kennzeichen: Grenze greift nicht');
+  await owner.json('DELETE', `${url}/members/${people.ids.viewer}`);
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
+  check((await viewer.json('GET', `${url}/comment-marks`)).unread.length === 0, 'Kennzeichen überleben das Ende der Mitgliedschaft');
+
+  /* Profilbild und Kurzbeschreibung */
+  const put = async (p, bytes) => (await fetch(`${BASE}/api/auth/me/avatar`, { method: 'PUT', body: bytes, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', ...(p.cookie ? { Cookie: p.cookie } : {}) } })).status;
+  const big = pngBytes();
+  big.writeUInt32BE(20000, 16);
+  for (const [what, bytes, status] of [['SVG', '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>', 400], ['Text', 'x', 400], ['leer', '', 413], ['zu groß', Buffer.concat([pngBytes(), Buffer.alloc(101 * 1024)]), 413], ['zu viele Pixel', big, 400], ['GIF', Buffer.from('R0lGODlhAQABAAAAACwAAAAAAQABAAA=', 'base64'), 400]]) {
+    const s = await put(owner, bytes);
+    check(s === status, `Profilbild: ${what} → ${s}`);
+  }
+  // Aufnahmedaten speichert der Server auch dann nicht, wenn sie jemand am Browser vorbei mitschickt
+  const withChunk = (type, text) => {
+    const png = pngBytes(), extra = Buffer.alloc(12 + text.length);
+    extra.writeUInt32BE(text.length, 0);
+    extra.write(type + text, 4, 'latin1');
+    return Buffer.concat([png.subarray(0, 33), extra, png.subarray(33)]);
+  };
+  check((await put(owner, withChunk('acTL', '12345678'))) === 400, 'Profilbild: animiertes PNG angenommen');
+  check((await put(owner, withChunk('eXIf', 'GPS-GEHEIM'))) === 200, 'Profilbild: mit Aufnahmedaten abgelehnt statt bereinigt');
+  const kept = (await db.one('SELECT data FROM user_avatars WHERE user_id = $1', [people.ids.owner])).data;
+  check(kept.length > 0 && !kept.includes('GEHEIM') && !kept.includes('eXIf'), 'Profilbild: Aufnahmedaten gespeichert');
+  check((await put(anon, pngBytes())) === 401 && [401, 403].includes(await put(guest, pngBytes())), 'Profilbild: ohne Konto angenommen');
+  check((await put(owner, pngBytes())) === 200 && (await put(stranger, pngBytes('fremd'))) === 200, 'Profilbild: Hochladen geht nicht');
+  await owner.json('PATCH', '/api/auth/me', { bio: '  Leitet\ndas \u202eProjekt ' + 'x'.repeat(300) });
+  const me = await owner.json('GET', '/api/auth/me');
+  check(me.user.bio.startsWith('Leitet das Projekt x') && [...me.user.bio].length === 160 && !!me.avatar, `Kurzbeschreibung: ${JSON.stringify(me.user.bio)}`);
+  const avatar = (p, uid, u = url) => p.call('GET', `${u}/profiles/${uid}/avatar`);
+  for (const p of [editor, commenter]) {
+    const list = (await p.json('GET', `${url}/profiles`)).people;
+    check(list.length === 1 && list[0].id === String(people.ids.owner) && Object.keys(list[0]).sort().join() === 'bio,id,rev', `Profile: ${p.name} sieht ${JSON.stringify(list)}`);
+    check((await avatar(p, people.ids.owner)).status === 200, `Profilbild: ${p.name} sieht es nicht`);
+    check((await avatar(p, people.ids.stranger)).status === 404 && (await avatar(p, 'x')).status === 404, `Profilbild: ${p.name} sieht das einer Person ohne Bezug zum Board`);
+  }
+  for (const p of [viewer, guest, stranger, anon]) for (const path of ['/profiles', `/profiles/${people.ids.owner}/avatar`]) check([401, 403].includes((await p.call('GET', url + path)).status), `Profile: ${p.name} liest ${path}`);
+  check([403].includes((await editor.call('DELETE', `/api/admin/users/${people.ids.owner}/profile`)).status), 'Profil: ohne Administration entfernt');
+  await admin.json('DELETE', `/api/admin/users/${people.ids.stranger}/profile`);
+  check((await stranger.call('GET', '/api/auth/me/avatar')).status === 404 && !(await stranger.json('GET', '/api/auth/me')).avatar, 'Profil: Administration kann nicht entfernen');
+  // Mit dem Konto verschwindet das Bild
+  const gone = await admin.json('POST', '/api/admin/users', { name: 'geht', email: 'geht@example.org', password: PASSWORD, role: 'user' });
+  check((await put(await login(new Person('geht'), 'geht@example.org'), pngBytes('geht'))) === 200, 'Profilbild: Gegenprobe');
+  await admin.json('DELETE', `/api/admin/users/${gone.id}`);
+  check((await db.query('SELECT 1 FROM user_avatars WHERE user_id = $1', [gone.id])).rows.length === 0, 'Profilbild überlebt das Konto');
+
+  /* Folgen über den Boardwechsel: nur auf Boards, die man öffnen darf und schon kennt */
+  const target = await ownBoard(owner, 'ZIELBOARD-GEHEIM');
+  await owner.json('PATCH', target.url, { linkAccess: 'edit' }); // steht per Link offen, aber commenter kennt es nicht
+  await owner.json('POST', `${target.url}/members`, { email: 'editor@example.org', role: 'viewer', notify: false });
+  const ask = (p, uid = people.ids.commenter) => p.call('GET', `${url}/follow-next?user=${uid}`);
+  const C = await join(commenter), V = await join(viewer);
+  check((await ask(editor)).text === '{"board":null}', 'Folgen: Person ist noch da');
+  // commenter geht auf das Zielboard; dafür darf und kennt es commenter jetzt
+  await owner.json('POST', `${target.url}/members`, { email: 'commenter@example.org', role: 'commenter', notify: false });
+  await join(commenter, target.url);
+  // Wechsel der Rolle trennt die Verbindung zum alten Board: So verlässt commenter es sicher und sofort
+  await owner.json('PATCH', `${url}/members/${people.ids.commenter}`, { role: 'editor' });
+  check((await ask(editor)).data?.board === target.id, `Folgen: Mitglied erfährt das Ziel nicht: ${(await ask(editor)).text}`);
+  const closed = await ask(viewer);
+  check(closed.text === '{"board":null}', `Folgen: verrät ein Board, das nur per Link offen steht: ${closed.text}`);
+  check((await ask(admin)).text === '{"board":null}', 'Folgen: ohne Verbindung zum Board beantwortet');
+  check((await ask(viewer, people.ids.owner)).text === closed.text && (await ask(viewer, 'x')).text === closed.text, 'Folgen: Antworten unterscheiden sich');
+  for (const p of [guest, stranger, anon]) check([401, 403].includes((await ask(p)).status), `Folgen: ${p.name} fragt`);
+  void C;
+
+  /* Einzelne zu sich holen: nur mit Bearbeitungsrecht */
+  check((await viewer.call('POST', `${url}/signal`, { clientId: V.client, kind: 'summon', data: { to: 'x' } })).status === 403, 'Holen: Betrachter holt');
+
+  /* Prüfung mit Sperre */
+  const people3 = [people.ids.commenter];
+  const lockIt = (reviewers) => editor.call('POST', `${url}/reviews`, { elementId: 'f1', reviewers, locked: true });
+  check((await lockIt([people.ids.editor])).status === 400, 'Prüfung: Sperre nur mit sich selbst als prüfender Person');
+  const M = await join(owner);
+  for (const set of [{ reserveTools: true, editLock: false }, { reserveTools: false, editLock: true }]) {
+    await M.send({ op: 'moderation', active: true, ...set });
+    check((await lockIt(people3)).status === 403, `Prüfung: Sperre an der Moderation vorbei ${JSON.stringify(set)}`);
+  }
+  await M.send({ op: 'moderation', active: false }, { op: 'patch', id: 'f1', set: { modLock: true }, unset: [] });
+  check((await lockIt(people3)).status === 409, 'Prüfung: Sperre auf einem gesperrten Element');
+  await M.send({ op: 'patch', id: 'f1', set: {}, unset: ['modLock'] });
+  await editor.json('POST', `${url}/reviews`, { elementId: 'f1', reviewers: people3, locked: true, due: '2020-01-01' });
+  const review = async (p = editor) => (await p.json('GET', `${url}/reviews`)).reviews.find((r) => r.elementId === 'f1');
+  const r1 = await review();
+  check(r1.locked && r1.holds, 'Prüfung: Sperre wirkt nicht');
+  const O2 = await join(owner), E2 = await join(editor);
+  for (const w of [O2, E2]) check((await w.send({ op: 'patch', id: 'n1', set: { text: 'geändert' }, unset: [] })).blocked === 'reviewLock', 'Prüfung: Geprüftes lässt sich ändern');
+  for (const p of [viewer, commenter]) check((await p.call('PATCH', `${url}/reviews/${r1.id}`, { locked: false })).status === 403, `Prüfung: ${p.name} hebt die Sperre auf`);
+  check(await auditEntry(admin, 'review_locked', (e) => e.details?.board === id && e.details?.element === 'f1'), 'Prüfung: Sperre beim Anlegen fehlt im Protokoll');
+  // Moderierende heben auf, setzen aber nicht; ohne Moderation gehört die Sperre wieder denen, die angefordert haben
+  const setLock = async (p, on) => (await p.call('PATCH', `${url}/reviews/${r1.id}`, { locked: on })).status;
+  await O2.send({ op: 'moderation', active: true, addFacilitator: String(people.ids.commenter) });
+  check((await setLock(commenter, false)) === 200 && !(await review()).holds, 'Prüfung: Moderierende heben die Sperre nicht auf');
+  check((await setLock(commenter, true)) === 403 && (await setLock(editor, true)) === 403, 'Prüfung: Sperre während der Moderation gesetzt');
+  await O2.send({ op: 'moderation', active: false });
+  check((await setLock(editor, true)) === 200 && (await review()).holds, 'Prüfung: erneutes Sperren geht nicht');
+  // Mahnung: einmal, nur an Ausstehende
+  const due = async (p) => (await p.json('GET', '/api/notifications')).items.filter((n) => n.boardId === id && n.kind === 'review_due').length;
+  const reviews = require('../lib/reviews');
+  await reviews.remind();
+  await reviews.remind();
+  check((await due(commenter)) === 1 && (await due(editor)) === 0, `Prüfung: Mahnung ${await due(commenter)}/${await due(editor)}`);
+  const decide = (p, body) => p.call('POST', `${url}/reviews/${r1.id}/decision`, body);
+  check((await decide(commenter, { decision: 'changes' })).status === 400, 'Prüfung: Auflage ohne Beschreibung');
+  check((await decide(owner, { decision: 'changes', comment: 'x' })).status === 403, 'Prüfung: Unbeteiligte entscheiden');
+  check((await decide(commenter, { decision: 'changes', comment: 'Titel kürzen' })).status === 200, 'Prüfung: mit Änderungen annehmen geht nicht');
+  const r2 = await review();
+  check(r2.status === 'changes' && !r2.holds, `Prüfung: Stand ${r2.status}, Sperre ${r2.holds}`);
+  check(!(await E2.send({ op: 'patch', id: 'n1', set: { text: 'geändert' }, unset: [] })).blocked && (await review()).status === 'changes', 'Prüfung: nach der Entscheidung noch gesperrt oder überholt');
+  check((await editor.call('POST', `${url}/reviews/${r1.id}/restart`, { due: '2999-01-01' })).status === 200 && (await review()).holds && (await review()).due === '2999-01-01', 'Prüfung: neue Runde sperrt nicht wieder');
+  check((await editor.call('PATCH', `${url}/reviews/${r1.id}`, { locked: false })).status === 200 && !(await review()).holds, 'Prüfung: Aufheben geht nicht');
+  void E;
+  // Mit dem Konto der letzten prüfenden Person endet die Sperre, auch auf einem gerade offenen Board
+  const last = await admin.json('POST', '/api/admin/users', { name: 'prueft', email: 'prueft@example.org', password: PASSWORD, role: 'user' });
+  await owner.json('POST', `${url}/members`, { email: 'prueft@example.org', role: 'commenter', notify: false });
+  await O2.send({ op: 'upsert', el: { id: 'f9', type: 'frame', x: 9000, y: 0, w: 400, h: 300, title: 'Neun', z: 1 } });
+  await owner.json('POST', `${url}/reviews`, { elementId: 'f9', reviewers: [last.id], locked: true });
+  const rename = () => O2.send({ op: 'patch', id: 'f9', set: { title: 'anders' }, unset: [] });
+  check((await rename()).blocked === 'reviewLock', 'Prüfung: Gegenprobe zur Kontolöschung');
+  await admin.json('DELETE', `/api/admin/users/${last.id}`);
+  check(!(await rename()).blocked, 'Prüfung: Sperre überlebt das Konto der prüfenden Person');
+  await owner.json('DELETE', url);
+  await owner.json('DELETE', target.url);
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -3562,6 +3729,7 @@ async function main() {
     await folderCopies(people);
     await templateLinks(people);
     await templateInfo(people);
+    await collaboration(people);
     await branding(people, ids);
     await otherPersonInTab(people);
     await idleSignOut(people);

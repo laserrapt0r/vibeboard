@@ -369,6 +369,17 @@ export function setBackground(background) {
   scheduleSaveThumb();
 }
 
+// Gelöschte Labels verschwinden ebenso von allen Kommentaren
+function dropUnknownLabels() {
+  const known = new Set((app.session.commentLabels || []).map((l) => l.id));
+  for (const el of [...app.els.values()]) {
+    if (el.type !== 'comment' || !el.labelId || known.has(el.labelId)) continue;
+    const { labelId, ...rest } = el;
+    applyRemoteOp({ op: 'upsert', el: rest });
+  }
+}
+app.on('session', (what) => what === 'commentLabels' && dropUnknownLabels());
+
 // Gelöschte Felder nehmen ihre Werte mit. Der Server hat sie schon entfernt und schickt dafür nicht jede Karte noch einmal.
 function dropUnknownValues() {
   const known = new Set((app.session.cardFields || []).map((x) => x.id));
@@ -382,7 +393,7 @@ function dropUnknownValues() {
 }
 app.on('session', (what) => what === 'cardFields' && dropUnknownValues());
 
-app.on('session', (what) => (what === 'all' ? applyConfig() : (what === 'layers' || what === 'cardFields') && applyConfig()));
+app.on('session', (what) => (what === 'all' ? applyConfig() : ['layers', 'cardFields', 'commentLabels'].includes(what) && applyConfig()));
 
 /** Felder und Ebenen aus einer importierten Datei übernehmen, die es hier noch nicht gibt. Der Server prüft sie wie jede Eingabe. */
 export function importConfig(data) {
@@ -396,6 +407,16 @@ export function importConfig(data) {
     fresh.forEach((item) => app.sync.op({ op: kind, action: 'add', item: { ...item, locked: false } }));
     app.session[kind] = [...known, ...fresh.map((x) => ({ ...x, locked: false }))];
     app.emit('session', kind);
+  }
+  // Labels für Kommentare legt nur der Besitzer fest; ohne ihn kommen die Kommentare ohne Label an
+  const labels = app.session.commentLabels || [];
+  const fresh = app.role !== 'owner' ? [] : (Array.isArray(data?.commentLabels) ? data.commentLabels : [])
+    .filter((x) => x && /^k_[a-z0-9]{4,12}$/.test(x.id) && typeof x.name === 'string' && x.name.trim() && /^#[0-9a-f]{6}$/i.test(x.color) && !labels.some((k) => k.id === x.id)).slice(0, Math.max(0, 12 - labels.length))
+    .map(({ id, name, color }) => ({ id, name, color: color.toLowerCase() }));
+  if (fresh.length) {
+    fresh.forEach((item) => app.sync.op({ op: 'commentLabels', action: 'add', item }));
+    app.session.commentLabels = [...labels, ...fresh];
+    app.emit('session', 'commentLabels');
   }
   // Eingefügtes nennt diese Kennungen schon: Der Server muss sie vorher kennen
   app.sync.flush();
@@ -586,6 +607,7 @@ function renderEnv() {
     zoom: app.view.z,
     showAuthor: app.settings.showAuthor,
     reviews: app.reviews,
+    unread: app.unreadComments,
     placeholders: true,
     me: app.user && app.user.id,
     boardId,
@@ -3792,7 +3814,7 @@ function startMarquee(e, start, pendingSelect, picking = false) {
 // Sperre und Fixierung schützen vor versehentlichem Verschieben einzelner Teile. Wer den Frame bewegt, meint alles darin:
 // Sonst fiele eine Vorlage beim Verschieben auseinander. Was die Moderation sperrt, bleibt stehen.
 function pageOfMovedFrame(el) {
-  if (el.modLock || layerLocked(el)) return false;
+  if (el.modLock || layerLocked(el) || reviewLocked(el)) return false;
   return selectedEls().some((f) => f.type === 'frame' && !isLocked(f) && frameChildren(f).some((c) => c.id === el.id));
 }
 
@@ -4969,7 +4991,7 @@ stage.addEventListener('dblclick', (e) => {
   const hit = hitInfo(e.target);
   if (hit && isLocked(hit.el) && !textOpen(hit.el)) {
     setSelection([hit.el.id]);
-    toast(layerLocked(hit.el) ? T`Die Ebene „${layerOf(hit.el).name}“ ist gesperrt. Entsperren lässt sie sich im Panel „Ebenen“.` : hit.el.locked && !(hit.el.modLock && !app.isFacilitator) ? T('Dieses Element ist gesperrt – zum Bearbeiten entsperren (Strg+L oder Schloss-Symbol)') : T('Dieses Element hat die Moderation für Teilnehmende gesperrt'), 3500);
+    toast(reviewLocked(hit.el) ? T('Dieser Inhalt wird gerade geprüft und ist bis zur Entscheidung gesperrt. Kommentieren geht weiter.') : layerLocked(hit.el) ? T`Die Ebene „${layerOf(hit.el).name}“ ist gesperrt. Entsperren lässt sie sich im Panel „Ebenen“.` : hit.el.locked && !(hit.el.modLock && !app.isFacilitator) ? T('Dieses Element ist gesperrt – zum Bearbeiten entsperren (Strg+L oder Schloss-Symbol)') : T('Dieses Element hat die Moderation für Teilnehmende gesperrt'), 3500);
     return;
   }
   const w = toWorld(e.clientX, e.clientY);
@@ -5836,7 +5858,7 @@ export function togglePin() {
 
 // Löscht Frames samt Inhalt, auch fixierte und gesperrte Teile – was die Moderation oder eine Ebene sperrt, und Kommentare bleiben
 export async function deleteFramesWithContent() {
-  const fixed = (e) => (e.modLock && !app.isFacilitator) || layerLocked(e);
+  const fixed = (e) => (e.modLock && !app.isFacilitator) || layerLocked(e) || reviewLocked(e);
   const list = selectedEls().filter((e) => e.type === 'frame' && !fixed(e));
   const ids = new Set(list.map((f) => f.id));
   for (const f of list) frameChildren(f).forEach((c) => ids.add(c.id));
@@ -5854,21 +5876,24 @@ export async function deleteFramesWithContent() {
 
 export function toggleLock() {
   if (app.viewOnly) return;
-  const sel = selectedEls();
+  const sel = selectedEls().filter((e) => !reviewLocked(e));
   const lock = !sel.every((e) => e.locked);
   act(() => sel.forEach((el) => setEl({ ...el, locked: lock })));
   scheduleRender(true);
   app.emit('selection');
 }
 
-// Gesperrt für mich: selbst gesperrt oder von der Moderation für Teilnehmende gesperrt
+// Gehört zu etwas, das gerade geprüft wird und dafür gesperrt ist. Das gilt für alle, auch für den Besitzer (lib/review-content.js).
+export const reviewLocked = (el) => !!app.reviewHolds?.length && globalThis.ReviewArea.held(app.reviewHolds, el, getEl);
+
+// Gesperrt für mich: selbst gesperrt, von der Moderation für Teilnehmende gesperrt oder gerade in Prüfung
 export function isLocked(el) {
-  return !!el && (!!el.locked || (!!el.modLock && !app.isFacilitator) || layerLocked(el));
+  return !!el && (!!el.locked || (!!el.modLock && !app.isFacilitator) || layerLocked(el) || reviewLocked(el));
 }
 
 // Fixiert, aber Text frei: Die Sperre der Moderation geht immer vor
 export function textOpen(el) {
-  return !!el && el.locked === 'text' && el.type !== 'card' && !(el.modLock && !app.isFacilitator) && !layerLocked(el);
+  return !!el && el.locked === 'text' && el.type !== 'card' && !(el.modLock && !app.isFacilitator) && !layerLocked(el) && !reviewLocked(el);
 }
 
 // Moderation: Elemente für Teilnehmende sperren bzw. freigeben (der Server prüft die Berechtigung)

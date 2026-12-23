@@ -2,8 +2,9 @@
 // Verbinden wird die neueste Seite vollständig geladen, so fehlt nach einer Unterbrechung nichts, auch keine Änderung oder Löschung.
 // rev zählt die Stände einer Nachricht: Ein älterer Stand überschreibt nie einen neueren, egal in welcher Reihenfolge er eintrifft.
 import { T, LOCALE, guestName } from './i18n.js';
-import { h, api, ICONS, initials, toast, confirmDialog, throttle, uid } from './util.js';
+import { h, api, ICONS, toast, confirmDialog, throttle, uid } from './util.js';
 import { app } from './core.js';
+import { avatar } from './avatars.js';
 import { safeLink, REACTIONS } from './render.js';
 import { boardPeople, closePop, currentSidePanel, mentionInput, popover, showSidePanel, toggleSidePanel } from './ui.js';
 import * as bell from './notifications.js';
@@ -268,7 +269,7 @@ function messageNode(m, follows) {
     return h('button', { class: 'chat-chip' + (on ? ' on' : ''), 'data-act': 'chip' + emoji, disabled: !app.canComment, 'aria-pressed': String(on), title: names, 'aria-label': `${emoji} ${n} – ${names}`, onclick: () => react(m, emoji) }, `${emoji} ${n}`);
   });
   return h('div', { class: 'chat-msg' + (follows ? ' follows' : '') + (mine ? ' mine' : ''), tabindex: '-1' },
-    follows ? null : h('div', { class: 'comment-meta' }, h('span', { class: 'avatar xs', style: { background: m.color || '#888888' }, 'aria-hidden': 'true' }, initials(m.author)),
+    follows ? null : h('div', { class: 'comment-meta' }, avatar(m.uid, m.author, m.color),
       h('b', {}, guestName(m.author)), h('span', { class: 'muted' }, timeOf(m.ts))),
     m.reply ? h('button', { class: 'chat-quote', 'data-act': 'quote', title: T('Zur ursprünglichen Nachricht'), onclick: () => jumpTo(m.reply.id) },
       m.reply.deleted ? null : h('b', {}, guestName(m.reply.author)), h('span', {}, quoteText(m.reply))) : null,

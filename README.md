@@ -89,7 +89,7 @@ All content in the screenshots is sample data.
 | **Images** | by upload, drag & drop or from the clipboard; large images are scaled down automatically |
 | **Stickers** | Emojis as freely placeable elements |
 | **Links** | Attach a URL to elements, or link to another element or frame of the same board (a click jumps there, “Back” returns) |
-| **Comments** | Threads anywhere or attached to an element (they follow it), @mentions with suggestion list and notification, “Done” status, assign as a task (with due date), comment overview with the “Assigned to me” filter, attached images, follow single or all threads |
+| **Comments** | Threads anywhere or attached to an element (they follow it), @mentions with suggestion list and notification, “Done” status, assign as a task (with due date), comment overview with the “Assigned to me” filter, attached images, follow single or all threads, emoji reactions, labels with filter, mark decisions and collapse threads, pin threads, @all |
 
 Pasting multi-line text into the board automatically creates one note per line.
 
@@ -177,6 +177,9 @@ Pasting multi-line text into the board automatically creates one note per line.
 ### Teamwork
 - **Notifications:** Bell on the home page and in the board for @mentions, replies and assigned comments – live and, if
   desired, by email (at most one per board every ten minutes, can be switched off in the profile).
+- **Mentions on the board:** @name in a note, text or shape notifies the person.
+- **Follow across boards:** Following continues on the next board if you already know it and may open it; bring single people to your view.
+- **Profile picture and short description** for accounts that share a board.
 - **Activity history:** who created, changed, deleted or commented what and when – summarized, with a jump to the
   element. On opening, a notice shows the changes by others since your last visit and marks them on the canvas.
 - **“Comment” role** between view and edit – for business units, customers or reviews.
@@ -279,7 +282,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 
 ### Reviews and work items
 - **Review documents on the board:** Put all pages of a PDF on the board as a frame, then comment and draw on them. Office files work with the optional converter.
-- **Reviews:** Submit frames and files to reviewers. Approving needs only the comment role, changes invalidate an approval, and the status shows on the element. Open reviews appear under “To review” in “My tasks”, and every round stays available with its reasons.
+- **Reviews:** Submit frames and files to reviewers. Approving needs only the comment role, changes invalidate an approval, and the status shows on the element. Open reviews appear under “To review” in “My tasks”, and every round stays available with its reasons. “Accept with changes”, an optional content lock until the decision, a reminder after the deadline and the approved frame as PDF.
 - **Kanban and timeline:** Other views of the same cards, usable without a mouse. Each column has a “+” for quick entry and shows its story point total; “Blocked by” links cards, with arrows on the timeline.
 - **Custom card fields:** Each board can define its own fields (text, number, date, choice), show them on the card and group Kanban by a choice field. Search, CSV and the API include them.
 - **Quick entry for cards:** The card tool lets you type the title directly on the card, details are under “Edit card”.
@@ -752,6 +755,8 @@ All data is stored in your own PostgreSQL database:
 | `board_favorites` | Which boards a person has starred |
 | `comment_images` | Images in comments; removed after 7 days without a reference |
 | `comment_follows` | Which comment threads a person follows |
+| `comment_marks` | Threads a person has pinned or marked as unread |
+| `user_avatars` | Profile pictures |
 | `board_follows` | Who follows changes to which board |
 | `link_unlocks` | Who has entered the password of a protected board link, and when |
 | `deleted_elements` | Deleted elements that can be restored; same retention as the trash, at most 500 per board |
@@ -802,6 +807,11 @@ lib/
   comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
   board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
+  comment-marks.js     Angeheftete und als ungelesen gemerkte Threads
+  text-mentions.js     @Name in Elementen
+  follow-next.js       Folgen über den Boardwechsel hinweg
+  profiles.js          Profilbild und Kurzbeschreibung
+  review-content.js    Geprüfter Inhalt: Fingerabdruck und Sperre
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen

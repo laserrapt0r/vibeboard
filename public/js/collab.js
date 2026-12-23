@@ -22,6 +22,8 @@ import { playMusic, muteMusic, musicMuted, boardSound } from './sounds.js';
 import { incognito, setIncognito } from './incognito.js';
 import { pickArea, setSpotlight, localSpotlight } from './spotlight.js';
 import { nextApproval, tally, votable } from './vote-rules.js';
+import { withAvatar, bioOf } from './avatars.js';
+import { initFollowBoards } from './follow-boards.js';
 import { handLabel, handQueue, lowerHand, toggleHand } from './hands.js';
 
 // Gesperrte Werkzeuge (Moderation): Hinweis statt Aktion
@@ -50,10 +52,15 @@ function renderAvatars() {
     const b = h('button', { class: 'avatar' + (app.following === p.clientId ? ' following' : '') + (p.away ? ' away' : '') + (no ? ' hand' : ''), style: { background: p.color }, title: p.name + (p.role === 'contributor' ? T(' (Beiträge)') : p.role === 'commenter' ? T(' (kommentieren)') : p.viewOnly ? T(' (ansehen)') : '') + (p.away ? T(' – abwesend') : '') + (no ? ' – ' + T`Hand gehoben (Platz ${no})` : '') }, initials(p.name),
       no ? h('span', { class: 'hand-badge', 'aria-hidden': 'true' }, '✋' + no) : null);
     if (no) b.setAttribute('aria-label', b.title);
+    if (!p.guest) withAvatar(b, p.userId);
     b.onclick = () => menu(b, [
-      { header: p.name },
+      { header: p.name + (bioOf(p.userId) ? ' – ' + bioOf(p.userId) : '') },
       { label: app.following === p.clientId ? T('Nicht mehr folgen') : T('Folgen'), icon: 'users', onClick: () => follow(app.following === p.clientId ? null : p.clientId) },
       { label: T('Zur Position springen'), icon: 'fit', disabled: !p.view, onClick: () => p.view && fitTo(p.view, { pad: 0, maxZ: 8 }) },
+      ...(app.viewOnly || toolsReserved() ? [] : [{ label: T('Zu mir holen'), icon: 'chevRight', onClick: () => {
+        app.sync.signal('summon', { rect: visibleRect(), name: app.user.name, to: p.clientId });
+        toast(T`${p.name} wurde zu deiner Ansicht geholt`);
+      } }]),
       ...(no && app.isFacilitator ? [{ label: T('Hand senken'), icon: 'handUp', onClick: () => lowerHand(p.userId) }] : []),
       ...facilitatorItems(p),
     ]);
@@ -1389,6 +1396,7 @@ function setPeers(list) {
 }
 
 export function initCollab() {
+  initFollowBoards({ follow, busy: occupied });
   const hadView = initCore();
   const s = app.sync;
   let first = true;
@@ -1547,7 +1555,7 @@ export function initCollab() {
           toast(T`${op.voting.by || T('Jemand')} hat eine Abstimmung gestartet`);
         }
         renderVoting();
-      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView', 'background', 'cardFields', 'layers', 'breakout', 'spotlight', 'incognito'].includes(op.op)) {
+      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView', 'background', 'cardFields', 'commentLabels', 'layers', 'breakout', 'spotlight', 'incognito'].includes(op.op)) {
         app.session[op.op] = op[op.op];
         app.emit('session', op.op);
       }
@@ -1574,10 +1582,12 @@ export function initCollab() {
     const p = app.peers.get(msg.clientId);
     app.peers.delete(msg.clientId);
     removeCursor(msg.clientId);
-    if (app.following === msg.clientId) app.following = null;
+    const followed = app.following === msg.clientId;
+    if (followed) app.following = null;
     app.emit('peers');
     scheduleRender(true);
     if (p) toast(T`${p.name} hat das Board verlassen`);
+    if (p && followed) app.emit('followedLeft', p);
   });
   s.on('signal', (msg) => {
     const p = app.peers.get(msg.from);
@@ -1611,7 +1621,7 @@ export function initCollab() {
       case 'summon':
         if (audience?.following || app.heldFrame) break;
         fitTo(d.rect, { pad: 0, maxZ: 8 });
-        toast(T`${p.name} hat alle zu sich geholt`);
+        toast(d.to ? T`${p.name} hat dich zu sich geholt` : T`${p.name} hat alle zu sich geholt`);
         break;
       case 'lead':
         p.view = d.rect;

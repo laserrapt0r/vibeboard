@@ -1,17 +1,25 @@
 // Prüfungen: Frames und Dateien Prüfenden vorlegen, Entscheidungen sammeln und den Stand sichtbar machen
 import { T, LOCALE } from './i18n.js';
-import { h, api, toast, modal, initials, confirmDialog } from './util.js';
+import { h, api, toast, modal, confirmDialog, ICONS } from './util.js';
 import { app, getEl, fitTo, setSelection, scheduleRender, markDirty } from './core.js';
-import { currentSidePanel, renderSidePanel, toggleSidePanel, boardPeople } from './ui.js';
+import { currentSidePanel, renderSidePanel, toggleSidePanel, exportable, exportReviewedPdf } from './ui.js';
+import { avatar } from './avatars.js';
 
 const STATUS = {
   open: [T('In Prüfung'), 'warn'],
   approved: [T('Genehmigt'), 'ok'],
+  changes: [T('Mit Änderungen angenommen'), 'ok'],
   rejected: [T('Abgelehnt'), 'bad'],
   outdated: [T('Geändert nach Prüfung'), 'warn'],
   missing: [T('Element gelöscht'), 'off'],
 };
 const base = () => `/api/boards/${encodeURIComponent(app.boardId)}/reviews`;
+const DECIDED = {
+  approved: { done: T('hat genehmigt'), old: T('hat einen älteren Stand genehmigt'), toast: T('Genehmigt'), button: T('Genehmigen'), label: T('Anmerkung (optional)'), title: (r) => T`„${r.title}“ genehmigen` },
+  changes: { done: T('hat mit Änderungen angenommen'), toast: T('Mit Änderungen angenommen'), button: T('Mit Änderungen annehmen'), label: T('Was soll sich noch ändern?'), title: (r) => T`„${r.title}“ mit Änderungen annehmen`, needsNote: true },
+  rejected: { done: T('hat abgelehnt'), toast: T('Abgelehnt'), button: T('Ablehnen'), label: T('Begründung'), title: (r) => T`„${r.title}“ ablehnen`, needsNote: true },
+};
+const decided = (p, none) => (p.decision === 'approved' && p.outdated ? DECIDED.approved.old : DECIDED[p.decision]?.done || none);
 let focusId = null; // Prüfung, zu der gerade gesprungen wurde
 
 export async function loadReviews() {
@@ -20,7 +28,10 @@ export async function loadReviews() {
     const { reviews } = await api(base(), { quiet: true });
     const before = [...(app.reviews?.keys() || [])];
     app.reviews = new Map(reviews.map((r) => [r.elementId, r]));
+    const held = String(app.reviewHolds || '');
+    app.reviewHolds = reviews.filter((r) => r.holds).map((r) => r.elementId);
     [...before, ...app.reviews.keys()].forEach(markDirty);
+    if (held !== String(app.reviewHolds)) app.emit('selection'); // Werkzeuge der Auswahl hängen an der Sperre
     scheduleRender(true);
     if (currentSidePanel() === 'reviews') renderSidePanel();
   } catch {
@@ -46,6 +57,7 @@ export async function requestReview(el) {
   const boxes = people.map((p) => ({ p, cb: h('input', { type: 'checkbox', value: p.id, disabled: p.role === 'viewer' }) }));
   const note = h('textarea', { rows: 3, maxlength: 2000 });
   const due = h('input', { type: 'date' });
+  const locked = h('input', { type: 'checkbox' });
   const err = h('div', { class: 'form-error hidden', role: 'alert' });
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
@@ -55,7 +67,7 @@ export async function requestReview(el) {
       return err.classList.remove('hidden');
     }
     try {
-      await api(base(), { method: 'POST', body: { elementId: el.id, reviewers, note: note.value, due: due.value } });
+      await api(base(), { method: 'POST', body: { elementId: el.id, reviewers, note: note.value, due: due.value, locked: locked.checked } });
     } catch (ex) {
       // Dialog bleibt offen, damit Hinweis und Datum nicht verloren gehen
       err.textContent = ex.message;
@@ -69,34 +81,40 @@ export async function requestReview(el) {
   h('fieldset', { class: 'plain' }, h('legend', {}, T('Prüfende Personen')),
     h('div', { class: 'check-grid' }, boxes.map((b) => h('label', { class: 'check' + (b.cb.disabled ? ' muted' : '') }, b.cb, b.p.displayName, h('span', { class: 'muted small' }, ' · ' + (ROLE_NAME[b.p.role] || '') + (b.cb.disabled ? T(' – kann nicht prüfen') : '')))))),
   h('label', {}, T('Hinweis an die Prüfenden (optional)'), note),
-  h('label', {}, T('Bis wann (optional)'), due),
+  h('label', {}, T('Bis wann (optional)'), due, h('span', { class: 'field-hint' }, T('Nach Ablauf erinnern wir einmal alle, die noch nicht entschieden haben.'))),
+  h('label', { class: 'check' }, locked, T('Inhalt bis zur Entscheidung sperren')),
+  h('p', { class: 'field-hint' }, T('Solange geprüft wird, kann niemand den Inhalt ändern, auch du nicht. Kommentieren geht weiter. Aufheben können die Sperre du, der Besitzer und Moderierende.')),
   err,
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Anfordern'))));
   const m = modal(T`Prüfung anfordern: ${el.title || el.name || T('Frame')}`, form);
 }
 
 function decide(r, decision) {
-  const comment = h('textarea', { rows: 3, maxlength: 2000, required: decision === 'rejected' });
+  const comment = h('textarea', { rows: 3, maxlength: 2000, required: !!DECIDED[decision].needsNote });
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
-    await send(() => api(`${base()}/${r.id}/decision`, { method: 'POST', body: { decision, comment: comment.value } }), decision === 'approved' ? T('Genehmigt') : T('Abgelehnt'));
+    await send(() => api(`${base()}/${r.id}/decision`, { method: 'POST', body: { decision, comment: comment.value } }), DECIDED[decision].toast);
     m.close();
   } },
-  h('label', {}, decision === 'rejected' ? T('Begründung') : T('Anmerkung (optional)'), comment),
+  h('label', {}, DECIDED[decision].label, comment),
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')),
-    h('button', { type: 'submit', class: 'btn ' + (decision === 'rejected' ? 'danger' : 'primary') }, decision === 'approved' ? T('Genehmigen') : T('Ablehnen'))));
-  const m = modal(decision === 'approved' ? T`„${r.title}“ genehmigen` : T`„${r.title}“ ablehnen`, form);
+    h('button', { type: 'submit', class: 'btn ' + (decision === 'rejected' ? 'danger' : 'primary') }, DECIDED[decision].button)));
+  const m = modal(DECIDED[decision].title(r), form);
+  comment.focus();
 }
 
 function restart(r) {
   const note = h('textarea', { rows: 3, maxlength: 2000 });
+  // Eine laufende Frist gilt weiter, solange sie niemand ändert; eine verstrichene entfällt
+  const due = h('input', { type: 'date', value: r.due && r.due >= new Date().toISOString().slice(0, 10) ? r.due : '' });
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
-    await send(() => api(`${base()}/${r.id}/restart`, { method: 'POST', body: { note: note.value } }), T('Erneut vorgelegt'));
+    await send(() => api(`${base()}/${r.id}/restart`, { method: 'POST', body: { note: note.value, due: due.value } }), T('Erneut vorgelegt'));
     m.close();
   } },
   h('p', { class: 'muted small' }, T('Die bisherigen Entscheidungen bleiben als frühere Runde sichtbar. Die Prüfenden entscheiden neu.')),
   h('label', {}, T('Hinweis an die Prüfenden (optional)'), note),
+  h('label', {}, T('Bis wann (optional)'), due),
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Erneut vorlegen'))));
   const m = modal(T`„${r.title || T('Ohne Titel')}“ erneut vorlegen`, form);
   note.focus();
@@ -111,9 +129,9 @@ function pastRounds(r) {
       h('div', { class: 'muted small' }, o.closedBy ? T`Runde ${o.round} · ${when(o.closedAt)} erneut vorgelegt von ${o.closedBy}` : T`Runde ${o.round} · ${when(o.closedAt)} erneut vorgelegt`),
       o.note ? h('p', { class: 'small' }, o.note) : null,
       h('ul', { class: 'review-people' }, o.people.map((p) => h('li', {},
-        h('span', { class: 'avatar xs', style: { background: p.color } }, initials(p.name)),
+        avatar(p.id, p.name, p.color),
         h('span', {}, p.name), ' ',
-        h('span', { class: 'muted small' }, p.decision === 'approved' ? T('hat genehmigt') : p.decision === 'rejected' ? T('hat abgelehnt') : T('hat nicht entschieden')),
+        h('span', { class: 'muted small' }, decided(p, T('hat nicht entschieden'))),
         p.comment ? h('div', { class: 'small' }, p.comment) : null))))));
 }
 
@@ -132,24 +150,40 @@ function renderPanel(side, close) {
         setSelection([r.elementId]);
         fitTo({ x: el.x, y: el.y, w: el.w, h: el.h }, { pad: 60, maxZ: 2 });
       } }, r.title || T('Ohne Titel')),
-      h('span', { class: 'pill ' + cls }, label),
+      h('div', { class: 'row wrap' }, h('span', { class: 'pill ' + cls }, label),
+        r.holds ? h('span', { class: 'pill off review-held' }, h('span', { html: ICONS.lock }), T('gesperrt')) : null),
       r.due ? h('div', { class: 'muted small' }, T`bis ${new Date(r.due + 'T00:00').toLocaleDateString(LOCALE)}`) : null,
       r.note ? h('p', { class: 'small' }, r.note) : null,
       h('ul', { class: 'review-people' }, r.people.map((p) => h('li', {},
-        h('span', { class: 'avatar xs', style: { background: p.color } }, initials(p.name)),
+        avatar(p.id, p.name, p.color),
         h('span', {}, p.name), ' ',
-        h('span', { class: 'muted small' }, p.decision === 'approved' ? (p.outdated ? T('hat einen älteren Stand genehmigt') : T('hat genehmigt')) : p.decision === 'rejected' ? T('hat abgelehnt') : T('steht aus')),
+        h('span', { class: 'muted small' }, decided(p, T('steht aus'))),
         p.comment ? h('div', { class: 'small' }, p.comment) : null))),
       pastRounds(r),
       h('div', { class: 'row wrap' },
         mine && !app.guest && !app.archived ? h('button', { class: 'btn small primary', onclick: () => decide(r, 'approved') }, T('Genehmigen')) : null,
+        mine && !app.guest && !app.archived ? h('button', { class: 'btn small', onclick: () => decide(r, 'changes') }, T('Mit Änderungen annehmen')) : null,
         mine && !app.guest && !app.archived ? h('button', { class: 'btn small', onclick: () => decide(r, 'rejected') }, T('Ablehnen')) : null,
         manage && !app.viewOnly && r.status !== 'open' ? h('button', { class: 'btn small', onclick: () => restart(r) }, T('Erneut vorlegen')) : null,
+        r.status === 'approved' && el?.type === 'frame' && app.canCopy && exportable().slides.some((f) => f.id === el.id) ? h('button', { class: 'btn small', onclick: () => approvedPdf(r) }, T('Genehmigte Fassung als PDF')) : null,
+        !app.viewOnly && (manage ? r.holds || r.status === 'open' : app.isFacilitator && r.holds) ? h('button', { class: 'btn small', onclick: () => send(() => api(`${base()}/${r.id}`, { method: 'PATCH', body: { locked: !r.locked } }), r.locked ? T('Sperre aufgehoben') : T('Inhalt gesperrt')) }, r.locked ? T('Sperre aufheben') : T('Inhalt sperren')) : null,
         manage && !app.viewOnly ? h('button', { class: 'btn small danger', onclick: async () => {
           if (await confirmDialog(T('Prüfung entfernen'), T('Die Prüfung mit allen Entscheidungen wird gelöscht.'), T('Entfernen'), true)) send(() => api(`${base()}/${r.id}`, { method: 'DELETE' }));
         } }, T('Entfernen')) : null));
     side.append(item);
     if (focusId === r.elementId) requestAnimationFrame(() => item.scrollIntoView({ block: 'nearest' }));
+  }
+}
+
+// Der Export zeigt den heutigen Inhalt. Deshalb erst nachfragen, ob er noch der genehmigte ist.
+async function approvedPdf(r) {
+  try {
+    await app.sync.flush();
+    await loadReviews();
+    if (app.reviews?.get(r.elementId)?.status !== 'approved') return toast(T('Der Inhalt wurde nach der Genehmigung geändert. Die genehmigte Fassung lässt sich nicht mehr exportieren.'), 5000);
+    if (!(await exportReviewedPdf(r.elementId, r.title || T('Ohne Titel')))) toast(T('Nichts zu exportieren'));
+  } catch (e) {
+    toast(T('Export fehlgeschlagen: ') + e.message);
   }
 }
 

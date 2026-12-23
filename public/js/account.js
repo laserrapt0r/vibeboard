@@ -1,6 +1,6 @@
 // Konto-Dialoge (Profil, Kennwort, Zwei-Faktor, Geräte) und Benutzermenü – genutzt von Übersicht, Board und Administration
 import { T, LOCALE } from './i18n.js';
-import { h, api, modal, toast, initials, USER_COLORS, logout, relTime, fmtDate, confirmDialog, colorName } from './util.js';
+import { h, api, modal, toast, initials, USER_COLORS, logout, relTime, fmtDate, confirmDialog, colorName, personHeader } from './util.js';
 import { passwordMeter } from './pwmeter.js';
 import { openLink } from './open-link.js';
 import { apiTokensSection } from './api-tokens-ui.js';
@@ -65,12 +65,84 @@ function askPassword(title, text, fn) {
 
 /* ---------------- Profil ---------------- */
 
+const AVATAR_SIDE = 192;
+
+// Gewähltes Bild quadratisch zuschneiden und neu kodieren: Größe, Format und Aufnahmedaten (Ort, Gerät) der Datei verlassen den Rechner nicht
+async function avatarBlob(file) {
+  let img;
+  try {
+    img = await createImageBitmap(file);
+  } catch {
+    throw new Error(T('Dieses Bild kann der Browser nicht lesen.'));
+  }
+  const side = Math.min(img.width, img.height);
+  const canvas = h('canvas', { width: AVATAR_SIDE, height: AVATAR_SIDE });
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; // JPEG kennt keine Durchsicht
+  ctx.fillRect(0, 0, AVATAR_SIDE, AVATAR_SIDE);
+  ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, AVATAR_SIDE, AVATAR_SIDE);
+  img.close();
+  const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.88));
+  if (!blob) throw new Error(T('Dieses Bild kann der Browser nicht lesen.'));
+  return blob;
+}
+
+// Bild wählen oder entfernen. Gespeichert wird erst mit dem Profil: save() schickt nur, was sich geändert hat.
+function avatarPicker(me, err) {
+  let next, url = null; // undefined: unverändert, null: entfernen, sonst das neue Bild
+  const face = h('span', { class: 'avatar lg', style: { background: me.color } }, initials(me.displayName));
+  const show = (src) => {
+    face.querySelector('img')?.remove();
+    if (src) face.append(h('img', { src, alt: '', onerror: (e) => e.target.remove() }));
+    drop.classList.toggle('hidden', !src);
+  };
+  const file = h('input', { type: 'file', accept: 'image/*', class: 'hidden', onchange: async () => {
+    const f = file.files[0];
+    file.value = '';
+    if (!f) return;
+    err.hide();
+    try {
+      next = await avatarBlob(f);
+      // Als Data-URL: Eine Blob-Adresse müsste jemand wieder freigeben, wenn der Dialog zugeht
+      url = await new Promise((done, fail) => {
+        const r = new FileReader();
+        r.onload = () => done(r.result);
+        r.onerror = () => fail(r.error);
+        r.readAsDataURL(next);
+      });
+      show(url);
+    } catch (e) {
+      err.show(e.message);
+    }
+  } });
+  const drop = h('button', { type: 'button', class: 'btn small hidden', onclick: () => {
+    next = null;
+    show(null);
+  } }, T('Bild entfernen'));
+  api('/api/auth/me', { quiet: true }).then((r) => r.avatar && next === undefined && show('/api/auth/me/avatar?v=' + encodeURIComponent(r.avatar))).catch(() => {});
+  return {
+    face,
+    buttons: h('div', { class: 'row wrap' }, file, h('button', { type: 'button', class: 'btn small', onclick: () => file.click() }, T('Bild wählen …')), drop),
+    async save() {
+      if (next === undefined) return;
+      if (next === null) await api('/api/auth/me/avatar', { method: 'DELETE' });
+      else {
+        const r = await fetch('/api/auth/me/avatar', { method: 'PUT', credentials: 'same-origin', body: next, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream' } });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      }
+      next = undefined;
+    },
+  };
+}
+
 export function openProfileDialog(me, onSaved) {
   let color = me.color;
   const err = errorBox();
   const display = h('input', { type: 'text', value: me.displayName || '', maxlength: 60, required: true, autocomplete: 'name' });
   // Extern verwaltete Konten: Adresse und Name kommen aus dem Verzeichnis
   const email = h('input', { type: 'email', value: me.email || '', placeholder: 'name@beispiel.de', autocomplete: 'email', disabled: me.external });
+  const face = avatarPicker(me, err);
+  const bio = h('input', { type: 'text', value: me.bio || '', maxlength: 160 });
   const status = me.external
     ? h('span', { class: 'field-hint' }, T('Wird vom Anmeldedienst deiner Organisation verwaltet.'))
     : me.pendingEmail
@@ -89,7 +161,9 @@ export function openProfileDialog(me, onSaved) {
     e.preventDefault();
     err.hide();
     const save = async (password) => {
-      const r = await api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, email: email.value, color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, password } });
+      // Zuerst das Bild: Wird es abgelehnt, bleibt der Dialog mit allen Angaben offen
+      await face.save();
+      const r = await api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, email: email.value, color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, password } });
       m.close();
       toast(r.mailed ? T`Gespeichert – bitte bestätige die neue Adresse über den Link an ${email.value}` : T('Profil gespeichert'), r.mailed ? 6000 : 2200);
       onSaved && onSaved(r.user);
@@ -101,9 +175,10 @@ export function openProfileDialog(me, onSaved) {
       err.show(ex.message);
     }
   } },
-  h('div', { class: 'profile-head' }, h('span', { class: 'avatar lg', style: { background: me.color } }, initials(me.displayName)),
-    h('div', {}, h('b', {}, me.email || T('Keine E-Mail-Adresse hinterlegt')), h('div', { class: 'muted small' }, me.role === 'admin' ? T('Administrator') : T('Benutzer')))),
+  h('div', { class: 'profile-head' }, face.face,
+    h('div', {}, h('b', {}, me.email || T('Keine E-Mail-Adresse hinterlegt')), h('div', { class: 'muted small' }, me.role === 'admin' ? T('Administrator') : T('Benutzer')), face.buttons)),
   h('label', {}, T('Name'), display, h('span', { class: 'field-hint' }, T('So sehen dich andere. Er muss nicht eindeutig sein.'))),
+  h('label', {}, T('Kurzbeschreibung (optional)'), bio, h('span', { class: 'field-hint' }, T('Zum Beispiel deine Aufgabe oder Abteilung. Bild und Beschreibung sehen Konten, die ein Board mit dir teilen und dort mindestens kommentieren dürfen.'))),
   h('label', {}, T('E-Mail-Adresse'), email, status),
   h('div', {}, h('div', { class: 'label' }, T('Farbe (Cursor & Avatar)')), colorPicker(color, (c) => (color = c))),
   h('label', { class: 'check' }, notifyEmail, T('E-Mail bei Erwähnungen, Antworten und zugewiesenen Kommentaren')),

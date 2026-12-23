@@ -137,6 +137,7 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 - Coordinates are board units; `x` and `y` are the top left corner.
 - `textRuns` on `sticky`, `text` and `shape` formats single words, for example `[{"start":0,"end":5,"bold":true}]`. Positions count UTF-16 code units, like string indexes in JavaScript. If you change `text` alone, the formatting moves with it; to replace both, send both.
 - Locked elements return `409 locked`. Send `{"locked": false}` first. With `"locked": "text"`, texts can still be changed, except on cards.
+- While a review with a content lock is running, the reviewed file or frame and everything in it returns `409 locked`, too. `locked` on the element stays `false`; lift the lock in the browser.
 - `fields` on `card` holds the values of the board's custom fields, for example `{"fields": {"cf_ab12cd34": "High"}}`. `GET /boards/{id}` lists the
   fields in `cardFields` with their type and choices. Values are strings: numbers as `12.5`, dates as `2026-01-31`, choices exactly as listed.
   `PATCH` changes only the fields you name, `null` removes a value. A value that doesn't fit the field returns `400 invalid_field`. Fields can only be set up in the browser.

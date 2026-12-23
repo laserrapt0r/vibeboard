@@ -1,11 +1,11 @@
 // Benutzeroberfläche des Board-Editors
-import { T, LOCALE, guestName } from './i18n.js';
+import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
-  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
+  REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -23,6 +23,10 @@ import { SHAPE_PACKS } from './shape-catalog.js';
 import { isIconKey, iconsFor, iconMode } from './icons.js';
 import { shapePreview, shapeName, mountShapesPanel, openShapesPanel, availablePacks, shapeUsable } from './shapes-panel.js';
 import { MAX_IMAGES, canAttach, imageFiles, uploadImage, discardImage, messageImages } from './comment-images.js';
+import { avatar, withAvatar, bioOf } from './avatars.js';
+import { commentLabels, labelOf, labelTag, mayManageLabels, openLabels } from './comment-labels.js';
+import { marksReady, isPinned, isUnread, setMark } from './comment-marks.js';
+import { EMOJI_AT, emojiFor } from './emoji-words.js';
 import { bellButton, refresh as refreshBell, boardSeen } from './notifications.js';
 
 export { popover, closePop, menu };
@@ -37,7 +41,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, canHideSlide, setSlideOff,
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff,
 } from './core.js';
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
@@ -916,7 +920,7 @@ export function buildCtx() {
     })));
   }
   const modLocked = sel.every((e) => e.modLock);
-  if (!(modLocked && !app.isFacilitator) && !notes) {
+  if (!(modLocked && !app.isFacilitator) && !notes && !sel.every(reviewLocked)) {
     const own = sel.every((e) => e.locked);
     items.push(toggleBtn(own ? 'lock' : 'unlock', own, own ? T('Entsperren (Strg+L)') : T('Sperren (Strg+L)'), leavingEdit(toggleLock)));
   }
@@ -1363,18 +1367,25 @@ function openComment(id, isNew) {
   loadFollows();
   positionComment();
   if (isNew) box.querySelector('textarea')?.focus();
+  if (isUnread(id)) setMark(id, { unread: false });
+  app.emit('commentOpen', id);
   // Benachrichtigungen zu diesem Kommentar gelten als gelesen
   if (!app.guest && !el.draft) app.emit('readNotifications', { boardId: app.boardId, elementId: id });
 }
 
-// @Erwähnung: Vorschläge beim Tippen von „@“; Pfeiltasten wählen, Enter/Tab übernimmt
-export function mentionInput(input, picked = new Map()) {
+// „@Alle“ in der eigenen Sprache. Der Server kennt alle vier Fassungen (ALL_RE in lib/comments.js).
+const ALL_NAMES = { de: 'Alle', en: 'all', es: 'todos', fr: 'tous' };
+const ALL_NAME = ALL_NAMES[LANG] || ALL_NAMES.en;
+
+// Vorschläge beim Tippen von „@“ (Personen) und „:“ (Emojis); Pfeiltasten wählen, Enter/Tab übernimmt. all: bietet auch „@Alle“ an.
+export function mentionInput(input, picked = new Map(), { all = false } = {}) {
   const list = h('div', { class: 'mention-list hidden', role: 'listbox' });
   let items = [], active = 0;
   const query = () => {
     const m = /@([\p{L}\p{N}._-]*)$/u.exec(input.value.slice(0, input.selectionStart));
     return m ? m[1].toLowerCase() : null;
   };
+  const shortcut = () => EMOJI_AT.exec(input.value.slice(0, input.selectionStart))?.[2] || '';
   const close = () => {
     list.classList.add('hidden');
     items = [];
@@ -1382,8 +1393,12 @@ export function mentionInput(input, picked = new Map()) {
   // Namen sind nicht eindeutig: ausgewählte Personen merken und ihre IDs mitschicken
   const pick = (p) => {
     const pos = input.selectionStart;
-    picked.set(p.id, p.displayName);
-    const before = input.value.slice(0, pos).replace(/@([\p{L}\p{N}._-]*)$/u, '@' + p.displayName + ' ');
+    let before = input.value.slice(0, pos);
+    if (p.emoji) before = before.slice(0, before.length - shortcut().length) + p.emoji + ' ';
+    else {
+      picked.set(p.id, p.displayName);
+      before = before.replace(/@([\p{L}\p{N}._-]*)$/u, () => '@' + p.displayName + ' ');
+    }
     input.value = before + input.value.slice(pos);
     input.selectionStart = input.selectionEnd = before.length;
     close();
@@ -1391,17 +1406,26 @@ export function mentionInput(input, picked = new Map()) {
   };
   const show = async () => {
     const q = query();
-    if (q === null) return close();
+    if (q === null) {
+      const typed = shortcut();
+      if (!typed) return close();
+      return fill(emojiFor(typed.slice(1)));
+    }
     const people = await boardPeople();
     // Inzwischen weitergetippt: Eine späte Antwort darf die Liste nicht wieder öffnen, sonst nähme sie das nächste Enter an sich
     if (query() !== q) return;
-    items = people.filter((p) => p.displayName.toLowerCase().includes(q)).slice(0, 6);
+    const everyone = all && (ALL_NAME.toLowerCase().startsWith(q) || 'all'.startsWith(q)) ? [{ id: 'all', displayName: ALL_NAME, everyone: true }] : [];
+    fill([...everyone, ...people.filter((p) => p.displayName.toLowerCase().includes(q))]);
+  };
+  const fill = (found) => {
+    items = found.slice(0, 6);
     if (!items.length) return close();
     active = Math.min(active, items.length - 1);
     list.innerHTML = '';
     items.forEach((p, i) => list.append(h('button', {
       type: 'button', class: 'mention-item' + (i === active ? ' active' : ''), onmousedown: (e) => { e.preventDefault(); pick(p); },
-    }, h('span', { class: 'avatar xs', style: { background: p.color } }, initials(p.displayName)), h('span', {}, p.displayName), p.guest ? h('span', { class: 'muted small' }, T('Gast')) : null)));
+    }, ...(p.emoji ? [h('span', {}, p.emoji), h('span', {}, p.name)] : [p.everyone ? h('span', { class: 'avatar xs more', html: ICONS.users }) : avatar(p.id, p.displayName, p.color), h('span', {}, p.displayName)]),
+    p.everyone ? h('span', { class: 'muted small' }, T('alle mit Zugriff auf dieses Board')) : p.guest ? h('span', { class: 'muted small' }, T('Gast')) : null)));
     list.classList.remove('hidden');
   };
   input.addEventListener('input', show);
@@ -1435,13 +1459,14 @@ export function mentionInput(input, picked = new Map()) {
 // Kommentartext mit hervorgehobenen Erwähnungen (eigene besonders)
 function commentHtml(m) {
   const me = myId();
-  if (!Array.isArray(m.mentions) || !m.mentions.length) {
+  if (!m.all && (!Array.isArray(m.mentions) || !m.mentions.length)) {
     // ältere Kommentare: „@Wort“ hervorheben
     const self = String(app.user.name).replace(/\s+/g, '').toLowerCase();
     return esc(m.text).replace(/@([\p{L}\p{N}._-]+)/gu, (all, n) => `<span class="mention${n.toLowerCase() === self ? T(' me') : ''}">@${n}</span>`);
   }
-  const names = [...m.mentions].sort((a, b) => b.name.length - a.name.length);
-  const re = new RegExp('@(' + names.map((x) => x.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'giu');
+  const names = [...(m.mentions || []), ...(m.all ? Object.values(ALL_NAMES).map((name) => ({ name, id: me, all: true })) : [])].sort((a, b) => b.name.length - a.name.length);
+  // „@Alle“ nur als ganzes Wort: „@Allerdings“ meint niemanden
+  const re = new RegExp('@(' + names.map((x) => x.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (x.all ? '(?![\\p{L}\\p{N}])' : '')).join('|') + ')', 'giu');
   let out = '', last = 0;
   for (const hit of String(m.text).matchAll(re)) {
     const who = names.find((x) => x.name.toLowerCase() === hit[1].toLowerCase());
@@ -1481,12 +1506,67 @@ function dropImage(pop, x, sent = false) {
 }
 const dropImages = (pop, sent) => pop.images.slice().forEach((x) => dropImage(pop, x, sent));
 
+// Mit jedem Beitrag wächst ein Thread. Eingeklappt bleiben der Anfang und die letzte Entscheidung stehen, ohne Entscheidung der letzte Beitrag.
+const foldable = (thread) => thread.length > 2;
+function shownMessages(thread, folded) {
+  if (!folded || !foldable(thread)) return thread;
+  const last = thread.findLast((m) => m.decision) || thread.at(-1);
+  return thread.filter((m) => m === thread[0] || m === last);
+}
+
+const reactTo = (el, m, emoji) => commentOp('react', el.id, { msg: m.id, emoji, on: !m.reactions?.[emoji]?.[myId()] });
+
+function commentMessage(el, m) {
+  const acts = app.canComment && m.id && !m.pending && !el.draft;
+  const act = (icon, key, title, onclick, o = {}) => h('button', { class: 'icon-btn small', 'data-act': key + m.id, title, 'aria-label': title, html: ICONS[icon], onclick, ...o });
+  // Der Server verteilt die Reaktion an alle, auch zurück: Hier steht immer der gültige Stand
+  const chips = Object.entries(m.reactions || {}).map(([emoji, who]) => {
+    const n = Object.keys(who).length, on = !!who[myId()];
+    const names = Object.values(who).map(guestName).join(', ');
+    return h('button', { class: 'chat-chip' + (on ? ' on' : ''), 'data-act': 'chip' + emoji + m.id, disabled: !acts, 'aria-pressed': String(on), title: names, 'aria-label': `${emoji} ${n} – ${names}`, onclick: () => reactTo(el, m, emoji) }, `${emoji} ${n}`);
+  });
+  const bio = bioOf(m.uid);
+  return h('div', { class: 'comment-msg' + (m.pending ? ' pending' : '') + (m.decision ? ' decision' : ''), 'data-msg': m.id || '' },
+    h('div', { class: 'comment-meta' }, avatar(m.uid, m.author, m.color), h('b', bio ? { title: bio } : {}, guestName(m.author)), h('span', { class: 'muted' }, m.pending ? T('wird gesendet …') : relTime(m.ts)),
+      h('span', { class: 'spacer' }),
+      acts ? h('span', { class: 'comment-acts' },
+        act('smile', 'react', T('Reagieren'), (e) => popover(e.currentTarget, h('div', { class: 'react-row chat-react' }, REACTIONS.map((r) => h('button', {
+          class: 'emoji-btn' + (m.reactions?.[r]?.[myId()] ? ' active' : ''), title: T('Reagieren mit ') + r, 'aria-label': T('Reagieren mit ') + r, onclick: () => { closePop(); reactTo(el, m, r); },
+        }, r))))),
+        app.contributor ? null : act('flag', 'decide', m.decision ? T('Nicht mehr als Entscheidung kennzeichnen') : T('Als Entscheidung kennzeichnen'), () => commentOp('decide', el.id, { msg: m.id, on: !m.decision }), { 'aria-pressed': String(!!m.decision) })) : null),
+    m.decision ? h('div', { class: 'comment-decision', title: T`Gekennzeichnet von ${guestName(m.decision.by)}` }, h('span', { html: ICONS.flag }), T('Entscheidung')) : null,
+    m.text ? h('div', { class: 'comment-text', html: commentHtml(m) }) : null,
+    messageImages(m, guestName(m.author)),
+    chips.length ? h('div', { class: 'chat-chips' }, chips) : null);
+}
+
+// Zeile unter dem Kopf: Label und Einklappen
+function commentTools(el, folded) {
+  const labels = commentLabels(), label = labelOf(el);
+  const may = app.canComment && !app.contributor;
+  const thread = el.thread || [];
+  const pick = !labels.length || !(may || label) ? null : !may ? labelTag(label) : h('select', { class: 'comment-label-pick', 'data-act': 'label', 'aria-label': T('Label'), style: label ? { borderColor: label.color, borderLeftWidth: '6px' } : {}, onchange: (e) => {
+    const labelId = e.target.value || null;
+    // Am Entwurf gibt es noch nichts zu ändern: Das Label geht mit dem ersten Beitrag hinaus
+    applyRemoteOp({ op: 'upsert', el: { ...getEl(el.id), labelId: labelId || undefined } });
+    if (!el.draft) commentOp('label', el.id, { labelId });
+    renderCommentPop();
+  } }, h('option', { value: '' }, T('Kein Label')), labels.map((l) => h('option', { value: l.id, selected: l === label }, l.name)));
+  const hidden = thread.length - shownMessages(thread, true).length;
+  const fold = !foldable(thread) ? null : h('button', { class: 'btn small comment-fold', 'data-act': 'fold', 'aria-expanded': String(!folded), onclick: () => {
+    commentPop.folded = !folded;
+    renderCommentPop();
+  } }, h('span', { html: ICONS[folded ? 'chevDown' : 'chevUp'] }), !folded ? T('Einklappen') : hidden === 1 ? T('1 weiterer Beitrag') : T`${hidden} weitere Beiträge`);
+  return pick || fold ? h('div', { class: 'comment-tools' }, pick, h('span', { class: 'spacer' }), fold) : null;
+}
+
 function renderCommentPop() {
   if (!commentPop) return;
   const el = getEl(commentPop.id);
   if (!el) return commentGone();
   const thread = el.thread || [];
-  const sig = JSON.stringify([thread.length, thread.at(-1)?.pending, el.resolved, el.task || null, commentPop.taskForm, follows && isFollowing(el)]);
+  const folded = commentPop.folded ?? !!el.resolved;
+  const sig = JSON.stringify([thread.map((m) => [m.id, m.pending, m.reactions, m.decision]), el.resolved, el.task || null, commentPop.taskForm, follows && isFollowing(el), el.labelId, commentLabels(), folded, marksReady(), isPinned(el.id), app.canComment, bioRound]);
   if (commentPop.sig === sig) return;
   commentPop.sig = sig;
   const box = commentPop.box;
@@ -1494,9 +1574,15 @@ function renderCommentPop() {
   const old = box.querySelector('textarea');
   const draft = old?.value || '';
   const focused = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
+  const actKey = box.contains(document.activeElement) ? document.activeElement.dataset.act : null;
+  // Zu Neuem ans Ende rollen, sonst (Reaktion, Kennzeichen) dort bleiben, wo gelesen wird
+  const oldList = box.querySelector('.comment-list');
+  const stay = oldList && commentPop.count === thread.length && commentPop.wasFolded === folded ? oldList.scrollTop : null;
+  commentPop.count = thread.length;
+  commentPop.wasFolded = folded;
   box.innerHTML = '';
   const input = h('textarea', { rows: 2, placeholder: thread.length ? T('Antworten … (@ erwähnt jemanden)') : T('Kommentar schreiben … (@ erwähnt jemanden)') }, draft);
-  const mention = mentionInput(input, (commentPop.picked ||= new Map()));
+  const mention = mentionInput(input, (commentPop.picked ||= new Map()), { all: !app.viewOnly && !app.guest });
   const send = () => {
     const t = input.value.trim();
     const images = commentPop.images;
@@ -1506,9 +1592,10 @@ function renderCommentPop() {
     if (app.sync.incognito) return toast(T('Kommentare tragen einen Namen. Dein Text bleibt hier stehen, bis der Inkognito-Modus endet.'), 5000);
     const cur = getEl(commentPop.id);
     const sent = images.map((x) => x.info);
+    commentPop.folded = false;
     // Sofort anzeigen; der Server ergänzt Autor und Zeitpunkt und schickt den gültigen Stand
-    applyRemoteOp({ op: 'upsert', el: { ...cur, thread: [...(cur.thread || []), { author: app.user.name, color: app.user.color, text: t, ts: Date.now(), pending: true, ...(sent.length ? { images: sent } : {}) }] } });
-    commentOp('add', cur.id, { x: cur.x, y: cur.y, anchor: cur.anchor, text: t, mentions: mention.mentions(), ...(sent.length ? { images: sent.map((x) => x.id) } : {}) });
+    applyRemoteOp({ op: 'upsert', el: { ...cur, thread: [...(cur.thread || []), { author: app.user.name, uid: myId(), color: app.user.color, text: t, ts: Date.now(), pending: true, ...(sent.length ? { images: sent } : {}) }] } });
+    commentOp('add', cur.id, { x: cur.x, y: cur.y, anchor: cur.anchor, text: t, mentions: mention.mentions(), ...(cur.draft && cur.labelId ? { labelId: cur.labelId } : {}), ...(sent.length ? { images: sent.map((x) => x.id) } : {}) });
     dropImages(commentPop, true);
     mention.reset();
     input.value = '';
@@ -1546,6 +1633,10 @@ function renderCommentPop() {
       h('strong', {}, el.resolved ? T('Erledigt') : T('Kommentar')),
       h('span', { class: 'spacer' }),
       follows && !el.draft ? iconBtn(isFollowing(el) ? 'bell' : 'bellOff', isFollowing(el) ? T('Diesem Thread nicht mehr folgen') : T('Diesem Thread folgen'), () => setFollow(el.id, !isFollowing(getEl(el.id) || el)), { class: 'comment-follow' + (isFollowing(el) ? ' active' : '') }) : null,
+      marksReady() && !el.draft ? iconBtn('pin', isPinned(el.id) ? T('Nicht mehr anheften') : T('Anheften: bleibt für dich auf dem Board offen'), () => setMark(el.id, { pinned: !isPinned(el.id) }), { class: 'comment-pin' + (isPinned(el.id) ? ' active' : ''), 'data-act': 'pin', 'aria-pressed': String(isPinned(el.id)) }) : null,
+      marksReady() && !el.draft ? iconBtn('unread', T('Für mich als ungelesen merken'), async () => {
+        if (await setMark(el.id, { unread: true }) && commentPop?.id === el.id && !commentPop.box.querySelector('textarea')?.value.trim() && !commentPop.images.length) closeComment();
+      }, { class: 'comment-mark-unread' }) : null,
       app.canComment && !app.contributor && !el.draft ? iconBtn(el.resolved ? 'undo' : 'check', el.resolved ? T('Wieder öffnen') : T('Als erledigt markieren'), () => {
         setLocal({ resolved: !el.resolved });
         commentOp('resolve', el.id, { resolved: !el.resolved });
@@ -1559,16 +1650,15 @@ function renderCommentPop() {
       }) : null,
       iconBtn('close', T('Schließen'), closeComment)),
     taskRow(el),
-    h('div', { class: 'comment-list' }, thread.map((m) => h('div', { class: 'comment-msg' + (m.pending ? ' pending' : '') },
-      h('div', { class: 'comment-meta' }, h('span', { class: 'avatar xs', style: { background: m.color || '#888' } }, initials(m.author)), h('b', {}, guestName(m.author)), h('span', { class: 'muted' }, m.pending ? T('wird gesendet …') : relTime(m.ts))),
-      m.text ? h('div', { class: 'comment-text', html: commentHtml(m) }) : null,
-      messageImages(m, guestName(m.author))))),
+    commentTools(el, folded),
+    h('div', { class: 'comment-list' }, shownMessages(thread, folded).map((m) => commentMessage(el, m))),
     app.canComment ? strip : null,
     app.canComment ? h('div', { class: 'comment-input' }, canAttach() ? [picker, iconBtn('image', T('Bild anhängen'), () => picker.click())] : null, h('div', { class: 'mention-wrap' }, input, mention.list), h('button', { class: 'btn primary small', onclick: send }, T('Senden'))) : null,
   );
   pop.paintImages();
   const list = box.querySelector('.comment-list');
-  list.scrollTop = list.scrollHeight;
+  list.scrollTop = stay ?? list.scrollHeight;
+  if (actKey) [...box.querySelectorAll('[data-act]')].find((x) => x.dataset.act === actKey)?.focus();
   if (focused) {
     input.focus();
     input.setSelectionRange(focused[0], focused[1]);
@@ -1657,6 +1747,7 @@ function closeComment() {
   dropImages(commentPop);
   const id = commentPop.id;
   commentPop = null;
+  app.emit('commentOpen', null);
   // Nie abgeschickter Entwurf: lokalen Platzhalter entfernen
   if (el && el.draft && !(el.thread || []).length) applyRemoteOp({ op: 'delete', id });
 }
@@ -1665,12 +1756,27 @@ app.on('render', () => {
   renderCommentPop();
   if (sidePanel === 'comments') renderSidePanel();
 });
+app.on('commentMarks', () => {
+  renderCommentPop();
+  if (sidePanel === 'comments') renderSidePanel();
+});
+// Mit den Profilen kommen die Kurzbeschreibungen
+let bioRound = 0;
+app.on('profiles', () => {
+  bioRound++;
+  renderCommentPop();
+});
+app.on('session', (what) => {
+  if (what !== 'all' && what !== 'commentLabels') return;
+  renderCommentPop();
+  if (sidePanel === 'comments') renderSidePanel();
+});
 app.on('view', positionComment);
 app.on('overlay', positionComment);
 document.addEventListener('pointerdown', (e) => {
   // Angefangener Text geht nicht durch einen Klick daneben verloren
   if (commentPop && [...commentPop.box.querySelectorAll('textarea')].some((t) => t.value.trim())) return;
-  if (commentPop && (commentPop.images.length || e.target.closest?.('.modal-back'))) return;
+  if (commentPop && (commentPop.images.length || e.target.closest?.('.modal-back, .popover'))) return;
   if (commentPop && !commentPop.gone && !commentPop.box.contains(e.target) && !(e.target.closest && e.target.closest('.el-comment'))) closeComment();
 }, true);
 
@@ -1679,6 +1785,7 @@ document.addEventListener('pointerdown', (e) => {
 /* ================================================================== */
 
 let sidePanel = null;
+let labelFilter = ''; // gilt, solange das Board offen ist
 const side = $('#sidepanel');
 
 export function toggleSidePanel(kind) {
@@ -1750,26 +1857,39 @@ export function renderSidePanel() {
     const open = all.filter((e) => !e.resolved);
     const mine = all.filter((e) => e.task && e.task.assigneeId === String(app.user.id) && !e.resolved);
     side.append(h('div', { class: 'side-head' }, h('h3', {}, T`Kommentare (${open.length} offen)`), h('span', { class: 'spacer' }), close));
-    const filters = [['open', T('Offen')], ['mine', T`Mir zugewiesen${mine.length ? ` (${mine.length})` : ''}`], ['all', T('Alle')]];
-    const f = app.settings.commentFilter || (app.settings.hideResolved ? 'open' : 'all');
+    const unread = all.filter((e) => isUnread(e.id));
+    const filters = [['open', T('Offen')], ['mine', T`Mir zugewiesen${mine.length ? ` (${mine.length})` : ''}`], ...(marksReady() ? [['unread', T`Ungelesen${unread.length ? ` (${unread.length})` : ''}`]] : []), ['all', T('Alle')]];
+    const chosen = app.settings.commentFilter || (app.settings.hideResolved ? 'open' : 'all');
+    const f = filters.some(([k]) => k === chosen) ? chosen : 'open';
     side.append(h('div', { class: 'side-actions' }, h('div', { class: 'seg' }, filters.map(([k, l]) => h('button', { class: 'btn small' + (f === k ? ' active' : ''), onclick: () => {
       app.settings.commentFilter = k;
-      app.settings.hideResolved = k !== 'all';
+      if (k !== 'unread') app.settings.hideResolved = k !== 'all';
       saveSettings();
       renderSidePanel();
     } }, l)))));
+    const labels = commentLabels();
+    if (!labels.some((l) => l.id === labelFilter)) labelFilter = '';
+    if (labels.length || mayManageLabels()) {
+      side.append(h('div', { class: 'side-actions comment-label-filter' },
+        labels.length ? h('select', { 'aria-label': T('Nach Label filtern'), onchange: (e) => {
+          labelFilter = e.target.value;
+          renderSidePanel();
+          document.querySelector('.comment-label-filter select')?.focus();
+        } }, h('option', { value: '' }, T('Alle Labels')), labels.map((l) => h('option', { value: l.id, selected: l.id === labelFilter }, l.name))) : null,
+        mayManageLabels() ? h('button', { class: 'btn small', onclick: openLabels }, h('span', { html: ICONS.tag }), T('Labels …')) : null));
+    }
     if (!followsAsked) loadFollows();
     if (follows) side.append(h('label', { class: 'check comment-follow-all' }, h('input', { type: 'checkbox', checked: follows.all, onchange: (e) => setFollow(null, e.target.checked) }), T('Über alle neuen Kommentare benachrichtigen')));
-    const list = (f === 'mine' ? mine : f === 'open' ? open : all).sort((a, b) => (b.thread.at(-1)?.ts || 0) - (a.thread.at(-1)?.ts || 0));
-    if (!list.length) side.append(h('p', { class: 'muted pad' }, f === 'mine' ? T('Dir sind keine offenen Kommentare zugewiesen.') : (app.canComment ? T('Keine Kommentare. Mit dem Kommentar-Werkzeug (C) kannst du überall auf dem Board Feedback hinterlassen und mit @Name jemanden erwähnen.') : T('Noch keine Kommentare.'))));
+    const list = (f === 'mine' ? mine : f === 'open' ? open : f === 'unread' ? unread : all).filter((c) => !labelFilter || c.labelId === labelFilter).sort((a, b) => (b.thread.at(-1)?.ts || 0) - (a.thread.at(-1)?.ts || 0));
+    if (!list.length) side.append(h('p', { class: 'muted pad' }, labelFilter ? T('Keine Kommentare mit diesem Label.') : f === 'unread' ? T('Du hast keinen Kommentar als ungelesen gemerkt.') : f === 'mine' ? T('Dir sind keine offenen Kommentare zugewiesen.') : (app.canComment ? T('Keine Kommentare. Mit dem Kommentar-Werkzeug (C) kannst du überall auf dem Board Feedback hinterlassen und mit @Name jemanden erwähnen.') : T('Noch keine Kommentare.'))));
     for (const c of list) {
       const first = c.thread[0], last = c.thread.at(-1);
-      side.append(h('div', { class: 'comment-card' + (c.resolved ? ' resolved' : ''), onclick: () => {
+      side.append(h('div', { class: 'comment-card' + (c.resolved ? ' resolved' : '') + (isUnread(c.id) ? ' unread' : ''), onclick: () => {
         revealFolded(c.id);
         fitTo({ x: c.x - 200, y: c.y - 200, w: 400, h: 400 }, { maxZ: 1.5 });
         setTimeout(() => openComment(c.id), 320);
       } },
-      h('div', { class: 'comment-meta' }, h('span', { class: 'avatar xs', style: { background: first.color || '#888' } }, initials(first.author)), h('b', {}, guestName(first.author)), h('span', { class: 'muted' }, relTime(last.ts))),
+      h('div', { class: 'comment-meta' }, avatar(first.uid, first.author, first.color), h('b', {}, guestName(first.author)), h('span', { class: 'muted' }, relTime(last.ts)), labelOf(c) ? [h('span', { class: 'spacer' }), labelTag(labelOf(c))] : null),
       h('div', { class: 'comment-text' }, messageLabel(first)),
       c.task ? h('div', { class: 'comment-task small' }, h('span', { html: ICONS.tasks }), h('span', {}, c.task.assignee + (c.task.due ? T` · fällig ${fmtDate(c.task.due)}` : ''))) : null,
       c.thread.length > 1 ? h('div', { class: 'muted small' }, T`Antworten: ${c.thread.length - 1}`) : null));
@@ -1900,6 +2020,7 @@ function exportJson() {
     const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(),
       ...(app.boardMeta?.description ? { description: app.boardMeta.description } : {}), ...(app.boardMeta?.icon ? { icon: app.boardMeta.icon } : {}), elements,
       ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}),
+      ...(app.session.commentLabels?.length ? { commentLabels: app.session.commentLabels } : {}),
       ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}) };
     download(safeName(app.name) + '.vibeboard.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
     toast(T('JSON-Datei exportiert'));
@@ -1960,6 +2081,18 @@ async function exportPdf() {
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
   }
+}
+
+// Die geprüfte Fassung eines Frames als PDF: nach den Regeln für Exporte und nur mit dem, was zur Prüfung gehört. Was bloß in den Frame ragt, fehlt,
+// denn seine Änderung hätte die Genehmigung nicht aufgehoben. false: Der Frame lässt sich nicht exportieren.
+export async function exportReviewedPdf(id, name) {
+  const open = exportable();
+  const slides = open.slides.filter((f) => f.id === id);
+  if (!slides.length || !app.canCopy) return false;
+  toast(T('PDF wird vorbereitet …'), 60000);
+  download(safeName(name) + '.pdf', await pdfFile(pdfPages({ all: globalThis.ReviewArea.content(slides[0], open.all, getEl), slides }), name));
+  toast(T('PDF mit 1 Seite exportiert'));
+  return true;
 }
 
 // Dieselben Regeln wie bei PDF und PowerPoint: nichts Privates, Verborgenes oder Eingeklapptes, keine Kommentare
@@ -2326,6 +2459,7 @@ function profileSaved(user) {
   app.me = user;
   app.user = { id: user.id, name: user.displayName, color: user.color };
   app.sync.reconnectAs(app.user);
+  app.emit('profileChanged');
   app.emit('peers');
 }
 
@@ -2967,6 +3101,7 @@ function buildTopbar() {
   const showAccount = () => {
     const name = app.user.name || T('Gast');
     account.textContent = initials(name);
+    if (!app.guest) withAvatar(account, app.user.id);
     account.style.background = app.user.color;
     account.style.color = readableOn(app.user.color);
     account.dataset.tip = T`${name} – Konto`;

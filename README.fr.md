@@ -92,7 +92,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 | **Images** | par téléversement, glisser-déposer ou depuis le presse-papiers ; les grandes images sont réduites automatiquement |
 | **Stickers** | Emojis comme éléments librement positionnables |
 | **Liens** | Associer une URL à des éléments ou renvoyer vers un autre élément ou cadre du même tableau (un clic y mène, « Retour » ramène) |
-| **Commentaires** | Fils de discussion n'importe où ou liés à un élément (ils le suivent), @mentions avec liste de suggestions et notification, statut « Terminé », attribution comme tâche (avec échéance), aperçu des commentaires avec le filtre « Attribué à moi », images jointes, suivi de certains fils ou de tous |
+| **Commentaires** | Fils de discussion n'importe où ou liés à un élément (ils le suivent), @mentions avec liste de suggestions et notification, statut « Terminé », attribution comme tâche (avec échéance), aperçu des commentaires avec le filtre « Attribué à moi », images jointes, suivi de certains fils ou de tous, réactions par émoji, étiquettes avec filtre, marquage des décisions et repli des fils, fils épinglés, @tous |
 
 Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une note par ligne.
 
@@ -184,6 +184,9 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Notifications :** Cloche sur la page d'accueil et dans le tableau pour les @mentions, les réponses et les
   commentaires attribués : en direct et, si souhaité, par e-mail (au plus un par tableau toutes les dix minutes,
   désactivable dans le profil).
+- **Mentions sur le tableau :** @nom dans une note, un texte ou une forme prévient la personne.
+- **Suivre d'un tableau à l'autre :** Le suivi continue sur le tableau suivant si vous le connaissez déjà et pouvez l'ouvrir ; vous pouvez amener une seule personne à votre vue.
+- **Photo de profil et courte description** pour les comptes qui partagent un tableau.
 - **Historique d'activité :** qui a créé, modifié, supprimé ou commenté quoi et quand, de façon résumée, avec saut vers
   l'élément. À l'ouverture, un avis montre les modifications des autres depuis la dernière visite et les marque sur le canevas.
 - **Rôle « Commenter »** entre consulter et modifier : pour les services métiers, les clients ou les revues.
@@ -289,7 +292,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 
 ### Relecture et tâches
 - **Relire des documents sur le tableau :** Placez toutes les pages d'un PDF dans un cadre, puis commentez et dessinez dessus. Les fichiers Office fonctionnent avec le convertisseur facultatif.
-- **Validations :** Soumettez des cadres et des fichiers à la relecture. Le rôle de commentaire suffit, toute modification annule une validation et le statut s'affiche sur l'élément. Les vérifications ouvertes figurent sous « À vérifier » dans « Mes tâches », et chaque tour est conservé avec ses motifs.
+- **Validations :** Soumettez des cadres et des fichiers à la relecture. Le rôle de commentaire suffit, toute modification annule une validation et le statut s'affiche sur l'élément. Les vérifications ouvertes figurent sous « À vérifier » dans « Mes tâches », et chaque tour est conservé avec ses motifs. S’y ajoutent « Accepter avec modifications », un verrouillage facultatif du contenu jusqu’à la décision, un rappel après l’échéance et le cadre approuvé en PDF.
 - **Kanban et chronologie :** D'autres vues des mêmes cartes, utilisables sans souris. Chaque colonne a un « + » pour la saisie rapide et affiche son total de story points ; « Bloquée par » relie les cartes, avec des flèches sur la chronologie.
 - **Champs de carte personnalisés :** Chaque tableau peut définir ses champs (texte, nombre, date, choix), les afficher sur la carte et regrouper le Kanban par un champ de choix. La recherche, le CSV et l'API les prennent en compte.
 - **Saisie rapide des cartes :** Avec l'outil carte, vous tapez le titre directement sur la carte ; les détails se trouvent sous « Modifier la carte ».
@@ -763,6 +766,8 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_favorites` | Quels tableaux une personne a marqués d’une étoile |
 | `comment_images` | Images des commentaires ; supprimées après 7 jours sans référence |
 | `comment_follows` | Quels fils de commentaires une personne suit |
+| `comment_marks` | Fils qu’une personne a épinglés ou marqués comme non lus |
+| `user_avatars` | Photos de profil |
 | `board_follows` | Qui suit les modifications de quel tableau |
 | `link_unlocks` | Qui a saisi le mot de passe d’un lien protégé, et quand |
 | `deleted_elements` | Éléments supprimés pouvant être restaurés ; même délai que la corbeille, au plus 500 par tableau |
@@ -813,6 +818,11 @@ lib/
   comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
   board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
+  comment-marks.js     Angeheftete und als ungelesen gemerkte Threads
+  text-mentions.js     @Name in Elementen
+  follow-next.js       Folgen über den Boardwechsel hinweg
+  profiles.js          Profilbild und Kurzbeschreibung
+  review-content.js    Geprüfter Inhalt: Fingerabdruck und Sperre
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
