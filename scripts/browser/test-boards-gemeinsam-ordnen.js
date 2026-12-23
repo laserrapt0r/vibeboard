@@ -220,8 +220,8 @@ const noModal = (p) => p.waitForFunction(() => !document.querySelector('.modal-b
     const { app } = await import('/js/core.js');
     return app.els.size && app.sync.connected && !app.sync.unsaved;
   });
-  await api(A, 'DELETE', '/api/boards/' + empty);
   await openBoard(A, `${BASE}/board/${alpha}`);
+  await api(A, 'DELETE', '/api/boards/' + empty); // erst jetzt: Auf dem offenen Board hielte die Meldung dazu die Seite an
   await home(B);
   await view(B, 'Alle Boards');
   await B.waitForSelector('#dash-status:not(.hidden)');
