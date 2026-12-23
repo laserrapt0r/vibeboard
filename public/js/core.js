@@ -3,7 +3,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, confirmDialog, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack
+  debounce, throttle, toast, confirmDialog, contrastText, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack
 } from './util.js';
 import { readImage, isImageFile } from './image-read.js';
 import { JumpBook } from './line-jumps.js';
@@ -11,7 +11,8 @@ import { eraseStroke } from './ink.js';
 import { mindTree, MIND_GAP, MIND_LEVEL, MIND_LEVEL_DOWN } from './layout.js';
 import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
   outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, mergesOf, rectOf, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, safeEl, setElementLookup, sectionedText,
-  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags, setBoardConfig } from './render.js';
+  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags, setBoardConfig, ROUNDABLE } from './render.js';
+import { splitLine, inLasso, straightEnd } from './convert.js';
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
 import { withRuns } from './text-sync.js';
@@ -336,6 +337,32 @@ function applyConfig() {
   app.emit('layers');
 }
 
+// Hintergrundfarbe des Boards. Raster und automatische Farben richten sich nach ihr, auch im dunklen Design.
+function applyBackground() {
+  const own = boardBackground(app.session), root = document.documentElement.style;
+  for (const [k, v] of [['--board', own], ['--board-grid', own && gridOn(own)]]) {
+    if (v) root.setProperty(k, v);
+    else root.removeProperty(k);
+  }
+}
+app.on('session', (what) => {
+  if (what !== 'all' && what !== 'background') return;
+  applyBackground();
+  if (what === 'background') rerenderAll();
+});
+
+let backgroundTimer = null;
+/** Hintergrundfarbe für alle festlegen; null: wieder die des Designs */
+export function setBackground(background) {
+  if (app.viewOnly || (app.session.background || null) === background) return;
+  app.session.background = background;
+  // Der Farbwähler meldet jede Bewegung: Gesendet wird der Stand, auf dem er zur Ruhe kommt
+  clearTimeout(backgroundTimer);
+  backgroundTimer = setTimeout(() => app.sync.op({ op: 'background', background }), 200);
+  app.emit('session', 'background');
+  scheduleSaveThumb();
+}
+
 // Gelöschte Felder nehmen ihre Werte mit. Der Server hat sie schon entfernt und schickt dafür nicht jede Karte noch einmal.
 function dropUnknownValues() {
   const known = new Set((app.session.cardFields || []).map((x) => x.id));
@@ -353,6 +380,8 @@ app.on('session', (what) => (what === 'all' ? applyConfig() : (what === 'layers'
 
 /** Felder und Ebenen aus einer importierten Datei übernehmen, die es hier noch nicht gibt. Der Server prüft sie wie jede Eingabe. */
 export function importConfig(data) {
+  // Die Farbe der Datei gilt nur, wenn das Board keine eigene hat und noch leer ist: Sonst änderte ein Import das Aussehen für alle
+  if (boardBackground(data) && !app.session.background && !app.els.size) setBackground(boardBackground(data).toLowerCase());
   for (const [kind, re] of [['cardFields', /^cf_[a-z0-9]{4,12}$/], ['layers', /^l_[a-z0-9]{4,12}$/]]) {
     const known = app.session[kind] || [];
     const fresh = (Array.isArray(data?.[kind]) ? data[kind] : []).filter((x) => x && re.test(x.id) && typeof x.name === 'string' && x.name.trim() && !known.some((k) => k.id === x.id)
@@ -495,7 +524,7 @@ function trackSurfaces() {
 }
 
 // Entspricht --canvas in app.css
-const boardColor = () => (app.settings.dark ? '#1e1f24' : '#f5f6f8');
+const boardColor = () => boardBackground(app.session) || (app.settings.dark ? '#1e1f24' : '#f5f6f8');
 
 // Farbe der Flächen, die bei (x, y) unter el liegen; durch durchscheinende wirkt mit, was unter ihnen liegt. null auf dem leeren Board.
 export function fillBelow(el, x, y, base = boardColor()) {
@@ -524,7 +553,9 @@ function inkFor(el, color) {
   if (!AUTO_INK.has(String(color).toLowerCase())) return color;
   const b = bounds(el);
   const fill = fillBelow(el, b.x + b.w / 2, b.y + b.h / 2);
-  return fill ? contrastText(fill) : app.settings.dark ? '#f1f1f1' : '#1a1a1a';
+  if (fill) return contrastText(fill);
+  const own = boardBackground(app.session);
+  return own ? inkOn(own) : app.settings.dark ? '#f1f1f1' : '#1a1a1a';
 }
 
 // Frame-Titel stehen über dem Frame, also meist auf dem Board
@@ -532,7 +563,8 @@ const FRAME_TITLE = '#6b6b6b', FRAME_TITLE_DARK = '#a9adb5';
 
 function frameTitleInk(el, x, y) {
   const fill = fillBelow(el, x, y);
-  if (!fill) return app.settings.dark ? FRAME_TITLE_DARK : FRAME_TITLE;
+  const own = boardBackground(app.session);
+  if (!fill) return own ? titleInkOn(own) : app.settings.dark ? FRAME_TITLE_DARK : FRAME_TITLE;
   return contrastText(fill) === '#ffffff' ? FRAME_TITLE_DARK : FRAME_TITLE;
 }
 
@@ -555,7 +587,7 @@ function renderEnv() {
     slideMarks: app.baseViewOnly === false,
     canEmbed: (url) => !!embedUrl(url),
     editingCell: app.editing && app.editing.cell,
-    labelBg: app.settings.dark ? '#2a2b31' : '#ffffff',
+    labelBg: boardBackground(app.session) ? groundBelow : app.settings.dark ? '#2a2b31' : '#ffffff',
     colorSigns: !!app.settings.colorSigns,
     jumps: jumpBook ? (id) => jumpBook.jumps.get(id) : null,
   };
@@ -1245,7 +1277,7 @@ async function saveThumb() {
   if (app.viewOnly || app.session.privateMode?.active) return;
   try {
     const { thumbnail } = await import('./exporter.js');
-    const url = await thumbnail([...app.els.values()]);
+    const url = await thumbnail([...app.els.values()], { board: boardBackground(app.session) });
     if (url) await api(`/api/boards/${boardId}/thumb`, { method: 'PUT', body: url, quiet: true });
     if (url && app.boardMeta) app.boardMeta.hasThumb = true;
   } catch {}
@@ -1283,8 +1315,10 @@ export function autoHeight(el) {
 export function makeElement(type, x, y, o = {}) {
   const base = { id: uid(), type, z: nextZ(), author: app.user.name || '', ...(type === 'comment' ? {} : onActiveLayer()) };
   switch (type) {
-    case 'sticky':
-      return { ...base, x: x - 100, y: y - 100, w: 200, h: 200, fill: app.toolOpts.stickyColor, text: '', fontSize: 'auto', ...o };
+    case 'sticky': {
+      const w = app.toolOpts.stickyShape === 'wide' ? 320 : 200;
+      return { ...base, x: x - w / 2, y: y - 100, w, h: 200, fill: app.toolOpts.stickyColor, text: '', fontSize: 'auto', ...o };
+    }
     case 'shape': {
       const kind = o.shape || app.toolOpts.shape;
       const d = isIconKey(kind) ? iconDefaults(kind) : SHAPE_DEFAULTS[kind] || {};
@@ -1462,7 +1496,7 @@ export function setSlideOff(list, off) {
 }
 
 // Frames ohne Nummer rutschen vor einen neuen, der eine hat: Dann lieber erst alle durchnummerieren, die Nummer des neuen liegt dahinter
-function nextFrameOrder() {
+export function nextFrameOrder() {
   const list = frames();
   return Math.max(0, ...list.map((f) => f.order ?? 0)) + list.filter((f) => f.order == null).length + 1;
 }
@@ -1474,7 +1508,7 @@ function fillFrameOrder(exceptId) {
 }
 
 // Frame-Titel mit Nummer, die noch niemand trägt. start: Wunschnummer
-function freeFrameTitle(start = frames().length + 1, used = new Set(frames().map((f) => f.title))) {
+export function freeFrameTitle(start = frames().length + 1, used = new Set(frames().map((f) => f.title))) {
   let n = start;
   while (used.has(T`Frame ${n}`)) n++;
   used.add(T`Frame ${n}`);
@@ -1573,6 +1607,7 @@ const sendSel = throttle(() => app.sync.signal('sel', [...app.sel].filter((id) =
 const escXml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 let marquee = null;
+let lasso = null; // Punkte der Schlinge, solange sie gezogen wird
 let guides = [];
 let hoverTarget = null;
 let hoverAnchor = null; // Andockpunkt beim Ziehen eines Verbinders: { end, pt }
@@ -1811,6 +1846,7 @@ function renderOverlay() {
     out += `<rect class="mind-drop" x="${dropNode.x - p}" y="${dropNode.y - p}" width="${dropNode.w + p * 2}" height="${dropNode.h + p * 2}" rx="${10 / z}" fill="#4262ff" fill-opacity="0.12" stroke="#4262ff" stroke-width="${3 / z}"${r ? ` transform="rotate(${r} ${c.x} ${c.y})"` : ''}/>`;
   }
   if (marquee) out += `<rect x="${marquee.x}" y="${marquee.y}" width="${marquee.w}" height="${marquee.h}" fill="#4262ff" fill-opacity="0.08" stroke="#4262ff" stroke-width="${1 / z}"/>`;
+  if (lasso) out += `<path class="lasso" d="M${lasso.map((p) => `${p.x},${p.y}`).join(' L')} Z" fill="#4262ff" fill-opacity="0.08" stroke="#4262ff" stroke-width="${1.5 / z}" stroke-dasharray="${6 / z} ${4 / z}" stroke-linejoin="round"/>`;
   if (draftRect) out += `<rect x="${draftRect.x}" y="${draftRect.y}" width="${draftRect.w}" height="${draftRect.h}" fill="#4262ff" fill-opacity="0.06" stroke="#4262ff" stroke-width="${1.5 / z}" stroke-dasharray="${6 / z} ${4 / z}"/>`;
   const tag = (x, y, text, color = '#f03e3e') => {
     const fs = 11 / z, w = (text.length * 6.5 + 10) / z, hh = 17 / z;
@@ -2896,7 +2932,7 @@ export function mindAddSibling(node) {
 let mindDrop = null; // Kennung des Knotens, an den das Loslassen den gezogenen Ast hängt
 
 const mindLink = (id) => [...app.els.values()].find((el) => el.type === 'connector' && el.mind && el.to?.id === id && getEl(el.from?.id)) || null;
-const isMindNode = (el) => !!el && el.type !== 'connector' && (el.mind === true || hasMindKids(el) || !!mindLink(el.id));
+export const isMindNode = (el) => !!el && el.type !== 'connector' && (el.mind === true || hasMindKids(el) || !!mindLink(el.id));
 
 // Zu Beginn des Ziehens: Lässt sich das Gezogene umhängen? Nur ein einzelner Knoten, der eigene Ast scheidet als Ziel aus.
 function mindDragOf() {
@@ -3279,7 +3315,7 @@ export function setTouchPick(on) {
 }
 
 export function setTool(t) {
-  if (app.viewOnly && !['select', 'hand', 'laser'].includes(t) && !(t === 'comment' && app.canComment) && !(t === 'sticky' && app.notesOpen)) return;
+  if (app.viewOnly && !['select', 'hand', 'laser', 'zoom'].includes(t) && !(t === 'comment' && app.canComment) && !(t === 'sticky' && app.notesOpen)) return;
   if (t !== app.tool) app.toolHeld = false;
   if (t !== 'select' && app.touchPick) setTouchPick(false);
   if (t !== 'select') stopBrush();
@@ -3396,6 +3432,7 @@ function onDown(e) {
     drag = { mode: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y), z: app.view.z, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, vx: app.view.x, vy: app.view.y };
     draftRect = null;
     marquee = null;
+    lasso = null;
     mindDrop = null;
     guides = [];
     layerDraft.innerHTML = '';
@@ -3477,6 +3514,10 @@ function onDown(e) {
     return;
   }
 
+  if (app.tool === 'zoom') {
+    drag = { mode: 'zoom', start };
+    return;
+  }
   if (app.tool === 'laser') {
     drag = { mode: 'laser', start };
     return;
@@ -3613,7 +3654,8 @@ function onDown(e) {
       return;
     }
     case 'sticky': case 'shape': case 'frame': case 'text': case 'card': case 'table': case 'code':
-      drag = { mode: 'create', start, type: app.tool };
+      // Eine Form mitten auf einer Linie teilt sie
+      drag = { mode: 'create', start, type: app.tool, line: app.tool === 'shape' && hit?.el.type === 'connector' && !isLocked(hit.el) && !hit.el.hidden ? hit.el.id : null };
       return;
     case 'mindmap': {
       const el = makeElement('shape', w.x, w.y, { x: w.x - 130, y: w.y - 45, w: 260, h: 90, shape: 'pill', fill: '#1a1a1a', stroke: 'none', strokeWidth: 0, bold: true, fontSize: 22, text: '', mind: true });
@@ -3626,6 +3668,11 @@ function onDown(e) {
       drag = { mode: 'connect', start, from: target ? anchorEnd(target, w).end : { x: snapV(w.x), y: snapV(w.y) }, fromEl: target };
       return;
     }
+    case 'lasso':
+      drag = { mode: 'lasso', start, base: e.shiftKey || picking ? [...app.sel] : [] };
+      lasso = [w];
+      if (!drag.base.length) setSelection([]);
+      return;
     case 'pen': case 'highlighter':
       drag = { mode: 'draw', start, points: [[w.x, w.y, ...stylusPressure(e)]] };
       drawDraft();
@@ -3964,11 +4011,23 @@ function onMove(e) {
       selectionChanged();
       return;
     }
+    case 'zoom':
+      if (!far) return;
+      draftRect = rectFrom(s.w, w);
+      scheduleRender(true);
+      return;
+    case 'lasso': {
+      const last = lasso?.at(-1);
+      if (!last || Math.hypot(w.x - last.x, w.y - last.y) * app.view.z < 4) return;
+      lasso.push(w);
+      scheduleRender(true);
+      return;
+    }
     case 'create': {
       if (!far) return;
       if (['shape', 'frame', 'text', 'table', 'sticky'].includes(drag.type)) {
         let r = rectFrom({ x: snapV(s.w.x), y: snapV(s.w.y) }, { x: snapV(w.x), y: snapV(w.y) });
-        if (e.shiftKey || drag.type === 'sticky') {
+        if (e.shiftKey || (drag.type === 'sticky' && app.toolOpts.stickyShape !== 'wide')) {
           const m = Math.max(r.w, r.h);
           r = { x: w.x < s.w.x ? s.w.x - m : s.w.x, y: w.y < s.w.y ? s.w.y - m : s.w.y, w: m, h: m };
         }
@@ -4077,6 +4136,16 @@ function onMove(e) {
       return;
     }
     case 'draw': {
+      if (e.shiftKey) {
+        // Ab der Stelle, an der die Umschalttaste gedrückt wurde, eine Gerade; losgelassen geht es frei weiter
+        drag.straight = drag.straight || drag.points.length;
+        const from = drag.points[drag.straight - 1], end = straightEnd({ x: from[0], y: from[1] }, w);
+        drag.points.length = drag.straight;
+        drag.points.push([end.x, end.y, ...stylusPressure(e)]);
+        drawDraft();
+        return;
+      }
+      drag.straight = 0;
       const last = drag.points[drag.points.length - 1];
       if (Math.hypot(w.x - last[0], w.y - last[1]) * app.view.z < 2) return;
       drag.points.push([w.x, w.y, ...stylusPressure(e)]);
@@ -4463,10 +4532,37 @@ function onUp(e) {
       marquee = null;
       if (!far && d.pendingSelect) setSelection([d.pendingSelect]);
       break;
+    case 'zoom': {
+      const r = draftRect;
+      draftRect = null;
+      if (e.type === 'pointercancel') break;
+      if (far && r && r.w * app.view.z > 4 && r.h * app.view.z > 4) fitTo(r, { pad: 0, maxZ: 8 });
+      else if (!far) zoomAt(e.clientX, e.clientY, app.view.z * (e.altKey || e.shiftKey ? 1 / 1.5 : 1.5));
+      break;
+    }
+    case 'lasso': {
+      const path = lasso;
+      lasso = null;
+      if (e.type === 'pointercancel' || !path || path.length < 3) break;
+      const ids = [...app.els.values()].filter((el) => !fold.hidden.has(el.id) && inLasso(el, path, getEl)).map((el) => el.id);
+      if (!ids.length) {
+        toast(T('Nichts ausgewählt. Ein Element zählt, wenn mindestens 90 % davon im umfahrenen Bereich liegen.'), 4000);
+        break;
+      }
+      // Zurück zur Auswahl: Erst dort erscheint die Leiste, und die nächste Geste soll verschieben
+      setTool('select');
+      setSelection([...d.base, ...ids]);
+      break;
+    }
     case 'create': {
       const r = draftRect;
       draftRect = null;
       let el;
+      if (d.line && !(r && far) && getEl(d.line)) {
+        afterCreate();
+        insertIntoLine(d.line, app.toolOpts.shape, d.start.w);
+        break;
+      }
       if (r && far) {
         el = makeElement(d.type, 0, 0);
         Object.assign(el, { x: r.x, y: r.y, w: Math.max(r.w, 20), h: Math.max(r.h, 20) });
@@ -4542,6 +4638,23 @@ function onUp(e) {
       break;
   }
   scheduleRender(true);
+}
+
+/** Form in eine Verbindung einfügen: Sie wird an der Stelle at (sonst in der Mitte) geteilt. Ein Schritt für Rückgängig. */
+export function insertIntoLine(id, kind, at = null) {
+  const line = getEl(id);
+  if (app.viewOnly || line?.type !== 'connector' || line.hidden || isLocked(line)) return;
+  const parts = splitLine(line, makeElement('shape', 0, 0, { shape: kind }), at, getEl, uid());
+  if (!parts) return;
+  const make = () => {
+    setEl(parts.shape);
+    setEl(parts.first);
+    setEl(parts.second);
+    setSelection([parts.shape.id]);
+  };
+  rememberShape(kind);
+  if (typesFirst(parts.shape)) createAndEdit(parts.shape.id, make, false);
+  else act(make);
 }
 
 function rectFrom(a, b) {
@@ -5069,7 +5182,7 @@ const TEXT_FORMAT = ['font', 'fontSize', 'bold', 'italic', 'underline', 'strike'
 // Was sich je Elementart übertragen lässt. Über Arten hinweg gilt die Bedeutung: Fläche, Linie, Textfarbe, Schrift.
 const FORMAT_KEYS = {
   sticky: ['fill', 'textColor', 'opacity', ...TEXT_FORMAT],
-  shape: ['shape', 'fill', 'stroke', 'strokeWidth', 'dash', 'textColor', 'opacity', ...TEXT_FORMAT],
+  shape: ['shape', 'radius', 'fill', 'stroke', 'strokeWidth', 'dash', 'textColor', 'opacity', ...TEXT_FORMAT],
   text: ['fill', 'textColor', 'opacity', ...TEXT_FORMAT],
   connector: ['stroke', 'strokeWidth', 'dash', 'routing', 'arrowStart', 'arrowEnd'],
   frame: ['fill'],
@@ -5100,7 +5213,8 @@ export function copyFormat() {
 function formatted(el) {
   // Ein Symbol bleibt das Symbol: Es überträgt nur Linie und Schrift, und nur die nimmt es an
   const icon = isIconKey(el.shape) || isIconKey(copiedFormat.style.shape);
-  const keys = (FORMAT_KEYS[el.type] || []).filter((k) => FORMAT_KEYS[copiedFormat.type].includes(k) && !(icon && ['shape', 'fill', 'dash', 'valign'].includes(k)));
+  const keys = (FORMAT_KEYS[el.type] || []).filter((k) => FORMAT_KEYS[copiedFormat.type].includes(k) && !(icon && ['shape', 'radius', 'fill', 'dash', 'valign'].includes(k))
+    && !(k === 'radius' && (el.type !== copiedFormat.type || (el.type === 'shape' && !ROUNDABLE.has(copiedFormat.style.shape || 'rect')))));
   const patch = {};
   for (const k of keys) {
     const v = copiedFormat.style[k];
@@ -5686,7 +5800,7 @@ function inScroller(t) {
   return false;
 }
 
-const TOOL_KEYS = { v: 'select', h: 'hand', n: 'sticky', t: 'text', s: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', c: 'comment', k: 'card', m: 'mindmap', x: 'laser', b: 'table', d: 'code' };
+const TOOL_KEYS = { v: 'select', q: 'lasso', z: 'zoom', h: 'hand', n: 'sticky', t: 'text', s: 'shape', l: 'connector', p: 'pen', e: 'eraser', f: 'frame', c: 'comment', k: 'card', m: 'mindmap', x: 'laser', b: 'table', d: 'code' };
 
 let keysPausedUntil = 0;
 
@@ -5844,7 +5958,7 @@ window.addEventListener('keydown', (e) => {
   if (mod) return;
   if (app.notesOpen && noteKey(e, key)) return;
   if (app.viewOnly) {
-    if (key === 'v' || key === 'h' || key === 'x' || (key === 'c' && app.canComment)) setTool(TOOL_KEYS[key]);
+    if (key === 'v' || key === 'h' || key === 'x' || key === 'z' || (key === 'c' && app.canComment)) setTool(TOOL_KEYS[key]);
     else if (TOOL_KEYS[key] || key === 'r' || key === 'o') explainReadOnly();
     return;
   }
@@ -5914,6 +6028,11 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Tab' && one && one.mind) {
     e.preventDefault();
     mindAddChild(one);
+    return;
+  }
+  if (e.key === 'Enter' && !mod && app.tool === 'zoom') {
+    e.preventDefault();
+    zoomBy(e.shiftKey ? 1 / 1.5 : 1.5);
     return;
   }
   // Ohne Maus anlegen: Enter setzt das gewählte Werkzeug in die Mitte der Ansicht

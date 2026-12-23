@@ -279,6 +279,7 @@ components:
               type: { type: string, enum: [text, number, date, select] }
               options: { type: array, maxItems: 50, items: { type: string, maxLength: 60 }, description: Only for `select` }
               shown: { type: boolean, description: Shown on the card }
+        background: { type: [string, "null"], readOnly: true, pattern: "^#[0-9a-f]{6}$", description: Background color of the board, null for the default. Only when reading a single board, and only if you may copy its content. }
         layers:
           type: array
           readOnly: true
@@ -426,6 +427,7 @@ components:
         - type: object
           properties:
             type: { const: shape }
+            cornerRadius: { type: number, minimum: 0, maximum: 500, description: "Only for the shapes `rect` and `roundrect`, dropped for others. Without it, the shape's own corners apply." }
             rotation: { $ref: "#/components/schemas/Rotation" }
             opacity: { $ref: "#/components/schemas/Opacity" }
             shape: { type: string, pattern: "^[a-zA-Z0-9_-]{1,40}$", default: rect, description: Name of the shape as read from an existing element }

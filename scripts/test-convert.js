@@ -1,0 +1,134 @@
+'use strict';
+// Prüft public/js/convert.js (Umwandeln, Frames, Form in Linie, Inhalte leeren, Notizformat, Lasso, gerade Striche) und die Farben zu einem
+// eigenen Board-Hintergrund ohne Browser. Aufruf: npm run test:convert
+const assert = require('assert');
+require('./dom-stub');
+
+(async () => {
+  const c = await import('../public/js/convert.js');
+  const { safeEl, renderElement, renderSvgDocument, connectorGeom, SHAPES, shapeGeom, cornerRadius } = await import('../public/js/render.js');
+  const u = await import('../public/js/util.js');
+  const same = (a, b, m) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m);
+  const near = (a, b, m, d = 0.01) => assert.ok(Math.abs(a - b) <= d, `${m}: ${a} statt ${b}`);
+  const mid = (e) => [e.x + e.w / 2, e.y + e.h / 2];
+
+  /* ---- Umwandeln ---- */
+  const shared = { id: 'e1', x: 100, y: 100, w: 200, h: 200, z: 5, text: 'Fett und mehr', runs: [{ s: 0, e: 4, b: true }], italic: true, font: 'serif', author: 'Kim', tags: ['a'], reactions: { '👍': ['1'] }, link: 'https://example.org', layer: 'l_eins', groupId: 'g', locked: false };
+  const note = { ...shared, type: 'sticky', fill: '#ffcee0', fontSize: 'auto' };
+  const kept = ['id', 'z', 'text', 'runs', 'italic', 'font', 'author', 'reactions', 'link', 'layer', 'groupId'];
+  for (const to of ['shape', 'text']) {
+    const { el } = c.convertEl(note, to);
+    assert.strictEqual(el.type, to);
+    for (const k of kept) assert.deepStrictEqual(el[k], note[k], `Notiz → ${to}: ${k}`);
+    assert.strictEqual(el.align, 'center', 'Ausrichtung bleibt, wie sie aussah');
+    same(mid(el), mid(note), 'Mitte bleibt');
+    assert.ok(safeEl(el) && !/NaN|undefined/.test(renderElement(safeEl(el))), 'lässt sich zeichnen');
+  }
+  const form = c.convertEl(note, 'shape');
+  same([form.lost, form.el.tags, form.el.fill, form.el.shape], [[], ['a'], '#ffcee0', 'rect'], 'Notiz → Form verliert nichts');
+  same(c.convertEl(note, 'text').lost, ['Schlagwörter'], 'Text kennt keine Schlagwörter: genannt');
+  assert.ok(!('tags' in c.convertEl(note, 'text').el) && typeof c.convertEl(note, 'text').el.fontSize === 'number');
+  same(c.convertEl({ ...note, tags: [] }, 'text').lost, [], 'leere Liste ist kein Verlust');
+  // Hin und zurück bleibt der Inhalt, wie er war
+  const back = c.convertEl(form.el, 'sticky');
+  same(back.lost, []);
+  for (const k of [...kept, 'tags', 'fill', 'x', 'y', 'w', 'h']) assert.deepStrictEqual(back.el[k], note[k], `hin und zurück: ${k}`);
+  assert.ok(!['shape', 'stroke', 'strokeWidth', 'radius', 'dash'].some((k) => k in back.el), 'keine Reste der Form');
+  const star = c.convertEl({ ...shared, type: 'shape', shape: 'star', fill: '#ffffff', stroke: '#ff0000', strokeWidth: 3, radius: 9 }, 'sticky');
+  assert.strictEqual(star.lost.length, 2, 'Form und Rahmen werden genannt');
+  same(c.convertEl({ ...shared, type: 'shape', shape: 'rect', radius: 20, fill: '#ffffff', stroke: 'none' }, 'sticky').lost, ['runde Ecken']);
+  const free = { id: 't', type: 'text', x: 0, y: 0, w: 300, h: 40, text: 'Hallo', fontSize: 24, color: '#e03131', align: 'left' };
+  same([c.convertEl(free, 'sticky').el.textColor, c.convertEl(free, 'sticky').el.fontSize, c.convertEl(free, 'sticky', '#93d275').el.fill, c.convertEl(free, 'sticky').el.align], ['#e03131', 24, '#93d275', 'left']);
+  assert.ok(!('textColor' in c.convertEl({ ...free, color: '#1a1a1a' }, 'sticky').el), 'automatische Farbe bleibt automatisch');
+  same([c.convertEl(free, 'shape').el.fill, c.convertEl(free, 'shape').el.stroke], ['transparent', '#1a1a1a'], 'Text → Form ist zu erkennen');
+  assert.strictEqual(c.convertEl({ id: 'k', type: 'card' }, 'text').el.type, 'card', 'andere Arten bleiben');
+
+  /* ---- Zum Frame ---- */
+  const f = c.frameFrom({ ...note, text: ' Ziele\n2027 ' }, { title: 'Frame 1', order: 3 });
+  same([f.el.type, f.el.title, f.el.order, f.el.fill, f.el.id], ['frame', 'Ziele 2027', 3, '#ffcee0', 'e1']);
+  assert.ok(!['text', 'runs', 'tags', 'fontSize', 'italic'].some((k) => k in f.el) && f.lost.length === 3, 'Format, Schlagwörter, Reaktionen genannt: ' + f.lost);
+  assert.strictEqual(c.frameFrom({ ...note, text: '  ' }, { title: 'Frame 7' }).el.title, 'Frame 7', 'ohne Text ein freier Name');
+  const long = c.frameFrom({ ...note, runs: undefined, italic: undefined, font: undefined, text: 'x'.repeat(199) + '😀 Rest' }, {});
+  assert.ok(long.el.title.length === 199 && long.lost[0].includes('200'), 'kein halbes Zeichenpaar, Kürzung genannt');
+  const slim = c.frameFrom({ ...free, rotation: 90 }, {}).el;
+  assert.ok(slim.w >= 100 && slim.h >= 100 && !slim.rotation);
+  near(mid(slim)[0], 150, 'Mitte bleibt auch gedreht');
+
+  /* ---- Form in Linie ---- */
+  const line = { id: 'k', type: 'connector', from: { x: 0, y: 0 }, to: { x: 1000, y: 0 }, routing: 'straight', stroke: '#e03131', strokeWidth: 4, dash: true, arrowStart: 'circle', arrowEnd: 'triangle', label: 'ja', labelPos: 0.2, waypoints: [{ x: 200, y: 100 }, { x: 800, y: 100 }], layer: 'l_eins', z: 3 };
+  const box = { id: 'neu', type: 'shape', shape: 'rect', x: 0, y: 0, w: 160, h: 100 };
+  const cut = c.splitLine(line, box, { x: 500, y: 100 }, () => null, 'k2');
+  same([cut.first.id, cut.second.id, cut.first.to, cut.second.from, cut.first.from, cut.second.to], ['k', 'k2', { id: 'neu' }, { id: 'neu' }, line.from, line.to]);
+  for (const part of [cut.first, cut.second]) for (const k of ['stroke', 'strokeWidth', 'dash', 'routing', 'arrowStart', 'arrowEnd', 'layer']) assert.strictEqual(part[k], line[k], `Stil bleibt: ${k}`);
+  same([cut.first.label, cut.second.label, cut.first.waypoints, cut.second.waypoints], ['ja', '', [{ x: 200, y: 100 }], [{ x: 800, y: 100 }]], 'Beschriftung einmal, Knickpunkte bei ihrem Teil');
+  near(mid(cut.shape)[0], 500, 'Form auf der Linie', 1);
+  near(mid(cut.shape)[1], 100, 'Form auf der Linie', 1);
+  assert.strictEqual(cut.shape.layer, 'l_eins');
+  assert.strictEqual(c.splitLine({ ...line, labelPos: 0.9 }, box, { x: 500, y: 100 }, () => null, 'k2').second.label, 'ja', 'Beschriftung am hinteren Teil');
+  const short = c.splitLine({ ...line, waypoints: undefined, to: { x: 120, y: 0 } }, box, null, () => null, 'k2');
+  assert.ok(short.shape.w < 160 && short.shape.w >= 50, 'kurze Linie, kleinere Form');
+  assert.strictEqual(c.splitLine({ ...line, from: { id: 'weg' } }, box, null, () => undefined, 'k2'), null, 'Linie ohne Ziel');
+  for (const part of [short.first, short.second]) assert.ok(connectorGeom(part, (id) => id === 'neu' && short.shape));
+
+  /* ---- Inhalt leeren ---- */
+  const card = { id: 'c', type: 'card', title: 'T', description: 'D', tags: ['x'], assignee: 'Kim', assigneeId: '4', coAssignees: [{ name: 'B' }], start: '2026-01-01', due: '2026-02-01', cf_eins: 'Wert' };
+  same(c.cleared(card, ['people', 'dates']), { id: 'c', type: 'card', title: 'T', description: 'D', tags: ['x'], cf_eins: 'Wert' }, 'nur das Gewählte');
+  same(c.cleared(note, ['text']).text, '');
+  assert.ok(!('runs' in c.cleared(note, ['text'])) && c.cleared(note, ['text']).tags.length === 1);
+  assert.strictEqual(c.cleared(free, ['text', 'tags']), free, 'freie Texte bleiben, sie wären unauffindbar');
+  assert.strictEqual(c.cleared(note, ['reactions']), note, 'Reaktionen entfernt nur der Server');
+  same(['text', 'tags', 'people', 'dates', 'reactions'].map((k) => [note, card, free].map((e) => c.hasContent(e, k))), [[true, true, false], [true, true, false], [false, true, false], [false, true, false], [true, false, false]]);
+
+  /* ---- Notizformat ---- */
+  const wide = c.noteFormat(note, 'wide');
+  near(wide.w / wide.h, 1.6, 'Verhältnis', 0.02);
+  near(wide.w * wide.h, 40000, 'Fläche', 600);
+  same(mid(wide), mid(note));
+  assert.strictEqual(c.noteFormat(note, 'square'), note, 'schon quadratisch: unverändert');
+
+  /* ---- Lasso: ab 90 % ---- */
+  const loop = (x, y, w, h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+  const sq = { id: 'q', type: 'shape', shape: 'rect', x: 0, y: 0, w: 100, h: 100 };
+  same([100, 91, 89, 50].map((w) => c.inLasso(sq, loop(-10, -10, 10 + w, 120), () => null)), [true, true, false, false], 'Schwelle bei 90 %');
+  assert.ok(c.inLasso(sq, loop(-10, -10, 120, 120).reverse(), () => null), 'Richtung ist gleichgültig');
+  assert.ok(c.inLasso({ ...sq, rotation: 45 }, [{ x: 50, y: -25 }, { x: 125, y: 50 }, { x: 50, y: 125 }, { x: -25, y: 50 }], () => null), 'gedreht zählt die gedrehte Fläche');
+  assert.ok(!c.inLasso({ ...sq, rotation: 45 }, loop(0, 0, 100, 100), () => null));
+  const straight = { ...line, waypoints: undefined };
+  same([950, 850].map((w) => c.inLasso(straight, loop(-5, -5, w, 10), () => null)), [true, false], 'Linien zählen nach Länge');
+  assert.ok(c.inLasso({ id: 'p', type: 'pen', x: 0, y: 0, w: 10, h: 10, points: [[0, 0], [10, 10]] }, loop(-5, -5, 20, 20), () => null));
+  assert.ok(!c.inLasso(sq, loop(-10, -10, 120, 120).slice(0, 2), () => null), 'zwei Punkte umschließen nichts');
+
+  /* ---- Gerade Striche ---- */
+  same(c.straightEnd({ x: 0, y: 0 }, { x: 100, y: 40 }), { x: 100, y: 40 }, 'freier Winkel');
+  near(c.straightEnd({ x: 0, y: 0 }, { x: 100, y: 5 }).y, 0, 'rastet waagerecht ein');
+  const diagonal = c.straightEnd({ x: 0, y: 0 }, { x: 100, y: 95 });
+  near(diagonal.x, diagonal.y, 'rastet bei 45° ein');
+
+  /* ---- Eckenradius: ohne eigenen Wert alles wie bisher ---- */
+  for (const [k] of SHAPES) assert.strictEqual(shapeGeom(k, 1, 2, 80, 60, false, undefined), shapeGeom(k, 1, 2, 80, 60), k);
+  assert.match(shapeGeom('rect', 0, 0, 80, 60, false, 1e6), /rx="30"/);
+  same([cornerRadius(sq), cornerRadius({ ...sq, shape: 'roundrect' }), cornerRadius({ ...sq, radius: 12 })], [0, 15, 12]);
+  same([5, -3, 1e9, NaN, '7', null].map((radius) => safeEl({ ...sq, radius }).radius), [5, 0, 500, undefined, undefined, undefined], 'fremde Werte begrenzt');
+  assert.strictEqual(safeEl({ ...sq, shape: 'star', radius: 5 }).radius, undefined);
+
+  /* ---- Hintergrundfarbe: Kontrast auf jedem Ton ---- */
+  const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  let worst = 99, grid = 99;
+  for (let r = 0; r < 256; r += 17) for (let g = 0; g < 256; g += 17) for (let b = 0; b < 256; b += 17) {
+    const bg = '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+    worst = Math.min(worst, ratio(bg, u.inkOn(bg)), ratio(bg, u.titleInkOn(bg)));
+    grid = Math.min(grid, ratio(bg, u.gridOn(bg)));
+  }
+  console.log(`Kleinster Kontrast über 4096 Farben: Schrift ${worst.toFixed(2)}, Raster ${grid.toFixed(2)}`);
+  assert.ok(worst >= 4.5 && grid >= 1.25);
+  const doc = (board) => renderSvgDocument([{ ...free, color: '#1a1a1a' }, { ...line, id: 'l', stroke: '#1a1a1a' }], { board }).svg;
+  assert.strictEqual(doc(null), renderSvgDocument([{ ...free, color: '#1a1a1a' }, { ...line, id: 'l', stroke: '#1a1a1a' }]).svg, 'ohne Farbe unverändert');
+  assert.ok(doc('#10203a').includes('#10203a') && !doc('#10203a').includes('#1a1a1a') && doc(null).includes('#1a1a1a'), 'Schrift und Linie folgen der Fläche');
+  same([null, {}, { background: 'red' }, { background: '#12345' }, { background: '#10203A' }].map((s) => u.boardBackground(s)), [null, null, null, null, '#10203A']);
+  console.log('Umwandeln und Leinwand: bestanden');
+  process.exit(0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

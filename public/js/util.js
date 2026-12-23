@@ -323,6 +323,18 @@ export const contrastText = (bg) => {
   return contrastRatio(l, 1) > contrastRatio(l, luminance('#1a1a1a')) ? '#ffffff' : '#1a1a1a';
 };
 
+// Schrift und Linien direkt auf der Fläche des Boards: Reicht die automatische Farbe auf mittleren Tönen nicht (4,5 : 1), gilt reines Schwarz oder Weiß
+export const inkOn = (bg) => {
+  const c = contrastText(bg), l = luminance(bg);
+  return contrastRatio(l, luminance(c)) >= 4.5 ? c : contrastRatio(l, 0) > contrastRatio(l, 1) ? '#000000' : '#ffffff';
+};
+// Titel über Frames: gedämpft, solange das lesbar bleibt
+export const titleInkOn = (bg) => ['#6b6b6b', '#a9adb5'].find((c) => contrastRatio(luminance(bg), luminance(c)) >= 4.5) || inkOn(bg);
+// Hintergrundfarbe eines Boards, wie der Server sie speichert (cleanBackground in lib/board-config.js); null ohne eigene
+export const boardBackground = (session) => (/^#[0-9a-f]{6}$/i.test(session?.background) ? session.background : null);
+// Rasterpunkte: deutlich genug, ohne sich vorzudrängen
+export const gridOn = (bg) => blend(inkOn(bg), bg, 0.28);
+
 const rgb = (c) => {
   const m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(c || '');
   if (m) return (m[1].length < 6 ? [...m[1]].map((d) => d + d).join('') : m[1]).slice(0, 6).match(/../g).map((d) => parseInt(d, 16));
@@ -864,6 +876,9 @@ const I = (d, extra = '') =>
 
 export const ICONS = {
   select: I('<path d="M4 3l7 17 2.5-7.5L21 10z"/>'),
+  lasso: I('<path d="M7 17.5C4.5 16.3 3 14.3 3 12c0-4 4-7 9-7s9 3 9 7-4 7-9 7c-1 0-1.9-.1-2.8-.3"/><circle cx="7.5" cy="18.5" r="2"/><path d="M7.5 20.5c0 1-.5 1.8-1.5 2.3"/>'),
+  zoom: I('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M20.5 20.5l-5.3-5.3M10.5 7.8v5.4M7.8 10.5h5.4"/>'),
+  radius: I('<path d="M4 20V12a8 8 0 0 1 8-8h8"/><path d="M20 12v8h-8" stroke-dasharray="2 3"/>'),
   touchPick: I('<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/><path d="M15 7h6M18 4v6M3 15h8M3 19h8"/>'),
   brush: I('<path d="M14 4l6 6-8 8H6v-6z"/><path d="M12 6l6 6"/><path d="M6 18c-1 2-2 3-3 3"/>'),
   command: I('<path d="M4 5h16v14H4z"/><path d="M8 10l3 2-3 2M13 15h4"/>'),

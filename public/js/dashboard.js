@@ -968,7 +968,7 @@ importInput.addEventListener('change', async () => {
     if (foreign && !foreign.elements.length) return toast(T('Keine Elemente gefunden'));
     const d = foreign ? { name: f.name.replace(/\.[a-z]+$/i, ''), elements: foreign.elements } : JSON.parse(await f.text());
     const elements = Array.isArray(d) ? d : Array.isArray(d.elements) ? d.elements : Object.values(d.elements || {});
-    const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, cardFields: d.cardFields, layers: d.layers } });
+    const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, cardFields: d.cardFields, layers: d.layers, background: d.background } });
     if (b.rejected && b.rejected.length) {
       toast(T`${b.rejected.length} Bild(er) wurden nicht übernommen: ${b.rejected[0].reason}`, 6000);
       setTimeout(() => (location.href = '/board/' + b.id), 4000);

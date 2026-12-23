@@ -23,9 +23,9 @@ export function svgString(elements, opts) {
   return renderSvgDocument(elements, opts).svg;
 }
 
-async function renderCanvas(elements, { scale = 2, maxSize = 8000, background = '#ffffff', bounds, padding, redactPrivate, seesConcealed = true, look } = {}) {
+async function renderCanvas(elements, { scale = 2, maxSize = 8000, background, board, bounds, padding, redactPrivate, seesConcealed = true, look } = {}) {
   await iconsFor(elements);
-  const { svg, viewBox } = renderSvgDocument(elements, { background, bounds, padding, redactPrivate, seesConcealed, look });
+  const { svg, viewBox } = renderSvgDocument(elements, { board, ...(background ? { background } : {}), bounds, padding, redactPrivate, seesConcealed, look });
   let s = scale;
   if (viewBox.w * s > maxSize || viewBox.h * s > maxSize) s = Math.min(maxSize / viewBox.w, maxSize / viewBox.h);
   const w = Math.max(1, Math.round(viewBox.w * s)), h = Math.max(1, Math.round(viewBox.h * s));
@@ -59,11 +59,11 @@ export async function pngBlob(elements, opts) {
   return blob;
 }
 
-export async function thumbnail(elements) {
+export async function thumbnail(elements, { board } = {}) {
   if (!elements.length) return null;
   // Vorschaubilder sehen alle Mitglieder – private Inhalte und verborgene Bereiche bleiben verdeckt
   const hidden = globalThis.ConcealOps ? globalThis.ConcealOps.concealedIds(elements) : new Set();
-  return pngDataUrl(elements.filter((e) => !hidden.has(e.id)), { scale: 1, maxSize: 480, padding: 20, redactPrivate: true, seesConcealed: false });
+  return pngDataUrl(elements.filter((e) => !hidden.has(e.id)), { scale: 1, maxSize: 480, padding: 20, board, redactPrivate: true, seesConcealed: false });
 }
 
 /* ------------------------------ PDF-Datei ------------------------------ */
@@ -127,7 +127,7 @@ export function buildPdf(pages, title) {
 }
 
 /**
- * Liefert die PDF-Datei als Blob. list: [{ elements, bounds, padding, look, title }] in Seitenreihenfolge.
+ * Liefert die PDF-Datei als Blob. list: [{ elements, bounds, padding, look, board, title }] in Seitenreihenfolge.
  * Gerendert wird Seite für Seite und jede Leinwand gleich wieder freigegeben: Sonst läge bei großen Boards alles zugleich im Speicher.
  */
 export async function pdfFile(list, title, onPage = () => {}) {
@@ -136,8 +136,8 @@ export async function pdfFile(list, title, onPage = () => {}) {
   let total = 0;
   for (let i = 0; i < list.length; i++) {
     onPage(i + 1, list.length);
-    const { elements, bounds, padding, look, title: name } = list[i];
-    const { canvas, viewBox } = await renderCanvas(elements, { bounds, padding, look, scale: 2, maxSize, background: '#ffffff' });
+    const { elements, bounds, padding, look, board, title: name } = list[i];
+    const { canvas, viewBox } = await renderCanvas(elements, { bounds, padding, look, board, scale: 2, maxSize });
     const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', PDF_QUALITY));
     if (!blob) throw new Error(T('Die Seite ist zu groß für diesen Browser.'));
     const px = { w: canvas.width, h: canvas.height };
@@ -175,7 +175,7 @@ export async function printFrames(list, rawTitle) {
     throw e;
   }
   // Der viewBox schneidet auf die Seite zu
-  const pages = list.map(({ elements, bounds, padding, look }) => renderSvgDocument(elements, { bounds, padding, look }).svg);
+  const pages = list.map(({ elements, bounds, padding, look, board }) => renderSvgDocument(elements, { bounds, padding, look, board }).svg);
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>
     @page { size: landscape; margin: 10mm; }
     body { margin: 0; }

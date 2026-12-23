@@ -24,7 +24,7 @@ const synonyms = () => ({
   sticky: T('sticky haftnotiz zettel post-it'), text: T('schrift beschriftung'), shape: T('rechteck kreis ellipse figur'), connector: T('verbinden verbindung pfeil linie'),
   pen: T('zeichnen malen freihand'), highlighter: T('hervorheben markieren'), eraser: T('löschen wegradieren'), frame: T('folie rahmen bereich'),
   card: T('ticket todo'), table: T('zellen spalten zeilen'), code: T('programm quelltext'), mindmap: T('gedanken ideen'), comment: T('anmerkung rückmeldung'),
-  emoji: T('smiley aufkleber'), image: T('foto datei upload pdf'), laser: T('zeiger pointer'), template: T('muster'), diagram: T('flussdiagramm mermaid'),
+  emoji: T('smiley aufkleber'), image: T('foto datei upload pdf'), laser: T('zeiger pointer'), lasso: T('freihand umfahren markieren'), zoom: T('lupe zoomen heranholen'), template: T('muster'), diagram: T('flussdiagramm mermaid'),
   vote: T('wählen punkte dot voting'), timer: T('stoppuhr countdown zeit'), retro: T('retrospektive umfrage'), private: T('verdeckt geheim anonym sammeln'),
   'btn-help': T('anleitung erste schritte einführung bewegen navigieren'), moderation: T('leiten sperren'), [T('Präsentieren')]: T('folien vortrag vorführen'), estimate: T('planning poker story points'), poll: T('schnellumfrage'),
   picker: T('rad glücksrad los'), order: T('reihenfolge reihum'), recording: T('rundgang video'), versions: T('versionsverlauf historie'), activity: T('protokoll wer hat geändert'),

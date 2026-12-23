@@ -4,6 +4,28 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.38.0] – 2026-12-23
+
+### Hinzugefügt
+- **Hintergrundfarbe des Boards:** Im Boardmenü lässt sich eine Farbe für alle festlegen. Raster, Titel und automatische Farben passen sich an. Exporte, Präsentation, Einbettung, Vorschaubild und Kopien zeigen sie ebenfalls.
+- **Umwandeln:** Notizen, Formen und Texte lassen sich ineinander umwandeln, auch mehrere zugleich, und zu Frames machen. Was dabei verloren ginge, steht vorher in einer Rückfrage.
+- **Form in Linie einfügen:** Ein Klick mit dem Werkzeug „Form“ auf eine Linie teilt sie und setzt die Form dazwischen. Stil, Knickpunkte und Beschriftung bleiben.
+- **Lasso-Auswahl** (Q): Gewählt ist, was zu mindestens 90 % umfahren wurde.
+- **Bereich vergrößern** (Z): Aufgezogener Bereich füllt die Ansicht, auch für Ansehende.
+- **Inhalt leeren:** Text, Schlagwörter, Zuständige, Termine und Reaktionen mehrerer Elemente gezielt entfernen.
+- **Eckenradius:** Rechtecke bekommen stufenlos runde Ecken, auch in PowerPoint, Visio und der API (`cornerRadius`).
+- **Notizen quadratisch oder rechteckig**, für neue und vorhandene, dazu „Alle auf gleiche Größe“.
+- **Gerade Striche:** Mit Umschalt zeichnen Stift und Marker gerade.
+- **Weitere Frame-Formate:** Letter, Tablet, Desktop und freie Größe.
+
+### Geändert
+- Wird im privaten Modus eine leere Notiz oder Form erstmals beschrieben und zugleich umgewandelt, ist auch dieser Beitrag privat.
+- Einbettungen und PowerPoint zeigen den Hintergrund von Textfeldern.
+- Die API nennt die Hintergrundfarbe eines Boards (`background`, nur lesen).
+
+### Sicherheit
+- Aus privaten Beiträgen lassen sich keine Frames machen.
+
 ## [4.37.0] – 2026-12-23
 
 ### Hinzugefügt

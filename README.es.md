@@ -286,6 +286,8 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Diseño automático y carriles:** Ordena elementos conectados o mapas mentales con un clic.
 - **Gráficos a partir de tablas:** Barras, líneas y circular, que siguen a la tabla.
 - **Celdas combinadas:** Títulos que abarcan varias columnas o filas; al combinar no se pierde contenido.
+- **Convertir y ordenar:** Convertir notas, formas y textos entre sí o en marcos, insertar formas en líneas, selección con lazo, ampliar una zona, vaciar el contenido de varios elementos, radio de esquinas en rectángulos, trazos rectos con Mayús.
+- **Color de fondo del tablero:** Un color para todos, con cuadrícula y texto a juego, también en exportaciones, presentaciones e incrustaciones.
 - **Imágenes y bocetos:** Bordes, esquinas redondeadas y círculo, recorte, extraer una parte como copia, sustituir, escalar al tamaño original; presión del lápiz y bocetos convertidos en formas.
 
 Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
