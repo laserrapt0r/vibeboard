@@ -542,7 +542,6 @@ function styleControls(sel) {
     if (one) text.push(actBtn('text', T('Umbenennen'), () => startEdit(one.id)));
   } else if (only === 'card') {
     color.push(colorBtn(f.color || '#4262ff', T('Farbe'), PALETTE.slice(2), (c) => applySel({ color: c })));
-    text.push(fontBtn(f));
     if (one) text.push(actBtn('text', T('Karte bearbeiten'), () => app.emit('editCard', one.id)));
   } else if (only === 'code') {
     text.push(selectBtn(f.lang || 'plain', LANGUAGES, T('Sprache'), (v) => applySel({ lang: v }), 120));
@@ -604,6 +603,7 @@ function formatItems(sel, one, only) {
       applySel({ w, h: hh });
     }));
   }
+  if (only === 'card') out.push(pickItem(T('Schriftart'), 'text', fontOf(f), FONT_NAMES, (v) => applySel({ font: v || undefined })));
   if (only === 'card') out.push(pickItem(T('Priorität'), 'chevUp', f.priority || '', [['', T('Ohne Priorität')], ...Object.entries(PRIORITIES).map(([k, p]) => [k, p.label])], (v) => applySel({ priority: v || undefined })));
   return out;
 }
@@ -2066,7 +2066,7 @@ async function exportPptx() {
 
 // Das ganze Board auf ein Zeichenblatt. Was fehlt (Privates, Verborgenes, Kommentare), entscheidet exportable wie bei den übrigen Formaten.
 async function exportVsdx() {
-  const { all } = exportable();
+  const all = exportable().all.filter((e) => !e.concealed);
   if (!all.length) return toast(T('Nichts zu exportieren'));
   toast(T('Visio-Datei wird erstellt …'));
   try {
