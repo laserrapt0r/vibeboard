@@ -317,3 +317,10 @@
   - Der Knopf erscheint für alle mit Zugriff, auch Gäste, sobald eine Konferenz hinterlegt ist. Der Dialog nennt den Host.
   - Die Konferenz öffnet sich in einem neuen Tab. vibeboard lädt keine fremden Skripte oder Rahmen, übergibt keine Namen und gibt Kamera und Mikrofon nicht frei.
   - Die Adresse steht nicht in Kopien, Vorlagen, Exporten, Versionen, Einbettungen, der API oder dem Protokoll. Archivierte Boards zeigen sie, ändern lässt sie sich dort nicht.
+
+### REQ-COLLAB-028 Töne bei Änderungen anderer
+- **Seit:** 4.39.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Kurze Töne sagen, dass andere etwas angelegt oder gelöscht haben.
+- **Akzeptanzkriterien:**
+  - Einstellung „Töne, wenn andere etwas anlegen oder löschen“, je Browser, von Haus aus aus.
+  - Höchstens ein Ton in 0,4 Sekunden, keiner für eigene Änderungen, beim Laden oder im Hintergrund. Die Töne erzeugt der Browser selbst.

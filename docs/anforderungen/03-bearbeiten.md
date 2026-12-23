@@ -404,3 +404,11 @@
 - **Beschreibung:** Mit Umschalt zeichnen Stift und Marker gerade.
 - **Akzeptanzkriterien:**
   - Solange Umschalt gedrückt ist, entsteht ab dieser Stelle eine Gerade. Nahe an waagerecht, senkrecht und 45° rastet sie ein. Nach dem Loslassen geht es frei weiter, im selben Strich.
+
+### REQ-EDIT-038 Nur mit Stift zeichnen
+- **Seit:** 4.39.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Auf Tablets zeichnet der Stift, der Finger bedient das Board.
+- **Akzeptanzkriterien:**
+  - Einstellung „Nur mit Stift zeichnen“, je Browser, von Haus aus aus.
+  - Bei Stift, Marker und Radierer verschiebt ein Finger die Ansicht, kurzes Antippen wählt aus, zwei Finger zoomen. Der Stift zeichnet, die Maus auch.
+  - Solange der Stift aufliegt, zählt keine Berührung (Handballen).

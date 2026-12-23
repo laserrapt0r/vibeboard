@@ -495,7 +495,7 @@ async function contributions(people, ids) {
     { op: 'upsert', el: { id: `neuForm${n}`, type: 'shape', shape: 'rect', x: 0, y: 2000, w: 100, h: 100, z: 21 } },
     { op: 'upsert', el: { id: `neuKarte${n}`, type: 'card', x: 0, y: 2000, w: 100, h: 100, title: 'x', z: 22 } },
     { op: 'rename', name: `Umbenannt ${n}` },
-    { op: 'timer', timer: { running: true, endAt: 1 } },
+    { op: 'timer', timer: { duration: 60000, running: true } },
     { op: 'voting', voting: { active: true, startedAt: n, votesPerUser: 3 } },
     { op: 'estimation', action: 'start', elId: 'card1' },
     { op: 'retro', action: 'start' },
@@ -2306,10 +2306,41 @@ async function boardSecurity(people, ids) {
 
   // Abstimmen: Mehrere Stimmen einer Anfrage gehen als ein Stand an alle
   await ops(owner, oc, [{ op: 'voting', voting: { active: true, votesPerUser: 5, startedAt: Date.now() } }]);
-  await ec.next();
+  await vc.next();
   const many = Array.from({ length: 5000 }, (_, i) => ({ op: 'vote', elId: 'z1', delta: i % 2 ? -1 : 1 }));
   check((await viewer.call('POST', `${url}/ops`, { clientId: vc.client, ops: many })).status === 200, 'Abstimmen: Anfrage abgelehnt');
-  check(((await ec.next()).match(/"op":"voting"/g) || []).length === 1, 'Abstimmen: jede Stimme einzeln an alle verteilt');
+  check(((await vc.next()).match(/"op":"voting"/g) || []).length === 1, 'Abstimmen: jede Stimme einzeln verteilt');
+  // Solange sie läuft, erfährt niemand fremde Stimmen
+  await viewer.json('POST', `${url}/ops`, { clientId: vc.client, ops: [{ op: 'vote', elId: 'z1', delta: 1 }] });
+  const running = (await pollClient(editor, url)).hello.board.session.voting;
+  check(running.active && !Object.keys(running.votes).length && !JSON.stringify(running).includes('"done"'), 'Abstimmen: fremde Stimmen vor dem Ende lesbar');
+  check((await pollClient(viewer, url)).hello.board.session.voting.votes.z1, 'Abstimmen: Gegenprobe, eigene Stimme fehlt');
+  await ops(owner, oc, [{ op: 'voting', voting: { ...running, active: false } }]);
+  const closed = (await pollClient(editor, url)).hello.board.session.voting;
+  check(JSON.stringify(closed.votes) === '{"z1":{"x1":1}}', `Abstimmen: Ergebnis nennt Personen → ${JSON.stringify(closed.votes)}`);
+
+  // Inkognito-Modus: Anwesenheit, Zeiger und Urheberschaft verlassen den Server nicht, Namentliches ist gesperrt
+  await ops(owner, oc, [{ op: 'incognito', active: true }]);
+  const quiet = await pollClient(editor, url);
+  check(quiet.hello.board.session.incognito?.active && !quiet.hello.peers.length, 'Inkognito: Anwesende in der Begrüßung');
+  const watch = await pollClient(viewer, url);
+  await ops(editor, quiet, [{ op: 'upsert', el: { id: 'zi', type: 'sticky', x: 900, y: 0, w: 100, h: 100, text: 'geheim von wem', author: 'editor', z: 3 } }]);
+  await editor.call('POST', `${url}/signal`, { clientId: quiet.client, kind: 'cursor', data: { x: 1, y: 1 } });
+  await pollClient(editor, url); // kommt dazu
+  const heard = await watch.next();
+  check(heard.includes('geheim von wem') && !heard.includes(quiet.client) && !/"userId"|"editor"/.test(heard) && !/"type":"(join|signal|leave)"/.test(heard), `Inkognito: Spur der Person in der Verteilung → ${heard.slice(0, 300)}`);
+  const log = await owner.json('GET', `${url}/activity`);
+  const entry = log.items.find((e) => e.elementId === 'zi');
+  check(entry && !entry.userId && entry.user === 'Anonym', `Inkognito: Aktivität nennt die Person → ${JSON.stringify(entry || log).slice(0, 200)}`);
+  for (const [method, path, body] of [['POST', '/chat', { text: 'hallo' }], ['POST', '/versions', { label: 'x' }], ['POST', '/summary', { lines: ['x'] }], ['POST', '/reviews', {}]]) {
+    const r = await owner.call(method, url + path, body);
+    check(r.status === 403 && r.text.includes('"incognito"'), `Inkognito: ${method} ${path} → ${r.status} ${r.text}`);
+  }
+  const noted = await editor.json('POST', `${url}/ops`, { clientId: quiet.client, ops: [{ op: 'comment', action: 'add', id: 'zk', x: 0, y: 0, text: 'mit Namen' }] });
+  check(noted.error && !(await pollClient(owner, url)).hello.board.elements.zk, 'Inkognito: Kommentar mit Namen angenommen');
+  await ops(owner, oc, [{ op: 'incognito', active: false }]);
+  check((await pollClient(editor, url)).hello.board.elements.zi.anon === true && !(await pollClient(editor, url)).hello.board.elements.zi.author, 'Inkognito: Danach steht der Name am Element');
+  check((await owner.call('POST', `${url}/chat`, { text: 'hallo' })).status < 300, 'Inkognito: Gegenprobe, Chat geht danach nicht');
 
   // Zusammenfassung verschicken: nicht mit bloßem Bearbeiten-Link
   await owner.json('PATCH', url, { linkAccess: 'edit' });

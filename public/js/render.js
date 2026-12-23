@@ -1737,6 +1737,22 @@ export function codeMetrics(el) {
   return { fs, lh: fs * LH, head: 30, pad: 12, gutter, lines };
 }
 
+// Zustände eines interaktiven Stickers oder null. Gleiche Grenzen in lib/sanitize.js (MAX_STATES).
+export function stickerStates(el) {
+  const list = Array.isArray(el?.states) ? [...new Set(el.states.filter((s) => typeof s === 'string' && s && s.length <= 16))].slice(0, 6) : [];
+  return el?.type === 'emoji' && list.length > 1 ? list : null;
+}
+
+// Kleine Punkte unter dem Sticker: Er lässt sich weiterschalten, und der wievielte Zustand gilt
+function stateDots(el) {
+  const list = stickerStates(el), at = list.indexOf(el.char), r = Math.max(1.5, el.w * 0.035), gap = r * 3.2;
+  const x0 = el.x + el.w / 2 - (gap * (list.length - 1)) / 2;
+  return `<g class="state-dots">${list.map((_, i) => `<circle cx="${x0 + i * gap}" cy="${el.y + el.h + r * 2}" r="${r}" fill="${i === at ? '#4262ff' : '#adb5bd'}"/>`).join('')}</g>`;
+}
+
+// Blätter unter einem Notizstapel
+const stackSheets = (el) => (el.stack === true ? [10, 5].map((d) => `<rect x="${el.x + d}" y="${el.y + d}" width="${el.w}" height="${el.h}" fill="${el.fill || '#fff9b1'}" stroke="#00000033" stroke-width="1"/>`).join('') : '');
+
 function renderBody(el, env) {
   const get = env.get || (() => null);
   const { x = 0, y = 0, w = 0, h = 0 } = el;
@@ -1748,7 +1764,7 @@ function renderBody(el, env) {
       const ink = contrastText(ownFill(el, env));
       const author = env.showAuthor && el.author ? `<text x="${x + w - 8}" y="${y + h - 7}" font-family="${esc(FONT)}" font-size="${Math.max(8, Math.min(w, h) * 0.055)}" fill="${ink}" fill-opacity="0.55" text-anchor="end">${esc(el.author)}</text>` : '';
       const sign = Math.max(8, Math.min(20, pad * 0.8));
-      return fade(el, `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#fff9b1'}" filter="url(#shadow)"/>`) +
+      return fade(el, `${stackSheets(el)}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#fff9b1'}" filter="url(#shadow)"/>`) +
         (env.colorSigns ? `<g class="color-sign" transform="translate(${r1(x + sign * 0.35)},${r1(y + h - sign * 1.35)}) scale(${r1(sign) / 20})">${colorSign(el.fill || '#fff9b1', ink)}</g>` : '') +
         textSvg(box, lay, { color: el.textColor || ink, align: el.align || 'center', valign: el.valign || 'middle', underline: el.underline, strike: el.strike }) + author;
     }
@@ -1902,7 +1918,7 @@ function renderBody(el, env) {
       return out;
     }
     case 'emoji': {
-      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent" class="hit"/><text x="${x + w / 2}" y="${y + h * 0.86}" font-size="${h * 0.9}" text-anchor="middle">${esc(el.char || '⭐')}</text>`;
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent" class="hit"/><text x="${x + w / 2}" y="${y + h * 0.86}" font-size="${h * 0.9}" text-anchor="middle">${esc(el.char || '⭐')}</text>${stickerStates(el) ? stateDots(el) : ''}`;
     }
     case 'code': {
       const th = THEMES[el.theme === 'light' ? 'light' : 'dark'];

@@ -226,6 +226,11 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
   Moderierende lassen sich über das Avatar-Menü hinzufügen. Der Server setzt alle Sperren durch.
 - **Timer** für alle Teilnehmenden, mit Pause, Verlängerung und Signalton
 - **Abstimmungen** mit einstellbarer Stimmenzahl pro Person; die Stimmen bleiben bis zum Ende verdeckt, danach gibt es eine Ergebnisliste
+- **Abstimmung eingrenzen:** auf einen Frame und Elementarten, Punkte oder Zustimmen/Ablehnen, „Ich bin fertig“, automatisches Ende, wieder öffnen, Ergebnis als Bild
+- **Inkognito-Modus:** Niemand sieht, wer da ist oder von wem neue Beiträge stammen, auf Wunsch nur während einer Abstimmung; keine Anonymität gegenüber der Administration des Servers
+- **Hervorheben und übergeben:** einen Bereich für alle hervorheben, eine laufende Präsentation an eine andere Person übergeben
+- **Interaktive Sticker und Notizstapel:** Sticker wechseln beim Anklicken den Zustand, vom Stapel ziehen Teilnehmende einzelne Notizen ab
+- **Töne und Stift:** leise Musik zum Timer, Töne bei Änderungen anderer, nur mit Stift zeichnen (alles wählbar)
 - **Schätzrunde** mit verdeckten Karten für eine Karte oder eine Warteschlange aus mehreren (Fortschritt für alle sichtbar, „Nächste Karte“): Fibonacci-, T-Shirt- oder Stunden-Deck; die Werte bleiben verdeckt,
   bis aufgedeckt wird. Danach erscheinen Durchschnitt, Median und Spanne, und das Ergebnis lässt sich als Story Points
   übernehmen.

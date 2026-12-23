@@ -231,6 +231,11 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   bloqueos.
 - **Temporizador** para todos los participantes, con pausa, ampliación y tono de aviso
 - **Votaciones** con un número de votos por persona ajustable; los votos permanecen ocultos hasta el final y después hay una lista de resultados
+- **Votaciones acotadas:** a un marco y tipos de elemento, puntos o aprobar/rechazar, «He terminado», final automático, reabrir, resultado como imagen
+- **Modo incógnito:** nadie ve quién está ni de quién son las aportaciones nuevas, si se quiere solo durante una votación; no hay anonimato frente a la administración del servidor
+- **Destacar y ceder:** destacar un área para todos, ceder una presentación en curso a otra persona
+- **Pegatinas interactivas y pilas de notas:** las pegatinas cambian de estado al hacer clic y los participantes cogen notas sueltas de una pila
+- **Sonidos y lápiz:** música suave con el temporizador, sonidos cuando otros cambian algo, dibujar solo con lápiz (todo opcional)
 - **Ronda de estimación** con tarjetas ocultas para una tarjeta o una cola de varias (progreso visible para todos, «Siguiente tarjeta»): baraja de Fibonacci, de tallas de camiseta o de horas;
   los valores permanecen ocultos hasta que se revelan. Después aparecen el promedio, la mediana y el rango, y el
   resultado se puede adoptar como story points.

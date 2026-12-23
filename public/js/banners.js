@@ -5,8 +5,8 @@ import { h } from './util.js';
 
 const phone = matchMedia('(max-width: 760px)');
 const GAP = 6;
-const TOP = ['#archive-banner', '#timer-widget', '#moderation-banner', '#private-banner', '#breakout-banner', '#hands-panel'];
-const BOTTOM = ['#retro-bar', '#voting-banner', '#filter-banner'];
+const TOP = ['#archive-banner', '#timer-widget', '#moderation-banner', '#private-banner', '#incognito-banner', '#breakout-banner', '#hands-panel'];
+const BOTTOM = ['#retro-bar', '#voting-banner', '#spotlight-bar', '#filter-banner'];
 const ABOVE_BARS = ['#bottom-left', '#bottom-right'];
 const chosen = new Map(); // Entscheidung dieser Sitzung je Banner, sonst der Standard
 const watched = new WeakSet();

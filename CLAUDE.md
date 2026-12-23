@@ -24,6 +24,8 @@ aktualisieren → testen.
 - Visio-Export: `public/js/vsdx-export.js` (`npm run test:vsdx -- datei.vsdx` schreibt eine Probedatei zum Ansehen).
 - Umwandeln, Form in Linie, Lasso: `public/js/convert.js` rechnet (`npm run test:convert`), `public/js/element-tools.js` bedient. Hintergrundfarbe: `boardBackground`/`inkOn` in `public/js/util.js`.
 - Abgleich gleichzeitiger Änderungen: `public/js/merge.js` (`npm run test:sync`).
+- Abstimmungen: `lib/voting.js` (Zustand, Schwärzung je Person), im Browser `public/js/vote-rules.js` und `collab.js`.
+- Inkognito-Modus: Neue Routen und Sitzungsoperationen sind darin gesperrt, bis `INCOGNITO_ROUTES` bzw. `NAMED_OPS` in `lib/boards.js` bewusst ergänzt sind. Was eine Person nennt, geht über `announce` statt `broadcast` hinaus.
 - Gemeinsames Tippen: `public/js/text-ops.js` (Umrechnen), `public/js/text-runs.js` (Formatierung einzelner Wörter), `lib/text-log.js` (Server), `public/js/text-sync.js` (Browser) (`npm run test:text`).
 - Browsertests: `scripts/browser/` (`npm run test:browser`, einzeln mit `-- name`), Lasttest: `npm run test:load`.
 - Board-Elemente werden in `lib/sanitize.js` (Server) und `safeEl()` in `public/js/render.js` (Darstellung) geprüft.

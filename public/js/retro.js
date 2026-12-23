@@ -45,7 +45,7 @@ const textOf = (el) => String(el.title || el.text || el.label || '').replace(/\s
 function startTimer(minutes) {
   if (!minutes) return;
   const ms = minutes * 60000;
-  setTimer({ duration: ms, running: true, endsAt: now() + ms, remaining: ms, by: app.user.name });
+  setTimer({ duration: ms, running: true, endsAt: now() + ms, remaining: ms, ...(app.session.timer?.music ? { music: true } : {}) });
 }
 
 function voteTotals() {

@@ -18,6 +18,10 @@ import { voteTable, DELIM } from './text-export.js';
 import { toCsv } from './csv.js';
 import { download, safeName } from './exporter.js';
 import { mayReadNotes, openPresenter, presenterOpen, showNotes, closePresenter } from './speaker-notes.js';
+import { playMusic, muteMusic, musicMuted, boardSound } from './sounds.js';
+import { incognito, setIncognito } from './incognito.js';
+import { pickArea, setSpotlight, localSpotlight } from './spotlight.js';
+import { nextApproval, tally, votable } from './vote-rules.js';
 import { handLabel, handQueue, lowerHand, toggleHand } from './hands.js';
 
 // Gesperrte Werkzeuge (Moderation): Hinweis statt Aktion
@@ -407,8 +411,8 @@ export function setTimer(t) {
   renderTimer();
 }
 
-function startTimer(ms) {
-  setTimer({ duration: ms, running: true, endsAt: now() + ms, remaining: ms, by: app.user.name });
+function startTimer(ms, music = !!app.session.timer?.music) {
+  setTimer({ duration: ms, running: true, endsAt: now() + ms, remaining: ms, ...(music ? { music: true } : {}) });
 }
 
 function fmt(ms) {
@@ -435,12 +439,14 @@ function beep() {
 function renderTimer() {
   const t = app.session.timer;
   timerWidget.classList.toggle('hidden', !t);
+  playMusic(!!(t?.music && t.running && timerRemaining(t) > 0));
   if (!t) return;
   const rem = timerRemaining(t);
   if (!timerWidget.firstChild) {
     timerWidget.append(
       ...existing(h('span', { class: 'timer-icon', html: ICONS.timer }),
       h('span', { class: 'timer-time' }),
+      h('button', { class: 'icon-btn small timer-mute', onclick: () => { muteMusic(!musicMuted()); renderTimer(); } }),
       app.viewOnly ? null : h('button', { class: 'icon-btn small', title: T('+1 Minute'), onclick: () => {
         const c = app.session.timer;
         if (!c) return;
@@ -452,6 +458,16 @@ function renderTimer() {
     );
   }
   timerWidget.querySelector('.timer-time').textContent = fmt(rem);
+  const mute = timerWidget.querySelector('.timer-mute');
+  mute.classList.toggle('hidden', !t.music);
+  if (t.music) {
+    const label = musicMuted() ? T('Musik für mich einschalten') : T('Musik für mich ausschalten');
+    if (mute.title !== label) {
+      mute.title = label;
+      mute.setAttribute('aria-label', label);
+      mute.innerHTML = musicMuted() ? ICONS.musicOff : ICONS.music;
+    }
+  }
   const pp = timerWidget.querySelector('.timer-pp');
   if (!pp) return;
   pp.innerHTML = t.running ? ICONS.pause : ICONS.play;
@@ -476,14 +492,16 @@ setInterval(() => app.session.timer && renderTimer(), 250);
 
 function openTimerMenu(anchor) {
   const custom = h('input', { 'aria-label': T('Minuten'), type: 'number', min: 1, max: 180, value: 5, style: { width: '64px' } });
+  const music = h('input', { type: 'checkbox', checked: !!app.session.timer?.music, 'data-key': 'music' });
   popover(anchor, h('div', { class: 'timer-pop' },
     h('div', { class: 'pop-title' }, T('Timer für alle starten')),
-    h('div', { class: 'row wrap' }, [1, 2, 3, 5, 10, 15, 30].map((m) => h('button', { class: 'btn small', onclick: () => { startTimer(m * 60000); closePop(); } }, m + T(' Min')))),
+    h('div', { class: 'row wrap' }, [1, 2, 3, 5, 10, 15, 30].map((m) => h('button', { class: 'btn small', onclick: () => { startTimer(m * 60000, music.checked); closePop(); } }, m + T(' Min')))),
     h('div', { class: 'row', style: { marginTop: '10px' } }, custom, h('span', {}, T('Minuten')), h('button', { class: 'btn primary small', onclick: () => {
       const m = Math.max(1, Math.min(180, Number(custom.value) || 5));
-      startTimer(m * 60000);
+      startTimer(m * 60000, music.checked);
       closePop();
     } }, T('Start'))),
+    h('label', { class: 'check', style: { marginTop: '10px' } }, music, T('Leise Hintergrundmusik (jede Person kann sie für sich ausschalten)')),
     app.session.timer ? h('button', { class: 'btn small danger', style: { marginTop: '10px' }, onclick: () => { setTimer(null); closePop(); } }, T('Timer beenden')) : null));
 }
 
@@ -521,21 +539,49 @@ function openVotingMenu(anchor) {
     return;
   }
   const num = h('input', { type: 'number', min: 1, max: 50, value: 3 });
-  const title = h('input', { type: 'text', placeholder: T('z. B. Welche Idee setzen wir um?') });
-  const form = h('form', { class: 'form', onsubmit: (e) => {
+  const title = h('input', { type: 'text', maxlength: 300, placeholder: T('z. B. Welche Idee setzen wir um?') });
+  const kind = h('select', { 'data-key': 'kind', onchange: () => perPerson.classList.toggle('hidden', kind.value === 'approval') },
+    h('option', { value: 'dots' }, T('Punkte verteilen')), h('option', { value: 'approval' }, T('Zustimmen oder ablehnen')));
+  const perPerson = h('label', {}, T('Stimmen pro Person'), num);
+  // Ist genau ein Frame ausgewählt, ist wohl er gemeint
+  const areas = frames().filter((f) => !f.concealed);
+  const scope = h('select', { 'data-key': 'scope' }, h('option', { value: '' }, T('Ganzes Board')),
+    areas.map((f) => h('option', { value: f.id, selected: app.sel.size === 1 && app.sel.has(f.id) }, f.title || T('Frame'))));
+  const types = VOTE_KINDS().map(([k, l]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: true, 'data-type': k }), l));
+  const minutes = h('input', { type: 'number', min: 1, max: 180, placeholder: '–', 'data-key': 'minutes' });
+  const autoEnd = h('input', { type: 'checkbox', 'data-key': 'autoEnd' });
+  const quiet = h('input', { type: 'checkbox', 'data-key': 'quiet' });
+  const form = h('form', { class: 'form vote-form', onsubmit: (e) => {
     e.preventDefault();
-    setVoting({ active: true, votesPerUser: Math.max(1, Math.min(50, Number(num.value) || 3)), votes: {}, title: title.value.trim(), by: app.user.name, startedAt: Date.now() });
+    const boxes = types.map((l) => l.querySelector('input'));
+    const chosen = boxes.filter((b) => b.checked).map((b) => b.value);
+    if (!chosen.length) return toast(T('Wähle mindestens eine Elementart aus'));
+    const min = Math.round(Number(minutes.value));
+    setVoting({
+      active: true, votesPerUser: Math.max(1, Math.min(50, Number(num.value) || 3)), kind: kind.value, votes: {}, title: title.value.trim(), by: app.user.name, byId: String(app.user.id), startedAt: Date.now(),
+      ...(scope.value ? { scope: scope.value } : {}), ...(chosen.length < boxes.length ? { types: chosen } : {}),
+      ...(min > 0 ? { minutes: Math.min(180, min) } : {}), ...(autoEnd.checked ? { autoEnd: true } : {}), ...(quiet.checked ? { quiet: true } : {}),
+    });
     hideResults = false;
     m.close();
     toast(T('Abstimmung gestartet – klicke auf Elemente, um abzustimmen'));
   } },
   h('p', { class: 'muted' }, T('Alle Teilnehmenden können Notizen, Formen, Karten und Bilder anklicken, um Stimmen zu vergeben. Die Stimmen der anderen bleiben bis zum Ende verborgen.')),
   h('label', {}, T('Frage (optional)'), title),
-  h('label', {}, T('Stimmen pro Person'), num),
+  h('label', {}, T('Art der Abstimmung'), kind),
+  perPerson,
+  h('label', {}, T('Bereich'), scope),
+  h('fieldset', { class: 'vote-types' }, h('legend', {}, T('Worüber abgestimmt wird')), types),
+  h('label', {}, T('Endet nach Minuten (optional)'), minutes),
+  h('label', { class: 'check' }, autoEnd, T('Endet, sobald alle Anwesenden fertig sind')),
+  h('label', { class: 'check' }, quiet, T('Inkognito-Modus, solange die Abstimmung läuft')),
+  h('p', { class: 'muted small' }, T('Im Inkognito-Modus sieht niemand, wer gerade da ist oder etwas ändert. Kommentare, Chat und Reaktionen sind so lange gesperrt.')),
   v && !v.active ? h('p', { class: 'muted small' }, T('Die Ergebnisse der letzten Abstimmung werden dabei verworfen.')) : null,
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Abstimmung starten'))));
   const m = modal(T('Abstimmung starten'), form);
 }
+
+const VOTE_KINDS = () => [['sticky', T('Notizen')], ['card', T('Karten')], ['shape', T('Formen')], ['text', T('Texte')], ['image', T('Bilder')], ['file', T('Dateien')], ['link', T('Linkkarten')], ['table', T('Tabellen')], ['code', T('Code-Blöcke')], ['emoji', T('Sticker')]];
 
 function endVoting() {
   const v = app.session.voting;
@@ -543,6 +589,22 @@ function endVoting() {
   setVoting({ ...v, active: false, endedAt: Date.now() });
   hideResults = false;
   openResults();
+}
+
+// Die abgegebenen Stimmen bleiben, „fertig“ beginnt von vorn
+function reopenVoting() {
+  const v = app.session.voting;
+  if (!v || v.active) return;
+  setVoting({ ...v, active: true });
+  hideResults = false;
+}
+
+// Was gerade gilt, in Worten: Bereich und Elementarten
+function voteRules(v) {
+  const out = [];
+  if (v.scope) out.push(getEl(v.scope) ? T`nur im Frame „${getEl(v.scope).title || T('Frame')}“` : T('der Bereich der Abstimmung wurde gelöscht'));
+  if (v.types) out.push(VOTE_KINDS().filter(([k]) => v.types.includes(k)).map(([, l]) => l).join(', '));
+  return out.join(' · ');
 }
 
 function openResults() {
@@ -578,13 +640,66 @@ function votesToBoard() {
 
 // Gleich viele Stimmen, gleicher Platz: 1, 1, 3
 function withRanks(rows) {
-  rows.forEach((r, i) => (r.rank = i && rows[i - 1].n === r.n ? rows[i - 1].rank : i + 1));
+  rows.forEach((r, i) => (r.rank = i && rows[i - 1].n === r.n && rows[i - 1].yes === r.yes ? rows[i - 1].rank : i + 1));
   return rows;
 }
 
 function votedElements(v) {
-  const rows = Object.entries(v?.votes || {}).map(([id, m]) => ({ id, el: getEl(id), n: Object.values(m).reduce((a, b) => a + b, 0), voters: Object.keys(m).length })).filter((r) => r.el).sort((a, b) => b.n - a.n);
-  return withRanks(rows);
+  const rows = Object.entries(v?.votes || {}).map(([id, m]) => ({ id, el: getEl(id), ...tally(m), approval: v.kind === 'approval' })).filter((r) => r.el);
+  // Bei Punkten ist yes die Zahl der Personen: Dort zählt nur die Summe
+  if (v?.kind !== 'approval') rows.forEach((r) => (r.yes = r.no = 0));
+  return withRanks(rows.sort((a, b) => b.n - a.n || b.yes - a.yes));
+}
+
+const nameOf = (el) => String(el.text || el.title || el.char || el.name || elementLabel(el)).replace(/\s+/g, ' ').trim();
+
+// Ergebnis als Bild (PNG), im Browser gezeichnet. Es enthält dasselbe wie der CSV-Export: keine privaten und verborgenen Elemente.
+const IMAGE_ROWS = 100;
+async function voteImage() {
+  const { usable } = exportable();
+  const rows = withRanks(votedElements(app.session.voting).filter((r) => usable(r.el) && !r.el.concealed));
+  if (!rows.length) return toast(T('Nichts zu exportieren'));
+  const list = rows.slice(0, IMAGE_ROWS), v = app.session.voting;
+  const W = 1000, H = 44, top = 96, foot = rows.length > list.length ? 40 : 16, scale = 2;
+  const c = document.createElement('canvas');
+  c.width = W * scale;
+  c.height = (top + list.length * H + foot) * scale;
+  const g = c.getContext('2d');
+  const write = (text, x, y, font, color, max, align = 'left') => {
+    g.font = `${font} ${FONT}`;
+    g.fillStyle = color;
+    g.textAlign = align;
+    let t = [...text];
+    if (g.measureText(text).width > max) {
+      while (t.length > 1 && g.measureText(t.join('') + '…').width > max) t = t.slice(0, Math.min(t.length - 1, Math.ceil(t.length * 0.95)));
+      t.push('…');
+    }
+    g.fillText(t.join(''), x, y);
+  };
+  g.scale(scale, scale);
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, W, c.height);
+  write(v.title || T('Abstimmungsergebnis'), 24, 44, 'bold 26px', '#1a1a1a', W - 48);
+  write(app.name || '', 24, 72, '15px', '#495057', W - 48);
+  const max = Math.max(1, ...list.map((r) => (r.approval ? r.yes + r.no : r.n)));
+  list.forEach((r, i) => {
+    const y = top + i * H, bar = 340;
+    write(String(r.rank), 48, y + 27, 'bold 16px', '#495057', 40, 'right');
+    write(nameOf(r.el), 64, y + 27, '16px', '#1a1a1a', 430);
+    const part = (n, x, color) => {
+      g.fillStyle = color;
+      g.fillRect(x, y + 10, (n / max) * bar, 24);
+      return x + (n / max) * bar;
+    };
+    if (r.approval) part(r.no, part(r.yes, 510, '#2f9e44'), '#e03131');
+    else part(r.n, 510, '#4262ff');
+    write(r.approval ? `👍 ${r.yes}  👎 ${r.no}` : String(r.n), W - 24, y + 27, 'bold 16px', '#1a1a1a', 120, 'right');
+  });
+  if (rows.length > list.length) write(T`… und ${rows.length - list.length} weitere`, 64, top + list.length * H + 24, '15px', '#495057', W - 100);
+  const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+  if (!blob) return toast(T('Das Bild ließ sich nicht erzeugen'));
+  download(safeName(`${app.name}_${T('Abstimmung')}`) + '.png', blob);
+  toast(T('Abstimmungsergebnis als Bild gespeichert'));
 }
 
 app.on('renderVotesPanel', (side, close) => {
@@ -601,8 +716,8 @@ app.on('renderVotesPanel', (side, close) => {
   }
   const rows = votedElements(v);
   const total = rows.reduce((s, r) => s + r.n, 0);
-  side.append(h('p', { class: 'muted pad small' }, T`${total} Stimmen auf ${rows.length} Elemente verteilt`));
-  const max = rows[0]?.n || 1;
+  side.append(h('p', { class: 'muted pad small' }, v.kind === 'approval' ? T`${rows.length} Elemente bewertet` : T`${total} Stimmen auf ${rows.length} Elemente verteilt`));
+  const max = Math.max(1, ...rows.map((r) => (r.approval ? r.yes + r.no : r.n)));
   rows.forEach((r) => {
     const label = r.el.text || r.el.title || r.el.char || r.el.name || elementLabel(r.el);
     side.append(h('div', { class: 'vote-row', onclick: () => {
@@ -612,18 +727,29 @@ app.on('renderVotesPanel', (side, close) => {
     h('span', { class: 'vote-rank' }, r.rank),
     h('span', { class: 'vote-swatch', style: { background: r.el.fill || r.el.color || '#ddd' } }),
     h('span', { class: 'vote-label' }, String(label).slice(0, 80)),
-    h('span', { class: 'vote-bar' }, h('span', { style: { width: (r.n / max) * 100 + '%' } })),
-    h('b', { class: 'vote-n' }, r.n)));
+    h('span', { class: 'vote-bar' }, h('span', { style: { width: ((r.approval ? r.yes : r.n) / max) * 100 + '%' } }), r.approval ? h('span', { class: 'no', style: { width: (r.no / max) * 100 + '%' } }) : null),
+    h('b', { class: 'vote-n' }, r.approval ? `👍 ${r.yes} 👎 ${r.no}` : r.n)));
   });
   if (rows.length && app.canCopy) {
     side.append(h('div', { class: 'side-actions' },
       h('button', { class: 'btn small', onclick: exportVotes }, T('Als CSV exportieren')),
+      h('button', { class: 'btn small', onclick: voteImage }, T('Als Bild speichern')),
       app.viewOnly ? null : h('button', { class: 'btn small', onclick: votesToBoard }, T('Als Tabelle aufs Board'))));
   }
   side.append(h('div', { class: 'side-actions' },
     h('button', { class: 'btn small', onclick: () => { hideResults = true; toggleSidePanel('votes'); renderVotes(); } }, T('Ausblenden')),
+    mayEndVoting(v) && !toolsReserved() ? h('button', { class: 'btn small', onclick: () => { toggleSidePanel('votes'); reopenVoting(); } }, T('Wieder öffnen')) : null,
     app.viewOnly ? null : h('button', { class: 'btn small danger', onclick: () => { setVoting(null); toggleSidePanel('votes'); } }, T('Ergebnisse löschen'))));
 });
+
+// Restzeit, solange die Abstimmung von selbst endet
+const voteTime = (v) => (v.endsAt ? fmt(Math.max(0, v.endsAt - now())) : '');
+setInterval(() => {
+  const box = banner.querySelector('.vote-time');
+  if (box && app.session.voting?.active) box.textContent = voteTime(app.session.voting);
+}, 500);
+
+const sendDone = (done) => app.sync.op({ op: 'voteDone', done });
 
 function renderVoting() {
   const v = app.session.voting;
@@ -632,17 +758,29 @@ function renderVoting() {
   stage.classList.toggle('voting', !!(active && app.voteMode));
   if (active) {
     const left = v.votesPerUser - myVotesUsed(v);
+    const approval = v.kind === 'approval';
+    const mine = Object.values(v.votes || {}).filter((m) => m[app.user.id]).length;
+    const rules = voteRules(v);
+    const focused = banner.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     banner.innerHTML = '';
     append(banner,
       h('span', { html: ICONS.vote }),
-      h('span', {}, h('b', {}, v.title || T('Abstimmung läuft')), ' · ', left > 0 ? T`Noch ${left} von ${v.votesPerUser} Stimmen` : T('Alle Stimmen vergeben'), h('span', { class: 'muted small banner-detail' }, T('  (Klick = Stimme, Minus an der Stimme = zurücknehmen)'))),
+      h('span', {}, h('b', {}, v.title || T('Abstimmung läuft')), ' · ',
+        approval ? (mine === 1 ? T('1 Element bewertet') : T`${mine} Elemente bewertet`) : left > 0 ? T`Noch ${left} von ${v.votesPerUser} Stimmen` : T('Alle Stimmen vergeben'),
+        v.endsAt ? h('span', { class: 'vote-clock' }, ' · ', h('span', { class: 'vote-time' }, voteTime(v))) : null,
+        rules ? h('span', { class: 'small banner-detail' }, ` · ${rules}`) : null,
+        h('span', { class: 'muted small banner-detail' }, approval ? T('  (Klick wechselt: zustimmen, ablehnen, keine Stimme)') : T('  (Klick = Stimme, Minus an der Stimme = zurücknehmen)'))),
       // Wirkt nur im eigenen Browser: Klicks wählen wieder aus, statt abzustimmen
-      h('button', { class: 'btn small banner-detail', title: T('Gilt nur für dich: Klicks wählen wieder aus, statt abzustimmen'), onclick: () => { app.voteMode = !app.voteMode; renderVoting(); } }, app.voteMode ? T('Für mich pausieren') : T('Abstimmen')),
-      mayEndVoting(v) ? h('button', { class: 'btn small primary', onclick: endVoting }, T('Beenden')) : null,
+      h('button', { class: 'btn small banner-detail', 'data-key': 'pause', title: T('Gilt nur für dich: Klicks wählen wieder aus, statt abzustimmen'), onclick: () => { app.voteMode = !app.voteMode; renderVoting(); } }, app.voteMode ? T('Für mich pausieren') : T('Abstimmen')),
+      v.present ? h('span', { class: 'small vote-done-count' }, T`${v.doneCount || 0} von ${v.present} fertig`) : null,
+      app.archived ? null : h('button', { class: 'btn small' + (v.mineDone ? ' active' : ''), 'data-key': 'done', 'aria-pressed': String(!!v.mineDone), onclick: () => sendDone(!v.mineDone) }, v.mineDone ? T('✓ Fertig') : T('Ich bin fertig')),
+      mayEndVoting(v) ? h('button', { class: 'btn small primary', 'data-key': 'end', onclick: endVoting }, T('Beenden')) : null,
     );
     foldable(banner, 'voting', !mayEndVoting(v));
+    if (focused) banner.querySelector(`[data-key="${focused}"]`)?.focus();
   }
   renderVotes();
+  app.emit('voting');
   if (currentSidePanel() === 'votes') renderSidePanel();
 }
 
@@ -653,18 +791,28 @@ function renderVotes() {
     return;
   }
   const z = app.view.z;
+  const approval = v.kind === 'approval';
   let out = '';
+  // Bereich der laufenden Abstimmung
+  const area = v.active && v.scope && getEl(v.scope);
+  if (area && !area.hidden && !isFolded(area.id)) out += `<rect class="vote-scope" x="${area.x}" y="${area.y}" width="${area.w}" height="${area.h}" fill="none" stroke="#4262ff" stroke-width="${3 / z}" stroke-dasharray="${10 / z} ${6 / z}" pointer-events="none"/>`;
   for (const [id, m] of Object.entries(v.votes || {})) {
     const el = getEl(id);
     // In einem eingeklappten Mindmap-Ast schwebte die Zahl über einer leeren Stelle
     if (!el || isFolded(id)) continue;
-    const n = v.active ? m[app.user.id] || 0 : Object.values(m).reduce((a, b) => a + b, 0);
-    if (!n) continue;
+    const sum = tally(m);
+    const mine = m[app.user.id] || 0;
+    if (!(v.active ? mine : sum.voters)) continue;
     const b = bounds(el);
     const r = 14 / z;
     const cx = b.x + b.w - r * 0.3, cy = b.y + r * 0.3;
-    const color = v.active ? '#4262ff' : '#e8590c';
-    out += `<g><circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}" stroke="#fff" stroke-width="${2 / z}"/><text x="${cx}" y="${cy + 5 / z}" text-anchor="middle" font-family="${esc(FONT)}" font-weight="bold" font-size="${14 / z}" fill="#fff">${n}</text></g>`;
+    if (approval && !v.active) {
+      const text = `👍 ${sum.yes}  👎 ${sum.no}`, w = r * (3 + text.length * 0.42);
+      out += `<g class="vote-result"><rect x="${cx + r - w}" y="${cy - r}" width="${w}" height="${r * 2}" rx="${r}" fill="#fff" stroke="#495057" stroke-width="${2 / z}"/><text x="${cx + r - w / 2}" y="${cy + 5 / z}" text-anchor="middle" font-family="${esc(FONT)}" font-weight="bold" font-size="${13 / z}" fill="#1a1a1a">${text}</text></g>`;
+      continue;
+    }
+    const color = v.active ? (approval ? (mine > 0 ? '#2f9e44' : '#e03131') : '#4262ff') : '#e8590c';
+    out += `<g><circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}" stroke="#fff" stroke-width="${2 / z}"/><text x="${cx}" y="${cy + 5 / z}" text-anchor="middle" font-family="${esc(FONT)}" font-weight="bold" font-size="${14 / z}" fill="#fff">${approval ? (mine > 0 ? '👍' : '👎') : v.active ? mine : sum.n}</text></g>`;
     // Zurücknehmen ohne Alt-Taste, also auch mit dem Finger
     if (v.active && app.voteMode) {
       const mx = cx - r * 2.4, bar = r * 0.9;
@@ -677,11 +825,36 @@ function renderVotes() {
 app.on('render', renderVotes);
 app.on('view', renderVotes);
 
-app.on('vote', (elId, delta) => {
+// take: die eigene Stimme ganz zurücknehmen (Minus am Element)
+function castVote(elId, delta, take = false) {
   const v = app.session.voting;
   if (!v || !v.active) return;
+  if (v.kind === 'approval') {
+    const cur = v.votes?.[elId]?.[app.user.id] || 0;
+    return app.sync.op({ op: 'vote', elId, value: take ? 0 : nextApproval(cur, delta) });
+  }
   if (delta > 0 && myVotesUsed(v) >= v.votesPerUser) return toast(T('Du hast alle Stimmen vergeben (das Minus an einer Stimme nimmt sie zurück)'));
   app.sync.op({ op: 'vote', elId, delta });
+}
+app.on('vote', castVote);
+
+// Mit der Tastatur: + und − am ausgewählten Element. Die Ansage nennt das Ergebnis, die Marke allein wäre nicht zu hören.
+app.on('key', (e) => {
+  const v = app.session.voting;
+  if (!v?.active || !app.voteMode || e.ctrlKey || e.metaKey || e.altKey || !['+', '-'].includes(e.key) || app.sel.size !== 1) return;
+  const el = getEl([...app.sel][0]);
+  const mine = v.votes?.[el?.id]?.[app.user.id] || 0;
+  if (!votable(v, el, getEl) && !(mine && e.key === '-')) return;
+  e.preventDefault();
+  if (v.kind === 'approval') {
+    const value = e.key === '+' ? (mine === 1 ? 0 : 1) : mine === -1 ? 0 : -1;
+    app.sync.op({ op: 'vote', elId: el.id, value });
+    return toast(value > 0 ? T('Zugestimmt') : value < 0 ? T('Abgelehnt') : T('Stimme zurückgenommen'), 1500);
+  }
+  if (e.key === '-' && !mine) return;
+  if (e.key === '+' && myVotesUsed(v) >= v.votesPerUser) return castVote(el.id, 1);
+  castVote(el.id, e.key === '+' ? 1 : -1);
+  toast(e.key === '+' ? T('Stimme vergeben') : T('Stimme zurückgenommen'), 1500);
 });
 
 /* ================================================================== */
@@ -741,7 +914,11 @@ function beginPresentation(startId, list, shared) {
   finishEdit();
   setSelection([]);
   setTool('select');
-  present = { list, i: Math.max(0, list.findIndex((f) => f.id === startId)), shared, live: false, sent: -1 };
+  openPresentation({ list, i: Math.max(0, list.findIndex((f) => f.id === startId)), shared, live: false, sent: -1 });
+}
+
+function openPresentation(state) {
+  present = state;
   document.body.classList.add('presenting');
   document.documentElement.requestFullscreen?.().catch(() => {});
   showSlide();
@@ -778,6 +955,8 @@ function showSlide() {
     h('span', {}, `${present.i + 1} / ${present.list.length} · ${el.title || T('Frame')}`),
     h('button', { class: 'icon-btn', title: T('Weiter (→)'), html: ICONS.chevRight, disabled: present.i === present.list.length - 1, onclick: () => go(1) }),
     mayReadNotes() && f.id ? h('button', { class: 'icon-btn', id: 'btn-presenter', 'aria-label': T('Vortragsfenster mit Notizen öffnen'), title: T('Vortragsfenster mit Notizen öffnen'), html: ICONS.file, onclick: () => openPresenter(notesState()) }) : null,
+    present.shared ? h('button', { class: 'icon-btn', id: 'btn-handover', 'aria-label': T('Präsentation übergeben'), title: T('Präsentation übergeben'), html: ICONS.users, onclick: (e) => openHandover(e.currentTarget) }) : null,
+    h('button', { class: 'icon-btn', id: 'btn-spot', 'aria-label': T('Bereich hervorheben'), title: T('Bereich hervorheben'), 'aria-pressed': String(!!present.spot), html: ICONS.spotlight, onclick: toggleSlideSpot }),
     // Das Vortragsfenster beendet in manchen Browsern den Vollbildmodus
     !document.fullscreenElement && document.documentElement.requestFullscreen ? h('button', { class: 'icon-btn', 'aria-label': T('Vollbild'), title: T('Vollbild'), html: ICONS.fit, onclick: () => document.documentElement.requestFullscreen().catch(() => {}) }) : null,
     h('button', { class: 'icon-btn', title: T('Beenden (Esc)'), html: ICONS.close, onclick: stopPresentation }),
@@ -790,6 +969,58 @@ function showSlide() {
     app.sync.op({ op: 'presentation', action: present.sent < 0 ? 'start' : 'slide', slide: { id: f.id || null, i: present.i, n: present.list.length, x: el.x, y: el.y, w: el.w, h: el.h } });
     present.sent = present.i;
   }
+}
+
+// Hervorgehobener Bereich auf der Folie: für alle, wenn alle folgen, sonst nur hier. Mit der nächsten Folie entfällt er.
+function clearSlideSpot() {
+  if (!present?.spot) return;
+  if (present.spot === 'all') setSpotlight(null);
+  else localSpotlight(null);
+  present.spot = null;
+}
+
+async function toggleSlideSpot() {
+  if (present.spot) {
+    clearSlideSpot();
+    return showSlide();
+  }
+  const area = await pickArea();
+  if (!area || !present) return;
+  present.spot = present.shared ? 'all' : 'me';
+  if (present.shared) setSpotlight(area);
+  else localSpotlight(area);
+  showSlide();
+}
+
+// An wen? Anwesende, die selbst präsentieren dürften. Der Server prüft es noch einmal.
+function openHandover(anchor) {
+  const people = [...app.peers.values()].filter((p) => ['editor', 'owner'].includes(p.role) && !p.away);
+  menu(anchor, [
+    { header: T('Präsentation übergeben an') },
+    ...(people.length ? people.map((p) => ({ label: p.name, icon: 'users', onClick: () => app.sync.op({ op: 'presentation', action: 'handover', to: p.clientId }) }))
+      : [{ label: T('Gerade ist niemand da, der das Board bearbeiten darf'), disabled: true }]),
+  ], { placement: 'top' });
+}
+
+// Mir wurde übergeben: gleiche Folie, meine eigene Folienliste (Titel und verborgene Frames sieht jede Person anders)
+let takenAt = 0;
+function takeOver(p) {
+  if (!p.from || !p.at || p.at === takenAt) return;
+  takenAt = p.at;
+  endAudience();
+  finishEdit();
+  closePop();
+  setSelection([]);
+  setTool('select');
+  const s = p.slide;
+  const list = s.id ? frames().filter((f) => !f.slideOff || f.id === s.id) : [{ id: null, title: T('Ganzes Board'), x: s.x, y: s.y, w: s.w, h: s.h }];
+  let i = list.findIndex((f) => f.id === s.id);
+  if (i < 0) {
+    list.push({ id: s.id, title: '', x: s.x, y: s.y, w: s.w, h: s.h });
+    i = list.length - 1;
+  }
+  openPresentation({ list, i, shared: true, live: true, sent: i });
+  toast(T`${p.from} hat dir die Präsentation übergeben. Mit den Pfeiltasten blätterst du weiter.`, 6000);
 }
 
 const notesState = () => ({ list: present.list, i: present.i, go, stop: stopPresentation, closed: () => present && showSlide() });
@@ -829,12 +1060,15 @@ for (const ev of ['pointermove', 'pointerdown', 'keydown']) document.addEventLis
 
 function go(d) {
   if (!present) return;
-  present.i = Math.max(0, Math.min(present.list.length - 1, present.i + d));
+  const to = Math.max(0, Math.min(present.list.length - 1, present.i + d));
+  if (to !== present.i) clearSlideSpot();
+  present.i = to;
   showSlide();
 }
 
 function stopPresentation() {
   if (!present) return;
+  clearSlideSpot();
   if (present.shared) app.sync.op({ op: 'presentation', action: 'stop' });
   present = null;
   closePresenter();
@@ -955,10 +1189,12 @@ function syncAudience() {
     if (audience) toast(T('Die Präsentation ist beendet'));
     return endAudience();
   }
+  if (audience && audience.by !== p.clientId && audience.by !== undefined && audience.key === p.startedAt) toast(T`${presenterName(p)} präsentiert jetzt`, 4000);
   if (audience?.key !== p.startedAt) {
     endAudience();
     audience = { key: p.startedAt, own: ownWay === p.startedAt, following: false };
   }
+  audience.by = p.clientId;
   tryFollow();
 }
 
@@ -967,12 +1203,20 @@ app.on('session', (kind) => {
   const p = app.session.presentation;
   if (present?.shared) {
     if (p?.clientId === app.sync.clientId) present.live = true;
-    else if (present.live || p?.active) {
+    else if (present.live && p?.active && p.from) {
+      // Übergeben: ab jetzt im Publikum. Das eigene Ende darf die Präsentation der anderen Person nicht beenden.
+      present.shared = false;
+      present.spot = null;
+      stopPresentation();
+      toast(T`${p.by} präsentiert jetzt`, 4000);
+      return;
+    } else if (present.live || p?.active) {
       // Beendet, weil die Verbindung zu lange weg war oder die Leitung eingegriffen hat: Die Folien bleiben offen
       present.shared = present.live = false;
       toast(T('Die Präsentation läuft jetzt nur noch für dich.'), 5000);
     }
   }
+  else if (!present && p?.active && p.clientId === app.sync.clientId) takeOver(p);
   syncAudience();
 });
 app.on('peers', renderAudienceBar);
@@ -1057,8 +1301,9 @@ function openVote(anchor) {
   if (v && !v.active && !app.viewOnly) {
     menu(anchor, [
       { label: T('Ergebnisse anzeigen'), icon: 'vote', onClick: () => { hideResults = false; renderVotes(); openResults(); } },
+      mayEndVoting(v) ? { label: T('Abstimmung wieder öffnen'), icon: 'rotate', onClick: reopenVoting } : null,
       { label: T('Neue Abstimmung'), icon: 'plus', onClick: () => openVotingMenu(anchor) },
-    ]);
+    ].filter(Boolean));
   } else if (!app.viewOnly) openVotingMenu(anchor);
   else openResults();
 }
@@ -1121,6 +1366,15 @@ async function refreshRights() {
   app.canCopy = app.boardMeta.canCopy;
   app.canManage = app.boardMeta.canManage;
   app.emit('rights');
+}
+
+// Wer außer mir da ist. Leer im Inkognito-Modus: Dann bleibt auch von vorher nichts stehen.
+function setPeers(list) {
+  app.peers.clear();
+  cursorEls.forEach((c) => c.remove());
+  cursorEls.clear();
+  for (const p of list) app.peers.set(p.clientId, peerView(p));
+  if (app.following && !app.peers.has(app.following)) app.following = null;
 }
 
 export function initCollab() {
@@ -1195,10 +1449,8 @@ export function initCollab() {
     app.name = msg.board.name;
     app.prevRetroId = msg.board.prevRetroId || null;
     app.session = msg.board.session || { timer: null, voting: null };
-    app.peers.clear();
-    cursorEls.forEach((c) => c.remove());
-    cursorEls.clear();
-    for (const p of msg.peers) app.peers.set(p.clientId, peerView(p));
+    setIncognito(incognito());
+    setPeers(msg.peers);
     app.hand = msg.me?.hand || null;
     app.loaded = true;
     app.emit('session', 'all');
@@ -1213,6 +1465,14 @@ export function initCollab() {
     }
     rerenderAll();
     app.emit('loaded');
+  });
+  s.on('incognito', (msg) => {
+    setIncognito(msg.on);
+    if (msg.on) app.hand = null;
+    setPeers(msg.on ? [] : msg.peers);
+    app.emit('peers');
+    app.emit('incognito', msg.on);
+    scheduleRender(true);
   });
   // Ergebnis des Abgleichs anzeigen. Unveränderte Stände lassen wir aus: Ein Neuzeichnen stört sonst laufende Eingaben.
   const show = (op) => {
@@ -1236,6 +1496,7 @@ export function initCollab() {
         const target = { id: op.op === 'upsert' ? op.el.id : op.id, field: e.f, cell: e.c };
         if (!app.sync.texts.map.get(textKey(target))?.attached) shiftCarets(target, e.ops);
       }
+      if (op.op === 'upsert' ? !getEl(op.el.id) && !op.el.hidden : op.op === 'delete' && getEl(op.id)) boardSound(op.op === 'delete' ? 'delete' : 'create');
       if (op.op === 'upsert' || op.op === 'delete') {
         const next = app.sync.incoming(op, msg.seq);
         if (next) show(next);
@@ -1271,10 +1532,11 @@ export function initCollab() {
           toast(T('Abstimmung beendet – Ergebnisse sind da'));
         } else if (op.voting && op.voting.active && (!was || !was.active)) {
           app.voteMode = true;
+          hideResults = false;
           toast(T`${op.voting.by || T('Jemand')} hat eine Abstimmung gestartet`);
         }
         renderVoting();
-      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView', 'background', 'cardFields', 'layers', 'breakout'].includes(op.op)) {
+      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView', 'background', 'cardFields', 'layers', 'breakout', 'spotlight', 'incognito'].includes(op.op)) {
         app.session[op.op] = op[op.op];
         app.emit('session', op.op);
       }
@@ -1447,7 +1709,7 @@ export function initCollab() {
       const el = getEl(m.id);
       if (!el) continue;
       const mark = (e) => {
-        const next = { ...e, priv: m.priv, privName: m.privName };
+        const next = m.priv ? { ...e, priv: m.priv, privName: m.privName } : { ...e };
         if (m.anon) {
           next.anon = true;
           delete next.author;

@@ -225,6 +225,11 @@ Pasting multi-line text into the board automatically creates one note per line.
   added via the avatar menu. The server enforces all locks.
 - **Timer** for all participants, with pause, extension and signal tone
 - **Votes** with an adjustable number of votes per person; the votes stay hidden until the end, after which there is a results list
+- **Focused votes:** limited to a frame and element types, points or approve/reject, “I’m done”, automatic end, reopening, result as an image
+- **Incognito mode:** nobody sees who is here or who made new contributions, optionally only during a vote; no anonymity towards the server administration
+- **Spotlight and handover:** spotlight an area for everyone, hand a running presentation over to someone else
+- **Interactive stickers and note stacks:** stickers change state when clicked, participants take single notes from a stack
+- **Sounds and pen:** quiet timer music, sounds when others change something, draw with pen only (all optional)
 - **Estimation round** with hidden cards for one card or a queue of several (progress visible to everyone, “Next card”): Fibonacci, T-shirt or hours deck; the values stay hidden until
   revealed. Afterwards average, median and range appear, and the result can be applied as story points.
 - **Group work in frames:** Assign everyone present to frames, randomly or by hand. Each person jumps to their frame, optionally with the view held there; at the end everyone returns to where they were.

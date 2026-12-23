@@ -2320,6 +2320,9 @@ function settingsItems(reopen) {
     } },
     t('smartGuides', T('Intelligente Hilfslinien')),
     t('wheelPan', T('Mausrad verschiebt die Ansicht (statt zu zoomen)')),
+    t('penOnly', T('Nur mit Stift zeichnen (Finger verschiebt und wählt)')),
+    { header: T('Töne') },
+    t('collabSounds', T('Töne, wenn andere etwas anlegen oder löschen')),
     { header: T('Tastatur') },
     t('noSingleKeys', T('Kürzel mit einzelnen Tasten ausschalten')),
   ];

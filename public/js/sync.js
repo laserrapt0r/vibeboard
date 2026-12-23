@@ -85,6 +85,18 @@ export class Sync {
     // wenn savedSeq den in der Antwort genannten Stand (ackSeq) erreicht hat
     this.save = { epoch: null, ackSeq: 0, savedSeq: 0, failed: false, at: 0 };
     this.retrying = false;
+    // Inkognito-Modus: Was darin entstand, bleibt auch namenlos, wenn es erst nach seinem Ende hinausgeht (incognitoTail)
+    this.incognito = false;
+    this.incognitoTail = false;
+  }
+
+  get waiting() {
+    return this.queue.size + this.extra.length + this.sending.length > 0 || this.texts.busy;
+  }
+
+  setIncognito(on) {
+    if (!on && this.incognito && this.waiting) this.incognitoTail = true;
+    this.incognito = on;
   }
 
   // Server meldet seinen Speicherstand (Begrüßung, Antwort auf Änderungen, Nachricht „saved“)
@@ -380,13 +392,13 @@ export class Sync {
 
   op(o) {
     // Im Archiv nimmt der Server nichts an, auch keine Stimmen und Reaktionen
-    if (this.archived) return void (['vote', 'estimate', 'pollVote', 'romanVote', 'react'].includes(o.op) && this.emit('blocked', 'archived'));
+    if (this.archived) return void (['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker'].includes(o.op) && this.emit('blocked', 'archived'));
     // Abstimmen und Schätzen dürfen auch Betrachter, Kommentieren ab der Rolle „Kommentieren“
     // „Moderation beenden“ gibt es gerade für die, die eine verwaiste Sperre aussperrt; der Server prüft das Recht
     // Eine Bearbeitungssperre hält keine laufende Präsentation an; auch hier prüft der Server
     // Die Rolle hat sich beim Tippen geändert: Offenes kann nicht mehr ankommen
     if (this.viewOnly && !this.notes && (o.op === 'ttext' || o.op === 'tsync')) return this.texts.abandon();
-    if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'estimate', 'pollVote', 'romanVote', 'react', 'moderation', 'presentation', 'breakout'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
+    if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'moderation', 'presentation', 'breakout', 'incognito'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
     if (o.op === 'vote') delete o.userId;
     if (tracked(o) && o.prev !== undefined) {
       this.merge.touch(o.id, o.prev);
@@ -432,7 +444,7 @@ export class Sync {
       return Promise.resolve();
     }
     this.started.add(ops);
-    const body = JSON.stringify({ clientId: this.clientId, ops });
+    const body = JSON.stringify({ clientId: this.clientId, ops, ...(this.incognito || this.incognitoTail ? { incognito: true } : {}) });
     if (!this.sending.includes(ops)) this.sending.push(ops);
     let settled = false; // Antwort verarbeitet: Ab hier dürfen die Operationen nicht mehr erneut gesendet werden
     return fetch(`/api/boards/${this.boardId}/ops`, {
@@ -509,6 +521,7 @@ export class Sync {
       })
       .finally(() => {
         this.sending = this.sending.filter((x) => x !== ops);
+        if (this.incognitoTail && !this.waiting) this.incognitoTail = false;
         this.emitState();
       });
   }
@@ -538,7 +551,7 @@ export class Sync {
   }
 
   signal(kind, data) {
-    if (this.paused) return;
+    if (this.paused || this.incognito) return;
     fetch(`/api/boards/${this.boardId}/signal`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1', 'X-Vibeboard-User': String(this.user.id) },

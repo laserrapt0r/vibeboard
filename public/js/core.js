@@ -8,6 +8,7 @@ import {
 import { readImage, isImageFile } from './image-read.js';
 import { JumpBook } from './line-jumps.js';
 import { eraseStroke } from './ink.js';
+import { votable } from './vote-rules.js';
 import { mindTree, MIND_GAP, MIND_LEVEL, MIND_LEVEL_DOWN } from './layout.js';
 import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
   outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, mergesOf, rectOf, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, safeEl, setElementLookup, sectionedText,
@@ -1608,7 +1609,7 @@ export function selectionChanged() {
 // gilt das für alles Neue – das Kennzeichen des Servers kommt erst kurz nach dem Anlegen an
 export function isAnonymous(el) {
   const pm = app.session && app.session.privateMode;
-  return !!el && (!!el.anon || !!(pm && pm.active && pm.anonymous));
+  return !!el && (!!el.anon || !!app.sync?.incognito || !!(pm && pm.active && pm.anonymous));
 }
 
 // Weicher Hinweis an andere, woran man gerade arbeitet (Ziehen, Kartendialog). Er sperrt nichts. Das Signal wiederholt sich, damit
@@ -3162,7 +3163,7 @@ export function revealFolded(id) {
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
 const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'coAssignees', 'blockedBy', 'action', 'priority'];
-const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed', 'mindDir', 'mindAuto'];
+const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed', 'mindDir', 'mindAuto', 'stack', 'states', 'tapAll'];
 
 function freeSpotNextTo(el) {
   const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
@@ -3383,6 +3384,10 @@ let drag = null;
 
 // Läuft gerade eine Geste auf der Fläche (Ziehen, Zeichnen, Aufziehen)?
 export const gestureActive = () => !!drag;
+// „Nur mit Stift zeichnen“: Solange der Stift aufliegt, zählt keine Berührung. So stört der Handballen nicht.
+let penDown = null;
+const INK_TOOLS = new Set(['pen', 'highlighter', 'eraser']);
+const palm = (e) => penDown !== null && e.pointerType === 'touch';
 let spaceDown = false;
 const pointers = new Map();
 let lastCursorWorld = { x: 0, y: 0 };
@@ -3450,6 +3455,16 @@ window.addEventListener('pointerup', onUp);
 window.addEventListener('pointercancel', onUp);
 
 function onDown(e) {
+  if (palm(e)) return e.preventDefault();
+  if (app.settings.penOnly && e.pointerType === 'pen' && INK_TOOLS.has(app.tool)) {
+    penDown = e.pointerId;
+    // Lag die Hand schon auf, war das keine Geste
+    if (pointers.size) {
+      pointers.clear();
+      drag = null;
+      stage.classList.remove('panning');
+    }
+  }
   if (app.brushing && pointers.size === 0 && e.button === 0 && brushClick(e)) return;
   if (e.button === 0 && formulaClick(e)) return;
   if (e.target === editor || editor.contains(e.target)) return;
@@ -3495,6 +3510,13 @@ function onDown(e) {
     return;
   }
 
+  // Nur mit Stift zeichnen: Der Finger verschiebt die Ansicht, ein Tippen wählt aus
+  if (app.settings.penOnly && e.pointerType === 'touch' && INK_TOOLS.has(app.tool)) {
+    const el = hitInfo(e.target)?.el;
+    drag = { mode: 'pan', start, vx: app.view.x, vy: app.view.y, tapSelect: app.viewOnly || el?.hidden ? null : el?.id || null, tap: true };
+    return;
+  }
+
   const badge = e.target.closest && e.target.closest('.link-badge');
   if (badge && e.button === 0 && app.tool === 'select') {
     if (badge.dataset.target) app.emit('followLink', badge.dataset.target, badge.closest('g[data-id]')?.dataset.id);
@@ -3535,7 +3557,7 @@ function onDown(e) {
   const v = app.session.voting;
   const minus = e.target.closest && e.target.closest('[data-unvote]');
   if (minus) {
-    app.emit('vote', minus.dataset.unvote, -1);
+    app.emit('vote', minus.dataset.unvote, -1, true);
     return;
   }
   // Abstimmung über Themengruppen (Retro): ein Klick irgendwo in die Gruppe zählt für das Thema
@@ -3546,7 +3568,7 @@ function onDown(e) {
       castVote(e, topic.id);
       return;
     }
-  } else if (v && v.active && app.voteMode && app.tool === 'select' && hit && !['frame', 'connector', 'comment', 'pen'].includes(hit.el.type)) {
+  } else if (v && v.active && app.voteMode && app.tool === 'select' && hit && votable(v, hit.el, getEl)) {
     castVote(e, hit.el.id);
     return;
   }
@@ -3567,11 +3589,11 @@ function onDown(e) {
     return;
   }
   // Beiträge: eigene Notizen greifen und neue anlegen, sonst wie Ansehen
-  const noteGesture = app.notesOpen && (app.tool === 'sticky' || (app.tool === 'select' && (handle || ownNote(hit?.el))));
+  const noteGesture = app.notesOpen && (app.tool === 'sticky' || (app.tool === 'select' && (handle || ownNote(hit?.el) || hit?.el.stack)));
   if (app.viewOnly && !noteGesture) {
     if (app.notesOpen && app.sel.size) setSelection([]);
     if (hit && hit.el.type === 'comment') app.emit('openComment', hit.el.id);
-    drag = { mode: 'pan', start, vx: app.view.x, vy: app.view.y };
+    drag = { mode: 'pan', start, vx: app.view.x, vy: app.view.y, sticker: app.tool === 'select' && hit?.el.states ? hit.el.id : null };
     stage.classList.add('panning');
     return;
   }
@@ -3616,6 +3638,11 @@ function onDown(e) {
       if (hit) {
         const el = hit.el;
         const preSelected = new Set(app.sel);
+        // Notizstapel: Ziehen nimmt eine Notiz ab. Erst ausgewählt lässt er sich selbst verschieben.
+        if (el.stack && !el.hidden && !adding && !e.altKey && !app.sel.has(el.id)) {
+          drag = { mode: 'peel', start, id: el.id };
+          return;
+        }
         // Flächen und Gesperrtes tragen Beiträge: Im Auswahlmodus zählen sie als leere Fläche, sonst wählte ein Tipp daneben die ganze Spalte
         if (el.type === 'frame' && !hit.frameTitle && (picking || !(app.sel.has(el.id) && app.sel.size === 1))) {
           startMarquee(e, start, picking ? null : el.id, picking);
@@ -3623,6 +3650,8 @@ function onDown(e) {
         }
         if (isLocked(el)) {
           startMarquee(e, start, picking ? null : el.id, picking);
+          // Festgestellte Sticker lassen sich weiter schalten
+          if (el.states && !picking) drag.sticker = el.id;
           return;
         }
         if (el.hidden) {
@@ -3662,6 +3691,7 @@ function onDown(e) {
           }
         }
         let toggleOff = null;
+        let sticker = null;
         if (adding) {
           const ids = withGroups([el.id]);
           // Bereits ausgewählt: erst beim Loslassen ohne Ziehen abwählen – Umschalt-/Strg-Ziehen verschiebt
@@ -3673,9 +3703,11 @@ function onDown(e) {
         } else if (!app.sel.has(el.id)) {
           setSelection([el.id]);
         }
+        if (el.states && isLocked(el) === false && !adding && !e.altKey) sticker = el.id;
         const grp = withGroups([el.id]);
         const groupSelected = el.groupId && grp.size > 1 && app.sel.size === grp.size && [...grp].every((id) => app.sel.has(id));
         startMove(e, start);
+        if (sticker) drag.sticker = sticker;
         if (toggleOff) drag.toggleOff = [...toggleOff];
         // Klick in eine bereits ausgewählte Tabelle wählt eine Zelle (Umschalt: Bereich)
         if (el.type === 'table' && preSelected.size === 1 && preSelected.has(el.id) && !isLocked(el) && !picking) drag.cellClick = { id: el.id, cell: cellAt(el, w.x, w.y), extend: e.shiftKey };
@@ -3793,6 +3825,7 @@ function startMove(e, start) {
 }
 
 function onMove(e) {
+  if (palm(e)) return;
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const w = toWorld(e.clientX, e.clientY);
   if (e.target === svg || stage.contains(e.target)) {
@@ -3846,6 +3879,26 @@ function onMove(e) {
       app.view.y = drag.vy + dys;
       applyView();
       return;
+    case 'peel': {
+      const stack = getEl(drag.id);
+      if (!far || !stack) return;
+      const start = drag.start;
+      const note = peeled(stack, w.x, w.y);
+      // Anlegen und Verschieben sind ein Schritt für Rückgängig
+      begin();
+      setEl(note);
+      if (!getEl(note.id)) {
+        commit();
+        drag = null;
+        return;
+      }
+      app.sel = new Set([note.id]);
+      selectionChanged();
+      startMove(e, { ...start, cx: e.clientX, cy: e.clientY, w });
+      commit(); // schließt nur das eigene begin, das von startMove endet beim Loslassen
+      drag.moved = true;
+      return;
+    }
     case 'laser':
       app.emit('laser', w, true);
       return;
@@ -4438,7 +4491,7 @@ function growColumn(zone, bottom) {
 }
 
 const COLUMN_MARGIN = 40;
-const COLUMN_DROP = ['modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'link', 'linkTo', 'tags', 'ext', 'approval'];
+const COLUMN_DROP = ['modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'link', 'linkTo', 'tags', 'ext', 'approval', 'stack'];
 
 // Neue Spalte rechts neben der letzten, nach deren Vorbild. Ohne Spalten auf dem Board: false.
 export function addBoardColumn(name) {
@@ -4500,7 +4553,30 @@ function endRightDrag(d) {
   heldMenu = null;
 }
 
+// Neue Notiz nach dem Vorbild eines Stapels: Farbe, Größe und Schrift sind vorgegeben, der Text ist leer
+function peeled(stack, x, y) {
+  const look = Object.fromEntries(['fill', 'textColor', 'font', 'fontSize', 'align', 'valign'].filter((k) => stack[k] !== undefined).map((k) => [k, stack[k]]));
+  return makeElement('sticky', x, y, { ...look, x: x - stack.w / 2, y: y - stack.h / 2, w: stack.w, h: stack.h });
+}
+
+/** Ohne Ziehen: Die neue Notiz liegt neben dem Stapel, bei weiteren etwas versetzt, und lässt sich gleich beschreiben */
+export function takeNote(id) {
+  const stack = getEl(id);
+  if (!stack?.stack || (app.viewOnly && !app.notesOpen)) return;
+  let x = stack.x + stack.w * 1.5 + 40, y = stack.y + stack.h / 2;
+  const taken = () => [...app.els.values()].some((e) => e.type === 'sticky' && Math.abs(e.x + e.w / 2 - x) < 4 && Math.abs(e.y + e.h / 2 - y) < 4);
+  for (let i = 0; i < 200 && taken(); i++) [x, y] = [x + 24, y + 24];
+  const note = peeled(stack, x, y);
+  act(() => setEl(note));
+  if (!getEl(note.id)) return;
+  setSelection([note.id]);
+  reveal(bounds(getEl(note.id)));
+  startEdit(note.id, { isNew: true });
+}
+
 function onUp(e) {
+  if (palm(e)) return void pointers.delete(e.pointerId);
+  if (e.pointerId === penDown) penDown = null;
   pointers.delete(e.pointerId);
   if (!pointers.size) {
     clearBusy('move');
@@ -4522,6 +4598,15 @@ function onUp(e) {
   const w = toWorld(e.clientX, e.clientY);
   const far = Math.hypot(e.clientX - d.start.cx, e.clientY - d.start.cy) > 4;
   if (far && (d.mode === 'marquee' || d.mode === 'pan')) navigationHint();
+  if (d.sticker && !far && !d.moved && e.type === 'pointerup') app.emit('tapSticker', d.sticker);
+  if (d.tap && !far && e.type === 'pointerup') setSelection(d.tapSelect ? [d.tapSelect] : []);
+  if (d.mode === 'peel') {
+    if (e.type === 'pointerup') {
+      if (app.viewOnly) takeNote(d.id);
+      else setSelection([d.id]);
+    }
+    return;
+  }
   stage.classList.remove('panning');
   guides = [];
   const hadHover = hoverTarget;

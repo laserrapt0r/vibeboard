@@ -231,7 +231,10 @@ const joinGuest = async (b, token, name) => {
   ok(r.body?.error && !!(await local(A, 'teamkommentar')), 'Fremden Kommentar löschen geht nicht', r.body);
   await as.ops([{ op: 'voting', voting: { active: true, startedAt: 1, votesPerUser: 3, target: 'all' } }]);
   await gs.ops([{ op: 'vote', elId: 'fremd1', delta: 1 }]);
+  // Laufende Abstimmung: Jede Person bekommt nur ihre eigenen Stimmen
   let state = await connect(A, id);
+  ok(!Object.keys(state.hello.board.session.voting?.votes || { x: 1 }).length, 'Fremde Stimmen erfährt niemand', state.hello.board.session.voting);
+  state = await connect(G, id);
   ok(Object.keys(state.hello.board.session.voting?.votes?.fremd1 || {}).length === 1, 'Abstimmen geht, auch auf Fremdes', state.hello.board.session.voting);
   await as.ops([{ op: 'voting', voting: null }]);
 
@@ -298,7 +301,7 @@ const joinGuest = async (b, token, name) => {
     rename: { op: 'rename', name: 'Gekapert' },
     moderation: { op: 'moderation', active: true, editLock: true },
     privateMode: { op: 'privateMode', active: true },
-    timer: { op: 'timer', timer: { running: true, endAt: 1 } },
+    timer: { op: 'timer', timer: { duration: 60000, running: true } },
     voting: { op: 'voting', voting: { active: true, startedAt: 2 } },
     estimation: { op: 'estimation', action: 'start', elId: 'karte1' },
     presentation: { op: 'presentation', action: 'start', slide: { id: null, i: 0, n: 1, x: 0, y: 0, w: 10, h: 10 } },
