@@ -3,7 +3,7 @@
 import { T } from './i18n.js';
 import { contrastText } from './util.js';
 import { isIconKey } from './icons.js';
-import { SHAPES, textLayout, shapeTextBox, connectorGeom, projectOnPath, pointAlong, waypointsOf, elBounds, rotOf, rotatePoint, centerOfBox, cornerRadius } from './render.js';
+import { SHAPES, textLayout, shapeTextBox, connectorGeom, projectOnPath, pointAlong, waypointsOf, elBounds, rotOf, rotatePoint, centerOfBox, cornerRadius, isFlipCard, faceOf } from './render.js';
 
 export const CONVERTIBLE = new Set(['sticky', 'shape', 'text']);
 const AUTO_TEXT = new Set(['#1a1a1a', '#f1f1f1', '#e6e6e6']);
@@ -22,6 +22,14 @@ function shapeLoss(el) {
   return out;
 }
 
+// Eine Wendekarte gibt die Seite her, die oben liegt. Die andere geht verloren und wird genannt.
+function oneSide(el, lost) {
+  if (el.back === undefined) return el;
+  const other = el.flipped ? el.text : el.back;
+  if (isFlipCard(el) && String(other || '').trim()) lost.push(el.flipped ? T('Vorderseite') : T('Rückseite'));
+  return without(faceOf(el), 'back', 'flipped', 'tapAll');
+}
+
 // Um die bisherige Mitte: So bleibt auch Gedrehtes, wo es war
 const resize = (el, w, h) => ({ ...el, x: el.x + (el.w - w) / 2, y: el.y + (el.h - h) / 2, w, h });
 
@@ -29,6 +37,7 @@ const resize = (el, w, h) => ({ ...el, x: el.x + (el.w - w) / 2, y: el.y + (el.h
 export function convertEl(el, to, stickyColor = '#fff9b1') {
   if (!CONVERTIBLE.has(el.type) || !CONVERTIBLE.has(to) || el.type === to) return { el, lost: [] };
   const lost = el.type === 'shape' ? shapeLoss(el) : [];
+  el = oneSide(el, lost);
   const icon = el.type === 'shape' && isIconKey(el.shape);
   const fill = icon || open(el.fill) ? null : el.fill;
   const ink = el.type === 'text' ? el.color : el.textColor;
@@ -60,6 +69,7 @@ export const frameTitle = (text) => String(text || '').replace(/\s+/g, ' ').trim
 /** Form, Notiz oder Text wird zum Frame, der Text zu seinem Namen: { el, lost } */
 export function frameFrom(el, { title, order }) {
   const lost = el.type === 'shape' ? shapeLoss(el) : [];
+  el = oneSide(el, lost);
   const name = String(el.text || '').replace(/\s+/g, ' ').trim();
   if (name && (el.runs?.length || el.bold || el.italic || el.underline || el.strike || el.font)) lost.push(T('Schriftformat'));
   if (name.length > MAX_TITLE) lost.push(T`Text nach dem ${MAX_TITLE}. Zeichen`);

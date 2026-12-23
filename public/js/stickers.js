@@ -1,6 +1,6 @@
 // Interaktive Sticker (wechseln beim Anklicken zwischen festen Zuständen) und Notizstapel
 import { T } from './i18n.js';
-import { h, modal, toast } from './util.js';
+import { h, modal, toast, confirmDialog } from './util.js';
 import { app, getEl, act, updateEl, takeNote, isLocked } from './core.js';
 import { closePop } from './ui.js';
 import { stickerStates } from './render.js';
@@ -91,7 +91,12 @@ app.on('ctxItems', (items, sel, { one, locked }) => {
   if (one.type !== 'sticky') return;
   if (one.stack) items.push({ label: T('Notiz abziehen'), icon: 'plus', primary: true, onClick: () => takeNote(one.id) });
   if (!isLocked(one) && !one.priv) {
-    items.push({ label: one.stack ? T('Stapel in eine Notiz umwandeln') : T('Zu Notizstapel machen'), icon: 'sticky', group: 'format', onClick: () => {
+    items.push({ label: one.stack ? T('Stapel in eine Notiz umwandeln') : T('Zu Notizstapel machen'), icon: 'sticky', group: 'format', onClick: async () => {
+      if (!one.stack && one.back) {
+        if (!(await confirmDialog(T('Zu Notizstapel machen?'), T('Ein Stapel hat keine Rückseite. Der Text auf der Rückseite geht verloren.'), T('Umwandeln'), true))) return;
+        const now = getEl(one.id);
+        if (!now || app.viewOnly || isLocked(now)) return;
+      }
       act(() => updateEl(one.id, { stack: one.stack ? undefined : true }));
       if (!one.stack) toast(T('Andere ziehen jetzt vom Stapel einzelne Notizen in dieser Farbe und Größe ab'), 4000);
     } });

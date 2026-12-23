@@ -12,7 +12,7 @@ import { votable } from './vote-rules.js';
 import { mindTree, MIND_GAP, MIND_LEVEL, MIND_LEVEL_DOWN } from './layout.js';
 import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
   outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, mergesOf, rectOf, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, safeEl, setElementLookup, sectionedText,
-  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags, setBoardConfig, setScales, rides, isFlipCard, ROUNDABLE } from './render.js';
+  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags, setBoardConfig, setScales, isOpenScale, rides, isFlipCard, ROUNDABLE } from './render.js';
 import { splitLine, inLasso, straightEnd, frameTitle } from './convert.js';
 import { THEMES } from './highlight.js';
 import { openLink } from './open-link.js';
@@ -1702,7 +1702,7 @@ export function clearBusy(what) {
 
 export const resendBusy = () => busy && sendBusy();
 
-const sendSel = throttle(() => app.sync.signal('sel', [...app.sel].filter((id) => !isAnonymous(app.els.get(id))).slice(0, 200)), 200);
+const sendSel = throttle(() => app.sync.signal('sel', shareableSel()), 200);
 
 const escXml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -3230,7 +3230,7 @@ export function revealFolded(id) {
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
 const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'coAssignees', 'blockedBy', 'action', 'priority'];
-const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed', 'mindDir', 'mindAuto', 'stack', 'states', 'tapAll'];
+const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed', 'mindDir', 'mindAuto', 'stack', 'states', 'tapAll', 'back', 'flipped', 'glue', 'anchor'];
 
 function freeSpotNextTo(el) {
   const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
@@ -3464,7 +3464,28 @@ const pointers = new Map();
 let lastCursorWorld = { x: 0, y: 0 };
 export const lastPointer = () => lastCursorWorld;
 
-const sendCursor = throttle((p) => app.sync && app.sync.signal('cursor', p), 60);
+// Über einer offenen Skala und kurz danach geht kein Zeiger hinaus: Andere sähen sonst, auf welche Stufe jemand tippt oder von wo er wegfährt.
+// Er verschwindet bei ihnen (null), statt am Rand stehen zu bleiben.
+const HUSH_PX = 60, HUSH_MS = 2500;
+let hushUntil = 0, cursorShown = false;
+const nearScale = (p) => {
+  const m = HUSH_PX / Math.min(1, app.view.z);
+  for (const el of app.els.values()) {
+    if (!isOpenScale(el)) continue;
+    const b = bounds(el);
+    if (p.x >= b.x - m && p.x <= b.x + b.w + m && p.y >= b.y - m && p.y <= b.y + b.h + m) return true;
+  }
+  return false;
+};
+const sendCursor = throttle((p) => {
+  if (!app.sync) return;
+  if (nearScale(p)) hushUntil = Date.now() + HUSH_MS;
+  if (Date.now() >= hushUntil) app.sync.signal('cursor', p);
+  else if (cursorShown) app.sync.signal('cursor', null);
+  cursorShown = Date.now() >= hushUntil;
+}, 60);
+// Was andere von der eigenen Auswahl erfahren
+export const shareableSel = () => [...app.sel].filter((id) => !isAnonymous(app.els.get(id)) && !isOpenScale(app.els.get(id))).slice(0, 200);
 
 function hitInfo(target) {
   if (!target || !target.closest) return null;

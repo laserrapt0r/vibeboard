@@ -587,7 +587,7 @@
 - **Seit:** 4.45.0 · **Priorität:** Kann · **Status:** umgesetzt
 - **Beschreibung:** Eine Notiz kann eine Rückseite haben, etwa für Lernkarten oder Frage und Antwort.
 - **Akzeptanzkriterien:**
-  - „Zur Wendekarte machen …“ im Kontextmenü einer Notiz gibt ihr eine Rückseite mit bis zu 10.000 Zeichen. Notizstapel haben keine.
+  - „Zur Wendekarte machen …“ im Kontextmenü einer Notiz gibt ihr eine Rückseite mit bis zu 10.000 Zeichen. Notizstapel haben keine: Beim Umwandeln in einen Stapel fragt der Browser nach, wenn Text verloren geht. Beim Umwandeln in Form, Text oder Frame bleibt die obenliegende Seite, die andere nennt die Rückfrage.
   - Der Knopf an der Karte dreht sie für alle um. Das dürfen Bearbeitende. Wer nur kommentieren darf, dreht sie um, wenn die Karte das erlaubt. Sperren, Moderation, Prüfungen und Rolle prüft der Server.
   - Wer nicht umdrehen darf, liest die andere Seite in einem Fenster nur für sich. Enter an der gewählten Karte tut dasselbe.
   - Die Rückseite ist kein Geheimnis, und der Dialog sagt das. Sie gilt für die Rechte wie der übrige Text der Notiz: Private und verborgene Karten geben sie nicht heraus.
@@ -600,4 +600,5 @@
   - Das Sticker-Werkzeug bietet Punkte in sieben Farben. Ein Klick auf ein Element klebt den Punkt darauf. Er wandert mit dem Element und wird mit ihm gelöscht und kopiert. Auf freier Fläche bleibt er liegen.
   - „Punkte auswerten“ zählt je Element und Farbe, mit Sprung zum Element.
   - Ein Punkt ist ein Sticker (REQ-ELEM-012): Rechte, Sperren und Exporte gelten wie dort.
+  - An etwas, das die Person nicht sehen darf, haftet kein Punkt. Der Server streicht den Bezug, ohne zu verraten, ob es das Ziel gibt.
   - Punkte sind nicht anonym, darauf weist ein Hinweis hin. Für verdeckte Stimmen gibt es Abstimmungen (REQ-MOD-002) und die Zustimmungsskala.

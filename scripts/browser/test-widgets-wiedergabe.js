@@ -60,6 +60,9 @@ const viaMenu = async (p, ids, label) => {
   await login(A, 'admin@test.example', 'Rotkehlchen-Wolke-47');
   const B = await (await b.createBrowserContext()).newPage();
   await login(B, 'ben@example.org', 'Gewitter-Laterne-83');
+  const C = await (await b.createBrowserContext()).newPage();
+  await login(C, 'cleo@example.org', 'Gewitter-Laterne-83');
+  C.on('pageerror', (e) => errs.push('C ' + e.message));
   A.on('pageerror', (e) => errs.push('A ' + e.message));
   B.on('pageerror', (e) => errs.push('B ' + e.message));
   for (const transport of ['', '?transport=poll']) {
@@ -72,8 +75,9 @@ const viaMenu = async (p, ids, label) => {
       { id: 's1', type: 'scale', x: 650, y: 100, w: 440, h: 180, title: 'Passt das?', min: 1, max: 5, low: 'nein', high: 'ja', color: '#4262ff', z: 5 },
     ] })).body.id;
     await api(A, 'POST', `/api/boards/${id}/members`, { email: 'ben@example.org', role: 'commenter' });
+    await api(A, 'POST', `/api/boards/${id}/members`, { email: 'cleo@example.org', role: 'viewer' });
     ok((await api(A, 'POST', `/api/boards/${id}/versions`, { label: 'Anfang' })).status < 300, 'erste Version gesichert');
-    for (const p of [A, B]) {
+    for (const p of [C, A, B]) {
       await p.bringToFront();
       await p.goto(BASE + '/board/' + id + transport, { waitUntil: 'load' });
       await until(p, 'Board geladen', (c) => c.app.els.size === 5 && c.app.sync?.connected);
@@ -96,8 +100,19 @@ const viaMenu = async (p, ids, label) => {
     await core(B, (c) => c.app.emit('flipCard', 'n1'));
     await until(A, 'umgedreht für alle', (c) => c.getEl('n1').flipped === true && document.querySelector('#world [data-id="n1"]').textContent.includes('Antwort'));
 
-    // Zustimmungsskala: vor dem Ergebnis nur die Zahl und die eigene Stimme
+    // Zustimmungsskala: vor dem Ergebnis nur die Zahl und die eigene Stimme. Der Zeiger darüber bleibt für andere unsichtbar.
+    await B.bringToFront();
+    const where = await core(B, (c) => {
+      c.fitTo(c.bounds(c.getEl('f1')), { animate: false, pad: 60 });
+      const cell = c.toScreen(900, 200), away = c.toScreen(100, 600);
+      return { cell: { x: cell.x, y: cell.y }, away: { x: away.x, y: away.y } };
+    });
+    await B.mouse.move(where.away.x, where.away.y);
+    await until(A, 'Zeiger neben der Skala ist zu sehen', (c) => [...c.app.peers.values()].some((p) => p.cursor));
+    await B.mouse.move(where.cell.x, where.cell.y, { steps: 4 });
+    await until(A, 'über der offenen Skala verschwindet er', (c) => ![...c.app.peers.values()].some((p) => p.cursor) && !document.querySelector('.peer-cursor'));
     await core(B, (c) => c.app.emit('tapWidget', { id: 's1', value: 4 }));
+    await until(B, 'Rückmeldung nach Annahme durch den Server', () => [...document.querySelectorAll('body *')].some((n) => !n.children.length && n.textContent === 'Deine Stimme: 4'));
     await until(A, 'eine Stimme, ohne Wert', (c) => JSON.stringify(c.app.session.scales?.s1) === '{"n":1,"mine":null}' || (c.app.session.scales?.s1?.n === 1 && !JSON.stringify(c.app.session.scales.s1).includes('4')));
     await until(B, 'eigene Stimme sichtbar', (c) => c.app.session.scales?.s1?.mine === 4);
     await core(B, (c) => c.app.sync.op({ op: 'scales', id: 's1', action: 'close' }));
@@ -105,7 +120,11 @@ const viaMenu = async (p, ids, label) => {
     await core(A, (c) => c.app.emit('tapWidget', { id: 's1', value: 2 }));
     await until(B, 'zweite Stimme, Kommentierende schließen nicht', (c) => c.app.session.scales?.s1?.n === 2 && !c.app.session.scales.s1.closed);
     await viaMenu(A, ['s1'], 'Ergebnis zeigen');
-    await until(B, 'Ergebnis als Verteilung', (c) => c.app.session.scales?.s1?.closed && c.app.session.scales.s1.counts.join() === '0,1,0,1,0');
+    await until(A, 'zu wenige Stimmen: Meldung statt Ergebnis', (c) => !c.app.session.scales.s1.closed && [...document.querySelectorAll('body *')].some((n) => !n.children.length && /erst ab 3 Stimmen/.test(n.textContent)));
+    await core(C, (c) => c.app.emit('tapWidget', { id: 's1', value: 4 }));
+    await until(A, 'dritte Stimme, auch von jemandem, der nur ansieht', (c) => c.app.session.scales?.s1?.n === 3);
+    await viaMenu(A, ['s1'], 'Ergebnis zeigen');
+    await until(B, 'Ergebnis als Verteilung', (c) => c.app.session.scales?.s1?.closed && c.app.session.scales.s1.counts.join() === '0,1,0,2,0');
 
     // Klebepunkt wandert mit
     await core(A, (c) => {

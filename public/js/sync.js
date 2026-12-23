@@ -553,6 +553,7 @@ export class Sync {
         }
         settled = true;
         if (res.voting !== undefined) this.emit('voting', res.voting);
+        if (res.scaleVotes) this.emit('scaleVotes', res.scaleVotes);
         // Während einer Störung bearbeitet, die Löschung hat uns nicht erreicht: Die Arbeit geht nicht verloren, das Element
         // kommt zurück. Haben wir die Löschung gesehen, ist das Element auch hier schon verschwunden und bleibt es.
         for (const id of res.gone || []) {

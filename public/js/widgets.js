@@ -108,11 +108,15 @@ function vote(id, value) {
   if (!el || s?.closed) return;
   const back = value === null || s?.mine === value;
   app.sync.op({ op: 'scaleVote', id, value: back ? null : value });
-  toast(back ? T('Deine Stimme ist zurückgenommen') : T`Deine Stimme: ${value}`, 1800);
 }
+// Erst wenn der Server die Stimme angenommen hat. Lehnt er sie ab, nennt er den Grund.
+app.on('scaleVotes', (list) => {
+  const { value } = list.at(-1);
+  toast(value === null ? T('Deine Stimme ist zurückgenommen') : T`Deine Stimme: ${value}`, 1800);
+});
 app.on('tapWidget', ({ id, value }) => vote(id, value));
 
-const ANON = T('Bis zum Ergebnis sehen alle nur, wie viele abgestimmt haben. Danach ist nur die Verteilung zu sehen, einzelne Stimmen werden gelöscht. Bei sehr wenigen Stimmen lässt sich erraten, von wem sie sind.');
+const ANON = T('Bis zum Ergebnis sehen alle nur, wie viele abgestimmt haben, mit einigen Sekunden Verzögerung. Ein Ergebnis gibt es ab 3 Stimmen: Es zeigt nur die Verteilung, einzelne Stimmen werden dabei gelöscht. Stimmen alle gleich, ist damit klar, wie jede Person gestimmt hat.');
 
 // Ohne Maus: Stufen als Knöpfe in einem Dialog
 function openVote(id) {
@@ -144,7 +148,7 @@ function editScale(id) {
   h('label', {}, T('Frage oder Aussage'), title),
   h('div', { class: 'row wrap' }, h('label', {}, T('Von'), min), h('label', {}, T('Bis'), max)),
   h('label', {}, T('Beschriftung links (optional)'), low), h('label', {}, T('Beschriftung rechts (optional)'), high),
-  h('p', { class: 'muted small' }, scaleState(id)?.n ? T('Andere Stufen verwerfen die abgegebenen Stimmen.') : ANON),
+  h('p', { class: 'muted small' }, scaleState(id)?.n ? T('Änderst du Frage, Beschriftungen oder Stufen, verfallen alle bisherigen Stimmen und das Ergebnis.') : ANON),
   actions(button(T('Abbrechen'), () => m.close()), h('button', { type: 'submit', class: 'btn primary' }, id ? T('Übernehmen') : T('Einfügen')))));
   title.focus();
 }

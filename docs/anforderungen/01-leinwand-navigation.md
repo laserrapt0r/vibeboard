@@ -139,7 +139,7 @@
 - **Beschreibung:** Das Panel „Frames“ zeigt Frames in Frames als Unterabschnitte.
 - **Akzeptanzkriterien:**
   - Liegt ein Frame ganz in einem größeren, ist er dessen Unterabschnitt. Übergeordnet ist jeweils der kleinste umschließende Frame. Es gibt dafür kein eigenes Feld: Verschieben ändert die Gliederung.
-  - Abschnitte mit Unterabschnitten lassen sich ein- und ausklappen. Die Nummern bleiben die der Folien. „Nach oben“ und „Nach unten“ tauschen mit dem Nachbarn derselben Ebene.
+  - Abschnitte mit Unterabschnitten lassen sich ein- und ausklappen. Die Nummern bleiben die der Folien. „Nach oben“ und „Nach unten“ tauschen mit dem Nachbarn derselben Ebene. Der ganze Abschnitt samt Unterabschnitten wandert mit.
   - Ab zwei Frames gibt es ein Suchfeld (Titel, ohne Rücksicht auf Groß- und Kleinschreibung und Akzente) und einen Filter nach Status und, für Bearbeitende, nach ausgeblendeten Folien. Über einem Treffer bleiben seine Abschnitte blass stehen.
   - Mehrere Abschnitte wählt man mit Kästchen, Strg-Klick, Umschalt-Klick oder „Alle auswählen“ (nur Treffer). Danach gelten alle Aktionen für mehrere Elemente.
   - Verborgene Frames erscheinen wie bisher nur bei denen, die sie sehen dürfen.

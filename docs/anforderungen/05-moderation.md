@@ -278,6 +278,12 @@
   - Eine Skala beginnt bei 0 oder 1 und endet bei 3 bis 10. Frage und Beschriftungen der Enden sind frei. Einfügen lässt sie sich im Menü der Moderation und beim Sticker-Werkzeug.
   - Abstimmen dürfen wie bei Schnellumfragen alle, die das Element sehen, auch wer nur ansehen darf: eine Stimme je Person, bis zum Ergebnis änderbar. Ohne Maus geht es mit Enter und einem Dialog. Im Inkognito-Modus ist die Skala gesperrt.
   - Bis zum Ergebnis sendet der Server allen nur die Zahl der Stimmen und jeder Person die eigene. „Ergebnis zeigen“ verwirft die Einzelstimmen. Gesendet und gespeichert wird danach nur die Verteilung.
+  - Die Zahl geht gesammelt und um 4 bis 8 Sekunden verzögert hinaus, auch beim Neuladen. Ändert sie sich nicht, erfahren andere nichts. Speicherstand und Zeitpunkt der letzten Änderung verraten Stimmen nicht.
+  - Über einer offenen Skala und kurz danach zeigt der Browser anderen weder den eigenen Mauszeiger noch, dass die Skala ausgewählt ist. Der Laserpointer bleibt sichtbar, denn mit ihm zeigt man absichtlich.
+  - Ein Ergebnis gibt es erst ab 3 Stimmen, der Server lehnt es vorher mit einer Meldung ab. Stimmen alle gleich, ist trotzdem klar, wie jede Person gestimmt hat; der Dialog sagt das.
+  - **Nicht verborgen:** Bis zum Ergebnis stehen die Einzelstimmen mit der Kennung der Person in der Datenbank. Wer den Server betreibt, kann sie lesen. Eine Verschleierung brächte wenig, solange der Server kein Geheimnis außerhalb der Datenbank hat.
+  - „Deine Stimme“ meldet der Browser erst, wenn der Server sie angenommen hat. Sonst nennt eine Meldung den Grund.
   - „Ergebnis zeigen“ und „Skala neu beginnen“ dürfen nur Moderierende bzw. ohne laufende Moderation Bearbeitende. Der Server prüft das und, ob die Person das Element sehen darf.
-  - Andere Stufen verwerfen die Stimmen. Stimmen gelangen in keine Kopie, Vorlage, Version, Einbettung und API. Exporte dieser Ansicht zeigen Skala und geschlossenes Ergebnis.
+  - Eine andere Frage, andere Beschriftungen oder Stufen verwerfen Stimmen und Ergebnis, der Dialog sagt das vorher. „Suchen und Ersetzen“ lässt Skalen mit Stimmen darum aus. Rückgängig bringt die Stimmen zurück, auch nach dem Löschen, solange der Server läuft. Bei einer Skala in einem verborgenen Bereich entfallen sie dabei endgültig.
+  - Stimmen gelangen in keine Kopie, Vorlage, Version, Einbettung und API. Exporte dieser Ansicht zeigen Skala und geschlossenes Ergebnis.
   - Höchstens 50 Skalen mit Stimmen je Board und 2000 Stimmen je Skala.

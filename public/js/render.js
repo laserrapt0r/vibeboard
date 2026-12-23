@@ -1684,6 +1684,9 @@ let scaleStates = {};
 export const setScales = (v) => void (scaleStates = v && typeof v === 'object' ? v : {});
 export const scaleState = (id) => own(scaleStates, id) || null;
 
+/** Offene Skala: Hier zeigt der Browser anderen weder Zeiger noch Auswahl, sonst ließe sich die Stimme ablesen */
+export const isOpenScale = (el) => el?.type === 'scale' && !el.hidden && !scaleState(el.id)?.closed;
+
 export const scaleSteps = (el) => Array.from({ length: el.max - el.min + 1 }, (_, i) => el.min + i);
 
 export function scaleAverage(s) {

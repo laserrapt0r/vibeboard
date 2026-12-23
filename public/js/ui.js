@@ -5,7 +5,7 @@ import { applyBrand,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
-  headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
+  headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -14,7 +14,7 @@ import { openFolderDialog } from './board-folder.js';
 import { archiveBoard, openBoardTags, setFavorite, unarchiveBoard } from './board-organize.js';
 import { openBoardInfo, statusTag } from './board-info.js';
 import { STATUS } from './board-status.js';
-import { frameTree, visibleRows } from './outline.js';
+import { frameTree, moveSection, visibleRows } from './outline.js';
 import { openLink } from './open-link.js';
 import { openShareDialog, openAccessRequestDialog, openLinkPasswordDialog } from './share.js';
 import { accountMenuItems } from './account.js';
@@ -1870,7 +1870,7 @@ const refillOutline = () => {
 const outline = { q: '', filter: '', closed: new Set(), last: null };
 const outlineFilters = () => [['', T('Alle Abschnitte')], ...Object.entries(STATUS).map(([v, [label]]) => [v, label]), ['none', T('Kein Status')], ...(app.baseViewOnly ? [] : [['off', T('Ausgeblendete Folien')]])];
 const outlineKeep = () => (!outline.filter ? null : outline.filter === 'off' ? (f) => !!f.slideOff : outline.filter === 'none' ? (f) => !f.stage : (f) => f.stage === outline.filter);
-const outlineRows = (list) => visibleRows(frameTree(list), { closed: outline.closed, q: outline.q, keep: outlineKeep() });
+const outlineRows = (list, tree = frameTree(list)) => visibleRows(tree, { closed: outline.closed, q: outline.q, keep: outlineKeep() });
 
 function outlineTools(list, ul) {
   const refill = () => fillOutline(ul, frames());
@@ -1898,18 +1898,20 @@ const toggleSection = (f) => setSelection(app.sel.has(f.id) ? [...app.sel].filte
 
 function fillOutline(ul, list) {
   const focus = ul.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-  const rows = outlineRows(list), filtered = !!(outline.q.trim() || outline.filter);
+  const tree = frameTree(list), roots = tree.filter((r) => !r.parent), placeOf = new Map();
+  for (const group of [roots, ...tree.map((r) => r.kids)]) group.forEach((r, k) => placeOf.set(r.no, [k, group.length]));
+  const rows = outlineRows(list, tree), filtered = !!(outline.q.trim() || outline.filter);
   ul.replaceChildren();
   if (list.length && !rows.length) ul.append(h('p', { class: 'muted pad' }, T('Kein Abschnitt passt dazu.')));
   for (const row of rows) {
-    const { f, no, level, kids } = row, i = no - 1;
+    const { f, no, level, kids } = row;
     const prev = h('div', { class: 'frame-thumb' });
     const inside = frameChildren(f);
     const ids = new Set(inside.map((k) => k.id));
     for (const c of app.els.values()) if (c.type === 'connector' && c.from.id && c.to.id && ids.has(c.from.id) && ids.has(c.to.id)) inside.push(c);
     prev.innerHTML = renderSvgDocument([f, ...inside.filter((k) => !isFolded(k.id))], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0, board: boardBackground(app.session) }).svg;
     // Nach oben und unten geht es unter Geschwistern: Ein Unterabschnitt bleibt in seinem Abschnitt
-    const near = (row.parent ? row.parent.kids : frameTree(list).filter((r) => !r.parent)).map((r) => r.no - 1), k = near.indexOf(i);
+    const [k, count] = placeOf.get(no);
     const shut = outline.closed.has(f.id), title = f.title || T('Frame');
     ul.append(h('div', { class: 'frame-item' + (app.sel.has(f.id) ? ' active' : '') + (f.slideOff && !app.baseViewOnly ? ' off' : '') + (row.context ? ' context' : ''), style: level ? { marginLeft: Math.min(level, 5) * 14 + 'px' } : null, 'data-level': level || null, onclick: (e) => pickSection(e, f, rows) },
     h('span', { class: 'frame-lead' },
@@ -1925,8 +1927,8 @@ function fillOutline(ul, list) {
     app.viewOnly ? null : h('span', { class: 'frame-tools' },
       iconBtn('eyeOff', f.slideOff ? T('Folie einblenden') : T('Folie ausblenden'), (e) => { e.stopPropagation(); setSlideOff([f], !f.slideOff); }, { class: 'frame-off' + (f.slideOff ? ' active' : ''), disabled: !canHideSlide(f) }),
       h('span', { class: 'frame-ord' },
-        iconBtn('chevUp', T('Nach oben'), (e) => { e.stopPropagation(); moveFrame(list, i, near[k - 1] - i); }, { disabled: filtered || k <= 0 }),
-        iconBtn('chevDown', T('Nach unten'), (e) => { e.stopPropagation(); moveFrame(list, i, near[k + 1] - i); }, { disabled: filtered || k === near.length - 1 })))));
+        iconBtn('chevUp', T('Nach oben'), (e) => { e.stopPropagation(); moveFrame(f.id, -1); }, { disabled: filtered || k <= 0 }),
+        iconBtn('chevDown', T('Nach unten'), (e) => { e.stopPropagation(); moveFrame(f.id, 1); }, { disabled: filtered || k === count - 1 })))));
   }
   if (focus) ul.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
 }
@@ -2013,11 +2015,10 @@ export function renderSidePanel() {
   }
 }
 
-function moveFrame(list, i, d) {
+function moveFrame(id, d) {
+  const list = frames(), arr = moveSection(list, id, d);
+  if (!arr) return;
   if (list.some(layerLocked)) return toast(T('Ein Frame liegt auf einer gesperrten Ebene. Entsperre sie, um die Reihenfolge zu ändern.'), 4000);
-  const arr = [...list];
-  const [f] = arr.splice(i, 1);
-  arr.splice(i + d, 0, f);
   act(() => arr.forEach((fr, k) => fr.order !== k + 1 && setEl({ ...getEl(fr.id), order: k + 1 })));
   renderSidePanel();
 }
@@ -2839,7 +2840,8 @@ function replaceTargets(el) {
   if (text && el.type === 'connector') out.push({ field: 'label' });
   if (free && el.type === 'card') out.push({ field: 'title' }, { field: 'description', patch: true });
   if (free && typeof el.back === 'string') out.push({ field: 'back', patch: true });
-  if (free && el.type === 'scale') out.push({ field: 'title', patch: true });
+  // Eine andere Frage löscht die Stimmen: Das soll beim Ersetzen nicht nebenbei geschehen
+  if (free && el.type === 'scale' && !scaleState(el.id)?.n) out.push({ field: 'title', patch: true });
   if (free && (el.type === 'image' || el.type === 'file')) out.push({ field: 'alt', patch: true });
   if (free && el.type === 'link') out.push({ field: 'title', patch: true }, { field: 'description', patch: true });
   if (text && el.type === 'table') {

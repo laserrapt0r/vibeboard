@@ -157,3 +157,5 @@
   - Es entstehen keine zusätzlichen Aufzeichnungen. Versionen werden einzeln geladen, höchstens sechs bleiben im Speicher des Browsers. Bilder, die sich nicht geändert haben, sendet der Server nicht noch einmal.
   - Den Inhalt alter Stände liefert der Server nur Bearbeitenden und nur, wenn die Person das Board kopieren darf (REQ-BOARD-019). Im Inkognito-Modus ist er gesperrt.
   - Es fehlt alles, was die Person heute nicht sehen darf: Verborgenes und Privates anderer nach heutigem und nach damaligem Stand. Kommentare, Reaktionen, Stimmen und Namen von Verfassenden sind nie enthalten.
+  - Linien fehlen, sobald ein Ende, ein Knick oder ein Stück davon in einem heute verborgenen Bereich liegt.
+  - Welche Felder hinausgehen, steht in einer Positivliste. Unbekannte Felder alter Stände bleiben auf dem Server.

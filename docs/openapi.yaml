@@ -408,7 +408,7 @@ components:
           properties:
             type: { const: sticky }
             stack: { type: boolean, enum: [true], description: A stack of notes from which participants take single notes. }
-            backText: { type: string, maxLength: 10000, description: "Text on the back of the note. Not hidden: everybody who sees the note can read it. `null` removes it." }
+            backText: { type: string, maxLength: 10000, description: "Text on the back of the note. Not hidden: everybody who sees the note can read it. `null` removes it together with `flipped`." }
             flipped: { type: boolean, enum: [true], description: The back is on top. }
             rotation: { $ref: "#/components/schemas/Rotation" }
             opacity: { $ref: "#/components/schemas/Opacity" }
@@ -619,7 +619,7 @@ components:
             chartKind: { type: string, readOnly: true }
             sourceId: { type: string, readOnly: true, description: Id of the table with the values }
     Scale:
-      description: Agreement scale. Votes and results are not part of the API. Changing `min` or `max` discards the votes.
+      description: Agreement scale. Votes and results are not part of the API. Changing the title, labels, `min` or `max` discards the votes and the result.
       allOf:
         - $ref: "#/components/schemas/Box"
         - type: object
