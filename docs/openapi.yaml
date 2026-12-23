@@ -538,6 +538,11 @@ components:
             alt: { type: string, description: Alternative text }
             rotation: { $ref: "#/components/schemas/Rotation" }
             opacity: { $ref: "#/components/schemas/Opacity" }
+            borderColor: { $ref: "#/components/schemas/Color" }
+            borderWidth: { type: number, minimum: 0, maximum: 40, description: Drawn inside the outline. No border without it. }
+            borderOpacity: { type: number, minimum: 0.1, maximum: 1 }
+            cornerRadius: { type: number, minimum: 0, maximum: 500, description: Has no effect together with mask. }
+            mask: { const: circle, description: Shows the picture as a circle (as an ellipse if width and height differ). }
     Link:
       description: Card for a web address. The API doesn't request the address; title, description and picture are what you send.
       allOf:

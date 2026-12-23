@@ -1,7 +1,7 @@
 // Export als Visio-Zeichnung (.vsdx): das ganze Board auf einem Blatt. Notizen, Formen, Texte, Frames, Tabellen und Linien bleiben
 // bearbeitbar, alles andere (Karten, Symbole, Diagramme, Code, Zeichnungen) kommt wie beim PowerPoint-Export als Bild.
 // Maße in Zoll, der Ursprung liegt unten links. Verbindungen werden Linien mit fester Lage, sie kleben nicht an den Formen.
-import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, cellStyle, rectOf, groundFor, alphaOf, shownFill, rotOf, safeLink, headType } from './render.js';
+import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, cellStyle, rectOf, groundFor, alphaOf, shownFill, rotOf, safeLink, headType, imageFrame } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { CATALOG_VERTICAL } from './shape-catalog.js';
 import { contrastText, unionRect, fontOf, officeFont, fontPx, measure } from './util.js';
@@ -320,7 +320,7 @@ async function addElement(page, el, get, all) {
       return true;
     }
     case 'image':
-      if (!el.crop && el.src && page.image(b, el.src, rot, alpha, el.alt)) return true;
+      if (!el.crop && !imageFrame(el) && el.src && page.image(b, el.src, rot, alpha, el.alt)) return true;
       break;
     case 'table':
       if ((el.rows || 1) * (el.cols || 1) > MAX_CELLS) break;
@@ -342,7 +342,7 @@ async function addElement(page, el, get, all) {
   }
   if (el.type === 'comment' || el.hidden) return true;
   const pic = await elementPicture(el, get, all);
-  return !!pic && page.image(pic.area, pic.url);
+  return !!pic && page.image(pic.area, pic.url, 0, 1, el.alt);
 }
 
 const DEFAULTS = cells({

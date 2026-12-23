@@ -172,6 +172,8 @@
   - Seitenverhältnis bleibt beim Skalieren erhalten. Alle Uploads werden geprüft (siehe [12](12-uploads-virenschutz.md)).
   - Geändert in 4.15.0: Ohne gewählten Zielpunkt (Werkzeug, Hochladen) suchen Bilder und Dateien freien Platz wie Vorlagen und legen sich nicht über Inhalte; die Ansicht folgt. Ablegen und Einfügen an einer Stelle bleiben dort.
   - Geändert in 4.20.0: Bilder und Dateien haben eine Bildbeschreibung (Alternativtext), siehe REQ-ELEM-026.
+  - Geändert in 4.37.0: BMP, AVIF, HEIC und TIFF wandelt der Browser beim Einfügen in PNG oder JPEG um, soweit er sie lesen kann. Sonst nennt eine Meldung den Ausweg. Dateien über 60 MB und Bilder über 100 Megapixel lehnt er ab. Photoshop-Dateien werden nicht unterstützt.
+  - Geändert in 4.37.0: „@2x“ und „@3x“ am Ende des Dateinamens stehen für hohe Auflösung: Das Bild erscheint entsprechend kleiner.
 
 ### REQ-ELEM-012 Sticker
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -239,6 +241,7 @@
   - Doppelklick öffnet den Betrachter – auch für Betrachter und Gäste: PDF-Seiten (bis 50), Text direkt, Office-Dateien mit Hinweis; jederzeit Download.
   - Kopien eines Boards und Versionskopien übernehmen die Dateien. Dateien ohne Verweis aus Elementen oder Versionen werden nach sieben Tagen entfernt; mit dem Board werden sie gelöscht.
   - Geändert in 4.31.0: Ein Speicherkontingent je Konto ist möglich, siehe REQ-ADMIN-018.
+  - Geändert in 4.37.0: Eine Liste zeigt alle Dateien des Boards und löscht sie auf Wunsch, siehe [REQ-UPL-008](12-uploads-virenschutz.md).
 
 ### REQ-ELEM-018 Diagramme aus Tabellen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -252,6 +255,7 @@
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Zuschneiden per Griffen oder Zahlenfeldern, jederzeit umkehrbar; das Original bleibt erhalten.
+  - Geändert in 4.37.0: „Als Kopie herausziehen“ legt den Bereich als eigenes Bild neben das Original, das unverändert bleibt. Bei PNG, JPEG und WebP enthält die Kopie nur den Ausschnitt, bei GIF und SVG das ganze Bild mit Zuschnitt. Rahmen und Link übernimmt sie nicht.
 
 ### REQ-ELEM-020 Stift und Skizzen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -465,3 +469,23 @@
   - PNG, SVG, PDF, PowerPoint und Visio zeigen die Werte wie auf dem Board, CSV enthält den getippten Text. Die API nennt die Typen nur zum Lesen.
   - Rückgängig nimmt einen Typ auch dann von der richtigen Spalte, wenn andere inzwischen Spalten eingefügt oder gelöscht haben. Lässt sie sich nicht eindeutig zuordnen, bleibt der Typ.
   - Tabellen ohne Feldtypen verhalten sich wie vorher.
+
+### REQ-ELEM-037 Bilder gestalten
+- **Seit:** 4.37.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Bilder erhalten Rahmen und Form, ohne sie vorher zu bearbeiten.
+- **Akzeptanzkriterien:**
+  - „Rahmen und Form“ stellt Farbe, Stärke (bis 40 px) und Deckkraft (10 bis 100 %) des Rahmens, runde Ecken und den Kreis ein, für alle gewählten Bilder zugleich. Gesperrte bleiben. Jeder Zug am Regler ist ein Schritt für Rückgängig.
+  - Der Rahmen liegt innen, die Außenmaße ändern sich nicht. Der Kreis zeigt die Mitte des Bildes, unverzerrt.
+  - Bilder ohne diese Angaben sehen aus wie vorher.
+  - Der Server begrenzt alle Werte und entfernt sie an anderen Elementen. Die Darstellung prüft sie noch einmal.
+  - PNG, PDF und SVG zeigen die Gestaltung. PowerPoint übernimmt Rahmen und runde Ecken bearbeitbar, einen Kreis ohne eigenen Zuschnitt als fertiges Bild. Visio erhält gestaltete Bilder als fertiges Bild.
+  - Vorlagen, Kopien, Einbettungen und die API ([REQ-IO-010](07-export-import.md)) nehmen die Angaben mit. „Format übertragen“ überträgt Rahmen, Ecken und Deckkraft, nicht den Kreis.
+
+### REQ-ELEM-038 Bilder ersetzen und auf Originalgröße bringen
+- **Seit:** 4.37.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Ein Bild bekommt neuen Inhalt oder ein bestimmtes Größenverhältnis, ohne neu angelegt zu werden.
+- **Akzeptanzkriterien:**
+  - Beim Ersetzen bleiben Stelle, Breite, Gestaltung, Verbinder, Kommentare und Bildbeschreibung. Die Höhe folgt dem neuen Seitenverhältnis, beim Kreis bleibt sie. Der alte Zuschnitt entfällt. Gibt es eine Bildbeschreibung, erinnert ein Hinweis daran, sie zu prüfen.
+  - Gesperrte Bilder lassen sich nicht ersetzen, auch wenn die Sperre erst während des Lesens dazukommt.
+  - Skaliert wird auf 100, 150, 200, 300 % oder einen freien Wert von 1 bis 1000 %, für alle gewählten Bilder. Die Mitte bleibt, Zuschnitt und Kreis bleiben erhalten. Keine Seite wird länger als 20000 px.
+  - 100 % ist die Größe der eingefügten Datei, auch wenn das Bild zum Speichern verkleinert wurde. Bei Bildern aus älteren Versionen zählt die gespeicherte Größe.

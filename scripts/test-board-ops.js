@@ -580,6 +580,89 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     send(b, guest, { op: 'patch', id: 'n1', set: {}, unset: ['font'] });
     assert.strictEqual(b.elements.get('n1').font, undefined, 'und nimmt sie zurück');
   }
+  /* ---- Gestaltung von Bildern ---- */
+  {
+    const pic = { id: 'p1', type: 'image', x: 0, y: 0, w: 100, h: 100, src: 'data:image/png;base64,iVBORw0KGgo=', z: 1, author: '' };
+    const b = board([pic, { id: 'n1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'a', z: 1, author: '' }]);
+    const ed = person(b, 2, 'editor');
+    const set = (o) => {
+      send(b, ed, { op: 'upsert', el: { ...pic, ...o } });
+      const { borderColor, borderWidth, borderOpacity, radius, mask, origW } = b.elements.get('p1');
+      return JSON.parse(JSON.stringify({ borderColor, borderWidth, borderOpacity, radius, mask, origW }));
+    };
+    assert.deepStrictEqual(set({ borderColor: '#ff0000', borderWidth: 4, borderOpacity: 0.5, radius: 12, mask: 'circle', origW: 800 }), { borderColor: '#ff0000', borderWidth: 4, borderOpacity: 0.5, radius: 12, mask: 'circle', origW: 800 });
+    assert.deepStrictEqual(set({ borderWidth: 1e9, borderOpacity: 0, radius: 1e300, origW: -5 }), { borderWidth: 40, borderOpacity: 0.1, radius: 500, origW: 1 }, 'Zahlen sind begrenzt');
+    assert.deepStrictEqual(set({ borderColor: '"/><script>', borderWidth: '4" onload="x', borderOpacity: null, radius: [5], mask: 'url(#x)', origW: true }), {}, 'Unsinn entfällt');
+    send(b, ed, { op: 'upsert', el: { ...b.elements.get('n1'), radius: 5, borderWidth: 5, mask: 'circle', origW: 5 } });
+    assert.ok(['radius', 'borderWidth', 'mask', 'origW'].every((k) => !(k in b.elements.get('n1'))), 'nur an Bildern');
+    // Feldänderung ohne die Bilddaten, wie sie der Browser sendet
+    set({ radius: 5 });
+    send(b, ed, { op: 'patch', id: 'p1', set: { borderWidth: 99 }, unset: ['radius'] });
+    assert.ok(b.elements.get('p1').borderWidth === 40 && !('radius' in b.elements.get('p1')) && b.elements.get('p1').src === pic.src, 'Feldänderung wird ebenso geprüft');
+
+    const E = require('../lib/api-elements');
+    const made = E.forCreate({ type: 'image', x: 0, y: 0, src: pic.src, borderColor: '#00ff00', borderWidth: 3, borderOpacity: 0.4, cornerRadius: 9, mask: 'circle' });
+    assert.ok(made.radius === 9 && made.mask === 'circle' && made.borderWidth === 3);
+    const out = E.toApi({ ...made, id: 'p1', origW: 900 });
+    assert.ok(out.cornerRadius === 9 && out.borderOpacity === 0.4 && out.borderColor === '#00ff00' && !('origW' in out) && !('radius' in out));
+    for (const o of [{ borderWidth: 41 }, { borderOpacity: 0 }, { cornerRadius: 501 }, { mask: 'star' }, { borderColor: 'x' }, { origW: 5 }]) assert.throws(() => E.forCreate({ type: 'image', x: 0, y: 0, src: pic.src, ...o }), (e) => e.status === 400, JSON.stringify(o));
+  }
+
+  /* ---- Anhangsliste: Sichtbarkeit und Löschen, Datenbank nachgestellt ---- */
+  {
+    const files = require('../lib/files');
+    const file = (id, fileId, x = 0, o = {}) => ({ id, type: 'file', x, y: 10, w: 100, h: 100, fileId, name: 'x.pdf', z: 1, author: '', ...o });
+    const b = board([frame('zu', 5000, { concealed: true }), file('offen', 'datei-offen'), file('versteckt', 'datei-versteckt', 5010), file('beides1', 'datei-beides'), file('beides2', 'datei-beides', 5120), file('fest', 'datei-fest', 0, { locked: true })]);
+    const rows = ['offen', 'versteckt', 'beides', 'fest', 'lose'].map((n) => ({ id: 'datei-' + n, name: `${n}.pdf`, size: 7, created_at: new Date(), created_by: '2', display_name: 'P2' }));
+    let kept = false;
+    const real = { query: db.query, one: db.one }, gone = [];
+    db.query = async (sql, args) => {
+      if (/^DELETE FROM board_files/.test(sql)) gone.push(args[1]);
+      return { rows: /FROM board_files f/.test(sql) ? rows : [], rowCount: 0 };
+    };
+    db.one = async (sql, args) => (/AS kept/.test(sql) ? { kept } : /FROM board_files/.test(sql) ? rows.find((r) => r.id === args[1]) || null : null);
+    const names = async (uid, role) => (await files.list(b, uid, role)).map((f) => f.name.replace('.pdf', ''));
+    assert.deepStrictEqual(await names('1', 'owner'), ['offen', 'versteckt', 'beides', 'fest', 'lose']);
+    assert.deepStrictEqual(await names('3', 'viewer'), ['offen', 'beides', 'fest'], 'verborgene und unbenutzte Dateien anderer fehlen');
+    assert.deepStrictEqual(await names('2', 'editor'), ['offen', 'beides', 'fest', 'lose'], 'die eigene unbenutzte Datei erscheint, die in einem verborgenen Bereich nicht');
+    const both = (await files.list(b, '3', 'viewer')).find((f) => f.id === 'datei-beides');
+    assert.deepStrictEqual(both.places, ['beides1'], 'nur sichtbare Fundstellen, auch nicht als Zahl');
+    assert.ok((await files.list(b, '3', 'editor')).every((f) => !f.canDelete) && (await files.list(b, '2', 'editor')).every((f) => f.canDelete) && (await files.list(b, '2', 'viewer')).every((f) => !f.canDelete));
+
+    const who = (uid, role) => ({ uid, role, user: { name: 'P' + uid, color: '#000', clientId: null } });
+    const refused = (id, p, opts, status, code) => assert.rejects(files.remove(b, 'datei-' + id, p, opts), (e) => e.status === status && e.code === code, `${id} ${status}`);
+    const all = { elements: true, force: true };
+    await refused('versteckt', who('2', 'editor'), all, 404);
+    await refused('lose', who('3', 'editor'), all, 404);
+    await refused('offen', who('3', 'editor'), all, 403);
+    await refused('offen', who('2', 'viewer'), all, 403);
+    await refused('beides', who('2', 'editor'), all, 409, 'file_needed');
+    await refused('fest', who('1', 'owner'), all, 409, 'locked');
+    await refused('offen', who('2', 'editor'), {}, 409, 'file_used');
+    kept = true;
+    await refused('offen', who('2', 'editor'), all, 409, 'file_needed');
+    await refused('offen', who('1', 'owner'), { elements: true }, 409, 'file_kept');
+    kept = false;
+    b.session.moderation = { active: true, editLock: true, facilitators: [] };
+    await refused('offen', who('2', 'editor'), all, 409, 'locked');
+    b.session.moderation = null;
+    b.archived = true;
+    await refused('offen', who('1', 'owner'), all, 403);
+    b.archived = false;
+    assert.ok(!gone.length && ['offen', 'versteckt', 'beides1', 'beides2', 'fest'].every((id) => b.elements.has(id)), 'Abgelehntes ändert nichts');
+    const watch = person(b, 9, 'viewer');
+    await files.remove(b, 'datei-offen', who('2', 'editor'), { elements: true });
+    assert.ok(!b.elements.has('offen') && gone.join() === 'datei-offen' && watch.res.got.some((o) => o.op === 'delete' && o.id === 'offen'), 'Element verschwindet bei allen');
+    kept = true;
+    await files.remove(b, 'datei-beides', who('1', 'owner'), all);
+    assert.ok(!b.elements.has('beides1') && !b.elements.has('beides2') && gone.length === 2, 'Besitzer löscht auch, was noch gebraucht wird');
+    // Fehlende Dateien in einer Version
+    db.query = async () => ({ rows: [{ id: 'da-ist-sie' }] });
+    const old = [file('a', 'da-ist-sie'), file('b', 'geloescht1', 0, { preview: true })];
+    await files.dropMissing(b.id, old);
+    assert.ok(old[0].fileId && !old[1].fileId && !old[1].preview);
+    Object.assign(db, real);
+  }
   console.log('Board-Operationen: bestanden');
   process.exit(0);
 })().catch((e) => {

@@ -203,7 +203,9 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Étiquettes et filtres :** Étiqueter les notes, les cartes et les formes ; le filtre estompe tout le reste
   (par étiquette, couleur, personne, réactions, actions), uniquement dans votre propre vue.
 - **Pièces jointes :** Déposez sur le tableau des fichiers PDF, Word, Excel, PowerPoint, OpenDocument, texte, CSV et JSON ;
-  les PDF avec aperçu de la première page et visionneuse (pdf.js), le tout avec analyse antivirus et en téléchargement.
+  les PDF avec aperçu de la première page et visionneuse (pdf.js), le tout avec analyse antivirus et en téléchargement. Une liste montre tous les fichiers du
+  tableau avec leur taille, leur origine et leurs emplacements, et permet de les supprimer.
+- **Insérer depuis une adresse web :** Le serveur télécharge une image ou un document public et le place sur le tableau. Désactivé par défaut.
 - **Intégrer des tableaux dans d’autres pages :** Affichez un tableau ou un seul cadre dans votre intranet, en lecture seule et sans compte, avec expiration et révocable à tout moment. Désactivé par défaut ; l’administration indique les sites autorisés.
 - **Conférence du tableau :** Ajoutez l’adresse d’une visioconférence ou créez une salle au nom aléatoire sur votre propre serveur (par exemple Jitsi). Elle s’ouvre dans un nouvel onglet, sans script externe et sans transmettre de nom. Désactivée par défaut.
 - **Aperçus de liens et contenus intégrés :** les adresses web collées deviennent des cartes avec titre, description et image ; les contenus des hôtes autorisés par l'administration, par exemple des vidéos, s'ouvrent directement sur le tableau après un clic. Les deux sont désactivés par défaut.
@@ -287,7 +289,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Mise en page automatique et couloirs :** Organisez des éléments reliés ou des cartes mentales en un clic.
 - **Graphiques à partir de tableaux :** Barres, courbes et secteurs qui suivent les données.
 - **Cellules fusionnées :** Des titres sur plusieurs colonnes ou lignes ; aucun contenu n’est perdu lors de la fusion.
-- **Images et croquis :** Recadrage, pression du stylet et croquis convertis en formes.
+- **Images et croquis :** Bordures, coins arrondis et cercle, recadrage, extrait en copie, remplacement, retour à la taille d’origine ; pression du stylet et croquis convertis en formes.
 
 Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais).
 
@@ -411,7 +413,7 @@ Variables d'environnement (avec Docker, dans le `.env`) :
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Crée cet administrateur lors de la configuration initiale – uniquement s'il n'existe pas encore d'administrateur actif ni de compte avec cette adresse (`ADMIN_USERNAME` reste accepté comme nom) |
 | `TRUST_PROXY` | `0` | Reverse proxy en amont : `1` (un proxy), `2` … (plusieurs à la suite) ou une liste d'adresses/réseaux de proxy, p. ex. `127.0.0.1, 172.16.0.0/12`. Évalue alors `X-Forwarded-For` et `X-Forwarded-Proto` – voir « Adresses IP réelles » |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Service clamd pour l'analyse antivirus ; vide = pas d'analyseur |
-| `BLOCKED_NETWORKS` | – | Vos réseaux à adresses publiques que l’aperçu des liens ne doit jamais consulter, séparés par des virgules ; les réseaux privés sont toujours bloqués |
+| `BLOCKED_NETWORKS` | – | Vos réseaux à adresses publiques que l’aperçu des liens et l’insertion depuis une adresse web ne doivent jamais consulter, séparés par des virgules ; les réseaux privés sont toujours bloqués |
 | `BACKUP_DIR` | `/backups` (Docker) | Répertoire des sauvegardes avant les mises à jour de la base de données ; vide = pas de sauvegarde |
 | `BACKUP_KEEP` | `10` | Nombre de sauvegardes conservées |
 | `APP_MEMORY_LIMIT` | `0` | Limite de mémoire du conteneur de l’application, p. ex. `2g` (`0` = aucune, Docker Compose uniquement) |
@@ -522,7 +524,7 @@ Sous `/admin`, réservé aux administrateurs :
 - **Collaboration :** E-mails pour les mentions, liens d’invitation d’équipe (désactivés par défaut), équipes par domaine d’e-mail, accès invité (désactivé par défaut) et sa durée de validité maximale, le niveau invité « Contributions » (désactivé par défaut) et sa limite de notes, qui peut
   créer des équipes, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
-  (désactivés par défaut) et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
+  et insertion depuis des adresses web (désactivés par défaut) et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
   intégration de tableaux dans d’autres sites (désactivée par défaut) et conférences (désactivées par défaut)
 - **Serveur de messagerie :** Hôte SMTP, port, chiffrement (STARTTLS, SSL/TLS, aucun), connexion, expéditeur,
   vérification du certificat ; e-mail de test également avant l'enregistrement
@@ -753,7 +755,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `slide_notes` | Notes du présentateur par cadre, lisibles uniquement par les personnes qui peuvent modifier le tableau |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
-  vers les webhooks configurés par les utilisateurs et vers les adresses web collées (aperçus de liens, adresses publiques
+  vers les webhooks configurés par les utilisateurs et vers les adresses web collées (aperçus de liens et insertion de fichiers, adresses publiques
   uniquement). Si des hôtes sont autorisés pour les contenus intégrés, le navigateur s'y connecte directement, mais seulement après un clic.
 - Dans le navigateur, vibeboard ne stocke que des paramètres d'affichage (zoom, thème sombre, options d'outils) dans le `localStorage` ;
   le service worker de l'application installable conserve l'interface et les scripts pour le mode hors ligne (pas de données de tableaux).

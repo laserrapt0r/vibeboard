@@ -2147,6 +2147,81 @@ async function linkCards(people) {
   check((await frames(editor, `/board/${id}`)) === "'none'", 'Links: abschalten wirkt nicht');
 }
 
+// Anhangsliste, Löschen und Einfügen über eine Webadresse, gegen die echte Datenbank
+async function attachments(people) {
+  const { admin, owner, editor, viewer, commenter, stranger, anon } = people;
+  const { id, url } = await ownBoard(owner, 'Anhänge');
+  for (const role of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'commenter', days: 7 });
+  const visitor = new Person('anhanggast');
+  await visitor.json('POST', '/api/guest/join', { token, name: 'Besuch', consent: true });
+  const upload = async (p, name) => (await (await fetch(`${BASE}${url}/files`, { method: 'POST', body: '%PDF-1.4 ' + name, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', 'X-File-Name': name + '.pdf', Cookie: p.cookie } })).json()).id;
+  const names = ['offen', 'MARKE-ANHANG-VERBORGEN', 'MARKE-ANHANG-LOSE', 'gespeichert'];
+  const [open, hidden, loose, saved] = [await upload(editor, names[0]), await upload(owner, names[1]), await upload(owner, names[2]), await upload(editor, names[3])];
+  const c = await pollClient(owner, url);
+  const send = (ops) => owner.json('POST', `${url}/ops`, { clientId: c.client, ops });
+  const tile = (el, fileId, x) => ({ op: 'upsert', el: { id: el, type: 'file', x, y: 50, w: 200, h: 200, fileId, name: 'Kachel.pdf', z: 3 } });
+  await send([{ op: 'upsert', el: { id: 'zu', type: 'frame', x: 5000, y: 0, w: 900, h: 600, title: 'Zu', concealed: true, z: 1 } }]);
+  await send([tile('t1', open, 0), tile('t2', hidden, 5050), tile('t3', saved, 300), tile('t4', open, 5300)]);
+  const list = async (p) => (await p.json('GET', `${url}/files`)).files;
+  check((await list(owner)).length === 4, 'Anhänge: Besitzer sieht nicht alle');
+  check((await list(owner)).find((f) => f.id === open)?.places.length === 2, 'Anhänge: Gegenprobe, Besitzer sieht nicht beide Fundstellen');
+  for (const p of [editor, viewer, commenter, visitor]) {
+    const r = await p.call('GET', `${url}/files`);
+    const seen = r.status === 200 ? JSON.parse(r.text).files : [];
+    check(r.status === 200 && seen.length === 2 && !/MARKE-ANHANG/.test(r.text) && !r.text.includes(hidden) && !r.text.includes(loose) && !r.text.includes('"t4"'), `Anhänge: ${p.name} erfährt von verborgenen Dateien`);
+    check(seen.every((f) => f.canDelete === (p === editor)), `Anhänge: ${p.name} Löschen falsch angeboten`);
+  }
+  check((await stranger.call('GET', `${url}/files`)).status === 403 && (await anon.call('GET', `${url}/files`)).status === 401, 'Anhänge: ohne Zugriff');
+
+  const del = (p, fid, q = '?elements=1&force=1') => p.call('DELETE', `${url}/files/${fid}${q}`);
+  const have = async (fid) => (await owner.call('GET', `${url}/files/${fid}/info`)).status === 200;
+  for (const p of [viewer, commenter, visitor, stranger]) check([401, 403].includes((await del(p, open)).status), `Anhänge: ${p.name} löscht`);
+  const secret = await del(editor, hidden), none = await del(editor, 'gibtesnicht1');
+  check(secret.status === 404 && secret.text === none.text && (await del(editor, loose)).text === none.text, 'Anhänge: verborgene Datei von fehlender unterscheidbar');
+  check((await del(editor, open)).status === 409, 'Anhänge: Datei in verborgenem Bereich trotzdem gelöscht');
+  check((await have(open)) && (await have(hidden)) && (await have(loose)), 'Anhänge: abgelehntes Löschen wirkt');
+
+  // Eine Version braucht die Datei: Bearbeitende nie, der Besitzer nur mit Bestätigung
+  const vid = (await owner.json('POST', `${url}/versions`, { label: 'Mit Datei' })).id;
+  check((await del(editor, saved)).status === 409, 'Anhänge: Datei einer Version von Bearbeitenden gelöscht');
+  const ask = await del(owner, saved, '?elements=1');
+  check(ask.status === 409 && JSON.parse(ask.text).code === 'file_kept' && (await have(saved)), `Anhänge: keine Rückfrage ${ask.status}`);
+  await owner.json('POST', `${url}/archive`, {});
+  check((await del(owner, saved)).status === 403 && (await list(owner)).every((f) => !f.canDelete), 'Anhänge: Löschen auf archiviertem Board');
+  await owner.json('DELETE', `${url}/archive`);
+  check((await del(owner, saved)).status === 200 && !(await have(saved)), 'Anhänge: Besitzer kann nicht löschen');
+  await owner.json('POST', `${url}/versions/${vid}/restore`, {});
+  const back = (await pollClient(owner, url)).hello.board.elements;
+  check(back.t3 && !back.t3.fileId && back.t1?.fileId === open, 'Anhänge: Version verweist auf gelöschte Datei');
+
+  // Kopien haben eigene Dateien
+  const copy = (await owner.json('POST', `${url}/duplicate`, {})).id;
+  check((await del(owner, open)).status === 200, 'Anhänge: Löschen nach dem Kopieren');
+  check((await owner.call('GET', `/api/boards/${copy}/files/${open}`)).status === 200, 'Anhänge: Kopie verliert ihre Datei');
+
+  // Webadresse
+  const fetchUrl = (p, target) => p.call('POST', `${url}/url-import`, { url: target });
+  check((await fetchUrl(owner, 'http://127.0.0.1/')).status === 403, 'Webadresse: von Haus aus nicht aus');
+  check((await editor.call('PUT', '/api/admin/settings', { collab: { urlImports: true } })).status === 403, 'Webadresse: ohne Administration eingeschaltet');
+  await admin.json('PUT', '/api/admin/settings', { collab: { urlImports: true, webhookPrivate: true } });
+  for (const p of [viewer, commenter, visitor, stranger]) check([401, 403].includes((await fetchUrl(p, 'http://127.0.0.1/')).status), `Webadresse: ${p.name} ruft ab`);
+  const flags = async (p) => (await pollClient(p, url)).hello;
+  check(!/"urlImports":true/.test(JSON.stringify([await viewer.json('GET', url), await visitor.json('GET', url), await flags(viewer)])) && /"urlImports":true/.test(JSON.stringify(await editor.json('GET', url))), 'Webadresse: falsch angeboten');
+  check((await fetchUrl(editor, '')).status === 400 && (await fetchUrl(editor, { a: 1 })).status === 400, 'Webadresse: Unsinn angenommen');
+  const inside = [];
+  for (const t of [BASE, 'http://127.0.0.1:5432/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/', 'http://localhost/', 'file:///etc/passwd']) inside.push(await fetchUrl(editor, t));
+  check(inside.every((r) => r.status === 422) && new Set(inside.map((r) => r.text)).size === 1, `Webadresse: interne Adressen unterscheidbar ${inside.map((r) => r.status)}`);
+  await owner.json('POST', `${url}/archive`, {});
+  check((await fetchUrl(owner, 'http://127.0.0.1/')).status === 403, 'Webadresse: Abruf für archiviertes Board');
+  await owner.json('DELETE', `${url}/archive`);
+  const tries = [];
+  for (let i = 0; i < 31; i++) tries.push((await fetchUrl(owner, '')).status);
+  check(tries[0] === 400 && tries.at(-1) === 429, `Webadresse: Anfragen nicht begrenzt ${tries.at(-1)}`);
+  await admin.json('PUT', '/api/admin/settings', { collab: { urlImports: false, webhookPrivate: false } });
+  void id;
+}
+
 async function boardSecurity(people, ids) {
   const { admin, owner, editor, viewer, stranger } = people;
   const { id, url } = await ownBoard(owner, 'Sicherheit', [{ id: 'z1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'offen', z: 1 }]);
@@ -2970,6 +3045,7 @@ async function main() {
     await boardConfig(people);
     await storageQuota(people);
     await linkCards(people);
+    await attachments(people);
     await activities(people);
     await boardSecurity(people, ids);
     await embedding(people);

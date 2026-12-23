@@ -160,6 +160,78 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const many = await Promise.allSettled(Array.from({ length: 14 }, () => get(at('/ziel'))));
   assert.strictEqual(many.filter((r) => r.reason?.status === 429).length, 4);
   assert.strictEqual((await get(at('/ziel'))).title, 'Ziel', 'danach geht es weiter');
+  /* ---------------- Bild oder Datei von einer Webadresse ---------------- */
+  {
+    const { fetchFrom, pictureType, MAX_IMAGE } = require('../lib/url-import');
+    const raw = (body, type = 'application/octet-stream', headers = {}) => (_q, res) => res.writeHead(200, { 'Content-Type': type, ...headers }).end(body);
+    let who = 0; // je Abruf ein anderes Konto: Eines darf nur einen zur selben Zeit
+    const load = (url, o = {}) => fetchFrom(url, { userId: ++who, maxFile: 1024 * 1024, ...o }, net);
+    const no = async (url, why, o) => {
+      const t = Date.now();
+      await assert.rejects(load(url, o), (e) => e.status === 422 && /^Von dieser Adresse lässt sich nichts einfügen/.test(e.message), why);
+      assert.ok(Date.now() - t >= 1400, `${why}: Die Dauer verrät nichts`);
+    };
+    const pad = (s) => Buffer.concat([Buffer.from(s, 'latin1'), Buffer.alloc(64)]);
+    pages['/i/foto'] = raw(PNG, 'text/html'); // der Inhalt zählt, nicht die Angabe
+    pages['/i/plan%20A.pdf'] = raw('%PDF-1.7 x', 'text/plain');
+    pages['/i/ohne-endung'] = raw('%PDF-1.7 x', 'application/pdf; x=1');
+    pages['/i/weiter'] = to('/i/foto');
+    const before = hits.length;
+    assert.deepStrictEqual(await load(at('/i/foto')), { kind: 'image', type: 'png', name: 'foto', body: PNG });
+    assert.deepStrictEqual(await load(at('/i/plan%20A.pdf')), { kind: 'file', name: 'plan A.pdf', body: Buffer.from('%PDF-1.7 x') });
+    assert.strictEqual((await load(at('/i/ohne-endung'))).name, 'ohne-endung.pdf');
+    assert.strictEqual((await load(at('/i/weiter'))).name, 'foto');
+    assert.ok(hits.slice(before).every((x) => !x.headers.cookie && !x.headers.referer && !x.headers.authorization && !/vibeboard/i.test(JSON.stringify(x.headers))), 'nichts über Person oder Installation');
+    for (const [s, type] of [['BM\0\0\0\0\0\0\0\0', 'bmp'], ['II*\0', 'tiff'], ['MM\0*', 'tiff'], ['\0\0\0\x20ftypavif', 'avif'], ['\0\0\0\x20ftypheic', 'heic'], ['\0\0\0\x20ftypisom', null], ['\0\0\0\x20ftypconstructor', null], ['8BPS', null], ['BMusik ist kein Bild', null], ['<svg xmlns="x"/>', null]]) assert.strictEqual(pictureType(pad(s)), type, s);
+
+    pages['/i/seite'] = raw('<!doctype html><title>Anmelden</title>', 'text/html');
+    pages['/i/liste.csv'] = raw('\n <!DOCTYPE html><title>Anmelden</title>', 'text/csv');
+    pages['/i/echt.csv'] = raw('a;b\n1;2', 'text/csv');
+    pages['/i/bild.svg'] = raw('<svg xmlns="http://www.w3.org/2000/svg"/>', 'image/svg+xml');
+    pages['/i/programm.exe'] = raw('MZ', 'application/pdf');
+    pages['/i/falsch.pdf'] = raw('kein PDF');
+    pages['/i/leer.txt'] = raw('');
+    pages['/i/gross.txt'] = raw('x'.repeat(1024 * 1024 + 1), 'text/plain');
+    // Ohne Längenangabe: Die Grenze greift beim Lesen
+    let sent = 0;
+    pages['/i/endlos'] = (_q, res) => {
+      res.writeHead(200, { 'Content-Type': 'image/png' });
+      const more = () => {
+        while (!res.destroyed && sent < 40 * 1024 * 1024) {
+          sent += 65536;
+          if (!res.write(Buffer.alloc(65536))) return res.once('drain', more);
+        }
+        return res.end();
+      };
+      more();
+    };
+    pages['/i/innen'] = to(at('/i/foto', 'intern.test'));
+    pages['/i/selbst'] = to(`http://127.0.0.1:${port}/i/foto`);
+    assert.strictEqual((await load(at('/i/echt.csv'))).kind, 'file');
+    const seen = hits.length;
+    for (const [url, why, o] of [[at('/i/innen'), 'Weiterleitung nach innen'], [at('/i/selbst'), 'Weiterleitung auf die eigene Adresse'], [at('/i/foto', 'intern.test'), 'intern'], [`http://127.0.0.1:${port}/i/foto`, 'eigene Adresse'], ['file:///etc/passwd', 'Datei']]) await no(url, why, o);
+    assert.ok(!hits.slice(seen).some((x) => x.path === '/i/foto'), 'gesperrte Ziele werden nie aufgerufen');
+    for (const group of [[['/i/seite', 'Webseite'], ['/i/liste.csv', 'Webseite unter dem Namen einer Tabelle'], ['/i/bild.svg', 'SVG']], [['/i/programm.exe', 'Programm'], ['/i/falsch.pdf', 'falsche Endung'], ['/i/leer.txt', 'leer']],
+      [['/i/gross.txt', 'zu groß'], ['/i/endlos', 'ohne Ende'], ['/i/plan%20A.pdf', 'Dateianhänge aus', { maxFile: 0 }]]]) await Promise.all(group.map(([p, why, o]) => no(at(p), why, o)));
+    assert.ok(sent < MAX_IMAGE + 8 * 1024 * 1024, `Abruf endet an der Grenze (${sent})`);
+    assert.strictEqual((await load(at('/i/foto'), { maxFile: 0 })).kind, 'image', 'Bilder gehen auch ohne Dateianhänge');
+
+    // Ein Abruf je Konto, drei für den Server; danach ist wieder Platz
+    let release;
+    const gate = new Promise((r) => (release = r));
+    pages['/i/langsam'] = async (_q, res) => {
+      await gate;
+      raw(PNG)(null, res);
+    };
+    const busy = (e) => e.status === 429;
+    const slow = [1, 2, 3].map((n) => load(at('/i/langsam'), { userId: 'k' + n }));
+    await assert.rejects(load(at('/i/foto'), { userId: 'k1' }), busy, 'zweiter Abruf desselben Kontos');
+    await assert.rejects(load(at('/i/foto'), { userId: 'k4' }), busy, 'vierter Abruf');
+    release();
+    await Promise.all(slow);
+    assert.strictEqual((await load(at('/i/foto'), { userId: 'k1' })).type, 'png');
+  }
+
   server.closeAllConnections();
   server.close();
 

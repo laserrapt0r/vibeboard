@@ -106,6 +106,10 @@ Auf eigenen Wunsch kannst du Benachrichtigungen an einen Chat-Kanal schicken las
 
 Fügst du auf einem Board eine Webadresse ein, ruft unser Server diese Seite auf und übernimmt Titel, Beschreibung, Seitenname und Vorschaubild auf das Board. Der Betreiber der Seite sieht dabei die IP-Adresse unseres Servers, nicht deine, und erhält keine Angaben zu dir oder zum Board. Enthält die Adresse selbst persönliche Angaben, werden diese mit übertragen. Die Karte bleibt gespeichert, bis sie oder das Board gelöscht wird. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
 
+[Nur aufnehmen, wenn das Einfügen über Webadressen in der Administration eingeschaltet ist:] # Einfügen über Webadressen
+
+Fügst du ein Bild oder Dokument über seine Webadresse ein, lädt unser Server es von dort und legt es auf dem Board ab. Der Betreiber der Adresse sieht dabei die IP-Adresse unseres Servers, nicht deine, und erhält keine Angaben zu dir oder zum Board. Enthält die Adresse selbst persönliche Angaben, werden diese mit übertragen. Die Adresse speichern wir nicht. Der Inhalt bleibt gespeichert, bis er oder das Board gelöscht wird. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
+
 [Nur aufnehmen, wenn in der Administration Hosts für eingebettete Inhalte eingetragen sind:] # Eingebettete Inhalte anderer Anbieter
 
 Auf Boards können Inhalte von [Anbieter, z. B. Videoplattform] eingebettet sein. Sie werden erst geladen, wenn du sie anklickst. Dann verbindet sich dein Browser direkt mit dem Anbieter; dieser erhält deine IP-Adresse und Angaben zu deinem Browser, kann Cookies setzen und die Daten auch außerhalb der EU verarbeiten. Die Adresse des Boards übermitteln wir nicht. Für die Verarbeitung dort gilt die Datenschutzerklärung des Anbieters: [Link]. Rechtsgrundlage ist deine Einwilligung durch das Anklicken (Art. 6 Abs. 1 lit. a DSGVO, § 25 Abs. 1 TDDDG).

@@ -188,3 +188,15 @@ BSI IT-Grundschutz.
   - Ganze Antworten sind je zehn Minuten begrenzt: 1500 und 8 GB je Herkunft, 3000 je Einbettung. Ebenso begrenzt ist die Menge der Bilddaten je Antwort. Gezählt wird, bevor der Inhalt entsteht. Unverändertes kommt nicht noch einmal und zählt nicht.
   - Einbettungen desselben Bereichs und gleichzeitige Abrufe teilen sich einen Aufbau. Dafür, dass sich nichts geändert hat, braucht der Server den Inhalt nicht.
   - Geprüft durch `npm run test:access`, `npm run test:ops` und die Browsertests in der CI.
+
+### REQ-SEC-020 Schutz beim Einfügen über Webadressen
+- **Seit:** 4.37.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Der Abruf fremder Adressen darf weder interne Netze erreichen noch über sie Auskunft geben.
+- **Akzeptanzkriterien:**
+  - Es gelten alle Regeln von [REQ-SEC-017](#req-sec-017-schutz-bei-linkvorschau-und-eingebetteten-inhalten) zum Abruf, mit demselben Code: nur http und https auf den üblichen Ports, nur öffentliche Adressen, auch wenn Webhooks interne Ziele erreichen dürfen, jede Weiterleitung neu geprüft, Verbindung genau zur geprüften IP-Adresse.
+  - Hinaus gehen keine Cookies, keine Angaben zu Person, Board oder Installation.
+  - Jeder gescheiterte Abruf erhält dieselbe Antwort und dauert mindestens 1,5 Sekunden. Gesperrte Adressen sind nicht von unerreichbaren oder ungeeigneten zu unterscheiden.
+  - Ein Abruf dauert höchstens 20 Sekunden und endet an der Größengrenze, auch ohne Längenangabe.
+  - Je Konto läuft ein Abruf zur selben Zeit, auf dem ganzen Server drei. Je Konto sind es höchstens 30 in zehn Minuten.
+  - Das Protokoll nennt nie die Adresse.
+  - Geprüft durch `npm run test:link` und `npm run test:access`.

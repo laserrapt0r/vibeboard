@@ -5,6 +5,7 @@ import { app, getEl, act, updateEl, setEl, deleteEls, addElements, makeElement, 
 import { menu } from './menu.js';
 import { buildCtx } from './ui.js';
 import { layered, tree, lanes } from './layout.js';
+import { cutOut, round, visiblePart } from './images.js';
 
 /* ---------------- Automatisch anordnen ---------------- */
 
@@ -220,12 +221,13 @@ function cropImage(el) {
     // Der aktuelle Stand zählt: Während der Dialog offen war, kann das Bild verschoben worden sein
     const cur = getEl(el.id);
     if (!cur) return m.close();
-    const had = cur.crop || { x: 0, y: 0, w: 1, h: 1 };
+    const had = visiblePart(cur, img.naturalWidth || cur.w, img.naturalHeight || cur.h);
     const fullW = cur.w / had.w, fullH = cur.h / had.h;
-    act(() => updateEl(cur.id, {
+    const patch = {
       crop: next.w > 0.995 && next.h > 0.995 ? undefined : next,
       x: cur.x + (next.x - had.x) * fullW, y: cur.y + (next.y - had.y) * fullH, w: fullW * next.w, h: fullH * next.h,
-    }));
+    };
+    act(() => updateEl(cur.id, cur.mask === 'circle' ? { ...patch, ...round({ ...cur, ...patch }) } : patch)); // ein Kreis bleibt ein Kreis
     m.close();
     buildCtx();
   } }, stage,
@@ -236,7 +238,12 @@ function cropImage(el) {
       paint();
     } }, T('Zurücksetzen')),
     h('span', { class: 'spacer' }),
-    h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Zuschneiden'))));
+    h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')),
+    h('button', { type: 'button', class: 'btn', title: T('Das Original bleibt unverändert'), onclick: () => {
+      m.close();
+      cutOut(el.id, { x: box.l, y: box.t, w: box.r - box.l, h: box.b - box.t });
+    } }, T('Als Kopie herausziehen')),
+    h('button', { type: 'submit', class: 'btn primary' }, T('Zuschneiden'))));
   const m = modal(T('Bild zuschneiden'), form, { wide: true });
   paint();
 }
