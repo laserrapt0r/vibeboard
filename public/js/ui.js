@@ -2083,13 +2083,14 @@ async function exportPdf() {
   }
 }
 
-// Ein einzelner Frame als PDF, nach denselben Regeln wie der Export des Boards. false: Er lässt sich nicht exportieren.
-export async function exportFramePdf(id, name) {
+// Die geprüfte Fassung eines Frames als PDF: nach den Regeln für Exporte und nur mit dem, was zur Prüfung gehört. Was bloß in den Frame ragt, fehlt,
+// denn seine Änderung hätte die Genehmigung nicht aufgehoben. false: Der Frame lässt sich nicht exportieren.
+export async function exportReviewedPdf(id, name) {
   const open = exportable();
   const slides = open.slides.filter((f) => f.id === id);
   if (!slides.length || !app.canCopy) return false;
   toast(T('PDF wird vorbereitet …'), 60000);
-  download(safeName(name) + '.pdf', await pdfFile(pdfPages({ ...open, slides }), name));
+  download(safeName(name) + '.pdf', await pdfFile(pdfPages({ all: globalThis.ReviewArea.content(slides[0], open.all, getEl), slides }), name));
   toast(T('PDF mit 1 Seite exportiert'));
   return true;
 }

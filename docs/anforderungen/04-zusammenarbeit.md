@@ -60,7 +60,7 @@
   - Geändert in 3.2.0: „Alle folgen mir“ lässt alle Teilnehmenden fortlaufend der eigenen Ansicht folgen (z. B. für Moderation), bis sie selbst verschieben oder zoomen.
   - Geändert in 4.16.0: Eine Präsentation für alle ([REQ-MOD-012](05-moderation.md#req-mod-012-präsentieren-für-alle)) hat Vorrang: Wer ihr zusieht, wird von „Alle zu mir holen“ und „Alle folgen mir“ nicht weggeholt.
   - Geändert in 4.41.0: „Zu mir holen“ im Menü einer Person holt nur sie. Bearbeiten-Recht nötig, während reservierter Werkzeuge nur für Moderierende.
-  - Geändert in 4.41.0: Verlässt die Person, der man folgt, das Board und öffnet ein anderes, geht das Folgen dort weiter. Der Server nennt das andere Board nur, wenn die folgende Person es öffnen darf und schon kennt (Besitz, Mitgliedschaft, Team oder früherer Besuch). Sonst erfährt sie nichts, auch nicht, dass es ein anderes Board gibt. Gäste folgen nur auf ihrem Board, im Inkognito-Modus geht es nicht. Wer gerade etwas eingibt, wird gefragt statt weggeholt.
+  - Geändert in 4.41.0: Verlässt die Person, der man folgt, das Board und öffnet ein anderes, geht das Folgen dort weiter. Der Server nennt das andere Board nur, wenn die folgende Person es öffnen darf und schon kennt (Besitz, Mitgliedschaft, Team oder früherer Besuch). Sonst erfährt sie nichts, auch nicht, dass es ein anderes Board gibt; auch die Antwortzeit verrät es nicht. Gäste folgen nur auf ihrem Board, im Inkognito-Modus geht es nicht. Wer gerade etwas eingibt, wird gefragt statt weggeholt.
 
 ### REQ-COLLAB-006 Reaktionen und Laserpointer
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -204,9 +204,10 @@
   - Geändert in 4.16.0: Wird ein Frame nach dem Vorlegen verborgen, gibt es die Prüfung für Teilnehmende nicht mehr: Liste, Entscheiden und „Erneut vorlegen“ antworten wie bei einer unbekannten Prüfung. Moderierende sehen sie weiter.
   - Geändert in 4.16.0: Die Glocke lädt für Meldungen zu Prüfungen nur Boards mit verborgenem Bereich.
   - Geändert in 4.41.0: Dritte Entscheidung „Mit Änderungen angenommen“, die Notiz dazu ist Pflicht. Eine Änderung am Inhalt entwertet sie nicht, denn sie ist erwartet.
-  - Geändert in 4.41.0: Beim Anfordern lässt sich der Inhalt bis zur Entscheidung sperren. Der Server weist dann jede Änderung an der Datei oder am Frame und seinem Inhalt ab, auch vom Besitzer, über die API und beim Wiederherstellen einer Version; dazulegen und herausnehmen zählen ebenso. Kommentieren geht weiter. Die Sperre endet, wenn alle entschieden haben oder jemand ablehnt. Vorher aufheben können sie, wer angefordert hat, und der Besitzer; das Protokoll hält es fest.
-  - Geändert in 4.41.0: Nach Ablauf der Frist werden alle, die noch nicht entschieden haben und das Element sehen dürfen, einmal erinnert. Beim erneuten Vorlegen beginnt das neu.
-  - Geändert in 4.41.0: Ein genehmigter Frame lässt sich als PDF speichern, solange sein Inhalt der genehmigte ist. Es gelten die Regeln für Exporte.
+  - Geändert in 4.41.0: Beim Anfordern lässt sich der Inhalt bis zur Entscheidung sperren. Der Server weist dann jede Änderung an der Datei oder am Frame und seinem Inhalt ab, auch vom Besitzer, über die API und beim Wiederherstellen einer Version; dazulegen und herausnehmen zählen ebenso, auch das Löschen eines Kartenfeldes mit Werten darin und das Ersetzen des Vorschaubilds einer Datei. Kommentieren geht weiter. Die Sperre endet, wenn alle entschieden haben oder jemand ablehnt. Vorher aufheben können sie, wer angefordert hat, der Besitzer und Moderierende. Setzen lässt sie sich nur, wo die Person das Element selbst ändern dürfte (keine Bearbeitungssperre, keine reservierten Werkzeuge, Element nicht gesperrt), und nur, wenn mindestens eine andere Person prüft. Das Protokoll hält Setzen und Aufheben fest.
+  - Geändert in 4.41.0: Zur Prüfung eines Frames gehört, was mit dem Mittelpunkt darin liegt, dazu Verbinder mit beiden Enden darin. Nur das ist gesperrt, und nur seine Änderung hebt eine Genehmigung auf. Was bloß in den Frame ragt, gehört nicht dazu.
+  - Geändert in 4.41.0: Nach Ablauf der Frist werden alle, die noch nicht entschieden haben und das Element sehen dürfen, einmal erinnert. Beim erneuten Vorlegen beginnt das neu; eine laufende Frist ist dort vorbelegt und bleibt, wenn niemand sie ändert.
+  - Geändert in 4.41.0: Ein genehmigter Frame lässt sich als PDF speichern, solange sein Inhalt der genehmigte ist. Das PDF enthält nur, was zur Prüfung gehört: Hineinragendes fehlt, ebenso die Zahlen eines Diagramms, dessen Tabelle außerhalb liegt. Hintergrundfarbe sowie Namen und Anzeige der Kartenfelder kommen vom heutigen Board. Es gelten die Regeln für Exporte.
 
 ### REQ-COLLAB-019 Gleichzeitige Änderungen am selben Element
 - **Seit:** 4.6.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -354,9 +355,9 @@
 - **Beschreibung:** Kommentare nach Art oder Dringlichkeit ordnen.
 - **Akzeptanzkriterien:**
   - Nur der Besitzer legt Labels an, ändert, ordnet und löscht sie: höchstens 12, Name bis 30 Zeichen, eigene Farbe. Ohne Labels ist die Funktion aus.
-  - Wer Kommentare erledigen darf, setzt höchstens eines je Kommentar. Der Kommentar trägt dann dessen Farbe, der Name steht im geöffneten Kommentar und im Panel. Das Panel „Kommentare“ filtert danach.
+  - Wer Kommentare erledigen darf, setzt höchstens eines je Kommentar, auch beim Anlegen. Der Kommentar trägt dann dessen Farbe, der Name steht im geöffneten Kommentar und im Panel. Das Panel „Kommentare“ filtert danach.
   - Wird ein Label gelöscht, verschwindet es von allen Kommentaren.
-  - Labels gehören zu Kopien und zur JSON-Datei. Das Wiederherstellen einer Version ändert die Liste nicht. Beim Import übernimmt sie nur der Besitzer. Einbettungen und die API zeigen sie nicht.
+  - Labels gehören zu Kopien und zur JSON-Datei, nicht zu Kopien über einen Vorlagenlink. Das Wiederherstellen einer Version ändert die Liste nicht. Beim Import übernimmt sie nur der Besitzer. Einbettungen und die API zeigen sie nicht.
 
 ### REQ-COLLAB-032 Lange und wichtige Threads
 - **Seit:** 4.41.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -372,6 +373,6 @@
 - **Seit:** 4.41.0 · **Priorität:** Kann · **Status:** umgesetzt
 - **Beschreibung:** @Name in einer Notiz, einem Text oder einer Form sagt der Person Bescheid.
 - **Akzeptanzkriterien:**
-  - Gemeldet wird, wenn das Element 15 Sekunden ruht, spätestens nach zwei Minuten, und nur, wer in dieser Zeit neu dazukam. Dieselbe Person wird am selben Element höchstens einmal am Tag benachrichtigt, je schreibender Person gehen höchstens 60 Meldungen pro Stunde hinaus.
+  - Gemeldet wird, wenn das Element 15 Sekunden ruht, spätestens nach zwei Minuten, und nur, wer in dieser Zeit neu dazukam. Dieselbe Person wird am selben Element höchstens einmal am Tag benachrichtigt, je schreibender Person gehen höchstens 60 Meldungen pro Stunde hinaus. Gleichzeitig warten höchstens 50 Elemente je Person und 300 je Board; was darüber hinausgeht, meldet nichts.
   - Nur Konten mit Zugriff auf das Board, die das Element zu diesem Zeitpunkt sehen dürfen, erfahren davon. Private und anonyme Beiträge sowie Änderungen im Inkognito-Modus melden nichts.
   - Passt der Name auf mehrere Personen, geht keine Meldung hinaus. Eingefügte und kopierte Elemente melden nichts.

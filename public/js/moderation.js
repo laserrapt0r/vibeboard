@@ -133,6 +133,7 @@ const REASONS = {
   privateMode: T('Den privaten Modus beendet, wer ihn gestartet hat, der Besitzer oder die Moderation.'),
   layerLock: T('Diese Ebene ist gesperrt. Entsperren lässt sie sich im Panel „Ebenen“.'),
   dropField: T('Auf diesem Board gibt es gesperrte, verborgene oder private Bereiche oder eine laufende Moderation. Kartenfelder löscht dann nur der Besitzer oder die Moderation.'),
+  dropFieldReview: T('Auf dem Board läuft eine Prüfung mit Sperre. Bis zur Entscheidung lässt sich dieses Feld nicht löschen.'),
   reviewLock: T('Dieser Inhalt wird gerade geprüft und ist bis zur Entscheidung gesperrt. Kommentieren geht weiter.'),
   ownerOnly: T('Das kann nur der Besitzer des Boards.'),
   tooMany: T('Das waren zu viele Änderungen auf einmal. Ein Teil wurde nicht übernommen.'),

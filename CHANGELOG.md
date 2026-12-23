@@ -14,7 +14,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - **Kommentare anheften und als ungelesen merken**, beides nur für einen selbst.
 - **@Name in Notizen, Texten und Formen** benachrichtigt die Person, sobald der Text zur Ruhe kommt.
 - **Folgen über Boards hinweg:** Wechselt die Person, der man folgt, das Board, geht es dort weiter, wenn man das andere Board schon kennt und öffnen darf. Einzelne Personen lassen sich zu sich holen.
-- **Prüfungen:** „Mit Änderungen annehmen“ mit Notiz, auf Wunsch Sperre des Inhalts bis zur Entscheidung, einmalige Erinnerung nach Ablauf der Frist und die genehmigte Fassung eines Frames als PDF.
+- **Prüfungen:** „Mit Änderungen annehmen“ mit Notiz, auf Wunsch Sperre des Inhalts bis zur Entscheidung, wenn mindestens eine andere Person prüft, einmalige Erinnerung nach Ablauf der Frist und die genehmigte Fassung eines Frames als PDF. Gesperrt und im PDF ist, was zur Prüfung gehört: Elemente mit dem Mittelpunkt im Frame und Verbinder mit beiden Enden darin. Was nur hineinragt, gehört nicht dazu.
 - **Profilbild und Kurzbeschreibung.** Zu sehen für Konten, die ein Board teilen und dort mindestens kommentieren dürfen. Die Administration kann beides entfernen.
 
 ### Geändert

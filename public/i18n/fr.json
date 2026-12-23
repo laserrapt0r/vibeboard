@@ -5694,7 +5694,7 @@
 "„{0}“ mit Änderungen annehmen": "Accepter « {0} » avec modifications",
 "Nach Ablauf erinnern wir einmal alle, die noch nicht entschieden haben.": "Une fois le délai dépassé, les personnes qui n’ont pas encore décidé reçoivent un rappel unique.",
 "Inhalt bis zur Entscheidung sperren": "Verrouiller le contenu jusqu’à la décision",
-"Solange geprüft wird, kann niemand den Inhalt ändern, auch du nicht. Kommentieren geht weiter. Aufheben können die Sperre du und der Besitzer.": "Tant que la vérification est en cours, personne ne peut modifier le contenu, pas même vous. Les commentaires restent possibles. Vous et le propriétaire pouvez lever le verrouillage.",
+"Solange geprüft wird, kann niemand den Inhalt ändern, auch du nicht. Kommentieren geht weiter. Aufheben können die Sperre du, der Besitzer und Moderierende.": "Tant que la vérification est en cours, personne ne peut modifier le contenu, pas même vous. Les commentaires restent possibles. Vous, le propriétaire et les personnes qui animent pouvez lever le verrouillage.",
 "gesperrt": "verrouillé",
 "Genehmigte Fassung als PDF": "Version approuvée en PDF",
 "Sperre aufgehoben": "Verrouillage levé",
@@ -5721,7 +5721,7 @@
 "Alle erwähnen ist während der Moderation den Moderierenden vorbehalten.": "Pendant l’animation, seuls les animateurs peuvent mentionner tout le monde.",
 "Alle erwähnen kann nur, wer das Board bearbeiten darf.": "Seules les personnes pouvant modifier le tableau peuvent mentionner tout le monde.",
 "„@Alle“ geht nur einige Male pro Stunde. Der Kommentar ist gespeichert, aber nicht alle wurden benachrichtigt.": "Mentionner tout le monde n’est possible que quelques fois par heure. Le commentaire est enregistré, mais tout le monde n’a pas été prévenu.",
-"Als Profilbild gehen nur PNG und JPEG.": "Seuls les formats PNG et JPEG sont acceptés comme photo de profil.",
+"Als Profilbild gehen nur unbewegte Bilder in PNG und JPEG.": "Seules les images fixes aux formats PNG et JPEG sont acceptées comme photo de profil.",
 "Beitrag nicht gefunden.": "Message introuvable.",
 "Bitte beschreibe die gewünschten Änderungen.": "Veuillez décrire les modifications souhaitées.",
 "Das Profilbild darf höchstens {0} KB groß sein.": "La photo de profil ne doit pas dépasser {0} Ko.",
@@ -5739,5 +5739,8 @@
 "{0} hat dich auf einem Board erwähnt": "{0} vous a mentionné sur un tableau",
 "Geprüftes gesperrt": "Contenu en vérification verrouillé",
 "Sperre einer Prüfung aufgehoben": "Verrouillage d’une vérification levé",
-"Profilbild entfernt": "Photo de profil supprimée"
+"Profilbild entfernt": "Photo de profil supprimée",
+"Auf dem Board läuft eine Prüfung mit Sperre. Bis zur Entscheidung lässt sich dieses Feld nicht löschen.": "Une vérification avec verrouillage est en cours sur ce tableau. Ce champ ne peut pas être supprimé avant la décision.",
+"Sperren lässt sich der Inhalt nur, wenn mindestens eine andere Person prüft.": "Le contenu ne peut être verrouillé que si au moins une autre personne le vérifie.",
+"Die Vorschau dieser Datei lässt sich gerade nicht ändern.": "L’aperçu de ce fichier ne peut pas être modifié pour le moment."
 }

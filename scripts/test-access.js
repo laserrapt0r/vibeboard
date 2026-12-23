@@ -3418,7 +3418,7 @@ async function templateLinks(people) {
     { id: 'karte', type: 'card', x: 0, y: 500, w: 300, h: 140, title: 'Karte', assignee: SECRET.concealed }]);
   const { client } = await pollClient(owner, url), send = (ops) => owner.json('POST', `${url}/ops`, { clientId: client, ops });
   await send([{ op: 'upsert', el: { id: 'zu', type: 'frame', x: 3000, y: 0, w: 800, h: 500, title: SECRET.concealed, concealed: true } }, { op: 'upsert', el: { id: 'drin', type: 'sticky', x: 3050, y: 50, w: 100, h: 100, text: SECRET.concealed } },
-    { op: 'comment', action: 'add', id: 'kommentar', x: 10, y: 10, text: SECRET.concealed }, { op: 'privateMode', action: 'start', active: true }, { op: 'moderation', active: true, addFacilitator: '0' }]);
+    { op: 'comment', action: 'add', id: 'kommentar', x: 10, y: 10, text: SECRET.concealed }, { op: 'privateMode', action: 'start', active: true }, { op: 'moderation', active: true, addFacilitator: '0' }, { op: 'commentLabels', action: 'add', item: { id: 'k_intern', name: SECRET.concealed, color: '#ff0000' } }]);
   await send([{ op: 'upsert', el: { id: 'privat', type: 'sticky', x: 0, y: 900, w: 100, h: 100, text: SECRET.priv } }]);
   const base = `${url}/template-links`;
   const make = async (body = {}, p = owner, u = base) => (await p.json('POST', u, body)).path.split('#')[1];
@@ -3438,6 +3438,7 @@ async function templateLinks(people) {
   check(made.status === 201 && (await mine(stranger)) === before + 1, `Vorlagenlink: Kopie → ${made.status} ${made.text.slice(0, 120)}`);
   const opened = await stranger.call('GET', `/api/boards/${copyId}/events?client=vorlage${Date.now()}&transport=poll`), els = Object.values(JSON.parse(opened.text).messages[0].board.elements);
   check(els.some((e) => e.id === 'offen') && !leaks(opened.text).length && els.length === 3 && !els.some((e) => e.type === 'comment' || e.priv || e.concealed || e.author || e.task || e.stage), `Vorlagenlink: Kopie enthält zu viel → ${els.map((e) => e.id).join()}`);
+  check(JSON.stringify((await pollClient(owner, url)).hello).includes('k_intern') && !opened.text.includes('k_intern'), 'Vorlagenlink: Labels für Kommentare gehen mit');
   check((await stranger.call('GET', url)).status === 403, 'Vorlagenlink: Zugriff auf das Original entstanden');
   check(await auditEntry(admin, 'template_link_used', (e) => e.details?.board === source && !JSON.stringify(e).includes(token)), 'Vorlagenlink: Sicherheitsprotokoll');
   // Eine Kopie ist noch frei, zwei Personen kommen gleichzeitig
@@ -3558,6 +3559,17 @@ async function collaboration(people) {
     const s = await put(owner, bytes);
     check(s === status, `Profilbild: ${what} → ${s}`);
   }
+  // Aufnahmedaten speichert der Server auch dann nicht, wenn sie jemand am Browser vorbei mitschickt
+  const withChunk = (type, text) => {
+    const png = pngBytes(), extra = Buffer.alloc(12 + text.length);
+    extra.writeUInt32BE(text.length, 0);
+    extra.write(type + text, 4, 'latin1');
+    return Buffer.concat([png.subarray(0, 33), extra, png.subarray(33)]);
+  };
+  check((await put(owner, withChunk('acTL', '12345678'))) === 400, 'Profilbild: animiertes PNG angenommen');
+  check((await put(owner, withChunk('eXIf', 'GPS-GEHEIM'))) === 200, 'Profilbild: mit Aufnahmedaten abgelehnt statt bereinigt');
+  const kept = (await db.one('SELECT data FROM user_avatars WHERE user_id = $1', [people.ids.owner])).data;
+  check(kept.length > 0 && !kept.includes('GEHEIM') && !kept.includes('eXIf'), 'Profilbild: Aufnahmedaten gespeichert');
   check((await put(anon, pngBytes())) === 401 && [401, 403].includes(await put(guest, pngBytes())), 'Profilbild: ohne Konto angenommen');
   check((await put(owner, pngBytes())) === 200 && (await put(stranger, pngBytes('fremd'))) === 200, 'Profilbild: Hochladen geht nicht');
   await owner.json('PATCH', '/api/auth/me', { bio: '  Leitet\ndas \u202eProjekt ' + 'x'.repeat(300) });
@@ -3605,6 +3617,16 @@ async function collaboration(people) {
 
   /* Prüfung mit Sperre */
   const people3 = [people.ids.commenter];
+  const lockIt = (reviewers) => editor.call('POST', `${url}/reviews`, { elementId: 'f1', reviewers, locked: true });
+  check((await lockIt([people.ids.editor])).status === 400, 'Prüfung: Sperre nur mit sich selbst als prüfender Person');
+  const M = await join(owner);
+  for (const set of [{ reserveTools: true, editLock: false }, { reserveTools: false, editLock: true }]) {
+    await M.send({ op: 'moderation', active: true, ...set });
+    check((await lockIt(people3)).status === 403, `Prüfung: Sperre an der Moderation vorbei ${JSON.stringify(set)}`);
+  }
+  await M.send({ op: 'moderation', active: false }, { op: 'patch', id: 'f1', set: { modLock: true }, unset: [] });
+  check((await lockIt(people3)).status === 409, 'Prüfung: Sperre auf einem gesperrten Element');
+  await M.send({ op: 'patch', id: 'f1', set: {}, unset: ['modLock'] });
   await editor.json('POST', `${url}/reviews`, { elementId: 'f1', reviewers: people3, locked: true, due: '2020-01-01' });
   const review = async (p = editor) => (await p.json('GET', `${url}/reviews`)).reviews.find((r) => r.elementId === 'f1');
   const r1 = await review();
@@ -3612,6 +3634,14 @@ async function collaboration(people) {
   const O2 = await join(owner), E2 = await join(editor);
   for (const w of [O2, E2]) check((await w.send({ op: 'patch', id: 'n1', set: { text: 'geändert' }, unset: [] })).blocked === 'reviewLock', 'Prüfung: Geprüftes lässt sich ändern');
   for (const p of [viewer, commenter]) check((await p.call('PATCH', `${url}/reviews/${r1.id}`, { locked: false })).status === 403, `Prüfung: ${p.name} hebt die Sperre auf`);
+  check(await auditEntry(admin, 'review_locked', (e) => e.details?.board === id && e.details?.element === 'f1'), 'Prüfung: Sperre beim Anlegen fehlt im Protokoll');
+  // Moderierende heben auf, setzen aber nicht; ohne Moderation gehört die Sperre wieder denen, die angefordert haben
+  const setLock = async (p, on) => (await p.call('PATCH', `${url}/reviews/${r1.id}`, { locked: on })).status;
+  await O2.send({ op: 'moderation', active: true, addFacilitator: String(people.ids.commenter) });
+  check((await setLock(commenter, false)) === 200 && !(await review()).holds, 'Prüfung: Moderierende heben die Sperre nicht auf');
+  check((await setLock(commenter, true)) === 403 && (await setLock(editor, true)) === 403, 'Prüfung: Sperre während der Moderation gesetzt');
+  await O2.send({ op: 'moderation', active: false });
+  check((await setLock(editor, true)) === 200 && (await review()).holds, 'Prüfung: erneutes Sperren geht nicht');
   // Mahnung: einmal, nur an Ausstehende
   const due = async (p) => (await p.json('GET', '/api/notifications')).items.filter((n) => n.boardId === id && n.kind === 'review_due').length;
   const reviews = require('../lib/reviews');
@@ -3628,6 +3658,15 @@ async function collaboration(people) {
   check((await editor.call('POST', `${url}/reviews/${r1.id}/restart`, { due: '2999-01-01' })).status === 200 && (await review()).holds && (await review()).due === '2999-01-01', 'Prüfung: neue Runde sperrt nicht wieder');
   check((await editor.call('PATCH', `${url}/reviews/${r1.id}`, { locked: false })).status === 200 && !(await review()).holds, 'Prüfung: Aufheben geht nicht');
   void E;
+  // Mit dem Konto der letzten prüfenden Person endet die Sperre, auch auf einem gerade offenen Board
+  const last = await admin.json('POST', '/api/admin/users', { name: 'prueft', email: 'prueft@example.org', password: PASSWORD, role: 'user' });
+  await owner.json('POST', `${url}/members`, { email: 'prueft@example.org', role: 'commenter', notify: false });
+  await O2.send({ op: 'upsert', el: { id: 'f9', type: 'frame', x: 9000, y: 0, w: 400, h: 300, title: 'Neun', z: 1 } });
+  await owner.json('POST', `${url}/reviews`, { elementId: 'f9', reviewers: [last.id], locked: true });
+  const rename = () => O2.send({ op: 'patch', id: 'f9', set: { title: 'anders' }, unset: [] });
+  check((await rename()).blocked === 'reviewLock', 'Prüfung: Gegenprobe zur Kontolöschung');
+  await admin.json('DELETE', `/api/admin/users/${last.id}`);
+  check(!(await rename()).blocked, 'Prüfung: Sperre überlebt das Konto der prüfenden Person');
   await owner.json('DELETE', url);
   await owner.json('DELETE', target.url);
 }

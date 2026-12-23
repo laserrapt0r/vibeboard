@@ -5694,7 +5694,7 @@
 "„{0}“ mit Änderungen annehmen": "Accept “{0}” with changes",
 "Nach Ablauf erinnern wir einmal alle, die noch nicht entschieden haben.": "After the deadline, everyone who has not decided yet is reminded once.",
 "Inhalt bis zur Entscheidung sperren": "Lock content until a decision is made",
-"Solange geprüft wird, kann niemand den Inhalt ändern, auch du nicht. Kommentieren geht weiter. Aufheben können die Sperre du und der Besitzer.": "While the review is running nobody can change the content, not even you. Commenting is still possible. You and the owner can lift the lock.",
+"Solange geprüft wird, kann niemand den Inhalt ändern, auch du nicht. Kommentieren geht weiter. Aufheben können die Sperre du, der Besitzer und Moderierende.": "While the review is running nobody can change the content, not even you. Commenting is still possible. You, the owner and facilitators can lift the lock.",
 "gesperrt": "locked",
 "Genehmigte Fassung als PDF": "Approved version as PDF",
 "Sperre aufgehoben": "Lock lifted",
@@ -5721,7 +5721,7 @@
 "Alle erwähnen ist während der Moderation den Moderierenden vorbehalten.": "While moderation is active, only moderators can mention everyone.",
 "Alle erwähnen kann nur, wer das Board bearbeiten darf.": "Only people who may edit the board can mention everyone.",
 "„@Alle“ geht nur einige Male pro Stunde. Der Kommentar ist gespeichert, aber nicht alle wurden benachrichtigt.": "Mentioning everyone works only a few times per hour. The comment is saved, but not everyone was notified.",
-"Als Profilbild gehen nur PNG und JPEG.": "Only PNG and JPEG work as a profile picture.",
+"Als Profilbild gehen nur unbewegte Bilder in PNG und JPEG.": "Only still images in PNG and JPEG work as a profile picture.",
 "Beitrag nicht gefunden.": "Message not found.",
 "Bitte beschreibe die gewünschten Änderungen.": "Please describe the changes you would like.",
 "Das Profilbild darf höchstens {0} KB groß sein.": "The profile picture may be at most {0} KB.",
@@ -5739,5 +5739,8 @@
 "{0} hat dich auf einem Board erwähnt": "{0} mentioned you on a board",
 "Geprüftes gesperrt": "Reviewed content locked",
 "Sperre einer Prüfung aufgehoben": "Review lock lifted",
-"Profilbild entfernt": "Profile picture removed"
+"Profilbild entfernt": "Profile picture removed",
+"Auf dem Board läuft eine Prüfung mit Sperre. Bis zur Entscheidung lässt sich dieses Feld nicht löschen.": "A review with a lock is running on this board. This field cannot be deleted until a decision is made.",
+"Sperren lässt sich der Inhalt nur, wenn mindestens eine andere Person prüft.": "The content can only be locked if at least one other person reviews it.",
+"Die Vorschau dieser Datei lässt sich gerade nicht ändern.": "The preview of this file cannot be changed right now."
 }

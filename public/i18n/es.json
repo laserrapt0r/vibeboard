@@ -5694,7 +5694,7 @@
 "„{0}“ mit Änderungen annehmen": "Aceptar «{0}» con cambios",
 "Nach Ablauf erinnern wir einmal alle, die noch nicht entschieden haben.": "Al vencer el plazo se avisa una vez a quienes aún no han decidido.",
 "Inhalt bis zur Entscheidung sperren": "Bloquear el contenido hasta la decisión",
-"Solange geprüft wird, kann niemand den Inhalt ändern, auch du nicht. Kommentieren geht weiter. Aufheben können die Sperre du und der Besitzer.": "Mientras dure la revisión nadie puede cambiar el contenido, tampoco tú. Se puede seguir comentando. Tú y el propietario podéis levantar el bloqueo.",
+"Solange geprüft wird, kann niemand den Inhalt ändern, auch du nicht. Kommentieren geht weiter. Aufheben können die Sperre du, der Besitzer und Moderierende.": "Mientras dure la revisión nadie puede cambiar el contenido, tampoco tú. Se puede seguir comentando. Tú, el propietario y quienes moderan podéis levantar el bloqueo.",
 "gesperrt": "bloqueado",
 "Genehmigte Fassung als PDF": "Versión aprobada en PDF",
 "Sperre aufgehoben": "Bloqueo levantado",
@@ -5721,7 +5721,7 @@
 "Alle erwähnen ist während der Moderation den Moderierenden vorbehalten.": "Durante la moderación, solo quienes moderan pueden mencionar a todos.",
 "Alle erwähnen kann nur, wer das Board bearbeiten darf.": "Solo quien puede editar el tablero puede mencionar a todos.",
 "„@Alle“ geht nur einige Male pro Stunde. Der Kommentar ist gespeichert, aber nicht alle wurden benachrichtigt.": "Mencionar a todos solo es posible unas pocas veces por hora. El comentario se ha guardado, pero no se ha avisado a todos.",
-"Als Profilbild gehen nur PNG und JPEG.": "Como imagen de perfil solo se admiten PNG y JPEG.",
+"Als Profilbild gehen nur unbewegte Bilder in PNG und JPEG.": "Como imagen de perfil solo se admiten imágenes fijas en PNG y JPEG.",
 "Beitrag nicht gefunden.": "Mensaje no encontrado.",
 "Bitte beschreibe die gewünschten Änderungen.": "Describe los cambios que deseas.",
 "Das Profilbild darf höchstens {0} KB groß sein.": "La imagen de perfil puede ocupar como máximo {0} KB.",
@@ -5739,5 +5739,8 @@
 "{0} hat dich auf einem Board erwähnt": "{0} te ha mencionado en un tablero",
 "Geprüftes gesperrt": "Contenido en revisión bloqueado",
 "Sperre einer Prüfung aufgehoben": "Bloqueo de una revisión levantado",
-"Profilbild entfernt": "Imagen de perfil eliminada"
+"Profilbild entfernt": "Imagen de perfil eliminada",
+"Auf dem Board läuft eine Prüfung mit Sperre. Bis zur Entscheidung lässt sich dieses Feld nicht löschen.": "En este tablero hay una revisión con bloqueo en curso. Este campo no se puede eliminar hasta que haya una decisión.",
+"Sperren lässt sich der Inhalt nur, wenn mindestens eine andere Person prüft.": "El contenido solo se puede bloquear si lo revisa al menos otra persona.",
+"Die Vorschau dieser Datei lässt sich gerade nicht ändern.": "La vista previa de este archivo no se puede cambiar en este momento."
 }

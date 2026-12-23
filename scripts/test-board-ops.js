@@ -1702,6 +1702,109 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.ok(!send(b, ed, { op: 'patch', id: 'drin', set: { title: 'neu' } }).blocked && contentHash(b, b.elements.get('f1')) !== hash);
   }
 
+  /* ---- Prüfung mit Sperre: Umwege über Kartenfelder, private Beiträge, Vorschaubilder und das PDF ---- */
+  {
+    const fields = { cardFields: [field('cf_wert'), field('cf_leer')] };
+    const drop = (b, who, id) => send(b, who, { op: 'cardFields', action: 'remove', id }).blocked || null;
+    const make = (extra = []) => {
+      const b = board([frame('f1', 0), card('drin', { x: 20, y: 20, cf_wert: 'x' }), card('draussen', { x: 900, y: 20, cf_leer: 'y' }), ...extra], JSON.parse(JSON.stringify(fields)));
+      b.reviewLocks = new Set(['f1']);
+      return [b, person(b, 1, 'owner')];
+    };
+    const [b, own] = make();
+    assert.deepStrictEqual([drop(b, own, 'cf_wert'), b.elements.get('drin').cf_wert, drop(b, own, 'cf_leer')], ['dropFieldReview', 'x', null], 'nur Werte im Geprüften halten ein Feld');
+    b.reviewLocks = new Set();
+    assert.ok(!drop(b, own, 'cf_wert') && !('cf_wert' in b.elements.get('drin')));
+    // Fremdes Privates im Geprüften: dieselbe Antwort, ob es den Wert trägt oder nicht
+    const answers = [{ cf_leer: 'geheim' }, {}].map((o) => drop(...make([card('fremd', { x: 40, y: 40, priv: '2', ...o })]), 'cf_leer'));
+    assert.deepStrictEqual(answers, ['dropFieldReview', 'dropFieldReview']);
+
+    // Ein Frame nimmt fremdes Privates mit, aber nichts aus dem Geprüften heraus und nichts hinein
+    const p = (id, x) => ({ id, type: 'sticky', x, y: 50, w: 20, h: 20, text: id, z: 1, priv: '2' });
+    const c = board([frame('f1', 0), frame('f2', 300), p('beide', 310), p('hinein', 250), p('mit', 10)]);
+    const owner = person(c, 1, 'owner');
+    c.reviewLocks = new Set(['f2']);
+    const xs = () => ['beide', 'hinein', 'mit'].map((id) => c.elements.get(id).x);
+    assert.ok(!send(c, owner, { op: 'patch', id: 'f1', set: { x: -5 } }).blocked);
+    assert.deepStrictEqual(xs(), [310, 245, 5], 'Gesperrtes bleibt liegen');
+    send(c, owner, { op: 'patch', id: 'f1', set: { x: 95 } });
+    assert.deepStrictEqual(xs(), [310, 245, 105], 'nichts wandert in das Geprüfte');
+
+    // Vorschaubild einer Datei
+    const files = require('../lib/files'), uploads = require('../lib/uploads');
+    const d = board([{ id: 'pdf', type: 'file', fileId: 'abcdefghijkl', name: 'a.pdf', x: 0, y: 0, w: 200, h: 200, z: 1 }]);
+    const real = db.one, check = uploads.checkDataUrl;
+    let saved = 0;
+    uploads.checkDataUrl = async () => null;
+    db.one = async (sql) => (/UPDATE board_files SET preview/.test(sql) ? { id: ++saved } : null);
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const put = () => files.setPreview(d.id, 'abcdefghijkl', png, null, '2').then(() => 'ok', (e) => e.status || e);
+    d.reviewLocks = new Set(['pdf']);
+    assert.deepStrictEqual([await put(), saved], [409, 0]);
+    d.reviewLocks = new Set();
+    assert.deepStrictEqual([await put(), saved], ['ok', 1]);
+    db.one = real;
+    uploads.checkDataUrl = check;
+
+    // Das PDF der genehmigten Fassung besteht aus dem, was der Fingerabdruck erfasst
+    const area = require('../public/js/review-area.js');
+    const chart = (id, sourceId) => ({ id, type: 'chart', x: 50, y: 50, w: 50, h: 50, sourceId });
+    const els = [frame('f1', 0), card('drin', { x: 20, y: 20 }), card('ragt', { x: 390, y: 20 }), { id: 't1', type: 'table', x: 100, y: 100, w: 50, h: 50 }, { id: 't2', type: 'table', x: 900, y: 0, w: 50, h: 50 }, chart('c1', 't1'), chart('c2', 't2'),
+      { id: 'v', type: 'connector', from: { id: 'drin' }, to: { id: 'ragt' } }];
+    const got = area.content(els[0], els, (id) => els.find((e) => e.id === id));
+    assert.deepStrictEqual(got.map((e) => e.id), ['f1', 'drin', 't1', 'c1', 'c2']);
+    assert.deepStrictEqual(got.filter((e) => e.type === 'chart').map((e) => e.sourceId), ['t1', ''], 'Zahlen von außerhalb hat niemand geprüft');
+  }
+
+  /* ---- Profilbild: Begleitdaten fallen weg, Bewegtes und Kaputtes kommt nicht durch ---- */
+  {
+    const { still } = require('../lib/image-meta');
+    const chunk = (type, data = '') => {
+      const out = Buffer.alloc(12 + Buffer.byteLength(data));
+      out.writeUInt32BE(Buffer.byteLength(data), 0);
+      out.write(type + data, 4, 'latin1');
+      return out;
+    };
+    const head = Buffer.from('89504e470d0a1a0a', 'hex'), core = [chunk('IHDR', 'x'.repeat(13)), chunk('IDAT', 'bild'), chunk('IEND')];
+    const clean = Buffer.concat([head, ...core]);
+    assert.ok(still('png', clean).equals(clean));
+    assert.ok(still('png', Buffer.concat([head, core[0], chunk('eXIf', 'GPS'), chunk('tEXt', 'Ort'), core[1], chunk('tIME', '1234567'), core[2], Buffer.from('dahinter')])).equals(clean));
+    for (const bad of [Buffer.concat([head, core[0], chunk('acTL', '12345678'), core[1], core[2]]), clean.subarray(0, -12), clean.subarray(0, -5), Buffer.concat([head, core[0], core[2]]), head]) assert.strictEqual(still('png', bad), null);
+    const seg = (m, data) => Buffer.concat([Buffer.from([0xff, m, 0, data.length + 2]), Buffer.from(data, 'latin1')]);
+    const soi = Buffer.from([0xff, 0xd8]), scan = Buffer.concat([seg(0xda, 'kopf'), Buffer.from([1, 0xff, 0, 2, 0xff, 0xd3, 3])]), eoi = Buffer.from([0xff, 0xd9]);
+    const keep = [seg(0xe2, 'ICC_PROFILE\0p'), seg(0xdb, 'q'), scan, seg(0xc4, 'h'), scan, eoi];
+    const jpg = Buffer.concat([soi, ...keep]);
+    assert.ok(still('jpeg', jpg).equals(jpg));
+    assert.ok(still('jpeg', Buffer.concat([soi, seg(0xe0, 'JFIF\0'), seg(0xe1, 'Exif\0\0GPS'), seg(0xe2, 'MPF\0'), seg(0xfe, 'Notiz'), ...keep, Buffer.from('zweites Bild')])).equals(jpg));
+    for (const bad of [jpg.subarray(0, -2), Buffer.concat([soi, eoi]), Buffer.concat([soi, Buffer.from('xx')]), Buffer.concat([soi, Buffer.from([0xff, 0xe1, 0xff, 0xff])]), Buffer.concat([soi, Buffer.from([0xff, 0xe1, 0, 0])])]) assert.strictEqual(still('jpeg', bad), null);
+  }
+
+  /* ---- Folgen: Die Antwortzeit verrät nicht, ob gesucht wurde ---- */
+  {
+    const follow = require('../lib/follow-next');
+    const b = board([]);
+    person(b, 2, 'editor');
+    const time = async (fn) => {
+      const start = Date.now();
+      await fn();
+      return Date.now() - start;
+    };
+    const none = await time(() => follow.next(b.id, { id: '2', role: 'user' }, 'x'));
+    const gone = person(b, 3, 'editor');
+    boards.leave(b.id, 'c3', gone.res);
+    person(board([]), 3, 'editor');
+    const real = boards.access;
+    let asked = 0;
+    boards.access = async () => {
+      asked++;
+      await new Promise((r) => setTimeout(r, 20));
+      return { board: null, role: null };
+    };
+    const searched = await time(() => follow.next(b.id, { id: '2', role: 'user' }, '3'));
+    boards.access = real;
+    assert.ok(asked && none >= follow.STEP_MS - 5 && searched >= follow.STEP_MS - 5 && searched < 2 * follow.STEP_MS - 5, `${none} ms ohne, ${searched} ms mit Suche auf ${asked} Boards`);
+  }
+
   /* ---- Kommentare: Labels, Reaktionen, Entscheidungen ---- */
   {
     const comments = require('../lib/comments');
@@ -1721,6 +1824,13 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(await act(com, { action: 'label', labelId: 'k_offen' }), 'ok');
     assert.strictEqual(b.elements.get('k1').labelId, 'k_offen');
     assert.deepStrictEqual([await act(com, { action: 'label', labelId: 'k_nix' }), await act(con, { action: 'label', labelId: null }), await act(view, { action: 'label', labelId: null })], [409, 403, 403]);
+    // Auch beim Anlegen setzt ein Label nur, wer Kommentare erledigen darf
+    for (const [who, want] of [[com, 'k_offen'], [con, undefined]]) {
+      const part = 'AAAAAAAAAAAA';
+      const id = `g${part}${require('crypto').createHash('sha256').update(`${boards.idKey(b.id, who.uid)}:${part}`).digest('hex').slice(0, 16)}`;
+      assert.strictEqual(await act(who, { id, action: 'add', x: 0, y: 0, text: 'neu', labelId: 'k_offen' }), 'ok');
+      assert.strictEqual(b.elements.get(id).labelId, want);
+    }
     // Ein Upsert ändert weder Label noch Thread
     send(b, ed, { op: 'patch', id: 'k1', set: { labelId: 'k_nix', thread: [], x: 5 } });
     assert.ok(b.elements.get('k1').labelId === 'k_offen' && b.elements.get('k1').thread.length === 2 && b.elements.get('k1').x === 5);
@@ -1808,6 +1918,20 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     send(b, guest, { op: 'patch', id: 'n3', set: { text: '@Cem @Dana' } });
     assert.ok(!at('n3'), 'Gäste melden nichts');
     tm.forget(b.id, 'n1');
+    // Eine Person und ein Board belegen nicht alle Plätze
+    const many = (k) => board(Array.from({ length: k }, (_, i) => note('m' + i, '')));
+    const fill = (x, who, from, k) => {
+      for (let i = from; i < from + k; i++) tm.note(x.id, note('m' + i, ''), note('m' + i, '@Cem'), who);
+      return [...tm.pending.values()].filter((e) => e.boardId === x.id).length;
+    };
+    const x = many(0), y = many(0);
+    assert.strictEqual(fill(x, '50', 0, tm.MAX_PERSON + 10), tm.MAX_PERSON);
+    assert.strictEqual(fill(y, '50', 0, 1), 0, 'die Grenze der Person gilt über alle Boards');
+    assert.strictEqual(fill(y, '51', 0, 1), 1, 'andere haben weiter Platz');
+    for (let i = 0; i < 10; i++) fill(x, String(60 + i), 1000 * (i + 1), tm.MAX_PERSON);
+    assert.strictEqual(fill(x, '80', 0, 0), tm.MAX_BOARD);
+    assert.strictEqual(fill(y, '80', 5, 1), 2, 'andere Boards auch');
+    for (const e of [...tm.pending.values()]) tm.forget(e.boardId, e.id);
   }
 
   /* ---- Einzelne holen und Weggang merken ---- */

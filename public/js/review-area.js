@@ -24,6 +24,15 @@
     return holds(el.from) && holds(el.to);
   }
 
+  // Was von diesen Elementen zur geprüften Fassung gehört: der Frame und seine Teile. Ein Diagramm, dessen Tabelle nicht dazugehört, verliert sie:
+  // Ihre Zahlen hat niemand geprüft, und sie können sich seither geändert haben.
+  function content(frame, els, get) {
+    return els.filter((e) => e.id === frame.id || part(frame, e, get)).map((e) => {
+      const table = e.type === 'chart' && e.sourceId ? get(e.sourceId) : null;
+      return table && !part(frame, table, get) ? { ...e, sourceId: '' } : e;
+    });
+  }
+
   // Hält eine der gesperrten Prüfungen (Kennungen ihrer Elemente) dieses Element fest?
   function held(ids, el, get) {
     if (!el || el.type === 'comment') return false;
@@ -35,7 +44,7 @@
     return false;
   }
 
-  const api = { inside, part, held };
+  const api = { inside, part, content, held };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReviewArea = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

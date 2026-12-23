@@ -369,6 +369,17 @@ export function setBackground(background) {
   scheduleSaveThumb();
 }
 
+// Gelöschte Labels verschwinden ebenso von allen Kommentaren
+function dropUnknownLabels() {
+  const known = new Set((app.session.commentLabels || []).map((l) => l.id));
+  for (const el of [...app.els.values()]) {
+    if (el.type !== 'comment' || !el.labelId || known.has(el.labelId)) continue;
+    const { labelId, ...rest } = el;
+    applyRemoteOp({ op: 'upsert', el: rest });
+  }
+}
+app.on('session', (what) => what === 'commentLabels' && dropUnknownLabels());
+
 // Gelöschte Felder nehmen ihre Werte mit. Der Server hat sie schon entfernt und schickt dafür nicht jede Karte noch einmal.
 function dropUnknownValues() {
   const known = new Set((app.session.cardFields || []).map((x) => x.id));

@@ -135,6 +135,13 @@ const open = async (p, id) => {
   await click(A, '.pinned-comment .icon-btn');
   ok(await until(async () => !(await has(A, '.pinned-comment'))), 'Gelöst');
 
+  // Mit dem Label verschwindet der Verweis auch in schon offenen Fenstern
+  await ev(A, async () => {
+    const { app } = await import('/js/core.js');
+    app.sync.op({ op: 'commentLabels', action: 'remove', id: app.session.commentLabels[0].id });
+  });
+  for (const p of [A, B]) ok(await until(async () => !(await el(p, c)).labelId), 'Gelöschtes Label ist vom Kommentar verschwunden');
+
   console.log('=== Profilbild');
   await click(A, '#btn-account');
   await clickText(A, '.popover .mi-label', 'Profil bearbeiten');
@@ -158,6 +165,7 @@ const open = async (p, id) => {
   await ev(A, () => {
     [...document.querySelectorAll('.modal .check-grid label')].find((x) => x.textContent.includes('Anna')).querySelector('input').click();
     [...document.querySelectorAll('.modal label.check')].find((x) => x.textContent.includes('bis zur Entscheidung sperren')).querySelector('input').click();
+    document.querySelector('.modal input[type=date]').value = '2999-01-01';
   });
   await clickText(A, '.modal button[type=submit]', 'Anfordern');
   const locked = (p, id) => ev(p, async (id) => {
@@ -180,6 +188,12 @@ const open = async (p, id) => {
   await clickText(B, '.modal button[type=submit]', 'Mit Änderungen annehmen');
   ok(await until(() => ev(B, () => /Mit Änderungen angenommen/.test(document.querySelector('.review-item .pill')?.textContent || ''))), 'Stand im Panel');
   ok(await until(async () => !(await locked(A, 'n1'))), 'Nach der Entscheidung ist der Inhalt wieder frei');
+  await A.bringToFront();
+  await ev(A, async () => (await import('/js/ui.js')).showSidePanel('reviews'));
+  await clickText(A, '.review-item button', 'Erneut vorlegen');
+  ok(await until(() => has(A, '.modal input[type=date]')) && (await ev(A, () => document.querySelector('.modal input[type=date]').value)) === '2999-01-01', 'Erneut vorlegen behält die laufende Frist');
+  await clickText(A, '.modal button', 'Abbrechen');
+  ok(await until(async () => !(await has(A, '.modal'))), 'Dialog geschlossen');
 
   console.log('=== Erwähnung im Element');
   await A.bringToFront();

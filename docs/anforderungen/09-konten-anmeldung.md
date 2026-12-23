@@ -183,7 +183,7 @@
 - **Seit:** 4.41.0 · **Priorität:** Kann · **Status:** umgesetzt
 - **Beschreibung:** Andere erkennen, mit wem sie arbeiten.
 - **Akzeptanzkriterien:**
-  - Beides ist freiwillig. Der Browser schneidet das Bild quadratisch zu und kodiert es auf 192 × 192 Pixel neu, Aufnahmedaten gehen nicht mit. Der Server nimmt nur PNG und JPEG bis 100 KB und 512 × 512 Pixel an und prüft Dateityp und Schadsoftware ([REQ-UPL-004](12-uploads-virenschutz.md)).
+  - Beides ist freiwillig. Der Browser schneidet das Bild quadratisch zu und kodiert es auf 192 × 192 Pixel neu, Aufnahmedaten gehen nicht mit. Der Server nimmt nur unbewegte PNG und JPEG bis 100 KB und 512 × 512 Pixel an, entfernt Aufnahmedaten und andere Begleitdaten auch selbst und prüft Dateityp und Schadsoftware ([REQ-UPL-004](12-uploads-virenschutz.md)).
   - Zu sehen bekommen es nur angemeldete Konten, die auf einem gemeinsamen Board mindestens kommentieren dürfen, und nur von Personen, die zu diesem Board gehören oder gerade dort sind. Gäste, bloße Betrachter, Einbettungen und der Inkognito-Modus zeigen Initialen.
   - Ohne Bild und wenn es nicht lädt, bleiben die Initialen zu sehen.
   - Beides lässt sich jederzeit entfernen und wird mit dem Konto gelöscht. Die Administration kann Unpassendes entfernen; das steht im Protokoll.

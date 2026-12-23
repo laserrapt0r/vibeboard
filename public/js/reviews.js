@@ -2,7 +2,7 @@
 import { T, LOCALE } from './i18n.js';
 import { h, api, toast, modal, confirmDialog, ICONS } from './util.js';
 import { app, getEl, fitTo, setSelection, scheduleRender, markDirty } from './core.js';
-import { currentSidePanel, renderSidePanel, toggleSidePanel, exportable, exportFramePdf } from './ui.js';
+import { currentSidePanel, renderSidePanel, toggleSidePanel, exportable, exportReviewedPdf } from './ui.js';
 import { avatar } from './avatars.js';
 
 const STATUS = {
@@ -83,7 +83,7 @@ export async function requestReview(el) {
   h('label', {}, T('Hinweis an die Prüfenden (optional)'), note),
   h('label', {}, T('Bis wann (optional)'), due, h('span', { class: 'field-hint' }, T('Nach Ablauf erinnern wir einmal alle, die noch nicht entschieden haben.'))),
   h('label', { class: 'check' }, locked, T('Inhalt bis zur Entscheidung sperren')),
-  h('p', { class: 'field-hint' }, T('Solange geprüft wird, kann niemand den Inhalt ändern, auch du nicht. Kommentieren geht weiter. Aufheben können die Sperre du und der Besitzer.')),
+  h('p', { class: 'field-hint' }, T('Solange geprüft wird, kann niemand den Inhalt ändern, auch du nicht. Kommentieren geht weiter. Aufheben können die Sperre du, der Besitzer und Moderierende.')),
   err,
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Anfordern'))));
   const m = modal(T`Prüfung anfordern: ${el.title || el.name || T('Frame')}`, form);
@@ -105,7 +105,8 @@ function decide(r, decision) {
 
 function restart(r) {
   const note = h('textarea', { rows: 3, maxlength: 2000 });
-  const due = h('input', { type: 'date' });
+  // Eine laufende Frist gilt weiter, solange sie niemand ändert; eine verstrichene entfällt
+  const due = h('input', { type: 'date', value: r.due && r.due >= new Date().toISOString().slice(0, 10) ? r.due : '' });
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     await send(() => api(`${base()}/${r.id}/restart`, { method: 'POST', body: { note: note.value, due: due.value } }), T('Erneut vorgelegt'));
@@ -165,7 +166,7 @@ function renderPanel(side, close) {
         mine && !app.guest && !app.archived ? h('button', { class: 'btn small', onclick: () => decide(r, 'rejected') }, T('Ablehnen')) : null,
         manage && !app.viewOnly && r.status !== 'open' ? h('button', { class: 'btn small', onclick: () => restart(r) }, T('Erneut vorlegen')) : null,
         r.status === 'approved' && el?.type === 'frame' && app.canCopy && exportable().slides.some((f) => f.id === el.id) ? h('button', { class: 'btn small', onclick: () => approvedPdf(r) }, T('Genehmigte Fassung als PDF')) : null,
-        manage && !app.viewOnly && (r.holds || r.status === 'open') ? h('button', { class: 'btn small', onclick: () => send(() => api(`${base()}/${r.id}`, { method: 'PATCH', body: { locked: !r.locked } }), r.locked ? T('Sperre aufgehoben') : T('Inhalt gesperrt')) }, r.locked ? T('Sperre aufheben') : T('Inhalt sperren')) : null,
+        !app.viewOnly && (manage ? r.holds || r.status === 'open' : app.isFacilitator && r.holds) ? h('button', { class: 'btn small', onclick: () => send(() => api(`${base()}/${r.id}`, { method: 'PATCH', body: { locked: !r.locked } }), r.locked ? T('Sperre aufgehoben') : T('Inhalt gesperrt')) }, r.locked ? T('Sperre aufheben') : T('Inhalt sperren')) : null,
         manage && !app.viewOnly ? h('button', { class: 'btn small danger', onclick: async () => {
           if (await confirmDialog(T('Prüfung entfernen'), T('Die Prüfung mit allen Entscheidungen wird gelöscht.'), T('Entfernen'), true)) send(() => api(`${base()}/${r.id}`, { method: 'DELETE' }));
         } }, T('Entfernen')) : null));
@@ -180,7 +181,7 @@ async function approvedPdf(r) {
     await app.sync.flush();
     await loadReviews();
     if (app.reviews?.get(r.elementId)?.status !== 'approved') return toast(T('Der Inhalt wurde nach der Genehmigung geändert. Die genehmigte Fassung lässt sich nicht mehr exportieren.'), 5000);
-    if (!(await exportFramePdf(r.elementId, r.title || T('Ohne Titel')))) toast(T('Nichts zu exportieren'));
+    if (!(await exportReviewedPdf(r.elementId, r.title || T('Ohne Titel')))) toast(T('Nichts zu exportieren'));
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
   }
