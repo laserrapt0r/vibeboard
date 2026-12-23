@@ -163,3 +163,12 @@ BSI IT-Grundschutz.
   - Karten zeigen immer den echten Host der Adresse. Adressen mit Zugangsdaten, Steuer- oder Richtungszeichen verwirft der Server.
   - Eingebettete Inhalte laufen in einem Rahmen mit `sandbox` ohne `allow-top-navigation` und mit `Referrer-Policy: no-referrer`. Der Browser prüft die Liste beim Anzeigen erneut; die eigene Adresse der Installation wird nie eingebettet.
   - Geprüft durch `npm run test:link` und `npm run test:access` in der CI.
+
+### REQ-SEC-018 Begrenzter Umfang der Verteilung
+- **Seit:** 4.33.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Eine kleine Anfrage darf weder den Server noch die Verbundenen mit einem Vielfachen an Daten belasten.
+- **Akzeptanzkriterien:**
+  - Zustände des Boards (etwa Timer, Abstimmung, Besprechung, Kartenfelder, Ebenen, Gruppenarbeit) gehen je Anfrage und Art höchstens einmal an jede Person, mit dem Endstand. Dasselbe gilt für die Antwort an den Absender, auch bei Ablehnung.
+  - Je Anfrage nimmt der Server höchstens 200 solcher Änderungen an. Weitere lehnt er ab und sagt das; der Absender erhält den gültigen Stand.
+  - Mehrere Stimmen, Daumen und Reaktionen einer Anfrage verteilt er gemeinsam.
+  - `npm run test:ops` misst den Umfang bei jedem Pull Request.

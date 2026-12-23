@@ -14,6 +14,9 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Geändert
 - Datenbank: Migration 28 nimmt die Werte der Kartenfelder in den durchsuchbaren Text auf.
 
+### Sicherheit
+- Zustände des Boards wie Timer, Abstimmung, Umfrage oder Besprechung verteilt der Server je Anfrage nur noch einmal, Reaktionen je Element ebenso. Vorher ließ sich mit wenigen Kilobyte sehr viel Datenverkehr und Speicherbedarf auslösen. Je Anfrage nimmt er höchstens 200 solcher Änderungen an.
+
 ## [4.32.0] – 2026-12-23
 
 ### Hinzugefügt
