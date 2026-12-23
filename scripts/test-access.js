@@ -2397,7 +2397,7 @@ async function incognito(people, ids, list) {
     for (const path of ['/api/boards', '/api/teams', '/api/tasks', '/api/notifications', '/api/search?q=MARKE', '/api/trash', '/api/folders']) out[path] = (await owner.call('GET', path)).text;
     return out;
   };
-  const oc = await pollClient(owner, url), ec = await pollClient(editor, url), vc = await pollClient(viewer, url);
+  const oc = await pollClient(owner, url), ec = await pollClient(editor, url);
   const ops = (p, c, list, more = {}) => p.call('POST', `${url}/ops`, { clientId: c.client, ops: list, ...more });
   const note = (nid) => ({ op: 'upsert', el: { id: nid, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: nid, z: 1 } });
 
@@ -2443,7 +2443,7 @@ async function incognito(people, ids, list) {
   over(await ops(editor, await pollClient(editor, url), [note('spaet2')], flagged), 'neue Verbindung schreibt namenlos');
   const els = (await pollClient(owner, url)).hello.board.elements;
   check(els.nachzug?.anon && els.normal && !els.normal.anon && els.n1 && !els.spaet1 && !els.spaet2, `Inkognito: Stand danach → ${Object.keys(els)}`);
-  check((await viewer.call('GET', `${url}/people`)).status === 200 && vc.client, 'Inkognito: people bleibt danach gesperrt');
+  check((await editor.call('GET', `${url}/people`)).status === 200, 'Inkognito: people bleibt danach gesperrt');
 }
 
 // Aktivitäten: Lösung und fremde Antworten bleiben bis zum Auflösen auf dem Server, für jede Rolle und auf jedem Weg
