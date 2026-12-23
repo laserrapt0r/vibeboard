@@ -56,6 +56,8 @@ jobs:
         run: npm run test:text
       - name: Formatierung einzelner Wörter prüfen
         run: npm run test:runs
+      - name: Board-Operationen prüfen
+        run: npm run test:ops
       - name: Robustheit bei Verbindungsfehlern prüfen
         run: npm run test:robust
       - name: Linkvorschau und Einbettung prüfen

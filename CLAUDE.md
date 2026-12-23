@@ -18,6 +18,7 @@ aktualisieren → testen.
 - Echtzeit: Server-Sent Events mit Long-Polling-Rückfall (`lib/boards.js`, `public/js/sync.js`).
 - Ändernde API-Aufrufe brauchen den Header `X-Vibeboard: 1`; im Frontend immer `api()` aus `public/js/util.js` verwenden.
 - Formeln in Tabellen: `public/js/table-formula.js` (eigener Parser, nur beim Anzeigen gerechnet; `npm run test:formula`).
+- Board-Operationen (Rechte, Umfang der Verteilung) im Speicher prüfen: `npm run test:ops`.
 - Abgleich gleichzeitiger Änderungen: `public/js/merge.js` (`npm run test:sync`).
 - Gemeinsames Tippen: `public/js/text-ops.js` (Umrechnen), `public/js/text-runs.js` (Formatierung einzelner Wörter), `lib/text-log.js` (Server), `public/js/text-sync.js` (Browser) (`npm run test:text`).
 - Browsertests: `scripts/browser/` (`npm run test:browser`, einzeln mit `-- name`), Lasttest: `npm run test:load`.

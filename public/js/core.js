@@ -3,7 +3,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName,
+  debounce, throttle, toast, confirmDialog, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName,
 } from './util.js';
 import { JumpBook } from './line-jumps.js';
 import { eraseStroke } from './ink.js';
@@ -335,6 +335,19 @@ function applyConfig() {
   app.emit('layers');
 }
 
+// Gelöschte Felder nehmen ihre Werte mit. Der Server hat sie schon entfernt und schickt dafür nicht jede Karte noch einmal.
+function dropUnknownValues() {
+  const known = new Set((app.session.cardFields || []).map((x) => x.id));
+  for (const el of app.els.values()) {
+    const old = el.type === 'card' ? Object.keys(el).filter((k) => k.startsWith('cf_') && !known.has(k)) : [];
+    if (!old.length) continue;
+    const next = { ...el };
+    for (const k of old) delete next[k];
+    applyRemoteOp({ op: 'upsert', el: next });
+  }
+}
+app.on('session', (what) => what === 'cardFields' && dropUnknownValues());
+
 app.on('session', (what) => (what === 'all' ? applyConfig() : (what === 'layers' || what === 'cardFields') && applyConfig()));
 
 /** Felder und Ebenen aus einer importierten Datei übernehmen, die es hier noch nicht gibt. Der Server prüft sie wie jede Eingabe. */
@@ -344,7 +357,7 @@ export function importConfig(data) {
     const fresh = (Array.isArray(data?.[kind]) ? data[kind] : []).filter((x) => x && re.test(x.id) && typeof x.name === 'string' && x.name.trim() && !known.some((k) => k.id === x.id)
       && (x.type !== 'select' || (Array.isArray(x.options) && x.options.every((o) => typeof o === 'string')))).slice(0, Math.max(0, (kind === 'layers' ? 30 : 20) - known.length));
     if (!fresh.length) continue;
-    fresh.forEach((item) => app.sync.op({ op: kind, action: 'set', item: { ...item, locked: false } }));
+    fresh.forEach((item) => app.sync.op({ op: kind, action: 'add', item: { ...item, locked: false } }));
     app.session[kind] = [...known, ...fresh.map((x) => ({ ...x, locked: false }))];
     app.emit('session', kind);
   }
@@ -5554,16 +5567,21 @@ export function togglePin() {
   app.emit('selection');
 }
 
-// Löscht Frames samt Inhalt, auch fixierte und gesperrte Teile – was die Moderation sperrt, und Kommentare bleiben
-export function deleteFramesWithContent() {
-  const list = selectedEls().filter((e) => e.type === 'frame' && !(e.modLock && !app.isFacilitator));
+// Löscht Frames samt Inhalt, auch fixierte und gesperrte Teile – was die Moderation oder eine Ebene sperrt, und Kommentare bleiben
+export async function deleteFramesWithContent() {
+  const fixed = (e) => (e.modLock && !app.isFacilitator) || layerLocked(e);
+  const list = selectedEls().filter((e) => e.type === 'frame' && !fixed(e));
   const ids = new Set(list.map((f) => f.id));
   for (const f of list) frameChildren(f).forEach((c) => ids.add(c.id));
   const gone = [...ids].filter((id) => {
     const el = getEl(id);
-    return el && el.type !== 'comment' && !(el.modLock && !app.isFacilitator);
+    return el && el.type !== 'comment' && !fixed(el);
   });
-  deleteEls(gone);
+  if (!gone.length) return toast(T('Gesperrte Elemente bleiben unverändert'));
+  // Was gerade nicht zu sehen ist, nicht ungefragt mitnehmen
+  const unseen = gone.filter((id) => offLayer(getEl(id))).length;
+  if (unseen && !(await confirmDialog(T('Frame samt Inhalt löschen'), unseen === 1 ? T('Dabei wird auch 1 Element auf einer Ebene gelöscht, die du ausgeblendet hast.') : T`Dabei werden auch ${unseen} Elemente auf Ebenen gelöscht, die du ausgeblendet hast.`, T('Löschen'), true))) return;
+  deleteEls(gone.filter((id) => getEl(id) && !fixed(getEl(id))));
   toast(gone.length === 1 ? T('1 Element gelöscht') : T`${gone.length} Elemente gelöscht`, 8000, { label: T('Rückgängig'), onClick: undo });
 }
 

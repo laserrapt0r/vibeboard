@@ -12,13 +12,12 @@ const send = (op) => app.sync.op({ op: 'layers', ...op });
 async function addLayer() {
   if (layers().length >= MAX_LAYERS) return toast(T`Höchstens ${MAX_LAYERS} Ebenen`);
   const name = (await promptDialog(T('Neue Ebene'), T('Name'), T`Ebene ${layers().length + 1}`))?.trim().slice(0, MAX_NAME);
-  if (name) send({ action: 'set', item: { id: newKey('l_'), name, locked: false } });
+  if (name) send({ action: 'add', item: { id: newKey('l_'), name } });
 }
 
 async function renameLayer(l) {
   const name = (await promptDialog(T('Ebene umbenennen'), T('Name'), l.name))?.trim().slice(0, MAX_NAME);
-  const now = layers().find((x) => x.id === l.id);
-  if (name && now) send({ action: 'set', item: { ...now, name } });
+  if (name && name !== l.name) send({ action: 'set', item: { id: l.id, name } });
 }
 
 async function removeLayer(l) {
@@ -58,7 +57,7 @@ app.on('renderPanel', (kind, side, close) => {
     return h('li', { class: (current ? 'active' : '') + (shown ? '' : ' off') },
       btn(shown ? 'eye' : 'eyeOff', shown ? T`„${name}“ in meiner Ansicht ausblenden` : T`„${name}“ in meiner Ansicht einblenden`, () => showLayer(key, !shown), { 'data-key': key + ':eye', 'aria-pressed': String(!shown) }),
       edit ? h('button', { type: 'button', class: 'config-pick', disabled: !!l?.locked, title: T('Neues auf dieser Ebene anlegen'), 'data-key': key + ':pick', 'aria-pressed': String(current), onclick: () => setActiveLayer(l ? l.id : null) }, label) : label,
-      l && (edit || l.locked) ? btn(l.locked ? 'lock' : 'unlock', l.locked ? T`„${name}“ für alle entsperren` : T`„${name}“ für alle sperren`, () => send({ action: 'set', item: { ...l, locked: !l.locked } }), { 'data-key': key + ':lock', disabled: !edit, 'aria-pressed': String(l.locked), class: 'icon-btn small' + (l.locked ? ' active' : '') }) : null,
+      l && (edit || l.locked) ? btn(l.locked ? 'lock' : 'unlock', l.locked ? T`„${name}“ für alle entsperren` : T`„${name}“ für alle sperren`, () => send({ action: 'set', item: { id: l.id, locked: !l.locked } }), { 'data-key': key + ':lock', disabled: !edit, 'aria-pressed': String(l.locked), class: 'icon-btn small' + (l.locked ? ' active' : '') }) : null,
       l && edit ? [
         btn('chevUp', T`„${name}“ nach oben`, () => send({ action: 'move', id: l.id, to: i + 1 }), { 'data-key': key + ':up', disabled: i === list.length - 1 }),
         btn('chevDown', T`„${name}“ nach unten`, () => send({ action: 'move', id: l.id, to: i - 1 }), { 'data-key': key + ':down', disabled: i === 0 }),

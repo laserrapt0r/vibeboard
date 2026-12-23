@@ -1,4 +1,12 @@
 {
+"hat das Kartenfeld gelöscht:": "a supprimé le champ de carte :",
+"Auf diesem Board gibt es gesperrte, verborgene oder private Bereiche oder eine laufende Moderation. Kartenfelder löscht dann nur der Besitzer oder die Moderation.": "Ce tableau contient des zones verrouillées, masquées ou privées, ou une animation est en cours. Seul le propriétaire ou l'animation peut alors supprimer des champs de carte.",
+"Das waren zu viele Änderungen auf einmal. Ein Teil wurde nicht übernommen.": "Cela faisait trop de modifications à la fois. Une partie n'a pas été appliquée.",
+"Dabei wird auch 1 Element auf einer Ebene gelöscht, die du ausgeblendet hast.": "Cela supprime aussi 1 élément sur un calque que tu as masqué.",
+"Dabei werden auch {0} Elemente auf Ebenen gelöscht, die du ausgeblendet hast.": "Cela supprime aussi {0} éléments sur des calques que tu as masqués.",
+"Die Version unterscheidet sich auf einer gesperrten Ebene vom aktuellen Stand. Entsperre die Ebene zuerst.": "La version diffère de l'état actuel sur un calque verrouillé. Déverrouille d'abord le calque.",
+"Karten auf gesperrten Ebenen wurden nicht abgeglichen.": "Les cartes sur des calques verrouillés n'ont pas été synchronisées.",
+"Die Ebene dieser Maßnahme ist in der vorherigen Retro gesperrt.": "Le calque de cette action est verrouillé dans la rétro précédente.",
 "Die Gruppenarbeit ist beendet": "Le travail en groupes est terminé",
 "Gruppenarbeit: Du bist in „{0}“": "Travail en groupes : tu es dans « {0} »",
 "{0} zugeteilt, Frames: {1}": "Répartis : {0}, cadres : {1}",

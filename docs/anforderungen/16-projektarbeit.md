@@ -114,5 +114,9 @@
   - Kanban ordnet die Spalten wahlweise nach einem Auswahlfeld statt nach dem Status. Die Wahl gilt für die eigene Ansicht. Verschieben setzt den Wert, die Karte bleibt auf dem Board an ihrem Platz.
   - Beide Suchen finden die Werte. Der CSV-Export hat je Feld eine Spalte, der CSV-Import füllt Felder gleichen Namens. Datumsangaben und Zahlen stehen in der CSV-Datei als `JJJJ-MM-TT` und mit Dezimalpunkt.
   - Werte folgen dem Schutz der Karte: Auf privaten und in verborgenen Karten erfährt sie niemand Unbefugtes. Die Namen der Felder und ihre Auswahlwerte sieht, wer das Board öffnen darf.
+  - Zwei Personen können gleichzeitig verschiedene Eigenschaften desselben Feldes ändern, beide Änderungen bleiben.
+  - Ein Wert von falschem Typ ändert nichts, der bisherige bleibt.
+  - Ein Feld zu löschen nimmt seine Werte von allen Karten, auch von gesperrten, verborgenen und privaten. Gibt es auf dem Board gesperrte Karten, verborgene Bereiche oder private Beiträge oder läuft eine Moderation, dürfen das darum nur der Besitzer und die Moderierenden. Das hängt nicht davon ab, ob dort Werte stehen, denn die Ablehnung verriete sie sonst. Der Verlauf nennt Person und Feld, keine Werte.
+  - Eine wiederhergestellte Version bringt keine Werte inzwischen gelöschter Felder zurück.
   - Wird ein Auswahlwert umbenannt oder entfernt, behalten Karten den bisherigen Wert, bis jemand sie ändert. Wird ein Feld gelöscht, verschwinden seine Werte von allen Karten; das lässt sich nicht rückgängig machen, der Dialog sagt das vorher.
   - Kopien des Boards, „Version als neues Board“, „Nächste Retro“ und JSON-Dateien nehmen die Felder mit. In andere Boards eingefügte Karten und eigene Vorlagen verlieren Werte, deren Feld es dort nicht gibt.

@@ -70,7 +70,13 @@ function editField(field) {
     if (!name.value.trim()) return;
     if (type.value === 'select' && !list().length) return toast(T('Trage mindestens einen Auswahlwert ein.'));
     if (type.value === 'select' && list().length > MAX_OPTIONS) return toast(T`Höchstens ${MAX_OPTIONS} Auswahlwerte`);
-    send({ action: 'set', item: { id: field?.id || newKey('cf_'), name: name.value.trim(), type: type.value, show: shown.checked, ...(type.value === 'select' ? { options: list() } : {}) } });
+    const item = { name: name.value.trim(), show: shown.checked, ...(type.value === 'select' ? { options: list() } : {}) };
+    if (!field) send({ action: 'add', item: { id: newKey('cf_'), type: type.value, ...item } });
+    else {
+      // Nur was sich geändert hat: Was andere währenddessen am selben Feld geändert haben, bleibt so
+      const changed = Object.entries(item).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(field[k]));
+      if (changed.length) send({ action: 'set', item: { id: field.id, ...Object.fromEntries(changed) } });
+    }
     m.close();
   } },
   h('div', { class: 'form-row' }, h('label', {}, T('Name'), name), h('label', {}, T('Art'), type)),
@@ -94,7 +100,7 @@ app.on('openCardFields', () => {
       h('p', { class: 'muted small' }, T('Eigene Felder gelten für alle Karten dieses Boards. Die Namen der Felder sieht, wer das Board öffnen darf.')),
       list.length ? h('ul', { class: 'config-list' }, list.map((x, i) => h('li', {},
         h('span', { class: 'config-name' }, x.name, h('small', { class: 'muted' }, TYPES[x.type] + (x.options ? ` · ${x.options.join(', ')}` : ''))),
-        h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: x.show, 'data-key': x.id + ':show', onchange: (e) => send({ action: 'set', item: { ...x, show: e.target.checked } }) }), T('Auf der Karte')),
+        h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: x.show, 'data-key': x.id + ':show', onchange: (e) => send({ action: 'set', item: { id: x.id, show: e.target.checked } }) }), T('Auf der Karte')),
         tool('chevUp', T`„${x.name}“ nach oben`, () => send({ action: 'move', id: x.id, to: i - 1 }), { disabled: i === 0, 'data-key': x.id + ':up' }),
         tool('chevDown', T`„${x.name}“ nach unten`, () => send({ action: 'move', id: x.id, to: i + 1 }), { disabled: i === list.length - 1, 'data-key': x.id + ':down' }),
         tool('edit', T`„${x.name}“ ändern`, () => editField(x)),

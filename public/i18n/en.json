@@ -1,4 +1,12 @@
 {
+"hat das Kartenfeld gelöscht:": "deleted the card field:",
+"Auf diesem Board gibt es gesperrte, verborgene oder private Bereiche oder eine laufende Moderation. Kartenfelder löscht dann nur der Besitzer oder die Moderation.": "This board has locked, hidden or private areas, or facilitation is running. In that case only the owner or the facilitators can delete card fields.",
+"Das waren zu viele Änderungen auf einmal. Ein Teil wurde nicht übernommen.": "Those were too many changes at once. Some of them were not applied.",
+"Dabei wird auch 1 Element auf einer Ebene gelöscht, die du ausgeblendet hast.": "This also deletes 1 element on a layer you have hidden.",
+"Dabei werden auch {0} Elemente auf Ebenen gelöscht, die du ausgeblendet hast.": "This also deletes {0} elements on layers you have hidden.",
+"Die Version unterscheidet sich auf einer gesperrten Ebene vom aktuellen Stand. Entsperre die Ebene zuerst.": "The version differs from the current state on a locked layer. Unlock the layer first.",
+"Karten auf gesperrten Ebenen wurden nicht abgeglichen.": "Cards on locked layers were not synchronized.",
+"Die Ebene dieser Maßnahme ist in der vorherigen Retro gesperrt.": "This action item's layer is locked in the previous retro.",
 "Die Gruppenarbeit ist beendet": "Group work has ended",
 "Gruppenarbeit: Du bist in „{0}“": "Group work: you're in “{0}”",
 "{0} zugeteilt, Frames: {1}": "{0} assigned, frames: {1}",

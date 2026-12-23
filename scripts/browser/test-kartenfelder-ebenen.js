@@ -128,6 +128,20 @@ const fill = (p, sel, value) => core(p, (c, sel, value) => {
     ok(await core(B, seen, 's1'), 'andere sehen die Ebene weiter');
     await click(A, `#sidepanel [data-key="${layer}:eye"]`);
     await until(A, 'wieder eingeblendet', seen, 's1');
+    // Frame samt Inhalt löschen: Ausgeblendetes nicht ungefragt mitnehmen
+    await core(A, (c, l) => {
+      c.act(() => c.setEl({ ...c.makeElement('frame', -50, 250, {}), id: 'rahmen', x: -50, y: 250, w: 260, h: 260, title: 'Rahmen' }));
+      c.showLayer(l, false);
+      c.setSelection(['rahmen']);
+      c.deleteFramesWithContent();
+    }, layer);
+    await until(A, 'Rückfrage nennt ausgeblendeten Inhalt', () => /ausgeblendet/.test(document.querySelector('.modal')?.textContent || ''));
+    await click(A, '.modal .btn', 'Abbrechen');
+    ok(await core(A, (c) => !!c.getEl('s1') && !!c.getEl('rahmen')), 'abgebrochen: nichts gelöscht');
+    await core(A, (c, l) => {
+      c.showLayer(l);
+      c.deleteEls(['rahmen']);
+    }, layer);
     await click(A, `#sidepanel [data-key="${layer}:lock"]`);
     await until(B, 'Sperre gilt für alle', (c) => c.isLocked(c.getEl('s1')) && !c.isLocked(c.getEl('s2')));
     // Am Browser vorbei: Der Server lehnt ab und stellt den Stand wieder her
@@ -138,6 +152,9 @@ const fill = (p, sel, value) => core(p, (c, sel, value) => {
     await pickMenu(A, 'Ebene löschen');
     await click(A, '.modal .btn.danger');
     await until(B, 'gelöschte Ebene: Inhalt bleibt und ist frei', (c) => !c.app.session.layers.length && c.getEl('s1')?.text === 'Notiz' && !c.isLocked(c.getEl('s1')));
+    // Gelöschtes Feld: Der Wert verschwindet auch im Browser der anderen
+    await core(A, (c, k) => c.app.sync.op({ op: 'cardFields', action: 'remove', id: k }), zahl);
+    await until(B, 'Feld und Wert sind weg, andere Werte bleiben', (c, z, w) => c.app.session.cardFields.length === 1 && c.getEl('k1')[z] === undefined && c.getEl('k1')[w] === 'Vertrieb', zahl, bereich);
   }
   ok(!errs.length, 'keine Seitenfehler', errs);
   await b.close();

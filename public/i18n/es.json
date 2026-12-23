@@ -1,4 +1,12 @@
 {
+"hat das Kartenfeld gelöscht:": "ha eliminado el campo de tarjeta:",
+"Auf diesem Board gibt es gesperrte, verborgene oder private Bereiche oder eine laufende Moderation. Kartenfelder löscht dann nur der Besitzer oder die Moderation.": "En este tablero hay áreas bloqueadas, ocultas o privadas, o una moderación en curso. En ese caso solo quien es propietario o modera puede eliminar campos de tarjeta.",
+"Das waren zu viele Änderungen auf einmal. Ein Teil wurde nicht übernommen.": "Eran demasiados cambios a la vez. Una parte no se ha aplicado.",
+"Dabei wird auch 1 Element auf einer Ebene gelöscht, die du ausgeblendet hast.": "Esto también elimina 1 elemento de una capa que has ocultado.",
+"Dabei werden auch {0} Elemente auf Ebenen gelöscht, die du ausgeblendet hast.": "Esto también elimina {0} elementos de capas que has ocultado.",
+"Die Version unterscheidet sich auf einer gesperrten Ebene vom aktuellen Stand. Entsperre die Ebene zuerst.": "La versión difiere del estado actual en una capa bloqueada. Desbloquea primero la capa.",
+"Karten auf gesperrten Ebenen wurden nicht abgeglichen.": "Las tarjetas en capas bloqueadas no se han sincronizado.",
+"Die Ebene dieser Maßnahme ist in der vorherigen Retro gesperrt.": "La capa de esta medida está bloqueada en la retro anterior.",
 "Die Gruppenarbeit ist beendet": "El trabajo en grupos ha terminado",
 "Gruppenarbeit: Du bist in „{0}“": "Trabajo en grupos: estás en «{0}»",
 "{0} zugeteilt, Frames: {1}": "Asignadas: {0}, marcos: {1}",

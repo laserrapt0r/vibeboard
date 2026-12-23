@@ -13,7 +13,7 @@ const VERB = {
   created: T('hat erstellt'), changed: T('hat bearbeitet'), deleted: T('hat gelöscht'), commented: T('hat kommentiert'), resolved: T('hat erledigt'),
   reopened: T('hat wieder geöffnet'), assigned: T('hat zugewiesen'), renamed: T('hat das Board umbenannt in'), revealed: T('hat aufgedeckt'),
   restored: T('hat eine frühere Version wiederhergestellt'), recorded: T('hat einen Rundgang aufgezeichnet:'), owner: T('hat den Besitz des Boards übertragen an'),
-  recovered: T('hat wiederhergestellt'), archived: T('hat das Board archiviert'), unarchived: T('hat das Board aus dem Archiv zurückgeholt'),
+  recovered: T('hat wiederhergestellt'), archived: T('hat das Board archiviert'), unarchived: T('hat das Board aus dem Archiv zurückgeholt'), fieldRemoved: T('hat das Kartenfeld gelöscht:'),
 };
 
 let items = [];
@@ -51,7 +51,7 @@ function computeChanged() {
 function describe(i) {
   const what = i.elementType ? TYPE[i.elementType] || T('Element') : '';
   if (i.kind === 'revealed') return i.count === 1 ? T('hat den privaten Modus aufgedeckt (1 Element)') : T`hat den privaten Modus aufgedeckt (${i.count} Elemente)`;
-  if (['renamed', 'recorded', 'owner'].includes(i.kind)) return `${VERB[i.kind]} „${i.label}“`;
+  if (['renamed', 'recorded', 'owner', 'fieldRemoved'].includes(i.kind)) return `${VERB[i.kind]} „${i.label}“`;
   if (!what) return VERB[i.kind] || i.kind;
   return `${VERB[i.kind] || i.kind}: ${what}${i.count > 1 ? ` (${i.count}×)` : ''}`;
 }
@@ -135,7 +135,7 @@ async function renderPanel(side, close) {
       h('span', { class: 'avatar xs', style: { background: i.color || '#888' } }, initials(i.user || '?')),
       h('span', { class: 'activity-main' },
         h('span', {}, h('b', {}, i.user === 'Anonym' ? T('Anonym') : guestName(i.user) || T('Jemand')), ' ', describe(i)),
-        i.label && !['renamed', 'recorded', 'owner'].includes(i.kind) ? h('span', { class: 'activity-label' }, i.label) : null,
+        i.label && !['renamed', 'recorded', 'owner', 'fieldRemoved'].includes(i.kind) ? h('span', { class: 'activity-label' }, i.label) : null,
         h('span', { class: 'muted small' }, relTime(i.at))));
     if (!i.restorable || getEl(i.elementId)) {
       list.append(row);

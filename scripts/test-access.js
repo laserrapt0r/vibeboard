@@ -496,8 +496,8 @@ async function contributions(people, ids) {
     { op: 'retro', action: 'start' },
     { op: 'startView', startView: { x: n, y: 0, w: 100, h: 100 } },
     { op: 'presentation', action: 'start', slide: { id: null, i: 0, n: 1, x: 0, y: 0, w: 10, h: 10 } },
-    { op: 'cardFields', action: 'set', item: { id: `cf_rollen${n}`, name: `Feld ${n}`, type: 'text' } },
-    { op: 'layers', action: 'set', item: { id: `l_rollen${n}`, name: `Ebene ${n}` } },
+    { op: 'cardFields', action: 'add', item: { id: `cf_rollen${n}`, name: `Feld ${n}`, type: 'text' } },
+    { op: 'layers', action: 'add', item: { id: `l_rollen${n}`, name: `Ebene ${n}` } },
     { op: 'breakout', action: 'start', frames: [`neuFrame${n}`, 'frame1'] },
     { op: 'delete', id: `opfer${n}` },
   ];
@@ -1507,8 +1507,9 @@ async function boardConfig(people) {
   };
   const O = await join(owner), E = await join(editor);
   const board = async (p = owner) => (await pollClient(p, url)).hello.board;
-  const field = (fid, type, o = {}) => ({ op: 'cardFields', action: 'set', item: { id: fid, name: fid, type, ...o } });
-  const layer = (lid, o = {}) => ({ op: 'layers', action: 'set', item: { id: lid, name: lid, ...o } });
+  const field = (fid, type, o = {}) => ({ op: 'cardFields', action: 'add', item: { id: fid, name: fid, type, ...o } });
+  const layer = (lid, o = {}) => ({ op: 'layers', action: 'add', item: { id: lid, name: lid, ...o } });
+  const lock = (lid, locked) => ({ op: 'layers', action: 'set', item: { id: lid, locked } });
 
   // Rollen
   for (const p of [commenter, viewer]) {
@@ -1526,12 +1527,12 @@ async function boardConfig(people) {
   await E.send(field('cf_text', 'text'), field('cf_zahl', 'number'), field('cf_datum', 'date'), field('cf_wahl', 'select', { options: ['Hoch', 'Tief', 'hoch', ''] }));
   let s = (await board()).session;
   check(s.cardFields?.length === 4 && JSON.stringify(s.cardFields[3].options) === '["Hoch","Tief"]', 'Felder: Anlegen geht nicht');
-  await E.send(field('cf_zahl', 'text'), { op: 'cardFields', action: 'move', id: 'cf_wahl', to: 0 });
+  await E.send(field('cf_zahl', 'text'), { op: 'cardFields', action: 'set', item: { id: 'cf_zahl', type: 'text' } }, { op: 'cardFields', action: 'move', id: 'cf_wahl', to: 0 });
   s = (await board()).session;
   check(s.cardFields[0].id === 'cf_wahl' && s.cardFields.find((x) => x.id === 'cf_zahl').type === 'number', 'Felder: Art änderbar oder Ordnen geht nicht');
   await E.send(...Array.from({ length: 25 }, (_, i) => field(`cf_viele${i + 10}`, 'text')));
   check((await board()).session.cardFields.length === 20, 'Felder: Grenze greift nicht');
-  await E.send(...Array.from({ length: 25 }, (_, i) => ({ op: 'cardFields', action: 'remove', id: `cf_viele${i + 10}` })));
+  await O.send(...Array.from({ length: 25 }, (_, i) => ({ op: 'cardFields', action: 'remove', id: `cf_viele${i + 10}` })));
 
   // Werte
   const set = (eid, values) => E.send({ op: 'patch', id: eid, set: values });
@@ -1541,10 +1542,8 @@ async function boardConfig(people) {
   for (const bad of [{ cf_zahl: 'zwölf' }, { cf_datum: '2026-02-31' }, { cf_wahl: 'Mittel' }, { cf_text: { a: 1 } }, { cf_unbekannt: 'x' }]) {
     await set('c1', bad);
     const now = (await board()).elements.c1;
-    check(now.cf_unbekannt === undefined && now.cf_zahl !== 'zwölf' && now.cf_datum !== '2026-02-31' && now.cf_wahl !== 'Mittel' && typeof now.cf_text !== 'object', `Felder: ungültiger Wert übernommen: ${JSON.stringify(bad)}`);
+    check(now.cf_unbekannt === undefined && now.cf_zahl === '12.5' && now.cf_datum === '2026-02-28' && now.cf_wahl === 'Hoch' && now.cf_text === mark, `Felder: ungültiger Wert übernommen: ${JSON.stringify(bad)}`);
   }
-  // Ein Wert von falschem Typ entfällt wie bei jedem anderen Feld eines Elements, darum hier neu setzen
-  await set('c1', { cf_text: mark });
   // Verborgenes: weder in der Begrüßung noch im Strom
   const watcher = await join(viewer);
   await O.send({ op: 'patch', id: 'versteckt', set: { cf_text: `${mark}-VERBORGEN` } });
@@ -1575,7 +1574,7 @@ async function boardConfig(people) {
   await owner.json('PATCH', url, { copyPolicy: 'all' });
 
   // Gesperrte Ebene: ändern, löschen, hinein, heraus – auch für den Besitzer und die API
-  await E.send(layer('l_eins', { locked: true }));
+  await E.send(lock('l_eins', true));
   const before = JSON.stringify((await board()).elements);
   for (const op of [{ op: 'patch', id: 'c1', set: { title: 'anders' } }, { op: 'patch', id: 'c1', set: { layer: 'l_zwei' } }, { op: 'patch', id: 'c1', set: {}, unset: ['layer'] }, { op: 'upsert', el: card('c1', 500) }, { op: 'delete', id: 'c1' },
     { op: 'ttext', id: 'c1', field: 'title', ops: [{ p: 0, i: 'x' }], base: O.hello.seq, opId: 'ebene1' }, { op: 'patch', id: 's1', set: { layer: 'l_eins' } }, { op: 'upsert', el: card('neuDrauf', 500, { layer: 'l_eins' }) }]) {
@@ -1596,7 +1595,26 @@ async function boardConfig(people) {
   c1 = (await board()).elements.c1;
   check(c1.title === 'frei' && !c1.layer, 'Ebene: Inhalt nach dem Löschen der Ebene nicht frei');
   await E.send({ op: 'cardFields', action: 'remove', id: 'cf_text' });
+  check((await board()).session.cardFields.some((x) => x.id === 'cf_text') && (await board()).elements.versteckt.cf_text, 'Felder: Bearbeiten löscht Werte aus verborgenen Bereichen');
+  const vid = (await owner.json('POST', `${url}/versions`, {})).id;
+  await O.send({ op: 'cardFields', action: 'remove', id: 'cf_text' });
   check((await board()).elements.c1.cf_text === undefined, 'Felder: Werte bleiben nach dem Löschen des Feldes');
+
+  // Version: bringt keine Werte gelöschter Felder zurück und umgeht keine gesperrte Ebene
+  const restore = () => owner.call('POST', `${url}/versions/${vid}/restore`, {});
+  await O.send({ op: 'patch', id: 'c2', set: { layer: 'l_zwei', title: 'nach der Version' } }, lock('l_zwei', true));
+  const refusedVersion = await restore();
+  check(refusedVersion.status === 409 && (await board()).elements.c2.title === 'nach der Version', `Ebene: Version umgeht die Sperre → ${refusedVersion.status}`);
+  await O.send(lock('l_zwei', false));
+  const restored = await restore();
+  const back = await board();
+  check(restored.status === 200 && back.elements.c2.title === 'c2' && back.elements.c1.cf_wahl === 'Tief', `Version: Wiederherstellen geht nicht → ${restored.status} ${restored.text.slice(0, 120)}`);
+  check(!JSON.stringify(back.elements).includes(mark), 'Version: Werte eines gelöschten Feldes kommen zurück');
+  await owner.json('POST', `${url}/versions`, {}); // speichert den Stand
+  check(!JSON.stringify((await owner.json('GET', `/api/search?q=${mark}`))).includes(id), 'Version: Suche findet Werte eines gelöschten Feldes');
+  // Das Wiederherstellen trennt alle Verbindungen
+  Object.assign(O, await join(owner));
+  Object.assign(E, await join(editor));
 
   // Gruppenarbeit: Teilnehmende erfahren nur den eigenen Frame
   const ids = people.ids, V = await join(viewer), C = await join(commenter);
@@ -1628,6 +1646,9 @@ async function boardConfig(people) {
   await O.send({ op: 'breakout', action: 'start', frames: ['f1'] });
   await owner.json('POST', `${url}/members`, { email: 'stranger@example.org', role: 'viewer' });
   check((await board(stranger)).session.breakout?.mine === 'f1', 'Gruppenarbeit: Nachzügler nicht zugeteilt');
+  // Archivieren beendet sie
+  await owner.json('POST', `${url}/archive`);
+  check(!(await board(viewer)).session.breakout, 'Gruppenarbeit: läuft im Archiv weiter');
   for (const [name, p] of Object.entries({ editor, viewer, stranger })) await p.json('DELETE', `/api/auth/tokens/${tokens[name].info.id}`);
   await owner.json('DELETE', url);
 }
