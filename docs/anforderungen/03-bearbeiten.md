@@ -189,6 +189,7 @@
   - Vorlagen stehen oben, darunter die Gruppen Auswählen und Ansicht verschieben; Notiz, Text, Form, Linie, Bild oder Datei einfügen; Stift, Marker, Radierer; Frame, Karte, Tabelle, Mindmap, Code, Diagramm, Sticker; Kommentar, Laser.
   - Reicht Höhe oder (auf dem Handy) Breite nicht, wandert Seltenes hinter „Mehr“. Ein Werkzeug von dort bleibt am Knopf als aktiv erkennbar.
   - Taste B wählt die Tabelle, Taste D den Code-Block.
+  - Geändert in 4.38.0: Lasso-Auswahl und „Bereich vergrößern“ stehen nach „Ansicht verschieben“ und wandern bei wenig Platz zuerst hinter „Mehr“.
 
 ### REQ-EDIT-019 Tooltips und Farbnamen
 - **Seit:** 4.16.0 · **Priorität:** Kann · **Status:** umgesetzt

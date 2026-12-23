@@ -82,18 +82,19 @@ const login = async (p, login, password) => {
   console.log('=== Umwandeln');
   await home(A);
   await put(A, [
-    { id: 'notiz1', type: 'sticky', x: 0, y: 0, w: 160, h: 160, z: 1, fill: '#ffcee0', text: 'Fett und mehr', runs: [{ s: 0, e: 4, b: true }], fontSize: 'auto', author: 'Kim', tags: ['eins'] },
+    { id: 'notiz1', type: 'sticky', x: 0, y: 0, w: 160, h: 160, z: 1, fill: '#ffcee0', text: 'Fett und mehr', runs: [{ s: 0, e: 4, b: true }], fontSize: 'auto', tags: ['eins'] },
     { id: 'notiz2', type: 'sticky', x: 300, y: 0, w: 160, h: 160, z: 2, fill: '#fff9b1', text: 'Zweite', fontSize: 'auto' },
     { id: 'linie1', type: 'connector', from: { id: 'notiz1' }, to: { id: 'notiz2' }, routing: 'straight', stroke: '#e03131', strokeWidth: 4, dash: true, label: 'ja', z: 3 },
   ]);
   ok(await until(async () => (await all(B)).length === 3), 'Ausgangslage bei beiden');
+  const { author } = await get(B, 'notiz1'); // setzt der Server
   await select(A, 'notiz1', 'notiz2');
   await ctxMore(A, 'In Form umwandeln');
   const shaped = await until(async () => {
     const e = await get(B, 'notiz1');
     return e?.type === 'shape' && (await get(B, 'notiz2')).type === 'shape' && e;
   });
-  ok(shaped && shaped.runs?.length === 1 && shaped.tags?.[0] === 'eins' && shaped.author === 'Kim' && shaped.fill === '#ffcee0', 'Notizen werden Formen, Inhalt bleibt, ohne Rückfrage', shaped);
+  ok(shaped && shaped.runs?.length === 1 && shaped.tags?.[0] === 'eins' && author && shaped.author === author && shaped.fill === '#ffcee0', 'Notizen werden Formen, Inhalt bleibt, ohne Rückfrage', shaped);
   ok(!(await ev(A, () => document.querySelector('.modal'))) && (await get(A, 'linie1')).from.id === 'notiz1', 'Verbinder hängt weiter daran');
   await undo(A);
   ok(await until(async () => (await get(B, 'notiz1')).type === 'sticky' && (await get(B, 'notiz2')).type === 'sticky'), 'ein Schritt für Rückgängig, bei beiden');
