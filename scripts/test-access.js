@@ -3933,8 +3933,10 @@ async function boardClasses(people) {
     // Dauert es zu lange, gibt es eine verständliche Meldung
     await c.query('BEGIN');
     await c.query('SELECT 1 FROM board_classes WHERE id = $1 FOR SHARE', [odd.id]);
-    const late = await admin.call('PATCH', `${base}/${odd.id}`, { noGuests: false });
-    check(late.status === 409 && late.text.includes('"conflict"'), `Stufen: lange Sperre → ${late.status} ${late.text.slice(0, 120)}`);
+    // Ohne admin.call: Das bricht nach 5 Sekunden ab, so lange wartet schon der Server
+    const late = await fetch(`${BASE}${base}/${odd.id}`, { method: 'PATCH', signal: AbortSignal.timeout(20000), headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/json', Cookie: admin.cookie }, body: '{"noGuests":false}' });
+    const why = await late.text();
+    check(late.status === 409 && why.includes('"conflict"'), `Stufen: lange Sperre → ${late.status} ${why.slice(0, 120)}`);
   } finally {
     await c.query('ROLLBACK');
     c.release();

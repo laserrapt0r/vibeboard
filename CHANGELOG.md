@@ -16,6 +16,9 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Geändert
 - Rollenwechsel in Teams stehen im Sicherheitsprotokoll. Ungültige Rollen lehnt der Server ab, statt sie als einfaches Mitglied zu speichern.
 
+### Behoben
+- Änderungen im Teilen-Dialog, während er noch lud, konnten Abschnitte doppelt und mit altem Stand anzeigen.
+
 ### Sicherheit
 - „Meine Aufgaben“ zeigte Zugewiesenes in verborgenen Bereichen, wenn es nur über ein anderes Element dorthin gehörte und das Board gerade niemand geöffnet hatte. Aufgabenliste und Suche wenden jetzt auch dann dieselben Regeln an wie das geöffnete Board.
 - Die Glocke zeigt Meldungen zu einem Board samt Auszug nur noch, solange die Person Zugriff darauf hat und das Board nicht im Papierkorb liegt.

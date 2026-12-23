@@ -42,24 +42,30 @@ function passwordRow({ has, required, save }) {
 
 // onClose: z. B. Startseite neu laden, damit Team, Freigabe und Mitglieder sofort stimmen
 export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
-  const body = h('div', { class: 'form share' });
-  const m = modal(T('Board teilen'), body, { onClose });
+  const root = h('div');
+  const m = modal(T('Board teilen'), root, { onClose });
   const url = `${location.origin}/board/${boardId}`;
   // Ohne die Angabe lieber das Häkchen zeigen als eine funktionierende Benachrichtigung verstecken
   const { mailEnabled = true } = await api('/api/config', { quiet: true }).catch(() => ({}));
 
+  // Die Abschnitte laden nacheinander. Kommt währenddessen eine Änderung dazu, beginnt ein neuer Aufbau; der ältere schreibt dann nur noch in seinen
+  // eigenen, schon ausgehängten Teil und bringt keine Abschnitte mit altem Stand in den Dialog.
+  let round = 0;
   async function render() {
+    const mine = ++round;
     let info;
     try {
       info = await api(`/api/boards/${boardId}/members`);
     } catch (e) {
-      body.textContent = e.message;
+      if (mine === round) root.textContent = e.message;
       return;
     }
     const owner = info.myRole === 'owner';
     const manage = !!info.canManage; // Besitzer oder, wenn er es erlaubt, Bearbeitende
     const cls = owner ? await loadClass(boardId) : null, limits = cls?.now || {}; // Grenzen der Vertraulichkeitsstufe
-    body.innerHTML = '';
+    if (mine !== round) return;
+    const body = h('div', { class: 'form share' });
+    root.replaceChildren(body);
 
     // Link
     body.append(h('div', {}, h('div', { class: 'label' }, T('Link zum Board')), linkField(url, T('Link zum Board'))));
