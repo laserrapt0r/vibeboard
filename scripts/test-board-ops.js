@@ -1275,7 +1275,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Jede Operation, die es im Code gibt, ist entweder bewusst erlaubt oder gesperrt. Unbekanntes ist gesperrt.
     const known = ['../lib/boards.js', '../lib/retro.js'].flatMap((f) => [...require('fs').readFileSync(require.resolve(f), 'utf8').matchAll(/^\s+case '(\w+)':/gm)].map((m) => m[1]));
     assert.ok(known.length > 20 && known.includes('picker') && known.includes('upsert'));
-    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout', 'commentLabels'];
+    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout', 'commentLabels', 'scales'];
     const free = ['upsert', 'delete', 'tpatch', 'tstruct', 'rename', 'startView', 'background', 'clearReactions', 'cardFields', 'layers', 'timer', 'voting', 'spotlight', 'incognito'];
     assert.deepStrictEqual(known.filter((k) => !named.includes(k) && !free.includes(k)), [], 'neue Operation: hier einordnen, ob sie im Inkognito-Modus Namen zeigt');
     assert.ok(free.every((k) => boards.INCOGNITO_OPS.has(k)) && named.every((k) => k === 'moderation' || !boards.INCOGNITO_OPS.has(k)));
@@ -2027,6 +2027,299 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     b.session.incognito = { active: true };
     boards.leave(b.id, 'c4', d.res);
     assert.strictEqual(boards.leftAt(b.id, '4'), null, 'im Inkognito-Modus wird nichts gemerkt');
+  }
+  /* ---- Zustimmungsskala: Einzelstimmen verlassen den Server nie, das Ergebnis erst nach dem Schließen ---- */
+  {
+    const { sanitizeElement } = require('../lib/sanitize');
+    const scale = (id, o = {}) => ({ id, type: 'scale', x: 0, y: 0, w: 400, h: 160, z: 1, title: 'Einig?', low: 'nein', high: 'ja', min: 1, max: 5, ...o });
+    assert.deepStrictEqual((({ min, max, title }) => [min, max, title])(sanitizeElement(scale('s', { min: 7, max: 99, title: '\u202eHallo' }))), [1, 10, 'Hallo']);
+    const b = board([scale('s1'), scale('s2', { x: 1000 }), frame('dunkel', 900, { concealed: true, w: 700 }), card('k')]);
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer');
+    const vote = (c, id, value) => {
+      const done = boards.applyScaleVote(b, { op: 'scaleVote', id, value }, { id: c.uid }, c.role);
+      if (done === true) boards.sendScaleVotes(b, c.uid);
+      return done;
+    };
+    // Die verzögerte Runde sofort auslösen
+    const tally = () => {
+      const run = b.scaleTimer?._onTimeout;
+      clearTimeout(b.scaleTimer);
+      run?.();
+    };
+    const sees = (uid, role) => boards.serialize(b, uid, role === 'owner', role).session.scales;
+    // Nebenwege: Vor der verzögerten Runde merkt niemand außer der Person selbst etwas, auch nicht an Nummern, Zeitpunkten oder beim Neuladen
+    const watcher = person(b, 9, 'viewer'), quiet = [b.opSeq, b.seq, b.updatedAt];
+    assert.strictEqual(vote(viewer, 's1', 4), true);
+    assert.deepStrictEqual([b.opSeq, b.seq, b.updatedAt, b.metaDirty], [...quiet, true], 'gespeichert wird still');
+    assert.strictEqual(watcher.res.got.length, 0);
+    assert.deepStrictEqual(viewer.res.got.at(-1).scales, { s1: { n: 1, mine: 4 } }, 'die eigene Stimme sofort');
+    assert.deepStrictEqual(sees('9', 'viewer'), { s1: { n: 0, mine: null } }, 'Neuladen zeigt die alte Zahl');
+    tally();
+    assert.deepStrictEqual(watcher.res.got.map((o) => o.scales), [{ s1: { n: 1, mine: null } }]);
+    vote(viewer, 's1', 3);
+    vote(viewer, 's1', 4);
+    tally();
+    vote(viewer, 's1', null);
+    vote(viewer, 's1', 4);
+    tally();
+    assert.strictEqual(watcher.res.got.length, 1, 'gleiche Zahl: keine Nachricht an andere');
+    assert.ok(vote(ed, 's1', 2) === true && vote(own, 's2', 5) === true);
+    assert.deepStrictEqual(sees('3', 'viewer'), { s1: { n: 1, mine: 4 } }, 'auch wer schon gestimmt hat, sieht neue Stimmen verzögert');
+    tally();
+    assert.strictEqual(watcher.res.got.length, 2);
+    vote(own, 's2', null);
+    tally();
+    assert.strictEqual(watcher.res.got.length, 2, 'Bewegung an einer verborgenen Skala bleibt unbemerkt');
+    vote(own, 's2', 5);
+    tally();
+    boards.rooms.get(b.id).delete('c9');
+    for (const bad of [0, 6, 2.5, '3', undefined, {}]) assert.notStrictEqual(vote(viewer, 's1', bad), true, String(bad));
+    const no = vote(viewer, 'gibtEsNicht', 1);
+    assert.ok(typeof no === 'string' && no === vote(viewer, 's2', 1), 'verborgene Skala: gleiche Ablehnung wie ohne Skala');
+    for (const id of ['k', 'constructor', '__proto__']) assert.strictEqual(vote(viewer, id, 1), no);
+    assert.deepStrictEqual(sees('3', 'viewer'), { s1: { n: 2, mine: 4 } }, 'nur Zahl und eigene Stimme, nichts zu Verborgenem');
+    assert.deepStrictEqual(sees('9', 'viewer'), { s1: { n: 2, mine: null } });
+    assert.deepStrictEqual(sees('1', 'owner').s2, { n: 1, mine: 5 });
+    assert.ok(!JSON.stringify([own, ed, viewer, watcher].map((c) => c.res.got)).includes('votes'));
+    assert.ok(!viewer.res.got.some((o) => o.op === 'scales' && o.scales?.s2), 'Live-Stream nennt die verborgene Skala');
+    // Wer nicht steuert, beendet nichts
+    assert.ok(send(b, viewer, { op: 'scales', id: 's1', action: 'close' }).blocked && !b.session.scales.s1.closed);
+    b.session.moderation = { active: true, facilitators: [], byId: '1' };
+    assert.ok(send(b, ed, { op: 'scales', id: 's1', action: 'close' }).blocked && !b.session.scales.s1.closed, 'in der Moderation steuert nur sie');
+    b.session.moderation = null;
+    assert.ok(!send(b, ed, { op: 'scales', id: 's2', action: 'close' }).session?.[0].scales?.s2 && !b.session.scales.s2.closed, 'Verborgenes schließt nur, wer es sieht');
+    // Löschen und Rückgängig nimmt die Stimmen mit und bringt sie wieder, andere Stufen verwerfen sie
+    send(b, ed, { op: 'delete', id: 's1' });
+    assert.ok(!b.session.scales.s1);
+    send(b, ed, { op: 'upsert', el: scale('s1') });
+    assert.strictEqual(Object.keys(b.session.scales.s1.votes).length, 2);
+    // Andere Frage, Beschriftung oder Stufe: Stimmen verfallen, Rückgängig bringt sie wieder, Verschieben ändert nichts
+    for (const [k, v, old] of [['title', 'Etwas anderes?', 'Einig?'], ['low', 'x', 'nein'], ['high', 'x', 'ja'], ['max', 7, 5]]) {
+      send(b, ed, { op: 'patch', id: 's1', set: { [k]: v } });
+      assert.ok(!b.session.scales.s1, k);
+      if (k === 'title') assert.ok(vote(viewer, 's1', 1) === true, 'neue Frage, neue Stimmen');
+      send(b, ed, { op: 'patch', id: 's1', set: { [k]: old } });
+      assert.deepStrictEqual(Object.values(b.session.scales.s1.votes), [2, 4], 'zurück: ' + k);
+    }
+    send(b, ed, { op: 'patch', id: 's1', set: { x: 5, color: '#e03131' } });
+    assert.strictEqual(Object.keys(b.session.scales.s1.votes).length, 2);
+    viewer.res.got = [];
+    const close = () => send(b, ed, { op: 'scales', id: 's1', action: 'close' }).blocked;
+    assert.ok(close() === 'scaleFew' && !b.session.scales.s1.closed, 'Ergebnis erst ab drei Stimmen');
+    assert.strictEqual(vote(own, 's1', 2), true);
+    assert.ok(close() === 'scaleFew' && !b.session.scales.s1.closed, 'die dritte Stimme zählt erst, wenn alle ihre Zahl kennen');
+    tally();
+    vote(own, 's1', 3);
+    assert.ok(close() === 'scaleFresh' && !b.session.scales.s1.closed, 'auch eine geänderte Stimme wartet auf die nächste Runde');
+    vote(own, 's1', 2);
+    tally();
+    // Fehlt die Skala, während die Runde läuft, stößt ihre Rückkehr eine neue an
+    vote(own, 's1', null);
+    send(b, ed, { op: 'delete', id: 's1' });
+    tally();
+    b.scaleTimer = null;
+    send(b, ed, { op: 'upsert', el: scale('s1') });
+    assert.ok(b.scaleTimer && sees('9', 'viewer').s1.n === 3, 'zurückgeholt: noch die alte Zahl');
+    tally();
+    assert.strictEqual(sees('9', 'viewer').s1.n, 2);
+    vote(own, 's1', 2);
+    tally();
+    viewer.res.got = [];
+    close();
+    assert.deepStrictEqual(b.session.scales.s1, { min: 1, max: 5, q: ['Einig?', 'nein', 'ja'], closed: true, counts: [0, 2, 0, 1, 0], n: 3 }, 'Einzelstimmen sind verworfen');
+    assert.deepStrictEqual(viewer.res.got.at(-1).scales, { s1: { closed: true, counts: [0, 2, 0, 1, 0], n: 3, min: 1 } });
+    assert.match(vote(viewer, 's1', 1), /steht schon fest/);
+    send(b, ed, { op: 'patch', id: 's1', set: { title: 'Ganz anders?' } });
+    assert.ok(!b.session.scales.s1, 'auch ein Ergebnis gehört nur zu seiner Frage');
+    // Aufdecken bringt den Stand der Skala mit
+    viewer.res.got = [];
+    send(b, own, { op: 'patch', id: 'dunkel', set: { concealed: false } });
+    assert.deepStrictEqual(viewer.res.got.filter((o) => o.op === 'scales').at(-1).scales, { s2: { n: 1, mine: null } });
+    send(b, own, { op: 'scales', id: 's2', action: 'reset' });
+    assert.strictEqual(b.session.scales, null);
+    b.session.incognito = { active: true };
+    assert.strictEqual(vote(viewer, 's2', 1), no, 'im Inkognito-Modus keine Stimmen');
+    b.session.incognito = null;
+    b.session.scales = Object.fromEntries(Array.from({ length: 50 }, (_, i) => ['x' + i, { min: 1, max: 5, votes: {} }]));
+    assert.match(String(vote(viewer, 's2', 1)), /50 Skalen/);
+    const s2 = b.elements.get('s2'), full = { min: 1, max: 5, q: [s2.title, s2.low, s2.high], votes: Object.fromEntries(Array.from({ length: 2000 }, (_, i) => ['u' + i, 1])) };
+    b.session.scales = { s2: full };
+    assert.match(String(vote(viewer, 's2', 1)), /2000 Stimmen/);
+    // Kaputter Zustand aus der Datenbank stört nicht
+    for (const bad of [null, 5, [], {}, { closed: true }, { min: 1, max: 5, votes: null }, { min: 1, max: 5, q: full.q, closed: true, counts: 'x' }]) {
+      b.session.scales = { s2: bad };
+      assert.strictEqual(sees('3', 'viewer'), null, JSON.stringify(bad));
+      send(b, ed, { op: 'patch', id: 'k', set: { title: 'k' } });
+      assert.strictEqual(vote(viewer, 's2', 1), true, JSON.stringify(bad));
+    }
+    for (const bad of ['x', 7, []]) {
+      b.session.scales = bad;
+      assert.strictEqual(sees('3', 'viewer'), null);
+    }
+    b.session.scales = null;
+    clearTimeout(b.scaleTimer);
+    assert.strictEqual(send(b, own, { op: 'scales', id: 's2', action: 'close' }).blocked, 'scaleFew', 'ohne Stimmen dieselbe Antwort wie mit zu wenigen');
+    // Wer dauernd abstimmt, hält das Ergebnis nicht auf: Nach der Wartezeit zählt der freigegebene Stand
+    const scales = require('../lib/scales'), busy = {}, at = scale('s');
+    for (const u of ['a', 'b', 'c']) scales.vote(busy, at, 2, u);
+    scales.publish(busy);
+    scales.vote(busy, at, 5, 'd');
+    assert.deepStrictEqual([0, 5000, 9999].map((t) => scales.close(busy, at, 1e6 + t)), ['fresh', 'fresh', 'fresh']);
+    scales.publish(busy);
+    scales.vote(busy, at, 1, 'e');
+    assert.strictEqual(scales.close(busy, at, 1e6 + 10000), true);
+    assert.deepStrictEqual([busy.scales.s.counts, busy.scales.s.n], [[0, 3, 0, 0, 1], 4], 'ohne die noch nicht freigegebene Stimme');
+    const late = {};
+    for (const u of ['a', 'b', 'c']) scales.vote(late, at, 2, u);
+    scales.publish(late);
+    scales.vote(late, at, 5, 'd');
+    assert.deepStrictEqual([0, 70000].map((t) => scales.close(late, at, 1e6 + t)), ['fresh', 'fresh'], 'ein alter Versuch zählt nicht');
+  }
+
+  /* ---- Wendekarte und Klebepunkt ---- */
+  {
+    const { sanitizeElement } = require('../lib/sanitize');
+    const note = (o = {}) => ({ id: 'n', type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: 'vorn', z: 1, ...o });
+    const keep = (o) => Object.fromEntries(Object.entries(sanitizeElement(o)).filter(([k]) => ['back', 'flipped', 'tapAll', 'glue', 'anchor'].includes(k)));
+    assert.deepStrictEqual(keep(note({ back: 'x'.repeat(20000), flipped: true, tapAll: true })), { back: 'x'.repeat(10000), flipped: true, tapAll: true });
+    for (const o of [note({ flipped: true, tapAll: true }), note({ back: 'h', stack: true, flipped: true }), note({ back: 5 }), { ...note({ back: 'h', flipped: true }), type: 'text' }, note({ anchor: { id: 'a', rx: 0, ry: 0 }, glue: true })]) assert.deepStrictEqual(keep(o), {});
+    const dot = (o) => ({ id: 'p', type: 'emoji', char: '🔴', x: 0, y: 0, w: 28, h: 28, ...o });
+    assert.deepStrictEqual(keep(dot({ glue: true, anchor: { id: 'a', rx: 0.5, ry: 99, boese: 1 } })), { glue: true, anchor: { id: 'a', rx: 0.5, ry: 10 } });
+    assert.deepStrictEqual(keep(dot({ anchor: { id: 'a', rx: 0, ry: 0 } })), {});
+    const b = board([note({ back: 'hinten' }), note({ id: 'offen', back: 'hinten', tapAll: true }), note({ id: 'plain' }), note({ id: 'fremd', back: 'GEHEIM', priv: '1' }), frame('dunkel', 900, { concealed: true }), note({ id: 'drin', x: 950, back: 'GEHEIM', tapAll: true }), dot({ id: 'rand', x: 1500, glue: true, anchor: { id: 'drin', rx: 1, ry: 1 } })]);
+    const flip = (uid, role, id, to) => {
+      const changed = new Set();
+      boards.applySticker(b, { op: 'flip', id, to }, { id: uid }, role, changed);
+      return changed.size;
+    };
+    assert.ok(!flip('5', 'viewer', 'offen', true) && !flip('5', 'commenter', 'n', true) && !flip('5', 'editor', 'plain', true) && !flip('5', 'editor', 'n', 'ja') && !flip('5', 'editor', 'n', false));
+    assert.ok(!flip('5', 'editor', 'fremd', true) && !flip('5', 'editor', 'drin', true) && !b.elements.get('drin').flipped, 'Unsichtbares dreht niemand um');
+    assert.ok(flip('5', 'commenter', 'offen', true) && flip('5', 'editor', 'n', true) && b.elements.get('n').flipped === true && b.elements.get('n').text === 'vorn');
+    assert.ok(flip('5', 'editor', 'n', false) && !('flipped' in b.elements.get('n')));
+    b.session.moderation = { active: true, editLock: true, facilitators: [], byId: '1' };
+    assert.ok(!flip('5', 'editor', 'n', true));
+    b.session.moderation = null;
+    const seen = boards.serialize(b, '5', false, 'viewer');
+    assert.ok(!JSON.stringify(seen).includes('GEHEIM') && !seen.elements.rand, 'Rückseite von Privatem und Verborgenem, Punkt an Verborgenem');
+    // An andere geht nur das umgedrehte Feld, damit gleichzeitig Geändertes bleibt
+    {
+      const w = person(b, 8, 'viewer'), changed = new Set();
+      w.fields = true;
+      b.elements.set('n', { ...b.elements.get('n'), text: 'lang '.repeat(400) });
+      boards.applySticker(b, { op: 'flip', id: 'n', to: true }, { id: '5' }, 'editor', changed);
+      boards.sendLight(b, changed);
+      assert.deepStrictEqual(w.res.got, [{ op: 'patch', id: 'n', set: { flipped: true }, unset: [] }]);
+    }
+    // Klebepunkt an Unsichtbarem haftet nicht. Die Antwort ist dieselbe wie bei einem Ziel, das es nicht gibt.
+    {
+      const who = person(b, 5, 'editor'), stick = (id, at) => ({ ...dot({ id, x: 600 }), glue: true, anchor: { id: at, rx: 0, ry: 0 } });
+      const plainReply = (o, id) => JSON.stringify([o.revert, o.blocked]).replaceAll(id, 'X');
+      const hid = send(b, who, { op: 'upsert', el: stick('d1', 'drin') }), none = send(b, who, { op: 'upsert', el: stick('d2', 'gibtEsNicht') }), priv = send(b, who, { op: 'upsert', el: stick('d3', 'fremd') });
+      assert.ok(['d1', 'd2', 'd3'].every((id) => b.elements.has(id) && !b.elements.get(id).anchor));
+      assert.ok(plainReply(hid, 'd1') === plainReply(none, 'd2') && plainReply(priv, 'd3') === plainReply(none, 'd2'));
+      send(b, who, { op: 'upsert', el: stick('d4', 'n') });
+      send(b, who, { op: 'patch', id: 'd4', set: { anchor: { id: 'drin', rx: 0, ry: 0 } } });
+      assert.ok(!b.elements.get('d4').anchor, 'auch als Feldänderung');
+      send(b, who, { op: 'upsert', el: stick('d5', 'neu') }, { op: 'upsert', el: note({ id: 'neu', x: 600 }) });
+      assert.strictEqual(b.elements.get('d5').anchor.id, 'neu', 'Ziel im selben Paket');
+      send(b, person(b, 1, 'owner'), { op: 'upsert', el: stick('d6', 'drin') });
+      assert.strictEqual(b.elements.get('d6').anchor.id, 'drin', 'wer moderiert, sieht das Ziel');
+    }
+    // Schnittstelle: Ohne Rückseite bleiben auch „umgedreht“ und die Freigabe nicht zurück
+    {
+      const api = require('../lib/api-elements');
+      const el = note({ id: 'a', back: 'h', flipped: true, tapAll: true });
+      const [op] = api.forPatch(el, { backText: null });
+      assert.deepStrictEqual([op.set, op.unset], [{}, ['back', 'flipped', 'tapAll']]);
+    }
+    // Eine im privaten Modus beschriebene Rückseite macht die Notiz privat
+    b.session.privateMode = { active: true, byId: '1' };
+    b.elements.set('leer', note({ id: 'leer', text: '', back: '' }));
+    send(b, person(b, 5, 'editor'), { op: 'patch', id: 'leer', set: { back: 'nur meins' } });
+    assert.strictEqual(b.elements.get('leer').priv, '5');
+  }
+
+  /* ---- Alte Stände: Es gilt das Strengere aus damals und heute ---- */
+  {
+    const c = (id, o = {}) => card(id, { author: 'Anna', ...o });
+    const src = 'data:image/png;base64,AAAA';
+    const live = board([
+      frame('zu', 1000, { concealed: true }), c('jetztDrin', { x: 1100, y: 50 }), c('jetztPrivat', { priv: '1' }), c('offen', { title: 'heute' }), { id: 'bild', type: 'image', x: 0, y: 0, w: 9, h: 9, src },
+      { id: 'dateiZu', type: 'file', x: 1100, y: 100, w: 9, h: 9, fileId: 'geheimeDatei' }, c('aufgedeckt'),
+    ]);
+    const data = [
+      frame('zu', 5000), frame('damalsZu', 3000, { concealed: true }), c('offen', { title: 'früher', reactions: { '👍': { 7: 'Bea' } }, assignee: 'Cem', modLock: true }),
+      c('jetztDrin', { x: 0 }), c('jetztPrivat'), c('damalsDrin', { x: 3100, y: 50 }), c('imAltenRahmen', { x: 5100, y: 50 }), c('imHeutigenBereich', { x: 1100, y: 60 }), c('damalsPrivat', { priv: '7' }), c('eigenesPrivates', { priv: '5' }), c('aufgedeckt', { priv: '5' }),
+      { id: 'linie', type: 'connector', from: { id: 'offen' }, to: { id: 'damalsPrivat' }, label: 'GEHEIM' }, { id: 'bild', type: 'image', x: 0, y: 0, w: 9, h: 9, src }, { id: 'gespraech', type: 'comment', x: 0, y: 0, thread: [{ author: 'Anna', text: 'GEHEIM' }] },
+      { id: 'dateiAlt', type: 'file', x: 0, y: 0, w: 9, h: 9, fileId: 'geheimeDatei' },
+    ];
+    const view = (uid, role) => boards.versionView(live, data, uid, role).map((e) => boards.versionElement(live, e)).filter(Boolean);
+    const mine = view('5', 'editor');
+    assert.deepStrictEqual(mine.map((e) => e.id), ['zu', 'damalsZu', 'offen', 'aufgedeckt', 'bild']);
+    assert.ok(!/Anna|Bea|GEHEIM|"priv"|modLock/.test(JSON.stringify(mine)), JSON.stringify(mine));
+    const old = mine.find((e) => e.id === 'offen');
+    assert.deepStrictEqual([old.title, old.assignee], ['früher', 'Cem']);
+    const pic = mine.find((e) => e.id === 'bild');
+    assert.ok(pic.sameSrc && !pic.src);
+    const lead = view('1', 'owner').map((e) => e.id);
+    // Freie Linien: Ende, Knick oder ein Stück im heute verborgenen Bereich genügt
+    const line = (id, from, to, o = {}) => ({ id, type: 'connector', from, to, label: id, ...o }), far = { x: 0, y: 900 };
+    const lines = [line('ganz', { x: 1100, y: 50 }, { x: 1200, y: 90 }), line('ende', far, { x: 1100, y: 50 }), line('quer', { x: 900, y: 100 }, { x: 1700, y: 100 }), line('knick', far, { x: 50, y: 900 }, { waypoints: [{ x: 1100, y: 60 }] }), line('draussen', far, { x: 3000, y: 900 }), line('haengt', { id: 'offen' }, { x: 1700, y: 75 })];
+    assert.deepStrictEqual(boards.versionView(live, [...lines, c('offen')], '5', 'editor').map((e) => e.id), ['draussen', 'offen']);
+    assert.strictEqual(boards.versionView(live, [...lines, c('offen')], '1', 'owner').length, 7);
+    // Unbekannte Felder alter Stände gehen nicht hinaus, bekannte bleiben
+    const { COPIED } = require('../lib/public-content');
+    for (const type of Object.keys(COPIED)) {
+      const e = boards.versionElement(live, { id: 'q', type, x: 1, author: 'Anna', bearbeitetVon: 'GEHEIM', votes: { 7: 1 }, approval: { by: 'GEHEIM' }, ext: { key: 'GEHEIM' }, reactions: {}, cf_ab12cd34: 'Wert' });
+      assert.deepStrictEqual(Object.keys(e).filter((k) => !['id', 'type', 'x', 'cf_ab12cd34', 'backdrop'].includes(k)), [], type);
+    }
+    assert.strictEqual(boards.versionElement(live, { id: 'q', type: 'unbekannt' }), null);
+    // Laufzeit: großer alter Stand gegen großes Board mit und ohne verborgenen Bereich
+    for (const concealed of [false, true]) {
+      const many = Array.from({ length: 50000 }, (_, i) => c('g' + i, { x: 3000 + i * 10, y: 5000 }));
+      const huge = board([frame('zu', 1000, { concealed }), ...many]), t0 = performance.now();
+      const n = boards.versionView(huge, many, '5', 'editor').length, ms = performance.now() - t0;
+      console.log(`Alter Stand mit 50000 Elementen prüfen: ${Math.round(ms)} ms`);
+      assert.ok(n === 50000 && ms < 3000, `${ms} ms`);
+      const who = person(huge, 5, 'editor'), t1 = performance.now();
+      send(huge, who, ...Array.from({ length: 2000 }, (_, i) => ({ op: 'patch', id: 'g' + i, set: { x: i } })));
+      const took = performance.now() - t1;
+      console.log(`2000 Änderungen auf diesem Board: ${Math.round(took)} ms`);
+      assert.ok(took < 3000, `${took} ms`);
+    }
+    // Das Urteil über ein einzelnes Element stimmt mit dem über alle überein
+    {
+      const Ops = require('../public/js/conceal-ops');
+      let s = 7;
+      const rnd = (n) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
+      for (let round = 0; round < 5000; round++) {
+        const list = Array.from({ length: 12 }, (_, i) => {
+          const box = { id: 'e' + i, x: rnd(900), y: rnd(900), w: 60, h: 60 }, end = () => (rnd(2) ? { id: 'e' + rnd(12) } : { x: rnd(900), y: rnd(900) });
+          return [() => ({ ...box, type: 'frame', w: 400, h: 400, concealed: !!rnd(2) }), () => ({ ...box, type: 'connector', from: end(), to: end() }), () => ({ ...box, type: 'card' }), () => ({ ...box, type: 'emoji', anchor: { id: 'e' + rnd(12) } }), () => ({ ...box, type: 'comment', anchor: { id: 'e' + rnd(12) } })][rnd(5)]();
+        });
+        const map = new Map(list.map((e) => [e.id, e])), set = Ops.concealedIds(map), areas = Ops.areasOf(map);
+        for (const e of list) assert.strictEqual(Ops.isConcealed(e, map, areas), set.has(e.id), JSON.stringify([e, list]));
+        const turned = Ops.concealedIds([...list].reverse());
+        assert.deepStrictEqual([...turned].sort(), [...set].sort(), 'unabhängig von der Reihenfolge');
+      }
+      // Lange Ketten: Klebepunkte an Klebepunkten und Linien an Linien, in ungünstiger Reihenfolge, dazu ein Kreis außerhalb
+      const chain = [frame('zu', 1000, { concealed: true }), c('k0', { x: 1050, y: 50 })];
+      for (let i = 1; i < 50000; i++) chain.push(i % 2 ? { id: 'k' + i, type: 'emoji', x: 9000, y: 9000, w: 30, h: 30, anchor: { id: 'k' + (i - 1) } } : { id: 'k' + i, type: 'connector', from: { id: 'k' + (i - 1) }, to: { x: 9000, y: 0 } });
+      chain.push({ id: 'r1', type: 'emoji', x: 9000, y: 9000, w: 30, h: 30, anchor: { id: 'r2' } }, { id: 'r2', type: 'emoji', x: 9000, y: 9000, w: 30, h: 30, anchor: { id: 'r1' } });
+      for (const list of [chain, [...chain].reverse()]) {
+        const map = new Map(list.map((e) => [e.id, e])), areas = Ops.areasOf(map), t0 = performance.now(), n = Ops.concealedIds(map).size, ms = performance.now() - t0;
+        console.log(`Kette aus 50000 Gliedern verbergen: ${Math.round(ms)} ms`);
+        assert.ok(n === 50000 && ms < 2000, `${n}, ${ms} ms`);
+        assert.ok(Ops.isConcealed(map.get('k49999'), map, areas) && !Ops.isConcealed(map.get('r1'), map, areas));
+      }
+      // Viele Änderungen am Ende einer solchen Kette
+      const long = board(chain), who = person(long, 5, 'owner'), t0 = performance.now();
+      send(long, who, ...Array.from({ length: 2000 }, () => ({ op: 'patch', id: 'k49999', set: { x: 1 + rnd(100) } })));
+      const took = performance.now() - t0;
+      console.log(`2000 Änderungen am Ende der Kette: ${Math.round(took)} ms`);
+      assert.ok(took < 3000, `${took} ms`);
+    }
+    assert.ok(['jetztDrin', 'damalsDrin', 'imAltenRahmen', 'jetztPrivat', 'dateiAlt'].every((id) => lead.includes(id) || id === 'jetztPrivat') && !lead.includes('damalsPrivat') && !lead.includes('eigenesPrivates'), lead.join());
   }
   console.log('Board-Operationen: bestanden');
   process.exit(0);

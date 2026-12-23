@@ -137,6 +137,7 @@ async function renderVersions(side, close) {
   if (currentSidePanel() !== 'versions') return;
   box.innerHTML = '';
   if (!versions.length) box.append(h('p', { class: 'muted pad' }, T('Noch keine Versionen.')));
+  else if (app.canCopy) box.append(h('div', { class: 'side-actions' }, h('button', { class: 'btn small replay-open', onclick: () => app.emit('openReplay', versions) }, h('span', { html: ICONS.play }), T('Wiedergabe'))));
   for (const v of versions) {
     const when = new Date(v.createdAt).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
     box.append(h('div', { class: 'version-row' },

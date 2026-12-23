@@ -393,6 +393,11 @@ async function duplicates(people, ids) {
   await check2(people.viewer, a.id, 'Betrachter dupliziert');
   const b = await people.editor.json('POST', `/api/boards/${ids.id}/versions/${ids.vid}/copy`, {});
   await check2(people.editor, b.id, 'Bearbeiten kopiert Version');
+  // Die Wiedergabe zeigt denselben Ausschnitt; die Besitzerin sieht ihn ganz
+  const seen = await people.editor.call('GET', `/api/boards/${ids.id}/versions/${ids.vid}`), full = await people.owner.call('GET', `/api/boards/${ids.id}/versions/${ids.vid}`);
+  check(seen.status === 200 && seen.text.includes('öffentlich') && !Object.values(SECRET).some((s) => seen.text.includes(s)), `Wiedergabe zeigt Bearbeitenden Verborgenes oder Privates (${seen.status})`);
+  check(full.status === 200 && full.text.includes(SECRET.concealed), 'Wiedergabe: Gegenprobe der Besitzerin');
+  check((await people.viewer.call('GET', `/api/boards/${ids.id}/versions/${ids.vid}`)).status === 403, 'Wiedergabe: Betrachter');
 }
 
 // Der Live-Stand der Board-Verbindung: das, was der Browser tatsächlich bekommt
@@ -1850,6 +1855,7 @@ async function copyPolicy(people) {
     ['API: Kommentare', () => viaApi(name, 'GET', '/comments')],
     ...(name === 'viewer' ? [] : [
       ['Versionskopie', () => p.call('POST', `${url}/versions/${vid}/copy`, {})],
+      ['Version ansehen', () => p.call('GET', `${url}/versions/${vid}`)],
       ['nächste Retro', () => p.call('POST', `${url}/next-retro`, {})],
     ]),
   ];

@@ -147,3 +147,15 @@
   - Ziehen in eine andere Zelle ändert beide Werte in einem Schritt. Jede Karte hat dafür auch zwei Auswahlfelder. „+“ in einer Zelle legt eine Karte mit beiden Werten an.
   - Die Matrix ist eine Tabelle mit Zeilen- und Spaltenköpfen, die Bildschirmleser vorlesen.
   - Kanban mit Zeilen nutzt dasselbe Raster.
+
+### REQ-PROJ-014 Wiedergabe der Versionen
+- **Seit:** 4.45.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die gespeicherten Versionen laufen als Zeitraffer ab, und einzelne Elemente lassen sich aus einem alten Stand zurückholen.
+- **Akzeptanzkriterien:**
+  - „Wiedergabe“ im Versionsverlauf (REQ-PROJ-003) zeigt die Versionen von der ältesten bis zum heutigen Stand, mit 1- bis 4-facher Geschwindigkeit, Regler und Einzelschritten. Dazu stehen Zeitpunkt, Name und die Zahl neuer, geänderter und entfernter Elemente.
+  - Elemente eines alten Stands wählt man im Bild oder in einer Liste aus und kopiert sie als neue Elemente in das heutige Board. Frames nehmen ihren Inhalt mit.
+  - Es entstehen keine zusätzlichen Aufzeichnungen. Versionen werden einzeln geladen, höchstens sechs bleiben im Speicher des Browsers. Bilder, die sich nicht geändert haben, sendet der Server nicht noch einmal.
+  - Den Inhalt alter Stände liefert der Server nur Bearbeitenden und nur, wenn die Person das Board kopieren darf (REQ-BOARD-019). Im Inkognito-Modus ist er gesperrt.
+  - Es fehlt alles, was die Person heute nicht sehen darf: Verborgenes und Privates anderer nach heutigem und nach damaligem Stand. Kommentare, Reaktionen, Stimmen und Namen von Verfassenden sind nie enthalten.
+  - Linien fehlen, sobald ein Ende, ein Knick oder ein Stück davon in einem heute verborgenen Bereich liegt.
+  - Welche Felder hinausgehen, steht in einer Positivliste. Unbekannte Felder alter Stände bleiben auf dem Server.

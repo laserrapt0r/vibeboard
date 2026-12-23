@@ -120,10 +120,13 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 | `pen` | no | position, rotation, lock |
 | `file` | no | position, size, `alt` |
 | `chart` | no | position, size, `title` |
+| `scale` | yes | all listed fields |
 
 - `PATCH` changes only the fields you send. `null` removes an optional field. Unknown fields are refused, not ignored.
 - `opacity` (0.1 to 1) exists on `sticky`, `text`, `shape`, `emoji` and `image`; on `pen` it can only be read.
 - `stack: true` on `sticky` makes it a stack of notes from which participants take single notes; `null` turns it back into a note.
+- `backText` on `sticky` gives the note a back (up to 10,000 characters), `flipped: true` means the back is on top. `backText: null` removes the back together with `flipped`. The back is not hidden: everybody who sees the note can read it.
+- `scale` is an agreement scale with `title`, `lowLabel`, `highLabel`, `min` (0 or 1), `max` (3 to 10) and `color`. The API returns neither votes nor results. Changing `title`, `lowLabel`, `highLabel`, `min` or `max` discards the votes and the result.
 - `states` on `emoji` lists two to six characters the sticker cycles through when clicked. `char` is the current state. `tapByCommenters: true` lets people who may only comment switch it.
 - While a board is in incognito mode, changes through the API are recorded without a name, and new elements stay anonymous for good. Others may still guess from an element's fields that it came from a program.
 - `image` can have a border (`borderColor`, `borderWidth` 0 to 40, `borderOpacity` 0.1 to 1), rounded corners (`cornerRadius` 0 to 500) or a

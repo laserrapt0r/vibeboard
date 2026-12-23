@@ -89,7 +89,8 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 | **Tabellen** | Zellen und Bereiche auswählen; Zellen kopieren und einfügen, auch mit Tabellenprogrammen; je Zelle fett, kursiv, unterstrichen, durchgestrichen, Ausrichtung, Schriftgröße, Text- und Zellenfarbe; Zeilen/Spalten an beliebiger Stelle einfügen und löschen; Spaltenbreiten und Zeilenhöhen ziehen; Tastaturbedienung wie in einer Tabellenkalkulation; Spalten als Zahl, Währung, Prozent, Fortschrittsbalken, Datum, Auswahl oder Person, mit Summen und hervorgehobenen Zellen |
 | **Mindmaps** | Knoten auswählen, dann **Tab** für einen Unterknoten und **Umschalt+Enter** für einen Geschwisterknoten; beim Tippen genügt **Enter** |
 | **Bilder** | per Upload, Drag & Drop oder aus der Zwischenablage; große Bilder werden automatisch verkleinert |
-| **Sticker** | Emojis als frei platzierbare Elemente |
+| **Sticker** | Emojis als frei platzierbare Elemente, dazu farbige Punkte, die an Elementen haften und sich auszählen lassen |
+| **Wendekarten** | Notizen mit Vorder- und Rückseite; umgedreht wird für alle |
 | **Links** | URL an Elemente hängen oder auf ein anderes Element bzw. einen Frame desselben Boards verweisen (ein Klick springt hin, „Zurück“ führt wieder her) |
 | **Kommentare** | Threads an beliebiger Stelle oder am Element (sie folgen ihm), @Erwähnungen mit Vorschlagsliste und Benachrichtigung, „Erledigt“-Status, als Aufgabe zuweisen (mit Fälligkeit), Kommentarübersicht mit Filter „Mir zugewiesen“, Bilder anhängen, einzelnen oder allen Threads folgen, Emoji-Reaktionen, Labels mit Filter, Entscheidungen kennzeichnen und Threads einklappen, Threads anheften, @Alle |
 
@@ -122,6 +123,8 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - Schnell arbeiten: Tab beim Tippen legt die nächste Notiz oder Form daneben an, ein Doppelklick hält ein Werkzeug aktiv, und das Formen-Menü zeigt die zuletzt verwendeten Formen. In Vorlagen lassen sich Beschriftungen direkt ändern, Hintergründe bleiben gesperrt; Retro- und Brainstorming-Vorlagen bieten den passenden Ablauf oder Timer an. Eine Karte in eine Kanban-Spalte zu ziehen setzt ihren Status, und ein Frame lässt sich samt Inhalt löschen.
 - Befehlspalette (Strg+K) für Befehle, Einstellungen, Frames, Vorlagen und Board-Inhalte; Format übertragen (Menü „Mehr“ der Kontextleiste, Strg+Alt+C/V).
 - Formeln in Tabellen: `=SUMME(B2:B5)`, `=B2*C2` und mehr; ein Klick auf eine Zelle fügt den Bezug ein, Σ rechnet die Zellauswahl zusammen.
+- **Am Bildschirmrand anheften:** Gewählte Elemente bleiben beim Bewegen als Miniatur sichtbar, ein Klick springt zum Original. Nur für dich, in diesem Browser
+- **Gliederung:** Frames in Frames erscheinen im Panel „Frames“ als Unterabschnitte, mit Suche, Filter und Mehrfachauswahl
 - Orientierung: Ein leeres Board schlägt den Einstieg vor, das Frames-Panel zeigt Überschriften und gemerkte Ansichten (Alt+1–9), der Filter kennt auch den Status von Karten. Große Boards zeichnen nur, was nah an der Ansicht liegt.
 - Gruppieren, Sperren, Ebenen (Vorder- und Hintergrund), Duplizieren (auch per Alt-Ziehen); ein zweiter Klick in eine
   Gruppe wählt ein einzelnes Element zum Bearbeiten
@@ -244,6 +247,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Abstimmung eingrenzen:** auf einen Frame und Elementarten, Punkte oder Zustimmen/Ablehnen, „Ich bin fertig“, automatisches Ende, wieder öffnen, Ergebnis als Bild
 - **Inkognito-Modus:** Niemand sieht, wer da ist oder von wem neue Beiträge stammen, auf Wunsch nur während einer Abstimmung; keine Anonymität gegenüber der Administration des Servers
 - **Hervorheben und übergeben:** einen Bereich für alle hervorheben, eine laufende Präsentation an eine andere Person übergeben
+- **Zustimmungsskala:** Alle bewerten eine Aussage auf einer Skala; bis zum Ergebnis ist nur die Zahl der Stimmen zu sehen, danach nur die Verteilung
 - **Interaktive Sticker und Notizstapel:** Sticker wechseln beim Anklicken den Zustand, vom Stapel ziehen Teilnehmende einzelne Notizen ab
 - **Töne und Stift:** leise Musik zum Timer, Töne bei Änderungen anderer, nur mit Stift zeichnen (alles wählbar)
 - **Schätzrunde** mit verdeckten Karten für eine Karte oder eine Warteschlange aus mehreren (Fortschritt für alle sichtbar, „Nächste Karte“): Fibonacci-, T-Shirt- oder Stunden-Deck; die Werte bleiben verdeckt,
@@ -284,6 +288,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Mehrere Zuständige:** Bis zu drei Personen je Karte; sie erscheint bei allen unter „Meine Aufgaben“.
 - **Versionsverlauf:**
   - Stände sichern, automatische Versionen alle 30 Minuten während der Bearbeitung.
+  - Gespeicherte Versionen als Zeitraffer abspielen (1- bis 4-fach) und Elemente aus einem alten Stand in das heutige Board kopieren.
   - Frühere Stände wiederherstellen (der aktuelle wird vorher gesichert) oder als Kopie öffnen.
 - **Karten importieren** aus CSV, Excel, Jira oder Azure DevOps:
   - Spalten wie Summary, Assignee, Status, Due Date, Story Points, Priority, Labels werden erkannt.

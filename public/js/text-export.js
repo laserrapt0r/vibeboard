@@ -29,7 +29,8 @@ function contentOf(el, sep) {
     case 'emoji': return el.char || '⭐';
     case 'image': return el.alt || '';
     case 'file': return [el.name, el.alt].filter(Boolean).join(' – ');
-    case 'chart': return el.title || '';
+    case 'chart': case 'scale': return el.title || '';
+    case 'sticky': return [el.text, el.back].filter(Boolean).join(sep === ' | ' ? sep : '\n');
     case 'link': return [el.title || el.name, el.description, sep === ' | ' ? '' : el.url].filter(Boolean).join(' – ');
     default: return el.text || '';
   }

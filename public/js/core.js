@@ -12,7 +12,7 @@ import { votable } from './vote-rules.js';
 import { mindTree, MIND_GAP, MIND_LEVEL, MIND_LEVEL_DOWN } from './layout.js';
 import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
   outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, mergesOf, rectOf, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, safeEl, setElementLookup, sectionedText,
-  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags, setBoardConfig, ROUNDABLE } from './render.js';
+  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags, setBoardConfig, setScales, isOpenScale, rides, isFlipCard, ROUNDABLE } from './render.js';
 import { splitLine, inLasso, straightEnd, frameTitle } from './convert.js';
 import { THEMES } from './highlight.js';
 import { openLink } from './open-link.js';
@@ -393,6 +393,12 @@ function dropUnknownValues() {
 }
 app.on('session', (what) => what === 'cardFields' && dropUnknownValues());
 
+// Neuer Stand der Zustimmungsskalen: nur sie neu zeichnen
+app.on('session', (what) => {
+  if (what !== 'scales') return;
+  setScales(app.session.scales);
+  for (const el of app.els.values()) if (el.type === 'scale') markDirty(el.id);
+});
 app.on('session', (what) => (what === 'all' ? applyConfig() : ['layers', 'cardFields', 'commentLabels'].includes(what) && applyConfig()));
 
 /** Felder und Ebenen aus einer importierten Datei übernehmen, die es hier noch nicht gibt. Der Server prüft sie wie jede Eingabe. */
@@ -430,7 +436,7 @@ function hiddenNow() {
   for (const el of app.els.values()) if (offLayer(el)) off.add(el.id);
   if (!off.size) return next;
   for (const el of app.els.values()) {
-    if (off.has(el.id) || (el.type === 'connector' ? off.has(el.from?.id) || off.has(el.to?.id) : el.type === 'comment' && off.has(el.anchor?.id))) next.hidden.add(el.id);
+    if (off.has(el.id) || (el.type === 'connector' ? off.has(el.from?.id) || off.has(el.to?.id) : rides(el) && off.has(el.anchor.id))) next.hidden.add(el.id);
   }
   return next;
 }
@@ -609,6 +615,7 @@ function renderEnv() {
     reviews: app.reviews,
     unread: app.unreadComments,
     placeholders: true,
+    flip: true,
     me: app.user && app.user.id,
     boardId,
     seesConcealed: !!app.isFacilitator,
@@ -917,6 +924,8 @@ export function deleteEls(ids) {
     const set = new Set(ids);
     for (const el of app.els.values()) {
       if (el.type === 'connector' && ((el.from.id && set.has(el.from.id)) || (el.to.id && set.has(el.to.id)))) set.add(el.id);
+      // Klebepunkte gehen mit dem, woran sie haften
+      if (el.glue && el.anchor && set.has(el.anchor.id) && !isLocked(el)) set.add(el.id);
     }
     for (const id of set) deleteEl(id);
   });
@@ -992,6 +1001,7 @@ function withOwnChanges(target, other, cur) {
     if (rich && (k === 'text' || k === 'runs')) continue;
     if (k === 'priv' || k === 'privName' || JSON.stringify(target[k]) === JSON.stringify(other[k])) continue;
     // Ein interaktiver Sticker, den während dieses Schrittes jemand weiterschaltete: Das war nicht der eigene Schritt
+    if (k === 'flipped' && target.back === other.back) continue;
     if (k === 'char' && target.states && JSON.stringify(target.states) === JSON.stringify(other.states)) continue;
     // Texte: Nur die eigene Änderung zurücknehmen, was andere dazugeschrieben haben, bleibt
     if (TEXT_KEYS.includes(k) && [target[k] ?? '', other[k], cur[k]].every((v) => typeof v === 'string')) out[k] = TextOps.merge3(other[k], target[k] ?? '', cur[k]);
@@ -1173,7 +1183,10 @@ function closeLostEdit(why) {
 /* ---------------- Kommentare hängen am Element ---------------- */
 
 // Lage als Anteil der Größe: So bleibt der Kommentar auch nach dem Skalieren an derselben Stelle
-const anchorable = (el) => !!el && !el.hidden && !el.priv && !el.anon && Number.isFinite(el.w) && Number.isFinite(el.h) && el.w > 0 && el.h > 0 && !['comment', 'connector', 'frame', 'pen'].includes(el.type);
+const anchorable = (el) => !!el && !el.hidden && !el.priv && !el.anon && Number.isFinite(el.w) && Number.isFinite(el.h) && el.w > 0 && el.h > 0 && !el.glue && !['comment', 'connector', 'frame', 'pen'].includes(el.type);
+// Kommentare zeigen mit der Spitze auf die Stelle, Klebepunkte liegen mit der Mitte darauf
+const spotOf = (c) => (c.type === 'comment' ? { x: c.x, y: c.y } : centerOfBox(c));
+const putAt = (c, p) => (c.type === 'comment' ? p : { x: p.x - c.w / 2, y: p.y - c.h / 2 });
 // Gedrehte Elemente: Die Lage gilt in der ungedrehten Form, der Kommentar dreht sich mit
 const makeAnchor = (p, t) => {
   const q = toLocal(t, p);
@@ -1201,11 +1214,12 @@ function followAnchors(t, extra = []) {
   }
   if (!moved.size) return;
   for (const c of [...app.els.values()]) {
-    if (c.type !== 'comment' || !c.anchor || c.draft || !moved.has(c.anchor.id) || isLocked(c)) continue;
+    if (!rides(c) || c.draft || !moved.has(c.anchor.id) || isLocked(c)) continue;
     const target = app.els.get(c.anchor.id);
     if (!target) continue;
-    const p = anchoredAt(c, target);
-    if (p.x !== c.x || p.y !== c.y) setEl({ ...c, ...p });
+    const p = putAt(c, anchoredAt(c, target));
+    const step = c.glue ? 1 : 0.001; // die Mitte eines Punkts liegt selten auf ganzen Pixeln
+    if (Math.abs(p.x - c.x) >= step || Math.abs(p.y - c.y) >= step) setEl({ ...c, ...p });
   }
 }
 
@@ -1228,7 +1242,7 @@ function followersOf(ids) {
     }
   }
   for (const c of app.els.values()) {
-    if (c.type === 'comment' && c.anchor && !c.draft && moving.has(c.anchor.id) && !moving.has(c.id) && !isLocked(c)) out.add(c.id);
+    if (rides(c) && !c.draft && moving.has(c.anchor.id) && !moving.has(c.id) && !isLocked(c)) out.add(c.id);
   }
   return out;
 }
@@ -1239,15 +1253,22 @@ function reanchorMoved(origs) {
   for (const o of origs) {
     const c = getEl(o.id);
     // Nur selbst gewählte Kommentare: Was ein Frame mitnimmt, wurde nicht umgehängt
-    if (!c || c.type !== 'comment' || c.draft || !app.sel.has(c.id) || (c.anchor && moved.has(c.anchor.id))) continue;
-    const t = anchorAt(c);
-    if (t) setEl({ ...c, anchor: makeAnchor(c, t) });
+    if (!c || (c.type !== 'comment' && !c.glue) || c.draft || !app.sel.has(c.id) || (c.anchor && moved.has(c.anchor.id))) continue;
+    const t = anchorAt(spotOf(c));
+    if (t) setEl({ ...c, anchor: makeAnchor(spotOf(c), t) });
     else if (c.anchor) {
       const { anchor, ...rest } = c;
       setEl(rest);
     }
   }
 }
+
+/** Klebepunkt an der Stelle w. Liegt dort ein Element, haftet er daran. */
+export function newDot(w) {
+  const t = anchorAt(w);
+  return makeElement('emoji', w.x, w.y, { char: app.toolOpts.dot, x: w.x - DOT / 2, y: w.y - DOT / 2, w: DOT, h: DOT, glue: true, ...(t ? { anchor: makeAnchor(w, t) } : {}) });
+}
+const DOT = 30;
 
 export function newComment(w, targetId = null) {
   const target = targetId ? getEl(targetId) : anchorAt(w);
@@ -1681,7 +1702,7 @@ export function clearBusy(what) {
 
 export const resendBusy = () => busy && sendBusy();
 
-const sendSel = throttle(() => app.sync.signal('sel', [...app.sel].filter((id) => !isAnonymous(app.els.get(id))).slice(0, 200)), 200);
+const sendSel = throttle(() => app.sync.signal('sel', shareableSel()), 200);
 
 const escXml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -1977,6 +1998,8 @@ export function startEdit(id, opts = {}) {
   const el = getEl(id);
   if (!el || (app.viewOnly && !ownNote(el))) return;
   if (el.type === 'card' && !opts.isNew) return app.emit('editCard', id);
+  if (el.type === 'scale') return app.emit('editScale', id);
+  if (isFlipCard(el) && el.flipped) return app.emit('editBack', id);
   // Beschriftung als eigenes Textelement in derselben Gruppe (z. B. Nachrichten im Sequenzdiagramm)
   if (el.type === 'connector' && !el.label && el.groupId) {
     const txt = [...app.els.values()].find((t) => t.type === 'text' && t.groupId === el.groupId);
@@ -3184,7 +3207,7 @@ export function revealFolded(id) {
   }
   // Knoten, Verbinder oder Kommentar: die Knoten, an denen es hängt
   const el = getEl(id);
-  const start = !el ? [] : el.type === 'connector' ? [el.from?.id, el.to?.id] : el.type === 'comment' ? [el.anchor?.id] : [id];
+  const start = !el ? [] : el.type === 'connector' ? [el.from?.id, el.to?.id] : rides(el) ? [el.anchor.id] : [id];
   const parents = new Map();
   for (const c of app.els.values()) {
     if (c.type === 'connector' && c.mind && c.from?.id && c.to?.id) parents.set(c.to.id, [...(parents.get(c.to.id) || []), c.from.id]);
@@ -3207,7 +3230,7 @@ export function revealFolded(id) {
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
 const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'coAssignees', 'blockedBy', 'action', 'priority'];
-const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed', 'mindDir', 'mindAuto', 'stack', 'states', 'tapAll'];
+const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed', 'mindDir', 'mindAuto', 'stack', 'states', 'tapAll', 'back', 'flipped', 'glue', 'anchor'];
 
 function freeSpotNextTo(el) {
   const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
@@ -3441,7 +3464,28 @@ const pointers = new Map();
 let lastCursorWorld = { x: 0, y: 0 };
 export const lastPointer = () => lastCursorWorld;
 
-const sendCursor = throttle((p) => app.sync && app.sync.signal('cursor', p), 60);
+// Über einer offenen Skala und kurz danach geht kein Zeiger hinaus: Andere sähen sonst, auf welche Stufe jemand tippt oder von wo er wegfährt.
+// Er verschwindet bei ihnen (null), statt am Rand stehen zu bleiben.
+const HUSH_PX = 60, HUSH_MS = 2500;
+let hushUntil = 0, cursorShown = false;
+const nearScale = (p) => {
+  const m = HUSH_PX / Math.min(1, app.view.z);
+  for (const el of app.els.values()) {
+    if (!isOpenScale(el)) continue;
+    const b = bounds(el);
+    if (p.x >= b.x - m && p.x <= b.x + b.w + m && p.y >= b.y - m && p.y <= b.y + b.h + m) return true;
+  }
+  return false;
+};
+const sendCursor = throttle((p) => {
+  if (!app.sync) return;
+  if (nearScale(p)) hushUntil = Date.now() + HUSH_MS;
+  if (Date.now() >= hushUntil) app.sync.signal('cursor', p);
+  else if (cursorShown) app.sync.signal('cursor', null);
+  cursorShown = Date.now() >= hushUntil;
+}, 60);
+// Was andere von der eigenen Auswahl erfahren
+export const shareableSel = () => [...app.sel].filter((id) => !isAnonymous(app.els.get(id)) && !isOpenScale(app.els.get(id))).slice(0, 200);
 
 function hitInfo(target) {
   if (!target || !target.closest) return null;
@@ -3487,7 +3531,9 @@ window.addEventListener('pointerup', (e) => {
   if (!t || t.pointer !== e.pointerId) return;
   tapLink = null;
   if (e.pointerType === 'touch' && Date.now() - t.at >= TAP_MS) return;
-  if (Math.hypot(e.clientX - t.x, e.clientY - t.y) < 10) app.emit('openWordLink', t.href, t.id);
+  if (Math.hypot(e.clientX - t.x, e.clientY - t.y) >= 10) return;
+  if (t.widget) app.emit('tapWidget', t.widget);
+  else app.emit('openWordLink', t.href, t.id);
 });
 ['pointercancel', 'contextmenu'].forEach((k) => window.addEventListener(k, () => (tapLink = null)));
 // Auf dem Mac ist Strg+Klick der Rechtsklick
@@ -3586,6 +3632,16 @@ function onDown(e) {
       tapLink = { href: word.dataset.href, id, x: e.clientX, y: e.clientY, at: Date.now(), pointer: e.pointerId };
       if (withKey) return;
     }
+  }
+  // Stufe einer Zustimmungsskala: zählt erst beim Loslassen an derselben Stelle, ziehen verschiebt weiter
+  const step = e.target.closest && e.target.closest('[data-scale]');
+  if (step && e.button === 0 && app.tool === 'select' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !app.touchPick && !app.session.voting?.active) {
+    tapLink = { widget: { id: step.dataset.scale, value: Number(step.dataset.value) }, x: e.clientX, y: e.clientY, at: Date.now(), pointer: e.pointerId };
+  }
+  const flip = e.target.closest && e.target.closest('.flip-btn');
+  if (flip && e.button === 0 && (app.tool === 'select' || app.viewOnly) && !app.session.voting?.active) {
+    app.emit('flipCard', flip.dataset.flip);
+    return;
   }
   // Knopf am Mindmap-Knoten: Ast ein- oder ausklappen
   const foldBtn = e.target.closest && e.target.closest('[data-fold]');
@@ -3800,7 +3856,7 @@ function onDown(e) {
       eraseAt(e, w);
       return;
     case 'emoji': {
-      const el = makeElement('emoji', w.x, w.y);
+      const el = app.toolOpts.dot ? newDot(w) : makeElement('emoji', w.x, w.y);
       act(() => setEl(el));
       return;
     }
@@ -4860,7 +4916,7 @@ export function syncEraserCursor() {
 }
 
 // Deckt dieses Element Striche unter ihm zu? Was man nicht sieht, wird nicht wegradiert.
-const COVERING = new Set(['sticky', 'card', 'table', 'code', 'file', 'chart', 'image', 'link']);
+const COVERING = new Set(['scale', 'sticky', 'card', 'table', 'code', 'file', 'chart', 'image', 'link']);
 const covers = (el) => alphaOf(el) >= 1 && (COVERING.has(el.type) || (el.type === 'shape' && !!el.fill && el.fill !== 'none' && el.fill !== 'transparent'));
 
 // Zugedeckte Fläche. Runde und eckige Formen füllen ihren Rahmen nicht aus: Bei ihnen zählt nur die Mitte.
@@ -4987,7 +5043,7 @@ stage.addEventListener('dblclick', (e) => {
   const fh = hitInfo(e.target);
   if (fh && fh.el.type === 'file') return app.emit('openFile', fh.el.id);
   if (fh && fh.el.type === 'link' && !fh.el.hidden) return e.target.closest?.('.embed-btn') ? undefined : app.emit('openLinkCard', fh.el.id);
-  if (e.target === editor || editor.contains(e.target) || stage.classList.contains('voting') || e.target.closest?.('[data-fold]')) return;
+  if (e.target === editor || editor.contains(e.target) || stage.classList.contains('voting') || e.target.closest?.('[data-fold], .flip-btn, [data-scale]')) return;
   if (app.notesOpen && fh && !ownNote(fh.el) && !(fh.el.type === 'frame' && !fh.frameTitle)) {
     if (fh.el.type !== 'comment') explainReadOnly();
     return;
@@ -5110,6 +5166,7 @@ export function duplicateEls(list, dx = 20, dy = 20, select = true) {
       delete n.reactions; // Reaktionen galten dem Original
       if (n.type === 'chart' && idMap.has(n.sourceId)) n.sourceId = idMap.get(n.sourceId);
       // Verweise zeigen innerhalb der Kopie auf die Kopie, sonst auf dasselbe Ziel. Auf fremden Boards gibt es das nicht.
+      if (n.anchor) n.anchor = idMap.has(n.anchor.id) ? { ...n.anchor, id: idMap.get(n.anchor.id) } : undefined;
       if (n.linkTo) n.linkTo = idMap.get(n.linkTo) || (getEl(n.linkTo) ? n.linkTo : undefined);
       // Mitkopierte Blockierer: Die Kopie hängt an der Kopie. Andere gelten weiter, der Server streicht sie auf fremden Boards.
       if (n.blockedBy) n.blockedBy = n.blockedBy.map((id) => idMap.get(id) || id);

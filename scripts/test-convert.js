@@ -24,6 +24,14 @@ require('./dom-stub');
     same(mid(el), mid(note), 'Mitte bleibt');
     assert.ok(safeEl(el) && !/NaN|undefined/.test(renderElement(safeEl(el))), 'lässt sich zeichnen');
   }
+  // Wendekarte: Die obere Seite bleibt, die andere wird als Verlust genannt
+  const cardNote = { ...note, tags: [], back: 'Antwort', tapAll: true };
+  for (const [flipped, text, lost] of [[undefined, 'Fett und mehr', 'Rückseite'], [true, 'Antwort', 'Vorderseite']]) {
+    for (const r of [c.convertEl({ ...cardNote, flipped }, 'shape'), c.convertEl({ ...cardNote, flipped }, 'text')]) same([r.el.text, r.lost, 'back' in r.el, 'flipped' in r.el, 'tapAll' in r.el, !!r.el.runs], [text, [lost], false, false, false, !flipped]);
+    const r = c.frameFrom({ ...cardNote, flipped }, { title: 'F' });
+    assert.ok(r.el.title === text && r.lost.includes(lost) && !('back' in r.el) && !('flipped' in r.el));
+  }
+  same(c.convertEl({ ...cardNote, back: '' }, 'shape').lost, [], 'leere Rückseite ist kein Verlust');
   const form = c.convertEl(note, 'shape');
   same([form.lost, form.el.tags, form.el.fill, form.el.shape], [[], ['a'], '#ffcee0', 'rect'], 'Notiz → Form verliert nichts');
   same(c.convertEl(note, 'text').lost, ['Schlagwörter'], 'Text kennt keine Schlagwörter: genannt');

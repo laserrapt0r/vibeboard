@@ -105,6 +105,7 @@
   - Solange ein Board verborgene Bereiche hat, startet nur der Besitzer die Moderation (sonst sähe, wer sie startet, die Inhalte), und Versionen stellen nur Moderierende wieder her.
   - Kommentare in verborgenen Bereichen erreichen nur Moderierende, lösen keine Benachrichtigungen aus und erscheinen im Aktivitätsverlauf ohne Text. Schätzrunden und Besprechungen geben keine verborgenen Titel preis.
   - Geändert in 4.15.0: Überquert ein Element die Bereichsgrenze, ohne dass sich ein Frame ändert, folgen Verbinder und Kommentare daran sofort. Board- und Versionskopien lassen Verbinder zu nicht mitkopierten Elementen weg.
+  - Geändert in 4.45.0: Kommentare, Klebepunkte und Linien, die an Verborgenem hängen, sind mit verborgen, auch über beliebig viele Glieder (etwa ein Kommentar an einem Klebepunkt oder eine Linie an einer Linie) und unabhängig von der Reihenfolge auf dem Board.
 
 ### REQ-MOD-011 Moderation und Privatmodus ohne Moderierende
 - **Seit:** 4.11.3 · **Priorität:** Muss · **Status:** umgesetzt
@@ -270,3 +271,22 @@
   - Vor dem Modus Begonnenes geht nicht verloren: Ein halber Kommentar bleibt stehen, ein schon abgeschickter und eine laufende Rundgang-Aufnahme werden nach dem Ende gespeichert.
   - **Nicht verborgen** und so benannt: Namen an allem von vorher; wer den Modus, eine Abstimmung oder die Moderation gestartet hat; wer das Board freigibt oder um Zugriff bittet; bei Abstimmungen die Zahl der Anwesenden; Teilnehmende einer schon laufenden Konferenz; nach dem Ende, wer dann noch da ist oder das Board inzwischen erstmals geöffnet hat; Rückschlüsse aus Inhalt, Schreibweise und Zeitpunkt, auch aus der Sprache voreingestellter Texte und Angaben in Bildern; manchmal der Weg, auf dem etwas entstand (Notizen von Gästen liegen auf keiner Ebene, über die API oder aus einer Datei Eingefügtes kann an Größe, Farbe oder Lage zu erkennen sein). Die Administration des Servers kann aus Protokollen, Datenbank und Netzwerkdaten unter Umständen zuordnen; der Modus ist keine Anonymität gegenüber dem Betrieb. Das Sicherheitsprotokoll hält Verwaltung wie Einladungen weiter mit Namen fest.
   - Kommentare sind bewusst gesperrt statt anonym: Antworten, Erwähnungen, Zuständige und Benachrichtigungen brauchen die Person.
+
+### REQ-MOD-026 Zustimmungsskala
+- **Seit:** 4.45.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Eine Aussage auf dem Board, zu der alle auf einer Skala Stellung nehmen.
+- **Akzeptanzkriterien:**
+  - Eine Skala beginnt bei 0 oder 1 und endet bei 3 bis 10. Frage und Beschriftungen der Enden sind frei. Einfügen lässt sie sich im Menü der Moderation und beim Sticker-Werkzeug.
+  - Abstimmen dürfen wie bei Schnellumfragen alle, die das Element sehen, auch wer nur ansehen darf: eine Stimme je Person, bis zum Ergebnis änderbar. Ohne Maus geht es mit Enter und einem Dialog. Im Inkognito-Modus ist die Skala gesperrt.
+  - Bis zum Ergebnis sendet der Server allen nur die Zahl der Stimmen und jeder Person die eigene. „Ergebnis zeigen“ verwirft die Einzelstimmen. Gesendet und gespeichert wird danach nur die Verteilung.
+  - Die Zahl geht gesammelt und um 4 bis 8 Sekunden verzögert hinaus, auch beim Neuladen. Ändert sie sich nicht, erfahren andere nichts. Speicherstand und Zeitpunkt der letzten Änderung verraten Stimmen nicht.
+  - Über einer offenen Skala und kurz danach zeigt der Browser anderen weder den eigenen Mauszeiger noch, dass die Skala ausgewählt ist. Der Laserpointer bleibt sichtbar, denn mit ihm zeigt man absichtlich.
+  - Ein Ergebnis gibt es erst ab 3 Stimmen, der Server lehnt es vorher mit einer Meldung ab, ohne Stimmen mit derselben. Es zählt die Zahl, die schon alle sehen.
+  - Kamen seither Stimmen dazu oder änderten sich welche, gibt es das Ergebnis erst nach der nächsten Freigabe der Zahl. Ein Hinweis nennt die Wartezeit. Gehen dauernd Stimmen ein, zählt beim erneuten Versuch ab 10 Sekunden später der zuletzt freigegebene Stand. Noch jüngere Stimmen und Rücknahmen fehlen dann im Ergebnis.
+  - **Nicht verborgen:** Stimmen alle gleich, ist klar, wie jede Person gestimmt hat. Wer andere Stimmen kennt, kann bei wenigen Teilnehmenden die übrigen errechnen. Der Dialog sagt beides.
+  - **Nicht verborgen:** Bis zum Ergebnis stehen die Einzelstimmen mit der Kennung der Person in der Datenbank. Wer den Server betreibt, kann sie lesen. Eine Verschleierung brächte wenig, solange der Server kein Geheimnis außerhalb der Datenbank hat.
+  - „Deine Stimme“ meldet der Browser erst, wenn der Server sie angenommen hat. Sonst nennt eine Meldung den Grund.
+  - „Ergebnis zeigen“ und „Skala neu beginnen“ dürfen nur Moderierende bzw. ohne laufende Moderation Bearbeitende. Der Server prüft das und, ob die Person das Element sehen darf.
+  - Eine andere Frage, andere Beschriftungen oder Stufen verwerfen Stimmen und Ergebnis, der Dialog sagt das vorher. „Suchen und Ersetzen“ lässt Skalen mit Stimmen darum aus. Rückgängig bringt die Stimmen zurück, auch nach dem Löschen, solange der Server läuft. Bei einer Skala in einem verborgenen Bereich entfallen sie dabei endgültig.
+  - Stimmen gelangen in keine Kopie, Vorlage, Version, Einbettung und API. Exporte dieser Ansicht zeigen Skala und geschlossenes Ergebnis.
+  - Höchstens 50 Skalen mit Stimmen je Board und 2000 Stimmen je Skala.

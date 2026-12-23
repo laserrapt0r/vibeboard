@@ -65,6 +65,7 @@
   - Geändert in 4.20.0: Gedrehte Notizen, Texte, Formen und Bilder behalten ihre Drehung (`rot`); eingeklappte Mindmap-Äste fehlen (REQ-ELEM-025).
   - Geändert in 4.16.0: Der Frame-Titel steht im Titelfeld der Folie (Platzhalter `title`, sichtbar in der Gliederung von PowerPoint), die Inhalte rücken darunter. Folien ohne Titel und der Export ohne Frames nutzen die ganze Fläche.
   - Geändert in 4.20.0: Bilder tragen ihre Bildbeschreibung als Alternativtext, Listenpunkte in Notizen, Texten und Formen einen hängenden Einzug (REQ-ELEM-026, REQ-EDIT-024).
+  - Geändert in 4.45.0: Beschriftungen von Linien werden als bearbeitbare Textfelder ausgegeben, in lesbarer Farbe auf dem Untergrund der Linie. Bei Kurven, die hier gerade sind, stehen sie auf der geraden Linie.
   - Geändert in 4.21.0: Ausgeblendete Folien sind enthalten und in PowerPoint als ausgeblendet gekennzeichnet (`show="0"`). Die Deckkraft kommt als Alphawert mit (REQ-MOD-013, REQ-ELEM-027).
   - Geändert in 4.34.0: Die Schriftart kommt mit (REQ-EDIT-032).
 

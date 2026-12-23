@@ -89,7 +89,8 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 | **Tablas** | Seleccionar celdas y rangos; copiar y pegar celdas, también con programas de hojas de cálculo; por celda negrita, cursiva, subrayado, tachado, alineación, tamaño de letra, color de texto y de celda; insertar y eliminar filas/columnas en cualquier posición; arrastrar anchos de columna y alturas de fila; manejo con el teclado como en una hoja de cálculo; columnas como número, moneda, porcentaje, barra de progreso, fecha, selección o persona, con totales y celdas resaltadas |
 | **Mapas mentales** | Selecciona un nodo y pulsa **Tab** para un nodo hijo y **Enter** para un nodo hermano |
 | **Imágenes** | mediante carga, arrastrar y soltar o desde el portapapeles; las imágenes grandes se reducen automáticamente |
-| **Stickers** | Emojis como elementos que se colocan libremente |
+| **Stickers** | Emojis como elementos que se colocan libremente, y puntos de colores que se pegan a un elemento y se pueden contar |
+| **Tarjetas giratorias** | Notas con anverso y reverso; se giran para todos |
 | **Enlaces** | Adjunta una URL a los elementos o enlaza con otro elemento o marco del mismo tablero (un clic salta hasta allí, «Atrás» regresa) |
 | **Comentarios** | Hilos en cualquier lugar o unidos a un elemento (lo siguen), @menciones con lista de sugerencias y notificación, estado «Hecho», asignar como tarea (con vencimiento), resumen de comentarios con el filtro «Asignado a mí», imágenes adjuntas, seguir hilos concretos o todos, reacciones con emojis, etiquetas con filtro, marcar decisiones y contraer hilos, fijar hilos, @todos |
 
@@ -122,6 +123,8 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - Trabajo rápido: Tab al escribir añade la siguiente nota o forma al lado, un doble clic mantiene activa una herramienta y el menú de formas muestra las usadas recientemente. En las plantillas, las etiquetas se editan directamente y los fondos siguen bloqueados; las plantillas de retro y brainstorming ofrecen su flujo o temporizador. Arrastrar una tarjeta a una columna Kanban fija su estado, y un marco se puede eliminar con su contenido.
 - Paleta de comandos (Ctrl+K) para comandos, ajustes, marcos, plantillas y contenido del tablero; copiar formato (menú «Más» de la barra contextual, Ctrl+Alt+C/V).
 - Fórmulas en tablas: `=SUMA(B2:B5)`, `=B2*C2` y más; un clic en una celda inserta su referencia, y Σ calcula sobre las celdas seleccionadas.
+- **Fijar al borde de la pantalla:** los elementos elegidos siguen visibles como miniaturas al moverte; un clic salta al original. Solo para ti, en este navegador
+- **Esquema:** los marcos dentro de marcos aparecen como subsecciones en el panel de marcos, con búsqueda, filtro y selección múltiple
 - Orientación: un tablero vacío sugiere cómo empezar, el panel de marcos muestra títulos y vistas guardadas (Alt+1–9) y el filtro incluye el estado de las tarjetas. Los tableros grandes solo dibujan lo que está cerca de la vista.
 - Agrupar, bloquear, capas (primer plano y fondo), duplicar (también arrastrando con Alt); un segundo clic en un grupo
   selecciona un solo elemento para editarlo
@@ -249,6 +252,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Votaciones acotadas:** a un marco y tipos de elemento, puntos o aprobar/rechazar, «He terminado», final automático, reabrir, resultado como imagen
 - **Modo incógnito:** nadie ve quién está ni de quién son las aportaciones nuevas, si se quiere solo durante una votación; no hay anonimato frente a la administración del servidor
 - **Destacar y ceder:** destacar un área para todos, ceder una presentación en curso a otra persona
+- **Escala de acuerdo:** todos valoran una afirmación en una escala; hasta el resultado solo se ve el número de votos y después solo la distribución
 - **Pegatinas interactivas y pilas de notas:** las pegatinas cambian de estado al hacer clic y los participantes cogen notas sueltas de una pila
 - **Sonidos y lápiz:** música suave con el temporizador, sonidos cuando otros cambian algo, dibujar solo con lápiz (todo opcional)
 - **Ronda de estimación** con tarjetas ocultas para una tarjeta o una cola de varias (progreso visible para todos, «Siguiente tarjeta»): baraja de Fibonacci, de tallas de camiseta o de horas;
@@ -289,6 +293,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Varios responsables:** Hasta tres personas por tarjeta; aparece en «Mis tareas» de todas ellas.
 - **Historial de versiones:**
   - Guardar versiones, versiones automáticas cada 30 minutos durante la edición.
+  - Reproducir las versiones guardadas a cámara rápida (de 1× a 4×) y copiar elementos de una versión antigua al tablero actual.
   - Restaurar versiones anteriores (la actual se guarda antes) o abrirlas como copia.
 - **Importar tarjetas** desde CSV, Excel, Jira o Azure DevOps:
   - Se reconocen columnas como Summary, Assignee, Status, Due Date, Story Points, Priority, Labels.

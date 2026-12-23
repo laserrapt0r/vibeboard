@@ -22,6 +22,37 @@ require('./dom-stub');
   const who = g.peopleOf(cards);
   const keys = (id, opts) => g.groupsOf(cards, dim(id), who, { done, ...opts }).list.map((x) => x.key);
 
+  /* ---- Gliederung der Frames (public/js/outline.js) ---- */
+  const { frameTree, moveSection, visibleRows } = await import('../public/js/outline.js');
+  const fr = (id, x, y, w, h, o) => ({ id, x, y, w, h, title: id, ...o });
+  const tree = frameTree([fr('Kapitel', 0, 0, 1000, 1000), fr('Anhang', 2000, 0, 500, 500), fr('Tief', 110, 110, 50, 50, { stage: 'done' }), fr('Übersicht', 100, 100, 400, 400), fr('Ragt', 900, 900, 200, 200), fr('Gleich', 2000, 0, 500, 500)]);
+  const shape = (rows) => rows.map((r) => `${r.level}${r.f.id}${r.no}`);
+  same(shape(tree), ['0Kapitel1', '1Übersicht4', '2Tief3', '0Anhang2', '0Ragt5', '0Gleich6'], 'kleinster umschließender Frame, gleich große sind Geschwister, Nummern bleiben');
+  same(visibleRows(tree, { closed: new Set(['Kapitel']) }).map((r) => r.f.id), ['Kapitel', 'Anhang', 'Ragt', 'Gleich']);
+  same(visibleRows(tree, { q: 'uber', closed: new Set(['Kapitel']) }).map((r) => [r.f.id, r.context]), [['Kapitel', true], ['Übersicht', false]], 'Suche findet auch Eingeklapptes, ohne Akzente');
+  same(visibleRows(tree, { keep: (f) => f.stage === 'done' }).map((r) => [r.f.id, r.context]), [['Kapitel', true], ['Übersicht', true], ['Tief', false]]);
+  same(frameTree([]), []);
+  const nest = Array.from({ length: 300 }, (_, i) => fr('n' + i, i, i, 1000 - 2 * i, 1000 - 2 * i));
+  assert.strictEqual(frameTree(nest).at(-1).level, 299, 'tief verschachtelt');
+  // Verschieben nimmt den ganzen Abschnitt mit, auch wenn seine Teile verstreut nummeriert sind
+  const flat = [fr('A', 0, 0, 500, 500), fr('B', 1000, 0, 500, 500), fr('C', 2000, 0, 500, 500), fr('B1', 1010, 10, 100, 100), fr('A1', 10, 10, 200, 200), fr('A2', 300, 300, 100, 100), fr('A1a', 20, 20, 50, 50)];
+  const moved = (id, d) => moveSection(flat, id, d)?.map((f) => f.id).join(' ');
+  assert.strictEqual(moved('A', 1), 'B B1 A A1 A2 A1a C');
+  assert.strictEqual(moved('B', -1), 'B B1 A A1 A2 A1a C');
+  assert.strictEqual(moved('C', -1), 'A C B B1 A1 A2 A1a');
+  assert.strictEqual(moved('A2', -1), 'A B C B1 A2 A1 A1a');
+  same([moved('A', -1), moved('C', 1), moved('B1', 1), moved('weg', 1)], [undefined, undefined, undefined, undefined], 'am Rand geschieht nichts');
+  // Laufzeit: viele Frames nebeneinander und tief ineinander, jeweils Baum, Filter und Verschieben
+  for (const many of [Array.from({ length: 4000 }, (_, i) => fr('w' + i, (i % 60) * 200, Math.floor(i / 60) * 200, 150, 150)), Array.from({ length: 4000 }, (_, i) => fr('t' + i, i, i, 10000 - 2 * i, 10000 - 2 * i))]) {
+    const t0 = performance.now(), big = frameTree(many);
+    visibleRows(big, { q: '9' });
+    visibleRows(big);
+    moveSection(many, many[1].id, -1);
+    const ms = performance.now() - t0;
+    console.log(`4000 Frames gliedern: ${Math.round(ms)} ms`);
+    assert.ok(big.length === 4000 && ms < 3000, `Gliederung braucht ${ms} ms`);
+  }
+
   /* ---- Gruppen und Reihenfolge ---- */
   same(keys('status', { onBoard: ['Neu', 'Offen'], extra: ['Später'] }), ['', 'Neu', 'Offen', 'Später', 'Erledigt'], 'Board zuerst, Erledigtes zuletzt');
   same(keys('person'), ['', 'name:alex', 'id:1'], 'eingetragener Name zählt zum einzigen Konto, das so heißt');

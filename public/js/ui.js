@@ -5,7 +5,7 @@ import { applyBrand,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
-  headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
+  headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -14,6 +14,7 @@ import { openFolderDialog } from './board-folder.js';
 import { archiveBoard, openBoardTags, setFavorite, unarchiveBoard } from './board-organize.js';
 import { openBoardInfo, statusTag } from './board-info.js';
 import { STATUS } from './board-status.js';
+import { frameTree, moveSection, visibleRows } from './outline.js';
 import { openLink } from './open-link.js';
 import { openShareDialog, openAccessRequestDialog, openLinkPasswordDialog } from './share.js';
 import { accountMenuItems } from './account.js';
@@ -371,7 +372,7 @@ function showFlyout(id, anchor) {
       break;
     }
     case 'emoji':
-      content = h('div', {}, h('div', { class: 'pop-title' }, T('Sticker')), h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn' + (o.emoji === em ? ' active' : ''), onclick: () => { o.emoji = em; done(); } }, em))));
+      content = h('div', {}, h('div', { class: 'pop-title' }, T('Sticker')), h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn' + (!o.dot && o.emoji === em ? ' active' : ''), onclick: () => { o.emoji = em; o.dot = null; done(); } }, em))));
       break;
   }
   if (id === 'text') content = h('div', {}, h('div', { class: 'pop-title' }, T('Neue Texte')));
@@ -1856,8 +1857,81 @@ export function showSidePanel(kind) {
 
 export const currentSidePanel = () => sidePanel;
 
-const renderSideThrottled = throttle(() => renderSidePanel(), 500);
+const renderSideThrottled = throttle(() => (sidePanel === 'frames' && refillOutline()) || renderSidePanel(), 500);
 app.on('render', () => sidePanel === 'frames' && renderSideThrottled());
+// Wer gerade sucht oder filtert, behält Feld und Auswahlliste: Nur die Abschnitte darunter werden neu gezeichnet
+const refillOutline = () => {
+  const ul = side.querySelector('.outline-tools')?.contains(document.activeElement) && side.querySelector('.frame-list');
+  if (ul) fillOutline(ul, frames());
+  return !!ul;
+};
+
+// Gliederung im Panel „Frames“ (outline.js). Was hier gesucht, gefiltert und eingeklappt ist, gilt, solange die Seite offen ist.
+const outline = { q: '', filter: '', closed: new Set(), last: null };
+const outlineFilters = () => [['', T('Alle Abschnitte')], ...Object.entries(STATUS).map(([v, [label]]) => [v, label]), ['none', T('Kein Status')], ...(app.baseViewOnly ? [] : [['off', T('Ausgeblendete Folien')]])];
+const outlineKeep = () => (!outline.filter ? null : outline.filter === 'off' ? (f) => !!f.slideOff : outline.filter === 'none' ? (f) => !f.stage : (f) => f.stage === outline.filter);
+const outlineRows = (list, tree = frameTree(list)) => visibleRows(tree, { closed: outline.closed, q: outline.q, keep: outlineKeep() });
+
+function outlineTools(list, ul) {
+  const refill = () => fillOutline(ul, frames());
+  const many = h('button', { type: 'button', class: 'btn small outline-all', onclick: () => setSelection(outlineRows(frames()).filter((r) => !r.context).map((r) => r.f.id)) }, T('Alle auswählen'));
+  return h('div', { class: 'side-actions outline-tools' },
+    h('input', { type: 'search', class: 'outline-search', value: outline.q, placeholder: T('Abschnitt suchen'), 'aria-label': T('Abschnitt suchen'), oninput: (e) => { outline.q = e.target.value; refill(); } }),
+    h('select', { 'aria-label': T('Abschnitte filtern'), onchange: (e) => { outline.filter = e.target.value; refill(); } }, outlineFilters().map(([v, label]) => h('option', { value: v, selected: v === outline.filter }, label))),
+    app.viewOnly ? null : many);
+}
+
+// Klick wählt aus und springt hin. Mit Strg oder dem Kästchen kommt ein Abschnitt zur Auswahl dazu, mit Umschalt alles bis hierher.
+function pickSection(e, f, rows) {
+  const ids = rows.filter((r) => !r.context).map((r) => r.f.id);
+  if (e.shiftKey && outline.last && ids.includes(outline.last) && !app.viewOnly) {
+    const [a, b] = [ids.indexOf(outline.last), ids.indexOf(f.id)].sort((x, y) => x - y);
+    return setSelection([...new Set([...app.sel, ...ids.slice(a, b + 1)])]);
+  }
+  outline.last = f.id;
+  if ((e.ctrlKey || e.metaKey) && !app.viewOnly) return toggleSection(f);
+  revealFolded(f.id);
+  setSelection([f.id]);
+  fitTo({ x: f.x, y: f.y, w: f.w, h: f.h }, { pad: 40, maxZ: 4 });
+}
+const toggleSection = (f) => setSelection(app.sel.has(f.id) ? [...app.sel].filter((id) => id !== f.id) : [...app.sel, f.id]);
+
+function fillOutline(ul, list) {
+  const focus = ul.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  const tree = frameTree(list), roots = tree.filter((r) => !r.parent), placeOf = new Map();
+  for (const group of [roots, ...tree.map((r) => r.kids)]) group.forEach((r, k) => placeOf.set(r.no, [k, group.length]));
+  const rows = outlineRows(list, tree), filtered = !!(outline.q.trim() || outline.filter);
+  ul.replaceChildren();
+  if (list.length && !rows.length) ul.append(h('p', { class: 'muted pad' }, T('Kein Abschnitt passt dazu.')));
+  for (const row of rows) {
+    const { f, no, level, kids } = row;
+    const prev = h('div', { class: 'frame-thumb' });
+    const inside = frameChildren(f);
+    const ids = new Set(inside.map((k) => k.id));
+    for (const c of app.els.values()) if (c.type === 'connector' && c.from.id && c.to.id && ids.has(c.from.id) && ids.has(c.to.id)) inside.push(c);
+    prev.innerHTML = renderSvgDocument([f, ...inside.filter((k) => !isFolded(k.id))], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0, board: boardBackground(app.session) }).svg;
+    // Nach oben und unten geht es unter Geschwistern: Ein Unterabschnitt bleibt in seinem Abschnitt
+    const [k, count] = placeOf.get(no);
+    const shut = outline.closed.has(f.id), title = f.title || T('Frame');
+    ul.append(h('div', { class: 'frame-item' + (app.sel.has(f.id) ? ' active' : '') + (f.slideOff && !app.baseViewOnly ? ' off' : '') + (row.context ? ' context' : ''), style: level ? { marginLeft: Math.min(level, 5) * 14 + 'px' } : null, 'data-level': level || null, onclick: (e) => pickSection(e, f, rows) },
+    h('span', { class: 'frame-lead' },
+      kids.length && !filtered ? iconBtn(shut ? 'chevRight' : 'chevDown', shut ? T`Unterabschnitte von „${title}“ ausklappen (${kids.length})` : T`Unterabschnitte von „${title}“ einklappen`, (e) => {
+        e.stopPropagation();
+        if (shut) outline.closed.delete(f.id);
+        else outline.closed.add(f.id);
+        fillOutline(ul, frames());
+      }, { class: 'outline-fold', 'aria-expanded': String(!shut), 'data-key': 'fold' + f.id }) : null,
+      h('span', { class: 'frame-no' }, no),
+      app.viewOnly ? null : h('input', { type: 'checkbox', class: 'outline-pick', checked: app.sel.has(f.id), 'aria-label': T`Auswählen: ${title}`, 'data-key': 'pick' + f.id, onclick: (e) => e.stopPropagation(), onchange: () => { outline.last = f.id; toggleSection(f); } })), prev,
+    h('span', { class: 'frame-name' }, title, frameNotes(f), statusTag(f.stage)),
+    app.viewOnly ? null : h('span', { class: 'frame-tools' },
+      iconBtn('eyeOff', f.slideOff ? T('Folie einblenden') : T('Folie ausblenden'), (e) => { e.stopPropagation(); setSlideOff([f], !f.slideOff); }, { class: 'frame-off' + (f.slideOff ? ' active' : ''), disabled: !canHideSlide(f) }),
+      h('span', { class: 'frame-ord' },
+        iconBtn('chevUp', T('Nach oben'), (e) => { e.stopPropagation(); moveFrame(f.id, -1); }, { disabled: filtered || k <= 0 }),
+        iconBtn('chevDown', T('Nach unten'), (e) => { e.stopPropagation(); moveFrame(f.id, 1); }, { disabled: filtered || k === count - 1 })))));
+  }
+  if (focus) ul.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
+}
 
 export function renderSidePanel() {
   side.classList.toggle('hidden', !sidePanel);
@@ -1871,6 +1945,7 @@ export function renderSidePanel() {
   // Nicht neu aufbauen, während jemand in ein Textfeld des Panels tippt (Checkboxen sind unkritisch)
   const ae = document.activeElement;
   if (side.contains(ae) && ae.tagName === 'INPUT' && ae.type !== 'checkbox') return;
+  const focused = sidePanel === 'frames' && side.contains(ae) ? ae.dataset.key : null;
   side.innerHTML = '';
   const close = iconBtn('close', T('Schließen'), () => toggleSidePanel(sidePanel));
   if (sidePanel === 'frames') {
@@ -1886,26 +1961,11 @@ export function renderSidePanel() {
       } }, h('span', { html: ICONS.plus }), T('Frame'))));
     if (!list.length) side.append(h('p', { class: 'muted pad' }, T('Noch keine Frames. Frames gliedern dein Board in Bereiche und dienen als Folien im Präsentationsmodus.')));
     const ul = h('div', { class: 'frame-list' });
-    list.forEach((f, i) => {
-      const prev = h('div', { class: 'frame-thumb' });
-      const kids = frameChildren(f);
-      const ids = new Set(kids.map((k) => k.id));
-      for (const c of app.els.values()) if (c.type === 'connector' && c.from.id && c.to.id && ids.has(c.from.id) && ids.has(c.to.id)) kids.push(c);
-      prev.innerHTML = renderSvgDocument([f, ...kids.filter((k) => !isFolded(k.id))], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0, board: boardBackground(app.session) }).svg;
-      ul.append(h('div', { class: 'frame-item' + (app.sel.has(f.id) ? ' active' : '') + (f.slideOff && !app.baseViewOnly ? ' off' : ''), onclick: () => {
-        setSelection([f.id]);
-        fitTo({ x: f.x, y: f.y, w: f.w, h: f.h }, { pad: 40, maxZ: 4 });
-      } },
-      h('span', { class: 'frame-no' }, i + 1), prev,
-      h('span', { class: 'frame-name' }, f.title || T('Frame'), frameNotes(f), statusTag(f.stage)),
-      app.viewOnly ? null : h('span', { class: 'frame-tools' },
-        iconBtn('eyeOff', f.slideOff ? T('Folie einblenden') : T('Folie ausblenden'), (e) => { e.stopPropagation(); setSlideOff([f], !f.slideOff); }, { class: 'frame-off' + (f.slideOff ? ' active' : ''), disabled: !canHideSlide(f) }),
-        h('span', { class: 'frame-ord' },
-          iconBtn('chevUp', T('Nach oben'), (e) => { e.stopPropagation(); moveFrame(list, i, -1); }, { disabled: i === 0 }),
-          iconBtn('chevDown', T('Nach unten'), (e) => { e.stopPropagation(); moveFrame(list, i, 1); }, { disabled: i === list.length - 1 })))));
-    });
+    if (list.length > 1) side.append(outlineTools(list, ul));
+    fillOutline(ul, list);
     side.append(ul);
     app.emit('framesPanel', side);
+    if (focused) side.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
   } else if (sidePanel === 'comments') {
     const all = [...app.els.values()].filter((e) => e.type === 'comment' && (e.thread || []).length);
     const open = all.filter((e) => !e.resolved);
@@ -1955,11 +2015,10 @@ export function renderSidePanel() {
   }
 }
 
-function moveFrame(list, i, d) {
+function moveFrame(id, d) {
+  const list = frames(), arr = moveSection(list, id, d);
+  if (!arr) return;
   if (list.some(layerLocked)) return toast(T('Ein Frame liegt auf einer gesperrten Ebene. Entsperre sie, um die Reihenfolge zu ändern.'), 4000);
-  const arr = [...list];
-  const [f] = arr.splice(i, 1);
-  arr.splice(i + d, 0, f);
   act(() => arr.forEach((fr, k) => fr.order !== k + 1 && setEl({ ...getEl(fr.id), order: k + 1 })));
   renderSidePanel();
 }
@@ -2006,6 +2065,7 @@ function withNewIds(els) {
     if (n.type === 'connector') Object.assign(n, { from: end(n.from), to: end(n.to) });
     if (n.type === 'chart' && ids.has(n.sourceId)) n.sourceId = ids.get(n.sourceId);
     if (n.linkTo) n.linkTo = ids.get(n.linkTo);
+    if (n.anchor) n.anchor = ids.has(n.anchor.id) ? { ...n.anchor, id: ids.get(n.anchor.id) } : undefined;
     if (n.blockedBy) n.blockedBy = n.blockedBy.filter((id) => ids.has(id)).map((id) => ids.get(id));
     return n;
   });
@@ -2663,7 +2723,7 @@ export function elementText(el) {
 function textOf(el) {
   // Auch Formelergebnisse und Dateinamen findet man, nicht nur die Formel
   const shown = el.cells ? shownCells(el).flat() : [];
-  return [el.text, el.title, el.description, el.label, ...assigneesOf(el).map((p) => p.name), el.status, ...cardValues(el).map((v) => v.text), el.name, ...(el.thread || []).map((m) => m.text), ...(el.cells || []).flat(), ...shown].filter(Boolean).join(' ');
+  return [el.text, el.back, el.title, el.low, el.high, el.description, el.label, ...assigneesOf(el).map((p) => p.name), el.status, ...cardValues(el).map((v) => v.text), el.name, ...(el.thread || []).map((m) => m.text), ...(el.cells || []).flat(), ...shown].filter(Boolean).join(' ');
 }
 
 /* ================================================================== */
@@ -2671,7 +2731,7 @@ function textOf(el) {
 /* ================================================================== */
 
 const TYPE_NAMES = {
-  chart: T('Diagramm'), sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), image: T('Bild'), pen: T('Zeichnung'), highlighter: T('Markierung'),
+  chart: T('Diagramm'), scale: T('Zustimmungsskala'), sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), image: T('Bild'), pen: T('Zeichnung'), highlighter: T('Markierung'),
   frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), link: T('Link'), mindmap: T('Mindmap-Knoten'),
 };
 export const elementLabel = (el) => (headingLevel(el) ? T`Überschrift ${headingLevel(el)}` : null) || TYPE_NAMES[el.type] || T('Element');
@@ -2779,6 +2839,9 @@ function replaceTargets(el) {
   if (text && el.type === 'frame') out.push({ field: 'title' });
   if (text && el.type === 'connector') out.push({ field: 'label' });
   if (free && el.type === 'card') out.push({ field: 'title' }, { field: 'description', patch: true });
+  if (free && typeof el.back === 'string') out.push({ field: 'back', patch: true });
+  // Eine andere Frage löscht die Stimmen: Das soll beim Ersetzen nicht nebenbei geschehen
+  if (free && el.type === 'scale' && !scaleState(el.id)?.n) out.push({ field: 'title', patch: true });
   if (free && (el.type === 'image' || el.type === 'file')) out.push({ field: 'alt', patch: true });
   if (free && el.type === 'link') out.push({ field: 'title', patch: true }, { field: 'description', patch: true });
   if (text && el.type === 'table') {

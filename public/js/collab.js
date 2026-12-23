@@ -4,7 +4,7 @@ import { applyPatch, equal, idOf } from './merge.js';
 import { textKey } from './text-sync.js';
 import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, otherUser } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
-  app, $, stage, getEl, isAnonymous, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
+  app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, abortEdit, initCore, lastPointer,
   BUSY_TTL, resendBusy, stageRect, isFolded,
 } from './core.js';
@@ -1555,7 +1555,7 @@ export function initCollab() {
           toast(T`${op.voting.by || T('Jemand')} hat eine Abstimmung gestartet`);
         }
         renderVoting();
-      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView', 'background', 'cardFields', 'commentLabels', 'layers', 'breakout', 'spotlight', 'incognito'].includes(op.op)) {
+      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView', 'background', 'cardFields', 'commentLabels', 'layers', 'breakout', 'spotlight', 'incognito', 'scales'].includes(op.op)) {
         app.session[op.op] = op[op.op];
         app.emit('session', op.op);
       }
@@ -1565,6 +1565,7 @@ export function initCollab() {
     app.session.voting = v;
     renderVoting();
   });
+  s.on('scaleVotes', (list) => app.emit('scaleVotes', list));
   s.on('join', (msg) => {
     app.peers.set(msg.user.clientId, peerView(msg.user));
     app.emit('peers');
@@ -1575,7 +1576,7 @@ export function initCollab() {
       sendCaret();
     }
     resendBusy();
-    if (app.sel.size) s.signal('sel', [...app.sel].filter((id) => !isAnonymous(getEl(id))).slice(0, 200));
+    if (app.sel.size) s.signal('sel', shareableSel());
     toast(T`${msg.user.name} ist dem Board beigetreten`);
   });
   s.on('leave', (msg) => {
@@ -1597,9 +1598,16 @@ export function initCollab() {
     const num = (v) => typeof v === 'number' && Number.isFinite(v);
     const isPoint = (v) => v && num(v.x) && num(v.y);
     const isRect = (v) => isPoint(v) && num(v.w) && num(v.h) && v.w > 0 && v.h > 0;
-    if ((msg.kind === 'cursor' && !isPoint(d)) || ((msg.kind === 'view' || msg.kind === 'summon' || msg.kind === 'lead') && !isRect(msg.kind === 'view' ? d : d && d.rect))) return;
+    if ((msg.kind === 'cursor' && d !== null && !isPoint(d)) || ((msg.kind === 'view' || msg.kind === 'summon' || msg.kind === 'lead') && !isRect(msg.kind === 'view' ? d : d && d.rect))) return;
     switch (msg.kind) {
       case 'cursor':
+        // Über einer offenen Skala zeigt niemand seinen Zeiger
+        if (d === null) {
+          p.cursor = null;
+          cursorEls.get(msg.from)?.remove();
+          cursorEls.delete(msg.from);
+          break;
+        }
         p.cursor = { x: d.x, y: d.y };
         p.lastMove = Date.now();
         updateCursor(p);

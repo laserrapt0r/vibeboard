@@ -4,6 +4,27 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.45.0] – 2026-12-23
+
+### Hinzugefügt
+- **Wendekarten:** Notizen mit Vorder- und Rückseite, umgedreht für alle. Auf Wunsch dürfen das auch Personen, die nur kommentieren.
+- **Punkte zum Aufkleben** beim Sticker-Werkzeug. Sie wandern mit dem Element und lassen sich je Element und Farbe auszählen.
+- **Zustimmungsskala:** Alle nehmen zu einer Aussage auf einer Skala Stellung. Bis zum Ergebnis ist nur die Zahl der Stimmen zu sehen, danach nur die Verteilung. Ein Ergebnis gibt es ab 3 Stimmen.
+- **Am Bildschirmrand anheften:** Elemente bleiben als Miniatur sichtbar, ein Klick springt zum Original. Gilt nur für dich in diesem Browser.
+- **Gliederung im Panel „Frames“:** Frames in Frames sind Unterabschnitte zum Einklappen, mit Suche, Filter und Mehrfachauswahl.
+- **Wiedergabe der Versionen** als Zeitraffer mit 1- bis 4-facher Geschwindigkeit. Elemente aus einem alten Stand lassen sich in das heutige Board kopieren.
+- API: `backText` und `flipped` an Notizen, Elementart `scale` (ohne Stimmen und Ergebnis).
+
+### Behoben
+- Der PowerPoint-Export ließ Beschriftungen von Linien weg.
+- Wechselte jemand den Zustand eines Stickers, konnte das gleichzeitige Änderungen anderer an diesem Sticker überschreiben.
+- Große Änderungspakete auf Boards mit sehr vielen Elementen belasten den Server deutlich weniger.
+
+### Sicherheit
+- Alte Stände zeigen in der Wiedergabe nichts, was die Person heute nicht sehen darf. Einzelstimmen einer Skala verlassen den Server nicht und werden mit dem Ergebnis gelöscht.
+- Kommentare, Klebepunkte und Linien, die über mehrere Glieder an etwas Verborgenem hängen, sind jetzt immer mit verborgen. Bisher hing das von der Reihenfolge auf dem Board ab.
+- Über einer offenen Skala sehen andere weder Mauszeiger noch Auswahl, und die Zahl der Stimmen kommt verzögert. So lässt sich nicht ablesen, wer wie abstimmt.
+
 ## [4.44.0] – 2026-12-23
 
 ### Hinzugefügt

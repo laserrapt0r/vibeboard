@@ -826,10 +826,17 @@ export function mindFold(elements) {
   if (!hidden.size) return { hidden, kids, count };
   for (const el of byId.values()) {
     if (el.type === 'connector' && ((el.from?.id && hidden.has(el.from.id)) || (el.to?.id && hidden.has(el.to.id)))) hidden.add(el.id);
-    else if (el.type === 'comment' && el.anchor?.id && hidden.has(el.anchor.id)) hidden.add(el.id);
+    else if (rides(el) && hidden.has(el.anchor.id)) hidden.add(el.id);
   }
   return { hidden, kids, count };
 }
+
+/** Haftet dieses Element an einem anderen und wandert mit ihm? Kommentare und Klebepunkte. */
+export const rides = (el) => !!el.anchor?.id && (el.type === 'comment' || el.glue === true);
+
+/** Wendekarte: das Element, wie es gerade zu lesen ist. text ist immer die Vorderseite. */
+export const isFlipCard = (el) => el?.type === 'sticky' && typeof el.back === 'string';
+export const faceOf = (el) => (isFlipCard(el) && el.flipped ? { ...el, text: el.back, runs: undefined } : el);
 
 /* ---------------- Deckkraft ---------------- */
 
@@ -901,6 +908,11 @@ export function safeEl(el) {
     const r = normAngle(o.rotation);
     if (r === null) delete o.rotation;
     else o.rotation = r;
+  }
+  if ('back' in o && !(o.type === 'sticky' && typeof o.back === 'string')) delete o.back;
+  if (o.type === 'scale') {
+    o.min = o.min === 0 ? 0 : 1;
+    o.max = Number.isInteger(o.max) ? Math.max(3, Math.min(10, o.max)) : 5;
   }
   if ('linkTo' in o && !(LINKABLE.has(o.type) && /^[\w-]{1,64}$/.test(o.linkTo) && o.linkTo !== o.id)) delete o.linkTo;
   // Formatierung einzelner Wörter: landet in SVG-Attributen, auch aus importierten Dateien
@@ -1657,6 +1669,66 @@ function linkBadge(el, env) {
     `<g transform="translate(${cx - 12 * k * 0.6},${cy - 12 * k * 0.6}) scale(${k * 0.6})" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></g></g>`;
 }
 
+// Knopf zum Umdrehen, nur auf dem Board. Er liegt neben dem Link-Symbol.
+function flipBadge(el) {
+  const s = Math.max(18, Math.min(30, Math.min(el.w, el.h) * 0.15)), k = (s / 24) * 0.62;
+  const cx = el.x + el.w - s * 0.75 - (el.link || el.linkTo ? s * 1.15 : 0), cy = el.y + s * 0.75;
+  return `<g class="flip-btn" data-flip="${esc(el.id)}"><title>${esc(el.flipped ? T('Rückseite – umdrehen') : T('Vorderseite – umdrehen'))}</title><circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(s / 2)}" fill="${el.flipped ? '#5f3dc4' : '#495057'}"/>` +
+    `<g transform="translate(${r1(cx - 12 * k)},${r1(cy - 12 * k)}) scale(${r1(k * 100) / 100})" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h13l-4-4M20 15H7l4 4"/></g></g>`;
+}
+
+/* ---------------- Zustimmungsskala ---------------- */
+
+// Stimmen liegen nicht am Element, sondern in der Sitzung des Boards: { Kennung: { n, mine } } oder nach dem Schließen { closed, counts, n }
+let scaleStates = {};
+export const setScales = (v) => void (scaleStates = v && typeof v === 'object' ? v : {});
+export const scaleState = (id) => own(scaleStates, id) || null;
+
+/** Offene Skala: Hier zeigt der Browser anderen weder Zeiger noch Auswahl, sonst ließe sich die Stimme ablesen */
+export const isOpenScale = (el) => el?.type === 'scale' && !el.hidden && !scaleState(el.id)?.closed;
+
+export const scaleSteps = (el) => Array.from({ length: el.max - el.min + 1 }, (_, i) => el.min + i);
+
+export function scaleAverage(s) {
+  if (!s?.closed || !s.n) return null;
+  return s.counts.reduce((sum, c, i) => sum + c * (s.min + i), 0) / s.n;
+}
+
+/** Satz zum Stand einer Skala, auch für Bildschirmleser */
+export function scaleNote(s) {
+  if (!s?.n) return T('Noch keine Stimmen');
+  if (!s.closed) return T`Abgestimmt: ${s.n}`;
+  return T`Ergebnis: Ø ${scaleAverage(s).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} · Stimmen: ${s.n}`;
+}
+
+// env.votes: Stand mitzeichnen. env.me: Auf dem eigenen Board ist auch die eigene Stimme zu sehen, in Dateien und Vorschaubildern nie.
+function scaleSvg(el, env) {
+  const { x = 0, y = 0, w = 0, h = 0 } = el, s = env.noVotes ? null : scaleState(el.id), color = el.color || '#4262ff';
+  const steps = scaleSteps(el), pad = Math.min(16, w * 0.05), fs = Math.max(8, Math.min(15, h * 0.085));
+  const gap = Math.min(6, w * 0.012), cw = Math.max(1, (w - pad * 2 - gap * (steps.length - 1)) / steps.length), ch = Math.max(8, h * 0.3);
+  const cy = y + h - pad - fs * 2.9 - ch;
+  const box = { x: x + pad, y: y + pad * 0.7, w: Math.max(1, w - pad * 2), h: Math.max(1, cy - y - pad * 1.1) };
+  const line = (tx, ty, text, anchor, fill = '#495057') => (text ? `<text x="${r1(tx)}" y="${r1(ty)}" font-family="${esc(FONT)}" font-size="${r1(fs)}" text-anchor="${anchor}" fill="${fill}">${esc(text)}</text>` : '');
+  const half = (t) => {
+    let out = String(t || '');
+    while (out.length > 1 && measure(out, fs) > w / 2 - pad * 1.5) out = out.slice(0, -2) + '…';
+    return out;
+  };
+  const top = s?.closed ? Math.max(1, ...s.counts) : 1;
+  const cells = steps.map((v, i) => {
+    const cx = x + pad + i * (cw + gap), mine = !!env.me && !s?.closed && s?.mine === v, n = s?.closed ? s.counts[i] || 0 : 0, bar = (ch * n) / top;
+    const size = Math.min(ch * (s?.closed ? 0.36 : 0.5), cw * 0.6);
+    return `<g class="scale-cell"${s?.closed ? '' : ` data-scale="${esc(el.id)}" data-value="${v}"`}><rect x="${r1(cx)}" y="${r1(cy)}" width="${r1(cw)}" height="${r1(ch)}" rx="6" fill="${mine ? color : '#f1f3f5'}" stroke="${mine ? color : '#ced4da'}"/>` +
+      (bar ? `<rect x="${r1(cx)}" y="${r1(cy + ch - bar)}" width="${r1(cw)}" height="${r1(bar)}" rx="6" fill="${color}" fill-opacity="0.3"/>` : '') +
+      `<text x="${r1(cx + cw / 2)}" y="${r1(cy + ch * (s?.closed ? 0.42 : 0.5) + size * (s?.closed ? 0 : 0.36))}" font-family="${esc(FONT)}" font-size="${r1(size)}" font-weight="bold" text-anchor="middle" fill="${mine ? contrastText(color) : '#1a1a1a'}">${v}</text>` +
+      (s?.closed ? `<text x="${r1(cx + cw / 2)}" y="${r1(cy + ch * 0.85)}" font-family="${esc(FONT)}" font-size="${r1(size * 0.8)}" text-anchor="middle" fill="#343a40">${n}×</text>` : '') + '</g>';
+  }).join('');
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="#ffffff" stroke="#e3e3e3" filter="url(#shadow-sm)"/><rect x="${x}" y="${y}" width="${w}" height="${Math.min(5, h)}" rx="2.5" fill="${color}"/>` +
+    textSvg(box, textLayout({ type: 'sticky', text: el.title || T('Zustimmungsskala'), fontSize: 'auto', bold: true }, box), { color: '#1a1a1a' }) + cells +
+    line(x + pad, cy + ch + fs * 1.3, half(el.low), 'start') + line(x + w - pad, cy + ch + fs * 1.3, half(el.high), 'end') +
+    (env.noVotes ? '' : line(x + w / 2, y + h - pad * 0.7, scaleNote(s), 'middle', '#5b6270'));
+}
+
 export function renderElement(el, env = {}) {
   el = safeEl(el);
   return rotated(el, renderPlain(el, env));
@@ -1677,7 +1749,7 @@ function renderPlain(el, env) {
   const own = el.priv ? privateBadge(el) : '';
   const body = renderBody(el, env);
   // Notizen, Formen und Stift blenden in renderBody nur ihre Zeichnung aus: Die Schrift bleibt lesbar, Marken und Reaktionen auch
-  return (['text', 'image', 'emoji'].includes(el.type) ? fade(el, body) : body) + reviewBadgeSvg(el, env) + (el.link || el.linkTo ? linkBadge(el, env) : '') + own + (el.type === 'sticky' || el.type === 'shape' ? stickyTags(el) : '') + reactionsMarkup(el, env);
+  return (['text', 'image', 'emoji'].includes(el.type) ? fade(el, body) : body) + reviewBadgeSvg(el, env) + (el.link || el.linkTo ? linkBadge(el, env) : '') + (env.flip && isFlipCard(el) ? flipBadge(el) : '') + own + (el.type === 'sticky' || el.type === 'shape' ? stickyTags(el) : '') + reactionsMarkup(el, env);
 }
 
 // Schlagwörter auf Notizen und Formen: kleine Etiketten oben links (zu lange werden gekürzt)
@@ -1804,7 +1876,7 @@ function renderBody(el, env) {
     case 'sticky': {
       const pad = Math.max(8, Math.min(w, h) * 0.08);
       const box = { x: x + pad, y: y + pad, w: w - pad * 2, h: h - pad * 2 };
-      const lay = textLayout(el, box);
+      const lay = textLayout(faceOf(el), box);
       const ink = contrastText(ownFill(el, env));
       const author = env.showAuthor && el.author ? `<text x="${x + w - 8}" y="${y + h - 7}" font-family="${esc(FONT)}" font-size="${Math.max(8, Math.min(w, h) * 0.055)}" fill="${ink}" fill-opacity="0.55" text-anchor="end">${esc(el.author)}</text>` : '';
       const sign = Math.max(8, Math.min(20, pad * 0.8));
@@ -1885,6 +1957,8 @@ function renderBody(el, env) {
     }
     case 'chart':
       return chartSvg(el, get);
+    case 'scale':
+      return scaleSvg(el, env);
     case 'pen': {
       const d = penPath(el.points);
       if (el.points.some((p) => p.length > 2)) {
@@ -2215,7 +2289,7 @@ export function renderSvgDocument(elements, { padding = 40, board = null, backgr
   };
   // Überschriften bleiben in der Datei für Bildschirmleser erkennbar
   const role = (e) => (headingLevel(e) && !e.hidden && String(e.text || '').trim() ? ` role="heading" aria-level="${headingLevel(e)}"` : '');
-  const body = list.map((e) => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}${role(e)}>${renderElement(iconForExport(e, list, board), { ...onBoard, get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noExternal: true, under: (x) => groundFor(x, list, board) })}</g>`).join('');
+  const body = list.map((e) => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}${role(e)}>${renderElement(iconForExport(e, list, board), { ...onBoard, get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noVotes: look.noVotes, noExternal: true, under: (x) => groundFor(x, list, board) })}</g>`).join('');
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${width || vb.w}" height="${height || vb.h}"><defs>${defsMarkup()}</defs>` +
       (background ? `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="${esc(background)}"/>` : '') + body + '</svg>',
@@ -2228,13 +2302,15 @@ export const isBackdrop = (e) => e.backdrop ?? (!!e.locked && e.author === undef
 
 // Frames ganz unten, dann Vorlagen-Flächen, Themengruppen, Inhalte, Kommentare. Die Kennung entscheidet bei gleichem z: Zwei Personen
 // können gleichzeitig dasselbe z vergeben, und alle sollen dieselbe Reihenfolge sehen.
-const layerRank = (e) => (e.type === 'frame' ? (e.kind === 'topic' ? 2 : 0) : e.type === 'comment' ? 4 : isBackdrop(e) ? 1 : 3);
+// Klebepunkte liegen immer auf dem, woran sie haften.
+const layerRank = (e) => (e.type === 'frame' ? (e.kind === 'topic' ? 2 : 0) : e.type === 'comment' ? 5 : e.glue ? 4 : isBackdrop(e) ? 1 : 3);
 
 // Kartenfelder und Ebenen des offenen Boards. Hier gemerkt, damit Zeichnen, Exporte und Sortieren denselben Stand haben.
 let cardFields = [];
 let layerPlace = new Map();
 let commentLabels = new Map();
 export function setBoardConfig(session) {
+  setScales(session?.scales);
   cardFields = Array.isArray(session?.cardFields) ? session.cardFields : [];
   commentLabels = new Map((Array.isArray(session?.commentLabels) ? session.commentLabels : []).map((l) => [l.id, l]));
   layerPlace = new Map((Array.isArray(session?.layers) ? session.layers : []).map((l, i) => [l.id, i + 1]));
