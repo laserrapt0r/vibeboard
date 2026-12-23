@@ -7,7 +7,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ## [4.32.0] – 2026-12-23
 
 ### Hinzugefügt
-- **Linkvorschau:** Eine eingefügte Webadresse wird auf Wunsch zu einer Karte mit Titel, Beschreibung, Seitenname und Bild. Die Administration schaltet das unter „Zusammenarbeit“ ein (Vorgabe: aus), weil der Server dafür die Adresse aufruft. Ohne Vorschau bleibt die Adresse wie bisher ein Text.
+- **Linkvorschau:** Eine eingefügte Webadresse wird zu einer Karte mit Titel, Beschreibung, Seitenname und Bild, wenn die Administration das unter „Zusammenarbeit“ einschaltet (Vorgabe: aus). Der Server ruft dann jede einzeln eingefügte Adresse auf. Eigene Netze mit öffentlichen Adressen sperrt `BLOCKED_NETWORKS`. Ohne Vorschau bleibt die Adresse wie bisher ein Text.
 - **Eingebettete Inhalte:** Inhalte von Hosts, die die Administration erlaubt (Vorgabe: keine), lassen sich direkt auf dem Board öffnen, zum Beispiel Videos. Sie laden erst nach einem Klick.
 - Die öffentliche API kennt den neuen Elementtyp `link`.
 

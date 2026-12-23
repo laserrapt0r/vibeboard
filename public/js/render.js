@@ -783,7 +783,9 @@ export const shownFill = (el, under) => (alphaOf(el) < 1 && el.fill ? blend(el.f
 const ownFill = (el, env) => shownFill(el, alphaOf(el) < 1 && env.under ? env.under(el) : null);
 
 // Adresse einer Linkkarte, sonst ''. Gleiche Regel in lib/sanitize.js.
-export const webUrl = (v) => (typeof v === 'string' && v.length <= 4096 && /^https?:\/\/[^\s"<>\\]+$/i.test(v.trim()) && URL.canParse(v.trim()) ? v.trim() : '');
+// Keine Zugangsdaten vor dem Host, keine Steuer- und Richtungszeichen: Sie täuschten ein anderes Ziel vor.
+const WEB_RE = /^https?:\/\/(?![^/?#]*@)[^\s"<>\\\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+$/iu;
+export const webUrl = (v) => (typeof v === 'string' && v.length <= 4096 && WEB_RE.test(v.trim()) && URL.canParse(v.trim()) ? v.trim() : '');
 
 export function safeEl(el) {
   const o = { ...el };
@@ -1772,7 +1774,12 @@ function renderBody(el, env) {
       };
       text(cut(el.title || el.name || el.url || T('Link'), 15, true, pic ? 2 : 3), 15, 19, 'font-weight="bold" fill="#1a1a1a"');
       text(cut(el.description || '', 12, false, Math.floor((bottom - ty) / 16) + 1), 12, 16, 'fill="#495057"');
-      out += `<text x="${x + pad}" y="${y + h - 9}" font-family="${esc(FONT)}" font-size="11" fill="#666c72">${esc(cut(`🔗 ${el.name || hostName(el.url) || T('Adresse fehlt')}`, 11, false, 1)[0] || '')}</text></g>`;
+      // Zuerst immer der echte Host: Titel und Seitenname bestimmt die fremde Seite. Ist er zu lang, bleibt sein Ende stehen, dort steht die Domain.
+      const host = hostName(el.url);
+      let shown = host;
+      while (shown.length > 4 && measure(`🔗 …${shown}`, 11, false) > inner) shown = shown.slice(1);
+      const site = !host ? T('Adresse fehlt') : shown !== host ? `…${shown}` : el.name && el.name !== host ? `${host} · ${el.name}` : host;
+      out += `<text x="${x + pad}" y="${y + h - 9}" font-family="${esc(FONT)}" font-size="11" fill="#666c72">${esc(cut(`🔗 ${site}`, 11, false, 1)[0] || '')}</text></g>`;
       if (button) {
         const r = Math.max(14, Math.min(30, pic * 0.3)), cx = x + w / 2, cy = y + (pic || h) / 2;
         out += `<g class="embed-btn" data-embed="${esc(el.id)}"><title>${esc(T`Inhalt von ${hostName(el.url)} laden`)}</title><circle cx="${cx}" cy="${cy}" r="${r}" fill="#4262ff" stroke="#ffffff" stroke-width="2"/><path d="M${cx - r * 0.3},${cy - r * 0.45} L${cx + r * 0.5},${cy} L${cx - r * 0.3},${cy + r * 0.45} Z" fill="#ffffff"/></g>`;

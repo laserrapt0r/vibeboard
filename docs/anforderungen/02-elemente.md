@@ -435,7 +435,7 @@
   - Ist die Linkvorschau eingeschaltet (REQ-ADMIN-019), wird aus einer einzelnen eingefügten Webadresse eine Karte mit Titel, Beschreibung, Seitenname und Bild, soweit die Seite sie nennt. Das ist ein Rückgängig-Schritt.
   - Gelingt die Vorschau nicht oder ist sie abgeschaltet, entsteht wie bisher ein Text mit der Adresse.
   - Doppelklick und „In neuem Tab öffnen“ öffnen die Seite. „Titel ändern …“ und „Vorschau aktualisieren“ stehen im Kontextmenü.
-  - Angaben und Bild werden mit dem Board gespeichert. Wer das Board öffnet, ruft die fremde Seite nicht auf. Bilder werden auf 640 Bildpunkte Breite verkleinert.
+  - Angaben und Bild werden mit dem Board gespeichert. Wer das Board öffnet, ruft die fremde Seite nicht auf. Bilder verkleinert der Browser beim Einfügen auf 640 Bildpunkte Breite.
   - Suche, Suchen und Ersetzen, Elementliste, Minimap, Kopieren und die Exporte (PNG, SVG, PDF, PowerPoint, Text, CSV, JSON) kennen den Typ. Für verborgene und private Karten gilt derselbe Schutz wie für andere Elemente.
   - Gespeichert wird der Typ `link` mit `url` (nur http und https), `title`, `description`, `name`, `src` (PNG, JPEG, GIF oder WebP als Data-URL) und `embed`; Server und Darstellung verwerfen andere Werte.
   - Sicherheit: [REQ-SEC-017](11-sicherheit.md).

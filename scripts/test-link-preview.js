@@ -2,7 +2,11 @@
 // Linkvorschau und eingebettete Inhalte ohne Internet: Schutz vor Abrufen interner Adressen, Weiterleitungen, Grenzen, Auswertung der Seite,
 // Erlaubnisliste und Bereinigung der Karte. Gegenstelle ist ein HTTP-Server auf diesem Rechner; Hostnamen löst der Test selbst auf.
 // Aufruf: npm run test:link
+process.env.BLOCKED_NETWORKS = '198.41.0.0/24, 2a01:4f8::/32';
 const assert = require('assert');
+const dgram = require('dgram');
+const dns = require('dns').promises;
+const { execFileSync } = require('child_process');
 const http = require('http');
 const guard = require('../lib/net-guard');
 const settings = require('../lib/settings');
@@ -24,6 +28,34 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   }
   for (const ip of ['2001:db8::1', '2001::1', '3fff::1', '4000::1', '100::1']) assert.ok(!guard.isPublic(ip), `nicht öffentlich: ${ip}`);
   for (const ip of ['8.8.8.8', '93.184.216.34', '2606:4700::1111', '2a00:1450::1']) assert.ok(guard.isPublic(ip), `öffentlich: ${ip}`);
+
+  for (const ip of ['168.63.129.16', '203.0.113.5', '198.41.0.4', '2a01:4f8::1', '2002:c629:4::1']) assert.ok(!guard.isPublic(ip), `gesperrt: ${ip}`);
+  for (const bad of ['10.0.0.0/33', 'quatsch', '10.0.0.0/8/8', '10.0.0.0/']) {
+    assert.throws(() => execFileSync(process.execPath, ['-e', "require('./lib/net-guard')"], { cwd: `${__dirname}/..`, env: { ...process.env, BLOCKED_NETWORKS: bad }, stdio: 'pipe' }), /ungültiges Netz/, bad);
+  }
+
+  // Namensauflösung mit eigenem kleinen Nameserver: Eine einzige interne Adresse genügt zum Ablehnen
+  const zone = { 'gut.test': [['8.8.8.8'], []], 'beide.test': [['8.8.8.8'], ['2606:4700::1111']], 'nur6.test': [[], ['2606:4700::1111']], 'gemischt.test': [['8.8.8.8', '10.0.0.1'], []], 'innen6.test': [['8.8.8.8'], ['fd00::1']], 'leer.test': [[], []] };
+  const ns = dgram.createSocket('udp4');
+  ns.on('message', (q, from) => {
+    const labels = [];
+    let i = 12;
+    for (; q[i]; i += q[i] + 1) labels.push(q.toString('latin1', i + 1, i + 1 + q[i]));
+    const v6 = q.readUInt16BE(i + 1) === 28, list = zone[labels.join('.').toLowerCase()]?.[v6 ? 1 : 0] || [];
+    const head = Buffer.from(q.subarray(0, 12));
+    head.writeUInt16BE(0x8180, 2);
+    head.writeUInt16BE(list.length, 6);
+    head.writeUInt32BE(0, 8);
+    const bytes = (a) => (v6 ? Buffer.from(a.split('::').map((x) => x.split(':').map((y) => y.padStart(4, '0')).join('')).reduce((l, r) => l + r.padStart(32 - l.length, '0')), 'hex') : Buffer.from(a.split('.').map(Number)));
+    ns.send(Buffer.concat([head, q.subarray(12, i + 5), ...list.map((a) => Buffer.concat([Buffer.from([0xc0, 12, 0, v6 ? 28 : 1, 0, 1, 0, 0, 0, 9, 0, v6 ? 16 : 4]), bytes(a)]))]), from.port, from.address);
+  });
+  await new Promise((r) => ns.bind(0, '127.0.0.1', r));
+  const resolver = new dns.Resolver({ timeout: 1000, tries: 1 });
+  resolver.setServers([`127.0.0.1:${ns.address().port}`]);
+  for (const host of ['gut.test', 'beide.test']) assert.deepStrictEqual(await guard.resolvePublic(host, resolver), { address: '8.8.8.8', family: 4 }, host);
+  assert.deepStrictEqual(await guard.resolvePublic('nur6.test', resolver), { address: '2606:4700::1111', family: 6 });
+  for (const host of ['gemischt.test', 'innen6.test', 'leer.test', 'fehlt.test']) await assert.rejects(guard.resolvePublic(host, resolver), undefined, host);
+  ns.close();
 
   /* ---------------- Abruf ---------------- */
   const hits = [];
@@ -67,7 +99,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   pages['/x.svg'] = (_q, res) => res.writeHead(200, { 'Content-Type': 'image/png' }).end('<svg xmlns="http://www.w3.org/2000/svg"/>');
   pages['/innen'] = html(`<title>I</title><meta property="og:image" content="${at('/bild.png', 'intern.test')}">`);
   pages['/daten'] = html('<title>D</title><meta property="og:image" content="file:///etc/passwd">');
-  for (const [p, title] of [['/svg', 'S'], ['/innen', 'I'], ['/daten', 'D']]) assert.deepStrictEqual(await get(at(p)), { url: at(p), title, description: '', name: 'seite.test' });
+  for (const [p, title] of [['/svg', 'S'], ['/innen', 'I'], ['/daten', 'D']]) {
+    const t = Date.now();
+    assert.deepStrictEqual(await get(at(p)), { url: at(p), title, description: '', name: 'seite.test' });
+    assert.ok(Date.now() - t >= 1400, `${p}: Die Dauer verrät nicht, warum das Bild fehlt`);
+  }
 
   // Weiterleitungen: höchstens drei, jede neu geprüft
   pages['/w1'] = to('/w2');
@@ -138,7 +174,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
   /* ---------------- Erlaubnisliste ---------------- */
   const list = EmbedHosts.parseList('Video.Example.org\nhttps://www.beispiel.de/pfad, *.example.com;müller.example');
-  assert.deepStrictEqual(list, { hosts: ['video.example.org', 'www.beispiel.de', '*.example.com', 'xn--mller-kva.example'], bad: [] });
+  assert.deepStrictEqual(list, { hosts: ['video.example.org', 'www.beispiel.de', '*.example.com', 'xn--mller-kva.example'], bad: [], full: false });
+  const lots = Array.from({ length: 100 }, (_, i) => `h${i}.de`);
+  assert.ok(!EmbedHosts.parseList([...lots, 'H1.de'].join(' ')).full && EmbedHosts.parseList([...lots, 'x.de'].join(' ')).full && EmbedHosts.parseList(lots.map((x) => 'a'.repeat(50) + x).join(' ')).full, 'Länge der Liste');
   for (const s of ['*', '*.com', 'localhost', 'a.de:8443', "a.de'", "'self'", 'http://a.de', 'data:', '10.0.0.1', 'a.*.de', 'u@a.de', '[::1]', '*.*.a.de', '"a.de"']) assert.strictEqual(EmbedHosts.cleanHost(s), null, `abgelehnt: ${s}`);
   assert.deepStrictEqual(EmbedHosts.sources(['video.example.org', '*.example.com', "x.de; script-src *", 'board.example.org'], 'board.example.org'), ['https://video.example.org', 'https://*.example.com']);
   const ok = (u, own = 'board.example.org') => !!EmbedHosts.allowed(u, ['video.example.org', '*.example.com', '*.example.org'], own);
@@ -151,7 +189,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   /* ---------------- Karte ---------------- */
   const el = (o) => sanitizeElement({ id: 'l1', type: 'link', x: 0, y: 0, w: 10, h: 10, ...o });
   assert.strictEqual(el({ url: ' https://a.de/b?c=ü ' }).url, 'https://a.de/b?c=ü');
-  for (const url of ['javascript:alert(1)', 'data:text/html,x', 'a.de', 'https://', 'https://a.de/"onload=x', 'https://a.de/<b>', 'mailto:a@b.de', 7, null, 'https://a.de/' + 'x'.repeat(5000)]) assert.ok(!('url' in el({ url })), `verworfen: ${String(url).slice(0, 40)}`);
+  for (const url of ['javascript:alert(1)', 'data:text/html,x', 'a.de', 'https://', 'https://a.de/"onload=x', 'https://a.de/<b>', 'mailto:a@b.de', 'https://bank.example:x@boese.test/', 'https://a.de/\u0007', 'https://a.de/\u202egnp.x', 7, null, 'https://a.de/' + 'x'.repeat(5000)]) assert.ok(!('url' in el({ url })), `verworfen: ${String(url).slice(0, 40)}`);
+  assert.strictEqual(el({ url: 'https://a.de/@wer?x=a@b' }).url, 'https://a.de/@wer?x=a@b');
   assert.ok(!('src' in el({ src: 'data:image/svg+xml;base64,AAAA' })) && !('src' in el({ src: 'https://a.de/x.png' })) && 'src' in el({ src: 'data:image/png;base64,AAAA' }));
   assert.ok(!('embed' in el({ embed: 'ja' })) && el({ embed: true }).embed === true);
   assert.deepStrictEqual([el({ title: 'x'.repeat(999) }).title.length, el({ description: 'x'.repeat(999) }).description.length, el({ name: 'x'.repeat(999) }).name.length], [300, 600, 100]);

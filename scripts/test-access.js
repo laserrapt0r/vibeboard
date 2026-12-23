@@ -234,12 +234,14 @@ async function seed(people) {
     { op: 'upsert', el: { id: 'noteX', type: 'sticky', x: 3050, y: 50, w: 100, h: 100, text: SECRET.concealed, z: 6 } },
     { op: 'upsert', el: { id: 'cardX', type: 'card', x: 3200, y: 50, w: 300, h: 140, title: SECRET.concealed, z: 7 } },
     { op: 'upsert', el: { id: 'fileX', type: 'file', x: 3050, y: 200, w: 220, h: 260, fileId: file.id, name: `${SECRET.file}.pdf`, mime: 'application/pdf', size: 14, z: 8 } },
+    { op: 'upsert', el: { id: 'linkX', type: 'link', x: 3500, y: 50, w: 200, h: 130, url: `https://a.example/${SECRET.concealed}`, title: SECRET.concealed, description: SECRET.concealed, name: SECRET.concealed, embed: true, z: 9 } },
   ]);
   // Ein Kommentar mit Bild im verborgenen Bereich; die Marke steht hinter den Bilddaten
   const image = (await uploadImage(owner, id, SECRET.image)).id;
   await send([{ op: 'comment', action: 'add', id: 'bildX', x: 3100, y: 450, text: '', images: [image] }]);
   await send([{ op: 'privateMode', action: 'start', active: true }]);
-  await send([{ op: 'upsert', el: { id: 'noteP', type: 'sticky', x: 1000, y: 300, w: 100, h: 100, text: SECRET.priv, z: 9 } }]);
+  await send([{ op: 'upsert', el: { id: 'noteP', type: 'sticky', x: 1000, y: 300, w: 100, h: 100, text: SECRET.priv, z: 9 } },
+    { op: 'upsert', el: { id: 'linkP', type: 'link', x: 1200, y: 300, w: 200, h: 130, url: `https://a.example/${SECRET.priv}`, title: SECRET.priv, description: SECRET.priv, name: SECRET.priv, z: 10 } }]);
   await new Promise((r) => setTimeout(r, 300));
   await owner.json('POST', `/api/boards/${id}/reviews`, { elementId: 'fileX', reviewers: [people.ids.owner] });
   await owner.json('POST', `/api/boards/${id}/reviews`, { elementId: 'frame1', reviewers: [people.ids.commenter] });
@@ -1939,7 +1941,8 @@ async function linkCards(people) {
   check((await editor.call('PUT', '/api/admin/settings', { collab: { linkPreviews: true, embedHosts: 'a.example' } })).status === 403, 'Links: ohne Administration eingeschaltet');
   // Dass Webhooks interne Ziele erreichen dürfen, gilt nicht für Vorschauen
   check((await set({ linkPreviews: true, webhookPrivate: true, embedHosts: 'video.example.org\n*.example.com' })).status === 200, 'Links: einschalten');
-  for (const p of [viewer, stranger, visitor]) check([403, 404].includes((await ask(p, 'http://127.0.0.1/')).status), `Links: ${p.name} fordert eine Vorschau an`);
+  await owner.json('POST', `${url}/members`, { email: 'commenter@example.org', role: 'commenter', notify: false });
+  for (const p of [viewer, people.commenter, stranger, visitor]) check([403, 404].includes((await ask(p, 'http://127.0.0.1/')).status), `Links: ${p.name} fordert eine Vorschau an`);
   check((await ask(editor, '')).status === 400 && (await ask(editor, { a: 1 })).status === 400, 'Links: Unsinn angenommen');
   const inside = await Promise.all([BASE, 'http://127.0.0.1/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/', 'http://10.0.0.1/', 'http://localhost/', 'file:///etc/passwd'].map((t) => ask(editor, t)));
   check(inside.every((r) => r.status === 422) && new Set(inside.map((r) => r.text)).size === 1, `Links: interne Adressen unterscheidbar ${inside.map((r) => r.status)}`);
@@ -1957,6 +1960,12 @@ async function linkCards(people) {
   const stored = (await pollClient(viewer, url)).hello.board.elements;
   check(stored.lk1?.title === 'Karte' && !('url' in stored.lk1) && stored.lk2?.url === 'https://a.example/', 'Links: Karte nicht bereinigt');
   check(!stored.lk3 && !stored.lk4, 'Links: ungeprüftes Bild übernommen');
+  await owner.json('POST', `${url}/archive`, {});
+  check((await ask(owner, 'http://127.0.0.1/')).status === 403, 'Links: Vorschau auf archiviertem Board');
+  await owner.json('DELETE', `${url}/archive`);
+  const tries = [];
+  for (let i = 0; i < 61; i++) tries.push((await ask(owner, '')).status);
+  check(tries[0] === 400 && tries.at(-1) === 429, `Links: Anfragen nicht begrenzt ${tries.at(-1)}`);
   await set({ linkPreviews: false, webhookPrivate: false, embedHosts: '' });
   check((await frames(editor, `/board/${id}`)) === "'none'", 'Links: abschalten wirkt nicht');
 }

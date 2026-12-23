@@ -765,7 +765,7 @@ async function collab() {
     h('p', { class: 'muted small' }, T('Personen können Benachrichtigungen an einen eigenen Kanal schicken lassen, Team-Verwaltende neue Team-Boards und Retro-Zusammenfassungen. Der Server ruft dabei fremde Adressen auf; interne Netze sind gesperrt, solange die zweite Option aus ist. Die Weitergabe an den Chat-Dienst gehört in die Datenschutzerklärung.'))),
   h('fieldset', {}, h('legend', {}, T('Links und eingebettete Inhalte')),
     h('label', { class: 'check' }, linkPreviews, T('Vorschaukarten für eingefügte Webadressen (Titel, Beschreibung, Bild)')),
-    h('p', { class: 'muted small' }, T('Der Server ruft dafür die eingefügte Adresse auf; die Seite sieht seine IP-Adresse, aber keine Angaben zu Person oder Board. Interne Netze sind immer gesperrt.')),
+    h('p', { class: 'muted small' }, T('Der Server ruft dafür die eingefügte Adresse auf; die Seite sieht seine IP-Adresse, aber keine Angaben zu Person oder Board. Das geschieht bei jeder einzeln eingefügten Adresse: Links, die nur einmal gelten, sind danach verbraucht. Interne Netze sind immer gesperrt; eigene Netze mit öffentlichen Adressen sperrt BLOCKED_NETWORKS.')),
     h('label', {}, T('Inhalte dieser Hosts dürfen auf Boards eingebettet werden (einer je Zeile, leer = keine)'), embedHosts),
     h('p', { class: 'muted small' }, T('Zum Beispiel video.example.org oder *.example.com für alle Unterdomains. Geladen wird erst nach einem Klick, dann verbindet sich der Browser direkt mit dem Anbieter. Trage nur Hosts ein, denen du vertraust. Offene Boards übernehmen Änderungen nach dem Neuladen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   err.el,

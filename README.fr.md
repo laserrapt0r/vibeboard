@@ -401,6 +401,7 @@ Variables d'environnement (avec Docker, dans le `.env`) :
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Crée cet administrateur lors de la configuration initiale – uniquement s'il n'existe pas encore d'administrateur actif ni de compte avec cette adresse (`ADMIN_USERNAME` reste accepté comme nom) |
 | `TRUST_PROXY` | `0` | Reverse proxy en amont : `1` (un proxy), `2` … (plusieurs à la suite) ou une liste d'adresses/réseaux de proxy, p. ex. `127.0.0.1, 172.16.0.0/12`. Évalue alors `X-Forwarded-For` et `X-Forwarded-Proto` – voir « Adresses IP réelles » |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Service clamd pour l'analyse antivirus ; vide = pas d'analyseur |
+| `BLOCKED_NETWORKS` | – | Vos réseaux à adresses publiques que l’aperçu des liens ne doit jamais consulter, séparés par des virgules ; les réseaux privés sont toujours bloqués |
 | `BACKUP_DIR` | `/backups` (Docker) | Répertoire des sauvegardes avant les mises à jour de la base de données ; vide = pas de sauvegarde |
 | `BACKUP_KEEP` | `10` | Nombre de sauvegardes conservées |
 | `APP_MEMORY_LIMIT` | `0` | Limite de mémoire du conteneur de l’application, p. ex. `2g` (`0` = aucune, Docker Compose uniquement) |

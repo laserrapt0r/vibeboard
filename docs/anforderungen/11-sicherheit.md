@@ -158,6 +158,8 @@ BSI IT-Grundschutz.
   - Höchstens drei Weiterleitungen, jede wird neu aufgelöst und geprüft. Die Verbindung geht genau an die geprüfte IP.
   - Grenzen: 512 KB je Seite, 3 MB je Bild, 8 s insgesamt, zehn Abrufe gleichzeitig. Es gehen keine Cookies, keine Herkunft und keine Angaben zu Person, Board oder Installation mit.
   - Bilder werden am Inhalt erkannt (nur PNG, JPEG, GIF, WebP) und wie Uploads geprüft.
-  - Alle Fehlschläge ergeben dieselbe Meldung, frühestens nach 1,5 s. Das Protokoll nennt keine Adressen.
+  - Scheitert ein Abruf, ist die Meldung immer dieselbe und kommt frühestens nach 1,5 s, auch wenn nur das Bild scheitert. Das Protokoll nennt keine Adressen.
+  - Gesperrt sind auch die Adressen des Servers selbst und die Netze aus `BLOCKED_NETWORKS`. Ein ungültiger Eintrag dort verhindert den Start.
+  - Karten zeigen immer den echten Host der Adresse. Adressen mit Zugangsdaten, Steuer- oder Richtungszeichen verwirft der Server.
   - Eingebettete Inhalte laufen in einem Rahmen mit `sandbox` ohne `allow-top-navigation` und mit `Referrer-Policy: no-referrer`. Der Browser prüft die Liste beim Anzeigen erneut; die eigene Adresse der Installation wird nie eingebettet.
   - Geprüft durch `npm run test:link` und `npm run test:access` in der CI.

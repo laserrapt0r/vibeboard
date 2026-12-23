@@ -180,7 +180,7 @@
 - **Beschreibung:** Die Administration entscheidet, ob der Server fremde Seiten aufruft und von welchen Anbietern Inhalte geladen werden.
 - **Akzeptanzkriterien:**
   - Unter „Zusammenarbeit“ lässt sich die Linkvorschau einschalten. Standard: aus. Abgeschaltet lehnt der Server die Anfrage mit 403 ab.
-  - Eine Liste nennt die Hosts, deren Inhalte eingebettet werden dürfen, höchstens 100, auch als `*.example.com` für alle Unterdomains. Standard: leer, dann wird nichts eingebettet.
+  - Eine Liste nennt die Hosts, deren Inhalte eingebettet werden dürfen, höchstens 100 mit zusammen 3000 Zeichen, auch als `*.example.com` für alle Unterdomains. Standard: leer, dann wird nichts eingebettet.
   - Ungültige Einträge (IP-Adressen, Ports, `*.com`, andere Zeichen) lehnt der Server mit einer Meldung ab, die den Eintrag nennt.
   - Wird ein Host entfernt, bleiben vorhandene Karten erhalten, ihr Inhalt lädt nach dem nächsten Öffnen des Boards nicht mehr.
   - Ohne neue Einstellungen verhalten sich bestehende Installationen wie vorher.

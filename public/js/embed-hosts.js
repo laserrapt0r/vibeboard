@@ -7,6 +7,7 @@
   'use strict';
 
   const MAX_HOSTS = 100;
+  const MAX_CHARS = 3000; // zusammen: Die Liste steht in einer Kopfzeile, zu lange lehnen vorgeschaltete Server ab
   // Nur Hostnamen mit Punkt, wahlweise mit „*.“ davor. Andere Zeichen kämen sonst in die Content-Security-Policy.
   const HOST = /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/;
 
@@ -25,15 +26,21 @@
     return host.length <= 253 && HOST.test(host) ? host : null;
   }
 
-  // Liste aus den Einstellungen (Zeilen, Kommas oder Leerzeichen) → { hosts, bad }
+  // Liste aus den Einstellungen (Zeilen, Kommas oder Leerzeichen) → { hosts, bad, full }
   function parseList(text) {
     const hosts = new Set(), bad = [];
+    let full = false, chars = 0;
     for (const part of String(text ?? '').split(/[\s,;]+/).filter(Boolean)) {
       const host = cleanHost(part);
-      if (host && hosts.size < MAX_HOSTS) hosts.add(host);
-      else bad.push(part);
+      if (!host) bad.push(part);
+      else if (hosts.has(host)) continue;
+      else if (hosts.size >= MAX_HOSTS || chars + host.length > MAX_CHARS) full = true;
+      else {
+        hosts.add(host);
+        chars += host.length;
+      }
     }
-    return { hosts: [...hosts], bad };
+    return { hosts: [...hosts], bad, full };
   }
 
   const covers = (entry, host) => (entry.startsWith('*.') ? host.endsWith(entry.slice(1)) : host === entry);

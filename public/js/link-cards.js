@@ -6,6 +6,7 @@ import { app, act, bounds, getEl, updateEl, isLocked, isFolded, makeElement, pla
 import { webUrl, hostName } from './render.js';
 
 const MAX_PICTURE = 640; // Breite des Vorschaubilds in Bildpunkten
+const MAX_PIXELS = 40e6;  // größere Bilder brächten beim Verkleinern den Tab ins Stocken
 const MAX_OPEN = 4;      // gleichzeitig geladene Rahmen
 
 /* ---------------- Vorschau ---------------- */
@@ -18,7 +19,7 @@ const shrink = (src) => new Promise((resolve) => {
   const img = new Image();
   img.onload = () => {
     const w = Math.min(MAX_PICTURE, img.naturalWidth), ht = Math.round((w / img.naturalWidth) * img.naturalHeight);
-    if (!(w > 0 && ht > 0 && ht <= 4 * MAX_PICTURE)) return resolve(undefined);
+    if (img.naturalWidth * img.naturalHeight > MAX_PIXELS || !(w > 0 && ht > 0 && ht <= 4 * MAX_PICTURE)) return resolve(undefined);
     const c = document.createElement('canvas');
     c.width = w;
     c.height = ht;

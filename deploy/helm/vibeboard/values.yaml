@@ -146,3 +146,6 @@ podAnnotations: {}
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# Eigene Netze mit öffentlichen Adressen, die die Linkvorschau nie aufrufen darf, z. B. "203.0.113.0/24, 2001:db8:1::/48"
+blockedNetworks: ""
