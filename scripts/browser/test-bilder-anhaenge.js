@@ -140,7 +140,9 @@ const near = (a, b, d = 1) => Math.abs(a - b) <= d;
   await ev(A, () => document.querySelector('.image-style input[type=checkbox]').click());
   two = [await get(A, p1.id), await get(A, p2.id)];
   ok(two[0].mask === 'circle' && two[0].w === 200 && two[0].h === 200 && two[0].x === p1.x + 100 && two[1].w === 100, 'Kreis nimmt die Mitte', two.map((e) => ({ ...e, src: 0 })));
-  ok(await ev(A, (k) => !!document.querySelector(`[data-id="${k}"] clipPath ellipse`), p1.id), 'Kreis wird gezeichnet');
+  // Gezeichnet wird erst mit dem nächsten Bild des Browsers
+  const drawn = (p, k) => ev(p, (k) => document.querySelector(`#stage g[data-id="${k}"]`)?.innerHTML.replace(/data:[^"]+/g, '').slice(0, 900) || '', k);
+  ok(await until(async () => /<clipPath[^>]*><ellipse/.test(await drawn(A, p1.id)), 3000), 'Kreis wird gezeichnet', await drawn(A, p1.id));
   ok(red(await pixel(A, p1.id, 0.3, 0.5)) && !red(await pixel(A, p1.id, 0.02, 0.02)), 'auch im exportierten Bild', [await pixel(A, p1.id, 0.3, 0.5), await pixel(A, p1.id, 0.02, 0.02)]);
   await undo(A);
   await undo(A);
