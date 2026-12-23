@@ -446,7 +446,6 @@ function renderTimer() {
     timerWidget.append(
       ...existing(h('span', { class: 'timer-icon', html: ICONS.timer }),
       h('span', { class: 'timer-time' }),
-      h('button', { class: 'icon-btn small timer-mute', onclick: () => { muteMusic(!musicMuted()); renderTimer(); } }),
       app.viewOnly ? null : h('button', { class: 'icon-btn small', title: T('+1 Minute'), onclick: () => {
         const c = app.session.timer;
         if (!c) return;
@@ -458,9 +457,13 @@ function renderTimer() {
     );
   }
   timerWidget.querySelector('.timer-time').textContent = fmt(rem);
-  const mute = timerWidget.querySelector('.timer-mute');
-  mute.classList.toggle('hidden', !t.music);
-  if (t.music) {
+  let mute = timerWidget.querySelector('.timer-mute');
+  if (!t.music) mute?.remove();
+  else {
+    if (!mute) {
+      mute = h('button', { class: 'icon-btn small timer-mute', onclick: () => { muteMusic(!musicMuted()); renderTimer(); } });
+      timerWidget.querySelector('.timer-time').after(mute);
+    }
     const label = musicMuted() ? T('Musik für mich einschalten') : T('Musik für mich ausschalten');
     if (mute.title !== label) {
       mute.title = label;
@@ -772,7 +775,7 @@ function renderVoting() {
         h('span', { class: 'muted small banner-detail' }, approval ? T('  (Klick wechselt: zustimmen, ablehnen, keine Stimme)') : T('  (Klick = Stimme, Minus an der Stimme = zurücknehmen)'))),
       // Wirkt nur im eigenen Browser: Klicks wählen wieder aus, statt abzustimmen
       h('button', { class: 'btn small banner-detail', 'data-key': 'pause', title: T('Gilt nur für dich: Klicks wählen wieder aus, statt abzustimmen'), onclick: () => { app.voteMode = !app.voteMode; renderVoting(); } }, app.voteMode ? T('Für mich pausieren') : T('Abstimmen')),
-      v.present ? h('span', { class: 'small vote-done-count' }, T`${v.doneCount || 0} von ${v.present} fertig`) : null,
+      v.present ? h('span', { class: 'small vote-done-count banner-detail' }, T`${v.doneCount || 0} von ${v.present} fertig`) : null,
       app.archived ? null : h('button', { class: 'btn small' + (v.mineDone ? ' active' : ''), 'data-key': 'done', 'aria-pressed': String(!!v.mineDone), onclick: () => sendDone(!v.mineDone) }, v.mineDone ? T('✓ Fertig') : T('Ich bin fertig')),
       mayEndVoting(v) ? h('button', { class: 'btn small primary', 'data-key': 'end', onclick: endVoting }, T('Beenden')) : null,
     );

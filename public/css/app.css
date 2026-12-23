@@ -580,7 +580,7 @@ body.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
 
 #voting-banner {
   position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center;
-  gap: 10px; padding: 8px 10px 8px 14px; border: 2px solid var(--accent); max-width: calc(100vw - 24px);
+  gap: 10px; padding: 8px 10px 8px 14px; border: 2px solid var(--accent); width: max-content; max-width: calc(100vw - 24px);
 }
 #voting-banner svg { color: var(--accent-text); }
 
@@ -625,7 +625,7 @@ body.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
 #spotlight { position: absolute; pointer-events: none; border-radius: 4px; box-shadow: 0 0 0 100000px rgba(0, 0, 0, 0.62); }
 #spotlight-bar {
   position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); z-index: 71; display: flex; align-items: center; flex-wrap: wrap; justify-content: center;
-  gap: 8px; padding: 6px 10px; max-width: calc(100vw - 24px);
+  gap: 8px; padding: 6px 10px; width: max-content; max-width: calc(100vw - 24px);
 }
 body:has(#voting-banner:not(.hidden)) #spotlight-bar { bottom: 128px; }
 body.retro-active #spotlight-bar { bottom: 180px; }
@@ -633,13 +633,13 @@ body.retro-active #spotlight-bar { bottom: 180px; }
 .area-pick-box { position: fixed; border: 2px dashed var(--accent); box-shadow: 0 0 0 100000px rgba(0, 0, 0, 0.4); }
 #incognito-banner {
   position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 72; display: flex; align-items: center;
-  gap: 10px; padding: 8px 10px 8px 14px; border: 2px solid #7048e8; max-width: min(760px, calc(100vw - 24px)); font-size: 14px;
+  gap: 10px; padding: 8px 10px 8px 14px; border: 2px solid #7048e8; width: max-content; max-width: min(760px, calc(100vw - 24px)); font-size: 14px;
 }
 body:has(#timer-widget:not(.hidden)) #incognito-banner, body:has(#moderation-banner:not(.hidden)) #incognito-banner { top: 124px; }
 body:has(#moderation-banner:not(.hidden)):has(#timer-widget:not(.hidden)) #incognito-banner { top: 176px; }
 .incognito-info ul { margin: 0; padding-left: 20px; }
 @media (max-width: 760px) {
-  #incognito-banner { left: 12px; right: 12px; transform: none; max-width: none; flex-wrap: wrap; font-size: 12px; }
+  #incognito-banner { left: 12px; right: 12px; width: auto; transform: none; max-width: none; flex-wrap: wrap; font-size: 12px; }
 }
 body.presenting .chrome, body.presenting #ctxbar, body.presenting #timer-widget { display: none !important; }
 body.presenting #stage { background-image: none; }
@@ -1574,8 +1574,11 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
   #retro-bar .retro-head { flex-wrap: nowrap; }
   #retro-bar .retro-steps { min-width: 0; margin-left: 4px; }
   #retro-bar .retro-step > * { white-space: nowrap; }
-  #voting-banner { left: 12px; right: 12px; transform: none; max-width: none; flex-wrap: wrap; font-size: 13px; padding: 4px 10px; }
+  #voting-banner { left: 12px; right: 12px; width: auto; transform: none; max-width: none; flex-wrap: wrap; font-size: 13px; padding: 4px 10px; }
   #voting-banner > span:nth-child(2) { flex: 1 1 0; min-width: 0; }
+  #voting-banner .btn { flex: none; white-space: nowrap; }
+  /* Eingeklappt zwei Zeilen: Frage gekürzt, darunter die verbleibenden Stimmen */
+  #voting-banner.banner-folded > span:nth-child(2) b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #moderation-banner.banner-folded, #private-banner.banner-folded { padding: 4px 10px; flex-wrap: nowrap; }
   #toast { bottom: auto; top: var(--stack-top, 124px); transform: translate(-50%, -12px); }
   #link-back { bottom: auto; top: var(--stack-top, 124px); }
