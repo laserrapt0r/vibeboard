@@ -94,6 +94,7 @@ const noModal = (p) => p.waitForFunction(() => !document.querySelector('.modal-b
   await A.click('#bulk-rest');
   await until(A, (i) => document.querySelector(`#dash-boards [data-pick="${i}"]`)?.closest('.board-card').textContent.includes('Quartal'), beta);
   ok((await tagsOf(A, alpha)).join() === 'Quartal,Team' && (await tagsOf(A, beta)).join() === 'Quartal,Team', 'Mit den übrigen Boards ging es weiter');
+  ok(!(await A.$('#bulk-refused')), 'Die bestätigte Ablehnung erscheint nicht noch einmal');
   ok(!(await tagsOf(B, gamma)).length, 'Bens Board blieb unverändert');
 
   // Team zuordnen: Nichts ist vorausgewählt, und vor dem Bestätigen steht da, wer Zugriff bekommt oder verliert

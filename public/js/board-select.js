@@ -47,18 +47,23 @@ export function selectBar(shown, { folders, teams, archive, refresh, redraw }) {
     busy = true;
     redraw();
     const names = new Map(picked.map((b) => [b.id, b.name])), send = (partial) => api('/api/boards/bulk', { method: 'POST', body: { ids: picked.map((b) => b.id), ...body, partial } });
+    let r = null, known = [];
     try {
-      let r = await send(false);
+      r = await send(false);
       if (r.refused.length && !r.done.length) {
         const rest = n - r.refused.length;
+        known = r.refused.map((x) => x.id);
         r = (await askRest(r.refused, names, rest)) ? await send(true) : null;
       }
-      if (r?.refused.length) await askRest(r.refused, names, 0, r.done.length);
-      else if (r) toast(done);
     } catch (e) {
+      r = null;
       toast(e.message, 5000);
     }
     busy = false;
+    // Schon bestätigte Ablehnungen nicht noch einmal zeigen, nur neue. Die Übersicht wartet nicht auf das Schließen des Dialogs.
+    if (r?.refused.some((x) => !known.includes(x.id))) askRest(r.refused, names, 0, r.done.length);
+    else if (r?.refused.length) toast(T`${r.done.length} von ${n} erledigt`, 5000);
+    else if (r) toast(done);
     await refresh();
   };
 
