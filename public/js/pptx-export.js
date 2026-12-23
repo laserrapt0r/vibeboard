@@ -1,6 +1,6 @@
 // Export nach PowerPoint: Jeder Frame wird eine Folie. Text, Formen, Linien, Bilder und Tabellen bleiben in PowerPoint
 // bearbeitbar, alles andere (Karten, Diagramme, Code, Zeichnungen) kommt als Bild.
-import { connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, shapeTextBox, iconForExport, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf } from './render.js';
+import { connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, shapeTextBox, iconForExport, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf, imageFrame } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { pngDataUrl } from './exporter.js';
 import { contrastText, unionRect, listItem, measure, fontOf, officeFont } from './util.js';
@@ -27,6 +27,16 @@ export const x = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000
 const emu = (v) => Math.round(v * EMU);
 export const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.slice(1).toUpperCase() : /^#[0-9a-f]{3}$/i.test(c || '') ? [...c.slice(1)].map((d) => d + d).join('').toUpperCase() : null);
 const clr = (c, alpha = 1) => `<a:solidFill><a:srgbClr val="${hex(c)}"${alpha < 1 ? `><a:alpha val="${Math.round(alpha * 1e5)}"/></a:srgbClr>` : '/>'}</a:solidFill>`;
+// Farbe mit eigener Deckkraft (#rgba, #rrggbbaa, rgb(), rgba()): [Farbe als #rrggbb, Deckkraft]
+export function tint(c) {
+  const s = String(c || '').trim();
+  const m = /^#(?:([0-9a-f]{3})([0-9a-f])|([0-9a-f]{6})([0-9a-f]{2}))$/i.exec(s);
+  if (m) return ['#' + (m[1] || m[3]), parseInt(m[2] ? m[2] + m[2] : m[4], 16) / 255];
+  const p = /^rgba?\(([^)]*)\)$/i.exec(s)?.[1].split(',').map((v) => v.trim());
+  if (!p || p.length < 3) return [s, 1];
+  const part = (v, full) => Math.max(0, Math.min(full, v.endsWith('%') ? (parseFloat(v) / 100) * full : parseFloat(v))) || 0;
+  return ['#' + p.slice(0, 3).map((v) => Math.round(part(v, 255)).toString(16).padStart(2, '0')).join(''), p.length > 3 ? part(p[3], 1) : 1];
+}
 const fillXml = (c, alpha) => (hex(c) ? clr(c, alpha) : '<a:noFill/>');
 
 // So nachsichtig wie der Server: Überzähliges hinter dem Ende der Daten darf nicht den ganzen Export abbrechen
@@ -94,7 +104,7 @@ class Slide {
     this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Titel ${id}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr>${this.box(TITLE_BOX)}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="de-DE"/><a:t>${x(text)}</a:t></a:r></a:p></p:txBody></p:sp>`);
   }
   // alt: Bildbeschreibung, PowerPoint liest sie als Alternativtext vor
-  image(b, dataUrl, crop, alt = '', alpha = 1) {
+  image(b, dataUrl, crop, alt = '', alpha = 1, frame = null) {
     const ext = (/^data:image\/(png|jpe?g|gif)/.exec(dataUrl) || [])[1];
     if (!ext) return false;
     const name = `image${this.media.length + 1}.${ext === 'jpeg' ? 'jpg' : ext}`;
@@ -102,8 +112,15 @@ class Slide {
     const rid = `rId${this.nextId}`;
     const id = this.nextId++;
     this.rels.push(`<Relationship Id="${rid}" Type="${REL}/image" Target="../media/${name}"/>`);
+    // Der Rahmen liegt auf dem Board innen, in PowerPoint mittig auf der Kante: Das Bild rückt um die halbe Stärke ein
+    const inset = frame ? frame.border / 2 : 0;
+    const at = { ...b, x: b.x + inset, y: b.y + inset, w: b.w - inset * 2, h: b.h - inset * 2 };
+    const adj = frame?.radius ? Math.round(Math.min(0.5, Math.max(0, frame.radius - inset) / Math.max(1, Math.min(at.w, at.h))) * 1e5) : 0;
+    const geom = frame?.circle ? '<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>' : adj ? `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${adj}"/></a:avLst></a:prstGeom>` : '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>';
+    const [color, clear] = tint(frame?.color);
+    const line = frame?.border ? `<a:ln w="${emu(frame.border)}">${fillXml(color, frame.alpha * alpha * clear)}<a:miter lim="800000"/></a:ln>` : '';
     const src = crop ? `<a:srcRect l="${Math.round(crop.x * 1e5)}" t="${Math.round(crop.y * 1e5)}" r="${Math.round((1 - crop.x - crop.w) * 1e5)}" b="${Math.round((1 - crop.y - crop.h) * 1e5)}"/>` : '';
-    this.xml.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Bild ${id}"${alt ? ` descr="${x(alt)}"` : ''}/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"${alpha < 1 ? `><a:alphaModFix amt="${Math.round(alpha * 1e5)}"/></a:blip>` : '/>'}${src}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${this.box(b)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`);
+    this.xml.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Bild ${id}"${alt ? ` descr="${x(alt)}"` : ''}/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"${alpha < 1 ? `><a:alphaModFix amt="${Math.round(alpha * 1e5)}"/></a:blip>` : '/>'}${src}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${this.box(at)}${geom}${line}</p:spPr></p:pic>`);
     return true;
   }
   line(a, b, stroke, width, arrow) {
@@ -167,9 +184,13 @@ async function addElement(slide, el, map, s, get, all) {
       slide.shape(b, { fill: el.fill || '#ffffff', stroke: '#c8ccd2', width: 1 });
       if (el.title) slide.shape({ x: b.x, y: b.y - size * 1.4, w: b.w, h: size * 1.4 }, { text: el.title, size: Math.min(size, 14), color: '#5b6270', bold: true, align: 'left', anchor: 'b', txBox: true });
       return undefined;
-    case 'image':
-      if (el.src && slide.image(nb, el.src, el.crop, el.alt, alpha)) return undefined;
+    case 'image': {
+      const f = imageFrame(el);
+      // Ein Kreis ohne eigenen Zuschnitt zeigt nur die Mitte des Bildes. PowerPoint würde es verzerren, darum kommt es fertig beschnitten.
+      if (f?.circle && !el.crop) break;
+      if (el.src && slide.image(nb, el.src, el.crop, el.alt, alpha, f && { ...f, radius: f.radius * s, border: f.border * s })) return undefined;
       break;
+    }
     case 'table':
       return slide.table(b, el, size);
     case 'connector': {
@@ -188,7 +209,7 @@ async function addElement(slide, el, map, s, get, all) {
   }
   if (el.type === 'comment' || el.hidden) return undefined;
   const pic = await elementPicture(el, get, all);
-  if (pic) slide.image(map(pic.area), pic.url);
+  if (pic) slide.image(map(pic.area), pic.url, null, el.alt);
   return undefined;
 }
 

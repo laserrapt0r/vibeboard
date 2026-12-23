@@ -5,6 +5,7 @@ import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
   debounce, throttle, toast, confirmDialog, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack
 } from './util.js';
+import { readImage, isImageFile } from './image-read.js';
 import { JumpBook } from './line-jumps.js';
 import { eraseStroke } from './ink.js';
 import { mindTree, MIND_GAP, MIND_LEVEL, MIND_LEVEL_DOWN } from './layout.js';
@@ -4660,6 +4661,7 @@ function quickConnect(d, w, target) {
   const turned = !!rotOf(src);
   delete copy.rotation;
   if (src.type === 'image') {
+    for (const k of ['crop', 'mask', 'radius', 'borderColor', 'borderWidth', 'borderOpacity', 'origW', 'fileRef', 'alt', 'name']) delete copy[k];
     Object.assign(copy, { type: 'shape', shape: 'roundrect', fill: '#ffffff', stroke: '#1a1a1a', strokeWidth: 2, fontSize: 18 });
     copy.w = 200;
     copy.h = 120;
@@ -5073,6 +5075,7 @@ const FORMAT_KEYS = {
   frame: ['fill'],
   card: ['fill', 'font'],
   table: ['fill', 'stroke', 'headerFill', 'textColor', 'fontSize', 'cellStyles'],
+  image: ['borderColor', 'borderWidth', 'borderOpacity', 'radius', 'opacity'],
 };
 const formatField = (type, key) => {
   if (type === 'card' && key === 'fill') return 'color';
@@ -6095,7 +6098,7 @@ document.addEventListener('paste', (e) => {
     return;
   }
   if (isTyping(e) || app.editing || app.viewOnly) return;
-  const files = [...(e.clipboardData.files || [])].filter((f) => f.type.startsWith('image/'));
+  const files = [...(e.clipboardData.files || [])].filter(isImageFile);
   if (files.length) {
     e.preventDefault();
     files.forEach((f, i) => insertImageFile(f, { x: lastCursorWorld.x + i * 30, y: lastCursorWorld.y + i * 30 }));
@@ -6176,35 +6179,21 @@ export function pasteText(text, at) {
 /* Bilder                                                              */
 /* ================================================================== */
 
-export function insertImageFile(file, at) {
-  if (!file || !file.type.startsWith('image/')) return;
-  if (app.viewOnly) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      let src = reader.result;
-      let { width, height } = img;
-      const MAX = 1800;
-      if ((width > MAX || height > MAX || file.size > 1.5e6) && file.type !== 'image/gif' && file.type !== 'image/svg+xml') {
-        const f = Math.min(1, MAX / Math.max(width, height));
-        const c = document.createElement('canvas');
-        c.width = Math.round(width * f);
-        c.height = Math.round(height * f);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        src = file.type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85);
-        if (src.length > 6e6) src = c.toDataURL('image/jpeg', 0.75);
-      }
-      const dispW = Math.min(600, width), dispH = (dispW / width) * height;
-      const p = at || freeCenter(dispW, dispH);
-      const el = { id: uid(), type: 'image', z: nextZ(), x: p.x - dispW / 2, y: p.y - dispH / 2, w: dispW, h: dispH, src, name: file.name, author: app.user.name || '', ...onActiveLayer() };
-      addElements([el]);
-      if (!at) reveal(el);
-    };
-    img.onerror = () => toast(T('Bild konnte nicht gelesen werden'));
-    img.src = reader.result;
-  };
-  reader.readAsDataURL(file);
+export async function insertImageFile(file, at) {
+  if (!file || !isImageFile(file) || app.viewOnly) return;
+  let pic;
+  try {
+    pic = await readImage(file);
+  } catch (e) {
+    toast(e.message, 6000);
+    return;
+  }
+  if (app.viewOnly) return; // Die Rechte können sich während des Lesens geändert haben
+  const dispW = Math.min(600, pic.w), dispH = (dispW / pic.w) * pic.h;
+  const p = at || freeCenter(dispW, dispH);
+  const el = { id: uid(), type: 'image', z: nextZ(), x: p.x - dispW / 2, y: p.y - dispH / 2, w: dispW, h: dispH, src: pic.src, name: file.name, author: app.user.name || '', ...(pic.origW ? { origW: pic.origW } : {}), ...onActiveLayer() };
+  addElements([el]);
+  if (!at) reveal(el);
 }
 
 stage.addEventListener('dragover', (e) => {
@@ -6218,7 +6207,7 @@ stage.addEventListener('drop', (e) => {
   const w = toWorld(e.clientX, e.clientY);
   const files = [...(e.dataTransfer.files || [])];
   files.forEach((f, i) => {
-    if (f.type.startsWith('image/')) insertImageFile(f, { x: w.x + i * 40, y: w.y + i * 40 });
+    if (isImageFile(f)) insertImageFile(f, { x: w.x + i * 40, y: w.y + i * 40 });
     else if (f.name.endsWith('.json')) app.emit('importFile', f);
     else app.emit('dropFile', f, { x: w.x + i * 240, y: w.y });
   });

@@ -67,11 +67,16 @@ async function upload(file, at) {
     if (e instanceof TypeError) e.message = T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.');
     return toast(`„${file.name}“: ${e.message}`, 6000);
   }
+  placeFile(info, at, file);
+}
+
+// Kachel zur gespeicherten Datei anlegen
+function placeFile(info, at, file) {
   const p = at || freeCenter(220, 260);
   const el = makeElement('file', p.x - 110, p.y - 130, { w: 220, h: 260, fileId: info.id, name: info.name, mime: info.mime, size: info.size });
   addElements([el]);
   if (!at) reveal(el);
-  if (/\.pdf$/i.test(info.name)) makePreview(el, file).catch(() => {});
+  if (file && /\.pdf$/i.test(info.name)) makePreview(el, file).catch(() => {});
 }
 
 // Vorschau der ersten Seite (PNG) – wird auf dem Server wie jedes Bild geprüft
@@ -156,6 +161,16 @@ async function placePages(el) {
 
 app.on('pickFile', () => picker.click());
 app.on('dropFile', (f, at) => upload(f, at));
+// Von einer Webadresse: Die Datei liegt schon auf dem Server, für die Vorschau holt sie der Browser einmal
+app.on('fileStored', async (info, at) => {
+  let blob = null;
+  if (/\.pdf$/i.test(info.name)) {
+    const r = await fetch(viewUrl({ fileId: info.id }), { credentials: 'same-origin' }).catch(() => null);
+    if (r?.ok) blob = await r.blob();
+  }
+  if (app.viewOnly) return;
+  placeFile(info, at, blob);
+});
 
 /* ---------------- Betrachter ---------------- */
 

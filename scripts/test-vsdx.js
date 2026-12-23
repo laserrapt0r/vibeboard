@@ -112,6 +112,29 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   const far = [{ ...els[1], id: 'a' }, { ...els[1], id: 'b', x: 900000 }];
   const big = await readZip(await (await buildVsdx(far, () => null, '')).blob.arrayBuffer());
   assert.ok(Number(/PageWidth" V="([\d.]+)"/.exec(await big.text('visio/pages/pages.xml'))[1]) <= 200.01);
+  /* ---- Bilder mit Rahmen und Form: Board und PowerPoint ---- */
+  const { renderElement, safeEl } = await import('../public/js/render.js');
+  const { buildPptx, tint } = await import('../public/js/pptx-export.js');
+  const photo = { id: 'bild', type: 'image', x: 10, y: 20, w: 200, h: 100, z: 1, src: 'data:image/png;base64,iVBORw0KGgo=' };
+  const drawn = (o) => renderElement(safeEl({ ...photo, ...o }));
+  assert.strictEqual(drawn({}), `<rect x="10" y="20" width="200" height="100" fill="#fff"/><image href="${photo.src}" x="10" y="20" width="200" height="100" preserveAspectRatio="xMidYMid slice"/>`, 'schlichte Bilder unverändert');
+  assert.strictEqual(drawn({ borderColor: '#ff0000', stroke: '#ff0000', strokeWidth: 9 }), drawn({}), 'ohne Stärke kein Rahmen');
+  assert.match(drawn({ borderWidth: 10, borderOpacity: 0.5 }), /<rect x="15" y="25" width="190" height="90" rx="0" fill="none" stroke="#1a1a1a" stroke-width="10" stroke-opacity="0.5"\/>$/);
+  assert.match(drawn({ radius: 1e9 }), /<clipPath id="img-bild-[^"]+"><rect [^>]*rx="50"\/>/, 'Radius höchstens die halbe kurze Seite');
+  assert.match(drawn({ mask: 'circle', radius: 9 }), /<clipPath [^>]+><ellipse cx="110" cy="70" rx="100" ry="50"\/>/);
+  const wild = drawn({ borderWidth: '4" onload="x', borderColor: 'url(#x)', borderOpacity: {}, radius: NaN, mask: '"><script>', origW: Infinity });
+  assert.strictEqual(wild, drawn({}), 'Unsinn aus fremden Dateien ändert nichts');
+  assert.ok(!/NaN|-\d/.test(drawn({ w: 0, h: 0, borderWidth: 40, radius: 40 }).replace(/img-[^")]+/g, '')), 'auch ohne Fläche gültig');
+  const deck = await readZip(await (await buildPptx([{ bounds: { x: 0, y: 0, w: 1280, h: 720 }, title: '', elements: [
+    { ...photo, borderColor: '#ff0000', borderWidth: 10, borderOpacity: 0.5, radius: 20 }, { ...photo, id: 'rund', mask: 'circle', crop: { x: 0, y: 0, w: 0.5, h: 1 } }, { ...photo, id: 'schlicht' }] }], () => null)).arrayBuffer());
+  const pics = all(parse(await deck.text('ppt/slides/slide1.xml')), 'p:pic');
+  assert.deepStrictEqual(pics.map((p) => all(p, 'a:prstGeom')[0].attrs.prst), ['roundRect', 'ellipse', 'rect']);
+  assert.ok(all(pics[0], 'a:ln')[0].attrs.w === '95250' && all(pics[0], 'a:alpha')[0].attrs.val === '50000' && !all(pics[2], 'a:ln').length, 'Rahmen mit Deckkraft');
+  // Farben mit eigener Deckkraft kommen über die API: PowerPoint braucht Farbe und Deckkraft getrennt
+  for (const [c, want] of [['#ff0000', ['#ff0000', 1]], ['#f008', ['#f00', 136 / 255]], ['#ff000080', ['#ff0000', 128 / 255]], ['rgba(255, 0, 16, 0.25)', ['#ff0010', 0.25]], ['rgb(100%,0%,0%)', ['#ff0000', 1]], ['rgba(0,0,0,50%)', ['#000000', 0.5]]]) assert.deepStrictEqual(tint(c), want, c);
+  const soft = await readZip(await (await buildPptx([{ bounds: { x: 0, y: 0, w: 1280, h: 720 }, title: '', elements: [{ ...photo, borderColor: 'rgba(255,0,0,0.5)', borderWidth: 10, borderOpacity: 0.5 }] }], () => null)).arrayBuffer());
+  const edge = all(all(parse(await soft.text('ppt/slides/slide1.xml')), 'p:pic')[0], 'a:ln')[0];
+  assert.ok(all(edge, 'a:srgbClr')[0].attrs.val === 'FF0000' && all(edge, 'a:alpha')[0].attrs.val === '25000', 'Rahmen mit durchscheinender Farbe');
   console.log('Visio-Export: bestanden');
   process.exit(0);
 })().catch((e) => {

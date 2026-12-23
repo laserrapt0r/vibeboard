@@ -5,6 +5,7 @@ import { app, getEl, act, updateEl, setEl, deleteEls, addElements, makeElement, 
 import { menu } from './menu.js';
 import { buildCtx } from './ui.js';
 import { layered, tree, lanes } from './layout.js';
+import { cutOut, cropped, trimImage, canRedraw } from './images.js';
 
 /* ---------------- Automatisch anordnen ---------------- */
 
@@ -214,29 +215,36 @@ function cropImage(el) {
     fields[k] = input;
     return h('label', {}, label, input);
   };
+  const redrawable = canRedraw(el);
+  const forGood = h('input', { type: 'checkbox', disabled: !redrawable });
   const form = h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
     const next = { x: box.l, y: box.t, w: box.r - box.l, h: box.b - box.t };
     // Der aktuelle Stand zählt: Während der Dialog offen war, kann das Bild verschoben worden sein
     const cur = getEl(el.id);
     if (!cur) return m.close();
-    const had = cur.crop || { x: 0, y: 0, w: 1, h: 1 };
-    const fullW = cur.w / had.w, fullH = cur.h / had.h;
-    act(() => updateEl(cur.id, {
-      crop: next.w > 0.995 && next.h > 0.995 ? undefined : next,
-      x: cur.x + (next.x - had.x) * fullW, y: cur.y + (next.y - had.y) * fullH, w: fullW * next.w, h: fullH * next.h,
-    }));
     m.close();
+    if (forGood.checked) return void trimImage(cur.id, next);
+    act(() => updateEl(cur.id, cropped(cur, next, img.naturalWidth || cur.w, img.naturalHeight || cur.h)));
     buildCtx();
   } }, stage,
   h('div', { class: 'form-row' }, percent('l', T('Links (%)')), percent('r', T('Rechts (%)')), percent('t', T('Oben (%)')), percent('b', T('Unten (%)'))),
+  h('label', { class: 'check' }, forGood, T('Rest des Bildes entfernen')),
+  h('p', { class: 'muted small' }, redrawable
+    ? T('Ohne diesen Haken wird der Rest nur ausgeblendet und steckt weiter im Bild: für alle auf dem Board, in Einbettungen und in der API. Rückgängig und frühere Versionen enthalten das ganze Bild auch nach dem Entfernen.')
+    : T('Bei GIF und SVG wird der Rest nur ausgeblendet, auch in der Kopie. Das ganze Bild steckt weiter darin: für alle auf dem Board, in Einbettungen und in der API.')),
   h('div', { class: 'form-actions' },
     h('button', { type: 'button', class: 'btn', onclick: () => {
       box = { l: 0, t: 0, r: 1, b: 1 };
       paint();
     } }, T('Zurücksetzen')),
     h('span', { class: 'spacer' }),
-    h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Zuschneiden'))));
+    h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')),
+    h('button', { type: 'button', class: 'btn', title: T('Das Original bleibt unverändert'), onclick: () => {
+      m.close();
+      cutOut(el.id, { x: box.l, y: box.t, w: box.r - box.l, h: box.b - box.t });
+    } }, T('Als Kopie herausziehen')),
+    h('button', { type: 'submit', class: 'btn primary' }, T('Zuschneiden'))));
   const m = modal(T('Bild zuschneiden'), form, { wide: true });
   paint();
 }

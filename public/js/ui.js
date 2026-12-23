@@ -40,6 +40,7 @@ import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
 import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
 import { editNotes } from './speaker-notes.js';
+import { IMAGE_ACCEPT, isImageFile } from './image-read.js';
 
 /* ================================================================== */
 /* Allgemeine Popover / Menüs                                          */
@@ -84,7 +85,7 @@ const PEN_COLORS = ['#1a1a1a', '#e03131', '#f08c00', '#2f9e44', '#1971c2', '#704
 const HL_COLORS = ['#f5d128', '#93d275', '#6cd8fa', '#ffcee0', '#ff9d48', '#c9b2e8'];
 
 // Bilder werden Bild-Elemente, Dokumente (PDF, Office, Text) Dateianhänge
-const FILE_ACCEPT = 'image/*,.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.txt,.md,.csv,.json';
+const FILE_ACCEPT = IMAGE_ACCEPT + ',.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.txt,.md,.csv,.json';
 const fileInput = h('input', { type: 'file', accept: FILE_ACCEPT, multiple: true, style: { display: 'none' } });
 document.body.append(fileInput);
 // Aus dem Kontextmenü landet die Datei an der Klickstelle, sonst in der Mitte der Ansicht
@@ -92,7 +93,7 @@ let uploadAt = null;
 const filesAllowed = () => app.features?.files !== false;
 const pickFile = (at = null) => {
   // Ohne Dateianhänge bietet der Dialog nur Bilder an
-  fileInput.accept = filesAllowed() ? FILE_ACCEPT : 'image/*';
+  fileInput.accept = filesAllowed() ? FILE_ACCEPT : IMAGE_ACCEPT;
   uploadAt = at;
   fileInput.click();
 };
@@ -102,7 +103,7 @@ fileInput.addEventListener('change', () => {
   const c = uploadAt;
   uploadAt = null;
   [...fileInput.files].forEach((f, i) => {
-    if (f.type.startsWith('image/')) insertImageFile(f, c && { x: c.x + i * 40, y: c.y + i * 40 });
+    if (isImageFile(f)) insertImageFile(f, c && { x: c.x + i * 40, y: c.y + i * 40 });
     else app.emit('dropFile', f, c && { x: c.x + i * 240, y: c.y });
   });
   fileInput.value = '';
@@ -236,7 +237,7 @@ const ownSwatches = (current, onPick, removing = false) => h('div', { class: 'sw
 const ownColorPicks = (current, onPick) => (ownColors().length ? [h('div', { class: 'pop-title' }, T('Eigene Farben')), ownSwatches(current, onPick)] : []);
 
 // Farbauswahl: Palette, eigene Farben, freie Farbe und, wo der Browser sie hat, die Pipette
-function colorPanel(color, title, palette, onPick, extra) {
+export function colorPanel(color, title, palette, onPick, extra) {
   let cur = String(color || '').toLowerCase();
   let removing = false;
   const custom = h('input', { type: 'color', value: HEX_COLOR.test(cur) ? cur : '#000000', oninput: () => {
@@ -2138,6 +2139,7 @@ export const importItems = () => (app.viewOnly ? [] : [
   { header: T('Auf das Board legen') },
   { label: filesAllowed() ? T('Bild oder Datei einfügen') : T('Bild einfügen'), icon: 'image', onClick: () => pickFile() },
   filesAllowed() ? { label: T('Datei als Anhang einfügen (PDF, Office, Text) …'), icon: 'file', onClick: () => app.emit('pickFile') } : null,
+  app.features?.urlImports ? { label: T('Über Webadresse einfügen …'), icon: 'link', onClick: () => app.emit('insertFromUrl') } : null,
 ]);
 
 const templateItems = () => (app.guest || !app.canCopy ? [] : [
@@ -2203,6 +2205,7 @@ export const boardMenuItems = () => {
     app.viewOnly && !app.session.layers?.length ? null : { label: T('Ebenen'), icon: 'layers', key: 'layers', onClick: () => openPanel('layers') },
     app.viewOnly ? null : { label: T('Kartenfelder …'), icon: 'card', onClick: () => app.emit('openCardFields') },
     { label: T('Elementliste'), icon: 'list', onClick: openElementList },
+    { label: T('Dateien auf diesem Board …'), icon: 'file', onClick: () => app.emit('openFiles') },
     { label: T('Barrierefreiheit prüfen'), icon: 'check', onClick: () => app.emit('openA11yCheck') },
     startViewItems().length ? { label: T('Startansicht'), icon: 'fit', items: startViewItems } : null,
     '-',
@@ -2694,6 +2697,7 @@ stage.addEventListener('contextmenu', (e) => {
     { label: T('Text hier'), icon: 'text', onClick: () => { const s = makeElement('text', w.x, w.y); act(() => setEl(s)); startEdit(s.id, { isNew: true }); } },
     { label: T('Kommentar hier'), icon: 'comment', onClick: () => newComment(w) },
     { label: place, icon: 'image', onClick: () => pickFile(w) },
+    app.features?.urlImports ? { label: T('Über Webadresse einfügen …'), icon: 'link', onClick: () => app.emit('insertFromUrl', w) } : null,
     { label: T('Vorlage einfügen …'), icon: 'template', onClick: openTemplates },
     canPaste ? { label: T('Einfügen'), hint: T('Strg+V'), onClick: () => pasteFromClipboard(w) } : null,
     '-',

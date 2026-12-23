@@ -106,6 +106,7 @@
   - Geändert in 4.26.0: Dazu kommt „Gäste dürfen Bilder an Kommentare anhängen“ (Standard: aus), siehe [REQ-COLLAB-023](04-zusammenarbeit.md).
   - Geändert in 4.29.0: Dazu kommen die Regeln unter „Teilen“, siehe [REQ-ADMIN-017](#req-admin-017-regeln-für-freigaben).
   - Geändert in 4.36.0: Dazu kommen „Einladungslinks für Teams“ (Standard: aus), siehe [REQ-BOARD-023](08-boards-teilen.md), und die Teams nach Domain, siehe [REQ-ADMIN-021](#req-admin-021-teams-nach-e-mail-domain).
+  - Geändert in 4.37.0: Dazu kommt „Bilder und Dateien über eine Webadresse einfügen“ (Standard: aus), siehe [REQ-ADMIN-023](#req-admin-023-einfügen-über-webadressen-freigeben).
 
 ### REQ-ADMIN-011 Anmeldung
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -222,3 +223,12 @@
   - Der Willkommenstext ist reiner Text. Jede Person kann ihn ausblenden; ein geänderter Text erscheint wieder.
   - Der Hilfe-Link nimmt nur http- und https-Adressen ohne Zugangsdaten an und öffnet sich in einem neuen Tab.
   - Vor der Anmeldung sichtbar sind Name, Logo und Farben. Willkommenstext und Hilfe-Link erhalten nur Personen mit Konto, keine Gäste.
+
+### REQ-ADMIN-023 Einfügen über Webadressen freigeben
+- **Seit:** 4.37.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Ob der Server Dateien von fremden Adressen lädt, entscheidet die Administration.
+- **Akzeptanzkriterien:**
+  - Der Schalter steht unter „Zusammenarbeit“ und ist unabhängig von der Linkvorschau. Standard: aus. Abgeschaltet lehnt der Server die Anfrage mit 403 ab.
+  - Sind Dateianhänge abgeschaltet, lassen sich nur Bilder einfügen.
+  - Eigene Netze mit öffentlichen Adressen sperrt `BLOCKED_NETWORKS`.
+  - Die Vorlage der Datenschutzerklärung enthält einen Abschnitt dazu.

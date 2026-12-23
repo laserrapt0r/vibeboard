@@ -36,6 +36,7 @@
   - Erlaubt sind PNG, JPEG, GIF, WebP und SVG als eingebettete Data-URL.
   - Der Inhalt muss zum angegebenen Typ passen (Signaturbytes bzw. `<svg`), sonst wird die Datei abgelehnt.
   - Externe Bildadressen werden nicht übernommen.
+  - Geändert in 4.37.0: Die Liste der gespeicherten Formate ist unverändert. Andere Formate wandelt der Browser vorher um ([REQ-ELEM-011](02-elemente.md)). Der Browser erkennt den Typ dafür am Inhalt.
 
 ### REQ-UPL-005 Protokollierung der Prüfergebnisse
 - **Seit:** 3.8.1 · **Priorität:** Soll · **Status:** umgesetzt
@@ -52,3 +53,30 @@
   - Bei PDF-Dateien lassen sich alle Seiten (höchstens 50) als gesperrte Bilder in einem Frame auf das Board legen; darauf lässt sich kommentieren und zeichnen, der Frame kann zur Freigabe.
   - Office-Dateien funktionieren genauso, wenn der optionale Umwandlungsdienst eingerichtet ist (`OFFICE_CONVERTER_URL`). Sonst erscheint die Funktion nicht.
   - Die Seiten laufen wie alle Bilder durch die Upload-Prüfung.
+
+### REQ-UPL-007 Bild oder Datei über eine Webadresse einfügen
+- **Seit:** 4.37.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Ein öffentlich erreichbares Bild oder Dokument kommt ohne Umweg über den eigenen Rechner auf das Board.
+- **Akzeptanzkriterien:**
+  - „Über Webadresse einfügen …“ gibt es nur, wenn die Administration es einschaltet ([REQ-ADMIN-023](10-administration.md)), und nur für Bearbeitende mit Konto.
+  - Der Server lädt die Adresse. Bilder (höchstens 10 MB) speichert der Browser danach wie jedes eingefügte Bild. Dokumente legt der Server als Dateianhang ab, mit denselben Regeln für Typ, Größe, Anzahl und Kontingent wie beim Hochladen.
+  - Der Typ zählt nach dem Inhalt. Webseiten und SVG werden abgelehnt, auch unter der Endung eines Dokuments. Bei Textdateien heißt das: In den ersten 8 KB steht kein Merkmal einer Webseite oder SVG-Datei (etwa `<html>`, `<body>`, `<script>`, `<svg>`), auch nicht nach Kommentar, Leerraum oder Kodierungskennung. Texte, die solche Beispiele weiter vorn zeigen, werden deshalb ebenfalls abgelehnt; was erst später im Text steht, prüft der Server nicht. Dateien liefert er ohnehin nur als Download aus.
+  - Die Adresse selbst wird nicht gespeichert. Nur ihr letzter Teil wird zum Namen, und nur, wenn er auf eine bekannte Endung endet, die zum Inhalt passt. Sonst heißt das Eingefügte „Bild“ oder „Datei“, denn dieser Teil kann ein Geheimnis sein. Rechnername und Angaben hinter `?` oder `#` gehen nie in den Namen ein.
+  - Alles läuft durch den Virenscan.
+  - Rechte, Archiv und Einstellung prüft der Server vor und nach dem Abruf.
+  - Den Schutz beim Abruf beschreibt [REQ-SEC-020](11-sicherheit.md).
+
+### REQ-UPL-008 Liste der Dateien eines Boards
+- **Seit:** 4.37.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Alle Dateianhänge eines Boards an einer Stelle finden und aufräumen.
+- **Akzeptanzkriterien:**
+  - „Dateien auf diesem Board“ zeigt Name, Größe, wer die Datei wann hochgeladen hat und jede Fundstelle, die ein Klick ansteuert. Herunterladen lässt sich, was die Kopierregel des Boards erlaubt. Eingefügte Bilder sind keine Dateien und stehen in der Elementliste.
+  - Liegt eine Datei nur in privaten Elementen oder verborgenen Bereichen anderer, fehlt sie ganz, auch in Zahl und Gesamtgröße. Gibt es daneben sichtbare Fundstellen, erscheinen nur diese.
+  - Dateien ohne Element sehen nur die Person, die sie hochgeladen hat, und der Besitzer.
+  - Bei anonymen Beiträgen fehlt der Name.
+  - Löschen dürfen der Besitzer und, mit Bearbeitungsrecht, wer die Datei hochgeladen hat. Die Elemente verschwinden mit, samt angeschlossener Verbinder. Ist eines davon gesperrt, auch über seine Ebene oder die Moderation, oder ist das Board archiviert, bleibt alles, wie es ist.
+  - Braucht eine Version oder ein aufbewahrtes gelöschtes Element die Datei noch, kann nur der Besitzer sie löschen, nach einer zweiten Bestätigung. Dieselbe Ablehnung erhält, wer eine Datei löschen will, die auch in einem für ihn verborgenen Bereich liegt. Später Wiederhergestelltes zeigt die Datei als nicht verfügbar.
+  - Kopien des Boards haben eigene Dateien und bleiben unberührt. Vorlagen enthalten keine Dateien.
+  - Eine Datei, die noch auf keinem Element liegt und vor weniger als zehn Minuten hochgeladen wurde, kann nur löschen, wer sie hochgeladen hat.
+  - Steckt die Datei in einem privaten Beitrag einer anderen Person, erfährt der Besitzer diesen Grund und kann sie nach dem Aufdecken löschen.
+  - Ein Element verweist nur auf Dateien dieses Boards, die die Person sehen darf. Das prüft der Server beim Anlegen und bei jeder Änderung. Ein vorhandenes Element wird weder zur Datei noch von einer Datei zu etwas anderem. Während des Löschens nimmt er keine neuen Verweise auf die Datei an.

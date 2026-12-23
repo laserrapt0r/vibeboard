@@ -165,7 +165,7 @@ export class Sync {
     const forced = new URLSearchParams(location.search).get('transport');
     if (this.transport === 'poll' || forced === 'poll' || (forced !== 'sse' && rememberedPoll())) return this.connectPoll();
     this.transport = 'sse';
-    const p = new URLSearchParams({ client: this.clientId, as: this.user.id });
+    const p = new URLSearchParams({ client: this.clientId, as: this.user.id, fields: 1 });
     let greeted = false;
     let failures = 0;
     clearTimeout(this.sseTimer);
@@ -230,7 +230,7 @@ export class Sync {
     this.transport = 'poll';
     this.emit('transport', 'poll');
     const loop = ++this.pollLoop;
-    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id });
+    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id, fields: 1 });
     while (!this.stopped && this.pollLoop === loop) {
       try {
         // Anmelden am Board (liefert die Begrüßung mit dem aktuellen Stand)
@@ -349,6 +349,14 @@ export class Sync {
 
   incomingPartial(op, seq) {
     return this.merge.partial(op, seq);
+  }
+
+  // Geänderte Felder eines Elements, das hier fehlt: Das sollte nicht vorkommen. Neu verbinden holt den ganzen Stand, höchstens alle 30 Sekunden.
+  refresh() {
+    if (this.stopped || Date.now() - (this.refreshedAt || 0) < 30000) return;
+    this.refreshedAt = Date.now();
+    if (this.transport === 'poll') this.connectPoll();
+    else this.connect();
   }
 
   // Nach dem Wiederverbinden: offene Änderungen liegen jetzt auf dem vollständigen Stand des Servers auf

@@ -200,7 +200,9 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Etiquetas y filtros:** Etiqueta notas, tarjetas y formas; el filtro atenúa todo lo demás (por etiqueta,
   color, persona, reacciones, acciones), solo en tu propia vista.
 - **Archivos adjuntos:** Coloca en el tablero PDF, Word, Excel, PowerPoint, OpenDocument, texto, CSV y JSON; los PDF con
-  vista previa de la primera página y visor (pdf.js), todo con análisis antivirus y como descarga.
+  vista previa de la primera página y visor (pdf.js), todo con análisis antivirus y como descarga. Una lista muestra todos los archivos del tablero
+  con su tamaño, origen y ubicaciones, y permite eliminarlos.
+- **Insertar desde una dirección web:** El servidor descarga una imagen o un documento público y lo coloca en el tablero. Desactivado por defecto.
 - **Insertar tableros en otras páginas:** Muestra un tablero o un solo marco en tu intranet, solo para ver y sin cuenta, con caducidad y revocable en cualquier momento. Desactivado por defecto; la administración indica los sitios permitidos.
 - **Conferencia del tablero:** Añade la dirección de una videoconferencia o crea una sala con nombre aleatorio en tu propio servidor (por ejemplo, Jitsi). Se abre en una pestaña nueva, sin scripts externos y sin transmitir nombres. Desactivada por defecto.
 - **Vistas previas de enlaces y contenido incrustado:** Las direcciones web pegadas se convierten en tarjetas con título, descripción e imagen; el contenido de los hosts que permita la administración, como vídeos, se abre en el propio tablero tras un clic. Ambas funciones están desactivadas por defecto.
@@ -284,7 +286,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Diseño automático y carriles:** Ordena elementos conectados o mapas mentales con un clic.
 - **Gráficos a partir de tablas:** Barras, líneas y circular, que siguen a la tabla.
 - **Celdas combinadas:** Títulos que abarcan varias columnas o filas; al combinar no se pierde contenido.
-- **Imágenes y bocetos:** Recorte de imágenes, presión del lápiz y bocetos convertidos en formas.
+- **Imágenes y bocetos:** Bordes, esquinas redondeadas y círculo, recorte, extraer una parte como copia, sustituir, escalar al tamaño original; presión del lápiz y bocetos convertidos en formas.
 
 Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
 
@@ -408,7 +410,7 @@ Variables de entorno (con Docker, en el `.env`):
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Crea este administrador en la configuración inicial, solo si aún no hay ningún administrador activo ni ninguna cuenta con esa dirección (`ADMIN_USERNAME` se sigue aceptando como nombre) |
 | `TRUST_PROXY` | `0` | Proxy inverso delante: `1` (un proxy), `2` … (varios en serie) o una lista de direcciones/redes de proxy, p. ej., `127.0.0.1, 172.16.0.0/12`. Entonces evalúa `X-Forwarded-For` y `X-Forwarded-Proto`; véase «Direcciones IP reales» |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Servicio clamd para el análisis antivirus; vacío = sin analizador |
-| `BLOCKED_NETWORKS` | – | Redes propias con direcciones públicas que la vista previa de enlaces nunca debe consultar, separadas por comas; las redes privadas siempre están bloqueadas |
+| `BLOCKED_NETWORKS` | – | Redes propias con direcciones públicas que la vista previa de enlaces y la inserción desde direcciones web nunca deben consultar, separadas por comas; las redes privadas siempre están bloqueadas |
 | `BACKUP_DIR` | `/backups` (Docker) | Directorio para las copias de seguridad previas a las actualizaciones de la base de datos; vacío = sin copia |
 | `BACKUP_KEEP` | `10` | Número de copias de seguridad que se conservan |
 | `APP_MEMORY_LIMIT` | `0` | Límite de memoria del contenedor de la aplicación, p. ej., `2g` (`0` = ninguno, solo Docker Compose) |
@@ -519,7 +521,7 @@ En `/admin`, solo para administradores:
 - **Colaboración:** Correos por menciones, enlaces de invitación a equipos (desactivados por defecto), equipos por dominio de correo, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
   crear equipos, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
-  (desactivadas por defecto) y hosts cuyo contenido se puede incrustar (ninguno por defecto),
+  e inserción desde direcciones web (desactivadas por defecto) y hosts cuyo contenido se puede incrustar (ninguno por defecto),
   inserción de tableros en otros sitios (desactivada por defecto) y conferencias (desactivadas por defecto)
 - **Servidor de correo:** Host SMTP, puerto, cifrado (STARTTLS, SSL/TLS, ninguno), inicio de sesión, remitente,
   comprobación del certificado; correo de prueba también antes de guardar
@@ -750,7 +752,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `slide_notes` | Notas del orador por marco, legibles solo para quienes pueden editar el tablero |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
-  hacia los webhooks configurados por los usuarios y hacia las direcciones web pegadas (vistas previas, solo direcciones
+  hacia los webhooks configurados por los usuarios y hacia las direcciones web pegadas (vistas previas e inserción de archivos, solo direcciones
   públicas). Si se permiten hosts para contenido incrustado, el navegador se conecta directamente con ellos, pero solo tras un clic.
 - En el navegador, vibeboard solo guarda ajustes de vista (zoom, tema oscuro, opciones de herramientas) en el `localStorage`;
   el service worker de la aplicación instalable conserva la interfaz y los scripts para el caso sin conexión (sin datos de los tableros).

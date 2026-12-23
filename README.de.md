@@ -196,7 +196,9 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Schlagwörter und Filter:** Notizen, Karten und Formen verschlagworten; der Filter blendet alles andere ab
   (nach Schlagwort, Farbe, Person, Reaktionen, Maßnahmen) – nur in der eigenen Ansicht.
 - **Dateianhänge:** PDF, Word, Excel, PowerPoint, OpenDocument, Text, CSV und JSON auf das Board legen; PDFs mit
-  Vorschau der ersten Seite und Betrachter (pdf.js), alles mit Virenscan und als Download.
+  Vorschau der ersten Seite und Betrachter (pdf.js), alles mit Virenscan und als Download. Eine Liste zeigt alle Dateien
+  des Boards mit Größe, Herkunft und Fundstellen und löscht sie auf Wunsch.
+- **Über Webadresse einfügen:** Der Server lädt ein öffentliches Bild oder Dokument und legt es auf das Board. Standardmäßig aus.
 - **Boards in andere Seiten einbetten:** Ein Board oder einen einzelnen Frame im Intranet zeigen, nur zum Ansehen und ohne Konto, befristbar und jederzeit widerrufbar. Standardmäßig aus; die Administration nennt die erlaubten Seiten.
 - **Konferenz zum Board:** Die Adresse einer Videokonferenz hinterlegen oder einen Raum mit zufälligem Namen auf dem eigenen Server erzeugen (zum Beispiel Jitsi). Sie öffnet sich in einem neuen Tab, ohne fremde Skripte und ohne Namen weiterzugeben. Standardmäßig aus.
 - **Linkvorschau und eingebettete Inhalte:** Eingefügte Webadressen werden zu Karten mit Titel, Beschreibung und Bild; Inhalte von Hosts, die die Administration erlaubt, etwa Videos, öffnen sich nach einem Klick direkt auf dem Board. Beides ist standardmäßig aus.
@@ -279,7 +281,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Automatisches Layout und Swimlanes:** Verbundene Elemente oder Mindmaps mit einem Klick anordnen.
 - **Diagramme aus Tabellen:** Balken, Linien und Torte, die der Tabelle folgen.
 - **Verbundene Tabellenzellen:** Überschriften über mehrere Spalten oder Zeilen; beim Verbinden geht kein Inhalt verloren.
-- **Bilder und Skizzen:** Bilder zuschneiden, Stiftdruck, Skizzen zu sauberen Formen umwandeln.
+- **Bilder und Skizzen:** Rahmen, runde Ecken und Kreis, zuschneiden, Ausschnitt als Kopie, ersetzen, auf Originalgröße skalieren; Stiftdruck, Skizzen zu sauberen Formen umwandeln.
 
 Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
 
@@ -404,7 +406,7 @@ Umgebungsvariablen (bei Docker in der `.env`):
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Legt bei der Ersteinrichtung diesen Administrator an – nur, wenn es noch keinen aktiven Administrator und kein Konto mit der Adresse gibt (`ADMIN_USERNAME` wird als Name weiter akzeptiert) |
 | `TRUST_PROXY` | `0` | Reverse-Proxy davor: `1` (ein Proxy), `2` … (mehrere hintereinander) oder eine Liste der Proxy-Adressen/Netze, z. B. `127.0.0.1, 172.16.0.0/12`. Wertet dann `X-Forwarded-For` und `X-Forwarded-Proto` aus – siehe „Echte IP-Adressen“ |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | clamd-Dienst für den Virenscan; leer = kein Scanner |
-| `BLOCKED_NETWORKS` | – | Eigene Netze mit öffentlichen Adressen, die die Linkvorschau nie aufrufen darf, durch Komma getrennt; private Netze sind immer gesperrt |
+| `BLOCKED_NETWORKS` | – | Eigene Netze mit öffentlichen Adressen, die Linkvorschau und Einfügen über Webadressen nie aufrufen dürfen, durch Komma getrennt; private Netze sind immer gesperrt |
 | `BACKUP_DIR` | `/backups` (Docker) | Verzeichnis für Sicherungen vor Datenbank-Upgrades; leer = keine Sicherung |
 | `BACKUP_KEEP` | `10` | Anzahl aufbewahrter Sicherungen |
 | `APP_MEMORY_LIMIT` | `0` | Obergrenze für den Arbeitsspeicher des App-Containers, z. B. `2g` (`0` = keine, nur Docker Compose) |
@@ -511,7 +513,7 @@ Unter `/admin`, nur für Administratoren:
   erlaubte Domains, Zwei-Faktor-Pflicht für Admins, Abmeldung nach Untätigkeit (standardmäßig aus)
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
   Teams anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Aufbewahrung im
-  Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau (standardmäßig aus) und
+  Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus) und
   Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus) und
   Konferenzen (standardmäßig aus)
 - **Mailserver:** SMTP-Host, Port, Verschlüsselung (STARTTLS, SSL/TLS, keine), Anmeldung, Absender,
@@ -744,7 +746,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `slide_notes` | Sprechernotizen je Frame, lesbar nur für Personen, die das Board bearbeiten dürfen |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
-  zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau, nur öffentliche Adressen).
+  zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau und Einfügen von Dateien, nur öffentliche Adressen).
   Sind Hosts für eingebettete Inhalte erlaubt, verbindet sich der Browser direkt mit ihnen, aber erst nach einem Klick.
 - Im Browser speichert vibeboard nur Ansichtseinstellungen (Zoom, dunkles Design, Werkzeugoptionen) im `localStorage`;
   der Service Worker der installierbaren App hält Oberfläche und Skripte für den Offline-Fall vor (keine Board-Daten).

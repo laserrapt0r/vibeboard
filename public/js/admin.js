@@ -706,6 +706,7 @@ async function collab() {
   const webhooks = h('input', { type: 'checkbox', checked: c.webhooks });
   const webhookPrivate = h('input', { type: 'checkbox', checked: c.webhookPrivate });
   const linkPreviews = h('input', { type: 'checkbox', checked: c.linkPreviews });
+  const urlImports = h('input', { type: 'checkbox', checked: c.urlImports });
   const embedHosts = h('textarea', { rows: 4, spellcheck: 'false', placeholder: 'video.example.org\n*.example.com' }, c.embedHosts);
   const boardEmbeds = h('input', { type: 'checkbox', checked: c.boardEmbeds });
   const boardEmbedSites = h('textarea', { rows: 3, spellcheck: 'false', placeholder: 'intranet.example.org\n*.example.com' }, c.boardEmbedSites);
@@ -727,7 +728,7 @@ async function collab() {
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
         teamCreation: teamCreation.value, teamLinks: teamLinks.checked, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
-        webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, embedHosts: embedHosts.value,
+        webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, urlImports: urlImports.checked, embedHosts: embedHosts.value,
         boardEmbeds: boardEmbeds.checked, boardEmbedSites: boardEmbedSites.value, conference: conference.checked, conferenceServer: conferenceServer.value.trim(),
       } } });
       toast(T('Einstellungen gespeichert'));
@@ -784,6 +785,8 @@ async function collab() {
   h('fieldset', {}, h('legend', {}, T('Links und eingebettete Inhalte')),
     h('label', { class: 'check' }, linkPreviews, T('Vorschaukarten für eingefügte Webadressen (Titel, Beschreibung, Bild)')),
     h('p', { class: 'muted small' }, T('Der Server ruft dafür die eingefügte Adresse auf; die Seite sieht seine IP-Adresse, aber keine Angaben zu Person oder Board. Das geschieht bei jeder einzeln eingefügten Adresse: Links, die nur einmal gelten, sind danach verbraucht. Interne Netze sind immer gesperrt; eigene Netze mit öffentlichen Adressen sperrt BLOCKED_NETWORKS.')),
+    h('label', { class: 'check' }, urlImports, T('Bilder und Dateien über eine Webadresse einfügen')),
+    h('p', { class: 'muted small' }, T('Der Server lädt die Datei von der angegebenen Adresse. Dafür gelten derselbe Schutz und dieselben Sperren wie bei den Vorschaukarten, dazu die Grenzen für Dateianhänge und die Virenprüfung. Angaben zu Person oder Board gehen nicht hinaus.')),
     h('label', {}, T('Inhalte dieser Hosts dürfen auf Boards eingebettet werden (einer je Zeile, leer = keine)'), embedHosts),
     h('p', { class: 'muted small' }, T('Zum Beispiel video.example.org oder *.example.com für alle Unterdomains. Geladen wird erst nach einem Klick, dann verbindet sich der Browser direkt mit dem Anbieter. Trage nur Hosts ein, denen du vertraust. Offene Boards übernehmen Änderungen nach dem Neuladen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   h('fieldset', {}, h('legend', {}, T('Boards in andere Seiten einbetten')),

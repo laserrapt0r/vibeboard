@@ -815,6 +815,35 @@ export function alphaOf(el) {
 
 const fade = (el, markup) => (alphaOf(el) < 1 && markup ? `<g opacity="${alphaOf(el)}">${markup}</g>` : markup);
 
+// Gestaltung von Bildern. Gleiche Grenzen in lib/sanitize.js.
+export const IMAGE_LIMITS = { borderWidth: [0, 40], borderOpacity: [0.1, 1], radius: [0, 500], origW: [1, 20000] };
+export const BORDER_COLOR = '#1a1a1a'; // Rahmen ohne eigene Farbe
+
+/** Rahmen und Umriss eines Bildes: { circle, radius, border, color, alpha } oder null, wenn es schlicht rechteckig ist */
+export function imageFrame(el) {
+  const half = Math.max(0, Math.min(el.w, el.h) / 2);
+  const color = el.borderColor || BORDER_COLOR;
+  const border = color === 'transparent' || color === 'none' ? 0 : Math.min(el.borderWidth || 0, half);
+  const circle = el.mask === 'circle', radius = circle ? 0 : Math.min(el.radius || 0, half);
+  return circle || radius || border ? { circle, radius, border, color, alpha: el.borderOpacity ?? 1 } : null;
+}
+
+// Bildinhalt auf den Umriss beschneiden und den Rahmen innen daraufsetzen: Die Außenmaße bleiben, Verbinder enden also am Rand
+function framed(el, f, inner) {
+  const { x, y, w, h } = el;
+  const outline = (d) => (f.circle
+    ? `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${Math.max(0, w / 2 - d)}" ry="${Math.max(0, h / 2 - d)}"`
+    : `<rect x="${x + d}" y="${y + d}" width="${Math.max(0, w - 2 * d)}" height="${Math.max(0, h - 2 * d)}" rx="${Math.max(0, f.radius - d)}"`);
+  let out = inner;
+  if (f.circle || f.radius) {
+    // Die Maße stehen in der Kennung: Zeichnet eine zweite Ansicht dasselbe Element anders groß, gilt dort nicht dieser Umriss
+    const id = esc(`img-${el.id}-${[x, y, w, h, f.circle ? 'c' : f.radius].join('_')}`);
+    out = `<clipPath id="${id}">${outline(0)}/></clipPath><g clip-path="url(#${id})">${inner}</g>`;
+  }
+  if (f.border) out += `${outline(f.border / 2)} fill="none" stroke="${esc(f.color)}" stroke-width="${f.border}"${f.alpha < 1 ? ` stroke-opacity="${f.alpha}"` : ''}/>`;
+  return out;
+}
+
 // Sichtbare Füllung: Durch eine durchscheinende Fläche wirkt der Untergrund mit, danach richtet sich die automatische Schriftfarbe
 export const shownFill = (el, under) => (alphaOf(el) < 1 && el.fill ? blend(el.fill, under || '#ffffff', alphaOf(el)) : el.fill);
 
@@ -863,6 +892,13 @@ export function safeEl(el) {
     if ('src' in o && !(typeof o.src === 'string' && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(o.src))) delete o.src;
     o.embed = o.embed === true;
   }
+  for (const [k, [min, max]] of Object.entries(IMAGE_LIMITS)) {
+    if (!(k in o)) continue;
+    if (o.type === 'image' && typeof o[k] === 'number' && Number.isFinite(o[k])) o[k] = Math.max(min, Math.min(max, o[k]));
+    else delete o[k];
+  }
+  if ('mask' in o && !(o.type === 'image' && o.mask === 'circle')) delete o.mask;
+  if (o.type !== 'image') delete o.borderColor;
   if (o.type === 'image' && o.crop) o.crop = { x: fin(o.crop.x), y: fin(o.crop.y), w: fin(o.crop.w) || 1, h: fin(o.crop.h) || 1 };
   if (o.type === 'connector') {
     const anchor = (e) => (Number.isFinite(Number(e.ax)) && Number.isFinite(Number(e.ay)) ? { ax: Math.max(-1, Math.min(1, Number(e.ax))), ay: Math.max(-1, Math.min(1, Number(e.ay))) } : {});
@@ -1806,11 +1842,13 @@ function renderBody(el, env) {
       const title = el.alt ? `<title>${esc(el.alt)}</title>` : '';
       const named = el.alt ? ` role="img" aria-label="${esc(el.alt)}"` : '';
       if (!el.src) return `${title}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#eee" stroke="#ccc"/>`;
+      const f = imageFrame(el);
+      const shown = (inner) => title + (f ? framed(el, f, inner) : inner);
       if (el.crop) {
         const c = el.crop;
-        return `${title}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"><image href="${esc(el.src)}" x="0" y="0" width="1" height="1" preserveAspectRatio="none"${named}/></svg>`;
+        return shown(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"><image href="${esc(el.src)}" x="0" y="0" width="1" height="1" preserveAspectRatio="none"${named}/></svg>`);
       }
-      return `${title}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><image href="${esc(el.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"${named}/>`;
+      return shown(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><image href="${esc(el.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"${named}/>`);
     }
     case 'link': {
       const pad = 12, inner = Math.max(10, w - pad * 2), foot = 24;

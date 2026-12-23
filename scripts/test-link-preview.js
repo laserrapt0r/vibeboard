@@ -160,6 +160,203 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const many = await Promise.allSettled(Array.from({ length: 14 }, () => get(at('/ziel'))));
   assert.strictEqual(many.filter((r) => r.reason?.status === 429).length, 4);
   assert.strictEqual((await get(at('/ziel'))).title, 'Ziel', 'danach geht es weiter');
+  /* ---------------- Bild oder Datei von einer Webadresse ---------------- */
+  {
+    const { fetchFrom, pictureType, MAX_IMAGE, LIMITS } = require('../lib/url-import');
+    const raw = (body, type = 'application/octet-stream', headers = {}) => (_q, res) => res.writeHead(200, { 'Content-Type': type, ...headers }).end(body);
+    let who = 0; // je Abruf ein anderes Konto: Eines darf nur einen zur selben Zeit
+    const load = (url, o = {}) => fetchFrom(url, { userId: ++who, maxFile: 1024 * 1024, ...o }, net);
+    const no = async (url, why, o) => {
+      const t = Date.now();
+      await assert.rejects(load(url, o), (e) => e.status === 422 && /^Von dieser Adresse lässt sich nichts einfügen/.test(e.message), why);
+      assert.ok(Date.now() - t >= 1400, `${why}: Die Dauer verrät nichts`);
+    };
+    const pad = (s) => Buffer.concat([Buffer.from(s, 'latin1'), Buffer.alloc(64)]);
+    pages['/i/foto'] = raw(PNG, 'text/html'); // der Inhalt zählt, nicht die Angabe
+    pages['/i/plan%20A.pdf'] = raw('%PDF-1.7 x', 'text/plain');
+    pages['/i/ohne-endung'] = raw('%PDF-1.7 x', 'application/pdf; x=1');
+    pages['/i/weiter'] = to('/i/foto');
+    const before = hits.length;
+    assert.deepStrictEqual(await load(at('/i/foto')), { kind: 'image', type: 'png', name: 'Image.png', body: PNG });
+    assert.deepStrictEqual(await load(at('/i/plan%20A.pdf')), { kind: 'file', name: 'plan A.pdf', body: Buffer.from('%PDF-1.7 x') });
+    assert.strictEqual((await load(at('/i/ohne-endung'))).name, 'File.pdf');
+    assert.strictEqual((await load(at('/i/weiter'))).name, 'Image.png');
+    assert.ok(hits.slice(before).every((x) => !x.headers.cookie && !x.headers.referer && !x.headers.authorization && !/vibeboard/i.test(JSON.stringify(x.headers))), 'nichts über Person oder Installation');
+    for (const [s, type] of [['BM\0\0\0\0\0\0\0\0', 'bmp'], ['II*\0', 'tiff'], ['MM\0*', 'tiff'], ['\0\0\0\x20ftypavif', 'avif'], ['\0\0\0\x20ftypheic', 'heic'], ['\0\0\0\x20ftypisom', null], ['\0\0\0\x20ftypconstructor', null], ['8BPS', null], ['BMusik ist kein Bild', null], ['<svg xmlns="x"/>', null]]) assert.strictEqual(pictureType(pad(s)), type, s);
+
+    // Der letzte Teil der Adresse kann ein Geheimnis sein: Nur ein Dateiname mit passender Endung wird übernommen.
+    // Sonst heißt es „Bild“ oder „Datei“, hier ohne Anfrage in der Standardsprache Englisch
+    const names = { 'logo.png': [PNG, '', 'logo.png'], 'LOGO.PNG': [PNG, '', 'LOGO.PNG'], 'logo.jpg': [PNG, '', 'Image.png'], 'geheim-3f9a': [PNG, 'image/png', 'Image.png'], '.png': [PNG, '', 'Image.png'], '': [PNG, '', 'Image.png'],
+      'geheim.token1': ['%PDF-1.7 x', 'application/pdf', 'File.pdf'], 'plan.docx': ['%PDF-1.7 x', 'application/pdf', 'File.pdf'], '%E2%80%AEplan.pdf': ['%PDF-1.7 x', '', 'plan.pdf'], [`${'x'.repeat(160)}.pdf`]: ['%PDF-1.7 x', 'application/pdf', 'File.pdf'] };
+    for (const [path, [body, type, want]] of Object.entries(names)) {
+      pages['/n/' + path] = raw(body, type || undefined);
+      assert.strictEqual((await load(at(`/n/${path}?token=geheim`))).name, want, `Name zu „${path}“`);
+    }
+
+    pages['/i/seite'] = raw('<!doctype html><title>Anmelden</title>', 'text/html');
+    pages['/i/liste.csv'] = raw('\n <!DOCTYPE html><title>Anmelden</title>', 'text/csv');
+    pages['/i/echt.csv'] = raw('a;b\n1;2', 'text/csv');
+    pages['/i/bild.svg'] = raw('<svg xmlns="http://www.w3.org/2000/svg"/>', 'image/svg+xml');
+    pages['/i/programm.exe'] = raw('MZ', 'application/pdf');
+    pages['/i/falsch.pdf'] = raw('kein PDF');
+    pages['/i/leer.txt'] = raw('');
+    pages['/i/gross.txt'] = raw('x'.repeat(1024 * 1024 + 1), 'text/plain');
+    // Ohne Längenangabe: Die Grenze greift beim Lesen
+    let sent = 0;
+    pages['/i/endlos'] = (_q, res) => {
+      res.writeHead(200, { 'Content-Type': 'image/png' });
+      const more = () => {
+        while (!res.destroyed && sent < 40 * 1024 * 1024) {
+          sent += 65536;
+          if (!res.write(Buffer.alloc(65536))) return res.once('drain', more);
+        }
+        return res.end();
+      };
+      more();
+    };
+    pages['/i/innen'] = to(at('/i/foto', 'intern.test'));
+    pages['/i/selbst'] = to(`http://127.0.0.1:${port}/i/foto`);
+    assert.strictEqual((await load(at('/i/echt.csv'))).kind, 'file');
+    const seen = hits.length;
+    for (const [url, why, o] of [[at('/i/innen'), 'Weiterleitung nach innen'], [at('/i/selbst'), 'Weiterleitung auf die eigene Adresse'], [at('/i/foto', 'intern.test'), 'intern'], [`http://127.0.0.1:${port}/i/foto`, 'eigene Adresse'], ['file:///etc/passwd', 'Datei']]) await no(url, why, o);
+    assert.ok(!hits.slice(seen).some((x) => x.path === '/i/foto'), 'gesperrte Ziele werden nie aufgerufen');
+    for (const group of [[['/i/seite', 'Webseite'], ['/i/liste.csv', 'Webseite unter dem Namen einer Tabelle'], ['/i/bild.svg', 'SVG']], [['/i/programm.exe', 'Programm'], ['/i/falsch.pdf', 'falsche Endung'], ['/i/leer.txt', 'leer']],
+      [['/i/gross.txt', 'zu groß'], ['/i/endlos', 'ohne Ende'], ['/i/plan%20A.pdf', 'Dateianhänge aus', { maxFile: 0 }]]]) await Promise.all(group.map(([p, why, o]) => no(at(p), why, o)));
+    assert.ok(sent < MAX_IMAGE + 8 * 1024 * 1024, `Abruf endet an der Grenze (${sent})`);
+    assert.strictEqual((await load(at('/i/foto'), { maxFile: 0 })).kind, 'image', 'Bilder gehen auch ohne Dateianhänge');
+
+    // Webseiten und SVG unter der Endung eines Textes, auch hinter Kommentar, Leerraum oder Kennung der Kodierung
+    const wide = (s) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(s, 'utf16le')]);
+    const web = ['<!-- hallo --><html><body>Anmelden', '\ufeff\n\n<!-- a -->\n<!DOCTYPE  html>', 'Bitte warten\n<head><title>x', '<!-- x --><svg xmlns="http://www.w3.org/2000/svg">', '<?xml version="1.0"?><x/>', '<s:svg xmlns:s="x">', '<SCRIPT src=x>', wide('<!-- --><html>'), ' '.repeat(4000) + '<body>'];
+    const plain = ['a < b und c > d', '# Titel\n\n<div align="center">Text</div>', '{"a":"<b>fett</b>"}', '<header>', 'x'.repeat(9000) + '<html>', wide('a;b')];
+    await Promise.all(web.map((body, i) => {
+      pages[`/w/${i}.txt`] = raw(body, 'text/plain');
+      return new Promise((r) => setTimeout(r, i * 20)).then(() => no(at(`/w/${i}.txt`), `Webseite ${i}`));
+    }));
+    for (const [i, body] of plain.entries()) {
+      pages[`/p/${i}.md`] = raw(body, 'text/plain');
+      assert.strictEqual((await load(at(`/p/${i}.md`))).kind, 'file', `Text ${i}`);
+    }
+
+    // Der echte Adressschutz, wenn der Port nicht schon allein zur Ablehnung führt
+    const real = { resolve: guard.resolvePublic, ports: net.ports };
+    const reached = hits.length;
+    for (const host of ['127.0.0.1', '127.1', '0x7f.1', '2130706433', '[::1]', '[::ffff:127.0.0.1]', '0.0.0.0', 'localhost']) await assert.rejects(fetchFrom(`http://${host}:${port}/i/foto`, { userId: ++who }, real), (e) => e.status === 422, host);
+    assert.strictEqual(hits.length, reached, 'keine Schreibweise der eigenen Adresse wird aufgerufen');
+
+    // Ein Abruf je Konto, wenige für den Server. Wer keinen Platz bekommt, wartet kurz; danach ist wieder Platz
+    let release;
+    const gate = new Promise((r) => (release = r));
+    pages['/i/langsam'] = async (_q, res) => {
+      await gate;
+      raw(PNG)(null, res);
+    };
+    const busy = (e) => e.status === 429;
+    Object.assign(LIMITS, { active: 3, waiting: 2, waitMs: 300 });
+    const slow = [1, 2, 3].map((n) => load(at('/i/langsam'), { userId: 'k' + n }));
+    await assert.rejects(load(at('/i/foto'), { userId: 'k1' }), busy, 'zweiter Abruf desselben Kontos');
+    const t4 = Date.now();
+    await assert.rejects(load(at('/i/foto'), { userId: 'k4' }), busy, 'vierter Abruf');
+    assert.ok(Date.now() - t4 >= 250, 'erst nach kurzem Warten');
+    LIMITS.waitMs = 5000;
+    const queued = ['k5', 'k6'].map((userId) => load(at('/i/foto'), { userId }));
+    await assert.rejects(load(at('/i/foto'), { userId: 'k5' }), busy, 'auch wer wartet, hat nur einen Abruf');
+    await assert.rejects(load(at('/i/foto'), { userId: 'k7' }), busy, 'die Schlange ist begrenzt');
+    release();
+    await Promise.all(slow);
+    assert.deepStrictEqual((await Promise.all(queued)).map((r) => r.type), ['png', 'png'], 'Wartende kommen an die Reihe');
+    // Langsame Server verbrauchen die Zeit des Kontos, das sie anspricht
+    LIMITS.budgetMs = 400;
+    pages['/i/zaeh'] = (_q, res) => setTimeout(() => raw(PNG)(null, res), 450);
+    await load(at('/i/zaeh'), { userId: 'z1' });
+    await assert.rejects(load(at('/i/foto'), { userId: 'z1' }), (e) => busy(e) && /sehr lange/.test(e.message), 'Zeit aufgebraucht');
+    assert.strictEqual((await load(at('/i/foto'), { userId: 'z2' })).type, 'png', 'andere Konten sind nicht betroffen');
+    LIMITS.windowMs = 1;
+    await new Promise((r) => setTimeout(r, 10));
+    assert.strictEqual((await load(at('/i/foto'), { userId: 'z1' })).type, 'png', 'später geht es wieder');
+    Object.assign(LIMITS, { active: 4, waiting: 20, waitMs: 8000, budgetMs: 60000, windowMs: 600000 });
+    assert.strictEqual((await load(at('/i/foto'), { userId: 'k1' })).type, 'png');
+
+    /* Der ganze Weg der Route: Rechte, Einstellung, Virenscan, Kontingent und Ablage. Datenbank, Anmeldung und Netz sind hier im Test
+       ersetzt; im Betrieb gibt es dafür keinen Schalter. */
+    const mods = { auth: require('../lib/auth'), boards: require('../lib/boards'), db: require('../lib/db'), scanner: require('../lib/virusscan'), preview: require('../lib/link-preview') };
+    const keep = { requireUser: mods.auth.requireUser, access: mods.boards.access, query: mods.db.query, one: mods.db.one, tx: mods.db.tx, configured: mods.scanner.configured, scanBuffer: mods.scanner.scanBuffer, get: settings.get, NET: { ...mods.preview.NET } };
+    const { Router } = require('../lib/router');
+    const router = new Router();
+    require('../lib/routes/files').register(router);
+    let role = 'editor', archived = false, stored = [], usedBytes = 0, scanned = 0, infected = false, person = 100, during = () => {};
+    const collab = { urlImports: true, files: true, fileMaxMb: 1, storageMaxMb: 1 };
+    settings.get = async () => ({ collab: { ...collab }, security: { requireVirusScan: true, virusScanFailOpen: false } });
+    mods.auth.requireUser = async () => ({ id: person, role: 'user' });
+    mods.boards.access = async () => ({ board: { id: 'b1', archived }, role });
+    mods.scanner.configured = () => true;
+    mods.scanner.scanBuffer = async () => {
+      scanned++;
+      return infected ? { ok: false, clean: false, infected: true, virus: 'Test' } : { ok: true, clean: true };
+    };
+    mods.db.one = async (sql) => (/count\(\*\)/.test(sql) ? { n: 0 } : null);
+    mods.db.query = async () => ({ rows: [], rowCount: 0 });
+    mods.db.tx = async (fn) => fn({ query: async (sql, args) => {
+      if (/INSERT INTO board_files/.test(sql)) stored.push({ name: args[2], mime: args[3], by: args[7] });
+      return { rows: /AS bytes/.test(sql) ? [{ bytes: usedBytes }] : [], rowCount: 1 };
+    } });
+    Object.assign(mods.preview.NET, net);
+    pages['/r/plan.pdf'] = (_q, res) => {
+      during();
+      raw('%PDF-1.7 ' + person)(null, res);
+    };
+    pages['/r/logo.png'] = (_q, res) => {
+      during();
+      raw(Buffer.concat([PNG, Buffer.from(String(person))]))(null, res);
+    };
+    const call = async (path) => {
+      person++;
+      const { handler, params } = router.match('POST', '/api/boards/b1/url-import');
+      const req = Object.assign(require('stream').Readable.from([Buffer.from(JSON.stringify({ url: at(path) }))]), { headers: {}, socket: {}, method: 'POST' });
+      let status, text;
+      const res = { writeHead: (s) => (status = s), end: (t) => (text = String(t)) };
+      try {
+        await handler(req, res, { params, url: new URL('http://x/') });
+      } catch (e) {
+        if (!e.status) throw e;
+        return { status: e.status, body: { error: e.message } };
+      }
+      return { status, body: JSON.parse(text) };
+    };
+    const file = await call('/r/plan.pdf');
+    assert.ok(file.status === 201 && file.body.kind === 'file' && file.body.name === 'plan.pdf' && stored.length === 1 && stored[0].mime === 'application/pdf' && stored[0].by === person && scanned === 1, `Datei wird geprüft und abgelegt ${JSON.stringify(file)}`);
+    const image = await call('/r/logo.png');
+    assert.ok(image.status === 200 && image.body.type === 'png' && image.body.name === 'logo.png' && Buffer.from(image.body.data, 'base64').subarray(0, PNG.length).equals(PNG) && stored.length === 1 && scanned === 2, 'Bild wird geprüft und geht an den Browser');
+    // Was sich während des Abrufs ändert, zählt
+    for (const [why, change, undo] of [['Rechte entzogen', () => (role = 'viewer'), () => (role = 'editor')], ['Zugriff entzogen', () => (role = null), () => (role = 'editor')], ['archiviert', () => (archived = true), () => (archived = false)], ['abgeschaltet', () => (collab.urlImports = false), () => (collab.urlImports = true)]]) {
+      for (const path of ['/r/plan.pdf', '/r/logo.png']) {
+        during = change;
+        const r = await call(path);
+        undo();
+        assert.ok(r.status === 403 && !r.body.data, `${why}: ${r.status} ${path}`);
+      }
+    }
+    during = () => {};
+    infected = true;
+    for (const path of ['/r/plan.pdf', '/r/logo.png']) {
+      const r = await call(path);
+      assert.ok(r.status === 422 && !r.body.data, `Fund im Virenscan: ${r.status}`);
+    }
+    infected = false;
+    usedBytes = 1024 * 1024;
+    assert.strictEqual((await call('/r/plan.pdf')).status, 413, 'Kontingent ausgeschöpft');
+    usedBytes = 0;
+    collab.files = false;
+    assert.ok((await call('/r/plan.pdf')).status === 422 && (await call('/r/logo.png')).status === 200, 'ohne Dateianhänge nur Bilder');
+    assert.strictEqual(stored.length, 1, 'Abgelehntes wird nie abgelegt');
+    Object.assign(mods.auth, { requireUser: keep.requireUser });
+    Object.assign(mods.boards, { access: keep.access });
+    Object.assign(mods.db, { query: keep.query, one: keep.one, tx: keep.tx });
+    Object.assign(mods.scanner, { configured: keep.configured, scanBuffer: keep.scanBuffer });
+    Object.assign(mods.preview.NET, keep.NET);
+    settings.get = keep.get;
+  }
+
   server.closeAllConnections();
   server.close();
 
