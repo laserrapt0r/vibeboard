@@ -70,6 +70,8 @@ const OWNER_ONLY = [
   ['PATCH', '/api/boards/:id/guest-links/:lid', { password: null }], ['DELETE', '/api/boards/:id/pending/:pid'], ['GET', '/api/boards/:id/share-candidates'],
   ['POST', '/api/boards/:id/owner', { userId: '1' }], ['GET', '/api/boards/:id/access-requests'], ['POST', '/api/boards/:id/access-requests/:qid', { action: 'grant', role: 'editor' }],
   ['POST', '/api/boards/:id/archive'], ['DELETE', '/api/boards/:id/archive'],
+  ['GET', '/api/boards/:id/template-links'], ['POST', '/api/boards/:id/template-links', {}], ['DELETE', '/api/boards/:id/template-links/:lid'],
+  ['POST', '/api/boards/:id/members/bulk', { userIds: ['1'], role: 'viewer' }],
 ];
 // Auf archivierten Boards bewusst nicht gesperrt. Alles andere muss der Server auch dem Besitzer verweigern, siehe archive().
 const ARCHIVE_ALLOWED = new Map(Object.entries({
@@ -81,6 +83,7 @@ const ARCHIVE_ALLOWED = new Map(Object.entries({
   'POST /api/boards/:id/unlock': 'eigener Zugang zum Lesen; der Besitzer braucht kein Kennwort',
   'POST /api/boards/:id/duplicate': 'neues Board', 'POST /api/boards/:id/versions/:vid/copy': 'neues Board', 'POST /api/boards/:id/next-retro': 'neues Board',
   'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen', 'DELETE /api/boards/:id/embeds/:eid': 'Einbettung widerrufen',
+  'DELETE /api/boards/:id/template-links/:lid': 'Vorlagenlink widerrufen',
   'DELETE /api/boards/:id/access-request': 'eigene Anfrage zurückziehen', 'POST /api/boards/:id/signal': 'flüchtig, ändert nichts; ohne Verbindung ohnehin 409',
 }));
 // Im Inkognito-Modus bleibt nur lesbar, was nichts Neues über Personen verrät. Alles andere muss gesperrt sein, siehe incognito().
@@ -89,11 +92,11 @@ const INCOGNITO_READABLE = new Map(Object.entries({
   '/versions': 'Neues entsteht im Modus nur von selbst', '/previous-actions': 'andere Boards', '/polls': 'frühere Ergebnisse, neue sind gesperrt',
   '/members': 'Zugriff vergibt nur der Besitzer', '/share-candidates': 'Konten, kein Bezug zum Board', '/access-request': 'eigene Anfrage', '/access-requests': 'wer anfragt, zeigt sich bewusst; steht im Dialog',
   '/slide-notes': 'ohne Namen', '/thumb': 'Bild', '/reviews': 'von vorher, neue sind gesperrt', '/chat': 'von vorher, neue sind gesperrt', '/comment-follows': 'eigene Einstellung', '/follow': 'eigene Einstellung',
-  '/comment-images/:iid': 'von vorher', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/conference': 'steht im Dialog als nicht verborgen',
+  '/comment-images/:iid': 'von vorher', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/template-links': 'ohne Namen, zum Widerrufen', '/conference': 'steht im Dialog als nicht verborgen',
   '/recordings': 'von vorher', '/recordings/:rid': 'von vorher', '/recordings/:rid/audio': 'von vorher', '/files': 'von vorher', '/files/:fid': 'von vorher', '/files/:fid/view': 'von vorher', '/files/:fid/pdf': 'von vorher', '/files/:fid/info': 'von vorher', '/files/:fid/preview': 'von vorher',
 }));
 // Geben ohne Objekt-Bezug bewusst 404 auch für Berechtigte (kein Testinhalt vorhanden)
-const NO_FIXTURE = new Set(['GET /api/embed', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
+const NO_FIXTURE = new Set(['GET /api/embed', 'GET /api/folder-copies/:job', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSFIhAJbzBA3rQ8u4AAAAAElFTkSuQmCC';
 // Routen, die ohne passenden Inhalt schon an der Eingabe scheitern würden, statt an den Rechten
 const BODY = { 'POST /api/boards/:id/ops': { clientId: 'zugriffsprobe0001', ops: [] } };
@@ -2651,6 +2654,19 @@ async function embedding(people) {
     check(a.text.includes(`${mark}-draussen`) && a.text.includes('im Rahmen') && f.text.includes('im Rahmen'), 'Einbetten: Inhalt fehlt');
     check(!f.text.includes(mark), 'Einbetten: Rahmen verrät den Rest oder den Namen des Boards');
     for (const t of [a.text, f.text]) check(!leaks(t).length && !/"(author|uid|assignee|thread|priv|session)"/.test(t) && !t.includes('owner'), `Einbetten: Nichtöffentliches → ${leaks(t)}`);
+    // Moderation: Eintragen lassen sich nur Personen, und „niemand“ sieht auch dann nichts, wenn schon anderes in der Liste steht
+    await send({ op: 'moderation', active: true });
+    await send({ op: 'moderation', addFacilitator: '0' });
+    await send({ op: 'moderation', addFacilitator: '999999999' });
+    const entered = (await pollClient(owner, url)).hello.board.session.moderation.facilitators;
+    check(entered.join() === String(people.ids.owner), `Moderation: eingetragen sind ${entered}`);
+    await owner.call('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+    await send({ op: 'moderation', addFacilitator: String(people.ids.editor) });
+    check((await pollClient(owner, url)).hello.board.session.moderation.facilitators.includes(String(people.ids.editor)), 'Moderation: Mitglied, das gerade nicht da ist, lässt sich nicht eintragen');
+    await new Promise((res) => setTimeout(res, 5200));
+    for (const t of [(await read(whole.token)).text, (await read(part.token)).text]) check(!leaks(t).length, 'Einbetten: Verborgenes während der Moderation');
+    await send({ op: 'moderation', active: false });
+    await owner.json('DELETE', `${url}/members/${people.ids.editor}`);
     // Eine Anmeldung ändert nichts, und ohne Kennung hilft sie nicht
     check((await read(whole.token, { Cookie: owner.cookie })).text === a.text, 'Einbetten: Anmeldung ändert den Inhalt');
     for (const t of [null, 'x'.repeat(32), whole.token.slice(0, -1), `${whole.token}x`, whole.embed.id]) check((await read(t, { Cookie: owner.cookie })).status === 404, `Einbetten: Kennung ${t && t.length} gilt`);
@@ -2844,7 +2860,14 @@ async function teamDomains(people) {
   check(await auditEntry(admin, 'team_joined', (e) => e.details?.team === String(team) && e.details.via === 'domain'), 'Teamdomain: Sicherheitsprotokoll');
   const seen = await neu.json('GET', `/api/teams/${team}`);
   check(!seen.domains.length && (await owner.json('GET', `/api/teams/${team}`)).domains.length === 2, 'Teamdomain: Mitglied sieht die Zuordnung, oder die Verwaltung nicht');
-  check((await stranger.call('GET', `/api/teams/${team}`)).status === 403, 'Teamdomain: Fremde sehen das Team');
+  // Ob es ein Team gibt, erfährt niemand, der nicht dazugehört: überall dieselbe Antwort wie bei einem unbekannten
+  const crewFolder = (await owner.json('POST', '/api/folders', { name: 'Teamordner', teamId: team })).id;
+  for (const [m, path, body] of [['GET', ''], ['PATCH', '', { name: 'x' }], ['DELETE', ''], ['POST', '/invitations', { email: 'a@example.org' }], ['GET', '/links'], ['DELETE', `/members/${people.ids.stranger}`]]) {
+    const [real, none] = await Promise.all([team, '999999999'].map((t) => stranger.call(m, `/api/teams/${t}${path}`, body)));
+    check(real.status === 404 && real.status === none.status && real.text === none.text, `Team: Fremde unterscheiden ${m} ${path} → ${real.status} ${none.status}`);
+  }
+  const [real, none] = await Promise.all([crewFolder, '999999999'].map((f) => stranger.call('PATCH', `/api/folders/${f}`, { name: 'x' })));
+  check(real.status === 404 && real.text === none.text, `Teamordner: Fremde unterscheiden → ${real.text} ${none.text}`);
 
   // Entfernt bzw. ausgetreten: Die nächste Anmeldung ändert nichts. Eine angenommene Einladung hebt das auf.
   await owner.json('DELETE', `/api/teams/${team}/members/${inside}`);
@@ -2915,7 +2938,7 @@ async function teamLinks(people) {
 
   check((await join(editor, token)).status === 200 && (await roles())[people.ids.editor] === 'member', 'Teamlink: Beitritt');
   check(JSON.parse((await join(editor, token)).text).already === true && (await owner.json('GET', url)).links[0].uses === 1, 'Teamlink: zweiter Beitritt derselben Person zählt');
-  for (const p of [editor, stranger, anon]) for (const [m, u, b] of [['GET', url], ['POST', url, {}], ['DELETE', `${url}/${row.id}`]]) check([401, 403].includes((await p.call(m, u, b)).status), `Teamlink: ${p.name} verwaltet (${m})`);
+  for (const p of [editor, stranger, anon]) for (const [m, u, b] of [['GET', url], ['POST', url, {}], ['DELETE', `${url}/${row.id}`]]) check([401, 403, 404].includes((await p.call(m, u, b)).status), `Teamlink: ${p.name} verwaltet (${m})`);
   check(await auditEntry(admin, 'team_joined', (e) => e.details?.team === String(team) && e.details.via === 'link'), 'Teamlink: Sicherheitsprotokoll');
 
   // Ein Platz ist noch frei, drei kommen gleichzeitig
@@ -3169,6 +3192,318 @@ async function otherPersonInTab(people) {
   await owner.json('DELETE', `/api/boards/${id}`);
 }
 
+/* ---------------- Übersicht: Angaben zum Board, Export, Sammelaktionen ---------------- */
+
+const myBoards = async (p) => {
+  const d = await p.json('GET', '/api/boards');
+  return [...d.owned, ...d.shared];
+};
+
+async function boardDesk(people) {
+  const { admin, owner, editor, commenter, viewer, stranger, anon } = people;
+  const { id, url } = await ownBoard(owner, 'Angaben', [{ id: 'fr', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'F', stage: 'approved' }]);
+  for (const role of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const patch = (p, body, u = url) => p.call('PATCH', u, body);
+  // Beschreibung, Symbol, Status
+  const mark = 'MARKE-BESCHREIBUNG-3e9c';
+  check((await patch(editor, { description: `  ${mark}\u202e\u200b \ud800 zwei\n\nZeilen `, icon: '🚀', status: 'review' })).status === 200, 'Angaben: Bearbeitende dürfen nicht ändern');
+  const seen = await viewer.json('GET', url), row = (await myBoards(viewer)).find((b) => b.id === id);
+  for (const [where, b] of [['Board', seen], ['Übersicht', row]]) check(b.description === `${mark} zwei Zeilen` && b.icon === '🚀' && b.status === 'review', `Angaben: ${where} → ${JSON.stringify([b.description, b.icon, b.status])}`);
+  for (const p of [viewer, commenter, stranger, anon]) check([401, 403].includes((await patch(p, { status: 'done' })).status), `Angaben: ${p.name} darf ändern`);
+  for (const bad of [{ icon: 'ab' }, { icon: '😀😀' }, { icon: 5 }, { status: 'x' }, { status: 1 }, { description: 7 }, { description: 'x'.repeat(5000) }]) check((await patch(owner, bad)).status === 400, `Angaben: ${JSON.stringify(bad).slice(0, 60)} angenommen`);
+  check(!(await stranger.call('GET', '/api/boards')).text.includes(mark), 'Angaben: Fremde sehen die Beschreibung');
+  const copyId = (await viewer.json('POST', `${url}/duplicate`, {})).id, copy = await viewer.json('GET', `/api/boards/${copyId}`);
+  const { hello } = await pollClient(viewer, `/api/boards/${copyId}`);
+  check(copy.description === `${mark} zwei Zeilen` && copy.status === null && !hello.board.elements.fr.stage, 'Angaben: Kopie übernimmt die Beschreibung, aber keinen Status');
+  await patch(owner, { status: null, icon: '' });
+  check((await viewer.json('GET', url)).status === null, 'Angaben: Status lässt sich nicht entfernen');
+
+  // Export: nur mit Kopierrecht und nur Sichtbares
+  await owner.json('PATCH', url, { copyPolicy: 'editors' });
+  check((await viewer.call('GET', `${url}/export`)).status === 403 && (await editor.json('GET', `${url}/export`)).elements.length === 1, 'Export: Kopierrecht');
+
+  // Ansicht der Übersicht: je Person
+  await viewer.json('PUT', '/api/me/dashboard', { layout: 'list' });
+  await viewer.json('PUT', '/api/me/dashboard', { sort: 'visited' });
+  check(JSON.stringify((await viewer.json('GET', '/api/boards')).prefs) === '{"layout":"list","sort":"visited"}' && (await editor.json('GET', '/api/boards')).prefs.layout === 'cards', 'Übersicht: Einstellung gilt nicht nur für einen selbst');
+  for (const bad of [{ layout: 'x' }, { sort: ['name'] }]) check((await viewer.call('PUT', '/api/me/dashboard', bad)).status === 400, 'Übersicht: unbekannte Einstellung angenommen');
+
+  // Sammelaktionen
+  const bulk = (p, ids, body) => p.json('POST', '/api/boards/bulk', { ids, ...body });
+  const a = (await ownBoard(owner, 'Sammel A')).id, b = (await ownBoard(owner, 'Sammel B')).id, foreignMark = 'MARKE-FREMDES-BOARD-6b1e', foreign = (await ownBoard(stranger, foreignMark)).id, none = 'gibtesnicht0001';
+  for (const [action, body] of [['favorite', { on: true }], ['tags', { add: ['neu'] }], ['folder', { folderId: null }], ['team', { teamId: null }], ['archive', { on: true }], ['trash', {}]]) {
+    const r = await owner.call('POST', '/api/boards/bulk', { ids: [a, foreign, none], action, ...body }), d = JSON.parse(r.text);
+    check(!r.text.includes(foreignMark) && d.done.length === 0 && d.refused.length === 2 && d.refused[0].error === d.refused[1].error, `Sammelaktion ${action}: fremd und unbekannt → ${r.text.slice(0, 200)}`);
+  }
+  let state = (await myBoards(owner)).find((x) => x.id === a);
+  check(!state.favorite && !state.tags.length && !state.archived, 'Sammelaktion: trotz Ablehnung etwas geändert');
+  // Rolle zählt je Board, auch mit partial
+  for (const [p, action, body, n] of [[viewer, 'favorite', { on: true }, 1], [viewer, 'tags', { add: ['x'] }, 0], [editor, 'tags', { add: ['Editor'] }, 1], [editor, 'archive', { on: true }, 0], [editor, 'trash', {}, 0], [editor, 'team', { teamId: null }, 0], [stranger, 'favorite', { on: true }, 0]]) {
+    const d = await bulk(p, [id, none], { action, ...body, partial: true });
+    check(d.done.length === n && d.refused.length === 2 - n, `Sammelaktion ${action} als ${p.name} → ${JSON.stringify(d)}`);
+  }
+  const part = await bulk(owner, [a, b, foreign], { action: 'tags', add: ['Neu'], remove: ['alt'], partial: true });
+  check(part.done.length === 2 && part.refused.length === 1, 'Sammelaktion: mit den übrigen fortfahren');
+  const many = await bulk(owner, [a], { action: 'tags', add: Array.from({ length: 8 }, (_, i) => `t${i}`) });
+  check(many.done.length === 0 && (await myBoards(owner)).find((x) => x.id === a).tags.join() === 'Neu', 'Sammelaktion: Obergrenze der Schlagwörter');
+  for (const bad of [{ ids: [], action: 'trash' }, { ids: Array(101).fill(a), action: 'favorite' }, { ids: ['../x'], action: 'trash' }, { ids: 'x', action: 'trash' }, { ids: [a], action: 'constructor' }, { ids: [a], action: 'team', teamId: '1', teamRole: 'owner' }, { ids: [a], action: 'tags' }]) {
+    check([400, 404].includes((await owner.call('POST', '/api/boards/bulk', bad)).status), `Sammelaktion: angenommen ${JSON.stringify(bad).slice(0, 80)}`);
+  }
+  // Fremde Ordner und Teams
+  const folder = (await stranger.json('POST', '/api/folders', { name: 'Fremd' })).id, team = (await stranger.json('POST', '/api/teams', { name: 'Fremdteam' })).id;
+  for (const body of [{ action: 'folder', folderId: folder }, { action: 'team', teamId: team, teamRole: 'viewer' }]) check([403, 404].includes((await owner.call('POST', '/api/boards/bulk', { ids: [a], ...body })).status), `Sammelaktion: fremdes Ziel ${body.action}`);
+  const mine = (await owner.json('POST', '/api/folders', { name: 'Sammelordner' })).id, crew = (await owner.json('POST', '/api/teams', { name: 'Sammelteam' })).id;
+  await bulk(owner, [a, b], { action: 'folder', folderId: mine });
+  await bulk(owner, [a, b], { action: 'team', teamId: crew, teamRole: 'viewer' });
+  state = (await myBoards(owner)).filter((x) => [a, b].includes(x.id));
+  check(state.length === 2 && state.every((x) => x.folders.includes(String(mine)) && x.team?.id === String(crew)), 'Sammelaktion: Ordner und Team');
+  // Ohne Rolle bleibt sie, wie sie ist; ein Board, das neu dazukäme, braucht eine
+  const c1 = (await ownBoard(owner, 'Sammel C')).id;
+  const keep = await bulk(owner, [a, c1], { action: 'team', teamId: crew, teamRole: null });
+  check(!keep.done.length && keep.refused.length === 1 && keep.refused[0].id === c1, `Sammelaktion: Team ohne Rolle → ${JSON.stringify(keep)}`);
+  await bulk(owner, [a], { action: 'team', teamId: crew });
+  check((await myBoards(owner)).find((x) => x.id === a).team.role === 'viewer', 'Sammelaktion: Rolle des Teams geändert');
+  await bulk(owner, [a, b], { action: 'archive', on: true });
+  check((await myBoards(owner)).filter((x) => [a, b].includes(x.id)).every((x) => x.archived) && (await bulk(owner, [a], { action: 'tags', add: ['x'] })).refused.length === 1, 'Sammelaktion: Archiv');
+  check(await auditEntry(admin, 'board_archived', (e) => e.details?.board === b), 'Sammelaktion: Sicherheitsprotokoll');
+  // Mitbesitzer legen nichts in den Papierkorb
+  await owner.json('PATCH', `${url}/members/${people.ids.editor}`, { role: 'owner' });
+  check((await bulk(editor, [id], { action: 'trash' })).refused.length === 1 && (await bulk(editor, [id], { action: 'archive', on: true })).done.length === 1, 'Sammelaktion: Rechte von Mitbesitzern');
+
+  // Der Besitz wechselt, während das Löschen läuft: Es gilt der neue Stand
+  const db = require('../lib/db'), c = await db.pool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('UPDATE boards SET owner_id = $2 WHERE id = $1', [a, people.ids.stranger]);
+    let early = false;
+    const open = bulk(owner, [a], { action: 'trash' }).then((r) => ((early = true), r));
+    await new Promise((r) => setTimeout(r, 500));
+    const waited = !early;
+    await c.query('COMMIT');
+    const r = await open;
+    check(waited && r.done.length === 0 && !(await db.one('SELECT deleted_at FROM boards WHERE id = $1', [a])).deleted_at, `Sammelaktion: Wettlauf mit dem Besitzwechsel → ${JSON.stringify(r)}`);
+  } finally {
+    c.release();
+  }
+  check((await bulk(owner, [b], { action: 'trash' })).done.length === 1 && !(await myBoards(owner)).some((x) => x.id === b), 'Sammelaktion: Papierkorb');
+}
+
+async function membersBulk(people) {
+  const { owner, editor, commenter, viewer, admin, stranger } = people;
+  const { id, url } = await ownBoard(owner, 'Mitglieder'), uid = people.ids;
+  for (const name of ['editor', 'commenter', 'viewer', 'stranger']) await owner.json('POST', `${url}/members`, { email: `${name}@example.org`, role: name === 'stranger' ? 'viewer' : name, notify: false });
+  const send = (p, names, body) => p.call('POST', `${url}/members/bulk`, { userIds: names.map((n) => uid[n]), ...body });
+  const roles = async () => Object.fromEntries((await owner.json('GET', `${url}/members`)).members.map((m) => [Object.keys(uid).find((k) => String(uid[k]) === m.id), m.role]));
+  const same = async (what) => check(JSON.stringify(await roles()) === before, `Mitglieder gesammelt: ${what} hat etwas geändert`);
+  let before = JSON.stringify(await roles());
+  for (const p of [editor, commenter, viewer]) check((await send(p, ['stranger'], { role: 'editor' })).status === 403, `Mitglieder gesammelt: ${p.name} darf ändern`);
+  check((await send(owner, ['viewer', 'owner'], { role: 'editor' })).status === 400, 'Mitglieder gesammelt: eigene Rolle');
+  for (const body of [{ role: 'owner' }, { role: 'x' }, {}]) check((await send(owner, ['viewer'], body)).status === 400, `Mitglieder gesammelt: ${JSON.stringify(body)}`);
+  for (const userIds of [[], 'x', ['x'], Array.from({ length: 201 }, (_, i) => i + 1)]) check((await owner.call('POST', `${url}/members/bulk`, { userIds, role: 'viewer' })).status === 400, 'Mitglieder gesammelt: Liste ungeprüft');
+  await same('eine ungültige Anfrage');
+  // Mitbesitzer: nicht an andere Mitbesitzer und nicht an den Besitzer
+  await owner.json('PATCH', `${url}/members/${uid.editor}`, { role: 'owner' });
+  await owner.json('PATCH', `${url}/members/${uid.commenter}`, { role: 'owner' });
+  before = JSON.stringify(await roles());
+  check((await send(editor, ['viewer', 'commenter'], { remove: true })).status === 403, 'Mitglieder gesammelt: Mitbesitzer entfernen einander');
+  check((await send(editor, ['viewer', 'owner'], { remove: true })).status === 409, 'Mitglieder gesammelt: Besitzer ist kein Mitglied');
+  await same('ein Mitbesitzer');
+  check((await send(editor, ['viewer', 'stranger'], { role: 'commenter' })).status === 200 && (await roles()).viewer === 'commenter' && (await roles()).stranger === 'commenter', 'Mitglieder gesammelt: Rolle ändern');
+  // Verwaltungsrecht endet, während die Sammeländerung läuft
+  await owner.json('PATCH', `${url}/members/${uid.editor}`, { role: 'editor' });
+  await owner.json('PATCH', url, { editorsManage: true });
+  const db = require('../lib/db'), c = await db.pool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('UPDATE boards SET editors_manage = false WHERE id = $1', [id]);
+    let early = false;
+    const open = send(editor, ['viewer'], { remove: true }).then((r) => ((early = true), r));
+    await new Promise((r) => setTimeout(r, 500));
+    const waited = !early;
+    await c.query('COMMIT');
+    check(waited && (await open).status === 403 && (await roles()).viewer === 'commenter', 'Mitglieder gesammelt: Wettlauf mit dem Entzug');
+  } finally {
+    c.release();
+  }
+  // Zwei Verwaltende entfernen zugleich einander und eine dritte Person, deren Zeile gerade gesperrt ist: niemals ein Serverfehler
+  await owner.json('PATCH', `${url}/members/${uid.commenter}`, { role: 'editor' });
+  await owner.json('PATCH', url, { editorsManage: true });
+  const d = await db.pool.connect();
+  try {
+    await d.query('BEGIN');
+    await d.query('SELECT 1 FROM board_members WHERE board_id = $1 AND user_id = $2 FOR UPDATE', [id, uid.viewer]);
+    const both = [send(editor, ['commenter', 'viewer'], { remove: true }), send(commenter, ['editor', 'viewer'], { remove: true })];
+    await new Promise((r) => setTimeout(r, 500));
+    await d.query('COMMIT');
+    const codes = (await Promise.all(both)).map((r) => r.status).sort();
+    check(codes[0] === 200 && [403, 409].includes(codes[1]), `Mitglieder gesammelt: gegenseitig entfernt → ${codes}`);
+  } finally {
+    d.release();
+  }
+  for (const [name, role] of [['editor', 'editor'], ['commenter', 'commenter'], ['viewer', 'commenter']]) await owner.call('POST', `${url}/members`, { email: `${name}@example.org`, role, notify: false });
+  // Das Aufräumen hängt: Die Verbindungen sind trotzdem schon getrennt, gesammelt und einzeln
+  for (const [names, act] of [[['viewer', 'commenter'], () => send(owner, ['viewer', 'commenter'], { remove: true })], [['viewer'], () => owner.call('DELETE', `${url}/members/${uid.viewer}`)]]) {
+    const live = await Promise.all(names.map((n) => pollClient(people[n], url)));
+    const f = await db.pool.connect();
+    try {
+      await f.query('BEGIN');
+      await f.query('LOCK TABLE board_follows IN ACCESS EXCLUSIVE MODE');
+      let early = false;
+      const open = act().then((r) => ((early = true), r));
+      await new Promise((r) => setTimeout(r, 700));
+      const kicked = await Promise.all(live.map((l) => Promise.race([l.next(), new Promise((r) => setTimeout(r, 3000, 'offen'))])));
+      check(!early && kicked.every((t) => t.includes('"reload"') || t.includes('410')), `Mitglieder: verbunden, solange das Aufräumen läuft → ${kicked.map((t) => t.slice(0, 80))}`);
+      await f.query('COMMIT');
+      check((await open).status === 200, 'Mitglieder: Entfernen');
+    } finally {
+      f.release();
+    }
+    for (const n of names) await owner.json('POST', `${url}/members`, { email: `${n}@example.org`, role: 'commenter', notify: false });
+  }
+  // Im Archiv nur noch entziehen
+  await viewer.json('PUT', `/api/boards/${id}/favorite`);
+  await owner.json('POST', `${url}/archive`);
+  check((await send(owner, ['viewer'], { role: 'viewer' })).status === 403, 'Mitglieder gesammelt: Rolle im Archiv');
+  check((await send(owner, ['viewer', 'stranger', 'commenter'], { remove: true })).status === 200 && Object.keys(await roles()).join() === 'editor', 'Mitglieder gesammelt: Entfernen');
+  for (const p of [viewer, stranger]) check((await p.call('GET', url)).status === 403, `Mitglieder gesammelt: ${p.name} hat noch Zugriff`);
+  check(!(await db.one('SELECT 1 FROM board_favorites WHERE board_id = $1 AND user_id = $2', [id, uid.viewer])), 'Mitglieder gesammelt: Favorit bleibt zurück');
+  check(await auditEntry(admin, 'co_owner_removed', (e) => e.details?.board === id), 'Mitglieder gesammelt: Sicherheitsprotokoll');
+}
+
+async function folderCopies(people) {
+  const { owner, editor, stranger } = people;
+  const db = require('../lib/db');
+  const free = await ownBoard(owner, 'Frei', [{ id: 'n', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'frei' }]), shut = await ownBoard(owner, 'Gesperrt'), lost = await ownBoard(owner, `Entzogen ${SECRET.concealed}`), old = await ownBoard(owner, 'Alt');
+  const folder = (await editor.json('POST', '/api/folders', { name: 'Sammlung' })).id;
+  for (const b of [free, shut, lost, old]) {
+    await owner.json('POST', `${b.url}/members`, { email: 'editor@example.org', role: 'viewer', notify: false });
+    await editor.json('PUT', `/api/folders/${folder}/boards/${b.id}`);
+  }
+  await owner.json('PATCH', shut.url, { copyPolicy: 'owner' });
+  await owner.json('DELETE', `${lost.url}/members/${people.ids.editor}`);
+  await db.query('INSERT INTO folder_boards (folder_id, board_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [folder, lost.id]); // selbst wenn der Eintrag bliebe
+  await owner.json('POST', `${old.url}/archive`);
+  const count = async () => (await myBoards(editor)).filter((b) => b.mainOwner).length, before = await count();
+  const copy = (p, body = {}) => p.call('POST', `/api/folders/${folder}/duplicate`, body);
+  check((await copy(stranger)).status === 404, 'Ordner kopieren: fremder Ordner');
+  const ask = await copy(editor), told = JSON.parse(ask.text);
+  check(told.copied === 0 && told.refused.length === 1 && told.refused[0].name === 'Gesperrt' && !ask.text.includes(SECRET.concealed) && (await count()) === before, `Ordner kopieren: Meldung ohne Wirkung → ${ask.text.slice(0, 200)}`);
+  const done = JSON.parse((await copy(editor, { skip: true })).text), mine = (await myBoards(editor)).filter((b) => b.folders.includes(done.folderId));
+  check(done.copied === 1 && mine.length === 1 && mine[0].mainOwner && mine[0].name === 'Frei (Kopie)' && (await count()) === before + 1, `Ordner kopieren: Ergebnis ${JSON.stringify(done)}`);
+  // Zwei zugleich oder ein neuer Versuch, während die Kopie läuft: derselbe Vorgang, kein zweiter Ordner
+  const rush = await Promise.all([copy(editor, { skip: true }), copy(editor, { skip: true })]), ids = rush.map((r) => JSON.parse(r.text));
+  check(rush.every((r) => r.status === 201) && ids[0].folderId === ids[1].folderId && (await count()) === before + 2, `Ordner kopieren: gleichzeitig ${rush.map((r) => r.status)}`);
+  // Das Ergebnis lässt sich noch einmal abfragen, aber nur von der Person selbst
+  const again = await editor.call('GET', `/api/folder-copies/${ids[0].job}`);
+  check(JSON.parse(again.text).folderId === ids[0].folderId && (await stranger.call('GET', `/api/folder-copies/${ids[0].job}`)).status === 404 && (await editor.call('GET', '/api/folder-copies/x')).status === 404, 'Ordner kopieren: Ergebnis abfragen');
+  check((await copy(editor, { skip: true })).status === 201 && (await count()) === before + 3, 'Ordner kopieren: Nach dem Ergebnis ist ein weiterer Aufruf ein neuer Wunsch');
+}
+
+async function templateLinks(people) {
+  const { admin, owner, editor, viewer, stranger, anon, guest } = people;
+  const db = require('../lib/db');
+  const set = (templateLinks) => admin.json('PUT', '/api/admin/settings', { collab: { templateLinks } });
+  // Quelle mit allem, was nicht mitkommen darf: verborgener Bereich, Privates (auch der erstellenden Person), Kommentar, Zuständige, Status
+  const { id: source, url } = await ownBoard(owner, 'Vorlagenquelle', [{ id: 'offen', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'öffentlich' }, { id: 'rahmen', type: 'frame', x: 500, y: 0, w: 300, h: 300, title: 'F', stage: 'review' },
+    { id: 'karte', type: 'card', x: 0, y: 500, w: 300, h: 140, title: 'Karte', assignee: SECRET.concealed }]);
+  const { client } = await pollClient(owner, url), send = (ops) => owner.json('POST', `${url}/ops`, { clientId: client, ops });
+  await send([{ op: 'upsert', el: { id: 'zu', type: 'frame', x: 3000, y: 0, w: 800, h: 500, title: SECRET.concealed, concealed: true } }, { op: 'upsert', el: { id: 'drin', type: 'sticky', x: 3050, y: 50, w: 100, h: 100, text: SECRET.concealed } },
+    { op: 'comment', action: 'add', id: 'kommentar', x: 10, y: 10, text: SECRET.concealed }, { op: 'privateMode', action: 'start', active: true }, { op: 'moderation', active: true, addFacilitator: '0' }]);
+  await send([{ op: 'upsert', el: { id: 'privat', type: 'sticky', x: 0, y: 900, w: 100, h: 100, text: SECRET.priv } }]);
+  const base = `${url}/template-links`;
+  const make = async (body = {}, p = owner, u = base) => (await p.json('POST', u, body)).path.split('#')[1];
+  const info = (p, token) => p.call('POST', '/api/template-links/info', { token }), use = (p, token) => p.call('POST', '/api/template-links/use', { token });
+  check((await owner.call('POST', base, {})).status === 403, 'Vorlagenlink: ohne Einschalten möglich');
+  await set(true);
+  for (const bad of [{ days: 0 }, { days: 366 }, { days: '7' }, { maxUses: 0 }, { maxUses: 1001 }, { maxUses: 1.5 }]) check((await owner.call('POST', base, bad)).status === 400, `Vorlagenlink: ${JSON.stringify(bad)} angenommen`);
+  check((await editor.call('POST', base, {})).status === 403, 'Vorlagenlink: Bearbeitende dürfen');
+  const token = await make({ days: 1, maxUses: 2 });
+  const row = await db.one('SELECT * FROM template_links WHERE board_id = $1', [source]);
+  check(/^[\w-]{32}$/.test(token) && !JSON.stringify(row).includes(token) && !(await owner.call('GET', base)).text.includes(token), 'Vorlagenlink: Kennung im Klartext gespeichert oder gelistet');
+  for (const p of [anon, guest]) for (const call of [info, use]) check([401, 403].includes((await call(p, token)).status), `Vorlagenlink: ${p.name} kommt durch`);
+  for (const bad of ['x'.repeat(32), null, 5, row.token_hash]) check((await info(stranger, bad)).status === 404 && (await use(stranger, bad)).status === 404, `Vorlagenlink: ${JSON.stringify(bad)} gilt`);
+  const mine = async (p) => (await myBoards(p)).filter((b) => b.mainOwner).length, before = await mine(stranger);
+  check((await info(stranger, token)).status === 200 && (await mine(stranger)) === before, 'Vorlagenlink: Ansehen allein kopiert schon');
+  const made = await use(stranger, token), copyId = JSON.parse(made.text).id;
+  check(made.status === 201 && (await mine(stranger)) === before + 1, `Vorlagenlink: Kopie → ${made.status} ${made.text.slice(0, 120)}`);
+  const opened = await stranger.call('GET', `/api/boards/${copyId}/events?client=vorlage${Date.now()}&transport=poll`), els = Object.values(JSON.parse(opened.text).messages[0].board.elements);
+  check(els.some((e) => e.id === 'offen') && !leaks(opened.text).length && els.length === 3 && !els.some((e) => e.type === 'comment' || e.priv || e.concealed || e.author || e.task || e.stage), `Vorlagenlink: Kopie enthält zu viel → ${els.map((e) => e.id).join()}`);
+  check((await stranger.call('GET', url)).status === 403, 'Vorlagenlink: Zugriff auf das Original entstanden');
+  check(await auditEntry(admin, 'template_link_used', (e) => e.details?.board === source && !JSON.stringify(e).includes(token)), 'Vorlagenlink: Sicherheitsprotokoll');
+  // Eine Kopie ist noch frei, zwei Personen kommen gleichzeitig
+  const rush = await Promise.all([use(stranger, token), use(viewer, token)]);
+  check(rush.map((r) => r.status).sort().join() === '201,404', `Vorlagenlink: Höchstzahl ${rush.map((r) => r.status)}`);
+
+  // Recht der erstellenden Person verloren und zurückbekommen: Der Link bleibt widerrufen
+  const { url: other } = await ownBoard(owner, 'Mitbesitz');
+  await owner.json('POST', `${other}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+  const role = (r) => owner.json('PATCH', `${other}/members/${people.ids.editor}`, { role: r });
+  await role('owner');
+  const theirs = await make({}, editor, `${other}/template-links`);
+  check((await info(viewer, theirs)).status === 200, 'Vorlagenlink: Gegenprobe Mitbesitzer');
+  await role('editor');
+  check((await use(viewer, theirs)).status === 404, 'Vorlagenlink: gilt nach dem Herabstufen weiter');
+  await role('owner');
+  check((await use(viewer, theirs)).status === 404, 'Vorlagenlink: lebt wieder auf');
+  // Inkognito-Modus: widerrufen geht, erstellen nicht, und die Liste nennt niemanden
+  const shut = await make({}, owner, `${other}/template-links`), oc = await pollClient(owner, other), hide = (active) => owner.json('POST', `${other}/ops`, { clientId: oc.client, ops: [{ op: 'incognito', active }] });
+  await hide(true);
+  const quiet = (await owner.json('GET', `${other}/template-links`)).links, live = quiet.find((l) => l.valid);
+  check(live && quiet.every((l) => l.createdBy === null) && (await owner.call('POST', `${other}/template-links`, {})).status === 403, `Vorlagenlink: Inkognito-Modus ${JSON.stringify(quiet)}`);
+  check((await editor.call('GET', `${other}/template-links`)).status === 200 && (await owner.call('DELETE', `${other}/template-links/${live.id}`)).status === 200, 'Vorlagenlink: im Inkognito-Modus nicht zu widerrufen');
+  await hide(false);
+  check((await info(viewer, shut)).status === 404, 'Vorlagenlink: gilt nach dem Widerruf im Inkognito-Modus');
+  // Zu groß zum Kopieren: abgelehnt, bevor etwas geladen ist, und ohne eine Kopie zu verbrauchen
+  const big = await make({}, owner, `${other}/template-links`), otherId = other.split('/').pop();
+  await db.query(`INSERT INTO elements (board_id, id, data) SELECT $1, 'viel' || n, jsonb_build_object('id', 'viel' || n, 'type', 'sticky') FROM generate_series(1, 50001) n`, [otherId]);
+  const tooBig = await use(viewer, big);
+  check(tooBig.status === 409 && tooBig.text.includes('copy_too_big') && (await owner.json('GET', `${other}/template-links`)).links.every((l) => l.uses === 0), `Vorlagenlink: Größe → ${tooBig.status}`);
+  await db.query(`DELETE FROM elements WHERE board_id = $1 AND id LIKE 'viel%'`, [otherId]);
+  // Papierkorb und Vorgaben der Administration
+  const last = await make({}, owner, `${other}/template-links`);
+  await admin.json('PUT', '/api/admin/settings', { collab: { linkPasswordRequired: true } });
+  check((await info(viewer, last)).status === 403, 'Vorlagenlink: gilt trotz Kennwortpflicht');
+  await admin.json('PUT', '/api/admin/settings', { collab: { linkPasswordRequired: false } });
+  check((await info(viewer, last)).status === 200, 'Vorlagenlink: ruht weiter');
+  // Abschalten, während jemand kopiert
+  const c = await db.pool.connect();
+  try {
+    const n = await mine(viewer);
+    await c.query('BEGIN');
+    await c.query(`UPDATE settings SET value = value || '{"templateLinks": false}' WHERE key = 'collab'`);
+    let early = false;
+    const open = use(viewer, last).then((r) => ((early = true), r));
+    await new Promise((r) => setTimeout(r, 500));
+    const waited = !early;
+    await c.query('COMMIT');
+    check(waited && (await open).status === 403 && (await mine(viewer)) === n, 'Vorlagenlink: Wettlauf mit dem Abschalten');
+  } finally {
+    c.release();
+  }
+  await set(false);
+  await set(true);
+  check((await info(viewer, last)).status === 404, 'Vorlagenlink: lebt nach dem Wiedereinschalten auf');
+  const gone = await make({}, owner, `${other}/template-links`);
+  await owner.json('DELETE', other);
+  check((await info(viewer, gone)).status === 404, 'Vorlagenlink: gilt für ein Board im Papierkorb');
+  await owner.json('POST', `/api/trash/${otherId}/restore`);
+  check((await info(viewer, gone)).status === 200, 'Vorlagenlink: ruht nur, solange das Board im Papierkorb liegt');
+  await set(false);
+}
+
+async function templateInfo(people) {
+  const { admin, owner, stranger } = people;
+  const els = [{ id: 'a', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'a' }], get = async (p, id) => (await p.json('GET', '/api/templates')).templates.find((t) => t.id === id);
+  const own = (await owner.json('POST', '/api/templates', { name: 'Eigene', elements: els, lang: 'fr', tags: ['Planung'] })).id, org = (await admin.json('POST', '/api/templates', { name: 'Zentral', elements: els, org: true })).id;
+  check((await get(owner, own)).lang === 'fr' && (await get(owner, own)).tags.join() === 'Planung', 'Vorlage: Sprache und Schlagwörter');
+  const patch = (p, id, body) => p.call('PATCH', `/api/templates/${id}`, body);
+  check([403, 404].includes((await patch(stranger, own, { name: 'x' })).status) && (await patch(owner, org, { featured: true })).status === 403 && (await patch(owner, own, { featured: true })).status === 400, 'Vorlage: fremde Änderung oder eigenes Hervorheben');
+  check((await patch(owner, own, { lang: 'xx' })).status === 400 && (await patch(owner, own, { name: ' ' })).status === 400, 'Vorlage: Angaben ungeprüft');
+  check((await patch(admin, org, { featured: true, lang: 'de' })).status === 200 && (await get(stranger, org)).featured === true && (await stranger.json('GET', '/api/templates')).templates[0].id === org, 'Vorlage: Hervorheben');
+  await admin.json('DELETE', `/api/templates/${org}`);
+  await owner.json('DELETE', `/api/templates/${own}`);
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -3222,6 +3557,11 @@ async function main() {
     await conferences(people);
     await teamDomains(people);
     await teamLinks(people);
+    await boardDesk(people);
+    await membersBulk(people);
+    await folderCopies(people);
+    await templateLinks(people);
+    await templateInfo(people);
     await branding(people, ids);
     await otherPersonInTab(people);
     await idleSignOut(people);

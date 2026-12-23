@@ -1,6 +1,8 @@
 // Teilen-Dialog: Link-Freigabe und Mitglieder eines Boards verwalten
 import { T, LOCALE } from './i18n.js';
 import { existing, h, api, modal, toast, initials, confirmDialog, promptDialog, relTime, ICONS } from './util.js';
+import { linkField, qrButton } from './qr-dialog.js';
+import { templateLinksSection } from './template-links-ui.js';
 
 const LINK_OPTIONS = [
   ['private', T('🔒 Nur eingeladene Personen')],
@@ -58,16 +60,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     body.innerHTML = '';
 
     // Link
-    const linkInput = h('input', { type: 'text', value: url, readonly: true, onclick: (e) => e.target.select() });
-    body.append(h('label', {}, T('Link zum Board'), h('div', { class: 'copy-row' }, linkInput, h('button', { type: 'button', class: 'btn', onclick: async () => {
-      try {
-        await navigator.clipboard.writeText(url);
-      } catch {
-        linkInput.select();
-        document.execCommand('copy');
-      }
-      toast(T('Link kopiert'));
-    } }, T('Kopieren')))));
+    body.append(h('div', {}, h('div', { class: 'label' }, T('Link zum Board')), linkField(url, T('Link zum Board'))));
 
     const access = h('select', { disabled: !owner, onchange: async (e) => {
       try {
@@ -173,6 +166,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
           render();
         } }, T('Zurückziehen'))));
     }
+    const picked = new Set(), others = info.members.filter((x) => (!me || x.id !== me.id) && (info.mainOwner || (manage && x.role !== 'owner')));
     for (const mem of info.members) {
       let controls = null;
       const self = me && mem.id === me.id;
@@ -213,13 +207,48 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
           }
         } }, T('Board verlassen'));
       }
-      list.append(row(mem, ROLE_TEXT[mem.role] || mem.role, controls));
+      const line = row(mem, ROLE_TEXT[mem.role] || mem.role, controls);
+      if (others.length > 1 && others.includes(mem)) line.prepend(h('input', { type: 'checkbox', class: 'member-pick', 'data-member': mem.id, 'aria-label': T`${mem.displayName} auswählen`, onchange: (e) => {
+        if (e.target.checked) picked.add(mem.id);
+        else picked.delete(mem.id);
+        paintBar();
+      } }));
+      list.append(line);
     }
-    body.append(h('div', {}, h('div', { class: 'label' }, T`Mitglieder (${info.members.length + (info.owner ? 1 : 0)})`), list));
+    const memberBar = h('div', { class: 'trash-bar', id: 'member-bar', role: 'group', 'aria-label': T('Ausgewählte Mitglieder') });
+    const paintBar = () => {
+      const n = picked.size;
+      const change = async (change, text) => {
+        try {
+          await api(`/api/boards/${boardId}/members/bulk`, { method: 'POST', body: { userIds: [...picked], ...change } });
+          toast(text);
+        } catch (ex) {
+          toast(ex.message, 5000);
+        }
+        render();
+      };
+      const role = h('select', { disabled: !n, 'aria-label': T('Rolle der ausgewählten Mitglieder') }, h('option', { value: '' }, T('Rolle ändern …')), ROLE_OPTIONS.map(([v, l]) => h('option', { value: v }, l)));
+      role.onchange = () => role.value && change({ role: role.value }, T('Rollen geändert'));
+      const all = h('input', { type: 'checkbox', checked: n === others.length, 'aria-label': T('Alle auswählen'), onchange: (e) => {
+        picked.clear();
+        if (e.target.checked) others.slice(0, 200).forEach((x) => picked.add(x.id));
+        for (const x of list.querySelectorAll('[data-member]')) x.checked = picked.has(x.dataset.member);
+        paintBar();
+        memberBar.querySelector('input').focus();
+      } });
+      all.indeterminate = n > 0 && n < others.length;
+      memberBar.replaceChildren(h('label', { class: 'trash-all' }, all, T('Alle auswählen')), h('span', { class: 'muted', role: 'status' }, n ? T`${n} von ${others.length} ausgewählt` : ''), h('span', { class: 'spacer' }), role,
+        h('button', { type: 'button', class: 'btn small danger', disabled: !n, onclick: async () => {
+          if (await confirmDialog(T('Mitglieder entfernen'), n === 1 ? T('1 Person verliert den Zugriff als Mitglied dieses Boards.') : T`${n} Personen verlieren den Zugriff als Mitglieder dieses Boards.`, T('Entfernen'), true)) await change({ remove: true }, T('Mitglieder entfernt'));
+        } }, T('Entfernen')));
+    };
+    body.append(h('div', {}, h('div', { class: 'label' }, T`Mitglieder (${info.members.length + (info.owner ? 1 : 0)})`), others.length > 1 ? memberBar : '', list));
+    if (others.length > 1) paintBar();
 
     if (owner) {
       await teamSection(body, boardId);
       await guestSection(body, boardId, info.linkPasswordRequired);
+      await templateLinksSection(body, boardId);
       await embedSection(body, boardId);
       rightsSection(body, boardId, info);
       if (info.mainOwner) ownerSection(body, boardId, info, me, m);
@@ -361,7 +390,7 @@ async function guestSection(body, boardId, passwordRequired) {
               document.execCommand('copy');
             }
             toast(T('Gastlink kopiert'));
-          } }, T('Kopieren')))));
+          } }, T('Kopieren')), qrButton(url, T('Gastlink')))));
         label.value = '';
         password.value = '';
         renderList((await api(`/api/boards/${boardId}/guest-links`)).links);

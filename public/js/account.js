@@ -2,6 +2,7 @@
 import { T, LOCALE } from './i18n.js';
 import { h, api, modal, toast, initials, USER_COLORS, logout, relTime, fmtDate, confirmDialog, colorName } from './util.js';
 import { passwordMeter } from './pwmeter.js';
+import { openLink } from './open-link.js';
 import { apiTokensSection } from './api-tokens-ui.js';
 
 let minLength = 12;
@@ -292,7 +293,7 @@ export function accountMenuItems(me, onSaved) {
     // nur, wenn der Browser die Installation anbietet (siehe pwa.js)
     globalThis.vibeboardInstall ? { label: T('App installieren'), icon: 'install', onClick: () => globalThis.vibeboardInstall() } : null,
     { label: T('Alle Boards'), icon: 'home', onClick: () => (location.href = '/') },
-    help ? { label: help.label, icon: 'help', onClick: () => window.open(help.url, '_blank', 'noopener,noreferrer') } : null,
+    help ? { label: help.label, icon: 'help', onClick: () => openLink(help.url) } : null,
     me.role === 'admin' ? { label: T('Administration'), icon: 'settings', onClick: () => (location.href = '/admin') } : null,
     '-',
     { label: T('Abmelden'), icon: 'close', onClick: logout },

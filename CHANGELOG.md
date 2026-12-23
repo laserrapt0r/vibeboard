@@ -4,6 +4,31 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.40.0] – 2026-12-23
+
+### Hinzugefügt
+- **Mehrere Boards gemeinsam ordnen:** In der Übersicht auswählen und gesammelt verschieben, einem Team zuordnen, als Favorit oder mit Schlagwörtern markieren, als ZIP herunterladen, archivieren oder in den Papierkorb legen. Fehlt bei einem Board das Recht, ändert sich erst einmal nichts, und der Dialog nennt es. Vor dem Zuordnen zu einem Team steht da, wer danach Zugriff hat.
+- **Listenansicht und Sortierung nach letztem Besuch.** Die Wahl bleibt am Konto gespeichert.
+- **Beschreibung, Symbol und Status** für Boards, in der Übersicht nach Status filterbar. Auch Frames können einen Status tragen.
+- **QR-Code** für Board-, Gast- und Vorlagenlink im Teilen-Dialog, im Browser erzeugt.
+- **Mehrere Mitglieder gemeinsam** umstellen oder entfernen.
+- **Ordner samt Boards duplizieren.**
+- **Vorlagen:** Sprache als Filter, Schlagwörter, große Vorschau, Angaben nachträglich ändern. Die Administration kann zentrale Vorlagen hervorheben.
+- **Vorlagenlink:** Wer ein Konto hat, legt sich darüber nach einer Bestätigung eine eigene Kopie des Boards an, ohne Zugriff auf das Original. Befristet, widerrufbar und von Haus aus abgeschaltet.
+- **Warnung vor fremden Links:** Vor dem Öffnen steht das echte Ziel. Von Haus aus aus, durch die Administration einschaltbar oder erzwingbar.
+- API: `description`, `icon` und `status` am Board (nur lesen), `status` an Frames.
+
+### Behoben
+- Nach dem Ende des Inkognito-Modus blieb die Rückfrage zum Löschen mit Namen manchmal aus, wenn die letzte Bestätigung des Servers erst nach der Wartezeit kam. Ebenso konnte die Anzeige „speichert“ stehen bleiben.
+- Die JSON-Datei vom Board enthält jetzt auch Beschreibung und Symbol. Der Import auf ein leeres Board übernimmt sie.
+- Ändern zwei Personen gleichzeitig dasselbe und blockieren sich dabei, kommt die Bitte, es noch einmal zu versuchen, statt eines Serverfehlers.
+
+### Sicherheit
+- **Einbettungen:** Während einer laufenden Moderation konnten Inhalte verborgener Bereiche in eine Einbettung gelangen. Was öffentlich sichtbar ist, hängt jetzt nicht mehr von der Moderation ab, und als Moderierende lassen sich nur Personen mit Zugriff auf das Board eintragen. Wer Boards mit verborgenen Bereichen einbettet, sollte aktualisieren.
+- Wird jemandem der Zugriff entzogen, enden offene Verbindungen sofort, auch wenn das anschließende Aufräumen scheitert. Das gilt für Mitglieder, Teams, Gäste und gesperrte Konten.
+- Wer nicht zu einem Team gehört, erfährt nicht mehr, ob es das Team oder einen seiner Ordner gibt.
+- Beschreibungen, Vorlagentexte, Schlagwörter von Boards und Bezeichnungen von Einbettungen nehmen keine unsichtbaren Füllzeichen, Zeichen zum Ändern der Schreibrichtung oder übermäßig gestapelten Akzente mehr an.
+
 ## [4.39.0] – 2026-12-23
 
 ### Hinzugefügt

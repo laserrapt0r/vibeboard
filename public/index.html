@@ -72,15 +72,20 @@
           <h2 id="dash-title">Alle Boards</h2>
           <div id="dash-view-actions" class="row"></div>
           <div class="spacer"></div>
-          <select id="dash-sort" class="btn small">
+          <select id="dash-sort" class="btn small" aria-label="Sortierung">
             <option value="updated">Zuletzt bearbeitet</option>
             <option value="created">Zuletzt erstellt</option>
             <option value="name">Name</option>
+            <option value="visited">Zuletzt besucht</option>
           </select>
+          <select id="dash-status" class="btn small hidden" aria-label="Nach Status filtern"></select>
+          <div id="dash-layout" class="seg" role="group" aria-label="Darstellung"></div>
+          <button id="dash-select" class="btn small" aria-pressed="false">Auswählen</button>
           <button id="dash-import" class="btn small">JSON importieren</button>
         </div>
         <div id="dash-folderbar" class="dash-folderbar hidden"></div>
         <div id="dash-tagbar" class="dash-folderbar dash-tagbar hidden" role="group" aria-label="Nach Schlagwörtern filtern"></div>
+        <div id="dash-selectbar"></div>
         <div id="dash-boards" class="dash-boards"></div>
         <div id="dash-hits" class="dash-hits hidden">
           <div class="dash-section-head">

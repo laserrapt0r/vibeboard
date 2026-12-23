@@ -211,6 +211,10 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Board-Änderungen abonnieren:** Auf Wunsch meldet die Glocke Änderungen anderer an einem Board, während man nicht da ist – gebündelt und mit wählbarer E-Mail-Häufigkeit.
 - **Gelöschtes wiederherstellen:** Einzelne gelöschte Elemente lassen sich aus dem Aktivitätsverlauf an ihre alte Stelle zurückholen, solange die Frist des Papierkorbs läuft.
 - **Favoriten und Board-Schlagwörter:** Boards für sich mit einem Stern markieren und in einer eigenen Ansicht finden; Boards mit bis zu 8 Schlagwörtern versehen und die Übersicht danach filtern.
+- **Beschreibung, Symbol und Status:** Boards zeigen, worum es geht und ob sie Entwurf, in Prüfung, freigegeben, fertig oder veraltet sind; die Übersicht lässt sich danach filtern. Auch Frames können einen Status tragen.
+- **QR-Code für Links:** Der Teilen-Dialog zeigt Board-, Gast- und Vorlagenlink als QR-Code, erzeugt im Browser.
+- **Vorlagenlink:** Wer ein Konto und den Link hat, erhält nach einer Bestätigung eine eigene Kopie des Boards, ohne Zugriff auf das Original. Befristet, widerrufbar, standardmäßig aus.
+- **Warnung vor fremden Links:** Auf Wunsch steht vor dem Öffnen einer fremden Seite das echte Ziel; die Administration kann das erzwingen. Standardmäßig aus.
 - **Boards archivieren:** Archivierte Boards sind für alle schreibgeschützt und verschwinden aus den normalen Ansichten; sie bleiben lesbar, exportierbar und kopierbar, und der Besitzer holt sie jederzeit zurück.
 - **Kennwort für Links:** Link-Freigabe und Gastlinks zusätzlich mit einem Kennwort schützen; die Administration kann es für neue Links verlangen. Eine Änderung sperrt alle aus, die über den Link hineinkamen.
 - **Geteilte Verwaltung:** Besitzer können Bearbeitenden das Verwalten der Teilnehmenden erlauben und festlegen, wer Inhalte kopieren und exportieren darf (kein technischer Kopierschutz, weil der Browser die Inhalte zum Anzeigen erhält).
@@ -310,6 +314,8 @@ Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
 - Start: einklappbare Vorlagenleiste, Hinweis auf fällige Aufgaben, zuletzt bearbeitete Boards
 - Eigene und geteilte Boards mit Vorschaubildern
 - Suche, Sortierung, Teilen, Umbenennen, Duplizieren, Löschen, Board verlassen
+- Karten oder Liste, sortiert nach letzter Änderung, Anlegen, Name oder letztem Besuch; die Wahl bleibt am Konto gespeichert
+- Mehrere Boards auswählen und gemeinsam verschieben, mit Schlagwörtern versehen, herunterladen, archivieren oder löschen; Ordner samt Boards duplizieren
 - **Papierkorb:** Gelöschte Boards bleiben 30 Tage (einstellbar) wiederherstellbar, dann werden sie endgültig gelöscht. Mehrere oder alle lassen sich auswählen und gemeinsam wiederherstellen oder löschen.
 - Neues Board direkt aus einer Vorlage – auch aus **eigenen Vorlagen** (Board oder Auswahl als persönliche oder
   Team-Vorlage speichern)
@@ -741,6 +747,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `board_files` | Dateianhänge (Inhalt, Name, Typ, Größe, PDF-Vorschau); ohne Verweis nach 7 Tagen entfernt |
 | `board_polls` | Ergebnisse von Schnellumfragen (nur Gesamtergebnisse, keine Einzelstimmen) |
 | `user_templates` | Eigene und Team-Vorlagen |
+| `template_links` | Vorlagenlinks von Boards (nur als Hash) mit Ablauf und Zahl der Kopien |
 | `webhooks` | Chat-Anbindungen (Adresse, Format, Ereignisse, letzter Status) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board-Chat: Nachrichten, Reaktionen, Lesestand je Person |
 | `api_tokens` | Persönliche Zugriffstokens für die API (nur als Hash) mit Bezeichnung, Umfang, Ablauf und letzter Verwendung |
@@ -808,6 +815,8 @@ lib/
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   team-join.js         Teams nach Domain und Einladungslinks für Teams
+  board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
+  template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
@@ -824,6 +833,7 @@ public/
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
   join.html            Beitritt zu einem Team per Link               → js/join.js
+  use.html             Kopie über einen Vorlagenlink                 → js/use.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),

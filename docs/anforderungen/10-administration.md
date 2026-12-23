@@ -107,6 +107,7 @@
   - Geändert in 4.29.0: Dazu kommen die Regeln unter „Teilen“, siehe [REQ-ADMIN-017](#req-admin-017-regeln-für-freigaben).
   - Geändert in 4.36.0: Dazu kommen „Einladungslinks für Teams“ (Standard: aus), siehe [REQ-BOARD-023](08-boards-teilen.md), und die Teams nach Domain, siehe [REQ-ADMIN-021](#req-admin-021-teams-nach-e-mail-domain).
   - Geändert in 4.37.0: Dazu kommt „Bilder und Dateien über eine Webadresse einfügen“ (Standard: aus), siehe [REQ-ADMIN-023](#req-admin-023-einfügen-über-webadressen-freigeben).
+  - Geändert in 4.40.0: Dazu kommen „Vorlagenlinks“ (Standard: aus), siehe [REQ-TPL-013](06-vorlagen.md).
 
 ### REQ-ADMIN-011 Anmeldung
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt

@@ -215,6 +215,10 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Seguir los cambios de un tablero:** Si se desea, la campana avisa de los cambios de otras personas mientras no estás, agrupados y con frecuencia de correo configurable.
 - **Restaurar elementos eliminados:** Desde el historial de actividad se pueden devolver elementos eliminados a su lugar original mientras dure el plazo de la papelera.
 - **Favoritos y etiquetas de tableros:** Marca tableros con una estrella y encuéntralos en una vista propia; asigna hasta 8 etiquetas a cada tablero y filtra la vista general por ellas.
+- **Descripción, icono y estado:** Los tableros muestran de qué tratan y si son un borrador, están en revisión, aprobados, terminados u obsoletos; la vista general se puede filtrar por estado. Los marcos también pueden tener un estado.
+- **Código QR para enlaces:** El diálogo de compartir muestra los enlaces del tablero, de invitado y de plantilla como código QR, generado en el navegador.
+- **Enlace de plantilla:** Quien tenga cuenta y el enlace obtiene, tras confirmar, su propia copia del tablero sin acceso al original. Con caducidad, revocable y desactivado por defecto.
+- **Aviso ante enlaces externos:** Si se desea, se muestra el destino real antes de abrir un sitio externo; la administración puede imponerlo. Desactivado por defecto.
 - **Archivar tableros:** Los tableros archivados son de solo lectura para todos y desaparecen de las vistas normales; se pueden seguir leyendo, exportando y copiando, y el propietario puede recuperarlos en cualquier momento.
 - **Contraseña para enlaces:** Protege el acceso por enlace y los enlaces de invitado con una contraseña adicional; la administración puede exigirla para los enlaces nuevos. Al cambiarla, pierden el acceso quienes entraron por el enlace.
 - **Gestión compartida:** El propietario puede permitir que quienes editan gestionen a los participantes y decidir quién puede copiar y exportar el contenido (no es una protección técnica contra copia, ya que el navegador recibe el contenido para mostrarlo).
@@ -315,6 +319,8 @@ Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
 - Inicio: barra de plantillas plegable, aviso de tareas por vencer, tableros editados recientemente
 - Tableros propios y compartidos con imágenes en miniatura
 - Búsqueda, ordenación, compartir, renombrar, duplicar, eliminar, salir de un tablero
+- Tarjetas o lista, ordenadas por último cambio, creación, nombre o última visita; la elección se guarda en la cuenta
+- Seleccionar varios tableros y moverlos, etiquetarlos, descargarlos, archivarlos o eliminarlos juntos; duplicar una carpeta con sus tableros
 - **Papelera:** Los tableros eliminados se pueden restaurar durante 30 días (ajustable); después se eliminan definitivamente. Se pueden seleccionar varios o todos para restaurarlos o eliminarlos juntos.
 - Tablero nuevo directamente desde una plantilla, también desde **plantillas propias** (guardar un tablero o una
   selección como plantilla personal o de equipo)
@@ -747,6 +753,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_files` | Archivos adjuntos (contenido, nombre, tipo, tamaño, vista previa de PDF); se eliminan a los 7 días si no tienen referencia |
 | `board_polls` | Resultados de encuestas rápidas (solo totales, sin votos individuales) |
 | `user_templates` | Plantillas propias y de equipo |
+| `template_links` | Enlaces de plantilla de los tableros (solo como hash) con caducidad y número de copias |
 | `webhooks` | Conexiones con chats (dirección, formato, eventos, último estado) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat del tablero: mensajes, reacciones, posición de lectura por persona |
 | `api_tokens` | Tokens de acceso personales para la API (solo como hash) con nombre, alcance, caducidad y último uso |
@@ -814,6 +821,8 @@ lib/
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   team-join.js         Teams nach Domain und Einladungslinks für Teams
+  board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
+  template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
@@ -830,6 +839,7 @@ public/
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
   join.html            Beitritt zu einem Team per Link               → js/join.js
+  use.html             Kopie über einen Vorlagenlink                 → js/use.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),

@@ -1,6 +1,7 @@
 // Links an Elementen: Adressen im Netz und Verweise auf andere Elemente desselben Boards, mit Rückweg
 import { T } from './i18n.js';
 import { h, modal, toast, ICONS } from './util.js';
+import { openLink } from './open-link.js';
 import { app, act, bounds, frames, getEl, setEl, setSelection, fitTo, isLocked, isFolded, revealFolded, animateView, wordStyle, formatWords, currentEditor } from './core.js';
 import { safeLink, LINKABLE, MAX_LINK } from './render.js';
 import { describeEl, buildCtx } from './ui.js';
@@ -58,7 +59,7 @@ export function openWordLink(href, fromId = null) {
   const url = safeLink(href);
   const own = url && ownElement(url);
   if (own) followLink(own, fromId);
-  else if (url) window.open(url, '_blank', 'noopener');
+  else if (url) openLink(url);
 }
 app.on('openWordLink', openWordLink);
 

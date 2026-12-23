@@ -19,7 +19,9 @@ aktualisieren → testen.
 - Ändernde API-Aufrufe brauchen den Header `X-Vibeboard: 1`; im Frontend immer `api()` aus `public/js/util.js` verwenden.
 - Formeln in Tabellen: `public/js/table-formula.js` (eigener Parser, nur beim Anzeigen gerechnet; `npm run test:formula`).
 - Feldtypen der Tabellenspalten: `public/js/table-fields.js` (gemeinsam für Browser und Server; der Zellinhalt bleibt immer Text).
-- Einbettungen: `lib/embeds.js` liefert nur, was die Positivliste `FIELDS` nennt. Neue Elementfelder dort bewusst aufnehmen oder weglassen.
+- Inhalte für Menschen ohne Zugriff (Einbettung `lib/embeds.js`, Vorlagenlink `lib/template-links.js`): Ob ein Element hinausgeht, entscheidet `boards.isPublic`, nie eine erfundene Kennung in `canSeeElement`. Welche Felder, steht in `lib/public-content.js`. Neue Elementfelder dort unter `SHOWN`, `EDITED` oder `WITHHELD` eintragen, `npm run test:ops` meldet vergessene.
+- Einzeiliger Freitext, den andere sehen: `lib/plain-text.js`, keine eigenen Ausdrücke.
+- Rechte entziehen: erst schreiben, dann sofort `boards.kickUser`, erst danach aufräumen (`tidyUp`).
 - Board-Operationen (Rechte, Umfang der Verteilung) im Speicher prüfen: `npm run test:ops`.
 - Visio-Export: `public/js/vsdx-export.js` (`npm run test:vsdx -- datei.vsdx` schreibt eine Probedatei zum Ansehen).
 - Umwandeln, Form in Linie, Lasso: `public/js/convert.js` rechnet (`npm run test:convert`), `public/js/element-tools.js` bedient. Hintergrundfarbe: `boardBackground`/`inkOn` in `public/js/util.js`.
@@ -30,6 +32,8 @@ aktualisieren → testen.
 - Browsertests: `scripts/browser/` (`npm run test:browser`, einzeln mit `-- name`), Lasttest: `npm run test:load`.
 - Board-Elemente werden in `lib/sanitize.js` (Server) und `safeEl()` in `public/js/render.js` (Darstellung) geprüft.
 - Abmeldung nach Untätigkeit: `sessions.active_at` ändern nur neue Sitzungen und `POST /api/auth/activity` (`lib/auth.js`, `public/js/idle.js`). Kein anderer Abruf darf sie verlängern. Offene Boards senden `X-Vibeboard-User`; `requireUser` lehnt andere Personen ab (`other_user`). Eigene `fetch`-Aufrufe im Board brauchen `personHeader()`.
+- Vorlagenlinks: `lib/template-links.js`; Sammelaktionen: `lib/board-bulk.js` (Rechte je Board, vor jedem Schreiben erneut). Kopien vieler Boards: `lib/copy-queue.js`, ganze Ordner als Vorgang in `lib/folder-copy.js`.
+- Fremde Links im Browser immer über `openLink` aus `public/js/open-link.js` öffnen, nie direkt mit `window.open`. QR-Codes: `public/js/qr.js` (`npm run test:qr`).
 - Beitritt zu Teams per Domain oder Link: `lib/team-join.js`; `team_left` verhindert die Wiederaufnahme.
 - Öffentliche API: `lib/routes/api-v1.js` (Routen), `lib/api-elements.js` (zugesagtes Format, Positivlisten), `lib/api-tokens.js`. Format in `docs/openapi.yaml` und `docs/api.md` mitpflegen.
 - Uploads (Bilder als Data-URL) laufen durch `lib/uploads.js` (Dateityp + ClamAV).

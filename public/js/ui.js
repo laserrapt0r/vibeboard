@@ -12,6 +12,9 @@ import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
 import './tooltip.js';
 import { openFolderDialog } from './board-folder.js';
 import { archiveBoard, openBoardTags, setFavorite, unarchiveBoard } from './board-organize.js';
+import { openBoardInfo, statusTag } from './board-info.js';
+import { STATUS } from './board-status.js';
+import { openLink } from './open-link.js';
 import { openShareDialog, openAccessRequestDialog, openLinkPasswordDialog } from './share.js';
 import { accountMenuItems } from './account.js';
 import { legalLinks } from './footer.js';
@@ -722,6 +725,19 @@ function selectionExtras(sel) {
 const cutSelection = () => document.execCommand('cut');
 const copySelection = () => document.execCommand('copy');
 
+// Status eines Frames: ein Etikett neben dem Titel, für alle sichtbar
+function stageItems(list) {
+  const all = list.filter(canHideSlide), cur = all.every((f) => f.stage === all[0].stage) ? all[0].stage || null : undefined;
+  return [[null, T('Kein Status')], ...Object.entries(STATUS).map(([v, [label]]) => [v, label])].map(([v, label]) => ({
+    label: (v === cur ? '✓ ' : '') + label, onClick: () => act(() => {
+      for (const f of all) {
+        const now = getEl(f.id);
+        if (now && canHideSlide(now)) setEl({ ...now, stage: v || undefined });
+      }
+    }),
+  }));
+}
+
 // Gemeinsamer Aufbau von „Mehr“ in der Kontextleiste, Rechtsklickmenü und Befehlssuche.
 // bar: Was in der Leiste schon sichtbar ist, steht nicht noch einmal im Menü. at: Stelle des Rechtsklicks.
 function selectionMenu(anchor, { bar = false, at = null } = {}) {
@@ -740,6 +756,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     const off = sel.filter(canHideSlide).every((f) => f.slideOff);
     typed.push({ label: off ? (one ? T('Folie einblenden') : T('Folien einblenden')) : one ? T('Folie ausblenden') : T('Folien ausblenden'), icon: 'eyeOff', onClick: () => setSlideOff(sel, !off) });
   }
+  if (only === 'frame' && sel.some(canHideSlide)) typed.push({ label: T('Status …'), icon: 'check', items: () => stageItems(sel) });
   if (one && isStartFrame(one) && !app.viewOnly) typed.push(startFrameItem(one));
   if (free && only === 'card') typed.push({ label: one ? T('Schätzrunde starten') : T`Schätzrunde für ${sel.length} Karten starten`, icon: 'poker', onClick: () => app.emit('startEstimation', sel.map((e) => e.id)) });
   if (free && only === 'code' && one && app.canCopy) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => navigator.clipboard.writeText(one.text || '').then(() => toast(T('Code kopiert')), () => toast(T('Kopieren nicht möglich'))) });
@@ -767,7 +784,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     at ? { label: uploadLabel(), icon: 'image', onClick: () => pickFile(at) } : null,
     { header: T('Aktionen') },
     one?.linkTo ? { label: T('Zum verlinkten Element springen'), icon: 'link', onClick: () => app.emit('followLink', one.linkTo, one.id) }
-      : one && safeLink(one.link) ? { label: T('Link öffnen'), icon: 'link', onClick: () => window.open(safeLink(one.link), '_blank', 'noopener') } : null,
+      : one && safeLink(one.link) ? { label: T('Link öffnen'), icon: 'link', onClick: () => openLink(safeLink(one.link)) } : null,
     ...wordLinks.map((l) => ({ label: T`Öffnen: ${l.replace(/^(https?:\/\/|mailto:)/i, '').slice(0, 40)}`, icon: 'link', onClick: () => app.emit('openWordLink', l, one.id) })),
     ...typed,
     foldable.length ? { label: folded ? T('Ast ausklappen') : T('Ast einklappen'), icon: folded ? 'plus' : 'minus', hint: T('Strg+.'), onClick: () => toggleFold(foldable.map((e) => e.id)) } : null,
@@ -1719,7 +1736,7 @@ export function renderSidePanel() {
         fitTo({ x: f.x, y: f.y, w: f.w, h: f.h }, { pad: 40, maxZ: 4 });
       } },
       h('span', { class: 'frame-no' }, i + 1), prev,
-      h('span', { class: 'frame-name' }, f.title || T('Frame'), frameNotes(f)),
+      h('span', { class: 'frame-name' }, f.title || T('Frame'), frameNotes(f), statusTag(f.stage)),
       app.viewOnly ? null : h('span', { class: 'frame-tools' },
         iconBtn('eyeOff', f.slideOff ? T('Folie einblenden') : T('Folie ausblenden'), (e) => { e.stopPropagation(); setSlideOff([f], !f.slideOff); }, { class: 'frame-off' + (f.slideOff ? ' active' : ''), disabled: !canHideSlide(f) }),
         h('span', { class: 'frame-ord' },
@@ -1880,7 +1897,8 @@ function exportJson() {
     // Einheitliche Form und Reihenfolge: Sonst zeigte die Datei, welche Elemente hier entstanden
     const elements = [...app.els.values()].filter((e) => !e.hidden).sort(renderOrder).map(globalThis.ElementForm.tidy);
     if (!elements.length) return toast(T('Nichts zu exportieren'));
-    const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(), elements,
+    const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(),
+      ...(app.boardMeta?.description ? { description: app.boardMeta.description } : {}), ...(app.boardMeta?.icon ? { icon: app.boardMeta.icon } : {}), elements,
       ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}),
       ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}) };
     download(safeName(app.name) + '.vibeboard.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
@@ -2135,6 +2153,14 @@ importInput.addEventListener('change', () => {
   importInput.value = '';
 });
 
+// Beschreibung und Symbol einer JSON-Datei, wie die Hintergrundfarbe: nur auf ein leeres Board, und nur, was es noch nicht hat
+function importAbout(data) {
+  if (app.guest || app.els.size) return;
+  const body = {};
+  for (const [k, max] of [['description', 300], ['icon', 40]]) if (typeof data[k] === 'string' && data[k] && !app.boardMeta?.[k]) body[k] = data[k].slice(0, max);
+  if (Object.keys(body).length) api(`/api/boards/${encodeURIComponent(app.boardId)}`, { method: 'PATCH', body, quiet: true }).catch(() => {}); // Die Elemente zählen, nicht die Angaben
+}
+
 async function importFile(file) {
   if (app.viewOnly) return toast(T('Du darfst dieses Board nur ansehen.'));
   if (/\.(drawio|pptx)$/i.test(file.name)) return importForeign(file);
@@ -2145,6 +2171,7 @@ async function importFile(file) {
     if (!list.length || !list.every((e) => e && typeof e === 'object' && typeof e.type === 'string')) return app.emit('dropFile', file);
     const n = list.filter((e) => e && e.type !== 'comment').length;
     if (!n) return toast(T('Keine Elemente gefunden (Kommentare werden nicht importiert)'));
+    importAbout(data);
     importConfig(data);
     pasteElements(list, viewCenter());
     fitTo(selectionBounds(), { maxZ: 1 });
@@ -2214,6 +2241,8 @@ async function toggleFavorite() {
 // Eingetragen wird die Antwort des Servers; andere Verbundene erfahren sie über die Echtzeit-Verbindung
 const editBoardTags = () => openBoardTags({ id: app.boardId, name: app.name, tags: app.boardMeta.tags || [] }, { readOnly: app.viewOnly, onSaved: (tags) => (app.boardMeta.tags = tags) });
 
+const editBoardInfo = () => openBoardInfo({ id: app.boardId, name: app.name, ...app.boardMeta }, { readOnly: app.viewOnly });
+
 async function moveBoard() {
   try {
     const d = await api('/api/boards');
@@ -2256,6 +2285,7 @@ export const boardMenuItems = () => {
     '-',
     app.guest ? null : { label: app.boardMeta?.favorite ? T('Aus Favoriten entfernen') : T('Zu Favoriten hinzufügen'), icon: 'star', onClick: toggleFavorite },
     { label: app.viewOnly ? T('Schlagwörter des Boards') : T('Schlagwörter des Boards …'), icon: 'tag', onClick: editBoardTags },
+    { label: app.viewOnly ? T('Beschreibung und Status') : T('Beschreibung und Status …'), icon: 'edit', key: 'boardInfo', onClick: editBoardInfo },
     app.guest || !app.canCopy ? null : { label: T('Board duplizieren'), icon: 'copy', onClick: duplicateBoard },
     app.guest ? null : { label: T('In Ordner verschieben …'), icon: 'folder', onClick: moveBoard },
     !app.guest && !app.archived && ['viewer', 'commenter'].includes(app.role) ? { label: T('Mehr Rechte anfragen …'), icon: 'share', onClick: () => openAccessRequestDialog(app.boardId, app.role) } : null,

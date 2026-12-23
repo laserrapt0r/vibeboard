@@ -400,6 +400,20 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     b.seq++;
     assert.strictEqual(embeds.content(b, 'offen'), null, 'verborgen');
     assert.ok(b.elements.get('t').cells[1][0].includes(SECRET), 'das Board selbst bleibt unverändert');
+    // Kopie über einen Vorlagenlink: dieselben Grenzen
+    b.elements.delete('decke');
+    b.seq++;
+    const copies = require('../lib/template-links').content(b), copyOf = (id) => copies.find((e) => e.id === id);
+    const told = JSON.stringify(copies).replaceAll(SECRET + '12345678', '').replaceAll(SECRET + 'eingeklappt', '').replaceAll(SECRET + 'feld', '').replaceAll('mailto:' + SECRET, ''); // Datei, Ast, Kartenfeld und Links kommen mit
+    assert.ok(!told.includes(SECRET), told.slice(Math.max(0, told.indexOf(SECRET) - 80)).slice(0, 160));
+    assert.deepStrictEqual(copies.map((e) => e.id).sort(), ['ast', 'blatt', 'c', 'd', 'draussen', 'eigenes', 'l1', 'l3', 'm', 'n1', 'offen', 't']);
+    assert.ok(copyOf('t').cells[1][0] === '' && copyOf('t').colDefs[0].t === 'person' && copyOf('n1').linkTo === 'n2' && copyOf('ast').collapsed && copyOf('d').fileId, 'Bearbeitbares bleibt');
+    // „Niemand“ hat keine Kennung: Auch eine Moderation, in der irgendetwas eingetragen ist, öffnet nichts
+    const loose = { active: true, by: 'O', byId: '1', facilitators: ['0', '', 'null', 'undefined', '-1', '2'], editLock: false, reserveTools: true };
+    b.session.moderation = loose;
+    for (const data of [embeds.content(b, null), require('../lib/template-links').content(b)]) assert.ok(!/verborgen|GEHEIM-privat|GEHEIM-rahmen/.test(JSON.stringify(data)), 'mit eingetragener Moderation');
+    assert.strictEqual(embeds.content(b, 'zu'), null);
+    for (const uid of ['0', '', null, undefined, 'null', '-1']) assert.ok(!boards.isFacilitator(b, uid, 'viewer') && !boards.canSeeElement(b, b.elements.get('n2'), uid, 'viewer'), `Kennung ${uid}`);
     // Vorgaben der Administration
     const on = { boardEmbeds: true, boardEmbedSites: 'a.example.org', linkMax: 'edit', linkPasswordRequired: false };
     assert.deepStrictEqual([on, { ...on, boardEmbeds: false }, { ...on, boardEmbedSites: '' }, { ...on, linkMax: 'private' }, { ...on, linkPasswordRequired: true }].map(embeds.blocked), [null, 'off', 'sites', 'links', 'password']);
@@ -497,15 +511,15 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
   /* ---- Einbettung: gemeinsamer Aufbau, Verdrängung und Grenzen ---- */
   {
     const embeds = require('../lib/embeds'), settings = require('../lib/settings'), auth = require('../lib/auth');
-    const real = { get: settings.get, one: db.one, see: boards.canSeeElement, now: Date.now };
+    const real = { get: settings.get, one: db.one, see: boards.isPublic, now: Date.now };
     settings.get = async () => ({ collab: { boardEmbeds: true, boardEmbedSites: 'a.example.org', linkMax: 'edit', linkPasswordRequired: false } });
     const rows = new Map(), token = (n) => String(n).padStart(32, 'a');
     const embed = (n, b, frame = null) => rows.set(auth.sha256(token(n)), { id: n, board_id: b.id, frame_id: frame, used_at: new Date() });
     db.one = async (sql, p) => (/board_embeds/.test(sql) && rows.get(p[0])) || null;
     let builds = 0;
-    boards.canSeeElement = (b, el, ...rest) => {
+    boards.isPublic = (b, el) => {
       if (el.id === 'zaehler') builds++;
-      return real.see(b, el, ...rest);
+      return real.see(b, el);
     };
     let shift = 0;
     Date.now = () => real.now() + shift;
@@ -562,7 +576,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     Date.now = real.now;
     settings.get = real.get;
     db.one = real.one;
-    boards.canSeeElement = real.see;
+    boards.isPublic = real.see;
   }
 
   /* ---- Schriftart ---- */
@@ -1509,6 +1523,122 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const names = boards.join(b.id, 'c0', { ...person(b, 0, 'viewer') }).map((u) => u.name);
     assert.deepStrictEqual(names, [...names].sort());
     activity.record = record;
+  }
+
+  /* ---- Moderation: eintragen lässt sich nur, wer da ist oder Zugriff hat ---- */
+  {
+    const b = board([frame('zu', 0, { concealed: true }), { id: 'drin', type: 'sticky', x: 10, y: 10, w: 20, h: 20, text: 'verborgen', z: 1 }]);
+    const owner = person(b, 1, 'owner');
+    person(b, 2, 'viewer');
+    person(b, 3, 'contributor');
+    send(b, owner, { op: 'moderation', active: true });
+    const add = (id, o = {}) => (boards.applyOps(b, [{ op: 'moderation', addFacilitator: id }], { ...owner, ...o }), b.session.moderation.facilitators);
+    for (const id of ['0', '00', '007', '3', '99', '-1', 'x', {}]) assert.deepStrictEqual(add(id), ['1'], `eingetragen: ${id}`);
+    assert.deepStrictEqual(add('2'), ['1', '2'], 'anwesende Person');
+    assert.deepStrictEqual(add('7', { facilitators: new Set(['7']) }), ['1', '2', '7'], 'Mitglied, gerade nicht da');
+    // Inkognito: Ob es gelingt, verriete sonst, wer da ist
+    send(b, owner, { op: 'moderation', removeFacilitator: '2' });
+    b.session.incognito = { active: true };
+    assert.ok(boards.isIncognito(b) && !add('2').includes('2') && add('2', { facilitators: new Set(['2']) }).includes('2'), 'Inkognito');
+  }
+
+  /* ---- Felder für Menschen ohne Zugriff: Neue müssen bewusst eingeordnet werden ---- */
+  {
+    const { SHOWN, COPIED, WITHHELD, copied, shown } = require('../lib/public-content');
+    const read = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8');
+    const rules = read('lib/sanitize.js'), known = new Set([...Object.values(COPIED).flat(), ...WITHHELD]), found = new Set();
+    const body = rules.slice(rules.indexOf('function sanitizeElement'), rules.indexOf('// Alle Zuständigen einer Karte'));
+    for (const m of body.matchAll(/'(\w+)' in o\b|\bo\.(\w+)|delete o\.(\w+)/g)) found.add(m[1] || m[2] || m[3]);
+    for (const m of body.matchAll(/for \(const k of \[([^\]]+)\]\) (?:if \((?:typeof o\[k\]|k in o|o\.type[^)]*k in o)|\{\s+if \(k in o)/g)) for (const x of m[1].matchAll(/'(\w+)'/g)) found.add(x[1]);
+    for (const m of read('lib/api-elements.js').matchAll(/\bf\('(\w+)'/g)) found.add(m[1]);
+    for (const f of ['core', 'ui', 'images', 'files', 'convert', 'layers', 'layout', 'stickers', 'board-extras', 'board-tools', 'link-cards', 'template-kit']) {
+      for (const m of read(`public/js/${f}.js`).matchAll(/updateEl\([\w.]+, \{([^{}]*)\}/g)) for (const x of m[1].matchAll(/(?:^|,)\s*(\w+)(?=\s*[:,]|\s*$)/g)) found.add(x[1]);
+    }
+    for (const k of ['id', 'type']) found.delete(k);
+    assert.ok(found.size > 80, `Felder gefunden: ${found.size}`);
+    assert.deepStrictEqual([...found].filter((k) => !known.has(k)), [], 'Neues Feld: in lib/public-content.js bei SHOWN oder EDITED aufnehmen oder unter WITHHELD begründet zurückhalten');
+    assert.deepStrictEqual(Object.values(COPIED).flat().filter((k) => WITHHELD.includes(k)), []);
+    for (const type of Object.keys(SHOWN)) {
+      const el = { id: 'x', type, cells: [['a']], neuesFeld: 'NEU', ...Object.fromEntries(WITHHELD.map((k) => [k, 'GEHEIM'])) };
+      for (const out of [shown(el), copied(el)]) assert.ok(!/NEU|GEHEIM/.test(JSON.stringify(out)), `${type}: ${JSON.stringify(out)}`);
+    }
+    assert.ok(shown({ id: 'x', type: 'comment' }) === null && copied({ id: 'x', type: 'constructor' }) === null);
+    assert.deepStrictEqual(copied({ id: 'x', type: 'card', title: 'K', cf_abcd: '1', cf_: '2' }), { id: 'x', type: 'card', title: 'K', cf_abcd: '1' });
+    // Gesperrtes mit Autor ist kein Hintergrund und wird es durch die Kopie nicht
+    assert.deepStrictEqual([{ author: 'A' }, {}, { backdrop: false }, { anon: true }].map((o) => copied({ id: 'x', type: 'shape', locked: true, ...o }).backdrop), [false, true, false, false]);
+  }
+
+  /* ---- Einzeiliger Freitext ---- */
+  {
+    const { plainText } = require('../lib/plain-text');
+    const blank = ['\u3164', '\u115f\u1160', '\uffa0 \uffa0', '\u2800\u2800', '\u200b\u2060', '\u0301\u0301', '\u200d'];
+    for (const s of blank) assert.strictEqual(plainText(s, 300), '', JSON.stringify(s));
+    assert.strictEqual(plainText('Name\u3164\u115f\u1160\u2800Ende', 300), 'Name Ende');
+    assert.strictEqual(plainText('Rechnung\u202efdp.exe', 300), 'Rechnungfdp.exe');
+    assert.ok([...plainText('Z' + '\u0335'.repeat(400) + 'a', 300)].length <= 8, 'gestapelte Akzente');
+    // Schriften, die mehrere Zeichen je Buchstabe brauchen, Koreanisch und Emojis bleiben, wie sie sind
+    for (const s of ['한국어 보드 설명', 'ㅋㅋㅋ 재미있는 보드', 'Tiếng Việt: Nguyễn, ưỡn ẹo', 'ที่นี่ น้ำ ผู้', 'שָׁלוֹם בְּרֵאשִׁ֖ית', 'བསྒྲུབས་ཧཱུྃ', 'क्षत्रिय र्‍य', 'မြန်မာဘာသာ', 'العَرَبِيَّةُ', '👨‍👩‍👧 ❤️ 1️⃣ 🇰🇷']) assert.strictEqual(plainText(s, 300), s.normalize('NFC'), s);
+    assert.strictEqual(plainText('😀'.repeat(400), 300), '😀'.repeat(300));
+    assert.deepStrictEqual(boards.cleanTags(['a\u202eb', 'ab', '\u3164', ' Eins , Zwei ']), ['ab', 'Eins Zwei']);
+    assert.throws(() => boards.cleanTags(['x'.repeat(31)]), /30 Zeichen/);
+  }
+
+  /* ---- Sammelaktion: Ergebnis stimmt auch, wenn unterwegs etwas geschieht ---- */
+  {
+    const bulk = require('../lib/board-bulk'), teams = require('../lib/teams');
+    const real = { access: boards.access, one: db.one, member: teams.requireMember, assign: teams.assignBoard, announce: teams.announceBoards };
+    let accounts = 0, limit = Infinity;
+    const told = [];
+    boards.access = async (id) => ({ board: { id, team_id: id === 'neu' ? null : '7' }, role: 'owner' });
+    db.one = async (sql) => (/FROM users/.test(sql) && ++accounts <= limit ? { id: 1, status: 'active' } : null);
+    teams.requireMember = async () => ({});
+    teams.assignBoard = async (id) => {
+      if (id === 'klemmt') throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+      return id === 'neu';
+    };
+    teams.announceBoards = (...a) => told.push(a[2]);
+    const run = (ids, o = {}) => bulk.run({}, { id: 1 }, { ids, action: 'team', teamId: '7', teamRole: 'viewer', ...o });
+    assert.deepStrictEqual(await run(['alt', 'neu']), { done: ['alt', 'neu'], refused: [] });
+    assert.deepStrictEqual(told, [['neu']], 'gemeldet sind nur neu zugeordnete Boards');
+    await run(['alt']);
+    assert.strictEqual(told.length, 1, 'nichts Neues, keine Nachricht');
+    const stuck = await run(['klemmt', 'alt']);
+    assert.ok(stuck.done.join() === 'alt' && stuck.refused.length === 1 && !/Interner/.test(stuck.refused[0].error), 'Verklemmung: noch einmal versuchen');
+    // Das Konto wird nach dem ersten Board gesperrt: Die Antwort nennt, was geschehen ist, und alles Übrige
+    accounts = 0;
+    limit = 1;
+    const cut = await run(['alt', 'neu', 'dritt']);
+    assert.ok(cut.done.join() === 'alt' && cut.refused.map((r) => r.id).join() === 'neu,dritt', JSON.stringify(cut));
+    boards.access = real.access;
+    db.one = real.one;
+    Object.assign(teams, { requireMember: real.member, assignBoard: real.assign, announceBoards: real.announce });
+  }
+
+  /* ---- Kopien: je Person ein Vorgang ---- */
+  {
+    const queue = require('../lib/copy-queue');
+    let free;
+    const first = queue.run(5, () => new Promise((r) => (free = r)));
+    await assert.rejects(queue.run('5', async () => {}), (e) => e.status === 409, 'dieselbe Person belegt nie beide Plätze');
+    assert.strictEqual(await queue.run(6, async () => 'frei'), 'frei', 'der zweite Platz bleibt für andere');
+    free('fertig');
+    assert.strictEqual(await first, 'fertig');
+    assert.strictEqual(await queue.run(5, async () => 'wieder'), 'wieder');
+  }
+
+  /* ---- Speicher: Ein gerade geladenes Board verwaist nicht ---- */
+  {
+    const real = { one: db.one, query: db.query };
+    db.one = async (sql) => (/FROM boards/.test(sql) ? { id: 'frisch', name: 'F', owner_id: 1, session: {}, created_at: new Date(), updated_at: new Date(), archived: false } : /secret/i.test(sql) ? { value: 'x'.repeat(44) } : null);
+    const one = await boards.load('frisch');
+    boards.release('frisch');
+    assert.ok(!boards.cache.has('frisch'), 'nur für eine Aktion geladen: gleich wieder weg');
+    const [a, c] = await Promise.all([boards.load('frisch'), boards.load('frisch')]);
+    assert.ok(a === c && a !== one);
+    boards.release('frisch');
+    assert.strictEqual(await boards.load('frisch'), a, 'Jemand anderes hat es gerade geholt und ändert gleich diese Fassung');
+    boards.cache.delete('frisch');
+    Object.assign(db, real);
   }
 
   /* ---- Kennungen von Verbindungen und Eingaben gehören der Person ---- */

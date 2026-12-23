@@ -87,6 +87,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.ok(!('opacity' in el({ type: 'table', opacity: 0.5 })), 'Deckkraft nur an Elementen, die sie zeigen');
   assert.strictEqual(el({ type: 'frame', slideOff: true }).slideOff, true);
   for (const o of [{ type: 'frame', slideOff: 1 }, { type: 'frame', kind: 'topic', slideOff: true }, { slideOff: true }]) assert.ok(!('slideOff' in el(o)), 'ausgeblendete Folie nur an Frames');
+  assert.strictEqual(el({ type: 'frame', stage: 'review' }).stage, 'review');
+  for (const o of [{ type: 'frame', stage: 'geheim' }, { type: 'frame', stage: ['review'] }, { type: 'frame', kind: 'topic', stage: 'done' }, { type: 'sticky', stage: 'done' }]) assert.ok(!('stage' in el(o)), 'Status nur an Frames und nur aus der Liste');
 
   assert.strictEqual(el({ linkTo: 'frame_1' }).linkTo, 'frame_1');
   for (const o of [{ linkTo: 'e1' }, { linkTo: 'a b' }, { linkTo: '__proto__' }, { linkTo: ['x'] }, { linkTo: 5 }, { type: 'table', linkTo: 'x' }]) assert.ok(!('linkTo' in el(o)), `Verweis verworfen: ${JSON.stringify(o)}`);

@@ -506,9 +506,100 @@ function rules(m) {
   return out;
 }
 
+// Ende des Inkognito-Modus am echten Sync-Modul, ohne Browser: Die Bestätigung einer Texteingabe kommt über den Live-Stream und damit oft
+// erst nach der Antwort auf das Paket. Auch dann muss die Nachfrist enden, sonst bleiben Rückfrage und zurückgestellte Kommentare liegen.
+async function incognitoEnd() {
+  const assert = require('assert');
+  const el = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, addEventListener() {}, setAttribute() {}, append() {}, appendChild: (x) => x, querySelector: () => null, querySelectorAll: () => [], getContext: () => ({ measureText: () => ({ width: 1 }) }) });
+  const events = { addEventListener() {}, removeEventListener() {} };
+  const put = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  put('window', Object.assign(globalThis, events));
+  put('document', { ...events, ...el(), hidden: false, documentElement: el(), body: el(), head: el(), createElement: el, getElementById: () => null });
+  put('navigator', { language: 'de', languages: ['de'] });
+  put('location', { search: '', hash: '', origin: 'http://test', pathname: '/' });
+  put('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
+  globalThis.TextOps = require('../public/js/text-ops.js');
+  globalThis.TextRuns = require('../public/js/text-runs.js');
+  const posts = [];
+  put('fetch', (url, o) => (String(url).endsWith('/ops') ? new Promise((done) => posts.push({ body: JSON.parse(o.body), answer: (status, body) => done({ ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone() { return this; } }) }))
+    : Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), clone() { return this; } })));
+  const { Sync } = await import(path.join(__dirname, '../public/js/sync.js'));
+  const tick = () => new Promise((r) => setTimeout(r, 60));
+  const save = { epoch: 'a', seq: 1, savedSeq: 1 };
+
+  // Eingabe getippt und unterwegs, der Modus endet; heldComments: Der Server hat einen Kommentar zurückgestellt
+  const start = async ({ ask = false, comment = false } = {}) => {
+    posts.length = 0;
+    const s = new Sync('b', { id: '1' });
+    let asked = 0;
+    s.on('incognitoOver', () => asked++);
+    s.connected = true;
+    s.setIncognito(true);
+    const t = s.texts.open({ id: 'n', field: 'text' }, '', []);
+    t.asked = 0;
+    s.extra = [];
+    t.type('Hallo');
+    if (comment) s.op({ op: 'comment', action: 'add', id: 'k', text: 'x' });
+    s.texts.close(t);
+    await tick();
+    s.setIncognito(false);
+    if (ask) s.asking.add('fremd');
+    assert.ok(posts.length === 1 && s.incognitoTail, 'Paket unterwegs, Nachfrist läuft');
+    posts[0].answer(200, { ok: true, seq: 1, save, ...(comment ? { heldComments: ['k'] } : {}) });
+    await tick();
+    assert.ok(s.incognitoTail && !s.asks, 'ohne Bestätigung im Stream läuft die Nachfrist weiter');
+    return { s, t, asked: () => asked };
+  };
+  const confirm = (s, t) => {
+    s.handlers.ops = (m) => m.ops.forEach((o) => s.texts.incoming(o, m.seq));
+    s.dispatch({ type: 'ops', seq: 2, ops: [{ op: 'upsert', el: { id: 'n', type: 'sticky', text: 'Hallo' }, edits: [{ f: 'text', ops: [{ p: 0, i: 'Hallo' }], opId: t.flying.opId }] }] });
+  };
+
+  const ways = {
+    'Bestätigung im Stream': confirm,
+    'Antwort auf eine Nachfrage': (s, t) => s.dispatch({ type: 'tsync', key: 'n|f|text', seq: 2, text: 'Hallo', acked: t.flying.opId }),
+    'Element gelöscht': (s) => s.dispatch({ type: 'tsync', key: 'n|f|text', seq: 2, gone: true }),
+    'Rolle geändert': (s) => {
+      s.viewOnly = true;
+      s.op({ op: 'tsync', id: 'n', field: 'text' });
+    },
+    Neuverbinden: (s) => {
+      s.handlers.hello = () => s.texts.drop('n');
+      s.dispatch({ type: 'hello', seq: 2, save: { ...save, seq: 2, savedSeq: 2 } });
+    },
+  };
+  for (const [name, way] of Object.entries(ways)) {
+    const x = await start({ ask: true });
+    way(x.s, x.t);
+    assert.ok(!x.s.incognitoTail && x.s.asks && x.asked() === 1, `${name}: Die Rückfrage kommt genau einmal, ohne weiteres Zutun`);
+    x.s.dispatch({ type: 'saved', ...save });
+    assert.strictEqual(x.asked(), 1, `${name}: nicht noch einmal`);
+  }
+
+  const x = await start({ comment: true });
+  confirm(x.s, x.t);
+  x.s.dispatch({ type: 'saved', ...save });
+  await tick();
+  assert.deepStrictEqual(posts.slice(1).map((p) => [p.body.incognito, p.body.ops.map((o) => o.id)]), [[undefined, ['k']]], 'Zurückgestellter Kommentar geht genau einmal und mit Namen hinaus');
+  posts[1].answer(200, { ok: true, seq: 3, save });
+  await tick();
+  assert.ok(posts.length === 2 && !x.s.later.length && !x.s.extra.length, 'danach ist nichts mehr offen');
+
+  // Ein wartendes Paket ist leer geworden, weil Neueres schon angenommen ist: Auch damit endet die Nachfrist
+  const y = new Sync('b', { id: '1' }), empty = [];
+  let over = 0;
+  y.on('incognitoOver', () => over++);
+  Object.assign(y, { incognitoTail: true, sending: [empty] });
+  y.asking.add('fremd');
+  await y.post(empty);
+  assert.ok(over === 1 && !y.incognitoTail, 'leeres Paket beendet die Nachfrist');
+  console.log('Ende des Inkognito-Modus: bestanden');
+}
+
 (async () => {
   const m = await import(path.join(__dirname, '../public/js/merge.js'));
   let failed = false;
+  await incognitoEnd();
   const SETS = [
     ['Felder', {}],
     ['Anlegen und Löschen', { structure: true }],

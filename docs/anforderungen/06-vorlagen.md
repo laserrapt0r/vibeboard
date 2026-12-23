@@ -21,6 +21,7 @@
 - **Akzeptanzkriterien:**
   - Vorschaubild, Name und Beschreibung je Vorlage; Filter nach Kategorie; Suche in Name und Beschreibung.
   - Geändert in 3.1.0: Bei vielen Vorlagen (Kategorie „Alle“) scrollt die Galerie; alle Karten werden in voller Höhe dargestellt – auf Desktop und Smartphone.
+  - Geändert in 4.40.0: Filter nach Sprache, hervorgehobene Vorlagen und große Vorschau, siehe [REQ-TPL-012](#req-tpl-012-angaben-zu-eigenen-vorlagen).
 
 ### REQ-TPL-003 Vorlage einfügen bzw. Board aus Vorlage
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -57,6 +58,7 @@
   - Die Galerie (Startseite und Board) zeigt sie unter „Eigene Vorlagen“ mit Vorschau. Team-Vorlagen sehen alle Mitglieder.
   - Löschen dürfen, wer sie angelegt hat, und bei Team-Vorlagen die Team-Verwaltung.
   - Geändert in 4.22.0: Aus einem Board mit eingeschränktem Kopieren speichern nur Berechtigte eine Vorlage ([REQ-BOARD-019](08-boards-teilen.md)).
+  - Geändert in 4.40.0: Sprache und Schlagwörter lassen sich angeben, alle Angaben später ändern ([REQ-TPL-012](#req-tpl-012-angaben-zu-eigenen-vorlagen)).
 
 ### REQ-TPL-008 Zentrale Vorlagen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -84,3 +86,29 @@
   - Züge innerhalb einer Spalte und Karten außerhalb einer Spalte ändern den Status nicht. Karten aus Jira oder Azure DevOps bleiben ausgenommen: Ihr Status kommt aus dem Ticket. Geändert in 4.11.4: Eine Statusänderung in der Kanban-Ansicht verschiebt die Karte in die passende Spalte auf dem Board; Spalten des Boards bleiben dort auch leer sichtbar.
   - Geändert in 4.15.0: Eine volle Spalte wird länger, ihr Frame wächst mit; Karten liegen nicht mehr aufeinander. Darf die Spalte nicht wachsen (Sperre der Moderation), läuft sie nach unten über. Neue Karten erhalten den Status der Spalte, in der sie entstehen.
   - Gantt-Diagramm und Zeitleiste bestehen aus Karten mit Terminen. Die Lage auf dem Board ändert die Termine nicht.
+
+### REQ-TPL-012 Angaben zu eigenen Vorlagen
+- **Seit:** 4.40.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - Eigene, Team- und zentrale Vorlagen tragen eine Sprache und bis zu 8 Schlagwörter. Die Suche der Galerie findet sie. Mitgelieferte Vorlagen entstehen in der Sprache der Oberfläche und gelten beim Filtern als solche.
+  - Der Sprachfilter erscheint, sobald es Vorlagen in mehr als einer Sprache gibt.
+  - Die Lupe an einer Vorlage zeigt eine große Vorschau mit Beschreibung, bevor etwas entsteht.
+  - Die Administration hebt bis zu 12 zentrale Vorlagen hervor. Sie stehen in der Galerie vorn und in einer eigenen Kategorie.
+  - Name, Beschreibung, Sprache und Schlagwörter ändert, wer die Vorlage löschen darf. Der Inhalt bleibt dabei unverändert.
+
+### REQ-TPL-013 Vorlagenlink
+- **Seit:** 4.40.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Ein Link gibt ein Board als Vorlage weiter, ohne Zugriff auf das Board selbst.
+- **Akzeptanzkriterien:**
+  - Besitzer und Mitbesitzer erstellen ihn im Teilen-Dialog, sofern die Administration es erlaubt (Standard: aus): 1 bis 365 Tage gültig (Vorgabe 30), für 1 bis 1000 Kopien (Vorgabe 100), höchstens 10 gültige je Board. Er erscheint nur einmal und ist jederzeit widerrufbar.
+  - Gespeichert ist nur der Hash. Die Kennung steht hinter `#` und erscheint in keinem Protokoll.
+  - Ohne Anmeldung verrät die Seite nichts über das Board. Angemeldet zeigt sie Name, Symbol, Beschreibung und die Person, die den Link erstellt hat. Erst die Bestätigung legt eine Kopie an, die der aufrufenden Person gehört. Gäste können das nicht.
+  - Die Kopie enthält nur die Felder einer festen Liste je Elementart, die sie mit der Einbettung teilt. Sie entspricht dem Stand beim Aufruf. Private Elemente aller Personen, verborgene Bereiche, Kommentare, Namen, Zuständige und Personenspalten, Reaktionen und Status fehlen, Dateianhänge kommen mit. Das Speicherkontingent der aufrufenden Person gilt.
+  - Ist die erstellende Person nicht mehr Besitzer oder Mitbesitzer oder wird ihr Konto gesperrt, ist der Link endgültig widerrufen. Bekommt sie das Recht zurück, lebt er nicht wieder auf. Der Server prüft das beim Aufruf und noch einmal beim Speichern der Kopie.
+  - Die Höchstzahl gilt auch bei gleichzeitigen Aufrufen. Eine gescheiterte Kopie zählt nicht.
+  - Hat die Administration Link-Freigaben abgeschaltet oder verlangt sie ein Kennwort dafür, ruhen Vorlagenlinks. Schaltet sie Vorlagenlinks ab, sind nach einer Rückfrage alle widerrufen.
+  - Im Inkognito-Modus des Boards entstehen weder Links noch Kopien. Widerrufen geht weiterhin; die Liste der Links nennt so lange niemanden.
+  - Im Papierkorb ruhen die Links eines Boards. Wird es wiederhergestellt, gelten sie mit ihrer alten Frist weiter. Wer das nicht möchte, widerruft sie vorher. Beim endgültigen Löschen entfallen sie.
+  - Höchstens 50.000 Elemente und 300 MB, wie beim Duplizieren von Ordnern ([REQ-BOARD-029](08-boards-teilen.md)). Ein größeres Board wird abgelehnt, ohne eine Kopie zu zählen.
+  - Höchstens 20 Kopien je Stunde und Person. Ungültige, abgelaufene, aufgebrauchte und widerrufene Links erhalten dieselbe Antwort.
+  - Erstellen, Widerrufen und Kopieren stehen im Sicherheitsprotokoll. Wer eine Kopie anlegt, erfährt die Person, die den Link erstellt hat, nicht; sie sieht nur die Anzahl.

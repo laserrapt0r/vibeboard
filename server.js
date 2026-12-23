@@ -132,6 +132,8 @@ async function handlePage(req, res, url) {
   if (/^\/g\/[^/]+$/.test(p)) return serveFile(res, page('guest.html'), noStore);
   // Einladungslink eines Teams: Die Kennung steht hinter # und erreicht den Server erst mit der Anfrage der angemeldeten Person
   if (p === '/join') return serveFile(res, page('join.html'), noStore);
+  // Vorlagenlink: ebenso
+  if (p === '/use') return serveFile(res, page('use.html'), noStore);
   // Gäste sehen nur ihr Board
   if (user && user.role === 'guest' && !/^\/board\/[^/]+$/.test(p) && !p.includes('.')) {
     const link = await db.one('SELECT board_id FROM guest_links WHERE id = $1', [user.guest_link_id]);
@@ -216,7 +218,9 @@ async function handle(req, res, reqId) {
       return await m.handler(req, res, { params: m.params, url });
     }
     return await handlePage(req, res, url);
-  } catch (e) {
+  } catch (err) {
+    // Zwei Änderungen haben sich gegenseitig blockiert, die Datenbank hat eine zurückgerollt: Ein neuer Versuch gelingt
+    const e = db.isConflict(err) ? new HttpError(409, 'Jemand hat gerade dasselbe geändert. Bitte versuche es noch einmal.', 'conflict') : err;
     // Erwartete Fehler (4xx) nur auf Stufe debug; unerwartete mit Stacktrace als error
     if (e.status && e.status < 500) httpLog.debug('Anfrage abgelehnt', { method: req.method, path: pathname, status: e.status, reason: e.message });
     else httpLog.error('Unerwarteter Fehler bei der Anfrage', { method: req.method, path: pathname, err: e });

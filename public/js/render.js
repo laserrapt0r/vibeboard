@@ -1,5 +1,6 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
 import { T, LOCALE, DEC } from './i18n.js';
+import { STATUS, statusOf } from './board-status.js';
 import { esc, FONT, fontOf, fontStack, wrap, fitText, measure, contrastText, inkOn, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
 import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
@@ -887,6 +888,7 @@ export function safeEl(el) {
   if ('collapsed' in o && o.collapsed !== true) delete o.collapsed;
   if ('mindDir' in o && o.mindDir !== 'right' && o.mindDir !== 'down') delete o.mindDir;
   if ('mindAuto' in o && o.mindAuto !== true) delete o.mindAuto;
+  if ('stage' in o && (!statusOf(o.stage) || o.type !== 'frame' || o.kind === 'topic')) delete o.stage;
   if ('slideOff' in o && (o.slideOff !== true || o.type !== 'frame' || o.kind === 'topic')) delete o.slideOff;
   if (o.type === 'pen') o.points = Array.isArray(o.points) ? o.points.map((p) => (p && p.length > 2 ? [fin(p[0]), fin(p[1]), fin(p[2])] : [fin(p && p[0]), fin(p && p[1])])) : [];
   if ('lanes' in o) o.lanes = o.type === 'frame' && Array.isArray(o.lanes) ? o.lanes.slice(0, 12).map((l) => ({ title: String((l && l.title) ?? '') })) : undefined;
@@ -1723,6 +1725,13 @@ function concealMarkup(el, env) {
     `<text x="${x + w / 2}" y="${y + h / 2 + fs * 1.4}" font-family="${esc(FONT)}" font-size="${fs * 0.6}" text-anchor="middle" fill="#495057">${esc(T('Verborgen – die Moderation deckt diesen Bereich auf'))}</text>`;
 }
 
+// Status eines Frames: Etikett neben dem Titel, auch in Exporten
+function stageMark(stage, x, y, ts) {
+  const [label, color] = STATUS[stage], fs = ts * 0.7, w = measure(label, fs, true) + fs * 1.2;
+  return [w, `<g class="frame-stage" data-stage="${stage}"><rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(ts * 1.2)}" rx="${r1(ts * 0.6)}" fill="${color}"/>` +
+    `<text x="${r1(x + fs * 0.6)}" y="${r1(y + ts * 0.85)}" font-family="${esc(FONT)}" font-size="${r1(fs)}" font-weight="bold" fill="#ffffff">${esc(label)}</text></g>`];
+}
+
 // Ausgeblendete Folie: durchgestrichenes Auge neben dem Titel, nur für Bearbeitende und nie in Exporten
 function slideOffMark(x, y, s) {
   return `<g class="slide-off"><title>${esc(T('Folie ausgeblendet: Die Präsentation überspringt sie'))}</title><rect x="${x}" y="${y}" width="${s}" height="${s}" fill="transparent"/>` +
@@ -1811,9 +1820,10 @@ function renderBody(el, env) {
       const ts = Math.max(14, Math.min(48, Math.min(w, h) / 45));
       const title = el.title || T('Frame');
       const tw = measure(title, ts, true) + 8;
+      const [sw, stage] = statusOf(el.stage) ? stageMark(el.stage, x + tw + ts * 0.3, y - ts * 1.45, ts) : [0, ''];
       return `<rect class="frame-body" x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#ffffff'}" stroke="${el.stroke || '#d6d6d6'}" stroke-width="1"/>` +
         `<rect class="frame-title" x="${x}" y="${y - ts * 1.6}" width="${tw}" height="${ts * 1.5}" fill="transparent"/>` +
-        `<text class="frame-title-text" x="${x + 2}" y="${y - ts * 0.5}" font-family="${esc(FONT)}" font-size="${ts}" font-weight="bold" fill="${env.frameTitle ? env.frameTitle(el, x + 2, y - ts * 0.5) : '#6b6b6b'}">${esc(title)}</text>` + (el.slideOff && env.slideMarks ? slideOffMark(x + tw + ts * 0.3, y - ts * 1.45, ts * 1.2) : '') + (Array.isArray(el.lanes) && el.lanes.length ? lanesSvg(el) : '') + concealMarkup(el, env);
+        `<text class="frame-title-text" x="${x + 2}" y="${y - ts * 0.5}" font-family="${esc(FONT)}" font-size="${ts}" font-weight="bold" fill="${env.frameTitle ? env.frameTitle(el, x + 2, y - ts * 0.5) : '#6b6b6b'}">${esc(title)}</text>` + stage + (el.slideOff && env.slideMarks ? slideOffMark(x + tw + ts * 0.3 + (sw && sw + ts * 0.3), y - ts * 1.45, ts * 1.2) : '') + (Array.isArray(el.lanes) && el.lanes.length ? lanesSvg(el) : '') + concealMarkup(el, env);
     }
     case 'connector': {
       const g = connectorGeom(el, get);

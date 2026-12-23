@@ -14,6 +14,7 @@
   - Geändert in 4.22.0: Neue Ansichten „Favoriten“ ([REQ-BOARD-014](#req-board-014-favoriten)) und „Archiv“ ([REQ-BOARD-016](#req-board-016-board-archivieren)); archivierte Boards erscheinen nur dort. Die Karten zeigen die Schlagwörter des Boards, Suche und Filterleiste berücksichtigen sie ([REQ-BOARD-015](#req-board-015-schlagwörter-am-board)).
   - Geändert in 4.22.0: „Duplizieren“ fehlt, wenn der Besitzer das Kopieren eingeschränkt hat ([REQ-BOARD-019](#req-board-019-kopieren-und-exportieren-einschränken)). Boards hinter einem noch nicht eingegebenen Kennwort erscheinen nicht.
   - Geändert in 4.27.0: Das Suchfeld findet auch Inhalte der Boards ([REQ-BOARD-020](#req-board-020-suche-in-board-inhalten)).
+  - Geändert in 4.40.0: Mehrere Boards lassen sich gemeinsam ordnen ([REQ-BOARD-024](#req-board-024-mehrere-boards-gemeinsam-ordnen)). Dazu kommen eine Listenansicht und die Sortierung nach dem letzten Besuch ([REQ-BOARD-025](#req-board-025-liste-und-sortierung)) sowie Beschreibung, Symbol und Status ([REQ-BOARD-026](#req-board-026-beschreibung-symbol-und-status)).
 
 ### REQ-BOARD-002 Besitz und Rollen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -90,6 +91,7 @@
   - Geändert in 4.0.0: Mitglieder werden nicht mehr direkt hinzugefügt, sondern eingeladen und müssen annehmen ([REQ-BOARD-008](#req-board-008-einladungen-in-teams)).
   - Geändert in 4.12.0: Dürfen nur Administratoren Teams anlegen, zeigt die Übersicht allen anderen kein „+“ mehr.
   - Geändert in 4.36.0: Mitglied wird man auch über einen Einladungslink ([REQ-BOARD-023](#req-board-023-einladungslink-für-teams)) oder die Domain der eigenen Adresse ([REQ-ADMIN-021](10-administration.md)). Das Ausscheiden aus einem Team wird vermerkt, solange Team und Konto bestehen.
+  - Geändert in 4.40.0: Ordner lassen sich samt Boards duplizieren ([REQ-BOARD-029](#req-board-029-ordner-samt-boards-duplizieren)).
 
 ### REQ-BOARD-008 Einladungen in Teams
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -296,3 +298,58 @@
   - Verwaltet die erstellende Person das Team nicht mehr (herabgestuft, entfernt, gesperrt, Admin-Rolle verloren, auch über SCIM oder eine Gruppe des Anmeldedienstes), ist der Link endgültig widerrufen. Bekommt sie das Recht zurück, lebt er nicht wieder auf. Abschalten durch die Administration widerruft nach einer Rückfrage alle Links; Einschalten belebt sie nicht wieder.
   - Ungültige, abgelaufene, verbrauchte und widerrufene Links erhalten dieselbe Antwort.
   - Anlegen, Widerrufen und Beitreten stehen im Sicherheitsprotokoll.
+
+### REQ-BOARD-024 Mehrere Boards gemeinsam ordnen
+- **Seit:** 4.40.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer viele Boards hat, ordnet sie in einem Schritt statt einzeln.
+- **Akzeptanzkriterien:**
+  - „Auswählen“ in der Übersicht zeigt an jedem Board ein Kästchen und darüber eine Leiste: Favorit, Schlagwörter hinzufügen und entfernen, in einen Ordner legen, einem Team zuordnen, herunterladen, archivieren, in den Papierkorb legen. In der Ansicht „Archiv“ bleiben Herunterladen, Zurückholen und Papierkorb. Höchstens 100 Boards auf einmal.
+  - Der Server prüft je Board dieselben Rechte wie bei der einzelnen Aktion, unmittelbar vor jeder Änderung noch einmal. Endet das Konto währenddessen, geschieht ab da nichts mehr; endet ein Recht, betrifft das die Boards, für die es galt.
+  - Zuerst prüft der Server alle Boards. Fehlt dabei bei einem das Recht, ändert sich nichts. Der Dialog nennt die Boards mit Grund und bietet an, mit den übrigen fortzufahren.
+  - Fällt ein Board erst nach dieser Prüfung aus, weil sich gerade etwas geändert hat, bleibt das schon Erledigte bestehen. Der Dialog sagt, wie viele Boards erledigt sind, und nennt die übrigen mit Grund.
+  - Unbekannte, gelöschte und nicht zugängliche Boards erhalten dieselbe Meldung.
+  - Der Download ist ein ZIP mit einer JSON-Datei je Board, gepackt im Browser. Jede enthält nur, was die Person auf dem Board sieht, und setzt das Kopierrecht voraus ([REQ-BOARD-019](#req-board-019-kopieren-und-exportieren-einschränken)). Gäste können ihn nicht abrufen, im Inkognito-Modus ist er gesperrt.
+  - Beim Zuordnen zu einem Team ist nichts vorausgewählt. Die Rolle steht auf „unverändert“ und muss gewählt werden, sobald ein Board neu zum Team kommt. Vor dem Bestätigen nennt der Dialog, wer Zugriff bekommt, wer ihn verliert und wer ihn behält.
+  - Eine einzige Nachricht geht an den Kanal des Teams, nicht eine je Board. Sie zählt nur Boards, die vorher nicht zum Team gehörten.
+
+### REQ-BOARD-025 Liste und Sortierung
+- **Seit:** 4.40.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - Die Übersicht zeigt Boards als Karten oder als Liste. Sortiert wird nach letzter Änderung, Anlegen, Name oder eigenem letzten Besuch. Vorgabe bleiben Karten nach letzter Änderung.
+  - Beides ist am Konto gespeichert und gilt auf allen Geräten. Den Zeitpunkt des Besuchs sieht nur die Person selbst.
+
+### REQ-BOARD-026 Beschreibung, Symbol und Status
+- **Seit:** 4.40.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - Bearbeitende geben einem Board über Kartenmenü und Boardmenü eine Beschreibung (höchstens 300 Zeichen, einzeilig), ein Emoji als Symbol und einen Status: Entwurf, in Prüfung, freigegeben, fertig, veraltet. Alle mit Zugriff sehen die Angaben, geöffnete Boards sofort.
+  - Der Status ist ein Etikett und ändert keine Rechte. Er steht als Text da, nicht nur als Farbe.
+  - Die Übersicht lässt sich nach Status filtern, auch nach „kein Status“. Der Filter erscheint, sobald ein Board der Ansicht einen Status hat. Die Suche findet auch Beschreibungen.
+  - Der Server verwirft Steuerzeichen, halbe und unsichtbare Zeichen, Zeichen zum Ändern der Schreibrichtung und mehr als sechs gestapelte Akzente, ebenso in Vorlagentexten und Schlagwörtern. Er nimmt als Symbol genau ein Emoji an. Es gelten Archiv und Bearbeitungssperre der Moderation.
+  - Wer die Angaben geändert hat, wird nirgends vermerkt und erfährt niemand.
+  - Kopien, Versionen als neues Board, die nächste Retro und der JSON-Export (Übersicht und Board) übernehmen Beschreibung und Symbol, nicht den Status. Ein Import auf ein leeres Board ohne eigene Angaben übernimmt sie ebenfalls. Einbettungen zeigen nichts davon. Die öffentliche API gibt alle drei Felder aus (nur lesen).
+
+### REQ-BOARD-027 QR-Code für Links
+- **Seit:** 4.40.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - Neben dem Board-Link, einem neuen Gastlink und einem neuen Vorlagenlink zeigt „QR-Code“ im Teilen-Dialog den Link als Code, auch zum Herunterladen als SVG. Er enthält genau den Link, der daneben steht.
+  - Er entsteht im Browser. Kein fremder Dienst erfährt den Link.
+  - `npm run test:qr` prüft den Erzeuger gegen bekannte Werte.
+
+### REQ-BOARD-028 Mehrere Mitglieder gemeinsam ändern
+- **Seit:** 4.40.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - Wer Teilnehmende verwaltet, wählt im Teilen-Dialog mehrere Mitglieder aus (höchstens 200) und ändert ihre Rolle oder entfernt sie nach einer Rückfrage. Es ändern sich alle oder niemand.
+  - Den Besitzer betrifft das nie, die eigene Rolle auch nicht. Mitbesitzer ändert nur der Besitzer; zu Mitbesitzern ernennen geht nur einzeln ([REQ-BOARD-021](#req-board-021-mitbesitzer)).
+  - Der Server prüft das Recht in derselben Transaktion mit Sperre. Hat sich die Mitgliederliste inzwischen geändert, geschieht nichts, und die Meldung sagt das.
+  - Offene Verbindungen aller Betroffenen enden sofort nach der Änderung und werden mit den neuen Rechten neu aufgebaut. Scheitert danach das Aufräumen, bleibt es dabei.
+  - Ändern zwei Personen einander gleichzeitig, gilt eine der Änderungen, die andere erhält eine verständliche Ablehnung.
+
+### REQ-BOARD-029 Ordner samt Boards duplizieren
+- **Seit:** 4.40.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - „Ordner mit Boards duplizieren“ legt einen neuen persönlichen Ordner mit Kopien an. Die Kopien gehören der kopierenden Person, auch wenn der Ordner einem Team gehört. Private Elemente anderer und verborgene Bereiche kommen wie beim einzelnen Duplizieren nicht mit.
+  - Je Board zählt das Kopierrecht. Lässt sich eines nicht kopieren, geschieht nichts, bis die Person bestätigt, ohne diese Boards fortzufahren. Boards, die sie nicht sehen darf, werden nicht erwähnt.
+  - Höchstens 30 Boards, 50.000 Elemente und 300 MB auf einmal, höchstens 20 Ordner je Stunde. Das Speicherkontingent gilt.
+  - Dauert es länger, fragt der Browser nach dem Ergebnis, statt auf eine einzige Antwort zu warten. Reißt die Verbindung ab, läuft die Kopie zu Ende; ein neuer Versuch erhält ihr Ergebnis und legt keinen zweiten Ordner an. Das Ergebnis ist zehn Minuten abrufbar, nur für die Person selbst.
+  - Scheitert eine Kopie, werden die schon angelegten wieder entfernt. Gelingt das nicht, sagt es die Meldung.
+  - Auf dem ganzen Server laufen höchstens zwei solcher Vorgänge zugleich, je Person einer.
