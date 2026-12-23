@@ -18,6 +18,9 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - Sehr helle oder sehr dunkle Akzentfarben erhalten an Knöpfen einen Rand, wenn sie sich sonst kaum vom Hintergrund abheben.
 - Datenbank: Migration 30 legt die Tabellen `team_domains`, `team_left` und `team_links` und die Spalte `sessions.active_at` an.
 
+### Behoben
+- Die Übersicht sprang beim Öffnen manchmal vom zuletzt gewählten Team oder Ordner auf „Alle Boards“.
+
 ### Sicherheit
 - Die Leerlaufzeit setzt der Server durch. Automatische Abrufe verlängern sie nicht, nur gemeldete Eingaben der Person.
 - Team-Links sind nur als Hash gespeichert, und die Kennung steht in der Adresse hinter `#`, gelangt also nicht in Zugriffsprotokolle. Verliert die erstellende Person das Recht, das Team zu verwalten, werden ihre Links ungültig.

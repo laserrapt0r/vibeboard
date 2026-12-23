@@ -14,6 +14,7 @@ import { legalFooter } from './footer.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
 let data = { owned: [], shared: [], teams: [], folderList: [] };
+let loaded = false; // vorher ist nicht bekannt, welche Teams und Ordner es gibt
 // Ansicht: start | tasks | all | favorites | mine | shared | archive | trash | folder (id) | team (id, optional mit Ordner im Team)
 let view = location.hash === '#aufgaben' ? { kind: 'tasks' } : location.hash === '#einladungen' ? { kind: 'start' } : loadPref('dashView', { kind: 'start' });
 const BOARD_VIEWS = new Set(['all', 'favorites', 'mine', 'shared', 'archive', 'folder', 'team']);
@@ -29,6 +30,7 @@ async function load(quiet) {
   } catch (e) {
     toast(T('Boards konnten nicht geladen werden: ') + e.message);
   }
+  loaded = true;
   render();
 }
 
@@ -491,6 +493,7 @@ function renderNav() {
 function renderBoards() {
   // Ansicht existiert nicht mehr (Ordner gelöscht, Team verlassen)
   if ((view.kind === 'folder' && !folderById(view.id)) || (view.kind === 'team' && !teamById(view.id))) {
+    if (!loaded) return; // Aufgaben oder Papierkorb waren schneller da als die Boards
     view = { kind: 'all' };
     return render();
   }
