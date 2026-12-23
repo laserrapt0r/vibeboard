@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.43.0] – 2026-12-23
+
+### Hinzugefügt
+- **Karten gruppieren:** Die Zeitleiste zeigt Gruppen, Kanban bildet Spalten nach Status, Zuständigen, Priorität oder Kartenfeldern und auf Wunsch Zeilen nach einem zweiten Merkmal.
+- **Karten filtern** in allen Kartenansichten: Suchtext, nur offene, Werte jedes Merkmals.
+- **Matrix:** Karten in Zeilen und Spalten nach zwei Merkmalen, zum Beispiel Team und Sprint. Ziehen ändert beide Werte, leere Zeilen und Spalten lassen sich ausblenden.
+- **Organigramm** aus eingerücktem Text oder einer CSV-Datei. Es ordnet sich von selbst und lässt sich wie eine Mindmap umbauen und einklappen.
+
+### Geändert
+- Die Kartenansichten zeichnen auf großen Boards zunächst einen Teil der Karten, „Weitere anzeigen“ holt den Rest. Gezählt werden immer alle.
+- Während jemand eine Karte zieht, wartet die Ansicht mit Änderungen anderer. Bisher konnte die gezogene Karte dabei verschwinden.
+
+### Behoben
+- Die Linie für heute stand in der Zeitleiste je nach Uhrzeit und Zeitzone einen Tag daneben.
+
 ## [4.42.0] – 2026-12-23
 
 ### Hinzugefügt

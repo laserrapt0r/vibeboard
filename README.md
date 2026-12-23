@@ -290,7 +290,8 @@ Pasting multi-line text into the board automatically creates one note per line.
 ### Reviews and work items
 - **Review documents on the board:** Put all pages of a PDF on the board as a frame, then comment and draw on them. Office files work with the optional converter.
 - **Reviews:** Submit frames and files to reviewers. Approving needs only the comment role, changes invalidate an approval, and the status shows on the element. Open reviews appear under “To review” in “My tasks”, and every round stays available with its reasons. “Accept with changes”, an optional content lock until the decision, a reminder after the deadline and the approved frame as PDF.
-- **Kanban and timeline:** Other views of the same cards, usable without a mouse. Each column has a “+” for quick entry and shows its story point total; “Blocked by” links cards, with arrows on the timeline.
+- **Kanban, timeline and matrix:** Other views of the same cards, usable without a mouse. Each column has a “+” for quick entry and shows its story point total; “Blocked by” links cards, with arrows on the timeline. All views group and filter by status, person, priority and custom fields; Kanban also has rows, and the matrix arranges cards by two properties such as team and sprint.
+- **Org chart:** From indented text or a CSV file with name, role and manager; it arranges itself and can be rearranged and collapsed like a mind map.
 - **Custom card fields:** Each board can define its own fields (text, number, date, choice), show them on the card and group Kanban by a choice field. Search, CSV and the API include them.
 - **Quick entry for cards:** The card tool lets you type the title directly on the card, details are under “Edit card”.
 - **On phones:** “Select several” for multiple selection by touch; banners collapse for participants and messages appear at the top.

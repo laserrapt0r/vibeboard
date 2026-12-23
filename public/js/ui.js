@@ -2429,6 +2429,7 @@ export const importItems = () => (app.viewOnly ? [] : [
   { label: T('Karten aus CSV / Jira-Export …'), icon: 'card', onClick: () => app.emit('openCsvImport') },
   app.guest ? null : { label: T('Jira / Azure DevOps verbinden …'), icon: 'link', onClick: () => app.emit('openTracker') },
   { label: T('Diagramm aus Text (Mermaid) …'), icon: 'diagram', onClick: () => app.emit('openDiagramText') },
+  { label: T('Organigramm …'), icon: 'users', onClick: () => app.emit('openOrgChart') },
   '-',
   { header: T('Auf das Board legen') },
   { label: filesAllowed() ? T('Bild oder Datei einfügen') : T('Bild einfügen'), icon: 'image', onClick: () => pickFile() },
@@ -3175,7 +3176,7 @@ function buildTopbar() {
     iconBtn('comment', T('Kommentare'), () => toggleSidePanel('comments'), { 'data-panel': 'comments' }),
     iconBtn('frame', T('Frames'), () => toggleSidePanel('frames'), { 'data-panel': 'frames' }),
     iconBtn('tasks', T('Aufgaben auf diesem Board'), () => toggleSidePanel('tasks'), { 'data-panel': 'tasks' }),
-    iconBtn('kanban', T('Kanban und Zeitleiste'), () => app.emit('openCardViews')),
+    iconBtn('kanban', T('Kanban, Zeitleiste und Matrix'), () => app.emit('openCardViews')),
     app.guest ? null : iconBtn('check', T('Prüfungen'), () => toggleSidePanel('reviews'), { 'data-panel': 'reviews' }));
   const moreBtn = iconBtn('more', T('Mehr'), (e) => menu(e.currentTarget, topMoreItems(), { placement: 'bottom' }), { id: 'btn-top-more', class: 'folded' });
   append(top,

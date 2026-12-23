@@ -62,7 +62,7 @@
   - Geändert in 4.22.0: Kopieren, Herunterladen, Drucken und Verschicken richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.28.1: Verschicken dürfen nur der Besitzer und moderierende Mitglieder des Boards mit Bearbeiten-Recht, nicht wer nur über einen Link bearbeitet.
 
-### REQ-PROJ-007 Kanban und Zeitleiste
+### REQ-PROJ-007 Kanban, Zeitleiste und Matrix
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Kanban und Zeitleiste zeigen dieselben Karten wie das Board. Änderungen wirken sofort am Element und erscheinen bei allen.
@@ -72,6 +72,7 @@
   - Geändert in 4.16.0: Jede Kanban-Spalte hat ein „+“ mit Titelfeld. Enter legt die Karte in der Spalte an und das Feld bleibt für die nächste. Der Spaltenkopf zeigt die Summe der Story Points, soweit sie Zahlen sind. Gäste der Stufe „Beiträge“ sehen das „+“ nicht.
   - Geändert in 4.16.0: Esc im Titelfeld schließt nur das Feld, nicht die Ansicht.
   - Geändert in 4.33.0: Die Spalten lassen sich wahlweise nach einem Auswahlfeld des Boards bilden (REQ-PROJ-011).
+  - Geändert in 4.43.0: Alle Ansichten ordnen und filtern nach Status, Zuständigen, Priorität und Kartenfeldern (REQ-PROJ-012), dazu kommt die Matrix (REQ-PROJ-013). Die Linie für heute folgt der Ortszeit statt UTC. Während jemand zieht, wartet die Ansicht mit Änderungen anderer.
 
 ### REQ-PROJ-008 Abgleich mit Jira und Azure DevOps
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -120,3 +121,27 @@
   - Eine wiederhergestellte Version bringt keine Werte inzwischen gelöschter Felder zurück.
   - Wird ein Auswahlwert umbenannt oder entfernt, behalten Karten den bisherigen Wert, bis jemand sie ändert. Wird ein Feld gelöscht, verschwinden seine Werte von allen Karten; das lässt sich nicht rückgängig machen, der Dialog sagt das vorher.
   - Kopien des Boards, „Version als neues Board“, „Nächste Retro“ und JSON-Dateien nehmen die Felder mit. In andere Boards eingefügte Karten und eigene Vorlagen verlieren Werte, deren Feld es dort nicht gibt.
+
+### REQ-PROJ-012 Karten gruppieren und filtern
+- **Seit:** 4.43.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer viele Karten hat, sieht sie nach dem geordnet, was gerade zählt: Person, Status, Priorität oder ein eigenes Feld.
+- **Akzeptanzkriterien:**
+  - Die Zeitleiste zeigt auf Wunsch Gruppen mit Überschrift, Anzahl und Summe der Story Points. Kanban bildet die Spalten nach jedem Merkmal und auf Wunsch Zeilen nach einem zweiten. Gruppen und Zeilen lassen sich einklappen.
+  - Der Filter kennt Suchtext, „Nur offene“ und Werte jedes Merkmals. Mehrere Werte eines Merkmals gelten wahlweise, verschiedene Merkmale zusammen. Die Ansicht nennt, wie viele Karten sie zeigt.
+  - Eine Karte mit mehreren Zuständigen steht bei der ersten Person; der Filter findet sie bei jeder. Ein eingetragener Name zählt zu einem Konto, wenn auf den Karten genau ein Konto so heißt.
+  - Verschieben setzt den Wert, per Ziehen oder Auswahlfeld, und ist ein Schritt für Rückgängig. Bei Personen wechselt die erste, weitere bleiben; „Ohne Zuständige“ entfernt alle. Zu Auswahlwerten, die es im Feld nicht mehr gibt, lässt sich nichts verschieben.
+  - Gesperrte Karten, auch durch Ebene, Moderation oder Prüfung, lassen sich nicht verschieben; der Server lehnt es unabhängig von der Oberfläche ab.
+  - Gezählt, gruppiert und zum Filtern angeboten wird nur, was die Person ohnehin sieht. Verborgene und fremde private Karten hinterlassen weder Gruppen noch Zahlen.
+  - Die Gruppierung merkt sich der Browser je Board. Filter gelten, bis die Ansicht geschlossen wird, und werden nicht gespeichert.
+  - Entsteht eine Karte, die der Filter ausblendet, sagt das eine Meldung.
+  - Tausende Karten: Der Aufwand fürs Einordnen wächst nur im selben Maß wie ihre Zahl (`npm run test:cards`). Gezeichnet wird zunächst ein Teil, „Weitere anzeigen“ holt den Rest. Ab 60 Gruppen (Raster: 40) sammelt „Weitere“ die übrigen.
+
+### REQ-PROJ-013 Matrix aus Karten
+- **Seit:** 4.43.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Karten in Zeilen und Spalten nach zwei Merkmalen, zum Beispiel Team und Sprint.
+- **Akzeptanzkriterien:**
+  - Zeilen und Spalten sind frei wählbar und nie dasselbe Merkmal. Zeilen- und Spaltenköpfe nennen Anzahl und Summe der Story Points.
+  - Leere Zeilen und Spalten lassen sich ausblenden.
+  - Ziehen in eine andere Zelle ändert beide Werte in einem Schritt. Jede Karte hat dafür auch zwei Auswahlfelder. „+“ in einer Zelle legt eine Karte mit beiden Werten an.
+  - Die Matrix ist eine Tabelle mit Zeilen- und Spaltenköpfen, die Bildschirmleser vorlesen.
+  - Kanban mit Zeilen nutzt dasselbe Raster.

@@ -1,31 +1,32 @@
-// Kanban und Zeitleiste: andere Ansichten derselben Karten. Jede Änderung landet direkt am Element auf dem Board.
+// Kanban, Zeitleiste und Matrix: andere Ansichten derselben Karten. Jede Änderung landet direkt am Element auf dem Board und geht denselben
+// Weg wie jede andere, die Rechte prüft der Server. Gezählt und gefiltert wird nur, was dieser Browser ohnehin sieht. Gerechnet wird in card-groups.js.
 import { T, LOCALE } from './i18n.js';
-import { h, loadPref, savePref, modal, toast, initials, readableOn, throttle, columnName, SVGNS } from './util.js';
+import { h, loadPref, savePref, modal, toast, readableOn, throttle, debounce, columnName, SVGNS } from './util.js';
 import { app, getEl, act, updateEl, bounds, fitTo, setSelection, isLocked, boardColumns, cardToColumn, addBoardColumn, addCardToColumn, cardBlockers } from './core.js';
-import { cardFields, selectFields } from './card-fields.js';
+import { cardFields } from './card-fields.js';
 import { cardValues } from './render.js';
-import { DONE_RE, assigneeAvatars } from './planning.js';
+import { DONE_RE, assigneeAvatars, localDate } from './planning.js';
+import { NONE, REST, dimensions, peopleOf, groupsOf, place, matcher, canTake, changesFor } from './card-groups.js';
 
 const DAY = 86400000;
-const NO_STATUS = '';
+// So viele Karten zeichnet eine Ansicht zunächst, der Rest folgt auf Knopfdruck. Einordnen und zählen betrifft immer alle.
+const MAX_CARDS = 500, MAX_CELL = 100, MIN_CELL = 5, MAX_ROWS = 300, MAX_GRID = 40;
 let view = 'kanban';
-// Kanban nach Status oder nach einem Auswahlfeld des Boards (dessen Kennung). Die Wahl gilt nur für mich.
-let groupBy = loadPref('kanbanBy.' + app.boardId, '');
-const groupField = () => selectFields().find((x) => x.id === groupBy) || null;
+
+// Wonach geordnet wird, gilt nur für mich. Filter werden nirgends gespeichert: Sie können Namen enthalten.
+const DEFAULTS = { kanbanBy: '', kanbanRows: 'none', timelineBy: 'none', matrixCols: '', matrixRows: 'person', cardsHideEmpty: false };
+const prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, loadPref(`${k}.${app.boardId}`, v)]));
+const setPref = (key, value) => {
+  prefs[key] = value;
+  savePref(`${key}.${app.boardId}`, value);
+};
+// In den Einstellungen steht '' für den Status, so heißt es dort seit 4.33.0
+const dimOf = (dims, value) => dims.find((d) => d.id === (value || 'status')) || null;
 
 const cards = () => [...app.els.values()].filter((e) => e.type === 'card' && !e.hidden);
 const statusOf = (c) => String(c.status || '').trim();
-const groupOf = (c) => (groupField() ? String(c[groupField().id] || '') : statusOf(c));
-const signature = () => JSON.stringify([boardColumns(), app.session.cardFields, groupBy, cards().map((c) => [c.id, c.title, c.status, c.assignee, c.coAssignees, c.start, c.due, c.color, c.key, c.points, c.blockedBy, ...cardFields().map((x) => c[x.id])])]);
-
-// Spalten des Boards in dessen Reihenfolge, dahinter alles andere: offen vor erledigt
-function columns(list, onBoard, extra) {
-  const seen = [...new Set(list.map(statusOf))];
-  const named = [...new Set([...seen.filter(Boolean), ...extra])].filter((s) => !onBoard.includes(s));
-  const open = named.filter((s) => !DONE_RE.test(s));
-  const done = named.filter((s) => DONE_RE.test(s));
-  return [...(seen.includes(NO_STATUS) ? [NO_STATUS] : []), ...new Set(onBoard), ...open, ...done];
-}
+const titleOf = (c) => c.title || T('Neue Karte');
+const signature = (withText) => JSON.stringify([boardColumns(), app.session.cardFields, app.viewOnly, cards().map((c) => [c.id, c.title, c.status, c.assignee, c.assigneeId, c.coAssignees, c.priority, c.start, c.due, c.color, c.key, c.points, c.blockedBy, isLocked(c), withText && [c.description, c.tags], ...cardFields().map((x) => c[x.id])])]);
 
 function jump(id, close) {
   const el = getEl(id);
@@ -35,127 +36,216 @@ function jump(id, close) {
   fitTo(bounds(el), { maxZ: 1.5, pad: 200 });
 }
 
-const setStatus = (id, status) => act(() => {
-  updateEl(id, { status: status || undefined });
-  if (status) cardToColumn(id, status);
-});
+// Karte in Gruppen bringen, targets: [[Merkmal, Schlüssel], …]. Alles zusammen ist ein Schritt für Rückgängig.
+function move(id, targets, who) {
+  const card = getEl(id);
+  if (!card || card.hidden || readOnly(card)) return;
+  const patch = Object.assign({}, ...targets.map(([dim, key]) => changesFor(card, dim, key, who)));
+  if (!Object.keys(patch).length) return;
+  act(() => {
+    updateEl(id, patch);
+    if (patch.status) cardToColumn(id, patch.status);
+  });
+}
 
 // Nur Zahlen zählen: T-Shirt-Größen und „?“ lassen sich nicht addieren. Ohne Zahlen gibt es keine Summe.
 function pointsSum(list) {
   const nums = list.map((c) => Number(String(c.points ?? '').trim().replace(',', '.'))).filter((n, i) => String(list[i].points ?? '').trim() && Number.isFinite(n));
   return nums.length ? Math.round(nums.reduce((s, n) => s + n, 0) * 100) / 100 : null;
 }
+const pointsBadge = (list) => {
+  const sum = pointsSum(list);
+  return sum === null ? null : h('span', { class: 'kanban-points', title: T`Summe der Story Points: ${sum.toLocaleString(LOCALE)}` }, `Σ ${sum.toLocaleString(LOCALE)}`);
+};
 
-const blockedText = (list) => T`Blockiert durch: ${list.map((c) => c.title || T('Neue Karte')).join(', ')}`;
+const blockedText = (list) => T`Blockiert durch: ${list.map(titleOf).join(', ')}`;
 const stillBlocked = (list) => list.some((c) => !DONE_RE.test(statusOf(c)));
+const readOnly = (c) => app.viewOnly || isLocked(c);
 
-function kanban(close, added, rerender, adding) {
-  const list = cards();
-  const field = groupField();
-  const noGroup = field ? T`Ohne „${field.name}“` : T('Ohne Status');
-  const setGroup = (id, v) => (field ? act(() => updateEl(id, { [field.id]: v || undefined })) : setStatus(id, v));
+// spots: die Gruppen, in denen die Karte steht, [{ dim, groups, key }]. Jede hat ein Auswahlfeld, so geht alles auch ohne Ziehen.
+function cardNode(c, spots, ctx) {
+  const by = cardBlockers(c);
+  const pick = ({ dim, groups, key }, i) => h('select', { 'data-focus': c.id + (i ? ':row' : ':status'), 'aria-label': dim.id === 'status' ? T`Status von „${titleOf(c)}“` : T`„${dim.name}“ von „${titleOf(c)}“`, disabled: readOnly(c), onchange: (e) => {
+    move(c.id, [[dim, e.target.value]], ctx.who);
+    ctx.render();
+  } }, groups.list.filter((g) => g.key === key || canTake(dim, g.key)).map((g) => h('option', { value: g.key, selected: g.key === key }, g.label)));
+  const card = h('article', { class: 'kanban-card', draggable: readOnly(c) ? null : 'true', style: { borderTopColor: c.color || '#4262ff' } },
+    c.key ? h('div', { class: 'muted small' }, c.key) : null,
+    h('button', { 'data-focus': c.id + ':title', class: 'kanban-title', title: T('Auf dem Board zeigen'), onclick: () => jump(c.id, ctx.close) }, titleOf(c)),
+    by.length ? h('div', { class: 'kanban-blocked' + (stillBlocked(by) ? ' open' : '') }, blockedText(by)) : null,
+    h('div', { class: 'kanban-meta' },
+      assigneeAvatars(c),
+      cardValues(c).filter((v) => v.field.show && !spots.some((s) => s.dim.id === v.field.id)).map((v) => h('span', { class: 'muted small' }, `${v.field.name}: ${v.text}`)),
+      c.due ? h('span', { class: 'muted small' }, new Date(c.due + 'T00:00').toLocaleDateString(LOCALE)) : null,
+      h('span', { class: 'spacer' }),
+      readOnly(c) ? null : h('button', { class: 'btn small', onclick: () => app.emit('editCard', c.id) }, T('Bearbeiten'))),
+    spots.map(pick));
+  card.addEventListener('dragstart', (e) => {
+    e.dataTransfer.setData('text/x-card', c.id);
+    e.dataTransfer.effectAllowed = 'move';
+    ctx.hold(true);
+  });
+  card.addEventListener('dragend', () => ctx.hold(false));
+  return card;
+}
+
+// Karten einer Spalte oder Zelle, bei sehr vielen erst einmal ein Teil davon
+function cardList(list, id, limit, spots, ctx) {
+  const n = limit + (ctx.shown.get(id) || 0);
+  const nodes = list.slice(0, n).map((c) => cardNode(c, spots, ctx));
+  if (list.length > n) {
+    nodes.push(h('button', { class: 'btn small', 'data-more': '', onclick: () => {
+      ctx.shown.set(id, (ctx.shown.get(id) || 0) + MAX_CELL);
+      ctx.render();
+      ctx.focus(list[n].id + ':title');
+    } }, T`Weitere anzeigen (${list.length - n})`));
+  }
+  return nodes;
+}
+const cellLimit = (cells) => Math.min(MAX_CELL, Math.max(MIN_CELL, Math.floor(MAX_CARDS / Math.max(1, cells))));
+
+// „+“ und Titelfeld zum Anlegen. id: Kennung der Spalte oder Zelle, targets wie bei move.
+function quickAdd(id, focus, name, targets, ctx) {
+  if (app.viewOnly || !targets.every(([dim, key]) => canTake(dim, key))) return { plus: null, form: null };
+  const plus = h('button', { class: 'icon-btn small kanban-plus', 'data-focus': 'plus:' + focus, title: T`Karte in „${name}“ anlegen`, onclick: () => {
+    ctx.adding.add(id);
+    ctx.render();
+    ctx.focus('new:' + focus);
+  } }, '+');
+  if (!ctx.adding.has(id)) return { plus, form: null };
+  const input = h('input', { type: 'text', 'data-focus': 'new:' + focus, 'data-own-esc': '1', maxlength: 200, placeholder: T('Titel der Karte'), 'aria-label': T`Titel der neuen Karte in „${name}“`, onkeydown: (e) => {
+    if (e.key !== 'Escape') return;
+    ctx.adding.delete(id);
+    ctx.render();
+    ctx.focus('plus:' + focus);
+  } });
+  return { plus, form: h('form', { class: 'kanban-new', onsubmit: (e) => {
+    e.preventDefault();
+    const title = input.value.trim();
+    if (title) {
+      const { status, ...values } = Object.assign({}, ...targets.map(([dim, key]) => changesFor({}, dim, key, ctx.who)));
+      const made = getEl(addCardToColumn(title, status || '', values));
+      if (made && !ctx.fits(made)) toast(T('Karte angelegt. Der Filter blendet sie gerade aus.'));
+    } else ctx.adding.delete(id);
+    // Der Fokus bleibt im Feld, so entstehen mehrere Karten hintereinander
+    ctx.render();
+  } }, input, h('button', { class: 'btn small', type: 'submit' }, T('Anlegen'))) };
+}
+
+// Ziele tragen data-drop, onDrop bekommt das Ziel und die Kennung der Karte
+function dropZone(root, onDrop) {
+  if (app.viewOnly) return;
+  let over = null;
+  const mark = (el) => {
+    if (el === over) return;
+    over?.classList.remove('over');
+    over = el;
+    over?.classList.add('over');
+  };
+  const target = (e) => (e.dataTransfer.types.includes('text/x-card') ? e.target.closest?.('[data-drop]') : null);
+  for (const type of ['dragenter', 'dragover']) {
+    root.addEventListener(type, (e) => {
+      const el = target(e);
+      if (el) e.preventDefault();
+      mark(el);
+    });
+  }
+  root.addEventListener('dragleave', (e) => !root.contains(e.relatedTarget) && mark(null));
+  root.addEventListener('drop', (e) => {
+    const el = target(e);
+    mark(null);
+    if (!el) return;
+    e.preventDefault();
+    onDrop(el, e.dataTransfer.getData('text/x-card'));
+  });
+}
+
+const groupsFor = (dim, ctx, opts = {}) => {
+  const g = groupsOf(ctx.all, dim, ctx.who, { onBoard: boardColumns(), extra: ctx.added, done: DONE_RE, none: dim.id !== 'status', ...opts });
+  if (!g.list.length) g.list.push({ key: NONE, label: T('Ohne Status') });
+  return g;
+};
+
+function kanban(dim, ctx) {
   // Spalten des Boards bleiben auch leer erhalten, sonst ließe sich eine Karte nicht zurückschieben
-  const onBoard = field ? field.options : boardColumns();
-  // Nach einem Feld: seine Werte in ihrer Reihenfolge, dahinter was auf Karten sonst noch steht
-  const cols = field ? [NO_STATUS, ...new Set([...onBoard, ...list.map(groupOf).filter(Boolean)])] : columns(list, onBoard, added);
-  if (!cols.length) cols.push(NO_STATUS);
+  const groups = groupsFor(dim, ctx);
+  const placed = place(ctx.list, () => 0, groups.of).get(0) || new Map();
+  const limit = cellLimit(placed.size);
   const board = h('div', { class: 'kanban' });
-  cols.forEach((col, index) => {
-    const inCol = list.filter((c) => groupOf(c) === col);
-    const body = h('div', { class: 'kanban-body' });
-    for (const c of inCol) {
-      const by = cardBlockers(c);
-      const move = h('select', { 'data-focus': c.id + ':status', 'aria-label': field ? T`„${field.name}“ von „${c.title || T('Neue Karte')}“` : T`Status von „${c.title || T('Neue Karte')}“`, disabled: readOnly(c), onchange: (e) => setGroup(c.id, e.target.value) },
-        cols.map((s) => h('option', { value: s, selected: s === col }, s || noGroup)));
-      const card = h('article', { class: 'kanban-card', draggable: readOnly(c) ? null : 'true', style: { borderTopColor: c.color || '#4262ff' } },
-        c.key ? h('div', { class: 'muted small' }, c.key) : null,
-        h('button', { 'data-focus': c.id + ':title', class: 'kanban-title', title: T('Auf dem Board zeigen'), onclick: () => jump(c.id, close) }, c.title || T('Neue Karte')),
-        by.length ? h('div', { class: 'kanban-blocked' + (stillBlocked(by) ? ' open' : '') }, blockedText(by)) : null,
-        h('div', { class: 'kanban-meta' },
-          assigneeAvatars(c),
-          cardValues(c).filter((v) => v.field.show && v.field.id !== groupBy).map((v) => h('span', { class: 'muted small' }, `${v.field.name}: ${v.text}`)),
-          c.due ? h('span', { class: 'muted small' }, new Date(c.due + 'T00:00').toLocaleDateString(LOCALE)) : null,
-          h('span', { class: 'spacer' }),
-          readOnly(c) ? null : h('button', { class: 'btn small', onclick: () => app.emit('editCard', c.id) }, T('Bearbeiten'))),
-        move);
-      card.addEventListener('dragstart', (e) => {
-        e.dataTransfer.setData('text/x-card', c.id);
-        e.dataTransfer.effectAllowed = 'move';
-      });
-      body.append(card);
-    }
-    const name = col || noGroup;
-    const sum = pointsSum(inCol);
-    const newCard = () => {
-      adding.add(col);
-      rerender();
-      document.querySelector(`[data-focus="new:${index}"]`)?.focus();
-    };
-    const input = h('input', { type: 'text', 'data-focus': 'new:' + index, 'data-own-esc': '1', maxlength: 200, placeholder: T('Titel der Karte'), 'aria-label': T`Titel der neuen Karte in „${name}“`, onkeydown: (e) => {
-      if (e.key !== 'Escape') return;
-      adding.delete(col);
-      rerender();
-      document.querySelector(`[data-focus="plus:${index}"]`)?.focus();
-    } });
-    const quick = adding.has(col) && !app.viewOnly ? h('form', { class: 'kanban-new', onsubmit: (e) => {
-      e.preventDefault();
-      const title = input.value.trim();
-      if (title) field ? addCardToColumn(title, '', col ? { [field.id]: col } : {}) : addCardToColumn(title, col);
-      else adding.delete(col);
-      // Der Fokus bleibt im Feld, so entstehen mehrere Karten hintereinander
-      rerender();
-    } }, input, h('button', { class: 'btn small', type: 'submit' }, T('Anlegen'))) : null;
-    const column = h('section', { class: 'kanban-col', 'aria-label': name },
-      h('div', { class: 'kanban-head' }, h('h3', {}, name, ' ', h('span', { class: 'muted small' }, inCol.length)),
-        sum === null ? null : h('span', { class: 'kanban-points', title: T`Summe der Story Points: ${sum.toLocaleString(LOCALE)}` }, `Σ ${sum.toLocaleString(LOCALE)}`),
-        h('span', { class: 'spacer' }),
-        app.viewOnly ? null : h('button', { class: 'icon-btn small kanban-plus', 'data-focus': 'plus:' + index, title: T`Karte in „${name}“ anlegen`, onclick: newCard }, '+')),
-      !field && !inCol.length && added.includes(col) ? h('p', { class: 'muted small' }, T('Vorläufig: Die Spalte bleibt nur, wenn eine Karte in ihr liegt.')) : null, body, quick);
-    if (!app.viewOnly) {
-      column.addEventListener('dragenter', (e) => e.preventDefault());
-      column.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        column.classList.add('over');
-      });
-      column.addEventListener('dragleave', (e) => {
-        if (!column.contains(e.relatedTarget)) column.classList.remove('over');
-      });
-      column.addEventListener('drop', (e) => {
-        e.preventDefault();
-        column.classList.remove('over');
-        const id = e.dataTransfer.getData('text/x-card');
-        const target = id && getEl(id);
-        if (target && !isLocked(target) && groupOf(target) !== col && (!field || !col || field.options.includes(col))) setGroup(id, col);
-      });
-    }
-    board.append(column);
+  groups.list.forEach(({ key, label }, index) => {
+    const inCol = placed.get(key) || [], id = `kanban|${dim.id}|${key}`;
+    const { plus, form } = quickAdd(id, index, label, [[dim, key]], ctx);
+    board.append(h('section', { class: 'kanban-col', 'aria-label': label, 'data-drop': canTake(dim, key) ? index : null },
+      h('div', { class: 'kanban-head' }, h('h3', {}, label, ' ', h('span', { class: 'muted small' }, inCol.length)), pointsBadge(inCol), h('span', { class: 'spacer' }), plus),
+      dim.id === 'status' && !inCol.length && ctx.added.includes(key) ? h('p', { class: 'muted small' }, T('Vorläufig: Die Spalte bleibt nur, wenn eine Karte in ihr liegt.')) : null,
+      h('div', { class: 'kanban-body' }, cardList(inCol, id, limit, [{ dim, groups, key }], ctx)), form));
+  });
+  dropZone(board, (el, id) => {
+    move(id, [[dim, groups.list[el.dataset.drop].key]], ctx.who);
+    ctx.hold(false);
   });
   // Spalten eines Feldes sind seine Auswahlwerte, die legt der Dialog „Kartenfelder“ fest
-  if (!app.viewOnly && !field) {
+  if (!app.viewOnly && dim.id === 'status') {
     const input = h('input', { type: 'text', placeholder: T('Neue Spalte'), 'aria-label': T('Neue Spalte'), maxlength: 40 });
     board.append(h('form', { class: 'kanban-add', onsubmit: (e) => {
       e.preventDefault();
       // Der Name steht so auch in der Überschrift: Zusätze nach „·“ zählen dort nicht
       const v = columnName(input.value);
-      const same = cols.find((s) => s.toLowerCase() === v.toLowerCase());
-      if (v && !onBoard.some((s) => s.toLowerCase() === v.toLowerCase()) && !addBoardColumn(same || v) && !same) added.push(v);
-      rerender();
+      const same = groups.list.find((g) => g.key !== REST && g.key.toLowerCase() === v.toLowerCase());
+      if (v && !boardColumns().some((s) => s.toLowerCase() === v.toLowerCase()) && !addBoardColumn(same?.key || v) && !same) ctx.added.push(v);
+      ctx.render();
       document.querySelector('.kanban-add input')?.focus();
     } }, input, h('button', { class: 'btn small', type: 'submit' }, T('Hinzufügen'))));
   }
   return board;
 }
 
-const readOnly = (c) => app.viewOnly || isLocked(c);
+// Zeilen × Spalten: Kanban mit Zeilen und Matrix
+function grid(colDim, rowDim, ctx) {
+  const cols = groupsFor(colDim, ctx, { max: MAX_GRID }), rows = groupsFor(rowDim, ctx, { max: MAX_GRID });
+  const placed = place(ctx.list, rows.of, cols.of);
+  const inRow = (key) => [...(placed.get(key)?.values() || [])].flat();
+  const byCol = place(ctx.list, () => 0, cols.of).get(0) || new Map();
+  const hide = prefs.cardsHideEmpty;
+  const shownCols = cols.list.filter((g) => !hide || byCol.has(g.key)), shownRows = rows.list.filter((g) => !hide || placed.has(g.key));
+  if (!shownCols.length || !shownRows.length) return h('div', { class: 'card-grid-scroll' }, h('p', { class: 'muted pad' }, ctx.all.length ? T('Keine Karte passt zum Filter.') : T('Auf diesem Board gibt es noch keine Karten.')));
+  const limit = cellLimit([...placed.values()].reduce((n, r) => n + r.size, 0));
+  const table = h('table', { class: 'card-grid' },
+    h('thead', {}, h('tr', {}, h('td', { class: 'muted small' }, `${rowDim.name} × ${colDim.name}`), shownCols.map((g) => {
+      const list = byCol.get(g.key) || [];
+      return h('th', { scope: 'col' }, h('div', { class: 'kanban-head' }, h('span', {}, g.label, ' ', h('span', { class: 'muted small' }, list.length)), pointsBadge(list)));
+    }))),
+    h('tbody', {}, shownRows.map((r) => {
+      const list = inRow(r.key), fold = `${view}|${rowDim.id}|${r.key}`, closed = ctx.folded.has(fold), ri = rows.list.indexOf(r);
+      return h('tr', {},
+        h('th', { scope: 'row' }, h('button', { class: 'card-fold', 'aria-expanded': String(!closed), 'data-focus': 'fold:' + ri, onclick: () => ctx.toggle(fold) }, h('span', { 'aria-hidden': 'true' }, closed ? '▸ ' : '▾ '), r.label, ' ', h('span', { class: 'muted small' }, list.length)), pointsBadge(list)),
+        closed ? h('td', { colspan: shownCols.length }) : shownCols.map((g) => {
+          const ci = cols.list.indexOf(g), id = `${view}|${rowDim.id}|${r.key}|${colDim.id}|${g.key}`;
+          const targets = [[colDim, g.key], [rowDim, r.key]];
+          const { plus, form } = quickAdd(id, `${ri}.${ci}`, `${r.label} · ${g.label}`, targets, ctx);
+          return h('td', { 'data-drop': targets.every(([d, k]) => canTake(d, k)) ? `${ri}.${ci}` : null }, h('div', { class: 'card-cell' },
+            cardList(placed.get(r.key)?.get(g.key) || [], id, limit, [{ dim: colDim, groups: cols, key: g.key }, { dim: rowDim, groups: rows, key: r.key }], ctx), form, plus));
+        }));
+    })));
+  dropZone(table, (el, id) => {
+    const [ri, ci] = el.dataset.drop.split('.');
+    move(id, [[colDim, cols.list[ci].key], [rowDim, rows.list[ri].key]], ctx.who);
+    ctx.hold(false);
+  });
+  return h('div', { class: 'card-grid-scroll' }, table);
+}
+
 const toDay = (s) => Math.floor(new Date(s + 'T12:00Z').getTime() / DAY);
 const fromDay = (d) => new Date(d * DAY).toISOString().slice(0, 10);
 
-function timeline(close) {
-  const list = cards().sort((a, b) => String(a.start || a.due || '9999').localeCompare(String(b.start || b.due || '9999')));
+function timeline(dim, ctx) {
+  const list = [...ctx.list].sort((a, b) => String(a.start || a.due || '9999').localeCompare(String(b.start || b.due || '9999')));
   const dated = list.flatMap((c) => [c.start, c.due]).filter(Boolean).map(toDay);
-  const today = Math.floor(Date.now() / DAY);
-  const first = (dated.length ? Math.min(...dated, today) : today) - 3;
-  const last = (dated.length ? Math.max(...dated, today) : today + 30) + 7;
+  // Der Tag am Ort der Person, nicht der in UTC
+  const today = toDay(localDate());
+  const earliest = dated.reduce((a, b) => Math.min(a, b), today), latest = dated.reduce((a, b) => Math.max(a, b), today);
+  const first = earliest - 3;
+  const last = (dated.length ? latest : today + 30) + 7;
   const days = last - first + 1;
   const dayW = Math.max(8, Math.min(36, 900 / days));
   const width = days * dayW;
@@ -168,7 +258,9 @@ function timeline(close) {
   }
   const rows = h('div', { class: 'tl-rows' });
   const bars = new Map();
-  for (const c of list) {
+  let drawn = 0;
+  const row = (c) => {
+    drawn++;
     const dates = (patch, input) => {
       const s = 'start' in patch ? patch.start : c.start, d = 'due' in patch ? patch.due : c.due;
       if (s && d && s > d) {
@@ -178,8 +270,8 @@ function timeline(close) {
       }
       act(() => updateEl(c.id, patch));
     };
-    const start = h('input', { 'data-focus': c.id + ':start', type: 'date', value: c.start || '', disabled: readOnly(c), 'aria-label': T`Beginn von „${c.title || T('Neue Karte')}“`, onblur: (e) => e.target.value !== (c.start || '') && dates({ start: e.target.value || undefined }, start) });
-    const due = h('input', { 'data-focus': c.id + ':due', type: 'date', value: c.due || '', disabled: readOnly(c), 'aria-label': T`Fälligkeit von „${c.title || T('Neue Karte')}“`, onblur: (e) => e.target.value !== (c.due || '') && dates({ due: e.target.value }, due) });
+    const start = h('input', { 'data-focus': c.id + ':start', type: 'date', value: c.start || '', disabled: readOnly(c), 'aria-label': T`Beginn von „${titleOf(c)}“`, onblur: (e) => e.target.value !== (c.start || '') && dates({ start: e.target.value || undefined }, start) });
+    const due = h('input', { 'data-focus': c.id + ':due', type: 'date', value: c.due || '', disabled: readOnly(c), 'aria-label': T`Fälligkeit von „${titleOf(c)}“`, onblur: (e) => e.target.value !== (c.due || '') && dates({ due: e.target.value }, due) });
     const track = h('div', { class: 'tl-track', style: { width: width + 'px' } }, h('span', { class: 'tl-today', style: { left: (today - first) * dayW + 'px' } }));
     const a = c.start || c.due, b = c.due || c.start;
     if (a) {
@@ -195,20 +287,30 @@ function timeline(close) {
           const end = e.target === grip;
           const x0 = e.clientX;
           bar.setPointerCapture(e.pointerId);
+          ctx.hold(true);
           let shift = 0;
           const move = (ev) => {
             shift = Math.round((ev.clientX - x0) / dayW);
             if (end) bar.style.width = Math.max(dayW, (Math.max(from, to + shift) - from + 1) * dayW) + 'px';
             else bar.style.left = (from + shift - first) * dayW + 'px';
           };
-          const up = () => {
+          const up = (ev) => {
             bar.removeEventListener('pointermove', move);
+            bar.removeEventListener('pointerup', up);
+            bar.removeEventListener('pointercancel', up);
+            const now = getEl(c.id);
+            if (shift && (ev.type === 'pointercancel' || !now || readOnly(now))) {
+              shift = 0;
+              ctx.render();
+            }
+            ctx.hold(false);
             if (!shift) return;
             if (end) act(() => updateEl(c.id, { due: fromDay(Math.max(from, to + shift)) }));
             else act(() => updateEl(c.id, { ...(c.start ? { start: fromDay(from + shift) } : {}), ...(c.due ? { due: fromDay(toDay(c.due) + shift) } : {}) }));
           };
           bar.addEventListener('pointermove', move);
-          bar.addEventListener('pointerup', up, { once: true });
+          bar.addEventListener('pointerup', up);
+          bar.addEventListener('pointercancel', up);
         });
       }
       track.append(bar);
@@ -216,13 +318,38 @@ function timeline(close) {
     }
     const by = cardBlockers(c);
     rows.append(h('div', { class: 'tl-row' },
-      h('button', { class: 'tl-name', title: T('Auf dem Board zeigen'), onclick: () => jump(c.id, close) },
-        by.length ? h('span', { class: 'tl-blocked', role: 'img', title: blockedText(by), 'aria-label': blockedText(by) }, stillBlocked(by) ? '⛔ ' : '☑ ') : null, c.title || T('Neue Karte')), start, due, track));
-  }
+      h('button', { class: 'tl-name', 'data-focus': c.id + ':name', title: T('Auf dem Board zeigen'), onclick: () => jump(c.id, ctx.close) },
+        by.length ? h('span', { class: 'tl-blocked', role: 'img', title: blockedText(by), 'aria-label': blockedText(by) }, stillBlocked(by) ? '⛔ ' : '☑ ') : null, titleOf(c)), start, due, track));
+  };
+  let left = MAX_ROWS + (ctx.shown.get('timeline') || 0), next = null;
+  const add = (some) => {
+    some.slice(0, left).forEach(row);
+    if (!next && some.length > left) next = some[left];
+    left = Math.max(0, left - some.length);
+  };
+  let hidden = 0;
+  if (dim) {
+    const groups = groupsFor(dim, ctx, { none: false }), placed = place(list, () => 0, groups.of).get(0) || new Map();
+    groups.list.forEach((g, i) => {
+      const some = placed.get(g.key);
+      if (!some) return;
+      const fold = `timeline|${dim.id}|${g.key}`, closed = ctx.folded.has(fold);
+      rows.append(h('div', { class: 'tl-group' }, h('button', { class: 'card-fold', 'aria-expanded': String(!closed), 'data-focus': 'fold:' + i, onclick: () => ctx.toggle(fold) },
+        h('span', { 'aria-hidden': 'true' }, closed ? '▸ ' : '▾ '), g.label, ' ', h('span', { class: 'muted small' }, some.length)), pointsBadge(some)));
+      if (closed) hidden += some.length;
+      else add(some);
+    });
+  } else add(list);
+  const rest = list.length - hidden - drawn;
   // Die Lage der Balken steht erst fest, wenn die Zeilen im Dialog liegen
   requestAnimationFrame(() => drawLinks(rows, list, bars));
-  return h('div', { class: 'timeline' }, list.length ? null : h('p', { class: 'muted pad' }, T('Auf diesem Board gibt es noch keine Karten.')),
-    h('div', { class: 'tl-scroll' }, h('div', { class: 'tl-head' }, h('span', {}, T('Karte')), h('span', {}, T('Beginn')), h('span', {}, T('Fällig am')), head), rows));
+  return h('div', { class: 'timeline' }, list.length ? null : h('p', { class: 'muted pad' }, ctx.all.length ? T('Keine Karte passt zum Filter.') : T('Auf diesem Board gibt es noch keine Karten.')),
+    h('div', { class: 'tl-scroll' }, h('div', { class: 'tl-head' }, h('span', {}, T('Karte')), h('span', {}, T('Beginn')), h('span', {}, T('Fällig am')), head), rows,
+      rest > 0 ? h('button', { class: 'btn small', 'data-more': '', onclick: () => {
+        ctx.shown.set('timeline', (ctx.shown.get('timeline') || 0) + MAX_ROWS);
+        ctx.render();
+        if (next) ctx.focus(next.id + ':name');
+      } }, T`Weitere anzeigen (${rest})`) : null));
 }
 
 // Pfeile vom Ende der blockierenden Karte zum Beginn der blockierten. Startet sie zu früh, wird der Pfeil rot.
@@ -265,52 +392,151 @@ function drawLinks(rows, list, bars) {
   rows.append(svg);
 }
 
+const SCROLLERS = '.kanban, .tl-scroll, .card-grid-scroll';
+
 app.on('openCardViews', () => {
   const body = h('div', { class: 'card-views' });
-  const added = [];
-  const adding = new Set();
-  let sig = '';
+  const added = [], adding = new Set(), shown = new Map(), folded = new Set();
+  const filter = { text: '', open: false, by: new Map() };
+  let sig = '', held = false, filterOpen = false, filterDim = 'status';
+  const count = h('span', { class: 'muted small', role: 'status' });
+  const setHead = (key) => (e) => {
+    setPref(key, e.target.value);
+    render();
+  };
+  // status steht als '' in der Auswahl
+  const pick = (label, key, dims, now, none) => h('label', { class: (key === 'kanbanBy' ? 'kanban-by' : 'card-by') + ' small' }, label, h('select', { 'data-focus': 'by:' + key, onchange: setHead(key) },
+    none ? h('option', { value: 'none' }, T('Keine')) : null, dims.map((d) => h('option', { value: d.id === 'status' ? '' : d.id, selected: d === now }, d.name))));
+  const focus = (key) => body.querySelector(`[data-focus="${CSS.escape(key)}"]`)?.focus();
   const show = (id) => {
     view = id;
     render();
     body.querySelector('[aria-selected=true]')?.focus();
   };
-  const tab = (id, label) => h('button', { role: 'tab', id: 'view-tab-' + id, 'aria-selected': String(view === id), 'aria-controls': 'view-panel', tabindex: view === id ? '0' : '-1', class: 'tpl-cat' + (view === id ? ' active' : ''), onclick: () => show(id),
+  const TABS = [['kanban', T('Kanban')], ['timeline', T('Zeitleiste')], ['matrix', T('Matrix')]];
+  const tab = ([id, label], i) => h('button', { role: 'tab', id: 'view-tab-' + id, 'aria-selected': String(view === id), 'aria-controls': 'view-panel', tabindex: view === id ? '0' : '-1', class: 'tpl-cat' + (view === id ? ' active' : ''), onclick: () => show(id),
     onkeydown: (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
-      show(view === 'kanban' ? 'timeline' : 'kanban');
+      show(TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length][0]);
     } }, label);
-  const render = () => {
-    sig = signature();
-    const scroller = body.querySelector('.kanban, .tl-scroll');
+
+  // Merkmale der Ansicht. Ein gelöschtes Feld fällt auf die Vorgabe zurück, Zeilen und Spalten sind nie dasselbe Merkmal.
+  const axes = (dims) => {
+    if (view === 'timeline') return { rows: prefs.timelineBy === 'none' ? null : dimOf(dims, prefs.timelineBy) };
+    const [colKey, rowKey] = view === 'matrix' ? ['matrixCols', 'matrixRows'] : ['kanbanBy', 'kanbanRows'];
+    const cols = dimOf(dims, prefs[colKey]) || dims[0];
+    let rows = prefs[rowKey] === 'none' ? null : dimOf(dims, prefs[rowKey]);
+    if (rows === cols) rows = null;
+    if (view === 'matrix' && !rows) rows = dims.find((d) => d !== cols && d.id !== 'status') || dims[0];
+    return { colKey, rowKey, cols, rows };
+  };
+
+  const panel = () => {
+    sig = signature(!!filter.text);
+    const dims = dimensions(cardFields()), all = cards(), who = peopleOf(all);
+    const fits = matcher(filter, dims, who, DONE_RE);
+    const list = all.filter(fits);
+    count.textContent = list.length === all.length ? '' : T`${list.length} von ${all.length} Karten`;
+    // Auch beim Tippen in die Suche, das nur diesen Teil neu aufbaut
+    const active = [...filter.by.values()].reduce((n, x) => n + x.size, 0) + (filter.text ? 1 : 0) + (filter.open ? 1 : 0);
+    body.querySelector('[data-focus="filter"]').textContent = active ? T`Filter (${active})` : T('Filter');
+    const { cols, rows } = axes(dims);
+    const ctx = { all, list, who, fits, added, adding, shown, folded, render, focus, close: () => m.close(), hold, toggle: (key) => {
+      folded.has(key) ? folded.delete(key) : folded.add(key);
+      render();
+    } };
+    const next = view === 'timeline' ? timeline(rows, ctx) : rows ? grid(cols, rows, ctx) : kanban(cols, ctx);
+    const old = body.querySelector('#view-panel'), scroller = old?.querySelector(SCROLLERS);
     const pos = scroller ? [scroller.scrollLeft, scroller.scrollTop] : null;
+    const box = h('div', { id: 'view-panel', role: 'tabpanel', 'aria-labelledby': 'view-tab-' + view, class: 'view-panel' }, next);
+    if (old) old.replaceWith(box);
+    else body.append(box);
+    const now = box.querySelector(SCROLLERS);
+    if (now && pos) [now.scrollLeft, now.scrollTop] = pos;
+  };
+
+  const filterBar = (dims) => {
+    const active = [...filter.by].flatMap(([id, keys]) => [...keys].map(([key, label]) => ({ dim: dims.find((d) => d.id === id), id, key, label })));
+    const dim = dims.find((d) => d.id === filterDim) || dims[0], all = cards();
+    const values = groupsOf(all, dim, peopleOf(all), { onBoard: boardColumns(), done: DONE_RE, none: true, max: 500 }).list.filter((g) => g.key !== REST);
+    const value = h('select', { 'data-focus': 'filter:value', 'aria-label': T('Wert') }, values.map((g) => h('option', { value: g.key }, g.label)));
+    const search = debounce(panel, 200);
+    return h('div', { class: 'row wrap card-filter', role: 'group', 'aria-label': T('Filter') },
+      h('input', { type: 'search', 'data-focus': 'filter:text', value: filter.text, placeholder: T('Karten durchsuchen'), 'aria-label': T('Karten durchsuchen'), oninput: (e) => {
+        filter.text = e.target.value;
+        search();
+      } }),
+      h('label', { class: 'check small' }, h('input', { type: 'checkbox', 'data-focus': 'filter:open', checked: filter.open, onchange: (e) => {
+        filter.open = e.target.checked;
+        render();
+      } }), T('Nur offene')),
+      h('form', { class: 'row', onsubmit: (e) => {
+        e.preventDefault();
+        const g = values.find((x) => x.key === value.value);
+        if (!g) return;
+        if (!filter.by.has(dim.id)) filter.by.set(dim.id, new Map());
+        filter.by.get(dim.id).set(g.key, g.label);
+        render();
+      } }, h('select', { 'data-focus': 'filter:dim', 'aria-label': T('Merkmal'), onchange: (e) => {
+        filterDim = e.target.value;
+        render();
+      } }, dims.map((d) => h('option', { value: d.id, selected: d === dim }, d.name))), value, h('button', { class: 'btn small', type: 'submit', 'data-focus': 'filter:add' }, T('Filtern'))),
+      active.map((f, i) => h('button', { class: 'btn small card-chip', 'data-focus': 'chip:' + i, title: T('Filter entfernen'), 'aria-label': T`Filter entfernen: ${`${f.dim.name}: ${f.label}`}`, onclick: () => {
+        filter.by.get(f.id).delete(f.key);
+        if (!filter.by.get(f.id).size) filter.by.delete(f.id);
+        render();
+      } }, `${f.dim.name}: ${f.label} ✕`)),
+      h('button', { class: 'btn small', 'data-focus': 'filter:reset', onclick: () => {
+        Object.assign(filter, { text: '', open: false });
+        filter.by.clear();
+        render();
+        focus('filter:text');
+      } }, T('Zurücksetzen')));
+  };
+
+  const render = () => {
+    const dims = dimensions(cardFields());
+    for (const id of filter.by.keys()) if (!dims.some((d) => d.id === id)) filter.by.delete(id);
     // Nach dem Neuaufbau bleibt der Fokus auf demselben Feld
     const ae = document.activeElement;
     const key = ae && body.contains(ae) ? ae.dataset.focus || (ae.getAttribute('role') === 'tab' ? 'tab' : 'other') : null;
-    body.innerHTML = '';
-    body.append(h('div', { class: 'row', role: 'tablist', 'aria-label': T('Ansicht') }, tab('kanban', T('Kanban')), tab('timeline', T('Zeitleiste')),
-      view === 'kanban' && selectFields().length ? h('label', { class: 'kanban-by small' }, T('Spalten nach'), h('select', { 'data-focus': 'by', onchange: (e) => {
-        groupBy = e.target.value;
-        savePref('kanbanBy.' + app.boardId, groupBy);
+    const { colKey, rowKey, cols, rows } = axes(dims);
+    const bars = [h('div', { class: 'row wrap card-tools' }, h('div', { class: 'row', role: 'tablist', 'aria-label': T('Ansicht') }, TABS.map(tab)),
+      h('button', { class: 'btn small', 'data-focus': 'filter', 'aria-expanded': String(filterOpen), onclick: () => {
+        filterOpen = !filterOpen;
         render();
-      } }, h('option', { value: '' }, T('Status')), selectFields().map((x) => h('option', { value: x.id, selected: x.id === groupBy }, x.name)))) : null),
-      h('div', { id: 'view-panel', role: 'tabpanel', 'aria-labelledby': 'view-tab-' + view, class: 'view-panel' }, view === 'kanban' ? kanban(() => m.close(), added, render, adding) : timeline(() => m.close())));
-    const next = body.querySelector('.kanban, .tl-scroll');
-    if (next && pos) [next.scrollLeft, next.scrollTop] = pos;
-    if (key) (body.querySelector(`[data-focus="${key}"]`) || body.querySelector('[aria-selected=true]'))?.focus();
+        if (filterOpen) focus('filter:text');
+      } }, T('Filter')), count, h('span', { class: 'spacer' }),
+      view === 'timeline' ? pick(T('Gruppieren nach'), 'timelineBy', dims, rows, true) : [
+        pick(T('Spalten nach'), colKey, dims.filter((d) => view === 'kanban' || d !== rows), cols),
+        pick(T('Zeilen nach'), rowKey, dims.filter((d) => d !== cols), rows, view === 'kanban')],
+      view !== 'timeline' && rows ? h('label', { class: 'check small' }, h('input', { type: 'checkbox', 'data-focus': 'empty', checked: !!prefs.cardsHideEmpty, onchange: (e) => {
+        setPref('cardsHideEmpty', e.target.checked);
+        render();
+      } }), T('Leere ausblenden')) : null)];
+    if (filterOpen) bars.push(filterBar(dims));
+    body.querySelectorAll('.card-tools, .card-filter').forEach((x) => x.remove());
+    body.prepend(...bars);
+    panel();
+    if (key) (body.querySelector(`[data-focus="${CSS.escape(key)}"]`) || body.querySelector('[aria-selected=true]'))?.focus();
   };
-  const m = modal(T('Kanban und Zeitleiste'), body, { wide: true, onClose: () => app.off?.('render', watch) });
+  const m = modal(T('Kanban, Zeitleiste und Matrix'), body, { wide: true, onClose: () => app.off?.('render', watch) });
   m.box.classList.add('views');
-  render();
-  // Änderungen anderer erscheinen sofort, außer es wird gerade ein Feld bearbeitet
+  // Änderungen anderer erscheinen sofort, außer es wird gerade ein Feld bearbeitet oder etwas gezogen: Ein Neuaufbau nähme das Gezogene weg
   const watch = throttle(() => {
-    if (!body.isConnected || signature() === sig) return;
+    if (!body.isConnected || held || signature(!!filter.text) === sig) return;
     // Beim Tippen in ein Feld nicht dazwischenfunken; der Stand folgt, sobald es verlassen wird
     const ae = document.activeElement;
-    if (ae && body.contains(ae) && ae.tagName === 'INPUT') return;
+    if (ae?.dataset.focus === 'filter:text' && body.contains(ae)) return panel();
+    if (ae && body.contains(ae) && ae.tagName === 'INPUT' && ae.type !== 'checkbox') return;
     render();
   }, 500);
+  const hold = (on) => {
+    held = on;
+    if (!on) setTimeout(watch, 0);
+  };
+  render();
   app.on('render', watch);
   body.addEventListener('focusout', () => setTimeout(watch, 0));
 });

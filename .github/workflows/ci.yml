@@ -69,6 +69,8 @@ jobs:
         run: npm run test:svg
       - name: Umwandeln, Lasso und Hintergrundfarbe
         run: npm run test:convert
+      - name: Karten ordnen und Organigramm
+        run: npm run test:cards
 
       - name: QR-Codes
         run: npm run test:qr
