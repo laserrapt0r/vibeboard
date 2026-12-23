@@ -132,9 +132,13 @@ const CATCH_DOWNLOADS = `(() => {
     applyView();
   });
   await select(A, 's1');
+  // Bis zum nächsten Zeichnen steht dort noch der Griff der vorigen Auswahl: Gesucht ist der an der Ecke der Form (560, 280)
   const corner = await until(() => ev(A, () => {
-    const all = [...document.querySelectorAll('#stage [data-handle="se"]')];
-    const r = all[0]?.getBoundingClientRect();
+    const g = [...document.querySelectorAll('#stage [data-handle="se"]')].find((x) => {
+      const n = (k) => Number(x.getAttribute(k));
+      return Math.abs(n('x') + n('width') / 2 - 560) < 1 && Math.abs(n('y') + n('height') / 2 - 280) < 1;
+    });
+    const r = g?.getBoundingClientRect();
     return r && r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
   }));
   ok(!!corner, 'Eckgriff gefunden');
@@ -168,14 +172,14 @@ const CATCH_DOWNLOADS = `(() => {
   await select(A, 'tab');
   await bar(A, 'Rahmen der Zellen');
   await popButton(A, 'Gestrichelt');
-  await A.waitForSelector('.cell-borders [data-color="#e03131"]');
-  await ev(A, () => document.querySelector('.cell-borders [data-color="#e03131"]').click());
+  await A.waitForSelector('.cell-borders [data-color="#ef4444"]');
+  await ev(A, () => document.querySelector('.cell-borders [data-color="#ef4444"]').click());
   const edged = await until(async () => {
     const e = await get(B, 'tab');
-    return e?.styles?.[1]?.[1]?.bc === '#e03131' && e;
+    return e?.styles?.[1]?.[1]?.bc === '#ef4444' && e;
   });
-  ok(edged && edged.styles.flat().length === 4 && edged.styles.flat().every((s) => s.bd === 'dashed' && s.bc === '#e03131'), 'Farbe und Strichart gelten für alle Zellen, bei beiden', edged?.styles);
-  ok(await until(() => ev(B, () => document.querySelectorAll('g[data-id="tab"] line[stroke="#e03131"][stroke-dasharray]').length === 6)), 'Gezeichnet werden durchgehende Linien');
+  ok(edged && edged.styles.flat().length === 4 && edged.styles.flat().every((s) => s.bd === 'dashed' && s.bc === '#ef4444'), 'Farbe und Strichart gelten für alle Zellen, bei beiden', edged?.styles);
+  ok(await until(() => ev(A, () => document.querySelectorAll('g[data-id="tab"] line[stroke="#ef4444"][stroke-dasharray]').length === 6)), 'Gezeichnet werden durchgehende Linien');
   await bar(A, 'Rahmen der Zellen');
   await popButton(A, 'Wie die Tabelle');
   ok(await until(async () => !JSON.stringify((await get(B, 'tab')).styles || []).includes('bc')), 'Zurück zur Farbe der Tabelle');
