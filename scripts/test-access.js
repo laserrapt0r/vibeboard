@@ -1497,7 +1497,13 @@ async function boardConfig(people) {
   for (const r of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${r}@example.org`, role: r });
   const join = async (p) => {
     const c = await pollClient(p, url);
-    return { ...c, send: (...ops) => p.json('POST', `${url}/ops`, { clientId: c.client, ops }) };
+    // Wer nur ansieht oder kommentiert, bekommt für solche Operationen schon 403
+    const send = async (...ops) => {
+      const r = await p.call('POST', `${url}/ops`, { clientId: c.client, ops });
+      check(r.status === (p === owner || p === editor ? 200 : 403), `Felder: ${p.name} ${ops[0].op} → ${r.status} ${r.text.slice(0, 120)}`);
+      return r.text;
+    };
+    return { ...c, send };
   };
   const O = await join(owner), E = await join(editor);
   const board = async (p = owner) => (await pollClient(p, url)).hello.board;
@@ -1603,7 +1609,7 @@ async function boardConfig(people) {
   for (const [who, p] of [['Ansehen', V], ['Kommentieren', C], ['Bearbeiten', E]]) {
     for (const op of [{ action: 'stop' }, { action: 'shuffle' }, { action: 'hold', hold: false }, { action: 'assign', uid: ids.viewer, frame: 'f2' }]) {
       const reply = await p.send({ op: 'breakout', ...op });
-      check(!JSON.stringify(reply).includes('"assign":{'), `Gruppenarbeit: Antwort an ${who} verrät die Zuteilung`);
+      check(!reply.includes('"assign":{'), `Gruppenarbeit: Antwort an ${who} verrät die Zuteilung`);
     }
     check(JSON.stringify((await board()).session.breakout) === JSON.stringify(all), `Gruppenarbeit: ${who} steuert sie`);
   }
