@@ -7,7 +7,7 @@ import { currentSidePanel, renderSidePanel, toggleSidePanel, showSidePanel } fro
 
 const TYPE = {
   sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), pen: T('Freihandlinie'), frame: T('Frame'), card: T('Karte'),
-  table: T('Tabelle'), code: T('Code-Block'), image: T('Bild'), emoji: T('Sticker'), comment: T('Kommentar'),
+  table: T('Tabelle'), code: T('Code-Block'), image: T('Bild'), emoji: T('Sticker'), comment: T('Kommentar'), link: T('Link'),
 };
 const VERB = {
   created: T('hat erstellt'), changed: T('hat bearbeitet'), deleted: T('hat gelöscht'), commented: T('hat kommentiert'), resolved: T('hat erledigt'),

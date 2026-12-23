@@ -200,6 +200,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   color, persona, reacciones, acciones), solo en tu propia vista.
 - **Archivos adjuntos:** Coloca en el tablero PDF, Word, Excel, PowerPoint, OpenDocument, texto, CSV y JSON; los PDF con
   vista previa de la primera página y visor (pdf.js), todo con análisis antivirus y como descarga.
+- **Vistas previas de enlaces y contenido incrustado:** Las direcciones web pegadas se convierten en tarjetas con título, descripción e imagen; el contenido de los hosts que permita la administración, como vídeos, se abre en el propio tablero tras un clic. Ambas funciones están desactivadas por defecto.
 - **Conexión con chats (webhooks):** Notificaciones a tu propio chat (Microsoft Teams, Slack, Matrix o JSON), canales
   de equipo para tableros de equipo nuevos y resúmenes de retros. Desactivado por defecto, con protección contra
   llamadas a la red interna.
@@ -397,6 +398,7 @@ Variables de entorno (con Docker, en el `.env`):
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Crea este administrador en la configuración inicial, solo si aún no hay ningún administrador activo ni ninguna cuenta con esa dirección (`ADMIN_USERNAME` se sigue aceptando como nombre) |
 | `TRUST_PROXY` | `0` | Proxy inverso delante: `1` (un proxy), `2` … (varios en serie) o una lista de direcciones/redes de proxy, p. ej., `127.0.0.1, 172.16.0.0/12`. Entonces evalúa `X-Forwarded-For` y `X-Forwarded-Proto`; véase «Direcciones IP reales» |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Servicio clamd para el análisis antivirus; vacío = sin analizador |
+| `BLOCKED_NETWORKS` | – | Redes propias con direcciones públicas que la vista previa de enlaces nunca debe consultar, separadas por comas; las redes privadas siempre están bloqueadas |
 | `BACKUP_DIR` | `/backups` (Docker) | Directorio para las copias de seguridad previas a las actualizaciones de la base de datos; vacío = sin copia |
 | `BACKUP_KEEP` | `10` | Número de copias de seguridad que se conservan |
 | `APP_MEMORY_LIMIT` | `0` | Límite de memoria del contenedor de la aplicación, p. ej., `2g` (`0` = ninguno, solo Docker Compose) |
@@ -506,7 +508,8 @@ En `/admin`, solo para administradores:
   dominios bloqueados o permitidos, obligatoriedad de los dos pasos para administradores
 - **Colaboración:** Correos por menciones, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
   crear equipos, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, conservación en la
-  papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks
+  papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
+  (desactivadas por defecto) y hosts cuyo contenido se puede incrustar (ninguno por defecto)
 - **Servidor de correo:** Host SMTP, puerto, cifrado (STARTTLS, SSL/TLS, ninguno), inicio de sesión, remitente,
   comprobación del certificado; correo de prueba también antes de guardar
 - **Diseño y plantillas:** colores de acento y de paleta, plantillas centrales, paquetes de formas disponibles y paquetes de formas propios (importar SVG o ZIP, renombrar, ampliar, eliminar)
@@ -734,7 +737,8 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `slide_notes` | Notas del orador por marco, legibles solo para quienes pueden editar el tablero |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
-  hacia los webhooks configurados por los usuarios.
+  hacia los webhooks configurados por los usuarios y hacia las direcciones web pegadas (vistas previas, solo direcciones
+  públicas). Si se permiten hosts para contenido incrustado, el navegador se conecta directamente con ellos, pero solo tras un clic.
 - En el navegador, vibeboard solo guarda ajustes de vista (zoom, tema oscuro, opciones de herramientas) en el `localStorage`;
   el service worker de la aplicación instalable conserva la interfaz y los scripts para el caso sin conexión (sin datos de los tableros).
 - El repositorio no contiene datos de usuarios: `data/`, `.env` y los archivos de base de datos están excluidos en `.gitignore`.

@@ -116,6 +116,7 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 | `sticky`, `text`, `shape`, `frame`, `card`, `code`, `emoji`, `connector` | yes | all listed fields |
 | `table` | yes, with `cells` | position, colors; content through `cellUpdates` |
 | `image` | yes, with `src` as a data URL | all but `src` |
+| `link` | yes, with `url` | all but `src` |
 | `pen` | no | position, rotation, lock |
 | `file` | no | position, size, `alt` |
 | `chart` | no | position, size, `title` |
@@ -131,6 +132,7 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 - Moving a frame doesn't move what is inside it. Text height isn't adjusted to longer text.
 - `blockedBy` entries that don't exist, that you can't see or that would form a circle are dropped. Compare the answer with what you sent.
 - `private: true` marks your own note while private mode is running. Others see it only after it is revealed.
+- `link` is a card for a web address with `title`, `description`, `siteName` and an optional picture in `src`. The API never requests the address, so send what the card should show. `embed: true` offers the content on the board if the administration allows the host.
 - Images are checked like uploads in the browser. Image data (`src`) and pen `points` are only returned when you read a single element.
 
 A change is in effect when you get the answer. It is written to the database about a second later.

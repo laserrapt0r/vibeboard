@@ -13,6 +13,7 @@ data:
   PGUSER: {{ .Values.postgres.username | quote }}
   CLAMAV_HOST: {{ include "vibeboard.clamavHost" . | quote }}
   CLAMAV_PORT: {{ (.Values.clamav.enabled | ternary 3310 .Values.clamav.external.port) | quote }}
+  BLOCKED_NETWORKS: {{ .Values.blockedNetworks | default "" | quote }}
   BACKUP_KEEP: {{ .Values.backupKeep | quote }}
   LOG_LEVEL: {{ .Values.logging.level | quote }}
   LOG_FORMAT: {{ .Values.logging.format | quote }}

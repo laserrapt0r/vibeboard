@@ -13,6 +13,7 @@ data:
   PGUSER: "vibeboard"
   CLAMAV_HOST: "clamav"
   CLAMAV_PORT: "3310"
+  BLOCKED_NETWORKS: ""
   BACKUP_KEEP: "10"
   LOG_LEVEL: "info"
   # One JSON object per line suits log collectors

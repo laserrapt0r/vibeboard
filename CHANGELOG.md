@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.32.0] – 2026-12-23
+
+### Hinzugefügt
+- **Linkvorschau:** Eine eingefügte Webadresse wird zu einer Karte mit Titel, Beschreibung, Seitenname und Bild, wenn die Administration das unter „Zusammenarbeit“ einschaltet (Vorgabe: aus). Der Server ruft dann jede einzeln eingefügte Adresse auf. Eigene Netze mit öffentlichen Adressen sperrt `BLOCKED_NETWORKS`. Ohne Vorschau bleibt die Adresse wie bisher ein Text.
+- **Eingebettete Inhalte:** Inhalte von Hosts, die die Administration erlaubt (Vorgabe: keine), lassen sich direkt auf dem Board öffnen, zum Beispiel Videos. Sie laden erst nach einem Klick.
+- Die öffentliche API kennt den neuen Elementtyp `link`.
+
+### Sicherheit
+- Linkvorschauen erreichen nie interne Netze, auch nicht, wenn interne Webhook-Ziele erlaubt sind. Rahmen lassen sich nur von erlaubten Hosts und nur auf der Board-Seite laden.
+
 ## [4.31.0] – 2026-12-22
 
 ### Hinzugefügt

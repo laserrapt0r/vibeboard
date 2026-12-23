@@ -291,7 +291,7 @@ components:
               imageCount: { type: integer, description: Number of attached images. The images themselves are not available through the API. }
     ElementType:
       type: string
-      enum: [sticky, text, shape, frame, card, code, table, emoji, image, connector, pen, file, chart]
+      enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector, pen, file, chart]
     Color:
       type: string
       maxLength: 60
@@ -499,6 +499,19 @@ components:
             alt: { type: string, description: Alternative text }
             rotation: { $ref: "#/components/schemas/Rotation" }
             opacity: { $ref: "#/components/schemas/Opacity" }
+    Link:
+      description: Card for a web address. The API doesn't request the address; title, description and picture are what you send.
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: link }
+            url: { type: string, maxLength: 4096, description: http or https }
+            title: { type: string, maxLength: 300 }
+            description: { type: string, maxLength: 600 }
+            siteName: { type: string, maxLength: 100 }
+            embed: { const: true, description: Offer the content on the board. Only works for https addresses on hosts allowed by the administration. }
+            src: { type: string, description: "Preview picture as a data URL (PNG, JPEG, GIF or WebP, base64). Only when creating; returned only when reading a single element." }
     Connector:
       allOf:
         - $ref: "#/components/schemas/Layer"
@@ -560,6 +573,7 @@ components:
         - $ref: "#/components/schemas/Table"
         - $ref: "#/components/schemas/Emoji"
         - $ref: "#/components/schemas/Image"
+        - $ref: "#/components/schemas/Link"
         - $ref: "#/components/schemas/Connector"
         - $ref: "#/components/schemas/Pen"
         - $ref: "#/components/schemas/File"
@@ -576,6 +590,7 @@ components:
           table: "#/components/schemas/Table"
           emoji: "#/components/schemas/Emoji"
           image: "#/components/schemas/Image"
+          link: "#/components/schemas/Link"
           connector: "#/components/schemas/Connector"
           pen: "#/components/schemas/Pen"
           file: "#/components/schemas/File"
@@ -593,12 +608,12 @@ components:
         - $ref: "#/components/schemas/AnyElement"
     ElementCreate:
       description: |
-        Always needs `type`. All types but connector need `x` and `y`, connector `from` and `to`, table `cells`, emoji `char`, image `src`.
+        Always needs `type`. All types but connector need `x` and `y`, connector `from` and `to`, table `cells`, emoji `char`, image `src`, link `url`.
         Everything else has a default. Unknown fields are refused.
       type: object
       required: [type]
       properties:
-        type: { enum: [sticky, text, shape, frame, card, code, table, emoji, image, connector] }
+        type: { enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector] }
       allOf:
         - $ref: "#/components/schemas/AnyElement"
     ElementPatch:

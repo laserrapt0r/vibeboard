@@ -1,0 +1,207 @@
+'use strict';
+// Linkvorschau und eingebettete Inhalte ohne Internet: Schutz vor Abrufen interner Adressen, Weiterleitungen, Grenzen, Auswertung der Seite,
+// Erlaubnisliste und Bereinigung der Karte. Gegenstelle ist ein HTTP-Server auf diesem Rechner; Hostnamen löst der Test selbst auf.
+// Aufruf: npm run test:link
+process.env.BLOCKED_NETWORKS = '198.41.0.0/24, 2a01:4f8::/32';
+const assert = require('assert');
+const dgram = require('dgram');
+const dns = require('dns').promises;
+const { execFileSync } = require('child_process');
+const http = require('http');
+const guard = require('../lib/net-guard');
+const settings = require('../lib/settings');
+settings.get = async () => ({ security: { requireVirusScan: false }, collab: { linkPreviews: true, webhookPrivate: true } }); // ohne Datenbank
+const { preview, readMeta } = require('../lib/link-preview');
+const EmbedHosts = require('../public/js/embed-hosts.js');
+const { sanitizeElement } = require('../lib/sanitize');
+const E = require('../lib/api-elements');
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+(async () => {
+  /* ---------------- Adressen ---------------- */
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255', '::', '::1', 'fe80::1', 'fc00::1', '::ffff:127.0.0.1', '::ffff:10.0.0.1',
+    '64:ff9b::7f00:1', '2002:7f00:1::', '2002:c0a8:101::1']) {
+    assert.ok(guard.isInternal(ip), `intern: ${ip}`);
+    assert.ok(!guard.isPublic(ip), `nicht öffentlich: ${ip}`);
+    await assert.rejects(guard.resolvePublic(ip.includes(':') ? `[${ip}]` : ip), undefined, ip);
+  }
+  for (const ip of ['2001:db8::1', '2001::1', '3fff::1', '4000::1', '100::1']) assert.ok(!guard.isPublic(ip), `nicht öffentlich: ${ip}`);
+  for (const ip of ['8.8.8.8', '93.184.216.34', '2606:4700::1111', '2a00:1450::1']) assert.ok(guard.isPublic(ip), `öffentlich: ${ip}`);
+
+  for (const ip of ['168.63.129.16', '203.0.113.5', '198.41.0.4', '2a01:4f8::1', '2002:c629:4::1']) assert.ok(!guard.isPublic(ip), `gesperrt: ${ip}`);
+  for (const bad of ['10.0.0.0/33', 'quatsch', '10.0.0.0/8/8', '10.0.0.0/']) {
+    assert.throws(() => execFileSync(process.execPath, ['-e', "require('./lib/net-guard')"], { cwd: `${__dirname}/..`, env: { ...process.env, BLOCKED_NETWORKS: bad }, stdio: 'pipe' }), /ungültiges Netz/, bad);
+  }
+
+  // Namensauflösung mit eigenem kleinen Nameserver: Eine einzige interne Adresse genügt zum Ablehnen
+  const zone = { 'gut.test': [['8.8.8.8'], []], 'beide.test': [['8.8.8.8'], ['2606:4700::1111']], 'nur6.test': [[], ['2606:4700::1111']], 'gemischt.test': [['8.8.8.8', '10.0.0.1'], []], 'innen6.test': [['8.8.8.8'], ['fd00::1']], 'leer.test': [[], []] };
+  const ns = dgram.createSocket('udp4');
+  ns.on('message', (q, from) => {
+    const labels = [];
+    let i = 12;
+    for (; q[i]; i += q[i] + 1) labels.push(q.toString('latin1', i + 1, i + 1 + q[i]));
+    const v6 = q.readUInt16BE(i + 1) === 28, list = zone[labels.join('.').toLowerCase()]?.[v6 ? 1 : 0] || [];
+    const head = Buffer.from(q.subarray(0, 12));
+    head.writeUInt16BE(0x8180, 2);
+    head.writeUInt16BE(list.length, 6);
+    head.writeUInt32BE(0, 8);
+    const bytes = (a) => (v6 ? Buffer.from(a.split('::').map((x) => x.split(':').map((y) => y.padStart(4, '0')).join('')).reduce((l, r) => l + r.padStart(32 - l.length, '0')), 'hex') : Buffer.from(a.split('.').map(Number)));
+    ns.send(Buffer.concat([head, q.subarray(12, i + 5), ...list.map((a) => Buffer.concat([Buffer.from([0xc0, 12, 0, v6 ? 28 : 1, 0, 1, 0, 0, 0, 9, 0, v6 ? 16 : 4]), bytes(a)]))]), from.port, from.address);
+  });
+  await new Promise((r) => ns.bind(0, '127.0.0.1', r));
+  const resolver = new dns.Resolver({ timeout: 1000, tries: 1 });
+  resolver.setServers([`127.0.0.1:${ns.address().port}`]);
+  for (const host of ['gut.test', 'beide.test']) assert.deepStrictEqual(await guard.resolvePublic(host, resolver), { address: '8.8.8.8', family: 4 }, host);
+  assert.deepStrictEqual(await guard.resolvePublic('nur6.test', resolver), { address: '2606:4700::1111', family: 6 });
+  for (const host of ['gemischt.test', 'innen6.test', 'leer.test', 'fehlt.test']) await assert.rejects(guard.resolvePublic(host, resolver), undefined, host);
+  ns.close();
+
+  /* ---------------- Abruf ---------------- */
+  const hits = [];
+  const pages = {};
+  const server = http.createServer((req, res) => {
+    hits.push({ path: req.url, host: req.headers.host, headers: req.headers });
+    const p = pages[req.url.split('?')[0]];
+    if (!p) return res.writeHead(404).end();
+    return p(req, res);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const html = (body, headers = {}) => (_q, res) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...headers }).end(body);
+  const to = (location) => (_q, res) => res.writeHead(302, { Location: location }).end();
+  // „*.test“ führt zum Testserver, „intern.test“ und alles andere gilt als gesperrt
+  const asked = [];
+  const net = { ports: new Set([String(port)]), resolve: async (host) => {
+    asked.push(host);
+    if (!host.endsWith('.test') || host === 'intern.test') throw new Error('Adresse nicht erlaubt');
+    return { address: '127.0.0.1', family: 4 };
+  } };
+  const at = (path, host = 'seite.test') => `http://${host}:${port}${path}`;
+  const get = (url) => preview(url, { userId: '1' }, net);
+  const refused = async (url, why) => {
+    const t = Date.now();
+    await assert.rejects(get(url), (e) => e.status === 422 && e.message === 'Für diese Adresse ist keine Vorschau möglich.', why);
+    assert.ok(Date.now() - t >= 1400, `${why}: Die Dauer verrät nichts`);
+  };
+
+  pages['/gut'] = html(`<html><head><title>Seitentitel</title><meta property="og:title" content="Gr&uuml;&szlig;e &amp; <b>mehr</b>"><meta content='Zeile 1
+    Zeile 2' name=description><meta property="og:site_name" content="Beispiel"><meta property="og:image" content="/bild.png?a=1&amp;b=2"></head>`);
+  pages['/bild.png'] = (_q, res) => res.writeHead(200, { 'Content-Type': 'text/plain' }).end(PNG);
+  const good = await get(at('/gut'));
+  assert.deepStrictEqual(good, { url: at('/gut'), title: 'Grüße & <b>mehr</b>', description: 'Zeile 1 Zeile 2', name: 'Beispiel', src: `data:image/png;base64,${PNG.toString('base64')}` });
+  assert.strictEqual(hits.at(-1).path, '/bild.png?a=1&b=2');
+  assert.strictEqual(hits[0].host, `seite.test:${port}`);
+  assert.ok(hits.every((x) => !x.headers.cookie && !x.headers.referer && !x.headers.authorization && !/vibeboard/i.test(JSON.stringify(x.headers))), 'nichts über Person oder Installation');
+
+  // Bilder: SVG, Text und interne Ziele entfallen, der Rest bleibt
+  pages['/svg'] = html('<title>S</title><meta property="og:image" content="/x.svg">');
+  pages['/x.svg'] = (_q, res) => res.writeHead(200, { 'Content-Type': 'image/png' }).end('<svg xmlns="http://www.w3.org/2000/svg"/>');
+  pages['/innen'] = html(`<title>I</title><meta property="og:image" content="${at('/bild.png', 'intern.test')}">`);
+  pages['/daten'] = html('<title>D</title><meta property="og:image" content="file:///etc/passwd">');
+  for (const [p, title] of [['/svg', 'S'], ['/innen', 'I'], ['/daten', 'D']]) {
+    const t = Date.now();
+    assert.deepStrictEqual(await get(at(p)), { url: at(p), title, description: '', name: 'seite.test' });
+    assert.ok(Date.now() - t >= 1400, `${p}: Die Dauer verrät nicht, warum das Bild fehlt`);
+  }
+
+  // Weiterleitungen: höchstens drei, jede neu geprüft
+  pages['/w1'] = to('/w2');
+  pages['/w2'] = to(at('/w3', 'zwei.test'));
+  pages['/w3'] = to('/ziel');
+  pages['/w0'] = to('/w1');
+  pages['/ziel'] = html('<title>Ziel</title>');
+  asked.length = 0;
+  assert.strictEqual((await get(at('/w1'))).name, 'zwei.test');
+  assert.deepStrictEqual(asked, ['seite.test', 'seite.test', 'zwei.test', 'zwei.test'], 'jeder Schritt wird neu aufgelöst');
+  pages['/nach-innen'] = to(at('/gut', 'intern.test'));
+  pages['/lokal'] = to(`http://127.0.0.1:${port}/gut`);
+  pages['/datei'] = to('file:///etc/passwd');
+  pages['/anderer-port'] = to('http://seite.test:22/');
+  const before = hits.length;
+  pages['/pdf'] = (_q, res) => res.writeHead(200, { 'Content-Type': 'application/pdf' }).end('%PDF');
+  pages['/gepackt'] = html('x', { 'Content-Encoding': 'gzip' });
+  await Promise.all([[at('/w0'), 'vier Weiterleitungen'], [at('/nach-innen'), 'Weiterleitung nach innen'], [at('/lokal'), 'Weiterleitung auf die eigene Adresse'], [at('/datei'), 'Weiterleitung auf eine Datei'],
+    [at('/anderer-port'), 'Weiterleitung auf anderen Port']].map((x) => refused(...x)));
+  assert.ok(!hits.slice(before).some((x) => x.path === '/gut'), 'gesperrte Ziele werden nie aufgerufen');
+  await Promise.all([[at('/fehlt'), '404'], [at('/pdf'), 'kein HTML'], [at('/gepackt'), 'gepackt'], [at('/gut', 'intern.test'), 'intern'], ['http://seite.test/', 'Port nicht erlaubt'], [`http://a:b@seite.test:${port}/gut`, 'Zugangsdaten'],
+    [`ftp://seite.test:${port}/`, 'anderes Protokoll'], ['quatsch', 'keine Adresse']].map((x) => refused(...x)));
+
+  // Ohne den Ersatz für den Test: Interne Adressen bleiben gesperrt, auch wenn sie für Webhooks erlaubt sind
+  const real = hits.length;
+  await Promise.all(['http://127.0.0.1/', 'http://127.1/', 'http://0x7f000001/', 'http://2130706433/', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://169.254.169.254/latest/meta-data', `http://127.0.0.1:${port}/gut`]
+    .map((u) => assert.rejects(preview(u), (e) => e.status === 422, u)));
+  assert.strictEqual(hits.length, real);
+
+  // Zu Großes wird abgeschnitten (Seite) bzw. weggelassen (Bild); Hinhalten endet nach der Gesamtzeit
+  pages['/lang'] = (_q, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.write('<title>Lang</title>' + ' '.repeat(600 * 1024));
+    const t = setInterval(() => res.write('x'), 50);
+    res.on('close', () => clearInterval(t));
+  };
+  assert.strictEqual((await get(at('/lang'))).title, 'Lang');
+  pages['/grossbild'] = html('<title>G</title><meta property="og:image" content="/riese.png">');
+  pages['/riese.png'] = (_q, res) => res.writeHead(200).end(Buffer.concat([PNG, Buffer.alloc(3.1 * 1024 * 1024)]));
+  assert.ok(!('src' in (await get(at('/grossbild')))));
+  pages['/tropfen'] = (_q, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    const t = setInterval(() => res.write(' '), 200);
+    res.on('close', () => clearInterval(t));
+  };
+  const t0 = Date.now();
+  await refused(at('/tropfen'), 'hinhaltende Seite');
+  assert.ok(Date.now() - t0 < 10000, 'Gesamtzeit');
+  const stuck = { ...net, resolve: () => new Promise((_r, no) => setTimeout(() => no(new Error('spät')), 8500)) };
+  await assert.rejects(preview(at('/gut'), {}, stuck), (e) => e.status === 422, 'hängende Namensauflösung');
+  await new Promise((r) => setTimeout(r, 800)); // Ihr später Fehler darf den Prozess nicht beenden
+
+  // Nicht mehr als zehn gleichzeitig
+  const many = await Promise.allSettled(Array.from({ length: 14 }, () => get(at('/ziel'))));
+  assert.strictEqual(many.filter((r) => r.reason?.status === 429).length, 4);
+  assert.strictEqual((await get(at('/ziel'))).title, 'Ziel', 'danach geht es weiter');
+  server.closeAllConnections();
+  server.close();
+
+  /* ---------------- Auswertung ---------------- */
+  assert.strictEqual(readMeta('<TITLE lang="de">A &#8211; B &#x1F600; &unbekannt; &#0;</TITLE>').title, 'A – B 😀 &unbekannt;');
+  assert.strictEqual(readMeta('<meta name="description" content="a > b"><meta property="og:title" content="">').description, 'a > b');
+  for (const bad of ['<title'.repeat(80000), '<meta'.repeat(100000), '<meta a="'.repeat(60000), '<meta ' + 'a '.repeat(250000), `<meta content="${'x'.repeat(500000)}`, '<meta' + ' '.repeat(500000)]) {
+    const t = Date.now();
+    readMeta(bad);
+    assert.ok(Date.now() - t < 1500, `verstümmelte Seite in ${Date.now() - t} ms`);
+  }
+
+  /* ---------------- Erlaubnisliste ---------------- */
+  const list = EmbedHosts.parseList('Video.Example.org\nhttps://www.beispiel.de/pfad, *.example.com;müller.example');
+  assert.deepStrictEqual(list, { hosts: ['video.example.org', 'www.beispiel.de', '*.example.com', 'xn--mller-kva.example'], bad: [], full: false });
+  const lots = Array.from({ length: 100 }, (_, i) => `h${i}.de`);
+  assert.ok(!EmbedHosts.parseList([...lots, 'H1.de'].join(' ')).full && EmbedHosts.parseList([...lots, 'x.de'].join(' ')).full && EmbedHosts.parseList(lots.map((x) => 'a'.repeat(50) + x).join(' ')).full, 'Länge der Liste');
+  for (const s of ['*', '*.com', 'localhost', 'a.de:8443', "a.de'", "'self'", 'http://a.de', 'data:', '10.0.0.1', 'a.*.de', 'u@a.de', '[::1]', '*.*.a.de', '"a.de"']) assert.strictEqual(EmbedHosts.cleanHost(s), null, `abgelehnt: ${s}`);
+  assert.deepStrictEqual(EmbedHosts.sources(['video.example.org', '*.example.com', "x.de; script-src *", 'board.example.org'], 'board.example.org'), ['https://video.example.org', 'https://*.example.com']);
+  const ok = (u, own = 'board.example.org') => !!EmbedHosts.allowed(u, ['video.example.org', '*.example.com', '*.example.org'], own);
+  for (const u of ['https://video.example.org/x?y=1', 'https://a.b.example.com/']) assert.ok(ok(u), u);
+  for (const u of ['http://video.example.org/', 'https://example.com/', 'https://bexample.com/', 'https://example.com.boese.test/', 'https://video.example.org:8443/', 'https://a:b@video.example.org/', 'javascript:alert(1)', 'data:text/html,x', '//video.example.org/',
+    'https://board.example.org/board/x', 'https://BOARD.example.org/', '', null]) assert.ok(!ok(u), `nicht erlaubt: ${u}`);
+  assert.ok(!ok('https://video.example.org/', ''), 'ohne bekannte eigene Adresse gar nicht');
+  assert.ok(!EmbedHosts.allowed('https://video.example.org/', [], 'b.de') && !EmbedHosts.allowed('https://video.example.org/', undefined, 'b.de'), 'leere Liste erlaubt nichts');
+
+  /* ---------------- Karte ---------------- */
+  const el = (o) => sanitizeElement({ id: 'l1', type: 'link', x: 0, y: 0, w: 10, h: 10, ...o });
+  assert.strictEqual(el({ url: ' https://a.de/b?c=ü ' }).url, 'https://a.de/b?c=ü');
+  for (const url of ['javascript:alert(1)', 'data:text/html,x', 'a.de', 'https://', 'https://a.de/"onload=x', 'https://a.de/<b>', 'mailto:a@b.de', 'https://bank.example:x@boese.test/', 'https://a.de/\u0007', 'https://a.de/\u202egnp.x', 7, null, 'https://a.de/' + 'x'.repeat(5000)]) assert.ok(!('url' in el({ url })), `verworfen: ${String(url).slice(0, 40)}`);
+  assert.strictEqual(el({ url: 'https://a.de/@wer?x=a@b' }).url, 'https://a.de/@wer?x=a@b');
+  assert.ok(!('src' in el({ src: 'data:image/svg+xml;base64,AAAA' })) && !('src' in el({ src: 'https://a.de/x.png' })) && 'src' in el({ src: 'data:image/png;base64,AAAA' }));
+  assert.ok(!('embed' in el({ embed: 'ja' })) && el({ embed: true }).embed === true);
+  assert.deepStrictEqual([el({ title: 'x'.repeat(999) }).title.length, el({ description: 'x'.repeat(999) }).description.length, el({ name: 'x'.repeat(999) }).name.length], [300, 600, 100]);
+  const made = E.forCreate({ type: 'link', x: 0, y: 0, url: 'https://a.de/', title: 'T', siteName: 'A', embed: true });
+  assert.ok(made.url === 'https://a.de/' && made.name === 'A' && made.embed === true && made.w === 320);
+  assert.deepStrictEqual(Object.keys(E.toApi({ ...made, id: 'l1', src: 'data:image/png;base64,AAAA' })).filter((k) => ['url', 'siteName', 'src', 'name'].includes(k)).sort(), ['siteName', 'url'], 'Bilddaten nur beim Einzelabruf');
+  for (const o of [{}, { url: 'javascript:x' }, { url: 'https://a.de/', src: 'data:image/svg+xml;base64,AAAA' }, { url: 'https://a.de/', embed: 1 }]) assert.throws(() => E.forCreate({ type: 'link', x: 0, y: 0, ...o }), (e) => e.status === 400);
+
+  console.log('Linkvorschau und Einbettung: bestanden');
+  process.exit(0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -1,6 +1,6 @@
 // Board-Inhalte als Text: CSV-Dateien und Klartext für die Zwischenablage. Was hinein darf, entscheidet exportable() in ui.js.
 import { T, DEC } from './i18n.js';
-import { shownCells, cardTags, safeLink, PRIORITIES, assigneeNames } from './render.js';
+import { shownCells, cardTags, safeLink, webUrl, PRIORITIES, assigneeNames } from './render.js';
 import { bounds, frames, app } from './core.js';
 import { toCsv } from './csv.js';
 
@@ -30,6 +30,7 @@ function contentOf(el, sep) {
     case 'image': return el.alt || '';
     case 'file': return [el.name, el.alt].filter(Boolean).join(' – ');
     case 'chart': return el.title || '';
+    case 'link': return [el.title || el.name, el.description, sep === ' | ' ? '' : el.url].filter(Boolean).join(' – ');
     default: return el.text || '';
   }
 }
@@ -71,7 +72,7 @@ export function boardCsv(els, label, named) {
     const name = frame ? frame.title || T('Frame') : '';
     if (!String(text).trim() && !tags && el.type !== 'card') continue;
     rows.push([isTopic(el) ? T('Thema') : label(el), name, text, card.description, card.status, assigneeNames(card, '; '), card.start, card.due,
-      Object.hasOwn(PRIORITIES, card.priority || '') ? PRIORITIES[card.priority].label : '', card.points, card.key, tags, safeLink(el.link)]);
+      Object.hasOwn(PRIORITIES, card.priority || '') ? PRIORITIES[card.priority].label : '', card.points, card.key, tags, el.type === 'link' ? webUrl(el.url) : safeLink(el.link)]);
   }
   return { count: rows.length, csv: toCsv([head, ...rows], DELIM) };
 }

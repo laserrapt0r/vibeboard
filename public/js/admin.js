@@ -696,6 +696,8 @@ async function collab() {
   const trashDays = h('input', { type: 'number', min: 1, max: 365, value: c.trashDays });
   const webhooks = h('input', { type: 'checkbox', checked: c.webhooks });
   const webhookPrivate = h('input', { type: 'checkbox', checked: c.webhookPrivate });
+  const linkPreviews = h('input', { type: 'checkbox', checked: c.linkPreviews });
+  const embedHosts = h('textarea', { rows: 4, spellcheck: 'false', placeholder: 'video.example.org\n*.example.com' }, c.embedHosts);
   const form = h('form', { class: 'form admin-form', onsubmit: async (e) => {
     e.preventDefault();
     err.hide();
@@ -710,7 +712,7 @@ async function collab() {
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
         teamCreation: teamCreation.value, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
-        webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked,
+        webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, embedHosts: embedHosts.value,
       } } });
       toast(T('Einstellungen gespeichert'));
       collab();
@@ -761,6 +763,11 @@ async function collab() {
     h('label', { class: 'check' }, webhooks, T('Webhooks erlauben (Microsoft Teams, Slack, Matrix oder JSON)')),
     h('label', { class: 'check' }, webhookPrivate, T('Auch interne Adressen zulassen (Intranet, localhost) und http ohne Verschlüsselung')),
     h('p', { class: 'muted small' }, T('Personen können Benachrichtigungen an einen eigenen Kanal schicken lassen, Team-Verwaltende neue Team-Boards und Retro-Zusammenfassungen. Der Server ruft dabei fremde Adressen auf; interne Netze sind gesperrt, solange die zweite Option aus ist. Die Weitergabe an den Chat-Dienst gehört in die Datenschutzerklärung.'))),
+  h('fieldset', {}, h('legend', {}, T('Links und eingebettete Inhalte')),
+    h('label', { class: 'check' }, linkPreviews, T('Vorschaukarten für eingefügte Webadressen (Titel, Beschreibung, Bild)')),
+    h('p', { class: 'muted small' }, T('Der Server ruft dafür die eingefügte Adresse auf; die Seite sieht seine IP-Adresse, aber keine Angaben zu Person oder Board. Das geschieht bei jeder einzeln eingefügten Adresse: Links, die nur einmal gelten, sind danach verbraucht. Interne Netze sind immer gesperrt; eigene Netze mit öffentlichen Adressen sperrt BLOCKED_NETWORKS.')),
+    h('label', {}, T('Inhalte dieser Hosts dürfen auf Boards eingebettet werden (einer je Zeile, leer = keine)'), embedHosts),
+    h('p', { class: 'muted small' }, T('Zum Beispiel video.example.org oder *.example.com für alle Unterdomains. Geladen wird erst nach einem Klick, dann verbindet sich der Browser direkt mit dem Anbieter. Trage nur Hosts ein, denen du vertraust. Offene Boards übernehmen Änderungen nach dem Neuladen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
   section(T('Zusammenarbeit'), form);
