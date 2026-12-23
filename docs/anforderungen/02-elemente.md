@@ -566,6 +566,7 @@
   - Eine Datei darf höchstens 128 KB Stilregeln mit 5000 Selektoren, 1000 Angaben zu Namensräumen und 32 Ebenen enthalten. `npm run test:svg` misst feindliche Dateien in voller Größe.
   - Auf dem Board liegt eine Kopie als Bild mit dem Namen der Form als Beschreibung. Wer das Paket ändert oder löscht, verändert kein Board, und kein Board verrät ein Paket: Die Kopie enthält Zeichnung und Namen der Form, aber keine Kennung des Pakets.
   - Mit dem Konto bzw. dem Team werden auch seine Pakete gelöscht. Anlegen, Hochladen und Löschen stehen im Sicherheitsprotokoll.
+  - Geändert in 4.46.1: Der Server begrenzt das Ergebnis schon beim Umwandeln einer SVG-Datei, nicht erst danach.
 
 ### REQ-ELEM-045 Organigramm aus Text oder CSV
 - **Seit:** 4.43.0 · **Priorität:** Kann · **Status:** umgesetzt

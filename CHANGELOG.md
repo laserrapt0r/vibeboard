@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
-## [4.47.0] – 2026-12-23
+## [4.47.0] – 2026-12-24
 
 ### Hinzugefügt
 - **Ton und Video auf dem Board:** MP4, WebM, MOV, MP3, M4A, OGG und WAV hochladen und per Doppelklick abspielen. Nichts startet von selbst und nichts wird umgewandelt: Was läuft, hängt vom Browser ab. Standardmäßig an, bis 25 MB je Datei.
@@ -23,6 +23,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Sicherheit
 - Rechte und Sichtbarkeit einer Aufnahme prüft der Server bei jedem Teilbereich neu, nicht nur beim Start der Wiedergabe.
 - Vorlagenpakete gelten beim Einlesen als nicht vertrauenswürdig: Grenzen für Größe, Tiefe und Mengen, Prüfung jedes Elements und jedes Bildes samt Virenscan, in einem eigenen Prozess.
+
+## [4.46.1] – 2026-12-24
+
+### Sicherheit
 - SVG-Dateien für eigene Formen: Mehrere eigens dafür gebaute Dateien zugleich konnten den Arbeitsspeicher eines Containers mit 1 GB aufbrauchen und den Server beenden (seit 4.42.0). Das Ergebnis ist jetzt schon während der Umwandlung begrenzt.
 
 ## [4.46.0] – 2026-12-23
