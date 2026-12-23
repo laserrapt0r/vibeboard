@@ -521,6 +521,8 @@ body.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
 .own-manage { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
 .own-pack-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; overflow-wrap: anywhere; }
 .own-pack-row .row { flex-wrap: wrap; }
+/* Als Bild kennt eine Form die Textfarbe der Oberfläche nicht: Schwarzes braucht im dunklen Design einen hellen Grund, wie auf dem Board */
+body.dark :is(.own-shape, .own-shape-list, .shape-ghost) img { background: #e9ecef; border-radius: 4px; }
 .own-shape-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .own-shape-list li { display: flex; align-items: center; gap: 10px; }
 .own-shape-list li > span:first-child { flex: 0 0 30px; height: 30px; }

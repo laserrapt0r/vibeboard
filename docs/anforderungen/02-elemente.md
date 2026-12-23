@@ -551,7 +551,8 @@
   - Grenzen: 10 Pakete je Person und je Team, 300 Formen und 3 MB je Paket, 100 Dateien und 4 MB je Aufruf. Sie gelten auch bei gleichzeitigen Aufrufen.
   - Dazu kommt eine Grenze je Person über alles, was sie hochgeladen hat, auch in Teams: 1500 Formen und 15 MB. Es zählt, bis die Formen gelöscht sind.
   - Geprüft wird in einem eigenen Thread mit Grenzen für Zeit (2 s je Datei) und Speicher, ohne offene Transaktion. Keine Datei hält den Server auf. Je Person
-    läuft ein Aufruf zugleich, auf dem Server zwei; in zehn Minuten nimmt er je Person höchstens 40 MB an, abgelehnte Dateien zählen mit.
-  - Eine Datei darf höchstens 128 KB Stilregeln mit 5000 Selektoren enthalten. `npm run test:svg` misst feindliche Dateien in voller Größe.
+    läuft ein Aufruf zugleich, auf dem Server zwei, für die Administration ein eigener. Wer länger als 15 s auf einen Platz wartet, bekommt eine Meldung (429).
+    In zehn Minuten nimmt der Server je Person höchstens 40 MB an und rechnet höchstens 30 s, abgelehnte Dateien zählen mit.
+  - Eine Datei darf höchstens 128 KB Stilregeln mit 5000 Selektoren, 1000 Angaben zu Namensräumen und 32 Ebenen enthalten. `npm run test:svg` misst feindliche Dateien in voller Größe.
   - Auf dem Board liegt eine Kopie als Bild mit dem Namen der Form als Beschreibung. Wer das Paket ändert oder löscht, verändert kein Board, und kein Board verrät ein Paket: Die Kopie enthält Zeichnung und Namen der Form, aber keine Kennung des Pakets.
   - Mit dem Konto bzw. dem Team werden auch seine Pakete gelöscht. Anlegen, Hochladen und Löschen stehen im Sicherheitsprotokoll.
