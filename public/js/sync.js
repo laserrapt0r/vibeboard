@@ -201,7 +201,13 @@ export class Sync {
     this.handlers[type] && this.handlers[type](data);
   }
 
+  // Eine Nachricht kann die letzte offene Eingabe bestätigen oder beenden (ops, tsync, hello), auch lange nach der Antwort auf das Paket
   dispatch(msg) {
+    this.handle(msg);
+    this.settleTail();
+  }
+
+  handle(msg) {
     // Der Server prüft das schon (as); hier steht es noch einmal, damit nie ein fremder Stand über die eigene Arbeit gelegt wird
     if (msg.type === 'hello' && msg.me && String(msg.me.userId) !== String(this.user.id)) return this.emit('otherUser');
     if (this.paused) return;
@@ -460,7 +466,10 @@ export class Sync {
     // „Moderation beenden“ gibt es gerade für die, die eine verwaiste Sperre aussperrt; der Server prüft das Recht
     // Eine Bearbeitungssperre hält keine laufende Präsentation an; auch hier prüft der Server
     // Die Rolle hat sich beim Tippen geändert: Offenes kann nicht mehr ankommen
-    if (this.viewOnly && !this.notes && (o.op === 'ttext' || o.op === 'tsync')) return this.texts.abandon();
+    if (this.viewOnly && !this.notes && (o.op === 'ttext' || o.op === 'tsync')) {
+      this.texts.abandon();
+      return this.settleTail();
+    }
     if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'moderation', 'presentation', 'breakout', 'incognito'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
     if (o.op === 'vote') delete o.userId;
     if (o.op === 'tsync' && this.asking.has(o.id)) return; // fragt sonst alle paar Sekunden nach
@@ -505,6 +514,8 @@ export class Sync {
     // Während des Wartens in der Kette kann das Paket durch angenommene neuere Änderungen leer geworden sein
     if (!ops.length) {
       this.sending = this.sending.filter((x) => x !== ops);
+      this.settleTail();
+      this.emitState();
       return Promise.resolve();
     }
     if (this.paused || this.held) {
