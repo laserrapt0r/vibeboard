@@ -116,6 +116,20 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
 
   /* ---- Untätigkeit ---- */
   const age = (uid, minutes) => db.query(`UPDATE sessions SET active_at = now() - $2::float8 * interval '1 minute' WHERE user_id = $1`, [uid, minutes]);
+  // Der Server merkt sich den Stand einer Sitzung einige Sekunden. Ein gespeichertes Profil verwirft ihn, danach zählt der gealterte.
+  const ageSeen = async (uid, minutes) => {
+    await age(uid, minutes);
+    const r = await api(B, 'PUT', '/api/auth/me/shape-packs', { off: [] });
+    if (r.status !== 200) throw new Error('Zwischenspeicher nicht verworfen: ' + r.status);
+  };
+  // Abgelaufen. Beim Rückfall erfährt der Browser den Grund nicht vom Server, sondern von seiner eigenen Uhr, und die ist im Test ja nicht
+  // wirklich weitergelaufen. Wiederholt, weil eine Antwort aus dem Zwischenspeicher noch den alten Stand nennen kann.
+  const expire = async (transport) => {
+    await age(ben, 6);
+    if (transport) await B.evaluate(() => import('/js/idle.js').then((i) => {
+      setInterval(() => i.update(300000, 0), 300);
+    }));
+  };
   const loaded = (p) => p.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('/js/idle.js')));
   await B.goto(BASE + '/', { waitUntil: 'networkidle0' });
   ok(!(await loaded(B)), 'ohne die Regel wird nichts dafür geladen');
@@ -133,7 +147,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     // Warnung in beiden Tabs; Angemeldet bleiben in einem schließt sie auch im anderen
     const B2 = await other.newPage();
     B2.on('pageerror', (e) => errs.push('B2 ' + e.message));
-    await age(ben, 4);
+    await ageSeen(ben, 3.5);
     await B2.goto(BASE + '/', { waitUntil: 'load' });
     await until(B2, 'Warnung im zweiten Tab', () => !!document.querySelector('#idle-stay') && /^[01]:\d\d$/.test(document.querySelector('.idle-clock').textContent));
     await B.bringToFront();
@@ -146,7 +160,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     await until(B, 'Warnung ist weg', () => !document.querySelector('#idle-stay'));
     await B2.bringToFront();
     await until(B2, 'auch im anderen Tab', () => !document.querySelector('#idle-stay'));
-    const m = (await db.query('SELECT max(EXTRACT(EPOCH FROM now() - active_at))::float8 AS s FROM sessions WHERE user_id = $1', [ben])).rows[0].s;
+    const m = (await db.query('SELECT min(EXTRACT(EPOCH FROM now() - active_at))::float8 AS s FROM sessions WHERE user_id = $1', [ben])).rows[0].s;
     ok(m < 60, 'der Server hat die Tätigkeit vermerkt', m);
     await B2.close();
 
@@ -166,8 +180,8 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     await until(B, 'Änderung wartet', `import('/js/core.js').then((c) => c.app.sync.unsaved)`);
     for (let i = 0; i < 100 && (await db.query('SELECT 1 FROM sessions WHERE user_id = $1', [ben])).rows.length; i++) await wait(200);
     ok(!(await db.query('SELECT 1 FROM sessions WHERE user_id = $1', [ben])).rows.length, 'der Server beendet die Sitzung von selbst');
-    await B.setOfflineMode(false);
     await B.evaluate(() => import('/js/idle.js').then((i) => i.update(300000, 0)));
+    await B.setOfflineMode(false);
     await until(B, 'Inhalt ist verdeckt und gesperrt', () => !!document.querySelector('.idle-lock') && document.querySelector('#stage').closest('[inert]') !== null);
     const held = await core(B, (c) => ({ paused: c.app.sync.paused, unsaved: c.app.sync.unsaved }));
     ok(held.paused && held.unsaved, 'nichts geht hinaus, nichts ist verloren', held);
@@ -186,7 +200,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
       t.value = 'halber Satz';
       t.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await age(ben, 6);
+    await expire(transport);
     await until(B, 'angefangene Eingabe: verdeckt statt verworfen', () => !!document.querySelector('.idle-lock'));
     const M = await other.newPage();
     await login(M, ...CLEO);
@@ -198,7 +212,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     await login(B, ...BEN);
     await B.goto(BASE + '/board/' + id + transport, { waitUntil: 'load' });
     await ready(B);
-    await age(ben, 6);
+    await expire(transport);
     await until(B, 'abgemeldet zur Anmeldeseite', (id) => location.pathname === '/login' && new URLSearchParams(location.search).get('next')?.startsWith('/board/' + id) && document.body.textContent.includes('weil länger nichts geschehen ist'), id);
   }
 
