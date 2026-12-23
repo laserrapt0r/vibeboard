@@ -192,6 +192,16 @@ const SEEDS = {
     await c.query(`INSERT INTO user_templates (name, org, data, created_by, lang, tags, featured) VALUES ('Zentral', true, '[]', 1, 'de', ARRAY['Planung'], true)`);
     await c.query(`INSERT INTO template_links (board_id, token_hash, created_by, expires_at, max_uses) VALUES ('b1', 'hash-vorlagenlink', 1, now() + interval '7 days', 5)`);
   },
+  32: async (c) => {
+    await c.query(`UPDATE users SET bio = 'Leitet das Projekt' WHERE id = 1`);
+    await c.query(`INSERT INTO user_avatars (user_id, rev, mime, data) VALUES (1, 'stand1', 'image/png', '\\x89504e47')`);
+    await c.query(`INSERT INTO comment_marks (board_id, user_id, element_id, pinned, unread) VALUES ('b1', 1, 'kommentar1', true, true)`);
+    const r = (await c.query(`INSERT INTO reviews (board_id, element_id, due, created_by, locked, reminded_at) VALUES ('b1', 'gesperrt', '2026-01-31', 1, true, now()) RETURNING id`)).rows[0].id;
+    await c.query(`INSERT INTO review_people (review_id, user_id, decision, comment, decided_at) VALUES ($1, 1, 'changes', 'Bitte Titel kürzen', now())`, [r]);
+    const o = (await c.query(`INSERT INTO review_rounds (review_id, round, closed_by) VALUES ($1, 1, 1) RETURNING id`, [r])).rows[0].id;
+    await c.query(`INSERT INTO review_round_people (round_id, user_id, decision) VALUES ($1, 1, 'changes')`, [o]);
+    for (const kind of ['mention_all', 'mention_text', 'review_changes', 'review_due']) await c.query(`INSERT INTO notifications (user_id, board_id, kind, element_id) VALUES (1, 'b1', $1, 'e1')`, [kind]);
+  },
 };
 
 async function structure(c, schema) {

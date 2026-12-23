@@ -1215,7 +1215,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Jede Operation, die es im Code gibt, ist entweder bewusst erlaubt oder gesperrt. Unbekanntes ist gesperrt.
     const known = ['../lib/boards.js', '../lib/retro.js'].flatMap((f) => [...require('fs').readFileSync(require.resolve(f), 'utf8').matchAll(/^\s+case '(\w+)':/gm)].map((m) => m[1]));
     assert.ok(known.length > 20 && known.includes('picker') && known.includes('upsert'));
-    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout'];
+    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout', 'commentLabels'];
     const free = ['upsert', 'delete', 'tpatch', 'tstruct', 'rename', 'startView', 'background', 'clearReactions', 'cardFields', 'layers', 'timer', 'voting', 'spotlight', 'incognito'];
     assert.deepStrictEqual(known.filter((k) => !named.includes(k) && !free.includes(k)), [], 'neue Operation: hier einordnen, ob sie im Inkognito-Modus Namen zeigt');
     assert.ok(free.every((k) => boards.INCOGNITO_OPS.has(k)) && named.every((k) => k === 'moderation' || !boards.INCOGNITO_OPS.has(k)));
@@ -1657,6 +1657,174 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(b.elements.get('n').text, 'yxText', 'die eigene Wiederholung schon');
     const steps = a.res.all.at(-1).entries;
     assert.deepStrictEqual(steps.map((e) => e.opId), ['gleich', undefined], 'Nachfrage nennt nur eigene Kennungen');
+  }
+
+  /* ---- Prüfung mit Sperre: Das Geprüfte bleibt für alle, wie es ist ---- */
+  {
+    const line = (id, from, to) => ({ id, type: 'connector', from, to, z: 1 });
+    const els = () => [frame('f1', 0), card('drin', { x: 20, y: 20 }), card('draussen', { x: 900, y: 20 }), line('innen', { x: 10, y: 10 }, { id: 'drin' }), line('hinaus', { id: 'drin' }, { id: 'draussen' }),
+      { id: 'k1', type: 'comment', x: 50, y: 50, z: 1, thread: [], resolved: false }, { id: 'st', type: 'emoji', char: '🙂', states: ['🙂', '😀'], tapAll: true, x: 200, y: 200, w: 40, h: 40, z: 1 }];
+    const b = board(els());
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor');
+    b.reviewLocks = new Set(['f1']);
+    const before = JSON.stringify([...b.elements.values()]);
+    for (const who of [own, ed]) {
+      for (const op of [
+        { op: 'patch', id: 'drin', set: { title: 'neu' } }, { op: 'patch', id: 'drin', set: { x: 900 } }, { op: 'delete', id: 'drin' }, { op: 'delete', id: 'f1' }, { op: 'patch', id: 'f1', set: { title: 'neu' } },
+        { op: 'patch', id: 'f1', set: { x: 5000 } }, { op: 'patch', id: 'draussen', set: { x: 20 } }, { op: 'patch', id: 'draussen', set: { x: '20' } }, { op: 'patch', id: 'innen', set: { label: 'x' } }, { op: 'delete', id: 'innen' },
+      ]) assert.strictEqual(send(b, who, op).blocked, 'reviewLock', JSON.stringify(op));
+      // Neues hinein, auch mit Zahlen als Zeichenkette oder ohne Größe
+      for (const el of [card('neu', { x: 30, y: 30 }), card('neu', { x: '30', y: '30', w: '20', h: '20' }), { id: 'neu', type: 'card', x: 30, y: 30 }, line('neu', { x: 5, y: 5 }, { x: '50', y: 50 }), line('neu', { id: 'drin' }, { x: 50, y: 50 })]) {
+        const r = send(b, who, { op: 'upsert', el });
+        assert.ok(r.blocked === 'reviewLock' && !b.elements.has('neu') && r.revert.some((o) => o.op === 'delete' && o.id === 'neu'), JSON.stringify(el));
+      }
+      const light = new Set();
+      boards.applySticker(b, { id: 'st', to: '😀' }, { id: who.uid }, who.role, light);
+      assert.strictEqual(light.size, 0, 'Sticker im geprüften Bereich');
+    }
+    boards.setElements(b, [card('drin', { x: 20, y: 20, title: 'aus dem Ticket' })]);
+    assert.strictEqual(JSON.stringify([...b.elements.values()]), before, 'am Geprüften hat sich nichts geändert');
+    // Frei bleibt, was nicht dazugehört, und Rückmeldung
+    for (const op of [{ op: 'patch', id: 'draussen', set: { title: 'frei' } }, { op: 'patch', id: 'hinaus', set: { label: 'frei' } }, { op: 'patch', id: 'k1', set: { x: 60 } }, { op: 'upsert', el: card('daneben', { x: 900, y: 400 }) }]) assert.ok(!send(b, ed, op).blocked, JSON.stringify(op));
+    // Wiederherstellen einer Version: nur, wenn das Geprüfte gleich bleibt
+    const { heldDiffers, contentHash } = require('../lib/review-content');
+    const now = [...b.elements.values()].map((e) => JSON.parse(JSON.stringify(e)));
+    assert.strictEqual(heldDiffers(b, now), false);
+    assert.strictEqual(heldDiffers(b, now.map((e) => (e.id === 'draussen' ? { ...e, title: 'alt' } : e))), false);
+    assert.strictEqual(heldDiffers(b, now.map((e) => (e.id === 'drin' ? { ...e, title: 'alt' } : e))), true);
+    assert.strictEqual(heldDiffers(b, now.filter((e) => e.id !== 'drin')), true);
+    assert.strictEqual(heldDiffers(b, [...now, card('dazu', { x: 30, y: 30 })]), true);
+    // Der Fingerabdruck meint dieselben Elemente wie die Sperre
+    const hash = contentHash(b, b.elements.get('f1'));
+    b.reviewLocks = new Set();
+    send(b, ed, { op: 'patch', id: 'daneben', set: { title: 'egal' } }, { op: 'patch', id: 'k1', set: { x: 70 } });
+    assert.strictEqual(contentHash(b, b.elements.get('f1')), hash);
+    assert.ok(!send(b, ed, { op: 'patch', id: 'drin', set: { title: 'neu' } }).blocked && contentHash(b, b.elements.get('f1')) !== hash);
+  }
+
+  /* ---- Kommentare: Labels, Reaktionen, Entscheidungen ---- */
+  {
+    const comments = require('../lib/comments');
+    const msg = (id, uid) => ({ id, uid, author: 'P' + uid, text: id, ts: 1 });
+    const b = board([{ id: 'k1', type: 'comment', x: 0, y: 0, z: 1, thread: [msg('m1', '1'), msg('m2', '2')], resolved: false }, { id: 'zu', type: 'comment', x: 0, y: 0, z: 1, thread: [msg('m3', '1')], resolved: false, modLock: true },
+      frame('f1', 2000, { concealed: true }), { id: 'geheim', type: 'comment', x: 2050, y: 50, z: 1, thread: [msg('m4', '1')], resolved: false }]);
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), com = person(b, 3, 'commenter'), con = person(b, 4, 'contributor'), view = person(b, 5, 'viewer');
+    const act = (who, o) => comments.apply(b, { op: 'comment', id: 'k1', ...o }, { user: { id: who.uid, display_name: who.user.name, color: '#000000', role: who === con ? 'guest' : 'user' }, client: who, origin: null }).then(() => 'ok', (e) => e.status || e);
+    const m = (id = 'm1') => b.elements.get('k1').thread.find((x) => x.id === id);
+    // Die Liste gehört dem Besitzer
+    const label = { id: 'k_offen', name: 'Offen', color: '#ff0000' };
+    assert.strictEqual(send(b, ed, { op: 'commentLabels', action: 'add', item: label }).blocked, 'ownerOnly');
+    for (const item of [{ ...label, color: 'url(x)' }, { ...label, id: 'x' }, { ...label, name: '\u202e' }]) send(b, own, { op: 'commentLabels', action: 'add', item });
+    assert.ok(!b.session.commentLabels?.length);
+    send(b, own, { op: 'commentLabels', action: 'add', item: { ...label, mehr: 1 } });
+    assert.deepStrictEqual(b.session.commentLabels, [label]);
+    assert.strictEqual(await act(com, { action: 'label', labelId: 'k_offen' }), 'ok');
+    assert.strictEqual(b.elements.get('k1').labelId, 'k_offen');
+    assert.deepStrictEqual([await act(com, { action: 'label', labelId: 'k_nix' }), await act(con, { action: 'label', labelId: null }), await act(view, { action: 'label', labelId: null })], [409, 403, 403]);
+    // Ein Upsert ändert weder Label noch Thread
+    send(b, ed, { op: 'patch', id: 'k1', set: { labelId: 'k_nix', thread: [], x: 5 } });
+    assert.ok(b.elements.get('k1').labelId === 'k_offen' && b.elements.get('k1').thread.length === 2 && b.elements.get('k1').x === 5);
+    send(b, own, { op: 'commentLabels', action: 'remove', id: 'k_offen' });
+    assert.ok(!('labelId' in b.elements.get('k1')), 'mit dem Label verschwindet der Verweis');
+    // Reaktionen: im eigenen Namen, je Person einmal
+    for (const who of [com, com, con]) assert.strictEqual(await act(who, { action: 'react', msg: 'm1', emoji: '👍', on: true, uid: '1', name: 'Falsch' }), 'ok');
+    assert.deepStrictEqual(m().reactions, { '👍': { 3: 'P3', 4: 'P4' } });
+    await act(com, { action: 'react', msg: 'm1', emoji: '👍', on: false });
+    await act(con, { action: 'react', msg: 'm1', emoji: '👍', on: false });
+    assert.ok(!('reactions' in m()));
+    assert.deepStrictEqual([await act(com, { action: 'react', msg: 'm1', emoji: '<b>' }), await act(com, { action: 'react', msg: 'fehlt', emoji: '👍' }), await act(view, { action: 'react', msg: 'm1', emoji: '👍' }),
+      await act(com, { id: 'zu', action: 'react', msg: 'm3', emoji: '👍' }), await act(com, { id: 'geheim', action: 'react', msg: 'm4', emoji: '👍' }), await act(com, { id: 'geheim', action: 'decide', msg: 'm4' })], [400, 404, 403, 403, 404, 404]);
+    // Entscheidung
+    assert.deepStrictEqual([await act(con, { action: 'decide', msg: 'm2' }), await act(com, { action: 'decide', msg: 'm2' })], [403, 'ok']);
+    assert.strictEqual(m('m2').decision.by, 'P3');
+    const { sanitizeElement } = require('../lib/sanitize');
+    assert.deepStrictEqual(sanitizeElement(b.elements.get('k1')).thread, JSON.parse(JSON.stringify(b.elements.get('k1').thread)), 'Speichern und Laden erhalten die Angaben');
+    await act(com, { action: 'decide', msg: 'm2', on: false });
+    assert.ok(!('decision' in m('m2')));
+    b.session.incognito = { active: true };
+    assert.strictEqual(await act(com, { action: 'react', msg: 'm1', emoji: '👍' }), 403, 'im Inkognito-Modus keine Namen');
+    b.session.incognito = null;
+    b.archived = true;
+    assert.strictEqual(await act(com, { action: 'react', msg: 'm1', emoji: '👍' }), 403, 'im Archiv nichts');
+  }
+
+  /* ---- @Alle: nur ausgewählt, nur mit Bearbeitungsrecht, selten, ohne E-Mail ---- */
+  {
+    const comments = require('../lib/comments'), notify = require('../lib/notify');
+    const real = [notify.boardPeople, notify.create];
+    const sent = [];
+    notify.boardPeople = async () => [1, 2, 3, 4, 5].map((i) => ({ id: String(i), displayName: 'P' + i, guest: i === 5 }));
+    notify.create = async (o) => void sent.push({ ...o, userIds: [...o.userIds].map(String).filter((x) => x !== o.actor.id).sort() }); // wie das Original ohne die Person selbst
+    const b = board([]);
+    const own = person(b, 1, 'owner'), com = person(b, 3, 'commenter');
+    const hints = [];
+    const add = async (who, text, mentions) => {
+      sent.length = 0;
+      hints.length = 0;
+      await comments.apply(b, { op: 'comment', id: 'k1', action: 'add', x: 0, y: 0, text, mentions }, { user: { id: who.uid, display_name: who.user.name, color: '#000000', role: 'user' }, client: who, origin: null, hint: (t) => void hints.push(t) });
+      await new Promise((r) => setTimeout(r, 20));
+      return sent.find((s) => s.kind === 'mention_all');
+    };
+    const hit = await add(own, 'Hallo @Alle und @P2', ['all', '2']);
+    assert.ok(hit.quiet === true && JSON.stringify(hit.userIds) === '["3","4"]', JSON.stringify(hit));
+    assert.strictEqual(b.elements.get('k1').thread[0].all, true);
+    assert.ok(!(await add(own, 'Hallo @Alle', [])) && !(await add(own, 'Hallo @Allerlei', ['all'])) && !hints.length, 'nur ausgewählt und als ganzes Wort');
+    assert.ok(!(await add(com, 'Hallo @Alle', ['all'])) && hints.length === 1 && !b.elements.get('k1').thread.at(-1).all, 'Kommentieren genügt nicht');
+    b.session.moderation = { active: true, by: 'X', byId: '9', facilitators: ['9'], reserveTools: true };
+    const ed = person(b, 2, 'editor');
+    assert.ok(!(await add(ed, 'Hallo @Alle', ['all'])) && hints.length === 1, 'während der Moderation nicht');
+    b.session.moderation = null;
+    let n2 = 1;
+    while (await add(own, 'Hallo @Alle', ['all'])) n2++;
+    assert.ok(n2 === 5 && hints.length === 1 && b.elements.get('k1').thread.at(-1).text === 'Hallo @Alle', 'Grenze je Stunde, der Beitrag bleibt');
+    [notify.boardPeople, notify.create] = real;
+  }
+
+  /* ---- Erwähnung in Notizen: nur neu Hinzugekommenes, nie ohne Namen ---- */
+  {
+    const tm = require('../lib/text-mentions');
+    const people = [{ id: '2', displayName: 'Bea' }, { id: '3', displayName: 'Cem' }, { id: '4', displayName: 'Dana' }];
+    const note = (id, text) => ({ id, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text, z: 1 });
+    const b = board([note('n1', 'für @Bea'), note('n2', ''), note('n3', ''), note('n4', 'x')]);
+    const ed = person(b, 2, 'editor'), other = person(b, 3, 'editor');
+    const at = (id) => tm.pending.get(`${b.id}|${id}`);
+    send(b, ed, { op: 'patch', id: 'n1', set: { text: 'für @Bea und @Cem' } });
+    send(b, other, { op: 'patch', id: 'n1', set: { text: 'für @Bea, @Cem und @Dana' } });
+    assert.deepStrictEqual([...tm.added(at('n1'), people)], [['3', '2'], ['4', '3']], 'wer dazukam, und durch wen');
+    send(b, ed, { op: 'patch', id: 'n1', set: { text: 'für @Bea' } });
+    assert.strictEqual(tm.added(at('n1'), people).size, 0, 'wieder entfernt');
+    // Verschieben, neue Elemente mit Text (Einfügen, Kopie) und fremde Arten melden nichts
+    send(b, ed, { op: 'patch', id: 'n4', set: { x: 50 } }, { op: 'upsert', el: note('kopie', 'für @Bea') });
+    assert.ok(!at('n4') && !at('kopie'));
+    // Inkognito: verwirft auch, was gerade in Arbeit war
+    send(b, ed, { op: 'patch', id: 'n2', set: { text: '@Cem' } });
+    assert.ok(at('n2'));
+    b.session.incognito = { active: true };
+    send(b, ed, { op: 'patch', id: 'n2', set: { text: '@Cem @Dana' } }, { op: 'patch', id: 'n3', set: { text: '@Cem' } });
+    assert.ok(!at('n2') && !at('n3'), 'ohne Namen keine Meldung');
+    b.session.incognito = null;
+    const guest = person(b, 8, 'editor');
+    guest.user.guest = true;
+    send(b, guest, { op: 'patch', id: 'n3', set: { text: '@Cem @Dana' } });
+    assert.ok(!at('n3'), 'Gäste melden nichts');
+    tm.forget(b.id, 'n1');
+  }
+
+  /* ---- Einzelne holen und Weggang merken ---- */
+  {
+    const b = board([]);
+    const a = person(b, 2, 'editor'), c = person(b, 3, 'viewer'), d = person(b, 4, 'viewer');
+    for (const p of [a, c, d]) p.res.push = function (m) {
+      (this.all = this.all || []).push(m);
+    };
+    boards.signal(b.id, 'c2', 'summon', { to: 'c3' }, 'c3');
+    assert.ok(c.res.all?.length === 1 && !d.res.all && !a.res.all, 'nur die gemeinte Verbindung');
+    assert.strictEqual(boards.leftAt(b.id, '3'), null);
+    boards.leave(b.id, 'c3', c.res);
+    assert.ok(Date.now() - boards.leftAt(b.id, '3') < 1000);
+    b.session.incognito = { active: true };
+    boards.leave(b.id, 'c4', d.res);
+    assert.strictEqual(boards.leftAt(b.id, '4'), null, 'im Inkognito-Modus wird nichts gemerkt');
   }
   console.log('Board-Operationen: bestanden');
   process.exit(0);

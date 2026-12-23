@@ -59,6 +59,8 @@
   - „Alle zu mir holen“ setzt die Ansicht aller Teilnehmenden einmalig auf die eigene.
   - Geändert in 3.2.0: „Alle folgen mir“ lässt alle Teilnehmenden fortlaufend der eigenen Ansicht folgen (z. B. für Moderation), bis sie selbst verschieben oder zoomen.
   - Geändert in 4.16.0: Eine Präsentation für alle ([REQ-MOD-012](05-moderation.md#req-mod-012-präsentieren-für-alle)) hat Vorrang: Wer ihr zusieht, wird von „Alle zu mir holen“ und „Alle folgen mir“ nicht weggeholt.
+  - Geändert in 4.41.0: „Zu mir holen“ im Menü einer Person holt nur sie. Bearbeiten-Recht nötig, während reservierter Werkzeuge nur für Moderierende.
+  - Geändert in 4.41.0: Verlässt die Person, der man folgt, das Board und öffnet ein anderes, geht das Folgen dort weiter. Der Server nennt das andere Board nur, wenn die folgende Person es öffnen darf und schon kennt (Besitz, Mitgliedschaft, Team oder früherer Besuch). Sonst erfährt sie nichts, auch nicht, dass es ein anderes Board gibt. Gäste folgen nur auf ihrem Board, im Inkognito-Modus geht es nicht. Wer gerade etwas eingibt, wird gefragt statt weggeholt.
 
 ### REQ-COLLAB-006 Reaktionen und Laserpointer
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -117,6 +119,7 @@
   - Geändert in 4.15.0: Wird ein Board mit einer Person geteilt, steht das immer in ihrer Glocke, auch ohne Mailserver und auch beim Einlösen einer Einladung nach der Registrierung.
   - Geändert in 4.21.0: Auch Erwähnungen und Antworten im Board-Chat benachrichtigen (REQ-COLLAB-021). Wer die Nachricht im Chat liest, hat den Hinweis damit gelesen; Löschen der Nachricht entfernt ihn.
   - Geändert in 4.26.0: Wer von neuen Beiträgen erfährt, lässt sich je Thread und je Board wählen (REQ-COLLAB-024).
+  - Geändert in 4.41.0: Auch „@Alle“ (REQ-COLLAB-030), Erwähnungen in Elementen (REQ-COLLAB-033) und abgelaufene Fristen von Prüfungen (REQ-COLLAB-018) benachrichtigen.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -200,6 +203,10 @@
   - Geändert in 4.16.0: „Erneut vorlegen“ löscht keine Entscheidungen mehr. Jede Runde bleibt mit Begründungen erhalten, das Panel zeigt die früheren Runden, beim Vorlegen lässt sich ein Hinweis mitgeben. Das Protokoll nennt die Runde.
   - Geändert in 4.16.0: Wird ein Frame nach dem Vorlegen verborgen, gibt es die Prüfung für Teilnehmende nicht mehr: Liste, Entscheiden und „Erneut vorlegen“ antworten wie bei einer unbekannten Prüfung. Moderierende sehen sie weiter.
   - Geändert in 4.16.0: Die Glocke lädt für Meldungen zu Prüfungen nur Boards mit verborgenem Bereich.
+  - Geändert in 4.41.0: Dritte Entscheidung „Mit Änderungen angenommen“, die Notiz dazu ist Pflicht. Eine Änderung am Inhalt entwertet sie nicht, denn sie ist erwartet.
+  - Geändert in 4.41.0: Beim Anfordern lässt sich der Inhalt bis zur Entscheidung sperren. Der Server weist dann jede Änderung an der Datei oder am Frame und seinem Inhalt ab, auch vom Besitzer, über die API und beim Wiederherstellen einer Version; dazulegen und herausnehmen zählen ebenso. Kommentieren geht weiter. Die Sperre endet, wenn alle entschieden haben oder jemand ablehnt. Vorher aufheben können sie, wer angefordert hat, und der Besitzer; das Protokoll hält es fest.
+  - Geändert in 4.41.0: Nach Ablauf der Frist werden alle, die noch nicht entschieden haben und das Element sehen dürfen, einmal erinnert. Beim erneuten Vorlegen beginnt das neu.
+  - Geändert in 4.41.0: Ein genehmigter Frame lässt sich als PDF speichern, solange sein Inhalt der genehmigte ist. Es gelten die Regeln für Exporte.
 
 ### REQ-COLLAB-019 Gleichzeitige Änderungen am selben Element
 - **Seit:** 4.6.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -324,3 +331,47 @@
 - **Akzeptanzkriterien:**
   - Einstellung „Töne, wenn andere etwas anlegen oder löschen“, je Browser, von Haus aus aus.
   - Höchstens ein Ton in 0,4 Sekunden, keiner für eigene Änderungen, beim Laden oder im Hintergrund. Die Töne erzeugt der Browser selbst.
+
+### REQ-COLLAB-029 Reaktionen auf Kommentare und Emoji-Kürzel
+- **Seit:** 4.41.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Zustimmen, ohne einen weiteren Beitrag zu schreiben.
+- **Akzeptanzkriterien:**
+  - Wer kommentieren darf, setzt und entfernt an jedem Beitrag Reaktionen aus derselben Auswahl wie im Board-Chat. Zahl und Namen sehen alle, die den Kommentar sehen. Reaktionen benachrichtigen niemanden.
+  - Der Server setzt die Person selbst ein: Niemand reagiert für andere. Höchstens 200 Personen je Emoji. Im Inkognito-Modus gibt es keine Reaktionen, denn sie tragen einen Namen.
+  - Kopien eines Boards übernehmen Reaktionen nicht.
+  - „:“ und mindestens zwei Buchstaben am Wortanfang schlagen Emojis vor, in der Sprache der Oberfläche und mit den verbreiteten englischen Namen, in Kommentaren und im Chat. Uhrzeiten bleiben unverändert.
+
+### REQ-COLLAB-030 @Alle
+- **Seit:** 4.41.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Alle Beteiligten auf einen Kommentar hinweisen.
+- **Akzeptanzkriterien:**
+  - „@Alle“ steht in Kommentaren zur Wahl, wenn die Person das Board bearbeiten darf und ein Konto hat; während reservierter Werkzeuge nur für Moderierende.
+  - Benachrichtigt werden Konten mit Zugriff, die den Kommentar sehen dürfen, nur in der Glocke: keine E-Mail, kein Webhook. Wer schon wegen einer Erwähnung oder Antwort eine Meldung bekommt, erhält keine zweite. Gäste erhalten keine.
+  - Höchstens 5-mal je Person und 10-mal je Board und Stunde. Darüber wird der Kommentar gespeichert, und die Person erfährt, dass nicht alle benachrichtigt wurden.
+
+### REQ-COLLAB-031 Labels für Kommentare
+- **Seit:** 4.41.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Kommentare nach Art oder Dringlichkeit ordnen.
+- **Akzeptanzkriterien:**
+  - Nur der Besitzer legt Labels an, ändert, ordnet und löscht sie: höchstens 12, Name bis 30 Zeichen, eigene Farbe. Ohne Labels ist die Funktion aus.
+  - Wer Kommentare erledigen darf, setzt höchstens eines je Kommentar. Der Kommentar trägt dann dessen Farbe, der Name steht im geöffneten Kommentar und im Panel. Das Panel „Kommentare“ filtert danach.
+  - Wird ein Label gelöscht, verschwindet es von allen Kommentaren.
+  - Labels gehören zu Kopien und zur JSON-Datei. Das Wiederherstellen einer Version ändert die Liste nicht. Beim Import übernimmt sie nur der Besitzer. Einbettungen und die API zeigen sie nicht.
+
+### REQ-COLLAB-032 Lange und wichtige Threads
+- **Seit:** 4.41.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Das Ergebnis eines Threads auf einen Blick sehen und wichtige Threads im Auge behalten.
+- **Akzeptanzkriterien:**
+  - Wer Kommentare erledigen darf, kennzeichnet Beiträge als Entscheidung. Alle sehen, wer das war.
+  - Threads ab drei Beiträgen lassen sich einklappen: Sichtbar bleiben der erste Beitrag und die letzte Entscheidung, ohne Entscheidung der letzte Beitrag. Erledigte Threads öffnen sich eingeklappt.
+  - Angeheftete Threads stehen als kleine Karte offen neben ihrem Kommentar, höchstens 20 je Board. Beim Präsentieren erscheinen sie nicht.
+  - Ein als ungelesen gemerkter Thread trägt einen roten Punkt und lässt sich im Panel filtern, bis man ihn öffnet.
+  - Anheften und Merken sind persönlich, gelten auf allen Geräten, gehen auch mit bloßem Ansehen und auf archivierten Boards, aber nicht als Gast. Sie enden mit der Mitgliedschaft, dem Board oder dem Konto.
+
+### REQ-COLLAB-033 Erwähnung in Elementen
+- **Seit:** 4.41.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** @Name in einer Notiz, einem Text oder einer Form sagt der Person Bescheid.
+- **Akzeptanzkriterien:**
+  - Gemeldet wird, wenn das Element 15 Sekunden ruht, spätestens nach zwei Minuten, und nur, wer in dieser Zeit neu dazukam. Dieselbe Person wird am selben Element höchstens einmal am Tag benachrichtigt, je schreibender Person gehen höchstens 60 Meldungen pro Stunde hinaus.
+  - Nur Konten mit Zugriff auf das Board, die das Element zu diesem Zeitpunkt sehen dürfen, erfahren davon. Private und anonyme Beiträge sowie Änderungen im Inkognito-Modus melden nichts.
+  - Passt der Name auf mehrere Personen, geht keine Meldung hinaus. Eingefügte und kopierte Elemente melden nichts.

@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.41.0] – 2026-12-23
+
+### Hinzugefügt
+- **Reaktionen auf Kommentare:** Emojis an jedem einzelnen Beitrag. Beim Schreiben machen Kürzel wie `:herz` ein Emoji daraus, auch im Board-Chat.
+- **Labels für Kommentare:** Der Besitzer legt Namen und Farben fest, danach lassen sich Kommentare damit kennzeichnen und filtern.
+- **@Alle** in Kommentaren erreicht alle Konten mit Zugriff in der Glocke. Nur für Personen, die das Board bearbeiten dürfen, und nur wenige Male pro Stunde.
+- **Entscheidungen kennzeichnen und Threads einklappen:** Eingeklappt bleiben der erste Beitrag und die letzte Entscheidung sichtbar.
+- **Kommentare anheften und als ungelesen merken**, beides nur für einen selbst.
+- **@Name in Notizen, Texten und Formen** benachrichtigt die Person, sobald der Text zur Ruhe kommt.
+- **Folgen über Boards hinweg:** Wechselt die Person, der man folgt, das Board, geht es dort weiter, wenn man das andere Board schon kennt und öffnen darf. Einzelne Personen lassen sich zu sich holen.
+- **Prüfungen:** „Mit Änderungen annehmen“ mit Notiz, auf Wunsch Sperre des Inhalts bis zur Entscheidung, einmalige Erinnerung nach Ablauf der Frist und die genehmigte Fassung eines Frames als PDF.
+- **Profilbild und Kurzbeschreibung.** Zu sehen für Konten, die ein Board teilen und dort mindestens kommentieren dürfen. Die Administration kann beides entfernen.
+
+### Geändert
+- API: Auch Elemente in einer gesperrten Prüfung antworten beim Ändern mit `409 locked`.
+- Beim erneuten Vorlegen einer Prüfung lässt sich eine neue Frist setzen; eine verstrichene entfällt.
+
 ## [4.40.0] – 2026-12-23
 
 ### Hinzugefügt

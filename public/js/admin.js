@@ -254,6 +254,15 @@ function userMenu(anchor, u) {
     !self ? { label: u.role === 'admin' ? T('Adminrechte entziehen') : T('Zum Admin machen'), icon: 'settings', onClick: () => patchUser(u, { role: u.role === 'admin' ? 'user' : 'admin' }) } : null,
     u.role === 'admin' && !u.providers.length ? { label: u.externalLinkOk ? T('Externe Anmeldung nicht mehr freigeben') : T('Für externe Anmeldung freigeben'), icon: 'link', onClick: () => patchUser(u, { allowExternalLink: !u.externalLinkOk }, u.externalLinkOk ? T('Freigabe zurückgenommen') : T('Bei der nächsten externen Anmeldung mit dieser Adresse wird das Konto verknüpft')) } : null,
     u.providers.length && !u.external ? { label: T('Externe Verknüpfung lösen'), icon: 'unlock', onClick: () => patchUser(u, { unlinkExternal: true }, T('Verknüpfung gelöst')) } : null,
+    { label: T('Profilbild und Beschreibung entfernen'), icon: 'eyeOff', onClick: async () => {
+      if (!(await confirmDialog(T('Profilbild und Beschreibung entfernen'), T`Profilbild und Kurzbeschreibung von ${u.displayName} werden gelöscht. Die Person kann beides neu angeben.`, T('Entfernen'), true))) return;
+      try {
+        await api(`/api/admin/users/${u.id}/profile`, { method: 'DELETE' });
+        toast(T('Profilbild und Beschreibung entfernt'));
+      } catch (e) {
+        toast(e.message);
+      }
+    } },
     { label: T('Protokoll anzeigen'), icon: 'layers', onClick: () => (location.hash = 'audit/' + encodeURIComponent(u.email || u.displayName)) },
     !self ? '-' : null,
     !self ? { label: T('Löschen …'), icon: 'trash', danger: true, onClick: () => deleteUser(u) } : null,

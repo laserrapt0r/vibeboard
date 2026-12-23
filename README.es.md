@@ -91,7 +91,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 | **Imágenes** | mediante carga, arrastrar y soltar o desde el portapapeles; las imágenes grandes se reducen automáticamente |
 | **Stickers** | Emojis como elementos que se colocan libremente |
 | **Enlaces** | Adjunta una URL a los elementos o enlaza con otro elemento o marco del mismo tablero (un clic salta hasta allí, «Atrás» regresa) |
-| **Comentarios** | Hilos en cualquier lugar o unidos a un elemento (lo siguen), @menciones con lista de sugerencias y notificación, estado «Hecho», asignar como tarea (con vencimiento), resumen de comentarios con el filtro «Asignado a mí», imágenes adjuntas, seguir hilos concretos o todos |
+| **Comentarios** | Hilos en cualquier lugar o unidos a un elemento (lo siguen), @menciones con lista de sugerencias y notificación, estado «Hecho», asignar como tarea (con vencimiento), resumen de comentarios con el filtro «Asignado a mí», imágenes adjuntas, seguir hilos concretos o todos, reacciones con emojis, etiquetas con filtro, marcar decisiones y contraer hilos, fijar hilos, @todos |
 
 Al pegar texto de varias líneas en el tablero se crea automáticamente una nota por línea.
 
@@ -181,6 +181,9 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Notificaciones:** Campana en la página de inicio y en el tablero para @menciones, respuestas y comentarios
   asignados: en vivo y, si se desea, por correo electrónico (como máximo uno por tablero cada diez minutos, se puede
   desactivar en el perfil).
+- **Menciones en el tablero:** @nombre en una nota, un texto o una forma avisa a la persona.
+- **Seguir entre tableros:** El seguimiento continúa en el siguiente tablero si ya lo conoces y puedes abrirlo; puedes traer a personas concretas a tu vista.
+- **Imagen de perfil y descripción breve** para cuentas que comparten un tablero.
 - **Historial de actividad:** quién ha creado, cambiado, eliminado o comentado qué y cuándo, resumido y con salto al
   elemento. Al abrir, un aviso muestra los cambios de otras personas desde la última visita y los marca en el lienzo.
 - **Rol «Comentar»** entre ver y editar: para áreas funcionales, clientes o revisiones.
@@ -286,7 +289,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 
 ### Revisión y tareas
 - **Revisar documentos en el tablero:** Coloca todas las páginas de un PDF como marco y comenta o dibuja sobre ellas. Los archivos de Office funcionan con el conversor opcional.
-- **Revisiones:** Presenta marcos y archivos a personas revisoras. Basta con el rol de comentar, los cambios invalidan una aprobación y el estado se muestra en el elemento. Las revisiones abiertas aparecen en «Por revisar» dentro de «Mis tareas» y cada ronda se conserva con sus motivos.
+- **Revisiones:** Presenta marcos y archivos a personas revisoras. Basta con el rol de comentar, los cambios invalidan una aprobación y el estado se muestra en el elemento. Las revisiones abiertas aparecen en «Por revisar» dentro de «Mis tareas» y cada ronda se conserva con sus motivos. Además, «Aceptar con cambios», bloqueo opcional del contenido hasta la decisión, un recordatorio al vencer el plazo y el marco aprobado en PDF.
 - **Kanban y cronología:** Otras vistas de las mismas tarjetas, también sin ratón. Cada columna tiene un «+» para añadir rápido y muestra su total de story points; «Bloqueada por» enlaza tarjetas, con flechas en la cronología.
 - **Campos de tarjeta propios:** Cada tablero puede definir sus campos (texto, número, fecha, selección), mostrarlos en la tarjeta y agrupar el kanban por un campo de selección. La búsqueda, el CSV y la API los incluyen.
 - **Entrada rápida de tarjetas:** Con la herramienta de tarjeta escribes el título directamente en la tarjeta; los detalles están en «Editar tarjeta».
@@ -760,6 +763,8 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_favorites` | Qué tableros ha marcado cada persona con una estrella |
 | `comment_images` | Imágenes de los comentarios; se eliminan a los 7 días si no tienen referencia |
 | `comment_follows` | Qué hilos de comentarios sigue cada persona |
+| `comment_marks` | Hilos que una persona ha fijado o marcado como no leídos |
+| `user_avatars` | Imágenes de perfil |
 | `board_follows` | Quién sigue los cambios de qué tablero |
 | `link_unlocks` | Quién ha introducido la contraseña de un enlace protegido y cuándo |
 | `deleted_elements` | Elementos eliminados que se pueden restaurar; mismo plazo que la papelera, como máximo 500 por tablero |
@@ -810,6 +815,11 @@ lib/
   comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
   board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
+  comment-marks.js     Angeheftete und als ungelesen gemerkte Threads
+  text-mentions.js     @Name in Elementen
+  follow-next.js       Folgen über den Boardwechsel hinweg
+  profiles.js          Profilbild und Kurzbeschreibung
+  review-content.js    Geprüfter Inhalt: Fingerabdruck und Sperre
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen

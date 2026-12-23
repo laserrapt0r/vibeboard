@@ -91,7 +91,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 | **Bilder** | per Upload, Drag & Drop oder aus der Zwischenablage; große Bilder werden automatisch verkleinert |
 | **Sticker** | Emojis als frei platzierbare Elemente |
 | **Links** | URL an Elemente hängen oder auf ein anderes Element bzw. einen Frame desselben Boards verweisen (ein Klick springt hin, „Zurück“ führt wieder her) |
-| **Kommentare** | Threads an beliebiger Stelle oder am Element (sie folgen ihm), @Erwähnungen mit Vorschlagsliste und Benachrichtigung, „Erledigt“-Status, als Aufgabe zuweisen (mit Fälligkeit), Kommentarübersicht mit Filter „Mir zugewiesen“, Bilder anhängen, einzelnen oder allen Threads folgen |
+| **Kommentare** | Threads an beliebiger Stelle oder am Element (sie folgen ihm), @Erwähnungen mit Vorschlagsliste und Benachrichtigung, „Erledigt“-Status, als Aufgabe zuweisen (mit Fälligkeit), Kommentarübersicht mit Filter „Mir zugewiesen“, Bilder anhängen, einzelnen oder allen Threads folgen, Emoji-Reaktionen, Labels mit Filter, Entscheidungen kennzeichnen und Threads einklappen, Threads anheften, @Alle |
 
 Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeile.
 
@@ -179,6 +179,9 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 ### Arbeiten im Team
 - **Benachrichtigungen:** Glocke auf der Startseite und im Board für @Erwähnungen, Antworten und zugewiesene
   Kommentare – live und, wenn gewünscht, per E-Mail (höchstens eine je Board alle zehn Minuten, im Profil abschaltbar).
+- **Erwähnungen auf dem Board:** @Name in einer Notiz, einem Text oder einer Form benachrichtigt die Person.
+- **Folgen über Boards hinweg:** Das Folgen geht auf dem nächsten Board weiter, wenn man es schon kennt und öffnen darf; einzelne Personen lassen sich zu sich holen.
+- **Profilbild und Kurzbeschreibung** für Konten, die ein Board teilen.
 - **Aktivitätsverlauf:** wer hat wann was erstellt, geändert, gelöscht oder kommentiert – zusammengefasst, mit Sprung zum
   Element. Beim Öffnen zeigt ein Hinweis die Änderungen anderer seit dem letzten Besuch und markiert sie auf der Leinwand.
 - **Rolle „Kommentieren“** zwischen Ansehen und Bearbeiten – für Fachbereiche, Kunden oder Reviews.
@@ -281,7 +284,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 
 ### Prüfen und Aufgaben
 - **Dokumente auf dem Board prüfen:** Alle Seiten eines PDFs als Frame auf das Board legen, darauf kommentieren und zeichnen. Office-Dateien gehen mit dem optionalen Umwandlungsdienst.
-- **Prüfungen:** Frames und Dateien Prüfenden vorlegen. Zum Genehmigen reicht die Rolle „Kommentieren“, Änderungen entwerten eine Genehmigung, der Status steht am Element. Offene Prüfungen stehen unter „Zu prüfen“ in „Meine Aufgaben“, jede Runde bleibt mit Begründungen erhalten.
+- **Prüfungen:** Frames und Dateien Prüfenden vorlegen. Zum Genehmigen reicht die Rolle „Kommentieren“, Änderungen entwerten eine Genehmigung, der Status steht am Element. Offene Prüfungen stehen unter „Zu prüfen“ in „Meine Aufgaben“, jede Runde bleibt mit Begründungen erhalten. Dazu „Mit Änderungen annehmen“, auf Wunsch eine Sperre des Inhalts bis zur Entscheidung, eine Erinnerung nach Fristablauf und der genehmigte Frame als PDF.
 - **Kanban und Zeitleiste:** Andere Ansichten derselben Karten, auch ohne Maus bedienbar. Jede Spalte hat ein „+“ für die Schnelleingabe und zeigt ihre Summe der Story Points; „Blockiert durch“ verbindet Karten, in der Zeitleiste mit Pfeilen.
 - **Eigene Kartenfelder:** Jedes Board kann eigene Felder festlegen (Text, Zahl, Datum, Auswahl), auf der Karte anzeigen und Kanban nach einem Auswahlfeld gruppieren. Suche, CSV und API kennen sie.
 - **Schnelleingabe für Karten:** Mit dem Karten-Werkzeug tippst du den Titel direkt auf die Karte, Details stehen unter „Karte bearbeiten“.
@@ -754,6 +757,8 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `board_favorites` | Welche Boards eine Person mit einem Stern markiert hat |
 | `comment_images` | Bilder in Kommentaren; ohne Verweis nach 7 Tagen entfernt |
 | `comment_follows` | Welchen Kommentar-Threads eine Person folgt |
+| `comment_marks` | Threads, die eine Person angeheftet oder als ungelesen gemerkt hat |
+| `user_avatars` | Profilbilder |
 | `board_follows` | Wer Änderungen an welchem Board abonniert hat |
 | `link_unlocks` | Wer das Kennwort eines geschützten Board-Links eingegeben hat, mit Zeitpunkt |
 | `deleted_elements` | Gelöschte Elemente zum Wiederherstellen; Frist wie beim Papierkorb, höchstens 500 je Board |
@@ -804,6 +809,11 @@ lib/
   comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
   board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
+  comment-marks.js     Angeheftete und als ungelesen gemerkte Threads
+  text-mentions.js     @Name in Elementen
+  follow-next.js       Folgen über den Boardwechsel hinweg
+  profiles.js          Profilbild und Kurzbeschreibung
+  review-content.js    Geprüfter Inhalt: Fingerabdruck und Sperre
   notify.js            Benachrichtigungen (Glocke, live, E-Mail)
   activity.js          Aktivitätsverlauf (zusammengefasst)
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen

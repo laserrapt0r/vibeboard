@@ -74,6 +74,7 @@
   - Kennwort ändern erfordert das aktuelle Kennwort, meldet andere Geräte ab und verschickt einen Hinweis.
   - Geändert in 4.21.0: Der Kennwortwechsel widerruft auch alle Zugriffstokens (REQ-AUTH-016).
   - Geändert in 4.28.1: Eine neue E-Mail-Adresse verlangt das Kennwort, ohne nutzbares lokales Kennwort eine frische Anmeldung. Der Hinweis an die bisherige Adresse geht schon beim Antrag hinaus, nach dem Wechsel enden die anderen Sitzungen. Ob eine Adresse bereits vergeben ist, verrät die Oberfläche nicht.
+  - Geändert in 4.41.0: Profilbild und Kurzbeschreibung (bis 160 Zeichen) lassen sich freiwillig angeben (REQ-AUTH-019).
 
 ### REQ-AUTH-009 Sitzungen und Geräte
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -177,3 +178,12 @@
   - Warten noch Änderungen, wird der Inhalt verdeckt und erklärt. Meldet sich die erste Person wieder an, werden sie gespeichert. Verworfen werden sie nur auf ausdrücklichen Wunsch.
   - Wartet nichts, öffnet sich die Übersicht der neuen Person.
   - Ein Konto gilt gegenüber einem Gastzugang als andere Person. Änderungen des Gasts lassen sich danach in diesem Browser nicht mehr speichern, weil sein Zugang endet; die Seite sagt das.
+
+### REQ-AUTH-019 Profilbild und Kurzbeschreibung
+- **Seit:** 4.41.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Andere erkennen, mit wem sie arbeiten.
+- **Akzeptanzkriterien:**
+  - Beides ist freiwillig. Der Browser schneidet das Bild quadratisch zu und kodiert es auf 192 × 192 Pixel neu, Aufnahmedaten gehen nicht mit. Der Server nimmt nur PNG und JPEG bis 100 KB und 512 × 512 Pixel an und prüft Dateityp und Schadsoftware ([REQ-UPL-004](12-uploads-virenschutz.md)).
+  - Zu sehen bekommen es nur angemeldete Konten, die auf einem gemeinsamen Board mindestens kommentieren dürfen, und nur von Personen, die zu diesem Board gehören oder gerade dort sind. Gäste, bloße Betrachter, Einbettungen und der Inkognito-Modus zeigen Initialen.
+  - Ohne Bild und wenn es nicht lädt, bleiben die Initialen zu sehen.
+  - Beides lässt sich jederzeit entfernen und wird mit dem Konto gelöscht. Die Administration kann Unpassendes entfernen; das steht im Protokoll.

@@ -1570,6 +1570,7 @@ function lanesSvg(el) {
 
 const REVIEW_LOOK = {
   open: ['#fff4e6', '#a35200', () => T('In Prüfung')], approved: ['#d3f9d8', '#1f6b30', () => T('Genehmigt')], rejected: ['#ffe3e3', '#c92a2a', () => T('Abgelehnt')],
+  changes: ['#d3f9d8', '#1f6b30', () => T('Mit Änderungen angenommen')],
   outdated: ['#fff4e6', '#a35200', () => T('Geändert nach Prüfung')],
 };
 
@@ -2097,12 +2098,16 @@ function renderBody(el, env) {
     case 'comment': {
       const n = (el.thread || []).length;
       const s = 1 / (env.zoom || 1);
-      const color = el.resolved ? '#9e9e9e' : el.color || '#4262ff';
+      // Ein Label gibt dem Kommentar seine Farbe; der Name dazu steht im geöffneten Kommentar und im Panel
+      const label = el.labelId && commentLabels.get(el.labelId);
+      const color = el.resolved ? '#9e9e9e' : label?.color || el.color || '#4262ff';
       // Zugewiesene Kommentare (Aufgaben) tragen einen orangefarbenen Punkt
       const task = el.task && !el.resolved ? `<circle cx="36" cy="-36" r="6" fill="#f08c00" stroke="#fff" stroke-width="2"/>` : '';
+      // Von mir als ungelesen gemerkt
+      const unread = env.unread?.has(el.id) ? `<circle class="comment-unread" cx="0" cy="-36" r="6" fill="#e03131" stroke="#fff" stroke-width="2"/>` : '';
       return `<g transform="translate(${x},${y}) scale(${s})"${el.resolved ? T(' opacity="0.6"') : ''}>` +
         `<path d="M0,0 L0,-26 Q0,-36 10,-36 L26,-36 Q36,-36 36,-26 L36,-14 Q36,-4 26,-4 L8,-4 Z" fill="${color}" stroke="#fff" stroke-width="2" filter="url(#shadow-sm)"/>` +
-        `<text x="18" y="-15" font-family="${esc(FONT)}" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle">${n || '+'}</text>${task}</g>`;
+        `<text x="18" y="-15" font-family="${esc(FONT)}" font-size="13" font-weight="bold" fill="${label && !el.resolved ? contrastText(color) : '#fff'}" text-anchor="middle">${n || '+'}</text>${task}${unread}</g>`;
     }
   }
   return '';
@@ -2189,8 +2194,10 @@ const layerRank = (e) => (e.type === 'frame' ? (e.kind === 'topic' ? 2 : 0) : e.
 // Kartenfelder und Ebenen des offenen Boards. Hier gemerkt, damit Zeichnen, Exporte und Sortieren denselben Stand haben.
 let cardFields = [];
 let layerPlace = new Map();
+let commentLabels = new Map();
 export function setBoardConfig(session) {
   cardFields = Array.isArray(session?.cardFields) ? session.cardFields : [];
+  commentLabels = new Map((Array.isArray(session?.commentLabels) ? session.commentLabels : []).map((l) => [l.id, l]));
   layerPlace = new Map((Array.isArray(session?.layers) ? session.layers : []).map((l, i) => [l.id, i + 1]));
 }
 const placeOf = (e) => (layerPlace.size && e.layer && layerPlace.get(e.layer)) || 0;
