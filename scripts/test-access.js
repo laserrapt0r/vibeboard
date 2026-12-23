@@ -2441,7 +2441,7 @@ async function incognito(people, ids, list) {
   }
 
   const told = [await ops(editor, stale, [note('alt1')]), await ops(editor, stale, [note('alt2')])].map((s) => JSON.parse(s.text).error || '');
-  check(told[0].includes('veraltet') && !told[1], `Altes Fenster: Hinweis im Modus → ${told}`);
+  check(/veraltet|out of date/.test(told[0]) && !told[1], `Altes Fenster: Hinweis im Modus → ${told}`);
 
   // Nachreichen ohne Namen
   await ec.next();

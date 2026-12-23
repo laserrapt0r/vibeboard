@@ -12,11 +12,14 @@ document.body.append(banner);
 const byVoting = () => !!(app.session.voting?.active && app.session.voting.quiet);
 export const incognito = () => !!app.session.incognito?.active || byVoting();
 
+let cutOff = false; // das Ende hat gerade eine Eingabe geschlossen: Das ist die wichtigere Meldung
+
 export function setIncognito(on, auto = false) {
   const was = app.sync.incognito;
+  cutOff = was && !on && !!app.editing;
   app.sync.gesture = gestureActive;
   // Begonnenes Tippen gehört noch zum Modus: vorher abschließen, damit keine Silbe danach mit Namen folgt
-  if (was && !on && app.editing) {
+  if (cutOff) {
     finishEdit();
     pauseKeys();
     toast(T('Der Inkognito-Modus ist beendet. Dein Text ist fertiggestellt; öffne ihn zum Weiterschreiben noch einmal.'), 6000);
@@ -149,6 +152,7 @@ app.on('incognitoOver', render);
 app.on('voting', render);
 app.on('incognito', (on) => {
   render();
+  if (!on && cutOff) return;
   toast(on ? T('Inkognito-Modus: Niemand sieht jetzt, wer da ist oder etwas ändert') : T('Inkognito-Modus beendet – Anwesenheit und Namen sind wieder zu sehen'), 5000);
 });
 

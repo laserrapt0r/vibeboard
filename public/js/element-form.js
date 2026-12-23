@@ -6,8 +6,9 @@
 (function (root) {
   'use strict';
 
-  // Große Listen aus Zahlen und Texten: Darin gibt es keine Felder
-  const PLAIN = new Set(['points', 'cells', 'src']);
+  // Diese Felder baut sanitizeElement (lib/sanitize.js) selbst auf, ihre Reihenfolge steht damit fest. Browser vergleichen sie Zeichen für
+  // Zeichen mit ihren eigenen, darum bleiben sie, wie sie sind. Bei allem Übrigen könnte die Reihenfolge vom Absender stammen.
+  const PLAIN = new Set(['points', 'cells', 'src', 'runs', 'from', 'to', 'waypoints', 'crop', 'lanes', 'styles', 'colDefs', 'thread', 'anchor', 'task', 'ext', 'coAssignees']);
   // An Notizen bedeutet „aus“ dasselbe wie „nicht angegeben“
   const FLAGS = ['bold', 'italic', 'underline', 'strike'];
 
