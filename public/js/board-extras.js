@@ -193,7 +193,7 @@ app.on('saveTemplate', async (selectionOnly) => {
   if (!usable.length) return toast(T('Nichts zum Speichern – Kommentare und Dateianhänge werden nicht in Vorlagen übernommen.'));
   let teams = [];
   try {
-    teams = (await api('/api/teams')).teams;
+    teams = (await api('/api/teams')).teams.filter((t) => t.role !== 'external');
   } catch {}
   const name = h('input', { type: 'text', required: true, maxlength: 80, value: selectionOnly ? '' : app.name });
   const desc = h('input', { type: 'text', maxlength: 200, placeholder: T('Wofür ist die Vorlage gedacht?') });

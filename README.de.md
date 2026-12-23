@@ -227,6 +227,10 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Favoriten und Board-Schlagwörter:** Boards für sich mit einem Stern markieren und in einer eigenen Ansicht finden; Boards mit bis zu 8 Schlagwörtern versehen und die Übersicht danach filtern.
 - **Beschreibung, Symbol und Status:** Boards zeigen, worum es geht und ob sie Entwurf, in Prüfung, freigegeben, fertig oder veraltet sind; die Übersicht lässt sich danach filtern. Auch Frames können einen Status tragen.
 - **QR-Code für Links:** Der Teilen-Dialog zeigt Board-, Gast- und Vorlagenlink als QR-Code, erzeugt im Browser.
+- **Vertraulichkeitsstufen:** Die Administration legt Stufen fest, die Boards kennzeichnen und auf Wunsch Link-Freigaben, Gäste und Kopieren unterbinden, auch bei bestehenden Freigaben. Kopien erben die Stufe.
+- **Externe Teammitglieder:** Externe arbeiten auf den Boards eines Teams mit, sehen andere Externe aber weder in Listen noch in Vorschlägen und laden niemanden auf Teamboards ein. Wer gleichzeitig auf einem Board ist, bleibt sichtbar.
+- **Neuigkeiten je Board:** Eine Zeitleiste mit neuen Mitgliedern, Prüfungen und eigenen Statusmeldungen, zum Abonnieren und als PDF zum Drucken.
+- **Aktivitätsfeed:** Die Startseite zeigt auf Wunsch neue Boards, Statusmeldungen und laufende Sitzungen auf gemeinsamen Boards, ohne Uhrzeiten und Auswertung einzelner Personen. Standardmäßig aus.
 - **Vorlagenlink:** Wer ein Konto und den Link hat, erhält nach einer Bestätigung eine eigene Kopie des Boards, ohne Zugriff auf das Original. Befristet, widerrufbar, standardmäßig aus.
 - **Warnung vor fremden Links:** Auf Wunsch steht vor dem Öffnen einer fremden Seite das echte Ziel; die Administration kann das erzwingen. Standardmäßig aus.
 - **Boards archivieren:** Archivierte Boards sind für alle schreibgeschützt und verschwinden aus den normalen Ansichten; sie bleiben lesbar, exportierbar und kopierbar, und der Besitzer holt sie jederzeit zurück.
@@ -763,6 +767,8 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `own_shape_packs`, `own_shapes` | Eigene Formen von Personen und Teams: Name, Herkunft, bereinigte Zeichnungen |
 | `tool_presets` | Voreinstellungen der Werkzeuge einer Person |
 | `reviews`, `review_people`, `review_rounds`, `review_round_people` | Prüfungen, Prüfende und ihre Entscheidungen, frühere Runden mit Begründungen |
+| `board_classes` | Vertraulichkeitsstufen: Name, Farbe, Rangfolge, Grenzen |
+| `board_news` | Statusmeldungen der Boards mit verfassender Person |
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, Mitgliedschaften, Ordner |
 | `board_recordings` | Aufgezeichnete Rundgänge mit Zeitspur und optionaler Tonspur |
 | `team_invitations`, `pending_invites` | Offene Einladungen in Teams bzw. an Adressen ohne Konto (Adresse, Rolle, einladende Person; höchstens 30 Tage) |

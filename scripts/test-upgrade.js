@@ -208,6 +208,27 @@ const SEEDS = {
     await c.query(`INSERT INTO own_shapes (pack_id, n, name, drawing, bytes, added_by) VALUES ('aaaaaaaaaaaa', 0, 'Kreis', '{"vb":[0,0,10,10],"nodes":[["circle",{"cx":"5","cy":"5","r":"4"}]]}', 60, 1)`);
     await c.query(`INSERT INTO tool_presets (user_id, tool, name, settings) VALUES (1, 'pen', 'Rot, dick', '{"color":"#e03131","width":8}')`);
   },
+  34: async (c) => {
+    const strict = (await c.query(`INSERT INTO board_classes (name, color, position, no_links, no_guests, no_copy) VALUES ('Vertraulich', '#e03131', 1, true, true, true) RETURNING id`)).rows[0].id;
+    const normal = (await c.query(`INSERT INTO board_classes (name, color, position, is_default) VALUES ('Intern', '#2f9e44', 0, true) RETURNING id`)).rows[0].id;
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Vertraulichkeitsstufe: ${what}`);
+    };
+    // Bestehende Boards bleiben ohne Stufe, neue erhalten den Standard; die Grenzen einer Stufe gelten auf jedem Weg
+    is((await c.query(`SELECT class_id FROM boards WHERE id = 'b1'`)).rows[0].class_id === null, 'bestehendes Board wurde eingestuft');
+    const neu = (await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-stufe', 'Eingestuft', 1) RETURNING class_id`)).rows[0];
+    is(String(neu.class_id) === String(normal), 'Standard fehlt am neuen Board');
+    const set = (await c.query(`UPDATE boards SET class_id = $1, link_access = 'edit', copy_policy = 'all' WHERE id = 'b-stufe' RETURNING link_access, copy_policy`, [strict])).rows[0];
+    is(set.link_access === 'private' && set.copy_policy === 'owner', 'Grenzen gelten nicht');
+    const link = (await c.query(`INSERT INTO guest_links (board_id, token_hash, role, created_by, expires_at) VALUES ('b-stufe', 'h-stufe', 'viewer', 1, now() + interval '1 day') RETURNING revoked_at`)).rows[0];
+    is(link.revoked_at, 'Gastlink trotz Verbot gültig');
+    const team = 9034; // feste Kennung: Seed 5 vergibt die 1, ohne die Zählung weiterzustellen
+    await c.query(`INSERT INTO teams (id, name) VALUES ($1, 'Mit Externen')`, [team]);
+    await c.query(`INSERT INTO team_members (team_id, user_id, role) VALUES ($1, 1, 'external')`, [team]);
+    await c.query(`INSERT INTO team_invitations (team_id, user_id, role) VALUES ($1, 1, 'external')`, [team]);
+    await c.query(`INSERT INTO board_news (board_id, user_id, text) VALUES ('b1', 1, 'Der Entwurf steht')`);
+    await c.query(`INSERT INTO notifications (user_id, board_id, kind, element_id) VALUES (1, 'b1', 'board_news', '1')`);
+  },
 };
 
 async function structure(c, schema) {

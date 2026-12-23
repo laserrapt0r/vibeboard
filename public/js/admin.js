@@ -10,6 +10,8 @@ import { renderMarkdown } from './markdown.js';
 import { IMPRINT_TEMPLATE, PRIVACY_TEMPLATE } from './legal-templates.js';
 import { legalFooter } from './footer.js';
 import { teamDomainsSection } from './admin-teams.js';
+import { boardClassesSection } from './admin-classes.js';
+import { classTag } from './board-class.js';
 import { brandingFields } from './admin-brand.js';
 import { adminApiSection } from './api-tokens-ui.js';
 
@@ -24,6 +26,7 @@ const SECTIONS = [
   ['overview', T('Übersicht'), 'grid'],
   ['users', T('Benutzer'), 'users'],
   ['boards', T('Boards'), 'template'],
+  ['classes', T('Vertraulichkeit'), 'lock'],
   ['settings', T('Allgemein'), 'settings'],
   ['security', T('Sicherheit'), 'lock'],
   ['signin', T('Anmeldung'), 'unlock'],
@@ -71,7 +74,7 @@ function route() {
   for (const [id, label, icon] of SECTIONS) {
     nav.append(h('a', { href: '#' + id, class: 'admin-nav-item' + (id === cur ? ' active' : '') }, h('span', { html: ICONS[icon] }), label));
   }
-  ({ overview, users, boards, settings, security, signin, integrations, brand, collab, mail, legal, audit }[cur] || overview)().catch((e) => {
+  ({ overview, users, boards, classes, settings, security, signin, integrations, brand, collab, mail, legal, audit }[cur] || overview)().catch((e) => {
     if (e.code === 'mfa_required') {
       section(T('Zwei-Faktor-Anmeldung erforderlich'),
         h('p', {}, e.message),
@@ -378,13 +381,20 @@ function deleteUser(u) {
 
 /* ---------------- Boards ---------------- */
 
+async function classes() {
+  const { collab: c } = await api('/api/admin/settings');
+  section(T('Vertraulichkeitsstufen'), await boardClassesSection(c));
+}
+
 async function boards() {
-  const [list, userList] = await Promise.all([api('/api/admin/boards'), api('/api/admin/users')]);
+  const [list, userList, { classes: levels }] = await Promise.all([api('/api/admin/boards'), api('/api/admin/users'), api('/api/admin/board-classes')]);
+  const wanted = location.hash.split('/')[1] || '';
+  const level = h('select', { class: 'admin-filter', id: 'admin-board-class', 'aria-label': T('Vertraulichkeitsstufe'), hidden: !levels.length }, [['', T('Jede Vertraulichkeitsstufe')], ...levels.map((k) => [k.id, k.name]), ['none', T('Keine Stufe')]].map(([v, l]) => h('option', { value: v, selected: v === wanted }, l)));
   const search = h('input', { type: 'search', placeholder: T('Suchen …'), 'aria-label': T('Suchen'), class: 'admin-search' });
   const table = h('div', { class: 'table-wrap' });
   const render = () => {
     const q = search.value.trim().toLowerCase();
-    const rows = list.filter((b) => !q || (b.name + ' ' + (b.owner || '')).toLowerCase().includes(q));
+    const rows = list.filter((b) => !level.value || (b.class?.id || 'none') === level.value).filter((b) => !q || (b.name + ' ' + (b.owner || '')).toLowerCase().includes(q));
     table.innerHTML = '';
     table.append(h('table', { class: 'admin-table' },
       h('thead', {}, h('tr', {}, [T('Board'), T('Besitzer'), T('Elemente'), T('Mitglieder'), T('Zugriff'), T('Geändert'), ''].map((t) => h('th', {}, t)))),
@@ -406,7 +416,7 @@ async function boards() {
           } },
         ], { placement: 'left' });
         return h('tr', {},
-          h('td', {}, h('a', { href: '/board/' + b.id, target: '_blank', rel: 'noopener' }, b.name), b.online ? h('span', { class: 'pill ok', style: { marginLeft: '8px' } }, b.online + T(' online')) : null),
+          h('td', {}, h('a', { href: '/board/' + b.id, target: '_blank', rel: 'noopener' }, b.name), b.online ? h('span', { class: 'pill ok', style: { marginLeft: '8px' } }, b.online + T(' online')) : null, b.class ? [' ', classTag(b.class)] : null),
           h('td', {}, b.owner || h('span', { class: 'muted' }, T('ohne'))),
           h('td', {}, b.elements),
           h('td', {}, b.members),
@@ -416,7 +426,8 @@ async function boards() {
       }))));
   };
   search.addEventListener('input', render);
-  section(T('Boards'), h('div', { class: 'admin-toolbar' }, search, h('span', { class: 'muted small' }, T`${list.length} Boards insgesamt`)), table);
+  level.addEventListener('change', render);
+  section(T('Boards'), h('div', { class: 'admin-toolbar' }, search, level, h('span', { class: 'muted small' }, T`${list.length} Boards insgesamt`)), table);
   render();
 }
 
@@ -718,6 +729,8 @@ async function collab() {
   const trashDays = h('input', { type: 'number', min: 1, max: 365, value: c.trashDays });
   const webhooks = h('input', { type: 'checkbox', checked: c.webhooks });
   const webhookPrivate = h('input', { type: 'checkbox', checked: c.webhookPrivate });
+  const activityFeed = h('input', { type: 'checkbox', checked: c.activityFeed, id: 'activity-feed' });
+  const feedNames = h('input', { type: 'checkbox', checked: c.feedNames, id: 'feed-names' });
   const linkPreviews = h('input', { type: 'checkbox', checked: c.linkPreviews });
   const urlImports = h('input', { type: 'checkbox', checked: c.urlImports });
   const ownShapes = h('input', { type: 'checkbox', checked: c.ownShapes });
@@ -746,6 +759,7 @@ async function collab() {
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
         teamCreation: teamCreation.value, teamLinks: teamLinks.checked, templateLinks: templateLinks.checked, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
+        activityFeed: activityFeed.checked, feedNames: feedNames.checked,
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, urlImports: urlImports.checked, ownShapes: ownShapes.checked, embedHosts: embedHosts.value,
         boardEmbeds: boardEmbeds.checked, boardEmbedSites: boardEmbedSites.value, conference: conference.checked, conferenceServer: conferenceServer.value.trim(),
       }, images: { search: imageSearch.checked, pixabayKey: imageKey.value.trim(), clearKey: imageKeyClear.checked } } });
@@ -758,6 +772,10 @@ async function collab() {
   h('fieldset', {}, h('legend', {}, T('Benachrichtigungen')),
     h('label', { class: 'check' }, mentionEmails, T('E-Mails bei @Erwähnungen, Antworten und zugewiesenen Kommentaren verschicken')),
     h('p', { class: 'muted small' }, T('In der Glocke erscheinen Benachrichtigungen immer. E-Mails gehen nur an Personen, die gerade nicht im Board sind – höchstens eine je Board alle zehn Minuten. Jede Person kann sie im Profil abschalten. Voraussetzung ist ein eingerichteter Mailserver.'))),
+  h('fieldset', {}, h('legend', {}, T('Aktivitätsfeed auf der Startseite')),
+    h('label', { class: 'check' }, activityFeed, T('Neue Boards, Statusmeldungen und laufende Sitzungen auf der Startseite zeigen')),
+    h('label', { class: 'check' }, feedNames, T('Bei laufenden Sitzungen auch die Namen nennen')),
+    h('p', { class: 'muted small' }, T('Jede Person sieht nur Boards, zu denen sie heute gehört. Der Feed nennt Tage, keine Uhrzeiten, und wertet keine Tätigkeit einzelner Personen aus. Boards im Inkognito-Modus und Gäste fehlen. Im Profil kann sich jede Person aus den laufenden Sitzungen herausnehmen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   h('fieldset', {}, h('legend', {}, T('Board-Chat')),
     h('label', { class: 'check' }, chat, T('Dauerhaften Chat auf allen Boards anbieten')),
     h('p', { class: 'muted small' }, T('Lesen kann, wer das Board sieht, schreiben, wer kommentieren darf, auch Gäste. Beim Abschalten bleiben vorhandene Nachrichten gespeichert und erscheinen nach dem Einschalten wieder. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),

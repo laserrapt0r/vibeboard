@@ -226,6 +226,10 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Favorites and board tags:** Star boards for yourself and find them in their own view; label boards with up to 8 tags and filter the overview by them.
 - **Description, icon and status:** Boards show what they are about and whether they are a draft, in review, approved, done or outdated; filter the overview by status. Frames can carry a status, too.
 - **QR code for links:** The share dialog shows board, guest and template links as a QR code, generated in the browser.
+- **Confidentiality levels:** The administration defines levels that mark boards and can block link sharing, guests and copying, even for existing shares. Copies inherit the level.
+- **External team members:** External members work on a team's boards but do not see other external members in lists or suggestions and cannot invite anyone to team boards. People who are on a board at the same time remain visible.
+- **News per board:** A timeline with new members, reviews and your own status updates, to subscribe to and to print as a PDF.
+- **Activity feed:** On request, the start page shows new boards, status updates and ongoing sessions on shared boards, without times or any analysis of individuals. Off by default.
 - **Template links:** Anyone with an account who has the link gets their own copy of a board after confirming, without access to the original. Expiring, revocable, off by default.
 - **Warning about external links:** On request, the real destination is shown before an external site opens; the administration can enforce it. Off by default.
 - **Archive boards:** Archived boards are read-only for everyone and leave the normal views; they can still be read, exported and copied, and the owner can bring them back at any time.
@@ -761,6 +765,8 @@ All data is stored in your own PostgreSQL database:
 | `own_shape_packs`, `own_shapes` | Custom shapes of people and teams: name, source, cleaned drawings |
 | `tool_presets` | Tool presets of a person |
 | `reviews`, `review_people`, `review_rounds`, `review_round_people` | Reviews, reviewers and their decisions, earlier rounds with reasons |
+| `board_classes` | Confidentiality levels: name, color, ranking, limits |
+| `board_news` | Status updates of boards with their author |
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, memberships, folders |
 | `board_recordings` | Recorded walkthroughs with time track and optional audio track |
 | `team_invitations`, `pending_invites` | Open invitations to teams or to addresses without an account (address, role, inviting person; at most 30 days) |

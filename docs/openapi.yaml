@@ -255,7 +255,7 @@ components:
             requestId: { type: string, description: Also in the server log }
     Board:
       type: object
-      required: [id, name, role, owner, tags, description, icon, status, archived, createdAt, updatedAt]
+      required: [id, name, role, owner, tags, description, icon, status, classification, archived, createdAt, updatedAt]
       properties:
         id: { type: string }
         name: { type: string }
@@ -265,6 +265,7 @@ components:
         description: { type: string, maxLength: 300, readOnly: true, description: What the board is about. Empty if not set. }
         icon: { type: [string, "null"], readOnly: true, description: One emoji }
         status: { type: [string, "null"], enum: [draft, review, approved, done, outdated, null], readOnly: true, description: A label without any effect on permissions }
+        classification: { type: [string, "null"], readOnly: true, description: "Name of the confidentiality level set by the administration, null if the board has none" }
         archived: { type: boolean, readOnly: true, description: Archived boards are read-only for everyone }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }

@@ -92,6 +92,7 @@
   - Geändert in 4.12.0: Dürfen nur Administratoren Teams anlegen, zeigt die Übersicht allen anderen kein „+“ mehr.
   - Geändert in 4.36.0: Mitglied wird man auch über einen Einladungslink ([REQ-BOARD-023](#req-board-023-einladungslink-für-teams)) oder die Domain der eigenen Adresse ([REQ-ADMIN-021](10-administration.md)). Das Ausscheiden aus einem Team wird vermerkt, solange Team und Konto bestehen.
   - Geändert in 4.40.0: Ordner lassen sich samt Boards duplizieren ([REQ-BOARD-029](#req-board-029-ordner-samt-boards-duplizieren)).
+  - Geändert in 4.46.0: Dazu kommt die Rolle „Extern“ ([REQ-BOARD-031](#req-board-031-externe-teammitglieder)).
 
 ### REQ-BOARD-008 Einladungen in Teams
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -295,6 +296,7 @@
   - Der Link legt kein Konto an. Für die Registrierung gelten die Regeln der Instanz. Gäste können nicht beitreten.
   - Die Höchstzahl gilt auch bei gleichzeitigen Beitritten. Wer schon Mitglied ist, verbraucht keinen Beitritt.
   - Von anderen Entfernte kommen über einen Link nicht zurück, selbst Ausgetretene schon.
+  - Geändert in 4.46.0: Ausgetretene Externe kommen ebenfalls nur mit einer Einladung zurück. Die gezeigte Mitgliederzahl zählt Externe nicht mit.
   - Verwaltet die erstellende Person das Team nicht mehr (herabgestuft, entfernt, gesperrt, Admin-Rolle verloren, auch über SCIM oder eine Gruppe des Anmeldedienstes), ist der Link endgültig widerrufen. Bekommt sie das Recht zurück, lebt er nicht wieder auf. Abschalten durch die Administration widerruft nach einer Rückfrage alle Links; Einschalten belebt sie nicht wieder.
   - Ungültige, abgelaufene, verbrauchte und widerrufene Links erhalten dieselbe Antwort.
   - Anlegen, Widerrufen und Beitreten stehen im Sicherheitsprotokoll.
@@ -353,3 +355,49 @@
   - Dauert es länger, fragt der Browser nach dem Ergebnis, statt auf eine einzige Antwort zu warten. Reißt die Verbindung ab, läuft die Kopie zu Ende; ein neuer Versuch erhält ihr Ergebnis und legt keinen zweiten Ordner an. Das Ergebnis ist zehn Minuten abrufbar, nur für die Person selbst.
   - Scheitert eine Kopie, werden die schon angelegten wieder entfernt. Gelingt das nicht, sagt es die Meldung.
   - Auf dem ganzen Server laufen höchstens zwei solcher Vorgänge zugleich, je Person einer.
+
+### REQ-BOARD-030 Vertraulichkeitsstufe eines Boards
+- **Seit:** 4.46.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Boards tragen eine Stufe, die zeigt, wie vertraulich sie sind, und Grenzen durchsetzt. Die Stufen legt die Administration fest ([REQ-ADMIN-026](10-administration.md)).
+- **Akzeptanzkriterien:**
+  - Alle mit Zugriff sehen die Stufe im Kopf des Boards und an der Karte in der Übersicht, dort auch als Filter. Der Text steht immer neben der Farbe.
+  - Besitzer und Mitbesitzer stufen im Teilen-Dialog hoch. Herabstufen dürfen nur der Besitzer selbst und die Administration, je nach Einstellung nur die Administration. Beides steht mit alter und neuer Stufe im Sicherheitsprotokoll und im Verlauf des Boards. Das gilt auch für archivierte Boards.
+  - Eine Stufe kann verbieten: Link-Freigaben, Gäste, Kopieren. Ohne Link-Freigaben gibt es auch keine Einbettungen und Vorlagenlinks, ohne Gäste keine Einbettungen, ohne Kopieren keine Vorlagenlinks. „Kein Kopieren“ heißt: nur Besitzer kopieren und exportieren ([REQ-BOARD-019](#req-board-019-kopieren-und-exportieren-einschränken)).
+  - Bestehende Freigaben, die dem widersprechen, enden mit dem Einstufen. Gäste und Personen, die nur über den Link da sind, werden sofort getrennt. Eine niedrigere Stufe belebt nichts wieder.
+  - Die Grenzen setzt die Datenbank durch, unabhängig vom Weg der Änderung und auch bei gleichzeitigen Anfragen.
+  - Kopien erben die Stufe: Duplizieren, Version als Board, nächste Retro, Ordner, Vorlagenlink. Wem die Kopie gehört, darf sie nach derselben Regel ändern. Neue und importierte Boards sowie Boards aus Vorlagen erhalten den Standard.
+  - Nicht betroffen sind eingeladene Personen und Teams, auch Externe. Der Hinweis zum Kopieren in REQ-BOARD-019 gilt weiter: Wer ein Board sieht, kann es abfotografieren.
+  - vibeboard stuft nichts von selbst nach dem Inhalt ein: Eine falsche Einstufung wäre schlechter als keine.
+
+### REQ-BOARD-031 Externe Teammitglieder
+- **Seit:** 4.46.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Personen außerhalb der Organisation arbeiten in einem Team mit, ohne voneinander zu erfahren.
+- **Akzeptanzkriterien:**
+  - Team-Verwaltende laden als „Extern“ ein oder ändern die Rolle später. Der Wechsel wirkt sofort und steht im Sicherheitsprotokoll.
+  - Externe öffnen die Boards des Teams mit der Rolle, die das Team dort hat. Andere Externe desselben Teams sehen sie nicht: Mitgliederliste und Mitgliederzahl, Vorschläge beim Teilen und Zuweisen, @Erwähnung, @Alle, Profilbilder und Kurzbeschreibungen, Neuigkeiten, Aktivitätsfeed und API.
+  - Interne sehen alle, Externe sehen alle Internen. Wer sich aus einem weiteren Team kennt, in dem mindestens eine der beiden Personen intern ist, sieht sich weiterhin. Wer ein Board besitzt oder mitbesitzt, sieht dessen Mitglieder, sonst ließe sich ein Zugang nicht entziehen.
+  - **Bei gemeinsamer Anwesenheit** gilt die Trennung nicht: Wer gleichzeitig auf einem Board ist, sieht Namen, Zeiger und Profilbild der anderen. Auch an Kommentaren, Chatnachrichten, Prüfungen, im Verlauf und an Elementen bleibt der Name stehen. Sollen Externe auch dabei nichts voneinander erfahren, brauchen sie getrennte Boards oder den Inkognito-Modus ([REQ-MOD-025](05-moderation.md)).
+  - Externe laden auf Boards des Teams niemanden ein und verwalten dort keine Personen, auch wenn Bearbeitende das dürfen. Sie ordnen im Team keine Boards und Ordner und verwalten keine Vorlagen und Formen. Auf eigenen Boards laden sie per E-Mail-Adresse ein wie alle anderen.
+  - Domain-Regel und Einladungslink vergeben die einfache Mitgliedsrolle. Liegt eine offene Einladung als „Extern“ vor, gilt sie. Eine bestehende Rolle ändern beide nie. Nach dem Ausscheiden kommen Externe nur über eine neue Einladung zurück.
+  - SCIM und Gruppen des Anmeldedienstes ordnen keine Teams zu und ändern die Teamrolle nicht. Wird das Konto der letzten verwaltenden Person gelöscht, rückt keine externe Person nach.
+
+### REQ-BOARD-032 Neuigkeiten eines Boards
+- **Seit:** 4.46.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Eine Zeitleiste zeigt, was auf einem Board wichtig war, samt eigenen Statusmeldungen.
+- **Akzeptanzkriterien:**
+  - „Neuigkeiten“ im Boardmenü zeigt Anlage, neue Mitglieder, Prüfungen und ihre Entscheidungen, Wechsel von Besitz, Archiv und Vertraulichkeitsstufe, wiederhergestellte Versionen, Rundgänge und Statusmeldungen, die neuesten zuerst. Gespeichert werden dafür nur die Statusmeldungen; alles andere stammt aus vorhandenen Daten.
+  - Lesen dürfen alle mit Zugriff. Statusmeldungen schreiben Besitzer und Mitglieder mit „Bearbeiten“, nicht Gäste und nicht, wer nur über den Link bearbeitet. Löschen dürfen die Verfassenden und Besitzer. Damit verschwinden auch die Benachrichtigungen dazu.
+  - Eine Meldung ist reiner Text mit höchstens 2000 Zeichen. Je Board bleiben die neuesten 500, je Person sind 20 je Stunde möglich.
+  - Wer das Board abonniert hat ([REQ-COLLAB-026](04-zusammenarbeit.md)), erhält Statusmeldungen sofort in der Glocke und nach den eigenen Einstellungen per E-Mail und Webhook.
+  - „Als PDF drucken“ öffnet die Zeitleiste im Druckfenster des Browsers, sofern die Person das Board kopieren darf.
+  - Im Inkognito-Modus sind die Neuigkeiten gesperrt.
+
+### REQ-BOARD-033 Aktivitätsfeed auf der Startseite
+- **Seit:** 4.46.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Startseite zeigt, was sich auf gemeinsamen Boards tut. Ein- und ausgeschaltet wird der Feed in der Administration ([REQ-ADMIN-027](10-administration.md)).
+- **Akzeptanzkriterien:**
+  - Zu sehen sind neue Boards, Statusmeldungen der letzten 30 Tage und laufende Sitzungen, je Bereich eine begrenzte Zahl.
+  - Es zählen nur Boards, zu denen die Person im Moment des Abrufs als Besitzer, Mitglied oder über ein Team gehört. Boards, die sie nur über einen Link kennt, fehlen, ebenso archivierte und gelöschte. Auch die Administration sieht keine fremden Boards.
+  - Der Feed dient nicht der Überwachung: Er nennt Tage statt Uhrzeiten, keine Dauer und keine Tätigkeit einzelner Personen. Laufende Sitzungen nennen eine Zahl, Namen nur mit eigener Einstellung. Gespeichert wird dafür nichts.
+  - Boards im Inkognito-Modus, Gäste, private und verborgene Inhalte erscheinen nie.
+  - Im Profil nimmt sich jede Person aus laufenden Sitzungen heraus. Sie wird dann auch nicht mitgezählt.

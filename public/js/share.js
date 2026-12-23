@@ -3,6 +3,7 @@ import { T, LOCALE } from './i18n.js';
 import { existing, h, api, modal, toast, initials, confirmDialog, promptDialog, relTime, ICONS } from './util.js';
 import { linkField, qrButton } from './qr-dialog.js';
 import { templateLinksSection } from './template-links-ui.js';
+import { classSection, loadClass } from './board-class.js';
 
 const LINK_OPTIONS = [
   ['private', T('🔒 Nur eingeladene Personen')],
@@ -57,6 +58,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     }
     const owner = info.myRole === 'owner';
     const manage = !!info.canManage; // Besitzer oder, wenn er es erlaubt, Bearbeitende
+    const cls = owner ? await loadClass(boardId) : null, limits = cls?.now || {}; // Grenzen der Vertraulichkeitsstufe
     body.innerHTML = '';
 
     // Link
@@ -83,7 +85,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
         toast(ex.message);
       }
     // Stufen, die die Administration abgeschaltet hat, stehen gar nicht erst zur Wahl
-    } }, LINK_OPTIONS.filter(([v]) => !info.linkMax || v === info.linkAccess || LINK_LEVELS.indexOf(v) <= LINK_LEVELS.indexOf(info.linkMax)).map(([v, l]) => h('option', { value: v, selected: v === info.linkAccess }, l)));
+    } }, LINK_OPTIONS.filter(([v]) => !limits.noLinks || v === 'private').filter(([v]) => !info.linkMax || v === info.linkAccess || LINK_LEVELS.indexOf(v) <= LINK_LEVELS.indexOf(info.linkMax)).map(([v, l]) => h('option', { value: v, selected: v === info.linkAccess }, l)));
     const passwordBox = h('div');
     const showPassword = () => {
       passwordBox.hidden = !owner || info.linkAccess === 'private';
@@ -96,7 +98,9 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     };
     showPassword();
     body.append(h('label', {}, T('Wer hat über den Link Zugriff?'), access),
-      info.linkExpireDays ? h('p', { class: 'muted small' }, info.linkExpireDays === 1 ? T('Eine Link-Freigabe endet, wenn sie einen Tag lang niemand nutzt.') : T`Eine Link-Freigabe endet, wenn sie ${info.linkExpireDays} Tage lang niemand nutzt.`) : '', passwordBox);
+      info.linkExpireDays ? h('p', { class: 'muted small' }, info.linkExpireDays === 1 ? T('Eine Link-Freigabe endet, wenn sie einen Tag lang niemand nutzt.') : T`Eine Link-Freigabe endet, wenn sie ${info.linkExpireDays} Tage lang niemand nutzt.`) : '',
+      limits.noLinks ? h('p', { class: 'muted small' }, T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt keine Link-Freigabe.`) : '', passwordBox);
+    if (cls) body.append(classSection(boardId, cls, render));
 
     // Einladen: über die genaue E-Mail-Adresse oder aus den eigenen Teams – eine Suche über alle Nutzenden gibt es nicht
     if (manage) {
@@ -247,10 +251,11 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
 
     if (owner) {
       await teamSection(body, boardId);
-      await guestSection(body, boardId, info.linkPasswordRequired);
-      await templateLinksSection(body, boardId);
-      await embedSection(body, boardId);
-      rightsSection(body, boardId, info);
+      if (limits.noGuests) body.append(h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Gastlinks (ohne Konto)')), h('p', { class: 'muted small' }, T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt keine Gäste.`)));
+      else await guestSection(body, boardId, info.linkPasswordRequired);
+      if (!limits.noLinks && !limits.noCopy) await templateLinksSection(body, boardId);
+      if (!limits.noLinks && !limits.noGuests) await embedSection(body, boardId);
+      rightsSection(body, boardId, info, limits);
       if (info.mainOwner) ownerSection(body, boardId, info, me, m);
     } else if (['viewer', 'commenter'].includes(info.myRole)) {
       // Wer nur ansehen oder kommentieren darf, bittet hier um mehr Rechte
@@ -280,6 +285,7 @@ async function teamSection(body, boardId) {
     return;
   }
   const cur = meta.team;
+  teams = teams.filter((t) => t.role !== 'external' || t.id === cur?.id); // Externe ordnen einem Team nichts zu
   if (!teams.length && !cur) {
     body.append(h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Team')), h('p', { class: 'muted small' }, T('Du bist in keinem Team. Teams legst du in der Übersicht links unter „Teams“ an – dann gelten Rechte für alle Mitglieder auf einmal.'))));
     return;
@@ -304,9 +310,9 @@ async function teamSection(body, boardId) {
 
 // Was Bearbeitende verwalten dürfen und wer Inhalte aus dem Board mitnehmen darf
 const COPY_OPTIONS = [['all', T('Alle mit Zugriff')], ['editors', T('Nur Bearbeitende')], ['owner', T('Nur Besitzer')]];
-function rightsSection(body, boardId, info) {
+function rightsSection(body, boardId, info, limits) {
   const manage = h('input', { type: 'checkbox', checked: info.editorsManage });
-  const copy = h('select', {}, COPY_OPTIONS.map(([v, l]) => h('option', { value: v, selected: v === info.copyPolicy }, l)));
+  const copy = h('select', {}, COPY_OPTIONS.filter(([v]) => !limits.noCopy || v === 'owner').map(([v, l]) => h('option', { value: v, selected: v === info.copyPolicy }, l)));
   const save = async (change) => {
     try {
       await api(`/api/boards/${boardId}`, { method: 'PATCH', body: change });
@@ -324,6 +330,7 @@ function rightsSection(body, boardId, info) {
     h('label', { class: 'check' }, manage, T('Bearbeitende dürfen Personen einladen, entfernen, ihre Rolle ändern und Zugriffsanfragen beantworten')),
     h('p', { class: 'muted small' }, T('Link-Freigabe, Gastlinks und Team verwalten weiterhin nur Besitzer und Mitbesitzer. Wer nur über den Link bearbeitet, verwaltet niemanden.')),
     h('label', {}, T('Kopieren und Exportieren'), copy),
+    limits.noCopy ? h('p', { class: 'muted small' }, T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt das Kopieren nur Besitzern.`) : '',
     h('p', { class: 'muted small' }, T('Betrifft Exportieren, Drucken, Duplizieren, Vorlagen, das Herunterladen von Dateien und das Kopieren in andere Boards. Das ist kein technischer Kopierschutz: Wer das Board sieht, kann Inhalte zum Beispiel abfotografieren.'))));
 }
 

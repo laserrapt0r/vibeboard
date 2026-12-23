@@ -231,6 +231,10 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Favoritos y etiquetas de tableros:** Marca tableros con una estrella y encuéntralos en una vista propia; asigna hasta 8 etiquetas a cada tablero y filtra la vista general por ellas.
 - **Descripción, icono y estado:** Los tableros muestran de qué tratan y si son un borrador, están en revisión, aprobados, terminados u obsoletos; la vista general se puede filtrar por estado. Los marcos también pueden tener un estado.
 - **Código QR para enlaces:** El diálogo de compartir muestra los enlaces del tablero, de invitado y de plantilla como código QR, generado en el navegador.
+- **Niveles de confidencialidad:** La administración define niveles que marcan los tableros y pueden impedir el acceso por enlace, los invitados y la copia, también en accesos ya existentes. Las copias heredan el nivel.
+- **Miembros externos del equipo:** Trabajan en los tableros del equipo, pero no ven a otros externos en listas ni sugerencias y no invitan a nadie a los tableros del equipo. Quien está a la vez en un tablero sigue siendo visible.
+- **Novedades por tablero:** Una cronología con nuevos miembros, revisiones y mensajes de estado propios, para suscribirse y para imprimir como PDF.
+- **Resumen de actividad:** Si se activa, la página de inicio muestra tableros nuevos, mensajes de estado y sesiones en curso en tableros compartidos, sin horas ni evaluación de personas. Desactivado de forma predeterminada.
 - **Enlace de plantilla:** Quien tenga cuenta y el enlace obtiene, tras confirmar, su propia copia del tablero sin acceso al original. Con caducidad, revocable y desactivado por defecto.
 - **Aviso ante enlaces externos:** Si se desea, se muestra el destino real antes de abrir un sitio externo; la administración puede imponerlo. Desactivado por defecto.
 - **Archivar tableros:** Los tableros archivados son de solo lectura para todos y desaparecen de las vistas normales; se pueden seguir leyendo, exportando y copiando, y el propietario puede recuperarlos en cualquier momento.
@@ -769,6 +773,8 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `own_shape_packs`, `own_shapes` | Formas propias de personas y equipos: nombre, origen, dibujos depurados |
 | `tool_presets` | Ajustes predefinidos de herramientas de una persona |
 | `reviews`, `review_people`, `review_rounds`, `review_round_people` | Revisiones, personas revisoras y sus decisiones, rondas anteriores con motivos |
+| `board_classes` | Niveles de confidencialidad: nombre, color, jerarquía, límites |
+| `board_news` | Mensajes de estado de los tableros con su autor |
 | `teams`, `team_members`, `folders`, `folder_boards` | Equipos, pertenencias, carpetas |
 | `board_recordings` | Recorridos grabados con pista de tiempo y pista de audio opcional |
 | `team_invitations`, `pending_invites` | Invitaciones pendientes a equipos o a direcciones sin cuenta (dirección, rol, persona que invita; como máximo 30 días) |
