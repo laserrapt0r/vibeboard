@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.46.1] – 2026-12-24
+
+### Sicherheit
+- SVG-Dateien für eigene Formen: Mehrere eigens dafür gebaute Dateien zugleich konnten den Arbeitsspeicher eines Containers mit 1 GB aufbrauchen und den Server beenden (seit 4.42.0). Das Ergebnis ist jetzt schon während der Umwandlung begrenzt.
+
 ## [4.46.0] – 2026-12-23
 
 ### Hinzugefügt

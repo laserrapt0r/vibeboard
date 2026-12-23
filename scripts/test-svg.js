@@ -285,6 +285,27 @@ async function scans() {
   Object.assign(scanner, { configured: keep.configured, scanBuffer: keep.scanBuffer });
 }
 
+// Eine Stilregel gilt für tausende Elemente: Das Ergebnis wüchse auf 80 MB, bei drei Prüfungen zugleich über jede Grenze des Containers. Es
+// muss deshalb schon beim Umwandeln enden, nicht erst am fertigen Text.
+function growth() {
+  const real = JSON.stringify;
+  let longest = 0;
+  JSON.stringify = (...a) => {
+    const out = real(...a);
+    longest = Math.max(longest, out.length);
+    return out;
+  };
+  try {
+    const rule = `<style>path{stroke-dasharray:${'1 '.repeat(9995)}1}</style>`;
+    rejects(`${HEAD}${rule}${'<path d="M0"/>'.repeat(3900)}</svg>`, 'Stilregel an tausenden Elementen');
+    rejects(`${HEAD}<text>\u4e2d</text>${rule}${'<path d="M0"/>'.repeat(3900)}</svg>`, 'dasselbe mit breiten Zeichen');
+    check(!!clean(`${HEAD}${rule}${'<path d="M0"/>'.repeat(10)}</svg>`), 'Lange Strichfolge an wenigen Elementen bleibt erlaubt');
+  } finally {
+    JSON.stringify = real;
+  }
+  check(longest < 1024 * 1024, `Zwischenergebnis mit ${longest} Zeichen`);
+}
+
 const uploadsLib = require('../lib/uploads');
 async function uploads() {
   const { clean: cleanAll, store, LIMITS } = require('../lib/shape-upload');
@@ -426,6 +447,7 @@ function sets() {
 }
 
 (async () => {
+  growth();
   await imports();
   await uploads();
   await scans();
