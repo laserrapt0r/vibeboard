@@ -69,7 +69,8 @@ export function recordVoice() {
       stop.focus();
       tick = setInterval(() => {
         const ms = performance.now() - since;
-        time.textContent = `${clock(Math.min(ms, max))} / ${clock(max)}`;
+        // Nur volle Sekunden: Gerundet stünde schon 0:01 da, wenn die Aufnahme noch zu kurz ist
+        time.textContent = `${clock(Math.floor(Math.min(ms, max) / 1000) * 1000)} / ${clock(max)}`;
         if (ms >= max) finish();
       }, 200);
     } }, h('span', { html: ICONS.record }), T('Aufnahme starten'));

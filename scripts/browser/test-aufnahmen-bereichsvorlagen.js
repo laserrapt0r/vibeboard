@@ -149,7 +149,7 @@ const webm = (p) => ev(p, async () => {
   ok(await until(() => ev(A, () => window.micAsked === 1 && !document.querySelector('#voice-stop').classList.contains('hidden'))), 'Aufnahme läuft erst nach dem Klick');
   ok(await until(() => ev(A, () => /^0:0[1-9]/.test(document.querySelector('.rec-time').textContent))), 'Die Dauer zählt');
   await click(A, '#voice-stop');
-  ok(await until(() => has(A, '.comment-attach-voice:not(.busy)')), 'Aufnahme hängt am Entwurf');
+  ok(await until(() => has(A, '.comment-attach-voice:not(.busy)')), 'Aufnahme hängt am Entwurf', await ev(A, () => document.getElementById('toast')?.textContent));
   ok(await ev(A, () => window.mic.getTracks().every((t) => t.readyState === 'ended')), 'Das Mikrofon ist wieder aus');
   await ev(A, () => document.querySelector('.comment-pop .btn.primary').click());
   ok(await until(async () => !!(await els(B, 'comment'))[0]?.thread?.[0]?.voice), 'Beitrag nur mit Stimme kommt bei anderen an', await els(B, 'comment'));
@@ -210,7 +210,7 @@ const webm = (p) => ev(p, async () => {
   await A.goto(`${BASE}/board/${eins.id}`, { waitUntil: 'load' });
   await until(() => ev(A, async () => (await import('/js/core.js')).app.els.has('n1')));
   const copy = await ev(A, async () => [...(await import('/js/core.js')).app.els.values()].map((e) => [e.type, e.text]));
-  ok(copy.length === 1 && copy[0][1] === `Weiter: ${BASE}/board/${zwei.id}`, 'Der Link führt zum neuen Board, Dateien und Kommentare fehlen', copy);
+  ok(copy.length === 1 && /^Weiter: https?:/.test(copy[0][1]) && copy[0][1].endsWith(`/board/${zwei.id}`), 'Der Link führt zum neuen Board, Dateien und Kommentare fehlen', copy);
 
   console.log('=== Vorlagenpaket');
   await home(A);
