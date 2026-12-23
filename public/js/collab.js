@@ -2,7 +2,7 @@
 import { T } from './i18n.js';
 import { applyPatch, equal, idOf } from './merge.js';
 import { textKey } from './text-sync.js';
-import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle } from './util.js';
+import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, otherUser } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, abortEdit, initCore, lastPointer,
@@ -1383,6 +1383,9 @@ export function initCollab() {
     }
   });
   s.on('rights', refreshRights);
+  s.on('otherUser', otherUser);
+  // Neue Leerlaufregel: Die Antwort nennt sie in der Kopfzeile (noteIdle). Verteilt, damit nicht alle gleichzeitig fragen
+  s.on('idleRule', () => setTimeout(() => api('/api/auth/idle', { quiet: true }).catch(() => {}), Math.random() * 10000));
   s.on('reload', (msg) => {
     s.close();
     if (msg.reason === 'idle') return endIdle(app.guest);

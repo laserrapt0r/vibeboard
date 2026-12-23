@@ -2299,6 +2299,16 @@ async function accountSecurity(admin, scimToken) {
   const known = await add('bekannt', true);
   await scim('PATCH', `/Users/${known.id}`, { Operations: [{ op: 'replace', path: 'displayName', value: 'Bekannt' }] });
   check((await tryLogin('bekannt')).status === 200, 'SCIM: Gegenprobe, bestätigtes Konto verliert sein Kennwort');
+  // Über SCIM gesperrt und entsperrt: Ein Einladungslink der Person lebt nicht wieder auf
+  const crew = (await db.one(`INSERT INTO teams (name, created_by) VALUES ('SCIM', $1) RETURNING id`, [known.id])).id;
+  await db.query(`INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, 'admin')`, [crew, known.id]);
+  await db.query(`INSERT INTO team_links (team_id, token_hash, created_by, expires_at, max_uses) VALUES ($1, 'probe-scim', $2, now() + interval '1 day', 5)`, [crew, known.id]);
+  const gone = async () => !!(await db.one(`SELECT revoked_at FROM team_links WHERE token_hash = 'probe-scim'`)).revoked_at;
+  await scim('PATCH', `/Users/${known.id}`, { Operations: [{ op: 'replace', path: 'active', value: true }] });
+  check(!(await gone()), 'SCIM: Gegenprobe Einladungslink');
+  for (const value of [false, true]) await scim('PATCH', `/Users/${known.id}`, { Operations: [{ op: 'replace', path: 'active', value }] });
+  check((await user(known.id)).status === 'active' && (await gone()), 'SCIM: Einladungslink lebt nach dem Entsperren auf');
+  await db.query('DELETE FROM teams WHERE id = $1', [crew]);
 
   // Bestätigung nur mit dem Kennwort der Registrierung und nur für die Adresse, an die der Link ging
   const fresh = await add('neu', false), anon = new Person('ohne Anmeldung');
@@ -2568,9 +2578,17 @@ async function teamDomains(people) {
     await join.autoJoin(uid);
     check((await roleOf(uid)) === null, `Teamdomain: ${email} ${JSON.stringify(opts || {})} aufgenommen`);
   }
-  const umlaut = await add('a@bücher.example');
-  await join.autoJoin(umlaut);
-  check((await roleOf(umlaut)) === 'member', 'Teamdomain: Schreibweise mit Umlaut');
+  // Beim Bereinigen würde daraus die Domain der Firma; gespeichert ist aber etwas anderes
+  for (const odd of ['fir\u00adma.example', 'firma\u200b.example', 'ｆｉｒｍａ.example', 'firma。example', 'firma．example', 'firma.example ', ' firma.example', 'firma.example\n', 'bu\u0308cher.example', 'ﬁrma.example']) {
+    const uid = await add(`v@${odd}`);
+    await join.autoJoin(uid);
+    check(join.domainOf(`v@${odd}`) === null && (await roleOf(uid)) === null, `Teamdomain: ${JSON.stringify(odd)} zählt als Firmendomain`);
+  }
+  for (const email of ['a@bücher.example', 'b@BÜCHER.example', 'c@xn--bcher-kva.example', 'd@XN--BCHER-KVA.example', 'e@Firma.Example']) {
+    const uid = await add(email);
+    await join.autoJoin(uid);
+    check((await roleOf(uid)) === 'member', `Teamdomain: ${email} nicht aufgenommen`);
+  }
 
   // Über die echte Anmeldung, auch für Verwaltende der Installation nur als Mitglied
   const inside = await add('neu@firma.example'), chief = await add('chefin@firma.example', { role: 'admin' });
@@ -2602,6 +2620,7 @@ async function teamDomains(people) {
   check((await roleOf(late)) === 'member', 'Teamdomain: offene Einladung verleiht schon die Verwaltung');
   await owner.json('DELETE', `/api/teams/${team}/members/${late}`);
   check((await spaeter.call('POST', `/api/team-invitations/${team}/accept`)).status === 404 && (await roleOf(late)) === null, 'Teamdomain: zurück über eine alte Einladung');
+  check(!(await db.query(`SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'team_invite'`, [late])).rows.length, 'Teamdomain: Benachrichtigung zur verfallenen Einladung bleibt');
 
   // Adresse bestätigt geändert: Die bestehende Mitgliedschaft bleibt, die neue Domain zählt sofort
   const moved = await add('umzug@anders.example');
@@ -2678,6 +2697,43 @@ async function teamLinks(people) {
   await owner.json('PATCH', `/api/teams/${team}/members/${people.ids.editor}`, { role: 'admin' });
   check((await info(viewer, theirs)).status === 404, 'Teamlink: lebt wieder auf');
   await kick(editor);
+
+  // Gesperrt und entsperrt, oder die Administration verloren und zurückbekommen: Der Link bleibt widerrufen, auf jedem Weg dorthin.
+  // Verwaltet die Person das Team auch danach noch, gilt er weiter.
+  const maker = await admin.json('POST', '/api/admin/users', { name: 'Linkgeber', email: 'linkgeber@example.org', password: PASSWORD, role: 'user' });
+  const patch = (body) => admin.json('PATCH', `/api/admin/users/${maker.id}`, body);
+  const inTeam = (role) => db.query(`INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT (team_id, user_id) DO UPDATE SET role = EXCLUDED.role`, [team, maker.id, role]);
+  const link = async (uid, name) => {
+    await db.query(`INSERT INTO team_links (team_id, token_hash, created_by, expires_at, max_uses) VALUES ($1, $2, $3, now() + interval '1 day', 5)`, [team, name, uid]);
+    return async () => !(await db.one('SELECT revoked_at FROM team_links WHERE token_hash = $1', [name])).revoked_at;
+  };
+  await inTeam('admin');
+  let open = await link(maker.id, 'probe-sperre');
+  await patch({ name: 'Linkgeber 2' });
+  check(await open(), 'Teamlink: Gegenprobe, Umbenennen widerruft');
+  await patch({ status: 'disabled' });
+  await patch({ status: 'active' });
+  check(!(await open()), 'Teamlink: lebt nach Sperren und Entsperren auf');
+  open = await link(maker.id, 'probe-beides');
+  await patch({ role: 'admin' });
+  await patch({ role: 'user' });
+  check(await open(), 'Teamlink: widerrufen, obwohl die Person das Team weiter verwaltet');
+  await patch({ role: 'admin' });
+  await inTeam('member');
+  await patch({ role: 'user' });
+  await patch({ role: 'admin' });
+  check(!(await open()), 'Teamlink: lebt mit der Admin-Rolle auf');
+  await admin.json('DELETE', `/api/admin/users/${maker.id}`);
+  // Rolle aus einer Gruppe des Anmeldedienstes
+  const identity = require('../lib/identity');
+  const group = (isAdmin) => identity.resolve(null, { provider: 'oidc', externalId: 'gruppe-1', email: 'gruppe@example.org', emailVerified: true, name: 'Gruppe', isAdmin });
+  const boss = await group(true);
+  open = await link(boss.id, 'probe-gruppe');
+  check(boss.role === 'admin' && (await open()), 'Teamlink: Gegenprobe Gruppe');
+  await group(false);
+  await group(true);
+  check(!(await open()), 'Teamlink: lebt mit der Gruppe auf');
+  await db.query('DELETE FROM users WHERE id = $1', [boss.id]);
 
   // Abgelaufene und verbrauchte verdrängen keine gültigen
   await db.query(`INSERT INTO team_links (team_id, token_hash, created_by, expires_at, max_uses) SELECT $1, 'alt-' || g, $2, now() - interval '1 day', 5 FROM generate_series(1, 60) g`, [team, people.ids.owner]);
@@ -2797,6 +2853,38 @@ async function idleSignOut(people) {
   check((await session.json('POST', '/api/auth/activity', { ago: 0 })).left === 0, 'Untätigkeit: späte Meldung belebt die Sitzung');
   check(await gone(session), 'Untätigkeit: Sitzung läuft nicht ab');
   check((await Promise.race([closed, new Promise((r) => setTimeout(() => r(false), 3000))])) === true, 'Untätigkeit: Echtzeit-Verbindung bleibt offen');
+  // Der Grund steht nur bei der eigenen Kennung, auch nachdem die Sitzung gelöscht ist, und führt zur Anmeldeseite ohne Weiterleitung
+  const raw = (cookie, url) => fetch(BASE + url, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
+  const note = async (cookie) => (await raw(cookie, '/api/auth/me')).headers.get('x-vibeboard-idle');
+  check((await note(session.cookie)) === 'ended' && (await note('')) === null && (await note(session.cookie.slice(0, -1) + (session.cookie.endsWith('A') ? 'B' : 'A'))) === null, 'Untätigkeit: Kennzeichen am Ende der Sitzung');
+  const parted = await login(new Person('abgemeldet'), 'viewer@example.org'), was = parted.cookie;
+  await parted.call('POST', '/api/auth/logout');
+  check((await raw(was, '/api/auth/me')).status === 401 && (await note(was)) === null, 'Untätigkeit: Abmelden gilt als Untätigkeit');
+  const goes = async (url) => (await raw(session.cookie, url)).headers.get('location');
+  check((await goes('/board/x')) === '/login?idle=1&next=%2Fboard%2Fx' && (await goes('/login?next=%2F')) === '/login?next=%2F&idle=1' && (await goes('/login?idle=1')) === null, 'Untätigkeit: Weg zur Anmeldeseite');
+
+  // Eine gehaltene Abfrage nennt die Restzeit bei der Antwort, nicht die von ihrem Beginn
+  await owner.json('POST', '/api/auth/activity', { ago: 0 });
+  const slow = 'untaetig00000003';
+  await owner.json('GET', `${url}/events?client=${slow}&transport=poll`);
+  const from = Date.now(), held = raw(owner.cookie, `${url}/poll?client=${slow}`);
+  await new Promise((r) => setTimeout(r, 2500));
+  const second = 'untaetig00000004';
+  await owner.json('GET', `${url}/events?client=${second}&transport=poll`); // meldet sich an und weckt die Abfrage
+  const told = Number((await held).headers.get('x-vibeboard-idle').split(';')[1]);
+  check(Date.now() - from >= 2500 && told <= 5 * minute - 2400, `Untätigkeit: Restzeit einer gehaltenen Abfrage ${told}`);
+
+  // Verkürzen: Wer unter der alten Regel noch Zeit hatte, behält davon so viel, wie die neue zulässt
+  const leftOf = async (p) => (await p.json('GET', '/api/auth/idle')).left / minute;
+  for (const [idleFor, want] of [[50, 5], [58, 2], [1, 5]]) {
+    await set({ idleMinutes: 60 });
+    await age(owner, idleFor);
+    await set({ idleMinutes: 5 });
+    const left = await leftOf(owner);
+    check(Math.abs(left - want) < 0.2, `Untätigkeit: nach dem Verkürzen bei ${idleFor} Minuten bleiben ${left}`);
+  }
+  await owner.json('POST', '/api/auth/activity', { ago: 0 });
+
   check((await idle(session)) === undefined && (await viewer.call('GET', '/api/auth/me')).status === 200, 'Untätigkeit: Sitzung nicht gelöscht, oder eine andere derselben Person beendet');
   check(await auditEntry(admin, 'session_idle', (e) => JSON.stringify(e).includes('viewer')), 'Untätigkeit: Sicherheitsprotokoll');
 
@@ -2806,6 +2894,34 @@ async function idleSignOut(people) {
   check((await header(guest)) !== null && (await idle(guest)) < 1, 'Untätigkeit: Einbeziehen der Gäste');
   await set({ idleGuests: false, idleMinutes: 0 });
   check((await header(owner)) === null, 'Untätigkeit: Abschalten');
+  await owner.json('DELETE', `/api/boards/${id}`);
+}
+
+// Ein offenes Board nennt, für wen es geladen ist. Meldet sich im selben Browser jemand anderes an, der hier sogar bearbeiten darf, gilt nichts davon.
+async function otherPersonInTab(people) {
+  const { owner, editor, guest } = people;
+  const { id, url } = await ownBoard(owner, 'MARKE-WECHSEL-3d1b');
+  await owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor' });
+  const client = 'wechsel000000001';
+  const as = async (p, uid, method, path, body) => {
+    const r = await fetch(BASE + path, { method, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/json', Cookie: p.cookie, 'X-Vibeboard-User': String(uid) }, body: body && JSON.stringify(body) });
+    return { status: r.status, text: await r.text() };
+  };
+  await editor.json('GET', `${url}/events?client=${client}&transport=poll`);
+  const op = (n) => ({ clientId: client, ops: [{ op: 'upsert', el: { id: n, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: n, z: 1 } }] });
+  const first = people.ids.owner, own = people.ids.editor;
+  for (const [method, path, body] of [['POST', `${url}/ops`, op('fremd')], ['GET', `${url}/poll?client=${client}`], ['POST', `${url}/signal`, { clientId: client, kind: 'cursor', data: {} }], ['GET', url], ['PATCH', '/api/auth/me', { name: 'Falsch' }], ['POST', '/api/auth/activity', { ago: 0 }]]) {
+    const r = await as(editor, first, method, path, body);
+    check(r.status === 409 && r.text.includes('other_user') && !r.text.includes('MARKE-WECHSEL'), `Personenwechsel: ${method} ${path} → ${r.status}`);
+  }
+  for (const t of ['', '&transport=poll']) {
+    const r = await editor.call('GET', `${url}/events?client=wechsel000000002&as=${first}${t}`);
+    check(r.status === 409 && !r.text.includes('MARKE-WECHSEL'), `Personenwechsel: Stand über die Echtzeit${t} → ${r.status}`);
+  }
+  check((await as(guest, first, 'GET', '/api/auth/me')).status === 409, 'Personenwechsel: Gast');
+  check((await as(editor, own, 'POST', `${url}/ops`, op('eigen'))).status === 200, 'Personenwechsel: Gegenprobe');
+  const els = JSON.stringify((await editor.json('GET', `${url}/events?client=wechsel000000003&transport=poll&as=${own}`)).messages);
+  check(els.includes('eigen') && !els.includes('fremd'), 'Personenwechsel: Änderung unter fremdem Namen');
   await owner.json('DELETE', `/api/boards/${id}`);
 }
 
@@ -2861,6 +2977,7 @@ async function main() {
     await teamDomains(people);
     await teamLinks(people);
     await branding(people, ids);
+    await otherPersonInTab(people);
     await idleSignOut(people);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);

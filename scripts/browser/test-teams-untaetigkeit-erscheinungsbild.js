@@ -130,19 +130,36 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     }
     return false;
   };
-  // Abgelaufen. Beim Rückfall erfährt der Browser den Grund nicht vom Server, sondern von seiner eigenen Uhr, und die ist im Test ja nicht
-  // wirklich weitergelaufen. Wiederholt, weil eine Antwort aus dem Zwischenspeicher noch den alten Stand nennen kann.
-  const expire = async (transport) => {
-    await age(ben, 6);
-    if (transport) await swept();
-    if (transport) await B.evaluate(() => import('/js/idle.js').then((i) => {
-      setInterval(() => i.update(300000, 0), 300);
-    }));
-  };
   const loaded = (p) => p.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('/js/idle.js')));
   await B.goto(BASE + '/', { waitUntil: 'networkidle0' });
   ok(!(await loaded(B)), 'ohne die Regel wird nichts dafür geladen');
   await settings({ security: { idleMinutes: 5 } });
+
+  const until1 = (args) => until(B, ...args);
+  const stored = async (id) => (await db.query(`SELECT data->>'text' AS t FROM elements WHERE board_id = $1 AND id = 'n1'`, [id])).rows[0].t;
+  const signInElsewhere = async (who) => {
+    const p = await other.newPage();
+    await login(p, ...who);
+    await p.close();
+    await B.bringToFront();
+  };
+  // Ben ändert ohne Verbindung etwas, dann meldet sich im selben Browser Cleo an
+  const pendingUnderOther = async (id, text, meanwhile = async () => {}) => {
+    const before = await stored(id);
+    await B.setOfflineMode(true);
+    await core(B, (c, text) => c.act(() => c.updateEl('n1', { text })), text);
+    await until1(['Änderung wartet', `import('/js/core.js').then((c) => c.app.sync.unsaved)`]);
+    await meanwhile();
+    await signInElsewhere(CLEO);
+    await B.setOfflineMode(false);
+    await until1(['Wechsel der Person: verdeckt, mit Erklärung', () => !!document.querySelector('.idle-lock')?.textContent.includes('Änderungen der vorigen Person') && !!document.querySelector('#stage').closest('[inert]')]);
+    await wait(3000);
+    ok((await stored(id)) === before && (await core(B, (c) => c.app.sync.paused && c.app.sync.unsaved)), 'nichts ging unter dem anderen Namen hinaus', await stored(id));
+    await signInElsewhere(BEN);
+    await until1(['die vorige Person macht weiter', () => !document.querySelector('.idle-lock') && !document.querySelector('[inert]')]);
+    await until1(['ihre Änderung ist gespeichert', `import('/js/core.js').then((c) => c.app.sync.connected && !c.app.sync.unsaved)`]);
+    ok((await stored(id)) === text, 'auch in der Datenbank steht sie erst jetzt', await stored(id));
+  };
 
   for (const transport of ['', '?transport=poll']) {
     console.log('=== ' + (transport ? 'Rückfall-Transport' : 'Live-Stream'));
@@ -160,8 +177,12 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     await B2.goto(BASE + '/', { waitUntil: 'load' });
     await until(B2, 'Warnung im zweiten Tab', () => !!document.querySelector('#idle-stay') && /^[01]:\d\d$/.test(document.querySelector('.idle-clock').textContent));
     await B.bringToFront();
+    await B.keyboard.down('Enter'); // liegt ab jetzt auf der Taste
     await B.reload({ waitUntil: 'load' });
     await until(B, 'Warnung auf dem Board', () => !!document.querySelector('#idle-stay'));
+    for (let i = 0; i < 3; i++) await B.keyboard.down('Enter');
+    ok(await B.evaluate(() => !!document.querySelector('#idle-stay')), 'eine gehaltene Eingabetaste bestätigt die Warnung nicht');
+    await B.keyboard.up('Enter');
     await B.mouse.move(300, 300);
     await B.mouse.move(420, 360);
     ok(await B.evaluate(() => !!document.querySelector('#idle-stay')), 'während der Warnung genügt eine Mausbewegung nicht');
@@ -179,6 +200,36 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     await wait(2500);
     const quiet = (await db.query('SELECT min(EXTRACT(EPOCH FROM now() - active_at))::float8 AS s FROM sessions WHERE user_id = $1', [ben])).rows[0].s;
     ok(quiet >= 120, 'ohne Eingabe altert die Sitzung', quiet);
+    const youngest = async () => (await db.query('SELECT min(EXTRACT(EPOCH FROM now() - active_at))::float8 AS s FROM sessions WHERE user_id = $1', [ben])).rows[0].s;
+    const inputs = {
+      Mausbewegung: async () => {
+        for (const x of [310, 340, 380]) await B.mouse.move(x, 320);
+      },
+      Tastendruck: () => B.keyboard.press('Shift'),
+    };
+    for (const [name, act] of Object.entries(inputs)) {
+      await B.reload({ waitUntil: 'load' });
+      await ready(B);
+      await B.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('/js/idle.js')));
+      await wait(500);
+      await age(ben, 2);
+      // Fokus durch die Seite selbst ist keine Eingabe
+      await B.evaluate(() => {
+        const i = document.createElement('input');
+        document.body.append(i);
+        i.focus();
+        i.remove();
+      });
+      await wait(1000);
+      ok((await youngest()) >= 120, `${name}: vorher keine Meldung`, await youngest());
+      await act();
+      let age1 = 999;
+      for (let i = 0; i < 40 && age1 > 60; i++) {
+        await wait(150);
+        age1 = await youngest();
+      }
+      ok(age1 < 60, `${name} zählt als Tätigkeit`, age1);
+    }
 
     // Ablauf mit Ungespeichertem: verdeckt, nichts verloren, nach der Anmeldung derselben Person geht es weiter
     await B.reload({ waitUntil: 'load' });
@@ -188,7 +239,6 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     await age(ben, 6);
     await until(B, 'Änderung wartet', `import('/js/core.js').then((c) => c.app.sync.unsaved)`);
     ok(await swept(), 'der Server beendet die Sitzung von selbst');
-    await B.evaluate(() => import('/js/idle.js').then((i) => i.update(300000, 0)));
     await B.setOfflineMode(false);
     await until(B, 'Inhalt ist verdeckt und gesperrt', () => !!document.querySelector('.idle-lock') && document.querySelector('#stage').closest('[inert]') !== null);
     const held = await core(B, (c) => ({ paused: c.app.sync.paused, unsaved: c.app.sync.unsaved }));
@@ -201,30 +251,32 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     await until(B, 'die Änderung ist gespeichert', `import('/js/core.js').then((c) => c.app.sync.connected && !c.app.sync.unsaved && c.getEl('n1').text === 'noch nicht gespeichert')`);
     ok((await db.query(`SELECT data->>'text' AS t FROM elements WHERE board_id = $1 AND id = 'n1'`, [id])).rows[0].t === 'noch nicht gespeichert', 'auch in der Datenbank');
 
-    // Meldet sich stattdessen jemand anderes an, sieht diese Person nichts davon, und nichts geht unter ihrem Namen hinaus
-    await B.evaluate(() => {
-      const t = document.createElement('textarea');
-      document.body.append(t);
-      t.value = 'halber Satz';
-      t.dispatchEvent(new Event('input', { bubbles: true }));
+    // Meldet sich stattdessen jemand anderes an, der hier bearbeiten darf, geht nichts unter diesem Namen hinaus und nichts verloren
+    await api(B, 'POST', `/api/boards/${id}/members`, { email: CLEO[0], role: 'editor' });
+    await pendingUnderOther(id, 'nur von Ben', async () => {
+      await age(ben, 6);
+      ok(await swept(), 'die Sitzung ist zu Ende');
     });
-    await expire(transport);
-    await until(B, 'angefangene Eingabe: verdeckt statt verworfen', () => !!document.querySelector('.idle-lock'));
-    const M = await other.newPage();
-    await login(M, ...CLEO);
-    await M.close();
-    await B.bringToFront();
-    await until(B, 'andere Person landet auf der eigenen Übersicht', () => location.pathname === '/' && !document.querySelector('.idle-lock'));
 
     // Ohne Ungespeichertes: zur Anmeldeseite mit Grund und Rückweg
     await login(B, ...BEN);
     await B.goto(BASE + '/board/' + id + transport, { waitUntil: 'load' });
     await ready(B);
-    await expire(transport);
+    await age(ben, 6);
     await until(B, 'abgemeldet zur Anmeldeseite', (id) => location.pathname === '/login' && new URLSearchParams(location.search).get('next')?.startsWith('/board/' + id) && document.body.textContent.includes('weil länger nichts geschehen ist'), id);
   }
 
+  // Dasselbe ohne Leerlaufregel: Ben ist einfach nicht mehr angemeldet
   await settings({ security: { idleMinutes: 0 }, collab: { teamLinks: false } });
+  for (const transport of ['', '?transport=poll']) {
+    console.log('=== Personenwechsel ohne Leerlaufregel ' + transport);
+    await login(B, ...BEN);
+    const id = (await api(B, 'POST', '/api/boards', { name: 'Schichtwechsel', elements: [{ id: 'n1', type: 'sticky', x: 0, y: 0, w: 150, h: 150, text: 'alt', z: 1 }] })).body.id;
+    await api(B, 'POST', `/api/boards/${id}/members`, { email: CLEO[0], role: 'editor' });
+    await B.goto(BASE + '/board/' + id + transport, { waitUntil: 'load' });
+    await until(B, 'Board geladen', `import('/js/core.js').then((c) => c.app.els.size >= 1 && !!c.app.sync?.connected)`);
+    await pendingUnderOther(id, 'Spätschicht');
+  }
   ok(!errs.length, 'keine Fehler im Browser', errs);
   await db.end();
   await b.close();

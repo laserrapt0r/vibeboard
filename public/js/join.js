@@ -1,5 +1,6 @@
-// Beitritt zu einem Team über einen Einladungslink. Die Kennung steht hinter #, damit sie weder in Protokollen noch im Verlauf landet;
-// den Umweg über die Anmeldung übersteht sie im Speicher dieses Tabs.
+// Beitritt zu einem Team über einen Einladungslink. Die Kennung steht hinter #: Diesen Teil sendet der Browser
+// nicht mit, er gelangt also in kein Zugriffsprotokoll. Aus der Adresszeile verschwindet er gleich; ob der Browser die geöffnete Adresse schon im
+// Verlauf vermerkt hat, liegt nicht in unserer Hand. Den Umweg über die Anmeldung übersteht die Kennung im Speicher dieses Tabs.
 import { T } from './i18n.js';
 import { h, append, api, loadPref, savePref, applyBrand } from './util.js';
 import { legalFooter } from './footer.js';

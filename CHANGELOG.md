@@ -10,7 +10,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - **Teams nach E-Mail-Domain:** Die Administration ordnet einem Team Domains zu. Wer eine bestätigte Adresse dieser Domain hat, ist ab der nächsten Anmeldung einfaches Mitglied. Unterdomains zählen nicht mit, öffentliche Mailanbieter brauchen eine ausdrückliche Bestätigung.
 - **Einladungslink für Teams:** Team-Verwaltende erzeugen befristete, widerrufbare Links mit einer Höchstzahl an Beitritten. Beigetreten wird erst nach Anmeldung und Bestätigung. Die Administration schaltet die Funktion ein; Standard: aus.
 - **Eigenes Erscheinungsbild:** Logo, Farbe der Kopfzeile, Willkommenstext auf der Boardübersicht und ein eigener Hilfe-Link.
-- **Abmeldung nach Untätigkeit:** Die Administration legt eine kurze Leerlaufzeit fest. Vor der Abmeldung erscheint eine Warnung, und noch nicht gespeicherte Änderungen bleiben im Tab, bis sich dieselbe Person wieder anmeldet. Standard: aus.
+- **Abmeldung nach Untätigkeit:** Die Administration legt eine kurze Leerlaufzeit fest. Vor der Abmeldung erscheint eine Warnung, und noch nicht gespeicherte Änderungen bleiben verdeckt im Tab, bis sich dieselbe Person wieder anmeldet. Standard: aus.
 
 ### Geändert
 - Wer aus einem Team ausgeschieden ist, kommt über eine Domain nicht von selbst zurück. Von anderen Entfernte brauchen eine persönliche Einladung.
@@ -20,10 +20,12 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 ### Behoben
 - Die Übersicht sprang beim Öffnen manchmal vom zuletzt gewählten Team oder Ordner auf „Alle Boards“.
+- Wartende Änderungen gingen unter falschem Namen hinaus, wenn sich im selben Browser eine andere Person mit Bearbeitungsrecht anmeldete. Der Tab verdeckt sie jetzt und sendet sie erst, wenn die erste Person wieder angemeldet ist.
 
 ### Sicherheit
-- Die Leerlaufzeit setzt der Server durch. Automatische Abrufe verlängern sie nicht, nur gemeldete Eingaben der Person.
-- Team-Links sind nur als Hash gespeichert, und die Kennung steht in der Adresse hinter `#`, gelangt also nicht in Zugriffsprotokolle. Verliert die erstellende Person das Recht, das Team zu verwalten, werden ihre Links ungültig.
+- Die Leerlaufzeit setzt der Server durch. Automatische Abrufe verlängern sie nicht, nur gemeldete Eingaben der Person. Eine gehaltene Taste zählt nicht. Endet eine Sitzung so, leitet auch die Anmeldeseite nicht von selbst zum Anmeldedienst weiter.
+- Ein offenes Board nennt bei jeder Anfrage, für wen es geladen wurde. Ist inzwischen jemand anderes angemeldet, lehnt der Server ab.
+- Team-Links sind nur als Hash gespeichert, und die Kennung steht in der Adresse hinter `#`, gelangt also nicht in Zugriffsprotokolle. Verliert die erstellende Person das Recht, das Team zu verwalten, werden ihre Links endgültig widerrufen, auch bei einer Sperre.
 
 ## [4.35.0] – 2026-12-23
 

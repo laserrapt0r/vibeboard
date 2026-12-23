@@ -158,12 +158,22 @@
 - **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** An einem verlassenen Gerät bleibt niemand lange angemeldet.
 - **Akzeptanzkriterien:**
-  - Die Administration legt unter „Sicherheit“ eine Leerlaufzeit fest. Standard: 0 = aus, dann verhält sich alles wie vorher. Beim Einschalten beginnt die Frist für bestehende Sitzungen neu.
-  - Der Server beendet die Sitzung und trennt ihre Live-Verbindungen. Es zählen nur eine neue Anmeldung und gemeldete Eingaben (Maus, Tastatur, Berührung), nicht aber Live-Verbindung, Abrufe, Zeiger anderer oder der Abgleich im Hintergrund.
+  - Die Administration legt unter „Sicherheit“ eine Leerlaufzeit fest. Standard: 0 = aus, dann verhält sich alles wie vorher. Beim Einschalten beginnt die Frist für bestehende Sitzungen neu. Beim Verkürzen bleibt jeder Person ihre restliche Zeit, höchstens die neue Leerlaufzeit; offene Seiten erfahren davon binnen zwei Minuten und warnen rechtzeitig.
+  - Der Server beendet die Sitzung und trennt ihre Live-Verbindungen. Es zählen nur eine neue Anmeldung und gemeldete Eingaben (Maus, Tastatur, Berührung, auch über Bildschirmleser), nicht aber eine gehaltene Taste, ein von der Seite gesetzter Fokus, Live-Verbindung, Abrufe, Zeiger anderer oder der Abgleich im Hintergrund.
   - Vor dem Ende erscheint eine Warnung mit Restzeit, höchstens fünf Minuten und höchstens die halbe Leerlaufzeit vorher. Während der Warnung verlängert nur die Schaltfläche (oder das Schließen des Dialogs).
   - Tätigkeit in einem Tab gilt für alle Tabs derselben Sitzung.
-  - Liegt Ungespeichertes vor, wird der Inhalt verdeckt statt verworfen. Meldet sich dieselbe Person in einem anderen Tab wieder an, geht es weiter und die Änderungen werden gespeichert. Bei einer anderen Person werden sie verworfen und nie unter deren Namen gesendet.
+  - Liegt Ungespeichertes vor, wird der Inhalt verdeckt statt verworfen. Meldet sich dieselbe Person in einem anderen Tab wieder an, geht es weiter und die Änderungen werden gespeichert. Bei einer anderen Person gilt REQ-AUTH-018.
   - Für Gäste gilt die Regel nur, wenn die Administration das zusätzlich einschaltet (Standard: aus), weil ein Gast mit der Sitzung auch die Zuordnung eigener Beiträge verliert.
   - Zugriffstokens der API und SCIM sind nicht betroffen, sie haben eigene Fristen. „Angemeldet bleiben“ als dauerhafte Ausnahme gibt es nicht.
-  - Nach der Abmeldung wird nicht automatisch zum SSO-Anbieter weitergeleitet. Dessen eigene Sitzung beendet vibeboard nicht.
+  - Nach der Abmeldung wird nicht automatisch zum SSO-Anbieter weitergeleitet. Dazu kennzeichnet der Server das Ende wegen Untätigkeit, bis zu eine Stunde lang und nur gegenüber der beendeten Sitzung selbst; das gilt auch im Long-Polling. Dessen eigene Sitzung beendet vibeboard nicht.
   - Eingaben in eingebetteten fremden Inhalten erkennt der Browser nicht; sie zählen nicht als Tätigkeit. Die Regel schützt verlassene Geräte, nicht vor einem veränderten Programm, das Tätigkeit vortäuscht.
+
+### REQ-AUTH-018 Wechsel der Person im selben Browser
+- **Seit:** 4.36.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Änderungen erscheinen nie unter dem Namen einer anderen Person, auch wenn sich mehrere einen Browser teilen.
+- **Akzeptanzkriterien:**
+  - Ein offenes Board nennt bei jeder Anfrage, für wen es geladen wurde. Ist inzwischen jemand anderes angemeldet, lehnt der Server Lesen und Schreiben ab, auch wenn diese Person das Board bearbeiten darf. Das gilt für Live-Stream und Long-Polling.
+  - Der Tab hält den Abgleich an, bevor er irgendetwas anderes tut, auch vor dem Verlassen der Seite.
+  - Warten noch Änderungen, wird der Inhalt verdeckt und erklärt. Meldet sich die erste Person wieder an, werden sie gespeichert. Verworfen werden sie nur auf ausdrücklichen Wunsch.
+  - Wartet nichts, öffnet sich die Übersicht der neuen Person.
+  - Ein Konto gilt gegenüber einem Gastzugang als andere Person. Änderungen des Gasts lassen sich danach in diesem Browser nicht mehr speichern, weil sein Zugang endet; die Seite sagt das.

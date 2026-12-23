@@ -203,9 +203,9 @@
 - **Beschreibung:** Wer eine Adresse der eigenen Organisation hat, ist ohne Einladung im passenden Team.
 - **Akzeptanzkriterien:**
   - Nur die Administration ordnet einem Team Domains zu, höchstens 50 je Team und 500 insgesamt. Team-Verwaltende sehen die Domains ihres Teams.
-  - Verglichen wird die ganze Domain. Unterdomains zählen nur, wenn sie selbst eingetragen sind. Umlautdomains werden in Punycode gespeichert und verglichen.
+  - Verglichen wird die ganze Domain. Unterdomains zählen nur, wenn sie selbst eingetragen sind. Umlautdomains werden in Punycode gespeichert und verglichen. Eine Kontoadresse zählt nur, wenn ihre Domain schon in Normalform dasteht: Unsichtbare Zeichen, volle Breite oder Leerraum ergeben keine Firmendomain.
   - Bekannte öffentliche Mailanbieter verlangen eine zweite Bestätigung, Wegwerf-Domains werden abgelehnt.
-  - Beitreten können nur freigeschaltete Konten mit bestätigter Adresse. Adressen aus SSO, LDAP und SCIM gelten nach den dort vorhandenen Regeln als bestätigt, von der Administration bestätigte ebenso. Gäste sind ausgenommen.
+  - Beitreten können nur freigeschaltete Konten mit bestätigter Adresse. Adressen aus SSO, LDAP und SCIM gelten nach den dort vorhandenen Regeln als bestätigt, von der Administration bestätigte ebenso, auch die von Konten aus der Zeit vor 3.0.0. Darauf weisen die Zuordnung und die Einstellung „ohne Bestätigungsvermerk vertrauen“ hin. Gäste sind ausgenommen.
   - Die Rolle ist immer die einfache Mitgliedschaft. Eine bestehende Rolle ändert sich nicht.
   - Bestehende Konten treten mit der nächsten Anmeldung bei, nicht rückwirkend beim Anlegen der Zuordnung.
   - Ändert jemand die eigene Adresse und bestätigt sie, gilt die neue Domain sofort. Bestehende Mitgliedschaften bleiben.

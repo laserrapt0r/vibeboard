@@ -1,4 +1,8 @@
 {
+"In diesem Tab warten Änderungen aus einem Gastzugang. Sie werden nicht unter dem neuen Konto gespeichert, und der Gastzugang ist in diesem Browser beendet.": "This tab holds changes from a guest access. They will not be saved under the new account, and the guest access has ended in this browser.",
+"In diesem Tab warten Änderungen der vorigen Person. Sie werden nicht unter deinem Namen gespeichert. Meldet sich die vorige Person in diesem Browser wieder an, geht es für sie hier weiter.": "This tab holds changes made by the previous person. They will not be saved under your name. If the previous person signs in again in this browser, they can continue here.",
+"Übersicht in neuem Tab öffnen": "Open overview in a new tab",
+"Als bestätigt gelten auch Adressen aus dem Anmeldedienst und die von Konten aus der Zeit vor Version 3.0.0, die ihre Adresse nie bestätigen mussten. Prüfe solche Konten in der Benutzerverwaltung, bevor du eine Domain zuordnest.": "Addresses from the sign-in service also count as confirmed, as do those of accounts created before version 3.0.0, which never had to confirm their address. Check such accounts in the user management before you assign a domain.",
 "Hilfe der Organisation": "Your organization’s help",
 "Die Datei ist zu groß (höchstens 10 MB).": "The file is too large (10 MB at most).",
 "Die Datei ist kein lesbares Bild.": "The file is not a readable image.",
@@ -2524,7 +2528,7 @@
 "Nur ansehen": "View only",
 "Nur der Besitzer kann das ändern.": "Only the owner can change this.",
 "Nur diese Domains zulassen": "Only allow these domains",
-"Nur einschalten, wenn in Keycloak niemand seine Adresse selbst ändern kann: Sonst ließen sich fremde Konten und Einladungen übernehmen.": "Only enable this if nobody can change their own address in Keycloak: otherwise other people's accounts and invitations could be taken over.",
+"Nur einschalten, wenn in Keycloak niemand seine Adresse selbst ändern kann: Sonst ließen sich fremde Konten und Einladungen übernehmen, und wer eine passende Adresse einträgt, käme über die E-Mail-Domain in Teams.": "Only enable this if nobody can change their own address in Keycloak: otherwise other people's accounts and invitations could be taken over, and anyone entering a matching address would get into teams through its email domain.",
 "Nur für Administratoren.": "Administrators only.",
 "Nur für mich": "Just for me",
 "Nur mit Reaktionen": "Only with reactions",

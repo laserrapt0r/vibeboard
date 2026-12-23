@@ -138,7 +138,7 @@ Teams bestehen aus ihren Mitgliedern (Name, Rolle im Team). Mitglied wird man, w
 
 Nach der Anmeldung setzen wir ein technisch notwendiges Cookie, das deine Sitzung kennzeichnet. Zu jeder Sitzung speichern wir die IP-Adresse, die Browser-Kennung und den Zeitpunkt der letzten Aktivität, damit du deine angemeldeten Geräte einsehen und abmelden kannst. Sitzungen enden nach 30 Tagen bzw. nach 14 Tagen ohne Aktivität. [Nur aufnehmen, wenn die Abmeldung nach Untätigkeit in der Administration eingeschaltet ist:] Zusätzlich meldet dein Browser unserem Server, wann du zuletzt etwas eingegeben hast (nur den Zeitpunkt, nicht den Inhalt), damit wir dich nach [Dauer] ohne Eingabe abmelden können. [Ende des Zusatzes] Rechtsgrundlage sind Art. 6 Abs. 1 lit. b und f DSGVO sowie § 25 Abs. 2 Nr. 2 TDDDG.
 
-Im lokalen Speicher deines Browsers (localStorage) legen wir nur Ansichtseinstellungen wie Zoomstufe, dunkles Design oder Werkzeugoptionen ab sowie, ob die Echtzeit-Verbindung in deinem Netz das Ersatzverfahren braucht (7 Tage). Diese Daten werden nicht an uns übertragen.
+Im lokalen Speicher deines Browsers (localStorage) legen wir nur Ansichtseinstellungen wie Zoomstufe, dunkles Design oder Werkzeugoptionen ab sowie, ob die Echtzeit-Verbindung in deinem Netz das Ersatzverfahren braucht (7 Tage), und eine Prüfsumme des Willkommenstextes, den du ausgeblendet hast. Diese Daten werden nicht an uns übertragen. Öffnest du einen Einladungslink für ein Team, merkt sich der Browser dessen Kennung im Speicher dieses Tabs (sessionStorage), damit sie die Anmeldung übersteht. Sie wird beim Prüfen und Beitreten an uns gesendet und mit dem Beitritt, spätestens mit dem Schließen des Tabs gelöscht.
 
 # Sicherheitsprotokoll
 

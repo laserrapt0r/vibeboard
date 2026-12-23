@@ -1,6 +1,6 @@
 // Echtzeit-Synchronisation: Server-Sent Events (Empfang) + gebündelte POSTs (Senden)
 import { T } from './i18n.js';
-import { noteIdle, uid } from './util.js';
+import { noteIdle, personHeader, uid } from './util.js';
 import { TextSessions } from './text-sync.js';
 import { Reconciler, enqueue, enqueueDelete, requeue, supersede, supersedeParts, stamped, byStamp, wasRetried, tracked, idOf } from './merge.js';
 
@@ -128,6 +128,9 @@ export class Sync {
   }
 
   dispatch(msg) {
+    // Der Server prüft das schon (as); hier steht es noch einmal, damit nie ein fremder Stand über die eigene Arbeit gelegt wird
+    if (msg.type === 'hello' && msg.me && String(msg.me.userId) !== String(this.user.id)) return this.emit('otherUser');
+    if (this.paused) return;
     if (['hello', 'ops', 'tsync'].includes(msg.type) && msg.seq > this.streamSeq) this.streamSeq = msg.seq;
     if (msg.type === 'tsync') {
       const target = this.texts.onSync(msg);
@@ -162,7 +165,7 @@ export class Sync {
     const forced = new URLSearchParams(location.search).get('transport');
     if (this.transport === 'poll' || forced === 'poll' || (forced !== 'sse' && rememberedPoll())) return this.connectPoll();
     this.transport = 'sse';
-    const p = new URLSearchParams({ client: this.clientId });
+    const p = new URLSearchParams({ client: this.clientId, as: this.user.id });
     let greeted = false;
     let failures = 0;
     clearTimeout(this.sseTimer);
@@ -227,11 +230,13 @@ export class Sync {
     this.transport = 'poll';
     this.emit('transport', 'poll');
     const loop = ++this.pollLoop;
-    const p = new URLSearchParams({ client: this.clientId, transport: 'poll' });
+    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id });
     while (!this.stopped && this.pollLoop === loop) {
       try {
         // Anmelden am Board (liefert die Begrüßung mit dem aktuellen Stand)
         const r = await fetch(`/api/boards/${this.boardId}/events?${p}`, { cache: 'no-store', credentials: 'same-origin' });
+        noteIdle(r);
+        if (await this.isOther(r)) return;
         if (r.status === 403 || r.status === 404) {
           this.connected = false;
           this.emit('status', false);
@@ -250,8 +255,9 @@ export class Sync {
         for (const m of (await r.json()).messages || []) this.dispatch(m);
         // Nachrichten abholen, bis die Verbindung serverseitig beendet wird (410)
         while (!this.stopped && this.pollLoop === loop) {
-          const q = await fetch(`/api/boards/${this.boardId}/poll?client=${encodeURIComponent(this.clientId)}`, { cache: 'no-store', credentials: 'same-origin' });
+          const q = await fetch(`/api/boards/${this.boardId}/poll?client=${encodeURIComponent(this.clientId)}`, { cache: 'no-store', credentials: 'same-origin', headers: personHeader() });
           noteIdle(q);
+          if (await this.isOther(q)) return;
           if (q.status === 410) break;
           if (!q.ok) throw new Error(T('HTTP ') + q.status);
           for (const m of (await q.json()).messages || []) this.dispatch(m);
@@ -263,6 +269,13 @@ export class Sync {
         await new Promise((res) => setTimeout(res, 2000));
       }
     }
+  }
+
+  // Antwort des Servers, dass im selben Browser jetzt jemand anderes angemeldet ist
+  async isOther(r) {
+    if (r.status !== 409 || (await r.clone().json().catch(() => ({}))).code !== 'other_user') return false;
+    this.emit('otherUser');
+    return true;
   }
 
   close() {
@@ -416,13 +429,14 @@ export class Sync {
     let settled = false; // Antwort verarbeitet: Ab hier dürfen die Operationen nicht mehr erneut gesendet werden
     return fetch(`/api/boards/${this.boardId}/ops`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1', 'X-Vibeboard-User': String(this.user.id) },
       body,
       keepalive: body.length < 60000, // Browser erlauben keepalive nur bis 64 KB
     })
       .then(async (r) => {
         noteIdle(r);
         const res = await r.json().catch(() => ({}));
+        if (r.status === 409 && res.code === 'other_user') this.emit('otherUser');
         // 409: Verbindung (noch) nicht registriert – nach dem Wiederverbinden erneut senden. 401 und 429 ebenso: Abgelaufene
         // Sitzung und Drosselung sagen nichts über die Änderung, die eigene Arbeit bleibt erhalten. Eine 200 ohne unsere
         // Antwort stammt von einem Proxy: Der Server hat nichts übernommen.
@@ -519,7 +533,7 @@ export class Sync {
     if (this.paused) return;
     fetch(`/api/boards/${this.boardId}/signal`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1', 'X-Vibeboard-User': String(this.user.id) },
       body: JSON.stringify({ clientId: this.clientId, kind, data }),
     }).then(noteIdle).catch(() => {});
   }

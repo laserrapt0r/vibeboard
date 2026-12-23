@@ -292,6 +292,6 @@
   - Der Link legt kein Konto an. Für die Registrierung gelten die Regeln der Instanz. Gäste können nicht beitreten.
   - Die Höchstzahl gilt auch bei gleichzeitigen Beitritten. Wer schon Mitglied ist, verbraucht keinen Beitritt.
   - Von anderen Entfernte kommen über einen Link nicht zurück, selbst Ausgetretene schon.
-  - Verliert die erstellende Person die Verwaltung des Teams, ist der Link ungültig. Abschalten durch die Administration widerruft nach einer Rückfrage alle Links; Einschalten belebt sie nicht wieder.
+  - Verwaltet die erstellende Person das Team nicht mehr (herabgestuft, entfernt, gesperrt, Admin-Rolle verloren, auch über SCIM oder eine Gruppe des Anmeldedienstes), ist der Link endgültig widerrufen. Bekommt sie das Recht zurück, lebt er nicht wieder auf. Abschalten durch die Administration widerruft nach einer Rückfrage alle Links; Einschalten belebt sie nicht wieder.
   - Ungültige, abgelaufene, verbrauchte und widerrufene Links erhalten dieselbe Antwort.
   - Anlegen, Widerrufen und Beitreten stehen im Sicherheitsprotokoll.

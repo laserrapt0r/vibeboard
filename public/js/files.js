@@ -1,7 +1,7 @@
 // Dateianhänge: hochladen (Werkzeug oder Ablegen auf dem Board), Vorschau der ersten PDF-Seite, Betrachter
 // (PDF über pdf.js, Text direkt) und Download. Geprüft wird alles auf dem Server (Typ, Größe, Virenscan).
 import { T } from './i18n.js';
-import { h, api, ICONS, toast, modal } from './util.js';
+import { h, api, ICONS, toast, modal, personHeader } from './util.js';
 import { app, getEl, act, updateEl, addElements, makeElement, freeCenter, reveal, fitTo, setSelection } from './core.js';
 import { fileKind, fileSize } from './render.js';
 
@@ -59,7 +59,7 @@ async function upload(file, at) {
   try {
     const r = await fetch(`/api/boards/${encodeURIComponent(app.boardId)}/files`, {
       method: 'POST', credentials: 'same-origin', body: file,
-      headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
+      headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
     });
     info = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(info.error || r.statusText);
@@ -79,7 +79,7 @@ async function makePreview(el, file) {
   const doc = await openPdf(new Uint8Array(await file.arrayBuffer()));
   const c = await renderPage(doc, 1, 420);
   const url = c.toDataURL('image/png');
-  const r = await fetch(`${fileUrl(el)}/preview`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Vibeboard': '1', 'Content-Type': 'text/plain' }, body: url });
+  const r = await fetch(`${fileUrl(el)}/preview`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'text/plain' }, body: url });
   if (!r.ok) return;
   const cur = getEl(el.id);
   if (cur) act(() => updateEl(el.id, { preview: true, pages: doc.numPages }));

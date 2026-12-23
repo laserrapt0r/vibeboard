@@ -630,7 +630,7 @@ async function signin() {
     h('div', { class: 'form-row' }, adField(T('Text auf der Schaltfläche'), o.label), adField(T('Scopes'), o.scopes)),
     h('div', { class: 'form-row' }, adField(T('Nötige Rolle oder Gruppe (optional)'), o.requiredRole), adField(T('Rolle oder Gruppe für Adminrechte (optional)'), o.adminRole)),
     h('label', { class: 'check' }, o.trustUnverifiedEmail, T('E-Mail-Adressen auch ohne Bestätigungsvermerk vertrauen')),
-    h('p', { class: 'muted small' }, T('Nur einschalten, wenn in Keycloak niemand seine Adresse selbst ändern kann: Sonst ließen sich fremde Konten und Einladungen übernehmen.')),
+    h('p', { class: 'muted small' }, T('Nur einschalten, wenn in Keycloak niemand seine Adresse selbst ändern kann: Sonst ließen sich fremde Konten und Einladungen übernehmen, und wer eine passende Adresse einträgt, käme über die E-Mail-Domain in Teams.')),
     testButton('oidc')),
   h('fieldset', {}, h('legend', {}, 'LDAP / Active Directory'),
     h('label', { class: 'check' }, l.enabled, T('Anmeldung über LDAP einschalten')),
@@ -1113,6 +1113,8 @@ async function audit() {
     location.href = '/login?next=/admin';
     return;
   }
+  // Diese Seite fragt von selbst nichts ab: So erfährt sie von einer Leerlaufzeit, die jemand anderes gerade einschaltet
+  setInterval(() => api('/api/auth/idle', { quiet: true }).catch(() => {}), 60000);
   const btn = document.getElementById('admin-user');
   btn.textContent = initials(me.displayName);
   btn.style.background = me.color;

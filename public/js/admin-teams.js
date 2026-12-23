@@ -25,6 +25,7 @@ export async function teamDomainsSection() {
     append(box,
       h('p', { class: 'muted' }, T('Wer sich mit einer bestätigten Adresse dieser Domain anmeldet, wird Mitglied des Teams, auch mit einem bestehenden Konto. Unterdomains zählen nicht mit, trage sie einzeln ein.')),
       h('p', { class: 'muted small' }, T('Vergeben wird immer die einfache Mitgliedsrolle. Wer das Team verlässt oder entfernt wird, kommt nicht von selbst zurück. Wer die Adresse wechselt oder wessen Domain du hier löschst, bleibt Mitglied, bis jemand die Person entfernt. Adressen, die du selbst bei einem Konto einträgst, gelten als bestätigt.')),
+      h('p', { class: 'muted small' }, T('Als bestätigt gelten auch Adressen aus dem Anmeldedienst und die von Konten aus der Zeit vor Version 3.0.0, die ihre Adresse nie bestätigen mussten. Prüfe solche Konten in der Benutzerverwaltung, bevor du eine Domain zuordnest.')),
       domains.length ? h('table', { class: 'admin-table' }, h('tbody', {}, domains.map((d) => h('tr', {},
         h('td', {}, d.domain, d.publicProvider ? h('span', { class: 'pill warn' }, T('öffentlicher Anbieter')) : null), h('td', {}, d.team),
         h('td', { class: 'actions' }, h('button', { type: 'button', class: 'btn small danger', 'aria-label': T`${d.domain} von „${d.team}“ lösen`, onclick: async () => {

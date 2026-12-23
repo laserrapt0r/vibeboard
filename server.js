@@ -113,13 +113,18 @@ async function handlePage(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Methode nicht erlaubt');
   if (p === '/embed' && (await serveEmbed(res))) return undefined;
   const user = await auth.currentUser(req);
-  const toLogin = () => redirect(res, '/login?next=' + encodeURIComponent(p + url.search));
+  // idle: Nach dem Ende wegen Untätigkeit leitet die Anmeldeseite nicht von selbst zum Anmeldedienst weiter
+  const toLogin = () => redirect(res, `/login?${req._idleEnded ? 'idle=1&' : ''}next=` + encodeURIComponent(p + url.search));
   const noStore = { 'Cache-Control': 'no-store' };
 
   // Impressum und Datenschutzerklärung müssen ohne Anmeldung erreichbar sein
   if (p === '/impressum' || p === '/datenschutz') return serveFile(res, page('legal.html'));
   if (AUTH_PAGES.includes(p)) {
     if (user && ['/login', '/register'].includes(p)) return redirect(res, '/');
+    if (p === '/login' && req._idleEnded && !['idle', 'sso_error', 'loggedout'].some((k) => url.searchParams.has(k))) {
+      url.searchParams.set('idle', '1');
+      return redirect(res, p + url.search);
+    }
     return serveFile(res, page('auth.html'), noStore);
   }
   // Gastlink: Seite zum Beitreten (ohne Anmeldung)

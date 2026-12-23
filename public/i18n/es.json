@@ -1,4 +1,8 @@
 {
+"In diesem Tab warten Änderungen aus einem Gastzugang. Sie werden nicht unter dem neuen Konto gespeichert, und der Gastzugang ist in diesem Browser beendet.": "En esta pestaña hay cambios pendientes de un acceso de invitado. No se guardarán con la nueva cuenta y el acceso de invitado ha terminado en este navegador.",
+"In diesem Tab warten Änderungen der vorigen Person. Sie werden nicht unter deinem Namen gespeichert. Meldet sich die vorige Person in diesem Browser wieder an, geht es für sie hier weiter.": "En esta pestaña hay cambios pendientes de la persona anterior. No se guardarán con tu nombre. Si la persona anterior vuelve a iniciar sesión en este navegador, podrá continuar aquí.",
+"Übersicht in neuem Tab öffnen": "Abrir la vista general en una pestaña nueva",
+"Als bestätigt gelten auch Adressen aus dem Anmeldedienst und die von Konten aus der Zeit vor Version 3.0.0, die ihre Adresse nie bestätigen mussten. Prüfe solche Konten in der Benutzerverwaltung, bevor du eine Domain zuordnest.": "También cuentan como confirmadas las direcciones del servicio de inicio de sesión y las de las cuentas anteriores a la versión 3.0.0, que nunca tuvieron que confirmar su dirección. Revisa esas cuentas en la gestión de usuarios antes de asignar un dominio.",
 "Hilfe der Organisation": "Ayuda de tu organización",
 "Die Datei ist zu groß (höchstens 10 MB).": "El archivo es demasiado grande (10 MB como máximo).",
 "Die Datei ist kein lesbares Bild.": "El archivo no es una imagen legible.",
@@ -2524,7 +2528,7 @@
 "Nur ansehen": "Solo ver",
 "Nur der Besitzer kann das ändern.": "Solo el propietario puede cambiar esto.",
 "Nur diese Domains zulassen": "Permitir solo estos dominios",
-"Nur einschalten, wenn in Keycloak niemand seine Adresse selbst ändern kann: Sonst ließen sich fremde Konten und Einladungen übernehmen.": "Actívalo solo si en Keycloak nadie puede cambiar su propia dirección: de lo contrario se podrían usurpar cuentas e invitaciones ajenas.",
+"Nur einschalten, wenn in Keycloak niemand seine Adresse selbst ändern kann: Sonst ließen sich fremde Konten und Einladungen übernehmen, und wer eine passende Adresse einträgt, käme über die E-Mail-Domain in Teams.": "Actívalo solo si en Keycloak nadie puede cambiar su propia dirección: de lo contrario se podrían usurpar cuentas e invitaciones ajenas, y quien indicara una dirección adecuada entraría en equipos por el dominio de correo.",
 "Nur für Administratoren.": "Solo para administradores.",
 "Nur für mich": "Solo para mí",
 "Nur mit Reaktionen": "Solo con reacciones",

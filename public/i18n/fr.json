@@ -1,4 +1,8 @@
 {
+"In diesem Tab warten Änderungen aus einem Gastzugang. Sie werden nicht unter dem neuen Konto gespeichert, und der Gastzugang ist in diesem Browser beendet.": "Cet onglet contient des modifications issues d’un accès invité. Elles ne seront pas enregistrées sous le nouveau compte, et l’accès invité est terminé dans ce navigateur.",
+"In diesem Tab warten Änderungen der vorigen Person. Sie werden nicht unter deinem Namen gespeichert. Meldet sich die vorige Person in diesem Browser wieder an, geht es für sie hier weiter.": "Cet onglet contient des modifications de la personne précédente. Elles ne seront pas enregistrées sous votre nom. Si cette personne se reconnecte dans ce navigateur, elle pourra continuer ici.",
+"Übersicht in neuem Tab öffnen": "Ouvrir la vue d’ensemble dans un nouvel onglet",
+"Als bestätigt gelten auch Adressen aus dem Anmeldedienst und die von Konten aus der Zeit vor Version 3.0.0, die ihre Adresse nie bestätigen mussten. Prüfe solche Konten in der Benutzerverwaltung, bevor du eine Domain zuordnest.": "Sont aussi considérées comme confirmées les adresses du service de connexion et celles des comptes antérieurs à la version 3.0.0, qui n’ont jamais eu à confirmer leur adresse. Vérifiez ces comptes dans la gestion des utilisateurs avant d’associer un domaine.",
 "Hilfe der Organisation": "Aide de votre organisation",
 "Die Datei ist zu groß (höchstens 10 MB).": "Le fichier est trop volumineux (10 Mo au maximum).",
 "Die Datei ist kein lesbares Bild.": "Le fichier n’est pas une image lisible.",
@@ -2524,7 +2528,7 @@
 "Nur ansehen": "Consultation uniquement",
 "Nur der Besitzer kann das ändern.": "Seul le propriétaire peut modifier cela.",
 "Nur diese Domains zulassen": "Autoriser uniquement ces domaines",
-"Nur einschalten, wenn in Keycloak niemand seine Adresse selbst ändern kann: Sonst ließen sich fremde Konten und Einladungen übernehmen.": "N'activez cette option que si personne ne peut modifier sa propre adresse dans Keycloak : sinon, des comptes et des invitations d'autres personnes pourraient être usurpés.",
+"Nur einschalten, wenn in Keycloak niemand seine Adresse selbst ändern kann: Sonst ließen sich fremde Konten und Einladungen übernehmen, und wer eine passende Adresse einträgt, käme über die E-Mail-Domain in Teams.": "N'activez cette option que si personne ne peut modifier sa propre adresse dans Keycloak : sinon, des comptes et des invitations d'autres personnes pourraient être usurpés, et toute personne saisissant une adresse adéquate rejoindrait des équipes grâce au domaine d'e-mail.",
 "Nur für Administratoren.": "Réservé aux administrateurs.",
 "Nur für mich": "Juste pour moi",
 "Nur mit Reaktionen": "Uniquement avec réactions",
