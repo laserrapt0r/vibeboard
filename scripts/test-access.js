@@ -2660,11 +2660,13 @@ async function embedding(people) {
     await send({ op: 'moderation', addFacilitator: '999999999' });
     const entered = (await pollClient(owner, url)).hello.board.session.moderation.facilitators;
     check(entered.join() === String(people.ids.owner), `Moderation: eingetragen sind ${entered}`);
+    await owner.call('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
     await send({ op: 'moderation', addFacilitator: String(people.ids.editor) });
     check((await pollClient(owner, url)).hello.board.session.moderation.facilitators.includes(String(people.ids.editor)), 'Moderation: Mitglied, das gerade nicht da ist, lässt sich nicht eintragen');
     await new Promise((res) => setTimeout(res, 5200));
     for (const t of [(await read(whole.token)).text, (await read(part.token)).text]) check(!leaks(t).length, 'Einbetten: Verborgenes während der Moderation');
     await send({ op: 'moderation', active: false });
+    await owner.json('DELETE', `${url}/members/${people.ids.editor}`);
     // Eine Anmeldung ändert nichts, und ohne Kennung hilft sie nicht
     check((await read(whole.token, { Cookie: owner.cookie })).text === a.text, 'Einbetten: Anmeldung ändert den Inhalt');
     for (const t of [null, 'x'.repeat(32), whole.token.slice(0, -1), `${whole.token}x`, whole.embed.id]) check((await read(t, { Cookie: owner.cookie })).status === 404, `Einbetten: Kennung ${t && t.length} gilt`);
