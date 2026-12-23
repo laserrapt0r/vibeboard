@@ -22,6 +22,7 @@ aktualisieren → testen.
 - Einbettungen: `lib/embeds.js` liefert nur, was die Positivliste `FIELDS` nennt. Neue Elementfelder dort bewusst aufnehmen oder weglassen.
 - Board-Operationen (Rechte, Umfang der Verteilung) im Speicher prüfen: `npm run test:ops`.
 - Visio-Export: `public/js/vsdx-export.js` (`npm run test:vsdx -- datei.vsdx` schreibt eine Probedatei zum Ansehen).
+- Umwandeln, Form in Linie, Lasso: `public/js/convert.js` rechnet (`npm run test:convert`), `public/js/element-tools.js` bedient. Hintergrundfarbe: `boardBackground`/`inkOn` in `public/js/util.js`.
 - Abgleich gleichzeitiger Änderungen: `public/js/merge.js` (`npm run test:sync`).
 - Gemeinsames Tippen: `public/js/text-ops.js` (Umrechnen), `public/js/text-runs.js` (Formatierung einzelner Wörter), `lib/text-log.js` (Server), `public/js/text-sync.js` (Browser) (`npm run test:text`).
 - Browsertests: `scripts/browser/` (`npm run test:browser`, einzeln mit `-- name`), Lasttest: `npm run test:load`.

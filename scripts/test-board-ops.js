@@ -822,6 +822,169 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     lead(patch('f1', {}, ['concealed']));
     assert.strictEqual(now.els.get('p1').src, src, 'auch beim Aufdecken');
   }
+  /* ---- Hintergrundfarbe: wer sie ändern darf, was gilt, einmal je Paket ---- */
+  {
+    const b = board([], {});
+    const people = Object.fromEntries(['owner', 'editor', 'contributor', 'commenter', 'viewer'].map((r, i) => [r, person(b, i + 1, r)]));
+    const paint = (who, background) => send(b, who, { op: 'background', background });
+    assert.ok(!paint(people.editor, '#ABCDEF').blocked && b.session.background === '#abcdef', 'Bearbeiten legt sie fest, eine Schreibweise');
+    for (const r of ['contributor', 'commenter', 'viewer']) {
+      paint(people[r], '#000000');
+      paint(people[r], null);
+      assert.strictEqual(b.session.background, '#abcdef', r + ' ändert sie nicht');
+    }
+    for (const bad of ['red', '#fff', '#12345g', '#1234567', 'url(#x)', '#ffffff"/>', 5, {}, [], ['#ffffff'], undefined, true, '']) {
+      const reply = paint(people.editor, bad);
+      assert.strictEqual(b.session.background, '#abcdef', 'ungültig: ' + JSON.stringify(bad));
+      assert.strictEqual(reply.session?.[0]?.background, '#abcdef', 'der Browser erfährt den geltenden Stand');
+    }
+    people.viewer.res.got = [];
+    send(b, people.editor, ...Array.from({ length: 100 }, (_, i) => ({ op: 'background', background: '#0000' + String(i).padStart(2, '0') })));
+    assert.deepStrictEqual(people.viewer.res.got.map((o) => [o.op, o.background]), [['background', '#000099']], 'einmal je Paket, der letzte Stand');
+    b.session.moderation = { active: true, by: 'O', byId: '1', facilitators: ['1'], editLock: true };
+    assert.ok(paint(people.editor, '#ffffff').blocked === 'editLock' && b.session.background === '#000099', 'Bearbeitungssperre');
+    b.session.moderation = null;
+    paint(people.owner, null);
+    assert.ok(b.session.background === null, 'zurück zum Standard');
+    b.archived = true;
+    try {
+      paint(people.owner, '#ffffff');
+    } catch {}
+    assert.strictEqual(b.session.background, null, 'archiviert bleibt alles');
+  }
+  /* ---- Reaktionen leeren: alle oder keine ---- */
+  {
+    const R = { '👍': ['1', '2'] };
+    const note = (id, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: id, z: 1, reactions: R, ...o });
+    const fresh = (o = {}, session = {}) => board([note('a'), note('b', o), note('c', { reactions: undefined }), { ...card('gross'), description: 'x'.repeat(50000), reactions: R }], session);
+    const left = (b) => [...b.elements.values()].filter((e) => e.reactions).map((e) => e.id).join();
+    const clear = (b, who, ids) => send(b, who, { op: 'clearReactions', ids });
+    let b = fresh(), ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer');
+    viewer.fields = true;
+    for (const r of ['contributor', 'commenter', 'viewer']) {
+      clear(b, person(b, 9, r), ['a']);
+      assert.strictEqual(left(b), 'a,b,gross', r + ' entfernt keine Reaktionen');
+    }
+    viewer.res.bytes = 0;
+    viewer.res.got = [];
+    assert.ok(!clear(b, ed, ['a', 'a', 'c', 'gross', 'gibtsnicht', { x: 1 }, null]).blocked);
+    assert.ok(left(b) === 'b' && b.elements.get('a').text === 'a' && viewer.res.bytes < 2000, `nur Genanntes, kleine Verteilung (${viewer.res.bytes} Byte)`);
+    viewer.res.got = [];
+    clear(b, ed, ['a', 'c', 'gross']);
+    assert.strictEqual(viewer.res.got.length, 0, 'ohne Reaktionen keine Verteilung');
+    for (const ids of [undefined, 'a', {}, 5, [[]], ['__proto__']]) clear(b, ed, ids);
+    assert.strictEqual(left(b), 'b');
+    // Eine Sperre hält alles an, auch das übrige
+    const sperre = { moderation: { active: true, by: 'O', byId: '1', facilitators: ['1'] } };
+    for (const [name, o, session, why] of [['Moderation', { modLock: true }, sperre, 'modLock'], ['Ebene', { layer: 'l_fest' }, LOCKED, 'layerLock'], ['Bearbeitungssperre', {}, { moderation: { ...sperre.moderation, editLock: true } }, 'editLock']]) {
+      b = fresh(o, session);
+      ed = person(b, 2, 'editor');
+      assert.strictEqual(clear(b, ed, ['a', 'b']).blocked, why, name);
+      assert.strictEqual(left(b), 'a,b,gross', name + ': nichts geändert');
+    }
+    // Fremdes Privates zählt wie nicht vorhanden, ohne Hinweis
+    b = fresh({ priv: '7', modLock: true }, { privateMode: { active: true, by: 'O', byId: '1', startedAt: 1 } });
+    ed = person(b, 2, 'editor');
+    const hush = clear(b, ed, ['a', 'b']);
+    assert.ok(!hush.blocked && !JSON.stringify(hush).includes('"b"') && left(b) === 'b,gross', 'Privates bleibt unerwähnt');
+  }
+  /* ---- Umwandeln: private Beiträge, Gäste, Radius ---- */
+  {
+    const b = board([{ id: 'p', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'geheim', z: 1, priv: '2' }, { id: 'n', type: 'sticky', x: 300, y: 0, w: 100, h: 100, text: 'offen', z: 1 }], { privateMode: { active: true, by: 'O', byId: '1', startedAt: 1 } });
+    const own = person(b, 2, 'editor'), other = person(b, 3, 'editor'), guest = person(b, 4, 'contributor');
+    const turn = (who, id, type, o = {}) => send(b, who, { op: 'upsert', el: { id, type, x: 0, y: 0, w: 100, h: 100, text: 'geheim', title: 'geheim', z: 1, ...o } });
+    turn(own, 'p', 'frame');
+    assert.strictEqual(b.elements.get('p').type, 'sticky', 'aus einem privaten Beitrag wird kein Frame');
+    turn(own, 'p', 'shape', { shape: 'rect' });
+    assert.ok(b.elements.get('p').type === 'shape' && b.elements.get('p').priv, 'umgewandelt bleibt er privat');
+    assert.ok(!JSON.stringify(other.res.got).includes('geheim'), 'andere sehen den Text nicht');
+    turn(other, 'p', 'text');
+    assert.strictEqual(b.elements.get('p').type, 'shape', 'Fremdes wandelt niemand um');
+    turn(guest, 'n', 'shape', { shape: 'rect' });
+    assert.strictEqual(b.elements.get('n').type, 'sticky', 'Gäste mit Beiträgen wandeln nichts um');
+    const r = (o) => (turn(other, 'form', 'shape', o), b.elements.get('form')?.radius);
+    b.session.privateMode = null;
+    assert.deepStrictEqual([12.345, 1e9, -5, 'x', null, {}].map((radius) => r({ shape: 'rect', radius })), [12.35, 500, 0, undefined, undefined, undefined], 'Radius begrenzt');
+    assert.strictEqual(r({ shape: 'star', radius: 5 }), undefined, 'nur an Rechtecken');
+  }
+  /* ---- Umwandeln: Autor, Kontingent der Gäste, Reaktionen, Stimmen, gemeinsames Tippen ---- */
+  {
+    const note = (id, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: id, z: 1, ...o });
+    const toFrame = (b, who, id, title = id) => send(b, who, { op: 'patch', id, set: { type: 'frame', title }, unset: ['text', 'runs'] });
+    const toNote = (b, who, id, text = id, o = {}) => send(b, who, { op: 'patch', id, set: { type: 'sticky', text, ...o }, unset: ['title'] });
+    const R = { '👍': { 5: 'Eva' } };
+    let b = board([note('n1', { author: 'Kim', reactions: R }), note('n2', { x: 300 })]);
+    let ed = person(b, 2, 'editor'), other = person(b, 3, 'editor');
+    send(b, ed, { op: 'patch', id: 'n1', set: { type: 'shape', shape: 'rect', author: 'P2' } });
+    assert.ok(b.elements.get('n1').author === 'Kim' && b.elements.get('n1').reactions, 'Autor und Reaktionen bleiben, wenn jemand anderes umwandelt');
+
+    // Reaktionen: an einem Frame könnte sie niemand sehen oder zurücknehmen
+    toFrame(b, ed, 'n1');
+    assert.ok(b.elements.get('n1').type === 'frame' && !b.elements.get('n1').reactions && b.elements.get('n1').author === 'Kim');
+    assert.ok(!('reactions' in other.res.got.at(-1).el), 'auch bei den anderen sind sie weg');
+    let r = toNote(b, ed, 'n1', 'n1', { reactions: { '👍': { 9: 'erfunden' } } });
+    assert.deepStrictEqual(b.elements.get('n1').reactions, R, 'Rückgängig bringt die echten zurück, keine erfundenen');
+    assert.ok(JSON.stringify(r).includes('Eva'), 'und der Absender bekommt den gültigen Stand');
+    toFrame(b, ed, 'n2');
+    toNote(b, ed, 'n2', 'n2', { reactions: { '👍': { 9: 'erfunden' } } });
+    assert.ok(!b.elements.get('n2').reactions, 'ohne frühere Reaktionen entstehen keine');
+
+    // Stimmen lassen sich am umgewandelten Element zurücknehmen und sind dann wieder frei
+    b.session.voting = { active: true, votesPerUser: 1, startedAt: 1, votes: {} };
+    assert.ok(boards.applyVote(b, { elId: 'n2', delta: 1 }, 5) && !boards.applyVote(b, { elId: 'n1', delta: 1 }, 5));
+    toFrame(b, ed, 'n2');
+    assert.ok(boards.applyVote(b, { elId: 'n2', delta: -1 }, 5) && boards.applyVote(b, { elId: 'n1', delta: 1 }, 5), 'Stimme am Frame zurückgenommen und neu vergeben');
+    b.session.voting = { active: true, target: 'topics', votesPerUser: 1, startedAt: 2, votes: { n1: { 5: 1 } } };
+    assert.ok(boards.applyVote(b, { elId: 'n1', delta: -1 }, 5) && !boards.applyVote(b, { elId: 'n1', delta: 1 }, 5), 'auch bei Themen, neue nur für Themen');
+
+    // Gäste: Umgewandeltes belegt kein Kontingent, bleibt aber nach Rückgängig die eigene Notiz
+    b = board([note('g1'), note('g2', { x: 300 })]);
+    ed = person(b, 2, 'editor');
+    const guest = { ...person(b, 7, 'contributor'), noteLimit: 2 };
+    b.owners.set('g1', '7').set('g2', '7');
+    for (const set of [{ type: 'shape', shape: 'rect' }, { type: 'text' }, { type: 'frame', title: 'x' }]) {
+      assert.strictEqual(send(b, guest, { op: 'patch', id: 'g1', set }).blocked, 'contributor', 'auch die eigene Notiz wandelt ein Gast nicht um');
+      assert.strictEqual(b.elements.get('g1').type, 'sticky');
+    }
+    // Eine eigene, gelöschte Notiz kommt zurück: So braucht der Versuch kein Geheimnis aus der Datenbank
+    b.ownerGone = new Map([['g3', '7']]);
+    const fresh = () => send(b, guest, { op: 'upsert', el: note('g3', { x: 600 }) }).blocked;
+    assert.strictEqual(fresh(), 'noteLimit', 'Gegenprobe: Kontingent voll');
+    toFrame(b, ed, 'g1');
+    assert.strictEqual(fresh(), undefined, 'der Frame zählt nicht mehr');
+    toNote(b, ed, 'g1');
+    assert.ok(!send(b, guest, { op: 'patch', id: 'g1', set: { text: 'meins' } }).blocked && b.elements.get('g1').text === 'meins', 'nach Rückgängig wieder die eigene');
+
+    // Gemeinsames Tippen: Eingaben auf einem Stand von vor dem Umwandeln landen nicht an falscher Stelle
+    const type = (b, who, base, ops, opId, field = 'text') => send(b, who, { op: 'ttext', id: 's', field, ops, base, opId });
+    for (const history of [true, false]) {
+      b = board([note('s', { text: 'abcd' })]);
+      ed = person(b, 2, 'editor');
+      other = person(b, 3, 'editor');
+      const told = [];
+      other.res.push = (m) => told.push(m);
+      const base = history ? type(b, other, b.opSeq, [{ p: 4, i: '!' }], 'o1').seq : b.opSeq;
+      const now = b.elements.get('s').text;
+      toFrame(b, ed, 's');
+      type(b, other, base, [{ p: 1, i: 'X' }], 'o2');
+      assert.ok(told.at(-1).type === 'tsync' && told.at(-1).gone && !b.elements.get('s').text && b.elements.get('s').title === 's', 'am Frame gibt es das Textfeld nicht mehr');
+      toNote(b, ed, 's', `NEU ${now}`);
+      type(b, other, base, [{ p: 1, i: 'Z' }], 'o3');
+      assert.strictEqual(b.elements.get('s').text, `NEU ${now}`, 'alter Stand: nichts an falscher Stelle');
+      assert.ok(told.at(-1).type === 'tsync' && told.at(-1).text === `NEU ${now}` && !told.at(-1).entries, 'stattdessen der ganze Text zum Abgleichen');
+      if (history) {
+        type(b, other, base, [{ p: 4, i: '!' }], 'o1');
+        assert.strictEqual(b.elements.get('s').text, `NEU ${now}`, 'eine wiederholte Eingabe zählt nicht doppelt');
+      }
+      type(b, other, told.at(-1).seq, [{ p: 0, i: 'Z' }], 'o4');
+      assert.strictEqual(b.elements.get('s').text, `ZNEU ${now}`, 'auf dem neuen Stand geht es weiter');
+      // Zwischen Notiz und Form bleibt das Textfeld: Wer schreibt, merkt nichts
+      const at = b.opSeq;
+      send(b, ed, { op: 'patch', id: 's', set: { type: 'shape', shape: 'rect' } });
+      type(b, other, at, [{ p: 1, i: '-' }], 'o5');
+      assert.strictEqual(b.elements.get('s').text, `Z-NEU ${now}`);
+    }
+  }
   console.log('Board-Operationen: bestanden');
   process.exit(0);
 })().catch((e) => {

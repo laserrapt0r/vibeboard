@@ -289,6 +289,8 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Mise en page automatique et couloirs :** Organisez des éléments reliés ou des cartes mentales en un clic.
 - **Graphiques à partir de tableaux :** Barres, courbes et secteurs qui suivent les données.
 - **Cellules fusionnées :** Des titres sur plusieurs colonnes ou lignes ; aucun contenu n’est perdu lors de la fusion.
+- **Convertir et ranger :** Convertir notes, formes et textes entre eux ou en cadres, insérer une forme dans une ligne, sélection au lasso, agrandir une zone, vider le contenu de plusieurs éléments, rayon des coins des rectangles, traits droits avec Maj.
+- **Couleur d’arrière-plan du tableau :** Une couleur pour tous, avec une grille et un texte assortis, aussi dans les exports, présentations et intégrations.
 - **Images et croquis :** Bordures, coins arrondis et cercle, recadrage, extrait en copie, remplacement, retour à la taille d’origine ; pression du stylet et croquis convertis en formes.
 
 Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais).

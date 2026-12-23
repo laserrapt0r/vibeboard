@@ -1,6 +1,6 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
 import { T, LOCALE, DEC } from './i18n.js';
-import { esc, FONT, fontOf, fontStack, wrap, fitText, measure, contrastText, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
+import { esc, FONT, fontOf, fontStack, wrap, fitText, measure, contrastText, inkOn, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
 import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
@@ -521,7 +521,13 @@ export function shapeDecor(kind, x, y, w, h, { fill, stroke, sw, dash, full = fa
   return { before, after };
 }
 
-export function shapeGeom(kind, x, y, w, h, full = false) {
+// Formen mit stufenlosem Eckenradius. Gleiche Werte in lib/sanitize.js.
+export const ROUNDABLE = new Set(['rect', 'roundrect']);
+/** Eckenradius eines Rechtecks in Bildpunkten: eigener Wert, sonst die Rundung der Form; höchstens die halbe kürzere Seite */
+export const cornerRadius = (el) => Math.max(0, Math.min(Math.min(el.w, el.h) / 2, typeof el.radius === 'number' ? el.radius : el.shape === 'roundrect' ? Math.min(el.w, el.h) * 0.15 : 0));
+
+export function shapeGeom(kind, x, y, w, h, full = false, radius = undefined) {
+  if (typeof radius === 'number' && ROUNDABLE.has(kind)) return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${cornerRadius({ w, h, radius })}"`;
   const p = (pts) => `<polygon points="${pts.map(([a, b]) => `${r1(a)},${r1(b)}`).join(' ')}"`;
   switch (kind) {
     case 'roundrect': return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(w, h) * 0.15}"`;
@@ -897,6 +903,7 @@ export function safeEl(el) {
     if (o.type === 'image' && typeof o[k] === 'number' && Number.isFinite(o[k])) o[k] = Math.max(min, Math.min(max, o[k]));
     else delete o[k];
   }
+  if (o.type === 'shape' && ROUNDABLE.has(o.shape || 'rect') && typeof el.radius === 'number' && Number.isFinite(el.radius)) o.radius = Math.max(0, Math.min(IMAGE_LIMITS.radius[1], el.radius));
   if ('mask' in o && !(o.type === 'image' && o.mask === 'circle')) delete o.mask;
   if (o.type !== 'image') delete o.borderColor;
   if (o.type === 'image' && o.crop) o.crop = { x: fin(o.crop.x), y: fin(o.crop.y), w: fin(o.crop.w) || 1, h: fin(o.crop.h) || 1 };
@@ -1343,9 +1350,10 @@ function iconSvg(el, env, x, y, w, h) {
 }
 
 // Exporte kennen die Farbe des Untergrunds nicht. Hier wird sie bestimmt: list steht in der Zeichenreihenfolge.
-export function groundFor(el, list) {
+// base: Farbe des Boards, wenn es eine eigene hat
+export function groundFor(el, list, base = null) {
   const cx = fin(el.x) + fin(el.w) / 2, cy = fin(el.y) + fin(el.h) / 2;
-  let under = null;
+  let under = base;
   for (const s of list) {
     if (s.id === el.id) break;
     const open = !s.fill || s.fill === 'transparent' || s.fill === 'none';
@@ -1354,12 +1362,19 @@ export function groundFor(el, list) {
   return under;
 }
 
-export function iconForExport(el, list) {
+export function iconForExport(el, list, base = null) {
   if (!isIconKey(el.shape) || !AUTO_LINE.has(String(el.stroke || '#1a1a1a').toLowerCase())) return el;
-  const under = groundFor(el, list);
+  const under = groundFor(el, list, base);
   if (!under) return el;
-  const c = contrastText(under);
+  const c = under === base ? inkOn(under) : contrastText(under);
   return { ...el, stroke: c, textColor: el.textColor || c };
+}
+
+/** Automatische Farben in Exporten eines Boards mit eigener Hintergrundfarbe, passend zu dem, was unter dem Element liegt. Eigene Farben bleiben. */
+export function exportInk(el, color, list, get, base) {
+  if (!base || !AUTO_LINE.has(String(color).toLowerCase())) return color;
+  const under = groundFor({ id: el.id, ...elBounds(el, get) }, list, base);
+  return under === base ? inkOn(base) : contrastText(under);
 }
 
 export function cellNumber(v) {
@@ -1750,7 +1765,7 @@ function renderBody(el, env) {
       const color = shapeTextColor(el, env);
       const outline = T`fill="${fillAttr}" stroke="${stroke}" stroke-width="${sw}"${dash ? T` stroke-dasharray="${dash}"` : ''} stroke-linejoin="round"/>`;
       if (sectionedText(kind)) return umlClassSvg(el, x, y, w, h, outline, stroke, sw, color);
-      const geo = shapeGeom(kind, x, y, w, h);
+      const geo = shapeGeom(kind, x, y, w, h, false, el.radius);
       const deco = shapeDecor(kind, x, y, w, h, { fill: fillAttr, stroke, sw, dash, ink: inked(env, el, el.stroke || '#1a1a1a') });
       // Symbole mit Beschriftung darunter: auch neben dem Symbol und auf dem Text anklickbar
       const hit = ICON_SHAPES.has(kind) || CATALOG_HIT.has(kind) ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent" class="hit"/>` : '';
@@ -1791,7 +1806,7 @@ function renderBody(el, env) {
       const sw = el.strokeWidth || 2;
       const dash = dashFor(el);
       const ah = 7 + sw * 2.2;
-      const bg = env.labelBg || '#ffffff';
+      const bg = (typeof env.labelBg === 'function' ? env.labelBg(el) : env.labelBg) || '#ffffff';
       let out = `<path class="hit" d="${g.d}" fill="none" stroke="transparent" stroke-width="${Math.max(14, sw + 10)}"/>`;
       const jumps = env.jumps?.(el.id);
       out += `<path d="${jumps?.length ? jumpPath(g.poly, jumps) : g.d}" fill="none" stroke="${color}" stroke-width="${sw}"${dash ? T` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -2101,8 +2116,9 @@ export function jumpLine(el, get) {
   return g && { id: el.id, routing: el.routing, poly: g.poly, bbox: g.bbox };
 }
 
-/* Vollständiges SVG für eine Menge von Elementen (Vorschau, Export). look: Linienbrücken und Farbzeichen wie in der eigenen Ansicht */
-export function renderSvgDocument(elements, { padding = 40, background = '#ffffff', width, height, bounds, redactPrivate = false, seesConcealed = true, look = {}, ids = false } = {}) {
+/* Vollständiges SVG für eine Menge von Elementen (Vorschau, Export). look: Linienbrücken und Farbzeichen wie in der eigenen Ansicht.
+   board: Hintergrundfarbe des Boards. Sie füllt die Fläche, und automatische Farben richten sich nach ihr. */
+export function renderSvgDocument(elements, { padding = 40, board = null, background = board || '#ffffff', width, height, bounds, redactPrivate = false, seesConcealed = true, look = {}, ids = false } = {}) {
   const map = new Map(elements.map((e) => [e.id, e]));
   const get = (id) => map.get(id);
   // Eingeklappte Mindmap-Äste fehlen wie auf dem Board
@@ -2124,7 +2140,12 @@ export function renderSvgDocument(elements, { padding = 40, background = '#fffff
     vb.y -= 40;
     vb.h += 40;
   }
-  const body = list.map((e) => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}>${renderElement(iconForExport(e, list), { get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noExternal: true, under: (x) => groundFor(x, list) })}</g>`).join('');
+  const onBoard = board && {
+    ink: (e, color) => exportInk(e, color, list, get, board),
+    labelBg: (e) => groundFor({ id: e.id, ...elBounds(e, get) }, list, board),
+    frameTitle: (e, x, y) => titleInkOn(groundFor({ id: e.id, x, y, w: 0, h: 0 }, list, board)),
+  };
+  const body = list.map((e) => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}>${renderElement(iconForExport(e, list, board), { ...onBoard, get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noExternal: true, under: (x) => groundFor(x, list, board) })}</g>`).join('');
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${width || vb.w}" height="${height || vb.h}"><defs>${defsMarkup()}</defs>` +
       (background ? `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="${esc(background)}"/>` : '') + body + '</svg>',

@@ -249,8 +249,8 @@ body.board-page { overflow: hidden; position: fixed; inset: 0; overscroll-behavi
 
 #stage {
   position: fixed; inset: 0; overflow: hidden; touch-action: none; -webkit-touch-callout: none;
-  background-color: var(--canvas);
-  background-image: radial-gradient(circle, var(--grid) 1.1px, transparent 1.3px);
+  background-color: var(--board, var(--canvas)); /* --board: Hintergrundfarbe des Boards, siehe applyBackground in core.js */
+  background-image: radial-gradient(circle, var(--board-grid, var(--grid)) 1.1px, transparent 1.3px);
   user-select: none; -webkit-user-select: none;
 }
 #stage.nogrid { background-image: none; }
@@ -294,6 +294,8 @@ body.board-page { overflow: hidden; position: fixed; inset: 0; overscroll-behavi
 #stage[data-tool=text], #stage[data-tool=text] #world .el { cursor: text; }
 #stage[data-tool=comment], #stage[data-tool=comment] #world .el { cursor: copy; }
 #stage[data-tool=eraser], #stage[data-tool=eraser] #world .el { cursor: var(--eraser-cursor, cell); }
+#stage[data-tool=lasso], #stage[data-tool=lasso] #world .el { cursor: crosshair; }
+#stage[data-tool=zoom], #stage[data-tool=zoom] #world .el { cursor: zoom-in; }
 #stage[data-tool=laser], #stage[data-tool=laser] #world .el { cursor: none; }
 #stage.voting #world .el-sticky, #stage.voting #world .el-shape, #stage.voting #world .el-card,
 #stage.voting #world .el-image, #stage.voting #world .el-text, #stage.voting #world .el-emoji { cursor: pointer; }
@@ -612,7 +614,7 @@ body.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
 #present-bar:hover, #present-bar:focus-within { opacity: 1; }
 /* Ohne Hover käme man auf Touch-Geräten nie wieder an die volle Deckkraft */
 @media (hover: none) { #present-bar.idle { opacity: 1; } }
-#present-mask { position: absolute; pointer-events: none; box-shadow: 0 0 0 100000px var(--canvas); }
+#present-mask { position: absolute; pointer-events: none; box-shadow: 0 0 0 100000px var(--board, var(--canvas)); }
 body.presenting .chrome, body.presenting #ctxbar, body.presenting #timer-widget { display: none !important; }
 body.presenting #stage { background-image: none; }
 /* Publikum: Die Folien führt die präsentierende Person, „Selbst umsehen“ gibt die Fläche frei */
@@ -1713,7 +1715,7 @@ body.board-archived #moderation-banner, body.board-archived #private-banner { di
 
 /* Eingebettetes Board (embed.html) */
 .embed-page { margin: 0; overflow: hidden; }
-#embed-stage { position: fixed; inset: 0; background: var(--canvas); touch-action: none; cursor: grab; }
+#embed-stage { position: fixed; inset: 0; background: var(--board, var(--canvas)); touch-action: none; cursor: grab; }
 #embed-stage:active { cursor: grabbing; }
 #embed-stage svg { width: 100%; height: 100%; display: block; user-select: none; }
 #embed-stage .embed-link { cursor: pointer; }

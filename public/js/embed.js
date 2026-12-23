@@ -3,6 +3,7 @@
 import { T } from './i18n.js';
 import { renderSvgDocument, safeLink, setBoardConfig } from './render.js';
 import { iconsFor, onIconsLoaded } from './icons.js';
+import { boardBackground } from './util.js';
 
 const REFRESH_MS = 60000;
 const GONE_MS = 10 * 60000; // Nicht verfügbar kann vorübergehen: ein verborgener Frame, eine ruhende Freigabe
@@ -65,7 +66,8 @@ function pan(dx, dy) {
 
 function draw() {
   setBoardConfig({ layers: data.layers });
-  const r = renderSvgDocument(data.elements, { background: null, ids: true, seesConcealed: false, ...(data.frame ? { bounds: data.frame, padding: 24 } : {}) });
+  document.documentElement.style.setProperty('--board', boardBackground(data) || 'var(--canvas)');
+  const r = renderSvgDocument(data.elements, { background: null, board: boardBackground(data), ids: true, seesConcealed: false, ...(data.frame ? { bounds: data.frame, padding: 24 } : {}) });
   home = r.viewBox;
   stage.innerHTML = r.svg;
   svg().removeAttribute('width');

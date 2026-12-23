@@ -81,7 +81,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 | **Formen** | 146 Formen in elf Paketen: Grundformen, Flussdiagramm nach ISO 5807, BPMN (Ereignisse je Art, Aufgaben, Gateways, Pool, Lane), UML (Klasse, Schnittstelle, Objekt, Lebenslinie, Fragment u. a.), ERD, Data Flow, Value Stream, Architektur, Netzwerk & Rechenzentrum (Router, Switch, Firewall, Load Balancer, Access Point, Internet, Server, Serverschrank, Speichersystem, PC, Smartphone), Software & IT, Container-Plattform (Pod, Deployment, Service, Ingress, Node, ConfigMap, Secret, Volume) – alles eigene Zeichnungen, mit Füllung, Rahmen, Strichart und Text |
 | **Verbindungen** | gerade, gewinkelt oder als Kurve; docken an jeder Stelle des Umrisses an (oder automatisch); Linie ziehen biegt sie, Knickpunkte einfügen, verschieben und entfernen; verschiebbare Beschriftung; 9 Linienenden (Pfeil, Raute, Kreis, Krähenfuß u. a.), Strichart |
 | **Quick Connect** | Punkte an einem ausgewählten Element anklicken oder ziehen, um verbundene Elemente zu erzeugen |
-| **Freihand** | Stift, Marker, Radierer (wahlweise ganze Striche oder nur Berührtes) |
+| **Freihand** | Stift, Marker (mit Umschalt gerade), Radierer (wahlweise ganze Striche oder nur Berührtes) |
 | **Frames** | Bereiche bzw. Folien mit Formaten (16:9, 4:3, A4, Quadrat, Smartphone); der Inhalt wandert beim Verschieben mit |
 | **Karten** | Aufgaben mit Beschreibung, Zuständigkeit, Fälligkeitsdatum, Status, Priorität, Story Points, Ticketnummer, Labels und Farbe |
 | **Code-Blöcke** | Quelltext mit Syntaxhervorhebung für 13 Sprachen, Zeilennummern, hellem oder dunklem Schema, Kopieren-Knopf |
@@ -281,6 +281,8 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Automatisches Layout und Swimlanes:** Verbundene Elemente oder Mindmaps mit einem Klick anordnen.
 - **Diagramme aus Tabellen:** Balken, Linien und Torte, die der Tabelle folgen.
 - **Verbundene Tabellenzellen:** Überschriften über mehrere Spalten oder Zeilen; beim Verbinden geht kein Inhalt verloren.
+- **Umwandeln und aufräumen:** Notizen, Formen und Texte ineinander oder in Frames umwandeln, Formen in Linien einfügen, Lasso-Auswahl, Bereich vergrößern, Inhalte mehrerer Elemente leeren, Eckenradius für Rechtecke.
+- **Hintergrundfarbe des Boards:** Eine Farbe für alle, mit passendem Raster und passender Schrift, auch in Exporten, Präsentationen und Einbettungen.
 - **Bilder und Skizzen:** Rahmen, runde Ecken und Kreis, zuschneiden, Ausschnitt als Kopie, ersetzen, auf Originalgröße skalieren; Stiftdruck, Skizzen zu sauberen Formen umwandeln.
 
 Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).

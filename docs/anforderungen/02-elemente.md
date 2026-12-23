@@ -87,6 +87,7 @@
   - Ein Frame wird über seinen Titel ausgewählt; Ziehen in einer leeren Frame-Fläche erzeugt einen Auswahlrahmen.
   - Reihenfolge und Navigation über das Frames-Panel.
   - Geändert in 4.15.0: Jeder neue Frame steht in der Reihenfolge hinten, auch in Vorlagen-Boards, deren Frames vorher nach ihrer Lage durchnummeriert werden. Liste, Präsentation und Export verwenden dieselbe Reihenfolge. Titel-Nummern sind eindeutig, eine Kopie steht direkt hinter dem Original. „+ Frame“ im Panel setzt den Frame mit Abstand rechts neben den letzten.
+  - Geändert in 4.38.0: Weitere Formate sind Letter und Tablet (hoch und quer), Desktop und eine freie Größe. Das aktuelle Format ist markiert.
 
 ### REQ-ELEM-008 Karten (Aufgaben)
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -493,3 +494,19 @@
   - Gesperrte Bilder lassen sich nicht ersetzen, auch wenn die Sperre erst während des Lesens dazukommt.
   - Skaliert wird auf 100, 150, 200, 300 % oder einen freien Wert von 1 bis 1000 %, für alle gewählten Bilder. Die Mitte bleibt, Zuschnitt und Kreis bleiben erhalten. Keine Seite wird länger als 20000 px.
   - 100 % ist die Größe der eingefügten Datei, auch wenn das Bild zum Speichern verkleinert wurde. Bei Bildern aus älteren Versionen zählt die gespeicherte Größe.
+
+### REQ-ELEM-039 Eckenradius von Rechtecken
+- **Seit:** 4.38.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Rechtecke bekommen stufenlos runde Ecken.
+- **Akzeptanzkriterien:**
+  - Der Regler reicht von eckig bis ganz rund (höchstens 500 px) und gilt für alle gewählten Rechtecke. Gesperrte bleiben. Jeder Zug ist ein Schritt für Rückgängig.
+  - Der Wert gilt für Rechteck und abgerundetes Rechteck. Ohne eigenen Wert sehen beide aus wie vorher. Wer eine andere Form wählt, beginnt mit deren Rundung.
+  - Der Server begrenzt den Wert und entfernt ihn an anderen Formen. PNG, PDF, SVG, PowerPoint und Visio, Einbettung, Vorlagen, „Format übertragen“ und die API ([REQ-IO-010](07-export-import.md)) nehmen ihn mit.
+
+### REQ-ELEM-040 Format von Notizen
+- **Seit:** 4.38.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Notizen sind quadratisch oder rechteckig.
+- **Akzeptanzkriterien:**
+  - Am Werkzeug „Notiz“ lässt sich die Form neuer Notizen wählen; Standard ist quadratisch. Der Browser merkt sie sich.
+  - Vorhandene Notizen wechseln über „Form der Notiz“, auch mehrere zugleich. Fläche und Mitte bleiben.
+  - „Alle auf gleiche Größe“ gleicht die gewählten Notizen an die zuerst gewählte an.

@@ -1,7 +1,7 @@
 // Board auf Barrierefreiheit prüfen (WCAG 2.2 AA): Kontrast von Text und Linien, Bildbeschreibungen, Frame-Titel. Mit Korrektur per Klick.
 // Geprüft wird die helle Darstellung am Bildschirm.
 import { T, LOCALE } from './i18n.js';
-import { h, modal, toast, throttle, luminance, contrastRatio, contrastText, blend, promptDialog, fontPx } from './util.js';
+import { h, modal, toast, throttle, luminance, contrastRatio, contrastText, inkOn, boardBackground, blend, promptDialog, fontPx } from './util.js';
 import { app, getEl, act, setEl, isLocked, isFolded, setSelection, fitTo, bounds, stage, fillBelow } from './core.js';
 import { sortForRender, shownFill, labelOutside } from './render.js';
 import { describeEl, editAltText } from './ui.js';
@@ -19,15 +19,15 @@ const minFor = (el, bold) => {
   return size >= 24 || (bold && size >= 18.66) ? LARGE_MIN : TEXT_MIN;
 };
 
-const BOARD = '#f5f6f8'; // --canvas in app.css, helles Design
+const board = () => boardBackground(app.session) || '#f5f6f8'; // --canvas in app.css, helles Design
 const groundOf = (el) => {
   const b = bounds(el);
-  return fillBelow(el, b.x + b.w / 2, b.y + b.h / 2, BOARD) || BOARD;
+  return fillBelow(el, b.x + b.w / 2, b.y + b.h / 2, board()) || board();
 };
 
 // Standardfarben folgen dem Untergrund (siehe inkFor in core.js): Geprüft wird, was zu sehen ist
 const AUTO_INK = new Set(['#1a1a1a', '#f1f1f1', '#e6e6e6']);
-const inked = (color, under) => (AUTO_INK.has(String(color || '#1a1a1a').toLowerCase()) ? contrastText(solid(under)) : color);
+const inked = (color, under) => (AUTO_INK.has(String(color || '#1a1a1a').toLowerCase()) ? (under === board() ? inkOn : contrastText)(solid(under)) : color);
 const onOwnFill = (el) => el.type !== 'text' && !(el.type === 'shape' && (labelOutside(el.shape) || open(el.fill)));
 
 // Hintergrund, auf dem der Text eines Elements steht

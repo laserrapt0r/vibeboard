@@ -17,6 +17,10 @@ const newId = () => `${Date.now().toString(36)}${(++counter).toString(36)}${Math
 
 export const textKey = (t) => (t.cell ? `${t.id}|c|${t.cell[0]},${t.cell[1]}` : `${t.id}|f|${t.field}`);
 
+// In welchen Elementarten es ein Textfeld gibt (wie TEXT_TYPES in lib/boards.js)
+const TEXT_TYPES = { text: ['sticky', 'shape', 'text', 'code'], title: ['frame', 'card'], label: ['connector'] };
+export const fitsText = (el, t) => (t.cell ? el.type === 'table' : !!TEXT_TYPES[t.field]?.includes(el.type));
+
 // Formatierung an einer eigenen Kopie des Elements setzen; ohne Bereiche fehlt das Feld
 export function withRuns(el, field, runs) {
   if (field !== 'text') return el;
@@ -27,7 +31,7 @@ export function withRuns(el, field, runs) {
 
 export class TextSession {
   constructor(target, text, seq, send, runs = []) {
-    Object.assign(this, { target, server: String(text ?? ''), serverRuns: runs || [], seq, send, flying: null, buffer: [], fmt: [], attached: false, listener: null, asked: 0, fresh: false });
+    Object.assign(this, { target, server: String(text ?? ''), serverRuns: runs || [], seq, send, flying: null, buffer: [], fmt: [], attached: false, listener: null, asked: 0, fresh: false, typed: false });
   }
 
   get value() {
@@ -63,6 +67,7 @@ export class TextSession {
   }
 
   push(ops) {
+    this.typed = true;
     this.fmt = Runs().mapFmt(this.fmt, ops, true);
     this.buffer.push(...ops);
     this.flush();
@@ -272,6 +277,20 @@ export class TextSessions {
     for (const [k, s] of this.map) if (s.target.id === id) this.map.delete(k);
   }
 
+  /**
+   * Das Element hat eine andere Art und dieses Textfeld nicht mehr: Sitzungen beenden. Liefert, was hier darin geschrieben wurde
+   * (field, value und den letzten Stand des Servers), sonst null.
+   */
+  leave(el) {
+    let typed = null;
+    for (const s of this.of(el.id)) {
+      if (fitsText(el, s.target)) continue;
+      if (s.typed && !s.target.cell) typed = { field: s.target.field, value: s.value, server: s.server };
+      this.map.delete(textKey(s.target));
+    }
+    return typed;
+  }
+
   /** Zellen sind umgezogen; null: Die Zelle gibt es nicht mehr. */
   moveCell(id, map) {
     const cells = this.of(id).filter((s) => s.target.cell);
@@ -299,7 +318,7 @@ export class TextSessions {
     if (!el) return el;
     let out = el;
     // Nur offene Editoren: Rückgängig nach dem Beenden schreibt den Text bewusst als Ganzes
-    for (const s of this.of(el.id).filter((x) => x.attached)) {
+    for (const s of this.of(el.id).filter((x) => x.attached && fitsText(el, x.target))) {
       const { field, cell } = s.target;
       if (cell) {
         if (out.cells?.[cell[0]]) out = { ...out, cells: out.cells.map((row, r) => (r === cell[0] ? row.map((x, c) => (c === cell[1] ? s.server : x)) : row)) };
@@ -326,7 +345,8 @@ export class TextSessions {
         continue;
       }
       if (op.op === 'upsert') {
-        if (op.el.hidden) continue;
+        // Umgewandelt: Die Sitzung endet beim Anzeigen, siehe leave()
+        if (op.el.hidden || !fitsText(op.el, s.target)) continue;
         s.remote(cell ? op.el.cells?.[cell[0]]?.[cell[1]] : op.el[field], edit, seq, !cell && field === 'text' ? op.el.runs || [] : undefined);
       } else if (op.op === 'tpatch' && cell) {
         const hit = (op.cells || []).find((c) => c[0] === cell[0] && c[1] === cell[1]);
@@ -366,6 +386,7 @@ export class TextSessions {
     if (!el) return el;
     let out = el;
     for (const s of this.of(el.id)) {
+      if (!fitsText(el, s.target)) continue;
       const v = s.value;
       const { field, cell } = s.target;
       if (cell) {

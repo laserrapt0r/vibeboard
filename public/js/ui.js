@@ -2,10 +2,10 @@
 import { T, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
-  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
+  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -39,6 +39,7 @@ import { holdContextMenu, dropGesture,
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
 import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
+import { noteFormat } from './convert.js';
 import { editNotes } from './speaker-notes.js';
 import { IMAGE_ACCEPT, isImageFile } from './image-read.js';
 
@@ -71,14 +72,14 @@ const iconBtn = (icon, title, onclick, extra = {}) => h('button', { ...tipAttrs(
 // Reihenfolge nach Häufigkeit: [Kennung, Name, Kürzel]
 const TOOLS = [
   ['template', T('Vorlagen')], '|',
-  ['select', T('Auswählen'), 'V'], ['hand', T('Ansicht verschieben'), T('H / Leertaste')], '|',
+  ['select', T('Auswählen'), 'V'], ['hand', T('Ansicht verschieben'), T('H / Leertaste')], ['lasso', T('Lasso-Auswahl'), 'Q'], ['zoom', T('Bereich vergrößern'), 'Z'], '|',
   ['sticky', T('Notiz'), 'N'], ['text', T('Text'), 'T'], ['shape', T('Form'), 'S, R, O'], ['connector', T('Linie'), 'L'], ['image', T('Bild oder Datei einfügen')], '|',
   ['pen', T('Stift'), 'P'], ['highlighter', T('Marker')], ['eraser', T('Radierer'), 'E'], '|',
   ['frame', T('Frame'), 'F'], ['card', T('Karte'), 'K'], ['table', T('Tabelle'), 'B'], ['mindmap', T('Mindmap'), 'M'], ['code', T('Code'), 'D'], ['diagram', T('Diagramm')], ['emoji', T('Sticker')], '|',
   ['comment', T('Kommentar'), 'C'], ['laser', T('Laser'), 'X'],
 ];
 // Reicht der Platz nicht, wandert zuerst das Seltenste hinter „Mehr“
-const TOOL_FOLD = ['diagram', 'code', 'emoji', 'mindmap', 'table', 'highlighter', 'laser', 'card', 'eraser', 'frame', 'comment', 'connector', 'image', 'pen', 'template'];
+const TOOL_FOLD = ['zoom', 'lasso', 'diagram', 'code', 'emoji', 'mindmap', 'table', 'highlighter', 'laser', 'card', 'eraser', 'frame', 'comment', 'connector', 'image', 'pen', 'template'];
 
 const EMOJIS = ['👍', '👎', '❤️', '⭐', '✅', '❌', '❓', '❗', '💡', '🔥', '🎉', '🚀', '😀', '😂', '😍', '🤔', '😢', '😡', '👏', '🙌', '💪', '👀', '🎯', '📌', '⚠️', '🏆', '💰', '📅', '🔒', '🧩', '☕', '🍕'];
 const PEN_COLORS = ['#1a1a1a', '#e03131', '#f08c00', '#2f9e44', '#1971c2', '#7048e8', '#e64980', '#ffffff'];
@@ -126,7 +127,7 @@ function buildTools() {
     }
     const [id, rawTitle, key] = t;
     const title = id === 'image' && !filesAllowed() ? T('Bild einfügen') : rawTitle;
-    if (app.viewOnly && !['select', 'hand', 'laser'].includes(id) && !(id === 'comment' && app.canComment) && !(id === 'sticky' && app.notesOpen)) continue;
+    if (app.viewOnly && !['select', 'hand', 'laser', 'zoom'].includes(id) && !(id === 'comment' && app.canComment) && !(id === 'sticky' && app.notesOpen)) continue;
     const b = iconBtn(id, key ? `${title} (${key})` : title, () => {
       if (id === 'image') return pickFile();
       if (id === 'template') return openTemplates();
@@ -305,6 +306,8 @@ function shapePopover(o, done) {
   ]), h('button', { class: 'btn small shape-all', type: 'button', onclick: openShapesPanel }, T('Alle Formen')));
 }
 
+const NOTE_SHAPES = [['square', T('Quadratisch')], ['wide', T('Rechteckig')]];
+
 function showFlyout(id, anchor) {
   const o = app.toolOpts;
   const done = () => {
@@ -315,7 +318,11 @@ function showFlyout(id, anchor) {
   let content;
   switch (id) {
     case 'sticky':
-      content = h('div', {}, h('div', { class: 'pop-title' }, T('Farbe der Notiz')), swatchGrid(STICKY_COLORS, o.stickyColor, (c) => { o.stickyColor = c; done(); }), ownColorPicks(o.stickyColor, (c) => { o.stickyColor = c; done(); }));
+      content = h('div', {}, h('div', { class: 'pop-title' }, T('Farbe der Notiz')), swatchGrid(STICKY_COLORS, o.stickyColor, (c) => { o.stickyColor = c; done(); }), ownColorPicks(o.stickyColor, (c) => { o.stickyColor = c; done(); }),
+        h('div', { class: 'pop-title' }, T('Form der Notiz')), h('div', { class: 'row note-shape' }, NOTE_SHAPES.map(([k, l]) => {
+          const on = (o.stickyShape === 'wide' ? 'wide' : 'square') === k;
+          return h('button', { type: 'button', class: 'btn small' + (on ? ' primary' : ''), 'aria-pressed': String(on), onclick: () => { o.stickyShape = k; done(); } }, l);
+        })));
       break;
     case 'shape':
       content = shapePopover(o, done);
@@ -419,12 +426,9 @@ const leavingEdit = (fn) => (...args) => {
   return fn(...args);
 };
 
-// Regler für die Deckkraft der Auswahl. Ein Zug ist ein Schritt für Rückgängig.
-function opacityRow() {
-  const targets = () => selectedEls().filter((e) => FADING.has(e.type) && !isLocked(e));
-  const first = targets()[0];
-  const value = Math.round(alphaOf(first) * 100);
-  const out = h('output', {}, value + ' %');
+// Regler für die Auswahl (Deckkraft, Eckenradius). Ein Zug ist ein Schritt für Rückgängig. patch liefert die Änderung zum Reglerwert.
+function sliderRow({ label, targets, value, min, max, step, unit, patch }) {
+  const out = h('output', {}, value + unit);
   let open = false;
   const end = () => {
     if (!open) return;
@@ -433,11 +437,11 @@ function opacityRow() {
     buildCtx();
   };
   const range = h('input', {
-    type: 'range', min: MIN_OPACITY * 100, max: 100, step: 5, value, 'aria-label': T('Deckkraft'), 'aria-valuetext': value + ' %',
+    type: 'range', min, max, step, value, 'aria-label': label, 'aria-valuetext': value + unit,
     oninput: () => {
       const v = Number(range.value);
-      out.textContent = v + ' %';
-      range.setAttribute('aria-valuetext', v + ' %');
+      out.textContent = v + unit;
+      range.setAttribute('aria-valuetext', v + unit);
       if (!open) {
         open = true;
         begin();
@@ -445,17 +449,35 @@ function opacityRow() {
         document.addEventListener('pointerup', end, { once: true });
         document.addEventListener('pointercancel', end, { once: true });
       }
-      for (const el of targets()) setEl({ ...el, opacity: v < 100 ? v / 100 : undefined });
+      for (const el of targets()) setEl({ ...el, ...patch(v) });
     },
     onchange: end, onblur: end,
   });
-  return h('label', { class: 'opacity-row' }, T('Deckkraft'), range, out);
+  return h('label', { class: 'opacity-row' }, label, range, out);
 }
 
-const openOpacity = (anchor) => {
-  popover(anchor, h('div', {}, h('div', { class: 'pop-title' }, T('Deckkraft')), opacityRow()), { placement: 'top' });
+function opacityRow() {
+  const targets = () => selectedEls().filter((e) => FADING.has(e.type) && !isLocked(e));
+  return sliderRow({ label: T('Deckkraft'), targets, value: Math.round(alphaOf(targets()[0]) * 100), min: MIN_OPACITY * 100, max: 100, step: 5, unit: ' %', patch: (v) => ({ opacity: v < 100 ? v / 100 : undefined }) });
+}
+
+const roundable = (e) => e.type === 'shape' && ROUNDABLE.has(e.shape || 'rect');
+const MAX_RADIUS = 500; // wie in lib/sanitize.js
+function radiusRow() {
+  const targets = () => selectedEls().filter((e) => roundable(e) && !isLocked(e));
+  const list = targets(), value = Math.round(cornerRadius(list[0]));
+  // Bis zur vollen Rundung der größten Form; kleinere sind dann schon ganz rund
+  const max = Math.max(value, 1, Math.min(MAX_RADIUS, Math.ceil(Math.max(...list.map((e) => Math.min(e.w, e.h) / 2)))));
+  return sliderRow({ label: T('Eckenradius'), targets, value, min: 0, max, step: 1, unit: ' px', patch: (v) => ({ radius: v }) });
+}
+
+const openSlider = (anchor, title, row) => {
+  popover(anchor, h('div', {}, h('div', { class: 'pop-title' }, title), row()), { placement: 'top' });
   setTimeout(() => document.querySelector('.popover .opacity-row input')?.focus(), 0);
 };
+
+const openOpacity = (anchor) => openSlider(anchor, T('Deckkraft'), opacityRow);
+const openRadius = (anchor) => openSlider(anchor, T('Eckenradius'), radiusRow);
 
 const opacityBtn = () => actBtn('opacity', T('Deckkraft'), (e) => openOpacity(e.currentTarget));
 
@@ -522,6 +544,7 @@ function styleControls(sel) {
     color.push(selectBtn(f.strokeWidth ?? 2, STROKE_W, T('Rahmenstärke'), (v) => applySel({ strokeWidth: v, stroke: v && f.stroke === 'none' ? '#1a1a1a' : f.stroke }), 60));
     color.push(selectBtn(f.dash || false, dashes, T('Linienstil'), (v) => applySel({ dash: v }), 46));
     color.push(opacityBtn());
+    if (sel.every(roundable)) color.push(actBtn('radius', T('Eckenradius'), (e) => openRadius(e.currentTarget)));
     text.push(textColorBtn(f, 'textColor'));
     text.push(selectBtn(f.fontSize ?? 18, [['auto', T('Auto')], ...FONT_SIZES], T('Schriftgröße'), (v) => applySel({ fontSize: v })));
     text.push(fontBtn(f), ...textStyleBtns(f), alignBtn(f.align || 'center'), valignBtn(f.valign || 'middle'));
@@ -584,23 +607,33 @@ const pickItem = (label, icon, value, options, onPick) => ({ label, icon, items:
 // Grundformen direkt, die übrigen Pakete als eigene Untermenüs: Über hundert Einträge liest niemand in einer Liste
 function shapeChoices(current) {
   const name = (k) => SHAPES.find((x) => x[0] === k)?.[1] || k;
-  const entry = (labels) => (k) => ({ label: labels?.[k] || name(k), checked: k === current, onClick: () => applySel({ shape: k }) });
+  const entry = (labels) => (k) => ({ label: labels?.[k] || name(k), checked: k === current, onClick: () => applySel({ shape: k, radius: undefined }) });
   const [basic, ...rest] = availablePacks().filter((p) => p.keys.length);
   return [...basic.keys.map(entry()), ...rest.map((p) => ({ label: p.name, items: () => p.keys.map(entry(p.labels?.())) }))];
 }
 
-function formatItems(sel, one, only) {
+function formatItems(sel, one, only, anchor) {
   const f = sel[0];
   const out = [];
   if (only === 'shape' && !sel.some((e) => isIconKey(e.shape))) out.push({ label: T('Form ändern'), icon: 'shape', items: () => shapeChoices(f.shape) });
+  if (sel.every(roundable)) out.push({ label: T('Eckenradius …'), icon: 'radius', onClick: () => openRadius(anchor) });
+  if (only === 'sticky') {
+    out.push({ label: T('Form der Notiz'), icon: 'sticky', items: () => [
+      ...NOTE_SHAPES.map(([k, l]) => ({ label: l, onClick: () => applySel((e) => noteFormat(e, k)) })),
+      sel.length > 1 ? { label: T('Alle auf gleiche Größe'), icon: 'fit', onClick: () => matchSize('both') } : null,
+    ].filter(Boolean) });
+  }
   if (only === 'connector') {
     out.push(pickItem(T('Linienführung'), 'connector', f.routing || 'curve', [['curve', T('⤴ Kurve')], ['elbow', T('⌐ Gewinkelt')], ['straight', T('／ Gerade')]], (v) => applySel({ routing: v })));
     out.push(pickItem(T('Linienende am Anfang'), 'arrowStart', headType(f.arrowStart, 'none'), ARROW_HEADS, (v) => applySel({ arrowStart: v })));
     out.push(pickItem(T('Linienende am Ende'), 'arrowEnd', headType(f.arrowEnd, 'arrow'), ARROW_HEADS, (v) => applySel({ arrowEnd: v })));
   }
   if (only === 'frame' && one) {
-    out.push(pickItem(T('Format'), 'frame', '', [['16:9', T('Präsentation 16:9')], ['4:3', T('Präsentation 4:3')], ['a4', T('A4 Hochformat')], ['a4l', T('A4 Querformat')], ['1:1', T('Quadrat')], ['phone', T('Smartphone')]], (v) => {
-      const sizes = { '16:9': [1280, 720], '4:3': [1024, 768], a4: [794, 1123], a4l: [1123, 794], '1:1': [1000, 1000], phone: [390, 844] };
+    const sizes = { '16:9': [1280, 720], '4:3': [1024, 768], a4: [794, 1123], a4l: [1123, 794], letter: [816, 1056], letterl: [1056, 816], '1:1': [1000, 1000], phone: [390, 844], tablet: [768, 1024], tabletl: [1024, 768], desktop: [1440, 900] };
+    const now = Object.keys(sizes).find((k) => sizes[k][0] === Math.round(f.w) && sizes[k][1] === Math.round(f.h)) || '';
+    out.push(pickItem(T('Format'), 'frame', now, [['16:9', T('Präsentation 16:9')], ['4:3', T('Präsentation 4:3')], ['a4', T('A4 Hochformat')], ['a4l', T('A4 Querformat')], ['letter', T('Letter Hochformat')], ['letterl', T('Letter Querformat')], ['1:1', T('Quadrat')], ['phone', T('Smartphone')],
+      ['tablet', T('Tablet Hochformat')], ['tabletl', T('Tablet Querformat')], ['desktop', T('Desktop')], ['free', T('Freie Größe …')]], (v) => {
+      if (v === 'free') return openGeometry(anchor);
       const [w, hh] = sizes[v];
       applySel({ w, h: hh });
     }));
@@ -757,7 +790,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     ...group('arrange'),
     { label: T('Auswahl einpassen'), icon: 'fit', hint: T('Umschalt+2'), onClick: () => fitTo(selectionBounds(), { maxZ: 2 }) },
     { header: T('Format') },
-    ...(free ? formatItems(sel, one, only) : []),
+    ...(free ? formatItems(sel, one, only, anchor) : []),
     free && sel.some((e) => FADING.has(e.type)) ? { label: T('Deckkraft …'), icon: 'opacity', onClick: () => openOpacity(anchor) } : null,
     fmt ? { label: T('Format übertragen'), icon: 'brush', onClick: () => startBrush(false) } : null,
     fmt ? { label: T('Format mehrfach übertragen'), icon: 'brush', onClick: () => startBrush(true) } : null,
@@ -1671,7 +1704,7 @@ export function renderSidePanel() {
       const kids = frameChildren(f);
       const ids = new Set(kids.map((k) => k.id));
       for (const c of app.els.values()) if (c.type === 'connector' && c.from.id && c.to.id && ids.has(c.from.id) && ids.has(c.to.id)) kids.push(c);
-      prev.innerHTML = renderSvgDocument([f, ...kids.filter((k) => !isFolded(k.id))], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0 }).svg;
+      prev.innerHTML = renderSvgDocument([f, ...kids.filter((k) => !isFolded(k.id))], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0, board: boardBackground(app.session) }).svg;
       ul.append(h('div', { class: 'frame-item' + (app.sel.has(f.id) ? ' active' : '') + (f.slideOff && !app.baseViewOnly ? ' off' : ''), onclick: () => {
         setSelection([f.id]);
         fitTo({ x: f.x, y: f.y, w: f.w, h: f.h }, { pad: 40, maxZ: 4 });
@@ -1813,7 +1846,7 @@ async function exportPng(selection = false) {
     const els = selection ? collectForCopy([...app.sel]) : [...app.els.values()];
     if (!els.length) return toast(T('Nichts zu exportieren'));
     toast(T('PNG wird erstellt …'));
-    const url = await pngDataUrl(els, { scale: 2, background: '#ffffff', look: exportLook() });
+    const url = await pngDataUrl(els, { scale: 2, board: boardBackground(app.session), look: exportLook() });
     download(safeName(app.name) + '.png', url);
     toast(T('PNG exportiert'));
   } catch (e) {
@@ -1826,7 +1859,7 @@ async function exportSvg() {
     const els = [...app.els.values()];
     if (!els.length) return toast(T('Nichts zu exportieren'));
     await iconsFor(els);
-    download(safeName(app.name) + '.svg', new Blob([svgString(els, { look: exportLook() })], { type: 'image/svg+xml' }));
+    download(safeName(app.name) + '.svg', new Blob([svgString(els, { look: exportLook(), board: boardBackground(app.session) })], { type: 'image/svg+xml' }));
     toast(T('SVG exportiert'));
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
@@ -1838,7 +1871,8 @@ function exportJson() {
     const elements = [...app.els.values()].filter((e) => !e.hidden);
     if (!elements.length) return toast(T('Nichts zu exportieren'));
     const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(), elements,
-      ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}) };
+      ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}),
+      ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}) };
     download(safeName(app.name) + '.vibeboard.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
     toast(T('JSON-Datei exportiert'));
   } catch (e) {
@@ -1876,14 +1910,14 @@ const ALL_OFF = T('Alle Folien sind ausgeblendet. Einblenden lassen sie sich im 
 
 // Je Frame eine Seite, ohne Frames das ganze Board. Bilder außerhalb der Seite kosten nur Speicher. Alles andere bleibt, Verbindungen brauchen ihre Ziele.
 function pdfPages({ all, slides }) {
-  const look = exportLook();
+  const look = exportLook(), board = boardBackground(app.session);
   const onPage = (b) => all.filter((e) => e.type !== 'image' || rectsIntersect(bounds(e), b));
   return slides.length
     ? slides.map((f, i) => {
       const b = { x: f.x, y: f.y, w: f.w, h: f.h };
-      return { bounds: b, padding: 0, look, elements: onPage(b), title: f.title || T`Folie ${i + 1}` };
+      return { bounds: b, padding: 0, look, board, elements: onPage(b), title: f.title || T`Folie ${i + 1}` };
     })
-    : [{ padding: 40, look, elements: all, title: app.name }];
+    : [{ padding: 40, look, board, elements: all, title: app.name }];
 }
 
 async function exportPdf() {
@@ -1938,7 +1972,7 @@ async function copyAsImage() {
   if (!navigator.clipboard?.write || !globalThis.ClipboardItem) return toast(T('Dieser Browser kann hier keine Bilder kopieren.'), 7000, asFile);
   let failed = null;
   // Der Browser bekommt das Bild als Versprechen: Safari und Firefox erlauben das Kopieren nur unmittelbar nach dem Klick
-  const image = pngBlob(els, { scale: 2, background: '#ffffff', look: exportLook() }).catch((e) => {
+  const image = pngBlob(els, { scale: 2, board: boardBackground(app.session), look: exportLook() }).catch((e) => {
     failed = e;
     throw e;
   });
@@ -2060,7 +2094,7 @@ async function exportPptx() {
     };
     const slides = list.length
       ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: withLines(frameChildren(f)), title: f.title, off: !!f.slideOff }))
-      : [{ bounds: unionRect(all.map(bounds)), elements: sortForRender(all) }];
+      : [{ bounds: unionRect(all.map(bounds)), elements: sortForRender(all), board: boardBackground(app.session) }];
     if (!all.length) return toast(T('Nichts zu exportieren'));
     download(safeName(app.name) + '.pptx', await buildPptx(slides, getEl));
     toast(slides.length === 1 ? T('1 Folie exportiert') : T`${slides.length} Folien exportiert`);
@@ -2076,7 +2110,7 @@ async function exportVsdx() {
   toast(T('Visio-Datei wird erstellt …'));
   try {
     const { buildVsdx } = await import('./vsdx-export.js');
-    const { blob, missing } = await buildVsdx(sortForRender(all), getEl, app.name);
+    const { blob, missing } = await buildVsdx(sortForRender(all), getEl, app.name, boardBackground(app.session));
     download(safeName(app.name) + '.vsdx', blob);
     toast(!missing ? T('Visio-Datei erstellt') : missing === 1 ? T('Visio-Datei erstellt, 1 Element ließ sich nicht übernehmen') : T`Visio-Datei erstellt, ${missing} Elemente ließen sich nicht übernehmen`, 4000);
   } catch (e) {
@@ -2208,6 +2242,7 @@ export const boardMenuItems = () => {
     { label: T('Dateien auf diesem Board …'), icon: 'file', onClick: () => app.emit('openFiles') },
     { label: T('Barrierefreiheit prüfen'), icon: 'check', onClick: () => app.emit('openA11yCheck') },
     startViewItems().length ? { label: T('Startansicht'), icon: 'fit', items: startViewItems } : null,
+    app.viewOnly ? null : { label: T('Hintergrundfarbe …'), icon: 'opacity', onClick: () => app.emit('openBackground') },
     '-',
     app.guest ? null : { label: app.boardMeta?.favorite ? T('Aus Favoriten entfernen') : T('Zu Favoriten hinzufügen'), icon: 'star', onClick: toggleFavorite },
     { label: app.viewOnly ? T('Schlagwörter des Boards') : T('Schlagwörter des Boards …'), icon: 'tag', onClick: editBoardTags },

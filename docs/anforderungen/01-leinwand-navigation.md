@@ -103,3 +103,22 @@
   - Bewusste Ausnahmen von der Sperre: Gelöschtes kommt aus dem Verlauf auf seine Ebene zurück, auch wenn sie inzwischen gesperrt ist. Aufdecken nach dem privaten Modus zeigt auch Beiträge auf gesperrten Ebenen. Reaktionen, Stimmen und Kommentare bleiben dort möglich. Das Löschen eines Kartenfelds nimmt seine Werte auch dort (REQ-PROJ-011).
   - Beim Löschen einer Ebene bleiben ihre Inhalte erhalten und liegen in der Grundebene, auch wenn die Ebene gesperrt oder ausgeblendet war.
   - Kopien des Boards und JSON-Dateien nehmen die Ebenen mit. In andere Boards Eingefügtes liegt dort in der Grundebene oder auf der gewählten Ebene.
+
+### REQ-CANVAS-011 Bereich vergrößern
+- **Seit:** 4.38.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Ein Werkzeug zoomt auf einen aufgezogenen Bereich.
+- **Akzeptanzkriterien:**
+  - Das Werkzeug (Taste Z) steht allen offen, auch wer nur ansieht. Ein aufgezogenes Rechteck füllt danach die Ansicht, höchstens bis zur größten Zoomstufe.
+  - Ein Klick zoomt an dieser Stelle heran, mit Umschalt oder Alt heraus. Enter und Umschalt+Enter zoomen ohne Maus um die Mitte.
+  - Das Werkzeug bleibt aktiv, bis ein anderes gewählt oder Esc gedrückt wird, auch beim Ansehen. Ein Doppelklick zoomt zweimal und öffnet nichts. Am Board ändert es nichts.
+
+### REQ-CANVAS-012 Hintergrundfarbe des Boards
+- **Seit:** 4.38.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Ein Board bekommt eine eigene Hintergrundfarbe, die alle sehen.
+- **Akzeptanzkriterien:**
+  - „Hintergrundfarbe …“ im Boardmenü legt die Farbe fest, „Zurück zum Standard“ entfernt sie. Sie erscheint bei allen sofort. Die Meldung danach bietet „Rückgängig“ an; der Verlauf für Strg+Z enthält die Farbe nicht.
+  - Ändern dürfen sie Besitzer und Bearbeitende. Der Server prüft Rolle, Bearbeitungssperre der Moderation und Archiv und nimmt nur Farben der Form `#rrggbb` an.
+  - Raster, Frametitel und automatische Farben von Text, Linien und Symbolen richten sich nach der Farbe. Automatische Schrift direkt auf der Fläche hat mindestens einen Kontrast von 4,5 : 1. Selbst gewählte Farben bleiben. Der Auswahlrahmen bekommt auf ähnlichem Blau einen Saum.
+  - Die Farbe gilt im hellen und dunklen Design, in Präsentation, Einbettung und Vorschaubild, in PNG, PDF, SVG und im Bild der Zwischenablage. In PowerPoint gilt sie für die Folie eines Boards ohne Frames, in Visio liegt sie als unterste Fläche auf dem Blatt.
+  - Duplikate, Kopien aus Versionen und die JSON-Datei enthalten sie. Ein Import übernimmt sie nur auf ein leeres Board ohne eigene Farbe. Vorlagen enthalten sie nicht, und das Wiederherstellen einer Version ändert sie nicht.
+  - Boards ohne eigene Farbe sehen aus wie vorher.

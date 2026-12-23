@@ -79,7 +79,7 @@ All content in the screenshots is sample data.
 | **Shapes** | 146 shapes in eleven packs: basic shapes, flowchart per ISO 5807, BPMN (events by type, tasks, gateways, pool, lane), UML (class, interface, object, lifeline, fragment and more), ERD, data flow, value stream, architecture, network & data center (router, switch, firewall, load balancer, access point, internet, server, server rack, storage system, PC, smartphone), software & IT, container platform (pod, deployment, service, ingress, node, ConfigMap, secret, volume) – all custom drawings, with fill, border, line style and text |
 | **Connectors** | straight, angled or curved; attach at any point of the outline (or automatically); dragging the line curves it, bend points can be inserted, moved and removed; movable label; 9 line ends (arrow, diamond, circle, crow's foot, etc.), line style |
 | **Quick connect** | Click or drag the dots on a selected element to create connected elements |
-| **Freehand** | Pen, highlighter, eraser (whole strokes or only the part you touch) |
+| **Freehand** | Pen, highlighter (straight lines with Shift), eraser (whole strokes or only the part you touch) |
 | **Frames** | Areas or slides with formats (16:9, 4:3, A4, square, smartphone); the content moves along when the frame is moved |
 | **Cards** | Tasks with description, assignee, due date, status, priority, story points, ticket number, labels and color |
 | **Code blocks** | Source code with syntax highlighting for 13 languages, line numbers, light or dark scheme, copy button |
@@ -279,6 +279,8 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Automatic layout and swimlanes:** Arrange connected elements or a mind map with one click.
 - **Charts from tables:** Bar, line and pie charts that follow the table.
 - **Merged table cells:** Headings across several columns or rows; no content is lost when merging.
+- **Convert and clean up:** Turn notes, shapes and texts into each other or into frames, insert a shape into a line, lasso selection, zoom to an area, clear the contents of several elements, corner radius for rectangles.
+- **Board background:** One color for everyone, with matching grid and text colors, also in exports, presentations and embeds.
 - **Images and sketches:** Borders, rounded corners and circles, crop, extract a part as a copy, replace, scale to the original size; pen pressure, turn sketches into clean shapes.
 
 More: [docs/integrations.md](docs/integrations.md).

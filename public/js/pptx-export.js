@@ -1,9 +1,9 @@
 // Export nach PowerPoint: Jeder Frame wird eine Folie. Text, Formen, Linien, Bilder und Tabellen bleiben in PowerPoint
 // bearbeitbar, alles andere (Karten, Diagramme, Code, Zeichnungen) kommt als Bild.
-import { connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, shapeTextBox, iconForExport, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf, imageFrame } from './render.js';
+import { connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, shapeTextBox, iconForExport, exportInk, ROUNDABLE, cornerRadius, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf, imageFrame } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { pngDataUrl } from './exporter.js';
-import { contrastText, unionRect, listItem, measure, fontOf, officeFont } from './util.js';
+import { contrastText, titleInkOn, unionRect, listItem, measure, fontOf, officeFont } from './util.js';
 import { writeZip } from './zip.js';
 
 const EMU = 9525;
@@ -83,15 +83,16 @@ class Slide {
     this.rels = [`<Relationship Id="rId1" Type="${REL}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`];
     this.nextId = 2;
     this.off = false;
+    this.background = null;
   }
   // rot: Drehung in Grad im Uhrzeigersinn (PowerPoint: 60000stel Grad, 0 … 360)
   box(b) {
     const rot = b.rot ? Math.round((((b.rot % 360) + 360) % 360) * 60000) : 0;
     return `<a:xfrm${rot ? ` rot="${rot}"` : ''}><a:off x="${emu(b.x)}" y="${emu(b.y)}"/><a:ext cx="${emu(Math.max(1, b.w))}" cy="${emu(Math.max(1, b.h))}"/></a:xfrm>`;
   }
-  shape(b, { prst = 'rect', fill, stroke, width = 1, text, size = 18, color, bold, italic, underline, strike, align = 'center', anchor = 'ctr', txBox = false, name = 'Form', lists = true, alpha = 1, textAlpha = 1, runs = null, font = '' }) {
+  shape(b, { prst = 'rect', fill, stroke, width = 1, text, size = 18, color, bold, italic, underline, strike, align = 'center', anchor = 'ctr', txBox = false, name = 'Form', lists = true, alpha = 1, textAlpha = 1, runs = null, font = '', radius = null }) {
     const id = this.nextId++;
-    this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${x(name)} ${id}"/><p:cNvSpPr${txBox ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${this.box(b)}<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>${fillXml(fill, alpha)}<a:ln w="${emu(width)}">${fillXml(stroke, alpha)}</a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="${anchor}" lIns="45720" rIns="45720" tIns="45720" bIns="45720"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists, runs, font, link: (url) => this.link(url) })}</p:txBody></p:sp>`);
+    this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${x(name)} ${id}"/><p:cNvSpPr${txBox ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${this.box(b)}${radius === null ? `<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>` : `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${Math.round(Math.min(0.5, radius / Math.max(1, Math.min(b.w, b.h))) * 1e5)}"/></a:avLst></a:prstGeom>`}${fillXml(fill, alpha)}<a:ln w="${emu(width)}">${fillXml(stroke, alpha)}</a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="${anchor}" lIns="45720" rIns="45720" tIns="45720" bIns="45720"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists, runs, font, link: (url) => this.link(url) })}</p:txBody></p:sp>`);
   }
   link(url) {
     const rid = `rIdL${this.rels.length}`;
@@ -148,7 +149,7 @@ class Slide {
     this.xml.push(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Tabelle ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${emu(b.x)}" y="${emu(b.y)}"/><a:ext cx="${emu(b.w)}" cy="${emu(b.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid>${grid}</a:tblGrid>${tr}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
   }
   render() {
-    return `${HEAD}<p:sld ${XMLNS}${this.off ? ' show="0"' : ''}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${this.xml.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
+    return `${HEAD}<p:sld ${XMLNS}${this.off ? ' show="0"' : ''}><p:cSld>${this.background ? `<p:bg><p:bgPr>${clr(this.background)}<a:effectLst/></p:bgPr></p:bg>` : ''}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${this.xml.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
   }
 }
 
@@ -158,7 +159,8 @@ function labelHeight(el, box) {
   return lay.lines.length * lay.size * 1.3;
 }
 
-async function addElement(slide, el, map, s, get, all) {
+async function addElement(slide, el, map, s, get, all, board) {
+  const auto = (color) => exportInk(el, color, all, get, board);
   const b0 = elBounds(el, get);
   const b = map(b0);
   // Bearbeitbare Formen, Texte und Bilder behalten ihre Drehung; was als Bild kommt, ist schon gedreht gezeichnet
@@ -169,20 +171,21 @@ async function addElement(slide, el, map, s, get, all) {
   const size = (textLayout(el, { x: 0, y: 0, w: el.w - inset * 2, h: el.h - inset * 2 }).size || (typeof el.fontSize === 'number' ? el.fontSize : 18)) * s;
   // Wie auf dem Board: Bei Notizen und Formen scheint die Fläche durch, die Schrift bleibt deckend und passt zur Mischfarbe
   const alpha = alphaOf(el);
-  const ink = (fill) => el.textColor || contrastText(alpha < 1 ? shownFill({ ...el, fill }, groundFor(el, all)) : fill);
+  const open = (fill) => !fill || fill === 'transparent' || fill === 'none';
+  const ink = (fill) => el.textColor || (board && open(fill) ? auto('#1a1a1a') : contrastText(alpha < 1 ? shownFill({ ...el, fill }, groundFor(el, all, board)) : fill));
   switch (el.type) {
     case 'sticky':
       return slide.shape(nb, { alpha, fill: el.fill || '#fff9b1', text: el.text, size, color: ink(el.fill || '#fff9b1'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'center', runs: el.runs, font: fontOf(el), name: 'Notiz' });
     case 'text':
-      return slide.shape(nb, { textAlpha: alpha, text: el.text, size, color: el.color || '#1a1a1a', italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, runs: el.runs, font: fontOf(el), name: 'Text' });
+      return slide.shape(nb, { textAlpha: alpha, alpha, fill: el.fill, text: el.text, size, color: hex(el.fill) ? el.color || '#1a1a1a' : auto(el.color || '#1a1a1a'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, runs: el.runs, font: fontOf(el), name: 'Text' });
     case 'shape':
       if (Object.hasOwn(PRST, el.shape || 'rect')) {
-        return slide.shape(nb, { alpha, prst: PRST[el.shape || 'rect'], fill: el.fill, stroke: el.stroke, width: el.strokeWidth ?? 2, text: el.text, size, color: ink(el.fill), bold: el.bold, italic: el.italic, underline: el.underline, strike: el.strike, align: el.align || 'center', runs: el.runs, font: fontOf(el) });
+        return slide.shape(nb, { alpha, prst: PRST[el.shape || 'rect'], radius: typeof el.radius === 'number' && ROUNDABLE.has(el.shape || 'rect') ? cornerRadius(el) * s : null, fill: el.fill, stroke: auto(el.stroke), width: el.strokeWidth ?? 2, text: el.text, size, color: ink(el.fill), bold: el.bold, italic: el.italic, underline: el.underline, strike: el.strike, align: el.align || 'center', runs: el.runs, font: fontOf(el) });
       }
       break;
     case 'frame':
       slide.shape(b, { fill: el.fill || '#ffffff', stroke: '#c8ccd2', width: 1 });
-      if (el.title) slide.shape({ x: b.x, y: b.y - size * 1.4, w: b.w, h: size * 1.4 }, { text: el.title, size: Math.min(size, 14), color: '#5b6270', bold: true, align: 'left', anchor: 'b', txBox: true });
+      if (el.title) slide.shape({ x: b.x, y: b.y - size * 1.4, w: b.w, h: size * 1.4 }, { text: el.title, size: Math.min(size, 14), color: board ? titleInkOn(board) : '#5b6270', bold: true, align: 'left', anchor: 'b', txBox: true });
       return undefined;
     case 'image': {
       const f = imageFrame(el);
@@ -200,7 +203,7 @@ async function addElement(slide, el, map, s, get, all) {
         const pts = (el.routing || 'curve') === 'curve' ? [g.p1, g.p2] : g.poly;
         for (let i = 1; i < pts.length; i++) {
           const last = i === pts.length - 1;
-          slide.line(map({ ...pts[i - 1], w: 0, h: 0 }), map({ ...pts[i], w: 0, h: 0 }), el.stroke, el.strokeWidth || 2, last && el.arrowEnd !== false && el.arrowEnd !== 'none');
+          slide.line(map({ ...pts[i - 1], w: 0, h: 0 }), map({ ...pts[i], w: 0, h: 0 }), auto(el.stroke || '#1a1a1a'), el.strokeWidth || 2, last && el.arrowEnd !== false && el.arrowEnd !== 'none');
         }
       }
       return undefined;
@@ -208,13 +211,13 @@ async function addElement(slide, el, map, s, get, all) {
     default:
   }
   if (el.type === 'comment' || el.hidden) return undefined;
-  const pic = await elementPicture(el, get, all);
+  const pic = await elementPicture(el, get, all, board);
   if (pic) slide.image(map(pic.area), pic.url, null, el.alt);
   return undefined;
 }
 
 /** Element als Bild, damit nichts verloren geht, was das Zielformat nicht kennt: { url, area } oder null */
-export async function elementPicture(el, get, all) {
+export async function elementPicture(el, get, all, board = null) {
   const b0 = elBounds(el, get), r = rotOf(el);
   // Eine Beschriftung unter der Form gehört mit ins Bild
   const below = el.type === 'shape' && el.text && labelBelow(el.shape) ? shapeTextBox(el.shape, el.x, el.y, el.w, el.h) : null;
@@ -228,7 +231,7 @@ export async function elementPicture(el, get, all) {
   }
   // Symbole sind Linien und klein: Mit mehr Bildpunkten bleiben sie auch auf großen Folien scharf
   const icon = isIconKey(el.shape);
-  const url = await pngDataUrl([icon ? iconForExport(el, all) : el], { scale: icon ? 6 : 2, maxSize: 2000, padding: 0, background: 'transparent', bounds: area, redactPrivate: true }).catch(() => null);
+  const url = await pngDataUrl([icon ? iconForExport(el, all, board) : board && el.type === 'pen' ? { ...el, stroke: exportInk(el, el.stroke, all, get, board) } : el], { scale: icon ? 6 : 2, maxSize: 2000, padding: 0, background: 'transparent', bounds: area, redactPrivate: true }).catch(() => null);
   return url && { url, area };
 }
 
@@ -239,23 +242,24 @@ const TREE = `<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:
 const TITLE_STYLE = '<p:txStyles><p:titleStyle><a:lvl1pPr algn="l"><a:defRPr sz="2800" b="1"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mj-lt"/></a:defRPr></a:lvl1pPr></p:titleStyle></p:txStyles>';
 
 /**
- * slides: [{ bounds, elements, title, off }]; get: Nachschlagen von Elementen (Verbindungen).
+ * slides: [{ bounds, elements, title, off, board }]; board: Hintergrundfarbe der Folie; get: Nachschlagen von Elementen (Verbindungen).
  * Liefert die Datei als Blob.
  */
 export async function buildPptx(slides, get) {
   const media = [];
   const parts = [];
   for (let i = 0; i < slides.length; i++) {
-    const { bounds, elements, title } = slides[i];
+    const { bounds, elements, title, board = null } = slides[i];
     const top = title ? TITLE_BAND : 0;
     const s = Math.min(SLIDE_W / (bounds.w || 1), (SLIDE_H - top) / (bounds.h || 1));
     const ox = (SLIDE_W - bounds.w * s) / 2, oy = top + (SLIDE_H - top - bounds.h * s) / 2;
     const map = (b) => ({ x: ox + (b.x - bounds.x) * s, y: oy + (b.y - bounds.y) * s, w: (b.w || 0) * s, h: (b.h || 0) * s });
     const slide = new Slide(i + 1, media);
     slide.off = !!slides[i].off; // in PowerPoint „Folie ausblenden“
+    slide.background = board;
     if (title) slide.title(title);
     await iconsFor(elements);
-    for (const el of elements) await addElement(slide, el, map, s, get, elements);
+    for (const el of elements) await addElement(slide, el, map, s, get, elements, board);
     parts.push({ name: `ppt/slides/slide${i + 1}.xml`, data: slide.render() });
     parts.push({ name: `ppt/slides/_rels/slide${i + 1}.xml.rels`, data: `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${slide.rels.join('')}</Relationships>` });
   }

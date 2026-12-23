@@ -1,10 +1,10 @@
 // Export als Visio-Zeichnung (.vsdx): das ganze Board auf einem Blatt. Notizen, Formen, Texte, Frames, Tabellen und Linien bleiben
 // bearbeitbar, alles andere (Karten, Symbole, Diagramme, Code, Zeichnungen) kommt wie beim PowerPoint-Export als Bild.
 // Maße in Zoll, der Ursprung liegt unten links. Verbindungen werden Linien mit fester Lage, sie kleben nicht an den Formen.
-import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, cellStyle, rectOf, groundFor, alphaOf, shownFill, rotOf, safeLink, headType, imageFrame } from './render.js';
+import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, cellStyle, rectOf, exportInk, groundFor, alphaOf, shownFill, rotOf, safeLink, headType, imageFrame } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { CATALOG_VERTICAL } from './shape-catalog.js';
-import { contrastText, unionRect, fontOf, officeFont, fontPx, measure } from './util.js';
+import { contrastText, titleInkOn, unionRect, fontOf, officeFont, fontPx, measure } from './util.js';
 import { x, hex, dataBytes, elementPicture } from './pptx-export.js';
 import { writeZip } from './zip.js';
 
@@ -146,9 +146,9 @@ function fillParts(paths, w, h) {
 }
 
 // Umriss einer Form aus derselben Quelle wie die Darstellung. null: lässt sich nicht als Form ausdrücken, kommt als Bild.
-export function outlineOf(kind, w, h) {
+export function outlineOf(kind, w, h, radius = undefined) {
   if (isIconKey(kind) || sectionedText(kind) || CATALOG_VERTICAL.has(kind)) return null;
-  const mark = shapeGeom(kind, 0, 0, w, h);
+  const mark = shapeGeom(kind, 0, 0, w, h, false, radius);
   const attr = (name) => Number(new RegExp(` ${name}="([^"]*)"`).exec(mark)?.[1]);
   let d;
   if (mark.startsWith('<path')) d = / d="([^"]*)"/.exec(mark)?.[1];
@@ -289,10 +289,11 @@ function addTable(page, el) {
 }
 
 // true, wenn das Element auf dem Blatt liegt
-async function addElement(page, el, get, all) {
+async function addElement(page, el, get, all, board) {
+  const auto = (c) => exportInk(el, c, all, get, board), open = (fill) => !fill || fill === 'transparent' || fill === 'none';
   const alpha = alphaOf(el), rot = rotOf(el);
   const b = { x: el.x, y: el.y, w: el.w, h: el.h };
-  const ink = (fill) => el.textColor || contrastText(alpha < 1 ? shownFill({ ...el, fill }, groundFor(el, all)) : fill);
+  const ink = (fill) => el.textColor || (board && open(fill) ? auto('#1a1a1a') : contrastText(alpha < 1 ? shownFill({ ...el, fill }, groundFor(el, all, board)) : fill));
   const links = [safeLink(el.link), ...(el.runs || []).map((r) => safeLink(r.l))];
   const text = (abs, o) => ({
     text: el.text, size: textLayout(el, abs).size, font: fontOf(el), bold: el.bold, italic: el.italic, underline: el.underline, strike: el.strike, runs: el.runs, align: el.align || 'center', valign: el.valign || 'middle',
@@ -305,18 +306,18 @@ async function addElement(page, el, get, all) {
       return true;
     }
     case 'text':
-      page.shape('Text', b, { rot, alpha, fill: el.fill, links, text: text({ x: el.x + 4, y: el.y + 4, w: el.w - 8, h: el.h - 8 }, { ink: el.color || '#1a1a1a', align: el.align || 'left', valign: 'top', alpha }) });
+      page.shape('Text', b, { rot, alpha, fill: el.fill, links, text: text({ x: el.x + 4, y: el.y + 4, w: el.w - 8, h: el.h - 8 }, { ink: open(el.fill) ? auto(el.color || '#1a1a1a') : el.color || '#1a1a1a', align: el.align || 'left', valign: 'top', alpha }) });
       return true;
     case 'shape': {
-      const kind = el.shape || 'rect', paths = el.w > 0 && el.h > 0 ? outlineOf(kind, el.w, el.h) : null;
+      const kind = el.shape || 'rect', paths = el.w > 0 && el.h > 0 ? outlineOf(kind, el.w, el.h, el.radius) : null;
       if (!paths) break;
-      page.shape('Form', b, { rot, alpha, paths, links, fill: el.fill, stroke: el.stroke, width: el.strokeWidth ?? 2, dash: el.dash, text: text(shapeTextBox(kind, el.x, el.y, el.w, el.h), { ink: labelBelow(kind) ? el.textColor || '#1a1a1a' : ink(el.fill), ...(labelBelow(kind) ? { valign: 'top' } : {}) }) });
+      page.shape('Form', b, { rot, alpha, paths, links, fill: el.fill, stroke: auto(el.stroke), width: el.strokeWidth ?? 2, dash: el.dash, text: text(shapeTextBox(kind, el.x, el.y, el.w, el.h), { ink: labelBelow(kind) ? el.textColor || auto('#1a1a1a') : ink(el.fill), ...(labelBelow(kind) ? { valign: 'top' } : {}) }) });
       return true;
     }
     case 'frame': {
       page.shape('Frame', b, { fill: el.fill || '#ffffff', stroke: '#c8ccd2', width: 1 });
       const ts = Math.max(14, Math.min(48, Math.min(el.w, el.h) / 45));
-      if (el.title) page.shape('Titel', { x: el.x, y: el.y - ts * 1.6, w: el.w, h: ts * 1.5 }, { text: { text: el.title, size: ts, bold: true, ink: '#5b6270', align: 'left' } });
+      if (el.title) page.shape('Titel', { x: el.x, y: el.y - ts * 1.6, w: el.w, h: ts * 1.5 }, { text: { text: el.title, size: ts, bold: true, ink: board ? titleInkOn(board) : '#5b6270', align: 'left' } });
       return true;
     }
     case 'image':
@@ -329,19 +330,19 @@ async function addElement(page, el, get, all) {
     case 'connector': {
       const g = connectorGeom(el, get);
       if (!g) return true; // hängt an nichts mehr, auf dem Board ist es auch nicht zu sehen
-      const stroke = hex(el.stroke) ? el.stroke : '#1a1a1a';
+      const stroke = auto(hex(el.stroke) ? el.stroke : '#1a1a1a');
       page.line('Linie', g, el, stroke);
       if (el.label) {
         const size = fontPx(el.fontSize, 14), lines = String(el.label).split('\n');
         const w = Math.max(...lines.map((l) => measure(l, size))) + 12, h = lines.length * size * 1.25 + 6;
-        page.shape('Beschriftung', { x: g.mid.x - w / 2, y: g.mid.y - h / 2, w, h }, { fill: contrastText(stroke) === '#ffffff' ? '#ffffff' : '#1a1a1a', text: { text: el.label, size, ink: stroke } });
+        page.shape('Beschriftung', { x: g.mid.x - w / 2, y: g.mid.y - h / 2, w, h }, { fill: board ? groundFor({ id: el.id, x: g.mid.x, y: g.mid.y, w: 0, h: 0 }, all, board) : contrastText(stroke) === '#ffffff' ? '#ffffff' : '#1a1a1a', text: { text: el.label, size, ink: stroke } });
       }
       return true;
     }
     default:
   }
   if (el.type === 'comment' || el.hidden) return true;
-  const pic = await elementPicture(el, get, all);
+  const pic = await elementPicture(el, get, all, board);
   return !!pic && page.image(pic.area, pic.url, 0, 1, el.alt);
 }
 
@@ -364,14 +365,16 @@ function extent(elements, get) {
 
 /**
  * elements: was hinausdarf, in Zeichenreihenfolge (die Auswahl trifft der Aufrufer); get: Nachschlagen für Verbindungen.
+ * board: Hintergrundfarbe des Boards, sie kommt als unterste Fläche aufs Blatt.
  * Liefert { blob, missing }; missing zählt Elemente, die sich nicht übernehmen ließen.
  */
-export async function buildVsdx(elements, get, title) {
+export async function buildVsdx(elements, get, title, board = null) {
   const area = extent(elements, get);
   const page = new Page(area, Math.min(1 / DPI, MAX_PAGE / Math.max(area.w, area.h)));
   let missing = 0;
   await iconsFor(elements);
-  for (const el of elements) if (!(await addElement(page, el, get, elements))) missing++;
+  if (board) page.shape('Hintergrund', area, { fill: board });
+  for (const el of elements) if (!(await addElement(page, el, get, elements, board))) missing++;
   const rels = (items) => `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items}</Relationships>`;
   const rel = (id, type, target) => `<Relationship Id="${id}" Type="${type}" Target="${target}"/>`;
   const name = x(String(title || '').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Board');

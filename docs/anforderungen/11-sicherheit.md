@@ -174,6 +174,7 @@ BSI IT-Grundschutz.
   - Mehrere Stimmen, Daumen und Reaktionen einer Anfrage verteilt er gemeinsam.
   - `npm run test:ops` misst den Umfang bei jedem Pull Request.
   - Geändert in 4.37.0: Ändert sich an einem großen Element (Bild, Linkkarte, Skizze, langer Text, Tabelle) nur Lage oder Gestaltung, gehen nur die geänderten Felder an die Verbundenen, nicht die Bilddaten. Das gilt auch für Reaktionen. Wer das Element vorher nicht sah, erhält es ganz, ebenso Seiten, die von vor dem Update noch offen sind. Geänderter Text und geänderte Zellen gehen weiter mit dem ganzen Element. `npm run test:ops` misst die Größe je Person, `npm run test:sync` prüft den Abgleich mit überholenden und verlorenen Nachrichten.
+  - Geändert in 4.38.0: Gilt auch für die Hintergrundfarbe. „Reaktionen leeren“ nimmt höchstens 1000 Elemente je Auftrag und verteilt nur das geänderte Feld.
 
 ### REQ-SEC-019 Trennung eingebetteter Boards
 - **Seit:** 4.35.0 · **Priorität:** Muss · **Status:** umgesetzt

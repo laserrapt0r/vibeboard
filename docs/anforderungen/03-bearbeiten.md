@@ -189,6 +189,7 @@
   - Vorlagen stehen oben, darunter die Gruppen Auswählen und Ansicht verschieben; Notiz, Text, Form, Linie, Bild oder Datei einfügen; Stift, Marker, Radierer; Frame, Karte, Tabelle, Mindmap, Code, Diagramm, Sticker; Kommentar, Laser.
   - Reicht Höhe oder (auf dem Handy) Breite nicht, wandert Seltenes hinter „Mehr“. Ein Werkzeug von dort bleibt am Knopf als aktiv erkennbar.
   - Taste B wählt die Tabelle, Taste D den Code-Block.
+  - Geändert in 4.38.0: Lasso-Auswahl und „Bereich vergrößern“ stehen nach „Ansicht verschieben“ und wandern bei wenig Platz zuerst hinter „Mehr“.
 
 ### REQ-EDIT-019 Tooltips und Farbnamen
 - **Seit:** 4.16.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -358,3 +359,48 @@
   - Auf Geräten mit anderen Schriften kann der Umbruch leicht abweichen, wie bei der Standardschrift.
   - „Format übertragen“ nimmt die Schrift mit. Gäste mit der Stufe „Beiträge“ wählen sie für eigene Notizen.
   - Der Server lässt nur diese Auswahl zu. Eigene Schriftdateien gibt es nicht.
+
+### REQ-EDIT-033 Elementart umwandeln
+- **Seit:** 4.38.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Notizen, Formen und Texte lassen sich ineinander und in Frames umwandeln.
+- **Akzeptanzkriterien:**
+  - Notiz, Form und Text werden ineinander umgewandelt, auch mehrere zugleich, in einem Schritt für Rückgängig. Text samt Formatierung, Verbinder, Kommentare, Autor, Link, Gruppe und Ebene bleiben, Schlagwörter und Farben, soweit die Zielart sie kennt.
+  - Was verloren ginge (zum Beispiel Schlagwörter, Rahmen oder die besondere Form), nennt eine Rückfrage. Geht nichts verloren, entfällt sie.
+  - „Zu Frame machen“ setzt den Text als Namen ein, gekürzt auf 200 Zeichen. Ohne Text bekommt der Frame den nächsten freien Namen.
+  - Frames haben keine Reaktionen: Der Server entfernt sie, die Rückfrage nennt sie. Rückgängig bringt sie zurück, solange der Server nicht neu gestartet wurde. Abgegebene Stimmen bleiben am Element und lassen sich zurücknehmen.
+  - Schreibt gerade jemand anderes in dem Element, bleibt der Editor beim Wechsel zwischen Notiz, Form und Text offen. Wird es ein Frame, schließt er sich, und die Eingabe steht im Namen, nach Rückgängig wieder im Text. Eingaben auf einem alten Stand landen nie an falscher Stelle.
+  - Ist eines der Elemente gesperrt oder inzwischen gelöscht, ändert sich nichts, und eine Meldung sagt das. Mindmap-Knoten lassen sich nicht umwandeln.
+  - Der Server prüft die Rechte wie bei jeder Änderung. Private Beiträge bleiben beim Umwandeln privat und werden nie zu Frames. Gäste mit Beiträgen wandeln nichts um. Wandelt jemand ihre Notiz um, zählt sie nicht mehr für ihre Höchstzahl.
+
+### REQ-EDIT-034 Form in eine Linie einfügen
+- **Seit:** 4.38.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Eine Verbindung lässt sich an einer Stelle durch eine Form unterbrechen.
+- **Akzeptanzkriterien:**
+  - Ein Klick mit dem Werkzeug „Form“ auf eine Linie setzt die Form dort ein und teilt die Linie. Ohne Maus geht es über „Form einfügen“ im Menü der gewählten Linie; dann liegt die Form in der Mitte.
+  - Beide Teile behalten Farbe, Stärke, Linienart, Linienenden und Ebene. Knickpunkte bleiben bei ihrem Teil. Die Beschriftung steht nur an dem Teil, auf dem sie lag.
+  - Auf kurzen Linien wird die Form kleiner, damit beide Teile zu sehen sind.
+  - Alles zusammen ist ein Schritt für Rückgängig. Gesperrte Linien lassen sich nicht teilen.
+
+### REQ-EDIT-035 Inhalt leeren
+- **Seit:** 4.38.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Inhalte mehrerer Elemente lassen sich gezielt zurücksetzen.
+- **Akzeptanzkriterien:**
+  - Ein Dialog bietet Text, Schlagwörter, Zuständige, Termine und Reaktionen an, soweit vorhanden, mit Anzahl. Nichts ist vorausgewählt.
+  - Kartentitel, Frametitel und freie Texte bleiben: Ein leerer Text wäre nicht mehr zu finden. Bei Karten leert „Text“ die Beschreibung.
+  - Ist eines der Elemente gesperrt, ändert sich nichts.
+  - Reaktionen entfernt der Server, für alle genannten Elemente oder für keines. Das dürfen Besitzer und Bearbeitende, nicht bei einer Sperre durch Moderation oder Ebene. Rückgängig holt sie nicht zurück; das sagt der Dialog vorher. Alles andere ist ein Schritt für Rückgängig.
+
+### REQ-EDIT-036 Lasso-Auswahl
+- **Seit:** 4.38.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Elemente lassen sich auswählen, indem man sie frei umfährt.
+- **Akzeptanzkriterien:**
+  - Das Werkzeug (Taste Q) wählt jedes Element, von dem mindestens 90 % in der Schlinge liegen: bei Flächen nach Fläche, auch gedreht, bei Linien und Skizzen nach Länge, unabhängig davon, wie dicht eine Skizze aufgezeichnet ist. Gruppen werden ganz gewählt.
+  - Umschalt ergänzt die Auswahl. Danach ist wieder das Auswahlwerkzeug aktiv. Trifft die Schlinge nichts, erklärt eine Meldung die Regel.
+  - Eingeklappte Mindmap-Äste zählen nicht mit.
+  - Auch bei Tausenden Skizzen, Linien oder gedrehten Elementen bleibt die Auswahl flüssig (`npm run test:convert` begrenzt die Rechenschritte).
+
+### REQ-EDIT-037 Gerade Striche
+- **Seit:** 4.38.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Mit Umschalt zeichnen Stift und Marker gerade.
+- **Akzeptanzkriterien:**
+  - Solange Umschalt gedrückt ist, entsteht ab dieser Stelle eine Gerade. Nahe an waagerecht, senkrecht und 45° rastet sie ein. Nach dem Loslassen geht es frei weiter, im selben Strich.

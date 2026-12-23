@@ -24,6 +24,7 @@ import './reviews.js';
 import './palette.js';
 import './guide.js';
 import './board-tools.js';
+import './element-tools.js';
 import './key-nav.js';
 import './a11y-check.js';
 import './card-views.js';

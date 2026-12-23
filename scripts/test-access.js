@@ -94,6 +94,8 @@ const fail = (msg) => {
   failures++;
   console.error('✗ ' + msg);
 };
+// Steht genau dieser Wert (oder Feldname) irgendwo in der Antwort? Kurze Kennungen nie im Rohtext suchen: Sie stecken zufällig in Marken.
+const mentions = (v, id) => (v && typeof v === 'object' ? Object.entries(v).some(([k, x]) => k === id || mentions(x, id)) : v === id);
 const check = (ok, msg) => {
   checks++;
   if (!ok) fail(msg);
@@ -498,6 +500,8 @@ async function contributions(people, ids) {
     { op: 'estimation', action: 'start', elId: 'card1' },
     { op: 'retro', action: 'start' },
     { op: 'startView', startView: { x: n, y: 0, w: 100, h: 100 } },
+    { op: 'background', background: `#00000${n}` },
+    { op: 'clearReactions', ids: ['note1'] },
     { op: 'presentation', action: 'start', slide: { id: null, i: 0, n: 1, x: 0, y: 0, w: 10, h: 10 } },
     { op: 'cardFields', action: 'add', item: { id: `cf_rollen${n}`, name: `Feld ${n}`, type: 'text' } },
     { op: 'layers', action: 'add', item: { id: `l_rollen${n}`, name: `Ebene ${n}` } },
@@ -519,6 +523,16 @@ async function contributions(people, ids) {
   const edited = await board();
   check(!edited.elements.opfer2 && edited.elements.neuFrame2 && edited.elements.neuForm2 && edited.elements.neuKarte2 && edited.elements.note1.text !== start.elements.note1.text, 'Gegenprobe: Bearbeiten darf diese Operationen nicht, der Test beweist nichts');
   check(edited.session.cardFields?.length === 1 && edited.session.layers?.length === 1 && edited.session.breakout, 'Gegenprobe: Bearbeiten legt Kartenfelder, Ebenen oder Gruppenarbeit nicht an');
+  // Hintergrundfarbe: gilt auch in der Kopie, nur gültige Farben
+  check(edited.session.background === '#000002', 'Gegenprobe: Bearbeiten legt die Hintergrundfarbe nicht fest');
+  const twin = (await people.editor.json('POST', `${url}/duplicate`, {})).id;
+  const painted = (await people.editor.json('GET', `/api/boards/${twin}/events?client=kopie${Date.now()}&transport=poll`)).messages[0].board;
+  check(painted.session.background === '#000002', 'Hintergrundfarbe fehlt in der Kopie');
+  await people.editor.call('DELETE', `/api/boards/${twin}`);
+  await editor.send([{ op: 'background', background: 'url(https://boese.example)' }]);
+  check((await board()).session.background === '#000002', 'Ungültige Hintergrundfarbe übernommen');
+  await editor.send([{ op: 'background', background: null }]);
+  check(!(await board()).session.background, 'Hintergrundfarbe lässt sich nicht entfernen');
   // Startansicht: Zahlen und Frame prüft der Server, Ungültiges lässt sie stehen
   check(edited.session.startView?.x === 2, 'Gegenprobe: Bearbeiten legt die Startansicht nicht fest');
   for (const startView of [{ x: 0, y: 0, w: 0, h: 5 }, { x: 'a', y: 0, w: 5, h: 5 }, { frame: 'gibtEsNicht' }, { frame: 'note1' }, 'x', undefined]) {
@@ -841,6 +855,21 @@ async function publicApi(people, ids, list) {
     check((await raw('PATCH', styledUrl, T.editor, { textRuns: [run] })).status === 400, `API: ungültige Formatierung angenommen: ${JSON.stringify(run)}`);
   }
   check((await raw('PATCH', styledUrl, T.editor, { textRuns: null })).data?.textRuns === undefined, 'API: Formatierung lässt sich nicht entfernen');
+  // Eckenradius: begrenzt, nur an Rechtecken; Hintergrundfarbe nur zum Lesen und nur, wer kopieren darf
+  const corners = await add(T.editor, { type: 'shape', shape: 'rect', x: 0, y: 5600, width: 200, height: 100, cornerRadius: 24 });
+  const cornersUrl = `${board}/elements/${corners.data?.id}`;
+  check(corners.status === 201 && corners.data.cornerRadius === 24 && (await raw('GET', cornersUrl, T.editor)).data?.cornerRadius === 24, `API: cornerRadius → ${corners.text.slice(0, 200)}`);
+  for (const cornerRadius of [-1, 501, '5', {}]) check((await raw('PATCH', cornersUrl, T.editor, { cornerRadius })).status === 400, `API: cornerRadius ${JSON.stringify(cornerRadius)} angenommen`);
+  check((await raw('PATCH', cornersUrl, T.editor, { cornerRadius: null })).data?.cornerRadius === undefined, 'API: cornerRadius lässt sich nicht entfernen');
+  await raw('DELETE', cornersUrl, T.editor);
+  check((await raw('GET', board, T.owner)).data?.background === null, 'API: background ohne eigene Farbe');
+  const painter = `apifarbe${Math.random().toString(36).slice(2, 12)}`;
+  await owner.json('GET', `/api/boards/${ids.id}/events?client=${painter}&transport=poll`);
+  const paint = (background) => owner.json('POST', `/api/boards/${ids.id}/ops`, { clientId: painter, ops: [{ op: 'background', background }] });
+  await paint('#10203a');
+  check((await raw('GET', board, T.owner)).data?.background === '#10203a', 'API: background fehlt');
+  check((await raw('PATCH', board, T.owner, { background: '#ff0000' })).status === 400 && (await raw('GET', board, T.owner)).data?.background === '#10203a', 'API: background über die API geändert');
+  await paint(null);
   // Bearbeitungssperre der Moderation
   const client = `apimod${Math.random().toString(36).slice(2, 12)}`;
   await owner.json('GET', `/api/boards/${ids.id}/events?client=${client}&transport=poll`);
@@ -1673,7 +1702,7 @@ async function slideNotes(people) {
     check([401, 403].includes(r.status) && [401, 403].includes(w.status) && !r.text.includes(mark), `Notizen: ${p.name} liest oder schreibt (${r.status}, ${w.status})`);
   }
   const mine = await editor.call('GET', `${url}/slide-notes`);
-  check(mine.text.includes(mark) && !mine.text.includes(secret) && !mine.text.includes('n3'), 'Notizen: Bearbeiten sieht Notizen verborgener Bereiche');
+  check(mine.text.includes(mark) && !mine.text.includes(secret) && !['n2', 'n3'].some((id) => mentions(JSON.parse(mine.text), id)) && mentions(JSON.parse(mine.text), 'n1'), 'Notizen: Bearbeiten sieht Notizen verborgener Bereiche');
   check((await put(editor, 'n3', 'x', 1)).status === 404 && (await put(editor, 'n4', 'x')).status === 404 && (await put(editor, 'fehlt', 'x')).status === 404, 'Notizen: zu verborgenem, falschem oder fehlendem Element gespeichert');
   // Gleichzeitig geändert: nichts still überschreiben
   check((await put(owner, 'n1', 'alt', 0)).status === 409 && (await put(owner, 'n1', mark, 1)).status === 200 && (await put(editor, 'n1', 'alt', 1)).status === 409, 'Notizen: veralteter Stand überschreibt');

@@ -3,20 +3,7 @@
 // Bilder brauchen eine Zeichenfläche, sie prüft der Browsertest. Aufruf: npm run test:vsdx [Zieldatei für die Ansicht in einem Programm]
 const assert = require('assert');
 
-globalThis.TextRuns = require('../public/js/text-runs.js');
-globalThis.TableFields = require('../public/js/table-fields.js');
-globalThis.TableOps = require('../public/js/table-ops.js');
-Object.defineProperty(globalThis, 'navigator', { value: { languages: ['de'], language: 'de' }, configurable: true });
-const ctx = { font: '', measureText(t) {
-  return { width: [...t].length * Number(/([\d.]+)px/.exec(this.font)[1]) * 0.55 };
-} };
-const node = () => new Proxy(function stub() {}, { get: (t, k) => (k === 'getContext' ? () => ctx : k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* none() {} : node()), apply: () => node(), set: () => true });
-globalThis.document = { createElement: node, createTreeWalker: () => ({ nextNode: () => null }), querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, documentElement: node(), body: node(), head: node(), readyState: 'complete' };
-globalThis.window = globalThis;
-globalThis.addEventListener = () => {};
-globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
-globalThis.location = { search: '', pathname: '/', href: 'http://localhost/', hash: '', origin: 'http://localhost' };
-globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+require('./dom-stub');
 
 // Kleiner strenger XML-Leser: Verschachtelung, Attribute, Verweise und verbotene Zeichen
 function parse(xml) {
@@ -135,6 +122,24 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   const soft = await readZip(await (await buildPptx([{ bounds: { x: 0, y: 0, w: 1280, h: 720 }, title: '', elements: [{ ...photo, borderColor: 'rgba(255,0,0,0.5)', borderWidth: 10, borderOpacity: 0.5 }] }], () => null)).arrayBuffer());
   const edge = all(all(parse(await soft.text('ppt/slides/slide1.xml')), 'p:pic')[0], 'a:ln')[0];
   assert.ok(all(edge, 'a:srgbClr')[0].attrs.val === 'FF0000' && all(edge, 'a:alpha')[0].attrs.val === '25000', 'Rahmen mit durchscheinender Farbe');
+
+  /* ---- Eckenradius und Hintergrundfarbe des Boards ---- */
+  assert.strictEqual(outlineOf('rect', 200, 100)[0].segs.length, 4, 'ohne Radius vier Ecken');
+  const round = outlineOf('rect', 200, 100, 30)[0].segs;
+  assert.ok(round.filter((q) => q[0] === 'C').length === 4 && round[0][1] === 30, 'Rechteck mit Radius als Umriss');
+  const field = [{ id: 'r', type: 'shape', shape: 'rect', x: 0, y: 0, w: 200, h: 100, radius: 25, fill: 'transparent', stroke: '#1a1a1a', strokeWidth: 2, text: 'frei' },
+    { id: 'tx', type: 'text', x: 300, y: 0, w: 200, h: 30, text: 'Schrift', fontSize: 20, color: '#1a1a1a' }, { id: 'eigen', type: 'text', x: 300, y: 80, w: 200, h: 30, text: 'Rot', fontSize: 20, color: '#e03131' }];
+  const pageOf = async (board) => all(parse(await (await readZip(await (await buildVsdx(field, () => null, 'x', board)).blob.arrayBuffer())).text('visio/pages/page1.xml')), 'Shape');
+  const plainPage = await pageOf(null), dark = await pageOf('#10203a');
+  assert.ok(plainPage.length === 3 && dark.length === 4 && value(dark[0], 'FillForegnd') === '#10203a', 'Hintergrund liegt als unterste Fläche auf dem Blatt');
+  const inkIn = (shape) => all(shape, 'Cell').find((c) => c.attrs.N === 'Color').attrs.V;
+  assert.deepStrictEqual(plainPage.map(inkIn), ['#1a1a1a', '#1a1a1a', '#e03131']);
+  assert.ok(inkIn(dark[1]) === inkIn(dark[2]) && inkIn(dark[1]) !== '#1a1a1a' && value(dark[1], 'LineColor') !== '#1a1a1a' && inkIn(dark[3]) === '#e03131', 'automatische Farben folgen dem Hintergrund, eigene bleiben');
+  const slideOf = async (board) => parse(await (await readZip(await (await buildPptx([{ bounds: { x: 0, y: 0, w: 640, h: 360 }, title: '', elements: field, board }], () => null)).arrayBuffer())).text('ppt/slides/slide1.xml'));
+  const s0 = await slideOf(null), s1 = await slideOf('#10203a');
+  assert.ok(!all(s0, 'p:bg').length && all(all(s1, 'p:bg')[0], 'a:srgbClr')[0].attrs.val === '10203A', 'Folienhintergrund');
+  assert.ok(all(s0, 'a:prstGeom')[0].attrs.prst === 'roundRect' && all(s0, 'a:gd')[0].attrs.fmla === 'val 25000', 'Radius in PowerPoint');
+  assert.ok(!JSON.stringify(all(s1, 'p:sp').slice(0, 2)).includes('1A1A1A') && JSON.stringify(s1).includes('E03131'), 'automatische Farben auf der Folie');
   console.log('Visio-Export: bestanden');
   process.exit(0);
 })().catch((e) => {

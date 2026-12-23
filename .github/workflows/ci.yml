@@ -67,6 +67,8 @@ jobs:
         run: npm run test:link
       - name: Bereinigung hochgeladener Symbole prüfen
         run: npm run test:svg
+      - name: Umwandeln, Lasso und Hintergrundfarbe
+        run: npm run test:convert
       - run: npm run test:upgrade
         env:
           DATABASE_URL: postgres://vb:vb@localhost:5432/vb_test

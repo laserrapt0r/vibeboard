@@ -101,7 +101,7 @@ the other direction, a browser session doesn't work for `/api/v1`.
 
 **Restricted copying:** the owner of a board can limit copying and exporting to editors or to themselves. Reading elements or
 comments through the API is an export, so without that right these requests return `403 copy_restricted`. Reading the board itself
-(name, role, dates, but not `cardFields` and `layers`) and changing elements still work, and the answer to a change contains the element you changed. This setting is a
+(name, role, dates, but not `cardFields`, `layers` and `background`) and changing elements still work, and the answer to a change contains the element you changed. This setting is a
 rule, not technical copy protection.
 
 **Links with a password:** a board you reach only through a protected link doesn't exist for the API (`404`, missing from the list)
@@ -126,6 +126,8 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 - `image` can have a border (`borderColor`, `borderWidth` 0 to 40, `borderOpacity` 0.1 to 1), rounded corners (`cornerRadius` 0 to 500) or a
   circular outline (`mask`: `circle`). `null` removes each of them.
   Cropping and the circle only hide the rest: `src` always returns the whole picture, unless the rest was removed when cropping.
+- `shape` with `rect` or `roundrect` takes `cornerRadius` (0 to 500); other shapes drop it. `null` returns to the shape's own corners.
+- `background` of a board is its background color as `#rrggbb`, or `null`. It is read-only and comes only with `GET /boards/{id}`.
 - `font` (`serif` or `mono`) exists on `sticky`, `text`, `shape` and `card`; `null` returns to the standard font. The fonts come from the viewer's device.
 - Setting `link` replaces a link to another element of the same board that was made in the browser. Such links, hidden slides and
   the board's start view aren't part of this version; changing an element through the API keeps them.

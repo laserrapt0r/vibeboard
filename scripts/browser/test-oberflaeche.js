@@ -195,7 +195,7 @@ const palette = async (p, q) => {
 
   console.log('=== Werkzeugleiste');
   const order = await A.evaluate(() => [...document.querySelectorAll('#tools > *')].map((x) => (x.classList.contains('tool-sep') ? '|' : x.dataset.tool || x.id)));
-  ok(order.join(' ').startsWith('template | select hand | sticky text shape connector image | pen highlighter eraser | frame card table mindmap code diagram emoji | comment laser'), 'Reihenfolge nach Häufigkeit', order);
+  ok(order.join(' ').startsWith('template | select hand lasso zoom | sticky text shape connector image | pen highlighter eraser | frame card table mindmap code diagram emoji | comment laser'), 'Reihenfolge nach Häufigkeit', order);
   await A.mouse.click(1000, 800);
   await A.keyboard.press('b');
   await wait(100);
