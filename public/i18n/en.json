@@ -5909,5 +5909,13 @@
 "„{0}“ kommt mehrfach vor. Eine Spalte „ID“ macht die Angabe eindeutig.": "“{0}” appears more than once. An “ID” column makes it unambiguous.",
 "„{0}“ steht bei „{1}“ als Vorgesetzte, kommt in der Datei aber nicht vor.": "“{0}” is listed as the manager of “{1}” but does not appear in the file.",
 "In der Datei berichten Personen im Kreis aneinander.": "The file contains people who report to each other in a circle.",
-"Organigramm …": "Org chart …"
+"Organigramm …": "Org chart …",
+"Ein Wert wurde nicht übernommen: Er passt nicht mehr zum Kartenfeld. Alles andere ist gespeichert.": "One value was not saved: it no longer fits the card field. Everything else is saved.",
+"Das Datum wurde nicht übernommen. Möglich sind Tage von 1900 bis 2199.": "The date was not saved. Days from 1900 to 2199 are possible.",
+"Ungültiges Datum": "Invalid date",
+"Außerhalb des gezeigten Zeitraums": "Outside the period shown",
+"Eine Karte hat kein gültiges Datum oder liegt weit außerhalb des gezeigten Zeitraums. Sie steht ohne Balken in der Liste.": "One card has no valid date or lies far outside the period shown. It is listed without a bar.",
+"{0} Karten haben kein gültiges Datum oder liegen weit außerhalb des gezeigten Zeitraums. Sie stehen ohne Balken in der Liste.": "{0} cards have no valid date or lie far outside the period shown. They are listed without a bar.",
+"Text ersetzen?": "Replace text?",
+"Die Datei ersetzt den Text, den du eingegeben hast.": "The file replaces the text you entered."
 }

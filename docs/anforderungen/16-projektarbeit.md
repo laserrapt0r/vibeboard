@@ -130,11 +130,13 @@
   - Der Filter kennt Suchtext, „Nur offene“ und Werte jedes Merkmals. Mehrere Werte eines Merkmals gelten wahlweise, verschiedene Merkmale zusammen. Die Ansicht nennt, wie viele Karten sie zeigt.
   - Eine Karte mit mehreren Zuständigen steht bei der ersten Person; der Filter findet sie bei jeder. Ein eingetragener Name zählt zu einem Konto, wenn auf den Karten genau ein Konto so heißt.
   - Verschieben setzt den Wert, per Ziehen oder Auswahlfeld, und ist ein Schritt für Rückgängig. Bei Personen wechselt die erste, weitere bleiben; „Ohne Zuständige“ entfernt alle. Zu Auswahlwerten, die es im Feld nicht mehr gibt, lässt sich nichts verschieben.
-  - Gesperrte Karten, auch durch Ebene, Moderation oder Prüfung, lassen sich nicht verschieben; der Server lehnt es unabhängig von der Oberfläche ab.
+  - Gesperrte Karten lassen sich in den Ansichten nicht verschieben. Sperren durch Ebene, Moderation und Prüfung setzt auch der Server durch. Die einfache Sperre einer Karte schützt vor Versehen: Sie gilt in der Oberfläche und der API, wer das Board bearbeiten darf, kann sie aufheben.
+  - Gilt ein Wert beim Verschieben nicht mehr, etwa weil jemand den Auswahlwert eben entfernt hat, sagt das eine Meldung; der andere Wert ist gespeichert.
   - Gezählt, gruppiert und zum Filtern angeboten wird nur, was die Person ohnehin sieht. Verborgene und fremde private Karten hinterlassen weder Gruppen noch Zahlen.
   - Die Gruppierung merkt sich der Browser je Board. Filter gelten, bis die Ansicht geschlossen wird, und werden nicht gespeichert.
   - Entsteht eine Karte, die der Filter ausblendet, sagt das eine Meldung.
-  - Tausende Karten: Der Aufwand fürs Einordnen wächst nur im selben Maß wie ihre Zahl (`npm run test:cards`). Gezeichnet wird zunächst ein Teil, „Weitere anzeigen“ holt den Rest. Ab 60 Gruppen (Raster: 40) sammelt „Weitere“ die übrigen.
+  - Tausende Karten: Der Aufwand fürs Einordnen wächst nur im selben Maß wie ihre Zahl (`npm run test:cards`). Gezeichnet wird zunächst ein Teil, „Weitere anzeigen“ holt den Rest. Zusammen sind es zunächst höchstens 500 Karten, auch im Raster. Ab 60 Gruppen (Raster: 40) sammelt „Weitere“ die übrigen; Gruppen mit Treffern eines Filters bleiben dabei sichtbar.
+  - Beginn und Fälligkeit nimmt der Server nur als echten Tag von 1900 bis 2199 an, Oberfläche und API gleich. Ältere Werte bleiben, bis jemand sie ändert. Die Zeitleiste zeigt höchstens rund zehn Jahre und nennt Karten, die außerhalb liegen.
 
 ### REQ-PROJ-013 Matrix aus Karten
 - **Seit:** 4.43.0 · **Priorität:** Soll · **Status:** umgesetzt

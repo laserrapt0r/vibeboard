@@ -6,11 +6,13 @@ import { app, getEl, act, updateEl, bounds, fitTo, setSelection, isLocked, board
 import { cardFields } from './card-fields.js';
 import { cardValues } from './render.js';
 import { DONE_RE, assigneeAvatars, localDate } from './planning.js';
-import { NONE, REST, dimensions, peopleOf, groupsOf, place, matcher, canTake, changesFor } from './card-groups.js';
+import { NONE, REST, dimensions, peopleOf, groupsOf, place, shares, matcher, followPeople, toDay, fromDay, daySpan, canTake, changesFor } from './card-groups.js';
 
 const DAY = 86400000;
+// Rund zehn Jahre: Die Breite der Zeitleiste und ihre Monatsmarken bleiben damit begrenzt, was immer auf den Karten steht
+const MAX_SPAN = 3660;
 // So viele Karten zeichnet eine Ansicht zunächst, der Rest folgt auf Knopfdruck. Einordnen und zählen betrifft immer alle.
-const MAX_CARDS = 500, MAX_CELL = 100, MIN_CELL = 5, MAX_ROWS = 300, MAX_GRID = 40;
+const MAX_CARDS = 500, MAX_CELL = 100, MAX_ROWS = 300, MAX_GRID = 40, MAX_OPTIONS = 5000;
 let view = 'kanban';
 
 // Wonach geordnet wird, gilt nur für mich. Filter werden nirgends gespeichert: Sie können Namen enthalten.
@@ -65,10 +67,22 @@ const readOnly = (c) => app.viewOnly || isLocked(c);
 // spots: die Gruppen, in denen die Karte steht, [{ dim, groups, key }]. Jede hat ein Auswahlfeld, so geht alles auch ohne Ziehen.
 function cardNode(c, spots, ctx) {
   const by = cardBlockers(c);
-  const pick = ({ dim, groups, key }, i) => h('select', { 'data-focus': c.id + (i ? ':row' : ':status'), 'aria-label': dim.id === 'status' ? T`Status von „${titleOf(c)}“` : T`„${dim.name}“ von „${titleOf(c)}“`, disabled: readOnly(c), onchange: (e) => {
-    move(c.id, [[dim, e.target.value]], ctx.who);
-    ctx.render();
-  } }, groups.list.filter((g) => g.key === key || canTake(dim, g.key)).map((g) => h('option', { value: g.key, selected: g.key === key }, g.label)));
+  const pick = ({ dim, groups, key }, i) => {
+    const options = () => groups.list.filter((g) => g.key === key || canTake(dim, g.key)).map((g) => h('option', { value: g.key, selected: g.key === key }, g.label));
+    // Bei sehr vielen Karten steht zunächst nur der eigene Wert in der Liste. Das Übrige kommt, sobald sie jemand erreicht, mit Tab, Maus,
+    // Finger oder Bildschirmleser: Der Fokus geht dem Öffnen und jeder Taste voraus.
+    const fill = ctx.lazy ? () => {
+      select.removeEventListener('focus', fill);
+      select.removeEventListener('pointerdown', fill);
+      select.replaceChildren(...options());
+    } : null;
+    const select = h('select', { 'data-focus': c.id + (i ? ':row' : ':status'), 'aria-label': dim.id === 'status' ? T`Status von „${titleOf(c)}“` : T`„${dim.name}“ von „${titleOf(c)}“`, disabled: readOnly(c), onchange: (e) => {
+      move(c.id, [[dim, e.target.value]], ctx.who);
+      ctx.render();
+    } }, fill ? h('option', { value: key, selected: true }, groups.list.find((g) => g.key === key)?.label) : options());
+    if (fill) for (const type of ['focus', 'pointerdown']) select.addEventListener(type, fill);
+    return select;
+  };
   const card = h('article', { class: 'kanban-card', draggable: readOnly(c) ? null : 'true', style: { borderTopColor: c.color || '#4262ff' } },
     c.key ? h('div', { class: 'muted small' }, c.key) : null,
     h('button', { 'data-focus': c.id + ':title', class: 'kanban-title', title: T('Auf dem Board zeigen'), onclick: () => jump(c.id, ctx.close) }, titleOf(c)),
@@ -102,7 +116,12 @@ function cardList(list, id, limit, spots, ctx) {
   }
   return nodes;
 }
-const cellLimit = (cells) => Math.min(MAX_CELL, Math.max(MIN_CELL, Math.floor(MAX_CARDS / Math.max(1, cells))));
+// Grenzen für alle Zellen zusammen. cells: [[Kennung, Karten], …], options: Einträge der Auswahlfelder je Karte
+function limitsFor(cells, options, ctx) {
+  const list = shares(cells.map(([, x]) => x.length), MAX_CARDS, MAX_CELL);
+  ctx.lazy = list.reduce((a, b) => a + b, 0) * options > MAX_OPTIONS;
+  return new Map(cells.map(([id], i) => [id, list[i]]));
+}
 
 // „+“ und Titelfeld zum Anlegen. id: Kennung der Spalte oder Zelle, targets wie bei move.
 function quickAdd(id, focus, name, targets, ctx) {
@@ -113,18 +132,23 @@ function quickAdd(id, focus, name, targets, ctx) {
     ctx.focus('new:' + focus);
   } }, '+');
   if (!ctx.adding.has(id)) return { plus, form: null };
-  const input = h('input', { type: 'text', 'data-focus': 'new:' + focus, 'data-own-esc': '1', maxlength: 200, placeholder: T('Titel der Karte'), 'aria-label': T`Titel der neuen Karte in „${name}“`, onkeydown: (e) => {
+  const input = h('input', { type: 'text', 'data-focus': 'new:' + focus, 'data-own-esc': '1', value: ctx.drafts.get(id)?.[0], maxlength: 200, placeholder: T('Titel der Karte'), 'aria-label': T`Titel der neuen Karte in „${name}“`, onkeydown: (e) => {
     if (e.key !== 'Escape') return;
     ctx.adding.delete(id);
+    ctx.drafts.delete(id);
     ctx.render();
     ctx.focus('plus:' + focus);
   } });
   return { plus, form: h('form', { class: 'kanban-new', onsubmit: (e) => {
     e.preventDefault();
     const title = input.value.trim();
+    // Zurückgekommene Titel stehen nacheinander im Feld
+    if (ctx.drafts.get(id)?.length > 1) ctx.drafts.get(id).shift();
+    else ctx.drafts.delete(id);
     if (title) {
       const { status, ...values } = Object.assign({}, ...targets.map(([dim, key]) => changesFor({}, dim, key, ctx.who)));
       const made = getEl(addCardToColumn(title, status || '', values));
+      if (made) ctx.sent(made.id, id, title);
       if (made && !ctx.fits(made)) toast(T('Karte angelegt. Der Filter blendet sie gerade aus.'));
     } else ctx.adding.delete(id);
     // Der Fokus bleibt im Feld, so entstehen mehrere Karten hintereinander
@@ -142,7 +166,8 @@ function dropZone(root, onDrop) {
     over = el;
     over?.classList.add('over');
   };
-  const target = (e) => (e.dataTransfer.types.includes('text/x-card') ? e.target.closest?.('[data-drop]') : null);
+  // Über Text meldet Firefox den Textknoten als Ziel, der kein closest kennt
+  const target = (e) => (e.dataTransfer.types.includes('text/x-card') ? (e.target.nodeType === Node.TEXT_NODE ? e.target.parentElement : e.target)?.closest?.('[data-drop]') || null : null);
   for (const type of ['dragenter', 'dragover']) {
     root.addEventListener(type, (e) => {
       const el = target(e);
@@ -161,7 +186,7 @@ function dropZone(root, onDrop) {
 }
 
 const groupsFor = (dim, ctx, opts = {}) => {
-  const g = groupsOf(ctx.all, dim, ctx.who, { onBoard: boardColumns(), extra: ctx.added, done: DONE_RE, none: dim.id !== 'status', ...opts });
+  const g = groupsOf(ctx.all, dim, ctx.who, { onBoard: boardColumns(), extra: ctx.added, done: DONE_RE, none: dim.id !== 'status', hits: ctx.list.length < ctx.all.length ? ctx.list : [], ...opts });
   if (!g.list.length) g.list.push({ key: NONE, label: T('Ohne Status') });
   return g;
 };
@@ -170,7 +195,7 @@ function kanban(dim, ctx) {
   // Spalten des Boards bleiben auch leer erhalten, sonst ließe sich eine Karte nicht zurückschieben
   const groups = groupsFor(dim, ctx);
   const placed = place(ctx.list, () => 0, groups.of).get(0) || new Map();
-  const limit = cellLimit(placed.size);
+  const limits = limitsFor([...placed], groups.list.length, ctx);
   const board = h('div', { class: 'kanban' });
   groups.list.forEach(({ key, label }, index) => {
     const inCol = placed.get(key) || [], id = `kanban|${dim.id}|${key}`;
@@ -178,7 +203,7 @@ function kanban(dim, ctx) {
     board.append(h('section', { class: 'kanban-col', 'aria-label': label, 'data-drop': canTake(dim, key) ? index : null },
       h('div', { class: 'kanban-head' }, h('h3', {}, label, ' ', h('span', { class: 'muted small' }, inCol.length)), pointsBadge(inCol), h('span', { class: 'spacer' }), plus),
       dim.id === 'status' && !inCol.length && ctx.added.includes(key) ? h('p', { class: 'muted small' }, T('Vorläufig: Die Spalte bleibt nur, wenn eine Karte in ihr liegt.')) : null,
-      h('div', { class: 'kanban-body' }, cardList(inCol, id, limit, [{ dim, groups, key }], ctx)), form));
+      h('div', { class: 'kanban-body' }, cardList(inCol, id, limits.get(key), [{ dim, groups, key }], ctx)), form));
   });
   dropZone(board, (el, id) => {
     move(id, [[dim, groups.list[el.dataset.drop].key]], ctx.who);
@@ -209,22 +234,24 @@ function grid(colDim, rowDim, ctx) {
   const hide = prefs.cardsHideEmpty;
   const shownCols = cols.list.filter((g) => !hide || byCol.has(g.key)), shownRows = rows.list.filter((g) => !hide || placed.has(g.key));
   if (!shownCols.length || !shownRows.length) return h('div', { class: 'card-grid-scroll' }, h('p', { class: 'muted pad' }, ctx.all.length ? T('Keine Karte passt zum Filter.') : T('Auf diesem Board gibt es noch keine Karten.')));
-  const limit = cellLimit([...placed.values()].reduce((n, r) => n + r.size, 0));
+  const foldOf = (r) => `${view}|${rowDim.id}|${r.key}`, cellOf = (r, g) => `${view}|${rowDim.id}|${r.key}|${colDim.id}|${g.key}`;
+  const drawn = shownRows.filter((r) => !ctx.folded.has(foldOf(r))).flatMap((r) => shownCols.filter((g) => placed.get(r.key)?.has(g.key)).map((g) => [cellOf(r, g), placed.get(r.key).get(g.key)]));
+  const limits = limitsFor(drawn, cols.list.length + rows.list.length, ctx);
   const table = h('table', { class: 'card-grid' },
     h('thead', {}, h('tr', {}, h('td', { class: 'muted small' }, `${rowDim.name} × ${colDim.name}`), shownCols.map((g) => {
       const list = byCol.get(g.key) || [];
       return h('th', { scope: 'col' }, h('div', { class: 'kanban-head' }, h('span', {}, g.label, ' ', h('span', { class: 'muted small' }, list.length)), pointsBadge(list)));
     }))),
     h('tbody', {}, shownRows.map((r) => {
-      const list = inRow(r.key), fold = `${view}|${rowDim.id}|${r.key}`, closed = ctx.folded.has(fold), ri = rows.list.indexOf(r);
+      const list = inRow(r.key), fold = foldOf(r), closed = ctx.folded.has(fold), ri = rows.list.indexOf(r);
       return h('tr', {},
         h('th', { scope: 'row' }, h('button', { class: 'card-fold', 'aria-expanded': String(!closed), 'data-focus': 'fold:' + ri, onclick: () => ctx.toggle(fold) }, h('span', { 'aria-hidden': 'true' }, closed ? '▸ ' : '▾ '), r.label, ' ', h('span', { class: 'muted small' }, list.length)), pointsBadge(list)),
         closed ? h('td', { colspan: shownCols.length }) : shownCols.map((g) => {
-          const ci = cols.list.indexOf(g), id = `${view}|${rowDim.id}|${r.key}|${colDim.id}|${g.key}`;
+          const ci = cols.list.indexOf(g), id = cellOf(r, g);
           const targets = [[colDim, g.key], [rowDim, r.key]];
           const { plus, form } = quickAdd(id, `${ri}.${ci}`, `${r.label} · ${g.label}`, targets, ctx);
           return h('td', { 'data-drop': targets.every(([d, k]) => canTake(d, k)) ? `${ri}.${ci}` : null }, h('div', { class: 'card-cell' },
-            cardList(placed.get(r.key)?.get(g.key) || [], id, limit, [{ dim: colDim, groups: cols, key: g.key }, { dim: rowDim, groups: rows, key: r.key }], ctx), form, plus));
+            cardList(placed.get(r.key)?.get(g.key) || [], id, limits.get(id), [{ dim: colDim, groups: cols, key: g.key }, { dim: rowDim, groups: rows, key: r.key }], ctx), form, plus));
         }));
     })));
   dropZone(table, (el, id) => {
@@ -235,17 +262,20 @@ function grid(colDim, rowDim, ctx) {
   return h('div', { class: 'card-grid-scroll' }, table);
 }
 
-const toDay = (s) => Math.floor(new Date(s + 'T12:00Z').getTime() / DAY);
-const fromDay = (d) => new Date(d * DAY).toISOString().slice(0, 10);
-
 function timeline(dim, ctx) {
   const list = [...ctx.list].sort((a, b) => String(a.start || a.due || '9999').localeCompare(String(b.start || b.due || '9999')));
-  const dated = list.flatMap((c) => [c.start, c.due]).filter(Boolean).map(toDay);
+  // Balken einer Karte in Tagen, null ohne Datum. Mit einem Tag, den es nicht gibt, ist die Lage unbekannt (NaN).
+  const rangeOf = (c) => {
+    if (!c.start && !c.due) return null;
+    const from = toDay(c.start || c.due), to = toDay(c.due || c.start);
+    return [from, Number.isNaN(from) ? NaN : to < from ? from : to];
+  };
   // Der Tag am Ort der Person, nicht der in UTC
   const today = toDay(localDate());
-  const earliest = dated.reduce((a, b) => Math.min(a, b), today), latest = dated.reduce((a, b) => Math.max(a, b), today);
-  const first = earliest - 3;
-  const last = (dated.length ? latest : today + 30) + 7;
+  const span = daySpan(list.map(rangeOf).filter(Boolean), today, MAX_SPAN);
+  const first = span.first - 3, last = span.last + 7;
+  const fits = ([a, b]) => a >= first && b <= last;
+  const beyond = list.filter((c) => rangeOf(c) && !fits(rangeOf(c))).length;
   const days = last - first + 1;
   const dayW = Math.max(8, Math.min(36, 900 / days));
   const width = days * dayW;
@@ -272,10 +302,11 @@ function timeline(dim, ctx) {
     };
     const start = h('input', { 'data-focus': c.id + ':start', type: 'date', value: c.start || '', disabled: readOnly(c), 'aria-label': T`Beginn von „${titleOf(c)}“`, onblur: (e) => e.target.value !== (c.start || '') && dates({ start: e.target.value || undefined }, start) });
     const due = h('input', { 'data-focus': c.id + ':due', type: 'date', value: c.due || '', disabled: readOnly(c), 'aria-label': T`Fälligkeit von „${titleOf(c)}“`, onblur: (e) => e.target.value !== (c.due || '') && dates({ due: e.target.value }, due) });
-    const track = h('div', { class: 'tl-track', style: { width: width + 'px' } }, h('span', { class: 'tl-today', style: { left: (today - first) * dayW + 'px' } }));
-    const a = c.start || c.due, b = c.due || c.start;
-    if (a) {
-      const from = toDay(a), to = Math.max(from, toDay(b));
+    const track = h('div', { class: 'tl-track', style: { width: width + 'px' } }, today >= first && today <= last ? h('span', { class: 'tl-today', style: { left: (today - first) * dayW + 'px' } }) : null);
+    const a = c.start || c.due, b = c.due || c.start, range = rangeOf(c);
+    if (range && !fits(range)) track.append(h('span', { class: 'muted small tl-beyond' }, Number.isNaN(range[0] + range[1]) ? T('Ungültiges Datum') : T('Außerhalb des gezeigten Zeitraums')));
+    if (range && fits(range)) {
+      const [from, to] = range;
       const color = c.color || '#4262ff';
       const bar = h('div', { class: 'tl-bar', title: `${a} – ${b}`, style: { left: (from - first) * dayW + 'px', width: Math.max(dayW, (to - from + 1) * dayW) + 'px', background: color, color: readableOn(color) } }, c.title || '');
       if (!readOnly(c)) {
@@ -344,6 +375,7 @@ function timeline(dim, ctx) {
   // Die Lage der Balken steht erst fest, wenn die Zeilen im Dialog liegen
   requestAnimationFrame(() => drawLinks(rows, list, bars));
   return h('div', { class: 'timeline' }, list.length ? null : h('p', { class: 'muted pad' }, ctx.all.length ? T('Keine Karte passt zum Filter.') : T('Auf diesem Board gibt es noch keine Karten.')),
+    beyond ? h('p', { class: 'muted small', role: 'status' }, beyond === 1 ? T('Eine Karte hat kein gültiges Datum oder liegt weit außerhalb des gezeigten Zeitraums. Sie steht ohne Balken in der Liste.') : T`${beyond} Karten haben kein gültiges Datum oder liegen weit außerhalb des gezeigten Zeitraums. Sie stehen ohne Balken in der Liste.`) : null,
     h('div', { class: 'tl-scroll' }, h('div', { class: 'tl-head' }, h('span', {}, T('Karte')), h('span', {}, T('Beginn')), h('span', {}, T('Fällig am')), head), rows,
       rest > 0 ? h('button', { class: 'btn small', 'data-more': '', onclick: () => {
         ctx.shown.set('timeline', (ctx.shown.get('timeline') || 0) + MAX_ROWS);
@@ -397,6 +429,8 @@ const SCROLLERS = '.kanban, .tl-scroll, .card-grid-scroll';
 app.on('openCardViews', () => {
   const body = h('div', { class: 'card-views' });
   const added = [], adding = new Set(), shown = new Map(), folded = new Set();
+  const drafts = new Map(); // Zelle → Titel, die der Server nicht annahm
+  let pending = []; // angelegt, aber noch nicht bestätigt: { id, cell, title }
   const filter = { text: '', open: false, by: new Map() };
   let sig = '', held = false, filterOpen = false, filterDim = 'status';
   const count = h('span', { class: 'muted small', role: 'status' });
@@ -435,6 +469,7 @@ app.on('openCardViews', () => {
   const panel = () => {
     sig = signature(!!filter.text);
     const dims = dimensions(cardFields()), all = cards(), who = peopleOf(all);
+    if (filter.by.has('person')) filter.by.set('person', followPeople(filter.by.get('person'), who));
     const fits = matcher(filter, dims, who, DONE_RE);
     const list = all.filter(fits);
     count.textContent = list.length === all.length ? '' : T`${list.length} von ${all.length} Karten`;
@@ -442,7 +477,9 @@ app.on('openCardViews', () => {
     const active = [...filter.by.values()].reduce((n, x) => n + x.size, 0) + (filter.text ? 1 : 0) + (filter.open ? 1 : 0);
     body.querySelector('[data-focus="filter"]').textContent = active ? T`Filter (${active})` : T('Filter');
     const { cols, rows } = axes(dims);
-    const ctx = { all, list, who, fits, added, adding, shown, folded, render, focus, close: () => m.close(), hold, toggle: (key) => {
+    const ctx = { all, list, who, fits, added, adding, drafts, shown, folded, lazy: false, sent: (id, cell, title) => {
+      pending = [...pending.filter((x) => !settled(x.id)), { id, cell, title }];
+    }, render, focus, close: () => m.close(), hold, toggle: (key) => {
       folded.has(key) ? folded.delete(key) : folded.add(key);
       render();
     } };
@@ -521,22 +558,67 @@ app.on('openCardViews', () => {
     panel();
     if (key) (body.querySelector(`[data-focus="${CSS.escape(key)}"]`) || body.querySelector('[aria-selected=true]'))?.focus();
   };
-  const m = modal(T('Kanban, Zeitleiste und Matrix'), body, { wide: true, onClose: () => app.off?.('render', watch) });
+  const m = modal(T('Kanban, Zeitleiste und Matrix'), body, { wide: true, onClose: () => {
+    app.off('render', watch);
+    app.off('blocked', giveBack);
+  } });
   m.box.classList.add('views');
   // Änderungen anderer erscheinen sofort, außer es wird gerade ein Feld bearbeitet oder etwas gezogen: Ein Neuaufbau nähme das Gezogene weg
   const watch = throttle(() => {
     if (!body.isConnected || held || signature(!!filter.text) === sig) return;
+    // Ein Neuaufbau schlösse eine offene Auswahlliste. Für ihr Schließen gibt es kein Ereignis.
+    if (listOpen()) return void setTimeout(watch, 500);
     // Beim Tippen in ein Feld nicht dazwischenfunken; der Stand folgt, sobald es verlassen wird
     const ae = document.activeElement;
     if (ae?.dataset.focus === 'filter:text' && body.contains(ae)) return panel();
     if (ae && body.contains(ae) && ae.tagName === 'INPUT' && ae.type !== 'checkbox') return;
     render();
   }, 500);
+  // Wo es :open noch nicht gibt, gilt die Liste ab Klick oder Taste als offen, bis gewählt, abgebrochen oder das Feld verlassen wird
+  let opened = null;
+  const listOpen = () => {
+    const ae = document.activeElement;
+    if (ae?.tagName !== 'SELECT' || !body.contains(ae)) return false;
+    return CSS.supports('selector(select:open)') ? ae.matches(':open') : opened === ae;
+  };
+  body.addEventListener('pointerdown', (e) => {
+    const select = e.target.closest?.('select');
+    opened = select && select !== opened ? select : null;
+  });
+  body.addEventListener('keydown', (e) => {
+    if (e.target.tagName !== 'SELECT') return;
+    if (e.key === ' ' || e.key === 'Enter' || (e.altKey && /^Arrow(Up|Down)$/.test(e.key))) opened = opened === e.target ? null : e.target;
+    else if (e.key === 'Escape') opened = null;
+  });
+  for (const type of ['change', 'focusout']) body.addEventListener(type, () => { opened = null; }, true);
+
+  const settled = (id) => app.els.has(id) && !app.sync.openOps(id).length;
+  // Abgelehnt: Die Karte ist wieder weg, ihr Titel kommt ins Feld zurück
+  const giveBack = () => {
+    const lost = pending.filter((x) => !app.els.has(x.id));
+    pending = pending.filter((x) => app.els.has(x.id) && !settled(x.id));
+    if (!lost.length) return;
+    for (const { cell, title } of lost) {
+      drafts.set(cell, [...(drafts.get(cell) || []), title]);
+      adding.add(cell);
+    }
+    // Was inzwischen getippt wurde, hat Vorrang und bleibt zuerst im Feld
+    const ae = document.activeElement, key = ae && body.contains(ae) ? ae.dataset.focus : '';
+    const typed = key?.startsWith('new:') ? ae.value : '';
+    render();
+    const input = typed && body.querySelector(`[data-focus="${CSS.escape(key)}"]`);
+    if (input && input.value !== typed) {
+      const cell = lost.find((x) => drafts.get(x.cell)?.[0] === input.value)?.cell;
+      if (cell) drafts.get(cell).unshift(typed);
+      input.value = typed;
+    }
+  };
   const hold = (on) => {
     held = on;
     if (!on) setTimeout(watch, 0);
   };
   render();
   app.on('render', watch);
+  app.on('blocked', giveBack);
   body.addEventListener('focusout', () => setTimeout(watch, 0));
 });

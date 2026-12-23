@@ -44,6 +44,45 @@ require('./dom-stub');
   assert.ok(!g.canTake(dim('ft'), g.REST));
   same(g.changesFor(many[0], dim('ft'), g.REST, who), {}, 'in der Sammelgruppe lässt sich nichts ablegen');
 
+  const find = many.filter((c) => c.ft === 'Wert 170' || c.ft === 'Wert 190');
+  const hit = g.groupsOf(many, dim('ft'), who, { max: 60, hits: find });
+  assert.ok(find.every((c) => hit.of(c) === c.ft) && hit.list.length === 60 && hit.list[0].key === 'Wert 0', 'Treffer eines Filters verschwinden nicht in „Weitere“');
+  same(hit.list.slice(-3).map((x) => x.key), ['Wert 170', 'Wert 190', g.REST], 'die Reihenfolge bleibt');
+
+  /* ---- Gleiche Zahl, gleiche Gruppe ---- */
+  const nums = ['1', '1.0', '01', '1.50', '1.5', '-0', '0', '0.0', '-2.10', '100', '123456789012345.1234567891'].map((fn, i) => ({ id: 'n' + i, fn }));
+  same(g.groupsOf(nums, dim('fn'), who, {}).list.map((x) => x.key), ['-2.1', '0', '1', '1.5', '100', '123456789012345.1234567891']);
+  same(g.changesFor(nums[1], dim('fn'), '1', who), {}, 'gleiche Zahl ändert nichts');
+
+  /* ---- Filter folgt der Person ---- */
+  same([...g.followPeople(new Map([['name:kim', 'Kim'], ['name:alex', 'Alex'], ['', 'Ohne']]), who)], [['id:1', 'Kim'], ['name:alex', 'Alex'], ['', 'Ohne']]);
+  same([...g.followPeople(new Map([['name:kim', 'Kim']]), twins).keys()], ['name:kim'], 'bei zwei gleichnamigen Konten wird nicht geraten');
+
+  /* ---- Wie viel gezeichnet wird ---- */
+  const sum = (l) => l.reduce((a, b) => a + b, 0);
+  same(g.shares([3, 0, 7], 500, 100), [3, 0, 7]);
+  same(g.shares([1000, 2, 1000], 100, 80), [49, 2, 49], 'kleine Zellen ganz, der Rest geteilt');
+  for (const [cells, size] of [[1600, 5], [1600, 1], [150, 20], [6, 5000], [1, 9]]) {
+    const out = g.shares(new Array(cells).fill(size), 500, 100);
+    assert.ok(sum(out) <= 500 && out.every((n) => n <= Math.min(size, 100)) && sum(out) >= Math.min(500, cells * Math.min(size, 100)) - cells, `${cells} Zellen zu ${size}: ${sum(out)}`);
+  }
+
+  /* ---- Zeitraum der Zeitleiste ---- */
+  const day = g.toDay;
+  same(['2027-02-31', '9999-99-99', '', '2027-1-1', undefined].map((s) => Number.isNaN(day(s))), [true, true, true, true, true], 'Tage, die es nicht gibt');
+  same([g.fromDay(day('2028-02-29') + 1), day('1970-01-02')], ['2028-03-01', 1]);
+  const now = day('2026-12-23'), span = (list) => {
+    const s = g.daySpan(list.map(([a, b]) => [day(a), day(b || a)]), now, 3660);
+    assert.ok(s.last >= s.first && s.last - s.first <= 3661, 'begrenzt');
+    return [g.fromDay(s.first), g.fromDay(s.last)];
+  };
+  same(span([]), ['2026-12-23', '2027-01-22']);
+  same(span([['2027-01-04', '2027-01-08']]), ['2026-12-23', '2027-01-08'], 'heute gehört dazu');
+  same(span([['0202-01-05', '2027-01-08'], ['2027-01-04'], ['9999-12-31'], ['2027-02-31']]), ['2026-12-23', '2027-01-04'], 'vertippte Jahre schieben nichts zusammen');
+  same(span([['1950-01-01'], ['1952-01-01']]), ['1950-01-01', '1952-01-01'], 'altes Board ohne heute');
+  same(span([['1950-01-01'], ['1950-02-01'], ['0001-01-01'], ['9999-12-31']])[0], '1950-01-01');
+  span([['0001-01-01', '9999-12-31']]);
+
   /* ---- Einordnen ---- */
   const st = g.groupsOf(cards, dim('status'), who, { done }), pe = g.groupsOf(cards, dim('person'), who, {});
   const placed = g.place(cards, pe.of, st.of);
@@ -96,6 +135,16 @@ require('./dom-stub');
   assert.throws(() => o.parseOutline(Array.from({ length: o.MAX_DEPTH + 1 }, (_, i) => ' '.repeat(i) + 'X').join('\n')), /Ebenen/);
   same(o.csvToOutline('Name;Rolle;Vorgesetzte\nLee;Technik;Kim\nKim;Leitung;\nMax - M;;Lee\nSam;Vertrieb;Kim'), 'Kim – Leitung\n  Lee – Technik\n    Max-M\n  Sam – Vertrieb');
   same(o.csvToOutline('id,name,title,manager\n1,Kim,Leitung,\n2,Kim,Technik,1\n3,Max,,2'), 'Kim – Leitung\n  Kim – Technik\n    Max', 'gleiche Namen mit ID');
+  for (const name of ['- Kim', '• Kim', '* Kim', '- Kim - Lee', 'Kim -', '– Kim']) {
+    const [p, ...rest] = o.parseOutline(o.csvToOutline(`Name;Rolle;Vorgesetzte\n${name};Leitung;`));
+    same([p.name.replace(/\s/g, ''), p.role, rest.length], [name.replace(/\s/g, ''), 'Leitung', 0], `Name „${name}“ bleibt ganz`);
+  }
+  same(o.parseOutline(`Kim${' '.repeat(50)}–${' '.repeat(50)}Leitung`)[0], { name: 'Kim', role: 'Leitung', parent: -1 });
+  // Lange Lücken kosten linear Zeit: Im Quadrat dauerte das Minuten
+  const gap = process.hrtime.bigint();
+  o.parseOutline(`Kim${' '.repeat(1e6)}x`);
+  o.csvToOutline(`Name;Vorgesetzte\nKim${' '.repeat(1e6)}x;`);
+  assert.ok(Number(process.hrtime.bigint() - gap) < 5e9, 'eine Million Leerzeichen');
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;B\nB;A'), /Kreis/);
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nTop;\nA;B\nB;A'), /Kreis/, 'auch neben einer gültigen Spitze');
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;A'), /Kreis/);

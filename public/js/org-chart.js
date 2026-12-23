@@ -1,6 +1,6 @@
 // Dialog „Organigramm“: Personen und Rollen als eingerückter Text oder aus einer CSV-Datei, mit Vorschau. Gerechnet wird in org-parse.js.
 import { T } from './i18n.js';
-import { h, toast, modal, debounce } from './util.js';
+import { h, toast, modal, debounce, confirmDialog } from './util.js';
 import { renderSvgDocument } from './render.js';
 import { app } from './core.js';
 import { placeElements } from './ui.js';
@@ -11,7 +11,10 @@ const MAX_FILE = 1024 * 1024;
 
 app.on('openOrgChart', () => {
   if (app.viewOnly) return;
-  const ta = h('textarea', { rows: 16, class: 'mono', spellcheck: false, 'aria-label': T('Personen und Rollen') }, T('Name – Geschäftsführung\n  Name – Leitung Entwicklung\n    Name – Entwicklung\n    Name – Test\n  Name – Leitung Vertrieb\n    Name – Kundenbetreuung'));
+  const example = T('Name – Geschäftsführung\n  Name – Leitung Entwicklung\n    Name – Entwicklung\n    Name – Test\n  Name – Leitung Vertrieb\n    Name – Kundenbetreuung');
+  const ta = h('textarea', { rows: 16, class: 'mono', spellcheck: false, 'aria-label': T('Personen und Rollen') }, example);
+  // Das Beispiel und eine unveränderte Datei darf die nächste Datei ersetzen, eigener Text nur nach Rückfrage
+  let known = example;
   const preview = h('div', { class: 'diagram-preview' });
   const err = h('div', { class: 'form-error hidden', role: 'alert' });
   let els = [];
@@ -37,7 +40,9 @@ app.on('openOrgChart', () => {
     if (!f) return;
     if (f.size > MAX_FILE) return fail(T('Die Datei ist zu groß (höchstens 1 MB).'));
     try {
-      ta.value = csvToOutline(decodeText(new Uint8Array(await f.arrayBuffer())));
+      const text = csvToOutline(decodeText(new Uint8Array(await f.arrayBuffer())));
+      if (ta.value.trim() && ta.value !== known && !(await confirmDialog(T('Text ersetzen?'), T('Die Datei ersetzt den Text, den du eingegeben hast.'), T('Ersetzen')))) return;
+      ta.value = known = text;
     } catch (e) {
       return fail(e.message);
     }

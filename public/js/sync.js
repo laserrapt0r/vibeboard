@@ -595,7 +595,7 @@ export class Sync {
         // Von der Moderation abgelehnte Sitzungsänderungen (Timer, Abstimmung …): gültigen Zustand übernehmen
         if (res.session && res.session.length) this.emit('ops', { ops: res.session });
         if (res.heldComments) this.later.push(...ops.filter((o) => o.op === 'comment' && res.heldComments.includes(o.id)));
-        if (res.blocked) this.emit('blocked', res.blocked);
+        if (res.blocked || res.refused) this.emit('blocked', res.blocked || res.refused);
         if (res.error) this.emit('error', res.error);
         this.retrying = false;
         if (r.ok) this.noteSave(res.save, { own: true });

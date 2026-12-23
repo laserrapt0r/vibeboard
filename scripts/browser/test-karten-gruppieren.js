@@ -206,8 +206,61 @@ const drag = (p, title, row, col) => core(p, (c, title, row, col) => {
       return { ms: Math.round(performance.now() - t), drawn: document.querySelectorAll(what).length, more: !!document.querySelector('[data-more]') };
     }, tab, what);
     console.log(`    ${tab}: ${r.drawn} gezeichnet, ${r.ms} ms`);
-    ok(r.drawn > 0 && r.drawn <= 1000 && r.more, `${tab}: 3000 Karten, nur ein Teil gezeichnet`, r);
+    ok(r.drawn > 0 && r.drawn <= 500 && r.more, `${tab}: 3000 Karten, nur ein Teil gezeichnet`, r);
   }
+  // Auswahlfelder im großen Raster: erst nur der eigene Wert, mit dem Fokus alle
+  await click(A, '#view-tab-matrix');
+  const lazy = await core(A, () => {
+    const s = document.querySelector('.kanban-card select');
+    const before = s.options.length, value = s.value;
+    s.focus();
+    return { before, after: s.options.length, same: s.value === value, total: document.querySelectorAll('.card-grid option').length };
+  });
+  ok(lazy.before === 1 && lazy.after > 5 && lazy.same && lazy.total < 2000, 'Einträge kommen mit dem Fokus, der Wert bleibt', lazy);
+  // Firefox meldet beim Ziehen über Text den Textknoten als Ziel
+  ok(await core(A, () => {
+    const cell = document.querySelector('.card-grid td[data-drop]');
+    const text = document.createTextNode('Text');
+    cell.append(text);
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('text/x-card', 'm0');
+    const taken = !text.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }));
+    const marked = cell.classList.contains('over');
+    text.remove();
+    cell.classList.remove('over');
+    return taken && marked;
+  }), 'Ziel über Text');
+  // Abgelehnte Karte: Der Titel steht wieder im Feld. Die Ablehnung ist nachgestellt, bevor die Karte den Server erreicht.
+  await click(A, '#view-tab-kanban');
+  await click(A, '.kanban-plus');
+  ok(await core(A, (c) => {
+    const had = new Set(c.app.els.keys());
+    document.querySelector('.kanban-new input').value = 'Bleibt stehen';
+    document.querySelector('.kanban-new button').click();
+    const made = [...c.app.els.keys()].find((x) => !had.has(x));
+    const empty = document.querySelector('.kanban-new input').value === '';
+    c.app.els.delete(made);
+    c.app.emit('blocked', 'editLock');
+    return !!made && empty && document.querySelector('.kanban-new input').value === 'Bleibt stehen';
+  }), 'Titel bleibt nach einer Ablehnung');
+  // Ungespeichertes hielte das Verlassen der Seite mit einer Rückfrage auf
+  await until(A, 'alles gespeichert', (c) => !c.app.sync.unsaved);
+
+  // Zeitleiste: Karten mit unmöglichem Datum aus der Zeit vor der Prüfung schieben nichts zusammen und werden genannt
+  const odd = (await api(A, 'POST', '/api/boards', { name: 'Daten', elements: [1, 2, 3].map((i) => ({ id: 'd' + i, type: 'card', x: i * 300, y: 0, w: 260, h: 200, z: i, title: 'Karte ' + i, due: '2027-01-0' + i })) })).body.id;
+  await A.goto(BASE + '/board/' + odd, { waitUntil: 'load' });
+  await until(A, 'Board geladen', (c) => c.app.els.size === 3 && c.app.sync?.connected);
+  const line = await core(A, (c) => {
+    // Nur hier im Browser: Der Server nähme diese Werte nicht mehr an
+    c.app.els.set('d1', { ...c.app.els.get('d1'), due: '0001-01-01' });
+    c.app.els.set('d2', { ...c.app.els.get('d2'), due: '2027-02-31' });
+    c.app.emit('openCardViews');
+    document.querySelector('#view-tab-timeline').click();
+    return { rows: document.querySelectorAll('.tl-row').length, bars: document.querySelectorAll('.tl-bar').length, months: document.querySelectorAll('.tl-months span').length, note: document.querySelector('.timeline > p')?.textContent };
+  });
+  ok(line.rows === 3 && line.bars === 1 && line.months < 200 && /^2 Karten/.test(line.note || ''), 'Zeitleiste begrenzt und ehrlich', line);
+  await core(A, (c) => c.act(() => c.updateEl('d3', { due: '9999-12-31' })));
+  await until(A, 'Server nimmt das Datum nicht an und sagt es', (c) => c.getEl('d3').due === '2027-01-03' && [...document.querySelectorAll('body *')].some((n) => !n.children.length && /Das Datum wurde nicht übernommen/.test(n.textContent)));
   ok(!errs.length, 'keine Seitenfehler', errs);
   await b.close();
   process.exit(f ? 1 : 0);

@@ -5909,5 +5909,13 @@
 "„{0}“ kommt mehrfach vor. Eine Spalte „ID“ macht die Angabe eindeutig.": "« {0} » apparaît plusieurs fois. Une colonne « ID » lève l'ambiguïté.",
 "„{0}“ steht bei „{1}“ als Vorgesetzte, kommt in der Datei aber nicht vor.": "« {0} » est indiqué comme responsable de « {1} » mais n'apparaît pas dans le fichier.",
 "In der Datei berichten Personen im Kreis aneinander.": "Le fichier contient des personnes qui dépendent les unes des autres en boucle.",
-"Organigramm …": "Organigramme …"
+"Organigramm …": "Organigramme …",
+"Ein Wert wurde nicht übernommen: Er passt nicht mehr zum Kartenfeld. Alles andere ist gespeichert.": "Une valeur n'a pas été enregistrée : elle ne correspond plus au champ de la carte. Tout le reste est enregistré.",
+"Das Datum wurde nicht übernommen. Möglich sind Tage von 1900 bis 2199.": "La date n'a pas été enregistrée. Les jours de 1900 à 2199 sont possibles.",
+"Ungültiges Datum": "Date non valide",
+"Außerhalb des gezeigten Zeitraums": "Hors de la période affichée",
+"Eine Karte hat kein gültiges Datum oder liegt weit außerhalb des gezeigten Zeitraums. Sie steht ohne Balken in der Liste.": "Une carte n'a pas de date valide ou se situe loin hors de la période affichée. Elle figure dans la liste sans barre.",
+"{0} Karten haben kein gültiges Datum oder liegen weit außerhalb des gezeigten Zeitraums. Sie stehen ohne Balken in der Liste.": "{0} cartes n'ont pas de date valide ou se situent loin hors de la période affichée. Elles figurent dans la liste sans barre.",
+"Text ersetzen?": "Remplacer le texte ?",
+"Die Datei ersetzt den Text, den du eingegeben hast.": "Le fichier remplace le texte que vous avez saisi."
 }

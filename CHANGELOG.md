@@ -14,10 +14,13 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 ### Geändert
 - Die Kartenansichten zeichnen auf großen Boards zunächst einen Teil der Karten, „Weitere anzeigen“ holt den Rest. Gezählt werden immer alle.
+- Beginn und Fälligkeit von Karten müssen echte Tage von 1900 bis 2199 sein, auch über die API. Vorhandene Werte bleiben stehen. Namen von Zuständigen haben höchstens 200 Zeichen.
+- Übernimmt der Server einen Kartenwert nicht, weil er nicht mehr zum Feld passt, sagt das eine Meldung.
 - Während jemand eine Karte zieht, wartet die Ansicht mit Änderungen anderer. Bisher konnte die gezogene Karte dabei verschwinden.
 
 ### Behoben
 - Die Linie für heute stand in der Zeitleiste je nach Uhrzeit und Zeitzone einen Tag daneben.
+- Eine vertippte Jahreszahl macht die Zeitleiste nicht mehr unbrauchbar: Sie zeigt höchstens rund zehn Jahre und nennt Karten außerhalb.
 
 ## [4.42.0] – 2026-12-23
 

@@ -7,7 +7,8 @@ import { parseCsv } from './csv.js';
 
 export const MAX_PEOPLE = 300, MAX_DEPTH = 20;
 const MAX_TEXT = 120, WIDTH = 220, SIZE = 16, TREE_GAP = 80;
-const SEPARATOR = /\s+[–—|-]\s+/;
+// Genau ein Leerzeichen auf jeder Seite, den Rest entfernt trim: Mit \s+ wüchse die Zeit bei langen Lücken im Quadrat
+const SEPARATOR = /\s[–—|-]\s/;
 
 const tooMany = () => new Error(T`Höchstens ${MAX_PEOPLE} Personen auf einmal.`);
 
@@ -35,6 +36,9 @@ const HEADS = {
   boss: /^(vorgesetzte[r]?|vorgesetzte\/?r|leitung|berichtet an|manager|manager ?id|reports ?to|supervisor|superior|jefe|jefa|responsable)$/i,
 };
 
+// Ein Trenner im Namen läse sich sonst als Beginn der Rolle. Einen Strich am Anfang schützt ein zweiter, den parseOutline als Aufzählung entfernt.
+const safeName = (s) => (/^[-*•]\s/.test(s) ? '- ' : '') + `${s} `.replace(new RegExp(SEPARATOR, 'g'), '-').trim();
+
 /** CSV mit Kopfzeile (Name, Rolle, Vorgesetzte) in den eingerückten Text des Dialogs übersetzen */
 export function csvToOutline(csv) {
   const rows = parseCsv(csv);
@@ -61,8 +65,7 @@ export function csvToOutline(csv) {
   while (stack.length) {
     const [p, depth] = stack.pop();
     if (depth >= MAX_DEPTH) throw new Error(T`Höchstens ${MAX_DEPTH} Ebenen.`);
-    // Ein Trenner im Namen läse sich sonst als Beginn der Rolle
-    lines.push('  '.repeat(depth) + p.name.replace(new RegExp(SEPARATOR, 'g'), '-') + (p.role ? ` – ${p.role}` : ''));
+    lines.push('  '.repeat(depth) + safeName(p.name) + (p.role ? ` – ${p.role}` : ''));
     stack.push(...p.kids.reverse().map((k) => [k, depth + 1]));
   }
   // Wer im Kreis berichtet, hängt an keiner Spitze
