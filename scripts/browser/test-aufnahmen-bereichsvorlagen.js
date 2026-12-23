@@ -117,7 +117,8 @@ const webm = (p) => ev(p, async () => {
     };
     XMLHttpRequest.prototype.send = function (b) {
       window.uploads.most = Math.max(window.uploads.most, ++window.uploads.now);
-      this.addEventListener('loadend', () => window.uploads.now--);
+      // Beendet ist eine Anfrage mit der vollständigen Antwort; loadend käme erst nach dem Beginn der nächsten
+      this.addEventListener('readystatechange', () => this.readyState === 4 && window.uploads.now--);
       return real.call(this, b);
     };
     new MutationObserver(() => window.toasts.push(document.getElementById('toast')?.textContent)).observe(document.body, { childList: true, subtree: true, characterData: true });
