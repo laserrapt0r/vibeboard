@@ -129,7 +129,7 @@ const mid = (p, id) => core(p, (c, id) => {
     await core(A, (c) => c.app.emit('present', 'f1'));
     await A.waitForSelector('.modal .btn.primary');
     await click(A, '.modal .btn.primary', 'Für alle');
-    await until(A, 'Läuft', (c) => c.app.session.presentation?.clientId === c.app.sync.clientId);
+    await until(A, 'Läuft', (c) => c.app.session.presentation?.clientId === c.app.sync.connectionId);
     await B.bringToFront();
     await until(B, 'Ben folgt', () => document.body.classList.contains('audience'));
     await A.bringToFront();
@@ -165,7 +165,13 @@ const mid = (p, id) => core(p, (c, id) => {
     ok(log && !log.userId && log.user === 'Anonym', 'Die Aktivität nennt niemanden', log);
     ok((await api(B, 'POST', `/api/boards/${id}/chat`, { text: 'hallo' })).status === 403, 'Chat gesperrt');
     await A.bringToFront();
-    await click(A, '#incognito-banner .btn.primary', 'Beenden');
+    const ends = await core(A, (c) => c.app.session.incognito.endsAt);
+    await B.bringToFront();
+    await click(B, '#incognito-banner [data-key=extend]');
+    await A.bringToFront();
+    await until(A, 'Ben verlängert, ohne genannt zu werden', (c, was) => c.app.session.incognito.endsAt === was + 30 * 60000 && !/\bBen\b/.test(document.getElementById('incognito-banner').textContent), ends);
+    await click(A, '#incognito-banner [data-key=end]');
+    await until(A, 'Danach bleibt der eigene Zeiger verborgen, der Hinweis steht da', (c) => c.app.sync.quiet && !document.getElementById('incognito-banner').classList.contains('hidden'));
     await until(A, 'Beendet: Ben ist wieder zu sehen', (c) => !c.app.sync.incognito && [...c.app.peers.values()].some((p) => p.name === 'Ben'));
     ok(await core(A, (c) => c.getEl('geheim').anon === true), 'Die Notiz bleibt anonym');
   }

@@ -578,7 +578,7 @@ function openVotingMenu(anchor) {
   h('label', {}, T('Endet nach Minuten (optional)'), minutes),
   h('label', { class: 'check' }, autoEnd, T('Endet, sobald alle Anwesenden fertig sind')),
   h('label', { class: 'check' }, quiet, T('Inkognito-Modus, solange die Abstimmung läuft')),
-  h('p', { class: 'muted small' }, T('Im Inkognito-Modus sieht niemand, wer gerade da ist oder etwas ändert. Kommentare, Chat und Reaktionen sind so lange gesperrt.')),
+  h('p', { class: 'muted small' }, T('Im Inkognito-Modus sieht niemand, wer gerade da ist oder etwas ändert. Kommentare, Chat und Reaktionen sind so lange gesperrt. Ohne eigene Angabe endet die Abstimmung dann nach 60 Minuten.')),
   v && !v.active ? h('p', { class: 'muted small' }, T('Die Ergebnisse der letzten Abstimmung werden dabei verworfen.')) : null,
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Abstimmung starten'))));
   const m = modal(T('Abstimmung starten'), form);
@@ -1000,7 +1000,11 @@ function openHandover(anchor) {
   const people = [...app.peers.values()].filter((p) => ['editor', 'owner'].includes(p.role) && !p.away);
   menu(anchor, [
     { header: T('Präsentation übergeben an') },
-    ...(people.length ? people.map((p) => ({ label: p.name, icon: 'users', onClick: () => app.sync.op({ op: 'presentation', action: 'handover', to: p.clientId }) }))
+    ...(people.length ? people.map((p) => ({ label: p.name, icon: 'users', onClick: () => {
+      // Eine Hervorhebung auf dieser Folie gehört zu mir: Die nächste Person wüsste nichts von ihr
+      clearSlideSpot();
+      app.sync.op({ op: 'presentation', action: 'handover', to: p.clientId });
+    } }))
       : [{ label: T('Gerade ist niemand da, der das Board bearbeiten darf'), disabled: true }]),
   ], { placement: 'top' });
 }
@@ -1093,7 +1097,7 @@ let waitTimer = 0, offlineTimer = 0;
 
 const foreignPresentation = () => {
   const p = app.session.presentation;
-  return p?.active && p.slide && p.clientId !== app.sync.clientId ? p : null;
+  return p?.active && p.slide && p.clientId !== app.sync.connectionId ? p : null;
 };
 const presenterName = (p) => app.peers.get(p.clientId)?.name || p.by || T('Jemand');
 
@@ -1205,7 +1209,7 @@ app.on('session', (kind) => {
   if (kind !== 'all' && kind !== 'presentation') return;
   const p = app.session.presentation;
   if (present?.shared) {
-    if (p?.clientId === app.sync.clientId) present.live = true;
+    if (p?.clientId === app.sync.connectionId) present.live = true;
     else if (present.live && p?.active && p.from) {
       // Übergeben: ab jetzt im Publikum. Das eigene Ende darf die Präsentation der anderen Person nicht beenden.
       present.shared = false;
@@ -1216,16 +1220,20 @@ app.on('session', (kind) => {
     } else if (present.live || p?.active) {
       // Beendet, weil die Verbindung zu lange weg war oder die Leitung eingegriffen hat: Die Folien bleiben offen
       present.shared = present.live = false;
+      if (present.spot === 'all') present.spot = null; // hebt der Server mit der Präsentation auf
       toast(T('Die Präsentation läuft jetzt nur noch für dich.'), 5000);
     }
   }
-  else if (!present && p?.active && p.clientId === app.sync.clientId) takeOver(p);
+  else if (!present && p?.active && p.clientId === app.sync.connectionId) takeOver(p);
   syncAudience();
 });
 app.on('peers', renderAudienceBar);
 // Abgelehnt, bevor die Präsentation lief
 app.on('blocked', (why) => {
-  if (['reserved', 'presenting'].includes(why) && present?.shared && !present.live) present.shared = false;
+  if (['reserved', 'presenting'].includes(why) && present?.shared && !present.live) {
+    clearSlideSpot();
+    present.shared = false;
+  }
 });
 // Ohne Verbindung kommt kein Ende an: Die Ansicht darf dann niemanden festhalten. Die Begrüßung nimmt wieder mit, falls es weitergeht.
 function watchConnection() {
@@ -1470,11 +1478,11 @@ export function initCollab() {
     app.emit('loaded');
   });
   s.on('incognito', (msg) => {
-    setIncognito(msg.on);
+    setIncognito(msg.on, !!msg.auto);
     if (msg.on) app.hand = null;
     setPeers(msg.on ? [] : msg.peers);
     app.emit('peers');
-    app.emit('incognito', msg.on);
+    app.emit('incognito', msg.on, !!msg.auto);
     scheduleRender(true);
   });
   // Ergebnis des Abgleichs anzeigen. Unveränderte Stände lassen wir aus: Ein Neuzeichnen stört sonst laufende Eingaben.
@@ -1660,6 +1668,7 @@ export function initCollab() {
   });
   s.on('rights', refreshRights);
   s.on('otherUser', otherUser);
+  s.on('incognitoOver', () => app.emit('incognitoOver'));
   // Neue Leerlaufregel: Die Antwort nennt sie in der Kopfzeile (noteIdle). Verteilt, damit nicht alle gleichzeitig fragen
   s.on('idleRule', () => setTimeout(() => api('/api/auth/idle', { quiet: true }).catch(() => {}), Math.random() * 10000));
   s.on('reload', (msg) => {

@@ -1478,6 +1478,8 @@ function renderCommentPop() {
     const images = commentPop.images;
     if (!t && !images.length) return;
     if (images.some((x) => !x.info)) return toast(T('Das Bild wird noch hochgeladen …'));
+    // Angefangenes bleibt stehen und lässt sich nach dem Modus absenden
+    if (app.sync.incognito) return toast(T('Kommentare tragen einen Namen. Dein Text bleibt hier stehen, bis der Inkognito-Modus endet.'), 5000);
     const cur = getEl(commentPop.id);
     const sent = images.map((x) => x.info);
     // Sofort anzeigen; der Server ergänzt Autor und Zeitpunkt und schickt den gültigen Stand

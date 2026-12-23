@@ -12,8 +12,8 @@
 const Ops = () => globalThis.TextOps;
 const Runs = () => globalThis.TextRuns;
 const RETRY_MS = 4000;
-let counter = 0;
-const newId = () => `${Date.now().toString(36)}${(++counter).toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+// Nur Zufall: Zeit oder Zähler machten die Eingaben eines Fensters untereinander erkennbar
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 export const textKey = (t) => (t.cell ? `${t.id}|c|${t.cell[0]},${t.cell[1]}` : `${t.id}|f|${t.field}`);
 

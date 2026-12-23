@@ -968,6 +968,8 @@ function withOwnChanges(target, other, cur) {
   for (const k of new Set([...Object.keys(target), ...Object.keys(other)])) {
     if (rich && (k === 'text' || k === 'runs')) continue;
     if (k === 'priv' || k === 'privName' || JSON.stringify(target[k]) === JSON.stringify(other[k])) continue;
+    // Ein interaktiver Sticker, den während dieses Schrittes jemand weiterschaltete: Das war nicht der eigene Schritt
+    if (k === 'char' && target.states && JSON.stringify(target.states) === JSON.stringify(other.states)) continue;
     // Texte: Nur die eigene Änderung zurücknehmen, was andere dazugeschrieben haben, bleibt
     if (TEXT_KEYS.includes(k) && [target[k] ?? '', other[k], cur[k]].every((v) => typeof v === 'string')) out[k] = TextOps.merge3(other[k], target[k] ?? '', cur[k]);
     else if (k in target) out[k] = clone(target[k]);
@@ -3388,6 +3390,10 @@ export const gestureActive = () => !!drag;
 let penDown = null;
 const INK_TOOLS = new Set(['pen', 'highlighter', 'eraser']);
 const palm = (e) => penDown !== null && e.pointerType === 'touch';
+// Fenster gewechselt, während der Stift auflag: Das Loslassen kommt nie an, und Berührungen blieben ausgesperrt
+const penGone = () => (penDown = null);
+window.addEventListener('blur', penGone);
+document.addEventListener('visibilitychange', () => document.hidden && penGone());
 let spaceDown = false;
 const pointers = new Map();
 let lastCursorWorld = { x: 0, y: 0 };

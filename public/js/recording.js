@@ -26,6 +26,7 @@ function pickMime() {
 
 function openRecordDialog() {
   if (rec) return;
+  if (app.sync.incognito) return toast(T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'), 4000);
   const title = h('input', { type: 'text', maxlength: 120, placeholder: T('z. B. Rundgang durch die Architektur'), value: '' });
   const mic = h('input', { type: 'checkbox', checked: !!pickMime() && !!navigator.mediaDevices, disabled: !pickMime() || !navigator.mediaDevices });
   const max = (app.features && app.features.recordingMaxMinutes) || 10;
@@ -41,6 +42,29 @@ function openRecordDialog() {
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, h('span', { html: ICONS.record }), T('Aufnahme starten'))));
   const m = modal(T('Rundgang aufzeichnen'), form);
   setTimeout(() => title.focus(), 0);
+}
+
+// Leiste, solange eine fertige Aufnahme wartet. false: verworfen
+let unsavedRecording = false;
+addEventListener('beforeunload', (e) => unsavedRecording && e.preventDefault());
+function afterIncognito() {
+  return new Promise((resolve) => {
+    unsavedRecording = true;
+    const done = (keep) => {
+      unsavedRecording = false;
+      app.off('incognito', ended);
+      app.off('loaded', ended);
+      wait.remove();
+      resolve(keep);
+    };
+    const ended = () => !app.sync.incognito && done(true);
+    const wait = h('div', { id: 'rec-bar', class: 'panel', role: 'status' },
+      h('span', {}, T('Die Aufnahme wird gespeichert, sobald der Inkognito-Modus endet.')),
+      h('button', { class: 'btn small', onclick: () => done(false) }, T('Verwerfen')));
+    document.body.append(wait);
+    app.on('incognito', ended);
+    app.on('loaded', ended); // Ende während einer Unterbrechung
+  });
 }
 
 async function start(title, withMic) {
@@ -123,6 +147,8 @@ async function start(title, withMic) {
     }
     if (!save) return toast(T('Aufnahme verworfen'));
     if (duration < 1500) return toast(T('Die Aufnahme war zu kurz und wurde nicht gespeichert'));
+    // Vor dem Inkognito-Modus begonnen: Die Aufnahme trägt einen Namen und wartet darum auf sein Ende
+    if (app.sync.incognito && !(await afterIncognito())) return toast(T('Aufnahme verworfen'));
     try {
       await api(`/api/boards/${app.boardId}/recordings`, { method: 'POST', body: { title, durationMs: duration, track, audio } });
       toast(T('Rundgang gespeichert – alle mit Zugriff können ihn unter „Aufzeichnungen“ abspielen'), 5000);

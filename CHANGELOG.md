@@ -14,7 +14,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - **Zustimmen oder ablehnen** als zweite Abstimmungsart, beendete Abstimmungen wieder öffnen, Ergebnis als Bild speichern, Abstimmen mit der Tastatur (+ und −).
 - **Interaktive Sticker:** Ein Klick wechselt zwischen festgelegten Zuständen, auf Wunsch auch für Personen, die nur kommentieren dürfen.
 - **Notizstapel:** Teilnehmende ziehen einzelne Notizen in vorgegebener Farbe und Größe ab.
-- **Inkognito-Modus:** Niemand sieht, wer da ist oder von wem neue Beiträge und Änderungen stammen, wahlweise nur während einer Abstimmung. Der Dialog nennt auch die Grenzen, etwa gegenüber der Administration.
+- **Inkognito-Modus:** Niemand sieht, wer da ist oder von wem neue Beiträge und Änderungen stammen, wahlweise nur während einer Abstimmung. Er endet spätestens nach der beim Start gewählten Zeit (30 Minuten bis 8 Stunden) und lässt sich verlängern. Der Dialog nennt auch die Grenzen, etwa gegenüber der Administration.
 - **Musik zum Timer**, im Browser erzeugt, je Person stummschaltbar.
 - **Töne**, wenn andere etwas anlegen oder löschen (Einstellungen, von Haus aus aus).
 - **Nur mit Stift zeichnen:** Der Finger verschiebt und wählt (Einstellungen, von Haus aus aus).
@@ -23,6 +23,9 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Sicherheit
 - Während einer Abstimmung schickt der Server fremde Stimmen nicht mehr an die Browser. Bisher waren sie nur ausgeblendet. Auch das Ergebnis enthält keine Kennungen anderer Personen mehr.
 - Timer und Abstimmungen übernehmen nur noch bekannte Felder.
+- Die Kennung einer Verbindung bildet jetzt der Server je Person. Eine fremde lässt sich weder erfragen noch vorab besetzen.
+- Kennungen einzelner Eingabeschritte gehen nur noch an die Person, von der sie stammen. Sie enthalten keine Uhrzeit und keinen Zähler mehr.
+- Über die API angelegte Elemente haben dieselbe Form der Kennung wie im Browser angelegte.
 
 ## [4.38.0] – 2026-12-23
 

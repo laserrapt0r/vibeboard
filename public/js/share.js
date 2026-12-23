@@ -326,7 +326,7 @@ async function guestSection(body, boardId, passwordRequired) {
       list.append(h('div', { class: 'member' },
         h('span', { class: 'avatar sm guest', html: ICONS.guest }),
         h('div', { class: 'member-name' }, h('b', {}, l.label || T('Gastlink')),
-          h('span', { class: 'muted small' }, T`${ROLE_TEXT[l.role]} · ${l.expired ? T('abgelaufen') : T('gültig bis ') + new Date(l.expiresAt).toLocaleDateString(LOCALE)} · ${l.guests} Gast/Gäste`),
+          h('span', { class: 'muted small' }, `${ROLE_TEXT[l.role]} · ${l.expired ? T('abgelaufen') : T('gültig bis ') + new Date(l.expiresAt).toLocaleDateString(LOCALE)}`, l.guests === null ? null : T` · ${l.guests} Gast/Gäste`),
           l.expired ? null : passwordRow({ has: l.hasPassword, required: passwordRequired, save: async (value) => {
             await api(`/api/boards/${boardId}/guest-links/${l.id}`, { method: 'PATCH', body: { password: value } });
             renderList((await api(`/api/boards/${boardId}/guest-links`)).links);

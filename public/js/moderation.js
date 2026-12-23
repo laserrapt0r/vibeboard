@@ -142,7 +142,7 @@ const REASONS = {
   reserved: T('Das ist während der Moderation den Moderierenden vorbehalten.'),
   retroLead: T('Die Retro steuert, wer sie gestartet hat.'),
   incognito: T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'),
-  incognitoLate: T('Diese Änderung entstand im Inkognito-Modus und kam zu spät an. Sie wurde nicht übernommen, damit kein Name dabei steht.'),
+  incognitoLate: T('Nach dem Ende des Inkognito-Modus geht das nicht mehr ohne Namen. Die Änderung wurde nicht übernommen.'),
   incognitoBusy: T('Der Inkognito-Modus geht erst, wenn Präsentation, Gruppenarbeit, privater Modus, Retro, Besprechung, Schätzrunde und Umfrage beendet sind.'),
   incognitoLead: T('Den Inkognito-Modus beendet, wer ihn gestartet hat, der Besitzer oder die Moderation.'),
   handover: T('Übergeben geht nur an eine anwesende Person, die dieses Board bearbeiten und präsentieren darf.'),

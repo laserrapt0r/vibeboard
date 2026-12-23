@@ -83,6 +83,15 @@ const ARCHIVE_ALLOWED = new Map(Object.entries({
   'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen', 'DELETE /api/boards/:id/embeds/:eid': 'Einbettung widerrufen',
   'DELETE /api/boards/:id/access-request': 'eigene Anfrage zurückziehen', 'POST /api/boards/:id/signal': 'flüchtig, ändert nichts; ohne Verbindung ohnehin 409',
 }));
+// Im Inkognito-Modus bleibt nur lesbar, was nichts Neues über Personen verrät. Alles andere muss gesperrt sein, siehe incognito().
+const INCOGNITO_READABLE = new Map(Object.entries({
+  '': 'Name, Rolle und Einstellungen', '/events': 'Verbindung; ohne Anwesende', '/poll': 'nur die eigene Verbindung', '/activity': 'im Modus ohne Namen',
+  '/versions': 'Neues entsteht im Modus nur von selbst', '/previous-actions': 'andere Boards', '/polls': 'frühere Ergebnisse, neue sind gesperrt',
+  '/members': 'Zugriff vergibt nur der Besitzer', '/share-candidates': 'Konten, kein Bezug zum Board', '/access-request': 'eigene Anfrage', '/access-requests': 'wer anfragt, zeigt sich bewusst; steht im Dialog',
+  '/slide-notes': 'ohne Namen', '/thumb': 'Bild', '/reviews': 'von vorher, neue sind gesperrt', '/chat': 'von vorher, neue sind gesperrt', '/comment-follows': 'eigene Einstellung', '/follow': 'eigene Einstellung',
+  '/comment-images/:iid': 'von vorher', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/conference': 'steht im Dialog als nicht verborgen',
+  '/recordings': 'von vorher', '/recordings/:rid': 'von vorher', '/recordings/:rid/audio': 'von vorher', '/files': 'von vorher', '/files/:fid': 'von vorher', '/files/:fid/view': 'von vorher', '/files/:fid/pdf': 'von vorher', '/files/:fid/info': 'von vorher', '/files/:fid/preview': 'von vorher',
+}));
 // Geben ohne Objekt-Bezug bewusst 404 auch für Berechtigte (kein Testinhalt vorhanden)
 const NO_FIXTURE = new Set(['GET /api/embed', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSFIhAJbzBA3rQ8u4AAAAAElFTkSuQmCC';
@@ -2328,7 +2337,7 @@ async function boardSecurity(people, ids) {
   await editor.call('POST', `${url}/signal`, { clientId: quiet.client, kind: 'cursor', data: { x: 1, y: 1 } });
   await pollClient(editor, url); // kommt dazu
   const heard = await watch.next();
-  check(heard.includes('geheim von wem') && !heard.includes(quiet.client) && !/"userId"|"editor"/.test(heard) && !/"type":"(join|signal|leave)"/.test(heard), `Inkognito: Spur der Person in der Verteilung → ${heard.slice(0, 300)}`);
+  check(quiet.hello.me.clientId !== quiet.client && heard.includes('geheim von wem') && !heard.includes(quiet.client) && !heard.includes(quiet.hello.me.clientId) && !/"userId"|"editor"/.test(heard) && !/"type":"(join|signal|leave)"/.test(heard), `Inkognito: Spur der Person in der Verteilung → ${heard.slice(0, 300)}`);
   const log = await owner.json('GET', `${url}/activity`);
   const entry = log.items.find((e) => e.elementId === 'zi');
   check(entry && !entry.userId && entry.user === 'Anonym', `Inkognito: Aktivität nennt die Person → ${JSON.stringify(entry || log).slice(0, 200)}`);
@@ -2337,7 +2346,7 @@ async function boardSecurity(people, ids) {
     check(r.status === 403 && r.text.includes('"incognito"'), `Inkognito: ${method} ${path} → ${r.status} ${r.text}`);
   }
   const noted = await editor.json('POST', `${url}/ops`, { clientId: quiet.client, ops: [{ op: 'comment', action: 'add', id: 'zk', x: 0, y: 0, text: 'mit Namen' }] });
-  check(noted.error && !(await pollClient(owner, url)).hello.board.elements.zk, 'Inkognito: Kommentar mit Namen angenommen');
+  check(noted.error && noted.heldComments?.[0] === 'zk' && !(await pollClient(owner, url)).hello.board.elements.zk, 'Inkognito: Kommentar mit Namen angenommen');
   await ops(owner, oc, [{ op: 'incognito', active: false }]);
   check((await pollClient(editor, url)).hello.board.elements.zi.anon === true && !(await pollClient(editor, url)).hello.board.elements.zi.author, 'Inkognito: Danach steht der Name am Element');
   check((await owner.call('POST', `${url}/chat`, { text: 'hallo' })).status < 300, 'Inkognito: Gegenprobe, Chat geht danach nicht');
@@ -2362,6 +2371,79 @@ async function boardSecurity(people, ids) {
   const get = (who) => fetch(`${BASE}/api/boards/${ids.id}/files/${ids.fid}`, { headers: { Cookie: who.cookie, 'If-None-Match': etag } });
   check(r.headers.get('cache-control') === 'private, no-cache' && !!etag && (await get(owner)).status === 304, 'Datei: Zwischenspeicher ohne Nachfrage');
   check([403, 404].includes((await get(stranger)).status), 'Datei: Nachfrage ohne Rechte bestätigt');
+}
+
+// Inkognito-Modus: Kein Weg zeigt, wer dazukam, und namenlos nachreichen kann nur, wer dabei war
+async function incognito(people, ids, list) {
+  const { admin, owner, editor, viewer } = people;
+  const { id, url } = await ownBoard(owner, 'Inkognito', [{ id: 'n1', type: 'sticky', x: 300, y: 0, w: 100, h: 100, text: 'von vorher', z: 1 }]);
+  for (const role of ['editor', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  await owner.json('PATCH', url, { linkAccess: 'view' });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 });
+  const marks = [`MARKE-GAST-${Math.random().toString(36).slice(2, 8)}`, `MARKE-BESUCH-${Math.random().toString(36).slice(2, 8)}`];
+  const arrive = async (n) => {
+    const guest = new Person('inkognitogast');
+    await guest.json('POST', '/api/guest/join', { token, name: marks[0] + n, consent: true });
+    await admin.json('POST', '/api/admin/users', { name: marks[1] + n, email: `besuch${n}@example.org`, password: PASSWORD, role: 'user' });
+    const visitor = await login(new Person('besuch'), `besuch${n}@example.org`);
+    for (const p of [guest, visitor]) await pollClient(p, url);
+    await new Promise((r) => setTimeout(r, 200)); // Der Besuch wird nach der Antwort vermerkt
+  };
+  const reads = list.filter((r) => r.method === 'GET' && /^\/api\/boards\/:id(\/|$)/.test(r.pattern));
+  const sub = (r) => r.pattern.slice('/api/boards/:id'.length);
+  const everything = async () => {
+    const out = {};
+    for (const r of reads.filter((x) => !['/poll', '/thumb'].includes(sub(x)))) out[r.key] = (await owner.call('GET', fill(r, { ...ids, id }))).text;
+    for (const path of ['/api/boards', '/api/teams', '/api/tasks', '/api/notifications', '/api/search?q=MARKE', '/api/trash', '/api/folders']) out[path] = (await owner.call('GET', path)).text;
+    return out;
+  };
+  const oc = await pollClient(owner, url), ec = await pollClient(editor, url), vc = await pollClient(viewer, url);
+  const ops = (p, c, list, more = {}) => p.call('POST', `${url}/ops`, { clientId: c.client, ops: list, ...more });
+  const note = (nid) => ({ op: 'upsert', el: { id: nid, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: nid, z: 1 } });
+
+  await arrive(1);
+  const before = JSON.stringify(await everything());
+  check(marks.every((m) => before.includes(m + 1)), 'Inkognito: Gegenprobe, Dazugekommene stehen nirgends');
+  await ops(owner, oc, [{ op: 'incognito', active: true }]);
+  for (const r of reads) {
+    if (sub(r) === '/poll') continue;
+    const s = await owner.call('GET', fill(r, { ...ids, id }));
+    const blocked = s.status === 403 && s.text.includes('"code":"incognito"');
+    check(blocked !== INCOGNITO_READABLE.has(sub(r)), `Inkognito: ${r.key} ist ${blocked ? 'gesperrt' : 'lesbar'} → ${s.status}. Im Test und in INCOGNITO_READS bewusst einordnen.`);
+  }
+  await oc.next();
+  await arrive(2);
+  await ops(editor, ec, [note('waehrend')]); // damit sicher etwas zu holen ist
+  const during = { ...(await everything()), Live: await oc.next() };
+  for (const [name, text] of Object.entries(during)) check(!marks.some((m) => text.includes(m + 2)), `Inkognito: Dazugekommene stehen in ${name}`);
+  const listed = JSON.parse(during['/api/boards']);
+  check([...listed.owned, ...listed.shared].find((b) => b.id === id)?.online === null, 'Inkognito: Übersicht zählt Anwesende');
+  check(during.Live.includes('waehrend'), 'Inkognito: Gegenprobe, Live-Stream');
+
+  // Verbindungskennungen gehören der Person: Eine fremde lässt sich weder abfragen noch benutzen noch besetzen
+  const same = await viewer.call('GET', `${url}/events?client=${ec.client}&transport=poll`);
+  check(same.status === 200 && JSON.parse(same.text).messages[0].me.clientId !== ec.hello.me.clientId, `Kennung: Benutzung verrät die andere Verbindung → ${same.status}`);
+  const free = `frei${Math.random().toString(36).slice(2, 14)}`;
+  const guessed = await viewer.call('GET', `${url}/events?client=${free}&transport=poll`), later = await editor.call('GET', `${url}/events?client=${free}&transport=poll`);
+  check(guessed.status === 200 && later.status === 200, 'Kennung: lässt sich für andere besetzen');
+  for (const taken of [ec.hello.me.clientId, 'gibtesnicht0001']) {
+    const s = await viewer.call('POST', `${url}/ops`, { clientId: taken, ops: [] });
+    check(s.status === 409 && s.text === (await viewer.call('POST', `${url}/ops`, { clientId: 'gibtesnicht0002', ops: [] })).text, 'Kennung: vergebene und freie unterscheiden sich');
+  }
+
+  // Nachreichen ohne Namen
+  await ops(owner, oc, [{ op: 'incognito', active: false }]);
+  const flagged = { incognito: true };
+  check((await ops(editor, ec, [note('nachzug')], flagged)).status === 200, 'Inkognito: Nachzügler abgelehnt');
+  const wipe = await ops(editor, ec, [{ op: 'delete', id: 'n1' }, { op: 'rename', name: 'Namenlos' }], flagged);
+  check(wipe.text.includes('"incognitoLate"'), `Inkognito: Nachzügler löscht Fremdes ohne Namen → ${wipe.text.slice(0, 120)}`);
+  check((await ops(editor, ec, [note('normal')])).status === 200, 'Inkognito: Gegenprobe, normale Änderung');
+  const over = (s, what) => check(s.status === 409 && s.text.includes('"code":"incognito_over"'), `Inkognito: ${what} → ${s.status} ${s.text.slice(0, 120)}`);
+  over(await ops(editor, ec, [note('spaet1')], flagged), 'nach der ersten Anfrage ohne Kennzeichen weiter namenlos');
+  over(await ops(editor, await pollClient(editor, url), [note('spaet2')], flagged), 'neue Verbindung schreibt namenlos');
+  const els = (await pollClient(owner, url)).hello.board.elements;
+  check(els.nachzug?.anon && els.normal && !els.normal.anon && els.n1 && !els.spaet1 && !els.spaet2, `Inkognito: Stand danach → ${Object.keys(els)}`);
+  check((await viewer.call('GET', `${url}/people`)).status === 200 && vc.client, 'Inkognito: people bleibt danach gesperrt');
 }
 
 // Aktivitäten: Lösung und fremde Antworten bleiben bis zum Auflösen auf dem Server, für jede Rolle und auf jedem Weg
@@ -3116,6 +3198,7 @@ async function main() {
     await linkCards(people);
     await attachments(people);
     await activities(people);
+    await incognito(people, ids, list);
     await boardSecurity(people, ids);
     await embedding(people);
     await conferences(people);

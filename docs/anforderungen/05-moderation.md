@@ -195,7 +195,7 @@
   - Beim Start lassen sich ein Frame und die Elementarten wählen, über die abgestimmt wird. Es zählt, ob die Mitte des Elements im Frame liegt. Der Bereich ist auf dem Board umrandet, der Hinweis nennt beides. Der Server lehnt andere Stimmen ab.
   - Verlässt ein Element den Bereich oder wird es umgewandelt, nimmt es keine neuen Stimmen an; vergebene lassen sich zurücknehmen und werden wieder frei. Wird der Frame gelöscht, sind keine Stimmen mehr möglich, statt dass das ganze Board gilt.
   - „Ich bin fertig“ meldet und widerruft jede Person selbst. Alle sehen nur die Zahl, nicht wer. Gezählt werden Personen, nicht Fenster.
-  - Wahlweise endet die Abstimmung von selbst, sobald alle Anwesenden fertig sind, nach 1–180 Minuten oder bei dem, was zuerst eintritt. Geht jemand, prüft der Server nach 6 Sekunden neu, damit ein kurzer Aussetzer sie nicht beendet. Ein Neustart des Servers verliert das Ende nicht.
+  - Wahlweise endet die Abstimmung von selbst, sobald alle Anwesenden fertig sind, nach 1–180 Minuten oder bei dem, was zuerst eintritt. Geht jemand, prüft der Server nach 6 Sekunden neu, damit ein kurzer Aussetzer sie nicht beendet; auch eine Fertigmeldung anderer beendet sie in dieser Frist nicht. Ein Neustart des Servers verliert das Ende nicht.
   - „Wieder öffnen“ im Ergebnis setzt eine beendete Abstimmung mit allen Stimmen fort; Fertigmeldungen und Frist beginnen neu. Das darf, wer sie beenden dürfte. Regeln einer begonnenen Abstimmung lassen sich nicht ändern.
   - Archivieren beendet sie.
 
@@ -222,7 +222,7 @@
   - „Für alle hervorheben“ im Menü eines Frames, „Bereich hervorheben“ im Menü „Moderieren“ (Auswahl oder aufgezogener Bereich) und ein Knopf in der Präsentationsleiste.
   - Starten und beenden darf, wer bearbeiten darf; sind die Werkzeuge der Moderation vorbehalten, nur Moderierende. Wer später kommt, sieht es auch.
   - Jede Person kann es für sich aufheben und wieder einschalten. Das Board bleibt bedienbar, die Ansicht springt nicht.
-  - Ein hervorgehobener Frame wandert mit. Ist er gelöscht, ist nichts abgedunkelt. Archivieren und das Wiederherstellen einer Version beenden es.
+  - Ein hervorgehobener Frame wandert mit. Ist er gelöscht, ist nichts abgedunkelt. Was die präsentierende Person auf der Folie hervorhebt, endet mit Übergabe oder Ende der Präsentation. Archivieren und das Wiederherstellen einer Version beenden es.
   - Es ist kein Zugriffsschutz und erscheint in keinem Export.
 
 ### REQ-MOD-022 Interaktive Sticker
@@ -230,8 +230,8 @@
 - **Beschreibung:** Ein Sticker wechselt beim Anklicken zwischen festen Zuständen, etwa offen, Zustimmung, Ablehnung.
 - **Akzeptanzkriterien:**
   - „Zustände zum Anklicken …“ legt zwei bis sechs Zeichen fest oder übernimmt einen Vorschlag. Punkte unter dem Sticker zeigen, dass er sich schalten lässt und wo er steht.
-  - Klick, Antippen oder Enter am ausgewählten Sticker schaltet weiter; Ziehen verschiebt ihn. Schalten steht nicht in „Rückgängig“.
-  - Bearbeitende schalten immer (nicht bei Sperren der Moderation oder gesperrter Ebene). Kommentierende und Gäste mit Kommentarrecht nur, wenn es am Sticker erlaubt ist. Während einer Moderation ändert diese Erlaubnis nur sie. Ansehende nie.
+  - Klick, Antippen oder Enter am ausgewählten Sticker schaltet weiter; Ziehen verschiebt ihn. Schalten steht nicht in „Rückgängig“, und „Rückgängig“ setzt keine Schaltung anderer zurück.
+  - Bearbeitende schalten immer. Bei gesperrter Ebene niemand, bei Sperren der Moderation (Bearbeiten oder Element) nur Moderierende, auch wenn der Sticker für alle freigegeben ist. Kommentierende und Gäste mit Kommentarrecht nur, wenn es am Sticker erlaubt ist. Während einer Moderation ändert diese Erlaubnis nur sie. Ansehende nie.
   - Der Server nimmt nur die festgelegten Zustände an. Exporte, Einbettung und API zeigen den aktuellen.
 
 ### REQ-MOD-023 Notizstapel
@@ -255,10 +255,15 @@
 - **Seit:** 4.39.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Alle arbeiten offen am selben Board, aber niemand sieht, wer da ist und von wem etwas stammt.
 - **Akzeptanzkriterien:**
-  - Einschalten darf, wer bearbeiten darf (bei vorbehaltenen Werkzeugen nur Moderierende), beenden nur, wer eingeschaltet hat, der Besitzer oder die Moderation. Wahlweise gilt er genau für die Dauer einer Abstimmung. Der Dialog und die Leiste sagen allen, was verborgen ist und was nicht.
-  - Durchgesetzt wird er auf dem Server: Mauszeiger, Auswahl, Textcursor, „schreibt gerade“, Kommen und Gehen, Hände und die Liste der Anwesenden verlassen ihn nicht, auch nicht an Besitzer, in SSE, Long-Polling und für später Kommende.
+  - Einschalten darf, wer bearbeiten darf (bei vorbehaltenen Werkzeugen nur Moderierende), beenden nur, wer eingeschaltet hat, der Besitzer oder die Moderation. Wahlweise gilt er genau für die Dauer einer Abstimmung; ohne eigene Frist endet diese dann nach 60 Minuten. Der Dialog und die Leiste sagen allen, was verborgen ist und was nicht.
+  - Beim Einschalten wird eine Höchstdauer gewählt (30 Minuten bis 8 Stunden, sonst 60 Minuten), damit er nicht bestehen bleibt, wenn alle Berechtigten gegangen sind. Verlängern um 30 Minuten darf jede Person, die bearbeiten darf; wer es war, erfährt niemand. Eine Minute vor dem Ende erscheint ein Hinweis.
+  - Durchgesetzt wird er auf dem Server: Mauszeiger, Auswahl, Textcursor, „schreibt gerade“, Kommen und Gehen, Hände und die Liste der Anwesenden verlassen ihn nicht, auch nicht an Besitzer, in SSE, Long-Polling und für später Kommende. Kennungen von Verbindungen und Eingabeschritten gehen nicht an andere. Ein Test vergleicht, was andere erfahren, wenn eine oder zwei Personen dasselbe tun: Es muss gleich sein. Vergeben wird die Kennung einer Verbindung vom Server je Person; eine fremde lässt sich nicht erfragen oder besetzen.
+  - Lesewege sind ebenso gesperrt, bis sie erlaubt sind. Personenliste, Zahl der Gäste je Gastlink und Zahl der Anwesenden in der Übersicht fehlen so lange, auch für Besitzer und auch, wenn das Board gerade nicht geladen ist.
+  - Ob eine Aktion gelingt, hängt nicht davon ab, ob eine bestimmte Person da ist. Eine laufende Moderation beenden darum nur Berechtigte, auch wenn keine moderierende Person da ist.
   - Neue Elemente sind dauerhaft anonym, auch nach dem Ende, in Exporten, Versionen, API und nach Löschen und Zurückholen. Änderungen und Löschungen stehen in Aktivität, Benachrichtigungen, E-Mails und Webhooks als „Anonym“ ohne Kennung. Das gilt auch für Änderungen über die API.
   - Alles, was ohne Namen nicht geht, ist gesperrt: Kommentare, Chat, Reaktionen, Schätzrunde, Umfragen, Besprechung, Retro, Präsentation, Gruppenarbeit, privater Modus, Dateien, eigene Versionen, Prüfungen, Hand heben. Umgekehrt lässt er sich nicht einschalten, solange davon etwas läuft. Neue Routen sind gesperrt, bis sie ausdrücklich erlaubt sind.
-  - Entstand eine Änderung im Modus und kommt wegen fehlender Verbindung erst nach seinem Ende an, bleibt sie anonym. Nach mehr als 30 Minuten wird sie abgelehnt.
-  - **Nicht verborgen** und so benannt: Namen an allem von vorher; wer den Modus, eine Abstimmung oder die Moderation gestartet hat; die Zahl der Anwesenden; Teilnehmende einer schon laufenden Konferenz; Rückschlüsse aus Inhalt, Schreibweise und Zeitpunkt. Die Administration des Servers kann aus Protokollen, Datenbank und Netzwerkdaten unter Umständen zuordnen; der Modus ist keine Anonymität gegenüber dem Betrieb. Das Sicherheitsprotokoll hält Verwaltung wie Einladungen weiter mit Namen fest.
+  - Entstand eine Änderung im Modus und kommt erst nach seinem Ende an, bleibt sie anonym. Das gilt nur für Verbindungen, die beim Ende bestanden oder höchstens 60 Sekunden vorher abrissen, höchstens 60 Sekunden lang und nur bis zu ihrer ersten gewöhnlichen Änderung. Fremde Elemente mit Namen löschen und Einstellungen ändern geht so nicht. Alles Spätere übernimmt der Server nicht, und der Browser fragt, ob es mit Namen gespeichert oder verworfen werden soll.
+  - Nach dem Ende zeigt der Browser Mauszeiger, Auswahl und Textcursor erst wieder, wenn die Person den Hinweis sehen konnte (3 Sekunden, bei Ende durch Zeitablauf 8) und danach klickt, tippt oder zeichnet.
+  - Vor dem Modus Begonnenes geht nicht verloren: Ein halber Kommentar bleibt stehen, ein schon abgeschickter und eine laufende Rundgang-Aufnahme werden nach dem Ende gespeichert.
+  - **Nicht verborgen** und so benannt: Namen an allem von vorher; wer den Modus, eine Abstimmung oder die Moderation gestartet hat; wer das Board freigibt oder um Zugriff bittet; bei Abstimmungen die Zahl der Anwesenden; Teilnehmende einer schon laufenden Konferenz; nach dem Ende, wer dann noch da ist oder das Board inzwischen erstmals geöffnet hat; Rückschlüsse aus Inhalt, Schreibweise und Zeitpunkt, auch aus der Sprache voreingestellter Texte und Angaben in Bildern. Die Administration des Servers kann aus Protokollen, Datenbank und Netzwerkdaten unter Umständen zuordnen; der Modus ist keine Anonymität gegenüber dem Betrieb. Das Sicherheitsprotokoll hält Verwaltung wie Einladungen weiter mit Namen fest.
   - Kommentare sind bewusst gesperrt statt anonym: Antworten, Erwähnungen, Zuständige und Benachrichtigungen brauchen die Person.
