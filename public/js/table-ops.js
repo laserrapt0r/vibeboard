@@ -18,6 +18,15 @@
   // Diese Eigenschaften dürfen per Patch geändert werden (Zellinhalte und -formate laufen separat)
   const PROPS = ['x', 'y', 'w', 'h', 'z', 'colW', 'rowH', 'header', 'headerFill', 'stroke', 'fill', 'fontSize', 'textColor', 'locked', 'groupId', 'link'];
 
+  const MAX_ROWS = 200, MAX_COLS = 50;
+
+  /** Größe einer Tabelle in den erlaubten Grenzen. Überall statt t.rows und t.cols benutzen, wo die Zahl eine Länge bestimmt:
+   *  Gespeicherte Tabellen können aus älteren Versionen oder Importen andere Werte tragen. */
+  function size(t) {
+    const whole = (v, max) => Math.max(1, Math.min(max, Math.round(Number(v)) || 1));
+    return { rows: whole(t && t.rows, MAX_ROWS), cols: whole(t && t.cols, MAX_COLS) };
+  }
+
   function fractions(list, n) {
     const ok = Array.isArray(list) && list.length === n && list.every((v) => Number.isFinite(v) && v > 0);
     if (!ok) return Array(n).fill(1 / n);
@@ -25,16 +34,47 @@
     return list.map((v) => v / sum);
   }
 
+  // Was über die Grenzen hinaus in cells steht (etwa aus einer importierten Tabelle mit 60 Spalten), zeigt das Board nicht. Es bleibt aber
+  // erhalten und rückt beim Löschen nach (siehe pullIn). Diese Zeilen und Zellen werden nie aufgefüllt: Es können sehr viele sein.
   function grid(t) {
-    const rows = Math.max(1, t.rows | 0), cols = Math.max(1, t.cols | 0);
+    const { rows, cols } = size(t);
+    const cells = Array.isArray(t.cells) ? t.cells : [];
+    const filled = (v) => v != null && v !== '';
+    const rowOf = (r) => {
+      const row = Array.isArray(cells[r]) ? cells[r] : [];
+      let end = cols === MAX_COLS ? row.length : 0;
+      while (end > cols && !filled(row[end - 1])) end--;
+      return Array.from({ length: Math.max(cols, end) }, (_, c) => (row[c] != null ? String(row[c]) : ''));
+    };
+    const all = Array.from({ length: rows }, (_, r) => rowOf(r));
+    let last = rows === MAX_ROWS ? cells.length : 0;
+    while (last > rows && !(Array.isArray(cells[last - 1]) && cells[last - 1].some(filled))) last--;
+    for (let r = rows; r < last; r++) all.push(Array.isArray(cells[r]) ? cells[r].map((v) => (v != null ? String(v) : '')) : []);
     return {
-      rows, cols,
-      cells: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => (t.cells && t.cells[r] && t.cells[r][c] != null ? String(t.cells[r][c]) : ''))),
+      rows, cols, cells: all,
       styles: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => (t.styles && t.styles[r] && t.styles[r][c]) || null)),
       colDefs: Array.isArray(t.colDefs) ? Array.from({ length: cols }, (_, c) => t.colDefs[c] || null) : null,
       colPx: fractions(t.colW, cols).map((f) => f * t.w),
       rowPx: fractions(t.rowH, rows).map((f) => f * t.h),
     };
+  }
+
+  const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+
+  // Nach dem Löschen: Zeilen und Spalten jenseits der Grenze rücken in den frei gewordenen Platz
+  function pullIn(g) {
+    while (g.rowPx.length < g.rows && g.cells.length > g.rowPx.length) {
+      g.rowPx.push(mean(g.rowPx));
+      g.styles.push(Array(g.colPx.length).fill(null));
+    }
+    let widest = 0;
+    for (const row of g.cells) widest = Math.max(widest, row.length);
+    while (g.colPx.length < g.cols && widest > g.colPx.length) {
+      g.colPx.push(mean(g.colPx));
+      g.styles.forEach((row) => row.push(null));
+      if (g.colDefs) g.colDefs.push(null);
+    }
+    for (let r = 0; r < g.rowPx.length; r++) while (g.cells[r].length < g.colPx.length) g.cells[r].push('');
   }
 
   function rebuild(t, g) {
@@ -48,28 +88,29 @@
   // Zellinhalte, Zellformate und Eigenschaften setzen; Zellen außerhalb der Tabelle werden ignoriert
   function applyPatch(t, p) {
     if (!t || t.type !== 'table' || !p) return t;
-    const out = { ...t };
+    const out = { ...t }, { rows, cols } = size(t);
+    const inside = (r, c) => Number.isInteger(r) && Number.isInteger(c) && r >= 0 && r < rows && c >= 0 && c < cols;
     if (Array.isArray(p.cells) && p.cells.length) {
       out.cells = (t.cells || []).map((row) => (Array.isArray(row) ? [...row] : []));
       for (const e of p.cells) {
         if (!Array.isArray(e)) continue;
         const [r, c, text] = e;
-        if (!(r >= 0 && r < t.rows && c >= 0 && c < t.cols)) continue;
+        if (!inside(r, c)) continue;
         while (out.cells.length <= r) out.cells.push([]);
         out.cells[r][c] = String(text == null ? '' : text).slice(0, 10000);
       }
     }
     if (Array.isArray(p.styles) && p.styles.length) {
-      out.styles = Array.from({ length: t.rows }, (_, r) => Array.from({ length: t.cols }, (_, c) => (t.styles && t.styles[r] && t.styles[r][c]) || null));
+      out.styles = Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => (t.styles && t.styles[r] && t.styles[r][c]) || null));
       for (const e of p.styles) {
         if (!Array.isArray(e)) continue;
         const [r, c, st] = e;
-        if (!(r >= 0 && r < t.rows && c >= 0 && c < t.cols)) continue;
+        if (!inside(r, c)) continue;
         out.styles[r][c] = st && typeof st === 'object' && Object.keys(st).length ? st : null;
       }
     }
     if (Array.isArray(p.defs) && p.defs.length) {
-      const defs = Fields.patchDefs(t.colDefs, t.cols, p.defs);
+      const defs = Fields.patchDefs(t.colDefs, cols, p.defs);
       if (defs) out.colDefs = defs;
       else delete out.colDefs;
     }
@@ -86,7 +127,6 @@
   /* Verbundene Zellen: Die erste Zelle trägt in ihrem Format, wie viele Zeilen (rs) und Spalten (cs) sie einnimmt. Die übrigen Zellen des
      Bereichs sind verdeckt, ihr Inhalt bleibt gespeichert. So wandert die Angabe bei allen Änderungen mit der Zelle mit. */
 
-  const MAX_ROWS = 200, MAX_COLS = 50;
   const span = (v) => (Number.isInteger(v) && v > 1 ? v : 1);
 
   // Alle verbundenen Bereiche [r0, c0, r1, c1]. Ragt einer über den Rand, endet er dort; überschneiden sich zwei, gilt der obere bzw. linke.
@@ -94,7 +134,7 @@
   const known = new WeakMap();
   function merges(t) {
     if (!t || !Array.isArray(t.styles)) return [];
-    const rows = Math.max(1, t.rows | 0), cols = Math.max(1, t.cols | 0);
+    const { rows, cols } = size(t);
     const hit = known.get(t.styles);
     if (hit && hit.rows === rows && hit.cols === cols) return hit.list;
     const list = findMerges(t, rows, cols);
@@ -187,7 +227,6 @@
     if (!t || t.type !== 'table' || !s) return null;
     const g = grid(t);
     const count = Math.max(1, Math.min(100, s.count | 0 || 1));
-    const avg = (list) => list.reduce((a, b) => a + b, 0) / list.length;
     const joined = merges(t);
     // Verschwindet nur der Anfang eines verbundenen Bereichs, behält der Rest Inhalt und Format
     if (s.action === 'deleteRows' || s.action === 'deleteCols') {
@@ -204,7 +243,7 @@
       case 'insertRows': {
         const at = Math.max(0, Math.min(g.rows, s.at | 0));
         if (g.rows + count > MAX_ROWS) return null;
-        const size = Number(s.size) > 0 ? Number(s.size) : avg(g.rowPx);
+        const size = Number(s.size) > 0 ? Number(s.size) : mean(g.rowPx);
         for (let i = 0; i < count; i++) {
           g.cells.splice(at, 0, Array(g.cols).fill(''));
           g.styles.splice(at, 0, Array(g.cols).fill(null));
@@ -215,7 +254,7 @@
       case 'insertCols': {
         const at = Math.max(0, Math.min(g.cols, s.at | 0));
         if (g.cols + count > MAX_COLS) return null;
-        const size = Number(s.size) > 0 ? Number(s.size) : avg(g.colPx);
+        const size = Number(s.size) > 0 ? Number(s.size) : mean(g.colPx);
         for (let i = 0; i < count; i++) {
           g.cells.forEach((row) => row.splice(at, 0, ''));
           g.styles.forEach((row) => row.splice(at, 0, null));
@@ -230,6 +269,7 @@
         g.cells.splice(at, count);
         g.styles.splice(at, count);
         g.rowPx.splice(at, count);
+        pullIn(g);
         break;
       }
       case 'deleteCols': {
@@ -239,6 +279,7 @@
         g.styles.forEach((row) => row.splice(at, count));
         g.colPx.splice(at, count);
         if (g.colDefs) g.colDefs.splice(at, count);
+        pullIn(g);
         break;
       }
       default:
@@ -295,7 +336,7 @@
     return out;
   }
 
-  const api = { relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, withSpan, PROPS };
+  const api = { size, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, withSpan, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

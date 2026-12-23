@@ -191,6 +191,6 @@
 - **Akzeptanzkriterien:**
   - Einbetten ist von Haus aus aus. Eingeschaltet wirkt es erst, wenn mindestens eine Seite eingetragen ist (Hostname oder `*.example.com`, höchstens 100 mit zusammen 3000 Zeichen, immer https). Ungültiges lehnt der Server ab.
   - Abschalten widerruft nach einer Rückfrage alle Einbettungen. Ist die Liste leer, sind Link-Freigaben abgeschaltet oder ist ein Kennwort für Links Pflicht, ruhen sie nur.
-  - Die Frist für ungenutzte Link-Freigaben (REQ-ADMIN-017) gilt auch für Einbettungen.
+  - Die Frist für ungenutzte Link-Freigaben (REQ-ADMIN-017) gilt auch für Einbettungen. Solange sie ruhen oder das Board im Papierkorb liegt, läuft sie nicht; danach beginnt sie neu.
   - Konferenzen sind von Haus aus aus. Ein eigener Konferenzserver (https) ist wahlweise eintragbar; ohne ihn lassen sich nur Adressen hinterlegen.
   - Ohne neue Einstellungen verhalten sich bestehende Installationen wie vorher.

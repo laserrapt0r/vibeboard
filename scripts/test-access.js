@@ -2422,11 +2422,19 @@ async function embedding(people) {
     await editor.json('DELETE', foreign.url);
     await owner.json('DELETE', `${url}/embeds/${whole.embed.id}`);
     check((await read(whole.token)).status === 404 && (await read(alone.token)).status === 200, 'Einbetten: Widerruf');
-    check(await auditEntry(admin, 'embed_revoked', (e) => e.details?.board === id) && await auditEntry(admin, 'embed_created', (e) => e.details?.board === id && !JSON.stringify(e).includes(whole.token)), 'Einbetten: Sicherheitsprotokoll');
+    // Genau diese Einbettung ist vermerkt, und kein Eintrag des Boards nennt eine Kennung
+    const about = (e) => e.details?.board === id && e.details.embed === whole.embed.id;
+    check(await auditEntry(admin, 'embed_revoked', about) && await auditEntry(admin, 'embed_created', about) && await auditEntry(admin, 'embed_created', (e) => e.details?.embed === alone.embed.id), 'Einbetten: Sicherheitsprotokoll');
+    for (const event of ['embed_created', 'embed_revoked']) {
+      const entries = (await admin.json('GET', `/api/admin/audit?event=${event}`)).entries.filter((e) => e.details?.board === id);
+      check(entries.length === (event === 'embed_created' ? 3 : 1) && [whole, part, alone].every((x) => !JSON.stringify(entries).includes(x.token)), `Einbetten: ${entries.length} Einträge zu ${event}, oder einer nennt eine Kennung`);
+    }
     // Wird der Rahmen verborgen, ist auch die Einbettung zu
     await send({ op: 'patch', id: 'f1', set: { concealed: true }, unset: [] });
     await new Promise((res) => setTimeout(res, 5200));
     check((await read(alone.token)).status === 404, 'Einbetten: verborgener Rahmen bleibt sichtbar');
+    const listed = (await owner.json('GET', `${url}/embeds`)).embeds.find((e) => e.id === alone.embed.id);
+    check(listed.frame.available === false && listed.frame.title === '', `Einbetten: Titel eines verborgenen Rahmens → ${JSON.stringify(listed)}`);
     await send({ op: 'patch', id: 'f1', set: {}, unset: ['concealed'] });
     check((await read(alone.token)).status === 200, 'Einbetten: Rahmen wieder offen');
     // Grenze je Board, auch bei gleichzeitigen Anfragen
@@ -2434,6 +2442,31 @@ async function embedding(people) {
     const many = await Promise.all(Array.from({ length: 8 }, () => owner.call('POST', `${url}/embeds`, {})));
     const active = Number((await db.query('SELECT count(*) AS n FROM board_embeds WHERE board_id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())', [id])).rows[0].n);
     check(active === 20 && many.filter((x) => x.status === 201).length === 3 && many.filter((x) => x.status === 409).length === 5, `Einbetten: ${active} Einbettungen, ${many.map((x) => x.status)}`);
+    // Viele abgelaufene, neuer als alle gültigen: Die gültigen stehen vollständig und zuerst in der Liste
+    await db.query(`INSERT INTO board_embeds (board_id, token_hash, expires_at, created_at) SELECT $1, 'alt-' || n, now() - interval '1 hour', now() + interval '1 minute' FROM generate_series(1, 250) n`, [id]);
+    const shownList = (await owner.json('GET', `${url}/embeds`)).embeds;
+    check(shownList.length === 200 && shownList.slice(0, 20).every((e) => !e.expired) && shownList.slice(20).every((e) => e.expired), 'Einbetten: abgelaufene verdrängen gültige');
+    // Ruhezeit ist kein Nichtgebrauch: weder währenddessen noch gleich danach
+    const aged = () => db.query(`UPDATE board_embeds SET used_at = now() - interval '9 days' WHERE id = $1`, [alone.embed.id]);
+    const alive = async () => (await db.query('SELECT revoked_at FROM board_embeds WHERE id = $1', [alone.embed.id])).rows[0].revoked_at === null;
+    for (const [rest, end] of [[{ linkPasswordRequired: true }, { linkPasswordRequired: false }], [{ boardEmbedSites: '' }, { boardEmbedSites: 'intranet.example.org' }], [{ linkMax: 'private' }, { linkMax: 'edit' }]]) {
+      await set(rest);
+      await aged();
+      await set({ linkExpireDays: 7 });
+      check(await alive(), `Einbetten: endet während der Ruhe ${JSON.stringify(rest)}`);
+      await set(end);
+      await set({ linkExpireDays: 8 });
+      check(await alive() && (await read(alone.token)).status === 200, `Einbetten: endet nach der Ruhe ${JSON.stringify(rest)}`);
+      await set({ linkExpireDays: 0 });
+    }
+    await aged();
+    await owner.json('DELETE', url);
+    await set({ linkExpireDays: 7 });
+    check(await alive(), 'Einbetten: endet im Papierkorb');
+    await owner.json('POST', `/api/trash/${id}/restore`);
+    await set({ linkExpireDays: 8 });
+    check(await alive() && (await read(alone.token)).status === 200, 'Einbetten: endet nach dem Papierkorb');
+    await set({ linkExpireDays: 0 });
     // Nichtgebrauch, Papierkorb, Abschalten
     await db.query(`UPDATE board_embeds SET used_at = now() - interval '9 days' WHERE id = $1`, [alone.embed.id]);
     await set({ linkExpireDays: 7 });
@@ -2443,6 +2476,23 @@ async function embedding(people) {
     check((await read(last)).status === 200, 'Einbetten: Gegenprobe');
     await owner.json('DELETE', url);
     check((await read(last)).status === 404, 'Einbetten: Board im Papierkorb');
+    // Anlegen und Abschalten im selben Augenblick: Danach gilt keine Einbettung mehr
+    const racer = await ownBoard(editor, 'Wettlauf');
+    for (let i = 0; i < 5; i++) {
+      await set({ boardEmbeds: true });
+      const [, ...made] = await Promise.all([set({ boardEmbeds: false }), ...Array.from({ length: 4 }, () => editor.call('POST', `${racer.url}/embeds`, {}))]);
+      const left = Number((await db.query('SELECT count(*) AS n FROM board_embeds WHERE revoked_at IS NULL')).rows[0].n);
+      check(left === 0 && made.every((x) => [201, 403].includes(x.status)), `Einbetten: ${left} überstehen das Abschalten, ${made.map((x) => x.status)}`);
+    }
+    // Dasselbe mit festgehaltener Reihenfolge: Die Einstellung ist geändert, aber noch nicht bestätigt, wenn das Anlegen beginnt
+    await set({ boardEmbeds: true });
+    await db.query('BEGIN');
+    await db.query(`UPDATE settings SET value = value || '{"boardEmbeds": false}' WHERE key = 'collab'`);
+    const waiting = editor.call('POST', `${racer.url}/embeds`, {});
+    const early = await Promise.race([waiting.then(() => true), new Promise((res) => setTimeout(() => res(false), 500))]);
+    await db.query('COMMIT');
+    check(!early && (await waiting).status === 403, 'Einbetten: Anlegen wartet nicht auf die Einstellung');
+    await editor.json('DELETE', racer.url);
     await set({ boardEmbeds: false });
     check(Number((await db.query('SELECT count(*) AS n FROM board_embeds WHERE revoked_at IS NULL')).rows[0].n) === 0, 'Einbetten: Abschalten widerruft nicht');
     await closed('/embed', 'wieder aus');
@@ -2455,7 +2505,7 @@ async function embedding(people) {
 // Konferenz: Adresse sehen alle mit Zugriff, ändern nur Besitzer; nach außen und in Kopien gelangt sie nicht
 async function conferences(people) {
   const { admin, owner, editor, viewer, stranger, anon } = people;
-  const { url } = await ownBoard(owner, 'Konferenz', [{ id: 'k1', type: 'sticky', x: 0, y: 0, w: 50, h: 50, text: 'x', z: 1 }]);
+  const { id, url } = await ownBoard(owner, 'Konferenz', [{ id: 'k1', type: 'sticky', x: 0, y: 0, w: 50, h: 50, text: 'x', z: 1 }]);
   for (const role of ['editor', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role });
   const set = (collab) => admin.json('PUT', '/api/admin/settings', { collab });
   const put = (p, body) => p.call('PUT', `${url}/conference`, body);
@@ -2475,7 +2525,9 @@ async function conferences(people) {
   await set({ conferenceServer: 'https://meet.example.org/' });
   const one = await owner.json('PUT', `${url}/conference`, { generate: true }), two = await owner.json('PUT', `${url}/conference`, { generate: true });
   check(/^https:\/\/meet\.example\.org\/board-[0-9a-f]{40}$/.test(one.url) && one.url !== two.url, `Konferenz: Raum → ${one.url}`);
-  check(await auditEntry(admin, 'conference_changed', (e) => !JSON.stringify(e).includes('meet.example')), 'Konferenz: Sicherheitsprotokoll');
+  check(await auditEntry(admin, 'conference_changed', (e) => e.details?.board === id && e.details.set === true && e.details.generated === true), 'Konferenz: Sicherheitsprotokoll');
+  const logged = (await admin.json('GET', '/api/admin/audit?event=conference_changed')).entries.filter((e) => e.details?.board === id);
+  check(logged.length === 3 && !/meet\.example|board-[0-9a-f]{40}/.test(JSON.stringify(logged)) && !JSON.stringify(logged).includes(SECRET.concealed), `Konferenz: ${logged.length} Einträge, oder einer nennt die Adresse`);
   await owner.json('POST', `${url}/archive`);
   check((await put(owner, { url: null })).status === 403 && (await viewer.json('GET', `${url}/conference`)).url === two.url, 'Konferenz: archiviert');
   await owner.json('DELETE', `${url}/archive`);

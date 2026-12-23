@@ -463,4 +463,5 @@
   - Bis zu fünf Bedingungen je Spalte heben Zellen farbig hervor (größer, kleiner, gleich, enthält, leer …). Die erste zutreffende zählt.
   - Einfügen und Löschen von Spalten nimmt die Typen mit, auch wenn jemand anderes gleichzeitig die Struktur ändert. Verschiedene Spalten lassen sich gleichzeitig einrichten.
   - PNG, SVG, PDF, PowerPoint und Visio zeigen die Werte wie auf dem Board, CSV enthält den getippten Text. Die API nennt die Typen nur zum Lesen.
+  - Rückgängig nimmt einen Typ auch dann von der richtigen Spalte, wenn andere inzwischen Spalten eingefügt oder gelöscht haben. Lässt sie sich nicht eindeutig zuordnen, bleibt der Typ.
   - Tabellen ohne Feldtypen verhalten sich wie vorher.

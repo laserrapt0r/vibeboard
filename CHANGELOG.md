@@ -15,6 +15,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Geändert
 - Datenbank: Migration 29 legt die Tabelle `board_embeds` und die Spalte `boards.conference` an.
 
+### Behoben
+- Der Server konnte abstürzen, wenn eine Tabelle eine unzulässig große Zeilen- oder Spaltenzahl trug. Tabellen haben jetzt überall höchstens 200 Zeilen und 50 Spalten, auch schon gespeicherte. Inhalt größerer importierter Tabellen bleibt erhalten und rückt beim Löschen von Zeilen oder Spalten nach.
+- Elemente mit extrem weit entfernter Lage ließen den Browser hängen.
+
 ### Sicherheit
 - Einbettungen haben einen eigenen Weg ohne Sitzung und Cookies: Der Server liefert dort nur ausdrücklich freigegebene Felder. Alle anderen Seiten lassen sich weiterhin in keinen Rahmen setzen.
 

@@ -5,11 +5,12 @@ import { renderSvgDocument, safeLink, setBoardConfig } from './render.js';
 import { iconsFor, onIconsLoaded } from './icons.js';
 
 const REFRESH_MS = 60000;
+const GONE_MS = 10 * 60000; // Nicht verfügbar kann vorübergehen: ein verborgener Frame, eine ruhende Freigabe
 const MIN = 0.05, MAX = 8;
 const $ = (id) => document.getElementById(id);
 const stage = $('embed-stage'), note = $('embed-note'), bar = $('embed-bar');
 
-let data = null, etag = '', home = null, view = null, moved = false, timer = null, stopped = false, run = 0;
+let data = null, etag = '', home = null, view = null, moved = false, timer = null, gone = false, run = 0;
 
 const token = () => location.hash.slice(1);
 const say = (text) => {
@@ -23,6 +24,7 @@ async function load() {
   if (res.status === 304) return false;
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(body.error || T('Der Server ist gerade nicht erreichbar.')), { status: res.status });
+  gone = false;
   data = body;
   etag = res.headers.get('etag') || '';
   return true;
@@ -86,23 +88,22 @@ async function refresh() {
     }
   } catch (e) {
     if (mine !== run) return;
-    // Widerrufen, abgelaufen oder verborgen: Das bisher Gezeigte verschwindet, und die Seite fragt nicht weiter
+    // Widerrufen, abgelaufen oder verborgen: Das bisher Gezeigte verschwindet, und die Seite fragt nur noch selten nach
     if (e.status === 404) {
-      stopped = true;
+      gone = true;
       data = null;
+      etag = '';
       stage.replaceChildren();
       $('embed-name').textContent = '';
       say(T('Dieses eingebettete Board ist nicht verfügbar.'));
-      return;
-    }
-    if (!data) say(e.status ? e.message : T('Der Server ist gerade nicht erreichbar.'));
+    } else if (!data) say(e.status ? e.message : T('Der Server ist gerade nicht erreichbar.'));
   }
   if (mine === run) schedule();
 }
 function schedule() {
   clearTimeout(timer);
   // Etwas gestreut, damit viele offene Seiten nicht im selben Augenblick fragen
-  if (!stopped && !document.hidden) timer = setTimeout(refresh, REFRESH_MS * (0.9 + Math.random() * 0.2));
+  if (!document.hidden) timer = setTimeout(refresh, (gone ? GONE_MS : REFRESH_MS) * (0.9 + Math.random() * 0.2));
 }
 
 /* ---------------- Bedienung ---------------- */
@@ -184,13 +185,13 @@ onIconsLoaded(() => {
   redraw = setTimeout(() => data && draw(), 50);
 });
 new ResizeObserver(() => (moved ? paint() : fit())).observe(stage);
-document.addEventListener('visibilitychange', () => (document.hidden ? clearTimeout(timer) : !stopped && refresh()));
+document.addEventListener('visibilitychange', () => (document.hidden ? clearTimeout(timer) : refresh()));
 addEventListener('hashchange', () => {
   data = null;
   etag = '';
   view = null;
   moved = false;
-  stopped = false;
+  gone = false;
   stage.replaceChildren();
   refresh();
 });

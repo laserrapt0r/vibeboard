@@ -152,9 +152,13 @@ export function fractions(list, n) {
   return list.map((v) => v / sum);
 }
 
+// Gleiche Grenzen wie size in public/js/table-ops.js
+const whole = (v, max) => Math.max(1, Math.min(max, Math.round(Number(v)) || 1));
+export const tableSize = (el) => ({ rows: whole(el.rows, 200), cols: whole(el.cols, 50) });
+
 // Linienpositionen einer Tabelle: xs (cols + 1 Werte) und ys (rows + 1 Werte)
 export function tableLayout(el) {
-  const rows = Math.max(1, el.rows || 1), cols = Math.max(1, el.cols || 1);
+  const { rows, cols } = tableSize(el);
   const fw = fractions(el.colW, cols), fh = fractions(el.rowH, rows);
   const xs = [el.x], ys = [el.y];
   fw.forEach((f) => xs.push(xs[xs.length - 1] + f * el.w));
@@ -868,12 +872,11 @@ export function safeEl(el) {
     o.waypoints = Array.isArray(o.waypoints) ? o.waypoints.slice(0, 100).map((p) => ({ x: fin(p && p.x), y: fin(p && p.y) })) : [];
   }
   if ('colDefs' in o) {
-    o.colDefs = o.type === 'table' && globalThis.TableFields ? globalThis.TableFields.cleanDefs(o.colDefs, Math.max(1, Math.min(50, Math.round(o.cols) || 1))) : undefined;
+    o.colDefs = o.type === 'table' && globalThis.TableFields ? globalThis.TableFields.cleanDefs(o.colDefs, o.cols) : undefined;
     if (!o.colDefs) delete o.colDefs;
   }
   if (o.type === 'table') {
-    o.rows = Math.max(1, Math.min(200, Math.round(o.rows) || 1));
-    o.cols = Math.max(1, Math.min(50, Math.round(o.cols) || 1));
+    Object.assign(o, tableSize(o));
     // Zellformate: nur bekannte Felder, Farben geprüft (werden in SVG-Attribute geschrieben)
     if (Array.isArray(o.styles)) {
       o.styles = o.styles.map((row) => (Array.isArray(row) ? row.map((st) => {
@@ -1371,8 +1374,14 @@ export function shownCells(table, { numbers = false, formatted = false } = {}) {
   }));
 }
 
+// Dasselbe, aber nur, was das Board zeigt: ohne Zellen jenseits der Tabellengröße
+export function visibleCells(table, options) {
+  const { rows, cols } = tableSize(table);
+  return shownCells(table, options).slice(0, rows).map((r) => (Array.isArray(r) ? r.slice(0, cols) : []));
+}
+
 export function chartData(table) {
-  const rows = shownCells(table, { numbers: true }).filter((r) => r.some((c) => String(c).trim()));
+  const rows = visibleCells(table, { numbers: true }).filter((r) => r.some((c) => String(c).trim()));
   if (rows.length < 2) return null;
   const head = rows[0], body = rows.slice(1);
   const series = [];

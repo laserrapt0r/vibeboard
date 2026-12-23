@@ -616,7 +616,7 @@ function tableItems(one, anchor) {
       [T('SUMME'), T('Summe')], [T('MITTELWERT'), T('Mittelwert')], [T('ANZAHL'), T('Anzahl')], ['MIN', T('Kleinster Wert')], ['MAX', T('Größter Wert')],
     ].map(([name, label]) => ({ label, onClick: () => tableAggregate(name) })).concat(['-', { label: T('Formeln: Zelle mit = beginnen, z. B. =B2*C2'), disabled: true }]) },
     rg.whole
-      ? { label: T('Spalten einrichten'), icon: 'settings', items: () => Array.from({ length: one.cols }, (_, c) => ({ label: columnTitle(one, c), hint: columnType(one, c), items: () => columnItems(getEl(one.id) || one, c) })) }
+      ? { label: T('Spalten einrichten'), icon: 'settings', items: () => Array.from({ length: globalThis.TableOps.size(one).cols }, (_, c) => ({ label: columnTitle(one, c), hint: columnType(one, c), items: () => columnItems(getEl(one.id) || one, c) })) }
       : rg.c0 === rg.c1 || rg.one ? { label: T`Spalte „${columnTitle(one, rg.c0)}“`, icon: 'settings', items: () => columnItems(getEl(one.id) || one, rg.c0) } : null,
     rg.whole || rg.one ? null : { label: T('Zellen verbinden'), icon: 'mergeCells', onClick: mergeCells },
     mergedInRange().length ? { label: T('Verbundene Zellen trennen'), icon: 'splitCells', onClick: splitCells } : null,

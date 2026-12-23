@@ -3,7 +3,7 @@
 import { T } from './i18n.js';
 import { h, modal, toast, ICONS } from './util.js';
 import { app, act, getEl, isLocked, tablePatch, tableStruct, toScreen, setSelection, startEdit } from './core.js';
-import { tableLayout, rectOf } from './render.js';
+import { tableLayout, rectOf, tableSize as sizeOf } from './render.js';
 import { menuAt, popover, closePop } from './menu.js';
 import { assignablePeople } from './ui.js';
 
@@ -71,10 +71,10 @@ export function openColumn(id, c) {
     const t = getEl(id);
     const next = read();
     if (!t || !next) return note.replaceChildren(T('Der Inhalt der Zellen bleibt immer erhalten, der Typ ändert nur die Anzeige.'));
-    const trial = { ...t, colDefs: Array.from({ length: t.cols }, (_, i) => (i === col ? next : null)) };
+    const trial = { ...t, colDefs: Array.from({ length: sizeOf(t).cols }, (_, i) => (i === col ? next : null)) };
     const calc = Formula.compute(trial);
     let bad = 0;
-    for (let r = 0; r < t.rows; r++) if (F.view(trial, calc, r, col, 'de')?.bad) bad++;
+    for (let r = 0; r < sizeOf(t).rows; r++) if (F.view(trial, calc, r, col, 'de')?.bad) bad++;
     note.replaceChildren(T('Der Inhalt der Zellen bleibt immer erhalten, der Typ ändert nur die Anzeige.') + (bad ? ' ' + (bad === 1 ? T('Eine Zelle passt nicht zu diesem Typ und wird gekennzeichnet.') : T`${bad} Zellen passen nicht zu diesem Typ und werden gekennzeichnet.`) : ''));
   };
   const show = () => {
@@ -85,7 +85,7 @@ export function openColumn(id, c) {
     // Vorschlag aus dem, was schon in der Spalte steht
     if (type.value === 'select' && !options.children.length && t) {
       const names = new Map();
-      for (let r = t.header !== false ? 1 : 0; r < t.rows; r++) {
+      for (let r = t.header !== false ? 1 : 0; r < sizeOf(t).rows; r++) {
         const s = Formula.isFormula(cellText(t, r, col)) ? '' : F.line(cellText(t, r, col), F.MAX_NAME);
         if (s && !names.has(s.toLowerCase())) names.set(s.toLowerCase(), s);
       }
@@ -109,8 +109,8 @@ export function openColumn(id, c) {
     const cells = [];
     const renamed = new Map(type.value === 'select' ? readOptions().filter((o) => o.was && o.was !== o.n).map((o) => [o.was.toLowerCase(), o.n]) : []);
     if (renamed.size) {
-      for (let r = 0; r < t.rows; r++) {
-        const to = F.defAt({ ...t, colDefs: Array(t.cols).fill(def) }, r, col) && renamed.get(cellText(t, r, col).trim().toLowerCase());
+      for (let r = 0; r < sizeOf(t).rows; r++) {
+        const to = F.defAt({ ...t, colDefs: Array(sizeOf(t).cols).fill(def) }, r, col) && renamed.get(cellText(t, r, col).trim().toLowerCase());
         if (to) cells.push([r, col, to]);
       }
     }
@@ -212,12 +212,12 @@ export function columnTotal(id, c, name) {
   if (!t || app.viewOnly || isLocked(t)) return;
   const top = t.header !== false ? 1 : 0;
   const total = (r, col = c) => Formula.aggregates(cellText(t, r, col));
-  let last = t.rows - 1;
+  let last = sizeOf(t).rows - 1;
   while (last >= top && (total(last) || !cellText(t, last, c).trim())) last--;
   if (last < top) return toast(T('In dieser Spalte steht noch nichts'));
   // Vorhandenes Ergebnis dieser Spalte, sonst die Zeile, in der andere Spalten ihres haben, sonst die erste freie
-  const below = Array.from({ length: t.rows - 1 - last }, (_, i) => last + 1 + i).filter((r) => rectOf(t, r, c).join() === [r, c, r, c].join());
-  let at = below.find((r) => total(r)) ?? below.find((r) => Array.from({ length: t.cols }, (_, col) => total(r, col)).some(Boolean)) ?? below[0];
+  const below = Array.from({ length: sizeOf(t).rows - 1 - last }, (_, i) => last + 1 + i).filter((r) => rectOf(t, r, c).join() === [r, c, r, c].join());
+  let at = below.find((r) => total(r)) ?? below.find((r) => Array.from({ length: sizeOf(t).cols }, (_, col) => total(r, col)).some(Boolean)) ?? below[0];
   act(() => {
     let table = t;
     if (at === undefined) {

@@ -94,6 +94,14 @@ const openColumn = (p, c) => p.evaluate(`import('/js/table-columns.js').then((m)
     await core(A, (c) => c.undo());
     await until(B, 'Rückgängig gilt für die Zelle', (c) => c.getEl('t1').cells[2][3] === 'fertig' && c.getEl('t1').colDefs?.[3]?.t === 'select');
 
+    // Rückgängig für einen Feldtyp, während jemand links eine Spalte einfügt: Es trifft weiter die richtige Spalte
+    await core(B, (c) => c.act(() => c.tableStruct(c.getEl('t1'), { action: 'insertCols', at: 0, count: 1, size: 100 })));
+    await until(A, 'zweite eingefügte Spalte ist da', (c) => c.getEl('t1').cols === 5);
+    await core(A, (c) => c.undo());
+    await until(B, 'Rückgängig nimmt den Typ von der verschobenen Spalte', (c) => JSON.stringify((c.getEl('t1').colDefs || []).map((d) => d?.t || '')) === '["","","","currency",""]');
+    await core(B, (c) => c.act(() => c.tableStruct(c.getEl('t1'), { action: 'deleteCols', at: 0, count: 1 })));
+    await until(A, 'Spalte wieder weg', (c) => c.getEl('t1').cols === 4);
+
     /* ---- Einbetten ---- */
     await core(A, (c) => c.app.emit('openShare'));
     await A.waitForSelector('#embed-share select');
@@ -123,10 +131,13 @@ const openColumn = (p, c) => p.evaluate(`import('/js/table-columns.js').then((m)
     const seen = await inner().evaluate(() => ({ text: document.body.textContent.replace(/\s/g, ' '), cookie: document.cookie }));
     ok(/1\.200,00 €/.test(seen.text) && !seen.text.includes('Nicht im Rahmen') && !seen.text.includes('Zahlen und Rahmen') && !seen.cookie, 'nur der Rahmen, mit Feldtypen, ohne Boardname', seen);
     ok(!sent.some((u) => u.includes(src.split('#')[1]) && !u.includes('#')) && !sent.some((u) => /\/api\/(boards|auth)/.test(u)), 'Kennung steht in keiner Adresse, nichts vom Board abgefragt', sent.filter((u) => u.includes('/api/')));
+    // Auf die Ablehnung durch den Browser warten: Nur sie beweist, dass der Rahmen geladen werden sollte und nicht durfte
+    const refused = [];
+    E.on('requestfailed', (r) => r.url().startsWith(BASE + '/embed') && refused.push(r.failure()?.errorText));
+    E.on('console', (m) => /frame-ancestors/.test(m.text()) && refused.push(m.text()));
     await E.goto('https://fremd.example.org/', { waitUntil: 'load' });
-    await wait(1000);
-    const blocked = inner() ? await inner().evaluate(() => !!document.querySelector('#embed-stage')).catch(() => false) : false;
-    ok(!blocked, 'nicht erlaubte Seite bekommt keinen Rahmen');
+    await poll('nicht erlaubte Seite: Browser lehnt den Rahmen ab', async () => refused.length > 0);
+    ok(!E.frames().some((x) => x.url().includes('/embed')) || !(await inner().evaluate(() => !!document.querySelector('#embed-stage')).catch(() => false)), 'nicht erlaubte Seite bekommt keinen Rahmen', refused);
 
     // Direkt geöffnet: vergrößern, dann widerrufen
     await E.goto(src, { waitUntil: 'load' });

@@ -424,8 +424,8 @@ async function embedSection(body, boardId) {
   const days = h('select', { 'aria-label': T('Gültigkeit') }, [7, 30, 90, 365].map((d) => h('option', { value: d, selected: d === 90 }, T`${d} Tage`)), h('option', { value: 0 }, T('unbefristet')));
   const label = h('input', { type: 'text', maxlength: 80, placeholder: T('Bezeichnung, z. B. „Intranet-Startseite“') });
   box.append(
-    h('p', { class: 'muted small' }, T('Zeigt das Board auf einer anderen Seite, nur zum Ansehen und ohne Konto. Kommentare, Autoren, Zuständige, Personenspalten, Reaktionen, private und verborgene Inhalte sowie Dateien bleiben hier.')),
-    h('p', { class: 'muted small' }, T`Einbetten dürfen nur diese Seiten: ${info.sites.map((s) => s.replace('https://', '')).join(', ')}. Wer die Adresse der Einbettung kennt, kann sie aber auch direkt öffnen: Behandle sie wie eine Veröffentlichung. Was andere später in diesen Bereich legen, ist ebenfalls zu sehen.`),
+    h('p', { class: 'muted small' }, T('Zeigt das Board auf einer anderen Seite, nur zum Ansehen und ohne Konto. Kommentare, Autoren, Zuständige, Personenspalten, Reaktionen sowie private und verborgene Inhalte bleiben hier. Dateien lassen sich dort nicht öffnen, ihr Name, Typ, ihre Größe und Beschreibung sind aber zu sehen.')),
+    h('p', { class: 'muted small' }, T`Einbetten dürfen nur diese Seiten: ${info.sites.map((s) => s.replace('https://', '')).join(', ')}. Wer die Adresse der Einbettung kennt, kann sie aber auch direkt öffnen: Behandle sie wie eine Veröffentlichung. Was andere später in diesen Bereich legen, ist ebenfalls zu sehen. Wer einen eingebetteten Frame vergrößert oder verschiebt, veröffentlicht auch, was dann darin liegt.`),
     h('div', { class: 'row wrap' }, frame, days, label, h('button', { type: 'button', class: 'btn', onclick: async () => {
       try {
         const r = await api(`/api/boards/${boardId}/embeds`, { method: 'POST', body: { frameId: frame.value || null, days: Number(days.value), label: label.value } });

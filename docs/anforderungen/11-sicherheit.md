@@ -48,13 +48,13 @@ BSI IT-Grundschutz.
     - `X-Frame-Options: DENY`
     - `X-Content-Type-Options: nosniff`
     - `Referrer-Policy: same-origin`
-  - Geändert in 4.35.0: Einzige Ausnahme bei `frame-ancestors` und `X-Frame-Options` ist die Seite für eingebettete Boards, wenn die Administration sie freigibt (REQ-SEC-019).
     - `Cross-Origin-Opener-Policy` und `Cross-Origin-Resource-Policy`: `same-origin`
     - `Permissions-Policy` ohne Kamera, Mikrofon, Standort und Zahlung
     - HSTS unter HTTPS
   - Kein Bestandteil der Anwendung verstößt gegen die Policy.
   - Geändert in 3.7.0: Für Aufzeichnungen erlaubt die Policy Medien von der eigenen Seite und `blob:` (`media-src 'self' blob:`), die `Permissions-Policy` das Mikrofon nur für die eigene Seite (`microphone=(self)`). Der Browser fragt vor jeder Tonaufnahme nach Erlaubnis.
   - Geändert in 4.32.0: Hat die Administration Hosts für eingebettete Inhalte erlaubt, nennt `frame-src` auf der Board-Seite genau diese, sonst und auf allen anderen Seiten bleibt es bei `'none'` (REQ-SEC-017).
+  - Geändert in 4.35.0: Einzige Ausnahme bei `frame-ancestors` und `X-Frame-Options` ist die Seite für eingebettete Boards, wenn die Administration sie freigibt (REQ-SEC-019).
 
 ### REQ-SEC-007 Autorisierung
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -184,5 +184,7 @@ BSI IT-Grundschutz.
   - Der Inhalt entsteht aus einer Positivliste je Elementart. Neue Felder gehen nicht von selbst hinaus.
   - Gültigkeit und Vorgaben prüft der Server bei jedem Abruf. Der Inhalt selbst darf bis zu fünf Sekunden alt sein.
   - Ungültig, abgelaufen, widerrufen, verborgen oder im Papierkorb: überall dieselbe Antwort.
-  - Abrufe sind je Herkunft und je Einbettung begrenzt, ebenso die Menge der Bilddaten. Unverändertes kommt nicht noch einmal.
+  - Links gehen nur als Webadresse hinaus, Bilder nur als eingebettete Bilddaten bekannter Art, Tabellen nur mit den sichtbaren Zeilen und Spalten. Das prüft der Server beim Ausliefern noch einmal.
+  - Ganze Antworten sind je zehn Minuten begrenzt: 1500 und 8 GB je Herkunft, 3000 je Einbettung. Ebenso begrenzt ist die Menge der Bilddaten je Antwort. Gezählt wird, bevor der Inhalt entsteht. Unverändertes kommt nicht noch einmal und zählt nicht.
+  - Einbettungen desselben Bereichs und gleichzeitige Abrufe teilen sich einen Aufbau. Dafür, dass sich nichts geändert hat, braucht der Server den Inhalt nicht.
   - Geprüft durch `npm run test:access`, `npm run test:ops` und die Browsertests in der CI.

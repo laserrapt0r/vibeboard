@@ -411,6 +411,7 @@ class Grid {
   keys(r) {
     const out = [];
     // Unsinnig große Elemente lohnen kein Raster, ihnen fehlt dann nur die Farbanpassung
+    if (Math.abs(r.x) > 1e12 || Math.abs(r.y) > 1e12) return out; // so weit draußen zählt x++ nicht mehr weiter
     if ((r.w / GRID_CELL + 2) * (r.h / GRID_CELL + 2) > 10000) return out;
     for (let x = Math.floor(r.x / GRID_CELL); x <= Math.floor((r.x + r.w) / GRID_CELL); x++) {
       for (let y = Math.floor(r.y / GRID_CELL); y <= Math.floor((r.y + r.h) / GRID_CELL); y++) out.push(x + ':' + y);
@@ -871,9 +872,10 @@ function tableUndoPatch(target, other, cur) {
     return untouched ? null : BLOCKED;
   }
   const p = { cells: [], styles: [], props: {} };
-  const here = (r, c) => r < cur.rows && c < cur.cols;
-  for (let r = 0; r < target.rows; r++) {
-    for (let c = 0; c < target.cols; c++) {
+  const { rows, cols } = TableOps.size(target), now = TableOps.size(cur);
+  const here = (r, c) => r < now.rows && c < now.cols;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
       const tv = target.cells?.[r]?.[c] ?? '', ov = other.cells?.[r]?.[c] ?? '';
       if (tv !== ov && here(r, c)) {
         const cv = cur.cells?.[r]?.[c] ?? '';
@@ -890,8 +892,19 @@ function tableUndoPatch(target, other, cur) {
   }
   // Feldtypen: nur die Spalten, die dieser Schritt geändert hat und die niemand inzwischen anders eingerichtet hat
   const defOf = (e, c) => JSON.stringify(e.colDefs?.[c] || null);
+  // Hat jemand Spalten eingefügt oder gelöscht, zählt die Spalte mit derselben Überschrift und demselben Typ, sofern es genau eine gibt.
+  const headOf = (e, c) => String(e.cells?.[0]?.[c] ?? '');
+  const columnNow = (c) => {
+    if (now.cols === cols) return defOf(cur, c) === defOf(other, c) ? c : -1;
+    const same = (e) => Array.from({ length: TableOps.size(e).cols }, (_, i) => i).filter((i) => headOf(e, i) === headOf(other, c) && defOf(e, i) === defOf(other, c));
+    const hits = same(cur);
+    return hits.length === 1 && same(other).length === 1 ? hits[0] : -1;
+  };
   p.defs = [];
-  for (let c = 0; c < Math.min(target.cols, cur.cols); c++) if (defOf(target, c) !== defOf(other, c) && defOf(cur, c) === defOf(other, c)) p.defs.push([c, target.colDefs?.[c] || null]);
+  for (let c = 0; c < cols; c++) {
+    const at = defOf(target, c) !== defOf(other, c) ? columnNow(c) : -1;
+    if (at >= 0) p.defs.push([at, target.colDefs?.[c] || null]);
+  }
   for (const k of TableOps.PROPS) {
     if (['rowH', 'colW', 'h', 'w'].includes(k) && (cur.rows !== target.rows || cur.cols !== target.cols)) continue;
     if (JSON.stringify(target[k]) !== JSON.stringify(other[k])) p.props[k] = target[k] === undefined ? null : target[k];

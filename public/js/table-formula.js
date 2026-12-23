@@ -230,7 +230,6 @@
 
   function compute(table) {
     const cells = Array.isArray(table && table.cells) ? table.cells : [];
-    const rows = Math.max(1, table && table.rows | 0), cols = Math.max(1, table && table.cols | 0);
     const memo = new Map();
     let chain = 0, steps = 0;
 
@@ -252,6 +251,7 @@
 
     // Verdeckte Zellen verbundener Bereiche (table-ops.js, erst beim Rechnen geladen: Es braucht selbst diese Datei) → erste Zelle
     const Ops = typeof module !== 'undefined' && module.exports ? require('./table-ops.js') : root.TableOps;
+    const { rows, cols } = Ops ? Ops.size(table) : { rows: Math.max(1, Math.min(200, (table && table.rows) | 0)), cols: Math.max(1, Math.min(50, (table && table.cols) | 0)) };
     const covered = new Map();
     for (const [r0, c0, r1, c1] of Ops ? Ops.merges(table) : []) {
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (r !== r0 || c !== c0) covered.set(r * 1000 + c, [r0, c0]);

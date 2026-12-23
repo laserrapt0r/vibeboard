@@ -68,15 +68,17 @@
   /** Liste für die ganze Tabelle, genau eine Angabe je Spalte; undefined, wenn keine Spalte einen Typ hat */
   function cleanDefs(list, cols) {
     if (!Array.isArray(list)) return undefined;
-    const out = Array.from({ length: Math.max(1, Math.min(MAX_COLS, cols | 0)) }, (_, c) => cleanDef(list[c]));
+    const out = Array.from({ length: columns(cols) }, (_, c) => cleanDef(list[c]));
     return out.some(Boolean) ? out : undefined;
   }
 
+  const columns = (n) => Math.max(1, Math.min(MAX_COLS, Math.round(n) || 1));
+
   /** Teiländerung [[Spalte, Angabe | null], …]: je Spalte zählt der letzte Eintrag, Spalten außerhalb entfallen */
   function patchDefs(list, cols, changes) {
-    const out = Array.from({ length: cols }, (_, c) => (Array.isArray(list) && list[c]) || null);
-    for (const e of changes.slice(0, 1000)) if (Array.isArray(e) && Number.isInteger(e[0]) && e[0] >= 0 && e[0] < cols) out[e[0]] = e[1];
-    return cleanDefs(out, cols);
+    const n = columns(cols), out = Array.from({ length: n }, (_, c) => (Array.isArray(list) && list[c]) || null);
+    for (const e of changes.slice(0, 1000)) if (Array.isArray(e) && Number.isInteger(e[0]) && e[0] >= 0 && e[0] < n) out[e[0]] = e[1];
+    return cleanDefs(out, n);
   }
 
   /** Angabe, die für diese Zelle gilt; null in der Kopfzeile und in Spalten ohne Typ */
