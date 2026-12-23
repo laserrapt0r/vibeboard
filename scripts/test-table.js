@@ -183,6 +183,18 @@ for (let seed = 1; seed <= RUNS; seed++) {
   t = merge(Ops.applyPatch(table(3, 3), { styles: [[0, 0, { bc: '#1971c2' }]] }), [0, 0, 1, 1]);
   eq([Ops.edge(t, true, 1, 0), Ops.edge(t, false, 1, 1)], [null, null], 'keine Linie im Bereich');
   eq([Ops.edge(t, true, 2, 1).color, Ops.edge(t, false, 2, 1).color, Ops.edge(t, true, 2, 2).color], ['#1971c2', '#1971c2', null], 'Rahmen um den Bereich');
+
+  // Größte Tabelle voller verbundener Zellen: Jede Zelle findet ihren Bereich, und alle Kanten zusammen bleiben schnell (früher über 1 s)
+  const rows = 200, cols = 50;
+  const big = { ...table(rows, cols), styles: Array.from({ length: rows }, () => Array.from({ length: cols }, (_, c) => (c % 2 ? null : { cs: 2, bc: '#e03131' }))) };
+  const list = Ops.merges(big);
+  eq([list.length, Ops.rectOf(list, 7, 11), Ops.rectOf(list, 199, 0), Ops.rectOf(list, 500, 0)], [5000, [7, 10, 7, 11], [199, 0, 199, 1], [500, 0, 500, 0]], 'Bereich je Zelle');
+  const t0 = Date.now();
+  let lines = 0;
+  for (let i = 0; i <= rows; i++) for (let j = 0; j < cols; j++) if (Ops.edge(big, true, i, j, list)) lines++;
+  for (let i = 0; i <= cols; i++) for (let j = 0; j < rows; j++) if (Ops.edge(big, false, i, j, list)) lines++;
+  eq(lines, 201 * 50 + 26 * 200, 'Kanten der großen Tabelle');
+  check(Date.now() - t0 < 500, `Kanten der großen Tabelle: ${Date.now() - t0} ms`);
 }
 
 console.log(failed ? `${failed} Abweichungen` : `Verbundene Zellen: Einzelfälle und ${RUNS} zufällige Folgen bestanden`);

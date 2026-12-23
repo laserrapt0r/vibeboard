@@ -110,6 +110,75 @@ check(flat(clean('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><r
 check(!flat(clean('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="1" height="1" transform="translate(1) url(x)"/></svg>').nodes).includes('transform'), 'Ungültige Transformation entfällt');
 check(flat(clean('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>/* x */ @import url(a.css); .a, .b { fill: #123456 } @media print { .a { fill: red } }</style><rect class="b" width="1" height="1"/></svg>').nodes).includes('#123456'), 'Stilregel nach @import und Kommentar erkannt');
 
+// Volle erlaubte Größe: Regeln mal Elemente, kaputte Stellen in Massen, leere Elemente, Namensräume. Früher waren es 16 s, 4 s und 1 s.
+// Gemessen liegen alle unter 0,3 s. Die Grenze ist weit gesteckt, denn die CI rechnet mal schneller und mal langsamer.
+const HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">', FULL = 510 * 1024;
+const fill = (from, unit, to) => from + unit.repeat(Math.floor((FULL - from.length - to.length) / unit.length)) + to;
+const many = '<g/>'.repeat(3900) + '<rect width="1" height="1"/></svg>';
+const hostile = {
+  'Regeln mal Elemente': (() => {
+    const block = `<style>${'g,'.repeat(31990)}g{fill:red}</style>`;
+    return HEAD + block.repeat(Math.floor((FULL - HEAD.length - many.length) / block.length)) + many;
+  })(),
+  'erlaubte Regeln mal Elemente': `${HEAD}<style>${Array.from({ length: 4900 }, (_, i) => `.k${i % 40}{fill:red;stroke:blue}`).join('').slice(0, 125000)}</style>${`<g class="${Array.from({ length: 20 }, (_, i) => `k${i}`).join(' ')}"/>`.repeat(3900)}<rect width="1" height="1"/></svg>`,
+  'spitze Klammern im Attribut': fill(`${HEAD}<g a="`, '<', ''),
+  'kaputte Attribute': fill(`${HEAD}<g `, 'a ', '/></svg>'),
+  'leere Elemente': fill(HEAD, '<a/>', '</svg>'),
+  'offene Elemente': fill(HEAD, '<g>', ''),
+  'Verweise auf große Gruppen': `${HEAD}<g id="a">${'<rect width="1" height="1"/>'.repeat(1900)}</g>${'<use href="#a"/>'.repeat(1900)}</svg>`,
+  'Zahlen im Pfad': fill(HEAD, `<path d="M${'1.1e'.repeat(4900)}"/>`, '</svg>'),
+};
+for (const [what, svg] of Object.entries(hostile)) {
+  check(svg.length <= 512 * 1024, `${what}: Probe zu groß`);
+  slow(what, svg);
+}
+rejects(hostile['Regeln mal Elemente'], 'Zu viele Stilregeln');
+rejects(hostile['leere Elemente'], 'Zu viele verworfene Elemente');
+// Reihenfolge der Regeln wie bisher: Die spätere gewinnt, gleich ob Element, Klasse oder Kennung
+const css = (rules, el) => flat(clean(`${HEAD}<style>${rules}</style>${el}</svg>`).nodes);
+check(css('.a{fill:red;stroke:blue} rect{fill:green} #x{stroke:black}', '<rect id="x" class="a" width="1" height="1"/>').includes('"fill":"green","stroke":"black"'), 'spätere Stilregel gewinnt');
+check(css('.b{fill:red} .a{fill:green} .b{stroke:blue}', '<rect class="a b" width="1" height="1" style="stroke:black"/>').includes('"fill":"green","stroke":"black"'), 'Reihenfolge je Eigenschaft, style="" zuletzt');
+
+/* ---------- Prüfen neben dem Server ---------- */
+
+async function uploads() {
+  const { clean: cleanAll, store, LIMITS } = require('../lib/shape-upload');
+  const good = `${HEAD}<defs><linearGradient id="g"/></defs><rect width="1" height="1" fill="url(#g)"/></svg>`;
+  // Währenddessen muss der Server weiter antworten: Gemessen wird die längste Lücke zwischen zwei Zeitgebern
+  let last = Date.now(), gap = 0;
+  const tick = setInterval(() => {
+    gap = Math.max(gap, Date.now() - last);
+    last = Date.now();
+  }, 10);
+  const files = [{ name: 'Gut', svg: good }, ...Object.entries(hostile).map(([name, svg]) => ({ name, svg })), { name: 'Leer', svg: '' }, { name: 'Falsch', svg: 7 }, { name: 'Auch gut', svg: good }];
+  const running = cleanAll(files, { userId: 1, prefix: () => 's' });
+  const second = await cleanAll([], { userId: 1, prefix: () => 's' }).then(() => null, (e) => e);
+  check(second?.status === 429, 'Je Person läuft nur ein Aufruf');
+  const out = await running;
+  clearInterval(tick);
+  check(gap < 700, `Der Server stand ${gap} ms`);
+  check(out.length === files.length && out.every((x, i) => x.name === files[i].name) && !!out[0].drawing && !!out.at(-1).drawing, 'Jede Datei hat ihr Ergebnis, Gutes bleibt gut');
+  check(flat(out[0].drawing.nodes) === flat(out.at(-1).drawing.nodes) && flat(out[0].drawing.nodes).includes('"id":"s-0"'), 'Kennungen verraten nichts über Paket und Nummer');
+
+  // Zeitgrenze: Der Thread endet, die übrigen Dateien bekommen einen neuen
+  const { fileMs } = LIMITS;
+  LIMITS.fileMs = 1;
+  const late = await cleanAll([{ name: 'a', svg: hostile['Zahlen im Pfad'] }], { userId: 1, prefix: () => 's' });
+  LIMITS.fileMs = fileMs;
+  check(late[0].reason === 'Zeichnung zu umfangreich', `Zeitgrenze ${JSON.stringify(late).slice(0, 200)}`);
+  // Mehr Aufrufe als Plätze: Alle kommen dran, danach ist alles frei
+  const crowd = await Promise.all([1, 2, 3, 4].map((userId) => cleanAll([{ name: 'a', svg: good }], { userId, prefix: () => 's' })));
+  check(crowd.every((x) => x[0].drawing), 'Wartende kommen dran');
+
+  const put = [], size = out[0].size;
+  const cleaned = [out[0], { name: 'x', reason: 'leer' }, out[0], out[0]];
+  const run = (stat, limits) => store(cleaned, stat, limits, async (_d, _name, n) => put.push(n));
+  let done = await run({ last: 4, count: 1, bytes: 0 }, { maxIcons: 3, maxBytes: 1e6 });
+  check(put.join() === '5,6' && done.rejected.map((x) => x.reason).join() === 'leer,Das Paket ist voll.', 'Nummern und Grenze des Pakets');
+  done = await run({ last: -1, count: 0, bytes: 0 }, { maxIcons: 9, maxBytes: 1e6, room: { icons: 9, bytes: size } });
+  check(done.added.length === 1 && done.rejected.at(-1).reason === 'Deine Grenze für eigene Formen ist erreicht.', 'Gesamtgrenze der Person');
+}
+
 /* ---------- Was erhalten bleibt ---------- */
 
 const gradient = clean(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="18mm" height="18mm" viewBox="0 0 18 18">
@@ -181,6 +250,7 @@ function sets() {
 
 (async () => {
   await imports();
+  await uploads();
   sets();
   if (failures) {
     console.error(`${failures} von ${checks} Prüfungen fehlgeschlagen`);

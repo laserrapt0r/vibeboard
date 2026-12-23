@@ -407,34 +407,69 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       if (url.startsWith('https://pixabay.com/api/')) return { body: Buffer.from(answer) };
       return { body: url.includes('kaputt') ? Buffer.from('<svg></svg>') : PNG };
     };
-    await assert.rejects(search.search('Katze', 'de'), (e) => e.status === 403, 'von Haus aus aus');
+    await assert.rejects(search.search('Katze', 'de', 1), (e) => e.status === 403, 'von Haus aus aus');
     images = { search: true, pixabayKey: '' };
-    await assert.rejects(search.search('Katze', 'de'), (e) => e.status === 403, 'ohne Schlüssel aus');
+    await assert.rejects(search.search('Katze', 'de', 1), (e) => e.status === 403, 'ohne Schlüssel aus');
     images = { search: true, pixabayKey: 'schluessel-123' };
     const hit = (id, o = {}) => ({ id, previewURL: `https://cdn.pixabay.com/${id}_150.jpg`, largeImageURL: `https://pixabay.com/get/${id}.jpg`, imageWidth: 100, imageHeight: 50, tags: 'katze, tier', user: 'ab\u0007c', ...o });
     answer = JSON.stringify({ hits: [hit(1), hit(2, { previewURL: 'https://pixabay.com.boese.test/x.jpg' }), hit(3, { largeImageURL: 'http://pixabay.com/x.jpg' }), hit('../4'), null, hit(5, { largeImageURL: 'https://pixabay.com/kaputt.jpg' })] });
-    const found = await search.search('  Katze ', 'xx');
+    const found = await search.search('  Katze ', 'xx', 1);
     assert.deepStrictEqual(found, [{ id: '1', w: 100, h: 50, tags: 'katze, tier', user: 'ab c' }, { id: '5', w: 100, h: 50, tags: 'katze, tier', user: 'ab c' }], 'nur Adressen des Anbieters, keine Adresse geht hinaus');
     const q = new URL(asked[0].url).searchParams;
     assert.deepStrictEqual([q.get('q'), q.get('lang'), q.get('safesearch'), [...q.keys()].sort().join()], ['katze', 'en', 'true', 'key,lang,per_page,q,safesearch']);
-    await search.search('KATZE', 'en');
+    await search.search('KATZE', 'en', 1);
     assert.strictEqual(asked.length, 1, 'dieselbe Suche fragt 24 Stunden lang nicht noch einmal');
     // Auch Weiterleitungen führen nirgends anders hin
     for (const host of ['a.example', 'pixabay.com.boese.test', 'boesepixabay.com', '127.0.0.1']) await assert.rejects(asked[0].net.resolve(host), undefined, host);
     assert.deepStrictEqual([...asked[0].net.ports], ['', '443']);
-    assert.strictEqual((await search.thumb('1')).type, 'png');
-    await search.thumb('1');
+    assert.strictEqual((await search.thumb('1', 1)).type, 'png');
+    await search.thumb('1', 1);
     assert.strictEqual(asked.length, 2, 'Vorschaubild nur einmal geladen');
-    const pic = await search.picture('1');
+    const pic = await search.picture('1', 1);
     assert.ok(pic.type === 'png' && pic.name === 'Pixabay 1 (ab c)' && pic.body.equals(PNG));
-    await assert.rejects(search.picture('5'), (e) => e.status === 502, 'SVG ist kein Bild');
-    for (const id of ['2', '999', '__proto__', undefined]) await assert.rejects(search.picture(id), (e) => e.status === 410, String(id));
+    await assert.rejects(search.picture('5', 1), (e) => e.status === 502, 'SVG ist kein Bild');
+    for (const id of ['2', '999', '__proto__', undefined]) await assert.rejects(search.picture(id, 1), (e) => e.status === 410, String(id));
     for (const bad of ['kein json', '{}', '{"hits":7}']) {
       answer = bad;
-      await assert.rejects(search.search(`x${bad}`, 'de'), (e) => e.status === 502 && !/schluessel/.test(e.message));
+      await assert.rejects(search.search(`x${bad}`, 'de', 1), (e) => e.status === 502 && !/schluessel/.test(e.message));
     }
-    await assert.rejects(search.search('   ', 'de'), (e) => e.status === 400);
+    await assert.rejects(search.search('   ', 'de', 1), (e) => e.status === 400);
+    // Nur wer ein Bild selbst gefunden hat, kommt daran. Sonst verriete die Kennung, wonach andere suchen.
+    for (const get of [search.thumb, search.picture]) await assert.rejects(get('1', 2), (e) => e.status === 410, 'von jemand anderem gefunden');
+    const before = asked.length;
+    await search.search('katze', 'en', 2);
+    assert.strictEqual((await search.thumb('1', 2)).type, 'png');
+    assert.strictEqual(asked.length, before, 'aus dem Zwischenspeicher');
+    // Eine Seite voller Vorschaubilder: Alle kommen, nie zu viele zugleich, jedes nur einmal, und die Suche bleibt frei
+    answer = JSON.stringify({ hits: Array.from({ length: 24 }, (_, i) => hit(100 + i)) });
+    const page = await search.search('hund', 'de', 1);
+    await search.search('hund', 'de', 2);
+    const quick = linkPreview.load;
+    let now = 0, most = 0, open = null;
+    const gate = new Promise((go) => (open = go));
+    linkPreview.load = async (...a) => {
+      if (a[0].includes('/api/')) return quick(...a);
+      most = Math.max(most, ++now);
+      await gate;
+      now--;
+      return quick(...a);
+    };
+    const start = asked.length;
+    const wanted = Promise.all(page.flatMap((x) => [search.thumb(x.id, 1), search.thumb(x.id, 2)]));
+    assert.strictEqual((await search.search('maus', 'de', 1)).length, 24);
+    open();
+    assert.ok((await wanted).every((x) => x.type === 'png'));
+    assert.ok(most <= 6, `gleichzeitig ${most}`);
+    assert.strictEqual(asked.length - start, 25, 'jedes Bild einmal, dazu die Suche');
     Object.assign(linkPreview, { load: real.load });
+    // Unverschlüsselt geht es nirgends hin, auch nicht über eine Weiterleitung: Dieselbe Prüfung gilt je Schritt
+    assert.strictEqual(asked[0].net.secure, true);
+    let resolved = 0;
+    const net = { ports: new Set(['', '443']), secure: true, resolve: async () => (resolved++, Promise.reject(new Error('Ende'))) };
+    const go = (url) => linkPreview.load(url, { accept: '*/*', max: 10, signal: new AbortController().signal }, net);
+    await assert.rejects(go('http://pixabay.com/x.jpg'));
+    assert.strictEqual(resolved, 0, 'http wird gar nicht erst aufgelöst');
+    await assert.rejects(go('https://pixabay.com/x.jpg'), /Ende/);
     settings.get = real.get;
   }
 

@@ -39,7 +39,7 @@ aktualisieren → testen.
 - Fremde Links im Browser immer über `openLink` aus `public/js/open-link.js` öffnen, nie direkt mit `window.open`. QR-Codes: `public/js/qr.js` (`npm run test:qr`).
 - Beitritt zu Teams per Domain oder Link: `lib/team-join.js`; `team_left` verhindert die Wiederaufnahme.
 - Öffentliche API: `lib/routes/api-v1.js` (Routen), `lib/api-elements.js` (zugesagtes Format, Positivlisten), `lib/api-tokens.js`. Format in `docs/openapi.yaml` und `docs/api.md` mitpflegen.
-- Eigene Formen von Personen und Teams: `lib/routes/own-shapes.js` (Rechte, Grenzen), `public/js/own-shapes.js`; auf dem Board liegt immer eine Bild-Kopie, nie ein Verweis auf das Paket. Prüfung einer Portion SVG-Dateien gemeinsam mit den Paketen der Administration: `lib/shape-upload.js`.
+- Eigene Formen von Personen und Teams: `lib/routes/own-shapes.js` (Rechte, Grenzen), `public/js/own-shapes.js`; auf dem Board liegt immer eine Bild-Kopie, nie ein Verweis auf das Paket. Prüfung einer Portion SVG-Dateien gemeinsam mit den Paketen der Administration: `lib/shape-upload.js` (rechnet in `lib/svg-worker.js`, nie im Server selbst und nie in einer Transaktion).
 - Voreinstellungen der Werkzeuge: `lib/tool-presets.js` (Positivliste je Werkzeug), `public/js/tool-presets.js`. Neue Elemente aus Werkzeugen übernehmen Vorgaben über `toolLook` in `public/js/core.js`.
 - Zellrahmen: `TableOps.edge` in `public/js/table-ops.js` entscheidet für Board und alle Exporte. Überschriften: `headingLevel` in `public/js/render.js`.
 - Bildsuche: `lib/image-search.js` spricht nur mit Hosts des Anbieters, der Browser nie (Test: `scripts/test-link-preview.js`).

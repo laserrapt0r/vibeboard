@@ -1721,6 +1721,24 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.ok(!send(b, ed, { op: 'patch', id: 'drin', set: { title: 'neu' } }).blocked && contentHash(b, b.elements.get('f1')) !== hash);
   }
 
+  /* ---- Konto gelöscht: Scheitert das Auffrischen auf einem Board, sind die übrigen trotzdem dran ---- */
+  {
+    const real = db.query;
+    const [one, two] = ['auffrischen-1', 'auffrischen-2'].map((id) => ({ id, reviewLocks: new Set(['alt']), clients: new Map() }));
+    for (const x of [one, two]) boards.cache.set(x.id, x);
+    db.query = async (_sql, args) => {
+      if (args?.[0] === one.id) throw new Error('Datenbank gerade weg');
+      return { rows: [], rowCount: 0 };
+    };
+    try {
+      await require('../lib/reviews').refreshAll([one.id, 'nicht-geladen', two.id]);
+    } finally {
+      db.query = real;
+      for (const x of [one, two]) boards.cache.delete(x.id);
+    }
+    assert.deepStrictEqual([one.reviewLocks.size, two.reviewLocks.size], [1, 0]);
+  }
+
   /* ---- Prüfung mit Sperre: Umwege über Kartenfelder, private Beiträge, Vorschaubilder und das PDF ---- */
   {
     const fields = { cardFields: [field('cf_wert'), field('cf_leer')] };

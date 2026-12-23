@@ -87,7 +87,10 @@
 - **Akzeptanzkriterien:**
   - Es gibt den Eintrag nur, wenn die Administration ihn freigibt ([REQ-ADMIN-025](10-administration.md)), nur für Bearbeitende mit Konto und nicht im Inkognito-Modus.
   - Alle Anfragen stellt der Server, auch die für Vorschaubilder. Der Anbieter erhält Suchwort und Sprache, keine Angaben zu Person oder Board. Der Server fragt nur Adressen des Anbieters über https ab, auch nach Weiterleitungen, mit demselben Schutz wie beim Einfügen über Webadressen ([REQ-SEC-020](11-sicherheit.md)).
-  - Abrufen lassen sich nur Bilder aus einer Suche der letzten 24 Stunden. So lange merkt sich der Server Suchwörter und Treffer im Arbeitsspeicher, wie es der Anbieter verlangt, ohne Bezug zur Person.
+  - Abrufen lassen sich nur Bilder aus einer eigenen Suche der letzten 24 Stunden. Unbekannte, abgelaufene und von anderen gefundene Bilder beantwortet der Server gleich (410).
+  - So lange merkt sich der Server im Arbeitsspeicher Suchwörter und Treffer ohne Bezug zur Person, wie es der Anbieter verlangt, und je Person die Nummern der
+    gefundenen Bilder. Bekannte Einschränkung: Ein Wort, das schon jemand gesucht hat, wird schneller beantwortet. Wer es war, ist nicht zu erkennen.
+  - Vorschaubilder lädt der Server höchstens sechs zugleich, jedes nur einmal, weitere warten. Eine Trefferseite erscheint dadurch vollständig.
   - Der Dialog nennt Herkunft und Urheber. Das gewählte Bild wird am Inhalt erkannt, auf Schadsoftware geprüft und als gewöhnliches Bild gespeichert; Urheber und Nummer stehen in seinem Namen, die Schlagwörter in seiner Beschreibung.
   - Je Person höchstens 30 Suchen und 30 Bilder in zehn Minuten, für den ganzen Server zusammen 60 je Minute.
   - Bewegte Bilder (GIF) gehören nicht dazu.

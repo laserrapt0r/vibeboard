@@ -549,5 +549,9 @@
   - Persönliche Pakete sieht nur die Person selbst, auch die Administration nicht. Pakete eines Teams sehen seine Mitglieder, ändern können sie Team-Verwaltende. Fremde und unbekannte Pakete beantwortet der Server gleich (404). Gäste haben keinen Zugriff.
   - Jede Datei durchläuft dieselbe Bereinigung wie die Pakete der Administration ([REQ-ADMIN-014](10-administration.md)); gespeichert wird nur die bereinigte Zeichnung.
   - Grenzen: 10 Pakete je Person und je Team, 300 Formen und 3 MB je Paket, 100 Dateien und 4 MB je Aufruf. Sie gelten auch bei gleichzeitigen Aufrufen.
-  - Auf dem Board liegt eine Kopie als Bild mit dem Namen der Form als Beschreibung. Wer das Paket ändert oder löscht, verändert kein Board, und kein Board verrät ein Paket.
+  - Dazu kommt eine Grenze je Person über alles, was sie hochgeladen hat, auch in Teams: 1500 Formen und 15 MB. Es zählt, bis die Formen gelöscht sind.
+  - Geprüft wird in einem eigenen Thread mit Grenzen für Zeit (2 s je Datei) und Speicher, ohne offene Transaktion. Keine Datei hält den Server auf. Je Person
+    läuft ein Aufruf zugleich, auf dem Server zwei; in zehn Minuten nimmt er je Person höchstens 40 MB an, abgelehnte Dateien zählen mit.
+  - Eine Datei darf höchstens 128 KB Stilregeln mit 5000 Selektoren enthalten. `npm run test:svg` misst feindliche Dateien in voller Größe.
+  - Auf dem Board liegt eine Kopie als Bild mit dem Namen der Form als Beschreibung. Wer das Paket ändert oder löscht, verändert kein Board, und kein Board verrät ein Paket: Die Kopie enthält Zeichnung und Namen der Form, aber keine Kennung des Pakets.
   - Mit dem Konto bzw. dem Team werden auch seine Pakete gelöscht. Anlegen, Hochladen und Löschen stehen im Sicherheitsprotokoll.

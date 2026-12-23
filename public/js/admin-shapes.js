@@ -19,6 +19,8 @@ const REASONS = {
   'Größe fehlt (viewBox oder width/height)': T('Die Datei hat keine Größenangabe.'),
   'zu tief verschachtelt': T('Die Zeichnung ist zu tief verschachtelt.'),
   'zu viele Elemente': T('Die Zeichnung hat zu viele Elemente.'),
+  'zu viele Stilregeln': T('Die Zeichnung hat zu viele Stilregeln.'),
+  'Deine Grenze für eigene Formen ist erreicht.': T('Deine Grenze für eigene Formen ist erreicht. Lösche zuerst andere.'),
   'keine Zeichnung enthalten': T('Die Datei enthält nichts Darstellbares.'),
   'Zeichnung zu umfangreich': T('Die Zeichnung ist zu umfangreich.'),
   'Das Paket ist voll.': T('Das Paket ist voll.'),

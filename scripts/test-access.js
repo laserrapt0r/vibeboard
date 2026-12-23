@@ -2317,6 +2317,13 @@ async function ownShapes(people) {
   check((await viewer.call('GET', `/api/own-shapes/${shared}`)).status === 404, 'Eigene Formen: nach dem Austritt noch lesbar');
 
   // Bereinigung wie bei der Administration, dazu Grenzen
+  // Gesamtgrenze je Person: Ein weiteres Team bringt keinen weiteren Platz
+  const { PERSON } = require('../lib/routes/own-shapes');
+  const db = require('../lib/db');
+  await db.query('UPDATE own_shapes SET bytes = $2 WHERE pack_id = $1 AND n = 0', [shared, PERSON.bytes]);
+  const over = JSON.parse((await up(owner, mine)).text);
+  check(over.added.length === 0 && over.rejected[0]?.reason === 'Deine Grenze für eigene Formen ist erreicht.', `Eigene Formen: Gesamtgrenze je Person fehlt ${JSON.stringify(over)}`);
+  await db.query('UPDATE own_shapes SET bytes = 60 WHERE pack_id = $1 AND n = 0', [shared]);
   const bad = await up(owner, mine, [{ name: 'Böse', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script><image href="https://a.example/x.png"/><rect width="4" height="4" onclick="alert(1)" fill="url(https://a.example/)"/></svg>' }, { name: 'Leer', svg: '' }]);
   const text = (await owner.call('GET', `/api/own-shapes/${mine}`)).text;
   check(JSON.parse(bad.text).rejected.length === 1 && !/script|onclick|a\.example/.test(text), 'Eigene Formen: Unerlaubtes gespeichert');

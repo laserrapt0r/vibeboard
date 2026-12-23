@@ -48,16 +48,20 @@ const boxOf = (s) => {
   const b = Array.isArray(s.vb) ? s.vb.map(Number) : [];
   return b.length === 4 && b.every(Number.isFinite) && b[2] > 0 && b[3] > 0 ? b : [0, 0, 24, 24];
 };
-const preview = (s) => `<svg viewBox="${boxOf(s).join(' ')}" width="30" height="30" aria-hidden="true">${nodesMarkup(s.nodes)}</svg>`;
+// Bild einer Form in der Größe w × h, auf dem Board und in der Vorschau. Als eigenes Bild kommen sich gleiche Kennungen zweier Formen nicht in die Quere.
+function source(s, w, h) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${boxOf(s).join(' ')}" width="${Math.round(w)}" height="${Math.round(h)}">${nodesMarkup(s.nodes)}</svg>`;
+  let bin = '';
+  for (const b of new TextEncoder().encode(svg)) bin += String.fromCharCode(b);
+  return 'data:image/svg+xml;base64,' + btoa(bin);
+}
+const preview = (s) => `<img src="${source(s, 30, 30)}" width="30" height="30" alt="" draggable="false">`;
 
 /** Bild-Element aus einer eigenen Form, mit der Mitte bei at */
 export function ownShapeElement(s, at) {
-  const [x, y, w, hh] = boxOf(s), f = PLACED / Math.max(w, hh);
+  const [, , w, hh] = boxOf(s), f = PLACED / Math.max(w, hh);
   const dw = Math.max(8, w * f), dh = Math.max(8, hh * f);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${hh}" width="${Math.round(dw)}" height="${Math.round(dh)}">${nodesMarkup(s.nodes)}</svg>`;
-  let bin = '';
-  for (const b of new TextEncoder().encode(svg)) bin += String.fromCharCode(b);
-  return { id: uid(), type: 'image', z: nextZ(), x: at.x - dw / 2, y: at.y - dh / 2, w: dw, h: dh, src: 'data:image/svg+xml;base64,' + btoa(bin), name: s.name, alt: s.name, author: app.user.name || '' };
+  return { id: uid(), type: 'image', z: nextZ(), x: at.x - dw / 2, y: at.y - dh / 2, w: dw, h: dh, src: source(s, dw, dh), name: s.name, alt: s.name, author: app.user.name || '' };
 }
 
 function insert(s, at = viewCenter()) {

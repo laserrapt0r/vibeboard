@@ -205,7 +205,7 @@ const SEEDS = {
   33: async (c) => {
     await c.query(`INSERT INTO own_shape_packs (id, user_id, name, source) VALUES ('aaaaaaaaaaaa', 1, 'Meine Formen', 'selbst gezeichnet')`);
     await c.query(`INSERT INTO own_shape_packs (id, team_id, name) VALUES ('bbbbbbbbbbbb', (SELECT min(id) FROM teams), 'Formen des Teams')`);
-    await c.query(`INSERT INTO own_shapes (pack_id, n, name, drawing, bytes) VALUES ('aaaaaaaaaaaa', 0, 'Kreis', '{"vb":[0,0,10,10],"nodes":[["circle",{"cx":"5","cy":"5","r":"4"}]]}', 60)`);
+    await c.query(`INSERT INTO own_shapes (pack_id, n, name, drawing, bytes, added_by) VALUES ('aaaaaaaaaaaa', 0, 'Kreis', '{"vb":[0,0,10,10],"nodes":[["circle",{"cx":"5","cy":"5","r":"4"}]]}', 60, 1)`);
     await c.query(`INSERT INTO tool_presets (user_id, tool, name, settings) VALUES (1, 'pen', 'Rot, dick', '{"color":"#e03131","width":8}')`);
   },
 };

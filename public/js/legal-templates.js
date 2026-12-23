@@ -115,7 +115,7 @@ Fügst du ein Bild oder Dokument über seine Webadresse ein, lädt unser Server 
 
 [Nur aufnehmen, wenn die Bildsuche in der Administration eingeschaltet ist:] # Bildsuche
 
-Suchst du auf einem Board nach Bildern, fragt unser Server beim Anbieter Pixabay nach. Dieser erhält dein Suchwort, die Sprache und die IP-Adresse unseres Servers, nicht deine, und keine Angaben zu dir oder zum Board. Enthält das Suchwort selbst persönliche Angaben, werden diese mit übertragen. Suchwörter und Treffer halten wir rund 24 Stunden im Arbeitsspeicher vor, ohne Bezug zu deiner Person. Ein gewähltes Bild legen wir als Kopie auf dem Board ab. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
+Suchst du auf einem Board nach Bildern, fragt unser Server beim Anbieter Pixabay nach. Dieser erhält dein Suchwort, die Sprache und die IP-Adresse unseres Servers, nicht deine, und keine Angaben zu dir oder zum Board. Enthält das Suchwort selbst persönliche Angaben, werden diese mit übertragen. Suchwörter und Treffer halten wir rund 24 Stunden im Arbeitsspeicher vor, ohne Bezug zu deiner Person. Damit nur du deine Treffer abrufen kannst, merken wir uns ebenso lange die Nummern der gefundenen Bilder zu deinem Konto. Ein gewähltes Bild legen wir als Kopie auf dem Board ab. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
 
 [Nur aufnehmen, wenn in der Administration Hosts für eingebettete Inhalte eingetragen sind:] # Eingebettete Inhalte anderer Anbieter
 
