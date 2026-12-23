@@ -85,6 +85,80 @@ export class Sync {
     // wenn savedSeq den in der Antwort genannten Stand (ackSeq) erreicht hat
     this.save = { epoch: null, ackSeq: 0, savedSeq: 0, failed: false, at: 0 };
     this.retrying = false;
+    // Inkognito-Modus: Was darin entstand, bleibt auch namenlos, wenn es erst nach seinem Ende hinausgeht (incognitoTail)
+    this.incognito = false;
+    this.incognitoTail = false;
+    this.gesture = () => false; // läuft gerade eine Geste, deren Ergebnis noch aussteht?
+    this.quiet = false; // Zeiger, Auswahl und Textcursor zurückhalten (siehe incognito.js)
+    this.later = []; // Kommentare von vor dem Modus, die erst darin ankamen: Sie tragen einen Namen und gehen danach hinaus
+    this.held = false; // Entscheidung der Person steht aus: nichts senden, nichts verwerfen
+    this.asking = new Set(); // ebenso, aber nur zu diesen Elementen
+  }
+
+  /** Kennung dieser Verbindung, wie die anderen sie kennen. Der Server bildet sie, siehe connId in lib/boards.js. */
+  get connectionId() {
+    return this.publicId || this.clientId;
+  }
+
+  get waiting() {
+    const goes = (o) => !this.stays(o);
+    return this.sending.length > 0 || [...this.queue.values(), ...this.extra].some(goes) || [...this.texts.map.values()].some((s) => s.busy && !this.asking.has(s.target.id));
+  }
+
+  // Bleibt liegen, bis die Person entschieden hat, ob es mit Namen gespeichert wird
+  stays(o) {
+    return this.asking.size > 0 && tracked(o) && this.asking.has(idOf(o));
+  }
+
+  /** Steht eine Entscheidung an? Erst wenn alles hinaus ist, was noch ohne Namen geht. */
+  get asks() {
+    return this.held || (this.asking.size > 0 && !this.incognitoTail);
+  }
+
+  setIncognito(on) {
+    if (!on && this.incognito && (this.waiting || this.gesture())) this.incognitoTail = true;
+    if (on) {
+      // Offenes geht jetzt wieder ohne Namen hinaus
+      this.incognitoTail = this.held = false;
+      this.asking.clear();
+      this.schedule();
+    }
+    this.incognito = on;
+    this.settleTail();
+  }
+
+  settleTail() {
+    if (this.incognitoTail && !this.waiting && !this.gesture()) {
+      this.incognitoTail = false;
+      if (this.asking.size) this.emit('incognitoOver');
+    }
+    if (!this.incognito && !this.incognitoTail && this.later.length) {
+      for (const o of this.later.splice(0)) this.extra.push(o);
+      this.schedule();
+    }
+  }
+
+  // Der Server nimmt Nachgereichtes nicht mehr ohne Namen an: Die Person hat entschieden, was damit geschieht
+  release(keep) {
+    if (!keep) {
+      // Kommentare tragen ohnehin einen Namen und waren nicht gefragt: Sie bleiben und gehen gleich hinaus
+      const drop = (o) => o.op !== 'comment' && (this.held || this.stays(o));
+      for (const [id, o] of this.queue) if (drop(o)) this.queue.delete(id);
+      this.extra = this.extra.filter((o) => !drop(o));
+      for (const [key, s] of this.texts.map) if (this.held || this.asking.has(s.target.id)) this.texts.map.delete(key);
+    }
+    this.incognitoTail = this.held = false;
+    this.asking.clear();
+    this.settleTail();
+    this.schedule();
+    // Der ganze Stand vom Server ersetzt, was hier noch zu sehen war
+    if (!keep) this.renew();
+  }
+
+  // Neu verbinden: Die Begrüßung bringt den vollständigen Stand
+  renew() {
+    if (this.transport === 'poll') this.connectPoll();
+    else this.connect();
   }
 
   // Server meldet seinen Speicherstand (Begrüßung, Antwort auf Änderungen, Nachricht „saved“)
@@ -140,6 +214,7 @@ export class Sync {
     if (msg.type === 'hello') {
       this.connected = true;
       this.everConnected = true;
+      if (msg.me?.clientId) this.publicId = msg.me.clientId;
       this.emit('status', true);
       // Stand der Begrüßung: alles bis seq ist auf dem Server (eigene, noch unbestätigte Änderungen folgen)
       if (msg.save) {
@@ -147,10 +222,11 @@ export class Sync {
         this.noteSave(msg.save, { own: true, at: msg.save.seq <= msg.save.savedSeq ? Date.now() : 0 });
       }
     }
+    if (msg.type === 'incognito' && msg.me) this.publicId = msg.me;
     if (msg.type === 'saved') this.noteSave(msg, { at: msg.at });
     // Gebündelte Zeiger: jeweils wie ein einzelnes Signal behandeln, die eigenen sind schon angezeigt
     if (msg.type === 'signals') {
-      for (const m of Array.isArray(msg.list) ? msg.list : []) if (m.from !== this.clientId) this.emit('signal', m);
+      for (const m of Array.isArray(msg.list) ? msg.list : []) if (m.from !== this.connectionId) this.emit('signal', m);
       return;
     }
     this.emit(msg.type, msg);
@@ -165,7 +241,7 @@ export class Sync {
     const forced = new URLSearchParams(location.search).get('transport');
     if (this.transport === 'poll' || forced === 'poll' || (forced !== 'sse' && rememberedPoll())) return this.connectPoll();
     this.transport = 'sse';
-    const p = new URLSearchParams({ client: this.clientId, as: this.user.id, fields: 1 });
+    const p = new URLSearchParams({ client: this.clientId, as: this.user.id, fields: 1, incognito: 1 });
     let greeted = false;
     let failures = 0;
     clearTimeout(this.sseTimer);
@@ -230,7 +306,7 @@ export class Sync {
     this.transport = 'poll';
     this.emit('transport', 'poll');
     const loop = ++this.pollLoop;
-    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id, fields: 1 });
+    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id, fields: 1, incognito: 1 });
     while (!this.stopped && this.pollLoop === loop) {
       try {
         // Anmelden am Board (liefert die Begrüßung mit dem aktuellen Stand)
@@ -355,8 +431,7 @@ export class Sync {
   refresh() {
     if (this.stopped || Date.now() - (this.refreshedAt || 0) < 30000) return;
     this.refreshedAt = Date.now();
-    if (this.transport === 'poll') this.connectPoll();
-    else this.connect();
+    this.renew();
   }
 
   // Nach dem Wiederverbinden: offene Änderungen liegen jetzt auf dem vollständigen Stand des Servers auf
@@ -380,14 +455,15 @@ export class Sync {
 
   op(o) {
     // Im Archiv nimmt der Server nichts an, auch keine Stimmen und Reaktionen
-    if (this.archived) return void (['vote', 'estimate', 'pollVote', 'romanVote', 'react'].includes(o.op) && this.emit('blocked', 'archived'));
+    if (this.archived) return void (['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker'].includes(o.op) && this.emit('blocked', 'archived'));
     // Abstimmen und Schätzen dürfen auch Betrachter, Kommentieren ab der Rolle „Kommentieren“
     // „Moderation beenden“ gibt es gerade für die, die eine verwaiste Sperre aussperrt; der Server prüft das Recht
     // Eine Bearbeitungssperre hält keine laufende Präsentation an; auch hier prüft der Server
     // Die Rolle hat sich beim Tippen geändert: Offenes kann nicht mehr ankommen
     if (this.viewOnly && !this.notes && (o.op === 'ttext' || o.op === 'tsync')) return this.texts.abandon();
-    if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'estimate', 'pollVote', 'romanVote', 'react', 'moderation', 'presentation', 'breakout'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
+    if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'moderation', 'presentation', 'breakout', 'incognito'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
     if (o.op === 'vote') delete o.userId;
+    if (o.op === 'tsync' && this.asking.has(o.id)) return; // fragt sonst alle paar Sekunden nach
     if (tracked(o) && o.prev !== undefined) {
       this.merge.touch(o.id, o.prev);
       delete o.prev;
@@ -403,7 +479,7 @@ export class Sync {
 
   flush() {
     this.flushTimer = null;
-    if (this.paused) return this.inflight;
+    if (this.paused || this.held) return this.inflight;
     const ops = this.take();
     if (!ops.length) return this.inflight;
     for (const part of packets(ops)) {
@@ -415,10 +491,14 @@ export class Sync {
   }
 
   take() {
-    const ops = [...this.queue.values(), ...this.extra];
+    const all = [...this.queue.values(), ...this.extra], kept = all.filter((o) => this.stays(o));
     this.queue.clear();
     this.extra = [];
-    return ops;
+    for (const o of kept) {
+      if (['upsert', 'patch', 'delete'].includes(o.op)) this.queue.set(idOf(o), o);
+      else this.extra.push(o);
+    }
+    return all.filter((o) => !this.stays(o));
   }
 
   post(ops) {
@@ -427,12 +507,12 @@ export class Sync {
       this.sending = this.sending.filter((x) => x !== ops);
       return Promise.resolve();
     }
-    if (this.paused) {
+    if (this.paused || this.held) {
       this.holdBack(ops);
       return Promise.resolve();
     }
     this.started.add(ops);
-    const body = JSON.stringify({ clientId: this.clientId, ops });
+    const body = JSON.stringify({ clientId: this.clientId, ops, ...(this.incognito || this.incognitoTail ? { incognito: true } : {}) });
     if (!this.sending.includes(ops)) this.sending.push(ops);
     let settled = false; // Antwort verarbeitet: Ab hier dürfen die Operationen nicht mehr erneut gesendet werden
     return fetch(`/api/boards/${this.boardId}/ops`, {
@@ -445,6 +525,15 @@ export class Sync {
         noteIdle(r);
         const res = await r.json().catch(() => ({}));
         if (r.status === 409 && res.code === 'other_user') this.emit('otherUser');
+        // Nur ein Teil geht nicht mehr ohne Namen: zurückstellen, den Rest gleich noch einmal senden
+        if (r.status === 409 && res.code === 'incognito_over' && Array.isArray(res.ids) && res.ids.length) {
+          for (const id of res.ids) this.asking.add(id);
+          throw Object.assign(new Error('retry'), { split: true });
+        }
+        if (r.status === 409 && res.code === 'incognito_over' && !this.held) {
+          this.held = true;
+          this.emit('incognitoOver');
+        }
         // 409: Verbindung (noch) nicht registriert – nach dem Wiederverbinden erneut senden. 401 und 429 ebenso: Abgelaufene
         // Sitzung und Drosselung sagen nichts über die Änderung, die eigene Arbeit bleibt erhalten. Eine 200 ohne unsere
         // Antwort stammt von einem Proxy: Der Server hat nichts übernommen.
@@ -494,6 +583,7 @@ export class Sync {
         if (res.rejected && res.rejected.length) this.emit('rejected', res.rejected);
         // Von der Moderation abgelehnte Sitzungsänderungen (Timer, Abstimmung …): gültigen Zustand übernehmen
         if (res.session && res.session.length) this.emit('ops', { ops: res.session });
+        if (res.heldComments) this.later.push(...ops.filter((o) => o.op === 'comment' && res.heldComments.includes(o.id)));
         if (res.blocked) this.emit('blocked', res.blocked);
         if (res.error) this.emit('error', res.error);
         this.retrying = false;
@@ -503,12 +593,14 @@ export class Sync {
         if (settled) return console.error(err);
         // Bei Verbindungsproblemen erneut einreihen – neuere Änderungen am selben Element haben Vorrang
         this.holdBack(ops);
+        if (err.split) return this.schedule();
         this.retrying = true;
         // Abgelaufene Sitzung und Drosselung lösen sich nicht in Sekunden; große Pakete nicht unnötig oft neu senden
         setTimeout(() => this.schedule(), err.slow ? 15000 : 1500);
       })
       .finally(() => {
         this.sending = this.sending.filter((x) => x !== ops);
+        this.settleTail();
         this.emitState();
       });
   }
@@ -526,7 +618,7 @@ export class Sync {
 
   // Beim Verlassen der Seite: sofort senden, ohne auf laufende Pakete zu warten
   flushNow() {
-    if (this.paused) return;
+    if (this.paused || this.held) return;
     clearTimeout(this.flushTimer);
     this.flushTimer = null;
     for (const part of packets(this.take())) this.post(part);
@@ -538,7 +630,7 @@ export class Sync {
   }
 
   signal(kind, data) {
-    if (this.paused) return;
+    if (this.paused || this.incognito || this.quiet) return;
     fetch(`/api/boards/${this.boardId}/signal`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1', 'X-Vibeboard-User': String(this.user.id) },
@@ -558,6 +650,6 @@ export class Sync {
 
   // Noch nicht in der Datenbank angekommene eigene Änderungen (Warnung beim Verlassen der Seite)
   get unsaved() {
-    return this.queue.size + this.extra.length + this.sending.length > 0 || this.texts.busy || this.save.ackSeq > this.save.savedSeq;
+    return this.queue.size + this.extra.length + this.sending.length + this.later.length > 0 || this.texts.busy || this.save.ackSeq > this.save.savedSeq;
   }
 }

@@ -34,7 +34,7 @@ function person(b, uid, role) {
 }
 const card = (id, o = {}) => ({ id, type: 'card', x: 0, y: 0, w: 250, h: 150, title: id, z: 1, author: '', ...o });
 const frame = (id, x, o = {}) => ({ id, type: 'frame', x, y: 0, w: 400, h: 300, title: id, z: 0, ...o });
-const send = (b, who, ...ops) => boards.applyOps(b, boards.expandPatches(b, ops), who);
+const send = (b, who, ...ops) => boards.applyOps(b, boards.expandPatches(b, ops, who.uid), who);
 const LOCKED = { layers: [{ id: 'l_fest', name: 'Fest', locked: true }, { id: 'l_frei', name: 'Frei', locked: false }] };
 const unlock = (b) => (b.session.layers = b.session.layers.map((l) => ({ ...l, locked: false })));
 const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, ...o });
@@ -66,10 +66,10 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Dieselbe Regel für die übrigen Sitzungsoperationen
     const topics = Array.from({ length: 100 }, () => ({ id: 'c1', title: 'T'.repeat(120), votes: 0 }));
     viewer.res.got = [];
-    const old = send(b, ed, { op: 'discussion', action: 'start', topics }, ...Array.from({ length: 150 }, (_, i) => ({ op: 'discussion', action: 'goto', index: i % 100 })), { op: 'timer', timer: { a: 1 } }, { op: 'timer', timer: { a: 2 } });
+    const old = send(b, ed, { op: 'discussion', action: 'start', topics }, ...Array.from({ length: 150 }, (_, i) => ({ op: 'discussion', action: 'goto', index: i % 100 })), { op: 'timer', timer: { duration: 1000 } }, { op: 'timer', timer: { duration: 2000 } });
     assert.ok(!old.blocked, 'im Rahmen');
     assert.deepStrictEqual(viewer.res.got.map((o) => o.op).sort(), ['discussion', 'timer'], 'Besprechung und Timer je einmal');
-    assert.strictEqual(viewer.res.got.find((o) => o.op === 'timer').timer.a, 2, 'letzter Timer gilt');
+    assert.strictEqual(viewer.res.got.find((o) => o.op === 'timer').timer.duration, 2000, 'letzter Timer gilt');
     // Daumen: Viele Stimmen einer Anfrage, eine Verteilung
     send(b, ed, { op: 'discussion', action: 'roman', open: true });
     viewer.res.got = [];
@@ -984,6 +984,549 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       type(b, other, at, [{ p: 1, i: '-' }], 'o5');
       assert.strictEqual(b.elements.get('s').text, `Z-NEU ${now}`);
     }
+  }
+  /* ---- Abstimmung: Schwärzung, Bereich, Arten, fertig, Zustimmung, wieder öffnen ---- */
+  {
+    const note = (id, x, o = {}) => ({ id, type: 'sticky', x, y: 10, w: 100, h: 100, text: id, z: 1, ...o });
+    const b = board([frame('f1', 0), frame('geheim', 5000, { concealed: true }), note('n1', 10), note('n2', 2000), note('n3', 150, { type: 'shape', shape: 'rect' }), note('n4', 5010), note('stapel', 200, { stack: true })]);
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), vi = person(b, 3, 'viewer');
+    const vote = (p, elId, o = { delta: 1 }) => boards.applyVote(b, { op: 'vote', elId, ...o }, p.uid, p.role);
+    const start = (o = {}) => send(b, ed, { op: 'voting', voting: { active: true, startedAt: 1000 + ++n, votesPerUser: 2, by: 'Falsch', byId: '9', done: ['1'], votes: { n1: { 7: 5 } }, unsinn: 'x', ...o } });
+    start({ scope: 'f1', types: ['sticky', 'frame', 'quatsch'] });
+    const v = () => b.session.voting;
+    assert.ok(v().byId === '2' && v().by === 'P2' && !Object.keys(v().votes).length && !v().done.length && !('unsinn' in v()), 'nur bekannte Felder, Stimmen vom Server');
+    assert.deepStrictEqual([v().scope, v().types], ['f1', ['sticky']]);
+    assert.deepStrictEqual(['n1', 'n2', 'n3', 'stapel', 'f1', 'gibtsnicht', '__proto__'].map((id) => vote(vi, id)), [true, false, false, false, false, false, false], 'nur Notizen in diesem Frame');
+    // Stimmen einer laufenden Abstimmung sieht nur, wer sie abgab
+    vi.res.got = [];
+    ed.res.got = [];
+    boards.sendOwnVotes(b, vi.uid);
+    assert.ok(!ed.res.got.length && vi.res.got[0].voting.votes.n1[3] === 1, 'nur an die eigenen Verbindungen');
+    for (const p of [own, ed]) assert.deepStrictEqual(boards.votingView(b, p.uid, p.role).votes, {}, 'auch der Besitzer sieht keine Zwischenstände');
+    assert.ok(!('done' in boards.votingView(b, ed.uid, ed.role)));
+    // Das Element verlässt den Bereich oder wird umgewandelt: keine neuen Stimmen, Zurücknehmen geht und gibt die Stimme frei
+    send(b, ed, { op: 'patch', id: 'n1', set: { x: 3000 } });
+    assert.ok(!vote(vi, 'n1') && vote(vi, 'n1', { delta: -1 }) && !v().votes.n1);
+    send(b, ed, { op: 'patch', id: 'n1', set: { x: 10 } });
+    assert.ok(vote(vi, 'n1') && vote(ed, 'n1') && vote(ed, 'n1') && !vote(ed, 'n1'), 'Kontingent');
+    // Andere dürfen nicht beenden, laufende Regeln stehen fest
+    send(b, ed, { op: 'voting', voting: { ...v(), votesPerUser: 50, types: [] } });
+    assert.strictEqual(v().votesPerUser, 2);
+    send(b, own, { op: 'voting', voting: { ...v(), active: false } });
+    assert.ok(!v().active && v().endedAt);
+    const seen = boards.votingView(b, vi.uid, vi.role).votes;
+    assert.deepStrictEqual(seen, { n1: { 3: 1, x1: 2 } }, 'Ergebnis ohne fremde Kennungen');
+    assert.deepStrictEqual(boards.votingView(b, own.uid, own.role).votes, { n1: { x1: 2, x2: 1 } });
+    // Wieder öffnen: Stimmen bleiben. Nur die Leitung.
+    const third = person(b, 4, 'editor');
+    assert.strictEqual(send(b, third, { op: 'voting', voting: { ...v(), active: true } }).blocked, 'voting');
+    boards.applyVoteDone(b, true, 2);
+    send(b, ed, { op: 'voting', voting: { ...v(), active: true } });
+    assert.ok(v().active && v().votes.n1[2] === 2 && !v().done.length && !v().endedAt, 'wieder geöffnet');
+    send(b, ed, { op: 'voting', voting: null });
+    start({ scope: 'geheim' });
+    assert.ok(!vote(vi, 'n4') && vote(own, 'n4'), 'Verborgenes bekommt keine Stimmen von Teilnehmenden');
+    send(b, ed, { op: 'voting', voting: { ...v(), active: false } });
+    assert.ok(!boards.votingView(b, vi.uid, vi.role).votes.n4 && boards.votingView(b, own.uid, own.role).votes.n4, 'Verborgenes fehlt im Ergebnis');
+    // Gibt es den Bereich nicht, gilt die Abstimmung nicht stillschweigend für das ganze Board
+    start({ scope: 'gibtsnicht' });
+    assert.ok(v().scope && !vote(vi, 'n2'));
+    send(b, ed, { op: 'voting', voting: null });
+    // Zustimmen oder ablehnen: je Element und Person genau ein Wert
+    start({ kind: 'approval' });
+    assert.deepStrictEqual([{ value: 1 }, { value: 1 }, { value: -1 }, { value: 5 }, { delta: 1 }, { value: '1' }].map((o) => vote(vi, 'n1', o)), [true, false, true, false, false, false]);
+    assert.ok(vote(vi, 'n2', { value: 1 }) && vote(vi, 'n3', { value: 1 }), 'kein Kontingent');
+    assert.ok(vote(vi, 'n1', { value: 0 }) && !v().votes.n1);
+    send(b, ed, { op: 'voting', voting: null });
+    // Alle Anwesenden fertig: endet von selbst, nur wenn gewünscht
+    for (const autoEnd of [false, true]) {
+      start({ autoEnd });
+      vi.res.got = [];
+      for (const p of [own, ed, vi]) boards.applyVoteDone(b, true, p.uid);
+      assert.ok(v().active && boards.votingView(b, vi.uid, vi.role).doneCount === 3 && boards.votingView(b, vi.uid, vi.role).present === 4 && boards.votingView(b, vi.uid, vi.role).mineDone, 'einer fehlt noch');
+      boards.applyVoteDone(b, true, third.uid);
+      assert.strictEqual(v().active, !autoEnd);
+      send(b, own, { op: 'voting', voting: null });
+    }
+    // Zeit um
+    start({ minutes: 1 });
+    assert.ok(v().endsAt > Date.now() + 50000 && v().endsAt < Date.now() + 70000);
+    boards.applyVoteDone(b, true, 2);
+    assert.ok(v().active, 'Gegenprobe: vorher nicht');
+    boards.applyVoteDone(b, false, 2);
+    v().endsAt = Date.now() - 1;
+    boards.applyVoteDone(b, true, 2);
+    assert.ok(!v().active, 'nach Ablauf beendet');
+    // Wer eben ging, kommt vielleicht wieder: Auch die Fertigmeldung einer anderen Person beendet die Abstimmung nicht vorzeitig
+    start({ autoEnd: true });
+    for (const p of [own, ed, vi]) boards.applyVoteDone(b, true, p.uid);
+    boards.rooms.get(b.id).delete('c4');
+    boards.announce(b.id, { type: 'leave', clientId: 'c4' });
+    boards.applyVoteDone(b, false, 3);
+    boards.applyVoteDone(b, true, 3);
+    assert.ok(v().active, 'nicht, solange die Frist läuft');
+    b.leftAt -= 7000;
+    boards.applyVoteDone(b, false, 3);
+    boards.applyVoteDone(b, true, 3);
+    assert.ok(!v().active, 'danach schon');
+    boards.rooms.get(b.id).set('c4', third);
+    // Archivieren beendet
+    start({ quiet: true });
+    assert.ok(boards.isIncognito(b) && v().endsAt > Date.now(), 'mit Inkognito-Modus immer befristet');
+    vi.res.push = function (msg) {
+      if (msg.type === 'incognito') this.ended = msg;
+    };
+    await boards.setArchived(b.id, true);
+    assert.ok(b.archived && !v().active && !boards.isIncognito(b) && vi.res.ended?.on === false, 'Archivieren beendet Abstimmung und Modus');
+  }
+
+  /* ---- Präsentation übergeben ---- */
+  {
+    const b = board([frame('f1', 0)]);
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), ed3 = person(b, 3, 'editor'), vi = person(b, 4, 'viewer');
+    const slide = { id: 'f1', i: 0, n: 1, x: 0, y: 0, w: 400, h: 300 };
+    const p = () => b.session.presentation;
+    send(b, ed, { op: 'presentation', action: 'start', slide });
+    const at = p().startedAt;
+    const over = (who, to) => send(b, who, { op: 'presentation', action: 'handover', to }).blocked;
+    assert.ok([over(ed, 'c4'), over(ed, 'c99'), over(ed, undefined), over(ed, 'c2')].every((x) => x === 'handover') && p().byId === '2', 'nur an Anwesende mit Recht');
+    assert.ok(over(ed3, 'c3') === 'presenting' && over(vi, 'c4') && p().byId === '2', 'niemand nimmt sie sich selbst');
+    vi.res.got = [];
+    assert.ok(!over(ed, 'c3'));
+    assert.ok(p().byId === '3' && p().clientId === 'c3' && p().from === 'P2' && p().startedAt === at && p().slide, 'Folie und Präsentation bleiben');
+    assert.strictEqual(vi.res.got.at(-1).presentation.by, 'P3', 'das Publikum erfährt es');
+    // Die alte Person steuert nicht mehr und darf gehen, ohne dass sie endet
+    send(b, ed, { op: 'presentation', action: 'slide', slide: { ...slide, x: 77 } });
+    send(b, ed, { op: 'presentation', action: 'stop' });
+    assert.ok(p() && p().slide.x === 0);
+    send(b, ed3, { op: 'presentation', action: 'slide', slide: { ...slide, x: 5 } });
+    assert.strictEqual(p().slide.x, 5);
+    b.session.moderation = { active: true, byId: '1', by: 'P1', facilitators: ['1', '3'], reserveTools: true };
+    assert.strictEqual(over(ed3, 'c2'), 'handover', 'nicht an der Moderation vorbei');
+    assert.ok(!over(own, 'c1'), 'der Besitzer darf sie übernehmen');
+    // Hervorhebung auf einer Folie: endet mit Übergabe und Ende, eine andere bleibt
+    b.session.moderation = null;
+    const spot = (who) => send(b, who, { op: 'spotlight', spotlight: { frame: 'f1' } });
+    spot(own);
+    assert.ok(b.session.spotlight && !over(own, 'c2') && !b.session.spotlight, 'Übergabe hebt sie auf');
+    spot(ed);
+    send(b, ed, { op: 'presentation', action: 'stop' });
+    assert.ok(!p() && !b.session.spotlight, 'Ende hebt sie auf');
+    send(b, ed, { op: 'presentation', action: 'start', slide });
+    spot(ed3);
+    send(b, ed, { op: 'presentation', action: 'stop' });
+    assert.ok(b.session.spotlight, 'die einer anderen Person bleibt');
+  }
+
+  /* ---- Hervorheben, interaktive Sticker, Notizstapel, Timer ---- */
+  {
+    const sticker = (id, o = {}) => ({ id, type: 'emoji', x: 0, y: 0, w: 64, h: 64, char: '⬜', states: ['⬜', '👍', '👎'], z: 1, ...o });
+    const b = board([frame('f1', 0), frame('geheim', 900, { concealed: true }), sticker('zu'), sticker('auf', { tapAll: true }), sticker('fest', { modLock: true }), sticker('drin', { x: 1000, y: 50, tapAll: true })]);
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), co = person(b, 3, 'commenter'), vi = person(b, 4, 'viewer');
+    send(b, ed, { op: 'spotlight', spotlight: { frame: 'f1', boese: 1 } });
+    assert.ok(b.session.spotlight.frame === 'f1' && b.session.spotlight.at && !('boese' in b.session.spotlight));
+    for (const bad of [{ frame: 'gibtsnicht' }, { x: NaN, y: 0, w: 1, h: 1 }, 'x']) send(b, ed, { op: 'spotlight', spotlight: bad });
+    assert.strictEqual(b.session.spotlight.frame, 'f1', 'ungültige Bereiche ändern nichts');
+    b.session.moderation = { active: true, byId: '1', by: 'P1', facilitators: ['1'], reserveTools: true };
+    assert.strictEqual(send(b, ed, { op: 'spotlight', spotlight: null }).blocked, 'reserved');
+    send(b, ed, { op: 'patch', id: 'zu', set: { tapAll: true } });
+    assert.ok(!b.elements.get('zu').tapAll, 'Freigabe für Kommentierende: nur die Moderation');
+    b.session.moderation = null;
+    send(b, own, { op: 'spotlight', spotlight: null });
+    assert.strictEqual(b.session.spotlight, null);
+
+    const tap = (p, id, to) => {
+      const changed = new Set();
+      boards.applySticker(b, { op: 'sticker', id, to }, { id: p.uid, display_name: p.user.name }, p.role, changed);
+      return changed.size === 1;
+    };
+    assert.deepStrictEqual([tap(ed, 'zu', '👍'), tap(ed, 'zu', '👍'), tap(ed, 'zu', '💣'), tap(co, 'zu', '👎'), tap(co, 'auf', '👎'), tap(vi, 'auf', '👍'), tap(ed, 'fest', '👍'), tap(own, 'fest', '👍'), tap(co, 'drin', '👍')],
+      [true, false, false, false, true, false, false, true, false], 'wer welchen Sticker schaltet');
+    assert.ok(b.elements.get('zu').char === '👍' && b.elements.get('auf').char === '👎');
+    // Sperren der Moderation gelten auch für freigegebene Sticker, nur sie selbst schaltet dann
+    b.session.moderation = { active: true, byId: '1', by: 'P1', facilitators: ['1'], editLock: true };
+    assert.deepStrictEqual([tap(co, 'auf', '👍'), tap(ed, 'auf', '👍'), tap(own, 'auf', '👍')], [false, false, true], 'Bearbeiten gesperrt');
+    b.session.moderation = null;
+    b.elements.set('auf', { ...b.elements.get('auf'), modLock: true });
+    assert.deepStrictEqual([tap(co, 'auf', '👎'), tap(ed, 'auf', '👎'), tap(own, 'auf', '👎')], [false, false, true], 'Element gesperrt');
+    b.archived = true;
+    assert.ok(!tap(own, 'zu', '👎'), 'im Archiv nicht');
+    b.archived = false;
+    send(b, ed, { op: 'upsert', el: sticker('viele', { char: 'X', states: ['a', 'a', '', 5, 'x'.repeat(17), 'b', 'c', 'd', 'e', 'f', 'g'] }) }, { op: 'upsert', el: sticker('einer', { states: ['a'], tapAll: true }) },
+      { op: 'upsert', el: { id: 'st', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: '', stack: 'ja', states: ['a', 'b'], z: 1 } });
+    assert.deepStrictEqual(b.elements.get('viele').states, ['a', 'b', 'c', 'd', 'e', 'f']);
+    assert.ok(b.elements.get('viele').char === 'a' && !('states' in b.elements.get('einer')) && !('tapAll' in b.elements.get('einer')) && !('stack' in b.elements.get('st')) && !('states' in b.elements.get('st')));
+
+    send(b, ed, { op: 'timer', timer: { duration: 1e12, running: true, remaining: -5, endsAt: 'x', music: 'ja', by: 'Falsch', byId: '9', riesig: 'x'.repeat(1e5) } });
+    const t = b.session.timer;
+    assert.ok(t.duration === 24 * 3600000 && t.remaining === 0 && !t.music && Number.isFinite(t.endsAt) && Object.keys(t).sort().join() === 'duration,endsAt,remaining,running', 'nur Zahlen, kein Name');
+    send(b, ed, { op: 'timer', timer: { duration: 1000, music: true } });
+    assert.ok(b.session.timer.music === true);
+  }
+
+  /* ---- Inkognito-Modus: Namen und Kennungen verlassen den Server nicht ---- */
+  {
+    const b = board([card('alt', { author: 'Früher' }), frame('f1', 0)]);
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), vi = person(b, 3, 'viewer');
+    const heard = [];
+    vi.res.push = (msg) => heard.push(JSON.parse(JSON.stringify(msg)));
+    const logged = [];
+    const record = activity.record;
+    activity.record = (id, actor, kind, el) => logged.push([kind, el?.id, actor.userId, actor.name]);
+    // Nicht, solange etwas läuft, das Namen zeigt
+    b.session.poll = { question: 'x', closed: false };
+    assert.strictEqual(send(b, ed, { op: 'incognito', active: true }).blocked, 'incognitoBusy');
+    b.session.poll = null;
+    assert.ok(send(b, vi, { op: 'incognito', active: true }).blocked && !boards.isIncognito(b), 'nicht für Betrachter');
+    assert.ok(!send(b, ed, { op: 'incognito', active: true }).blocked && boards.isIncognito(b));
+    assert.ok(heard.some((m) => m.type === 'incognito' && m.on && !m.peers), 'alle erfahren es');
+    heard.length = 0;
+    // Signale, Kommen und Gehen, Hand
+    for (const kind of ['cursor', 'caret', 'sel', 'editing', 'busy', 'reaction', 'summon']) boards.signal(b.id, 'c2', kind, { x: 1 });
+    boards.announce(b.id, { type: 'join', user: { userId: '9', name: 'P9' } });
+    boards.announce(b.id, { type: 'leave', clientId: 'c9' });
+    await new Promise((r) => setTimeout(r, 120)); // Zeiger gehen gesammelt hinaus
+    assert.deepStrictEqual(heard, [], 'nichts davon geht hinaus');
+    assert.throws(() => boards.setHand(b.id, '2', true), (e) => e.status === 403);
+    const late = person(b, 5, 'editor');
+    assert.deepStrictEqual(boards.join(b.id, 'c5', late), [], 'Hinzukommende sehen niemanden');
+    // Änderungen: ohne Namen, dauerhaft. Der Absender erfährt das Kennzeichen.
+    const r = send(b, ed, { op: 'upsert', el: { ...card('neu'), author: 'P2', anon: false } }, { op: 'patch', id: 'alt', set: { title: 'anders' } }, { op: 'rename', name: 'Neu benannt' });
+    assert.ok(b.elements.get('neu').anon === true && !b.elements.get('neu').author && r.marks.some((m) => m.id === 'neu' && m.anon));
+    send(b, ed, { op: 'delete', id: 'alt' });
+    assert.ok(logged.length >= 4 && logged.every(([, , uid, name]) => uid === null && name === 'Anonym'), JSON.stringify(logged));
+    assert.strictEqual(b.trash.get('alt').by, null);
+    const all = JSON.stringify(heard);
+    assert.ok(heard.length && !/P2|"c2"|userId/.test(all), all);
+    // Jede Operation, die es im Code gibt, ist entweder bewusst erlaubt oder gesperrt. Unbekanntes ist gesperrt.
+    const known = ['../lib/boards.js', '../lib/retro.js'].flatMap((f) => [...require('fs').readFileSync(require.resolve(f), 'utf8').matchAll(/^\s+case '(\w+)':/gm)].map((m) => m[1]));
+    assert.ok(known.length > 20 && known.includes('picker') && known.includes('upsert'));
+    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout'];
+    const free = ['upsert', 'delete', 'tpatch', 'tstruct', 'rename', 'startView', 'background', 'clearReactions', 'cardFields', 'layers', 'timer', 'voting', 'spotlight', 'incognito'];
+    assert.deepStrictEqual(known.filter((k) => !named.includes(k) && !free.includes(k)), [], 'neue Operation: hier einordnen, ob sie im Inkognito-Modus Namen zeigt');
+    assert.ok(free.every((k) => boards.INCOGNITO_OPS.has(k)) && named.every((k) => k === 'moderation' || !boards.INCOGNITO_OPS.has(k)));
+    assert.strictEqual(send(b, own, { op: 'neueFunktion' }).blocked, 'incognito');
+    for (const op of ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout']) assert.strictEqual(send(b, own, { op, action: 'start', active: true }).blocked, 'incognito', op);
+    // Routen: Nur die Erlaubnisliste geht
+    const post = (path) => {
+      try {
+        boards.guardArchive({ method: 'POST', url: `/api/boards/${b.id}${path}` }, b);
+        return true;
+      } catch (e) {
+        return e.code === 'incognito' ? false : e;
+      }
+    };
+    assert.deepStrictEqual(['/ops', '/signal', '', '?x=1', '/favorite', '/members/3', '/archive', '/ops/'].map(post), Array(8).fill(true));
+    const get = (path, board = b) => {
+      try {
+        boards.guardArchive({ method: 'GET', url: `/api/boards/${b.id}${path}` }, board);
+        return true;
+      } catch (e) {
+        return e.code === 'incognito' ? false : e;
+      }
+    };
+    assert.deepStrictEqual(['', '/activity', '/files/x/view', '/events?client=x', '/recordings/1/audio'].map((x) => get(x)), Array(5).fill(true));
+    assert.deepStrictEqual(['/people', '/people?assignable=1', '/neue-funktion', '/files/x/y'].map((x) => get(x)), Array(4).fill(false));
+    // Board nicht im Speicher: Es zählt, was in der Datenbank steht
+    const stored = (modes) => get('/people', { id: 'nichtGeladen', modes });
+    assert.deepStrictEqual([{ incognito: { active: true, endsAt: Date.now() + 9e4 } }, { voting: { active: true, quiet: true, endsAt: null } }, { incognito: { active: true, endsAt: 5 } }, { voting: { active: true } }, undefined].map(stored), [false, false, true, true, true]);
+    assert.deepStrictEqual(['/chat', '/files', '/versions', '/reviews', '/recordings', '/owner', '/neue-funktion', '/ops/x', '/files/ops', '/versions/1/restore', '/deleted/alt/restore'].map(post), Array(11).fill(false));
+    // Beenden: nur die startende Person, Besitzer, Moderation. Auch dann nicht, wenn keine davon da ist: Das verriete es.
+    const room = boards.rooms.get(b.id);
+    room.delete('c1');
+    room.delete('c2');
+    assert.ok(send(b, late, { op: 'incognito', active: false }).blocked === 'incognitoLead' && boards.isIncognito(b));
+    // Ebenso eine laufende Moderation: Gelingt das Beenden nur, wenn niemand davon da ist, wäre es eine Probe auf Anwesenheit
+    b.session.moderation = { active: true, by: 'P1', byId: '1', facilitators: ['1'], editLock: false, reserveTools: false };
+    assert.strictEqual(send(b, late, { op: 'moderation', active: false }).blocked, 'reserved', 'ohne Besitzer');
+    room.set('c1', own);
+    assert.strictEqual(send(b, late, { op: 'moderation', active: false }).blocked, 'reserved', 'mit Besitzer');
+    b.session.moderation = null;
+    // Verlängern darf jede Person, die bearbeiten darf, und niemand erfährt, wer es war
+    const ends = b.session.incognito.endsAt;
+    assert.ok(ends > Date.now() + 59 * 60000 && ends < Date.now() + 61 * 60000);
+    heard.length = 0;
+    send(b, late, { op: 'incognito', extend: true });
+    assert.ok(b.session.incognito.endsAt === ends + 30 * 60000 && b.session.incognito.byId === '2' && !/P5|"5"/.test(JSON.stringify(heard)));
+    for (let i = 0; i < 40; i++) send(b, late, { op: 'incognito', extend: true });
+    assert.ok(b.session.incognito.endsAt <= Date.now() + 480 * 60000, 'höchstens acht Stunden im Voraus');
+    send(b, vi, { op: 'incognito', extend: true });
+    // c2 verlor kurz vor dem Ende die Verbindung, c8 vor langer Zeit
+    const lost = { ...person(b, 8, 'editor'), res: {} };
+    room.set('c8', lost);
+    boards.leave(b.id, 'c8', lost.res);
+    b.leftQuiet.set('c8', Date.now() - 61000);
+    room.set('c2', ed);
+    boards.leave(b.id, 'c2', ed.res);
+    heard.length = 0;
+    assert.ok(!send(b, own, { op: 'incognito', active: false }).blocked && !boards.isIncognito(b));
+    const end = heard.find((m) => m.type === 'incognito');
+    assert.ok(end && !end.on && end.peers.length === 2 && end.peers.every((p) => p.clientId !== 'c3'), 'danach sind alle wieder zu sehen');
+    // Nachreichen ohne Namen: nur, wer beim Ende da war oder eben erst abriss, bis zur ersten Anfrage ohne Kennzeichen
+    assert.deepStrictEqual(['c1', 'c2', 'c5', 'c8', 'c99', null].map((c) => boards.mayBeLate(b, c)), [true, true, true, false, false, false]);
+    boards.endLate(b, 'c5');
+    assert.ok(!boards.mayBeLate(b, 'c5') && boards.mayBeLate(b, 'c1'));
+    b.late.set('c1', Date.now() - 1);
+    assert.ok(!boards.mayBeLate(b, 'c1'), 'und nur kurz');
+    room.set('c2', ed);
+    // Was danach kommt, trägt wieder Namen, das Alte nicht. Nachzügler aus dem Modus bleiben namenlos.
+    logged.length = 0;
+    send(b, ed, { op: 'patch', id: 'neu', set: { title: 'x' } }, { op: 'upsert', el: card('offen') });
+    assert.ok(b.elements.get('neu').anon && b.elements.get('offen').author === 'P2' && !b.elements.get('offen').anon);
+    assert.deepStrictEqual(logged.map((x) => x[3]), ['Anonym', 'P2']);
+    const tail = { ...ed, incognito: true };
+    send(b, tail, { op: 'upsert', el: card('nachzug') });
+    assert.ok(b.elements.get('nachzug').anon && logged.at(-1)[3] === 'Anonym');
+    // Fremdes löschen oder Einstellungen ändern geht so nicht
+    b.elements.set('fremd', card('fremd', { author: 'Früher' }));
+    const wipe = send(b, tail, { op: 'delete', id: 'fremd' });
+    assert.ok(wipe.blocked === 'incognitoLate' && b.elements.has('fremd') && wipe.revert[0].op === 'upsert');
+    assert.ok(send(b, tail, { op: 'rename', name: 'Namenlos' }).blocked === 'incognitoLate' && b.name === 'Neu benannt');
+    assert.ok(!send(b, tail, { op: 'delete', id: 'nachzug' }).blocked && !b.elements.has('nachzug'), 'Eigenes aus dem Modus schon');
+    // Sticker, die im Modus geschaltet wurden und danach ankommen
+    b.elements.set('st', { id: 'st', type: 'emoji', x: 0, y: 0, w: 9, h: 9, char: 'a', states: ['a', 'b'] });
+    boards.applySticker(b, { op: 'sticker', id: 'st', to: 'b' }, { id: 2, display_name: 'P2' }, 'editor', new Set(), true);
+    assert.deepStrictEqual([logged.at(-1)[1], logged.at(-1)[3]], ['st', 'Anonym']);
+    // Endet im selben Paket: Der Rest entstand noch im Modus
+    send(b, ed, { op: 'incognito', active: true, minutes: 1 });
+    send(b, { ...ed, incognito: true }, { op: 'incognito', active: false }, { op: 'upsert', el: card('rest') });
+    assert.ok(!boards.isIncognito(b) && b.elements.get('rest').anon);
+    // Endet von selbst
+    send(b, ed, { op: 'incognito', active: true, minutes: 1 });
+    b.session.incognito.endsAt = Date.now() - 1;
+    heard.length = 0;
+    send(b, own, { op: 'incognito', active: true }); // läuft schon: ändert nichts, stellt aber den Zeitgeber neu
+    await new Promise((r) => setTimeout(r, 80));
+    assert.ok(!boards.isIncognito(b) && heard.some((m) => m.type === 'incognito' && !m.on && m.auto), 'von selbst zu Ende');
+    // Mit einer Abstimmung: gilt genau so lange
+    send(b, ed, { op: 'voting', voting: { active: true, startedAt: 5, quiet: true } });
+    assert.ok(boards.isIncognito(b));
+    send(b, ed, { op: 'voting', voting: { ...b.session.voting, active: false } });
+    assert.ok(!boards.isIncognito(b));
+    activity.record = record;
+  }
+
+  /* ---- Inkognito-Modus: Wer was tat, ist an nichts zu erkennen ---- */
+  // Derselbe Ablauf mehrmals, jedes Mal handelt jemand anderes: alles A, alles B, abwechselnd, dazu Gast, Schnittstelle und zweiter Tab.
+  // Was die anderen davon erfahren (Live-Stream, Begrüßung, Nachfragen, Verlauf, auch nach dem Ende), muss gleich sein. Das findet auch
+  // Merkmale, an die hier niemand gedacht hat. Die Eingaben tragen absichtlich Kennungen, die ihre Person verraten, so wie sie ältere
+  // Browserfenster bilden. Verglichen wird der Rohtext, also auch die Reihenfolge der Felder.
+  {
+    const crypto = require('crypto');
+    db.one = async (q) => (/server_secrets/.test(String(q)) ? { value: 'geheimnis' } : null);
+    await boards.load('gibtesnicht'); // lädt nur das Geheimnis für die Kennungen
+    // Zeitpunkte des Servers und die Kennungen der Verbindungen unterscheiden sich von Lauf zu Lauf; Kennungen neuer Elemente sind Zufall
+    const plain = (b, v, names) => {
+      let text = JSON.stringify(v, (k, x) => (['at', 'startedAt', 'endsAt', 'createdAt', 'updatedAt'].includes(k) && x ? (k === 'endsAt' ? x % 1000 && x < 1.89e12 ? 'Zeit' : x % 1000 : 'Zeit') : k === 'id' && x === b.id ? 'Board' : x));
+      for (const [from, to] of names) text = text.replaceAll(from, to);
+      return text;
+    };
+    const same = (runs, what) => {
+      const [[first, one], ...rest] = Object.entries(runs);
+      for (const [name, two] of rest) {
+        let i = 0;
+        while (i < one.length && one[i] === two[i]) i++;
+        assert.ok(one === two, `${what}, Spur einer Person (${first} gegen ${name}): …${one.slice(Math.max(0, i - 200), i + 120)}…\n gegen …${two.slice(Math.max(0, i - 40), i + 120)}`);
+      }
+      return one;
+    };
+    const joined = (b, uid, role, raw = 'roh' + uid) => {
+      const clientId = boards.connId(b.id, uid, raw);
+      const c = { res: { poll: true, push() {}, end() {} }, user: { name: 'P' + uid, color: '#0000' + uid, clientId, userId: String(uid) }, role, uid: String(uid), sid: 's', raw };
+      boards.join(b.id, clientId, c);
+      return c;
+    };
+    const recording = async (fn) => {
+      const logged = [], record = activity.record;
+      activity.record = (id, actor, kind, el, o) => logged.push([actor, kind, el?.id, o]);
+      try {
+        return [await fn(), logged];
+      } finally {
+        activity.record = record;
+      }
+    };
+
+    // Alles, was Bearbeitende tun können. pick: wer an der Reihe ist. device: Merkmal des Geräts
+    const world = async (pick, device) => {
+      const table = { id: 'tab', type: 'table', x: 0, y: 900, w: 300, h: 200, rows: 2, cols: 2, cells: [['a', 'b'], ['c', 'd']], z: 1 };
+      const b = board([card('k', { author: 'Früher' }), { id: 'n', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Text', z: 1 }, table, frame('f1', 0), frame('g', 5000, { concealed: true }),
+        { id: 'st', type: 'emoji', x: 0, y: 0, w: 9, h: 9, char: 'a', states: ['a', 'b'], z: 1 }]);
+      b.opSeq = 1000;
+      const own = joined(b, 1, 'owner'), vi = joined(b, 3, 'viewer'), other = joined(b, 7, 'editor');
+      const people = [joined(b, 21, 'editor'), joined(b, 22, 'owner')];
+      const heard = [];
+      for (const c of [vi, other]) c.res.push = (msg) => heard.push([c.uid, JSON.parse(JSON.stringify(msg))]);
+      let turn = 0;
+      const who = () => people[pick(turn++)];
+      const act = (p, ops) => {
+        const mark = `${p.uid}-geraet-${turn}`;
+        // Beigaben eines fremden oder veränderten Browsers
+        return send(b, p, ...ops.map((o) => (['ttext', 'tpatch', 'tstruct'].includes(o.op) ? { ...o, opId: mark, by: p.uid, clientId: p.user.clientId, ...(o.props ? { props: { ...o.props, spur: p.uid } } : {}) } : o)));
+      };
+      const by = (...ops) => act(who(), ops);
+      const type = (o, i) => by({ op: 'ttext', ops: [{ p: 0, i }], base: b.opSeq, ...o });
+      const [, logged] = await recording(async () => {
+        send(b, own, { op: 'incognito', active: true });
+        const from = b.opSeq;
+        type({ id: 'n', field: 'text' }, 'x');
+        type({ id: 'n', field: 'text' }, 'y');
+        type({ id: 'tab', cell: [0, 0] }, 'z');
+        type({ id: 'tab', cell: [0, 0] }, 'q');
+        for (const id of ['neu1', 'neu2']) by({ op: 'upsert', el: device ? { ...card(id), author: 'ich' } : { author: 'du', ...card(id) } });
+        by({ op: 'upsert', el: { id: 'stift', type: 'pen', x: 0, y: 0, w: 9, h: 9, points: device ? [[0, 0], [5, 5]] : [[0, 0, 0.3], [5, 5, 0.7]], z: 1 } });
+        by({ op: 'patch', id: 'k', set: device ? { title: 'anders', color: '#ff0000' } : { color: '#ff0000', title: 'anders' } });
+        by({ op: 'patch', id: 'neu1', set: { status: 'offen' } });
+        by({ op: 'tpatch', id: 'tab', cells: [[1, 1, 'neu']], styles: [[1, 1, device ? { b: true, al: 'left' } : { al: 'left', b: true, spur: 1 }]], props: device ? { x: 5, w: 400 } : { w: 400, x: 5 } });
+        by({ op: 'tstruct', id: 'tab', action: 'insertRows', at: 1, count: 1 });
+        by({ op: 'layers', action: 'add', entry: { id: 'l_neue1', name: 'Neu' } });
+        by({ op: 'background', background: '#ff0000' }, { op: 'rename', name: 'Anders' });
+        by({ op: 'timer', timer: { duration: 60000, running: true, remaining: 60000, endsAt: 1900000000000 + (device ? 37 : 412) } });
+        by({ op: 'spotlight', spotlight: { frame: 'f1' } });
+        by({ op: 'incognito', extend: true });
+        for (const kind of ['cursor', 'caret', 'sel', 'busy', 'editing', 'presence']) boards.signal(b.id, who().user.clientId, kind, { x: 1 });
+        const changed = new Set(), p = who();
+        boards.applySticker(b, { op: 'sticker', id: 'st', to: 'b' }, { id: p.uid, display_name: p.user.name, color: p.uid }, p.role, changed);
+        boards.sendLight(b, changed);
+        by({ op: 'delete', id: 'k' });
+        // Nachfragen nach dem, was andere tippten
+        for (const o of [{ id: 'n', field: 'text' }, { id: 'tab', cell: [0, 0] }]) for (const c of [other, vi]) send(b, c, { op: 'tsync', base: from, ...o });
+        // Jemand lädt neu: andere Kennung, hinten in der Reihe
+        const back = who();
+        boards.leave(b.id, back.user.clientId, back.res);
+        boards.announce(b.id, { type: 'leave', clientId: back.user.clientId });
+        Object.assign(back, joined(b, back.uid, back.role, `neu${back.uid}`));
+        boards.announce(b.id, { type: 'join', user: back.user }, back.user.clientId);
+        await new Promise((r) => setTimeout(r, 120));
+        heard.push(boards.serialize(b, '7', false, 'editor'));
+        // Nach dem Ende: Nachzügler und sofort gesendete Zeiger
+        const before = new Set([...boards.rooms.get(b.id).keys()]);
+        send(b, own, { op: 'incognito', active: false });
+        assert.ok([...boards.rooms.get(b.id)].every(([cid, c]) => !before.has(cid) && c.user.clientId === cid), 'alle haben eine neue Kennung');
+        const last = who();
+        assert.ok(boards.mayBeLate(b, last.user.clientId));
+        act({ ...last, incognito: true }, [{ op: 'upsert', el: card('nachzug') }, { op: 'patch', id: 'n', set: { x: 40 } }, { op: 'ttext', id: 'n', field: 'text', ops: [{ p: 0, i: 'w' }], base: b.opSeq }]);
+        for (const kind of ['cursor', 'sel', 'editing']) boards.signal(b.id, last.user.clientId, kind, { x: 1 });
+        await new Promise((r) => setTimeout(r, 120));
+        heard.push(boards.serialize(b, '7', false, 'editor'));
+      });
+      const names = [...boards.rooms.get(b.id).values()].map((c) => [c.user.clientId, `Verbindung ${c.user.name}`]);
+      return plain(b, [heard, logged], names);
+    };
+    const all = same({ 'alles A': await world(() => 0, 0), 'alles B': await world(() => 1, 1), abwechselnd: await world((t) => t % 2, 1), umgekehrt: await world((t) => (t + 1) % 2, 0) }, 'Bearbeitende');
+    const end = all.indexOf('"type":"incognito","on":false');
+    assert.ok(all.length > 2000 && end > 0 && !/geraet|"opId"|P21|P22|spur/.test(all.slice(0, end)), 'auch nichts Gleichbleibendes nennt sie');
+    assert.ok(/"edits":\[\{/.test(all) && /"entries":\[\{/.test(all) && /"peers":\[\{[^\]]*P21/.test(all) && all.includes('nachzug'), 'Gegenprobe: Eingabeschritte, Anwesende und Nachzug waren dabei');
+
+    // Dieselbe Notiz auf jedem Weg: Bearbeitende, Gast mit Beiträgen, Schnittstelle, zweiter Tab, ältere Browserfassung
+    const RND = 'AAAAAAAAAAAA';
+    const notes = async (way) => {
+      const b = board([]);
+      b.opSeq = 1000;
+      const own = joined(b, 1, 'owner'), vi = joined(b, 3, 'viewer');
+      const heard = [];
+      vi.res.push = (msg) => heard.push(JSON.parse(JSON.stringify(msg)));
+      const p = joined(b, way === 'Gast' ? 50 : 21, way === 'Gast' ? 'contributor' : 'editor');
+      const tab = way === 'zweiter Tab' ? joined(b, 21, 'editor', 'tab2') : p;
+      const as = (c) => (way === 'Gast' ? { ...c, noteLimit: 20 } : way === 'Schnittstelle' ? { uid: c.uid, role: c.role, user: { ...c.user, clientId: null } } : c);
+      const id = `g${RND}${crypto.createHash('sha256').update(`${boards.idKey(b.id, p.uid)}:${RND}`).digest('hex').slice(0, 16)}`;
+      const values = { x: 100, y: 100, w: 200, h: 200, z: 1, fill: '#fff9b1', text: '', fontSize: 'auto' };
+      const el = way === 'Schnittstelle' ? { ...require('../lib/api-elements').forCreate({ type: 'sticky', x: 100, y: 100 }), id, z: 1 }
+        : way === 'ältere Fassung' ? { text: '', fontSize: 'auto', ...values, bold: false, author: 'P21', type: 'sticky', id } : { id, type: 'sticky', author: p.user.name, ...values };
+      const [, logged] = await recording(async () => {
+        send(b, own, { op: 'incognito', active: true });
+        for (const [c, op] of [[p, { op: 'upsert', el }], [tab, { op: 'patch', id, set: { text: 'Hallo', bold: true } }], [p, { op: 'patch', id, set: { fill: '#ffc9c9', x: 300 } }], [tab, { op: 'patch', id, set: { bold: false } }]]) {
+          assert.ok(!send(b, as(c), op).blocked, `${way}: angenommen`);
+        }
+        heard.push(boards.serialize(b, '3', false, 'viewer'));
+      });
+      return plain(b, [heard, logged], [[id, 'Kennung']]);
+    };
+    const runs = {};
+    for (const way of ['Bearbeitende', 'Gast', 'Schnittstelle', 'zweiter Tab', 'ältere Fassung']) runs[way] = await notes(way);
+    assert.ok(same(runs, 'Notiz').includes('Hallo'));
+    db.one = async () => null;
+  }
+
+  /* ---- Inkognito-Modus: Nachzug, Fenster von vor dem Update, Anwesende danach ---- */
+  {
+    const named = (id, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: 'wichtiger Text von früher, der hier stehen bleibt', author: 'Früher', z: 1, fill: '#fff9b1', ...o });
+    const table = { id: 'tab', type: 'table', x: 0, y: 900, w: 300, h: 200, rows: 2, cols: 2, cells: [['Umsatz im Jahr', 'b'], ['c', 'd']], z: 1 };
+    const b = board([named('n1'), named('n2'), named('n3', { anon: true, author: undefined }), named('n4'), table, card('karte', { author: 'P1' })]);
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), old = person(b, 6, 'editor'), vi = person(b, 3, 'viewer');
+    old.old = true;
+    old.raw = 'selbst';
+    const heard = [];
+    vi.res.push = (msg) => heard.push(JSON.parse(JSON.stringify(msg)));
+    const logged = [], record = activity.record;
+    activity.record = (id, actor, kind, el) => logged.push([kind, el?.id, actor.name]);
+    // Umwandeln steht im Verlauf, auch in einen Strich
+    send(b, ed, { op: 'upsert', el: { id: 'n4', type: 'pen', x: 0, y: 0, w: 9, h: 9, points: [[0, 0], [5, 5]], z: 1 } });
+    assert.deepStrictEqual(logged, [['changed', 'n4', 'P2']], 'Umwandeln in einen Strich ohne Eintrag');
+    send(b, own, { op: 'incognito', active: true, minutes: 1 });
+    assert.ok(b.session.incognito.endsAt > Date.now() + 29 * 60000, 'mindestens 30 Minuten');
+    send(b, own, { op: 'incognito', active: false });
+    send(b, own, { op: 'incognito', active: true, minutes: 9999 });
+    assert.ok(b.session.incognito.endsAt < Date.now() + 481 * 60000, 'höchstens 8 Stunden');
+    assert.strictEqual(send(b, ed, { op: 'incognito', extend: true }).blocked, 'incognitoMax', 'Verlängern am Anschlag meldet sich');
+    boards.signal(b.id, 'c6', 'sel', ['n1']);
+    send(b, own, { op: 'incognito', active: false });
+    const tail = { ...ed, incognito: true };
+    const ok = (op) => {
+      const conflicts = boards.lateConflicts(b, [op], '2'), r = send(b, tail, op);
+      assert.strictEqual(conflicts.length > 0, r.blocked === 'incognitoLate', `Vorprüfung und Ausführung uneins: ${JSON.stringify(op)}`);
+      return !r.blocked;
+    };
+    const patch = (id, set, unset = []) => ({ op: 'patch', id, set, unset });
+    for (const op of [patch('n1', { x: 300, y: -40 }), patch('n1', { text: 'wichtiger Text von früher, der hier stehen bleibt. Und mehr' }), { op: 'ttext', id: 'n1', field: 'text', ops: [{ p: 0, i: 'a' }], base: b.opSeq, opId: 'x' }, patch('n3', { text: '' }), { op: 'tpatch', id: 'tab', cells: [[1, 0, 'cd']] }, { op: 'upsert', el: card('ganzneu') }]) {
+      assert.ok(ok(op), `erlaubt: ${JSON.stringify(op)}`);
+    }
+    for (const op of [{ op: 'delete', id: 'n2' }, patch('n2', { text: '' }), patch('n2', { text: 'x' }), patch('n2', { w: 1, h: 1 }), patch('n2', { x: 999999 }), patch('n2', { fill: '#000000' }), patch('n2', { type: 'shape' }),
+      { op: 'upsert', el: { id: 'karte', type: 'pen', x: 0, y: 0, w: 1, h: 1, points: [[0, 0], [1, 1]], z: 1 } }, { op: 'tpatch', id: 'tab', cells: [[0, 0, '']] }, { op: 'tstruct', id: 'tab', action: 'deleteRows', at: 0, count: 1 }]) {
+      const before = JSON.stringify([...b.elements]);
+      assert.ok(!ok(op), `abgelehnt: ${JSON.stringify(op)}`);
+      assert.strictEqual(JSON.stringify([...b.elements]), before, 'nichts geändert');
+    }
+    // Viele kleine Schritte dürfen zusammen nicht mehr als einer
+    for (let i = 0; i < 30; i++) send(b, tail, patch('n2', { text: b.elements.get('n2').text.slice(3) }));
+    assert.ok(b.elements.get('n2').text.length >= 28, 'scheibchenweise geleert');
+    // Alte Fenster: ohne Kennzeichen, der Server übernimmt die Karenz
+    heard.length = 0;
+    for (const c of [ed, old]) boards.signal(b.id, c.user.clientId, 'sel', ['n1']);
+    b.endedAt = Date.now() - 4000;
+    assert.ok(!heard.length && boards.lateOld(b, old) && !boards.lateOld(b, ed));
+    for (const c of [ed, old]) boards.signal(b.id, c.user.clientId, 'sel', ['n1']);
+    assert.deepStrictEqual(heard.map((m) => m.from), ['c2'], 'alte Fenster länger still');
+    b.endedAt = Date.now() - 16000;
+    boards.signal(b.id, old.user.clientId, 'sel', ['n1']);
+    assert.ok(heard.length === 2 && !boards.lateOld(b, old));
+    // Sie erkennen die eigene Präsentation weiter an ihrer eigenen Kennung, alle anderen an der des Servers
+    old.res.got = [];
+    heard.length = 0;
+    send(b, old, { op: 'presentation', action: 'start', slide: { x: 0, y: 0, w: 100, h: 100, i: 0, n: 1 } });
+    assert.ok(old.res.got.find((o) => o.op === 'presentation').presentation.clientId === 'selbst' && heard[0].ops[0].presentation.clientId === old.user.clientId);
+    assert.strictEqual(boards.presentationFor(b.session.presentation, old).clientId, 'selbst');
+    // Reihenfolge der Anwesenden: nicht die des Beitritts
+    const names = boards.join(b.id, 'c0', { ...person(b, 0, 'viewer') }).map((u) => u.name);
+    assert.deepStrictEqual(names, [...names].sort());
+    activity.record = record;
+  }
+
+  /* ---- Kennungen von Verbindungen und Eingaben gehören der Person ---- */
+  {
+    const b = board([{ id: 'n', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Text', z: 1 }]);
+    const a = person(b, 2, 'editor'), c = person(b, 3, 'editor');
+    a.res.push = c.res.push = function (msg) {
+      (this.all = this.all || []).push(JSON.parse(JSON.stringify(msg)));
+    };
+    const base = b.opSeq;
+    send(b, a, { op: 'ttext', id: 'n', field: 'text', ops: [{ p: 0, i: 'x' }], base, opId: 'gleich' });
+    assert.ok(a.res.all[0].ops[0].edits[0].opId === 'gleich' && !('opId' in c.res.all[0].ops[0].edits[0]), 'Bestätigung nur an die eigene Person');
+    send(b, c, { op: 'ttext', id: 'n', field: 'text', ops: [{ p: 0, i: 'y' }], base: b.opSeq, opId: 'gleich' });
+    assert.strictEqual(b.elements.get('n').text, 'yxText', 'dieselbe Kennung einer anderen Person zählt nicht als Wiederholung');
+    send(b, a, { op: 'ttext', id: 'n', field: 'text', ops: [{ p: 0, i: 'x' }], base, opId: 'gleich' });
+    assert.strictEqual(b.elements.get('n').text, 'yxText', 'die eigene Wiederholung schon');
+    const steps = a.res.all.at(-1).entries;
+    assert.deepStrictEqual(steps.map((e) => e.opId), ['gleich', undefined], 'Nachfrage nennt nur eigene Kennungen');
   }
   console.log('Board-Operationen: bestanden');
   process.exit(0);

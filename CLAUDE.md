@@ -24,6 +24,8 @@ aktualisieren → testen.
 - Visio-Export: `public/js/vsdx-export.js` (`npm run test:vsdx -- datei.vsdx` schreibt eine Probedatei zum Ansehen).
 - Umwandeln, Form in Linie, Lasso: `public/js/convert.js` rechnet (`npm run test:convert`), `public/js/element-tools.js` bedient. Hintergrundfarbe: `boardBackground`/`inkOn` in `public/js/util.js`.
 - Abgleich gleichzeitiger Änderungen: `public/js/merge.js` (`npm run test:sync`).
+- Abstimmungen: `lib/voting.js` (Zustand, Schwärzung je Person), im Browser `public/js/vote-rules.js` und `collab.js`.
+- Inkognito-Modus: Neue Routen (lesend und schreibend) und Operationen sind darin gesperrt, bis `INCOGNITO_READS`, `INCOGNITO_ROUTES` bzw. `INCOGNITO_OPS` in `lib/boards.js` bewusst ergänzt sind; `test:ops` und `test:access` erzwingen die Einordnung. Kennungen aus Browsern (Verbindung, Eingabeschritte) nie an andere Personen weitergeben (`connId`, `forOthers`). Was eine Person nennt, geht über `announce` statt `broadcast` hinaus. Elemente gehen nur in der Form von `ElementForm.tidy` (`public/js/element-form.js`) hinaus; der Vergleichstest in `test:ops` meldet jede Spur. Tests melden sich mit `incognito=1` am Live-Stream an, sonst gelten sie als Fenster von vor 4.39.
 - Gemeinsames Tippen: `public/js/text-ops.js` (Umrechnen), `public/js/text-runs.js` (Formatierung einzelner Wörter), `lib/text-log.js` (Server), `public/js/text-sync.js` (Browser) (`npm run test:text`).
 - Browsertests: `scripts/browser/` (`npm run test:browser`, einzeln mit `-- name`), Lasttest: `npm run test:load`.
 - Board-Elemente werden in `lib/sanitize.js` (Server) und `safeEl()` in `public/js/render.js` (Darstellung) geprüft.

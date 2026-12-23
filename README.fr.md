@@ -234,6 +234,11 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   verrous.
 - **Minuteur** pour tous les participants, avec pause, prolongation et signal sonore
 - **Votes** avec un nombre de voix réglable par personne ; les voix restent masquées jusqu'à la fin, puis une liste de résultats s'affiche
+- **Votes ciblés :** limités à un cadre et à des types d’éléments, points ou approuver/rejeter, « J’ai fini », fin automatique, réouverture, résultat en image
+- **Mode incognito :** personne ne voit qui est là ni de qui viennent les nouvelles contributions, au besoin seulement pendant un vote ; pas d’anonymat vis-à-vis de l’administration du serveur
+- **Mise en lumière et passage de relais :** mettre une zone en lumière pour tous, passer une présentation en cours à une autre personne
+- **Stickers interactifs et piles de notes :** les stickers changent d’état au clic, les participants prennent des notes une à une dans une pile
+- **Sons et stylet :** musique discrète avec le minuteur, sons quand d’autres modifient quelque chose, dessin uniquement au stylet (tout est facultatif)
 - **Session d'estimation** avec cartes masquées pour une carte ou une file de plusieurs (progression visible par tous, « Carte suivante ») : jeu de Fibonacci, de tailles de t-shirt ou d'heures ;
   les valeurs restent masquées jusqu'à la révélation. Ensuite apparaissent la moyenne, la médiane et l'étendue, et le
   résultat peut être repris comme story points.

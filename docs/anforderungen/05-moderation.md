@@ -8,6 +8,7 @@
   - Die Anzeige ist unabhängig von abweichenden Gerätezeiten synchron (Abgleich mit der Serverzeit).
   - Bei Ablauf ertönt ein Signal und die Anzeige pulsiert; die letzten 10 Sekunden sind hervorgehoben.
   - Betrachter sehen den Timer, können ihn aber nicht steuern.
+  - Geändert in 4.39.0: Der Server übernimmt nur Dauer, Restzeit, Ende, Lauf und Musik, keinen Namen. Musik siehe [REQ-MOD-024](#req-mod-024-musik-zum-timer).
 
 ### REQ-MOD-002 Abstimmungen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -19,6 +20,8 @@
   - Auch Betrachter dürfen abstimmen; Stimmen sind nur für vorhandene Elemente möglich.
   - Geändert in 4.15.0: Beenden und Abbrechen einer laufenden Abstimmung sehen und dürfen nur die startende Person, Besitzer, Moderierende und die Retro-Leitung; sind sie alle weg, Bearbeitende. Der Server prüft das und setzt Name und Kennung der startenden Person selbst. „Für mich pausieren“ bleibt für alle: Es wirkt nur im eigenen Browser.
   - Geändert in 4.15.0: Eine eigene Stimme nimmt das Minus neben ihr zurück, ohne Alt oder Umschalt, also auch auf Touch. Mit dem Finger zählt eine Stimme erst beim kurzen Antippen: Langes Drücken und Wischen sind keine Stimme.
+  - Geändert in 4.39.0: Fremde Stimmen verlassen den Server während der Abstimmung nicht mehr, auch nicht an Besitzer und Moderation. Nach dem Ende stehen sie im Ergebnis ohne Kennung und je Element nach Größe sortiert. Bereich, Arten, Fertigmeldung und Zustimmung siehe [REQ-MOD-018](#req-mod-018-abstimmung-eingrenzen-und-beenden) und [REQ-MOD-019](#req-mod-019-zustimmen-oder-ablehnen).
+  - Geändert in 4.39.0: Mit der Tastatur vergeben + und − am ausgewählten Element eine Stimme oder nehmen sie zurück, auch beim bloßen Ansehen.
 
 ### REQ-MOD-003 Präsentationsmodus
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -122,6 +125,7 @@
   - Bricht die eigene Verbindung ab, verlässt das Publikum die reduzierte Ansicht nach 8 Sekunden. Beim Wiederverbinden nimmt die Sitzung es wieder mit, falls die Präsentation noch läuft.
   - Geändert in 4.16.0: Die Leiste des Publikums wird nur bei einer Änderung neu aufgebaut, ein Klick auf „Selbst umsehen“ geht beim Warten nicht verloren.
   - Geändert in 4.21.0: Das Publikum kann in seiner Leiste die Hand heben, die präsentierende Person sieht die Reihenfolge ([REQ-COLLAB-022](04-zusammenarbeit.md)).
+  - Geändert in 4.39.0: Sie lässt sich übergeben ([REQ-MOD-020](#req-mod-020-präsentation-übergeben)).
 
 ### REQ-MOD-013 Folie ausblenden
 - **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -145,6 +149,7 @@
   - Spalten: Platz, Stimmen, Abstimmende (Anzahl, keine Namen), Art, Text. Gleich viele Stimmen ergeben denselben Platz.
   - Private Elemente, verborgene Bereiche und eingeklappte Äste fehlen wie in jedem Export. Wer nicht kopieren darf, sieht beides nicht.
   - Die CSV-Datei folgt den Regeln aus [REQ-IO-011](07-export-import.md).
+  - Geändert in 4.39.0: „Als Bild speichern“ erzeugt im Browser ein PNG mit Balken (höchstens 100 Zeilen, der Rest als Zahl), mit denselben Ausnahmen. Bei Zustimmen/Ablehnen stehen beide Zahlen einzeln da.
 
 ### REQ-MOD-015 Sprechernotizen und Vortragsfenster
 - **Seit:** 4.29.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -182,3 +187,86 @@
   - Der Server prüft Art, Anzahl und Länge jeder Antwort; Unvollständiges in Rangfolgen und Werte außerhalb der Skala lehnt er ab.
   - Fremde Stimmen unterbrechen die eigene Eingabe nicht. Die Matrix ist mit Maus, Finger und Tastatur bedienbar.
   - „Aufs Board“ fügt das Ergebnis jeder aufgelösten Umfrage als Frame mit bearbeitbaren Elementen ein; das setzt Bearbeiten voraus. Verlauf und Retro-Zusammenfassung zeigen die neuen Arten.
+
+### REQ-MOD-018 Abstimmung eingrenzen und beenden
+- **Seit:** 4.39.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Abgestimmt wird nur über das, worum es geht, und die Abstimmung endet, wenn alle so weit sind.
+- **Akzeptanzkriterien:**
+  - Beim Start lassen sich ein Frame und die Elementarten wählen, über die abgestimmt wird. Es zählt, ob die Mitte des Elements im Frame liegt. Der Bereich ist auf dem Board umrandet, der Hinweis nennt beides. Der Server lehnt andere Stimmen ab.
+  - Verlässt ein Element den Bereich oder wird es umgewandelt, nimmt es keine neuen Stimmen an; vergebene lassen sich zurücknehmen und werden wieder frei. Wird der Frame gelöscht, sind keine Stimmen mehr möglich, statt dass das ganze Board gilt.
+  - „Ich bin fertig“ meldet und widerruft jede Person selbst. Alle sehen nur die Zahl, nicht wer. Gezählt werden Personen, nicht Fenster.
+  - Wahlweise endet die Abstimmung von selbst, sobald alle Anwesenden fertig sind, nach 1–180 Minuten oder bei dem, was zuerst eintritt. Geht jemand, prüft der Server nach 6 Sekunden neu, damit ein kurzer Aussetzer sie nicht beendet; auch eine Fertigmeldung anderer beendet sie in dieser Frist nicht. Ein Neustart des Servers verliert das Ende nicht.
+  - „Wieder öffnen“ im Ergebnis setzt eine beendete Abstimmung mit allen Stimmen fort; Fertigmeldungen und Frist beginnen neu. Das darf, wer sie beenden dürfte. Regeln einer begonnenen Abstimmung lassen sich nicht ändern.
+  - Archivieren beendet sie.
+
+### REQ-MOD-019 Zustimmen oder ablehnen
+- **Seit:** 4.39.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Statt Punkte zu verteilen, bewertet jede Person jedes Element mit Zustimmung oder Ablehnung.
+- **Akzeptanzkriterien:**
+  - Klick wechselt zwischen Zustimmung, Ablehnung und keiner Stimme, Alt-/Umschalt-Klick lehnt direkt ab, das Minus nimmt zurück. Je Person und Element zählt genau ein Wert, ein Kontingent gibt es nicht.
+  - Das Ergebnis nennt beide Zahlen und sortiert nach der Differenz, auch als CSV, Tabelle und Bild.
+
+### REQ-MOD-020 Präsentation übergeben
+- **Seit:** 4.39.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Mehrere Personen tragen nacheinander vor, ohne neu zu starten.
+- **Akzeptanzkriterien:**
+  - Bei einer Präsentation für alle bietet die Leiste „Präsentation übergeben“ an anwesende Personen, die das Board bearbeiten und selbst präsentieren dürften. Der Server prüft Anwesenheit und Recht.
+  - Folie und Publikum bleiben. Das Publikum erfährt den neuen Namen, die bisher vortragende Person folgt als Publikum und darf gehen.
+  - Bricht die Verbindung der neuen Person ab, gilt REQ-MOD-012: Nach 6 Sekunden ohne Verbindung oder 90 Sekunden ohne Lebenszeichen endet die Präsentation. Sie fällt nicht zurück.
+  - Sprechernotizen hängen weiter allein am Bearbeitungsrecht ([REQ-MOD-015](#req-mod-015-sprechernotizen-und-vortragsfenster)), eine Übergabe gibt keine Rechte.
+
+### REQ-MOD-021 Bereich hervorheben
+- **Seit:** 4.39.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Alles außerhalb eines Frames oder Bereichs wird abgedunkelt, damit alle auf dasselbe schauen.
+- **Akzeptanzkriterien:**
+  - „Für alle hervorheben“ im Menü eines Frames, „Bereich hervorheben“ im Menü „Moderieren“ (Auswahl oder aufgezogener Bereich) und ein Knopf in der Präsentationsleiste.
+  - Starten und beenden darf, wer bearbeiten darf; sind die Werkzeuge der Moderation vorbehalten, nur Moderierende. Wer später kommt, sieht es auch.
+  - Jede Person kann es für sich aufheben und wieder einschalten. Das Board bleibt bedienbar, die Ansicht springt nicht.
+  - Ein hervorgehobener Frame wandert mit. Ist er gelöscht, ist nichts abgedunkelt. Was die präsentierende Person auf der Folie hervorhebt, endet mit Übergabe oder Ende der Präsentation. Archivieren und das Wiederherstellen einer Version beenden es.
+  - Es ist kein Zugriffsschutz und erscheint in keinem Export.
+
+### REQ-MOD-022 Interaktive Sticker
+- **Seit:** 4.39.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Ein Sticker wechselt beim Anklicken zwischen festen Zuständen, etwa offen, Zustimmung, Ablehnung.
+- **Akzeptanzkriterien:**
+  - „Zustände zum Anklicken …“ legt zwei bis sechs Zeichen fest oder übernimmt einen Vorschlag. Punkte unter dem Sticker zeigen, dass er sich schalten lässt und wo er steht.
+  - Klick, Antippen oder Enter am ausgewählten Sticker schaltet weiter; Ziehen verschiebt ihn. Schalten steht nicht in „Rückgängig“, und „Rückgängig“ setzt keine Schaltung anderer zurück.
+  - Bearbeitende schalten immer. Bei gesperrter Ebene niemand, bei Sperren der Moderation (Bearbeiten oder Element) nur Moderierende, auch wenn der Sticker für alle freigegeben ist. Kommentierende und Gäste mit Kommentarrecht nur, wenn es am Sticker erlaubt ist. Während einer Moderation ändert diese Erlaubnis nur sie. Ansehende nie.
+  - Der Server nimmt nur die festgelegten Zustände an. Exporte, Einbettung und API zeigen den aktuellen.
+
+### REQ-MOD-023 Notizstapel
+- **Seit:** 4.39.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Von einem Stapel ziehen Teilnehmende einzelne Notizen ab, Farbe und Größe sind vorgegeben.
+- **Akzeptanzkriterien:**
+  - „Zu Notizstapel machen“ wandelt eine Notiz um, „Stapel in eine Notiz umwandeln“ zurück. Der Stapel zeigt mehrere Blätter.
+  - Ziehen vom Stapel oder „Notiz abziehen“ legt eine leere Notiz in seiner Farbe, Größe und Schrift an; der Knopf öffnet sie gleich zum Schreiben. Der Stapel bleibt. Erst ausgewählt lässt er sich selbst verschieben.
+  - Gäste mit Beitragsrecht dürfen das mit ihren bestehenden Grenzen (Zahl, Größe, nur eigene Notizen). Den Stapel selbst ändern sie nicht. Die Vorgaben sind eine Hilfe, keine Sperre: Eine abgezogene Notiz ist eine gewöhnliche Notiz.
+  - Über Stapel lässt sich nicht abstimmen.
+
+### REQ-MOD-024 Musik zum Timer
+- **Seit:** 4.39.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Leise Musik begleitet stille Arbeitsphasen.
+- **Akzeptanzkriterien:**
+  - Beim Start des Timers wählbar, von Haus aus aus. Sie spielt nur, solange er läuft.
+  - Der Browser erzeugt sie selbst (Web Audio); es werden keine Dateien und keine fremden Dienste geladen.
+  - Jede Person schaltet sie am Timer für sich stumm; der Browser merkt sich das. Erlaubt der Browser Ton erst nach einer Eingabe, beginnt sie danach.
+
+### REQ-MOD-025 Inkognito-Modus
+- **Seit:** 4.39.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Alle arbeiten offen am selben Board, aber niemand sieht, wer da ist und von wem etwas stammt.
+- **Akzeptanzkriterien:**
+  - Einschalten darf, wer bearbeiten darf (bei vorbehaltenen Werkzeugen nur Moderierende), beenden nur, wer eingeschaltet hat, der Besitzer oder die Moderation. Wahlweise gilt er genau für die Dauer einer Abstimmung; ohne eigene Frist endet diese dann nach 60 Minuten. Der Dialog und die Leiste sagen allen, was verborgen ist und was nicht.
+  - Beim Einschalten wird eine Höchstdauer gewählt (30 Minuten bis 8 Stunden, sonst 60 Minuten), damit er nicht bestehen bleibt, wenn alle Berechtigten gegangen sind. Der Server hält beide Grenzen ein. Verlängern um 30 Minuten darf jede Person, die bearbeiten darf; wer es war, erfährt niemand. Mehr als 8 Stunden im Voraus geht nicht, die Person erfährt es. Eine Minute vor dem Ende erscheint ein Hinweis.
+  - Durchgesetzt wird er auf dem Server: Mauszeiger, Auswahl, Textcursor, „schreibt gerade“, Kommen und Gehen, Hände und die Liste der Anwesenden verlassen ihn nicht, auch nicht an Besitzer, in SSE, Long-Polling und für später Kommende. Kennungen von Verbindungen und Eingabeschritten gehen nicht an andere. Alle Elemente verlassen den Server und den JSON-Export in einheitlicher Form und Feldreihenfolge, gleich ob sie von Bearbeitenden, Gästen, der API, aus einem Import oder einer älteren Browserfassung stammen. Ein Test vergleicht, was andere während des Modus und kurz danach erfahren, wenn eine Person, eine andere oder beide abwechselnd dasselbe tun, dazu Gäste, API und zweite Tabs: Es muss gleich sein. Vergeben wird die Kennung einer Verbindung vom Server je Person; eine fremde lässt sich nicht erfragen oder besetzen.
+  - Lesewege sind ebenso gesperrt, bis sie erlaubt sind. Personenliste, Zahl der Gäste je Gastlink und Zahl der Anwesenden in der Übersicht fehlen so lange, auch für Besitzer und auch, wenn das Board gerade nicht geladen ist.
+  - Ob eine Aktion gelingt, hängt nicht davon ab, ob eine bestimmte Person da ist. Eine laufende Moderation beenden darum nur Berechtigte, auch wenn keine moderierende Person da ist.
+  - Neue Elemente sind dauerhaft anonym, auch nach dem Ende, in Exporten, Versionen, API und nach Löschen und Zurückholen. Änderungen und Löschungen stehen in Aktivität, Benachrichtigungen, E-Mails und Webhooks als „Anonym“ ohne Kennung. Das gilt auch für Änderungen über die API.
+  - Alles, was ohne Namen nicht geht, ist gesperrt: Kommentare, Chat, Reaktionen, Schätzrunde, Umfragen, Besprechung, Retro, Präsentation, Gruppenarbeit, privater Modus, Dateien, eigene Versionen, Prüfungen, Hand heben. Umgekehrt lässt er sich nicht einschalten, solange davon etwas läuft. Neue Routen sind gesperrt, bis sie ausdrücklich erlaubt sind.
+  - Entstand eine Änderung im Modus und kommt erst nach seinem Ende an, bleibt sie anonym. Das gilt nur für Verbindungen, die beim Ende bestanden oder höchstens 60 Sekunden vorher abrissen, höchstens 60 Sekunden lang und nur bis zu ihrer ersten gewöhnlichen Änderung. An Elementen mit Namen gehen so nur Verschieben, Weiterschreiben, mäßiges Ändern der Größe, Drehen und Umhängen von Verbindern, gemessen am Stand vor dem ersten Nachzug. Löschen, Leeren, Umwandeln, stärkeres Verändern und Einstellungen gehen nicht. Was der Server an Elementen nicht übernimmt, und alles Spätere, hält der Browser zurück und fragt, ob es mit Namen gespeichert oder verworfen werden soll. Beim Verlassen der Seite warnt er davor; Kommentare bleiben auch beim Verwerfen erhalten.
+  - Nach dem Ende zeigt der Browser Mauszeiger, Auswahl und Textcursor erst wieder, wenn die Person den Hinweis sehen konnte (3 Sekunden, bei Ende durch Zeitablauf 8) und danach klickt, tippt oder zeichnet. Unabhängig davon verteilt der Server 3 Sekunden lang keine solchen Signale.
+  - Mit dem Ende bekommen alle Verbindungen neue Kennungen, und die Anwesenden stehen nach Namen sortiert: Weder ein Wechsel noch die Reihenfolge zeigt, wer inzwischen neu geladen hat.
+  - Endet der Modus, während jemand schreibt, wird der Text fertiggestellt, und ein Hinweis erscheint. Weiter Getipptes löst keine Kürzel aus und löscht nichts, auch nicht mit Rücktaste, Entf oder Enter.
+  - Fenster von vor dem Update kennzeichnen im Modus Entstandenes nicht. In den ersten 15 Sekunden nach dem Ende bleiben ihre Änderungen darum namenlos, und ihre Signale werden so lange zurückgehalten. Im Modus weist der Server sie auf das Neuladen hin; ihre Kommentare lehnt er ab. Präsentieren können sie weiter, aber keine Präsentation übernehmen.
+  - Vor dem Modus Begonnenes geht nicht verloren: Ein halber Kommentar bleibt stehen, ein schon abgeschickter und eine laufende Rundgang-Aufnahme werden nach dem Ende gespeichert.
+  - **Nicht verborgen** und so benannt: Namen an allem von vorher; wer den Modus, eine Abstimmung oder die Moderation gestartet hat; wer das Board freigibt oder um Zugriff bittet; bei Abstimmungen die Zahl der Anwesenden; Teilnehmende einer schon laufenden Konferenz; nach dem Ende, wer dann noch da ist oder das Board inzwischen erstmals geöffnet hat; Rückschlüsse aus Inhalt, Schreibweise und Zeitpunkt, auch aus der Sprache voreingestellter Texte und Angaben in Bildern; manchmal der Weg, auf dem etwas entstand (Notizen von Gästen liegen auf keiner Ebene, über die API oder aus einer Datei Eingefügtes kann an Größe, Farbe oder Lage zu erkennen sein). Die Administration des Servers kann aus Protokollen, Datenbank und Netzwerkdaten unter Umständen zuordnen; der Modus ist keine Anonymität gegenüber dem Betrieb. Das Sicherheitsprotokoll hält Verwaltung wie Einladungen weiter mit Namen fest.
+  - Kommentare sind bewusst gesperrt statt anonym: Antworten, Erwähnungen, Zuständige und Benachrichtigungen brauchen die Person.

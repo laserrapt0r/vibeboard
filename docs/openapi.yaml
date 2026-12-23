@@ -404,6 +404,7 @@ components:
         - type: object
           properties:
             type: { const: sticky }
+            stack: { type: boolean, enum: [true], description: A stack of notes from which participants take single notes. }
             rotation: { $ref: "#/components/schemas/Rotation" }
             opacity: { $ref: "#/components/schemas/Opacity" }
             fill: { $ref: "#/components/schemas/Color" }
@@ -527,6 +528,8 @@ components:
           properties:
             type: { const: emoji }
             char: { type: string, minLength: 1, maxLength: 16 }
+            states: { type: array, minItems: 2, maxItems: 6, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 16 }, description: "States the sticker cycles through when clicked. `char` is the current one; if it is not listed, the first state is used." }
+            tapByCommenters: { type: boolean, enum: [true], description: "People who may only comment can switch it, too. Only together with `states`; `null` removes it." }
             rotation: { $ref: "#/components/schemas/Rotation" }
             opacity: { $ref: "#/components/schemas/Opacity" }
     Image:

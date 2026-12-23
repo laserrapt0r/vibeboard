@@ -511,5 +511,5 @@ app.on('buildCollabTools', (box) => {
   const comments = box.querySelector('[data-panel="comments"]');
   if (comments) comments.after(b);
   else box.append(b);
-  if (app.canComment) boardPeople(); // Vorschläge für @Erwähnungen stehen dann schon beim ersten Tippen bereit
+  if (app.canComment) boardPeople({ hint: false }); // Vorschläge für @Erwähnungen stehen dann schon beim ersten Tippen bereit
 });

@@ -12,6 +12,7 @@ let wasLocked = false;
 let wasActive = null;
 
 const mod = () => (app.session.moderation && app.session.moderation.active ? app.session.moderation : null);
+const unseen = () => !!(app.session.incognito?.active || (app.session.voting?.active && app.session.voting.quiet));
 const myId = () => String(app.user.id);
 
 export function isFacilitator() {
@@ -23,7 +24,8 @@ export function isFacilitator() {
 // darf jede bearbeitende Person übernehmen, sonst bliebe das Team ausgesperrt.
 export function leads(startedBy) {
   if (String(startedBy) === myId() || isFacilitator()) return true;
-  if (app.viewOnly) return false;
+  // Inkognito-Modus: Wer da ist, weiß der Browser nicht, und der Server lässt dann niemanden übernehmen
+  if (app.viewOnly || unseen()) return false;
   const m = mod();
   return ![...app.peers.values()].some((p) => String(p.userId) === String(startedBy) || p.role === 'owner' || (m?.facilitators || []).includes(String(p.userId)));
 }
@@ -73,8 +75,8 @@ function apply() {
         locked ? h('span', { class: 'mod-chip' }, T('🔒 Bearbeiten gesperrt')) : m.editLock ? h('span', { class: 'mod-chip' }, T('🔒 Teilnehmende können nicht bearbeiten')) : null,
         m.reserveTools ? h('span', { class: 'muted small banner-detail' }, T(' · Timer, Abstimmung & Co. nur für Moderierende')) : null),
       // Alle Moderierenden sind weg: Sonst weiß niemand, wie die Sperre endet
-      !names.length ? h('span', { class: 'muted small' }, T` · gestartet von ${m.by || T('Jemand')}, gerade nicht da`) : null,
-      !names.length && (app.role === 'editor' || app.role === 'owner') ? h('button', { class: 'btn small', onclick: () => app.sync.op({ op: 'moderation', active: false }) }, T('Moderation beenden')) : null);
+      !names.length && !unseen() ? h('span', { class: 'muted small' }, T` · gestartet von ${m.by || T('Jemand')}, gerade nicht da`) : null,
+      !names.length && !unseen() && (app.role === 'editor' || app.role === 'owner') ? h('button', { class: 'btn small', onclick: () => app.sync.op({ op: 'moderation', active: false }) }, T('Moderation beenden')) : null);
     if (m.reserveTools) foldable(banner, 'moderation', !app.isFacilitator);
   }
   scheduleRender(true);
@@ -85,6 +87,7 @@ app.on('session', (kind) => {
   if (kind === 'all' || kind === 'moderation') apply();
 });
 app.on('peers', () => mod() && apply());
+app.on('incognito', () => mod() && apply());
 
 function openMenu(anchor) {
   const m = mod();
@@ -138,6 +141,12 @@ const REASONS = {
   modLock: T('Dieses Element hat die Moderation für Teilnehmende gesperrt.'),
   reserved: T('Das ist während der Moderation den Moderierenden vorbehalten.'),
   retroLead: T('Die Retro steuert, wer sie gestartet hat.'),
+  incognito: T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'),
+  incognitoLate: T('Nach dem Ende des Inkognito-Modus geht das nicht mehr ohne Namen. Die Änderung wurde nicht übernommen.'),
+  incognitoBusy: T('Der Inkognito-Modus geht erst, wenn Präsentation, Gruppenarbeit, privater Modus, Retro, Besprechung, Schätzrunde und Umfrage beendet sind.'),
+  incognitoMax: T('Mehr als 8 Stunden im Voraus geht nicht. Verlängern kannst du wieder, sobald weniger übrig ist.'),
+  incognitoLead: T('Den Inkognito-Modus beendet, wer ihn gestartet hat, der Besitzer oder die Moderation.'),
+  handover: T('Übergeben geht nur an eine anwesende Person, die dieses Board bearbeiten und präsentieren darf.'),
   voting: T('Die Abstimmung beendet, wer sie gestartet hat.'),
   presenting: T('Gerade präsentiert schon jemand für alle.'),
   archived: T('Dieses Board ist archiviert und schreibgeschützt.'),

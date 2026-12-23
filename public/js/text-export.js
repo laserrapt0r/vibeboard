@@ -80,8 +80,10 @@ export function boardCsv(els, label, named, fields = []) {
 
 /** Abstimmungsergebnis als Zeilen. ranked: [{ el, n, voters, rank }], label nennt die Elementart */
 export function voteTable(ranked, label) {
-  return [[T('Platz'), T('Stimmen'), T('Abstimmende'), T('Art'), T('Text')],
-    ...ranked.map(({ el, n, voters, rank }) => [rank, n, voters, isTopic(el) ? T('Thema') : label(el), String(contentOf(el, ' | ')).trim()])];
+  // Zustimmen oder ablehnen: beide Zahlen statt einer Summe
+  const approval = ranked.some((r) => r.approval);
+  return [[T('Platz'), ...(approval ? [T('Zustimmung'), T('Ablehnung')] : [T('Stimmen')]), T('Abstimmende'), T('Art'), T('Text')],
+    ...ranked.map(({ el, n, yes, no, voters, rank }) => [rank, ...(approval ? [yes, no] : [n]), voters, isTopic(el) ? T('Thema') : label(el), String(contentOf(el, ' | ')).trim()])];
 }
 
 export const tableCsv = (el) => toCsv(tableRows(el), DELIM);

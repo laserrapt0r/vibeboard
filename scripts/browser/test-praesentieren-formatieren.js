@@ -454,7 +454,7 @@ const clientOp = (p, op) =>
   await wait(600);
   const ta = (await el(A, 's1')).text, tb = (await el(B, 's1')).text;
   ok(ta === tb && ta === 'Hallo WeXY1lt!2', 'Formatieren stört das gemeinsame Tippen nicht', [ta, tb]);
-  ok((await el(B, 's1')).italic === false && (await B.evaluate(() => getComputedStyle(document.getElementById('editor')).fontStyle)) === 'normal', 'Der Editor der anderen Person zeigt das Format auch', await el(B, 's1'));
+  ok(!(await el(B, 's1')).italic && (await B.evaluate(() => getComputedStyle(document.getElementById('editor')).fontStyle)) === 'normal', 'Der Editor der anderen Person zeigt das Format auch', await el(B, 's1'));
   await B.keyboard.press('Escape');
   await A.bringToFront();
   await A.keyboard.press('Escape');
