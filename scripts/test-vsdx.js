@@ -1,0 +1,114 @@
+'use strict';
+// Prüft den Visio-Export (public/js/vsdx-export.js) ohne Browser: Umrisse, gültiges XML, Maskierung und Bestandteile der Datei.
+// Bilder brauchen eine Zeichenfläche, sie prüft der Browsertest. Aufruf: npm run test:vsdx [Zieldatei für die Ansicht in einem Programm]
+const assert = require('assert');
+
+globalThis.TextRuns = require('../public/js/text-runs.js');
+globalThis.TableOps = require('../public/js/table-ops.js');
+Object.defineProperty(globalThis, 'navigator', { value: { languages: ['de'], language: 'de' }, configurable: true });
+const ctx = { font: '', measureText(t) {
+  return { width: [...t].length * Number(/([\d.]+)px/.exec(this.font)[1]) * 0.55 };
+} };
+const node = () => new Proxy(function stub() {}, { get: (t, k) => (k === 'getContext' ? () => ctx : k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* none() {} : node()), apply: () => node(), set: () => true });
+globalThis.document = { createElement: node, createTreeWalker: () => ({ nextNode: () => null }), querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, documentElement: node(), body: node(), head: node(), readyState: 'complete' };
+globalThis.window = globalThis;
+globalThis.addEventListener = () => {};
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.location = { search: '', pathname: '/', href: 'http://localhost/', hash: '', origin: 'http://localhost' };
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+
+// Kleiner strenger XML-Leser: Verschachtelung, Attribute, Verweise und verbotene Zeichen
+function parse(xml) {
+  assert.ok(!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/.test(xml), 'verbotenes Zeichen');
+  assert.ok(!/&(?!(amp|lt|gt|quot);)/.test(xml), 'unmaskiertes &');
+  const root = { name: '', kids: [], text: '' }, stack = [root];
+  const re = /<\?xml[^>]*\?>|<(\/?)([\w:]+)((?:\s+[\w:]+="[^"<]*")*)\s*(\/?)>|([^<]+)/gy;
+  while (re.lastIndex < xml.length) {
+    const at = re.lastIndex, m = re.exec(xml);
+    assert.ok(m, 'kein XML bei: ' + xml.slice(at, at + 80));
+    if (m[5] !== undefined) stack.at(-1).text += m[5];
+    else if (m[1]) assert.strictEqual(stack.pop().name, m[2], 'falsch geschlossen');
+    else if (m[2]) {
+      const attrs = {};
+      for (const [, k, v] of m[3].matchAll(/([\w:]+)="([^"]*)"/g)) {
+        assert.ok(!(k in attrs), 'doppeltes Attribut');
+        attrs[k] = v;
+      }
+      const n = { name: m[2], attrs, kids: [], text: '' };
+      stack.at(-1).kids.push(n);
+      if (!m[4]) stack.push(n);
+    }
+  }
+  assert.strictEqual(stack.length, 1, 'nicht geschlossen');
+  return root.kids[0];
+}
+const all = (n, name) => n.kids.flatMap((k) => [...(k.name === name ? [k] : []), ...all(k, name)]);
+const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.attrs.N === name)?.attrs.V;
+
+(async () => {
+  const { buildVsdx, outlineOf, subpaths } = await import('../public/js/vsdx-export.js');
+  const { SHAPES } = await import('../public/js/render.js');
+  const { readZip } = await import('../public/js/zip.js');
+  const near = (a, b, m) => assert.ok(Math.abs(a - b) < 0.02, `${m}: ${a} statt ${b}`);
+
+  // Pfade: Halbkreis, relative Befehle, geschlossene Teilstücke, Unfug ohne Endlosschleife
+  const half = subpaths('M0,5 A5,5 0 0 1 10,5')[0].segs;
+  assert.strictEqual(half.length, 3);
+  near(half[1][5], 5, 'Scheitel x');
+  near(half[1][6], 0, 'Scheitel y');
+  assert.deepStrictEqual(subpaths('m1,1 l2,0 v2 h-2 z m5,5 l1,1').map((p) => [p.closed, p.segs.at(-1)]), [[true, ['L', 1, 3]], [false, ['L', 7, 7]]]);
+  for (const bad of ['', 'M', 'L L L', '1 2 3', 'M0,0 X 5', 'M0,0 Z 3 3', 'M1e999,0 L1,1']) assert.ok(Array.isArray(subpaths(bad)));
+  const outlined = SHAPES.map(([k]) => k).filter((k) => {
+    const paths = outlineOf(k, 200, 140);
+    if (paths) assert.ok(paths.every((p) => p.segs.length > 1 && p.segs.every((s) => s.slice(1).every(Number.isFinite))), `Umriss von ${k}`);
+    return paths;
+  });
+  console.log(`${outlined.length} von ${SHAPES.length} Formen als Umriss, übrige als Bild: ${SHAPES.map(([k]) => k).filter((k) => !outlined.includes(k)).join(' ')}`);
+  for (const k of ['rect', 'roundrect', 'ellipse', 'diamond', 'cylinder', 'cloud', 'star', 'document', 'pill', 'actor', 'chevron']) assert.ok(outlined.includes(k), k + ' bleibt bearbeitbar');
+
+  const evil = `<b>&amp; "x" ' ]]> \u0001\u000b\uffff </Text><Shape/>`;
+  const els = [
+    { id: 'f', type: 'frame', x: -40, y: -40, w: 900, h: 700, title: evil, fill: '#ffffff' },
+    { id: 's', type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: evil, fill: '#fff9b1', fontSize: 'auto', font: 'serif' },
+    { id: 't', type: 'text', x: 300, y: 0, w: 300, h: 60, text: 'Fett und kursiv\nzweite Zeile', fontSize: 20, color: '#e03131', runs: [{ s: 0, e: 4, b: true, l: 'https://example.org/?a=1&b="2"' }, { s: 9, e: 15, i: true }], font: 'mono' },
+    { id: 'l', type: 'text', x: 300, y: 100, w: 300, h: 60, text: 'Böser Link', fontSize: 20, link: 'javascript:alert(1)' },
+    { id: 'tb', type: 'table', x: 300, y: 200, w: 300, h: 90, rows: 2, cols: 2, cells: [['A', 'B'], [evil, '=1+1']], header: true, fontSize: 14 },
+    { id: 'k1', type: 'connector', from: { x: 0, y: 300 }, to: { x: 200, y: 400 }, routing: 'straight', stroke: '#1a1a1a', strokeWidth: 2, label: evil, arrowEnd: true },
+    { id: 'k2', type: 'connector', from: { id: 's' }, to: { id: 'tb' }, routing: 'curve', stroke: '#4262ff', strokeWidth: 3, dash: true, arrowEnd: 'triangle', arrowStart: 'circle' },
+    { id: 'k3', type: 'connector', from: { id: 's' }, to: { id: 'weg' }, stroke: '#4262ff' },
+    { id: 'k4', type: 'connector', from: { x: 0, y: 500 }, to: { x: 300, y: 600 }, routing: 'elbow', stroke: '#2f9e44', strokeWidth: 2 },
+    { id: 'im', type: 'image', x: 650, y: 0, w: 60, h: 60, src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', alt: evil },
+    { id: 'n', type: 'shape', shape: 'rect', x: 650, y: 100, w: 0, h: 0, fill: '#ffffff', stroke: 'none', text: '' },
+    ...outlined.map((shape, i) => ({ id: 'o' + i, type: 'shape', shape, x: (i % 10) * 220, y: 800 + Math.floor(i / 10) * 180, w: 180, h: 110, fill: '#a6ccf5', stroke: '#1a1a1a', strokeWidth: 2, text: shape, fontSize: 14, rotation: i === 3 ? 30 : undefined, opacity: i === 4 ? 0.4 : undefined })),
+  ];
+  const { blob, missing } = await buildVsdx(els, (id) => els.find((e) => e.id === id), evil);
+  assert.strictEqual(missing, 1, 'nur die Form ohne Fläche braucht ein Bild und fehlt hier');
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (process.argv[2]) require('fs').writeFileSync(process.argv[2], bytes);
+  const zip = await readZip(bytes.buffer);
+  const names = ['[Content_Types].xml', '_rels/.rels', 'visio/document.xml', 'visio/_rels/document.xml.rels', 'visio/pages/pages.xml', 'visio/pages/_rels/pages.xml.rels', 'visio/pages/page1.xml', 'visio/pages/_rels/page1.xml.rels'];
+  const doc = {};
+  for (const n of names) doc[n] = parse(await zip.text(n));
+  const page = doc['visio/pages/page1.xml'], shapes = all(page, 'Shape');
+  assert.strictEqual(new Set(shapes.map((s) => s.attrs.ID)).size, shapes.length, 'Kennungen sind eindeutig');
+  const plain = '&lt;b&gt;&amp;amp; &quot;x&quot; \' ]]&gt;  &lt;/Text&gt;&lt;Shape/&gt;';
+  assert.strictEqual(all(page, 'Text').filter((t) => t.text === plain).length, 4, 'Text in Notiz, Titel, Zelle und Beschriftung unverändert');
+  assert.ok(!JSON.stringify(page).includes('javascript:'), 'nur Webadressen als Link');
+  assert.strictEqual(all(page, 'Section').filter((s) => s.attrs.N === 'Hyperlink').length, 1);
+  const [note] = shapes.filter((s) => s.attrs.Name.startsWith('Notiz'));
+  near(Number(value(note, 'Width')), 200 / 96, 'Breite der Notiz');
+  const fonts = all(page, 'Cell').filter((c) => c.attrs.N === 'Font').map((c) => c.attrs.V);
+  assert.ok(fonts.includes('Georgia') && fonts.includes('Courier New') && fonts.includes('Arial'), 'Schriftarten');
+  for (const c of all(page, 'Cell')) assert.ok(!/NaN|Infinity|undefined|null/.test(c.attrs.V), `Wert von ${c.attrs.N}`);
+  const pic = shapes.find((s) => s.attrs.Type === 'Foreign');
+  assert.ok(pic && all(doc['visio/pages/_rels/page1.xml.rels'], 'Relationship')[0].attrs.Target === '../media/image1.png');
+  // Sehr großes Board: Das Blatt bleibt in den Grenzen
+  const far = [{ ...els[1], id: 'a' }, { ...els[1], id: 'b', x: 900000 }];
+  const big = await readZip(await (await buildVsdx(far, () => null, '')).blob.arrayBuffer());
+  assert.ok(Number(/PageWidth" V="([\d.]+)"/.exec(await big.text('visio/pages/pages.xml'))[1]) <= 200.01);
+  console.log('Visio-Export: bestanden');
+  process.exit(0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

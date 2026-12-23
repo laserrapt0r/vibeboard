@@ -221,6 +221,121 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     boards.endLonelyBreakouts(160000);
     assert.ok(!b.session.breakout && viewer.res.got.some((o) => o.op === 'breakout' && o.breakout === null), 'endet nach einer Minute ohne Leitung für alle');
   }
+  /* ---- Aktivitäten: Quiz, Wortwolke, Skala, Rangfolge, Matrix ---- */
+  {
+    const b = board([]);
+    const lead = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer');
+    const start = (o) => send(b, lead, { op: 'poll', action: 'start', question: 'Frage', ...o });
+    const vote = (uid, ...values) => {
+      const changed = new Set();
+      for (const value of values) boards.applyPollVote(b, { op: 'pollVote', value }, { id: uid }, changed);
+      boards.sendLight(b, changed);
+    };
+    const close = () => {
+      send(b, lead, { op: 'poll', action: 'close' });
+      return b.session.poll.results;
+    };
+    const saved = [];
+    db.query = async (sql, p) => {
+      if (/INSERT INTO board_polls/.test(sql)) saved.push(JSON.parse(p[3]));
+      return { rows: [], rowCount: 0 };
+    };
+
+    // Quiz: Die Lösung verlässt den Server erst mit dem Auflösen, auch nicht an die startende Person
+    for (const c of [lead, ed, viewer]) c.res.got = [];
+    const reply = start({ kind: 'quiz', options: ['', 'Eins', ' ', 'Zwei', 'Drei'], correct: 3 });
+    assert.deepStrictEqual([b.session.poll.options, b.session.poll.correct], [['Eins', 'Zwei', 'Drei'], 1], 'leere Zeilen verschieben die Lösung nicht');
+    vote(2, '0');
+    vote(3, 1);
+    const seenBefore = JSON.stringify([reply, lead.res.got, ed.res.got, viewer.res.got, ...['1', '2', '3'].map((u) => boards.serialize(b, u, false, u === '1' ? 'owner' : 'viewer').session), send(b, viewer, { op: 'poll', action: 'close' })]);
+    assert.ok(!seenBefore.includes('correct') && !seenBefore.includes('"votes"'), 'Lösung oder Stimmen vor dem Auflösen');
+    assert.ok(!b.session.poll.closed, 'Betrachter löst nicht auf');
+    assert.deepStrictEqual([boards.serialize(b, '2', false, 'editor').session.poll.mine, boards.serialize(b, '1', false, 'owner').session.poll.mine], ['0', null]);
+    viewer.res.got = [];
+    assert.deepStrictEqual(close().counts, { 0: 1, 1: 1 });
+    const shown = viewer.res.got.at(-1).poll;
+    assert.ok(shown.correct === 1 && shown.participants === 2 && shown.mine === null && !('votes' in shown), 'nach dem Auflösen: Lösung und Anzahl, keine Einzelstimmen');
+    assert.deepStrictEqual([saved.at(-1).correct, saved.at(-1).options.length], [1, 3]);
+    vote(2, '1');
+    assert.deepStrictEqual(b.session.poll.votes, {}, 'nach dem Auflösen zählt nichts mehr');
+    for (const correct of [undefined, -1, 0, 9, '1', NaN]) {
+      const before = b.session.poll;
+      start({ kind: 'quiz', options: ['', 'Eins', 'Zwei'], correct });
+      assert.strictEqual(b.session.poll, before, `Quiz ohne gültige Lösung: ${correct}`);
+    }
+
+    // Wortwolke: Grenzen, Schreibweisen, gefährliche Namen, Reihenfolge ohne Bezug zur Person
+    start({ kind: 'words', perPerson: 99 });
+    assert.strictEqual(b.session.poll.perPerson, 3);
+    vote(9, ['Zebra', 'zebra', ' ', 'x'.repeat(500), 'Vier', 'Fünf']);
+    assert.deepStrictEqual(b.session.poll.votes[9], ['Zebra', 'x'.repeat(30)], 'höchstens drei Begriffe, doppelte einmal');
+    vote(2, ['__proto__', 'ZEBRA', 'constructor']);
+    vote(3, ['Apfel', '\u202eabc\u0000d', { a: 1 }]);
+    vote(4, 'kein Array', { 0: 'x' }, 5);
+    assert.ok(!(4 in b.session.poll.votes));
+    vote(5, ['weg'], []);
+    assert.ok(!(5 in b.session.poll.votes), 'leere Eingabe nimmt zurück');
+    assert.ok(!JSON.stringify(viewer.res.got).includes('Zebra'), 'fremde Begriffe vor dem Auflösen');
+    const cloud = close();
+    assert.deepStrictEqual(cloud.words.map((w) => `${w.w}:${w.n}`), ['ZEBRA:2', 'Apfel:1', '__proto__:1', 'abc d:1', 'constructor:1', 'x'.repeat(30) + ':1']);
+    start({ kind: 'words', perPerson: 5 });
+    for (let u = 0; u < 100; u++) vote(100 + u, Array.from({ length: 5 }, (_, i) => `w${u}-${i}`));
+    assert.ok(close().words.length === 60 && b.session.poll.results.different === 500, 'Ergebnis bleibt begrenzt');
+
+    // Skala, Rangfolge, Matrix
+    start({ kind: 'scale', min: 0, max: 1e9, low: 'l'.repeat(999), high: { a: 1 } });
+    assert.deepStrictEqual([b.session.poll.min, b.session.poll.max, b.session.poll.low.length, b.session.poll.high], [0, 5, 40, '']);
+    vote(2, 6, -1, '2.5', 'x', [3], { toString: 1 });
+    assert.deepStrictEqual(b.session.poll.votes, {});
+    vote(2, 0);
+    vote(3, '5');
+    assert.deepStrictEqual(close().counts, { 0: 1, 5: 1 });
+    start({ kind: 'rank', options: ['A', 'B', 'C'] });
+    vote(2, [0, 1], [0, 1, 1], [0, 1, 3], [0, 1, '2'], 'abc', { length: 3 });
+    assert.deepStrictEqual(b.session.poll.votes, {}, 'nur vollständige Reihenfolgen');
+    vote(2, [0, 1, 2]);
+    vote(3, [2, 0, 1]);
+    assert.deepStrictEqual(close().places, [1.5, 2.5, 2]);
+    start({ kind: 'matrix', options: ['A', 'B', 'C'], x: ['wenig', 'viel'], y: 'xy' });
+    vote(2, [[11, 0]], [[0.5, 0]], [[1, 2, 3]], [null, null, null, [1, 1]], 'x');
+    assert.deepStrictEqual(b.session.poll.votes, {});
+    vote(2, [[0, 10], null]);
+    vote(3, [[5, 5], [1, 2]]);
+    assert.deepStrictEqual(close().points, [[2.5, 7.5, 2], [1, 2, 1], null]);
+    for (const o of [{ kind: 'rank', options: ['A'] }, { kind: 'rank', options: 'AB' }, { kind: 'matrix', options: [] }, { kind: 'quiz' }]) {
+      const before = b.session.poll;
+      start(o);
+      assert.strictEqual(b.session.poll, before, 'unbrauchbare Angaben starten nichts');
+    }
+    // Umfang: viele Stimmen einer Anfrage, eine Verteilung; der laufende Zustand bleibt klein, egal wie viele abgestimmt haben
+    start({ kind: 'words', perPerson: 5 });
+    for (let u = 0; u < 300; u++) vote(1000 + u, Array.from({ length: 5 }, (_, i) => `${u}`.padEnd(28, 'x') + i));
+    viewer.res.got = [];
+    viewer.res.bytes = 0;
+    vote(3, ...Array.from({ length: 50 }, (_, i) => ['w' + i]));
+    assert.ok(viewer.res.got.length === 1 && viewer.res.bytes < 1000, `eine kleine Verteilung je Anfrage: ${viewer.res.bytes}`);
+    // Archiviert: weder starten noch abstimmen
+    b.archived = true;
+    vote(77, ['spät']);
+    assert.ok(!(77 in b.session.poll.votes) && start({ kind: 'words' }).blocked === 'archived');
+    db.query = async () => ({ rows: [], rowCount: 0 });
+  }
+
+  /* ---- Schriftart ---- */
+  {
+    const b = board([{ id: 'n1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'a', z: 1, author: '' }, card('c1'), frame('f1', 0)]);
+    const ed = person(b, 2, 'editor');
+    for (const [id, font, want] of [['n1', 'serif', 'serif'], ['n1', 'x" onload="y', undefined], ['c1', 'mono', 'mono'], ['c1', '__proto__', undefined], ['f1', 'mono', undefined], ['c1', ['mono'], undefined]]) {
+      send(b, ed, { op: 'upsert', el: { ...b.elements.get(id), font } });
+      assert.strictEqual(b.elements.get(id).font, want, `${id}: ${font}`);
+    }
+    b.owners.set('n1', '7');
+    const guest = { ...person(b, 7, 'contributor'), noteLimit: 20 };
+    send(b, guest, { op: 'patch', id: 'n1', set: { font: 'mono' } });
+    assert.strictEqual(b.elements.get('n1').font, 'mono', 'Gast wählt die Schrift der eigenen Notiz');
+    send(b, guest, { op: 'patch', id: 'n1', set: {}, unset: ['font'] });
+    assert.strictEqual(b.elements.get('n1').font, undefined, 'und nimmt sie zurück');
+  }
   console.log('Board-Operationen: bestanden');
   process.exit(0);
 })().catch((e) => {

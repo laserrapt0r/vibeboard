@@ -3,7 +3,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, confirmDialog, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName,
+  debounce, throttle, toast, confirmDialog, contrastText, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack
 } from './util.js';
 import { JumpBook } from './line-jumps.js';
 import { eraseStroke } from './ink.js';
@@ -1252,7 +1252,7 @@ export function autoHeight(el) {
   }
   if (el.type !== 'text') return el;
   const size = fontPx(el.fontSize);
-  const lines = wrap(el.text || '', el.w - 8, size, el.bold, el.italic, true, el.runs).length;
+  const lines = wrap(el.text || '', el.w - 8, size, el.bold, el.italic, true, el.runs, fontOf(el)).length;
   const h = Math.max(1, lines) * size * LH + 8;
   if (Math.abs(h - el.h) <= 0.5) return el;
   // Gedrehter Text wächst in seiner eigenen Richtung nach unten: Die obere Kante bleibt, wo sie ist
@@ -1918,7 +1918,7 @@ function editorGeometry(el, ed = app.editing, text = editor.value) {
       // Dieselbe Stelle wie der Titel in render.js
       const pad = 14;
       box = { x: el.x + pad, y: el.y + 16 + (el.key ? 16 : 0), w: el.w - pad * 2, h: 60 };
-      lay = { size: 15, bold: true, lines: wrap(text, box.w, 15, true) };
+      lay = { size: 15, bold: true, lines: wrap(text, box.w, 15, true, false, false, null, fontOf(el)) };
       align = 'left';
       valign = 'top';
       break;
@@ -2024,7 +2024,7 @@ function editorStyle(el, ed = app.editing, text = editor.value) {
     fontWeight: lay.bold ? 'bold' : 'normal',
     fontStyle: (lay.italic ?? el.italic) ? 'italic' : 'normal',
     textDecoration: [(lay.underline ?? el.underline) && 'underline', (lay.strike ?? el.strike) && 'line-through'].filter(Boolean).join(' ') || 'none',
-    fontFamily: el.type === 'code' ? MONO : '',
+    fontFamily: el.type === 'code' ? MONO : fontOf(el) ? fontStack(fontOf(el)) : '',
     whiteSpace: el.type === 'code' ? 'pre' : '',
     tabSize: '2',
     background: el.type === 'connector' || el.type === 'frame' ? (app.settings.dark ? '#2a2b31' : '#ffffff') : 'transparent',
@@ -5044,7 +5044,7 @@ export function toggleTextStyle(prop) {
 
 /* ---------------- Format übertragen ---------------- */
 
-const TEXT_FORMAT = ['fontSize', 'bold', 'italic', 'underline', 'strike', 'align', 'valign'];
+const TEXT_FORMAT = ['font', 'fontSize', 'bold', 'italic', 'underline', 'strike', 'align', 'valign'];
 // Was sich je Elementart übertragen lässt. Über Arten hinweg gilt die Bedeutung: Fläche, Linie, Textfarbe, Schrift.
 const FORMAT_KEYS = {
   sticky: ['fill', 'textColor', 'opacity', ...TEXT_FORMAT],
@@ -5052,7 +5052,7 @@ const FORMAT_KEYS = {
   text: ['fill', 'textColor', 'opacity', ...TEXT_FORMAT],
   connector: ['stroke', 'strokeWidth', 'dash', 'routing', 'arrowStart', 'arrowEnd'],
   frame: ['fill'],
-  card: ['fill'],
+  card: ['fill', 'font'],
   table: ['fill', 'stroke', 'headerFill', 'textColor', 'fontSize', 'cellStyles'],
 };
 const formatField = (type, key) => {
@@ -5087,7 +5087,7 @@ function formatted(el) {
     // Texte brauchen dagegen eine feste Farbe.
     if (v === undefined && (k === 'fill' || k === 'stroke' || (k === 'textColor' && el.type === 'text'))) continue;
     // Karten brauchen eine Farbe, Tabellen und Texte eine feste Schriftgröße, Linien ein sichtbares Aussehen
-    if (el.type === 'card' && (!v || v === 'transparent')) continue;
+    if (el.type === 'card' && k === 'fill' && (!v || v === 'transparent')) continue;
     if (k === 'fontSize' && v === 'auto' && el.type !== 'sticky' && el.type !== 'shape') continue;
     if (k === 'stroke' && v === 'none' && el.type === 'connector') continue;
     patch[formatField(el.type, k)] = v;

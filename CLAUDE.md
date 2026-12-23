@@ -19,6 +19,7 @@ aktualisieren → testen.
 - Ändernde API-Aufrufe brauchen den Header `X-Vibeboard: 1`; im Frontend immer `api()` aus `public/js/util.js` verwenden.
 - Formeln in Tabellen: `public/js/table-formula.js` (eigener Parser, nur beim Anzeigen gerechnet; `npm run test:formula`).
 - Board-Operationen (Rechte, Umfang der Verteilung) im Speicher prüfen: `npm run test:ops`.
+- Visio-Export: `public/js/vsdx-export.js` (`npm run test:vsdx -- datei.vsdx` schreibt eine Probedatei zum Ansehen).
 - Abgleich gleichzeitiger Änderungen: `public/js/merge.js` (`npm run test:sync`).
 - Gemeinsames Tippen: `public/js/text-ops.js` (Umrechnen), `public/js/text-runs.js` (Formatierung einzelner Wörter), `lib/text-log.js` (Server), `public/js/text-sync.js` (Browser) (`npm run test:text`).
 - Browsertests: `scripts/browser/` (`npm run test:browser`, einzeln mit `-- name`), Lasttest: `npm run test:load`.

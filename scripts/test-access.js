@@ -2217,6 +2217,64 @@ async function boardSecurity(people, ids) {
   check([403, 404].includes((await get(stranger)).status), 'Datei: Nachfrage ohne Rechte bestätigt');
 }
 
+// Aktivitäten: Lösung und fremde Antworten bleiben bis zum Auflösen auf dem Server, für jede Rolle und auf jedem Weg
+async function activities(people) {
+  const { owner, editor, commenter, viewer, stranger, anon } = people;
+  const { url } = await ownBoard(owner, 'Aktivitäten');
+  for (const role of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 });
+  const guest = new Person('gast-aktivitaet');
+  await guest.json('POST', '/api/guest/join', { token, name: 'Gast', consent: true });
+  const all = { owner, editor, commenter, viewer, guest }, c = {};
+  for (const [n, p] of Object.entries(all)) c[n] = await pollClient(p, url);
+  const op = (n, ...ops) => all[n].call('POST', `${url}/ops`, { clientId: c[n].client, ops });
+  const live = async (n) => (await pollClient(all[n], url)).hello.board.session.poll;
+  const QUIZ = { op: 'poll', action: 'start', kind: 'quiz', question: 'Wie viele?', options: ['Eins', 'Zwei', 'Drei'], correct: 1 };
+
+  // Starten: nur wer steuern darf
+  for (const n of ['commenter', 'viewer', 'guest']) check((await op(n, QUIZ)).status === 403 && !(await live('owner')), `Aktivität: ${n} startet`);
+  const answers = [(await op('owner', QUIZ)).text];
+  check((await live('viewer'))?.kind === 'quiz', 'Aktivität: Gegenprobe, Besitzer startet');
+  // Abstimmen dürfen alle
+  const values = { owner: '0', editor: '1', commenter: '1', viewer: '2', guest: '1' };
+  for (const [n, value] of Object.entries(values)) answers.push((await op(n, { op: 'pollVote', value })).text);
+  check((await stranger.call('POST', `${url}/ops`, { clientId: c.owner.client, ops: [{ op: 'pollVote', value: '0' }] })).status >= 400, 'Aktivität: Fremde stimmen ab');
+  await owner.json('POST', `${url}/versions`, { label: 'während des Quiz' });
+  for (const [n, p] of Object.entries(all)) {
+    const poll = await live(n);
+    check(poll.mine === values[n] && poll.participants === 5 && poll.results === null, `Aktivität: ${n} sieht nicht genau die eigene Antwort: ${JSON.stringify(poll)}`);
+    answers.push(JSON.stringify(poll), await c[n].next());
+    for (const path of ['', '/polls', '/versions', '/activity']) answers.push((await p.call('GET', url + path)).text);
+  }
+  check(answers.join().includes('Wie viele?') && !/"correct"|"votes":\{"/.test(answers.join()), 'Aktivität: Lösung oder Stimmen vor dem Auflösen lesbar');
+  // Kopie des Boards: ohne laufendes Quiz
+  const copy = await owner.json('POST', `${url}/duplicate`, {});
+  check(!(await pollClient(owner, `/api/boards/${copy.id}`)).hello.board.session.poll, 'Aktivität: Kopie nimmt das Quiz mit');
+  // Auflösen
+  check((await op('viewer', { op: 'poll', action: 'close' })).status === 403 && !(await live('owner')).closed, 'Aktivität: Betrachter löst auf');
+  await op('editor', { op: 'poll', action: 'close' });
+  const done = await live('guest');
+  check(done.correct === 1 && done.results.counts['1'] === 3 && done.mine === null && !('votes' in done), 'Aktivität: Ergebnis nach dem Auflösen');
+
+  // Wortwolke: fremde Begriffe erst mit dem Ergebnis, ohne Bezug zur Person
+  const word = `Wort${Math.random().toString(36).slice(2, 10)}`;
+  await op('owner', { op: 'poll', action: 'start', kind: 'words', question: 'Begriffe', perPerson: 2 });
+  await op('viewer', { op: 'pollVote', value: [word] });
+  const early = [];
+  for (const [n, p] of Object.entries(all)) if (n !== 'viewer') early.push(JSON.stringify((await pollClient(p, url)).hello), await c[n].next(), (await p.call('GET', `${url}/polls`)).text);
+  check(!early.join().includes(word), 'Aktivität: fremder Begriff vor dem Auflösen lesbar');
+  check((await live('viewer')).mine?.[0] === word, 'Aktivität: Gegenprobe, eigener Begriff');
+  await op('owner', { op: 'poll', action: 'close' });
+  check((await live('commenter')).results.words[0].w === word, 'Aktivität: Begriff fehlt im Ergebnis');
+  let history = [];
+  for (let i = 0; i < 20 && history.length < 2; i++) {
+    history = (await guest.json('GET', `${url}/polls`)).polls;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  check(history.length === 2 && history[0].results.correct === 1 && !JSON.stringify(history).includes(`"${people.ids.viewer}"`), `Aktivität: Verlauf ${JSON.stringify(history)}`);
+  for (const p of [stranger, anon]) check([401, 403, 404].includes((await p.call('GET', `${url}/polls`)).status), `Aktivität: ${p.name} liest den Verlauf`);
+}
+
 // Übernahme fremder Konten: alte Links, unbestätigte Konten, offene Sitzungen, übergroße Anfragen
 async function accountSecurity(admin, scimToken) {
   const auth = require('../lib/auth');
@@ -2314,6 +2372,7 @@ async function main() {
     await boardConfig(people);
     await storageQuota(people);
     await linkCards(people);
+    await activities(people);
     await boardSecurity(people, ids);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);

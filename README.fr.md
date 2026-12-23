@@ -78,7 +78,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 | Élément | Possibilités |
 |---------|---------------|
 | **Notes** | 16 couleurs, taille de police automatique, en option avec le nom de l'auteur ou de l'autrice |
-| **Texte** | Taille de police, couleur, gras, italique, alignement, arrière-plan ; gras, italique, souligné, barré, couleur et surligneur aussi pour des mots isolés ; liens sur des mots isolés, collage avec mise en forme |
+| **Texte** | Police (standard, avec empattement, machine à écrire), taille de police, couleur, gras, italique, alignement, arrière-plan ; gras, italique, souligné, barré, couleur et surligneur aussi pour des mots isolés ; liens sur des mots isolés, collage avec mise en forme |
 | **Formes** | 146 formes en onze packs : formes de base, organigramme selon ISO 5807, BPMN (événements par type, tâches, passerelles, pool, couloir), UML (classe, interface, objet, ligne de vie, fragment, etc.), ERD, flux de données, chaîne de valeur, architecture, réseau et centre de données (routeur, switch, pare-feu, répartiteur de charge, point d'accès, internet, serveur, baie de serveurs, système de stockage, PC, smartphone), logiciel et informatique, plateforme de conteneurs (pod, deployment, service, ingress, node, ConfigMap, secret, volume) – toutes des dessins originaux, avec remplissage, bordure, type de trait et texte |
 | **Connecteurs** | droits, coudés ou courbes ; s'ancrent à n'importe quel endroit du contour (ou automatiquement) ; tirer sur la ligne la courbe, les points d'inflexion peuvent être insérés, déplacés et supprimés ; étiquette déplaçable ; 9 extrémités de ligne (flèche, losange, cercle, patte de corbeau, etc.), type de trait |
 | **Connexion rapide** | Cliquer sur les points d'un élément sélectionné, ou les faire glisser, pour créer des éléments reliés |
@@ -250,6 +250,8 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Contributions anonymes :** Sans nom même après la révélation : aucun n'est enregistré.
 - **Sondages rapides :** Baromètre d'humeur, Fist of Five, ROTI, bilan de santé de l'équipe, question libre : anonymes,
   avec évolution sur la série de rétros.
+- **Activités :** Nuage de mots, échelle, classement commun, quiz avec bonne réponse et matrice 2×2 : anonymes ; sur demande, le
+  résultat est placé sur le tableau sous forme d'éléments modifiables.
 - **Actions avec suivi :** Contribution → « Consigner comme action » (personne, échéance) ; apparaît sous « Mes
   tâches ». « Créer la prochaine rétro » reprend la structure ; la rétrospective y montre les actions ouvertes de la
   dernière rétro, à cocher ou à reporter.
@@ -288,6 +290,7 @@ Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais)
 ### Export et import
 - PNG (tableau entier ou sélection) et SVG
 - PowerPoint : une diapositive par cadre avec texte et formes modifiables, le titre du cadre dans le champ de titre
+- Dessin Visio (`.vsdx`) de tout le tableau avec formes, lignes, textes et tableaux modifiables ; ouvert dans LibreOffice Draw, non testé dans Visio
 - Fichier PDF avec une page image par cadre dans l'ordre et la taille du cadre, titres en signets, généré dans le navigateur ; « Imprimer en PDF » garde le texte sélectionnable
 - JSON comme sauvegarde ; import dans le tableau ou comme nouveau tableau
 - Cartes depuis CSV/tableaux, diagrammes à partir d'un texte (voir ci-dessus)
@@ -729,7 +732,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_recordings` | Visites guidées enregistrées avec piste temporelle et piste audio facultative |
 | `team_invitations`, `pending_invites` | Invitations en attente dans des équipes ou à des adresses sans compte (adresse, rôle, personne qui invite ; 30 jours au maximum) |
 | `board_files` | Pièces jointes (contenu, nom, type, taille, aperçu PDF) ; supprimées après 7 jours sans référence |
-| `board_polls` | Résultats des sondages rapides (uniquement le nombre par réponse, pas de voix individuelles) |
+| `board_polls` | Résultats des sondages rapides (uniquement les totaux, pas de voix individuelles) |
 | `user_templates` | Modèles personnels et d'équipe |
 | `webhooks` | Connexions aux messageries (adresse, format, événements, dernier statut) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat du tableau : messages, réactions, position de lecture par personne |

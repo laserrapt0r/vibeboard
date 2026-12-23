@@ -10,6 +10,9 @@ const ctx = { font: '', measureText(t) {
   const size = Number(/([\d.]+)px/.exec(this.font)[1]);
   let w = 0;
   for (const ch of t) w += 'il .,-1'.includes(ch) ? 0.28 : 'mwMW'.includes(ch) ? 0.85 : 0.55;
+  // Andere Schriftarten laufen anders weit: So fällt eine Stelle auf, die mit der falschen misst
+  if (/Courier/.test(this.font)) w = [...t].length * 0.62;
+  if (/Georgia/.test(this.font)) w *= 1.17;
   return { width: w * size * (/bold/.test(this.font) ? 1.1 : 1) };
 } };
 const node = () => new Proxy(function stub() {}, { get: (t, k) => (k === 'getContext' ? () => ctx : k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* none() {} : node()), apply: () => node(), set: () => true });
@@ -41,12 +44,12 @@ function random(seed) {
   for (let seed = 1; seed <= 20000; seed++) {
     const r = random(seed * 7919);
     const text = Array.from({ length: 1 + r(14) }, () => BITS[r(BITS.length)]).join('');
-    const w = 30 + r(220), h = 20 + r(200), size = 8 + r(30), bold = !r(2), lists = !r(2);
+    const w = 30 + r(220), h = 20 + r(200), size = 8 + r(30), bold = !r(2), lists = !r(2), font = ['', 'serif', 'mono'][seed % 3];
     const runs = [{ s: 0, e: text.length, c: '#e03131' }];
-    const one = wrap(text, w, size, bold, false, lists), two = wrap(text, w, size, bold, false, lists, runs);
+    const one = wrap(text, w, size, bold, false, lists, null, font), two = wrap(text, w, size, bold, false, lists, runs, font);
     assert.deepStrictEqual([...two], [...one], `Umbruch weicht ab: ${JSON.stringify({ text, w, size, lists })}`);
     assert.deepStrictEqual(two.indents, one.indents, `Einzug weicht ab: ${JSON.stringify({ text, w, size })}`);
-    const a = fitText(text, w, h, bold, 1.25, lists), b = fitText(text, w, h, bold, 1.25, lists, runs);
+    const a = fitText(text, w, h, bold, 1.25, lists, null, font), b = fitText(text, w, h, bold, 1.25, lists, runs, font);
     assert.deepStrictEqual([b.size, [...b.lines]], [a.size, [...a.lines]], `Automatische Größe weicht ab: ${JSON.stringify({ text, w, h })}`);
     // Mit fetten Wörtern bleibt jede Zeile in der Breite, und es geht kein sichtbares Zeichen verloren
     const cut = r(text.length + 1);
@@ -100,6 +103,20 @@ function random(seed) {
     assert.strictEqual(cur.text, full.text, `Wiederholen weicht ab (${seed})`);
   }
   console.log('Listen und Rückgängig: bestanden');
+
+  // Schriftart: Jede Zeile passt in der Schrift, in der sie erscheint; Unbekanntes gibt es nicht
+  for (const type of ['sticky', 'shape', 'text']) {
+    for (const fontSize of [18, 'auto']) {
+      for (const runs of [undefined, [{ s: 0, e: 6, b: true }]]) {
+        const seen = ['serif', 'mono', undefined, 'x" onload="y'].map((font) => {
+          const e = safeEl({ type, text: 'Donaudampfschiff fährt wmwm bis Wien und iiii wieder zurück', fontSize, font, runs }), at = { x: 0, y: 0, w: 150, h: 400 }, lay = textLayout(e, at);
+          for (const l of lay.lines) assert(measure(l.trim(), lay.size, false, false, e.font) <= 151, `${type} ${font}: ${l}`);
+          return textSvg(at, lay);
+        });
+        assert(seen[0].includes('Georgia') && seen[1].includes('Courier New') && !/Georgia|Courier|onload/.test(seen[2]) && seen[3] === seen[2]);
+      }
+    }
+  }
 
   const box = { x: 0, y: 0, w: 300, h: 100 };
   const el = { type: 'sticky', text: 'Bitte <bald> prüfen', fontSize: 20, underline: true, runs: [{ s: 6, e: 12, b: true, u: false, h: '#ffec99' }, { s: 13, e: 19, l: 'https://example.org/?a=1&b="2"', c: '#1971c2' }] };

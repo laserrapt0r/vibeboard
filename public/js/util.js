@@ -5,6 +5,19 @@ import { sha256 } from './sha256.js';
 export const SVGNS = 'http://www.w3.org/2000/svg';
 export const FONT = "'Helvetica Neue', Helvetica, Arial, sans-serif";
 
+// Schriftarten zur Wahl, ohne Angabe gilt FONT. Es sind Schriften des Geräts mit einer allgemeinen Familie als letztem Glied: Exporte
+// brauchen so keine eingebettete Schriftdatei, und Messung, Anzeige und Bild verwenden auf einem Gerät immer dieselbe.
+// Gleiche Schlüssel in lib/sanitize.js. office: Name in PowerPoint und Visio.
+export const FONTS = {
+  serif: { css: "Georgia, 'Times New Roman', 'Liberation Serif', serif", office: 'Georgia' },
+  mono: { css: "'Courier New', 'Liberation Mono', Courier, monospace", office: 'Courier New' },
+};
+export const FONT_TYPES = new Set(['sticky', 'shape', 'text', 'card']);
+/** Gültige Schriftart eines Elements, sonst '' */
+export const fontOf = (el) => (el && typeof el.font === 'string' && FONT_TYPES.has(el.type) && Object.hasOwn(FONTS, el.font) ? el.font : '');
+export const fontStack = (font) => (font ? FONTS[font].css : FONT);
+export const officeFont = (font) => (font ? FONTS[font].office : 'Arial');
+
 // Schlüssel vom Server für alle ohne Bearbeitungsrecht: Sie dürfen nur Kennungen vergeben, die sonst niemand bilden kann (siehe ownId in lib/boards.js)
 let idKey = null;
 export const setIdKey = (key) => {
@@ -224,11 +237,11 @@ export function blend(fill, under, a) {
 const mctx = document.createElement('canvas').getContext('2d');
 const mcache = new Map();
 
-export function measure(text, size, bold, italic) {
-  const key = `${size}|${bold ? 1 : 0}${italic ? 1 : 0}|${text}`;
+export function measure(text, size, bold, italic, font = '') {
+  const key = `${size}|${bold ? 1 : 0}${italic ? 1 : 0}${font}|${text}`;
   let w = mcache.get(key);
   if (w === undefined) {
-    mctx.font = `${italic ? T('italic ') : ''}${bold ? T('bold ') : ''}${size}px ${FONT}`;
+    mctx.font = `${italic ? T('italic ') : ''}${bold ? T('bold ') : ''}${size}px ${fontStack(font)}`;
     w = mctx.measureText(text).width;
     if (mcache.size > 20000) mcache.clear();
     mcache.set(key, w);
@@ -239,19 +252,19 @@ export function measure(text, size, bold, italic) {
 // Wörter dürfen nach einem Bindestrich umbrechen („KI-|Zusammenfassung“)
 const chunksOf = (para) => para.split(' ').flatMap((word, i) => word.split(/(?<=-)(?=.)/).map((t, k) => ({ t, sp: i > 0 && k === 0 })));
 
-function wrapPara(lines, para, maxW, size, bold, italic) {
+function wrapPara(lines, para, maxW, size, bold, italic, font) {
   let line = '';
   for (const { t: word, sp } of chunksOf(para)) {
     const test = line ? line + (sp ? ' ' : '') + word : word;
-    if (measure(test, size, bold, italic) <= maxW) {
+    if (measure(test, size, bold, italic, font) <= maxW) {
       line = test;
       continue;
     }
     if (line) lines.push(line);
-    if (measure(word, size, bold, italic) > maxW) {
+    if (measure(word, size, bold, italic, font) > maxW) {
       let part = '';
       for (const ch of word) {
-        if (part && measure(part + ch, size, bold, italic) > maxW) {
+        if (part && measure(part + ch, size, bold, italic, font) > maxW) {
           lines.push(part);
           part = ch;
         } else part += ch;
@@ -282,8 +295,9 @@ export function listItem(line) {
 // lists: Listenpunkte mit hängendem Einzug umbrechen. Folgezeilen beginnen unter dem Text, nicht unter dem Zeichen; ihr Abstand
 // steht in lines.indents (Punkte, nur bei linksbündigem Text sinnvoll). Die erste Zeile behält Einzug und Zeichen als Text.
 // runs: Formatierung einzelner Wörter (siehe text-runs.js); lines.parts sagt dann je Zeile, aus welchen Stellen des Textes sie besteht.
-export function wrap(text, maxW, size, bold, italic, lists = false, runs = null) {
-  if (runs?.length) return wrapRuns(String(text ?? ''), maxW, size, bold, italic, lists, runs);
+// font: Schriftart des Elements (siehe FONTS)
+export function wrap(text, maxW, size, bold, italic, lists = false, runs = null, font = '') {
+  if (runs?.length) return wrapRuns(String(text ?? ''), maxW, size, bold, italic, lists, runs, font);
   const lines = [];
   const indents = [];
   for (const para of String(text ?? '').split('\n')) {
@@ -292,30 +306,30 @@ export function wrap(text, maxW, size, bold, italic, lists = false, runs = null)
       continue;
     }
     const item = lists ? listItem(para) : null;
-    const hang = item ? measure(item.prefix, size, bold, italic) : 0;
+    const hang = item ? measure(item.prefix, size, bold, italic, font) : 0;
     const start = lines.length;
     // Zu schmal für einen Einzug: wie gewöhnlicher Text
     if (item && item.text && hang < maxW * 0.6) {
-      wrapPara(lines, item.text, maxW - hang, size, bold, italic);
+      wrapPara(lines, item.text, maxW - hang, size, bold, italic, font);
       lines[start] = item.prefix + lines[start];
       for (let i = start + 1; i < lines.length; i++) indents[i] = hang;
-    } else wrapPara(lines, para, maxW, size, bold, italic);
+    } else wrapPara(lines, para, maxW, size, bold, italic, font);
   }
   if (indents.length) lines.indents = Array.from({ length: lines.length }, (_, i) => indents[i] || 0);
   return lines;
 }
 
 /** Breite der Stelle from bis to, wenn einzelne Wörter anders formatiert sind als der Rest */
-export function measureRuns(text, from, to, size, bold, italic, runs) {
+export function measureRuns(text, from, to, size, bold, italic, runs, font = '') {
   let w = 0;
-  for (const r of globalThis.TextRuns.slices(runs, from, to)) w += measure(text.slice(r.s, r.e), size, r.b ?? bold, r.i ?? italic);
+  for (const r of globalThis.TextRuns.slices(runs, from, to)) w += measure(text.slice(r.s, r.e), size, r.b ?? bold, r.i ?? italic, font);
   return w;
 }
 
 // Umbruch wie in wrap und wrapPara, aber auf Stellen im Text statt auf Zeichenketten: Nur so ist bekannt, welche Formatierung wo gilt.
 // Beide Wege müssen ohne abweichende Formatierung dieselben Zeilen liefern (scripts/test-runs.js).
-function wrapRuns(text, maxW, size, bold, italic, lists, runs) {
-  const width = (a, b) => measureRuns(text, a, b, size, bold, italic, runs);
+function wrapRuns(text, maxW, size, bold, italic, lists, runs, font) {
+  const width = (a, b) => measureRuns(text, a, b, size, bold, italic, runs, font);
   const parts = [];
   const indents = [];
   const para = (from, to, max) => {
@@ -367,9 +381,9 @@ function wrapRuns(text, maxW, size, bold, italic, lists, runs) {
 const FIT_SIZES = [96, 80, 64, 56, 48, 42, 36, 32, 28, 24, 22, 20, 18, 16, 14, 13, 12, 11, 10, 9, 8, 7, 6];
 const fitCache = new Map();
 
-export function fitText(text, w, h, bold, lh = 1.25, lists = false, runs = null) {
+export function fitText(text, w, h, bold, lh = 1.25, lists = false, runs = null, font = '') {
   const rich = runs?.length ? runs : null;
-  const key = `${w}|${h}|${bold ? 1 : 0}|${lists ? 1 : 0}|${rich ? JSON.stringify(rich) : ''}|${text}`;
+  const key = `${w}|${h}|${bold ? 1 : 0}|${lists ? 1 : 0}${font}|${rich ? JSON.stringify(rich) : ''}|${text}`;
   const hit = fitCache.get(key);
   if (hit) return hit;
   let res = null;
@@ -382,14 +396,14 @@ export function fitText(text, w, h, bold, lh = 1.25, lists = false, runs = null)
     let p = m.index;
     return m[0].split(/(?<=-)(?=.)/).map((t) => [p, p += t.length]);
   }) : null;
-  const wide = (s) => (rich ? spots.some(([a, b]) => measureRuns(text, a, b, s, bold, false, rich) > w) : words.some((wd) => measure(wd, s, bold) > w));
-  const lineW = (lines, l, i, s) => (rich ? lines.parts[i].reduce((sum, [a, b]) => sum + measureRuns(text, a, b, s, bold, false, rich), 0) : measure(l, s, bold));
+  const wide = (s) => (rich ? spots.some(([a, b]) => measureRuns(text, a, b, s, bold, false, rich, font) > w) : words.some((wd) => measure(wd, s, bold, false, font) > w));
+  const lineW = (lines, l, i, s) => (rich ? lines.parts[i].reduce((sum, [a, b]) => sum + measureRuns(text, a, b, s, bold, false, rich, font), 0) : measure(l, s, bold, false, font));
   const passes = [[true, readable], [false, 0], [true, 0]];
   for (const [noBreak, minSize] of passes) {
     for (const s of FIT_SIZES) {
       if (s > maxSize || s < minSize) continue;
       if (noBreak && wide(s)) continue;
-      const lines = wrap(text || '', w, s, bold, false, lists, rich);
+      const lines = wrap(text || '', w, s, bold, false, lists, rich, font);
       if (lines.length * s * lh <= h && lines.every((l, i) => lineW(lines, l, i, s) + (lines.indents?.[i] || 0) <= w + 0.5)) {
         res = { size: s, lines };
         break;
@@ -397,7 +411,7 @@ export function fitText(text, w, h, bold, lh = 1.25, lists = false, runs = null)
     }
     if (res) break;
   }
-  if (!res) res = { size: 6, lines: wrap(text || '', w, 6, bold, false, lists, rich) };
+  if (!res) res = { size: 6, lines: wrap(text || '', w, 6, bold, false, lists, rich, font) };
   if (fitCache.size > 5000) fitCache.clear();
   fitCache.set(key, res);
   return res;

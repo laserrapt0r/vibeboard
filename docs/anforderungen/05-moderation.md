@@ -83,6 +83,7 @@
   - Alle stimmen ab (auch Betrachter) und können die Stimme ändern oder zurücknehmen. Bis zum Auflösen sieht jede Person nur die Zahl der Teilnehmenden und die eigene Stimme.
   - Nach dem Auflösen gibt es nur das Ergebnis (Anzahl je Wert, Mittelwert); die Einzelstimmen verwirft der Server. Das Ergebnis wird je Board gespeichert.
   - Der Verlauf zeigt die Ergebnisse dieses Boards und der vorherigen Retros einer Serie (auf die die Person Zugriff hat).
+  - Geändert in 4.34.0: Weitere Arten und „Aufs Board“, siehe REQ-MOD-017.
 
 ### REQ-MOD-009 Zufallsauswahl und Redereihenfolge
 - **Seit:** 4.1.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -169,3 +170,15 @@
   - Beim Beenden kehren alle zu ihrer vorigen Ansicht zurück. Sind 60 Sekunden lang weder die startende Person noch Moderierende da, endet die Gruppenarbeit von selbst; bis dahin darf sie jede Person beenden, die bearbeiten darf. Wer das Bearbeitungsrecht verliert, leitet nicht mehr und sieht nur noch die eigene Zuteilung, auch wenn die Person verbunden bleibt. Auch Archivieren und das Wiederherstellen einer Version beenden sie.
   - Teilnehmende erfahren vom Server nur die eigene Zuteilung, die ganze sehen nur, wer gestartet hat, und die Moderierenden.
   - Private und verborgene Frames kommen nicht in Frage. Wird ein Frame gelöscht oder verborgen, verteilen sich seine Personen auf die übrigen; ohne Frame endet die Gruppenarbeit.
+
+### REQ-MOD-017 Interaktive Aktivitäten
+- **Seit:** 4.34.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Gruppen sammeln Begriffe, bewerten, ordnen und raten gemeinsam, ohne das Board zu verlassen.
+- **Akzeptanzkriterien:**
+  - Neue Arten der Schnellumfrage (REQ-MOD-008): Wortwolke (1–5 Begriffe je Person, je höchstens 30 Zeichen), Skala (ab 0 oder 1 bis 3–10, Enden beschriftbar), gemeinsame Rangfolge (2–8 Einträge), Quiz (2–8 Antworten, eine richtig) und 2×2-Matrix (1–8 Einträge, Achsen beschriftbar).
+  - Wer startet, auflöst und beendet, regelt REQ-MOD-008. Antworten dürfen alle mit Zugriff, auch Gäste und Betrachter; archivierte Boards nehmen nichts an.
+  - Vor dem Auflösen erhält jede Person nur die eigene Antwort und die Zahl der Teilnehmenden, auch wer moderiert. Die Lösung eines Quiz verlässt den Server vorher gar nicht, auch nicht an die Person, die es gestartet hat.
+  - Mit dem Auflösen verwirft der Server die einzelnen Antworten. Übrig bleiben Anzahl je Wert, Häufigkeit der Begriffe (höchstens 60, Groß- und Kleinschreibung zählt zusammen), mittlerer Platz und mittlere Lage. Die Reihenfolge verrät nicht, von wem ein Begriff stammt.
+  - Der Server prüft Art, Anzahl und Länge jeder Antwort; Unvollständiges in Rangfolgen und Werte außerhalb der Skala lehnt er ab.
+  - Fremde Stimmen unterbrechen die eigene Eingabe nicht. Die Matrix ist mit Maus, Finger und Tastatur bedienbar.
+  - „Aufs Board“ fügt das Ergebnis jeder aufgelösten Umfrage als Frame mit bearbeitbaren Elementen ein; das setzt Bearbeiten voraus. Verlauf und Retro-Zusammenfassung zeigen die neuen Arten.

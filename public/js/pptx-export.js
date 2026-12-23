@@ -3,7 +3,7 @@
 import { connectorGeom, textLayout, elBounds, shownCells, labelBelow, shapeTextBox, iconForExport, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { pngDataUrl } from './exporter.js';
-import { contrastText, unionRect, listItem, measure } from './util.js';
+import { contrastText, unionRect, listItem, measure, fontOf, officeFont } from './util.js';
 import { writeZip } from './zip.js';
 
 const EMU = 9525;
@@ -22,13 +22,14 @@ const XMLNS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" x
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
-const x = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** Text für XML: ohne Zeichen, die dort nicht vorkommen dürfen */
+export const x = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const emu = (v) => Math.round(v * EMU);
-const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.slice(1).toUpperCase() : /^#[0-9a-f]{3}$/i.test(c || '') ? [...c.slice(1)].map((d) => d + d).join('').toUpperCase() : null);
+export const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.slice(1).toUpperCase() : /^#[0-9a-f]{3}$/i.test(c || '') ? [...c.slice(1)].map((d) => d + d).join('').toUpperCase() : null);
 const clr = (c, alpha = 1) => `<a:solidFill><a:srgbClr val="${hex(c)}"${alpha < 1 ? `><a:alpha val="${Math.round(alpha * 1e5)}"/></a:srgbClr>` : '/>'}</a:solidFill>`;
 const fillXml = (c, alpha) => (hex(c) ? clr(c, alpha) : '<a:noFill/>');
 
-function dataBytes(url) {
+export function dataBytes(url) {
   const bin = atob(url.slice(url.indexOf(',') + 1));
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -37,12 +38,12 @@ function dataBytes(url) {
 
 // lists: Listenpunkte (siehe listItem in util.js) mit hängendem Einzug wie auf dem Board. Zeichen und Einzug bleiben Text.
 // runs: einzeln formatierte Wörter, je Abschnitt ein eigener Textlauf. link(url) legt die Beziehung an und liefert ihre Kennung.
-function paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists = false, runs = null, link = null }) {
+function paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists = false, runs = null, link = null, font = '' }) {
   const pts = Math.round(Math.max(6, Math.min(200, size * 0.75)) * 100);
   const props = (r = {}) => {
     const ink = r.c || (r.h ? contrastText(r.h) : color);
     return `<a:rPr lang="de-DE" sz="${pts}"${(r.b ?? bold) ? ' b="1"' : ''}${(r.i ?? italic) ? ' i="1"' : ''}${(r.u ?? (underline || !!r.l)) ? ' u="sng"' : ''}${(r.x ?? strike) ? ' strike="sngStrike"' : ''}>`
-      + `${hex(ink) ? clr(ink, textAlpha) : ''}${hex(r.h) ? `<a:highlight><a:srgbClr val="${hex(r.h)}"/></a:highlight>` : ''}${r.l && link ? `<a:hlinkClick r:id="${link(r.l)}"/>` : ''}</a:rPr>`;
+      + `${hex(ink) ? clr(ink, textAlpha) : ''}${hex(r.h) ? `<a:highlight><a:srgbClr val="${hex(r.h)}"/></a:highlight>` : ''}${font ? `<a:latin typeface="${officeFont(font)}"/><a:cs typeface="${officeFont(font)}"/>` : ''}${r.l && link ? `<a:hlinkClick r:id="${link(r.l)}"/>` : ''}</a:rPr>`;
   };
   const source = String(text || '');
   let at = 0;
@@ -56,7 +57,7 @@ function paragraphs(text, size, { color, textAlpha, bold, align, italic, underli
   const pPr = (l) => {
     const item = lists && algn === 'l' ? listItem(l) : null;
     if (!item) return `<a:pPr algn="${algn}"/>`;
-    const hang = emu(measure(item.prefix, size, bold, italic));
+    const hang = emu(measure(item.prefix, size, bold, italic, font));
     return `<a:pPr marL="${hang}" indent="${-hang}" algn="${algn}"><a:buNone/></a:pPr>`;
   };
   return source.split('\n').map((l) => `<a:p>${pPr(l)}${line(l) || `<a:endParaRPr lang="de-DE" sz="${pts}"/>`}</a:p>`).join('') || '<a:p/>';
@@ -76,9 +77,9 @@ class Slide {
     const rot = b.rot ? Math.round((((b.rot % 360) + 360) % 360) * 60000) : 0;
     return `<a:xfrm${rot ? ` rot="${rot}"` : ''}><a:off x="${emu(b.x)}" y="${emu(b.y)}"/><a:ext cx="${emu(Math.max(1, b.w))}" cy="${emu(Math.max(1, b.h))}"/></a:xfrm>`;
   }
-  shape(b, { prst = 'rect', fill, stroke, width = 1, text, size = 18, color, bold, italic, underline, strike, align = 'center', anchor = 'ctr', txBox = false, name = 'Form', lists = true, alpha = 1, textAlpha = 1, runs = null }) {
+  shape(b, { prst = 'rect', fill, stroke, width = 1, text, size = 18, color, bold, italic, underline, strike, align = 'center', anchor = 'ctr', txBox = false, name = 'Form', lists = true, alpha = 1, textAlpha = 1, runs = null, font = '' }) {
     const id = this.nextId++;
-    this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${x(name)} ${id}"/><p:cNvSpPr${txBox ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${this.box(b)}<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>${fillXml(fill, alpha)}<a:ln w="${emu(width)}">${fillXml(stroke, alpha)}</a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="${anchor}" lIns="45720" rIns="45720" tIns="45720" bIns="45720"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists, runs, link: (url) => this.link(url) })}</p:txBody></p:sp>`);
+    this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${x(name)} ${id}"/><p:cNvSpPr${txBox ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${this.box(b)}<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>${fillXml(fill, alpha)}<a:ln w="${emu(width)}">${fillXml(stroke, alpha)}</a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="${anchor}" lIns="45720" rIns="45720" tIns="45720" bIns="45720"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists, runs, font, link: (url) => this.link(url) })}</p:txBody></p:sp>`);
   }
   link(url) {
     const rid = `rIdL${this.rels.length}`;
@@ -153,12 +154,12 @@ async function addElement(slide, el, map, s, get, all) {
   const ink = (fill) => el.textColor || contrastText(alpha < 1 ? shownFill({ ...el, fill }, groundFor(el, all)) : fill);
   switch (el.type) {
     case 'sticky':
-      return slide.shape(nb, { alpha, fill: el.fill || '#fff9b1', text: el.text, size, color: ink(el.fill || '#fff9b1'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'center', runs: el.runs, name: 'Notiz' });
+      return slide.shape(nb, { alpha, fill: el.fill || '#fff9b1', text: el.text, size, color: ink(el.fill || '#fff9b1'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'center', runs: el.runs, font: fontOf(el), name: 'Notiz' });
     case 'text':
-      return slide.shape(nb, { textAlpha: alpha, text: el.text, size, color: el.color || '#1a1a1a', italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, runs: el.runs, name: 'Text' });
+      return slide.shape(nb, { textAlpha: alpha, text: el.text, size, color: el.color || '#1a1a1a', italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, runs: el.runs, font: fontOf(el), name: 'Text' });
     case 'shape':
       if (Object.hasOwn(PRST, el.shape || 'rect')) {
-        return slide.shape(nb, { alpha, prst: PRST[el.shape || 'rect'], fill: el.fill, stroke: el.stroke, width: el.strokeWidth ?? 2, text: el.text, size, color: ink(el.fill), bold: el.bold, italic: el.italic, underline: el.underline, strike: el.strike, align: el.align || 'center', runs: el.runs });
+        return slide.shape(nb, { alpha, prst: PRST[el.shape || 'rect'], fill: el.fill, stroke: el.stroke, width: el.strokeWidth ?? 2, text: el.text, size, color: ink(el.fill), bold: el.bold, italic: el.italic, underline: el.underline, strike: el.strike, align: el.align || 'center', runs: el.runs, font: fontOf(el) });
       }
       break;
     case 'frame':
@@ -185,7 +186,14 @@ async function addElement(slide, el, map, s, get, all) {
     default:
   }
   if (el.type === 'comment' || el.hidden) return undefined;
-  // Alles andere als Bild, damit nichts verloren geht
+  const pic = await elementPicture(el, get, all);
+  if (pic) slide.image(map(pic.area), pic.url);
+  return undefined;
+}
+
+/** Element als Bild, damit nichts verloren geht, was das Zielformat nicht kennt: { url, area } oder null */
+export async function elementPicture(el, get, all) {
+  const b0 = elBounds(el, get), r = rotOf(el);
   // Eine Beschriftung unter der Form gehört mit ins Bild
   const below = el.type === 'shape' && el.text && labelBelow(el.shape) ? shapeTextBox(el.shape, el.x, el.y, el.w, el.h) : null;
   let area = below ? unionRect([b0, { ...below, h: labelHeight(el, below) }]) : b0;
@@ -199,8 +207,7 @@ async function addElement(slide, el, map, s, get, all) {
   // Symbole sind Linien und klein: Mit mehr Bildpunkten bleiben sie auch auf großen Folien scharf
   const icon = isIconKey(el.shape);
   const url = await pngDataUrl([icon ? iconForExport(el, all) : el], { scale: icon ? 6 : 2, maxSize: 2000, padding: 0, background: 'transparent', bounds: area, redactPrivate: true }).catch(() => null);
-  if (url) slide.image(below ? map(area) : b, url);
-  return undefined;
+  return url && { url, area };
 }
 
 const THEME = `${HEAD}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="vibeboard"><a:themeElements><a:clrScheme name="vibeboard"><a:dk1><a:srgbClr val="1A1A1A"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4262FF"/></a:accent1><a:accent2><a:srgbClr val="12B886"/></a:accent2><a:accent3><a:srgbClr val="F59F00"/></a:accent3><a:accent4><a:srgbClr val="E64980"/></a:accent4><a:accent5><a:srgbClr val="7048E8"/></a:accent5><a:accent6><a:srgbClr val="1098AD"/></a:accent6><a:hlink><a:srgbClr val="4262FF"/></a:hlink><a:folHlink><a:srgbClr val="7048E8"/></a:folHlink></a:clrScheme><a:fontScheme name="vibeboard"><a:majorFont><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="vibeboard"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;

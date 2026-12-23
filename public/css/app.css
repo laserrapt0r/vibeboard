@@ -1330,6 +1330,24 @@ body.dark .poll-option.active { background: #2b2350; }
 .poll-bar { height: 10px; background: var(--panel-2); border-radius: 5px; overflow: hidden; display: block; }
 .poll-bar span { display: block; height: 100%; background: #7048e8; border-radius: 5px; }
 .poll-avg { margin: 0; font-size: 22px; font-weight: 700; text-align: center; }
+.poll-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.poll-ends { display: flex; justify-content: space-between; gap: 12px; }
+.poll-quiz { margin: 0; font-weight: 600; }
+.poll-words { display: flex; flex-direction: column; gap: 6px; }
+.poll-rank { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.poll-rank li::marker { font-weight: 700; }
+.poll-rank li > span:first-child { display: inline-block; width: calc(100% - 84px); overflow-wrap: anywhere; vertical-align: middle; }
+.poll-matrix-form { display: flex; flex-direction: column; gap: 8px; }
+.poll-matrix { display: grid; grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1fr); gap: 4px; align-items: center; justify-items: center; font-size: 11px; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
+.poll-matrix .top, .poll-matrix .bottom { grid-column: 1 / -1; min-height: 14px; }
+.poll-pad { position: relative; width: 200px; height: 200px; border: 2px solid var(--border); border-radius: 6px;
+  background: linear-gradient(var(--border), var(--border)) center / 2px 100% no-repeat, linear-gradient(var(--border), var(--border)) center / 100% 2px no-repeat, var(--panel); }
+.poll-pad.open { cursor: crosshair; }
+.poll-dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #7048e8; color: #fff; font-size: 12px; font-weight: 700; line-height: 22px; pointer-events: none; }
+.poll-dot.active { box-shadow: 0 0 0 3px #f08c00; }
+.poll-slider { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.poll-cloud { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: center; font-weight: 600; color: #7048e8; overflow-wrap: anywhere; }
+body.dark .poll-cloud { color: #b197fc; }
 .health-grid { display: flex; flex-direction: column; gap: 4px; }
 .health-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .health-lights, .health-result { display: inline-flex; gap: 6px; white-space: nowrap; }

@@ -348,3 +348,13 @@
   - Zwischen Texten in vibeboard bleiben auch Farbe und Textmarker erhalten.
   - Eingefügt wird immer der reine Text der Zwischenablage. Fremdes HTML gelangt nicht in die Seite; passt es nicht zum Text, wird
     ohne Formatierung eingefügt.
+
+### REQ-EDIT-032 Schriftarten
+- **Seit:** 4.34.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Überschriften, Zitate oder Befehle lassen sich durch die Schrift abheben.
+- **Akzeptanzkriterien:**
+  - Notizen, Formen, Texte und Karten gibt es in der Standardschrift, mit Serifen oder in Schreibmaschinenschrift. Die Schrift gilt für das ganze Element, auch bei einzeln formatierten Wörtern. Bei Karten gilt sie für Titel, Beschreibung und eigene Felder.
+  - Es sind Schriften des Geräts. Umbruch und automatische Größe richten sich nach der gewählten Schrift; Anzeige, Eingabe, PNG, SVG und PDF verwenden dieselbe. PowerPoint und Visio erhalten Georgia bzw. Courier New.
+  - Auf Geräten mit anderen Schriften kann der Umbruch leicht abweichen, wie bei der Standardschrift.
+  - „Format übertragen“ nimmt die Schrift mit. Gäste mit der Stufe „Beiträge“ wählen sie für eigene Notizen.
+  - Der Server lässt nur diese Auswahl zu. Eigene Schriftdateien gibt es nicht.

@@ -77,7 +77,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 | Element | Möglichkeiten |
 |---------|---------------|
 | **Notizen** | 16 Farben, automatische Schriftgröße, optional mit Name der Autorin bzw. des Autors |
-| **Text** | Schriftgröße, Farbe, fett, kursiv, Ausrichtung, Hintergrund; Fett, Kursiv, Unterstrichen, Durchgestrichen, Farbe und Textmarker auch für einzelne Wörter; Links an einzelnen Wörtern, formatiertes Einfügen |
+| **Text** | Schriftart (Standard, Serifen, Schreibmaschine), Schriftgröße, Farbe, fett, kursiv, Ausrichtung, Hintergrund; Fett, Kursiv, Unterstrichen, Durchgestrichen, Farbe und Textmarker auch für einzelne Wörter; Links an einzelnen Wörtern, formatiertes Einfügen |
 | **Formen** | 146 Formen in elf Paketen: Grundformen, Flussdiagramm nach ISO 5807, BPMN (Ereignisse je Art, Aufgaben, Gateways, Pool, Lane), UML (Klasse, Schnittstelle, Objekt, Lebenslinie, Fragment u. a.), ERD, Data Flow, Value Stream, Architektur, Netzwerk & Rechenzentrum (Router, Switch, Firewall, Load Balancer, Access Point, Internet, Server, Serverschrank, Speichersystem, PC, Smartphone), Software & IT, Container-Plattform (Pod, Deployment, Service, Ingress, Node, ConfigMap, Secret, Volume) – alles eigene Zeichnungen, mit Füllung, Rahmen, Strichart und Text |
 | **Verbindungen** | gerade, gewinkelt oder als Kurve; docken an jeder Stelle des Umrisses an (oder automatisch); Linie ziehen biegt sie, Knickpunkte einfügen, verschieben und entfernen; verschiebbare Beschriftung; 9 Linienenden (Pfeil, Raute, Kreis, Krähenfuß u. a.), Strichart |
 | **Quick Connect** | Punkte an einem ausgewählten Element anklicken oder ziehen, um verbundene Elemente zu erzeugen |
@@ -242,6 +242,8 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Anonyme Beiträge:** Auch nach dem Aufdecken ohne Namen – gespeichert wird keiner.
 - **Schnellumfragen:** Stimmungsbarometer, Fist of Five, ROTI, Team-Health-Check, eigene Frage – anonym, mit Verlauf
   über die Retro-Serie.
+- **Aktivitäten:** Wortwolke, Skala, gemeinsame Rangfolge, Quiz mit richtiger Antwort und 2×2-Matrix – anonym, das Ergebnis
+  kommt auf Wunsch als bearbeitbare Elemente aufs Board.
 - **Maßnahmen mit Nachverfolgung:** Beitrag → „Als Maßnahme festhalten“ (Person, Fälligkeit) – erscheint unter
   „Meine Aufgaben“. „Nächste Retro anlegen“ übernimmt die Struktur; dort zeigt der Rückblick die offenen Maßnahmen
   der letzten Retro zum Abhaken oder Übernehmen.
@@ -280,6 +282,7 @@ Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
 ### Export und Import
 - PNG (ganzes Board oder Auswahl) und SVG
 - PowerPoint: eine Folie je Frame mit bearbeitbarem Text und Formen, der Frame-Titel steht im Titelfeld
+- Visio-Zeichnung (`.vsdx`) des ganzen Boards mit bearbeitbaren Formen, Linien, Texten und Tabellen; geöffnet in LibreOffice Draw, nicht in Visio selbst geprüft
 - PDF-Datei mit einer Bildseite je Frame in Reihenfolge und Größe des Frames, Frame-Titel als Lesezeichen, im Browser erzeugt; „PDF drucken“ lässt den Text markierbar
 - JSON als Backup; Import ins Board oder als neues Board
 - Karten aus CSV/Tabellen, Diagramme aus Text (siehe oben)
@@ -720,7 +723,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `board_recordings` | Aufgezeichnete Rundgänge mit Zeitspur und optionaler Tonspur |
 | `team_invitations`, `pending_invites` | Offene Einladungen in Teams bzw. an Adressen ohne Konto (Adresse, Rolle, einladende Person; höchstens 30 Tage) |
 | `board_files` | Dateianhänge (Inhalt, Name, Typ, Größe, PDF-Vorschau); ohne Verweis nach 7 Tagen entfernt |
-| `board_polls` | Ergebnisse von Schnellumfragen (nur Anzahl je Antwort, keine Einzelstimmen) |
+| `board_polls` | Ergebnisse von Schnellumfragen (nur Gesamtergebnisse, keine Einzelstimmen) |
 | `user_templates` | Eigene und Team-Vorlagen |
 | `webhooks` | Chat-Anbindungen (Adresse, Format, Ereignisse, letzter Status) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board-Chat: Nachrichten, Reaktionen, Lesestand je Person |

@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.34.0] – 2026-12-23
+
+### Hinzugefügt
+- **Aktivitäten in Schnellumfragen:** Wortwolke, Skala, gemeinsame Rangfolge, Quiz mit richtiger Antwort und 2×2-Matrix. Alle antworten anonym; die Lösung eines Quiz verlässt den Server erst mit dem Auflösen.
+- **Ergebnis aufs Board:** Aufgelöste Umfragen und Aktivitäten lassen sich als bearbeitbarer Frame einfügen.
+- **Schriftarten:** Notizen, Formen, Texte und Karten gibt es auch mit Serifen oder in Schreibmaschinenschrift, in allen Exporten und in der öffentlichen API (`font`).
+- **Export als Visio-Zeichnung:** „Als Visio-Zeichnung“ legt das ganze Board auf ein Blatt. Notizen, Texte, Frames, Tabellen, Linien und die meisten Formen bleiben bearbeitbar, alles andere kommt als Bild. Geprüft in LibreOffice Draw, nicht in Visio selbst.
+
+### Behoben
+- PowerPoint-Dateien mit den in XML verbotenen Zeichen U+FFFE und U+FFFF im Text ließen sich nicht öffnen.
+
 ## [4.33.0] – 2026-12-23
 
 ### Hinzugefügt

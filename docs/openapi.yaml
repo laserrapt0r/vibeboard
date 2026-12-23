@@ -370,6 +370,7 @@ components:
           maxItems: 500
           description: "Formatting of single words. `null` removes it. If you change `text` without `textRuns`, the existing formatting moves with the text."
           items: { $ref: "#/components/schemas/TextRun" }
+        font: { $ref: "#/components/schemas/Font" }
         fontSize: { oneOf: [{ type: number, minimum: 1, maximum: 128 }, { const: auto }] }
         bold: { type: boolean }
         italic: { type: boolean }
@@ -392,6 +393,7 @@ components:
         color: { type: string, pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }
         highlight: { type: string, pattern: "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }
         link: { type: string, maxLength: 2000, description: "http, https or mailto" }
+    Font: { type: string, enum: [serif, mono], description: "Font of the whole element. Absent is the standard font; `null` removes it." }
     Rotation: { type: number, minimum: -360, maximum: 360 }
     Opacity: { type: number, minimum: 0.1, maximum: 1, description: "1 or absent is opaque. `null` removes it." }
     Sticky:
@@ -454,6 +456,7 @@ components:
             type: { const: card }
             title: { type: string, maxLength: 1000 }
             description: { type: string, maxLength: 50000 }
+            font: { $ref: "#/components/schemas/Font" }
             color: { $ref: "#/components/schemas/Color" }
             status: { type: string, maxLength: 100 }
             priority: { type: string, enum: [critical, high, medium, low] }

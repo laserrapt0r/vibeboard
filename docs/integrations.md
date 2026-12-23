@@ -53,3 +53,5 @@ and several pages work. The old `.ppt` format doesn't. PowerPoint charts and Sma
 items is shown.
 
 The PowerPoint export creates one slide per frame. Exported files open in LibreOffice; PowerPoint itself hasn't been tested.
+
+The Visio export (`.vsdx`) puts the whole board on one page. It has been opened in LibreOffice Draw; Visio itself hasn't been tested.
