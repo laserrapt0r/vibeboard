@@ -156,3 +156,16 @@
   - Solange es offen ist, beendet das Verlassen des Vollbilds die Präsentation nicht. Ohne Vollbild bietet die Leiste es wieder an, auch nachdem das Fenster von Hand geschlossen wurde.
   - Duplizieren, „Version als neues Board“ und „Nächste Retro“ übernehmen die Notizen der mitkopierten Frames, soweit die Person sie auf dem bisherigen Board heute lesen darf. Innerhalb eines Boards kopierte Frames beginnen ohne Notizen.
   - Auf archivierten Boards sind sie lesbar, aber nicht änderbar. Notizen gelöschter Frames bleiben so lange wie der Papierkorb und sind nach dem Zurückholen des Frames wieder da.
+
+### REQ-MOD-016 Gruppenarbeit in Frames
+- **Seit:** 4.33.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer einen Workshop leitet, teilt die Anwesenden in Gruppen auf, ohne jede Person einzeln an ihren Platz zu führen.
+- **Akzeptanzkriterien:**
+  - „Gruppenarbeit in Frames …“ im Menü „Moderieren“ verteilt alle Anwesenden auf höchstens 50 gewählte Frames, zufällig und gleichmäßig oder von Hand. Wer sie startet, und die Moderierenden werden nicht verteilt.
+  - Starten darf, wer bearbeiten darf; sind die Werkzeuge der Moderation vorbehalten, nur Moderierende. Ändern und beenden darf, wer gestartet hat oder moderiert.
+  - Jede Person springt zu ihrem Frame; eine laufende Geste wird erst beendet. Eine Leiste nennt den eigenen Frame und führt dorthin zurück.
+  - Wahlweise bleibt die Ansicht im Frame: Bildmitte und Zoom lassen sich nur so weit ändern, dass er im Blick bleibt. Das ist **kein Zugriffsschutz**, der Dialog sagt das. „Alle zu mir“ und „Alle folgen mir“ wirken dann nicht; eine Präsentation für alle geht vor. Bricht die Verbindung länger als acht Sekunden ab, ist die Ansicht frei.
+  - Wer später kommt, wird dem Frame mit den wenigsten Anwesenden zugeteilt. Beim Wiederkommen bleibt die Zuteilung. Wer leitet, kann einzelne Personen umsetzen, neu mischen und das Festhalten umschalten.
+  - Beim Beenden kehren alle zu ihrer vorigen Ansicht zurück. Ist 60 Sekunden lang niemand da, der beenden könnte, endet die Gruppenarbeit von selbst. Auch Archivieren und das Wiederherstellen einer Version beenden sie.
+  - Teilnehmende erfahren vom Server nur die eigene Zuteilung, die ganze sehen nur, wer gestartet hat, und die Moderierenden.
+  - Private und verborgene Frames kommen nicht in Frage. Wird ein Frame gelöscht oder verborgen, verteilen sich seine Personen auf die übrigen; ohne Frame endet die Gruppenarbeit.

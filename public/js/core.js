@@ -10,7 +10,7 @@ import { eraseStroke } from './ink.js';
 import { mindTree, MIND_GAP, MIND_LEVEL, MIND_LEVEL_DOWN } from './layout.js';
 import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
   outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, mergesOf, rectOf, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, safeEl, setElementLookup, sectionedText,
-  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags } from './render.js';
+  ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags, setBoardConfig } from './render.js';
 import { THEMES } from './highlight.js';
 import { Sync } from './sync.js';
 import { withRuns } from './text-sync.js';
@@ -119,8 +119,26 @@ export function visibleRect() {
 const saveView = debounce(() => savePref('view.' + boardId, app.view), 500);
 const sendView = throttle(() => app.sync && app.sync.signal('view', visibleRect()), 150);
 
+// Gruppenarbeit mit festgehaltener Ansicht: Die Bildmitte bleibt im Frame, und er bleibt groß genug. Nur eine Hilfe zum Dranbleiben,
+// kein Zugriffsschutz.
+let heldTo = null; // () => Rechteck oder null
+export const holdView = (rect) => {
+  heldTo = rect;
+};
+
+function keepHeld() {
+  const f = heldTo?.();
+  if (!f) return;
+  const r = stageRect();
+  const min = Math.min(8, Math.min(r.width / Math.max(f.w, 1), r.height / Math.max(f.h, 1)) * 0.5);
+  const cx = clamp((r.width / 2 - app.view.x) / app.view.z, f.x, f.x + f.w), cy = clamp((r.height / 2 - app.view.y) / app.view.z, f.y, f.y + f.h);
+  const z = Math.max(app.view.z, min);
+  app.view = { z, x: r.width / 2 - cx * z, y: r.height / 2 - cy * z };
+}
+
 export function applyView(fromRemote = false) {
   if (![app.view.x, app.view.y, app.view.z].every(Number.isFinite) || app.view.z <= 0) app.view = { x: 0, y: 0, z: 1 };
+  keepHeld();
   const { x, y, z } = app.view;
   world.setAttribute('transform', `translate(${x},${y}) scale(${z})`);
   let gs = Math.max(5, Number(app.settings.gridSize) || 20);
@@ -212,7 +230,7 @@ export function fitTo(rect, { pad = 80, animate = true, maxZ = 2 } = {}) {
 
 export function fitAll(animate = true) {
   // Eingeklappte Mindmap-Äste sind nicht zu sehen und zählen nicht mit (beim ersten Aufruf ist noch nichts gezeichnet)
-  const folded = mindFold(app.els.values()).hidden;
+  const folded = hiddenNow().hidden;
   const b = unionRect([...app.els.values()].filter((e) => !folded.has(e.id) && !isOrphan(e, getEl)).map(bounds));
   if (b) fitTo(b, { animate, maxZ: 1 });
   else {
@@ -236,6 +254,116 @@ const dirty = new Set();
 // Eingeklappte Mindmap-Äste (siehe mindFold in render.js), bei jedem Zeichnen mit Änderungen neu berechnet
 let fold = { hidden: new Set(), kids: new Map(), count: new Map() };
 export const isFolded = (id) => fold.hidden.has(id);
+
+/* ---------------- Ebenen ---------------- */
+
+// Das Board führt die Liste (app.session.layers, von unten nach oben), Elemente nennen ihre Ebene im Feld layer. Unbekanntes zählt zur
+// Grundebene, darum geht mit einer gelöschten Ebene kein Inhalt verloren. Ausblenden gilt nur für die eigene Ansicht und bleibt im
+// Browser: Es ist kein Zugriffsschutz, der Inhalt ist weiterhin da. Sperren gilt für alle, das prüft auch der Server.
+export const BASE_LAYER = 'base';
+let layerById = new Map();
+let layersOff = new Set(loadPref('layersOff.' + boardId, []));
+let activeLayer = null;
+
+/** Benannte Ebene eines Elements, null für die Grundebene. Kommentare gehören zu keiner Ebene. */
+export const layerOf = (el) => (el && el.layer && el.type !== 'comment' && layerById.get(el.layer)) || null;
+export const layerLocked = (el) => !!layerOf(el)?.locked;
+export const layerShown = (key) => !layersOff.has(key);
+const offLayer = (el) => (layerById.size && layersOff.size && el && el.type !== 'comment' && layersOff.has(layerOf(el)?.id || BASE_LAYER) ? layerOf(el)?.id || BASE_LAYER : null);
+
+export function showLayer(key, on = true) {
+  if (on) layersOff.delete(key);
+  else layersOff.add(key);
+  if (!on && activeLayer === key) activeLayer = null;
+  savePref('layersOff.' + boardId, [...layersOff]);
+  refreshFold();
+  rerenderAll();
+  app.emit('layers');
+}
+
+/** Ebene, auf der Neues landet: null ist die Grundebene. Gesperrtes und Ausgeblendetes kommt dafür nicht in Frage. */
+export function getActiveLayer() {
+  const l = layerById.get(activeLayer);
+  return l && !l.locked && !layersOff.has(l.id) ? l.id : null;
+}
+
+export function setActiveLayer(id) {
+  activeLayer = id;
+  if (!layerShown(id || BASE_LAYER)) showLayer(id || BASE_LAYER);
+  app.emit('layers');
+}
+
+const onActiveLayer = () => {
+  const layer = app.notesOpen ? null : getActiveLayer();
+  return layer ? { layer } : {};
+};
+
+// Neues darf weder auf einer gesperrten Ebene noch unsichtbar entstehen
+function placeOnLayer(el) {
+  if (!layerById.size || el.type === 'comment') return el;
+  if (el.layer && (!layerOf(el) || layerLocked(el))) {
+    el = { ...el };
+    delete el.layer;
+  }
+  const off = offLayer(el);
+  if (off) {
+    showLayer(off);
+    toast(T('Die Ebene war ausgeblendet und ist jetzt wieder zu sehen'), 3000);
+  }
+  return el;
+}
+
+/** Auswahl auf eine Ebene legen (null: Grundebene). Liefert die Zahl der verschobenen Elemente. */
+export function moveToLayer(id) {
+  if (app.viewOnly || layerById.get(id)?.locked) return 0;
+  const sel = selectedEls().filter((e) => e.type !== 'comment' && !e.hidden);
+  const free = sel.filter((e) => !isLocked(e));
+  if (free.length < sel.length) toast(T('Gesperrte Elemente bleiben unverändert'));
+  act(() => free.forEach((e) => updateEl(e.id, { layer: id || undefined })));
+  orderDirty = true;
+  scheduleRender(true);
+  return free.length;
+}
+
+// Kartenfelder und Ebenen haben sich geändert
+function applyConfig() {
+  const layers = Array.isArray(app.session.layers) ? app.session.layers : [];
+  layerById = new Map(layers.map((l) => [l.id, l]));
+  setBoardConfig(app.session);
+  refreshFold();
+  rerenderAll();
+  app.emit('layers');
+}
+
+app.on('session', (what) => (what === 'all' ? applyConfig() : (what === 'layers' || what === 'cardFields') && applyConfig()));
+
+/** Felder und Ebenen aus einer importierten Datei übernehmen, die es hier noch nicht gibt. Der Server prüft sie wie jede Eingabe. */
+export function importConfig(data) {
+  for (const [kind, re] of [['cardFields', /^cf_[a-z0-9]{4,12}$/], ['layers', /^l_[a-z0-9]{4,12}$/]]) {
+    const known = app.session[kind] || [];
+    const fresh = (Array.isArray(data?.[kind]) ? data[kind] : []).filter((x) => x && re.test(x.id) && typeof x.name === 'string' && x.name.trim() && !known.some((k) => k.id === x.id)
+      && (x.type !== 'select' || (Array.isArray(x.options) && x.options.every((o) => typeof o === 'string')))).slice(0, Math.max(0, (kind === 'layers' ? 30 : 20) - known.length));
+    if (!fresh.length) continue;
+    fresh.forEach((item) => app.sync.op({ op: kind, action: 'set', item: { ...item, locked: false } }));
+    app.session[kind] = [...known, ...fresh.map((x) => ({ ...x, locked: false }))];
+    app.emit('session', kind);
+  }
+  // Eingefügtes nennt diese Kennungen schon: Der Server muss sie vorher kennen
+  app.sync.flush();
+}
+
+// Eingeklappte Äste und ausgeblendete Ebenen samt allem, was daran hängt
+function hiddenNow() {
+  const next = mindFold(app.els.values());
+  if (!layerById.size || !layersOff.size) return next;
+  const off = new Set();
+  for (const el of app.els.values()) if (offLayer(el)) off.add(el.id);
+  if (!off.size) return next;
+  for (const el of app.els.values()) {
+    if (off.has(el.id) || (el.type === 'connector' ? off.has(el.from?.id) || off.has(el.to?.id) : el.type === 'comment' && off.has(el.anchor?.id))) next.hidden.add(el.id);
+  }
+  return next;
+}
 let orderDirty = false;
 let overlayDirty = false;
 let raf = 0;
@@ -500,7 +628,7 @@ function updateCulling() {
 
 // Ein- und ausgeklappte Elemente neu zeichnen (die Knöpfe liegen in der Auswahlebene und folgen ohnehin)
 function refreshFold() {
-  const next = mindFold(app.els.values());
+  const next = hiddenNow();
   for (const id of next.hidden) if (!fold.hidden.has(id)) dirty.add(id);
   for (const id of fold.hidden) if (!next.hidden.has(id)) dirty.add(id);
   fold = next;
@@ -663,6 +791,7 @@ export function setEl(el, send = true) {
   if (!mayWrite(el) || el.hidden || app.els.get(el.id)?.hidden) return;
   record(el.id);
   const prev = app.els.get(el.id);
+  if (!prev) el = placeOnLayer(el);
   if (!prev && app.notesOpen) app.mine.add(el.id);
   app.els.set(el.id, el);
   if (!prev || renderOrder(prev, el)) orderDirty = true;
@@ -694,7 +823,7 @@ const CARD_DETAILS = ['description', 'assignee', 'coAssignees', 'status', 'start
 function newCardInUse(el, created) {
   const same = (k) => JSON.stringify(el[k] ?? '') === JSON.stringify(created[k] ?? '');
   const id = el.id;
-  return !CARD_DETAILS.every(same) || [...app.els.values()].some((e) => (e.type === 'connector' && (e.from.id === id || e.to.id === id)) || (e.type === 'comment' && e.anchor?.id === id) || e.blockedBy?.includes(id));
+  return ![...CARD_DETAILS, ...(app.session.cardFields || []).map((x) => x.id)].every(same) || [...app.els.values()].some((e) => (e.type === 'connector' && (e.from.id === id || e.to.id === id)) || (e.type === 'comment' && e.anchor?.id === id) || e.blockedBy?.includes(id));
 }
 
 // Löschen aus der Oberfläche: Gesperrtes bleibt stehen, wie bei Entf
@@ -1121,7 +1250,7 @@ export function autoHeight(el) {
 }
 
 export function makeElement(type, x, y, o = {}) {
-  const base = { id: uid(), type, z: nextZ(), author: app.user.name || '' };
+  const base = { id: uid(), type, z: nextZ(), author: app.user.name || '', ...(type === 'comment' ? {} : onActiveLayer()) };
   switch (type) {
     case 'sticky':
       return { ...base, x: x - 100, y: y - 100, w: 200, h: 200, fill: app.toolOpts.stickyColor, text: '', fontSize: 'auto', ...o };
@@ -1156,7 +1285,13 @@ export function makeElement(type, x, y, o = {}) {
 }
 
 export function addElements(list, { select = true } = {}) {
-  act(() => list.forEach((e) => setEl(e)));
+  // Vorlagen und Importe kennen die Ebenen dieses Boards nicht
+  const settle = (e) => {
+    if (layerOf(e) || app.els.has(e.id) || (!e.layer && !getActiveLayer())) return e;
+    const { layer, ...rest } = e;
+    return { ...rest, ...onActiveLayer() };
+  };
+  act(() => list.forEach((e) => setEl(settle(e))));
   if (select) setSelection(list.filter((e) => e.type !== 'connector' || list.length === 1).map((e) => e.id));
 }
 
@@ -2884,6 +3019,14 @@ export function toggleFold(ids = [...app.sel], collapse) {
 /** Ein Element in einem eingeklappten Ast sichtbar machen (Suche): Äste darüber aufklappen, wer nicht ändern darf, erhält einen Hinweis */
 export function revealFolded(id) {
   if (!fold.hidden.has(id)) return;
+  // Auf einer ausgeblendeten Ebene: Einblenden ändert nur die eigene Ansicht
+  const hit = getEl(id);
+  const off = new Set([id, hit?.from?.id, hit?.to?.id, hit?.anchor?.id].map((k) => offLayer(getEl(k))).filter(Boolean));
+  if (off.size) {
+    off.forEach((k) => showLayer(k));
+    toast(T('Die Ebene war ausgeblendet und ist jetzt wieder zu sehen'), 3000);
+    if (!fold.hidden.has(id)) return;
+  }
   if (app.viewOnly) {
     toast(T('Dieser Treffer liegt in einem eingeklappten Mindmap-Ast.'), 3500);
     return;
@@ -2970,7 +3113,7 @@ export function addNextTo(el) {
   const n = { ...clone(el), id: uid(), z: nextZ(), author: app.user.name || '', x: spot.x, y: spot.y, text: '' };
   for (const k of NEXT_DROP) if (k !== 'id' && k !== 'text') delete n[k];
   if (n.type === 'card') {
-    for (const k of NEXT_CARD_DROP) delete n[k];
+    for (const k of Object.keys(n)) if (NEXT_CARD_DROP.includes(k) || k.startsWith('cf_')) delete n[k];
     n.title = '';
   }
   createAndEdit(n.id, () => {
@@ -3493,7 +3636,7 @@ function startMarquee(e, start, pendingSelect, picking = false) {
 // Sperre und Fixierung schützen vor versehentlichem Verschieben einzelner Teile. Wer den Frame bewegt, meint alles darin:
 // Sonst fiele eine Vorlage beim Verschieben auseinander. Was die Moderation sperrt, bleibt stehen.
 function pageOfMovedFrame(el) {
-  if (el.modLock) return false;
+  if (el.modLock || layerLocked(el)) return false;
   return selectedEls().some((f) => f.type === 'frame' && !isLocked(f) && frameChildren(f).some((c) => c.id === el.id));
 }
 
@@ -4121,9 +4264,9 @@ export function closesCycle(card, other) {
 }
 
 /** Neue Karte mit Titel in einer Spalte der Kanban-Ansicht. Liegt die Spalte auf dem Board, landet die Karte dort. */
-export function addCardToColumn(title, status) {
+export function addCardToColumn(title, status, values = {}) {
   const c = freeCenter(300, 140);
-  const el = makeElement('card', snapV(c.x), snapV(c.y), { title, ...(status ? { status } : {}) });
+  const el = makeElement('card', snapV(c.x), snapV(c.y), { title, ...(status ? { status } : {}), ...values });
   act(() => {
     setEl(el);
     if (status) cardToColumn(el.id, status);
@@ -4353,6 +4496,7 @@ function onUp(e) {
         stroke: hl ? app.toolOpts.hlColor : app.toolOpts.penColor,
         strokeWidth: hl ? Math.max(12, app.toolOpts.penWidth * 4) : app.toolOpts.penWidth,
         opacity: hl ? 0.45 : 1,
+        ...onActiveLayer(),
       };
       act(() => setEl(el));
       break;
@@ -4547,7 +4691,7 @@ stage.addEventListener('dblclick', (e) => {
   const hit = hitInfo(e.target);
   if (hit && isLocked(hit.el) && !textOpen(hit.el)) {
     setSelection([hit.el.id]);
-    toast(hit.el.locked && !(hit.el.modLock && !app.isFacilitator) ? T('Dieses Element ist gesperrt – zum Bearbeiten entsperren (Strg+L oder Schloss-Symbol)') : T('Dieses Element hat die Moderation für Teilnehmende gesperrt'), 3500);
+    toast(layerLocked(hit.el) ? T`Die Ebene „${layerOf(hit.el).name}“ ist gesperrt. Entsperren lässt sie sich im Panel „Ebenen“.` : hit.el.locked && !(hit.el.modLock && !app.isFacilitator) ? T('Dieses Element ist gesperrt – zum Bearbeiten entsperren (Strg+L oder Schloss-Symbol)') : T('Dieses Element hat die Moderation für Teilnehmende gesperrt'), 3500);
     return;
   }
   const w = toWorld(e.clientX, e.clientY);
@@ -5347,7 +5491,7 @@ export function stepLayer(dir) {
   if (!free.length) return sel.length ? toast(T('Gesperrte Elemente bleiben unverändert')) : undefined;
   const chosen = new Set(free.map((e) => e.id));
   // Frames, Themengruppen und Inhalte haben eigene Schichten (siehe sortForRender), geordnet wird darin
-  const layer = (e) => (e.type === 'frame' ? (e.kind === 'topic' ? 'topic' : 'frame') : 'content');
+  const layer = (e) => (e.type === 'frame' ? (e.kind === 'topic' ? 'topic' : 'frame') : 'content') + (layerOf(e)?.id || '');
   // In Zeichenrichtung sortiert: Vorn in der Liste liegt, was dem Ziel am fernsten ist
   const order = sortForRender([...app.els.values()].filter((e) => e.type !== 'comment' && !fold.hidden.has(e.id)));
   if (dir < 0) order.reverse();
@@ -5434,12 +5578,12 @@ export function toggleLock() {
 
 // Gesperrt für mich: selbst gesperrt oder von der Moderation für Teilnehmende gesperrt
 export function isLocked(el) {
-  return !!el && (!!el.locked || (!!el.modLock && !app.isFacilitator));
+  return !!el && (!!el.locked || (!!el.modLock && !app.isFacilitator) || layerLocked(el));
 }
 
 // Fixiert, aber Text frei: Die Sperre der Moderation geht immer vor
 export function textOpen(el) {
-  return !!el && el.locked === 'text' && el.type !== 'card' && !(el.modLock && !app.isFacilitator);
+  return !!el && el.locked === 'text' && el.type !== 'card' && !(el.modLock && !app.isFacilitator) && !layerLocked(el);
 }
 
 // Moderation: Elemente für Teilnehmende sperren bzw. freigeben (der Server prüft die Berechtigung)
@@ -6016,7 +6160,7 @@ export function insertImageFile(file, at) {
       }
       const dispW = Math.min(600, width), dispH = (dispW / width) * height;
       const p = at || freeCenter(dispW, dispH);
-      const el = { id: uid(), type: 'image', z: nextZ(), x: p.x - dispW / 2, y: p.y - dispH / 2, w: dispW, h: dispH, src, name: file.name, author: app.user.name || '' };
+      const el = { id: uid(), type: 'image', z: nextZ(), x: p.x - dispW / 2, y: p.y - dispH / 2, w: dispW, h: dispH, src, name: file.name, author: app.user.name || '', ...onActiveLayer() };
       addElements([el]);
       if (!at) reveal(el);
     };

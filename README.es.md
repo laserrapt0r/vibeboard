@@ -71,6 +71,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 - Cuadrícula de puntos, ajuste a la cuadrícula, guías inteligentes al mover
 - Tema claro y oscuro; la vista se recuerda por tablero
 - **Vista inicial:** Quienes editan fijan dónde empieza el tablero al abrirlo por primera vez: en la sección actual o en un marco.
+- **Capas:** Organiza el contenido en capas con nombre, ordénalas y bloquéalas para todos. Ocultar una capa solo afecta a tu vista y no protege el acceso; para eso existen las áreas ocultas.
 
 ### Contenido
 | Elemento | Posibilidades |
@@ -227,6 +228,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Ronda de estimación** con tarjetas ocultas para una tarjeta o una cola de varias (progreso visible para todos, «Siguiente tarjeta»): baraja de Fibonacci, de tallas de camiseta o de horas;
   los valores permanecen ocultos hasta que se revelan. Después aparecen el promedio, la mediana y el rango, y el
   resultado se puede adoptar como story points.
+- **Trabajo en grupos en marcos:** Reparte a las personas presentes en marcos, al azar o a mano. Cada una salta a su marco, con la vista retenida allí si se desea; al terminar, todas vuelven a donde estaban.
 - **Modo de presentación**: los marcos se convierten en diapositivas (pantalla completa, teclas de flecha y espacio, entorno oculto)
 - **Presentar para todos:** los participantes siguen las diapositivas automáticamente en una vista reducida, quien llega tarde se incorpora, y «Explorar por mi cuenta» y «Volver a seguir» dejan la elección en sus manos; lo que se está escribiendo no se interrumpe
 - **Áreas ocultas:** Los moderadores tapan un marco; los participantes solo ven una cubierta hasta que se revela.
@@ -269,6 +271,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Revisar documentos en el tablero:** Coloca todas las páginas de un PDF como marco y comenta o dibuja sobre ellas. Los archivos de Office funcionan con el conversor opcional.
 - **Revisiones:** Presenta marcos y archivos a personas revisoras. Basta con el rol de comentar, los cambios invalidan una aprobación y el estado se muestra en el elemento. Las revisiones abiertas aparecen en «Por revisar» dentro de «Mis tareas» y cada ronda se conserva con sus motivos.
 - **Kanban y cronología:** Otras vistas de las mismas tarjetas, también sin ratón. Cada columna tiene un «+» para añadir rápido y muestra su total de story points; «Bloqueada por» enlaza tarjetas, con flechas en la cronología.
+- **Campos de tarjeta propios:** Cada tablero puede definir sus campos (texto, número, fecha, selección), mostrarlos en la tarjeta y agrupar el kanban por un campo de selección. La búsqueda, el CSV y la API los incluyen.
 - **Entrada rápida de tarjetas:** Con la herramienta de tarjeta escribes el título directamente en la tarjeta; los detalles están en «Editar tarjeta».
 - **En el móvil:** «Seleccionar varios» para la selección múltiple táctil; los avisos se pliegan para los participantes y los mensajes aparecen arriba.
 - **Jira y Azure DevOps:** Tarjetas y tickets sincronizados en ambas direcciones.

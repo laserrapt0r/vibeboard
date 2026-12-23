@@ -348,7 +348,7 @@ export class Sync {
     // Eine Bearbeitungssperre hält keine laufende Präsentation an; auch hier prüft der Server
     // Die Rolle hat sich beim Tippen geändert: Offenes kann nicht mehr ankommen
     if (this.viewOnly && !this.notes && (o.op === 'ttext' || o.op === 'tsync')) return this.texts.abandon();
-    if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'estimate', 'pollVote', 'romanVote', 'react', 'moderation', 'presentation'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
+    if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'estimate', 'pollVote', 'romanVote', 'react', 'moderation', 'presentation', 'breakout'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
     if (o.op === 'vote') delete o.userId;
     if (tracked(o) && o.prev !== undefined) {
       this.merge.touch(o.id, o.prev);

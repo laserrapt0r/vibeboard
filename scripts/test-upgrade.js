@@ -170,6 +170,12 @@ const SEEDS = {
     await c.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ('b1', 1, 'owner') ON CONFLICT (board_id, user_id) DO UPDATE SET role = 'owner'`);
     await c.query(`INSERT INTO slide_notes (board_id, element_id, text) VALUES ('b1', 'e1', 'Notiz')`);
   },
+  28: async (c) => {
+    await c.query(`INSERT INTO elements (board_id, id, data) VALUES ('b1', 'z1', '{"id":"z1","type":"card","title":"Karte","cf_abcd":"Kunde Nord"}'), ('b1', 'z2', '{"id":"z2","type":"sticky","text":"x","cf_abcd":"Kunde Nord"}')`);
+    const found = (await c.query(`SELECT string_agg(id, ',') AS ids FROM elements WHERE search LIKE '%kunde nord%'`)).rows[0].ids;
+    await c.query(`DELETE FROM elements WHERE id IN ('z1', 'z2')`);
+    if (found !== 'z1') throw new Error('Werte der Kartenfelder im Suchtext: ' + found);
+  },
 };
 
 async function structure(c, schema) {

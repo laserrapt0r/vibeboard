@@ -71,6 +71,7 @@
   - Geändert in 4.15.0: Die Spalten stehen in der Reihenfolge des Boards, Status ohne Spalte dahinter. „Neue Spalte“ legt auf Boards mit Spalten eine echte Spalte rechts neben der letzten an (rückgängig machbar, der Frame wächst mit). Boards ohne Spalten kennen nur Status: Dort ist die neue Spalte als vorläufig gekennzeichnet und bleibt nur mit einer Karte erhalten.
   - Geändert in 4.16.0: Jede Kanban-Spalte hat ein „+“ mit Titelfeld. Enter legt die Karte in der Spalte an und das Feld bleibt für die nächste. Der Spaltenkopf zeigt die Summe der Story Points, soweit sie Zahlen sind. Gäste der Stufe „Beiträge“ sehen das „+“ nicht.
   - Geändert in 4.16.0: Esc im Titelfeld schließt nur das Feld, nicht die Ansicht.
+  - Geändert in 4.33.0: Die Spalten lassen sich wahlweise nach einem Auswahlfeld des Boards bilden (REQ-PROJ-011).
 
 ### REQ-PROJ-008 Abgleich mit Jira und Azure DevOps
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -101,3 +102,17 @@
   - Karte, Aufgaben-Panel und Kartenansichten zeigen je Person einen Kreis mit Initialen. Suche und CSV-Export kennen alle Namen; mehrere trennt dort ein Semikolon, das der Karten-Import versteht.
   - Speichert jemand den Dialog, während eine andere Person ihn noch offen hat, bleibt beim späteren Speichern erhalten, wen die erste hinzugefügt hat, bis zur Grenze von drei. Speichern beide im selben Augenblick, gilt die Angabe, die zuletzt ankommt.
   - Vorhandene Karten, Ticket-Abgleich und das API-Feld `assignee` betreffen weiter die erste Person. Weitere Namen stehen im API-Feld `coAssignees`.
+
+### REQ-PROJ-011 Eigene Kartenfelder
+- **Seit:** 4.33.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Teams halten an Karten fest, was für ihre Arbeit zählt, ohne es in die Beschreibung zu schreiben.
+- **Akzeptanzkriterien:**
+  - „Kartenfelder …“ im Boardmenü legt Felder an (Text, Zahl, Datum, Auswahl), benennt, ordnet und löscht sie und blendet sie auf der Karte ein und aus. Das darf, wer das Board bearbeiten darf, nicht aber während einer Bearbeitungssperre der Moderation.
+  - Höchstens 20 Felder je Board, 50 Auswahlwerte je Feld, 60 Zeichen je Name und Auswahlwert, 500 Zeichen je Wert. Die Art eines Feldes steht nach dem Anlegen fest.
+  - Werte stehen im Kartendialog. Der Server nimmt nur Werte an, die zum Feld passen. Gleichzeitige Änderungen verschiedener Felder einer Karte bleiben beide erhalten.
+  - Auf der Karte stehen die eingeblendeten, ausgefüllten Felder, so viele wie hineinpassen; sie gehen der Beschreibung vor. Exporte als Bild zeigen dasselbe.
+  - Kanban ordnet die Spalten wahlweise nach einem Auswahlfeld statt nach dem Status. Die Wahl gilt für die eigene Ansicht. Verschieben setzt den Wert, die Karte bleibt auf dem Board an ihrem Platz.
+  - Beide Suchen finden die Werte. Der CSV-Export hat je Feld eine Spalte, der CSV-Import füllt Felder gleichen Namens. Datumsangaben und Zahlen stehen in der CSV-Datei als `JJJJ-MM-TT` und mit Dezimalpunkt.
+  - Werte folgen dem Schutz der Karte: Auf privaten und in verborgenen Karten erfährt sie niemand Unbefugtes. Die Namen der Felder und ihre Auswahlwerte sieht, wer das Board öffnen darf.
+  - Wird ein Auswahlwert umbenannt oder entfernt, behalten Karten den bisherigen Wert, bis jemand sie ändert. Wird ein Feld gelöscht, verschwinden seine Werte von allen Karten; das lässt sich nicht rückgängig machen, der Dialog sagt das vorher.
+  - Kopien des Boards, „Version als neues Board“, „Nächste Retro“ und JSON-Dateien nehmen die Felder mit. In andere Boards eingefügte Karten und eigene Vorlagen verlieren Werte, deren Feld es dort nicht gibt.

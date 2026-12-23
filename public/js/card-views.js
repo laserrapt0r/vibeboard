@@ -1,16 +1,22 @@
 // Kanban und Zeitleiste: andere Ansichten derselben Karten. Jede Änderung landet direkt am Element auf dem Board.
 import { T, LOCALE } from './i18n.js';
-import { h, modal, toast, initials, readableOn, throttle, columnName, SVGNS } from './util.js';
+import { h, loadPref, savePref, modal, toast, initials, readableOn, throttle, columnName, SVGNS } from './util.js';
 import { app, getEl, act, updateEl, bounds, fitTo, setSelection, isLocked, boardColumns, cardToColumn, addBoardColumn, addCardToColumn, cardBlockers } from './core.js';
+import { cardFields, selectFields } from './card-fields.js';
+import { cardValues } from './render.js';
 import { DONE_RE, assigneeAvatars } from './planning.js';
 
 const DAY = 86400000;
 const NO_STATUS = '';
 let view = 'kanban';
+// Kanban nach Status oder nach einem Auswahlfeld des Boards (dessen Kennung). Die Wahl gilt nur für mich.
+let groupBy = loadPref('kanbanBy.' + app.boardId, '');
+const groupField = () => selectFields().find((x) => x.id === groupBy) || null;
 
 const cards = () => [...app.els.values()].filter((e) => e.type === 'card' && !e.hidden);
 const statusOf = (c) => String(c.status || '').trim();
-const signature = () => JSON.stringify([boardColumns(), cards().map((c) => [c.id, c.title, c.status, c.assignee, c.coAssignees, c.start, c.due, c.color, c.key, c.points, c.blockedBy])]);
+const groupOf = (c) => (groupField() ? String(c[groupField().id] || '') : statusOf(c));
+const signature = () => JSON.stringify([boardColumns(), app.session.cardFields, groupBy, cards().map((c) => [c.id, c.title, c.status, c.assignee, c.coAssignees, c.start, c.due, c.color, c.key, c.points, c.blockedBy, ...cardFields().map((x) => c[x.id])])]);
 
 // Spalten des Boards in dessen Reihenfolge, dahinter alles andere: offen vor erledigt
 function columns(list, onBoard, extra) {
@@ -45,24 +51,29 @@ const stillBlocked = (list) => list.some((c) => !DONE_RE.test(statusOf(c)));
 
 function kanban(close, added, rerender, adding) {
   const list = cards();
+  const field = groupField();
+  const noGroup = field ? T`Ohne „${field.name}“` : T('Ohne Status');
+  const setGroup = (id, v) => (field ? act(() => updateEl(id, { [field.id]: v || undefined })) : setStatus(id, v));
   // Spalten des Boards bleiben auch leer erhalten, sonst ließe sich eine Karte nicht zurückschieben
-  const onBoard = boardColumns();
-  const cols = columns(list, onBoard, added);
+  const onBoard = field ? field.options : boardColumns();
+  // Nach einem Feld: seine Werte in ihrer Reihenfolge, dahinter was auf Karten sonst noch steht
+  const cols = field ? [NO_STATUS, ...new Set([...onBoard, ...list.map(groupOf).filter(Boolean)])] : columns(list, onBoard, added);
   if (!cols.length) cols.push(NO_STATUS);
   const board = h('div', { class: 'kanban' });
   cols.forEach((col, index) => {
-    const inCol = list.filter((c) => statusOf(c) === col);
+    const inCol = list.filter((c) => groupOf(c) === col);
     const body = h('div', { class: 'kanban-body' });
     for (const c of inCol) {
       const by = cardBlockers(c);
-      const move = h('select', { 'data-focus': c.id + ':status', 'aria-label': T`Status von „${c.title || T('Neue Karte')}“`, disabled: readOnly(c), onchange: (e) => setStatus(c.id, e.target.value) },
-        cols.map((s) => h('option', { value: s, selected: s === col }, s || T('Ohne Status'))));
+      const move = h('select', { 'data-focus': c.id + ':status', 'aria-label': field ? T`„${field.name}“ von „${c.title || T('Neue Karte')}“` : T`Status von „${c.title || T('Neue Karte')}“`, disabled: readOnly(c), onchange: (e) => setGroup(c.id, e.target.value) },
+        cols.map((s) => h('option', { value: s, selected: s === col }, s || noGroup)));
       const card = h('article', { class: 'kanban-card', draggable: readOnly(c) ? null : 'true', style: { borderTopColor: c.color || '#4262ff' } },
         c.key ? h('div', { class: 'muted small' }, c.key) : null,
         h('button', { 'data-focus': c.id + ':title', class: 'kanban-title', title: T('Auf dem Board zeigen'), onclick: () => jump(c.id, close) }, c.title || T('Neue Karte')),
         by.length ? h('div', { class: 'kanban-blocked' + (stillBlocked(by) ? ' open' : '') }, blockedText(by)) : null,
         h('div', { class: 'kanban-meta' },
           assigneeAvatars(c),
+          cardValues(c).filter((v) => v.field.show && v.field.id !== groupBy).map((v) => h('span', { class: 'muted small' }, `${v.field.name}: ${v.text}`)),
           c.due ? h('span', { class: 'muted small' }, new Date(c.due + 'T00:00').toLocaleDateString(LOCALE)) : null,
           h('span', { class: 'spacer' }),
           readOnly(c) ? null : h('button', { class: 'btn small', onclick: () => app.emit('editCard', c.id) }, T('Bearbeiten'))),
@@ -73,7 +84,7 @@ function kanban(close, added, rerender, adding) {
       });
       body.append(card);
     }
-    const name = col || T('Ohne Status');
+    const name = col || noGroup;
     const sum = pointsSum(inCol);
     const newCard = () => {
       adding.add(col);
@@ -89,7 +100,7 @@ function kanban(close, added, rerender, adding) {
     const quick = adding.has(col) && !app.viewOnly ? h('form', { class: 'kanban-new', onsubmit: (e) => {
       e.preventDefault();
       const title = input.value.trim();
-      if (title) addCardToColumn(title, col);
+      if (title) field ? addCardToColumn(title, '', col ? { [field.id]: col } : {}) : addCardToColumn(title, col);
       else adding.delete(col);
       // Der Fokus bleibt im Feld, so entstehen mehrere Karten hintereinander
       rerender();
@@ -99,7 +110,7 @@ function kanban(close, added, rerender, adding) {
         sum === null ? null : h('span', { class: 'kanban-points', title: T`Summe der Story Points: ${sum.toLocaleString(LOCALE)}` }, `Σ ${sum.toLocaleString(LOCALE)}`),
         h('span', { class: 'spacer' }),
         app.viewOnly ? null : h('button', { class: 'icon-btn small kanban-plus', 'data-focus': 'plus:' + index, title: T`Karte in „${name}“ anlegen`, onclick: newCard }, '+')),
-      !inCol.length && added.includes(col) ? h('p', { class: 'muted small' }, T('Vorläufig: Die Spalte bleibt nur, wenn eine Karte in ihr liegt.')) : null, body, quick);
+      !field && !inCol.length && added.includes(col) ? h('p', { class: 'muted small' }, T('Vorläufig: Die Spalte bleibt nur, wenn eine Karte in ihr liegt.')) : null, body, quick);
     if (!app.viewOnly) {
       column.addEventListener('dragenter', (e) => e.preventDefault());
       column.addEventListener('dragover', (e) => {
@@ -114,12 +125,13 @@ function kanban(close, added, rerender, adding) {
         column.classList.remove('over');
         const id = e.dataTransfer.getData('text/x-card');
         const target = id && getEl(id);
-        if (target && !isLocked(target) && statusOf(target) !== col) setStatus(id, col);
+        if (target && !isLocked(target) && groupOf(target) !== col && (!field || !col || field.options.includes(col))) setGroup(id, col);
       });
     }
     board.append(column);
   });
-  if (!app.viewOnly) {
+  // Spalten eines Feldes sind seine Auswahlwerte, die legt der Dialog „Kartenfelder“ fest
+  if (!app.viewOnly && !field) {
     const input = h('input', { type: 'text', placeholder: T('Neue Spalte'), 'aria-label': T('Neue Spalte'), maxlength: 40 });
     board.append(h('form', { class: 'kanban-add', onsubmit: (e) => {
       e.preventDefault();
@@ -277,7 +289,12 @@ app.on('openCardViews', () => {
     const ae = document.activeElement;
     const key = ae && body.contains(ae) ? ae.dataset.focus || (ae.getAttribute('role') === 'tab' ? 'tab' : 'other') : null;
     body.innerHTML = '';
-    body.append(h('div', { class: 'row', role: 'tablist', 'aria-label': T('Ansicht') }, tab('kanban', T('Kanban')), tab('timeline', T('Zeitleiste'))),
+    body.append(h('div', { class: 'row', role: 'tablist', 'aria-label': T('Ansicht') }, tab('kanban', T('Kanban')), tab('timeline', T('Zeitleiste')),
+      view === 'kanban' && selectFields().length ? h('label', { class: 'kanban-by small' }, T('Spalten nach'), h('select', { 'data-focus': 'by', onchange: (e) => {
+        groupBy = e.target.value;
+        savePref('kanbanBy.' + app.boardId, groupBy);
+        render();
+      } }, h('option', { value: '' }, T('Status')), selectFields().map((x) => h('option', { value: x.id, selected: x.id === groupBy }, x.name)))) : null),
       h('div', { id: 'view-panel', role: 'tabpanel', 'aria-labelledby': 'view-tab-' + view, class: 'view-panel' }, view === 'kanban' ? kanban(() => m.close(), added, render, adding) : timeline(() => m.close())));
     const next = body.querySelector('.kanban, .tl-scroll');
     if (next && pos) [next.scrollLeft, next.scrollTop] = pos;

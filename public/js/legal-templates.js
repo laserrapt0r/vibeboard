@@ -84,6 +84,8 @@ Kommentare speichern wir mit deinem Anzeigenamen und dem Zeitpunkt. Angehängte 
 
 Hebst du die Hand, sehen das alle, die gerade auf dem Board sind, zusammen mit deinem Anzeigenamen. Das Handzeichen wird nicht gespeichert und entfällt, wenn du es zurücknimmst oder das Board verlässt.
 
+Verteilt jemand die Anwesenden für eine Gruppenarbeit auf Frames, speichern wir bis zu deren Ende, welchem Frame du zugeteilt bist. Das sehen du selbst und die Personen, die sie leiten.
+
 [Nur aufnehmen, wenn Jira oder Azure DevOps angebunden sind:] # Anbindung an Ticketsysteme
 
 Boards können mit [Jira/Azure DevOps] verbunden sein. Dann gleichen wir Titel, Beschreibung, Status, Termine, Priorität und Schlagwörter von Karten mit dem jeweiligen Ticket ab und zeigen die dort eingetragene zuständige Person an. Anbieter des Dienstes ist [Anbieter].

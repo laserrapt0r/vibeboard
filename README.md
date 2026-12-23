@@ -69,6 +69,7 @@ All content in the screenshots is sample data.
 - Dot grid, snap to grid, smart guides when moving
 - Light and dark theme; the view is remembered per board
 - **Start view:** Editors set where the board opens for people visiting it for the first time – the current section or a frame.
+- **Layers:** Sort content into named layers, order and lock them for everyone. Hiding a layer only affects your own view and isn't access protection; use hidden areas for that.
 
 ### Content
 | Element | Options |
@@ -220,6 +221,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Votes** with an adjustable number of votes per person; the votes stay hidden until the end, after which there is a results list
 - **Estimation round** with hidden cards for one card or a queue of several (progress visible to everyone, “Next card”): Fibonacci, T-shirt or hours deck; the values stay hidden until
   revealed. Afterwards average, median and range appear, and the result can be applied as story points.
+- **Group work in frames:** Assign everyone present to frames, randomly or by hand. Each person jumps to their frame, optionally with the view held there; at the end everyone returns to where they were.
 - **Presentation mode**: Frames become slides (full screen, arrow and space keys, surroundings hidden)
 - **Present to everyone:** participants follow the slides automatically in a reduced view, latecomers join in, and "Look around myself" and "Follow again" keep the choice with them; unfinished input is never interrupted
 - **Hidden areas:** Facilitators cover a frame; participants see only a cover until it is revealed. The server does
@@ -262,6 +264,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Review documents on the board:** Put all pages of a PDF on the board as a frame, then comment and draw on them. Office files work with the optional converter.
 - **Reviews:** Submit frames and files to reviewers. Approving needs only the comment role, changes invalidate an approval, and the status shows on the element. Open reviews appear under “To review” in “My tasks”, and every round stays available with its reasons.
 - **Kanban and timeline:** Other views of the same cards, usable without a mouse. Each column has a “+” for quick entry and shows its story point total; “Blocked by” links cards, with arrows on the timeline.
+- **Custom card fields:** Each board can define its own fields (text, number, date, choice), show them on the card and group Kanban by a choice field. Search, CSV and the API include them.
 - **Quick entry for cards:** The card tool lets you type the title directly on the card, details are under “Edit card”.
 - **On phones:** “Select several” for multiple selection by touch; banners collapse for participants and messages appear at the top.
 - **Jira and Azure DevOps:** Cards and tickets stay in sync in both directions.

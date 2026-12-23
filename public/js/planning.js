@@ -6,7 +6,8 @@ import { app, getEl, bounds, fitTo, setSelection } from './core.js';
 import { currentSidePanel, renderSidePanel, toggleSidePanel, placeElements } from './ui.js';
 
 const renderSidePanelClose = () => toggleSidePanel(currentSidePanel());
-import { PRIORITIES, cardTags, assigneesOf, assigneeFields } from './render.js';
+import { PRIORITIES, cardTags, assigneesOf, assigneeFields, cardValues } from './render.js';
+import { fieldInput } from './card-fields.js';
 
 export const DONE_RE = /^(fertig|erledigt|done|geschlossen|closed|abgeschlossen|resolved|gelöst|übernommen|completed|finished|hecho|terminado|completado|cerrado|resuelto|transferido|terminé|fait|fermé|résolu|reporté|carried over|terminée|terminada|hecha|fermée|cerrada|completada|resuelta|résolue|reportée|transferida)$/i;
 
@@ -244,8 +245,11 @@ export function cardsFromRows(rows) {
     const i = head.findIndex((x) => names.includes(x));
     if (i >= 0) idx[f] = i;
   }
+  // Eigene Kartenfelder des Boards: Spalten mit deren Namen, soweit sie nicht schon etwas anderes bedeuten
+  const taken = new Set(Object.values(idx));
+  const own = (app.session.cardFields || []).map((field) => [field, head.findIndex((x, i) => !taken.has(i) && x === field.name.toLowerCase())]).filter(([, i]) => i >= 0);
   // Kopfzeile, sobald mindestens eine Spalte erkannt wird
-  const hasHeader = Object.keys(idx).length > 0;
+  const hasHeader = Object.keys(idx).length + own.length > 0;
   const body = hasHeader ? rows.slice(1) : rows;
   const get = (r, f) => (idx[f] !== undefined ? r[idx[f]] || '' : '');
   const titleOf = (r) => (idx.title !== undefined ? get(r, 'title') : get(r, 'key') || r.find((x, i) => x && !Object.values(idx).includes(i)) || r.find(Boolean) || '');
@@ -264,6 +268,7 @@ export function cardsFromRows(rows) {
       priority: normPriority(get(r, 'priority')),
       key: get(r, 'key') || undefined,
       tags: [...new Set(tags)].slice(0, 8),
+      ...Object.fromEntries(own.map(([field, i]) => [field.id, fieldInput(field, r[i] || '', normDate)]).filter(([, v]) => v)),
     };
   });
 }
@@ -273,7 +278,7 @@ const STATUS_COLORS = ['#4262ff', '#f59f00', '#7048e8', '#e64980', '#12b886', '#
 export function layoutCards(cards, byStatus = true) {
   const els = [];
   const cw = 300, gap = 20;
-  const ch = (c) => 140 + (c.key ? 16 : 0) + (c.tags.length ? 24 : 0) + (c.description ? 20 : 0);
+  const ch = (c) => 140 + (c.key ? 16 : 0) + (c.tags.length ? 24 : 0) + (c.description ? 20 : 0) + cardValues({ ...c, type: 'card' }).filter((v) => v.field.show).length * 16;
   const groups = new Map();
   for (const c of cards) {
     const k = byStatus ? c.status || T('Ohne Status') : '';

@@ -101,7 +101,7 @@ the other direction, a browser session doesn't work for `/api/v1`.
 
 **Restricted copying:** the owner of a board can limit copying and exporting to editors or to themselves. Reading elements or
 comments through the API is an export, so without that right these requests return `403 copy_restricted`. Reading the board itself
-(name, role, dates) and changing elements still work, and the answer to a change contains the element you changed. This setting is a
+(name, role, dates, but not `cardFields` and `layers`) and changing elements still work, and the answer to a change contains the element you changed. This setting is a
 rule, not technical copy protection.
 
 **Links with a password:** a board you reach only through a protected link doesn't exist for the API (`404`, missing from the list)
@@ -128,6 +128,11 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 - Coordinates are board units; `x` and `y` are the top left corner.
 - `textRuns` on `sticky`, `text` and `shape` formats single words, for example `[{"start":0,"end":5,"bold":true}]`. Positions count UTF-16 code units, like string indexes in JavaScript. If you change `text` alone, the formatting moves with it; to replace both, send both.
 - Locked elements return `409 locked`. Send `{"locked": false}` first. With `"locked": "text"`, texts can still be changed, except on cards.
+- `fields` on `card` holds the values of the board's custom fields, for example `{"fields": {"cf_ab12cd34": "High"}}`. `GET /boards/{id}` lists the
+  fields in `cardFields` with their type and choices. Values are strings: numbers as `12.5`, dates as `2026-01-31`, choices exactly as listed.
+  `PATCH` changes only the fields you name, `null` removes a value. A value that doesn't fit the field returns `400 invalid_field`. Fields can only be set up in the browser.
+- `layerId` puts an element on one of the board's `layers`; without it, or after `null`, it is on the base layer. Elements on a locked layer can't be changed, deleted or moved
+  there (`409 locked`); unlock the layer in the browser. Whether somebody has hidden a layer in their own view doesn't matter to the API.
 - Deleting an element also deletes the connectors attached to it. The answer lists all deleted ids.
 - Moving a frame doesn't move what is inside it. Text height isn't adjusted to longer text.
 - `blockedBy` entries that don't exist, that you can't see or that would form a circle are dropped. Compare the answer with what you sent.

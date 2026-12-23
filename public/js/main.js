@@ -24,6 +24,8 @@ import './board-tools.js';
 import './key-nav.js';
 import './a11y-check.js';
 import './card-views.js';
+import './layers.js';
+import './breakout.js';
 import './tracker-ui.js';
 import './board-extras.js';
 import './links.js';

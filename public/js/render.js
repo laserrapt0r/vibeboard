@@ -1825,10 +1825,18 @@ function renderBody(el, env) {
         top += 16;
       }
       const tags = cardTags(el);
-      const footer = 28 + (tags.length ? 24 : 0);
+      let footer = 28 + (tags.length ? 24 : 0);
       const tlay = { size: 15, bold: true, italic: false, lines: wrap(el.title || T('Neue Karte'), w - pad * 2, 15, true).slice(0, 3) };
       out += textSvg({ x: x + pad, y: top, w: w - pad * 2, h: 60 }, tlay, { align: 'left', valign: 'top', color: '#1a1a1a' });
       const ty = top + tlay.lines.length * 15 * LH + 6;
+      // Eigene Felder über den Schlagwörtern, so viele wie hineinpassen. Sie gehen der Beschreibung vor.
+      const shown = cardValues(el).filter((v) => v.field.show).slice(0, Math.max(0, Math.floor((y + h - footer - 8 - ty) / 16)));
+      shown.forEach(({ field, text }, i) => {
+        const line = wrap(`${field.name}: ${text}`, w - pad * 2, 12)[0] || '';
+        const cut = line.length < field.name.length + 2 + text.length ? line.trimEnd() + ' …' : line;
+        out += `<text x="${x + pad}" y="${y + h - footer - 8 - (shown.length - 1 - i) * 16}" font-family="${esc(FONT)}" font-size="12" fill="#495057">${esc(cut)}<title>${esc(`${field.name}: ${text}`)}</title></text>`;
+      });
+      footer += shown.length * 16;
       if (el.description) {
         const maxL = Math.max(0, Math.floor((y + h - footer - 12 - ty) / (13 * LH)));
         const dl = wrap(el.description, w - pad * 2, 13).slice(0, maxL);
@@ -2020,7 +2028,27 @@ export const isBackdrop = (e) => e.backdrop ?? (!!e.locked && e.author === undef
 // können gleichzeitig dasselbe z vergeben, und alle sollen dieselbe Reihenfolge sehen.
 const layerRank = (e) => (e.type === 'frame' ? (e.kind === 'topic' ? 2 : 0) : e.type === 'comment' ? 4 : isBackdrop(e) ? 1 : 3);
 
-export const renderOrder = (a, b) => layerRank(a) - layerRank(b) || (a.z || 0) - (b.z || 0) || (a.id === b.id ? 0 : a.id < b.id ? -1 : 1);
+// Kartenfelder und Ebenen des offenen Boards. Hier gemerkt, damit Zeichnen, Exporte und Sortieren denselben Stand haben.
+let cardFields = [];
+let layerPlace = new Map();
+export function setBoardConfig(session) {
+  cardFields = Array.isArray(session?.cardFields) ? session.cardFields : [];
+  layerPlace = new Map((Array.isArray(session?.layers) ? session.layers : []).map((l, i) => [l.id, i + 1]));
+}
+const placeOf = (e) => (layerPlace.size && e.layer && layerPlace.get(e.layer)) || 0;
+
+/** Wert eines Kartenfeldes, wie er zu lesen ist */
+export function fieldText(field, value) {
+  if (typeof value !== 'string' || !value) return '';
+  if (field.type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(value + 'T00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' }) : value;
+  if (field.type === 'number') return Number.isFinite(Number(value)) ? Number(value).toLocaleString(LOCALE, { maximumFractionDigits: 10 }) : value;
+  return value;
+}
+
+/** Ausgefüllte Felder einer Karte als [{ field, text }], in der Reihenfolge des Boards */
+export const cardValues = (el) => (el.type === 'card' && cardFields.length ? cardFields.map((field) => ({ field, text: fieldText(field, el[field.id]) })).filter((v) => v.text) : []);
+
+export const renderOrder = (a, b) => layerRank(a) - layerRank(b) || placeOf(a) - placeOf(b) || (a.z || 0) - (b.z || 0) || (a.id === b.id ? 0 : a.id < b.id ? -1 : 1);
 
 export function sortForRender(list) {
   return [...list].sort(renderOrder);

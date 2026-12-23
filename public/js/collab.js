@@ -1204,7 +1204,7 @@ export function initCollab() {
     renderVoting();
     if (first) {
       first = false;
-      if (!hadView && !audience?.following) requestAnimationFrame(() => goToStart(false) || fitAll(false));
+      if (!hadView && !audience?.following && !app.session.breakout?.mine) requestAnimationFrame(() => goToStart(false) || fitAll(false));
       if (app.session.voting && !app.session.voting.active && Object.keys(app.session.voting.votes || {}).length) hideResults = true;
     }
     rerenderAll();
@@ -1263,7 +1263,7 @@ export function initCollab() {
           toast(T`${op.voting.by || T('Jemand')} hat eine Abstimmung gestartet`);
         }
         renderVoting();
-      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView'].includes(op.op)) {
+      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView', 'cardFields', 'layers', 'breakout'].includes(op.op)) {
         app.session[op.op] = op[op.op];
         app.emit('session', op.op);
       }
@@ -1325,13 +1325,13 @@ export function initCollab() {
         if (d && typeof d.emoji === 'string') showReaction(d.emoji.slice(0, 8), p.name);
         break;
       case 'summon':
-        if (audience?.following) break;
+        if (audience?.following || app.heldFrame) break;
         fitTo(d.rect, { pad: 0, maxZ: 8 });
         toast(T`${p.name} hat alle zu sich geholt`);
         break;
       case 'lead':
         p.view = d.rect;
-        if (audience?.following) break;
+        if (audience?.following || app.heldFrame) break;
         follow(msg.from);
         toast(T`${p.name} moderiert – du folgst der Ansicht. Eigenes Verschieben beendet das Folgen.`, 4000);
         break;
