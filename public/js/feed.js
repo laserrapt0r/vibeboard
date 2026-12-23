@@ -24,7 +24,7 @@ export async function loadFeed() {
   shown = state;
   box.classList.toggle('hidden', !f.enabled);
   if (!f.enabled) return;
-  const group = (title, rows) => (rows.length ? [h('h3', {}, title), rows] : []);
+  const group = (title, rows) => (rows.length ? [h('h3', {}, title), ...rows] : []);
   const rows = [
     ...group(T('Läuft gerade'), f.live.map((l) => item(l, there(l)))),
     ...group(T('Statusmeldungen'), f.news.map((n) => item(n, n.by ? `${n.by}: ${n.text}` : n.text, day(n.day), '#news'))),
