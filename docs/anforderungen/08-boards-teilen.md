@@ -304,11 +304,13 @@
 - **Beschreibung:** Wer viele Boards hat, ordnet sie in einem Schritt statt einzeln.
 - **Akzeptanzkriterien:**
   - „Auswählen“ in der Übersicht zeigt an jedem Board ein Kästchen und darüber eine Leiste: Favorit, Schlagwörter hinzufügen und entfernen, in einen Ordner legen, einem Team zuordnen, herunterladen, archivieren, in den Papierkorb legen. In der Ansicht „Archiv“ bleiben Herunterladen, Zurückholen und Papierkorb. Höchstens 100 Boards auf einmal.
-  - Der Server prüft je Board dieselben Rechte wie bei der einzelnen Aktion, unmittelbar vor jeder Änderung noch einmal. Endet das Konto oder ein Recht währenddessen, geschieht ab da nichts mehr.
-  - Fehlt bei einem Board das Recht, ändert sich zunächst nichts. Der Dialog nennt die Boards mit Grund und bietet an, mit den übrigen fortzufahren.
+  - Der Server prüft je Board dieselben Rechte wie bei der einzelnen Aktion, unmittelbar vor jeder Änderung noch einmal. Endet das Konto währenddessen, geschieht ab da nichts mehr; endet ein Recht, betrifft das die Boards, für die es galt.
+  - Zuerst prüft der Server alle Boards. Fehlt dabei bei einem das Recht, ändert sich nichts. Der Dialog nennt die Boards mit Grund und bietet an, mit den übrigen fortzufahren.
+  - Fällt ein Board erst nach dieser Prüfung aus, weil sich gerade etwas geändert hat, bleibt das schon Erledigte bestehen. Der Dialog sagt, wie viele Boards erledigt sind, und nennt die übrigen mit Grund.
   - Unbekannte, gelöschte und nicht zugängliche Boards erhalten dieselbe Meldung.
   - Der Download ist ein ZIP mit einer JSON-Datei je Board, gepackt im Browser. Jede enthält nur, was die Person auf dem Board sieht, und setzt das Kopierrecht voraus ([REQ-BOARD-019](#req-board-019-kopieren-und-exportieren-einschränken)). Gäste können ihn nicht abrufen, im Inkognito-Modus ist er gesperrt.
-  - Bei der Zuordnung zu einem Team geht eine einzige Nachricht an dessen Kanal, nicht eine je Board.
+  - Beim Zuordnen zu einem Team ist nichts vorausgewählt. Die Rolle steht auf „unverändert“ und muss gewählt werden, sobald ein Board neu zum Team kommt. Vor dem Bestätigen nennt der Dialog, wer Zugriff bekommt, wer ihn verliert und wer ihn behält.
+  - Eine einzige Nachricht geht an den Kanal des Teams, nicht eine je Board. Sie zählt nur Boards, die vorher nicht zum Team gehörten.
 
 ### REQ-BOARD-025 Liste und Sortierung
 - **Seit:** 4.40.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -322,9 +324,9 @@
   - Bearbeitende geben einem Board über Kartenmenü und Boardmenü eine Beschreibung (höchstens 300 Zeichen, einzeilig), ein Emoji als Symbol und einen Status: Entwurf, in Prüfung, freigegeben, fertig, veraltet. Alle mit Zugriff sehen die Angaben, geöffnete Boards sofort.
   - Der Status ist ein Etikett und ändert keine Rechte. Er steht als Text da, nicht nur als Farbe.
   - Die Übersicht lässt sich nach Status filtern, auch nach „kein Status“. Der Filter erscheint, sobald ein Board der Ansicht einen Status hat. Die Suche findet auch Beschreibungen.
-  - Der Server verwirft Steuerzeichen, halbe und unsichtbare Zeichen und nimmt als Symbol genau ein Emoji an. Es gelten Archiv und Bearbeitungssperre der Moderation.
+  - Der Server verwirft Steuerzeichen, halbe und unsichtbare Zeichen, Zeichen zum Ändern der Schreibrichtung und mehr als sechs gestapelte Akzente, ebenso in Vorlagentexten und Schlagwörtern. Er nimmt als Symbol genau ein Emoji an. Es gelten Archiv und Bearbeitungssperre der Moderation.
   - Wer die Angaben geändert hat, wird nirgends vermerkt und erfährt niemand.
-  - Kopien, Versionen als neues Board, die nächste Retro und der JSON-Export übernehmen Beschreibung und Symbol, nicht den Status. Einbettungen zeigen nichts davon. Die öffentliche API gibt alle drei Felder aus (nur lesen).
+  - Kopien, Versionen als neues Board, die nächste Retro und der JSON-Export (Übersicht und Board) übernehmen Beschreibung und Symbol, nicht den Status. Ein Import auf ein leeres Board ohne eigene Angaben übernimmt sie ebenfalls. Einbettungen zeigen nichts davon. Die öffentliche API gibt alle drei Felder aus (nur lesen).
 
 ### REQ-BOARD-027 QR-Code für Links
 - **Seit:** 4.40.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -339,7 +341,8 @@
   - Wer Teilnehmende verwaltet, wählt im Teilen-Dialog mehrere Mitglieder aus (höchstens 200) und ändert ihre Rolle oder entfernt sie nach einer Rückfrage. Es ändern sich alle oder niemand.
   - Den Besitzer betrifft das nie, die eigene Rolle auch nicht. Mitbesitzer ändert nur der Besitzer; zu Mitbesitzern ernennen geht nur einzeln ([REQ-BOARD-021](#req-board-021-mitbesitzer)).
   - Der Server prüft das Recht in derselben Transaktion mit Sperre. Hat sich die Mitgliederliste inzwischen geändert, geschieht nichts, und die Meldung sagt das.
-  - Offene Verbindungen der Betroffenen werden mit den neuen Rechten neu aufgebaut oder getrennt.
+  - Offene Verbindungen aller Betroffenen enden sofort nach der Änderung und werden mit den neuen Rechten neu aufgebaut. Scheitert danach das Aufräumen, bleibt es dabei.
+  - Ändern zwei Personen einander gleichzeitig, gilt eine der Änderungen, die andere erhält eine verständliche Ablehnung.
 
 ### REQ-BOARD-029 Ordner samt Boards duplizieren
 - **Seit:** 4.40.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -347,5 +350,6 @@
   - „Ordner mit Boards duplizieren“ legt einen neuen persönlichen Ordner mit Kopien an. Die Kopien gehören der kopierenden Person, auch wenn der Ordner einem Team gehört. Private Elemente anderer und verborgene Bereiche kommen wie beim einzelnen Duplizieren nicht mit.
   - Je Board zählt das Kopierrecht. Lässt sich eines nicht kopieren, geschieht nichts, bis die Person bestätigt, ohne diese Boards fortzufahren. Boards, die sie nicht sehen darf, werden nicht erwähnt.
   - Höchstens 30 Boards, 50.000 Elemente und 300 MB auf einmal, höchstens 20 Ordner je Stunde. Das Speicherkontingent gilt.
+  - Dauert es länger, fragt der Browser nach dem Ergebnis, statt auf eine einzige Antwort zu warten. Reißt die Verbindung ab, läuft die Kopie zu Ende; ein neuer Versuch erhält ihr Ergebnis und legt keinen zweiten Ordner an. Das Ergebnis ist zehn Minuten abrufbar, nur für die Person selbst.
   - Scheitert eine Kopie, werden die schon angelegten wieder entfernt. Gelingt das nicht, sagt es die Meldung.
   - Auf dem ganzen Server laufen höchstens zwei solcher Vorgänge zugleich, je Person einer.

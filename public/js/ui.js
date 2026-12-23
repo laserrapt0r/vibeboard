@@ -1897,7 +1897,8 @@ function exportJson() {
     // Einheitliche Form und Reihenfolge: Sonst zeigte die Datei, welche Elemente hier entstanden
     const elements = [...app.els.values()].filter((e) => !e.hidden).sort(renderOrder).map(globalThis.ElementForm.tidy);
     if (!elements.length) return toast(T('Nichts zu exportieren'));
-    const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(), elements,
+    const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(),
+      ...(app.boardMeta?.description ? { description: app.boardMeta.description } : {}), ...(app.boardMeta?.icon ? { icon: app.boardMeta.icon } : {}), elements,
       ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}),
       ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}) };
     download(safeName(app.name) + '.vibeboard.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
@@ -2152,6 +2153,14 @@ importInput.addEventListener('change', () => {
   importInput.value = '';
 });
 
+// Beschreibung und Symbol einer JSON-Datei, wie die Hintergrundfarbe: nur auf ein leeres Board, und nur, was es noch nicht hat
+function importAbout(data) {
+  if (app.guest || app.els.size) return;
+  const body = {};
+  for (const [k, max] of [['description', 300], ['icon', 40]]) if (typeof data[k] === 'string' && data[k] && !app.boardMeta?.[k]) body[k] = data[k].slice(0, max);
+  if (Object.keys(body).length) api(`/api/boards/${encodeURIComponent(app.boardId)}`, { method: 'PATCH', body, quiet: true }).catch(() => {}); // Die Elemente zählen, nicht die Angaben
+}
+
 async function importFile(file) {
   if (app.viewOnly) return toast(T('Du darfst dieses Board nur ansehen.'));
   if (/\.(drawio|pptx)$/i.test(file.name)) return importForeign(file);
@@ -2162,6 +2171,7 @@ async function importFile(file) {
     if (!list.length || !list.every((e) => e && typeof e === 'object' && typeof e.type === 'string')) return app.emit('dropFile', file);
     const n = list.filter((e) => e && e.type !== 'comment').length;
     if (!n) return toast(T('Keine Elemente gefunden (Kommentare werden nicht importiert)'));
+    importAbout(data);
     importConfig(data);
     pasteElements(list, viewCenter());
     fitTo(selectionBounds(), { maxZ: 1 });

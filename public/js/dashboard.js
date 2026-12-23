@@ -710,7 +710,18 @@ function renderTagFilter(list) {
 async function duplicateFolder(f, skip = false) {
   toast(T('Der Ordner wird kopiert …'), 60000);
   try {
-    const r = await api(`/api/folders/${f.id}/duplicate`, { method: 'POST', body: { skip } });
+    let r = await api(`/api/folders/${f.id}/duplicate`, { method: 'POST', body: { skip } });
+    // Große Ordner brauchen länger als eine Anfrage: nachfragen, bis das Ergebnis da ist. Kurze Aussetzer der Verbindung zählen nicht.
+    for (let failed = 0; r.running;) {
+      toast(T('Der Ordner wird kopiert …'), 60000);
+      try {
+        r = await api(`/api/folder-copies/${r.job}`, { quiet: true });
+        failed = 0;
+      } catch (e) {
+        if (e.status || e.code || ++failed > 5) throw e;
+        await new Promise((next) => setTimeout(next, 2000 * failed));
+      }
+    }
     if (r.refused.length) {
       toast(T('Es wurde nichts kopiert.'));
       const names = r.refused.map((x) => `„${x.name}“`).join(', ');

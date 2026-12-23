@@ -96,6 +96,37 @@ const noModal = (p) => p.waitForFunction(() => !document.querySelector('.modal-b
   ok((await tagsOf(A, alpha)).join() === 'Quartal,Team' && (await tagsOf(A, beta)).join() === 'Quartal,Team', 'Mit den übrigen Boards ging es weiter');
   ok(!(await tagsOf(B, gamma)).length, 'Bens Board blieb unverändert');
 
+  // Team zuordnen: Nichts ist vorausgewählt, und vor dem Bestätigen steht da, wer Zugriff bekommt oder verliert
+  const team = N('Runde'), teamId = (await api(A, 'POST', '/api/teams', { name: team })).body.id;
+  const teamDialog = async (value) => {
+    await home(A);
+    await view(A, 'Alle Boards');
+    await A.click('#dash-select');
+    await pick(A, alpha, beta);
+    await bulk(A, 'team');
+    await A.waitForSelector('#bulk-team');
+    const first = await A.evaluate(() => [document.querySelector('#bulk-team').value, document.querySelector('#bulk-team-role').value, document.querySelector('#bulk-team-effect').innerText]);
+    ok(first.every((x) => x === ''), 'Team-Dialog: nichts vorausgewählt', first);
+    await A.select('#bulk-team', value);
+    return A.$eval('#bulk-team-effect', (x) => x.innerText);
+  };
+  const teamOf = async (id) => (await api(A, 'GET', '/api/boards')).body.owned.find((x) => x.id === id)?.team;
+  const waitTeams = (want) => until(A, async (ids, w) => {
+    const l = (await (await fetch('/api/boards')).json()).owned;
+    return ids.every((i) => (l.find((x) => x.id === i)?.team?.id || null) === w);
+  }, [alpha, beta], want);
+  ok((await teamDialog(teamId)).includes(team), 'Der Dialog nennt das Team, das Zugriff bekommt');
+  await topButton(A, 'Zuordnen');
+  ok(!!(await A.$('#bulk-team')) && !(await teamOf(alpha)), 'Ohne gewählte Rolle bekommt kein neues Team Zugriff');
+  await A.select('#bulk-team-role', 'viewer');
+  await topButton(A, 'Zuordnen');
+  await waitTeams(teamId);
+  ok((await teamOf(beta)).role === 'viewer', 'Beide Boards gehören dem Team mit der gewählten Rolle');
+  ok((await teamDialog('-')).includes(team), 'Vor dem Entfernen steht da, wer den Zugriff verliert');
+  await topButton(A, 'Zuordnung entfernen');
+  await waitTeams(null);
+  ok(true, 'Zuordnung entfernt');
+
   // 2. In einen Ordner legen und den Ordner duplizieren
   const folder = N('Ablage');
   await api(A, 'POST', '/api/folders', { name: folder });
@@ -166,6 +197,30 @@ const noModal = (p) => p.waitForFunction(() => !document.querySelector('.modal-b
     return m.status === 'review' && m.icon === '🚀' && m.description === 'Plan für das Quartal';
   });
   ok(true, 'Ben sieht Beschreibung, Symbol und Status sofort');
+  // Die JSON-Datei vom Board enthält dieselben Angaben wie der Download aus der Übersicht
+  await until(A, async () => (await import('/js/core.js')).app.boardMeta.icon === '🚀');
+  await A.evaluate(() => {
+    const real = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (x) => {
+      if (x.type === 'application/json') x.text().then((t) => (window.exported = JSON.parse(t)));
+      return real(x);
+    };
+  });
+  await boardMenu(A, 'Exportieren', 'Als JSON-Datei');
+  await until(A, () => window.exported);
+  const file = await A.evaluate(() => window.exported);
+  ok(file.description === 'Plan für das Quartal' && file.icon === '🚀' && !('status' in file), 'Export vom Board mit Beschreibung und Symbol', [file.description, file.icon]);
+  const empty = await make(A, 'Leer', { elements: [] });
+  await openBoard(A, `${BASE}/board/${empty}`);
+  await A.evaluate(async (d) => (await import('/js/core.js')).app.emit('importFile', new File([JSON.stringify(d)], 'sicherung.vibeboard.json', { type: 'application/json' })), file);
+  await until(A, async (i) => (await (await fetch('/api/boards/' + i)).json()).description === 'Plan für das Quartal', empty);
+  ok(true, 'Ein Import auf ein leeres Board übernimmt die Angaben');
+  await until(A, async () => {
+    const { app } = await import('/js/core.js');
+    return app.els.size && app.sync.connected && !app.sync.unsaved;
+  });
+  await api(A, 'DELETE', '/api/boards/' + empty);
+  await openBoard(A, `${BASE}/board/${alpha}`);
   await home(B);
   await view(B, 'Alle Boards');
   await B.waitForSelector('#dash-status:not(.hidden)');

@@ -103,10 +103,12 @@
   - Besitzer und Mitbesitzer erstellen ihn im Teilen-Dialog, sofern die Administration es erlaubt (Standard: aus): 1 bis 365 Tage gültig (Vorgabe 30), für 1 bis 1000 Kopien (Vorgabe 100), höchstens 10 gültige je Board. Er erscheint nur einmal und ist jederzeit widerrufbar.
   - Gespeichert ist nur der Hash. Die Kennung steht hinter `#` und erscheint in keinem Protokoll.
   - Ohne Anmeldung verrät die Seite nichts über das Board. Angemeldet zeigt sie Name, Symbol, Beschreibung und die Person, die den Link erstellt hat. Erst die Bestätigung legt eine Kopie an, die der aufrufenden Person gehört. Gäste können das nicht.
-  - Die Kopie entspricht dem Stand beim Aufruf. Private Elemente aller Personen, verborgene Bereiche, Kommentare, Namen, Zuständige und Personenspalten, Reaktionen und Status fehlen, Dateianhänge kommen mit. Das Speicherkontingent der aufrufenden Person gilt.
+  - Die Kopie enthält nur die Felder einer festen Liste je Elementart, die sie mit der Einbettung teilt. Sie entspricht dem Stand beim Aufruf. Private Elemente aller Personen, verborgene Bereiche, Kommentare, Namen, Zuständige und Personenspalten, Reaktionen und Status fehlen, Dateianhänge kommen mit. Das Speicherkontingent der aufrufenden Person gilt.
   - Ist die erstellende Person nicht mehr Besitzer oder Mitbesitzer oder wird ihr Konto gesperrt, ist der Link endgültig widerrufen. Bekommt sie das Recht zurück, lebt er nicht wieder auf. Der Server prüft das beim Aufruf und noch einmal beim Speichern der Kopie.
   - Die Höchstzahl gilt auch bei gleichzeitigen Aufrufen. Eine gescheiterte Kopie zählt nicht.
   - Hat die Administration Link-Freigaben abgeschaltet oder verlangt sie ein Kennwort dafür, ruhen Vorlagenlinks. Schaltet sie Vorlagenlinks ab, sind nach einer Rückfrage alle widerrufen.
-  - Im Inkognito-Modus des Boards entstehen weder Links noch Kopien.
+  - Im Inkognito-Modus des Boards entstehen weder Links noch Kopien. Widerrufen geht weiterhin; die Liste der Links nennt so lange niemanden.
+  - Im Papierkorb ruhen die Links eines Boards. Wird es wiederhergestellt, gelten sie mit ihrer alten Frist weiter. Wer das nicht möchte, widerruft sie vorher. Beim endgültigen Löschen entfallen sie.
+  - Höchstens 50.000 Elemente und 300 MB, wie beim Duplizieren von Ordnern ([REQ-BOARD-029](08-boards-teilen.md)). Ein größeres Board wird abgelehnt, ohne eine Kopie zu zählen.
   - Höchstens 20 Kopien je Stunde und Person. Ungültige, abgelaufene, aufgebrauchte und widerrufene Links erhalten dieselbe Antwort.
   - Erstellen, Widerrufen und Kopieren stehen im Sicherheitsprotokoll. Wer eine Kopie anlegt, erfährt die Person, die den Link erstellt hat, nicht; sie sieht nur die Anzahl.

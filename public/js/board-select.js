@@ -22,10 +22,11 @@ export function toggleBoard(id, on = !selection.ids.has(id)) {
 
 const count = (n) => (n === 1 ? T('1 Board') : T`${n} Boards`);
 
-// Welche Boards nicht dabei waren und warum. Antwort true: mit den übrigen fortfahren
-function askRest(refused, names, rest) {
+// Welche Boards nicht dabei waren und warum. rest: So viele gingen noch, Antwort true: mit ihnen fortfahren. done: So viele sind schon erledigt
+function askRest(refused, names, rest, done = 0) {
   return new Promise((resolve) => {
-    const m = modal(rest ? T('Nicht für alle Boards möglich') : T('Nicht möglich'), h('div', { class: 'form', id: 'bulk-refused' },
+    const m = modal(rest || done ? T('Nicht für alle Boards möglich') : T('Nicht möglich'), h('div', { class: 'form', id: 'bulk-refused' },
+      done ? h('p', { id: 'bulk-done' }, T`Erledigt: ${count(done)}. Das bleibt so.`) : null,
       h('p', {}, rest ? T('Bei diesen Boards geht es nicht. Bisher wurde nichts geändert.') : T('Bei diesen Boards ging es nicht:')),
       h('ul', { class: 'bulk-list' }, refused.map((r) => h('li', {}, h('b', {}, names.get(r.id) || T('Board')), ': ' + T(r.error)))),
       h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, rest ? T('Abbrechen') : T('Schließen')),
@@ -52,8 +53,7 @@ export function selectBar(shown, { folders, teams, archive, refresh, redraw }) {
         const rest = n - r.refused.length;
         r = (await askRest(r.refused, names, rest)) ? await send(true) : null;
       }
-      if (r?.refused.length && r.done.length) toast(T`${r.done.length} von ${n} erledigt`, 5000);
-      else if (r?.refused.length) await askRest(r.refused, names, 0);
+      if (r?.refused.length) await askRest(r.refused, names, 0, r.done.length);
       else if (r) toast(done);
     } catch (e) {
       toast(e.message, 5000);
@@ -88,17 +88,40 @@ export function selectBar(shown, { folders, teams, archive, refresh, redraw }) {
     ];
   };
 
+  // Nichts ist vorausgewählt, was Zugriff gibt oder nimmt. Vor dem Bestätigen steht da, wer danach Zugriff hat.
   const teamDialog = () => {
-    const team = h('select', { id: 'bulk-team' }, h('option', { value: '' }, T('– keinem Team zugeordnet –')), teams.map((t) => h('option', { value: t.id }, t.name)));
-    const role = h('select', { id: 'bulk-team-role' }, [['editor', T('bearbeiten')], ['commenter', T('kommentieren')], ['viewer', T('ansehen')]].map(([v, l]) => h('option', { value: v }, l)));
+    const NONE = '-';
+    const team = h('select', { id: 'bulk-team', required: true }, h('option', { value: '' }, T('– bitte wählen –')), teams.map((t) => h('option', { value: t.id }, t.name)), h('option', { value: NONE }, T('Zuordnung entfernen')));
+    const role = h('select', { id: 'bulk-team-role' }, [['', T('unverändert')], ['editor', T('bearbeiten')], ['commenter', T('kommentieren')], ['viewer', T('ansehen')]].map(([v, l]) => h('option', { value: v }, l)));
+    const effect = h('div', { id: 'bulk-team-effect', role: 'status' }), submit = h('button', { type: 'submit', class: 'btn primary' }, T('Zuordnen'));
+    const names = (list) => [...new Set(list.map((b) => `„${b.team.name}“`))].join(', ');
+    let idle = true;
+    const update = () => {
+      const t = teams.find((x) => x.id === team.value), others = picked.filter((b) => b.team && b.team.id !== team.value), fresh = t ? picked.filter((b) => b.team?.id !== t.id) : [];
+      role.disabled = !t;
+      // Boards, die neu zum Team kommen, haben noch keine Rolle, die unverändert bleiben könnte
+      role.setCustomValidity(fresh.length && !role.value ? T('Wähle aus, was die Mitglieder des Teams dürfen.') : '');
+      submit.textContent = team.value === NONE ? T('Zuordnung entfernen') : T('Zuordnen');
+      submit.classList.toggle('danger', team.value === NONE);
+      const lines = [];
+      if (fresh.length) lines.push(T`Neu mit Zugriff: alle Mitglieder des Teams „${t.name}“, auch wer später dazukommt. Betroffen: ${count(fresh.length)}.`);
+      if (t && fresh.length < n && role.value) lines.push(T`Für bisherige Boards des Teams „${t.name}“ gilt die neue Rolle. Betroffen: ${count(n - fresh.length)}.`);
+      if (team.value && others.length) lines.push(T`Keinen Zugriff mehr über das Team: die Mitglieder von ${names(others)}. Betroffen: ${count(others.length)}.`);
+      idle = !lines.length;
+      if (team.value) lines.push(!idle ? T('Zugriff behalten Besitzer, einzeln eingetragene Mitglieder und, wo er eingeschaltet ist, alle mit dem Link.') : T('An den ausgewählten Boards ändert sich nichts.'));
+      effect.replaceChildren(...lines.map((l) => h('p', {}, l)));
+    };
+    team.onchange = role.onchange = update;
     const m = modal(T('Team zuordnen'), h('form', { class: 'form', onsubmit: (e) => {
       e.preventDefault();
+      const off = team.value === NONE;
       m.close();
-      run({ action: 'team', teamId: team.value || null, teamRole: role.value }, team.value ? T('Boards für das Team freigegeben') : T('Team-Zuordnung entfernt'));
+      if (idle) return;
+      run({ action: 'team', teamId: off ? null : team.value, teamRole: off ? null : role.value || null }, off ? T('Team-Zuordnung entfernt') : T('Boards für das Team freigegeben'));
     } },
-    h('label', {}, T('Team'), team), h('label', {}, T('Alle Mitglieder des Teams dürfen'), role),
-    h('p', { class: 'muted small' }, T('Eine bisherige Zuordnung der Boards zu einem anderen Team endet damit.')),
-    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Zuordnen')))));
+    h('label', {}, T('Team'), team), h('label', {}, T('Alle Mitglieder des Teams dürfen'), role), effect,
+    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), submit)));
+    update();
   };
 
   // Nacheinander, damit der Server immer nur ein Board zusammenstellt
