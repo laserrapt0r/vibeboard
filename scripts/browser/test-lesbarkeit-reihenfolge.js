@@ -502,7 +502,7 @@ const clickBtn = (p, rx) =>
     const li = document.querySelector('.palette-item');
     return { label: li?.querySelector('.palette-label').textContent, hint: li?.querySelector('.small').textContent };
   });
-  ok(/\(Mermaid\)/.test(row.label) && row.hint !== 'Mermaid', 'Klammern ohne Kürzel bleiben im Namen', row);
+  ok(/\(Mermaid, PlantUML\)/.test(row.label) && !row.hint.includes('Mermaid'), 'Klammern ohne Kürzel bleiben im Namen', row);
   await A.keyboard.press('Escape');
   await wait(200);
   await A.keyboard.down('Control');

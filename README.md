@@ -4,7 +4,7 @@
 
 A self-hosted, collaborative online whiteboard. Several people work at the same time on an infinite canvas: with notes, shapes, connectors, mind maps, comments, votes and more than 75 templates for workshops, retrospectives, strategy
 work, software development, project management and IT service management. For development teams there are code blocks,
-diagrams from text (Mermaid syntax), estimation rounds and a card import from Jira or Excel exports. For teamwork there
+diagrams from text (Mermaid or PlantUML syntax), estimation rounds and a card import from Jira or Excel exports. For teamwork there
 are notifications for @mentions, an activity history, facilitation rights, teams and folders, time-limited guest links
 and recorded walkthroughs. In addition there are user accounts with email confirmation and optional two-factor sign-in,
 permissions per board and an administration interface. The data is stored in PostgreSQL.
@@ -28,7 +28,7 @@ permissions per board and an administration interface. The data is stored in Pos
 | ![Board overview with “My tasks”](docs/screenshots/uebersicht.png) | ![Sprint planning with task panel and estimation round](docs/screenshots/sprint-schaetzrunde.png) |
 | **Overview:** own and shared boards, “My tasks” across all boards | **Sprint planning:** cards with priority and story points, task panel, estimation round with hidden cards |
 | ![Architecture diagram with curved connector and bend points](docs/screenshots/architektur-verbinder.png) | ![“Diagram from text” dialog with live preview](docs/screenshots/diagramm-aus-text.png) |
-| **Connectors:** attach freely, curve, bend points, line ends | **Diagram from text:** Mermaid syntax becomes editable shapes |
+| **Connectors:** attach freely, curve, bend points, line ends | **Diagram from text:** Mermaid and PlantUML syntax becomes editable shapes |
 | ![API design with table and code block](docs/screenshots/api-design-code.png) | ![Incident postmortem template](docs/screenshots/incident-postmortem.png) |
 | **Software development:** tables and code blocks with syntax highlighting | **IT service management:** e.g. incident postmortem |
 | ![Template gallery, category IT service management](docs/screenshots/vorlagen.png) | ![Administration with system metrics](docs/screenshots/administration.png) |
@@ -76,14 +76,14 @@ All content in the screenshots is sample data.
 |---------|---------|
 | **Notes** | 16 colors, automatic font size, optionally with the author's name |
 | **Text** | Font (standard, serif, typewriter), font size, color, bold, italic, alignment, background; bold, italic, underline, strikethrough, color and highlighter also for single words; links on single words, formatted pasting |
-| **Shapes** | 146 shapes in eleven packs: basic shapes, flowchart per ISO 5807, BPMN (events by type, tasks, gateways, pool, lane), UML (class, interface, object, lifeline, fragment and more), ERD, data flow, value stream, architecture, network & data center (router, switch, firewall, load balancer, access point, internet, server, server rack, storage system, PC, smartphone), software & IT, container platform (pod, deployment, service, ingress, node, ConfigMap, secret, volume) – all custom drawings, with fill, border, line style and text |
+| **Shapes** | 169 shapes in twelve packs: basic shapes, flowchart per ISO 5807, BPMN (events by type, tasks, gateways, pool, lane), UML (class, interface, object, lifeline, fragment and more), ERD, data flow, value stream, architecture, network & data center (router, switch, firewall, load balancer, access point, internet, server, server rack, storage system, PC, smartphone), software & IT, container platform (pod, deployment, service, ingress, node, ConfigMap, secret, volume), wireframe (window, phone, button, input field, tabs, table and more) – all custom drawings, with fill, border, line style and text |
 | **Connectors** | straight, angled or curved; attach at any point of the outline (or automatically); dragging the line curves it, bend points can be inserted, moved and removed; movable label; 9 line ends (arrow, diamond, circle, crow's foot, etc.), line style |
 | **Quick connect** | Click or drag the dots on a selected element to create connected elements |
 | **Freehand** | Pen, highlighter (straight lines with Shift), eraser (whole strokes or only the part you touch) |
 | **Frames** | Areas or slides with formats (16:9, 4:3, A4, square, smartphone); the content moves along when the frame is moved |
 | **Cards** | Tasks with description, assignee, due date, status, priority, story points, ticket number, labels and color |
 | **Code blocks** | Source code with syntax highlighting for 13 languages, line numbers, light or dark scheme, copy button |
-| **Diagram from text** | Enter flowcharts, sequence, state, class and ER diagrams in Mermaid syntax, with live preview; the result is normal, editable shapes and connectors |
+| **Diagram from text** | Enter flowcharts, sequence, state, class and ER diagrams in Mermaid syntax, or sequence, class, activity, state, component and use case diagrams in a subset of PlantUML, with live preview; skipped lines are listed; the result is normal, editable shapes and connectors |
 | **Tables** | Select cells and ranges; copy and paste cells, also with spreadsheet programs; per cell bold, italic, underline, strikethrough, alignment, font size, text and cell color; insert and delete rows/columns anywhere; drag column widths and row heights; keyboard control like a spreadsheet; columns as number, currency, percent, progress bar, date, selection or person, with totals and highlighted cells |
 | **Mind maps** | Select a node, then **Tab** for a child node and **Enter** for a sibling node |
 | **Images** | by upload, drag & drop or from the clipboard; large images are scaled down automatically |
@@ -208,6 +208,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Headings:** Mark texts as heading 1 to 5. The outline, screen readers, SVG, PowerPoint and PDF bookmarks use them.
 - **Cell borders:** Color and line style per cell, row, column or for the whole table.
 - **Tool presets:** Save settings of pen, highlighter, notes, shapes and text under a name and choose a default font size.
+- **Color schemes for frames:** Eight schemes recolor a frame with its notes, shapes, texts and lines, with preview and a single undo step. Locked items stay as they are.
 - **Layout blocks:** Ready-made, grouped arrangements such as timeline, comparison or key figures.
 - **Connections as a list:** Ctrl+. lists where the lines of an element lead and jumps there, also for screen readers.
 - **Link previews and embedded content:** Pasted web addresses become cards with title, description and picture; content from hosts allowed by the administration, such as videos, opens right on the board after a click. Both are switched off by default.
@@ -310,6 +311,7 @@ More: [docs/integrations.md](docs/integrations.md).
 - Selected frames on their own as PDF or PNG
 - PowerPoint: one slide per frame, with editable text and shapes and the frame title in the slide's title field
 - Visio drawing (`.vsdx`) of the whole board with editable shapes, lines, texts and tables; opened in LibreOffice Draw, not tested in Visio itself
+- BPMN 2.0 file (`.bpmn`) of the board, selected frames or the selection, with layout; a dialog lists what BPMN cannot express. Checked against the BPMN schema, not tested in other tools
 - Import from draw.io and PowerPoint
 - PDF file with one image page per frame in frame order and size, frame titles as bookmarks, generated in the browser; “Print to PDF” keeps text selectable
 - JSON as a backup; import into the board or as a new board
@@ -895,6 +897,6 @@ Exceptions and third-party content, details in [THIRD_PARTY_NOTICES.md](THIRD_PA
 - **Common passwords**: [SecLists](https://github.com/danielmiessler/SecLists) (MIT).
 
 Product and method names mentioned (e.g. Jira, Azure DevOps, Excel, Microsoft Teams, Slack, Mattermost, Rocket.Chat,
-Matrix, Kubernetes, Mermaid, UML, BPMN) belong to their respective owners and serve only as description; this does not
+Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN) belong to their respective owners and serve only as description; this does not
 imply any connection or endorsement. vibeboard is an independent open-source project with no connection to Vibe, Inc. or
 its products. There is no warranty; see [LICENSE](LICENSE).

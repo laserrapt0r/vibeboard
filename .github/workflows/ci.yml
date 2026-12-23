@@ -71,6 +71,8 @@ jobs:
         run: npm run test:convert
       - name: Karten ordnen und Organigramm
         run: npm run test:cards
+      - name: BPMN-Export, PlantUML und Farbschemata
+        run: npm run test:diagrams
 
       - name: QR-Codes
         run: npm run test:qr

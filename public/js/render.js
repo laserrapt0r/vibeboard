@@ -1,9 +1,9 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
 import { T, LOCALE, DEC } from './i18n.js';
 import { STATUS, statusOf } from './board-status.js';
-import { esc, FONT, fontOf, fontStack, wrap, fitText, measure, contrastText, inkOn, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
+import { esc, FONT, fontOf, fontStack, wrap, fitText, measure, contrastRatio, contrastText, inkOn, luminance, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
-import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
+import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_BESIDE, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
 import { jumpPath, JumpBook } from './line-jumps.js';
 import { isIconKey, iconReady, iconBody, iconMissing, iconBox as iconViewBox, iconMode, loadFor } from './icons.js';
@@ -261,7 +261,7 @@ const ICON_F = 0.7;
 const LABEL_BELOW = new Set(['event', 'eventinter', 'eventend', 'gatewayx', 'gatewayplus', 'gatewayo', 'initial', 'final', 'forkbar', ...CATALOG_BELOW]);
 export const labelBelow = (k) => LABEL_BELOW.has(k) || isIconKey(k);
 // Beschriftung liegt auf dem Board-Hintergrund statt auf der Füllung der Form
-export const labelOutside = (k) => labelBelow(k) || ICON_SHAPES.has(k) || k === 'actor';
+export const labelOutside = (k) => labelBelow(k) || ICON_SHAPES.has(k) || CATALOG_BESIDE.has(k) || k === 'actor';
 const iconSize = (w, h) => Math.min(w, h * ICON_F);
 // Text steht um 90° gedreht (Kopfstreifen von Pool und Lane)
 export const textRotated = (k) => CATALOG_VERTICAL.has(k);
@@ -1378,6 +1378,13 @@ function iconSvg(el, env, x, y, w, h) {
   return `${hit}${fade(el, `<g ${at}${paint}>${iconBody(el.shape)}</g>`)}${label}`;
 }
 
+// Schrift einer Linienbeschriftung: Sie steht auf einem eigenen Feld, nicht auf dem Untergrund der Linie. Unlesbares weicht Schwarz oder Weiß.
+export function labelInk(color, bg) {
+  const hex = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i, c = String(color), b = String(bg);
+  if (!hex.test(c) || !hex.test(b)) return color;
+  return contrastRatio(luminance(c.slice(0, 7)), luminance(b.slice(0, 7))) >= 3 ? color : inkOn(b.slice(0, 7));
+}
+
 // Exporte kennen die Farbe des Untergrunds nicht. Hier wird sie bestimmt: list steht in der Zeichenreihenfolge.
 // base: Farbe des Boards, wenn es eine eigene hat
 export function groundFor(el, list, base = null) {
@@ -1872,7 +1879,7 @@ function renderBody(el, env) {
         const lw = Math.max(...lines.map((l) => measure(l, fs))) + 12;
         const lh = lines.length * fs * LH + 6;
         out += `<g class="conn-label"><rect x="${r1(g.mid.x - lw / 2)}" y="${r1(g.mid.y - lh / 2)}" width="${r1(lw)}" height="${r1(lh)}" rx="4" fill="${bg}"/>`;
-        out += textSvg({ x: g.mid.x - lw / 2, y: g.mid.y - lh / 2, w: lw, h: lh }, { size: fs, lines, bold: false, italic: false }, { color }) + '</g>';
+        out += textSvg({ x: g.mid.x - lw / 2, y: g.mid.y - lh / 2, w: lw, h: lh }, { size: fs, lines, bold: false, italic: false }, { color: labelInk(color, bg) }) + '</g>';
       }
       return out;
     }

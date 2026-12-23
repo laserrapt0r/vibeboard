@@ -38,6 +38,7 @@
     - Neue Formen erhalten eine passende Standardgröße. Legt man eine Form mit Beschriftung außerhalb im dunklen Design an, ist die Beschriftung hell.
     - Alle Symbole sind eigene, allgemeine Zeichnungen. Herstellersymbole (z. B. von Cisco), Logos und die Gestaltung fremder Symbolsätze (z. B. das Siebeneck der Kubernetes-Symbole) werden nicht verwendet.
   - Geändert in 4.18.0: Der Katalog wächst auf 146 Formen in elf Paketen. Neu sind weitere Grundformen (Fünfeck, Achteck, runde Sprechblase, Doppelpfeil, Linkspfeil, geschweifte Klammern, Chevron, Pfeilfähnchen, Prozess mit Seitenbalken, Wolkenvarianten, Rechteck mit Eckenschnitt), das vollständige Flussdiagramm nach ISO 5807, BPMN (Ereignisse je Art mit Nachricht, Zeit, Fehler, Signal und Abbruch, Aufgabentypen, Teilprozess, weitere Gateways, Datenobjekt, Datenspeicher, Pool, Lane), UML (Schnittstelle, Objekt, Lebenslinie, Aktivierung, Fragment), ERD, Data Flow, Value Stream und Architektur. Jede Form hat Textbereich und Andockpunkte; BPMN-Ereignisse zeigen ihre Art an der Kontur. Eine unbekannte Form erscheint als Rechteck mit ihrem Text, ihr Name bleibt am Element erhalten. Der Formname ist auf dem Server auf Buchstaben, Ziffern, `_` und `-` begrenzt. Siehe REQ-ELEM-022 und REQ-ADMIN-012.
+  - Geändert in 4.44.0: Der Katalog umfasst 169 Formen in zwölf Paketen, neu ist das Paket „Wireframe (Oberflächen)“ (REQ-ELEM-046).
   - Geändert in 4.18.0: Alle neuen Formen sind eigene Zeichnungen aus allgemeiner Geometrie und offenen Notationen.
 
 ### REQ-ELEM-004 Verbindungen
@@ -61,6 +62,7 @@
     - Die Beschriftung lässt sich entlang der Linie verschieben.
     - Linienenden sind getrennt für Anfang und Ende wählbar: ohne, Pfeil, Pfeil offen, Dreieck hohl, Raute, Raute gefüllt, Kreis, Querstrich, Krähenfuß (z. B. für ER-Diagramme).
     - Das Menü „Verlauf & Andocken“ bietet: Knickpunkte entfernen, Beschriftung mittig, Richtung umkehren, beide Enden automatisch andocken.
+  - Geändert in 4.44.0: Ist die Linienfarbe auf dem Feld der Beschriftung nicht lesbar (unter 3 : 1), erscheint die Beschriftung schwarz oder weiß, auch in Exporten.
 
 ### REQ-ELEM-005 Quick Connect
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -232,6 +234,10 @@
   - Flussdiagramme (`flowchart`/`graph` mit TD, LR, BT, RL): Knotenformen Rechteck, abgerundet, Raute, Kreis, Start/Ende, Datenbank, Unterprozess, Sechseck, Parallelogramm, Trapez; Kanten mit/ohne Pfeil, gestrichelt, dick, beidseitig, mit Beschriftung; `A & B --> C`; Gruppen (`subgraph … end`); Kommentare `%%`. Die Anordnung erfolgt automatisch in Ebenen, auch bei Zyklen.
   - Sequenzdiagramme (`sequenceDiagram`): Teilnehmer und Akteure (mit `as`-Namen), synchrone/asynchrone Nachrichten, Antworten, Selbstnachrichten, Notizen, `autonumber`, Blöcke `alt/else`, `loop`, `opt`, `par`, `critical`, `break`.
   - Geändert in 4.31.0: Zustandsdiagramme (`stateDiagram`, `stateDiagram-v2`), Klassendiagramme (`classDiagram`) und Datenmodelle (`erDiagram`) entstehen als bearbeitbare UML- und Tabellenformen, mit passenden Linienenden für Vererbung, Komposition, Aggregation und Kardinalitäten. Zusammengesetzte Zustände werden zu Rahmen. Angaben zum Aussehen werden übergangen. Ein Diagramm hat höchstens 400 Knoten und 1000 Verbindungen.
+  - Geändert in 4.44.0: Texte, die mit `@startuml` beginnen, werden als PlantUML gelesen: Sequenz-, Klassen-, Aktivitäts- (neue Schreibweise), Zustands-, Komponenten-, Verteilungs- und Use-Case-Diagramme. Unterstützt ist ein fester Teil der Schreibweise, die Kurzreferenz im Dialog nennt ihn.
+  - Geändert in 4.44.0: Der Dialog nennt mit Zeilennummern, was er übersprungen hat, etwa Schwimmbahnen, Aktivierungen, Zweige ohne nächsten Schritt, Titel und Angaben zum Aussehen. Nicht abgeschlossene Blöcke ergeben eine Fehlermeldung mit Zeile.
+  - Geändert in 4.44.0: Vorverarbeitung (`!include`, `!define`) wird nie ausgeführt, nichts wird nachgeladen und kein Server gefragt.
+  - Geändert in 4.44.0: Ein Text hat höchstens 200.000 Zeichen, ein Sequenzdiagramm höchstens 2000 Schritte und 100 Teilnehmende.
   - Ergebnis sind normale, frei bearbeitbare Formen, Verbindungen und Texte; sie werden ohne Überlappung mit bestehenden Inhalten eingefügt und ausgewählt.
   - Eigene Umsetzung ohne fremde Bibliothek.
 
@@ -565,3 +571,12 @@
   - Eine CSV-Datei mit den Spalten Name, Rolle und Vorgesetzte füllt den Text. Eine Spalte ID macht gleiche Namen eindeutig. Die Datei bleibt im Browser. Fehlende Vorgesetzte, Kreise und mehrdeutige Namen nennt eine Meldung, statt geraten zu werden.
   - Mehrere Spitzen stehen nebeneinander. Höchstens 300 Personen und 20 Ebenen auf einmal.
   - Es entstehen Formen und Verbindungen einer Mindmap, die nach unten wächst und sich laufend ordnet (REQ-ELEM-033). Anlegen, Umhängen, Einklappen, Exporte und Rechte gelten daher wie dort. Die Personen sind keine Karten und erscheinen nicht unter den Aufgaben.
+
+### REQ-ELEM-046 Bausteine für Wireframes
+- **Seit:** 4.44.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Oberflächen von Programmen und Apps lassen sich mit fertigen Bausteinen skizzieren.
+- **Akzeptanzkriterien:**
+  - Das Paket „Wireframe (Oberflächen)“ im Panel „Alle Formen“ enthält Fenster, Browser, Telefon- und Tablet-Rahmen, Navigationsleiste, Menüpunkt, Reiter, Knopf, Eingabefelder, Auswahlliste, Suchfeld, Kontrollkästchen, Optionsfeld, Schalter, Schieberegler, Fortschrittsanzeige, Tabelle, Liste, Bildplatzhalter und Meldung.
+  - Jeder Baustein ist eine gewöhnliche Form: Beschriftung, Farben, Größe, Verbindungen, Sperren und Exporte verhalten sich wie bei allen Formen. Zustände wie „leer“ und „aktiv“ sind eigene Formen.
+  - Das Paket lässt sich je Person und durch die Administration ausblenden (REQ-ELEM-022, Einstellung „Formenpakete“). Vorhandene Elemente bleiben dabei sichtbar.
+  - Alle Bausteine sind eigene Zeichnungen aus allgemeiner Geometrie.

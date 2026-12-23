@@ -1,9 +1,10 @@
-// Diagramme aus Text: Fluss- und Sequenzdiagramme in der verbreiteten Mermaid-Schreibweise (weitere Arten in diagram-kinds.js)
+// Diagramme aus Text: Fluss- und Sequenzdiagramme in der verbreiteten Mermaid-Schreibweise (weitere Arten in diagram-kinds.js, PlantUML in plantuml-parse.js)
 // werden in normale, bearbeitbare Board-Elemente (Formen, Verbindungen, Texte) umgewandelt.
 // Eigene Umsetzung ohne Fremdbibliothek; reine Funktionen (auch für Vorlagen nutzbar).
 import { T } from './i18n.js';
 import { uid, measure, wrap } from './util.js';
 import { parseState, parseClass, parseEr } from './diagram-kinds.js';
+import { isPlantUml, parsePlantUml } from './plantuml-parse.js';
 
 export const EXAMPLES = {
   flow: T`flowchart TD
@@ -48,7 +49,8 @@ const BRACKETS = [
 ];
 
 export const MAX_NODES = 400;
-const MAX_EDGES = 1000;
+export const MAX_EDGES = 1000;
+const MAX_TEXT = 200000, MAX_STEPS = 2000, MAX_PARTS = 100;
 
 const SHAPE_STYLE = {
   rect: ['#eef1ff', '#4262ff'], roundrect: ['#eef1ff', '#4262ff'], subprocess: ['#eef1ff', '#4262ff'], diamond: ['#fff4e6', '#f08c00'],
@@ -438,18 +440,37 @@ function bounded(g) {
   return layoutFlowchart(g);
 }
 
-export function textToElements(text) {
-  const t = String(text || '').replace(/\r/g, '')
+const sequenceOf = (q) => {
+  if (q.steps.length > MAX_STEPS) throw new Error(T`Höchstens ${MAX_STEPS} Schritte je Diagramm`);
+  if (q.parts.length > MAX_PARTS) throw new Error(T`Höchstens ${MAX_PARTS} Teilnehmende je Diagramm`);
+  return layoutSequence(q);
+};
+
+export const textToElements = (text) => readDiagram(text).els;
+
+/** Elemente eines Diagramms in Mermaid- oder PlantUML-Schreibweise. notes: Übersprungenes mit Zeilennummern (nur PlantUML) */
+export function readDiagram(text) {
+  const raw = String(text || '').replace(/\r/g, '');
+  if (raw.length > MAX_TEXT) throw new Error(T`Der Text ist zu lang (höchstens ${MAX_TEXT} Zeichen)`);
+  if (isPlantUml(raw.trimStart())) {
+    const { graph, sequence, notes } = parsePlantUml(raw);
+    return { els: sequence ? sequenceOf(sequence) : bounded(graph), notes };
+  }
+  return { els: mermaid(raw), notes: [] };
+}
+
+function mermaid(raw) {
+  const t = raw
     .replace(/^\s*---\n[\s\S]*?\n---\s*\n/, '') // Front-Matter (Titel, Konfiguration)
     .replace(/^\s*%%\{[\s\S]*?\}%%\s*\n/, '') // %%{init: …}%%
     .replace(/^(\s*%%.*\n)+/, '')
     .trim();
   if (!t) throw new Error(T('Bitte einen Diagrammtext eingeben'));
   const first = t.split('\n', 1)[0].trim();
-  if (/^sequenceDiagram\b/i.test(first)) return layoutSequence(parseSequence(t));
+  if (/^sequenceDiagram\b/i.test(first)) return sequenceOf(parseSequence(t));
   if (/^(flowchart|graph)\b/i.test(first)) return bounded(parseFlowchart(t));
   if (/^stateDiagram(-v2)?\b/i.test(first)) return bounded(parseState(t));
   if (/^classDiagram(-v2)?\b/i.test(first)) return bounded(parseClass(t));
   if (/^erDiagram\b/i.test(first)) return bounded(parseEr(t));
-  throw new Error(T('Die erste Zeile muss die Diagrammart nennen: flowchart, sequenceDiagram, stateDiagram-v2, classDiagram oder erDiagram'));
+  throw new Error(T('Die erste Zeile muss die Diagrammart nennen: flowchart, sequenceDiagram, stateDiagram-v2, classDiagram oder erDiagram. PlantUML beginnt mit @startuml.'));
 }

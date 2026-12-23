@@ -1,7 +1,7 @@
 // Export als Visio-Zeichnung (.vsdx): das ganze Board auf einem Blatt. Notizen, Formen, Texte, Frames, Tabellen und Linien bleiben
 // bearbeitbar, alles andere (Karten, Symbole, Diagramme, Code, Zeichnungen) kommt wie beim PowerPoint-Export als Bild.
 // Maße in Zoll, der Ursprung liegt unten links. Verbindungen werden Linien mit fester Lage, sie kleben nicht an den Formen.
-import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, tableLines, cellStyle, rectOf, exportInk, groundFor, alphaOf, shownFill, rotOf, safeLink, headType, imageFrame } from './render.js';
+import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, tableLines, cellStyle, rectOf, exportInk, groundFor, alphaOf, shownFill, labelInk, rotOf, safeLink, headType, imageFrame } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { CATALOG_VERTICAL } from './shape-catalog.js';
 import { contrastText, titleInkOn, unionRect, fontOf, officeFont, fontPx, measure } from './util.js';
@@ -342,7 +342,8 @@ async function addElement(page, el, get, all, board) {
       if (el.label) {
         const size = fontPx(el.fontSize, 14), lines = String(el.label).split('\n');
         const w = Math.max(...lines.map((l) => measure(l, size))) + 12, h = lines.length * size * 1.25 + 6;
-        page.shape('Beschriftung', { x: g.mid.x - w / 2, y: g.mid.y - h / 2, w, h }, { fill: board ? groundFor({ id: el.id, x: g.mid.x, y: g.mid.y, w: 0, h: 0 }, all, board) : contrastText(stroke) === '#ffffff' ? '#ffffff' : '#1a1a1a', text: { text: el.label, size, ink: stroke } });
+        const fill = board ? groundFor({ id: el.id, x: g.mid.x, y: g.mid.y, w: 0, h: 0 }, all, board) : contrastText(stroke) === '#ffffff' ? '#ffffff' : '#1a1a1a';
+        page.shape('Beschriftung', { x: g.mid.x - w / 2, y: g.mid.y - h / 2, w, h }, { fill, text: { text: el.label, size, ink: labelInk(stroke, fill) } });
       }
       return true;
     }

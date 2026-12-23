@@ -5,7 +5,7 @@
 Una pizarra colaborativa en línea de alojamiento propio. Varias personas trabajan a la vez sobre un lienzo infinito:
 con notas, formas, conectores, mapas mentales, comentarios, votaciones y más de 75 plantillas para talleres,
 retrospectivas, trabajo estratégico, desarrollo de software, gestión de proyectos y gestión de servicios de TI. Para los
-equipos de desarrollo hay bloques de código, diagramas a partir de texto (sintaxis Mermaid), rondas de estimación y una
+equipos de desarrollo hay bloques de código, diagramas a partir de texto (sintaxis Mermaid o PlantUML), rondas de estimación y una
 importación de tarjetas desde exportaciones de Jira o Excel. Para el trabajo en equipo hay notificaciones de @menciones,
 un historial de actividad, permisos de moderación, equipos y carpetas, enlaces de invitado con caducidad y recorridos
 grabados. Además hay cuentas de usuario con confirmación por correo electrónico e inicio de sesión en dos pasos
@@ -30,7 +30,7 @@ opcional, permisos por tablero y una interfaz de administración. Los datos se g
 | ![Resumen de tableros con «Mis tareas»](docs/screenshots/uebersicht.png) | ![Planificación del sprint con panel de tareas y ronda de estimación](docs/screenshots/sprint-schaetzrunde.png) |
 | **Resumen:** tableros propios y compartidos, «Mis tareas» de todos los tableros | **Planificación del sprint:** tarjetas con prioridad y story points, panel de tareas, ronda de estimación con tarjetas ocultas |
 | ![Diagrama de arquitectura con conector curvo y puntos de quiebre](docs/screenshots/architektur-verbinder.png) | ![Diálogo «Diagrama a partir de texto» con vista previa en vivo](docs/screenshots/diagramm-aus-text.png) |
-| **Conectores:** anclar libremente, curvar, puntos de quiebre, extremos de línea | **Diagrama a partir de texto:** la sintaxis Mermaid se convierte en formas editables |
+| **Conectores:** anclar libremente, curvar, puntos de quiebre, extremos de línea | **Diagrama a partir de texto:** la sintaxis Mermaid y PlantUML se convierte en formas editables |
 | ![Diseño de API con tabla y bloque de código](docs/screenshots/api-design-code.png) | ![Plantilla Postmortem de incidente](docs/screenshots/incident-postmortem.png) |
 | **Desarrollo de software:** tablas y bloques de código con resaltado de sintaxis | **Gestión de servicios de TI:** p. ej., postmortem de incidente |
 | ![Galería de plantillas, categoría Gestión de servicios de TI](docs/screenshots/vorlagen.png) | ![Administración con métricas del sistema](docs/screenshots/administration.png) |
@@ -78,14 +78,14 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 |---------|---------------|
 | **Notas** | 16 colores, tamaño de letra automático, opcionalmente con el nombre de la persona autora |
 | **Texto** | Tipo de letra (estándar, con serifa, máquina de escribir), tamaño de letra, color, negrita, cursiva, alineación, fondo; negrita, cursiva, subrayado, tachado, color y resaltador también para palabras sueltas; enlaces en palabras sueltas, pegado con formato |
-| **Formas** | 146 formas en once paquetes: formas básicas, diagrama de flujo según ISO 5807, BPMN (eventos por tipo, tareas, pasarelas, pool, carril), UML (clase, interfaz, objeto, línea de vida, fragmento y más), ERD, flujo de datos, flujo de valor, arquitectura, red y centro de datos (router, switch, firewall, balanceador de carga, punto de acceso, internet, servidor, armario de servidores, sistema de almacenamiento, PC, smartphone), software y TI, plataforma de contenedores (pod, deployment, service, ingress, node, ConfigMap, secret, volume): todo de dibujo propio, con relleno, borde, tipo de trazo y texto |
+| **Formas** | 169 formas en doce paquetes: formas básicas, diagrama de flujo según ISO 5807, BPMN (eventos por tipo, tareas, pasarelas, pool, carril), UML (clase, interfaz, objeto, línea de vida, fragmento y más), ERD, flujo de datos, flujo de valor, arquitectura, red y centro de datos (router, switch, firewall, balanceador de carga, punto de acceso, internet, servidor, armario de servidores, sistema de almacenamiento, PC, smartphone), software y TI, plataforma de contenedores (pod, deployment, service, ingress, node, ConfigMap, secret, volume), wireframe (ventana, teléfono, botón, campo de entrada, pestañas, tabla y más): todo de dibujo propio, con relleno, borde, tipo de trazo y texto |
 | **Conectores** | rectos, en ángulo o curvos; se anclan en cualquier punto del contorno (o automáticamente); al arrastrar la línea se curva, se pueden insertar, mover y quitar puntos de quiebre; etiqueta movible; 9 extremos de línea (flecha, rombo, círculo, pata de gallo, etc.), tipo de trazo |
 | **Conexión rápida** | Haz clic en los puntos de un elemento seleccionado, o arrástralos, para crear elementos conectados |
 | **Mano alzada** | Lápiz, resaltador, borrador (trazos enteros o solo la parte tocada) |
 | **Marcos** | Áreas o diapositivas con formatos (16:9, 4:3, A4, cuadrado, smartphone); el contenido se mueve junto con el marco |
 | **Tarjetas** | Tareas con descripción, responsable, fecha de vencimiento, estado, prioridad, story points, número de ticket, etiquetas y color |
 | **Bloques de código** | Código fuente con resaltado de sintaxis para 13 lenguajes, números de línea, esquema claro u oscuro, botón de copiar |
-| **Diagrama a partir de texto** | Introduce diagramas de flujo, de secuencia, de estados, de clases y entidad-relación en sintaxis Mermaid, con vista previa en vivo; el resultado son formas y conectores normales y editables |
+| **Diagrama a partir de texto** | Introduce diagramas de flujo, de secuencia, de estados, de clases y entidad-relación en sintaxis Mermaid, o diagramas de secuencia, clases, actividades, estados, componentes y casos de uso en una parte de la sintaxis PlantUML, con vista previa en vivo; se indican las líneas omitidas; el resultado son formas y conectores normales y editables |
 | **Tablas** | Seleccionar celdas y rangos; copiar y pegar celdas, también con programas de hojas de cálculo; por celda negrita, cursiva, subrayado, tachado, alineación, tamaño de letra, color de texto y de celda; insertar y eliminar filas/columnas en cualquier posición; arrastrar anchos de columna y alturas de fila; manejo con el teclado como en una hoja de cálculo; columnas como número, moneda, porcentaje, barra de progreso, fecha, selección o persona, con totales y celdas resaltadas |
 | **Mapas mentales** | Selecciona un nodo y pulsa **Tab** para un nodo hijo y **Enter** para un nodo hermano |
 | **Imágenes** | mediante carga, arrastrar y soltar o desde el portapapeles; las imágenes grandes se reducen automáticamente |
@@ -211,6 +211,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Títulos:** Marca textos como título 1 a 5. Los usan el esquema, los lectores de pantalla, SVG, PowerPoint y los marcadores del PDF.
 - **Bordes de celda:** Color y estilo de línea por celda, fila, columna o para toda la tabla.
 - **Ajustes predefinidos de herramientas:** Guarda con un nombre los ajustes de lápiz, marcador, notas, formas y texto, y elige un tamaño de letra estándar.
+- **Esquemas de colores para marcos:** Ocho esquemas recolorean un marco con sus notas, formas, textos y líneas, con vista previa y un solo paso para deshacer. Lo bloqueado no cambia.
 - **Bloques de diseño:** Composiciones agrupadas y listas para usar, como línea de tiempo, comparación o cifras clave.
 - **Conexiones en una lista:** Ctrl+. muestra adónde llevan las líneas de un elemento y salta allí, también para lectores de pantalla.
 - **Insertar tableros en otras páginas:** Muestra un tablero o un solo marco en tu intranet, solo para ver y sin cuenta, con caducidad y revocable en cualquier momento. Desactivado por defecto; la administración indica los sitios permitidos.
@@ -317,6 +318,7 @@ Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
 - Marcos seleccionados por separado como PDF o PNG
 - PowerPoint: una diapositiva por marco con texto y formas editables y el título del marco en el campo de título
 - Dibujo de Visio (`.vsdx`) de todo el tablero con formas, líneas, textos y tablas editables; abierto en LibreOffice Draw, sin probar en Visio
+- Archivo BPMN 2.0 (`.bpmn`) del tablero, de los marcos elegidos o de la selección, con la disposición; un diálogo indica lo que BPMN no puede expresar. Comprobado con el esquema BPMN, sin probar en otros programas
 - Archivo PDF con una página de imagen por marco en el orden y tamaño del marco, títulos como marcadores, generado en el navegador; «Imprimir a PDF» mantiene el texto seleccionable
 - JSON como copia de seguridad; importación al tablero o como tablero nuevo
 - Tarjetas desde CSV/tablas, diagramas a partir de texto (véase arriba)
@@ -903,6 +905,6 @@ Excepciones y contenido de terceros, detalles en [THIRD_PARTY_NOTICES.md](THIRD_
 - **Contraseñas frecuentes**: [SecLists](https://github.com/danielmiessler/SecLists) (MIT).
 
 Los nombres de productos y métodos mencionados (p. ej., Jira, Azure DevOps, Excel, Microsoft Teams, Slack, Mattermost, Rocket.Chat,
-Matrix, Kubernetes, Mermaid, UML, BPMN) pertenecen a sus respectivos titulares y sirven solo como descripción; esto no implica
+Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN) pertenecen a sus respectivos titulares y sirven solo como descripción; esto no implica
 ninguna relación ni respaldo. vibeboard es un proyecto de código abierto independiente, sin relación con Vibe, Inc. ni con
 sus productos. No hay garantía; véase [LICENSE](LICENSE).

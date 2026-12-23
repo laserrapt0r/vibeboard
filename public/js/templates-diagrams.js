@@ -217,10 +217,10 @@ export const DIAGRAM_TEMPLATES = [
       const b = new B();
       b.frame(0, 0, 1980, 1080, T('Prozessmodell'));
       b.heading(60, 40, T('Störungsbearbeitung (BPMN)'), T('Kreis dünn = Start · Kreis dick = Ende · Raute mit × = Entweder-oder · Pfeile = Reihenfolge'), 1500);
-      const lanes = [T('Anwender/in'), T('Service Desk'), T('2nd Level')];
-      lanes.forEach((t, i) => {
-        b.shape(60, 190 + i * 260, 140, 260, { shape: 'rect', text: t, fontSize: 16, bold: true, fill: '#f1f3f5', stroke: LINE, strokeWidth: 1.5, locked: true });
-        b.shape(200, 190 + i * 260, 1720, 260, { shape: 'rect', fill: i % 2 ? '#ffffff' : '#fcfcfd', stroke: LINE, strokeWidth: 1.5, locked: true });
+      // Pool und Lanes als BPMN-Formen: So kennt auch der BPMN-Export die Bahnen
+      b.shape(60, 190, 1860, 780, { shape: 'pool', text: T('Störungsbearbeitung'), fontSize: 16, bold: true, fill: '#f1f3f5', stroke: LINE, strokeWidth: 1.5, locked: true });
+      [T('Anwender/in'), T('Service Desk'), T('2nd Level')].forEach((t, i) => {
+        b.shape(98, 190 + i * 260, 1822, 260, { shape: 'lane', text: t, fontSize: 16, bold: true, fill: i % 2 ? '#ffffff' : '#fcfcfd', stroke: LINE, strokeWidth: 1.5, locked: true });
       });
       const task = (x, y, t) => b.shape(x, y, 200, 90, { shape: 'roundrect', text: t, fontSize: 15, fill: '#ffffff', stroke: INK });
       const ev = (kind, x, y, t) => b.shape(x, y, 56, 56, { shape: kind, text: t, fontSize: 13, fill: '#ffffff', stroke: INK });
