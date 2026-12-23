@@ -37,7 +37,7 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     for (let i = 0; i < data.length; i += 997) data[i] = i % 251;
     let reads = [], gone = false, ranges = true;
     const server = http.createServer(async (req, res) => {
-      const sent = await sendStored(req, res, { userId: req.headers['x-person'] || '1', size: data.length, version: 'v1', headers: { 'Content-Type': 'video/mp4' }, ranges, read: async (from, length) => {
+      const sent = await sendStored(req, res, { user: { id: req.headers['x-person'] || '1' }, boardId: 'b', size: data.length, version: 'v1', headers: { 'Content-Type': 'video/mp4' }, ranges, read: async (from, length) => {
         reads.push(length);
         return gone ? null : data.subarray(from, from + length);
       } });
@@ -109,6 +109,33 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     for (const leave of [x2, y1, l3]) leave();
     const again = await Promise.all([enter('z'), enter('z'), enter('y')]);
     for (const leave of again) leave();
+
+    // Wer schon viel belegt, rückt nicht vor anderen nach
+    const fair = turns({ running: 4, mine: 4, few: 2, together: 3, waitMs: 1000, message: 'voll' }), order = [];
+    const held = [await fair('a'), await fair('a'), await fair('b'), await fair('b')];
+    const later = ['a', 'a', 'c'].map((who) => fair(who).then((leave) => (order.push(who), leave)));
+    held[0]();
+    await new Promise(setImmediate);
+    assert.deepStrictEqual(order, ['c'], 'zuerst, wer noch keinen Platz hat');
+    held[2]();
+    await new Promise(setImmediate);
+    assert.deepStrictEqual(order, ['c', 'a'], 'ab der Hälfte höchstens few je Person');
+    held[1]();
+    held[3]();
+    for (const leave of await Promise.all(later)) leave();
+    // Gäste zählen auch gemeinsam
+    const guests = await Promise.all(['g1', 'g2', 'g3'].map((g) => fair(g, null, 'gäste')));
+    let fourth = false;
+    const g4 = fair('g4', null, 'gäste').then((leave) => {
+      fourth = true;
+      return leave;
+    });
+    (await fair('mitglied'))();
+    await new Promise(setImmediate);
+    assert.ok(!fourth, 'Gäste eines Boards lassen anderen Platz');
+    guests[0]();
+    (await g4)();
+    for (const leave of guests.slice(1)) leave();
   }
 
   /* ---- Tröpfelnde Uploads ---- */
@@ -118,7 +145,7 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     const seen = [];
     const server = http.createServer((req, res) => {
       bodyDeadline(req, res);
-      readRaw(req, 1e6, { steady: req.url === '/datei' }).then((b) => [200, String(b.length)], (e) => [e.status || 499, e.message]).then(([status, text]) => {
+      readRaw(req, 1e6, { steady: req.url !== '/anders', patient: req.url === '/klein' }).then((b) => [200, String(b.length)], (e) => [e.status || 499, e.message]).then(([status, text]) => {
         seen.push(status);
         if (!res.destroyed) res.writeHead(status, { Connection: 'close' }).end(text);
       });
@@ -144,6 +171,8 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     assert.strictEqual(await drip('/datei', 1, 500), 408, 'tröpfelnd');
     assert.ok(Date.now() - t0 < 1500, 'und zwar bald');
     assert.strictEqual(await drip('/datei', 1, 500, 500000), 408, 'erst schnell, dann tröpfelnd');
+    assert.strictEqual(await drip('/klein', 10, 12), 200, 'klein und langsam, aber innerhalb der üblichen Frist');
+    assert.strictEqual(await drip('/klein', 1, 500), 408, 'danach gilt auch hier das Mindesttempo');
     assert.strictEqual(await drip('/datei', 8000, 40), 200, 'stetig, aber länger als die Frist der übrigen Routen');
     assert.ok([408, 'getrennt'].includes(await drip('/anders', 8000, 40)), 'Für andere Routen bleibt die feste Frist');
     assert.strictEqual(await drip('/anders', 100, 3), 200);
@@ -171,6 +200,17 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     assert.strictEqual((await run('viel')).stopped, 'size');
     const loud = await run('laut');
     assert.ok(loud.stopped === 'died' && loud.stderr.length <= 2000);
+    // Ohne freie Dateinummern liefert spawn einen Prozess ohne Leitungen und meldet den Fehler erst danach
+    const cp = require('child_process'), spawn0 = cp.spawn;
+    delete require.cache[require.resolve('../lib/side-process')];
+    cp.spawn = () => {
+      const p = new (require('events'))();
+      process.nextTick(() => p.emit('error', Object.assign(new Error('spawn EMFILE'), { code: 'EMFILE' })));
+      return p;
+    };
+    const failed = await require('../lib/side-process').run(file, 1, { memoryMb: 64, ms: 3000, maxOutput: 1e6 });
+    cp.spawn = spawn0;
+    assert.ok(failed.stopped === 'died' && failed.code === 'EMFILE', 'ein gescheiterter Start beendet den Server nicht');
     assert.strictEqual((await run('speicher')).stopped, 'died', 'Speichermangel in JSON.parse beendet nur den eigenen Prozess');
   }
 

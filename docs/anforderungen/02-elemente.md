@@ -614,7 +614,7 @@
   - Erlaubt sind MP4, WebM, MOV, MP3, M4A, OGG und WAV. Der Server erkennt sie am Inhalt und prüft sie auf Schadsoftware. Umgewandelt wird nichts: Kann der Browser eine Aufnahme nicht abspielen, was bei MOV vorkommt, bietet er sie als Datei an.
   - Die Administration kann Ton und Video abschalten und die größte Datei festlegen (1 bis 100 MB, Standard 25). Das Speicherkontingent gilt wie für andere Dateien.
   - Mehrere Dateien auf einmal lädt der Browser nacheinander hoch und zeigt, welche gerade läuft und wie weit sie ist. Ist auf dem Server kein Platz frei, wartet er und versucht es bis zu zehn Minuten lang von selbst noch einmal.
-  - Das Hochladen darf so lange dauern, wie die Datei braucht, solange mindestens 64 KB je Sekunde ankommen; sonst endet es nach 20 Sekunden mit einer Meldung ([REQ-SEC-009](11-sicherheit.md)).
+  - Das Hochladen darf so lange dauern, wie die Datei braucht, solange mindestens 64 KB je Sekunde ankommen; sonst endet es mit einer Meldung, bei Ton und Video nach 20 Sekunden, bei anderen Dateien nach 60 ([REQ-SEC-009](11-sicherheit.md)).
   - Doppelklick öffnet den Player. Nichts spielt von selbst, und auf dem Board lädt der Browser nichts davon.
   - Sonst gelten die Regeln für Dateianhänge (REQ-ELEM-017): Privates und Verborgenes, Kopien, Versionen, Einbettung, Vorlagenlink, API, Aufräumen. Wer nicht herunterladen darf, kann weiterhin abspielen; zum Abspielen erhält der Browser die Datei.
   - Angaben in der Datei, etwa Gerät oder Aufnahmeort, bleiben wie bei Office-Dokumenten unverändert. Im Inkognito-Modus lässt sich nichts hochladen.
