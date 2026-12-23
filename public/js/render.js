@@ -1794,7 +1794,10 @@ function reactionsMarkup(el, env) {
 }
 
 // Dateianhänge: Symbol nach Dateityp
-const FILE_KINDS = { pdf: [T('PDF'), '#e03131'], doc: [T('DOC'), '#1c7ed6'], docx: [T('DOC'), '#1c7ed6'], odt: [T('ODT'), '#1c7ed6'], xls: [T('XLS'), '#2f9e44'], xlsx: [T('XLS'), '#2f9e44'], ods: [T('ODS'), '#2f9e44'], csv: [T('CSV'), '#2f9e44'], ppt: [T('PPT'), '#e8590c'], pptx: [T('PPT'), '#e8590c'], odp: [T('ODP'), '#e8590c'], txt: [T('TXT'), '#495057'], md: [T('MD'), '#495057'], json: [T('JSON'), '#7048e8'] };
+const FILE_KINDS = { pdf: [T('PDF'), '#e03131'], doc: [T('DOC'), '#1c7ed6'], docx: [T('DOC'), '#1c7ed6'], odt: [T('ODT'), '#1c7ed6'], xls: [T('XLS'), '#2f9e44'], xlsx: [T('XLS'), '#2f9e44'], ods: [T('ODS'), '#2f9e44'], csv: [T('CSV'), '#2f9e44'], ppt: [T('PPT'), '#e8590c'], pptx: [T('PPT'), '#e8590c'], odp: [T('ODP'), '#e8590c'], txt: [T('TXT'), '#495057'], md: [T('MD'), '#495057'], json: [T('JSON'), '#7048e8'],
+  mp4: [T('VIDEO'), '#c2255c'], webm: [T('VIDEO'), '#c2255c'], mov: [T('VIDEO'), '#c2255c'], mp3: [T('TON'), '#0c8599'], m4a: [T('TON'), '#0c8599'], ogg: [T('TON'), '#0c8599'], wav: [T('TON'), '#0c8599'] };
+// Zum Abspielen: 'video', 'audio' oder null
+export const mediaKind = (name) => (/\.(mp4|webm|mov)$/i.test(name || '') ? 'video' : /\.(mp3|m4a|ogg|wav)$/i.test(name || '') ? 'audio' : null);
 export function fileKind(name) {
   const ext = (/\.([a-z0-9]{1,5})$/i.exec(String(name || '')) || [])[1];
   return own(FILE_KINDS, ext && ext.toLowerCase()) || [T('DATEI'), '#868e96'];
@@ -1975,6 +1978,10 @@ function renderBody(el, env) {
       const pv = el.preview && el.fileId && env.boardId && !env.noExternal;
       if (pv) {
         out += `<image href="/api/boards/${encodeURIComponent(env.boardId)}/files/${encodeURIComponent(el.fileId)}/preview" x="${x + 6}" y="${y + 6}" width="${Math.max(0, w - 12)}" height="${Math.max(0, h - head - 12)}" preserveAspectRatio="xMidYMin meet"/>`;
+      } else if (mediaKind(el.name)) {
+        // Abgespielt wird erst im Betrachter, das Board lädt von der Aufnahme nichts
+        const r = Math.max(4, Math.min(w, h - head) * 0.24), cx = x + w / 2, cy = y + (h - head) / 2;
+        out += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}"/><path d="M${cx - r * 0.3},${cy - r * 0.45} L${cx + r * 0.5},${cy} L${cx - r * 0.3},${cy + r * 0.45} Z" fill="#fff"/>`;
       } else {
         const s = Math.min(w, h - head) * 0.45;
         const cx = x + w / 2, cy = y + (h - head) / 2;

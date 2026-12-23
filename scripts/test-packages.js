@@ -1,0 +1,183 @@
+'use strict';
+// Prüft ohne Datenbank: Dateitypen von Ton und Video, stückweises Ausliefern, Verweise zwischen Boards, Vorlagenpakete samt feindlichen Eingaben
+// und Sprachnachrichten am Beitrag. Aufruf: npm run test:packages
+process.env.LOG_LEVEL = process.env.LOG_LEVEL || 'silent';
+const assert = require('assert');
+const http = require('http');
+const db = require('../lib/db');
+db.query = async () => ({ rows: [], rowCount: 0 });
+db.one = async () => null;
+const files = require('../lib/files');
+const { sendStored, parseRange, PIECE, MAX_RANGE } = require('../lib/send-stored');
+const links = require('../lib/board-links');
+const { gate } = require('../lib/gate');
+const { compute, LIMITS } = require('../lib/template-package');
+const { sanitizeElement } = require('../lib/sanitize');
+const { audioType } = require('../lib/recordings');
+
+const get = (port, headers) => new Promise((resolve, reject) => http.get({ port, headers, agent: false }, (res) => {
+  const parts = [];
+  res.on('data', (d) => parts.push(d));
+  res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) }));
+  res.on('error', reject);
+}).on('error', reject));
+
+(async () => {
+  /* ---- Teilbereiche ---- */
+  {
+    const cases = [['bytes=0-', { from: 0, to: 99 }], ['bytes=10-19', { from: 10, to: 19 }], ['bytes=90-500', { from: 90, to: 99 }], ['bytes=-10', { from: 90, to: 99 }], ['bytes=-500', { from: 0, to: 99 }], ['bytes=100-', 'bad'], ['bytes=-0', 'bad'],
+      ['bytes=20-10', null], ['bytes=-', null], ['bytes=0-1,5-6', null], ['zeilen=0-1', null], ['bytes=0x1-2', null], ['bytes=1e2-', null], ['bytes=9999999999999999999-', null], [undefined, null]];
+    for (const [head, want] of cases) assert.deepStrictEqual(parseRange(head, 100), want, String(head));
+
+    const data = Buffer.alloc(5 * 1024 * 1024 + 7, 0);
+    for (let i = 0; i < data.length; i += 997) data[i] = i % 251;
+    let reads = [], gone = false, ranges = true;
+    const server = http.createServer(async (req, res) => {
+      const sent = await sendStored(req, res, { size: data.length, version: 'v1', headers: { 'Content-Type': 'video/mp4' }, ranges, read: async (from, length) => {
+        reads.push(length);
+        return gone ? null : data.subarray(from, from + length);
+      } });
+      if (sent === null) res.writeHead(404).end();
+    }).listen(0);
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address();
+    const whole = await get(port, {});
+    assert.ok(whole.status === 200 && whole.body.equals(data) && whole.headers['accept-ranges'] === 'bytes');
+    assert.ok(Math.max(...reads) <= PIECE, 'nie mehr als ein Stück im Speicher');
+    const open = await get(port, { Range: 'bytes=0-' });
+    assert.deepStrictEqual([open.status, open.body.length, open.headers['content-range']], [206, MAX_RANGE, `bytes 0-${MAX_RANGE - 1}/${data.length}`], 'ein offener Teilbereich ist begrenzt');
+    const mid = await get(port, { Range: 'bytes=700000-1400000' });
+    assert.ok(mid.status === 206 && mid.body.equals(data.subarray(700000, 1400001)));
+    const last = await get(port, { Range: 'bytes=-7' });
+    assert.ok(last.status === 206 && last.body.equals(data.subarray(-7)));
+    const far = await get(port, { Range: `bytes=${data.length}-` });
+    assert.deepStrictEqual([far.status, far.headers['content-range'], far.body.length], [416, `bytes */${data.length}`, 0]);
+    assert.strictEqual((await get(port, { 'If-None-Match': '"v1"' })).status, 304);
+    assert.strictEqual((await get(port, { Range: 'bytes=0-9', 'If-Range': '"alt"' })).status, 200, 'veralteter Stand: ganze Datei');
+    assert.strictEqual((await get(port, { Range: 'bytes=0-9', 'If-Range': '"v1"' })).status, 206);
+    ranges = false;
+    assert.strictEqual((await get(port, { Range: 'bytes=0-9' })).status, 200, 'ohne Teilbereiche immer ganz');
+    gone = true;
+    assert.strictEqual((await get(port, {})).status, 404, 'vor den Kopfzeilen gelöscht');
+    server.close();
+  }
+
+  /* ---- Plätze ---- */
+  {
+    const run = gate(2, { mine: 'eigene', busy: 'alle' });
+    let free;
+    const wait = new Promise((r) => (free = r));
+    const a = run(1, () => wait), b = run(2, () => wait);
+    await assert.rejects(run('1', () => 0), (e) => e.status === 429 && e.message === 'eigene');
+    await assert.rejects(run(3, () => 0), (e) => e.status === 429 && e.message === 'alle');
+    free();
+    await Promise.all([a, b]);
+    await assert.rejects(run(1, async () => {
+      throw new Error('kaputt');
+    }), /kaputt/);
+    assert.strictEqual(await run(1, () => 5), 5, 'auch nach einem Fehler ist der Platz wieder frei');
+  }
+
+  /* ---- Dateitypen ---- */
+  {
+    const head = (...parts) => Buffer.concat([...parts.map((p) => Buffer.from(p, 'latin1')), Buffer.alloc(64)]);
+    const real = {
+      mp4: head('\0\0\0\x20ftypisom'), mov: head('\0\0\0\x14ftypqt  '), m4a: head('\0\0\0\x20ftypM4A '), webm: head('\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\x82\x84webm'), mp3: head('ID3\x04'), ogg: head('OggS\0'), wav: head('RIFF\0\0\0\0WAVEfmt '),
+    };
+    const html = head('<!doctype html><script>alert(1)</script>'), svg = head('<svg xmlns="http://www.w3.org/2000/svg">');
+    for (const [ext, buf] of Object.entries(real)) {
+      const [mime, is] = files.mediaOf('Aufnahme.' + ext.toUpperCase());
+      assert.ok(files.MEDIA_MIMES.has(mime) && /^(audio|video)\//.test(mime) && is(buf), ext);
+      for (const wrong of [html, svg, Buffer.alloc(0), Buffer.from('%PDF-1.7'), head('PK\x03\x04')]) assert.ok(!is(wrong), `${ext} nimmt nur Aufnahmen`);
+    }
+    assert.ok(!files.mediaOf('x.mp4')[1](head('\0\0\0\x20ftypavif')) && !files.mediaOf('x.webm')[1](head('\x1a\x45\xdf\xa3\x9f\x42\x82\x88matroska')), 'Bilder und Matroska nicht');
+    for (const name of ['x.html', 'x.svg', 'x.constructor', 'x', 'mp4', 'x.mp4.html', '']) assert.strictEqual(files.mediaOf(name), null, name);
+    const s = { files: true, media: true, fileMaxMb: 10, mediaMaxMb: 25 };
+    assert.deepStrictEqual([files.maxMb('a.mp4', s), files.maxMb('a.pdf', s)], [25, 10]);
+    files.assertAllowed('a.mp4', s);
+    files.assertAllowed('a.pdf', { ...s, media: false });
+    for (const [name, off] of [['a.mp4', { media: false }], ['a.mp4', { files: false }], ['a.pdf', { files: false }]]) assert.throws(() => files.assertAllowed(name, { ...s, ...off }), (e) => e.status === 403);
+    assert.ok(audioType(real.ogg) && !audioType(html));
+  }
+
+  /* ---- Sprachnachricht am Beitrag ---- */
+  {
+    const said = (voice) => sanitizeElement({ id: 'k1', type: 'comment', x: 0, y: 0, thread: [{ id: 'm1', uid: '1', author: 'A', text: '', ts: 1, voice }] })?.thread?.[0]?.voice;
+    assert.deepStrictEqual(said({ id: 'abcdefgh1234', ms: 4200, src: 'https://fremd.example/x' }), { id: 'abcdefgh1234', ms: 4200 }, 'nur Kennung und Dauer');
+    for (const bad of [{ id: '../../etc', ms: 1 }, { id: 5 }, 'abcdefgh1234', [], null]) assert.strictEqual(said(bad), undefined);
+  }
+
+  /* ---- Verweise zwischen Boards ---- */
+  {
+    const ids = new Map([['boardEins1', 0], ['boardZwei2', 1]]), next = ['neuEins000', 'neuZwei000'], own = ['tafel.example.org'];
+    const el = { id: 't1', type: 'text', text: 'Siehe https://tafel.example.org/board/boardZwei2#el=x und mehr', link: 'https://tafel.example.org/board/boardEins1', src: 'data:/board/boardEins1', runs: [{ s: 0, e: 5, b: true }, { s: 54, e: 57, b: true }] };
+    const word = (e) => e.text.slice(e.runs[1].s, e.runs[1].e), before = word(el);
+    const held = links.toHolders(el, ids);
+    assert.strictEqual(held.text, 'Siehe https://board.invalid/1#el=x und mehr');
+    assert.ok(held.link === 'https://board.invalid/0' && held.src === el.src && word(held) === before, 'Formatierung bleibt am Wort');
+    const back = links.fromHolders(held, 'https://neu.example.org', next);
+    assert.ok(back.text === 'Siehe https://neu.example.org/board/neuZwei000#el=x und mehr' && back.link === 'https://neu.example.org/board/neuEins000' && word(back) === before);
+    assert.strictEqual(links.toHolders({ id: 'a', type: 'text', text: 'https://tafel.example.org/board/fremdesBoard' }, ids).text, 'https://tafel.example.org/board/fremdesBoard', 'andere Boards bleiben');
+    assert.strictEqual(links.fromHolders({ id: 'a', type: 'text', text: 'https://board.invalid/7 https://board.invalid/1234' }, 'https://neu.example.org', next).text, 'https://board.invalid/7 https://board.invalid/1234', 'unbekannte Nummern bleiben ohne Ziel');
+
+    for (const url of ['https://tafel.example.org/x', 'https://a.tafel.example.org', 'http://localhost:3000', 'http://10.0.0.5/', 'http://[::1]/', 'https://wiki.intranet/x', 'http://server/', 'mailto:a@b.de', 'https://fremd.example.com/board/abcdef123', 'https://board.invalid/abc', 'http://2130706433/']) assert.ok(links.isInner(url, own), url);
+    for (const url of ['https://example.com/', 'https://nichttafel.example.org/', 'https://board.invalid/12', 'https://board.invalid/3#el=a']) assert.ok(!links.isInner(url, own), url);
+    const text = 'Frag anna.muster@firma.example oder http://10.1.2.3/plan, sonst https://example.com/a';
+    const out = links.withoutInner({ id: 'a', type: 'text', text, link: 'http://10.1.2.3/', runs: [{ s: 0, e: 4, b: true, l: 'http://10.1.2.3/' }] }, own);
+    assert.ok(out.text.length === text.length && !/anna|firma|10\.1/.test(JSON.stringify(out)) && out.text.includes('https://example.com/a') && !('link' in out) && !('l' in out.runs[0]));
+    assert.strictEqual(links.withoutInner({ id: 'a', type: 'link', url: 'http://10.1.2.3/' }, own), null);
+  }
+
+  /* ---- Vorlagenpakete ---- */
+  {
+    const refused = (file, what) => assert.rejects(compute({ op: 'unpack', file: Buffer.from(typeof file === 'string' ? file : JSON.stringify(file)) }), (e) => e.status === 422, what);
+    const box = (o = {}) => ({ id: 'a1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Hallo', ...o });
+    const pack = (elements, o = {}) => ({ format: LIMITS.format, version: 1, templates: [{ name: 'V', elements }], ...o });
+    const read = async (d) => {
+      const r = await compute({ op: 'unpack', file: Buffer.from(JSON.stringify(d)) });
+      return { ...r, els: r.templates.map((t) => JSON.parse(t.data)) };
+    };
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+    // Aus der Datenbank in die Datei und zurück
+    const own = ['tafel.example.org'];
+    const secret = { author: 'Anna Muster', authorId: '7', uid: '7', reactions: { '👍': { 7: 'Anna Muster' } } };
+    const made = await compute({ op: 'pack', own, templates: [{ name: 'Rückblick', description: 'D', icon: '⭐', lang: 'de', tags: ['x'], data: JSON.stringify([
+      box({ ...secret, text: 'Text http://10.0.0.8/plan und a.b@firma.example' }), { id: 'b1', type: 'image', x: 0, y: 0, w: 10, h: 10, src: png, ...secret }, { id: 'd1', type: 'file', x: 0, y: 0, w: 10, h: 10, fileId: 'abcdefgh1234', name: 'Geheim.pdf' },
+      { id: 'l1', type: 'link', x: 0, y: 0, w: 100, h: 100, url: 'https://tafel.example.org/intern' }, { id: 'k1', type: 'comment', x: 0, y: 0, thread: [{ id: 'm', uid: '7', author: 'Anna Muster', text: 'psst', ts: 1 }] },
+      { id: 'c1', type: 'connector', from: { id: 'a1' }, to: { id: 'l1' } }]) }], areas: [{ name: 'Bereich', description: '', icon: '🗂️', data: JSON.stringify([{ name: 'Eins', description: '', icon: '', classId: '4711', config: {}, elements: [box({ link: 'https://board.invalid/1' })] }, { name: 'Zwei', config: {}, elements: [] }]) }] });
+    assert.ok(!/Anna|firma|10\.0\.0|tafel|Geheim|psst|4711|authorId/.test(made.file), made.file);
+    assert.strictEqual(made.skipped, 1, 'die Linkkarte ins eigene Netz');
+    const again = await compute({ op: 'unpack', file: Buffer.from(made.file) });
+    assert.deepStrictEqual([again.templates.length, again.areas[0].boards.length, again.images.length], [1, 2, 1]);
+    assert.deepStrictEqual(JSON.parse(again.templates[0].data).map((e) => e.id), ['a1', 'b1'], 'die Verbindung ins Leere fehlt');
+    assert.strictEqual(JSON.parse(again.areas[0].boards[0].data)[0].link, 'https://board.invalid/1');
+
+    // Feindliche Dateien
+    await refused('', 'leer');
+    await refused('kein JSON', 'kein JSON');
+    await refused('[' .repeat(2e6), 'tief verschachtelt');
+    await refused('{"format":"vibeboard-templates","version":1,"templates":' + '['.repeat(60) + ']'.repeat(60) + '}', 'tiefer als erlaubt');
+    for (const [d, what] of [[[], 'Liste'], [{}, 'ohne Kennzeichen'], [pack([box()], { format: 'anders' }), 'anderes Format'], [pack([box()], { version: 2 }), 'neuere Fassung'], [pack([box()], { version: '1' }), 'Fassung als Text'], [pack('x'), 'Elemente als Text'], [pack([]), 'leere Vorlage'],
+      [pack([box()], { templates: { length: 1 } }), 'Vorlagen als Objekt'], [pack([box()], { templates: [null] }), 'null'], [{ format: LIMITS.format, version: 1, areas: [{ name: 'x', boards: [] }] }, 'Bereich ohne Boards'],
+      [pack([box()], { templates: Array(LIMITS.templates + 1).fill({ name: 'x', elements: [box()] }) }), 'zu viele Vorlagen'], [pack(Array(LIMITS.perTemplate + 1).fill(0)), 'zu viele Elemente'],
+      [{ format: LIMITS.format, version: 1, areas: [{ name: 'x', boards: Array(LIMITS.boards + 1).fill({ name: 'b', elements: [] }) }] }, 'zu viele Boards']]) await refused(d, what);
+    const { els } = await read(pack([box(), box({ text: 'doppelt' }), box({ id: 'a2', type: 'script' }), box({ id: 'a3', link: 'javascript:alert(1)', ...secret, locked: true, priv: '7', hidden: true, unbekannt: 1 }), box({ id: 'a4', text: 'a\u0000b\ud800' }), 5, null, 'x',
+      { id: 'a5', type: 'image', x: 0, y: 0, w: 1, h: 1, src: 'https://fremd.example/zaehler.png' }, { id: 'a6', type: 'image', x: 0, y: 0, w: 1, h: 1, src: 'data:text/html;base64,PGI+' }, box({ id: '../x' }), { id: 'c9', type: 'connector', from: { id: 'a1' }, to: { id: 'fehlt' } }]));
+    const text = JSON.stringify(els[0]);
+    assert.ok(!/javascript|Anna|doppelt|fremd\.example|text\/html|unbekannt|\\u0000|\\ud800|\.\.\/x/.test(text), text);
+    assert.deepStrictEqual(els[0].filter((e) => e.type === 'sticky').map((e) => e.id), ['a1', 'a3', 'a4']);
+    assert.ok(!els[0].some((e) => e.priv || e.hidden || e.type === 'connector'));
+    // Geerbte Eigenschaften lassen sich nicht unterschieben
+    await compute({ op: 'unpack', file: Buffer.from('{"format":"vibeboard-templates","version":1,"templates":[{"name":"x","__proto__":{"boese":1},"elements":[{"id":"a1","type":"sticky","x":0,"y":0,"w":9,"h":9,"text":"t","__proto__":{"boese":1}}]}]}') }).then((r) => assert.ok(!JSON.stringify(r).includes('boese') && ({}).boese === undefined));
+    // Viel Inhalt bleibt unter der Zeitgrenze
+    const t0 = performance.now();
+    await read(pack(Array.from({ length: 5000 }, (_, i) => box({ id: 'e' + i, text: 'Wort '.repeat(100) }))));
+    console.log(`Paket mit 5000 Elementen einlesen: ${Math.round(performance.now() - t0)} ms`);
+  }
+  console.log('Medien und Vorlagenpakete: bestanden');
+  process.exit(0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -69,6 +69,8 @@ jobs:
         run: npm run test:svg
       - name: Umwandeln, Lasso und Hintergrundfarbe
         run: npm run test:convert
+      - name: Ton, Video und Vorlagenpakete
+        run: npm run test:packages
       - name: Karten ordnen und Organigramm
         run: npm run test:cards
       - name: BPMN-Export, PlantUML und Farbschemata

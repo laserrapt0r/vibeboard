@@ -253,6 +253,7 @@
   - Kopien eines Boards und Versionskopien übernehmen die Dateien. Dateien ohne Verweis aus Elementen oder Versionen werden nach sieben Tagen entfernt; mit dem Board werden sie gelöscht.
   - Geändert in 4.31.0: Ein Speicherkontingent je Konto ist möglich, siehe REQ-ADMIN-018.
   - Geändert in 4.37.0: Eine Liste zeigt alle Dateien des Boards und löscht sie auf Wunsch, siehe [REQ-UPL-008](12-uploads-virenschutz.md).
+  - Geändert in 4.47.0: Auch Ton und Video sind erlaubt, siehe REQ-ELEM-049.
 
 ### REQ-ELEM-018 Diagramme aus Tabellen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -591,7 +592,8 @@
   - Der Knopf an der Karte dreht sie für alle um. Das dürfen Bearbeitende. Wer nur kommentieren darf, dreht sie um, wenn die Karte das erlaubt. Sperren, Moderation, Prüfungen und Rolle prüft der Server.
   - Wer nicht umdrehen darf, liest die andere Seite in einem Fenster nur für sich. Enter an der gewählten Karte tut dasselbe.
   - Die Rückseite ist kein Geheimnis, und der Dialog sagt das. Sie gilt für die Rechte wie der übrige Text der Notiz: Private und verborgene Karten geben sie nicht heraus.
-  - Suchen und Ersetzen auf dem Board finden beide Seiten. Bilder, PDF, PowerPoint und Visio zeigen die obenliegende Seite, der Textexport beide. Die Suche über alle Boards findet die Rückseite nicht.
+  - Suchen und Ersetzen auf dem Board finden beide Seiten. Bilder, PDF, PowerPoint und Visio zeigen die obenliegende Seite, der Textexport beide.
+  - Geändert in 4.47.0: Auch die Suche über alle Boards findet die Rückseite.
 
 ### REQ-ELEM-048 Punkte zum Aufkleben
 - **Seit:** 4.45.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -602,3 +604,13 @@
   - Ein Punkt ist ein Sticker (REQ-ELEM-012): Rechte, Sperren und Exporte gelten wie dort.
   - An etwas, das die Person nicht sehen darf, haftet kein Punkt. Der Server streicht den Bezug, ohne zu verraten, ob es das Ziel gibt.
   - Punkte sind nicht anonym, darauf weist ein Hinweis hin. Für verdeckte Stimmen gibt es Abstimmungen (REQ-MOD-002) und die Zustimmungsskala.
+
+### REQ-ELEM-049 Ton und Video auf dem Board
+- **Seit:** 4.47.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Aufnahmen liegen als Dateianhang auf dem Board und lassen sich dort abspielen.
+- **Akzeptanzkriterien:**
+  - Erlaubt sind MP4, WebM, MOV, MP3, M4A, OGG und WAV. Der Server erkennt sie am Inhalt und prüft sie auf Schadsoftware. Umgewandelt wird nichts: Kann der Browser eine Aufnahme nicht abspielen, was bei MOV vorkommt, bietet er sie als Datei an.
+  - Die Administration kann Ton und Video abschalten und die größte Datei festlegen (1 bis 100 MB, Standard 25). Das Speicherkontingent gilt wie für andere Dateien.
+  - Doppelklick öffnet den Player. Nichts spielt von selbst, und auf dem Board lädt der Browser nichts davon.
+  - Sonst gelten die Regeln für Dateianhänge (REQ-ELEM-017): Privates und Verborgenes, Kopien, Versionen, Einbettung, Vorlagenlink, API, Aufräumen. Wer nicht herunterladen darf, kann weiterhin abspielen; zum Abspielen erhält der Browser die Datei.
+  - Angaben in der Datei, etwa Gerät oder Aufnahmeort, bleiben wie bei Office-Dokumenten unverändert. Im Inkognito-Modus lässt sich nichts hochladen.

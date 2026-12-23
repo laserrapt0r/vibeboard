@@ -1,11 +1,12 @@
 // Dateianhänge: hochladen (Werkzeug oder Ablegen auf dem Board), Vorschau der ersten PDF-Seite, Betrachter
-// (PDF über pdf.js, Text direkt) und Download. Geprüft wird alles auf dem Server (Typ, Größe, Virenscan).
+// (PDF über pdf.js, Text direkt, Ton und Video über den Player des Browsers) und Download. Geprüft wird alles auf dem Server (Typ, Größe, Virenscan).
 import { T } from './i18n.js';
-import { h, api, ICONS, toast, modal, personHeader } from './util.js';
+import { h, api, ICONS, toast, modal, personHeader, MEDIA_ACCEPT } from './util.js';
 import { app, getEl, act, updateEl, addElements, makeElement, freeCenter, reveal, fitTo, setSelection } from './core.js';
-import { fileKind, fileSize } from './render.js';
+import { fileKind, fileSize, mediaKind } from './render.js';
 
 const ACCEPT = '.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.txt,.md,.csv,.json';
+const accepted = () => ACCEPT + (app.features?.media ? MEDIA_ACCEPT : '');
 const TEXT = /\.(txt|md|csv|json)$/i;
 const fileUrl = (el) => `/api/boards/${encodeURIComponent(app.boardId)}/files/${encodeURIComponent(el.fileId)}`;
 // Zum Anzeigen: gilt auch, wenn das Herunterladen eingeschränkt ist
@@ -51,10 +52,13 @@ function decodeText(buf) {
 
 async function upload(file, at) {
   if (app.viewOnly) return toast(T('Du darfst auf diesem Board keine Dateien anhängen.'));
-  if (!/\.[a-z0-9]{1,5}$/i.test(file.name) || !ACCEPT.split(',').some((x) => file.name.toLowerCase().endsWith(x))) {
-    return toast(T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON).`, 5000);
+  if (!/\.[a-z0-9]{1,5}$/i.test(file.name) || !accepted().split(',').some((x) => file.name.toLowerCase().endsWith(x))) {
+    return toast(app.features?.media ? T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON, MP4, WebM, MOV, MP3, M4A, OGG, WAV).` : T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON).`, 5000);
   }
-  toast(T`„${file.name}“ wird hochgeladen und geprüft …`, 2500);
+  const media = mediaKind(file.name);
+  // Erst hier: Der Server lehnte eine zu große Aufnahme ohnehin ab, aber die Verbindung bräche mitten im Hochladen ab
+  if (media && app.features.mediaMaxMb && file.size > app.features.mediaMaxMb * 1024 * 1024) return toast(T`Ton und Video dürfen höchstens ${app.features.mediaMaxMb} MB groß sein.`, 6000);
+  toast(T`„${file.name}“ wird hochgeladen und geprüft …`, media ? 60000 : 2500);
   let info;
   try {
     const r = await fetch(`/api/boards/${encodeURIComponent(app.boardId)}/files`, {
@@ -68,12 +72,14 @@ async function upload(file, at) {
     return toast(`„${file.name}“: ${e.message}`, 6000);
   }
   placeFile(info, at, file);
+  if (media) toast(T`„${file.name}“ liegt auf dem Board. Ein Doppelklick spielt die Aufnahme ab.`, 4000);
 }
 
 // Kachel zur gespeicherten Datei anlegen
 function placeFile(info, at, file) {
-  const p = at || freeCenter(220, 260);
-  const el = makeElement('file', p.x - 110, p.y - 130, { w: 220, h: 260, fileId: info.id, name: info.name, mime: info.mime, size: info.size });
+  const [w, hgt] = { video: [320, 224], audio: [260, 140] }[mediaKind(info.name)] || [220, 260];
+  const p = at || freeCenter(w, hgt);
+  const el = makeElement('file', p.x - w / 2, p.y - hgt / 2, { w, h: hgt, fileId: info.id, name: info.name, mime: info.mime, size: info.size });
   addElements([el]);
   if (!at) reveal(el);
   if (file && /\.pdf$/i.test(info.name)) makePreview(el, file).catch(() => {});
@@ -159,7 +165,10 @@ async function placePages(el) {
   toast(doc.numPages > pages ? T`Die ersten ${pages} von ${doc.numPages} Seiten liegen auf dem Board.` : pages === 1 ? T('1 Seite liegt auf dem Board.') : T`${pages} Seiten liegen auf dem Board.`, 5000);
 }
 
-app.on('pickFile', () => picker.click());
+app.on('pickFile', () => {
+  picker.accept = accepted();
+  picker.click();
+});
 app.on('dropFile', (f, at) => upload(f, at));
 // Von einer Webadresse: Die Datei liegt schon auf dem Server, für die Vorschau holt sie der Browser einmal
 app.on('fileStored', async (info, at) => {
@@ -174,6 +183,16 @@ app.on('fileStored', async (info, at) => {
 
 /* ---------------- Betrachter ---------------- */
 
+// Ton oder Video mit den Bedienelementen des Browsers. Nichts spielt von selbst; den Inhalt holt der Browser stückweise.
+function player(el, kind, fallback) {
+  const media = h(kind, { class: 'file-media', controls: true, preload: 'metadata', playsInline: true, 'aria-label': el.alt || el.name || T('Aufnahme') });
+  if (!app.canCopy) media.setAttribute('controlsList', 'nodownload');
+  // Nicht jeder Browser spielt jede Aufnahme (vor allem MOV): dann bleibt sie eine gewöhnliche Datei
+  media.addEventListener('error', () => media.replaceWith(fallback()), { once: true });
+  media.src = fileUrl(el) + '/media';
+  return media;
+}
+
 app.on('openFile', async (id) => {
   const el = getEl(id);
   if (!el || el.hidden) return;
@@ -186,6 +205,12 @@ app.on('openFile', async (id) => {
     body), { wide: true });
   if (!el.fileId) {
     body.append(h('p', { class: 'muted pad' }, T('Die Datei ist auf diesem Board nicht vorhanden (z. B. aus einem Import ohne Anhänge).')));
+    return;
+  }
+  const media = mediaKind(el.name);
+  if (media) {
+    body.append(player(el, media, () => h('div', { class: 'file-noprev' }, h('span', { class: 'file-kind big', style: { background: color } }, label),
+      h('p', { class: 'muted' }, app.canCopy ? T('Dieser Browser kann die Aufnahme nicht abspielen. Du kannst sie herunterladen und mit einem anderen Programm öffnen.') : T('Dieser Browser kann die Aufnahme nicht abspielen.')))));
     return;
   }
   try {
@@ -225,7 +250,7 @@ app.on('openFile', async (id) => {
 // Kontextleiste: Öffnen und Herunterladen
 app.on('ctxItems', (items, sel, { one }) => {
   if (!one || one.type !== 'file') return;
-  items.push({ label: T('Öffnen / Vorschau (Doppelklick)'), icon: 'search', onClick: () => app.emit('openFile', one.id) });
+  items.push({ label: mediaKind(one.name) ? T('Abspielen (Doppelklick)') : T('Öffnen / Vorschau (Doppelklick)'), icon: mediaKind(one.name) ? 'play' : 'search', onClick: () => app.emit('openFile', one.id) });
   if (one.fileId && !app.viewOnly && (/\.pdf$/i.test(one.name || '') || (converter && OFFICE.test(one.name || '')))) {
     items.push({ label: T('Seiten auf das Board legen'), icon: 'layers', onClick: () => placePages(one) });
   }

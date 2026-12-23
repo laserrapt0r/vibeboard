@@ -6,6 +6,7 @@ import { h, api, ICONS, toast, modal, promptDialog, confirmDialog, initials, rel
 import { TEMPLATES } from './templates.js';
 import { templateGallery, loadCustom, byRecent, loadTemplate, markTemplateUsed, fillPreview } from './gallery.js';
 import { menu } from './menu.js';
+import { followJob, refusedNames, saveAreaDialog, openAreaTemplates, openPackageExport, pickPackage } from './area-templates.js';
 import { openShareDialog } from './share.js';
 import { openProfileDialog, accountMenuItems, webhooksEnabled, brandingReady } from './account.js';
 import { teamLinksSection } from './team-links.js';
@@ -186,6 +187,13 @@ function newBoardMenu(anchor) {
     ...quickTemplates().map((t) => ({ label: `${t.icon}  ${t.name}`, onClick: () => createFromTemplate(t) })),
     '-',
     { label: T('Alle Vorlagen …'), icon: 'template', onClick: openAllTemplates },
+    { label: T('Bereich aus Vorlage …'), icon: 'folder', onClick: () => openAreaTemplates(async (id) => {
+      await load();
+      setView({ kind: 'folder', id });
+    }) },
+    '-',
+    { label: T('Vorlagenpaket einlesen …'), icon: 'upload', onClick: pickPackage },
+    { label: T('Vorlagen als Paket ausgeben …'), icon: 'download', onClick: openPackageExport },
   ], { placement: 'bottom' });
 }
 
@@ -728,23 +736,11 @@ function renderTagFilter(list) {
 }
 
 async function duplicateFolder(f, skip = false) {
-  toast(T('Der Ordner wird kopiert …'), 60000);
   try {
-    let r = await api(`/api/folders/${f.id}/duplicate`, { method: 'POST', body: { skip } });
-    // Große Ordner brauchen länger als eine Anfrage: nachfragen, bis das Ergebnis da ist. Kurze Aussetzer der Verbindung zählen nicht.
-    for (let failed = 0; r.running;) {
-      toast(T('Der Ordner wird kopiert …'), 60000);
-      try {
-        r = await api(`/api/folder-copies/${r.job}`, { quiet: true });
-        failed = 0;
-      } catch (e) {
-        if (e.status || e.code || ++failed > 5) throw e;
-        await new Promise((next) => setTimeout(next, 2000 * failed));
-      }
-    }
+    const r = await followJob(api(`/api/folders/${f.id}/duplicate`, { method: 'POST', body: { skip } }), T('Der Ordner wird kopiert …'));
     if (r.refused.length) {
       toast(T('Es wurde nichts kopiert.'));
-      const names = r.refused.map((x) => `„${x.name}“`).join(', ');
+      const names = refusedNames(r);
       if (await confirmDialog(T('Nicht alle Boards lassen sich kopieren'), T`Diese Boards lassen sich gerade nicht kopieren: ${names}. Soll der Ordner ohne sie kopiert werden?`, T('Ohne sie kopieren'))) await duplicateFolder(f, true);
       return;
     }
@@ -767,6 +763,7 @@ function folderMenuItems(f) {
       load();
     } },
     { label: T('Ordner mit Boards duplizieren'), icon: 'copy', onClick: () => duplicateFolder(f) },
+    { label: T('Ordner als Vorlage speichern …'), icon: 'template', onClick: () => saveAreaDialog(f, data.teams) },
     !mine ? null : { label: T('Ordner löschen'), icon: 'trash', danger: true, onClick: async () => {
       if (!(await confirmDialog(T('Ordner löschen'), T`Der Ordner „${f.name}“ wird gelöscht. Die Boards darin bleiben erhalten.`, T('Löschen'), true))) return;
       await api(`/api/folders/${f.id}`, { method: 'DELETE' }).catch((e) => toast(e.message));

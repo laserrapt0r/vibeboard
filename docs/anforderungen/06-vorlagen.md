@@ -119,3 +119,25 @@
 - **Akzeptanzkriterien:**
   - „Layout-Baustein einfügen …“ im Boardmenü und im Kontextmenü zeigt neun Bausteine mit Vorschau, etwa drei Schritte, Zeitstrahl, Gegenüberstellung, Kennzahlen und Organigramm.
   - Ein Baustein kommt auf freie Fläche, ist gruppiert und ausgewählt und besteht aus gewöhnlichen, frei änderbaren Elementen. Einfügen ist ein Schritt für Rückgängig.
+
+### REQ-TPL-015 Vorlagen für ganze Bereiche
+- **Seit:** 4.47.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wiederkehrende Vorhaben brauchen oft mehrere Boards. Sie lassen sich zusammen speichern und anlegen.
+- **Akzeptanzkriterien:**
+  - „Ordner als Vorlage speichern …“ im Ordnermenü übernimmt alle Boards des Ordners, die die Person kopieren darf, höchstens 30, zusammen 20.000 Elemente und 20 MB. Lassen sich einzelne nicht kopieren, fragt der Browser nach, bevor etwas entsteht.
+  - Gespeichert ist je Board, was ein Vorlagenlink weitergäbe (REQ-TPL-013), dazu ohne Dateianhänge. Private Elemente aller Personen, verborgene Bereiche, Kommentare und Angaben zu Personen fehlen.
+  - Die Vorlage ist persönlich oder gehört einem Team. Externe Teammitglieder verwenden sie, legen aber keine an. Löschen darf, wer sie angelegt hat, im Team auch die Verwaltung. Je Person und je Team sind 30 möglich.
+  - „Bereich aus Vorlage …“ unter „Neues Board“ legt alle Boards in einem neuen persönlichen Ordner an, alles oder nichts. Sie gehören der Person und sind nicht freigegeben.
+  - Links zwischen den Boards der Vorlage führen danach zu den neuen Boards, Links auf andere Boards bleiben.
+  - Die Vertraulichkeitsstufe jedes Boards gilt auch für das neue ([REQ-ADMIN-026](10-administration.md)). Wird die Stufe gelöscht, tritt an ihre Stelle dieselbe wie bei Boards.
+  - Speichern und Anlegen laufen als Vorgang wie das Duplizieren von Ordnern, je Person einer. Rechte prüft der Server zu Beginn und noch einmal vor dem Speichern.
+
+### REQ-TPL-016 Vorlagenpakete
+- **Seit:** 4.47.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Eigene Vorlagen lassen sich als Datei in eine andere Installation mitnehmen, ohne Dienst nach außen.
+- **Akzeptanzkriterien:**
+  - Ausgeben lassen sich Vorlagen und Bereichsvorlagen, die die Person verwaltet: höchstens 50 Vorlagen und 10 Bereiche. Enthält ein Bereich ein Board, dessen Stufe Kopieren oder Links verbietet, lehnt der Server ab.
+  - Das Paket nennt keine Personen, Kennungen von Boards oder Stufen. Links auf diese Installation, in interne Netze und E-Mail-Adressen werden entfernt, ebenso Begleitdaten in PNG, JPEG und WebP. Namen in freiem Text und in Bildern erkennt der Server nicht, darauf weist der Dialog hin. SVG und GIF gehen unverändert mit.
+  - Eingelesene Vorlagen sind immer persönlich. Es wird alles oder nichts übernommen.
+  - Der Server behandelt eine eingelesene Datei als nicht vertrauenswürdig: Er begrenzt Größe (30 MB), Verschachtelung und Mengen, prüft jedes Element wie beim Speichern auf einem Board und jedes Bild auf Typ und Schadsoftware. Gerechnet wird in einem eigenen Thread mit Grenzen für Zeit und Speicher, höchstens zweimal zugleich.
+  - Ein Paket ist eine einzelne JSON-Datei, kein Archiv. Ausgeben und Einlesen stehen im Sicherheitsprotokoll.

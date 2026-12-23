@@ -377,3 +377,15 @@
   - Gemeldet wird, wenn das Element 15 Sekunden ruht, spätestens nach zwei Minuten, und nur, wer in dieser Zeit neu dazukam. Dieselbe Person wird am selben Element höchstens einmal am Tag benachrichtigt, je schreibender Person gehen höchstens 60 Meldungen pro Stunde hinaus. Gleichzeitig warten höchstens 50 Elemente je Person und 300 je Board; was darüber hinausgeht, meldet nichts.
   - Nur Konten mit Zugriff auf das Board, die das Element zu diesem Zeitpunkt sehen dürfen, erfahren davon. Private und anonyme Beiträge sowie Änderungen im Inkognito-Modus melden nichts.
   - Passt der Name auf mehrere Personen, geht keine Meldung hinaus. Eingefügte und kopierte Elemente melden nichts.
+
+### REQ-COLLAB-034 Sprachnachrichten in Kommentaren
+- **Seit:** 4.47.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Manches ist schneller gesagt als geschrieben.
+- **Akzeptanzkriterien:**
+  - Die Administration muss sie einschalten (Standard: aus) und legt die Höchstdauer fest (10 bis 300 Sekunden, Standard 120). Beim Abschalten bleiben vorhandene hörbar.
+  - Der Dialog weist auf personenbezogene Daten hin. Das Mikrofon geht erst mit „Aufnahme starten“ an und mit dem Ende oder dem Schließen des Dialogs wieder aus.
+  - Ein Beitrag fasst eine Aufnahme, mit oder ohne Text. Vor dem Senden lässt sie sich anhören und verwerfen.
+  - Aufnehmen darf, wer kommentieren darf und ein Konto hat, Gäste nicht. Abspielen darf, wer den Kommentar sehen darf; vor dem Absenden nur die aufnehmende Person. Im Inkognito-Modus ist das Aufnehmen gesperrt.
+  - Der Server erkennt das Format am Inhalt, begrenzt die Größe passend zur Höchstdauer und prüft auf Schadsoftware. Am Beitrag stehen nur Kennung und Dauer.
+  - Ist der Kommentar gelöscht, kann niemand mehr die Aufnahme abrufen. Für Kopien, Versionen, Speicherkontingent und endgültiges Löschen gelten die Regeln für Bilder in Kommentaren (REQ-COLLAB-023).
+  - Eine Umschrift in Text gibt es nicht. Die API meldet nur, dass ein Beitrag eine Sprachnachricht hat.

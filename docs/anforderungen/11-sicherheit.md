@@ -118,6 +118,7 @@ BSI IT-Grundschutz.
   - Vorschauen (PDF) rendert der Browser mit pdf.js (ohne eval) und lädt sie als PNG hoch; sie werden wie Bilder geprüft.
   - Geändert in 4.22.0: Für die Anzeige im Browser gibt es `…/files/:fid/view` für PDF- und Textdateien, ebenfalls als `attachment` mit `sandbox`. Der Download selbst folgt der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.28.1: Dateien, Vorschaubilder, Kommentarbilder und Tonspuren darf der Browser zwischenspeichern, fragt aber jedes Mal nach. Nach Abmelden oder Entzug der Rechte liefert er nichts mehr daraus.
+  - Geändert in 4.47.0: Ton und Video liefert `…/files/:fid/media` in Teilbereichen (HTTP Range) von höchstens 2 MB, Sprachnachrichten `…/comment-voice/:iid`. Rechte und Sichtbarkeit gelten für jede Anfrage neu, der Typ stammt aus einer festen Liste. Im Speicher des Servers liegt je Anfrage höchstens ein Stück von 512 KB.
 
 ### REQ-SEC-014 Automatische Prüfung der Zugriffsrechte
 - **Seit:** 4.5.0 · **Priorität:** Muss · **Status:** umgesetzt

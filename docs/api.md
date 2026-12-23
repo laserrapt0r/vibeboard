@@ -61,7 +61,7 @@ curl -X DELETE -H "$AUTH" "$VB/api/v1/boards/$BOARD/elements/$ELEMENT"
 curl -H "$AUTH" "$VB/api/v1/boards/$BOARD/comments"
 ```
 
-Messages in comments can have images. The API returns their number as `imageCount`, not the images. A message with images only has an empty `text`.
+Messages in comments can have images. The API returns their number as `imageCount`, not the images. `voiceMessage` tells whether the message has a voice message, which is not available either. A message with only images or a voice message has an empty `text`.
 
 People who have the board open see changes at once.
 

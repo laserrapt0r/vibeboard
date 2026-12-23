@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.47.0] – 2026-12-23
+
+### Hinzugefügt
+- **Ton und Video auf dem Board:** MP4, WebM, MOV, MP3, M4A, OGG und WAV hochladen und per Doppelklick abspielen. Nichts startet von selbst und nichts wird umgewandelt: Was läuft, hängt vom Browser ab. Standardmäßig an, bis 25 MB je Datei.
+- **Sprachnachrichten in Kommentaren:** Im Browser aufnehmen, anhören, senden. Das Mikrofon geht erst nach einem Klick an. Standardmäßig aus, nur für Personen mit Konto.
+- **Vorlagen für ganze Bereiche:** Einen Ordner mit bis zu 30 Boards als eine Vorlage speichern, für sich oder ein Team, und alle auf einmal neu anlegen. Links zwischen den Boards führen zu den neuen.
+- **Vorlagenpakete:** Eigene Vorlagen als Datei ausgeben und in einer anderen Installation einlesen.
+- API: `voiceMessage` kennzeichnet Beiträge mit Sprachnachricht.
+
+### Geändert
+- Die Suche über alle Boards findet auch die Rückseiten von Wendekarten.
+- Dateianhänge liefert der Server stückweise aus und braucht dafür weniger Arbeitsspeicher.
+
+### Sicherheit
+- Rechte und Sichtbarkeit einer Aufnahme prüft der Server bei jedem Teilbereich neu, nicht nur beim Start der Wiedergabe.
+- Vorlagenpakete gelten beim Einlesen als nicht vertrauenswürdig: Grenzen für Größe, Tiefe und Mengen, Prüfung jedes Elements und jedes Bildes samt Virenscan, in einem eigenen Thread.
+
 ## [4.46.0] – 2026-12-23
 
 ### Hinzugefügt
