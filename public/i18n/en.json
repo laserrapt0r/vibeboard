@@ -1,4 +1,7 @@
 {
+"Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.": "Someone has just converted this item. Your latest input may be missing from it.",
+"Jemand hat dieses Element gerade in einen Frame umgewandelt. Dein Text ist jetzt sein Name.": "Someone has just turned this item into a frame. Your text is now its name.",
+"Jemand hat dieses Element gerade umgewandelt. Deine Eingabe steht jetzt im Text.": "Someone has just converted this item. Your input is now in its text.",
 "Form „{0}“": "“{0}” shape",
 "runde Ecken": "rounded corners",
 "Rahmen": "Border",

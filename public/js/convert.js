@@ -54,6 +54,9 @@ export function convertEl(el, to, stickyColor = '#fff9b1') {
 
 const FRAME_MIN = 100, MAX_TITLE = 200;
 
+/** Text als Name eines Frames. Kein halbes Zeichenpaar am Ende: Die Datenbank nähme es nicht an. */
+export const frameTitle = (text) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE).replace(/[\ud800-\udbff]$/, '');
+
 /** Form, Notiz oder Text wird zum Frame, der Text zu seinem Namen: { el, lost } */
 export function frameFrom(el, { title, order }) {
   const lost = el.type === 'shape' ? shapeLoss(el) : [];
@@ -61,14 +64,13 @@ export function frameFrom(el, { title, order }) {
   if (name && (el.runs?.length || el.bold || el.italic || el.underline || el.strike || el.font)) lost.push(T('Schriftformat'));
   if (name.length > MAX_TITLE) lost.push(T`Text nach dem ${MAX_TITLE}. Zeichen`);
   if (el.tags?.length) lost.push(T('Schlagwörter'));
-  if (el.reactions && Object.keys(el.reactions).length) lost.push(T('Reaktionen'));
+  if (hasContent(el, 'reactions')) lost.push(T('Reaktionen'));
   if (rotOf(el)) lost.push(T('Drehung'));
   if (el.opacity != null && el.opacity < 1) lost.push(T('Deckkraft'));
   const b = elBounds(el), next = resize({ ...el, ...b }, Math.max(FRAME_MIN, b.w), Math.max(FRAME_MIN, b.h));
   const kept = without(next, 'text', 'runs', 'bold', 'italic', 'underline', 'strike', 'font', 'fontSize', 'align', 'valign', 'textColor', 'color', 'shape', 'stroke', 'strokeWidth', 'dash', 'radius',
-    'tags', 'rotation', 'opacity', 'fill', 'backdrop');
-  // Kein halbes Zeichenpaar am Ende: Die Datenbank nähme es nicht an
-  return { el: { ...kept, type: 'frame', title: name.slice(0, MAX_TITLE).replace(/[\ud800-\udbff]$/, '') || title, order, fill: el.type === 'shape' && isIconKey(el.shape) || open(el.fill) ? '#ffffff' : el.fill }, lost };
+    'tags', 'reactions', 'rotation', 'opacity', 'fill', 'backdrop');
+  return { el: { ...kept, type: 'frame', title: frameTitle(name) || title, order, fill: el.type === 'shape' && isIconKey(el.shape) || open(el.fill) ? '#ffffff' : el.fill }, lost };
 }
 
 /**
@@ -137,13 +139,45 @@ export function noteFormat(el, kind) {
 
 /* ---------------- Lasso ---------------- */
 
-export const LASSO_SHARE = 0.9;
+const LASSO_SHARE = 0.9;
+const BANDS = 256; // waagerechte Streifen der Schlinge: Ein Punkt prüft nur die Kanten seines Streifens
+const ROWS = 100; // Zeilen je Fläche
+const SAMPLES = 200; // Punkte je Linie oder Skizze
+const MAX_PATH = 1000; // Ab hier entfallen Punkte der Schlinge, die kaum auseinanderliegen
+const BOXLESS = new Set(['connector', 'pen', 'comment']);
+
+const around = (points) => {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of points) {
+    if (p.x < x0) x0 = p.x;
+    if (p.x > x1) x1 = p.x;
+    if (p.y < y0) y0 = p.y;
+    if (p.y > y1) y1 = p.y;
+  }
+  return { x0, y0, x1, y1 };
+};
+
+// Die Schlinge, einmal vorbereitet für alle Elemente
+function loopOf(path) {
+  const box = around(path), gap = Math.max(box.x1 - box.x0, box.y1 - box.y0) / MAX_PATH;
+  let way = path;
+  if (path.length > MAX_PATH) {
+    way = [path[0]];
+    for (const p of path) if (Math.hypot(p.x - way.at(-1).x, p.y - way.at(-1).y) >= gap) way.push(p);
+  }
+  const edges = way.map((a, i) => [a, way[(i + 1) % way.length]]);
+  const bands = Array.from({ length: BANDS }, () => []);
+  const band = (y) => Math.max(0, Math.min(BANDS - 1, Math.floor(((y - box.y0) / (box.y1 - box.y0 || 1)) * BANDS)));
+  for (const e of edges) for (let k = band(Math.min(e[0].y, e[1].y)); k <= band(Math.max(e[0].y, e[1].y)); k++) bands[k].push(e);
+  return { box, edges, at: (y) => (y < box.y0 || y > box.y1 ? [] : bands[band(y)]) };
+}
 
 // Umlaufzahl statt Gerade/Ungerade: Kreuzt sich die Schlinge, zählt auch das doppelt Umfahrene
-function inside(p, path) {
+function inside(p, loop, work) {
   let turns = 0;
-  for (let i = 0; i < path.length; i++) {
-    const a = path[i], b = path[(i + 1) % path.length];
+  const near = loop.at(p.y);
+  work.steps += near.length;
+  for (const [a, b] of near) {
     const side = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
     if (a.y <= p.y && b.y > p.y && side > 0) turns++;
     else if (a.y > p.y && b.y <= p.y && side < 0) turns--;
@@ -152,18 +186,27 @@ function inside(p, path) {
 }
 
 // Anteil der Fläche in der Schlinge: auf jeder Zeile genau gerechnet. Gedrehtes: Die Schlinge dreht sich dafür zurück.
-const ROWS = 100;
-function areaShare(el, path) {
-  const r = rotOf(el), c = centerOfBox(el), way = r ? path.map((p) => rotatePoint(p, c, -r)) : path, right = el.x + el.w;
-  if (!(el.w > 0 && el.h > 0)) return inside(c, path) ? 1 : 0;
-  let sum = 0;
-  for (let i = 0; i < ROWS; i++) {
-    const y = el.y + (el.h * (i + 0.5)) / ROWS, cuts = [];
-    for (let k = 0; k < way.length; k++) {
-      const a = way[k], b = way[(k + 1) % way.length];
-      if (a.y <= y !== b.y <= y) cuts.push([a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y), a.y <= y ? 1 : -1]);
+function areaShare(el, loop, work) {
+  const c = centerOfBox(el);
+  if (!(el.w > 0 && el.h > 0)) return inside(c, loop, work) ? 1 : 0;
+  const a = (-rotOf(el) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const turn = (p) => (a ? { x: c.x + (p.x - c.x) * cos - (p.y - c.y) * sin, y: c.y + (p.x - c.x) * sin + (p.y - c.y) * cos } : p);
+  // Jede Kante trägt sich nur in die Zeilen ein, die sie kreuzt
+  const rows = Array.from({ length: ROWS }, () => []), right = el.x + el.w, rowAt = (i) => el.y + (el.h * (i + 0.5)) / ROWS;
+  let p = turn(loop.edges[0][0]);
+  for (const e of loop.edges) {
+    const q = turn(e[1]), top = Math.min(p.y, q.y), low = Math.max(p.y, q.y);
+    const from = Math.max(0, Math.floor(((top - el.y) / el.h) * ROWS - 0.5)), to = Math.min(ROWS - 1, Math.ceil(((low - el.y) / el.h) * ROWS - 0.5));
+    work.steps += 1 + Math.max(0, to - from + 1);
+    for (let i = from; i <= to; i++) {
+      const y = rowAt(i);
+      if (p.y <= y !== q.y <= y) rows[i].push([p.x + ((y - p.y) * (q.x - p.x)) / (q.y - p.y), p.y <= y ? 1 : -1]);
     }
-    cuts.sort((a, b) => a[0] - b[0]);
+    p = q;
+  }
+  let sum = 0;
+  for (const cuts of rows) {
+    cuts.sort((m, n) => m[0] - n[0]);
     for (let k = 0, turns = 0; k < cuts.length - 1; k++) {
       turns += cuts[k][1];
       if (turns) sum += Math.max(0, Math.min(right, cuts[k + 1][0]) - Math.max(el.x, cuts[k][0]));
@@ -172,36 +215,55 @@ function areaShare(el, path) {
   return sum / (el.w * ROWS);
 }
 
-// Linien und Skizzen: Punkte auf dem Strich vertreten seine Länge
-function samples(el, get) {
-  const c = centerOfBox(el), r = rotOf(el), turn = (p) => (r ? rotatePoint(p, c, r) : p);
+// Punkte einer Linie oder Skizze, wie sie auf dem Board liegt
+function lineOf(el, get) {
   if (el.type === 'comment') return [{ x: el.x, y: el.y }];
-  if (el.type === 'connector') {
-    const line = connectorGeom(el, get)?.poly || [], out = [];
-    for (let i = 1; i < line.length; i++) for (let k = 0; k < 10; k++) out.push({ x: line[i - 1].x + ((line[i].x - line[i - 1].x) * (k + 0.5)) / 10, y: line[i - 1].y + ((line[i].y - line[i - 1].y) * (k + 0.5)) / 10, n: Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y) });
-    return out;
-  }
-  const step = Math.max(1, Math.ceil(el.points.length / 400));
-  return el.points.filter((_, i) => i % step === 0).map(([x, y]) => turn({ x: el.x + x, y: el.y + y }));
+  if (el.type === 'connector') return connectorGeom(el, get)?.poly || [];
+  const c = centerOfBox(el), r = rotOf(el);
+  return el.points.map(([x, y]) => (r ? rotatePoint({ x: el.x + x, y: el.y + y }, c, r) : { x: el.x + x, y: el.y + y }));
 }
 
-/** Liegen mindestens 90 % des Elements in der Schlinge? path: Punkte { x, y }, die Schlinge schließt sich von selbst */
-export function inLasso(el, path, get) {
-  if (path.length < 3) return false;
-  const b = elBounds(el, get), xs = path.map((p) => p.x), ys = path.map((p) => p.y);
-  const lost = (from, size, list) => Math.max(0, Math.min(...list) - from) + Math.max(0, from + size - Math.max(...list));
-  if (!['connector', 'pen', 'comment'].includes(el.type)) {
-    // Ragt schon das Rechteck um die Schlinge zu wenig darüber, erübrigt sich das Rechnen
-    if (!rotOf(el) && (lost(b.x, b.w, xs) > b.w * 0.15 || lost(b.y, b.h, ys) > b.h * 0.15)) return false;
-    return areaShare(el, path) >= LASSO_SHARE - 1e-9;
+// Anteil der Länge: gleichmäßig verteilte Punkte, egal wie dicht die Skizze aufgezeichnet ist
+function lengthShare(line, loop, work) {
+  let all = 0;
+  for (let i = 1; i < line.length; i++) all += Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y);
+  if (!all) return inside(line[0], loop, work) ? 1 : 0;
+  let hit = 0, n = 0, done = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i], len = Math.hypot(b.x - a.x, b.y - a.y);
+    for (; n < SAMPLES && ((n + 0.5) / SAMPLES) * all <= done + len; n++) {
+      const t = len ? (((n + 0.5) / SAMPLES) * all - done) / len : 0;
+      if (inside({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, loop, work)) hit++;
+    }
+    done += len;
   }
-  let all = 0, hit = 0;
-  for (const p of samples(el, get)) {
-    const n = p.n ?? 1;
-    all += n;
-    if (inside(p, path)) hit += n;
-  }
-  return all > 0 && hit / all >= LASSO_SHARE - 1e-9;
+  return n ? hit / n : 0;
+}
+
+/**
+ * Elemente, die zu mindestens 90 % in der Schlinge liegen. path: Punkte { x, y }, die Schlinge schließt sich von selbst.
+ * work.steps zählt die geprüften Kanten; scripts/test-convert.js begrenzt damit den Aufwand.
+ */
+export function inLasso(els, path, get, work = { steps: 0 }) {
+  if (path.length < 3) return [];
+  const loop = loopOf(path), L = loop.box;
+  return els.filter((el) => {
+    const line = BOXLESS.has(el.type) ? lineOf(el, get) : null;
+    if (line && !line.length) return false;
+    const b = line ? null : elBounds(el, get), B = line ? around(line) : { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h };
+    if (B.x1 < L.x0 || B.x0 > L.x1 || B.y1 < L.y0 || B.y0 > L.y1) return false;
+    // Ragt schon das Rechteck um die Schlinge zu wenig über eine Fläche, erübrigt sich das Rechnen
+    const lost = (a0, a1, b0, b1) => Math.max(0, b0 - a0) + Math.max(0, a1 - b1) > (a1 - a0) * 0.15;
+    if (b && !rotOf(el) && (lost(B.x0, B.x1, L.x0, L.x1) || lost(B.y0, B.y1, L.y0, L.y1))) return false;
+    // Berührt keine Kante das Element, liegt es ganz drin oder ganz draußen: Ein Punkt entscheidet
+    let touched = false;
+    for (const [p, q] of loop.edges) {
+      work.steps++;
+      if ((touched = Math.min(p.x, q.x) <= B.x1 && Math.max(p.x, q.x) >= B.x0 && Math.min(p.y, q.y) <= B.y1 && Math.max(p.y, q.y) >= B.y0)) break;
+    }
+    if (!touched) return inside({ x: (B.x0 + B.x1) / 2, y: (B.y0 + B.y1) / 2 }, loop, work);
+    return (line ? lengthShare(line, loop, work) : areaShare(el, loop, work)) >= LASSO_SHARE - 1e-9;
+  });
 }
 
 /* ---------------- Gerade Striche ---------------- */

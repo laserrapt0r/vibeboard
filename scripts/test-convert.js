@@ -46,7 +46,7 @@ require('./dom-stub');
   /* ---- Zum Frame ---- */
   const f = c.frameFrom({ ...note, text: ' Ziele\n2027 ' }, { title: 'Frame 1', order: 3 });
   same([f.el.type, f.el.title, f.el.order, f.el.fill, f.el.id], ['frame', 'Ziele 2027', 3, '#ffcee0', 'e1']);
-  assert.ok(!['text', 'runs', 'tags', 'fontSize', 'italic'].some((k) => k in f.el) && f.lost.length === 3, 'Format, Schlagwörter, Reaktionen genannt: ' + f.lost);
+  assert.ok(!['text', 'runs', 'tags', 'reactions', 'fontSize', 'italic'].some((k) => k in f.el) && f.lost.length === 3, 'Format, Schlagwörter, Reaktionen genannt: ' + f.lost);
   assert.strictEqual(c.frameFrom({ ...note, text: '  ' }, { title: 'Frame 7' }).el.title, 'Frame 7', 'ohne Text ein freier Name');
   const long = c.frameFrom({ ...note, runs: undefined, italic: undefined, font: undefined, text: 'x'.repeat(199) + '😀 Rest' }, {});
   assert.ok(long.el.title.length === 199 && long.lost[0].includes('200'), 'kein halbes Zeichenpaar, Kürzung genannt');
@@ -88,15 +88,43 @@ require('./dom-stub');
 
   /* ---- Lasso: ab 90 % ---- */
   const loop = (x, y, w, h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+  const hit = (el, path, get) => c.inLasso([el], path, get).length === 1;
   const sq = { id: 'q', type: 'shape', shape: 'rect', x: 0, y: 0, w: 100, h: 100 };
-  same([100, 91, 89, 50].map((w) => c.inLasso(sq, loop(-10, -10, 10 + w, 120), () => null)), [true, true, false, false], 'Schwelle bei 90 %');
-  assert.ok(c.inLasso(sq, loop(-10, -10, 120, 120).reverse(), () => null), 'Richtung ist gleichgültig');
-  assert.ok(c.inLasso({ ...sq, rotation: 45 }, [{ x: 50, y: -25 }, { x: 125, y: 50 }, { x: 50, y: 125 }, { x: -25, y: 50 }], () => null), 'gedreht zählt die gedrehte Fläche');
-  assert.ok(!c.inLasso({ ...sq, rotation: 45 }, loop(0, 0, 100, 100), () => null));
+  same([100, 91, 89, 50].map((w) => hit(sq, loop(-10, -10, 10 + w, 120), () => null)), [true, true, false, false], 'Schwelle bei 90 %');
+  assert.ok(hit(sq, loop(-10, -10, 120, 120).reverse(), () => null), 'Richtung ist gleichgültig');
+  assert.ok(hit({ ...sq, rotation: 45 }, [{ x: 50, y: -25 }, { x: 125, y: 50 }, { x: 50, y: 125 }, { x: -25, y: 50 }], () => null), 'gedreht zählt die gedrehte Fläche');
+  assert.ok(!hit({ ...sq, rotation: 45 }, loop(0, 0, 100, 100), () => null));
   const straight = { ...line, waypoints: undefined };
-  same([950, 850].map((w) => c.inLasso(straight, loop(-5, -5, w, 10), () => null)), [true, false], 'Linien zählen nach Länge');
-  assert.ok(c.inLasso({ id: 'p', type: 'pen', x: 0, y: 0, w: 10, h: 10, points: [[0, 0], [10, 10]] }, loop(-5, -5, 20, 20), () => null));
-  assert.ok(!c.inLasso(sq, loop(-10, -10, 120, 120).slice(0, 2), () => null), 'zwei Punkte umschließen nichts');
+  same([950, 850].map((w) => hit(straight, loop(-5, -5, w, 10), () => null)), [true, false], 'Linien zählen nach Länge');
+  assert.ok(hit({ id: 'p', type: 'pen', x: 0, y: 0, w: 10, h: 10, points: [[0, 0], [10, 10]] }, loop(-5, -5, 20, 20), () => null));
+  assert.ok(!hit(sq, loop(-10, -10, 120, 120).slice(0, 2), () => null), 'zwei Punkte umschließen nichts');
+  // Skizzen zählen nach Länge: ein dichter Kringel gegen eine lange Gerade mit nur zwei Punkten
+  const curl = Array.from({ length: 100 }, (_, i) => [Math.cos(i / 5) * 20 + 20, Math.sin(i / 5) * 20 + 20]);
+  const sketch = { id: 'p', type: 'pen', x: 0, y: 0, w: 2000, h: 40, points: [...curl, [2000, 20]] };
+  same([hit(sketch, loop(-10, -10, 70, 70), () => null), hit(sketch, loop(-10, -10, 2020, 70), () => null), hit(sketch, loop(50, -10, 1960, 70), () => null)], [false, true, false], 'Skizzen zählen nach Länge');
+  assert.ok(hit({ ...sketch, points: [[5, 5]] }, loop(0, 0, 10, 10), () => null) && !hit({ ...sketch, points: [] }, loop(0, 0, 10, 10), () => null), 'Punkt und leere Skizze');
+  assert.ok(!hit({ ...straight, from: { id: 'weg' } }, loop(-5, -5, 2000, 10), () => undefined), 'Linie ohne Ziel');
+  // Aufwand: geprüfte Kanten statt Zeit. Ohne Vorauswahl wären es je Element ein Vielfaches davon.
+  const ring = (n, x, y, r) => Array.from({ length: n }, (_, i) => ({ x: x + Math.cos((i / n) * 2 * Math.PI) * r, y: y + Math.sin((i / n) * 2 * Math.PI) * r }));
+  const at = (i, d) => ({ x: (i % 50) * d, y: Math.floor(i / 50) * d });
+  const many = {
+    Skizzen: Array.from({ length: 2000 }, (_, i) => ({ id: 'p' + i, type: 'pen', ...at(i, 50), w: 40, h: 40, points: Array.from({ length: 400 }, (_, k) => [Math.cos(k / 10) * 20 + 20, Math.sin(k / 10) * 20 + 20]) })),
+    Linien: Array.from({ length: 2000 }, (_, i) => ({ id: 'l' + i, type: 'connector', from: at(i, 50), to: { x: at(i, 50).x + 40, y: at(i, 50).y + 30 }, routing: 'straight' })),
+    Gedrehte: Array.from({ length: 2000 }, (_, i) => ({ id: 'n' + i, type: 'sticky', ...at(i, 50), w: 40, h: 40, rotation: 10, text: '' })),
+  };
+  for (const [name, els] of Object.entries(many)) {
+    const cost = (path) => {
+      const work = { steps: 0 };
+      const n = c.inLasso(els, path, () => null, work).length;
+      return [n, work.steps];
+    };
+    const far = cost(ring(1500, -5000, -5000, 300)), all = cost(ring(1500, 1250, 1000, 3000)), half = cost(ring(1500, 1250, 1000, 700));
+    console.log(`Lasso, 2000 ${name}: fern ${far}, alles ${all}, teils ${half} (Treffer, geprüfte Kanten)`);
+    same([far, all[0]], [[0, 0], 2000], `${name}: fern ohne Aufwand, umfasst alle`);
+    assert.ok(all[1] < 2000 * 1600 && half[0] > 0 && half[0] < 2000 && half[1] < 2000 * 2500, `${name}: Aufwand bleibt begrenzt`);
+  }
+  const lengthy = { steps: 0 };
+  assert.ok(c.inLasso(many.Gedrehte, ring(50000, 1250, 1000, 3000), () => null, lengthy).length === 2000 && lengthy.steps < 2000 * 4000, 'sehr lange Schlinge wird ausgedünnt');
 
   /* ---- Gerade Striche ---- */
   same(c.straightEnd({ x: 0, y: 0 }, { x: 100, y: 40 }), { x: 100, y: 40 }, 'freier Winkel');

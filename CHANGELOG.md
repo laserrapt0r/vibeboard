@@ -8,7 +8,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 ### Hinzugefügt
 - **Hintergrundfarbe des Boards:** Im Boardmenü lässt sich eine Farbe für alle festlegen. Raster, Titel und automatische Farben passen sich an. Exporte, Präsentation, Einbettung, Vorschaubild und Kopien zeigen sie ebenfalls.
-- **Umwandeln:** Notizen, Formen und Texte lassen sich ineinander umwandeln, auch mehrere zugleich, und zu Frames machen. Was dabei verloren ginge, steht vorher in einer Rückfrage.
+- **Umwandeln:** Notizen, Formen und Texte lassen sich ineinander umwandeln, auch mehrere zugleich, und zu Frames machen. Was dabei verloren ginge, steht vorher in einer Rückfrage. Wer gerade darin schreibt, verliert seine Eingabe nicht.
 - **Form in Linie einfügen:** Ein Klick mit dem Werkzeug „Form“ auf eine Linie teilt sie und setzt die Form dazwischen. Stil, Knickpunkte und Beschriftung bleiben.
 - **Lasso-Auswahl** (Q): Gewählt ist, was zu mindestens 90 % umfahren wurde.
 - **Bereich vergrößern** (Z): Aufgezogener Bereich füllt die Ansicht, auch für Ansehende.
@@ -22,6 +22,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - Wird im privaten Modus eine leere Notiz oder Form erstmals beschrieben und zugleich umgewandelt, ist auch dieser Beitrag privat.
 - Einbettungen und PowerPoint zeigen den Hintergrund von Textfeldern.
 - Die API nennt die Hintergrundfarbe eines Boards (`background`, nur lesen).
+
+### Behoben
+- Beim Ansehen beendet Esc auch den Laser.
+- Doppelklicks mit dem Laser öffnen keinen Editor mehr.
 
 ### Sicherheit
 - Aus privaten Beiträgen lassen sich keine Frames machen.

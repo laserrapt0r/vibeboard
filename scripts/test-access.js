@@ -855,6 +855,21 @@ async function publicApi(people, ids, list) {
     check((await raw('PATCH', styledUrl, T.editor, { textRuns: [run] })).status === 400, `API: ungültige Formatierung angenommen: ${JSON.stringify(run)}`);
   }
   check((await raw('PATCH', styledUrl, T.editor, { textRuns: null })).data?.textRuns === undefined, 'API: Formatierung lässt sich nicht entfernen');
+  // Eckenradius: begrenzt, nur an Rechtecken; Hintergrundfarbe nur zum Lesen und nur, wer kopieren darf
+  const corners = await add(T.editor, { type: 'shape', shape: 'rect', x: 0, y: 5600, width: 200, height: 100, cornerRadius: 24 });
+  const cornersUrl = `${board}/elements/${corners.data?.id}`;
+  check(corners.status === 201 && corners.data.cornerRadius === 24 && (await raw('GET', cornersUrl, T.editor)).data?.cornerRadius === 24, `API: cornerRadius → ${corners.text.slice(0, 200)}`);
+  for (const cornerRadius of [-1, 501, '5', {}]) check((await raw('PATCH', cornersUrl, T.editor, { cornerRadius })).status === 400, `API: cornerRadius ${JSON.stringify(cornerRadius)} angenommen`);
+  check((await raw('PATCH', cornersUrl, T.editor, { cornerRadius: null })).data?.cornerRadius === undefined, 'API: cornerRadius lässt sich nicht entfernen');
+  await raw('DELETE', cornersUrl, T.editor);
+  check((await raw('GET', board, T.owner)).data?.background === null, 'API: background ohne eigene Farbe');
+  const painter = `apifarbe${Math.random().toString(36).slice(2, 12)}`;
+  await owner.json('GET', `/api/boards/${ids.id}/events?client=${painter}&transport=poll`);
+  const paint = (background) => owner.json('POST', `/api/boards/${ids.id}/ops`, { clientId: painter, ops: [{ op: 'background', background }] });
+  await paint('#10203a');
+  check((await raw('GET', board, T.owner)).data?.background === '#10203a', 'API: background fehlt');
+  check((await raw('PATCH', board, T.owner, { background: '#ff0000' })).status === 400 && (await raw('GET', board, T.owner)).data?.background === '#10203a', 'API: background über die API geändert');
+  await paint(null);
   // Bearbeitungssperre der Moderation
   const client = `apimod${Math.random().toString(36).slice(2, 12)}`;
   await owner.json('GET', `/api/boards/${ids.id}/events?client=${client}&transport=poll`);

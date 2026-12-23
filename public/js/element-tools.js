@@ -2,7 +2,7 @@
 // Gerechnet wird in convert.js. Sammelaktionen gelten für die ganze Auswahl oder gar nicht: Ist etwas gesperrt, ändert sich nichts.
 import { T } from './i18n.js';
 import { h, toast, modal, confirmDialog, PALETTE, boardBackground } from './util.js';
-import { app, $, getEl, act, setEl, autoHeight, isLocked, isMindNode, isFolded, insertIntoLine, freeFrameTitle, nextFrameOrder, setBackground, setSelection } from './core.js';
+import { app, $, getEl, act, setEl, finishEdit, autoHeight, isLocked, isMindNode, isFolded, insertIntoLine, freeFrameTitle, nextFrameOrder, setBackground, setSelection } from './core.js';
 import { popover } from './menu.js';
 import { colorPanel, buildCtx } from './ui.js';
 import { CONVERTIBLE, convertEl, frameFrom, hasContent, cleared } from './convert.js';
@@ -35,6 +35,7 @@ function settled(from, el) {
 }
 
 async function convert(ids, to, title) {
+  finishEdit();
   if (blocked(ids)) return;
   const change = () => current(ids).filter((e) => e.type !== to).map((e) => ({ e, ...convertEl(e, to, app.toolOpts.stickyColor) }));
   if (!(await agreed(change().flatMap((c) => c.lost), title, T('Umwandeln')))) return;
@@ -47,6 +48,7 @@ async function convert(ids, to, title) {
 }
 
 async function toFrames(ids) {
+  finishEdit();
   if (blocked(ids)) return;
   const change = () => {
     let order = nextFrameOrder();
@@ -65,6 +67,7 @@ async function toFrames(ids) {
 const CONTENTS = () => [['text', T('Text')], ['tags', T('Schlagwörter')], ['people', T('Zuständige')], ['dates', T('Termine')], ['reactions', T('Reaktionen')]];
 
 function clearDialog(ids) {
+  finishEdit();
   if (blocked(ids)) return;
   const els = current(ids);
   const boxes = CONTENTS().map(([key, label]) => ({ key, label, n: els.filter((e) => hasContent(e, key)).length })).filter((c) => c.n)

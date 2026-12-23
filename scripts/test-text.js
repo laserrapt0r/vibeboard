@@ -133,7 +133,7 @@ class Server {
       const m = this.down.shift();
       if (!m) return;
       if (m.type === 'tsync') this.sessions.onSync(m);
-      else this.sessions.incoming({ op: 'upsert', el: { id: 'n', text: m.text, runs: m.runs }, edits: m.edit ? [m.edit] : [] }, m.seq);
+      else this.sessions.incoming({ op: 'upsert', el: { id: 'n', type: 'sticky', text: m.text, runs: m.runs }, edits: m.edit ? [m.edit] : [] }, m.seq);
     }
   }
 
@@ -307,6 +307,20 @@ class Server {
   assert.strictEqual(R.validFmt([{ p: 0, n: 1, set: { l: 'javascript:alert(1)' } }]), false);
   assert.strictEqual(R.validFmt([{ p: 0, n: 1, set: {} }]), false);
   assert.strictEqual(R.validFmt([{ p: 0, n: 1, set: { b: null } }]), true);
+  // Umgewandelt: Sitzungen ohne passendes Textfeld enden, Getipptes kommt heraus; passende bleiben
+  {
+    const { TextSessions: Sessions, fitsText } = await import('../public/js/text-sync.js');
+    const sent = [], all = new Sessions((m) => sent.push(m), () => 5);
+    const s = all.open({ id: 'n', field: 'text' }, 'abc', []);
+    s.sync({ seq: 5, text: 'abc', runs: [] });
+    s.type('abcX');
+    assert.strictEqual(all.leave({ id: 'n', type: 'shape' }), null);
+    assert.ok(all.map.size === 1 && !fitsText({ type: 'frame' }, { field: 'text' }));
+    assert.deepStrictEqual(all.leave({ id: 'n', type: 'frame' }), { field: 'text', value: 'abcX', server: 'abc' });
+    assert.strictEqual(all.map.size, 0);
+    all.open({ id: 'n', field: 'title' }, 'abc', []);
+    assert.strictEqual(all.leave({ id: 'n', type: 'sticky' }), null, 'nichts getippt, nichts mitzunehmen');
+  }
   console.log('Einzelregeln: bestanden');
   process.exit(failed ? 1 : 0);
 })();

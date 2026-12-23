@@ -148,6 +148,39 @@ const login = async (p, login, password) => {
   await undo(A);
   ok(await until(async () => (await get(B, 'notiz2')).type === 'sticky' && (await get(B, 'notiz2')).w === 160), 'zurück zur Notiz');
 
+  ok(!('title' in (await get(B, 'notiz2'))) && !('order' in (await get(B, 'notiz2'))), 'ohne leere Reste des Frames', await get(B, 'notiz2'));
+  await ev(A, async () => (await import('/js/core.js')).redo());
+  ok(await until(async () => {
+    const e = await get(B, 'notiz2');
+    return e.type === 'frame' && !('text' in e);
+  }), 'auch Wiederholen lässt kein leeres Textfeld zurück', await get(B, 'notiz2'));
+  await undo(A);
+  await until(async () => (await get(B, 'notiz2')).type === 'sticky');
+
+  console.log('=== Umwandeln, während jemand schreibt');
+  // B bleibt vorn: Ein Wechsel des Fensters beendete die Eingabe. A handelt im Hintergrund.
+  await B.bringToFront();
+  await ev(B, async () => (await import('/js/core.js')).startEdit('notiz2', { selectAll: false }));
+  await B.keyboard.type(' und mehr');
+  ok(await until(async () => (await get(A, 'notiz2')).text === 'Zweite und mehr'), 'A sieht die Eingabe', await get(A, 'notiz2'));
+  // Der Name stammt noch von einem Stand ohne die Eingabe, wie bei gleichzeitigem Umwandeln
+  await ev(A, async () => {
+    const c = await import('/js/core.js');
+    const { frameFrom } = await import('/js/convert.js');
+    c.act(() => c.setEl(frameFrom({ ...c.getEl('notiz2'), text: 'Zweite' }, { title: '', order: 1 }).el));
+  });
+  ok(await until(async () => {
+    const [x, y] = [await get(A, 'notiz2'), await get(B, 'notiz2')];
+    return [x, y].every((e) => e.type === 'frame' && e.title === 'Zweite und mehr' && !('text' in e));
+  }), 'die Eingabe steht im Namen des Frames, bei beiden', [await get(A, 'notiz2'), await get(B, 'notiz2')]);
+  ok(await ev(B, async () => !(await import('/js/core.js')).app.editing), 'der Editor ist zu');
+  await undo(A);
+  ok(await until(async () => {
+    const [x, y] = [await get(A, 'notiz2'), await get(B, 'notiz2')];
+    return [x, y].every((e) => e.type === 'sticky' && e.text === 'Zweite und mehr' && !('title' in e));
+  }), 'und nach Rückgängig wieder im Text', [await get(A, 'notiz2'), await get(B, 'notiz2')]);
+  await A.bringToFront();
+
   console.log('=== Form in Linie');
   await select(A);
   await home(A);
@@ -244,13 +277,37 @@ const login = async (p, login, password) => {
   await home(V);
   await V.keyboard.press('z');
   ok((await state(V)).tool === 'zoom', 'Taste Z für Ansehende');
+  await V.keyboard.press('Enter');
+  ok(await until(async () => Math.abs((await state(V)).z - 1.5) < 0.01), 'Enter vergrößert beim Ansehen', await state(V));
+  await V.keyboard.down('Shift');
+  await V.keyboard.press('Enter');
+  await V.keyboard.up('Shift');
+  ok(await until(async () => Math.abs((await state(V)).z - 1) < 0.01), 'Umschalt+Enter verkleinert', await state(V));
+  await home(V);
+  const said = (p) => ev(p, () => document.getElementById('toast')?.textContent || '');
+  const before = await said(V);
+  await V.mouse.click(300 + 80, 200 + 60, { count: 2 });
+  ok(await until(async () => Math.abs((await state(V)).z - 2.25) < 0.01) && (await said(V)) === before, 'Doppelklick vergrößert zweimal, ohne Hinweis', [await state(V), await said(V)]);
+  await home(V);
   await drag(V, [[0, 0], [160, 100]]);
   ok(await until(async () => (await state(V)).z > 3), 'aufgezogener Bereich füllt die Ansicht', await state(V));
   ok((await state(V)).tool === 'zoom' && !(await V.$('#tools [data-tool=lasso]')), 'Werkzeug bleibt, Lasso fehlt hier');
   await V.keyboard.press('Escape');
+  ok(await until(async () => (await state(V)).tool === 'select'), 'Esc beendet das Werkzeug beim Ansehen', await state(V));
+  await V.keyboard.press('x');
+  ok((await state(V)).tool === 'laser', 'Taste X');
+  await V.keyboard.press('Escape');
+  ok(await until(async () => (await state(V)).tool === 'select'), 'Esc beendet auch den Laser', await state(V));
+  await A.bringToFront();
+  await select(A);
+  await home(A);
+  await tool(A, 'zoom');
+  await A.mouse.click(300 + 80, 200 + 60, { count: 2 });
+  ok(await until(async () => Math.abs((await state(A)).z - 2.25) < 0.01) && await ev(A, async () => !(await import('/js/core.js')).app.editing), 'Doppelklick auf eine Notiz öffnet dabei keinen Editor', await state(A));
+  await tool(A, 'select');
+  await home(A);
 
   console.log('=== Hintergrundfarbe');
-  await A.bringToFront();
   const plain = await ev(A, () => getComputedStyle(document.getElementById('stage')).backgroundColor);
   await put(A, [{ id: 'frei', type: 'text', x: 520, y: 200, w: 200, h: 40, z: 30, text: 'Automatisch', fontSize: 24, color: '#1a1a1a' }]);
   await boardMenu(A, 'Hintergrundfarbe');
@@ -276,6 +333,27 @@ const login = async (p, login, password) => {
     return svgString([...app.els.values()], { board: boardBackground(app.session) });
   });
   ok(svg.includes('#10203a'), 'SVG trägt sie');
+  // Präsentation: Fläche und Rand um die Folie
+  await put(A, [{ id: 'folie', type: 'frame', x: 1500, y: 0, w: 800, h: 450, z: 0, title: 'Folie', order: 1, fill: '#ffffff' }]);
+  await until(() => get(V, 'folie'));
+  await V.bringToFront();
+  await ev(V, async () => (await import('/js/core.js')).app.emit('present', 'folie'));
+  const slide = await until(() => ev(V, () => document.body.classList.contains('presenting') && [getComputedStyle(document.getElementById('present-mask')).boxShadow, getComputedStyle(document.getElementById('stage')).backgroundColor]));
+  ok(slide && slide.every((x) => x.includes('rgb(16, 32, 58)')), 'Präsentation zeigt sie um die Folie', slide);
+  await V.keyboard.press('Escape');
+  await until(() => ev(V, () => !document.body.classList.contains('presenting')));
+  await A.bringToFront();
+  // Einbettung: eigene Seite ohne Anmeldung
+  await api(A, 'PUT', '/api/admin/settings', { collab: { boardEmbeds: true, boardEmbedSites: 'intranet.example.org' } });
+  const { token } = (await api(A, 'POST', `/api/boards/${id}/embeds`, {})).body;
+  const ctx = await b.createBrowserContext(), E = await ctx.newPage();
+  E.on('pageerror', (e) => errs.push('E ' + e.message));
+  await E.goto(`${BASE}/embed#${token}`, { waitUntil: 'load' });
+  ok(await until(() => ev(E, () => !!document.querySelector('#embed-stage svg') && getComputedStyle(document.getElementById('embed-stage')).backgroundColor === 'rgb(16, 32, 58)')), 'Einbettung zeigt sie', await ev(E, () => document.body.textContent.slice(0, 200)));
+  ok(await ev(E, () => [...document.querySelectorAll('#embed-stage text')].some((t) => t.textContent.includes('Automatisch') && !t.outerHTML.includes('#1a1a1a'))), 'mit lesbarer automatischer Schrift');
+  await ctx.close();
+  await api(A, 'PUT', '/api/admin/settings', { collab: { boardEmbeds: false, boardEmbedSites: '' } });
+  await A.bringToFront();
   const denied = await ev(V, async (id) => {
     const { app } = await import('/js/core.js');
     const r = await fetch(`/api/boards/${id}/ops`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1' }, body: JSON.stringify({ clientId: app.sync.clientId, ops: [{ op: 'background', background: '#ff0000' }] }) });
@@ -288,10 +366,31 @@ const login = async (p, login, password) => {
   })), 'und sehen den Menüpunkt nicht');
   await open(B, '?transport=poll');
   ok(await until(async () => (await state(B)).background === '#10203a'), 'bleibt nach dem Neuladen');
+  // Auf ähnlichem Blau trägt der Auswahlrahmen einen Saum, sonst nicht
+  const hem = () => ev(A, () => !!document.querySelector('.sel-hem'));
+  await select(A, 'frei');
+  ok(!(await until(hem, 600)), 'ohne Bedarf kein Saum am Auswahlrahmen');
+  await ev(A, async () => (await import('/js/core.js')).setBackground('#4060f0'));
+  ok(await until(hem), 'auf ähnlichem Grund schon');
   await boardMenu(A, 'Hintergrundfarbe');
   await A.waitForSelector('#board-color-reset');
   await ev(A, () => document.getElementById('board-color-reset').click());
   ok(await until(async () => !(await state(B)).background) && await until(() => ev(A, (c) => getComputedStyle(document.getElementById('stage')).backgroundColor === c, plain)), 'zurück zum Standard');
+
+  // Vorschaubild gleich nach dem Import, ohne dass jemand etwas ändert
+  const copy = (await api(A, 'POST', '/api/boards', { name: 'Import', background: '#10203a', elements: [{ id: 'i1', type: 'sticky', x: 0, y: 0, w: 200, h: 200, z: 1, fill: '#fff9b1', text: 'Import' }] })).body.id;
+  await A.goto(`${BASE}/board/${copy}`, { waitUntil: 'load' });
+  const corner = await until(() => ev(A, async (copy) => {
+    const r = await fetch(`/api/boards/${copy}/thumb`);
+    if (!r.ok) return null;
+    const img = await createImageBitmap(await r.blob()), c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    return [...g.getImageData(2, 2, 1, 1).data].join();
+  }, copy));
+  ok(corner === '16,32,58,255', 'Vorschaubild nach dem Import hat die Farbe', corner);
 
   ok(!errs.length, 'keine Seitenfehler', errs);
   await b.close();

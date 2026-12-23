@@ -5,7 +5,7 @@ import { textKey } from './text-sync.js';
 import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, otherUser } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
-  loadElements, applyRemoteOp, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, abortEdit, initCore, lastPointer,
+  loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, abortEdit, initCore, lastPointer,
   BUSY_TTL, resendBusy, stageRect, isFolded,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
@@ -1186,7 +1186,11 @@ export function initCollab() {
     }
     if (app.editing && !getEl(app.editing.id)) abortEdit();
     // Eigene Eingaben, die der Server noch nicht hat, sichtbar halten und Verpasstes nachholen
-    for (const [id] of new Map([...app.sync.texts.map.values()].map((t) => [t.target.id]))) if (getEl(id)) applyRemoteOp({ op: 'upsert', el: getEl(id) });
+    for (const id of new Set([...app.sync.texts.map.values()].map((t) => t.target.id))) {
+      const el = getEl(id), typed = el && app.sync.texts.leave(el);
+      if (el) applyRemoteOp({ op: 'upsert', el });
+      if (typed && before.get(id)?.type !== el.type) setTimeout(() => moveTyped(id, typed));
+    }
     app.sync.texts.reconnected();
     app.name = msg.board.name;
     app.prevRetroId = msg.board.prevRetroId || null;

@@ -1,4 +1,7 @@
 {
+"Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.": "Quelqu’un vient de convertir cet élément. Votre dernière saisie y manque peut-être.",
+"Jemand hat dieses Element gerade in einen Frame umgewandelt. Dein Text ist jetzt sein Name.": "Quelqu’un vient de transformer cet élément en cadre. Votre texte est maintenant son nom.",
+"Jemand hat dieses Element gerade umgewandelt. Deine Eingabe steht jetzt im Text.": "Quelqu’un vient de convertir cet élément. Votre saisie se trouve maintenant dans son texte.",
 "Form „{0}“": "Forme « {0} »",
 "runde Ecken": "coins arrondis",
 "Rahmen": "Bordure",

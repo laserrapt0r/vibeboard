@@ -366,9 +366,11 @@
 - **Akzeptanzkriterien:**
   - Notiz, Form und Text werden ineinander umgewandelt, auch mehrere zugleich, in einem Schritt für Rückgängig. Text samt Formatierung, Verbinder, Kommentare, Autor, Link, Gruppe und Ebene bleiben, Schlagwörter und Farben, soweit die Zielart sie kennt.
   - Was verloren ginge (zum Beispiel Schlagwörter, Rahmen oder die besondere Form), nennt eine Rückfrage. Geht nichts verloren, entfällt sie.
-  - „Zu Frame machen“ setzt den Text als Namen ein, gekürzt auf 200 Zeichen. Ohne Text bekommt der Frame den nächsten freien Namen. Reaktionen zeigt ein Frame nicht an.
+  - „Zu Frame machen“ setzt den Text als Namen ein, gekürzt auf 200 Zeichen. Ohne Text bekommt der Frame den nächsten freien Namen.
+  - Frames haben keine Reaktionen: Der Server entfernt sie, die Rückfrage nennt sie. Rückgängig bringt sie zurück, solange der Server nicht neu gestartet wurde. Abgegebene Stimmen bleiben am Element und lassen sich zurücknehmen.
+  - Schreibt gerade jemand anderes in dem Element, bleibt der Editor beim Wechsel zwischen Notiz, Form und Text offen. Wird es ein Frame, schließt er sich, und die Eingabe steht im Namen, nach Rückgängig wieder im Text. Eingaben auf einem alten Stand landen nie an falscher Stelle.
   - Ist eines der Elemente gesperrt oder inzwischen gelöscht, ändert sich nichts, und eine Meldung sagt das. Mindmap-Knoten lassen sich nicht umwandeln.
-  - Der Server prüft die Rechte wie bei jeder Änderung. Private Beiträge bleiben beim Umwandeln privat und werden nie zu Frames. Gäste mit Beiträgen wandeln nichts um.
+  - Der Server prüft die Rechte wie bei jeder Änderung. Private Beiträge bleiben beim Umwandeln privat und werden nie zu Frames. Gäste mit Beiträgen wandeln nichts um. Wandelt jemand ihre Notiz um, zählt sie nicht mehr für ihre Höchstzahl.
 
 ### REQ-EDIT-034 Form in eine Linie einfügen
 - **Seit:** 4.38.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -392,9 +394,10 @@
 - **Seit:** 4.38.0 · **Priorität:** Kann · **Status:** umgesetzt
 - **Beschreibung:** Elemente lassen sich auswählen, indem man sie frei umfährt.
 - **Akzeptanzkriterien:**
-  - Das Werkzeug (Taste Q) wählt jedes Element, von dem mindestens 90 % in der Schlinge liegen: bei Flächen nach Fläche, auch gedreht, bei Linien und Skizzen nach Länge. Gruppen werden ganz gewählt.
+  - Das Werkzeug (Taste Q) wählt jedes Element, von dem mindestens 90 % in der Schlinge liegen: bei Flächen nach Fläche, auch gedreht, bei Linien und Skizzen nach Länge, unabhängig davon, wie dicht eine Skizze aufgezeichnet ist. Gruppen werden ganz gewählt.
   - Umschalt ergänzt die Auswahl. Danach ist wieder das Auswahlwerkzeug aktiv. Trifft die Schlinge nichts, erklärt eine Meldung die Regel.
   - Eingeklappte Mindmap-Äste zählen nicht mit.
+  - Auch bei Tausenden Skizzen, Linien oder gedrehten Elementen bleibt die Auswahl flüssig (`npm run test:convert` begrenzt die Rechenschritte).
 
 ### REQ-EDIT-037 Gerade Striche
 - **Seit:** 4.38.0 · **Priorität:** Kann · **Status:** umgesetzt
