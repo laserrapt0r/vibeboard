@@ -412,3 +412,29 @@
   - Einstellung „Nur mit Stift zeichnen“, je Browser, von Haus aus aus.
   - Bei Stift, Marker und Radierer verschiebt ein Finger die Ansicht, kurzes Antippen wählt aus, zwei Finger zoomen. Der Stift zeichnet, die Maus auch.
   - Solange der Stift aufliegt, zählt keine Berührung (Handballen).
+
+### REQ-EDIT-039 Schrift einpassen und mitskalieren
+- **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Die Schrift folgt auf Wunsch der Größe des Elements.
+- **Akzeptanzkriterien:**
+  - Textfelder kennen wie Notizen und Formen die Schriftgröße „Auto“: Die Schrift füllt dann den Rahmen, der sich frei in Breite und Höhe ziehen lässt.
+  - Umschalt beim Ziehen an einer Ecke skaliert die Schrift von Formen, Notizen und Texten im selben Verhältnis mit, höchstens bis 128. Tabellen behalten ihre Schriftgröße.
+
+### REQ-EDIT-040 Voreinstellungen der Werkzeuge
+- **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Häufig gebrauchte Einstellungen von Stift, Marker, Notiz, Form und Text lassen sich benennen und wieder abrufen.
+- **Akzeptanzkriterien:**
+  - Das Fenster des Werkzeugs bietet „Aktuelle Einstellungen merken …“ und die gemerkten Voreinstellungen zum Anwenden und Löschen. Über „Mehr“ lassen sich auch die Einstellungen eines vorhandenen Elements merken.
+  - Für Notizen, Formen und Texte lässt sich eine Schriftgröße für neue Elemente wählen. „Aussehen auf Standard zurücksetzen“ entfernt eigene Vorgaben.
+  - Voreinstellungen liegen am Konto und gelten auf allen Boards und Geräten, höchstens 40 je Person. Niemand sonst sieht sie. Gäste haben keine; die Schriftgröße merkt sich der Browser auch bei ihnen.
+  - Der Server speichert nur bekannte Angaben mit gültigen Werten.
+  - Das Textwerkzeug öffnet sein Fenster erst beim zweiten Klick, damit es beim Schreiben nicht stört.
+
+### REQ-EDIT-041 Verbindungen als Liste
+- **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Die Verbindungen eines Elements lassen sich ohne Maus lesen und verfolgen.
+- **Akzeptanzkriterien:**
+  - Strg+. öffnet am gewählten Element eine Liste seiner Verbindungen mit Richtung, Gegenstück und Beschriftung. Bei Mindmap-Knoten mit Unterknoten klappt Strg+. weiter den Ast; dort öffnet Strg+Umschalt+. die Liste. Der Eintrag „Verbindungen anzeigen …“ steht auch unter „Mehr“.
+  - Eingabe springt zum Gegenstück und wählt es aus, „Linie“ wählt die Linie. Pfeil auf und ab wechseln die Zeile.
+  - Die Liste folgt Änderungen anderer Personen. Gegenstücke, die jemand nicht sehen darf, heißen nur „ein für dich nicht sichtbares Element“.
+  - Das geht auch beim bloßen Ansehen. Es entstehen keine Anfragen an den Server.

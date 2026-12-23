@@ -10,6 +10,8 @@
     - Vorschaubilder
     - Geändert in 4.1.0: Dateianhänge (PDF, Office, Text), deren PDF-Vorschauen und Bilder in eigenen Vorlagen
     - Geändert in 4.26.0: Bilder in Kommentaren
+    - Geändert in 4.42.0: SVG-Dateien für Formenpakete, für die der Administration ([REQ-ADMIN-014](10-administration.md)) und für eigene Formen
+      ([REQ-ELEM-044](02-elemente.md)). Geprüft wird jede Originaldatei vor dem Bereinigen, eine nach der anderen. Ist der Scanner nicht erreichbar, endet der Aufruf sofort.
   - Die Prüfung erfolgt mit ClamAV über das clamd-Protokoll (INSTREAM).
   - Infizierte Dateien werden abgelehnt:
     - Das Element wird nicht gespeichert und nicht an andere verteilt.
@@ -42,7 +44,8 @@
 - **Seit:** 3.8.1 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Jede Prüfung einer hochgeladenen Datei ist nachvollziehbar.
 - **Akzeptanzkriterien:**
-  - Für jede Prüfung entsteht ein Eintrag im Anwendungsprotokoll (Komponente `uploads`) mit Ergebnis (`clean`, `cached`, `infected`, `type_rejected`, `no_scanner`, `unscanned`, `error`, `error_accepted`), Art der Datei (Bild, Import, Vorschaubild, Tonspur), Größe, den ersten 16 Zeichen des SHA-256-Hashs, Dauer und Benutzer-ID – nie den Dateiinhalt.
+  - Für jede Prüfung entsteht ein Eintrag im Anwendungsprotokoll (Komponente `uploads`) mit Ergebnis (`clean`, `cached`, `infected`, `type_rejected`, `no_scanner`, `unscanned`, `error`, `error_accepted`), Art der Datei (Bild, Import, Vorschaubild, Tonspur, Formenpaket und andere), Größe, den ersten 16 Zeichen des SHA-256-Hashs, Dauer und Benutzer-ID – nie den Dateiinhalt.
+  - Geändert in 4.42.0: Bei vielen Dateien in einem Aufruf (Formenpakete) stehen falsche Dateitypen in einem gemeinsamen Eintrag mit ihrer Anzahl, ebenso alles, was nach dem ersten Fehlschlag ungeprüft angenommen wurde. Funde stehen immer einzeln da.
   - Stufen: sauber = `info`, aus dem Zwischenspeicher = `debug`, abgelehnt oder ohne Scanner angenommen = `warn`, Ausfall des Scanners = `error`.
   - Im Sicherheitsprotokoll stehen zusätzlich Funde und abgelehnte Dateitypen („Upload abgelehnt“) sowie Dateien, die bei nicht erreichbarem Scanner ungeprüft angenommen wurden („Upload ungeprüft angenommen“, nur wenn die Administration das erlaubt).
   - Die Übersicht der Administration nennt neben blockierten auch ungeprüft angenommene Uploads der letzten 30 Tage.
@@ -80,3 +83,17 @@
   - Eine Datei, die noch auf keinem Element liegt und vor weniger als zehn Minuten hochgeladen wurde, kann nur löschen, wer sie hochgeladen hat.
   - Steckt die Datei in einem privaten Beitrag einer anderen Person, erfährt der Besitzer diesen Grund und kann sie nach dem Aufdecken löschen.
   - Ein Element verweist nur auf Dateien dieses Boards, die die Person sehen darf. Das prüft der Server beim Anlegen und bei jeder Änderung. Ein vorhandenes Element wird weder zur Datei noch von einer Datei zu etwas anderem. Während des Löschens nimmt er keine neuen Verweise auf die Datei an.
+
+### REQ-UPL-009 Bilder im Web suchen
+- **Seit:** 4.42.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Bearbeitende suchen Bilder und legen sie als Kopie auf das Board.
+- **Akzeptanzkriterien:**
+  - Es gibt den Eintrag nur, wenn die Administration ihn freigibt ([REQ-ADMIN-025](10-administration.md)), nur für Bearbeitende mit Konto und nicht im Inkognito-Modus.
+  - Alle Anfragen stellt der Server, auch die für Vorschaubilder. Der Anbieter erhält Suchwort und Sprache, keine Angaben zu Person oder Board. Der Server fragt nur Adressen des Anbieters über https ab, auch nach Weiterleitungen, mit demselben Schutz wie beim Einfügen über Webadressen ([REQ-SEC-020](11-sicherheit.md)).
+  - Abrufen lassen sich nur Bilder aus einer eigenen Suche der letzten 24 Stunden. Unbekannte, abgelaufene und von anderen gefundene Bilder beantwortet der Server gleich (410).
+  - So lange merkt sich der Server im Arbeitsspeicher Suchwörter und Treffer ohne Bezug zur Person, wie es der Anbieter verlangt, und je Person die Nummern der
+    gefundenen Bilder. Bekannte Einschränkung: Ein Wort, das schon jemand gesucht hat, wird schneller beantwortet. Wer es war, ist nicht zu erkennen.
+  - Vorschaubilder lädt der Server höchstens sechs zugleich, jedes nur einmal, weitere warten. Eine Trefferseite erscheint dadurch vollständig.
+  - Der Dialog nennt Herkunft und Urheber. Das gewählte Bild wird am Inhalt erkannt, auf Schadsoftware geprüft und als gewöhnliches Bild gespeichert; Urheber und Nummer stehen in seinem Namen, die Schlagwörter in seiner Beschreibung.
+  - Je Person höchstens 30 Suchen und 30 Bilder in zehn Minuten, für den ganzen Server zusammen 60 je Minute.
+  - Bewegte Bilder (GIF) gehören nicht dazu.

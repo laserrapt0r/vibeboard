@@ -209,6 +209,13 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   les PDF avec aperçu de la première page et visionneuse (pdf.js), le tout avec analyse antivirus et en téléchargement. Une liste montre tous les fichiers du
   tableau avec leur taille, leur origine et leurs emplacements, et permet de les supprimer.
 - **Insérer depuis une adresse web :** Le serveur télécharge une image ou un document public et le place sur le tableau. Désactivé par défaut.
+- **Recherche d’images (désactivée par défaut) :** cherchez sur Pixabay depuis le tableau. Le serveur envoie les requêtes avec votre propre clé d’API, et une copie vérifiée arrive sur le tableau.
+- **Formes personnelles :** importez des dessins SVG pour vous ou votre équipe et placez-les depuis le panneau des formes. Chaque fichier est nettoyé ; le tableau reçoit une copie.
+- **Titres :** marquez des textes comme titre 1 à 5. Le plan, les lecteurs d’écran, SVG, PowerPoint et les signets PDF les utilisent.
+- **Bordures de cellules :** couleur et style de trait par cellule, ligne, colonne ou pour tout le tableau.
+- **Préréglages d’outils :** enregistrez sous un nom les réglages du stylo, du surligneur, des notes, des formes et du texte, et choisissez une taille de police par défaut.
+- **Blocs de mise en page :** compositions groupées prêtes à l’emploi, comme une frise, une comparaison ou des chiffres clés.
+- **Connexions en liste :** Ctrl+. montre où mènent les lignes d’un élément et permet de s’y rendre, aussi avec un lecteur d’écran.
 - **Intégrer des tableaux dans d’autres pages :** Affichez un tableau ou un seul cadre dans votre intranet, en lecture seule et sans compte, avec expiration et révocable à tout moment. Désactivé par défaut ; l’administration indique les sites autorisés.
 - **Conférence du tableau :** Ajoutez l’adresse d’une visioconférence ou créez une salle au nom aléatoire sur votre propre serveur (par exemple Jitsi). Elle s’ouvre dans un nouvel onglet, sans script externe et sans transmettre de nom. Désactivée par défaut.
 - **Aperçus de liens et contenus intégrés :** les adresses web collées deviennent des cartes avec titre, description et image ; les contenus des hôtes autorisés par l'administration, par exemple des vidéos, s'ouvrent directement sur le tableau après un clic. Les deux sont désactivés par défaut.
@@ -309,6 +316,7 @@ Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais)
 
 ### Export et import
 - PNG (tableau entier ou sélection) et SVG
+- Cadres sélectionnés, séparément, en PDF ou PNG
 - PowerPoint : une diapositive par cadre avec texte et formes modifiables, le titre du cadre dans le champ de titre
 - Dessin Visio (`.vsdx`) de tout le tableau avec formes, lignes, textes et tableaux modifiables ; ouvert dans LibreOffice Draw, non testé dans Visio
 - Fichier PDF avec une page image par cadre dans l'ordre et la taille du cadre, titres en signets, généré dans le navigateur ; « Imprimer en PDF » garde le texte sélectionnable
@@ -540,7 +548,7 @@ Sous `/admin`, réservé aux administrateurs :
 - **Collaboration :** E-mails pour les mentions, liens d’invitation d’équipe (désactivés par défaut), équipes par domaine d’e-mail, accès invité (désactivé par défaut) et sa durée de validité maximale, le niveau invité « Contributions » (désactivé par défaut) et sa limite de notes, qui peut
   créer des équipes, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
-  et insertion depuis des adresses web (désactivés par défaut) et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
+  et insertion depuis des adresses web (désactivés par défaut), formes personnelles de personnes et d’équipes (activées par défaut), recherche d’images (désactivée par défaut, nécessite votre propre clé) et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
   intégration de tableaux dans d’autres sites (désactivée par défaut) et conférences (désactivées par défaut)
 - **Serveur de messagerie :** Hôte SMTP, port, chiffrement (STARTTLS, SSL/TLS, aucun), connexion, expéditeur,
   vérification du certificat ; e-mail de test également avant l'enregistrement
@@ -594,6 +602,8 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
   - Images par téléversement, glisser-déposer ou presse-papiers
   - Images dans les tableaux importés
   - Vignettes
+  - Pièces jointes, images dans les commentaires, photos de profil et pistes audio
+  - Fichiers SVG pour les packs de formes de l’administration et pour les formes personnelles
 - **Comment la vérification s'effectue :**
   - Avec ClamAV via le protocole clamd. Dans la configuration Docker, ClamAV s'exécute comme service distinct et met à jour ses
     signatures de lui-même plusieurs fois par jour (`freshclam`).
@@ -751,6 +761,8 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `anon_deleted` | Notes anonymes supprimées, pour qu’annuler les garde anonymes après un redémarrage |
 | `server_secrets` | Secret généré par le serveur pour vérifier les identifiants d’éléments ; créé au premier démarrage |
 | `shape_packs`, `shape_pack_icons` | Packs de formes personnalisés : nom, origine et mention de licence, dessins nettoyés (jamais le fichier téléversé) |
+| `own_shape_packs`, `own_shapes` | Formes personnelles de personnes et d’équipes : nom, origine, dessins nettoyés |
+| `tool_presets` | Préréglages d’outils d’une personne |
 | `reviews`, `review_people`, `review_rounds`, `review_round_people` | Vérifications, personnes chargées de la relecture et leurs décisions, tours précédents avec motifs |
 | `teams`, `team_members`, `folders`, `folder_boards` | Équipes, adhésions, dossiers |
 | `board_recordings` | Visites guidées enregistrées avec piste temporelle et piste audio facultative |
@@ -775,7 +787,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
   vers les webhooks configurés par les utilisateurs et vers les adresses web collées (aperçus de liens et insertion de fichiers, adresses publiques
-  uniquement). Si des hôtes sont autorisés pour les contenus intégrés, le navigateur s'y connecte directement, mais seulement après un clic.
+  uniquement) et vers Pixabay pour la recherche d'images. Si des hôtes sont autorisés pour les contenus intégrés, le navigateur s'y connecte directement, mais seulement après un clic.
 - Dans le navigateur, vibeboard ne stocke que des paramètres d'affichage (zoom, thème sombre, options d'outils) dans le `localStorage` ;
   le service worker de l'application installable conserve l'interface et les scripts pour le mode hors ligne (pas de données de tableaux).
 - Le dépôt ne contient aucune donnée d'utilisateurs : `data/`, `.env` et les fichiers de base de données sont exclus dans `.gitignore`.

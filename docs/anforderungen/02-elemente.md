@@ -154,6 +154,7 @@
     sich nicht auswählen (auch nicht mit Strg+A oder Rahmen) und erscheinen nicht in Minimap, PNG, SVG, PDF, PowerPoint und Vorschaubild.
     Die JSON-Sicherung enthält alles.
   - Strg+. und der Kontextmenü-Eintrag „Ast einklappen“/„Ast ausklappen“ schalten die gewählten Knoten um; die Hilfe nennt das Kürzel.
+    Geändert in 4.42.0: An Elementen ohne Unterknoten öffnet Strg+. die Liste der Verbindungen (REQ-EDIT-041).
   - Gespeichert wird `collapsed: true` am Knoten (Server und Darstellung lassen nur `true` zu). Umklappen ist eine normale
     Änderung: Rückgängig, gleichzeitiges Bearbeiten und Long-Polling übernehmen sie. Wer nur ansehen darf, kann nicht umklappen
     und erhält einen Hinweis; die Zahl sieht er trotzdem.
@@ -293,6 +294,7 @@
   - Wer nur lesen darf und Gäste bekommen das Panel nicht; Gäste legen weiterhin nur Notizen an.
   - Geändert in 4.18.0: Das Panel enthält auch die Allgemeinen Symbole, die Suche findet Formen und Symbole zusammen. Siehe REQ-ELEM-023.
   - Geändert in 4.19.0: Dazu kommen die Fachsymbole (REQ-ELEM-024) und eigene Pakete der Administration (REQ-ADMIN-014). Symbolpakete außer den Allgemeinen Symbolen starten zugeklappt und laden erst beim Aufklappen oder Suchen. Kleine Sätze zeigen ihre Untergruppen gleich offen. „Formen verwalten“ nennt bei jedem Symbolpaket Herkunft und Lizenz.
+  - Geändert in 4.42.0: Oben im Panel stehen eigene Pakete der Person und ihrer Teams (REQ-ELEM-044).
 
 ### REQ-ELEM-023 Allgemeine Symbole
 - **Seit:** 4.18.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -519,3 +521,38 @@
   - Er hat keine Wirkung auf Rechte und ist unabhängig von Prüfungen und vom Status des Boards.
   - Der Server nimmt nur bekannte Werte an und nur an Frames. In Vorlagen kommt der Status nicht mit.
   - In der öffentlichen API heißt das Feld `status`.
+
+### REQ-ELEM-042 Überschriften
+- **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Textfelder lassen sich als Überschrift der Ebenen 1 bis 5 kennzeichnen und gliedern so das Board.
+- **Akzeptanzkriterien:**
+  - Die Auswahl „Textart“ setzt die Ebene und schlägt dazu Größe (48, 40, 32, 24, 20) und Fettdruck vor. Beides lässt sich danach frei ändern. „Normaler Text“ nimmt den Vorschlag zurück, eine selbst gewählte Größe bleibt.
+  - Gliederung und Befehlssuche nennen jede gekennzeichnete Überschrift, die Gliederung rückt sie nach Ebene ein. Texte ohne Kennzeichnung gelten wie bisher ab Schriftgröße 28 als Überschrift.
+  - Elementliste und Ansage der Auswahl sprechen von „Überschrift 1“ bis „Überschrift 5“. SVG-Dateien tragen `role="heading"` mit `aria-level`, PDF-Dateien Lesezeichen unter der Seite (REQ-IO-009), PowerPoint-Dateien nennen die Textfelder so.
+  - Der Server nimmt die Ebene nur an Textfeldern und nur als ganze Zahl von 1 bis 5 an. Vorhandene Texte bleiben unverändert, erteilte Genehmigungen gültig.
+  - Die öffentliche API liest und schreibt die Ebene als `headingLevel`.
+
+### REQ-ELEM-043 Rahmen je Tabellenzelle
+- **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Rahmenfarbe und Strichart lassen sich für Zellen, Zeilen, Spalten oder die ganze Tabelle wählen.
+- **Akzeptanzkriterien:**
+  - „Rahmen der Zellen“ gilt für die gewählten Zellen, ohne Zellauswahl für die ganze Tabelle. Zur Wahl stehen eine Farbe und durchgezogen, gestrichelt, gepunktet oder ohne Linie. „Wie die Tabelle“ entfernt den eigenen Rahmen.
+  - Haben zwei benachbarte Zellen einen eigenen Rahmen, gilt an der gemeinsamen Kante der rechten bzw. unteren. Verbundene Zellen haben einen Rahmen ringsum.
+  - Rahmen wandern mit, wenn Zeilen und Spalten eingefügt, gelöscht oder verschoben werden, und erscheinen in SVG, PNG, PDF, PowerPoint und Visio.
+  - Der Server prüft Farbe und Strichart. Tabellen ohne eigene Rahmen sehen aus wie vorher.
+
+### REQ-ELEM-044 Eigene Formen
+- **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Personen und Teams laden eigene SVG-Zeichnungen hoch und legen sie auf ihre Boards.
+- **Akzeptanzkriterien:**
+  - Im Panel „Alle Formen“ lassen sich SVG-Dateien oder ein ZIP-Archiv hochladen, für die Person selbst oder für ein Team, das sie verwaltet. Die Pakete erscheinen oben im Panel und in der Suche.
+  - Persönliche Pakete sieht nur die Person selbst, auch die Administration nicht. Pakete eines Teams sehen seine Mitglieder, ändern können sie Team-Verwaltende. Fremde und unbekannte Pakete beantwortet der Server gleich (404). Gäste haben keinen Zugriff.
+  - Jede Datei wird auf Schadsoftware geprüft ([REQ-UPL-001](12-uploads-virenschutz.md)) und durchläuft dieselbe Bereinigung wie die Pakete der Administration ([REQ-ADMIN-014](10-administration.md)); gespeichert wird nur die bereinigte Zeichnung.
+  - Grenzen: 10 Pakete je Person und je Team, 300 Formen und 3 MB je Paket, 100 Dateien und 4 MB je Aufruf. Sie gelten auch bei gleichzeitigen Aufrufen.
+  - Dazu kommt eine Grenze je Person über alles, was sie hochgeladen hat, auch in Teams: 1500 Formen und 15 MB. Es zählt, bis die Formen gelöscht sind.
+  - Geprüft wird in einem eigenen Thread mit Grenzen für Zeit (2 s je Datei) und Speicher, ohne offene Transaktion. Keine Datei hält den Server auf. Je Person
+    läuft ein Aufruf zugleich, auf dem Server zwei, für die Administration ein eigener. Wer länger als 15 s auf einen Platz wartet, bekommt eine Meldung (429).
+    In zehn Minuten nimmt der Server je Person höchstens 40 MB an und rechnet höchstens 30 s, abgelehnte Dateien zählen mit.
+  - Eine Datei darf höchstens 128 KB Stilregeln mit 5000 Selektoren, 1000 Angaben zu Namensräumen und 32 Ebenen enthalten. `npm run test:svg` misst feindliche Dateien in voller Größe.
+  - Auf dem Board liegt eine Kopie als Bild mit dem Namen der Form als Beschreibung. Wer das Paket ändert oder löscht, verändert kein Board, und kein Board verrät ein Paket: Die Kopie enthält Zeichnung und Namen der Form, aber keine Kennung des Pakets.
+  - Mit dem Konto bzw. dem Team werden auch seine Pakete gelöscht. Anlegen, Hochladen und Löschen stehen im Sicherheitsprotokoll.

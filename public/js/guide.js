@@ -1,6 +1,7 @@
 // Einstieg und Orientierung: Start auf dem leeren Board, Gliederung, gemerkte Ansichten
 import { T } from './i18n.js';
 import { existing, h, ICONS, loadPref, savePref, promptDialog, toast } from './util.js';
+import { headingLevel } from './render.js';
 import { app, frames, fitTo, makeElement, setEl, act, startEdit, setSelection, viewCenter, visibleRect, bounds, getEl } from './core.js';
 import { openTemplates, renderSidePanel, currentSidePanel } from './ui.js';
 
@@ -58,10 +59,12 @@ app.on('tool', updateStart);
 export function headings() {
   const titles = new Set(frames().map((f) => String(f.title || '').trim()));
   return [...app.els.values()]
-    .filter((e) => e.type === 'text' && !e.hidden && typeof e.fontSize === 'number' && e.fontSize >= HEADING_SIZE && String(e.text || '').trim() && !titles.has(String(e.text).trim()))
+    .filter((e) => e.type === 'text' && !e.hidden && String(e.text || '').trim()
+      // Mit Textart zählt die Angabe, sonst wie bisher die Schriftgröße
+      && (headingLevel(e) || (typeof e.fontSize === 'number' && e.fontSize >= HEADING_SIZE && !titles.has(String(e.text).trim()))))
     .sort((a, b) => a.y - b.y || a.x - b.x)
     .slice(0, MAX_HEADINGS)
-    .map((e) => ({ id: e.id, text: String(e.text).replace(/\s+/g, ' ').trim().slice(0, 80) }));
+    .map((e) => ({ id: e.id, level: headingLevel(e), text: String(e.text).replace(/\s+/g, ' ').trim().slice(0, 80) }));
 }
 
 export function goToHeading(item) {
@@ -118,8 +121,8 @@ app.on('framesPanel', (side) => {
   const list = headings();
   if (list.length) {
     side.append(h('div', { class: 'side-head' }, h('h3', {}, T('Überschriften'))));
-    side.append(h('div', { class: 'frame-list' }, list.map((item) => h('div', { class: 'outline-item' },
-      h('button', { class: 'outline-link', onclick: () => goToHeading(item) }, item.text)))));
+    side.append(h('div', { class: 'frame-list' }, list.map((item) => h('div', { class: 'outline-item', 'data-level': item.level || null },
+      h('button', { class: 'outline-link', onclick: () => goToHeading(item), 'aria-label': item.level ? T`Überschrift ${item.level}: ${item.text}` : null }, item.text)))));
   }
 });
 

@@ -346,6 +346,25 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.ok(!('align' in el({ align: '__proto__' })) && !('valign' in el({ valign: 'constructor' })) && el({ align: 'right' }).align === 'right' && el({ valign: 'bottom' }).valign === 'bottom');
   }
 
+  /* ---- Textart, Zellrahmen und Voreinstellungen der Werkzeuge ---- */
+  {
+    const { sanitizeElement } = require('../lib/sanitize');
+    const text = (o) => sanitizeElement({ id: 'x', type: 'text', x: 0, y: 0, w: 1, h: 1, text: 'a', ...o });
+    for (const level of [1, 2, 3, 4, 5]) assert.strictEqual(text({ level }).level, level);
+    for (const level of [0, 6, 1.5, '1', null, [1], true]) assert.ok(!('level' in text({ level })), String(level));
+    assert.ok(!('level' in sanitizeElement({ id: 'x', type: 'shape', shape: 'rect', x: 0, y: 0, w: 1, h: 1, level: 1 })), 'nur an Textfeldern');
+    // Vorhandene Elemente bekommen nichts dazu: Sonst würden Genehmigungen ungültig
+    assert.ok(!('level' in text({})));
+    const cell = (st) => sanitizeElement({ id: 't', type: 'table', x: 0, y: 0, w: 1, h: 1, rows: 1, cols: 1, cells: [['a']], styles: [[st]] }).styles?.[0]?.[0] ?? null;
+    assert.deepStrictEqual(cell({ bc: '#e03131', bd: 'dotted', b: true }), { b: true, bc: '#e03131', bd: 'dotted' });
+    assert.ok(!/<|url|dick/.test(JSON.stringify(cell({ b: true, bc: '"><script>', bd: 'dick' }))) && !('bd' in cell({ b: true, bd: ['solid'] })));
+
+    const { clean } = require('../lib/tool-presets');
+    assert.deepStrictEqual(clean('shape', { shape: 'rect', fill: '#FFF9B1', stroke: 'none', strokeWidth: 0, dash: 'dotted', fontSize: 'auto', id: 'x', runs: [] }), { shape: 'rect', fill: '#fff9b1', stroke: 'none', strokeWidth: 0, dash: 'dotted', fontSize: 'auto' });
+    assert.deepStrictEqual(clean('text', { fontSize: 1e9, bold: 'ja', level: 9, font: 'fremd', color: '#123456' }), { color: '#123456' });
+    for (const [tool, v] of [['__proto__', { color: '#123456' }], ['constructor', {}], ['pen', null], ['pen', []], ['pen', { width: NaN }], [['pen'], { width: 3 }], ['eraser', { width: 3 }]]) assert.strictEqual(clean(tool, v), null, String(tool));
+  }
+
   /* ---- Feldtypen der Spalten ---- */
   {
     const tab = () => ({ id: 't1', type: 'table', x: 0, y: 0, w: 300, h: 100, rows: 2, cols: 3, cells: [['a', 'b', 'c'], ['1', '2', '3']], styles: [], z: 1 });
@@ -1700,6 +1719,24 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     send(b, ed, { op: 'patch', id: 'daneben', set: { title: 'egal' } }, { op: 'patch', id: 'k1', set: { x: 70 } });
     assert.strictEqual(contentHash(b, b.elements.get('f1')), hash);
     assert.ok(!send(b, ed, { op: 'patch', id: 'drin', set: { title: 'neu' } }).blocked && contentHash(b, b.elements.get('f1')) !== hash);
+  }
+
+  /* ---- Konto gelöscht: Scheitert das Auffrischen auf einem Board, sind die übrigen trotzdem dran ---- */
+  {
+    const real = db.query;
+    const [one, two] = ['auffrischen-1', 'auffrischen-2'].map((id) => ({ id, reviewLocks: new Set(['alt']), clients: new Map() }));
+    for (const x of [one, two]) boards.cache.set(x.id, x);
+    db.query = async (_sql, args) => {
+      if (args?.[0] === one.id) throw new Error('Datenbank gerade weg');
+      return { rows: [], rowCount: 0 };
+    };
+    try {
+      await require('../lib/reviews').refreshAll([one.id, 'nicht-geladen', two.id]);
+    } finally {
+      db.query = real;
+      for (const x of [one, two]) boards.cache.delete(x.id);
+    }
+    assert.deepStrictEqual([one.reviewLocks.size, two.reviewLocks.size], [1, 0]);
   }
 
   /* ---- Prüfung mit Sperre: Umwege über Kartenfelder, private Beiträge, Vorschaubilder und das PDF ---- */

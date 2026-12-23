@@ -123,6 +123,44 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   const edge = all(all(parse(await soft.text('ppt/slides/slide1.xml')), 'p:pic')[0], 'a:ln')[0];
   assert.ok(all(edge, 'a:srgbClr')[0].attrs.val === 'FF0000' && all(edge, 'a:alpha')[0].attrs.val === '25000', 'Rahmen mit durchscheinender Farbe');
 
+  /* ---- Zellrahmen und Überschriften: Board, Visio, PowerPoint, PDF-Lesezeichen ---- */
+  {
+    const { tableLines, renderSvgDocument } = await import('../public/js/render.js');
+    const plainTab = { id: 'g', type: 'table', x: 0, y: 0, w: 300, h: 90, rows: 2, cols: 2, cells: [['A', 'B'], ['C', 'D']], fontSize: 14, z: 1 };
+    const edged = { ...plainTab, styles: [[{ bc: '#e03131', bd: 'dotted' }, null], [null, { bd: 'none' }]] };
+    const own = tableLines(edged).filter((l) => l.own);
+    assert.ok(own.length === 4 && own.every((l) => l.color === '#e03131' && l.dash === 'dotted'), 'vier Kanten der Zelle, „ohne Linie“ zeichnet nichts');
+    assert.ok(!renderElement(safeEl(plainTab)).includes('dasharray') && (renderElement(safeEl(edged)).match(/stroke="#e03131" stroke-dasharray/g) || []).length === 4);
+    assert.ok(!renderElement(safeEl({ ...plainTab, styles: [[{ bc: '"/><script>', bd: '" onload="x' }]] })).includes('script'));
+    const lines = all(parse(await (await readZip(await (await buildVsdx([edged], () => null, 'x')).blob.arrayBuffer())).text('visio/pages/page1.xml')), 'Shape').filter((s) => s.attrs.Name.startsWith('Rahmen'));
+    assert.ok(lines.length >= 4 && lines.filter((s) => value(s, 'LineColor') === '#e03131').length === 4, 'Rahmen in Visio');
+    const titles = [['Ziele', 1], ['Weg', 2], ['Detail', 4], ['Schluss', 1]].map(([text, level], i) => ({ id: 'h' + i, type: 'text', x: 0, y: 200 + i * 60, w: 300, h: 40, text, fontSize: 24, level, z: 5 + i }));
+    const slide = await (await readZip(await (await buildPptx([{ bounds: { x: 0, y: 0, w: 640, h: 600 }, title: '', elements: [edged, ...titles] }], () => null)).arrayBuffer())).text('ppt/slides/slide1.xml');
+    assert.ok(/<a:lnL [^>]*><a:solidFill><a:srgbClr val="E03131"\/>.*?<a:prstDash val="sysDot"\/>/.test(slide) && slide.includes('<a:noFill/>') && slide.includes('Überschrift 2'), 'Rahmen und Überschriften in PowerPoint');
+    parse(slide);
+    const { svg } = renderSvgDocument(titles, {});
+    assert.deepStrictEqual([...svg.matchAll(/role="heading" aria-level="(\d)"/g)].map((m) => m[1]).sort(), ['1', '1', '2', '4']);
+    const { buildPdf } = await import('../public/js/exporter.js');
+    const page0 = { jpeg: new Uint8Array([255, 216, 255, 217]), px: { w: 1, h: 1 }, pt: { w: 100, h: 100 } };
+    const pdf = Buffer.from(await buildPdf([{ ...page0, title: 'S1', headings: [['A', 2, 90], ['B', 4, 80], ['C', 3, 70], ['D', 1, 60]].map(([title, level, y]) => ({ title, level, y })) }, { ...page0, title: 'S2' }, { ...page0, title: 'S3', headings: [{ title: 'E', level: 5, y: 1 }] }], 'x').arrayBuffer()).toString('latin1');
+    const objects = new Map([...pdf.matchAll(/(\d+) 0 obj\n([\s\S]*?)\nendobj/g)].map((m) => [m[1], m[2]]));
+    // Vom Wurzelknoten aus alle Lesezeichen ablaufen: Reihenfolge, Verschachtelung und Rückverweise müssen stimmen
+    const ref = (o, k) => new RegExp(`/${k} (\\d+) 0 R`).exec(objects.get(o))?.[1];
+    const titleOf = (o) => /\/Title <FEFF([0-9A-F]*)>/.exec(objects.get(o))[1].match(/.{4}/g).map((x) => String.fromCharCode(parseInt(x, 16))).join('');
+    const walk = (o) => {
+      const out = [];
+      for (let k = ref(o, 'First'), prev; k; prev = k, k = ref(k, 'Next')) {
+        assert.ok(ref(k, 'Parent') === o && ref(k, 'Prev') === prev && out.length < 20);
+        out.push([titleOf(k), walk(k)]);
+        if (!ref(k, 'Next')) assert.strictEqual(ref(o, 'Last'), k);
+      }
+      return out;
+    };
+    assert.deepStrictEqual(walk('4'), [['S1', [['A', [['B', []], ['C', []]]], ['D', []]]], ['S2', []], ['S3', [['E', []]]]]);
+    const xref = Number(/startxref\n(\d+)/.exec(pdf)[1]), rows = pdf.slice(xref).split('\n').slice(3, 3 + objects.size);
+    assert.ok(pdf.startsWith('xref', xref) && rows.every((l, i) => pdf.startsWith(`${i + 1} 0 obj`, Number(l.slice(0, 10)))) && pdf.includes(`/Size ${objects.size + 1} `), 'Verweistabelle');
+  }
+
   /* ---- Eckenradius und Hintergrundfarbe des Boards ---- */
   assert.strictEqual(outlineOf('rect', 200, 100)[0].segs.length, 4, 'ohne Radius vier Ecken');
   const round = outlineOf('rect', 200, 100, 30)[0].segs;

@@ -4,6 +4,30 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.42.0] – 2026-12-23
+
+### Hinzugefügt
+- **Einzelne Frames exportieren:** Ausgewählte Frames als PDF (eine Seite je Frame) oder als PNG (eine Datei je Frame).
+- **Überschriften:** Textfelder lassen sich als Überschrift 1 bis 5 kennzeichnen. Gliederung, Bildschirmleser, SVG, PowerPoint und die Lesezeichen im PDF nutzen das. Texte ohne Kennzeichnung gelten wie bisher ab Schriftgröße 28 als Überschrift.
+- **Rahmen je Tabellenzelle:** Farbe und Strichart für Zellen, Zeilen, Spalten oder die ganze Tabelle, auch in allen Exporten.
+- **Eigene Formen:** Personen und Teams laden eigene SVG-Zeichnungen hoch. Auf dem Board liegt eine Kopie als Bild. Die Administration kann das abschalten.
+- **Voreinstellungen für Stift, Marker, Notiz, Form und Text**, am Konto gespeichert, dazu eine Schriftgröße für neue Elemente.
+- **Schrift einpassen:** Auch Textfelder kennen die Schriftgröße „Auto“.
+- **Layout-Bausteine:** neun fertig gruppierte Anordnungen zum Einfügen.
+- **Verbindungen als Liste** mit Strg+. am gewählten Element, mit Sprung zum Gegenstück, auch für Bildschirmleser und beim bloßen Ansehen.
+- **Bildsuche** bei Pixabay. Von Haus aus aus; sie braucht einen eigenen Schlüssel der Administration. Die Anfragen stellt der Server, auf dem Board liegt eine Kopie.
+- API: `headingLevel` an Texten.
+
+### Geändert
+- Umschalt beim Ziehen an einer Ecke skaliert auch die Schrift von Formen und Notizen.
+
+### Behoben
+- Beim Löschen eines Kontos durch die Administration steht der Eintrag im Sicherheitsprotokoll auch dann, wenn das anschließende Auffrischen offener Prüfungen scheitert.
+
+### Sicherheit
+- **SVG-Dateien für Formenpakete** laufen jetzt durch den Virenscanner wie jede andere hochgeladene Datei. Bei den Paketen der Administration fehlte das seit 4.19.0; bereinigt wurden sie auch bisher.
+- Die Bereinigung von SVG-Dateien läuft in einem eigenen Thread mit Grenzen für Zeit und Speicher. Eine absichtlich aufwendige Datei konnte den Server vorher lange aufhalten.
+
 ## [4.41.0] – 2026-12-23
 
 ### Hinzugefügt

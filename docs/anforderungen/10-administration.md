@@ -233,3 +233,18 @@
   - Sind Dateianhänge abgeschaltet, lassen sich nur Bilder einfügen.
   - Eigene Netze mit öffentlichen Adressen sperrt `BLOCKED_NETWORKS`.
   - Die Vorlage der Datenschutzerklärung enthält einen Abschnitt dazu.
+
+### REQ-ADMIN-024 Eigene Formen freigeben
+- **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Die Administration entscheidet, ob Personen und Teams eigene Formen hochladen dürfen.
+- **Akzeptanzkriterien:**
+  - Der Schalter steht unter „Zusammenarbeit“. Standard: an, denn die Dateien werden bereinigt und bleiben bei Person oder Team.
+  - Abgeschaltet nennt der Server keine Pakete mehr und lehnt Lesen, Hochladen und Ändern mit 403 ab. Die Pakete bleiben gespeichert und erscheinen nach dem Einschalten wieder; Bilder auf Boards bleiben.
+
+### REQ-ADMIN-025 Bildsuche freigeben
+- **Seit:** 4.42.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Administration kann eine Bildsuche beim Anbieter Pixabay anbieten.
+- **Akzeptanzkriterien:**
+  - Standard: aus. Einschalten geht nur mit einem eigenen API-Schlüssel. Der Schlüssel lässt sich ersetzen und entfernen, die Oberfläche und das Protokoll zeigen ihn nie.
+  - Abgeschaltet fehlen die Menüeinträge, und der Server lehnt Anfragen mit 403 ab.
+  - Die Vorlage der Datenschutzerklärung enthält einen Abschnitt dazu.

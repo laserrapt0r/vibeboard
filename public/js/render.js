@@ -195,6 +195,28 @@ export function cellStyle(el, r, c) {
 
 const r1 = (v) => Math.round(v * 10) / 10;
 
+/** Linien einer Tabelle mit eigenen Zellrahmen: [{ x1, y1, x2, y2, color, dash (false | true | 'dotted'), own }]. Gleiche Nachbarn sind
+ *  zusammengefasst, damit Striche nicht an jeder Zelle neu beginnen. Eigene Rahmen kommen zuletzt und liegen oben. */
+export function tableLines(el) {
+  const { xs, ys, rows, cols } = tableLayout(el), merged = globalThis.TableOps.merges(el), out = [];
+  for (const across of [true, false]) {
+    const [n, m] = across ? [rows, cols] : [cols, rows], along = across ? xs : ys, at = across ? ys : xs;
+    for (let i = 0; i <= n; i++) {
+      let open = null;
+      for (let j = 0; j < m; j++) {
+        const e = globalThis.TableOps.edge(el, across, i, j, merged);
+        const line = e && e.style !== 'none' ? { color: e.color || el.stroke || (e.outer ? '#b9b9b9' : '#d0d0d0'), dash: e.style === 'dotted' ? 'dotted' : e.style === 'dashed', own: e.own } : null;
+        if (line && open && open.color === line.color && open.dash === line.dash && open.own === line.own) open.to = along[j + 1];
+        else {
+          open = line && { ...line, from: along[j], to: along[j + 1], at: at[i], across };
+          if (open) out.push(open);
+        }
+      }
+    }
+  }
+  return out.sort((a, b) => a.own - b.own).map((l) => ({ ...(l.across ? { x1: l.from, y1: l.at, x2: l.to, y2: l.at } : { x1: l.at, y1: l.from, x2: l.at, y2: l.to }), color: l.color, dash: l.dash, own: l.own }));
+}
+
 // Zelle mit Feldtyp: Balken, Farbfläche der Auswahl, Kürzel der Person, Zeichen für einen unpassenden Inhalt. Liefert dazu, wo und wie der Text steht.
 function typedCell(el, r, c, v, st, box) {
   const COLORS = globalThis.TableFields.COLORS;
@@ -861,6 +883,9 @@ const ownFill = (el, env) => shownFill(el, alphaOf(el) < 1 && env.under ? env.un
 const WEB_RE = /^https?:\/\/(?![^/?#]*@)[^\s"<>\\\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+$/iu;
 export const webUrl = (v) => (typeof v === 'string' && v.length <= 4096 && WEB_RE.test(v.trim()) && URL.canParse(v.trim()) ? v.trim() : '');
 
+// Überschrift eines Textfelds: Ebene 1 bis 5 oder 0. Gleiche Regel in lib/sanitize.js.
+export const headingLevel = (el) => (el.type === 'text' && Number.isInteger(el.level) && el.level >= 1 && el.level <= 5 ? el.level : 0);
+
 export function safeEl(el) {
   const o = { ...el };
   for (const k of ['x', 'y', 'w', 'h', 'strokeWidth', 'rows', 'cols']) if (k in o) o[k] = fin(o[k]);
@@ -885,6 +910,7 @@ export function safeEl(el) {
     else delete o.runs;
   }
   if ('font' in o && !fontOf(o)) delete o.font;
+  if ('level' in o && !headingLevel(o)) delete o.level;
   if ('collapsed' in o && o.collapsed !== true) delete o.collapsed;
   if ('mindDir' in o && o.mindDir !== 'right' && o.mindDir !== 'down') delete o.mindDir;
   if ('mindAuto' in o && o.mindAuto !== true) delete o.mindAuto;
@@ -931,7 +957,8 @@ export function safeEl(el) {
         if (['left', 'center', 'right'].includes(st.al)) c.al = st.al;
         if (['top', 'middle', 'bottom'].includes(st.va)) c.va = st.va;
         if (Number(st.fs) > 0) c.fs = Math.min(200, Number(st.fs));
-        for (const k of ['c', 'bg']) if (typeof st[k] === 'string' && COLOR_RE.test(st[k].trim())) c[k] = st[k].trim();
+        for (const k of ['c', 'bg', 'bc']) if (typeof st[k] === 'string' && COLOR_RE.test(st[k].trim())) c[k] = st[k].trim();
+        if (globalThis.TableOps?.BORDERS.includes(st.bd)) c.bd = st.bd;
         for (const k of ['rs', 'cs']) if (Number.isInteger(st[k]) && st[k] > 1) c[k] = st[k];
         return c;
       }) : []));
@@ -2055,20 +2082,23 @@ function renderBody(el, env) {
           if (bg) out += `<rect x="${r1(xs[c])}" y="${r1(ys[r])}" width="${r1(xs[cEnd + 1] - xs[c])}" height="${r1(ys[rEnd + 1] - ys[r])}" fill="${bg}"/>`;
         }
       }
-      // Linien, unterbrochen, wo sie durch einen verbundenen Bereich liefen
-      const lines = (n, across, cut, draw) => {
-        for (let i = 1; i < n; i++) {
-          const cuts = joined.filter((m) => cut(m)[0] < i && i <= cut(m)[1]).map((m) => cut(m).slice(2)).sort((a, b) => a[0] - b[0]);
-          let from = 0;
-          for (const [a, b] of [...cuts, [across, across]]) {
-            if (a > from) out += draw(i, from, a);
-            from = Math.max(from, b + 1);
+      if (globalThis.TableOps?.hasBorders(el)) out += tableLines(el).map((l) => `<line x1="${r1(l.x1)}" y1="${r1(l.y1)}" x2="${r1(l.x2)}" y2="${r1(l.y2)}" stroke="${l.color}"${l.dash ? ` stroke-dasharray="${dashFor({ dash: l.dash, strokeWidth: 1.5 })}"` : ''}${l.own ? ' stroke-width="1.5"' : ''}/>`).join('');
+      else {
+        // Linien, unterbrochen, wo sie durch einen verbundenen Bereich liefen
+        const lines = (n, across, cut, draw) => {
+          for (let i = 1; i < n; i++) {
+            const cuts = joined.filter((m) => cut(m)[0] < i && i <= cut(m)[1]).map((m) => cut(m).slice(2)).sort((a, b) => a[0] - b[0]);
+            let from = 0;
+            for (const [a, b] of [...cuts, [across, across]]) {
+              if (a > from) out += draw(i, from, a);
+              from = Math.max(from, b + 1);
+            }
           }
-        }
-      };
-      lines(rows, cols, (m) => [m[0], m[2], m[1], m[3]], (r, a, b) => `<line x1="${r1(xs[a])}" y1="${r1(ys[r])}" x2="${r1(xs[b])}" y2="${r1(ys[r])}" stroke="${line}"/>`);
-      lines(cols, rows, (m) => [m[1], m[3], m[0], m[2]], (c, a, b) => `<line x1="${r1(xs[c])}" y1="${r1(ys[a])}" x2="${r1(xs[c])}" y2="${r1(ys[b])}" stroke="${line}"/>`);
-      out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${el.stroke || '#b9b9b9'}"/>`;
+        };
+        lines(rows, cols, (m) => [m[0], m[2], m[1], m[3]], (r, a, b) => `<line x1="${r1(xs[a])}" y1="${r1(ys[r])}" x2="${r1(xs[b])}" y2="${r1(ys[r])}" stroke="${line}"/>`);
+        lines(cols, rows, (m) => [m[1], m[3], m[0], m[2]], (c, a, b) => `<line x1="${r1(xs[c])}" y1="${r1(ys[a])}" x2="${r1(xs[c])}" y2="${r1(ys[b])}" stroke="${line}"/>`);
+        out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${el.stroke || '#b9b9b9'}"/>`;
+      }
       const shown = shownCells(el);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -2176,7 +2206,9 @@ export function renderSvgDocument(elements, { padding = 40, board = null, backgr
     labelBg: (e) => groundFor({ id: e.id, ...elBounds(e, get) }, list, board),
     frameTitle: (e, x, y) => titleInkOn(groundFor({ id: e.id, x, y, w: 0, h: 0 }, list, board)),
   };
-  const body = list.map((e) => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}>${renderElement(iconForExport(e, list, board), { ...onBoard, get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noExternal: true, under: (x) => groundFor(x, list, board) })}</g>`).join('');
+  // Überschriften bleiben in der Datei für Bildschirmleser erkennbar
+  const role = (e) => (headingLevel(e) && !e.hidden && String(e.text || '').trim() ? ` role="heading" aria-level="${headingLevel(e)}"` : '');
+  const body = list.map((e) => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}${role(e)}>${renderElement(iconForExport(e, list, board), { ...onBoard, get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noExternal: true, under: (x) => groundFor(x, list, board) })}</g>`).join('');
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${width || vb.w}" height="${height || vb.h}"><defs>${defsMarkup()}</defs>` +
       (background ? `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="${esc(background)}"/>` : '') + body + '</svg>',

@@ -203,6 +203,13 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Insert from a web address:** The server fetches a public picture or document and puts it on the board. Off by default.
 - **Embed boards in other pages:** Show a board or a single frame on your intranet, view only and without an account, with expiry and revocable at any time. Off by default; the administration names the allowed sites.
 - **Conference for a board:** Add a video conference address or create a randomly named room on your own server (for example Jitsi). It opens in a new tab; no external scripts, no names passed on. Off by default.
+- **Image search (off by default):** Search Pixabay from the board. The server makes the requests with your own API key, and a checked copy lands on the board.
+- **Custom shapes:** Upload your own SVG drawings for yourself or your team and place them from the shapes panel. Every file is sanitized; the board receives a copy.
+- **Headings:** Mark texts as heading 1 to 5. The outline, screen readers, SVG, PowerPoint and PDF bookmarks use them.
+- **Cell borders:** Color and line style per cell, row, column or for the whole table.
+- **Tool presets:** Save settings of pen, highlighter, notes, shapes and text under a name and choose a default font size.
+- **Layout blocks:** Ready-made, grouped arrangements such as timeline, comparison or key figures.
+- **Connections as a list:** Ctrl+. lists where the lines of an element lead and jumps there, also for screen readers.
 - **Link previews and embedded content:** Pasted web addresses become cards with title, description and picture; content from hosts allowed by the administration, such as videos, opens right on the board after a click. Both are switched off by default.
 - **Chat integration (webhooks):** Notifications to your own chat (Microsoft Teams, Slack, Matrix or JSON), team
   channels for new team boards and retro summaries. Switched off by default, with protection against calls into the
@@ -299,6 +306,7 @@ More: [docs/integrations.md](docs/integrations.md).
 
 ### Export and import
 - PNG (whole board or selection) and SVG
+- Selected frames on their own as PDF or PNG
 - PowerPoint: one slide per frame, with editable text and shapes and the frame title in the slide's title field
 - Visio drawing (`.vsdx`) of the whole board with editable shapes, lines, texts and tables; opened in LibreOffice Draw, not tested in Visio itself
 - Import from draw.io and PowerPoint
@@ -529,7 +537,7 @@ At `/admin`, for administrators only:
 - **Collaboration:** Emails for mentions, team invitation links (off by default), teams by email domain, guest access (off by default) and its maximum validity, the “Contributions”
   guest level (off by default) and its note limit, who may create
   teams, allow recordings and their maximum duration, file attachments and maximum file size, retention in the trash,
-  webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default) and the hosts whose
+  webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key) and the hosts whose
   content may be embedded (none by default), embedding boards in other sites (off by default) and conferences (off by default)
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
   certificate check; test email also before saving
@@ -583,6 +591,8 @@ The interface, templates, error messages and emails are available in English, Ge
   - Images via upload, drag & drop or clipboard
   - Images in imported boards
   - Thumbnails
+  - File attachments, images in comments, profile pictures and audio tracks
+  - SVG files for the administration’s shape packs and for custom shapes
 - **How it is checked:**
   - With ClamAV via the clamd protocol. In the Docker setup ClamAV runs as its own service and updates its
     signatures on its own several times a day (`freshclam`).
@@ -740,6 +750,8 @@ All data is stored in your own PostgreSQL database:
 | `anon_deleted` | Deleted anonymous notes, so that undo keeps them anonymous after a restart |
 | `server_secrets` | Server-generated secret used to verify element IDs; created on first start |
 | `shape_packs`, `shape_pack_icons` | Custom shape packs: name, source and licence note, cleaned drawings (never the uploaded file) |
+| `own_shape_packs`, `own_shapes` | Custom shapes of people and teams: name, source, cleaned drawings |
+| `tool_presets` | Tool presets of a person |
 | `reviews`, `review_people`, `review_rounds`, `review_round_people` | Reviews, reviewers and their decisions, earlier rounds with reasons |
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, memberships, folders |
 | `board_recordings` | Recorded walkthroughs with time track and optional audio track |
@@ -763,7 +775,7 @@ All data is stored in your own PostgreSQL database:
 | `slide_notes` | Speaker notes per frame, readable only by people who can edit the board |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
-  to the webhooks set up by users and to pasted web addresses (link previews and inserting files, public addresses only). If hosts for
+  to the webhooks set up by users and to pasted web addresses (link previews and inserting files, public addresses only) and to Pixabay for the image search. If hosts for
   embedded content are allowed, the browser connects to them directly, but only after a click.
 - In the browser, vibeboard stores only view settings (zoom, dark theme, tool options) in `localStorage`;
   the service worker of the installable app keeps the interface and scripts for offline use (no board data).

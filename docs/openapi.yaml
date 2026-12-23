@@ -420,6 +420,7 @@ components:
         - type: object
           properties:
             type: { const: text }
+            headingLevel: { type: integer, minimum: 1, maximum: 5, description: "Marks the text as a heading of this level. Independent of `fontSize` and `bold`. Send null to remove it." }
             rotation: { $ref: "#/components/schemas/Rotation" }
             opacity: { $ref: "#/components/schemas/Opacity" }
             color: { $ref: "#/components/schemas/Color" }

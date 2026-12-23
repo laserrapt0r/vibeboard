@@ -33,7 +33,7 @@ export function convertEl(el, to, stickyColor = '#fff9b1') {
   const fill = icon || open(el.fill) ? null : el.fill;
   const ink = el.type === 'text' ? el.color : el.textColor;
   const own = ink && !AUTO_TEXT.has(ink.toLowerCase()) ? ink : null;
-  const base = without(el, 'shape', 'stroke', 'strokeWidth', 'dash', 'radius', 'fill', 'color', 'textColor');
+  const base = without(el, 'shape', 'stroke', 'strokeWidth', 'dash', 'radius', 'fill', 'color', 'textColor', 'level');
   // Die Ausrichtung ist je Art anders voreingestellt: ausgeschrieben bleibt der Text, wo er war
   base.align = el.align || (el.type === 'text' ? 'left' : 'center');
   if (to === 'text') {
@@ -68,7 +68,7 @@ export function frameFrom(el, { title, order }) {
   if (rotOf(el)) lost.push(T('Drehung'));
   if (el.opacity != null && el.opacity < 1) lost.push(T('Deckkraft'));
   const b = elBounds(el), next = resize({ ...el, ...b }, Math.max(FRAME_MIN, b.w), Math.max(FRAME_MIN, b.h));
-  const kept = without(next, 'text', 'runs', 'bold', 'italic', 'underline', 'strike', 'font', 'fontSize', 'align', 'valign', 'textColor', 'color', 'shape', 'stroke', 'strokeWidth', 'dash', 'radius',
+  const kept = without(next, 'text', 'runs', 'bold', 'italic', 'underline', 'strike', 'font', 'fontSize', 'align', 'valign', 'textColor', 'color', 'shape', 'stroke', 'strokeWidth', 'dash', 'radius', 'level',
     'tags', 'reactions', 'rotation', 'opacity', 'fill', 'backdrop');
   return { el: { ...kept, type: 'frame', title: frameTitle(name) || title, order, fill: el.type === 'shape' && isIconKey(el.shape) || open(el.fill) ? '#ffffff' : el.fill }, lost };
 }

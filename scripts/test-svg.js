@@ -110,6 +110,252 @@ check(flat(clean('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><r
 check(!flat(clean('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="1" height="1" transform="translate(1) url(x)"/></svg>').nodes).includes('transform'), 'Ungültige Transformation entfällt');
 check(flat(clean('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>/* x */ @import url(a.css); .a, .b { fill: #123456 } @media print { .a { fill: red } }</style><rect class="b" width="1" height="1"/></svg>').nodes).includes('#123456'), 'Stilregel nach @import und Kommentar erkannt');
 
+// Volle erlaubte Größe: Regeln mal Elemente, kaputte Stellen in Massen, leere Elemente, Namensräume. Früher waren es 16 s, 4 s und 1 s.
+// Gemessen liegen alle unter 0,3 s. Die Grenze ist weit gesteckt, denn die CI rechnet mal schneller und mal langsamer.
+const HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">', FULL = 510 * 1024;
+const fill = (from, unit, to) => from + unit.repeat(Math.floor((FULL - from.length - to.length) / unit.length)) + to;
+const many = '<g/>'.repeat(3900) + '<rect width="1" height="1"/></svg>';
+const hostile = {
+  'Regeln mal Elemente': (() => {
+    const block = `<style>${'g,'.repeat(31990)}g{fill:red}</style>`;
+    return HEAD + block.repeat(Math.floor((FULL - HEAD.length - many.length) / block.length)) + many;
+  })(),
+  'erlaubte Regeln mal Elemente': `${HEAD}<style>${Array.from({ length: 4900 }, (_, i) => `.k${i % 40}{fill:red;stroke:blue}`).join('').slice(0, 125000)}</style>${`<g class="${Array.from({ length: 20 }, (_, i) => `k${i}`).join(' ')}"/>`.repeat(3900)}<rect width="1" height="1"/></svg>`,
+  'spitze Klammern im Attribut': fill(`${HEAD}<g a="`, '<', ''),
+  'kaputte Attribute': fill(`${HEAD}<g `, 'a ', '/></svg>'),
+  'leere Elemente': fill(HEAD, '<a/>', '</svg>'),
+  'offene Elemente': fill(HEAD, '<g>', ''),
+  'verschachtelte Namensräume': `${HEAD}${Array.from({ length: 12000 }, (_, i) => `<g xmlns:p${i}="u">`).join('')}${'</g>'.repeat(12000)}</svg>`,
+  'Namensräume nebeneinander': (() => {
+    let s = `${HEAD}<g `;
+    for (let i = 0; s.length < FULL - 60; i++) s += `xmlns:p${i}="u" `;
+    return `${s}/></svg>`;
+  })(),
+  'transform mit viel Leerraum': fill(HEAD, `<g transform="x${' '.repeat(1997)}x"/>`, '<rect width="1" height="1"/></svg>'),
+  'gültiges transform mit viel Leerraum': fill(HEAD, `<g transform="scale(1)${' '.repeat(980)}scale(${' '.repeat(980)}1)"><path d="M0 0"/></g>`, '</svg>'),
+  'Verweise auf große Gruppen': `${HEAD}<g id="a">${'<rect width="1" height="1"/>'.repeat(1900)}</g>${'<use href="#a"/>'.repeat(1900)}</svg>`,
+  'Zahlen im Pfad': fill(HEAD, `<path d="M${'1.1e'.repeat(4900)}"/>`, '</svg>'),
+};
+for (const [what, svg] of Object.entries(hostile)) {
+  check(svg.length <= 512 * 1024, `${what}: Probe zu groß`);
+  slow(what, svg);
+}
+rejects(hostile['Regeln mal Elemente'], 'Zu viele Stilregeln');
+rejects(hostile['leere Elemente'], 'Zu viele verworfene Elemente');
+rejects(hostile['verschachtelte Namensräume'], 'Tiefe vor dem Einlesen');
+// Dateien, wie sie Zeichenprogramme schreiben: viele Namensräume, Metadaten, „>“ und „<“ an Stellen, die keine Elemente sind
+const inkscape = clean(`<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) <g><g><g> -->
+<svg width="210mm" height="297mm" viewBox="0 0 210 297" version="1.1" id="svg5" inkscape:version="1.2" sodipodi:docname="a > b.svg"
+  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg"
+  xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <sodipodi:namedview id="n" pagecolor="#ffffff"><inkscape:grid type="xygrid"/></sodipodi:namedview>
+  <metadata><rdf:RDF><cc:Work rdf:about=""><dc:format>image/svg+xml</dc:format><dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/></cc:Work></rdf:RDF></metadata>
+  ${'<g inkscape:label="a > b" inkscape:groupmode="layer">'.repeat(30)}<path style="fill:#ff0000" d="M 1,1 2,2" transform="matrix(1,0,0,1,\n   5,5)   translate( 2 , 3 )"/>${'</g>'.repeat(30)}
+</svg>`);
+check(flat(inkscape.nodes).includes('"fill":"#ff0000"') && flat(inkscape.nodes).includes('matrix(1,0,0,1, 5,5) translate( 2 , 3 )'), `Inkscape: ${flat(inkscape.nodes).slice(-200)}`);
+const illustrator = clean(`<?xml version="1.0" encoding="utf-8"?>
+<!-- Generator: Adobe Illustrator 27.0, SVG Export Plug-In -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" id="Ebene_1" xmlns:x="http://ns.adobe.com/Extensibility/1.0/" xmlns:i="http://ns.adobe.com/AdobeIllustrator/10.0/" xmlns:graph="http://ns.adobe.com/Graphs/1.0/"
+  xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" viewBox="0 0 64 64" style="enable-background:new 0 0 64 64;" xml:space="preserve">
+<style type="text/css"><![CDATA[ .st0{fill:#1D71B8;} g > g > .x{fill:red} ]]></style>
+<switch><foreignObject requiredExtensions="http://ns.adobe.com/AdobeIllustrator/10.0/"><i:pgfRef xlink:href="#a"/></foreignObject><g i:extraneous="self"><polygon class="st0" points="1,1 2,2 3,1 "/></g></switch>
+${'<g xmlns:xlink="http://www.w3.org/1999/xlink"><rect class="st0" width="1" height="1"/></g>'.repeat(300)}
+<i:pgf id="a"><![CDATA[ ${'<g>'.repeat(200)} ]]></i:pgf></svg>`);
+check(flat(illustrator.nodes).includes('"fill":"#1d71b8"') && flat(illustrator.nodes).includes('"points":"1,1 2,2 3,1"'), `Illustrator: ${flat(illustrator.nodes).slice(0, 200)}`);
+// Reihenfolge der Regeln wie bisher: Die spätere gewinnt, gleich ob Element, Klasse oder Kennung
+const css = (rules, el) => flat(clean(`${HEAD}<style>${rules}</style>${el}</svg>`).nodes);
+check(css('#null{fill:red} #undefined{fill:red}', '<rect width="1" height="1"/>').includes('red') === false, 'Regel für eine Kennung trifft nur Elemente mit dieser Kennung');
+check(css('.a{fill:red;stroke:blue} rect{fill:green} #x{stroke:black}', '<rect id="x" class="a" width="1" height="1"/>').includes('"fill":"green","stroke":"black"'), 'spätere Stilregel gewinnt');
+check(css('.b{fill:red} .a{fill:green} .b{stroke:blue}', '<rect class="a b" width="1" height="1" style="stroke:black"/>').includes('"fill":"green","stroke":"black"'), 'Reihenfolge je Eigenschaft, style="" zuletzt');
+
+/* ---------- Prüfen neben dem Server ---------- */
+
+let security = { requireVirusScan: false }; // ohne Datenbank
+require('../lib/settings').get = async () => ({ security, collab: { ownShapes: true } });
+
+// Beide Wege, auf denen SVG-Dateien hochgeladen werden, mit Virenscan. Datenbank, Anmeldung und Scanner sind hier ersetzt.
+async function scans() {
+  const db = require('../lib/db'), auth = require('../lib/auth'), scanner = require('../lib/virusscan');
+  const { Router } = require('../lib/router');
+  const router = new Router();
+  require('../lib/routes/own-shapes').register(router);
+  require('../lib/routes/shape-packs').register(router);
+  let stored = 0, inTx = false, scanned = [], mode = 'ok', audits = [];
+  const pack = { id: '0123456789ab', user_id: 1, team_id: null, groups: [] };
+  const query = async (sql, args) => {
+    if (/INSERT INTO (own_shapes|shape_pack_icons)/.test(sql)) stored++;
+    if (/INSERT INTO audit/.test(sql)) audits.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+    if (/FROM own_shape_packs|FROM shape_packs/.test(sql)) return { rows: [pack], rowCount: 1 };
+    return { rows: /last/.test(sql) ? [{ last: -1, count: 0, bytes: 0 }] : /added_by/.test(sql) ? [{ icons: 0, bytes: 0 }] : [], rowCount: 1 };
+  };
+  const keep = { query: db.query, tx: db.tx, requireUser: auth.requireUser, requireAdmin: auth.requireAdmin, configured: scanner.configured, scanBuffer: scanner.scanBuffer };
+  db.query = query;
+  db.tx = async (fn) => {
+    inTx = true;
+    try {
+      return await fn({ query });
+    } finally {
+      inTx = false;
+    }
+  };
+  // Die Sitzung wird nach dem Prüfen neu gelesen, nicht aus dem Zwischenspeicher
+  {
+    let row = { id: 9, role: 'user', status: 'active', session_idle: 0 }, reads = 0;
+    const { one } = db, req = () => ({ headers: { cookie: 'vb_sid=probe' }, socket: {} });
+    db.one = async () => (reads++, row && { ...row });
+    const mine = req();
+    check((await auth.requireUser(mine)).id === 9 && reads === 1, 'Sitzung gelesen');
+    row = null;
+    check((await auth.requireUser(req())).id === 9 && reads === 1, 'kurz darauf aus dem Zwischenspeicher');
+    auth.forgetRead(mine);
+    check(await auth.requireUser(mine).then(() => 0, (e) => e.status) === 401 && reads === 2, 'nach forgetRead zählt die Datenbank');
+    db.one = one;
+  }
+  let calls = 0, forgot = 0;
+  const { forgetRead } = auth;
+  auth.forgetRead = () => forgot++;
+  auth.requireUser = auth.requireAdmin = async () => {
+    calls++;
+    // Während des Prüfens abgemeldet: Das merkt nur, wer danach noch einmal fragt
+    if (mode === 'abgemeldet' && forgot) throw Object.assign(new Error('Bitte melde dich an.'), { status: 401 });
+    return { id: 1, role: 'admin' };
+  };
+  scanner.configured = () => mode !== 'fehlt';
+  scanner.scanBuffer = async (buf) => {
+    check(!inTx, 'Der Virenscan läuft außerhalb der Transaktion');
+    scanned.push(buf.toString());
+    if (mode === 'weg') throw new Error('Virenscanner nicht erreichbar');
+    return buf.includes('fund') ? { clean: false, virus: 'Test.Fund' } : { clean: true };
+  };
+  const rect = (note) => `${HEAD}<!-- ${note} --><rect width="1" height="1"/></svg>`;
+  const send = async (path, svgs) => {
+    stored = 0;
+    scanned = [];
+    audits = [];
+    const { handler, params } = router.match('POST', path);
+    const req = Object.assign(require('stream').Readable.from([Buffer.from(JSON.stringify({ icons: svgs.map((svg, i) => ({ name: `n${i}`, svg })) }))]), { headers: {}, socket: {}, method: 'POST' });
+    let text = '';
+    try {
+      await handler(req, { writeHead() {}, end: (t) => (text = String(t)) }, { params, url: new URL('http://x/') });
+    } catch (e) {
+      if (!e.status) throw e;
+      return { status: e.status, error: e.message };
+    }
+    return JSON.parse(text);
+  };
+  for (const path of ['/api/own-shapes/0123456789ab/icons', '/api/admin/shape-packs/0123456789ab/icons']) {
+    security = { requireVirusScan: true, virusScanFailOpen: false };
+    mode = 'ok';
+    let r = await send(path, [rect('sauber'), rect('fund'), 'kein Bild', '', rect('auch sauber')]);
+    check(r.added?.length === 2 && stored === 2, `${path}: Sauberes wird abgelegt ${JSON.stringify(r)}`);
+    check(r.rejected?.length === 3 && r.rejected.some((x) => x.reason.includes('Test.Fund')), `${path}: Fund abgelehnt ${JSON.stringify(r.rejected)}`);
+    check(scanned.length === 3 && scanned[1] === rect('fund'), `${path}: geprüft wird das Original, Falsches erst gar nicht`);
+    check(audits.some((a) => a.includes('Test.Fund')), `${path}: Fund steht im Sicherheitsprotokoll`);
+    mode = 'abgemeldet';
+    forgot = 0;
+    r = await send(path, [rect('sauber')]);
+    check(r.status === 401 && stored === 0 && calls >= 2, `${path}: nach dem Abmelden wird nichts abgelegt ${JSON.stringify(r)}`);
+    mode = 'weg';
+    r = await send(path, Array(20).fill(rect('sauber')));
+    check(r.status === 422 && /nicht erreichbar/.test(r.error) && scanned.length === 1 && stored === 0, `${path}: Scanner weg, sofort Schluss ${JSON.stringify(r)} ${scanned.length}`);
+    security.virusScanFailOpen = true;
+    r = await send(path, Array(20).fill(rect('sauber')));
+    check(r.added?.length === 20 && scanned.length === 1, `${path}: ungeprüft erlaubt, gewartet wird nur einmal ${scanned.length}`);
+    const open = audits.filter((a) => a.includes('upload_unscanned'));
+    check(open.length === 2 && open[1].includes('"count":19'), `${path}: ein Eintrag für alle übrigen ${open}`);
+    mode = 'ok';
+    r = await send(path, [...Array(30).fill('kein Bild'), rect('fund'), rect('fund 2')]);
+    const blocked = audits.filter((a) => a.includes('upload_blocked'));
+    check(r.rejected?.length === 32 && blocked.length === 3 && blocked.some((a) => a.includes('"count":30')), `${path}: Falsches zusammengefasst, Funde einzeln ${blocked}`);
+    mode = 'fehlt';
+    r = await send(path, [rect('sauber'), rect('sauber')]);
+    check(r.status === 422 && /kein Virenscanner/.test(r.error) && stored === 0, `${path}: ohne Scanner gesperrt ${JSON.stringify(r)}`);
+    security.requireVirusScan = false;
+    r = await send(path, [rect('sauber')]);
+    check(r.added?.length === 1, `${path}: ohne Scanner bewusst erlaubt`);
+  }
+  auth.addToLimit('own-shapes-ms:1', 10 * 60000, 31000);
+  const spent = await send('/api/own-shapes/0123456789ab/icons', [rect('sauber')]);
+  check(spent.status === 429 && scanned.length === 0, `Rechenzeit verbraucht: ${JSON.stringify(spent)}`);
+  security = { requireVirusScan: false };
+  Object.assign(db, { query: keep.query, tx: keep.tx });
+  Object.assign(auth, { forgetRead, requireUser: keep.requireUser, requireAdmin: keep.requireAdmin });
+  Object.assign(scanner, { configured: keep.configured, scanBuffer: keep.scanBuffer });
+}
+
+const uploadsLib = require('../lib/uploads');
+async function uploads() {
+  const { clean: cleanAll, store, LIMITS } = require('../lib/shape-upload');
+  const good = `${HEAD}<defs><linearGradient id="g"/></defs><rect width="1" height="1" fill="url(#g)"/></svg>`;
+  // Währenddessen muss der Server weiter antworten: Gemessen wird die längste Lücke zwischen zwei Zeitgebern
+  let last = Date.now(), gap = 0;
+  const tick = setInterval(() => {
+    gap = Math.max(gap, Date.now() - last);
+    last = Date.now();
+  }, 10);
+  const files = [{ name: 'Gut', svg: good }, ...Object.entries(hostile).map(([name, svg]) => ({ name, svg })), { name: 'Leer', svg: '' }, { name: 'Falsch', svg: 7 }, { name: 'Auch gut', svg: good }];
+  const running = cleanAll(files, { userId: 1, prefix: () => 's' });
+  const second = await cleanAll([], { userId: 1, prefix: () => 's' }).then(() => null, (e) => e);
+  check(second?.status === 429, 'Je Person läuft nur ein Aufruf');
+  const out = await running;
+  clearInterval(tick);
+  check(gap < 700, `Der Server stand ${gap} ms`);
+  check(out.length === files.length && out.every((x, i) => x.name === files[i].name) && !!out[0].drawing && !!out.at(-1).drawing, 'Jede Datei hat ihr Ergebnis, Gutes bleibt gut');
+  check(flat(out[0].drawing.nodes) === flat(out.at(-1).drawing.nodes) && flat(out[0].drawing.nodes).includes('"id":"s-0"'), 'Kennungen verraten nichts über Paket und Nummer');
+
+  // Zeitgrenze: Der Thread endet, die übrigen Dateien bekommen einen neuen
+  const { fileMs } = LIMITS;
+  LIMITS.fileMs = 1;
+  const late = await cleanAll([{ name: 'a', svg: hostile['Zahlen im Pfad'] }], { userId: 1, prefix: () => 's' });
+  LIMITS.fileMs = fileMs;
+  check(late[0].reason === 'Zeichnung zu umfangreich', `Zeitgrenze ${JSON.stringify(late).slice(0, 200)}`);
+  // Rechenzeit wird gemeldet, auch wenn etwas abgelehnt wird
+  let spent = 0;
+  await cleanAll([{ name: 'a', svg: hostile['Zahlen im Pfad'] }], { userId: 1, prefix: () => 's', spent: (ms) => (spent += ms) });
+  check(spent > 0, 'Rechenzeit gemeldet');
+  // Mehr Aufrufe als Plätze: Alle kommen dran, danach ist alles frei
+  const crowd = await Promise.all([1, 2, 3, 4].map((userId) => cleanAll([{ name: 'a', svg: good }], { userId, prefix: () => 's' })));
+  check(crowd.every((x) => x[0].drawing), 'Wartende kommen dran');
+
+  // Volle Plätze: Warten endet nach einer Frist, Getrennte geben ihren Platz frei, und die Administration hat eigene Plätze
+  {
+    const { EventEmitter } = require('events');
+    const one = [{ name: 'a', svg: good }], opt = (userId, o = {}) => ({ userId, prefix: () => 's', ...o });
+    const status = (p) => p.then(() => 'ok', (e) => e.status);
+    // Wer hier wartet, hält seinen Platz, bis open() kommt
+    let open;
+    const gate = new Promise((go) => (open = go)), { scanMany } = uploadsLib;
+    uploadsLib.scanMany = async (bufs, ctx) => {
+      if (ctx.userId === 'halt1' || ctx.userId === 'halt2') await gate;
+      return { reasons: bufs.map(() => null), failed: null };
+    };
+    const { waitMs } = LIMITS;
+    const held = ['halt1', 'halt2'].map((id) => status(cleanAll(one, opt(id))));
+    check(await status(cleanAll(one, opt('admin', { admin: true }))) === 'ok', 'Administration kommt trotz voller Plätze dran');
+    LIMITS.waitMs = 50;
+    check(await status(cleanAll(one, opt('wartet'))) === 429, 'Warten endet mit 429');
+    LIMITS.waitMs = 60000;
+    const socket = new EventEmitter(), left = status(cleanAll(one, opt('weg', { req: { socket } })));
+    socket.emit('close');
+    check(await left === 429 && socket.listenerCount('close') === 0, 'Wer die Verbindung trennt, verlässt die Schlange');
+    const next = status(cleanAll(one, opt('danach')));
+    open();
+    check((await Promise.all([...held, next])).join() === 'ok,ok,ok', 'Danach geht es weiter');
+    LIMITS.waitMs = waitMs;
+    uploadsLib.scanMany = scanMany;
+  }
+
+  const put = [], size = out[0].size;
+  const cleaned = [out[0], { name: 'x', reason: 'leer' }, out[0], out[0]];
+  const run = (stat, limits) => store(cleaned, stat, limits, async (_d, _name, n) => put.push(n));
+  let done = await run({ last: 4, count: 1, bytes: 0 }, { maxIcons: 3, maxBytes: 1e6 });
+  check(put.join() === '5,6' && done.rejected.map((x) => x.reason).join() === 'leer,Das Paket ist voll.', 'Nummern und Grenze des Pakets');
+  done = await run({ last: -1, count: 0, bytes: 0 }, { maxIcons: 9, maxBytes: 1e6, room: { icons: 9, bytes: size } });
+  check(done.added.length === 1 && done.rejected.at(-1).reason === 'Deine Grenze für eigene Formen ist erreicht.', 'Gesamtgrenze der Person');
+}
+
 /* ---------- Was erhalten bleibt ---------- */
 
 const gradient = clean(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="18mm" height="18mm" viewBox="0 0 18 18">
@@ -181,6 +427,8 @@ function sets() {
 
 (async () => {
   await imports();
+  await uploads();
+  await scans();
   sets();
   if (failures) {
     console.error(`${failures} von ${checks} Prüfungen fehlgeschlagen`);

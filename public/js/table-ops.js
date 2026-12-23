@@ -159,7 +159,42 @@
   const overlaps = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 
   // Der Bereich, zu dem eine Zelle gehört; eine einzelne Zelle ist ihr eigener. list: Ergebnis von merges()
-  const rectOf = (list, r, c) => list.find((m) => r >= m[0] && r <= m[2] && c >= m[1] && c <= m[3]) || [r, c, r, c];
+  // Bei vielen Bereichen hilft ein Verzeichnis Zelle → Bereich, einmal je Liste angelegt: Beim Zeichnen fragt jede Zelle, und Bereiche überschneiden sich nie.
+  const areas = new WeakMap();
+  const WIDE = 65536;
+  function areaMap(list) {
+    let map = areas.get(list);
+    if (!map) {
+      map = new Map();
+      for (const m of list) for (let r = m[0]; r <= m[2]; r++) for (let c = m[1]; c <= m[3]; c++) map.set(r * WIDE + c, m);
+      areas.set(list, map);
+    }
+    return map;
+  }
+  const rectOf = (list, r, c) => (list.length > 8 ? areaMap(list).get(r * WIDE + c) : list.find((m) => r >= m[0] && r <= m[2] && c >= m[1] && c <= m[3])) || [r, c, r, c];
+
+  /* Rahmen je Zelle: bc = Farbe, bd = Strichart. Eine Kante gehört zwei Zellen. Haben beide einen eigenen Rahmen, gilt der rechten bzw. unteren. */
+  const BORDERS = ['solid', 'dashed', 'dotted', 'none'];
+  const ownBorder = (t, r, c) => {
+    const st = t.styles && t.styles[r] && t.styles[r][c];
+    return st && (st.bc || st.bd) ? st : null;
+  };
+  const hasBorders = (t) => !!t && Array.isArray(t.styles) && t.styles.some((row) => Array.isArray(row) && row.some((st) => st && (st.bc || st.bd)));
+
+  /** Kante einer Tabelle: across = true für die waagerechte Linie über Zeile i in Spalte j, sonst die senkrechte links von Spalte i in Zeile j.
+   *  list: Ergebnis von merges(), wer viele Kanten abfragt, rechnet es nur einmal aus. null: Die Linie liefe durch eine verbundene Zelle. Sonst { color (null: Farbe der Tabelle), style, outer, own }. */
+  function edge(t, across, i, j, list = merges(t)) {
+    const { rows, cols } = size(t), n = across ? rows : cols;
+    const cell = (k) => {
+      if (k < 0 || k >= n) return null;
+      const [r, c] = rectOf(list, across ? k : j, across ? j : k);
+      return { key: `${r},${c}`, st: ownBorder(t, r, c) };
+    };
+    const a = cell(i - 1), b = cell(i);
+    if (a && b && a.key === b.key) return null;
+    const st = (b && b.st) || (a && a.st);
+    return { color: (st && st.bc) || null, style: st && BORDERS.includes(st.bd) ? st.bd : 'solid', outer: i === 0 || i === n, own: !!st };
+  }
 
   // Auswahl so erweitern, dass sie keinen verbundenen Bereich durchschneidet
   function cover(list, rect) {
@@ -336,7 +371,7 @@
     return out;
   }
 
-  const api = { size, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, withSpan, PROPS };
+  const api = { size, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, withSpan, BORDERS, hasBorders, edge, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

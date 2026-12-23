@@ -720,6 +720,10 @@ async function collab() {
   const webhookPrivate = h('input', { type: 'checkbox', checked: c.webhookPrivate });
   const linkPreviews = h('input', { type: 'checkbox', checked: c.linkPreviews });
   const urlImports = h('input', { type: 'checkbox', checked: c.urlImports });
+  const ownShapes = h('input', { type: 'checkbox', checked: c.ownShapes });
+  const imageSearch = h('input', { type: 'checkbox', checked: all.images.search, id: 'image-search-on' });
+  const imageKey = h('input', { type: 'password', autocomplete: 'off', maxlength: 100, placeholder: all.images.hasKey ? T('•••••••• (gespeichert – leer lassen zum Beibehalten)') : '' });
+  const imageKeyClear = h('input', { type: 'checkbox', onchange: () => imageKeyClear.checked && (imageSearch.checked = false) });
   const embedHosts = h('textarea', { rows: 4, spellcheck: 'false', placeholder: 'video.example.org\n*.example.com' }, c.embedHosts);
   const boardEmbeds = h('input', { type: 'checkbox', checked: c.boardEmbeds });
   const boardEmbedSites = h('textarea', { rows: 3, spellcheck: 'false', placeholder: 'intranet.example.org\n*.example.com' }, c.boardEmbedSites);
@@ -742,9 +746,9 @@ async function collab() {
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
         teamCreation: teamCreation.value, teamLinks: teamLinks.checked, templateLinks: templateLinks.checked, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
-        webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, urlImports: urlImports.checked, embedHosts: embedHosts.value,
+        webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, urlImports: urlImports.checked, ownShapes: ownShapes.checked, embedHosts: embedHosts.value,
         boardEmbeds: boardEmbeds.checked, boardEmbedSites: boardEmbedSites.value, conference: conference.checked, conferenceServer: conferenceServer.value.trim(),
-      } } });
+      }, images: { search: imageSearch.checked, pixabayKey: imageKey.value.trim(), clearKey: imageKeyClear.checked } } });
       toast(T('Einstellungen gespeichert'));
       collab();
     } catch (ex) {
@@ -792,6 +796,14 @@ async function collab() {
     h('label', {}, T('Speicher je Konto (MB, 0 = unbegrenzt)'), storageMax),
     h('p', { class: 'muted small' }, T('Zählt Dateianhänge, Bilder in Kommentaren und Aufzeichnungen auf allen Boards, auch im Papierkorb. Kopien zählen für das Konto, dem die Kopie gehört. Wer schon darüber liegt, behält alles, kann aber nichts Neues hochladen.')),
     h('p', { class: 'muted small' }, T('Der Dateityp wird am Inhalt erkannt, jede Datei auf Schadsoftware geprüft und immer als Download ausgeliefert. Nicht mehr verwendete Dateien werden nach sieben Tagen entfernt.'))),
+  h('fieldset', {}, h('legend', {}, T('Eigene Formen')),
+    h('label', { class: 'check' }, ownShapes, T('Personen und Teams dürfen eigene Formen (SVG) hochladen')),
+    h('p', { class: 'muted small' }, T('Persönliche Pakete sieht nur die Person selbst, Pakete eines Teams alle Mitglieder. Jede Datei wird wie bei den zentralen Formenpaketen bereinigt, je Person und Team gelten feste Grenzen. Beim Abschalten bleiben die Pakete gespeichert, und was schon auf Boards liegt, bleibt dort.'))),
+  h('fieldset', {}, h('legend', {}, T('Bildsuche')),
+    h('label', { class: 'check' }, imageSearch, T('Bildsuche bei Pixabay anbieten')),
+    h('label', {}, T('Eigener API-Schlüssel'), imageKey, h('span', { class: 'field-hint' }, T('Den Schlüssel gibt es mit einem kostenlosen Konto auf pixabay.com/api/docs.'))),
+    all.images.hasKey ? h('label', { class: 'check' }, imageKeyClear, T('Gespeicherten Schlüssel entfernen')) : null,
+    h('p', { class: 'muted small' }, T('Die Anfragen stellt der Server: Der Anbieter erfährt Suchwort, Sprache und die IP-Adresse des Servers, aber nichts über Person oder Board. Gewählte Bilder werden geprüft und als Kopie auf das Board gelegt. Treffer bleiben 24 Stunden zwischengespeichert, wie es der Anbieter verlangt. Für die Nutzung der Bilder gelten seine Bedingungen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   h('fieldset', {}, h('legend', {}, T('Papierkorb')),
     h('label', {}, T('Gelöschte Boards und Elemente aufbewahren (Tage)'), trashDays),
     h('p', { class: 'muted small' }, T('Bis dahin können Besitzer gelöschte Boards wiederherstellen; danach werden sie endgültig entfernt.'))),

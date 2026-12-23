@@ -204,6 +204,13 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Über Webadresse einfügen:** Der Server lädt ein öffentliches Bild oder Dokument und legt es auf das Board. Standardmäßig aus.
 - **Boards in andere Seiten einbetten:** Ein Board oder einen einzelnen Frame im Intranet zeigen, nur zum Ansehen und ohne Konto, befristbar und jederzeit widerrufbar. Standardmäßig aus; die Administration nennt die erlaubten Seiten.
 - **Konferenz zum Board:** Die Adresse einer Videokonferenz hinterlegen oder einen Raum mit zufälligem Namen auf dem eigenen Server erzeugen (zum Beispiel Jitsi). Sie öffnet sich in einem neuen Tab, ohne fremde Skripte und ohne Namen weiterzugeben. Standardmäßig aus.
+- **Bildsuche (standardmäßig aus):** Suche bei Pixabay direkt vom Board aus. Der Server stellt die Anfragen mit deinem eigenen API-Schlüssel, auf dem Board landet eine geprüfte Kopie.
+- **Eigene Formen:** SVG-Zeichnungen für sich oder das Team hochladen und aus dem Formen-Panel ablegen. Jede Datei wird bereinigt, das Board erhält eine Kopie.
+- **Überschriften:** Texte als Überschrift 1 bis 5 kennzeichnen. Gliederung, Bildschirmleser, SVG, PowerPoint und PDF-Lesezeichen nutzen das.
+- **Zellrahmen:** Farbe und Strichart je Zelle, Zeile, Spalte oder für die ganze Tabelle.
+- **Voreinstellungen der Werkzeuge:** Einstellungen von Stift, Marker, Notiz, Form und Text unter einem Namen merken und eine Standardschriftgröße wählen.
+- **Layout-Bausteine:** fertig gruppierte Anordnungen wie Zeitstrahl, Gegenüberstellung oder Kennzahlen.
+- **Verbindungen als Liste:** Strg+. zeigt, wohin die Linien eines Elements führen, und springt dorthin, auch für Bildschirmleser.
 - **Linkvorschau und eingebettete Inhalte:** Eingefügte Webadressen werden zu Karten mit Titel, Beschreibung und Bild; Inhalte von Hosts, die die Administration erlaubt, etwa Videos, öffnen sich nach einem Klick direkt auf dem Board. Beides ist standardmäßig aus.
 - **Chat-Anbindung (Webhooks):** Benachrichtigungen in den eigenen Chat (Microsoft Teams, Slack, Matrix oder JSON),
   Team-Kanäle für neue Team-Boards und Retro-Zusammenfassungen. Standardmäßig abgeschaltet, mit Schutz vor Aufrufen
@@ -301,6 +308,7 @@ Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
 
 ### Export und Import
 - PNG (ganzes Board oder Auswahl) und SVG
+- Ausgewählte Frames einzeln als PDF oder PNG
 - PowerPoint: eine Folie je Frame mit bearbeitbarem Text und Formen, der Frame-Titel steht im Titelfeld
 - Visio-Zeichnung (`.vsdx`) des ganzen Boards mit bearbeitbaren Formen, Linien, Texten und Tabellen; geöffnet in LibreOffice Draw, nicht in Visio selbst geprüft
 - PDF-Datei mit einer Bildseite je Frame in Reihenfolge und Größe des Frames, Frame-Titel als Lesezeichen, im Browser erzeugt; „PDF drucken“ lässt den Text markierbar
@@ -529,7 +537,7 @@ Unter `/admin`, nur für Administratoren:
   erlaubte Domains, Zwei-Faktor-Pflicht für Admins, Abmeldung nach Untätigkeit (standardmäßig aus)
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
   Teams anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Aufbewahrung im
-  Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus) und
+  Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel) und
   Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus) und
   Konferenzen (standardmäßig aus)
 - **Mailserver:** SMTP-Host, Port, Verschlüsselung (STARTTLS, SSL/TLS, keine), Anmeldung, Absender,
@@ -584,6 +592,8 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
   - Bilder per Upload, Drag & Drop oder Zwischenablage
   - Bilder in importierten Boards
   - Vorschaubilder
+  - Dateianhänge, Bilder in Kommentaren, Profilbilder und Tonspuren
+  - SVG-Dateien für Formenpakete der Administration und für eigene Formen
 - **Wie geprüft wird:**
   - Mit ClamAV über das clamd-Protokoll. Im Docker-Setup läuft ClamAV als eigener Dienst und aktualisiert seine
     Signaturen selbstständig mehrmals täglich (`freshclam`).
@@ -742,6 +752,8 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `anon_deleted` | Gelöschte anonyme Notizen, damit Rückgängig sie auch nach einem Neustart anonym lässt |
 | `server_secrets` | Vom Server erzeugtes Geheimnis zum Prüfen von Element-Kennungen; entsteht beim ersten Start |
 | `shape_packs`, `shape_pack_icons` | Eigene Formenpakete: Name, Herkunft und Lizenzhinweis, bereinigte Zeichnungen (nie die hochgeladene Datei) |
+| `own_shape_packs`, `own_shapes` | Eigene Formen von Personen und Teams: Name, Herkunft, bereinigte Zeichnungen |
+| `tool_presets` | Voreinstellungen der Werkzeuge einer Person |
 | `reviews`, `review_people`, `review_rounds`, `review_round_people` | Prüfungen, Prüfende und ihre Entscheidungen, frühere Runden mit Begründungen |
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, Mitgliedschaften, Ordner |
 | `board_recordings` | Aufgezeichnete Rundgänge mit Zeitspur und optionaler Tonspur |
@@ -765,7 +777,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `slide_notes` | Sprechernotizen je Frame, lesbar nur für Personen, die das Board bearbeiten dürfen |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
-  zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau und Einfügen von Dateien, nur öffentliche Adressen).
+  zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau und Einfügen von Dateien, nur öffentliche Adressen) sowie zu Pixabay für die Bildsuche.
   Sind Hosts für eingebettete Inhalte erlaubt, verbindet sich der Browser direkt mit ihnen, aber erst nach einem Klick.
 - Im Browser speichert vibeboard nur Ansichtseinstellungen (Zoom, dunkles Design, Werkzeugoptionen) im `localStorage`;
   der Service Worker der installierbaren App hält Oberfläche und Skripte für den Offline-Fall vor (keine Board-Daten).
