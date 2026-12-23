@@ -153,6 +153,20 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   assert.ok(!all(s0, 'p:bg').length && all(all(s1, 'p:bg')[0], 'a:srgbClr')[0].attrs.val === '10203A', 'Folienhintergrund');
   assert.ok(all(s0, 'a:prstGeom')[0].attrs.prst === 'roundRect' && all(s0, 'a:gd')[0].attrs.fmla === 'val 25000', 'Radius in PowerPoint');
   assert.ok(!JSON.stringify(all(s1, 'p:sp').slice(0, 2)).includes('1A1A1A') && JSON.stringify(s1).includes('E03131'), 'automatische Farben auf der Folie');
+  // Beschriftete Linien in PowerPoint: eigenes Textfeld auf der Linie, lesbar auf ihrem Untergrund. Wendekarten zeigen die obere Seite.
+  const wired = [{ id: 'dk', type: 'frame', x: 0, y: 0, w: 640, h: 360, title: '', fill: '#ffffff' },
+    { id: 'c1', type: 'connector', from: { x: 100, y: 100 }, to: { x: 300, y: 100 }, routing: 'straight', stroke: '#ffffff', strokeWidth: 2, label: 'ja <b>&', arrowEnd: true },
+    { id: 'c2', type: 'connector', from: { x: 100, y: 200 }, to: { x: 300, y: 300 }, routing: 'curve', stroke: '#1971c2', strokeWidth: 2, label: 'Kurve', arrowEnd: true },
+    { id: 'c3', type: 'connector', from: { x: 400, y: 200 }, to: { x: 500, y: 300 }, routing: 'straight', stroke: '#1971c2', strokeWidth: 2, label: '' },
+    { id: 'wk', type: 'sticky', x: 400, y: 0, w: 100, h: 100, text: 'VORN', back: 'HINTEN', flipped: true, fill: '#fff9b1', fontSize: 14 }];
+  const wiredXml = await (await readZip(await (await buildPptx([{ bounds: { x: 0, y: 0, w: 640, h: 360 }, title: '', elements: wired }], (id) => wired.find((e) => e.id === id))).arrayBuffer())).text('ppt/slides/slide1.xml');
+  const labels = all(parse(wiredXml), 'p:sp').filter((x) => all(x, 'p:cNvPr')[0].attrs.name.startsWith('Beschriftung'));
+  assert.strictEqual(labels.length, 2, 'nur beschriftete Linien');
+  assert.ok(wiredXml.includes('ja &lt;b&gt;&amp;') && wiredXml.includes('HINTEN') && !wiredXml.includes('VORN'));
+  assert.deepStrictEqual(all(labels[0], 'a:srgbClr').map((c) => c.attrs.val), ['FFFFFF', '1A1A1A'], 'weiße Linie auf weißem Frame: dunkle Schrift');
+  const off = all(labels[1], 'a:off')[0].attrs, ext = all(labels[1], 'a:ext')[0].attrs, unit = 9525 * 1280 / 640;
+  near((Number(off.x) + ext.cx / 2) / unit / 100, 2, 'Mitte der Kurve, quer');
+  near((Number(off.y) + ext.cy / 2) / unit / 100, 2.5, 'Mitte der Kurve, hoch');
   console.log('Visio-Export: bestanden');
   process.exit(0);
 })().catch((e) => {

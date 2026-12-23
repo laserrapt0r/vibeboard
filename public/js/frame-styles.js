@@ -50,7 +50,7 @@ export const STYLABLE = new Set(['frame', 'sticky', 'shape', 'text', 'connector'
 
 // Flächen, die kein Schema färbt. Bei Bildern ist die Farbe unbekannt.
 const FOREIGN = {
-  table: (e) => six(e.fill) || '#ffffff', card: () => '#ffffff', file: () => '#ffffff', link: () => '#ffffff', chart: () => '#ffffff',
+  table: (e) => six(e.fill) || '#ffffff', card: () => '#ffffff', file: () => '#ffffff', link: () => '#ffffff', chart: () => '#ffffff', scale: () => '#ffffff',
   code: (e) => THEMES[e.theme === 'light' ? 'light' : 'dark'].bg, image: () => null,
 };
 // Diese Farben ersetzt das Board durch eine zum Untergrund passende (AUTO_INK in core.js). Dabei kennt es nicht jede fremde Fläche.

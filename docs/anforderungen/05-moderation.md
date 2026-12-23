@@ -270,3 +270,14 @@
   - Vor dem Modus Begonnenes geht nicht verloren: Ein halber Kommentar bleibt stehen, ein schon abgeschickter und eine laufende Rundgang-Aufnahme werden nach dem Ende gespeichert.
   - **Nicht verborgen** und so benannt: Namen an allem von vorher; wer den Modus, eine Abstimmung oder die Moderation gestartet hat; wer das Board freigibt oder um Zugriff bittet; bei Abstimmungen die Zahl der Anwesenden; Teilnehmende einer schon laufenden Konferenz; nach dem Ende, wer dann noch da ist oder das Board inzwischen erstmals geöffnet hat; Rückschlüsse aus Inhalt, Schreibweise und Zeitpunkt, auch aus der Sprache voreingestellter Texte und Angaben in Bildern; manchmal der Weg, auf dem etwas entstand (Notizen von Gästen liegen auf keiner Ebene, über die API oder aus einer Datei Eingefügtes kann an Größe, Farbe oder Lage zu erkennen sein). Die Administration des Servers kann aus Protokollen, Datenbank und Netzwerkdaten unter Umständen zuordnen; der Modus ist keine Anonymität gegenüber dem Betrieb. Das Sicherheitsprotokoll hält Verwaltung wie Einladungen weiter mit Namen fest.
   - Kommentare sind bewusst gesperrt statt anonym: Antworten, Erwähnungen, Zuständige und Benachrichtigungen brauchen die Person.
+
+### REQ-MOD-026 Zustimmungsskala
+- **Seit:** 4.45.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Eine Aussage auf dem Board, zu der alle auf einer Skala Stellung nehmen.
+- **Akzeptanzkriterien:**
+  - Eine Skala beginnt bei 0 oder 1 und endet bei 3 bis 10. Frage und Beschriftungen der Enden sind frei. Einfügen lässt sie sich im Menü der Moderation und beim Sticker-Werkzeug.
+  - Abstimmen dürfen wie bei Schnellumfragen alle, die das Element sehen, auch wer nur ansehen darf: eine Stimme je Person, bis zum Ergebnis änderbar. Ohne Maus geht es mit Enter und einem Dialog. Im Inkognito-Modus ist die Skala gesperrt.
+  - Bis zum Ergebnis sendet der Server allen nur die Zahl der Stimmen und jeder Person die eigene. „Ergebnis zeigen“ verwirft die Einzelstimmen. Gesendet und gespeichert wird danach nur die Verteilung.
+  - „Ergebnis zeigen“ und „Skala neu beginnen“ dürfen nur Moderierende bzw. ohne laufende Moderation Bearbeitende. Der Server prüft das und, ob die Person das Element sehen darf.
+  - Andere Stufen verwerfen die Stimmen. Stimmen gelangen in keine Kopie, Vorlage, Version, Einbettung und API. Exporte dieser Ansicht zeigen Skala und geschlossenes Ergebnis.
+  - Höchstens 50 Skalen mit Stimmen je Board und 2000 Stimmen je Skala.

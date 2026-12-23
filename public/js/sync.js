@@ -461,7 +461,7 @@ export class Sync {
 
   op(o) {
     // Im Archiv nimmt der Server nichts an, auch keine Stimmen und Reaktionen
-    if (this.archived) return void (['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker'].includes(o.op) && this.emit('blocked', 'archived'));
+    if (this.archived) return void (['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'flip', 'scaleVote'].includes(o.op) && this.emit('blocked', 'archived'));
     // Abstimmen und Schätzen dürfen auch Betrachter, Kommentieren ab der Rolle „Kommentieren“
     // „Moderation beenden“ gibt es gerade für die, die eine verwaiste Sperre aussperrt; der Server prüft das Recht
     // Eine Bearbeitungssperre hält keine laufende Präsentation an; auch hier prüft der Server
@@ -470,7 +470,7 @@ export class Sync {
       this.texts.abandon();
       return this.settleTail();
     }
-    if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'moderation', 'presentation', 'breakout', 'incognito'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
+    if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'flip', 'scaleVote', 'moderation', 'presentation', 'breakout', 'incognito'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
     if (o.op === 'vote') delete o.userId;
     if (o.op === 'tsync' && this.asking.has(o.id)) return; // fragt sonst alle paar Sekunden nach
     if (tracked(o) && o.prev !== undefined) {

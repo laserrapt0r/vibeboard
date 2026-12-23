@@ -123,3 +123,23 @@
   - Die Farbe gilt im hellen und dunklen Design, in Präsentation, Einbettung und Vorschaubild, in PNG, PDF, SVG und im Bild der Zwischenablage. In PowerPoint gilt sie für die Folie eines Boards ohne Frames, in Visio liegt sie als unterste Fläche auf dem Blatt.
   - Duplikate, Kopien aus Versionen und die JSON-Datei enthalten sie. Ein Import übernimmt sie nur auf ein leeres Board ohne eigene Farbe. Vorlagen enthalten sie nicht, und das Wiederherstellen einer Version ändert sie nicht.
   - Boards ohne eigene Farbe sehen aus wie vorher.
+
+### REQ-CANVAS-013 Elemente am Bildschirmrand anheften
+- **Seit:** 4.45.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Wichtige Elemente bleiben als Miniatur am Bildschirmrand sichtbar, während man sich auf dem Board bewegt.
+- **Akzeptanzkriterien:**
+  - „Am Bildschirmrand anheften“ und „Vom Bildschirmrand lösen“ stehen im Kontextmenü, auch für mehrere Elemente. Kommentare und Verbindungen lassen sich nicht anheften. Höchstens 12 Elemente je Board.
+  - Ein Klick auf die Miniatur wählt das Original aus und zeigt es. Eingeklappte Äste klappen dabei auf. Frames zeigen ihren Inhalt. Die Miniatur folgt Änderungen des Originals.
+  - Die Leiste liegt rechts, unten, links oder oben und lässt sich einklappen. In der Präsentation fehlt sie.
+  - Die Auswahl gilt nur für diese Person in diesem Browser und wird nicht an den Server gesendet.
+  - Gezeigt wird nur, was das Board dieser Person gerade zeigt: Private Notizen anderer, verborgene Bereiche, ausgeblendete Ebenen, eingeklappte Äste und gelöschte Elemente erscheinen nicht.
+
+### REQ-CANVAS-014 Gliederung der Frames
+- **Seit:** 4.45.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Das Panel „Frames“ zeigt Frames in Frames als Unterabschnitte.
+- **Akzeptanzkriterien:**
+  - Liegt ein Frame ganz in einem größeren, ist er dessen Unterabschnitt. Übergeordnet ist jeweils der kleinste umschließende Frame. Es gibt dafür kein eigenes Feld: Verschieben ändert die Gliederung.
+  - Abschnitte mit Unterabschnitten lassen sich ein- und ausklappen. Die Nummern bleiben die der Folien. „Nach oben“ und „Nach unten“ tauschen mit dem Nachbarn derselben Ebene.
+  - Ab zwei Frames gibt es ein Suchfeld (Titel, ohne Rücksicht auf Groß- und Kleinschreibung und Akzente) und einen Filter nach Status und, für Bearbeitende, nach ausgeblendeten Folien. Über einem Treffer bleiben seine Abschnitte blass stehen.
+  - Mehrere Abschnitte wählt man mit Kästchen, Strg-Klick, Umschalt-Klick oder „Alle auswählen“ (nur Treffer). Danach gelten alle Aktionen für mehrere Elemente.
+  - Verborgene Frames erscheinen wie bisher nur bei denen, die sie sehen dürfen.

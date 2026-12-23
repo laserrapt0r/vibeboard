@@ -22,6 +22,19 @@ require('./dom-stub');
   const who = g.peopleOf(cards);
   const keys = (id, opts) => g.groupsOf(cards, dim(id), who, { done, ...opts }).list.map((x) => x.key);
 
+  /* ---- Gliederung der Frames (public/js/outline.js) ---- */
+  const { frameTree, visibleRows } = await import('../public/js/outline.js');
+  const fr = (id, x, y, w, h, o) => ({ id, x, y, w, h, title: id, ...o });
+  const tree = frameTree([fr('Kapitel', 0, 0, 1000, 1000), fr('Anhang', 2000, 0, 500, 500), fr('Tief', 110, 110, 50, 50, { stage: 'done' }), fr('Übersicht', 100, 100, 400, 400), fr('Ragt', 900, 900, 200, 200), fr('Gleich', 2000, 0, 500, 500)]);
+  const shape = (rows) => rows.map((r) => `${r.level}${r.f.id}${r.no}`);
+  same(shape(tree), ['0Kapitel1', '1Übersicht4', '2Tief3', '0Anhang2', '0Ragt5', '0Gleich6'], 'kleinster umschließender Frame, gleich große sind Geschwister, Nummern bleiben');
+  same(visibleRows(tree, { closed: new Set(['Kapitel']) }).map((r) => r.f.id), ['Kapitel', 'Anhang', 'Ragt', 'Gleich']);
+  same(visibleRows(tree, { q: 'uber', closed: new Set(['Kapitel']) }).map((r) => [r.f.id, r.context]), [['Kapitel', true], ['Übersicht', false]], 'Suche findet auch Eingeklapptes, ohne Akzente');
+  same(visibleRows(tree, { keep: (f) => f.stage === 'done' }).map((r) => [r.f.id, r.context]), [['Kapitel', true], ['Übersicht', true], ['Tief', false]]);
+  same(frameTree([]), []);
+  const nest = Array.from({ length: 300 }, (_, i) => fr('n' + i, i, i, 1000 - 2 * i, 1000 - 2 * i));
+  assert.strictEqual(frameTree(nest).at(-1).level, 299, 'tief verschachtelt');
+
   /* ---- Gruppen und Reihenfolge ---- */
   same(keys('status', { onBoard: ['Neu', 'Offen'], extra: ['Später'] }), ['', 'Neu', 'Offen', 'Später', 'Erledigt'], 'Board zuerst, Erledigtes zuletzt');
   same(keys('person'), ['', 'name:alex', 'id:1'], 'eingetragener Name zählt zum einzigen Konto, das so heißt');

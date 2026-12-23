@@ -1555,7 +1555,7 @@ export function initCollab() {
           toast(T`${op.voting.by || T('Jemand')} hat eine Abstimmung gestartet`);
         }
         renderVoting();
-      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView', 'background', 'cardFields', 'commentLabels', 'layers', 'breakout', 'spotlight', 'incognito'].includes(op.op)) {
+      } else if (['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'startView', 'background', 'cardFields', 'commentLabels', 'layers', 'breakout', 'spotlight', 'incognito', 'scales'].includes(op.op)) {
         app.session[op.op] = op[op.op];
         app.emit('session', op.op);
       }

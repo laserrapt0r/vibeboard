@@ -87,7 +87,8 @@ All content in the screenshots is sample data.
 | **Tables** | Select cells and ranges; copy and paste cells, also with spreadsheet programs; per cell bold, italic, underline, strikethrough, alignment, font size, text and cell color; insert and delete rows/columns anywhere; drag column widths and row heights; keyboard control like a spreadsheet; columns as number, currency, percent, progress bar, date, selection or person, with totals and highlighted cells |
 | **Mind maps** | Select a node, then **Tab** for a child node and **Enter** for a sibling node |
 | **Images** | by upload, drag & drop or from the clipboard; large images are scaled down automatically |
-| **Stickers** | Emojis as freely placeable elements |
+| **Stickers** | Emojis as freely placeable elements, plus colored dots that stick to an element and can be counted |
+| **Flip cards** | Notes with a front and a back; flipping applies to everyone |
 | **Links** | Attach a URL to elements, or link to another element or frame of the same board (a click jumps there, “Back” returns) |
 | **Comments** | Threads anywhere or attached to an element (they follow it), @mentions with suggestion list and notification, “Done” status, assign as a task (with due date), comment overview with the “Assigned to me” filter, attached images, follow single or all threads, emoji reactions, labels with filter, mark decisions and collapse threads, pin threads, @all |
 
@@ -120,6 +121,8 @@ Pasting multi-line text into the board automatically creates one note per line.
 - Working quickly: Tab while typing adds the next note or shape alongside, double-clicking a tool keeps it active, and the shape menu shows recently used shapes. In templates, labels can be edited directly while backgrounds stay locked; retro and brainstorming templates offer their matching flow or timer. Dragging a card into a Kanban column on the board sets its status, and a frame can be deleted together with its content.
 - Command palette (Ctrl+K) for commands, settings, frames, templates and board content; format painter (brush in the context bar, Ctrl+Alt+C/V).
 - Formulas in tables: `=SUM(B2:B5)`, `=B2*C2`, and more; click a cell to insert its reference, or use Σ on selected cells.
+- **Pin to the edge of the screen:** chosen elements stay visible as thumbnails while you move around; a click jumps to the original. Only for you, in this browser
+- **Outline:** frames inside frames appear as subsections in the frames panel, with search, filter and multiple selection
 - Finding your way: an empty board suggests how to start; the frames panel lists headings and saved views (Alt+1–9); the filter also covers card status. Large boards only draw what is near the view.
 - Group, lock, layers (front and back), duplicate (also by Alt-dragging); a second click in a group selects a single
   element for editing
@@ -243,6 +246,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Focused votes:** limited to a frame and element types, points or approve/reject, “I’m done”, automatic end, reopening, result as an image
 - **Incognito mode:** nobody sees who is here or who made new contributions, optionally only during a vote; no anonymity towards the server administration
 - **Spotlight and handover:** spotlight an area for everyone, hand a running presentation over to someone else
+- **Agreement scale:** everyone rates a statement on a scale; only the number of votes is visible until the result, then only the distribution
 - **Interactive stickers and note stacks:** stickers change state when clicked, participants take single notes from a stack
 - **Sounds and pen:** quiet timer music, sounds when others change something, draw with pen only (all optional)
 - **Estimation round** with hidden cards for one card or a queue of several (progress visible to everyone, “Next card”): Fibonacci, T-shirt or hours deck; the values stay hidden until
@@ -282,6 +286,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Several assignees:** Up to three people per card; it shows up under “My tasks” for each of them.
 - **Version history:**
   - Save snapshots, automatic versions every 30 minutes during editing.
+  - Play the saved versions as a time lapse (1× to 4×) and copy elements from an old version into the current board.
   - Restore earlier snapshots (the current one is saved first) or open them as a copy.
 - **Import cards** from CSV, Excel, Jira or Azure DevOps:
   - Columns such as Summary, Assignee, Status, Due Date, Story Points, Priority, Labels are recognized.

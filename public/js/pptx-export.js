@@ -1,9 +1,9 @@
 // Export nach PowerPoint: Jeder Frame wird eine Folie. Text, Formen, Linien, Bilder und Tabellen bleiben in PowerPoint
 // bearbeitbar, alles andere (Karten, Diagramme, Code, Zeichnungen) kommt als Bild.
-import { headingLevel, connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, shapeTextBox, iconForExport, exportInk, ROUNDABLE, cornerRadius, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf, imageFrame } from './render.js';
+import { headingLevel, connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, labelInk, faceOf, shapeTextBox, iconForExport, exportInk, ROUNDABLE, cornerRadius, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf, imageFrame } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { pngDataUrl } from './exporter.js';
-import { contrastText, titleInkOn, unionRect, listItem, measure, fontOf, officeFont } from './util.js';
+import { contrastText, titleInkOn, unionRect, listItem, measure, fontOf, fontPx, officeFont } from './util.js';
 import { writeZip } from './zip.js';
 
 const EMU = 9525;
@@ -164,6 +164,8 @@ class Slide {
   }
 }
 
+const alongLine = (a, b, t) => ({ x: a.x + (b.x - a.x) * (t ?? 0.5), y: a.y + (b.y - a.y) * (t ?? 0.5) });
+
 // Auch Schriftgröße „auto“: Sonst wäre die Fläche ungültig und die Form fehlte ohne Meldung auf der Folie
 function labelHeight(el, box) {
   const lay = textLayout(el, box);
@@ -171,6 +173,7 @@ function labelHeight(el, box) {
 }
 
 async function addElement(slide, el, map, s, get, all, board) {
+  el = faceOf(el);
   const auto = (color) => exportInk(el, color, all, get, board);
   const b0 = elBounds(el, get);
   const b = map(b0);
@@ -215,6 +218,15 @@ async function addElement(slide, el, map, s, get, all, board) {
         for (let i = 1; i < pts.length; i++) {
           const last = i === pts.length - 1;
           slide.line(map({ ...pts[i - 1], w: 0, h: 0 }), map({ ...pts[i], w: 0, h: 0 }), auto(el.stroke || '#1a1a1a'), el.strokeWidth || 2, last && el.arrowEnd !== false && el.arrowEnd !== 'none');
+        }
+        // Beschriftung auf eigenem Feld wie auf dem Board. Eine Kurve ist hier gerade, darum steht sie in deren Mitte.
+        if (el.label) {
+          const fs = fontPx(el.fontSize, 14), lines = String(el.label).split('\n');
+          const at = (el.routing || 'curve') === 'curve' ? alongLine(g.p1, g.p2, el.labelPos) : g.mid;
+          // Die Innenränder von PowerPoint (rund 10 Pixel) wachsen nicht mit der Folie
+          const w = Math.max(...lines.map((l) => measure(l, fs))) * s * 1.04 + 12, h = lines.length * fs * 1.25 * s + 12, c = map({ ...at, w: 0, h: 0 });
+          const stroke = auto(hex(el.stroke) ? el.stroke : '#1a1a1a'), fill = groundFor({ id: el.id, x: at.x, y: at.y, w: 0, h: 0 }, all, board) || '#ffffff';
+          slide.shape({ x: c.x - w / 2, y: c.y - h / 2, w, h }, { fill, text: el.label, size: fs * s, color: labelInk(stroke, fill), lists: false, name: 'Beschriftung' });
         }
       }
       return undefined;

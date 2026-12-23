@@ -90,7 +90,8 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 | **Tableaux** | Sélectionner des cellules et des plages ; copier et coller des cellules, aussi avec les tableurs ; par cellule gras, italique, souligné, barré, alignement, taille de police, couleur du texte et de la cellule ; insérer et supprimer des lignes/colonnes à n'importe quel endroit ; faire glisser les largeurs de colonne et les hauteurs de ligne ; utilisation au clavier comme dans un tableur ; colonnes en nombre, devise, pourcentage, barre de progression, date, sélection ou personne, avec totaux et cellules mises en évidence |
 | **Cartes mentales** | Sélectionner un nœud, puis **Tab** pour un nœud enfant et **Entrée** pour un nœud frère |
 | **Images** | par téléversement, glisser-déposer ou depuis le presse-papiers ; les grandes images sont réduites automatiquement |
-| **Stickers** | Emojis comme éléments librement positionnables |
+| **Stickers** | Emojis comme éléments librement positionnables, et gommettes de couleur qui adhèrent à un élément et se comptent |
+| **Cartes recto verso** | Notes avec un recto et un verso ; la carte se retourne pour tout le monde |
 | **Liens** | Associer une URL à des éléments ou renvoyer vers un autre élément ou cadre du même tableau (un clic y mène, « Retour » ramène) |
 | **Commentaires** | Fils de discussion n'importe où ou liés à un élément (ils le suivent), @mentions avec liste de suggestions et notification, statut « Terminé », attribution comme tâche (avec échéance), aperçu des commentaires avec le filtre « Attribué à moi », images jointes, suivi de certains fils ou de tous, réactions par émoji, étiquettes avec filtre, marquage des décisions et repli des fils, fils épinglés, @tous |
 
@@ -123,6 +124,8 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - Travailler vite : Tab en tapant ajoute la note ou forme suivante à côté, un double-clic garde un outil actif et le menu des formes montre celles récemment utilisées. Dans les modèles, les libellés se modifient directement et les fonds restent verrouillés ; les modèles de rétro et de brainstorming proposent leur déroulé ou minuteur. Glisser une carte dans une colonne Kanban définit son statut, et un cadre peut être supprimé avec son contenu.
 - Palette de commandes (Ctrl+K) pour les commandes, réglages, cadres, modèles et contenus du tableau ; reproduction du format (menu « Plus » de la barre contextuelle, Ctrl+Alt+C/V).
 - Formules dans les tableaux : `=SOMME(B2:B5)`, `=B2*C2` et plus ; un clic sur une cellule insère sa référence, Σ calcule sur les cellules sélectionnées.
+- **Épingler au bord de l’écran :** les éléments choisis restent visibles en miniature pendant les déplacements ; un clic mène à l’original. Uniquement pour toi, dans ce navigateur
+- **Plan :** les cadres dans des cadres apparaissent comme sous-sections dans le panneau des cadres, avec recherche, filtre et sélection multiple
 - Orientation : un tableau vide propose comment démarrer, le panneau des cadres affiche titres et vues enregistrées (Alt+1–9), et le filtre couvre aussi le statut des cartes. Les grands tableaux ne dessinent que ce qui est proche de la vue.
 - Grouper, verrouiller, calques (premier plan et arrière-plan), dupliquer (aussi par glissement avec Alt) ; un deuxième
   clic dans un groupe sélectionne un seul élément pour le modifier
@@ -252,6 +255,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Votes ciblés :** limités à un cadre et à des types d’éléments, points ou approuver/rejeter, « J’ai fini », fin automatique, réouverture, résultat en image
 - **Mode incognito :** personne ne voit qui est là ni de qui viennent les nouvelles contributions, au besoin seulement pendant un vote ; pas d’anonymat vis-à-vis de l’administration du serveur
 - **Mise en lumière et passage de relais :** mettre une zone en lumière pour tous, passer une présentation en cours à une autre personne
+- **Échelle d’accord :** tout le monde évalue une affirmation sur une échelle ; avant le résultat, seul le nombre de votes est visible, ensuite seule la répartition
 - **Stickers interactifs et piles de notes :** les stickers changent d’état au clic, les participants prennent des notes une à une dans une pile
 - **Sons et stylet :** musique discrète avec le minuteur, sons quand d’autres modifient quelque chose, dessin uniquement au stylet (tout est facultatif)
 - **Session d'estimation** avec cartes masquées pour une carte ou une file de plusieurs (progression visible par tous, « Carte suivante ») : jeu de Fibonacci, de tailles de t-shirt ou d'heures ;
@@ -292,6 +296,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Plusieurs responsables :** Jusqu’à trois personnes par carte ; elle apparaît dans « Mes tâches » pour chacune.
 - **Historique des versions :**
   - Enregistrer des états, versions automatiques toutes les 30 minutes pendant l'édition.
+  - Lire les versions enregistrées en accéléré (1× à 4×) et copier des éléments d’une ancienne version dans le tableau actuel.
   - Restaurer des états antérieurs (l'état actuel est enregistré auparavant) ou les ouvrir comme copie.
 - **Importer des cartes** depuis CSV, Excel, Jira ou Azure DevOps :
   - Les colonnes comme Summary, Assignee, Status, Due Date, Story Points, Priority, Labels sont reconnues.

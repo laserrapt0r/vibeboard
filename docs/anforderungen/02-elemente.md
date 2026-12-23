@@ -182,6 +182,8 @@
 ### REQ-ELEM-012 Sticker
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
 - **Beschreibung:** Emojis als frei platzier- und skalierbare Elemente (32 Auswahlmöglichkeiten).
+- **Akzeptanzkriterien:**
+  - Geändert in 4.45.0: Farbige Punkte lassen sich aufkleben (REQ-ELEM-048).
 
 ### REQ-ELEM-013 Links an Elementen
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -580,3 +582,22 @@
   - Jeder Baustein ist eine gewöhnliche Form: Beschriftung, Farben, Größe, Verbindungen, Sperren und Exporte verhalten sich wie bei allen Formen. Zustände wie „leer“ und „aktiv“ sind eigene Formen.
   - Das Paket lässt sich je Person und durch die Administration ausblenden (REQ-ELEM-022, Einstellung „Formenpakete“). Vorhandene Elemente bleiben dabei sichtbar.
   - Alle Bausteine sind eigene Zeichnungen aus allgemeiner Geometrie.
+
+### REQ-ELEM-047 Wendekarten
+- **Seit:** 4.45.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Eine Notiz kann eine Rückseite haben, etwa für Lernkarten oder Frage und Antwort.
+- **Akzeptanzkriterien:**
+  - „Zur Wendekarte machen …“ im Kontextmenü einer Notiz gibt ihr eine Rückseite mit bis zu 10.000 Zeichen. Notizstapel haben keine.
+  - Der Knopf an der Karte dreht sie für alle um. Das dürfen Bearbeitende. Wer nur kommentieren darf, dreht sie um, wenn die Karte das erlaubt. Sperren, Moderation, Prüfungen und Rolle prüft der Server.
+  - Wer nicht umdrehen darf, liest die andere Seite in einem Fenster nur für sich. Enter an der gewählten Karte tut dasselbe.
+  - Die Rückseite ist kein Geheimnis, und der Dialog sagt das. Sie gilt für die Rechte wie der übrige Text der Notiz: Private und verborgene Karten geben sie nicht heraus.
+  - Suchen und Ersetzen auf dem Board finden beide Seiten. Bilder, PDF, PowerPoint und Visio zeigen die obenliegende Seite, der Textexport beide. Die Suche über alle Boards findet die Rückseite nicht.
+
+### REQ-ELEM-048 Punkte zum Aufkleben
+- **Seit:** 4.45.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Farbige Punkte zum schnellen Gewichten, ohne eine Abstimmung zu starten.
+- **Akzeptanzkriterien:**
+  - Das Sticker-Werkzeug bietet Punkte in sieben Farben. Ein Klick auf ein Element klebt den Punkt darauf. Er wandert mit dem Element und wird mit ihm gelöscht und kopiert. Auf freier Fläche bleibt er liegen.
+  - „Punkte auswerten“ zählt je Element und Farbe, mit Sprung zum Element.
+  - Ein Punkt ist ein Sticker (REQ-ELEM-012): Rechte, Sperren und Exporte gelten wie dort.
+  - Punkte sind nicht anonym, darauf weist ein Hinweis hin. Für verdeckte Stimmen gibt es Abstimmungen (REQ-MOD-002) und die Zustimmungsskala.

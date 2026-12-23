@@ -8,7 +8,7 @@ import { isFacilitator } from './moderation.js';
 
 /* ---------------- Interaktive Sticker ---------------- */
 
-const mayTap = (el) => !el.hidden && !app.archived && (el.tapAll ? app.canComment : !app.viewOnly)
+export const mayTap = (el) => !el.hidden && !app.archived && (el.tapAll ? app.canComment : !app.viewOnly)
   && (app.isFacilitator || !(el.modLock || (app.session.moderation?.active && app.session.moderation.editLock))); // Sperren der Moderation gelten auch für freigegebene
 
 function tap(id) {

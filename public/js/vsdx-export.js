@@ -1,7 +1,7 @@
 // Export als Visio-Zeichnung (.vsdx): das ganze Board auf einem Blatt. Notizen, Formen, Texte, Frames, Tabellen und Linien bleiben
 // bearbeitbar, alles andere (Karten, Symbole, Diagramme, Code, Zeichnungen) kommt wie beim PowerPoint-Export als Bild.
 // Maße in Zoll, der Ursprung liegt unten links. Verbindungen werden Linien mit fester Lage, sie kleben nicht an den Formen.
-import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, tableLines, cellStyle, rectOf, exportInk, groundFor, alphaOf, shownFill, labelInk, rotOf, safeLink, headType, imageFrame } from './render.js';
+import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, tableLines, cellStyle, rectOf, exportInk, groundFor, alphaOf, shownFill, labelInk, faceOf, rotOf, safeLink, headType, imageFrame } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { CATALOG_VERTICAL } from './shape-catalog.js';
 import { contrastText, titleInkOn, unionRect, fontOf, officeFont, fontPx, measure } from './util.js';
@@ -297,6 +297,7 @@ function addTable(page, el) {
 
 // true, wenn das Element auf dem Blatt liegt
 async function addElement(page, el, get, all, board) {
+  el = faceOf(el);
   const auto = (c) => exportInk(el, c, all, get, board), open = (fill) => !fill || fill === 'transparent' || fill === 'none';
   const alpha = alphaOf(el), rot = rotOf(el);
   const b = { x: el.x, y: el.y, w: el.w, h: el.h };

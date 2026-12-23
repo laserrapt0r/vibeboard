@@ -1275,7 +1275,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Jede Operation, die es im Code gibt, ist entweder bewusst erlaubt oder gesperrt. Unbekanntes ist gesperrt.
     const known = ['../lib/boards.js', '../lib/retro.js'].flatMap((f) => [...require('fs').readFileSync(require.resolve(f), 'utf8').matchAll(/^\s+case '(\w+)':/gm)].map((m) => m[1]));
     assert.ok(known.length > 20 && known.includes('picker') && known.includes('upsert'));
-    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout', 'commentLabels'];
+    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout', 'commentLabels', 'scales'];
     const free = ['upsert', 'delete', 'tpatch', 'tstruct', 'rename', 'startView', 'background', 'clearReactions', 'cardFields', 'layers', 'timer', 'voting', 'spotlight', 'incognito'];
     assert.deepStrictEqual(known.filter((k) => !named.includes(k) && !free.includes(k)), [], 'neue Operation: hier einordnen, ob sie im Inkognito-Modus Namen zeigt');
     assert.ok(free.every((k) => boards.INCOGNITO_OPS.has(k)) && named.every((k) => k === 'moderation' || !boards.INCOGNITO_OPS.has(k)));
@@ -2027,6 +2027,117 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     b.session.incognito = { active: true };
     boards.leave(b.id, 'c4', d.res);
     assert.strictEqual(boards.leftAt(b.id, '4'), null, 'im Inkognito-Modus wird nichts gemerkt');
+  }
+  /* ---- Zustimmungsskala: Einzelstimmen verlassen den Server nie, das Ergebnis erst nach dem Schließen ---- */
+  {
+    const { sanitizeElement } = require('../lib/sanitize');
+    const scale = (id, o = {}) => ({ id, type: 'scale', x: 0, y: 0, w: 400, h: 160, z: 1, title: 'Einig?', low: 'nein', high: 'ja', min: 1, max: 5, ...o });
+    assert.deepStrictEqual((({ min, max, title }) => [min, max, title])(sanitizeElement(scale('s', { min: 7, max: 99, title: '\u202eHallo' }))), [1, 10, 'Hallo']);
+    const b = board([scale('s1'), scale('s2', { x: 1000 }), frame('dunkel', 900, { concealed: true, w: 700 }), card('k')]);
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer');
+    const vote = (c, id, value) => {
+      const changed = new Set();
+      const why = boards.applyScaleVote(b, { op: 'scaleVote', id, value }, { id: c.uid }, c.role, changed);
+      boards.sendLight(b, changed);
+      return why || changed.size;
+    };
+    const sees = (uid, role) => boards.serialize(b, uid, role === 'owner', role).session.scales;
+    assert.ok(vote(viewer, 's1', 4) && vote(ed, 's1', 2) && vote(own, 's2', 5));
+    for (const bad of [0, 6, 2.5, '3', undefined, {}]) assert.ok(!vote(viewer, 's1', bad), String(bad));
+    assert.ok(!vote(viewer, 's2', 1), 'verborgene Skala nimmt keine Stimme von Teilnehmenden');
+    assert.ok(!vote(viewer, 'k', 1) && !vote(viewer, 'constructor', 1) && !vote(viewer, '__proto__', 1));
+    assert.deepStrictEqual(sees('3', 'viewer'), { s1: { n: 2, mine: 4 } }, 'nur Zahl und eigene Stimme, nichts zu Verborgenem');
+    assert.deepStrictEqual(sees('9', 'viewer'), { s1: { n: 2, mine: null } });
+    assert.deepStrictEqual(sees('1', 'owner').s2, { n: 1, mine: 5 });
+    assert.ok(!JSON.stringify([own, ed, viewer].map((c) => c.res.got)).includes('votes'));
+    assert.ok(!viewer.res.got.some((o) => o.op === 'scales' && o.scales?.s2), 'Live-Stream nennt die verborgene Skala');
+    // Wer nicht steuert, beendet nichts
+    assert.ok(send(b, viewer, { op: 'scales', id: 's1', action: 'close' }).blocked && !b.session.scales.s1.closed);
+    b.session.moderation = { active: true, facilitators: [], byId: '1' };
+    assert.ok(send(b, ed, { op: 'scales', id: 's1', action: 'close' }).blocked && !b.session.scales.s1.closed, 'in der Moderation steuert nur sie');
+    b.session.moderation = null;
+    assert.ok(!send(b, ed, { op: 'scales', id: 's2', action: 'close' }).session?.[0].scales?.s2 && !b.session.scales.s2.closed, 'Verborgenes schließt nur, wer es sieht');
+    // Löschen und Rückgängig nimmt die Stimmen mit und bringt sie wieder, andere Stufen verwerfen sie
+    send(b, ed, { op: 'delete', id: 's1' });
+    assert.ok(!b.session.scales.s1);
+    send(b, ed, { op: 'upsert', el: scale('s1') });
+    assert.strictEqual(Object.keys(b.session.scales.s1.votes).length, 2);
+    viewer.res.got = [];
+    send(b, ed, { op: 'scales', id: 's1', action: 'close' });
+    assert.deepStrictEqual(b.session.scales.s1, { min: 1, max: 5, closed: true, counts: [0, 1, 0, 1, 0], n: 2 }, 'Einzelstimmen sind verworfen');
+    assert.deepStrictEqual(viewer.res.got.at(-1).scales, { s1: { closed: true, counts: [0, 1, 0, 1, 0], n: 2, min: 1 } });
+    assert.ok(!vote(viewer, 's1', 1), 'geschlossen');
+    send(b, ed, { op: 'patch', id: 's1', set: { max: 7 } });
+    assert.ok(!b.session.scales.s1);
+    // Aufdecken bringt den Stand der Skala mit
+    viewer.res.got = [];
+    send(b, own, { op: 'patch', id: 'dunkel', set: { concealed: false } });
+    assert.deepStrictEqual(viewer.res.got.filter((o) => o.op === 'scales').at(-1).scales, { s2: { n: 1, mine: null } });
+    send(b, own, { op: 'scales', id: 's2', action: 'reset' });
+    assert.strictEqual(b.session.scales, null);
+    b.session.incognito = { active: true };
+    assert.ok(!vote(viewer, 's2', 1), 'im Inkognito-Modus keine Stimmen');
+    b.session.incognito = null;
+    b.session.scales = Object.fromEntries(Array.from({ length: 50 }, (_, i) => ['x' + i, { min: 1, max: 5, votes: {} }]));
+    assert.match(String(vote(viewer, 's2', 1)), /50 Skalen/);
+  }
+
+  /* ---- Wendekarte und Klebepunkt ---- */
+  {
+    const { sanitizeElement } = require('../lib/sanitize');
+    const note = (o = {}) => ({ id: 'n', type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: 'vorn', z: 1, ...o });
+    const keep = (o) => Object.fromEntries(Object.entries(sanitizeElement(o)).filter(([k]) => ['back', 'flipped', 'tapAll', 'glue', 'anchor'].includes(k)));
+    assert.deepStrictEqual(keep(note({ back: 'x'.repeat(20000), flipped: true, tapAll: true })), { back: 'x'.repeat(10000), flipped: true, tapAll: true });
+    for (const o of [note({ flipped: true, tapAll: true }), note({ back: 'h', stack: true, flipped: true }), note({ back: 5 }), { ...note({ back: 'h', flipped: true }), type: 'text' }, note({ anchor: { id: 'a', rx: 0, ry: 0 }, glue: true })]) assert.deepStrictEqual(keep(o), {});
+    const dot = (o) => ({ id: 'p', type: 'emoji', char: '🔴', x: 0, y: 0, w: 28, h: 28, ...o });
+    assert.deepStrictEqual(keep(dot({ glue: true, anchor: { id: 'a', rx: 0.5, ry: 99, boese: 1 } })), { glue: true, anchor: { id: 'a', rx: 0.5, ry: 10 } });
+    assert.deepStrictEqual(keep(dot({ anchor: { id: 'a', rx: 0, ry: 0 } })), {});
+    const b = board([note({ back: 'hinten' }), note({ id: 'offen', back: 'hinten', tapAll: true }), note({ id: 'plain' }), note({ id: 'fremd', back: 'GEHEIM', priv: '1' }), frame('dunkel', 900, { concealed: true }), note({ id: 'drin', x: 950, back: 'GEHEIM', tapAll: true }), dot({ id: 'rand', x: 1500, glue: true, anchor: { id: 'drin', rx: 1, ry: 1 } })]);
+    const flip = (uid, role, id, to) => {
+      const changed = new Set();
+      boards.applySticker(b, { op: 'flip', id, to }, { id: uid }, role, changed);
+      return changed.size;
+    };
+    assert.ok(!flip('5', 'viewer', 'offen', true) && !flip('5', 'commenter', 'n', true) && !flip('5', 'editor', 'plain', true) && !flip('5', 'editor', 'n', 'ja') && !flip('5', 'editor', 'n', false));
+    assert.ok(!flip('5', 'editor', 'fremd', true) && !flip('5', 'editor', 'drin', true) && !b.elements.get('drin').flipped, 'Unsichtbares dreht niemand um');
+    assert.ok(flip('5', 'commenter', 'offen', true) && flip('5', 'editor', 'n', true) && b.elements.get('n').flipped === true && b.elements.get('n').text === 'vorn');
+    assert.ok(flip('5', 'editor', 'n', false) && !('flipped' in b.elements.get('n')));
+    b.session.moderation = { active: true, editLock: true, facilitators: [], byId: '1' };
+    assert.ok(!flip('5', 'editor', 'n', true));
+    b.session.moderation = null;
+    const seen = boards.serialize(b, '5', false, 'viewer');
+    assert.ok(!JSON.stringify(seen).includes('GEHEIM') && !seen.elements.rand, 'Rückseite von Privatem und Verborgenem, Punkt an Verborgenem');
+    // Eine im privaten Modus beschriebene Rückseite macht die Notiz privat
+    b.session.privateMode = { active: true, byId: '1' };
+    b.elements.set('leer', note({ id: 'leer', text: '', back: '' }));
+    send(b, person(b, 5, 'editor'), { op: 'patch', id: 'leer', set: { back: 'nur meins' } });
+    assert.strictEqual(b.elements.get('leer').priv, '5');
+  }
+
+  /* ---- Alte Stände: Es gilt das Strengere aus damals und heute ---- */
+  {
+    const c = (id, o = {}) => card(id, { author: 'Anna', ...o });
+    const src = 'data:image/png;base64,AAAA';
+    const live = board([
+      frame('zu', 1000, { concealed: true }), c('jetztDrin', { x: 1100, y: 50 }), c('jetztPrivat', { priv: '1' }), c('offen', { title: 'heute' }), { id: 'bild', type: 'image', x: 0, y: 0, w: 9, h: 9, src },
+      { id: 'dateiZu', type: 'file', x: 1100, y: 100, w: 9, h: 9, fileId: 'geheimeDatei' }, c('aufgedeckt'),
+    ]);
+    const data = [
+      frame('zu', 5000), frame('damalsZu', 3000, { concealed: true }), c('offen', { title: 'früher', reactions: { '👍': { 7: 'Bea' } }, assignee: 'Cem', modLock: true }),
+      c('jetztDrin', { x: 0 }), c('jetztPrivat'), c('damalsDrin', { x: 3100, y: 50 }), c('imAltenRahmen', { x: 5100, y: 50 }), c('imHeutigenBereich', { x: 1100, y: 60 }), c('damalsPrivat', { priv: '7' }), c('eigenesPrivates', { priv: '5' }), c('aufgedeckt', { priv: '5' }),
+      { id: 'linie', type: 'connector', from: { id: 'offen' }, to: { id: 'damalsPrivat' }, label: 'GEHEIM' }, { id: 'bild', type: 'image', x: 0, y: 0, w: 9, h: 9, src }, { id: 'gespraech', type: 'comment', x: 0, y: 0, thread: [{ author: 'Anna', text: 'GEHEIM' }] },
+      { id: 'dateiAlt', type: 'file', x: 0, y: 0, w: 9, h: 9, fileId: 'geheimeDatei' },
+    ];
+    const view = (uid, role) => boards.versionView(live, data, uid, role).map((e) => boards.versionElement(live, e)).filter(Boolean);
+    const mine = view('5', 'editor');
+    assert.deepStrictEqual(mine.map((e) => e.id), ['zu', 'damalsZu', 'offen', 'aufgedeckt', 'bild']);
+    assert.ok(!/Anna|Bea|GEHEIM|"priv"|modLock/.test(JSON.stringify(mine)), JSON.stringify(mine));
+    const old = mine.find((e) => e.id === 'offen');
+    assert.deepStrictEqual([old.title, old.assignee], ['früher', 'Cem']);
+    const pic = mine.find((e) => e.id === 'bild');
+    assert.ok(pic.sameSrc && !pic.src);
+    const lead = view('1', 'owner').map((e) => e.id);
+    assert.ok(['jetztDrin', 'damalsDrin', 'imAltenRahmen', 'jetztPrivat', 'dateiAlt'].every((id) => lead.includes(id) || id === 'jetztPrivat') && !lead.includes('damalsPrivat') && !lead.includes('eigenesPrivates'), lead.join());
   }
   console.log('Board-Operationen: bestanden');
   process.exit(0);

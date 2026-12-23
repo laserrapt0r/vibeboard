@@ -321,7 +321,7 @@ components:
               imageCount: { type: integer, description: Number of attached images. The images themselves are not available through the API. }
     ElementType:
       type: string
-      enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector, pen, file, chart]
+      enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector, pen, file, chart, scale]
     Color:
       type: string
       maxLength: 60
@@ -408,6 +408,8 @@ components:
           properties:
             type: { const: sticky }
             stack: { type: boolean, enum: [true], description: A stack of notes from which participants take single notes. }
+            backText: { type: string, maxLength: 10000, description: "Text on the back of the note. Not hidden: everybody who sees the note can read it. `null` removes it." }
+            flipped: { type: boolean, enum: [true], description: The back is on top. }
             rotation: { $ref: "#/components/schemas/Rotation" }
             opacity: { $ref: "#/components/schemas/Opacity" }
             fill: { $ref: "#/components/schemas/Color" }
@@ -616,6 +618,19 @@ components:
             title: { type: string, maxLength: 1000 }
             chartKind: { type: string, readOnly: true }
             sourceId: { type: string, readOnly: true, description: Id of the table with the values }
+    Scale:
+      description: Agreement scale. Votes and results are not part of the API. Changing `min` or `max` discards the votes.
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: scale }
+            title: { type: string, maxLength: 300 }
+            lowLabel: { type: string, maxLength: 40 }
+            highLabel: { type: string, maxLength: 40 }
+            min: { type: integer, enum: [0, 1] }
+            max: { type: integer, minimum: 3, maximum: 10 }
+            color: { $ref: "#/components/schemas/Color" }
     AnyElement:
       oneOf:
         - $ref: "#/components/schemas/Sticky"
@@ -632,6 +647,7 @@ components:
         - $ref: "#/components/schemas/Pen"
         - $ref: "#/components/schemas/File"
         - $ref: "#/components/schemas/Chart"
+        - $ref: "#/components/schemas/Scale"
       discriminator:
         propertyName: type
         mapping:
@@ -649,6 +665,7 @@ components:
           pen: "#/components/schemas/Pen"
           file: "#/components/schemas/File"
           chart: "#/components/schemas/Chart"
+          scale: "#/components/schemas/Scale"
     Element:
       description: Fields without a value are left out.
       type: object
