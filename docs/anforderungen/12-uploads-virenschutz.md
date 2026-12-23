@@ -10,6 +10,8 @@
     - Vorschaubilder
     - Geändert in 4.1.0: Dateianhänge (PDF, Office, Text), deren PDF-Vorschauen und Bilder in eigenen Vorlagen
     - Geändert in 4.26.0: Bilder in Kommentaren
+    - Geändert in 4.42.0: SVG-Dateien für Formenpakete, für die der Administration ([REQ-ADMIN-014](10-administration.md)) und für eigene Formen
+      ([REQ-ELEM-044](02-elemente.md)). Geprüft wird jede Originaldatei vor dem Bereinigen, eine nach der anderen. Ist der Scanner nicht erreichbar, endet der Aufruf sofort.
   - Die Prüfung erfolgt mit ClamAV über das clamd-Protokoll (INSTREAM).
   - Infizierte Dateien werden abgelehnt:
     - Das Element wird nicht gespeichert und nicht an andere verteilt.
@@ -42,7 +44,7 @@
 - **Seit:** 3.8.1 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Jede Prüfung einer hochgeladenen Datei ist nachvollziehbar.
 - **Akzeptanzkriterien:**
-  - Für jede Prüfung entsteht ein Eintrag im Anwendungsprotokoll (Komponente `uploads`) mit Ergebnis (`clean`, `cached`, `infected`, `type_rejected`, `no_scanner`, `unscanned`, `error`, `error_accepted`), Art der Datei (Bild, Import, Vorschaubild, Tonspur), Größe, den ersten 16 Zeichen des SHA-256-Hashs, Dauer und Benutzer-ID – nie den Dateiinhalt.
+  - Für jede Prüfung entsteht ein Eintrag im Anwendungsprotokoll (Komponente `uploads`) mit Ergebnis (`clean`, `cached`, `infected`, `type_rejected`, `no_scanner`, `unscanned`, `error`, `error_accepted`), Art der Datei (Bild, Import, Vorschaubild, Tonspur, Formenpaket und andere), Größe, den ersten 16 Zeichen des SHA-256-Hashs, Dauer und Benutzer-ID – nie den Dateiinhalt.
   - Stufen: sauber = `info`, aus dem Zwischenspeicher = `debug`, abgelehnt oder ohne Scanner angenommen = `warn`, Ausfall des Scanners = `error`.
   - Im Sicherheitsprotokoll stehen zusätzlich Funde und abgelehnte Dateitypen („Upload abgelehnt“) sowie Dateien, die bei nicht erreichbarem Scanner ungeprüft angenommen wurden („Upload ungeprüft angenommen“, nur wenn die Administration das erlaubt).
   - Die Übersicht der Administration nennt neben blockierten auch ungeprüft angenommene Uploads der letzten 30 Tage.

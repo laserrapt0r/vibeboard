@@ -141,6 +141,85 @@ check(css('.b{fill:red} .a{fill:green} .b{stroke:blue}', '<rect class="a b" widt
 
 /* ---------- Prüfen neben dem Server ---------- */
 
+let security = { requireVirusScan: false }; // ohne Datenbank
+require('../lib/settings').get = async () => ({ security, collab: { ownShapes: true } });
+
+// Beide Wege, auf denen SVG-Dateien hochgeladen werden, mit Virenscan. Datenbank, Anmeldung und Scanner sind hier ersetzt.
+async function scans() {
+  const db = require('../lib/db'), auth = require('../lib/auth'), scanner = require('../lib/virusscan');
+  const { Router } = require('../lib/router');
+  const router = new Router();
+  require('../lib/routes/own-shapes').register(router);
+  require('../lib/routes/shape-packs').register(router);
+  let stored = 0, inTx = false, scanned = [], mode = 'ok', audits = [];
+  const pack = { id: '0123456789ab', user_id: 1, team_id: null, groups: [] };
+  const query = async (sql, args) => {
+    if (/INSERT INTO (own_shapes|shape_pack_icons)/.test(sql)) stored++;
+    if (/INSERT INTO audit/.test(sql)) audits.push(JSON.stringify(args));
+    if (/FROM own_shape_packs|FROM shape_packs/.test(sql)) return { rows: [pack], rowCount: 1 };
+    return { rows: /last/.test(sql) ? [{ last: -1, count: 0, bytes: 0 }] : /added_by/.test(sql) ? [{ icons: 0, bytes: 0 }] : [], rowCount: 1 };
+  };
+  const keep = { query: db.query, tx: db.tx, requireUser: auth.requireUser, requireAdmin: auth.requireAdmin, configured: scanner.configured, scanBuffer: scanner.scanBuffer };
+  db.query = query;
+  db.tx = async (fn) => {
+    inTx = true;
+    try {
+      return await fn({ query });
+    } finally {
+      inTx = false;
+    }
+  };
+  auth.requireUser = auth.requireAdmin = async () => ({ id: 1, role: 'admin' });
+  scanner.configured = () => mode !== 'fehlt';
+  scanner.scanBuffer = async (buf) => {
+    check(!inTx, 'Der Virenscan läuft außerhalb der Transaktion');
+    scanned.push(buf.toString());
+    if (mode === 'weg') throw new Error('Virenscanner nicht erreichbar');
+    return buf.includes('fund') ? { clean: false, virus: 'Test.Fund' } : { clean: true };
+  };
+  const rect = (note) => `${HEAD}<!-- ${note} --><rect width="1" height="1"/></svg>`;
+  const send = async (path, svgs) => {
+    stored = 0;
+    scanned = [];
+    audits = [];
+    const { handler, params } = router.match('POST', path);
+    const req = Object.assign(require('stream').Readable.from([Buffer.from(JSON.stringify({ icons: svgs.map((svg, i) => ({ name: `n${i}`, svg })) }))]), { headers: {}, socket: {}, method: 'POST' });
+    let text = '';
+    try {
+      await handler(req, { writeHead() {}, end: (t) => (text = String(t)) }, { params, url: new URL('http://x/') });
+    } catch (e) {
+      if (!e.status) throw e;
+      return { status: e.status, error: e.message };
+    }
+    return JSON.parse(text);
+  };
+  for (const path of ['/api/own-shapes/0123456789ab/icons', '/api/admin/shape-packs/0123456789ab/icons']) {
+    security = { requireVirusScan: true, virusScanFailOpen: false };
+    mode = 'ok';
+    let r = await send(path, [rect('sauber'), rect('fund'), 'kein Bild', '', rect('auch sauber')]);
+    check(r.added?.length === 2 && stored === 2, `${path}: Sauberes wird abgelegt ${JSON.stringify(r)}`);
+    check(r.rejected?.length === 3 && r.rejected.some((x) => x.reason.includes('Test.Fund')), `${path}: Fund abgelehnt ${JSON.stringify(r.rejected)}`);
+    check(scanned.length === 3 && scanned[1] === rect('fund'), `${path}: geprüft wird das Original, Falsches erst gar nicht`);
+    check(audits.some((a) => a.includes('Test.Fund')), `${path}: Fund steht im Sicherheitsprotokoll`);
+    mode = 'weg';
+    r = await send(path, Array(20).fill(rect('sauber')));
+    check(r.status === 422 && /nicht erreichbar/.test(r.error) && scanned.length === 1 && stored === 0, `${path}: Scanner weg, sofort Schluss ${JSON.stringify(r)} ${scanned.length}`);
+    security.virusScanFailOpen = true;
+    r = await send(path, Array(20).fill(rect('sauber')));
+    check(r.added?.length === 20 && scanned.length === 1, `${path}: ungeprüft erlaubt, gewartet wird nur einmal ${scanned.length}`);
+    mode = 'fehlt';
+    r = await send(path, [rect('sauber'), rect('sauber')]);
+    check(r.status === 422 && /kein Virenscanner/.test(r.error) && stored === 0, `${path}: ohne Scanner gesperrt ${JSON.stringify(r)}`);
+    security.requireVirusScan = false;
+    r = await send(path, [rect('sauber')]);
+    check(r.added?.length === 1, `${path}: ohne Scanner bewusst erlaubt`);
+  }
+  security = { requireVirusScan: false };
+  Object.assign(db, { query: keep.query, tx: keep.tx });
+  Object.assign(auth, { requireUser: keep.requireUser, requireAdmin: keep.requireAdmin });
+  Object.assign(scanner, { configured: keep.configured, scanBuffer: keep.scanBuffer });
+}
+
 async function uploads() {
   const { clean: cleanAll, store, LIMITS } = require('../lib/shape-upload');
   const good = `${HEAD}<defs><linearGradient id="g"/></defs><rect width="1" height="1" fill="url(#g)"/></svg>`;
@@ -251,6 +330,7 @@ function sets() {
 (async () => {
   await imports();
   await uploads();
+  await scans();
   sets();
   if (failures) {
     console.error(`${failures} von ${checks} Prüfungen fehlgeschlagen`);

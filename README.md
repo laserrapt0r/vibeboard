@@ -591,6 +591,8 @@ The interface, templates, error messages and emails are available in English, Ge
   - Images via upload, drag & drop or clipboard
   - Images in imported boards
   - Thumbnails
+  - File attachments, images in comments, profile pictures and audio tracks
+  - SVG files for the administration’s shape packs and for custom shapes
 - **How it is checked:**
   - With ClamAV via the clamd protocol. In the Docker setup ClamAV runs as its own service and updates its
     signatures on its own several times a day (`freshclam`).

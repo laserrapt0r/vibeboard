@@ -602,6 +602,8 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
   - Images par téléversement, glisser-déposer ou presse-papiers
   - Images dans les tableaux importés
   - Vignettes
+  - Pièces jointes, images dans les commentaires, photos de profil et pistes audio
+  - Fichiers SVG pour les packs de formes de l’administration et pour les formes personnelles
 - **Comment la vérification s'effectue :**
   - Avec ClamAV via le protocole clamd. Dans la configuration Docker, ClamAV s'exécute comme service distinct et met à jour ses
     signatures de lui-même plusieurs fois par jour (`freshclam`).

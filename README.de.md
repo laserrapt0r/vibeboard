@@ -592,6 +592,8 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
   - Bilder per Upload, Drag & Drop oder Zwischenablage
   - Bilder in importierten Boards
   - Vorschaubilder
+  - Dateianhänge, Bilder in Kommentaren, Profilbilder und Tonspuren
+  - SVG-Dateien für Formenpakete der Administration und für eigene Formen
 - **Wie geprüft wird:**
   - Mit ClamAV über das clamd-Protokoll. Im Docker-Setup läuft ClamAV als eigener Dienst und aktualisiert seine
     Signaturen selbstständig mehrmals täglich (`freshclam`).

@@ -599,6 +599,8 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
   - Imágenes mediante carga, arrastrar y soltar o portapapeles
   - Imágenes de tableros importados
   - Imágenes en miniatura
+  - Archivos adjuntos, imágenes en comentarios, fotos de perfil y pistas de audio
+  - Archivos SVG para los paquetes de formas de la administración y para formas propias
 - **Cómo se comprueba:**
   - Con ClamAV mediante el protocolo clamd. En la configuración con Docker, ClamAV se ejecuta como servicio propio y
     actualiza sus firmas por sí mismo varias veces al día (`freshclam`).

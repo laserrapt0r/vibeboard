@@ -547,7 +547,7 @@
 - **Akzeptanzkriterien:**
   - Im Panel „Alle Formen“ lassen sich SVG-Dateien oder ein ZIP-Archiv hochladen, für die Person selbst oder für ein Team, das sie verwaltet. Die Pakete erscheinen oben im Panel und in der Suche.
   - Persönliche Pakete sieht nur die Person selbst, auch die Administration nicht. Pakete eines Teams sehen seine Mitglieder, ändern können sie Team-Verwaltende. Fremde und unbekannte Pakete beantwortet der Server gleich (404). Gäste haben keinen Zugriff.
-  - Jede Datei durchläuft dieselbe Bereinigung wie die Pakete der Administration ([REQ-ADMIN-014](10-administration.md)); gespeichert wird nur die bereinigte Zeichnung.
+  - Jede Datei wird auf Schadsoftware geprüft ([REQ-UPL-001](12-uploads-virenschutz.md)) und durchläuft dieselbe Bereinigung wie die Pakete der Administration ([REQ-ADMIN-014](10-administration.md)); gespeichert wird nur die bereinigte Zeichnung.
   - Grenzen: 10 Pakete je Person und je Team, 300 Formen und 3 MB je Paket, 100 Dateien und 4 MB je Aufruf. Sie gelten auch bei gleichzeitigen Aufrufen.
   - Dazu kommt eine Grenze je Person über alles, was sie hochgeladen hat, auch in Teams: 1500 Formen und 15 MB. Es zählt, bis die Formen gelöscht sind.
   - Geprüft wird in einem eigenen Thread mit Grenzen für Zeit (2 s je Datei) und Speicher, ohne offene Transaktion. Keine Datei hält den Server auf. Je Person

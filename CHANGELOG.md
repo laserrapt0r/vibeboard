@@ -24,6 +24,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Behoben
 - Beim Löschen eines Kontos durch die Administration steht der Eintrag im Sicherheitsprotokoll auch dann, wenn das anschließende Auffrischen offener Prüfungen scheitert.
 
+### Sicherheit
+- **SVG-Dateien für Formenpakete** laufen jetzt durch den Virenscanner wie jede andere hochgeladene Datei. Bei den Paketen der Administration fehlte das seit 4.19.0; bereinigt wurden sie auch bisher.
+- Die Bereinigung von SVG-Dateien läuft in einem eigenen Thread mit Grenzen für Zeit und Speicher. Eine absichtlich aufwendige Datei konnte den Server vorher lange aufhalten.
+
 ## [4.41.0] – 2026-12-23
 
 ### Hinzugefügt
