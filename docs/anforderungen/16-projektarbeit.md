@@ -19,6 +19,7 @@
   - Ein Klick öffnet das Board und springt zur Karte (Direktlink `/board/<id>#el=<elementId>`; gilt für jedes Element). Gibt es das Element nicht mehr, erscheint ein Hinweis.
   - Geändert in 4.16.0: Der Bereich „Zu prüfen“ zeigt offene Prüfungen, die auf die Person warten, mit Direktsprung ins Panel ([REQ-COLLAB-018](04-zusammenarbeit.md)). Es erscheint nur, was sie sehen und entscheiden darf: keine privaten Elemente, keine verborgenen Bereiche, keine Boards im Papierkorb, keine Boards, auf denen sie nur ansehen darf. Nach einer Ablehnung wartet die Runde nicht mehr auf die übrigen Prüfenden.
   - Geändert in 4.22.0: Aufgaben und Prüfungen archivierter Boards erscheinen nicht, auch nicht im Hinweis auf fällige Aufgaben ([REQ-BOARD-016](08-boards-teilen.md)).
+  - Geändert in 4.46.0: Was die Person auf dem Board nicht sieht, fehlt auch in der Liste, unabhängig davon, ob das Board gerade geöffnet ist. Das gilt auch für Elemente, die nur über andere an einem verborgenen Bereich hängen.
 
 ### REQ-PROJ-003 Versionsverlauf
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt

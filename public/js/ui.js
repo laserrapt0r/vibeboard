@@ -14,6 +14,7 @@ import { openFolderDialog } from './board-folder.js';
 import { archiveBoard, openBoardTags, setFavorite, unarchiveBoard } from './board-organize.js';
 import { openBoardInfo, statusTag } from './board-info.js';
 import { STATUS } from './board-status.js';
+import { classTag } from './board-class.js';
 import { frameTree, moveSection, visibleRows } from './outline.js';
 import { openLink } from './open-link.js';
 import { openShareDialog, openAccessRequestDialog, openLinkPasswordDialog } from './share.js';
@@ -2561,7 +2562,7 @@ async function moveBoard() {
   try {
     const d = await api('/api/boards');
     const b = [...d.owned, ...d.shared].find((x) => String(x.id) === String(app.boardId)) || { id: app.boardId, team: app.boardMeta?.team || null, folders: [] };
-    openFolderDialog({ ...b, name: app.name }, d.folderList);
+    openFolderDialog({ ...b, name: app.name }, d.folderList.filter((f) => !f.teamId || d.teams.find((t) => t.id === f.teamId)?.role !== 'external'));
   } catch (e) {
     toast(e.message);
   }
@@ -2589,6 +2590,7 @@ export const boardMenuItems = () => {
     '-',
     app.viewOnly ? null : { label: T('Verlauf'), icon: 'history', key: 'versions', onClick: () => openPanel('versions') },
     { label: T('Aktivität'), icon: 'activity', key: 'activity', onClick: () => openPanel('activity') },
+    app.guest || app.sync?.incognito ? null : { label: T('Neuigkeiten'), icon: 'bell', key: 'news', onClick: () => openPanel('news') },
     app.viewOnly && !app.session.layers?.length ? null : { label: T('Ebenen'), icon: 'layers', key: 'layers', onClick: () => openPanel('layers') },
     app.viewOnly ? null : { label: T('Kartenfelder …'), icon: 'card', onClick: () => app.emit('openCardFields') },
     { label: T('Elementliste'), icon: 'list', onClick: openElementList },
@@ -3277,10 +3279,14 @@ function buildTopbar() {
     status,
     app.guest ? h('span', { class: 'badge guest', title: T('Du bist als Gast auf diesem Board') }, T('Gast')) : null,
     app.archived ? h('span', { class: 'badge', title: T('Dieses Board ist archiviert und schreibgeschützt.') }, T('Archiviert')) : app.role === 'contributor' ? h('span', { class: 'badge', title: T('Du kannst eigene Notizen anlegen und ändern, kommentieren und abstimmen') }, T('Beiträge')) : app.role === 'viewer' ? h('span', { class: 'badge' }, T('Nur ansehen')) : app.role === 'commenter' ? h('span', { class: 'badge', title: T('Du kannst ansehen und kommentieren') }, T('Kommentieren')) : null,
+    h('span', { id: 'top-class', class: 'hidden' }),
     h('span', { class: 'top-sep' }),
     strip, moreBtn,
   );
   applyBrand(top);
+  const showClass = () => $('#top-class').replaceWith(classTag(app.boardMeta?.class, { id: 'top-class' }) || h('span', { id: 'top-class', class: 'hidden' }));
+  showClass();
+  app.on('rights', showClass);
   const right = $('#topright');
   const moderateBtn = h('button', { class: 'btn small top-label', id: 'btn-moderate', 'aria-haspopup': 'menu', onclick: () => menu(moderateBtn, moderateItems(moderateBtn), { placement: 'bottom' }) }, h('span', { html: ICONS.shield }), T('Moderieren'));
   const account = h('button', { class: 'avatar', id: 'btn-account', 'aria-haspopup': 'menu', onclick: () => openAccount(account) });

@@ -13,8 +13,10 @@ const VERB = {
   created: T('hat erstellt'), changed: T('hat bearbeitet'), deleted: T('hat gelöscht'), commented: T('hat kommentiert'), resolved: T('hat erledigt'),
   reopened: T('hat wieder geöffnet'), assigned: T('hat zugewiesen'), renamed: T('hat das Board umbenannt in'), revealed: T('hat aufgedeckt'),
   restored: T('hat eine frühere Version wiederhergestellt'), recorded: T('hat einen Rundgang aufgezeichnet:'), owner: T('hat den Besitz des Boards übertragen an'),
-  recovered: T('hat wiederhergestellt'), archived: T('hat das Board archiviert'), unarchived: T('hat das Board aus dem Archiv zurückgeholt'), fieldRemoved: T('hat das Kartenfeld gelöscht:'),
+  recovered: T('hat wiederhergestellt'), archived: T('hat das Board archiviert'), unarchived: T('hat das Board aus dem Archiv zurückgeholt'), fieldRemoved: T('hat das Kartenfeld gelöscht:'), classified: T('hat die Vertraulichkeitsstufe geändert:'),
 };
+
+const NAMED = ['renamed', 'recorded', 'owner', 'fieldRemoved', 'classified']; // der Name gehört zum Satz
 
 let items = [];
 let scrollPos = 0;
@@ -51,7 +53,8 @@ function computeChanged() {
 function describe(i) {
   const what = i.elementType ? TYPE[i.elementType] || T('Element') : '';
   if (i.kind === 'revealed') return i.count === 1 ? T('hat den privaten Modus aufgedeckt (1 Element)') : T`hat den privaten Modus aufgedeckt (${i.count} Elemente)`;
-  if (['renamed', 'recorded', 'owner', 'fieldRemoved'].includes(i.kind)) return `${VERB[i.kind]} „${i.label}“`;
+  if (i.kind === 'classified' && !i.label) return T('hat die Vertraulichkeitsstufe entfernt');
+  if (NAMED.includes(i.kind)) return `${VERB[i.kind]} „${i.label}“`;
   if (!what) return VERB[i.kind] || i.kind;
   return `${VERB[i.kind] || i.kind}: ${what}${i.count > 1 ? ` (${i.count}×)` : ''}`;
 }
@@ -112,7 +115,8 @@ async function renderPanel(side, close) {
       highlight = e.target.checked;
       scheduleRender(true);
     } }), T`Änderungen seit meinem letzten Besuch markieren${n ? ` (${n})` : ''}`),
-    follow === null ? null : h('label', { class: 'check board-follow' }, h('input', { type: 'checkbox', checked: follow, onchange: (e) => setFollow(e.target.checked, e.target) }), T('Bei Änderungen an diesem Board benachrichtigen'))));
+    follow === null ? null : h('label', { class: 'check board-follow' }, h('input', { type: 'checkbox', checked: follow, onchange: (e) => setFollow(e.target.checked, e.target) }), T('Bei Änderungen an diesem Board benachrichtigen')),
+    app.guest ? null : h('button', { class: 'btn small', onclick: () => app.emit('openNews') }, T('Neuigkeiten'))));
   if (!app.guest && !followAsked) loadFollow();
   if (Date.now() - loadedAt > 15000) {
     await load();
@@ -135,7 +139,7 @@ async function renderPanel(side, close) {
       h('span', { class: 'avatar xs', style: { background: i.color || '#888' } }, initials(i.user || '?')),
       h('span', { class: 'activity-main' },
         h('span', {}, h('b', {}, i.user === 'Anonym' ? T('Anonym') : guestName(i.user) || T('Jemand')), ' ', describe(i)),
-        i.label && !['renamed', 'recorded', 'owner', 'fieldRemoved'].includes(i.kind) ? h('span', { class: 'activity-label' }, i.label) : null,
+        i.label && !NAMED.includes(i.kind) ? h('span', { class: 'activity-label' }, i.label) : null,
         h('span', { class: 'muted small' }, relTime(i.at))));
     if (!i.restorable || getEl(i.elementId)) {
       list.append(row);

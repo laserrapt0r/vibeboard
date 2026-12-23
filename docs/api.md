@@ -21,7 +21,7 @@ curl -H "Authorization: Bearer $TOKEN" "$VB/api/v1/boards"
 ```json
 {
   "items": [
-    { "id": "aB3dE5fG7h", "name": "Roadmap", "role": "owner", "owner": "Anna", "tags": ["In progress"], "description": "Plans for 2027", "icon": "🚀", "status": "review", "archived": false, "createdAt": "2026-11-02T08:15:00.000Z", "updatedAt": "2026-12-01T10:30:00.000Z" }
+    { "id": "aB3dE5fG7h", "name": "Roadmap", "role": "owner", "owner": "Anna", "tags": ["In progress"], "description": "Plans for 2027", "icon": "🚀", "status": "review", "classification": "Internal", "archived": false, "createdAt": "2026-11-02T08:15:00.000Z", "updatedAt": "2026-12-01T10:30:00.000Z" }
   ],
   "nextCursor": null
 }
@@ -201,8 +201,8 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 ## Archived boards
 
 The board list includes archived boards; they have `"archived": true`. You can read them, but every change is refused with `archived`
-until the owner restores the board in the web interface. `tags`, `description`, `icon` and `status` belong to the board and are
-read-only in the API. `status` is `draft`, `review`, `approved`, `done`, `outdated` or `null`; frames have the same field, and there you can change it.
+until the owner restores the board in the web interface. `tags`, `description`, `icon`, `status` and `classification` belong to the board and are
+read-only in the API. `classification` is the name of the confidentiality level or `null`. `status` is `draft`, `review`, `approved`, `done`, `outdated` or `null`; frames have the same field, and there you can change it.
 
 ## Limits
 

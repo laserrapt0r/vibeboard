@@ -14,6 +14,8 @@ import { legalFooter } from './footer.js';
 import { selection, selectBar, setSelecting, toggleBoard } from './board-select.js';
 import { openBoardInfo, statusTag } from './board-info.js';
 import { STATUS } from './board-status.js';
+import { classTag } from './board-class.js';
+import { loadFeed } from './feed.js';
 import './open-link.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
@@ -24,6 +26,7 @@ let view = location.hash === '#aufgaben' ? { kind: 'tasks' } : location.hash ===
 const BOARD_VIEWS = new Set(['all', 'favorites', 'mine', 'shared', 'archive', 'folder', 'team']);
 const tagFilter = new Set(); // gewählte Schlagwörter (klein geschrieben), gilt über alle Board-Ansichten hinweg
 let statusFilter = ''; // '' alle, 'none' ohne Status, sonst der Status
+let classFilter = ''; // '' alle, 'none' ohne Stufe, sonst die Kennung der Vertraulichkeitsstufe
 let prefs = null; // Darstellung und Sortierung, am Konto gespeichert
 let me = null;
 let canCreateTeam = true;
@@ -190,6 +193,8 @@ let tplCollapsed = loadPref('dashTplCollapsed', false);
 
 /* Einladungen in Teams: annehmen oder ablehnen */
 let invitations = [];
+const TEAM_ROLE = { member: T('Mitglied'), admin: T('Verwaltung'), external: T('Extern') };
+const teamRoleOptions = (cur) => Object.entries(TEAM_ROLE).map(([v, l]) => h('option', { value: v, selected: v === cur }, l));
 
 async function loadInvitations(quiet) {
   try {
@@ -220,7 +225,7 @@ function renderInvitations() {
     };
     box.append(h('div', { class: 'invite-card', role: 'group', 'aria-label': T`Einladung in ${i.teamName}` },
       h('span', { class: 'nav-icon', html: ICONS.team }),
-      h('span', { class: 'invite-text' }, h('b', {}, i.by || T('Jemand')), T` lädt dich in das Team „${i.teamName}“ ein`, h('span', { class: 'muted small' }, T` · als ${i.role === 'admin' ? T('Verwaltung') : T('Mitglied')} · ${relTime(i.createdAt)}`)),
+      h('span', { class: 'invite-text' }, h('b', {}, i.by || T('Jemand')), T` lädt dich in das Team „${i.teamName}“ ein`, h('span', { class: 'muted small' }, T` · als ${TEAM_ROLE[i.role] || TEAM_ROLE.member} · ${relTime(i.createdAt)}`)),
       h('button', { class: 'btn small primary', onclick: () => answer(true) }, T('Annehmen')),
       h('button', { class: 'btn small', onclick: () => answer(false) }, T('Ablehnen'))));
   }
@@ -249,6 +254,9 @@ const archivedBoards = () => [...data.owned, ...data.shared].filter((b) => b.arc
 const favoriteBoards = () => allBoards().filter((b) => b.favorite);
 const inTeam = (b, id) => b.team && b.team.id === id && (b.team.member || b.role === 'owner');
 const teamById = (id) => data.teams.find((t) => t.id === id);
+// Externe sehen die Ordner eines Teams, ordnen dort aber nichts
+const mayOrder = (teamId) => !teamId || teamById(teamId)?.role !== 'external';
+const myFolders = () => data.folderList.filter((f) => mayOrder(f.teamId));
 const folderById = (id) => data.folderList.find((f) => f.id === id);
 
 function sortList(list) {
@@ -256,6 +264,7 @@ function sortList(list) {
   const sort = document.getElementById('dash-sort').value;
   return list
     .filter((b) => !statusFilter || (b.status || 'none') === statusFilter)
+    .filter((b) => !classFilter || (b.class?.id || 'none') === classFilter)
     .filter((b) => [...tagFilter].every((key) => b.tags.some((t) => t.toLowerCase() === key)))
     .filter((b) => !q || b.name.toLowerCase().includes(q) || b.description.toLowerCase().includes(q) || b.tags.some((t) => t.toLowerCase().includes(q)) || (b.owner && b.owner.displayName.toLowerCase().includes(q)))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, LOCALE) : sort === 'created' ? b.createdAt - a.createdAt : sort === 'visited' ? (b.visitedAt || 0) - (a.visitedAt || 0) || b.updatedAt - a.updatedAt : b.updatedAt - a.updatedAt));
@@ -291,6 +300,7 @@ function card(b, { pick = false } = {}) {
   const badges = [];
   const status = statusTag(b.status);
   if (status) badges.push(status);
+  if (b.class) badges.push(classTag(b.class));
   if (b.archived) badges.push(h('span', { class: 'tag', title: T('Dieses Board ist archiviert und schreibgeschützt.') }, T('Archiviert')));
   // Team nur anzeigen, wenn man selbst dazugehört (oder das Board besitzt)
   if (b.team && (b.team.member || b.role === 'owner')) badges.push(h('span', { class: 'tag', title: T`Team „${b.team.name}“ (${ROLE_LABEL[b.team.role]})` }, '👥 ' + b.team.name));
@@ -563,7 +573,7 @@ function renderBoards() {
     empty = T('Noch keine Boards in diesem Team. Ordne ein Board über „Teilen“ → „Team“ zu.');
     actions.append(
       h('button', { class: 'btn small', onclick: () => openTeamDialog(t.id) }, h('span', { html: ICONS.team }), T('Mitglieder')),
-      h('button', { class: 'btn small', onclick: () => newFolder(t.id) }, h('span', { html: ICONS.folder }), T('Ordner anlegen')));
+      ...(mayOrder(t.id) ? [h('button', { class: 'btn small', onclick: () => newFolder(t.id) }, h('span', { html: ICONS.folder }), T('Ordner anlegen'))] : []));
     // Ordner im Team als Filter
     const tf = data.folderList.filter((f) => f.teamId === t.id);
     if (tf.length) {
@@ -592,6 +602,7 @@ function renderBoards() {
   } else title.textContent = BOARD_VIEWS.has(view.kind) ? T('Alle Boards') : T('Suchergebnisse');
   renderTagFilter(list);
   renderStatusFilter(list);
+  renderClassFilter(list);
   const box = document.getElementById('dash-boards'), bar = document.getElementById('dash-selectbar');
   const focused = document.activeElement?.dataset.pick;
   box.innerHTML = '';
@@ -602,7 +613,7 @@ function renderBoards() {
   for (const id of [...selection.ids]) if (!seen.has(id)) selection.ids.delete(id);
   document.getElementById('dash-select').setAttribute('aria-pressed', String(selection.on));
   document.getElementById('dash-select').textContent = selection.on ? T('Auswahl beenden') : T('Auswählen');
-  bar.replaceChildren(...(selection.on && sorted.length ? [selectBar(sorted, { folders: data.folderList, teams: data.teams, archive: view.kind === 'archive', redraw: renderBoards, refresh: async () => {
+  bar.replaceChildren(...(selection.on && sorted.length ? [selectBar(sorted, { folders: myFolders(), teams: data.teams.filter((t) => t.role !== 'external'), archive: view.kind === 'archive', redraw: renderBoards, refresh: async () => {
     await load();
     loadTasks(true);
     loadTrash(true);
@@ -633,6 +644,15 @@ function renderStatusFilter(list) {
   select.classList.toggle('hidden', !statusFilter && !list.some((b) => b.status));
   if (document.activeElement === select) return; // sonst klappt die offene Liste beim Neuladen zu
   select.replaceChildren(...[['', T('Jeder Status')], ...Object.entries(STATUS).map(([v, [label]]) => [v, label]), ['none', T('Kein Status')]].map(([v, l]) => h('option', { value: v, selected: v === statusFilter }, l)));
+}
+
+// Nur zu sehen, wenn die Administration Vertraulichkeitsstufen angelegt hat
+function renderClassFilter(list) {
+  const select = document.getElementById('dash-class'), classes = data.classes || [];
+  if (classFilter && classFilter !== 'none' && !classes.some((k) => k.id === classFilter)) classFilter = '';
+  select.classList.toggle('hidden', !classes.length || (!classFilter && !list.some((b) => b.class)));
+  if (document.activeElement === select) return;
+  select.replaceChildren(...[['', T('Jede Vertraulichkeitsstufe')], ...classes.map((k) => [k.id, k.name]), ['none', T('Keine Stufe')]].map(([v, l]) => h('option', { value: v, selected: v === classFilter }, l)));
 }
 
 /* ---------------- Suche in Board-Inhalten ---------------- */
@@ -738,15 +758,16 @@ async function duplicateFolder(f, skip = false) {
 }
 
 function folderMenuItems(f) {
+  const mine = mayOrder(f.teamId);
   return [
     { header: f.name },
-    { label: T('Umbenennen'), icon: 'edit', onClick: async () => {
+    !mine ? null : { label: T('Umbenennen'), icon: 'edit', onClick: async () => {
       const n = await promptDialog(T('Ordner umbenennen'), T('Name'), f.name);
       if (n && n.trim()) await api(`/api/folders/${f.id}`, { method: 'PATCH', body: { name: n.trim() } }).catch((e) => toast(e.message));
       load();
     } },
     { label: T('Ordner mit Boards duplizieren'), icon: 'copy', onClick: () => duplicateFolder(f) },
-    { label: T('Ordner löschen'), icon: 'trash', danger: true, onClick: async () => {
+    !mine ? null : { label: T('Ordner löschen'), icon: 'trash', danger: true, onClick: async () => {
       if (!(await confirmDialog(T('Ordner löschen'), T`Der Ordner „${f.name}“ wird gelöscht. Die Boards darin bleiben erhalten.`, T('Löschen'), true))) return;
       await api(`/api/folders/${f.id}`, { method: 'DELETE' }).catch((e) => toast(e.message));
       load();
@@ -785,7 +806,7 @@ async function newTeam() {
   }
 }
 
-const moveToFolder = (b) => openFolderDialog(b, data.folderList, load);
+const moveToFolder = (b) => openFolderDialog(b, myFolders(), load);
 
 /* ---------------- Team verwalten ---------------- */
 
@@ -811,7 +832,7 @@ async function openTeamDialog(id) {
       } }, T('Speichern')))));
       // Einladen über die E-Mail-Adresse – Mitglied wird die Person erst, wenn sie annimmt
       const input = h('input', { type: 'email', placeholder: T('E-Mail-Adresse'), autocomplete: 'off', inputmode: 'email', required: true });
-      const role = h('select', {}, h('option', { value: 'member' }, T('Mitglied')), h('option', { value: 'admin' }, T('Verwaltung')));
+      const role = h('select', { 'aria-label': T('Rolle') }, teamRoleOptions('member'));
       body.append(h('form', { class: 'invite', onsubmit: async (e) => {
         e.preventDefault();
         const send = async (inviteUnregistered) => {
@@ -830,13 +851,14 @@ async function openTeamDialog(id) {
         };
         send(false);
       } }, h('div', { class: 'label' }, T('Person einladen')), h('div', { class: 'invite-row' }, input, role, h('button', { type: 'submit', class: 'btn primary' }, T('Einladen'))),
-      h('p', { class: 'muted small' }, T('Die Person bekommt eine Benachrichtigung und tritt dem Team erst bei, wenn sie die Einladung annimmt.'))));
+      h('p', { class: 'muted small' }, T('Die Person bekommt eine Benachrichtigung und tritt dem Team erst bei, wenn sie die Einladung annimmt.')),
+      h('p', { class: 'muted small', id: 'team-external-hint' }, T('Externe öffnen die Boards des Teams wie Mitglieder, sehen aber andere Externe weder in Mitgliederlisten noch in Vorschlägen und laden auf Teamboards niemanden ein. Wer gleichzeitig auf einem Board arbeitet oder dort etwas beiträgt, bleibt für alle sichtbar.'))));
       if (t.invitations.length || t.pending.length) {
         const inv = h('div', { class: 'members' });
         for (const p of t.pending) {
           inv.append(h('div', { class: 'member' },
             h('span', { class: 'avatar sm' }, '✉'),
-            h('div', { class: 'member-name' }, h('b', {}, p.email), h('span', { class: 'muted small' }, T`noch nicht registriert · eingeladen ${relTime(p.createdAt)}`)),
+            h('div', { class: 'member-name' }, h('b', {}, p.email), h('span', { class: 'muted small' }, T`noch nicht registriert · eingeladen ${relTime(p.createdAt)}` + (p.role === 'external' ? ` · ${TEAM_ROLE.external}` : ''))),
             h('button', { class: 'btn small', onclick: async () => {
               await api(`/api/teams/${id}/pending/${p.id}`, { method: 'DELETE' }).catch((e) => toast(e.message));
               render();
@@ -845,7 +867,7 @@ async function openTeamDialog(id) {
         for (const u of t.invitations) {
           inv.append(h('div', { class: 'member' },
             h('span', { class: 'avatar sm', style: { background: u.color } }, initials(u.displayName)),
-            h('div', { class: 'member-name' }, h('b', {}, u.displayName), h('span', { class: 'muted small' }, T`${u.email} · eingeladen ${relTime(u.createdAt)} als ${u.role === 'admin' ? T('Verwaltung') : T('Mitglied')}`)),
+            h('div', { class: 'member-name' }, h('b', {}, u.displayName), h('span', { class: 'muted small' }, T`${u.email} · eingeladen ${relTime(u.createdAt)} als ${TEAM_ROLE[u.role] || TEAM_ROLE.member}`)),
             h('button', { class: 'btn small', onclick: async () => {
               await api(`/api/teams/${id}/invitations/${u.id}`, { method: 'DELETE' }).catch((e) => toast(e.message));
               render();
@@ -870,8 +892,8 @@ async function openTeamDialog(id) {
             toast(ex.message);
             render();
           }
-        } }, h('option', { value: 'member', selected: u.role === 'member' }, T('Mitglied')), h('option', { value: 'admin', selected: u.role === 'admin' }, T('Verwaltung')))
-          : h('span', { class: 'muted small' }, u.role === 'admin' ? T('Verwaltung') : T('Mitglied')),
+        } }, teamRoleOptions(u.role))
+          : h('span', { class: 'muted small' }, TEAM_ROLE[u.role] || TEAM_ROLE.member),
         admin || self ? h('button', { class: 'btn small' + (self ? ' danger' : ''), onclick: async () => {
           if (self && !(await confirmDialog(T('Team verlassen'), T`Du verlierst den Zugriff auf die Boards des Teams „${t.name}“.`, T('Verlassen'), true))) return;
           try {
@@ -1036,6 +1058,10 @@ document.getElementById('dash-status').addEventListener('change', (e) => {
   statusFilter = e.target.value;
   renderBoards();
 });
+document.getElementById('dash-class').addEventListener('change', (e) => {
+  classFilter = e.target.value;
+  renderBoards();
+});
 document.getElementById('dash-select').addEventListener('click', () => {
   setSelecting(!selection.on);
   renderBoards();
@@ -1110,6 +1136,7 @@ importInput.addEventListener('change', async () => {
   refreshBell();
   load();
   loadTasks();
+  loadFeed();
   loadInvitations();
   loadTrash(true);
   legalFooter().then((f) => document.getElementById('footer').append(f));
@@ -1119,4 +1146,5 @@ importInput.addEventListener('change', async () => {
     loadInvitations(true);
     refreshBell();
   }, 30000);
+  setInterval(loadFeed, 60000);
 })();

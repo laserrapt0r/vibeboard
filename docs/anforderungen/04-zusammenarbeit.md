@@ -120,6 +120,7 @@
   - Geändert in 4.21.0: Auch Erwähnungen und Antworten im Board-Chat benachrichtigen (REQ-COLLAB-021). Wer die Nachricht im Chat liest, hat den Hinweis damit gelesen; Löschen der Nachricht entfernt ihn.
   - Geändert in 4.26.0: Wer von neuen Beiträgen erfährt, lässt sich je Thread und je Board wählen (REQ-COLLAB-024).
   - Geändert in 4.41.0: Auch „@Alle“ (REQ-COLLAB-030), Erwähnungen in Elementen (REQ-COLLAB-033) und abgelaufene Fristen von Prüfungen (REQ-COLLAB-018) benachrichtigen.
+  - Geändert in 4.46.0: Meldungen zu einem Board erscheinen nur, solange die Person es öffnen könnte. Nach dem Entzug des Zugriffs und im Papierkorb fehlen sie samt Auszug und zählen nicht als ungelesen; mit dem Zugriff kommen sie wieder.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt

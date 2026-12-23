@@ -248,3 +248,23 @@
   - Standard: aus. Einschalten geht nur mit einem eigenen API-Schlüssel. Der Schlüssel lässt sich ersetzen und entfernen, die Oberfläche und das Protokoll zeigen ihn nie.
   - Abgeschaltet fehlen die Menüeinträge, und der Server lehnt Anfragen mit 403 ab.
   - Die Vorlage der Datenschutzerklärung enthält einen Abschnitt dazu.
+
+### REQ-ADMIN-026 Vertraulichkeitsstufen festlegen
+- **Seit:** 4.46.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Die Administration legt fest, welche Stufen Boards tragen können und was sie unterbinden ([REQ-BOARD-030](08-boards-teilen.md)).
+- **Akzeptanzkriterien:**
+  - Höchstens 20 Stufen mit Name, Farbe, Grenzen und Rangfolge; weiter unten heißt vertraulicher. Ohne Stufen ist die Funktion aus, das ist der Standard.
+  - Verbietet eine höhere Stufe weniger als eine niedrigere, weist die Liste darauf hin.
+  - Die Verwaltung sagt ausdrücklich, dass importierte und aus Vorlagen angelegte Boards die Standardstufe erhalten.
+  - Eine Stufe kann Standard für neue Boards sein. Boards ohne Stufe erhalten sie nur nach ausdrücklicher Bestätigung.
+  - Strengere Grenzen gelten nach einer Rückfrage sofort für alle Boards der Stufe. Löschen verlangt bei benutzten Stufen eine Angabe, was die Boards stattdessen erhalten.
+  - Die Übersicht zeigt je Stufe die Zahl der Boards und die ohne Stufe. Die Boardliste zeigt die Stufe und lässt sich danach filtern.
+  - Herabstufen dürfen Besitzer und Administration oder nur die Administration (Einstellung, Standard: beide).
+  - Jede Änderung steht im Sicherheitsprotokoll.
+
+### REQ-ADMIN-027 Aktivitätsfeed freigeben
+- **Seit:** 4.46.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Administration entscheidet, ob es den Feed auf der Startseite gibt ([REQ-BOARD-033](08-boards-teilen.md)).
+- **Akzeptanzkriterien:**
+  - Beide Schalter sind standardmäßig aus: der Feed selbst und die Namen in laufenden Sitzungen.
+  - Die Datenschutz-Vorlage beschreibt den Feed ([REQ-LEGAL-001](13-datenschutz-rechtliches.md)).

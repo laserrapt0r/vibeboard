@@ -234,6 +234,10 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Favoris et étiquettes de tableaux :** Marquer des tableaux d’une étoile et les retrouver dans une vue dédiée ; attribuer jusqu’à 8 étiquettes par tableau et filtrer la vue d’ensemble.
 - **Description, icône et statut :** Les tableaux indiquent leur sujet et s’ils sont à l’état de brouillon, en révision, approuvés, terminés ou obsolètes ; la vue d’ensemble se filtre par statut. Les cadres peuvent aussi porter un statut.
 - **Code QR pour les liens :** La boîte de dialogue de partage affiche les liens du tableau, d’invité et de modèle sous forme de code QR, généré dans le navigateur.
+- **Niveaux de confidentialité :** L’administration définit des niveaux qui signalent les tableaux et peuvent interdire le partage par lien, les invités et la copie, y compris pour les partages existants. Les copies héritent du niveau.
+- **Membres externes de l’équipe :** Ils travaillent sur les tableaux de l’équipe, mais ne voient les autres externes ni dans les listes ni dans les suggestions et n’invitent personne sur ces tableaux. Les personnes présentes en même temps sur un tableau restent visibles.
+- **Actualités par tableau :** Une chronologie avec les nouveaux membres, les vérifications et vos messages d’état, à suivre et à imprimer en PDF.
+- **Fil d’activité :** Sur demande, la page d’accueil affiche les nouveaux tableaux, les messages d’état et les sessions en cours sur les tableaux communs, sans heures ni évaluation des personnes. Désactivé par défaut.
 - **Lien de modèle :** Toute personne disposant d’un compte et du lien obtient, après confirmation, sa propre copie du tableau, sans accès à l’original. Limité dans le temps, révocable, désactivé par défaut.
 - **Avertissement pour les liens externes :** Sur demande, la destination réelle s’affiche avant l’ouverture d’un site externe ; l’administration peut l’imposer. Désactivé par défaut.
 - **Archiver des tableaux :** Les tableaux archivés sont en lecture seule pour tous et disparaissent des vues habituelles ; ils restent lisibles, exportables et copiables, et le propriétaire peut les restaurer à tout moment.
@@ -772,6 +776,8 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `own_shape_packs`, `own_shapes` | Formes personnelles de personnes et d’équipes : nom, origine, dessins nettoyés |
 | `tool_presets` | Préréglages d’outils d’une personne |
 | `reviews`, `review_people`, `review_rounds`, `review_round_people` | Vérifications, personnes chargées de la relecture et leurs décisions, tours précédents avec motifs |
+| `board_classes` | Niveaux de confidentialité : nom, couleur, hiérarchie, limites |
+| `board_news` | Messages d’état des tableaux avec leur auteur |
 | `teams`, `team_members`, `folders`, `folder_boards` | Équipes, adhésions, dossiers |
 | `board_recordings` | Visites guidées enregistrées avec piste temporelle et piste audio facultative |
 | `team_invitations`, `pending_invites` | Invitations en attente dans des équipes ou à des adresses sans compte (adresse, rôle, personne qui invite ; 30 jours au maximum) |

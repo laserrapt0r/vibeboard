@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.46.0] – 2026-12-23
+
+### Hinzugefügt
+- **Vertraulichkeitsstufen für Boards:** Die Administration legt Stufen mit Name, Farbe, Rangfolge und Standard fest. Jede kann Link-Freigaben, Gäste und das Kopieren unterbinden, auch bei schon bestehenden Freigaben. Die Stufe steht am Board und in der Übersicht, mit Filter. Kopien erben sie, importierte und aus Vorlagen angelegte Boards erhalten den Standard. Ohne angelegte Stufe ist die Funktion aus.
+- **Externe Teammitglieder:** Neue Rolle im Team. Externe arbeiten auf den Boards des Teams mit, sehen andere Externe aber weder in Listen noch in Vorschlägen und laden auf Teamboards niemanden ein. Beiträge tragen weiterhin Namen.
+- **Neuigkeiten je Board:** Zeitleiste mit Anlage, neuen Mitgliedern, Prüfungen, wichtigen Ereignissen und eigenen Statusmeldungen, zum Abonnieren und als PDF zum Drucken.
+- **Aktivitätsfeed auf der Startseite** mit neuen Boards, Statusmeldungen und laufenden Sitzungen auf Boards, zu denen man gehört. Standardmäßig aus, nur mit Tagen statt Uhrzeiten. Im Profil kann man sich herausnehmen.
+- API: `classification` nennt die Vertraulichkeitsstufe eines Boards.
+
+### Geändert
+- Rollenwechsel in Teams stehen im Sicherheitsprotokoll. Ungültige Rollen lehnt der Server ab, statt sie als einfaches Mitglied zu speichern.
+
+### Behoben
+- Änderungen im Teilen-Dialog, während er noch lud, konnten Abschnitte doppelt und mit altem Stand anzeigen.
+
+### Sicherheit
+- „Meine Aufgaben“ zeigte Zugewiesenes in verborgenen Bereichen, wenn es nur über ein anderes Element dorthin gehörte und das Board gerade niemand geöffnet hatte. Aufgabenliste und Suche wenden jetzt auch dann dieselben Regeln an wie das geöffnete Board.
+- Die Glocke zeigt Meldungen zu einem Board samt Auszug nur noch, solange die Person Zugriff darauf hat und das Board nicht im Papierkorb liegt.
+
 ## [4.45.0] – 2026-12-23
 
 ### Hinzugefügt

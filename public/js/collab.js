@@ -1364,6 +1364,11 @@ export function openNotification(n) {
     else location.href = `/board/${encodeURIComponent(n.boardId)}#chat=${encodeURIComponent(n.elementId)}`;
     return;
   }
+  if (n.kind === 'board_news' && n.boardId) {
+    if (n.boardId === app.boardId) app.emit('openNews');
+    else location.href = `/board/${encodeURIComponent(n.boardId)}#news`;
+    return;
+  }
   if (n.boardId === app.boardId && n.kind === 'board_changes') return showSidePanel('activity');
   if (n.boardId === app.boardId && n.elementId) {
     if (location.hash === '#el=' + n.elementId) window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -1685,6 +1690,7 @@ export function initCollab() {
     }
   });
   s.on('rights', refreshRights);
+  s.on('news', () => app.emit('newsChanged'));
   s.on('otherUser', otherUser);
   s.on('incognitoOver', () => app.emit('incognitoOver'));
   // Neue Leerlaufregel: Die Antwort nennt sie in der Kopfzeile (noteIdle). Verteilt, damit nicht alle gleichzeitig fragen

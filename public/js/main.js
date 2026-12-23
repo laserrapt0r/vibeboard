@@ -13,6 +13,7 @@ import './planning.js';
 import './diagram-text.js';
 import './moderation.js';
 import './activity.js';
+import './news.js';
 import './recording.js';
 import './retro.js';
 import './polls.js';

@@ -152,6 +152,7 @@ export function openProfileDialog(me, onSaved) {
   const changeMail = h('select', {}, [['hour', T('höchstens stündlich je Board')], ['day', T('höchstens täglich je Board')], ['off', T('nie, nur in der Glocke')]].map(([k, l]) => h('option', { value: k, selected: (me.changeMail || 'day') === k }, l)));
   notifyEmail.addEventListener('change', () => (changeMail.disabled = !notifyEmail.checked));
   changeMail.disabled = !notifyEmail.checked;
+  const feedPresence = h('input', { type: 'checkbox', id: 'feed-presence', checked: me.feedPresence !== false });
   const storage = h('p', { class: 'muted small' });
   const size = (n) => T`${(n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} MB`;
   api('/api/auth/me/storage').then((s) => {
@@ -163,7 +164,7 @@ export function openProfileDialog(me, onSaved) {
     const save = async (password) => {
       // Zuerst das Bild: Wird es abgelehnt, bleibt der Dialog mit allen Angaben offen
       await face.save();
-      const r = await api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, email: email.value, color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, password } });
+      const r = await api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, email: email.value, color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, feedPresence: feedPresence.checked, password } });
       m.close();
       toast(r.mailed ? T`Gespeichert – bitte bestätige die neue Adresse über den Link an ${email.value}` : T('Profil gespeichert'), r.mailed ? 6000 : 2200);
       onSaved && onSaved(r.user);
@@ -183,7 +184,9 @@ export function openProfileDialog(me, onSaved) {
   h('div', {}, h('div', { class: 'label' }, T('Farbe (Cursor & Avatar)')), colorPicker(color, (c) => (color = c))),
   h('label', { class: 'check' }, notifyEmail, T('E-Mail bei Erwähnungen, Antworten und zugewiesenen Kommentaren')),
   h('span', { class: 'field-hint' }, T('Höchstens eine E-Mail je Board alle zehn Minuten – und nur, wenn du gerade nicht im Board bist. In der Glocke erscheinen die Hinweise immer.')),
-  h('label', {}, T('E-Mail zu Änderungen an abonnierten Boards'), changeMail, h('span', { class: 'field-hint' }, T('Ein Board abonnierst du dort unter „Aktivität“.'))),
+  h('label', {}, T('E-Mail zu Änderungen an abonnierten Boards'), changeMail, h('span', { class: 'field-hint' }, T('Ein Board abonnierst du dort unter „Aktivität“ oder „Neuigkeiten“.'))),
+  h('label', { class: 'check' }, feedPresence, T('Im Aktivitätsfeed mitzählen, wenn ich gerade auf einem Board bin')),
+  h('span', { class: 'field-hint' }, T('Der Feed auf der Startseite ist nur da, wenn die Administration ihn einschaltet. Er nennt laufende Sitzungen auf gemeinsamen Boards, aber nie, wann oder wie lange jemand gearbeitet hat.')),
   storage,
   err.box,
   h('div', { class: 'form-actions' },

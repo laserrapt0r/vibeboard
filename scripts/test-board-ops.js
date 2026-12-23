@@ -2287,6 +2287,22 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       console.log(`2000 Änderungen auf diesem Board: ${Math.round(took)} ms`);
       assert.ok(took < 3000, `${took} ms`);
     }
+    // Nicht geladene Boards: Auch Verweise auf Fehlendes verbrauchen die Grenze beim Nachlesen. Ist sie erreicht, gilt Angehängtes als verborgen.
+    {
+      const { concealedAmong } = require('../lib/concealed-rows');
+      const all = new Map([['innen', { type: 'sticky', x: 1100, y: 100, w: 10, h: 10 }], ['mitte', { type: 'emoji', x: 9000, y: 0, w: 10, h: 10, anchor: { id: 'innen' } }]]);
+      // Wie die Abfrage: höchstens LIMIT Verweise, für jeden eine Zeile, bei Fehlendem ohne Kennung
+      const c = { query: async (sql, [bids, ids]) => {
+        const need = new Set(ids);
+        for (const id of need) if (all.get(id)?.anchor) need.add(all.get(id).anchor.id);
+        return { rows: [...need].slice(0, Number(/LIMIT (\d+)/.exec(sql)[1])).map((id) => ({ board_id: bids[0], id: all.has(id) ? id : null, data: all.get(id) || {} })) };
+      } };
+      const at = (id, to) => ({ id, type: 'comment', x: 9000, y: 0, anchor: { id: to } });
+      const asked = new Map([['x', [at('a', 'fehlt1'), at('b', 'fehlt2'), at('c', 'mitte'), { id: 'frei', type: 'sticky', x: 9000, y: 0, w: 10, h: 10 }]]]), areas = new Map([['x', [frame('zu', 1000, { concealed: true })]]]);
+      const hidden = async (max) => [...(await concealedAmong(areas, asked, { c, max })).get('x')].join();
+      assert.strictEqual(await hidden(100), 'c');
+      for (const max of [1, 2, 3]) assert.strictEqual(await hidden(max), 'a,b,c', `Grenze ${max}`);
+    }
     // Das Urteil über ein einzelnes Element stimmt mit dem über alle überein
     {
       const Ops = require('../public/js/conceal-ops');
