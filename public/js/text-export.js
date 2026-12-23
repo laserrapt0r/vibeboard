@@ -61,9 +61,9 @@ export function inOrder(els, named = () => true) {
   }).sort((a, b) => a.group - b.group || a.head - b.head || a.y - b.y || a.x - b.x);
 }
 
-/** Zeilen für die CSV-Datei; label nennt die Elementart, named sagt, welche Frames in der Spalte „Frame“ stehen dürfen. Ohne Inhalt keine Zeile. */
-export function boardCsv(els, label, named) {
-  const head = [T('Art'), T('Frame'), T('Text'), T('Beschreibung'), T('Status'), T('Zuständig'), T('Beginn'), T('Fällig am'), T('Priorität'), T('Story Points'), T('Schlüssel'), T('Schlagwörter'), T('Link')];
+/** Zeilen für die CSV-Datei, eigene Kartenfelder (fields) hängen hinten an; label nennt die Elementart, named sagt, welche Frames in der Spalte „Frame“ stehen dürfen. Ohne Inhalt keine Zeile. */
+export function boardCsv(els, label, named, fields = []) {
+  const head = [T('Art'), T('Frame'), T('Text'), T('Beschreibung'), T('Status'), T('Zuständig'), T('Beginn'), T('Fällig am'), T('Priorität'), T('Story Points'), T('Schlüssel'), T('Schlagwörter'), T('Link'), ...fields.map((x) => x.name)];
   const rows = [];
   for (const { el, frame } of inOrder(els, named)) {
     const text = contentOf(el, ' | ');
@@ -72,7 +72,8 @@ export function boardCsv(els, label, named) {
     const name = frame ? frame.title || T('Frame') : '';
     if (!String(text).trim() && !tags && el.type !== 'card') continue;
     rows.push([isTopic(el) ? T('Thema') : label(el), name, text, card.description, card.status, assigneeNames(card, '; '), card.start, card.due,
-      Object.hasOwn(PRIORITIES, card.priority || '') ? PRIORITIES[card.priority].label : '', card.points, card.key, tags, el.type === 'link' ? webUrl(el.url) : safeLink(el.link)]);
+      Object.hasOwn(PRIORITIES, card.priority || '') ? PRIORITIES[card.priority].label : '', card.points, card.key, tags, el.type === 'link' ? webUrl(el.url) : safeLink(el.link),
+      ...fields.map((x) => (typeof card[x.id] === 'string' ? card[x.id] : ''))]);
   }
   return { count: rows.length, csv: toCsv([head, ...rows], DELIM) };
 }

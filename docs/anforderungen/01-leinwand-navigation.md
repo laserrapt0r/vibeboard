@@ -86,3 +86,20 @@
   - Ist der Frame gelöscht oder für die Person nicht sichtbar, wird wie bisher der ganze Inhalt eingepasst.
   - Gespeichert wird sie bei den übrigen boardweiten Einstellungen (`boards.session`, Feld `startView`). Eine Kopie des Boards
     übernimmt sie, das Wiederherstellen einer Version ändert sie nicht.
+
+### REQ-CANVAS-010 Ebenen
+- **Seit:** 4.33.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Auf vollen Boards lassen sich Inhalte in benannte Ebenen sortieren, sperren und in der eigenen Ansicht ausblenden.
+- **Akzeptanzkriterien:**
+  - Das Panel „Ebenen“ im Boardmenü legt höchstens 30 Ebenen an, benennt, ordnet, sperrt und löscht sie. Unter ihnen liegt immer die Grundebene. Name, Reihenfolge und Sperre gelten für alle; ändern darf sie, wer das Board bearbeiten darf, nicht aber während einer Bearbeitungssperre.
+  - **Ausblenden gilt nur für die eigene Ansicht** und wird im Browser je Board gemerkt. Es ist **kein Zugriffsschutz**: Der Inhalt wird weiter an alle übertragen, die das Board öffnen dürfen. Das Panel sagt das. Um etwas zu verbergen, gibt es verborgene Bereiche.
+  - Verbinder und Kommentare an einem ausgeblendeten Element sind mit ausgeblendet. Exporte zeigen, was die eigene Ansicht zeigt; die JSON-Datei enthält alles. Springt die Suche zu einem Treffer auf einer ausgeblendeten Ebene, wird sie eingeblendet.
+  - Die Reihenfolge der Ebenen bestimmt, was vorn liegt; „Nach vorn“ und „Nach hinten“ wirken innerhalb der Ebene. Frames liegen immer hinter den Inhalten, Kommentare immer davor und gehören zu keiner Ebene.
+  - „Auf Ebene verschieben“ im Kontextmenü und im Panel verlegt die Auswahl. Neues entsteht auf der im Panel gewählten Ebene, aber nie auf einer gesperrten.
+  - Auf gesperrten Ebenen lässt sich nichts ändern, löschen, dorthin oder von dort weg verschieben. Der Server lehnt das für alle ab, auch über die API (409 `locked`) und bei Gästen mit Beiträgen. Entsperren darf, wer bearbeiten darf. Verbinder verschwinden mit dem Element, an dem sie hängen, aber nur, wenn es wirklich gelöscht ist.
+  - Eine Version, die auf einer gesperrten Ebene vom aktuellen Stand abweicht, lässt sich erst nach dem Entsperren wiederherstellen.
+  - Der Abgleich mit Tickets lässt Karten auf gesperrten Ebenen aus, weist darauf hin und holt beide Richtungen nach dem Entsperren nach.
+  - „Frame samt Inhalt löschen“ lässt Inhalte gesperrter Ebenen stehen und fragt nach, wenn Inhalte ausgeblendeter Ebenen dabei sind.
+  - Bewusste Ausnahmen von der Sperre: Gelöschtes kommt aus dem Verlauf auf seine Ebene zurück, auch wenn sie inzwischen gesperrt ist. Aufdecken nach dem privaten Modus zeigt auch Beiträge auf gesperrten Ebenen. Reaktionen, Stimmen und Kommentare bleiben dort möglich. Das Löschen eines Kartenfelds nimmt seine Werte auch dort (REQ-PROJ-011).
+  - Beim Löschen einer Ebene bleiben ihre Inhalte erhalten und liegen in der Grundebene, auch wenn die Ebene gesperrt oder ausgeblendet war.
+  - Kopien des Boards und JSON-Dateien nehmen die Ebenen mit. In andere Boards Eingefügtes liegt dort in der Grundebene oder auf der gewählten Ebene.

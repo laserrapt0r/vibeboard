@@ -128,6 +128,11 @@ export function facilitatorItems(p) {
 
 const REASONS = {
   privateMode: T('Den privaten Modus beendet, wer ihn gestartet hat, der Besitzer oder die Moderation.'),
+  layerLock: T('Diese Ebene ist gesperrt. Entsperren lässt sie sich im Panel „Ebenen“.'),
+  dropField: T('Auf diesem Board gibt es gesperrte, verborgene oder private Bereiche oder eine laufende Moderation. Kartenfelder löscht dann nur der Besitzer oder die Moderation.'),
+  tooMany: T('Das waren zu viele Änderungen auf einmal. Ein Teil wurde nicht übernommen.'),
+  breakout: T('Es läuft schon eine Gruppenarbeit.'),
+  breakoutLead: T('Die Gruppenarbeit steuert, wer sie gestartet hat.'),
   concealed: T('Dieser Bereich ist verborgen. Nur der Besitzer oder die Moderation kann hier etwas ändern.'),
   editLock: T('Die Moderation hat das Bearbeiten gerade gesperrt.'),
   modLock: T('Dieses Element hat die Moderation für Teilnehmende gesperrt.'),

@@ -72,6 +72,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 - Grille de points, magnétisme de la grille, repères intelligents lors du déplacement
 - Thème clair et sombre ; l'affichage est mémorisé par tableau
 - **Vue de départ :** Les personnes qui modifient le tableau définissent où il s’ouvre la première fois : sur la section actuelle ou sur un cadre.
+- **Calques :** Classez le contenu dans des calques nommés, ordonnez-les et verrouillez-les pour tout le monde. Masquer un calque ne concerne que votre vue et ne protège pas l'accès ; les zones masquées sont là pour ça.
 
 ### Contenus
 | Élément | Possibilités |
@@ -230,6 +231,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Session d'estimation** avec cartes masquées pour une carte ou une file de plusieurs (progression visible par tous, « Carte suivante ») : jeu de Fibonacci, de tailles de t-shirt ou d'heures ;
   les valeurs restent masquées jusqu'à la révélation. Ensuite apparaissent la moyenne, la médiane et l'étendue, et le
   résultat peut être repris comme story points.
+- **Travail en groupes dans des cadres :** Répartissez les personnes présentes dans des cadres, au hasard ou à la main. Chacune est amenée à son cadre, avec la vue maintenue si vous le souhaitez ; à la fin, chacun retrouve sa place précédente.
 - **Mode présentation** : les cadres deviennent des diapositives (plein écran, touches fléchées et espace, environnement masqué)
 - **Présenter à tout le monde :** les participants suivent automatiquement les diapositives dans une vue réduite, les retardataires sont intégrés, et « Explorer par moi-même » et « Suivre de nouveau » leur laissent le choix ; les saisies en cours ne sont pas interrompues
 - **Zones masquées :** Les animateurs masquent un cadre ; les participants ne voient qu'un cache jusqu'à la révélation.
@@ -272,6 +274,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Relire des documents sur le tableau :** Placez toutes les pages d'un PDF dans un cadre, puis commentez et dessinez dessus. Les fichiers Office fonctionnent avec le convertisseur facultatif.
 - **Validations :** Soumettez des cadres et des fichiers à la relecture. Le rôle de commentaire suffit, toute modification annule une validation et le statut s'affiche sur l'élément. Les vérifications ouvertes figurent sous « À vérifier » dans « Mes tâches », et chaque tour est conservé avec ses motifs.
 - **Kanban et chronologie :** D'autres vues des mêmes cartes, utilisables sans souris. Chaque colonne a un « + » pour la saisie rapide et affiche son total de story points ; « Bloquée par » relie les cartes, avec des flèches sur la chronologie.
+- **Champs de carte personnalisés :** Chaque tableau peut définir ses champs (texte, nombre, date, choix), les afficher sur la carte et regrouper le Kanban par un champ de choix. La recherche, le CSV et l'API les prennent en compte.
 - **Saisie rapide des cartes :** Avec l'outil carte, vous tapez le titre directement sur la carte ; les détails se trouvent sous « Modifier la carte ».
 - **Sur téléphone :** « Sélectionner plusieurs » pour la sélection multiple tactile ; les bandeaux se replient pour les participants et les messages s'affichent en haut.
 - **Jira et Azure DevOps :** Cartes et tickets synchronisés dans les deux sens.

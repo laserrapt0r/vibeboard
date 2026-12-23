@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.33.0] – 2026-12-23
+
+### Hinzugefügt
+- **Eigene Kartenfelder:** Jedes Board kann eigene Felder für Karten festlegen (Text, Zahl, Datum, Auswahl), ordnen und auf der Karte ein- und ausblenden. Kanban gruppiert wahlweise nach einem Auswahlfeld. Suche, CSV-Export und -Import, JSON-Datei und API kennen die Felder.
+- **Ebenen:** Das Panel „Ebenen“ im Boardmenü legt benannte Ebenen an, ordnet, sperrt und löscht sie. Ausblenden gilt nur für die eigene Ansicht und ist kein Zugriffsschutz. Beim Löschen einer Ebene wandern ihre Inhalte in die Grundebene.
+- **Gruppenarbeit in Frames:** „Moderieren“ verteilt die Anwesenden zufällig oder von Hand auf Frames. Jede Person springt zu ihrem Frame, auf Wunsch bleibt die Ansicht dort. Wer später kommt, wird zugeteilt; am Ende kehren alle zu ihrer vorigen Ansicht zurück.
+
+### Geändert
+- Datenbank: Migration 28 nimmt die Werte der Kartenfelder in den durchsuchbaren Text auf.
+
+### Sicherheit
+- Zustände des Boards wie Timer, Abstimmung, Umfrage oder Besprechung verteilt der Server je Anfrage nur noch einmal, Reaktionen je Element ebenso. Vorher ließ sich mit wenigen Kilobyte sehr viel Datenverkehr und Speicherbedarf auslösen. Je Anfrage nimmt er höchstens 200 solcher Änderungen an.
+
 ## [4.32.0] – 2026-12-23
 
 ### Hinzugefügt

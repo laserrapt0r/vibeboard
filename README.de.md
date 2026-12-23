@@ -71,6 +71,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 - Punktraster, Einrasten am Raster, intelligente Hilfslinien beim Verschieben
 - Helles und dunkles Design; die Ansicht wird pro Board gemerkt
 - **Startansicht:** Bearbeitende legen fest, wo das Board beim ersten Öffnen beginnt – beim aktuellen Ausschnitt oder bei einem Frame.
+- **Ebenen:** Inhalte in benannte Ebenen sortieren, für alle ordnen und sperren. Ausblenden gilt nur für die eigene Ansicht und ist kein Zugriffsschutz; dafür gibt es verborgene Bereiche.
 
 ### Inhalte
 | Element | Möglichkeiten |
@@ -222,6 +223,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Schätzrunde** mit verdeckten Karten für eine Karte oder eine Warteschlange aus mehreren (Fortschritt für alle sichtbar, „Nächste Karte“): Fibonacci-, T-Shirt- oder Stunden-Deck; die Werte bleiben verdeckt,
   bis aufgedeckt wird. Danach erscheinen Durchschnitt, Median und Spanne, und das Ergebnis lässt sich als Story Points
   übernehmen.
+- **Gruppenarbeit in Frames:** Anwesende zufällig oder von Hand auf Frames verteilen. Jede Person springt zu ihrem Frame, auf Wunsch bleibt die Ansicht dort; am Ende kehren alle an ihren vorigen Platz zurück.
 - **Präsentationsmodus**: Frames werden zu Folien (Vollbild, Pfeil- und Leertaste, Umgebung ausgeblendet)
 - **Für alle präsentieren:** Teilnehmende folgen den Folien automatisch in einer reduzierten Ansicht, wer später kommt, wird mitgenommen, „Selbst umsehen“ und „Wieder folgen“ lassen die Wahl; offene Eingaben werden nicht unterbrochen
 - **Verborgene Bereiche:** Moderierende verdecken einen Frame; Teilnehmende sehen nur eine Abdeckung, bis aufgedeckt
@@ -264,6 +266,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Dokumente auf dem Board prüfen:** Alle Seiten eines PDFs als Frame auf das Board legen, darauf kommentieren und zeichnen. Office-Dateien gehen mit dem optionalen Umwandlungsdienst.
 - **Prüfungen:** Frames und Dateien Prüfenden vorlegen. Zum Genehmigen reicht die Rolle „Kommentieren“, Änderungen entwerten eine Genehmigung, der Status steht am Element. Offene Prüfungen stehen unter „Zu prüfen“ in „Meine Aufgaben“, jede Runde bleibt mit Begründungen erhalten.
 - **Kanban und Zeitleiste:** Andere Ansichten derselben Karten, auch ohne Maus bedienbar. Jede Spalte hat ein „+“ für die Schnelleingabe und zeigt ihre Summe der Story Points; „Blockiert durch“ verbindet Karten, in der Zeitleiste mit Pfeilen.
+- **Eigene Kartenfelder:** Jedes Board kann eigene Felder festlegen (Text, Zahl, Datum, Auswahl), auf der Karte anzeigen und Kanban nach einem Auswahlfeld gruppieren. Suche, CSV und API kennen sie.
 - **Schnelleingabe für Karten:** Mit dem Karten-Werkzeug tippst du den Titel direkt auf die Karte, Details stehen unter „Karte bearbeiten“.
 - **Auf dem Handy:** „Mehrere auswählen“ für die Mehrfachauswahl per Touch; Banner lassen sich für Teilnehmende einklappen, Meldungen stehen oben.
 - **Jira und Azure DevOps:** Karten und Tickets bleiben in beide Richtungen abgeglichen.

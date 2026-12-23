@@ -1540,6 +1540,32 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 #tl-tip-late path { fill: var(--danger); }
 .tl-blocked { font-size: 12px; }
 
+/* Kartenfelder und Ebenen */
+.config-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.config-list li { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 8px; }
+.config-list li.active { background: var(--accent-soft); }
+.config-list li.off .config-name { opacity: 0.55; }
+.config-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.config-name small { display: block; font-weight: 400; }
+.config-list .check { white-space: nowrap; }
+.config-list select { max-width: 55%; }
+.config-pick { flex: 1; min-width: 0; display: flex; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+.config-pick:not(:disabled) { cursor: pointer; }
+.layer-list { padding: 0 8px; }
+.kanban-by { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+
+/* Gruppenarbeit */
+#breakout-banner {
+  position: fixed; top: 72px; left: 84px; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px 12px; border: 2px solid var(--accent); font-size: 13px; max-width: 280px; overflow-wrap: anywhere;
+}
+#breakout-banner.hidden { display: none; }
+.breakout-form fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; min-width: 0; }
+.breakout-frames { max-height: 30vh; overflow-y: auto; }
+@media (max-width: 760px) {
+  #breakout-banner { left: 12px; right: 12px; max-width: none; font-size: 12px; }
+}
+
 /* Schätzrunde: Warteschlange */
 .est-progress { display: flex; align-items: center; gap: 8px; }
 .est-progress progress { flex: 1; min-width: 0; height: 6px; accent-color: var(--accent); }

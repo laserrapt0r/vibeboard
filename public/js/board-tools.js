@@ -40,7 +40,7 @@ const edgesOf = (list) => {
 function place(positions, edges) {
   for (const [id, p] of positions) {
     const el = getEl(id);
-    if (!el || el.locked) continue;
+    if (!el || isLocked(el)) continue;
     // Die Lage gilt für die Hülle (gedrehte Elemente sind dort breiter als ihr eigenes Maß)
     const b = bounds(el);
     const dx = Math.round(p.x + (el.x - b.x)) - el.x, dy = Math.round(p.y + (el.y - b.y)) - el.y;
@@ -48,7 +48,7 @@ function place(positions, edges) {
     updateEl(id, { x: el.x + dx, y: el.y + dy });
     for (const k of foldedBelow(id)) {
       const kid = getEl(k);
-      if (kid && !kid.locked) setEl(translated(kid, dx, dy));
+      if (kid && !isLocked(kid)) setEl(translated(kid, dx, dy));
     }
   }
   // Von Hand gesetzte Zwischenpunkte passen nach dem Umordnen nicht mehr

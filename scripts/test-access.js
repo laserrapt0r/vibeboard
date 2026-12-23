@@ -496,6 +496,9 @@ async function contributions(people, ids) {
     { op: 'retro', action: 'start' },
     { op: 'startView', startView: { x: n, y: 0, w: 100, h: 100 } },
     { op: 'presentation', action: 'start', slide: { id: null, i: 0, n: 1, x: 0, y: 0, w: 10, h: 10 } },
+    { op: 'cardFields', action: 'add', item: { id: `cf_rollen${n}`, name: `Feld ${n}`, type: 'text' } },
+    { op: 'layers', action: 'add', item: { id: `l_rollen${n}`, name: `Ebene ${n}` } },
+    { op: 'breakout', action: 'start', frames: [`neuFrame${n}`, 'frame1'] },
     { op: 'delete', id: `opfer${n}` },
   ];
   // Vorbereitung und Gegenprobe: Bearbeiten darf das alles wirklich
@@ -512,6 +515,7 @@ async function contributions(people, ids) {
   await editor.send(editorOps(2));
   const edited = await board();
   check(!edited.elements.opfer2 && edited.elements.neuFrame2 && edited.elements.neuForm2 && edited.elements.neuKarte2 && edited.elements.note1.text !== start.elements.note1.text, 'Gegenprobe: Bearbeiten darf diese Operationen nicht, der Test beweist nichts');
+  check(edited.session.cardFields?.length === 1 && edited.session.layers?.length === 1 && edited.session.breakout, 'Gegenprobe: Bearbeiten legt Kartenfelder, Ebenen oder Gruppenarbeit nicht an');
   // Startansicht: Zahlen und Frame prüft der Server, Ungültiges lässt sie stehen
   check(edited.session.startView?.x === 2, 'Gegenprobe: Bearbeiten legt die Startansicht nicht fest');
   for (const startView of [{ x: 0, y: 0, w: 0, h: 5 }, { x: 'a', y: 0, w: 5, h: 5 }, { frame: 'gibtEsNicht' }, { frame: 'note1' }, 'x', undefined]) {
@@ -1479,6 +1483,176 @@ async function sharePolicy(people) {
   await owner.json('DELETE', url);
 }
 
+// Kartenfelder, Ebenen und Gruppenarbeit: Rollen, Grenzen und wer was erfährt
+async function boardConfig(people) {
+  const { owner, editor, commenter, viewer, stranger } = people;
+  const mark = `MARKE-FELD-${Math.random().toString(36).slice(2, 8)}`;
+  const card = (id, x, o = {}) => ({ id, type: 'card', x, y: 0, w: 250, h: 150, title: id, z: 1, ...o });
+  const { id, url } = await ownBoard(owner, 'Felder', [
+    { id: 'f1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Eins', z: 0 }, { id: 'f2', type: 'frame', x: 1000, y: 0, w: 400, h: 300, title: 'Zwei', z: 0 },
+    { id: 'geheim', type: 'frame', x: 2000, y: 0, w: 400, h: 300, title: 'Verborgen', concealed: true, z: 0 },
+    card('c1', 20), card('c2', 1020), card('versteckt', 2020), { id: 's1', type: 'sticky', x: 20, y: 180, w: 60, h: 60, text: 'x', z: 2 },
+    { id: 'v1', type: 'connector', from: { id: 'c1' }, to: { id: 'c2' }, z: 3 },
+  ]);
+  for (const r of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${r}@example.org`, role: r });
+  const join = async (p) => {
+    const c = await pollClient(p, url);
+    // Wer nur ansieht oder kommentiert, bekommt für solche Operationen schon 403
+    const send = async (...ops) => {
+      const r = await p.call('POST', `${url}/ops`, { clientId: c.client, ops });
+      check(r.status === (p === owner || p === editor ? 200 : 403), `Felder: ${p.name} ${ops[0].op} → ${r.status} ${r.text.slice(0, 120)}`);
+      return r.text;
+    };
+    return { ...c, send };
+  };
+  const O = await join(owner), E = await join(editor);
+  const board = async (p = owner) => (await pollClient(p, url)).hello.board;
+  const field = (fid, type, o = {}) => ({ op: 'cardFields', action: 'add', item: { id: fid, name: fid, type, ...o } });
+  const layer = (lid, o = {}) => ({ op: 'layers', action: 'add', item: { id: lid, name: lid, ...o } });
+  const lock = (lid, locked) => ({ op: 'layers', action: 'set', item: { id: lid, locked } });
+
+  // Rollen
+  for (const p of [commenter, viewer]) {
+    const c = await join(p);
+    for (const op of [field('cf_fremd', 'text'), layer('l_fremd'), { op: 'breakout', action: 'start', frames: ['f1'] }]) await c.send(op);
+    const s = (await board()).session;
+    check(!s.cardFields?.length && !s.layers?.length && !s.breakout, `Felder: ${p.name} legt etwas an`);
+  }
+  // Ungültiges ändert nichts
+  for (const op of [field('falsch', 'text'), field('__proto__', 'text'), field('cf_auswahl', 'select'), field('cf_auswahl', 'select', { options: 'x' }), field('cf_auswahl', 'html'), field('cf_auswahl', 'text', { name: '  ' }), layer('x'), layer('l_ebene', { name: {} }),
+    { op: 'cardFields', action: 'set' }, { op: 'layers', action: 'move', id: 'l_nix', to: 0 }, { op: 'layers', action: 'remove' }]) await E.send(op);
+  const empty = (await board()).session;
+  check(!empty.cardFields?.length && !empty.layers?.length, `Felder: Ungültiges übernommen: ${JSON.stringify([empty.cardFields, empty.layers])}`);
+
+  await E.send(field('cf_text', 'text'), field('cf_zahl', 'number'), field('cf_datum', 'date'), field('cf_wahl', 'select', { options: ['Hoch', 'Tief', 'hoch', ''] }));
+  let s = (await board()).session;
+  check(s.cardFields?.length === 4 && JSON.stringify(s.cardFields[3].options) === '["Hoch","Tief"]', 'Felder: Anlegen geht nicht');
+  await E.send(field('cf_zahl', 'text'), { op: 'cardFields', action: 'set', item: { id: 'cf_zahl', type: 'text' } }, { op: 'cardFields', action: 'move', id: 'cf_wahl', to: 0 });
+  s = (await board()).session;
+  check(s.cardFields[0].id === 'cf_wahl' && s.cardFields.find((x) => x.id === 'cf_zahl').type === 'number', 'Felder: Art änderbar oder Ordnen geht nicht');
+  await E.send(...Array.from({ length: 25 }, (_, i) => field(`cf_viele${i + 10}`, 'text')));
+  check((await board()).session.cardFields.length === 20, 'Felder: Grenze greift nicht');
+  await O.send(...Array.from({ length: 25 }, (_, i) => ({ op: 'cardFields', action: 'remove', id: `cf_viele${i + 10}` })));
+
+  // Werte
+  const set = (eid, values) => E.send({ op: 'patch', id: eid, set: values });
+  await set('c1', { cf_text: mark, cf_zahl: '12.5', cf_datum: '2026-02-28', cf_wahl: 'Hoch' });
+  let c1 = (await board()).elements.c1;
+  check(c1.cf_text === mark && c1.cf_zahl === '12.5' && c1.cf_datum === '2026-02-28' && c1.cf_wahl === 'Hoch', 'Felder: Werte gehen nicht');
+  for (const bad of [{ cf_zahl: 'zwölf' }, { cf_datum: '2026-02-31' }, { cf_wahl: 'Mittel' }, { cf_text: { a: 1 } }, { cf_unbekannt: 'x' }]) {
+    await set('c1', bad);
+    const now = (await board()).elements.c1;
+    check(now.cf_unbekannt === undefined && now.cf_zahl === '12.5' && now.cf_datum === '2026-02-28' && now.cf_wahl === 'Hoch' && now.cf_text === mark, `Felder: ungültiger Wert übernommen: ${JSON.stringify(bad)}`);
+  }
+  // Verborgenes: weder in der Begrüßung noch im Strom
+  const watcher = await join(viewer);
+  await O.send({ op: 'patch', id: 'versteckt', set: { cf_text: `${mark}-VERBORGEN` } });
+  check((await board()).elements.versteckt.cf_text === `${mark}-VERBORGEN`, 'Gegenprobe: Wert im verborgenen Bereich fehlt');
+  await O.send({ op: 'patch', id: 's1', set: { text: 'danach' } });
+  const seen = await watcher.next();
+  check(seen.includes('danach') && !seen.includes('VERBORGEN') && !JSON.stringify(await board(viewer)).includes('VERBORGEN'), 'Felder: Wert aus verborgenem Bereich verraten');
+
+  // API
+  const tokens = {};
+  for (const [name, p] of Object.entries({ editor, viewer, stranger })) tokens[name] = await p.json('POST', '/api/auth/tokens', { name: 'Felder', scope: 'write', days: 30, password: PASSWORD });
+  const viaApi = async (name, method, path, body) => {
+    const r = await fetch(`${BASE}/api/v1/boards/${id}${path}`, { method, headers: { Authorization: `Bearer ${tokens[name].token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    const text = await r.text();
+    return { status: r.status, text, data: text ? JSON.parse(text) : null };
+  };
+  await E.send(layer('l_eins'), layer('l_zwei'));
+  const info = await viaApi('viewer', 'GET', '');
+  check(info.data?.cardFields?.length === 4 && info.data.layers?.length === 2, `Felder: API nennt sie nicht: ${info.text.slice(0, 200)}`);
+  check((await viaApi('stranger', 'GET', '')).status === 404, 'Felder: API nennt sie Fremden');
+  check((await viaApi('viewer', 'PATCH', '/elements/c1', { fields: { cf_wahl: 'Tief' } })).status === 403, 'Felder: Ansehen ändert über die API');
+  const patched = await viaApi('editor', 'PATCH', '/elements/c1', { fields: { cf_wahl: 'Tief', cf_datum: null }, layerId: 'l_eins' });
+  check(patched.status === 200 && patched.data.fields.cf_wahl === 'Tief' && !patched.data.fields.cf_datum && patched.data.fields.cf_text === mark && patched.data.layerId === 'l_eins', `Felder: API ändert falsch: ${patched.text.slice(0, 300)}`);
+  for (const bad of [{ fields: { cf_wahl: 'Mittel' } }, { fields: { cf_fehlt: 'x' } }, { fields: 'x' }, { layerId: 'l_fehlt' }]) check((await viaApi('editor', 'PATCH', '/elements/c1', bad)).status === 400, `Felder: API nimmt an: ${JSON.stringify(bad)}`);
+  await owner.json('PATCH', url, { copyPolicy: 'owner' });
+  const closed = await viaApi('viewer', 'GET', '');
+  check(closed.status === 200 && !closed.text.includes('cf_wahl') && !closed.text.includes('l_eins'), 'Felder: API nennt sie trotz „Kopieren nur für Besitzer“');
+  await owner.json('PATCH', url, { copyPolicy: 'all' });
+
+  // Gesperrte Ebene: ändern, löschen, hinein, heraus – auch für den Besitzer und die API
+  await E.send(lock('l_eins', true));
+  const before = JSON.stringify((await board()).elements);
+  for (const op of [{ op: 'patch', id: 'c1', set: { title: 'anders' } }, { op: 'patch', id: 'c1', set: { layer: 'l_zwei' } }, { op: 'patch', id: 'c1', set: {}, unset: ['layer'] }, { op: 'upsert', el: card('c1', 500) }, { op: 'delete', id: 'c1' },
+    { op: 'ttext', id: 'c1', field: 'title', ops: [{ p: 0, i: 'x' }], base: O.hello.seq, opId: 'ebene1' }, { op: 'patch', id: 's1', set: { layer: 'l_eins' } }, { op: 'upsert', el: card('neuDrauf', 500, { layer: 'l_eins' }) }]) {
+    await O.send(op);
+    check(JSON.stringify((await board()).elements) === before, `Ebene: Sperre greift nicht: ${JSON.stringify(op).slice(0, 120)}`);
+  }
+  const refused = await viaApi('editor', 'PATCH', '/elements/c1', { title: 'anders' }), kept = await viaApi('editor', 'DELETE', '/elements/c1');
+  check(refused.status === 409 && refused.data.error.code === 'locked' && kept.status === 409, `Ebene: API umgeht die Sperre (${refused.status}, ${kept.status})`);
+  // Kopien nehmen beides mit
+  const copy = `/api/boards/${(await editor.json('POST', `${url}/duplicate`, {})).id}`;
+  const copied = (await pollClient(editor, copy)).hello.board;
+  check(copied.session.cardFields?.length === 4 && copied.session.layers?.length === 2 && Object.values(copied.elements).some((e) => e.cf_text === mark && e.layer === 'l_eins'), 'Felder: Kopie verliert Felder oder Ebenen');
+  await editor.json('DELETE', copy);
+  // Ebene löschen: Der Inhalt bleibt und ist wieder frei
+  await E.send({ op: 'layers', action: 'remove', id: 'l_eins' });
+  check((await board()).elements.c1, 'Ebene: Inhalt mit gelöscht');
+  await set('c1', { title: 'frei' });
+  c1 = (await board()).elements.c1;
+  check(c1.title === 'frei' && !c1.layer, 'Ebene: Inhalt nach dem Löschen der Ebene nicht frei');
+  await E.send({ op: 'cardFields', action: 'remove', id: 'cf_text' });
+  check((await board()).session.cardFields.some((x) => x.id === 'cf_text') && (await board()).elements.versteckt.cf_text, 'Felder: Bearbeiten löscht Werte aus verborgenen Bereichen');
+  const vid = (await owner.json('POST', `${url}/versions`, {})).id;
+  await O.send({ op: 'cardFields', action: 'remove', id: 'cf_text' });
+  check((await board()).elements.c1.cf_text === undefined, 'Felder: Werte bleiben nach dem Löschen des Feldes');
+
+  // Version: bringt keine Werte gelöschter Felder zurück und umgeht keine gesperrte Ebene
+  const restore = () => owner.call('POST', `${url}/versions/${vid}/restore`, {});
+  await O.send({ op: 'patch', id: 'c2', set: { layer: 'l_zwei', title: 'nach der Version' } }, lock('l_zwei', true));
+  const refusedVersion = await restore();
+  check(refusedVersion.status === 409 && (await board()).elements.c2.title === 'nach der Version', `Ebene: Version umgeht die Sperre → ${refusedVersion.status}`);
+  await O.send(lock('l_zwei', false));
+  const restored = await restore();
+  const back = await board();
+  check(restored.status === 200 && back.elements.c2.title === 'c2' && back.elements.c1.cf_wahl === 'Tief', `Version: Wiederherstellen geht nicht → ${restored.status} ${restored.text.slice(0, 120)}`);
+  check(!JSON.stringify(back.elements).includes(mark), 'Version: Werte eines gelöschten Feldes kommen zurück');
+  await owner.json('POST', `${url}/versions`, {}); // speichert den Stand
+  check(!JSON.stringify((await owner.json('GET', `/api/search?q=${mark}`))).includes(id), 'Version: Suche findet Werte eines gelöschten Feldes');
+  // Das Wiederherstellen trennt alle Verbindungen
+  Object.assign(O, await join(owner));
+  Object.assign(E, await join(editor));
+
+  // Gruppenarbeit: Teilnehmende erfahren nur den eigenen Frame
+  const ids = people.ids, V = await join(viewer), C = await join(commenter);
+  await E.send({ op: 'breakout', action: 'start', frames: ['geheim'] });
+  check(!(await board()).session.breakout, 'Gruppenarbeit: nur mit verborgenem Frame gestartet');
+  await O.send({ op: 'breakout', action: 'start', frames: ['f1', 'f2', 'geheim', 'c1'], hold: true, assign: { [ids.viewer]: 'f1', [ids.commenter]: 'f2', [ids.editor]: 'geheim', 999999: 'f1' } });
+  const all = (await board()).session.breakout;
+  check(JSON.stringify(all?.frames) === '["f1","f2"]' && all.assign[ids.viewer] === 'f1' && all.assign[ids.commenter] === 'f2' && all.assign[ids.editor] === '' && all.assign[999999] === undefined, `Gruppenarbeit: falsch verteilt: ${JSON.stringify(all)}`);
+  const own = (await board(viewer)).session.breakout, streams = [await V.next(), await C.next()];
+  check(own?.mine === 'f1' && !own.assign && !own.frames && !own.byId, `Gruppenarbeit: Begrüßung verrät mehr: ${JSON.stringify(own)}`);
+  check(streams[0].includes('"mine":"f1"') && streams[1].includes('"mine":"f2"') && !streams.some((t) => t.includes('"assign"')), 'Gruppenarbeit: Strom verrät fremde Zuteilungen');
+  for (const [who, p] of [['Ansehen', V], ['Kommentieren', C], ['Bearbeiten', E]]) {
+    for (const op of [{ action: 'stop' }, { action: 'shuffle' }, { action: 'hold', hold: false }, { action: 'assign', uid: ids.viewer, frame: 'f2' }]) {
+      const reply = await p.send({ op: 'breakout', ...op });
+      check(!reply.includes('"assign":{'), `Gruppenarbeit: Antwort an ${who} verrät die Zuteilung`);
+    }
+    check(JSON.stringify((await board()).session.breakout) === JSON.stringify(all), `Gruppenarbeit: ${who} steuert sie`);
+  }
+  // Umsetzen, dann verliert ein Frame seine Eignung: Die Person wandert mit
+  await O.send({ op: 'breakout', action: 'assign', uid: ids.viewer, frame: 'geheim' });
+  check((await board(viewer)).session.breakout.mine === 'f1', 'Gruppenarbeit: verborgenem Frame zugeteilt');
+  await O.send({ op: 'breakout', action: 'assign', uid: ids.viewer, frame: 'f2' });
+  check((await board(viewer)).session.breakout.mine === 'f2', 'Gruppenarbeit: Umsetzen geht nicht');
+  await O.send({ op: 'patch', id: 'f2', set: { concealed: true } });
+  check((await board(viewer)).session.breakout.mine === 'f1' && (await board(commenter)).session.breakout.mine === 'f1', 'Gruppenarbeit: Personen bleiben im verborgenen Frame');
+  await O.send({ op: 'breakout', action: 'stop' });
+  check(!(await board(viewer)).session.breakout, 'Gruppenarbeit: Beenden geht nicht');
+  // Nachzügler
+  await O.send({ op: 'breakout', action: 'start', frames: ['f1'] });
+  await owner.json('POST', `${url}/members`, { email: 'stranger@example.org', role: 'viewer' });
+  check((await board(stranger)).session.breakout?.mine === 'f1', 'Gruppenarbeit: Nachzügler nicht zugeteilt');
+  // Archivieren beendet sie
+  await owner.json('POST', `${url}/archive`);
+  check(!(await board(viewer)).session.breakout, 'Gruppenarbeit: läuft im Archiv weiter');
+  for (const [name, p] of Object.entries({ editor, viewer, stranger })) await p.json('DELETE', `/api/auth/tokens/${tokens[name].info.id}`);
+  await owner.json('DELETE', url);
+}
+
 // Sprechernotizen: nur ab Bearbeiten, nur zu sichtbaren Frames, in keiner anderen Antwort
 async function slideNotes(people) {
   const { owner, editor, commenter, viewer, stranger, anon } = people;
@@ -2137,6 +2311,7 @@ async function main() {
     await coOwners(people);
     await sharePolicy(people);
     await slideNotes(people);
+    await boardConfig(people);
     await storageQuota(people);
     await linkCards(people);
     await boardSecurity(people, ids);

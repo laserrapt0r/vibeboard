@@ -265,6 +265,32 @@ components:
         archived: { type: boolean, readOnly: true, description: Archived boards are read-only for everyone }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        cardFields:
+          type: array
+          readOnly: true
+          maxItems: 20
+          description: Custom card fields. Only when reading a single board, and only if you may copy its content.
+          items:
+            type: object
+            required: [id, name, type, shown]
+            properties:
+              id: { type: string, description: Key in `fields` of a card }
+              name: { type: string, maxLength: 60 }
+              type: { type: string, enum: [text, number, date, select] }
+              options: { type: array, maxItems: 50, items: { type: string, maxLength: 60 }, description: Only for `select` }
+              shown: { type: boolean, description: Shown on the card }
+        layers:
+          type: array
+          readOnly: true
+          maxItems: 30
+          description: Named layers from back to front, above the base layer. Only when reading a single board, and only if you may copy its content.
+          items:
+            type: object
+            required: [id, name, locked]
+            properties:
+              id: { type: string }
+              name: { type: string, maxLength: 60 }
+              locked: { type: boolean, description: Elements on it can't be changed }
     Comment:
       type: object
       required: [id, x, y, elementId, resolved, task, messages]
@@ -324,6 +350,7 @@ components:
       properties:
         z: { type: number, description: Higher is in front. New elements go on top. }
         locked: { enum: [true, false, text], description: "`text` keeps texts editable" }
+        layerId: { type: string, description: "Layer of the board, see `layers` of the board. Missing on the base layer. `null` moves the element there." }
     Box:
       allOf:
         - $ref: "#/components/schemas/Layer"
@@ -438,6 +465,10 @@ components:
             tags: { $ref: "#/components/schemas/Tags" }
             blockedBy: { type: array, maxItems: 50, items: { type: string }, description: Ids of cards. Invalid entries are dropped. }
             key: { type: string, readOnly: true, description: Ticket key }
+            fields:
+              type: object
+              description: "Values of the board's custom fields by field id. Numbers such as `12.5`, dates as `YYYY-MM-DD`, choices as listed. When changing, only the named fields change; `null` removes a value."
+              additionalProperties: { type: [string, number, "null"], maxLength: 500 }
     Code:
       allOf:
         - $ref: "#/components/schemas/Box"

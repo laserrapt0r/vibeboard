@@ -3,7 +3,8 @@ import { T, LOCALE, guestName } from './i18n.js';
 import {
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel } from './util.js';
-import { shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
+import { fieldForm } from './card-fields.js';
+import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
@@ -33,7 +34,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, canHideSlide, setSlideOff,
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, canHideSlide, setSlideOff,
 } from './core.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
 import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
@@ -1107,6 +1108,7 @@ app.on('editCard', (id) => {
     blockerPick.disabled = !free.length;
   };
   showBlockers();
+  const own = fieldForm(el);
   const names = [...new Set([app.user.name, ...[...app.peers.values()].map((p) => p.name), ...[...app.els.values()].filter((e) => e.type === 'card').flatMap((e) => assigneesOf(e).map((p) => p.name))].filter(Boolean))];
   const sw = swatchGrid(PALETTE.slice(6), color, (c) => {
     color = c;
@@ -1126,7 +1128,7 @@ app.on('editCard', (id) => {
       title: title.value, description: desc.value, due: due.value, start: start.value || undefined, status: knownStatus(status.value), color,
       key: key.value.trim() || undefined, priority: prio.value || undefined, points: points.value.trim() || undefined,
       tags: tags.value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 8),
-      blockedBy: blockers,
+      blockedBy: blockers, ...own.values(),
     };
     return Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v ?? '') !== JSON.stringify((k === 'tags' || k === 'blockedBy' ? base[k] || [] : base[k]) ?? '')).concat(Object.entries(peopleChange())));
   };
@@ -1135,6 +1137,7 @@ app.on('editCard', (id) => {
     e.preventDefault();
     if (start.value && due.value && start.value > due.value) return toast(T('Der Beginn muss vor der Fälligkeit liegen.'));
     addTyped();
+    if (!own.valid()) return;
     // Nur Geändertes schreiben: Sonst überschriebe der offene Dialog, was andere inzwischen an der Karte geändert haben
     const patch = changes(el);
     // Hat jemand währenddessen am selben Text geschrieben, bleibt beides erhalten
@@ -1162,6 +1165,7 @@ app.on('editCard', (id) => {
   h('div', { class: 'form-row' }, h('label', {}, T('Status'), status), h('label', {}, T('Priorität'), prio)),
   h('div', { class: 'form-row' }, h('label', {}, T('Schlüssel / Ticket'), key), h('label', {}, T('Story Points'), points)),
   h('label', {}, T('Labels (durch Komma getrennt)'), tags),
+  own.box,
   h('div', { class: 'blocker-field' }, h('div', { class: 'label' }, T('Blockiert durch')), blockerChips, blockerPick),
   h('datalist', { id: 'assignee-list' }, names.map((n) => h('option', { value: n }))),
   h('datalist', { id: 'status-list' }, choices.map((n) => h('option', { value: n }))),
@@ -1659,7 +1663,7 @@ export function renderSidePanel() {
       const kids = frameChildren(f);
       const ids = new Set(kids.map((k) => k.id));
       for (const c of app.els.values()) if (c.type === 'connector' && c.from.id && c.to.id && ids.has(c.from.id) && ids.has(c.to.id)) kids.push(c);
-      prev.innerHTML = renderSvgDocument([f, ...kids], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0 }).svg;
+      prev.innerHTML = renderSvgDocument([f, ...kids.filter((k) => !isFolded(k.id))], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0 }).svg;
       ul.append(h('div', { class: 'frame-item' + (app.sel.has(f.id) ? ' active' : '') + (f.slideOff && !app.baseViewOnly ? ' off' : ''), onclick: () => {
         setSelection([f.id]);
         fitTo({ x: f.x, y: f.y, w: f.w, h: f.h }, { pad: 40, maxZ: 4 });
@@ -1711,6 +1715,7 @@ export function renderSidePanel() {
 }
 
 function moveFrame(list, i, d) {
+  if (list.some(layerLocked)) return toast(T('Ein Frame liegt auf einer gesperrten Ebene. Entsperre sie, um die Reihenfolge zu ändern.'), 4000);
   const arr = [...list];
   const [f] = arr.splice(i, 1);
   arr.splice(i + d, 0, f);
@@ -1824,7 +1829,8 @@ function exportJson() {
   try {
     const elements = [...app.els.values()].filter((e) => !e.hidden);
     if (!elements.length) return toast(T('Nichts zu exportieren'));
-    const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(), elements };
+    const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(), elements,
+      ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}) };
     download(safeName(app.name) + '.vibeboard.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
     toast(T('JSON-Datei exportiert'));
   } catch (e) {
@@ -1897,7 +1903,7 @@ function exportCsv(selection = false) {
     const { usable, all } = exportable();
     const open = (e) => usable(e) && !e.concealed;
     // Auch die Spalte „Frame“ nennt nur, was selbst in die Datei dürfte
-    const { csv, count } = boardCsv(selection ? usableSelection() : all.filter(open), elementLabel, open);
+    const { csv, count } = boardCsv(selection ? usableSelection() : all.filter(open), elementLabel, open, app.session.cardFields || []);
     if (!count) return toast(T('Nichts zu exportieren'));
     download(safeName(app.name) + '.csv', new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     toast(count === 1 ? T('CSV-Datei mit 1 Zeile exportiert') : T`CSV-Datei mit ${count} Zeilen exportiert`);
@@ -2072,6 +2078,7 @@ async function importFile(file) {
     if (!list.length || !list.every((e) => e && typeof e === 'object' && typeof e.type === 'string')) return app.emit('dropFile', file);
     const n = list.filter((e) => e && e.type !== 'comment').length;
     if (!n) return toast(T('Keine Elemente gefunden (Kommentare werden nicht importiert)'));
+    importConfig(data);
     pasteElements(list, viewCenter());
     fitTo(selectionBounds(), { maxZ: 1 });
     toast(T`${n} Elemente importiert${n < list.length ? T(' – Kommentare werden nicht übernommen') : ''}`);
@@ -2170,6 +2177,8 @@ export const boardMenuItems = () => {
     '-',
     app.viewOnly ? null : { label: T('Verlauf'), icon: 'history', key: 'versions', onClick: () => openPanel('versions') },
     { label: T('Aktivität'), icon: 'activity', key: 'activity', onClick: () => openPanel('activity') },
+    app.viewOnly && !app.session.layers?.length ? null : { label: T('Ebenen'), icon: 'layers', key: 'layers', onClick: () => openPanel('layers') },
+    app.viewOnly ? null : { label: T('Kartenfelder …'), icon: 'card', onClick: () => app.emit('openCardFields') },
     { label: T('Elementliste'), icon: 'list', onClick: openElementList },
     { label: T('Barrierefreiheit prüfen'), icon: 'check', onClick: () => app.emit('openA11yCheck') },
     startViewItems().length ? { label: T('Startansicht'), icon: 'fit', items: startViewItems } : null,
@@ -2295,7 +2304,7 @@ export function elementText(el) {
 function textOf(el) {
   // Auch Formelergebnisse und Dateinamen findet man, nicht nur die Formel
   const shown = el.cells ? shownCells(el).flat() : [];
-  return [el.text, el.title, el.description, el.label, ...assigneesOf(el).map((p) => p.name), el.status, el.name, ...(el.thread || []).map((m) => m.text), ...(el.cells || []).flat(), ...shown].filter(Boolean).join(' ');
+  return [el.text, el.title, el.description, el.label, ...assigneesOf(el).map((p) => p.name), el.status, ...cardValues(el).map((v) => v.text), el.name, ...(el.thread || []).map((m) => m.text), ...(el.cells || []).flat(), ...shown].filter(Boolean).join(' ');
 }
 
 /* ================================================================== */

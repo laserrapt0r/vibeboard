@@ -242,8 +242,9 @@ const ARCHIVE = [
 
   /* ---------- Zweite Person im Rückfall-Transport ---------- */
   await Bp.goto(BASE + '/board/' + id + '?transport=poll', { waitUntil: 'load' });
-  await Bp.waitForFunction((n) => document.querySelectorAll('[data-id] g[transform]').length >= n, { timeout: 12000 }, 5).catch(() => {});
   for (const [k] of [...want, [trapKey]]) {
+    // Jeder Satz lädt für sich nach. Die Zahl aller Gruppen sagt nichts darüber, ob gerade dieses Symbol schon da ist.
+    await Bp.waitForFunction((id) => !!document.querySelector(`[data-id="${id}"] g[transform] *`), { timeout: 20000 }, byShape[k].id).catch(() => {});
     const d = await drawn(Bp, byShape[k].id);
     ok(d && d.kids > 0, `Zweite Person sieht ${k}`, d);
   }
