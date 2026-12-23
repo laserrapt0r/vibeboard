@@ -1293,8 +1293,6 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.ok(!boards.isIncognito(b) && b.elements.get('rest').anon);
     // Endet von selbst
     send(b, ed, { op: 'incognito', active: true, minutes: 1 });
-    b.session.incognito.endsAt = Date.now() - 20000;
-    send(b, late, { op: 'incognito', extend: true }); // stellt den Zeitgeber neu
     b.session.incognito.endsAt = Date.now() - 1;
     heard.length = 0;
     send(b, own, { op: 'incognito', active: true }); // läuft schon: ändert nichts, stellt aber den Zeitgeber neu
@@ -1309,64 +1307,208 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
   }
 
   /* ---- Inkognito-Modus: Wer was tat, ist an nichts zu erkennen ---- */
-  // Derselbe Ablauf zweimal: einmal alles von einer Person, einmal abwechselnd von zweien. Was die anderen davon erfahren (Live-Stream,
-  // Begrüßung, Nachfragen, Verlauf), muss gleich sein. Das findet auch Merkmale, an die hier niemand gedacht hat. Die Eingaben tragen
-  // absichtlich Kennungen, die ihre Person verraten, so wie sie ältere Browserfenster bilden.
+  // Derselbe Ablauf mehrmals, jedes Mal handelt jemand anderes: alles A, alles B, abwechselnd, dazu Gast, Schnittstelle und zweiter Tab.
+  // Was die anderen davon erfahren (Live-Stream, Begrüßung, Nachfragen, Verlauf, auch nach dem Ende), muss gleich sein. Das findet auch
+  // Merkmale, an die hier niemand gedacht hat. Die Eingaben tragen absichtlich Kennungen, die ihre Person verraten, so wie sie ältere
+  // Browserfenster bilden. Verglichen wird der Rohtext, also auch die Reihenfolge der Felder.
   {
-    const world = async (two) => {
+    const crypto = require('crypto');
+    db.one = async (q) => (/server_secrets/.test(String(q)) ? { value: 'geheimnis' } : null);
+    await boards.load('gibtesnicht'); // lädt nur das Geheimnis für die Kennungen
+    // Zeitpunkte des Servers und die Kennungen der Verbindungen unterscheiden sich von Lauf zu Lauf; Kennungen neuer Elemente sind Zufall
+    const plain = (b, v, names) => {
+      let text = JSON.stringify(v, (k, x) => (['at', 'startedAt', 'endsAt', 'createdAt', 'updatedAt'].includes(k) && x ? (k === 'endsAt' ? x % 1000 && x < 1.89e12 ? 'Zeit' : x % 1000 : 'Zeit') : k === 'id' && x === b.id ? 'Board' : x));
+      for (const [from, to] of names) text = text.replaceAll(from, to);
+      return text;
+    };
+    const same = (runs, what) => {
+      const [[first, one], ...rest] = Object.entries(runs);
+      for (const [name, two] of rest) {
+        let i = 0;
+        while (i < one.length && one[i] === two[i]) i++;
+        assert.ok(one === two, `${what}, Spur einer Person (${first} gegen ${name}): …${one.slice(Math.max(0, i - 200), i + 120)}…\n gegen …${two.slice(Math.max(0, i - 40), i + 120)}`);
+      }
+      return one;
+    };
+    const joined = (b, uid, role, raw = 'roh' + uid) => {
+      const clientId = boards.connId(b.id, uid, raw);
+      const c = { res: { poll: true, push() {}, end() {} }, user: { name: 'P' + uid, color: '#0000' + uid, clientId, userId: String(uid) }, role, uid: String(uid), sid: 's', raw };
+      boards.join(b.id, clientId, c);
+      return c;
+    };
+    const recording = async (fn) => {
+      const logged = [], record = activity.record;
+      activity.record = (id, actor, kind, el, o) => logged.push([actor, kind, el?.id, o]);
+      try {
+        return [await fn(), logged];
+      } finally {
+        activity.record = record;
+      }
+    };
+
+    // Alles, was Bearbeitende tun können. pick: wer an der Reihe ist. device: Merkmal des Geräts
+    const world = async (pick, device) => {
       const table = { id: 'tab', type: 'table', x: 0, y: 900, w: 300, h: 200, rows: 2, cols: 2, cells: [['a', 'b'], ['c', 'd']], z: 1 };
       const b = board([card('k', { author: 'Früher' }), { id: 'n', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Text', z: 1 }, table, frame('f1', 0), frame('g', 5000, { concealed: true }),
         { id: 'st', type: 'emoji', x: 0, y: 0, w: 9, h: 9, char: 'a', states: ['a', 'b'], z: 1 }]);
       b.opSeq = 1000;
-      const own = person(b, 1, 'owner'), vi = person(b, 3, 'viewer'), other = person(b, 7, 'editor');
-      const people = [person(b, 21, 'editor'), person(b, 22, 'owner')];
-      const heard = [], logged = [];
+      const own = joined(b, 1, 'owner'), vi = joined(b, 3, 'viewer'), other = joined(b, 7, 'editor');
+      const people = [joined(b, 21, 'editor'), joined(b, 22, 'owner')];
+      const heard = [];
       for (const c of [vi, other]) c.res.push = (msg) => heard.push([c.uid, JSON.parse(JSON.stringify(msg))]);
-      const record = activity.record;
-      activity.record = (id, actor, kind, el, o) => logged.push([actor, kind, el?.id, o]);
-      send(b, own, { op: 'incognito', active: true });
       let turn = 0;
-      const by = (...ops) => {
-        const p = people[two ? turn % 2 : 0];
-        turn++;
+      const who = () => people[pick(turn++)];
+      const act = (p, ops) => {
         const mark = `${p.uid}-geraet-${turn}`;
-        return send(b, p, ...ops.map((o) => (['ttext', 'tpatch', 'tstruct'].includes(o.op) ? { ...o, opId: mark, by: p.uid, clientId: p.user.clientId } : o)));
+        // Beigaben eines fremden oder veränderten Browsers
+        return send(b, p, ...ops.map((o) => (['ttext', 'tpatch', 'tstruct'].includes(o.op) ? { ...o, opId: mark, by: p.uid, clientId: p.user.clientId, ...(o.props ? { props: { ...o.props, spur: p.uid } } : {}) } : o)));
       };
+      const by = (...ops) => act(who(), ops);
       const type = (o, i) => by({ op: 'ttext', ops: [{ p: 0, i }], base: b.opSeq, ...o });
-      const from = b.opSeq;
-      type({ id: 'n', field: 'text' }, 'x');
-      type({ id: 'n', field: 'text' }, 'y');
-      type({ id: 'tab', cell: [0, 0] }, 'z');
-      type({ id: 'tab', cell: [0, 0] }, 'q');
-      by({ op: 'upsert', el: { ...card('neu'), author: 'ich' } }, { op: 'upsert', el: { id: 'stift', type: 'pen', x: 0, y: 0, w: 9, h: 9, points: two ? [[0, 0], [5, 5]] : [[0, 0, 0.3], [5, 5, 0.7]], z: 1 } });
-      by({ op: 'patch', id: 'k', set: { title: 'anders' } });
-      by({ op: 'tpatch', id: 'tab', cells: [[1, 1, 'neu']] });
-      by({ op: 'tstruct', id: 'tab', action: 'insertRow', at: 1 });
-      by({ op: 'layers', action: 'add', entry: { id: 'l_neue1', name: 'Neu' } });
-      by({ op: 'background', background: '#ff0000' }, { op: 'rename', name: 'Anders' });
-      by({ op: 'timer', timer: { duration: 60000, running: true, remaining: 60000, endsAt: 1900000000000 + (two ? 37 : 412) } });
-      by({ op: 'spotlight', spotlight: { frame: 'f1' } });
-      by({ op: 'incognito', extend: true });
-      for (const kind of ['cursor', 'caret', 'sel', 'busy', 'editing', 'presence']) boards.signal(b.id, people[two ? turn++ % 2 : 0].user.clientId, kind, { x: 1 });
-      const changed = new Set(), p = people[two ? 1 : 0];
-      boards.applySticker(b, { op: 'sticker', id: 'st', to: 'b' }, { id: p.uid, display_name: p.user.name, color: p.uid }, p.role, changed);
-      boards.sendLight(b, changed);
-      by({ op: 'delete', id: 'k' });
-      // Nachfragen nach dem, was andere tippten
-      for (const o of [{ id: 'n', field: 'text' }, { id: 'tab', cell: [0, 0] }]) for (const who of [other, vi]) send(b, who, { op: 'tsync', base: from, ...o });
-      boards.announce(b.id, { type: 'leave', clientId: people[two ? 1 : 0].user.clientId });
-      await new Promise((r) => setTimeout(r, 120));
-      heard.push(boards.serialize(b, '7', false, 'editor'), logged);
-      activity.record = record;
-      // Zeitpunkte des Servers unterscheiden sich von Lauf zu Lauf
-      return JSON.stringify(heard, (k, v) => (['at', 'startedAt', 'endsAt', 'createdAt', 'updatedAt'].includes(k) && v ? (k === 'endsAt' ? v % 1000 && v < 1.89e12 ? 'Zeit' : v % 1000 : 'Zeit') : k === 'id' && v === b.id ? 'Board' : v));
+      const [, logged] = await recording(async () => {
+        send(b, own, { op: 'incognito', active: true });
+        const from = b.opSeq;
+        type({ id: 'n', field: 'text' }, 'x');
+        type({ id: 'n', field: 'text' }, 'y');
+        type({ id: 'tab', cell: [0, 0] }, 'z');
+        type({ id: 'tab', cell: [0, 0] }, 'q');
+        for (const id of ['neu1', 'neu2']) by({ op: 'upsert', el: device ? { ...card(id), author: 'ich' } : { author: 'du', ...card(id) } });
+        by({ op: 'upsert', el: { id: 'stift', type: 'pen', x: 0, y: 0, w: 9, h: 9, points: device ? [[0, 0], [5, 5]] : [[0, 0, 0.3], [5, 5, 0.7]], z: 1 } });
+        by({ op: 'patch', id: 'k', set: device ? { title: 'anders', color: '#ff0000' } : { color: '#ff0000', title: 'anders' } });
+        by({ op: 'patch', id: 'neu1', set: { status: 'offen' } });
+        by({ op: 'tpatch', id: 'tab', cells: [[1, 1, 'neu']], styles: [[1, 1, device ? { b: true, al: 'left' } : { al: 'left', b: true, spur: 1 }]], props: device ? { x: 5, w: 400 } : { w: 400, x: 5 } });
+        by({ op: 'tstruct', id: 'tab', action: 'insertRows', at: 1, count: 1 });
+        by({ op: 'layers', action: 'add', entry: { id: 'l_neue1', name: 'Neu' } });
+        by({ op: 'background', background: '#ff0000' }, { op: 'rename', name: 'Anders' });
+        by({ op: 'timer', timer: { duration: 60000, running: true, remaining: 60000, endsAt: 1900000000000 + (device ? 37 : 412) } });
+        by({ op: 'spotlight', spotlight: { frame: 'f1' } });
+        by({ op: 'incognito', extend: true });
+        for (const kind of ['cursor', 'caret', 'sel', 'busy', 'editing', 'presence']) boards.signal(b.id, who().user.clientId, kind, { x: 1 });
+        const changed = new Set(), p = who();
+        boards.applySticker(b, { op: 'sticker', id: 'st', to: 'b' }, { id: p.uid, display_name: p.user.name, color: p.uid }, p.role, changed);
+        boards.sendLight(b, changed);
+        by({ op: 'delete', id: 'k' });
+        // Nachfragen nach dem, was andere tippten
+        for (const o of [{ id: 'n', field: 'text' }, { id: 'tab', cell: [0, 0] }]) for (const c of [other, vi]) send(b, c, { op: 'tsync', base: from, ...o });
+        // Jemand lädt neu: andere Kennung, hinten in der Reihe
+        const back = who();
+        boards.leave(b.id, back.user.clientId, back.res);
+        boards.announce(b.id, { type: 'leave', clientId: back.user.clientId });
+        Object.assign(back, joined(b, back.uid, back.role, `neu${back.uid}`));
+        boards.announce(b.id, { type: 'join', user: back.user }, back.user.clientId);
+        await new Promise((r) => setTimeout(r, 120));
+        heard.push(boards.serialize(b, '7', false, 'editor'));
+        // Nach dem Ende: Nachzügler und sofort gesendete Zeiger
+        const before = new Set([...boards.rooms.get(b.id).keys()]);
+        send(b, own, { op: 'incognito', active: false });
+        assert.ok([...boards.rooms.get(b.id)].every(([cid, c]) => !before.has(cid) && c.user.clientId === cid), 'alle haben eine neue Kennung');
+        const last = who();
+        assert.ok(boards.mayBeLate(b, last.user.clientId));
+        act({ ...last, incognito: true }, [{ op: 'upsert', el: card('nachzug') }, { op: 'patch', id: 'n', set: { x: 40 } }, { op: 'ttext', id: 'n', field: 'text', ops: [{ p: 0, i: 'w' }], base: b.opSeq }]);
+        for (const kind of ['cursor', 'sel', 'editing']) boards.signal(b.id, last.user.clientId, kind, { x: 1 });
+        await new Promise((r) => setTimeout(r, 120));
+        heard.push(boards.serialize(b, '7', false, 'editor'));
+      });
+      const names = [...boards.rooms.get(b.id).values()].map((c) => [c.user.clientId, `Verbindung ${c.user.name}`]);
+      return plain(b, [heard, logged], names);
     };
-    const one = await world(false), two = await world(true);
-    let i = 0;
-    while (i < one.length && one[i] === two[i]) i++;
-    assert.ok(one === two, `Spur einer Person: …${one.slice(Math.max(0, i - 200), i + 120)}…\n gegen …${two.slice(Math.max(0, i - 40), i + 120)}`);
-    assert.ok(one.length > 2000 && !/geraet|"opId"|P21|P22|c21|c22/.test(one), 'auch nichts Gleichbleibendes nennt sie');
-    assert.ok(/"edits":\[\{/.test(one) && /"entries":\[\{/.test(one), 'Gegenprobe: Eingabeschritte waren dabei');
+    const all = same({ 'alles A': await world(() => 0, 0), 'alles B': await world(() => 1, 1), abwechselnd: await world((t) => t % 2, 1), umgekehrt: await world((t) => (t + 1) % 2, 0) }, 'Bearbeitende');
+    const end = all.indexOf('"type":"incognito","on":false');
+    assert.ok(all.length > 2000 && end > 0 && !/geraet|"opId"|P21|P22|spur/.test(all.slice(0, end)), 'auch nichts Gleichbleibendes nennt sie');
+    assert.ok(/"edits":\[\{/.test(all) && /"entries":\[\{/.test(all) && /"peers":\[\{[^\]]*P21/.test(all) && all.includes('nachzug'), 'Gegenprobe: Eingabeschritte, Anwesende und Nachzug waren dabei');
+
+    // Dieselbe Notiz auf jedem Weg: Bearbeitende, Gast mit Beiträgen, Schnittstelle, zweiter Tab, ältere Browserfassung
+    const RND = 'AAAAAAAAAAAA';
+    const notes = async (way) => {
+      const b = board([]);
+      b.opSeq = 1000;
+      const own = joined(b, 1, 'owner'), vi = joined(b, 3, 'viewer');
+      const heard = [];
+      vi.res.push = (msg) => heard.push(JSON.parse(JSON.stringify(msg)));
+      const p = joined(b, way === 'Gast' ? 50 : 21, way === 'Gast' ? 'contributor' : 'editor');
+      const tab = way === 'zweiter Tab' ? joined(b, 21, 'editor', 'tab2') : p;
+      const as = (c) => (way === 'Gast' ? { ...c, noteLimit: 20 } : way === 'Schnittstelle' ? { uid: c.uid, role: c.role, user: { ...c.user, clientId: null } } : c);
+      const id = `g${RND}${crypto.createHash('sha256').update(`${boards.idKey(b.id, p.uid)}:${RND}`).digest('hex').slice(0, 16)}`;
+      const values = { x: 100, y: 100, w: 200, h: 200, z: 1, fill: '#fff9b1', text: '', fontSize: 'auto' };
+      const el = way === 'Schnittstelle' ? { ...require('../lib/api-elements').forCreate({ type: 'sticky', x: 100, y: 100 }), id, z: 1 }
+        : way === 'ältere Fassung' ? { text: '', fontSize: 'auto', ...values, bold: false, author: 'P21', type: 'sticky', id } : { id, type: 'sticky', author: p.user.name, ...values };
+      const [, logged] = await recording(async () => {
+        send(b, own, { op: 'incognito', active: true });
+        for (const [c, op] of [[p, { op: 'upsert', el }], [tab, { op: 'patch', id, set: { text: 'Hallo', bold: true } }], [p, { op: 'patch', id, set: { fill: '#ffc9c9', x: 300 } }], [tab, { op: 'patch', id, set: { bold: false } }]]) {
+          assert.ok(!send(b, as(c), op).blocked, `${way}: angenommen`);
+        }
+        heard.push(boards.serialize(b, '3', false, 'viewer'));
+      });
+      return plain(b, [heard, logged], [[id, 'Kennung']]);
+    };
+    const runs = {};
+    for (const way of ['Bearbeitende', 'Gast', 'Schnittstelle', 'zweiter Tab', 'ältere Fassung']) runs[way] = await notes(way);
+    assert.ok(same(runs, 'Notiz').includes('Hallo'));
+    db.one = async () => null;
+  }
+
+  /* ---- Inkognito-Modus: Nachzug, Fenster von vor dem Update, Anwesende danach ---- */
+  {
+    const named = (id, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: 'wichtiger Text von früher, der hier stehen bleibt', author: 'Früher', z: 1, fill: '#fff9b1', ...o });
+    const table = { id: 'tab', type: 'table', x: 0, y: 900, w: 300, h: 200, rows: 2, cols: 2, cells: [['Umsatz im Jahr', 'b'], ['c', 'd']], z: 1 };
+    const b = board([named('n1'), named('n2'), named('n3', { anon: true, author: undefined }), named('n4'), table, card('karte', { author: 'P1' })]);
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), old = person(b, 6, 'editor'), vi = person(b, 3, 'viewer');
+    old.old = true;
+    old.raw = 'selbst';
+    const heard = [];
+    vi.res.push = (msg) => heard.push(JSON.parse(JSON.stringify(msg)));
+    const logged = [], record = activity.record;
+    activity.record = (id, actor, kind, el) => logged.push([kind, el?.id, actor.name]);
+    // Umwandeln steht im Verlauf, auch in einen Strich
+    send(b, ed, { op: 'upsert', el: { id: 'n4', type: 'pen', x: 0, y: 0, w: 9, h: 9, points: [[0, 0], [5, 5]], z: 1 } });
+    assert.deepStrictEqual(logged, [['changed', 'n4', 'P2']], 'Umwandeln in einen Strich ohne Eintrag');
+    send(b, own, { op: 'incognito', active: true, minutes: 1 });
+    assert.ok(b.session.incognito.endsAt > Date.now() + 29 * 60000, 'mindestens 30 Minuten');
+    send(b, own, { op: 'incognito', active: false });
+    send(b, own, { op: 'incognito', active: true, minutes: 9999 });
+    assert.ok(b.session.incognito.endsAt < Date.now() + 481 * 60000, 'höchstens 8 Stunden');
+    assert.strictEqual(send(b, ed, { op: 'incognito', extend: true }).blocked, 'incognitoMax', 'Verlängern am Anschlag meldet sich');
+    boards.signal(b.id, 'c6', 'sel', ['n1']);
+    send(b, own, { op: 'incognito', active: false });
+    const tail = { ...ed, incognito: true };
+    const ok = (op) => {
+      const conflicts = boards.lateConflicts(b, [op], '2'), r = send(b, tail, op);
+      assert.strictEqual(conflicts.length > 0, r.blocked === 'incognitoLate', `Vorprüfung und Ausführung uneins: ${JSON.stringify(op)}`);
+      return !r.blocked;
+    };
+    const patch = (id, set, unset = []) => ({ op: 'patch', id, set, unset });
+    for (const op of [patch('n1', { x: 300, y: -40 }), patch('n1', { text: 'wichtiger Text von früher, der hier stehen bleibt. Und mehr' }), { op: 'ttext', id: 'n1', field: 'text', ops: [{ p: 0, i: 'a' }], base: b.opSeq, opId: 'x' }, patch('n3', { text: '' }), { op: 'tpatch', id: 'tab', cells: [[1, 0, 'cd']] }, { op: 'upsert', el: card('ganzneu') }]) {
+      assert.ok(ok(op), `erlaubt: ${JSON.stringify(op)}`);
+    }
+    for (const op of [{ op: 'delete', id: 'n2' }, patch('n2', { text: '' }), patch('n2', { text: 'x' }), patch('n2', { w: 1, h: 1 }), patch('n2', { x: 999999 }), patch('n2', { fill: '#000000' }), patch('n2', { type: 'shape' }),
+      { op: 'upsert', el: { id: 'karte', type: 'pen', x: 0, y: 0, w: 1, h: 1, points: [[0, 0], [1, 1]], z: 1 } }, { op: 'tpatch', id: 'tab', cells: [[0, 0, '']] }, { op: 'tstruct', id: 'tab', action: 'deleteRows', at: 0, count: 1 }]) {
+      const before = JSON.stringify([...b.elements]);
+      assert.ok(!ok(op), `abgelehnt: ${JSON.stringify(op)}`);
+      assert.strictEqual(JSON.stringify([...b.elements]), before, 'nichts geändert');
+    }
+    // Viele kleine Schritte dürfen zusammen nicht mehr als einer
+    for (let i = 0; i < 30; i++) send(b, tail, patch('n2', { text: b.elements.get('n2').text.slice(3) }));
+    assert.ok(b.elements.get('n2').text.length >= 28, 'scheibchenweise geleert');
+    // Alte Fenster: ohne Kennzeichen, der Server übernimmt die Karenz
+    heard.length = 0;
+    for (const c of [ed, old]) boards.signal(b.id, c.user.clientId, 'sel', ['n1']);
+    b.endedAt = Date.now() - 4000;
+    assert.ok(!heard.length && boards.lateOld(b, old) && !boards.lateOld(b, ed));
+    for (const c of [ed, old]) boards.signal(b.id, c.user.clientId, 'sel', ['n1']);
+    assert.deepStrictEqual(heard.map((m) => m.from), ['c2'], 'alte Fenster länger still');
+    b.endedAt = Date.now() - 16000;
+    boards.signal(b.id, old.user.clientId, 'sel', ['n1']);
+    assert.ok(heard.length === 2 && !boards.lateOld(b, old));
+    // Sie erkennen die eigene Präsentation weiter an ihrer eigenen Kennung, alle anderen an der des Servers
+    old.res.got = [];
+    heard.length = 0;
+    send(b, old, { op: 'presentation', action: 'start', slide: { x: 0, y: 0, w: 100, h: 100, i: 0, n: 1 } });
+    assert.ok(old.res.got.find((o) => o.op === 'presentation').presentation.clientId === 'selbst' && heard[0].ops[0].presentation.clientId === old.user.clientId);
+    assert.strictEqual(boards.presentationFor(b.session.presentation, old).clientId, 'selbst');
+    // Reihenfolge der Anwesenden: nicht die des Beitritts
+    const names = boards.join(b.id, 'c0', { ...person(b, 0, 'viewer') }).map((u) => u.name);
+    assert.deepStrictEqual(names, [...names].sort());
+    activity.record = record;
   }
 
   /* ---- Kennungen von Verbindungen und Eingaben gehören der Person ---- */

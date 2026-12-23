@@ -2,7 +2,7 @@
 // Kennungen so lange gar nicht erst heraus. Hier stehen nur Anzeige und Bedienung.
 import { T, LOCALE } from './i18n.js';
 import { h, append, ICONS, modal, toast } from './util.js';
-import { app, now, finishEdit, gestureActive } from './core.js';
+import { app, now, finishEdit, gestureActive, pauseKeys, keysPaused } from './core.js';
 import { foldable } from './banners.js';
 import { isFacilitator, toolsReserved } from './moderation.js';
 
@@ -16,7 +16,11 @@ export function setIncognito(on, auto = false) {
   const was = app.sync.incognito;
   app.sync.gesture = gestureActive;
   // Begonnenes Tippen gehört noch zum Modus: vorher abschließen, damit keine Silbe danach mit Namen folgt
-  if (was && !on) finishEdit();
+  if (was && !on && app.editing) {
+    finishEdit();
+    pauseKeys();
+    toast(T('Der Inkognito-Modus ist beendet. Dein Text ist fertiggestellt; öffne ihn zum Weiterschreiben noch einmal.'), 6000);
+  }
   app.sync.setIncognito(on);
   document.body.classList.toggle('incognito', on);
   if (on) showAgain?.();
@@ -35,7 +39,7 @@ function keepQuiet(auto) {
   const look = () => {
     if (!document.hidden && seen === null) seen = performance.now();
   };
-  const active = () => seen !== null && performance.now() - seen >= (auto ? SEEN_AUTO_MS : SEEN_MS) && showAgain();
+  const active = () => !keysPaused() && seen !== null && performance.now() - seen >= (auto ? SEEN_AUTO_MS : SEEN_MS) && showAgain();
   showAgain = () => {
     showAgain = null;
     app.sync.quiet = false;
@@ -49,7 +53,7 @@ function keepQuiet(auto) {
   look();
 }
 // Eine Geste, die beim Ende noch lief, ist abgeschlossen
-window.addEventListener('pointerup', () => setTimeout(() => app.sync?.settleTail()));
+for (const k of ['pointerup', 'pointercancel']) window.addEventListener(k, () => setTimeout(() => app.sync?.settleTail()));
 
 const set = (active, more = {}) => app.sync.op({ op: 'incognito', active, ...more });
 const extend = () => app.sync.op({ op: 'incognito', extend: true });
@@ -69,9 +73,10 @@ const facts = () => [
     h('li', {}, T('bei einer Abstimmung, wie viele Personen da sind, und wer in einer schon laufenden Videokonferenz ist')),
     h('li', {}, T('nach dem Ende, wer dann noch da ist oder das Board inzwischen zum ersten Mal geöffnet hat')),
     h('li', {}, T('Rückschlüsse aus Inhalt, Schreibweise und Zeitpunkt, vor allem bei wenigen Personen. Dazu gehören die Sprache voreingestellter Texte und Angaben in eingefügten Bildern.')),
+    h('li', {}, T('manchmal, auf welchem Weg etwas entstand: Notizen von Gästen liegen auf keiner Ebene, und über die Schnittstelle oder aus einer Datei Eingefügtes kann an Größe, Farbe oder Lage zu erkennen sein')),
     h('li', {}, T('die Administration des Servers: Aus Protokollen, Datenbank und Netzwerkdaten kann sie Beiträge unter Umständen Personen zuordnen'))),
   h('p', { class: 'muted' }, T('Kommentare, Chat, Reaktionen, Schätzrunden, Umfragen, Dateien und Präsentationen sind so lange gesperrt, weil sie Namen zeigen.')),
-  h('p', { class: 'muted' }, T('Was du im Modus angefangen hast, geht nach seinem Ende noch bis zu einer Minute ohne Namen hinaus. Danach fragt vibeboard dich, bevor es deinen Namen dazusetzt.')),
+  h('p', { class: 'muted' }, T('Was du im Modus angefangen hast, geht nach seinem Ende noch bis zu einer Minute ohne Namen hinaus. Danach fragt vibeboard dich, bevor es deinen Namen dazusetzt, ebenso, wenn du etwas mit Namen gelöscht oder stark verändert hast.')),
 ];
 
 function explain(start) {
@@ -90,7 +95,7 @@ function explain(start) {
 function render() {
   const on = incognito();
   const s = app.session.incognito;
-  const held = !!app.sync?.held, ended = !on && !!showAgain;
+  const held = !!app.sync?.asks, ended = !on && !!showAgain;
   banner.classList.toggle('hidden', !on && !held && !ended);
   banner.innerHTML = '';
   if (held) {
@@ -102,8 +107,9 @@ function render() {
         render();
       } }, T('Mit meinem Namen speichern')),
       h('button', { class: 'btn small', 'data-key': 'drop', onclick: () => {
+        finishEdit(); // gehört zu dem, was verworfen wird
         app.sync.release(false);
-        location.reload();
+        render();
       } }, T('Verwerfen')));
     return;
   }

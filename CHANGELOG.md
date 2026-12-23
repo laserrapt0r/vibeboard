@@ -25,7 +25,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - Timer und Abstimmungen übernehmen nur noch bekannte Felder.
 - Die Kennung einer Verbindung bildet jetzt der Server je Person. Eine fremde lässt sich weder erfragen noch vorab besetzen.
 - Kennungen einzelner Eingabeschritte gehen nur noch an die Person, von der sie stammen. Sie enthalten keine Uhrzeit und keinen Zähler mehr.
-- Über die API angelegte Elemente haben dieselbe Form der Kennung wie im Browser angelegte.
+- Über die API angelegte Elemente haben dieselbe Form der Kennung wie im Browser angelegte. Der Server liefert alle Elemente mit derselben Reihenfolge der Felder aus.
+
+### Behoben
+- Das Umwandeln eines Elements in eine Stiftzeichnung fehlte im Aktivitätsverlauf.
 
 ## [4.38.0] – 2026-12-23
 

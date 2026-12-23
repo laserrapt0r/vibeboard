@@ -1111,7 +1111,7 @@ export function applyRemoteOp(op) {
       else if (ed.cell && isCovered(op.el, ...ed.cell)) {
         // Jemand hat die Zelle in einen Bereich aufgenommen: Weiter Getipptes wäre nicht zu sehen
         finishEdit();
-        keysPausedUntil = Date.now() + 1500;
+        pauseKeys();
         toast(T('Diese Zelle hat gerade jemand mit anderen verbunden'), 5000);
       } else requestAnimationFrame(layoutEditor);
     }
@@ -1127,7 +1127,7 @@ export function applyRemoteOp(op) {
 export function moveTyped(id, { field, value, server }) {
   const el = getEl(id);
   if (!el) return;
-  keysPausedUntil = Date.now() + 1500;
+  pauseKeys();
   const to = el.type === 'frame' ? 'title' : field === 'title' && fitsText(el, { field: 'text' }) ? 'text' : null;
   if (!to || !mayWrite(el) || isLocked(el)) return toast(T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.'), 5000);
   // Ein Frame nennt den ganzen Text. Umgekehrt kommt nur die offene Eingabe dazu, sonst gingen Zeilenumbrüche verloren.
@@ -1141,7 +1141,7 @@ function closeLostEdit(why) {
   abortEdit();
   // Weiter Getipptes darf nicht als Kürzel Werkzeuge umschalten
   if (typed) {
-    keysPausedUntil = Date.now() + 1500;
+    pauseKeys();
     toast(why, 5000);
   }
 }
@@ -5934,6 +5934,13 @@ const TOOL_KEYS = { v: 'select', q: 'lasso', z: 'zoom', h: 'hand', n: 'sticky', 
 
 let keysPausedUntil = 0;
 
+/** Eine Eingabe endete ohne Zutun: Weiter Getipptes darf weder Kürzel auslösen noch das Gewählte löschen. */
+export function pauseKeys(ms = 1500) {
+  keysPausedUntil = Date.now() + ms;
+}
+export const keysPaused = () => Date.now() < keysPausedUntil;
+const TYPED_KEYS = new Set(['Backspace', 'Delete', 'Enter']);
+
 // Barrierefreiheit (WCAG 2.1.4): Kürzel aus einer einzelnen Zeichentaste (Buchstabe, Ziffer, Satz- oder Sonderzeichen, auch mit
 // Umschalt) lassen sich abschalten. Sprachsteuerung und versehentliche Tastendrücke lösen sonst Werkzeuge aus. Leertaste, Enter, Entf,
 // Pfeile, Esc und Tab sind keine Zeichentasten und bleiben, ebenso alles mit Strg, Alt oder Cmd.
@@ -5967,8 +5974,10 @@ function noteKey(e, key) {
 window.addEventListener('keydown', (e) => {
   if (isTyping(e) || app.editing) return;
   if (document.querySelector('.modal-back')) return;
-  if (Date.now() < keysPausedUntil && e.key.length === 1) {
+  if (keysPaused() && ([...e.key].length === 1 || TYPED_KEYS.has(e.key))) {
     e.preventDefault();
+    // Solange weitergetippt wird, hat die Person es noch nicht bemerkt
+    if (!e.ctrlKey && !e.metaKey) keysPausedUntil = Math.max(keysPausedUntil, Date.now() + 1000);
     return;
   }
   // Ausgeschaltete Einzeltasten: Das Zeichen geht höchstens als Eingabe in die gewählte Tabellenzelle, nie an ein Kürzel (?, /, Umschalt+1)
@@ -6498,7 +6507,8 @@ export function initCore() {
     const heavy = app.sync.hasLargePacket();
     app.sync.flushNow();
     // Speicherfehler des Servers betreffen nur, wer selbst noch ungespeicherte Änderungen hat
-    if (heavy || app.sync.texts.unsent || (unsent && (!app.sync.connected || app.sync.retrying)) || (app.sync.save.failed && app.sync.unsaved)) {
+    // Wartet auf eine Entscheidung oder, als Kommentar, auf das Ende des Inkognito-Modus: ginge sonst still verloren
+    if (heavy || app.sync.held || app.sync.asking.size || app.sync.later.length || app.sync.texts.unsent || (unsent && (!app.sync.connected || app.sync.retrying)) || (app.sync.save.failed && app.sync.unsaved)) {
       e.preventDefault();
       e.returnValue = '';
     }

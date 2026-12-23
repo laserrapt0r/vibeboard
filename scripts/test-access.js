@@ -1218,9 +1218,10 @@ const ownBoard = async (owner, name, elements = []) => {
   const id = (await owner.json('POST', '/api/boards', { name, elements })).id;
   return { id, url: `/api/boards/${id}` };
 };
-const pollClient = async (p, url) => {
+// old: ein Fenster, das seit vor dem Inkognito-Modus offen ist und ihn nicht kennt
+const pollClient = async (p, url, old = false) => {
   const client = `rechte${Math.random().toString(36).slice(2, 14)}`;
-  const hello = JSON.parse((await p.call('GET', `${url}/events?client=${client}&transport=poll`)).text).messages[0];
+  const hello = JSON.parse((await p.call('GET', `${url}/events?client=${client}&transport=poll${old ? '' : '&incognito=1'}`)).text).messages[0];
   return { client, hello, next: async () => (await p.call('GET', `${url}/poll?client=${client}`)).text };
 };
 
@@ -2397,9 +2398,17 @@ async function incognito(people, ids, list) {
     for (const path of ['/api/boards', '/api/teams', '/api/tasks', '/api/notifications', '/api/search?q=MARKE', '/api/trash', '/api/folders']) out[path] = (await owner.call('GET', path)).text;
     return out;
   };
-  const oc = await pollClient(owner, url), ec = await pollClient(editor, url);
+  const oc = await pollClient(owner, url), ec = await pollClient(editor, url), stale = await pollClient(editor, url, true);
   const ops = (p, c, list, more = {}) => p.call('POST', `${url}/ops`, { clientId: c.client, ops: list, ...more });
   const note = (nid) => ({ op: 'upsert', el: { id: nid, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: nid, z: 1 } });
+
+  // Ein Fenster von vor dem Update erkennt die eigene Präsentation nur an seiner eigenen Kennung, alle anderen an der des Servers
+  const shown = JSON.parse((await ops(editor, stale, [{ op: 'presentation', action: 'start', slide: { x: 0, y: 0, w: 100, h: 100, i: 0, n: 1 } }])).text);
+  const seen = `${await stale.next()}${JSON.stringify(shown)}`;
+  check(seen.includes(`"clientId":"${stale.client}"`), `Altes Fenster: erkennt die eigene Präsentation nicht → ${seen.slice(0, 300)}`);
+  const theirs = (await pollClient(owner, url)).hello.board.session.presentation;
+  check(theirs?.clientId === stale.hello.me.clientId, `Altes Fenster: eigene Kennung geht an andere → ${JSON.stringify(theirs)}`);
+  await ops(editor, stale, [{ op: 'presentation', action: 'stop' }]);
 
   await arrive(1);
   const before = JSON.stringify(await everything());
@@ -2431,18 +2440,27 @@ async function incognito(people, ids, list) {
     check(s.status === 409 && s.text === (await viewer.call('POST', `${url}/ops`, { clientId: 'gibtesnicht0002', ops: [] })).text, 'Kennung: vergebene und freie unterscheiden sich');
   }
 
+  const told = [await ops(editor, stale, [note('alt1')]), await ops(editor, stale, [note('alt2')])].map((s) => JSON.parse(s.text).error || '');
+  check(told[0].includes('veraltet') && !told[1], `Altes Fenster: Hinweis im Modus → ${told}`);
+
   // Nachreichen ohne Namen
+  await ec.next();
   await ops(owner, oc, [{ op: 'incognito', active: false }]);
+  const me = ((await ec.next()).match(/"on":false[^[]*"me":"([^"]+)"/) || [])[1];
+  check(me && me !== ec.hello.me.clientId, `Inkognito: Kennung danach unverändert → ${me}`);
+  check((await ops(editor, stale, [note('alt3'), { op: 'comment', action: 'add', id: 'altk', x: 0, y: 0, text: 'mit Namen' }])).status === 200, 'Altes Fenster: kurz nach dem Ende abgelehnt');
   const flagged = { incognito: true };
   check((await ops(editor, ec, [note('nachzug')], flagged)).status === 200, 'Inkognito: Nachzügler abgelehnt');
   const wipe = await ops(editor, ec, [{ op: 'delete', id: 'n1' }, { op: 'rename', name: 'Namenlos' }], flagged);
-  check(wipe.text.includes('"incognitoLate"'), `Inkognito: Nachzügler löscht Fremdes ohne Namen → ${wipe.text.slice(0, 120)}`);
+  check(wipe.status === 409 && JSON.stringify(JSON.parse(wipe.text).ids) === '["n1"]', `Inkognito: Nachzügler löscht Fremdes ohne Namen → ${wipe.text.slice(0, 120)}`);
+  const renamed = await ops(editor, ec, [{ op: 'rename', name: 'Namenlos' }], flagged);
+  check(renamed.text.includes('"incognitoLate"'), `Inkognito: Nachzügler benennt das Board um → ${renamed.text.slice(0, 120)}`);
   check((await ops(editor, ec, [note('normal')])).status === 200, 'Inkognito: Gegenprobe, normale Änderung');
   const over = (s, what) => check(s.status === 409 && s.text.includes('"code":"incognito_over"'), `Inkognito: ${what} → ${s.status} ${s.text.slice(0, 120)}`);
   over(await ops(editor, ec, [note('spaet1')], flagged), 'nach der ersten Anfrage ohne Kennzeichen weiter namenlos');
   over(await ops(editor, await pollClient(editor, url), [note('spaet2')], flagged), 'neue Verbindung schreibt namenlos');
   const els = (await pollClient(owner, url)).hello.board.elements;
-  check(els.nachzug?.anon && els.normal && !els.normal.anon && els.n1 && !els.spaet1 && !els.spaet2, `Inkognito: Stand danach → ${Object.keys(els)}`);
+  check(els.nachzug?.anon && els.normal && !els.normal.anon && els.n1 && !els.spaet1 && !els.spaet2 && els.alt1?.anon && els.alt3?.anon && els.altk, `Inkognito: Stand danach → ${Object.keys(els)}`);
   check((await editor.call('GET', `${url}/people`)).status === 200, 'Inkognito: people bleibt danach gesperrt');
 }
 

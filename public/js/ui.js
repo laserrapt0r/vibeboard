@@ -5,7 +5,7 @@ import { applyBrand,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
-  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
+  ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES } from './render.js';
 import { LANGUAGES } from './highlight.js';
 import { templateGallery, markTemplateUsed } from './gallery.js';
 import { popover, closePop, menu, menuAt, tidyMenu } from './menu.js';
@@ -1247,16 +1247,23 @@ app.on('openComment', (id, isNew) => openComment(id, isNew));
 
 // Personen mit Bezug zum Board (für @Erwähnungen und Zuweisungen); kurz zwischengespeichert
 let peopleCache = null;
-export async function boardPeople() {
+export async function boardPeople({ hint = true } = {}) {
   if (!peopleCache || Date.now() - peopleCache.t > 60000) {
     try {
       peopleCache = { t: Date.now(), list: (await api(`/api/boards/${app.boardId}/people`)).people };
-    } catch {
+    } catch (e) {
+      // Nicht merken: Nach dem Ende des Modus gibt es die Auswahl gleich wieder
+      if (e.code === 'incognito') {
+        if (hint) toast(T('Im Inkognito-Modus gibt es keine Personenauswahl, denn sie zeigte, wer neu dazukam.'), 4000);
+        return [];
+      }
       peopleCache = { t: Date.now(), list: [] };
     }
   }
   return peopleCache.list;
 }
+app.on('session', (kind) => ['all', 'incognito', 'voting'].includes(kind) && (peopleCache = null));
+app.on('incognito', () => (peopleCache = null));
 
 // Zuständig kann nur sein, wer den Kommentar auch erledigen darf
 export async function assignablePeople() {
@@ -1870,7 +1877,8 @@ async function exportSvg() {
 
 function exportJson() {
   try {
-    const elements = [...app.els.values()].filter((e) => !e.hidden);
+    // Einheitliche Form und Reihenfolge: Sonst zeigte die Datei, welche Elemente hier entstanden
+    const elements = [...app.els.values()].filter((e) => !e.hidden).sort(renderOrder).map(globalThis.ElementForm.tidy);
     if (!elements.length) return toast(T('Nichts zu exportieren'));
     const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(), elements,
       ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}),

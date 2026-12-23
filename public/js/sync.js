@@ -92,6 +92,7 @@ export class Sync {
     this.quiet = false; // Zeiger, Auswahl und Textcursor zurückhalten (siehe incognito.js)
     this.later = []; // Kommentare von vor dem Modus, die erst darin ankamen: Sie tragen einen Namen und gehen danach hinaus
     this.held = false; // Entscheidung der Person steht aus: nichts senden, nichts verwerfen
+    this.asking = new Set(); // ebenso, aber nur zu diesen Elementen
   }
 
   /** Kennung dieser Verbindung, wie die anderen sie kennen. Der Server bildet sie, siehe connId in lib/boards.js. */
@@ -100,7 +101,18 @@ export class Sync {
   }
 
   get waiting() {
-    return this.queue.size + this.extra.length + this.sending.length > 0 || this.texts.busy;
+    const goes = (o) => !this.stays(o);
+    return this.sending.length > 0 || [...this.queue.values(), ...this.extra].some(goes) || [...this.texts.map.values()].some((s) => s.busy && !this.asking.has(s.target.id));
+  }
+
+  // Bleibt liegen, bis die Person entschieden hat, ob es mit Namen gespeichert wird
+  stays(o) {
+    return this.asking.size > 0 && tracked(o) && this.asking.has(idOf(o));
+  }
+
+  /** Steht eine Entscheidung an? Erst wenn alles hinaus ist, was noch ohne Namen geht. */
+  get asks() {
+    return this.held || (this.asking.size > 0 && !this.incognitoTail);
   }
 
   setIncognito(on) {
@@ -108,6 +120,7 @@ export class Sync {
     if (on) {
       // Offenes geht jetzt wieder ohne Namen hinaus
       this.incognitoTail = this.held = false;
+      this.asking.clear();
       this.schedule();
     }
     this.incognito = on;
@@ -115,7 +128,10 @@ export class Sync {
   }
 
   settleTail() {
-    if (this.incognitoTail && !this.waiting && !this.gesture()) this.incognitoTail = false;
+    if (this.incognitoTail && !this.waiting && !this.gesture()) {
+      this.incognitoTail = false;
+      if (this.asking.size) this.emit('incognitoOver');
+    }
     if (!this.incognito && !this.incognitoTail && this.later.length) {
       for (const o of this.later.splice(0)) this.extra.push(o);
       this.schedule();
@@ -124,14 +140,25 @@ export class Sync {
 
   // Der Server nimmt Nachgereichtes nicht mehr ohne Namen an: Die Person hat entschieden, was damit geschieht
   release(keep) {
-    this.incognitoTail = false;
     if (!keep) {
-      this.queue.clear();
-      this.extra = [];
-      this.texts.map.clear();
+      // Kommentare tragen ohnehin einen Namen und waren nicht gefragt: Sie bleiben und gehen gleich hinaus
+      const drop = (o) => o.op !== 'comment' && (this.held || this.stays(o));
+      for (const [id, o] of this.queue) if (drop(o)) this.queue.delete(id);
+      this.extra = this.extra.filter((o) => !drop(o));
+      for (const [key, s] of this.texts.map) if (this.held || this.asking.has(s.target.id)) this.texts.map.delete(key);
     }
-    this.held = false;
+    this.incognitoTail = this.held = false;
+    this.asking.clear();
+    this.settleTail();
     this.schedule();
+    // Der ganze Stand vom Server ersetzt, was hier noch zu sehen war
+    if (!keep) this.renew();
+  }
+
+  // Neu verbinden: Die Begrüßung bringt den vollständigen Stand
+  renew() {
+    if (this.transport === 'poll') this.connectPoll();
+    else this.connect();
   }
 
   // Server meldet seinen Speicherstand (Begrüßung, Antwort auf Änderungen, Nachricht „saved“)
@@ -195,6 +222,7 @@ export class Sync {
         this.noteSave(msg.save, { own: true, at: msg.save.seq <= msg.save.savedSeq ? Date.now() : 0 });
       }
     }
+    if (msg.type === 'incognito' && msg.me) this.publicId = msg.me;
     if (msg.type === 'saved') this.noteSave(msg, { at: msg.at });
     // Gebündelte Zeiger: jeweils wie ein einzelnes Signal behandeln, die eigenen sind schon angezeigt
     if (msg.type === 'signals') {
@@ -213,7 +241,7 @@ export class Sync {
     const forced = new URLSearchParams(location.search).get('transport');
     if (this.transport === 'poll' || forced === 'poll' || (forced !== 'sse' && rememberedPoll())) return this.connectPoll();
     this.transport = 'sse';
-    const p = new URLSearchParams({ client: this.clientId, as: this.user.id, fields: 1 });
+    const p = new URLSearchParams({ client: this.clientId, as: this.user.id, fields: 1, incognito: 1 });
     let greeted = false;
     let failures = 0;
     clearTimeout(this.sseTimer);
@@ -278,7 +306,7 @@ export class Sync {
     this.transport = 'poll';
     this.emit('transport', 'poll');
     const loop = ++this.pollLoop;
-    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id, fields: 1 });
+    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id, fields: 1, incognito: 1 });
     while (!this.stopped && this.pollLoop === loop) {
       try {
         // Anmelden am Board (liefert die Begrüßung mit dem aktuellen Stand)
@@ -403,8 +431,7 @@ export class Sync {
   refresh() {
     if (this.stopped || Date.now() - (this.refreshedAt || 0) < 30000) return;
     this.refreshedAt = Date.now();
-    if (this.transport === 'poll') this.connectPoll();
-    else this.connect();
+    this.renew();
   }
 
   // Nach dem Wiederverbinden: offene Änderungen liegen jetzt auf dem vollständigen Stand des Servers auf
@@ -436,6 +463,7 @@ export class Sync {
     if (this.viewOnly && !this.notes && (o.op === 'ttext' || o.op === 'tsync')) return this.texts.abandon();
     if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'moderation', 'presentation', 'breakout', 'incognito'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
     if (o.op === 'vote') delete o.userId;
+    if (o.op === 'tsync' && this.asking.has(o.id)) return; // fragt sonst alle paar Sekunden nach
     if (tracked(o) && o.prev !== undefined) {
       this.merge.touch(o.id, o.prev);
       delete o.prev;
@@ -463,10 +491,14 @@ export class Sync {
   }
 
   take() {
-    const ops = [...this.queue.values(), ...this.extra];
+    const all = [...this.queue.values(), ...this.extra], kept = all.filter((o) => this.stays(o));
     this.queue.clear();
     this.extra = [];
-    return ops;
+    for (const o of kept) {
+      if (['upsert', 'patch', 'delete'].includes(o.op)) this.queue.set(idOf(o), o);
+      else this.extra.push(o);
+    }
+    return all.filter((o) => !this.stays(o));
   }
 
   post(ops) {
@@ -493,6 +525,11 @@ export class Sync {
         noteIdle(r);
         const res = await r.json().catch(() => ({}));
         if (r.status === 409 && res.code === 'other_user') this.emit('otherUser');
+        // Nur ein Teil geht nicht mehr ohne Namen: zurückstellen, den Rest gleich noch einmal senden
+        if (r.status === 409 && res.code === 'incognito_over' && Array.isArray(res.ids) && res.ids.length) {
+          for (const id of res.ids) this.asking.add(id);
+          throw Object.assign(new Error('retry'), { split: true });
+        }
         if (r.status === 409 && res.code === 'incognito_over' && !this.held) {
           this.held = true;
           this.emit('incognitoOver');
@@ -556,6 +593,7 @@ export class Sync {
         if (settled) return console.error(err);
         // Bei Verbindungsproblemen erneut einreihen – neuere Änderungen am selben Element haben Vorrang
         this.holdBack(ops);
+        if (err.split) return this.schedule();
         this.retrying = true;
         // Abgelaufene Sitzung und Drosselung lösen sich nicht in Sekunden; große Pakete nicht unnötig oft neu senden
         setTimeout(() => this.schedule(), err.slow ? 15000 : 1500);

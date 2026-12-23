@@ -174,6 +174,46 @@ const mid = (p, id) => core(p, (c, id) => {
     await until(A, 'Danach bleibt der eigene Zeiger verborgen, der Hinweis steht da', (c) => c.app.sync.quiet && !document.getElementById('incognito-banner').classList.contains('hidden'));
     await until(A, 'Beendet: Ben ist wieder zu sehen', (c) => !c.app.sync.incognito && [...c.app.peers.values()].some((p) => p.name === 'Ben'));
     ok(await core(A, (c) => c.getEl('geheim').anon === true), 'Die Notiz bleibt anonym');
+
+    console.log('--- Inkognito-Modus endet mitten in der Arbeit');
+    await core(A, (c) => c.act(() => c.setEl(c.makeElement('sticky', 500, 500, { id: 'benannt', text: 'steht mit Namen da' }))));
+    await B.bringToFront();
+    await until(B, 'Notiz mit Namen ist da', (c) => c.getEl('benannt') && !c.getEl('benannt').anon);
+    await core(A, (c) => c.app.sync.op({ op: 'incognito', active: true, minutes: 60 }));
+    await until(B, 'Wieder eingeschaltet', (c) => c.app.sync.incognito);
+    await core(B, (c) => c.act(() => c.setEl(c.makeElement('sticky', 200, 700, { id: 'getippt', text: '' }))));
+    await until(B, 'Eigene Notiz ohne Namen', (c) => c.getEl('getippt')?.anon === true);
+    // Bens Änderungen kommen erst nach dem Ende an: Löschen einer Notiz mit Namen, ein Kommentar und Getipptes
+    await core(B, (c) => {
+      const real = window.fetch, held = new Promise((r) => (window.letGo = r));
+      window.fetch = async (url, o) => {
+        if (String(url).endsWith('/ops')) await held;
+        return real(url, o);
+      };
+      c.deleteEls(['benannt']);
+      c.app.sync.op({ op: 'comment', action: 'add', id: 'spaeter', x: 700, y: 700, text: 'bleibt erhalten' });
+      c.setSelection(['getippt']);
+      c.startEdit('getippt');
+    });
+    await B.keyboard.type('Hallo');
+    await core(A, (c) => c.app.sync.op({ op: 'incognito', active: false }));
+    await until(B, 'Das Ende schließt die Eingabe und sagt es', (c) => !c.app.sync.incognito && !c.app.editing && /fertiggestellt/.test(document.body.textContent));
+    await core(B, (c) => c.setSelection(['getippt']));
+    for (const key of ['r', 'n', 'Backspace', 'Delete', 'Enter']) await B.keyboard.press(key);
+    const after = await core(B, (c) => ({ tool: c.app.tool, editing: !!c.app.editing, there: !!c.getEl('getippt'), text: c.getEl('getippt')?.text }));
+    ok(after.tool === 'select' && !after.editing && after.there && after.text === 'Hallo', 'Weitergetipptes löst nichts aus und löscht nichts', after);
+    await core(B, () => window.letGo());
+    await until(B, 'Zum Löschen mit Namen kommt eine Rückfrage', () => !!document.querySelector('#incognito-banner [data-key=drop]'));
+    await until(A, 'Alles andere kam an, das Getippte ohne Namen', (c) => c.getEl('getippt')?.text === 'Hallo' && c.getEl('getippt').anon === true);
+    ok(await core(A, (c) => !!c.getEl('benannt')), 'Bis zur Antwort ist nichts gelöscht');
+    await click(B, '#incognito-banner [data-key=drop]');
+    await until(B, 'Verworfen: Die Notiz ist wieder da', (c) => !!c.getEl('benannt') && !c.app.sync.asks);
+    await until(A, 'Der Kommentar blieb und kam an', (c) => !!c.getEl('spaeter'));
+    await wait(2500); // Die Tastenpause ist vorbei
+    await core(B, (c) => c.setSelection(['getippt']));
+    await B.keyboard.press('Delete');
+    await until(B, 'Gegenprobe: Danach löscht Entf wieder', (c) => !c.getEl('getippt'));
+    await A.bringToFront();
   }
   ok(!errs.length, 'keine Seitenfehler', errs);
   await b.close();

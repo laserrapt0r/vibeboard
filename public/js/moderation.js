@@ -144,6 +144,7 @@ const REASONS = {
   incognito: T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'),
   incognitoLate: T('Nach dem Ende des Inkognito-Modus geht das nicht mehr ohne Namen. Die Änderung wurde nicht übernommen.'),
   incognitoBusy: T('Der Inkognito-Modus geht erst, wenn Präsentation, Gruppenarbeit, privater Modus, Retro, Besprechung, Schätzrunde und Umfrage beendet sind.'),
+  incognitoMax: T('Mehr als 8 Stunden im Voraus geht nicht. Verlängern kannst du wieder, sobald weniger übrig ist.'),
   incognitoLead: T('Den Inkognito-Modus beendet, wer ihn gestartet hat, der Besitzer oder die Moderation.'),
   handover: T('Übergeben geht nur an eine anwesende Person, die dieses Board bearbeiten und präsentieren darf.'),
   voting: T('Die Abstimmung beendet, wer sie gestartet hat.'),
