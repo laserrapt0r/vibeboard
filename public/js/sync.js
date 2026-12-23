@@ -1,6 +1,6 @@
 // Echtzeit-Synchronisation: Server-Sent Events (Empfang) + gebündelte POSTs (Senden)
 import { T } from './i18n.js';
-import { uid } from './util.js';
+import { noteIdle, personHeader, uid } from './util.js';
 import { TextSessions } from './text-sync.js';
 import { Reconciler, enqueue, enqueueDelete, requeue, supersede, supersedeParts, stamped, byStamp, wasRetried, tracked, idOf } from './merge.js';
 
@@ -128,6 +128,9 @@ export class Sync {
   }
 
   dispatch(msg) {
+    // Der Server prüft das schon (as); hier steht es noch einmal, damit nie ein fremder Stand über die eigene Arbeit gelegt wird
+    if (msg.type === 'hello' && msg.me && String(msg.me.userId) !== String(this.user.id)) return this.emit('otherUser');
+    if (this.paused) return;
     if (['hello', 'ops', 'tsync'].includes(msg.type) && msg.seq > this.streamSeq) this.streamSeq = msg.seq;
     if (msg.type === 'tsync') {
       const target = this.texts.onSync(msg);
@@ -162,7 +165,7 @@ export class Sync {
     const forced = new URLSearchParams(location.search).get('transport');
     if (this.transport === 'poll' || forced === 'poll' || (forced !== 'sse' && rememberedPoll())) return this.connectPoll();
     this.transport = 'sse';
-    const p = new URLSearchParams({ client: this.clientId });
+    const p = new URLSearchParams({ client: this.clientId, as: this.user.id });
     let greeted = false;
     let failures = 0;
     clearTimeout(this.sseTimer);
@@ -227,11 +230,13 @@ export class Sync {
     this.transport = 'poll';
     this.emit('transport', 'poll');
     const loop = ++this.pollLoop;
-    const p = new URLSearchParams({ client: this.clientId, transport: 'poll' });
+    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id });
     while (!this.stopped && this.pollLoop === loop) {
       try {
         // Anmelden am Board (liefert die Begrüßung mit dem aktuellen Stand)
         const r = await fetch(`/api/boards/${this.boardId}/events?${p}`, { cache: 'no-store', credentials: 'same-origin' });
+        noteIdle(r);
+        if (await this.isOther(r)) return;
         if (r.status === 403 || r.status === 404) {
           this.connected = false;
           this.emit('status', false);
@@ -250,7 +255,9 @@ export class Sync {
         for (const m of (await r.json()).messages || []) this.dispatch(m);
         // Nachrichten abholen, bis die Verbindung serverseitig beendet wird (410)
         while (!this.stopped && this.pollLoop === loop) {
-          const q = await fetch(`/api/boards/${this.boardId}/poll?client=${encodeURIComponent(this.clientId)}`, { cache: 'no-store', credentials: 'same-origin' });
+          const q = await fetch(`/api/boards/${this.boardId}/poll?client=${encodeURIComponent(this.clientId)}`, { cache: 'no-store', credentials: 'same-origin', headers: personHeader() });
+          noteIdle(q);
+          if (await this.isOther(q)) return;
           if (q.status === 410) break;
           if (!q.ok) throw new Error(T('HTTP ') + q.status);
           for (const m of (await q.json()).messages || []) this.dispatch(m);
@@ -264,11 +271,34 @@ export class Sync {
     }
   }
 
+  // Antwort des Servers, dass im selben Browser jetzt jemand anderes angemeldet ist
+  async isOther(r) {
+    if (r.status !== 409 || (await r.clone().json().catch(() => ({}))).code !== 'other_user') return false;
+    this.emit('otherUser');
+    return true;
+  }
+
   close() {
     this.stopped = true;
     this.pollLoop++;
     clearTimeout(this.sseTimer);
     if (this.es) this.es.close();
+  }
+
+  // Sitzung abgelaufen, Ansicht verdeckt: nichts empfangen und nichts senden, bis dieselbe Person wieder da ist. Offenes bleibt in der Schlange.
+  pause() {
+    this.paused = true;
+    this.close();
+    clearTimeout(this.reconnectTimer);
+    this.connected = false;
+    this.emit('status', false);
+    this.emitState();
+  }
+
+  resume() {
+    this.paused = false;
+    this.connect();
+    this.schedule();
   }
 
   reconnectAs(user) {
@@ -365,6 +395,7 @@ export class Sync {
 
   flush() {
     this.flushTimer = null;
+    if (this.paused) return this.inflight;
     const ops = this.take();
     if (!ops.length) return this.inflight;
     for (const part of packets(ops)) {
@@ -388,18 +419,24 @@ export class Sync {
       this.sending = this.sending.filter((x) => x !== ops);
       return Promise.resolve();
     }
+    if (this.paused) {
+      this.holdBack(ops);
+      return Promise.resolve();
+    }
     this.started.add(ops);
     const body = JSON.stringify({ clientId: this.clientId, ops });
     if (!this.sending.includes(ops)) this.sending.push(ops);
     let settled = false; // Antwort verarbeitet: Ab hier dürfen die Operationen nicht mehr erneut gesendet werden
     return fetch(`/api/boards/${this.boardId}/ops`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1', 'X-Vibeboard-User': String(this.user.id) },
       body,
       keepalive: body.length < 60000, // Browser erlauben keepalive nur bis 64 KB
     })
       .then(async (r) => {
+        noteIdle(r);
         const res = await r.json().catch(() => ({}));
+        if (r.status === 409 && res.code === 'other_user') this.emit('otherUser');
         // 409: Verbindung (noch) nicht registriert – nach dem Wiederverbinden erneut senden. 401 und 429 ebenso: Abgelaufene
         // Sitzung und Drosselung sagen nichts über die Änderung, die eigene Arbeit bleibt erhalten. Eine 200 ohne unsere
         // Antwort stammt von einem Proxy: Der Server hat nichts übernommen.
@@ -457,12 +494,7 @@ export class Sync {
       .catch((err) => {
         if (settled) return console.error(err);
         // Bei Verbindungsproblemen erneut einreihen – neuere Änderungen am selben Element haben Vorrang
-        const rest = [];
-        for (const o of ops) {
-          if (['upsert', 'patch', 'delete'].includes(o.op)) requeue(this.queue, o);
-          else rest.push(o);
-        }
-        this.extra = [...rest, ...this.extra].sort(byStamp);
+        this.holdBack(ops);
         this.retrying = true;
         // Abgelaufene Sitzung und Drosselung lösen sich nicht in Sekunden; große Pakete nicht unnötig oft neu senden
         setTimeout(() => this.schedule(), err.slow ? 15000 : 1500);
@@ -473,8 +505,20 @@ export class Sync {
       });
   }
 
+  // Nicht angekommen: wieder einreihen, neuere Änderungen am selben Element haben Vorrang
+  holdBack(ops) {
+    const rest = [];
+    for (const o of ops) {
+      if (['upsert', 'patch', 'delete'].includes(o.op)) requeue(this.queue, o);
+      else rest.push(o);
+    }
+    this.extra = [...rest, ...this.extra].sort(byStamp);
+    this.sending = this.sending.filter((x) => x !== ops);
+  }
+
   // Beim Verlassen der Seite: sofort senden, ohne auf laufende Pakete zu warten
   flushNow() {
+    if (this.paused) return;
     clearTimeout(this.flushTimer);
     this.flushTimer = null;
     for (const part of packets(this.take())) this.post(part);
@@ -486,11 +530,12 @@ export class Sync {
   }
 
   signal(kind, data) {
+    if (this.paused) return;
     fetch(`/api/boards/${this.boardId}/signal`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1', 'X-Vibeboard-User': String(this.user.id) },
       body: JSON.stringify({ clientId: this.clientId, kind, data }),
-    }).catch(() => {});
+    }).then(noteIdle).catch(() => {});
   }
 
   // Pakete über der keepalive-Grenze der Browser überstehen das Verlassen der Seite nicht

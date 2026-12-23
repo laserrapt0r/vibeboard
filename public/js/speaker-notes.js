@@ -1,7 +1,7 @@
 // Sprechernotizen: Text je Frame, den nur Bearbeitende sehen, und das Vortragsfenster für einen zweiten Bildschirm.
 // Die Notizen stehen nicht im Board-Stand, sondern werden erst bei Bedarf geladen; wer sie lesen darf, entscheidet der Server.
 import { T } from './i18n.js';
-import { h, api, modal, toast, ICONS } from './util.js';
+import { h, api, modal, toast, ICONS, watchActivity } from './util.js';
 import { app, getEl } from './core.js';
 
 const MAX_LENGTH = 5000;
@@ -111,6 +111,7 @@ function render() {
   const next = list[i + 1];
   // Nur bei Änderungen neu aufbauen: Sonst sprängen lange Notizen immer wieder an den Anfang
   const now = JSON.stringify([i, list.length, list[i].id, title(list[i]), text, title(next)]);
+  watchActivity(doc);
   if (now === shown) return;
   shown = now;
   const focused = doc.activeElement?.id;

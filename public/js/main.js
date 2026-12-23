@@ -1,6 +1,6 @@
 // Einstiegspunkt der Board-Seite
 import { T } from './i18n.js';
-import { api, h } from './util.js';
+import { api, h, setPerson } from './util.js';
 import { app, ensureThumb } from './core.js';
 import { initUI } from './ui.js';
 import { initCollab } from './collab.js';
@@ -83,6 +83,7 @@ async function boot() {
     return;
   }
   app.me = me;
+  setPerson({ id: me.id, guest: !!me.guest });
   app.user = { id: me.id, name: me.displayName, color: me.color };
   // Archiv: Die Oberfläche verhält sich wie beim Ansehen, app.realRole ist die eigentliche Rolle (Wiederherstellen, Löschen, Freigaben)
   app.archived = !!meta.archived;

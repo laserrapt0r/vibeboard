@@ -113,18 +113,25 @@ async function handlePage(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Methode nicht erlaubt');
   if (p === '/embed' && (await serveEmbed(res))) return undefined;
   const user = await auth.currentUser(req);
-  const toLogin = () => redirect(res, '/login?next=' + encodeURIComponent(p + url.search));
+  // idle: Nach dem Ende wegen Untätigkeit leitet die Anmeldeseite nicht von selbst zum Anmeldedienst weiter
+  const toLogin = () => redirect(res, `/login?${req._idleEnded ? 'idle=1&' : ''}next=` + encodeURIComponent(p + url.search));
   const noStore = { 'Cache-Control': 'no-store' };
 
   // Impressum und Datenschutzerklärung müssen ohne Anmeldung erreichbar sein
   if (p === '/impressum' || p === '/datenschutz') return serveFile(res, page('legal.html'));
   if (AUTH_PAGES.includes(p)) {
     if (user && ['/login', '/register'].includes(p)) return redirect(res, '/');
+    if (p === '/login' && req._idleEnded && !['idle', 'sso_error', 'loggedout'].some((k) => url.searchParams.has(k))) {
+      url.searchParams.set('idle', '1');
+      return redirect(res, p + url.search);
+    }
     return serveFile(res, page('auth.html'), noStore);
   }
   // Gastlink: Seite zum Beitreten (ohne Anmeldung)
   // Auch für verstümmelte Links: Die Seite erklärt dann, dass der Link nicht gilt
   if (/^\/g\/[^/]+$/.test(p)) return serveFile(res, page('guest.html'), noStore);
+  // Einladungslink eines Teams: Die Kennung steht hinter # und erreicht den Server erst mit der Anfrage der angemeldeten Person
+  if (p === '/join') return serveFile(res, page('join.html'), noStore);
   // Gäste sehen nur ihr Board
   if (user && user.role === 'guest' && !/^\/board\/[^/]+$/.test(p) && !p.includes('.')) {
     const link = await db.one('SELECT board_id FROM guest_links WHERE id = $1', [user.guest_link_id]);
@@ -187,6 +194,7 @@ async function handle(req, res, reqId) {
     else httpLog.debug('Anfrage', fields);
   });
   securityHeaders(req, res);
+  req._res = res; // für die Kopfzeile zur Leerlaufgrenze (lib/auth.js)
   try {
     const url = new URL(req.url, 'http://localhost');
     // Gastlink-Tokens stehen im Pfad – im Protokoll maskieren

@@ -42,8 +42,8 @@ const SECONDS = {
   'zusammenspiel': 211, 'kommentare-zellen-mindmap': 111, 'gleichzeitig-aendern': 110, 'offline': 89,
   'touch-export-karten': 89, 'praesentieren-formatieren': 79, 'rechte-bedienung': 70, 'hinweise-beim-arbeiten': 63,
   'datenverlust': 62, 'gemeinsam-tippen': 62, 'lesbarkeit-reihenfolge': 54, 'cursor-und-tabellen': 50,
-  'gaeste-pruefungen': 48, 'anordnung-karten': 47, 'symbole': 43, 'oberflaeche': 42,
-  'palette-format-formeln': 42, 'suche-wiederherstellen-mindmap': 35,
+  'gaeste-pruefungen': 48, 'anordnung-karten': 55, 'symbole': 43, 'oberflaeche': 42,
+  'teams-untaetigkeit-erscheinungsbild': 220, 'palette-format-formeln': 42, 'suche-wiederherstellen-mindmap': 35,
 };
 const seconds = (name) => SECONDS[name] || 20;
 function shard(names, spec) {

@@ -1,6 +1,6 @@
 // Beitritt per Gastlink: Name angeben, Datenschutzhinweis bestätigen, Board öffnen
 import { T, LOCALE } from './i18n.js';
-import { existing, h, api, loadPref } from './util.js';
+import { existing, h, api, loadPref, applyBrand } from './util.js';
 import { legalFooter, legalLinks } from './footer.js';
 
 const card = document.getElementById('guest');
@@ -21,6 +21,11 @@ async function main() {
   }
   card.innerHTML = '';
   card.append(brand());
+  applyBrand(card);
+  if (new URLSearchParams(location.search).has('idle')) {
+    card.append(h('h1', {}, T('Gastzugang beendet')), h('p', { class: 'muted' }, T('Du wurdest abgemeldet, weil länger nichts geschehen ist. Deine Beiträge bleiben auf dem Board. Zum Weitermachen öffne den Gastlink erneut.')));
+    return;
+  }
   if (!info.valid) {
     card.append(h('h1', {}, T('Link nicht gültig')), h('p', { class: 'muted' }, info.error || T('Dieser Gastlink ist abgelaufen, wurde gesperrt oder der Gastzugang ist abgeschaltet. Bitte frage die Person, die dir den Link geschickt hat, nach einem neuen.')));
     return;

@@ -7,11 +7,14 @@ import { TEMPLATES } from './templates.js';
 import { templateGallery, loadCustom, byRecent, loadTemplate, markTemplateUsed, fillPreview } from './gallery.js';
 import { menu } from './menu.js';
 import { openShareDialog } from './share.js';
-import { openProfileDialog, accountMenuItems, webhooksEnabled } from './account.js';
+import { openProfileDialog, accountMenuItems, webhooksEnabled, brandingReady } from './account.js';
+import { teamLinksSection } from './team-links.js';
+import { sha256 } from './sha256.js';
 import { legalFooter } from './footer.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
 let data = { owned: [], shared: [], teams: [], folderList: [] };
+let loaded = false; // vorher ist nicht bekannt, welche Teams und Ordner es gibt
 // Ansicht: start | tasks | all | favorites | mine | shared | archive | trash | folder (id) | team (id, optional mit Ordner im Team)
 let view = location.hash === '#aufgaben' ? { kind: 'tasks' } : location.hash === '#einladungen' ? { kind: 'start' } : loadPref('dashView', { kind: 'start' });
 const BOARD_VIEWS = new Set(['all', 'favorites', 'mine', 'shared', 'archive', 'folder', 'team']);
@@ -27,6 +30,7 @@ async function load(quiet) {
   } catch (e) {
     toast(T('Boards konnten nicht geladen werden: ') + e.message);
   }
+  loaded = true;
   render();
 }
 
@@ -489,6 +493,7 @@ function renderNav() {
 function renderBoards() {
   // Ansicht existiert nicht mehr (Ordner gelöscht, Team verlassen)
   if ((view.kind === 'folder' && !folderById(view.id)) || (view.kind === 'team' && !teamById(view.id))) {
+    if (!loaded) return; // Aufgaben oder Papierkorb waren schneller da als die Boards
     view = { kind: 'all' };
     return render();
   }
@@ -754,6 +759,8 @@ async function openTeamDialog(id) {
         body.append(h('div', {}, h('div', { class: 'label' }, T`Offene Einladungen (${t.invitations.length + t.pending.length})`), inv));
       }
     }
+    if (admin && t.links) body.append(teamLinksSection(id, t.name));
+    if (admin && t.domains.length) body.append(h('p', { class: 'muted small' }, T`Personen mit einer bestätigten Adresse dieser Domains werden bei der Anmeldung von selbst Mitglied: ${t.domains.join(', ')}. Das legt die Administration fest.`));
     const list = h('div', { class: 'members' });
     for (const u of t.members) {
       const self = me && u.id === me.id;
@@ -896,6 +903,17 @@ function renderUser() {
   }
 }
 
+// Willkommenstext der Administration. Ausgeblendet bleibt er, bis sich der Text ändert.
+function renderBanner(text) {
+  const box = document.getElementById('dash-banner'), mark = sha256(text).slice(0, 16);
+  if (!text || loadPref('bannerSeen', '') === mark) return;
+  box.replaceChildren(h('div', { class: 'dash-welcome', role: 'note' }, h('p', {}, text),
+    h('button', { class: 'icon-btn small', title: T('Ausblenden'), html: ICONS.close, onclick: () => {
+      savePref('bannerSeen', mark);
+      box.replaceChildren();
+    } })));
+}
+
 function applyDark() {
   document.body.classList.toggle('dark', !!dark);
   document.getElementById('dash-dark').innerHTML = ICONS.moon;
@@ -978,6 +996,7 @@ importInput.addEventListener('change', async () => {
     return;
   }
   renderUser();
+  brandingReady.then(({ banner }) => renderBanner(banner));
   renderTemplates();
   Promise.all([loadCustom(), designReady]).then(([r]) => {
     templateState = r;

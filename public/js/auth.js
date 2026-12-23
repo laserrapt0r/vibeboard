@@ -1,6 +1,6 @@
 // Anmelden (inkl. Zwei-Faktor), Registrieren, E-Mail bestätigen, Kennwort vergessen / zurücksetzen
 import { T } from './i18n.js';
-import { h, append, api, loadPref } from './util.js';
+import { h, append, api, loadPref, applyBrand } from './util.js';
 import { passwordMeter } from './pwmeter.js';
 import { legalFooter } from './footer.js';
 
@@ -43,6 +43,7 @@ function shell(title, subtitle, ...content) {
   const brand = logo();
   brand.querySelector('span').textContent = config.siteName;
   append(box, brand, h('h1', {}, title), subtitle ? h('p', { class: 'muted' }, subtitle) : null, ...content);
+  applyBrand(box);
   document.title = `${title} – ${config.siteName}`;
   box.querySelector('input:not([type=hidden]):not([hidden])')?.focus();
 }
@@ -84,10 +85,11 @@ function renderLogin() {
   const ssoError = params.get('sso_error');
   // Direkt weiterleiten – außer nach einer Abmeldung oder einem Fehler, sonst gäbe es eine Schleife
   const auto = auth.sso.find((p) => p.id === auth.auto);
-  if (auto && !ssoError && !params.has('loggedout') && !params.has('local')) return location.replace(`${auto.url}?next=${encodeURIComponent(nextUrl())}`);
+  if (auto && !ssoError && !params.has('loggedout') && !params.has('idle') && !params.has('local')) return location.replace(`${auto.url}?next=${encodeURIComponent(nextUrl())}`);
   const err = errorBox();
   const ssoAlert = ssoError ? h('div', { class: 'form-error', role: 'alert' }, SSO_ERRORS[ssoError] || SSO_ERRORS.failed) : null;
   // Ohne Verzeichnis gibt es für die meisten kein Formular mehr: Es bleibt als Notzugang der Administration erreichbar
+  const idleNote = params.has('idle') ? h('p', { class: 'notice', role: 'status' }, T('Du wurdest abgemeldet, weil länger nichts geschehen ist.')) : null;
   const formFirst = auth.local === 'all' || auth.ldap;
   const extra = h('div');
   const login = field(auth.ldap ? T('Anmeldename oder E-Mail-Adresse') : T('E-Mail-Adresse'), { type: 'text', inputmode: auth.ldap ? 'text' : 'email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false' },
@@ -117,8 +119,8 @@ function renderLogin() {
     config.registration !== 'closed' ? h('span', {}, T('Noch kein Konto? '), h('a', { href: '/register' + location.search }, T('Registrieren'))) : null);
   const sso = ssoButtons();
   const ssoBox = sso.length ? h('div', { class: 'auth-sso' }, sso) : null;
-  if (formFirst) return shell(T('Anmelden'), null, ssoAlert, ssoBox, sso.length ? h('p', { class: 'auth-or' }, T('oder')) : null, form, links);
-  shell(T('Anmelden'), null, ssoAlert, ssoBox,
+  if (formFirst) return shell(T('Anmelden'), null, idleNote, ssoAlert, ssoBox, sso.length ? h('p', { class: 'auth-or' }, T('oder')) : null, form, links);
+  shell(T('Anmelden'), null, idleNote, ssoAlert, ssoBox,
     h('details', { class: 'auth-local', open: params.has('local') }, h('summary', {}, T('Lokales Administrator-Konto')), form));
 }
 

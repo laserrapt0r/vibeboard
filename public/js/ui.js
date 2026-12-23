@@ -1,6 +1,6 @@
 // Benutzeroberfläche des Board-Editors
 import { T, LOCALE, guestName } from './i18n.js';
-import {
+import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
   initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf } from './util.js';
 import { fieldForm } from './card-fields.js';
@@ -2878,6 +2878,7 @@ function buildTopbar() {
     h('span', { class: 'top-sep' }),
     strip, moreBtn,
   );
+  applyBrand(top);
   const right = $('#topright');
   const moderateBtn = h('button', { class: 'btn small top-label', id: 'btn-moderate', 'aria-haspopup': 'menu', onclick: () => menu(moderateBtn, moderateItems(moderateBtn), { placement: 'bottom' }) }, h('span', { html: ICONS.shield }), T('Moderieren'));
   const account = h('button', { class: 'avatar', id: 'btn-account', 'aria-haspopup': 'menu', onclick: () => openAccount(account) });

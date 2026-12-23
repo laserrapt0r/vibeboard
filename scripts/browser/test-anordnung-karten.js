@@ -1,6 +1,6 @@
 // Anordnung neuer Elemente, Kanban und Karten, Live-Listen, Automatikfarbe im hellen Design
 const fs = require('fs');
-const { launch, BASE, TMP, boardMenu } = require('./lib');
+const { launch, BASE, TMP, boardMenu, ctxMore, pickMenu } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x).slice(0, 400)));
@@ -358,6 +358,59 @@ const template = (p, id) =>
   await core(A, (c) => c.undo());
   await wait(200);
   ok((await els(A)).length === 1, 'Rückgängig nimmt Anlegen und Text in einem Schritt');
+
+  {
+    console.log('=== Automatisch anordnen');
+    await open('Anordnen');
+    // Verbundene Notizen kreuz und quer: s ist selbst gesperrt, e liegt auf einer gesperrten Ebene
+    const at = { a: [600, 700], b: [0, 0], s: [900, 100], c: [300, 1200], e: [-500, 500] };
+    const nid = {};
+    for (const [k, [x, y]] of Object.entries(at)) nid[k] = await mk(A, 'sticky', { x, y, text: k });
+    for (const [p, q] of ['ab', 'bs', 'bc', 'ce']) await mk(A, 'connector', { from: { id: nid[p] }, to: { id: nid[q] } });
+    const layerId = await A.evaluate(async () => (await import('/js/card-fields.js')).newKey('l_'));
+    const until = (fn, ...a) => A.waitForFunction(`import('/js/core.js').then((c) => (${fn})(c, ...${JSON.stringify(a)}))`, { timeout: 8000 });
+    await core(A, (c, id) => c.app.sync.op({ op: 'layers', action: 'add', item: { id, name: 'Fest' } }), layerId);
+    await until((c, id) => c.app.session.layers?.some((l) => l.id === id), layerId);
+    await core(A, (c, n, id) => { c.act(() => c.updateEl(n.s, { locked: true })); c.setSelection([n.e]); c.moveToLayer(id); c.app.sync.op({ op: 'layers', action: 'set', item: { id, locked: true } }); }, nid, layerId);
+    await until((c, id) => !c.getEl(id).locked && c.isLocked(c.getEl(id)), nid.e);
+    const spots = async () => Object.fromEntries(await Promise.all(Object.entries(nid).map(async ([k, id]) => { const e = await get(A, id); return [k, [e.x, e.y]]; })));
+    const arrange = async (how) => {
+      await core(A, (c, id) => c.setSelection([id]), nid.a);
+      await wait(250);
+      await ctxMore(A, 'Automatisch anordnen');
+      await pickMenu(A, how);
+      await wait(200);
+      return spots();
+    };
+    const fixed = (p) => ['s', 'e'].every((k) => String(p[k]) === String(at[k]));
+    const errsBefore = errs.length;
+    let pos = await arrange('Von links nach rechts');
+    ok(pos.a[0] < pos.b[0] && pos.b[0] < pos.c[0], 'Von links nach rechts: Reihenfolge der Verbindungen', pos);
+    ok(fixed(pos), 'Gesperrtes Element und Element auf gesperrter Ebene bleiben stehen', pos);
+    pos = await arrange('Von oben nach unten');
+    ok(pos.a[1] < pos.b[1] && pos.b[1] < pos.c[1] && fixed(pos), 'Von oben nach unten ebenso', pos);
+    pos = await arrange('Als Mindmap');
+    ok(pos.a[0] < pos.b[0] && pos.b[0] < pos.c[0] && fixed(pos), 'Als Mindmap ebenso', pos);
+    await core(A, (c) => c.undo());
+    await wait(150);
+    pos = await spots();
+    ok(pos.a[1] < pos.b[1] && pos.b[1] < pos.c[1], 'Rückgängig nimmt das Anordnen in einem Schritt zurück', pos);
+
+    await open('Bahnen');
+    const laneFrame = await mk(A, 'frame', { x: 0, y: 0, w: 1200, h: 800, title: 'Ablauf', lanes: [{ title: 'Eins' }, { title: 'Zwei' }] });
+    const l1 = await mk(A, 'sticky', { x: 700, y: 60, text: 'l1' });
+    const l2 = await mk(A, 'sticky', { x: 300, y: 500, text: 'l2' });
+    const l3 = await mk(A, 'sticky', { x: 950, y: 520, text: 'l3', locked: true });
+    await mk(A, 'connector', { from: { id: l1 }, to: { id: l2 } });
+    await core(A, (c, id) => c.setSelection([id]), laneFrame);
+    await wait(250);
+    await ctxMore(A, 'In den Bahnen anordnen');
+    await wait(200);
+    const [p1, p2, p3, lf] = await Promise.all([l1, l2, l3, laneFrame].map((id) => get(A, id)));
+    ok(p1.x < p2.x && p1.y + p1.h <= lf.h / 2 && p2.y >= lf.h / 2, 'In den Bahnen anordnen: nach Abfolge, jede Notiz in ihrer Bahn', { p1, p2 });
+    ok(p3.x === 950 && p3.y === 520, 'Auch dort bleibt ein gesperrtes Element stehen', p3);
+    ok(errs.length === errsBefore, 'Anordnen ohne Skriptfehler', errs);
+  }
 
   console.log('=== Bilder und Dateien suchen freien Platz');
   await open('Hochladen');

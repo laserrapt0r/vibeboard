@@ -89,6 +89,7 @@
   - Wird ein Team gelöscht, bleiben die Boards beim Besitzer, sind aber nicht mehr für das Team freigegeben.
   - Geändert in 4.0.0: Mitglieder werden nicht mehr direkt hinzugefügt, sondern eingeladen und müssen annehmen ([REQ-BOARD-008](#req-board-008-einladungen-in-teams)).
   - Geändert in 4.12.0: Dürfen nur Administratoren Teams anlegen, zeigt die Übersicht allen anderen kein „+“ mehr.
+  - Geändert in 4.36.0: Mitglied wird man auch über einen Einladungslink ([REQ-BOARD-023](#req-board-023-einladungslink-für-teams)) oder die Domain der eigenen Adresse ([REQ-ADMIN-021](10-administration.md)). Das Ausscheiden aus einem Team wird vermerkt, solange Team und Konto bestehen.
 
 ### REQ-BOARD-008 Einladungen in Teams
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -101,6 +102,7 @@
   - Team-Verwaltende sehen offene Einladungen (Name, E-Mail-Adresse, Rolle, Zeitpunkt) und können sie zurückziehen; die Benachrichtigung der eingeladenen Person verschwindet dann. Doppelte Einladungen und Einladungen bereits vorhandener Mitglieder werden abgelehnt.
   - Mitglieder sehen die E-Mail-Adressen anderer Mitglieder nicht, Team-Verwaltende schon (zur Unterscheidung gleichnamiger Personen).
   - Wird ein Team oder ein Konto gelöscht, verschwinden auch die Einladungen.
+  - Geändert in 4.36.0: Daneben gibt es den Einladungslink, der ebenfalls eine ausdrückliche Bestätigung verlangt. Ausnahme ist die Zuordnung nach Domain durch die Administration: Sie wirkt ohne Zustimmung, austreten geht jederzeit. Wird eine Person entfernt, verfällt ihre offene Einladung. Eine angenommene Einladung hebt den Vermerk über das Ausscheiden auf.
 
 ### REQ-BOARD-009 Papierkorb
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -279,3 +281,17 @@
   - Bei einem Frame gehört dazu, was mit der Mitte darin liegt. Der Name des Boards und alles Übrige verlassen den Server nicht. Wird der Frame gelöscht, privat oder verborgen, zeigt die Einbettung nichts mehr.
   - Der Dialog weist darauf hin, dass die Adresse auch ohne die einbettende Seite funktioniert, später Hinzugefügtes ebenfalls zu sehen ist und Vergrößern oder Verschieben eines Frames mehr veröffentlicht.
   - Ist die Einbettung nicht verfügbar, fragt die Seite nur noch etwa alle zehn Minuten nach, in einem verborgenen Tab gar nicht.
+
+### REQ-BOARD-023 Einladungslink für Teams
+- **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Viele Personen treten einem Team bei, ohne einzeln eingeladen zu werden.
+- **Akzeptanzkriterien:**
+  - Team-Verwaltende erzeugen Links, sofern die Administration es erlaubt (Standard: aus): 1 bis 90 Tage gültig (Vorgabe 7), für 1 bis 500 Beitritte (Vorgabe 25), höchstens 10 gültige je Team. Der Link erscheint nur einmal und lässt sich jederzeit widerrufen.
+  - Gespeichert ist nur der Hash. Die Kennung steht hinter `#` und erscheint in keinem Protokoll.
+  - Ohne Anmeldung verrät die Seite nichts über das Team. Angemeldet zeigt sie Teamname, einladende Person und Mitgliederzahl und fragt nach; erst die Bestätigung führt zum Beitritt, immer als einfaches Mitglied.
+  - Der Link legt kein Konto an. Für die Registrierung gelten die Regeln der Instanz. Gäste können nicht beitreten.
+  - Die Höchstzahl gilt auch bei gleichzeitigen Beitritten. Wer schon Mitglied ist, verbraucht keinen Beitritt.
+  - Von anderen Entfernte kommen über einen Link nicht zurück, selbst Ausgetretene schon.
+  - Verwaltet die erstellende Person das Team nicht mehr (herabgestuft, entfernt, gesperrt, Admin-Rolle verloren, auch über SCIM oder eine Gruppe des Anmeldedienstes), ist der Link endgültig widerrufen. Bekommt sie das Recht zurück, lebt er nicht wieder auf. Abschalten durch die Administration widerruft nach einer Rückfrage alle Links; Einschalten belebt sie nicht wieder.
+  - Ungültige, abgelaufene, verbrauchte und widerrufene Links erhalten dieselbe Antwort.
+  - Anlegen, Widerrufen und Beitreten stehen im Sicherheitsprotokoll.

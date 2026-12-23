@@ -2,6 +2,7 @@
 import { T } from './i18n.js';
 import { h, modal } from './util.js';
 import { app, saveSettings } from './core.js';
+import { brandingReady } from './account.js';
 
 // Bewegen auf der Fläche kommt auch im einmaligen Tipp vor: Beide sagen dasselbe
 const firstSteps = () => [
@@ -101,6 +102,8 @@ export function openHelp(tab = 'start') {
     return view;
   };
   const first = show(tab);
-  modal(T('Hilfe'), h('div', { class: 'help' }, h('div', { class: 'row wrap help-tabs' }, buttons), body), { wide: true });
+  const tabs = h('div', { class: 'row wrap help-tabs' }, buttons);
+  modal(T('Hilfe'), h('div', { class: 'help' }, tabs, body), { wide: true });
+  brandingReady.then(({ help }) => help && tabs.append(h('a', { class: 'btn small', id: 'own-help', href: help.url, target: '_blank', rel: 'noopener noreferrer' }, help.label)));
   first.focus?.();
 }
