@@ -556,3 +556,12 @@
   - Eine Datei darf höchstens 128 KB Stilregeln mit 5000 Selektoren, 1000 Angaben zu Namensräumen und 32 Ebenen enthalten. `npm run test:svg` misst feindliche Dateien in voller Größe.
   - Auf dem Board liegt eine Kopie als Bild mit dem Namen der Form als Beschreibung. Wer das Paket ändert oder löscht, verändert kein Board, und kein Board verrät ein Paket: Die Kopie enthält Zeichnung und Namen der Form, aber keine Kennung des Pakets.
   - Mit dem Konto bzw. dem Team werden auch seine Pakete gelöscht. Anlegen, Hochladen und Löschen stehen im Sicherheitsprotokoll.
+
+### REQ-ELEM-045 Organigramm aus Text oder CSV
+- **Seit:** 4.43.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Ein Organigramm entsteht aus einer Liste von Personen und Rollen und ordnet sich von selbst.
+- **Akzeptanzkriterien:**
+  - „Organigramm …“ im Bereich „Importieren“ des Boardmenüs nimmt eine Person je Zeile („Name – Rolle“), Einrückung bestimmt, an wen sie berichtet. Eine Vorschau zeigt das Ergebnis vor dem Einfügen.
+  - Eine CSV-Datei mit den Spalten Name, Rolle und Vorgesetzte füllt den Text. Eine Spalte ID macht gleiche Namen eindeutig. Die Datei bleibt im Browser. Fehlende Vorgesetzte, Kreise und mehrdeutige Namen nennt eine Meldung, statt geraten zu werden.
+  - Mehrere Spitzen stehen nebeneinander. Höchstens 300 Personen und 20 Ebenen auf einmal.
+  - Es entstehen Formen und Verbindungen einer Mindmap, die nach unten wächst und sich laufend ordnet (REQ-ELEM-033). Anlegen, Umhängen, Einklappen, Exporte und Rechte gelten daher wie dort. Die Personen sind keine Karten und erscheinen nicht unter den Aufgaben.

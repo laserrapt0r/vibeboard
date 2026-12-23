@@ -1560,7 +1560,7 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 .crop-grip.bl { left: -9px; bottom: -9px; cursor: nesw-resize; }
 .crop-grip.br { right: -9px; bottom: -9px; cursor: nwse-resize; }
 
-/* Kanban und Zeitleiste */
+/* Kanban, Zeitleiste und Matrix */
 .modal.views { width: min(1400px, calc(100vw - 32px)); height: calc(100vh - 32px); }
 .view-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .card-views { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; }
@@ -1695,7 +1695,24 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 .config-pick { flex: 1; min-width: 0; display: flex; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
 .config-pick:not(:disabled) { cursor: pointer; }
 .layer-list { padding: 0 8px; }
-.kanban-by { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.kanban-by, .card-by { display: inline-flex; align-items: center; gap: 6px; }
+.card-tools select, .card-filter select { max-width: 220px; }
+.card-filter form.row { flex-wrap: wrap; }
+.card-filter input[type=search] { width: 220px; }
+.card-chip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-grid-scroll { flex: 1; min-height: 0; overflow: auto; }
+.card-grid { border-collapse: separate; border-spacing: 6px; }
+.card-grid th, .card-grid td { text-align: left; vertical-align: top; }
+.card-grid thead th, .card-grid thead td { position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 4px 6px; min-width: 230px; max-width: 260px; overflow-wrap: anywhere; }
+.card-grid thead td { min-width: 140px; }
+.card-grid tbody th { position: sticky; left: 0; z-index: 1; background: var(--panel); padding: 6px; width: 160px; max-width: 200px; overflow-wrap: anywhere; }
+.card-grid tbody td { background: var(--panel-2); border-radius: 8px; padding: 8px; }
+.card-grid td.over { outline: 2px solid var(--accent); }
+.card-cell { display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
+.card-cell .kanban-plus { align-self: flex-start; }
+.card-fold { border: 0; background: none; padding: 0; text-align: left; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; }
+.tl-beyond { position: sticky; left: 4px; line-height: 26px; }
+.tl-group { display: flex; align-items: center; gap: 8px; padding: 8px 4px 4px; border-top: 1px solid var(--border); position: sticky; left: 0; width: max-content; max-width: 100%; }
 
 /* Gruppenarbeit */
 #breakout-banner {

@@ -30,6 +30,7 @@ import './element-tools.js';
 import './connection-list.js';
 import './tool-presets.js';
 import './layout-blocks.js';
+import './org-chart.js';
 import './image-search.js';
 import './key-nav.js';
 import './a11y-check.js';

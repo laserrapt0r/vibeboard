@@ -98,6 +98,47 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     send(b, ed, { op: 'patch', id: 'c1', set: {}, unset: ['cf_text'] });
     assert.strictEqual(b.elements.get('c1').cf_text, undefined, 'Entfernen geht weiter');
   }
+  // Beginn, Fälligkeit und Namen: Neue Werte brauchen einen echten Tag im Zeitraum, vorhandene bleiben beim Ändern anderer Felder stehen
+  {
+    const long = 'N'.repeat(300);
+    const b = board([card('c1', { start: '2027-01-04', due: '2027-01-08' }), card('alt', { start: '0202-01-05', due: '2027-02-31', assignee: long }), card('weg', { due: '9999-99-99' })], { cardFields: [field('cf_team', 'select', { options: ['Web'] }), field('cf_sprint', 'select', { options: ['S1'] })] });
+    const ed = person(b, 2, 'editor'), el = (id) => b.elements.get(id);
+    const { contentHash } = require('../lib/review-content');
+    const area = { id: 'f', ...frame('f', 0), x: -100, y: -100, w: 5000, h: 5000 };
+    for (const due of ['2027-02-31', '9999-12-31', '0001-01-01', '1899-12-31', '2200-01-01', '2027-13-01']) {
+      const reply = send(b, ed, { op: 'patch', id: 'c1', set: { due } });
+      assert.deepStrictEqual([el('c1').due, reply.refused, reply.revert[0].el.due], ['2027-01-08', 'cardDate', '2027-01-08'], due);
+    }
+    for (const due of ['1900-01-01', '2199-12-31', '2028-02-29']) assert.ok(!send(b, ed, { op: 'patch', id: 'c1', set: { due } }).refused && el('c1').due === due, due);
+    send(b, ed, { op: 'patch', id: 'c1', set: {}, unset: ['due'] });
+    assert.strictEqual(el('c1').due, undefined, 'Entfernen geht weiter');
+    // Altbestand: andere Felder ändern und verschieben schadet ihm nicht, auch nicht mit dem ganzen Stand eines älteren Browsers
+    const before = contentHash(b, area);
+    assert.ok(!send(b, ed, { op: 'patch', id: 'alt', set: { z: 9 } }).refused);
+    assert.ok(!send(b, ed, { op: 'upsert', el: { ...el('alt') } }).refused);
+    assert.strictEqual(contentHash(b, area), before, 'Prüfsumme bleibt');
+    send(b, ed, { op: 'patch', id: 'alt', set: { title: 'neu' } });
+    assert.deepStrictEqual([el('alt').title, el('alt').start, el('alt').due, el('alt').assignee], ['neu', '0202-01-05', '2027-02-31', long]);
+    // Löschen und Rückgängig bringt ihn zurück, aber keinen anderen falschen Wert
+    const old = { ...el('weg') };
+    send(b, ed, { op: 'delete', id: 'weg' });
+    send(b, ed, { op: 'upsert', el: old });
+    assert.strictEqual(el('weg').due, '9999-99-99');
+    send(b, ed, { op: 'delete', id: 'weg' });
+    send(b, ed, { op: 'upsert', el: { ...old, due: '9998-01-01' } });
+    assert.strictEqual(el('weg').due, '9999-99-99', 'es gilt der Wert, den die Karte vorher hatte');
+    // Neu angelegt
+    const made = send(b, ed, { op: 'upsert', el: card('neu', { start: '2027-02-31', due: '2027-03-01', assignee: long }) });
+    assert.deepStrictEqual([el('neu').start, el('neu').due, el('neu').assignee.length, made.refused], [undefined, '2027-03-01', 200, 'cardDate']);
+    // Zug über zwei Felder, eines gilt nicht mehr: Das andere ist gespeichert, und die Person erfährt es
+    const half = send(b, ed, { op: 'patch', id: 'c1', set: { cf_team: 'Web', cf_sprint: 'S9' } });
+    assert.deepStrictEqual([el('c1').cf_team, el('c1').cf_sprint, half.refused], ['Web', undefined, 'cardField']);
+    assert.ok(!send(b, ed, { op: 'patch', id: 'c1', set: { cf_sprint: 'S1' } }).refused);
+    // An fremdem Privatem verrät die Antwort nichts: weder ob es ein falscher Wert war noch dass es einer Karte galt
+    const p = board([card('p1', { priv: '9', privName: 'X' })], { cardFields: [field('cf_sprint', 'select', { options: ['S1'] })] });
+    const other = person(p, 2, 'editor');
+    for (const set of [{ cf_sprint: 'S9' }, { due: '2027-02-31' }, { cf_sprint: 'S1' }]) assert.strictEqual(send(p, other, { op: 'patch', id: 'p1', set }).refused, undefined);
+  }
   // Feld löschen: Geschütztes auf dem Board, mit und ohne Wert – die Ablehnung darf keinen Unterschied machen
   for (const [what, els, session] of [
     ['Moderation', [card('c1')], { moderation: { active: true, by: 'O', byId: '1', facilitators: ['1'], editLock: false, reserveTools: false } }],

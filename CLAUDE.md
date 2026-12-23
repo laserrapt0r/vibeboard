@@ -24,6 +24,7 @@ aktualisieren → testen.
 - Rechte entziehen: erst schreiben, dann sofort `boards.kickUser`, erst danach aufräumen (`tidyUp`).
 - Board-Operationen (Rechte, Umfang der Verteilung) im Speicher prüfen: `npm run test:ops`.
 - Visio-Export: `public/js/vsdx-export.js` (`npm run test:vsdx -- datei.vsdx` schreibt eine Probedatei zum Ansehen).
+- Kartenansichten (Kanban, Zeitleiste, Matrix): `public/js/card-groups.js` ordnet und filtert, `public/js/card-views.js` zeichnet. Organigramm: `public/js/org-parse.js` rechnet, das Ergebnis ist eine Mindmap (`npm run test:cards`).
 - Umwandeln, Form in Linie, Lasso: `public/js/convert.js` rechnet (`npm run test:convert`), `public/js/element-tools.js` bedient. Hintergrundfarbe: `boardBackground`/`inkOn` in `public/js/util.js`.
 - Abgleich gleichzeitiger Änderungen: `public/js/merge.js` (`npm run test:sync`).
 - Abstimmungen: `lib/voting.js` (Zustand, Schwärzung je Person), im Browser `public/js/vote-rules.js` und `collab.js`.

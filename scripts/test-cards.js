@@ -1,0 +1,172 @@
+'use strict';
+// Prüft Gruppieren, Filtern und Einordnen von Karten (public/js/card-groups.js) und das Organigramm (public/js/org-parse.js) ohne Browser.
+// Aufruf: npm run test:cards
+const assert = require('assert');
+require('./dom-stub');
+
+(async () => {
+  const g = await import('../public/js/card-groups.js');
+  const o = await import('../public/js/org-parse.js');
+  const { safeEl, renderSvgDocument } = await import('../public/js/render.js');
+  const same = (a, b, m) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m);
+  const done = /erledigt/i;
+  const fields = [{ id: 'fs', name: 'Sprint', type: 'select', options: ['S1', 'S2'] }, { id: 'fn', name: 'Aufwand', type: 'number' }, { id: 'fd', name: 'Abgabe', type: 'date' }, { id: 'ft', name: 'Kunde', type: 'text' }];
+  const dims = g.dimensions(fields);
+  const dim = (id) => dims.find((d) => d.id === id);
+  const cards = [
+    { id: 'a', title: 'Anmeldung', status: 'Offen', assignee: 'Kim', assigneeId: '1', coAssignees: [{ name: 'Lee', id: '2' }], priority: 'high', fs: 'S2', fn: '10', fd: '2027-01-02', ft: 'Öl' },
+    { id: 'b', title: 'Bericht', status: 'Erledigt', assignee: 'kim', fs: 'S9', fn: '9', fd: '2026-12-30', ft: 'Zebra', tags: ['Eilig'] },
+    { id: 'c', title: 'Karte', assignee: 'Alex', priority: 'critical', ft: 'Ost' },
+    { id: 'd', title: 'Doku', status: ' Offen ' },
+  ];
+  const who = g.peopleOf(cards);
+  const keys = (id, opts) => g.groupsOf(cards, dim(id), who, { done, ...opts }).list.map((x) => x.key);
+
+  /* ---- Gruppen und Reihenfolge ---- */
+  same(keys('status', { onBoard: ['Neu', 'Offen'], extra: ['Später'] }), ['', 'Neu', 'Offen', 'Später', 'Erledigt'], 'Board zuerst, Erledigtes zuletzt');
+  same(keys('person'), ['', 'name:alex', 'id:1'], 'eingetragener Name zählt zum einzigen Konto, das so heißt');
+  same(keys('priority'), ['', 'critical', 'high', 'medium', 'low']);
+  same(keys('fs'), ['', 'S1', 'S2', 'S9'], 'Auswahlwerte in ihrer Reihenfolge, Verschwundenes dahinter');
+  same(keys('fn'), ['', '9', '10'], 'Zahlen nach Wert');
+  same(keys('fd'), ['', '2026-12-30', '2027-01-02']);
+  same(keys('ft'), ['', 'Öl', 'Ost', 'Zebra']);
+  same(g.groupsOf(cards.slice(0, 1), dim('person'), who, {}).list.map((x) => x.key), ['id:1'], '„Ohne“ nur bei Bedarf');
+  same(g.groupsOf(cards.slice(0, 1), dim('person'), who, { none: true }).list.map((x) => x.key), ['', 'id:1']);
+  const twins = g.peopleOf([{ assignee: 'Kim', assigneeId: '1' }, { assignee: 'Kim', assigneeId: '2' }, { assignee: 'Kim' }]);
+  same([...twins.people.keys()], ['id:1', 'id:2', 'name:kim'], 'bei zwei gleichnamigen Konten wird nicht geraten');
+
+  /* ---- Obergrenze ---- */
+  const many = Array.from({ length: 200 }, (_, i) => ({ id: 'm' + i, ft: 'Wert ' + i }));
+  const capped = g.groupsOf(many, dim('ft'), who, { max: 60 });
+  assert.strictEqual(capped.list.length, 60);
+  assert.strictEqual(capped.list[59].key, g.REST);
+  assert.strictEqual(many.filter((c) => capped.of(c) === g.REST).length, 141, 'keine Karte geht verloren');
+  assert.ok(!g.canTake(dim('ft'), g.REST));
+  same(g.changesFor(many[0], dim('ft'), g.REST, who), {}, 'in der Sammelgruppe lässt sich nichts ablegen');
+
+  const find = many.filter((c) => c.ft === 'Wert 170' || c.ft === 'Wert 190');
+  const hit = g.groupsOf(many, dim('ft'), who, { max: 60, hits: find });
+  assert.ok(find.every((c) => hit.of(c) === c.ft) && hit.list.length === 60 && hit.list[0].key === 'Wert 0', 'Treffer eines Filters verschwinden nicht in „Weitere“');
+  same(hit.list.slice(-3).map((x) => x.key), ['Wert 170', 'Wert 190', g.REST], 'die Reihenfolge bleibt');
+
+  /* ---- Gleiche Zahl, gleiche Gruppe ---- */
+  const nums = ['1', '1.0', '01', '1.50', '1.5', '-0', '0', '0.0', '-2.10', '100', '123456789012345.1234567891'].map((fn, i) => ({ id: 'n' + i, fn }));
+  same(g.groupsOf(nums, dim('fn'), who, {}).list.map((x) => x.key), ['-2.1', '0', '1', '1.5', '100', '123456789012345.1234567891']);
+  same(g.changesFor(nums[1], dim('fn'), '1', who), {}, 'gleiche Zahl ändert nichts');
+
+  /* ---- Filter folgt der Person ---- */
+  same([...g.followPeople(new Map([['name:kim', 'Kim'], ['name:alex', 'Alex'], ['', 'Ohne']]), who)], [['id:1', 'Kim'], ['name:alex', 'Alex'], ['', 'Ohne']]);
+  same([...g.followPeople(new Map([['name:kim', 'Kim']]), twins).keys()], ['name:kim'], 'bei zwei gleichnamigen Konten wird nicht geraten');
+
+  /* ---- Wie viel gezeichnet wird ---- */
+  const sum = (l) => l.reduce((a, b) => a + b, 0);
+  same(g.shares([3, 0, 7], 500, 100), [3, 0, 7]);
+  same(g.shares([1000, 2, 1000], 100, 80), [49, 2, 49], 'kleine Zellen ganz, der Rest geteilt');
+  for (const [cells, size] of [[1600, 5], [1600, 1], [150, 20], [6, 5000], [1, 9]]) {
+    const out = g.shares(new Array(cells).fill(size), 500, 100);
+    assert.ok(sum(out) <= 500 && out.every((n) => n <= Math.min(size, 100)) && sum(out) >= Math.min(500, cells * Math.min(size, 100)) - cells, `${cells} Zellen zu ${size}: ${sum(out)}`);
+  }
+
+  /* ---- Zeitraum der Zeitleiste ---- */
+  const day = g.toDay;
+  same(['2027-02-31', '9999-99-99', '', '2027-1-1', undefined].map((s) => Number.isNaN(day(s))), [true, true, true, true, true], 'Tage, die es nicht gibt');
+  same([g.fromDay(day('2028-02-29') + 1), day('1970-01-02')], ['2028-03-01', 1]);
+  const now = day('2026-12-23'), span = (list) => {
+    const s = g.daySpan(list.map(([a, b]) => [day(a), day(b || a)]), now, 3660);
+    assert.ok(s.last >= s.first && s.last - s.first <= 3661, 'begrenzt');
+    return [g.fromDay(s.first), g.fromDay(s.last)];
+  };
+  same(span([]), ['2026-12-23', '2027-01-22']);
+  same(span([['2027-01-04', '2027-01-08']]), ['2026-12-23', '2027-01-08'], 'heute gehört dazu');
+  same(span([['0202-01-05', '2027-01-08'], ['2027-01-04'], ['9999-12-31'], ['2027-02-31']]), ['2026-12-23', '2027-01-04'], 'vertippte Jahre schieben nichts zusammen');
+  same(span([['1950-01-01'], ['1952-01-01']]), ['1950-01-01', '1952-01-01'], 'altes Board ohne heute');
+  same(span([['1950-01-01'], ['1950-02-01'], ['0001-01-01'], ['9999-12-31']])[0], '1950-01-01');
+  span([['0001-01-01', '9999-12-31']]);
+
+  /* ---- Einordnen ---- */
+  const st = g.groupsOf(cards, dim('status'), who, { done }), pe = g.groupsOf(cards, dim('person'), who, {});
+  const placed = g.place(cards, pe.of, st.of);
+  same([...placed].map(([r, m]) => [r, [...m].map(([k, l]) => [k, l.map((c) => c.id)])]), [['id:1', [['Offen', ['a']], ['Erledigt', ['b']]]], ['name:alex', [['', ['c']]]], ['', [['Offen', ['d']]]]]);
+
+  /* ---- Filter ---- */
+  const hits = (f) => cards.filter(g.matcher({ text: '', open: false, by: new Map(), ...f }, dims, who, done)).map((c) => c.id).join('');
+  const by = (...list) => ({ by: new Map(list.map(([id, ...k]) => [id, new Set(k)])) });
+  same([hits({}), hits({ open: true }), hits({ text: 'EILIG' }), hits({ text: 'zebra' }), hits({ text: 'lee' })], ['abcd', 'acd', 'b', 'b', 'a']);
+  same([hits(by(['person', 'id:2'])), hits(by(['person', 'id:1', ''])), hits(by(['person', 'id:1'], ['status', 'Offen'])), hits(by(['priority', 'high', 'critical'])), hits(by(['fs', '']))], ['a', 'abd', 'a', 'ac', 'cd'], 'weitere Zuständige zählen mit');
+  same(hits(by(['gelöscht', 'x'])), 'abcd', 'Filter auf ein gelöschtes Feld wirkt nicht');
+
+  /* ---- Werte setzen ---- */
+  const set = (c, id, key) => g.changesFor(c, dim(id), key, who);
+  assert.deepStrictEqual(set(cards[0], 'status', 'Neu'), { status: 'Neu' });
+  assert.deepStrictEqual(set(cards[0], 'status', ''), { status: undefined }, 'der Schlüssel muss dabei sein, sonst bliebe der alte Wert');
+  same(set(cards[0], 'status', 'Offen'), {}, 'gleiche Gruppe ändert nichts');
+  same(set(cards[0], 'priority', 'low'), { priority: 'low' });
+  same(set(cards[0], 'fs', 'S9'), {}, 'Werte außerhalb der Auswahl lassen sich nicht setzen');
+  same(set(cards[0], 'fs', 'S1'), { fs: 'S1' });
+  same(set(cards[0], 'person', 'name:alex'), { assignee: 'Alex', coAssignees: [{ name: 'Lee', id: '2' }] }, 'die zweite Person bleibt');
+  same(set({ assignee: 'Alex', coAssignees: [{ name: 'Kim', id: '1' }] }, 'person', 'id:1'), { assignee: 'Kim', assigneeId: '1' }, 'niemand steht doppelt da');
+  assert.deepStrictEqual(set(cards[0], 'person', ''), { assignee: '', assigneeId: undefined, coAssignees: undefined });
+  same(set(cards[0], 'person', 'id:99'), {}, 'unbekannte Person');
+  for (const id of ['status', 'person', 'priority', 'fs']) {
+    for (const { key } of g.groupsOf(cards, dim(id), who, { none: true }).list) {
+      if (g.canTake(dim(id), key)) for (const c of cards) assert.strictEqual(g.keyOf({ ...c, ...set(c, id, key) }, dim(id), who), key, `${id} → ${key || 'ohne'}`);
+    }
+  }
+
+  /* ---- Große Boards: zählen, wie oft eine Karte gelesen wird, statt die Zeit zu messen ---- */
+  const reads = (n) => {
+    let count = 0;
+    const list = Array.from({ length: n }, (_, i) => new Proxy({ id: 'k' + i, title: 'T' + i, status: 'S' + (i % 7), assignee: 'P' + (i % 50), assigneeId: String(i % 50), ft: 'W' + i }, { get: (t, k) => (count++, t[k]) }));
+    const w = g.peopleOf(list), a = g.groupsOf(list, dim('ft'), w, {}), b = g.groupsOf(list, dim('person'), w, {});
+    g.place(list.filter(g.matcher({ text: 't', open: true, by: new Map([['person', new Set(['id:1', 'id:2'])]]) }, dims, w, done)), a.of, b.of);
+    return count;
+  };
+  const [small, large] = [reads(500), reads(5000)];
+  assert.ok(large <= small * 11, `Aufwand wächst linear: ${small} → ${large}`);
+  const t0 = process.hrtime.bigint();
+  reads(5000);
+  console.log(`5000 Karten einordnen und filtern: ${Math.round(Number(process.hrtime.bigint() - t0) / 1e6)} ms`);
+
+  /* ---- Organigramm ---- */
+  same(o.parseOutline('Kim – Leitung\n  Lee - Technik\n\tAnna-Lena\n    Max | Test\nSam'), [
+    { name: 'Kim', role: 'Leitung', parent: -1 }, { name: 'Lee', role: 'Technik', parent: 0 }, { name: 'Anna-Lena', role: '', parent: 0 }, { name: 'Max', role: 'Test', parent: 2 }, { name: 'Sam', role: '', parent: -1 }]);
+  same(o.parseOutline('\n   \n'), []);
+  assert.throws(() => o.parseOutline(Array(o.MAX_PEOPLE + 1).fill('X').join('\n')), /Höchstens/);
+  assert.throws(() => o.parseOutline(Array.from({ length: o.MAX_DEPTH + 1 }, (_, i) => ' '.repeat(i) + 'X').join('\n')), /Ebenen/);
+  same(o.csvToOutline('Name;Rolle;Vorgesetzte\nLee;Technik;Kim\nKim;Leitung;\nMax - M;;Lee\nSam;Vertrieb;Kim'), 'Kim – Leitung\n  Lee – Technik\n    Max-M\n  Sam – Vertrieb');
+  same(o.csvToOutline('id,name,title,manager\n1,Kim,Leitung,\n2,Kim,Technik,1\n3,Max,,2'), 'Kim – Leitung\n  Kim – Technik\n    Max', 'gleiche Namen mit ID');
+  for (const name of ['- Kim', '• Kim', '* Kim', '- Kim - Lee', 'Kim -', '– Kim']) {
+    const [p, ...rest] = o.parseOutline(o.csvToOutline(`Name;Rolle;Vorgesetzte\n${name};Leitung;`));
+    same([p.name.replace(/\s/g, ''), p.role, rest.length], [name.replace(/\s/g, ''), 'Leitung', 0], `Name „${name}“ bleibt ganz`);
+  }
+  same(o.parseOutline(`Kim${' '.repeat(50)}–${' '.repeat(50)}Leitung`)[0], { name: 'Kim', role: 'Leitung', parent: -1 });
+  // Lange Lücken kosten linear Zeit: Im Quadrat dauerte das Minuten
+  const gap = process.hrtime.bigint();
+  o.parseOutline(`Kim${' '.repeat(1e6)}x`);
+  o.csvToOutline(`Name;Vorgesetzte\nKim${' '.repeat(1e6)}x;`);
+  assert.ok(Number(process.hrtime.bigint() - gap) < 5e9, 'eine Million Leerzeichen');
+  assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;B\nB;A'), /Kreis/);
+  assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nTop;\nA;B\nB;A'), /Kreis/, 'auch neben einer gültigen Spitze');
+  assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;A'), /Kreis/);
+  assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;Fehlt'), /Fehlt/);
+  assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;\nA;\nB;A'), /mehrfach/);
+  assert.throws(() => o.csvToOutline('Vorname;Ort\nA;B'), /erste Zeile/);
+
+  const els = o.orgElements('Kim – Leitung\n  Lee – Technik\n    Max\n    Mia\n  Sam – Vertrieb\nZweite Spitze\n  Uli');
+  const nodes = els.filter((e) => e.type === 'shape'), lines = els.filter((e) => e.type === 'connector');
+  assert.ok(nodes.length === 7 && lines.length === 5 && els.every((e) => e.mind === true && safeEl(e)), 'Formen und Mindmap-Verbinder, keine Karten');
+  const at = (t) => nodes.find((n) => n.text.startsWith(t));
+  assert.ok(at('Kim').x < at('Zweite').x && at('Kim').y === at('Zweite').y && at('Lee').x < at('Sam').x && at('Max').x < at('Mia').x, 'Reihenfolge wie im Text');
+  assert.ok(at('Lee').y > at('Kim').y && at('Max').y > at('Lee').y);
+  same(nodes.filter((n) => n.mindDir).map((n) => n.text), ['Kim\nLeitung', 'Zweite Spitze'], 'nur Spitzen tragen die Richtung');
+  for (const a of nodes) for (const b of nodes) assert.ok(a === b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'nichts überlappt');
+  assert.ok(!/NaN|undefined/.test(renderSvgDocument(els, {}).svg));
+  same(o.orgElements(''), []);
+  const big = o.orgElements(Array.from({ length: 300 }, (_, i) => (i ? '  '.repeat(1 + (i % 3)) : '') + 'P' + i).join('\n'));
+  assert.ok(big.length === 599 && big.every((e) => e.type === 'connector' || (Number.isFinite(e.x) && Number.isFinite(e.y))));
+  console.log('Karten ordnen und Organigramm: bestanden');
+  process.exit(0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
