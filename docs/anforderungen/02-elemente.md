@@ -187,6 +187,7 @@
   - Ein Link-Symbol am Element öffnet die Adresse in einem neuen Tab (ohne Zugriff auf das Ursprungsfenster).
   - Erlaubt sind nur http(s)- und mailto-Adressen; Adressen ohne Schema werden als https ergänzt.
   - Geändert in 4.21.0: Auch der Server verwirft andere Adressen und solche über 65536 Zeichen; der Link-Dialog nimmt höchstens 4096 Zeichen an und sagt das in einer Meldung. Statt einer Adresse lässt sich ein Ziel auf demselben Board wählen (REQ-ELEM-028).
+  - Geändert in 4.40.0: Vor fremden Seiten zeigt vibeboard auf Wunsch der Administration das Ziel ([REQ-SEC-021](11-sicherheit.md)).
 
 ### REQ-ELEM-014 Kommentare
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -510,3 +511,11 @@
   - Am Werkzeug „Notiz“ lässt sich die Form neuer Notizen wählen; Standard ist quadratisch. Der Browser merkt sie sich.
   - Vorhandene Notizen wechseln über „Form der Notiz“, auch mehrere zugleich. Fläche und Mitte bleiben.
   - „Alle auf gleiche Größe“ gleicht die gewählten Notizen an die zuerst gewählte an.
+
+### REQ-ELEM-041 Status an Frames
+- **Seit:** 4.40.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Akzeptanzkriterien:**
+  - Über „Status …“ in der Kontextleiste erhalten ein oder mehrere Frames einen Status: Entwurf, in Prüfung, freigegeben, fertig, veraltet. Er steht als Etikett neben dem Titel, in der Frameliste und in Bildexporten und lässt sich rückgängig machen.
+  - Er hat keine Wirkung auf Rechte und ist unabhängig von Prüfungen und vom Status des Boards.
+  - Der Server nimmt nur bekannte Werte an und nur an Frames. In Vorlagen kommt der Status nicht mit.
+  - In der öffentlichen API heißt das Feld `status`.

@@ -30,6 +30,8 @@ aktualisieren → testen.
 - Browsertests: `scripts/browser/` (`npm run test:browser`, einzeln mit `-- name`), Lasttest: `npm run test:load`.
 - Board-Elemente werden in `lib/sanitize.js` (Server) und `safeEl()` in `public/js/render.js` (Darstellung) geprüft.
 - Abmeldung nach Untätigkeit: `sessions.active_at` ändern nur neue Sitzungen und `POST /api/auth/activity` (`lib/auth.js`, `public/js/idle.js`). Kein anderer Abruf darf sie verlängern. Offene Boards senden `X-Vibeboard-User`; `requireUser` lehnt andere Personen ab (`other_user`). Eigene `fetch`-Aufrufe im Board brauchen `personHeader()`.
+- Vorlagenlinks: `lib/template-links.js`; `content()` ist die Positivliste dessen, was Fremde als Kopie erhalten. Sammelaktionen: `lib/board-bulk.js` (Rechte je Board, vor jedem Schreiben erneut).
+- Fremde Links im Browser immer über `openLink` aus `public/js/open-link.js` öffnen, nie direkt mit `window.open`. QR-Codes: `public/js/qr.js` (`npm run test:qr`).
 - Beitritt zu Teams per Domain oder Link: `lib/team-join.js`; `team_left` verhindert die Wiederaufnahme.
 - Öffentliche API: `lib/routes/api-v1.js` (Routen), `lib/api-elements.js` (zugesagtes Format, Positivlisten), `lib/api-tokens.js`. Format in `docs/openapi.yaml` und `docs/api.md` mitpflegen.
 - Uploads (Bilder als Data-URL) laufen durch `lib/uploads.js` (Dateityp + ClamAV).

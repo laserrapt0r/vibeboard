@@ -15,6 +15,7 @@ import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom,
   ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags, setBoardConfig, ROUNDABLE } from './render.js';
 import { splitLine, inLasso, straightEnd, frameTitle } from './convert.js';
 import { THEMES } from './highlight.js';
+import { openLink } from './open-link.js';
 import { Sync } from './sync.js';
 import { withRuns, fitsText } from './text-sync.js';
 import { runsFromClipboard } from './paste-format.js';
@@ -3526,7 +3527,7 @@ function onDown(e) {
   const badge = e.target.closest && e.target.closest('.link-badge');
   if (badge && e.button === 0 && app.tool === 'select') {
     if (badge.dataset.target) app.emit('followLink', badge.dataset.target, badge.closest('g[data-id]')?.dataset.id);
-    else window.open(badge.dataset.link, '_blank', 'noopener');
+    else openLink(badge.dataset.link);
     return;
   }
   const play = e.target.closest && e.target.closest('.embed-btn');

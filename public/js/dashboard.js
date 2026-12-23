@@ -11,6 +11,10 @@ import { openProfileDialog, accountMenuItems, webhooksEnabled, brandingReady } f
 import { teamLinksSection } from './team-links.js';
 import { sha256 } from './sha256.js';
 import { legalFooter } from './footer.js';
+import { selection, selectBar, setSelecting, toggleBoard } from './board-select.js';
+import { openBoardInfo, statusTag } from './board-info.js';
+import { STATUS } from './board-status.js';
+import './open-link.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
 let data = { owned: [], shared: [], teams: [], folderList: [] };
@@ -19,6 +23,8 @@ let loaded = false; // vorher ist nicht bekannt, welche Teams und Ordner es gibt
 let view = location.hash === '#aufgaben' ? { kind: 'tasks' } : location.hash === '#einladungen' ? { kind: 'start' } : loadPref('dashView', { kind: 'start' });
 const BOARD_VIEWS = new Set(['all', 'favorites', 'mine', 'shared', 'archive', 'folder', 'team']);
 const tagFilter = new Set(); // gewählte Schlagwörter (klein geschrieben), gilt über alle Board-Ansichten hinweg
+let statusFilter = ''; // '' alle, 'none' ohne Status, sonst der Status
+let prefs = null; // Darstellung und Sortierung, am Konto gespeichert
 let me = null;
 let canCreateTeam = true;
 // „neon“: Einstellung aus 3.5.0, wird als dunkles Design übernommen
@@ -27,6 +33,11 @@ let dark = loadPref('settings', {}).dark || loadPref('settings', {}).neon;
 async function load(quiet) {
   try {
     data = await api('/api/boards', { quiet });
+    // Nur beim ersten Laden: Eine gerade getroffene Wahl überschreibt das regelmäßige Neuladen sonst mit dem alten Stand
+    if (!prefs) {
+      prefs = data.prefs;
+      document.getElementById('dash-sort').value = prefs.sort;
+    }
   } catch (e) {
     toast(T('Boards konnten nicht geladen werden: ') + e.message);
   }
@@ -244,9 +255,10 @@ function sortList(list) {
   const q = document.getElementById('dash-search').value.trim().toLowerCase();
   const sort = document.getElementById('dash-sort').value;
   return list
+    .filter((b) => !statusFilter || (b.status || 'none') === statusFilter)
     .filter((b) => [...tagFilter].every((key) => b.tags.some((t) => t.toLowerCase() === key)))
-    .filter((b) => !q || b.name.toLowerCase().includes(q) || b.tags.some((t) => t.toLowerCase().includes(q)) || (b.owner && b.owner.displayName.toLowerCase().includes(q)))
-    .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, LOCALE) : sort === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt));
+    .filter((b) => !q || b.name.toLowerCase().includes(q) || b.description.toLowerCase().includes(q) || b.tags.some((t) => t.toLowerCase().includes(q)) || (b.owner && b.owner.displayName.toLowerCase().includes(q)))
+    .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, LOCALE) : sort === 'created' ? b.createdAt - a.createdAt : sort === 'visited' ? (b.visitedAt || 0) - (a.visitedAt || 0) || b.updatedAt - a.updatedAt : b.updatedAt - a.updatedAt));
 }
 
 // Stern an der Karte: Zustand auch über die Beschriftung und die gefüllte Form, nicht nur über die Farbe
@@ -265,7 +277,7 @@ function favoriteButton(b) {
   return star;
 }
 
-function card(b) {
+function card(b, { pick = false } = {}) {
   const shared = !b.mainOwner;
   const thumb = h('div', { class: 'board-thumb' });
   if (b.hasThumb) thumb.append(h('img', { src: `/api/boards/${b.id}/thumb?t=${b.updatedAt}`, alt: '', loading: 'lazy' }));
@@ -277,6 +289,8 @@ function card(b) {
     boardMenu(more, b);
   };
   const badges = [];
+  const status = statusTag(b.status);
+  if (status) badges.push(status);
   if (b.archived) badges.push(h('span', { class: 'tag', title: T('Dieses Board ist archiviert und schreibgeschützt.') }, T('Archiviert')));
   // Team nur anzeigen, wenn man selbst dazugehört (oder das Board besitzt)
   if (b.team && (b.team.member || b.role === 'owner')) badges.push(h('span', { class: 'tag', title: T`Team „${b.team.name}“ (${ROLE_LABEL[b.team.role]})` }, '👥 ' + b.team.name));
@@ -287,21 +301,34 @@ function card(b) {
     if (f && !(view.kind === 'folder' && view.id === fid)) badges.push(h('span', { class: 'tag', title: T('Ordner') }, '📁 ' + f.name));
   }
   for (const t of b.tags) badges.push(h('span', { class: 'tag board-tag', title: T`Schlagwort „${t}“` }, t));
-  return h('a', { class: 'board-card' + (b.archived ? ' archived' : ''), href: '/board/' + b.id }, thumb,
+  const picked = pick && selection.ids.has(b.id);
+  const toggle = (on) => {
+    toggleBoard(b.id, on);
+    renderBoards();
+  };
+  const box = pick ? h('input', { type: 'checkbox', class: 'trash-pick', checked: picked, 'data-pick': b.id, 'aria-label': T`„${b.name}“ auswählen`, onclick: (e) => e.stopPropagation(), onchange: (e) => toggle(e.target.checked) }) : null;
+  const times = `${T('erstellt')} ${relTime(b.createdAt)}${b.visitedAt ? ` · ${T('besucht')} ${relTime(b.visitedAt)}` : ''}`;
+  return h('a', { class: 'board-card' + (b.archived ? ' archived' : '') + (picked ? ' picked' : ''), href: '/board/' + b.id, onclick: pick ? (e) => {
+    e.preventDefault();
+    toggle();
+  } : null }, box, thumb,
     h('div', { class: 'board-info' },
-      h('div', { class: 'board-name' }, b.name),
+      h('div', { class: 'board-name' }, b.icon ? h('span', { class: 'board-icon' }, b.icon + ' ') : null, b.name),
+      b.description ? h('div', { class: 'board-desc', title: b.description }, b.description) : null,
       h('div', { class: 'board-meta' },
         shared && b.owner ? T`von ${b.owner.displayName} · ${b.role === 'owner' ? T('Mitbesitzer') : ROLE_LABEL[b.role]} · ` : '',
         T`${relTime(b.updatedAt)} · ${b.elementCount} Elemente`,
-        b.online ? h('span', { class: 'online' }, T` · ${b.online} online`) : null),
+        b.online ? h('span', { class: 'online' }, T` · ${b.online} online`) : null,
+        h('span', { class: 'board-times' }, ' · ' + times)),
       badges.length ? h('div', { class: 'board-tags' }, badges) : null),
-    favoriteButton(b), more);
+    pick ? null : favoriteButton(b), pick ? null : more);
 }
 
 /* ---------------- Navigation: Alle, Meine, Geteilt, Ordner, Teams ---------------- */
 
 function setView(v) {
   view = v;
+  selection.ids.clear();
   savePref('dashView', v);
   history.replaceState(null, '', v.kind === 'tasks' ? '/#aufgaben' : '/');
   render();
@@ -564,11 +591,48 @@ function renderBoards() {
     }
   } else title.textContent = BOARD_VIEWS.has(view.kind) ? T('Alle Boards') : T('Suchergebnisse');
   renderTagFilter(list);
-  const box = document.getElementById('dash-boards');
+  renderStatusFilter(list);
+  const box = document.getElementById('dash-boards'), bar = document.getElementById('dash-selectbar');
+  const focused = document.activeElement?.dataset.pick;
   box.innerHTML = '';
+  box.classList.toggle('list', prefs?.layout === 'list');
   const sorted = sortList(list);
-  if (sorted.length) sorted.forEach((b) => box.append(card(b)));
+  // Gefiltertes und Gelöschtes ist nicht mehr zu sehen, also auch nicht mehr gewählt
+  const seen = new Set(sorted.map((b) => b.id));
+  for (const id of [...selection.ids]) if (!seen.has(id)) selection.ids.delete(id);
+  document.getElementById('dash-select').setAttribute('aria-pressed', String(selection.on));
+  document.getElementById('dash-select').textContent = selection.on ? T('Auswahl beenden') : T('Auswählen');
+  bar.replaceChildren(...(selection.on && sorted.length ? [selectBar(sorted, { folders: data.folderList, teams: data.teams, archive: view.kind === 'archive', redraw: renderBoards, refresh: async () => {
+    await load();
+    loadTasks(true);
+    loadTrash(true);
+  } })] : []));
+  renderLayout();
+  if (sorted.length) sorted.forEach((b) => box.append(card(b, { pick: selection.on })));
   else box.append(h('div', { class: 'dash-empty' }, list.length ? T('Keine passenden Boards.') : empty));
+  if (focused) [...document.querySelectorAll('#dash-boards-view [data-pick]')].find((x) => x.dataset.pick === focused)?.focus({ preventScroll: true });
+}
+
+function savePrefs(change) {
+  prefs = { ...prefs, ...change };
+  renderBoards();
+  api('/api/me/dashboard', { method: 'PUT', body: change, quiet: true }).catch((e) => toast(e.message));
+}
+
+function renderLayout() {
+  const box = document.getElementById('dash-layout'), cur = prefs?.layout || 'cards', focused = box.contains(document.activeElement) ? document.activeElement.dataset.layout : null;
+  box.replaceChildren(...[['cards', 'grid', T('Karten')], ['list', 'list', T('Liste')]].map(([v, icon, label]) => h('button', {
+    class: 'btn small' + (v === cur ? ' active' : ''), 'data-layout': v, 'aria-pressed': String(v === cur), title: label, 'aria-label': label, html: ICONS[icon], onclick: () => savePrefs({ layout: v }),
+  })));
+  if (focused) box.querySelector(`[data-layout="${focused}"]`)?.focus({ preventScroll: true });
+}
+
+// Nur zu sehen, wenn ein Board der Ansicht einen Status hat oder gerade danach gefiltert wird
+function renderStatusFilter(list) {
+  const select = document.getElementById('dash-status');
+  select.classList.toggle('hidden', !statusFilter && !list.some((b) => b.status));
+  if (document.activeElement === select) return; // sonst klappt die offene Liste beim Neuladen zu
+  select.replaceChildren(...[['', T('Jeder Status')], ...Object.entries(STATUS).map(([v, [label]]) => [v, label]), ['none', T('Kein Status')]].map(([v, l]) => h('option', { value: v, selected: v === statusFilter }, l)));
 }
 
 /* ---------------- Suche in Board-Inhalten ---------------- */
@@ -643,6 +707,25 @@ function renderTagFilter(list) {
   if (focused !== undefined) ([...bar.querySelectorAll('[data-tag]')].find((x) => x.dataset.tag === focused) || bar.querySelector('button'))?.focus({ preventScroll: true });
 }
 
+async function duplicateFolder(f, skip = false) {
+  toast(T('Der Ordner wird kopiert …'), 60000);
+  try {
+    const r = await api(`/api/folders/${f.id}/duplicate`, { method: 'POST', body: { skip } });
+    if (r.refused.length) {
+      toast(T('Es wurde nichts kopiert.'));
+      const names = r.refused.map((x) => `„${x.name}“`).join(', ');
+      if (await confirmDialog(T('Nicht alle Boards lassen sich kopieren'), T`Diese Boards lassen sich gerade nicht kopieren: ${names}. Soll der Ordner ohne sie kopiert werden?`, T('Ohne sie kopieren'))) await duplicateFolder(f, true);
+      return;
+    }
+    await load();
+    setView({ kind: 'folder', id: r.folderId });
+    toast(r.copied === 1 ? T('Ordner mit 1 Board kopiert. Die Kopie gehört dir.') : T`Ordner mit ${r.copied} Boards kopiert. Die Kopien gehören dir.`, 4000);
+  } catch (e) {
+    toast(e.message, 6000);
+    load();
+  }
+}
+
 function folderMenuItems(f) {
   return [
     { header: f.name },
@@ -651,6 +734,7 @@ function folderMenuItems(f) {
       if (n && n.trim()) await api(`/api/folders/${f.id}`, { method: 'PATCH', body: { name: n.trim() } }).catch((e) => toast(e.message));
       load();
     } },
+    { label: T('Ordner mit Boards duplizieren'), icon: 'copy', onClick: () => duplicateFolder(f) },
     { label: T('Ordner löschen'), icon: 'trash', danger: true, onClick: async () => {
       if (!(await confirmDialog(T('Ordner löschen'), T`Der Ordner „${f.name}“ wird gelöscht. Die Boards darin bleiben erhalten.`, T('Löschen'), true))) return;
       await api(`/api/folders/${f.id}`, { method: 'DELETE' }).catch((e) => toast(e.message));
@@ -835,6 +919,7 @@ function boardMenu(anchor, b) {
       }
     } } : null,
     edit ? { label: T('Schlagwörter des Boards …'), icon: 'tag', onClick: () => openBoardTags(b, { onSaved: () => load() }) } : null,
+    edit ? { label: T('Beschreibung und Status …'), icon: 'edit', onClick: () => openBoardInfo(b, { onSaved: () => load() }) } : null,
     !b.canCopy ? null : { label: T('Duplizieren'), icon: 'copy', onClick: async () => {
       try {
         await api(`/api/boards/${b.id}/duplicate`, { method: 'POST' });
@@ -935,7 +1020,15 @@ document.getElementById('dash-tpl-toggle').addEventListener('click', () => {
   renderTemplates();
 });
 document.getElementById('dash-show-all').addEventListener('click', () => setView({ kind: 'all' }));
-document.getElementById('dash-sort').addEventListener('change', renderBoards);
+document.getElementById('dash-sort').addEventListener('change', (e) => savePrefs({ sort: e.target.value }));
+document.getElementById('dash-status').addEventListener('change', (e) => {
+  statusFilter = e.target.value;
+  renderBoards();
+});
+document.getElementById('dash-select').addEventListener('click', () => {
+  setSelecting(!selection.on);
+  renderBoards();
+});
 document.getElementById('dash-user').addEventListener('click', (e) => menu(e.currentTarget, accountMenuItems(me, (u) => {
   me = u;
   renderUser();
@@ -968,7 +1061,7 @@ importInput.addEventListener('change', async () => {
     if (foreign && !foreign.elements.length) return toast(T('Keine Elemente gefunden'));
     const d = foreign ? { name: f.name.replace(/\.[a-z]+$/i, ''), elements: foreign.elements } : JSON.parse(await f.text());
     const elements = Array.isArray(d) ? d : Array.isArray(d.elements) ? d.elements : Object.values(d.elements || {});
-    const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, cardFields: d.cardFields, layers: d.layers, background: d.background } });
+    const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, description: d.description, icon: d.icon, cardFields: d.cardFields, layers: d.layers, background: d.background } });
     if (b.rejected && b.rejected.length) {
       toast(T`${b.rejected.length} Bild(er) wurden nicht übernommen: ${b.rejected[0].reason}`, 6000);
       setTimeout(() => (location.href = '/board/' + b.id), 4000);

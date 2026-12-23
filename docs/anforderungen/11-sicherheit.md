@@ -203,3 +203,13 @@ BSI IT-Grundschutz.
   - Abrufe eines Kontos belegen in zehn Minuten zusammen etwa eine Minute; ist sie verbraucht, muss es warten. So halten wenige Konten mit langsamen eigenen Servern die Funktion nicht für alle besetzt.
   - Das Protokoll nennt nie die Adresse.
   - Geprüft durch `npm run test:link` und `npm run test:access`.
+
+### REQ-SEC-021 Warnung vor fremden Links
+- **Seit:** 4.40.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Der Text eines Links kann ein anderes Ziel vortäuschen. Ein Hinweis zeigt vor dem Öffnen, wohin er wirklich führt.
+- **Akzeptanzkriterien:**
+  - Die Administration wählt unter „Sicherheit“: nicht warnen (Standard), warnen mit Ausnahmen je Person oder immer warnen.
+  - Der Hinweis zeigt den Namen der Seite und die Adresse. Namen mit Sonderzeichen stehen in der technischen Schreibweise (`xn--…`) da, mit einer Erklärung. Auf Anmeldedaten vor dem Namen und auf unverschlüsselte Verbindungen weist er hin.
+  - Er gilt für Links an Elementen, in Texten, Karten, Chat und Kommentaren sowie für Einbettungen, die in einem neuen Tab öffnen. Links auf die eigene Installation öffnen ohne Hinweis.
+  - „Für diese Seite nicht mehr fragen“ gilt für genau diesen Namen, je Person und Browser. Der Server erfährt davon nichts. Bei „immer warnen“ und bei Adressen mit Anmeldedaten gibt es die Ausnahme nicht.
+  - Nicht erfasst ist das Öffnen über das Kontextmenü des Browsers.

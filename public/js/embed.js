@@ -3,6 +3,7 @@
 import { T } from './i18n.js';
 import { renderSvgDocument, safeLink, setBoardConfig } from './render.js';
 import { iconsFor, onIconsLoaded } from './icons.js';
+import { openLink } from './open-link.js';
 import { boardBackground } from './util.js';
 
 const REFRESH_MS = 60000;
@@ -128,7 +129,7 @@ function follow(target) {
     const id = target.closest?.('[data-id]')?.dataset.id, el = id && data?.elements.find((x) => x.id === id);
     if (el?.type === 'link') url = safeLink(el.url);
   }
-  if (/^https?:/i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
+  if (/^https?:/i.test(url)) openLink(url);
 }
 
 stage.addEventListener('pointerdown', (e) => {

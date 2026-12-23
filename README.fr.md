@@ -218,6 +218,10 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Suivre les modifications d’un tableau :** Sur demande, la cloche signale les modifications des autres en votre absence, regroupées et avec une fréquence d’e-mails au choix.
 - **Restaurer des éléments supprimés :** L’historique d’activité permet de remettre des éléments supprimés à leur ancienne place tant que court le délai de la corbeille.
 - **Favoris et étiquettes de tableaux :** Marquer des tableaux d’une étoile et les retrouver dans une vue dédiée ; attribuer jusqu’à 8 étiquettes par tableau et filtrer la vue d’ensemble.
+- **Description, icône et statut :** Les tableaux indiquent leur sujet et s’ils sont à l’état de brouillon, en révision, approuvés, terminés ou obsolètes ; la vue d’ensemble se filtre par statut. Les cadres peuvent aussi porter un statut.
+- **Code QR pour les liens :** La boîte de dialogue de partage affiche les liens du tableau, d’invité et de modèle sous forme de code QR, généré dans le navigateur.
+- **Lien de modèle :** Toute personne disposant d’un compte et du lien obtient, après confirmation, sa propre copie du tableau, sans accès à l’original. Limité dans le temps, révocable, désactivé par défaut.
+- **Avertissement pour les liens externes :** Sur demande, la destination réelle s’affiche avant l’ouverture d’un site externe ; l’administration peut l’imposer. Désactivé par défaut.
 - **Archiver des tableaux :** Les tableaux archivés sont en lecture seule pour tous et disparaissent des vues habituelles ; ils restent lisibles, exportables et copiables, et le propriétaire peut les restaurer à tout moment.
 - **Mot de passe pour les liens :** Protéger le partage par lien et les liens invités par un mot de passe supplémentaire ; l’administration peut l’exiger pour les nouveaux liens. Le modifier retire l’accès à toutes les personnes entrées par le lien.
 - **Gestion partagée :** Le propriétaire peut autoriser les personnes qui modifient à gérer les participants et définir qui peut copier et exporter le contenu (pas de protection technique contre la copie, car le navigateur reçoit le contenu pour l’afficher).
@@ -318,6 +322,8 @@ Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais)
 - Accueil : barre de modèles repliable, avis sur les tâches arrivant à échéance, tableaux modifiés récemment
 - Tableaux personnels et partagés avec vignettes
 - Recherche, tri, partage, renommage, duplication, suppression, quitter un tableau
+- Cartes ou liste, triées par dernière modification, création, nom ou dernière visite ; le choix est enregistré dans le compte
+- Sélectionner plusieurs tableaux pour les déplacer, étiqueter, télécharger, archiver ou supprimer ensemble ; dupliquer un dossier avec ses tableaux
 - **Corbeille :** Les tableaux supprimés restent restaurables pendant 30 jours (réglable), puis ils sont supprimés définitivement. Plusieurs tableaux, ou tous, peuvent être sélectionnés pour les restaurer ou les supprimer ensemble.
 - Nouveau tableau directement à partir d'un modèle, y compris à partir de **modèles personnels** (enregistrer un tableau
   ou une sélection comme modèle personnel ou d'équipe)
@@ -750,6 +756,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_files` | Pièces jointes (contenu, nom, type, taille, aperçu PDF) ; supprimées après 7 jours sans référence |
 | `board_polls` | Résultats des sondages rapides (uniquement les totaux, pas de voix individuelles) |
 | `user_templates` | Modèles personnels et d'équipe |
+| `template_links` | Liens de modèle des tableaux (uniquement sous forme de hash) avec expiration et nombre de copies |
 | `webhooks` | Connexions aux messageries (adresse, format, événements, dernier statut) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat du tableau : messages, réactions, position de lecture par personne |
 | `api_tokens` | Jetons d’accès personnels pour l’API (uniquement sous forme de hash) avec nom, portée, expiration et dernière utilisation |
@@ -817,6 +824,8 @@ lib/
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   team-join.js         Teams nach Domain und Einladungslinks für Teams
+  board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
+  template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
@@ -833,6 +842,7 @@ public/
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
   join.html            Beitritt zu einem Team per Link               → js/join.js
+  use.html             Kopie über einen Vorlagenlink                 → js/use.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),

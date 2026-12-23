@@ -1,4 +1,5 @@
 // Administrationsoberfläche
+import './open-link.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { customPacksSection } from './admin-shapes.js';
@@ -494,6 +495,7 @@ async function security() {
   const blocked = h('textarea', { rows: 4, placeholder: T('eine Domain pro Zeile, z. B. example.com') }, s.blockedDomains);
   const allowed = h('textarea', { rows: 3, placeholder: T('leer = alle Domains erlaubt') }, s.allowedDomains);
   const requireMfa = h('input', { type: 'checkbox', checked: s.requireMfaAdmins });
+  const linkWarning = h('select', { id: 'link-warning-mode' }, [['off', T('nicht warnen')], ['ask', T('warnen, einzelne Seiten lassen sich ausnehmen')], ['always', T('immer warnen')]].map(([v, l]) => h('option', { value: v, selected: v === s.linkWarning }, l)));
   const idleMinutes = h('input', { type: 'number', min: 0, max: 1440, value: s.idleMinutes, id: 'idle-minutes' });
   const idleGuests = h('input', { type: 'checkbox', checked: s.idleGuests });
   const form = h('form', { class: 'form admin-form', onsubmit: async (e) => {
@@ -502,7 +504,7 @@ async function security() {
     try {
       await api('/api/admin/settings', { method: 'PUT', body: { security: {
         passwordMinLength: Number(minLen.value), hibpCheck: hibp.checked, blockDisposable: disposable.checked,
-        blockedDomains: blocked.value, allowedDomains: allowed.value, requireMfaAdmins: requireMfa.checked, idleMinutes: Number(idleMinutes.value) || 0, idleGuests: idleGuests.checked,
+        blockedDomains: blocked.value, allowedDomains: allowed.value, requireMfaAdmins: requireMfa.checked, linkWarning: linkWarning.value, idleMinutes: Number(idleMinutes.value) || 0, idleGuests: idleGuests.checked,
         requireVirusScan: requireScan.checked, virusScanFailOpen: failOpen.checked,
       } } });
       toast(T('Sicherheitseinstellungen gespeichert'));
@@ -516,6 +518,7 @@ async function security() {
     h('label', { class: 'check' }, hibp, T('Kennwörter mit bekannten Datenlecks ablehnen („Have I Been Pwned“)')),
     h('p', { class: 'muted small' }, T('Dabei werden nur die ersten 5 Zeichen eines SHA-1-Hashs an api.pwnedpasswords.com übertragen (k-Anonymität), nie das Kennwort selbst. Ist der Dienst nicht erreichbar, wird die Prüfung übersprungen.'))),
   h('fieldset', {}, h('legend', {}, T('Abmeldung bei Untätigkeit')),
+    h('label', {}, T('Vor Links auf fremde Seiten'), linkWarning, h('span', { class: 'field-hint' }, T('Der Hinweis zeigt vor dem Öffnen den echten Namen der Seite. Ausnahmen merkt sich nur der Browser der jeweiligen Person.'))),
     h('label', {}, T('Abmelden nach so vielen Minuten ohne Eingabe (0 = aus)'), idleMinutes, h('span', { class: 'field-hint' }, T('5 bis 1440. Vorher erscheint eine Warnung, mit der man angemeldet bleibt. Es zählen Maus, Tastatur und Berührung in allen Tabs, nicht aber der Abgleich im Hintergrund.'))),
     h('label', { class: 'check' }, idleGuests, T('Auch für Gäste')),
     h('p', { class: 'muted small' }, T('Unabhängig davon enden Sitzungen wie bisher spätestens nach 30 Tagen und nach 14 Tagen ohne Verbindung. Zugriffstokens der API sind nicht betroffen. Mit automatischer Weiterleitung zum Anmeldedienst kommt man beim nächsten Aufruf ohne Kennwort wieder hinein, solange die Sitzung dort besteht.'))),
@@ -697,6 +700,7 @@ async function collab() {
   const accessRequests = h('input', { type: 'checkbox', checked: c.accessRequests });
   const teamCreation = h('select', {}, h('option', { value: 'all', selected: c.teamCreation === 'all' }, T('alle angemeldeten Benutzer')), h('option', { value: 'admins', selected: c.teamCreation === 'admins' }, T('nur Administratoren')));
   const teamLinks = h('input', { type: 'checkbox', checked: c.teamLinks, id: 'team-links' });
+  const templateLinks = h('input', { type: 'checkbox', checked: c.templateLinks, id: 'template-links-on' });
   const recordings = h('input', { type: 'checkbox', checked: c.recordings });
   const recordingMax = h('input', { type: 'number', min: 1, max: 30, value: c.recordingMaxMinutes });
   const files = h('input', { type: 'checkbox', checked: c.files });
@@ -717,6 +721,7 @@ async function collab() {
     err.hide();
     if (c.boardEmbeds && !boardEmbeds.checked && !(await confirmDialog(T('Einbetten abschalten'), T('Alle bestehenden Einbettungen werden widerrufen und zeigen nichts mehr an. Beim späteren Einschalten leben sie nicht wieder auf.'), T('Abschalten'), true))) return;
     if (c.teamLinks && !teamLinks.checked && !(await confirmDialog(T('Einladungslinks abschalten'), T('Alle bestehenden Einladungslinks für Teams werden widerrufen. Beim späteren Einschalten leben sie nicht wieder auf. Wer schon beigetreten ist, bleibt im Team.'), T('Abschalten'), true))) return;
+    if (c.templateLinks && !templateLinks.checked && !(await confirmDialog(T('Vorlagenlinks abschalten'), T('Alle bestehenden Vorlagenlinks werden widerrufen. Beim späteren Einschalten leben sie nicht wieder auf. Schon angelegte Kopien bleiben.'), T('Abschalten'), true))) return;
     if (c.guestLinks && !guestLinks.checked && !(await confirmDialog(T('Gastzugang abschalten'), T('Alle bestehenden Gastlinks werden gesperrt und alle Gäste sofort abgemeldet.'), T('Abschalten'), true))) return;
     if (c.guestLinks && guestLinks.checked && c.guestContributions && !guestContributions.checked && !(await confirmDialog(T('Stufe „Beiträge“ abschalten'), T('Alle Gastlinks mit dieser Stufe werden gesperrt und ihre Gäste sofort abgemeldet. Ihre Notizen bleiben auf den Boards.'), T('Abschalten'), true))) return;
     const levels = ['private', 'view', 'comment', 'edit'], expire = Number(linkExpireDays.value) || 0;
@@ -726,7 +731,7 @@ async function collab() {
       await api('/api/admin/settings', { method: 'PUT', body: { collab: {
         mentionEmails: mentionEmails.checked, chat: chat.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
-        teamCreation: teamCreation.value, teamLinks: teamLinks.checked, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
+        teamCreation: teamCreation.value, teamLinks: teamLinks.checked, templateLinks: templateLinks.checked, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, urlImports: urlImports.checked, embedHosts: embedHosts.value,
         boardEmbeds: boardEmbeds.checked, boardEmbedSites: boardEmbedSites.value, conference: conference.checked, conferenceServer: conferenceServer.value.trim(),
@@ -755,6 +760,9 @@ async function collab() {
     h('label', {}, T('Link-Freigaben erlauben höchstens'), linkMax),
     h('label', {}, T('Ungenutzte Link-Freigaben nach so vielen Tagen beenden (0 = nie)'), linkExpireDays),
     h('p', { class: 'muted small' }, T('Betrifft den Zugriff über den Link zum Board. Gespeichert wird dafür je Board nur, wann er zuletzt genutzt wurde, nicht von wem. Für Gastlinks gelten die Einstellungen oben.'))),
+  h('fieldset', {}, h('legend', {}, T('Vorlagenlinks')),
+    h('label', { class: 'check' }, templateLinks, T('Besitzer dürfen Vorlagenlinks erstellen')),
+    h('p', { class: 'muted small' }, T('Über einen Vorlagenlink legt sich jede Person mit Konto eine eigene Kopie des Boards an, ohne Zugriff auf das Original. Jeder Link ist befristet, zählt seine Kopien und lässt sich widerrufen. Sind Link-Freigaben abgeschaltet oder nur mit Kennwort erlaubt, ruhen Vorlagenlinks.'))),
   h('fieldset', {}, h('legend', {}, T('Kennwort für Links')),
     h('label', { class: 'check' }, linkPasswordRequired, T('Kennwort für Link-Freigaben verlangen')),
     h('p', { class: 'muted small' }, T('Neue Link-Freigaben und Gastlinks lassen sich dann nur mit Kennwort anlegen. Bestehende bleiben unverändert; im Teilen-Dialog und unter „Boards“ steht bei ihnen „ohne Kennwort“.'))),

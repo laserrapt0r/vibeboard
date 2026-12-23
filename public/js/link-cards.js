@@ -4,6 +4,7 @@ import { T } from './i18n.js';
 import { h, api, toast, promptDialog, ICONS } from './util.js';
 import { app, act, bounds, getEl, updateEl, isLocked, isFolded, makeElement, placePasted, pasteUrlText, embedUrl, toScreen } from './core.js';
 import { webUrl, hostName } from './render.js';
+import { openLink } from './open-link.js';
 
 const MAX_PICTURE = 640; // Breite des Vorschaubilds in Bildpunkten
 const MAX_PIXELS = 40e6;  // größere Bilder brächten beim Verkleinern den Tab ins Stocken
@@ -73,7 +74,7 @@ async function rename(id) {
 
 const openPage = (el) => {
   const url = webUrl(el?.url);
-  if (url) window.open(url, '_blank', 'noopener,noreferrer');
+  if (url) openLink(url);
 };
 
 /* ---------------- Eingebettete Inhalte ---------------- */

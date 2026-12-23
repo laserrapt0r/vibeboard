@@ -210,6 +210,10 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Follow board changes:** On request, the bell reports other people’s changes to a board while you are away, bundled and with a choice of how often emails arrive.
 - **Restore deleted elements:** Bring back single deleted elements to their old place from the activity history, as long as the trash retention period lasts.
 - **Favorites and board tags:** Star boards for yourself and find them in their own view; label boards with up to 8 tags and filter the overview by them.
+- **Description, icon and status:** Boards show what they are about and whether they are a draft, in review, approved, done or outdated; filter the overview by status. Frames can carry a status, too.
+- **QR code for links:** The share dialog shows board, guest and template links as a QR code, generated in the browser.
+- **Template links:** Anyone with an account who has the link gets their own copy of a board after confirming, without access to the original. Expiring, revocable, off by default.
+- **Warning about external links:** On request, the real destination is shown before an external site opens; the administration can enforce it. Off by default.
 - **Archive boards:** Archived boards are read-only for everyone and leave the normal views; they can still be read, exported and copied, and the owner can bring them back at any time.
 - **Passwords for links:** Protect link sharing and guest links with an additional password; the administration can require one for new links. Changing it locks out everyone who came in through the link.
 - **Shared management:** Owners can let editors manage participants, and set who may copy and export a board's content (no technical copy protection, as the browser receives the content for display).
@@ -309,6 +313,8 @@ More: [docs/integrations.md](docs/integrations.md).
 - Home: collapsible template bar, notice about due tasks, recently edited boards
 - Own and shared boards with thumbnails
 - Search, sorting, sharing, renaming, duplicating, deleting, leaving a board
+- Cards or list, sorted by last change, creation, name or last visit; the choice is saved with your account
+- Select several boards and move, tag, download, archive or delete them together; duplicate a folder with its boards
 - **Trash:** Deleted boards can be restored for 30 days (adjustable), then they are deleted permanently. Select several or all to restore or delete them together.
 - New board directly from a template – also from **your own templates** (save a board or selection as a personal or
   team template)
@@ -739,6 +745,7 @@ All data is stored in your own PostgreSQL database:
 | `board_files` | File attachments (content, name, type, size, PDF preview); removed after 7 days without a reference |
 | `board_polls` | Results of quick polls (only totals, no individual votes) |
 | `user_templates` | Own and team templates |
+| `template_links` | Template links of boards (only as a hash) with expiry and number of copies |
 | `webhooks` | Chat integrations (address, format, events, last status) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board chat: messages, reactions, read position per person |
 | `api_tokens` | Personal access tokens for the API (only as a hash) with name, scope, expiry and last use |
@@ -806,6 +813,8 @@ lib/
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   team-join.js         Teams nach Domain und Einladungslinks für Teams
+  board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
+  template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
@@ -822,6 +831,7 @@ public/
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
   join.html            Beitritt zu einem Team per Link               → js/join.js
+  use.html             Kopie über einen Vorlagenlink                 → js/use.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),

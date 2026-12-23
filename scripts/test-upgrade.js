@@ -186,6 +186,12 @@ const SEEDS = {
     await c.query('INSERT INTO team_left (team_id, user_id, removed) VALUES ($1, 1, false)', [t]);
     await c.query(`INSERT INTO team_links (team_id, token_hash, created_by, expires_at, max_uses) VALUES ($1, 'hash-teamlink', 1, now() + interval '7 days', 5)`, [t]);
   },
+  31: async (c) => {
+    await c.query(`UPDATE boards SET description = 'Worum es geht', icon = '🚀', status = 'review' WHERE id = 'b1'`);
+    await c.query(`UPDATE users SET dash_prefs = '{"layout":"list","sort":"name"}' WHERE id = 1`);
+    await c.query(`INSERT INTO user_templates (name, org, data, created_by, lang, tags, featured) VALUES ('Zentral', true, '[]', 1, 'de', ARRAY['Planung'], true)`);
+    await c.query(`INSERT INTO template_links (board_id, token_hash, created_by, expires_at, max_uses) VALUES ('b1', 'hash-vorlagenlink', 1, now() + interval '7 days', 5)`);
+  },
 };
 
 async function structure(c, schema) {

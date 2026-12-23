@@ -1,5 +1,6 @@
 // Ergänzungen im Board: Reaktionen auf Elemente, Schlagwörter und Filteransicht, verborgene Bereiche,
 // Speichern als eigene Vorlage
+import { TEMPLATE_LANGS } from './gallery.js';
 import { T, LOCALE } from './i18n.js';
 import { h, api, ICONS, toast, modal, colorName } from './util.js';
 import { app, getEl, act, updateEl, rerenderAll, collectForCopy, $ } from './core.js';
@@ -197,13 +198,15 @@ app.on('saveTemplate', async (selectionOnly) => {
   const name = h('input', { type: 'text', required: true, maxlength: 80, value: selectionOnly ? '' : app.name });
   const desc = h('input', { type: 'text', maxlength: 200, placeholder: T('Wofür ist die Vorlage gedacht?') });
   const icon = h('input', { type: 'text', maxlength: 4, value: '⭐', style: { width: '64px' } });
+  const lang = h('select', { id: 'template-lang' }, TEMPLATE_LANGS.map(([v, l]) => h('option', { value: v }, l)));
+  const tags = h('input', { type: 'text', id: 'template-tags', autocomplete: 'off', placeholder: T('durch Komma getrennt') });
   const scope = h('select', {}, h('option', { value: '' }, T('Nur für mich')), app.me?.role === 'admin' ? h('option', { value: 'org' }, T('Alle in dieser Installation (zentrale Vorlage)')) : null, teams.map((t) => h('option', { value: t.id }, T`Team „${t.name}“`)));
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     try {
       // Inhalte ohne Autorschaft, Reaktionen und Zuweisungen speichern
       const clean = usable.map(({ reactions, author, anon, task, modLock, concealed, ...rest }) => rest);
-      await api('/api/templates', { method: 'POST', body: { boardId: app.boardId, name: name.value.trim(), description: desc.value.trim(), icon: icon.value.trim(), teamId: scope.value === 'org' ? null : scope.value || null, org: scope.value === 'org', elements: clean } });
+      await api('/api/templates', { method: 'POST', body: { boardId: app.boardId, name: name.value.trim(), description: desc.value.trim(), lang: lang.value, tags: tags.value.split(',').map((t) => t.trim()).filter(Boolean), icon: icon.value.trim(), teamId: scope.value === 'org' ? null : scope.value || null, org: scope.value === 'org', elements: clean } });
       m.close();
       toast(scope.value === 'org' ? T`Vorlage „${name.value.trim()}“ gespeichert – sie erscheint in der Vorlagengalerie unter „Unsere Vorlagen“` : T`Vorlage „${name.value.trim()}“ gespeichert – sie erscheint in der Vorlagengalerie unter „Eigene Vorlagen“`, 4500);
     } catch (ex) {
@@ -213,6 +216,7 @@ app.on('saveTemplate', async (selectionOnly) => {
   h('p', { class: 'muted' }, T`Elemente: ${usable.length}. Kommentare, Dateianhänge, Reaktionen und Namen der Autorinnen und Autoren werden nicht übernommen.`),
   h('div', { class: 'form-row' }, h('label', {}, T('Name'), name), h('label', {}, T('Symbol'), icon)),
   h('label', {}, T('Beschreibung'), desc),
+  h('div', { class: 'form-row' }, h('label', {}, T('Sprache der Vorlage'), lang), h('label', {}, T('Schlagwörter'), tags)),
   h('label', {}, T('Sichtbar für'), scope),
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Vorlage speichern'))));
   const m = modal(selectionOnly ? T('Auswahl als Vorlage speichern') : T('Board als Vorlage speichern'), form);

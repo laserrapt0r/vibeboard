@@ -255,13 +255,16 @@ components:
             requestId: { type: string, description: Also in the server log }
     Board:
       type: object
-      required: [id, name, role, owner, tags, archived, createdAt, updatedAt]
+      required: [id, name, role, owner, tags, description, icon, status, archived, createdAt, updatedAt]
       properties:
         id: { type: string }
         name: { type: string }
         role: { type: string, enum: [owner, editor, commenter, viewer], description: Your role }
         owner: { type: [string, "null"], description: Name of the owner }
         tags: { type: array, maxItems: 8, items: { type: string, maxLength: 30 }, readOnly: true, description: Tags of the board }
+        description: { type: string, maxLength: 300, readOnly: true, description: What the board is about. Empty if not set. }
+        icon: { type: [string, "null"], readOnly: true, description: One emoji }
+        status: { type: [string, "null"], enum: [draft, review, approved, done, outdated, null], readOnly: true, description: A label without any effect on permissions }
         archived: { type: boolean, readOnly: true, description: Archived boards are read-only for everyone }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -450,6 +453,7 @@ components:
             title: { type: string, maxLength: 1000 }
             fill: { $ref: "#/components/schemas/Color" }
             order: { type: number, description: Position when presenting. New frames go last. }
+            status: { type: string, enum: [draft, review, approved, done, outdated], description: "A label next to the title, without any effect on permissions. `null` removes it." }
             concealed: { type: boolean, readOnly: true, description: Hidden area. Its content is only returned to the owner and facilitators. }
     Card:
       allOf:

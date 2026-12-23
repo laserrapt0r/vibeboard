@@ -159,7 +159,12 @@ export function applyBrand(root = document) {
   }
 }
 
+// off | ask | always; undefined, solange die Antwort aussteht. Kam keine, wird lieber einmal zu oft gefragt.
+let foreignLinks;
+export const linkWarning = () => foreignLinks;
+
 function applyConfig(c) {
+  foreignLinks = ['off', 'ask', 'always'].includes(c.linkWarning) ? c.linkWarning : 'ask';
   applyDesign(c.design);
   applyColors(designState.accent, c.branding?.headerColor);
   brandLogo = c.branding?.logo || null;
@@ -167,7 +172,7 @@ function applyConfig(c) {
   applyBrand();
 }
 
-export const designReady = fetch('/api/config', { credentials: 'same-origin' }).then((r) => r.json()).then(applyConfig).catch(() => {});
+export const designReady = fetch('/api/config', { credentials: 'same-origin' }).then((r) => r.json()).then(applyConfig).catch(() => (foreignLinks ??= 'ask'));
 
 /* ---------------- Untätigkeit ---------------- */
 
