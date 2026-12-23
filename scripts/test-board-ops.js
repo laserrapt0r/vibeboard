@@ -2104,9 +2104,28 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     send(b, ed, { op: 'patch', id: 's1', set: { x: 5, color: '#e03131' } });
     assert.strictEqual(Object.keys(b.session.scales.s1.votes).length, 2);
     viewer.res.got = [];
-    assert.ok(send(b, ed, { op: 'scales', id: 's1', action: 'close' }).blocked === 'scaleFew' && !b.session.scales.s1.closed, 'Ergebnis erst ab drei Stimmen');
+    const close = () => send(b, ed, { op: 'scales', id: 's1', action: 'close' }).blocked;
+    assert.ok(close() === 'scaleFew' && !b.session.scales.s1.closed, 'Ergebnis erst ab drei Stimmen');
     assert.strictEqual(vote(own, 's1', 2), true);
-    send(b, ed, { op: 'scales', id: 's1', action: 'close' });
+    assert.ok(close() === 'scaleFew' && !b.session.scales.s1.closed, 'die dritte Stimme zählt erst, wenn alle ihre Zahl kennen');
+    tally();
+    vote(own, 's1', 3);
+    assert.ok(close() === 'scaleFresh' && !b.session.scales.s1.closed, 'auch eine geänderte Stimme wartet auf die nächste Runde');
+    vote(own, 's1', 2);
+    tally();
+    // Fehlt die Skala, während die Runde läuft, stößt ihre Rückkehr eine neue an
+    vote(own, 's1', null);
+    send(b, ed, { op: 'delete', id: 's1' });
+    tally();
+    b.scaleTimer = null;
+    send(b, ed, { op: 'upsert', el: scale('s1') });
+    assert.ok(b.scaleTimer && sees('9', 'viewer').s1.n === 3, 'zurückgeholt: noch die alte Zahl');
+    tally();
+    assert.strictEqual(sees('9', 'viewer').s1.n, 2);
+    vote(own, 's1', 2);
+    tally();
+    viewer.res.got = [];
+    close();
     assert.deepStrictEqual(b.session.scales.s1, { min: 1, max: 5, q: ['Einig?', 'nein', 'ja'], closed: true, counts: [0, 2, 0, 1, 0], n: 3 }, 'Einzelstimmen sind verworfen');
     assert.deepStrictEqual(viewer.res.got.at(-1).scales, { s1: { closed: true, counts: [0, 2, 0, 1, 0], n: 3, min: 1 } });
     assert.match(vote(viewer, 's1', 1), /steht schon fest/);
@@ -2139,6 +2158,22 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     }
     b.session.scales = null;
     clearTimeout(b.scaleTimer);
+    assert.strictEqual(send(b, own, { op: 'scales', id: 's2', action: 'close' }).blocked, 'scaleFew', 'ohne Stimmen dieselbe Antwort wie mit zu wenigen');
+    // Wer dauernd abstimmt, hält das Ergebnis nicht auf: Nach der Wartezeit zählt der freigegebene Stand
+    const scales = require('../lib/scales'), busy = {}, at = scale('s');
+    for (const u of ['a', 'b', 'c']) scales.vote(busy, at, 2, u);
+    scales.publish(busy);
+    scales.vote(busy, at, 5, 'd');
+    assert.deepStrictEqual([0, 5000, 9999].map((t) => scales.close(busy, at, 1e6 + t)), ['fresh', 'fresh', 'fresh']);
+    scales.publish(busy);
+    scales.vote(busy, at, 1, 'e');
+    assert.strictEqual(scales.close(busy, at, 1e6 + 10000), true);
+    assert.deepStrictEqual([busy.scales.s.counts, busy.scales.s.n], [[0, 3, 0, 0, 1], 4], 'ohne die noch nicht freigegebene Stimme');
+    const late = {};
+    for (const u of ['a', 'b', 'c']) scales.vote(late, at, 2, u);
+    scales.publish(late);
+    scales.vote(late, at, 5, 'd');
+    assert.deepStrictEqual([0, 70000].map((t) => scales.close(late, at, 1e6 + t)), ['fresh', 'fresh'], 'ein alter Versuch zählt nicht');
   }
 
   /* ---- Wendekarte und Klebepunkt ---- */
@@ -2257,14 +2292,32 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const Ops = require('../public/js/conceal-ops');
       let s = 7;
       const rnd = (n) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
-      for (let round = 0; round < 300; round++) {
+      for (let round = 0; round < 5000; round++) {
         const list = Array.from({ length: 12 }, (_, i) => {
           const box = { id: 'e' + i, x: rnd(900), y: rnd(900), w: 60, h: 60 }, end = () => (rnd(2) ? { id: 'e' + rnd(12) } : { x: rnd(900), y: rnd(900) });
-          return [() => ({ ...box, type: 'frame', w: 400, h: 400, concealed: !!rnd(2) }), () => ({ ...box, type: 'connector', from: end(), to: end() }), () => ({ ...box, type: 'card' }), () => ({ ...box, type: 'emoji', anchor: { id: 'e' + rnd(12) } })][rnd(4)]();
+          return [() => ({ ...box, type: 'frame', w: 400, h: 400, concealed: !!rnd(2) }), () => ({ ...box, type: 'connector', from: end(), to: end() }), () => ({ ...box, type: 'card' }), () => ({ ...box, type: 'emoji', anchor: { id: 'e' + rnd(12) } }), () => ({ ...box, type: 'comment', anchor: { id: 'e' + rnd(12) } })][rnd(5)]();
         });
         const map = new Map(list.map((e) => [e.id, e])), set = Ops.concealedIds(map), areas = Ops.areasOf(map);
-        for (const e of list) if (set.has(e.id)) assert.ok(Ops.isConcealed(e, map, areas), JSON.stringify([e, list]));
+        for (const e of list) assert.strictEqual(Ops.isConcealed(e, map, areas), set.has(e.id), JSON.stringify([e, list]));
+        const turned = Ops.concealedIds([...list].reverse());
+        assert.deepStrictEqual([...turned].sort(), [...set].sort(), 'unabhängig von der Reihenfolge');
       }
+      // Lange Ketten: Klebepunkte an Klebepunkten und Linien an Linien, in ungünstiger Reihenfolge, dazu ein Kreis außerhalb
+      const chain = [frame('zu', 1000, { concealed: true }), c('k0', { x: 1050, y: 50 })];
+      for (let i = 1; i < 50000; i++) chain.push(i % 2 ? { id: 'k' + i, type: 'emoji', x: 9000, y: 9000, w: 30, h: 30, anchor: { id: 'k' + (i - 1) } } : { id: 'k' + i, type: 'connector', from: { id: 'k' + (i - 1) }, to: { x: 9000, y: 0 } });
+      chain.push({ id: 'r1', type: 'emoji', x: 9000, y: 9000, w: 30, h: 30, anchor: { id: 'r2' } }, { id: 'r2', type: 'emoji', x: 9000, y: 9000, w: 30, h: 30, anchor: { id: 'r1' } });
+      for (const list of [chain, [...chain].reverse()]) {
+        const map = new Map(list.map((e) => [e.id, e])), areas = Ops.areasOf(map), t0 = performance.now(), n = Ops.concealedIds(map).size, ms = performance.now() - t0;
+        console.log(`Kette aus 50000 Gliedern verbergen: ${Math.round(ms)} ms`);
+        assert.ok(n === 50000 && ms < 2000, `${n}, ${ms} ms`);
+        assert.ok(Ops.isConcealed(map.get('k49999'), map, areas) && !Ops.isConcealed(map.get('r1'), map, areas));
+      }
+      // Viele Änderungen am Ende einer solchen Kette
+      const long = board(chain), who = person(long, 5, 'owner'), t0 = performance.now();
+      send(long, who, ...Array.from({ length: 2000 }, () => ({ op: 'patch', id: 'k49999', set: { x: 1 + rnd(100) } })));
+      const took = performance.now() - t0;
+      console.log(`2000 Änderungen am Ende der Kette: ${Math.round(took)} ms`);
+      assert.ok(took < 3000, `${took} ms`);
     }
     assert.ok(['jetztDrin', 'damalsDrin', 'imAltenRahmen', 'jetztPrivat', 'dateiAlt'].every((id) => lead.includes(id) || id === 'jetztPrivat') && !lead.includes('damalsPrivat') && !lead.includes('eigenesPrivates'), lead.join());
   }

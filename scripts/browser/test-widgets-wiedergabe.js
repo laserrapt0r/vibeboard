@@ -123,6 +123,8 @@ const viaMenu = async (p, ids, label) => {
     await until(A, 'zu wenige Stimmen: Meldung statt Ergebnis', (c) => !c.app.session.scales.s1.closed && [...document.querySelectorAll('body *')].some((n) => !n.children.length && /erst ab 3 Stimmen/.test(n.textContent)));
     await core(C, (c) => c.app.emit('tapWidget', { id: 's1', value: 4 }));
     await until(A, 'dritte Stimme, auch von jemandem, der nur ansieht', (c) => c.app.session.scales?.s1?.n === 3);
+    // n = 3 kommt mit der Runde, die alle Stimmen freigibt; ab da nimmt der Server das Ergebnis an
+    await until(B, 'dritte Stimme auch bei den anderen angekommen', (c) => c.app.session.scales?.s1?.n === 3);
     await viaMenu(A, ['s1'], 'Ergebnis zeigen');
     await until(B, 'Ergebnis als Verteilung', (c) => c.app.session.scales?.s1?.closed && c.app.session.scales.s1.counts.join() === '0,1,0,2,0');
 

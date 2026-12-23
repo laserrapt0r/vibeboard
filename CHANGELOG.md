@@ -22,6 +22,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 ### Sicherheit
 - Alte Stände zeigen in der Wiedergabe nichts, was die Person heute nicht sehen darf. Einzelstimmen einer Skala verlassen den Server nicht und werden mit dem Ergebnis gelöscht.
+- Kommentare, Klebepunkte und Linien, die über mehrere Glieder an etwas Verborgenem hängen, sind jetzt immer mit verborgen. Bisher hing das von der Reihenfolge auf dem Board ab.
 - Über einer offenen Skala sehen andere weder Mauszeiger noch Auswahl, und die Zahl der Stimmen kommt verzögert. So lässt sich nicht ablesen, wer wie abstimmt.
 
 ## [4.44.0] – 2026-12-23

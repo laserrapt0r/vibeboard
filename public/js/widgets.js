@@ -116,7 +116,7 @@ app.on('scaleVotes', (list) => {
 });
 app.on('tapWidget', ({ id, value }) => vote(id, value));
 
-const ANON = T('Bis zum Ergebnis sehen alle nur, wie viele abgestimmt haben, mit einigen Sekunden Verzögerung. Ein Ergebnis gibt es ab 3 Stimmen: Es zeigt nur die Verteilung, einzelne Stimmen werden dabei gelöscht. Stimmen alle gleich, ist damit klar, wie jede Person gestimmt hat.');
+const ANON = T('Bis zum Ergebnis sehen alle nur, wie viele abgestimmt haben, mit einigen Sekunden Verzögerung. Ein Ergebnis gibt es ab 3 Stimmen: Es zeigt nur die Verteilung, einzelne Stimmen werden dabei gelöscht. Stimmen alle gleich, ist damit klar, wie jede Person gestimmt hat. Wer andere Stimmen kennt, kann bei wenigen Teilnehmenden die übrigen errechnen.');
 
 // Ohne Maus: Stufen als Knöpfe in einem Dialog
 function openVote(id) {

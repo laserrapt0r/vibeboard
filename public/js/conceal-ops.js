@@ -28,13 +28,34 @@
     return areas.some((f) => f.id !== el.id && inside(c, f));
   }
 
-  // Dasselbe Urteil wie concealedIds, für ein einzelnes Element
-  function isConcealed(el, elements, areas) {
+  // Woran ein Element hängt und mit wem es darum verborgen ist: Kommentare und Klebepunkte an ihrem Anker, Linien an ihren Enden
+  const holders = (el) => [el.anchor, ...(el.type === 'connector' ? [el.from, el.to] : [])].filter((r) => r && r.id).map((r) => r.id);
+
+  // Liegt es selbst im Bereich? Linien nur, wenn beide Enden frei sind und darin liegen.
+  function liesIn(el, areas) {
+    if (el.type !== 'connector') return inAreas(el, areas);
+    return [el.from || {}, el.to || {}].every((e) => !e.id && areas.some((f) => inside({ x: num(e.x), y: num(e.y) }, f)));
+  }
+
+  const covers = (el) => el.type === 'frame' && !!el.concealed;
+
+  // Dasselbe Urteil wie concealedIds, für ein einzelnes Element. budget: { left } begrenzt über viele Aufrufe, wie weit Ketten verfolgt werden;
+  // ist es aufgebraucht, gilt der Rest als verborgen.
+  function isConcealed(el, elements, areas, budget) {
     if (!el || !areas.length) return false;
-    const held = (e, depth) => !!e && e.type !== 'connector' && !areas.some((f) => f.id === e.id) && (inAreas(e, areas) || (!!e.anchor && depth < 5 && held(elements.get(e.anchor.id), depth + 1)));
-    if (el.type !== 'connector') return held(el, 0);
-    const ends = [el.from || {}, el.to || {}];
-    return ends.some((e) => e.id && held(elements.get(e.id), 0)) || ends.every((e) => !e.id && areas.some((f) => inside({ x: num(e.x), y: num(e.y) }, f)));
+    const seen = new Set([el.id]), todo = [el];
+    while (todo.length) {
+      const e = todo.pop();
+      if (covers(e)) continue;
+      if (e !== el && budget && (budget.left -= 1 + areas.length) < 0) return true;
+      if (liesIn(e, areas)) return true;
+      for (const id of holders(e)) {
+        const next = seen.has(id) ? null : elements.get(id);
+        seen.add(id);
+        if (next) todo.push(next);
+      }
+    }
+    return false;
   }
 
   // Schneidet die Strecke a–b das Rechteck?
@@ -63,24 +84,22 @@
   // Liefert die Kennungen aller verborgenen Elemente (ohne die verbergenden Frames selbst)
   function concealedIds(elements) {
     const list = elements instanceof Map ? [...elements.values()] : Array.isArray(elements) ? elements : Object.values(elements || {});
-    const areas = list.filter((e) => e && e.type === 'frame' && e.concealed);
+    const areas = areasOf(list);
     const out = new Set();
     if (!areas.length) return out;
-    const areaIds = new Set(areas.map((f) => f.id));
+    for (const el of list) if (el && !covers(el) && liesIn(el, areas)) out.add(el.id);
+    // Was an Verborgenem hängt, ist es auch, über beliebig viele Glieder und unabhängig von der Reihenfolge im Board. Jedes Element kommt
+    // höchstens einmal auf die Arbeitsliste, Kreise enden also von selbst.
+    const hanging = new Map();
     for (const el of list) {
-      if (!el || el.type === 'connector' || areaIds.has(el.id)) continue;
-      const c = center(el);
-      if (areas.some((f) => inside(c, f))) out.add(el.id);
+      if (!el || covers(el)) continue;
+      for (const id of holders(el)) {
+        if (hanging.has(id)) hanging.get(id).push(el.id);
+        else hanging.set(id, [el.id]);
+      }
     }
-    // Kommentare und Klebepunkte am Element teilen dessen Schicksal, auch wenn sie selbst außerhalb liegen
-    for (const el of list) if (el && el.anchor && out.has(el.anchor.id)) out.add(el.id);
-    // Verbindungen: verborgen, wenn ein Ende an einem verborgenen Element hängt oder beide freien Enden im Bereich liegen
-    for (const el of list) {
-      if (!el || el.type !== 'connector') continue;
-      const ends = [el.from || {}, el.to || {}];
-      if (ends.some((e) => e.id && out.has(e.id))) out.add(el.id);
-      else if (ends.every((e) => !e.id && areas.some((f) => inside({ x: num(e.x), y: num(e.y) }, f)))) out.add(el.id);
-    }
+    // Eine Menge liefert beim Durchlaufen auch, was währenddessen dazukommt
+    for (const id of out) for (const other of hanging.get(id) || []) out.add(other);
     return out;
   }
 
