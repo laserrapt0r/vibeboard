@@ -193,7 +193,11 @@ const near = (a, b, d = 1) => Math.abs(a - b) <= d;
   ok(red(await pixel(A, cut.id, 0.95, 0.5)), 'Ausschnitt zeigt die linke Hälfte');
 
   console.log('=== Rest entfernen');
-  await update(A, p1.id, { crop: undefined, w: 400, h: 200 });
+  // Im Browser gesetzt: Auf dem Weg dorthin ginge undefined verloren
+  await ev(A, async (k) => {
+    const c = await import('/js/core.js');
+    c.act(() => c.updateEl(k, { crop: undefined, w: 400, h: 200 }));
+  }, p1.id);
   const uncut = await get(A, p1.id);
   const cropDialog = async (good, right = '50') => {
     await select(A, [p1.id]);
