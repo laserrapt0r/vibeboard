@@ -244,7 +244,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Contraseña para enlaces:** Protege el acceso por enlace y los enlaces de invitado con una contraseña adicional; la administración puede exigirla para los enlaces nuevos. Al cambiarla, pierden el acceso quienes entraron por el enlace.
 - **Gestión compartida:** El propietario puede permitir que quienes editan gestionen a los participantes y decidir quién puede copiar y exportar el contenido (no es una protección técnica contra copia, ya que el navegador recibe el contenido para mostrarlo).
 - **Copropietarios:** Varias personas pueden responder de un tablero; solo el propietario puede eliminarlo, transferirlo o nombrar copropietarios.
-- **Cuota de almacenamiento:** La administración puede limitar cuánto ocupan los archivos, las imágenes y los mensajes de voz de los comentarios y las grabaciones de una cuenta; cada persona ve su propio uso en el perfil.
+- **Cuota de almacenamiento:** La administración puede limitar cuánto ocupan los archivos, las imágenes y los mensajes de voz de los comentarios, las grabaciones y las plantillas de áreas de una cuenta; cada persona ve su propio uso en el perfil.
 - **Reglas para compartir:** La administración fija el nivel máximo del acceso por enlace, finaliza los que nadie usa y elige el rol sugerido al invitar.
 - **Enlaces de invitación a equipos:** Quienes administran un equipo crean enlaces con caducidad y un número máximo de incorporaciones. Se entra tras iniciar sesión y confirmar, siempre como miembro normal. Desactivado por defecto.
 - **Equipos por dominio de correo:** La administración asigna dominios a un equipo; quien tiene una dirección confirmada de ese dominio pasa a ser miembro al iniciar sesión.
@@ -865,7 +865,8 @@ lib/
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
   area-templates.js, board-links.js, copy-jobs.js  Vorlagen für ganze Bereiche, Verweise zwischen Boards, lange Vorgänge
-  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen, gerechnet in einem eigenen Thread
+  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
+  side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge

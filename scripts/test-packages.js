@@ -10,7 +10,11 @@ db.one = async () => null;
 const files = require('../lib/files');
 const { sendStored, parseRange, PIECE, MAX_RANGE } = require('../lib/send-stored');
 const links = require('../lib/board-links');
-const { gate } = require('../lib/gate');
+const { gate, turns } = require('../lib/gate');
+const { readRaw, bodyDeadline, BODY_LIMITS } = require('../lib/http');
+const sideProcess = require('../lib/side-process');
+const areaTemplates = require('../lib/area-templates');
+const commentImages = require('../lib/comment-images');
 const { compute, LIMITS } = require('../lib/template-package');
 const { sanitizeElement } = require('../lib/sanitize');
 const { audioType } = require('../lib/recordings');
@@ -33,7 +37,7 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     for (let i = 0; i < data.length; i += 997) data[i] = i % 251;
     let reads = [], gone = false, ranges = true;
     const server = http.createServer(async (req, res) => {
-      const sent = await sendStored(req, res, { size: data.length, version: 'v1', headers: { 'Content-Type': 'video/mp4' }, ranges, read: async (from, length) => {
+      const sent = await sendStored(req, res, { userId: req.headers['x-person'] || '1', size: data.length, version: 'v1', headers: { 'Content-Type': 'video/mp4' }, ranges, read: async (from, length) => {
         reads.push(length);
         return gone ? null : data.subarray(from, from + length);
       } });
@@ -59,6 +63,12 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     assert.strictEqual((await get(port, { Range: 'bytes=0-9' })).status, 200, 'ohne Teilbereiche immer ganz');
     gone = true;
     assert.strictEqual((await get(port, {})).status, 404, 'vor den Kopfzeilen gelöscht');
+    gone = false;
+    ranges = true;
+    // Viele auf einmal: Eine Person bekommt nicht mehr als ihre Plätze, wartet aber, statt abgewiesen zu werden
+    reads = [];
+    const many = await Promise.all(Array.from({ length: 30 }, (_, i) => get(port, { Range: `bytes=${i * 1000}-${i * 1000 + 999}` })));
+    assert.ok(many.every((r, i) => r.status === 206 && r.body.equals(data.subarray(i * 1000, i * 1000 + 1000))), 'Mehrere Aufnahmen zugleich');
     server.close();
   }
 
@@ -76,6 +86,119 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
       throw new Error('kaputt');
     }), /kaputt/);
     assert.strictEqual(await run(1, () => 5), 5, 'auch nach einem Fehler ist der Platz wieder frei');
+
+    const enter = turns({ running: 3, mine: 2, waiting: 2, waitMs: 60, message: 'voll' });
+    const full = (e) => e.status === 429 && e.message === 'voll' && e.retryAfter > 0;
+    const [x1, x2] = [await enter('x'), await enter('x')];
+    let third = false;
+    const x3 = enter('x').then((leave) => {
+      third = true;
+      return leave;
+    });
+    const y1 = await enter('y');
+    assert.ok(!third, 'Wer seine Plätze belegt, wartet und hält andere nicht auf');
+    const gone = new (require('events'))();
+    const left = assert.rejects(enter('x', gone), full);
+    await assert.rejects(enter('x'), full, 'Schlange je Person begrenzt');
+    gone.emit('close');
+    await left;
+    x1();
+    x1(); // zweimal zählt einmal
+    const l3 = await x3;
+    await assert.rejects(enter('x'), full, 'Wartezeit begrenzt');
+    for (const leave of [x2, y1, l3]) leave();
+    const again = await Promise.all([enter('z'), enter('z'), enter('y')]);
+    for (const leave of again) leave();
+  }
+
+  /* ---- Tröpfelnde Uploads ---- */
+  {
+    const before = { ...BODY_LIMITS };
+    Object.assign(BODY_LIMITS, { bodyMs: 300, tickMs: 50, ticks: 4, bytesPerSecond: 100000 });
+    const seen = [];
+    const server = http.createServer((req, res) => {
+      bodyDeadline(req, res);
+      readRaw(req, 1e6, { steady: req.url === '/datei' }).then((b) => [200, String(b.length)], (e) => [e.status || 499, e.message]).then(([status, text]) => {
+        seen.push(status);
+        if (!res.destroyed) res.writeHead(status, { Connection: 'close' }).end(text);
+      });
+    }).listen(0);
+    await new Promise((r) => server.once('listening', r));
+    // Schickt alle 20 ms size Bytes, insgesamt n-mal
+    const drip = (path, size, n, first = 0) => new Promise((resolve) => {
+      const req = http.request({ port: server.address().port, path, method: 'POST', agent: false, headers: { 'Content-Length': first + size * n } }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      });
+      req.on('error', () => resolve('getrennt'));
+      if (first) req.write(Buffer.alloc(first));
+      let left = n;
+      const t = setInterval(() => {
+        if (req.destroyed || left-- <= 0) {
+          clearInterval(t);
+          req.end();
+        } else req.write(Buffer.alloc(size));
+      }, 20);
+    });
+    const t0 = Date.now();
+    assert.strictEqual(await drip('/datei', 1, 500), 408, 'tröpfelnd');
+    assert.ok(Date.now() - t0 < 1500, 'und zwar bald');
+    assert.strictEqual(await drip('/datei', 1, 500, 500000), 408, 'erst schnell, dann tröpfelnd');
+    assert.strictEqual(await drip('/datei', 8000, 40), 200, 'stetig, aber länger als die Frist der übrigen Routen');
+    assert.ok([408, 'getrennt'].includes(await drip('/anders', 8000, 40)), 'Für andere Routen bleibt die feste Frist');
+    assert.strictEqual(await drip('/anders', 100, 3), 200);
+    server.close();
+    Object.assign(BODY_LIMITS, before);
+  }
+
+  /* ---- Rechnen im eigenen Prozess ---- */
+  {
+    const os = require('os'), fs = require('fs'), path = require('path');
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vb-')), 'probe.js');
+    fs.writeFileSync(file, `require(${JSON.stringify(require.resolve('../lib/side-process'))}).answer((m) => {
+      if (m === 'umgebung') return Object.keys(process.env);
+      if (m === 'schleife') for (;;);
+      if (m === 'viel') return 'x'.repeat(5e6);
+      if (m === 'laut') { console.error('x'.repeat(1e6)); process.exit(3); }
+      if (m === 'speicher') return JSON.parse('[' + '[],'.repeat(5e6) + '0]').length;
+      return m;
+    });`);
+    process.env.GEHEIMNIS_PROBE = 'x';
+    const run = (m) => sideProcess.run(file, m, { memoryMb: 64, ms: 3000, maxOutput: 1e6 });
+    assert.deepStrictEqual((await run({ a: Buffer.from('ä') })).value, { a: Buffer.from('ä') });
+    assert.ok(!(await run('umgebung')).value.some((k) => /GEHEIMNIS|PG|DATABASE|PATH/.test(k)), 'erbt keine Umgebung');
+    assert.strictEqual((await run('schleife')).stopped, 'time');
+    assert.strictEqual((await run('viel')).stopped, 'size');
+    const loud = await run('laut');
+    assert.ok(loud.stopped === 'died' && loud.stderr.length <= 2000);
+    assert.strictEqual((await run('speicher')).stopped, 'died', 'Speichermangel in JSON.parse beendet nur den eigenen Prozess');
+  }
+
+  /* ---- Sprachnachricht: verbraucht erst mit dem Beitrag ---- */
+  {
+    const calls = [];
+    const { one, query } = db;
+    let sent = false;
+    db.one = async (sql) => {
+      if (!/UPDATE comment_images SET sent = true/.test(sql) || sent) return null;
+      sent = true;
+      return { id: 'abcdefgh1234', duration_ms: 900 };
+    };
+    db.query = async (sql) => {
+      calls.push(sql);
+      if (/SET sent = false/.test(sql)) sent = false;
+      return { rows: [], rowCount: 1 };
+    };
+    const settings = require('../lib/settings'), get0 = settings.get;
+    settings.get = async () => ({ collab: { voiceComments: true, voiceMaxSeconds: 60 } });
+    const user = { id: 1, role: 'user' }, take = () => commentImages.voiceForMessage('b', user, 'abcdefgh1234');
+    const both = await Promise.allSettled([take(), take()]);
+    assert.strictEqual(both.filter((r) => r.status === 'fulfilled').length, 1, 'nur ein Beitrag bekommt sie');
+    await commentImages.releaseVoice('b', user, 'abcdefgh1234');
+    assert.strictEqual((await take()).id, 'abcdefgh1234', 'nach dem Freigeben wieder verwendbar');
+    assert.ok(calls.every((sql) => /created_by = \$2/.test(sql) && /duration_ms IS NOT NULL/.test(sql)));
+    settings.get = get0;
+    Object.assign(db, { one, query });
   }
 
   /* ---- Dateitypen ---- */
@@ -126,11 +249,56 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     const out = links.withoutInner({ id: 'a', type: 'text', text, link: 'http://10.1.2.3/', runs: [{ s: 0, e: 4, b: true, l: 'http://10.1.2.3/' }] }, own);
     assert.ok(out.text.length === text.length && !/anna|firma|10\.1/.test(JSON.stringify(out)) && out.text.includes('https://example.com/a') && !('link' in out) && !('l' in out.runs[0]));
     assert.strictEqual(links.withoutInner({ id: 'a', type: 'link', url: 'http://10.1.2.3/' }, own), null);
+    // Freier Text: was verdeckt wird und was stehen bleibt
+    for (const t of ['max@müller.de', 'jürgen.müller@firma.example', 'tafel.example.org/board/abcdef123', 'tafel.example.org/intern', 'ftp://10.0.0.5/x', '\\\\server\\freigabe\\Plan.docx', 'HTTPS://TAFEL.example.org/x', 'https://user:geheim@example.com/', 'https://[fd00::1]/x', 'http://0x7f.1/',
+      'smb://nas/x', 'file:///home/x', 'wiki.lan', 'server:8080/x', 'nas01.home/x', '192.168.1.5', 'fd00::1', 'mailto:a%40b.de', 'tel:+49123', 'xmpp:max@firma.example', 'andere.example.com/board/abcdef123']) {
+      const got = links.scrub(`Siehe ${t} heute`, own);
+      assert.ok(/^Siehe •+ heute$/.test(got) && got.length === t.length + 12, `${t} → ${got}`);
+    }
+    for (const t of ['https://example.com/a?b=c#d', 'Version 4.47.0 um 12:30:45', '@anna hallo', 'paket@1.2.3', 'Verhältnis 3:2/1', 'std::vector a::b', 'https://board.invalid/3', 'a\\\\b', 'Mach.Private']) assert.strictEqual(links.scrub(t, own), t);
+    assert.ok(!links.scrub('Plan auf tafel.müller.example/x', ['tafel.xn--mller-kva.example']).includes('müller'), 'eigener Name mit Umlaut');
+    assert.deepStrictEqual(links.scrubAll({ name: 'a@b.de', list: ['http://intranet/x', 5] }, own), { name: '••••••', list: ['•••••••••••••••••', 5] });
+
+    // 8 MB je Text: Das Umschreiben läuft im Server und darf ihn nicht aufhalten, das Bereinigen im eigenen Prozess muss in dessen Frist passen
+    const MB8 = 8 * 1024 * 1024, big = (unit) => unit.repeat(MB8 / unit.length) + ' /board/x';
+    const took = (work) => {
+      const t0 = performance.now();
+      work();
+      return performance.now() - t0;
+    };
+    for (const unit of ['a', 'a.', 'a/board/', '/board/boardEins1', 'https://board.invalid/0 ', 'http://', 'ü']) {
+      const text = big(unit), slow = Math.max(took(() => links.toHolders({ id: 'a', type: 'text', text }, ids)), took(() => links.fromHolders({ id: 'a', type: 'text', text }, 'https://neu.example.org', next)));
+      assert.ok(slow < 1500, `Verweise in 8 MB „${unit}“: ${Math.round(slow)} ms`);
+    }
+    for (const unit of ['a', 'a@', 'a@b.', 'http://a', 'mailto:', '\\\\a', ':', 'a1:', '1.', 'ü.', 'a/']) {
+      const text = big(unit), slow = Math.max(took(() => links.scrub(text, own)), took(() => links.isInner(text, own)));
+      assert.ok(slow < 8000, `Bereinigen von 8 MB „${unit}“: ${Math.round(slow)} ms`);
+    }
+  }
+
+  /* ---- Bereichsvorlage: Abbild und Umschreiben ---- */
+  {
+    const board = (elements) => ({ id: 'b', name: 'Eins', session: {}, elements: new Map(elements.map((e) => [e.id, e])) });
+    const note = (id, text) => ({ id, type: 'sticky', x: 0, y: 0, w: 10, h: 10, text });
+    const b = board([note('n1', 'vorher')]), shot = areaTemplates.snapshot(b, 10, 1e6);
+    b.elements.get('n1').text = 'nachher';
+    assert.ok(shot.elements.length === 1 && shot.elements[0].includes('vorher'), 'Das Abbild ändert sich nicht mehr');
+    assert.throws(() => areaTemplates.snapshot(board([note('n1', 'x'), note('n2', 'x')]), 1, 1e6), (e) => e.status === 409);
+    assert.throws(() => areaTemplates.snapshot(board([note('n1', 'x'.repeat(1000))]), 10, 900), (e) => e.status === 409, 'ungepackte Größe');
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 1);
+    const wait = (x) => {
+      for (const end = performance.now() + 4; performance.now() < end;);
+      return x * 2;
+    };
+    assert.deepStrictEqual(await areaTemplates.inSteps([1, 2, 3, 4, 5, 6, 7, 8, 9], wait), [2, 4, 6, 8, 10, 12, 14, 16, 18]);
+    clearInterval(timer);
+    assert.ok(ticks > 0, 'Dazwischen kommen andere an die Reihe');
   }
 
   /* ---- Vorlagenpakete ---- */
   {
-    const refused = (file, what) => assert.rejects(compute({ op: 'unpack', file: Buffer.from(typeof file === 'string' ? file : JSON.stringify(file)) }), (e) => e.status === 422, what);
+    const refused = (file, what) => assert.rejects(compute({ op: 'unpack', file: Buffer.isBuffer(file) ? file : Buffer.from(typeof file === 'string' ? file : JSON.stringify(file)) }), (e) => e.status === 422, what);
     const box = (o = {}) => ({ id: 'a1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Hallo', ...o });
     const pack = (elements, o = {}) => ({ format: LIMITS.format, version: 1, templates: [{ name: 'V', elements }], ...o });
     const read = async (d) => {
@@ -168,6 +336,32 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     assert.ok(!/javascript|Anna|doppelt|fremd\.example|text\/html|unbekannt|\\u0000|\\ud800|\.\.\/x/.test(text), text);
     assert.deepStrictEqual(els[0].filter((e) => e.type === 'sticky').map((e) => e.id), ['a1', 'a3', 'a4']);
     assert.ok(!els[0].some((e) => e.priv || e.hidden || e.type === 'connector'));
+    // Viele winzige Werte: Daran brach V8 im Thread den ganzen Prozess ab. Der Server muss weiterlaufen und antworten, auch ohne die Zählung vorab.
+    const head = `{"format":"${LIMITS.format}","version":1,"templates":[{"name":"x","elements":[`;
+    let last = Date.now(), gap = 0;
+    const beat = setInterval(() => {
+      gap = Math.max(gap, Date.now() - last);
+      last = Date.now();
+    }, 20);
+    const { values } = LIMITS;
+    for (const count of [values, Infinity]) {
+      LIMITS.values = count;
+      for (const unit of count === values ? ['[],', '{},', '0,', '"",', '{"a":0},'] : ['[],']) {
+        const many = Buffer.alloc(Math.floor(30 * 1024 * 1024 / unit.length) * unit.length, unit); // als Puffer, damit der Test selbst wenig braucht
+        last = Date.now();
+        await refused(Buffer.concat([Buffer.from(head), many, Buffer.from('0]}]}')]), `30 MB aus ${unit}`);
+        await assert.rejects(compute({ op: 'pack', own: [], areas: [], templates: [{ name: 'x', data: `[${many.toString('latin1')}0]` }] }), (e) => e.status === 422, `Ausgeben: ${unit}`);
+      }
+    }
+    LIMITS.values = values;
+    clearInterval(beat);
+    assert.ok(gap < 2000, `Der Server stand ${gap} ms`);
+    assert.strictEqual((await read(pack([box()]))).els[0].length, 1, 'danach geht es weiter');
+
+    // Auch Namen, Beschreibungen, Schlagwörter, Kartenfelder und Ebenen werden bereinigt
+    const leak = 'anna@firma.example http://10.0.0.8/plan', all = await compute({ op: 'pack', own, templates: [{ name: leak, description: leak, tags: [leak], icon: '⭐', lang: 'de', data: JSON.stringify([box({ text: leak })]) }],
+      areas: [{ name: leak, description: leak, icon: '', data: JSON.stringify([{ name: leak, description: leak, icon: '', config: { cardFields: [{ id: 'cf_abcd', name: leak, type: 'select', options: [leak] }], layers: [{ id: 'l_abcd', name: leak }] }, elements: [box()] }]) }] });
+    assert.ok(!/anna|firma|10\.0/.test(all.file) && all.file.includes('cf_abcd') && all.file.includes('l_abcd'), all.file);
     // Geerbte Eigenschaften lassen sich nicht unterschieben
     await compute({ op: 'unpack', file: Buffer.from('{"format":"vibeboard-templates","version":1,"templates":[{"name":"x","__proto__":{"boese":1},"elements":[{"id":"a1","type":"sticky","x":0,"y":0,"w":9,"h":9,"text":"t","__proto__":{"boese":1}}]}]}') }).then((r) => assert.ok(!JSON.stringify(r).includes('boese') && ({}).boese === undefined));
     // Viel Inhalt bleibt unter der Zeitgrenze

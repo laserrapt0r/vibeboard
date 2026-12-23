@@ -240,7 +240,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Kennwort für Links:** Link-Freigabe und Gastlinks zusätzlich mit einem Kennwort schützen; die Administration kann es für neue Links verlangen. Eine Änderung sperrt alle aus, die über den Link hineinkamen.
 - **Geteilte Verwaltung:** Besitzer können Bearbeitenden das Verwalten der Teilnehmenden erlauben und festlegen, wer Inhalte kopieren und exportieren darf (kein technischer Kopierschutz, weil der Browser die Inhalte zum Anzeigen erhält).
 - **Mitbesitzer:** Mehrere Personen verantworten ein Board; löschen, übertragen und Mitbesitzer ernennen kann nur der Besitzer.
-- **Speicherkontingent:** Die Administration begrenzt auf Wunsch, wie viel Speicher Dateien, Bilder und Sprachnachrichten in Kommentaren und Aufzeichnungen eines Kontos belegen; den eigenen Stand zeigt das Profil.
+- **Speicherkontingent:** Die Administration begrenzt auf Wunsch, wie viel Speicher Dateien, Bilder und Sprachnachrichten in Kommentaren, Aufzeichnungen und Bereichsvorlagen eines Kontos belegen; den eigenen Stand zeigt das Profil.
 - **Freigaberegeln:** Die Administration legt die höchste Stufe für Link-Freigaben fest, beendet ungenutzte und bestimmt die vorgeschlagene Rolle beim Einladen.
 - **Einladungslink für Teams:** Team-Verwaltende erzeugen Links mit Ablauf und Höchstzahl an Beitritten. Beigetreten wird nach Anmeldung und Bestätigung, immer als einfaches Mitglied. Standardmäßig aus.
 - **Teams nach E-Mail-Domain:** Die Administration ordnet einem Team Domains zu; wer eine bestätigte Adresse dieser Domain hat, wird bei der Anmeldung Mitglied.
@@ -859,7 +859,8 @@ lib/
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
   area-templates.js, board-links.js, copy-jobs.js  Vorlagen für ganze Bereiche, Verweise zwischen Boards, lange Vorgänge
-  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen, gerechnet in einem eigenen Thread
+  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
+  side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge

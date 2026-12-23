@@ -50,7 +50,43 @@ function decodeText(buf) {
   }
 }
 
-async function upload(file, at) {
+/* ---------------- Hochladen ---------------- */
+
+// Eine Datei nach der anderen: Der Server nimmt je Person nur eine Aufnahme zugleich an, und so läuft jede mit der vollen Leitung
+const WAIT_MS = 5000, WAIT_MAX_MS = 10 * 60000;
+let queue = Promise.resolve(), waiting = 0, done = 0;
+function upload(file, at) {
+  waiting++;
+  queue = queue.then(() => uploadOne(file, at)).catch((e) => console.error(e)).then(() => {
+    waiting--;
+    done = waiting ? done + 1 : 0;
+  });
+}
+
+// fetch meldet beim Hochladen keinen Fortschritt, darum XMLHttpRequest. Liefert { status, retryAfter, body }
+function send(file, progress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `/api/boards/${encodeURIComponent(app.boardId)}/files`);
+    for (const [k, v] of Object.entries({ 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) })) x.setRequestHeader(k, v);
+    let sent = 0;
+    x.upload.onprogress = (e) => {
+      sent = e.loaded;
+      progress(e.total ? e.loaded / e.total : 0);
+    };
+    x.onload = () => {
+      let body = {};
+      try {
+        body = JSON.parse(x.responseText);
+      } catch { /* etwa die Fehlerseite eines Proxys */ }
+      resolve({ status: x.status, text: x.statusText, retryAfter: Number(x.getResponseHeader('Retry-After')) || 0, body });
+    };
+    x.onerror = () => reject(new Error(sent ? T('Die Verbindung ist beim Hochladen abgebrochen. Bitte versuche es noch einmal.') : T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.')));
+    x.send(file);
+  });
+}
+
+async function uploadOne(file, at) {
   if (app.viewOnly) return toast(T('Du darfst auf diesem Board keine Dateien anhängen.'));
   if (!/\.[a-z0-9]{1,5}$/i.test(file.name) || !accepted().split(',').some((x) => file.name.toLowerCase().endsWith(x))) {
     return toast(app.features?.media ? T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON, MP4, WebM, MOV, MP3, M4A, OGG, WAV).` : T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON).`, 5000);
@@ -58,21 +94,32 @@ async function upload(file, at) {
   const media = mediaKind(file.name);
   // Erst hier: Der Server lehnte eine zu große Aufnahme ohnehin ab, aber die Verbindung bräche mitten im Hochladen ab
   if (media && app.features.mediaMaxMb && file.size > app.features.mediaMaxMb * 1024 * 1024) return toast(T`Ton und Video dürfen höchstens ${app.features.mediaMaxMb} MB groß sein.`, 6000);
-  toast(T`„${file.name}“ wird hochgeladen und geprüft …`, media ? 60000 : 2500);
+  const say = (text) => toast(waiting > 1 || done ? T`Datei ${done + 1} von ${done + waiting}: ${text}` : text, 60000);
   let info;
   try {
-    const r = await fetch(`/api/boards/${encodeURIComponent(app.boardId)}/files`, {
-      method: 'POST', credentials: 'same-origin', body: file,
-      headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
-    });
-    info = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(info.error || r.statusText);
+    let shown = -1;
+    const progress = (part) => {
+      const percent = Math.floor(part * 100 / 5) * 5;
+      if (percent === shown) return;
+      shown = percent;
+      say(percent >= 100 ? T`„${file.name}“ wird geprüft …` : T`„${file.name}“ wird hochgeladen … ${percent} %`);
+    };
+    for (const end = Date.now() + WAIT_MAX_MS; ;) {
+      progress(0);
+      const r = await send(file, progress);
+      info = r.body;
+      if (r.status === 201) break;
+      // Kein Platz frei: gleich noch einmal. Eine lange Sperre (zu viele Dateien in einer Stunde) meldet der Server ebenso, darauf wartet niemand
+      if (r.status !== 429 || !r.retryAfter || r.retryAfter * 1000 > 6 * WAIT_MS || Date.now() > end) throw new Error(info.error || r.text);
+      say(T`„${file.name}“ wartet, bis der Server wieder Dateien annimmt …`);
+      shown = -1;
+      await new Promise((next) => setTimeout(next, Math.max(WAIT_MS, r.retryAfter * 1000)));
+    }
   } catch (e) {
-    if (e instanceof TypeError) e.message = T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.');
     return toast(`„${file.name}“: ${e.message}`, 6000);
   }
   placeFile(info, at, file);
-  if (media) toast(T`„${file.name}“ liegt auf dem Board. Ein Doppelklick spielt die Aufnahme ab.`, 4000);
+  toast(media ? T`„${file.name}“ liegt auf dem Board. Ein Doppelklick spielt die Aufnahme ab.` : T`„${file.name}“ liegt auf dem Board.`, media ? 4000 : 2500);
 }
 
 // Kachel zur gespeicherten Datei anlegen

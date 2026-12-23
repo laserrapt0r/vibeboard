@@ -3580,6 +3580,14 @@ async function mediaFiles(people) {
   for (const p of [stranger, anon]) check([401, 403].includes((await range(p, media(up), 'bytes=0-9')).status), `Medien: ${p.name} spielt ab`);
   for (const p of [viewer, editor]) check((await range(p, media(hid), 'bytes=0-9')).status === 404, `Medien: ${p.name} spielt Verborgenes ab`);
   check((await range(owner, media(hid), 'bytes=0-9')).status === 206, 'Gegenprobe: Medien im verborgenen Bereich');
+  // Gepackt gespeicherte Datei aus einer älteren Version: kommt vollständig an und liegt danach ungepackt
+  const db = require('../lib/db'), long = Buffer.from('Zeile,1\n'.repeat(40000)), old = await sendFile(editor, id, 'alt.csv', long);
+  const packed = async () => (await db.one('SELECT pg_column_size(data) < size AS p FROM board_files WHERE id = $1', [old.body.id])).p;
+  await db.query('ALTER TABLE board_files ALTER COLUMN data SET STORAGE EXTENDED');
+  await db.query('UPDATE board_files SET data = substring(data FROM 1) WHERE id = $1', [old.body.id]);
+  await db.query('ALTER TABLE board_files ALTER COLUMN data SET STORAGE EXTERNAL');
+  const was = await packed(), oldFile = await range(editor, `${url}/files/${old.body.id}`);
+  check(was && oldFile.status === 200 && oldFile.body.equals(long) && !(await packed()), `Dateien: gepackte aus älterer Version → ${was}, ${oldFile.status}, ${oldFile.body.length}`);
   const pdf = await sendFile(editor, id, 'x.pdf', '%PDF-1.4 <script>');
   check((await range(editor, media(pdf))).status === 400, 'Medien: andere Dateien über den Weg zum Abspielen');
   // Kein Herunterladen, aber abspielen wie ansehen
@@ -3620,6 +3628,11 @@ async function voiceComments(people) {
   check(!!(await com.op({ action: 'add', id: 's1', text: 'x', images: [mine.id] })).error, 'Sprachnachricht: als Bild angehängt');
   const pic = await uploadImage(commenter, id);
   check(!!(await com.op({ action: 'add', id: 's1', text: 'x', voice: pic.id })).error, 'Sprachnachricht: Bild als Aufnahme angehängt');
+  // Scheitert der Beitrag, ist die Aufnahme nicht verbraucht; von zwei gleichzeitigen bekommt sie nur einer
+  check(!!(await com.op({ action: 'add', id: 's1', text: 'x', voice: mine.id, images: ['gibtsnicht00'] })).error && (await range(commenter, voice(mine.id))).status === 200, 'Sprachnachricht: nach gescheitertem Beitrag verbraucht');
+  const twice = (await sendVoice(commenter, id, OGG('zwei'))).body;
+  await Promise.all([com.op({ action: 'add', id: 's1', text: 'a', voice: twice.id }), com.op({ action: 'add', id: 's1', text: 'b', voice: twice.id })]);
+  check((await thread()).filter((m) => m.voice?.id === twice.id).length === 1, 'Sprachnachricht: an zwei Beiträgen');
   await com.op({ action: 'add', id: 's1', text: '', voice: mine.id });
   const said = (await thread()).at(-1);
   check(JSON.stringify(said?.voice) === JSON.stringify({ id: mine.id, ms: 4000 }), `Sprachnachricht: Beitrag → ${JSON.stringify(said)}`);
@@ -3661,6 +3674,14 @@ async function areaTemplates(people) {
   check(own.copied === 2 && !leaks(row.t).length && !/kommentar|"author"|"uid"|owner/.test(row.t), `Bereichsvorlage: enthält zu viel → ${leaks(row.t)}`);
   check(row.t.includes('https://board.invalid/') && !row.t.includes(second.id), 'Bereichsvorlage: Verweise');
   for (const p of [owner, stranger]) check(!(await list(p)).some((t) => t.id === own.id) && (await use(p, own.id)).status === 404 && (await p.call('DELETE', `/api/area-templates/${own.id}`)).status === 404, `Bereichsvorlage: persönliche für ${p.name}`);
+  const cols = await db.one('SELECT board_names AS names, board_count AS n, size FROM area_templates WHERE id = $1', [own.id]);
+  check(cols.names.join() === (await list(editor)).find((t) => t.id === own.id).boards.join() && cols.n === 2 && Number(cols.size) > 100, `Bereichsvorlage: Spalten ${JSON.stringify(cols)}`);
+  // Sie zählt zum Speicherkontingent
+  await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 1 } });
+  await db.query('UPDATE area_templates SET size = 1048570 WHERE id = $1', [own.id]);
+  check((await save(editor, { skip: true })).status === 413, 'Bereichsvorlage: über dem Kontingent gespeichert');
+  await db.query('UPDATE area_templates SET size = $2 WHERE id = $1', [own.id, cols.size]);
+  await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 0 } });
   // Team: Mitglieder und Externe sehen und verwenden sie, löschen darf die Verwaltung; Externe legen keine an
   check((await save(stranger, { teamId: team })).status === 404 && (await save(viewer, { folderId: await folderWith(viewer, 'Leer', []), teamId: team })).status === 403, 'Bereichsvorlage: ohne Mitgliedschaft im Team abgelegt');
   const shared = JSON.parse((await save(editor, { skip: true, teamId: team })).text);

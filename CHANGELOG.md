@@ -16,10 +16,14 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Geändert
 - Die Suche über alle Boards findet auch die Rückseiten von Wendekarten.
 - Dateianhänge liefert der Server stückweise aus und braucht dafür weniger Arbeitsspeicher.
+- Mehrere Dateien auf einmal lädt der Browser nacheinander hoch, zeigt den Fortschritt und wartet, wenn auf dem Server gerade kein Platz frei ist.
+- Große Dateien dürfen beim Hochladen länger als 60 Sekunden brauchen, solange die Daten stetig ankommen.
+- Bereichsvorlagen und Sprachnachrichten zählen zum Speicherkontingent.
 
 ### Sicherheit
 - Rechte und Sichtbarkeit einer Aufnahme prüft der Server bei jedem Teilbereich neu, nicht nur beim Start der Wiedergabe.
-- Vorlagenpakete gelten beim Einlesen als nicht vertrauenswürdig: Grenzen für Größe, Tiefe und Mengen, Prüfung jedes Elements und jedes Bildes samt Virenscan, in einem eigenen Thread.
+- Vorlagenpakete gelten beim Einlesen als nicht vertrauenswürdig: Grenzen für Größe, Tiefe und Mengen, Prüfung jedes Elements und jedes Bildes samt Virenscan, in einem eigenen Prozess.
+- SVG-Dateien für eigene Formen: Mehrere eigens dafür gebaute Dateien zugleich konnten den Arbeitsspeicher eines Containers mit 1 GB aufbrauchen und den Server beenden (seit 4.42.0). Das Ergebnis ist jetzt schon während der Umwandlung begrenzt.
 
 ## [4.46.0] – 2026-12-23
 

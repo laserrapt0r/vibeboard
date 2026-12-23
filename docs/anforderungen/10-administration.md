@@ -180,6 +180,7 @@
   - Der Server lehnt Uploads und Kopien über der Grenze mit 413 ab, auch bei gleichzeitigen Uploads. Eine abgelehnte Kopie hinterlässt kein Board.
   - Wird die Grenze gesenkt, bleiben vorhandene Dateien erhalten; Neues ist erst wieder möglich, wenn Platz ist.
   - Das Profil zeigt den eigenen Stand. Andere Konten sehen ihn nicht.
+  - Geändert in 4.47.0: Auch Sprachnachrichten und selbst angelegte Bereichsvorlagen zählen dazu.
 
 ### REQ-ADMIN-019 Linkvorschau und eingebettete Inhalte freigeben
 - **Seit:** 4.32.0 · **Priorität:** Muss · **Status:** umgesetzt

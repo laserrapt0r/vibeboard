@@ -247,7 +247,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Mot de passe pour les liens :** Protéger le partage par lien et les liens invités par un mot de passe supplémentaire ; l’administration peut l’exiger pour les nouveaux liens. Le modifier retire l’accès à toutes les personnes entrées par le lien.
 - **Gestion partagée :** Le propriétaire peut autoriser les personnes qui modifient à gérer les participants et définir qui peut copier et exporter le contenu (pas de protection technique contre la copie, car le navigateur reçoit le contenu pour l’afficher).
 - **Copropriétaires :** Plusieurs personnes peuvent être responsables d’un tableau ; seul le propriétaire peut le supprimer, le transférer ou nommer des copropriétaires.
-- **Quota de stockage :** l'administration peut limiter l'espace occupé par les fichiers, les images et messages vocaux des commentaires et les enregistrements d'un compte ; chacun voit sa propre utilisation dans son profil.
+- **Quota de stockage :** l'administration peut limiter l'espace occupé par les fichiers, les images et messages vocaux des commentaires, les enregistrements et les modèles d'espaces d'un compte ; chacun voit sa propre utilisation dans son profil.
 - **Règles de partage :** L’administration fixe le niveau maximal du partage par lien, met fin aux partages inutilisés et choisit le rôle proposé lors de l’invitation.
 - **Liens d’invitation d’équipe :** Les responsables d’une équipe créent des liens avec une expiration et un nombre maximal d’adhésions. On rejoint l’équipe après connexion et confirmation, toujours comme simple membre. Désactivé par défaut.
 - **Équipes par domaine d’e-mail :** L’administration associe des domaines à une équipe ; toute personne ayant une adresse confirmée de ce domaine en devient membre à la connexion.
@@ -868,7 +868,8 @@ lib/
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
   area-templates.js, board-links.js, copy-jobs.js  Vorlagen für ganze Bereiche, Verweise zwischen Boards, lange Vorgänge
-  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen, gerechnet in einem eigenen Thread
+  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
+  side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge

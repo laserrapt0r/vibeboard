@@ -141,8 +141,8 @@ export async function openPackageExport() {
       submit.disabled = false;
     }
   } },
-  h('p', { class: 'muted' }, T('Die Datei lässt sich in jeder vibeboard-Installation einlesen. Wer angelegt hat, was darin steht, geht nicht mit; Links auf diese Installation und E-Mail-Adressen werden entfernt.')),
-  h('p', { class: 'small' }, T('Bitte sieh die Vorlagen vor der Weitergabe durch: Namen und Vertrauliches in frei geschriebenen Texten und in Bildern erkennt vibeboard nicht.')),
+  h('p', { class: 'muted' }, T('Die Datei lässt sich in jeder vibeboard-Installation einlesen. Wer angelegt hat, was darin steht, geht nicht mit. Überall, auch in Namen und Beschreibungen, verdeckt werden Links auf diese Installation, Adressen mit internen Endungen wie .local oder .intranet, IP-Adressen, Netzfreigaben und E-Mail-Adressen.')),
+  h('p', { class: 'small' }, T('Bitte sieh die Vorlagen vor der Weitergabe durch. Nicht erkennen kann vibeboard Namen von Personen, Telefonnummern, einfache Rechnernamen ohne Endung, interne Seiten unter einer öffentlichen Adresse und alles, was in Bildern steht.')),
   own.length ? h('fieldset', { class: 'plain' }, h('legend', {}, T('Vorlagen')), single) : null,
   areas.length ? h('fieldset', { class: 'plain' }, h('legend', {}, T('Bereichsvorlagen')), whole) : null, err,
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), submit)));
@@ -169,6 +169,6 @@ async function importPackage(file) {
     if (!res.ok) throw new Error(r.error || res.statusText);
     toast(T`Eingelesen. Vorlagen: ${r.templates}, Bereichsvorlagen: ${r.areas}.`, 5000);
   } catch (e) {
-    toast(e.message, 7000);
+    toast(e instanceof TypeError ? T('Die Verbindung ist beim Hochladen abgebrochen. Bitte versuche es noch einmal.') : e.message, 7000);
   }
 }

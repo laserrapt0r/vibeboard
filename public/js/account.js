@@ -156,7 +156,7 @@ export function openProfileDialog(me, onSaved) {
   const storage = h('p', { class: 'muted small' });
   const size = (n) => T`${(n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} MB`;
   api('/api/auth/me/storage').then((s) => {
-    storage.textContent = s.max ? T`Speicher für Dateien, Kommentarbilder und Aufzeichnungen: ${size(s.used)} von ${size(s.max)} belegt.` : T`Speicher für Dateien, Kommentarbilder und Aufzeichnungen: ${size(s.used)} belegt.`;
+    storage.textContent = s.max ? T`Speicher für Dateien, Anhänge von Kommentaren, Aufzeichnungen und Bereichsvorlagen: ${size(s.used)} von ${size(s.max)} belegt.` : T`Speicher für Dateien, Anhänge von Kommentaren, Aufzeichnungen und Bereichsvorlagen: ${size(s.used)} belegt.`;
   }).catch(() => {});
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();

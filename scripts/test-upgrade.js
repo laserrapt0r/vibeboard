@@ -237,7 +237,7 @@ const SEEDS = {
     await c.query(`DELETE FROM elements WHERE board_id = 'b-stufe'`);
     await c.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data, created_by) VALUES ('b1', 'film0001', 'Film.mp4', 'video/mp4', 4, 'x', '\\x00000020', 1)`);
     await c.query(`INSERT INTO comment_images (board_id, id, mime, size, w, h, data, created_by, duration_ms) VALUES ('b1', 'stimme01', 'audio/ogg', 4, 0, 0, '\\x4f676753', 1, 4000)`);
-    await c.query(`INSERT INTO area_templates (name, owner_id, boards, created_by) VALUES ('Projektstart', 1, '[{"name":"Eins","elements":[]}]', 1)`);
+    await c.query(`INSERT INTO area_templates (name, owner_id, boards, board_names, board_count, size, created_by) VALUES ('Projektstart', 1, '[{"name":"Eins","elements":[]}]', '{Eins}', 1, 30, 1)`);
   },
 };
 

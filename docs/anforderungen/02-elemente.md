@@ -562,6 +562,7 @@
   - Geprüft wird in einem eigenen Thread mit Grenzen für Zeit (2 s je Datei) und Speicher, ohne offene Transaktion. Keine Datei hält den Server auf. Je Person
     läuft ein Aufruf zugleich, auf dem Server zwei, für die Administration ein eigener. Wer länger als 15 s auf einen Platz wartet, bekommt eine Meldung (429).
     In zehn Minuten nimmt der Server je Person höchstens 40 MB an und rechnet höchstens 30 s, abgelehnte Dateien zählen mit.
+  - Geändert in 4.47.0: Auch das Ergebnis ist schon während der Umwandlung begrenzt. Eine Stilregel an tausenden Elementen konnte den Speicher des Servers sonst für einen Augenblick auf ein Vielfaches treiben.
   - Eine Datei darf höchstens 128 KB Stilregeln mit 5000 Selektoren, 1000 Angaben zu Namensräumen und 32 Ebenen enthalten. `npm run test:svg` misst feindliche Dateien in voller Größe.
   - Auf dem Board liegt eine Kopie als Bild mit dem Namen der Form als Beschreibung. Wer das Paket ändert oder löscht, verändert kein Board, und kein Board verrät ein Paket: Die Kopie enthält Zeichnung und Namen der Form, aber keine Kennung des Pakets.
   - Mit dem Konto bzw. dem Team werden auch seine Pakete gelöscht. Anlegen, Hochladen und Löschen stehen im Sicherheitsprotokoll.
@@ -611,6 +612,8 @@
 - **Akzeptanzkriterien:**
   - Erlaubt sind MP4, WebM, MOV, MP3, M4A, OGG und WAV. Der Server erkennt sie am Inhalt und prüft sie auf Schadsoftware. Umgewandelt wird nichts: Kann der Browser eine Aufnahme nicht abspielen, was bei MOV vorkommt, bietet er sie als Datei an.
   - Die Administration kann Ton und Video abschalten und die größte Datei festlegen (1 bis 100 MB, Standard 25). Das Speicherkontingent gilt wie für andere Dateien.
+  - Mehrere Dateien auf einmal lädt der Browser nacheinander hoch und zeigt, welche gerade läuft und wie weit sie ist. Ist auf dem Server kein Platz frei, wartet er und versucht es bis zu zehn Minuten lang von selbst noch einmal.
+  - Das Hochladen darf so lange dauern, wie die Datei braucht, solange mindestens 64 KB je Sekunde ankommen; sonst endet es nach 20 Sekunden mit einer Meldung ([REQ-SEC-009](11-sicherheit.md)).
   - Doppelklick öffnet den Player. Nichts spielt von selbst, und auf dem Board lädt der Browser nichts davon.
   - Sonst gelten die Regeln für Dateianhänge (REQ-ELEM-017): Privates und Verborgenes, Kopien, Versionen, Einbettung, Vorlagenlink, API, Aufräumen. Wer nicht herunterladen darf, kann weiterhin abspielen; zum Abspielen erhält der Browser die Datei.
   - Angaben in der Datei, etwa Gerät oder Aufnahmeort, bleiben wie bei Office-Dokumenten unverändert. Im Inkognito-Modus lässt sich nichts hochladen.

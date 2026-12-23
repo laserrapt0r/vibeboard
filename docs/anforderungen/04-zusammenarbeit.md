@@ -384,7 +384,7 @@
 - **Akzeptanzkriterien:**
   - Die Administration muss sie einschalten (Standard: aus) und legt die Höchstdauer fest (10 bis 300 Sekunden, Standard 120). Beim Abschalten bleiben vorhandene hörbar.
   - Der Dialog weist auf personenbezogene Daten hin. Das Mikrofon geht erst mit „Aufnahme starten“ an und mit dem Ende oder dem Schließen des Dialogs wieder aus.
-  - Ein Beitrag fasst eine Aufnahme, mit oder ohne Text. Vor dem Senden lässt sie sich anhören und verwerfen.
+  - Ein Beitrag fasst eine Aufnahme, mit oder ohne Text. Vor dem Senden lässt sie sich anhören und verwerfen. Scheitert das Senden, bleibt sie erhalten; an zwei Beiträge gelangt sie nie.
   - Aufnehmen darf, wer kommentieren darf und ein Konto hat, Gäste nicht. Abspielen darf, wer den Kommentar sehen darf; vor dem Absenden nur die aufnehmende Person. Im Inkognito-Modus ist das Aufnehmen gesperrt.
   - Der Server erkennt das Format am Inhalt, begrenzt die Größe passend zur Höchstdauer und prüft auf Schadsoftware. Am Beitrag stehen nur Kennung und Dauer.
   - Ist der Kommentar gelöscht, kann niemand mehr die Aufnahme abrufen. Für Kopien, Versionen, Speicherkontingent und endgültiges Löschen gelten die Regeln für Bilder in Kommentaren (REQ-COLLAB-023).

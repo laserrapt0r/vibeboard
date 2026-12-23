@@ -15,7 +15,7 @@ const boards = require('./lib/boards');
 const setup = require('./lib/setup');
 const versions = require('./lib/version');
 const { Router } = require('./lib/router');
-const { isConnectionError, HttpError, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
+const { isConnectionError, HttpError, bodyDeadline, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
 const pkg = require('./package.json');
 const settings = require('./lib/settings');
 const embeds = require('./lib/embeds');
@@ -197,6 +197,7 @@ async function handle(req, res, reqId) {
     else httpLog.debug('Anfrage', fields);
   });
   securityHeaders(req, res);
+  bodyDeadline(req, res);
   req._res = res; // für die Kopfzeile zur Leerlaufgrenze (lib/auth.js)
   try {
     const url = new URL(req.url, 'http://localhost');
@@ -226,15 +227,16 @@ async function handle(req, res, reqId) {
     if (e.status && e.status < 500) httpLog.debug('Anfrage abgelehnt', { method: req.method, path: pathname, status: e.status, reason: e.message });
     else httpLog.error('Unerwarteter Fehler bei der Anfrage', { method: req.method, path: pathname, err: e });
     // Die Request-ID hilft, eine Fehlermeldung im Protokoll wiederzufinden
-    if (!res.headersSent) json(res, e.status || 500, e.status && e.status < 500 ? { error: i18n.tr(e.message), ...(e.code ? { code: e.code } : {}) } : { error: i18n.tr('Interner Serverfehler'), requestId: reqId }, e.status === 413 ? { Connection: 'close' } : {});
+    if (!res.headersSent) json(res, e.status || 500, e.status && e.status < 500 ? { error: i18n.tr(e.message), ...(e.code ? { code: e.code } : {}) } : { error: i18n.tr('Interner Serverfehler'), requestId: reqId }, { ...([408, 413].includes(e.status) ? { Connection: 'close' } : {}), ...(e.status === 429 && e.retryAfter ? { 'Retry-After': String(e.retryAfter) } : {}) });
     else res.end();
   }
 }
 
 // Schutz gegen langsame Verbindungen (Slowloris): Kopfzeilen und Anfragekörper müssen zügig ankommen.
-// Lange Antworten (Echtzeit-Stream, Long-Polling) sind davon nicht betroffen.
+// Lange Antworten (Echtzeit-Stream, Long-Polling) sind davon nicht betroffen. Für den Körper gilt je Anfrage bodyDeadline in lib/http.js (60 Sekunden, bei
+// Dateien ein Mindesttempo); requestTimeout ist nur die äußerste Grenze, denn Node kennt sie nicht je Route. 100 MB brauchen beim Mindesttempo 27 Minuten.
 server.headersTimeout = 20000;
-server.requestTimeout = 60000;
+server.requestTimeout = 35 * 60000;
 server.keepAliveTimeout = 65000;
 server.maxHeadersCount = 100;
 

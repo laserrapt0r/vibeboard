@@ -92,9 +92,9 @@ const webm = (p) => ev(p, async () => {
   fs.writeFileSync(film, Buffer.from(await webm(A)));
   fs.writeFileSync(ton, wav());
   fs.writeFileSync(falsch, '<!doctype html><script>alert(1)</script>');
-  const add = async (file) => {
+  const add = async (...files) => {
     const [chooser] = await Promise.all([A.waitForFileChooser(), ev(A, async () => (await import('/js/core.js')).app.emit('pickFile'))]);
-    await chooser.accept([file]);
+    await chooser.accept(files);
   };
   await add(film);
   ok(await until(async () => (await els(A, 'file')).length === 1), 'Video liegt auf dem Board');
@@ -104,9 +104,37 @@ const webm = (p) => ev(p, async () => {
   ok(await until(async () => (await text(A)).includes('passt nicht zu ihrer Endung')), 'HTML mit der Endung mp4 wird abgelehnt');
   ok((await els(A, 'file')).length === 2, 'und liegt nicht auf dem Board');
   ok(!(await has(A, 'video, audio')), 'Auf dem Board wird nichts von selbst geladen oder abgespielt');
+  // Mehrere auf einmal: nacheinander, und bei „gerade kein Platz“ von selbst noch einmal
+  const mehr = [1, 2, 3].map((n) => path.join(TMP, `Mehr${n}.wav`));
+  for (const x of mehr) fs.writeFileSync(x, wav());
+  await ev(A, () => {
+    window.uploads = { now: 0, most: 0, all: 0 };
+    window.toasts = [];
+    const real = XMLHttpRequest.prototype.send, url = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (m, u, ...r) {
+      // Die zweite Anfrage bekommt einmal die Antwort „kein Platz“
+      return url.call(this, m, ++window.uploads.all === 2 ? '/busy' : u, ...r);
+    };
+    XMLHttpRequest.prototype.send = function (b) {
+      window.uploads.most = Math.max(window.uploads.most, ++window.uploads.now);
+      this.addEventListener('loadend', () => window.uploads.now--);
+      return real.call(this, b);
+    };
+    new MutationObserver(() => window.toasts.push(document.getElementById('toast')?.textContent)).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await A.setRequestInterception(true);
+  const busy = (r) => (r.url().endsWith('/busy') ? r.respond({ status: 429, headers: { 'Retry-After': '1' }, contentType: 'application/json', body: '{"error":"voll"}' }) : r.continue());
+  A.on('request', busy);
+  await add(...mehr);
+  ok(await until(async () => (await els(A, 'file')).length === 5, 30000), 'Drei Aufnahmen auf einmal liegen auf dem Board', await ev(A, () => window.toasts));
+  const sent = await ev(A, () => ({ ...window.uploads, toasts: window.toasts.join(' | ') }));
+  ok(sent.most === 1 && sent.all === 4, 'nacheinander und mit einem zweiten Versuch', sent);
+  ok(/Datei 1 von 3/.test(sent.toasts) && /Datei 3 von 3/.test(sent.toasts) && /wartet, bis der Server/.test(sent.toasts), 'mit Fortschritt', sent.toasts);
+  A.off('request', busy);
+  await A.setRequestInterception(false);
   await open(B);
   await B.bringToFront();
-  ok(await until(async () => (await els(B, 'file')).length === 2), 'Andere sehen die Aufnahmen');
+  ok(await until(async () => (await els(B, 'file')).length === 5), 'Andere sehen die Aufnahmen');
   const files = await els(B, 'file');
   for (const [name, tag] of [['Film.webm', 'video'], ['Ton.wav', 'audio']]) {
     await ev(B, async (id) => (await import('/js/core.js')).app.emit('openFile', id), files.find((e) => e.name === name).id);

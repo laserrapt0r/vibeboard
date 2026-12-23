@@ -239,7 +239,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Passwords for links:** Protect link sharing and guest links with an additional password; the administration can require one for new links. Changing it locks out everyone who came in through the link.
 - **Shared management:** Owners can let editors manage participants, and set who may copy and export a board's content (no technical copy protection, as the browser receives the content for display).
 - **Co-owners:** Several people can be responsible for a board; only the owner can delete it, transfer it or appoint co-owners.
-- **Storage quota:** The administration can limit how much storage the files, images and voice messages in comments, and recordings of one account use; everyone sees their own usage in the profile.
+- **Storage quota:** The administration can limit how much storage the files, images and voice messages in comments, recordings and area templates of one account use; everyone sees their own usage in the profile.
 - **Sharing rules:** The administration sets the highest level for link sharing, ends link shares nobody uses, and chooses the suggested role for invitations.
 - **Team invitation links:** Team admins create links with an expiry and a maximum number of joins. People join after signing in and confirming, always as plain members. Off by default.
 - **Teams by email domain:** The administration assigns domains to a team; people with a confirmed address of that domain become members when they sign in.
@@ -857,7 +857,8 @@ lib/
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
   area-templates.js, board-links.js, copy-jobs.js  Vorlagen für ganze Bereiche, Verweise zwischen Boards, lange Vorgänge
-  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen, gerechnet in einem eigenen Thread
+  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
+  side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
