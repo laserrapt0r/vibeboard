@@ -1937,12 +1937,23 @@ async function contentSearch(people, ids) {
     { id: 'u4', type: 'connector', from: { id: 'u1' }, to: { id: 'u3' }, label: 'Haselmaus Linie', z: 4 },
     { id: 'u5', type: 'comment', x: 0, y: 900, anchor: { id: 'u3', rx: 0.5, ry: 0.5 }, thread: [{ author: 'x', text: 'Haselmaus Kommentar', ts: 1 }], z: 5 },
     { id: 'u6', type: 'connector', from: { id: 'u1' }, to: { id: 'u5' }, label: 'Haselmaus Umweg', z: 6 },
+    // Kette außerhalb des Bereichs: Klebepunkt an der verborgenen Notiz, daran ein zugewiesener Kommentar, an dem ein weiterer hängt
+    { id: 'u7', type: 'emoji', x: 0, y: 1200, w: 40, h: 40, emoji: '👍', glue: true, anchor: { id: 'u3', rx: 0.5, ry: 0.5 }, z: 7 },
+    { id: 'u8', type: 'comment', x: 0, y: 1300, anchor: { id: 'u7', rx: 0.5, ry: 0.5 }, thread: [{ author: 'x', text: 'Haselmaus Kette', ts: 1 }], task: { assigneeId: String(people.ids.viewer), assignee: 'viewer' }, z: 8 },
+    { id: 'u9', type: 'comment', x: 0, y: 1400, anchor: { id: 'u8', rx: 0.5, ry: 0.5 }, thread: [{ author: 'x', text: 'Haselmaus Kettenende', ts: 1 }], task: { assigneeId: String(people.ids.viewer), assignee: 'viewer' }, z: 9 },
+    { id: 'u10', type: 'comment', x: 0, y: 1500, anchor: { id: 'u1', rx: 0.5, ry: 0.5 }, thread: [{ author: 'x', text: 'Haselmaus sichtbar', ts: 1 }], task: { assigneeId: String(people.ids.viewer), assignee: 'viewer' }, z: 10 },
+    { id: 'u11', type: 'comment', x: 0, y: 1600, anchor: { id: 'u3', rx: 0.5, ry: 0.5 }, thread: [{ author: 'x', text: 'Haselmaus direkt', ts: 1 }], task: { assigneeId: String(people.ids.viewer), assignee: 'viewer' }, z: 11 },
   ]);
   await owner.json('POST', `${closed.url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
   const inClosed = async (p) => (await find(p, 'haselmaus')).boards.find((b) => b.id === closed.id);
   const everything = await inClosed(owner), little = await inClosed(viewer);
-  check(everything?.total === 5, `Suche: Gegenprobe im ungeöffneten Board → ${JSON.stringify(everything)}`);
-  check(little?.total === 1 && little.items[0].id === 'u1', `Suche: Verborgenes aus ungeöffnetem Board → ${JSON.stringify(little)}`);
+  check(everything?.total === 9, `Suche: Gegenprobe im ungeöffneten Board → ${JSON.stringify(everything)}`);
+  check(little?.total === 2 && little.items.map((i) => i.id).sort().join() === 'u1,u10', `Suche: Verborgenes aus ungeöffnetem Board → ${JSON.stringify(little)}`);
+  // Dasselbe Urteil in der Aufgabenliste, vor und nach dem Öffnen des Boards
+  const tasksIn = async () => (await viewer.json('GET', '/api/tasks')).tasks.filter((t) => t.boardId === closed.id).map((t) => t.title).join('|');
+  check((await tasksIn()) === 'Haselmaus sichtbar', `Aufgabenliste: Verborgenes aus ungeöffnetem Board → ${await tasksIn()}`);
+  await pollClient(viewer, closed.url);
+  check((await tasksIn()) === 'Haselmaus sichtbar', `Aufgabenliste: Verborgenes aus geöffnetem Board → ${await tasksIn()}`);
   await owner.json('DELETE', closed.url);
   // Gelöschtes ist sofort weg
   await send([{ op: 'privateMode', active: false }, { op: 'delete', id: 's1' }]);
