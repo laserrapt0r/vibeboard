@@ -82,6 +82,7 @@
   - Unter „Sicherheit & Geräte“ sind alle Sitzungen mit Browser, Betriebssystem, IP-Adresse und letzter Aktivität sichtbar; einzelne oder alle anderen lassen sich beenden.
   - Abmelden, Kennwortwechsel und Deaktivierung beenden auch offene Live-Verbindungen der betroffenen Sitzungen.
   - Geändert in 4.21.0: „Alle anderen Geräte abmelden“ lässt Zugriffstokens bestehen, der Dialog sagt das und bietet daneben den Widerruf an (REQ-AUTH-016).
+  - Geändert in 4.36.0: Zusätzlich lässt sich eine kurze Leerlaufzeit einstellen (REQ-AUTH-017). Die Fristen von 30 und 14 Tagen gelten daneben weiter.
 
 ### REQ-AUTH-010 Anmeldung über Keycloak
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -152,3 +153,17 @@
   - Alle Tokens werden widerrufen bei Kennwortwechsel, Zurücksetzen, neuem Kennwort durch die Administration, Sperren des Kontos (auch über SCIM) und wenn die Administration alle Sitzungen beendet. Mit dem Konto werden sie gelöscht. Entsperren belebt sie nicht wieder.
   - Anlegen und Widerrufen stehen im Sicherheitsprotokoll, ohne Klartext und Hash. Über ein neues Token informiert eine E-Mail.
   - Abgelaufene Tokens werden 30 Tage nach Ablauf gelöscht.
+
+### REQ-AUTH-017 Abmeldung nach Untätigkeit
+- **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** An einem verlassenen Gerät bleibt niemand lange angemeldet.
+- **Akzeptanzkriterien:**
+  - Die Administration legt unter „Sicherheit“ eine Leerlaufzeit fest. Standard: 0 = aus, dann verhält sich alles wie vorher. Beim Einschalten beginnt die Frist für bestehende Sitzungen neu.
+  - Der Server beendet die Sitzung und trennt ihre Live-Verbindungen. Es zählen nur eine neue Anmeldung und gemeldete Eingaben (Maus, Tastatur, Berührung), nicht aber Live-Verbindung, Abrufe, Zeiger anderer oder der Abgleich im Hintergrund.
+  - Vor dem Ende erscheint eine Warnung mit Restzeit, höchstens fünf Minuten und höchstens die halbe Leerlaufzeit vorher. Während der Warnung verlängert nur die Schaltfläche (oder das Schließen des Dialogs).
+  - Tätigkeit in einem Tab gilt für alle Tabs derselben Sitzung.
+  - Liegt Ungespeichertes vor, wird der Inhalt verdeckt statt verworfen. Meldet sich dieselbe Person in einem anderen Tab wieder an, geht es weiter und die Änderungen werden gespeichert. Bei einer anderen Person werden sie verworfen und nie unter deren Namen gesendet.
+  - Für Gäste gilt die Regel nur, wenn die Administration das zusätzlich einschaltet (Standard: aus), weil ein Gast mit der Sitzung auch die Zuordnung eigener Beiträge verliert.
+  - Zugriffstokens der API und SCIM sind nicht betroffen, sie haben eigene Fristen. „Angemeldet bleiben“ als dauerhafte Ausnahme gibt es nicht.
+  - Nach der Abmeldung wird nicht automatisch zum SSO-Anbieter weitergeleitet. Dessen eigene Sitzung beendet vibeboard nicht.
+  - Eingaben in eingebetteten fremden Inhalten erkennt der Browser nicht; sie zählen nicht als Tätigkeit. Die Regel schützt verlassene Geräte, nicht vor einem veränderten Programm, das Tätigkeit vortäuscht.

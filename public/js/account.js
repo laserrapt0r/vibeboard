@@ -11,6 +11,14 @@ api('/api/config').then((c) => {
   webhooks = c.webhooks;
 }).catch(() => {});
 
+// Willkommenstext und Hilfe-Adresse der Installation; Gäste bekommen beides nicht
+let help = null;
+export const brandingReady = api('/api/auth/branding', { quiet: true }).then((b) => {
+  help = safeHelp(b.help);
+  return { banner: b.banner || '', help };
+}).catch(() => ({ banner: '', help: null }));
+const safeHelp = (x) => (x && /^https?:\/\//i.test(x.url) ? { url: x.url, label: x.label || T('Hilfe der Organisation') } : null);
+
 export const webhooksEnabled = () => webhooks;
 
 function colorPicker(current, onPick) {
@@ -284,6 +292,7 @@ export function accountMenuItems(me, onSaved) {
     // nur, wenn der Browser die Installation anbietet (siehe pwa.js)
     globalThis.vibeboardInstall ? { label: T('App installieren'), icon: 'install', onClick: () => globalThis.vibeboardInstall() } : null,
     { label: T('Alle Boards'), icon: 'home', onClick: () => (location.href = '/') },
+    help ? { label: help.label, icon: 'help', onClick: () => window.open(help.url, '_blank', 'noopener,noreferrer') } : null,
     me.role === 'admin' ? { label: T('Administration'), icon: 'settings', onClick: () => (location.href = '/admin') } : null,
     '-',
     { label: T('Abmelden'), icon: 'close', onClick: logout },

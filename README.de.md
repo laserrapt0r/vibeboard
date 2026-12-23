@@ -215,6 +215,8 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Mitbesitzer:** Mehrere Personen verantworten ein Board; löschen, übertragen und Mitbesitzer ernennen kann nur der Besitzer.
 - **Speicherkontingent:** Die Administration begrenzt auf Wunsch, wie viel Speicher Dateien, Kommentarbilder und Aufzeichnungen eines Kontos belegen; den eigenen Stand zeigt das Profil.
 - **Freigaberegeln:** Die Administration legt die höchste Stufe für Link-Freigaben fest, beendet ungenutzte und bestimmt die vorgeschlagene Rolle beim Einladen.
+- **Einladungslink für Teams:** Team-Verwaltende erzeugen Links mit Ablauf und Höchstzahl an Beitritten. Beigetreten wird nach Anmeldung und Bestätigung, immer als einfaches Mitglied. Standardmäßig aus.
+- **Teams nach E-Mail-Domain:** Die Administration ordnet einem Team Domains zu; wer eine bestätigte Adresse dieser Domain hat, wird bei der Anmeldung Mitglied.
 
 ### Moderation
 - **Moderationsrechte:** Bearbeiten für Teilnehmende sperren, Timer/Abstimmung/Schätzrunde/privaten Modus den
@@ -506,15 +508,15 @@ Unter `/admin`, nur für Administratoren:
 - **Boards:** alle Boards mit Besitzer, Mitgliedern und Freigabe; Besitzer ändern, löschen
 - **Allgemein:** Name der Instanz, öffentliche Adresse, Registrierungsmodus
 - **Sicherheit:** Kennwort-Mindestlänge, Abgleich mit „Have I Been Pwned“, Wegwerf-Adressen, gesperrte bzw.
-  erlaubte Domains, Zwei-Faktor-Pflicht für Admins
-- **Zusammenarbeit:** E-Mails bei Erwähnungen, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
+  erlaubte Domains, Zwei-Faktor-Pflicht für Admins, Abmeldung nach Untätigkeit (standardmäßig aus)
+- **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
   Teams anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Aufbewahrung im
   Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau (standardmäßig aus) und
   Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus) und
   Konferenzen (standardmäßig aus)
 - **Mailserver:** SMTP-Host, Port, Verschlüsselung (STARTTLS, SSL/TLS, keine), Anmeldung, Absender,
   Zertifikatsprüfung; Testmail auch vor dem Speichern
-- **Design & Vorlagen:** Akzent- und Palettenfarben, zentrale Vorlagen, verfügbare Formenpakete und eigene Formenpakete (SVG oder ZIP importieren, umbenennen, ergänzen, löschen)
+- **Design & Vorlagen:** Logo, Farbe der Kopfzeile, Willkommenstext und eigener Hilfe-Link, Akzent- und Palettenfarben, zentrale Vorlagen, verfügbare Formenpakete und eigene Formenpakete (SVG oder ZIP importieren, umbenennen, ergänzen, löschen)
 - **Rechtliches:** Impressum und Datenschutzerklärung bearbeiten und veröffentlichen (siehe unten)
 - **Protokoll:** Sicherheitsprotokoll der letzten 12 Monate mit Suche und Filter. Es enthält
   - Anmeldungen und fehlgeschlagene Versuche,
@@ -651,7 +653,7 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
 **Sitzungen**
 - Das Session-Cookie ist `HttpOnly`, `SameSite=Lax` und unter HTTPS `Secure` mit `__Host-`-Präfix. In der Datenbank
   steht nur ein SHA-256-Hash des Tokens.
-- Sitzungen laufen nach 30 Tagen bzw. nach 14 Tagen ohne Aktivität ab.
+- Sitzungen laufen nach 30 Tagen bzw. nach 14 Tagen ohne Aktivität ab. Auf Wunsch meldet der Server schon nach kurzer Zeit ohne Eingabe ab, mit Warnung vorher; Abrufe im Hintergrund zählen nicht.
 - Kennwortwechsel, Deaktivierung und Abmeldung beenden auch offene Live-Verbindungen.
 
 **Web**
@@ -726,6 +728,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, Mitgliedschaften, Ordner |
 | `board_recordings` | Aufgezeichnete Rundgänge mit Zeitspur und optionaler Tonspur |
 | `team_invitations`, `pending_invites` | Offene Einladungen in Teams bzw. an Adressen ohne Konto (Adresse, Rolle, einladende Person; höchstens 30 Tage) |
+| `team_domains`, `team_links`, `team_left` | E-Mail-Domains und Einladungslinks (nur als Hash) von Teams; wer ausgeschieden ist, damit niemand von selbst wieder aufgenommen wird |
 | `board_files` | Dateianhänge (Inhalt, Name, Typ, Größe, PDF-Vorschau); ohne Verweis nach 7 Tagen entfernt |
 | `board_polls` | Ergebnisse von Schnellumfragen (nur Gesamtergebnisse, keine Einzelstimmen) |
 | `user_templates` | Eigene und Team-Vorlagen |
@@ -795,6 +798,8 @@ lib/
   embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
+  team-join.js         Teams nach Domain und Einladungslinks für Teams
+  branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
   settings.js          Einstellungen der Instanz
@@ -809,6 +814,7 @@ public/
   legal.html           Impressum, Datenschutzerklärung (öffentlich)  → js/legal.js, js/markdown.js
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
+  join.html            Beitritt zu einem Team per Link               → js/join.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),

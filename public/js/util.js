@@ -121,7 +121,84 @@ function applyDesign(d) {
   replaceList(STICKY_COLORS, designState.stickyColors);
 }
 
-export const designReady = fetch('/api/config', { credentials: 'same-origin' }).then((r) => r.json()).then((c) => applyDesign(c.design)).catch(() => {});
+/* ---------------- Eigenes Erscheinungsbild ---------------- */
+
+let brandLogo = null, brandName = '';
+
+// Eine Fläche, die sich vom Hintergrund kaum abhebt, bekommt einen Rand mit mindestens 3:1 dazu; sonst bleibt es bei ihrer eigenen Farbe
+function edgeFor(hex, ground) {
+  const base = luminance(ground), to = base > 0.5 ? 0 : 255;
+  let c = shades(hex);
+  const hexOf = () => '#' + c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
+  for (let i = 0; i < 40 && contrastRatio(luminance(hexOf()), base) < 3; i++) c = c.map((x) => x + (to - x) * 0.08);
+  return hexOf();
+}
+
+function applyColors(accent, header) {
+  const root = document.documentElement.style;
+  if (accent) {
+    root.setProperty('--accent-edge-light', edgeFor(accent, '#ffffff'));
+    root.setProperty('--accent-edge-dark', edgeFor(accent, '#2a2b31'));
+  }
+  if (header) {
+    root.setProperty('--header-bg', header);
+    root.setProperty('--header-text', readableOn(header));
+    document.body.classList.add('branded-header');
+  }
+}
+
+/** Setzt das Logo der Installation an die Stelle des mitgelieferten Zeichens; ohne Logo ändert sich nichts */
+export function applyBrand(root = document) {
+  if (!brandLogo) return;
+  for (const el of root.querySelectorAll('.dash-brand, .auth-brand, .icon-btn.brand')) {
+    if (el.querySelector('.brand-logo')) continue;
+    // Das Logo ersetzt Zeichen und Namen; eine eigene Überschrift wie „Administration“ bleibt stehen
+    const text = el.querySelector('span');
+    if (text && ['vibeboard', brandName].includes(text.textContent)) text.remove();
+    el.querySelector('svg')?.replaceWith(h('img', { class: 'brand-logo', src: brandLogo, alt: brandName }));
+  }
+}
+
+function applyConfig(c) {
+  applyDesign(c.design);
+  applyColors(designState.accent, c.branding?.headerColor);
+  brandLogo = c.branding?.logo || null;
+  brandName = c.siteName || 'vibeboard';
+  applyBrand();
+}
+
+export const designReady = fetch('/api/config', { credentials: 'same-origin' }).then((r) => r.json()).then(applyConfig).catch(() => {});
+
+/* ---------------- Untätigkeit ---------------- */
+
+// Was idle.js von der Seite wissen muss: Liegt Ungespeichertes vor, wie hält man die Echtzeit an, welche Fenster gehören noch dazu?
+export const idleHooks = { unsaved: [], pause: [], resume: [], watched: [] };
+let idle = null, idleLoading = false;
+
+/** Nennt der Server eine Leerlaufgrenze, übernimmt idle.js das Melden und Warnen; ohne Grenze wird es nie geladen */
+export function noteIdle(r) {
+  const m = /^(\d+);(\d+)$/.exec(r.headers?.get('X-Vibeboard-Idle') || '');
+  if (!m) return;
+  if (idle) return idle.update(Number(m[1]), Number(m[2]));
+  if (idleLoading) return;
+  idleLoading = true;
+  import('./idle.js').then((mod) => {
+    idle = mod;
+    mod.start(Number(m[1]), Number(m[2]));
+  }).catch(() => (idleLoading = false));
+}
+
+/** Der Server hat die Sitzung wegen Untätigkeit beendet */
+export function endIdle(guest) {
+  if (!idle?.signedOut(true)) location.href = guest ? '/g/beendet?idle=1' : '/login?idle=1&next=' + encodeURIComponent(location.pathname + location.search);
+}
+
+/** Eingaben in einem weiteren Fenster (Vortragsfenster) zählen ebenfalls als Tätigkeit */
+export function watchActivity(doc) {
+  if (idleHooks.watched.includes(doc)) return;
+  idleHooks.watched = [doc];
+  idle?.watch(doc);
+}
 
 export const STICKY_COLORS = [
   '#fff9b1', '#f5d128', '#d5f692', '#c9df56', '#93d275', '#67c6c0',
@@ -507,7 +584,9 @@ async function request(url, { method = 'GET', body, raw } = {}) {
     }
   }
   const r = await fetch(url, opts);
+  noteIdle(r);
   if (r.status === 401 && !url.startsWith('/api/auth/')) {
+    if (idle?.signedOut()) throw Object.assign(new Error(T('Nicht angemeldet')), { code: 'auth' });
     // Ungespeicherte Arbeit im Tab: nicht wegnavigieren, sondern zur Anmeldung in einem neuen Tab bitten
     if (authLost && authLost()) throw Object.assign(new Error(T('Nicht angemeldet')), { code: 'auth' });
     location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);

@@ -86,6 +86,7 @@
   - Je Eintrag: Zeitpunkt, Ereignis, betroffene Person, handelnde Person, IP-Adresse, Browser, Details – nie Kennwörter oder Tokens.
   - Suche nach Benutzer oder IP, Filter nach Ereignis, Nachladen älterer Einträge.
   - Aufbewahrung 12 Monate.
+  - Geändert in 4.36.0: Dazu kommen Abmeldungen wegen Untätigkeit, Zuordnungen von Domains zu Teams, Einladungslinks für Teams und Beitritte darüber.
 
 ### REQ-ADMIN-009 Rechtstexte
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -104,6 +105,7 @@
   - Geändert in 4.22.0: Dazu kommt „Kennwort für Link-Freigaben verlangen“ (Standard: aus), siehe [REQ-ADMIN-016](#req-admin-016-kennwort-für-links-verlangen).
   - Geändert in 4.26.0: Dazu kommt „Gäste dürfen Bilder an Kommentare anhängen“ (Standard: aus), siehe [REQ-COLLAB-023](04-zusammenarbeit.md).
   - Geändert in 4.29.0: Dazu kommen die Regeln unter „Teilen“, siehe [REQ-ADMIN-017](#req-admin-017-regeln-für-freigaben).
+  - Geändert in 4.36.0: Dazu kommen „Einladungslinks für Teams“ (Standard: aus), siehe [REQ-BOARD-023](08-boards-teilen.md), und die Teams nach Domain, siehe [REQ-ADMIN-021](#req-admin-021-teams-nach-e-mail-domain).
 
 ### REQ-ADMIN-011 Anmeldung
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -120,6 +122,7 @@
   - Schrift auf der Akzentfarbe und Links passen sich an, damit der Kontrast nach REQ-NFR-009 erhalten bleibt.
   - Geändert in 4.18.0: Unter „Formenpakete“ legt die Administration fest, welche Pakete verfügbar sind. Standard: alle eingebauten. Die Grundformen lassen sich nicht abschalten. Abgeschaltete Pakete verschwinden aus Menü, Panel und persönlicher Verwaltung, vorhandene Elemente bleiben unverändert. Das gilt auch für das Paket „Allgemeine Symbole“.
   - Geändert in 4.19.0: Die Liste umfasst auch Kubernetes, IT und Technik, Elektrotechnik und Verfahrenstechnik (REQ-ELEM-024). Eigene Pakete verwaltet REQ-ADMIN-014.
+  - Geändert in 4.36.0: Logo, Kopfzeile, Willkommenstext und Hilfe-Link regelt [REQ-ADMIN-022](#req-admin-022-erscheinungsbild). Knöpfe folgen weiterhin der Akzentfarbe und erhalten einen Rand, wenn der Kontrast zum Hintergrund unter 3:1 liegt.
 
 ### REQ-ADMIN-013 Anbindungen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -194,3 +197,28 @@
   - Die Frist für ungenutzte Link-Freigaben (REQ-ADMIN-017) gilt auch für Einbettungen. Solange sie ruhen oder das Board im Papierkorb liegt, läuft sie nicht; danach beginnt sie neu.
   - Konferenzen sind von Haus aus aus. Ein eigener Konferenzserver (https) ist wahlweise eintragbar; ohne ihn lassen sich nur Adressen hinterlegen.
   - Ohne neue Einstellungen verhalten sich bestehende Installationen wie vorher.
+
+### REQ-ADMIN-021 Teams nach E-Mail-Domain
+- **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer eine Adresse der eigenen Organisation hat, ist ohne Einladung im passenden Team.
+- **Akzeptanzkriterien:**
+  - Nur die Administration ordnet einem Team Domains zu, höchstens 50 je Team und 500 insgesamt. Team-Verwaltende sehen die Domains ihres Teams.
+  - Verglichen wird die ganze Domain. Unterdomains zählen nur, wenn sie selbst eingetragen sind. Umlautdomains werden in Punycode gespeichert und verglichen.
+  - Bekannte öffentliche Mailanbieter verlangen eine zweite Bestätigung, Wegwerf-Domains werden abgelehnt.
+  - Beitreten können nur freigeschaltete Konten mit bestätigter Adresse. Adressen aus SSO, LDAP und SCIM gelten nach den dort vorhandenen Regeln als bestätigt, von der Administration bestätigte ebenso. Gäste sind ausgenommen.
+  - Die Rolle ist immer die einfache Mitgliedschaft. Eine bestehende Rolle ändert sich nicht.
+  - Bestehende Konten treten mit der nächsten Anmeldung bei, nicht rückwirkend beim Anlegen der Zuordnung.
+  - Ändert jemand die eigene Adresse und bestätigt sie, gilt die neue Domain sofort. Bestehende Mitgliedschaften bleiben.
+  - Wird eine Zuordnung gelöscht, bleiben die Mitglieder im Team.
+  - Wer das Team verlassen hat oder entfernt wurde, wird nicht wieder aufgenommen. Eine persönliche Einladung hebt das auf.
+
+### REQ-ADMIN-022 Erscheinungsbild
+- **Seit:** 4.36.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Instanz trägt das Aussehen der eigenen Organisation.
+- **Akzeptanzkriterien:**
+  - Einstellbar sind Logo, Farbe der Kopfzeile, Willkommenstext auf der Boardübersicht und ein Hilfe-Link mit eigener Beschriftung. Ohne Einstellungen sieht alles aus wie vorher.
+  - Der Server nimmt nur PNG, JPEG und WebP bis 300 KB und 2000 × 2000 Pixel an, geprüft an den Bilddaten und auf Schadsoftware. SVG rechnet der Browser vor dem Hochladen in ein Bild um; der Server speichert und liefert kein SVG.
+  - Schrift und Symbole der Kopfzeile passen sich an die gewählte Farbe an, in hellem und dunklem Design.
+  - Der Willkommenstext ist reiner Text. Jede Person kann ihn ausblenden; ein geänderter Text erscheint wieder.
+  - Der Hilfe-Link nimmt nur http- und https-Adressen ohne Zugangsdaten an und öffnet sich in einem neuen Tab.
+  - Vor der Anmeldung sichtbar sind Name, Logo und Farben. Willkommenstext und Hilfe-Link erhalten nur Personen mit Konto, keine Gäste.

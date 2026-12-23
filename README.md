@@ -214,6 +214,8 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Co-owners:** Several people can be responsible for a board; only the owner can delete it, transfer it or appoint co-owners.
 - **Storage quota:** The administration can limit how much storage the files, comment images and recordings of one account use; everyone sees their own usage in the profile.
 - **Sharing rules:** The administration sets the highest level for link sharing, ends link shares nobody uses, and chooses the suggested role for invitations.
+- **Team invitation links:** Team admins create links with an expiry and a maximum number of joins. People join after signing in and confirming, always as plain members. Off by default.
+- **Teams by email domain:** The administration assigns domains to a team; people with a confirmed address of that domain become members when they sign in.
 
 ### Facilitation
 - **Facilitation rights:** Lock editing for participants, reserve timer/vote/estimation round/private mode for
@@ -505,15 +507,15 @@ At `/admin`, for administrators only:
 - **Boards:** all boards with owner, members and sharing; change owner, delete
 - **General:** Instance name, public address, registration mode
 - **Security:** Minimum password length, check against “Have I Been Pwned”, disposable addresses, blocked or
-  allowed domains, mandatory two-factor for admins
-- **Collaboration:** Emails for mentions, guest access (off by default) and its maximum validity, the “Contributions”
+  allowed domains, mandatory two-factor for admins, sign-out after inactivity (off by default)
+- **Collaboration:** Emails for mentions, team invitation links (off by default), teams by email domain, guest access (off by default) and its maximum validity, the “Contributions”
   guest level (off by default) and its note limit, who may create
   teams, allow recordings and their maximum duration, file attachments and maximum file size, retention in the trash,
   webhooks (off by default) and whether internal webhook targets are allowed, link previews (off by default) and the hosts whose
   content may be embedded (none by default), embedding boards in other sites (off by default) and conferences (off by default)
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
   certificate check; test email also before saving
-- **Design & templates:** accent and palette colors, central templates, available shape packs, and custom shape packs (import SVG or ZIP, rename, add, delete)
+- **Design & templates:** logo, header color, welcome text and own help link, accent and palette colors, central templates, available shape packs, and custom shape packs (import SVG or ZIP, rename, add, delete)
 - **Legal:** Edit and publish the legal notice and privacy policy (see below)
 - **Log:** Security log of the last 12 months with search and filter. It contains
   - sign-ins and failed attempts,
@@ -649,7 +651,7 @@ The interface, templates, error messages and emails are available in English, Ge
 **Sessions**
 - The session cookie is `HttpOnly`, `SameSite=Lax` and, under HTTPS, `Secure` with the `__Host-` prefix. Only a
   SHA-256 hash of the token is in the database.
-- Sessions expire after 30 days or after 14 days without activity.
+- Sessions expire after 30 days or after 14 days without activity. Optionally, the server signs people out after a short time without input, with a warning beforehand; background requests do not count.
 - Password change, deactivation and sign-out also end open live connections.
 
 **Web**
@@ -724,6 +726,7 @@ All data is stored in your own PostgreSQL database:
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, memberships, folders |
 | `board_recordings` | Recorded walkthroughs with time track and optional audio track |
 | `team_invitations`, `pending_invites` | Open invitations to teams or to addresses without an account (address, role, inviting person; at most 30 days) |
+| `team_domains`, `team_links`, `team_left` | Email domains and invitation links (only as a hash) of teams; who left or was removed, so that nobody is added again automatically |
 | `board_files` | File attachments (content, name, type, size, PDF preview); removed after 7 days without a reference |
 | `board_polls` | Results of quick polls (only totals, no individual votes) |
 | `user_templates` | Own and team templates |
@@ -793,6 +796,8 @@ lib/
   embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
+  team-join.js         Teams nach Domain und Einladungslinks für Teams
+  branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
   settings.js          Einstellungen der Instanz
@@ -807,6 +812,7 @@ public/
   legal.html           Impressum, Datenschutzerklärung (öffentlich)  → js/legal.js, js/markdown.js
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
+  join.html            Beitritt zu einem Team per Link               → js/join.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),

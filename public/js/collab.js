@@ -2,7 +2,7 @@
 import { T } from './i18n.js';
 import { applyPatch, equal, idOf } from './merge.js';
 import { textKey } from './text-sync.js';
-import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey } from './util.js';
+import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, abortEdit, initCore, lastPointer,
@@ -1385,6 +1385,7 @@ export function initCollab() {
   s.on('rights', refreshRights);
   s.on('reload', (msg) => {
     s.close();
+    if (msg.reason === 'idle') return endIdle(app.guest);
     if (msg.reason === 'disabled') location.href = app.guest ? '/g/beendet' : '/login';
     else {
       if (msg.reason === 'restored') noteForNextLoad(T('Das Board wurde auf einen früheren Stand zurückgesetzt. Der vorige Stand liegt im Versionsverlauf.'));
@@ -1458,11 +1459,17 @@ export function initCollab() {
     });
     return true;
   });
+  idleHooks.unsaved.push(() => s.unsaved);
+  idleHooks.pause.push(() => {
+    closePresenter();
+    s.pause();
+  });
+  idleHooks.resume.push(() => s.resume());
   showNoteFromLastLoad();
   s.on('status', async (ok) => {
     app.emit('status', ok);
     // Verbindung verloren: prüfen, ob Session oder Zugriff weggefallen sind
-    if (ok || checking) return;
+    if (ok || checking || s.paused) return;
     checking = true;
     try {
       await api(`/api/boards/${app.boardId}`);

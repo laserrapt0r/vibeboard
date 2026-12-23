@@ -180,6 +180,12 @@ const SEEDS = {
     await c.query(`INSERT INTO board_embeds (board_id, token_hash, frame_id, label, created_by) VALUES ('b1', 'hash-einbettung', 'f1', 'Intranet', 1)`);
     await c.query(`UPDATE boards SET conference = 'https://konferenz.example.org/raum' WHERE id = 'b1'`);
   },
+  30: async (c) => {
+    const t = (await c.query('SELECT id FROM teams LIMIT 1')).rows[0]?.id || (await c.query(`INSERT INTO teams (name, created_by) VALUES ('Upgrade', 1) RETURNING id`)).rows[0].id;
+    await c.query(`INSERT INTO team_domains (team_id, domain, created_by) VALUES ($1, 'firma.example', 1)`, [t]);
+    await c.query('INSERT INTO team_left (team_id, user_id, removed) VALUES ($1, 1, false)', [t]);
+    await c.query(`INSERT INTO team_links (team_id, token_hash, created_by, expires_at, max_uses) VALUES ($1, 'hash-teamlink', 1, now() + interval '7 days', 5)`, [t]);
+  },
 };
 
 async function structure(c, schema) {

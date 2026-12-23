@@ -20,6 +20,7 @@ const CHAT_MARK = 'MARKE-CHAT-b83d';
 // Öffentlich mit Begründung. Eine neue Route gehört nur nach bewusster Entscheidung hierher.
 const PUBLIC = new Map(Object.entries({
   'GET /api/config': 'Anmeldeseite braucht Einstellungen, keine Geheimnisse',
+  'GET /api/branding/logo': 'Logo der Installation, steht auch auf der Anmeldeseite',
   'GET /api/legal': 'Impressum und Datenschutz sind öffentlich',
   'GET /api/legal/:kind': 'Impressum und Datenschutz sind öffentlich',
   'GET /api/guest/:token': 'Gastlink, geschützt durch das Token',
@@ -2537,6 +2538,277 @@ async function conferences(people) {
   await owner.json('DELETE', url);
 }
 
+// Team nach E-Mail-Domain: nur bestätigte Adressen, nur die genannte Domain, nur als Mitglied, und wer ging oder gehen musste, kommt nicht zurück
+async function teamDomains(people) {
+  const { admin, owner, stranger } = people;
+  const auth = require('../lib/auth'), db = require('../lib/db'), join = require('../lib/team-join');
+  const team = (await owner.json('POST', '/api/teams', { name: 'Domainteam' })).id;
+  const post = (p, body) => p.call('POST', '/api/admin/team-domains', { teamId: team, ...body });
+  for (const bad of ['*.firma.example', '1.2.3.4', 'firma', '', 'a b.example', 'x@firma.example', null, 5, {}, 'a..example']) check((await post(admin, { domain: bad })).status === 400, `Teamdomain: ${JSON.stringify(bad)} angenommen`);
+  check((await post(owner, { domain: 'firma.example' })).status === 403, 'Teamdomain: Team-Verwaltung legt sie selbst fest');
+  const open = await post(admin, { domain: 'GMail.com' });
+  check(open.status === 409 && open.text.includes('public_domain'), `Teamdomain: öffentlicher Anbieter ohne Rückfrage → ${open.status}`);
+  check((await post(admin, { domain: 'mailinator.com', allowPublic: true })).status === 400, 'Teamdomain: Wegwerf-Anbieter');
+  check((await post(admin, { domain: 'gmail.com', allowPublic: true })).status === 201, 'Teamdomain: öffentlicher Anbieter nach Rückfrage');
+  await admin.json('DELETE', `/api/admin/team-domains/${team}/gmail.com`);
+  for (const d of [' @Firma.example ', 'bücher.example']) check((await post(admin, { domain: d })).status === 201, `Teamdomain: ${d}`);
+  check((await post(admin, { domain: 'FIRMA.example' })).status === 409, 'Teamdomain: doppelt');
+  check((await post(admin, { teamId: '999999', domain: 'firma.example' })).status === 404, 'Teamdomain: Team gibt es nicht');
+  const listed = (await admin.json('GET', '/api/admin/team-domains')).domains.filter((d) => d.teamId === String(team)).map((d) => d.domain);
+  check(listed.join() === 'firma.example,xn--bcher-kva.example', `Teamdomain: Liste ${listed}`);
+
+  const hash = await auth.hashPassword(PASSWORD);
+  const add = async (email, { verified = true, status = 'active', role = 'user' } = {}) => String((await db.one(`INSERT INTO users (username, email, display_name, password_hash, role, status, color, email_verified_at)
+    VALUES ('Domain', $1, 'Domain', $2, $3, $4, '#4262ff', $5) RETURNING id`, [email, hash, role, status, verified ? new Date() : null])).id);
+  const roleOf = async (uid) => (await db.one('SELECT role FROM team_members WHERE team_id = $1 AND user_id = $2', [team, uid]))?.role || null;
+  const outside = [['a@sub.firma.example'], ['a@firma.example.boese.example'], ['a@boesefirma.example'], ['a@firma.example@boese.example'], ['a@boese.example@firma.example'], ['a@xn--bcher-kva.example.org'],
+    ['unbestaetigt@firma.example', { verified: false }], ['wartet@firma.example', { status: 'pending' }], ['gesperrt@firma.example', { status: 'disabled' }]];
+  for (const [email, opts] of outside) {
+    const uid = await add(email, opts);
+    await join.autoJoin(uid);
+    check((await roleOf(uid)) === null, `Teamdomain: ${email} ${JSON.stringify(opts || {})} aufgenommen`);
+  }
+  const umlaut = await add('a@bücher.example');
+  await join.autoJoin(umlaut);
+  check((await roleOf(umlaut)) === 'member', 'Teamdomain: Schreibweise mit Umlaut');
+
+  // Über die echte Anmeldung, auch für Verwaltende der Installation nur als Mitglied
+  const inside = await add('neu@firma.example'), chief = await add('chefin@firma.example', { role: 'admin' });
+  check((await roleOf(inside)) === null, 'Teamdomain: vor der Anmeldung schon Mitglied');
+  const neu = await login(new Person('neu'), 'neu@firma.example');
+  await login(new Person('chefin'), 'chefin@firma.example');
+  check((await roleOf(inside)) === 'member' && (await roleOf(chief)) === 'member', 'Teamdomain: Anmeldung nimmt nicht als Mitglied auf');
+  check((await neu.json('GET', '/api/teams')).teams.some((t) => t.id === String(team)), 'Teamdomain: Team fehlt in der eigenen Liste');
+  check(await auditEntry(admin, 'team_joined', (e) => e.details?.team === String(team) && e.details.via === 'domain'), 'Teamdomain: Sicherheitsprotokoll');
+  const seen = await neu.json('GET', `/api/teams/${team}`);
+  check(!seen.domains.length && (await owner.json('GET', `/api/teams/${team}`)).domains.length === 2, 'Teamdomain: Mitglied sieht die Zuordnung, oder die Verwaltung nicht');
+  check((await stranger.call('GET', `/api/teams/${team}`)).status === 403, 'Teamdomain: Fremde sehen das Team');
+
+  // Entfernt bzw. ausgetreten: Die nächste Anmeldung ändert nichts. Eine angenommene Einladung hebt das auf.
+  await owner.json('DELETE', `/api/teams/${team}/members/${inside}`);
+  await login(new Person('neu'), 'neu@firma.example');
+  check((await roleOf(inside)) === null, 'Teamdomain: Entfernte kommen bei der nächsten Anmeldung zurück');
+  await owner.json('POST', `/api/teams/${team}/invitations`, { email: 'neu@firma.example', role: 'member' });
+  await neu.json('POST', `/api/team-invitations/${team}/accept`);
+  check((await roleOf(inside)) === 'member', 'Teamdomain: Einladung nach dem Entfernen');
+  await neu.json('DELETE', `/api/teams/${team}/members/${inside}`);
+  await login(new Person('neu'), 'neu@firma.example');
+  check((await roleOf(inside)) === null, 'Teamdomain: Ausgetretene kommen zurück');
+
+  // Einladung offen, dann über die Domain beigetreten, dann entfernt: Die alte Einladung ist kein Weg zurück
+  const late = await add('spaeter@firma.example');
+  await owner.json('POST', `/api/teams/${team}/invitations`, { email: 'spaeter@firma.example', role: 'admin' });
+  const spaeter = await login(new Person('spaeter'), 'spaeter@firma.example');
+  check((await roleOf(late)) === 'member', 'Teamdomain: offene Einladung verleiht schon die Verwaltung');
+  await owner.json('DELETE', `/api/teams/${team}/members/${late}`);
+  check((await spaeter.call('POST', `/api/team-invitations/${team}/accept`)).status === 404 && (await roleOf(late)) === null, 'Teamdomain: zurück über eine alte Einladung');
+
+  // Adresse bestätigt geändert: Die bestehende Mitgliedschaft bleibt, die neue Domain zählt sofort
+  const moved = await add('umzug@anders.example');
+  const umzug = await login(new Person('umzug'), 'umzug@anders.example');
+  await db.query('UPDATE users SET pending_email = $2 WHERE id = $1', [moved, 'umzug@firma.example']);
+  const token = await auth.createToken(moved, 'email-change', 24, 'umzug@firma.example');
+  check((await roleOf(moved)) === null && (await umzug.call('POST', '/api/auth/verify', { token })).status === 200 && (await roleOf(moved)) === 'member', 'Teamdomain: nach bestätigter neuer Adresse');
+
+  await admin.json('DELETE', `/api/admin/team-domains/${team}/firma.example`);
+  const after = await add('danach@firma.example');
+  await login(new Person('danach'), 'danach@firma.example');
+  check((await roleOf(after)) === null && (await roleOf(moved)) === 'member', 'Teamdomain: nach dem Lösen');
+  await db.query(`DELETE FROM users WHERE username = 'Domain'`);
+  await owner.json('DELETE', `/api/teams/${team}`);
+}
+
+// Einladungslink eines Teams: nur Verwaltende erstellen ihn, Grenzen halten auch gleichzeitigen Anfragen stand, Abschalten widerruft alles
+async function teamLinks(people) {
+  const { admin, owner, editor, commenter, viewer, stranger, anon, guest } = people;
+  const db = require('../lib/db');
+  const set = (teamLinks) => admin.json('PUT', '/api/admin/settings', { collab: { teamLinks } });
+  const team = (await owner.json('POST', '/api/teams', { name: `Linkteam ${SECRET.concealed}` })).id, url = `/api/teams/${team}/links`;
+  const make = async (body = {}, p = owner) => (await p.json('POST', url, body)).path.split('#')[1];
+  const join = (p, token) => p.call('POST', '/api/team-links/join', { token });
+  const info = (p, token) => p.call('POST', '/api/team-links/info', { token });
+  const roles = async () => Object.fromEntries((await db.query('SELECT user_id, role FROM team_members WHERE team_id = $1', [team])).rows.map((r) => [r.user_id, r.role]));
+  const kick = (p) => owner.json('DELETE', `/api/teams/${team}/members/${people.ids[p.name]}`);
+  const forget = () => db.query('DELETE FROM team_left WHERE team_id = $1', [team]);
+
+  check((await owner.call('POST', url, {})).status === 403, 'Teamlink: ohne Einschalten möglich');
+  await set(true);
+  for (const bad of [{ days: 0 }, { days: 91 }, { days: 1.5 }, { days: '7' }, { maxUses: 0 }, { maxUses: 501 }, { maxUses: 'x' }]) check((await owner.call('POST', url, bad)).status === 400, `Teamlink: ${JSON.stringify(bad)} angenommen`);
+  const token = await make({ days: 1, maxUses: 2 });
+  const row = await db.one('SELECT * FROM team_links WHERE team_id = $1', [team]);
+  check(/^[\w-]{32}$/.test(token) && !JSON.stringify(row).includes(token) && !(await owner.call('GET', url)).text.includes(token), 'Teamlink: Kennung steht im Klartext in der Datenbank oder der Liste');
+  check(!JSON.stringify((await admin.json('GET', '/api/admin/audit?event=team_link_created')).entries).includes(token), 'Teamlink: Kennung steht im Sicherheitsprotokoll');
+
+  // Vor dem Beitritt: ohne Konto nichts, mit Konto Name des Teams, erraten geht nicht
+  for (const p of [anon, guest]) for (const call of [info, join]) {
+    const r = await call(p, token);
+    check([401, 403].includes(r.status) && !r.text.includes(SECRET.concealed), `Teamlink: ${p.name} → ${r.status}`);
+  }
+  const page = await anon.call('GET', '/join');
+  check(page.status === 200 && !page.text.includes(SECRET.concealed), 'Teamlink: Seite ohne Anmeldung');
+  for (const bad of ['x'.repeat(32), '', null, 5, {}, token.slice(1), row.token_hash]) check((await info(stranger, bad)).status === 404 && (await join(stranger, bad)).status === 404, `Teamlink: ${JSON.stringify(bad)} gilt`);
+  const before = await info(editor, token);
+  check(before.status === 200 && JSON.parse(before.text).member === false && !(await roles())[people.ids.editor], 'Teamlink: Ansehen allein tritt schon bei');
+
+  check((await join(editor, token)).status === 200 && (await roles())[people.ids.editor] === 'member', 'Teamlink: Beitritt');
+  check(JSON.parse((await join(editor, token)).text).already === true && (await owner.json('GET', url)).links[0].uses === 1, 'Teamlink: zweiter Beitritt derselben Person zählt');
+  for (const p of [editor, stranger, anon]) for (const [m, u, b] of [['GET', url], ['POST', url, {}], ['DELETE', `${url}/${row.id}`]]) check([401, 403].includes((await p.call(m, u, b)).status), `Teamlink: ${p.name} verwaltet (${m})`);
+  check(await auditEntry(admin, 'team_joined', (e) => e.details?.team === String(team) && e.details.via === 'link'), 'Teamlink: Sicherheitsprotokoll');
+
+  // Ein Platz ist noch frei, drei kommen gleichzeitig
+  const rush = await Promise.all([commenter, viewer, stranger].map((p) => join(p, token)));
+  check(rush.filter((r) => r.status === 200).length === 1 && Object.keys(await roles()).length === 3, `Teamlink: Höchstzahl bei gleichzeitigen Beitritten ${rush.map((r) => r.status)}`);
+  for (const p of [editor, commenter, viewer, stranger]) await kick(p).catch(() => {});
+
+  // Entfernt: über keinen Link zurück; selbst ausgetreten schon
+  const second = await make();
+  const back = await join(editor, second);
+  check(back.status === 403 && back.text.includes('team_removed') && !(await info(editor, second)).text.includes(SECRET.concealed), `Teamlink: Entfernte kommen zurück → ${back.status}`);
+  await forget();
+  await join(editor, second);
+  await editor.json('DELETE', `/api/teams/${team}/members/${people.ids.editor}`);
+  check((await join(editor, second)).status === 200, 'Teamlink: Ausgetretene kommen nicht zurück');
+
+  // Wer nicht mehr verwaltet, dessen Links gelten nicht mehr
+  await owner.json('PATCH', `/api/teams/${team}/members/${people.ids.editor}`, { role: 'admin' });
+  const theirs = await make({}, editor);
+  check((await info(viewer, theirs)).status === 200, 'Teamlink: Gegenprobe zweite Verwaltung');
+  await owner.json('PATCH', `/api/teams/${team}/members/${people.ids.editor}`, { role: 'member' });
+  check((await info(viewer, theirs)).status === 404, 'Teamlink: gilt nach dem Herabstufen weiter');
+  await owner.json('PATCH', `/api/teams/${team}/members/${people.ids.editor}`, { role: 'admin' });
+  check((await info(viewer, theirs)).status === 404, 'Teamlink: lebt wieder auf');
+  await kick(editor);
+
+  // Abgelaufene und verbrauchte verdrängen keine gültigen
+  await db.query(`INSERT INTO team_links (team_id, token_hash, created_by, expires_at, max_uses) SELECT $1, 'alt-' || g, $2, now() - interval '1 day', 5 FROM generate_series(1, 60) g`, [team, people.ids.owner]);
+  const made = await Promise.all(Array.from({ length: 14 }, () => owner.call('POST', url, {})));
+  const list = (await owner.json('GET', url)).links;
+  check(made.filter((r) => r.status === 201).length === 9 && list.filter((l) => l.valid).length === 10 && list.slice(0, 10).every((l) => l.valid) && list.length <= 50, `Teamlink: Grenze ${made.map((r) => r.status)}`);
+
+  // Abschalten, während jemand anlegt oder beitritt: Beide warten auf die Entscheidung und scheitern dann
+  const c = await db.pool.connect();
+  let early = 0;
+  try {
+    await c.query('BEGIN');
+    await c.query(`UPDATE settings SET value = value || '{"teamLinks": false}' WHERE key = 'collab'`);
+    await db.query('DELETE FROM team_links WHERE team_id = $1 AND token_hash LIKE $2', [team, 'alt-%']);
+    const open = [owner.call('POST', url, { days: 2 }), join(viewer, second)].map((x) => x.then((r) => (early++, r)));
+    await new Promise((r) => setTimeout(r, 500));
+    const waited = early === 0;
+    await c.query('COMMIT');
+    const results = await Promise.all(open);
+    check(waited && results.every((r) => r.status === 403) && !(await roles())[people.ids.viewer], `Teamlink: Wettlauf mit dem Abschalten ${results.map((r) => r.status)}`);
+  } finally {
+    c.release();
+  }
+  await set(false);
+  await set(true);
+  check((await info(viewer, second)).status === 404 && !(await owner.json('GET', url)).links.length, 'Teamlink: lebt nach dem Wiedereinschalten auf');
+  const last = await make();
+  const lid = (await owner.json('GET', url)).links[0].id;
+  await owner.json('DELETE', `${url}/${lid}`);
+  check((await join(viewer, last)).status === 404 && (await owner.call('DELETE', `${url}/${lid}`)).status === 404, 'Teamlink: gesperrt');
+  await set(false);
+  await owner.json('DELETE', `/api/teams/${team}`);
+}
+
+// Erscheinungsbild: Vor der Anmeldung nur Logo und Farben, unbrauchbare Eingaben lehnt der Server ab
+async function branding(people, ids) {
+  const { admin, owner, guest, anon, stranger } = people;
+  const put = (branding, p = admin) => p.call('PUT', '/api/admin/settings', { branding });
+  check((await anon.call('GET', '/api/branding/logo')).status === 404, 'Erscheinungsbild: Logo ohne Logo');
+  const huge = Buffer.from(PNG.split(',')[1], 'base64');
+  huge.writeUInt32BE(30000, 16);
+  const svg = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>').toString('base64')}`;
+  for (const logo of [svg, 'https://a.example/x.png', PNG.replace('image/png', 'image/jpeg'), PNG + 'AAAA'.repeat(110000), `data:image/png;base64,${huge.toString('base64')}`, 'x', [PNG], 5]) check((await put({ logo })).status === 400, `Erscheinungsbild: Logo ${JSON.stringify(logo).slice(0, 60)} angenommen`);
+  for (const helpUrl of ['javascript:alert(1)', 'data:text/html,x', '//a.example', 'https://u:p@a.example/', 'https://a.example/\u202e', `https://a.example/${'x'.repeat(600)}`]) check((await put({ helpUrl })).status === 400, `Erscheinungsbild: Hilfe ${helpUrl.slice(0, 40)} angenommen`);
+  for (const bad of [{ headerColor: 'red' }, { headerColor: '#fff;x' }, { banner: 'x'.repeat(1001) }, { banner: 'x\n'.repeat(11) + 'x' }]) check((await put(bad)).status === 400, `Erscheinungsbild: ${JSON.stringify(bad).slice(0, 50)} angenommen`);
+  check((await put({ banner: 'x' }, owner)).status === 403, 'Erscheinungsbild: ohne Administration änderbar');
+  const banner = `Hallo\u202e\ud800 ${SECRET.concealed}\nzweite Zeile`;
+  check((await put({ logo: PNG, headerColor: '#1F3A5F', banner, helpUrl: `https://hilfe.example.org/${SECRET.concealed}`, helpLabel: 'Hil\u200bfe' })).status === 200, 'Erscheinungsbild: Gegenprobe');
+  const config = await anon.json('GET', '/api/config');
+  check(config.branding.headerColor === '#1f3a5f' && /^\/api\/branding\/logo\?v=[0-9a-f]{16}$/.test(config.branding.logo) && !JSON.stringify(config).includes(SECRET.concealed), `Erscheinungsbild: vor der Anmeldung ${JSON.stringify(config.branding)}`);
+  const logo = await fetch(BASE + config.branding.logo);
+  check(logo.status === 200 && logo.headers.get('content-type') === 'image/png' && logo.headers.get('x-content-type-options') === 'nosniff' && /sandbox/.test(logo.headers.get('content-security-policy')), 'Erscheinungsbild: Auslieferung des Logos');
+  check((await anon.call('GET', '/api/auth/branding')).status === 401 && (await guest.call('GET', '/api/auth/branding')).text === '{}', 'Erscheinungsbild: Willkommenstext ohne Konto');
+  const mine = await stranger.json('GET', '/api/auth/branding');
+  check(mine.banner === `Hallo ${SECRET.concealed}\nzweite Zeile` && mine.help.label === 'Hilfe', `Erscheinungsbild: ${JSON.stringify(mine)}`);
+  // Das Logo bleibt für den Durchlauf stehen, der Text mit der Marke nicht
+  await put({ banner: '', helpUrl: '', helpLabel: '', headerColor: '' });
+  check(!!ids && (await anon.json('GET', '/api/config')).branding.logo !== null, 'Erscheinungsbild: Logo verschwindet mit dem Text');
+}
+
+// Abmeldung nach Untätigkeit: Der Server zählt nur gemeldete Eingaben, beendet Sitzungen selbst und ändert ohne die Regel nichts
+async function idleSignOut(people) {
+  const { admin, owner, viewer, guest } = people;
+  const auth = require('../lib/auth'), db = require('../lib/db');
+  const minute = 60000;
+  const of = (p) => auth.sha256(p.cookie.split('=')[1]);
+  const age = (p, minutes) => db.query(`UPDATE sessions SET active_at = now() - $2::float8 * interval '1 minute' WHERE token_hash = $1`, [of(p), minutes]);
+  const idle = async (p) => (await db.one('SELECT EXTRACT(EPOCH FROM now() - active_at)::float8 / 60 AS m FROM sessions WHERE token_hash = $1', [of(p)]))?.m;
+  const header = async (p) => (await fetch(`${BASE}/api/auth/me`, { headers: { Cookie: p.cookie } })).headers.get('x-vibeboard-idle');
+  const set = (security) => admin.json('PUT', '/api/admin/settings', { security });
+  const gone = async (p) => {
+    for (let i = 0; i < 60; i++) {
+      if ((await p.call('GET', '/api/auth/me')).status === 401) return true;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return false;
+  };
+  const user = { role: 'user' };
+  const limits = [[0, 0], [-5, 0], ['x', 0], [null, 0], [1, 5], [30, 30], [1e9, 1440]].filter(([v, want]) => auth.idleLimit(user, { idleMinutes: v }) !== want * minute);
+  check(!limits.length && auth.idleLimit({ role: 'guest' }, { idleMinutes: 5 }) === 0 && auth.idleLimit({ role: 'guest' }, { idleMinutes: 5, idleGuests: true }) === 5 * minute, `Untätigkeit: Grenzen ${JSON.stringify(limits)}`);
+
+  // Ausgangslage: aus. Auch wer seit Tagen nichts gemeldet hat, bleibt angemeldet, und es gibt keine Kopfzeile.
+  for (const p of [admin, owner, viewer]) await age(p, 3 * 1440);
+  check((await header(owner)) === null && (await auth.sweepIdle()) === 0 && (await owner.json('GET', '/api/auth/idle')).limit === 0, 'Untätigkeit: wirkt ohne Einschalten');
+  const session = await login(new Person('untätig'), 'viewer@example.org');
+  await age(guest, 3 * 1440);
+  check((await set({ idleMinutes: 5 })).security.idleMinutes === 5, 'Untätigkeit: Einstellung');
+  check((await owner.call('GET', '/api/auth/me')).status === 200 && (await admin.call('GET', '/api/auth/me')).status === 200, 'Untätigkeit: Einschalten meldet alle ab');
+  check(/^300000;(29\d{4}|300000)$/.test(await header(owner) || ''), `Untätigkeit: Kopfzeile ${await header(owner)}`);
+
+  // Gewöhnliche Anfragen verlängern nichts, eine gemeldete Eingabe schon, eine ältere Meldung kürzt nichts
+  const { id, url } = await ownBoard(owner, 'Untätig');
+  await age(owner, 3);
+  const client = 'untaetig00000001';
+  await owner.json('GET', `${url}/events?client=${client}&transport=poll`);
+  await owner.json('POST', `${url}/ops`, { clientId: client, ops: [] });
+  await owner.call('POST', `${url}/signal`, { clientId: client, kind: 'cursor', data: { x: 1, y: 1 } });
+  for (const p of ['/api/auth/me', '/api/boards', '/api/notifications', '/api/auth/idle']) await owner.call('GET', p);
+  check((await idle(owner)) >= 3, `Untätigkeit: Anfragen verlängern die Sitzung (${await idle(owner)})`);
+  await owner.json('POST', '/api/auth/activity', { ago: 4 * minute });
+  check((await idle(owner)) >= 3 && (await idle(owner)) < 3.5, 'Untätigkeit: ältere Eingabe verändert die Frist');
+  const state = await owner.json('POST', '/api/auth/activity', { ago: minute });
+  check((await idle(owner)) < 1.5 && (await idle(owner)) >= 1 && state.left > 3.5 * minute && state.left <= 4 * minute, `Untätigkeit: Eingabe zählt nicht (${JSON.stringify(state)})`);
+  await owner.json('POST', '/api/auth/activity', { ago: -1e12 });
+  check((await idle(owner)) >= 0, 'Untätigkeit: Zeitpunkt in der Zukunft');
+
+  // Ablauf: Die offene Echtzeit-Verbindung endet, die Sitzung ist gelöscht, eine späte Meldung holt sie nicht zurück
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer' });
+  const stream = await fetch(`${BASE}${url}/events?client=untaetig00000002`, { headers: { Cookie: session.cookie } });
+  const reader = stream.body.getReader();
+  const closed = (async () => {
+    while (!(await reader.read()).done);
+    return true;
+  })().catch(() => true);
+  await age(guest, 60);
+  await age(session, 6);
+  check((await session.json('POST', '/api/auth/activity', { ago: 0 })).left === 0, 'Untätigkeit: späte Meldung belebt die Sitzung');
+  check(await gone(session), 'Untätigkeit: Sitzung läuft nicht ab');
+  check((await Promise.race([closed, new Promise((r) => setTimeout(() => r(false), 3000))])) === true, 'Untätigkeit: Echtzeit-Verbindung bleibt offen');
+  check((await idle(session)) === undefined && (await viewer.call('GET', '/api/auth/me')).status === 200, 'Untätigkeit: Sitzung nicht gelöscht, oder eine andere derselben Person beendet');
+  check(await auditEntry(admin, 'session_idle', (e) => JSON.stringify(e).includes('viewer')), 'Untätigkeit: Sicherheitsprotokoll');
+
+  // Gäste nur auf Wunsch; beim Einbeziehen beginnt ihre Frist neu
+  check((await guest.call('GET', '/api/auth/me')).status === 200 && (await header(guest)) === null, 'Untätigkeit: gilt ungefragt für Gäste');
+  await set({ idleGuests: true });
+  check((await header(guest)) !== null && (await idle(guest)) < 1, 'Untätigkeit: Einbeziehen der Gäste');
+  await set({ idleGuests: false, idleMinutes: 0 });
+  check((await header(owner)) === null, 'Untätigkeit: Abschalten');
+  await owner.json('DELETE', `/api/boards/${id}`);
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -2586,6 +2858,10 @@ async function main() {
     await boardSecurity(people, ids);
     await embedding(people);
     await conferences(people);
+    await teamDomains(people);
+    await teamLinks(people);
+    await branding(people, ids);
+    await idleSignOut(people);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');

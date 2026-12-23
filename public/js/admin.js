@@ -8,6 +8,8 @@ import { accountMenuItems, openSecurityDialog } from './account.js';
 import { renderMarkdown } from './markdown.js';
 import { IMPRINT_TEMPLATE, PRIVACY_TEMPLATE } from './legal-templates.js';
 import { legalFooter } from './footer.js';
+import { teamDomainsSection } from './admin-teams.js';
+import { brandingFields } from './admin-brand.js';
 import { adminApiSection } from './api-tokens-ui.js';
 
 const main = document.getElementById('admin-main');
@@ -492,13 +494,15 @@ async function security() {
   const blocked = h('textarea', { rows: 4, placeholder: T('eine Domain pro Zeile, z. B. example.com') }, s.blockedDomains);
   const allowed = h('textarea', { rows: 3, placeholder: T('leer = alle Domains erlaubt') }, s.allowedDomains);
   const requireMfa = h('input', { type: 'checkbox', checked: s.requireMfaAdmins });
+  const idleMinutes = h('input', { type: 'number', min: 0, max: 1440, value: s.idleMinutes, id: 'idle-minutes' });
+  const idleGuests = h('input', { type: 'checkbox', checked: s.idleGuests });
   const form = h('form', { class: 'form admin-form', onsubmit: async (e) => {
     e.preventDefault();
     err.hide();
     try {
       await api('/api/admin/settings', { method: 'PUT', body: { security: {
         passwordMinLength: Number(minLen.value), hibpCheck: hibp.checked, blockDisposable: disposable.checked,
-        blockedDomains: blocked.value, allowedDomains: allowed.value, requireMfaAdmins: requireMfa.checked,
+        blockedDomains: blocked.value, allowedDomains: allowed.value, requireMfaAdmins: requireMfa.checked, idleMinutes: Number(idleMinutes.value) || 0, idleGuests: idleGuests.checked,
         requireVirusScan: requireScan.checked, virusScanFailOpen: failOpen.checked,
       } } });
       toast(T('Sicherheitseinstellungen gespeichert'));
@@ -511,6 +515,10 @@ async function security() {
     h('label', {}, T('Mindestlänge'), minLen, h('span', { class: 'field-hint' }, T('Empfohlen: 12 oder mehr. Zusätzlich werden die 10.000 häufigsten Kennwörter, einfache Muster und Kennwörter mit Benutzername/E-Mail abgelehnt. Erzwungene Sonderzeichen gibt es bewusst nicht (NIST SP 800-63B).'))),
     h('label', { class: 'check' }, hibp, T('Kennwörter mit bekannten Datenlecks ablehnen („Have I Been Pwned“)')),
     h('p', { class: 'muted small' }, T('Dabei werden nur die ersten 5 Zeichen eines SHA-1-Hashs an api.pwnedpasswords.com übertragen (k-Anonymität), nie das Kennwort selbst. Ist der Dienst nicht erreichbar, wird die Prüfung übersprungen.'))),
+  h('fieldset', {}, h('legend', {}, T('Abmeldung bei Untätigkeit')),
+    h('label', {}, T('Abmelden nach so vielen Minuten ohne Eingabe (0 = aus)'), idleMinutes, h('span', { class: 'field-hint' }, T('5 bis 1440. Vorher erscheint eine Warnung, mit der man angemeldet bleibt. Es zählen Maus, Tastatur und Berührung in allen Tabs, nicht aber der Abgleich im Hintergrund.'))),
+    h('label', { class: 'check' }, idleGuests, T('Auch für Gäste')),
+    h('p', { class: 'muted small' }, T('Unabhängig davon enden Sitzungen wie bisher spätestens nach 30 Tagen und nach 14 Tagen ohne Verbindung. Zugriffstokens der API sind nicht betroffen. Mit automatischer Weiterleitung zum Anmeldedienst kommt man beim nächsten Aufruf ohne Kennwort wieder hinein, solange die Sitzung dort besteht.'))),
   h('fieldset', {}, h('legend', {}, T('E-Mail-Domains')),
     h('label', { class: 'check' }, disposable, T('Wegwerf-E-Mail-Adressen sperren (mehrere Tausend bekannte Anbieter)')),
     h('label', {}, T('Zusätzlich gesperrte Domains'), blocked),
@@ -688,6 +696,7 @@ async function collab() {
   const shareDefaultRole = h('select', {}, [['editor', T('bearbeiten')], ['commenter', T('kommentieren')], ['viewer', T('ansehen')]].map(([v, l]) => h('option', { value: v, selected: c.shareDefaultRole === v }, l)));
   const accessRequests = h('input', { type: 'checkbox', checked: c.accessRequests });
   const teamCreation = h('select', {}, h('option', { value: 'all', selected: c.teamCreation === 'all' }, T('alle angemeldeten Benutzer')), h('option', { value: 'admins', selected: c.teamCreation === 'admins' }, T('nur Administratoren')));
+  const teamLinks = h('input', { type: 'checkbox', checked: c.teamLinks, id: 'team-links' });
   const recordings = h('input', { type: 'checkbox', checked: c.recordings });
   const recordingMax = h('input', { type: 'number', min: 1, max: 30, value: c.recordingMaxMinutes });
   const files = h('input', { type: 'checkbox', checked: c.files });
@@ -706,6 +715,7 @@ async function collab() {
     e.preventDefault();
     err.hide();
     if (c.boardEmbeds && !boardEmbeds.checked && !(await confirmDialog(T('Einbetten abschalten'), T('Alle bestehenden Einbettungen werden widerrufen und zeigen nichts mehr an. Beim späteren Einschalten leben sie nicht wieder auf.'), T('Abschalten'), true))) return;
+    if (c.teamLinks && !teamLinks.checked && !(await confirmDialog(T('Einladungslinks abschalten'), T('Alle bestehenden Einladungslinks für Teams werden widerrufen. Beim späteren Einschalten leben sie nicht wieder auf. Wer schon beigetreten ist, bleibt im Team.'), T('Abschalten'), true))) return;
     if (c.guestLinks && !guestLinks.checked && !(await confirmDialog(T('Gastzugang abschalten'), T('Alle bestehenden Gastlinks werden gesperrt und alle Gäste sofort abgemeldet.'), T('Abschalten'), true))) return;
     if (c.guestLinks && guestLinks.checked && c.guestContributions && !guestContributions.checked && !(await confirmDialog(T('Stufe „Beiträge“ abschalten'), T('Alle Gastlinks mit dieser Stufe werden gesperrt und ihre Gäste sofort abgemeldet. Ihre Notizen bleiben auf den Boards.'), T('Abschalten'), true))) return;
     const levels = ['private', 'view', 'comment', 'edit'], expire = Number(linkExpireDays.value) || 0;
@@ -715,7 +725,7 @@ async function collab() {
       await api('/api/admin/settings', { method: 'PUT', body: { collab: {
         mentionEmails: mentionEmails.checked, chat: chat.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
-        teamCreation: teamCreation.value, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
+        teamCreation: teamCreation.value, teamLinks: teamLinks.checked, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
         files: files.checked, fileMaxMb: Number(fileMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, embedHosts: embedHosts.value,
         boardEmbeds: boardEmbeds.checked, boardEmbedSites: boardEmbedSites.value, conference: conference.checked, conferenceServer: conferenceServer.value.trim(),
@@ -748,7 +758,9 @@ async function collab() {
     h('label', { class: 'check' }, linkPasswordRequired, T('Kennwort für Link-Freigaben verlangen')),
     h('p', { class: 'muted small' }, T('Neue Link-Freigaben und Gastlinks lassen sich dann nur mit Kennwort anlegen. Bestehende bleiben unverändert; im Teilen-Dialog und unter „Boards“ steht bei ihnen „ohne Kennwort“.'))),
   h('fieldset', {}, h('legend', {}, T('Teams')),
-    h('label', {}, T('Teams anlegen dürfen'), teamCreation)),
+    h('label', {}, T('Teams anlegen dürfen'), teamCreation),
+    h('label', { class: 'check' }, teamLinks, T('Team-Verwaltende dürfen Einladungslinks erstellen')),
+    h('p', { class: 'muted small' }, T('Ein Link gilt höchstens 90 Tage und für eine begrenzte Zahl von Beitritten. Beitreten können nur Personen mit Konto; an der Registrierung ändert er nichts.'))),
   h('fieldset', {}, h('legend', {}, T('Zugriffsanfragen')),
     h('label', { class: 'check' }, accessRequests, T('Angemeldete Personen ohne Berechtigung dürfen beim Besitzer Zugriff oder mehr Rechte anfragen')),
     h('p', { class: 'muted small' }, T('Die Anfrage verrät der anfragenden Person weder Namen noch Inhalt des Boards. Der Besitzer sieht sie in der Glocke und im Teilen-Dialog und nimmt sie an oder lehnt sie ab. Offene Anfragen werden nach 30 Tagen gelöscht.'))),
@@ -784,7 +796,7 @@ async function collab() {
     h('p', { class: 'muted small' }, T('Zum Beispiel eine eigene Jitsi-Instanz: Boards erzeugen dort einen Raum mit zufälligem Namen. Die Konferenz öffnet sich immer in einem neuen Tab. vibeboard lädt nichts von dort und übergibt keine Namen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
-  section(T('Zusammenarbeit'), form);
+  section(T('Zusammenarbeit'), form, h('h2', {}, T('Teams nach E-Mail-Domain')), await teamDomainsSection());
 }
 
 /* ---------------- Anbindungen ---------------- */
@@ -856,6 +868,7 @@ async function brand() {
   const all = await api('/api/admin/settings');
   const d = all.design;
   const err = errorBox();
+  const own = brandingFields(all.branding, (m) => err.show(m));
   const accent = h('input', { type: 'text', value: d.accent, placeholder: '#4262ff', spellcheck: 'false', maxlength: 7 });
   const picker = h('input', { type: 'color', value: d.accent || '#4262ff', 'aria-label': T('Akzentfarbe wählen'), oninput: (e) => (accent.value = e.target.value) });
   const palette = h('textarea', { rows: 2, spellcheck: 'false', placeholder: '#1a1a1a #4262ff #12b886' }, d.palette);
@@ -871,13 +884,14 @@ async function brand() {
     e.preventDefault();
     err.hide();
     try {
-      await api('/api/admin/settings', { method: 'PUT', body: { design: { accent: accent.value, palette: palette.value, stickyColors: sticky.value, hideBuiltin: hideBuiltin.checked, shapePacksOff: packBoxes.filter((b) => !b.checked).map((b) => b.dataset.pack).join(' ') } } });
+      await api('/api/admin/settings', { method: 'PUT', body: { branding: own.values(), design: { accent: accent.value, palette: palette.value, stickyColors: sticky.value, hideBuiltin: hideBuiltin.checked, shapePacksOff: packBoxes.filter((b) => !b.checked).map((b) => b.dataset.pack).join(' ') } } });
       toast(T('Einstellungen gespeichert'));
       location.reload();
     } catch (ex) {
       err.show(ex.message);
     }
   } },
+  own.node,
   h('fieldset', {}, h('legend', {}, T('Designvorgaben')),
     h('label', {}, T('Akzentfarbe'), h('div', { class: 'row' }, picker, accent), h('span', { class: 'field-hint' }, T('Schrift auf Akzentfarbe und Links passen sich an, damit der Kontrast stimmt. Leer = Standard.'))),
     h('label', {}, T('Farben für Formen und Text'), palette, h('span', { class: 'field-hint' }, T('Hexwerte, getrennt durch Leerzeichen. Nur diese Farben stehen dann zur Auswahl. Leer = Standard.'))),

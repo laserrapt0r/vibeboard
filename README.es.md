@@ -219,6 +219,8 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Copropietarios:** Varias personas pueden responder de un tablero; solo el propietario puede eliminarlo, transferirlo o nombrar copropietarios.
 - **Cuota de almacenamiento:** La administración puede limitar cuánto ocupan los archivos, las imágenes de comentarios y las grabaciones de una cuenta; cada persona ve su propio uso en el perfil.
 - **Reglas para compartir:** La administración fija el nivel máximo del acceso por enlace, finaliza los que nadie usa y elige el rol sugerido al invitar.
+- **Enlaces de invitación a equipos:** Quienes administran un equipo crean enlaces con caducidad y un número máximo de incorporaciones. Se entra tras iniciar sesión y confirmar, siempre como miembro normal. Desactivado por defecto.
+- **Equipos por dominio de correo:** La administración asigna dominios a un equipo; quien tiene una dirección confirmada de ese dominio pasa a ser miembro al iniciar sesión.
 
 ### Moderación
 - **Permisos de moderación:** Bloquear la edición para los participantes, reservar el temporizador, la votación, la
@@ -513,15 +515,15 @@ En `/admin`, solo para administradores:
 - **Tableros:** todos los tableros con propietario, miembros y recurso compartido; cambiar el propietario, eliminar
 - **General:** Nombre de la instancia, dirección pública, modo de registro
 - **Seguridad:** Longitud mínima de la contraseña, comparación con «Have I Been Pwned», direcciones desechables,
-  dominios bloqueados o permitidos, obligatoriedad de los dos pasos para administradores
-- **Colaboración:** Correos por menciones, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
+  dominios bloqueados o permitidos, obligatoriedad de los dos pasos para administradores, cierre de sesión por inactividad (desactivado por defecto)
+- **Colaboración:** Correos por menciones, enlaces de invitación a equipos (desactivados por defecto), equipos por dominio de correo, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
   crear equipos, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
   (desactivadas por defecto) y hosts cuyo contenido se puede incrustar (ninguno por defecto),
   inserción de tableros en otros sitios (desactivada por defecto) y conferencias (desactivadas por defecto)
 - **Servidor de correo:** Host SMTP, puerto, cifrado (STARTTLS, SSL/TLS, ninguno), inicio de sesión, remitente,
   comprobación del certificado; correo de prueba también antes de guardar
-- **Diseño y plantillas:** colores de acento y de paleta, plantillas centrales, paquetes de formas disponibles y paquetes de formas propios (importar SVG o ZIP, renombrar, ampliar, eliminar)
+- **Diseño y plantillas:** logotipo, color de la cabecera, texto de bienvenida y enlace de ayuda propio, colores de acento y de paleta, plantillas centrales, paquetes de formas disponibles y paquetes de formas propios (importar SVG o ZIP, renombrar, ampliar, eliminar)
 - **Aviso legal:** Editar y publicar el aviso legal y la política de privacidad (véase más abajo)
 - **Registro:** Registro de seguridad de los últimos 12 meses con búsqueda y filtro. Contiene
   - inicios de sesión e intentos fallidos,
@@ -657,7 +659,7 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
 **Sesiones**
 - La cookie de sesión es `HttpOnly`, `SameSite=Lax` y, con HTTPS, `Secure` con el prefijo `__Host-`. En la base de datos
   solo consta un hash SHA-256 del token.
-- Las sesiones caducan a los 30 días o a los 14 días sin actividad.
+- Las sesiones caducan a los 30 días o a los 14 días sin actividad. Opcionalmente, el servidor cierra la sesión tras poco tiempo sin interacción, con un aviso previo; las consultas en segundo plano no cuentan.
 - El cambio de contraseña, la desactivación y el cierre de sesión finalizan también las conexiones en vivo abiertas.
 
 **Web**
@@ -732,6 +734,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `teams`, `team_members`, `folders`, `folder_boards` | Equipos, pertenencias, carpetas |
 | `board_recordings` | Recorridos grabados con pista de tiempo y pista de audio opcional |
 | `team_invitations`, `pending_invites` | Invitaciones pendientes a equipos o a direcciones sin cuenta (dirección, rol, persona que invita; como máximo 30 días) |
+| `team_domains`, `team_links`, `team_left` | Dominios de correo y enlaces de invitación (solo como hash) de los equipos; quién ha salido, para que nadie vuelva a entrar automáticamente |
 | `board_files` | Archivos adjuntos (contenido, nombre, tipo, tamaño, vista previa de PDF); se eliminan a los 7 días si no tienen referencia |
 | `board_polls` | Resultados de encuestas rápidas (solo totales, sin votos individuales) |
 | `user_templates` | Plantillas propias y de equipo |
@@ -801,6 +804,8 @@ lib/
   embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
+  team-join.js         Teams nach Domain und Einladungslinks für Teams
+  branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen
   settings.js          Einstellungen der Instanz
@@ -815,6 +820,7 @@ public/
   legal.html           Impressum, Datenschutzerklärung (öffentlich)  → js/legal.js, js/markdown.js
   index.html           Board-Übersicht                               → js/dashboard.js, js/notifications.js
   guest.html           Beitritt per Gastlink                         → js/guest.js
+  join.html            Beitritt zu einem Team per Link               → js/join.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),

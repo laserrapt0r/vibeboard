@@ -125,6 +125,8 @@ async function handlePage(req, res, url) {
   // Gastlink: Seite zum Beitreten (ohne Anmeldung)
   // Auch für verstümmelte Links: Die Seite erklärt dann, dass der Link nicht gilt
   if (/^\/g\/[^/]+$/.test(p)) return serveFile(res, page('guest.html'), noStore);
+  // Einladungslink eines Teams: Die Kennung steht hinter # und erreicht den Server erst mit der Anfrage der angemeldeten Person
+  if (p === '/join') return serveFile(res, page('join.html'), noStore);
   // Gäste sehen nur ihr Board
   if (user && user.role === 'guest' && !/^\/board\/[^/]+$/.test(p) && !p.includes('.')) {
     const link = await db.one('SELECT board_id FROM guest_links WHERE id = $1', [user.guest_link_id]);
@@ -187,6 +189,7 @@ async function handle(req, res, reqId) {
     else httpLog.debug('Anfrage', fields);
   });
   securityHeaders(req, res);
+  req._res = res; // für die Kopfzeile zur Leerlaufgrenze (lib/auth.js)
   try {
     const url = new URL(req.url, 'http://localhost');
     // Gastlink-Tokens stehen im Pfad – im Protokoll maskieren
