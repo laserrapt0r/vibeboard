@@ -90,8 +90,12 @@ const noModal = (p) => p.waitForFunction(() => !document.querySelector('.modal-b
     await openBoard(A, `${BASE}/board/${id}`);
     await A.evaluate(async () => {
       const c = await import('/js/core.js');
-      c.act(() => c.setEl({ id: 'c1', type: 'comment', x: 300, y: 0, text: 'Nur unter uns', z: 2 }));
+      c.app.sync.op({ op: 'comment', action: 'add', id: 'c1', x: 300, y: 0, text: 'Nur unter uns' });
       c.app.sync.op({ op: 'privateMode', active: true });
+    });
+    await A.waitForFunction(async () => (await import('/js/core.js')).app.session.privateMode?.active === true, { timeout: 15000 });
+    await A.evaluate(async () => {
+      const c = await import('/js/core.js');
       c.act(() => c.setEl({ id: 'p1', type: 'sticky', x: 600, y: 0, w: 160, h: 160, text: 'Mein Geheimnis', z: 3 }));
     });
     await A.waitForFunction(async () => (await import('/js/core.js')).app.sync.saveState().state === 'saved', { timeout: 15000 });

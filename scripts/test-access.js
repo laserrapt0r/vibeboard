@@ -3210,10 +3210,10 @@ async function boardDesk(people) {
 
   // Sammelaktionen
   const bulk = (p, ids, body) => p.json('POST', '/api/boards/bulk', { ids, ...body });
-  const a = (await ownBoard(owner, 'Sammel A')).id, b = (await ownBoard(owner, 'Sammel B')).id, foreign = (await ownBoard(stranger, `Fremd ${SECRET.concealed}`)).id, none = 'gibtesnicht0001';
+  const a = (await ownBoard(owner, 'Sammel A')).id, b = (await ownBoard(owner, 'Sammel B')).id, foreignMark = 'MARKE-FREMDES-BOARD-6b1e', foreign = (await ownBoard(stranger, foreignMark)).id, none = 'gibtesnicht0001';
   for (const [action, body] of [['favorite', { on: true }], ['tags', { add: ['neu'] }], ['folder', { folderId: null }], ['team', { teamId: null }], ['archive', { on: true }], ['trash', {}]]) {
     const r = await owner.call('POST', '/api/boards/bulk', { ids: [a, foreign, none], action, ...body }), d = JSON.parse(r.text);
-    check(!r.text.includes(SECRET.concealed) && d.done.length === 0 && d.refused.length === 2 && d.refused[0].error === d.refused[1].error, `Sammelaktion ${action}: fremd und unbekannt → ${r.text.slice(0, 200)}`);
+    check(!r.text.includes(foreignMark) && d.done.length === 0 && d.refused.length === 2 && d.refused[0].error === d.refused[1].error, `Sammelaktion ${action}: fremd und unbekannt → ${r.text.slice(0, 200)}`);
   }
   let state = (await myBoards(owner)).find((x) => x.id === a);
   check(!state.favorite && !state.tags.length && !state.archived, 'Sammelaktion: trotz Ablehnung etwas geändert');
