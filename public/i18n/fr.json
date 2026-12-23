@@ -1,4 +1,11 @@
 {
+"Zu tief verschachtelte Lanes (eine Ebene höher eingeordnet)": "Couloirs imbriqués trop profondément (placés un niveau plus haut)",
+"Links an Formen": "Liens sur des formes",
+"Überschriften im Klassenrumpf": "Titres dans le corps de la classe",
+"Grenzen nebenläufiger Bereiche (der Inhalt bleibt)": "Limites de régions concurrentes (le contenu est conservé)",
+"Der Ablauf hat zu viele offene Zweige": "Le flux a trop de branches ouvertes",
+"Zweige ohne nächsten Schritt": "Branches sans étape suivante",
+"Pfeiltext ohne Pfeil": "Texte de flèche sans flèche",
 "Elemente, die keine BPMN-Formen sind": "Éléments qui ne sont pas des formes BPMN",
 "Zu viele Elemente für eine BPMN-Datei. Exportiere einen Frame oder eine Auswahl.": "Trop d’éléments pour un fichier BPMN. Exportez un cadre ou une sélection.",
 "Abgerundete Rechtecke, die andere Formen umschließen": "Rectangles arrondis qui entourent d’autres formes",

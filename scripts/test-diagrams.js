@@ -11,7 +11,7 @@ const { parse, all } = require('./xml-read');
   const { readDiagram, textToElements } = await import('../public/js/diagram-parse.js');
   const { PLANTUML_EXAMPLE } = await import('../public/js/plantuml-parse.js');
   const { FRAME_STYLES, styleFrame } = await import('../public/js/frame-styles.js');
-  const { renderSvgDocument, SHAPES, shapeDecor, shapeGeom, shapeTextBox, SHAPE_DEFAULTS } = await import('../public/js/render.js');
+  const { renderSvgDocument, renderElement, labelInk, SHAPES, shapeDecor, shapeGeom, shapeTextBox, SHAPE_DEFAULTS } = await import('../public/js/render.js');
   const { contrastText, contrastRatio, luminance, inkOn } = await import('../public/js/util.js');
   const { SHAPE_PACKS } = await import('../public/js/shape-catalog.js');
   const { DIAGRAM_TEMPLATES } = await import('../public/js/templates-diagrams.js');
@@ -79,7 +79,7 @@ const { parse, all } = require('./xml-read');
   assert.deepStrictEqual(all(c.root, 'participant').map((p) => [p.attrs.name, !!p.attrs.processRef]).sort(), [['Bank', true], ['Kunde', true], ['Leer', false]]);
   const lane = (name) => c.named(name)[0];
   assert.strictEqual(lane('Innen').name, 'lane');
-  assert.ok(all(lane('Lager'), 'childLaneSet').length === 1 && all(lane('Innen'), 'flowNodeRef').length === 3, 'Lane in Lane, Randereignis gehört zu seiner Aufgabe');
+  assert.ok(all(lane('Lager'), 'childLaneSet').length === 1 && all(lane('Innen'), 'flowNodeRef').length === 3 && all(lane('Lager'), 'flowNodeRef').length === 3, 'Lane in Lane, jedes Element nur in der innersten, Randereignis bei seiner Aufgabe');
   assert.strictEqual(c.named('Zu spät')[0].name, 'boundaryEvent');
   assert.strictEqual(c.ids.get(c.named('Zu spät')[0].attrs.attachedToRef).attrs.name, 'Packen');
   assert.ok(all(c.named('Los')[0], 'messageEventDefinition').length === 1 && c.named('Komisch')[0].kids.length === 0);
@@ -89,8 +89,9 @@ const { parse, all } = require('./xml-read');
   assert.strictEqual(c.ids.get(back.attrs.targetRef).attrs.name, 'Zahlen', 'Pfeil am Anfang dreht die Richtung');
   assert.deepStrictEqual(Object.values(c.notes).sort(), [1, 1, 1, 3], JSON.stringify(c.notes));
   // Ohne Pool: ein Prozess, Lanes auch ohne Pool, Rahmen um andere Formen ist keine Aufgabe
-  const flat = check(buildBpmn([shape('r', 'roundrect', 0, 0, 900, 500, 'Bereich'), shape('l', 'lane', 20, 20, 860, 300, 'Team'), shape('a', 'roundrect', 100, 100, 190, 110, 'A'), shape('b1', 'taskscript', 400, 100, 190, 110, 'B', { rotation: 30 }), conn('k', 'a', 'b1')], ''));
+  const flat = check(buildBpmn([shape('r', 'roundrect', 0, 0, 900, 500, 'Bereich'), shape('l', 'lane', 20, 20, 860, 300, 'Team'), shape('a', 'roundrect', 100, 100, 190, 110, 'A'), shape('b1', 'taskscript', 400, 100, 190, 110, 'B', { rotation: 30, link: 'https://example.org' }), conn('k', 'a', 'b1')], ''));
   assert.ok(!all(flat.root, 'collaboration').length && all(flat.root, 'process').length === 1 && !flat.named('Bereich').length && all(flat.root, 'sequenceFlow').length === 1);
+  assert.ok(flat.notes['Links an Formen'] === 1 && !flat.root.kids.some((k) => JSON.stringify(k).includes('example.org')));
   assert.strictEqual(all(flat.root, 'bpmndi:BPMNPlane')[0].attrs.bpmnElement, all(flat.root, 'process')[0].attrs.id);
   // Neben einem Pool: eigener Teilnehmer ohne gezeichneten Rahmen
   const side = check(buildBpmn([shape('p', 'pool', 0, 0, 500, 200, 'P'), shape('a', 'roundrect', 0, 400, 190, 110, 'A'), conn('k', 'a', 'p')], 'Board'));
@@ -106,7 +107,7 @@ const { parse, all } = require('./xml-read');
   for (let i = 1; i < 2900; i++) deep.push(conn('c' + i, 't' + (i - 1), 't' + i));
   const big = quick('BPMN mit 4900 Formen', 8000, () => buildBpmn(deep, 'x'));
   assert.ok(big.xml.length < 2e7);
-  check(big);
+  assert.strictEqual(check(big).notes['Zu tief verschachtelte Lanes (eine Ebene höher eingeordnet)'], 1992);
   fails(() => buildBpmn(Array.from({ length: 5001 }, (_, i) => shape('v' + i, 'event', i, 0, 9, 9)), ''), /Zu viele/);
 
   /* ================= PlantUML ================= */
@@ -142,6 +143,13 @@ const { parse, all } = require('./xml-read');
   assert.strictEqual(nodes(act.els).filter((e) => e.shape === 'forkbar').length, 2);
   assert.ok(link(act.els, 'C', 'Ende') && link(act.els, 'D', 'Ende') && act.els.some((e) => e.dash && e.text === 'Schluss'));
 
+  // Zweige ohne nächsten Schritt, Pfeiltext, nebenläufige Bereiche und Überschriften im Klassenrumpf werden genannt
+  assert.deepStrictEqual(said(puml('start\n:a;\nif (x?) then (ja)\n:b;\nelse (nein)\nendif')), { 'Zweige ohne nächsten Schritt': '6' });
+  assert.deepStrictEqual(said(puml('start\nif (x?) then (ja)\n:b;\nelse (nein)\ndetach\nendif\n:c;\nstop\n-> weg;')), { 'Zweige ohne nächsten Schritt': '5', 'Pfeiltext ohne Pfeil': '10' });
+  assert.ok(!puml('start\n:a;').notes.length && link(puml(':a;\n-> eins;\n-> zwei;\n:b;').els, 'a', 'b')?.label === 'eins\nzwei');
+  assert.deepStrictEqual(said(puml('state A {\n[*] --> B\n--\n[*] --> C\n||\n[*] --> D\n}')), { 'Grenzen nebenläufiger Bereiche (der Inhalt bleibt)': '4,6' });
+  assert.deepStrictEqual(said(puml('class A {\n+x\n--\n-- Titel --\n== Zwei ==\n..\n+y()\n}')), { 'Überschriften im Klassenrumpf': '5,6' });
+
   const comp = puml('left to right direction\nactor Kundin as K\nrectangle Shop {\n  (Bestellen) as B\n  usecase "Zahlen" as Z\n  database DB\n}\npackage Leer {\n}\nK --> B : nutzt\nB ..> Z\n[API] - DB\nK --> Shop\n:Alte Rolle: --> (Bestellen)\n() "REST" --> [API]\nfoo bar');
   assert.deepStrictEqual(said(comp), { 'Nicht unterstützt': '17', 'Verbindungen an einem Rahmen': '14' });
   assert.ok(link(comp.els, 'Kundin', 'Bestellen')?.label === 'nutzt' && link(comp.els, 'Alte Rolle', 'Bestellen') && link(comp.els, '«interface»\nREST', 'API') && link(comp.els, 'API', 'DB')?.arrowEnd === 'none');
@@ -161,6 +169,13 @@ const { parse, all } = require('./xml-read');
     Pfeiltext: 'start\n' + rows(12000, (i) => `-> t${i};`), Knoten: rows(9000, (i) => `[a${i}] --> [b${i}]`), Gruppen: rows(9000, (i) => `package p${i} {`), Zustand: rows(9000, (i) => `state s${i} {`), Kreis: 'class A\n' + rows(900, (i) => `K${i % 300} --> K${(i * 7) % 300}`),
     Tief: rows(9000, () => 'alt x'), Schritte: rows(15000, () => 'A -> B : x'), Bunt: rows(9000, () => `if (${pad('(', 4)}`), Stil: 'skinparam x {\n' + rows(9000, () => '{'), Fälle: 'switch (a)\n' + rows(9000, (i) => `case (${i})`),
   };
+  // Viele offene Enden ohne eigene Knoten: Weiterreichen darf nicht je Zeile alle kosten
+  const open = 'start\nswitch (a)\n' + rows(999, (i) => `case (${i})`) + '\nendswitch\n';
+  Object.assign(nasty, {
+    'Offene Enden': open + rows(36000, () => '->y;'), 'Enden, Bahnen': open + rows(18000, () => '->y;\n|a|'), 'Enden, split': open + 'split\n' + rows(15000, () => 'split again'), 'Enden, Schachtel': open + rows(9000, () => '->y;\nsplit\nend split'),
+    'Leere Fälle': 'start\n' + rows(38, () => 'switch (a)\n' + rows(300, (i) => `case (${i})`)), 'Leere Schleifen': 'start\n' + rows(9000, () => 'while (a)\nendwhile'), Repeat: rows(39, () => 'repeat') + '\n' + rows(9000, () => ':x;'),
+    Erben: 'class A extends ' + 'B,'.repeat(480) + '\n' + rows(190, () => 'class A extends ' + 'B,'.repeat(480)), Kanten: rows(18000, () => 'A --> B').replace('A', 'class A\nA'), Zustandskanten: rows(18000, () => '[*] --> B'), Teile: rows(18000, () => '[A] --> [B]'),
+  });
   for (const [name, body] of Object.entries(nasty)) quick(name, 4000, () => puml(body));
   assert.ok(quick('Kette', 1000, () => puml(nasty.Kette)).els, 'verschachteltes split verdoppelt nichts');
   assert.match(quick('zu lang', 200, () => puml(pad('x', 200001))).message, /zu lang/);
@@ -200,7 +215,7 @@ const { parse, all } = require('./xml-read');
     return [out.get(f.id) || f, els.map((e) => out.get(e.id) || e), out];
   };
   for (const s of FRAME_STYLES) {
-    assert.ok(ratio(s.ink, s.ground) >= 4.5 && ratio(s.ink, s.surface) >= 4.5 && ratio(s.line, s.ground) >= 3 && ratio(s.line, '#ffffff') >= 4.5, s.id);
+    assert.ok(ratio(s.ink, s.ground) >= 4.5 && ratio(s.ink, s.surface) >= 4.5 && ratio(s.line, s.ground) >= 4.5, s.id);
     assert.ok(s.accents.length === 6 && s.accents.every((a) => ratio(a, contrastText(a)) >= 4.5 && ratio(a, inkOn(a)) >= 4.5), s.id);
     const [f, els, out] = use(frame, inner, s.id), g = Object.fromEntries(els.map((e) => [e.id, e]));
     assert.strictEqual(f.fill, s.ground);
@@ -221,6 +236,35 @@ const { parse, all } = require('./xml-read');
       assert.deepStrictEqual(els3.map((e) => [e.id, e.fill]), els.map((e) => [e.id, e.fill]), `${via.id} → ${s.id}`);
     }
   }
+  // Linienbeschriftung in einer dunklen Fläche, im hellen und im dunklen Design und auf einem Board mit eigener Farbe
+  const lined = [box('big', 'shape', 50, { w: 800, h: 400, fill: '#a6ccf5', stroke: '#1a1a1a' }), box('la', 'shape', 100, { h: 60, fill: '#ffffff' }), box('lb', 'shape', 500, { h: 60, fill: '#ffffff' }),
+    { id: 'l', type: 'connector', from: { id: 'la', side: 'right' }, to: { id: 'lb', side: 'left' }, routing: 'straight', stroke: '#1a1a1a', label: 'ja', z: ++z }];
+  const labelOf = (el, get, bg) => {
+    const m = /class="conn-label"><rect[^>]* fill="(#\w+)".*?<text[^>]* fill="(#\w+)"/.exec(renderElement(el, { get, labelBg: bg, ink: (e, c1) => c1 }));
+    return ratio(m[1], m[2]);
+  };
+  for (const s of FRAME_STYLES) {
+    const [f, els] = use(frame, lined, s.id), get = (id) => (id === 'F' ? f : els.find((e) => e.id === id)), l = get('l');
+    assert.ok(ratio(l.stroke, get('big').fill) >= 3, s.id);
+    for (const bg of ['#ffffff', '#2a2b31', get('big').fill]) assert.ok(labelOf(l, get, bg) >= 3, `${s.id} auf ${bg}`);
+    for (const bg of ['#ffffff', '#2a2b31']) assert.ok(labelOf({ ...l, stroke: s.line }, get, bg) >= 3, `${s.id} auf ${bg}`);
+  }
+  assert.ok(labelInk('#e8590c', '#ffffff') === '#e8590c' && labelInk('red', '#ffffff') === 'red' && labelInk('#ffffff', '#ffffff') === '#1a1a1a' && labelInk('#1a1a1a', '#2a2b31') === '#ffffff', 'Lesbares bleibt, wie es ist');
+
+  // Auf Flächen, die kein Schema färbt, zählt deren Farbe. Automatische Farben rechnet das Board selbst um, darum dort festes Schwarz.
+  const over = [['tb', 'table', { rows: 1, cols: 1, cells: [['a']] }, '#ffffff'], ['cd', 'card', {}, '#ffffff'], ['fi', 'file', {}, '#ffffff'], ['li', 'link', {}, '#ffffff'], ['co', 'code', {}, '#1e2030'], ['im', 'image', {}, null]].flatMap(([id, type, o, bg], i) => [
+    [box(id, type, 0, { ...o, y: i * 150, w: 400, h: 140 })], [box(id + 't', 'text', 50, { y: i * 150 + 20, h: 30, color: '#1a1a1a' }), bg], [{ id: id + 'c', type: 'connector', from: { x: 20, y: i * 150 + 10 }, to: { x: 300, y: i * 150 + 100 }, stroke: '#1a1a1a', z: ++z }, bg]]);
+  for (const s of FRAME_STYLES) {
+    const out = use(frame, over.map(([e]) => e), s.id)[1];
+    over.forEach(([, bg], i) => {
+      const c1 = out[i].type === 'text' ? out[i].color : out[i].stroke;
+      if (bg) assert.ok(ratio(c1, bg) >= (out[i].type === 'text' ? 4.5 : 3), `${s.id} ${out[i].id}: ${c1}`);
+      if (bg === null) assert.strictEqual(c1, s.id === 'night' ? '#000000' : '#1a1a1a', 'über Bildern bleibt die Farbe dunkel');
+    });
+    if (s.id === 'night') assert.ok(out.every((e) => e.type !== 'text' || !['fit', 'lit'].includes(e.id) || e.color !== '#1a1a1a'));
+  }
+  const marker = { id: 'mk', type: 'pen', x: 0, y: 0, w: 100, h: 10, points: [[0, 0], [90, 9]], stroke: '#f5d128', opacity: 0.45, z: ++z };
+  assert.ok(FRAME_STYLES.every((s) => !styleFrame(frame, [marker], s.id).some((e) => e.id === 'mk')), 'Marker behalten ihre Farbe');
   assert.deepStrictEqual(styleFrame(frame, inner, 'gibtsnicht'), []);
   const crowd = Array.from({ length: 3000 }, (_, i) => box('m' + i, i % 3 ? 'shape' : 'sticky', i % 900, { fill: `#${(i * 5000 + 4096).toString(16).padStart(6, '0').slice(-6)}` }));
   quick('3000 Elemente umfärben', 4000, () => styleFrame(frame, crowd, 'night'));

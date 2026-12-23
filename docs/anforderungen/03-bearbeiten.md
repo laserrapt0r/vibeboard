@@ -444,8 +444,8 @@
 - **Beschreibung:** Ein Frame bekommt mit seinem Inhalt auf einmal aufeinander abgestimmte Farben.
 - **Akzeptanzkriterien:**
   - „Farbschema …“ im Menü eines oder mehrerer gewählter Frames bietet acht Schemata. Eine Vorschau zeigt den eigenen Inhalt; bei mehr als 400 Elementen steht dort ein Beispiel mit Hinweis.
-  - Gefärbt werden der Frame, Notizen, Formen, Texte, Linien und schlecht lesbare Zeichnungen. Karten, Tabellen, Bilder, Code, Dateien und Diagramme behalten ihre Farben.
-  - Gleiche Farben bleiben untereinander gleich, solange das Schema genug Farben hat (sechs), neutrale Flächen bleiben neutral. Texte erreichen einen Kontrast von mindestens 4,5 : 1, Linien 3 : 1.
+  - Gefärbt werden der Frame, Notizen, Formen, Texte, Linien und schlecht lesbare Zeichnungen. Karten, Tabellen, Bilder, Code, Dateien, Linkkarten, Diagramme und Marker behalten ihre Farben. Text und Linien darauf richten sich nach deren Fläche; über Bildern behalten sie ihre Farbe.
+  - Gleiche Farben bleiben untereinander gleich, solange das Schema genug Farben hat (sechs), neutrale Flächen bleiben neutral. Texte erreichen einen Kontrast von mindestens 4,5 : 1, Linien und ihre Beschriftungen 3 : 1.
   - Das Anwenden ist ein Schritt für „Rückgängig“. „Standard“ setzt auf die üblichen Farben zurück, nicht auf die Farben von vorher.
-  - Gesperrte Elemente, Elemente in einer laufenden Prüfung und solche, die die Person nicht sehen darf, bleiben unverändert. Die Meldung nennt ihre Zahl, sobald etwas ausgelassen wurde. Ist der Frame selbst gesperrt, fehlt der Eintrag.
+  - Gesperrte Elemente, Elemente in einer laufenden Prüfung und solche, die die Person nicht sehen darf oder gerade ausgeblendet hat (Ebenen, eingeklappte Mindmap-Äste), bleiben unverändert. Die Meldung nennt ihre Zahl, sobald etwas ausgelassen wurde. Ist der Frame selbst gesperrt, fehlt der Eintrag.
   - Höchstens 3000 Elemente je Frame. Wer nur ansehen oder kommentieren darf, hat den Eintrag nicht.

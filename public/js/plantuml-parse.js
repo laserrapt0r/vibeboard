@@ -22,6 +22,7 @@ note over Web, Lager : täglicher Abgleich
 @enduml`;
 
 const MAX_LINE = 1000, MAX_DEPTH = 40, MAX_NOTES = 50;
+const MAX_OPEN = 200000; // so oft dürfen offene Enden eines Ablaufs insgesamt weitergereicht werden
 
 const NAME = /[\p{L}\p{N}_]+(?:(?:\.|::)[\p{L}\p{N}_]+)*/uy;
 const space = (s, i) => {
@@ -329,8 +330,12 @@ function classes(lines, skip, dir) {
     const n = nameAt(s, i);
     return n ? { id: n, i: i + n.length } : null;
   };
-  const member = (id, t) => {
-    if (/^(?:--|\.\.|==|__)/.test(t)) return; // Trennlinien: Attribute und Operationen haben eigene Abschnitte
+  const member = (id, t, no) => {
+    // Trennlinien: Attribute und Operationen haben eigene Abschnitte
+    if (/^(?:--|\.\.|==|__)/.test(t)) {
+      if (/[^\s\-.=_]/.test(t)) skip(no, T('Überschriften im Klassenrumpf'));
+      return;
+    }
     const text = label(t.replace(/\{(?:static|abstract|classifier|field|method)\}/gi, '')).trim();
     if (text) (text.includes('(') ? info.get(id).ops : info.get(id).attrs).push(text);
   };
@@ -343,7 +348,7 @@ function classes(lines, skip, dir) {
     let m;
     if (cur) {
       if (s === '}') cur = null;
-      else member(cur.id, s);
+      else member(cur.id, s, no);
       continue;
     }
     if ((m = /^(abstract\s+class|abstract|class|interface|enum|annotation|entity|struct|exception)\s+/i.exec(s))) {
@@ -598,7 +603,7 @@ function states(lines, skip, dir) {
       const target = end(m.who, 0);
       if (target && target.id !== '[*]') out.push(`note right of ${target.id} : ${text(t).replace(/\n/g, '<br>') || ' '}`);
       else skip(no, unsupported());
-    } else if (/^(?:--|\|\|)$/.test(s)) out.push('--');
+    } else if (/^(?:--|\|\|)$/.test(s)) skip(no, T('Grenzen nebenläufiger Bereiche (der Inhalt bleibt)'));
     else if ((m = /^state\s+/i.exec(s))) {
       const q = quoted(s, m[0].length);
       let i = q ? space(s, q[1]) : m[0].length, title = q ? q[0] : '';
@@ -643,17 +648,33 @@ function activities(lines, skip) {
   let marks = 0, last = null;
   // Offene Enden, je Ausgang und Beschriftung nur einmal: Verschachtelte Verzweigungen verdoppelten sie sonst jedes Mal
   let ends = new Map();
-  const put = (map, from, text = '') => {
+  // no: Zeile, falls ein Zweig hier beginnt. Endet er ohne nächsten Schritt, wird sie genannt.
+  let work = 0;
+  const put = (map, from, text = '', no = 0) => {
+    if (++work > MAX_OPEN) throw new Error(T('Der Ablauf hat zu viele offene Zweige'));
     if (map.size >= MAX_EDGES) throw new Error(T`Höchstens ${MAX_EDGES} Verbindungen je Diagramm`);
-    map.set(`${from}\n${text}`, { from, label: text });
+    map.set(`${from}\n${text}`, { from, label: text, no });
   };
-  const only = (from, text) => {
+  const only = (from, text, no) => {
     const m = new Map();
-    put(m, from, text);
+    put(m, from, text, no);
     return m;
   };
   const join = (into, more) => {
-    for (const e of more.values()) put(into, e.from, e.label);
+    for (const e of more.values()) put(into, e.from, e.label, e.no);
+  };
+  // Pfeiltext wird gesammelt und erst angehängt, wenn die offenen Enden gebraucht werden: Viele Zeilen davon kosten sonst je Zeile alle Enden
+  let arrows = '', arrowNo = 0;
+  const settle = () => {
+    if (!arrows) return;
+    const next = new Map();
+    for (const e of ends.values()) put(next, e.from, [e.label, arrows].filter(Boolean).join('\n').slice(0, MAX_LINE), e.no || arrowNo);
+    ends = next;
+    arrows = '';
+  };
+  const drop = () => {
+    for (const e of ends.values()) if (e.no) skip(e.no, T('Zweige ohne nächsten Schritt'));
+    ends = new Map();
   };
   const connect = (id) => {
     for (const e of ends.values()) g.edges.push(line(e.from, id, { arrow: 'arrow', label: e.label }));
@@ -692,11 +713,12 @@ function activities(lines, skip) {
   for (let k = 0; k < lines.length; k++) {
     const { no, s } = lines[k];
     let m;
+    if (!s.startsWith('->')) settle();
     if (/^start$/i.test(s)) node({ label: '', shape: 'initial', size: { w: 36, h: 36 }, style: ['#1a1a1a', '#1a1a1a'] });
     else if (/^(?:stop|end)$/i.test(s)) {
       node({ label: '', shape: 'final', size: { w: 40, h: 40 }, style: ['#ffffff', '#1a1a1a'] });
       ends = new Map();
-    } else if (/^(?:kill|detach)$/i.test(s)) ends = new Map();
+    } else if (/^(?:kill|detach)$/i.test(s)) drop();
     else if (s[0] === ':' || /^#\w+:/.test(s)) {
       let text = s.slice(s.indexOf(':') + 1);
       // Ältere Schreibweise: Die letzte Klammer bestimmt die Form. Sie beendet den Schritt ebenfalls.
@@ -713,25 +735,25 @@ function activities(lines, skip) {
       join(f.ends, ends);
       ends = only(f.from, no2 ? label(no2[0]) : '');
       f.from = choice(a[0]);
-      ends = only(f.from, a[1]);
+      ends = only(f.from, a[1], no);
     } else if ((m = /^if\b/i.exec(s))) {
       const a = asked(s, m[0].length);
       if (!a) throw at(no, T('Bedingung in Klammern erwartet'));
       push(no, s, { kind: 'if', ends: new Map() });
       const f = stack.at(-1);
       f.from = choice(a[0]);
-      ends = only(f.from, a[1]);
+      ends = only(f.from, a[1], no);
     } else if (/^else\b/i.test(s)) {
       const f = top(no, 'if'), text = pair(s, space(s, 4), '(', ')');
       if (f.other) throw at(no, T('Ende oder Zweig ohne passenden Anfang'));
       f.other = true;
       join(f.ends, ends);
-      ends = only(f.from, text ? label(text[0]) : '');
+      ends = only(f.from, text ? label(text[0]) : '', no);
     } else if (/^end ?if$/i.test(s)) {
       const f = top(no, 'if');
       stack.pop();
       join(f.ends, ends);
-      if (!f.other) put(f.ends, f.from);
+      if (!f.other) put(f.ends, f.from, '', f.no);
       ends = f.ends;
     } else if ((m = /^switch\b/i.exec(s))) {
       const cond = pair(s, space(s, m[0].length), '(', ')');
@@ -742,7 +764,7 @@ function activities(lines, skip) {
     } else if ((m = /^case\b/i.exec(s))) {
       const f = top(no, 'switch'), text = pair(s, space(s, m[0].length), '(', ')');
       join(f.ends, ends);
-      ends = only(f.from, text ? label(text[0]) : '');
+      ends = only(f.from, text ? label(text[0]) : '', no);
     } else if (/^end ?switch$/i.test(s)) {
       const f = top(no, 'switch');
       stack.pop();
@@ -753,12 +775,12 @@ function activities(lines, skip) {
       if (!a) throw at(no, T('Bedingung in Klammern erwartet'));
       push(no, s, { kind: 'while' });
       stack.at(-1).from = choice(a[0]);
-      ends = only(stack.at(-1).from, a[1]);
+      ends = only(stack.at(-1).from, a[1], no);
     } else if ((m = /^end ?while\b/i.exec(s))) {
       const f = top(no, 'while'), text = pair(s, space(s, m[0].length), '(', ')');
       stack.pop();
       connect(f.from);
-      ends = only(f.from, text ? label(text[0]) : '');
+      ends = only(f.from, text ? label(text[0]) : '', no);
     } else if ((m = /^repeat ?while\b/i.exec(s))) {
       const f = top(no, 'repeat'), a = asked(s, m[0].length);
       if (!a) throw at(no, T('Bedingung in Klammern erwartet'));
@@ -766,7 +788,7 @@ function activities(lines, skip) {
       stack.pop();
       const id = choice(a[0]), not = /^not\s*/i.exec(a[2]), out = not ? pair(a[2], not[0].length, '(', ')') : null;
       g.edges.push(line(id, f.first, { arrow: 'arrow', label: a[1] }));
-      ends = only(id, out ? label(out[0]) : '');
+      ends = only(id, out ? label(out[0]) : '', no);
     } else if ((m = /^repeat\b\s*(?::(.*);)?$/i.exec(s))) {
       push(no, s, { kind: 'repeat', first: null });
       if (m[1]) node({ label: label(m[1]), shape: 'roundrect' });
@@ -776,7 +798,7 @@ function activities(lines, skip) {
     } else if (/^fork again$/i.test(s)) {
       const f = top(no, 'fork');
       join(f.ends, ends);
-      ends = only(f.from);
+      ends = only(f.from, '', no);
     } else if (/^end ?(?:fork|merge)\b/i.test(s)) {
       const f = top(no, 'fork');
       stack.pop();
@@ -804,9 +826,12 @@ function activities(lines, skip) {
     } else if (s === '}' || /^end ?group$/i.test(s)) {
       if (!groups.pop()) throw at(no, T('„}“ ohne Anfang'));
     } else if ((m = /^->(.*);$/.exec(s))) {
-      const text = label(m[1]), next = new Map();
-      for (const e of ends.values()) put(next, e.from, [e.label, text].filter(Boolean).join('\n').slice(0, MAX_LINE));
-      ends = next;
+      const text = label(m[1]);
+      if (!ends.size) skip(no, T('Pfeiltext ohne Pfeil'));
+      else if (text && arrows.length < MAX_LINE) {
+        arrows += (arrows && '\n') + text;
+        arrowNo = no;
+      }
     } else if ((m = noteAt(s))) {
       let text = m.text;
       if (text === null) [text, k] = blockText(lines, k, END_NOTE);
@@ -816,7 +841,9 @@ function activities(lines, skip) {
     } else if (/^\|.*\|$/.test(s)) skip(no, T('Schwimmbahnen (der Inhalt bleibt)'));
     else skip(no, unsupported());
   }
+  settle();
   const open = stack.at(-1) || groups.at(-1);
+  if (!open) drop();
   if (open) throw at(open.no, T`Nicht abgeschlossen: „${open.s.slice(0, 40)}“`);
   if (!g.nodes.size) throw new Error(T('Keine Knoten gefunden'));
   return { graph: g };

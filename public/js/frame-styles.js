@@ -1,12 +1,14 @@
 // Farbschemata für einen Frame und seinen Inhalt: reine Berechnung ohne Board, die Bedienung steht in frame-style-dialog.js.
 // Geändert werden nur vorhandene Farbfelder. Gleichfarbiges bleibt gleichfarbig, Neutrales bleibt neutral, Text und Linien bleiben lesbar.
 import { T } from './i18n.js';
-import { contrastRatio, inkOn, luminance } from './util.js';
-import { groundFor, labelOutside, shownFill, sortForRender, elBounds } from './render.js';
+import { contrastRatio, contrastText, inkOn, luminance } from './util.js';
+import { THEMES } from './highlight.js';
+import { labelOutside, shownFill, sortForRender, elBounds, alphaOf } from './render.js';
 import { isIconKey } from './icons.js';
 
-// ground: Fläche des Frames. surface: neutrale Flächen darauf. ink: Text. line: Linien und Rahmen, auf ground (3 : 1) und als
-// Beschriftung auf Weiß (4,5 : 1) lesbar. accents: Farben für Notizen, Formen und hinterlegte Texte.
+// ground: Fläche des Frames. surface: neutrale Flächen darauf. ink: Text. line: Linien und Rahmen. Beide sind auf ground
+// lesbar (4,5 : 1), für Linienbeschriftungen auf ihrem eigenen Feld sorgt labelInk in render.js. accents: Farben für Notizen, Formen und
+// hinterlegte Texte.
 export const FRAME_STYLES = [
   { id: 'standard', name: T('Standard'), ground: '#ffffff', surface: '#f4f4f5', ink: '#1a1a1a', line: '#1a1a1a', accents: ['#fff9b1', '#a6ccf5', '#93d275', '#ff9d48', '#c9b2e8', '#ffcee0'] },
   { id: 'ocean', name: T('Meer'), ground: '#eef6fc', surface: '#fdfeff', ink: '#0b2f4a', line: '#1f5f8b', accents: ['#b9dcf5', '#1f6fa8', '#c4ebe6', '#0f766e', '#dbe4ff', '#ffe3b0'] },
@@ -15,7 +17,7 @@ export const FRAME_STYLES = [
   { id: 'lavender', name: T('Lavendel'), ground: '#f6f2fd', surface: '#fefdff', ink: '#2e1f52', line: '#6741b8', accents: ['#dccff7', '#6a45bd', '#f5cfe6', '#a12e78', '#cfd9fa', '#d3efe4'] },
   { id: 'stone', name: T('Schiefer'), ground: '#eff0f2', surface: '#fbfbfc', ink: '#22262d', line: '#4f5865', accents: ['#c9d1dc', '#475467', '#d9cfc0', '#6f5d49', '#bcd3d1', '#e3c9c9'] },
   { id: 'contrast', name: T('Hoher Kontrast'), ground: '#ffffff', surface: '#ffffff', ink: '#000000', line: '#000000', accents: ['#ffe600', '#00338d', '#00e0b8', '#8a0030', '#ffb000', '#4b0082'] },
-  { id: 'night', name: T('Nacht'), ground: '#161c28', surface: '#263043', ink: '#eef2f8', line: '#5872a2', accents: ['#f2cc60', '#7fb2f0', '#6fd3b5', '#f19a7b', '#b9a5f2', '#ef9fc0'] },
+  { id: 'night', name: T('Nacht'), ground: '#161c28', surface: '#263043', ink: '#eef2f8', line: '#8fa3c7', accents: ['#f2cc60', '#7fb2f0', '#6fd3b5', '#f19a7b', '#b9a5f2', '#ef9fc0'] },
 ];
 const byId = new Map(FRAME_STYLES.map((s) => [s.id, s]));
 
@@ -45,6 +47,14 @@ function roleOf(c) {
 
 // Was ein Schema färbt. Karten, Tabellen, Bilder, Code, Dateien und Diagramme haben eigene Flächen und bleiben, wie sie sind.
 export const STYLABLE = new Set(['frame', 'sticky', 'shape', 'text', 'connector', 'pen']);
+
+// Flächen, die kein Schema färbt. Bei Bildern ist die Farbe unbekannt.
+const FOREIGN = {
+  table: (e) => six(e.fill) || '#ffffff', card: () => '#ffffff', file: () => '#ffffff', link: () => '#ffffff', chart: () => '#ffffff',
+  code: (e) => THEMES[e.theme === 'light' ? 'light' : 'dark'].bg, image: () => null,
+};
+// Diese Farben ersetzt das Board durch eine zum Untergrund passende (AUTO_INK in core.js). Dabei kennt es nicht jede fremde Fläche.
+const AUTO = new Set(['#1a1a1a', '#f1f1f1', '#e6e6e6']);
 
 const without = (el, key) => {
   const next = { ...el };
@@ -90,10 +100,10 @@ export function styleFrame(frame, els, id, fixed = () => false) {
     if (e.type !== 'frame' && e.type !== 'sticky' && open(e.fill)) return e;
     return { ...e, fill: fillFor(e) };
   });
-  const areas = filled.filter((e) => ['sticky', 'shape', 'frame'].includes(e.type));
+  const areas = filled.filter((e) => ['sticky', 'shape', 'frame'].includes(e.type) || Object.hasOwn(FOREIGN, e.type));
   const at = new Map(areas.map((e, i) => [e.id, i]));
   const order = new Map(filled.map((e, i) => [e.id, i]));
-  // Flächen unter einem Element, in Zeichenreihenfolge
+  // Was unter der Mitte eines Elements zu sehen ist. bg: Farbe, null über einem Bild. auto: wovon das Board bei automatischer Farbe ausgeht.
   const under = (e) => {
     let to = at.get(e.id);
     if (to === undefined) {
@@ -112,10 +122,29 @@ export function styleFrame(frame, els, id, fixed = () => false) {
       b = elBounds(e, get);
       below = below.filter((a) => a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h);
     }
-    return six(groundFor({ id: '', x: b.x, y: b.y, w: b.w, h: b.h }, below, s.ground)) || s.ground;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    let bg = s.ground, auto = s.ground;
+    for (const a of below) {
+      if (!(cx >= a.x && cx <= a.x + a.w && cy >= a.y && cy <= a.y + a.h)) continue;
+      if (Object.hasOwn(FOREIGN, a.type)) {
+        bg = FOREIGN[a.type](a);
+        if (a.type === 'table' || a.type === 'card') auto = bg;
+      } else if (!open(a.fill) && !isIconKey(a.shape)) {
+        if (bg || alphaOf(a) === 1) bg = six(shownFill(a, bg)) || bg;
+        auto = six(shownFill(a, auto)) || auto;
+      }
+    }
+    return { bg, auto };
   };
-  const inkFor = (bg) => (ratio(s.ink, bg) >= 4.5 ? s.ink : inkOn(bg));
-  const lineFor = (bg) => (ratio(s.line, bg) >= 3 ? s.line : inkOn(bg));
+  // Eine automatische Farbe, die das Board auf diesem Untergrund ins Helle kippen würde, wird fest
+  const firm = (c, { auto }) => (AUTO.has(c) && contrastText(auto) === '#ffffff' ? '#000000' : c);
+  const inkFor = (u, bg = u.bg) => firm(ratio(s.ink, bg) >= 4.5 ? s.ink : inkOn(bg), u);
+  const lineFor = (u, bg = u.bg) => firm(ratio(s.line, bg) >= 3 ? s.line : inkOn(bg), u);
+  // Über einem Bild bleibt die Farbe, wie sie aussieht
+  const keep = (e, key, u) => {
+    const cur = six(e[key]) || '#1a1a1a', c = firm(cur, u);
+    return c === cur ? e : { ...e, [key]: c };
+  };
   // Einzeln gefärbte Wörter bleiben, solange man sie lesen kann
   const words = (e, bg) => {
     if (!Array.isArray(e.runs) || !e.runs.some((r) => r.c && !r.h && ratio(six(r.c) || '#000000', bg) < 4.5)) return e;
@@ -127,20 +156,24 @@ export function styleFrame(frame, els, id, fixed = () => false) {
     if (fixed(e) || !STYLABLE.has(e.type)) return;
     let n = e;
     if (e.type === 'frame') n = e.stroke ? without(e, 'stroke') : e;
+    // Marker: Deckend dunkel wären sie keine mehr, ihre Farbe ist gewollt
+    else if (e.type === 'pen' && e.opacity < 1) return;
     else {
-      const bg = under(e);
-      if (e.type === 'connector') n = { ...e, stroke: lineFor(bg) };
-      else if (e.type === 'pen') n = ratio(six(e.stroke) || '#1a1a1a', bg) < 3 ? { ...e, stroke: lineFor(bg) } : e;
+      const u = under(e), { bg } = u;
+      if (e.type === 'connector') n = bg ? { ...e, stroke: lineFor(u) } : keep(e, 'stroke', u);
+      else if (e.type === 'pen') n = bg && ratio(six(e.stroke) || '#1a1a1a', bg) < 3 ? { ...e, stroke: lineFor(u) } : keep(e, 'stroke', u);
       else if (e.type === 'text') {
         const base = open(e.fill) ? bg : six(e.fill) || bg;
-        n = words({ ...e, color: inkFor(base) }, base);
-      } else if (isIconKey(e.shape)) n = words({ ...e, stroke: inkFor(bg), textColor: inkFor(bg) }, bg);
+        n = base ? words({ ...e, color: inkFor(u, base) }, base) : keep(e, 'color', u);
+      } else if (isIconKey(e.shape)) n = bg ? words({ ...e, stroke: inkFor(u), textColor: inkFor(u) }, bg) : keep(keep(e, 'stroke', u), 'textColor', u);
       else {
         const clear = open(e.fill), outside = e.type === 'shape' && (clear || labelOutside(e.shape));
-        const base = outside ? bg : six(shownFill(e, bg)) || bg;
+        const own = clear ? null : six(shownFill(e, bg)), base = outside ? bg : own || bg;
         // Auf der eigenen Fläche wählt die Darstellung die Schriftfarbe selbst, passend auch nach späteren Änderungen
-        n = words(outside ? { ...e, textColor: inkFor(bg) } : without(e, 'textColor'), base);
-        if (e.type === 'shape' && !open(e.stroke) && (e.strokeWidth ?? 2) > 0) n = { ...n, stroke: lineFor(bg) };
+        n = !outside ? without(e, 'textColor') : base ? { ...e, textColor: inkFor(u) } : keep(e, 'textColor', u);
+        if (base) n = words(n, base);
+        const edge = bg || own;
+        if (e.type === 'shape' && !open(e.stroke) && (e.strokeWidth ?? 2) > 0) n = edge ? { ...n, stroke: lineFor(u, edge) } : keep(n, 'stroke', u);
       }
     }
     if (differs(list[i], n)) out.push(n);

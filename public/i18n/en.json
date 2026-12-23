@@ -1,4 +1,11 @@
 {
+"Zu tief verschachtelte Lanes (eine Ebene höher eingeordnet)": "Lanes nested too deeply (placed one level higher)",
+"Links an Formen": "Links on shapes",
+"Überschriften im Klassenrumpf": "Headings in the class body",
+"Grenzen nebenläufiger Bereiche (der Inhalt bleibt)": "Boundaries of concurrent regions (the content is kept)",
+"Der Ablauf hat zu viele offene Zweige": "The flow has too many open branches",
+"Zweige ohne nächsten Schritt": "Branches without a next step",
+"Pfeiltext ohne Pfeil": "Arrow text without an arrow",
 "Elemente, die keine BPMN-Formen sind": "Items that are not BPMN shapes",
 "Zu viele Elemente für eine BPMN-Datei. Exportiere einen Frame oder eine Auswahl.": "Too many items for one BPMN file. Export a frame or a selection.",
 "Abgerundete Rechtecke, die andere Formen umschließen": "Rounded rectangles that enclose other shapes",

@@ -62,6 +62,7 @@
     - Die Beschriftung lässt sich entlang der Linie verschieben.
     - Linienenden sind getrennt für Anfang und Ende wählbar: ohne, Pfeil, Pfeil offen, Dreieck hohl, Raute, Raute gefüllt, Kreis, Querstrich, Krähenfuß (z. B. für ER-Diagramme).
     - Das Menü „Verlauf & Andocken“ bietet: Knickpunkte entfernen, Beschriftung mittig, Richtung umkehren, beide Enden automatisch andocken.
+  - Geändert in 4.44.0: Ist die Linienfarbe auf dem Feld der Beschriftung nicht lesbar (unter 3 : 1), erscheint die Beschriftung schwarz oder weiß, auch in Exporten.
 
 ### REQ-ELEM-005 Quick Connect
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -234,7 +235,7 @@
   - Sequenzdiagramme (`sequenceDiagram`): Teilnehmer und Akteure (mit `as`-Namen), synchrone/asynchrone Nachrichten, Antworten, Selbstnachrichten, Notizen, `autonumber`, Blöcke `alt/else`, `loop`, `opt`, `par`, `critical`, `break`.
   - Geändert in 4.31.0: Zustandsdiagramme (`stateDiagram`, `stateDiagram-v2`), Klassendiagramme (`classDiagram`) und Datenmodelle (`erDiagram`) entstehen als bearbeitbare UML- und Tabellenformen, mit passenden Linienenden für Vererbung, Komposition, Aggregation und Kardinalitäten. Zusammengesetzte Zustände werden zu Rahmen. Angaben zum Aussehen werden übergangen. Ein Diagramm hat höchstens 400 Knoten und 1000 Verbindungen.
   - Geändert in 4.44.0: Texte, die mit `@startuml` beginnen, werden als PlantUML gelesen: Sequenz-, Klassen-, Aktivitäts- (neue Schreibweise), Zustands-, Komponenten-, Verteilungs- und Use-Case-Diagramme. Unterstützt ist ein fester Teil der Schreibweise, die Kurzreferenz im Dialog nennt ihn.
-  - Geändert in 4.44.0: Der Dialog nennt mit Zeilennummern, was er übersprungen hat, etwa Schwimmbahnen, Aktivierungen, Titel und Angaben zum Aussehen. Nicht abgeschlossene Blöcke ergeben eine Fehlermeldung mit Zeile.
+  - Geändert in 4.44.0: Der Dialog nennt mit Zeilennummern, was er übersprungen hat, etwa Schwimmbahnen, Aktivierungen, Zweige ohne nächsten Schritt, Titel und Angaben zum Aussehen. Nicht abgeschlossene Blöcke ergeben eine Fehlermeldung mit Zeile.
   - Geändert in 4.44.0: Vorverarbeitung (`!include`, `!define`) wird nie ausgeführt, nichts wird nachgeladen und kein Server gefragt.
   - Geändert in 4.44.0: Ein Text hat höchstens 200.000 Zeichen, ein Sequenzdiagramm höchstens 2000 Schritte und 100 Teilnehmende.
   - Ergebnis sind normale, frei bearbeitbare Formen, Verbindungen und Texte; sie werden ohne Überlappung mit bestehenden Inhalten eingefügt und ausgewählt.

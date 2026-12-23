@@ -166,6 +166,6 @@
   - Das Export-Menü gibt das ganze Board oder die Auswahl als `.bpmn` aus. Bei ausgewählten Frames ist ihr Inhalt dabei.
   - Die Datei enthält das Prozessmodell und die Anordnung (BPMNDI). Pools werden zu Teilnehmern, Lanes zu Lanes, Ereignisse am Rand einer Aufgabe zu Randereignissen, Linien zwischen Pools zu Nachrichtenflüssen und Linien zu Daten und Anmerkungen zu Zuordnungen.
   - Die Datei entspricht dem XML-Schema von BPMN 2.0. In fremden Programmen wurde sie nicht geprüft.
-  - Was sich nicht abbilden lässt, nennt ein Dialog mit Grund und Anzahl: andere Elemente, nicht erlaubte Verbindungen, lose Linien, Drehungen, unpassende Auslöser. Ohne BPMN-Formen entsteht keine Datei.
+  - Was sich nicht abbilden lässt, nennt ein Dialog mit Grund und Anzahl: andere Elemente, nicht erlaubte Verbindungen, lose Linien, Drehungen, unpassende Auslöser, Links an Formen, zu tief verschachtelte Lanes. Ohne BPMN-Formen entsteht keine Datei.
   - Es gelten die Regeln der übrigen Exporte: Privates, verborgene Bereiche und Kommentare fehlen, und bei eingeschränktem Kopieren fehlen die Einträge. Kennungen des Boards und Namen von Personen stehen nicht in der Datei.
   - Höchstens 5000 Formen und 10.000 Linien je Datei.

@@ -80,6 +80,7 @@ const bpmn = async (p, m) => {
       line('l2', 'pruef', 'pack', 'gut'),
       { id: 'n1', type: 'sticky', x: 60, y: 280, w: 140, h: 140, text: 'Notiz', fill: '#fff9b1', fontSize: 16, z: 4 },
       { id: 'fest', type: 'sticky', x: 260, y: 280, w: 140, h: 140, text: 'Fest', fill: '#fff9b1', fontSize: 16, locked: true, z: 5 },
+      { id: 'ebene', type: 'sticky', x: 460, y: 280, w: 140, h: 140, text: 'Entwurf', fill: '#fff9b1', fontSize: 16, z: 6 },
       shape('weit', 'taskuser', 1400, 80, 180, 100, 'Woanders'),
       { id: 'gf', type: 'frame', x: 3000, y: 0, w: 400, h: 300, title: 'Verborgen', concealed: true, z: 0 },
       shape('gt', 'taskuser', 3050, 50, 180, 100, 'GEHEIMNIS'),
@@ -97,6 +98,14 @@ const bpmn = async (p, m) => {
         return real(x);
       };
     });
+
+    // Eine Ebene, die A nur für sich ausblendet
+    await core(A, (c) => c.app.sync.op({ op: 'layers', action: 'add', item: { id: 'l_entwurf', name: 'Entwurf' } }));
+    for (const p of [A, B]) await until(p, 'Ebene ist da', (c) => c.app.session.layers?.some((l) => l.id === 'l_entwurf'));
+    await core(A, (c) => c.act(() => c.updateEl('ebene', { layer: 'l_entwurf' })));
+    await until(B, 'Notiz liegt auf der Ebene', (c) => c.getEl('ebene').layer === 'l_entwurf');
+    await core(A, (c) => c.showLayer('l_entwurf', false));
+    ok(await core(A, (c) => c.isFolded('ebene')), 'Ebene ist für A ausgeblendet');
 
     // Privater Beitrag der anderen Person mitten im Frame
     await core(B, (c) => c.app.sync.op({ op: 'privateMode', active: true }));
@@ -135,9 +144,9 @@ const bpmn = async (p, m) => {
     ok(await core(A, () => document.querySelector('[data-style="ocean"]').getAttribute('aria-pressed') === 'true' && /#eef6fc/i.test(document.querySelector('.frame-style-big').innerHTML)), 'Vorschau zeigt das Schema am eigenen Inhalt');
     ok((await core(A, look)) === before, 'Die Vorschau ändert nichts');
     await click(A, '.modal .btn.primary', 'Anwenden');
-    await until(A, 'Meldung nennt Gesperrtes und Unsichtbares', () => /„Meer“ angewendet.*: 2$/.test(document.getElementById('toast').textContent.trim()));
+    await until(A, 'Meldung nennt Gesperrtes und Unsichtbares', () => /„Meer“ angewendet.*: 3$/.test(document.getElementById('toast').textContent.trim()));
     await until(B, 'Schema kommt bei der anderen Person an', (c) => c.getEl('f1').fill === '#eef6fc' && c.getEl('n1').fill !== '#fff9b1' && c.getEl('pack').fill !== '#a6ccf5' && c.getEl('l1').stroke !== '#1a1a1a');
-    ok(await core(B, (c) => c.getEl('fest').fill === '#fff9b1' && c.getEl('privat').fill === '#a6ccf5' && c.getEl('weit').fill === '#a6ccf5'), 'Gesperrtes, Privates und alles außerhalb bleibt');
+    ok(await core(B, (c) => c.getEl('fest').fill === '#fff9b1' && c.getEl('ebene').fill === '#fff9b1' && c.getEl('privat').fill === '#a6ccf5' && c.getEl('weit').fill === '#a6ccf5'), 'Gesperrtes, Privates, Ausgeblendetes und alles außerhalb bleibt');
     await core(A, (c) => c.undo());
     ok((await core(A, look)) === before, 'Ein Schritt zurück stellt alles wieder her', [before, await core(A, look)]);
     await until(B, 'Rückgängig kommt an', (c) => c.getEl('f1').fill === '#ffffff' && c.getEl('n1').fill === '#fff9b1' && c.getEl('l1').stroke === '#1a1a1a');

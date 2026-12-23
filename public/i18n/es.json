@@ -1,4 +1,11 @@
 {
+"Zu tief verschachtelte Lanes (eine Ebene höher eingeordnet)": "Calles anidadas a demasiada profundidad (colocadas un nivel más arriba)",
+"Links an Formen": "Enlaces en formas",
+"Überschriften im Klassenrumpf": "Títulos en el cuerpo de la clase",
+"Grenzen nebenläufiger Bereiche (der Inhalt bleibt)": "Límites de regiones concurrentes (el contenido se conserva)",
+"Der Ablauf hat zu viele offene Zweige": "El flujo tiene demasiadas ramas abiertas",
+"Zweige ohne nächsten Schritt": "Ramas sin un paso siguiente",
+"Pfeiltext ohne Pfeil": "Texto de flecha sin flecha",
 "Elemente, die keine BPMN-Formen sind": "Elementos que no son formas BPMN",
 "Zu viele Elemente für eine BPMN-Datei. Exportiere einen Frame oder eine Auswahl.": "Demasiados elementos para un archivo BPMN. Exporta un marco o una selección.",
 "Abgerundete Rechtecke, die andere Formen umschließen": "Rectángulos redondeados que encierran otras formas",

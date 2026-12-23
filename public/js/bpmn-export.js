@@ -89,7 +89,10 @@ export function buildBpmn(els, name = '') {
     // Nur größere Lanes desselben Pools kommen als Eltern infrage, Kreise sind damit ausgeschlossen
     l.parent = null;
     for (let k = i - 1; k >= 0 && !l.parent; k--) if (lanes[k].pool === l.pool && inside(l, lanes[k]) && area(lanes[k]) > area(l)) l.parent = lanes[k];
-    if (l.parent && l.parent.depth >= MAX_DEPTH) l.parent = l.parent.parent;
+    if (l.parent && l.parent.depth >= MAX_DEPTH) {
+      l.parent = l.parent.parent;
+      note(T('Zu tief verschachtelte Lanes (eine Ebene höher eingeordnet)'));
+    }
     l.depth = l.parent ? l.parent.depth + 1 : 1;
     (l.parent ? l.parent.kids : l.process.lanes).push(l);
   });
@@ -118,7 +121,8 @@ export function buildBpmn(els, name = '') {
     s.out = [];
     s.data = [];
     if (s.kind === 'note' || s.kind === 'data') continue;
-    for (let l = holder(at, s.process.all); l; l = l.parent) l.refs.push(s);
+    // Nur in der innersten Lane: Die umgebenden ergeben sich aus der Verschachtelung
+    holder(at, s.process.all)?.refs.push(s);
   }
   if (outside.nodes.length || outside.lanes.length || !pools.length) processes.push(outside);
 
@@ -128,6 +132,7 @@ export function buildBpmn(els, name = '') {
   for (const s of [...pools, ...lanes, ...nodes]) {
     s.id = `${s.kind === 'pool' ? 'Participant' : s.kind === 'lane' ? 'Lane' : s.kind === 'activity' ? 'Activity' : s.kind === 'event' ? 'Event' : s.kind === 'gateway' ? 'Gateway' : s.kind === 'data' ? 'Data' : 'Note'}_${++n}`;
     known.set(s.el.id, s);
+    if (s.el.link || s.el.linkTo || s.el.runs?.some?.((r) => r.l)) note(T('Links an Formen'));
     if (rotOf(s.el)) note(T('Gedrehte Formen (ohne Drehung ausgegeben)'));
   }
   processes.forEach((p, i) => {

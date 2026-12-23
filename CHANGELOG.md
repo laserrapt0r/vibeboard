@@ -16,6 +16,9 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - Die Vorlage „Prozessmodell (BPMN): Störung“ nutzt die Formen Pool und Lane. Boards, die schon daraus entstanden sind, bleiben unverändert.
 - „Diagramm aus Text“ begrenzt die Textlänge und die Zahl der Schritte und Teilnehmenden je Diagramm.
 
+### Behoben
+- Beschriftungen von Linien waren unlesbar, wenn die Linienfarbe dem Feld der Beschriftung glich, zum Beispiel im dunklen Design auf einem weißen Frame. Sie erscheinen dann schwarz oder weiß, lesbare bleiben unverändert.
+
 ## [4.43.0] – 2026-12-23
 
 ### Hinzugefügt

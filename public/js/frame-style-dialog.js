@@ -1,25 +1,25 @@
 // Farbschema für Frames wählen: Vorschau am eigenen Inhalt, Anwenden als ein Rückgängig-Schritt. Gerechnet wird in frame-styles.js.
 import { T } from './i18n.js';
 import { h, modal, toast } from './util.js';
-import { app, act, bounds, finishEdit, frameChildren, getEl, isLocked, setEl } from './core.js';
+import { app, act, bounds, finishEdit, frameChildren, getEl, isFolded, isLocked, setEl } from './core.js';
 import { renderSvgDocument } from './render.js';
 import { FRAME_STYLES, STYLABLE, styleFrame } from './frame-styles.js';
 
 const MAX_ELEMENTS = 3000; // je Frame
 const MAX_PREVIEW = 400; // Elemente in der Vorschau
 
-// Inhalt eines Frames samt der Linien, deren Enden beide darin liegen
+// Inhalt eines Frames ohne ausgeblendete Ebenen und eingeklappte Äste, samt der Linien, deren Enden beide darin liegen
 function contentOf(frame) {
-  const els = frameChildren(frame).filter((e) => e.type !== 'comment');
+  const els = frameChildren(frame).filter((e) => e.type !== 'comment' && !isFolded(e.id));
   const ids = new Set(els.map((e) => e.id));
   const inside = (e) => (e.id ? ids.has(e.id) : e.x >= frame.x && e.x <= frame.x + frame.w && e.y >= frame.y && e.y <= frame.y + frame.h);
-  for (const e of app.els.values()) if (e.type === 'connector' && !e.hidden && !ids.has(e.id) && inside(e.from) && inside(e.to)) els.push(e);
+  for (const e of app.els.values()) if (e.type === 'connector' && !e.hidden && !isFolded(e.id) && !ids.has(e.id) && inside(e.from) && inside(e.to)) els.push(e);
   return els;
 }
 
-// Was für diese Person nicht sichtbar ist, bleibt unberührt. Verborgenes liefert frameChildren gar nicht erst.
+// Was diese Person gerade nicht sieht, bleibt unberührt: Privates anderer, Verborgenes, ausgeblendete Ebenen, eingeklappte Äste
 const unseen = (frame) => [...app.els.values()].filter((e) => {
-  if (!e.hidden || e.type === 'comment' || e.type === 'connector') return false;
+  if (!(e.hidden || (isFolded(e.id) && STYLABLE.has(e.type))) || e.type === 'comment' || e.type === 'connector') return false;
   const b = bounds(e), x = b.x + b.w / 2, y = b.y + b.h / 2;
   return x >= frame.x && x <= frame.x + frame.w && y >= frame.y && y <= frame.y + frame.h;
 }).length;
