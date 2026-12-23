@@ -1543,6 +1543,8 @@ async function boardConfig(people) {
     const now = (await board()).elements.c1;
     check(now.cf_unbekannt === undefined && now.cf_zahl !== 'zwölf' && now.cf_datum !== '2026-02-31' && now.cf_wahl !== 'Mittel' && typeof now.cf_text !== 'object', `Felder: ungültiger Wert übernommen: ${JSON.stringify(bad)}`);
   }
+  // Ein Wert von falschem Typ entfällt wie bei jedem anderen Feld eines Elements, darum hier neu setzen
+  await set('c1', { cf_text: mark });
   // Verborgenes: weder in der Begrüßung noch im Strom
   const watcher = await join(viewer);
   await O.send({ op: 'patch', id: 'versteckt', set: { cf_text: `${mark}-VERBORGEN` } });
