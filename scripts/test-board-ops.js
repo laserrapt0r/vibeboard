@@ -23,7 +23,7 @@ function board(elements, session = {}) {
 }
 function person(b, uid, role) {
   const clientId = 'c' + uid;
-  const res = { poll: true, bytes: 0, got: [], push(msg, len) {
+  const res = { poll: true, queue: [], bytes: 0, got: [], push(msg, len) {
     this.bytes += len;
     this.got.push(...(msg.ops || []));
   }, end() {} };
@@ -1346,7 +1346,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     };
     const joined = (b, uid, role, raw = 'roh' + uid) => {
       const clientId = boards.connId(b.id, uid, raw);
-      const c = { res: { poll: true, push() {}, end() {} }, user: { name: 'P' + uid, color: '#0000' + uid, clientId, userId: String(uid) }, role, uid: String(uid), sid: 's', raw };
+      const c = { res: { poll: true, queue: [], push() {}, end() {} }, user: { name: 'P' + uid, color: '#0000' + uid, clientId, userId: String(uid) }, role, uid: String(uid), sid: 's', raw };
       boards.join(b.id, clientId, c);
       return c;
     };
