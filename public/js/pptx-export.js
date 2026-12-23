@@ -1,6 +1,6 @@
 // Export nach PowerPoint: Jeder Frame wird eine Folie. Text, Formen, Linien, Bilder und Tabellen bleiben in PowerPoint
 // bearbeitbar, alles andere (Karten, Diagramme, Code, Zeichnungen) kommt als Bild.
-import { connectorGeom, textLayout, elBounds, shownCells, labelBelow, shapeTextBox, iconForExport, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf } from './render.js';
+import { connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, shapeTextBox, iconForExport, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { pngDataUrl } from './exporter.js';
 import { contrastText, unionRect, listItem, measure, fontOf, officeFont } from './util.js';
@@ -114,8 +114,7 @@ class Slide {
   }
   table(b, el, size) {
     const id = this.nextId++;
-    const rows = shownCells(el);
-    const cols = Math.max(1, ...rows.map((r) => r.length));
+    const rows = visibleCells(el, { formatted: true }), { cols } = tableSize(el);
     const colW = el.colW && el.colW.length === cols ? el.colW : Array(cols).fill(1);
     const sum = colW.reduce((s, v) => s + v, 0) || 1;
     const rowH = b.h / Math.max(1, rows.length);

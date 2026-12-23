@@ -4,6 +4,7 @@
 const assert = require('assert');
 
 globalThis.TextRuns = require('../public/js/text-runs.js');
+globalThis.TableFields = require('../public/js/table-fields.js');
 globalThis.TableOps = require('../public/js/table-ops.js');
 Object.defineProperty(globalThis, 'navigator', { value: { languages: ['de'], language: 'de' }, configurable: true });
 const ctx = { font: '', measureText(t) {

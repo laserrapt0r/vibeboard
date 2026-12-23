@@ -230,9 +230,19 @@
 
   function compute(table) {
     const cells = Array.isArray(table && table.cells) ? table.cells : [];
-    const rows = Math.max(1, table && table.rows | 0), cols = Math.max(1, table && table.cols | 0);
     const memo = new Map();
     let chain = 0, steps = 0;
+
+    // Spalten für Prozent und Fortschritt (table-fields.js): Dort ist „45“ dasselbe wie „45 %“
+    const share = (r, c) => {
+      const def = r === 0 && table.header !== false ? null : Array.isArray(table.colDefs) && table.colDefs[c];
+      return !!def && (def.t === 'percent' || def.t === 'progress');
+    };
+    const plainValue = (r, c, text) => {
+      if (text === '') return null;
+      const n = share(r, c) && !text.includes('%') ? numberOf(text) : null;
+      return n === null ? text : Number((n / 100).toPrecision(15));
+    };
 
     const raw = (r, c) => {
       const v = cells[r] && cells[r][c];
@@ -241,6 +251,7 @@
 
     // Verdeckte Zellen verbundener Bereiche (table-ops.js, erst beim Rechnen geladen: Es braucht selbst diese Datei) → erste Zelle
     const Ops = typeof module !== 'undefined' && module.exports ? require('./table-ops.js') : root.TableOps;
+    const { rows, cols } = Ops ? Ops.size(table) : { rows: Math.max(1, Math.min(200, (table && table.rows) | 0)), cols: Math.max(1, Math.min(50, (table && table.cols) | 0)) };
     const covered = new Map();
     for (const [r0, c0, r1, c1] of Ops ? Ops.merges(table) : []) {
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (r !== r0 || c !== c0) covered.set(r * 1000 + c, [r0, c0]);
@@ -258,7 +269,7 @@
       const text = raw(r, c);
       const tree = isFormula(text) ? parse(text) : null;
       if (!tree) {
-        const plain = text === '' ? null : text;
+        const plain = plainValue(r, c, text);
         memo.set(key, plain);
         return plain;
       }
@@ -490,7 +501,19 @@
     });
   }
 
-  const api = { isFormula, compute, adjust, move, refName, parseRef, cellNumber, valid: (s) => isFormula(s) && !!parse(s), ERR };
+  // Zählt diese Formel nur? Ihr Ergebnis ist dann eine Anzahl, auch in einer Spalte mit Währung oder Prozent.
+  function counts(text) {
+    const tree = isFormula(text) ? parse(text) : null;
+    return !!tree && tree.k === 'call' && ['count', 'counta'].includes(ALIASES.get(tree.name));
+  }
+
+  // Ist die ganze Zelle eine Auswertung wie „=SUMME(…)“?
+  function aggregates(text) {
+    const tree = isFormula(text) ? parse(text) : null;
+    return !!tree && tree.k === 'call' && ['sum', 'average', 'min', 'max', 'count', 'counta'].includes(ALIASES.get(tree.name));
+  }
+
+  const api = { numberOf, counts, aggregates, isFormula, compute, adjust, move, refName, parseRef, cellNumber, valid: (s) => isFormula(s) && !!parse(s), ERR };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableFormula = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

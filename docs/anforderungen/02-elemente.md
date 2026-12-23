@@ -449,3 +449,19 @@
   - Der Rahmen folgt Ansicht und Element und verschwindet, wenn das Element gelöscht, verborgen oder seine Adresse geändert wird. Auch wer nur ansehen darf, kann Inhalte öffnen.
   - Exporte zeigen die Karte ohne Knopf.
   - Es wird genau die eingefügte Adresse geladen. Bietet ein Dienst eine eigene Adresse zum Einbetten an, ist diese einzufügen.
+
+### REQ-ELEM-036 Feldtypen in Tabellenspalten
+- **Seit:** 4.35.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Tabellen zeigen Beträge, Termine, Fortschritt und Zustände so, dass sie auf einen Blick zu lesen sind.
+- **Akzeptanzkriterien:**
+  - Je Spalte wählbar: Text, Zahl, Währung, Prozent, Fortschrittsbalken, Datum, Auswahl (bis 30 Werte mit Farbe) und Person. Nachkommastellen sind bei Zahl, Währung und Prozent einstellbar.
+  - Der Zellinhalt bleibt der getippte Text. Typ setzen, ändern und entfernen verändert ihn nie; nur das Umbenennen eines Auswahlwerts ändert die Zellen, die ihn tragen.
+  - Was nicht zum Typ passt, erscheint wie eingegeben mit einer Markierung. Die Kopfzeile bleibt Text.
+  - In Prozent- und Fortschrittsspalten bedeuten „45“ und „45 %“ dasselbe, auch in Formeln. Zahlen und Daten erscheinen in der Schreibweise des Browsers. Ein Datum gilt als `JJJJ-MM-TT` oder `TT.MM.JJJJ`; Schreibweisen mit Schrägstrich nur, wenn Tag und Monat eindeutig sind.
+  - Auswahl, Datum und Person lassen sich aus einem Menü wählen. Tippen bleibt möglich.
+  - Summe, Mittelwert und Anzahl stehen auf Wunsch als Formel (REQ-ELEM-021) unter der Spalte.
+  - Bis zu fünf Bedingungen je Spalte heben Zellen farbig hervor (größer, kleiner, gleich, enthält, leer …). Die erste zutreffende zählt.
+  - Einfügen und Löschen von Spalten nimmt die Typen mit, auch wenn jemand anderes gleichzeitig die Struktur ändert. Verschiedene Spalten lassen sich gleichzeitig einrichten.
+  - PNG, SVG, PDF, PowerPoint und Visio zeigen die Werte wie auf dem Board, CSV enthält den getippten Text. Die API nennt die Typen nur zum Lesen.
+  - Rückgängig nimmt einen Typ auch dann von der richtigen Spalte, wenn andere inzwischen Spalten eingefügt oder gelöscht haben. Lässt sie sich nicht eindeutig zuordnen, bleibt der Typ.
+  - Tabellen ohne Feldtypen verhalten sich wie vorher.

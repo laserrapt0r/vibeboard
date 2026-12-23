@@ -346,6 +346,225 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.ok(!('align' in el({ align: '__proto__' })) && !('valign' in el({ valign: 'constructor' })) && el({ align: 'right' }).align === 'right' && el({ valign: 'bottom' }).valign === 'bottom');
   }
 
+  /* ---- Feldtypen der Spalten ---- */
+  {
+    const tab = () => ({ id: 't1', type: 'table', x: 0, y: 0, w: 300, h: 100, rows: 2, cols: 3, cells: [['a', 'b', 'c'], ['1', '2', '3']], styles: [], z: 1 });
+    const b = board([tab()]);
+    const ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer');
+    const long = { t: 'select', opts: Array.from({ length: 30 }, (_, i) => ({ n: `${i}`.padEnd(60, 'x'), c: 'red' })) };
+    send(b, ed, { op: 'tpatch', id: 't1', defs: [[1, long]] });
+    assert.strictEqual(b.elements.get('t1').colDefs[1].opts.length, 30);
+    send(b, ed, { op: 'tstruct', id: 't1', action: 'insertCols', at: 0, count: 1, size: 50 });
+    assert.deepStrictEqual(b.elements.get('t1').colDefs.map((d) => d?.t), [undefined, undefined, 'select', undefined], 'Typ wandert mit');
+    // Kein Verstärkungshebel: viele kurze Verweise auf eine lange Angabe
+    viewer.res.got = [];
+    viewer.res.bytes = 0;
+    send(b, ed, { op: 'tpatch', id: 't1', defs: Array.from({ length: 1000 }, () => [2, long]) });
+    assert.ok(viewer.res.bytes > 1000 && viewer.res.bytes < 6000, `Angabe nur einmal verteilt: ${viewer.res.bytes}`);
+    send(b, ed, { op: 'tpatch', id: 't1', defs: 'abc' }, { op: 'tpatch', id: 't1', defs: [[2, { t: '__proto__' }]] });
+    assert.ok(!('colDefs' in b.elements.get('t1')) && b.elements.get('t1').cells[1][1] === '1', 'Unbekanntes entfernt nur den Typ, nie den Inhalt');
+  }
+
+  /* ---- Einbettungen: Nur Genanntes und Sichtbares geht hinaus ---- */
+  {
+    const embeds = require('../lib/embeds');
+    const SECRET = 'GEHEIM-';
+    const note = (id, x, o = {}) => ({ id, type: 'sticky', x, y: 10, w: 20, h: 20, text: id, z: 1, author: SECRET + 'autor', ...o });
+    const fr = (id, x, o = {}) => ({ id, type: 'frame', x, y: 0, w: 100, h: 100, title: 'T-' + id, z: 0, ...o });
+    const line = (id, from, to, o = {}) => ({ id, type: 'connector', from, to, z: 1, ...o });
+    const b = board([
+      fr('offen', 0), fr('zu', 200, { concealed: true, title: SECRET + 'rahmen' }), fr('privat', 400, { priv: '2', privName: SECRET + 'p' }),
+      note('n1', 10, { link: 'mailto:' + SECRET + '@example.org', runs: [{ s: 0, e: 1, l: 'mailto:' + SECRET }], reactions: { '👍': { 2: SECRET + 'name' } }, linkTo: 'n2', notes: SECRET, modLock: true, [SECRET]: 1 }),
+      note('n2', 210, { text: SECRET + 'verborgen' }), note('n3', 600, { text: SECRET + 'privat', priv: '2' }), note('draussen', 700), note('eigenes', 60, { type: 'shape', shape: 'cu-abcdef-1' }),
+      { id: 'k', type: 'comment', x: 10, y: 10, thread: [{ author: SECRET, text: SECRET }] },
+      { id: 'c', type: 'card', x: 30, y: 30, w: 20, h: 20, title: 'Karte', assignee: SECRET + 'person', assigneeId: '2', coAssignees: [{ name: SECRET + 'zwei' }], cf_abcd: SECRET + 'feld', ext: { id: SECRET } },
+      { id: 'd', type: 'file', x: 30, y: 30, w: 20, h: 20, name: 'Plan.pdf', fileId: SECRET + '12345678', preview: true },
+      { id: 't', type: 'table', x: 0, y: 50, w: 50, h: 20, rows: 3, cols: 2, cells: [['Wer', 'Was'], [SECRET + 'ada', '=A2'], ['x', SECRET + 'verdeckt']], styles: [[], [], [{ cs: 2 }]], colDefs: [{ t: 'person', rules: [{ op: 'eq', v: SECRET, c: 'red' }] }, null], z: 1 },
+      { id: 'fremd', type: SECRET, x: 10, y: 10, w: 5, h: 5 },
+      note('ast', 800, { collapsed: true }), note('blatt', 850, { text: SECRET + 'eingeklappt' }), line('m', { id: 'ast' }, { id: 'blatt' }, { mind: true }),
+      line('l1', { id: 'n1' }, { id: 'c' }), line('l2', { id: 'n1' }, { id: 'n2' }, { label: SECRET + 'linie' }), line('l3', { id: 'n1' }, { id: 'draussen' }, { label: 'nach draussen' }), line('l4', { id: 'n1' }, { id: 'n3' }, { label: SECRET }),
+    ]);
+    b.name = 'Boardname';
+    b.session.layers = [{ id: 'l_abcd', name: SECRET + 'ebene' }];
+    const all = embeds.content(b, null), ids = (d) => d.elements.map((e) => e.id).sort();
+    assert.ok(!JSON.stringify(all).includes(SECRET), JSON.stringify(all).slice(Math.max(0, JSON.stringify(all).indexOf(SECRET) - 80)).slice(0, 160));
+    assert.deepStrictEqual(ids(all), ['ast', 'c', 'd', 'draussen', 'eigenes', 'l1', 'l3', 'n1', 'offen', 't']);
+    assert.deepStrictEqual(all.elements.find((e) => e.id === 't').cells, [['Wer', 'Was'], ['–', '=A2'], ['–', '']]);
+    assert.strictEqual(all.elements.find((e) => e.id === 'eigenes').shape, 'rect');
+    const part = embeds.content(b, 'offen');
+    assert.deepStrictEqual(ids(part), ['c', 'd', 'eigenes', 'l1', 'n1', 'offen', 't'], 'nur der Frame');
+    assert.ok(!/Boardname|draussen/.test(JSON.stringify(part)), 'Rest des Boards bleibt auf dem Server');
+    for (const id of ['zu', 'privat', 'n1', 'gibtsnicht', '__proto__']) assert.strictEqual(embeds.content(b, id), null, id);
+    // Der Frame gerät in einen verborgenen Bereich: nichts mehr zu sehen
+    b.elements.set('decke', { id: 'decke', type: 'frame', x: -50, y: -50, w: 300, h: 300, concealed: true });
+    b.seq++;
+    assert.strictEqual(embeds.content(b, 'offen'), null, 'verborgen');
+    assert.ok(b.elements.get('t').cells[1][0].includes(SECRET), 'das Board selbst bleibt unverändert');
+    // Vorgaben der Administration
+    const on = { boardEmbeds: true, boardEmbedSites: 'a.example.org', linkMax: 'edit', linkPasswordRequired: false };
+    assert.deepStrictEqual([on, { ...on, boardEmbeds: false }, { ...on, boardEmbedSites: '' }, { ...on, linkMax: 'private' }, { ...on, linkPasswordRequired: true }].map(embeds.blocked), [null, 'off', 'sites', 'links', 'password']);
+    const { cleanUrl, cleanServer } = require('../lib/conference');
+    for (const bad of ['http://a.example', 'javascript:alert(1)', 'https://', 'https://u:p@a.example/', 'https://a.example/\u202ex', 'https://a.example/"x', 'https://a.example/' + 'x'.repeat(2000), null, {}, ['https://a.example']]) assert.strictEqual(cleanUrl(bad), null, String(bad));
+    assert.strictEqual(cleanUrl(' https://Meet.example.org/raum?x=1#pw=2 '), 'https://meet.example.org/raum?x=1#pw=2');
+    assert.deepStrictEqual([cleanServer('https://meet.example.org/'), cleanServer('https://meet.example.org/a/'), cleanServer('https://meet.example.org/?x')], ['https://meet.example.org', 'https://meet.example.org/a', null]);
+  }
+
+  /* ---- Übergroße Tabellen: neu gesendet und schon gespeichert ---- */
+  {
+    const HUGE = 100000000;
+    const { toApi, forPatch } = require('../lib/api-elements');
+    const embeds = require('../lib/embeds');
+    const Formula = require('../public/js/table-formula.js');
+    const TableOps = require('../public/js/table-ops.js');
+    const { sanitizeElement } = require('../lib/sanitize');
+    const huge = (o = {}) => ({ id: 't', type: 'table', x: 0, y: 0, w: 100, h: 100, rows: HUGE, cols: HUGE, cells: [['a', '=A1']], colDefs: [{ t: 'number' }], z: 1, ...o });
+    for (const [rows, cols, want] of [[HUGE, HUGE, [200, 50]], [0, -5, [1, 1]], [2.6, '3', [3, 3]], ['x', null, [1, 1]], [undefined, 1e300, [1, 50]]]) {
+      const el = sanitizeElement(huge({ rows, cols }));
+      assert.deepStrictEqual([el.rows, el.cols], want, `${rows} × ${cols}`);
+    }
+    // Schon gespeichert: Das Element liegt ungeprüft auf dem Board
+    const steps = {
+      Feldtypen: { op: 'tpatch', id: 't', defs: [[0, { t: 'date' }], [HUGE - 1, { t: 'date' }]] },
+      Formate: { op: 'tpatch', id: 't', styles: [[0, 0, { b: true }], [HUGE - 1, 0, { b: true }]] },
+      Zellen: { op: 'tpatch', id: 't', cells: [[0, 0, 'neu'], [HUGE - 1, 0, 'x'], [0, HUGE - 1, 'x'], [0.5, 0, 'x'], ['0', 0, 'x']] },
+      'Zeile dazu': { op: 'tstruct', id: 't', action: 'insertRows', at: 0, count: 1 },
+      'Spalte weg': { op: 'tstruct', id: 't', action: 'deleteCols', at: 1, count: 1 },
+      Verschieben: { op: 'patch', id: 't', set: { x: 5 }, unset: [] },
+    };
+    for (const [name, op] of Object.entries(steps)) {
+      const b = board([huge()]), ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer');
+      send(b, ed, op);
+      const el = b.elements.get('t');
+      assert.ok(TableOps.size(el).rows <= 200 && TableOps.size(el).cols <= 50 && JSON.stringify(el).length < 200000 && viewer.res.bytes < 200000, name);
+      if (name === 'Zellen') assert.deepStrictEqual(el.cells, [['neu', '=A1']], name);
+    }
+    {
+      const b = board([]);
+      send(b, person(b, 2, 'editor'), { op: 'upsert', el: huge() });
+      assert.deepStrictEqual([b.elements.get('t').rows, b.elements.get('t').cols], [200, 50], 'neu gesendet');
+    }
+    const api = toApi(huge(), { full: true });
+    assert.deepStrictEqual([api.rows, api.columns, api.columnTypes.length], [200, 50, 50], 'API');
+    assert.throws(() => forPatch(huge(), { cellUpdates: [{ row: 5000, column: 0, text: 'x' }] }), 'API: Zelle außerhalb');
+    assert.strictEqual(Formula.compute(huge()).value(0, 1), 'a', 'Formeln');
+    const out = embeds.content(board([huge()]), null).elements[0];
+    assert.deepStrictEqual([out.rows, out.cols, out.colDefs.length], [200, 50, 1], 'Einbettung');
+    // Laden aus der Datenbank
+    const query = db.query, one = db.one;
+    db.one = async (sql) => (/FROM boards WHERE/.test(sql) ? { id: 'geladen', name: 'G', owner_id: 1, session: {} } : /instance|secret/i.test(sql) ? { value: 'x' } : null);
+    db.query = async (sql) => ({ rows: /^SELECT data FROM elements/.test(sql) ? [{ data: huge() }] : [], rowCount: 0 });
+    const loaded = (await boards.load('geladen')).elements.get('t');
+    Object.assign(db, { query, one });
+    assert.deepStrictEqual([loaded.rows, loaded.cols], [200, 50], 'Laden');
+    // Viele Zeilen in den Daten dürfen beim Umbauen nicht aufgefüllt werden
+    const many = huge({ cells: Array.from({ length: 300000 }, () => ['']) });
+    assert.strictEqual(TableOps.applyStruct(many, { action: 'deleteRows', at: 0, count: 1 }).cells.length, 199, 'leere Zeilen jenseits der Grenze');
+  }
+
+  /* ---- Tabelle mit mehr Spalten, als das Board zeigt (Import): Nichts geht verloren ---- */
+  {
+    const cells = Array.from({ length: 3 }, (_, r) => Array.from({ length: 60 }, (_, c) => `${r}/${c}`));
+    const b = board([{ id: 't', type: 'table', x: 0, y: 0, w: 600, h: 90, rows: 3, cols: 60, cells, z: 1 }]), ed = person(b, 2, 'editor');
+    const now = () => b.elements.get('t');
+    send(b, ed, { op: 'tpatch', id: 't', cells: [[0, 0, 'neu']] }, { op: 'tstruct', id: 't', action: 'insertRows', at: 1, count: 1 });
+    assert.deepStrictEqual([now().rows, now().cols, now().cells[0].length, now().cells[0][59], now().cells[3][59]], [4, 50, 60, '0/59', '2/59'], 'Inhalt bleibt');
+    send(b, ed, { op: 'tstruct', id: 't', action: 'deleteCols', at: 0, count: 4 });
+    assert.deepStrictEqual([now().cols, now().cells[0][49], now().cells[0].length, now().cells[1].length], [50, '0/53', 56, 50], 'Spalten rücken nach');
+    send(b, ed, { op: 'tstruct', id: 't', action: 'deleteCols', at: 0, count: 10 });
+    assert.deepStrictEqual([now().cols, now().cells[0].length, now().cells[0][45]], [46, 46, '0/59'], 'bis alle zu sehen sind');
+    const tall = board([{ id: 't', type: 'table', x: 0, y: 0, w: 10, h: 900, rows: 230, cols: 1, cells: Array.from({ length: 230 }, (_, r) => ['z' + r]), z: 1 }]);
+    send(tall, person(tall, 2, 'editor'), { op: 'tstruct', id: 't', action: 'deleteRows', at: 0, count: 40 });
+    const t = tall.elements.get('t');
+    assert.deepStrictEqual([t.rows, t.cells.length, t.cells.at(-1)[0]], [190, 190, 'z229'], 'Zeilen rücken nach');
+  }
+
+  /* ---- Einbettung: nur Sichtbares einer Tabelle, nur geprüfte Adressen und Bilder ---- */
+  {
+    const embeds = require('../lib/embeds');
+    const png = 'data:image/png;base64,AAAA', svg = 'data:image/svg+xml;base64,AAAA';
+    const at = (id, type, o) => ({ id, type, x: 0, y: 0, w: 10, h: 10, z: 1, ...o });
+    const b = board([
+      at('t', 'table', { rows: 1, cols: 2, cells: [['a', 'b', 'GEHEIM'], ['GEHEIM']], styles: [[null, null, { c: 'GEHEIM' }], [{ c: 'GEHEIM' }]], colW: [0.5, 0.3, 0.2] }),
+      at('i1', 'image', { src: png }), at('i2', 'image', { src: 'https://fremd.example/x.png' }), at('i3', 'image', { src: ['x'] }), at('l1', 'link', { url: 'https://a.example/', src: svg }), at('l2', 'link', { url: 'javascript:alert(1)', src: png }),
+      ...['https://a.example/x', 'example.org/x', 'javascript:alert(1)', ' MAILTO:a@example.org', 'data:text/html,x', 5].map((link, i) => at('n' + i, 'sticky', { text: 'abc', link, runs: [{ s: 0, e: 1, b: true, l: link }] })),
+    ]);
+    const els = Object.fromEntries(JSON.parse(JSON.stringify(embeds.content(b, null))).elements.map((e) => [e.id, e]));
+    assert.ok(!JSON.stringify(els).includes('GEHEIM') && !els.t.colW, JSON.stringify(els.t));
+    assert.deepStrictEqual([els.i1.src, els.i2.src, els.i3.src, els.l1.src, els.l2.src, els.l1.url, els.l2.url], [png, undefined, undefined, undefined, png, 'https://a.example/', undefined]);
+    assert.deepStrictEqual([0, 1, 2, 3, 4, 5].map((i) => [!!els['n' + i].link, !!els['n' + i].runs[0].l, els['n' + i].runs[0].b]), [[true, true, true], [true, true, true], ...Array(4).fill([false, false, true])]);
+  }
+
+  /* ---- Einbettung: gemeinsamer Aufbau, Verdrängung und Grenzen ---- */
+  {
+    const embeds = require('../lib/embeds'), settings = require('../lib/settings'), auth = require('../lib/auth');
+    const real = { get: settings.get, one: db.one, see: boards.canSeeElement, now: Date.now };
+    settings.get = async () => ({ collab: { boardEmbeds: true, boardEmbedSites: 'a.example.org', linkMax: 'edit', linkPasswordRequired: false } });
+    const rows = new Map(), token = (n) => String(n).padStart(32, 'a');
+    const embed = (n, b, frame = null) => rows.set(auth.sha256(token(n)), { id: n, board_id: b.id, frame_id: frame, used_at: new Date() });
+    db.one = async (sql, p) => (/board_embeds/.test(sql) && rows.get(p[0])) || null;
+    let builds = 0;
+    boards.canSeeElement = (b, el, ...rest) => {
+      if (el.id === 'zaehler') builds++;
+      return real.see(b, el, ...rest);
+    };
+    let shift = 0;
+    Date.now = () => real.now() + shift;
+    // Bilddaten, die sich nicht packen lassen: Zwei solcher Boards passen nicht zugleich in den Speicher
+    const image = (id) => ({ id, type: 'image', x: 0, y: 0, w: 10, h: 10, z: 1, src: 'data:image/png;base64,' + require('crypto').randomBytes(8 * 1024 * 1024).toString('base64') });
+    const small = (id = 'zaehler') => ({ id, type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'x', z: 1 });
+    const one = board([small(), image('i1'), image('i2')]), two = board([small(), image('i3'), image('i4')]), few = board([small()]);
+    [[1, one], [2, one], [3, two], [4, few]].forEach(([n, b]) => embed(n, b));
+    const ask = (n, known, ip = 'ip-a') => embeds.answer(token(n), { known, packed: true, ip });
+    const got = await Promise.all([ask(1), ask(2), ask(1)]);
+    assert.strictEqual(builds, 1, 'gleichzeitige Abrufe und zwei Einbettungen desselben Boards: ein Aufbau');
+    assert.ok(got[0].body && got[0].body === got[1].body && got[0].etag === got[2].etag);
+    const other = await ask(3);
+    assert.strictEqual(builds, 2);
+    // „one“ ist verdrängt: Wer den Stand schon hat, löst trotzdem keinen Aufbau aus, auch nicht nach Ablauf der fünf Sekunden
+    for (const wait of [0, 6000]) {
+      shift += wait;
+      assert.strictEqual((await ask(1, got[0].etag)).body, undefined, 'unverändert ohne Inhalt');
+      assert.strictEqual((await ask(3, other.etag)).body, undefined);
+    }
+    assert.strictEqual(builds, 2, 'Unverändertes braucht den Inhalt nicht');
+    assert.ok((await ask(2)).body.equals(got[0].body));
+    assert.strictEqual(builds, 3, 'verdrängter Inhalt entsteht neu');
+    // Geändert: höchstens alle fünf Sekunden ein Aufbau
+    const first = await ask(4);
+    builds = 0;
+    for (let i = 0; i < 5; i++) {
+      few.seq++;
+      await ask(4, first.etag);
+    }
+    assert.strictEqual(builds, 0, 'innerhalb der Frist kein neuer Aufbau');
+    shift += 6000;
+    assert.strictEqual((await ask(4, first.etag)).body, undefined, 'neuer Stand, gleicher Inhalt');
+    assert.strictEqual(builds, 1);
+    // Grenzen: gezählt wird vor dem Aufbau, Unverändertes zählt nicht mit
+    const stop = (n, known, ip) => assert.rejects(ask(n, known, ip), (e) => e.status === 429);
+    for (let i = 0; i < embeds.LIMITS.ip; i++) await ask(4, null, 'ip-b');
+    few.seq++;
+    shift += 6000;
+    builds = 0;
+    await stop(4, null, 'ip-b');
+    assert.strictEqual(builds, 0, 'abgelehnt vor dem Aufbau');
+    assert.ok((await ask(4, null, 'ip-c')).body, 'andere Herkunft nicht betroffen');
+    assert.strictEqual((await ask(4, first.etag, 'ip-b')).body, undefined, 'Unverändertes geht weiter');
+    auth.rateLimit('embed-one:4', Infinity, embeds.LIMIT_MS, embeds.LIMITS.one);
+    await stop(4, null, 'ip-d');
+    assert.ok((await ask(1, null, 'ip-d')).body, 'andere Einbettung nicht betroffen');
+    auth.rateLimit('embed-bytes:ip-e', Infinity, embeds.LIMIT_MS, embeds.LIMITS.bytes - 1000);
+    await stop(1, null, 'ip-e');
+    // Widerruf wirkt sofort, auch wenn der Inhalt noch im Speicher liegt und eine andere Einbettung ihn teilt
+    rows.delete(auth.sha256(token(1)));
+    await assert.rejects(ask(1, got[0].etag), (e) => e.status === 404);
+    assert.strictEqual((await ask(2, got[0].etag)).etag, got[0].etag);
+    Date.now = real.now;
+    settings.get = real.get;
+    db.one = real.one;
+    boards.canSeeElement = real.see;
+  }
+
   /* ---- Schriftart ---- */
   {
     const b = board([{ id: 'n1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'a', z: 1, author: '' }, card('c1'), frame('f1', 0)]);

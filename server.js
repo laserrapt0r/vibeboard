@@ -18,6 +18,7 @@ const { Router } = require('./lib/router');
 const { isConnectionError, HttpError, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
 const pkg = require('./package.json');
 const settings = require('./lib/settings');
+const embeds = require('./lib/embeds');
 const EmbedHosts = require('./public/js/embed-hosts.js');
 const i18n = require('./lib/i18n');
 
@@ -87,12 +88,30 @@ function securityHeaders(req, res) {
 // Hostname der Anfrage ohne Port
 const hostOf = (req) => String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
 
+// Eingebettetes Board: die einzige Seite, die andere in einen Rahmen setzen dürfen, und nur die Seiten auf der Liste der Administration.
+// Sie lädt nur eigene Skripte und liest ihren Inhalt über /api/embed. Hier wird bewusst nie nach einer Sitzung gefragt.
+const embedCsp = (sites) => [
+  "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'",
+  "base-uri 'none'", "form-action 'none'", `frame-ancestors ${sites.join(' ')}`,
+].join('; ');
+async function serveEmbed(res) {
+  const sites = await embeds.ancestors();
+  if (!sites.length) return false;
+  res.removeHeader('X-Frame-Options'); // kennt keine Liste und widerspräche frame-ancestors
+  res.setHeader('Content-Security-Policy', embedCsp(sites));
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
+  serveFile(res, page('embed.html'), { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+  return true;
+}
+
 const page = (name) => path.join(PUBLIC_DIR, name);
 const AUTH_PAGES = ['/login', '/register', '/forgot', '/reset', '/verify'];
 
 async function handlePage(req, res, url) {
   const p = url.pathname;
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Methode nicht erlaubt');
+  if (p === '/embed' && (await serveEmbed(res))) return undefined;
   const user = await auth.currentUser(req);
   const toLogin = () => redirect(res, '/login?next=' + encodeURIComponent(p + url.search));
   const noStore = { 'Cache-Control': 'no-store' };

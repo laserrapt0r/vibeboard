@@ -1,6 +1,6 @@
 // Board-Inhalte als Text: CSV-Dateien und Klartext für die Zwischenablage. Was hinein darf, entscheidet exportable() in ui.js.
 import { T, DEC } from './i18n.js';
-import { shownCells, cardTags, safeLink, webUrl, PRIORITIES, assigneeNames } from './render.js';
+import { shownCells, tableSize, cardTags, safeLink, webUrl, PRIORITIES, assigneeNames } from './render.js';
 import { bounds, frames, app } from './core.js';
 import { toCsv } from './csv.js';
 
@@ -13,11 +13,11 @@ function tableText(el, sep) {
   return tableRows(el).map((r) => r.join(sep).trimEnd()).filter(Boolean).join('\n');
 }
 
-// Formeln als Ergebnis, jede Zeile gleich lang
+// Formeln als Ergebnis, jede Zeile gleich lang. Zellen jenseits der Tabellengröße (aus großen Importen) gehen mit, werden aber nicht aufgefüllt.
 export function tableRows(el) {
   const cells = shownCells(el);
-  const cols = Math.max(1, Number(el.cols) || 0, ...cells.map((r) => (Array.isArray(r) ? r.length : 0)));
-  return cells.map((r) => Array.from({ length: cols }, (_, c) => String(r?.[c] ?? '')));
+  const { cols } = tableSize(el);
+  return cells.map((r) => Array.from({ length: Math.max(cols, Array.isArray(r) ? r.length : 0) }, (_, c) => String(r?.[c] ?? '')));
 }
 
 // Was an einem Element zu lesen ist. Leer bei Zeichnungen, Linien ohne Beschriftung und Bildern ohne Beschreibung.

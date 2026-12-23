@@ -152,9 +152,13 @@ export function fractions(list, n) {
   return list.map((v) => v / sum);
 }
 
+// Gleiche Grenzen wie size in public/js/table-ops.js
+const whole = (v, max) => Math.max(1, Math.min(max, Math.round(Number(v)) || 1));
+export const tableSize = (el) => ({ rows: whole(el.rows, 200), cols: whole(el.cols, 50) });
+
 // Linienpositionen einer Tabelle: xs (cols + 1 Werte) und ys (rows + 1 Werte)
 export function tableLayout(el) {
-  const rows = Math.max(1, el.rows || 1), cols = Math.max(1, el.cols || 1);
+  const { rows, cols } = tableSize(el);
   const fw = fractions(el.colW, cols), fh = fractions(el.rowH, rows);
   const xs = [el.x], ys = [el.y];
   fw.forEach((f) => xs.push(xs[xs.length - 1] + f * el.w));
@@ -189,6 +193,39 @@ export function cellStyle(el, r, c) {
 }
 
 const r1 = (v) => Math.round(v * 10) / 10;
+
+// Zelle mit Feldtyp: Balken, Farbfläche der Auswahl, Kürzel der Person, Zeichen für einen unpassenden Inhalt. Liefert dazu, wo und wie der Text steht.
+function typedCell(el, r, c, v, st, box) {
+  const COLORS = globalThis.TableFields.COLORS;
+  const own = el.styles?.[r]?.[c] || {};
+  const next = { align: v.right && !own.al ? 'right' : st.align, color: v.tone ? COLORS[v.tone][1] : st.color };
+  let svg = '', at = box;
+  const mid = (h) => (st.valign === 'top' ? box.y : st.valign === 'bottom' ? box.y + box.h - h : box.y + (box.h - h) / 2);
+  const lineH = st.size * LH;
+  if (v.bar !== undefined && box.w > 30) {
+    const label = Math.min(box.w * 0.6, measure(v.text, st.size, st.bold) + 6), bw = box.w - label, bh = Math.max(4, Math.min(10, st.size * 0.6)), by = mid(lineH) + (lineH - bh) / 2;
+    svg += `<rect x="${r1(box.x)}" y="${r1(by)}" width="${r1(bw)}" height="${r1(bh)}" rx="${r1(bh / 2)}" fill="#868e96" fill-opacity="0.3"/>`;
+    if (v.bar > 0) svg += `<rect x="${r1(box.x)}" y="${r1(by)}" width="${r1(Math.max(bh, bw * v.bar))}" height="${r1(bh)}" rx="${r1(bh / 2)}" fill="#2f9e44"/>`;
+    at = { ...box, x: box.x + bw, w: label };
+    next.align = 'right';
+  } else if (v.chip) {
+    const [bg, ink] = COLORS[v.chip];
+    const w = Math.min(box.w, measure(v.text, st.size, st.bold) + 16), h = Math.min(box.h, lineH + 4), y = mid(h);
+    const x = next.align === 'right' ? box.x + box.w - w : next.align === 'center' ? box.x + (box.w - w) / 2 : box.x;
+    svg += `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" rx="${r1(Math.min(h / 2, 10))}" fill="${bg}"/>`;
+    at = { x: x + 7, y, w: Math.max(1, w - 14), h };
+    Object.assign(next, { color: ink, align: 'left', valign: 'middle' });
+  } else if (v.person && box.w > 40) {
+    const d = Math.min(box.h, st.size * 1.5), y = mid(d);
+    svg += `<circle cx="${r1(box.x + d / 2)}" cy="${r1(y + d / 2)}" r="${r1(d / 2)}" fill="#4262ff"/><text x="${r1(box.x + d / 2)}" y="${r1(y + d / 2 + d * 0.15)}" font-family="${esc(FONT)}" font-size="${r1(d * 0.42)}" font-weight="bold" text-anchor="middle" fill="#ffffff">${esc(initials(v.text))}</text>`;
+    at = { ...box, x: box.x + d + 5, w: box.w - d - 5 };
+  }
+  if (v.bad) {
+    const x = box.x + box.w + 8, y = box.y - 6;
+    svg += `<path d="M${r1(x - 9)},${r1(y)} H${r1(x)} V${r1(y + 9)} Z" fill="#e03131"><title>${esc(T('Der Inhalt passt nicht zum Typ dieser Spalte.'))}</title></path>`;
+  }
+  return { svg, box: at, st: next };
+}
 
 /* ---------------- Formen ---------------- */
 
@@ -834,9 +871,12 @@ export function safeEl(el) {
     o.to = end(o.to);
     o.waypoints = Array.isArray(o.waypoints) ? o.waypoints.slice(0, 100).map((p) => ({ x: fin(p && p.x), y: fin(p && p.y) })) : [];
   }
+  if ('colDefs' in o) {
+    o.colDefs = o.type === 'table' && globalThis.TableFields ? globalThis.TableFields.cleanDefs(o.colDefs, o.cols) : undefined;
+    if (!o.colDefs) delete o.colDefs;
+  }
   if (o.type === 'table') {
-    o.rows = Math.max(1, Math.min(200, Math.round(o.rows) || 1));
-    o.cols = Math.max(1, Math.min(50, Math.round(o.cols) || 1));
+    Object.assign(o, tableSize(o));
     // Zellformate: nur bekannte Felder, Farben geprüft (werden in SVG-Attribute geschrieben)
     if (Array.isArray(o.styles)) {
       o.styles = o.styles.map((row) => (Array.isArray(row) ? row.map((st) => {
@@ -1308,20 +1348,40 @@ export function cellNumber(v) {
 // Angezeigte Inhalte einer Tabelle: Formeln als Ergebnis. Diagramme bekommen Zahlen, damit nichts an Tausendertrennern hängt.
 const Formula = () => globalThis.TableFormula;
 
-export function shownCells(table, { numbers = false } = {}) {
+// Anzeige der Zellen in Spalten mit Feldtyp (public/js/table-fields.js); null, wenn die Tabelle keine solchen Spalten hat
+export function cellViews(table) {
+  const Fields = globalThis.TableFields, F = Formula();
+  if (!Fields || !F || !Array.isArray(table.colDefs) || !table.colDefs.some(Boolean)) return null;
+  const calc = F.compute(table);
+  return (table.cells || []).map((row, r) => (Array.isArray(row) ? row : []).map((v, c) => Fields.view(table, calc, r, c, LOCALE)));
+}
+
+// formatted: Zellen mit Feldtyp so, wie sie auf dem Board stehen (für Exporte, die das Aussehen übernehmen), sonst der gespeicherte Text
+export function shownCells(table, { numbers = false, formatted = false } = {}) {
   const F = Formula();
   const cells = table.cells || [];
+  const views = formatted ? cellViews(table) : null;
+  if (views) return shownCells(table).map((row, r) => (Array.isArray(row) ? row : []).map((v, c) => views[r]?.[c]?.text ?? v));
   if (!F || !cells.some((r) => Array.isArray(r) && r.some(F.isFormula))) return cells;
   const calc = F.compute(table);
+  const share = (r, c) => ['percent', 'progress'].includes(globalThis.TableFields?.defAt(table, r, c)?.t);
   return cells.map((row, r) => (Array.isArray(row) ? row : []).map((v, c) => {
     if (!F.isFormula(v)) return v;
     const n = calc.value(r, c);
+    // Neben „45 %“ steht ein Ergebnis von 0,9 als 90 %
+    if (typeof n === 'number' && share(r, c) && !F.counts(v)) return numbers ? Number((n * 100).toPrecision(15)) : `${Number((n * 100).toPrecision(15)).toLocaleString(LOCALE, { maximumFractionDigits: 10, useGrouping: false })} %`;
     return numbers && typeof n === 'number' ? n : calc.text(r, c, LOCALE);
   }));
 }
 
+// Dasselbe, aber nur, was das Board zeigt: ohne Zellen jenseits der Tabellengröße
+export function visibleCells(table, options) {
+  const { rows, cols } = tableSize(table);
+  return shownCells(table, options).slice(0, rows).map((r) => (Array.isArray(r) ? r.slice(0, cols) : []));
+}
+
 export function chartData(table) {
-  const rows = shownCells(table, { numbers: true }).filter((r) => r.some((c) => String(c).trim()));
+  const rows = visibleCells(table, { numbers: true }).filter((r) => r.some((c) => String(c).trim()));
   if (rows.length < 2) return null;
   const head = rows[0], body = rows.slice(1);
   const series = [];
@@ -1904,12 +1964,14 @@ function renderBody(el, env) {
       let out = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${el.fill || '#ffffff'}"/>`;
       const joined = mergesOf(el);
       const areaOf = (r, c) => (joined.length ? globalThis.TableOps.rectOf(joined, r, c) : [r, c, r, c]);
+      const views = cellViews(el);
+      const toneOf = (r, c) => globalThis.TableFields?.COLORS[views?.[r]?.[c]?.tone];
       // Zellhintergründe
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           const [r0, c0, rEnd, cEnd] = areaOf(r, c);
           if (r0 !== r || c0 !== c) continue; // verdeckt
-          const bg = cellStyle(el, r, c).bg;
+          const bg = toneOf(r, c)?.[0] || cellStyle(el, r, c).bg;
           if (bg) out += `<rect x="${r1(xs[c])}" y="${r1(ys[r])}" width="${r1(xs[cEnd + 1] - xs[c])}" height="${r1(ys[rEnd + 1] - ys[r])}" fill="${bg}"/>`;
         }
       }
@@ -1930,12 +1992,19 @@ function renderBody(el, env) {
       const shown = shownCells(el);
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          const t = shown[r]?.[c];
+          const v = views?.[r]?.[c];
+          const t = v ? v.text : shown[r]?.[c];
           if (!t || (env.editingCell && env.editingCell[0] === r && env.editingCell[1] === c)) continue;
           const [r0, c0, rEnd, cEnd] = areaOf(r, c);
           if (r0 !== r || c0 !== c) continue;
           const st = cellStyle(el, r, c);
-          const box = { x: xs[c] + 8, y: ys[r] + 6, w: xs[cEnd + 1] - xs[c] - 16, h: ys[rEnd + 1] - ys[r] - 12 };
+          let box = { x: xs[c] + 8, y: ys[r] + 6, w: xs[cEnd + 1] - xs[c] - 16, h: ys[rEnd + 1] - ys[r] - 12 };
+          if (v) {
+            const typed = typedCell(el, r, c, v, st, box);
+            out += typed.svg;
+            box = typed.box;
+            Object.assign(st, typed.st);
+          }
           // Was nicht in die Zeile passt, läuft nicht über die Nachbarn: Der volle Text steht beim Bearbeiten
           const fits = Math.max(1, Math.floor(box.h / (st.size * LH)));
           const all = wrap(t, box.w, st.size, st.bold, st.italic);
@@ -1995,7 +2064,7 @@ export function jumpLine(el, get) {
 }
 
 /* Vollständiges SVG für eine Menge von Elementen (Vorschau, Export). look: Linienbrücken und Farbzeichen wie in der eigenen Ansicht */
-export function renderSvgDocument(elements, { padding = 40, background = '#ffffff', width, height, bounds, redactPrivate = false, seesConcealed = true, look = {} } = {}) {
+export function renderSvgDocument(elements, { padding = 40, background = '#ffffff', width, height, bounds, redactPrivate = false, seesConcealed = true, look = {}, ids = false } = {}) {
   const map = new Map(elements.map((e) => [e.id, e]));
   const get = (id) => map.get(id);
   // Eingeklappte Mindmap-Äste fehlen wie auf dem Board
@@ -2017,7 +2086,7 @@ export function renderSvgDocument(elements, { padding = 40, background = '#fffff
     vb.y -= 40;
     vb.h += 40;
   }
-  const body = list.map((e) => `<g>${renderElement(iconForExport(e, list), { get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noExternal: true, under: (x) => groundFor(x, list) })}</g>`).join('');
+  const body = list.map((e) => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}>${renderElement(iconForExport(e, list), { get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noExternal: true, under: (x) => groundFor(x, list) })}</g>`).join('');
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${width || vb.w}" height="${height || vb.h}"><defs>${defsMarkup()}</defs>` +
       (background ? `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="${esc(background)}"/>` : '') + body + '</svg>',

@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.35.0] – 2026-12-23
+
+### Hinzugefügt
+- **Feldtypen in Tabellen:** Jede Spalte kann als Zahl, Währung, Prozent, Fortschrittsbalken, Datum, Auswahl oder Person erscheinen, mit Summe, Mittel und Anzahl unter der Spalte und bis zu fünf Bedingungen, die Zellen farbig hervorheben. Gespeichert bleibt immer der getippte Text; der Typ steuert nur Anzeige, Berechnung und Kennzeichnung unpassender Zellen.
+- **Boards einbetten:** Besitzer zeigen ein Board oder einen einzelnen Frame auf anderen Seiten, nur zum Ansehen, befristbar und jederzeit widerrufbar. Die Administration schaltet es ein und nennt die erlaubten Seiten. Standard: aus.
+- **Konferenz zum Board:** Besitzer hinterlegen eine Adresse oder erzeugen einen Raum mit zufälligem Namen auf einem Server, den die Administration einträgt. Sie öffnet sich in einem neuen Tab. Standard: aus.
+- Die öffentliche API nennt bei Tabellen die Typen der Spalten (`columnTypes`, nur lesen).
+
+### Geändert
+- Datenbank: Migration 29 legt die Tabelle `board_embeds` und die Spalte `boards.conference` an.
+
+### Behoben
+- Der Server konnte abstürzen, wenn eine Tabelle eine unzulässig große Zeilen- oder Spaltenzahl trug. Tabellen haben jetzt überall höchstens 200 Zeilen und 50 Spalten, auch schon gespeicherte. Inhalt größerer importierter Tabellen bleibt erhalten und rückt beim Löschen von Zeilen oder Spalten nach.
+- Elemente mit extrem weit entfernter Lage ließen den Browser hängen.
+
+### Sicherheit
+- Einbettungen haben einen eigenen Weg ohne Sitzung und Cookies: Der Server liefert dort nur ausdrücklich freigegebene Felder. Alle anderen Seiten lassen sich weiterhin in keinen Rahmen setzen.
+
 ## [4.34.0] – 2026-12-23
 
 ### Hinzugefügt

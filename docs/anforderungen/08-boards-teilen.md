@@ -267,3 +267,15 @@
   - Legt ein Mitbesitzer die „Nächste Retro“ an, gehört sie dem Besitzer der Serie, Mitbesitzer bleiben Mitbesitzer.
   - Löscht die Administration das Konto des Besitzers, geht das Board an den aktiven Mitbesitzer, der am längsten Mitglied ist, auch bei „Boards ebenfalls löschen“. Dann ausgenommen sind Boards im Papierkorb.
   - Ernennen und Entfernen stehen im Sicherheitsprotokoll.
+
+### REQ-BOARD-022 Board in andere Seiten einbetten
+- **Seit:** 4.35.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Ein Board oder ein einzelner Frame erscheint auf einer anderen Seite, etwa im Intranet, nur zum Ansehen und ohne Konto.
+- **Akzeptanzkriterien:**
+  - Besitzer und Mitbesitzer erzeugen Einbettungen im Teilen-Dialog, sofern die Administration es erlaubt (REQ-ADMIN-020): für das ganze Board oder einen Frame, befristet oder unbefristet, höchstens 20 gültige je Board. Der Code zum Einbetten erscheint nur einmal.
+  - Widerrufen geht jederzeit, auch bei archivierten Boards. Neue entstehen dort nicht.
+  - Zu sehen sind Notizen, Texte, Formen, Frames, Karten, Tabellen, Bilder, Linien und die übrigen Inhalte mit Zoom und Verschieben. Links öffnen sich in einem neuen Tab. Änderungen erscheinen etwa nach einer Minute.
+  - Nicht dabei sind Kommentare, Autoren, Zuständige, Personenspalten, eigene Kartenfelder, Reaktionen, E-Mail-Links, private und verborgene Inhalte und eingeklappte Mindmap-Äste. Dateien erscheinen als Kachel mit Name, Typ, Größe und Beschreibung, ohne Download, eigene Formen der Administration als Rechteck.
+  - Bei einem Frame gehört dazu, was mit der Mitte darin liegt. Der Name des Boards und alles Übrige verlassen den Server nicht. Wird der Frame gelöscht, privat oder verborgen, zeigt die Einbettung nichts mehr.
+  - Der Dialog weist darauf hin, dass die Adresse auch ohne die einbettende Seite funktioniert, später Hinzugefügtes ebenfalls zu sehen ist und Vergrößern oder Verschieben eines Frames mehr veröffentlicht.
+  - Ist die Einbettung nicht verfügbar, fragt die Seite nur noch etwa alle zehn Minuten nach, in einem verborgenen Tab gar nicht.

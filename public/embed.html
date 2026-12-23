@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Eingebettetes Board – vibeboard</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="embed-page">
+  <div id="embed-stage" tabindex="0" role="application" aria-label="Eingebettetes Board, nur zum Ansehen"></div>
+  <p id="embed-note" role="status">Board wird geladen …</p>
+  <div id="embed-bar" class="panel">
+    <span id="embed-name"></span>
+    <button type="button" class="icon-btn" id="embed-out" aria-label="Verkleinern" title="Verkleinern">−</button>
+    <button type="button" class="icon-btn" id="embed-in" aria-label="Vergrößern" title="Vergrößern">+</button>
+    <button type="button" class="icon-btn" id="embed-fit" aria-label="Alles zeigen" title="Alles zeigen">⤢</button>
+  </div>
+
+  <script src="/js/table-formula.js"></script>
+  <script src="/js/table-fields.js"></script>
+  <script src="/js/table-ops.js"></script>
+  <script src="/js/text-runs.js"></script>
+  <script src="/js/conceal-ops.js"></script>
+  <script type="module" src="/js/embed.js"></script>
+</body>
+</html>

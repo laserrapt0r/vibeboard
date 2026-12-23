@@ -308,3 +308,12 @@
   - Sie nennt das Board und bis zu drei Namen, aber keine Inhalte. Private Elemente lösen keine Meldung aus, anonyme Beiträge erscheinen als „Anonym“.
   - E-Mails dazu kommen je Board höchstens täglich; im Profil sind auch „höchstens stündlich“ und „nie“ wählbar. Ohne Mailserver, ohne öffentliche Adresse oder mit abgeschalteten E-Mails im Profil bleibt es bei der Glocke. Der eigene Webhook kennt das Ereignis ebenfalls.
   - Endet der Zugriff, endet das Abo. Ohne Zugriff kommt keine Meldung.
+
+### REQ-COLLAB-027 Konferenz zum Board
+- **Seit:** 4.35.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Alle am Board finden dieselbe Video- oder Audiokonferenz, ohne einen Link suchen zu müssen.
+- **Akzeptanzkriterien:**
+  - Besitzer und Mitbesitzer hinterlegen eine https-Adresse oder erzeugen einen Raum mit zufälligem Namen (160 Bit) auf dem Server der Administration. Ändern sie etwas, sehen es alle sofort, auch im Rückfall-Transport.
+  - Der Knopf erscheint für alle mit Zugriff, auch Gäste, sobald eine Konferenz hinterlegt ist. Der Dialog nennt den Host.
+  - Die Konferenz öffnet sich in einem neuen Tab. vibeboard lädt keine fremden Skripte oder Rahmen, übergibt keine Namen und gibt Kamera und Mikrofon nicht frei.
+  - Die Adresse steht nicht in Kopien, Vorlagen, Exporten, Versionen, Einbettungen, der API oder dem Protokoll. Archivierte Boards zeigen sie, ändern lässt sie sich dort nicht.

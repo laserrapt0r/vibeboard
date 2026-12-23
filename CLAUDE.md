@@ -18,6 +18,8 @@ aktualisieren → testen.
 - Echtzeit: Server-Sent Events mit Long-Polling-Rückfall (`lib/boards.js`, `public/js/sync.js`).
 - Ändernde API-Aufrufe brauchen den Header `X-Vibeboard: 1`; im Frontend immer `api()` aus `public/js/util.js` verwenden.
 - Formeln in Tabellen: `public/js/table-formula.js` (eigener Parser, nur beim Anzeigen gerechnet; `npm run test:formula`).
+- Feldtypen der Tabellenspalten: `public/js/table-fields.js` (gemeinsam für Browser und Server; der Zellinhalt bleibt immer Text).
+- Einbettungen: `lib/embeds.js` liefert nur, was die Positivliste `FIELDS` nennt. Neue Elementfelder dort bewusst aufnehmen oder weglassen.
 - Board-Operationen (Rechte, Umfang der Verteilung) im Speicher prüfen: `npm run test:ops`.
 - Visio-Export: `public/js/vsdx-export.js` (`npm run test:vsdx -- datei.vsdx` schreibt eine Probedatei zum Ansehen).
 - Abgleich gleichzeitiger Änderungen: `public/js/merge.js` (`npm run test:sync`).

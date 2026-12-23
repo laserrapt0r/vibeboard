@@ -36,6 +36,7 @@ import { holdContextMenu, dropGesture,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
   rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, canHideSlide, setSlideOff,
 } from './core.js';
+import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
 import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
 import { editNotes } from './speaker-notes.js';
@@ -614,6 +615,9 @@ function tableItems(one, anchor) {
     { label: T('Berechnen'), icon: 'sigma', items: () => [
       [T('SUMME'), T('Summe')], [T('MITTELWERT'), T('Mittelwert')], [T('ANZAHL'), T('Anzahl')], ['MIN', T('Kleinster Wert')], ['MAX', T('Größter Wert')],
     ].map(([name, label]) => ({ label, onClick: () => tableAggregate(name) })).concat(['-', { label: T('Formeln: Zelle mit = beginnen, z. B. =B2*C2'), disabled: true }]) },
+    rg.whole
+      ? { label: T('Spalten einrichten'), icon: 'settings', items: () => Array.from({ length: globalThis.TableOps.size(one).cols }, (_, c) => ({ label: columnTitle(one, c), hint: columnType(one, c), items: () => columnItems(getEl(one.id) || one, c) })) }
+      : rg.c0 === rg.c1 || rg.one ? { label: T`Spalte „${columnTitle(one, rg.c0)}“`, icon: 'settings', items: () => columnItems(getEl(one.id) || one, rg.c0) } : null,
     rg.whole || rg.one ? null : { label: T('Zellen verbinden'), icon: 'mergeCells', onClick: mergeCells },
     mergedInRange().length ? { label: T('Verbundene Zellen trennen'), icon: 'splitCells', onClick: splitCells } : null,
     { label: T('Zeilen & Spalten'), icon: 'table', items: () => [
@@ -1221,7 +1225,7 @@ export async function boardPeople() {
 }
 
 // Zuständig kann nur sein, wer den Kommentar auch erledigen darf
-async function assignablePeople() {
+export async function assignablePeople() {
   try {
     return (await api(`/api/boards/${app.boardId}/people?assignable=1`)).people;
   } catch {

@@ -496,6 +496,11 @@ components:
               items: { type: array, maxItems: 50, items: { type: string, maxLength: 10000 } }
             rows: { type: integer, readOnly: true }
             columns: { type: integer, readOnly: true }
+            columnTypes:
+              type: array
+              readOnly: true
+              description: Type of each column, only present when at least one column has a type. Types change how a column is displayed; `cells` always holds the text as entered.
+              items: { type: string, enum: [text, number, currency, percent, progress, date, select, person] }
             mergedCells:
               type: array
               readOnly: true

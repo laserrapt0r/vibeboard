@@ -114,7 +114,7 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 | Type | Create | Change |
 |---|---|---|
 | `sticky`, `text`, `shape`, `frame`, `card`, `code`, `emoji`, `connector` | yes | all listed fields |
-| `table` | yes, with `cells` | position, colors; content through `cellUpdates` |
+| `table` | yes, with `cells` | position, colors; content through `cellUpdates`; column types are read-only (`columnTypes`) |
 | `image` | yes, with `src` as a data URL | all but `src` |
 | `link` | yes, with `url` | all but `src` |
 | `pen` | no | position, rotation, lock |

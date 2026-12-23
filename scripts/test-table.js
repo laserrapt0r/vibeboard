@@ -85,6 +85,43 @@ eq(Formula.compute(merge(table(2, 2, (r, c) => (r || c ? '' : '=B1')), [0, 0, 0,
 
 /* ---------------- Zufällige Folgen ---------------- */
 
+/* ---- Feldtypen der Spalten ---- */
+{
+  const F = require('../public/js/table-fields.js');
+  const NUM = { t: 'number', d: 2 }, SEL = { t: 'select', opts: [{ n: 'Offen', c: 'red' }, { n: 'Fertig', c: 'green' }] };
+  const typed = { ...table(3, 3), colDefs: [null, NUM, SEL] };
+  // Spalten wandern mit, Zeilen lassen die Typen in Ruhe
+  eq(Ops.applyStruct(typed, { action: 'insertCols', at: 1, count: 2, size: 50 }).colDefs, [null, null, null, NUM, SEL], 'Spalten einfügen');
+  eq(Ops.applyStruct(typed, { action: 'deleteCols', at: 0, count: 2 }).colDefs, [SEL], 'Spalten löschen');
+  eq(Ops.applyStruct(typed, { action: 'deleteCols', at: 1, count: 2 }).colDefs, undefined, 'Letzter Typ gelöscht');
+  eq(Ops.applyStruct(typed, { action: 'deleteRows', at: 0, count: 1 }).colDefs, typed.colDefs, 'Zeilen löschen');
+  check(!('colDefs' in Ops.applyStruct(table(3, 3), { action: 'insertCols', at: 0, count: 1 })), 'Tabellen ohne Typen bekommen kein neues Feld');
+  // Teiländerung: nur die genannte Spalte, Inhalte bleiben
+  const patched = Ops.applyPatch(typed, { defs: [[0, { t: 'date' }], [9, NUM], [-1, NUM], ['0', NUM], null] });
+  eq([patched.colDefs, patched.cells], [[{ t: 'date' }, NUM, SEL], typed.cells], 'Teiländerung');
+  check(!('colDefs' in Ops.applyPatch(typed, { defs: [[1, null], [2, null]] })), 'alle Typen entfernt');
+  eq(Ops.relocateCols([[1, NUM], [2, null]], [{ action: 'insertRows', at: 0, count: 5 }, { action: 'insertCols', at: 0, count: 1 }, { action: 'deleteCols', at: 3, count: 1 }]), [[2, NUM]], 'Umrechnen auf spätere Struktur');
+  eq(Ops.relocateCols([[1, NUM]], [{ action: 'deleteRows', at: 0, count: 1 }]), [[1, NUM]], 'Zeile 0 gelöscht');
+  // Prüfung auf dem Server
+  const cleaned = sanitizeElement({ ...table(2, 2), colDefs: [{ t: 'constructor' }, { t: 'select', x: 1, opts: [{ n: 'A\u202eB', c: 'red"' }, { n: 'a b' }, { n: '\u200b' }, { n: 'x'.repeat(59) + '😀' }], rules: [{ op: 'gt', v: '1', c: '__proto__' }, { op: 'toString', v: '1', c: 'red' }, { op: 'empty', v: 'x', c: 'red' }] }, NUM] });
+  eq(cleaned.colDefs, [null, { t: 'select', opts: [{ n: 'A B', c: 'gray' }, { n: 'x'.repeat(59), c: 'gray' }], rules: [{ op: 'empty', c: 'red' }] }], 'Prüfung');
+  for (const bad of ['x', {}, [], [null, null], 5, [{ t: 'text' }]]) check(!('colDefs' in sanitizeElement({ ...table(2, 2), colDefs: bad })), 'unbrauchbare Angaben entfallen');
+  eq(F.cleanDef({ t: 'select', opts: Array.from({ length: 99 }, (_, i) => ({ n: 'o' + i })) }).opts.length, 30, 'Zahl der Auswahlwerte');
+  eq(F.cleanDef({ t: 'currency', cur: 'constructor', d: 99 }), { t: 'currency', cur: 'EUR' }, 'Währung');
+  // Darstellung
+  const show = (def, text, more) => F.view({ rows: 2, cols: 1, cells: [['Kopf'], [text]], colDefs: [def], ...more }, Formula.compute({ rows: 2, cols: 1, cells: [['Kopf'], [text]], colDefs: [def] }), 1, 0, 'de-DE');
+  const norm = (s) => s.replace(/\s/g, ' ');
+  eq(norm(show({ t: 'currency', cur: 'EUR' }, '1234,5').text), '1.234,50 €', 'Währung');
+  eq([norm(show({ t: 'percent' }, '45').text), norm(show({ t: 'percent' }, '45 %').text)], ['45 %', '45 %'], 'Prozent');
+  eq([show({ t: 'progress' }, '250').bar, show({ t: 'progress' }, '-5').bar, show({ t: 'progress' }, '40 %').bar], [1, 0, 0.4], 'Balken bleibt im Rahmen');
+  eq([show({ t: 'date' }, '2026-02-28').text, show({ t: 'date' }, '30.02.2026').bad, show({ t: 'date' }, '03/04/2026').bad, show({ t: 'date' }, '28/02/2026').text], ['28.02.2026', true, true, '28.02.2026'], 'Datum');
+  eq([show(NUM, 'abc').text, show(NUM, 'abc').bad], ['abc', true], 'Unpassendes bleibt lesbar');
+  eq([show(SEL, ' offen ').chip, show(SEL, 'neu').bad], ['red', true], 'Auswahl');
+  const rules = [{ op: 'ge', v: '100', c: 'red' }, { op: 'empty', c: 'gray' }, { op: 'lt', v: '10', c: 'blue' }];
+  eq(['150', '50', '', '5', 'abc'].map((x) => show({ t: 'number', rules }, x).tone), ['red', null, 'gray', 'blue', null], 'Regeln');
+  eq(F.view({ rows: 1, cols: 1, cells: [['Kopf']], colDefs: [NUM] }, null, 0, 0, 'de'), null, 'Kopfzeile bleibt Text');
+}
+
 const RUNS = Number(process.env.TABLE_RUNS) || 20000;
 for (let seed = 1; seed <= RUNS; seed++) {
   const rnd = random(seed);

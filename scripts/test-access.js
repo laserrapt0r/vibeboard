@@ -24,6 +24,7 @@ const PUBLIC = new Map(Object.entries({
   'GET /api/legal/:kind': 'Impressum und Datenschutz sind öffentlich',
   'GET /api/guest/:token': 'Gastlink, geschützt durch das Token',
   'POST /api/guest/join': 'Gastlink, geschützt durch das Token',
+  'GET /api/embed': 'Einbettung, geschützt durch die Kennung im Kopf; liefert nur öffentliche Inhalte und liest keine Sitzung, siehe embedding()',
   'GET /api/invites/:token': 'Einladung, geschützt durch das Token',
   'POST /api/auth/login': 'Anmeldung', 'POST /api/auth/login/mfa': 'Anmeldung', 'POST /api/auth/logout': 'Abmeldung ohne Wirkung ohne Sitzung',
   'POST /api/auth/register': 'Registrierung', 'POST /api/auth/verify': 'Token', 'POST /api/auth/resend-verification': 'antwortet immer gleich',
@@ -61,6 +62,7 @@ const COMMENTER_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-
 const CONTRIBUTOR_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-images', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
 // Nur der Besitzer, auch nicht die Rolle Bearbeiten
 const OWNER_ONLY = [
+  ['GET', '/api/boards/:id/embeds'], ['POST', '/api/boards/:id/embeds', {}], ['DELETE', '/api/boards/:id/embeds/:eid'], ['PUT', '/api/boards/:id/conference', { url: null }],
   ['DELETE', '/api/boards/:id'], ['POST', '/api/boards/:id/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', '/api/boards/:id/members/:uid', { role: 'owner' }],
   ['GET', '/api/boards/:id/guest-links'], ['POST', '/api/boards/:id/guest-links', {}], ['PATCH', '/api/boards/:id', { linkAccess: 'edit' }],
   ['PATCH', '/api/boards/:id', { linkPassword: 'Laterne-im-Wind-4' }], ['PATCH', '/api/boards/:id', { linkPassword: null }], ['PATCH', '/api/boards/:id', { editorsManage: true }], ['PATCH', '/api/boards/:id', { copyPolicy: 'all' }],
@@ -77,11 +79,11 @@ const ARCHIVE_ALLOWED = new Map(Object.entries({
   'PUT /api/boards/:id/follow': 'persönlich',
   'POST /api/boards/:id/unlock': 'eigener Zugang zum Lesen; der Besitzer braucht kein Kennwort',
   'POST /api/boards/:id/duplicate': 'neues Board', 'POST /api/boards/:id/versions/:vid/copy': 'neues Board', 'POST /api/boards/:id/next-retro': 'neues Board',
-  'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen',
+  'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen', 'DELETE /api/boards/:id/embeds/:eid': 'Einbettung widerrufen',
   'DELETE /api/boards/:id/access-request': 'eigene Anfrage zurückziehen', 'POST /api/boards/:id/signal': 'flüchtig, ändert nichts; ohne Verbindung ohnehin 409',
 }));
 // Geben ohne Objekt-Bezug bewusst 404 auch für Berechtigte (kein Testinhalt vorhanden)
-const NO_FIXTURE = new Set(['GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
+const NO_FIXTURE = new Set(['GET /api/embed', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSFIhAJbzBA3rQ8u4AAAAAElFTkSuQmCC';
 // Routen, die ohne passenden Inhalt schon an der Eingabe scheitern würden, statt an den Rechten
 const BODY = { 'POST /api/boards/:id/ops': { clientId: 'zugriffsprobe0001', ops: [] } };
@@ -2327,6 +2329,214 @@ async function accountSecurity(admin, scimToken) {
   check((await anon.call('POST', '/api/auth/login', { login: 'x'.repeat(300), password: 'x' })).status === 400, 'Anmeldung nimmt überlange Namen an');
 }
 
+// Einbetten: eigener Weg ohne Sitzung. Er liefert nur Öffentliches, und nur die eine Seite dafür darf in einen fremden Rahmen.
+async function embedding(people) {
+  const { admin, owner, editor, viewer, stranger, anon } = people;
+  const mark = `MARKE-EINBETTEN-${Math.random().toString(36).slice(2, 8)}`;
+  const { id, url } = await ownBoard(owner, `${mark}-Boardname`, [
+    { id: 'f1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Offener Rahmen', z: 0 }, { id: 'n1', type: 'sticky', x: 20, y: 20, w: 80, h: 80, text: 'im Rahmen', z: 1 },
+    { id: 'n2', type: 'sticky', x: 900, y: 20, w: 80, h: 80, text: `${mark}-draussen`, z: 1 },
+  ]);
+  await owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor' });
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer' });
+  const set = (collab) => admin.json('PUT', '/api/admin/settings', { collab });
+  const read = async (token, headers = {}) => {
+    const r = await fetch(`${BASE}/api/embed`, { headers: { ...(token ? { 'X-Embed-Token': token } : {}), ...headers } });
+    return { status: r.status, text: await r.text(), etag: r.headers.get('etag'), cookie: r.headers.get('set-cookie') };
+  };
+  const pageHead = async (path, cookie) => {
+    const r = await fetch(BASE + path, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
+    await r.arrayBuffer();
+    return { status: r.status, csp: r.headers.get('content-security-policy') || '', xfo: r.headers.get('x-frame-options'), cookie: r.headers.get('set-cookie') };
+  };
+  const closed = async (path, what, cookie) => {
+    const h = await pageHead(path, cookie);
+    check(h.xfo === 'DENY' && /frame-ancestors 'none'/.test(h.csp), `Einbetten: ${path} ${what} → ${h.xfo} ${h.csp}`);
+    return h;
+  };
+
+  // Standard: aus
+  check((await owner.json('GET', `${url}/embeds`)).blocked === 'off' && (await owner.call('POST', `${url}/embeds`, {})).status === 403, 'Einbetten: ohne Einschalten möglich');
+  check((await closed('/embed', 'ausgeschaltet')).status !== 200, 'Einbetten: Seite trotz Abschaltung');
+  await set({ boardEmbeds: true });
+  check((await owner.json('GET', `${url}/embeds`)).blocked === 'sites', 'Einbetten: ohne erlaubte Seiten möglich');
+  await closed('/embed', 'ohne Seiten');
+  for (const bad of ["a.example; script-src *", "'self'", '*', 'https://a.example:99', 'data:']) check((await admin.call('PUT', '/api/admin/settings', { collab: { boardEmbedSites: bad } })).status === 400, `Einbetten: Seite „${bad}“ angenommen`);
+  await set({ boardEmbedSites: 'https://intranet.example.org\n*.example.com' });
+
+  // Nur diese eine Seite, auch für Angemeldete ohne Blick auf die Sitzung
+  for (const cookie of ['', owner.cookie]) {
+    const h = await pageHead('/embed', cookie);
+    check(h.status === 200 && h.xfo === null && /frame-ancestors https:\/\/intranet\.example\.org https:\/\/\*\.example\.com$/.test(h.csp) && /default-src 'none'/.test(h.csp) && !h.cookie, `Einbetten: Köpfe der Seite → ${JSON.stringify(h)}`);
+  }
+  for (const p of ['/', '/login', `/board/${id}`, '/embed/', '/embed.html', '/embed/x', '/api/embed', '/api/config', '/js/embed.js', '/g/abc', '/admin']) await closed(p, 'eingeschaltet', owner.cookie);
+
+  // Erzeugen: nur Besitzer
+  for (const p of [editor, viewer, stranger, anon]) {
+    check([401, 403].includes((await p.call('POST', `${url}/embeds`, {})).status) && [401, 403].includes((await p.call('GET', `${url}/embeds`)).status), `Einbetten: ${p.name} verwaltet`);
+  }
+  for (const body of [{ frameId: 'gibtsnicht' }, { frameId: 'n1' }, { frameId: {} }, { days: -1 }, { days: 'viele' }, { days: 1.5 }, { days: 99999 }]) check((await owner.call('POST', `${url}/embeds`, body)).status === 400, `Einbetten: angenommen ${JSON.stringify(body)}`);
+  const whole = await owner.json('POST', `${url}/embeds`, { label: 'Ganz' });
+  const part = await owner.json('POST', `${url}/embeds`, { frameId: 'f1', days: 7, label: 'Rahmen' });
+  check(!JSON.stringify(await owner.json('GET', `${url}/embeds`)).includes(whole.token), 'Einbetten: Kennung ein zweites Mal ausgeliefert');
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    check(!JSON.stringify((await db.query('SELECT * FROM board_embeds')).rows).includes(whole.token), 'Einbetten: Kennung im Klartext gespeichert');
+
+    // Inhalt
+    // Je Aufruf neu verbunden: Zwischen den Schritten endet die Verbindung sonst mangels Abfrage
+    const send = async (...ops) => owner.json('POST', `${url}/ops`, { clientId: (await pollClient(owner, url)).client, ops });
+    await send({ op: 'upsert', el: { id: 'fx', type: 'frame', x: 0, y: 1000, w: 400, h: 300, title: 'Zu', concealed: true, z: 0 } }, { op: 'upsert', el: { id: 'nx', type: 'sticky', x: 20, y: 1020, w: 80, h: 80, text: SECRET.concealed, z: 1 } },
+      { op: 'comment', action: 'add', id: 'kx', x: 30, y: 200, text: SECRET.concealed }, { op: 'privateMode', action: 'start', active: true });
+    await send({ op: 'upsert', el: { id: 'np', type: 'sticky', x: 150, y: 20, w: 80, h: 80, text: SECRET.priv, z: 1 } });
+    await new Promise((res) => setTimeout(res, 5200)); // Ein Stand darf fünf Sekunden alt sein
+    const a = await read(whole.token), f = await read(part.token);
+    check(a.status === 200 && f.status === 200 && !a.cookie, `Einbetten: Abruf → ${a.status} ${f.status}`);
+    check(a.text.includes(`${mark}-draussen`) && a.text.includes('im Rahmen') && f.text.includes('im Rahmen'), 'Einbetten: Inhalt fehlt');
+    check(!f.text.includes(mark), 'Einbetten: Rahmen verrät den Rest oder den Namen des Boards');
+    for (const t of [a.text, f.text]) check(!leaks(t).length && !/"(author|uid|assignee|thread|priv|session)"/.test(t) && !t.includes('owner'), `Einbetten: Nichtöffentliches → ${leaks(t)}`);
+    // Eine Anmeldung ändert nichts, und ohne Kennung hilft sie nicht
+    check((await read(whole.token, { Cookie: owner.cookie })).text === a.text, 'Einbetten: Anmeldung ändert den Inhalt');
+    for (const t of [null, 'x'.repeat(32), whole.token.slice(0, -1), `${whole.token}x`, whole.embed.id]) check((await read(t, { Cookie: owner.cookie })).status === 404, `Einbetten: Kennung ${t && t.length} gilt`);
+    check((await read(whole.token, { 'If-None-Match': a.etag })).status === 304, 'Einbetten: Unverändertes noch einmal geliefert');
+    // Die Kennung öffnet sonst nichts
+    const other = await fetch(BASE + url, { headers: { 'X-Embed-Token': whole.token } });
+    check(other.status === 401, `Einbetten: Kennung öffnet das Board → ${other.status}`);
+
+    // Ruhen und Enden
+    for (const c of [{ linkMax: 'private' }, { linkPasswordRequired: true }, { boardEmbedSites: '' }]) {
+      await set(c);
+      check((await read(whole.token)).status === 404 && (await owner.call('POST', `${url}/embeds`, {})).status === 403, `Einbetten: gilt trotz ${JSON.stringify(c)}`);
+      await set({ linkMax: 'edit', linkPasswordRequired: false, boardEmbedSites: 'intranet.example.org' });
+    }
+    check((await read(whole.token)).status === 200, 'Einbetten: ruht nach dem Aufheben weiter');
+    await owner.json('POST', `${url}/archive`);
+    check((await read(whole.token)).status === 200 && (await owner.call('POST', `${url}/embeds`, {})).status === 403, 'Einbetten: archiviertes Board');
+    await owner.json('DELETE', `${url}/archive`);
+    await db.query(`UPDATE board_embeds SET expires_at = now() - interval '1 minute' WHERE id = $1`, [part.embed.id]);
+    check((await read(part.token)).status === 404, 'Einbetten: abgelaufene gilt');
+    const alone = await owner.json('POST', `${url}/embeds`, { frameId: 'f1' });
+    const foreign = await ownBoard(editor, 'Anderes');
+    check((await editor.call('DELETE', `${foreign.url}/embeds/${whole.embed.id}`)).status === 404 && (await read(whole.token)).status === 200, 'Einbetten: über ein fremdes Board widerrufen');
+    await editor.json('DELETE', foreign.url);
+    await owner.json('DELETE', `${url}/embeds/${whole.embed.id}`);
+    check((await read(whole.token)).status === 404 && (await read(alone.token)).status === 200, 'Einbetten: Widerruf');
+    // Genau diese Einbettung ist vermerkt, und kein Eintrag des Boards nennt eine Kennung
+    const about = (e) => e.details?.board === id && e.details.embed === whole.embed.id;
+    check(await auditEntry(admin, 'embed_revoked', about) && await auditEntry(admin, 'embed_created', about) && await auditEntry(admin, 'embed_created', (e) => e.details?.embed === alone.embed.id), 'Einbetten: Sicherheitsprotokoll');
+    for (const event of ['embed_created', 'embed_revoked']) {
+      const entries = (await admin.json('GET', `/api/admin/audit?event=${event}`)).entries.filter((e) => e.details?.board === id);
+      check(entries.length === (event === 'embed_created' ? 3 : 1) && [whole, part, alone].every((x) => !JSON.stringify(entries).includes(x.token)), `Einbetten: ${entries.length} Einträge zu ${event}, oder einer nennt eine Kennung`);
+    }
+    // Wird der Rahmen verborgen, ist auch die Einbettung zu
+    await send({ op: 'patch', id: 'f1', set: { concealed: true }, unset: [] });
+    await new Promise((res) => setTimeout(res, 5200));
+    check((await read(alone.token)).status === 404, 'Einbetten: verborgener Rahmen bleibt sichtbar');
+    const listed = (await owner.json('GET', `${url}/embeds`)).embeds.find((e) => e.id === alone.embed.id);
+    check(listed.frame.available === false && listed.frame.title === '', `Einbetten: Titel eines verborgenen Rahmens → ${JSON.stringify(listed)}`);
+    await send({ op: 'patch', id: 'f1', set: {}, unset: ['concealed'] });
+    check((await read(alone.token)).status === 200, 'Einbetten: Rahmen wieder offen');
+    // Grenze je Board, auch bei gleichzeitigen Anfragen
+    await db.query(`INSERT INTO board_embeds (board_id, token_hash) SELECT $1, 'fuellung-' || n FROM generate_series(1, 16) n`, [id]);
+    const many = await Promise.all(Array.from({ length: 8 }, () => owner.call('POST', `${url}/embeds`, {})));
+    const active = Number((await db.query('SELECT count(*) AS n FROM board_embeds WHERE board_id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())', [id])).rows[0].n);
+    check(active === 20 && many.filter((x) => x.status === 201).length === 3 && many.filter((x) => x.status === 409).length === 5, `Einbetten: ${active} Einbettungen, ${many.map((x) => x.status)}`);
+    // Viele abgelaufene, neuer als alle gültigen: Die gültigen stehen vollständig und zuerst in der Liste
+    await db.query(`INSERT INTO board_embeds (board_id, token_hash, expires_at, created_at) SELECT $1, 'alt-' || n, now() - interval '1 hour', now() + interval '1 minute' FROM generate_series(1, 250) n`, [id]);
+    const shownList = (await owner.json('GET', `${url}/embeds`)).embeds;
+    check(shownList.length === 200 && shownList.slice(0, 20).every((e) => !e.expired) && shownList.slice(20).every((e) => e.expired), 'Einbetten: abgelaufene verdrängen gültige');
+    // Ruhezeit ist kein Nichtgebrauch: weder währenddessen noch gleich danach
+    const aged = () => db.query(`UPDATE board_embeds SET used_at = now() - interval '9 days' WHERE id = $1`, [alone.embed.id]);
+    const alive = async () => (await db.query('SELECT revoked_at FROM board_embeds WHERE id = $1', [alone.embed.id])).rows[0].revoked_at === null;
+    for (const [rest, end] of [[{ linkPasswordRequired: true }, { linkPasswordRequired: false }], [{ boardEmbedSites: '' }, { boardEmbedSites: 'intranet.example.org' }], [{ linkMax: 'private' }, { linkMax: 'edit' }]]) {
+      await set(rest);
+      await aged();
+      await set({ linkExpireDays: 7 });
+      check(await alive(), `Einbetten: endet während der Ruhe ${JSON.stringify(rest)}`);
+      await set(end);
+      await set({ linkExpireDays: 8 });
+      check(await alive() && (await read(alone.token)).status === 200, `Einbetten: endet nach der Ruhe ${JSON.stringify(rest)}`);
+      await set({ linkExpireDays: 0 });
+    }
+    await aged();
+    await owner.json('DELETE', url);
+    await set({ linkExpireDays: 7 });
+    check(await alive(), 'Einbetten: endet im Papierkorb');
+    await owner.json('POST', `/api/trash/${id}/restore`);
+    await set({ linkExpireDays: 8 });
+    check(await alive() && (await read(alone.token)).status === 200, 'Einbetten: endet nach dem Papierkorb');
+    await set({ linkExpireDays: 0 });
+    // Nichtgebrauch, Papierkorb, Abschalten
+    await db.query(`UPDATE board_embeds SET used_at = now() - interval '9 days' WHERE id = $1`, [alone.embed.id]);
+    await set({ linkExpireDays: 7 });
+    check((await read(alone.token)).status === 404, 'Einbetten: ungenutzte endet nicht');
+    await set({ linkExpireDays: 0 });
+    const last = JSON.parse(many.find((x) => x.status === 201).text).token;
+    check((await read(last)).status === 200, 'Einbetten: Gegenprobe');
+    await owner.json('DELETE', url);
+    check((await read(last)).status === 404, 'Einbetten: Board im Papierkorb');
+    // Anlegen und Abschalten im selben Augenblick: Danach gilt keine Einbettung mehr
+    const racer = await ownBoard(editor, 'Wettlauf');
+    for (let i = 0; i < 5; i++) {
+      await set({ boardEmbeds: true });
+      const [, ...made] = await Promise.all([set({ boardEmbeds: false }), ...Array.from({ length: 4 }, () => editor.call('POST', `${racer.url}/embeds`, {}))]);
+      const left = Number((await db.query('SELECT count(*) AS n FROM board_embeds WHERE revoked_at IS NULL')).rows[0].n);
+      check(left === 0 && made.every((x) => [201, 403].includes(x.status)), `Einbetten: ${left} überstehen das Abschalten, ${made.map((x) => x.status)}`);
+    }
+    // Dasselbe mit festgehaltener Reihenfolge: Die Einstellung ist geändert, aber noch nicht bestätigt, wenn das Anlegen beginnt
+    await set({ boardEmbeds: true });
+    await db.query('BEGIN');
+    await db.query(`UPDATE settings SET value = value || '{"boardEmbeds": false}' WHERE key = 'collab'`);
+    const waiting = editor.call('POST', `${racer.url}/embeds`, {});
+    const early = await Promise.race([waiting.then(() => true), new Promise((res) => setTimeout(() => res(false), 500))]);
+    await db.query('COMMIT');
+    check(!early && (await waiting).status === 403, 'Einbetten: Anlegen wartet nicht auf die Einstellung');
+    await editor.json('DELETE', racer.url);
+    await set({ boardEmbeds: false });
+    check(Number((await db.query('SELECT count(*) AS n FROM board_embeds WHERE revoked_at IS NULL')).rows[0].n) === 0, 'Einbetten: Abschalten widerruft nicht');
+    await closed('/embed', 'wieder aus');
+  } finally {
+    await db.end();
+  }
+  await set({ boardEmbedSites: '' });
+}
+
+// Konferenz: Adresse sehen alle mit Zugriff, ändern nur Besitzer; nach außen und in Kopien gelangt sie nicht
+async function conferences(people) {
+  const { admin, owner, editor, viewer, stranger, anon } = people;
+  const { id, url } = await ownBoard(owner, 'Konferenz', [{ id: 'k1', type: 'sticky', x: 0, y: 0, w: 50, h: 50, text: 'x', z: 1 }]);
+  for (const role of ['editor', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role });
+  const set = (collab) => admin.json('PUT', '/api/admin/settings', { collab });
+  const put = (p, body) => p.call('PUT', `${url}/conference`, body);
+  check((await owner.json('GET', `${url}/conference`)).enabled === false && (await put(owner, { url: 'https://meet.example.org/x' })).status === 403, 'Konferenz: ohne Einschalten möglich');
+  for (const bad of ['http://meet.example.org', 'https://u:p@meet.example.org', 'https://meet.example.org/?x', 'javascript:1']) check((await admin.call('PUT', '/api/admin/settings', { collab: { conferenceServer: bad } })).status === 400, `Konferenz: Server „${bad}“ angenommen`);
+  await set({ conference: true });
+  check((await put(owner, { generate: true })).status === 403, 'Konferenz: Raum ohne Server');
+  for (const bad of ['http://a.example', 'javascript:alert(1)', 'https://u:p@a.example/', 'https://a.example/\u202e', '', 5, {}]) check((await put(owner, { url: bad })).status === 400, `Konferenz: ${JSON.stringify(bad)} angenommen`);
+  const address = `https://meet.example.org/${SECRET.concealed}`;
+  await owner.json('PUT', `${url}/conference`, { url: address });
+  check((await viewer.json('GET', `${url}/conference`)).url === address, 'Konferenz: Ansehen sieht die Adresse nicht');
+  for (const p of [editor, viewer, stranger, anon]) check([401, 403].includes((await put(p, { url: null })).status), `Konferenz: ${p.name} ändert sie`);
+  for (const p of [stranger, anon]) check(!(await p.call('GET', `${url}/conference`)).text.includes(address), `Konferenz: ${p.name} sieht sie`);
+  const copy = (await owner.json('POST', `${url}/duplicate`, {})).id;
+  check((await owner.json('GET', `/api/boards/${copy}/conference`)).url === null, 'Konferenz: Kopie übernimmt die Adresse');
+  await owner.json('DELETE', `/api/boards/${copy}`);
+  await set({ conferenceServer: 'https://meet.example.org/' });
+  const one = await owner.json('PUT', `${url}/conference`, { generate: true }), two = await owner.json('PUT', `${url}/conference`, { generate: true });
+  check(/^https:\/\/meet\.example\.org\/board-[0-9a-f]{40}$/.test(one.url) && one.url !== two.url, `Konferenz: Raum → ${one.url}`);
+  check(await auditEntry(admin, 'conference_changed', (e) => e.details?.board === id && e.details.set === true && e.details.generated === true), 'Konferenz: Sicherheitsprotokoll');
+  const logged = (await admin.json('GET', '/api/admin/audit?event=conference_changed')).entries.filter((e) => e.details?.board === id);
+  check(logged.length === 3 && !/meet\.example|board-[0-9a-f]{40}/.test(JSON.stringify(logged)) && !JSON.stringify(logged).includes(SECRET.concealed), `Konferenz: ${logged.length} Einträge, oder einer nennt die Adresse`);
+  await owner.json('POST', `${url}/archive`);
+  check((await put(owner, { url: null })).status === 403 && (await viewer.json('GET', `${url}/conference`)).url === two.url, 'Konferenz: archiviert');
+  await owner.json('DELETE', `${url}/archive`);
+  await set({ conference: false });
+  check((await viewer.json('GET', `${url}/conference`)).url === null && (await put(owner, { url: null })).status === 200, 'Konferenz: nach dem Abschalten');
+  await set({ conferenceServer: '' });
+  await owner.json('DELETE', url);
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -2374,6 +2584,8 @@ async function main() {
     await linkCards(people);
     await activities(people);
     await boardSecurity(people, ids);
+    await embedding(people);
+    await conferences(people);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');
