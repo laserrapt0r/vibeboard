@@ -138,6 +138,23 @@ const tagW = (w) => Math.min(w * 0.3, 96);
 const tagH = (h) => Math.min(h * 0.16, 30);
 const snip = (w, h) => Math.min(w, h) * 0.22;
 
+// Wireframe: Höhe der Titelleiste, Feld am Ende einer Zeile, Kästchen mit Platz für die Beschriftung daneben
+const barH = (h) => Math.min(h * 0.16, 36);
+const endW = (w, h) => Math.min(h, w * 0.3);
+const knobW = (w, h) => Math.min(h * 1.6, w * 0.4);
+const box1 = (x, y, w, h) => {
+  const s = Math.min(h, w * 0.4) * 0.7;
+  return { x, y: y + (h - s) / 2, s, g: glyph(x + s / 2, y + h / 2, s) };
+};
+const mark = (x, y, w, h) => {
+  const s = Math.min(h, w * 0.4) * 0.7;
+  return { x: x + s + 8, y, w: Math.max(4, w - s - 10), h };
+};
+const tabD = (x, y, w, h) => {
+  const r = Math.min(w, h) * 0.2;
+  return `M${r1(x)},${r1(y + h)} V${r1(y + r)} Q${r1(x)},${r1(y)} ${r1(x + r)},${r1(y)} H${r1(x + w - r)} Q${r1(x + w)},${r1(y)} ${r1(x + w)},${r1(y + r)} V${r1(y + h)} Z`;
+};
+
 // Spiegelung einer offenen Klammer an der Mittelachse
 const braceD = (x, y, w, h, dir) => {
   const X = (f) => r1(dir > 0 ? x + w * f : x + w * (1 - f));
@@ -378,6 +395,108 @@ const CUSTOM = {
     name: T('Container-Rahmen'), size: [440, 280], def: { fill: 'transparent', dash: true, fontSize: 15, bold: true, align: 'left', valign: 'top' },
     draw: (x, y, w, h) => ({ main: rrectD(x, y, w, h, Math.min(w, h) * 0.05) }),
   },
+  // Wireframe: einfache Bausteine einer Oberfläche. Jeder trägt eine Beschriftung, Reiter und Menüpunkte sind darum einzelne Formen.
+  wfwindow: {
+    name: T('Fenster'), size: [560, 380], def: { fontSize: 14, align: 'left', valign: 'middle', text: T('Fenstertitel') }, text: (x, y, w, h) => ({ x: x + 10, y: y + 2, w: Math.max(4, w - barH(h) * 2.6 - 14), h: Math.max(4, barH(h) - 4) }),
+    draw(x, y, w, h) {
+      const b = barH(h), s = Math.min(b * 0.32, w * 0.06), cy = y + b / 2, at = (i) => x + w - b * (0.5 + i * 0.8) - s / 2;
+      return { main: rrectD(x, y, w, h, Math.min(8, h * 0.05)), lines: `${lineD(x, y + b, x + w, y + b)} ${lineD(at(2), cy, at(2) + s, cy)} ${rectD(at(1), cy - s / 2, s, s)} ${lineD(at(0), cy - s / 2, at(0) + s, cy + s / 2)} ${lineD(at(0) + s, cy - s / 2, at(0), cy + s / 2)}` };
+    },
+  },
+  wfphone: {
+    name: T('Telefonrahmen'), size: [260, 520], def: { fontSize: 14, valign: 'top' }, text: [0.08, 0.1, 0.84, 0.78, 2],
+    draw(x, y, w, h) {
+      const m = Math.min(w, h) * 0.05, top = h * 0.08, low = h * 0.08;
+      return { main: rrectD(x, y, w, h, Math.min(w, h) * 0.13), lines: `${rectD(x + m, y + top, w - m * 2, h - top - low)} ${lineD(x + w * 0.4, y + top / 2, x + w * 0.6, y + top / 2)} ${lineD(x + w * 0.36, y + h - low / 2, x + w * 0.64, y + h - low / 2)}` };
+    },
+  },
+  wftablet: {
+    name: T('Tablet-Rahmen'), size: [560, 400], def: { fontSize: 14, valign: 'top' }, text: [0.08, 0.08, 0.84, 0.84, 2],
+    draw(x, y, w, h) {
+      const m = Math.min(w, h) * 0.07;
+      return { main: rrectD(x, y, w, h, Math.min(w, h) * 0.07), lines: rectD(x + m, y + m, w - m * 2, h - m * 2) + ' ' + circleD(x + w / 2, y + m / 2, m * 0.12) };
+    },
+  },
+  wfbutton: { name: T('Knopf'), size: [140, 44], def: { fontSize: 15, bold: true, text: T('Knopf') }, text: [0, 0, 1, 1, 6], draw: (x, y, w, h) => ({ main: rrectD(x, y, w, h, Math.min(w, h) * 0.2) }) },
+  wfinput: {
+    name: T('Eingabefeld'), size: [260, 44], def: { fontSize: 14, align: 'left', text: T('Eingabe') }, text: [0.05, 0, 0.93, 1, 4],
+    draw: (x, y, w, h) => ({ main: rrectD(x, y, w, h, Math.min(w, h) * 0.1), lines: lineD(x + w * 0.025, y + h * 0.25, x + w * 0.025, y + h * 0.75) }),
+  },
+  wftextarea: {
+    name: T('Mehrzeiliges Feld'), size: [300, 130], def: { fontSize: 14, align: 'left', valign: 'top', text: T('Längerer Text') }, text: [0, 0, 1, 1, 10],
+    draw(x, y, w, h) {
+      const s = Math.min(16, Math.min(w, h) * 0.2), a = x + w - 3, b = y + h - 3;
+      return { main: rrectD(x, y, w, h, Math.min(w, h) * 0.04), lines: lineD(a - s, b, a, b - s) + ' ' + lineD(a - s / 2, b, a, b - s / 2) };
+    },
+  },
+  wfselect: {
+    name: T('Auswahlliste'), size: [240, 44], def: { fontSize: 14, align: 'left', text: T('Bitte wählen') }, text: (x, y, w, h) => ({ x: x + 10, y: y + 3, w: Math.max(4, w - endW(w, h) - 14), h: Math.max(4, h - 6) }),
+    draw(x, y, w, h) {
+      const e = endW(w, h), g = glyph(x + w - e / 2, y + h / 2, Math.min(e, h) * 0.5);
+      return { main: rrectD(x, y, w, h, Math.min(w, h) * 0.1), lines: lineD(x + w - e, y, x + w - e, y + h) + ' ' + g.open([[-0.4, -0.2], [0, 0.22], [0.4, -0.2]]) };
+    },
+  },
+  wfsearch: {
+    name: T('Suchfeld'), size: [280, 44], def: { fontSize: 14, align: 'left', text: T('Suchen') }, text: (x, y, w, h) => ({ x: x + endW(w, h) + 2, y: y + 3, w: Math.max(4, w - endW(w, h) - 12), h: Math.max(4, h - 6) }),
+    draw(x, y, w, h) {
+      const s = Math.min(endW(w, h), h) * 0.5, cx = x + endW(w, h) / 2 + s * 0.1, cy = y + h / 2;
+      return { main: rrectD(x, y, w, h, Math.min(w, h) / 2), lines: circleD(cx, cy - s * 0.1, s * 0.34) + ' ' + lineD(cx + s * 0.25, cy + s * 0.15, cx + s * 0.5, cy + s * 0.4) };
+    },
+  },
+  wfcheck: { name: T('Kontrollkästchen'), beside: true, hit: true, size: [220, 32], def: { fontSize: 14, align: 'left', text: T('Auswahl') }, text: mark, draw: (x, y, w, h) => { const b = box1(x, y, w, h); return { main: rrectD(b.x, b.y, b.s, b.s, b.s * 0.15), lines: b.g.open([[-0.28, 0.02], [-0.06, 0.26], [0.3, -0.24]]) }; } },
+  wfcheckoff: { name: T('Kontrollkästchen, leer'), beside: true, hit: true, size: [220, 32], def: { fontSize: 14, align: 'left', text: T('Auswahl') }, text: mark, draw: (x, y, w, h) => { const b = box1(x, y, w, h); return { main: rrectD(b.x, b.y, b.s, b.s, b.s * 0.15) }; } },
+  wfradio: { name: T('Optionsfeld'), beside: true, hit: true, size: [220, 32], def: { fontSize: 14, align: 'left', text: T('Auswahl') }, text: mark, draw: (x, y, w, h) => { const b = box1(x, y, w, h); return { main: circleD(b.x + b.s / 2, b.y + b.s / 2, b.s / 2), solid: circleD(b.x + b.s / 2, b.y + b.s / 2, b.s * 0.24) }; } },
+  wfradiooff: { name: T('Optionsfeld, leer'), beside: true, hit: true, size: [220, 32], def: { fontSize: 14, align: 'left', text: T('Auswahl') }, text: mark, draw: (x, y, w, h) => { const b = box1(x, y, w, h); return { main: circleD(b.x + b.s / 2, b.y + b.s / 2, b.s / 2) }; } },
+  wftoggle: {
+    name: T('Schalter'), beside: true, hit: true, size: [240, 34], def: { fontSize: 14, align: 'left', text: T('Einstellung') }, text: (x, y, w, h) => ({ x: x + knobW(w, h) + 8, y, w: Math.max(4, w - knobW(w, h) - 10), h }),
+    draw(x, y, w, h) {
+      const k = knobW(w, h), t = k / 2, cy = y + h / 2;
+      return { main: rrectD(x, cy - t / 2, k, t, t / 2), solid: circleD(x + k - t / 2, cy, t * 0.32) };
+    },
+  },
+  wftab: { name: T('Reiter'), size: [140, 44], def: { fontSize: 14, text: T('Reiter') }, text: [0, 0, 1, 1, 6], draw: (x, y, w, h) => ({ main: tabD(x, y, w, h) }) },
+  wftabon: { name: T('Reiter, aktiv'), size: [140, 44], def: { fontSize: 14, bold: true, text: T('Aktiver Reiter') }, text: [0, 0.1, 1, 0.9, 6], draw: (x, y, w, h) => ({ main: tabD(x, y, w, h), solid: rectD(x + w * 0.08, y, w * 0.84, Math.max(2, h * 0.09)) }) },
+  wfnav: {
+    name: T('Navigationsleiste'), size: [560, 52], def: { fontSize: 15, bold: true, align: 'left', text: T('Produktname') }, text: (x, y, w, h) => ({ x: x + endW(w, h) + 4, y: y + 3, w: Math.max(4, w - endW(w, h) * 2 - 8), h: Math.max(4, h - 6) }),
+    draw(x, y, w, h) {
+      const e = endW(w, h), s = Math.min(e, h) * 0.42, cy = y + h / 2, a = x + (e - s) / 2, cx = x + w - e / 2;
+      return { main: rectD(x, y, w, h), lines: `${[-1, 0, 1].map((i) => lineD(a, cy + i * s * 0.36, a + s, cy + i * s * 0.36)).join(' ')} ${circleD(cx, cy, s * 0.6)}` };
+    },
+  },
+  wfmenu: {
+    name: T('Menüpunkt'), size: [200, 40], def: { fontSize: 14, align: 'left', text: T('Menüpunkt') }, text: (x, y, w, h) => ({ x: x + 10, y: y + 2, w: Math.max(4, w - endW(w, h) - 12), h: Math.max(4, h - 4) }),
+    draw: (x, y, w, h) => ({ main: rectD(x, y, w, h), lines: glyph(x + w - endW(w, h) / 2, y + h / 2, Math.min(endW(w, h), h) * 0.4).open([[-0.2, -0.4], [0.22, 0], [-0.2, 0.4]]) }),
+  },
+  wftable: {
+    name: T('Tabelle (Skizze)'), size: [420, 200], def: { fontSize: 14, bold: true, align: 'left', text: T('Überschrift der Tabelle') }, text: [0, 0, 1, 0.2, 5],
+    draw: (x, y, w, h) => ({ main: rectD(x, y, w, h), lines: [0.2, 0.4, 0.6, 0.8].map((f) => lineD(x, y + h * f, x + w, y + h * f)).join(' ') + ' ' + [1 / 3, 2 / 3].map((f) => lineD(x + w * f, y + h * 0.2, x + w * f, y + h)).join(' ') }),
+  },
+  wflist: {
+    name: T('Liste (Skizze)'), size: [260, 200], def: { fontSize: 14, bold: true, align: 'left', text: T('Überschrift der Liste') }, text: [0, 0, 1, 0.22, 5],
+    draw: (x, y, w, h) => ({ main: rectD(x, y, w, h), lines: [0, 1, 2, 3].map((i) => { const cy = y + h * (0.33 + i * 0.18); return `${circleD(x + w * 0.08, cy, Math.min(w, h) * 0.03)} ${lineD(x + w * 0.16, cy, x + w * (i % 2 ? 0.7 : 0.88), cy)}`; }).join(' ') }),
+  },
+  wfimage: { name: T('Bildplatzhalter'), size: [240, 160], def: { fontSize: 14 }, text: [0.2, 0.38, 0.6, 0.24, 2], draw: (x, y, w, h) => ({ main: rectD(x, y, w, h), lines: ['0,0,.2,.2', '.8,.8,1,1', '1,0,.8,.2', '.2,.8,0,1'].map((l) => { const [a, b, c, d] = l.split(',').map(Number); return lineD(x + w * a, y + h * b, x + w * c, y + h * d); }).join(' ') }) },
+  wfslider: {
+    name: T('Schieberegler'), size: [240, 28], below: true, def: { fontSize: 13 },
+    draw(x, y, w, h) {
+      const t = Math.min(h * 0.24, w * 0.05), k = Math.min(h, w) / 2, cy = y + h / 2;
+      return { main: rrectD(x, cy - t / 2, w, t, t / 2), solid: circleD(x + w * 0.6, cy, k) };
+    },
+  },
+  wfprogress: {
+    name: T('Fortschrittsanzeige'), size: [240, 24], below: true, def: { fontSize: 13 },
+    draw(x, y, w, h) {
+      const m = Math.min(w, h) * 0.2;
+      return { main: rrectD(x, y, w, h, h / 2), solid: rrectD(x + m, y + m, (w - m * 2) * 0.6, h - m * 2, h / 2) };
+    },
+  },
+  wfdialog: {
+    name: T('Meldung'), size: [340, 180], def: { fontSize: 15, text: T('Möchtest du fortfahren?') }, text: [0.05, 0.06, 0.9, 0.56, 4],
+    draw(x, y, w, h) {
+      const bw = w * 0.26, bh = h * 0.18, by = y + h * 0.74;
+      return { main: rrectD(x, y, w, h, Math.min(w, h) * 0.06), lines: rrectD(x + w * 0.42, by, bw, bh, bh * 0.2), solid: rrectD(x + w * 0.7, by, bw, bh, bh * 0.2) };
+    },
+  },
 };
 
 for (const [k, s] of Object.entries(CUSTOM)) {
@@ -393,6 +512,8 @@ export const CATALOG_DEFAULTS = Object.fromEntries(Object.entries(CUSTOM).map(([
 export const CATALOG_BELOW = Object.keys(CUSTOM).filter((k) => CUSTOM[k].below);
 export const CATALOG_ROUND = Object.keys(CUSTOM).filter((k) => CUSTOM[k].round);
 export const CATALOG_HIT = new Set(Object.keys(CUSTOM).filter((k) => CUSTOM[k].hit));
+// Beschriftung steht neben der gefüllten Fläche, also auf dem Untergrund
+export const CATALOG_BESIDE = new Set(Object.keys(CUSTOM).filter((k) => CUSTOM[k].beside));
 export const CATALOG_COLUMNS = new Set(Object.keys(CUSTOM).filter((k) => CUSTOM[k].columns));
 // Text um 90° gedreht im Kopfstreifen links (Pool, Lane)
 export const CATALOG_VERTICAL = new Set(Object.keys(CUSTOM).filter((k) => CUSTOM[k].vertical));
@@ -438,6 +559,7 @@ export const SHAPE_PACKS = [
   { id: 'dfd', name: T('Data Flow'), keys: ['dfdprocess', 'rect', 'dfdstore'], labels: () => ({ rect: T('Externer Akteur') }) },
   { id: 'vsm', name: T('Value Stream'), keys: ['vsmprocess', 'vsmsupplier', 'vsminventory', 'vsmwarehouse', 'vsmkaizen', 'vsmpush', 'vsmpull', 'vsmdata'] },
   { id: 'arch', name: T('Architektur'), keys: ['archlayer', 'archservice', 'queue', 'container', 'archboundary'], labels: () => ({ queue: T('Warteschlange'), container: T('Container') }) },
+  { id: 'wireframe', name: T('Wireframe (Oberflächen)'), keys: ['wfwindow', 'wfphone', 'wftablet', 'browser', 'wfnav', 'wfmenu', 'wftab', 'wftabon', 'wfbutton', 'wfinput', 'wftextarea', 'wfselect', 'wfsearch', 'wfcheck', 'wfcheckoff', 'wfradio', 'wfradiooff', 'wftoggle', 'wfslider', 'wfprogress', 'wftable', 'wflist', 'wfimage', 'wfdialog'] },
   { id: 'net', name: T('Netzwerk & Rechenzentrum'), keys: ['router', 'switch', 'firewall', 'loadbalancer', 'accesspoint', 'internet', 'cloud', 'server', 'rack', 'storage', 'desktop', 'laptop', 'mobile', 'users'] },
   { id: 'it', name: T('Software & IT'), keys: ['server', 'cylinder', 'queue', 'container', 'browser', 'laptop', 'firewall', 'cloud', 'actor', 'component', 'gear', 'lock'] },
   { id: 'k8s', name: T('Container-Plattform'), keys: ['pod', 'deployment', 'k8sservice', 'ingress', 'k8snode', 'configmap', 'secret', 'volume'] },
@@ -485,6 +607,10 @@ export function shapeSynonyms() {
     activation: T('ausführung balken sequenzdiagramm'), fragment: T('alt opt loop rahmen sequenzdiagramm'), erweak: T('abhängig doppelter rahmen'), erkey: T('primärschlüssel unterstrichen id'), ertable: T('datenbank spalten zeilen schema krähenfuß'),
     dfdprocess: T('kreis yourdon verarbeitung'), dfdstore: T('datei ablage yourdon'), vsmprocess: T('wertstrom schritt arbeitsplatz'), vsmsupplier: T('fabrik firma werk'), vsminventory: T('lagerbestand i dreieck'),
     vsmwarehouse: T('supermarkt regal bestand'), vsmkaizen: T('verbesserung stern explosion'), vsmpush: T('schieben gestreift materialfluss'), vsmpull: T('ziehen kanban kreispfeil'), vsmdata: T('kennzahlen zykluszeit rüstzeit'),
+    wfwindow: T('mockup ui programm dialog rahmen'), wfphone: T('mockup smartphone handy mobil app'), wftablet: T('mockup gerät mobil app'), wfnav: T('mockup menü kopfzeile header menüleiste'), wfmenu: T('mockup eintrag navigation seitenleiste'),
+    wftab: T('mockup tab karteikarte'), wftabon: T('mockup tab karteikarte ausgewählt'), wfbutton: T('mockup button schaltfläche'), wfinput: T('mockup textfeld formular input'), wftextarea: T('mockup textfeld formular nachricht'),
+    wfselect: T('mockup dropdown klappliste combobox'), wfsearch: T('mockup lupe suche'), wfcheck: T('mockup checkbox haken'), wfcheckoff: T('mockup checkbox'), wfradio: T('mockup radio'), wfradiooff: T('mockup radio'), wftoggle: T('mockup toggle switch an aus'),
+    wfslider: T('mockup slider regler lautstärke'), wfprogress: T('mockup ladebalken fortschritt prozent'), wftable: T('mockup raster zeilen spalten'), wflist: T('mockup aufzählung einträge'), wfimage: T('mockup foto grafik platzhalter'), wfdialog: T('mockup dialog popup hinweis bestätigen'),
     archlayer: T('layer ebene tier'), archservice: T('microservice api backend'), archboundary: T('gruppe abgrenzung vpc grenze gestrichelt'),
   };
   for (const [k, s] of Object.entries(CUSTOM)) if (s.ev) out[k] = `${{ start, inter, end }[s.ev[0]]} ${mark[s.ev[1]]}`;

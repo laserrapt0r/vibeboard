@@ -6,7 +6,7 @@ Un tableau blanc collaboratif en ligne, auto-hébergé. Plusieurs personnes trav
 infini : avec des notes, des formes, des connecteurs, des cartes mentales, des commentaires, des votes et plus
 de 75 modèles pour des ateliers, des rétrospectives, le travail stratégique, le développement logiciel, la gestion de
 projet et la gestion des services informatiques. Pour les équipes de développement, il y a des blocs de code, des
-diagrammes à partir d'un texte (syntaxe Mermaid), des sessions d'estimation et un import de cartes depuis des exports
+diagrammes à partir d'un texte (syntaxe Mermaid ou PlantUML), des sessions d'estimation et un import de cartes depuis des exports
 Jira ou Excel. Pour le travail en équipe, il y a des notifications pour les @mentions, un historique d'activité, des
 droits d'animation, des équipes et des dossiers, des liens invités limités dans le temps et des visites guidées
 enregistrées. S'y ajoutent des comptes utilisateurs avec confirmation par e-mail et connexion à deux facteurs
@@ -31,7 +31,7 @@ facultative, des droits par tableau et une interface d'administration. Les donn�
 | ![Aperçu des tableaux avec « Mes tâches »](docs/screenshots/uebersicht.png) | ![Planification de sprint avec panneau des tâches et session d'estimation](docs/screenshots/sprint-schaetzrunde.png) |
 | **Aperçu :** tableaux personnels et partagés, « Mes tâches » sur tous les tableaux | **Planification de sprint :** cartes avec priorité et story points, panneau des tâches, session d'estimation avec cartes masquées |
 | ![Diagramme d'architecture avec connecteur courbe et points d'inflexion](docs/screenshots/architektur-verbinder.png) | ![Boîte de dialogue « Diagramme à partir d'un texte » avec aperçu en direct](docs/screenshots/diagramm-aus-text.png) |
-| **Connecteurs :** ancrage libre, courbes, points d'inflexion, extrémités de ligne | **Diagramme à partir d'un texte :** la syntaxe Mermaid devient des formes modifiables |
+| **Connecteurs :** ancrage libre, courbes, points d'inflexion, extrémités de ligne | **Diagramme à partir d'un texte :** la syntaxe Mermaid ou PlantUML devient des formes modifiables |
 | ![Conception d'API avec tableau et bloc de code](docs/screenshots/api-design-code.png) | ![Modèle Post-mortem d'incident](docs/screenshots/incident-postmortem.png) |
 | **Développement logiciel :** tableaux et blocs de code avec coloration syntaxique | **Gestion des services informatiques :** p. ex. post-mortem d'incident |
 | ![Galerie de modèles, catégorie Gestion des services informatiques](docs/screenshots/vorlagen.png) | ![Administration avec métriques système](docs/screenshots/administration.png) |
@@ -79,14 +79,14 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 |---------|---------------|
 | **Notes** | 16 couleurs, taille de police automatique, en option avec le nom de l'auteur ou de l'autrice |
 | **Texte** | Police (standard, avec empattement, machine à écrire), taille de police, couleur, gras, italique, alignement, arrière-plan ; gras, italique, souligné, barré, couleur et surligneur aussi pour des mots isolés ; liens sur des mots isolés, collage avec mise en forme |
-| **Formes** | 146 formes en onze packs : formes de base, organigramme selon ISO 5807, BPMN (événements par type, tâches, passerelles, pool, couloir), UML (classe, interface, objet, ligne de vie, fragment, etc.), ERD, flux de données, chaîne de valeur, architecture, réseau et centre de données (routeur, switch, pare-feu, répartiteur de charge, point d'accès, internet, serveur, baie de serveurs, système de stockage, PC, smartphone), logiciel et informatique, plateforme de conteneurs (pod, deployment, service, ingress, node, ConfigMap, secret, volume) – toutes des dessins originaux, avec remplissage, bordure, type de trait et texte |
+| **Formes** | 169 formes en douze packs : formes de base, organigramme selon ISO 5807, BPMN (événements par type, tâches, passerelles, pool, couloir), UML (classe, interface, objet, ligne de vie, fragment, etc.), ERD, flux de données, chaîne de valeur, architecture, réseau et centre de données (routeur, switch, pare-feu, répartiteur de charge, point d'accès, internet, serveur, baie de serveurs, système de stockage, PC, smartphone), logiciel et informatique, plateforme de conteneurs (pod, deployment, service, ingress, node, ConfigMap, secret, volume), wireframe (fenêtre, téléphone, bouton, champ de saisie, onglets, tableau, etc.) – toutes des dessins originaux, avec remplissage, bordure, type de trait et texte |
 | **Connecteurs** | droits, coudés ou courbes ; s'ancrent à n'importe quel endroit du contour (ou automatiquement) ; tirer sur la ligne la courbe, les points d'inflexion peuvent être insérés, déplacés et supprimés ; étiquette déplaçable ; 9 extrémités de ligne (flèche, losange, cercle, patte de corbeau, etc.), type de trait |
 | **Connexion rapide** | Cliquer sur les points d'un élément sélectionné, ou les faire glisser, pour créer des éléments reliés |
 | **Dessin libre** | Stylo, surligneur, gomme (traits entiers ou seulement la partie touchée) |
 | **Cadres** | Zones ou diapositives avec formats (16:9, 4:3, A4, carré, smartphone) ; le contenu suit lors du déplacement |
 | **Cartes** | Tâches avec description, responsable, date d'échéance, statut, priorité, story points, numéro de ticket, étiquettes et couleur |
 | **Blocs de code** | Code source avec coloration syntaxique pour 13 langages, numéros de ligne, thème clair ou sombre, bouton de copie |
-| **Diagramme à partir d'un texte** | Saisir des organigrammes et des diagrammes de séquence, d'états, de classes et entité-association en syntaxe Mermaid, avec aperçu en direct ; il en résulte des formes et des connecteurs normaux et modifiables |
+| **Diagramme à partir d'un texte** | Saisir des organigrammes et des diagrammes de séquence, d'états, de classes et entité-association en syntaxe Mermaid, ou des diagrammes de séquence, de classes, d'activités, d'états, de composants et de cas d'utilisation dans une partie de la syntaxe PlantUML, les lignes ignorées étant indiquées, avec aperçu en direct ; il en résulte des formes et des connecteurs normaux et modifiables |
 | **Tableaux** | Sélectionner des cellules et des plages ; copier et coller des cellules, aussi avec les tableurs ; par cellule gras, italique, souligné, barré, alignement, taille de police, couleur du texte et de la cellule ; insérer et supprimer des lignes/colonnes à n'importe quel endroit ; faire glisser les largeurs de colonne et les hauteurs de ligne ; utilisation au clavier comme dans un tableur ; colonnes en nombre, devise, pourcentage, barre de progression, date, sélection ou personne, avec totaux et cellules mises en évidence |
 | **Cartes mentales** | Sélectionner un nœud, puis **Tab** pour un nœud enfant et **Entrée** pour un nœud frère |
 | **Images** | par téléversement, glisser-déposer ou depuis le presse-papiers ; les grandes images sont réduites automatiquement |
@@ -214,6 +214,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Titres :** marquez des textes comme titre 1 à 5. Le plan, les lecteurs d’écran, SVG, PowerPoint et les signets PDF les utilisent.
 - **Bordures de cellules :** couleur et style de trait par cellule, ligne, colonne ou pour tout le tableau.
 - **Préréglages d’outils :** enregistrez sous un nom les réglages du stylo, du surligneur, des notes, des formes et du texte, et choisissez une taille de police par défaut.
+- **Palettes pour les cadres :** huit palettes recolorent un cadre avec ses notes, formes, textes et lignes, avec aperçu et une seule étape d’annulation. Les éléments verrouillés restent inchangés.
 - **Blocs de mise en page :** compositions groupées prêtes à l’emploi, comme une frise, une comparaison ou des chiffres clés.
 - **Connexions en liste :** Ctrl+. montre où mènent les lignes d’un élément et permet de s’y rendre, aussi avec un lecteur d’écran.
 - **Intégrer des tableaux dans d’autres pages :** Affichez un tableau ou un seul cadre dans votre intranet, en lecture seule et sans compte, avec expiration et révocable à tout moment. Désactivé par défaut ; l’administration indique les sites autorisés.
@@ -320,6 +321,7 @@ Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais)
 - Cadres sélectionnés, séparément, en PDF ou PNG
 - PowerPoint : une diapositive par cadre avec texte et formes modifiables, le titre du cadre dans le champ de titre
 - Dessin Visio (`.vsdx`) de tout le tableau avec formes, lignes, textes et tableaux modifiables ; ouvert dans LibreOffice Draw, non testé dans Visio
+- Fichier BPMN 2.0 (`.bpmn`) du tableau, des cadres choisis ou de la sélection, avec la disposition ; un dialogue indique ce que BPMN ne peut pas exprimer. Vérifié avec le schéma BPMN, non testé dans d'autres logiciels
 - Fichier PDF avec une page image par cadre dans l'ordre et la taille du cadre, titres en signets, généré dans le navigateur ; « Imprimer en PDF » garde le texte sélectionnable
 - JSON comme sauvegarde ; import dans le tableau ou comme nouveau tableau
 - Cartes depuis CSV/tableaux, diagrammes à partir d'un texte (voir ci-dessus)
@@ -906,6 +908,6 @@ Exceptions et contenus de tiers, détails dans [THIRD_PARTY_NOTICES.md](THIRD_PA
 - **Mots de passe courants** : [SecLists](https://github.com/danielmiessler/SecLists) (MIT).
 
 Les noms de produits et de méthodes mentionnés (p. ex. Jira, Azure DevOps, Excel, Microsoft Teams, Slack, Mattermost, Rocket.Chat,
-Matrix, Kubernetes, Mermaid, UML, BPMN) appartiennent à leurs titulaires respectifs et ne servent qu'à la description ; cela n'implique
+Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN) appartiennent à leurs titulaires respectifs et ne servent qu'à la description ; cela n'implique
 aucun lien ni aucune approbation. vibeboard est un projet open source indépendant, sans lien avec Vibe, Inc. ni avec
 ses produits. Il n'y a aucune garantie ; voir [LICENSE](LICENSE).

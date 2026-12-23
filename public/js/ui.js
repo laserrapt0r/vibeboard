@@ -891,6 +891,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     { label: T('Als PNG exportieren'), icon: 'download', onClick: () => exportPng(true) },
     only === 'frame' && chosenFrames().length ? { label: one ? T('Frame als PDF') : T('Frames als PDF'), icon: 'present', onClick: () => exportFrames('pdf') } : null,
     only === 'frame' && chosenFrames().length ? { label: one ? T('Frame als PNG') : T('Frames als PNG (je Frame eine Datei)'), icon: 'image', onClick: () => exportFrames('png') } : null,
+    only === 'frame' || sel.some(isBpmnShape) ? { label: T('Auswahl als BPMN-Datei'), icon: 'diagram', onClick: () => exportBpmn(true) } : null,
     one && only === 'table' ? { label: T('Tabelle als CSV exportieren'), icon: 'table', onClick: () => exportTableCsv(one.id) } : { label: T('Als CSV exportieren'), icon: 'table', onClick: () => exportCsv(true) },
     app.guest ? null : { label: T('Als Vorlage speichern …'), icon: 'template', onClick: () => app.emit('saveTemplate', true) }] : []),
     '-',
@@ -2364,6 +2365,28 @@ async function exportVsdx() {
   }
 }
 
+// Prozessmodell: gewählte Frames mit ihrem Inhalt, sonst die Auswahl, sonst das ganze Board. Was hinausdarf, entscheidet exportable.
+async function exportBpmn(selection = false) {
+  if (!app.canCopy) return;
+  const all = exportable().all.filter((e) => !e.concealed);
+  const picked = selection ? new Set(usableSelection().map((e) => e.id)) : null;
+  const chosen = selection ? chosenFrames() : [];
+  try {
+    const { buildBpmn } = await import('./bpmn-export.js');
+    const name = chosen.length === 1 ? chosen[0].title || app.name : app.name;
+    const { xml, count, notes } = buildBpmn(picked ? all.filter((e) => picked.has(e.id)) : all, name);
+    if (!count) return toast(T('Keine BPMN-Formen gefunden. Sie stehen im Panel „Alle Formen“ unter „BPMN (Prozesse)“.'), 6000);
+    download(safeName(chosen.length === 1 ? `${app.name}_${name}` : app.name) + '.bpmn', new Blob([xml], { type: 'application/xml' }));
+    if (!notes.length) return toast(T('BPMN-Datei erstellt'));
+    const m = modal(T('BPMN-Datei erstellt'), h('div', { class: 'form bpmn-notes' },
+      h('p', {}, T('Nicht alles ließ sich in BPMN ausdrücken. Das fehlt in der Datei oder ist dort vereinfacht:')),
+      h('ul', {}, notes.map((x) => h('li', {}, `${x.text}: ${x.n}`))),
+      h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))));
+  } catch (e) {
+    toast(T('Export fehlgeschlagen: ') + e.message, 6000);
+  }
+}
+
 const importInput = h('input', { type: 'file', accept: '.json,application/json,.drawio,.pptx', style: { display: 'none' } });
 document.body.append(importInput);
 importInput.addEventListener('change', () => {
@@ -2402,6 +2425,9 @@ app.on('importFile', importFile);
 
 const uploadLabel = () => (filesAllowed() ? T('Bild oder Datei hier einfügen …') : T('Bild hier einfügen …'));
 
+const BPMN_KEYS = new Set(SHAPE_PACKS.find((p) => p.id === 'bpmn').keys.filter((k) => k !== 'roundrect' && k !== 'annotleft'));
+const isBpmnShape = (e) => e.type === 'shape' && BPMN_KEYS.has(e.shape);
+
 // Auch die Befehlssuche bietet diese Einträge an
 export const exportItems = () => (!app.canCopy ? [] : [
   { header: T('Exportieren') },
@@ -2414,6 +2440,8 @@ export const exportItems = () => (!app.canCopy ? [] : [
   { label: T('PDF drucken (Text markierbar)'), icon: 'present', onClick: printPdf },
   { label: T('Als PowerPoint-Datei'), icon: 'present', onClick: exportPptx },
   { label: T('Als Visio-Zeichnung'), icon: 'shape', onClick: exportVsdx },
+  { label: T('Als BPMN-Datei (Prozessmodell)'), icon: 'diagram', onClick: () => exportBpmn(false) },
+  app.sel.size ? { label: T('Auswahl als BPMN-Datei'), icon: 'diagram', onClick: () => exportBpmn(true) } : null,
   { label: T('Als CSV-Tabelle'), icon: 'table', onClick: () => exportCsv(false) },
   app.sel.size ? { label: T('Auswahl als CSV'), icon: 'table', onClick: () => exportCsv(true) } : null,
   { label: T('Als JSON-Datei (Backup)'), icon: 'download', onClick: exportJson },
@@ -2428,7 +2456,7 @@ export const importItems = () => (app.viewOnly ? [] : [
   { label: T('Tabelle aus Datei (Excel, OpenDocument, CSV) …'), icon: 'table', onClick: () => app.emit('importTable') },
   { label: T('Karten aus CSV / Jira-Export …'), icon: 'card', onClick: () => app.emit('openCsvImport') },
   app.guest ? null : { label: T('Jira / Azure DevOps verbinden …'), icon: 'link', onClick: () => app.emit('openTracker') },
-  { label: T('Diagramm aus Text (Mermaid) …'), icon: 'diagram', onClick: () => app.emit('openDiagramText') },
+  { label: T('Diagramm aus Text (Mermaid, PlantUML) …'), icon: 'diagram', onClick: () => app.emit('openDiagramText') },
   { label: T('Organigramm …'), icon: 'users', onClick: () => app.emit('openOrgChart') },
   '-',
   { header: T('Auf das Board legen') },

@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.44.0] – 2026-12-23
+
+### Hinzugefügt
+- **BPMN-Export:** Auswahl, Frames oder das ganze Board als BPMN-2.0-Datei mit Diagrammteil. Was BPMN nicht ausdrücken kann, nennt ein Dialog.
+- **Diagramme aus PlantUML:** Sequenz-, Klassen-, Aktivitäts-, Zustands-, Komponenten- und Use-Case-Diagramme werden zu bearbeitbaren Formen. Übersprungenes steht mit Zeilennummer unter der Vorschau.
+- **Formenpaket „Wireframe (Oberflächen)“:** Fenster, Telefon, Knopf, Eingabefeld, Auswahl, Reiter, Tabelle und weitere Bausteine für Skizzen von Oberflächen.
+- **Farbschemata für Frames:** Acht Schemata färben einen Frame mit seinen Notizen, Formen, Texten und Linien. Eine Vorschau zeigt das Ergebnis, „Rückgängig“ nimmt alles in einem Schritt zurück.
+
+### Geändert
+- Die Vorlage „Prozessmodell (BPMN): Störung“ nutzt die Formen Pool und Lane. Boards, die schon daraus entstanden sind, bleiben unverändert.
+- „Diagramm aus Text“ begrenzt die Textlänge und die Zahl der Schritte und Teilnehmenden je Diagramm.
+
 ## [4.43.0] – 2026-12-23
 
 ### Hinzugefügt

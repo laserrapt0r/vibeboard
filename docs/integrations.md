@@ -55,3 +55,10 @@ items is shown.
 The PowerPoint export creates one slide per frame. Exported files open in LibreOffice; PowerPoint itself hasn't been tested.
 
 The Visio export (`.vsdx`) puts the whole board on one page. It has been opened in LibreOffice Draw; Visio itself hasn't been tested.
+
+The BPMN export (`.bpmn`) writes the BPMN shapes of the board, the selected frames or the selection as BPMN 2.0 XML including the
+diagram layout. The structure was checked against the BPMN 2.0 XML schema; other BPMN tools haven't been tested. A dialog lists what
+couldn't be expressed in BPMN. There is no BPMN import.
+
+The PlantUML import reads a fixed subset of the syntax in the browser. It never runs the preprocessor (`!include`, `!define`) and
+contacts no server. Skipped lines are listed with their line numbers.

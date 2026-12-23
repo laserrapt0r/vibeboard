@@ -10,7 +10,7 @@
 - **Geändert in 3.6.0:** Mindestens 75 Vorlagen; neue Kategorien:
   - **UML:** Klassendiagramm, Anwendungsfalldiagramm, Aktivitätsdiagramm (mit Verantwortungsbereichen), Zustandsdiagramm, Komponentendiagramm, Verteilungsdiagramm; das Sequenzdiagramm wechselt in diese Kategorie.
   - **IT-Infrastruktur:** Netzwerkplan, Rack-Belegung, Container-Plattform (Cluster).
-  - **IT-Service-Management:** zusätzlich Prozessmodell (BPMN): Störung.
+  - **IT-Service-Management:** zusätzlich Prozessmodell (BPMN): Störung (geändert in 4.44.0: mit den Formen Pool und Lane, damit der BPMN-Export sie versteht).
 - **Akzeptanzkriterien:**
   - Jede Vorlage liegt in einem benannten Frame und besteht aus normalen, bearbeitbaren Elementen.
   - Hintergrundflächen von Vorlagen sind gesperrt, damit Inhalte darauf abgelegt werden können.

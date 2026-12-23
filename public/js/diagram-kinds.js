@@ -68,7 +68,7 @@ const cosmetic = (l) => STYLED.test(l) || /^acc(?:Title|Descr)\s*:/.test(l) ||
 
 const unclosed = (l) => new Error(T`Nicht abgeschlossen: „${l.slice(0, 40)}“`);
 
-function graph() {
+export function graph() {
   const g = { dir: 'TB', nodes: new Map(), order: [], edges: [], groups: [] };
   g.add = (id, props = {}) => {
     if (!g.nodes.has(id)) {
@@ -86,12 +86,15 @@ function graph() {
   return g;
 }
 
-const NOTE = { shape: 'note', style: ['#fff9b1', '#c9a800'] };
-const line = (from, to, o = {}) => ({ from, to, arrow: 'none', arrowStart: 'none', label: '', ...o });
+export const NOTE = { shape: 'note', style: ['#fff9b1', '#c9a800'] };
+export const line = (from, to, o = {}) => ({ from, to, arrow: 'none', arrowStart: 'none', label: '', ...o });
 
 /* ---------------- Zustände ---------------- */
 
-export function parseState(text) {
+export const parseState = (text) => readState(linesOf(text));
+
+/** Zeilen ohne Kommentare und ohne Kopfzeile; auch plantuml-parse.js schreibt seine Zustände so auf */
+export function readState(lines) {
   const g = graph();
   const scopes = [];           // offene zusammengesetzte Zustände
   const composite = new Map(); // Kennung → Gruppe
@@ -118,7 +121,7 @@ export function parseState(text) {
   const edge = new RegExp(`^(\\[\\*\\]|${NAME})\\s*-->\\s*(\\[\\*\\]|${NAME})\\s*(?::\\s*(.*))?$`, 'u');
   const open = new RegExp(`^state\\s+(?:"([^"]*)"\\s+as\\s+)?(${NAME})\\s*(\\{|<<(\\w+)>>|\\[\\[(\\w+)\\]\\])?$`, 'u');
   const about = new RegExp(`^(${NAME})\\s*(?::\\s*(.+))?$`, 'u');
-  for (const l of linesOf(text)) {
+  for (const l of lines) {
     let m;
     if (note) {
       if (/^end note$/i.test(l)) {
@@ -183,7 +186,7 @@ export function parseState(text) {
 
 /* ---------------- Klassen und Datenmodelle: Kästen mit Abschnitten ---------------- */
 
-function boxed(n, shape, sections, style) {
+export function boxed(n, shape, sections, style) {
   const text = sections.map((s) => s.join('\n')).join('\n--\n');
   const all = sections.flat();
   const w = Math.max(160, Math.min(460, Math.ceil(Math.max(...all.map((l) => measure(l, FONT_SIZE, true)), 0)) + 28));
@@ -192,9 +195,9 @@ function boxed(n, shape, sections, style) {
 }
 
 // Beschriftung mit Vielfachheiten an beiden Enden: Ein Verbinder trägt nur einen Text
-const withCounts = (label, a, b) => [cleanLabel(label), a || b ? `(${a || '–'} : ${b || '–'})` : ''].filter(Boolean).join(' ');
+export const withCounts = (label, a, b) => [cleanLabel(label), a || b ? `(${a || '–'} : ${b || '–'})` : ''].filter(Boolean).join(' ');
 
-const HEADS = { '<|': 'triangle', '|>': 'triangle', '*': 'diamondFilled', o: 'diamond', '<': 'open', '>': 'open', '()': 'circle' };
+export const HEADS = { '<|': 'triangle', '|>': 'triangle', '*': 'diamondFilled', o: 'diamond', '<': 'open', '>': 'open', '()': 'circle' };
 
 export function parseClass(text) {
   const g = graph();
@@ -252,8 +255,8 @@ export function parseClass(text) {
 }
 
 // Zeichen am Linienende → [Linienende, Vielfachheit]
-const LEFT = { '|o': ['bar', '0..1'], '||': ['bar', '1'], '}o': ['crow', '0..*'], '}|': ['crow', '1..*'] };
-const RIGHT = { 'o|': LEFT['|o'], '||': LEFT['||'], 'o{': LEFT['}o'], '|{': LEFT['}|'] };
+export const LEFT = { '|o': ['bar', '0..1'], '||': ['bar', '1'], '}o': ['crow', '0..*'], '}|': ['crow', '1..*'] };
+export const RIGHT = { 'o|': LEFT['|o'], '||': LEFT['||'], 'o{': LEFT['}o'], '|{': LEFT['}|'] };
 
 export function parseEr(text) {
   const g = graph();

@@ -5,7 +5,7 @@
 Ein selbst gehostetes, kollaboratives Online-Whiteboard. Mehrere Personen arbeiten gleichzeitig auf einer
 unendlichen Leinwand: mit Notizen, Formen, Verbindungen, Mindmaps, Kommentaren, Abstimmungen und über 75
 Vorlagen für Workshops, Retrospektiven, Strategiearbeit, Softwareentwicklung, Projektmanagement und
-IT-Service-Management. Für Entwicklungsteams gibt es Code-Blöcke, Diagramme aus Text (Mermaid-Schreibweise),
+IT-Service-Management. Für Entwicklungsteams gibt es Code-Blöcke, Diagramme aus Text (Mermaid- oder PlantUML-Schreibweise),
 Schätzrunden und einen Kartenimport aus Jira- oder Excel-Exporten. Für die Arbeit im Team gibt es Benachrichtigungen
 bei @Erwähnungen, einen Aktivitätsverlauf, Moderationsrechte, Teams und Ordner, befristete Gastlinks und
 aufgezeichnete Rundgänge. Dazu gibt es Benutzerkonten mit E-Mail-Bestätigung und optionaler Zwei-Faktor-Anmeldung,
@@ -30,7 +30,7 @@ Rechte pro Board und eine Administrationsoberfläche. Die Daten liegen in Postgr
 | ![Board-Übersicht mit „Meine Aufgaben“](docs/screenshots/uebersicht.png) | ![Sprint-Planung mit Aufgaben-Panel und Schätzrunde](docs/screenshots/sprint-schaetzrunde.png) |
 | **Übersicht:** eigene und geteilte Boards, „Meine Aufgaben“ über alle Boards | **Sprint-Planung:** Karten mit Priorität und Story Points, Aufgaben-Panel, Schätzrunde mit verdeckten Karten |
 | ![Architekturdiagramm mit gebogenem Verbinder und Knickpunkten](docs/screenshots/architektur-verbinder.png) | ![Dialog „Diagramm aus Text“ mit Live-Vorschau](docs/screenshots/diagramm-aus-text.png) |
-| **Verbinder:** frei andocken, biegen, Knickpunkte, Linienenden | **Diagramm aus Text:** Mermaid-Schreibweise wird zu bearbeitbaren Formen |
+| **Verbinder:** frei andocken, biegen, Knickpunkte, Linienenden | **Diagramm aus Text:** Mermaid- und PlantUML-Schreibweise wird zu bearbeitbaren Formen |
 | ![API-Design mit Tabelle und Code-Block](docs/screenshots/api-design-code.png) | ![Vorlage Incident-Postmortem](docs/screenshots/incident-postmortem.png) |
 | **Softwareentwicklung:** Tabellen und Code-Blöcke mit Syntaxhervorhebung | **IT-Service-Management:** z. B. Incident-Postmortem |
 | ![Vorlagen-Galerie, Kategorie IT-Service-Management](docs/screenshots/vorlagen.png) | ![Administration mit Systemmetriken](docs/screenshots/administration.png) |
@@ -78,14 +78,14 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 |---------|---------------|
 | **Notizen** | 16 Farben, automatische Schriftgröße, optional mit Name der Autorin bzw. des Autors |
 | **Text** | Schriftart (Standard, Serifen, Schreibmaschine), Schriftgröße, Farbe, fett, kursiv, Ausrichtung, Hintergrund; Fett, Kursiv, Unterstrichen, Durchgestrichen, Farbe und Textmarker auch für einzelne Wörter; Links an einzelnen Wörtern, formatiertes Einfügen |
-| **Formen** | 146 Formen in elf Paketen: Grundformen, Flussdiagramm nach ISO 5807, BPMN (Ereignisse je Art, Aufgaben, Gateways, Pool, Lane), UML (Klasse, Schnittstelle, Objekt, Lebenslinie, Fragment u. a.), ERD, Data Flow, Value Stream, Architektur, Netzwerk & Rechenzentrum (Router, Switch, Firewall, Load Balancer, Access Point, Internet, Server, Serverschrank, Speichersystem, PC, Smartphone), Software & IT, Container-Plattform (Pod, Deployment, Service, Ingress, Node, ConfigMap, Secret, Volume) – alles eigene Zeichnungen, mit Füllung, Rahmen, Strichart und Text |
+| **Formen** | 169 Formen in zwölf Paketen: Grundformen, Flussdiagramm nach ISO 5807, BPMN (Ereignisse je Art, Aufgaben, Gateways, Pool, Lane), UML (Klasse, Schnittstelle, Objekt, Lebenslinie, Fragment u. a.), ERD, Data Flow, Value Stream, Architektur, Netzwerk & Rechenzentrum (Router, Switch, Firewall, Load Balancer, Access Point, Internet, Server, Serverschrank, Speichersystem, PC, Smartphone), Software & IT, Container-Plattform (Pod, Deployment, Service, Ingress, Node, ConfigMap, Secret, Volume), Wireframe (Fenster, Telefon, Knopf, Eingabefeld, Reiter, Tabelle u. a.) – alles eigene Zeichnungen, mit Füllung, Rahmen, Strichart und Text |
 | **Verbindungen** | gerade, gewinkelt oder als Kurve; docken an jeder Stelle des Umrisses an (oder automatisch); Linie ziehen biegt sie, Knickpunkte einfügen, verschieben und entfernen; verschiebbare Beschriftung; 9 Linienenden (Pfeil, Raute, Kreis, Krähenfuß u. a.), Strichart |
 | **Quick Connect** | Punkte an einem ausgewählten Element anklicken oder ziehen, um verbundene Elemente zu erzeugen |
 | **Freihand** | Stift, Marker (mit Umschalt gerade), Radierer (wahlweise ganze Striche oder nur Berührtes) |
 | **Frames** | Bereiche bzw. Folien mit Formaten (16:9, 4:3, A4, Quadrat, Smartphone); der Inhalt wandert beim Verschieben mit |
 | **Karten** | Aufgaben mit Beschreibung, Zuständigkeit, Fälligkeitsdatum, Status, Priorität, Story Points, Ticketnummer, Labels und Farbe |
 | **Code-Blöcke** | Quelltext mit Syntaxhervorhebung für 13 Sprachen, Zeilennummern, hellem oder dunklem Schema, Kopieren-Knopf |
-| **Diagramm aus Text** | Fluss-, Sequenz-, Zustands- und Klassendiagramme sowie Datenmodelle (ER) in Mermaid-Schreibweise eingeben, mit Live-Vorschau; es entstehen normale, bearbeitbare Formen und Verbindungen |
+| **Diagramm aus Text** | Fluss-, Sequenz-, Zustands- und Klassendiagramme sowie Datenmodelle (ER) in Mermaid-Schreibweise oder Sequenz-, Klassen-, Aktivitäts-, Zustands-, Komponenten- und Use-Case-Diagramme in einem Teil der PlantUML-Schreibweise eingeben, mit Live-Vorschau; übersprungene Zeilen werden genannt; es entstehen normale, bearbeitbare Formen und Verbindungen |
 | **Tabellen** | Zellen und Bereiche auswählen; Zellen kopieren und einfügen, auch mit Tabellenprogrammen; je Zelle fett, kursiv, unterstrichen, durchgestrichen, Ausrichtung, Schriftgröße, Text- und Zellenfarbe; Zeilen/Spalten an beliebiger Stelle einfügen und löschen; Spaltenbreiten und Zeilenhöhen ziehen; Tastaturbedienung wie in einer Tabellenkalkulation; Spalten als Zahl, Währung, Prozent, Fortschrittsbalken, Datum, Auswahl oder Person, mit Summen und hervorgehobenen Zellen |
 | **Mindmaps** | Knoten auswählen, dann **Tab** für einen Unterknoten und **Umschalt+Enter** für einen Geschwisterknoten; beim Tippen genügt **Enter** |
 | **Bilder** | per Upload, Drag & Drop oder aus der Zwischenablage; große Bilder werden automatisch verkleinert |
@@ -209,6 +209,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Überschriften:** Texte als Überschrift 1 bis 5 kennzeichnen. Gliederung, Bildschirmleser, SVG, PowerPoint und PDF-Lesezeichen nutzen das.
 - **Zellrahmen:** Farbe und Strichart je Zelle, Zeile, Spalte oder für die ganze Tabelle.
 - **Voreinstellungen der Werkzeuge:** Einstellungen von Stift, Marker, Notiz, Form und Text unter einem Namen merken und eine Standardschriftgröße wählen.
+- **Farbschemata für Frames:** Acht Schemata färben einen Frame mit seinen Notizen, Formen, Texten und Linien, mit Vorschau und einem Rückgängig-Schritt. Gesperrtes bleibt, wie es ist.
 - **Layout-Bausteine:** fertig gruppierte Anordnungen wie Zeitstrahl, Gegenüberstellung oder Kennzahlen.
 - **Verbindungen als Liste:** Strg+. zeigt, wohin die Linien eines Elements führen, und springt dorthin, auch für Bildschirmleser.
 - **Linkvorschau und eingebettete Inhalte:** Eingefügte Webadressen werden zu Karten mit Titel, Beschreibung und Bild; Inhalte von Hosts, die die Administration erlaubt, etwa Videos, öffnen sich nach einem Klick direkt auf dem Board. Beides ist standardmäßig aus.
@@ -312,6 +313,7 @@ Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
 - Ausgewählte Frames einzeln als PDF oder PNG
 - PowerPoint: eine Folie je Frame mit bearbeitbarem Text und Formen, der Frame-Titel steht im Titelfeld
 - Visio-Zeichnung (`.vsdx`) des ganzen Boards mit bearbeitbaren Formen, Linien, Texten und Tabellen; geöffnet in LibreOffice Draw, nicht in Visio selbst geprüft
+- BPMN-2.0-Datei (`.bpmn`) des Boards, gewählter Frames oder der Auswahl, mit Anordnung; ein Dialog nennt, was BPMN nicht ausdrücken kann. Gegen das BPMN-Schema geprüft, nicht in anderen Programmen
 - PDF-Datei mit einer Bildseite je Frame in Reihenfolge und Größe des Frames, Frame-Titel als Lesezeichen, im Browser erzeugt; „PDF drucken“ lässt den Text markierbar
 - JSON als Backup; Import ins Board oder als neues Board
 - Karten aus CSV/Tabellen, Diagramme aus Text (siehe oben)
@@ -897,6 +899,6 @@ Ausnahmen und Inhalte Dritter, Details in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_N
 - **Häufige Kennwörter**: [SecLists](https://github.com/danielmiessler/SecLists) (MIT).
 
 Erwähnte Produkt- und Methodennamen (z. B. Jira, Azure DevOps, Excel, Microsoft Teams, Slack, Mattermost, Rocket.Chat,
-Matrix, Kubernetes, Mermaid, UML, BPMN) gehören ihren jeweiligen Inhabern und dienen nur der Beschreibung; das bedeutet
+Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN) gehören ihren jeweiligen Inhabern und dienen nur der Beschreibung; das bedeutet
 keine Verbindung oder Billigung. vibeboard ist ein unabhängiges Open-Source-Projekt ohne Verbindung zu Vibe, Inc. oder
 deren Produkten. Es gibt keine Gewährleistung; siehe [LICENSE](LICENSE).

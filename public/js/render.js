@@ -3,7 +3,7 @@ import { T, LOCALE, DEC } from './i18n.js';
 import { STATUS, statusOf } from './board-status.js';
 import { esc, FONT, fontOf, fontStack, wrap, fitText, measure, contrastText, inkOn, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
-import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
+import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_BESIDE, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
 import { jumpPath, JumpBook } from './line-jumps.js';
 import { isIconKey, iconReady, iconBody, iconMissing, iconBox as iconViewBox, iconMode, loadFor } from './icons.js';
@@ -261,7 +261,7 @@ const ICON_F = 0.7;
 const LABEL_BELOW = new Set(['event', 'eventinter', 'eventend', 'gatewayx', 'gatewayplus', 'gatewayo', 'initial', 'final', 'forkbar', ...CATALOG_BELOW]);
 export const labelBelow = (k) => LABEL_BELOW.has(k) || isIconKey(k);
 // Beschriftung liegt auf dem Board-Hintergrund statt auf der Füllung der Form
-export const labelOutside = (k) => labelBelow(k) || ICON_SHAPES.has(k) || k === 'actor';
+export const labelOutside = (k) => labelBelow(k) || ICON_SHAPES.has(k) || CATALOG_BESIDE.has(k) || k === 'actor';
 const iconSize = (w, h) => Math.min(w, h * ICON_F);
 // Text steht um 90° gedreht (Kopfstreifen von Pool und Lane)
 export const textRotated = (k) => CATALOG_VERTICAL.has(k);
