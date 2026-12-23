@@ -122,10 +122,19 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     const r = await api(B, 'PUT', '/api/auth/me/shape-packs', { off: [] });
     if (r.status !== 200) throw new Error('Zwischenspeicher nicht verworfen: ' + r.status);
   };
+  // Wartet, bis der Server die Sitzungen von selbst beendet hat
+  const swept = async () => {
+    for (let i = 0; i < 100; i++) {
+      if (!(await db.query('SELECT 1 FROM sessions WHERE user_id = $1', [ben])).rows.length) return true;
+      await wait(200);
+    }
+    return false;
+  };
   // Abgelaufen. Beim Rückfall erfährt der Browser den Grund nicht vom Server, sondern von seiner eigenen Uhr, und die ist im Test ja nicht
   // wirklich weitergelaufen. Wiederholt, weil eine Antwort aus dem Zwischenspeicher noch den alten Stand nennen kann.
   const expire = async (transport) => {
     await age(ben, 6);
+    if (transport) await swept();
     if (transport) await B.evaluate(() => import('/js/idle.js').then((i) => {
       setInterval(() => i.update(300000, 0), 300);
     }));
@@ -178,8 +187,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     await core(B, (c) => c.act(() => c.updateEl('n1', { text: 'noch nicht gespeichert' })));
     await age(ben, 6);
     await until(B, 'Änderung wartet', `import('/js/core.js').then((c) => c.app.sync.unsaved)`);
-    for (let i = 0; i < 100 && (await db.query('SELECT 1 FROM sessions WHERE user_id = $1', [ben])).rows.length; i++) await wait(200);
-    ok(!(await db.query('SELECT 1 FROM sessions WHERE user_id = $1', [ben])).rows.length, 'der Server beendet die Sitzung von selbst');
+    ok(await swept(), 'der Server beendet die Sitzung von selbst');
     await B.evaluate(() => import('/js/idle.js').then((i) => i.update(300000, 0)));
     await B.setOfflineMode(false);
     await until(B, 'Inhalt ist verdeckt und gesperrt', () => !!document.querySelector('.idle-lock') && document.querySelector('#stage').closest('[inert]') !== null);
