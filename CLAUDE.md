@@ -33,3 +33,4 @@ aktualisieren → testen.
 - Content-Security-Policy erlaubt keine Inline-Skripte und keine fremden Quellen.
 - Texte: Quellsprache Deutsch, im Browser mit `T` aus `public/js/i18n.js` markiert, Wörterbücher in `public/i18n/`
   (`npm run check:i18n`). Server und E-Mails übersetzen beim Ausgeben über `lib/i18n.js`.
+- Ohne Build fällt ein vergessener Import erst im Browser auf: `npm run check:names` meldet unbekannte Namen und fehlende Exporte.

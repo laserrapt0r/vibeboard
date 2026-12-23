@@ -1,7 +1,7 @@
 // Werkzeuge am ausgewählten Element: automatisch anordnen, Swimlanes, Diagramme aus Tabellen, Bilder zuschneiden, Skizzen zu Formen
 import { T } from './i18n.js';
 import { h, toast, modal } from './util.js';
-import { app, getEl, act, updateEl, setEl, deleteEls, addElements, makeElement, bounds, selectedEls, frameChildren, setSelection, isFolded, foldedBelow, translated, mindState, mindArrange } from './core.js';
+import { app, getEl, act, updateEl, setEl, deleteEls, addElements, makeElement, bounds, selectedEls, frameChildren, setSelection, isFolded, isLocked, foldedBelow, translated, mindState, mindArrange } from './core.js';
 import { menu } from './menu.js';
 import { buildCtx } from './ui.js';
 import { layered, tree, lanes } from './layout.js';

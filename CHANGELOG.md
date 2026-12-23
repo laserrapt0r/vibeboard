@@ -21,6 +21,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Behoben
 - Die Übersicht sprang beim Öffnen manchmal vom zuletzt gewählten Team oder Ordner auf „Alle Boards“.
 - Wartende Änderungen gingen unter falschem Namen hinaus, wenn sich im selben Browser eine andere Person mit Bearbeitungsrecht anmeldete. Der Tab verdeckt sie jetzt und sendet sie erst, wenn die erste Person wieder angemeldet ist.
+- „Automatisch anordnen“ und „In den Bahnen anordnen“ taten seit 4.33.0 nichts mehr. Gesperrte Elemente, auch auf gesperrten Ebenen, bleiben dabei stehen.
 
 ### Sicherheit
 - Die Leerlaufzeit setzt der Server durch. Automatische Abrufe verlängern sie nicht, nur gemeldete Eingaben der Person. Eine gehaltene Taste zählt nicht. Endet eine Sitzung so, leitet auch die Anmeldeseite nicht von selbst zum Anmeldedienst weiter.

@@ -23,6 +23,7 @@
     "test:load": "node scripts/load-test.js",
     "check:i18n": "node scripts/check-i18n.js",
     "check:dom": "node scripts/check-dom.js",
+    "check:names": "node scripts/check-names.js",
     "build:icons": "node scripts/build-icons.js",
     "build:symbols": "node scripts/build-symbols.js"
   },

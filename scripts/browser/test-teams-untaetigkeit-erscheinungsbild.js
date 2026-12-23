@@ -173,11 +173,14 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     // Warnung in beiden Tabs; Angemeldet bleiben in einem schließt sie auch im anderen
     const B2 = await other.newPage();
     B2.on('pageerror', (e) => errs.push('B2 ' + e.message));
+    // Etwas liegt ab jetzt auf der Eingabetaste. Das erste Drücken ist noch eine echte Eingabe, deshalb altert die Sitzung erst danach.
+    await B.bringToFront();
+    await B.keyboard.down('Enter');
+    await wait(1500);
     await ageSeen(ben, 3.5);
     await B2.goto(BASE + '/', { waitUntil: 'load' });
     await until(B2, 'Warnung im zweiten Tab', () => !!document.querySelector('#idle-stay') && /^[01]:\d\d$/.test(document.querySelector('.idle-clock').textContent));
     await B.bringToFront();
-    await B.keyboard.down('Enter'); // liegt ab jetzt auf der Taste
     await B.reload({ waitUntil: 'load' });
     await until(B, 'Warnung auf dem Board', () => !!document.querySelector('#idle-stay'));
     for (let i = 0; i < 3; i++) await B.keyboard.down('Enter');
