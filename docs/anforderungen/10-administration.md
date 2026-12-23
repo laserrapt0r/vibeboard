@@ -254,6 +254,8 @@
 - **Beschreibung:** Die Administration legt fest, welche Stufen Boards tragen können und was sie unterbinden ([REQ-BOARD-030](08-boards-teilen.md)).
 - **Akzeptanzkriterien:**
   - Höchstens 20 Stufen mit Name, Farbe, Grenzen und Rangfolge; weiter unten heißt vertraulicher. Ohne Stufen ist die Funktion aus, das ist der Standard.
+  - Verbietet eine höhere Stufe weniger als eine niedrigere, weist die Liste darauf hin.
+  - Die Verwaltung sagt ausdrücklich, dass importierte und aus Vorlagen angelegte Boards die Standardstufe erhalten.
   - Eine Stufe kann Standard für neue Boards sein. Boards ohne Stufe erhalten sie nur nach ausdrücklicher Bestätigung.
   - Strengere Grenzen gelten nach einer Rückfrage sofort für alle Boards der Stufe. Löschen verlangt bei benutzten Stufen eine Angabe, was die Boards stattdessen erhalten.
   - Die Übersicht zeigt je Stufe die Zahl der Boards und die ohne Stufe. Die Boardliste zeigt die Stufe und lässt sich danach filtern.

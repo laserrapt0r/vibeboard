@@ -6185,7 +6185,6 @@
 "Für „{0}“ gilt: {1}. Bestehende Freigaben, die dem widersprechen, enden sofort und leben später nicht wieder auf.": "Para «{0}» se aplica: {1}. Los accesos compartidos contrarios terminan de inmediato y no se restablecen después.",
 "Zurück auf eine niedrigere Stufe kannst du das Board danach nicht mehr setzen.": "Después no podrás volver a poner el tablero en un nivel inferior.",
 "Vertraulichkeitsstufe geändert": "Nivel de confidencialidad cambiado",
-"Du kannst das Board höher einstufen, aber nicht niedriger.": "Puedes subir el nivel del tablero, pero no bajarlo.",
 "Extern": "Externo",
 "Externe öffnen die Boards des Teams wie Mitglieder, sehen aber andere Externe weder in Mitgliederlisten noch in Vorschlägen und laden auf Teamboards niemanden ein. Wer gleichzeitig auf einem Board arbeitet oder dort etwas beiträgt, bleibt für alle sichtbar.": "Los miembros externos abren los tableros del equipo como los demás, pero no ven a otros externos en las listas ni en las sugerencias y no invitan a nadie a los tableros del equipo. Quien trabaja a la vez en un tablero o aporta algo en él sigue siendo visible para todos.",
 "Gerade dabei: {0} und {1} weitere": "Ahora presentes: {0} y {1} más",
@@ -6218,7 +6217,7 @@
 "Neue Statusmeldung": "Nuevo mensaje de estado",
 "Veröffentlichen": "Publicar",
 "Statusmeldung veröffentlicht": "Mensaje de estado publicado",
-"Alle mit Zugriff auf das Board können sie lesen.": "Todas las personas con acceso al tablero pueden leerlo.",
+"Alle Konten mit Zugriff auf das Board können sie lesen, Gäste nicht.": "Pueden leerlo todas las cuentas con acceso al tablero, los invitados no.",
 "Neuigkeiten: {0}": "Novedades: {0}",
 "Stand: {0}": "A fecha de: {0}",
 "Statusmeldung löschen": "Eliminar mensaje de estado",
@@ -6246,8 +6245,6 @@
 "Es gibt noch Boards mit dieser Vertraulichkeitsstufe. Wähle aus, welche sie stattdessen erhalten.": "Todavía hay tableros con este nivel de confidencialidad. Elige cuál reciben en su lugar.",
 "Es ist keine Vertraulichkeitsstufe als Standard festgelegt.": "No hay ningún nivel de confidencialidad predeterminado.",
 "Es sind höchstens 20 Vertraulichkeitsstufen möglich.": "Se permiten como máximo 20 niveles de confidencialidad.",
-"Herabstufen kann dieses Board nur der Besitzer selbst.": "Solo el propietario puede bajar el nivel de este tablero.",
-"Herabstufen kann dieses Board nur die Administration.": "Solo la administración puede bajar el nivel de este tablero.",
 "Rolle im Team geändert": "Rol en el equipo cambiado",
 "Statusmeldungen abonnierter Boards": "Mensajes de estado de tableros suscritos",
 "Statusmeldungen schreiben nur Mitglieder des Boards.": "Solo los miembros del tablero pueden publicar mensajes de estado.",
@@ -6255,5 +6252,10 @@
 "Vertraulichkeitsstufen geändert (Admin)": "Niveles de confidencialidad cambiados (admin)",
 "Vertraulichkeitsstufe nicht gefunden.": "Nivel de confidencialidad no encontrado.",
 "Zu den Neuigkeiten": "Ir a las novedades",
-"Du gehörst nicht mehr zu diesem Team. Zurück kommst du nur mit einer persönlichen Einladung.": "Ya no perteneces a este equipo. Solo puedes volver con una invitación personal."
+"Du gehörst nicht mehr zu diesem Team. Zurück kommst du nur mit einer persönlichen Einladung.": "Ya no perteneces a este equipo. Solo puedes volver con una invitación personal.",
+"Herabstufen oder Grenzen aufheben kann bei diesem Board nur der Besitzer selbst.": "Solo el propietario puede bajar el nivel de este tablero o levantar sus límites.",
+"Herabstufen oder Grenzen aufheben kann bei diesem Board nur die Administration.": "Solo la administración puede bajar el nivel de este tablero o levantar sus límites.",
+"Du kannst das Board höher einstufen, aber nicht niedriger. Stufen, die eine Grenze aufheben, zählen als niedriger.": "Puedes subir el nivel del tablero, pero no bajarlo. Los niveles que levantan un límite cuentan como inferiores.",
+"Aus einer Datei importierte und aus einer Vorlage angelegte Boards erhalten die Standardstufe, auch wenn das Original höher eingestuft war. Mit „Kopieren und Exportieren nur für Besitzer“ bleibt dieser Weg den Besitzern vorbehalten.": "Los tableros importados de un archivo o creados a partir de una plantilla reciben el nivel predeterminado, aunque el original tuviera uno superior. Con «Copiar y exportar solo para propietarios», esta vía queda reservada a los propietarios.",
+"„{0}“ steht als vertraulicher in der Liste als „{1}“, verbietet aber weniger. Der Wechsel dorthin zählt als Herabstufen.": "«{0}» figura como más confidencial que «{1}», pero prohíbe menos. Cambiar a ese nivel cuenta como bajarlo."
 }

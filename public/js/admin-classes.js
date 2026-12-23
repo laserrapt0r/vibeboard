@@ -1,9 +1,10 @@
 // Administration: Vertraulichkeitsstufen für Boards
 import { T } from './i18n.js';
 import { h, append, api, toast, modal, confirmDialog } from './util.js';
-import { classRules, classTag } from './board-class.js';
+import { classRules, classTag, dropsRule } from './board-class.js';
 
 const API = '/api/admin/board-classes';
+const IMPORTS = T('Aus einer Datei importierte und aus einer Vorlage angelegte Boards erhalten die Standardstufe, auch wenn das Original höher eingestuft war. Mit „Kopieren und Exportieren nur für Besitzer“ bleibt dieser Weg den Besitzern vorbehalten.');
 const count = (n) => (n === 1 ? T('1 Board') : T`${n} Boards`);
 
 export async function boardClassesSection(settings) {
@@ -43,7 +44,7 @@ export async function boardClassesSection(settings) {
     h('label', { class: 'check' }, rules.noLinks, T('Keine Link-Freigaben, Einbettungen und Vorlagenlinks')),
     h('label', { class: 'check' }, rules.noGuests, T('Keine Gäste und keine Einbettungen')),
     h('label', { class: 'check' }, rules.noCopy, T('Kopieren und Exportieren nur für Besitzer, keine Vorlagenlinks')),
-    h('label', { class: 'check' }, rules.isDefault, T('Standard für neue Boards')), err,
+    h('label', { class: 'check' }, rules.isDefault, T('Standard für neue Boards')), h('p', { class: 'muted small' }, IMPORTS), err,
     h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
   }
 
@@ -69,6 +70,11 @@ export async function boardClassesSection(settings) {
 
   async function load() {
     const { classes, unclassified } = await api(API);
+    // Eine höhere Stufe, die weniger verbietet als eine niedrigere, ist meist ein Versehen
+    const odd = classes.flatMap((k, i) => {
+      const below = classes.slice(0, i).find((x) => dropsRule(x, k));
+      return below ? [T`„${k.name}“ steht als vertraulicher in der Liste als „${below.name}“, verbietet aber weniger. Der Wechsel dorthin zählt als Herabstufen.`] : [];
+    });
     const standard = classes.find((k) => k.isDefault);
     const lowering = h('select', { id: 'class-lowering', onchange: () => act(async () => {
       await api('/api/admin/settings', { method: 'PUT', body: { collab: { classLowering: lowering.value } } });
@@ -90,13 +96,15 @@ export async function boardClassesSection(settings) {
             h('button', { type: 'button', class: 'btn small', disabled: i === classes.length - 1, 'aria-label': T`„${k.name}“ nach unten`, onclick: () => move(classes, i, 1) }, '↓'), ' ',
             h('button', { type: 'button', class: 'btn small', onclick: () => edit(k) }, T('Bearbeiten')), ' ',
             h('button', { type: 'button', class: 'btn small danger', onclick: () => remove(k, classes) }, T('Löschen')))))))) : h('p', { class: 'muted' }, T('Noch keine Stufe angelegt.')),
+      odd.map((t) => h('p', { class: 'notice warn class-odd' }, t)),
       h('div', { class: 'form-actions start' }, h('button', { type: 'button', class: 'btn primary', id: 'class-new', onclick: () => edit(null) }, T('Stufe anlegen')),
         standard && unclassified ? h('button', { type: 'button', class: 'btn', id: 'class-apply', onclick: async () => {
           if (await confirmDialog(T('Standard anwenden'), T`Alle Boards ohne Stufe (${unclassified}) erhalten „${standard.name}“. Freigaben, die den Grenzen dieser Stufe widersprechen, enden sofort.`, T('Anwenden'), true)) await act(() => api(API, { method: 'POST', body: { applyDefault: true } }));
         } }, T('Standard auf Boards ohne Stufe anwenden')) : null),
       classes.length ? h('p', { class: 'muted small' }, unclassified === 1 ? T('1 Board hat keine Stufe.') : T`${unclassified} Boards haben keine Stufe.`) : null,
       classes.length ? h('label', { class: 'form' }, T('Herabstufen dürfen'), lowering) : null,
-      classes.length ? h('p', { class: 'muted small' }, T('Hochstufen dürfen auch Mitbesitzer. Kopien erhalten die Stufe des Originals; wem die Kopie gehört, kann sie nach derselben Regel ändern. Jede Änderung steht im Protokoll.')) : null);
+      classes.length ? h('p', { class: 'muted small' }, T('Hochstufen dürfen auch Mitbesitzer. Kopien erhalten die Stufe des Originals; wem die Kopie gehört, kann sie nach derselben Regel ändern. Jede Änderung steht im Protokoll.')) : null,
+      classes.length ? h('p', { class: 'muted small' }, IMPORTS) : null);
   }
   await load();
   return box;

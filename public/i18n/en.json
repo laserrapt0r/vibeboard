@@ -6185,7 +6185,6 @@
 "Für „{0}“ gilt: {1}. Bestehende Freigaben, die dem widersprechen, enden sofort und leben später nicht wieder auf.": "“{0}” means: {1}. Existing shares that conflict with this end immediately and are not restored later.",
 "Zurück auf eine niedrigere Stufe kannst du das Board danach nicht mehr setzen.": "You will not be able to set the board back to a lower level afterwards.",
 "Vertraulichkeitsstufe geändert": "Confidentiality level changed",
-"Du kannst das Board höher einstufen, aber nicht niedriger.": "You can raise the board’s level, but not lower it.",
 "Extern": "External",
 "Externe öffnen die Boards des Teams wie Mitglieder, sehen aber andere Externe weder in Mitgliederlisten noch in Vorschlägen und laden auf Teamboards niemanden ein. Wer gleichzeitig auf einem Board arbeitet oder dort etwas beiträgt, bleibt für alle sichtbar.": "External members open the team’s boards like members do, but do not see other external members in member lists or suggestions and cannot invite anyone to team boards. Anyone working on a board at the same time or contributing to it remains visible to everyone.",
 "Gerade dabei: {0} und {1} weitere": "There now: {0} and {1} more",
@@ -6218,7 +6217,7 @@
 "Neue Statusmeldung": "New status update",
 "Veröffentlichen": "Publish",
 "Statusmeldung veröffentlicht": "Status update published",
-"Alle mit Zugriff auf das Board können sie lesen.": "Everyone with access to the board can read it.",
+"Alle Konten mit Zugriff auf das Board können sie lesen, Gäste nicht.": "Every account with access to the board can read it, guests cannot.",
 "Neuigkeiten: {0}": "News: {0}",
 "Stand: {0}": "As of: {0}",
 "Statusmeldung löschen": "Delete status update",
@@ -6246,8 +6245,6 @@
 "Es gibt noch Boards mit dieser Vertraulichkeitsstufe. Wähle aus, welche sie stattdessen erhalten.": "There are still boards with this confidentiality level. Choose which one they get instead.",
 "Es ist keine Vertraulichkeitsstufe als Standard festgelegt.": "No confidentiality level is set as the default.",
 "Es sind höchstens 20 Vertraulichkeitsstufen möglich.": "At most 20 confidentiality levels are possible.",
-"Herabstufen kann dieses Board nur der Besitzer selbst.": "Only the owner can lower this board’s level.",
-"Herabstufen kann dieses Board nur die Administration.": "Only the administration can lower this board’s level.",
 "Rolle im Team geändert": "Role in team changed",
 "Statusmeldungen abonnierter Boards": "Status updates of subscribed boards",
 "Statusmeldungen schreiben nur Mitglieder des Boards.": "Only members of the board can post status updates.",
@@ -6255,5 +6252,10 @@
 "Vertraulichkeitsstufen geändert (Admin)": "Confidentiality levels changed (admin)",
 "Vertraulichkeitsstufe nicht gefunden.": "Confidentiality level not found.",
 "Zu den Neuigkeiten": "Go to the news",
-"Du gehörst nicht mehr zu diesem Team. Zurück kommst du nur mit einer persönlichen Einladung.": "You no longer belong to this team. You can only return with a personal invitation."
+"Du gehörst nicht mehr zu diesem Team. Zurück kommst du nur mit einer persönlichen Einladung.": "You no longer belong to this team. You can only return with a personal invitation.",
+"Herabstufen oder Grenzen aufheben kann bei diesem Board nur der Besitzer selbst.": "Only the owner can lower this board’s level or lift its limits.",
+"Herabstufen oder Grenzen aufheben kann bei diesem Board nur die Administration.": "Only the administration can lower this board’s level or lift its limits.",
+"Du kannst das Board höher einstufen, aber nicht niedriger. Stufen, die eine Grenze aufheben, zählen als niedriger.": "You can raise this board’s level but not lower it. Levels that lift a limit count as lower.",
+"Aus einer Datei importierte und aus einer Vorlage angelegte Boards erhalten die Standardstufe, auch wenn das Original höher eingestuft war. Mit „Kopieren und Exportieren nur für Besitzer“ bleibt dieser Weg den Besitzern vorbehalten.": "Boards imported from a file or created from a template get the default level, even if the original had a higher one. With “Copying and exporting for owners only”, this route is reserved for owners.",
+"„{0}“ steht als vertraulicher in der Liste als „{1}“, verbietet aber weniger. Der Wechsel dorthin zählt als Herabstufen.": "“{0}” is listed as more confidential than “{1}” but restricts less. Switching to it counts as lowering the level."
 }

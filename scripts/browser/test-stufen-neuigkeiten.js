@@ -75,6 +75,11 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
   await until(A, 'gesperrte Wege stehen nicht zur Wahl', () => document.querySelectorAll('.share-rights select option').length === 1 && ![...document.querySelectorAll('.modal option')].some((o) => o.value === 'edit'));
   await until(A, 'Marke im Kopf des Boards', () => document.querySelector('#top-class')?.textContent === 'Streng');
   ok((await api(A, 'GET', `/api/boards/${id}/members`)).body.linkAccess === 'private', 'Link-Freigabe ist beendet');
+  // Eine höhere Stufe, die weniger verbietet, fällt in der Administration auf
+  const loose = (await api(A, 'POST', '/api/admin/board-classes', { name: 'Locker', color: '#2f9e44' })).body.id;
+  await A.goto(BASE + '/admin#classes', { waitUntil: 'load' });
+  await until(A, 'Warnung vor einer höheren Stufe mit weniger Grenzen', () => document.querySelector('.class-odd')?.textContent.includes('Locker') === true);
+  await api(A, 'DELETE', `/api/admin/board-classes/${loose}`);
 
   /* ---- Übersicht: Marke und Filter ---- */
   await B.evaluate(() => localStorage.setItem('vibeboard.dashView', JSON.stringify({ kind: 'all' })));

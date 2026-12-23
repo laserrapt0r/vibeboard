@@ -135,7 +135,7 @@ Auf eigenen Wunsch kannst du Zugriffstokens anlegen, mit denen Programme in dein
 
 # Neuigkeiten und Aktivitätsfeed
 
-Statusmeldungen zu einem Board speichern wir mit deinem Konto und dem Zeitpunkt, bis du oder der Besitzer sie löscht, das Board gelöscht wird oder neuere sie verdrängen. Löschst du dein Konto, bleiben sie ohne deinen Namen stehen. Alle mit Zugriff auf das Board können sie lesen; wer das Board abonniert hat, erhält sie als Benachrichtigung. Neben ihnen zeigt die Zeitleiste, wer wann Mitglied wurde, sowie Prüfungen und einzelne Ereignisse, die ohnehin gespeichert sind.
+Statusmeldungen zu einem Board speichern wir mit deinem Konto und dem Zeitpunkt, bis du oder der Besitzer sie löscht, das Board gelöscht wird oder neuere sie verdrängen. Löschst du dein Konto, bleiben sie ohne deinen Namen stehen. Alle Konten mit Zugriff auf das Board können sie lesen, Gäste nicht; wer das Board abonniert hat, erhält sie als Benachrichtigung. Neben ihnen zeigt die Zeitleiste, wer wann Mitglied wurde, sowie Prüfungen und einzelne Ereignisse, die ohnehin gespeichert sind.
 
 [Nur aufnehmen, wenn der Aktivitätsfeed eingeschaltet ist:] Die Startseite zeigt Personen, die zu denselben Boards gehören, neue Boards, Statusmeldungen und auf welchen Boards gerade gearbeitet wird, mit der Zahl der Anwesenden [falls eingeschaltet: und ihren Namen]. Wann und wie lange jemand arbeitet, zeigen und speichern wir dafür nicht. Im Profil kannst du dich davon ausnehmen. [Ende des Zusatzes]
 

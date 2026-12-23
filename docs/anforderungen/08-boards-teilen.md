@@ -361,11 +361,12 @@
 - **Beschreibung:** Boards tragen eine Stufe, die zeigt, wie vertraulich sie sind, und Grenzen durchsetzt. Die Stufen legt die Administration fest ([REQ-ADMIN-026](10-administration.md)).
 - **Akzeptanzkriterien:**
   - Alle mit Zugriff sehen die Stufe im Kopf des Boards und an der Karte in der Übersicht, dort auch als Filter. Der Text steht immer neben der Farbe.
-  - Besitzer und Mitbesitzer stufen im Teilen-Dialog hoch. Herabstufen dürfen nur der Besitzer selbst und die Administration, je nach Einstellung nur die Administration. Beides steht mit alter und neuer Stufe im Sicherheitsprotokoll und im Verlauf des Boards. Das gilt auch für archivierte Boards.
+  - Besitzer und Mitbesitzer stufen im Teilen-Dialog hoch. Als Hochstufen gilt nur ein Wechsel zu einer höheren Stufe, der keine Grenze aufhebt. Fällt eine weg, ist es Herabstufen, auch wenn die neue Stufe in der Rangfolge höher steht; das prüft der Server. Herabstufen dürfen nur der Besitzer selbst und die Administration, je nach Einstellung nur die Administration. Beides steht mit alter und neuer Stufe im Sicherheitsprotokoll und im Verlauf des Boards. Das gilt auch für archivierte Boards.
   - Eine Stufe kann verbieten: Link-Freigaben, Gäste, Kopieren. Ohne Link-Freigaben gibt es auch keine Einbettungen und Vorlagenlinks, ohne Gäste keine Einbettungen, ohne Kopieren keine Vorlagenlinks. „Kein Kopieren“ heißt: nur Besitzer kopieren und exportieren ([REQ-BOARD-019](#req-board-019-kopieren-und-exportieren-einschränken)).
   - Bestehende Freigaben, die dem widersprechen, enden mit dem Einstufen. Gäste und Personen, die nur über den Link da sind, werden sofort getrennt. Eine niedrigere Stufe belebt nichts wieder.
-  - Die Grenzen setzt die Datenbank durch, unabhängig vom Weg der Änderung und auch bei gleichzeitigen Anfragen.
-  - Kopien erben die Stufe: Duplizieren, Version als Board, nächste Retro, Ordner, Vorlagenlink. Wem die Kopie gehört, darf sie nach derselben Regel ändern. Neue und importierte Boards sowie Boards aus Vorlagen erhalten den Standard.
+  - Die Grenzen setzt die Datenbank durch, unabhängig vom Weg der Änderung und auch bei gleichzeitigen Anfragen. Kommen sich zwei Änderungen in die Quere, gibt es eine verständliche Meldung statt eines Serverfehlers.
+  - Kopien erben die Stufe: Duplizieren, Version als Board, nächste Retro, Ordner, Vorlagenlink. Wem die Kopie gehört, darf sie nach derselben Regel ändern. 
+  - **Export und Vorlage tragen keine Stufe:** Ein neues, ein aus einer Datei importiertes und ein aus einer gespeicherten Vorlage angelegtes Board erhält die Standardstufe, auch wenn das Original höher eingestuft war. Die Grenze „Kein Kopieren“ behält beide Wege den Besitzern vor. Die Verwaltung der Stufen weist darauf hin.
   - Nicht betroffen sind eingeladene Personen und Teams, auch Externe. Der Hinweis zum Kopieren in REQ-BOARD-019 gilt weiter: Wer ein Board sieht, kann es abfotografieren.
   - vibeboard stuft nichts von selbst nach dem Inhalt ein: Eine falsche Einstufung wäre schlechter als keine.
 
@@ -374,9 +375,12 @@
 - **Beschreibung:** Personen außerhalb der Organisation arbeiten in einem Team mit, ohne voneinander zu erfahren.
 - **Akzeptanzkriterien:**
   - Team-Verwaltende laden als „Extern“ ein oder ändern die Rolle später. Der Wechsel wirkt sofort und steht im Sicherheitsprotokoll.
-  - Externe öffnen die Boards des Teams mit der Rolle, die das Team dort hat. Andere Externe desselben Teams sehen sie nicht: Mitgliederliste und Mitgliederzahl, Vorschläge beim Teilen und Zuweisen, @Erwähnung, @Alle, Profilbilder und Kurzbeschreibungen, Neuigkeiten, Aktivitätsfeed und API.
-  - Interne sehen alle, Externe sehen alle Internen. Wer sich aus einem weiteren Team kennt, in dem mindestens eine der beiden Personen intern ist, sieht sich weiterhin. Wer ein Board besitzt oder mitbesitzt, sieht dessen Mitglieder, sonst ließe sich ein Zugang nicht entziehen.
-  - **Bei gemeinsamer Anwesenheit** gilt die Trennung nicht: Wer gleichzeitig auf einem Board ist, sieht Namen, Zeiger und Profilbild der anderen. Auch an Kommentaren, Chatnachrichten, Prüfungen, im Verlauf und an Elementen bleibt der Name stehen. Sollen Externe auch dabei nichts voneinander erfahren, brauchen sie getrennte Boards oder den Inkognito-Modus ([REQ-MOD-025](05-moderation.md)).
+  - Externe öffnen die Boards des Teams mit der Rolle, die das Team dort hat. Andere Externe desselben Teams stehen für sie in keiner Liste: Mitgliederliste und Mitgliederzahl, Vorschläge beim Teilen, Personen zum Zuweisen, Erwähnen und Prüfen, Profilbilder und Kurzbeschreibungen, neue Mitglieder in den Neuigkeiten, laufende Sitzungen im Aktivitätsfeed und API.
+  - Interne sehen alle, Externe sehen alle Internen. Wer sich aus einem weiteren Team kennt, in dem mindestens eine der beiden Personen intern ist, sieht sich weiterhin.
+  - **Eigene Boards:** Auf Boards, die eine Person besitzt oder mitbesitzt, sieht sie alle Mitglieder in allen diesen Listen. Sonst ließe sich ein Zugang nicht entziehen.
+  - **Beiträge tragen Namen**, überall gleich: Kommentare, Chatnachrichten, Prüfungen, Statusmeldungen (auch im Aktivitätsfeed), Vorlagen, der Verlauf und Elemente nennen, wer sie verfasst hat. Auch der Besitzername eines Boards bleibt sichtbar.
+  - „@Alle“ benachrichtigt auch andere Externe. Die schreibende Person erfährt dabei weder Namen noch Zahl.
+  - **Bei gemeinsamer Anwesenheit** gilt die Trennung nicht: Wer gleichzeitig auf einem Board ist, sieht Namen, Zeiger und Profilbild der anderen. Sollen Externe auch dabei nichts voneinander erfahren, brauchen sie getrennte Boards oder den Inkognito-Modus ([REQ-MOD-025](05-moderation.md)).
   - Externe laden auf Boards des Teams niemanden ein und verwalten dort keine Personen, auch wenn Bearbeitende das dürfen. Sie ordnen im Team keine Boards und Ordner und verwalten keine Vorlagen und Formen. Auf eigenen Boards laden sie per E-Mail-Adresse ein wie alle anderen.
   - Domain-Regel und Einladungslink vergeben die einfache Mitgliedsrolle. Liegt eine offene Einladung als „Extern“ vor, gilt sie. Eine bestehende Rolle ändern beide nie. Nach dem Ausscheiden kommen Externe nur über eine neue Einladung zurück.
   - SCIM und Gruppen des Anmeldedienstes ordnen keine Teams zu und ändern die Teamrolle nicht. Wird das Konto der letzten verwaltenden Person gelöscht, rückt keine externe Person nach.
@@ -386,7 +390,7 @@
 - **Beschreibung:** Eine Zeitleiste zeigt, was auf einem Board wichtig war, samt eigenen Statusmeldungen.
 - **Akzeptanzkriterien:**
   - „Neuigkeiten“ im Boardmenü zeigt Anlage, neue Mitglieder, Prüfungen und ihre Entscheidungen, Wechsel von Besitz, Archiv und Vertraulichkeitsstufe, wiederhergestellte Versionen, Rundgänge und Statusmeldungen, die neuesten zuerst. Gespeichert werden dafür nur die Statusmeldungen; alles andere stammt aus vorhandenen Daten.
-  - Lesen dürfen alle mit Zugriff. Statusmeldungen schreiben Besitzer und Mitglieder mit „Bearbeiten“, nicht Gäste und nicht, wer nur über den Link bearbeitet. Löschen dürfen die Verfassenden und Besitzer. Damit verschwinden auch die Benachrichtigungen dazu.
+  - Lesen dürfen alle Konten mit Zugriff auf das Board. Gäste lesen nicht mit, bei ihnen fehlt der Menüpunkt. Statusmeldungen schreiben Besitzer und Mitglieder mit „Bearbeiten“, nicht Gäste und nicht, wer nur über den Link bearbeitet. Löschen dürfen Besitzer und die Verfassenden, diese auch mit weniger Rechten als beim Schreiben, solange sie Zugriff haben. Beides geht auch auf archivierten Boards. Damit verschwinden auch die Benachrichtigungen dazu.
   - Eine Meldung ist reiner Text mit höchstens 2000 Zeichen. Je Board bleiben die neuesten 500, je Person sind 20 je Stunde möglich.
   - Wer das Board abonniert hat ([REQ-COLLAB-026](04-zusammenarbeit.md)), erhält Statusmeldungen sofort in der Glocke und nach den eigenen Einstellungen per E-Mail und Webhook.
   - „Als PDF drucken“ öffnet die Zeitleiste im Druckfenster des Browsers, sofern die Person das Board kopieren darf.

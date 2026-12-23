@@ -42,7 +42,7 @@ aktualisieren → testen.
 - Vorlagenlinks: `lib/template-links.js`; Sammelaktionen: `lib/board-bulk.js` (Rechte je Board, vor jedem Schreiben erneut). Kopien vieler Boards: `lib/copy-queue.js`, ganze Ordner als Vorgang in `lib/folder-copy.js`.
 - Fremde Links im Browser immer über `openLink` aus `public/js/open-link.js` öffnen, nie direkt mit `window.open`. QR-Codes: `public/js/qr.js` (`npm run test:qr`).
 - Vertraulichkeitsstufen: `lib/board-classes.js`; die Grenzen setzen Trigger in der Datenbank durch (Migration 34). Neue Wege, ein Board zu öffnen oder zu kopieren, dort aufnehmen, Kopien erben die Stufe über `classFrom`.
-- Verborgenes auf nicht geladenen Boards: `lib/concealed-rows.js`, nie nur die Lage prüfen. Externe Teammitglieder: Listen von Personen immer durch `lib/externals.js` (`knows`, `hiddenFrom`) führen.
+- Verborgenes auf nicht geladenen Boards: `lib/concealed-rows.js`, nie nur die Lage prüfen. Externe Teammitglieder: Listen von Personen immer durch `lib/externals.js` (`knows`, auf Boards `hiddenOn`) führen; Verfasstes behält seinen Namen. Stufen: Sperren und Reihenfolge stehen bei `change` in `lib/board-classes.js`; was Stufen oder Links schreibt, läuft über `db.again`.
 - Neuigkeiten: `lib/board-news.js`. Aktivitätsfeed: `lib/feed.js`, nur Tage, keine Uhrzeiten, nichts aus dem Inkognito-Modus.
 - Beitritt zu Teams per Domain oder Link: `lib/team-join.js`; `team_left` verhindert die Wiederaufnahme.
 - Öffentliche API: `lib/routes/api-v1.js` (Routen), `lib/api-elements.js` (zugesagtes Format, Positivlisten), `lib/api-tokens.js`. Format in `docs/openapi.yaml` und `docs/api.md` mitpflegen.

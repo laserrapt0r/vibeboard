@@ -116,7 +116,7 @@ async function renderPanel(side, close) {
       scheduleRender(true);
     } }), T`Änderungen seit meinem letzten Besuch markieren${n ? ` (${n})` : ''}`),
     follow === null ? null : h('label', { class: 'check board-follow' }, h('input', { type: 'checkbox', checked: follow, onchange: (e) => setFollow(e.target.checked, e.target) }), T('Bei Änderungen an diesem Board benachrichtigen')),
-    h('button', { class: 'btn small', onclick: () => app.emit('openNews') }, T('Neuigkeiten'))));
+    app.guest ? null : h('button', { class: 'btn small', onclick: () => app.emit('openNews') }, T('Neuigkeiten'))));
   if (!app.guest && !followAsked) loadFollow();
   if (Date.now() - loadedAt > 15000) {
     await load();

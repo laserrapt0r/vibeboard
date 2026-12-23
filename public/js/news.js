@@ -70,7 +70,7 @@ function form() {
       toast(ex.message, 5000);
     }
     send.disabled = false;
-  } }, text, h('div', { class: 'row' }, h('span', { class: 'muted small' }, T('Alle mit Zugriff auf das Board können sie lesen.')), h('span', { class: 'spacer' }), send));
+  } }, text, h('div', { class: 'row' }, h('span', { class: 'muted small' }, T('Alle Konten mit Zugriff auf das Board können sie lesen, Gäste nicht.')), h('span', { class: 'spacer' }), send));
 }
 
 // Druckfenster wie bei der Zusammenfassung einer Retro: Der Browser speichert es als PDF
@@ -101,13 +101,13 @@ function renderPanel(side, close) {
   if (!data) return void side.append(h('p', { class: 'muted pad', role: 'status' }, T('Wird geladen …')));
   if (data.failed) return void side.append(h('p', { class: 'muted pad', role: 'alert' }, data.failed));
   side.append(h('div', { class: 'side-actions' },
-    app.guest ? null : h('label', { class: 'check news-follow' }, h('input', { type: 'checkbox', checked: !!data.follow, onchange: (e) => setFollow(e.target) }), T('Dieses Board abonnieren')),
+    h('label', { class: 'check news-follow' }, h('input', { type: 'checkbox', checked: !!data.follow, onchange: (e) => setFollow(e.target) }), T('Dieses Board abonnieren')),
     app.canCopy && data.items.length ? h('button', { class: 'btn small news-print', onclick: print }, h('span', { html: ICONS.download }), T('Als PDF drucken')) : null));
   if (data.mayPost) side.append(form());
   side.append(h('div', { class: 'news-list' }, data.items.map((i) => h('div', { class: 'news-item' + (i.kind === 'news' ? ' own' : ''), 'data-news': i.id || null },
     h('span', { class: 'muted small' }, when(i.at)), h('span', {}, line(i)),
     i.kind === 'news' ? h('p', { class: 'news-text' }, i.text) : null,
-    i.mayDelete && !app.viewOnly ? h('button', { class: 'btn small', onclick: () => drop(i) }, T('Löschen')) : null))));
+    i.mayDelete ? h('button', { class: 'btn small', onclick: () => drop(i) }, T('Löschen')) : null))));
 }
 
 app.on('renderPanel', (kind, side, close) => {
@@ -127,7 +127,7 @@ app.on('openNews', () => {
 function fromHash() {
   if (location.hash !== '#news') return;
   history.replaceState(null, '', location.pathname + location.search);
-  app.emit('openNews');
+  if (!app.guest) app.emit('openNews');
 }
 let checked = false;
 app.on('loaded', () => {

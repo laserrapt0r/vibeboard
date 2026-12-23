@@ -83,6 +83,7 @@ const ARCHIVE_ALLOWED = new Map(Object.entries({
   'PUT /api/boards/:id/comment-follows': 'persönlich', 'PUT /api/boards/:id/comment-marks': 'persönlich',
   'PUT /api/boards/:id/follow': 'persönlich',
   'POST /api/boards/:id/unlock': 'eigener Zugang zum Lesen; der Besitzer braucht kein Kennwort',
+  'DELETE /api/boards/:id/news/:nid': 'eigenen Text zurücknehmen',
   'PUT /api/boards/:id/class': 'archivierte Boards bleiben lesbar und damit schutzbedürftig',
   'POST /api/boards/:id/duplicate': 'neues Board', 'POST /api/boards/:id/versions/:vid/copy': 'neues Board', 'POST /api/boards/:id/next-retro': 'neues Board',
   'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen', 'DELETE /api/boards/:id/embeds/:eid': 'Einbettung widerrufen',
@@ -1958,6 +1959,15 @@ async function contentSearch(people, ids) {
   check((await tasksIn()) === 'Haselmaus sichtbar', `Aufgabenliste: Verborgenes aus ungeöffnetem Board → ${await tasksIn()}`);
   await pollClient(viewer, closed.url);
   check((await tasksIn()) === 'Haselmaus sichtbar', `Aufgabenliste: Verborgenes aus geöffnetem Board → ${await tasksIn()}`);
+  // Tote Verweise verbrauchen beim Nachlesen die Grenze: Dann gilt Angehängtes als verborgen, statt dass die Kette unbemerkt abreißt
+  {
+    const { areasOf, concealedAmong } = require('../lib/concealed-rows');
+    const at = (id, to) => ({ id, type: 'comment', x: 0, y: 3000, anchor: { id: to } });
+    const asked = new Map([[closed.id, [at('x1', 'gibtsnicht1'), at('x2', 'gibtsnicht2'), at('x3', 'u7'), at('x4', 'u1')]]]), areas = await areasOf([closed.id]);
+    const cover = async (max) => [...(await concealedAmong(areas, asked, max ? { max } : {})).get(closed.id)].sort().join();
+    check((await cover()) === 'x3', `Verborgenes: tote Verweise → ${await cover()}`);
+    for (const max of [1, 2, 3, 4]) check((await cover(max)) === 'x1,x2,x3,x4', `Verborgenes: Grenze ${max} → ${await cover(max)}`);
+  }
   await owner.json('DELETE', closed.url);
   // Gelöschtes ist sofort weg
   await send([{ op: 'privateMode', active: false }, { op: 'delete', id: 's1' }]);
@@ -3870,7 +3880,66 @@ async function boardClasses(people) {
   check((await classOf(owner, fresh.id)) === 'Streng' && (await owner.json('GET', `${fresh.url}/guest-links`)).links.every((l) => l.revoked), 'Stufen: Ersatz beim Löschen gilt nicht für bestehende Freigaben');
   const listed = await admin.json('GET', base);
   check(listed.classes.length === 2 && listed.classes.find((k) => k.id === strict.id).boards >= 2, 'Stufen: Übersicht der Administration');
-  for (const k of [open, strict]) await admin.json('DELETE', `${base}/${k.id}?replace=none`);
+
+  // Eine höhere Stufe, die weniger verbietet: Der Wechsel hebt Grenzen auf und zählt darum als Herabstufen
+  const odd = await add({ name: 'Gleichzeitig' }), race = await ownBoard(owner, 'Wettlauf');
+  await owner.json('POST', `${race.url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+  await owner.json('PATCH', `${race.url}/members/${people.ids.editor}`, { role: 'owner' });
+  await owner.json('PUT', `${race.url}/class`, { classId: strict.id });
+  const lifted = await put(editor, odd, race.url);
+  check(lifted.status === 403 && lifted.text.includes('class_lowering'), `Stufen: Mitbesitz hebt Grenzen über eine höhere Stufe auf → ${lifted.status}`);
+  check((await put(owner, odd, race.url)).status === 200 && await auditEntry(admin, 'board_class_lowered', (e) => e.details?.board === race.id && e.details.to === 'Gleichzeitig'), 'Stufen: Grenzen aufheben steht nicht als Herabstufen im Protokoll');
+
+  // Gleichzeitig verschärfen und freigeben: In keiner Reihenfolge bleibt ein verbotener Link gültig, und niemand sieht einen Serverfehler
+  const c = await db.pool.connect();
+  const blocked = async (what) => {
+    for (let i = 0; i < 80; i++) {
+      if ((await db.one('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted')).n) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    check(false, `Stufen: ${what} wartet nicht`);
+  };
+  const valid = async () => (await db.one('SELECT count(*)::int AS n FROM guest_links WHERE board_id = $1 AND revoked_at IS NULL', [race.id])).n;
+  try {
+    await c.query('BEGIN');
+    await c.query(`INSERT INTO guest_links (board_id, token_hash, role, expires_at) VALUES ($1, 'wettlauf', 'viewer', now() + interval '1 day')`, [race.id]);
+    const tighten = admin.call('PATCH', `${base}/${odd.id}`, { noGuests: true });
+    await blocked('Verschärfen auf einen halbfertigen Link');
+    // Andere Boards sind währenddessen nicht gesperrt
+    const free = await Promise.race([owner.call('PATCH', fresh.url, { copyPolicy: 'owner' }), new Promise((r) => setTimeout(r, 3000, { status: 'wartet' }))]);
+    check(free.status === 200, `Stufen: Verschärfen hält andere Boards auf → ${free.status}`);
+    await c.query('COMMIT');
+    check((await tighten).status === 200 && (await valid()) === 0, 'Stufen: Link aus dem Wettlauf bleibt gültig');
+    await admin.json('PATCH', `${base}/${odd.id}`, { noGuests: false });
+
+    await c.query('BEGIN');
+    await c.query('UPDATE board_classes SET no_guests = true WHERE id = $1', [odd.id]);
+    const link = owner.call('POST', `${race.url}/guest-links`, { role: 'viewer', days: 7 });
+    await blocked('Link auf eine Stufe, die gerade verschärft wird');
+    await c.query('COMMIT');
+    const answer = await link;
+    check(answer.status === 403 && answer.text.includes('class_limit') && (await valid()) === 0, `Stufen: Link während des Verschärfens → ${answer.status}`);
+
+    // Der Standard wechselt gerade: Ein neues Board erhält den neuen, nie gar keinen
+    await admin.json('PATCH', `${base}/${odd.id}`, { isDefault: true });
+    await c.query('BEGIN');
+    await c.query('UPDATE board_classes SET is_default = false WHERE is_default');
+    await c.query('UPDATE board_classes SET is_default = true WHERE id = $1', [strict.id]);
+    const born = ownBoard(owner, 'Während des Wechsels');
+    await blocked('Neues Board auf den Wechsel des Standards');
+    await c.query('COMMIT');
+    check((await classOf(owner, (await born).id)) === 'Streng', 'Stufen: neues Board verpasst den Wechsel des Standards');
+
+    // Dauert es zu lange, gibt es eine verständliche Meldung
+    await c.query('BEGIN');
+    await c.query('SELECT 1 FROM board_classes WHERE id = $1 FOR SHARE', [odd.id]);
+    const late = await admin.call('PATCH', `${base}/${odd.id}`, { noGuests: false });
+    check(late.status === 409 && late.text.includes('"conflict"'), `Stufen: lange Sperre → ${late.status} ${late.text.slice(0, 120)}`);
+  } finally {
+    await c.query('ROLLBACK');
+    c.release();
+  }
+  for (const k of [open, strict, odd]) await admin.json('DELETE', `${base}/${k.id}?replace=none`);
   await set({ boardEmbeds: false, boardEmbedSites: '', templateLinks: false });
 }
 
@@ -3909,6 +3978,21 @@ async function externalMembers(people) {
   check((await a.call('POST', `${own.url}/members`, { userId: b.uid, role: 'viewer', notify: false })).status === 404, 'Extern: lädt andere Externe über die Kennung ein');
   const face = (p) => p.call('GET', `${url}/profiles/${b.uid}/avatar`).then((r) => r.status);
   check((await face(editor)) === 200 && (await face(a)) === 404, 'Extern: Profilbild anderer Externer');
+
+  // Auf dem eigenen Board stehen alle Mitglieder in jeder Liste, auch zum Zuweisen und für Prüfungen. Für die andere externe Person gilt das nicht.
+  await a.json('POST', `${own.url}/members`, { email: 'extern2@example.org', role: 'editor', notify: false });
+  for (const path of ['people', 'people?assignable=1', 'people?roles=1', 'members', 'news', 'profiles']) check((await a.call('GET', `${own.url}/${path}`)).text.includes(marks[2]), `Extern: eigenes Board nennt Mitglieder nicht in ${path}`);
+  // Verfasstes trägt den Namen, auch im Feed; „@Alle“ erreicht die andere Person, ohne sie der schreibenden zu nennen
+  await admin.json('PUT', '/api/admin/settings', { collab: { activityFeed: true } });
+  await b.json('POST', `${url}/news`, { text: 'Von der zweiten Person' });
+  const wrote = (await a.json('GET', '/api/feed')).news.find((n) => n.boardId === id);
+  check(wrote?.by === marks[2] && (await a.json('GET', `${url}/news`)).items.find((i) => i.kind === 'news')?.by === marks[2], `Extern: Verfasste Meldung ohne Namen → ${JSON.stringify(wrote)}`);
+  await admin.json('PUT', '/api/admin/settings', { collab: { activityFeed: false } });
+  const ac = await pollClient(a, url);
+  const said = await a.call('POST', `${url}/ops`, { clientId: ac.client, ops: [{ op: 'comment', action: 'add', id: 'extern-alle', x: 0, y: 0, text: '@Alle bitte lesen', mentions: ['all'] }] });
+  let heard = false;
+  for (let i = 0; i < 60 && !heard; i++, await new Promise((r) => setTimeout(r, 50))) heard = (await b.json('GET', '/api/notifications')).items.some((n) => n.boardId === id && n.kind === 'mention_all');
+  check(said.status === 200 && !said.text.includes(marks[2]) && !(await ac.next()).includes(marks[2]) && heard, `Extern: „@Alle“ → ${said.status}, gemeldet: ${heard}`);
 
   // Einladen und Ordnen im Team
   const shut = async (method, path, body) => {
@@ -4003,9 +4087,27 @@ async function newsAndFeed(people) {
   check((await editor.call('DELETE', `${url}/news/${second}`)).status === 404, 'Neuigkeiten: fremde Meldung gelöscht');
   await owner.json('DELETE', `${url}/news/${nid}`);
   check(!(await viewer.call('GET', '/api/notifications')).text.includes(mark + ' zweite') && !(await viewer.call('GET', `${url}/news`)).text.includes('zweite Zeile'), 'Neuigkeiten: Gelöschtes bleibt in der Glocke');
-  // Zugriff entzogen: sofort weg
+  // Zugriff entzogen: sofort weg, auch die Auszüge in der Glocke. Dasselbe im Papierkorb; mit dem Zugriff kommen sie wieder.
   await owner.json('PATCH', url, { linkAccess: 'private' });
+  await commenter.json('PUT', `${url}/follow`, { follow: true });
+  const third = JSON.parse((await post(editor, `${mark} dritte`)).text).id;
+  for (const p of [viewer, commenter]) for (let i = 0; i < 60 && !(await p.call('GET', '/api/notifications')).text.includes(`${mark} dritte`); i++) await new Promise((r) => setTimeout(r, 50));
+  const unread = async (p) => (await p.json('GET', '/api/notifications')).unread;
+  const bells = [await unread(viewer), await unread(commenter)];
+  check((await viewer.call('GET', '/api/notifications')).text.includes(`${mark} dritte`), 'Glocke: Gegenprobe, Meldung fehlt');
   await owner.json('DELETE', `${url}/members/${people.ids.viewer}`);
+  check(!(await viewer.call('GET', '/api/notifications')).text.includes(mark) && (await unread(viewer)) < bells[0], 'Glocke: Auszüge nach dem Entzug');
+  await owner.json('DELETE', url);
+  check(!(await commenter.call('GET', '/api/notifications')).text.includes(mark) && (await unread(commenter)) < bells[1], 'Glocke: Auszüge aus dem Papierkorb');
+  await owner.json('POST', `/api/trash/${id}/restore`);
+  check((await commenter.call('GET', '/api/notifications')).text.includes(`${mark} dritte`) && (await unread(commenter)) === bells[1], 'Glocke: Meldung kommt mit dem Board nicht zurück');
+  // Den eigenen Text nimmt man auch nach dem Herabstufen und auf dem archivierten Board zurück, fremden nicht
+  await owner.json('PATCH', `${url}/members/${people.ids.editor}`, { role: 'viewer' });
+  await owner.json('POST', `${url}/archive`);
+  const mine = (await editor.json('GET', `${url}/news`)).items.filter((i) => i.kind === 'news');
+  check(mine.find((i) => i.id === third)?.mayDelete === true && mine.filter((i) => i.id !== third).every((i) => !i.mayDelete), `Neuigkeiten: Löschrecht nach dem Herabstufen → ${JSON.stringify(mine)}`);
+  check((await commenter.call('DELETE', `${url}/news/${third}`)).status === 404 && (await editor.call('DELETE', `${url}/news/${third}`)).status === 200, 'Neuigkeiten: eigene Meldung lässt sich nicht zurücknehmen');
+  check(!(await commenter.call('GET', '/api/notifications')).text.includes(`${mark} dritte`), 'Neuigkeiten: Zurückgenommenes bleibt in der Glocke');
   check((await viewer.call('GET', `${url}/news`)).status === 403 && !JSON.stringify(await feed(viewer)).includes(mark), 'Feed: zeigt ein Board nach dem Entzug');
   await set({ activityFeed: false, feedNames: false });
 }

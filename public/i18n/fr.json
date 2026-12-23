@@ -6185,7 +6185,6 @@
 "Für „{0}“ gilt: {1}. Bestehende Freigaben, die dem widersprechen, enden sofort und leben später nicht wieder auf.": "Pour « {0} » : {1}. Les partages existants contraires prennent fin immédiatement et ne sont pas rétablis ensuite.",
 "Zurück auf eine niedrigere Stufe kannst du das Board danach nicht mehr setzen.": "Vous ne pourrez plus ramener le tableau à un niveau inférieur ensuite.",
 "Vertraulichkeitsstufe geändert": "Niveau de confidentialité modifié",
-"Du kannst das Board höher einstufen, aber nicht niedriger.": "Vous pouvez relever le niveau du tableau, mais pas l’abaisser.",
 "Extern": "Externe",
 "Externe öffnen die Boards des Teams wie Mitglieder, sehen aber andere Externe weder in Mitgliederlisten noch in Vorschlägen und laden auf Teamboards niemanden ein. Wer gleichzeitig auf einem Board arbeitet oder dort etwas beiträgt, bleibt für alle sichtbar.": "Les membres externes ouvrent les tableaux de l’équipe comme les autres, mais ne voient les autres externes ni dans les listes ni dans les suggestions et n’invitent personne sur les tableaux de l’équipe. Quiconque travaille en même temps sur un tableau ou y contribue reste visible pour tous.",
 "Gerade dabei: {0} und {1} weitere": "Présents actuellement : {0} et {1} de plus",
@@ -6218,7 +6217,7 @@
 "Neue Statusmeldung": "Nouveau message d’état",
 "Veröffentlichen": "Publier",
 "Statusmeldung veröffentlicht": "Message d’état publié",
-"Alle mit Zugriff auf das Board können sie lesen.": "Toutes les personnes ayant accès au tableau peuvent le lire.",
+"Alle Konten mit Zugriff auf das Board können sie lesen, Gäste nicht.": "Tous les comptes ayant accès au tableau peuvent la lire, pas les invités.",
 "Neuigkeiten: {0}": "Actualités : {0}",
 "Stand: {0}": "État au : {0}",
 "Statusmeldung löschen": "Supprimer le message d’état",
@@ -6246,8 +6245,6 @@
 "Es gibt noch Boards mit dieser Vertraulichkeitsstufe. Wähle aus, welche sie stattdessen erhalten.": "Des tableaux ont encore ce niveau de confidentialité. Choisissez celui qu’ils reçoivent à la place.",
 "Es ist keine Vertraulichkeitsstufe als Standard festgelegt.": "Aucun niveau de confidentialité n’est défini par défaut.",
 "Es sind höchstens 20 Vertraulichkeitsstufen möglich.": "20 niveaux de confidentialité au maximum sont possibles.",
-"Herabstufen kann dieses Board nur der Besitzer selbst.": "Seul le propriétaire peut abaisser le niveau de ce tableau.",
-"Herabstufen kann dieses Board nur die Administration.": "Seule l’administration peut abaisser le niveau de ce tableau.",
 "Rolle im Team geändert": "Rôle dans l’équipe modifié",
 "Statusmeldungen abonnierter Boards": "Messages d’état des tableaux suivis",
 "Statusmeldungen schreiben nur Mitglieder des Boards.": "Seuls les membres du tableau peuvent publier des messages d’état.",
@@ -6255,5 +6252,10 @@
 "Vertraulichkeitsstufen geändert (Admin)": "Niveaux de confidentialité modifiés (admin)",
 "Vertraulichkeitsstufe nicht gefunden.": "Niveau de confidentialité introuvable.",
 "Zu den Neuigkeiten": "Voir les actualités",
-"Du gehörst nicht mehr zu diesem Team. Zurück kommst du nur mit einer persönlichen Einladung.": "Vous ne faites plus partie de cette équipe. Vous ne pouvez y revenir qu’avec une invitation personnelle."
+"Du gehörst nicht mehr zu diesem Team. Zurück kommst du nur mit einer persönlichen Einladung.": "Vous ne faites plus partie de cette équipe. Vous ne pouvez y revenir qu’avec une invitation personnelle.",
+"Herabstufen oder Grenzen aufheben kann bei diesem Board nur der Besitzer selbst.": "Seul le propriétaire peut abaisser le niveau de ce tableau ou lever ses limites.",
+"Herabstufen oder Grenzen aufheben kann bei diesem Board nur die Administration.": "Seule l’administration peut abaisser le niveau de ce tableau ou lever ses limites.",
+"Du kannst das Board höher einstufen, aber nicht niedriger. Stufen, die eine Grenze aufheben, zählen als niedriger.": "Vous pouvez relever le niveau du tableau, mais pas l’abaisser. Les niveaux qui lèvent une limite comptent comme inférieurs.",
+"Aus einer Datei importierte und aus einer Vorlage angelegte Boards erhalten die Standardstufe, auch wenn das Original höher eingestuft war. Mit „Kopieren und Exportieren nur für Besitzer“ bleibt dieser Weg den Besitzern vorbehalten.": "Les tableaux importés d’un fichier ou créés à partir d’un modèle reçoivent le niveau par défaut, même si l’original en avait un plus élevé. Avec « Copie et export réservés aux propriétaires », cette voie est réservée aux propriétaires.",
+"„{0}“ steht als vertraulicher in der Liste als „{1}“, verbietet aber weniger. Der Wechsel dorthin zählt als Herabstufen.": "« {0} » est classé plus confidentiel que « {1} », mais interdit moins de choses. Passer à ce niveau compte comme un abaissement."
 }

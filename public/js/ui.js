@@ -2590,7 +2590,7 @@ export const boardMenuItems = () => {
     '-',
     app.viewOnly ? null : { label: T('Verlauf'), icon: 'history', key: 'versions', onClick: () => openPanel('versions') },
     { label: T('Aktivität'), icon: 'activity', key: 'activity', onClick: () => openPanel('activity') },
-    app.sync?.incognito ? null : { label: T('Neuigkeiten'), icon: 'bell', key: 'news', onClick: () => openPanel('news') },
+    app.guest || app.sync?.incognito ? null : { label: T('Neuigkeiten'), icon: 'bell', key: 'news', onClick: () => openPanel('news') },
     app.viewOnly && !app.session.layers?.length ? null : { label: T('Ebenen'), icon: 'layers', key: 'layers', onClick: () => openPanel('layers') },
     app.viewOnly ? null : { label: T('Kartenfelder …'), icon: 'card', onClick: () => app.emit('openCardFields') },
     { label: T('Elementliste'), icon: 'list', onClick: openElementList },
