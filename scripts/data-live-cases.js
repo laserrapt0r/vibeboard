@@ -238,7 +238,8 @@ async function copies({ check, make, db, ownBoard }) {
   await db.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data) VALUES ($1, 'datei', 'a.pdf', 'application/pdf', 4, 'x', '\\x25504446')`, [beside[3]]);
   await p.json('PATCH', `/api/boards/${named}`, { name: 'Weitergearbeitet' });
   await p.json('PUT', `/api/boards/${tagged}/tags`, { tags: ['meins'] });
-  await require('../lib/boards').flushBoard(named); // Beim Start eines Servers ist nichts Ungespeichertes offen, hier schon: Der Name folgt verzögert
+  // Beim Start eines Servers ist nichts Ungespeichertes offen, hier schon: Der Server in seinem eigenen Prozess speichert den Namen verzögert
+  check(await until(async () => (await db.one('SELECT name FROM boards WHERE id = $1', [named])).name === 'Weitergearbeitet'), 'Ordner kopieren: Name nicht gespeichert');
   await require('../lib/folder-copy').tidy();
   const state = Object.fromEntries((await db.query('SELECT id, deleted_at IS NOT NULL AS gone FROM boards WHERE id = ANY($1::text[])', [[calm, named, tagged, src.id]])).rows.map((r) => [r.id, r.gone]));
   check((await marks()) === 0 && state[calm] === true && state[named] === false && state[tagged] === false && state[src.id] === false, `Ordner kopieren: Aufräumen nach einem Abbruch → ${JSON.stringify([state[calm], state[named], state[tagged], state[src.id]])}`);
