@@ -34,6 +34,7 @@ import './layout-blocks.js';
 import './frame-style-dialog.js';
 import './org-chart.js';
 import './image-search.js';
+import './cloud-files.js';
 import './key-nav.js';
 import './a11y-check.js';
 import './card-views.js';

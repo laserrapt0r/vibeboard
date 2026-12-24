@@ -9,7 +9,7 @@ async function pipe(data, stream) {
 }
 
 // Die Größenangabe im Archiv ist frei wählbar: Beim Entpacken selbst mitzählen und abbrechen
-async function inflateLimited(data, budget) {
+async function inflateLimited(data, budget, most = Infinity) {
   const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
   const chunks = [];
   let size = 0;
@@ -17,7 +17,7 @@ async function inflateLimited(data, budget) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > budget.left) {
+    if (size > budget.left || size > most) {
       await reader.cancel();
       throw new Error(TOO_BIG);
     }
@@ -33,8 +33,12 @@ async function inflateLimited(data, budget) {
   return out;
 }
 
+const RATIO_FREE = 1024 * 1024; // Kleine Einträge dürfen sich beliebig gut packen lassen
+
 // maxFiles: Symbol-Archive der Hersteller haben mehrere Tausend Einträge (Bilder in allen Größen), gelesen werden davon nur die SVG-Dateien
-export async function readZip(buffer, { maxFiles = MAX_FILES, maxTotal = MAX_TOTAL } = {}) {
+// maxRatio: höchstes Verhältnis von entpackter zu gepackter Größe je Eintrag
+// everyRead: maxTotal gilt für alles Gelesene, auch für unkomprimierte und für mehrmals gelesene Einträge
+export async function readZip(buffer, { maxFiles = MAX_FILES, maxTotal = MAX_TOTAL, maxRatio = Infinity, everyRead = false } = {}) {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;
@@ -70,7 +74,8 @@ export async function readZip(buffer, { maxFiles = MAX_FILES, maxTotal = MAX_TOT
     if (!e) return null;
     const start = e.offset + 30 + view.getUint16(e.offset + 26, true) + view.getUint16(e.offset + 28, true);
     const raw = bytes.subarray(start, start + e.compSize);
-    return e.method === 0 ? raw : inflateLimited(raw, budget);
+    if (e.method === 0 && everyRead && (budget.left -= raw.length) < 0) throw new Error(TOO_BIG);
+    return e.method === 0 ? raw : inflateLimited(raw, budget, Math.max(RATIO_FREE, raw.length * maxRatio));
   };
   return { names: [...entries.keys()], read, text: async (name) => {
     const d = await read(name);

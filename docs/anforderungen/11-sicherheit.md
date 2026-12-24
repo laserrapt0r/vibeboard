@@ -228,3 +228,17 @@ BSI IT-Grundschutz.
   - Archivieren, Löschen und eine strengere Vertraulichkeitsstufe beenden Kopplungen in der Datenbank selbst.
   - Die Seite `/display` und ihre Routen lesen keine Sitzung, laden nichts Fremdes und lassen sich nicht in Rahmen einbetten.
   - Beendete Kopplungen löscht der Server nach 7 Tagen.
+
+### REQ-SEC-023 Schutz der Zugangsdaten und Abrufe bei Nextcloud und WebDAV
+- **Seit:** 4.49.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Zugangsdaten zu fremden Servern und die Abrufe damit ([REQ-UPL-010](12-uploads-virenschutz.md)) eröffnen weder anderen Personen noch über den Server neue Wege.
+- **Akzeptanzkriterien:**
+  - Zugangsdaten liegen nur verschlüsselt in der Datenbank (AES-256-GCM), gebunden an Person, Server und dessen Adresse: In einer anderen Zeile oder mit einer anderen Adresse lassen sie sich nicht öffnen. Der Schlüssel kommt aus `CREDENTIALS_KEY` und steht nicht in der Datenbank. Ohne Schlüssel lässt sich die Funktion nicht einschalten.
+  - Zugangsdaten stehen in keiner Antwort und in keinem Protokoll. Andere Personen, auch die Administration, sehen nur die Zahl der verbundenen Konten je Server.
+  - Sie werden gelöscht mit dem Konto, beim Sperren des Kontos (Administration und SCIM), beim Trennen, beim Entfernen des Servers und beim Abschalten der Funktion. Ist sie beim Start aus, wird noch Vorhandenes gelöscht. Ein fehlender Schlüssel gilt nicht als abgeschaltet und löscht nichts.
+  - App-Kennwörter, die vibeboard bei der Anmeldung im Browser selbst erhalten hat, widerruft der Server in all diesen Fällen, außerdem beim erneuten Verbinden und wenn eine bestätigte Anmeldung nicht mehr gespeichert wird. Das läuft im Hintergrund, begrenzt und ohne Wiederholung: Antwortet die Nextcloud nicht, startet der Server neu oder fehlt der Schlüssel, bleibt das App-Kennwort dort bestehen. Selbst eingegebene Kennwörter widerruft er nie.
+  - Abrufe gehen nur an den eingetragenen Server, an genau die geprüfte IP-Adresse. Weiterleitungen folgt der Server nicht. Private Netze sind nur erlaubt, wenn die Administration den Server so eingetragen hat; der eigene Rechner (Loopback und seine eigenen Adressen), Link-Local- und Metadaten-Adressen bleiben auch dann gesperrt, ebenso ihre Schreibweisen in IPv6. Namen interner Server löst er höchstens zweimal zugleich auf und merkt sich das Ergebnis 30 Sekunden; geprüft wird die Adresse bei jeder Verbindung.
+  - Die Adressen der Anmeldung im Browser müssen zum eingetragenen Server gehören. Das Einmal-Token dieser Anmeldung erfährt der Browser nicht, es gilt 20 Minuten und nur für die Person, die sie begonnen hat. Vorübergehende Störungen der Nextcloud (keine Antwort, 429, 5xx) beenden die Anmeldung nicht.
+  - Pfade kommen als Liste einzelner Namen; „.“, „..“, Schrägstriche und ihre verschlüsselten Formen werden abgelehnt. Von den Antworten zählt nur, was unmittelbar im angefragten Ordner liegt.
+  - Antworten sind begrenzt: Ordner auf 4 MB und 15 Sekunden, Dateien auf die Größe für Uploads und 60 Sekunden. XML wird ohne DTD und Entitäten gelesen, der Aufwand wächst nur mit der Länge. Eine Ordnerliste hält den Server auch bei feindlicher Antwort nicht länger als etwa 50 ms am Stück auf (`npm run test:link` misst es).
+  - Verbindungsversuche sind auf 10 in zehn Minuten je Person begrenzt, Fehlversuche zusätzlich auf 10 in 15 Minuten je Server und Anmeldename. Abgelehnte Versuche stehen im Sicherheitsprotokoll, ohne Anmeldenamen. Gleichzeitige Abrufe sind je Person und insgesamt begrenzt.

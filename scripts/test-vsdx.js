@@ -1,5 +1,5 @@
 'use strict';
-// Prüft den Visio-Export (public/js/vsdx-export.js) ohne Browser: Umrisse, gültiges XML, Maskierung und Bestandteile der Datei.
+// Prüft den Visio-Import (vsdx-import-cases.js) und den Visio-Export (public/js/vsdx-export.js) ohne Browser: Umrisse, gültiges XML, Maskierung und Bestandteile der Datei.
 // Bilder brauchen eine Zeichenfläche, sie prüft der Browsertest. Aufruf: npm run test:vsdx [Zieldatei für die Ansicht in einem Programm]
 const assert = require('assert');
 
@@ -168,6 +168,7 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   near((Number(off.x) + ext.cx / 2) / unit / 100, 2, 'Mitte der Kurve, quer');
   near((Number(off.y) + ext.cy / 2) / unit / 100, 2.5, 'Mitte der Kurve, hoch');
   console.log('Visio-Export: bestanden');
+  await require('./vsdx-import-cases')();
   process.exit(0);
 })().catch((e) => {
   console.error(e);

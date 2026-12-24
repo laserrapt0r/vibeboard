@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.49.0] – 2026-12-24
+
+### Hinzugefügt
+- **Dateien aus Nextcloud und WebDAV:** Eigenes Konto verbinden, Ordner ansehen und eine Datei als Kopie auf das Board legen. Die Server trägt die Administration unter „Anbindungen“ ein. Standardmäßig aus, braucht den neuen Schlüssel `CREDENTIALS_KEY`. Mit einem nachgebauten Server getestet.
+- **Import aus Visio:** `.vsdx`-Dateien werden zu bearbeitbaren Formen, Texten und Verbindern, mehrere Seiten zu Frames. Ein Dialog nennt, was sich nicht übernehmen ließ. Mit nachgebauten Dateien getestet, nicht mit Dateien aus Visio selbst.
+
+### Geändert
+- Der Visio-Export kennzeichnet Notizen, Texte, Formen und Frames, damit der Import sie wiedererkennt.
+
+### Sicherheit
+- Zugangsdaten zu Nextcloud und WebDAV liegen verschlüsselt, der Schlüssel steht nicht in der Datenbank. Abrufe gehen nur an eingetragene Server und folgen keinen Weiterleitungen. Selbst erhaltene App-Kennwörter widerruft vibeboard, sobald es sie nicht mehr braucht.
+
 ## [4.48.0] – 2026-12-24
 
 ### Hinzugefügt

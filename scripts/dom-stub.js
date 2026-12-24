@@ -3,6 +3,7 @@
 // Text misst sich mit einer festen Breite je Zeichen. Gezeichnet wird nichts.
 globalThis.TextRuns = require('../public/js/text-runs.js');
 globalThis.TableFields = require('../public/js/table-fields.js');
+globalThis.XmlTree = require('../public/js/xml-tree.js');
 globalThis.TableOps = require('../public/js/table-ops.js');
 Object.defineProperty(globalThis, 'navigator', { value: { languages: ['de'], language: 'de' }, configurable: true });
 const ctx = { font: '', measureText(t) {

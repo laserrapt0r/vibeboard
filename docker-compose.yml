@@ -49,6 +49,8 @@ services:
       CLAMAV_HOST: ${CLAMAV_HOST:-clamav}
       CLAMAV_PORT: 3310
       BLOCKED_NETWORKS: ${BLOCKED_NETWORKS:-}
+      # Schlüssel für Zugangsdaten zu Nextcloud und WebDAV (optional, siehe .env.example)
+      CREDENTIALS_KEY: ${CREDENTIALS_KEY:-}
       # Office-Dateien auf dem Board prüfen (optional, siehe Dienst gotenberg)
       OFFICE_CONVERTER_URL: ${OFFICE_CONVERTER_URL:-}
       # Vor jedem Datenbank-Upgrade wird eine Sicherung nach /backups geschrieben (die letzten 10 bleiben erhalten)

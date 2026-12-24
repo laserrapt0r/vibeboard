@@ -257,6 +257,17 @@ const SEEDS = {
     await c.query(`INSERT INTO display_codes (code_hash, device_hash, expires_at) VALUES ('c1', 'g1', now() + interval '5 minutes')`);
     await c.query(`INSERT INTO board_notes (board_id, text, runs) VALUES ('b1', 'Ziele des Quartals', '[{"s":0,"e":5,"b":true}]')`);
   },
+  37: async (c) => {
+    // Zugangsdaten gehen mit dem Konto und mit dem Server
+    const count = async () => Number((await c.query('SELECT count(*) AS n FROM cloud_accounts')).rows[0].n);
+    await c.query(`INSERT INTO cloud_servers (id, kind, name, base_url, created_by) VALUES (1, 'nextcloud', 'Nextcloud', 'https://cloud.example.org', 1), (2, 'webdav', 'Archiv', 'https://dav.example.org/x', 1)`);
+    await c.query(`INSERT INTO users (id, username, email, password_hash, role) VALUES (900, 'geht', 'geht@example.org', 'scrypt$16384$8$1$x$y', 'user')`);
+    await c.query(`INSERT INTO cloud_accounts (user_id, server_id, secret) VALUES (1, 1, 'v1.x'), (1, 2, 'v1.y'), (900, 1, 'v1.z')`);
+    await c.query('DELETE FROM users WHERE id = 900');
+    if (await count() !== 2) throw new Error('Cloud: Zugangsdaten überleben das Konto');
+    await c.query('DELETE FROM cloud_servers WHERE id = 2');
+    if (await count() !== 1) throw new Error('Cloud: Zugangsdaten überleben den Server');
+  },
 };
 
 async function structure(c, schema) {

@@ -3,6 +3,7 @@
 // Erlaubnisliste und Bereinigung der Karte. Gegenstelle ist ein HTTP-Server auf diesem Rechner; Hostnamen löst der Test selbst auf.
 // Aufruf: npm run test:link
 process.env.BLOCKED_NETWORKS = '198.41.0.0/24, 2a01:4f8::/32';
+process.env.CREDENTIALS_KEY = 'nur-fuer-den-test-'.repeat(3);
 const assert = require('assert');
 const dgram = require('dgram');
 const dns = require('dns').promises;
@@ -474,6 +475,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   }
 
   console.log('Linkvorschau und Einbettung: bestanden');
+  await require('./cloud-files-cases')();
+  console.log('Dateien aus Nextcloud und WebDAV: bestanden');
   process.exit(0);
 })().catch((e) => {
   console.error(e);
