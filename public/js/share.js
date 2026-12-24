@@ -347,7 +347,7 @@ function rightsSection(body, boardId, info, limits) {
     limits.noCopy ? h('p', { class: 'muted small' }, T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt das Kopieren nur Besitzern.`) : '',
     h('p', { class: 'muted small' }, T('Betrifft Exportieren, Drucken, Duplizieren, Vorlagen, das Herunterladen von Dateien und das Kopieren in andere Boards. Das ist kein technischer Kopierschutz: Wer das Board sieht, kann Inhalte zum Beispiel abfotografieren.')),
     noAi ? h('label', { class: 'check' }, noAi, T('KI-Funktionen auf diesem Board abschalten')) : '',
-    !noAi ? '' : h('p', { class: 'muted small' }, limits.noAi ? T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt keine KI-Funktionen.` : T('Sonst dürfen Personen, die bearbeiten und kopieren dürfen, ausgewählte Texte an den KI-Dienst dieser Installation senden, jedes Mal nach Anzeige der Texte.'))));
+    !noAi ? '' : h('p', { class: 'muted small' }, limits.noAi ? T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt keine KI-Funktionen.` : T('Sonst dürfen Personen, die bearbeiten und kopieren dürfen, ausgewählte Texte an den KI-Dienst dieser Installation senden, jedes Mal nach Anzeige der Texte. Der Schalter allein schützt nicht sicher: Wer das Board kopieren darf, besitzt die Kopie und kann KI dort wieder zulassen. Schränke dafür auch das Kopieren ein.'))));
 }
 
 // Gastlinks: Zugang ohne Konto, befristet, zum Ansehen, Kommentieren oder (falls erlaubt) mit eigenen Notizen

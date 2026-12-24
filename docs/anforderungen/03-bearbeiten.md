@@ -455,7 +455,7 @@
 - **Beschreibung:** Bearbeitende lassen sich Routinearbeit abnehmen: zusammenfassen, Notizen ordnen, übersetzen, ein Diagramm entwerfen. Ob es die Funktionen gibt, entscheidet die Administration ([REQ-ADMIN-032](10-administration.md)), was dabei hinausgeht, regelt [REQ-SEC-026](11-sicherheit.md).
 - **Akzeptanzkriterien:**
   - Nichts geschieht von selbst. Jeder Aufruf beginnt mit einem Klick, das Ergebnis erscheint als Vorschau, und das Board ändert sich erst mit einem weiteren Klick. Jedes Einfügen ist ein Schritt für „Rückgängig“.
-  - Vor dem Senden zeigt der Dialog Host, Modell, Zahl der Texte und Zeichen und genau die Texte, die hinausgehen. Hat sich davon bis zum Senden etwas geändert, wird nichts gesendet, und der Dialog zeigt den neuen Stand.
+  - Vor dem Senden zeigt der Dialog Host, Modell, Zahl der Texte und Zeichen und genau die Texte, die hinausgehen. Hat sich davon oder am eingetragenen Dienst (Schnittstelle, ganze Adresse, Modell) bis zum Senden etwas geändert, wird nichts gesendet, und der Dialog zeigt den neuen Stand.
   - **Zusammenfassen:** Themen mit Stichpunkten und nächste Schritte, vor dem Einfügen als Textelement bearbeitbar oder zum Kopieren.
   - **Notizen gruppieren** nach Thema oder Stimmung: Je Gruppe entsteht ein Frame mit änderbarem Titel. Jede Notiz bleibt erhalten und unverändert. Was der Dienst auslässt, liegt in „Ohne Gruppe“; gesperrte Notizen bleiben, wo sie sind, und die Meldung nennt ihre Zahl.
   - **Übersetzen** in eine von 29 Sprachen, als Kopie daneben oder an Ort und Stelle. Texte, die inzwischen geändert oder gesperrt sind, bleiben unverändert und werden gezählt. Formeln und Tabellenspalten mit festem Feldtyp werden nicht übersetzt. Die Formatierung einzelner Wörter entfällt.

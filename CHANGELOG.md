@@ -13,6 +13,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ### Sicherheit
 - Vor dem Senden zeigt ein Dialog, welche Texte an welchen Host gehen; nur genau diese gehen hinaus. Private und verborgene Inhalte, Namen aus Feldern für Personen, Dokumente, Dateien und Kommentare werden nie gesendet. Antworten prüft der Server streng, auf das Board kommen sie erst nach einem weiteren Klick.
 - Den Schlüssel des Dienstes kennt nur der Server; mit `CREDENTIALS_KEY` liegt er verschlüsselt in der Datenbank.
+- Lange Eingaben werden vor der Verarbeitung begrenzt.
 
 ### Datenbank
 - Migration 42: `board_classes.no_ai` und `boards.ai_off`. Bestehende Stufen, die Links, Gäste oder Kopieren verbieten, verbieten nach dem Upgrade auch KI-Funktionen.

@@ -8,6 +8,8 @@ const ai = require('../lib/ai');
 const auth = require('../lib/auth');
 const boards = require('../lib/boards');
 const boardClasses = require('../lib/board-classes');
+const externals = require('../lib/externals');
+const notify = require('../lib/notify');
 const settings = require('../lib/settings');
 const { fakeAi } = require('./fake-ai');
 
@@ -109,7 +111,7 @@ module.exports = async () => {
   fake.answer = null;
 
   /* ---- Ganzer Weg mit nachgebautem Board ---- */
-  const real = { requireUser: auth.requireUser, freshUser: auth.freshUser, access: boards.access, load: boards.load, get: settings.get, allows: boardClasses.assertAllows };
+  const real = { requireUser: auth.requireUser, freshUser: auth.freshUser, access: boards.access, load: boards.load, get: settings.get, allows: boardClasses.assertAllows, people: notify.boardPeople, visibleOn: externals.visibleOn };
   const me = { id: '7', role: 'user', name: 'MARKE-PERSON' }, els = [
     { id: 'n1', type: 'sticky', text: 'Erste Notiz', author: 'MARKE-AUTOR', z: 1 },
     { id: 'n2', type: 'sticky', text: 'Zweite\nNotiz', back: 'Rückseite', z: 2 },
@@ -135,7 +137,7 @@ module.exports = async () => {
   const show = (action, ids = all) => ai.preview(req, 'brett', { action, ids });
   const run = async (action, more = {}, ids = all) => {
     const p = await show(action, ids);
-    return ai.run(req, res(), 'brett', { action, ids, stand: p.stand, host: p.host, ...more });
+    return ai.run(req, res(), 'brett', { action, ids, stand: p.stand, service: p.service, ...more });
   };
   try {
     // Genau das Gezeigte geht hinaus, und nichts davon ist privat oder nennt Personen
@@ -149,10 +151,10 @@ module.exports = async () => {
     assert.ok(!/MARKE|brett|"n1"/.test(fake.seen.at(-1).raw), 'Kennungen oder Privates beim Anbieter');
     // Geändert oder anderer Dienst: nichts geht hinaus
     const sent = fake.seen.length;
-    for (const over of [{ stand: 'x' }, { stand: undefined }, { host: 'andere.example.org' }]) await assert.rejects(run('summary', over), (e) => e.status === 409 && e.code === 'ai_changed');
+    for (const over of [{ stand: 'x' }, { stand: undefined }, { service: 'andere' }, { service: undefined }]) await assert.rejects(run('summary', over), (e) => e.status === 409 && e.code === 'ai_changed');
     for (const over of [{ ids: ['privat', 'fremd', 'kopie', 'doc', 'datei', 'code', 'gibtsnicht', '__proto__'] }]) await assert.rejects(show('summary', over.ids), (e) => e.status === 400 && e.code === 'ai_empty');
     for (const ids of [null, [], 'n1', [1], [{}], ['x'.repeat(65)], Array(1001).fill('n1')]) await assert.rejects(show('summary', ids), (e) => e.status === 400);
-    for (const [action, more] of [['tun', {}], ['constructor', {}], ['group', {}], ['group', { by: 'x' }], ['translate', {}], ['translate', { lang: 'constructor' }], ['translate', { lang: 'xx' }]]) await assert.rejects(ai.run(req, res(), 'brett', { action, ids: all, stand: 'x', host: p.host, ...more }), (e) => e.status === 400, action);
+    for (const [action, more] of [['tun', {}], ['constructor', {}], ['group', {}], ['group', { by: 'x' }], ['translate', {}], ['translate', { lang: 'constructor' }], ['translate', { lang: 'xx' }]]) await assert.rejects(ai.run(req, res(), 'brett', { action, ids: all, stand: 'x', service: p.service, ...more }), (e) => e.status === 400, action);
     b.elements.set('riesig', { id: 'riesig', type: 'text', text: 'a'.repeat(60001) });
     await assert.rejects(show('summary', ['riesig']), (e) => e.status === 413);
     assert.strictEqual(fake.seen.length, sent);
@@ -189,7 +191,7 @@ module.exports = async () => {
 
     /* ---- Diagramm und Mindmap ---- */
     fake.answer = null;
-    const draw = (kind, more = {}) => ai.diagram(req, res(), 'brett', { kind, text: 'Ein Ablauf', host: fake.host, ...more });
+    const draw = (kind, more = {}) => ai.diagram(req, res(), 'brett', { kind, text: 'Ein Ablauf', service: p.service, ...more });
     const first = await draw('flow');
     assert.deepStrictEqual(first, { kind: 'flow', source: 'flowchart TD\n  A[Start] --> B[Ende]' });
     assert.ok((await draw('flow', { previous: first.source })).source.endsWith('C[Neu]'));
@@ -206,6 +208,39 @@ module.exports = async () => {
       await assert.rejects(draw('mindmap'), (e) => e.code === 'ai_answer', JSON.stringify(nodes)?.slice(0, 60));
     }
 
+    // Klickanweisungen an jeder Stelle, und nichts davon benachrichtigt jemanden
+    fake.answer = () => ({ code: 'flowchart TD; click A "https://boese.example.org"\n  A["Erst; click hier"] --> B[@Anna (@Anna mail@anna.de]; click B "javascript:alert(1)" ; B --> C\n  Click C href "x"\n  click --> A' });
+    assert.strictEqual((await draw('flow')).source, 'flowchart TD\n  A["Erst; click hier"] --> B[Anna (Anna mail＠anna.de]; B --> C\n  click --> A');
+    fake.answer = () => ({ code: 'classDiagram\n  A <|-- B; link A "https://boese.example.org"\n  callback A "f"\n  link --> B' });
+    assert.strictEqual((await draw('class')).source, 'classDiagram\n  A <|-- B\n  link --> B');
+    fake.answer = () => ({ code: 'sequenceDiagram\n  A->>B: Hallo; link A: Seite @ https://boese.example.org\n  links A: {"x": "https://boese.example.org"}\n  link->>A: ja' });
+    assert.strictEqual((await draw('sequence')).source, 'sequenceDiagram\n  A->>B: Hallo\n  link->>A: ja');
+
+    /* ---- Erwähnungen, gemessen mit der Erkennung selbst ---- */
+    const people = [{ id: '1', displayName: 'Anna' }, { id: '2', displayName: 'Anna Meier' }, { id: '3', displayName: 'Firma' }];
+    const told = (v) => [...notify.mentionedIds(JSON.stringify(v), people)];
+    fake.answer = () => ({ themes: [{ title: 'Für (@Anna)', points: ['@Anna direkt', 'x\u200c@Anna', '„@Anna Meier“ macht es', 'a,@anna', 'info@firma.de', '@@Anna', '\u202e@Anna'] }], steps: ['→@AnnaMeier'] });
+    const calm = await run('summary');
+    assert.ok(!told(calm).length && !JSON.stringify(calm).includes('@') && calm.themes[0].points.includes('info＠firma.de'), JSON.stringify(calm));
+    fake.answer = () => ({ nodes: [{ depth: 0, text: '(@Anna' }, { depth: 1, text: 'an info@firma.de' }] });
+    assert.strictEqual((await draw('mindmap')).source, '(Anna\n  an info＠firma.de');
+    notify.boardPeople = async () => people;
+    externals.visibleOn = async (_b, _u, list) => list;
+    b.elements.set('ruf', { id: 'ruf', type: 'sticky', text: 'Bitte @Anna, prüfen: info@firma.de' });
+    for (const [answer, want] of [['Please @Anna, check: info@firma.de', 'Please @Anna, check: info@firma.de'], ['@Firma: please @Anna.', 'Firma: please @Anna.'], ['Please @Anna Meier', 'Please Anna Meier']]) {
+      fake.answer = () => ({ texts: [{ n: 1, text: answer }] });
+      assert.strictEqual((await run('translate', { lang: 'en' }, ['ruf'])).texts[0].text, want);
+    }
+
+    /* ---- Lange Antworten ---- */
+    const stack = 'a' + '\u0301\u0316'.repeat(100000);
+    for (const [action, more, bad] of [['translate', { lang: 'en' }, { texts: [{ n: 1, text: stack }] }], ['summary', {}, { themes: [{ title: stack, points: [] }] }], ['summary', {}, { themes: [], steps: ['x'], pad: 'x'.repeat(ai.MAX.answer) }]]) {
+      fake.answer = () => bad;
+      const since = performance.now();
+      await assert.rejects(run(action, more, ['n1']), (e) => e.code === 'ai_answer', action);
+      assert.ok(performance.now() - since < 1000, `${action}: ${Math.round(performance.now() - since)} ms`);
+    }
+
     /* ---- Was sich während der Anfrage ändert ---- */
     const during = (change, back) => async () => {
       fake.answer = () => {
@@ -219,6 +254,7 @@ module.exports = async () => {
       }
     };
     const n1 = b.elements.get('n1');
+    for (const [i, id] of notes.entries()) b.elements.set(id, { ...b.elements.get(id), x: i * 200, y: 0, w: 100, h: 100 });
     for (const [what, go, status] of [
       ['Recht entzogen', during(() => (role = 'viewer'), () => (role = 'editor')), 403],
       ['Zugriff entzogen', during(() => (role = null), () => (role = 'editor')), 403],
@@ -226,6 +262,9 @@ module.exports = async () => {
       ['auf dem Board abgeschaltet', during(() => (board = { ...board, ai_off: true }), () => (board = { ...board, ai_off: false })), 403],
       ['insgesamt abgeschaltet', during(() => (now = { ...cfg, enabled: false }), () => (now = cfg)), 403],
       ['Dienst gewechselt', during(() => (now = { ...cfg, baseUrl: 'https://neu.example.org' }), () => (now = cfg)), 409],
+      ['Modell gewechselt', during(() => (now = { ...cfg, model: 'probe-2' }), () => (now = cfg)), 409],
+      ['Pfad gewechselt', during(() => (now = { ...cfg, baseUrl: `${fake.url}/v2` }), () => (now = cfg)), 409],
+      ['Notiz in verborgenem Bereich', during(() => b.elements.set('zu', { id: 'zu', type: 'frame', concealed: true, x: -50, y: -50, w: 5000, h: 5000 }), () => b.elements.delete('zu')), 409],
       ['Notiz privat', during(() => b.elements.set('n1', { ...n1, priv: '7' }), () => b.elements.set('n1', n1)), 409],
       ['abgemeldet', during(() => (auth.freshUser = async () => null), () => (auth.freshUser = auth.requireUser)), 401],
     ]) await assert.rejects(go(), (e) => e.status === status, what);
@@ -272,6 +311,8 @@ module.exports = async () => {
     Object.assign(auth, { requireUser: real.requireUser, freshUser: real.freshUser });
     Object.assign(boards, { access: real.access, load: real.load });
     settings.get = real.get;
+    notify.boardPeople = real.people;
+    externals.visibleOn = real.visibleOn;
     boardClasses.assertAllows = real.allows;
     provider.NET.resolve = realResolve;
     await Promise.all([fake.close(), other.close()]);

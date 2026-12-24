@@ -129,6 +129,7 @@ blocked links, guests or copying before 4.54.0 forbid it after the upgrade.
   *Administration → Legal*).
 
 Tested against a replica of both interfaces, not against real services.
+- Owners can turn AI off for a board under *Share*. This alone is not reliable protection: anyone who may copy the board owns the copy and can allow AI there. Restrict copying as well, or use a confidentiality level.
 
 ## draw.io, PowerPoint and Visio
 

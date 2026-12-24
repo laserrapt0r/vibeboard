@@ -1856,6 +1856,41 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Schriften, die mehrere Zeichen je Buchstabe brauchen, Koreanisch und Emojis bleiben, wie sie sind
     for (const s of ['한국어 보드 설명', 'ㅋㅋㅋ 재미있는 보드', 'Tiếng Việt: Nguyễn, ưỡn ẹo', 'ที่นี่ น้ำ ผู้', 'שָׁלוֹם בְּרֵאשִׁ֖ית', 'བསྒྲུབས་ཧཱུྃ', 'क्षत्रिय र्‍य', 'မြန်မာဘာသာ', 'العَرَبِيَّةُ', '👨‍👩‍👧 ❤️ 1️⃣ 🇰🇷']) assert.strictEqual(plainText(s, 300), s.normalize('NFC'), s);
     assert.strictEqual(plainText('😀'.repeat(400), 300), '😀'.repeat(300));
+    // normal ist normalize mit einer Grenze für Folgen von Akzenten; geprüft an allen Zeichen und an gewöhnlichen Texten, auch zerlegt
+    const { normal, clean } = require('../lib/plain-text');
+    let every = '';
+    for (let c = 1; c < 0x30000; c++) if (c < 0xd800 || c > 0xdfff) every += `${String.fromCodePoint(c)}a`;
+    const samples = [every, '각'.normalize('NFD').repeat(5000), ...['한국어', 'Nguyễn ưỡn ẹo', 'שָׁלוֹם בְּרֵאשִׁ֖ית', 'العَرَبِيَّةُ', 'क्षत्रिय र्‍य', 'བསྒྲུབས་ཧཱུྃ', 'ｶﾞｷﾞ ﬁ ①', 'a' + '\u0316\u0301'.repeat(15)].flatMap((s) => [s, s.normalize('NFD'), s.normalize('NFD').repeat(500)])];
+    for (const s of samples) for (const form of ['NFC', 'NFD', 'NFKC', 'NFKD']) assert.ok(normal(s, form) === s.normalize(form), `${form}: ${s.slice(0, 20)}`);
+    const MIB = 1024 * 1024, long = ['\u0301\u0316', '\uff9e\u0301', '\u0f73\u0f71', '\u{1d165}\u0301', 'a\u0301\u0316', '\u200c\u0301\u0316'].map((s) => s.repeat(MIB / 4));
+    const auth = require('../lib/auth'), swift = (what, fn) => {
+      const since = performance.now();
+      try {
+        fn();
+      } catch (e) {
+        if (!e.status) throw e;
+      }
+      const ms = performance.now() - since;
+      assert.ok(ms < 1500, `${what}: ${Math.round(ms)} ms`);
+    };
+    for (const [i, s] of long.entries()) for (const form of ['NFC', 'NFKC']) swift(`normal ${form} ${i}`, () => normal(s, form));
+    swift('clean', () => clean(long[0]));
+    swift('Name', () => auth.validateName(long[0]));
+    swift('E-Mail', () => require('../lib/email').normalizeEmail(long[1]));
+    swift('Dateiname', () => require('../lib/files').cleanName(long[0]));
+    // Kennwörter werden nie umgeformt: Jedes gültige ergibt genau den Wert von String.normalize, ob als ganzes Zeichen oder zerlegt getippt
+    const { scryptSync } = require('crypto');
+    for (const pw of ['Grüße aus Köln 7', 'Z' + '\u0301\u0316'.repeat(100) + ' lang genug', 'é'.repeat(255) + 'x']) {
+      const made = await auth.hashPassword(pw), [, N, r, p, salt, hash] = made.split('$');
+      assert.strictEqual(scryptSync(pw.normalize('NFKC'), Buffer.from(salt, 'base64'), Buffer.from(hash, 'base64').length, { N: +N, r: +r, p: +p, maxmem: 256 * MIB }).toString('base64'), hash, pw.slice(0, 10));
+      for (const typed of [pw, pw.normalize('NFD'), pw.normalize('NFC')]) assert.ok(await auth.verifyPassword(typed, made), `anders getippt: ${pw.slice(0, 10)}`);
+      for (const wrong of [pw + 'x', pw.slice(0, -1), pw + ' '.repeat(auth.MAX_PASSWORD), long[0]]) assert.ok(!(await auth.verifyPassword(wrong, made)), 'falsches Kennwort angenommen');
+    }
+    assert.ok(auth.MAX_PASSWORD >= 4 * require('../lib/password').MAX_LENGTH, 'kürzer als erlaubt, auch wenn ein Gerät Umlaute zerlegt sendet');
+    // Neue Stellen im Server sollen normal benutzen. Ausnahmen haben unmittelbar davor eine enge Grenze.
+    const fs = require('fs'), path = require('path'), root = path.join(__dirname, '../lib');
+    const direct = fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.js') && /(?<!path)\.normalize\(/.test(fs.readFileSync(path.join(root, f), 'utf8'))).sort();
+    assert.deepStrictEqual(direct, ['auth.js', 'plain-text.js', 'retro.js', 'team-join.js'], 'String.normalize ohne Längengrenze? plain-text.js: normal');
     assert.deepStrictEqual(boards.cleanTags(['a\u202eb', 'ab', '\u3164', ' Eins , Zwei ']), ['ab', 'Eins Zwei']);
     assert.throws(() => boards.cleanTags(['x'.repeat(31)]), /30 Zeichen/);
   }

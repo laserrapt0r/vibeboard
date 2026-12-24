@@ -2933,6 +2933,7 @@ async function aiFunctions(people) {
   };
   const save = (p, ai) => ask(p, 'PUT', '/api/admin/settings', { ai });
   const setup = { enabled: true, kind: 'openai', baseUrl: `${fake.url}/v1`, internal: true, model: 'probe-1', aiKey: KEY, hourPerson: 1000, hourTotal: 1000 };
+  const service = () => require('crypto').createHash('sha256').update(JSON.stringify([setup.kind, setup.baseUrl, setup.model])).digest('base64url');
   let level = null;
   try {
     const { id, url } = await ownBoard(owner, 'MARKE-KI-BOARD', [{ id: 'k1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Erste', z: 1 }, { id: 'k2', type: 'sticky', x: 200, y: 0, w: 100, h: 100, text: 'Zweite', z: 2 },
@@ -2949,9 +2950,9 @@ async function aiFunctions(people) {
     const preview = (p, ids = all, action = 'summary', at = url) => ask(p, 'POST', `${at}/ai/preview`, { action, ids });
     const run = async (p, ids = all) => {
       const s = JSON.parse((await preview(p, ids)).text);
-      return ask(p, 'POST', `${url}/ai/run`, { action: 'summary', ids, stand: s.stand, host: s.host });
+      return ask(p, 'POST', `${url}/ai/run`, { action: 'summary', ids, stand: s.stand, service: s.service });
     };
-    const draw = (p) => ask(p, 'POST', `${url}/ai/diagram`, { kind: 'flow', text: 'Ein Ablauf', host: fake.host });
+    const draw = (p) => ask(p, 'POST', `${url}/ai/diagram`, { kind: 'flow', text: 'Ein Ablauf', service: service() });
 
     // Ab Werk aus, und nur die Administration schaltet ein
     for (const c of [preview, draw]) check((await c(owner)).text.includes('"ai_off"'), 'KI: ab Werk nicht aus');
@@ -2974,9 +2975,9 @@ async function aiFunctions(people) {
     const before = fake.seen.length;
     for (const p of [viewer, commenter, stranger, guest, anon]) {
       for (const c of [preview, draw]) check([401, 403, 404].includes((await c(p)).status), `KI: ${p.name} kommt durch`);
-      check([401, 403, 404].includes((await ask(p, 'POST', `${url}/ai/run`, { action: 'summary', ids: ['k1'], stand: 'x', host: fake.host })).status), `KI: ${p.name} lässt zusammenfassen`);
+      check([401, 403, 404].includes((await ask(p, 'POST', `${url}/ai/run`, { action: 'summary', ids: ['k1'], stand: 'x', service: service() })).status), `KI: ${p.name} lässt zusammenfassen`);
     }
-    check((await ask(editor, 'POST', `${url}/ai/run`, { action: 'summary', ids: ['k1'], stand: 'x', host: fake.host })).status === 409, 'KI: sendet, was niemand gesehen hat');
+    check((await ask(editor, 'POST', `${url}/ai/run`, { action: 'summary', ids: ['k1'], stand: 'x', service: service() })).status === 409, 'KI: sendet, was niemand gesehen hat');
     check(fake.seen.length === before, 'KI: eine abgelehnte Anfrage hat den Dienst erreicht');
 
     // Fremdes, Verborgenes und Privates bleibt hier, auch bei der Person, die es sehen darf
@@ -3024,7 +3025,7 @@ async function aiFunctions(people) {
     check((await preview(owner, ['q1'], 'summary', quiet.url)).status === 200, 'KI: Gegenprobe vor dem Inkognito-Modus');
     await owner.json('POST', `${quiet.url}/ops`, { clientId: (await pollClient(owner, quiet.url)).client, ops: [{ op: 'incognito', active: true }] });
     for (const c of ['preview', 'run', 'diagram']) {
-      const r = await ask(owner, 'POST', `${quiet.url}/ai/${c}`, { action: 'summary', ids: ['q1'], kind: 'flow', text: 'x', host: fake.host });
+      const r = await ask(owner, 'POST', `${quiet.url}/ai/${c}`, { action: 'summary', ids: ['q1'], kind: 'flow', text: 'x', service: service() });
       check(r.status === 403 && r.text.includes('"incognito"'), `KI: ${c} im Inkognito-Modus → ${r.status}`);
     }
     check((await run(editor)).status === 200, 'KI: Gegenprobe nach den Sperren');
@@ -3045,6 +3046,9 @@ async function aiFunctions(people) {
     await during('entfernt', () => owner.json('DELETE', member), () => owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false }));
     await during('abgeschaltet', () => owner.json('PATCH', url, { aiOff: true }), () => owner.json('PATCH', url, { aiOff: false }));
     await during('eingestuft', () => admin.json('PUT', `${url}/class`, { classId: level }), () => admin.json('PUT', `${url}/class`, { classId: null }));
+    await during('Modell gewechselt', () => admin.json('PUT', '/api/admin/settings', { ai: { model: 'probe-2' } }), () => admin.json('PUT', '/api/admin/settings', { ai: { model: 'probe-1' } }));
+    // Ein verborgener Bereich legt sich darüber: Es zählt die Lage, nicht die Notiz selbst
+    await during('verborgen', () => ops({ op: 'upsert', el: { id: 'zu', type: 'frame', x: -50, y: -50, w: 700, h: 300, title: 'Zu', concealed: true, z: 9 } }), () => ops({ op: 'delete', id: 'zu' }));
     await during('Funktion abgeschaltet', () => admin.json('PUT', '/api/admin/settings', { ai: { enabled: false } }), () => admin.json('PUT', '/api/admin/settings', { ai: { enabled: true } }));
     check((await run(editor)).status === 200, 'KI: Gegenprobe nach dem Entzug');
 
@@ -3057,7 +3061,7 @@ async function aiFunctions(people) {
         return true;
       };
     });
-    await fetch(`${BASE}${url}/ai/run`, { method: 'POST', signal: stop.signal, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/json', Cookie: editor.cookie }, body: JSON.stringify({ action: 'summary', ids: all, stand: s.stand, host: s.host }) }).catch(() => {});
+    await fetch(`${BASE}${url}/ai/run`, { method: 'POST', signal: stop.signal, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/json', Cookie: editor.cookie }, body: JSON.stringify({ action: 'summary', ids: all, stand: s.stand, service: s.service }) }).catch(() => {});
     check(await Promise.race([ended, new Promise((r) => setTimeout(r, 4000, false))]), 'KI: Abbruch der Person erreicht den Dienst nicht');
     fake.answer = null;
 
@@ -3390,6 +3394,10 @@ async function accountSecurity(admin, scimToken) {
   // Ohne Konto keine großen Anfragen
   const big = { login: `${'x'.repeat(200000)}@example.org`, password: 'x' };
   check([0, 413].includes((await anon.call('POST', '/api/auth/login', big)).status), 'Anmeldung nimmt große Anfragen an');
+  for (const u of ['/api/auth/verify', '/api/auth/login/mfa']) check([0, 413].includes((await anon.call('POST', u, { password: 'x'.repeat(20000) })).status), `${u}: nimmt große Anfragen an`);
+  // Ein zu langes Kennwort ist von einem falschen nicht zu unterscheiden, ob es das Konto gibt oder nicht
+  const wrong = await Promise.all([['viewer', 'falsch'], ['viewer', PASSWORD + ' '.repeat(2000)], ['niemand', 'x'.repeat(2000)]].map(([n, password]) => tryLogin(n, password)));
+  check(wrong.every((r) => r.status === 401 && r.text === wrong[0].text), `Anmeldung: zu langes Kennwort → ${wrong.map((r) => `${r.status} ${r.text}`)}`);
   check((await anon.call('POST', '/api/auth/login', { login: 'x'.repeat(300), password: 'x' })).status === 400, 'Anmeldung nimmt überlange Namen an');
 }
 
@@ -4863,6 +4871,7 @@ async function areaTemplates(people) {
   await owner.json('POST', `${first.url}/ops`, { clientId: client, ops: [{ op: 'upsert', el: note('privat', SECRET.priv, { y: 900 }) }] });
   for (const b of [first, second, shut]) await owner.json('POST', `${b.url}/members`, { email: 'editor@example.org', role: 'viewer', notify: false });
   await owner.json('PATCH', shut.url, { copyPolicy: 'owner' });
+  await owner.json('PATCH', second.url, { aiOff: true });
   const folder = await folderWith(editor, 'Quelle', [first, second, shut]);
   const team = (await editor.json('POST', '/api/teams', { name: 'Bereichsteam' })).id;
   await db.query(`INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, 'member'), ($1, $3, 'external')`, [team, people.ids.owner, people.ids.viewer]);
@@ -4892,6 +4901,8 @@ async function areaTemplates(people) {
   const made = JSON.parse((await use(viewer, shared.id)).text), boards = (await myBoards(viewer)).filter((b) => b.folders.includes(made.folderId));
   check(made.copied === 2 && boards.length === 2 && boards.every((b) => b.mainOwner) && boards.map((b) => b.name).sort().join() === 'Eins,Zwei', `Bereichsvorlage: Boards ${JSON.stringify(made)}`);
   const eins = boards.find((b) => b.name === 'Eins'), zwei = boards.find((b) => b.name === 'Zwei');
+  const off = (await db.query('SELECT name, ai_off FROM boards WHERE id = ANY($1)', [boards.map((b) => b.id)])).rows.filter((b) => b.ai_off).map((b) => b.name);
+  check(off.join() === 'Zwei', `Bereichsvorlage: KI-Schalter ging verloren ${off}`);
   const els = eins && zwei ? (await pollClient(viewer, `/api/boards/${eins.id}`)).hello.board.elements : {};
   check(Object.keys(els).join() === 'offen' && els.offen.text.includes(`/board/${zwei.id} `) && els.offen.link.endsWith(`/board/${zwei.id}`) && els.offen.text.endsWith('/board/fremdesBoard1'), `Bereichsvorlage: Inhalt ${JSON.stringify(els)}`);
   check((await owner.call('GET', `/api/boards/${eins?.id}`)).status === 403, 'Bereichsvorlage: neue Boards für andere offen');

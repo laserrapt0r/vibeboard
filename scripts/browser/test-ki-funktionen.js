@@ -191,6 +191,8 @@ const fill = (p, sel, value) => p.evaluate((sel, value) => {
   n = sent();
   ok((await api(B, 'POST', `/api/boards/${id}/ai/preview`, { action: 'summary', ids: ['n1'] })).status === 403 && sent() === n, 'Server lehnt ab');
 
+  // Andere Tests derselben Reihe finden die Installation wieder ohne KI vor
+  ok((await api(A, 'PUT', '/api/admin/settings', { ai: { enabled: false, clearKey: true } })).status === 200, 'KI wieder ausgeschaltet');
   ok(!errs.length, 'keine Seitenfehler', errs);
   await b.close();
   await fake.close();

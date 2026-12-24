@@ -269,12 +269,20 @@ BSI IT-Grundschutz.
 - **Seit:** 4.54.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Beschreibung:** An den eingetragenen Dienst geht nur, was eine berechtigte Person bewusst sendet, und seine Antwort kann keinen Schaden anrichten.
 - **Akzeptanzkriterien:**
-  - Nötig sind ein Konto, „Bearbeiten“ und das Recht zu kopieren. Gäste, archivierte Boards und der Inkognito-Modus sind ausgeschlossen, ebenso Boards, deren Besitzer oder Vertraulichkeitsstufe KI abschaltet. Der Server prüft das vor dem Senden und nach der Antwort noch einmal aus der Datenbank. Ist ein Recht inzwischen entzogen oder ein gesendeter Text privat oder verborgen, wird die Antwort verworfen.
+  - Nötig sind ein Konto, „Bearbeiten“ und das Recht zu kopieren. Gäste, archivierte Boards und der Inkognito-Modus sind ausgeschlossen, ebenso Boards, deren Besitzer oder Vertraulichkeitsstufe KI abschaltet. Der Server prüft das vor dem Senden und nach der Antwort noch einmal aus der Datenbank. Ist ein Recht inzwischen entzogen, der eingetragene Dienst ein anderer oder ein gesendeter Text privat oder verborgen, wird die Antwort verworfen.
   - Der Browser nennt nur Kennungen. Der Server liest die Texte selbst und nimmt nur, was die Person sieht und was alle mit Zugriff sehen. Private und verborgene Inhalte bleiben auch dann hier, wenn die Person sie sehen darf; die Antwort verrät nicht, ob es sie gibt.
   - Hinaus gehen Texte und laufende Nummern, keine Kennungen, keine Namen aus Feldern für Personen, kein Name des Boards oder der sendenden Person. Dokumente, Code, Dateien, Bilder, Kommentare und synchronisierte Kopien sind nicht dabei.
   - Nur der Server spricht mit dem Dienst, und nur unter der eingetragenen Adresse. Weiterleitungen folgt er nicht. Der eigene Rechner und Metadaten-Adressen von Cloud-Anbietern bleiben gesperrt. Antworten sind auf 1 MB und die eingestellte Zeit begrenzt.
   - Der Schlüssel erscheint in keiner Antwort und keinem Protokoll. Fehlertexte des Dienstes werden weder angezeigt noch protokolliert, weil sie Inhalte wiederholen können. Das Anwendungsprotokoll nennt nur Art, Länge und Dauer einer Anfrage.
   - Boardinhalt steht in der Anfrage als Daten zwischen zufälligen Marken, getrennt von den Anweisungen. Der Dienst erhält keine Werkzeuge.
-  - Antworten gelten als nicht vertrauenswürdig: festes Format, begrenzte Größe, nur reiner Text, nur Nummern aus der Anfrage. Was nicht passt, wird abgelehnt statt gekürzt. „@“ vor Namen entfällt in Zusammenfassungen und Titeln, damit niemand benachrichtigt wird. Klick-Anweisungen in Diagrammen entfallen.
+  - Antworten gelten als nicht vertrauenswürdig: festes Format, begrenzte Größe, nur reiner Text, nur Nummern aus der Anfrage. Was nicht passt, wird abgelehnt statt gekürzt. Damit niemand benachrichtigt wird, bleibt in Zusammenfassungen, Titeln, Diagrammen und Mindmaps kein „@“ stehen; in E-Mail-Adressen wird es zum breiten „＠“. Übersetzungen behalten nur Erwähnungen, die schon im Original stehen. Klick-Anweisungen in Diagrammen entfallen an jeder Stelle.
   - Eingefügt wird nur über die gewöhnlichen Operationen mit den Rechten der Person.
   - Bricht die Person ab, endet auch der Abruf beim Dienst.
+
+### REQ-SEC-027 Grenzen für Eingaben vor der Verarbeitung
+- **Seit:** 4.54.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Die Länge einer Eingabe wird geprüft, bevor der Server sie verarbeitet. Seine Rechenzeit wächst höchstens gleichmäßig mit ihr.
+- **Akzeptanzkriterien:**
+  - Routen, die ohne Anmeldung Angaben wie Name, Adresse, Kennwort oder Token annehmen, lesen höchstens 16 KB. Ausgenommen ist die Antwort des SAML-Dienstes, die größer sein darf.
+  - Namen, Adressen, Dateinamen und einzeiliger Freitext werden auf eine einheitliche Unicode-Schreibweise gebracht. Für gewöhnliche Texte aller Sprachen ist das Ergebnis dasselbe wie ohne Grenze.
+  - Kennwörter werden weder gekürzt noch verändert. Jedes gültige Kennwort gilt weiter, auch wenn ein Gerät Umlaute anders zusammensetzt. Ein zu langes Kennwort wird wie ein falsches behandelt, mit derselben Meldung.

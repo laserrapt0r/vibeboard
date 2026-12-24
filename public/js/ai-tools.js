@@ -85,7 +85,7 @@ function selectionDialog({ title, action, ids, intro, extra, show }) {
     showError(err, '');
     box.replaceChildren(waiting(run));
     try {
-      const out = await run.send('run', { action, ids, stand: info.stand, host: info.host, ...options });
+      const out = await run.send('run', { action, ids, stand: info.stand, service: info.service, ...options });
       if (!open) return;
       if (!out) return ask('');
       box.replaceChildren(...show(out, m, options));
@@ -306,7 +306,7 @@ app.on('openAiDiagram', async () => {
     wait.replaceChildren(waiting(run));
     [wish, kind, source, insert].forEach((el) => (el.disabled = true));
     try {
-      const out = await run.send('diagram', { kind: kind.value, text: wish.value, host: info.host, ...(refining() ? { previous: source.value } : {}) });
+      const out = await run.send('diagram', { kind: kind.value, text: wish.value, service: info.service, ...(refining() ? { previous: source.value } : {}) });
       if (!open || !out) return;
       drawn = out.kind;
       source.value = out.source;

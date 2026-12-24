@@ -20,7 +20,7 @@ aktualisieren → testen.
 - Formeln in Tabellen: `public/js/table-formula.js` (eigener Parser, nur beim Anzeigen gerechnet; `npm run test:formula`).
 - Feldtypen der Tabellenspalten: `public/js/table-fields.js` (gemeinsam für Browser und Server; der Zellinhalt bleibt immer Text).
 - Inhalte für Menschen ohne Zugriff (Einbettung `lib/embeds.js`, Vorlagenlink `lib/template-links.js`): Ob ein Element hinausgeht, entscheidet `boards.isPublic`, nie eine erfundene Kennung in `canSeeElement`. Welche Felder, steht in `lib/public-content.js`. Neue Elementfelder dort unter `SHOWN`, `EDITED` oder `WITHHELD` eintragen, `npm run test:ops` meldet vergessene.
-- Einzeiliger Freitext, den andere sehen: `lib/plain-text.js`, keine eigenen Ausdrücke.
+- Einzeiliger Freitext, den andere sehen: `lib/plain-text.js`, keine eigenen Ausdrücke. `String.normalize` auf dem Server nur über `normal` von dort (`test:ops` meldet andere Stellen); Kennwörter nie umformen, nur auf Länge prüfen (`auth.MAX_PASSWORD`).
 - Rechte entziehen: erst schreiben, dann sofort `boards.kickUser`, erst danach aufräumen (`tidyUp`).
 - Board-Operationen (Rechte, Umfang der Verteilung) im Speicher prüfen: `npm run test:ops`.
 - Visio-Export: `public/js/vsdx-export.js` (`npm run test:vsdx -- datei.vsdx` schreibt eine Probedatei zum Ansehen).

@@ -329,5 +329,6 @@
   - Private Adressen und http sind nur mit der Angabe „im internen Netz“ möglich.
   - Der gespeicherte Schlüssel wird nie wieder angezeigt. Ändern sich Schnittstelle, Adresse oder die Angabe zum Netz, muss er neu eingetragen oder entfernt werden.
   - Der Verbindungstest nutzt die gespeicherten Angaben, sendet keinen Boardinhalt und geht auch vor dem Einschalten.
+  - Mit der Angabe „im internen Netz“ zeigt der Verbindungstest, ob unter einer privaten Adresse etwas antwortet, und nennt den HTTP-Status. Das ist hingenommen: Nur die Administration kann ihn auslösen, bei LDAP, SMTP und WebDAV gilt dasselbe, der eigene Rechner und Metadaten-Adressen bleiben gesperrt, und er ist auf 20 Versuche in zehn Minuten begrenzt.
   - Einstellbar sind Anfragen je Person und insgesamt je Stunde, Zeichen je Person und insgesamt je Tag, gleichzeitige Anfragen und die längste Wartezeit. Die Zähler beginnen nach einem Neustart von vorn; das steht dort.
   - Das Sicherheitsprotokoll vermerkt, dass die Einstellungen geändert wurden, ohne Adresse, Modell und Schlüssel. Einzelne Anfragen stehen nicht darin.
