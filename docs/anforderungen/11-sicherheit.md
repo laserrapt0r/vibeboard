@@ -79,7 +79,7 @@ BSI IT-Grundschutz.
 ### REQ-SEC-009 Robustheit des Servers
 - **Seit:** 2.0.0, erweitert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
-  - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB, Rundgänge mit Kamerabild 88 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
+  - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB, Rundgänge mit Kamerabild 88 MB, Vorlagen seit 4.55.3 16 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
   - Geändert in 4.47.0: Für Dateianhänge, Sprachnachrichten und Vorlagenpakete gilt statt der 60 s ein Mindesttempo von 64 KB je Sekunde, gemessen über die letzten 20 Sekunden. Große Dateien dürfen so länger brauchen, und niemand belegt mit einzelnen Bytes einen Platz. Bei gewöhnlichen Dateianhängen und Sprachnachrichten gilt das Mindesttempo erst nach 60 s, damit kleine Dateien auch über langsame Leitungen ankommen. Je Person nimmt der Server höchstens drei gewöhnliche Dateianhänge zugleich an, bei Ton und Video einen. Abgewiesene Versuche, für die gerade kein Platz frei war, zählen nicht zu den Uploads je Stunde.
   - Geändert in 4.55.2: Änderungen an einem Board (`/ops`) dürfen nach 60 s weiterlaufen, solange mindestens 16 KB je Sekunde ankommen. So gelangen auch große Bilder über langsame Leitungen auf das Board. Von Paketen über 4 MB nimmt der Server je Person höchstens vier zugleich an, weitere sendet der Browser später noch einmal; kleinere zählen nicht.
   - Fehlerhafte Eingaben (ungültige Cookies, URLs, IDs) führen zu 400/404, nie zu einem Absturz; unbehandelte Fehler werden protokolliert.

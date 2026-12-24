@@ -46,6 +46,7 @@
 - **Akzeptanzkriterien:**
   - Für jede Prüfung entsteht ein Eintrag im Anwendungsprotokoll (Komponente `uploads`) mit Ergebnis (`clean`, `cached`, `infected`, `type_rejected`, `no_scanner`, `unscanned`, `error`, `error_accepted`), Art der Datei (Bild, Import, Vorschaubild, Tonspur, Formenpaket und andere), Größe, den ersten 16 Zeichen des SHA-256-Hashs, Dauer und Benutzer-ID – nie den Dateiinhalt.
   - Geändert in 4.42.0: Bei vielen Dateien in einem Aufruf (Formenpakete) stehen falsche Dateitypen in einem gemeinsamen Eintrag mit ihrer Anzahl, ebenso alles, was nach dem ersten Fehlschlag ungeprüft angenommen wurde. Funde stehen immer einzeln da.
+  - Geändert in 4.55.3: Das gilt auch für Bilder in Importen und in Änderungen am Board. Nach 20 Funden in einem Aufruf prüft der Server die übrigen Bilder nicht mehr, lehnt sie ab und vermerkt sie gemeinsam mit ihrer Anzahl.
   - Stufen: sauber = `info`, aus dem Zwischenspeicher = `debug`, abgelehnt oder ohne Scanner angenommen = `warn`, Ausfall des Scanners = `error`.
   - Im Sicherheitsprotokoll stehen zusätzlich Funde und abgelehnte Dateitypen („Upload abgelehnt“) sowie Dateien, die bei nicht erreichbarem Scanner ungeprüft angenommen wurden („Upload ungeprüft angenommen“, nur wenn die Administration das erlaubt).
   - Die Übersicht der Administration nennt neben blockierten auch ungeprüft angenommene Uploads der letzten 30 Tage.

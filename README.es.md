@@ -470,7 +470,7 @@ Variables de entorno (con Docker, en el `.env`):
 | `CREDENTIALS_KEY_OLD` | – | Solo al cambiar la clave: la `CREDENTIALS_KEY` anterior |
 | `BACKUP_DIR` | `/backups` (Docker) | Directorio para las copias de seguridad previas a las actualizaciones de la base de datos; vacío = sin copia |
 | `BACKUP_KEEP` | `10` | Número de copias de seguridad que se conservan |
-| `APP_MEMORY_LIMIT` | `0` | Límite de memoria del contenedor de la aplicación, p. ej., `2g` (`0` = ninguno, solo Docker Compose) |
+| `APP_MEMORY_LIMIT` | `0` | Límite de memoria del contenedor de la aplicación, p. ej., `2g` (`0` = ninguno, solo Docker Compose). De él dependen también los límites para solicitudes grandes simultáneas. 1 GB basta para archivos de hasta 100 MB; para archivos mayores es mejor 2 GB |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` omite la copia de seguridad (no recomendado) |
 | `ALLOW_DOWNGRADE` | `0` | `1` permite arrancar una versión anterior sobre una base de datos más reciente (no recomendado) |
 | `LOG_LEVEL` | `info` | Nivel de registro: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; se puede cambiar en tiempo de ejecución en la administración |

@@ -7003,5 +7003,9 @@
 "{0}: Die Priorität lässt sich im Ticket nicht leeren": "{0}: the priority can’t be cleared in the ticket",
 "{0}: Die Fälligkeit lässt sich im Ticket nicht leeren": "{0}: the due date can’t be cleared in the ticket",
 "Beim automatischen Abgleich gab es einen Konflikt. Das Ticket hat gewonnen.": "The automatic sync found one conflict. The ticket won.",
-"Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "The automatic sync found {0} conflicts. The ticket won."
+"Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "The automatic sync found {0} conflicts. The ticket won.",
+"Der Server ist gerade stark ausgelastet. Bitte versuche es gleich noch einmal.": "The server is very busy right now. Please try again in a moment.",
+"Der Inhalt besteht aus zu vielen einzelnen Teilen. Bitte teile ihn auf.": "The content consists of too many single parts. Please split it up.",
+"Ein Board darf beim Anlegen höchstens 100.000 Elemente enthalten.": "A new board can contain at most 100,000 elements.",
+"Es wurden zu viele Dateien mit Schadsoftware gefunden. Der Rest wurde nicht mehr geprüft.": "Too many files with malware were found. The rest was not checked."
 }
