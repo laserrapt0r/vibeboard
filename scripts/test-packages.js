@@ -457,6 +457,7 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     later.clean({ id: 'p', priv: '12' });
     assert.deepStrictEqual([who.exposed(new Set()), who.exposed(new Set(['b', 'neu'])), who.exposed(new Set(['a'])), later.exposed(new Set()), later.exposed(new Set(['neu']))], [false, false, true, false, true]);
   }
+  await require('./recording-cases').run();
   console.log('Medien und Vorlagenpakete: bestanden');
   process.exit(0);
 })().catch((e) => {

@@ -1,11 +1,12 @@
-// Geführte Aufzeichnungen: Ansicht, Mauszeiger und Laserpointer als Zeitspur aufnehmen, optional mit Ton,
-// und später abspielen – das Board bleibt dabei bedienbar
-import { T } from './i18n.js';
-import { h, api, ICONS, toast, modal, relTime, confirmDialog, throttle } from './util.js';
+// Geführte Aufzeichnungen: Ansicht, Mauszeiger und Laserpointer als Zeitspur aufnehmen, optional mit Ton und Kamerabild,
+// später abspielen – das Board bleibt dabei bedienbar – und kürzen
+import { T, LOCALE } from './i18n.js';
+import { h, api, ICONS, toast, modal, relTime, confirmDialog, throttle, idleHooks, loadPref, savePref } from './util.js';
 import { app, $, stage, toWorld, toScreen, visibleRect, viewFor, applyView } from './core.js';
 import { currentSidePanel, renderSidePanel, showSidePanel } from './ui.js';
 import { addLaser } from './collab.js';
-import { clock as fmt, pickMime, recordMic } from './voice.js';
+import { clock as fmt, pickMime, recordMic, openMic } from './voice.js';
+import { canFilm, cameraChoice, cameraIcon, cameraWindow, film, liveView, release, sendFilm } from './recording-camera.js';
 
 const enabled = () => app.features && app.features.recordings !== false;
 const canRecord = () => enabled() && app.canComment && !app.contributor;
@@ -22,53 +23,88 @@ function openRecordDialog() {
   const title = h('input', { type: 'text', maxlength: 120, placeholder: T('z. B. Rundgang durch die Architektur'), value: '' });
   const mic = h('input', { type: 'checkbox', checked: !!pickMime(), disabled: !pickMime() });
   const max = (app.features && app.features.recordingMaxMinutes) || 10;
+  const go = h('button', { type: 'submit', class: 'btn primary', id: 'rec-start' }, h('span', { html: ICONS.record }), T('Aufnahme starten'));
+  const camera = canFilm() ? cameraChoice((busy) => (go.disabled = busy)) : null;
   const form = h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
+    if (go.disabled) return;
+    const stream = camera?.take() || null;
     m.close();
-    start(title.value.trim() || T('Rundgang'), mic.checked);
+    start(title.value.trim() || T('Rundgang'), mic.checked, stream);
   } },
   h('p', { class: 'muted' }, T`Aufgezeichnet werden deine Ansicht, dein Mauszeiger und der Laserpointer – höchstens ${max} Minuten. Andere können den Rundgang später abspielen und dabei selbst im Board navigieren.`),
   h('label', {}, T('Titel'), title),
   h('label', { class: 'check' }, mic, T('Mit Ton aufnehmen (Mikrofon)')),
   h('p', { class: 'muted small' }, T('Mit Ton wird deine Stimme zusammen mit der Aufzeichnung gespeichert, bis du oder die Besitzerin bzw. der Besitzer des Boards sie löschen. Alle mit Zugriff auf das Board können sie abspielen.')),
-  h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, h('span', { html: ICONS.record }), T('Aufnahme starten'))));
-  const m = modal(T('Rundgang aufzeichnen'), form);
+  camera?.el,
+  h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), go));
+  const m = modal(T('Rundgang aufzeichnen'), form, { onClose: () => camera?.close() });
   setTimeout(() => title.focus(), 0);
 }
 
-// Leiste, solange eine fertige Aufnahme wartet. false: verworfen
+// Eine laufende oder fertige, noch nicht gespeicherte Aufnahme
 let unsavedRecording = false;
 addEventListener('beforeunload', (e) => unsavedRecording && e.preventDefault());
-function afterIncognito() {
+// Kamera und Mikrofon gehen mit der Seite aus, auch wenn der Browser sie im Speicher behält, und beim Sperren wegen Untätigkeit
+addEventListener('pagehide', () => rec?.devices && release(...rec.devices));
+idleHooks.unsaved.push(() => unsavedRecording || !!rec);
+idleHooks.pause.push(() => rec && (rec.halt ? rec.halt('idle') : release(...rec.devices)));
+
+// Leiste, solange eine fertige Aufnahme auf eine Entscheidung wartet. action: Knopf zum Speichern, null: keiner. Liefert false, wenn sie verworfen wird
+function pending(text, action, ready = null) {
   return new Promise((resolve) => {
-    unsavedRecording = true;
     const done = (keep) => {
-      unsavedRecording = false;
-      app.off('incognito', ended);
-      app.off('loaded', ended);
+      off?.();
       wait.remove();
       resolve(keep);
     };
-    const ended = () => !app.sync.incognito && done(true);
-    const wait = h('div', { id: 'rec-bar', class: 'panel', role: 'status' },
-      h('span', {}, T('Die Aufnahme wird gespeichert, sobald der Inkognito-Modus endet.')),
-      h('button', { class: 'btn small', onclick: () => done(false) }, T('Verwerfen')));
+    const wait = h('div', { id: 'rec-bar', class: 'panel', role: 'status' }, h('span', {}, text),
+      action ? h('button', { class: 'btn small primary', onclick: () => done(true) }, action) : null,
+      h('button', { class: 'btn small', onclick: async () => {
+        if (await confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true)) done(false);
+      } }, T('Verwerfen')));
     document.body.append(wait);
-    app.on('incognito', ended);
-    app.on('loaded', ended); // Ende während einer Unterbrechung
+    const off = ready?.(() => done(true));
   });
 }
+const afterIncognito = () => pending(T('Die Aufnahme wird gespeichert, sobald der Inkognito-Modus endet.'), null, (go) => {
+  const ended = () => !app.sync.incognito && go();
+  app.on('incognito', ended);
+  app.on('loaded', ended); // Ende während einer Unterbrechung
+  return () => {
+    app.off('incognito', ended);
+    app.off('loaded', ended);
+  };
+});
+const WHY = {
+  ended: T('Die Kamera wurde getrennt oder ihre Freigabe beendet. Die Aufnahme ist angehalten.'),
+  error: T('Der Browser konnte nicht weiter aufnehmen. Die Aufnahme ist angehalten.'),
+  big: T('Die Aufnahme hat die größte erlaubte Größe erreicht und ist angehalten.'),
+  idle: T('Die Aufnahme wurde angehalten. Kamera und Mikrofon sind aus.'),
+};
 
-async function start(title, withMic) {
+async function start(title, withMic, camera = null) {
   // Belegt schon während der Mikrofon-Abfrage: Ein zweiter Start ergäbe zwei Aufnahmen nebeneinander
-  if (rec) return;
-  rec = { starting: true };
-  let mic = null;
+  if (rec) return release(camera);
+  rec = { starting: true, devices: [camera] };
+  let mic = null, sound = null, ended = null;
   if (withMic && pickMime()) {
     try {
-      mic = await recordMic();
+      if (camera) sound = await openMic();
+      else mic = await recordMic();
     } catch {
       toast(T('Kein Zugriff auf das Mikrofon – es wird ohne Ton aufgezeichnet'), 5000);
+    }
+  }
+  if (camera) {
+    rec.devices.push(sound);
+    try {
+      if (camera.getVideoTracks().some((x) => x.readyState === 'ended')) throw new Error();
+      mic = film(camera, sound, (why) => (rec?.halt ? rec.halt(why) : (ended = why)));
+    } catch {
+      release(camera, sound);
+      rec = null;
+      return toast(T('Die Kamera lässt sich nicht aufnehmen. Bitte versuche es noch einmal oder nimm ohne Kamerabild auf.'), 6000);
     }
   }
   const t0 = performance.now();
@@ -93,51 +129,75 @@ async function start(title, withMic) {
   stage.addEventListener('pointerleave', onLeave);
   const bar = h('div', { id: 'rec-bar', class: 'panel' },
     h('span', { class: 'rec-dot' }), h('b', {}, T('Aufnahme')), h('span', { class: 'rec-time' }, '0:00'), h('span', { class: 'muted small' }, `/ ${fmt(max)}`),
-    mic ? h('span', { class: 'rec-mic', html: ICONS.mic, title: T('Mit Ton') }) : null,
+    mic && (!camera || sound) ? h('span', { class: 'rec-mic', html: ICONS.mic, title: T('Mit Ton') }) : null,
+    camera ? h('span', { class: 'rec-camera-on' }, cameraIcon(), T('Kamera an')) : null,
     h('button', { class: 'btn small primary', onclick: () => stop(true) }, T('Beenden & speichern')),
     h('button', { class: 'btn small', onclick: async () => {
       if (await confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true)) stop(false);
     } }, T('Verwerfen')));
   document.body.append(bar);
+  const view = camera ? cameraWindow(liveView(camera, T('Dein Kamerabild wird aufgenommen')), 'rec-view') : null;
   const tick = setInterval(() => {
     bar.querySelector('.rec-time').textContent = fmt(t());
     if (t() >= max) stop(true);
   }, 250);
-  rec = { title, track, t };
+  rec = { title, track, t, devices: [camera, sound], halt: (why) => stop(true, why) };
+  if (ended) stop(true, ended);
 
-  async function stop(save) {
+  // why: Die Aufnahme endete nicht auf Wunsch. Gespeichert, und damit für alle abspielbar, wird sie dann erst nach einem Klick
+  async function stop(save, why = null) {
     if (!rec) return;
-    const duration = t();
+    const duration = Math.min(t(), max);
     rec = null;
     clearInterval(tick);
     bar.remove();
+    view?.close();
     stage.removeEventListener('pointermove', onMove);
     stage.removeEventListener('pointerleave', onLeave);
     app.off('view', onView);
     app.off('laser', onLaser);
-    let audio = null;
-    if (mic) {
-      const blob = await mic.stop();
-      if (save && blob) {
-        audio = await new Promise((res) => {
-          const fr = new FileReader();
-          fr.onload = () => res(fr.result);
-          fr.readAsDataURL(blob);
-        });
-      }
-    }
-    if (!save) return toast(T('Aufnahme verworfen'));
-    if (duration < 1500) return toast(T('Die Aufnahme war zu kurz und wurde nicht gespeichert'));
-    // Vor dem Inkognito-Modus begonnen: Die Aufnahme trägt einen Namen und wartet darum auf sein Ende
-    if (app.sync.incognito && !(await afterIncognito())) return toast(T('Aufnahme verworfen'));
+    if (save) unsavedRecording = true;
     try {
-      await api(`/api/boards/${app.boardId}/recordings`, { method: 'POST', body: { title, durationMs: duration, track, audio } });
-      toast(T('Rundgang gespeichert – alle mit Zugriff können ihn unter „Aufzeichnungen“ abspielen'), 5000);
-      list = null;
-      showSidePanel('recordings');
-    } catch (e) {
-      toast(T('Speichern fehlgeschlagen: ') + e.message, 6000);
+      const blob = mic ? await mic.stop() : null;
+      if (!save) return toast(T('Aufnahme verworfen'));
+      if (duration < 1500) return toast(T('Die Aufnahme war zu kurz und wurde nicht gespeichert'));
+      const info = { title, durationMs: duration, track };
+      if (blob && !camera) info.audio = await new Promise((res) => {
+        const fr = new FileReader();
+        fr.onload = () => res(fr.result);
+        fr.readAsDataURL(blob);
+      });
+      if (await keep(info, camera ? blob : null, why)) {
+        toast(T('Rundgang gespeichert – alle mit Zugriff können ihn unter „Aufzeichnungen“ abspielen'), 5000);
+        list = null;
+        showSidePanel('recordings');
+      } else toast(T('Aufnahme verworfen'));
+    } finally {
+      unsavedRecording = false;
     }
+  }
+}
+
+// Speichern, bis es gelingt oder die Person die Aufnahme verwirft
+async function keep(info, picture, why) {
+  if (why && !(await pending(WHY[why], T('Speichern')))) return false;
+  for (;;) {
+    // Vor dem Inkognito-Modus begonnen: Die Aufnahme trägt einen Namen und wartet darum auf sein Ende
+    if (app.sync.incognito && !(await afterIncognito())) return false;
+    const busy = h('div', { id: 'rec-bar', class: 'panel', role: 'status' }, h('span', { class: 'spinner sm', 'aria-hidden': 'true' }), h('span', {}, T('Die Aufnahme wird gespeichert …')));
+    document.body.append(busy);
+    let failed = null;
+    try {
+      if (picture) await sendFilm(info, picture);
+      else await api(`/api/boards/${app.boardId}/recordings`, { method: 'POST', body: info });
+      return true;
+    } catch (e) {
+      failed = e;
+    } finally {
+      busy.remove();
+    }
+    if (app.sync.incognito) continue;
+    if (!(await pending(T('Speichern fehlgeschlagen: ') + failed.message, T('Erneut versuchen')))) return false;
   }
 }
 
@@ -150,9 +210,11 @@ let list = null;
 async function loadList() {
   try {
     list = (await api(`/api/boards/${app.boardId}/recordings`)).recordings;
+    return true;
   } catch (e) {
     list = [];
     toast(e.message);
+    return false;
   }
 }
 
@@ -172,7 +234,8 @@ async function renderPanel(side, close) {
     const mine = r.byId === String(app.user.id);
     side.append(h('div', { class: 'rec-item' },
       h('button', { class: 'icon-btn', title: T('Abspielen'), html: ICONS.play, onclick: () => play(r.id) }),
-      h('div', { class: 'rec-main' }, h('b', {}, r.title), h('span', { class: 'muted small' }, `${r.by} · ${fmt(r.durationMs)}${r.hasAudio ? T(' · mit Ton') : ''} · ${relTime(r.createdAt)}`)),
+      h('div', { class: 'rec-main' }, h('b', {}, r.title), h('span', { class: 'muted small' }, `${r.by} · ${fmt(r.durationMs)}${r.hasAudio ? T(' · mit Ton') : ''}${r.hasCamera ? T(' · mit Kamerabild') : ''}${r.shortened ? T(' · gekürzt') : ''} · ${relTime(r.createdAt)}`)),
+      r.canCut && r.durationMs > 1100 && !app.archived && (mine || app.role === 'owner') ? h('button', { class: 'icon-btn small', 'data-cut': r.id, title: T('Anfang und Ende kürzen'), html: ICONS.cut, onclick: () => play(r.id, true) }) : null,
       (mine && !app.archived) || app.role === 'owner' ? h('button', { class: 'icon-btn small', title: T('Löschen'), html: ICONS.trash, onclick: async () => {
         if (!(await confirmDialog(T('Aufzeichnung löschen'), T`„${r.title}“ ist danach für niemanden mehr abrufbar.`, T('Löschen'), true))) return;
         try {
@@ -189,8 +252,18 @@ async function renderPanel(side, close) {
 app.on('renderPanel', (kind, side, close) => {
   if (kind === 'recordings') renderPanel(side, close);
 });
-app.on('recordingsChanged', () => {
+app.on('recordingsChanged', async () => {
   list = null;
+  if (player) {
+    // Wird gelöscht oder gekürzt, was hier gerade läuft, endet die Wiedergabe: Das Weggeschnittene soll niemand weiter abspielen
+    const mine = player;
+    if (!(await loadList())) return void (list = null);
+    const now = list.find((r) => r.id === mine.data.id);
+    if (player === mine && now?.durationMs !== mine.data.durationMs) {
+      stopPlayer();
+      toast(now ? T('Diese Aufzeichnung wurde gekürzt. Bitte starte sie noch einmal.') : T('Diese Aufzeichnung gibt es nicht mehr.'), 5000);
+    }
+  }
   if (currentSidePanel() === 'recordings') renderSidePanel();
 });
 
@@ -200,7 +273,9 @@ app.on('recordingsChanged', () => {
 
 let player = null;
 
-async function play(id) {
+const RATES = [0.75, 1, 1.25, 1.5, 2];
+
+async function play(id, cutting = false) {
   stopPlayer();
   let data;
   try {
@@ -208,8 +283,12 @@ async function play(id) {
   } catch (e) {
     return toast(e.message);
   }
+  // Ton oder Kamerabild samt Ton geben den Takt vor, Ansicht und Zeiger folgen. Das Kamerabild lädt der Browser in Teilen nach
   let audio = null;
-  if (data.hasAudio) {
+  if (data.hasCamera) {
+    audio = h('video', { playsinline: true, preload: 'auto', disablepictureinpicture: true, 'aria-label': T`Kamerabild von ${data.by}` });
+    audio.src = `/api/boards/${encodeURIComponent(app.boardId)}/recordings/${id}/audio?v=${data.durationMs}`;
+  } else if (data.hasAudio) {
     try {
       const r = await fetch(`/api/boards/${app.boardId}/recordings/${id}/audio`, { credentials: 'same-origin' });
       if (!r.ok) throw new Error();
@@ -224,19 +303,56 @@ async function play(id) {
     h('span', { class: 'peer-arrow', html: '<svg width="18" height="18" viewBox="0 0 18 18"><path d="M1 1l6 15 2-6 6-2z" fill="#e8590c" stroke="#fff" stroke-width="1.2"/></svg>' }),
     h('span', { class: 'peer-name', style: { background: '#e8590c' } }, '▶ ' + data.by));
   $('#cursors').append(cursor);
-  const range = h('input', { type: 'range', min: 0, max: data.durationMs, value: 0, step: 100 });
+  const range = h('input', { type: 'range', min: 0, max: data.durationMs, value: 0, step: 100, 'aria-label': T('Stelle in der Aufzeichnung') });
+  const speed = h('select', { class: 'play-speed', title: T('Geschwindigkeit'), 'aria-label': T('Geschwindigkeit') }, RATES.map((x) => h('option', { value: x, selected: x === 1 }, `${x.toLocaleString(LOCALE)}×`)));
+  const camera = data.hasCamera ? cameraWindow(audio, 'play-camera', h('button', { type: 'button', class: 'icon-btn small camera-hide', title: T('Kamerabild ausblenden'), html: ICONS.close, onclick: () => showCamera(false) })) : null;
+  const cameraBtn = camera ? h('button', { class: 'btn small', 'data-camera': '' }, T('Kamerabild')) : null;
+  const showCamera = (on) => {
+    camera.el.classList.toggle('hidden', !on);
+    cameraBtn.classList.toggle('active', on);
+    cameraBtn.setAttribute('aria-pressed', String(on));
+    camera.again();
+    if (!on && document.activeElement === document.body) cameraBtn.focus();
+  };
   const time = h('span', { class: 'rec-time' }, `0:00 / ${fmt(data.durationMs)}`);
   const pp = h('button', { class: 'icon-btn', title: T('Pause'), html: ICONS.pause });
   const followBtn = h('button', { class: 'btn small active', title: T('Der Ansicht der Aufzeichnung folgen') }, T('Ansicht folgen'));
-  const bar = h('div', { id: 'play-bar', class: 'panel' }, pp, h('b', { class: 'play-title' }, data.title), range, time, followBtn,
+  const bar = h('div', { id: 'play-bar', class: 'panel' }, pp, h('b', { class: 'play-title' }, data.title), range, time, speed, followBtn, cameraBtn,
     h('button', { class: 'icon-btn', title: T('Schließen'), html: ICONS.close, onclick: stopPlayer }));
   document.body.append(bar);
-  player = { data, audio, cursor, bar, playing: true, follow: true, base: performance.now(), offset: 0, idx: 0, lastT: 0, raf: 0, applying: false };
-  const now = () => (audio && !audio.paused ? audio.currentTime * 1000 : player.playing ? player.offset + performance.now() - player.base : player.offset);
+  player = { data, audio, camera, cursor, bar, playing: true, follow: true, base: performance.now(), offset: 0, idx: 0, lastT: 0, raf: 0, applying: false };
+  const me = player;
+  let rate = 1;
+  const now = () => (audio && !audio.paused ? audio.currentTime * 1000 : player.playing ? player.offset + (performance.now() - player.base) * rate : player.offset);
+  if (camera) {
+    showCamera(loadPref('recCamera', true) !== false);
+    cameraBtn.onclick = () => {
+      const on = camera.el.classList.contains('hidden');
+      savePref('recCamera', on);
+      showCamera(on);
+    };
+    audio.addEventListener('error', () => {
+      if (player !== me) return;
+      const at = now();
+      audio = me.audio = null;
+      camera.close();
+      cameraBtn.remove();
+      Object.assign(me, { camera: null, offset: at, base: performance.now() });
+      toast(data.hasAudio ? T('Kamerabild und Ton konnten nicht geladen werden – Wiedergabe ohne beides') : T('Das Kamerabild konnte nicht geladen werden – Wiedergabe ohne Bild'), 5000);
+    });
+  }
+  speed.onchange = () => {
+    player.offset = now();
+    player.base = performance.now();
+    rate = Number(speed.value);
+    if (audio) audio.defaultPlaybackRate = audio.playbackRate = rate;
+  };
   const setPlaying = (on) => {
     player.offset = now();
     player.base = performance.now();
     player.playing = on;
+    // Ließ der Browser den Ton nicht zu, lief die Uhr allein weiter
+    if (on && audio && Math.abs(audio.currentTime * 1000 - player.offset) > 300) audio.currentTime = player.offset / 1000;
     if (audio) on ? audio.play().catch(() => {}) : audio.pause();
     pp.innerHTML = on ? ICONS.pause : ICONS.play;
     pp.title = on ? T('Pause') : T('Abspielen');
@@ -295,6 +411,8 @@ async function play(id) {
   const loop = () => {
     if (!player) return;
     const ms = Math.min(now(), data.durationMs);
+    // Endet Ton oder Bild etwas früher, läuft die Uhr von dort weiter
+    if (player.playing) Object.assign(player, { offset: ms, base: performance.now() });
     applyState(ms, false);
     range.value = ms;
     time.textContent = `${fmt(ms)} / ${fmt(data.durationMs)}`;
@@ -304,6 +422,55 @@ async function play(id) {
   setPlaying(true);
   applyState(0, true);
   player.raf = requestAnimationFrame(loop);
+  if (cutting) bar.append(cutTools(data, () => Math.round(Math.min(now(), data.durationMs)), () => setPlaying(false), seek));
+}
+
+/* ================================================================== */
+/* Kürzen                                                              */
+/* ================================================================== */
+
+// Zweite Zeile der Abspielleiste: Anfang und Ende an der gerade gezeigten Stelle setzen
+function cutTools(data, now, pause, seek) {
+  let from = 0, to = data.durationMs;
+  const exact = (ms) => `${fmt(Math.floor(ms / 1000) * 1000)}${(0.1 * Math.floor((ms % 1000) / 100)).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).slice(1)}`;
+  const text = h('span', { class: 'rec-time', role: 'status' });
+  const go = h('button', { class: 'btn small primary', id: 'cut-go', onclick: () => run() }, h('span', { html: ICONS.cut }), T('Kürzen …'));
+  const show = () => {
+    text.textContent = T`Bleibt: ${exact(from)} bis ${exact(to)}`;
+    go.disabled = to - from < 1000 || to - from > data.durationMs - 100;
+  };
+  const set = (fn) => () => {
+    fn(now());
+    show();
+  };
+  const run = async () => {
+    pause();
+    const mine = player;
+    const sure = await confirmDialog(T('Aufzeichnung kürzen'), [T`Es bleibt nur der Teil von ${exact(from)} bis ${exact(to)}.`, T('Alles davor und danach entfernt der Server aus Ansicht, Zeiger, Ton und Kamerabild. Danach kann es niemand mehr abspielen, auch du nicht. Rückgängig machen lässt sich das nicht.'),
+      data.hasCamera ? T('Am neuen Anfang kann das Kamerabild kurz stillstehen, bis das nächste vollständige Bild kommt.') : ''].filter(Boolean).join(' '), T('Kürzen'), true);
+    if (!sure || player !== mine) return;
+    go.disabled = true;
+    try {
+      stopPlayer(); // vor der Meldung des Servers, die sonst die eigene Wiedergabe beendet
+      await api(`/api/boards/${app.boardId}/recordings/${data.id}/cut`, { method: 'POST', body: { from, to, durationMs: data.durationMs } });
+      toast(T('Aufzeichnung gekürzt'));
+    } catch (e) {
+      toast(e.message, 6000);
+    }
+    list = null;
+    if (currentSidePanel() === 'recordings') renderSidePanel();
+  };
+  show();
+  return h('div', { class: 'cut-tools' },
+    h('button', { class: 'btn small', id: 'cut-from', onclick: set((ms) => {
+      from = ms;
+      if (to <= from) to = data.durationMs;
+    }) }, T('Anfang hier')),
+    h('button', { class: 'btn small', id: 'cut-to', onclick: set((ms) => {
+      to = ms;
+      if (from >= to) from = 0;
+    }) }, T('Ende hier')),
+    text, h('button', { class: 'btn small', onclick: () => seek(from) }, T('Zum Anfang')), go);
 }
 
 function stopPlayer() {
@@ -311,8 +478,14 @@ function stopPlayer() {
   cancelAnimationFrame(player.raf);
   if (player.audio) {
     player.audio.pause();
-    URL.revokeObjectURL(player.audio.src);
+    if (player.camera) {
+      const { audio } = player;
+      player.audio = null;
+      audio.removeAttribute('src'); // beendet das Nachladen
+      audio.load();
+    } else URL.revokeObjectURL(player.audio.src);
   }
+  player.camera?.close();
   player.cursor.remove();
   player.bar.remove();
   app.off('view', player.onView);

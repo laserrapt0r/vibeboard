@@ -20,6 +20,7 @@ const pkg = require('./package.json');
 const settings = require('./lib/settings');
 const legalHold = require('./lib/legal-hold');
 const embeds = require('./lib/embeds');
+const recordings = require('./lib/recordings');
 const EmbedHosts = require('./public/js/embed-hosts.js');
 const i18n = require('./lib/i18n');
 
@@ -80,6 +81,9 @@ const csp = (frames = "'none'") => [
 ].join('; ');
 const CSP = csp();
 
+// Kamera: nur auf der Seite eines Boards, und nur, wenn die Administration Kamerabilder in Rundgängen erlaubt. Für fremde Rahmen darin gilt sie nie
+const policy = (camera = '()') => `camera=${camera}, microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()`;
+
 function securityHeaders(req, res) {
   res.setHeader('Content-Security-Policy', CSP);
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -87,7 +91,7 @@ function securityHeaders(req, res) {
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()');
+  res.setHeader('Permissions-Policy', policy());
   if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 }
 
@@ -158,7 +162,9 @@ async function handlePage(req, res, url) {
   if (/^\/board\/[^/]+$/.test(p)) {
     if (!user) return toLogin();
     // Eingebettete Inhalte: Nur die Board-Seite darf Rahmen laden, und nur von den Hosts der Erlaubnisliste
-    const frames = EmbedHosts.sources(EmbedHosts.parseList((await settings.get()).collab.embedHosts).hosts, hostOf(req));
+    const { collab } = await settings.get();
+    const frames = EmbedHosts.sources(EmbedHosts.parseList(collab.embedHosts).hosts, hostOf(req));
+    if (recordings.cameraOn(collab)) res.setHeader('Permissions-Policy', policy('(self)'));
     if (frames.length) res.setHeader('Content-Security-Policy', csp(frames.join(' ')));
     return serveFile(res, page('board.html'), noStore);
   }
