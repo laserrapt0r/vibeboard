@@ -743,8 +743,9 @@ async function sending(Sync, posts, tick, assert) {
       most = Math.max(most, s.sending.length);
       if (step % 5 === 0) await answer();
     }
+    assert.strictEqual(most, 1, 'höchstens ein Paket unterwegs');
     while (s.sending.length) await answer();
-    assert.ok(most === 1 && posts.length <= steps / 5 + 1, `höchstens ein Paket unterwegs, ${posts.length} statt ${steps} insgesamt`);
+    assert.ok(posts.length <= steps / 5 + 1, `${posts.length} Pakete statt ${steps}`);
     assert.ok(reads < posts.length * count * 60, `Aufwand je Antwort wächst gerade: ${reads} Zugriffe`);
     assert.ok(els.every((el) => server.get(el.id).x === steps) && !s.queue.size, 'der letzte Stand ist angekommen');
   }
