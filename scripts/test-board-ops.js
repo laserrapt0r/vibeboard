@@ -8,6 +8,7 @@ db.query = async () => ({ rows: [], rowCount: 0 });
 db.one = async () => null;
 const boards = require('../lib/boards');
 const activity = require('../lib/activity');
+const fakeTracker = require('./fake-tracker');
 const trackers = require('../lib/trackers');
 
 let n = 0;
@@ -204,8 +205,8 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const base = { title: 'alt', status: 'Offen' };
     const ext = (id) => ({ c: '1', id, updated: 'a', hash: trackers.fingerprint(base) });
     const b = board([card('t1', { ...base, layer: 'l_fest', ext: ext('T-1') }), card('t2', { ...base, title: 'lokal', layer: 'l_fest', ext: ext('T-2') }), card('t3', { ...base, ext: ext('T-3') })], LOCKED);
-    const stands = { 'T-1': ['fern', 'b'], 'T-2': ['alt', 'a'], 'T-3': ['fern', 'b'] };
-    const pushed = [];
+    const tickets = { 'T-1': { summary: 'fern', updated: 'b' }, 'T-2': { summary: 'alt', updated: 'a' }, 'T-3': { summary: 'fern', updated: 'b' } };
+    const service = fakeTracker(tickets), pushed = () => service.calls.filter((c) => c.startsWith('put'));
     let note = '';
     db.one = async (sql) => (/board_trackers/.test(sql) ? conn : null);
     db.query = async (sql, p) => {
@@ -213,26 +214,19 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       return { rows: [], rowCount: 0 };
     };
     const real = global.fetch;
-    global.fetch = async (url, o) => {
-      if (o.method === 'PUT') {
-        pushed.push(url.split('/').at(-1));
-        return { status: 204, ok: true };
-      }
-      return { status: 200, ok: true, json: async () => ({ total: 3, issues: Object.entries(stands).map(([key, [summary, updated]]) => ({ key, fields: { summary, updated, status: { name: 'Offen' } } })) }) };
-    };
+    global.fetch = service.fetch;
     const title = (id) => b.elements.get(id).title;
     for (let i = 0; i < 2; i++) await trackers.sync(b.id);
-    assert.deepStrictEqual([title('t1'), title('t2'), title('t3'), pushed.length], ['alt', 'lokal', 'fern', 0], 'gesperrte Karten bleiben, die übrigen laufen weiter');
+    assert.deepStrictEqual([title('t1'), title('t2'), title('t3'), pushed().length], ['alt', 'lokal', 'fern', 0], 'gesperrte Karten bleiben, die übrigen laufen weiter');
     assert.ok(note.includes('gesperrten Ebenen'), 'Hinweis auf ausgelassene Karten');
     // Während des Abgleichs gesperrt: Auch dann gilt der Stand auf dem Board
     boards.setElements(b, [{ ...b.elements.get('t1'), title: 'spät' }]);
     assert.strictEqual(title('t1'), 'alt');
     unlock(b);
     await trackers.sync(b.id);
-    assert.deepStrictEqual([title('t1'), title('t2'), pushed.join(), note], ['fern', 'lokal', 'T-2', ''], 'nach dem Entsperren kommt beides nach');
+    assert.deepStrictEqual([title('t1'), title('t2'), pushed().join(), note], ['fern', 'lokal', 'put T-2', ''], 'nach dem Entsperren kommt beides nach');
     // Den Hinweis lesen alle, die bearbeiten dürfen: Zu verborgenen Karten nennt er weder Ticket noch Grund
-    global.fetch = async (url, o) => (o.method === 'PUT' ? { status: 400, ok: false, json: async () => ({ errorMessages: ['GRUND'] }), text: async () => 'GRUND' }
-      : { status: 200, ok: true, json: async () => ({ total: 1, issues: [{ key: 'T-3', fields: { summary: 'fern', updated: 'b', status: { name: 'Offen' } } }] }) });
+    global.fetch = fakeTracker({ 'T-3': tickets['T-3'] }, { before: (kind) => (kind === 'put' ? 400 : 0) }).fetch;
     b.elements.set('t3', { ...b.elements.get('t3'), title: 'von hier' });
     await trackers.sync(b.id);
     assert.ok(note.startsWith('T-3: '), `Gegenprobe, sichtbare Karte: ${note}`);
@@ -2742,6 +2736,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     files.existing = real.existing;
     Object.assign(auth, { requireUser: real.requireUser, freshUser: real.freshUser });
   }
+  await require('./concurrency-cases')({ board, person, send, card, frame });
   await require('./rights-cases').inMemory({ board, person, send, card, frame });
   console.log('Board-Operationen: bestanden');
   process.exit(0);
