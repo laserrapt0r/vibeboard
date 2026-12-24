@@ -735,7 +735,7 @@ The interface, templates, error messages and emails are available in English, Ge
 - Without a database password set, docker-compose does not start.
 - For operation on the internet, a reverse proxy with HTTPS belongs in front (e.g. Caddy, nginx, Traefik). Then set
   `TRUST_PROXY=1` and `PUBLIC_URL`.
-- If you raise the limit for audio and video (25 MB by default) or attachments, the reverse proxy must accept the size too, e.g. nginx with `client_max_body_size 40m;`, as must ClamAV (`StreamMaxLength`, `MaxFileSize`).
+- If you raise the limit for audio and video (25 MB by default) or attachments, the reverse proxy must accept the size too, e.g. nginx with `client_max_body_size 40m;`, as must ClamAV (`StreamMaxLength`, `MaxFileSize`). Walkthroughs with camera picture take about 2.5 MB per minute and up to 88 MB per request: allow `client_max_body_size 100m;` for them, or shorten the longest recording.
 
 ### Real IP addresses in the log
 

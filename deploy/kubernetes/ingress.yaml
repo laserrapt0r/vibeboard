@@ -9,7 +9,8 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-body-size: "40m"
+    # Largest request: a walkthrough of 30 minutes with camera picture (up to 88 MB). Raise it with the size limits for files
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
     # Kerberos tickets from Active Directory can exceed the default header limits
     nginx.ingress.kubernetes.io/proxy-buffer-size: "64k"
 spec:

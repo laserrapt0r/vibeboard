@@ -78,11 +78,12 @@ BSI IT-Grundschutz.
 ### REQ-SEC-009 Robustheit des Servers
 - **Seit:** 2.0.0, erweitert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
-  - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
+  - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB, Rundgänge mit Kamerabild 88 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
   - Geändert in 4.47.0: Für Dateianhänge, Sprachnachrichten und Vorlagenpakete gilt statt der 60 s ein Mindesttempo von 64 KB je Sekunde, gemessen über die letzten 20 Sekunden. Große Dateien dürfen so länger brauchen, und niemand belegt mit einzelnen Bytes einen Platz. Bei gewöhnlichen Dateianhängen und Sprachnachrichten gilt das Mindesttempo erst nach 60 s, damit kleine Dateien auch über langsame Leitungen ankommen. Je Person nimmt der Server höchstens drei gewöhnliche Dateianhänge zugleich an, bei Ton und Video einen. Abgewiesene Versuche, für die gerade kein Platz frei war, zählen nicht zu den Uploads je Stunde.
   - Fehlerhafte Eingaben (ungültige Cookies, URLs, IDs) führen zu 400/404, nie zu einem Absturz; unbehandelte Fehler werden protokolliert.
   - Fehlermeldungen an den Client enthalten keine internen Details.
   - Geändert in 4.28.1: Anfragen dürfen höchstens 1 MB groß sein, nur Board-Inhalte, Vorlagen, Bilder und Dateien mehr; angekündigte Übergröße wird vor dem Lesen abgelehnt. Wer empfangene Daten nicht abholt, wird getrennt. Stimmen, Schätzwerte und Signale sind je Person bzw. Verbindung begrenzt, mehrere Stimmen einer Anfrage gehen als ein Stand an alle.
+  - Geändert in 4.55.0: Aufnahmen von Rundgängen liest, prüft und verpackt beim Speichern und Kürzen ein eigener Prozess, immer nur einer zugleich, mit Grenzen für Speicher und Zeit (30 s). Pakete, Abschnitte und Angaben je Spur sind an die Dauer gebunden (Ton höchstens eines je 2,5 ms, Bild höchstens 120 je Sekunde, dazu ein fester Sockel). Scheitert er, wird nichts gespeichert, und der Server läuft weiter.
 
 ### REQ-SEC-010 Prüfung von Board-Inhalten
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt

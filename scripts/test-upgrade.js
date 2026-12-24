@@ -424,11 +424,16 @@ const SEEDS = {
       if (!ok) throw new Error(`Rundgänge: ${what}`);
     };
     const one = async (sql, args) => (await c.query(sql, args)).rows[0];
-    const old = await one(`SELECT cut_at, duration_ms, track FROM board_recordings WHERE board_id = 'b1'`);
-    is(old && old.cut_at === null && old.duration_ms === 1000 && Array.isArray(old.track), 'bestehende Aufzeichnung verändert');
+    const old = await one(`SELECT cut_at, can_cut, client_key, duration_ms, track FROM board_recordings WHERE board_id = 'b1'`);
+    is(old && old.cut_at === null && old.can_cut === true && old.client_key === null && old.duration_ms === 1000 && Array.isArray(old.track), 'bestehende Aufzeichnung verändert');
     // Kürzen ohne Aufbewahrung hinterlässt nichts, mit Aufbewahrung jede Fassung davor
     await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-film', 'Rundgang', 1)`);
     const id = (await one(`INSERT INTO board_recordings (board_id, author_name, title, duration_ms, track, audio, audio_type) VALUES ('b-film', 'A', 'Rundgang', 5000, '[1]', '\\x010203', 'video/webm; codecs="vp8"') RETURNING id`)).id;
+    // Kennung: je Person und Board einmal, ohne Kennung beliebig oft
+    const add = (user, key) => c.query(`INSERT INTO board_recordings (board_id, created_by, author_name, title, duration_ms, track, client_key) VALUES ('b-film', $1, 'A', 'R', 1000, '[]', $2)
+      ON CONFLICT (board_id, created_by, client_key) WHERE client_key IS NOT NULL DO NOTHING`, [user, key]).then((r) => r.rowCount);
+    is([await add(1, 'k'), await add(1, 'k'), await add(1, null), await add(1, null)].join() === '1,0,1,1', 'Kennung der Aufnahme');
+    await c.query(`DELETE FROM board_recordings WHERE board_id = 'b-film' AND id <> $1`, [id]);
     const cut = (ms, data) => c.query('UPDATE board_recordings SET duration_ms = $2, audio = $3, cut_at = now() WHERE id = $1', [id, ms, Buffer.from(data)]);
     const kept = async () => (await c.query(`SELECT meta->>'durationMs' AS ms, octet_length(content) AS n FROM legal_archive WHERE board_id = 'b-film' ORDER BY id`)).rows.map((r) => `${r.ms}:${r.n}`).join();
     await cut(4000, [1, 2]);

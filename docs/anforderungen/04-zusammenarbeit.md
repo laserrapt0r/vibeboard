@@ -402,7 +402,10 @@
   - Wird die Kamera getrennt oder die größte Größe erreicht, hält die Aufnahme an und wird erst nach einem Klick gespeichert.
   - Beim Abspielen liegt das Bild klein über dem Board, lässt sich mit Maus, Finger und Pfeiltasten verschieben und ausblenden; der Ton läuft weiter. Bild, Ton, Ansicht und Zeiger bleiben zusammen, auch nach dem Springen und bei anderer Geschwindigkeit.
   - Aufnehmen und abspielen dürfen dieselben Personen wie bei Rundgängen ohne Kamerabild, auch Gäste mit der Rolle „Kommentieren“. Im Inkognito-Modus ist das Speichern gesperrt.
-  - Der Server nimmt nur WebM mit VP8 und Opus an, erkennt das am Inhalt, begrenzt Dauer und Größe (4 MB je Minute zuzüglich 4 MB, höchstens 100 MB), prüft auf Schadsoftware und speichert nur Bild- und Tonpakete ohne weitere Angaben aus der Datei. Es zählt zum Speicherkontingent. Browser ohne Aufnahme in diesem Format bieten die Kamera nicht an.
+  - Der Server nimmt nur WebM mit VP8 und Opus an, erkennt das am Inhalt, begrenzt Dauer und Größe (4 MB je Minute zuzüglich 4 MB, höchstens 80 MB, auch nach dem Neuverpacken), prüft auf Schadsoftware und speichert nur Bild- und Tonpakete ohne weitere Angaben aus der Datei. Es zählt zum Speicherkontingent. Browser ohne Aufnahme in diesem Format bieten die Kamera nicht an.
+  - Ist die Einstellung aus, kommt auch als Tonspur kein Bild an: Der Server nimmt dort nur Dateien an, deren sämtliche Spuren Ton sind (WebM, Ogg, MP4), und lehnt Unklares ab.
+  - Zugleich laufen höchstens zwei Uploads mit Kamerabild, je Person und für alle Gäste eines Boards zusammen einer, mit mindestens 160 KB/s; wer keinen Platz bekommt, wartet bis zu 45 Sekunden. Wie viele Pakete eine Datei haben darf, hängt von ihrer Dauer ab ([REQ-SEC-009](11-sicherheit.md)).
+  - Liefert der Browser weder Bild noch Ton, fragt er nach, statt still ohne beides zu speichern. Scheitert das Speichern, lässt sich die Aufnahme noch einmal senden, ohne doppelt zu entstehen, oder als Datei herunterladen; auch eine abgelaufene Anmeldung verwirft sie nicht. Lehnt ein Webserver vor vibeboard die Größe ab, sagt die Meldung das.
   - Ausgeliefert wird in Teilbereichen; für jeden gelten die Rechte neu.
   - Wer zugesehen hat, wird nicht festgehalten.
 
@@ -414,6 +417,6 @@
   - Der Server schneidet selbst und ersetzt die alte Fassung: Ansicht, Zeiger, Laser, Ton und Kamerabild außerhalb des gewählten Teils sind für niemanden mehr abrufbar. Bild und Ton werden dabei nicht umgerechnet, eine andere Aufnahme lässt sich nicht unterschieben.
   - Das Kamerabild kann am neuen Anfang kurz stillstehen, bis das nächste vollständige Bild kommt. Dieses Bild stammt immer aus dem gewählten Teil. Gibt es darin keines, lehnt der Server das Kürzen ab.
   - Kürzen zwei Personen zugleich, gilt nur eines. Läuft die Aufzeichnung gerade bei anderen, endet die Wiedergabe mit einem Hinweis. In der Liste steht „gekürzt“.
-  - Aufnahmen in anderen Formaten (Ogg, MP4 aus einigen Browsern) lassen sich nicht kürzen; der Knopf fehlt dort. Ein bloßes Ausblenden gibt es nicht.
+  - Aufnahmen in anderen Formaten (Ogg, MP4 aus einigen Browsern) oder mit ungewohntem Aufbau lassen sich nicht kürzen; der Knopf fehlt dort. Ein bloßes Ausblenden gibt es nicht.
   - Auf archivierten Boards und im Inkognito-Modus ist das Kürzen gesperrt.
   - Unter Aufbewahrung ([REQ-ADMIN-030](10-administration.md)) bleibt jede frühere Fassung zurück und ist nur über den Export erreichbar. In Sicherungen der Datenbank steht die alte Fassung, bis diese gelöscht werden.

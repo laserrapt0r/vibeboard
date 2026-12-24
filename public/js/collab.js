@@ -1787,10 +1787,10 @@ export function initCollab() {
   onAuthLost(() => {
     // Gäste haben kein Konto: Die Anmeldeseite hilft ihnen nicht, die Gastseite erklärt, dass der Link nicht mehr gilt
     if (app.guest) {
-      location.href = '/g/beendet';
+      if (!app.recordingWaits?.()) location.href = '/g/beendet'; // Eine fertige Aufnahme lässt sich noch herunterladen
       return true;
     }
-    if (!s.unsaved) return false;
+    if (!s.unsaved && !app.recordingWaits?.()) return false;
     toast(T('Du wurdest abgemeldet. Deine Änderungen warten hier: Melde dich in einem neuen Tab an, danach geht es von selbst weiter.'), 60000, {
       label: T('Anmelden'),
       onClick: () => window.open('/login', '_blank', 'noopener'),

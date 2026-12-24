@@ -237,6 +237,86 @@ const click = async (p, sel, text = '') => {
   await C.keyboard.press('Escape');
   await until(C, 'geschlossen', () => !document.getElementById('play-bar') && !document.getElementById('play-camera'));
 
+  console.log('=== Speichern scheitert');
+  await B.bringToFront();
+  await B.keyboard.press('Escape');
+  const count = async () => (await api(B, 'GET', `${url}/recordings`)).body.recordings.length, bar = (re) => new RegExp(re).test(document.getElementById('rec-bar')?.textContent || '');
+  // Der nächste Aufruf zum Speichern bekommt eine andere Antwort; mode 'verloren' sendet wirklich und verliert nur die Antwort
+  const next = (mode) => B.evaluate((mode) => {
+    const real = window.realFetch ||= window.fetch.bind(window);
+    window.fetch = async (u, o) => {
+      if (o?.method !== 'POST' || !/\/recordings(\/camera)?$/.test(String(u))) return real(u, o);
+      window.fetch = real;
+      if (mode === 'verloren') {
+        await real(u, o);
+        throw new TypeError('Failed to fetch');
+      }
+      return new Response(mode === 401 ? '{"error":"Nicht angemeldet"}' : '<html>', { status: mode });
+    };
+  }, mode);
+  const record = async (withCamera) => {
+    if (withCamera) await start();
+    else {
+      await dialog();
+      await click(B, '#rec-start');
+      await until(B, 'Aufnahme ohne Kamera läuft', () => !!document.querySelector('#rec-bar .rec-mic'));
+    }
+    await wait(1900);
+    await click(B, '#rec-bar button', 'Beenden');
+  };
+  const n0 = await count();
+  await next('verloren');
+  await record(true);
+  await until(B, 'verlorene Antwort: Leiste fragt', bar, 'Speichern fehlgeschlagen');
+  ok(await count() === n0 + 1, 'der Server hat sie schon gespeichert');
+  await click(B, '#rec-bar button', 'Erneut versuchen');
+  await until(B, 'Leiste weg', () => !document.getElementById('rec-bar'));
+  ok(await count() === n0 + 1, 'noch einmal gesendet, trotzdem nur eine Aufnahme', await count());
+
+  await next(413);
+  await record(true);
+  await until(B, 'zu groß für den Webserver davor: verständliche Meldung', bar, 'größer, als der Webserver');
+  await B.evaluate(() => {
+    const real = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (x) => real(window.saved = x);
+    Object.getPrototypeOf(document.createElement('a')).click = function () {
+      window.savedAs = this.download;
+    };
+  });
+  await click(B, '#rec-bar button', 'Als Datei herunterladen');
+  ok(await B.evaluate(() => window.saved?.size > 1000 && /\.webm$/.test(window.savedAs)), 'Aufnahme als Datei', await B.evaluate(() => [window.saved?.size, window.savedAs]));
+  await click(B, '#rec-bar button', 'Erneut versuchen');
+  await until(B, 'danach gespeichert', () => !document.getElementById('rec-bar'));
+
+  await next(401);
+  await record(false);
+  await until(B, 'abgemeldet: Aufnahme ohne Kamera wartet auf der Seite', bar, 'nicht mehr angemeldet');
+  await B.evaluate(async () => {
+    const real = window.fetch;
+    window.fetch = async () => new Response('{}', { status: 401 });
+    await (await import('/js/util.js')).api('/api/boards').catch(() => {});
+    window.fetch = real;
+  });
+  await wait(500);
+  ok(B.url().includes('/board/') && await B.evaluate(() => !!document.getElementById('rec-bar')), 'auch andere Abrufe leiten jetzt nicht zur Anmeldung um', B.url());
+  await click(B, '#rec-bar button', 'Erneut versuchen');
+  await until(B, 'nach dem Anmelden gespeichert', () => !document.getElementById('rec-bar'));
+  const newest = (await api(B, 'GET', `${url}/recordings`)).body.recordings[0];
+  ok(newest.hasAudio && !newest.hasCamera && newest.canCut && await count() === n0 + 3, 'mit Ton und kürzbar', newest);
+
+  await B.evaluate(() => {
+    const real = window.MediaRecorder;
+    window.MediaRecorder = class extends real {
+      set ondataavailable(f) { /* liefert nichts */ }
+    };
+  });
+  await record(false);
+  await until(B, 'kein Ton geliefert: Rückfrage statt stillem Speichern', bar, 'keinen Ton geliefert');
+  await click(B, '#rec-bar button', 'Verwerfen');
+  await click(B, '.modal button', 'Verwerfen');
+  await until(B, 'verworfen', () => !document.getElementById('rec-bar'));
+  ok(await count() === n0 + 3, 'nichts gespeichert');
+
   ok((await collab({ recordingCamera: false })).status === 200, 'Kamera wieder abgeschaltet');
   ok(!errs.length, 'keine Seitenfehler', errs);
   await b.close();

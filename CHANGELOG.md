@@ -12,15 +12,18 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - Wiedergabe von Rundgängen mit 0,75- bis 2-facher Geschwindigkeit.
 
 ### Geändert
-- Scheitert das Speichern eines Rundgangs, geht die Aufnahme nicht mehr verloren: Sie lässt sich noch einmal senden.
+- Scheitert das Speichern eines Rundgangs, geht die Aufnahme nicht mehr verloren: Sie lässt sich noch einmal senden, ohne doppelt zu entstehen, oder als Datei herunterladen.
+- Liefert der Browser beim Aufzeichnen keinen Ton, fragt er nach, statt still ohne Ton zu speichern.
+- Für Rundgänge mit Kamerabild muss der Webserver vor vibeboard Anfragen bis 100 MB erlauben (nginx: `client_max_body_size`). Die mitgelieferte Ingress-Vorlage ist angepasst.
 - Tonspuren im Format WebM verpackt der Server neu. Springen beim Abspielen ist damit verlässlich.
 
 ### Sicherheit
 - Die Kamera ist nur auf der Seite eines Boards freigegeben, nur nach dem Einschalten durch die Administration, und nie für eingebettete Inhalte oder Displays.
 - Ton und Kamerabild von Rundgängen liefert der Server in Teilbereichen und prüft die Rechte bei jedem.
+- Aufnahmen liest und verpackt ein eigener Prozess mit Grenzen für Zeit und Speicher. Als Tonspur nimmt der Server nur Dateien an, die ausschließlich Ton enthalten.
 
 ### Datenbank
-- Migration 43: `board_recordings.cut_at`. Unter Aufbewahrung bleibt beim Kürzen die Fassung davor zurück.
+- Migration 43: `board_recordings.cut_at`, `can_cut` und `client_key`. Unter Aufbewahrung bleibt beim Kürzen die Fassung davor zurück.
 
 ## [4.54.0] – 2026-12-24
 

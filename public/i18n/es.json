@@ -6381,7 +6381,6 @@
 "Diese Sprachnachricht gibt es nicht mehr. Bitte nimm sie erneut auf.": "Este mensaje de voz ya no existe. Grábalo de nuevo.",
 "Sprachnachricht nicht gefunden.": "Mensaje de voz no encontrado.",
 "Du lädst gerade schon mehrere Dateien hoch. Bitte warte, bis sie fertig sind.": "Ya estás subiendo varios archivos. Espera a que terminen.",
-"Du lädst gerade schon eine Aufnahme hoch. Bitte warte, bis sie fertig ist.": "Ya estás subiendo una grabación. Espera a que termine.",
 "Gerade werden viele Aufnahmen hochgeladen. Bitte versuche es gleich noch einmal.": "En este momento se están subiendo muchas grabaciones. Inténtalo de nuevo en un momento.",
 "Diese Datei lässt sich nicht abspielen.": "Este archivo no se puede reproducir.",
 "Bereich als Vorlage gespeichert": "Área guardada como plantilla",
@@ -6933,5 +6932,17 @@
 "An dieser Stelle lässt sich das Kamerabild nicht schneiden. Bitte wähle einen früheren Anfang oder ein späteres Ende.": "La imagen de la cámara no se puede cortar en este punto. Elige un principio anterior o un final posterior.",
 "In diesem Ausschnitt gibt es keinen Ton. Bitte wähle einen anderen.": "En este fragmento no hay audio. Elige otro.",
 "Du kürzt gerade schon eine Aufzeichnung. Bitte warte, bis sie fertig ist.": "Ya estás recortando una grabación. Espera a que termine.",
-"Gerade wird eine andere Aufzeichnung gekürzt. Bitte versuche es gleich noch einmal.": "En este momento se está recortando otra grabación. Inténtalo de nuevo enseguida."
+"Gerade wird eine andere Aufzeichnung gekürzt. Bitte versuche es gleich noch einmal.": "En este momento se está recortando otra grabación. Inténtalo de nuevo enseguida.",
+"Der Webserver vor vibeboard muss Anfragen in dieser Größe erlauben, für 30 Minuten 100 MB (nginx: client_max_body_size).": "El servidor web delante de vibeboard debe permitir solicitudes de este tamaño, 100 MB para 30 minutos (nginx: client_max_body_size).",
+"Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es dann hier noch einmal.": "Ya no has iniciado sesión. Inicia sesión en una pestaña nueva y vuelve a intentarlo aquí.",
+"Die Aufnahme ist mit {0} MB größer, als der Webserver vor vibeboard erlaubt. Bitte gib deiner Administration Bescheid.": "Con {0} MB, la grabación es mayor de lo que permite el servidor web delante de vibeboard. Avisa a tu administración.",
+"Der Server hat nicht richtig geantwortet ({0}). Bitte versuche es gleich noch einmal.": "El servidor no ha respondido correctamente ({0}). Inténtalo de nuevo enseguida.",
+"Als Datei herunterladen": "Descargar como archivo",
+"Der Browser hat weder Bild noch Ton geliefert. Du kannst den Rundgang ohne beides speichern.": "El navegador no ha entregado ni imagen ni sonido. Puedes guardar el recorrido sin ellos.",
+"Der Browser hat keinen Ton geliefert. Du kannst den Rundgang ohne Ton speichern.": "El navegador no ha entregado sonido. Puedes guardar el recorrido sin sonido.",
+"Trotzdem speichern": "Guardar de todos modos",
+"Die Aufnahme ließ sich nicht verarbeiten. Es wurde nichts gespeichert.": "No se ha podido procesar la grabación. No se ha guardado nada.",
+"Die Tonspur ist beschädigt oder hat ein unbekanntes Format.": "La pista de audio está dañada o tiene un formato desconocido.",
+"Gerade werden viele Aufnahmen verarbeitet. Bitte versuche es gleich noch einmal.": "En este momento se están procesando muchas grabaciones. Inténtalo de nuevo enseguida.",
+"Die Aufzeichnung gibt es nicht mehr.": "La grabación ya no existe."
 }

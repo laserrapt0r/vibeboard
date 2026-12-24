@@ -51,19 +51,31 @@ export function film(camera, mic, onEnd) {
   } };
 }
 
-/** Angaben und Kamerabild in einer Anfrage, Aufbau siehe unpack in lib/recordings.js */
-export async function sendFilm(info, blob) {
-  const head = new TextEncoder().encode(JSON.stringify(info)), size = new Uint8Array(4);
-  new DataView(size.buffer).setUint32(0, head.length);
+/**
+ * Speichert eine Aufnahme; film: Kamerabild oder null. Angaben und Kamerabild gehen in einer Anfrage, Aufbau siehe unpack in lib/recordings.js.
+ * Eigener Abruf statt api(): Ist die Sitzung abgelaufen, darf die Seite nicht zur Anmeldung wechseln, die Aufnahme wäre verloren.
+ */
+export async function sendRecording(info, film) {
+  let body = JSON.stringify(info), type = 'application/json';
+  if (film) {
+    const head = new TextEncoder().encode(body), size = new Uint8Array(4);
+    new DataView(size.buffer).setUint32(0, head.length);
+    body = new Blob([size, head, film]);
+    type = 'application/octet-stream';
+  }
   let r;
   try {
-    r = await fetch(`/api/boards/${encodeURIComponent(app.boardId)}/recordings/camera`, { method: 'POST', credentials: 'same-origin', body: new Blob([size, head, blob]), headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream' } });
+    r = await fetch(`/api/boards/${encodeURIComponent(app.boardId)}/recordings${film ? '/camera' : ''}`, { method: 'POST', credentials: 'same-origin', body, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': type } });
   } catch {
     throw new Error(T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.'));
   }
-  const out = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(out.error || r.statusText);
-  return out;
+  const out = await r.json().catch(() => null);
+  if (r.ok) return;
+  if (r.status === 401) throw new Error(T('Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es dann hier noch einmal.'));
+  if (out?.error) throw new Error(out.error);
+  // Antwort eines Proxys vor dem Server
+  if (r.status === 413) throw new Error(T`Die Aufnahme ist mit ${Math.ceil((film?.size || body.length) / 1048576)} MB größer, als der Webserver vor vibeboard erlaubt. Bitte gib deiner Administration Bescheid.`);
+  throw new Error(T`Der Server hat nicht richtig geantwortet (${r.status}). Bitte versuche es gleich noch einmal.`);
 }
 
 /** Bild einer laufenden Kamera, stumm */

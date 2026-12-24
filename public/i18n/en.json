@@ -6381,7 +6381,6 @@
 "Diese Sprachnachricht gibt es nicht mehr. Bitte nimm sie erneut auf.": "This voice message no longer exists. Please record it again.",
 "Sprachnachricht nicht gefunden.": "Voice message not found.",
 "Du lädst gerade schon mehrere Dateien hoch. Bitte warte, bis sie fertig sind.": "You are already uploading several files. Please wait until they are finished.",
-"Du lädst gerade schon eine Aufnahme hoch. Bitte warte, bis sie fertig ist.": "You are already uploading a recording. Please wait until it is finished.",
 "Gerade werden viele Aufnahmen hochgeladen. Bitte versuche es gleich noch einmal.": "Many recordings are being uploaded right now. Please try again shortly.",
 "Diese Datei lässt sich nicht abspielen.": "This file cannot be played.",
 "Bereich als Vorlage gespeichert": "Area saved as template",
@@ -6933,5 +6932,17 @@
 "An dieser Stelle lässt sich das Kamerabild nicht schneiden. Bitte wähle einen früheren Anfang oder ein späteres Ende.": "The camera picture cannot be cut at this point. Please choose an earlier start or a later end.",
 "In diesem Ausschnitt gibt es keinen Ton. Bitte wähle einen anderen.": "There is no audio in this section. Please choose another one.",
 "Du kürzt gerade schon eine Aufzeichnung. Bitte warte, bis sie fertig ist.": "You are already trimming a recording. Please wait until it is finished.",
-"Gerade wird eine andere Aufzeichnung gekürzt. Bitte versuche es gleich noch einmal.": "Another recording is being trimmed right now. Please try again in a moment."
+"Gerade wird eine andere Aufzeichnung gekürzt. Bitte versuche es gleich noch einmal.": "Another recording is being trimmed right now. Please try again in a moment.",
+"Der Webserver vor vibeboard muss Anfragen in dieser Größe erlauben, für 30 Minuten 100 MB (nginx: client_max_body_size).": "The web server in front of vibeboard must allow requests of this size, 100 MB for 30 minutes (nginx: client_max_body_size).",
+"Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es dann hier noch einmal.": "You are no longer signed in. Sign in in a new tab and then try again here.",
+"Die Aufnahme ist mit {0} MB größer, als der Webserver vor vibeboard erlaubt. Bitte gib deiner Administration Bescheid.": "At {0} MB, the recording is larger than the web server in front of vibeboard allows. Please tell your administrator.",
+"Der Server hat nicht richtig geantwortet ({0}). Bitte versuche es gleich noch einmal.": "The server did not respond properly ({0}). Please try again in a moment.",
+"Als Datei herunterladen": "Download as file",
+"Der Browser hat weder Bild noch Ton geliefert. Du kannst den Rundgang ohne beides speichern.": "The browser delivered neither picture nor sound. You can save the walkthrough without them.",
+"Der Browser hat keinen Ton geliefert. Du kannst den Rundgang ohne Ton speichern.": "The browser delivered no sound. You can save the walkthrough without sound.",
+"Trotzdem speichern": "Save anyway",
+"Die Aufnahme ließ sich nicht verarbeiten. Es wurde nichts gespeichert.": "The recording could not be processed. Nothing was saved.",
+"Die Tonspur ist beschädigt oder hat ein unbekanntes Format.": "The audio track is corrupted or has an unknown format.",
+"Gerade werden viele Aufnahmen verarbeitet. Bitte versuche es gleich noch einmal.": "Many recordings are being processed right now. Please try again in a moment.",
+"Die Aufzeichnung gibt es nicht mehr.": "The recording no longer exists."
 }

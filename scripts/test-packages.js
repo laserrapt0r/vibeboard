@@ -145,7 +145,7 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     const seen = [];
     const server = http.createServer((req, res) => {
       bodyDeadline(req, res);
-      readRaw(req, 1e6, { steady: req.url !== '/anders', patient: req.url === '/klein' }).then((b) => [200, String(b.length)], (e) => [e.status || 499, e.message]).then(([status, text]) => {
+      readRaw(req, 1e6, { steady: req.url !== '/anders', patient: req.url === '/klein', ...(req.url === '/eilig' ? { pace: 1000000 } : {}) }).then((b) => [200, String(b.length)], (e) => [e.status || 499, e.message]).then(([status, text]) => {
         seen.push(status);
         if (!res.destroyed) res.writeHead(status, { Connection: 'close' }).end(text);
       });
@@ -174,6 +174,7 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     assert.strictEqual(await drip('/klein', 10, 12), 200, 'klein und langsam, aber innerhalb der üblichen Frist');
     assert.strictEqual(await drip('/klein', 1, 500), 408, 'danach gilt auch hier das Mindesttempo');
     assert.strictEqual(await drip('/datei', 8000, 40), 200, 'stetig, aber länger als die Frist der übrigen Routen');
+    assert.strictEqual(await drip('/eilig', 8000, 40), 408, 'eigenes, höheres Mindesttempo');
     assert.ok([408, 'getrennt'].includes(await drip('/anders', 8000, 40)), 'Für andere Routen bleibt die feste Frist');
     assert.strictEqual(await drip('/anders', 100, 3), 200);
     server.close();
@@ -210,6 +211,7 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     };
     const failed = await require('../lib/side-process').run(file, 1, { memoryMb: 64, ms: 3000, maxOutput: 1e6 });
     cp.spawn = spawn0;
+    delete require.cache[require.resolve('../lib/side-process')]; // die Fassung mit dem nachgebauten spawn
     assert.ok(failed.stopped === 'died' && failed.code === 'EMFILE', 'ein gescheiterter Start beendet den Server nicht');
     assert.strictEqual((await run('speicher')).stopped, 'died', 'Speichermangel in JSON.parse beendet nur den eigenen Prozess');
   }

@@ -6381,7 +6381,6 @@
 "Diese Sprachnachricht gibt es nicht mehr. Bitte nimm sie erneut auf.": "Ce message vocal n'existe plus. Veuillez l'enregistrer à nouveau.",
 "Sprachnachricht nicht gefunden.": "Message vocal introuvable.",
 "Du lädst gerade schon mehrere Dateien hoch. Bitte warte, bis sie fertig sind.": "Vous envoyez déjà plusieurs fichiers. Veuillez attendre la fin.",
-"Du lädst gerade schon eine Aufnahme hoch. Bitte warte, bis sie fertig ist.": "Vous envoyez déjà un enregistrement. Veuillez attendre la fin.",
 "Gerade werden viele Aufnahmen hochgeladen. Bitte versuche es gleich noch einmal.": "De nombreux enregistrements sont en cours d'envoi. Veuillez réessayer dans un instant.",
 "Diese Datei lässt sich nicht abspielen.": "Ce fichier ne peut pas être lu.",
 "Bereich als Vorlage gespeichert": "Espace enregistré comme modèle",
@@ -6933,5 +6932,17 @@
 "An dieser Stelle lässt sich das Kamerabild nicht schneiden. Bitte wähle einen früheren Anfang oder ein späteres Ende.": "L’image de la caméra ne peut pas être coupée à cet endroit. Choisis un début plus tôt ou une fin plus tardive.",
 "In diesem Ausschnitt gibt es keinen Ton. Bitte wähle einen anderen.": "Il n’y a pas de son dans cet extrait. Choisis-en un autre.",
 "Du kürzt gerade schon eine Aufzeichnung. Bitte warte, bis sie fertig ist.": "Tu raccourcis déjà un enregistrement. Attends qu’il soit terminé.",
-"Gerade wird eine andere Aufzeichnung gekürzt. Bitte versuche es gleich noch einmal.": "Un autre enregistrement est en cours de raccourcissement. Réessaie dans un instant."
+"Gerade wird eine andere Aufzeichnung gekürzt. Bitte versuche es gleich noch einmal.": "Un autre enregistrement est en cours de raccourcissement. Réessaie dans un instant.",
+"Der Webserver vor vibeboard muss Anfragen in dieser Größe erlauben, für 30 Minuten 100 MB (nginx: client_max_body_size).": "Le serveur web devant vibeboard doit autoriser des requêtes de cette taille, 100 Mo pour 30 minutes (nginx : client_max_body_size).",
+"Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es dann hier noch einmal.": "Tu n’es plus connecté. Connecte-toi dans un nouvel onglet, puis réessaie ici.",
+"Die Aufnahme ist mit {0} MB größer, als der Webserver vor vibeboard erlaubt. Bitte gib deiner Administration Bescheid.": "Avec {0} Mo, l’enregistrement dépasse ce que permet le serveur web devant vibeboard. Préviens ton administration.",
+"Der Server hat nicht richtig geantwortet ({0}). Bitte versuche es gleich noch einmal.": "Le serveur n’a pas répondu correctement ({0}). Réessaie dans un instant.",
+"Als Datei herunterladen": "Télécharger en tant que fichier",
+"Der Browser hat weder Bild noch Ton geliefert. Du kannst den Rundgang ohne beides speichern.": "Le navigateur n’a fourni ni image ni son. Tu peux enregistrer la visite sans eux.",
+"Der Browser hat keinen Ton geliefert. Du kannst den Rundgang ohne Ton speichern.": "Le navigateur n’a pas fourni de son. Tu peux enregistrer la visite sans le son.",
+"Trotzdem speichern": "Enregistrer quand même",
+"Die Aufnahme ließ sich nicht verarbeiten. Es wurde nichts gespeichert.": "L’enregistrement n’a pas pu être traité. Rien n’a été enregistré.",
+"Die Tonspur ist beschädigt oder hat ein unbekanntes Format.": "La piste audio est endommagée ou a un format inconnu.",
+"Gerade werden viele Aufnahmen verarbeitet. Bitte versuche es gleich noch einmal.": "De nombreux enregistrements sont en cours de traitement. Réessaie dans un instant.",
+"Die Aufzeichnung gibt es nicht mehr.": "L’enregistrement n’existe plus."
 }

@@ -738,7 +738,7 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
 - Ohne gesetztes Datenbank-Kennwort startet docker-compose nicht.
 - Für den Betrieb im Internet gehört ein Reverse-Proxy mit HTTPS davor (z. B. Caddy, nginx, Traefik). Setze dann
   `TRUST_PROXY=1` und `PUBLIC_URL`.
-- Erhöhst du die Grenze für Ton und Video (Standard 25 MB) oder Dateianhänge, muss auch der Reverse-Proxy die Größe zulassen, etwa nginx mit `client_max_body_size 40m;`, und ebenso ClamAV (`StreamMaxLength`, `MaxFileSize`).
+- Erhöhst du die Grenze für Ton und Video (Standard 25 MB) oder Dateianhänge, muss auch der Reverse-Proxy die Größe zulassen, etwa nginx mit `client_max_body_size 40m;`, und ebenso ClamAV (`StreamMaxLength`, `MaxFileSize`). Rundgänge mit Kamerabild brauchen etwa 2,5 MB je Minute und bis zu 88 MB je Anfrage: Erlaube dafür `client_max_body_size 100m;` oder verkürze die Höchstdauer der Aufzeichnungen.
 
 ### Echte IP-Adressen im Protokoll
 

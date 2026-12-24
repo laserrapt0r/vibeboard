@@ -6,7 +6,8 @@ import { app, $, stage, toWorld, toScreen, visibleRect, viewFor, applyView } fro
 import { currentSidePanel, renderSidePanel, showSidePanel } from './ui.js';
 import { addLaser } from './collab.js';
 import { clock as fmt, pickMime, recordMic, openMic } from './voice.js';
-import { canFilm, cameraChoice, cameraIcon, cameraWindow, film, liveView, release, sendFilm } from './recording-camera.js';
+import { download, safeName } from './exporter.js';
+import { canFilm, cameraChoice, cameraIcon, cameraWindow, film, liveView, release, sendRecording } from './recording-camera.js';
 
 const enabled = () => app.features && app.features.recordings !== false;
 const canRecord = () => enabled() && app.canComment && !app.contributor;
@@ -47,11 +48,13 @@ let unsavedRecording = false;
 addEventListener('beforeunload', (e) => unsavedRecording && e.preventDefault());
 // Kamera und Mikrofon gehen mit der Seite aus, auch wenn der Browser sie im Speicher behält, und beim Sperren wegen Untätigkeit
 addEventListener('pagehide', () => rec?.devices && release(...rec.devices));
-idleHooks.unsaved.push(() => unsavedRecording || !!rec);
+app.recordingWaits = () => unsavedRecording || !!rec;
+idleHooks.unsaved.push(app.recordingWaits);
 idleHooks.pause.push(() => rec && (rec.halt ? rec.halt('idle') : release(...rec.devices)));
 
-// Leiste, solange eine fertige Aufnahme auf eine Entscheidung wartet. action: Knopf zum Speichern, null: keiner. Liefert false, wenn sie verworfen wird
-function pending(text, action, ready = null) {
+// Leiste, solange eine fertige Aufnahme auf eine Entscheidung wartet. action: Knopf zum Speichern, null: keiner. media: Bild oder Ton zum Herunterladen.
+// Liefert false, wenn sie verworfen wird
+function pending(text, action, { ready = null, media = null } = {}) {
   return new Promise((resolve) => {
     const done = (keep) => {
       off?.();
@@ -63,11 +66,12 @@ function pending(text, action, ready = null) {
       h('button', { class: 'btn small', onclick: async () => {
         if (await confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true)) done(false);
       } }, T('Verwerfen')));
+    if (media) wait.lastChild.before(h('button', { class: 'btn small', onclick: () => download(media.name, media.blob) }, T('Als Datei herunterladen')));
     document.body.append(wait);
     const off = ready?.(() => done(true));
   });
 }
-const afterIncognito = () => pending(T('Die Aufnahme wird gespeichert, sobald der Inkognito-Modus endet.'), null, (go) => {
+const afterIncognito = () => pending(T('Die Aufnahme wird gespeichert, sobald der Inkognito-Modus endet.'), null, { ready: (go) => {
   const ended = () => !app.sync.incognito && go();
   app.on('incognito', ended);
   app.on('loaded', ended); // Ende während einer Unterbrechung
@@ -75,7 +79,7 @@ const afterIncognito = () => pending(T('Die Aufnahme wird gespeichert, sobald de
     app.off('incognito', ended);
     app.off('loaded', ended);
   };
-});
+} });
 const WHY = {
   ended: T('Die Kamera wurde getrennt oder ihre Freigabe beendet. Die Aufnahme ist angehalten.'),
   error: T('Der Browser konnte nicht weiter aufnehmen. Die Aufnahme ist angehalten.'),
@@ -158,16 +162,13 @@ async function start(title, withMic, camera = null) {
     app.off('laser', onLaser);
     if (save) unsavedRecording = true;
     try {
-      const blob = mic ? await mic.stop() : null;
+      const blob = mic ? await mic.stop().catch(() => null) : null;
       if (!save) return toast(T('Aufnahme verworfen'));
       if (duration < 1500) return toast(T('Die Aufnahme war zu kurz und wurde nicht gespeichert'));
-      const info = { title, durationMs: duration, track };
-      if (blob && !camera) info.audio = await new Promise((res) => {
-        const fr = new FileReader();
-        fr.onload = () => res(fr.result);
-        fr.readAsDataURL(blob);
-      });
-      if (await keep(info, camera ? blob : null, why)) {
+      // Kennung: Kommt nur die Antwort nicht an, legt „Erneut versuchen“ keine zweite Aufnahme an
+      const info = { title, durationMs: duration, track, key: Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('') };
+      if (mic && !blob && !(await pending(camera ? T('Der Browser hat weder Bild noch Ton geliefert. Du kannst den Rundgang ohne beides speichern.') : T('Der Browser hat keinen Ton geliefert. Du kannst den Rundgang ohne Ton speichern.'), T('Trotzdem speichern')))) return toast(T('Aufnahme verworfen'));
+      if (await keep(info, blob, !!camera, why)) {
         toast(T('Rundgang gespeichert – alle mit Zugriff können ihn unter „Aufzeichnungen“ abspielen'), 5000);
         list = null;
         showSidePanel('recordings');
@@ -179,7 +180,14 @@ async function start(title, withMic, camera = null) {
 }
 
 // Speichern, bis es gelingt oder die Person die Aufnahme verwirft
-async function keep(info, picture, why) {
+async function keep(info, blob, filmed, why) {
+  const media = blob && { blob, name: `${safeName(info.title)}.${/ogg|mp4/.exec(blob.type)?.[0] || 'webm'}` };
+  if (blob && !filmed) info.audio = await new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result);
+    fr.onerror = () => rej(fr.error);
+    fr.readAsDataURL(blob);
+  });
   if (why && !(await pending(WHY[why], T('Speichern')))) return false;
   for (;;) {
     // Vor dem Inkognito-Modus begonnen: Die Aufnahme trägt einen Namen und wartet darum auf sein Ende
@@ -188,8 +196,7 @@ async function keep(info, picture, why) {
     document.body.append(busy);
     let failed = null;
     try {
-      if (picture) await sendFilm(info, picture);
-      else await api(`/api/boards/${app.boardId}/recordings`, { method: 'POST', body: info });
+      await sendRecording(info, filmed ? blob : null);
       return true;
     } catch (e) {
       failed = e;
@@ -197,7 +204,7 @@ async function keep(info, picture, why) {
       busy.remove();
     }
     if (app.sync.incognito) continue;
-    if (!(await pending(T('Speichern fehlgeschlagen: ') + failed.message, T('Erneut versuchen')))) return false;
+    if (!(await pending(T('Speichern fehlgeschlagen: ') + failed.message, T('Erneut versuchen'), { media }))) return false;
   }
 }
 
