@@ -405,14 +405,17 @@ app.on('session', (what) => {
 });
 app.on('session', (what) => (what === 'all' ? applyConfig() : ['layers', 'cardFields', 'commentLabels'].includes(what) && applyConfig()));
 
-/** Felder und Ebenen aus einer importierten Datei übernehmen, die es hier noch nicht gibt. Der Server prüft sie wie jede Eingabe. */
+/** Felder und Ebenen aus einer importierten Datei übernehmen, die es hier noch nicht gibt. Der Server prüft sie wie jede Eingabe. Liefert, wie viele nicht passen. */
 export function importConfig(data) {
+  let left = 0;
   // Die Farbe der Datei gilt nur, wenn das Board keine eigene hat und noch leer ist: Sonst änderte ein Import das Aussehen für alle
   if (boardBackground(data) && !app.session.background && !app.els.size) setBackground(boardBackground(data).toLowerCase());
   for (const [kind, re] of [['cardFields', /^cf_[a-z0-9]{4,12}$/], ['layers', /^l_[a-z0-9]{4,12}$/]]) {
     const known = app.session[kind] || [];
-    const fresh = (Array.isArray(data?.[kind]) ? data[kind] : []).filter((x) => x && re.test(x.id) && typeof x.name === 'string' && x.name.trim() && !known.some((k) => k.id === x.id)
+    const given = (Array.isArray(data?.[kind]) ? data[kind] : []).filter((x) => !known.some((k) => k.id === x?.id));
+    const fresh = given.filter((x) => x && re.test(x.id) && typeof x.name === 'string' && x.name.trim()
       && (x.type !== 'select' || (Array.isArray(x.options) && x.options.every((o) => typeof o === 'string')))).slice(0, Math.max(0, (kind === 'layers' ? 30 : 20) - known.length));
+    left += given.length - fresh.length;
     if (!fresh.length) continue;
     fresh.forEach((item) => app.sync.op({ op: kind, action: 'add', item: { ...item, locked: false } }));
     app.session[kind] = [...known, ...fresh.map((x) => ({ ...x, locked: false }))];
@@ -430,6 +433,7 @@ export function importConfig(data) {
   }
   // Eingefügtes nennt diese Kennungen schon: Der Server muss sie vorher kennen
   app.sync.flush();
+  return left;
 }
 
 // Eingeklappte Äste und ausgeblendete Ebenen samt allem, was daran hängt
@@ -5231,7 +5235,7 @@ function clipped(data) {
 }
 
 export function pasteElements(list, at) {
-  if (!list.length) return;
+  if (!list.length) return [];
   // Dateien und Zwischenablage können von anderen stammen: Hier entstehen die Elemente ungeprüft im Browser
   list = list.map(safeEl);
   const b = unionRect(list.map((e) => elBounds(e, (id) => list.find((x) => x.id === id))));
@@ -5241,7 +5245,7 @@ export function pasteElements(list, at) {
     dy = at.y - (b.y + b.h / 2);
   }
   const off = twinShift(list.map((e) => translated(e, dx, dy)));
-  duplicateEls(list, dx + off, dy + off, true);
+  return duplicateEls(list, dx + off, dy + off, true);
 }
 
 /* ================================================================== */
