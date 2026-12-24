@@ -52,6 +52,13 @@ async function inMemory({ board, person, send, card, frame }) {
   const db = require('../lib/db'), boards = require('../lib/boards'), TableOps = require('../public/js/table-ops.js'), ConcealOps = require('../public/js/conceal-ops.js');
   const note = (id, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: id, z: 1, author: '', ...o });
   const table = (rows, cols) => ({ id: 't', type: 'table', x: 0, y: 0, w: 400, h: 300, z: 1, rows, cols, cells: grid(rows, () => grid(cols, () => '')), styles: [] });
+  // Begrüßung ganz abholen: alle Stücke, wie sie entstehen
+  const pieces = (parts) => parts.flatMap((p) => {
+    const out = [];
+    if (typeof p !== 'function') return [p];
+    for (let x = p(); x; x = p()) out.push(x);
+    return out;
+  });
   const plain = (b) => JSON.parse(JSON.stringify([...b.elements.values()].map(({ updatedAt, ...e }) => e)));
 
   /* ---- Tabellen: Zelländerungen eines Pakets gehen in einem Schritt, mit demselben Ergebnis wie nacheinander ---- */
@@ -236,18 +243,53 @@ async function inMemory({ board, person, send, card, frame }) {
     const b = board([frame('v', 0, { concealed: true }), note('drin', { x: 50, y: 50, text: `GEHEIM-V${big}` }), note('p', { x: 5000, priv: '10', privName: 'P10', text: `GEHEIM-P${big}` }), note('o', { x: 9000, text: big }), note('klein', { x: 9000 })], { privateMode: { active: true, by: 'O', byId: '1' } });
     const parts = {};
     for (const [uid, sees, role] of [['1', true, 'owner'], ['10', false, 'viewer'], ['11', false, 'viewer'], ['12', false, 'commenter']]) {
-      const g = boards.greeting(b, uid, sees, role, (x) => ({ type: 'hello', board: x })), text = Buffer.concat(g.parts).toString();
-      parts[uid] = g.parts;
+      const g = pieces(boards.greeting(b, uid, sees, role, (x) => ({ type: 'hello', board: x }))), text = Buffer.concat(g).toString();
+      parts[uid] = g;
       assert.deepStrictEqual(JSON.parse(text), JSON.parse(JSON.stringify({ type: 'hello', board: boards.serialize(b, uid, sees, role) })), `Begrüßung für ${uid}`);
       assert.strictEqual(text.includes('GEHEIM-P'), uid === '10', `privat: ${uid}`);
       assert.strictEqual(text.includes('GEHEIM-V'), uid === '1', `verborgen: ${uid}`);
-      assert.ok(g.own < Buffer.byteLength(text) - big.length + 100, 'Großes zählt nicht je Person');
     }
     const shared = parts['11'].filter((p) => parts['12'].includes(p));
     assert.ok(shared.length === 1 && shared[0].length > big.length, 'dieselben Bytes für beide');
     // Ein geändertes Element ist ein neues Objekt, also auch neu in Bytes
     send(b, person(b, 1, 'owner'), { op: 'patch', id: 'o', set: { text: `neu${big}` } });
-    assert.ok(Buffer.concat(boards.greeting(b, '11', false, 'viewer', (x) => x).parts).includes(`"neu${big}`));
+    assert.ok(Buffer.concat(pieces(boards.greeting(b, '11', false, 'viewer', (x) => x))).includes(`"neu${big}`));
+  }
+
+  /* ---- Langsame Leser: Die Begrüßung entsteht erst beim Abnehmen, zeigt den Stand vom Anfang, und Späteres steht dahinter ---- */
+  {
+    const { safeWrite } = require('../lib/http'), { EventEmitter } = require('events');
+    const b = board(grid(20000, (i) => note(`n${i}`, { text: `${i} ${'x'.repeat(120)}` }))), own = person(b, 1, 'owner');
+    const res = new EventEmitter(), got = [];
+    let ended = 0;
+    Object.assign(res, { writableLength: 0, write: (d) => (got.push(Buffer.from(d)), false), destroy: () => assert.fail('die Verbindung bleibt') });
+    const want = JSON.stringify({ board: boards.serialize(b, '3', false, 'viewer') });
+    let made = 0;
+    const parts = boards.greeting(b, '3', false, 'viewer', (x) => ({ board: x })).map((p) => (typeof p !== 'function' ? p : () => {
+      const x = p();
+      made += x?.length || 0;
+      return x;
+    }));
+    safeWrite(res, parts, () => ended++);
+    for (let i = 0; i < 3; i++) res.emit('drain');
+    assert.ok(made < 1024 * 1024 && want.length > 4 * 1024 * 1024, `erst ${made} von ${want.length} Bytes im Speicher`);
+    send(b, own, { op: 'patch', id: 'n19999', set: { text: 'danach' } }, { op: 'delete', id: 'n19998' }, { op: 'upsert', el: note('spaeter') });
+    safeWrite(res, 'data: danach\n\n');
+    while (!ended) res.emit('drain');
+    const text = Buffer.concat(got).toString();
+    assert.ok(text.endsWith('data: danach\n\n') && ended === 1, 'Späteres kommt danach');
+    assert.strictEqual(text.slice(0, -'data: danach\n\n'.length), want, 'der Stand vom Anfang, vollständig');
+    // Bytes großer Elemente: Der Zeitgeber läuft weiter, auch wenn laufend jemand kommt
+    const real = global.setTimeout;
+    let timers = 0;
+    global.setTimeout = (fn, ms, ...a) => (ms === 60000 && timers++, real(fn, ms, ...a));
+    try {
+      const c = board(grid(5, (i) => note(`g${i}`, { text: 'x'.repeat(20000) })));
+      for (let i = 0; i < 5; i++) pieces(boards.greeting(c, '3', false, 'viewer', (x) => x));
+    } finally {
+      global.setTimeout = real;
+    }
+    assert.ok(timers <= 1, `${timers} Zeitgeber`);
   }
 
   /* ---- Anonyme Beiträge löschen und Verborgenes zurückholen: gesammelt in der Datenbank ---- */
@@ -349,11 +391,18 @@ async function http() {
     assert.ok(b.used === 0 && !b.people.size, 'alles frei, auch bei doppeltem Schließen');
     const alone = b.open('x');
     assert.ok(alone.add(500), 'Ein Vorgang allein darf mehr, sonst ginge eine erlaubte große Datei nie');
-    const waiting = b.enter('y', 50, null, 5000), never = b.enter('z', 50, null, 30);
-    assert.strictEqual(await never, null, 'nach der Wartezeit ist Schluss');
     alone.close();
-    (await waiting).close();
-    assert.ok(b.used === 0 && !b.people.size && !b.queue.length);
+    // Überfällig: weicht, aber erst, wenn jemand den Platz braucht, und vorher nie
+    let ended = 0;
+    const early = b.open('a'), late = b.open('b'), next = b.open('c');
+    assert.ok(early.add(50) && late.add(50));
+    early.late = { at: Date.now() + 60000, end: () => assert.fail('noch in der Zeit') };
+    late.late = { at: Date.now() + 60000, end: () => ended++ };
+    assert.ok(!next.add(20) && !ended, 'solange alle in der Zeit sind, weicht niemand');
+    late.late.at = Date.now() - 1;
+    assert.ok(!ended && next.add(20) && ended === 1 && b.used === 70);
+    for (const l of [early, late, next]) l.close();
+    assert.ok(b.used === 0 && !b.people.size);
   }
 
   /* ---- Gewicht: Vor dem Umwandeln steht fest, ob der Inhalt in den Speicher passt ---- */
@@ -376,7 +425,8 @@ async function http() {
 
   /* ---- Echte Verbindungen ---- */
   const big = 'x'.repeat(12 * 1024 * 1024), errors = [];
-  let mode = 'get', stalled = 400;
+  let mode = 'get', stalled = 400, pause = 0, size = big.length;
+  const packed = Buffer.alloc(3 * 1024 * 1024);
   const server = nodeHttp.createServer(async (req, res) => {
     H.watchReceiver(res, stalled);
     req._payer = req.headers['x-who'];
@@ -385,7 +435,13 @@ async function http() {
         const buf = await H.readRaw(req, 40 * 1024 * 1024, { copies: 2 });
         await wait(30);
         H.json(res, 200, { n: buf.length, used: H.bodies.used });
-      } else H.json(res, 200, { big });
+      } else if (mode === 'shared') {
+        H.occupy(res, packed.length, packed);
+        res.end(packed);
+      } else {
+        if (pause) await wait(pause);
+        H.json(res, 200, { big: size < big.length ? big.slice(0, size) : big });
+      }
     } catch (e) {
       errors.push(e.code);
       if (!res.headersSent) H.json(res, e.status || 500, { code: e.code });
@@ -439,6 +495,65 @@ async function http() {
     });
     await over;
     assert.ok(n > big.length && Date.now() - from > stalled * 2, `langsamer Empfänger bekommt alles: ${n} Bytes in ${Date.now() - from} ms`);
+
+    // Abbruch, bevor die Antwort fertig ist: Nichts bleibt belegt, auch nicht bei mehreren Anfragen auf einmal über eine Verbindung
+    pause = 60;
+    for (let i = 0; i < 8; i++) {
+      const o = ask('GET', 'a');
+      setTimeout(() => o.req.destroy(), 20);
+      await o.done;
+    }
+    const line = require('net').connect(port, '127.0.0.1');
+    line.on('error', () => {});
+    line.write('GET / HTTP/1.1\r\nHost: x\r\nx-who: a\r\n\r\n'.repeat(3));
+    await wait(30);
+    line.destroy();
+    await wait(200);
+    assert.strictEqual(H.outgoing.used, 0, 'nach Abbrüchen vor der Antwort ist alles frei');
+    pause = 0;
+
+    // Gemeinsame Bytes zählen einmal, bis die letzte Verbindung fertig ist
+    mode = 'shared';
+    stalled = 30000;
+    const both = [ask('GET', 'a', { read: false }), ask('GET', 'b', { read: false })];
+    await until('beide Antworten', () => both.every((o) => o.status === 200));
+    assert.strictEqual(H.outgoing.used, packed.length, 'einmal gezählt');
+    both[0].req.destroy();
+    await wait(50);
+    assert.strictEqual(H.outgoing.used, packed.length, 'die zweite Verbindung braucht sie noch');
+    both[1].req.destroy();
+    await until('danach frei', () => H.outgoing.used === 0);
+
+    // Tröpfelnde Leser zweier Personen, mit dem echten Verhältnis der Grenzen: Andere bekommen ihre Antwort trotzdem
+    mode = 'get';
+    size = 8 * 1024 * 1024;
+    const max = 100 * 1024 * 1024;
+    Object.assign(H.outgoing, { max, mine: kept.out.mine / kept.out.max * max });
+    const drip = (who) => {
+      const o = ask('GET', who, { read: false });
+      const timer = setInterval(() => o.res?.read(16 * 1024), 20);
+      o.req.on('close', () => clearInterval(timer));
+      return o;
+    };
+    const drips = grid(20, (i) => drip(i % 2 ? 'a' : 'b'));
+    await until('tröpfelnde Leser', () => drips.every((o) => o.status));
+    assert.strictEqual((await ask('GET', 'c').done).status, 200, 'eine dritte Person kommt durch');
+    // Voll durch viele Personen: Innerhalb der Geduld weicht niemand, danach die Überfälligen
+    const crowd = grid(12, (i) => drip(`viele${i}`));
+    await until('alle beantwortet', () => crowd.every((o) => o.status));
+    assert.strictEqual((await ask('GET', 'd').done).status, 429, 'noch in der Zeit: niemand wird hinausgeworfen');
+    assert.ok(crowd.some((o) => o.status === 200));
+    const patience = { ...H.PATIENCE };
+    Object.assign(H.PATIENCE, { ms: 0, bytesPerSecond: 1e12 });
+    drips.concat(crowd).forEach((o) => o.req.destroy());
+    await until('alle weg', () => H.outgoing.used === 0);
+    const slowOnes = grid(13, (i) => drip(`langsam${i}`));
+    await until('Vorrat voll', () => slowOnes.every((o) => o.status));
+    await wait(20);
+    assert.strictEqual((await ask('GET', 'e').done).status, 200, 'Überfällige weichen');
+    Object.assign(H.PATIENCE, patience);
+    slowOnes.forEach((o) => o.req.destroy());
+    await until('wieder frei', () => H.outgoing.used === 0);
 
     // Körper: gezählt mit allen Kopien, frei nach Ende, Abbruch und Ablehnung
     mode = 'body';
@@ -537,6 +652,50 @@ async function live({ port, board, person, sticky, open, request, boards }) {
   await until('dritte Aufzeichnung abgewiesen', () => three.some((o) => o.status === 429));
   assert.strictEqual(three.filter((o) => o.status).length, 1, 'die anderen beiden bleiben unberührt');
   three.forEach((o) => o.req.destroy());
+
+  // Warten auf einen Platz geht nicht von der Zeit zum Hochladen ab
+  const { bodyMs } = H.BODY_LIMITS;
+  H.BODY_LIMITS.bodyMs = 1500;
+  const holder = begin(), track = JSON.stringify({ durationMs: 1, track: [] });
+  await wait(100);
+  const patient = await new Promise((resolve) => {
+    const req = nodeHttp.request({ port, method: 'POST', path: `/api/boards/${b.id}/recordings`, agent: false, headers: { 'x-user': ed.id, 'content-type': 'application/json', 'content-length': track.length } }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on('error', () => resolve('abgerissen'));
+    req.write(track.slice(0, 5));
+    setTimeout(() => holder.req.destroy(), 700);
+    setTimeout(() => req.end(track.slice(5)), 2300);
+  });
+  H.BODY_LIMITS.bodyMs = bodyMs;
+  assert.ok(![408, 429, 'abgerissen'].includes(patient), `nach dem Warten hochgeladen: ${patient}`);
+
+  // Eine erlaubte Vorlage aus Zeichnungen
+  const pens = grid(9000, (i) => ({ id: `p${i}`, type: 'pen', x: 0, y: 0, z: i, color: '#333333', width: 3, points: grid(75, (k) => [i + k * 3, k * 7]) }));
+  const templates = require('../lib/templates'), { create } = templates;
+  templates.create = async (u, body) => String(body.elements.length);
+  const template = await post('/api/templates', ed, { name: 'Zeichnungen', elements: pens });
+  templates.create = create;
+  assert.ok(JSON.stringify(pens).length > 6 * 1024 * 1024 && template.status === 201, `Vorlage: ${template.status} ${template.body?.error}`);
+
+  // Viele langsame Leser eines großen Boards: Andere öffnen es ohne Wartezeit, auch über den Rückfall
+  {
+    const big = board(grid(50000, (i) => sticky(`n${i}`, { text: `${i} ${'y'.repeat(120)}` })));
+    const slow = grid(20, (i) => {
+      const req = nodeHttp.get({ port, path: `/api/boards/${big.id}/events?client=langsam${i}xx&fields=2&incognito=1`, agent: false, headers: { 'x-user': (i % 2 ? ed : viewer).id } }, (res) => res.pause());
+      req.on('error', () => {});
+      return req;
+    });
+    await wait(500);
+    const third = person(73, 'Dora'), dora = await open(port, big, third, 'doraFenster1');
+    assert.strictEqual(Object.keys(dora.got.find((m) => m.type === 'hello').board.elements).length, 50000, 'vollständig');
+    const polled = await request(port, 'GET', `/api/boards/${big.id}/events?client=doraFenster2&fields=2&incognito=1&transport=poll`, third).done;
+    assert.ok(polled.status === 200 && Object.keys(polled.body.messages[0].board.elements).length === 50000 && polled.body.channel, 'ebenso über den Rückfall');
+    dora.close();
+    slow.forEach((r) => r.destroy());
+    boards.closeRoom(big.id);
+  }
 
   mine.close();
   other.close();
