@@ -4,8 +4,9 @@ import { h, api, toast } from './util.js';
 
 const API = '/api/admin/settings';
 
-/** a: Bereich „ai“ aus GET /api/admin/settings, done: danach neu laden */
-export function aiSection(a, done) {
+/** all: Antwort von GET /api/admin/settings, done: danach neu laden */
+export function aiSection(all, done) {
+  const a = all.ai;
   const err = h('div', { class: 'form-error hidden', role: 'alert' });
   const field = (value, attrs = {}) => h('input', { type: 'text', value, autocomplete: 'off', ...attrs });
   const number = (key, min, max) => field(a[key], { type: 'number', min, max, required: true, 'data-ai': key });
@@ -22,7 +23,7 @@ export function aiSection(a, done) {
     e.preventDefault();
     err.classList.add('hidden');
     try {
-      await api(API, { method: 'PUT', body: { ai: { enabled: enabled.checked, kind: kind.value, baseUrl: baseUrl.value, internal: internal.checked, model: model.value.trim(), aiKey: key.value, clearKey: clear.checked,
+      await api(API, { method: 'PUT', body: { stands: { ai: all.stands.ai }, ai: { enabled: enabled.checked, kind: kind.value, baseUrl: baseUrl.value, internal: internal.checked, model: model.value.trim(), aiKey: key.value, clearKey: clear.checked,
         ...Object.fromEntries(Object.entries(limits).map(([k, el]) => [k, Number(el.value)])) } } });
       toast(T('Einstellungen gespeichert'));
       done();
