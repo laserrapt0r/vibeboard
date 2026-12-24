@@ -189,6 +189,159 @@ async function tickets({ board, person, send, card, frame }) {
   }
 }
 
+/* ---- Board wird ersetzt, verschoben oder gespeichert, während sich etwas ändert ---- */
+async function replaced({ board, person, send, card }) {
+  const real = { one: db.one, query: db.query, tx: db.tx };
+  const status = (fn) => Promise.resolve().then(fn).then(() => 200, (e) => e.status || e);
+  const note = (id, o = {}) => ({ ...card(id, o), type: 'sticky', text: id });
+  const reset = () => Object.assign(db, real);
+  try {
+    // Wiederherstellen läuft oder Board verworfen: keine Änderung, die still verschwände
+    for (const flag of ['restoring', 'removed']) {
+      const b = board([note('n')]), ed = person(b, 2, 'editor');
+      b[flag] = true;
+      assert.strictEqual(await status(() => send(b, ed, { op: 'patch', id: 'n', set: { text: 'x' } })), 409, flag);
+      boards.setElements(b, [note('neu')]);
+      assert.ok(!b.elements.has('neu') && b.elements.get('n').text === 'n', flag);
+    }
+    // Zweimal zugleich wiederherstellen; und nie, solange der jetzige Stand nicht gespeichert ist
+    {
+      const b = board([note('n')]);
+      db.one = async (sql) => (/FROM board_versions/.test(sql) ? { id: 1, data: [note('alt')] } : null);
+      db.tx = async () => {
+        await wait(20);
+        throw Object.assign(new Error('weg'), { code: 'ECONNREFUSED' });
+      };
+      db.query = async (sql) => {
+        if (/^\s*(INSERT|DELETE|UPDATE)/.test(sql)) throw Object.assign(new Error('weg'), { code: 'ECONNREFUSED' });
+        return { rows: [], rowCount: 0 };
+      };
+      b.dirty.add('n');
+      const user = { id: '1', username: 'O' };
+      const both = await Promise.all([1, 2].map(() => status(() => boards.restoreVersion(b.id, '1', user, 'owner'))));
+      assert.deepStrictEqual(both.sort(), [409, 503], 'zwei Wiederherstellungen, Speichern gescheitert');
+      assert.ok(!b.restoring && b.dirty.has('n') && b.elements.has('n'), 'der jetzige Stand bleibt');
+      clearTimeout(b.timer);
+      reset();
+    }
+    // Papierkorb: Was zwischen Speichern und Verschieben käme, wird abgelehnt statt verschluckt. Misslingt es, geht es normal weiter
+    for (const works of [true, false]) {
+      const b = board([note('n')]), ed = person(b, 2, 'editor');
+      let during;
+      db.one = async (sql) => {
+        if (!/SET deleted_at = now/.test(sql)) return null;
+        during = await status(() => send(b, ed, { op: 'patch', id: 'n', set: { text: 'spät' } }));
+        return works ? { id: b.id } : null;
+      };
+      assert.strictEqual(await boards.trash(b.id, '1'), works);
+      assert.strictEqual(during, 409, 'Änderung während des Verschiebens');
+      if (!works) assert.strictEqual(await status(() => send(b, ed, { op: 'patch', id: 'n', set: { text: 'weiter' } })), 200, 'danach wieder beschreibbar');
+      reset();
+    }
+    // Gelöscht, Speichern scheitert, inzwischen per Rückgängig wieder da: Der nächste Versuch löscht es nicht aus der Datenbank
+    {
+      const b = board([note('n')]), ed = person(b, 2, 'editor');
+      const el = b.elements.get('n');
+      send(b, ed, { op: 'delete', id: 'n' });
+      db.tx = async () => {
+        throw Object.assign(new Error('weg'), { code: 'ECONNREFUSED' });
+      };
+      let once = true;
+      db.query = async (sql) => {
+        if (once && /^DELETE FROM elements/.test(sql)) {
+          once = false;
+          send(b, ed, { op: 'upsert', el });
+        }
+        throw Object.assign(new Error('weg'), { code: 'ECONNREFUSED' });
+      };
+      await boards.flushBoard(b.id);
+      assert.ok(!once && b.elements.has('n') && !b.deleted.has('n') && b.dirty.has('n'), 'wieder da und nicht mehr zum Löschen vorgemerkt');
+      b.removed = true;
+      reset();
+    }
+    // Aufdecken und Wechsel auf anonym ersetzen die Elemente: Ein Speichern, das noch läuft, und Prüfsummen hängen am bisherigen Objekt
+    {
+      const b = board([note('p', { priv: '2', privName: 'P2', author: 'P2' })], { privateMode: { active: true, by: 'P2', byId: '2', startedAt: 1, anonymous: false } }), own = person(b, 1, 'owner');
+      const first = b.elements.get('p');
+      send(b, own, { op: 'privateMode', active: true, anonymous: true });
+      const second = b.elements.get('p');
+      send(b, own, { op: 'privateMode', active: false });
+      assert.deepStrictEqual([first.priv, first.anon, second.anon, second.priv, second.author, b.elements.get('p').priv], ['2', undefined, true, '2', undefined, undefined], 'bisherige Objekte bleiben unverändert');
+    }
+    // Kommentar, der während des Wartens auf ein neu geladenes Board trifft
+    {
+      const comments = require('../lib/comments'), notify = require('../lib/notify'), people = notify.boardPeople;
+      const b = board([]), ed = person(b, 2, 'editor');
+      notify.boardPeople = async () => {
+        boards.cache.set(b.id, { ...b, elements: new Map() });
+        return [];
+      };
+      assert.strictEqual(await status(() => comments.apply(b, { op: 'comment', action: 'add', id: 'kk', x: 0, y: 0, text: 'x' }, { user: { id: '2', role: 'user', color: '#000' }, client: ed, origin: null })), 409, 'Kommentar auf verworfenem Stand');
+      notify.boardPeople = people;
+    }
+  } finally {
+    reset();
+  }
+}
+
+/* ---- Abfragen, die sich überholen ---- */
+async function lists({ board, frame }) {
+  const real = { one: db.one, query: db.query, tx: db.tx }, status = (fn) => Promise.resolve().then(fn).then(() => 200, (e) => e.status || e);
+  const notify = require('../lib/notify'), settings = require('../lib/settings'), kept = { people: notify.boardPeopleFor, access: boards.access, get: settings.get };
+  const user = { id: '1', username: 'O', role: 'user' }, meta = (b) => ({ id: b.id, owner_id: '1' });
+  try {
+    const activity = require('../lib/activity');
+    // Verlauf: Nach einem Fehler der Datenbank kommt der Eintrag beim nächsten Mal, Ungültiges nicht ewig
+    for (const [code, tries] of [['ECONNREFUSED', 2], ['22P05', 1]]) {
+      let calls = 0;
+      db.one = async (sql) => {
+        if (!/INSERT INTO board_activity/.test(sql)) return null;
+        if (++calls === 1) throw Object.assign(new Error('x'), { code });
+        return { id: 1 };
+      };
+      activity.record('verlauf' + code, { userId: '1', name: 'O' }, 'renamed', null, { label: 'x' });
+      for (let i = 0; i < 3; i++) await activity.flush('verlauf' + code);
+      assert.strictEqual(calls, tries, `Verlauf nach ${code}`);
+    }
+    // Prüfungen: Eine ältere, leere Liste darf eine eben angelegte nicht vergessen lassen; zwei zugleich sind ein Konflikt, kein Serverfehler
+    const reviews = require('../lib/reviews');
+    const b = board([frame('f', 0)]);
+    notify.boardPeopleFor = async () => [{ id: '2', displayName: 'P', username: 'P' }];
+    boards.access = async () => ({ role: 'editor' });
+    let release;
+    db.query = async (sql) => {
+      if (/^SELECT r\.\*, COALESCE/.test(sql.trim())) await new Promise((r) => (release = r));
+      return { rows: /FROM users WHERE id = ANY/.test(sql) ? [{ id: '2', username: 'P' }] : [], rowCount: 0 };
+    };
+    db.tx = async (fn) => fn({ query: async (sql) => ({ rows: /RETURNING id/.test(sql) ? [{ id: 1 }] : [] }) });
+    const listing = reviews.list(b.id, user, 'owner');
+    await wait(5);
+    await reviews.create(meta(b), user, 'owner', { elementId: 'f', reviewers: ['2'] }, null, null);
+    release();
+    await listing;
+    assert.strictEqual(b.hasReviews, true, 'neue Prüfung bleibt bekannt');
+    db.tx = async () => {
+      throw Object.assign(new Error('doppelt'), { code: '23505' });
+    };
+    assert.strictEqual(await status(() => reviews.create(meta(b), user, 'owner', { elementId: 'f', reviewers: ['2'] }, null, null)), 409, 'zwei Prüfungen zugleich');
+    // Chat: Nachricht wird gelöscht, während ihre Bearbeitung noch läuft
+    const chat = require('../lib/chat');
+    settings.get = async () => ({ collab: { chat: true } });
+    const row = { id: 5, rev: 1, user_id: '1', author: 'O', text: 'alt', mentions: [], created_at: new Date() };
+    let reads = 0;
+    db.query = async () => ({ rows: [], rowCount: 0 });
+    db.one = async (sql) => (/^UPDATE board_chat/.test(sql.trim()) ? { id: 5 } : reads++ ? { ...row, text: '', deleted_at: new Date() } : row);
+    assert.strictEqual(await status(() => chat.edit(meta(b), user, 5, { text: 'neu' }, null)), 404, 'gelöschte Nachricht');
+  } finally {
+    Object.assign(db, real);
+    notify.boardPeopleFor = kept.people;
+    boards.access = kept.access;
+    settings.get = kept.get;
+  }
+}
+
 module.exports = async (tools) => {
   await tickets(tools);
+  await replaced(tools);
+  await lists(tools);
 };
