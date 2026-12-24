@@ -448,7 +448,7 @@ const SEEDS = {
     await c.query(`DELETE FROM boards WHERE id = 'b-film'`);
     // Bestand für 44: gesperrte Konten verschiedener Herkunft und Prüfungen zu gelöschten Elementen
     const people = [[961, 'disabled'], [962, 'disabled'], [963, 'disabled'], [964, 'disabled'], [965, 'active']];
-    for (const [uid, status] of people) await c.query(`INSERT INTO users (id, username, email, password_hash, role, status) VALUES ($1, 'sperre' || $1::text, 'sperre' || $1::text || '@example.org', 'x', 'user', $2)`, [uid, status]);
+    for (const [uid, status] of people) await c.query(`INSERT INTO users (id, username, email, password_hash, role, status) VALUES ($1, $2, $3, 'x', 'user', $4)`, [uid, `sperre${uid}`, `sperre${uid}@example.org`, status]);
     const event = (uid, name, details, ago) => c.query(`INSERT INTO audit_log (event, user_id, details, at) VALUES ($1, $2, $3, now() - make_interval(hours => $4))`, [name, uid, JSON.stringify(details), ago]);
     await event(962, 'admin_user_updated', { changes: ['status'] }, 9);
     await event(962, 'scim_user_disabled', {}, 5);

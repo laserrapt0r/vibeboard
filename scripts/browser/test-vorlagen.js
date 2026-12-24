@@ -177,7 +177,8 @@ const toastText = (p) =>
   const cc2 = await screenOf(p, 'card', 'Ideen');
   await p.evaluate(async (id) => {
     const c = await import('/js/core.js');
-    c.updateEl(id, { ext: { kind: 'jira', key: 'X-1' } });
+    // Nur im Browser: Die Verbindung zu einem Ticket setzt allein der Server, von hier nähme er sie nicht an
+    c.app.els.set(id, { ...c.app.els.get(id), ext: { kind: 'jira', key: 'X-1' } });
   }, cc.id);
   await wait(150);
   await p.mouse.move(cc2.x, cc2.y);
