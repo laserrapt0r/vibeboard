@@ -4886,7 +4886,7 @@ async function cameraRecordings(people) {
   for (const [what, body] of [['HTML', Buffer.from('<script>1</script>'.repeat(9))], ['Bild', pngBytes()], ['nur Ton', sample(6000, { video: false })], ['anderer Codec', sample(6000, { codec: 'V_VP9' })], ['abgeschnitten', film.subarray(0, film.length - 7)]]) check((await send(commenter, body)).status === 400, `Kamerabild: ${what} angenommen`);
   check((await send(commenter, film, { durationMs: 0 })).status === 400 && (await send(commenter, film, { durationMs: 36e5 })).status === 400 && (await sendRaw(commenter, `${url}/recordings/camera`, 'x')).status === 400, 'Kamerabild: Dauer oder Aufbau');
   // Über den Weg für Ton kommt kein Bild herein
-  const asSound = (b, type = 'audio/webm', more = {}, p = commenter) => p.call('POST', `${url}/recordings`, { durationMs: 6000, track: [], audio: `data:${type};base64,${b.toString('base64')}`, ...more });
+  const asSound = (b, type = 'audio/webm', more = {}, p = commenter) => p.call('POST', `${url}/recordings`, { durationMs: 6000, track: [], audio: `data:${type};base64,${b.toString('base64')}`, ...more }).then((r) => ({ status: r.status, body: JSON.parse(r.text || '{}') }));
   for (const [what, b, type] of [['VP8', film], ['VP9', sample(6000, { codec: 'V_VP9' })], ['gebündelt', laced(film, '\x10\0\0<BILD-0>')], ['MP4', mp4('soun', 'vide'), 'audio/mp4'], ['Ogg', Buffer.concat([oggFile('OpusHead'), oggFile('\x80theora')]), 'audio/ogg'], ['Ogg ohne Aufbau', OGG('ton'), 'audio/ogg']]) check((await asSound(b, type, {}, editor)).status === 400, `Kamerabild: als Ton eingeschleust (${what})`);
   await set({ recordingMaxMinutes: 1 });
   check((await send(commenter, Buffer.alloc(9 * 1024 * 1024))).status === 413, 'Kamerabild: zu groß');
