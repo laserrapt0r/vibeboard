@@ -1,0 +1,366 @@
+'use strict';
+// Echte Routen für Live-Stream, Long-Polling und Änderungen über einen echten HTTP-Server, dazu das geordnete Beenden; nur die Datenbank ist nachgebaut.
+// Geprüft wird, was sich im Speicher allein nicht zeigt: verlorene Antworten, abgerissene Verbindungen, Anfragen mitten im Beenden.
+// Aufruf: node scripts/test-live.js (läuft mit npm run test:ops)
+process.env.LOG_LEVEL = process.env.LOG_LEVEL || 'silent';
+const assert = require('assert');
+const http = require('http');
+const db = require('../lib/db');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (what, fn, ms = 5000) => {
+  const from = Date.now();
+  while (!fn()) {
+    if (Date.now() - from > ms) assert.fail(`${what}: nach ${ms} ms nicht eingetreten`);
+    await sleep(15);
+  }
+  return Date.now() - from;
+};
+const NONE = () => null;
+const fake = { delay: 0, saved: new Map(), rows: NONE, fail: false };
+const run = async (text, params) => {
+  if (fake.delay) await sleep(fake.delay);
+  const sql = text.replace(/\s+/g, ' ').trim();
+  if (fake.fail && /^(INSERT|UPDATE|DELETE)/.test(sql)) throw Object.assign(new Error('nicht erreichbar'), { code: 'ECONNREFUSED' });
+  if (/^INSERT INTO elements/.test(sql)) for (const e of JSON.parse(params[1])) fake.saved.set(e.id, e);
+  if (/FROM server_secrets/.test(sql)) return { rows: [{ value: 'geheimnis-fuer-den-test' }], rowCount: 1 };
+  const rows = fake.rows(sql, params) || [];
+  return { rows, rowCount: rows.length };
+};
+db.query = run;
+db.one = async (text, params) => (await run(text, params)).rows[0] || null;
+db.tx = async (fn) => fn({ query: run });
+
+const auth = require('../lib/auth');
+const people = new Map();
+auth.requireUser = async (req) => {
+  const u = people.get(String(req.headers['x-user'] || ''));
+  if (!u) throw Object.assign(new Error('nicht angemeldet'), { status: 401 });
+  req._sid = 'sitzung' + u.id;
+  return u;
+};
+auth.assertSamePerson = () => {};
+auth.freshUser = auth.requireUser;
+const boards = require('../lib/boards');
+const notify = require('../lib/notify');
+const createShutdown = require('../lib/shutdown');
+const opsSeen = require('../lib/ops-seen');
+const { json } = require('../lib/http');
+const { Router } = require('../lib/router');
+boards.access = async (id, user) => ({ board: { id, name: 'V', owner_id: 1, link_access: 'private', archived: false, copy_policy: 'all' }, role: user.boardRole });
+const router = new Router();
+require('../lib/routes/boards').register(router);
+
+// Ein Server wie in server.js; quiet: Protokoll des Beendens
+const quiet = { info() {}, warn() {}, error() {} };
+function serve(limits) {
+  const codes = [];
+  const server = http.createServer((req, res) => shutdown.guard(req, res, async () => {
+    const url = new URL(req.url, 'http://localhost'), m = router.match(req.method, url.pathname);
+    try {
+      await m.handler(req, res, { params: m.params, url });
+    } catch (e) {
+      if (!e.status) console.error(e);
+      if (res.headersSent) res.end();
+      else json(res, e.status || 500, { error: e.message, code: e.code });
+    }
+  }, () => json(res, 503, { code: 'restarting' })));
+  const shutdown = createShutdown({
+    server, log: quiet, limits, save: boards.flushAll, open: boards.unsavedBoards, finish: async () => {}, exit: (code) => codes.push(code),
+    closeRooms: () => [...boards.rooms.keys()].forEach(boards.closeRoom),
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => r({ port: server.address().port, shutdown, codes, server })));
+}
+
+let count = 0;
+function board(elements = [], session = {}) {
+  const id = 'brett' + ++count;
+  const b = {
+    id, name: 'V', ownerId: 1, linkAccess: null, archived: false, prevRetroId: null, session: { timer: null, voting: null, ...session }, createdAt: new Date(), updatedAt: new Date(),
+    elements: new Map(elements.map((e) => [e.id, e])), owners: new Map(), dirty: new Set(), deleted: new Set(), trash: new Map(), metaDirty: false, timer: null, flushing: false,
+    epoch: 'x' + count, opSeq: Date.now(), anonDeleted: new Set(), presenterBeat: Date.now(), tableSeen: new Set(), seq: 0, savedSeq: 0, saveFailed: false, lastActive: Date.now(),
+    lastVersionAt: Date.now(), reviewLocks: new Set(), sealedReviews: new Set(), hiddenGone: new Set(), keptGone: new Set(),
+  };
+  boards.cache.set(id, b);
+  return b;
+}
+const person = (id, name, boardRole = 'editor') => {
+  const u = { id: String(id), username: name, display_name: name, role: 'user', color: '#123456', boardRole };
+  people.set(u.id, u);
+  return u;
+};
+const sticky = (id, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: id, z: 1, author: '', ...o });
+
+// Eine Anfrage. req.destroy() bricht sie ab; done liefert { status, body } oder { broken }
+function request(port, method, path, user, body) {
+  let req;
+  const done = new Promise((resolve) => {
+    const data = body ? JSON.stringify(body) : null;
+    req = http.request({ host: '127.0.0.1', port, method, path, agent: false, headers: { 'x-user': user.id, ...(data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {}) } }, (res) => {
+      let s = '';
+      res.on('data', (c) => (s += c));
+      res.on('end', () => resolve({ status: res.statusCode, body: s ? JSON.parse(s) : null }));
+      res.on('error', () => resolve({ broken: true }));
+    });
+    req.on('error', () => resolve({ broken: true }));
+    req.end(data);
+  });
+  return { done, req };
+}
+// Live-Stream; got sammelt die Nachrichten
+async function open(port, b, user, raw) {
+  const got = [];
+  const req = http.request({ host: '127.0.0.1', port, path: `/api/boards/${b.id}/events?client=${raw}&fields=1&incognito=1`, agent: false, headers: { 'x-user': user.id } }, (res) => {
+    let buf = '';
+    res.on('data', (c) => {
+      buf += c;
+      for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) {
+        const line = buf.slice(0, i).split('\n').find((l) => l.startsWith('data: '));
+        if (line) got.push(JSON.parse(line.slice(6)));
+      }
+    });
+    res.on('error', () => {});
+  });
+  req.on('error', () => {});
+  req.end();
+  await until('Begrüßung', () => got.some((m) => m.type === 'hello'));
+  return { got, close: () => req.destroy() };
+}
+
+(async () => {
+  await boards.loadIdSecret();
+  const s = await serve();
+  const { port } = s;
+  const anna = person(2, 'Anna'), ben = person(3, 'Ben');
+  const send = (b, user, raw, ops, more = {}) => request(port, 'POST', `/api/boards/${b.id}/ops`, user, { clientId: raw, ops, ...more }).done;
+
+  /* ---- Dasselbe Paket noch einmal: einmal ausgeführt ---- */
+  {
+    const card = (id) => ({ ...sticky(id), type: 'card', title: id });
+    const b = board([sticky('n1'), card('k1'), card('k2'), card('k3')]);
+    await open(port, b, anna, 'annaFenster1');
+    await open(port, b, ben, 'benFenster1');
+    await send(b, anna, 'annaFenster1', [{ op: 'voting', voting: { active: true, startedAt: 1700000000000, votesPerUser: 5, kind: 'dots' } }, { op: 'estimation', action: 'start', elId: 'k1', queue: ['k2', 'k3'] }]);
+    const ops = [{ op: 'patch', id: 'n1', set: { text: 'von Anna' } }, { op: 'vote', elId: 'n1', delta: 1 }, { op: 'estimation', action: 'next' }];
+    const packet = 'paketAnna0001', state = () => [b.session.voting.votes.n1?.['2'] || 0, b.session.estimation.elId, b.elements.get('n1').text];
+    const one = await send(b, anna, 'annaFenster1', ops, { packet });
+    assert.ok(one.body.ok && !one.body.known);
+    assert.deepStrictEqual(state(), [1, 'k2', 'von Anna']);
+    await send(b, ben, 'benFenster1', [{ op: 'patch', id: 'n1', set: { text: 'danach von Ben GEHEIM' } }]);
+    const two = await send(b, anna, 'annaFenster1', ops, { packet });
+    assert.deepStrictEqual(state(), [1, 'k2', 'danach von Ben GEHEIM'], 'Wiederholung ändert nichts und überschreibt nichts');
+    assert.deepStrictEqual([two.status, two.body.ok, two.body.known, two.body.seq, two.body.renew], [200, true, true, one.body.seq, true], 'Antwort auf die Wiederholung');
+    assert.ok(!/GEHEIM|votes|estimation/.test(JSON.stringify(two.body)), 'keine Inhalte in der Wiederholung');
+    // Dieselbe Kennung einer anderen Person ist ein anderes Paket, und niemand erfährt davon
+    const other = await send(b, ben, 'benFenster1', [{ op: 'vote', elId: 'n1', delta: 1 }], { packet });
+    assert.ok(!other.body.known && b.session.voting.votes.n1['3'] === 1, 'Kennung gilt je Person');
+    // Fenster von vor dem Update nennen keine Kennung
+    for (let i = 0; i < 2; i++) await send(b, anna, 'annaFenster1', [{ op: 'vote', elId: 'n1', delta: 1 }]);
+    assert.strictEqual(state()[0], 3, 'ohne Kennung wie bisher');
+    // Nach dem Ende der Verbindung (Rechte entzogen) antwortet auch die Wiederholung nicht mehr
+    boards.kickUser(b.id, '2');
+    assert.strictEqual((await send(b, anna, 'annaFenster1', ops, { packet })).status, 409, 'Rechte gelten auch für die Wiederholung');
+  }
+
+  /* ---- Noch während der Ausführung: Die Wiederholung wartet auf das Ergebnis ---- */
+  {
+    const uploads = require('../lib/uploads'), real = uploads.checkPending;
+    let runs = 0;
+    uploads.checkPending = async (todo, verified) => {
+      runs++;
+      await sleep(150);
+      for (const el of todo) verified.add(el.src);
+      return [];
+    };
+    const b = board();
+    await open(port, b, anna, 'annaFenster2');
+    const ops = [{ op: 'upsert', el: { id: 'bild1', type: 'image', x: 0, y: 0, w: 10, h: 10, src: 'data:image/png;base64,iVBORw0KGgo=' } }, { op: 'sticker', id: 'x' }];
+    const both = await Promise.all([send(b, anna, 'annaFenster2', ops, { packet: 'paketAnna0002' }), sleep(40).then(() => send(b, anna, 'annaFenster2', ops, { packet: 'paketAnna0002' }))]);
+    assert.deepStrictEqual([runs, both[0].body.ok, both[1].body.known, both[1].body.seq], [1, true, true, both[0].body.seq], 'gleichzeitige Wiederholung');
+    uploads.checkPending = real;
+    // Vor dem Übernehmen abgelehnt: Dieselbe Kennung darf es noch einmal versuchen
+    b.restoring = true;
+    const refused = await send(b, anna, 'annaFenster2', [{ op: 'upsert', el: sticky('n9') }], { packet: 'paketAnna0003' });
+    b.restoring = false;
+    const again = await send(b, anna, 'annaFenster2', [{ op: 'upsert', el: sticky('n9') }], { packet: 'paketAnna0003' });
+    assert.ok(refused.status === 409 && again.body.ok && !again.body.known && b.elements.has('n9'), 'abgelehntes Paket ist nicht verbraucht');
+  }
+
+  /* ---- Wiederherstellen läuft: Auch Stimmen und Reaktionen gehen nicht auf dem verworfenen Stand unter ---- */
+  {
+    const b = board([sticky('n1')]);
+    await open(port, b, anna, 'annaFenster3');
+    b.restoring = true;
+    assert.strictEqual((await send(b, anna, 'annaFenster3', [{ op: 'react', id: 'n1', emoji: '👍' }])).status, 409);
+    b.restoring = false;
+  }
+
+  /* ---- Kommentar scheitert, der Rest des Pakets ist übernommen ---- */
+  {
+    const real = notify.boardPeople;
+    let fails = 1;
+    notify.boardPeople = async () => {
+      if (fails-- > 0) throw new Error('Datenbank weg');
+      return [];
+    };
+    const b = board([sticky('n1')]);
+    await open(port, b, anna, 'annaFenster4');
+    const comment = { op: 'comment', action: 'add', id: 'komm1', x: 1, y: 1, text: 'Hallo', key: 'beitrag00001' };
+    const one = await send(b, anna, 'annaFenster4', [{ op: 'patch', id: 'n1', set: { text: 'neu' } }, comment], { packet: 'paketAnna0004' });
+    assert.deepStrictEqual([one.status, one.body.again, one.body.revert, b.elements.get('n1').text], [200, ['beitrag00001'], undefined, 'neu'], 'nur der Kommentar kommt noch einmal');
+    // Auch wenn das Gedächtnis für Pakete leer ist (Neustart), entsteht kein doppelter Beitrag
+    for (const packet of ['paketAnna0005', 'paketAnna0006']) assert.ok((await send(b, anna, 'annaFenster4', [comment], { packet })).body.ok);
+    const thread = b.elements.get('komm1').thread;
+    assert.ok(thread.length === 1 && !thread[0].id.includes('beitrag'), 'ein Beitrag, seine Kennung verrät die des Browsers nicht');
+    // Ein altes Fenster ohne Kennung erfährt den Fehler
+    fails = 1;
+    const old = await send(b, anna, 'annaFenster4', [{ op: 'comment', action: 'add', id: 'komm2', x: 1, y: 1, text: 'Hallo' }]);
+    assert.ok(old.status === 200 && old.body.error && old.body.revert[0].id === 'komm2', 'altes Fenster');
+    notify.boardPeople = real;
+  }
+
+  /* ---- Letztes Paket nach der Abmeldung ---- */
+  {
+    const b = board([sticky('n1')]);
+    const patch = (text) => [{ op: 'patch', id: 'n1', set: { text } }];
+    const leave = async (raw) => {
+      const w = await open(port, b, anna, raw);
+      w.close();
+      await until('abgemeldet', () => !boards.isConnected(b.id, '2'));
+    };
+    await leave('annaFenster5');
+    assert.ok((await send(b, anna, 'annaFenster5', patch('beim Schließen'))).body.ok && b.elements.get('n1').text === 'beim Schließen', 'kurz nach der Abmeldung');
+    assert.strictEqual((await send(b, anna, 'annaFensterX', patch('fremd'))).body.code, 'not_connected', 'nur dieselbe Verbindung');
+    anna.boardRole = 'viewer';
+    assert.strictEqual((await send(b, anna, 'annaFenster5', patch('ohne Recht'))).status, 409, 'Rolle inzwischen geändert');
+    anna.boardRole = 'editor';
+    boards.kickUser(b.id, '2');
+    assert.strictEqual((await send(b, anna, 'annaFenster5', patch('nach dem Entzug'))).status, 409, 'Zugriff entzogen');
+    assert.strictEqual(b.elements.get('n1').text, 'beim Schließen');
+  }
+
+  /* ---- Rückgängig nach einem Neustart: Ticket, Autorschaft und Reaktionen kommen aus der Aufbewahrung zurück ---- */
+  {
+    const b = board();
+    b.keptGone = new Set(['k1', 'k2']);
+    const kept = (id) => ({ ...sticky(id), type: 'card', title: id, author: 'Cem', ext: { c: '1', id: 'T-' + id, updated: '1', hash: 'h' }, reactions: { '👍': { 9: 'Cem' } } });
+    fake.rows = (sql) => (/FROM deleted_elements/.test(sql) ? [{ id: 'k1', data: kept('k1'), owner_id: null, concealed: false }, { id: 'k2', data: kept('k2'), owner_id: null, concealed: true }] : null);
+    await open(port, b, anna, 'annaFenster6');
+    await send(b, anna, 'annaFenster6', ['k1', 'k2'].map((id) => ({ op: 'upsert', el: { ...sticky(id), type: 'card', title: id } })));
+    fake.rows = NONE;
+    const [k1, k2] = ['k1', 'k2'].map((id) => b.elements.get(id));
+    assert.deepStrictEqual([k1.ext?.id, k1.author, !!k1.reactions], ['T-k1', 'Cem', true], 'aus der Aufbewahrung ergänzt');
+    assert.ok(!k2?.ext && k2?.author !== 'Cem', 'zu verborgen Gelöschtem erfährt niemand etwas');
+  }
+
+  /* ---- Long-Polling: Wer geht, ist nach Sekunden weg, nicht nach Minuten ---- */
+  {
+    const b = board([sticky('n1')]), quietBoard = board();
+    const a = await open(port, b, anna, 'annaFenster7');
+    const join = (on, raw) => request(port, 'GET', `/api/boards/${on.id}/events?client=${raw}&transport=poll&incognito=1`, ben).done;
+    const poll = (on, raw) => request(port, 'GET', `/api/boards/${on.id}/poll?client=${raw}`, ben);
+    await join(b, 'benFenster2');
+    await join(b, 'benFenster3'); // holt nur die Begrüßung
+    await join(quietBoard, 'benFenster4');
+    let p = poll(b, 'benFenster2');
+    await sleep(60);
+    await send(b, anna, 'annaFenster7', [{ op: 'patch', id: 'n1', set: { text: 'y' } }]);
+    assert.ok((await p.done).body.messages.length, 'Nachricht abgeholt'); // danach fragt dieses Fenster nicht mehr
+    // Abgerissen, bevor die Rechteprüfung fertig ist
+    const slow = auth.requireUser;
+    auth.requireUser = async (req) => (await sleep(80), slow(req));
+    p = poll(quietBoard, 'benFenster4');
+    await sleep(30);
+    p.req.destroy();
+    await p.done;
+    auth.requireUser = slow;
+    // Wer weiter abfragt, bleibt
+    await join(b, 'benFenster5');
+    let stay = true;
+    const loop = (async () => {
+      while (stay) await poll(b, 'benFenster5').done;
+    })();
+    const ms = await until('beide weg', () => boards.connectionsOf(b.id, '3') === 1 && boards.connectionsOf(quietBoard.id, '3') === 0, 14000);
+    assert.ok(ms > 3000, 'nicht zu früh');
+    await sleep(1500);
+    assert.strictEqual(boards.connectionsOf(b.id, '3'), 1, 'wer weiter abfragt, bleibt');
+    assert.strictEqual(a.got.filter((m) => m.type === 'leave').length, 2, 'die anderen erfahren es');
+    stay = false;
+    boards.kickUser(b.id, '3');
+    await loop;
+  }
+
+  /* ---- Gedächtnis der Pakete: begrenzt ---- */
+  {
+    for (let i = 0; i < 500; i++) opsSeen.begin('brettX', '1', 'p' + i).done(opsSeen.noteOf({ seq: i, gone: ['a'] }));
+    assert.ok(!opsSeen.find('brettX', '1', 'p0') && opsSeen.find('brettX', '1', 'p499').note.seq === 499, 'die neuesten bleiben');
+    assert.ok(opsSeen.size().entries <= opsSeen.PER_PERSON + 20);
+    const open2 = Array.from({ length: 300 }, (_, i) => opsSeen.begin('brettY', '1', 'q' + i));
+    assert.ok(open2.includes(null) && open2[0], 'laufende sind je Person begrenzt');
+    open2.forEach((x) => x?.failed());
+    assert.ok(!opsSeen.find('brettY', '1', 'q0'), 'gescheiterte geben den Platz frei');
+  }
+
+  /* ---- Beenden: Jede Antwort ist ein Fehler, oder der Inhalt steht in der Datenbank ---- */
+  {
+    const uploads = require('../lib/uploads'), real = uploads.checkPending;
+    uploads.checkPending = async (todo, verified) => {
+      await sleep(150);
+      for (const el of todo) verified.add(el.src);
+      return [];
+    };
+    const b = board();
+    await open(port, b, anna, 'annaFenster8');
+    fake.delay = 20;
+    fake.saved.clear();
+    const image = send(b, anna, 'annaFenster8', [{ op: 'upsert', el: { id: 'spaet1', type: 'image', x: 0, y: 0, w: 10, h: 10, src: 'data:image/png;base64,iVBORw0KGgo=' } }]);
+    await sleep(60);
+    const version = request(port, 'POST', `/api/boards/${b.id}/versions`, anna, { label: 'x' });
+    boards.setElements(b, [sticky('hintergrund')]);
+    await sleep(5);
+    const ended = s.shutdown.stop();
+    const late = request(port, 'POST', `/api/boards/${b.id}/ops`, anna, { clientId: 'annaFenster8', ops: [{ op: 'upsert', el: sticky('zuSpaet') }] }).done;
+    const answer = await image;
+    await ended;
+    assert.ok(!answer.body?.ok || fake.saved.has('spaet1'), 'bestätigt, aber nicht gespeichert');
+    assert.ok(fake.saved.has('hintergrund') && !b.dirty.size, 'Offenes ist gespeichert');
+    assert.ok((await late).broken || (await late).status === 503, 'neue Anfragen nimmt er nicht mehr an');
+    await version.done;
+    assert.deepStrictEqual(s.codes, [0]);
+    fake.delay = 0;
+    uploads.checkPending = real;
+  }
+  // Die Datenbank ist kurz weg: Das Beenden versucht es erneut. Bleibt sie weg oder hängt etwas, endet es trotzdem, und das Ergebnis sagt es.
+  {
+    const limits = { requestsMs: 200, saveMs: 1500, totalMs: 2000 };
+    let x = await serve(limits), b = board();
+    boards.setElements(b, [sticky('nachgeholt')]);
+    fake.fail = true;
+    setTimeout(() => (fake.fail = false), 300);
+    await x.shutdown.stop();
+    assert.ok(fake.saved.has('nachgeholt') && x.codes[0] === 0, 'zweiter Versuch');
+    x = await serve(limits);
+    b = board();
+    boards.setElements(b, [sticky('verloren')]);
+    fake.delay = 60000;
+    let from = Date.now();
+    await x.shutdown.stop();
+    assert.ok(Date.now() - from < 2500 && x.codes[0] === 1, 'hängende Datenbank');
+    fake.delay = 0;
+    // Eine Anfrage, die nie fertig wird, hält ebenfalls nichts auf
+    x = await serve(limits);
+    boards.cache.clear();
+    x.server.removeAllListeners('request');
+    x.server.on('request', (req, res) => x.shutdown.guard(req, res, () => new Promise(() => {}), () => res.end()));
+    const hung = request(x.port, 'POST', '/x', anna, { a: 1 }).done;
+    await sleep(50);
+    from = Date.now();
+    await x.shutdown.stop();
+    assert.ok(Date.now() - from < 1500 && (await hung).broken && x.codes[0] === 0, 'hängende Anfrage');
+  }
+  console.log('Echtzeit und Beenden: bestanden');
+  process.exit(0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

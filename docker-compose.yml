@@ -26,6 +26,8 @@ services:
     build: .
     image: vibeboard:latest
     restart: unless-stopped
+    # Zeit zum Beenden: Laufende Anfragen und Ungespeichertes brauchen bis zu 25 Sekunden (lib/shutdown.js)
+    stop_grace_period: 30s
     depends_on:
       db:
         condition: service_healthy

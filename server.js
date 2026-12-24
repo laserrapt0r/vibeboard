@@ -14,6 +14,7 @@ const auth = require('./lib/auth');
 const boards = require('./lib/boards');
 const setup = require('./lib/setup');
 const versions = require('./lib/version');
+const createShutdown = require('./lib/shutdown');
 const { Router } = require('./lib/router');
 const { isConnectionError, HttpError, bodyDeadline, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
 const pkg = require('./package.json');
@@ -202,7 +203,7 @@ const server = http.createServer({ maxHeaderSize: 64 * 1024 }, (req, res) => {
   const reqId = requestId(req);
   res.setHeader('X-Request-Id', reqId);
   // Sprache der Antwort folgt dem Browser (ohne unterstützte Sprache: Englisch)
-  i18n.run(i18n.negotiate(req.headers['accept-language']), () => log.withContext({ reqId }, () => handle(req, res, reqId)));
+  i18n.run(i18n.negotiate(req.headers['accept-language']), () => log.withContext({ reqId }, () => shutdown.guard(req, res, () => handle(req, res, reqId), () => json(res, 503, { error: i18n.tr('Der Server startet gerade neu. Bitte versuche es gleich noch einmal.'), code: 'restarting' }))));
 });
 
 async function handle(req, res, reqId) {
@@ -280,35 +281,27 @@ async function start() {
   });
 }
 
-let stopping = false;
-async function shutdown() {
-  if (stopping) return;
-  stopping = true;
-  log.info('Beende – speichere offene Änderungen …');
-  server.close();
-  for (const id of [...boards.rooms.keys()]) boards.closeRoom(id);
-  try {
-    await boards.flushAll();
+const shutdown = createShutdown({
+  server, log,
+  closeRooms: () => [...boards.rooms.keys()].forEach(boards.closeRoom),
+  save: boards.flushAll,
+  open: boards.unsavedBoards,
+  finish: async () => {
     await require('./lib/activity').stop();
     await db.pool.end();
-  } catch (e) {
-    log.error('Fehler beim Beenden', e);
-  }
-  log.info('Beendet');
-  process.exit(process.exitCode || 0);
-}
+  },
+  exit: (code) => process.exit(code),
+});
 process.on('unhandledRejection', (e) => log.error('Unbehandelte Promise-Ablehnung', { err: e instanceof Error ? e : new Error(String(e)) }));
 // Abgerissene Verbindungen sind Alltag und treffen nur diese eine Verbindung: Der Server läuft für alle anderen weiter.
 // Alles andere lässt einen unklaren Zustand zurück: Dann erst speichern, was im Speicher liegt, und danach beenden.
 process.on('uncaughtException', (e) => {
   if (isConnectionError(e)) return log.warn('Verbindungsfehler abgefangen', { code: e.code });
   log.fatal('Unbehandelte Ausnahme – es wird gespeichert, dann beendet', e);
-  process.exitCode = 1;
-  setTimeout(() => process.exit(1), 10000).unref(); // Hängt das Speichern, nicht ewig warten
-  Promise.resolve(shutdown()).catch(() => process.exit(1));
+  shutdown.stop(1);
 });
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+process.on('SIGINT', () => shutdown.stop());
+process.on('SIGTERM', () => shutdown.stop());
 
 start().catch((e) => {
   log.fatal('Start fehlgeschlagen', e);
