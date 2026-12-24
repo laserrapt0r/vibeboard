@@ -145,6 +145,7 @@ async function overview() {
   const pending = o.users.pending || 0;
   const total = (o.users.active || 0) + pending + (o.users.disabled || 0);
   section(T('Übersicht'), ...credentialNotes(o.credentials),
+    o.legalHolds.large ? h('div', { class: 'notice warn', id: 'holds-large' }, T('Unter Aufbewahrung zurückgehaltene Inhalte brauchen viel Speicherplatz.'), ' ', h('a', { href: '#holds' }, T('Aufbewahrung'))) : null,
     pending ? h('a', { class: 'notice warn', href: '#users' }, pending > 1 ? T`⏳ ${pending} Registrierungen warten auf Freigabe →` : T('⏳ 1 Registrierung wartet auf Freigabe →')) : null,
     !o.mailConfigured ? h('a', { class: 'notice warn', href: '#mail' }, T('✉️ Es ist noch kein Mailserver eingerichtet. Ohne Mailserver ist keine Registrierung möglich (E-Mail-Bestätigung), und „Kennwort vergessen“ funktioniert nicht →')) : null,
     o.mailConfigured && !o.baseUrl ? h('a', { class: 'notice', href: '#settings' }, T('🔗 Tipp: Trage unter „Allgemein“ die öffentliche Adresse ein, damit Links in E-Mails auch bei Zugriff über einen Domainnamen funktionieren →')) : null,
@@ -905,10 +906,29 @@ async function integrations() {
       out.textContent = e.message;
     }
   };
+  const replaceToken = (c) => {
+    const secret = h('input', { type: 'password', required: true, autocomplete: 'new-password' }), failed = errorBox();
+    const m = modal(T('Token ersetzen'), h('form', { class: 'form', id: 'tracker-token', onsubmit: async (e) => {
+      e.preventDefault();
+      failed.hide();
+      try {
+        await api(`/api/admin/trackers/${c.id}/token`, { method: 'PUT', body: { secret: secret.value } });
+        m.close();
+        toast(T('Token ersetzt'));
+        integrations();
+      } catch (ex) {
+        failed.show(ex.message);
+      }
+    } },
+    h('p', {}, T`Neues Token für „${c.name}“ (${c.baseUrl}). Adresse und Benutzer bleiben, verbundene Boards auch.`),
+    h('label', {}, T('API-Token oder persönliches Zugriffstoken'), secret), failed.el,
+    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
+  };
   for (const c of connections) {
     const out = h('span', { class: 'small', role: 'status' });
-    list.append(h('div', { class: 'row wrap' }, h('b', {}, c.name), h('span', { class: 'muted small' }, `${c.kind === 'azure' ? 'Azure DevOps' : 'Jira'} · ${c.baseUrl}`), c.lost ? h('span', { class: 'small warn-text' }, T('Token nicht mehr lesbar: bitte löschen und neu anlegen')) : null, h('span', { class: 'spacer' }), out,
+    list.append(h('div', { class: 'row wrap' }, h('b', {}, c.name), h('span', { class: 'muted small' }, `${c.kind === 'azure' ? 'Azure DevOps' : 'Jira'} · ${c.baseUrl}`), c.lost ? h('span', { class: 'small warn-text' }, T('Token nicht mehr lesbar: bitte neu eintragen')) : null, h('span', { class: 'spacer' }), out,
       h('button', { class: 'btn small', onclick: () => test(c, out) }, T('Testen')),
+      h('button', { class: 'btn small', 'data-tracker-token': c.id, onclick: () => replaceToken(c) }, T('Token ersetzen …')),
       h('button', { class: 'btn small danger', onclick: async () => {
         if (!(await confirmDialog(T('Verbindung löschen'), T`„${c.name}“ wird gelöscht. Boards verlieren ihre Verbindung, die Karten bleiben.`, T('Löschen'), true))) return;
         await api('/api/admin/trackers/' + c.id, { method: 'DELETE' }).catch((e) => toast(e.message));

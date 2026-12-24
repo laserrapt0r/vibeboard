@@ -63,7 +63,8 @@ re-encrypted on startup. If the overview in the administration shows no notice a
 
 **Lost key:** The server starts, and signing in with a password keeps working. Mail, LDAP and Keycloak sign-in, image search, trackers and webhooks
 report that their credentials have to be entered again, and *Administration → Overview* lists what is affected. Nothing is overwritten or
-deleted until you do: with the right key, everything works again after a restart. Keep at least one administrator with a local password.
+deleted until you do: with the right key, everything works again after a restart. For Jira and Azure DevOps, use *Replace token …* under
+*Administration → Integrations*; connected boards stay connected. Remove webhooks and set them up again. Keep at least one administrator with a local password.
 
 **Not encrypted:** two-factor secrets, because a lost key would lock everyone out who uses them, and an internal key for element
 identifiers, without which no board could be opened. Account passwords and access tokens are stored only as hashes.

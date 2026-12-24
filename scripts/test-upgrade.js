@@ -314,6 +314,15 @@ const SEEDS = {
     await c.query(`UPDATE board_chat SET text = '', author = '', user_id = NULL, deleted_at = now() WHERE board_id = 'b-neu'`);
     for (const t of ['board_versions', 'board_files', 'comment_images', 'board_recordings', 'slide_notes', 'board_news', 'reviews', 'board_chat']) await c.query(`DELETE FROM ${t} WHERE board_id = 'b-neu'`);
     const kept = (await c.query(`SELECT kind, count(*)::int AS n FROM legal_archive WHERE board_id = 'b-neu' GROUP BY kind ORDER BY kind`)).rows.map((r) => `${r.kind}${r.n}`).join();
+    // Notizen: beim Tippen höchstens alle zehn Minuten eine frühere Fassung, geleert oder stark gekürzt immer
+    await c.query(`INSERT INTO board_notes (board_id, text) VALUES ('b-neu', 'Erster Entwurf')`);
+    await c.query(`INSERT INTO slide_notes (board_id, element_id, text) VALUES ('b-neu', 'f2', 'Sprechtext eins')`);
+    const noted = async (kind) => (await c.query('SELECT meta->>\'text\' AS t FROM legal_archive WHERE kind = $1 AND ref <> $2 ORDER BY id', [kind, 'f1'])).rows.map((r) => r.t).join('|');
+    for (const t of ['Zweiter Entwurf', 'Zweiter Entwurf, länger', 'kurz', '']) await c.query(`UPDATE board_notes SET text = $1 WHERE board_id = 'b-neu'`, [t]);
+    is(await noted('boardNotes') === 'Erster Entwurf|Zweiter Entwurf, länger|kurz', `Notizen zum Board: ${await noted('boardNotes')}`);
+    for (const t of ['Sprechtext zwei', 'Sprechtext drei', '', 'neu']) await c.query(`UPDATE slide_notes SET text = $1 WHERE board_id = 'b-neu' AND element_id = 'f2'`, [t]);
+    is(await noted('slideNote') === 'Sprechtext eins|Sprechtext drei', `Sprechernotizen: ${await noted('slideNote')}`);
+    is(!(await c.query(`SELECT 1 FROM legal_archive WHERE length(digest) <> 64 OR board_id <> 'b-neu'`)).rows.length, 'Prüfsumme oder Board falsch');
     is(kept === 'attachment1,chat1,element2,file1,news1,recording1,review1,slideNote1,version1', `zurückgehalten: ${kept}`);
     const has = async (kind, text) => JSON.stringify((await one('SELECT meta FROM legal_archive WHERE kind = $1 ORDER BY id LIMIT 1', [kind])).meta).includes(text);
     is(await has('chat', 'geheim') && await has('review', 'passt') && await has('news', 'gehalten') && await has('element', 'zwei'), 'Inhalt des Zurückgehaltenen fehlt');

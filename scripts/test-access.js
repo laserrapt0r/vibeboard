@@ -4751,6 +4751,7 @@ async function legalHolds(people) {
   // Export: nur bestätigt, einmal, für dieselbe Administration
   const list = await admin.json('GET', '/api/admin/holds'), detail = await admin.json('GET', `/api/admin/holds/${held.id}`);
   check(list.holds.some((h) => h.id === held.id && h.label === M('anlass') && !h.endedAt) && detail.boards[0].trashed && detail.boards[0].kept >= 6, `Aufbewahrung: Übersicht → ${JSON.stringify(detail)}`);
+  check(list.usage.bytes > 0 && list.usage.large === false && list.holds.find((h) => h.id === held.id).bytes === detail.boards[0].keptBytes && detail.boards[0].capturedAt > 0, `Aufbewahrung: Größe oder Stand zu Beginn → ${JSON.stringify([list.usage, detail])}`);
   check(!/MARKE-HALTEN-(h|datei|chat|kom)/.test(JSON.stringify(detail)), 'Aufbewahrung: Übersicht zeigt Inhalte');
   const ask = (p, body, b = id) => p.call('POST', `/api/admin/holds/${held.id}/boards/${b}/export`, body);
   check((await ask(admin, {})).status === 400 && (await ask(admin, { confirm: 'true' })).status === 400, 'Export: ohne Bestätigung');
@@ -4777,7 +4778,7 @@ async function legalHolds(people) {
     log = (await admin.call('GET', '/api/admin/audit?event=hold_export_done')).text;
   }
   check(log.includes(crypto.createHash('sha256').update(got.body).digest('hex')), 'Export: Prüfsumme des Archivs fehlt im Sicherheitsprotokoll');
-  for (const e of ['hold_started', 'hold_export']) check((await admin.call('GET', `/api/admin/audit?event=${e}`)).text.includes(id), `Aufbewahrung: ${e} fehlt im Sicherheitsprotokoll`);
+  for (const e of ['hold_started', 'hold_export']) check((await admin.json('GET', `/api/admin/audit?event=${e}`)).entries.some((x) => x.details?.board === id && x.details.by === 'Admin'), `Aufbewahrung: ${e} fehlt im Sicherheitsprotokoll`);
 
   // Aufheben: danach geht endgültiges Löschen wieder, der Export nicht mehr
   check((await owner.call('POST', `/api/admin/holds/${held.id}/end`)).status === 403, 'Aufbewahrung: Besitzer hebt sie auf');
@@ -4798,6 +4799,13 @@ async function legalHolds(people) {
   await owner.json('POST', `${joined.url}/members`, { email: 'gehalten@example.org', role: 'viewer', notify: false });
   const covers = (await admin.json('GET', `/api/admin/holds/${h2.id}`)).boards.map((b) => b.id);
   check([own, next, joined].every((b) => covers.includes(b.id)) && covers.length === 3, `Aufbewahrung: Boards der Person → ${covers.length}`);
+  // Der Stand zu Beginn kommt im Hintergrund, auch bei später erfassten Boards
+  let open = null;
+  for (let i = 0; i < 300 && open !== 0; i++) {
+    if (open !== null) await new Promise((r) => setTimeout(r, 200));
+    open = (await admin.json('GET', '/api/admin/holds')).holds.find((h) => h.id === h2.id).pending;
+  }
+  check(open === 0, `Aufbewahrung: Stand zu Beginn fehlt bei ${open} Boards`);
   for (const way of ['transfer', 'delete']) {
     const r = await admin.call('DELETE', `/api/admin/users/${uid}?boards=${way}`);
     check(r.status === 409 && r.data.code === 'user_kept', `Aufbewahrung: Konto gelöscht (${way}) → ${r.status}`);
@@ -4809,6 +4817,71 @@ async function legalHolds(people) {
   check(refused.status === 409 && refused.data.code === 'board_kept', `Aufbewahrung: Konto samt Board gelöscht → ${refused.status}`);
   check((await admin.call('DELETE', `/api/admin/users/${uid}`)).status === 200 && (await admin.call('GET', own.url)).status === 200, 'Aufbewahrung: Konto löschen und Board übernehmen');
   await admin.json('POST', `/api/admin/holds/${h3.id}/end`);
+}
+
+// Überschreiben statt löschen, und nachträglich anonym Gewordenes: Der Export zeigt den Stand zu Beginn, aber in keiner Kopie einen Namen
+async function legalHoldContent(people) {
+  const { admin, owner, editor } = people;
+  const M = (n) => `MARKE-STAND-${n}-6b1f`, note = (id, x, more = {}) => ({ id, type: 'sticky', x, y: 0, w: 100, h: 100, text: M(id), z: 1, ...more });
+  const { id, url } = await ownBoard(owner, 'Stand', [note('s1', 0), { id: 'sf', type: 'frame', x: 2000, y: 0, w: 500, h: 500, title: 'Folie', z: 2 }]);
+  await owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+  const oc = await pollClient(owner, url), ec = await pollClient(editor, url);
+  const send = (p, c, ...ops) => p.json('POST', `${url}/ops`, { clientId: c.client, ops });
+  const boardNote = await owner.json('PUT', `${url}/board-notes`, { text: M('notiz'), runs: [], rev: 0 }), slideNote = await owner.json('PUT', `${url}/slide-notes/sf`, { text: M('sprech'), rev: 0 });
+  // Privat mit Namen, dann eine Version, dann die Aufbewahrung, dann löschen und erst danach anonym
+  await send(owner, oc, { op: 'privateMode', action: 'start', active: true });
+  await send(editor, ec, { op: 'upsert', el: note('p1', 600, { author: 'editor' }) }, { op: 'upsert', el: note('p2', 800, { author: 'editor' }) });
+  await owner.json('POST', `${url}/versions`, { label: 'mit Namen' });
+  const hold = await admin.json('POST', '/api/admin/holds', { label: 'Stand', boardId: id });
+  const load = async () => {
+    const { url: once } = await admin.json('POST', `/api/admin/holds/${hold.id}/boards/${id}/export`, { confirm: true });
+    const got = await range(admin, once);
+    check(got.status === 200, `Export: Stand → ${got.status}`);
+    return unzip(got.body);
+  };
+  const some = (zip, re) => [...zip].filter(([n]) => re.test(n)).map(([, b]) => String(b)).join('\n');
+  const before = await load();
+  check(some(before, /^versions\//).includes('"privName": "editor"') && some(before, /^start\/.*elements/).includes('"privName": "editor"'), 'Export: Gegenprobe, vor dem Anonymisieren stehen keine Namen da');
+  await send(editor, ec, { op: 'delete', id: 'p2' });
+  await send(owner, oc, { op: 'privateMode', action: 'start', active: true, anonymous: true }, { op: 'patch', id: 's1', set: { text: 'überschrieben' }, unset: [] });
+  await owner.json('PUT', `${url}/board-notes`, { text: '', runs: [], rev: boardNote.rev });
+  await owner.json('PUT', `${url}/slide-notes/sf`, { text: '', rev: slideNote.rev });
+  const zip = await load(), uid = String(people.ids.editor);
+  for (const [what, re, marks] of [['Board', /^elements\.json$/, ['p1']], ['Versionen', /^versions\//, ['p1', 'p2']], ['Stand zu Beginn', /^start\/.*elements/, ['p1', 'p2', 's1']], ['Gelöschtes', /^removed\/element/, ['p2']]]) {
+    const text = some(zip, re);
+    check(marks.every((m) => text.includes(M(m))), `Export: ${what} unvollständig`);
+    check(!text.includes('"privName"') && !text.includes('"author": "editor"') && !text.includes(`"priv": "${uid}"`), `Export: ${what} nennt die Person zu einem anonymen Beitrag`);
+  }
+  check(some(zip, /^elements\.json$/).includes('überschrieben') && !some(zip, /^elements\.json$/).includes(M('s1')), 'Export: heutiger Stand falsch');
+  check(some(zip, /^start\/.*board-notes/).includes(M('notiz')) && some(zip, /^start\/.*slide-notes/).includes(M('sprech')), 'Export: Notizen zu Beginn fehlen');
+  check(some(zip, /^removed\/boardNotes/).includes(M('notiz')) && some(zip, /^removed\/slideNote/).includes(M('sprech')), 'Export: geleerte Notizen fehlen');
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    // Ohne Eintrag im Sicherheitsprotokoll verlässt kein Byte den Server
+    await db.query(`ALTER TABLE audit_log ADD CONSTRAINT probe_export CHECK (event <> 'hold_export') NOT VALID`);
+    const { url: once } = await admin.json('POST', `/api/admin/holds/${hold.id}/boards/${id}/export`, { confirm: true });
+    const got = await range(admin, once);
+    await db.query('ALTER TABLE audit_log DROP CONSTRAINT probe_export');
+    check(got.status === 500 && got.body.indexOf('PK') !== 0, `Export ohne Protokoll → ${got.status}`);
+    // Unterbrochen, bevor der Stand zu Beginn stand: Der Server holt es nach
+    await db.query('UPDATE legal_hold_boards SET captured_at = NULL WHERE hold_id = $1', [hold.id]);
+    let done = false;
+    for (let i = 0; i < 300 && !done; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      done = (await db.query('SELECT captured_at IS NOT NULL AS x FROM legal_hold_boards WHERE hold_id = $1', [hold.id])).rows[0].x;
+    }
+    check(done, 'Aufbewahrung: Stand zu Beginn wird nicht nachgeholt');
+    // Besetzte Tabelle: nach kurzem Warten eine Meldung, und nichts bleibt halb angelegt
+    await db.query('BEGIN');
+    await db.query('LOCK TABLE board_members IN ROW EXCLUSIVE MODE');
+    const busy = await fetch(`${BASE}/api/admin/holds`, { method: 'POST', headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/json', Cookie: admin.cookie }, body: JSON.stringify({ label: 'besetzt', userId: people.ids.viewer }) });
+    await db.query('ROLLBACK');
+    check(busy.status === 409 && (await busy.json()).error && !(await admin.json('GET', '/api/admin/holds')).holds.some((h) => h.label === 'besetzt'), `Aufbewahrung: besetzte Tabelle → ${busy.status}`);
+  } finally {
+    await db.end();
+  }
+  await admin.json('POST', `/api/admin/holds/${hold.id}/end`);
 }
 
 // Nach einem verlorenen Schlüssel startet der Server, die Anmeldung mit Kennwort geht, und die Administration erfährt, was fehlt
@@ -4823,6 +4896,24 @@ async function lostKey() {
     check((await admin.json('GET', '/api/admin/settings')).smtp.lost === true, 'Verlorener Schlüssel: Einstellungen melden nichts');
     const after = await db.one(`SELECT value->'pass' AS pass FROM settings WHERE key = 'smtp'`);
     check(JSON.stringify(after) === JSON.stringify(box), 'Verlorener Schlüssel: Gespeichertes verändert');
+    // Token eintragen: Die Verbindung und ihre Boards bleiben, die Adresse ist nicht zu ändern
+    const [conn] = (await admin.json('GET', '/api/admin/trackers')).connections, { id: board } = await db.one('SELECT id FROM boards WHERE deleted_at IS NULL LIMIT 1');
+    await db.query(`INSERT INTO board_trackers (board_id, connection_id, query) VALUES ($1, $2, 'x') ON CONFLICT (board_id) DO UPDATE SET connection_id = EXCLUDED.connection_id`, [board, conn.id]);
+    check(conn.lost === true && (await admin.call('PUT', `/api/admin/trackers/${conn.id}/token`, { secret: ' ' })).status === 400 && (await admin.call('PUT', '/api/admin/trackers/999999/token', { secret: 'x' })).status === 404, 'Token ersetzen: ungültige Angaben');
+    const put = await admin.call('PUT', `/api/admin/trackers/${conn.id}/token`, { secret: SECRET.token, baseUrl: 'http://fremd.example.org' });
+    const now = await admin.json('GET', '/api/admin/trackers'), row = await db.one('SELECT * FROM tracker_connections WHERE id = $1', [conn.id]);
+    check(put.status === 200 && now.connections[0].lost === false && now.connections[0].baseUrl === conn.baseUrl && now.links.some((l) => l.boardId === board), `Token ersetzen → ${put.status} ${JSON.stringify(now)}`);
+    check(row.sealed && !JSON.stringify(row).includes(SECRET.token) && !put.text.includes(SECRET.token), 'Token ersetzen: Klartext');
+    let logged = '';
+    for (let i = 0; i < 40 && !logged.includes('tracker_token_replaced'); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      logged = (await admin.call('GET', '/api/admin/audit?event=tracker_token_replaced')).text;
+    }
+    check(logged.includes(conn.name) && !logged.includes(SECRET.token), 'Token ersetzen: Sicherheitsprotokoll');
+    // Viel Zurückgehaltenes: Hinweis ab der Schwelle
+    const hold = require('../lib/legal-hold');
+    hold.LIMITS.warnBytes = 1;
+    check((await hold.usage()).large === true, 'Aufbewahrung: Schwelle für den Speicherbedarf wirkt nicht');
   } finally {
     await stop(proc);
   }
@@ -4906,6 +4997,7 @@ async function main() {
     await cloudFiles(people);
     await idleSignOut(people);
     await legalHolds(people);
+    await legalHoldContent(people);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');

@@ -411,9 +411,14 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
   }
   // Archiv für Prüfungen: Namen bleiben im Ordner, große Dateien gehen stückweise, ZIP64 greift ab der Grenze
   {
-    const { zipStream, safeName } = require('../lib/zip-stream'), { nameless } = require('../lib/legal-export');
+    const { zipStream, safeName } = require('../lib/zip-stream'), { names } = require('../lib/legal-export');
     for (const [name, want] of [['../../etc/passwd', '__.._etc_passwd'], ['a\\b:c*.pdf', 'a_b_c_.pdf'], ['..', '_'], ['', '_'], ['x\u202egnp.exe', 'x_gnp.exe'], ['Größe 1.pdf', 'Größe 1.pdf'], ['ende. ', 'ende_']]) assert.strictEqual(safeName(name), want, name);
-    assert.ok(safeName('😀'.repeat(200) + '.pdf').endsWith('.pdf') && safeName('😀'.repeat(200)).isWellFormed());
+    for (const name of ['😀'.repeat(200) + '.pdf', '漢'.repeat(120) + '.tar.gz', 'a' + 'é'.repeat(300), 'x.' + 'y'.repeat(400), '.'.repeat(300) + 'a'.repeat(300)]) {
+      for (const max of [60, 150]) {
+        const s = safeName(name, max), ext = /\.\w{1,5}$/.exec(name)?.[0] || '';
+        assert.ok(Buffer.byteLength(s) <= max && Buffer.byteLength(s) > max - 8 && s.isWellFormed() && s.endsWith(ext) && !/^\./.test(s), `${s} (${Buffer.byteLength(s)})`);
+      }
+    }
     const big = Buffer.alloc(300000, 'abc'), make = async (limits, read = async (at) => big.subarray(at, at + 65536)) => {
       const out = [], zip = zipStream(async (x) => void out.push(Buffer.from(x)), limits);
       await zip.add('ü.txt', 'Hallo');
@@ -431,8 +436,19 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     let reads = 0;
     await assert.rejects(make({}, async (at) => (at === 0 && ++reads === 2 ? null : big.subarray(at, at + 65536))), /geändert/, 'verschwundener Inhalt');
     // Ohne Namen Entstandenes nennt niemanden, Übriges bleibt vollständig
-    assert.deepStrictEqual(nameless({ id: 'a', text: 't', priv: '12', privName: 'Anna', author: 'Anna', anon: true }), { id: 'a', text: 't', anon: true, priv: true });
-    assert.deepStrictEqual(nameless({ id: 'a', priv: '12', author: 'Anna' }), { id: 'a', priv: '12', author: 'Anna' });
+    const one = (el, ids = []) => names(new Set(ids)).clean(el), by = { priv: '12', privName: 'Anna', author: 'Anna' };
+    assert.deepStrictEqual(one({ id: 'a', text: 't', ...by, anon: true }), { id: 'a', text: 't', anon: true, priv: true });
+    assert.deepStrictEqual(one({ id: 'a', ...by }), { id: 'a', ...by });
+    // Anderswo anonym: auch die ältere Kopie; gibt es Anonymes auf dem Board, dann keine private Kopie mit Namen
+    assert.deepStrictEqual(one({ id: 'a', ...by }, ['a']), { id: 'a', priv: true });
+    assert.deepStrictEqual(one({ id: 'b', author: 'Anna' }, ['b']), { id: 'b' });
+    assert.deepStrictEqual(one({ id: 'weg', ...by }, ['a']), { id: 'weg', priv: true });
+    assert.deepStrictEqual(one({ id: 'c', author: 'Anna' }, ['a']), { id: 'c', author: 'Anna' });
+    // Erst während des Exports anonym: nur stören, was mit Namen hinausging
+    const who = names(new Set()), later = names(new Set());
+    who.all([{ id: 'a', author: 'Anna' }, { id: 'b' }]);
+    later.clean({ id: 'p', priv: '12' });
+    assert.deepStrictEqual([who.exposed(new Set()), who.exposed(new Set(['b', 'neu'])), who.exposed(new Set(['a'])), later.exposed(new Set()), later.exposed(new Set(['neu']))], [false, false, true, false, true]);
   }
   console.log('Medien und Vorlagenpakete: bestanden');
   process.exit(0);

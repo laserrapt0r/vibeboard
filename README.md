@@ -230,7 +230,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Description, icon and status:** Boards show what they are about and whether they are a draft, in review, approved, done or outdated; filter the overview by status. Frames can carry a status, too.
 - **QR code for links:** The share dialog shows board, guest and template links as a QR code, generated in the browser.
 - **Confidentiality levels:** The administration defines levels that mark boards and can block link sharing, guests and copying, even for existing shares. Copies inherit the level.
-- **Legal hold:** The administration puts individual boards or people on hold. Nothing on those boards is permanently deleted while it lasts, and a board can be exported with checksums for an investigation. Edited texts are only preserved in versions.
+- **Legal hold:** The administration puts individual boards or people on hold. Nothing on those boards is permanently deleted while it lasts, and a board can be exported with checksums for an investigation. The state at the start is preserved too; later intermediate states only in versions.
 - **External team members:** External members work on a team's boards but do not see other external members in lists or suggestions and cannot invite anyone to team boards. People who are on a board at the same time remain visible.
 - **News per board:** A timeline with new members, reviews and your own status updates, to subscribe to and to print as a PDF.
 - **Activity feed:** On request, the start page shows new boards, status updates and ongoing sessions on shared boards, without times or any analysis of individuals. Off by default.
@@ -561,7 +561,7 @@ At `/admin`, for administrators only:
   teams, allow recordings and their maximum duration, file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
   webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key), files from Nextcloud and WebDAV (off by default, under “Integrations”) and the hosts whose
   content may be embedded (none by default), embedding boards in other sites (off by default), showing boards on displays (off by default) and conferences (off by default)
-- **Legal hold:** Put boards or people on hold, lift the hold, and export a board for an investigation. The export also contains private and hidden content that the administration can’t see otherwise, and is recorded in the security log
+- **Legal hold:** Put boards or people on hold, lift the hold, and export a board for an investigation. The export also contains private and hidden content that the administration can’t see otherwise, and is recorded in the security log. Every administrator can read any board in full this way; the security log is the control. Once a hold is lifted, owners can permanently delete the board right away: the 7-day grace period only stops automatic cleanup
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
   certificate check; test email also before saving
 - **Design & templates:** logo, header color, welcome text and own help link, accent and palette colors, central templates, available shape packs, and custom shape packs (import SVG or ZIP, rename, add, delete)

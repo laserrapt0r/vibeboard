@@ -39,6 +39,7 @@ const answered = (p, method, part) => p.waitForResponse((r) => r.request().metho
   ok((await made).status() === 201, 'Aufbewahrung beginnt');
   await A.waitForSelector('tr[data-hold]');
   const row = await A.$eval('tr[data-hold]', (r) => r.textContent);
+  ok(/Zurückgehalten insgesamt/.test(await A.$eval('#hold-usage', (x) => x.textContent)), 'Speicherbedarf steht in der Übersicht');
   ok(row.includes('Vorgang 47') && row.includes(name) && row.includes('läuft'), 'Liste nennt Anlass und Board', row);
 
   console.log('=== Papierkorb');
@@ -102,6 +103,19 @@ const answered = (p, method, part) => p.waitForResponse((r) => r.request().metho
   await A.goto(BASE + '/admin#overview', { waitUntil: 'load' });
   await A.reload({ waitUntil: 'networkidle0' });
   ok(!(await A.$('#credentials-lost')) && !(await A.$('#credentials-plain')), 'Kein Hinweis, wenn alles in Ordnung ist');
+
+  const tracker = (await api(A, 'POST', '/api/admin/trackers', { kind: 'jira', name: 'Token-Probe', baseUrl: 'http://127.0.0.1:9', username: '', secret: 'alt' })).body.id;
+  await A.goto(BASE + '/admin#integrations', { waitUntil: 'load' });
+  await A.reload({ waitUntil: 'load' });
+  await A.waitForSelector(`[data-tracker-token="${tracker}"]`);
+  await A.click(`[data-tracker-token="${tracker}"]`);
+  await A.waitForSelector('#tracker-token input');
+  await A.type('#tracker-token input', 'neu');
+  const replaced = answered(A, 'PUT', `/api/admin/trackers/${tracker}/token`);
+  await A.click('#tracker-token button[type=submit]');
+  ok((await replaced).status() === 200, 'Token ersetzt');
+  await A.waitForFunction(() => !document.getElementById('tracker-token'));
+  await api(A, 'DELETE', '/api/admin/trackers/' + tracker);
 
   ok(!errs.length, 'Keine Fehler auf den Seiten', errs.slice(0, 4));
   await b.close();

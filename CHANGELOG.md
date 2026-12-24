@@ -7,8 +7,9 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ## [4.50.0] – 2026-12-24
 
 ### Hinzugefügt
-- **Aufbewahrungspflicht:** Die Administration stellt einzelne Boards oder Personen unter Aufbewahrung. Solange sie gilt, wird dort nichts endgültig gelöscht; Gelöschtes verschwindet vom Board wie gewohnt und bleibt nur für einen Export erhalten. Zwischenstände geänderter Texte sind nicht gesichert, dafür gibt es weiter nur die Versionen.
+- **Aufbewahrungspflicht:** Die Administration stellt einzelne Boards oder Personen unter Aufbewahrung. Solange sie gilt, wird dort nichts endgültig gelöscht; Gelöschtes verschwindet vom Board wie gewohnt und bleibt nur für einen Export erhalten. Auch der Stand zu Beginn wird festgehalten. Spätere Zwischenstände stehen nur in Versionen; von Notizen bleibt eine frühere Fassung, wenn sie geleert oder stark gekürzt werden, sonst höchstens alle zehn Minuten eine.
 - **Export für Prüfungen:** Ein Board unter Aufbewahrung lässt sich als ZIP-Archiv mit Prüfsummen ausgeben, nach ausdrücklicher Bestätigung auch mit privaten und verborgenen Inhalten. Jeder Export steht im Sicherheitsprotokoll.
+- Das Token einer Verbindung zu Jira oder Azure DevOps lässt sich ersetzen, ohne verbundene Boards zu lösen.
 - `CREDENTIALS_KEY_OLD` für den Wechsel des Schlüssels.
 
 ### Geändert
