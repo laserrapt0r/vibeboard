@@ -55,6 +55,7 @@
   - Ausschalten nur mit Kennwort; Hinweis-Mail bei Aktivierung und Deaktivierung.
   - Für Administratoren kann sie verpflichtend gemacht werden ([REQ-ADMIN-005](10-administration.md)).
   - Geändert in 4.28.1: Die Einrichtung verlangt das Kennwort, ohne nutzbares lokales Kennwort eine frische Anmeldung.
+  - Geändert in 4.55.1: Ist der zweite Faktor für die Administration vorgeschrieben, ruhen ohne ihn alle Vorrechte ([REQ-ADMIN-005](10-administration.md)). Wer ihn ausschaltet oder zurückgesetzt bekommt, verbindet sich auf offenen Boards mit den verbleibenden Rechten neu.
 
 ### REQ-AUTH-007 Kennwort vergessen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -158,6 +159,7 @@
   - Anlegen und Widerrufen stehen im Sicherheitsprotokoll, ohne Klartext und Hash. Über ein neues Token informiert eine E-Mail.
   - Abgelaufene Tokens werden 30 Tage nach Ablauf gelöscht.
   - Geändert in 4.55.1: Wird ein Konto extern verwaltet oder die lokale Anmeldung auf die Administration beschränkt, gelten vorhandene Tokens höchstens noch 30 Tage.
+  - Geändert in 4.55.1: Zugriffstokens von Administratoren ohne vorgeschriebenen zweiten Faktor haben nur die Rechte eines gewöhnlichen Kontos.
 
 ### REQ-AUTH-017 Abmeldung nach Untätigkeit
 - **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -182,7 +184,7 @@
   - Warten noch Änderungen, wird der Inhalt verdeckt und erklärt. Meldet sich die erste Person wieder an, werden sie gespeichert. Verworfen werden sie nur auf ausdrücklichen Wunsch.
   - Wartet nichts, öffnet sich die Übersicht der neuen Person.
   - Ein Konto gilt gegenüber einem Gastzugang als andere Person. Änderungen des Gasts lassen sich danach in diesem Browser nicht mehr speichern, weil sein Zugang endet; die Seite sagt das.
-  - Geändert in 4.55.1: Beim Abmelden entfernt der Browser auch gemerkte Ansichten einzelner Boards.
+  - Geändert in 4.55.1: Beim Abmelden entfernt der Browser auch gemerkte Ansichten einzelner Boards, ebenso nach Untätigkeit, Sperre oder Ablauf der Sitzung.
 
 ### REQ-AUTH-019 Profilbild und Kurzbeschreibung
 - **Seit:** 4.41.0 · **Priorität:** Kann · **Status:** umgesetzt

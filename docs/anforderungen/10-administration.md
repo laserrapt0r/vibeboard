@@ -45,6 +45,7 @@
   - Administratoren können eigene Rolle und eigenen Status nicht über den Dialog ändern.
   - Geändert in 4.15.0: Ohne Mailserver bietet „Benutzer anlegen“ keine Einladung per E-Mail an, das Kennwort ist vorgewählt.
   - Geändert in 4.29.0: Boards mit Mitbesitzern gehen beim Löschen eines Kontos an diese ([REQ-BOARD-021](08-boards-teilen.md)); der Dialog weist darauf hin.
+  - Geändert in 4.55.1: „Sperre übernehmen“ macht aus einer Sperre der Benutzerverwaltung (SCIM) eine der Administration; dann hebt SCIM sie nicht mehr auf. Beim Herabstufen enden lokale Sitzungen, wenn sich nur die Administration lokal anmelden darf.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -57,6 +58,7 @@
   - Kennwort-Mindestlänge, Pwned-Passwords-Abgleich, Wegwerf-Domains sperren, eigene Sperr- und Erlaubnislisten für Domains.
   - Zwei-Faktor-Pflicht für Administratoren (nur aktivierbar, wenn das eigene Konto sie nutzt).
   - Virenscan: Status, „Uploads ohne Virenscanner sperren“, „bei nicht erreichbarem Scanner trotzdem annehmen“.
+  - Geändert in 4.55.1: Die Zwei-Faktor-Pflicht gilt nicht nur für die Verwaltung, sondern für alle Vorrechte: fremde Boards, Teams, Arbeitsbereiche und Zugriffstokens. Bis zum Einrichten arbeitet die Person mit dem, was ihr gehört oder freigegeben ist, und wird im Konto darauf hingewiesen. Das Einrichten ist immer möglich, auch mit dem Notzugang. Offene Verbindungen betroffener Konten bauen sich beim Einschalten neu auf.
 
 ### REQ-ADMIN-006 Mailserver
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt

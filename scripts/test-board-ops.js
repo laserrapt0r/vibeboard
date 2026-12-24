@@ -825,7 +825,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual(['neu1', 'neu2', 'neu3', 'neu4', 'neu5'].map((id) => b.elements.get(id).fileId), ['datei-ebene', undefined, undefined, undefined, undefined], 'nur Dateien dieses Boards, die die Person sehen kann');
     // Ohne Element auf dem Board: hochladende Person, Besitzer, und wer sie schon vor sich hatte
     const may = (uid, role, more = {}, at = b) => boards.mayOpenFile(at, { id: 'datei-frei', by: '2', open: false, ...more }, uid, role);
-    assert.deepStrictEqual([may('2', 'editor'), may('1', 'owner'), may('3', 'editor'), may('3', 'editor', { open: true }), may('3', 'editor', { by: null })], [true, true, false, true, false], 'Datei ohne Element');
+    assert.deepStrictEqual([may('2', 'editor'), may('1', 'owner'), may('3', 'editor'), may('3', 'editor', { open: true }), may('3', 'editor', { by: null })], [true, true, false, false, false], 'Datei ohne Element');
     boards.showedFile(b, '3', 'datei-frei');
     assert.ok(may('3', 'viewer') && !may('4', 'viewer'), 'nur wem ein alter Stand sie zeigte');
     add('versteckt', file('v1', 'datei-frei', 5010));
@@ -835,7 +835,19 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Eben offen gelöscht: Ausschneiden und Einfügen geht für alle, die sie sahen. Verborgen gelöscht: nur für die Moderation
     add('schnitt', file('s1', 'datei-frei'), file('s2', 'datei-tief', 5010));
     send(b, who('1', 'owner'), { op: 'delete', id: 's1' }, { op: 'delete', id: 's2' });
-    assert.ok(may('3', 'editor') && !may('3', 'editor', { id: 'datei-tief' }) && may('1', 'owner', { id: 'datei-tief' }), 'nach dem Löschen');
+    assert.ok(!may('3', 'editor') && !may('9', 'viewer', { open: true }) && !may('3', 'editor', { id: 'datei-tief' }) && may('1', 'owner', { id: 'datei-tief' }), 'nach dem Löschen öffnet sie niemand sonst');
+    ed.files.set('datei-tief', { id: 'datei-tief', by: '2', open: false });
+    put(file('s1', 'datei-frei'));
+    put(file('s1-kopie', 'datei-frei'));
+    put(file('s2', 'datei-tief'));
+    assert.deepStrictEqual(['s1', 's1-kopie', 's2'].map((id) => b.elements.get(id).fileId), ['datei-frei', 'datei-frei', undefined], 'zurückholen darf es, wer bearbeitet');
+    assert.ok(may('3', 'editor'), 'danach öffnen es wieder alle');
+    for (const id of ['s1', 's1-kopie', 's2']) b.elements.delete(id);
+    ed.files.set('datei-frei', { id: 'datei-frei', by: '2', open: true });
+    put(file('s3', 'datei-frei'));
+    assert.strictEqual(b.elements.get('s3').fileId, 'datei-frei', 'auch nach dem Entladen des Boards (Aufbewahrung)');
+    b.elements.delete('s3');
+    ed.files.set('datei-frei', { id: 'datei-frei', by: '2', open: false });
     b.deletedMeta.clear();
     const back = send(b, ed, { op: 'patch', id: 'neu1', set: { fileId: 'datei-geheim', x: 7 } });
     assert.ok(b.elements.get('neu1').fileId === 'datei-ebene' && b.elements.get('neu1').x === 0 && back.revert[0].el.fileId === 'datei-ebene', 'auch nicht nachträglich');

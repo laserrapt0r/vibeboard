@@ -77,7 +77,7 @@
   - Geändert in 4.16.0: Gastlinks gibt es zusätzlich mit der Stufe „Beiträge“, siehe [REQ-BOARD-011](#req-board-011-gaststufe-beiträge).
   - Geändert in 4.15.0: Der Beitritt ist auf 300 je Link in 10 Minuten begrenzt, je Adresse zählen nur Fehlversuche (20 in 10 Minuten). Die Beitrittsseite erlaubt 600 Abrufe je Adresse in 10 Minuten.
   - Geändert in 4.22.0: Jeder Gastlink kann ein Kennwort haben. Die Beitrittsseite nennt dann den Namen des Boards nicht ([REQ-BOARD-017](#req-board-017-kennwort-für-links)).
-  - Geändert in 4.55.1: Gäste erfahren nicht mehr, zu welchem Team ein Board gehört.
+  - Geändert in 4.55.1: Zu welchem Team ein Board gehört, erfahren nur Mitglieder des Teams und der Besitzer, auch in der Übersicht und im Feed.
 
 ### REQ-BOARD-007 Teams und Ordner
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -251,7 +251,7 @@
   - Seiten von PDF-Dateien, Textdateien, Vorschauen und „Seiten auf das Board legen“ funktionieren weiter. Dafür liefert `GET /api/boards/:id/files/:fid/view` PDF- und Textdateien aus; Office-Dateien ohne Vorschau sind nicht erreichbar.
   - Änderungen wirken sofort auf dem Server; offene Seiten passen ihre Menüs an.
   - Kopien beginnen ohne Einschränkung; „Nächste Retro“ übernimmt sie beim Besitzer. Das Sicherheitsprotokoll vermerkt Änderungen.
-  - Geändert in 4.55.1: Rechte, Kopiersperre und Verborgenes prüft das Duplizieren unmittelbar beim Anlegen der Kopie noch einmal.
+  - Geändert in 4.55.1: Rechte, Kopiersperre und Verborgenes prüft das Duplizieren unmittelbar beim Anlegen der Kopie noch einmal. Lassen sich die letzten Änderungen des Originals nicht speichern, entsteht keine Kopie mit altem Inhalt, sondern eine Meldung.
 
 ### REQ-BOARD-020 Suche in Board-Inhalten
 - **Seit:** 4.27.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -393,6 +393,7 @@
   - Domain-Regel und Einladungslink vergeben die einfache Mitgliedsrolle. Liegt eine offene Einladung als „Extern“ vor, gilt sie. Eine bestehende Rolle ändern beide nie. Nach dem Ausscheiden kommen Externe nur über eine neue Einladung zurück.
   - SCIM und Gruppen des Anmeldedienstes ordnen keine Teams zu und ändern die Teamrolle nicht. Wird das Konto der letzten verwaltenden Person gelöscht, rückt keine externe Person nach.
   - Geändert in 4.52.0: Arbeitsbereiche, denen das Team angehört, öffnen sich Externen dadurch nicht ([REQ-BOARD-036](#req-board-036-arbeitsbereiche)).
+  - Geändert in 4.55.1: Die Mitgliederzahl eines Boards zählt andere Externe für Externe nicht mit.
 
 ### REQ-BOARD-032 Neuigkeiten eines Boards
 - **Seit:** 4.46.0 · **Priorität:** Kann · **Status:** umgesetzt

@@ -143,6 +143,8 @@ networkPolicy:
   #   - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
   # "helm test" connects from this release's namespace; allow that too if you use it.
   appFrom: []
+  # Outgoing TCP ports ClamAV may use to download signatures. Add the port of your proxy or mirror, e.g. [80, 443, 3128].
+  clamavPorts: [80, 443]
 
 resources:
   requests:

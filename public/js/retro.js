@@ -471,7 +471,7 @@ export async function openSummary() {
       h('button', { class: 'btn small', onclick: () => navigator.clipboard.writeText(md).then(() => toast(T('Kopiert')), () => toast(T('Kopieren nicht möglich'))) }, T('Kopieren')),
       h('button', { class: 'btn small', onclick: () => download(safeName(app.name) + '-' + T('zusammenfassung') + '.md', new Blob([md], { type: 'text/markdown' })) }, T('Als Markdown herunterladen')),
       h('button', { class: 'btn small', onclick: () => printSummary(md) }, T('Drucken / PDF')),
-      isFacilitator() && app.boardMeta?.mailEnabled ? h('button', { class: 'btn small', onclick: () => send({ email: true }, (r) => T`Zusammenfassung verschickt, Empfänger: ${r.mailed}`) }, T('Per E-Mail an Beteiligte')) : null,
+      isFacilitator() && app.boardMeta?.mailEnabled ? h('button', { class: 'btn small', onclick: () => send({ email: true }, (r) => (typeof r.mailed === 'number' ? T`Zusammenfassung verschickt, Empfänger: ${r.mailed}` : T('Zusammenfassung verschickt'))) }, T('Per E-Mail an Beteiligte')) : null,
       isFacilitator() && app.boardMeta?.team ? h('button', { class: 'btn small', onclick: () => send({ webhook: true }, () => T('An den Team-Kanal geschickt (sofern ein Team-Webhook eingerichtet ist)')) }, T('An Team-Kanal')) : null),
     app.viewOnly || !app.canCopy ? null : h('div', { class: 'form-actions' }, h('button', { class: 'btn primary', onclick: () => {
       m.close();

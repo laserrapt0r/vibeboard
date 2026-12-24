@@ -170,7 +170,7 @@ async function handlePage(req, res, url) {
   }
   if (p === '/admin') {
     if (!user) return toLogin();
-    if (user.role !== 'admin') return redirect(res, '/');
+    if (!require('./lib/admin-rights').isAdminAccount(user)) return redirect(res, '/');
     return serveFile(res, page('admin.html'), noStore);
   }
   if (p === '/speaker.html') return serveFile(res, page('speaker.html')); // leeres Vortragsfenster, gefüllt vom Board

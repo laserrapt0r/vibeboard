@@ -220,7 +220,7 @@ function ended(idle = true) {
   if (locked || leaving) return;
   const keep = unsaved();
   closeWarning();
-  if (me?.guest) forgetBoards();
+  forgetBoards(); // auch vor dem Verdecken: Ungespeichertes liegt im Tab, nicht dort
   if (me?.guest) return leave('/g/beendet' + (idle ? '?idle=1' : ''));
   if (!keep) return leave(`/login?${idle ? 'idle=1&' : ''}next=${encodeURIComponent(location.pathname + location.search)}`);
   lock();

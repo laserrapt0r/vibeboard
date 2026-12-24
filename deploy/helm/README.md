@@ -57,6 +57,7 @@ database always needs `auth.postgresPassword` or `auth.existingSecret`.
 | `kerberos.enabled=true`, `kerberos.keytabSecret`, `kerberos.configMap` | Kerberos single sign-on |
 | `networkPolicy.enabled` | Only the app reaches database, scanner and converter; the converter has no way out, the scanner only to its signatures |
 | `networkPolicy.appFrom` | Restrict who may connect to the app, for example to your ingress controller |
+| `networkPolicy.clamavPorts` | Ports the scanner may use to fetch signatures (80 and 443); add your proxy's port if it needs one |
 
 All settings are described in `values.yaml`.
 

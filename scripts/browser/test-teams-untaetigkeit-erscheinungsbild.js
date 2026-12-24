@@ -265,8 +265,12 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     await login(B, ...BEN);
     await B.goto(BASE + '/board/' + id + transport, { waitUntil: 'load' });
     await ready(B);
+    const traces = () => B.evaluate((id) => Object.keys(localStorage).filter((k) => k.includes(id)).length, id);
+    await B.evaluate((id) => localStorage.setItem('vibeboard.view.' + id, '{"x":0,"y":0,"z":1}'), id);
+    ok((await traces()) > 0, 'der Browser merkt sich den Ausschnitt des Boards');
     await age(ben, 6);
     await until(B, 'abgemeldet zur Anmeldeseite', (id) => location.pathname === '/login' && new URLSearchParams(location.search).get('next')?.startsWith('/board/' + id) && document.body.textContent.includes('weil länger nichts geschehen ist'), id);
+    ok((await traces()) === 0, 'danach verrät der Browser nicht mehr, auf welchen Boards die Person war');
   }
 
   // Dasselbe ohne Leerlaufregel: Ben ist einfach nicht mehr angemeldet

@@ -37,7 +37,7 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     for (let i = 0; i < data.length; i += 997) data[i] = i % 251;
     let reads = [], gone = false, ranges = true;
     const server = http.createServer(async (req, res) => {
-      const sent = await sendStored(req, res, { user: { id: req.headers['x-person'] || '1' }, boardId: 'b', size: data.length, version: 'v1', headers: { 'Content-Type': 'video/mp4' }, ranges, read: async (from, length) => {
+      const sent = await sendStored(req, res, { user: { id: req.headers['x-person'] || '1' }, boardId: 'b', size: data.length, version: 'v1', headers: { 'Content-Type': 'video/mp4' }, ranges, again: async () => {}, read: async (from, length) => {
         reads.push(length);
         return gone ? null : data.subarray(from, from + length);
       } });
@@ -90,11 +90,35 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
       res.on('close', () => resolve({ n, complete: res.complete }));
     }));
     assert.deepStrictEqual(await load(), { n: size, complete: true }, 'mit Recht: vollständig');
-    assert.strictEqual(checks, 39, 'geprüft vor jedem weiteren Stück');
+    assert.strictEqual(checks, 40, 'geprüft vor jedem Stück');
     [checks, allow] = [0, 3];
     const cut = await load();
     assert.ok(!cut.complete && cut.n <= 4 * PIECE, `nach dem Entzug kommt nichts mehr: ${cut.n}`);
     server.close();
+    // Ohne diese Prüfung keine Auslieferung: Sonst bräche nur eine langsame ab, und das still
+    await assert.rejects(sendStored({ headers: {} }, {}, { user: { id: '1' }, boardId: 'b', size: 1, version: 'v1', headers: {}, read: async () => Buffer.alloc(1) }), TypeError);
+    // Während des Wartens auf einen Leseplatz endet das Recht: Das wartende Stück geht nicht mehr hinaus
+    let right = true, given = 0, open;
+    const hold = new Promise((r) => (open = r));
+    const slow = http.createServer((req, res) => sendStored(req, res, {
+      user: { id: '7' }, boardId: 'b', size: 10, version: 'v1', headers: {}, againMs: 50,
+      read: async (from, length) => {
+        given++;
+        await hold;
+        return Buffer.alloc(length);
+      },
+      again: async () => {
+        if (!right) throw new Error('kein Recht mehr');
+      },
+    }).catch(() => res.writeHead(403).end())).listen(0);
+    await new Promise((r) => slow.once('listening', r));
+    const four = Array.from({ length: 4 }, () => get(slow.address().port, {}));
+    while (given < 3) await new Promise((r) => setTimeout(r, 5)); // drei Plätze je Person, die vierte wartet
+    right = false;
+    setTimeout(open, 100);
+    assert.deepStrictEqual((await Promise.all(four)).map((r) => r.status).sort(), [200, 200, 200, 403], 'das Warten zählt mit');
+    assert.strictEqual(given, 3);
+    slow.close();
   }
 
   /* ---- Plätze ---- */

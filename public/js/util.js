@@ -208,7 +208,9 @@ export function endIdle(guest) {
   idleOver = true;
   // Die Anmelde- und Gastseiten erklären es selbst
   if (/^\/(login|g)(\/|$)/.test(location.pathname)) return;
-  if (!idle?.signedOut(true)) location.href = guest ? '/g/beendet?idle=1' : '/login?idle=1&next=' + encodeURIComponent(location.pathname + location.search);
+  if (idle?.signedOut(true)) return;
+  forgetBoards();
+  location.href = guest ? '/g/beendet?idle=1' : '/login?idle=1&next=' + encodeURIComponent(location.pathname + location.search);
 }
 
 /* Ein offenes Board gehört der Person, für die es geladen wurde. Meldet sich im selben Browser jemand anderes an, lehnt der Server Anfragen
@@ -638,6 +640,7 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
     if (idleOver || idle?.signedOut()) throw Object.assign(new Error(T('Nicht angemeldet')), { code: 'auth' });
     // Ungespeicherte Arbeit im Tab: nicht wegnavigieren, sondern zur Anmeldung in einem neuen Tab bitten
     if (authLost && authLost()) throw Object.assign(new Error(T('Nicht angemeldet')), { code: 'auth' });
+    forgetBoards();
     location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
     throw Object.assign(new Error(T('Nicht angemeldet')), { code: 'auth' });
   }
@@ -656,7 +659,7 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
 // Beitrag eines Kommentars in einer Zeile; ein Bild ohne Text bekommt ein Zeichen (wie messageLabel in lib/activity.js)
 export const messageLabel = (m) => String(m?.text || (m?.images?.length ? '🖼️' : m?.voice ? '🎤' : ''));
 
-// Nach dem Abmelden verrät dieser Browser der nächsten Person nicht, auf welchen Boards die vorige war. Allgemeine Vorlieben (Design, Farben)
+// Nach dem Abmelden (auch durch Untätigkeit, Sperre oder abgelaufene Sitzung) verrät dieser Browser der nächsten Person nicht, auf welchen Boards die vorige war. Allgemeine Vorlieben (Design, Farben)
 // bleiben. Vermerkt wird danach nichts mehr, denn beim Verlassen der Seite speichern manche Ansichten noch ihren Stand.
 const BOARD_PREF = /^vibeboard\.(view|views|layersOff|pins|kanbanBy|kanbanRows|timelineBy|matrixCols|matrixRows|cardsHideEmpty)\.|^vibeboard\.dashView$/;
 let forgotten = false;
