@@ -1742,6 +1742,7 @@ export function initCollab() {
   });
   s.on('error', (err) => toast(err, 5000));
   s.on('blocked', (why) => app.emit('blocked', why));
+  s.texts.onLost = (...given) => app.emit('textLost', ...given);
   s.on('boardInfo', ({ description, icon, status }) => Object.assign(app.boardMeta, { description, icon, status }));
   s.on('boardTags', (msg) => {
     app.boardMeta.tags = msg.tags;

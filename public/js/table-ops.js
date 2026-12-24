@@ -100,8 +100,8 @@
         const [r, c, text] = e;
         if (!inside(r, c)) continue;
         while (out.cells.length <= r) out.cells.push([]);
-        // Eine Zelle aus älteren Boards kann länger sein: Sie lässt sich kürzen, ohne dass ihr Ende abgeschnitten wird
-        out.cells[r][c] = cellText(text).slice(0, Math.max(10000, String(out.cells[r][c] ?? '').length));
+        // Hier wird nie gekürzt: Über zu lange Zellen entscheidet der Server (element-limits.js), im Browser schon das Eingabefeld
+        out.cells[r][c] = cellText(text);
       }
     }
     if (Array.isArray(p.styles) && p.styles.length) {

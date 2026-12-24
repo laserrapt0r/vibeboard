@@ -6818,8 +6818,8 @@
 "Übersetzt die Texte der ausgewählten Elemente. Formeln und Tabellenspalten mit festem Feldtyp bleiben, wie sie sind.": "Translates the texts of the selected elements. Formulas and table columns with a fixed field type stay as they are.",
 "Zielsprache": "Target language",
 "Übersetzung übernommen": "Translation applied",
-"Übernommen. 1 Text blieb unverändert: Er ist gesperrt oder wurde inzwischen geändert.": "Applied. 1 text was left unchanged: it is locked or has been changed in the meantime.",
-"Übernommen. {0} Texte blieben unverändert: Sie sind gesperrt oder wurden inzwischen geändert.": "Applied. {0} texts were left unchanged: they are locked or have been changed in the meantime.",
+"Übernommen. 1 Text blieb unverändert: Er ist gesperrt, wurde inzwischen geändert oder würde zu lang.": "Applied. 1 text was left unchanged: it is locked, has been changed in the meantime or would become too long.",
+"Übernommen. {0} Texte blieben unverändert: Sie sind gesperrt, wurden inzwischen geändert oder würden zu lang.": "Applied. {0} texts were left unchanged: they are locked, have been changed in the meantime or would become too long.",
 "Für 1 Text kam keine brauchbare Übersetzung. Er bleibt, wie er ist.": "There was no usable translation for 1 text. It stays as it is.",
 "Für {0} Texte kam keine brauchbare Übersetzung. Sie bleiben, wie sie sind.": "There was no usable translation for {0} texts. They stay as they are.",
 "Bisher": "Current",
@@ -7007,6 +7007,7 @@
 "Ein Board darf beim Anlegen höchstens 100.000 Elemente enthalten.": "A new board can contain at most 100,000 elements.",
 "Es wurden zu viele Dateien mit Schadsoftware gefunden. Der Rest wurde nicht mehr geprüft.": "Too many files with malware were found. The rest was not checked.",
 "Bitte wähle eine Person.": "Please choose a person.",
+"Gerade melden sich sehr viele an. Bitte lade diese Seite gleich neu.": "A lot of people are signing in right now. Please reload this page in a moment.",
 "Gerade melden sich sehr viele an. Bitte versuche es gleich noch einmal.": "A lot of people are signing in right now. Please try again in a moment.",
 "Die Boards dieser Vorlage würden zu groß. Verwende sie über eine kürzere Adresse oder teile sie auf.": "The boards of this template would become too large. Use it through a shorter address or split it up.",
 "In einer Nachricht lassen sich höchstens 50 Personen erwähnen.": "You can mention at most 50 people in one message.",
@@ -7026,5 +7027,12 @@
 "Nicht übernommen: Ein Text ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "Not applied: a text is too long, or an element is too large or too far out.",
 "Ein Label darf höchstens {0} Zeichen lang sein.": "A label can be at most {0} characters long.",
 "Zu lang: Hier sind höchstens {0} Zeichen möglich.": "Too long: at most {0} characters are possible here.",
-"Das Element ist zu groß oder liegt zu weit außen.": "The element is too large or too far out."
+"Das Element ist zu groß oder liegt zu weit außen.": "The element is too large or too far out.",
+"Nicht übernommener Text": "Text not applied",
+"Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.": "This would have made the text too long. Copy what you want to keep from here.",
+"Nicht gespeichert: Ein Text ist zu lang.": "Not saved: a text is too long.",
+"Nicht ersetzt: Der Text würde zu lang.": "Not replaced: the text would become too long.",
+" · 1 Stelle nicht: Der Text würde zu lang": " · 1 match not: the text would become too long",
+" · {0} Stellen nicht: Die Texte würden zu lang": " · {0} matches not: the texts would become too long",
+"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "The link stays in place: a text in the original is too long, or an element is too large or too far out."
 }

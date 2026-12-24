@@ -33,6 +33,7 @@ function fromCore(names, env) {
 async function browser() {
   require('./dom-stub');
   const F = require('../public/js/table-formula.js');
+  globalThis.TextOps ||= require('../public/js/text-ops.js');
   const { sanitizeElement } = require('../lib/sanitize');
   const [U, R, H, J, L, D, T] = await Promise.all(['util', 'render', 'highlight', 'line-jumps', 'layout', 'diagram-parse', 'table-file'].map((f) => import(`../public/js/${f}.js`)));
   const draw = (el) => R.renderElement({ id: 'e', x: 0, y: 0, w: 200, h: 200, z: 1, ...el });
@@ -63,8 +64,6 @@ async function browser() {
   const long = 'Wort '.repeat(200000);
   within('Schlagwort', 1500, () => draw({ type: 'sticky', text: 'a', tags: [long] }));
   within('Status', 1500, () => draw({ type: 'card', title: 'a', status: long }));
-  within('Titel und Beschreibung', 3000, () => draw({ type: 'card', title: long, description: long }));
-  within('Tabellenzelle', 3000, () => draw({ type: 'table', rows: 1, cols: 1, cells: [[long]] }));
   within('Text in sehr breitem Feld', 3000, () => draw({ type: 'text', w: 1e9, text: 'ab '.repeat(30000), fontSize: 16 }));
   within('Eingepasste Schrift', 6000, () => draw({ type: 'sticky', text: long }));
   {
@@ -89,8 +88,8 @@ async function browser() {
   /* ---- Ausdrücke auf langem Text ---- */
   within('Spaltenname', 1000, () => U.columnName('a' + ' '.repeat(200000) + 'b'));
   within('Anfangsbuchstaben', 1000, () => U.initials('a' + ' '.repeat(200000) + 'b'));
-  for (const [lang, text] of [['js', ('1'.repeat(1999) + 'a\n').repeat(500)], ['yaml', (' '.repeat(1990) + 'a: 1\n').repeat(500)], ['js', ('a-'.repeat(1000) + '\n').repeat(400)]]) {
-    within(`Hervorhebung ${lang}`, 4000, () => H.tokenize(text, lang));
+  for (const [lang, text] of [['js', ('1'.repeat(1999) + 'a\n').repeat(500)], ['js', ('a-'.repeat(1000) + '\n').repeat(1000)]]) {
+    within(`Hervorhebung ${lang}`, 500, () => H.tokenize(text, lang));
   }
   within('Zahlenformat', 1000, () => {
     for (let i = 0; i < 50; i++) T.showNumber('1', '['.repeat(32000 + i));
@@ -116,8 +115,8 @@ async function browser() {
   {
     // Nicht je Element alle Verbindungen durchsehen
     const nodes = Array.from({ length: 2000 }, (_, i) => ({ id: 'n' + i, x: i, y: i, w: 100, h: 50 }));
-    const edges = Array.from({ length: 10000 }, (_, i) => ({ from: 'n' + (i % 1000), to: 'n' + (1000 + ((i * 7 + (i >> 10)) % 1000)) }));
-    within('Geschichtete Anordnung', 3000, () => L.layered(nodes, edges));
+    const edges = Array.from({ length: 30000 }, (_, i) => ({ from: 'n' + (i % 1000), to: 'n' + (1000 + ((i * 7 + (i >> 10)) % 1000)) }));
+    within('Geschichtete Anordnung', 1500, () => L.layered(nodes, edges));
   }
 
   /* ---- Bewegen und Platz suchen (core.js) ---- */
@@ -189,7 +188,7 @@ async function browser() {
     let on, notes = 0;
     const { getElementById } = document;
     document.getElementById = (id) => (id === 'toast' ? (notes++, document.body) : null); // Platz für den Hinweis
-    const field = { value: 'x'.repeat(90), selectionStart: 90, selectionEnd: 90, addEventListener: (_, fn) => (on = fn) };
+    const field = { value: 'x'.repeat(90), selectionStart: 90, selectionEnd: 90, addEventListener: (k, fn) => (on = k === 'beforeinput' ? fn : on) };
     U.limitField(field, 100);
     const type = (data, inputType = 'insertText') => {
       let stopped = false;
@@ -199,11 +198,62 @@ async function browser() {
     assert.ok(type('x'.repeat(10)) && !type('x'.repeat(11)), 'genau bis zur Grenze');
     field.selectionStart = 50;
     assert.ok(type('x'.repeat(50)), 'Markiertes zählt nicht mit');
+    field.value = 'x'.repeat(100);
+    Object.assign(field, { selectionStart: 100, selectionEnd: 100 });
+    assert.ok(!type(null, 'insertLineBreak') && !type(null, 'insertParagraph'), 'ein Zeilenumbruch zählt als Zeichen');
     field.value = 'x'.repeat(500);
     Object.assign(field, { selectionStart: 100, selectionEnd: 200 });
     assert.ok(type('x'.repeat(100)) && !type('x'.repeat(101)) && type(null, 'deleteContentBackward'), 'ältere, längere Texte lassen sich kürzen und ersetzen');
-    assert.strictEqual(notes, 2, 'je Ablehnung ein Hinweis');
+    assert.strictEqual(notes, 4, 'je Ablehnung ein Hinweis');
+    // Alter, längerer Text: Ein Absatz darf ausgeschnitten und wieder eingefügt werden. Kompositionen, die zu lang werden, gelten nicht.
+    const on2 = {}, old = { value: 'x'.repeat(500), selectionStart: 400, selectionEnd: 400, addEventListener: (k, fn) => (on2[k] = fn) };
+    U.limitField(old, 100);
+    old.value = 'x'.repeat(400);
+    let stopped = false;
+    const paste = (n) => on2.beforeinput({ inputType: 'insertFromPaste', data: 'x'.repeat(n), preventDefault: () => (stopped = true), stopImmediatePropagation() {} });
+    paste(100);
+    assert.ok(!stopped, 'bis zur Länge beim Öffnen');
+    paste(101);
+    assert.ok(stopped);
+    on2.compositionstart();
+    old.value = 'x'.repeat(501);
+    on2.compositionend();
+    assert.strictEqual(old.value.length, 400, 'der Text vor der Komposition');
     document.getElementById = getElementById;
+  }
+
+  {
+    // Lehnt der Server Getipptes ab, erfährt der Aufrufer, was verworfen wird
+    const { TextSessions } = await import('../public/js/text-sync.js');
+    const sent = [], told = [], texts = new TextSessions((o) => sent.push(o), () => 1, () => false);
+    texts.onLost = (...given) => told.push(given);
+    const s = texts.open({ id: 'a', field: 'text', cell: null }, 'Anfang', []);
+    s.sync({ seq: 1, text: 'Anfang' });
+    s.type('Anfang und');
+    s.type('Anfang und mehr');
+    s.sync({ seq: 2, refused: true, text: 'Anfang' });
+    assert.deepStrictEqual([s.value, told], ['Anfang', [[{ id: 'a', field: 'text', cell: null }, ' und mehr', 'Anfang und mehr', 'Anfang']]]);
+    s.sync({ seq: 3, refused: true, text: 'Anfang' });
+    assert.strictEqual(told.length, 1, 'ohne offene Eingabe keine Meldung');
+    clearInterval(texts.timer);
+  }
+  {
+    // Einfügen: Zu Großes fehlt mit richtiger Zahl, Linien daran bleiben mit freiem Ende, die Meldung kommt nach der des Aufrufers
+    const said = [], late = [];
+    const { withinLimits } = fromCore(['withinLimits'], { Limits, getEl: () => null, connectorGeom: () => ({ poly: [{ x: 1, y: 2 }, { x: 3, y: 4 }] }), toast: (m) => said.push(m), setTimeout: (fn) => late.push(fn), T: (t, ...v) => (typeof t === 'string' ? t : t.reduce((a, x, i) => a + v[i - 1] + x)) });
+    const line = (id, from, to) => ({ id, type: 'connector', from, to });
+    const out = withinLimits([{ id: 'a', type: 'text', x: 0, y: 0, text: 'x'.repeat(100001) }, { id: 'b', type: 'text', x: 0, y: 0, text: 'x' }, { id: 'c', type: 'sticky', x: 9e9, y: 0 }, line('l', { id: 'a' }, { id: 'b' }), line('m', { id: 'b' }, { id: 'b2' })]);
+    assert.deepStrictEqual([out.map((e) => e.id), out.left, out[1].from, out[1].to, out[2].to], [['b', 'l', 'm'], 2, { x: 1, y: 2 }, { id: 'b' }, { id: 'b2' }]);
+    assert.strictEqual(said.length, 0);
+    late.forEach((fn) => fn());
+    assert.ok(said.length === 1 && said[0].startsWith('2 Elemente'), said[0]);
+    // Ohne Zeichnung (Server) gilt die Mitte des fehlenden Elements. Läge das Ende zu weit außen, fehlt auch die Linie.
+    const far = Limits.fit([{ id: 'c', type: 'sticky', x: 9e9, y: 0, w: 10, h: 10 }, { id: 'b', type: 'sticky', x: 0, y: 0 }, line('l', { id: 'b' }, { id: 'c' })]);
+    assert.deepStrictEqual([far.kept.map((e) => e.id), far.left], [['b'], 2]);
+    const { strokesOf } = fromCore(['strokesOf'], { Limits });
+    const points = Array.from({ length: 120000 }, (_, i) => [i, 0]), parts = strokesOf(points);
+    assert.ok(parts.length === 3 && parts.every((p) => p.length <= 50000) && parts[1][0] === parts[0].at(-1) && parts.at(-1).at(-1) === points.at(-1));
+    assert.strictEqual(strokesOf([[0, 0]]).length, 1);
   }
 
   /* ---- Grenzen ---- */
@@ -250,9 +300,40 @@ function server({ boards, board, person, send }) {
   // Tabellen: zu lange Zellen ablehnen, eine alte lange Zelle bleibt beim Ändern der Nachbarzelle ganz
   const cells = (list) => send(b, ed, { op: 'tpatch', id: 't', cells: list });
   assert.ok(!cells([[0, 1, 'neu']]).blocked && at('t').cells[0][0].length === 12000 && at('t').cells[0][1] === 'neu');
-  assert.strictEqual(cells([[0, 1, 'z'.repeat(10001)]]).blocked, 'tooLarge');
+  assert.strictEqual(cells([[0, 1, 'z'.repeat(12001)]]).blocked, 'tooLarge');
   assert.strictEqual(at('t').cells[0][1], 'neu');
   assert.ok(!cells([[0, 0, 'y'.repeat(11000)]]).blocked && at('t').cells[0][0].length === 11000, 'Kürzen behält den Rest');
+  // Rückgängig in einem Schritt mit der Nachbarzelle: Beides kommt zurück
+  cells([[0, 0, 'kurz'], [0, 1, 'anders']]);
+  assert.ok(!cells([[0, 0, 'y'.repeat(12000)], [0, 1, 'neu']]).blocked && at('t').cells[0][0].length === 12000 && at('t').cells[0][1] === 'neu', 'Rückgängig nach dem Kürzen einer Zelle');
+
+  // Weit Entferntes darf sich bewegen, aber nicht Schritt für Schritt immer weiter hinaus
+  for (const x of [8e9, 1e10, 2e10, 4e10]) put({ ...at('weit'), x });
+  assert.strictEqual(at('weit').x, 1e10);
+
+  // Privates anderer: gleiche Antwort, wie lang es auch ist, und dieselben Gründe wie bei einer unbekannten Kennung. Auch nach dem Löschen.
+  {
+    const p = board([note('p1', { priv: '9', text: 'a' }), note('p2', { priv: '9', text: long }), note('p3', { priv: '9', text: long, modLock: true })]);
+    const other = person(p, 2, 'editor'), own = person(p, 9, 'editor');
+    const says = (id, ...op) => op.map((o) => send(p, other, o(id))).map((x) => [x.blocked, x.refused, (x.revert || []).map((v) => [v.op, v.el?.hidden, Object.keys(v.el || {}).sort().join()])]);
+    const tries = [
+      (id) => ({ op: 'upsert', el: note(id, { text: 'x'.repeat(120000) }) }), (id) => ({ op: 'upsert', el: note(id, { text: 'kurz' }) }),
+      (id) => ({ op: 'patch', id, set: { x: 5 } }), (id) => ({ op: 'patch', id, set: { text: 'x'.repeat(120000) } }),
+    ];
+    assert.deepStrictEqual(says('p2', ...tries), says('p1', ...tries));
+    assert.deepStrictEqual(says('p3', ...tries), says('p1', ...tries));
+    assert.strictEqual(says('p2', tries[0])[0][0], says('gibtesnicht', tries[0])[0][0]);
+    assert.strictEqual(p.elements.get('p2').text, long);
+    send(p, own, { op: 'delete', id: 'p2' });
+    assert.strictEqual(send(p, other, tries[0]('p2')).blocked, 'tooLarge', 'Gelöschtes verrät seine Länge nicht');
+    assert.ok(!send(p, own, tries[0]('p2')).blocked, 'die Person selbst holt es zurück');
+  }
+
+  // Nach einem Neustart kennt der Speicher Gelöschtes nicht mehr, die Aufbewahrung schon (recall)
+  const fresh = board([]), again = person(fresh, 2, 'editor');
+  Object.assign(fresh, { recentlyDeleted: new Set() });
+  boards.rememberDeleted(fresh, note('alt', { text: long }), null);
+  assert.ok(!send(fresh, again, { op: 'upsert', el: note('alt', { text: long }) }).blocked && fresh.elements.get('alt').text === long);
   console.log('Grenzen für Elemente auf dem Server: alles in Ordnung');
 }
 

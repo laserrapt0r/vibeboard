@@ -91,6 +91,18 @@ async function background() {
   await settle(50);
   stuck.open();
   await until(() => box.open() === 0);
+  // Was entfällt, steht vollzählig im Protokoll: das Erste sofort, der Rest zusammengezählt
+  const lines = [], write = process.stderr.write, writeOut = process.stdout.write;
+  process.stderr.write = process.stdout.write = (line, ...rest) => (/entfallen/.test(line) ? !!lines.push(String(line)) : write.call(process.stderr, line, ...rest));
+  try {
+    const full = outbox('voll', { running: 1, waiting: 0, tellMs: 30 });
+    for (let i = 0; i < 5; i++) assert.strictEqual(full.put('z', () => {}), false);
+    await sleep(100);
+  } finally {
+    Object.assign(process.stderr, { write });
+    Object.assign(process.stdout, { write: writeOut });
+  }
+  assert.ok(lines.length === 2 && /1/.test(lines[0]) && /4/.test(lines[1]), `gemeldet: ${lines}`);
 }
 
 /* ---- Wer viele erwähnt: Beitrag bleibt, Meldungen sind begrenzt ---- */
@@ -198,6 +210,9 @@ async function tickets() {
     const b = board([]);
     await assert.rejects(trackers.sync(b.id), (e) => e.status === 424 && /zu vielen Daten/.test(e.message));
     assert.ok(sent < 25 && ended, `Abruf läuft nach der Grenze weiter: ${sent} MB`);
+    // Kennung am Anfang der Antwort (BOM), wie sie manche Zwischenstationen hinzufügen: weiterhin lesbar
+    global.fetch = async () => new Response(Buffer.from('\uFEFF{"issues":[],"isLast":true}'), { status: 200 });
+    await trackers.sync(b.id);
     // Ein langsamer Durchgang: Der nächste Takt fängt keinen zweiten an
     const hold = latch();
     let rounds = 0;
@@ -240,7 +255,7 @@ function memory() {
 }
 
 /* ---- Fingerabdruck geprüfter Inhalte ---- */
-function reviewed() {
+async function reviewed() {
   const review = require('../lib/review-content'), ReviewArea = require('../public/js/review-area.js'), { comparable } = require('../lib/doc-body');
   // Die Rechnung, mit der gespeicherte Entscheidungen entstanden sind. Weicht das Ergebnis ab, gälten sie als überholt: nie an den Code in lib/ angleichen
   const VOLATILE = new Set(['z', 'reactions', 'author', 'locked', 'modLock', 'groupId', 'votes', 'ext']);
@@ -273,9 +288,9 @@ function reviewed() {
   const first = at('f');
   reads = 0;
   for (let i = 0; i < 40; i++) assert.strictEqual(at('f'), first);
-  assert.ok(reads === 0 && review.hashKnown(b, b.elements.get('f')), 'Unverändertes wird nicht neu gerechnet');
+  assert.strictEqual(reads, 0, 'Unverändertes wird nicht neu gerechnet');
   set('aussen', { text: 'anders' });
-  assert.ok(review.hashKnown(b, b.elements.get('f')), 'Änderungen anderswo zählen nicht');
+  assert.ok(at('f') === first && reads === 0, 'Änderungen anderswo zählen nicht');
   for (const change of [() => set('zettel', { text: 'neu' }), () => set('zettel', { x: 1200 }), () => set('aussen', { x: 200 }), () => set('f', { title: 'Zweiter' }), () => b.elements.delete('Ähre')]) {
     const was = at('f');
     change();
@@ -284,6 +299,103 @@ function reviewed() {
   const was = at('f');
   set('zettel', { reactions: {}, votes: 9, z: 88 });
   assert.strictEqual(at('f'), was, 'Reaktionen sind kein Inhalt');
+
+  // Viele Prüfungen auf einem großen Board: Beim zweiten Öffnen sieht niemand mehr nach, was wozu gehört, und das Rechnen lässt andere dazwischen
+  const reviews = require('../lib/reviews');
+  let looked = 0;
+  const notes = Array.from({ length: 8000 }, (_, i) => {
+    const e = { id: 'n' + i, type: 'sticky', y: 10, w: 10, h: 10, text: 'x', z: 1 };
+    Object.defineProperty(e, 'x', { enumerable: true, get: () => (looked++, (i % 200) * 100 + 5) });
+    return e;
+  });
+  const big = board([...Array.from({ length: 200 }, (_, i) => ({ id: 'r' + i, type: 'frame', x: i * 100, y: 0, w: 90, h: 90, title: 'R' + i, z: 0 })), ...notes]);
+  answers((sql) => {
+    if (/^SELECT r\.\*, COALESCE/.test(sql)) return Array.from({ length: 200 }, (_, i) => ({ id: String(i), board_id: big.id, element_id: 'r' + i, created_by: '1', created_at: new Date(), round: 1 }));
+    if (/FROM review_people p JOIN/.test(sql)) return Array.from({ length: 200 }, (_, i) => ({ review_id: String(i), user_id: '1', name: 'P1', decision: 'approved', decided_at: new Date(), content_hash: 'alt' }));
+    return null;
+  });
+  let turnsBetween = 0, listing = true;
+  const between = () => listing && (turnsBetween++, setImmediate(between));
+  between();
+  const list = await reviews.list(big.id, { id: '1' }, 'owner');
+  listing = false;
+  assert.ok(list.length === 200 && list.every((r) => r.status === 'outdated') && looked > 0 && turnsBetween > 3, `${list.length} ${turnsBetween}`);
+  for (const i of [0, 77, 199]) assert.strictEqual(review.contentHash(big, big.elements.get('r' + i)), stored(big, big.elements.get('r' + i)));
+  looked = 0;
+  await reviews.list(big.id, { id: '1' }, 'owner');
+  assert.strictEqual(looked, 0, 'Bekanntes wird nicht noch einmal durchsucht');
+}
+
+/* ---- Ohne gzip: Alle bekommen denselben entpackten Inhalt ---- */
+async function embedding() {
+  const embeds = require('../lib/embeds');
+  const b = board([{ id: 's', type: 'sticky', x: 0, y: 0, w: 9, h: 9, text: 'x'.repeat(5000), z: 1 }]), e = { id: '1', board_id: b.id, frame_id: null };
+  const get = (o) => embeds.deliver(e, { ip: '192.0.2.1', ...o });
+  const packed = await get({ packed: true }), first = await get({}), more = await Promise.all([get({}), get({})]);
+  assert.ok(JSON.parse(first.body).elements.length === 1 && packed.body.length < first.body.length);
+  assert.ok([await get({}), ...more].every((r) => r.body === first.body), 'jeder Abruf entpackt für sich');
+  assert.ok((await get({ packed: true })).body === packed.body);
+  // Etwas außerhalb des Gezeigten ändert sich: neuer Aufbau, derselbe Inhalt
+  b.seq++;
+  b.elements.set('k', { id: 'k', type: 'comment', x: 0, y: 0, thread: [] });
+  const real = Date.now;
+  Date.now = () => real() + 60000;
+  try {
+    const again = await get({});
+    assert.ok(again.etag === first.etag && again.body === first.body);
+  } finally {
+    Date.now = real;
+  }
+}
+
+/* ---- Boards, an denen noch jemand arbeitet, bleiben im Speicher; auf verworfene geht nichts mehr ---- */
+async function handedOver() {
+  const old = Date.now() - 3600000, b = board([], { lastActive: old, loadedAt: old });
+  const free = boards.hold(b.id, { uid: '1' });
+  boards.sweep();
+  assert.strictEqual(boards.cache.get(b.id), b, 'eine Anfrage arbeitet daran');
+  free();
+  boards.sweep();
+  assert.ok(!boards.cache.has(b.id));
+  const sender = { uid: '1', role: 'owner', user: { name: 'P1', color: '#000', clientId: 'c1' } }, ops = [{ op: 'upsert', el: { id: 'e1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'a' } }];
+  assert.throws(() => boards.applyOps(b, ops, sender), { status: 409 }, 'entladen');
+  const next = board([], { id: b.id });
+  assert.throws(() => boards.applyOps(b, ops, sender), { status: 409 }, 'inzwischen neu geladen');
+  boards.applyOps(next, ops, sender);
+  assert.ok(next.elements.has('e1') && !b.elements.has('e1'), 'am aktuellen Stand geht es');
+  boards.assertWritable({ id: 'zeile', archived: false }); // Zeile aus der Datenbank
+  // Ticketabgleich: Was nur er lud, geht bald. Was danach jemand anderes lud, bleibt wie jedes andere
+  const mine = board([]), theirs = board([]);
+  await boards.load(mine.id, { background: true });
+  await boards.load(theirs.id, { background: true });
+  await boards.load(theirs.id);
+  boards.retire(mine.id);
+  boards.retire(theirs.id);
+  boards.sweep({ now: Date.now() + 90000 });
+  assert.deepStrictEqual([boards.cache.has(mine.id), boards.cache.has(theirs.id)], [false, true]);
+}
+
+/* ---- Verbindung endet, bevor jemand zuhört ---- */
+async function hungUp() {
+  const { turns } = require('../lib/gate'), { readRaw } = require('../lib/http');
+  const place = turns({ running: 1, waitMs: 50, message: 'voll' }), gone = Object.assign(new EventEmitter(), { destroyed: true });
+  assert.strictEqual(await status(place('a', gone)), 429);
+  (await place('b'))(); // der Platz ist frei
+  const { Readable } = require('stream');
+  const request = () => Object.assign(new Readable({ read() {} }), { headers: {}, socket: { remoteAddress: '192.0.2.1' } });
+  const ends = (p) => Promise.race([p.then(() => 'gelesen', (e) => e.code), sleep(500).then(() => 'hängt')]);
+  const early = request(), late = request(), whole = request();
+  early.destroy();
+  await sleep(5);
+  assert.strictEqual(await ends(readRaw(early, 100)), 'ECONNRESET', 'schon beendet');
+  const reading = ends(readRaw(late, 100));
+  late.push('halb');
+  await sleep(5);
+  late.destroy();
+  assert.strictEqual(await reading, 'ECONNRESET', 'mittendrin beendet');
+  whole.push('ganz');
+  whole.push(null);
+  assert.strictEqual(String(await readRaw(whole, 100)), 'ganz');
 }
 
 /* ---- Nicht geladene Boards bleiben draußen ---- */
@@ -344,6 +456,17 @@ async function signIn() {
   assert.strictEqual(await status(left), 429);
   assert.deepStrictEqual(await Promise.all(many), Array(10).fill(true), 'alle hinter derselben Adresse kommen dran');
   assert.strictEqual(started, 10, 'für Getrennte wird nichts mehr gerechnet');
+  // Ein langsamer Server nimmt nur so viele an, wie in der Wartezeit an die Reihe kommen, und sagt es den übrigen sofort
+  await auth.measurePace();
+  assert.ok(auth.pace.ms > 10 && auth.pace.ms < 20000);
+  auth.pace.ms = 4000; // zwei zugleich: 16 in der Zeit, davon 12 aus einer Herkunft
+  const asked = Date.now(), slow = Array.from({ length: 30 }, () => check({}).then(() => 200, (e) => [e.status, e.retryAfter > 0, Date.now() - asked < 300]));
+  assert.strictEqual(await Promise.race([check({ from: 'andere' }), Promise.all(slow).then(() => 'zuletzt')]), true, 'andere kommen vorher dran');
+  const results = await Promise.all(slow);
+  assert.ok(results.filter((r) => r === 200).length === 14 && results.filter((r) => r[0] === 429 && r[1] && r[2]).length === 16, JSON.stringify(results));
+  auth.pace.ms = 4000;
+  const spread = await Promise.all(Array.from({ length: 30 }, (_, i) => check({ from: 'ort' + i }).then(() => 200, (e) => e.status)));
+  assert.strictEqual(spread.filter((r) => r === 200).length, 18, 'auch über viele Adressen verteilt');
   // 200.000 offene Zähler: Aufgeräumt wird höchstens jede Sekunde, nicht bei jedem Aufruf
   for (let i = 0; i < 200000; i++) auth.rateLimit('fall:' + i, 5, 3600000);
   const start = Date.now();
@@ -359,6 +482,14 @@ async function cleaning() {
   assert.deepStrictEqual(ran, ['a'], 'nacheinander');
   hold.open();
   assert.ok((await first) === true && ran.join('') === 'abc');
+  // Ein hängender Schritt hält die übrigen nur begrenzt auf und beginnt nicht noch einmal, solange er läuft
+  const never = latch(), steps = [];
+  const jobs = [['hängt', async () => { steps.push('x'); await never; }], ['danach', async () => void steps.push('y')]];
+  assert.ok(await setup.inOrder(jobs, 30) && await setup.inOrder(jobs, 30));
+  never.open();
+  await sleep(5);
+  await setup.inOrder(jobs, 30);
+  assert.strictEqual(steps.join(''), 'xyyxy');
 
   let left = 45;
   const portions = [];
@@ -431,7 +562,7 @@ async function areas() {
   answers(() => [{ value: 'x' }]);
   await boards.loadIdSecret();
   const only = process.argv.slice(2); // einzelne Fälle: node scripts/load-cases.js memory cold
-  for (const run of [background, mentions, threads, activities, tickets, memory, reviewed, cold, copying, places, signIn, cleaning, strangers, converting, areas].filter((f) => !only.length || only.includes(f.name))) {
+  for (const run of [background, mentions, threads, activities, tickets, memory, reviewed, embedding, handedOver, hungUp, cold, copying, places, signIn, cleaning, strangers, converting, areas].filter((f) => !only.length || only.includes(f.name))) {
     try {
       answers();
       // Wartet ein Fall auf etwas, das nie kommt, soll der Lauf scheitern statt still zu enden

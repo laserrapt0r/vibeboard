@@ -206,11 +206,13 @@ export class TextSession {
       return;
     }
     if (msg.refused) {
-      const before = this.value;
+      const before = this.value, known = this.server;
       this.flying = null;
       this.buffer = [];
       this.fmt = [];
       this.seq = Math.max(this.seq, msg.seq);
+      // Was verworfen wird, erfährt der Aufrufer: Vielleicht will die Person es behalten
+      if (before !== known) this.onLost?.(T.diff(known, before).map((o) => o.i || '').join(''), before, known);
       if (typeof msg.text === 'string') this.server = msg.text;
       this.serverRuns = msg.runs || Runs().clean(this.serverRuns, this.server.length);
       const after = this.value;
@@ -256,6 +258,7 @@ export class TextSessions {
     if (!s) {
       s = new TextSession(target, text, this.seq(), this.send, runs);
       this.map.set(key, s);
+      s.onLost = (lost, value, server) => this.onLost?.(s.target, lost, value, server);
       s.requestSync(Date.now(), true);
     }
     s.attached = true;

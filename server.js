@@ -279,6 +279,7 @@ async function start() {
   // Vor den ersten Anfragen, aber nie ein Grund, nicht zu starten
   await require('./lib/credentials').protect().catch((err) => log.error('Zugangsdaten konnten nicht verschlüsselt werden, der nächste Start versucht es wieder', { err }));
   await require('./lib/folder-copy').tidy().catch((err) => log.error('Abgebrochene Kopien von Ordnern konnten nicht aufgeräumt werden', { err }));
+  await require('./lib/auth').measurePace().catch((err) => log.warn('Rechenzeit für Kennwörter nicht gemessen', { err }));
   setup.scheduleCleanup();
   server.listen(PORT, HOST, () => {
     log.info(`vibeboard ${pkg.version} läuft auf http://localhost:${PORT}`, { host: HOST, port: PORT });
@@ -293,6 +294,7 @@ const shutdown = createShutdown({
   open: boards.unsavedBoards,
   finish: async () => {
     await require('./lib/activity').stop();
+    require('./lib/saml').stop();
     await require('./lib/outbox').settle(4000);
     await db.pool.end();
   },

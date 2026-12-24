@@ -479,12 +479,13 @@ Variables d'environnement (avec Docker, dans le `.env`) :
 | `BOARD_CACHE_MB` | 40 % de la mémoire de Node.js | Mémoire pour les tableaux chargés, en Mo ; au-delà, ceux qui ne servent pas sont déchargés plus tôt |
 | `DB_POOL_SIZE` | `10` | Connexions à la base de données |
 | `DB_STATEMENT_TIMEOUT` | `600` | Durée maximale d’une requête en secondes, `0` = sans limite ; les migrations, les sauvegardes et le nettoyage en sont exemptés |
-| `LOG_MAX_SIZE`, `LOG_MAX_FILE`, `LOG_DRIVER` | `20m`, `5`, `json-file` | Journaux des conteneurs : taille par fichier, nombre de fichiers, pilote (Docker Compose uniquement) |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` ignore la sauvegarde (déconseillé) |
 | `ALLOW_DOWNGRADE` | `0` | `1` autorise le démarrage d'une version plus ancienne sur une base de données plus récente (déconseillé) |
 | `LOG_LEVEL` | `info` | Niveau de journalisation : `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent` ; modifiable à l'exécution dans l'administration |
 | `LOG_FORMAT` | `text` | `text` (lisible) ou `json` (une ligne JSON par entrée, p. ex. pour Loki, Elasticsearch, Graylog) |
 | `DATA_DIR` | `./data` | Dossier contenant des tableaux JSON d'une version antérieure basée sur des fichiers, pour un import unique |
+
+Sans réglage, Docker ne limite pas les journaux des conteneurs. Une limite se définit pour tous les conteneurs dans `/etc/docker/daemon.json`, ou par service dans ton propre `docker-compose.override.yml` (exemple au début de `docker-compose.yml`). vibeboard n'impose rien ici : un pilote de journalisation déjà configuré reste donc en place.
 
 Tous les autres paramètres se règlent dans l'administration.
 

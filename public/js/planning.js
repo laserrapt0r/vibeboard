@@ -329,8 +329,8 @@ app.on('openCsvImport', () => {
     e.preventDefault();
     const cards = cardsFromRows(parseCsv(ta.value));
     if (!cards.length) return toast(T('Keine Karten erkannt'));
-    placeElements(layoutCards(cards, byStatus.checked), { select: true });
-    toast(T`${cards.length} Karten importiert`);
+    const placed = placeElements(layoutCards(cards, byStatus.checked), { select: true });
+    if (placed) toast(T`${placed.filter((e) => e.type === 'card').length} Karten importiert`);
     m.close();
   } },
   h('p', { class: 'muted' }, T('CSV-Datei wählen oder Tabelle einfügen (z. B. aus Excel, Jira oder Azure DevOps). Erkannte Spalten: Titel/Summary, Beschreibung, Zuständig/Assignee, Status, Fällig/Due Date, Story Points, Priorität, Schlüssel/Issue Key, Labels. Ohne Kopfzeile wird jede Zeile zu einer Karte.')),

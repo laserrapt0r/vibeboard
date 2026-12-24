@@ -472,12 +472,13 @@ Umgebungsvariablen (bei Docker in der `.env`):
 | `BOARD_CACHE_MB` | 40 % des Speichers von Node.js | Speicher für geladene Boards in MB; darüber werden unbenutzte früher entladen |
 | `DB_POOL_SIZE` | `10` | Verbindungen zur Datenbank |
 | `DB_STATEMENT_TIMEOUT` | `600` | Höchstdauer einer einzelnen Datenbankabfrage in Sekunden, `0` = keine; Migrationen, Sicherungen und Aufräumen sind ausgenommen |
-| `LOG_MAX_SIZE`, `LOG_MAX_FILE`, `LOG_DRIVER` | `20m`, `5`, `json-file` | Protokolle der Container: Größe je Datei, Zahl der Dateien, Treiber (nur Docker Compose) |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` überspringt die Sicherung (nicht empfohlen) |
 | `ALLOW_DOWNGRADE` | `0` | `1` erlaubt den Start einer älteren Version auf einer neueren Datenbank (nicht empfohlen) |
 | `LOG_LEVEL` | `info` | Protokollstufe: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; in der Administration zur Laufzeit änderbar |
 | `LOG_FORMAT` | `text` | `text` (lesbar) oder `json` (eine JSON-Zeile je Eintrag, z. B. für Loki, Elasticsearch, Graylog) |
 | `DATA_DIR` | `./data` | Ordner mit JSON-Boards einer früheren dateibasierten Version für einen einmaligen Import |
+
+Docker begrenzt die Protokolle der Container ohne eigene Einstellung nicht. Eine Grenze lässt sich für alle Container in `/etc/docker/daemon.json` setzen oder je Dienst in einer eigenen `docker-compose.override.yml` (Beispiel am Anfang von `docker-compose.yml`). vibeboard gibt hier nichts vor, ein schon eingestellter Protokolltreiber bleibt also in Kraft.
 
 Alle weiteren Einstellungen nimmst du in der Administration vor.
 

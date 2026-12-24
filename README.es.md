@@ -476,12 +476,13 @@ Variables de entorno (con Docker, en el `.env`):
 | `BOARD_CACHE_MB` | 40 % de la memoria de Node.js | Memoria para los tableros cargados en MB; por encima se descargan antes los que no se usan |
 | `DB_POOL_SIZE` | `10` | Conexiones a la base de datos |
 | `DB_STATEMENT_TIMEOUT` | `600` | Duración máxima de una consulta en segundos, `0` = sin límite; las migraciones, las copias de seguridad y la limpieza quedan exentas |
-| `LOG_MAX_SIZE`, `LOG_MAX_FILE`, `LOG_DRIVER` | `20m`, `5`, `json-file` | Registros de los contenedores: tamaño por archivo, número de archivos y controlador (solo Docker Compose) |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` omite la copia de seguridad (no recomendado) |
 | `ALLOW_DOWNGRADE` | `0` | `1` permite arrancar una versión anterior sobre una base de datos más reciente (no recomendado) |
 | `LOG_LEVEL` | `info` | Nivel de registro: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; se puede cambiar en tiempo de ejecución en la administración |
 | `LOG_FORMAT` | `text` | `text` (legible) o `json` (una línea JSON por entrada, p. ej., para Loki, Elasticsearch, Graylog) |
 | `DATA_DIR` | `./data` | Carpeta con tableros JSON de una versión anterior basada en archivos, para una importación única |
+
+Docker no limita los registros de los contenedores si no se configura. Puedes fijar un límite para todos los contenedores en `/etc/docker/daemon.json` o por servicio en tu propio `docker-compose.override.yml` (ejemplo al principio de `docker-compose.yml`). vibeboard no impone nada aquí, así que se mantiene el controlador de registros que ya tengas configurado.
 
 Todos los demás ajustes los haces en la administración.
 
