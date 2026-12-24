@@ -46,6 +46,7 @@ export function stamped(op) {
 const stampOf = (op) => op[STAMP] || 0;
 const RETRIED = Symbol('retried');
 export const wasRetried = (op) => !!op[RETRIED];
+export const markRetried = (op) => (op[RETRIED] = true);
 export const byStamp = (a, b) => stampOf(a) - stampOf(b);
 
 // Zusammengefasste Patches enthalten Felder verschiedenen Alters. Eine Marke für alles machte alte Werte scheinbar neu: Sie

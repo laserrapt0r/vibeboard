@@ -36,9 +36,15 @@ let canCreateTeam = true;
 // „neon“: Einstellung aus 3.5.0, wird als dunkles Design übernommen
 let dark = loadPref('settings', {}).dark || loadPref('settings', {}).neon;
 
+// Mehrere Abrufe können sich überholen: Ein älterer ersetzt nie, was ein neuerer schon brachte
+let asked = 0, shown = 0;
 async function load(quiet) {
+  const mine = ++asked;
   try {
-    data = await api('/api/boards', { quiet });
+    const got = await api('/api/boards', { quiet });
+    if (mine < shown) return;
+    shown = mine;
+    data = got;
     // Nur beim ersten Laden: Eine gerade getroffene Wahl überschreibt das regelmäßige Neuladen sonst mit dem alten Stand
     if (!prefs) {
       prefs = data.prefs;
@@ -378,7 +384,7 @@ function render() {
 function showWorkspace(id) {
   const box = document.getElementById('dash-workspace-view');
   const current = () => view.kind === 'workspace' && view.id === id;
-  if (box.dataset.id !== id) box.replaceChildren(); // nie die Boards des vorigen unter neuer Auswahl zeigen
+  if (box.dataset.id !== String(id)) box.replaceChildren(); // nie die Boards des vorigen unter neuer Auswahl zeigen
   box.dataset.id = id;
   const ctx = () => ({ boards: [...data.owned, ...data.shared], card, reload: () => load(true), leave: () => current() && setView({ kind: 'start' }), current, fresh: ctx });
   return renderWorkspace(box, id, ctx());

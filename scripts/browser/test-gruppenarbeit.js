@@ -16,8 +16,9 @@ const login = async (p, e, pw) => {
   if (r.status >= 300) throw new Error('login ' + e);
 };
 // Auf ein Ergebnis warten statt eine feste Zeit. fn läuft im Browser und bekommt core.js als erstes Argument.
+let patience = 15000;
 const until = async (p, m, fn, ...a) => {
-  const end = Date.now() + 15000;
+  const end = Date.now() + patience;
   let v;
   do {
     v = await core(p, fn, ...a);
@@ -107,7 +108,9 @@ const click = (p, sel, text = '') => core(p, (c, sel, text) => {
     // Nachzügler
     await B.goto(BASE + '/', { waitUntil: 'load' });
     await A.bringToFront();
+    patience = 30000; // Über Long-Polling merkt der Server erst nach einigen Sekunden ohne neue Abfrage, dass jemand gegangen ist
     await until(A, 'Ben ist gegangen', (c) => c.app.peers.size === 0);
+    patience = 15000;
     await core(A, (c) => c.app.sync.op({ op: 'breakout', action: 'start', frames: ['g2'], hold: false }));
     await until(A, 'gestartet', (c) => !!c.app.session.breakout);
     await load(B);

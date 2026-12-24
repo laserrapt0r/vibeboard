@@ -45,7 +45,7 @@ function openRecordDialog() {
 
 // Eine laufende oder fertige, noch nicht gespeicherte Aufnahme
 let unsavedRecording = false;
-addEventListener('beforeunload', (e) => unsavedRecording && e.preventDefault());
+addEventListener('beforeunload', (e) => app.recordingWaits() && e.preventDefault());
 // Kamera und Mikrofon gehen mit der Seite aus, auch wenn der Browser sie im Speicher behält, und beim Sperren wegen Untätigkeit
 addEventListener('pagehide', () => rec?.devices && release(...rec.devices));
 app.recordingWaits = () => unsavedRecording || !!rec;

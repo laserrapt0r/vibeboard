@@ -6624,10 +6624,11 @@ export function initCore() {
     const unsent = app.sync.pending || app.sync.sending.length > 0;
     // Große Pakete überleben das Verlassen der Seite nicht (Browser begrenzen keepalive): Hier muss der Browser nachfragen
     const heavy = app.sync.hasLargePacket();
+    const overdue = app.sync.overdue || app.sync.redo.length > 0; // Der Server antwortet nicht: Auch ein letzter Versuch kommt vielleicht nicht an
     app.sync.flushNow();
     // Speicherfehler des Servers betreffen nur, wer selbst noch ungespeicherte Änderungen hat
     // Wartet auf eine Entscheidung oder, als Kommentar, auf das Ende des Inkognito-Modus: ginge sonst still verloren
-    if (heavy || app.sync.held || app.sync.asking.size || app.sync.later.length || app.sync.texts.unsent || (unsent && (!app.sync.connected || app.sync.retrying)) || (app.sync.save.failed && app.sync.unsaved)) {
+    if (heavy || app.sync.held || app.sync.asking.size || app.sync.later.length || app.sync.texts.unsent || (unsent && (!app.sync.connected || app.sync.retrying || overdue)) || (app.sync.save.failed && app.sync.unsaved)) {
       e.preventDefault();
       e.returnValue = '';
     }
