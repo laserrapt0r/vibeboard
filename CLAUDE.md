@@ -26,6 +26,8 @@ aktualisieren → testen.
 - Vorrechte der Administration: Ob sie gelten, entscheidet nur `lib/admin-rights.js` (vorgeschriebener zweiter Faktor). Personen aus `requireUser` und Zugriffstokens tragen schon die geltende Rolle; eine selbst geladene Zeile aus `users` durch `effective` geben, in SQL `admin('u')`, in Transaktionen `roleNow`. `role = 'admin'` von Hand nur, um Konten zu zählen oder anzuschreiben.
 - Dateien ausliefern über `sendStored` mit `again` (Pflicht): Es prüft die Rechte, während der Download läuft.
 - Moderierende: Nach einem Entzug nimmt `checkFacilitators` (über `kickWhere`/`kickUser`) die Person aus der Liste. Rechte daher immer mit einem dieser Aufrufe beenden.
+- Pakete in `/ops` tragen eine Kennung (`packet`), `lib/ops-seen.js` merkt sich das Ergebnis: Wiederholtes wird nicht ausgeführt, `repeated` antwortet nur mit Kennungen, die die Person heute sehen darf. Neue Felder der Antwort dort einordnen (`noteOf`), sonst holt der Browser den ganzen Stand (`renew`). Wer eine Verbindung (`client`) über ein `await` hält, meldet sie mit `boards.hold` an und prüft danach `ended`, sonst wirkt ein Entzug nicht. Im Browser bleibt ein Paket mit unklarem Ausgang unverändert (`sent` in `sync.js`). Schreiben auf ein Board nach einem `await`: Es kann ersetzt sein (`restoring`, `removed`), siehe `assertHere`.
+- Beenden: `lib/shutdown.js` (Fristen in `LIMITS`, unter 30 s bleiben). Ticketabgleich: nach jedem Abruf `current()` neu holen; verglichen wird je Feld mit dem gemeinsamen Stand (Marken in `ext.hash`, `compare` in `lib/trackers.js`), Sonderfälle nicht daneben anbauen. Fälle: `scripts/concurrency-cases.js`, mit echten Routen `scripts/test-live.js` (beide in `test:ops`), nachgebauter Dienst `scripts/fake-tracker.js`.
 - Ticketverbindungen (`board_trackers`): `aside` merkt die Verbindung umgewandelter Karten, `buried` Tickets verborgen gelöschter Karten; nichts davon an Browser geben.
 - `POST /api/boards/:id/duplicate`: Jeder Schritt nach einem `await` holt das Board über `live()` neu, nie das alte Objekt weiterverwenden. Was die Datenbank noch nicht hat, kommt aus dem Speicher (`changed`, `b.copying`, `b.saving`).
 - Verborgen Gelöschtes: `hiddenGone` hält die Kennungen für die Moderation frei, `sealedReviews` und `reopen` (`lib/boards.js`) geben Prüfungen und Sprechernotizen frei, sobald die Moderation das Element zurückholt.
@@ -82,3 +84,9 @@ aktualisieren → testen.
 - Texte: Quellsprache Deutsch, im Browser mit `T` aus `public/js/i18n.js` markiert, Wörterbücher in `public/i18n/`
   (`npm run check:i18n`). Server und E-Mails übersetzen beim Ausgeben über `lib/i18n.js`.
 - Ohne Build fällt ein vergessener Import erst im Browser auf: `npm run check:names` meldet unbekannte Namen und fehlende Exporte.
+- Obergrenzen beim Anlegen: `db.inTurn(c, …)`, danach in derselben Transaktion zählen. In Transaktionen nur über die übergebene Verbindung abfragen.
+- Anmeldung mit lokalem Kennwort: Konto mit `auth.SEEN` lesen, `seenOf` an `createSession` und `createMfaTicket` geben.
+- Einstellungen der Administration: `settings.updateAll`; ganze Formulare schicken `stands` mit, sonst 409 (auch in Tests).
+- Widerrufe von App-Kennwörtern: `takeAccounts` merkt sie in `cloud_revokes` vor, danach `revokeLater()` ohne Argument.
+- Neue anlegende Routen der öffentlichen API: `lib/api-replays.js` (`claim`, `finish`), bei Wiederholung mit heutigen Rechten lesen.
+- Was JSON-Export oder -Import weglässt, zählt `public/js/json-file.js`. Fälle: `scripts/data-cases.js` (`test:packages`), `scripts/data-live-cases.js` (`test:access`).

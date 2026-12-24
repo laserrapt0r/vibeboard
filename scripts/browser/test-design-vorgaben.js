@@ -202,7 +202,9 @@ const COMP = `<mxfile><diagram name="Komprimiert">${zlib.deflateRawSync(Buffer.f
     'Form bleibt',
   );
   // Design und zentrale Vorlagen
+  const stands = async () => (await api(A, 'GET', '/api/admin/settings')).body.stands; // ein ganzes Formular braucht den Stand, auf dem es beruht
   let p = await api(A, 'PUT', '/api/admin/settings', {
+    stands: await stands(),
     design: { accent: '#ffcc00', palette: '#112233 #445566', stickyColors: '#fff9b1 #a6ccf5', hideBuiltin: true },
   });
   ok(p.status === 200, 'Design gespeichert', p.status);
@@ -263,7 +265,7 @@ const COMP = `<mxfile><diagram name="Komprimiert">${zlib.deflateRawSync(Buffer.f
     return [u.PALETTE, u.STICKY_COLORS];
   });
   ok(pal[0].includes('#112233') && pal[0].length === 3 && pal[1].length === 2, 'Farbauswahl begrenzt', pal);
-  await api(A, 'PUT', '/api/admin/settings', { design: { accent: '', palette: '', stickyColors: '', hideBuiltin: false } });
+  await api(A, 'PUT', '/api/admin/settings', { stands: await stands(), design: { accent: '', palette: '', stickyColors: '', hideBuiltin: false } });
   ok(!errs.length, 'keine Skriptfehler', errs);
   await api(A, 'DELETE', '/api/templates/' + t.body.id);
   await b.close();

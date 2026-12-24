@@ -1,0 +1,34 @@
+// JSON-Datei eines Boards: Sie enthält die Elemente, nicht alles, was dazugehört. Was fehlt, steht nach dem Export und nach dem Import dabei.
+import { T } from './i18n.js';
+import { h, modal } from './util.js';
+
+const lines = {
+  files: (n) => (n === 1 ? T('Inhalt von 1 Dateianhang') : T`Inhalt von ${n} Dateianhängen`),
+  attachments: (n) => (n === 1 ? T('1 Bild oder Sprachnachricht in Kommentaren') : T`${n} Bilder oder Sprachnachrichten in Kommentaren`),
+  speakerNotes: (n) => (n === 1 ? T('Sprechernotizen zu 1 Frame') : T`Sprechernotizen zu ${n} Frames`),
+  notesUnknown: () => T('Sprechernotizen (ihre Zahl ließ sich gerade nicht abrufen)'),
+  comments: (n) => (n === 1 ? T('1 Kommentar') : T`${n} Kommentare`),
+  images: (n) => (n === 1 ? T('1 Bild, das die Prüfung nicht bestanden hat') : T`${n} Bilder, die die Prüfung nicht bestanden haben`),
+  invalid: (n) => (n === 1 ? T('1 ungültiges Element oder eines mit doppelter Kennung') : T`${n} ungültige Elemente oder solche mit doppelter Kennung`),
+  config: (n) => (n === 1 ? T('1 Kartenfeld, eine Ebene oder ein Label: ungültig, gekürzt oder über der Höchstzahl') : T`${n} Kartenfelder, Ebenen oder Labels: ungültig, gekürzt oder über der Höchstzahl`),
+};
+
+/** Was eine Datei mit diesen Elementen nicht enthält */
+export const gapsOf = (elements) => ({
+  files: elements.filter((e) => e.type === 'file' && e.fileId).length,
+  attachments: elements.reduce((n, e) => n + (e.type === 'comment' && Array.isArray(e.thread) ? e.thread.reduce((m, x) => m + (x.images?.length || 0) + (x.voice ? 1 : 0), 0) : 0), 0),
+});
+
+/** Zahlen je Art → vollständige Zeilen, ohne die leeren */
+export const gapLines = (gaps) => Object.keys(lines).filter((k) => gaps[k]).map((k) => lines[k](gaps[k]));
+
+/** Zeigt die Lücken und wartet, bis der Dialog zu ist. Ohne Lücken geschieht nichts; liefert, ob es welche gab. */
+export async function showGaps(title, intro, gaps) {
+  const list = gapLines(gaps);
+  if (!list.length) return false;
+  await new Promise((done) => {
+    const m = modal(title, h('div', { class: 'form import-notes' }, h('p', {}, intro), h('ul', {}, list.map((x) => h('li', {}, x))),
+      h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))), { onClose: done });
+  });
+  return true;
+}

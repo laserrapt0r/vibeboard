@@ -89,9 +89,9 @@ arrive on the board.
   and add it again.
 - Size limits, virus scan and storage quota are the same as for uploads. A folder shows up to 2000 entries. SVG files can't be inserted.
 - Disconnecting deletes the credentials and revokes an app password issued through the browser sign-in. Removing a server or turning
-  the feature off, and deleting or disabling an account, deletes the credentials and revokes such app passwords in the background. This is
-  tried once: if Nextcloud doesn't respond, the app password remains and can be deleted there under *Settings → Security*. Passwords people
-  entered themselves are never revoked.
+  the feature off, and deleting or disabling an account, deletes the credentials and revokes such app passwords in the background. If
+  Nextcloud doesn't respond, vibeboard tries again about every hour for up to seven days and keeps the app password encrypted until then.
+  After that, it can be deleted there under *Settings → Security*. Passwords people entered themselves are never revoked.
 - Failed sign-ins are limited to 10 in 15 minutes per server and username, and appear in the security log without the username. To Nextcloud,
   all sign-ins come from vibeboard's address, so its brute-force protection may slow down everyone; if that happens, exempt that address there.
 

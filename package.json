@@ -1,6 +1,6 @@
 {
   "name": "vibeboard",
-  "version": "4.55.1",
+  "version": "4.55.2",
   "description": "Kollaboratives Online-Whiteboard mit Echtzeit-Zusammenarbeit, Vorlagen, Benutzerverwaltung und PostgreSQL",
   "main": "server.js",
   "scripts": {
@@ -15,8 +15,8 @@
     "test:text": "node scripts/test-text.js",
     "test:runs": "node scripts/test-runs.js",
     "test:docs": "node scripts/test-docs.js",
-    "test:ops": "node scripts/test-board-ops.js",
-    "test:packages": "node scripts/test-packages.js",
+    "test:ops": "node scripts/test-board-ops.js && node scripts/test-live.js",
+    "test:packages": "node scripts/data-cases.js && node scripts/test-packages.js",
     "test:robust": "node scripts/test-robust.js",
     "test:link": "node scripts/test-link-preview.js",
     "test:vsdx": "node scripts/test-vsdx.js",

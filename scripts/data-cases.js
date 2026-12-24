@@ -1,0 +1,747 @@
+'use strict';
+// Gleichzeitiges Schreiben, Sicherungen und Vorgänge, die mittendrin enden: ohne Datenbank, gegen eine nachgebaute mit Zeilensperren. Echt ist jeweils der
+// Code in lib/, ersetzt sind Datenbank und Nachbarmodule. Läuft in einem eigenen Prozess (npm run test:packages).
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { Readable } = require('stream');
+const { AsyncLocalStorage } = require('async_hooks');
+const ROOT = path.join(__dirname, '..');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------------- Gerüst ---------------- */
+
+const file = (rel) => require.resolve(path.join(ROOT, rel));
+const stub = (rel, exports) => ((require.cache[file(rel)] = { id: file(rel), filename: file(rel), loaded: true, exports }), exports);
+const quiet = { info() {}, warn() {}, error() {}, debug() {}, child: () => quiet };
+const loose = (fixed = {}) => new Proxy(fixed, { get: (t, k) => (k === 'then' ? undefined : (t[k] ||= async () => undefined)) });
+const real = (rel) => require(file(rel));
+
+/** Alles neu: Module aus lib/ frisch, dazu die genannten Nachbauten */
+function world(stubs) {
+  for (const k of Object.keys(require.cache)) if (k.startsWith(path.join(ROOT, 'lib') + path.sep) || k === file('package.json')) delete require.cache[k];
+  stub('lib/log.js', quiet);
+  for (const [name, exports] of Object.entries(stubs)) stub(name, exports);
+}
+
+/** Konten mit Zeilen- und Tabellensperre (READ COMMITTED). on(Ausdruck, fn(Werte, Sicht)) beantwortet Anweisungen; outside zählt Abfragen neben einer offenen Transaktion. */
+function makeDb(delay = 2) {
+  const rows = new Map(), rules = [], locks = new Map(), inTx = new AsyncLocalStorage(), outside = [];
+  const lock = async (ctx, key) => {
+    if (ctx.held.has(key)) return;
+    while (locks.has(key)) await locks.get(key).free;
+    let release;
+    locks.set(key, { free: new Promise((r) => (release = r)), release: () => release() });
+    ctx.held.add(key);
+  };
+  const end = (ctx) => {
+    for (const key of ctx.held) {
+      const l = locks.get(key);
+      locks.delete(key);
+      l.release();
+    }
+    ctx.held.clear();
+  };
+  const run = async (ctx, sql, args = []) => {
+    await sleep(delay);
+    const text = String(sql).replace(/\s+/g, ' ').trim();
+    const get = (id) => ctx.own.get(+id) || rows.get(+id) || null;
+    const view = { get, all: () => [...rows.keys()].map(get), set: (id, r) => ctx.own.set(+id, r), lock: (key) => lock(ctx, key) };
+    if (/^LOCK TABLE users/.test(text)) await lock(ctx, 'users');
+    const advisory = /pg_advisory_xact_lock/.test(text) && `a:${args[0]}`;
+    if (advisory) await lock(ctx, advisory);
+    const rule = rules.find(([re]) => re.test(text));
+    const out = (rule && await rule[1](args, view, text)) || [];
+    return { rows: out, rowCount: out.length };
+  };
+  const once = async (work) => {
+    const ctx = { own: new Map(), held: new Set() };
+    try {
+      const r = await work(ctx);
+      for (const [id, row] of ctx.own) rows.set(id, row);
+      return r;
+    } finally {
+      end(ctx);
+    }
+  };
+  const db = {
+    rows, outside, on: (re, fn) => rules.push([re, fn]),
+    query: (sql, args) => {
+      if (inTx.getStore()) outside.push(String(sql));
+      return once((ctx) => run(ctx, sql, args));
+    },
+    one: async (sql, args) => (await db.query(sql, args)).rows[0] || null,
+    tx: (fn) => once((ctx) => inTx.run(true, () => fn({ query: (sql, args) => run(ctx, sql, args) }))),
+    inTurn: (c, key) => c.query('SELECT pg_advisory_xact_lock(x)', [key]),
+    // Wie in lib/db.js: nur nach einer Verklemmung noch einmal
+    again: async (fn) => {
+      for (let i = 1; ; i++) {
+        try {
+          return await fn();
+        } catch (e) {
+          if (e.code !== '40P01' || i >= 3) throw e;
+        }
+      }
+    },
+    isConflict: () => false,
+  };
+  return db;
+}
+
+function request(handler, { method = 'POST', headers = {}, body, wait = 0, rest = [] }) {
+  return new Promise((resolve) => {
+    const data = body === undefined ? null : Buffer.from(JSON.stringify(body)), got = {};
+    const req = Object.assign(new Readable({ read() {} }), { method, url: '/', headers: { host: 'localhost', ...(data ? { 'content-length': String(data.length) } : {}), ...headers }, socket: { remoteAddress: '127.0.0.1' } });
+    setTimeout(() => {
+      if (data) req.push(data);
+      req.push(null);
+    }, wait);
+    const res = {
+      setHeader: (k, v) => (got[k.toLowerCase()] = v), getHeader: (k) => got[k.toLowerCase()],
+      writeHead(status, h = {}) {
+        this.statusCode = status;
+        for (const [k, v] of Object.entries(h)) got[k.toLowerCase()] = v;
+      },
+      end(d) {
+        resolve({ status: this.statusCode, headers: got, body: d ? JSON.parse(d) : null });
+      },
+    };
+    req._res = res;
+    Promise.resolve().then(() => handler(req, res, ...rest)).catch((e) => resolve({ status: e.status || 500, headers: got, error: e.message, code: e.code, err: e }));
+  });
+}
+const routesOf = (rel) => {
+  const map = new Map();
+  real(rel).register({ route: (m, p, fn) => map.set(`${m} ${p}`, fn) });
+  return map;
+};
+
+const SETTINGS = { auth: { localLogin: 'all' }, ldap: { enabled: false }, security: { requireMfaAdmins: false, idleMinutes: 0, passwordMinLength: 10, hibpCheck: false, emailDomains: '' }, general: { siteName: 'x', registration: 'open', publicUrl: 'http://localhost' }, scim: { enabled: true }, api: { enabled: true } };
+const NEAR = ['audit', 'boards', 'storage', 'mail', 'tool-presets', 'invites', 'ldap', 'identity', 'board-follows', 'api-tokens', 'branding', 'profiles', 'team-join', 'cloud-files', 'teams'];
+const near = () => Object.fromEntries(NEAR.map((n) => [`lib/${n}.js`, loose()]));
+const PERSON = { role: 'user', status: 'active', email: 'p@example.org', display_name: 'Person', username: 'Person', email_verified_at: new Date(), created_at: new Date(), password_changed_at: 0, totp_enabled: false, totp_secret: null, totp_last_counter: 0, recovery_codes: [], locale: 'de' };
+
+/* ---------------- Sicherungen ---------------- */
+
+async function backups() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-sicherung-'));
+  const cp = require('child_process'), dump = cp.execFile, written = [];
+  let from = '4.9.0', schema = 5, broken = false;
+  cp.execFile = (cmd, args, opts, cb) => {
+    const f = args.find((a) => a.startsWith('--file=')).slice(7);
+    fs.writeFileSync(f, 'x');
+    setImmediate(() => (broken ? cb(new Error('abgebrochen'), '', '') : cb(null, '', '')));
+  };
+  process.env.BACKUP_DIR = dir;
+  process.env.BACKUP_KEEP = '2';
+  const start = async (version, { crash = false } = {}) => {
+    world({ 'package.json': { version }, 'lib/audit.js': loose(), 'lib/db.js': {
+      SCHEMA_VERSION: 0, withMigrationLock: (fn) => fn(), one: async () => ({ version: from }), migrate: async () => (pending ? [++schema] : []),
+      schemaState: async () => ({ current: schema, target: schema + 1, pending: pending ? [schema + 1] : [], empty: false }),
+      query: async (sql, p) => {
+        if (crash) throw new Error('Ende vor dem Eintrag');
+        written.push(p[3]);
+        return { rows: [] };
+      },
+    } });
+    return real('lib/version.js').upgrade();
+  };
+  let pending = true;
+  const mine = () => fs.readdirSync(dir).filter((f) => /^vibeboard-\d.*\.dump$/.test(f)).sort();
+  try {
+    // Ältere Versionen, die dem Namen nach „neuer“ aussehen, dazu Fremdes im selben Ordner
+    for (const f of ['vibeboard-4.8.0-schema3-vor-4.9.0-2026-01-01T00-00-00.dump', 'vibeboard-4.7.0-schema2-vor-4.8.0-2025-12-01T00-00-00.dump', 'vibeboard-privat.dump', 'andere.dump']) fs.writeFileSync(path.join(dir, f), 'x');
+    const done = await start('4.10.0');
+    assert.ok(fs.existsSync(path.join(dir, done.backup)), 'die eben geschriebene Sicherung bleibt');
+    assert.deepStrictEqual(mine(), ['vibeboard-4.8.0-schema3-vor-4.9.0-2026-01-01T00-00-00.dump', done.backup].sort((a, b) => (a < b ? -1 : 1)), 'behalten werden die neuesten nach Zeit');
+    assert.ok(fs.existsSync(path.join(dir, 'andere.dump')) && fs.existsSync(path.join(dir, 'vibeboard-privat.dump')), 'Fremdes bleibt');
+    // Uhr zurückgestellt: Alles andere trägt eine spätere Zeit
+    for (const n of [1, 2, 3]) fs.writeFileSync(path.join(dir, `vibeboard-4.9.${n}-schema5-vor-4.9.${n + 1}-2099-01-0${n}T00-00-00.dump`), 'x');
+    from = '4.10.0';
+    const back = await start('4.11.0');
+    assert.ok(mine().includes(back.backup) && mine().length === 2, 'auch wenn andere eine spätere Zeit tragen');
+    // Gescheitert: keine halbe Datei, das Upgrade findet nicht statt, die übrigen bleiben
+    const before = mine();
+    from = '4.11.0';
+    broken = true;
+    await assert.rejects(start('4.12.0'), /Sicherung vor dem Upgrade fehlgeschlagen/);
+    assert.deepStrictEqual([mine(), fs.readdirSync(dir).filter((f) => f.endsWith('.part'))], [before, []], 'eine halbe Sicherung zählt nicht');
+    broken = false;
+    // Endet der Start nach den Migrationen, nennt der nächste die Sicherung trotzdem in der Versionshistorie
+    await assert.rejects(start('4.12.0', { crash: true }), /Ende vor dem Eintrag/);
+    pending = false;
+    written.length = 0;
+    await start('4.12.0');
+    assert.ok(/^vibeboard-4\.11\.0-schema\d+-vor-4\.12\.0-/.test(written[0]), `Historie nennt die Sicherung: ${written[0]}`);
+  } finally {
+    cp.execFile = dump;
+    delete process.env.BACKUP_DIR;
+    delete process.env.BACKUP_KEEP;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/* ---------------- Anmeldung, Kennwort, zweiter Faktor, Registrierung ---------------- */
+
+function signInWorld() {
+  const db = makeDb(), sessions = new Map();
+  world({ ...near(), 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => SETTINGS, mailConfigured: async () => true }) });
+  const auth = real('lib/auth.js'), routes = routesOf('lib/routes/auth.js');
+  const seen = (u) => ({ ...u, password_stand: String(u.password_changed_at) });
+  db.on(/^SELECT u\.\*, COALESCE.* WHERE lower\(u\.email\)/, (p, v) => v.all().filter((u) => u.email === p[0]).map(seen));
+  db.on(/^SELECT u\.\*, COALESCE.* WHERE u\.id = \$1/, (p, v) => [v.get(p[0])].filter(Boolean).map(seen));
+  db.on(/^SELECT u\.\*, EXTRACT\(EPOCH/, (p, v) => {
+    const u = sessions.has(p[0]) && v.get(sessions.get(p[0]));
+    return u ? [{ ...u, session_idle: 0, session_method: 'local' }] : [];
+  });
+  db.on(/^INSERT INTO sessions .* SELECT .* FOR SHARE$/, async (p, v) => {
+    await v.lock(`u${p[1]}`);
+    const u = v.get(p[1]);
+    if (!u || u.status !== 'active' || (p[6] !== null && p[6] !== String(u.password_changed_at)) || (p[7] !== null && p[7] !== u.role)) return [];
+    sessions.set(p[0], u.id);
+    return [{}];
+  });
+  db.on(/^DELETE FROM sessions WHERE user_id = \$1/, (p) => {
+    for (const [k, id] of sessions) if (id === +p[0] && k !== p[1]) sessions.delete(k);
+    return [];
+  });
+  db.on(/^SELECT u\.password_hash, COALESCE/, (p, v) => [{ password_hash: v.get(p[0]).password_hash, stand: String(v.get(p[0]).password_changed_at) }]);
+  const change = async (id, v, when, next) => {
+    await v.lock(`u${id}`);
+    const u = v.get(id);
+    if (!when(u)) return [];
+    v.set(id, { ...u, ...next(u) });
+    return [{ id }];
+  };
+  db.on(/^UPDATE users u SET password_hash = \$2, password_changed_at = now\(\) WHERE u\.id = \$1 AND COALESCE.* = \$3$/, (p, v) => change(p[0], v, (u) => String(u.password_changed_at) === p[2], (u) => ({ password_hash: p[1], password_changed_at: u.password_changed_at + 1 })));
+  db.on(/^UPDATE users SET password_hash = \$2 WHERE id = \$1 AND password_hash = \$3/, (p, v) => change(p[0], v, (u) => u.password_hash === p[2], () => ({ password_hash: p[1] })));
+  db.on(/^SELECT totp_pending FROM users/, (p, v) => [{ totp_pending: v.get(p[0]).totp_pending }]);
+  db.on(/^UPDATE users SET totp_secret = totp_pending.*AND totp_pending = \$4 AND NOT totp_enabled/, (p, v) => change(p[0], v, (u) => u.totp_pending === p[3] && !u.totp_enabled,
+    (u) => ({ totp_secret: u.totp_pending, totp_pending: null, totp_enabled: true, totp_last_counter: p[1], recovery_codes: p[2] })));
+  return { db, sessions, auth, routes };
+}
+
+async function signIn() {
+  const OLD = 'Altes-Kennwort-2024', NEW = 'Ganz-neues-Kennwort-2026';
+  const hashOf = (pw, N) => {
+    const salt = crypto.randomBytes(16);
+    return ['scrypt', N, 8, 1, salt.toString('base64'), crypto.scryptSync(pw, salt, 64, { N, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString('base64')].join('$');
+  };
+  for (const mfa of [false, true]) {
+    const { db, sessions, auth, routes } = signInWorld();
+    db.rows.set(1, { ...PERSON, id: 1, password_hash: hashOf(OLD, 16384), totp_enabled: mfa, totp_secret: mfa ? 'JBSWY3DPEHPK3PXP' : null });
+    sessions.set(auth.sha256('geraet1'), 1);
+    // Die Anmeldung hat das alte Kennwort schon geprüft, da wird der Wechsel festgeschrieben
+    const invites = real('lib/invites.js');
+    let changed;
+    invites.claim = async () => {
+      changed = await request(routes.get('POST /api/auth/password'), { headers: { cookie: 'vb_sid=geraet1' }, body: { current: OLD, password: NEW } });
+    };
+    const l = await request(routes.get('POST /api/auth/login'), { body: { email: 'p@example.org', password: OLD } });
+    assert.strictEqual(changed.status, 200, 'Kennwort geändert');
+    if (mfa) {
+      assert.ok(l.status === 200 && l.body.ticket);
+      const r = await request(routes.get('POST /api/auth/login/mfa'), { body: { ticket: l.body.ticket, code: '000000' } });
+      assert.ok(r.status === 401 && r.code === 'mfa_expired', `ein Ticket überlebt den Kennwortwechsel nicht: ${r.status} ${r.error}`);
+    } else assert.ok(l.status === 401 && !l.headers['set-cookie'], `mit dem alten Kennwort entsteht keine Sitzung mehr: ${l.status}`);
+    assert.strictEqual(sessions.size, 1, 'nur das Gerät, das gewechselt hat, bleibt angemeldet');
+    await sleep(400); // Der Hash wird im Hintergrund erneuert
+    const { password_hash: hash } = db.rows.get(1);
+    assert.ok(await auth.verifyPassword(NEW, hash) && !(await auth.verifyPassword(OLD, hash)), 'das neue Kennwort gilt, das alte kommt nicht zurück');
+  }
+  // Ohne Wechsel dazwischen gelingt die Anmeldung, und der Hash wird erneuert
+  {
+    const { db, sessions, auth, routes } = signInWorld();
+    db.rows.set(1, { ...PERSON, id: 1, password_hash: hashOf(OLD, 16384) });
+    assert.strictEqual((await request(routes.get('POST /api/auth/login'), { body: { email: 'p@example.org', password: OLD } })).status, 200);
+    for (let i = 0; i < 100 && auth.needsRehash(db.rows.get(1).password_hash); i++) await sleep(30);
+    assert.ok(sessions.size === 1 && !auth.needsRehash(db.rows.get(1).password_hash) && await auth.verifyPassword(OLD, db.rows.get(1).password_hash));
+    // Zwei Änderungen zugleich: Eine gilt, die andere erfährt es
+    sessions.set(auth.sha256('a'), 1).set(auth.sha256('b'), 1);
+    const both = await Promise.all(['a', 'b'].map((k) => request(routes.get('POST /api/auth/password'), { headers: { cookie: `vb_sid=${k}` }, body: { current: OLD, password: `${NEW}-${k}` } })));
+    assert.deepStrictEqual(both.map((r) => r.status).sort(), [200, 409], 'zwei Kennwortwechsel zugleich');
+  }
+  // Zweiter Faktor, zweimal zugleich eingeschaltet: Das Geheimnis bleibt, nur eine Antwort nennt Wiederherstellungscodes
+  {
+    const { db, sessions, auth, routes } = signInWorld(), totp = real('lib/totp.js'), secret = totp.newSecret();
+    db.rows.set(1, { ...PERSON, id: 1, password_hash: 'x', totp_pending: secret });
+    sessions.set(auth.sha256('geraet1'), 1);
+    const code = totp.hotp(secret, Math.floor(Date.now() / 30000));
+    const send = () => request(routes.get('POST /api/auth/2fa/enable'), { headers: { cookie: 'vb_sid=geraet1' }, body: { code } });
+    const both = await Promise.all([send(), send()]), u = db.rows.get(1);
+    assert.deepStrictEqual(both.map((r) => r.status).sort(), [200, 409]);
+    assert.ok(u.totp_enabled && u.totp_secret === secret, 'Geheimnis bleibt');
+    assert.ok(both.find((r) => r.status === 200).body.recoveryCodes.every((c) => u.recovery_codes.includes(auth.hashRecovery(c))), 'die genannten Codes gelten');
+  }
+  // Registrierung: unter der Sperre keine Abfrage über eine zweite Verbindung, sonst steht der Server, sobald alle anderen auf diese Sperre warten
+  {
+    const { db, routes } = signInWorld();
+    db.on(/^SELECT count\(\*\) AS n FROM users/, () => [{ n: '5' }]);
+    db.on(/^INSERT INTO users/, (p) => [{ id: 9, email: p[1], display_name: p[2], status: p[5], role: p[4] }]);
+    const r = await request(routes.get('POST /api/auth/register'), { body: { name: 'Neue Person', email: 'neu@example.org', password: 'Ein-langes-Kennwort-2026' } });
+    assert.ok(r.status < 300, `Registrierung: ${r.status} ${r.error}`);
+    assert.deepStrictEqual(db.outside, [], 'Abfragen neben der offenen Transaktion');
+  }
+}
+
+/* ---------------- Benutzerabgleich ---------------- */
+
+async function provisioning() {
+  const db = makeDb(3), settings = { ...SETTINGS, scim: { enabled: true } };
+  world({ ...near(), 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => settings }) });
+  const auth = real('lib/auth.js'), scim = real('lib/routes/scim.js');
+  settings.scim.tokenHash = auth.sha256('tok');
+  db.on(/^SELECT \* FROM users WHERE id = \$1 AND role <> 'guest'( FOR UPDATE)?$/, async (p, v, text) => {
+    if (/FOR UPDATE/.test(text)) await v.lock(`u${p[0]}`);
+    return [v.get(p[0])].filter(Boolean);
+  });
+  db.on(/^SELECT count\(\*\)::int AS n, count\(\*\) FILTER/, (p, v) => {
+    const rest = v.all().filter((u) => u.role === 'admin' && u.status === 'active' && u.id !== +p[1]);
+    return [{ n: rest.length, local: rest.filter((u) => u.password_hash !== p[0]).length }];
+  });
+  db.on(/^UPDATE users x SET email = COALESCE\(\$2, x\.email\)/, async (p, v) => {
+    await v.lock(`u${p[0]}`);
+    const old = v.get(p[0]), next = { ...old, email: p[1] ?? old.email, display_name: p[2] ?? old.display_name, ...(p[3] === false ? { status: 'disabled' } : {}) };
+    v.set(old.id, next);
+    return [{ ...next, unverified: false, was: old.status }];
+  });
+  const fill = (hash) => {
+    db.rows.clear();
+    for (const id of [1, 2]) db.rows.set(id, { ...PERSON, id, role: 'admin', email: `${id}@example.org`, password_hash: hash });
+    db.rows.set(3, { ...PERSON, id: 3, password_hash: auth.EXTERNAL_HASH, display_name: 'Alter Name', email: 'alt@example.org' });
+  };
+  const call = (method, id, body, wait) => request((req, res) => scim.handle(req, res, new URL(`http://localhost/scim/v2/Users/${id}`)), { method, headers: { authorization: 'Bearer tok' }, body, wait });
+  for (const hash of ['scrypt$1$1$1$x$y', auth.EXTERNAL_HASH]) {
+    fill(hash);
+    const both = await Promise.all([call('DELETE', 1), call('DELETE', 2)]);
+    assert.deepStrictEqual(both.map((r) => r.status).sort(), [204, 409], 'zwei Administrationskonten zugleich gesperrt');
+    assert.strictEqual([...db.rows.values()].filter((u) => u.role === 'admin' && u.status === 'active').length, 1, 'eines bleibt aktiv');
+  }
+  // Was die Anfrage nicht nennt, ändert sie nicht, auch wenn es sich ändert, während sie noch eintrifft
+  fill('scrypt$1$1$1$x$y');
+  const slow = call('PATCH', 3, { schemas: [scim.PATCH], Operations: [{ op: 'replace', path: 'active', value: true }] }, 60);
+  await sleep(30);
+  db.rows.set(3, { ...db.rows.get(3), display_name: 'Neuer Name', email: 'neu@example.org' });
+  assert.strictEqual((await slow).status, 200);
+  assert.deepStrictEqual([db.rows.get(3).display_name, db.rows.get(3).email], ['Neuer Name', 'neu@example.org']);
+  // Inzwischen gelöscht: nicht gefunden statt eines Serverfehlers
+  const late = call('PATCH', 3, { schemas: [scim.PATCH], Operations: [{ op: 'replace', path: 'active', value: true }] }, 60);
+  await sleep(30);
+  db.rows.delete(3);
+  assert.strictEqual((await late).status, 404);
+}
+
+/* ---------------- Einstellungen ---------------- */
+
+async function settingsCases() {
+  const db = makeDb(1), stored = new Map();
+  world({ 'lib/db.js': db });
+  let pendingRows = null;
+  db.on(/^SELECT key, value FROM settings/, () => [...stored].map(([key, value]) => ({ key, value: structuredClone(value) })));
+  db.on(/^INSERT INTO settings/, (p) => {
+    pendingRows?.push(p[0]);
+    stored.set(p[0], structuredClone(p[1]));
+    return [];
+  });
+  const settings = real('lib/settings.js');
+  const form = async () => {
+    const { stands, general } = await settings.forAdmin();
+    return { stands, general };
+  };
+  const a = await form(), b = await form();
+  assert.ok(!JSON.stringify(a.stands).includes('undefined') && Object.values(a.stands).every((s) => /^[0-9a-f]{16}$/.test(s)));
+  await settings.updateAll({ general: { ...a.general, siteName: 'Von Anna' } }, { known: a.stands });
+  await assert.rejects(settings.updateAll({ general: { ...b.general, registration: 'closed' } }, { known: b.stands }), (e) => e.status === 409 && e.code === 'settings_changed', 'ein älteres Formular setzt nichts zurück');
+  assert.strictEqual((await settings.get()).general.siteName, 'Von Anna');
+  // Formular von vor diesem Schutz: verständlich abgelehnt. Ein einzelner Schalter nennt nur, was er ändert, und bleibt möglich.
+  await assert.rejects(settings.updateAll({ general: b.general }, { known: {} }), (e) => e.status === 409 && /älter als die Anwendung/.test(e.message));
+  await settings.updateAll({ general: { registration: 'closed' } }, { known: {} });
+  assert.deepStrictEqual([(await settings.get()).general.siteName, (await settings.get()).general.registration], ['Von Anna', 'closed']);
+  // Zwei Schalter desselben Bereichs zugleich: Beide gelten
+  await Promise.all([settings.update('collab', { chat: false }), settings.update('collab', { files: false })]);
+  assert.deepStrictEqual([(await settings.get()).collab.chat, (await settings.get()).collab.files], [false, false]);
+  // Mehrere Bereiche: scheitert eine Prüfung, ist keiner geschrieben
+  pendingRows = [];
+  await assert.rejects(settings.updateAll({ general: { siteName: 'Halb' }, collab: { chat: true } }, { check: async () => {
+    throw Object.assign(new Error('nein'), { status: 400 });
+  } }), /nein/);
+  assert.deepStrictEqual(pendingRows, []);
+  // Geheimnisse beeinflussen den Stand nicht: Er sagt nichts über sie aus
+  const before = (await settings.forAdmin()).stands.smtp;
+  await settings.update('smtp', { pass: 'streng-geheim' });
+  assert.strictEqual((await settings.forAdmin()).stands.smtp, before);
+  // Während gespeichert wird, liest jede Transaktion den bisherigen Stand, ohne eine zweite Verbindung zu brauchen
+  db.outside.length = 0;
+  await Promise.all([settings.update('general', { siteName: 'Neu' }), ...[1, 2, 3, 4, 5].map((n) => sleep(n).then(() => db.tx(async () => settings.get())))]);
+  assert.deepStrictEqual(db.outside, []);
+  // Verklemmung beim Speichern: Der zweite Anlauf rechnet neu und übernimmt alles
+  let rounds = 0;
+  await settings.updateAll({ general: { siteName: 'Nach der Verklemmung' } }, { check: async () => {
+    if (++rounds === 1) throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+  } });
+  assert.deepStrictEqual([rounds, (await settings.get()).general.siteName], [2, 'Nach der Verklemmung']);
+  // Scheitert eine Folge des Speicherns, nennt die Antwort den neuen Stand. Dasselbe Formular lässt sich damit noch einmal speichern und holt sie nach.
+  const calls = [];
+  let again = false;
+  stub('lib/auth.js', loose({ requireAdmin: async () => ({ id: 1, role: 'admin' }), rateLimit() {}, forgetSessions() {}, sha256: (x) => x }));
+  stub('lib/audit.js', loose({ log() {} }));
+  for (const [name, more] of [['guests', {}], ['embeds', { wake: async () => {} }], ['team-join', {}], ['template-links', {}]]) {
+    stub(`lib/${name}.js`, loose({ ...more, revokeAll: async () => {
+      calls.push(name);
+      if (name === 'guests' && !again) throw new Error('Datenbank kurz weg');
+    } }));
+  }
+  stub('lib/displays.js', loose());
+  stub('lib/link-policy.js', loose());
+  stub('lib/cloud-files.js', loose({ forgetAll: async () => calls.push('cloud-files') }));
+  const save = routesOf('lib/routes/admin.js').get('PUT /api/admin/settings'), off = { guestLinks: false, boardEmbeds: false, teamLinks: false, templateLinks: false, cloudFiles: false };
+  await settings.update('collab', { guestLinks: true });
+  const shown = await settings.forAdmin(), body = { collab: { ...shown.collab, ...off } };
+  const first = await request(save, { method: 'PUT', body: { ...body, stands: { collab: shown.stands.collab } } });
+  assert.deepStrictEqual([first.status, first.body?.code, (await settings.get()).collab.guestLinks], [424, 'settings_partly', false], first.error);
+  assert.deepStrictEqual([...calls].sort(), ['cloud-files', 'embeds', 'guests', 'team-join', 'template-links'], 'die übrigen Schritte laufen trotzdem');
+  assert.deepStrictEqual(Object.keys(first.body).sort(), ['code', 'error', 'stands']);
+  calls.length = 0;
+  again = true;
+  const second = await request(save, { method: 'PUT', body: { ...body, stands: { collab: first.body.stands.collab } } });
+  assert.ok(second.status === 200 && calls.includes('guests'), `erneutes Speichern holt es nach: ${second.status} ${second.error || ''} ${calls}`);
+}
+
+/* ---------------- Boards: Schlagwörter, Ordnerkopie, Import ---------------- */
+
+async function boardCases() {
+  {
+    const db = makeDb(3);
+    let tags = ['alt'];
+    world({ 'lib/db.js': db });
+    db.on(/^SELECT tags FROM boards WHERE id = \$1( FOR NO KEY UPDATE)?$/, async (p, v, text) => {
+      if (/FOR NO KEY/.test(text)) await v.lock('b1');
+      return [{ tags }];
+    });
+    db.on(/^UPDATE boards SET tags/, (p) => {
+      tags = p[1];
+      return [];
+    });
+    db.on(/FROM users WHERE id/, () => [{ id: 1, status: 'active', role: 'user' }]);
+    const boards = real('lib/boards.js'), keep = boards.access;
+    stub('lib/admin-rights.js', { ...real('lib/admin-rights.js'), effective: async (u) => u });
+    boards.access = async () => ({ board: { id: 'b1' }, role: 'editor' });
+    const add = (name) => real('lib/board-bulk.js').run({}, { id: 1 }, { action: 'tags', ids: ['b1'], add: [name] });
+    const both = await Promise.all([add('von-anna'), add('von-ben')]);
+    boards.access = keep;
+    assert.deepStrictEqual([both.map((r) => r.done), [...tags].sort()], [[['b1'], ['b1']], ['alt', 'von-anna', 'von-ben']], `Schlagwörter von zwei Personen zugleich: ${JSON.stringify(both)}`);
+  }
+  // Der Server endet mitten in der Kopie eines Ordners: Der nächste Start räumt die losen Kopien weg
+  {
+    const there = new Set(['q1', 'q2', 'q3']), marked = new Set(), trashed = new Set(), touched = new Set(), stuck = new Set();
+    let ended = false, n = 0;
+    const closed = () => {
+      if (ended) throw new Error('Verbindung beendet');
+    };
+    const query = async (sql, p) => {
+      closed();
+      if (/FROM folder_boards/.test(sql)) return { rows: ['q1', 'q2', 'q3'].map((id) => ({ id })) };
+      if (/FROM unfinished_copies u/.test(sql)) return { rows: [...marked].filter((id) => !p[0] || p[0].includes(id)).map((id) => ({ id, owner: 1, touched: touched.has(id), gone: trashed.has(id) })) };
+      if (/^DELETE FROM unfinished_copies/.test(sql)) p[0].forEach((id) => marked.delete(id));
+      if (/INSERT INTO folders/.test(sql)) return { rows: [{ id: 7 }] };
+      return { rows: [] };
+    };
+    world({
+      'lib/db.js': { query, one: async (sql) => (closed(), /FROM users/.test(sql) ? { id: 1, status: 'active' } : null), tx: async (fn) => (closed(), fn({ query })), isConflict: () => false },
+      'lib/auth.js': { rateLimit() {} }, 'lib/teams.js': { requireFolder: async () => ({ id: 5, name: 'Projekt', team_id: null }) }, 'lib/copy-queue.js': { run: (uid, fn) => fn(), assertSize: async () => {} },
+      'lib/boards.js': {
+        cache: new Map(), access: async (id) => ({ board: { id, name: id }, role: 'owner' }), mayCopy: () => true, isQuiet: () => false, release() {},
+        duplicate: async (id, who, opts) => {
+          closed();
+          const next = `kopie${++n}`;
+          there.add(next);
+          if (opts?.part) marked.add(next);
+          if (n === 2) ended = true;
+          return next;
+        },
+        discard: async (id) => {
+          closed();
+          if (stuck.has(id)) throw new Error('gesperrt');
+          there.delete(id);
+        },
+        trash: async (id) => {
+          closed();
+          if (stuck.has(id)) throw new Error('gesperrt');
+          return !!trashed.add(id);
+        },
+      },
+    });
+    const copy = real('lib/folder-copy.js');
+    await assert.rejects(copy.start(5, { id: 1 }));
+    assert.strictEqual(there.size, 5, 'beim Beenden blieben Kopien liegen');
+    ended = false;
+    await copy.tidy();
+    assert.deepStrictEqual([there.size, [...trashed], marked.size], [5, ['kopie1', 'kopie2'], 0], 'der nächste Start legt sie in den Papierkorb und löscht nichts endgültig');
+    // Bearbeitet: bleibt. Nicht zu verschieben: bleibt vorgemerkt, der nächste Start versucht es wieder.
+    there.add('k-neu').add('k-fest');
+    marked.add('k-neu').add('k-fest');
+    touched.add('k-neu');
+    stuck.add('k-fest');
+    await copy.tidy();
+    assert.deepStrictEqual([there.has('k-neu'), trashed.has('k-neu'), [...marked]], [true, false, ['k-fest']]);
+    stuck.clear();
+    await copy.tidy();
+    assert.deepStrictEqual([trashed.has('k-fest'), marked.size], [true, 0]);
+    // Scheitert die Kopie im laufenden Betrieb, verschwinden unberührte sofort. Bearbeitete und geöffnete bleiben, und die Meldung sagt es.
+    const boards = real('lib/boards.js'), next = boards.duplicate;
+    const failing = async (after) => {
+      let k = 0;
+      boards.duplicate = async (...a) => {
+        if (++k === 3) {
+          after();
+          throw new Error('Kontingent');
+        }
+        return next(...a);
+      };
+      n = 20;
+      ['kopie21', 'kopie22'].forEach((id) => there.delete(id));
+      const err = await copy.start(5, { id: 1 }).then(() => null, (e) => e);
+      return [err.message.slice(0, 12), there.has('kopie21'), there.has('kopie22'), marked.size];
+    };
+    assert.deepStrictEqual(await failing(() => {}), ['Kontingent', false, false, 0]);
+    assert.deepStrictEqual(await failing(() => touched.add('kopie21')), ['Das Kopieren', true, false, 0]);
+    touched.clear();
+    assert.deepStrictEqual(await failing(() => boards.cache.set('kopie22', {})), ['Das Kopieren', false, true, 0]);
+    boards.duplicate = next;
+    boards.cache.clear();
+    ['kopie21', 'kopie22', 'k-neu', 'k-fest', 'kopie1', 'kopie2'].forEach((id) => there.delete(id));
+    n = 10;
+    assert.strictEqual((await copy.start(5, { id: 1 })).copied, 3);
+    await copy.tidy();
+    assert.ok(there.size === 6 && !marked.size, 'eine fertige Kopie bleibt');
+  }
+  // Duplizieren: Verschwindet das Board währenddessen aus dem Speicher, zählt der heutige Stand, und die Transaktion braucht keine zweite Verbindung
+  {
+    const db = makeDb(0), text = { now: 'alt' }, wrote = [], notes = [];
+    world({ 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => ({ collab: { storageMaxMb: 0 } }) }) });
+    stub('lib/admin-rights.js', { ...real('lib/admin-rights.js'), effective: async (u) => u });
+    const boards = real('lib/boards.js');
+    db.on(/FROM server_secrets/, () => [{ value: 'geheim' }]);
+    db.on(/^SELECT id, name, owner_id, link_access, session/, () => [{ id: 'b1', name: 'Q', owner_id: 1, link_access: 'private', session: {}, archived: false }]);
+    db.on(/^SELECT data FROM elements/, () => [{ data: { id: 'n1', type: 'sticky', x: 0, y: 0, w: 9, h: 9, text: text.now } }, { data: { id: 'f1', type: 'frame', x: 0, y: 0, w: 9, h: 9, title: 'F' } }]);
+    db.on(/^SELECT id FROM elements/, () => [{ id: 'n1' }, { id: 'f1' }]);
+    db.on(/^SELECT b\.id, b\.name, b\.owner_id/, () => [{ id: 'b1', name: 'Q', owner_id: 1, link_access: 'private', copy_policy: 'all' }]);
+    db.on(/^SELECT \* FROM users/, () => [{ id: 1, status: 'active', role: 'user' }]);
+    db.on(/(sum|count)\(/, () => [{ n: 0, bytes: 0, size: 0 }]);
+    db.on(/^INSERT INTO boards/, () => {
+      text.now = 'neu';
+      boards.forget('b1');
+      return [];
+    });
+    db.on(/^INSERT INTO elements .* jsonb_array_elements/, (p) => {
+      wrote.push(p[1]);
+      return [];
+    });
+    db.on(/^INSERT INTO slide_notes/, (p) => {
+      notes.push(p[2]);
+      return [];
+    });
+    db.outside.length = 0;
+    const made = await boards.duplicate('b1', { id: 1, role: 'user' });
+    assert.ok(boards.validId(made) && wrote.length === 1 && wrote[0].includes('"neu"') && !wrote[0].includes('"alt"'), `Stand der Kopie: ${wrote}`);
+    assert.deepStrictEqual([notes, db.outside, boards.cache.has('b1')], [[['f1']], [], false]);
+  }
+  // Import: Was nicht mitkommt, zählt die Antwort
+  {
+    const db = makeDb(0);
+    let saved = [];
+    world({ 'lib/db.js': db });
+    db.on(/^INSERT INTO elements/, (p) => {
+      saved = JSON.parse(p[1]);
+      return [];
+    });
+    const skipped = { files: 0, attachments: 0, invalid: 0 };
+    const note = (id, extra) => ({ id, type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: 'x', ...extra });
+    await real('lib/boards.js').create({ name: 'Import', ownerId: 1, skipped, elements: [
+      note('n1'), note('n1', { text: 'doppelt' }), note('mit leerzeichen'), null, { id: 'f1', type: 'file', x: 0, y: 0, w: 200, h: 80, name: 'a.pdf', fileId: 'AbCdEfGhIjKl' }, { id: 'f2', type: 'file', x: 0, y: 0, w: 200, h: 80, name: 'ohne.pdf' },
+      { id: 'k1', type: 'comment', x: 0, y: 0, thread: [{ id: 'm1', name: 'Anna', text: '', at: 1, images: [{ id: 'AbCdEfGhIjKl', w: 1, h: 1 }] }] }, { id: 'k2', type: 'comment', x: 0, y: 0, thread: [{ id: 'm2', name: 'Anna', text: 'ja', at: 1, images: [{ id: 'AbCdEfGhIjKm', w: 1, h: 1 }, { id: 'AbCdEfGhIjKn', w: 1, h: 1 }] }] },
+    ] });
+    assert.deepStrictEqual(skipped, { files: 1, attachments: 3, invalid: 3 });
+    assert.ok(!JSON.stringify(saved).includes('AbCdEfGh'), 'nichts verweist auf Inhalte des Herkunfts-Boards');
+    const config = real('lib/board-config.js'), layers = Array.from({ length: 32 }, (_, i) => ({ id: `l_${String(1000 + i)}`, name: `E${i}` }));
+    assert.strictEqual(config.skipped({ layers, cardFields: [{ id: 'cf_abcd', name: 'F', type: 'select', options: Array.from({ length: 60 }, (_, i) => `o${i}`) }] }), 3);
+    assert.strictEqual(config.skipped({}), 0);
+  }
+}
+
+/* ---------------- Obergrenzen unter Sperre ---------------- */
+
+async function limitCases() {
+  const db = makeDb(2);
+  world({ 'lib/db.js': db, 'lib/uploads.js': loose({ checkBuffer: async () => null, checkElements: async () => [] }), 'lib/settings.js': loose({ get: async () => ({ collab: { files: true, fileMaxMb: 1, storageMaxMb: 0, webhooks: true, guestCommentImages: true, recordings: true, recordingMaxMinutes: 5 } }) }), 'lib/net-guard.js': loose({ ...real('lib/net-guard.js') }) });
+  const count = {};
+  const table = (name, start) => {
+    count[name] = start;
+    db.on(new RegExp(`^SELECT count\\(\\*\\)(::int)? AS n.* FROM ${name}\\b`), () => [{ n: count[name], bytes: 0, own: 0, unsent: 0 }]);
+    db.on(new RegExp(`^INSERT INTO ${name}\\b`), () => [{ id: ++count[name] }]);
+  };
+  table('board_files', 198);
+  table('comment_images', 498);
+  table('user_templates', 0);
+  const user = { id: 1, role: 'user' };
+  const race = async (n, work, name, max) => {
+    const all = await Promise.allSettled(Array.from({ length: n }, work));
+    const bad = all.filter((r) => r.status === 'rejected');
+    assert.ok(count[name] === max && bad.length === n - 2 && bad.every((r) => r.reason.status === 400), `${name}: ${count[name]} von ${max}, ${bad.map((r) => r.reason.message)[0]}`);
+  };
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await race(6, () => real('lib/files.js').store('b1', user, 'plan.pdf', Buffer.from('%PDF-1.7 x'), {}), 'board_files', 200);
+  await race(6, () => real('lib/comment-images.js').store('b1', user, png, { w: 1, h: 1 }, {}), 'comment_images', 500);
+  const templates = real('lib/templates.js'), source = fs.readFileSync(file('lib/templates.js'), 'utf8');
+  const max = Number(/MAX_PER_OWNER = (\d+)/.exec(source)[1]);
+  count.user_templates = max - 2;
+  await race(6, () => templates.create(user, { name: 'V', elements: [{ id: 'n1', type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: 'x' }] }), 'user_templates', max);
+  // Höchstens so viele wie im Code: Die Zahl davor steht zwei darunter, sechs kommen zugleich
+  const limit = (rel, name) => Number(new RegExp(`${name} = (\\d+)`).exec(fs.readFileSync(file(rel), 'utf8'))[1]);
+  const some = { board_recordings: limit('lib/recordings.js', 'MAX_PER_BOARD'), webhooks: limit('lib/webhooks.js', 'MAX_PER_OWNER'), shape_packs: limit('lib/routes/shape-packs.js', 'MAX_PACKS') };
+  for (const [name, most] of Object.entries(some)) table(name, most - 2);
+  await race(6, () => real('lib/recordings.js').create('b1', { id: 1, role: 'user', username: 'anna' }, { durationMs: 2000, track: [{ t: 0, k: 'c', x: 1, y: 1 }] }, {}), 'board_recordings', some.board_recordings);
+  db.on(/^SELECT nextval/, () => [{ id: 7 }]);
+  await race(6, () => real('lib/webhooks.js').create({ userId: 1 }, { url: 'https://192.0.2.1/x', events: ['mention'] }, 1), 'webhooks', some.webhooks);
+  stub('lib/auth.js', loose({ requireAdmin: async () => ({ id: 1, role: 'admin' }), rateLimit() {} }));
+  stub('lib/audit.js', loose({ log() {} }));
+  const pack = routesOf('lib/routes/shape-packs.js').get('POST /api/admin/shape-packs');
+  await race(6, () => request(pack, { body: { name: 'Paket' } }).then((r) => (r.status === 201 ? r : Promise.reject(r.err))), 'shape_packs', some.shape_packs);
+  // Zuletzt verwendet, zwei Fenster zugleich
+  let recent = [];
+  db.on(/^SELECT recent_templates FROM users WHERE id = \$1( FOR NO KEY UPDATE)?$/, async (p, v, text) => {
+    if (/FOR/.test(text)) await v.lock('u1');
+    return [{ recent_templates: recent }];
+  });
+  db.on(/^UPDATE users SET recent_templates/, (p) => {
+    recent = JSON.parse(p[1]);
+    return [];
+  });
+  await Promise.all([templates.markUsed(user, 'retro'), templates.markUsed(user, 'kanban')]);
+  assert.deepStrictEqual([...recent].sort(), ['kanban', 'retro']);
+}
+
+/* ---------------- Gast tritt bei, während sich zwei Vorgänge gegenseitig blockieren ---------------- */
+
+async function guestCases() {
+  const db = makeDb(0), sessions = [];
+  let clash = 2, tries = 0;
+  world({ 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => ({ collab: { guestLinks: true } }) }), 'lib/boards.js': loose(), 'lib/link-passwords.js': loose(),
+    'lib/auth.js': loose({ sha256: (x) => x, randomColor: () => '#123456', invalidateUser() {}, createSession: async (res, req, id) => sessions.push(id) }) });
+  db.on(/^SELECT gl\.\*/, () => [{ id: 5, board_id: 'b1', role: 'viewer', expires_at: new Date(Date.now() + 1e6) }]);
+  db.on(/^SELECT 1 FROM guest_links/, () => [{}]);
+  db.on(/^SELECT count\(\*\) AS n FROM users/, () => [{ n: 0 }]);
+  db.on(/^INSERT INTO users/, () => {
+    tries++;
+    if (clash-- > 0) throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    return [{ id: 9 }];
+  });
+  const join = () => real('lib/guests.js').join('x'.repeat(32), 'Gast', null, {}, {});
+  assert.deepStrictEqual([(await join()).boardId, tries, sessions], ['b1', 3, [9]], 'nach einer Verklemmung noch einmal, mit einer Sitzung');
+  clash = 9;
+  await assert.rejects(join(), (e) => e.code === '40P01');
+  assert.strictEqual(tries, 6, 'aber nicht endlos');
+  // „Beiträge“ abgeschaltet: Die Links sind gesperrt, aber das Abmelden scheitert. Erneutes Speichern holt es nach, auch wenn kein Link mehr zu sperren ist
+  const links = [{ id: 5 }], kicked = [];
+  let down = true;
+  db.on(/^UPDATE guest_links SET revoked_at/, () => links.splice(0));
+  db.on(/^DELETE FROM users WHERE role = 'guest'/, () => {
+    if (down) throw new Error('Datenbank kurz weg');
+    return [{ id: 9 }];
+  });
+  real('lib/boards.js').kickSessions = (fn) => kicked.push(fn({ uid: '9' }));
+  await assert.rejects(real('lib/guests.js').revokeContributors());
+  down = false;
+  await real('lib/guests.js').revokeContributors();
+  assert.deepStrictEqual([links.length, kicked], [0, [true]], 'Gäste gesperrter Links bleiben verbunden');
+}
+
+/* ---------------- Übernahme alter Boards beim Start ---------------- */
+
+async function legacyCases() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-alt-')), db = makeDb(0), stored = new Map(), made = [];
+  let refuse = 'b-zwei';
+  world({ 'lib/db.js': db, 'lib/settings.js': loose(), 'lib/virusscan.js': loose({ configured: () => false }), 'lib/uploads.js': loose() });
+  db.on(/^SELECT 1 FROM settings WHERE key = 'legacy_import'/, () => (stored.has('done') ? [{}] : []));
+  db.on(/^SELECT value FROM settings WHERE key = 'legacy_import_partial'/, () => (stored.has('ids') ? [{ value: { ids: [...stored.get('ids')] } }] : []));
+  db.on(/^SELECT id FROM users/, () => [{ id: 1 }]);
+  db.on(/^INSERT INTO boards/, (p) => {
+    if (p[0] === refuse) throw new Error('Datenbank kurz weg');
+    made.push(p[0]);
+    return [{ id: p[0] }];
+  });
+  db.on(/^INSERT INTO settings .*legacy_import_partial/, (p) => {
+    stored.set('ids', [...(stored.get('ids') || []), p[0]]);
+    return [];
+  });
+  db.on(/^INSERT INTO settings .*'legacy_import'/, () => {
+    stored.set('done', true);
+    return [];
+  });
+  db.on(/^DELETE FROM settings WHERE key = 'legacy_import_partial'/, () => {
+    stored.delete('ids');
+    return [];
+  });
+  try {
+    fs.mkdirSync(path.join(dir, 'boards'));
+    for (const id of ['b-eins', 'b-zwei', 'b-drei']) fs.writeFileSync(path.join(dir, 'boards', `${id}.json`), JSON.stringify({ id, name: id, elements: {} }));
+    const run = () => real('lib/setup.js').importLegacy(dir);
+    await run();
+    assert.deepStrictEqual([[...made].sort(), stored.has('done')], [['b-drei', 'b-eins'], false], 'eines scheitert, die übrigen kommen, erledigt ist es nicht');
+    refuse = null;
+    made.length = 0;
+    await run();
+    assert.deepStrictEqual([made, stored.has('done'), stored.has('ids')], [['b-zwei'], true, false], 'der nächste Start holt nur das fehlende');
+    await run();
+    assert.deepStrictEqual(made, ['b-zwei'], 'danach nie wieder');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/* ---------------- Wiederholungen über die API ---------------- */
+
+async function replayCases() {
+  const db = makeDb(1), kept = new Map();
+  world({ 'lib/db.js': db });
+  db.on(/^INSERT INTO api_replays/, (p) => {
+    const k = `${p[0]}:${p[1]}`;
+    if (kept.has(k)) return [];
+    kept.set(k, { ref: p[3], print: p[2], done: false });
+    return [{ ref: p[3] }];
+  });
+  db.on(/^SELECT ref, print, done FROM api_replays/, (p) => [kept.get(`${p[0]}:${p[1]}`)].filter(Boolean));
+  db.on(/^UPDATE api_replays SET done = true/, (p) => {
+    kept.get(`${p[0]}:${p[1]}`).done = true;
+    return [];
+  });
+  const { claim } = real('lib/api-replays.js'), req = (key) => ({ headers: key === undefined ? {} : { 'idempotency-key': key } });
+  assert.strictEqual(await claim(req(), '1', 'board', {}, 'a'), null, 'ohne Schlüssel wie bisher');
+  for (const bad of ['', 'x'.repeat(256), 'mit leer', 'ä', 'a, b']) await assert.rejects(claim(req(bad), '1', 'board', {}, 'a'), (e) => e.status === 400 && e.code === 'invalid_idempotency_key', bad);
+  const two = await Promise.all([claim(req('k'), '1', 'board', { name: 'A' }, 'eins'), claim(req('k'), '1', 'board', { name: 'A' }, 'zwei')]);
+  assert.strictEqual(two[0].ref, two[1].ref, 'zwei Versuche zugleich treffen dieselbe Kennung');
+  assert.deepStrictEqual(two.map((r) => r.again).sort(), [false, true]);
+  await two[0].finish();
+  const third = await claim(req('k'), '1', 'board', { name: 'A' }, 'drei');
+  assert.ok(third.again && third.done && third.ref === two[0].ref);
+  for (const [what, body] of [['board', { name: 'B' }], ['element:b1', { name: 'A' }]]) await assert.rejects(claim(req('k'), '1', what, body, 'x'), (e) => e.status === 422 && e.code === 'idempotency_key_reused');
+  assert.strictEqual((await claim(req('k'), '2', 'board', { name: 'B' }, 'fremd')).ref, 'fremd', 'der Schlüssel eines anderen Tokens zählt nicht');
+  assert.ok(![...kept.keys(), ...[...kept.values()].map((r) => r.print)].some((x) => /name|\bk\b/.test(x)), 'gespeichert werden weder Schlüssel noch Inhalte');
+}
+
+(async () => {
+  for (const [name, run] of Object.entries({ backups, signIn, provisioning, settingsCases, boardCases, limitCases, guestCases, legacyCases, replayCases })) {
+    if (process.argv[2] && process.argv[2] !== name) continue; // einzeln: node scripts/data-cases.js signIn
+    await run().catch((e) => {
+      e.message = `${name}: ${e.message}`;
+      throw e;
+    });
+  }
+  console.log('Daten und gleichzeitiges Schreiben: bestanden');
+  process.exit(0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

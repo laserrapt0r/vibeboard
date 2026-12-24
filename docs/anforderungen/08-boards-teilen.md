@@ -78,6 +78,7 @@
   - Geändert in 4.15.0: Der Beitritt ist auf 300 je Link in 10 Minuten begrenzt, je Adresse zählen nur Fehlversuche (20 in 10 Minuten). Die Beitrittsseite erlaubt 600 Abrufe je Adresse in 10 Minuten.
   - Geändert in 4.22.0: Jeder Gastlink kann ein Kennwort haben. Die Beitrittsseite nennt dann den Namen des Boards nicht ([REQ-BOARD-017](#req-board-017-kennwort-für-links)).
   - Geändert in 4.55.1: Zu welchem Team ein Board gehört, erfahren nur Mitglieder des Teams und der Besitzer, auch in der Übersicht und im Feed.
+  - Geändert in 4.55.2: Wechselt ein Gast zu einem anderen Gastlink, entfällt sein bisheriger Zugang erst, wenn der Beitritt gelungen ist. Die Höchstzahl je Link gilt auch bei gleichzeitigen Beitritten.
 
 ### REQ-BOARD-007 Teams und Ordner
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -201,6 +202,7 @@
   - Die Übersicht zeigt die Schlagwörter auf den Karten und darüber als Filterleiste mit Anzahl. Mehrere gewählte müssen alle passen. Der Filter wirkt zusammen mit Suche, Sortierung, Ansichten, Ordnern und Teams; die Suche findet auch Schlagwörter.
   - Kopien des Boards, Kopien aus einer Version und die nächste Retro einer Serie übernehmen die Schlagwörter. Versionen und Vorlagen enthalten sie nicht; das Wiederherstellen einer Version ändert sie nicht. Im Papierkorb und bei einem Besitzwechsel bleiben sie erhalten.
   - Die öffentliche API gibt sie als `tags` aus (nur lesen).
+  - Geändert in 4.55.2: Ergänzen mehrere Personen gleichzeitig Schlagwörter über die Sammelaktion, bleiben alle erhalten.
 
 ### REQ-BOARD-016 Board archivieren
 - **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -362,6 +364,7 @@
   - Dauert es länger, fragt der Browser nach dem Ergebnis, statt auf eine einzige Antwort zu warten. Reißt die Verbindung ab, läuft die Kopie zu Ende; ein neuer Versuch erhält ihr Ergebnis und legt keinen zweiten Ordner an. Das Ergebnis ist zehn Minuten abrufbar, nur für die Person selbst.
   - Scheitert eine Kopie, werden die schon angelegten wieder entfernt. Gelingt das nicht, sagt es die Meldung.
   - Auf dem ganzen Server laufen höchstens zwei solcher Vorgänge zugleich, je Person einer.
+  - Geändert in 4.55.2: Endet der Server während des Kopierens, legt der nächste Start die Kopien des unfertigen Ordners in den Papierkorb. Kopien, an denen inzwischen jemand etwas geändert hat, auch Notizen, Teilnehmende oder Dateien, oder die offen sind, bleiben in jedem Fall erhalten.
 
 ### REQ-BOARD-030 Vertraulichkeitsstufe eines Boards
 - **Seit:** 4.46.0 · **Priorität:** Soll · **Status:** umgesetzt

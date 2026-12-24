@@ -344,7 +344,7 @@ Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
 - Archivo BPMN 2.0 (`.bpmn`) del tablero, de los marcos elegidos o de la selección, con la disposición; un diálogo indica lo que BPMN no puede expresar. Comprobado con el esquema BPMN, sin probar en otros programas
 - Importación desde draw.io, PowerPoint y Visio (`.vsdx`): formas, textos, conectores y páginas como marcos; un diálogo indica lo que no se pudo conservar. Probado con archivos creados según el formato, no con archivos del propio Visio
 - Archivo PDF con una página de imagen por marco en el orden y tamaño del marco, títulos como marcadores, generado en el navegador; «Imprimir a PDF» mantiene el texto seleccionable
-- JSON como copia de seguridad; importación al tablero o como tablero nuevo
+- Archivo JSON con todos los elementos; importación al tablero o como tablero nuevo. No contiene archivos adjuntos, imágenes ni mensajes de voz de los comentarios, ni notas del orador; vibeboard indica lo que falta. Para una copia de seguridad completa, haz una copia de la base de datos
 - Tarjetas desde CSV/tablas, diagramas a partir de texto (véase arriba)
 - Tablas desde archivos de Excel (.xlsx), OpenDocument (.ods) y CSV
 - Resultados de votación como CSV o como tabla en el tablero
@@ -816,6 +816,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `webhooks` | Conexiones con chats (dirección, formato, eventos, último estado) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat del tablero: mensajes, reacciones, posición de lectura por persona |
 | `api_tokens` | Tokens de acceso personales para la API (solo como hash) con nombre, alcance, caducidad y último uso |
+| `api_replays` | Solicitudes repetidas a la API: hashes de la clave y del contenido, e identificador de lo creado; se eliminan tras unas 24 horas |
 | `board_favorites` | Qué tableros ha marcado cada persona con una estrella |
 | `comment_images` | Imágenes y mensajes de voz de los comentarios; se eliminan a los 7 días si no tienen referencia |
 | `comment_follows` | Qué hilos de comentarios sigue cada persona |
@@ -827,6 +828,8 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `slide_notes` | Notas del orador por marco, legibles solo para quienes pueden editar el tablero |
 | `board_notes` | Notas sobre todo el tablero |
 | `cloud_servers`, `cloud_accounts` | Servidores Nextcloud y WebDAV registrados por la administración y las credenciales de cada persona, cifradas con `CREDENTIALS_KEY` |
+| `cloud_revokes` | Contraseñas de aplicación aún por revocar en Nextcloud, cifradas; se eliminan a los 7 días como máximo |
+| `unfinished_copies` | Copias de una carpeta en curso; lo que quede pasa a la papelera en el siguiente inicio |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Conservaciones legales, los tableros incluidos y copias de lo eliminado en ellos desde entonces |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y

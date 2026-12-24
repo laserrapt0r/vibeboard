@@ -339,7 +339,7 @@ Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
 - BPMN-2.0-Datei (`.bpmn`) des Boards, gewählter Frames oder der Auswahl, mit Anordnung; ein Dialog nennt, was BPMN nicht ausdrücken kann. Gegen das BPMN-Schema geprüft, nicht in anderen Programmen
 - Import aus draw.io, PowerPoint und Visio (`.vsdx`): Formen, Texte, Verbinder und Seiten als Frames; ein Dialog nennt, was sich nicht übernehmen ließ. Mit nachgebauten Dateien getestet, nicht mit Dateien aus Visio selbst
 - PDF-Datei mit einer Bildseite je Frame in Reihenfolge und Größe des Frames, Frame-Titel als Lesezeichen, im Browser erzeugt; „PDF drucken“ lässt den Text markierbar
-- JSON als Backup; Import ins Board oder als neues Board
+- JSON-Datei mit allen Elementen; Import ins Board oder als neues Board. Sie enthält keine Dateianhänge, keine Bilder und Sprachnachrichten in Kommentaren und keine Sprechernotizen; vibeboard sagt, was fehlt. Für eine vollständige Sicherung die Datenbank sichern
 - Karten aus CSV/Tabellen, Diagramme aus Text (siehe oben)
 - Tabellen aus Excel- (.xlsx), OpenDocument- (.ods) und CSV-Dateien
 - Abstimmungsergebnisse als CSV oder als Tabelle auf dem Board
@@ -810,6 +810,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `webhooks` | Chat-Anbindungen (Adresse, Format, Ereignisse, letzter Status) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board-Chat: Nachrichten, Reaktionen, Lesestand je Person |
 | `api_tokens` | Persönliche Zugriffstokens für die API (nur als Hash) mit Bezeichnung, Umfang, Ablauf und letzter Verwendung |
+| `api_replays` | Wiederholte Anfragen an die API: Prüfsummen von Schlüssel und Inhalt sowie die Kennung des Angelegten; nach rund 24 Stunden entfernt |
 | `board_favorites` | Welche Boards eine Person mit einem Stern markiert hat |
 | `comment_images` | Bilder und Sprachnachrichten in Kommentaren; ohne Verweis nach 7 Tagen entfernt |
 | `comment_follows` | Welchen Kommentar-Threads eine Person folgt |
@@ -821,6 +822,8 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `slide_notes` | Sprechernotizen je Frame, lesbar nur für Personen, die das Board bearbeiten dürfen |
 | `board_notes` | Notizen zum ganzen Board |
 | `cloud_servers`, `cloud_accounts` | Von der Administration eingetragene Nextcloud- und WebDAV-Server und die Zugangsdaten jeder Person dafür, verschlüsselt mit `CREDENTIALS_KEY` |
+| `cloud_revokes` | App-Kennwörter, die in der Nextcloud noch zu widerrufen sind, verschlüsselt; nach höchstens 7 Tagen entfernt |
+| `unfinished_copies` | Kopien eines Ordners, der gerade dupliziert wird; Übriges legt der nächste Start in den Papierkorb |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Aufbewahrungen, die erfassten Boards und Kopien dessen, was dort inzwischen gelöscht wurde |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und

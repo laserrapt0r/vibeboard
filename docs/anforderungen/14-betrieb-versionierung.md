@@ -25,6 +25,7 @@
   - Stehen Migrationen an und enthält die Datenbank bereits Daten, wird vorher automatisch eine Sicherung mit `pg_dump` erstellt (im Docker-Setup unter `/backups`, die letzten 10 bleiben erhalten).
   - Schlägt die Sicherung fehl, wird das Upgrade nicht durchgeführt (bewusst abschaltbar mit `BACKUP_BEFORE_UPGRADE=0`).
   - Jeder Start mit einer neuen Version wird in `app_versions` festgehalten (Version, Vorgänger, Schemaversion, Sicherungsdatei) und im Sicherheitsprotokoll vermerkt.
+  - Geändert in 4.55.2: Welche Sicherungen älter sind, entscheidet ihr Zeitpunkt, nicht der Name. Die eben erstellte bleibt immer erhalten, ebenso Dateien, die nicht von vibeboard stammen. Eine abgebrochene Sicherung zählt nicht mit. Die Versionshistorie nennt die Sicherung auch, wenn der erste Start nach der Migration abbricht.
 
 ### REQ-OPS-004 Regeln für Migrationen
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -62,6 +63,7 @@
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Bei SIGTERM/SIGINT werden Verbindungen geschlossen und ausstehende Änderungen gespeichert, bevor der Prozess endet.
+  - Geändert in 4.55.2: Nach dem Signal beantwortet der Server neue Anfragen mit 503 (Code `restarting`), wartet bis zu 8 Sekunden auf laufende und speichert wiederholt, bis keine bestätigte Änderung mehr offen ist. Nach spätestens 25 Sekunden endet der Prozess in jedem Fall, unter der Frist von 30 Sekunden in `docker-compose.yml`, Kubernetes und Helm-Chart. Was dann noch ungespeichert ist, steht als Fehler mit Anzahl der Boards im Protokoll.
 
 ### REQ-OPS-011 Protokollierung
 - **Seit:** 3.3.0 · **Priorität:** Muss · **Status:** umgesetzt

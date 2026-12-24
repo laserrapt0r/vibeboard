@@ -108,6 +108,7 @@
   - Der Dialog zeigt Ordner und Dateien mit Größe und Datum, höchstens 2000 je Ordner, und sagt, wenn etwas fehlt. Einträge mit unzulässigem Namen oder unbrauchbaren Angaben nennt er als Anzahl.
   - Es wird nur gelesen. Auf dem Board liegt eine Kopie, spätere Änderungen am Original kommen nicht an.
   - Für die Datei gelten Dateityp, Größe, Virenscan und Kontingent wie beim Hochladen. SVG-Dateien gehen nicht. Rechte am Board, Archiv und Freigabe der Funktion prüft der Server vor und nach dem Abruf.
-  - Trennen löscht die Zugangsdaten und widerruft ein App-Kennwort, das bei der Anmeldung im Browser entstand. Antwortet die Nextcloud dabei nicht, bleibt es dort bestehen. Kopien auf Boards bleiben.
+  - Trennen löscht die Zugangsdaten und widerruft ein App-Kennwort, das bei der Anmeldung im Browser entstand. Kopien auf Boards bleiben.
   - Je Person höchstens 60 Dateien und 300 Ordner in zehn Minuten.
   - Getestet mit einem nachgebauten Server, nicht mit einer echten Nextcloud.
+  - Geändert in 4.55.2: Antwortet die Nextcloud beim Trennen nicht, holt der Server den Widerruf nach ([REQ-SEC-023](11-sicherheit.md)).

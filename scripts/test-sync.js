@@ -31,11 +31,14 @@ class Server {
     this.els = new Map(clone(els).map((e) => [e.id, e]));
     this.seq = 1000;
     this.seen = new Set();
+    this.known = new Map(); // ausgeführte Pakete, wie lib/ops-seen.js
     this.clients = [];
   }
 
   // wie expandPatches und applyOps: ein Paket, eine Nummer
   receive(from, ops, m, { refuse }) {
+    const before = this.known.get(ops);
+    if (before) return { ...before, gone: before.gone.filter((id) => !this.els.has(id)) };
     const seq = ++this.seq;
     const others = [], all = [], refused = new Set(), gone = [];
     const start = new Map();
@@ -92,6 +95,7 @@ class Server {
       const list = final(c === from ? all : [...others, ...all]).map((o) => (o.op === 'upsert' ? shorten(c)(o) : o));
       if (list.length) c.stream.push({ ops: clone(list), seq, epoch: c.epoch });
     }
+    this.known.set(ops, { seq, revert: [], gone, renew: revert.length > 0 });
     return { seq, revert: clone(revert), gone };
   }
 }
@@ -107,6 +111,7 @@ class Browser {
     this.stream = [];  // Live-Stream: in sich geordnet
     this.replies = []; // Antworten auf POST: unabhängig davon
     this.outbox = [];
+    this.failed = new Set(); // Pakete mit unklarem Ausgang: gehen unverändert noch einmal hinaus, vorher nichts Neues
     this.epoch = 0;
     this.missing = 0; // Feldänderungen ohne Element: Der echte Browser verbände sich neu
     this.connected = true;
@@ -144,12 +149,22 @@ class Browser {
   }
 
   flush() {
+    if (this.failed.size) return;
     if (!this.queue.size && !this.extra.length) return;
     const part = [...this.queue.values(), ...this.extra];
     this.queue.clear();
     this.extra = [];
     this.sending.push(part);
     this.outbox.push(part);
+  }
+
+  // Nächstes Paket. Leer geworden, weil Neueres schon angenommen ist: Es gibt nichts zu senden.
+  next() {
+    const part = this.outbox.shift();
+    this.failed.delete(part);
+    if (part.length) return part;
+    this.sending = this.sending.filter((p) => p !== part);
+    return null;
   }
 
   open(id) {
@@ -202,19 +217,26 @@ class Browser {
     this.merge.acked(part, res.seq);
     part.forEach((o) => {
       this.m.supersede(this.queue, o);
-      this.m.supersedeParts(this.outbox, o);
+      this.m.supersedeParts([...new Set([...this.outbox, ...this.failed])], o);
     });
     for (const op of res.revert) if (!this.merge.remote(op, res.seq)) this.raw(op);
     for (const op of part) this.show(this.m.idOf(op));
+    if (res.renew) this.hello();
   }
 
   // Antwort verloren oder Verbindung gestört: wie post().catch
   onLost(part) {
-    this.sending = this.sending.filter((p) => p !== part);
-    for (const o of part) {
-      if (['upsert', 'patch', 'delete'].includes(o.op)) this.m.requeue(this.queue, o);
-      else this.extra.push(o);
+    this.failed.add(part);
+    part.forEach(this.m.markRetried);
+    for (const waiting of this.outbox.filter((p) => !this.failed.has(p))) {
+      this.sending = this.sending.filter((p) => p !== waiting);
+      for (const o of waiting) {
+        if (['upsert', 'patch', 'delete'].includes(o.op)) this.m.requeue(this.queue, o);
+        else this.extra.push(o);
+      }
     }
+    // der Reihe nach, wie sie zuerst hinausgingen
+    this.outbox = this.sending.filter((p) => this.failed.has(p));
     this.extra.sort(this.m.byStamp);
   }
 
@@ -260,7 +282,8 @@ function run(seed, m, opts) {
   const refuse = (c) => (op) => opts.refuse && locked.on && c.name === 'R' && server.els.has('b') && m.idOf(op) === 'b';
 
   const arrive = (c) => {
-    const part = c.outbox.shift();
+    const part = c.next();
+    if (!part) return;
     const lost = opts.flaky ? r(12) : 1;
     if (lost === 0) {
       trace.push(`${c.name} Paket verloren`);
@@ -281,7 +304,7 @@ function run(seed, m, opts) {
     if (!ready.length) return false;
     const c = ready[r(ready.length)];
     const moves = [];
-    if (c.outbox.length) moves.push('out');
+    if (c.outbox.length && !(c.failed.size && c.replies.length)) moves.push('out');
     if (c.stream.length) moves.push('stream');
     if (c.replies.length) moves.push('reply');
     const move = moves[r(moves.length)];
@@ -402,7 +425,8 @@ function lastInputWins(m) {
         if (x.lost) p.onLost(x.part);
         else p.onReply(x.part, x.res);
       } else {
-        const part = p.outbox.shift();
+        const part = p.next();
+        if (!part) return true;
         const fate = r(4);
         if (fate === 0) p.onLost(part);
         else {
@@ -521,7 +545,7 @@ async function incognitoEnd() {
   globalThis.TextOps = require('../public/js/text-ops.js');
   globalThis.TextRuns = require('../public/js/text-runs.js');
   const posts = [];
-  put('fetch', (url, o) => (String(url).endsWith('/ops') ? new Promise((done) => posts.push({ body: JSON.parse(o.body), answer: (status, body) => done({ ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone() { return this; } }) }))
+  put('fetch', (url, o) => (String(url).endsWith('/ops') ? new Promise((done) => posts.push({ body: JSON.parse(o.body), keepalive: o.keepalive, answer: (status, body) => done({ ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone() { return this; } }) }))
     : Promise.resolve({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), clone() { return this; } })));
   const { Sync } = await import(path.join(__dirname, '../public/js/sync.js'));
   const tick = () => new Promise((r) => setTimeout(r, 60));
@@ -594,6 +618,152 @@ async function incognitoEnd() {
   await y.post(empty);
   assert.ok(over === 1 && !y.incognitoTail, 'leeres Paket beendet die Nachfrist');
   console.log('Ende des Inkognito-Modus: bestanden');
+  await sending(Sync, posts, tick, assert);
+  console.log('Senden bei Störungen: bestanden');
+}
+
+// Was mit Paketen geschieht, deren Ausgang unklar ist, und was beim Verlassen der Seite noch hinausgeht
+async function sending(Sync, posts, tick, assert) {
+  const ids = (p) => p.body.ops.map((o) => (o.el || o).id);
+  const note = (id, more) => ({ id, type: 'sticky', x: 0, ...more });
+  const hello = (epoch, seq) => ({ type: 'hello', seq, save: { epoch, seq, savedSeq: seq } });
+  const fresh = () => {
+    posts.length = 0;
+    const s = new Sync('b', { id: '1' });
+    s.renewed = 0;
+    s.renew = () => {
+      s.renewed++;
+      s.greeting = true;
+    };
+    s.dispatch(hello('a', 5));
+    return s;
+  };
+  const good = (seq, more) => ({ ok: true, seq, save: { epoch: 'a', seq, savedSeq: 0 }, ...more });
+
+  // Übernommen, aber die Antwort ging verloren: dasselbe Paket mit derselben Kennung, Neueres wartet und mischt sich nicht hinein
+  let s = fresh();
+  s.upsert(note('n1'));
+  s.op({ op: 'comment', action: 'add', id: 'k', text: 'x' });
+  await tick();
+  assert.ok(posts.length === 1 && /^[\w-]{8,}$/.test(posts[0].body.packet) && posts[0].body.ops[1].key, 'Paket und Beitrag tragen eine Kennung');
+  s.upsert(note('n2'));
+  await tick();
+  posts[0].answer(502, {});
+  await tick();
+  assert.ok(posts.length === 1 && s.sending.length === 1 && s.queue.has('n2') && s.saveState().state === 'error', 'Neueres wartet hinter dem Paket mit unklarem Ausgang');
+  s.dispatch(hello('a', 6));
+  await tick();
+  assert.deepStrictEqual(posts[1].body, posts[0].body, 'Die Wiederholung ist unverändert');
+  posts[1].answer(200, good(6, { known: true }));
+  await tick();
+  assert.ok(posts.length === 3 && ids(posts[2]).join() === 'n2' && posts[2].body.packet !== posts[0].body.packet, 'danach das Neuere mit eigener Kennung');
+  posts[2].answer(200, good(7));
+  await tick();
+  assert.ok(!s.unsaved || s.save.ackSeq === 7, 'nichts bleibt liegen');
+  assert.strictEqual(s.sending.length + s.queue.size + s.extra.length, 0);
+
+  // Der Server hat das Paket schon ausgeführt, die verlorene Antwort trug aber mehr: den gültigen Stand holen
+  s.upsert(note('n3'));
+  await tick();
+  posts[3].answer(200, good(8, { known: true, renew: true }));
+  await tick();
+  assert.strictEqual(s.renewed, 1, 'gültigen Stand geholt');
+
+  // Bestätigt, dann erst kommt eine Begrüßung von davor: verwerfen und neu anfordern. Ein neu geladenes Board zählt von vorn.
+  s = fresh();
+  let greeted = 0;
+  s.on('hello', () => greeted++);
+  s.upsert(note('n1'));
+  await tick();
+  posts[0].answer(200, good(9));
+  await tick();
+  s.dispatch(hello('a', 7));
+  assert.ok(greeted === 0 && s.renewed === 1, 'veraltete Begrüßung gilt nicht');
+  s.upsert(note('n2'));
+  await tick();
+  assert.strictEqual(posts.length, 1, 'bis zur Begrüßung geht nichts hinaus');
+  s.dispatch(hello('a', 9));
+  await tick();
+  assert.ok(greeted === 1 && posts.length === 2, 'die neue gilt, danach geht es weiter');
+  posts[1].answer(200, good(10));
+  await tick();
+  s.dispatch(hello('b', 1));
+  assert.ok(greeted === 2 && s.renewed === 1, 'neuer Zähler nach einem Neustart des Servers');
+
+  // Der Server kennt die Verbindung nicht mehr: neu verbinden statt weiter abzuwarten
+  s = fresh();
+  s.upsert(note('n1'));
+  await tick();
+  posts[0].answer(409, { code: 'not_connected' });
+  await tick();
+  assert.strictEqual(s.renewed, 1, 'verbindet neu');
+  s.dispatch(hello('a', 5));
+  await tick();
+  assert.ok(posts.length === 2 && posts[1].body.packet === posts[0].body.packet, 'und sendet danach dasselbe Paket');
+  posts[1].answer(200, good(6));
+
+  // Verlassen der Seite: auch, was in der Kette noch wartet, und nichts doppelt
+  s = fresh();
+  s.upsert(note('n1'));
+  await tick();
+  s.upsert(note('n2', { text: 'ü'.repeat(20000) }));
+  await tick();
+  s.upsert(note('n3', { text: 'ü'.repeat(20000) }));
+  assert.strictEqual(posts.length, 1);
+  assert.ok(s.hasLargePacket(), 'gezählt werden Bytes, nicht Zeichen');
+  s.flushNow();
+  assert.deepStrictEqual(posts.map((p) => [ids(p).join(), p.keepalive]), [['n1', true], ['n2', true], ['n3', false]], 'alles geht hinaus, keepalive nur bis zur Grenze');
+  s.flushNow();
+  posts.slice().forEach((p, i) => p.answer(200, good(6 + i)));
+  await tick();
+  assert.ok(posts.length === 3 && !s.sending.length, 'die Kette sendet nichts noch einmal');
+
+  // Zu langsam angekommen (408): nichts ist verloren
+  s = fresh();
+  s.upsert(note('n1'));
+  await tick();
+  posts[0].answer(408, { error: 'x' });
+  await tick();
+  assert.ok(s.sending.length === 1 && s.unsaved, 'zu langsam: bleibt stehen');
+  s.sending = [];
+  clearTimeout(s.retryTimer);
+
+  // Long-Polling: Beim Abholen nennt der Browser den Kanal seiner Begrüßung
+  {
+    const real = globalThis.fetch, polls = [];
+    globalThis.fetch = (url) => {
+      const reply = (body) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => body, clone() { return this; } });
+      if (String(url).includes('/events')) return Promise.resolve(reply({ messages: [hello('p', 1)], channel: `kanal${polls.length + 1}` }));
+      return new Promise((done) => polls.push({ url: String(url), done: (body) => done(reply(body)) }));
+    };
+    const p = new Sync('b', { id: '1' });
+    let got = 0;
+    p.on('ops', () => got++);
+    p.connectPoll();
+    await tick();
+    p.connectPoll();
+    await tick();
+    assert.deepStrictEqual(polls.map((x) => new URL(x.url, 'http://x').searchParams.get('channel')), ['kanal1', 'kanal2'], 'Kennung des Kanals');
+    polls[0].done({ messages: [{ type: 'ops', seq: 2, ops: [] }] });
+    await tick();
+    assert.strictEqual(got, 0);
+    p.close();
+    globalThis.fetch = real;
+  }
+
+  // Nur der Kommentar scheiterte: Genau er kommt noch einmal, mit derselben Kennung
+  s = fresh();
+  s.upsert(note('n1'));
+  s.op({ op: 'comment', action: 'add', id: 'k', text: 'x' });
+  await tick();
+  const { key } = posts[0].body.ops[1];
+  posts[0].answer(200, good(6, { again: [key] }));
+  await tick();
+  assert.ok(s.unsaved && posts.length === 1, 'nach einer Pause, bis dahin gilt er als offen');
+  await new Promise((r) => setTimeout(r, 2100));
+  assert.ok(posts.length === 2 && posts[1].body.ops.length === 1 && posts[1].body.ops[0].key === key, 'nur der Kommentar');
+  posts[1].answer(200, good(7));
+  await tick();
 }
 
 (async () => {

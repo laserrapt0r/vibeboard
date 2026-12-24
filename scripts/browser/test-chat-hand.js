@@ -160,10 +160,10 @@ const has = (p, what, text) => until(p, what, (t) => [...document.querySelectorA
   await clickButton(A, '#hands-panel .hands-list button');
   await until(C, 'Besitzerin senkt die Hand der Betrachterin', () => document.querySelector('#btn-hand').getAttribute('aria-pressed') === 'false' && document.body.innerText.includes('Deine Hand wurde gesenkt.'));
   await until(A, 'Ben rückt auf', () => [...document.querySelectorAll('#hands-panel .hands-name')].map((x) => x.textContent).join() === 'Ben');
-  // Wer nach dem Neustart über Long-Polling verbunden ist und zwischen zwei Abfragen geht, gilt dem Server erst nach etwas über einer Minute als gegangen
+  // Wer nach dem Neustart über Long-Polling verbunden ist und zwischen zwei Abfragen geht, gilt dem Server erst nach einigen Sekunden ohne neue Abfrage als gegangen
   const via = await B.evaluate(async () => (await import('/js/core.js')).app.sync.transport);
   await B.goto('about:blank');
-  if (via === 'poll') await A.waitForFunction(() => document.querySelector('#hands-panel').classList.contains('hidden'), { timeout: 90000, polling: 250 }).catch(() => {});
+  if (via === 'poll') await A.waitForFunction(() => document.querySelector('#hands-panel').classList.contains('hidden'), { timeout: 30000, polling: 250 }).catch(() => {});
   await until(A, `Beim Verlassen entfällt die Hand (${via})`, () => document.querySelector('#hands-panel').classList.contains('hidden'));
 
   console.log('=== Gast');

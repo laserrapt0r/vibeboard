@@ -34,6 +34,8 @@
   - Versionen gehören zum Board und werden mit ihm gelöscht. Die Rechte prüft der Server; eine Version lässt sich nur über ihr eigenes Board abrufen.
   - Geändert in 4.22.0: „Als Kopie öffnen“ richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.28.1: Eine Version mit privaten Beiträgen anderer stellt nur der Besitzer wieder her.
+  - Geändert in 4.55.2: Lässt sich der aktuelle Stand nicht speichern, lehnt der Server Sichern und Wiederherstellen mit 503 ab. Während des Wiederherstellens weist er Änderungen auf jedem Weg mit 409 ab, der Browser sendet sie danach erneut.
+  - Geändert in 4.55.2: „Als Kopie öffnen“ legt das Board vollständig an oder gar nicht.
 
 ### REQ-PROJ-004 Kommentar als Aufgabe
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -86,6 +88,18 @@
   - Karten lassen sich als Ticket anlegen. Kopien sind nicht verbunden. Solange ein Ticket zur Abfrage passt, kehrt eine gelöschte Karte zurück.
   - Geändert in 4.28.1: Verbinden sowie Abfrage und Projekt ändern darf nur die Administration, mit Bearbeiten-Recht auf dem Board. Alle anderen mit Bearbeiten-Recht gleichen ab, legen Tickets im hinterlegten Projekt an und lösen die Verbindung. Abfrage, Projekt und weitere Verbindungen erfahren sie nicht. Verknüpfungen, die nicht von der Administration stammen, ruhen nach dem Update bis zur Freigabe.
   - Geändert in 4.55.1: Mit welchem Ticket eine Karte verbunden ist, bestimmt nur der Server. Gibt es zu einem Ticket mehrere Karten, wird es nicht abgeglichen, und die Tracker-Ansicht nennt das Ticket. Wird eine Karte in eine andere Art umgewandelt und zurück, bleibt sie verbunden, auch nach einem Neustart. Eine Karte, die in einem verborgenen Bereich gelöscht wurde, legt der Abgleich nicht neu an.
+  - Geändert in 4.55.2:
+    - Verglichen wird je Feld und zu dritt: Karte, Ticket und der zuletzt gemeinsame Stand. Hat sich nur eine Seite geändert, folgt die andere; nur wenn beide dasselbe Feld geändert haben, gewinnt das Ticket. Die Änderungszeit und der eigene Abgleich gelten nicht als Änderung, auch nicht, wenn der Dienst einen Text beim Speichern umformt.
+    - Gesendet werden nur geänderte Felder. Lehnt der Dienst eines davon ab, kommen die übrigen trotzdem an, und der Abgleich nennt das abgelehnte. Es bleibt auf der Karte und wird beim nächsten Abgleich erneut gesendet. Beim Status, in Azure DevOps auch bei der Fälligkeit, übernimmt die Karte stattdessen den Wert des Tickets.
+    - Titel, Status und Priorität, in Azure DevOps auch die Fälligkeit, lassen sich von der Karte aus nicht leeren: Der Wert des Tickets kehrt zurück, und der Abgleich sagt es.
+    - Bei einem aus einer Karte angelegten Ticket gehen Status, Fälligkeit, Priorität und Schlagwörter mit dem nächsten Abgleich hinaus.
+    - Bei Verbindungen von vor 4.55.2 gilt, was sich keiner Seite zuordnen lässt, als beidseitig geändert: Das Ticket gewinnt, und der Abgleich zählt es.
+    - Ist die Karte gesperrt, etwa während einer Prüfung, bleibt sie unverändert. Der erste Abgleich danach übernimmt das Ticket oder meldet einen Konflikt.
+    - Zeigt die Suche des Dienstes einen älteren Stand als den schon bekannten, liest der Abgleich das Ticket einzeln.
+    - Konflikte des automatischen Abgleichs zählt die Verbindung. Ihr Fenster zeigt die Zahl ohne Inhalte, bis jemand von Hand abgleicht.
+    - Formt der Dienst einen Text um, lässt sich das Ticket danach nicht lesen und schreibt jemand auf der Karte weiter, gilt das als Konflikt.
+    - Der gemeinsame Stand liegt an der Karte nur als Marken, aus denen sich kein Inhalt ablesen lässt.
+    - Grenze: Ändert jemand in Jira dasselbe Feld genau zwischen dem Lesen und dem Schreiben des Abgleichs, überschreibt die Karte es ohne Meldung. Azure DevOps lehnt das Schreiben in diesem Fall ab.
 
 ### REQ-PROJ-009 Abhängigkeiten zwischen Karten
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt

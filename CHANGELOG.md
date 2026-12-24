@@ -4,6 +4,57 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.55.2] – 2026-12-24
+
+Ergebnis einer Prüfung auf Datenverlust bei gleichzeitigen Abläufen, Störungen und Neustarts.
+
+### Hinzugefügt
+- **API:** Der Kopf `Idempotency-Key` beim Anlegen von Boards und Elementen verhindert doppelte Einträge, wenn ein Skript eine Anfrage wiederholt.
+
+### Geändert
+- **JSON-Dateien:** Export und Import nennen, was die Datei nicht enthält, etwa Dateianhänge, Bilder und Sprachnachrichten in Kommentaren und Sprechernotizen.
+- **Administration:** Formulare überschreiben keine Einstellungen mehr, die inzwischen jemand anderes gespeichert hat. Mehrere Bereiche werden ganz oder gar nicht gespeichert.
+- Nicht mehr verwendete Dateianhänge bleiben sieben Tage ab dem Wegfall des letzten Verweises erhalten, nicht ab dem Hochladen.
+- Scheitert der Widerruf eines App-Kennworts bei einer Nextcloud, wiederholt der Server ihn bis zu sieben Tage lang, auch nach einem Neustart.
+
+### Behoben
+- **Sicherungen vor Upgrades:** Das Aufräumen entfernt die ältesten statt nach Dateinamen auszuwählen, nie die eben erstellte und keine fremden Dateien.
+- **Neustart:** Beim Beenden verliert der Server keine Änderung mehr, die er schon bestätigt hat. Er nimmt nichts Neues an, wartet auf laufende Anfragen und speichert, bis nichts mehr offen ist, höchstens 25 Sekunden lang. Die mitgelieferte `docker-compose.yml` lässt ihm dafür 30 Sekunden (`stop_grace_period`). **Beim Upgrade beachten:** In einer eigenen Compose-Datei die Zeile ergänzen, Docker beendet sonst nach 10 Sekunden.
+- **Verlorene Antworten:** Kam eine Änderung an, ihre Bestätigung aber nicht, wirkt die Wiederholung nicht mehr doppelt. Das betrifft Kommentare, Stimmen, Reaktionen, Schätzrunden und Zufallswerkzeuge. Nach einem abrupten Ende des Servers gilt das nur für Kommentare.
+- **Tickets:** Karte und Ticket gleicht der Server jetzt Feld für Feld mit dem zuletzt gemeinsamen Stand ab.
+  - Änderungen an einer Karte gehen nicht mehr verloren, wenn sie während des Abgleichs entstehen, kurz auf einen Abgleich folgen oder der Dienst sie zunächst nicht annimmt. Ein Kommentar im Ticket oder ein vom Dienst umgeformter Text setzt die Karte nicht mehr zurück.
+  - Lehnt der Dienst ein Feld ab, kommen die übrigen trotzdem an, und eine Meldung nennt das abgelehnte.
+  - Was sich während einer Prüfung auf Karte und Ticket geändert hat, geht danach nicht still verloren. Hinkt die Suche des Dienstes nach, setzt sie eben Gesendetes nicht zurück.
+  - Konflikte des automatischen Abgleichs zeigt das Fenster der Ticketverbindung an, bis jemand von Hand abgleicht.
+  - Legst du ein Ticket aus einer Karte an, gehen Status, Fälligkeit, Priorität und Schlagwörter mit dem nächsten Abgleich hinaus, statt auf der Karte zu verschwinden.
+- **Neu verbinden:** Eigene, schon bestätigte Änderungen verschwinden nicht mehr aus der Ansicht, wenn sich Bestätigung und Verbindungsaufbau überholen. Eine tote Leitung, etwa nach dem Standby, erkennt der Browser und verbindet neu.
+- **Verlassen der Seite:** Der Browser sendet auch Änderungen, die noch auf eine vorige warten. Antwortet der Server nicht, fragt er vor dem Verlassen nach, ebenso während einer laufenden Aufzeichnung eines Rundgangs.
+- **Wiederherstellen einer Version und Papierkorb:** Was währenddessen eintrifft, lehnt der Server ab, statt es stillschweigend zu verlieren. Lässt sich der aktuelle Stand nicht sichern, sagt eine Meldung das, auch beim Sichern von Hand.
+- **Long-Polling:** Wer das Board verlässt, gilt nach etwa 10 Sekunden als gegangen, nicht erst nach über einer Minute oder auf ruhigen Boards gar nicht. Beim Neuverbinden geht keine Nachricht mehr verloren.
+- **Langsame Leitungen:** Große Bilder kommen auf dem Board an, statt nach einer Minute abzubrechen und spätere Änderungen aufzuhalten.
+- **Entzogene Rechte:** Endet der Zugriff, während der Server noch eine Änderung prüft, übernimmt er sie auch dann nicht, wenn die Person das Board schon verlassen hat.
+- Ändert der Server einen Titel, während ihn jemand bearbeitet, bleiben beide Eingaben lesbar erhalten.
+- Rückgängig machen eines Löschens bringt Autor, Reaktionen, Ticket und Abhängigkeiten auch nach einem Neustart zurück.
+- Der Aktivitätsverlauf behält Einträge, die sich wegen einer Störung der Datenbank zunächst nicht speichern lassen.
+- Zwei gleichzeitige Anforderungen einer Prüfung ergeben eine verständliche Meldung. Bearbeiten einer eben gelöschten Chatnachricht verschickt keine Benachrichtigung mehr.
+- Die Übersicht zeigt nach schnell aufeinanderfolgenden Abrufen den neuesten Stand, die Seite eines Arbeitsbereichs baut sich nicht mehr bei jeder Aktualisierung neu auf.
+- Ein Gast behält seinen Zugang, wenn der Wechsel zu einem anderen Gastlink scheitert.
+- Obergrenzen, etwa für Dateien, Vorlagen und Gäste je Link, gelten auch bei gleichzeitigen Anfragen.
+- Abgebrochene Ordnerkopien legt der nächste Start in den Papierkorb, bearbeitete bleiben. Eine Version als neues Board entsteht ganz oder gar nicht.
+- Gleichzeitig ergänzte Schlagwörter gehen nicht verloren.
+- Ist die Zwei-Faktor-Anmeldung für die Administration vorgeschrieben, lädt das Speichern der Sicherheitseinstellungen Boards nur dort neu, wo sich die Rechte wirklich geändert haben.
+- Boards, die beim Löschen eines Kontos an die Administration übergehen, fallen nicht mehr unter eine Aufbewahrung, die für die übernehmende Person gilt.
+- Der Import alter Boards wird beim nächsten Start fortgesetzt, wenn einzelne scheiterten.
+
+### Sicherheit
+- Ist die Gaststufe „Beiträge“ abgeschaltet, meldet erneutes Speichern auch Gäste ab, bei denen das beim ersten Mal scheiterte.
+- Ändern sich Kennwort, Rolle oder Status, während eine Anmeldung mit Kennwort läuft, entsteht keine Sitzung.
+- SCIM kann das letzte Administrator-Konto auch bei gleichzeitigen Änderungen nicht sperren.
+- Gleichzeitiges Einrichten des zweiten Faktors hinterlässt kein Konto, das sich damit nicht mehr anmelden kann.
+
+### Datenbank
+- Migration 45: Fristen für nicht mehr verwendete Dateien, vorgemerkte Widerrufe, Wiederholungsschlüssel der API und unfertige Kopien. Die Aufbewahrung einer Person erfasst keine Boards, die sie beim Löschen eines Kontos übernimmt.
+
 ## [4.55.1] – 2026-12-24
 
 Ergebnis einer Prüfung aller Zugriffsrechte. Ein Upgrade wird empfohlen.

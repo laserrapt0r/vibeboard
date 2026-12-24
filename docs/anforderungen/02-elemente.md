@@ -254,6 +254,7 @@
   - Geändert in 4.31.0: Ein Speicherkontingent je Konto ist möglich, siehe REQ-ADMIN-018.
   - Geändert in 4.37.0: Eine Liste zeigt alle Dateien des Boards und löscht sie auf Wunsch, siehe [REQ-UPL-008](12-uploads-virenschutz.md).
   - Geändert in 4.47.0: Auch Ton und Video sind erlaubt, siehe REQ-ELEM-049.
+  - Geändert in 4.55.2: Die sieben Tage zählen ab dem Wegfall des letzten Verweises, nicht ab dem Hochladen. Die Höchstzahl je Board gilt auch bei gleichzeitigem Hochladen.
 
 ### REQ-ELEM-018 Diagramme aus Tabellen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

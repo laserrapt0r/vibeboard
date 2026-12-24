@@ -47,6 +47,20 @@ const PROVIDER = { oidc: 'Keycloak', ldap: 'LDAP', kerberos: 'Kerberos', saml: '
 const STATUS = { active: [T('Aktiv'), 'ok'], pending: [T('Wartet auf Freigabe'), 'warn'], disabled: [T('Deaktiviert'), 'off'] };
 const LINK = { private: T('Privat'), view: T('Link: ansehen'), comment: T('Link: kommentieren'), edit: T('Link: bearbeiten') };
 
+// Formular speichern, samt dem Stand der Bereiche beim Öffnen: Hat inzwischen jemand anderes einen davon geändert, lehnt der Server ab,
+// statt dessen Änderung mit den alten Werten zu überschreiben. all: Antwort, aus der das Formular gefüllt wurde
+async function saveSettings(all, sections) {
+  const adopt = (stands) => Object.keys(sections).forEach((k) => (all.stands[k] = stands[k]));
+  try {
+    const r = await api('/api/admin/settings', { method: 'PUT', body: { ...sections, stands: Object.fromEntries(Object.keys(sections).map((k) => [k, all.stands[k]])) } });
+    adopt(r.stands);
+    return r;
+  } catch (e) {
+    if (e.data?.stands) adopt(e.data.stands); // gespeichert, nur eine Folge davon scheiterte: Noch einmal speichern wiederholt sie
+    throw e;
+  }
+}
+
 function fmtBytes(n) {
   const u = ['B', T('KB'), T('MB'), T('GB')];
   let i = 0;
@@ -375,9 +389,10 @@ function deleteUser(u) {
     h('div', { class: 'form-actions' }, h('button', { class: 'btn', onclick: () => m.close() }, T('Abbrechen')),
       h('button', { class: 'btn danger primary', onclick: async () => {
         try {
-          await api(`/api/admin/users/${u.id}?boards=${del.checked ? 'delete' : 'transfer'}`, { method: 'DELETE' });
+          const r = await api(`/api/admin/users/${u.id}?boards=${del.checked ? 'delete' : 'transfer'}`, { method: 'DELETE' });
           m.close();
-          toast(T('Benutzer gelöscht'));
+          if (r.boardsLeft) toast(r.boardsLeft === 1 ? T('Benutzer gelöscht. 1 Board ließ sich nicht löschen und liegt in deinem Papierkorb.') : T`Benutzer gelöscht. ${r.boardsLeft} Boards ließen sich nicht löschen und liegen in deinem Papierkorb.`, 8000);
+          else toast(T('Benutzer gelöscht'));
           users();
         } catch (e) {
           toast(e.message);
@@ -511,9 +526,9 @@ async function settings() {
     e.preventDefault();
     err.hide();
     try {
-      await api('/api/admin/settings', { method: 'PUT', body: { general: {
+      await saveSettings(all, { general: {
         siteName: siteName.value, baseUrl: baseUrl.value, registration: form.querySelector('input[name=reg]:checked').value, notifyAdmins: notifyAdmins.checked,
-      }, logging: { level: logLevel.value } } });
+      }, logging: { level: logLevel.value } });
       toast(T('Einstellungen gespeichert'));
     } catch (ex) {
       err.show(ex.message);
@@ -559,11 +574,11 @@ async function security() {
     e.preventDefault();
     err.hide();
     try {
-      await api('/api/admin/settings', { method: 'PUT', body: { security: {
+      await saveSettings(all, { security: {
         passwordMinLength: Number(minLen.value), hibpCheck: hibp.checked, blockDisposable: disposable.checked,
         blockedDomains: blocked.value, allowedDomains: allowed.value, requireMfaAdmins: requireMfa.checked, linkWarning: linkWarning.value, idleMinutes: Number(idleMinutes.value) || 0, idleGuests: idleGuests.checked,
         requireVirusScan: requireScan.checked, virusScanFailOpen: failOpen.checked,
-      } } });
+      } });
       toast(T('Sicherheitseinstellungen gespeichert'));
       security();
     } catch (ex) {
@@ -671,7 +686,7 @@ async function signin() {
     if (auth.localLogin === 'all' && a.localLogin.value === 'admins'
       && !(await confirmDialog(T('Lokale Anmeldung einschränken'), T('Personen mit lokalem Kennwort können sich dann nicht mehr damit anmelden. Sie brauchen ein Konto beim Anmeldedienst mit derselben E-Mail-Adresse. Administratoren behalten den Notzugang.'), T('Einschränken'), true))) return;
     try {
-      await api('/api/admin/settings', { method: 'PUT', body: { oidc: values(o), ldap: values(l), kerberos: values(k), saml: values(sa), scim: { enabled: scimOn.checked }, auth: values(a) } });
+      await saveSettings(all, { oidc: values(o), ldap: values(l), kerberos: values(k), saml: values(sa), scim: { enabled: scimOn.checked }, auth: values(a) });
       toast(T('Einstellungen gespeichert'));
       signin();
     } catch (ex) {
@@ -802,7 +817,7 @@ async function collab() {
     if (levels.indexOf(linkMax.value) < levels.indexOf(c.linkMax) && !(await confirmDialog(T('Link-Freigaben einschränken'), T('Bestehende Link-Freigaben über dieser Stufe werden sofort gesenkt. Das lässt sich nicht gesammelt rückgängig machen. Eingeladene Personen behalten ihren Zugriff.'), T('Einschränken'), true))) return;
     if (expire && (!c.linkExpireDays || expire < c.linkExpireDays) && !(await confirmDialog(T('Ungenutzte Link-Freigaben beenden'), T('Link-Freigaben, die schon länger als diese Frist niemand genutzt hat, enden sofort. Eingeladene Personen behalten ihren Zugriff.'), T('Einschalten'), true))) return;
     try {
-      await api('/api/admin/settings', { method: 'PUT', body: { collab: {
+      await saveSettings(all, { collab: {
         mentionEmails: mentionEmails.checked, chat: chat.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
         teamCreation: teamCreation.value, teamLinks: teamLinks.checked, templateLinks: templateLinks.checked, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value), recordingCamera: recordingCamera.checked,
@@ -810,7 +825,7 @@ async function collab() {
         activityFeed: activityFeed.checked, feedNames: feedNames.checked,
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, urlImports: urlImports.checked, ownShapes: ownShapes.checked, embedHosts: embedHosts.value,
         boardEmbeds: boardEmbeds.checked, boardEmbedSites: boardEmbedSites.value, boardDisplays: boardDisplays.checked, conference: conference.checked, conferenceServer: conferenceServer.value.trim(),
-      }, images: { search: imageSearch.checked, pixabayKey: imageKey.value.trim(), clearKey: imageKeyClear.checked } } });
+      }, images: { search: imageSearch.checked, pixabayKey: imageKey.value.trim(), clearKey: imageKeyClear.checked } });
       toast(T('Einstellungen gespeichert'));
       collab();
     } catch (ex) {
@@ -954,7 +969,7 @@ async function integrations() {
         integrations();
       } }, T('Löschen'))));
   }
-  const cloudSection = await cloudServersSection(), ai = aiSection((await api('/api/admin/settings')).ai, integrations);
+  const cloudSection = await cloudServersSection(), ai = aiSection(await api('/api/admin/settings'), integrations);
   const linkAct = async (l, method, path = '') => {
     await api(`/api/admin/tracker-links/${encodeURIComponent(l.boardId)}${path}`, { method }).catch((e) => toast(e.message));
     integrations();
@@ -1073,7 +1088,7 @@ async function brand() {
     e.preventDefault();
     err.hide();
     try {
-      await api('/api/admin/settings', { method: 'PUT', body: { branding: own.values(), design: { accent: accent.value, palette: palette.value, stickyColors: sticky.value, hideBuiltin: hideBuiltin.checked, shapePacksOff: packBoxes.filter((b) => !b.checked).map((b) => b.dataset.pack).join(' ') } } });
+      await saveSettings(all, { branding: own.values(), design: { accent: accent.value, palette: palette.value, stickyColors: sticky.value, hideBuiltin: hideBuiltin.checked, shapePacksOff: packBoxes.filter((b) => !b.checked).map((b) => b.dataset.pack).join(' ') } });
       toast(T('Einstellungen gespeichert'));
       location.reload();
     } catch (ex) {
@@ -1109,7 +1124,7 @@ async function brand() {
 /* ---------------- Mailserver ---------------- */
 
 async function mail() {
-  const s = (await api('/api/admin/settings')).smtp;
+  const all = await api('/api/admin/settings'), s = all.smtp;
   const err = errorBox();
   const host = h('input', { type: 'text', value: s.host, placeholder: 'smtp.example.de' });
   const port = h('input', { type: 'number', value: s.port, min: 1, max: 65535 });
@@ -1133,7 +1148,7 @@ async function mail() {
     e.preventDefault();
     err.hide();
     try {
-      await api('/api/admin/settings', { method: 'PUT', body: { smtp: values() } });
+      await saveSettings(all, { smtp: values() });
       toast(T('Mailserver gespeichert'));
       mail();
     } catch (ex) {
@@ -1174,7 +1189,7 @@ async function mail() {
 /* ---------------- Rechtliches: Impressum & Datenschutz ---------------- */
 
 async function legal() {
-  const l = (await api('/api/admin/settings')).legal;
+  const all = await api('/api/admin/settings'), l = all.legal;
   const docs = {
     imprint: { label: T('Impressum'), path: '/impressum', template: IMPRINT_TEMPLATE },
     privacy: { label: T('Datenschutzerklärung'), path: '/datenschutz', template: PRIVACY_TEMPLATE },
@@ -1215,7 +1230,7 @@ async function legal() {
     err.hide();
     texts[current] = editor.value;
     try {
-      const r = await api('/api/admin/settings', { method: 'PUT', body: { legal: { imprint: texts.imprint, privacy: texts.privacy } } });
+      const r = await saveSettings(all, { legal: { imprint: texts.imprint, privacy: texts.privacy } });
       Object.assign(l, r.legal);
       toast(T('Gespeichert und veröffentlicht'));
       select(current);

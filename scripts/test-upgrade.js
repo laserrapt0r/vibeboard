@@ -480,6 +480,45 @@ const SEEDS = {
     await c.query('DELETE FROM users WHERE id BETWEEN 961 AND 965');
     await c.query(`DELETE FROM audit_log WHERE event LIKE 'scim_user_%' OR event = 'admin_user_updated'`);
     await c.query(`DELETE FROM boards WHERE id = 'b-weg'`);
+    // Bestand für 45: eine Datei, auf die nichts verweist, und ein Zugriffstoken
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-lose', 'Mit Datei', 1)`);
+    await c.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data, created_at) VALUES ('b-lose', 'alt00001', 'Alt.pdf', 'application/pdf', 3, 'x', '\\x010203', now() - interval '30 days')`);
+    await c.query(`INSERT INTO api_tokens (user_id, name, token_hash, prefix, scope, expires_at) VALUES (1, 'Wiederholung', 'hash45', 'vbp_wdh', 'write', now() + interval '30 days')`);
+  },
+  45: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Dateien, Kopien, Wiederholungen: ${what}`);
+    };
+    const n = async (table) => (await c.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n;
+    is((await c.query('SELECT conflicts FROM board_trackers')).rows.every((r) => r.conflicts === 0), 'bestehende Ticketverbindung');
+    // Bestehende Dateien bleiben, ihre Frist hat noch nicht begonnen
+    const file = (await c.query(`SELECT loose_since, encode(data, 'hex') AS data FROM board_files WHERE board_id = 'b-lose'`)).rows;
+    is(file.length === 1 && file[0].loose_since === null && file[0].data === '010203', 'bestehende Datei');
+    const token = (await c.query(`SELECT id FROM api_tokens WHERE token_hash = 'hash45'`)).rows[0].id;
+    const claim = () => c.query(`INSERT INTO api_replays (token_id, key_hash, print, ref) VALUES ($1, 'k', 'p', 'r') ON CONFLICT DO NOTHING`, [token]);
+    is((await claim()).rowCount === 1 && (await claim()).rowCount === 0, 'Schlüssel je Token nur einmal');
+    await c.query(`INSERT INTO unfinished_copies (board_id) VALUES ('b-lose')`);
+    await c.query(`INSERT INTO cloud_revokes (base_url, secret) VALUES ('https://cloud.example', 'v1.x')`);
+    is((await c.query('SELECT internal, due_at <= now() AS due FROM cloud_revokes')).rows.map((r) => `${r.internal}:${r.due}`).join() === 'false:true', 'Widerruf sofort fällig');
+    // Mit dem Token und dem Board geht, was dazu vorgemerkt ist
+    await c.query('DELETE FROM api_tokens WHERE id = $1', [token]);
+    await c.query(`DELETE FROM boards WHERE id = 'b-lose'`);
+    is((await n('api_replays')) === 0 && (await n('unfinished_copies')) === 0, 'Vormerkungen überleben Token oder Board');
+    await c.query('DELETE FROM cloud_revokes');
+    // Aufbewahrung einer Person: Boards, die sie beim Löschen eines Kontos übernimmt, zählen nicht dazu, alle anderen wie bisher
+    await c.query(`INSERT INTO users (id, username, email, password_hash, role) VALUES (945, 'uebernimmt', 'uebernimmt@example.org', 'scrypt$16384$8$1$x$y', 'admin')`);
+    const hold = (await c.query(`INSERT INTO legal_holds (label, target, user_id, target_name, created_by) VALUES ('Az. 45', 'user', 945, 'uebernimmt', 1) RETURNING id`)).rows[0].id;
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b45-erbe', 'Fremd', 1), ('b45-gabe', 'Übertragen', 1)`);
+    await c.query(`SELECT set_config('vibeboard.handover', 'on', false)`);
+    await c.query(`UPDATE boards SET owner_id = 945 WHERE id = 'b45-erbe'`);
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b45-neu', 'Neu', 945)`);
+    await c.query(`SELECT set_config('vibeboard.handover', '', false)`);
+    await c.query(`UPDATE boards SET owner_id = 945 WHERE id = 'b45-gabe'`);
+    is((await c.query('SELECT board_id FROM legal_hold_boards WHERE hold_id = $1 ORDER BY board_id', [hold])).rows.map((r) => r.board_id).join() === 'b45-gabe,b45-neu', 'Aufbewahrung bei der Übernahme');
+    await c.query(`UPDATE legal_holds SET ended_at = now() - interval '8 days' WHERE id = $1`, [hold]);
+    await c.query('DELETE FROM legal_holds WHERE id = $1', [hold]);
+    await c.query(`DELETE FROM boards WHERE id LIKE 'b45-%'`);
+    await c.query('DELETE FROM users WHERE id = 945');
   },
 };
 

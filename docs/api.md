@@ -174,6 +174,24 @@ while :; do
 done
 ```
 
+## Safe retries
+
+If the connection breaks while you create something, you can't tell whether it worked. Send an `Idempotency-Key` header with a value of
+your own, for example a UUID, and repeat the request with the same key:
+
+```bash
+KEY=$(uuidgen)
+curl --retry 3 -H "$AUTH" -H "$JSON" -H "Idempotency-Key: $KEY" -d '{"type":"sticky","x":0,"y":0,"text":"Hello"}' \
+  "$VB/api/v1/boards/$BOARD/elements"
+```
+
+- It works for `POST /boards` and `POST /boards/{boardId}/elements`. Changing and deleting don't need it.
+- A repeated request creates nothing new. It returns `201` with the board or element as it is now, and the header `Idempotency-Replayed: true`.
+- Your access is checked again each time. If the board or element has been deleted since, the answer is `404`.
+- The same key with a different body or for another board is refused with `idempotency_key_reused`.
+- A key has 1 to 255 visible ASCII characters. It belongs to one token and is remembered for 24 hours, up to the latest 10,000 keys per token.
+- If creating failed, you can use the same key again with the same body.
+
 ## Errors
 
 ```json
@@ -186,6 +204,7 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 |---|---|---|
 | 400 | `invalid_request` | not valid JSON, an invalid address or no change |
 | 400 | `invalid_field`, `unknown_field` | a field is missing, invalid or can't be set |
+| 400 | `invalid_idempotency_key` | the header `Idempotency-Key` is empty, too long or has other characters |
 | 401 | `unauthorized` | the token is missing, invalid, expired or revoked |
 | 403 | `forbidden` | your role on the board doesn't allow this |
 | 403 | `insufficient_scope` | the token can only read |
@@ -198,6 +217,7 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 | 409 | `locked`, `conflict` | the element is locked, or the change wasn't applied |
 | 409 | `doc_space` | the documents of this board would exceed 2 million characters together |
 | 413 | `too_large` | more than 1 MB, or 12 MB when creating an element |
+| 422 | `idempotency_key_reused` | this `Idempotency-Key` belongs to a different request |
 | 422 | `upload_rejected` | the image was refused by the upload check |
 | 429 | `rate_limited` | too many requests |
 | 500 | `internal` | an error on the server |

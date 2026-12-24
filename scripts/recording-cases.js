@@ -246,6 +246,7 @@ async function withoutDb(fn) {
   const before = [mods.db.one, mods.db.query, mods.settings.get, mods.uploads.checkBuffer, mods.storage.payer, mods.storage.run], saved = {};
   mods.db.query = async (sql, a) => {
     if (/^UPDATE/.test(sql)) saved.audio = a[4];
+    if (/count\(\*\)/.test(sql)) return { rows: [{ n: 0 }] };
     return { rows: [], rowCount: 1 };
   };
   mods.db.one = async (sql, a) => {
@@ -259,6 +260,8 @@ async function withoutDb(fn) {
   mods.uploads.checkBuffer = async () => null;
   mods.storage.payer = async () => 1;
   mods.storage.run = async (_, work) => work({ query: async (sql, a) => {
+    if (/count\(\*\)/.test(sql)) return { rows: [{ n: 0 }] };
+    if (!/INSERT INTO board_recordings/.test(sql)) return { rows: [] };
     Object.assign(saved, { ms: a[4], audio: a[6], type: a[7], canCut: a[8] });
     return { rows: [{ id: 7 }] };
   } }, async () => {});

@@ -51,7 +51,8 @@ import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
 import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
 import { noteFormat } from './convert.js';
-import { editNotes } from './speaker-notes.js';
+import { editNotes, mayReadNotes } from './speaker-notes.js';
+import { gapsOf, showGaps } from './json-file.js';
 import { IMAGE_ACCEPT, isImageFile } from './image-read.js';
 
 /* ================================================================== */
@@ -2179,7 +2180,14 @@ async function exportJson() {
       ...(app.session.commentLabels?.length ? { commentLabels: app.session.commentLabels } : {}),
       ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}) };
     download(safeName(app.name) + '.vibeboard.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
-    toast(T('JSON-Datei exportiert'));
+    // Sprechernotizen liest nur, wer bearbeitet; allen anderen verrät der Server nicht, ob es welche gibt
+    const gaps = gapsOf(elements), ids = new Set(elements.map((e) => e.id));
+    if (mayReadNotes()) {
+      await api(`/api/boards/${encodeURIComponent(app.boardId)}/slide-notes`, { quiet: true }).then(({ notes }) => {
+        gaps.speakerNotes = notes.filter((n) => n.text && ids.has(n.id)).length;
+      }, () => (gaps.notesUnknown = 1));
+    }
+    if (!(await showGaps(T('JSON-Datei exportiert'), T('Die Datei enthält alle Elemente, die du siehst, aber nicht:'), gaps))) toast(T('JSON-Datei exportiert'));
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
   }
@@ -2519,13 +2527,20 @@ async function importFile(file) {
     const list = Array.isArray(data) ? data : Array.isArray(data.elements) ? data.elements : Object.values(data.elements || {});
     // Eine JSON-Datei ohne Board-Elemente ist kein Export, sondern ein Dokument – als Dateianhang ablegen
     if (!list.length || !list.every((e) => e && typeof e === 'object' && typeof e.type === 'string')) return app.emit('dropFile', file);
-    const n = list.filter((e) => e && e.type !== 'comment').length;
-    if (!n) return toast(T('Keine Elemente gefunden (Kommentare werden nicht importiert)'));
+    const wanted = list.filter((e) => e.type !== 'comment');
+    if (!wanted.length) return toast(T('Keine Elemente gefunden (Kommentare werden nicht importiert)'));
     importAbout(data);
-    importConfig(data);
-    pasteElements(list, viewCenter());
+    const gaps = { config: importConfig(data), comments: list.length - wanted.length };
+    const made = pasteElements(wanted, viewCenter());
+    const count = new Set(made.map((e) => e.id)).size; // gleiche Kennungen in der Datei ergeben ein Element
+    gaps.invalid = wanted.length - count;
     fitTo(selectionBounds(), { maxZ: 1 });
-    toast(T`${n} Elemente importiert${n < list.length ? T(' – Kommentare werden nicht übernommen') : ''}`);
+    toast(count === 1 ? T('1 Element importiert') : T`${count} Elemente importiert`);
+    // Ob ein Anhang auf diesem Board liegt und die Person ihn verwenden darf, entscheidet der Server. Erst danach steht fest, was fehlt.
+    const files = made.filter((e) => e.type === 'file' && e.fileId).map((e) => e.id);
+    for (let i = 0; files.length && i < 100 && (app.sync.pending || app.sync.sending.length); i++) await new Promise((r) => setTimeout(r, 100));
+    gaps.files = files.filter((id) => getEl(id) && !getEl(id).fileId).length;
+    await showGaps(T('Import abgeschlossen'), T('Das wurde nicht übernommen:'), gaps);
   } catch {
     toast(T('Datei konnte nicht importiert werden'));
   }

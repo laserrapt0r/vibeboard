@@ -50,7 +50,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
   A.on('pageerror', (e) => errs.push('A ' + e.message));
   B.on('pageerror', (e) => errs.push('B ' + e.message));
   const ben = (await api(B, 'GET', '/api/auth/me')).body.user.id;
-  const settings = (s) => api(A, 'PUT', '/api/admin/settings', s);
+  const settings = async (s) => api(A, 'PUT', '/api/admin/settings', { ...s, stands: (await api(A, 'GET', '/api/admin/settings')).body.stands });
 
   /* ---- Einladungslink ---- */
   await settings({ collab: { teamLinks: true } });

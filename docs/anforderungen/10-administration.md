@@ -46,11 +46,13 @@
   - Geändert in 4.15.0: Ohne Mailserver bietet „Benutzer anlegen“ keine Einladung per E-Mail an, das Kennwort ist vorgewählt.
   - Geändert in 4.29.0: Boards mit Mitbesitzern gehen beim Löschen eines Kontos an diese ([REQ-BOARD-021](08-boards-teilen.md)); der Dialog weist darauf hin.
   - Geändert in 4.55.1: „Sperre übernehmen“ macht aus einer Sperre der Benutzerverwaltung (SCIM) eine der Administration; dann hebt SCIM sie nicht mehr auf. Beim Herabstufen enden lokale Sitzungen, wenn sich nur die Administration lokal anmelden darf.
+  - Geändert in 4.55.2: Lässt sich beim Löschen eines Kontos samt Boards ein Board nicht löschen, liegt es im Papierkorb der löschenden Person. Die übrigen werden gelöscht, das Sicherheitsprotokoll nennt die Zahl.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Name der Instanz, öffentliche Adresse (für Links in E-Mails), Registrierungsmodus, Benachrichtigung der Admins über wartende Registrierungen.
+  - Geändert in 4.55.2: Hat inzwischen jemand anderes denselben Bereich geändert, wird ein Formular der Administration abgelehnt, statt die fremde Änderung zu überschreiben. Schickt eine Anfrage mehrere Bereiche, werden alle gespeichert oder keiner. Seiten aus der Zeit vor dem Upgrade bitten um Neuladen. Scheitert nach dem Speichern eine Folge davon, etwa das Widerrufen von Links, sagt es die Meldung; erneutes Speichern wiederholt sie.
 
 ### REQ-ADMIN-005 Sicherheitseinstellungen
 - **Seit:** 3.0.0, erweitert in 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -306,6 +308,7 @@
   - Ein erfasstes Board lässt sich in den Papierkorb legen, aber auf keinem Weg endgültig löschen: nicht durch Besitzer, nicht durch den Ablauf der Frist, nicht mit dem Konto. Das setzt die Datenbank durch, nicht nur die Oberfläche. Das Konto einer Person unter Aufbewahrung lässt sich sperren, aber nicht löschen.
   - Gelöschte Elemente, Kommentare und einzelne Beiträge darin, Chatnachrichten, Versionen, Dateien, gesendete Anhänge von Kommentaren, Aufzeichnungen, Sprechernotizen, Meldungen und Prüfungen verschwinden vom Board wie gewohnt. Eine Kopie bleibt, auch bei automatischen Aufräumläufen. Sie zählt nicht zum Speicherkontingent und ist nur über den Export erreichbar.
   - Geändert in 4.55.0: Wird ein Rundgang gekürzt, bleibt die Fassung davor ebenso zurück.
+  - Geändert in 4.55.2: Übernimmt eine Person der Administration, für die selbst eine Aufbewahrung gilt, beim Löschen eines Kontos dessen Boards, sind diese dadurch nicht erfasst. Boards, die schon erfasst waren, bleiben es.
   - **Stand zu Beginn:** Zu jedem erfassten Board hält der Server den Stand der Elemente, der Notizen zum Board und der Sprechernotizen fest, auch bei später dazukommenden Boards. Wer etwas überschreibt statt es zu löschen, lässt damit den Stand von vorher nicht verschwinden. Er erscheint nicht unter den Versionen. Bei einem einzelnen Board geschieht das sofort, bei einer Person im Hintergrund, Board für Board; die Liste zeigt, bei wie vielen er noch fehlt. Unterbricht ein Neustart, holt der Server es nach. Was bis dahin überschrieben wird, fehlt im Stand.
   - **Notizen** zum Board und Sprechernotizen stehen in keiner Version. Wird eine Notiz mit einer Speicherung geleert oder auf weniger als die Hälfte gekürzt, bleibt die Fassung davor, sonst höchstens alle zehn Minuten eine.
   - Geändert in 4.51.0: Dieselbe Regel gilt für den Text von Dokumenten (REQ-ELEM-050).

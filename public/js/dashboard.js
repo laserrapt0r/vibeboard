@@ -18,6 +18,7 @@ import { STATUS } from './board-status.js';
 import { classTag } from './board-class.js';
 import { loadFeed } from './feed.js';
 import { newWorkspace, renderWorkspace } from './workspaces.js';
+import { showGaps } from './json-file.js';
 import './open-link.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
@@ -36,9 +37,15 @@ let canCreateTeam = true;
 // „neon“: Einstellung aus 3.5.0, wird als dunkles Design übernommen
 let dark = loadPref('settings', {}).dark || loadPref('settings', {}).neon;
 
+// Mehrere Abrufe können sich überholen: Ein älterer ersetzt nie, was ein neuerer schon brachte
+let asked = 0, shown = 0;
 async function load(quiet) {
+  const mine = ++asked;
   try {
-    data = await api('/api/boards', { quiet });
+    const got = await api('/api/boards', { quiet });
+    if (mine < shown) return;
+    shown = mine;
+    data = got;
     // Nur beim ersten Laden: Eine gerade getroffene Wahl überschreibt das regelmäßige Neuladen sonst mit dem alten Stand
     if (!prefs) {
       prefs = data.prefs;
@@ -378,7 +385,7 @@ function render() {
 function showWorkspace(id) {
   const box = document.getElementById('dash-workspace-view');
   const current = () => view.kind === 'workspace' && view.id === id;
-  if (box.dataset.id !== id) box.replaceChildren(); // nie die Boards des vorigen unter neuer Auswahl zeigen
+  if (box.dataset.id !== String(id)) box.replaceChildren(); // nie die Boards des vorigen unter neuer Auswahl zeigen
   box.dataset.id = id;
   const ctx = () => ({ boards: [...data.owned, ...data.shared], card, reload: () => load(true), leave: () => current() && setView({ kind: 'start' }), current, fresh: ctx });
   return renderWorkspace(box, id, ctx());
@@ -1130,12 +1137,14 @@ importInput.addEventListener('change', async () => {
     if (foreign && !foreign.elements.length) return toast(T('Keine Elemente gefunden'));
     const d = foreign ? { name: f.name.replace(/\.[a-z]+$/i, ''), elements: foreign.elements } : JSON.parse(await f.text());
     const elements = Array.isArray(d) ? d : Array.isArray(d.elements) ? d.elements : Object.values(d.elements || {});
-    const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, description: d.description, icon: d.icon, cardFields: d.cardFields, layers: d.layers, background: d.background } });
-    if (b.rejected && b.rejected.length) {
+    const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, description: d.description, icon: d.icon, cardFields: d.cardFields, layers: d.layers, commentLabels: d.commentLabels, background: d.background } });
+    if (foreign && b.rejected?.length) {
       toast(T`${b.rejected.length} Bild(er) wurden nicht übernommen: ${b.rejected[0].reason}`, 6000);
       setTimeout(() => (location.href = '/board/' + b.id), 4000);
       return;
     }
+    // Vor dem Öffnen zeigen, was der Datei fehlt oder nicht übernommen wurde
+    if (!foreign) await showGaps(T('Import abgeschlossen'), T('Das Board ist angelegt. Das fehlt darin:'), { ...b.skipped, images: b.rejected?.length || 0 });
     if (foreign?.notes?.length) await (await import('./import-file.js')).showNotes(foreign.elements.length, foreign.notes);
     // Lange genug zu lesen, bevor das Board öffnet
     if (foreign?.skipped) {

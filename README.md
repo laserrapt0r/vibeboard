@@ -337,7 +337,7 @@ More: [docs/integrations.md](docs/integrations.md).
 - BPMN 2.0 file (`.bpmn`) of the board, selected frames or the selection, with layout; a dialog lists what BPMN cannot express. Checked against the BPMN schema, not tested in other tools
 - Import from draw.io, PowerPoint and Visio (`.vsdx`): shapes, texts, connectors and pages as frames; a dialog lists what couldn’t be carried over. Tested with files built to match the format, not with files from Visio itself
 - PDF file with one image page per frame in frame order and size, frame titles as bookmarks, generated in the browser; “Print to PDF” keeps text selectable
-- JSON as a backup; import into the board or as a new board
+- JSON file with all elements; import into the board or as a new board. It does not contain file attachments, images and voice messages in comments, or speaker notes; vibeboard tells you what is missing. For a full backup, back up the database
 - Cards from CSV/tables, diagrams from text (see above)
 - Tables from Excel (.xlsx), OpenDocument (.ods) and CSV files
 - Voting results as CSV or as a table on the board
@@ -806,6 +806,7 @@ All data is stored in your own PostgreSQL database:
 | `webhooks` | Chat integrations (address, format, events, last status) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board chat: messages, reactions, read position per person |
 | `api_tokens` | Personal access tokens for the API (only as a hash) with name, scope, expiry and last use |
+| `api_replays` | Repeated requests to the API: hashes of the key and content, and the id of what was created; removed after about 24 hours |
 | `board_favorites` | Which boards a person has starred |
 | `comment_images` | Images and voice messages in comments; removed after 7 days without a reference |
 | `comment_follows` | Which comment threads a person follows |
@@ -817,6 +818,8 @@ All data is stored in your own PostgreSQL database:
 | `slide_notes` | Speaker notes per frame, readable only by people who can edit the board |
 | `board_notes` | Notes on the board as a whole |
 | `cloud_servers`, `cloud_accounts` | Nextcloud and WebDAV servers added by the administration, and each person’s credentials for them, encrypted with `CREDENTIALS_KEY` |
+| `cloud_revokes` | App passwords still to be revoked in Nextcloud, encrypted; removed after 7 days at most |
+| `unfinished_copies` | Copies of a folder still in progress; the next start moves leftovers to the trash |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Legal holds, the boards they cover, and copies of what was deleted there meanwhile |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and

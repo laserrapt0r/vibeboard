@@ -93,6 +93,7 @@ const viaMenu = async (p, ids, label) => {
     await until(B, 'wer nicht umdrehen darf, liest die andere Seite für sich', () => document.querySelector('.modal .card-side')?.textContent === 'Antwort');
     await click(B, '.modal .form-actions button');
     await core(B, (c) => c.app.sync.op({ op: 'flip', id: 'n1', to: true }));
+    await until(B, 'Umdrehen ist beantwortet', (c) => !c.app.sync.pending && !c.app.sync.sending.length); // im Hintergrund sendet der Browser später, sonst käme es nach der Erlaubnis an
     await A.bringToFront();
     await core(A, (c) => c.act(() => c.updateEl('n1', { tapAll: true })));
     await until(B, 'Erlaubnis kommt an, vorher blieb die Karte liegen', (c) => c.getEl('n1').tapAll && !c.getEl('n1').flipped);

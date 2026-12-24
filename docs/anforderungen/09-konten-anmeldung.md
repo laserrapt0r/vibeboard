@@ -45,6 +45,7 @@
   - Nach der Anmeldung wird zur ursprünglich aufgerufenen Seite weitergeleitet – nur innerhalb der Anwendung.
   - Geändert in 4.15.0: Bei der Anmeldung zählen nur Fehlversuche: 10 je Konto in 15 Minuten, 30 je Adresse in 10 Minuten; beim zweiten Faktor ebenso. Viele Personen hinter einer Adresse sperren sich damit nicht aus.
   - Geändert in 4.28.1: Fehlversuche zählen je Konto und Adresse (10 in 15 Minuten) und je Konto insgesamt (60 in 15 Minuten). IPv6-Adressen eines /64-Netzes zählen als eine. Fremde Fehlversuche sperren damit niemanden sofort aus.
+  - Geändert in 4.55.2: Ändern sich Kennwort, Rolle oder Status während einer Anmeldung mit Kennwort, entsteht keine Sitzung. Die Person meldet sich neu an.
 
 ### REQ-AUTH-006 Zwei-Faktor-Anmeldung (TOTP)
 - **Seit:** 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -56,6 +57,7 @@
   - Für Administratoren kann sie verpflichtend gemacht werden ([REQ-ADMIN-005](10-administration.md)).
   - Geändert in 4.28.1: Die Einrichtung verlangt das Kennwort, ohne nutzbares lokales Kennwort eine frische Anmeldung.
   - Geändert in 4.55.1: Ist der zweite Faktor für die Administration vorgeschrieben, ruhen ohne ihn alle Vorrechte ([REQ-ADMIN-005](10-administration.md)). Wer ihn ausschaltet oder zurückgesetzt bekommt, verbindet sich auf offenen Boards mit den verbleibenden Rechten neu.
+  - Geändert in 4.55.2: Nach einem Kennwortwechsel gilt eine begonnene Anmeldung mit zweitem Faktor nicht mehr. Wird die Einrichtung doppelt abgeschickt, gilt nur die erste.
 
 ### REQ-AUTH-007 Kennwort vergessen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -145,6 +147,7 @@
   - DELETE sperrt, statt zu löschen: Boards bleiben, Sitzungen enden sofort. Das letzte lokale Admin-Konto lässt sich nicht sperren, die Adresse lokaler Admins nicht ändern. Gruppen werden nicht übertragen.
   - Geändert in 4.28.1: Übernimmt SCIM ein noch unbestätigtes Konto, verliert es Kennwort, Sitzungen und offene Links.
   - Geändert in 4.55.1: SCIM hebt nur Sperren auf, die über SCIM entstanden sind, nie eine der Administration. Schon vorher gesperrte Konten gelten als von der Administration gesperrt, soweit das Sicherheitsprotokoll nichts anderes belegt. Das Entsperren steht im Sicherheitsprotokoll.
+  - Geändert in 4.55.2: Das letzte lokale und das letzte aktive Administrator-Konto bleiben auch bei gleichzeitigen Änderungen aktiv. Angaben, die eine Anfrage nicht nennt, bleiben unverändert.
 
 ### REQ-AUTH-016 Persönliche Zugriffstokens
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
