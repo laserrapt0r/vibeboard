@@ -21,11 +21,16 @@ Ergebnis einer Prüfung auf Datenverlust bei gleichzeitigen Abläufen, Störunge
 - **Sicherungen vor Upgrades:** Das Aufräumen entfernt die ältesten statt nach Dateinamen auszuwählen, nie die eben erstellte und keine fremden Dateien.
 - **Neustart:** Beim Beenden verliert der Server keine Änderung mehr, die er schon bestätigt hat. Er nimmt nichts Neues an, wartet auf laufende Anfragen und speichert, bis nichts mehr offen ist, höchstens 25 Sekunden lang. Die mitgelieferte `docker-compose.yml` lässt ihm dafür 30 Sekunden (`stop_grace_period`). **Beim Upgrade beachten:** In einer eigenen Compose-Datei die Zeile ergänzen, Docker beendet sonst nach 10 Sekunden.
 - **Verlorene Antworten:** Kam eine Änderung an, ihre Bestätigung aber nicht, wirkt die Wiederholung nicht mehr doppelt. Das betrifft Kommentare, Stimmen, Reaktionen, Schätzrunden und Zufallswerkzeuge. Nach einem abrupten Ende des Servers gilt das nur für Kommentare.
-- **Tickets:** Änderungen an einer Karte gehen nicht mehr verloren, wenn sie während des Abgleichs entstehen, kurz auf einen Abgleich folgen oder der Dienst sie zunächst nicht annimmt. Änderungen im Ticket, die während des Abgleichs entstehen, bleiben ebenso erhalten.
+- **Tickets:** Karte und Ticket gleicht der Server jetzt Feld für Feld mit dem zuletzt gemeinsamen Stand ab.
+  - Änderungen an einer Karte gehen nicht mehr verloren, wenn sie während des Abgleichs entstehen, kurz auf einen Abgleich folgen oder der Dienst sie zunächst nicht annimmt. Ein Kommentar im Ticket oder ein vom Dienst umgeformter Text setzt die Karte nicht mehr zurück.
+  - Lehnt der Dienst ein Feld ab, kommen die übrigen trotzdem an, und eine Meldung nennt das abgelehnte.
+  - Legst du ein Ticket aus einer Karte an, gehen Status, Fälligkeit, Priorität und Schlagwörter mit dem nächsten Abgleich hinaus, statt auf der Karte zu verschwinden.
 - **Neu verbinden:** Eigene, schon bestätigte Änderungen verschwinden nicht mehr aus der Ansicht, wenn sich Bestätigung und Verbindungsaufbau überholen. Eine tote Leitung, etwa nach dem Standby, erkennt der Browser und verbindet neu.
 - **Verlassen der Seite:** Der Browser sendet auch Änderungen, die noch auf eine vorige warten. Antwortet der Server nicht, fragt er vor dem Verlassen nach, ebenso während einer laufenden Aufzeichnung eines Rundgangs.
 - **Wiederherstellen einer Version und Papierkorb:** Was währenddessen eintrifft, lehnt der Server ab, statt es stillschweigend zu verlieren. Lässt sich der aktuelle Stand nicht sichern, sagt eine Meldung das, auch beim Sichern von Hand.
-- **Long-Polling:** Wer das Board verlässt, gilt nach etwa 10 Sekunden als gegangen, nicht erst nach über einer Minute oder auf ruhigen Boards gar nicht.
+- **Long-Polling:** Wer das Board verlässt, gilt nach etwa 10 Sekunden als gegangen, nicht erst nach über einer Minute oder auf ruhigen Boards gar nicht. Beim Neuverbinden geht keine Nachricht mehr verloren.
+- **Langsame Leitungen:** Große Bilder kommen auf dem Board an, statt nach einer Minute abzubrechen und spätere Änderungen aufzuhalten.
+- **Entzogene Rechte:** Endet der Zugriff, während der Server noch eine Änderung prüft, übernimmt er sie auch dann nicht, wenn die Person das Board schon verlassen hat.
 - Ändert der Server einen Titel, während ihn jemand bearbeitet, bleiben beide Eingaben lesbar erhalten.
 - Rückgängig machen eines Löschens bringt Autor, Reaktionen, Ticket und Abhängigkeiten auch nach einem Neustart zurück.
 - Der Aktivitätsverlauf behält Einträge, die sich wegen einer Störung der Datenbank zunächst nicht speichern lassen.
