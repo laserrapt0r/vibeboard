@@ -74,6 +74,8 @@ function makeDb(delay = 2) {
     },
     one: async (sql, args) => (await db.query(sql, args)).rows[0] || null,
     tx: (fn) => once((ctx) => inTx.run(true, () => fn({ query: (sql, args) => run(ctx, sql, args) }))),
+    lockUsers: (c) => c.query('LOCK TABLE users'),
+    patient: (sql, args) => db.query(sql, args),
     inTurn: (c, key) => c.query('SELECT pg_advisory_xact_lock(x)', [key]),
     // Wie in lib/db.js: nur nach einer Verklemmung noch einmal
     again: async (fn) => {
@@ -278,7 +280,7 @@ async function signIn() {
   // Registrierung: unter der Sperre keine Abfrage über eine zweite Verbindung, sonst steht der Server, sobald alle anderen auf diese Sperre warten
   {
     const { db, routes } = signInWorld();
-    db.on(/^SELECT count\(\*\) AS n FROM users/, () => [{ n: '5' }]);
+    db.on(/^SELECT EXISTS \(SELECT 1 FROM users\)/, () => [{ some: true }]);
     db.on(/^INSERT INTO users/, (p) => [{ id: 9, email: p[1], display_name: p[2], status: p[5], role: p[4] }]);
     const r = await request(routes.get('POST /api/auth/register'), { body: { name: 'Neue Person', email: 'neu@example.org', password: 'Ein-langes-Kennwort-2026' } });
     assert.ok(r.status < 300, `Registrierung: ${r.status} ${r.error}`);

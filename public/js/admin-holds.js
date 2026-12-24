@@ -1,5 +1,6 @@
 // Administration: Aufbewahrungspflicht für Boards und Personen
 import { T, LOCALE } from './i18n.js';
+import { remotePicker } from './admin-list.js';
 import { h, append, api, toast, modal, confirmDialog, fmtDate } from './util.js';
 
 const API = '/api/admin/holds';
@@ -7,25 +8,16 @@ const boardCount = (n) => (n === 1 ? T('1 Board') : T`${n} Boards`);
 const size = (n) => T`${(n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} MB`;
 const buttons = (...list) => h('div', { class: 'form-actions' }, list);
 
-// Auswahl aus vielen: Suchfeld über einer Liste
-function picker(label, items) {
-  const list = h('select', { size: 6, 'aria-label': label });
-  const show = (q) => list.replaceChildren(...items.filter((x) => x.text.toLowerCase().includes(q)).slice(0, 200).map((x) => h('option', { value: x.id }, x.text)));
-  const search = h('input', { type: 'search', placeholder: T('Suchen …'), 'aria-label': T`${label} suchen`, oninput: () => show(search.value.trim().toLowerCase()) });
-  show('');
-  return { el: h('div', { class: 'form' }, search, list), value: () => list.value };
-}
-
 export async function holdsSection() {
   const box = h('div', { class: 'legal-holds' });
 
   async function start() {
-    const [boards, users] = await Promise.all([api('/api/admin/boards'), api('/api/admin/users')]);
     const label = h('input', { type: 'text', maxlength: 200, required: true, placeholder: T('z. B. Aktenzeichen oder Vorgang') });
     const byBoard = h('input', { type: 'radio', name: 'hold-target', value: 'board', checked: true });
     const byUser = h('input', { type: 'radio', name: 'hold-target', value: 'user' });
-    const board = picker(T('Board'), boards.map((b) => ({ id: b.id, text: `${b.name} · ${b.owner || '–'}${b.deletedAt ? T(' · im Papierkorb') : ''}` })));
-    const user = picker(T('Person'), users.map((u) => ({ id: u.id, text: `${u.displayName} · ${u.email || '–'}` })));
+    const board = remotePicker(T('Board'), '/api/admin/boards', {}, (b) => `${b.name} · ${b.owner || '–'}${b.deletedAt ? T(' · im Papierkorb') : ''}`);
+    const user = remotePicker(T('Person'), '/api/admin/users', {}, (u) => `${u.displayName} · ${u.email || '–'}`);
+    await Promise.all([board.load(), user.load()]);
     const err = h('div', { class: 'form-error hidden', role: 'alert' });
     const swap = () => {
       board.el.classList.toggle('hidden', byUser.checked);

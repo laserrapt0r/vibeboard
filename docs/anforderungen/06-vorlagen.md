@@ -59,6 +59,7 @@
   - Löschen dürfen, wer sie angelegt hat, und bei Team-Vorlagen die Team-Verwaltung.
   - Geändert in 4.22.0: Aus einem Board mit eingeschränktem Kopieren speichern nur Berechtigte eine Vorlage ([REQ-BOARD-019](08-boards-teilen.md)).
   - Geändert in 4.40.0: Sprache und Schlagwörter lassen sich angeben, alle Angaben später ändern ([REQ-TPL-012](#req-tpl-012-angaben-zu-eigenen-vorlagen)).
+  - Geändert in 4.55.3: Die Übersicht liest nur Angaben zu den Vorlagen, nicht ihren Inhalt.
 
 ### REQ-TPL-008 Zentrale Vorlagen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -131,6 +132,7 @@
   - Links zwischen den Boards der Vorlage führen danach zu den neuen Boards, Links auf andere Boards bleiben.
   - Die Vertraulichkeitsstufe jedes Boards gilt auch für das neue ([REQ-ADMIN-026](10-administration.md)). Wird die Stufe gelöscht, tritt an ihre Stelle dieselbe wie bei Boards.
   - Speichern und Anlegen laufen als Vorgang wie das Duplizieren von Ordnern, je Person einer. Rechte prüft der Server zu Beginn und noch einmal vor dem Speichern.
+  - Geändert in 4.55.3: Der Server lehnt das Verwenden ab, wenn die Boards nach dem Einsetzen der Verweise zusammen über 45 MB groß würden.
 
 ### REQ-TPL-016 Vorlagenpakete
 - **Seit:** 4.47.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -141,3 +143,4 @@
   - Eingelesene Vorlagen sind immer persönlich. Es wird alles oder nichts übernommen.
   - Der Server behandelt eine eingelesene Datei als nicht vertrauenswürdig: Er begrenzt Größe (16 MB), Verschachtelung, Zahl der Werte und Mengen, prüft jedes Element wie beim Speichern auf einem Board und jedes Bild auf Typ und Schadsoftware. Gerechnet wird beim Einlesen und Ausgeben in einem eigenen Prozess mit Grenzen für Zeit (20 s) und Speicher, ohne Umgebungsvariablen und immer nur für ein Paket zugleich. Bricht er ab, läuft der Server weiter.
   - Ein Paket ist eine einzelne JSON-Datei, kein Archiv. Ausgeben und Einlesen stehen im Sicherheitsprotokoll.
+  - Geändert in 4.55.3: Sind alle Plätze zum Verarbeiten belegt, wartet das Paket bis zu 45 Sekunden, bevor der Server es ablehnt.

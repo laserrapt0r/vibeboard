@@ -32,6 +32,15 @@ export const equal = (a, b) => !diff(a, b);
 export function applyPatch(el, patch) {
   const out = { ...el, ...patch.set };
   for (const k of patch.unset) delete out[k];
+  // Neue und geänderte Beiträge eines Kommentars, nur vom Server (partial in lib/boards.js)
+  if (patch.msgs) {
+    out.thread = [...(out.thread || [])];
+    for (const m of patch.msgs) {
+      const i = out.thread.findIndex((x) => x.id === m.id);
+      if (i < 0) out.thread.push(m);
+      else out.thread[i] = m;
+    }
+  }
   return out;
 }
 

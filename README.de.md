@@ -467,6 +467,12 @@ Umgebungsvariablen (bei Docker in der `.env`):
 | `BACKUP_DIR` | `/backups` (Docker) | Verzeichnis für Sicherungen vor Datenbank-Upgrades; leer = keine Sicherung |
 | `BACKUP_KEEP` | `10` | Anzahl aufbewahrter Sicherungen |
 | `APP_MEMORY_LIMIT` | `0` | Obergrenze für den Arbeitsspeicher des App-Containers, z. B. `2g` (`0` = keine, nur Docker Compose). Danach richten sich auch die Grenzen für gleichzeitige große Anfragen. 1 GB genügt für Dateien bis 100 MB, für größere besser 2 GB |
+| `DB_MEMORY_LIMIT`, `CLAMAV_MEMORY_LIMIT`, `GOTENBERG_MEMORY_LIMIT` | `0`, `4g`, `3g` | Dasselbe für Datenbank, Virenscanner und Umwandlungsdienst (nur Docker Compose) |
+| `APP_NODE_OPTIONS` | – | Schalter für Node.js, z. B. `--max-old-space-size=3072` (nur Docker Compose, sonst `NODE_OPTIONS`) |
+| `BOARD_CACHE_MB` | 40 % des Speichers von Node.js | Speicher für geladene Boards in MB; darüber werden unbenutzte früher entladen |
+| `DB_POOL_SIZE` | `10` | Verbindungen zur Datenbank |
+| `DB_STATEMENT_TIMEOUT` | `600` | Höchstdauer einer einzelnen Datenbankabfrage in Sekunden, `0` = keine; Migrationen, Sicherungen und Aufräumen sind ausgenommen |
+| `LOG_MAX_SIZE`, `LOG_MAX_FILE`, `LOG_DRIVER` | `20m`, `5`, `json-file` | Protokolle der Container: Größe je Datei, Zahl der Dateien, Treiber (nur Docker Compose) |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` überspringt die Sicherung (nicht empfohlen) |
 | `ALLOW_DOWNGRADE` | `0` | `1` erlaubt den Start einer älteren Version auf einer neueren Datenbank (nicht empfohlen) |
 | `LOG_LEVEL` | `info` | Protokollstufe: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; in der Administration zur Laufzeit änderbar |

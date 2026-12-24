@@ -11,6 +11,7 @@
   - Geändert in 3.5.0: Bei Tabellen gilt das je Zelle. Änderungen an verschiedenen Zellen gehen nicht verloren, und eingefügte oder gelöschte Zeilen und Spalten verschieben die Zellen anderer Personen korrekt (REQ-ELEM-009).
   - Nur angemeldete Personen mit mindestens Leserecht erhalten den Echtzeitkanal; Änderungen erfordern Schreibrecht (Prüfung auf dem Server).
   - Geändert in 4.12.0: Lehnt der Server eine Kommentaränderung ab, kehrt der angezeigte Stand zum Server zurück.
+  - Geändert in 4.55.3: Bei Kommentaren verteilt der Server nur neue und geänderte Beiträge, nicht mehr den ganzen Verlauf. Ein Verlauf umfasst höchstens 500 Beiträge und 300.000 Zeichen.
 
 ### REQ-COLLAB-002 Echtzeit ohne WebSockets, mit Rückfalloption
 - **Seit:** 1.0.0 (Server-Sent Events), 3.0.0 (Long-Polling-Rückfall) · **Priorität:** Muss · **Status:** umgesetzt
@@ -128,6 +129,9 @@
   - Geändert in 4.46.0: Meldungen zu einem Board erscheinen nur, solange die Person es öffnen könnte. Nach dem Entzug des Zugriffs und im Papierkorb fehlen sie samt Auszug und zählen nicht als ungelesen; mit dem Zugriff kommen sie wieder.
   - Geändert in 4.52.0: Wer Boards in einem Arbeitsbereich besitzt, erfährt in der Glocke, wenn dort jemand dazukommt oder mehr Rechte erhält ([REQ-BOARD-036](08-boards-teilen.md)).
   - Geändert in 4.55.1: Meldungen zu Kommentaren nennen keinen Auszug mehr, sobald der Kommentar verborgen oder gelöscht ist. Meldungen zu schon früher gelöschten Kommentaren entfallen mit dem Upgrade.
+  - Geändert in 4.55.3: Aus einem Beitrag werden höchstens 50 namentlich Erwähnte benachrichtigt, je schreibender Person höchstens 600 in der Stunde. Kommentare bleiben darüber hinaus gespeichert, und die Person erfährt, dass niemand benachrichtigt wurde. Im Board-Chat lehnt der Server solche Nachrichten ab.
+  - Geändert in 4.55.3: E-Mails und Webhook-Aufrufe laufen über eine begrenzte Warteschlange. E-Mails zum eigenen Konto, etwa zum Zurücksetzen des Kennworts, gehen vor. Löst eine Person in einer Stunde Meldungen an mehr als 2000 Empfänger aus, stehen weitere nur in der Glocke.
+  - Geändert in 4.55.3: Für die Meldungen in der Glocke lädt der Server keine Boards mehr. Was jemand sehen darf, entscheidet dieselbe Regel wie bei geöffneten Boards.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -142,6 +146,7 @@
   - Geändert in 4.27.0: Gelöschte Elemente lassen sich hier wiederherstellen, siehe REQ-COLLAB-025.
   - Geändert in 4.55.1: Was später verborgen wird, verliert seinen Auszug im Verlauf, auch in schon gespeicherten Einträgen. Gäste erhalten keine Kennungen anderer Personen.
   - Geändert in 4.55.2: Einträge, die sich wegen einer Störung der Datenbank nicht speichern lassen, versucht der Server weiter zu speichern.
+  - Geändert in 4.55.3: Einträge werden je Board und in Stapeln gespeichert. Viele Änderungen auf einem Board verzögern andere Boards nicht.
 
 ### REQ-COLLAB-012 Geführte Aufzeichnungen (Rundgänge)
 - **Seit:** 3.7.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -155,6 +160,7 @@
   - Geändert in 4.55.0: Die Wiedergabe lässt sich beschleunigen und verlangsamen (0,75- bis 2-fach). Scheitert das Speichern, bleibt die Aufnahme für einen neuen Versuch erhalten. Endet die Sitzung wegen Untätigkeit, hält die Aufnahme an. Kamerabild und Kürzen: REQ-COLLAB-035 und REQ-COLLAB-036.
   - Geändert in 4.55.2: Beim Verlassen der Seite fragt der Browser auch während einer laufenden Aufnahme nach.
   - Geändert in 4.55.3: Höchstens vier Aufzeichnungen werden zugleich hochgeladen, je Person eine; weitere warten kurz, und der Browser versucht es von selbst noch einmal. Zeitspuren mit zu vielen Ereignissen lehnt der Server ab.
+  - Geändert in 4.55.3: Einen Rundgang kann eine Person höchstens 120-mal je Minute abrufen.
 
 ### REQ-COLLAB-013 Speicherstatus
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -201,6 +207,7 @@
   - Geändert in 4.17.0: Eigene Webhooks lassen sich auch für Prüfungen abonnieren.
   - Geändert in 4.21.0: Erwähnungen und Antworten im Board-Chat gehen an dieselben Webhooks wie die in Kommentaren.
   - Geändert in 4.55.1: Der Webhook eines Teams ruht, sobald die Person, die ihn eingerichtet hat, das Team nicht mehr verwaltet oder ihr Konto endet. Die Liste zeigt, wer ihn eingerichtet hat und ob er ruht; „Testen“ übernimmt ihn. Das Ruhen steht im Sicherheitsprotokoll.
+  - Geändert in 4.55.3: Je Empfänger läuft ein Aufruf nach dem anderen, insgesamt höchstens acht zugleich. Warten mehr als 200 Aufrufe für einen Empfänger, entfallen weitere; die Meldung in der Glocke bleibt.
 
 ### REQ-COLLAB-018 Prüfungen
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -223,6 +230,7 @@
   - Geändert in 4.41.0: Nach Ablauf der Frist werden alle, die noch nicht entschieden haben und das Element sehen dürfen, einmal erinnert. Beim erneuten Vorlegen beginnt das neu; eine laufende Frist ist dort vorbelegt und bleibt, wenn niemand sie ändert.
   - Geändert in 4.41.0: Ein genehmigter Frame lässt sich als PDF speichern, solange sein Inhalt der genehmigte ist. Das PDF enthält nur, was zur Prüfung gehört: Hineinragendes fehlt, ebenso die Zahlen eines Diagramms, dessen Tabelle außerhalb liegt. Hintergrundfarbe sowie Namen und Anzeige der Kartenfelder kommen vom heutigen Board. Es gelten die Regeln für Exporte.
   - Geändert in 4.55.1: Prüfungen zu gelöschten Elementen sehen nur noch Anfordernde, Prüfende, Besitzer und Moderierende; lag das Element in einem verborgenen oder privaten Bereich, nur Besitzer und Moderierende. Holt die Moderation oder der Besitzer das Element zurück, auch mit einer Version, gelten wieder die üblichen Regeln. Dasselbe gilt für Sprechernotizen.
+  - Geändert in 4.55.3: Je Board sind höchstens 200 Prüfungen möglich. Die Liste rechnet den Vergleich mit dem geprüften Stand nur neu, wenn sich am Inhalt etwas geändert hat. Gespeicherte Entscheidungen bleiben gültig.
 
 ### REQ-COLLAB-019 Gleichzeitige Änderungen am selben Element
 - **Seit:** 4.6.0 · **Priorität:** Muss · **Status:** umgesetzt

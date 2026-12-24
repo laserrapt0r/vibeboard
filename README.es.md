@@ -471,6 +471,12 @@ Variables de entorno (con Docker, en el `.env`):
 | `BACKUP_DIR` | `/backups` (Docker) | Directorio para las copias de seguridad previas a las actualizaciones de la base de datos; vacío = sin copia |
 | `BACKUP_KEEP` | `10` | Número de copias de seguridad que se conservan |
 | `APP_MEMORY_LIMIT` | `0` | Límite de memoria del contenedor de la aplicación, p. ej., `2g` (`0` = ninguno, solo Docker Compose). De él dependen también los límites para solicitudes grandes simultáneas. 1 GB basta para archivos de hasta 100 MB; para archivos mayores es mejor 2 GB |
+| `DB_MEMORY_LIMIT`, `CLAMAV_MEMORY_LIMIT`, `GOTENBERG_MEMORY_LIMIT` | `0`, `4g`, `3g` | Lo mismo para la base de datos, el antivirus y el servicio de conversión (solo Docker Compose) |
+| `APP_NODE_OPTIONS` | – | Opciones de Node.js, p. ej. `--max-old-space-size=3072` (solo Docker Compose; en otro caso `NODE_OPTIONS`) |
+| `BOARD_CACHE_MB` | 40 % de la memoria de Node.js | Memoria para los tableros cargados en MB; por encima se descargan antes los que no se usan |
+| `DB_POOL_SIZE` | `10` | Conexiones a la base de datos |
+| `DB_STATEMENT_TIMEOUT` | `600` | Duración máxima de una consulta en segundos, `0` = sin límite; las migraciones, las copias de seguridad y la limpieza quedan exentas |
+| `LOG_MAX_SIZE`, `LOG_MAX_FILE`, `LOG_DRIVER` | `20m`, `5`, `json-file` | Registros de los contenedores: tamaño por archivo, número de archivos y controlador (solo Docker Compose) |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` omite la copia de seguridad (no recomendado) |
 | `ALLOW_DOWNGRADE` | `0` | `1` permite arrancar una versión anterior sobre una base de datos más reciente (no recomendado) |
 | `LOG_LEVEL` | `info` | Nivel de registro: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; se puede cambiar en tiempo de ejecución en la administración |

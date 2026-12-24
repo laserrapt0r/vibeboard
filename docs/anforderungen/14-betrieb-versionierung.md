@@ -18,6 +18,7 @@
   - Eine Datenbanksperre (Advisory Lock) verhindert, dass mehrere gleichzeitig startende Instanzen dieselben Migrationen ausführen.
   - Ein Upgrade über mehrere Versionen hinweg (z. B. 2.0.0 → 3.1.0) ist in einem Schritt möglich.
   - Auch ältere Datenhaltungen werden übernommen (Import der dateibasierten Boards aus Version 1).
+  - Geändert in 4.55.3: Migration 46 legt fehlende Indizes an. Bei sehr großen Datenbanken kann der erste Start dadurch einige Minuten länger dauern. Welche Dateien ältere Versionen zeigen, erfasst der Server danach im laufenden Betrieb.
 
 ### REQ-OPS-003 Sicherung vor dem Upgrade und Versionshistorie
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -33,6 +34,7 @@
   - Schemaänderungen erfolgen ausschließlich über neue Migrationen am Ende der Liste in `lib/db.js`; bestehende Migrationen werden nach der Auslieferung nie verändert.
   - Migrationen sind vorwärtsgerichtet und erhalten vorhandene Daten (neue Spalten mit Standardwert oder nachträglichem Befüllen; kein Löschen von Daten ohne Übernahme).
   - Der Upgrade-Test `npm run test:upgrade` prüft, dass ein schrittweises Upgrade über alle Schemaversionen – mit Beispieldaten nach jedem Schritt – zur selben Struktur führt wie eine Neuinstallation, dass die Daten erhalten bleiben und ein erneuter Lauf nichts ändert. Er muss vor jeder Auslieferung bestehen.
+  - Geändert in 4.55.3: Der Upgrade-Test prüft, dass jeder Fremdschlüssel einen Index hat.
 
 ### REQ-OPS-005 Schutz vor Downgrades
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -53,17 +55,20 @@
   - Optionaler Test-Mailserver über das Profil `mailtest`.
   - Konfiguration über `.env` (Vorlage `.env.example`).
   - Geändert in 4.55.1: Gotenberg läuft in einem eigenen Netz ohne Zugang nach außen, der Test-Mailserver ist nur auf dem Rechner selbst erreichbar. Vorhandene Installationen laufen nach dem Aktualisieren ohne Zutun weiter.
+  - Geändert in 4.55.3: Die mitgelieferte `docker-compose.yml` begrenzt Protokolle und Prozesse aller Dienste und den Arbeitsspeicher von ClamAV (4 GB) und Gotenberg (3 GB). Alle Grenzen sind einstellbar, für die Datenbank gilt ohne Angabe keine.
 
 ### REQ-OPS-008 Betrieb ohne Docker
 - **Seit:** 2.0.0 · **Priorität:** Kann · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Node.js ≥ 20.15 und PostgreSQL ≥ 13; Verbindung über `DATABASE_URL` oder `PG*`-Variablen; Virenscanner über `CLAMAV_HOST`/`CLAMAV_PORT`; Sicherungen über `BACKUP_DIR`.
+  - Geändert in 4.55.3: Eine Anweisung an die Datenbank darf höchstens 10 Minuten dauern (`DB_STATEMENT_TIMEOUT`, 0 = ohne Grenze). Migrationen, Sicherungen und Aufräumläufe sind ausgenommen.
 
 ### REQ-OPS-009 Geordnetes Beenden
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Bei SIGTERM/SIGINT werden Verbindungen geschlossen und ausstehende Änderungen gespeichert, bevor der Prozess endet.
   - Geändert in 4.55.2: Nach dem Signal beantwortet der Server neue Anfragen mit 503 (Code `restarting`), wartet bis zu 8 Sekunden auf laufende und speichert wiederholt, bis keine bestätigte Änderung mehr offen ist. Nach spätestens 25 Sekunden endet der Prozess in jedem Fall, unter der Frist von 30 Sekunden in `docker-compose.yml`, Kubernetes und Helm-Chart. Was dann noch ungespeichert ist, steht als Fehler mit Anzahl der Boards im Protokoll.
+  - Geändert in 4.55.3: Wartende E-Mails und Webhook-Aufrufe schickt der Server noch bis zu vier Sekunden lang hinaus.
 
 ### REQ-OPS-011 Protokollierung
 - **Seit:** 3.3.0 · **Priorität:** Muss · **Status:** umgesetzt

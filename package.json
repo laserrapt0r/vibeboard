@@ -16,7 +16,7 @@
     "test:runs": "node scripts/test-runs.js",
     "test:docs": "node scripts/test-docs.js",
     "test:ops": "node scripts/test-board-ops.js && node scripts/test-live.js",
-    "test:packages": "node scripts/data-cases.js && node scripts/test-packages.js",
+    "test:packages": "node scripts/data-cases.js && node scripts/load-cases.js && node scripts/saml-cases.js && node scripts/test-packages.js",
     "test:robust": "node scripts/test-robust.js",
     "test:link": "node scripts/test-link-preview.js",
     "test:vsdx": "node scripts/test-vsdx.js",
