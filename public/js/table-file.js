@@ -33,9 +33,20 @@ const BUILTIN = { 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.
   22: 'yyyy-mm-dd h:mm', 37: '#,##0', 38: '#,##0', 39: '#,##0.00', 40: '#,##0.00', 45: 'mm:ss', 46: '[h]:mm:ss', 47: 'mm:ss' };
 
 /** Zahlenformat einordnen: { date, time, elapsed, seconds, percent, lead (Stellen vor dem Komma), min, max (Nachkommastellen) } */
+const kinds = new Map();
 export function formatKind(code) {
+  // Länger sind Formate in Excel nie. Dieselben gelten für viele Zellen.
+  const key = String(code || '').slice(0, 255);
+  if (!kinds.has(key)) {
+    if (kinds.size > 500) kinds.clear();
+    kinds.set(key, readKind(key));
+  }
+  return kinds.get(key);
+}
+
+function readKind(code) {
   // Nur der erste Abschnitt (positive Zahlen), ohne wörtlichen Text, Farben und Währungsangaben
-  const plain = String(code || '').replace(/"[^"]*"|\\.|_./g, '').split(';')[0];
+  const plain = code.replace(/"[^"]*"|\\.|_./g, '').split(';')[0];
   const elapsed = /\[(h+|m+|s+)\]/i.exec(plain)?.[1][0].toLowerCase();
   const s = plain.replace(/\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '').toLowerCase();
   if (!s || s === 'general' || s === '@') return {};
