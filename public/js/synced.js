@@ -213,6 +213,8 @@ async function detach(id) {
     const dx = Math.round(el.x + el.w / 2 - (area.x + area.w / 2)), dy = Math.round(el.y + el.h / 2 - (area.y + area.h / 2));
     // Reihenfolge des Originals, an der Stelle der Kopie. Der Bruchteil hält alles unter dem nächsthöheren Element.
     const made = withNewIds(list).map((e, i) => ({ ...translated(e, dx, dy), z: (el.z || 0) + (i + 1) / (list.length + 1), ...(el.layer ? { layer: el.layer } : {}), ...(e.type === 'sticky' ? { author: app.user.name || '' } : {}) }));
+    // Fehlte danach etwas, wäre es verloren: Dann bleibt die Kopie lieber, wie sie ist
+    if (globalThis.ElementLimits.fit(made).left) return void toast(T('Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.'), 8000);
     act(() => {
       // Linien an der Kopie bleiben, mit freiem Ende an derselben Stelle
       for (const c of [...app.els.values()].filter((e) => e.type === 'connector' && (e.from.id === id || e.to.id === id))) {

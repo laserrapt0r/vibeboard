@@ -14,7 +14,7 @@
     size: 1e7, // Breite und Höhe
     text: 100000, description: 100000, title: 5000, label: 5000, status: 5000, assignee: 1000, name: 1000, key: 200, char: 64,
     storyPoints: 200, tag: 500,
-    cell: 10000, // Zeichen einer Tabellenzelle, gleicher Wert in applyPatch (table-ops.js)
+    cell: 10000, // Zeichen einer Tabellenzelle
     penPoints: 50000,
   };
   const TEXTS = ['text', 'description', 'title', 'label', 'status', 'assignee', 'name', 'key', 'char'];
@@ -63,15 +63,41 @@
     return Object.keys(now).find((k) => !(before && k in before && now[k] <= before[k] * (k === 'pos' ? 2 : 1))) || null;
   }
 
-  /** Beides zusammen: je Grenze der größere Wert */
+  /** Beides zusammen: je Grenze der größere Wert. Bei der Lage zählt der erste, sonst wüchse der Spielraum in exceeds mit jedem Schritt. */
   function union(a, b) {
     if (!a || !b) return a || b || null;
     const out = { ...a };
-    for (const k of Object.keys(b)) out[k] = Math.max(b[k], k in a ? a[k] : 0);
+    for (const k of Object.keys(b)) out[k] = k === 'pos' && k in a ? a[k] : Math.max(b[k], k in a ? a[k] : 0);
     return out;
   }
 
-  const api = { MAX, over, exceeds, union };
+  /**
+   * Was von einer Liste neuer Elemente über den Grenzen liegt, bleibt weg (left: wie viele). Linien daran bleiben mit freiem Ende.
+   * pointAt(linie, 'from' oder 'to') liefert die Stelle, wenn der Aufrufer sie genauer kennt als die Mitte des fehlenden Elements.
+   */
+  function fit(list, pointAt = () => null) {
+    const kept = list.filter((e) => !e || !over(e));
+    if (kept.length === list.length) return { kept, left: 0 };
+    const there = new Set(kept.map((e) => e && e.id));
+    const gone = new Map(list.filter((e) => e && !there.has(e.id)).map((e) => [e.id, e]));
+    const out = [];
+    for (const e of kept) {
+      const ends = e && e.type === 'connector' ? ['from', 'to'].filter((k) => e[k] && e[k].id && gone.has(e[k].id)) : [];
+      if (!ends.length) {
+        out.push(e);
+        continue;
+      }
+      const c = { ...e };
+      for (const k of ends) {
+        const at = gone.get(e[k].id), p = pointAt(e, k) || { x: at.x + (at.w || 0) / 2, y: at.y + (at.h || 0) / 2 };
+        c[k] = { x: p.x, y: p.y };
+      }
+      if (ends.every((k) => Number.isFinite(c[k].x) && Number.isFinite(c[k].y)) && !over(c)) out.push(c);
+    }
+    return { kept: out, left: list.length - out.length };
+  }
+
+  const api = { MAX, over, exceeds, union, fit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ElementLimits = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

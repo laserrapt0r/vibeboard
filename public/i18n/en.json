@@ -6818,8 +6818,8 @@
 "Übersetzt die Texte der ausgewählten Elemente. Formeln und Tabellenspalten mit festem Feldtyp bleiben, wie sie sind.": "Translates the texts of the selected elements. Formulas and table columns with a fixed field type stay as they are.",
 "Zielsprache": "Target language",
 "Übersetzung übernommen": "Translation applied",
-"Übernommen. 1 Text blieb unverändert: Er ist gesperrt oder wurde inzwischen geändert.": "Applied. 1 text was left unchanged: it is locked or has been changed in the meantime.",
-"Übernommen. {0} Texte blieben unverändert: Sie sind gesperrt oder wurden inzwischen geändert.": "Applied. {0} texts were left unchanged: they are locked or have been changed in the meantime.",
+"Übernommen. 1 Text blieb unverändert: Er ist gesperrt, wurde inzwischen geändert oder würde zu lang.": "Applied. 1 text was left unchanged: it is locked, has been changed in the meantime or would become too long.",
+"Übernommen. {0} Texte blieben unverändert: Sie sind gesperrt, wurden inzwischen geändert oder würden zu lang.": "Applied. {0} texts were left unchanged: they are locked, have been changed in the meantime or would become too long.",
 "Für 1 Text kam keine brauchbare Übersetzung. Er bleibt, wie er ist.": "There was no usable translation for 1 text. It stays as it is.",
 "Für {0} Texte kam keine brauchbare Übersetzung. Sie bleiben, wie sie sind.": "There was no usable translation for {0} texts. They stay as they are.",
 "Bisher": "Current",
@@ -7026,5 +7026,12 @@
 "Nicht übernommen: Ein Text ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "Not applied: a text is too long, or an element is too large or too far out.",
 "Ein Label darf höchstens {0} Zeichen lang sein.": "A label can be at most {0} characters long.",
 "Zu lang: Hier sind höchstens {0} Zeichen möglich.": "Too long: at most {0} characters are possible here.",
-"Das Element ist zu groß oder liegt zu weit außen.": "The element is too large or too far out."
+"Das Element ist zu groß oder liegt zu weit außen.": "The element is too large or too far out.",
+"Nicht übernommener Text": "Text not applied",
+"Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.": "This would have made the text too long. Copy what you want to keep from here.",
+"Nicht gespeichert: Ein Text ist zu lang.": "Not saved: a text is too long.",
+"Nicht ersetzt: Der Text würde zu lang.": "Not replaced: the text would become too long.",
+" · 1 Stelle nicht: Der Text würde zu lang": " · 1 match not: the text would become too long",
+" · {0} Stellen nicht: Die Texte würden zu lang": " · {0} matches not: the texts would become too long",
+"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "The link stays in place: a text in the original is too long, or an element is too large or too far out."
 }

@@ -9,7 +9,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 Ergebnis einer Prüfung auf Überlast: Einzelne Anfragen, Dateien und Inhalte sollen weder den Server noch das Fenster aufhalten.
 
 ### Geändert
-- **Obergrenzen für Elemente:** Lage, Größe, Textlänge und Stiftpunkte haben großzügige Grenzen. Was darüber liegt, wird mit einer Meldung abgelehnt, nie gekürzt. Inhalte älterer Boards bleiben vollständig und änderbar. Der Import nennt Elemente, die deshalb fehlen.
+- **Obergrenzen für Elemente:** Lage, Größe, Textlänge und Stiftpunkte haben großzügige Grenzen. Was darüber liegt, wird mit einer Meldung abgelehnt, nie gekürzt. Inhalte älterer Boards bleiben vollständig und änderbar. Import, Einfügen und Vorlagen nennen Elemente, die deshalb fehlen. Zu viel Getipptes lässt sich aus einem Dialog kopieren.
 - Neue Boards enthalten höchstens 100.000 Elemente. Große Importe dürfen länger als eine Minute dauern.
 - **Administration:** Konten, Boards und Arbeitsbereiche laden seitenweise, die Suche läuft auf dem Server.
 - Höchstens 50 Erwähnte je Beitrag, 200 Prüfungen je Board, 200 Sitzungen je Konto und 360 API-Anfragen je Minute und Person.
