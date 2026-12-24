@@ -79,15 +79,16 @@ async function load(refs) {
   const mine = round;
   const late = () => Object.assign(new Error('überholt'), { late: true });
   let limit;
-  const { areas, later = [] } = await Promise.race([api(url(`?refs=${encodeURIComponent(asked)}`), { quiet: true }),
+  const { areas, later = [], again: anew } = await Promise.race([api(url(`?refs=${encodeURIComponent(asked)}`), { quiet: true }),
     new Promise((_, no) => (limit = setTimeout(() => no(late()), PATIENCE_MS)))]).finally(() => clearTimeout(limit));
   if (mine !== round) throw late();
   if (!expiry) confirmed();
   for (const ref of refs) {
     const a = Object.hasOwn(areas, ref) ? areas[ref] : null, old = store.get(ref);
     if (!a) {
-      if (later.includes(ref) && !old) continue;
-      // Nicht (mehr) zu sehen, oder gerade unklar: In beiden Fällen verschwindet der Inhalt sofort
+      // Der Server nennt hier nur, was diese Person gerade noch sehen darf: Das Gezeigte bleibt, der neue Stand folgt
+      if (later.includes(ref)) continue;
+      // Nicht (mehr) zu sehen: Der Inhalt verschwindet sofort
       drop(ref);
       store.set(ref, { none: true });
       if (old && !old.none) redraw(ref);
@@ -98,7 +99,9 @@ async function load(refs) {
       Object.assign(old, about);
       continue;
     }
-    const next = { ...about, eid: a.eid, big: !!a.big, ...(a.big ? {} : await draw(a)) };
+    // Lässt sich ein Ausschnitt nicht zeichnen, bleibt nur dieser ein Platzhalter
+    const picture = a.big ? {} : await draw(a).catch((e) => (console.error('Synchronisierte Kopie nicht gezeichnet', e), { none: true }));
+    const next = { ...about, eid: a.eid, big: !!a.big, ...picture };
     if (mine !== round) {
       if (next.url) URL.revokeObjectURL(next.url);
       throw late();
@@ -107,6 +110,8 @@ async function load(refs) {
     store.set(ref, next);
     redraw(ref);
   }
+  // Während der Prüfung änderten sich Rechte: gleich noch einmal fragen
+  if (anew) again = true;
   return later;
 }
 
@@ -121,7 +126,11 @@ async function refresh() {
     for (let i = 0; i < refs.length; i += AT_ONCE) {
       let part = refs.slice(i, i + AT_ONCE);
       // Was nicht in eine Antwort passte, kommt mit der nächsten
-      for (let n = 0; part.length && n < 12; n++) part = await load(part);
+      for (let n = 0; part.length && n < 60; n++) {
+        const rest = await load(part);
+        if (rest.length >= part.length) n += 10; // nichts Neues dabei: nicht endlos sofort weiterfragen
+        part = rest;
+      }
       if (part.length) wait = 5000;
     }
     if (refs.length) confirmed();

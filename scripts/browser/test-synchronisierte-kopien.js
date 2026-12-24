@@ -1,6 +1,6 @@
 // Synchronisierte Kopien: einfügen, dem Original folgen, auf ein anderes Board bringen, Platzhalter ohne Zugriff, Entzug, abgelehnter und gestörter Abruf,
 // Verbindung lösen
-const { launch, BASE, ctxMore } = require('./lib');
+const { launch, BASE, ctxMore, boardMenu } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x).slice(0, 300)));
@@ -109,6 +109,28 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
   await until(O, 'Zwischenablage gefüllt', () => typeof window.kopiert === 'string');
   const clip = await O.evaluate(() => window.kopiert);
   ok(clip.startsWith('vibeboard-clipboard:') && !clip.includes('Birkenrinde') && !clip.includes('Quelle'), 'Zwischenablage enthält nur den Verweis', clip);
+  // Die Drei-Minuten-Frist läuft im Test auf Zuruf ab. Gemerkt wird nur, was noch gestellt ist.
+  await A.evaluateOnNewDocument(() => {
+    const set = window.setTimeout, clear = window.clearTimeout, due = new Map();
+    window.setTimeout = (fn, ms, ...more) => {
+      const id = set(fn, ms, ...more);
+      if (ms === 3 * 60000) due.set(id, fn);
+      return id;
+    };
+    window.clearTimeout = (id) => {
+      due.delete(id);
+      clear(id);
+    };
+    window.fristAblaufen = () => {
+      const list = [...due];
+      due.clear();
+      for (const [id, fn] of list) {
+        clear(id);
+        fn();
+      }
+      return list.length;
+    };
+  });
   await load(A, target, 1);
   await A.evaluate((text) => {
     document.activeElement?.blur?.();
@@ -137,6 +159,40 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
   await shows(A, 'Änderung am Original kommt auf dem anderen Board an', 'Kastanie');
   await shows(B, 'auch bei der zweiten Person', 'Kastanie');
   await placeholder(C, 'Ohne Zugriff bleibt es beim Platzhalter');
+
+  /* ---- Export: nur mit dem Recht, das Original zu kopieren ---- */
+  const exported = async (p) => {
+    await p.bringToFront();
+    await p.evaluate(() => {
+      if (window.dateien) return void (window.dateien.length = 0);
+      window.dateien = [];
+      const blobs = new Map(), make = URL.createObjectURL.bind(URL), link = window.HTMLAnchorElement.prototype, press = link.click;
+      URL.createObjectURL = (x) => {
+        const url = make(x);
+        blobs.set(url, x);
+        return url;
+      };
+      link.click = function () {
+        if (this.download.endsWith('.svg')) blobs.get(this.href)?.text().then((t) => window.dateien.push(t));
+        else press.call(this);
+      };
+    });
+    await boardMenu(p, 'Exportieren', 'Als SVG');
+    await until(p, 'SVG-Datei fertig', () => window.dateien.length === 1);
+    return p.evaluate(() => window.dateien[0]);
+  };
+  const allowed = await exported(B);
+  ok(allowed.includes('Kastanie') && !allowed.includes('blob:'), 'Export enthält den Inhalt der Kopie', allowed.slice(0, 300));
+  const policy = await api(A, 'PATCH', `/api/boards/${source}`, { copyPolicy: 'owner' });
+  ok(policy.status === 200, 'Kopieren am Original eingeschränkt', policy);
+  await until(B, 'Die Einschränkung kommt ohne Neuladen an', async () => {
+    const { app } = await import('/js/core.js');
+    const [e] = [...app.els.values()].filter((x) => x.type === 'synced');
+    return !!app.syncedView(e.syncRef) && app.syncedExport(e.syncRef) === null;
+  });
+  const barred = await exported(B);
+  ok(!barred.includes('Kastanie') && barred.includes('Hier nicht verfügbar') && barred.includes('Daneben'), 'Export ohne Kopierrecht: Platzhalter', barred.slice(0, 300));
+  await api(A, 'PATCH', `/api/boards/${source}`, { copyPolicy: 'all' });
 
   /* ---- Entzug bei offenem Board ---- */
   const members = (await api(A, 'GET', `/api/boards/${source}/members`)).body.members;
@@ -176,6 +232,9 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
     await disturb(how);
     await shows(A, `Störung ${how}: Inhalt bleibt vorerst`, 'Kastanie');
   }
+  ok((await A.evaluate(() => window.fristAblaufen())) === 1, 'Genau eine Frist ist gestellt');
+  await placeholder(A, 'Ohne Bestätigung ist der Inhalt nach der Frist weg');
+  await recover();
   for (const how of [403, 404]) {
     await disturb(how);
     await placeholder(A, `Ablehnung ${how}: Inhalt ist sofort weg`);

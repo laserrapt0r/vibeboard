@@ -1987,6 +1987,33 @@ async function syncedCopies(people) {
   await add(viewer, src, 'viewer');
   check(await sees(viewer), 'Synchronisiert: nach neuer Freigabe nicht zu sehen');
 
+  // Zugriff allein über ein Team oder einen Arbeitsbereich: gilt, und sein Ende kommt bei offenem Zielboard sofort an
+  const ends = async (p, what, fn) => {
+    const c = await pollClient(p, dst.url);
+    check(await sees(p), `Synchronisiert: ${what} genügt nicht`);
+    await fn();
+    let got = '';
+    for (let i = 0; i < 6 && !got.includes('"synced"'); i++) got += (await c.next()) || '';
+    check(got.includes('"synced"') && !got.includes(mark) && (await get(p)).text === nothing, `Synchronisiert: Ende über ${what} → ${got.slice(0, 200)}`);
+  };
+  const team = (await owner.json('POST', '/api/teams', { name: 'Synchron' })).id;
+  const join = async () => {
+    await owner.json('POST', `/api/teams/${team}/invitations`, { email: 'commenter@example.org', role: 'member' });
+    await commenter.json('POST', `/api/team-invitations/${team}/accept`);
+  };
+  await join();
+  await owner.json('PATCH', src.url, { teamId: team, teamRole: 'viewer' });
+  await ends(commenter, 'Team (Austritt)', () => owner.json('DELETE', `/api/teams/${team}/members/${people.ids.commenter}`));
+  await join();
+  await ends(commenter, 'Team (Freigabe beendet)', () => owner.json('PATCH', src.url, { teamId: null }));
+  await owner.json('DELETE', `/api/teams/${team}`);
+  const area1 = `/api/workspaces/${(await owner.json('POST', '/api/workspaces', { name: 'Synchron' })).id}`;
+  const inside = (await owner.json('POST', `${area1}/members`, { email: 'commenter@example.org', role: 'viewer' })).id;
+  await owner.json('POST', `${area1}/boards`, { boardId: src.id, stand: (await owner.json('GET', `${area1}/boards/${src.id}/preview`)).stand });
+  await ends(commenter, 'Arbeitsbereich', () => owner.json('DELETE', `${area1}/members/${inside}`));
+  await owner.json('DELETE', `${area1}/boards/${src.id}`);
+  await owner.json('DELETE', area1);
+
   // Verbergen, Inkognito-Modus und privater Modus am Original
   await ops(owner, src, { op: 'upsert', el: { id: 'f1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Rahmen', concealed: true, z: 0 } });
   for (const p of [viewer, owner]) check((await get(p)).text === nothing, `Synchronisiert: verborgenes Original bei ${p.name}`);
@@ -2020,20 +2047,47 @@ async function syncedCopies(people) {
   const plain = await viaApi.text();
   check(viaApi.status === 200 && plain.includes('"synced"') && !plain.includes(ref) && !plain.includes(mark), `Synchronisiert: API → ${viaApi.status} ${plain.slice(0, 200)}`);
 
+  // Vorlagenlink und Einbettung des Zielboards: nur der Platzhalter, ohne Verweis
+  const set = (collab) => admin.json('PUT', '/api/admin/settings', { collab });
+  await set({ templateLinks: true, boardEmbeds: true, boardEmbedSites: 'intranet.example.org' });
+  const used = await commenter.json('POST', '/api/template-links/use', { token: (await editor.json('POST', `${dst.url}/template-links`, {})).path.split('#')[1] });
+  const fromLink = await commenter.call('GET', `/api/boards/${used.id}/export`);
+  const embedded = await fetch(`${BASE}/api/embed`, { headers: { 'X-Embed-Token': (await editor.json('POST', `${dst.url}/embeds`, {})).token } }), embedText = await embedded.text();
+  for (const [what, status, text] of [['Vorlagenlink', fromLink.status, fromLink.text], ['Einbettung', embedded.status, embedText]]) {
+    check(status === 200 && text.includes('"synced"') && ![mark, ref, src.id].some((x) => text.includes(x)), `Synchronisiert: ${what} → ${status} ${text.slice(0, 200)}`);
+  }
+  await set({ templateLinks: false, boardEmbeds: false, boardEmbedSites: '' });
+  await commenter.json('DELETE', `/api/boards/${used.id}`);
+
   // Verbindung lösen: bearbeiten am Ziel, kopieren am Original, keine höhere Stufe
   const loose = (p) => p.call('GET', `${dst.url}/synced/${ref}`);
   const freed = await loose(owner);
   check(freed.status === 200 && freed.text.includes(`${mark} geändert`) && !/-VERBORGEN|-PRIVAT|-PERSON|syncRef/.test(freed.text), `Synchronisiert: Lösen → ${freed.status} ${freed.text.slice(0, 200)}`);
   check((await loose(viewer)).status === 403 && (await loose(commenter)).status === 404 && (await loose(stranger)).status === 403, 'Synchronisiert: Lösen ohne Recht');
-  await owner.json('PATCH', src.url, { copyPolicy: 'owner' });
+  // Offene Zielboards erfahren es, damit auch Exportieren und Lösen dort sofort enden
+  const hears = async (what, fn) => {
+    const c = await pollClient(editor, dst.url);
+    check(await sees(editor), `Synchronisiert: vor ${what} nicht zu sehen`);
+    await fn();
+    let got = '';
+    for (let i = 0; i < 6 && !got.includes('"synced"'); i++) got += (await c.next()) || '';
+    check(got.includes('"synced"'), `Synchronisiert: ${what} wird nicht gemeldet`);
+  };
+  await hears('Kopiersperre', () => owner.json('PATCH', src.url, { copyPolicy: 'owner' }));
   check((await loose(editor)).text.includes('"copy_restricted"') && (await get(editor)).data.areas[ref].copy === false && (await make(editor, ['n1'])).status === 403, 'Synchronisiert: Kopiersperre des Originals');
   await owner.json('PATCH', src.url, { copyPolicy: 'all' });
   const level = await admin.json('POST', '/api/admin/board-classes', { name: 'Synchron streng', color: '#e03131' });
-  await owner.json('PUT', `${src.url}/class`, { classId: level.id });
+  await hears('Stufe', () => owner.json('PUT', `${src.url}/class`, { classId: level.id }));
   check((await loose(editor)).text.includes('"synced_class"') && await sees(editor), 'Synchronisiert: Stufe des Originals');
   await admin.json('PUT', `${src.url}/class`, { classId: null });
   await admin.json('DELETE', `/api/admin/board-classes/${level.id}`);
   check((await loose(editor)).status === 200, 'Synchronisiert: Lösen ohne Stufe');
+  // Eine Stufe ohne Links beendet den Zugriff aller, die nur über den Link kamen
+  await owner.json('PATCH', src.url, { linkAccess: 'view', linkPassword: null });
+  const strict = await admin.json('POST', '/api/admin/board-classes', { name: 'Synchron ohne Link', color: '#e03131', noLinks: true });
+  await ends(stranger, 'Stufe ohne Links', () => owner.json('PUT', `${src.url}/class`, { classId: strict.id }));
+  await admin.json('PUT', `${src.url}/class`, { classId: null });
+  await admin.json('DELETE', `/api/admin/board-classes/${strict.id}`);
 
   // Archiv bleibt lesbar, Papierkorb nicht, danach wieder
   await ops(owner, src, { op: 'privateMode', active: false });
