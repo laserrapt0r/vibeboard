@@ -37,23 +37,35 @@ function rememberTransport(mode) {
   }
 }
 
-// Der Server nimmt je Anfrage höchstens 40 MB an: Große Änderungen (viele Bilder) gehen in mehreren Paketen
-const MAX_PACKET = 20 * 1024 * 1024;
+// Der Server nimmt je Anfrage höchstens 40 MB an: Große Änderungen (viele Bilder) gehen in mehreren Paketen.
+// Und was darin nicht aus Bildern besteht, begrenzt er noch einmal eigens (WEIGHT.ops in lib/http.js): Es braucht nach dem Auspacken ein Vielfaches.
+const MAX_PACKET = 20 * 1024 * 1024, MAX_LOOSE = 6 * 1024 * 1024, MAX_OPS = 5000, MAX_TABLE_OPS = 150;
 function packets(ops) {
   const out = [];
-  let part = [], size = 0;
+  let part = [], size = 0, loose = 0, tables = 0;
   for (const op of ops) {
-    const n = JSON.stringify(op).length;
-    if (part.length && size + n > MAX_PACKET) {
+    const n = JSON.stringify(op).length, src = (op.el || op.set)?.src, own = n - (typeof src === 'string' ? src.length : 0);
+    // Jede Änderung in einer Tabelle rechnet auf dem Server mit der ganzen Tabelle (TABLE_WORK in lib/boards.js)
+    const table = op.op === 'tpatch' || op.op === 'tstruct' || (op.op === 'ttext' && !!op.cell);
+    if (part.length && (size + n > MAX_PACKET || loose + own > MAX_LOOSE || part.length >= MAX_OPS || (table && tables >= MAX_TABLE_OPS))) {
       out.push(part);
       part = [];
-      size = 0;
+      size = loose = tables = 0;
     }
     part.push(op);
     size += n;
+    loose += own;
+    if (table) tables++;
   }
   if (part.length) out.push(part);
   return out;
+}
+
+// Beim Verlassen der Seite: Passt nicht alles in room Bytes, bilden die ersten Änderungen, die noch passen, ein eigenes Paket. Sie kommen sicher an.
+function leaving(ops, room) {
+  let sum = 300, n = 0; // Rahmen des Pakets
+  while (n < ops.length && (sum += bytes(JSON.stringify(ops[n])) + 1) < room) n++;
+  return n && n < ops.length ? [ops.slice(0, n), ...packets(ops.slice(n))] : packets(ops);
 }
 
 // Tabellenänderungen laufen über table-ops.js (klassisches Skript, auch vom Server genutzt)
@@ -87,6 +99,8 @@ export class Sync {
     // Je Paket { packet, incognito, since, tries, failed, kept }. packet: Kennung, an der der Server eine Wiederholung erkennt. failed: Der Ausgang ist
     // unklar, das Paket bleibt, wie es ist, und geht mit derselben Kennung noch einmal hinaus. Bis dahin geht nichts Neueres an ihm vorbei.
     this.sent = new WeakMap();
+    this.indexes = new WeakMap(); // siehe indexOf
+    this.due = false; // Es wartet etwas darauf, dass die laufenden Pakete beantwortet sind
     this.redo = []; // Kommentare, die der Server gleich noch einmal haben möchte
     this.redoPause = 0;
     this.greeting = false; // Verbindung im Aufbau: Eine Bestätigung könnte die Begrüßung überholen, darum so lange nichts senden
@@ -145,6 +159,7 @@ export class Sync {
   }
 
   settleTail() {
+    if (this.due && !this.sending.length) this.flush();
     if (this.incognitoTail && !this.waiting && !this.gesture()) {
       this.incognitoTail = false;
       if (this.asking.size) this.emit('incognitoOver');
@@ -471,9 +486,28 @@ export class Sync {
 
   // Offene eigene Operationen an einem Element, älteste zuerst
   openOps(id) {
-    const out = [...this.sending.flat(), ...this.extra].filter((o) => tracked(o) && idOf(o) === id);
+    const out = [];
+    for (const part of this.sending) out.push(...(this.indexOf(part).get(id) || []));
+    for (const o of this.extra) if (tracked(o) && idOf(o) === id) out.push(o);
     if (this.queue.has(id)) out.push(this.queue.get(id));
     return out;
+  }
+
+  // Kennung -> Operationen eines Pakets: Gefragt wird je Element, und ein Paket kann tausende enthalten. Ändert sich ein wartendes Paket
+  // (supersedeParts), gilt das Verzeichnis nicht mehr.
+  indexOf(part) {
+    let index = this.indexes.get(part);
+    if (!index || index.length !== part.length) {
+      index = { length: part.length, map: new Map() };
+      for (const o of part) {
+        if (!tracked(o)) continue;
+        const id = idOf(o);
+        if (index.map.has(id)) index.map.get(id).push(o);
+        else index.map.set(id, [o]);
+      }
+      this.indexes.set(part, index);
+    }
+    return index.map;
   }
 
   // Aktueller Stand eines geführten Elements als Operation, sonst null (siehe merge.js)
@@ -560,6 +594,14 @@ export class Sync {
   flush() {
     this.flushTimer = null;
     if (this.paused || this.held || this.stalled) return this.inflight;
+    // Ein Paket nach dem anderen, und das nächste entsteht erst, wenn alle beantwortet sind: Bis dahin fasst die Schlange die Änderungen je Element
+    // zusammen. Beim Ziehen vieler Elemente stauten sich sonst über langsame Leitungen Zwischenstände, die niemand mehr braucht.
+    if (this.sending.length) {
+      this.due = true;
+      // Wer auf flush wartet, wartet auch auf das Folgende, außer es bleibt gerade etwas ohne Antwort
+      return this.inflight.then(() => (this.sending.length ? undefined : this.flush()));
+    }
+    this.due = false;
     const ops = this.take();
     if (!ops.length) return this.inflight;
     for (const part of packets(ops)) {
@@ -674,10 +716,9 @@ export class Sync {
           this.merge.acked(taken, res.seq);
           // Auch aus Paketen mit unklarem Ausgang: Kamen sie nicht an, brächten sie sonst Älteres zurück
           const waiting = this.sending.filter((part) => !this.started.has(part) || this.sent.get(part)?.failed);
-          taken.forEach((o) => {
-            supersede(this.queue, o);
-            supersedeParts(waiting, o);
-          });
+          taken.forEach((o) => supersede(this.queue, o));
+          supersedeParts(waiting, taken);
+          for (const part of waiting) this.indexes.delete(part);
         }
         const direct = [];
         const authoritative = (op) => {
@@ -768,7 +809,7 @@ export class Sync {
     this.flushTimer = null;
     this.extra.push(...this.redo.splice(0));
     let room = KEEPALIVE - this.sending.reduce((n, p) => n + (this.started.has(p) && !this.sent.get(p)?.failed ? this.sent.get(p)?.kept || 0 : 0), 0);
-    for (const part of [...this.sending.filter((p) => !this.started.has(p) || this.sent.get(p)?.failed), ...packets(this.take())]) {
+    for (const part of [...this.sending.filter((p) => !this.started.has(p) || this.sent.get(p)?.failed), ...leaving(this.take(), room)]) {
       this.post(part, room);
       room -= this.sent.get(part)?.kept || 0;
     }
