@@ -33,6 +33,8 @@
   - Beim Schließen des Tabs werden ausstehende Änderungen sofort gesendet.
   - Geändert in 4.0.0: Hängen beim Schließen noch Änderungen fest, weil keine Verbindung besteht oder der Server nicht speichern kann, fragt der Browser vor dem Verlassen der Seite nach.
   - Geändert in 4.10.1: Auch nach einer HTTP-Fehlerantwort, etwa 502 eines Proxys während eines Neustarts oder 401, verbindet sich der Browser selbst neu: mit wachsendem Abstand bis 30 Sekunden, sofort wenn das Netz zurückkehrt oder der Tab wieder in den Vordergrund kommt. Ausstehende Änderungen gehen dabei nicht verloren.
+  - Geändert in 4.55.2: Bleibt die Antwort auf Änderungen aus, sendet der Browser sie unverändert und mit derselben Kennung noch einmal; Neueres wartet. Der Server führt ein schon übernommenes Paket nicht erneut aus und nennt nur das Ergebnis, nach heutigen Rechten. Er merkt sich die Kennungen je Board und Person, begrenzt nach Zahl, Größe und Zeit (12 Stunden), und gibt sie an niemanden weiter. Nach dem Ende des Prozesses sind sie weg; Kommentare entstehen auch dann nur einmal. Fenster von vor 4.55.2 funktionieren weiter.
+  - Geändert in 4.55.2: Eine Begrüßung, die älter ist als die letzte Bestätigung, verwirft der Browser und fordert den Stand neu an. Hört er im Stream 50 Sekunden nichts, verbindet er sich neu. Beim Schließen gehen auch Änderungen hinaus, die auf ein früheres Paket warten; antwortet der Server seit mehr als 3 Sekunden nicht, fragt der Browser vorher nach. Nach dem Ende eines Streams nimmt der Server 5 Sekunden lang noch Änderungen derselben Person an und prüft dabei die Rechte wie sonst.
 
 ### REQ-COLLAB-004 Präsenz
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -52,6 +54,7 @@
   - Geändert in 4.14.0: Im Long-Polling erkennt der Server selbst, dass eine Abfrage abgerissen ist: Weggegangene verschwinden nach rund 4 Sekunden, auch nach einem Absturz des Tabs. Nur wenn die Verbindung gerade zwischen zwei Abfragen lag, dauert es wie zuvor bis zu 75 Sekunden.
   - Geändert in 4.21.0: Avatare von Personen mit gehobener Hand stehen vorn (REQ-COLLAB-022).
   - Geändert in 4.55.1: Rolle und Bearbeitungsstand anderer Anwesender erfahren nur Personen, die das Board bearbeiten dürfen.
+  - Geändert in 4.55.2: Auch wenn die Verbindung im Long-Polling zwischen zwei Abfragen endet, verschwindet die Person nach etwa 10 Sekunden, bei sehr großen Antworten etwas später.
 
 ### REQ-COLLAB-005 Folgen und Zusammenholen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -137,6 +140,7 @@
   - Einträge werden nach 90 Tagen gelöscht, höchstens 2000 je Board.
   - Geändert in 4.27.0: Gelöschte Elemente lassen sich hier wiederherstellen, siehe REQ-COLLAB-025.
   - Geändert in 4.55.1: Was später verborgen wird, verliert seinen Auszug im Verlauf, auch in schon gespeicherten Einträgen. Gäste erhalten keine Kennungen anderer Personen.
+  - Geändert in 4.55.2: Einträge, die sich wegen einer Störung der Datenbank nicht speichern lassen, versucht der Server weiter zu speichern.
 
 ### REQ-COLLAB-012 Geführte Aufzeichnungen (Rundgänge)
 - **Seit:** 3.7.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -148,6 +152,7 @@
   - Abspielen (für alle mit Zugriff, auch Gäste): Ansicht folgt der Aufzeichnung, der Zeiger erscheint mit Namen, Laserspuren werden gezeichnet, Ton läuft synchron. Pause, Vorspulen per Regler, „Ansicht folgen“ (eigenes Verschieben beendet das Folgen), Esc schließt.
   - Löschen dürfen die aufzeichnende Person und der Besitzer. Andere Teilnehmende sehen neue oder gelöschte Aufzeichnungen sofort in der Liste.
   - Geändert in 4.55.0: Die Wiedergabe lässt sich beschleunigen und verlangsamen (0,75- bis 2-fach). Scheitert das Speichern, bleibt die Aufnahme für einen neuen Versuch erhalten. Endet die Sitzung wegen Untätigkeit, hält die Aufnahme an. Kamerabild und Kürzen: REQ-COLLAB-035 und REQ-COLLAB-036.
+  - Geändert in 4.55.2: Beim Verlassen der Seite fragt der Browser auch während einer laufenden Aufnahme nach.
 
 ### REQ-COLLAB-013 Speicherstatus
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -251,6 +256,7 @@
   - Ein Zellbezug, der per Klick oder Ziehen in eine Formel kommt, bleibt an seiner Stelle, auch wenn jemand gleichzeitig in derselben Zelle schreibt. Geändert in 4.14.0.
   - Zelländerungen, die unterwegs sind, während jemand die Tabellenstruktur ändert, landen an der neuen Stelle derselben Zeile und Spalte; Formeln passen sich an. Wurde die Zeile oder Spalte gelöscht, entfällt die Änderung. Das gilt für Tippen wie für Einfügen, Leeren und Formatieren. Geändert in 4.14.0.
   - Geprüft durch `npm run test:text` (Simulation mit der echten Logik) in der CI.
+  - Geändert in 4.55.2: Auch Titel, die der Server ändert (etwa der Ticketabgleich), gehen als Eingabeschritt in den gemeinsamen Text ein.
 
 ### REQ-COLLAB-021 Board-Chat
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -313,6 +319,7 @@
   - Es gelten die Regeln fürs Bearbeiten: kein Wiederherstellen auf archivierten Boards, bei gesperrtem Bearbeiten oder in einen verborgenen Bereich hinein.
   - Aufbewahrt wird so lange wie im Papierkorb (REQ-BOARD-009), höchstens 500 Elemente und 50 MB je Board; Freihandstriche entfallen zuerst, dann das Älteste. Leere neue Texte und Mindmap-Knoten werden nicht aufbewahrt. Dateianhänge und Kommentarbilder bleiben so lange erhalten. Kopien eines Boards enthalten Gelöschtes nicht.
   - Der Verlauf vermerkt „hat wiederhergestellt“. Vor 4.27.0 Gelöschtes und durch das Wiederherstellen einer Version Ersetztes ist nicht aufbewahrt.
+  - Geändert in 4.55.2: Auch „Rückgängig“ stellt nach einem Neustart Autor, Reaktionen, Ticket und Abhängigkeiten wieder her.
 
 ### REQ-COLLAB-026 Board-Änderungen abonnieren
 - **Seit:** 4.28.0 · **Priorität:** Soll · **Status:** umgesetzt

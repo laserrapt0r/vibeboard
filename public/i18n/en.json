@@ -6960,5 +6960,10 @@
 "Nur die Administration kann dieses Konto jetzt wieder aktivieren": "Only the administration can reactivate this account now",
 "Das Board ließ sich gerade nicht speichern und darum nicht kopieren. Bitte versuche es gleich noch einmal.": "The board could not be saved just now and was therefore not copied. Please try again in a moment.",
 "Zu {0} gibt es mehrere Karten. Es wurde nicht abgeglichen.": "There are several cards for {0}. It was not synced.",
-"Zusammenfassung verschickt": "Summary sent"
+"Zusammenfassung verschickt": "Summary sent",
+"Der Server startet gerade neu. Bitte versuche es gleich noch einmal.": "The server is restarting. Please try again in a moment.",
+"Das Board ließ sich gerade nicht speichern. Bitte versuche es gleich noch einmal.": "The board could not be saved just now. Please try again in a moment.",
+"Zu viele Anfragen. Bitte warte kurz.": "Too many requests. Please wait a moment.",
+"Ein Teil deiner letzten Änderungen wurde nicht übernommen.": "Some of your latest changes were not applied.",
+"Der Kommentar konnte nicht gespeichert werden. Bitte versuche es noch einmal.": "The comment could not be saved. Please try again."
 }

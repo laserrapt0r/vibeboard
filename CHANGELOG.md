@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.55.2] – 2026-12-24
+
+Ergebnis einer Prüfung auf Datenverlust bei gleichzeitigen Abläufen, Störungen und Neustarts.
+
+### Behoben
+- **Neustart:** Beim Beenden verliert der Server keine Änderung mehr, die er schon bestätigt hat. Er nimmt nichts Neues an, wartet auf laufende Anfragen und speichert, bis nichts mehr offen ist, höchstens 25 Sekunden lang. Die mitgelieferte `docker-compose.yml` lässt ihm dafür 30 Sekunden (`stop_grace_period`). **Beim Upgrade beachten:** In einer eigenen Compose-Datei die Zeile ergänzen, Docker beendet sonst nach 10 Sekunden.
+- **Verlorene Antworten:** Kam eine Änderung an, ihre Bestätigung aber nicht, wirkt die Wiederholung nicht mehr doppelt. Das betrifft Kommentare, Stimmen, Reaktionen, Schätzrunden und Zufallswerkzeuge. Nach einem abrupten Ende des Servers gilt das nur für Kommentare.
+- **Tickets:** Änderungen an einer Karte gehen nicht mehr verloren, wenn sie während des Abgleichs entstehen, kurz auf einen Abgleich folgen oder der Dienst sie zunächst nicht annimmt. Änderungen im Ticket, die während des Abgleichs entstehen, bleiben ebenso erhalten.
+- **Neu verbinden:** Eigene, schon bestätigte Änderungen verschwinden nicht mehr aus der Ansicht, wenn sich Bestätigung und Verbindungsaufbau überholen. Eine tote Leitung, etwa nach dem Standby, erkennt der Browser und verbindet neu.
+- **Verlassen der Seite:** Der Browser sendet auch Änderungen, die noch auf eine vorige warten. Antwortet der Server nicht, fragt er vor dem Verlassen nach, ebenso während einer laufenden Aufzeichnung eines Rundgangs.
+- **Wiederherstellen einer Version und Papierkorb:** Was währenddessen eintrifft, lehnt der Server ab, statt es stillschweigend zu verlieren. Lässt sich der aktuelle Stand nicht sichern, sagt eine Meldung das, auch beim Sichern von Hand.
+- **Long-Polling:** Wer das Board verlässt, gilt nach etwa 10 Sekunden als gegangen, nicht erst nach über einer Minute oder auf ruhigen Boards gar nicht.
+- Ändert der Server einen Titel, während ihn jemand bearbeitet, bleiben beide Eingaben lesbar erhalten.
+- Rückgängig machen eines Löschens bringt Autor, Reaktionen, Ticket und Abhängigkeiten auch nach einem Neustart zurück.
+- Der Aktivitätsverlauf behält Einträge, die sich wegen einer Störung der Datenbank zunächst nicht speichern lassen.
+- Zwei gleichzeitige Anforderungen einer Prüfung ergeben eine verständliche Meldung. Bearbeiten einer eben gelöschten Chatnachricht verschickt keine Benachrichtigung mehr.
+- Die Übersicht zeigt nach schnell aufeinanderfolgenden Abrufen den neuesten Stand, die Seite eines Arbeitsbereichs baut sich nicht mehr bei jeder Aktualisierung neu auf.
+
 ## [4.55.1] – 2026-12-24
 
 Ergebnis einer Prüfung aller Zugriffsrechte. Ein Upgrade wird empfohlen.

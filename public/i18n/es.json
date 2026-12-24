@@ -6960,5 +6960,10 @@
 "Nur die Administration kann dieses Konto jetzt wieder aktivieren": "Ahora solo la administración puede reactivar esta cuenta",
 "Das Board ließ sich gerade nicht speichern und darum nicht kopieren. Bitte versuche es gleich noch einmal.": "El tablero no se pudo guardar en este momento y por eso no se copió. Vuelve a intentarlo enseguida.",
 "Zu {0} gibt es mehrere Karten. Es wurde nicht abgeglichen.": "Hay varias tarjetas para {0}. No se ha sincronizado.",
-"Zusammenfassung verschickt": "Resumen enviado"
+"Zusammenfassung verschickt": "Resumen enviado",
+"Der Server startet gerade neu. Bitte versuche es gleich noch einmal.": "El servidor se está reiniciando. Inténtalo de nuevo en un momento.",
+"Das Board ließ sich gerade nicht speichern. Bitte versuche es gleich noch einmal.": "El tablero no se ha podido guardar. Inténtalo de nuevo en un momento.",
+"Zu viele Anfragen. Bitte warte kurz.": "Demasiadas solicitudes. Espera un momento.",
+"Ein Teil deiner letzten Änderungen wurde nicht übernommen.": "Algunos de tus últimos cambios no se han aplicado.",
+"Der Kommentar konnte nicht gespeichert werden. Bitte versuche es noch einmal.": "No se ha podido guardar el comentario. Inténtalo de nuevo."
 }

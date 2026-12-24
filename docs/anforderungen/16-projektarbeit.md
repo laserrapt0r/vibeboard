@@ -34,6 +34,7 @@
   - Versionen gehören zum Board und werden mit ihm gelöscht. Die Rechte prüft der Server; eine Version lässt sich nur über ihr eigenes Board abrufen.
   - Geändert in 4.22.0: „Als Kopie öffnen“ richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.28.1: Eine Version mit privaten Beiträgen anderer stellt nur der Besitzer wieder her.
+  - Geändert in 4.55.2: Lässt sich der aktuelle Stand nicht speichern, lehnt der Server Sichern und Wiederherstellen mit 503 ab. Während des Wiederherstellens weist er Änderungen auf jedem Weg mit 409 ab, der Browser sendet sie danach erneut.
 
 ### REQ-PROJ-004 Kommentar als Aufgabe
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -86,6 +87,7 @@
   - Karten lassen sich als Ticket anlegen. Kopien sind nicht verbunden. Solange ein Ticket zur Abfrage passt, kehrt eine gelöschte Karte zurück.
   - Geändert in 4.28.1: Verbinden sowie Abfrage und Projekt ändern darf nur die Administration, mit Bearbeiten-Recht auf dem Board. Alle anderen mit Bearbeiten-Recht gleichen ab, legen Tickets im hinterlegten Projekt an und lösen die Verbindung. Abfrage, Projekt und weitere Verbindungen erfahren sie nicht. Verknüpfungen, die nicht von der Administration stammen, ruhen nach dem Update bis zur Freigabe.
   - Geändert in 4.55.1: Mit welchem Ticket eine Karte verbunden ist, bestimmt nur der Server. Gibt es zu einem Ticket mehrere Karten, wird es nicht abgeglichen, und die Tracker-Ansicht nennt das Ticket. Wird eine Karte in eine andere Art umgewandelt und zurück, bleibt sie verbunden, auch nach einem Neustart. Eine Karte, die in einem verborgenen Bereich gelöscht wurde, legt der Abgleich nicht neu an.
+  - Geändert in 4.55.2: Ob sich Karte oder Ticket geändert haben, entscheidet der Inhalt, nicht nur die Änderungszeit. Der eigene Abgleich gilt nicht als fremde Änderung. Gesendet werden nur abweichende Felder; ändert sich das Ticket währenddessen, geht nichts davon verloren. Nimmt der Dienst eine Änderung nicht an, bleibt sie auf der Karte und wird beim nächsten Abgleich erneut gesendet. Ist ein Status nicht erreichbar, übernimmt die Karte den des Tickets.
 
 ### REQ-PROJ-009 Abhängigkeiten zwischen Karten
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt

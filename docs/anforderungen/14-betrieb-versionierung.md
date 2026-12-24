@@ -62,6 +62,7 @@
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Bei SIGTERM/SIGINT werden Verbindungen geschlossen und ausstehende Änderungen gespeichert, bevor der Prozess endet.
+  - Geändert in 4.55.2: Nach dem Signal beantwortet der Server neue Anfragen mit 503 (Code `restarting`), wartet bis zu 8 Sekunden auf laufende und speichert wiederholt, bis keine bestätigte Änderung mehr offen ist. Nach spätestens 25 Sekunden endet der Prozess in jedem Fall, unter der Frist von 30 Sekunden in `docker-compose.yml`, Kubernetes und Helm-Chart. Was dann noch ungespeichert ist, steht als Fehler mit Anzahl der Boards im Protokoll.
 
 ### REQ-OPS-011 Protokollierung
 - **Seit:** 3.3.0 · **Priorität:** Muss · **Status:** umgesetzt
