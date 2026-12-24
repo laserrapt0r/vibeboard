@@ -39,6 +39,7 @@ const own = (map, key) => (Object.hasOwn(map, key) ? map[key] : undefined);
 // Große Blöcke nur teilweise hervorheben, damit das Zeichnen schnell bleibt
 export const MAX_LINES = 1000;
 const MAX_LINE_CHARS = 2000;
+const MAX_TOKENS = 50000; // danach stehen die übrigen Zeilen ohne Hervorhebung da
 
 export function tokenize(code, lang) {
   const kw = own(KEYWORDS, lang) || KEYWORDS.plain;
@@ -46,10 +47,17 @@ export function tokenize(code, lang) {
   const bc = own(BLOCK_COMMENT, lang);
   const ci = lang === 'sql';
   const out = [];
-  let inBlock = false;
+  const plainWord = ['css', 'yaml', 'html'].includes(lang) ? /^[A-Za-z_$][\w$-]*/ : /^[A-Za-z_$][\w$]*/;
+  let inBlock = false, count = 0;
   for (let line of String(code || '').split('\n').slice(0, MAX_LINES)) {
     if (line.length > MAX_LINE_CHARS) line = line.slice(0, MAX_LINE_CHARS);
+    if (count > MAX_TOKENS) {
+      out.push(line ? [{ t: line, k: 'text' }] : []);
+      continue;
+    }
     const toks = [];
+    // Beginn des Inhalts, in YAML auch hinter dem Zeichen eines Listenpunkts: Nur dort steht ein Schlüssel
+    const lead = /^\s*/.exec(line)[0].length;
     let i = 0;
     const push = (t, k) => t && toks.push({ t, k });
     while (i < line.length) {
@@ -92,17 +100,16 @@ export function tokenize(code, lang) {
         i = j + 1;
         continue;
       }
-      const num = /^(0x[\da-f]+|\d+(\.\d+)?(e[+-]?\d+)?)\b/i.exec(rest);
-      if (num && !/[\w$]/.test(line[i - 1] || '')) {
+      const num = !/[\w$]/.test(line[i - 1] || '') && /^(0x[\da-f]+|\d+(\.\d+)?(e[+-]?\d+)?)\b/i.exec(rest);
+      if (num) {
         push(num[0], 'number');
         i += num[0].length;
         continue;
       }
-      const word = /^[A-Za-z_$][\w$-]*/.exec(rest);
+      const word = plainWord.exec(rest);
       if (word) {
-        let w = word[0];
-        if (lang !== 'css' && lang !== 'yaml' && lang !== 'html') w = /^[A-Za-z_$][\w$]*/.exec(rest)[0];
-        const isKey = lang === 'yaml' ? /^\s*(- )?$/.test(line.slice(0, i)) && line.slice(i + w.length).startsWith(':') : kw.has(ci ? w.toLowerCase() : w);
+        const w = word[0];
+        const isKey = lang === 'yaml' ? (i === lead || (i === lead + 2 && line.startsWith('- ', lead))) && line[i + w.length] === ':' : kw.has(ci ? w.toLowerCase() : w);
         push(w, isKey ? 'keyword' : 'text');
         i += w.length;
         continue;
@@ -114,6 +121,7 @@ export function tokenize(code, lang) {
       i += t.length;
     }
     out.push(toks);
+    count += toks.length;
   }
   return out;
 }

@@ -16,7 +16,8 @@
   const MAX_NESTING = 40;
   const MAX_CHAIN = 1500;
   const MAX_STEPS = 2000000; // Zellen je Berechnung: Eine Tabelle voller gegenseitiger Bezüge darf das Board nicht einfrieren
-  const CACHE_MAX = 20000;
+  const SPENT = new Error('Schritte verbraucht'); // beendet die ganze Berechnung, damit keine Funktion darüber hinweg weiterzählt
+  const CACHE_MAX = 20000, CACHE_CHARS = 4e6;
 
   const FUNCTIONS = {
     sum: ['SUMME', 'SUM', 'SUMA', 'SOMME'],
@@ -170,6 +171,7 @@
   }
 
   const cache = new Map();
+  let cacheChars = 0;
   function parse(text) {
     if (cache.has(text)) return cache.get(text);
     let tree = null;
@@ -179,8 +181,12 @@
     } catch (e) {
       if (!(e instanceof SyntaxError)) throw e;
     }
-    if (cache.size >= CACHE_MAX) cache.clear();
+    if (cache.size >= CACHE_MAX || cacheChars > CACHE_CHARS) {
+      cache.clear();
+      cacheChars = 0;
+    }
     cache.set(text, tree);
+    cacheChars += text.length;
     return tree;
   }
 
@@ -193,7 +199,7 @@
     let raw = String(v ?? '').trim().replace(/[%€$£¥\s\u00a0]|\b(EUR|USD|CHF|GBP)\b/gi, '');
     const negative = /^\(.*\)$/.test(raw);
     if (negative) raw = raw.slice(1, -1);
-    if (!/^-?[\d.,]*\d[\d.,]*$/.test(raw)) return null;
+    if (!/^-?[\d.,]+$/.test(raw) || !/\d/.test(raw)) return null;
     let s = raw;
     const dots = (s.match(/\./g) || []).length, commas = (s.match(/,/g) || []).length;
     if (dots && commas) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
@@ -220,7 +226,7 @@
     return n !== null && text.includes('%') ? n / 100 : n;
   }
 
-  function toNum(v) {
+  function asNumber(v) {
     if (failed(v)) return v;
     if (v === null || v === '') return 0;
     if (typeof v === 'number') return v;
@@ -230,8 +236,11 @@
 
   function compute(table) {
     const cells = Array.isArray(table && table.cells) ? table.cells : [];
-    const memo = new Map();
+    const memo = new Map(), numeric = new Map();
     let chain = 0, steps = 0;
+    const spend = (n) => {
+      if ((steps += n) > MAX_STEPS) throw SPENT;
+    };
 
     // Spalten für Prozent und Fortschritt (table-fields.js): Dort ist „45“ dasselbe wie „45 %“
     const share = (r, c) => {
@@ -261,7 +270,7 @@
 
     function value(r, c) {
       const key = r * 1000 + c;
-      if (++steps > MAX_STEPS) return new Failure(ERR.num);
+      spend(1);
       if (memo.has(key)) {
         const m = memo.get(key);
         return m === VISITING ? new Failure(ERR.cycle) : m;
@@ -300,19 +309,39 @@
           const r0 = Math.min(a.a.r, a.b.r), r1 = Math.min(rows - 1, Math.max(a.a.r, a.b.r));
           const c0 = Math.min(a.a.c, a.b.c), c1 = Math.min(cols - 1, Math.max(a.a.c, a.b.c));
           if (r0 < 0 || c0 < 0 || r0 >= rows || c0 >= cols) yield { v: new Failure(ERR.ref), direct: true };
-          else for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (!covered.has(r * 1000 + c)) yield { v: value(r, c), direct: false };
+          else for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+            if (covered.has(r * 1000 + c)) spend(1);
+            else yield { v: value(r, c), direct: false, key: r * 1000 + c };
+          }
         } else if (a.k === 'ref') {
           yield { v: inside(a.v) ? shown(a.v) : new Failure(ERR.ref), direct: false };
         } else yield { v: evaluate(a), direct: true };
       }
     }
 
+    // Zahl einer Zelle in einem Bereich: einmal lesen, auch wenn viele Formeln sie brauchen
+    function numberAt(v, key) {
+      if (typeof v !== 'string' || key === undefined) return readNumber(v);
+      if (!numeric.has(key)) numeric.set(key, readNumber(v));
+      return numeric.get(key);
+    }
+    // Lange Texte zählen mehr als einen Schritt
+    function readNumber(v) {
+      if (typeof v === 'string') spend(v.length >> 6);
+      return numberOf(v);
+    }
+
+    function toNum(v) {
+      if (typeof v === 'string') spend(v.length >> 6);
+      return asNumber(v);
+    }
+
     function numbers(args) {
       const out = [];
-      for (const { v, direct } of collect(args)) {
+      for (const { v, direct, key } of collect(args)) {
         if (failed(v)) return v;
         if (v === null) continue;
-        const n = numberOf(v);
+        const n = numberAt(v, key);
         if (n !== null) out.push(n);
         else if (direct) return new Failure(ERR.value);
       }
@@ -332,7 +361,7 @@
       if (fn === 'counta' || fn === 'count') {
         let n = 0;
         // Wie in Tabellenkalkulationen: Eine Zelle mit Fehler stört das Zählen nicht
-        for (const { v } of collect(args)) if (v !== null && (fn === 'counta' || (!failed(v) && numberOf(v) !== null))) n++;
+        for (const { v, key } of collect(args)) if (v !== null && (fn === 'counta' || (!failed(v) && numberAt(v, key) !== null))) n++;
         return n;
       }
       if (fn === 'round') {
@@ -358,7 +387,7 @@
 
     function comparable(v) {
       if (v === null) return 0;
-      const n = numberOf(v);
+      const n = readNumber(v);
       return n === null ? String(v).toLowerCase() : n;
     }
 
@@ -410,14 +439,19 @@
       return Number.isFinite(v) ? Number(v.toPrecision(15)) : new Failure(ERR.num);
     };
 
-    // Sehr tiefe Formeln können den Aufrufstapel sprengen: Dann zeigt die Tabelle einen Fehler, statt nicht gezeichnet zu werden
+    // Sehr tiefe Formeln können den Aufrufstapel sprengen, sehr viele die erlaubten Schritte verbrauchen: Dann zeigt die Tabelle in den übrigen
+    // Formeln einen Fehler, statt nicht gezeichnet zu werden. Fertige Ergebnisse und Zellen ohne Formel bleiben.
     let blown = false;
     const safe = (r, c) => {
-      if (blown) return new Failure(ERR.num);
+      if (blown) {
+        const known = memo.get(r * 1000 + c), text = raw(r, c);
+        if (known !== undefined && known !== VISITING) return finished(known);
+        return isFormula(text) && parse(text) ? new Failure(ERR.num) : plainValue(r, c, text);
+      }
       try {
         return finished(value(r, c));
       } catch (e) {
-        if (!(e instanceof RangeError)) throw e;
+        if (!(e instanceof RangeError) && e !== SPENT) throw e;
         blown = true;
         return new Failure(ERR.num);
       }
