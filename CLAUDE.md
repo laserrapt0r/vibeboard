@@ -90,3 +90,13 @@ aktualisieren → testen.
 - Widerrufe von App-Kennwörtern: `takeAccounts` merkt sie in `cloud_revokes` vor, danach `revokeLater()` ohne Argument.
 - Neue anlegende Routen der öffentlichen API: `lib/api-replays.js` (`claim`, `finish`), bei Wiederholung mit heutigen Rechten lesen.
 - Was JSON-Export oder -Import weglässt, zählt `public/js/json-file.js`. Fälle: `scripts/data-cases.js` (`test:packages`), `scripts/data-live-cases.js` (`test:access`).
+- Größte Werte für Elemente: `public/js/element-limits.js` (Browser und Server), durchgesetzt in `applyOps` über `tooLarge`/`longCell`. Verglichen wird mit dem bisherigen Stand (`b.oversized`), damit Älteres änderbar bleibt. Nie kürzen, sondern ablehnen und melden; Eingabefelder mit `limitField` aus `util.js` begrenzen.
+- Zeichnen: Text über `shorten`/`drawn` kürzen, nie Zeichen für Zeichen; sehr Großes vereinfacht `drawable` in `render.js` nur für die Darstellung. Schleifen über Maße brauchen eine Obergrenze. Laufzeitfälle: `scripts/limit-cases.js` (`test:surface`, `test:ops`).
+- Arbeitsspeicher: `lib/budget.js` und `lib/http.js` (`bodies`, `outgoing`, `WEIGHT`). Routen mit mehr als 1 MB JSON geben `weight` an, bei mehreren Kopien `copies`. JSON aus Anfragen nur über `readJson`/`parseJson`, große eigene Antworten mit `occupy` anmelden. Im Browser `api()` oder `patientFetch`.
+- Plätze mit Warteschlange: `turns` in `lib/gate.js`. Hintergrundversand nur über `lib/outbox.js` (`mail.sendLater` für Meldungen, `sendQuietly` für das eigene Konto).
+- Verteilen: Nur Operationen in `SAME_FOR_ALL` teilen sich eine Nachricht. Hängt die Ansicht einer neuen Operation an der Person, gehört sie nicht hinein. `greeting` teilt nur, was `redactEl` unverändert lässt.
+- `applyOps`: keine Durchläufe über alle Elemente je Operation, sondern `ElementIndex`, `sees`, `hiding`. Fälle in `scripts/overload-cases.js`.
+- Sichtbarkeit auf nicht geladenen Boards: `look` in `lib/cold-boards.js`, dafür nie `boards.load`. Was nur für den Hintergrund geladen wurde, danach `boards.retire`.
+- `compute` in `lib/review-content.js` nie ändern: Gespeicherte Entscheidungen tragen das Ergebnis.
+- Neue Fremdschlüssel brauchen einen Index (`test:upgrade` meldet fehlende). Lange Hintergrundanweisungen über `db.patient`, die Tabelle der Konten nur über `db.lockUsers` sperren. Dateien einer Version stehen in `board_versions.file_ids` (Trigger, `NULL` = noch nicht erfasst).
+- Verwaltungslisten: `pageOf` in `lib/routes/admin.js`, im Browser `public/js/admin-list.js`. Weitere Überlastfälle: `scripts/load-cases.js` (einzeln mit Namen), `scripts/saml-cases.js`.
