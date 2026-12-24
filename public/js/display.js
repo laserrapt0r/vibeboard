@@ -6,12 +6,15 @@ import { showBoard, clearBoard, onDisplay, say } from './board-viewer.js';
 const WAIT_MS = 3000; // so oft fragt ein wartendes Gerät, ob jemand den Code eingegeben hat
 const SHOW_MS = 5000; // so schnell verschwindet ein getrenntes Board und erscheint eine Änderung
 const OFFLINE_MS = 60000; // ohne Antwort des Servers bleibt nichts stehen: Die Kopplung könnte längst getrennt sein
+const RETRY_MS = 10000, RETRY_MAX = 5 * 60000; // Abstand nach „zu viele Anfragen“ oder ohne Verbindung, verdoppelt sich bis zur Grenze
 const IDLE_MS = 60 * 60000; // danach erneuert ein vergessenes Gerät seinen Code nicht mehr von selbst
 const KEY = 'vibeboard.display';
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-let device = null, etag = '', shown = false, seen = 0, codeEnds = 0, asked = Date.now(), timer = null, run = 0;
+let device = null, etag = '', shown = false, seen = 0, codeEnds = 0, asked = Date.now(), timer = null, run = 0, failures = 0;
+// Etwas Zufall, damit viele Geräte nach einem Ausfall nicht alle zugleich fragen
+const pause = () => Math.min(RETRY_MAX, RETRY_MS * 2 ** Math.min(10, failures++)) * (0.8 + Math.random() * 0.4);
 
 // Das Geheimnis gilt für diesen Tab: Neu laden behält die Kopplung, ein neuer Tab beginnt von vorn
 const remember = (v) => {
@@ -76,6 +79,7 @@ async function stayAwake(on) {
 /* ---------------- Ablauf ---------------- */
 
 const NEW = T('Neuen Code anzeigen');
+const lost = T('Die Verbindung zum Server ist unterbrochen. Das Display versucht es weiter.');
 const server = T('Der Server ist gerade nicht erreichbar.');
 
 async function newCode(note = '') {
@@ -85,15 +89,28 @@ async function newCode(note = '') {
   try {
     const r = await call('POST', '/api/display/code');
     if (mine !== run) return;
-    if (r.status !== 201) return panel({ text: r.body.error || server, button: T('Noch einmal versuchen') });
+    if (r.status !== 201) {
+      // Abgeschaltet: Das ändert sich nicht von selbst. Alles andere versucht das Gerät allein weiter.
+      if (r.status !== 403) again(r.body.error);
+      else panel({ text: r.body.error || server, button: T('Noch einmal versuchen') });
+      return;
+    }
+    failures = 0;
     remember(r.body.device);
     codeEnds = Date.now() + r.body.seconds * 1000;
     panel({ text: note || T('Öffne das Board auf deinem eigenen Gerät und gib dort unter „Teilen“ → „Auf einem Display zeigen“ diesen Code ein:'), code: r.body.code,
       hint: T('Der Code gilt nur wenige Minuten und nur einmal. Dieses Gerät kann das Board danach ansehen, aber nicht ändern.') });
     schedule(WAIT_MS);
   } catch {
-    if (mine === run) panel({ text: server, button: T('Noch einmal versuchen') });
+    if (mine === run) again();
   }
+}
+
+function again(text = server) {
+  panel({ text, button: T('Noch einmal versuchen') });
+  if (Date.now() - asked > IDLE_MS) return;
+  clearTimeout(timer);
+  timer = setTimeout(() => newCode(), pause());
 }
 
 function schedule(ms) {
@@ -111,30 +128,47 @@ async function poll() {
     r = null;
   }
   if (mine !== run) return;
-  if (r && r.status === 404) return ended();
+  // Nur die eigene Meldung beendet die Anzeige; ein 404 eines Proxys während eines Neustarts nicht
+  if (r && r.status === 404 && r.body?.code === 'display_gone') return ended();
   if (r && (r.status === 200 || r.status === 304)) {
-    seen = Date.now();
     if (r.body?.waiting) {
       if (Date.now() < codeEnds && $('display-code').textContent) return schedule(WAIT_MS);
       // Nach dem Neuladen oder einer Unterbrechung steht der Code nirgends mehr: Er war nur im Fenster, nie im Speicher
       return newCode();
     }
     if (r.status === 200) {
+      try {
+        $('display-pair').classList.add('hidden');
+        document.body.classList.add('showing');
+        showBoard(r.body);
+      } catch (e) {
+        console.error(e);
+        hideBoard();
+        panel({ text: T('Das Board lässt sich gerade nicht anzeigen. Das Display versucht es weiter.') });
+        return schedule(pause());
+      }
       shown = true;
       etag = r.etag;
-      $('display-pair').classList.add('hidden');
-      document.body.classList.add('showing');
-      showBoard(r.body);
       document.title = r.body.name || T('Display – vibeboard');
     }
+    seen = Date.now();
+    failures = 0;
     stayAwake(true);
     return schedule(SHOW_MS);
   }
   // Keine Antwort, zu viele Anfragen oder ein Fehler: weiter versuchen, aber nichts unbegrenzt stehen lassen
   if (shown && Date.now() - seen > OFFLINE_MS) hideBoard();
-  if (!shown) panel({ text: r?.body?.error || T('Die Verbindung zum Server ist unterbrochen. Das Display versucht es weiter.') });
-  return schedule(r?.status === 429 ? 60000 : SHOW_MS * 2);
+  if (!shown) panel({ text: r?.body?.error || lost });
+  return schedule(r?.status === 429 ? pause() : SHOW_MS * 2);
 }
+
+// Unabhängig vom Abfragen: Bleibt es aus irgendeinem Grund stehen, verschwindet das Bild trotzdem, und das Abfragen beginnt neu
+setInterval(() => {
+  if (!shown || Date.now() - seen <= OFFLINE_MS) return;
+  hideBoard();
+  panel({ text: lost });
+  schedule(SHOW_MS);
+}, 5000);
 
 // Getrennt, abgelaufen oder der Code ist verfallen
 async function ended() {
@@ -154,6 +188,7 @@ async function ended() {
 }
 
 $('display-new').onclick = () => {
+  failures = 0;
   asked = Date.now();
   newCode();
 };

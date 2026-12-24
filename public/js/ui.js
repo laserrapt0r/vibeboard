@@ -2388,7 +2388,8 @@ const startFrameItem = (f) => (app.session.startView?.frame === f.id
   ? { label: T('Startansicht entfernen'), icon: 'fit', onClick: () => setStartView(null) }
   : { label: T('Als Startansicht festlegen'), icon: 'fit', onClick: () => setStartView({ frame: f.id }) });
 
-const isStartFrame = (e) => e?.type === 'frame' && e.kind !== 'topic' && !e.hidden && !e.priv;
+// Nur was alle sehen dürfen; der Server prüft dasselbe (isPublic)
+export const isStartFrame = (e) => e?.type === 'frame' && e.kind !== 'topic' && !e.hidden && !e.priv && !e.concealed && !globalThis.ConcealOps.concealedIds(app.els).has(e.id);
 
 function startViewItems() {
   const sel = selectedEls();

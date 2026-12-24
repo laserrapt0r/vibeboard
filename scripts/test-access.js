@@ -1752,7 +1752,7 @@ async function boardNotes(people) {
   const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 });
   const guest = new Person('gast-notizfeld');
   await guest.json('POST', '/api/guest/join', { token, name: 'Gast', consent: true });
-  const put = (p, text, rev, runs = []) => p.call('PUT', `${url}/board-notes`, { text, runs, rev });
+  const put = (p, text, rev, runs = [], tag) => p.call('PUT', `${url}/board-notes`, { text, runs, rev, tag });
   check(JSON.stringify(await viewer.json('GET', `${url}/board-notes`)) === '{"text":"","runs":[],"rev":0}', 'Notizfeld: anfangs nicht leer');
   const link = `${BASE}/board/${id}#el=n1`, live = await pollClient(viewer, url);
   const first = await put(editor, `${mark} Ziel\u0000`, 0, [{ s: 0, e: 5, b: true, x1: 'fremd', c: 'url(x)' }, { s: 6, e: 8, l: 'javascript:alert(1)' }, { s: 8, e: 10, l: link }, { s: 9000, e: 9999, i: true }, 'x']);
@@ -1782,12 +1782,19 @@ async function boardNotes(people) {
   // Steht sonst nirgends
   const texts = [JSON.stringify((await pollClient(viewer, url)).hello), (await viewer.call('GET', url)).text, (await viewer.call('GET', '/api/boards')).text, (await viewer.call('GET', `${url}/activity`)).text];
   check(!texts.join().includes(mark), 'Notizfeld: steht in anderen Antworten');
+  // Antwort verloren: Wer die Kennung der eigenen Speicherung kennt, erfährt, ob sie angekommen ist, auch wenn andere schon darauf aufbauen
+  const tag = 'speicherung-0001', other = 'speicherung-0002', keep = [{ s: 0, e: 5, l: link }];
+  const asks = async (p, q) => JSON.parse((await p.call('GET', `${url}/board-notes?saved=${encodeURIComponent(q)}`)).text).saved;
+  check((await put(editor, `${mark} fünf`, 5, keep, tag)).status === 200 && (await put(owner, `${mark} sechs`, 6, keep, other)).status === 200 && (await put(editor, 'alt', 5, [], 'speicherung-0003')).status === 409, 'Notizfeld: Speichern mit Kennung');
+  check(await asks(editor, `speicherung-0003,${tag}`) === tag && await asks(editor, 'speicherung-0003') === undefined && await asks(editor, "x','%_") === undefined, 'Notizfeld: verlorene Antwort nicht erkannt');
+  for (const bad of ['kurz', 5, ['speicherung-0009'], 'x'.repeat(41), 'speicher ung-01']) check((await put(editor, 'x', 7, [], bad)).status === 400, `Notizfeld: Kennung angenommen ${JSON.stringify(bad)}`);
+  check(!/speicherung-/.test((await viewer.call('GET', `${url}/board-notes`)).text), 'Notizfeld: Kennungen anderer gehen hinaus');
   // Kopie: Verweise zeigen auf die Kopie, das Original bleibt
   const copy = (await viewer.json('POST', `${url}/duplicate`, {})).id, copied = (await viewer.call('GET', `/api/boards/${copy}/board-notes`)).text;
   check(copied.includes(mark) && copied.includes(`/board/${copy}#el=n1`) && !copied.includes(id) && (await owner.call('GET', `${url}/board-notes`)).text.includes(link), `Notizfeld: Kopie → ${copied.slice(0, 300)}`);
   await viewer.json('DELETE', `/api/boards/${copy}`);
   await owner.json('POST', `${url}/archive`);
-  check((await put(owner, 'x', 5)).status === 403 && (await viewer.call('GET', `${url}/board-notes`)).status === 200, 'Notizfeld: im Archiv änderbar oder nicht lesbar');
+  check((await put(owner, 'x', 7)).status === 403 && (await viewer.call('GET', `${url}/board-notes`)).status === 200, 'Notizfeld: im Archiv änderbar oder nicht lesbar');
   await owner.json('DELETE', url);
 }
 
@@ -2830,7 +2837,8 @@ function displayDevice(db, boardId) {
   return {
     call, device, hash, status: async () => (await call()).status,
     add: async (uid) => {
-      await db.query('DELETE FROM board_displays WHERE token_hash = $1', [hash()]);
+      // Die vorige Zeile bleibt für das Protokoll stehen, nur unter einem anderen Geheimnis
+      await db.query('UPDATE board_displays SET token_hash = token_hash || id WHERE token_hash = $1', [hash()]);
       await db.query(`INSERT INTO board_displays (board_id, token_hash, label, created_by, expires_at) VALUES ($1, $2, 'Raum', $3, now() + interval '1 hour')`, [boardId, hash(), uid]);
     },
   };
@@ -2951,6 +2959,16 @@ async function displays(people) {
       await role('owner');
     });
     await ends('Konto gesperrt', people.ids.editor, () => db.query(`UPDATE users SET status = 'disabled' WHERE id = $1`, [people.ids.editor]), () => db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [people.ids.editor]));
+    // Ohne Abruf dazwischen: Der Server bemerkt den Verlust selbst, und mit dem Recht kehrt das Bild nicht zurück
+    await screen.add(people.ids.editor);
+    check(await screen.status() === 200, 'Displays: Gegenprobe ohne Abruf');
+    await role('editor');
+    for (let i = 0; i < 120 && !(await state()); i++) await new Promise((res) => setTimeout(res, 500));
+    check(await state(), 'Displays: Rechteverlust ohne Abruf bleibt unbemerkt');
+    await role('owner');
+    check(await screen.status() === 404, 'Displays: lebt mit dem Recht wieder auf');
+    // Auch was die Datenbank oder eine Vorgabe beendet, steht im Protokoll
+    for (const reason of ['archived', 'deleted', 'settings', 'rights']) check(await auditEntry(admin, 'display_ended', (e) => e.details?.board === id && e.details.reason === reason), `Displays: Ende durch „${reason}“ fehlt im Protokoll`);
     await ends('Frist', people.ids.owner, () => db.query(`UPDATE board_displays SET expires_at = now() - interval '1 second' WHERE token_hash = $1`, [screen.hash()]));
     check(!(await state()), 'Displays: Gegenprobe, abgelaufen heißt nicht widerrufen');
 

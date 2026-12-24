@@ -4,7 +4,7 @@ import { T } from './i18n.js';
 import { h, modal, toast } from './util.js';
 import { app, frames, getEl, openedAt, visibleRect } from './core.js';
 import { focusFrame } from './collab.js';
-import { goToStart, showSidePanel } from './ui.js';
+import { goToStart, isStartFrame, showSidePanel } from './ui.js';
 
 const CARD_VIEWS = [['kanban', T('Kanban')], ['timeline', T('Zeitleiste')], ['matrix', T('Matrix')]];
 const isCards = (v) => CARD_VIEWS.some(([id]) => id === v);
@@ -33,7 +33,7 @@ app.on('showStartView', () => app.session.startView && show(app.session.startVie
 app.on('openStartView', () => {
   if (app.realRole !== 'owner' || app.viewOnly) return;
   const cur = app.session.startView, area = visibleRect();
-  const list = frames().filter((f) => usable(f) && !f.priv);
+  const list = frames().filter(isStartFrame);
   const kept = !!cur && !cur.view && !cur.frame;
   const now = !cur ? 'board' : cur.view || (cur.frame ? 'frame' : 'kept');
   const options = [['board', T('Ganzes Board')], ...(kept ? [['kept', T('Bisheriger Ausschnitt')]] : []), ['area', T('Aktueller Ausschnitt')], ...(list.length ? [['frame', T('Ein Frame')]] : []), ...CARD_VIEWS, ['outline', T('Gliederung (Panel „Frames“)')]];

@@ -222,7 +222,9 @@ BSI IT-Grundschutz.
 - **Akzeptanzkriterien:**
   - Der Code hat 8 zufällige Zeichen aus 31 möglichen, gilt 5 Minuten und nur einmal. Je Person sind 10 Eingaben in 10 Minuten möglich, richtige eingeschlossen.
   - Das Geheimnis des Geräts (192 Bit) ist vom Code unabhängig und wird nie angezeigt. Wer den Code abliest, kann das Board nicht abrufen. In der Datenbank stehen beide nur als Hash.
+  - Neue Codes sind je Adresse und je IPv6-Netz (/48) begrenzt, damit wenige Herkünfte nicht alle Plätze für wartende Geräte belegen.
   - Der Server prüft bei jedem Abruf Frist, Board, Vorgaben der Administration und ob das Konto der koppelnden Person aktiv ist und noch Besitzerrechte hat. Fehlt etwas, endet die Kopplung endgültig, auch wenn das Recht später zurückkommt.
+  - Dieselbe Prüfung läuft zusätzlich alle 20 Sekunden ohne Abruf, je Durchgang für höchstens 500 Kopplungen. So endet eine Kopplung auch, wenn das Gerät gerade aus ist.
   - Archivieren, Löschen und eine strengere Vertraulichkeitsstufe beenden Kopplungen in der Datenbank selbst.
   - Die Seite `/display` und ihre Routen lesen keine Sitzung, laden nichts Fremdes und lassen sich nicht in Rahmen einbetten.
   - Beendete Kopplungen löscht der Server nach 7 Tagen.

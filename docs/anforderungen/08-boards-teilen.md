@@ -416,7 +416,7 @@
   - Das Display zeigt genau dieses eine Board in der Sicht für Menschen ohne Zugriff, wie eine Einbettung, nie die Sicht der koppelnden Person. Änderungen erscheinen nach wenigen Sekunden.
   - Schreiben am Display gibt es bewusst nicht: Ein Gerät ohne Konto im offenen Raum könnte sonst jede Person ändern lassen, ohne dass erkennbar ist, wer es war. Links öffnen sich dort nicht.
   - Besitzer sehen alle gekoppelten Displays und trennen sie einzeln. Auch am Gerät lässt sich die Verbindung trennen. Je Board sind höchstens 10 zugleich möglich.
-  - Ohne Verbindung zum Server leert sich die Anzeige nach einer Minute.
+  - Ohne Verbindung zum Server leert sich die Anzeige nach einer Minute, ebenso, wenn sich das Board nicht darstellen lässt. Das Gerät versucht es von selbst weiter, bei zu vielen Anfragen mit wachsendem Abstand.
   - Im Inkognito-Modus lässt sich kein Display koppeln. Schon gekoppelte laufen weiter und lassen sich trennen.
 
 ### REQ-BOARD-035 Notizen zum Board
@@ -424,8 +424,9 @@
 - **Beschreibung:** Ein seitliches Feld nimmt formatierten Text zum ganzen Board auf, etwa ein Protokoll.
 - **Akzeptanzkriterien:**
   - Lesen dürfen alle mit Zugriff auf das Board, schreiben ab dem Recht „Bearbeiten“. Der Server prüft Rechte, Archiv, Bearbeitungssperre der Moderation und die Länge (20.000 Zeichen).
-  - Schreiben mehrere zugleich, führt der Browser die Texte zusammen. Der Server lehnt eine Speicherung auf veraltetem Stand ab, statt fremden Text zu überschreiben.
-  - Verweise führen zu Elementen des Boards. Ist ein Ziel für die lesende Person verborgen, privat oder gelöscht, erscheint nichts über seinen Inhalt.
+  - Schreiben mehrere zugleich, führt der Browser die Texte zusammen, auch bei Änderungen an mehreren Stellen. Der Server lehnt eine Speicherung auf veraltetem Stand ab, statt fremden Text zu überschreiben. Geht eine Antwort verloren, erkennt der Browser an einer zufälligen Kennung, ob seine Speicherung angekommen ist, und schreibt nichts doppelt.
+  - Eingefügtes geht nicht verloren. Gelöschtes kommt nur zurück, wenn jemand anderes gleichzeitig dicht davor und dahinter etwas ersetzt hat oder die Texte sehr stark voneinander abweichen.
+  - Verweise führen zu Elementen des Boards. Gespeichert werden nur die selbst gewählten Wörter oder die Art des Elements, nie sein Titel. Den aktuellen Titel zeigt jeder Browser daneben aus dem, was die Person auf dem Board sehen darf, auch im Ausdruck. Er lässt sich nicht mitkopieren. Ist das Ziel verborgen, privat oder gelöscht, fehlt er.
   - Gedruckt oder als PDF gespeichert wird über den Druckdialog, nur wenn die Person Inhalte kopieren darf.
   - Kopien des Boards übernehmen den Text, Verweise zeigen auf die neuen Elemente. In Einbettungen, auf Displays, in Vorlagenlinks und über die API erscheint er nicht.
   - Gespeichert wird nicht, wer etwas geschrieben hat. Kommentare im Notizfeld, Schreibmarken anderer Personen und ein eigener Versionsverlauf sind nicht vorgesehen. Das Wiederherstellen einer Board-Version ändert es nicht.

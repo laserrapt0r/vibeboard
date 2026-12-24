@@ -153,4 +153,4 @@
   - Der Fokus ist eine Anzeige und kein Zugriffsschutz. Wer Zugriff hat, kann alles Übrige weiterhin sehen und abrufen. Der Dialog sagt das ausdrücklich. Zum Verbergen dienen private Notizen und verborgene Bereiche.
   - Ansichten und Fokus legen nur Besitzer fest, der Server prüft es. Bearbeitende dürfen wie bisher einen Frame oder Ausschnitt ohne Fokus festlegen, eine Festlegung der Besitzer aber weder ändern noch aufheben.
   - Ansichten und Fokus gelten bei jedem Öffnen, Frame und Ausschnitt ohne Fokus nur beim ersten. Ein Direktlink auf ein Element, eine laufende Präsentation und Gruppenarbeit haben Vorrang.
-  - Ist der Frame gelöscht oder für die Person nicht sichtbar, öffnet das Board normal, ohne Hinweis auf den Grund.
+  - In Frage kommen nur Frames, die alle sehen dürfen. Ist der Frame später gelöscht oder für die Person nicht sichtbar, erhält ihr Browser auch seine Kennung nicht: Das Board öffnet normal, ohne Hinweis auf den Grund.

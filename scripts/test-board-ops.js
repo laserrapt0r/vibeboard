@@ -497,8 +497,25 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual([set(ed, { view: 'kanban' }), set(ed, { frame: 'offen', focus: true }), set(ed, { frame: 'offen' })], [null, null, { frame: 'offen' }]);
     assert.deepStrictEqual(set(own, { view: 'matrix', focus: true, mehr: 1 }), { view: 'matrix', focus: true });
     for (const v of [null, { frame: 'offen' }, { x: 0, y: 0, w: 5, h: 5 }, { view: 'kanban' }]) assert.deepStrictEqual(set(ed, v), { view: 'matrix', focus: true }, 'Bearbeitende heben sie nicht auf');
-    for (const v of [{ view: 'outline', focus: true }, { view: 'constructor' }, { view: 5 }, { view: 'kanban', focus: 1 }, { frame: 'fehlt', focus: true }, { frame: 'privat', focus: true }]) assert.deepStrictEqual(set(other, v), { view: 'matrix', focus: true }, JSON.stringify(v));
+    for (const v of [{ view: 'outline', focus: true }, { view: 'constructor' }, { view: 5 }, { view: 'kanban', focus: 1 }, { frame: 'fehlt', focus: true }, { frame: 'privat', focus: true }, { frame: 'zu' }, { frame: 'zu', focus: true }, { frame: 'darin' }]) assert.deepStrictEqual(set(other, v), { view: 'matrix', focus: true }, JSON.stringify(v));
     assert.deepStrictEqual([set(own, { view: 'outline' }), set(own, { frame: 'offen', focus: true }), set(own, null)], [{ view: 'outline' }, { frame: 'offen', focus: true }, null]);
+    // Später verborgen, privat oder gelöscht: Die Kennung bekommt nur noch, wer den Frame sieht, beim Laden, in Antworten und verteilt
+    const inner = b.elements.get('darin'), shown = (who) => boards.serialize(b, who.uid, boards.isFacilitator(b, who.uid, who.role), who.role).session.startView ?? null;
+    b.session.moderation = { active: true, byId: '1', by: 'P1', facilitators: ['1'] };
+    b.session.startView = { frame: 'darin', focus: true };
+    assert.deepStrictEqual([shown(own), shown(ed)], [{ frame: 'darin', focus: true }, null]);
+    assert.deepStrictEqual(send(b, ed, { op: 'startView', startView: { view: 'kanban' } }).session, [{ op: 'startView', startView: null }], 'Antwort auf eine abgelehnte Änderung');
+    boards.broadcastOps(b, [{ op: 'startView', startView: b.session.startView }], null);
+    assert.deepStrictEqual([own, ed].map((p) => p.res.got.filter((o) => o.op === 'startView').at(-1).startView), [{ frame: 'darin', focus: true }, null]);
+    b.elements.set('darin', { ...inner, x: 6000 });
+    b.seq++;
+    assert.deepStrictEqual(shown(ed), { frame: 'darin', focus: true }, 'wieder sichtbar');
+    b.elements.set('darin', { ...inner, x: 6000, priv: '1' });
+    b.seq++;
+    assert.deepStrictEqual([shown(own), shown(ed)], [{ frame: 'darin', focus: true }, null], 'privat');
+    b.elements.delete('darin');
+    b.seq++;
+    assert.deepStrictEqual([shown(own), shown(ed)], [null, null], 'gelöscht');
   }
 
   /* ---- Übergroße Tabellen: neu gesendet und schon gespeichert ---- */
@@ -1217,8 +1234,10 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), co = person(b, 3, 'commenter'), vi = person(b, 4, 'viewer');
     send(b, ed, { op: 'spotlight', spotlight: { frame: 'f1', boese: 1 } });
     assert.ok(b.session.spotlight.frame === 'f1' && b.session.spotlight.at && !('boese' in b.session.spotlight));
-    for (const bad of [{ frame: 'gibtsnicht' }, { x: NaN, y: 0, w: 1, h: 1 }, 'x']) send(b, ed, { op: 'spotlight', spotlight: bad });
+    for (const bad of [{ frame: 'gibtsnicht' }, { x: NaN, y: 0, w: 1, h: 1 }, 'x', { view: 'kanban' }, { view: 'matrix', focus: true }]) send(b, ed, { op: 'spotlight', spotlight: bad });
     assert.strictEqual(b.session.spotlight.frame, 'f1', 'ungültige Bereiche ändern nichts');
+    send(b, ed, { op: 'spotlight', spotlight: { frame: 'f1', focus: true, view: 'kanban' } });
+    assert.deepStrictEqual(Object.keys(b.session.spotlight), ['frame', 'at'], 'Ansicht und Fokus gehören nur zur Standardansicht');
     b.session.moderation = { active: true, byId: '1', by: 'P1', facilitators: ['1'], reserveTools: true };
     assert.strictEqual(send(b, ed, { op: 'spotlight', spotlight: null }).blocked, 'reserved');
     send(b, ed, { op: 'patch', id: 'zu', set: { tapAll: true } });

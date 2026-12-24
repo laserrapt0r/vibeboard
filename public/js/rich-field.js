@@ -78,6 +78,7 @@ export function setupRichField(field) {
     stale = false;
     // Der Umbruch am Schluss hält eine leere letzte Zeile offen; er zählt nicht zum Text
     field.replaceChildren(...runSpans(text, runs, base), document.createElement('br'));
+    field.decorate?.(TextRuns.slices(runs, 0, text.length)); // Zusätze nur als Attribute, nie als Text
     showSelection();
   };
 

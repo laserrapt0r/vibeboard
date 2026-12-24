@@ -85,6 +85,37 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
   ok(await D.evaluate(() => document.querySelector('#display-pair').classList.contains('hidden') && !document.cookie), 'Code ist weg, kein Cookie');
   await D.reload({ waitUntil: 'load' });
   await until(D, 'nach dem Neuladen weiter verbunden', () => (document.querySelector('#embed-stage svg')?.textContent || '').includes('Schneller'));
+  // Störungen: fremdes 404, unbrauchbare Antwort, hängende Verbindung
+  const visible = () => (document.querySelector('#embed-stage svg')?.textContent || '').includes('Schneller');
+  await D.evaluate(() => {
+    window.realFetch = window.fetch;
+    window.asked = 0;
+    window.fetch = async () => {
+      window.asked++;
+      return new Response('<h1>404</h1>', { status: 404 });
+    };
+  });
+  await until(D, 'mehrmals fremdes 404', () => window.asked >= 2);
+  ok(await D.evaluate(visible), 'ein fremdes 404 beendet die Anzeige nicht');
+  await D.evaluate(() => {
+    window.fetch = async () => new Response('{"name":"Kaputt"}', { status: 200 });
+  });
+  await until(D, 'nicht darstellbar: Anzeige leer, mit Hinweis', () => !document.querySelector('#embed-stage svg') && document.querySelector('#embed-name').textContent === '' && document.querySelector('#display-text').textContent.includes('lässt sich gerade nicht anzeigen'));
+  await D.evaluate(() => {
+    window.fetch = window.realFetch;
+  });
+  await until(D, 'versucht es von selbst weiter', visible);
+  await D.evaluate(() => {
+    window.realNow = Date.now;
+    window.fetch = () => new Promise(() => {});
+    Date.now = () => window.realNow() + 61000;
+  });
+  await until(D, 'Abfrage hängt: Anzeige leert sich trotzdem', () => !document.querySelector('#embed-stage svg') && !document.querySelector('#display-pair').classList.contains('hidden'));
+  await D.evaluate(() => {
+    Date.now = window.realNow;
+    window.fetch = window.realFetch;
+  });
+  await until(D, 'danach wieder verbunden', visible);
   await A.bringToFront();
   await until(A, 'Dialog nennt das verbundene Display', () => document.querySelectorAll('#display-share .member').length === 1);
   await click(A, '#display-share .btn.danger', 'Trennen');
@@ -192,8 +223,12 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
   });
   await click(A, '#board-notes-element');
   await B.bringToFront();
-  await until(B, 'Fett und Verweis kommen an', () => [...document.querySelectorAll('#board-notes span')].some((s) => s.style.fontWeight === 'bold') && [...document.querySelectorAll('.board-notes-refs .btn')].some((x) => x.textContent === 'Schneller liefern'));
-  await click(B, '.board-notes-refs .btn', 'Schneller liefern');
+  await until(B, 'Fett und Verweis kommen an', () => [...document.querySelectorAll('#board-notes span')].some((s) => s.style.fontWeight === 'bold') && [...document.querySelectorAll('.board-notes-refs .btn')].some((x) => x.textContent === 'Notiz: Schneller liefern'));
+  // Der Titel steht nur in der Anzeige, nie im Text
+  ok(await B.evaluate(() => [...document.querySelectorAll('#board-notes span')].some((s) => s.dataset.target === '(Schneller liefern)') && !document.querySelector('#board-notes').value.includes('Schneller') && !document.querySelector('#board-notes').textContent.includes('Schneller')), 'Titel des Ziels nur gezeichnet');
+  await core(A, (c) => c.act(() => c.updateEl('n1', { text: 'Noch schneller' })));
+  await until(B, 'neuer Titel erscheint von selbst', () => [...document.querySelectorAll('#board-notes span')].some((s) => s.dataset.target === '(Noch schneller)'));
+  await click(B, '.board-notes-refs .btn', 'Noch schneller');
   await until(B, 'Verweis springt zum Element', async () => (await import('/js/core.js')).app.sel.has('n1'));
   // Nur ansehen: lesen mit Links, ohne Feld
   await api(A, 'PATCH', `/api/boards/${id}/members/${ben}`, { role: 'viewer' });
@@ -203,7 +238,39 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
   await until(A, 'alles gespeichert', () => document.querySelector('#board-notes-state').textContent === 'Gespeichert');
   await openBoard(A);
   await boardMenu(A, 'Notizen zum Board');
-  await until(A, 'nach dem Neuladen steht alles da', () => (document.querySelector('#sidepanel #board-notes')?.value || '').includes('sind klar Schneller liefern'));
+  await until(A, 'nach dem Neuladen steht alles da', () => (document.querySelector('#sidepanel #board-notes')?.value || '').includes('sind klar Notiz'));
+  // An zwei Stellen schreiben, während jemand anderes dazwischen etwas ändert
+  await api(A, 'PATCH', `/api/boards/${id}/members/${ben}`, { role: 'editor' });
+  await openBoard(B);
+  await boardMenu(B, 'Notizen zum Board');
+  await until(B, 'Notizfeld wieder zum Schreiben', () => (document.querySelector('#sidepanel #board-notes')?.value || '').includes('sind klar'));
+  const typeAt = (p, word) => p.evaluate((word) => {
+    const n = document.querySelector('#board-notes'), at = n.value.indexOf(word);
+    n.focus();
+    n.setRangeText('#', at, at);
+    n.dispatchEvent(new Event('input', { bubbles: true }));
+  }, word);
+  await typeAt(A, 'Ziele');
+  await typeAt(B, 'Quartals');
+  await typeAt(A, 'klar');
+  for (const p of [A, B]) {
+    await p.bringToFront();
+    await until(p, 'zwei Stellen und die fremde dazwischen', () => document.querySelector('#board-notes').value.includes('#Ziele des #Quartals sind #klar') && document.querySelector('#board-notes-state').textContent === 'Gespeichert');
+  }
+
+  /* ---- Administration: Ein Kennwort für Links beendet Displays, das sagt eine Rückfrage ---- */
+  await A.bringToFront();
+  await A.goto(BASE + '/admin#collab', { waitUntil: 'load' });
+  await until(A, 'Einstellungen geladen', () => document.querySelector('#board-displays')?.checked === true);
+  await A.evaluate(() => {
+    const box = document.querySelector('#link-password-required');
+    box.checked = true;
+    box.form.requestSubmit();
+  });
+  await until(A, 'Rückfrage nennt die Displays', () => (document.querySelector('.modal')?.textContent || '').includes('Alle verbundenen Displays werden getrennt'));
+  await click(A, '.modal .btn', 'Abbrechen');
+  await until(A, 'Rückfrage geschlossen', () => !document.querySelector('.modal'));
+  ok((await api(A, 'GET', '/api/admin/settings')).body.collab?.linkPasswordRequired === false, 'Abbrechen ändert nichts');
 
   await api(A, 'PUT', '/api/admin/settings', { collab: { boardDisplays: false } });
   ok(!errs.length, 'keine Skriptfehler', errs);

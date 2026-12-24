@@ -713,7 +713,7 @@ async function collab() {
   const guestContributions = h('input', { type: 'checkbox', checked: c.guestContributions });
   const guestCommentImages = h('input', { type: 'checkbox', checked: c.guestCommentImages });
   const guestNoteLimit = h('input', { type: 'number', min: 1, max: 500, value: c.guestNoteLimit });
-  const linkPasswordRequired = h('input', { type: 'checkbox', checked: c.linkPasswordRequired });
+  const linkPasswordRequired = h('input', { type: 'checkbox', id: 'link-password-required', checked: c.linkPasswordRequired });
   const linkMax = h('select', {}, [['edit', T('Ansehen, Kommentieren und Bearbeiten')], ['comment', T('Ansehen und Kommentieren')], ['view', T('Nur Ansehen')], ['private', T('Keine Link-Freigaben')]].map(([v, l]) => h('option', { value: v, selected: c.linkMax === v }, l)));
   const linkExpireDays = h('input', { type: 'number', min: 0, max: 3650, value: c.linkExpireDays });
   const shareDefaultRole = h('select', {}, [['editor', T('bearbeiten')], ['commenter', T('kommentieren')], ['viewer', T('ansehen')]].map(([v, l]) => h('option', { value: v, selected: c.shareDefaultRole === v }, l)));
@@ -752,6 +752,9 @@ async function collab() {
     err.hide();
     if (c.boardEmbeds && !boardEmbeds.checked && !(await confirmDialog(T('Einbetten abschalten'), T('Alle bestehenden Einbettungen werden widerrufen und zeigen nichts mehr an. Beim späteren Einschalten leben sie nicht wieder auf.'), T('Abschalten'), true))) return;
     if (c.boardDisplays && !boardDisplays.checked && !(await confirmDialog(T('Displays abschalten'), T('Alle verbundenen Displays werden getrennt und zeigen nichts mehr an.'), T('Abschalten'), true))) return;
+    // Displays haben kein Kennwort und gelten als Link-Freigabe: Auch diese beiden Vorgaben beenden sie
+    const screens = c.boardDisplays && boardDisplays.checked && !c.linkPasswordRequired && c.linkMax !== 'private';
+    if (screens && (linkPasswordRequired.checked || linkMax.value === 'private') && !(await confirmDialog(T('Displays trennen'), T('Mit dieser Vorgabe für Link-Freigaben sind Displays nicht erlaubt. Alle verbundenen Displays werden getrennt und zeigen nichts mehr an.'), T('Trennen'), true))) return;
     if (c.teamLinks && !teamLinks.checked && !(await confirmDialog(T('Einladungslinks abschalten'), T('Alle bestehenden Einladungslinks für Teams werden widerrufen. Beim späteren Einschalten leben sie nicht wieder auf. Wer schon beigetreten ist, bleibt im Team.'), T('Abschalten'), true))) return;
     if (c.templateLinks && !templateLinks.checked && !(await confirmDialog(T('Vorlagenlinks abschalten'), T('Alle bestehenden Vorlagenlinks werden widerrufen. Beim späteren Einschalten leben sie nicht wieder auf. Schon angelegte Kopien bleiben.'), T('Abschalten'), true))) return;
     if (c.guestLinks && !guestLinks.checked && !(await confirmDialog(T('Gastzugang abschalten'), T('Alle bestehenden Gastlinks werden gesperrt und alle Gäste sofort abgemeldet.'), T('Abschalten'), true))) return;

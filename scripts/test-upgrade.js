@@ -252,7 +252,8 @@ const SEEDS = {
     is(!(await add('b-archiv', 'd-archiv')), 'neues Board verbietet Displays');
     await c.query(`UPDATE boards SET archived_at = now() WHERE id = 'b-archiv'`);
     await c.query(`UPDATE boards SET archived_at = NULL WHERE id = 'b-archiv'`);
-    is((await c.query(`SELECT revoked_at FROM board_displays WHERE token_hash = 'd-archiv'`)).rows[0].revoked_at, 'überlebt das Archivieren');
+    const { revoked_at: ended, end_reason: why, logged } = (await c.query(`SELECT * FROM board_displays WHERE token_hash = 'd-archiv'`)).rows[0];
+    is(ended && why === 'archived' && !logged, 'überlebt das Archivieren oder nennt den Anlass nicht');
     await c.query(`INSERT INTO display_codes (code_hash, device_hash, expires_at) VALUES ('c1', 'g1', now() + interval '5 minutes')`);
     await c.query(`INSERT INTO board_notes (board_id, text, runs) VALUES ('b1', 'Ziele des Quartals', '[{"s":0,"e":5,"b":true}]')`);
   },
