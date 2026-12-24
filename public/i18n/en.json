@@ -6992,5 +6992,14 @@
 "1 Element importiert": "1 element imported",
 "Das wurde nicht übernommen:": "Not carried over:",
 "Die Kopfzeile Idempotency-Key ist ungültig (1 bis 255 sichtbare ASCII-Zeichen).": "The Idempotency-Key header is invalid (1 to 255 visible ASCII characters).",
-"Dieser Idempotency-Key gehört schon zu einer anderen Anfrage.": "This Idempotency-Key already belongs to a different request."
+"Dieser Idempotency-Key gehört schon zu einer anderen Anfrage.": "This Idempotency-Key already belongs to a different request.",
+"{0}: Titel nicht angenommen": "{0}: title not accepted",
+"{0}: Beschreibung nicht angenommen": "{0}: description not accepted",
+"{0}: Schlagwörter nicht angenommen": "{0}: tags not accepted",
+"{0}: Fälligkeit nicht angenommen": "{0}: due date not accepted",
+"{0}: Priorität nicht angenommen": "{0}: priority not accepted",
+"{0}: Der Titel lässt sich im Ticket nicht leeren": "{0}: the title can’t be cleared in the ticket",
+"{0}: Der Status lässt sich im Ticket nicht leeren": "{0}: the status can’t be cleared in the ticket",
+"{0}: Die Priorität lässt sich im Ticket nicht leeren": "{0}: the priority can’t be cleared in the ticket",
+"{0}: Die Fälligkeit lässt sich im Ticket nicht leeren": "{0}: the due date can’t be cleared in the ticket"
 }

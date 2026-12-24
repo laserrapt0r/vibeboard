@@ -6992,5 +6992,14 @@
 "1 Element importiert": "1 elemento importado",
 "Das wurde nicht übernommen:": "No se ha incluido:",
 "Die Kopfzeile Idempotency-Key ist ungültig (1 bis 255 sichtbare ASCII-Zeichen).": "La cabecera Idempotency-Key no es válida (de 1 a 255 caracteres ASCII visibles).",
-"Dieser Idempotency-Key gehört schon zu einer anderen Anfrage.": "Esta Idempotency-Key ya pertenece a otra solicitud."
+"Dieser Idempotency-Key gehört schon zu einer anderen Anfrage.": "Esta Idempotency-Key ya pertenece a otra solicitud.",
+"{0}: Titel nicht angenommen": "{0}: título no aceptado",
+"{0}: Beschreibung nicht angenommen": "{0}: descripción no aceptada",
+"{0}: Schlagwörter nicht angenommen": "{0}: etiquetas no aceptadas",
+"{0}: Fälligkeit nicht angenommen": "{0}: fecha de vencimiento no aceptada",
+"{0}: Priorität nicht angenommen": "{0}: prioridad no aceptada",
+"{0}: Der Titel lässt sich im Ticket nicht leeren": "{0}: el título no se puede vaciar en el ticket",
+"{0}: Der Status lässt sich im Ticket nicht leeren": "{0}: el estado no se puede vaciar en el ticket",
+"{0}: Die Priorität lässt sich im Ticket nicht leeren": "{0}: la prioridad no se puede vaciar en el ticket",
+"{0}: Die Fälligkeit lässt sich im Ticket nicht leeren": "{0}: la fecha de vencimiento no se puede vaciar en el ticket"
 }

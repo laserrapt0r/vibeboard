@@ -41,6 +41,12 @@ const unlock = (b) => (b.session.layers = b.session.layers.map((l) => ({ ...l, l
 const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, ...o });
 
 (async () => {
+  {
+    const { one } = db;
+    db.one = async () => ({ value: 'x' });
+    await boards.loadIdSecret();
+    db.one = one;
+  }
   /* ---- Umfang: je Paket und Art nur einmal der Endstand ---- */
   {
     const cardFields = Array.from({ length: 20 }, (_, i) => field('cf_f' + String(i).padStart(4, '0'), 'select', { options: Array.from({ length: 50 }, (_, k) => ('Wert' + k).padEnd(60, 'x')) }));

@@ -528,8 +528,8 @@ async function inMemory({ board, person, send, card, frame }) {
       const { b } = make(card('neu', { x: 900 })), fetched = global.fetch;
       let calls = 0;
       db.one = async (sql) => (/board_trackers/.test(sql) ? { cid: 1, kind: 'jira', base_url: 'https://x.test', username: '', secret: '', connection_id: 1, approved: true, query: 'q', project: 'T' } : null);
-      global.fetch = async () => {
-        calls++;
+      global.fetch = async (url, o = {}) => {
+        if (o.method === 'POST') calls++;
         return { status: 201, ok: true, json: async () => ({ key: 'T-9' }), text: async () => '' };
       };
       const denied = () => Promise.reject(new http.HttpError(403, 'nein'));

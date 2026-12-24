@@ -189,6 +189,239 @@ async function tickets({ board, person, send, card, frame }) {
   }
 }
 
+/* ---- Abgleich zu dritt: gemeinsamer Stand, Karte und Ticket, je Feld ---- */
+async function threeWay({ board, person, send, card }) {
+  const trackers = require('../lib/trackers');
+  const real = { one: db.one, query: db.query, fetch: global.fetch };
+  const link = { id: '1', cid: '1', kind: 'jira', base_url: 'https://tickets.example', username: 'x', secret: '', connection_id: '1', approved: true, query: 'q', project: 'T' };
+  let kind = 'jira';
+  db.one = async (sql) => (/board_trackers/.test(sql) ? { ...link, kind } : null);
+  db.query = async () => ({ rows: [], rowCount: 0 });
+  const base = { title: 'alt', status: 'Offen', description: '' };
+  // was: Stand der Karte beim letzten Abgleich durch eine ältere Fassung
+  const linked = (o = {}, was = o) => card('k', { ...base, ...o, ext: { c: '1', id: kind === 'azure' ? '7' : 'T-1', updated: '1', hash: trackers.fingerprint({ ...base, ...was }) } });
+  const setup = (el, make) => {
+    const b = board([el]), fake = make();
+    global.fetch = fake.fetch;
+    const ed = person(b, 2, 'editor');
+    return { b, ...fake, el: () => b.elements.get('k'), set: (o) => send(b, ed, { op: 'patch', id: 'k', set: o }), sync: () => trackers.sync(b.id) };
+  };
+  const jira = (list, hooks, el = linked()) => setup(el, () => fakeTracker(list, hooks));
+  const azure = (item, hooks, el = linked()) => setup(el, () => fakeTracker.azure(item, hooks));
+  try {
+    // Der Dienst formt um, danach kommentiert jemand das Ticket: Das ist keine inhaltliche Änderung, und was auf der Karte dazukommt, geht hinaus
+    for (const [what, set, store] of [
+      ['Schlagwort mit Leerzeichen', { tags: ['in arbeit'] }], ['Umbruch am Ende', { description: 'Zeile\n' }, (f) => ('description' in f ? { ...f, description: f.description.trim() } : f)],
+      ['Leerzeile', { description: 'eins\n\nzwei' }, (f) => ('description' in f ? { ...f, description: f.description.replace(/\n+/g, '\n') } : f)],
+    ]) {
+      const list = { 'T-1': { summary: 'alt' } }, t = jira(list, { store });
+      t.set(set);
+      await t.sync();
+      t.touch('T-1', {});
+      t.set({ title: 'neue Eingabe' });
+      const r = await t.sync();
+      assert.deepStrictEqual([t.el().title, list['T-1'].summary, r.conflicts], ['neue Eingabe', 'neue Eingabe', 0], `${what}, danach ein Kommentar`);
+      const before = t.calls.length;
+      await t.sync();
+      assert.deepStrictEqual(t.calls.slice(before), ['list'], `${what}: kein Hin und Her`);
+    }
+    // Umgeformt, während jemand weitertippt: Das Getippte bleibt, ohne Konflikt
+    {
+      const list = { 'T-1': { summary: 'alt' } };
+      let once = true;
+      const t = jira(list, { store: (f) => ('description' in f ? { ...f, description: f.description.replace(/\*/g, '') } : f), after: (k) => {
+        if (k === 'put' && once) t.set({ description: '*fett* und weiter' });
+        if (k === 'put') once = false;
+      } });
+      t.set({ description: '*fett*' });
+      const first = await t.sync(), second = await t.sync();
+      assert.deepStrictEqual([list['T-1'].description, t.el().description, first.conflicts + second.conflicts], ['fett und weiter', 'fett und weiter', 0], 'weitergetippt');
+    }
+    // Aus einer Karte angelegt: Schlagwörter, Termin und Priorität kommen nach, Vorgaben des Dienstes gelten nicht als Änderung. Auch wenn sich das neue
+    // Ticket nicht gleich lesen lässt
+    for (const deaf of [false, true]) {
+      const list = {}, t = jira(list, { defaults: { status: 'Offen', priority: 'Medium' }, before: (k) => (k === 'get' && deaf && !t.el().ext ? 503 : 0) }, card('k', { ...base, title: 'Neu', tags: ['x'], due: '2030-12-31', priority: 'high' }));
+      await trackers.createIssue(t.b.id, 'k', { id: '2' }, 'editor', async () => {});
+      if (!deaf) t.touch('T-1', { description: 'von dort' });
+      const r = await t.sync();
+      t.touch('T-1', {});
+      await t.sync();
+      const { labels, duedate, priority } = list['T-1'], el = t.el();
+      assert.deepStrictEqual([labels, duedate, priority, el.tags, el.due, el.priority, el.description, r.conflicts], [['x'], '2030-12-31', 'High', ['x'], '2030-12-31', 'high', deaf ? '' : 'von dort', 0], `neues Ticket (${deaf})`);
+    }
+    // Ein abgelehntes Feld hält die übrigen nicht auf und wird genannt
+    {
+      const list = { 'T-1': { summary: 'alt' } }, t = jira(list, { before: (k, key, touch, body) => (k === 'put' && body.fields.priority ? 400 : 0) });
+      t.set({ title: 'neu', priority: 'critical' });
+      const r = await t.sync();
+      assert.deepStrictEqual([list['T-1'].summary, t.el().title, t.el().priority, r.warnings], ['neu', 'neu', 'critical', ['T-1: Priorität nicht angenommen']], 'Jira ohne Priorität');
+      kind = 'azure';
+      const item = { title: 'alt', status: 'Offen' }, u = azure(item, { before: (k, key, touch, set) => (k === 'patch' && ((set.status && set.status !== 'Offen') || set.due) ? 400 : 0) }, linked());
+      u.set({ title: 'neu', status: 'Erledigt', due: '2030-12-31', description: 'Text' });
+      const q = await u.sync();
+      assert.deepStrictEqual([item.title, item.description, u.el().title, u.el().status, u.el().due || '', q.warnings.length, q.conflicts], ['neu', 'Text', 'neu', 'Offen', '', 2, 0], 'Azure DevOps mit unbekanntem Status');
+      assert.ok(q.warnings.some((w) => /Status „Erledigt“/.test(w)) && q.warnings.some((w) => /Datumsfeld/.test(w)), 'Hinweise nennen, was fehlt');
+      const calls = u.calls.length;
+      await u.sync();
+      assert.deepStrictEqual(u.calls.slice(calls), ['query', 'list'], 'danach ist nichts mehr offen');
+      kind = 'jira';
+    }
+    // Karten von vor dem Update tragen nur einen Fingerabdruck der ganzen Karte
+    for (const [what, el, ticket, want, conflicts] of [
+      ['Karte neuer', linked({ title: 'hier' }, {}), { summary: 'alt', updated: 1 }, ['hier', ''], 0],
+      ['Karte neuer, Ticket kommentiert', linked({ title: 'hier' }, {}), { summary: 'alt', updated: 5 }, ['hier', ''], 0],
+      ['Ticket neuer', linked(), { summary: 'dort', updated: 5 }, ['dort', ''], 0],
+      ['beide, verschiedene Felder', linked({ title: 'hier' }, {}), { summary: 'alt', description: 'dort', updated: 5 }, ['hier', 'dort'], 0],
+      ['beide, dasselbe Feld', linked({ title: 'hier' }, {}), { summary: 'dort', updated: 5 }, ['dort', ''], 1],
+      ['damals gescheitert', linked({ title: 'nie angekommen' }), { summary: 'alt', updated: 1 }, ['nie angekommen', ''], 0],
+      ['damals umgeformt', linked({ tags: ['in arbeit'], description: 'neu' }, { tags: ['in arbeit'] }), { summary: 'alt', labels: ['in-arbeit'], updated: 5 }, ['alt', 'neu'], 0],
+    ]) {
+      const list = { 'T-1': ticket }, t = jira(list, {}, el), r = await t.sync();
+      assert.deepStrictEqual([t.el().title, t.el().description || '', list['T-1'].summary, list['T-1'].description || '', r.conflicts], [...want, ...want, conflicts], `vor dem Update: ${what}`);
+      const before = t.calls.length;
+      await t.sync();
+      assert.deepStrictEqual(t.calls.slice(before), ['list'], `vor dem Update: ${what}, danach Ruhe`);
+    }
+    // Mehr Schlagwörter, als die Karte zeigt: Keines geht im Ticket verloren, auch wenn der Dienst sie umsortiert
+    {
+      const labels = Array.from({ length: 11 }, (_, i) => `w${String(i).padStart(2, '0')}`), list = { 'T-1': { summary: 'alt', labels: [...labels] } };
+      const t = jira(list, { store: (f) => (f.labels ? { ...f, labels: [...f.labels].sort() } : f) }, linked({ tags: labels.slice(0, 8) }));
+      await t.sync();
+      for (const add of ['z1', 'z2']) {
+        t.set({ tags: [add, ...t.el().tags.slice(1)] });
+        await t.sync();
+      }
+      assert.ok(['z2', 'w08', 'w09', 'w10'].every((x) => list['T-1'].labels.includes(x)), `Schlagwörter im Ticket: ${list['T-1'].labels}`);
+    }
+    // Die Marken gehen an Browser: Sie verraten weder, was im Ticket steht, noch ob zwei Karten Gleiches enthalten
+    {
+      const b = board([]);
+      global.fetch = fakeTracker({ 'T-1': { summary: 'gleich', labels: ['geheim'] }, 'T-2': { summary: 'gleich', labels: ['geheim'] } }).fetch;
+      await trackers.sync(b.id);
+      const [one, two] = [...b.elements.values()].map((e) => e.ext), parts = (x) => x.hash.slice(2).match(/.{8}/g);
+      assert.deepStrictEqual(Object.keys(one).sort(), ['c', 'hash', 'id', 'updated']);
+      assert.ok(parts(one).length === 13 && new Set([...parts(one), ...parts(two)]).size === 26, 'keine zwei Marken gleich');
+      const { sanitizeElement } = require('../lib/sanitize');
+      assert.strictEqual(sanitizeElement([...b.elements.values()][0]).ext.hash, one.hash, 'übersteht das Speichern');
+    }
+
+    /*
+     * Zufälliger Ablauf: Karte und Ticket ändern sich in beliebiger Reihenfolge, auch mitten im Abgleich; der Dienst formt um, lehnt ab, antwortet nicht.
+     * Jede Eingabe trägt eine Nummer und merkt sich, welche sie auf ihrer Seite ersetzt hat. Am Ende sind beide Seiten gleich, es geht nichts mehr hin und
+     * her, und jede Eingabe ist in der letzten aufgegangen, oder der Abgleich hat einen Konflikt gemeldet.
+     */
+    const RUNS = Number(process.env.TICKET_RUNS) || 1500;
+    let lostRuns = 0, conflictRuns = 0;
+    for (let seed = 1; seed <= RUNS; seed++) {
+      let s = seed * 2654435761 >>> 0 || 1;
+      const r = (n) => {
+        s ^= s << 13; s >>>= 0;
+        s ^= s >>> 17;
+        s ^= s << 5; s >>>= 0;
+        return s % n;
+      };
+      kind = seed % 2 ? 'jira' : 'azure';
+      const only = r(3) ? ['title', 'description', 'due', 'tags'][r(4)] : null, wild = r(3) > 0, log = [];
+      let counter = 0, busy = true, conflicts = 0;
+      const parent = new Map(), day = (n) => new Date(Date.UTC(2030, 0, n)).toISOString().slice(0, 10);
+      const token = { title: (v) => v.match(/t\d+/)?.[0], description: (v) => v.match(/d\d+/)?.[0], due: (v) => v.slice(0, 10), tags: (v) => v.find((x) => /w\d+/.test(x))?.match(/w\d+/)[0] };
+      const fresh = { title: (n) => ['t', ' *t', '  t'][r(3)] + n + ['', '* ', '  x'][r(3)], description: (n) => `d${n}${['', '\n', '\n\nmehr', ' *fett*'][r(4)]}`, due: day, tags: (n) => [`in arbeit w${n}`, ...(r(2) ? ['fest'] : [])] };
+      const store = (f) => {
+        const o = { ...f };
+        for (const k of ['summary', 'title', 'description']) if (o[k]) o[k] = o[k].replace(/\*/g, seed % 3 ? '*' : '').replace(/\s+/g, ' ').trim();
+        return o;
+      };
+      const first = { title: 't0', description: 'd0', due: day(1), tags: ['w0'], status: 'Offen', priority: 'high' };
+      const item = kind === 'jira' ? { summary: 't0', description: 'd0', duedate: day(1), labels: ['w0'], status: 'Offen', priority: 'High', updated: '1' }
+        : { title: 't0', description: 'd0', due: day(1), tags: 'w0', status: 'Offen', priority: 2, rev: 1 };
+      const name = kind === 'jira' ? { title: 'summary', due: 'duedate', tags: 'labels' } : {};
+      const there = (f) => { // Ticket in der Form der Karte
+        const v = item[name[f] || f];
+        if (f === 'tags') return Array.isArray(v) ? v : String(v || '').split(';').map((x) => x.trim());
+        return f === 'priority' ? { High: 'high', Low: 'low', 2: 'high', 4: 'low' }[v] : String(v || '').replace(/<br>/g, '\n').slice(0, f === 'due' ? 10 : undefined);
+      };
+      let t = null;
+      const editCard = () => {
+        const f = only || Object.keys(first)[r(6)];
+        if (f === 'status') return t.set({ status: ['Offen', 'Fertig', 'Unbekannt'][r(3)] });
+        if (f === 'priority') return t.set({ priority: ['high', 'low'][r(2)] });
+        const v = fresh[f](++counter + 1), was = token[f](t.el()[f]);
+        parent.set(token[f](v), was);
+        log.push(`Karte ${f}=${JSON.stringify(v)}`);
+        return t.set({ [f]: v });
+      };
+      const editTicket = () => {
+        const f = only || Object.keys(first)[r(6)];
+        if (f === 'status' || f === 'priority') return t.touch(...(kind === 'jira' ? ['T-1'] : []), f === 'status' ? { status: ['Offen', 'Fertig'][r(2)] } : { priority: kind === 'jira' ? ['High', 'Low'][r(2)] : [2, 4][r(2)] });
+        const v = fresh[f](++counter + 1), was = token[f](there(f));
+        parent.set(token[f](v), was);
+        log.push(`Ticket ${f}=${JSON.stringify(v)}`);
+        return t.touch(...(kind === 'jira' ? ['T-1'] : []), store({ [name[f] || f]: f === 'tags' && kind === 'azure' ? v.join('; ') : v }));
+      };
+      // Jira nimmt jede Änderung an, ohne den Stand zu nennen, auf dem sie beruht: Was jemand genau zwischen Lesen und Schreiben im selben Feld ändert,
+      // lässt sich dort nicht bemerken. Azure DevOps lehnt in dem Fall ab.
+      const blind = (k) => kind === 'jira' && (k === 'put' || (k === 'get' && !/^(put|move)/.test(t.calls.at(-2))));
+      const hooks = {
+        store, moves: ['Offen', 'Fertig'],
+        before: (k, key, touch, body) => {
+          if (kind === 'azure' && k === 'patch' && body.status === 'Unbekannt') return 400;
+          if (!busy) return 0;
+          if (wild && r(4) === 0) (r(2) || blind(k) ? editCard : editTicket)();
+          const no = r(12) === 0 ? [500, 503][r(2)] : 0;
+          if (no) log.push(`${k} scheitert`);
+          return no;
+        },
+        after: (k) => {
+          if (!busy) return null;
+          if (wild && r(4) === 0) (r(2) || blind(k) ? editCard : editTicket)();
+          if (r(12)) return null;
+          log.push(`${k}: Antwort verloren`);
+          return { status: 502, ok: false };
+        },
+      };
+      t = kind === 'jira' ? jira({ 'T-1': item }, hooks, linked(first)) : azure(item, hooks, linked(first));
+      const sync = async () => {
+        const out = await t.sync().catch((e) => {
+          if (!e.status) throw e;
+          return null;
+        });
+        conflicts += out?.conflicts || 0;
+        log.push(`Abgleich ${JSON.stringify(out)} Karte ${JSON.stringify(Object.keys(first).map((f) => t.el()[f]))} Ticket ${JSON.stringify(item)}`);
+      };
+      for (let i = 0, n = 4 + r(14); i < n; i++) {
+        const dice = r(8);
+        if (dice < 3) editCard();
+        else if (dice < 5) editTicket();
+        else if (dice === 5) t.touch(...(kind === 'jira' ? ['T-1'] : []), {});
+        else await sync();
+      }
+      busy = false;
+      for (let i = 0; i < 3; i++) await sync();
+      const tell = (what) => `Ablauf ${seed} (${kind}): ${what}\n${log.join('\n')}`;
+      const calls = t.calls.length;
+      await sync();
+      assert.deepStrictEqual(t.calls.slice(calls), kind === 'jira' ? ['list'] : ['query', 'list'], tell('es kehrt keine Ruhe ein'));
+      const el = t.el(), flat = (f, v) => (f === 'tags' ? v.map((x) => x.replace(/ /g, '-')).sort().join() : String(v || '').replace(/[\s*]+/g, ''));
+      for (const f of Object.keys(first)) assert.strictEqual(flat(f, el[f]), flat(f, there(f)), tell(`${f} ist auf Karte und Ticket verschieden`));
+      const alive = new Set();
+      for (const f of ['title', 'description', 'due', 'tags']) for (let x = token[f](el[f]); x && !alive.has(x); x = parent.get(x)) alive.add(x);
+      const lost = [...parent.keys()].filter((x) => !alive.has(x));
+      assert.ok(!lost.length || conflicts, tell(`still verloren: ${lost}`));
+      if (!wild && !lost.length && !log.some((x) => /scheitert|verloren/.test(x))) assert.ok(!only || !conflicts, tell('Konflikt gemeldet, aber nichts verloren'));
+      lostRuns += lost.length > 0;
+      clearTimeout(t.b.timer);
+      boards.rooms.delete(t.b.id);
+      boards.cache.delete(t.b.id);
+      conflictRuns += conflicts > 0;
+    }
+    assert.ok(RUNS < 500 || (lostRuns > 20 && conflictRuns < RUNS), 'der Zufallslauf erzeugt echte Konflikte');
+    console.log(`Ticketabgleich: ${RUNS} zufällige Abläufe, ${conflictRuns} mit gemeldetem Konflikt (${lostRuns} mit ersetzter Eingabe), 0 mit stillem Verlust`);
+  } finally {
+    Object.assign(db, { one: real.one, query: real.query });
+    global.fetch = real.fetch;
+  }
+}
+
 /* ---- Board wird ersetzt, verschoben oder gespeichert, während sich etwas ändert ---- */
 async function replaced({ board, person, send, card }) {
   const real = { one: db.one, query: db.query, tx: db.tx };
@@ -342,6 +575,7 @@ async function lists({ board, frame }) {
 
 module.exports = async (tools) => {
   await tickets(tools);
+  await threeWay(tools);
   await replaced(tools);
   await lists(tools);
 };
