@@ -1806,7 +1806,7 @@ async function storageQuota(people) {
   const part = '%PDF-1.4 ' + 'x'.repeat(400 * 1024);
   const upload = async (p) => {
     const r = await fetch(`${BASE}${url}/files`, { method: 'POST', body: part, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', 'X-File-Name': 'Plan.pdf', Cookie: p.cookie } });
-    return { status: r.status, body: await r.json() };
+    return { status: r.status, retry: Number(r.headers.get('Retry-After')), body: await r.json() };
   };
   const own = async (p) => p.json('GET', '/api/auth/me/storage');
   const before = (await own(editor)).used;
@@ -1815,13 +1815,14 @@ async function storageQuota(people) {
   const first = await upload(editor);
   check(first.status === 201 && (await own(editor)).used === before + part.length && (await own(editor)).max === 0, 'Speicher: Verbrauch falsch gezählt');
   check(JSON.stringify([await own(owner), await own(viewer)]) === others, 'Speicher: zählt für andere mit');
-  // Ein MB über dem bisherigen Stand: Platz für höchstens zwei bis vier weitere Dateien, zwölf kommen gleichzeitig
+  // Ein MB über dem bisherigen Stand: Platz für höchstens zwei bis vier weitere Dateien, zwölf kommen gleichzeitig. Je Person nimmt der Server drei zugleich an,
+  // drei warten, der Rest erfährt, wann er es noch einmal versuchen darf
   const limitMb = Math.ceil(before / 1048576) + 1;
   check((await editor.call('PUT', '/api/admin/settings', { collab: { storageMaxMb: 1 } })).status === 403, 'Speicher: ohne Administration geändert');
   await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: limitMb } });
   const many = await Promise.all(Array.from({ length: 12 }, () => upload(editor)));
   const used = (await own(editor)).used;
-  check(many.some((r) => r.status === 413 && r.body.error.includes(String(limitMb))) && many.every((r) => r.status === 201 || r.status === 413) && used <= limitMb * 1048576, `Speicher: Grenze überschritten (${used}) ${many.map((r) => r.status)}`);
+  check(many.some((r) => r.status === 413 && r.body.error.includes(String(limitMb))) && many.every((r) => [201, 413].includes(r.status) || (r.status === 429 && r.retry > 0)) && many.filter((r) => r.status !== 429).length >= 6 && used <= limitMb * 1048576, `Speicher: Grenze überschritten (${used}) ${many.map((r) => r.status)}`);
   // Kopien zählen für das Konto, dem die Kopie gehört, und nehmen nur mit, worauf ein Element verweist
   const live = await pollClient(editor, url);
   const files = [first, ...many.filter((r) => r.status === 201)].map((r) => r.body);
