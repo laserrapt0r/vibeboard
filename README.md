@@ -819,7 +819,7 @@ All data is stored in your own PostgreSQL database:
 | `board_notes` | Notes on the board as a whole |
 | `cloud_servers`, `cloud_accounts` | Nextcloud and WebDAV servers added by the administration, and each person’s credentials for them, encrypted with `CREDENTIALS_KEY` |
 | `cloud_revokes` | App passwords still to be revoked in Nextcloud, encrypted; removed after 7 days at most |
-| `unfinished_copies` | Copies of a folder still in progress; cleaned up at the next start |
+| `unfinished_copies` | Copies of a folder still in progress; the next start moves leftovers to the trash |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Legal holds, the boards they cover, and copies of what was deleted there meanwhile |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and

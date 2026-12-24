@@ -50,9 +50,15 @@ const LINK = { private: T('Privat'), view: T('Link: ansehen'), comment: T('Link:
 // Formular speichern, samt dem Stand der Bereiche beim Öffnen: Hat inzwischen jemand anderes einen davon geändert, lehnt der Server ab,
 // statt dessen Änderung mit den alten Werten zu überschreiben. all: Antwort, aus der das Formular gefüllt wurde
 async function saveSettings(all, sections) {
-  const r = await api('/api/admin/settings', { method: 'PUT', body: { ...sections, stands: Object.fromEntries(Object.keys(sections).map((k) => [k, all.stands[k]])) } });
-  for (const k of Object.keys(sections)) all.stands[k] = r.stands[k];
-  return r;
+  const adopt = (stands) => Object.keys(sections).forEach((k) => (all.stands[k] = stands[k]));
+  try {
+    const r = await api('/api/admin/settings', { method: 'PUT', body: { ...sections, stands: Object.fromEntries(Object.keys(sections).map((k) => [k, all.stands[k]])) } });
+    adopt(r.stands);
+    return r;
+  } catch (e) {
+    if (e.data?.stands) adopt(e.data.stands); // gespeichert, nur eine Folge davon scheiterte: Noch einmal speichern wiederholt sie
+    throw e;
+  }
 }
 
 function fmtBytes(n) {
