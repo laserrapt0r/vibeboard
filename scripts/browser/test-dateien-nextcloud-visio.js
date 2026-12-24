@@ -17,7 +17,8 @@ const login = async (p, e, pw) => {
   const r = await api(p, 'POST', '/api/auth/login', { login: e, password: pw });
   if (r.status >= 300) throw new Error('login ' + e);
 };
-const core = (p, fn, ...a) => p.evaluate(`import('/js/core.js').then((c) => (${fn.toString()})(c, ...${JSON.stringify(a)}))`);
+// core.js gibt es nur auf Boards, sonst ist c null
+const core = (p, fn, ...a) => p.evaluate(`(location.pathname.startsWith('/board/') ? import('/js/core.js') : Promise.resolve(null)).then((c) => (${fn.toString()})(c, ...${JSON.stringify(a)}))`);
 // Wartet auf ein Ergebnis und liefert es; fn läuft im Browser und bekommt core.js. Mitten in einem Seitenwechsel zählt der nächste Versuch.
 const until = async (p, m, fn, ...a) => {
   const end = Date.now() + 30000;
@@ -30,7 +31,7 @@ const until = async (p, m, fn, ...a) => {
     }
     await new Promise((r) => setTimeout(r, 100));
   } while (Date.now() < end);
-  ok(false, m, await p.evaluate(() => document.querySelector('.modal')?.innerText || document.body.innerText.slice(0, 300)).catch(() => ''));
+  ok(false, m, await p.evaluate(() => document.querySelector('.modal')?.innerText || document.getElementById('cloud-server-form')?.innerText || document.body.innerText.slice(0, 300)).catch(() => ''));
   throw new Error('Nicht eingetreten: ' + m);
 };
 const click = async (p, sel, text = '') => {
@@ -53,22 +54,24 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const B = await (await b.createBrowserContext()).newPage();
   await login(B, 'ben@example.org', 'Gewitter-Laterne-83');
   A.on('pageerror', (e) => errs.push('A ' + e.message));
+  B.on('dialog', (d) => d.accept()); // Rückfrage beim Verlassen, falls noch etwas unterwegs ist
   B.on('pageerror', (e) => errs.push('B ' + e.message));
 
   /* ---- Administration ---- */
+  await A.bringToFront();
   await A.goto(BASE + '/admin#integrations', { waitUntil: 'load' });
   await A.waitForSelector('#cloud-server-form');
   ok(await A.evaluate(() => !document.getElementById('cloud-files-on').checked && !document.getElementById('cloud-files-on').disabled && !document.getElementById('cloud-key-hint')), 'von Haus aus aus, mit Schlüssel einschaltbar');
   await fill(A, '#cloud-server-form input[type=text]', 'Unsere Nextcloud');
   await fill(A, '#cloud-server-form input[type=url]', fake.url);
-  await A.click('#cloud-server-form button[type=submit]');
+  await click(A, '#cloud-server-form button[type=submit]');
   await until(A, 'http ohne internes Netz wird abgelehnt', () => document.getElementById('cloud-server-form').textContent.includes('nur Server im internen Netz'));
-  await A.click('#cloud-server-form input[type=checkbox]');
-  await A.click('#cloud-server-form button[type=submit]');
+  await click(A, '#cloud-server-form input[type=checkbox]');
+  await click(A, '#cloud-server-form button[type=submit]');
   await until(A, 'Server steht in der Liste', (c, url) => [...document.querySelectorAll('.row')].some((r) => r.textContent.includes(url) && r.textContent.includes('Unsere Nextcloud')), fake.url);
   await A.evaluate((url) => [...[...document.querySelectorAll('.row')].find((r) => r.textContent.includes(url)).querySelectorAll('button')].find((b) => b.textContent === 'Testen').click(), fake.url);
   await until(A, 'Test gelingt', () => document.body.textContent.includes('✓ Verbindung funktioniert'));
-  await A.click('#cloud-files-on');
+  await click(A, '#cloud-files-on');
   let on = false;
   for (let i = 0; i < 300 && !on; i++) {
     on = (await api(A, 'GET', '/api/admin/settings')).body.collab.cloudFiles;
@@ -77,6 +80,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   ok(on, 'eingeschaltet');
 
   /* ---- Verbinden und einfügen ---- */
+  await B.bringToFront();
   const id = (await api(B, 'POST', '/api/boards', { name: 'Cloud', elements: [] })).body.id;
   await B.goto(BASE + '/board/' + id, { waitUntil: 'load' });
   await until(B, 'Board offen', (c) => c.app.loaded && c.app.sync?.connected && c.app.features.cloudFiles);
@@ -89,11 +93,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await until(B, 'nach der Bestätigung erscheint der Ordner', () => [...document.querySelectorAll('.cloud-row')].map((r) => r.querySelector('.cloud-name').textContent).join() === 'Bilder,Bericht.pdf');
   ok(await B.evaluate(() => document.querySelector('.cloud-files').textContent.includes('Verbunden als ben')), 'zeigt das eigene Konto');
   await click(B, '.cloud-row', 'Bericht.pdf');
-  await until(B, 'Datei liegt auf dem Board', (c) => [...c.app.elements.values()].some((e) => e.type === 'file' && e.name === 'Bericht.pdf') && !document.querySelector('.cloud-files'));
+  await until(B, 'Datei liegt auf dem Board', (c) => [...c.app.els.values()].some((e) => e.type === 'file' && e.name === 'Bericht.pdf') && !document.querySelector('.cloud-files'));
   await open();
   await click(B, '.cloud-row', 'Bilder');
   await click(B, '.cloud-row', 'Logo ä.png');
-  await until(B, 'Bild liegt auf dem Board', (c) => [...c.app.elements.values()].some((e) => e.type === 'image') && !document.querySelector('.cloud-files'));
+  await until(B, 'Bild liegt auf dem Board', (c) => [...c.app.els.values()].some((e) => e.type === 'image') && !document.querySelector('.cloud-files'));
 
   // Trennen und mit App-Kennwort verbinden
   await open();
@@ -124,7 +128,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   fs.writeFileSync(file, Buffer.from(await blob.arrayBuffer()));
   await (await B.$('input[type=file][accept*=".vsdx"]')).uploadFile(file);
   const has = (c) => {
-    const all = [...c.app.elements.values()], text = JSON.stringify(all);
+    const all = [...c.app.els.values()], text = JSON.stringify(all);
     return all.filter((e) => e.type === 'frame').length === 2 && ['Antrag prüfen', 'Zulässig?', 'Ablauf', 'Details'].every((t) => text.includes(t));
   };
   await until(B, 'Visio-Seiten kommen als Frames mit Formen', has);
