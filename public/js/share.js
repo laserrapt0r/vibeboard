@@ -4,6 +4,7 @@ import { existing, h, api, modal, toast, initials, confirmDialog, promptDialog, 
 import { linkField, qrButton } from './qr-dialog.js';
 import { templateLinksSection } from './template-links-ui.js';
 import { classSection, loadClass } from './board-class.js';
+import { workspaceSection } from './workspaces.js';
 
 const LINK_OPTIONS = [
   ['private', T('🔒 Nur eingeladene Personen')],
@@ -257,6 +258,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
 
     if (owner) {
       await teamSection(body, boardId);
+      await workspaceSection(body, boardId, render);
       if (limits.noGuests) body.append(h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Gastlinks (ohne Konto)')), h('p', { class: 'muted small' }, T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt keine Gäste.`)));
       else await guestSection(body, boardId, info.linkPasswordRequired);
       if (!limits.noLinks && !limits.noCopy) await templateLinksSection(body, boardId);

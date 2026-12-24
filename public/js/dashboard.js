@@ -17,13 +17,15 @@ import { openBoardInfo, statusTag } from './board-info.js';
 import { STATUS } from './board-status.js';
 import { classTag } from './board-class.js';
 import { loadFeed } from './feed.js';
+import { newWorkspace, renderWorkspace } from './workspaces.js';
 import './open-link.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
-let data = { owned: [], shared: [], teams: [], folderList: [] };
+let data = { owned: [], shared: [], teams: [], workspaces: [], folderList: [] };
 let loaded = false; // vorher ist nicht bekannt, welche Teams und Ordner es gibt
-// Ansicht: start | tasks | all | favorites | mine | shared | archive | trash | folder (id) | team (id, optional mit Ordner im Team)
-let view = location.hash === '#aufgaben' ? { kind: 'tasks' } : location.hash === '#einladungen' ? { kind: 'start' } : loadPref('dashView', { kind: 'start' });
+// Ansicht: start | tasks | all | favorites | mine | shared | archive | trash | folder (id) | team (id, optional mit Ordner im Team) | workspace (id)
+const linkedWorkspace = () => location.hash.match(/^#arbeitsbereich-(\d{1,18})$/)?.[1];
+let view = linkedWorkspace() ? { kind: 'workspace', id: linkedWorkspace() } : location.hash === '#aufgaben' ? { kind: 'tasks' } : location.hash === '#einladungen' ? { kind: 'start' } : loadPref('dashView', { kind: 'start' });
 const BOARD_VIEWS = new Set(['all', 'favorites', 'mine', 'shared', 'archive', 'folder', 'team']);
 const tagFilter = new Set(); // gewählte Schlagwörter (klein geschrieben), gilt über alle Board-Ansichten hinweg
 let statusFilter = ''; // '' alle, 'none' ohne Status, sonst der Status
@@ -312,6 +314,7 @@ function card(b, { pick = false } = {}) {
   if (b.archived) badges.push(h('span', { class: 'tag', title: T('Dieses Board ist archiviert und schreibgeschützt.') }, T('Archiviert')));
   // Team nur anzeigen, wenn man selbst dazugehört (oder das Board besitzt)
   if (b.team && (b.team.member || b.role === 'owner')) badges.push(h('span', { class: 'tag', title: T`Team „${b.team.name}“ (${ROLE_LABEL[b.team.role]})` }, '👥 ' + b.team.name));
+  if (b.workspace && view.kind !== 'workspace') badges.push(h('span', { class: 'tag', title: T`Arbeitsbereich „${b.workspace.name}“` }, '🗂 ' + b.workspace.name));
   if (b.linkAccess !== 'private') badges.push(h('span', { class: 'tag', title: T('Per Link freigegeben') }, '🔗'));
   if (b.memberCount) badges.push(h('span', { class: 'tag', title: T`${b.memberCount} Mitglied(er)` }, '👤 ' + b.memberCount));
   for (const fid of b.folders || []) {
@@ -348,7 +351,7 @@ function setView(v) {
   view = v;
   selection.ids.clear();
   savePref('dashView', v);
-  history.replaceState(null, '', v.kind === 'tasks' ? '/#aufgaben' : '/');
+  history.replaceState(null, '', v.kind === 'tasks' ? '/#aufgaben' : v.kind === 'workspace' ? '/#arbeitsbereich-' + v.id : '/');
   render();
   scrollTo({ top: 0 });
 }
@@ -362,10 +365,23 @@ function render() {
   document.getElementById('dash-tasks-view').classList.toggle('hidden', kind !== 'tasks');
   document.getElementById('dash-boards-view').classList.toggle('hidden', !BOARD_VIEWS.has(kind));
   document.getElementById('dash-trash-view').classList.toggle('hidden', kind !== 'trash');
+  document.getElementById('dash-workspace-view').classList.toggle('hidden', kind !== 'workspace');
   if (kind === 'start') renderStart();
   if (kind === 'tasks') renderTasks();
   if (kind === 'trash') renderTrash();
+  if (kind === 'workspace' && loaded) showWorkspace(view.id);
   renderBoards();
+}
+
+/* ---------------- Arbeitsbereiche, siehe workspaces.js ---------------- */
+
+function showWorkspace(id) {
+  const box = document.getElementById('dash-workspace-view');
+  const current = () => view.kind === 'workspace' && view.id === id;
+  if (box.dataset.id !== id) box.replaceChildren(); // nie die Boards des vorigen unter neuer Auswahl zeigen
+  box.dataset.id = id;
+  const ctx = () => ({ boards: [...data.owned, ...data.shared], card, reload: () => load(true), leave: () => current() && setView({ kind: 'start' }), current, fresh: ctx });
+  return renderWorkspace(box, id, ctx());
 }
 
 /* ---------------- Papierkorb ---------------- */
@@ -373,6 +389,8 @@ function render() {
 let trash = { days: 30, boards: [] };
 const trashSel = new Set();
 let trashBusy = false;
+// Liegt es in einem Arbeitsbereich, haben dessen Mitglieder wieder Zugriff
+const restoredText = (name, r) => (r?.workspace ? T`„${name}“ wiederhergestellt. Es liegt im Arbeitsbereich „${r.workspace}“, dessen Mitglieder haben wieder Zugriff.` : T`„${name}“ wiederhergestellt`);
 
 async function loadTrash(quiet) {
   try {
@@ -413,12 +431,15 @@ async function trashBulk(action) {
   }
   trashBusy = true;
   renderTrash();
-  let done = 0, kept = '';
+  let done = 0, kept = '', back = null, shared = 0;
   // Nacheinander: Endgültiges Löschen räumt Dateien auf, das soll den Server nicht auf einmal treffen
   for (const b of list) {
     try {
       if (remove) await api(`/api/trash/${b.id}`, { method: 'DELETE' });
-      else await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
+      else {
+        back = await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
+        if (back.workspace) shared++;
+      }
       trashSel.delete(b.id);
       done++;
     } catch (e) {
@@ -429,8 +450,8 @@ async function trashBulk(action) {
   trashBusy = false;
   if (done < list.length && kept) toast(list.length === 1 ? kept : T`${done} von ${list.length} erledigt. Die übrigen lassen sich zurzeit nicht endgültig löschen. Bitte wende dich an die Administration.`, 8000);
   else if (done < list.length) toast(T`${done} von ${list.length} erledigt, bei den übrigen gab es einen Fehler`, 6000);
-  else if (done === 1) toast(remove ? T('Endgültig gelöscht') : T`„${list[0].name}“ wiederhergestellt`);
-  else toast(remove ? T`${done} Boards endgültig gelöscht` : T`${done} Boards wiederhergestellt`);
+  else if (done === 1) toast(remove ? T('Endgültig gelöscht') : restoredText(list[0].name, back), shared ? 8000 : undefined);
+  else toast(remove ? T`${done} Boards endgültig gelöscht` : T`${done} Boards wiederhergestellt` + (shared ? ' ' + T('Wer über einen Arbeitsbereich Zugriff darauf hatte, hat ihn wieder.') : ''), shared ? 8000 : undefined);
   await loadTrash();
   if (!remove) load();
 }
@@ -467,8 +488,8 @@ function renderTrash() {
         h('div', { class: 'row', style: { marginTop: '8px' } },
           h('button', { class: 'btn small primary', onclick: async () => {
             try {
-              await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
-              toast(T`„${b.name}“ wiederhergestellt`);
+              const r = await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
+              toast(restoredText(b.name, r), r.workspace ? 8000 : undefined);
               await loadTrash();
               load();
             } catch (e) {
@@ -536,6 +557,14 @@ function renderNav() {
   if (invitations.length) nav.append(h('button', { class: 'dash-nav-item invite-link', onclick: () => setView({ kind: 'start' }) }, h('span', { class: 'nav-icon', html: ICONS.bell }), h('span', { class: 'nav-label' }, T('Einladungen')), h('span', { class: 'nav-count alert' }, invitations.length)));
   if (!data.teams.length) nav.append(h('div', { class: 'dash-nav-hint' }, T('Teams teilen Boards mit allen Mitgliedern auf einmal.')));
   for (const t of data.teams) nav.append(item(t.name, { kind: 'team', id: t.id }, allBoards().filter((b) => inTeam(b, t.id)).length, 'team'));
+  nav.append(h('div', { class: 'dash-nav-head' }, h('span', {}, T('Arbeitsbereiche')), canCreateTeam ? h('button', { class: 'icon-btn small', title: T('Arbeitsbereich anlegen'), html: ICONS.plus, onclick: async () => {
+    const id = await newWorkspace();
+    if (!id) return;
+    await load();
+    setView({ kind: 'workspace', id });
+  } }) : null));
+  if (!data.workspaces.length) nav.append(h('div', { class: 'dash-nav-hint' }, T('Mehrere Boards mit eigener Übersicht und gemeinsamen Rechten.')));
+  for (const w of data.workspaces) nav.append(item(w.name, { kind: 'workspace', id: w.id }, w.boards, 'layers'));
   nav.append(h('div', { class: 'dash-nav-sep' }), item(T('Archiv'), { kind: 'archive' }, archivedBoards().length || null, 'archive'), item(T('Papierkorb'), { kind: 'trash' }, trash.boards.length || null, 'trash'));
 }
 
@@ -979,7 +1008,8 @@ function boardMenu(anchor, b) {
         try {
           await api('/api/boards/' + b.id, { method: 'DELETE' });
           toast(T('Board liegt im Papierkorb'), 5000, { label: T('Rückgängig'), onClick: async () => {
-            await api(`/api/trash/${b.id}/restore`, { method: 'POST' }).catch((e) => toast(e.message));
+            const r = await api(`/api/trash/${b.id}/restore`, { method: 'POST' }).catch((e) => toast(e.message));
+            if (r?.workspace) toast(restoredText(b.name, r), 8000);
             load();
             loadTrash(true);
           } });
@@ -1080,6 +1110,7 @@ document.getElementById('dash-dark').addEventListener('click', () => {
 document.getElementById('dash-all-templates').addEventListener('click', openAllTemplates);
 window.addEventListener('hashchange', () => {
   if (location.hash === '#aufgaben') setView({ kind: 'tasks' });
+  if (linkedWorkspace()) setView({ kind: 'workspace', id: linkedWorkspace() });
   if (location.hash === '#einladungen') {
     setView({ kind: 'start' });
     loadInvitations();

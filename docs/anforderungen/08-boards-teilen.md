@@ -93,6 +93,7 @@
   - Geändert in 4.36.0: Mitglied wird man auch über einen Einladungslink ([REQ-BOARD-023](#req-board-023-einladungslink-für-teams)) oder die Domain der eigenen Adresse ([REQ-ADMIN-021](10-administration.md)). Das Ausscheiden aus einem Team wird vermerkt, solange Team und Konto bestehen.
   - Geändert in 4.40.0: Ordner lassen sich samt Boards duplizieren ([REQ-BOARD-029](#req-board-029-ordner-samt-boards-duplizieren)).
   - Geändert in 4.46.0: Dazu kommt die Rolle „Extern“ ([REQ-BOARD-031](#req-board-031-externe-teammitglieder)).
+  - Geändert in 4.52.0: Teams können Mitglied eines Arbeitsbereichs sein ([REQ-BOARD-036](#req-board-036-arbeitsbereiche)). Mit dem Austritt aus dem Team endet auch dieser Zugriff.
 
 ### REQ-BOARD-008 Einladungen in Teams
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -386,6 +387,7 @@
   - Externe laden auf Boards des Teams niemanden ein und verwalten dort keine Personen, auch wenn Bearbeitende das dürfen. Sie ordnen im Team keine Boards und Ordner und verwalten keine Vorlagen und Formen. Auf eigenen Boards laden sie per E-Mail-Adresse ein wie alle anderen.
   - Domain-Regel und Einladungslink vergeben die einfache Mitgliedsrolle. Liegt eine offene Einladung als „Extern“ vor, gilt sie. Eine bestehende Rolle ändern beide nie. Nach dem Ausscheiden kommen Externe nur über eine neue Einladung zurück.
   - SCIM und Gruppen des Anmeldedienstes ordnen keine Teams zu und ändern die Teamrolle nicht. Wird das Konto der letzten verwaltenden Person gelöscht, rückt keine externe Person nach.
+  - Geändert in 4.52.0: Arbeitsbereiche, denen das Team angehört, öffnen sich Externen dadurch nicht ([REQ-BOARD-036](#req-board-036-arbeitsbereiche)).
 
 ### REQ-BOARD-032 Neuigkeiten eines Boards
 - **Seit:** 4.46.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -407,6 +409,7 @@
   - Der Feed dient nicht der Überwachung: Er nennt Tage statt Uhrzeiten, keine Dauer und keine Tätigkeit einzelner Personen. Laufende Sitzungen nennen eine Zahl, Namen nur mit eigener Einstellung. Gespeichert wird dafür nichts.
   - Boards im Inkognito-Modus, Gäste, private und verborgene Inhalte erscheinen nie.
   - Im Profil nimmt sich jede Person aus laufenden Sitzungen heraus. Sie wird dann auch nicht mitgezählt.
+  - Geändert in 4.52.0: Boards aus Arbeitsbereichen der Person zählen dazu.
 
 ### REQ-BOARD-034 Board auf einem Display zeigen
 - **Seit:** 4.48.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -432,3 +435,25 @@
   - Gedruckt oder als PDF gespeichert wird über den Druckdialog, nur wenn die Person Inhalte kopieren darf.
   - Kopien des Boards übernehmen den Text, Verweise zeigen auf die neuen Elemente. In Einbettungen, auf Displays, in Vorlagenlinks und über die API erscheint er nicht.
   - Gespeichert wird nicht, wer etwas geschrieben hat. Kommentare im Notizfeld, Schreibmarken anderer Personen und ein eigener Versionsverlauf sind nicht vorgesehen. Das Wiederherstellen einer Board-Version ändert es nicht.
+
+### REQ-BOARD-036 Arbeitsbereiche
+- **Seit:** 4.52.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Ein Arbeitsbereich fasst zusammengehörige Boards auf einer Übersichtsseite zusammen und gibt seinen Mitgliedern eine Rolle, die für alle enthaltenen Boards gilt.
+- **Akzeptanzkriterien:**
+  - Ein Arbeitsbereich hat Name (80 Zeichen), Beschreibung (2000), eine Übersichtsseite mit eigener Adresse und Abschnitte in frei wählbarer Reihenfolge, in denen Boards ebenso frei geordnet sind. Geordnet wird über Knöpfe und Menüs, vollständig mit der Tastatur. Möglich sind 50 Abschnitte, 500 Boards und 200 Einträge in der Mitgliederliste; darüber lehnt der Server ab, statt zu kürzen.
+  - Mitglieder sind Personen und Teams, je mit einer Rolle: Ansehen, Kommentieren, Bearbeiten oder Verwalten. Name, Beschreibung, Abschnitte und Reihenfolge ändern Mitglieder ab „Bearbeiten“. Mitglieder verwalten und den Arbeitsbereich löschen nur Verwaltende.
+  - **Wirkung auf Boards:** Die Rolle gilt für jedes enthaltene Board. „Verwalten“ wirkt dort wie „Bearbeiten“ und macht niemanden zum Besitzer. Kommen mehrere Quellen zusammen (Mitgliedschaft, Team, Arbeitsbereich, Link), zählt die höchste. Vertraulichkeitsstufe, Archiv, Sperren der Moderation und Vorgaben der Administration gelten unverändert.
+  - Ein Board liegt in höchstens einem Arbeitsbereich. Hineinlegen darf nur, wer am Board Besitzerrechte und im Arbeitsbereich mindestens „Bearbeiten“ hat. Archivierte Boards und Boards im Papierkorb lassen sich nicht hineinlegen.
+  - **Vorschau:** Vor dem Hineinlegen steht da, welche Personen und Teams welches Recht bekommen und dass Verwaltende später weitere Personen und Teams aufnehmen und Rollen bis „Bearbeiten“ erhöhen können. Ändern sich zwischen Vorschau und Bestätigung die Mitglieder oder der Arbeitsbereich, in dem das Board liegt, lehnt der Server ab und die Vorschau erscheint neu. Der Prüfwert dafür lässt nicht erraten, welche verborgenen Externen dabei sind.
+  - **Besitzer bleiben im Bild:** Kommt eine Person oder ein Team dazu oder bekommt eine höhere Rolle, erfahren es Haupt- und Mitbesitzer der enthaltenen Boards in der Glocke, außer der handelnden Person. Je Arbeitsbereich gibt es eine Meldung, eine ungelesene wird ergänzt. E-Mails und Webhooks gibt es dazu nicht. Externe, die jemand nicht sehen soll, stehen ohne Namen darin. Wer einem schon aufgenommenen Team beitritt, wird nicht gemeldet.
+  - Herausnehmen dürfen Besitzer des Boards und Verwaltende des Arbeitsbereichs. Damit endet nur der Zugriff über den Arbeitsbereich: Dürfen Bearbeitende am Board Mitglieder verwalten, bleiben Personen, die sie dort in der Zwischenzeit eingetragen haben, als Mitglieder am Board. Sie stehen im Teilen-Dialog und lassen sich dort entfernen.
+  - Ordnen zwei Personen gleichzeitig um, gilt die erste Änderung. Die zweite wird abgelehnt, und die Seite lädt den neuen Stand.
+  - **Entzug wirkt sofort,** auch in offenen Fenstern: beim Entfernen von Personen, Teams, Teammitgliedern und Boards, beim Herabstufen und beim Löschen des Arbeitsbereichs. Die Boards bleiben dabei bei ihren Besitzern.
+  - Aufnehmen lassen sich Teams, denen man angehört, Personen aus gemeinsamen Teams und Konten über die genaue E-Mail-Adresse, mit Ratenbegrenzung. Einladungen an Adressen ohne Konto gibt es hier nicht, ebenso keine Benachrichtigung über die Aufnahme.
+  - **Externe Teammitglieder** ([REQ-BOARD-031](#req-board-031-externe-teammitglieder)) erhalten über ihr Team keinen Zugang zum Arbeitsbereich. Sie lassen sich einzeln als Person aufnehmen. Andere Externe stehen für sie auch hier in keiner Liste. Ausnahme: Verwalten Externe den Arbeitsbereich, sehen sie alle Mitglieder, sonst ließe sich ein Zugang nicht entziehen. Gäste eines Boards sehen in dessen Personenlisten die Namen der Mitglieder des Arbeitsbereichs, wie bei Teams.
+  - Es bleibt immer mindestens eine Person mit „Verwalten“, auch bei gleichzeitigen Änderungen; Teams zählen dafür nicht. Wird das Konto der letzten gelöscht, übernimmt die löschende Administration. Gibt es keine weiteren Mitglieder, entfällt der Arbeitsbereich.
+  - Wer nicht Mitglied ist, erhält für vorhandene und nicht vorhandene Arbeitsbereiche dieselbe Antwort. Die Administration findet alle Arbeitsbereiche in einer Liste mit Verwaltenden und der Zahl der Mitglieder und Boards und kann jeden öffnen und verwalten.
+  - Anlegen darf, wer Teams anlegen darf ([REQ-ADMIN-010](10-administration.md)).
+  - Duplizierte Boards und Folge-Retros liegen nicht im Arbeitsbereich der Vorlage. Boards im Papierkorb erscheinen dort nicht, behalten aber ihren Platz. Beim Wiederherstellen weist ein Hinweis darauf hin, dass die Mitglieder wieder Zugriff haben.
+  - Änderungen an Mitgliedern und Boards sowie das Löschen stehen im Sicherheitsprotokoll, auch wenn sie die Folge eines gelöschten Teams oder Kontos sind.
+  - Lässt sich die Übersichtsseite nicht laden, steht das dort, mit einem Knopf für einen neuen Versuch.

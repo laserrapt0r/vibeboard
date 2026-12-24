@@ -191,6 +191,9 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Teams und Ordner:** Boards für ein ganzes Team freigeben (bearbeiten, kommentieren oder ansehen), persönliche
   Ordner und Ordner im Team. Neue Mitglieder werden per E-Mail-Adresse **eingeladen** und müssen die Einladung
   annehmen (Startseite oder Glocke); Team-Verwaltende sehen offene Einladungen und können sie zurückziehen.
+- **Arbeitsbereiche:** Zusammengehörige Boards auf einer Übersichtsseite mit Beschreibung und frei geordneten
+  Abschnitten. Personen und Teams bekommen dort eine Rolle (ansehen, kommentieren, bearbeiten, verwalten), die für alle
+  enthaltenen Boards gilt. Vor dem Hineinlegen steht da, wer Zugriff bekommt.
 - **Einladung ohne Konto:** Boards und Teams lassen sich auch mit Adressen teilen, die noch nicht registriert sind.
   Nach einer Rückfrage geht eine Einladungsmail hinaus; nach der Registrierung über den Link ist das Board geteilt
   bzw. die Person im Team.
@@ -523,7 +526,7 @@ Neben lokalen Konten kann vibeboard **Keycloak**, **SAML**, **LDAP/Active Direct
 - **Betrachter** sehen das Board live und können abstimmen, schätzen, Reaktionen senden, den Cursor-Chat und den
   Laserpointer nutzen. Den Versionsverlauf sehen nur Bearbeitende.
 - **Kommentierende** dürfen zusätzlich kommentieren, Kommentare zuweisen und erledigen sowie Rundgänge aufzeichnen.
-- Gilt eine Rolle aus mehreren Quellen (Mitgliedschaft, Team, Link), zählt die höchste. Rechteänderungen wirken sofort.
+- Gilt eine Rolle aus mehreren Quellen (Mitgliedschaft, Team, Arbeitsbereich, Link), zählt die höchste. Rechteänderungen wirken sofort.
 - **Gäste** sehen ausschließlich das Board ihres Links – keine Startseite, keine anderen Boards, keine Profil- oder
   Teamfunktionen. Mit Ablauf oder Sperre des Links werden ihre Zugänge gelöscht; ihre Beiträge bleiben mit Namen
 - **Gäste mit „Beiträge“** (standardmäßig aus) dürfen zusätzlich Notizen anlegen und eigene Notizen bearbeiten, verschieben
@@ -556,11 +559,12 @@ Unter `/admin`, nur für Administratoren:
   - Kennwort-Link erzeugen, Zwei-Faktor zurücksetzen, alle Sitzungen beenden
   - löschen, dabei die Boards übertragen oder mitlöschen; der letzte Administrator ist geschützt
 - **Boards:** alle Boards mit Besitzer, Mitgliedern und Freigabe; Besitzer ändern, löschen
+- **Arbeitsbereiche:** alle Arbeitsbereiche mit Verwaltenden und der Zahl der Mitglieder und Boards; jeden öffnen und verwalten
 - **Allgemein:** Name der Instanz, öffentliche Adresse, Registrierungsmodus
 - **Sicherheit:** Kennwort-Mindestlänge, Abgleich mit „Have I Been Pwned“, Wegwerf-Adressen, gesperrte bzw.
   erlaubte Domains, Zwei-Faktor-Pflicht für Admins, Abmeldung nach Untätigkeit (standardmäßig aus)
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
-  Teams anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Ton und Video (standardmäßig an) und ihre größte Datei, Sprachnachrichten in Kommentaren (standardmäßig aus) und ihre Höchstdauer, Aufbewahrung im
+  Teams und Arbeitsbereiche anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Ton und Video (standardmäßig an) und ihre größte Datei, Sprachnachrichten in Kommentaren (standardmäßig aus) und ihre Höchstdauer, Aufbewahrung im
   Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel), Dateien aus Nextcloud und WebDAV (standardmäßig aus, unter „Anbindungen“) und
   Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus), Boards auf Displays (standardmäßig aus) und
   Konferenzen (standardmäßig aus)
@@ -787,6 +791,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `board_classes` | Vertraulichkeitsstufen: Name, Farbe, Rangfolge, Grenzen |
 | `board_news` | Statusmeldungen der Boards mit verfassender Person |
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, Mitgliedschaften, Ordner |
+| `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Arbeitsbereiche: Übersicht, Abschnitte, Mitglieder, Boards |
 | `board_recordings` | Aufgezeichnete Rundgänge mit Zeitspur und optionaler Tonspur |
 | `team_invitations`, `pending_invites` | Offene Einladungen in Teams bzw. an Adressen ohne Konto (Adresse, Rolle, einladende Person; höchstens 30 Tage) |
 | `team_domains`, `team_links`, `team_left` | E-Mail-Domains und Einladungslinks (nur als Hash) von Teams; wer ausgeschieden ist, damit niemand von selbst wieder aufgenommen wird |
@@ -873,6 +878,7 @@ lib/
   displays.js          Boards auf Displays: Code, Kopplung, Prüfung bei jedem Abruf
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
+  workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)

@@ -189,6 +189,9 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Teams and folders:** Share boards with a whole team (edit, comment or view), personal folders and folders in the
   team. New members are **invited** by email address and must accept the invitation (home page or bell); team admins
   see open invitations and can withdraw them.
+- **Workspaces:** Keep related boards on one overview page with a description and freely ordered sections. People and
+  teams get one role there (view, comment, edit or manage) that applies to every board inside. Before a board is added,
+  you see who will gain access.
 - **Invitation without an account:** Boards and teams can also be shared with addresses that are not yet registered.
   After a confirmation prompt an invitation email is sent; after registering via the link, the board is shared or the
   person is in the team.
@@ -521,7 +524,7 @@ Besides local accounts, vibeboard can use **Keycloak**, **SAML**, **LDAP/Active 
 - **Viewers** see the board live and can vote, estimate, send reactions, and use cursor chat and the laser pointer.
   The version history is visible only to editors.
 - **Commenters** may additionally comment, assign and resolve comments, and record walkthroughs.
-- If a role applies from several sources (membership, team, link), the highest one counts. Permission changes take
+- If a role applies from several sources (membership, team, workspace, link), the highest one counts. Permission changes take
   effect immediately.
 - **Guests** see only the board of their link – no home page, no other boards, no profile or team features. When the
   link expires or is blocked, their accesses are deleted; their contributions are kept with their names.
@@ -554,12 +557,13 @@ At `/admin`, for administrators only:
   - Create a password link, reset two-factor, end all sessions
   - delete, either transferring or deleting the boards as well; the last administrator is protected
 - **Boards:** all boards with owner, members and sharing; change owner, delete
+- **Workspaces:** all workspaces with managers and the number of members and boards; open and manage any of them
 - **General:** Instance name, public address, registration mode
 - **Security:** Minimum password length, check against “Have I Been Pwned”, disposable addresses, blocked or
   allowed domains, mandatory two-factor for admins, sign-out after inactivity (off by default)
 - **Collaboration:** Emails for mentions, team invitation links (off by default), teams by email domain, guest access (off by default) and its maximum validity, the “Contributions”
   guest level (off by default) and its note limit, who may create
-  teams, allow recordings and their maximum duration, file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
+  teams and workspaces, allow recordings and their maximum duration, file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
   webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key), files from Nextcloud and WebDAV (off by default, under “Integrations”) and the hosts whose
   content may be embedded (none by default), embedding boards in other sites (off by default), showing boards on displays (off by default) and conferences (off by default)
 - **Legal hold:** Put boards or people on hold, lift the hold, and export a board for an investigation. The export also contains private and hidden content that the administration can’t see otherwise, and is recorded in the security log. Every administrator can read any board in full this way; the security log is the control. Once a hold is lifted, owners can permanently delete the board right away: the 7-day grace period only stops automatic cleanup
@@ -784,6 +788,7 @@ All data is stored in your own PostgreSQL database:
 | `board_classes` | Confidentiality levels: name, color, ranking, limits |
 | `board_news` | Status updates of boards with their author |
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, memberships, folders |
+| `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Workspaces: overview, sections, members, boards |
 | `board_recordings` | Recorded walkthroughs with time track and optional audio track |
 | `team_invitations`, `pending_invites` | Open invitations to teams or to addresses without an account (address, role, inviting person; at most 30 days) |
 | `team_domains`, `team_links`, `team_left` | Email domains and invitation links (only as a hash) of teams; who left or was removed, so that nobody is added again automatically |
@@ -870,6 +875,7 @@ lib/
   displays.js          Boards auf Displays: Code, Kopplung, Prüfung bei jedem Abruf
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
+  workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)

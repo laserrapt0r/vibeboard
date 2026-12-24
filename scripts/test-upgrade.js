@@ -357,6 +357,42 @@ const SEEDS = {
     await c.query(`UPDATE legal_holds SET ended_at = now() - interval '8 days'`);
     await c.query(`DELETE FROM boards WHERE id = 'b-dok'`);
   },
+  40: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Arbeitsbereiche: ${what}`);
+    };
+    const fails = (sql) => c.query(sql).then(() => false, () => true);
+    await c.query(`INSERT INTO users (id, username, email, password_hash, role) VALUES (941, 'a41', 'a41@example.org', 'x', 'user'), (942, 'a42', 'a42@example.org', 'x', 'user'), (943, 'a43', 'a43@example.org', 'x', 'user')`);
+    await c.query(`INSERT INTO teams (id, name) VALUES (941, 'Bereichsteam')`);
+    await c.query(`INSERT INTO team_members (team_id, user_id, role) VALUES (941, 941, 'member'), (941, 942, 'external'), (941, 943, 'admin')`);
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-ab', 'Im Bereich', 1)`);
+    is(!(await c.query('SELECT 1 FROM workspace_access')).rows.length, 'Rechte ohne Arbeitsbereich');
+    await c.query(`INSERT INTO workspaces (id, name) VALUES (941, 'Raum')`);
+    await c.query(`INSERT INTO workspace_sections (id, workspace_id, name) VALUES (941, 941, 'Eins')`);
+    await c.query(`INSERT INTO workspace_boards (board_id, workspace_id, section_id) VALUES ('b-ab', 941, 941)`);
+    await c.query(`INSERT INTO workspace_members (workspace_id, user_id, team_id, role) VALUES (941, 941, NULL, 'viewer'), (941, NULL, 941, 'commenter'), (941, 943, NULL, 'manager')`);
+    const roles = async () => (await c.query(`SELECT user_id, role FROM workspace_access WHERE board_id = 'b-ab' ORDER BY user_id`)).rows.map((r) => `${r.user_id}:${r.role}`).join();
+    // Höchste Rolle zählt, Externe kommen nicht über das Team hinein, „Verwalten“ ergibt am Board „Bearbeiten“
+    is((await roles()) === '941:commenter,943:editor', `Rollen: ${await roles()}`);
+    is(await fails(`INSERT INTO workspace_members (workspace_id, user_id, team_id, role) VALUES (941, 942, 941, 'viewer')`), 'Person und Team zugleich');
+    is(await fails(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (941, 941, 'editor')`), 'Person doppelt');
+    is(await fails(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (941, 942, 'owner')`), 'Rolle Besitzer');
+    is((await c.query('SELECT 1 FROM workspace_grants WHERE workspace_id = 941')).rows.length === 4, 'ein Weg je Zeile');
+    const notices = async () => (await c.query('SELECT user_id, kind, details FROM notifications WHERE workspace_id = 941')).rows;
+    await c.query(`INSERT INTO notifications (user_id, kind, workspace_id, details) VALUES (1, 'workspace_access', 941, '{"people":[]}')`);
+    is((await notices())[0]?.details.people.length === 0, 'Meldung an Besitzer');
+    is(await fails(`INSERT INTO notifications (user_id, kind) VALUES (1, 'unbekannt')`), 'unbekannte Art einer Meldung');
+    await c.query('DELETE FROM workspace_sections WHERE id = 941');
+    is((await c.query(`SELECT section_id FROM workspace_boards WHERE board_id = 'b-ab'`)).rows[0]?.section_id === null, 'Board ohne Abschnitt fehlt');
+    await c.query('DELETE FROM teams WHERE id = 941');
+    is((await roles()) === '941:viewer,943:editor', `nach dem Löschen des Teams: ${await roles()}`);
+    await c.query('DELETE FROM users WHERE id IN (941, 942, 943)');
+    is((await roles()) === '', 'Rechte gelöschter Konten');
+    await c.query('DELETE FROM workspaces WHERE id = 941');
+    is(!(await c.query(`SELECT 1 FROM notifications WHERE kind = 'workspace_access'`)).rows.length, 'Meldung ohne Arbeitsbereich bleibt');
+    is((await c.query(`SELECT 1 FROM boards WHERE id = 'b-ab'`)).rows.length === 1, 'Board mit dem Arbeitsbereich gelöscht');
+    await c.query(`DELETE FROM boards WHERE id = 'b-ab'`);
+  },
 };
 
 async function structure(c, schema) {

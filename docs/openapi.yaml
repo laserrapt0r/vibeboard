@@ -23,7 +23,7 @@ paths:
       tags: [Boards]
       operationId: listBoards
       summary: List boards
-      description: Your own boards, boards shared with you or your teams, and boards visited through a link. Ordered by id.
+      description: Your own boards, boards shared with you or your teams, boards in your workspaces, and boards visited through a link. Ordered by id.
       parameters:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"

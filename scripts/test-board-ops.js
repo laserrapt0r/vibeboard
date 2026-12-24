@@ -2374,6 +2374,100 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     }
     assert.ok(['jetztDrin', 'damalsDrin', 'imAltenRahmen', 'jetztPrivat', 'dateiAlt'].every((id) => lead.includes(id) || id === 'jetztPrivat') && !lead.includes('damalsPrivat') && !lead.includes('eigenesPrivates'), lead.join());
   }
+  /* ---- Entzug genau während des Verbindens und während einer Anfrage ---- */
+  {
+    const auth = require('../lib/auth'), files = require('../lib/files');
+    const real = { access: boards.access, requireUser: auth.requireUser, freshUser: auth.freshUser, existing: files.existing };
+    const { Router } = require('../lib/router'), router = new Router();
+    require('../lib/routes/boards').register(router);
+    const user = { id: 7, username: 'P7', color: '#000', role: 'user' };
+    auth.requireUser = async (req) => {
+      req._sid = 's7';
+      return user;
+    };
+    const call = async (method, path, body) => {
+      const { Readable } = require('stream'), { EventEmitter } = require('events');
+      const req = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), { method, url: path, headers: { 'content-type': 'application/json' }, socket: {} });
+      const res = Object.assign(new EventEmitter(), { statusCode: 200, text: '', ended: false, headers: {}, setHeader() {}, getHeader() {}, writeHead(code) {
+        this.statusCode = code;
+        this.headersSent = true;
+        return this;
+      }, write(t) {
+        this.text += t;
+        return true;
+      }, end(t) {
+        if (t) this.text += t;
+        this.ended = true;
+      } });
+      const url = new URL(path, 'http://localhost'), m = router.match(method, url.pathname);
+      let status = null;
+      try {
+        await m.handler(req, res, { params: m.params, url });
+      } catch (e) {
+        status = e.status || 500;
+        if (!e.status) throw e;
+      }
+      return { res, status: status || res.statusCode };
+    };
+    // Die erste Prüfung (requireRole) und die letzte vor dem Eintritt lesen noch die alte Rolle. Während die Antwort der letzten unterwegs ist,
+    // wird das Recht geändert und getrennt (change). Weitere Prüfungen sehen den neuen Stand.
+    const attempt = async (poll, change) => {
+      const b = board([{ id: 'e1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'alt', z: 1 }]);
+      const now = { role: 'editor', user };
+      let reads = 0;
+      auth.freshUser = async () => now.user;
+      boards.access = async (id) => {
+        const role = now.role;
+        reads++;
+        if (reads === 2) change?.(b, now);
+        return { board: { id, name: b.name, link_access: 'private' }, role };
+      };
+      const out = await call('GET', `/api/boards/${b.id}/events?client=verbindung7&incognito=1${poll ? '&transport=poll' : ''}`);
+      return { b, ...out, inRoom: [...(boards.rooms.get(b.id)?.values() || [])] };
+    };
+    const write = (b) => call('POST', `/api/boards/${b.id}/ops`, { clientId: 'verbindung7', ops: [{ op: 'patch', id: 'e1', set: { text: 'neu' } }] });
+    for (const poll of [false, true]) {
+      const how = poll ? 'Long-Polling' : 'Stream';
+      const plain = await attempt(poll);
+      assert.ok(plain.status === 200 && plain.inRoom.length === 1 && plain.inRoom[0].role === 'editor', `${how}: Gegenprobe, Verbindung steht`);
+      assert.strictEqual((await write(plain.b)).status, 200, `${how}: Gegenprobe, Ändern geht`);
+      assert.strictEqual(plain.b.elements.get('e1').text, 'neu', `${how}: Gegenprobe, die Änderung gilt`);
+      for (const [what, change] of Object.entries({
+        'Zugriff entzogen': (b, now) => {
+          now.role = null;
+          boards.kickUser(b.id, 7);
+        },
+        'Rolle herabgesetzt': (b, now) => {
+          now.role = 'viewer';
+          boards.kickWhere(b.id, (c) => c.role !== 'owner', 'access');
+        },
+        'Sitzung beendet': (b, now) => {
+          now.user = null;
+          boards.kickSessions((c) => c.sid === 's7');
+        },
+      })) {
+        const late = await attempt(poll, change);
+        assert.strictEqual(late.inRoom.length, 0, `${how}, ${what}: Verbindung steht trotzdem im Raum`);
+        assert.ok(poll ? late.status === 403 : late.res.ended && !late.res.text.includes('"hello"'), `${how}, ${what}: → ${late.status}`);
+        assert.strictEqual((await write(late.b)).status, 409, `${how}, ${what}: Ändern geht noch`);
+        assert.strictEqual(late.b.elements.get('e1').text, 'alt', `${how}, ${what}: Änderung angekommen`);
+      }
+      // Trennen ohne Folgen für die eigene Rolle (etwa eine andere Person im Team): Die Verbindung kommt zustande
+      const same = await attempt(poll, (b) => boards.kickWhere(b.id, () => true, 'access'));
+      assert.ok(same.status === 200 && same.inRoom.length === 1, `${how}: Verbindung scheitert, obwohl die Rolle bleibt`);
+    }
+    // Entzug, während eine Änderung der stehenden Verbindung noch geprüft wird
+    const open = await attempt(true);
+    files.existing = async () => {
+      boards.kickUser(open.b.id, 7);
+      return new Set();
+    };
+    assert.strictEqual((await write(open.b)).status, 409, 'Änderung läuft nach dem Entzug durch');
+    assert.strictEqual(open.b.elements.get('e1').text, 'alt', 'Änderung nach dem Entzug angekommen');
+    boards.access = real.access;
+    files.existing = real.existing;
+    Object.assign(auth, { requireUser: real.requireUser, freshUser: real.freshUser });
+  }
   console.log('Board-Operationen: bestanden');
   process.exit(0);
 })().catch((e) => {
