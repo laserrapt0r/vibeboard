@@ -393,6 +393,22 @@ const SEEDS = {
     is((await c.query(`SELECT 1 FROM boards WHERE id = 'b-ab'`)).rows.length === 1, 'Board mit dem Arbeitsbereich gelöscht');
     await c.query(`DELETE FROM boards WHERE id = 'b-ab'`);
   },
+  41: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Synchronisierte Kopien: ${what}`);
+    };
+    const count = async () => (await c.query('SELECT id, created_by FROM synced_areas')).rows;
+    await c.query(`INSERT INTO users (id, username, email, password_hash, role) VALUES (951, 'a51', 'a51@example.org', 'x', 'user')`);
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-sy', 'Original', 1)`);
+    const add = (id) => c.query(`INSERT INTO synced_areas (id, board_id, element_ids, fingerprint, created_by) VALUES ($1, 'b-sy', ARRAY['a', 'b'], 'f', 951) ON CONFLICT (board_id, fingerprint) DO NOTHING`, [id]);
+    await add('eins');
+    await add('zwei');
+    is((await count()).map((r) => r.id).join() === 'eins', 'gleicher Ausschnitt doppelt');
+    await c.query('DELETE FROM users WHERE id = 951');
+    is((await count())[0]?.created_by === null, 'Verweis geht mit dem Konto verloren');
+    await c.query(`DELETE FROM boards WHERE id = 'b-sy'`);
+    is(!(await count()).length, 'Verweis überlebt das Board');
+  },
 };
 
 async function structure(c, schema) {

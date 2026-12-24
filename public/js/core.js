@@ -625,6 +625,7 @@ function renderEnv() {
     seesConcealed: !!app.isFacilitator,
     slideMarks: app.baseViewOnly === false,
     canEmbed: (url) => !!embedUrl(url),
+    synced: app.syncedView,
     editingCell: app.editing && app.editing.cell,
     labelBg: boardBackground(app.session) ? groundBelow : app.settings.dark ? '#2a2b31' : '#ffffff',
     colorSigns: !!app.settings.colorSigns,
@@ -2003,6 +2004,7 @@ const cardTitleOpen = (el) => el.type === 'card' && !isLocked(el) && !el.hidden;
 export function startEdit(id, opts = {}) {
   const el = getEl(id);
   if (el?.type === 'doc') return app.emit('openDoc', id); // lesen dürfen es alle, die es sehen
+  if (el?.type === 'synced') return app.emit('openSynced', id); // geändert wird am Original
   if (!el || (app.viewOnly && !ownNote(el))) return;
   if (el.type === 'card' && !opts.isNew) return app.emit('editCard', id);
   if (el.type === 'scale') return app.emit('editScale', id);
@@ -4158,7 +4160,7 @@ function onMove(e) {
       snapAxis('y');
       let bw = x2 - x, bh = y2 - y;
       // Seitenverhältnis: Umschalt (bei Bildern und Mehrfachauswahl umgekehrt: Umschalt löst es)
-      const ratioDefault = drag.origs.some((o) => ['image', 'emoji'].includes(o.type)) || drag.origs.length > 1;
+      const ratioDefault = drag.origs.some((o) => ['image', 'emoji', 'synced'].includes(o.type)) || drag.origs.length > 1;
       const keep = ratioDefault ? k.length === 2 && !e.shiftKey : e.shiftKey;
       if (keep && ob.w && ob.h) {
         // Mindestgröße einhalten, ohne das Seitenverhältnis zu verlieren
@@ -4375,7 +4377,7 @@ function localResize(e, w, s) {
   if (k.includes('s') || (fromCenter && k.includes('n'))) y2 += my;
   if (k.includes('n') || (fromCenter && k.includes('s'))) y -= my;
   let bw = x2 - x, bh = y2 - y;
-  const keep = ['image', 'emoji'].includes(o.type) ? k.length === 2 && !e.shiftKey : e.shiftKey;
+  const keep = ['image', 'emoji', 'synced'].includes(o.type) ? k.length === 2 && !e.shiftKey : e.shiftKey;
   if (keep && o.w && o.h) {
     const f = Math.max(10 / Math.min(o.w, o.h), k.length === 2 ? Math.max(bw / o.w, bh / o.h) : k === 'e' || k === 'w' ? bw / o.w : bh / o.h);
     const nw = o.w * f, nh = o.h * f;
@@ -4923,7 +4925,7 @@ export function syncEraserCursor() {
 }
 
 // Deckt dieses Element Striche unter ihm zu? Was man nicht sieht, wird nicht wegradiert.
-const COVERING = new Set(['scale', 'sticky', 'card', 'table', 'code', 'file', 'chart', 'image', 'link', 'doc']);
+const COVERING = new Set(['scale', 'sticky', 'card', 'table', 'code', 'file', 'chart', 'image', 'link', 'doc', 'synced']);
 const covers = (el) => alphaOf(el) >= 1 && (COVERING.has(el.type) || (el.type === 'shape' && !!el.fill && el.fill !== 'none' && el.fill !== 'transparent'));
 
 // Zugedeckte Fläche. Runde und eckige Formen füllen ihren Rahmen nicht aus: Bei ihnen zählt nur die Mitte.
@@ -5050,6 +5052,7 @@ stage.addEventListener('dblclick', (e) => {
   const fh = hitInfo(e.target);
   if (fh && fh.el.type === 'file') return app.emit('openFile', fh.el.id);
   if (fh && fh.el.type === 'doc' && !stage.classList.contains('voting')) return app.emit('openDoc', fh.el.id);
+  if (fh && fh.el.type === 'synced' && !stage.classList.contains('voting')) return app.emit('openSynced', fh.el.id);
   if (fh && fh.el.type === 'link' && !fh.el.hidden) return e.target.closest?.('.embed-btn') ? undefined : app.emit('openLinkCard', fh.el.id);
   if (e.target === editor || editor.contains(e.target) || stage.classList.contains('voting') || e.target.closest?.('[data-fold], .flip-btn, [data-scale]')) return;
   if (app.notesOpen && fh && !ownNote(fh.el) && !(fh.el.type === 'frame' && !fh.frameTitle)) {
@@ -6216,7 +6219,7 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (app.tool !== 'select') setTool('select');
       else setSelection([]);
-    } else if (e.key === 'Enter' && app.sel.size === 1 && selectedEls()[0]?.type === 'doc') {
+    } else if (e.key === 'Enter' && app.sel.size === 1 && ['doc', 'synced'].includes(selectedEls()[0]?.type)) {
       e.preventDefault();
       startEdit(selectedEls()[0].id);
     } else if (key === 'v' || key === 'h' || key === 'x' || key === 'z' || (key === 'c' && app.canComment)) setTool(TOOL_KEYS[key]);
@@ -6327,7 +6330,7 @@ window.addEventListener('keyup', (e) => {
 });
 
 /* Zwischenablage über System-Events (funktioniert auch boardübergreifend) */
-const CLIP_PREFIX = 'vibeboard-clipboard:';
+export const CLIP_PREFIX = 'vibeboard-clipboard:';
 
 // Ausgewählte Zellen einer Tabelle (nur dann gelten Kopieren und Einfügen für Zellen statt für die Tabelle)
 function cellClip() {

@@ -637,3 +637,22 @@
   - Kopien von Elementen, Boards und Ordnern, Vorlagen, Bereichsvorlagen, Vorlagenpakete, Versionen, Rückgängig und Wiederherstellen übernehmen den ganzen Text. Ist der Text nicht mehr zugänglich, wird das abgelehnt und gemeldet, statt ein leeres Dokument anzulegen. Das gilt auch für eigene private Dokumente, die gelöscht wurden, bevor der Server neu gestartet oder das Board entladen hat: Private Inhalte hebt er nach dem Löschen nicht auf. Einbettungen, Displays und die Vorschau eines Vorlagenlinks zeigen nur die Karte.
   - Die Suche über alle Boards findet den ganzen Text, die Suche im geöffneten Board Titel und Anfang.
   - Nicht vorgesehen sind Tabellen, Bilder und Farben im Dokument, Schreibmarken anderer Personen, Kommentare an Textstellen und Benachrichtigungen durch @Name.
+
+### REQ-ELEM-051 Synchronisierte Kopien
+- **Seit:** 4.53.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Ein Ausschnitt eines Boards erscheint an anderer Stelle desselben oder eines anderen Boards und folgt dem Original.
+- **Akzeptanzkriterien:**
+  - Ausgangspunkt ist ein Element, eine Auswahl oder ein Frame samt Inhalt. Das Kontextmenü fügt die Kopie auf demselben Board ein oder legt sie für ein anderes Board in die Zwischenablage. Anlegen können Konten, die den Inhalt des Originals kopieren dürfen, Gäste nicht.
+  - Die Kopie ist schreibgeschützt. Verschieben, Skalieren, Sperren und Löschen gehen, der Inhalt ändert sich nur am Original. „Zum Original“, Doppelklick oder die Eingabetaste öffnen es an der richtigen Stelle.
+  - Änderungen am Original erscheinen gebündelt nach wenigen Sekunden. Kommt später etwas in einen kopierten Frame hinein, erscheint es auch in der Kopie.
+  - **Rechte:** Den Inhalt liefert der Server jeder Person einzeln und nur, wenn sie das Board des Originals in diesem Augenblick öffnen darf und es schon kennt: als Besitzer, Mitglied, über Team oder Arbeitsbereich oder weil sie es schon einmal geöffnet hat. Ein offener Link allein oder das Recht der Administration, jedes Board zu öffnen, genügt nicht.
+  - Alle anderen sehen einen neutralen Platzhalter. Er unterscheidet nicht, ob das Recht fehlt oder das Original gelöscht, verborgen oder im Papierkorb ist. Gäste sehen Kopien nur, wenn das Original auf demselben Board liegt.
+  - Ein Entzug wirkt sofort, auch bei offenem Board. Ohne Verbindung zum Server verschwindet der Inhalt spätestens nach drei Minuten, bei einer eindeutigen Ablehnung gleich.
+  - Gespeichert ist auf dem Zielboard nur eine zufällige Kennung, weder Inhalt noch Name oder Adresse des Originals. Die Meldung über eine Änderung nennt beides nicht und geht nur an Personen, die den Inhalt zuletzt erhalten haben.
+  - Private und verborgene Inhalte, Kommentare, Reaktionen, Zuständige und Autoren gehören nie zum Ausschnitt, auch nicht für Personen, die sie am Original sehen. Von Dokumenten und Dateien erscheint nur die Karte. Linien erscheinen, wenn beide Enden im Ausschnitt liegen. Eigene Kartenfelder fehlen.
+  - Vorschaubilder, Einbettungen, Displays, Vorlagen, Bereichsvorlagen, Vorlagenpakete, die Wiedergabe früherer Stände, die Suche, die öffentliche API und PowerPoint- und Visio-Dateien zeigen nur den Platzhalter. Bild- und PDF-Exporte enthalten den Inhalt, wenn die exportierende Person ihn am Original kopieren darf.
+  - Vorlagen und die öffentliche API enthalten auch die Kennung nicht. Duplizierte Boards und JSON-Dateien behalten sie, damit die Verbindung bestehen bleibt; sie gewährt niemandem Zugriff.
+  - Eine Kopie in einer Kopie bleibt ein Platzhalter. Kreise können dadurch nicht entstehen.
+  - „Verbindung lösen“ ersetzt die Kopie nach Rückfrage durch eigene Elemente in der Größe des Originals. Nötig sind „Bearbeiten“ am Zielboard und das Recht, das Original zu kopieren. Hat das Original eine höhere Vertraulichkeitsstufe als das Zielboard, lehnt der Server ab. Dateien und eigene Kartenfelder kommen nur auf demselben Board mit. Linien an der Kopie behalten ein freies Ende.
+  - Grenzen: 200 ausgewählte Elemente, je Kopie 1.000 Elemente und 5 MB, je Board 100 Kopien, je Person und Board 300 verschiedene Ausschnitte. Wird ein Original zu groß, sagt der Platzhalter das, gekürzt wird nicht.
+  - Das Ansehen einer Kopie zählt am Original weder als Besuch noch als Nutzung des Links.

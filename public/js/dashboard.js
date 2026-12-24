@@ -700,7 +700,7 @@ function renderClassFilter(list) {
 
 const HIT_TYPES = {
   sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), frame: T('Frame'), card: T('Karte'), table: T('Tabelle'),
-  code: T('Code'), image: T('Bild'), file: T('Datei'), comment: T('Kommentar'), chart: T('Diagramm'), scale: T('Zustimmungsskala'),
+  code: T('Code'), image: T('Bild'), file: T('Datei'), comment: T('Kommentar'), chart: T('Diagramm'), scale: T('Zustimmungsskala'), synced: T('Synchronisierte Kopie'),
 };
 const searchValue = () => document.getElementById('dash-search').value.trim();
 let hits = { q: '', state: 'idle', boards: [], more: false };

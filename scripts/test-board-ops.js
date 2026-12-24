@@ -1665,6 +1665,186 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual([{ author: 'A' }, {}, { backdrop: false }, { anon: true }].map((o) => copied({ id: 'x', type: 'shape', locked: true, ...o }).backdrop), [false, true, false, false]);
   }
 
+  /* ---- Synchronisierte Kopien: nur der Verweis am Element, Grenze je Board, Meldung nur an die, die den Inhalt haben ---- */
+  {
+    const { sanitizeElement } = require('../lib/sanitize'), { shown, copied } = require('../lib/public-content'), { toApi } = require('../lib/api-elements');
+    const watch = require('../lib/synced-watch'), synced = require('../lib/synced');
+    const REF = 'r'.repeat(24), copy = (id, o = {}) => ({ id, type: 'synced', x: 0, y: 0, w: 100, h: 100, z: 1, syncRef: REF, ...o });
+    const clean = sanitizeElement(copy('s', { text: 'X', title: 'X', link: 'https://example.org', src: 'X', runs: [], locked: true }));
+    assert.deepStrictEqual(Object.keys(clean).sort(), ['h', 'id', 'locked', 'syncRef', 'type', 'w', 'x', 'y', 'z']);
+    for (const bad of ['kurz', 5, {}, `${REF}x`, '"><script>'.padEnd(24, 'x')]) assert.strictEqual(sanitizeElement(copy('s', { syncRef: bad })).syncRef, undefined);
+    assert.strictEqual(sanitizeElement({ id: 'n', type: 'sticky', text: '', syncRef: REF }).syncRef, undefined, 'Verweis an einer Notiz');
+    for (const out of [shown(clean), copied(clean), toApi(clean, { full: true })]) assert.ok(out.type === 'synced' && !JSON.stringify(out).includes(REF), 'Verweis geht hinaus');
+
+    const b = board([{ id: 'n1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'alt', z: 1 }]), ed = person(b, 2, 'editor');
+    const reply = send(b, ed, ...Array.from({ length: 101 }, (_, i) => ({ op: 'upsert', el: copy('s' + i) })));
+    assert.strictEqual([...b.elements.values()].filter((e) => e.type === 'synced').length, 100, 'Grenze je Board');
+    assert.strictEqual(reply.blocked, 'syncedLimit');
+    assert.strictEqual(send(b, ed, { op: 'upsert', el: copy('s0', { x: 50 }) }).blocked, undefined, 'Verschieben an der Grenze');
+    send(b, ed, { op: 'upsert', el: copy('n1') }, { op: 'upsert', el: { id: 's1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'x', z: 1 } });
+    assert.ok(b.elements.get('n1').text === 'alt' && b.elements.get('s1').type === 'synced', 'Wechsel der Art');
+
+    // Ausschnitt: Reihenfolge der Ebenen, Linien nur mit beiden Enden, zu Großes wird nicht gekürzt
+    const line = (id, from, to) => ({ id, type: 'connector', from, to, z: 9 }), note = (id, x, o = {}) => ({ id, type: 'sticky', x, y: 10, w: 20, h: 20, text: id, z: 5, ...o });
+    const src = board([frame('f', 0), note('a', 10, { layer: 'l_frei' }), note('b', 40, { z: 7 }), note('weg', 900), line('ab', { id: 'a' }, { id: 'b' }), line('aus', { id: 'a' }, { id: 'weg' })], LOCKED);
+    const got = synced.content(src, ['f']).data;
+    assert.deepStrictEqual(got.elements.map((e) => [e.id, e.z, e.layer]), [['f', 1, undefined], ['b', 2, undefined], ['ab', 3, undefined], ['a', 4, undefined]]);
+    assert.deepStrictEqual(got.box, { x: 0, y: 0, w: 400, h: 300 });
+    assert.strictEqual(synced.content(src, ['fehlt']), null);
+    const many = synced.content(board([frame('f', 0), ...Array.from({ length: 1000 }, (_, i) => note('m' + i, 10))]), ['f']).data;
+    assert.ok(many.big === true && !many.elements, 'zu viele Elemente');
+
+    // Meldungen
+    const told = (c) => c.res.queue2.filter((m) => m.type === 'synced').length;
+    const there = board([]), has = person(there, 5, 'viewer'), not = person(there, 6, 'viewer');
+    for (const c of [has, not]) {
+      c.res.queue2 = [];
+      c.res.push = (m) => c.res.queue2.push(m);
+    }
+    watch.add(src.id, there.id, '5');
+    const since = watch.mark();
+    boards.kickWhere(src.id, () => false, 'access');
+    assert.ok(told(has) === 1 && told(not) === 0 && watch.cutSince(src.id, since) && !watch.cutSince(b.id, since), 'Entzug wird sofort gemeldet');
+    assert.deepStrictEqual(has.res.queue2, [{ type: 'synced' }], 'Meldung nennt nichts');
+    watch.add(src.id, there.id, '5'); // jede Meldung gilt einmal, bis der Browser wieder nachfragt
+    const writer = person(src, 2, 'editor');
+    for (let i = 0; i < 20; i++) send(src, writer, { op: 'upsert', el: note('b', 40 + i) });
+    assert.strictEqual(told(has), 1, 'Änderungen werden gebündelt');
+    await new Promise((r) => setTimeout(r, watch.WAIT_MS + 400));
+    assert.ok(told(has) === 2 && told(not) === 0, 'eine Meldung für viele Änderungen');
+
+    // Prüfsumme des Ausschnitts: Unbeteiligtes ändert sie nicht, alles Sichtbare und jede Änderung der Sichtbarkeit schon
+    const look = board([frame('f', 0), note('a', 10), note('b', 40), note('weit', 900), note('kind', 200), line('ast', { id: 'a' }, { id: 'kind' }), { ...frame('zu', 5000), w: 50, h: 50 }], { layers: [{ id: 'l1', name: 'x' }] });
+    look.elements.set('ast', { ...look.elements.get('ast'), mind: true });
+    let was = synced.content(look, ['f']).stand;
+    const step = (what, changes, el, session) => {
+      if (el) look.elements.set(el.id, { ...look.elements.get(el.id), ...el });
+      if (session) Object.assign(look.session, session);
+      look.seq++;
+      const now = synced.content(look, ['f'])?.stand;
+      assert.strictEqual(now !== was, changes, what);
+      was = now;
+    };
+    step('nichts', false);
+    step('Unbeteiligtes', false, { id: 'weit', text: 'neu' });
+    step('Autor', false, { id: 'a', author: 'Wer' });
+    step('Text', true, { id: 'a', text: 'neu' });
+    step('hinein', true, { id: 'weit', x: 100 });
+    step('hinaus', true, { id: 'weit', x: 900 });
+    step('eingeklappt', true, { id: 'a', collapsed: true });
+    step('ausgeklappt', true, { id: 'a', collapsed: undefined });
+    step('privat', true, { id: 'b', priv: '9' });
+    step('aufgedeckt', true, { id: 'b', priv: undefined });
+    step('Ebene', true, { id: 'a', layer: 'l1' });
+    step('Hintergrund', true, null, { background: '#fff3bf' });
+    step('verdeckter Rahmen darüber', true, { id: 'zu', x: 40, y: 10, concealed: true });
+    step('wieder offen', true, { id: 'zu', x: 5000, concealed: undefined });
+    step('Rahmen selbst verdeckt', true, { id: 'f', concealed: true });
+    assert.strictEqual(synced.content(look, ['f']), null, 'verdeckter Rahmen');
+    step('und offen', true, { id: 'f', concealed: undefined });
+    look.elements.get('a').text = 'an Ort und Stelle'; // so ändert lib/boards.js nichts, auffallen muss es trotzdem
+    step('dasselbe Objekt', true);
+
+    // Abrufen: Datenbank und Rechte nachgebaut
+    const auth = require('../lib/auth'), real = { query: db.query, many: boards.accessMany, access: boards.access };
+    const refs = (n, kind = 'ref') => Array.from({ length: n }, (_, i) => `${kind}${i}`.padEnd(24, 'x')); // jeder Ausschnitt mit eigener Kennung
+    let areas = [], role = 'viewer', asked = 0;
+    db.query = async (sql, args) => {
+      if (/synced_areas a JOIN/.test(sql)) return { rows: areas.filter((a) => args[0].includes(a.id)) };
+      if (/board_visits/.test(sql)) asked++;
+      return { rows: [], rowCount: 0 };
+    };
+    boards.accessMany = async (ids) => {
+      asked++;
+      return ids.filter(Boolean).map((id) => ({ board: { id, name: 'S', owner_id: 1, copy_policy: 'all', member_role: role }, role }));
+    };
+    boards.access = async (id) => ({ board: { id }, role: 'viewer' });
+    const copies = (n, kind) => board(refs(n, kind).map((r, i) => copy('k' + i, { syncRef: r })));
+    // Längster Halt der Ereignisschleife während fn
+    const stall = async (fn) => {
+      let last = performance.now(), worst = 0;
+      const beat = () => {
+        worst = Math.max(worst, performance.now() - last);
+        last = performance.now();
+      };
+      const timer = setInterval(beat, 2);
+      await new Promise((r) => setTimeout(r, 20));
+      worst = 0;
+      const out = await fn();
+      await new Promise((r) => setTimeout(r, 5));
+      beat();
+      clearInterval(timer);
+      return { out, ms: Math.round(worst) };
+    };
+    try {
+      // 100 Ausschnitte mit je einem Bild von 4,9 MB: Es wird nur gerechnet, was in die Antwort passt, der Rest steht unter later
+      const image = 'data:image/png;base64,' + 'A'.repeat(4.9 * 1024 * 1024);
+      const big = board([{ id: 'img', type: 'image', x: 0, y: 0, w: 9, h: 9, z: 1, src: image }, ...refs(100).map((_, i) => note('n' + i, 100))]), to = copies(100), me = { id: 71, role: 'user' };
+      areas = refs(100).map((id, i) => ({ id, board_id: big.id, element_ids: ['img', 'n' + i], updated_at: 't' }));
+      const first = await stall(() => synced.read(to.id, me, 'viewer', refs(100).join()));
+      assert.ok(Object.keys(first.out.areas).length === 2 && first.out.later.length === 98, 'Antwortgrenze');
+      const have = new Map();
+      for (let i = 0; have.size < 100 && i < 60; i++) for (const [k, a] of Object.entries((await synced.read(to.id, me, 'viewer', refs(100).map((r) => (have.has(r) ? `${r}:${have.get(r)}` : r)).join())).areas)) have.set(k, a.stand);
+      assert.strictEqual(have.size, 100, 'nach und nach kommt alles');
+      send(big, person(big, 2, 'editor'), { op: 'upsert', el: note('fremd', 9000) });
+      const calm = await stall(() => synced.read(to.id, me, 'viewer', refs(100).map((r) => `${r}:${have.get(r)}`).join()));
+      assert.ok(Object.values(calm.out.areas).length === 100 && Object.values(calm.out.areas).every((a) => a.same), 'Unbeteiligte Änderung: alles gleich');
+
+      // Zu große Frames werden nicht serialisiert, viele Frames auf einem vollen Board halten niemanden auf
+      const huge = board([frame('f', 0), ...Array.from({ length: 30 }, (_, i) => ({ id: 'i' + i, type: 'image', x: 9, y: 9, w: 9, h: 9, z: 1, src: image + i }))]);
+      areas = refs(100, 'gross').map((id) => ({ id, board_id: huge.id, element_ids: ['f'], updated_at: 't' }));
+      const over = await stall(() => synced.read(copies(100, 'gross').id, { id: 72, role: 'user' }, 'viewer', refs(100, 'gross').join()));
+      assert.ok(Object.values(over.out.areas).length === 100 && Object.values(over.out.areas).every((a) => a.big && !a.elements), 'zu große Frames');
+      const full = board([...refs(100).map((_, i) => frame('f' + i, i * 500)), ...Array.from({ length: 20000 }, (_, i) => note('m' + i, (i % 100) * 500 + 10))]);
+      areas = refs(100, 'voll').map((id, i) => ({ id, board_id: full.id, element_ids: ['f' + i], updated_at: 't' }));
+      const wide = await stall(() => synced.read(copies(100, 'voll').id, { id: 73, role: 'user' }, 'viewer', refs(100, 'voll').join()));
+      assert.ok(Object.values(wide.out.areas).some((a) => a.elements?.length === 201), 'volles Board');
+      console.log(`Synchronisierte Kopien, längster Halt: große Bilder ${first.ms} ms, unbeteiligte Änderung ${calm.ms} ms, zu große Frames ${over.ms} ms, 100 Frames mit 20000 Elementen ${wide.ms} ms`);
+      // Weite Grenze, weil Testrechner schwanken. Vorher waren es mehrere Sekunden
+      for (const [what, r] of Object.entries({ first, calm, over, wide })) assert.ok(r.ms < 600, `${what}: hält ${r.ms} ms an`);
+
+      // Entzug während des Rechnens, auch ohne Angabe eines Boards: neu gefragt, dann fehlt es ohne Hinweis
+      areas = [{ id: refs(1, 'einzeln')[0], board_id: src.id, element_ids: ['f'], updated_at: 't' }];
+      const single = copies(1, 'einzeln'), read = (user, fresh) => synced.read(single.id, { id: user, role: 'user' }, 'viewer', refs(1, 'einzeln')[0], fresh);
+      assert.ok((await read(74)).areas[refs(1, 'einzeln')[0]].elements.length, 'Gegenprobe');
+      const during = async (change, fresh) => {
+        const load = boards.accessMany;
+        boards.accessMany = async (...a) => {
+          const out = await load(...a);
+          boards.accessMany = load;
+          change();
+          return out;
+        };
+        return read(75, fresh);
+      };
+      const nothing = { areas: {} };
+      assert.deepStrictEqual(await during(() => {
+        role = null;
+        boards.kickUser(src.id, 75);
+      }), nothing, 'Entzug am Original');
+      role = 'viewer';
+      assert.deepStrictEqual(await during(() => boards.kickSessions(() => false), async () => null), nothing, 'Sitzung beendet');
+      assert.ok((await during(() => boards.kickSessions(() => false), async () => ({ id: 75, role: 'user' }))).areas[refs(1, 'einzeln')[0]], 'Abmeldung einer anderen Person');
+
+      // Unbekannt und verboten: gleiche Antwort, gleich viele Abfragen
+      role = null;
+      asked = 0;
+      assert.deepStrictEqual(await read(76), nothing, 'ohne Zugriff');
+      const forbidden = asked;
+      areas = [];
+      asked = 0;
+      assert.deepStrictEqual(await read(76), nothing, 'unbekannt');
+      assert.ok(asked === forbidden && asked === 2, `Abfragen: ${asked} und ${forbidden}`);
+
+      // Ein Konto kann den Server nicht dauerhaft beschäftigen
+      auth.addToLimit('synced-work:77', 600000, 1e9 + 1);
+      await assert.rejects(() => read(77), (e) => e.status === 429);
+    } finally {
+      db.query = real.query;
+      Object.assign(boards, { accessMany: real.many, access: real.access });
+    }
+  }
+
   /* ---- Einzeiliger Freitext ---- */
   {
     const { plainText } = require('../lib/plain-text');

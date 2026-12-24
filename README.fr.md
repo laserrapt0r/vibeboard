@@ -285,6 +285,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Vue par défaut :** Les propriétaires choisissent sur quoi s’ouvre un tableau : canevas, cadre, kanban, chronologie, matrice ou plan, au besoin en mode focus avec ce seul contenu. Le focus est un affichage, pas une protection d’accès.
 - **Notes du tableau :** Panneau latéral pour du texte mis en forme sur l’ensemble du tableau, avec renvois vers des éléments, édition à plusieurs et impression en PDF.
 - **Documents sur le tableau :** Textes longs mis en forme : titres, listes, listes à cocher, citations, code et liens. Sur le tableau, une carte montre le titre et le début ; le texte s’ouvre dans sa propre vue avec plan, édition à plusieurs, import et export Markdown et impression en PDF.
+- **Copies synchronisées :** un élément, une sélection ou un cadre avec son contenu apparaît de nouveau sur le même tableau ou sur un autre. La copie suit l’original et se modifie là-bas. Chacun ne voit que ce qu’il peut ouvrir dans l’original ; les autres voient un emplacement neutre. « Détacher » en fait des éléments normaux.
 
 ### Rétrospectives
 - **Déroulement guidé** (bouton 🔁) : Check-in → Revue → Collecter → Révéler → Regrouper → Voter → Discuter →
@@ -801,6 +802,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_news` | Messages d’état des tableaux avec leur auteur |
 | `teams`, `team_members`, `folders`, `folder_boards` | Équipes, adhésions, dossiers |
 | `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Espaces de travail : aperçu, sections, membres, tableaux |
+| `synced_areas` | Copies synchronisées : quelle partie de quel tableau une copie affiche, sans contenu |
 | `board_recordings` | Visites guidées enregistrées avec piste temporelle et piste audio facultative |
 | `team_invitations`, `pending_invites` | Invitations en attente dans des équipes ou à des adresses sans compte (adresse, rôle, personne qui invite ; 30 jours au maximum) |
 | `team_domains`, `team_links`, `team_left` | Domaines d’e-mail et liens d’invitation (uniquement sous forme de hash) des équipes ; qui est parti, afin que personne ne soit réintégré automatiquement |
@@ -888,6 +890,7 @@ lib/
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
+  synced.js, synced-watch.js  Synchronisierte Kopien: Rechte und Inhalt je Person, Meldung bei Änderungen
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)

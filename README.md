@@ -275,6 +275,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Default view:** Board owners choose what a board opens with: canvas, frame, kanban, timeline, matrix or outline, optionally in focus mode with only that content. Focus is a display setting, not access protection.
 - **Board notes:** A side panel for formatted text about the whole board, with references to elements, shared editing and printing to PDF.
 - **Documents on the board:** Longer formatted texts with headings, lists, checklists, quotes, code and links. A card on the board shows the title and the beginning; the text opens in its own view with an outline, shared editing, Markdown import and export, and printing to PDF.
+- **Synchronized copies:** Show an element, a selection or a frame with its content again on the same or another board. The copy follows the original and is edited there. Everyone sees only what they may open at the source; others see a neutral placeholder. “Detach” turns the copy into normal elements.
 
 ### Retrospectives
 - **Guided flow** (🔁 button): Check-in → Look back → Collect → Reveal → Group → Vote → Discuss → Action items →
@@ -789,6 +790,7 @@ All data is stored in your own PostgreSQL database:
 | `board_news` | Status updates of boards with their author |
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, memberships, folders |
 | `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Workspaces: overview, sections, members, boards |
+| `synced_areas` | Synchronized copies: which part of which board a copy refers to, without content |
 | `board_recordings` | Recorded walkthroughs with time track and optional audio track |
 | `team_invitations`, `pending_invites` | Open invitations to teams or to addresses without an account (address, role, inviting person; at most 30 days) |
 | `team_domains`, `team_links`, `team_left` | Email domains and invitation links (only as a hash) of teams; who left or was removed, so that nobody is added again automatically |
@@ -876,6 +878,7 @@ lib/
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
+  synced.js, synced-watch.js  Synchronisierte Kopien: Rechte und Inhalt je Person, Meldung bei Änderungen
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)

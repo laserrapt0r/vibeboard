@@ -120,6 +120,7 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 | `pen` | no | position, rotation, lock |
 | `file` | no | position, size, `alt` |
 | `chart` | no | position, size, `title` |
+| `synced` | no | position, size, lock. A synchronized copy; the API returns only this placeholder, never the source or its content |
 | `scale` | yes | all listed fields |
 | `doc` | yes, with `markdown` | position, size, `title` |
 
