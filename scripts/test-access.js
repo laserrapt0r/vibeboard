@@ -2634,7 +2634,9 @@ async function linkCards(people) {
   await owner.json('POST', `${url}/members`, { email: 'commenter@example.org', role: 'commenter', notify: false });
   for (const p of [viewer, people.commenter, stranger, visitor]) check([403, 404].includes((await ask(p, 'http://127.0.0.1/')).status), `Links: ${p.name} fordert eine Vorschau an`);
   check((await ask(editor, '')).status === 400 && (await ask(editor, { a: 1 })).status === 400, 'Links: Unsinn angenommen');
-  const inside = await Promise.all([BASE, 'http://127.0.0.1/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/', 'http://10.0.0.1/', 'http://localhost/', 'file:///etc/passwd'].map((t) => ask(editor, t)));
+  // Zwei je Person zugleich, jeder Fehlschlag dauert 1,5 Sekunden: alle auf einmal wären länger unterwegs, als call wartet
+  const inside = [];
+  for (const some of [[BASE, 'http://127.0.0.1/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/'], ['http://10.0.0.1/', 'http://localhost/', 'file:///etc/passwd']]) inside.push(...await Promise.all(some.map((t) => ask(editor, t))));
   check(inside.every((r) => r.status === 422) && new Set(inside.map((r) => r.text)).size === 1, `Links: interne Adressen unterscheidbar ${inside.map((r) => r.status)}`);
 
   check((await frames(viewer, `/board/${id}`)) === 'https://video.example.org https://*.example.com', 'Links: frame-src auf dem Board');
