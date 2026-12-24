@@ -718,6 +718,70 @@ async function sending(Sync, posts, tick, assert) {
   await tick();
   assert.ok(posts.length === 3 && !s.sending.length, 'die Kette sendet nichts noch einmal');
 
+  // Ziehen einer großen Auswahl über eine langsame Leitung: Während ein Paket unterwegs ist, entstehen keine weiteren. Die Zwischenstände fassen sich
+  // zusammen, und der Aufwand je Antwort wächst mit der Zahl der Elemente, nicht mit ihrem Quadrat.
+  {
+    const count = 2000, steps = 25;
+    s = fresh();
+    let reads = 0, most = 0, seq = 5;
+    const els = Array.from({ length: count }, (_, i) => note(`z${i}`, { w: 10 })), server = new Map();
+    const answer = async () => {
+      const part = s.sending[0], post = posts.at(-1);
+      // Zugriffe auf die Operationen zählen statt Zeit zu messen
+      part.forEach((o, i) => (part[i] = new Proxy(o, { get: (x, k) => (reads++, x[k]) })));
+      for (const o of post.body.ops) server.set((o.el || o).id, { ...server.get((o.el || o).id), ...(o.el || o.set) });
+      post.answer(200, good(++seq));
+      await tick();
+    };
+    for (let step = 1; step <= steps; step++) {
+      els.forEach((el, i) => {
+        const next = { ...el, x: step };
+        s.upsert(next, el);
+        els[i] = next;
+      });
+      await tick();
+      most = Math.max(most, s.sending.length);
+      if (step % 5 === 0) await answer();
+    }
+    assert.strictEqual(most, 1, 'höchstens ein Paket unterwegs');
+    while (s.sending.length) await answer();
+    assert.ok(posts.length <= steps / 5 + 1, `${posts.length} Pakete statt ${steps}`);
+    assert.ok(reads < posts.length * count * 60, `Aufwand je Antwort wächst gerade: ${reads} Zugriffe`);
+    assert.ok(els.every((el) => server.get(el.id).x === steps) && !s.queue.size, 'der letzte Stand ist angekommen');
+  }
+
+  // Viele Änderungen an Tabellen: in Paketen, die der Server annimmt, vollständig und in der Reihenfolge
+  {
+    s = fresh();
+    for (let i = 0; i < 400; i++) s.op({ op: 'tpatch', id: 'tab', cells: [[i, 0, `z${i}`]] });
+    await tick();
+    const got = [];
+    let last = 0, most = 0;
+    for (let seq = 6; s.sending.length && seq < 30; seq++) {
+      assert.ok(posts.length > last, 'das nächste Paket geht hinaus');
+      last = posts.length;
+      const { ops } = posts.at(-1).body;
+      most = Math.max(most, ops.length);
+      got.push(...ops.map((o) => o.cells[0][0]));
+      posts.at(-1).answer(200, good(seq));
+      await tick();
+    }
+    assert.ok(most <= 150 && got.length === 400 && got.every((r, i) => r === i), `Pakete bis ${most}, ${got.length} Änderungen`);
+  }
+
+  // Umbauten einer großen Tabelle kosten den Server mehr als einzelne Zellen: Davon kommen weniger in ein Paket
+  {
+    const TableOps = globalThis.TableOps = require('../public/js/table-ops.js');
+    const prev = { id: 'gross', type: 'table', rows: 200, cols: 50, cells: Array.from({ length: 200 }, () => Array(50).fill('Text '.repeat(40))), styles: [] };
+    s = fresh();
+    for (let i = 0; i < 60; i++) s.op({ op: 'tstruct', id: 'gross', action: 'insertRows', at: 0, count: 1, prev });
+    s.flush();
+    assert.ok(s.sending.length > 1 && s.sending.every((part) => part.length * TableOps.work(prev, part[0]) <= 1.5e6) && s.sending.flat().length === 60, 'Aufwand je Paket');
+    clearTimeout(s.flushTimer);
+  }
+
+  await inOrder(fresh, good, posts, tick, assert);
+
   // Zu langsam angekommen (408): nichts ist verloren
   s = fresh();
   s.upsert(note('n1'));
@@ -764,6 +828,167 @@ async function sending(Sync, posts, tick, assert) {
   assert.ok(posts.length === 2 && posts[1].body.ops.length === 1 && posts[1].body.ops[0].key === key, 'nur der Kommentar');
   posts[1].answer(200, good(7));
   await tick();
+}
+
+// Reihenfolge zwischen den beiden Schlangen des Browsers. Der echte Server rechnet: Egal wie lange Antworten dauern und welche Pakete dabei entstehen,
+// am Ende steht dasselbe da, wie wenn jede Änderung sofort und einzeln angekommen wäre.
+async function inOrder(fresh, good, posts, tick, assert) {
+  process.env.LOG_LEVEL = 'silent';
+  const db = require('../lib/db');
+  db.query = async () => ({ rows: [], rowCount: 0 });
+  const boards = require('../lib/boards'), TableOps = globalThis.TableOps = require('../public/js/table-ops.js');
+  const sticky = (id, o) => ({ id, type: 'sticky', x: 0, y: 0, w: 9, h: 9, z: 1, text: '', author: '', ...o });
+  const card = (id, o) => ({ id, type: 'card', x: 0, y: 0, w: 9, h: 9, z: 1, title: id, ...o });
+  const sheet = () => ({ id: 't', type: 'table', x: 0, y: 0, w: 90, h: 90, z: 1, rows: 3, cols: 3, cells: Array.from({ length: 3 }, () => ['', '', '']), styles: [] });
+  const field = (n) => ({ op: 'cardFields', action: 'add', item: { id: `cf_feld${n}`, name: `F${n}`, type: 'text' } });
+  const server = () => {
+    const b = { id: 'b', session: {}, elements: new Map(), owners: new Map(), dirty: new Set(), deleted: new Set(), trash: new Map(), timer: 1, opSeq: 1, tableSeen: new Set(), seq: 0 };
+    const who = { res: { poll: true, push() {} }, user: { name: 'P', clientId: 'c' }, role: 'editor', uid: '1' };
+    b.take = (ops) => {
+      boards.cache.set('b', b);
+      return boards.applyOps(b, boards.expandPatches(b, JSON.parse(JSON.stringify(ops)), '1'), who);
+    };
+    b.shown = () => JSON.stringify([[...b.elements.values()].map(({ updatedAt, ...e }) => e).sort((p, q) => (p.id < q.id ? -1 : 1)), (b.session.cardFields || []).map((f) => f.id)]);
+    return b;
+  };
+  const turn = () => new Promise((r) => setImmediate(r));
+
+  // Der Import legt Felder an und gleich danach Karten, die sie benutzen, während ein Paket unterwegs ist
+  let s = fresh(), b = server();
+  s.upsert(sticky('vorher'));
+  await tick();
+  s.op(field(1000));
+  s.flush();
+  s.upsert(card('karte', { cf_feld1000: 'Wert' }));
+  const drain = async () => {
+    for (let i = 0, n = 0; s.sending.length && i < 50; i++) {
+      for (; n < posts.length; n++) {
+        b.take(posts[n].body.ops);
+        posts[n].answer(200, good(6 + n));
+      }
+      await tick();
+    }
+  };
+  await drain();
+  assert.strictEqual(b.elements.get('karte')?.cf_feld1000, 'Wert', 'Feldwerte aus dem Import kommen an');
+
+  // Tippen, Editor schließen, rückgängig
+  s = fresh();
+  b = server();
+  b.take([{ op: 'upsert', el: sticky('n') }]);
+  s.upsert(sticky('vorher'));
+  await tick();
+  s.op({ op: 'ttext', id: 'n', field: 'text', ops: [{ p: 0, i: 'Hallo' }], base: 1e9, opId: 'x1' });
+  s.upsert(sticky('n'), sticky('n', { text: 'Hallo' }));
+  await drain();
+  assert.strictEqual(b.elements.get('n').text, '', 'Rückgängig gilt nach dem Tippen');
+
+  // Wer auf flush wartet, wartet auch auf das Folgepaket
+  s = fresh();
+  s.upsert(sticky('a'));
+  await tick();
+  s.upsert(sticky('b'));
+  let done = false;
+  s.flush().then(() => (done = true));
+  posts[0].answer(200, good(6));
+  await tick();
+  assert.ok(posts.length === 2 && !done, 'das Folgepaket ist noch unterwegs');
+  posts[1].answer(200, good(7));
+  await tick();
+  assert.ok(done, 'jetzt ist alles beantwortet');
+
+  // Beim Ziehen ändert sich nichts daran, dass Zwischenstände zusammenfallen, auch wenn daneben jemand abstimmt oder kommentiert
+  s = fresh();
+  s.upsert(sticky('a'));
+  await tick();
+  for (let i = 1; i < 50; i++) {
+    s.upsert(sticky('a', { x: i }), sticky('a', { x: i - 1 }));
+    s.op({ op: 'vote', elId: 'anderes', delta: 1 });
+  }
+  posts[0].answer(200, good(6));
+  await tick();
+  assert.ok(posts.length === 2 && posts[1].body.ops.filter((o) => o.op === 'patch').length === 1 && !s.unsent().length, 'ein Paket, ein Stand');
+  posts[1].answer(200, good(7));
+  await tick();
+
+  let seed = 11;
+  const rnd = (n) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return Math.floor(seed / 2147483648 * n);
+  };
+  for (let round = 0; round < 400; round++) {
+    s = fresh();
+    b = server();
+    const direct = server(), els = new Map(), trace = [];
+    const seen = { n: 0, seq: 5 };
+    const both = (op) => {
+      trace.push(JSON.stringify(op));
+      const reply = direct.take([op]);
+      assert.ok(!reply.blocked && !reply.refused, `der Ablauf ist erlaubt: ${trace.at(-1)} ${JSON.stringify(reply)}`);
+    };
+    const put = (next, prev) => {
+      both(prev ? { op: 'patch', id: next.id, set: Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(prev[k]))), unset: [] } : { op: 'upsert', el: next });
+      s.upsert(next, prev);
+      els.set(next.id, next);
+    };
+    let fields = 0;
+    for (let i = 0; i < 30; i++) {
+      const id = ['n', 'm', 'k', 't'][rnd(4)], el = els.get(id);
+      const kind = rnd(8);
+      if (!el) put(id === 't' ? sheet() : id === 'k' ? card('k') : sticky(id));
+      else if (kind === 0) {
+        both({ op: 'delete', id });
+        s.remove(id, el);
+        els.delete(id);
+      } else if (kind === 1) {
+        const op = field(1000 + fields++);
+        both(op);
+        s.op(op);
+      } else if (kind === 2 || kind === 3) put({ ...el, x: el.x + 1 + rnd(5) }, el);
+      else if (id === 't') {
+        const op = kind === 4 && el.rows < 8 ? { op: 'tstruct', id, action: 'insertRows', at: rnd(el.rows + 1), count: 1, opId: `o${round}-${i}` }
+          : { op: 'tpatch', id, cells: [[rnd(3), rnd(3), `z${i}`]], opId: `o${round}-${i}` };
+        const next = op.op === 'tstruct' ? TableOps.applyStruct(el, op) : TableOps.applyPatch(el, op);
+        if (kind === 5) put({ ...el, cells: el.cells.map((row, r) => row.map((c, k) => (r === 0 && k === 0 ? `ganz${i}` : c))) }, el);
+        else {
+          both(op);
+          s.op({ ...op, prev: el });
+          els.set(id, next);
+        }
+      } else if (id === 'k') put({ ...el, ...(fields ? { [`cf_feld${1000 + rnd(fields)}`]: `w${i}` } : { title: `t${i}` }) }, el);
+      else if (kind < 6) {
+        // Höchstens eine Eingabe je Text ist unterwegs, wie bei TextSession
+        const open = [...s.sending.flat(), ...s.unsent()].some((o) => o.op === 'ttext' && o.id === id);
+        if (open) continue;
+        const op = { op: 'ttext', id, field: 'text', ops: [{ p: 0, i: `s${i}` }], base: 1e9, opId: `x${round}-${i}` };
+        both(op);
+        s.op(op);
+        els.set(id, { ...el, text: `s${i}${el.text}` });
+      } else put({ ...el, text: `ganz${i}` }, el);
+      // Antworten kommen irgendwann
+      if (rnd(3) === 0) s.flush();
+      if (rnd(3) === 0) {
+        await turn();
+        for (; seen.n < posts.length; seen.n++) {
+          b.take(posts[seen.n].body.ops);
+          posts[seen.n].answer(200, good(++seen.seq));
+        }
+        for (let k = 0; k < 3; k++) await turn();
+      }
+    }
+    for (let k = 0; k < 100 && (s.sending.length || s.pending); k++) {
+      s.flush();
+      await turn();
+      for (; seen.n < posts.length; seen.n++) {
+        b.take(posts[seen.n].body.ops);
+        posts[seen.n].answer(200, good(++seen.seq));
+      }
+      await turn();
+    }
+    clearTimeout(s.flushTimer);
+    assert.strictEqual(b.shown(), direct.shown(), `Ablauf ${round}:\n${trace.join('\n')}\nPakete:\n${posts.map((p) => JSON.stringify(p.body.ops)).join('\n')}`);
+  }
+  console.log('Reihenfolge der Änderungen: bestanden');
 }
 
 (async () => {

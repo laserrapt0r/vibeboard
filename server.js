@@ -16,7 +16,7 @@ const setup = require('./lib/setup');
 const versions = require('./lib/version');
 const createShutdown = require('./lib/shutdown');
 const { Router } = require('./lib/router');
-const { isConnectionError, HttpError, bodyDeadline, BODY_LIMITS, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
+const { isConnectionError, HttpError, bodyDeadline, releaseBody, watchReceiver, BODY_LIMITS, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
 const pkg = require('./package.json');
 const settings = require('./lib/settings');
 const legalHold = require('./lib/legal-hold');
@@ -219,6 +219,7 @@ async function handle(req, res, reqId) {
   });
   securityHeaders(req, res);
   bodyDeadline(req, res);
+  watchReceiver(res);
   req._res = res; // für die Kopfzeile zur Leerlaufgrenze (lib/auth.js)
   try {
     const url = new URL(req.url, 'http://localhost');
@@ -250,6 +251,8 @@ async function handle(req, res, reqId) {
     // Die Request-ID hilft, eine Fehlermeldung im Protokoll wiederzufinden
     if (!res.headersSent) json(res, e.status || 500, e.status && e.status < 500 ? { error: i18n.tr(e.message), ...(e.code ? { code: e.code } : {}) } : { error: i18n.tr('Interner Serverfehler'), requestId: reqId }, { ...([408, 413].includes(e.status) ? { Connection: 'close' } : {}), ...(e.status === 429 && e.retryAfter ? { 'Retry-After': String(e.retryAfter) } : {}) });
     else res.end();
+  } finally {
+    releaseBody(req); // Erst jetzt arbeitet niemand mehr mit dem Inhalt
   }
 }
 
@@ -276,6 +279,7 @@ async function start() {
   // Vor den ersten Anfragen, aber nie ein Grund, nicht zu starten
   await require('./lib/credentials').protect().catch((err) => log.error('Zugangsdaten konnten nicht verschlüsselt werden, der nächste Start versucht es wieder', { err }));
   await require('./lib/folder-copy').tidy().catch((err) => log.error('Abgebrochene Kopien von Ordnern konnten nicht aufgeräumt werden', { err }));
+  await require('./lib/auth').measurePace().catch((err) => log.warn('Rechenzeit für Kennwörter nicht gemessen', { err }));
   setup.scheduleCleanup();
   server.listen(PORT, HOST, () => {
     log.info(`vibeboard ${pkg.version} läuft auf http://localhost:${PORT}`, { host: HOST, port: PORT });
@@ -290,6 +294,8 @@ const shutdown = createShutdown({
   open: boards.unsavedBoards,
   finish: async () => {
     await require('./lib/activity').stop();
+    require('./lib/saml').stop();
+    await require('./lib/outbox').settle(4000);
     await db.pool.end();
   },
   exit: (code) => process.exit(code),

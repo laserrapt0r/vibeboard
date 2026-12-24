@@ -519,8 +519,37 @@ const SEEDS = {
     await c.query('DELETE FROM legal_holds WHERE id = $1', [hold]);
     await c.query(`DELETE FROM boards WHERE id LIKE 'b45-%'`);
     await c.query('DELETE FROM users WHERE id = 945');
+    // Bestand für 46: Vorlage mit zwei Elementen, Version mit einer Datei
+    await c.query(`INSERT INTO user_templates (name, owner_id, data) VALUES ('Zwei', 1, '[{"id":"a"},{"id":"b"}]')`);
+    await c.query(`INSERT INTO board_versions (board_id, name, data) VALUES ('b1', 'Mit Datei', '[{"id":"x","type":"file","fileId":"datei-alt"},{"id":"y"}]')`);
+  },
+  46: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Überlast: ${what}`);
+    };
+    const one = async (sql, args) => (await c.query(sql, args)).rows[0];
+    is((await one(`SELECT element_count FROM user_templates WHERE name = 'Zwei'`)).element_count === 2, 'Elementzahl bestehender Vorlagen');
+    await c.query(`INSERT INTO user_templates (name, owner_id, data) VALUES ('Drei', 1, '[{"id":"a"},{"id":"b"},{"id":"c"}]')`);
+    is((await one(`SELECT element_count FROM user_templates WHERE name = 'Drei'`)).element_count === 3, 'Elementzahl neuer Vorlagen');
+    await c.query(`DELETE FROM user_templates WHERE name IN ('Zwei', 'Drei')`);
+    // Bestehende Versionen: unbekannt, bis der Server sie nachträgt. Neue sofort.
+    is((await one(`SELECT file_ids FROM board_versions WHERE name = 'Mit Datei'`)).file_ids === null, 'bestehende Version gilt nicht als ausgewertet');
+    await c.query('UPDATE board_versions SET file_ids = version_file_ids(data) WHERE file_ids IS NULL');
+    is((await one(`SELECT file_ids FROM board_versions WHERE name = 'Mit Datei'`)).file_ids.join() === 'datei-alt', 'Dateien einer bestehenden Version');
+    is((await one(`INSERT INTO board_versions (board_id, name, data) VALUES ('b1', 'Neu 46', '[{"id":"x","fileId":"n1"},{"id":"y","fileId":"n1"},{"id":"z","fileId":"n2"},{"id":"q","fileId":7}]') RETURNING file_ids`)).file_ids.sort().join() === 'n1,n2', 'Dateien einer neuen Version');
+    is((await one(`INSERT INTO board_versions (board_id, name, data) VALUES ('b1', 'Neu 46', '[]') RETURNING file_ids`)).file_ids.length === 0, 'Version ohne Dateien');
+    await c.query(`DELETE FROM board_versions WHERE name IN ('Mit Datei', 'Neu 46')`);
   },
 };
+
+// Fremdschlüssel, deren Spalten kein Index anführt: Beim Löschen der Zeile, auf die sie zeigen, läse die Datenbank sonst die ganze Tabelle.
+// Ein Teilindex genügt nur mit der Bedingung „nicht leer“.
+const BARE_KEYS = `SELECT c.conrelid::regclass::text || '(' || (SELECT string_agg(a.attname, ', ') FROM pg_attribute a WHERE a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)) || ')' AS name
+  FROM pg_constraint c WHERE c.contype = 'f' AND c.connamespace = $1::regnamespace AND NOT EXISTS (
+    SELECT 1 FROM pg_index i JOIN pg_class ic ON ic.oid = i.indexrelid JOIN pg_am am ON am.oid = ic.relam
+     WHERE i.indrelid = c.conrelid AND am.amname = 'btree' AND (SELECT array_agg(k ORDER BY n) FROM unnest(i.indkey::int2[]) WITH ORDINALITY AS u(k, n) WHERE n <= cardinality(c.conkey)) <@ c.conkey
+       AND i.indnkeyatts >= cardinality(c.conkey) AND (i.indpred IS NULL OR pg_get_expr(i.indpred, i.indrelid) ~ '^\\(\\w+ IS NOT NULL\\)$'))
+  ORDER BY 1`;
 
 async function structure(c, schema) {
   const cols = (await c.query(
@@ -572,6 +601,9 @@ function diff(a, b) {
         console.error(`✗ Unterschied (${k}):`, JSON.stringify(d, null, 1));
       }
     }
+    const bare = (await admin.query(BARE_KEYS, [FRESH])).rows.map((r) => r.name);
+    if (bare.length) { ok = false; console.error('✗ Fremdschlüssel ohne Index:', bare.join(', ')); }
+    else console.log('✓ Jeder Fremdschlüssel hat einen Index');
     if (ok) console.log('✓ Struktur nach Upgrade identisch mit Neuinstallation');
 
     const data = (await up.query(`SELECT (SELECT count(*) FROM users)::int u, (SELECT count(*) FROM elements)::int e,

@@ -1,6 +1,6 @@
 // Bilder in Kommentaren: vorbereiten, hochladen und anzeigen. Der Beitrag trägt nur Kennung und Maße, siehe lib/comment-images.js
 import { T } from './i18n.js';
-import { h, api, modal, personHeader } from './util.js';
+import { h, api, modal, personHeader, patientFetch } from './util.js';
 import { app } from './core.js';
 
 export const MAX_IMAGES = 4;
@@ -54,7 +54,7 @@ export async function uploadImage(file) {
   if (blob.size > MAX_BYTES) throw new Error(T('Bilder in Kommentaren dürfen höchstens 5 MB groß sein.'));
   let r;
   try {
-    r = await fetch(`${base()}?w=${w}&h=${height}`, { method: 'POST', credentials: 'same-origin', body: blob, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream' } });
+    r = await patientFetch(`${base()}?w=${w}&h=${height}`, { method: 'POST', credentials: 'same-origin', body: blob, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream' } });
   } catch {
     throw new Error(T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.'));
   }

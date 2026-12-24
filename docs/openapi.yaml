@@ -275,8 +275,8 @@ components:
               type: string
               description: |
                 400 invalid_request, invalid_field, unknown_field; 401 unauthorized; 403 forbidden, insufficient_scope, api_disabled,
-                moderation_locked, concealed, archived, copy_restricted; 404 not_found; 405 method_not_allowed; 409 conflict, locked (also while a locked review is running), doc_space; 413 too_large;
-                422 upload_rejected; 429 rate_limited; 500 internal
+                moderation_locked, concealed, archived, copy_restricted; 404 not_found; 405 method_not_allowed; 409 conflict, locked (also while a locked review is running), doc_space; 413 too_large (request, or element beyond the limits of a board), too_many_parts;
+                422 upload_rejected; 429 rate_limited, busy; 500 internal
               examples: [insufficient_scope]
             message: { type: string, description: For people. Follows Accept-Language. }
             requestId: { type: string, description: Also in the server log }

@@ -4,6 +4,38 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.55.3] – 2026-12-24
+
+Ergebnis einer Prüfung auf Überlast: Einzelne Anfragen, Dateien und Inhalte sollen weder den Server noch das Fenster aufhalten.
+
+### Geändert
+- **Obergrenzen für Elemente:** Lage, Größe, Textlänge und Stiftpunkte haben großzügige Grenzen. Was darüber liegt, wird mit einer Meldung abgelehnt, nie gekürzt. Inhalte älterer Boards bleiben vollständig und änderbar. Import, Einfügen und Vorlagen nennen Elemente, die deshalb fehlen. Zu viel Getipptes lässt sich aus einem Dialog kopieren.
+- Neue Boards enthalten höchstens 100.000 Elemente. Große Importe dürfen länger als eine Minute dauern.
+- **Administration:** Konten, Boards und Arbeitsbereiche laden seitenweise, die Suche läuft auf dem Server.
+- Höchstens 50 Erwähnte je Beitrag, 200 Prüfungen je Board, 200 Sitzungen je Konto und 360 API-Anfragen je Minute und Person.
+- E-Mails und Webhooks laufen über eine Warteschlange.
+- Neue Einstellungen: `DB_STATEMENT_TIMEOUT`, `BOARD_CACHE_MB` und für Docker Compose `APP_NODE_OPTIONS` sowie Grenzen für den Arbeitsspeicher der einzelnen Dienste.
+
+### Behoben
+- Sehr lange Texte, sehr große Elemente und aufwendige Formeln halten das Board nicht mehr an.
+- Große Auswahlen lassen sich flüssiger ziehen, besonders über langsame Leitungen. Frames mit vielen gesperrten Elementen lassen sich ohne Verzögerung greifen und verschieben.
+- Importe aus PowerPoint, draw.io, Tabellendateien und Diagrammtext bleiben auch bei ungewöhnlichen Dateien zügig.
+- Viele Personen hinter einer Adresse können sich gleichzeitig anmelden.
+- Konten und Boards lassen sich auch bei großem Bestand schnell löschen.
+- Eine Reaktion auf einen Kommentar verteilt nicht mehr den ganzen Verlauf. Meldungen und wartende Prüfungen laden keine Boards mehr.
+- Verbindungen, die nichts mehr abnehmen, enden nach 30 Sekunden. Langsame Leitungen halten andere beim Öffnen eines Boards nicht auf.
+- Mehrere neue Abhängigkeiten auf einmal können keinen Kreis mehr bilden.
+- Beendet die Datenbank eine Verbindung mitten in einem Vorgang, scheitert nur dieser und nicht der ganze Server.
+
+### Sicherheit
+- Der Server begrenzt je Person und insgesamt, wie viel Arbeitsspeicher Anfragen, Antworten und Verbindungen belegen. Bei Auslastung versucht es der Browser von selbst noch einmal.
+- Der Aufwand für große Änderungen an Texten, Tabellen, Karten, Bildern und verborgenen Bereichen ist begrenzt.
+- Aufwendige Abrufe, Kopien, Umwandlungen und Suchen laufen begrenzt viele zugleich; weitere warten kurz.
+- Antworten von SAML-Anmeldediensten werden begrenzt und in einem eigenen Prozess geprüft.
+
+### Datenbank
+- Migration 46: Indizes für alle Verweise zwischen Tabellen, Dateikennungen je Version. Sehr große Datenbanken starten einmalig langsamer.
+
 ## [4.55.2] – 2026-12-24
 
 Ergebnis einer Prüfung auf Datenverlust bei gleichzeitigen Abläufen, Störungen und Neustarts.

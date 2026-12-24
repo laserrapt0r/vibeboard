@@ -63,10 +63,18 @@ export async function sendRecording(info, film) {
     body = new Blob([size, head, film]);
     type = 'application/octet-stream';
   }
-  const since = Date.now(), slow = () => new Error(T('Die Verbindung ist zu langsam oder wurde unterbrochen. Versuche es mit einer besseren noch einmal oder sichere die Aufnahme mit „Als Datei herunterladen“.'));
+  let since = Date.now();
+  const slow = () => new Error(T('Die Verbindung ist zu langsam oder wurde unterbrochen. Versuche es mit einer besseren noch einmal oder sichere die Aufnahme mit „Als Datei herunterladen“.'));
   let r;
   try {
-    r = await fetch(`/api/boards/${encodeURIComponent(app.boardId)}/recordings${film ? '/camera' : ''}`, { method: 'POST', credentials: 'same-origin', body, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': type } });
+    // Gerade kein Platz frei (kurze Wartezeit in der Antwort): von selbst noch einmal. Doppelt entsteht nichts, die Aufnahme trägt eine Kennung (key).
+    for (let tries = 0; ; tries++) {
+      since = Date.now();
+      r = await fetch(`/api/boards/${encodeURIComponent(app.boardId)}/recordings${film ? '/camera' : ''}`, { method: 'POST', credentials: 'same-origin', body, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': type } });
+      const pause = Number(r.headers.get('Retry-After'));
+      if (r.status !== 429 || !(pause > 0 && pause <= 10) || tries >= 5) break;
+      await new Promise((next) => setTimeout(next, pause * 1000 * (1 + Math.random())));
+    }
   } catch {
     // Das Mindesttempo prüft der Server nach 20 Sekunden; bricht er dann ab, kommt seine Antwort nicht immer an
     if (film && Date.now() - since > 20000) throw slow();

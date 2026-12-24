@@ -15,6 +15,10 @@ data:
   CLAMAV_PORT: "3310"
   BLOCKED_NETWORKS: ""
   BACKUP_KEEP: "10"
+  # Database connections, longest single statement in seconds (0 = unlimited), memory for loaded boards in MB (empty = 40 % of the Node.js heap)
+  DB_POOL_SIZE: "10"
+  DB_STATEMENT_TIMEOUT: "600"
+  BOARD_CACHE_MB: ""
   LOG_LEVEL: "info"
   # One JSON object per line suits log collectors
   LOG_FORMAT: "json"

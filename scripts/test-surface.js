@@ -117,9 +117,15 @@ function random(seed) {
     check(rest.every((o) => ['left', 'right', 'up', 'down'].some((d) => neighbour(from, [o], d))), `Nachbarn ${n}: in keiner Richtung erreichbar`);
   }
 
+  /* ---------------- Aufwand und Grenzen ---------------- */
+  await require('./limit-cases').browser();
+
   if (failed) {
     console.error(`${failed} Prüfungen fehlgeschlagen`);
     process.exit(1);
   }
   console.log('Radierer, Mindmap-Ordnung und Nachbarn: alles in Ordnung');
-})();
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

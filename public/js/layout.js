@@ -69,14 +69,16 @@ function orderLayers(layers, edges) {
   const pos = new Map();
   const remember = () => layers.forEach((l) => l.forEach((id, i) => pos.set(id, i)));
   remember();
-  const nearby = (id, list) => {
-    const v = list.filter(([a, b]) => a === id || b === id).map(([a, b]) => pos.get(a === id ? b : a));
+  const links = new Map();
+  for (const [a, b] of edges) for (const [id, other] of a === b ? [[a, b]] : [[a, b], [b, a]]) links.has(id) ? links.get(id).push(other) : links.set(id, [other]);
+  const nearby = (id) => {
+    const v = (links.get(id) || []).map((other) => pos.get(other));
     return v.length ? v.reduce((s, x) => s + x, 0) / v.length : pos.get(id);
   };
   for (let round = 0; round < 6; round++) {
     const seq = round % 2 ? [...layers].reverse() : layers;
     for (const layer of seq) {
-      const key = new Map(layer.map((id) => [id, nearby(id, edges)]));
+      const key = new Map(layer.map((id) => [id, nearby(id)]));
       layer.sort((a, b) => key.get(a) - key.get(b));
       layer.forEach((id, i) => pos.set(id, i));
     }
@@ -159,7 +161,8 @@ export function tree(nodes, edges, rootId) {
   const first = kids.get(rootId) || [];
   const cx = root.x + root.w / 2;
   let right = first.filter((k) => byId.get(k).x + byId.get(k).w / 2 >= cx);
-  let left = first.filter((k) => !right.includes(k));
+  const onRight = new Set(right);
+  let left = first.filter((k) => !onRight.has(k));
   // Liegt alles auf einer Seite, verteilt die Mindmap sich gleichmäßig
   if (!left.length && right.length > 3) {
     left = right.filter((_, i) => i % 2);
@@ -190,7 +193,8 @@ export function lanes(nodes, edges, laneOf, laneCount) {
     cells.get(key).push(n);
   }
   const colCount = Math.max(...nodes.map((n) => rank.get(n.id))) + 1;
-  const colW = Array.from({ length: colCount }, (_, c) => Math.max(0, ...nodes.filter((n) => rank.get(n.id) === c).map((n) => n.w)));
+  const colW = Array(colCount).fill(0);
+  for (const n of nodes) colW[rank.get(n.id)] = Math.max(colW[rank.get(n.id)], n.w);
   const laneH = Array.from({ length: laneCount }, (_, l) => {
     let need = 0;
     for (let c = 0; c < colCount; c++) {
@@ -250,7 +254,8 @@ export function mindTree(boxes, kids, rootId, { dir = 'both', was = dir, spread 
   if (dir === 'both') {
     const right = spread ? top.filter((_, i) => i % 2 === 0) : top.filter((k) => mid(k) >= mid(rootId));
     row(rootId, right, 1);
-    row(rootId, top.filter((k) => !right.includes(k)), -1);
+    const onRight = new Set(right);
+    row(rootId, top.filter((k) => !onRight.has(k)), -1);
   } else row(rootId, top, dir === 'left' ? -1 : 1);
   while (stack.length) {
     const [id, side] = stack.pop();

@@ -197,7 +197,7 @@ const langName = (code) => {
 // Kopie der Auswahl mit den übersetzten Texten. Was inzwischen anders lautet, bleibt, wie es ist.
 function translatedCopy(ids, texts) {
   const list = collectForCopy(ids.filter((id) => getEl(id))), byId = new Map(list.map((e) => [e.id, e]));
-  let n = 0;
+  const hits = [];
   for (const { id, key, from, text } of texts) {
     const el = byId.get(id), cell = /^(\d+)\.(\d+)$/.exec(key);
     if (!el || (cell ? el.cells?.[cell[1]]?.[cell[2]] : el[key]) !== from) continue;
@@ -208,13 +208,13 @@ function translatedCopy(ids, texts) {
       el[key] = text;
       if (key === 'text') delete el.runs; // Die Formatierung einzelner Wörter passt nicht mehr
     }
-    n++;
+    hits.push(id);
   }
-  if (!n) return 0;
+  if (!hits.length) return 0;
   const area = unionRect(list.filter((e) => e.type !== 'connector').map(bounds)) || unionRect(list.map(bounds));
   duplicateEls(list.map((e) => (e.type === 'text' ? autoHeight(e) : e)), Math.round(area.w + 80), 0);
   fitTo({ ...area, x: area.x + area.w + 80 }, { maxZ: 1 });
-  return n;
+  return hits.filter((id) => !globalThis.ElementLimits.over(byId.get(id))).length;
 }
 
 function translate(ids) {
@@ -232,7 +232,7 @@ function translate(ids) {
       const done = (n) => {
         m.close();
         const left = changed.length - n;
-        toast(!left ? T('Übersetzung übernommen') : count(left, T('Übernommen. 1 Text blieb unverändert: Er ist gesperrt oder wurde inzwischen geändert.'), T`Übernommen. ${left} Texte blieben unverändert: Sie sind gesperrt oder wurden inzwischen geändert.`), 5000);
+        toast(!left ? T('Übersetzung übernommen') : count(left, T('Übernommen. 1 Text blieb unverändert: Er ist gesperrt, wurde inzwischen geändert oder würde zu lang.'), T`Übernommen. ${left} Texte blieben unverändert: Sie sind gesperrt, wurden inzwischen geändert oder würden zu lang.`), 5000);
       };
       return [HINT(), out.missing ? h('p', { class: 'warn-text', role: 'status' }, count(out.missing, T('Für 1 Text kam keine brauchbare Übersetzung. Er bleibt, wie er ist.'), T`Für ${out.missing} Texte kam keine brauchbare Übersetzung. Sie bleiben, wie sie sind.`)) : '',
         changed.length ? h('div', { class: 'table-wrap ai-table' }, h('table', { class: 'admin-table' }, h('thead', {}, h('tr', {}, h('th', {}, T('Bisher')), h('th', {}, T('Übersetzung')))),

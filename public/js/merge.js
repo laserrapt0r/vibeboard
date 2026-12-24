@@ -32,6 +32,15 @@ export const equal = (a, b) => !diff(a, b);
 export function applyPatch(el, patch) {
   const out = { ...el, ...patch.set };
   for (const k of patch.unset) delete out[k];
+  // Neue und geänderte Beiträge eines Kommentars, nur vom Server (partial in lib/boards.js)
+  if (patch.msgs) {
+    out.thread = [...(out.thread || [])];
+    for (const m of patch.msgs) {
+      const i = out.thread.findIndex((x) => x.id === m.id);
+      if (i < 0) out.thread.push(m);
+      else out.thread[i] = m;
+    }
+  }
   return out;
 }
 
@@ -151,17 +160,30 @@ export function supersede(queue, op) {
   }
 }
 
-/** Dasselbe für Pakete, die schon entnommen, aber noch nicht abgeschickt sind. Liefert die übrigen Pakete, leere fallen weg. */
-export function supersedeParts(parts, op) {
-  if (op.op !== 'upsert' && op.op !== 'patch' && op.op !== 'delete') return;
+/** Dasselbe für Pakete, die schon entnommen, aber noch nicht abgeschickt sind. taken: eine angenommene Operation oder alle eines Pakets. */
+export function supersedeParts(parts, taken) {
+  if (!parts.length) return;
+  const byId = new Map();
+  for (const op of Array.isArray(taken) ? taken : [taken]) {
+    if (op.op !== 'upsert' && op.op !== 'patch' && op.op !== 'delete') continue;
+    const id = idOf(op);
+    if (byId.has(id)) byId.get(id).push(op);
+    else byId.set(id, [op]);
+  }
+  if (!byId.size) return;
   for (const part of parts) {
-    for (let i = part.length - 1; i >= 0; i--) {
-      if (!tracked(part[i]) || part[i].op === 'tpatch' || part[i].op === 'tstruct' || idOf(part[i]) !== idOf(op)) continue;
-      const one = new Map([[idOf(op), part[i]]]);
-      supersede(one, op);
-      if (one.size) part[i] = one.get(idOf(op));
-      else part.splice(i, 1);
+    let kept = 0;
+    for (const op of part) {
+      const newer = tracked(op) && op.op !== 'tpatch' && op.op !== 'tstruct' && byId.get(idOf(op));
+      let left = op;
+      if (newer) {
+        const id = idOf(op), one = new Map([[id, op]]);
+        for (const x of newer) supersede(one, x);
+        left = one.get(id);
+      }
+      if (left) part[kept++] = left;
     }
+    part.length = kept;
   }
 }
 

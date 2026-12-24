@@ -683,7 +683,7 @@ const joinGuest = async (b, token, name) => {
   const bell = (await api(cold, 'GET', '/api/notifications')).body.items.map((n) => n.excerpt);
   ok(bell.includes('Kalt sichtbar') && !bell.includes('Kalt geheim'), 'Die Glocke entscheidet richtig', bell);
   const coldAfter = await inMemory();
-  ok(coldAfter - coldBefore === 1, 'Geladen wird nur, was einen verborgenen Bereich hat', [coldBefore, coldAfter]);
+  ok(coldAfter === coldBefore, 'Dafür wird kein Board geladen', [coldBefore, coldAfter]);
 
   ok(errs.length === 0, 'Keine Seitenfehler', errs);
   await b.close();

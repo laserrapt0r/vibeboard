@@ -17,6 +17,7 @@
 - **Akzeptanzkriterien:**
   - Boards mit über 1.000 Elementen bleiben flüssig bedienbar (Rendering gebündelt pro Bildaufbau, nur geänderte Elemente werden neu gezeichnet).
   - Änderungen beim Ziehen werden gebündelt (40 ms) und pro Element zusammengefasst übertragen.
+  - Geändert in 4.55.3: Das nächste Paket entsteht erst, wenn das vorige beantwortet ist. Bei langsamer Verbindung sehen andere beim Ziehen vieler Elemente weniger Zwischenstände, dafür kommt der letzte Stand früher an.
   - Aktive Boards werden im Arbeitsspeicher gehalten und nach 5 Minuten ohne Nutzung freigegeben.
 
 ### REQ-NFR-004 Wenige Abhängigkeiten, kein Build-Schritt
@@ -85,6 +86,7 @@
   - Ab 300 Elementen zeichnet der Browser nur, was in der Ansicht oder innerhalb einer Bildschirmgröße darum liegt. Exporte, Minimap, Suche und Abgleich arbeiten weiter mit allen Elementen.
   - Die Lage der Zeichenfläche wird zwischengespeichert: Abfragen beim Browser erzwingen ein neues Layout und dürfen nicht je Bild anfallen.
   - Herausgezoomt, wenn alles sichtbar ist, bleibt der Aufwand proportional zur Elementzahl.
+  - Geändert in 4.55.3: Ein einzelnes Element hält das Board nicht an, auch wenn es in einem älteren Board sehr große Werte trägt. Es wird vereinfacht gezeichnet (Text gekürzt, Striche mit weniger Punkten), bleibt dabei vollständig gespeichert, auswählbar und löschbar. Gewöhnliche Elemente sehen unverändert aus.
 
 ### REQ-NFR-011 Design und Fenstergrößen
 - **Seit:** 4.11.4 · **Priorität:** Muss · **Status:** umgesetzt
@@ -123,3 +125,17 @@
   - „Beheben“ ändert die Farbe so weit wie nötig bzw. fragt nach Beschreibung oder Titel. „Alle beheben“ korrigiert alle Kontraste in einem Rückgängig-Schritt; Fettdruck und andere Formatierungen bleiben.
   - Gesperrte Elemente werden genannt, aber nicht geändert. Wer nur ansehen darf, sieht die Liste ohne Korrekturen.
   - Verborgene Inhalte anderer erscheinen nicht. Die Prüfung läuft im Browser und sendet nichts.
+
+### REQ-NFR-015 Betrieb bei knappem Arbeitsspeicher
+- **Seit:** 4.55.3 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Große Eingaben und viele Verbindungen einzelner Personen dürfen den Server nicht für alle aufhalten oder beenden. Ehrlicher Gebrauch scheitert daran nicht.
+- **Akzeptanzkriterien:**
+  - Der Server zählt, was Anfragen und noch nicht abgeholte Antworten im Speicher belegen, je Person und insgesamt. Die Grenzen richten sich nach dem Speicher des Containers, ohne eine Grenze nach dem des Rechners. Bei Gästen zählt der Gastlink, ohne Anmeldung die Adresse. Kleine Anfragen (bis 256 KB) gehen immer.
+  - Ist kein Platz, antwortet der Server mit 429, dem Grund `busy` und `Retry-After`, ohne etwas auszuführen. Der Browser versucht es von selbst noch einmal, Änderungen am Board gehen dabei nicht verloren. Reicht der Platz nicht für alle, weicht zuerst die Person, die am meisten belegt. Bekommen mehrere denselben Inhalt, zählt er nur einmal. Eine Antwort behält ihren Platz mindestens 30 Sekunden und länger, je größer sie ist; danach muss sie nur weichen, wenn ihn jemand braucht.
+  - Vor dem Umwandeln von JSON schätzt der Server, wie viel Speicher der Inhalt braucht. Zu viele einzelne Teile lehnt er mit 413 und dem Grund `too_many_parts` ab.
+  - Verbinden sich viele Personen zugleich mit einem großen Board, etwa nach einem Neustart, entsteht der Stand für jede erst, während sie ihn abholt. Niemand wartet auf langsame Leitungen anderer. Je Person laufen höchstens 6, je Gastlink höchstens 100 solcher Abholungen zugleich. Große Elemente liegen dabei nur einmal im Speicher. Verborgenes und Privates bleibt je Person getrennt.
+  - Nimmt eine Gegenseite 30 Sekunden lang nichts von einer Antwort ab, endet die Verbindung. Langsame, aber stetige Leitungen sind davon nicht betroffen.
+  - Der Aufwand für ein Paket von Änderungen wächst mit seiner Größe, nicht mit deren Quadrat: beim Tippen mit altem Stand, bei Abhängigkeiten zwischen Karten, Tickets, Dateien, Frames mit verborgenem Inhalt, Tabellen und Bildern. Wo das nicht reicht, begrenzt ihn ein Vorrat je Paket: Bei Texten gleicht sich dann der Browser ab und sendet die Eingabe neu, bei Tabellen gilt der Stand des Servers. Der Browser teilt große Änderungen vorher nach demselben Maß auf. Eine Zelländerung liest nur die geänderten Texte, nicht die ganze Tabelle. Passt eine von mehreren zusammengefassten Zellen nicht, gelten die übrigen.
+  - Bis die Antwort auf ein Paket da ist, fasst der Browser weitere Änderungen zusammen. Was aufeinander aufbaut, etwa Tippen und Rückgängig oder ein neues Feld und Karten damit, kommt trotzdem in seiner Reihenfolge an.
+  - Beim Hochladen von Aufzeichnungen und Vorschauen zählt die Zeit erst, wenn der Server einen Platz dafür hat.
+  - Wer auf einem Board nicht bearbeiten darf, sendet je Paket höchstens 2 MB. Signale wie Auswahl, Laser und Reaktionen sind je Person, Board und Minute auf 8 MB begrenzt.

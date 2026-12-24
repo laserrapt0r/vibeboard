@@ -1,12 +1,14 @@
 // Import von PowerPoint (.pptx): Jede Folie wird ein Frame, Texte, Formen, Bilder, Linien und Tabellen bleiben bearbeitbar
 import { T } from './i18n.js';
 import { uid } from './util.js';
-import { readZip } from './zip.js';
+import { readZip, TOO_BIG } from './zip.js';
 import { normAngle } from './render.js';
 
 const EMU = 9525; // Einheiten je Pixel bei 96 dpi
 const SLIDE_GAP = 120;
 const MAX_IMAGE = 6 * 1024 * 1024;
+const MAX_PICTURES = 100 * 1024 * 1024; // Zeichen aller Bilder im Ergebnis, je Verwendung gezählt
+const MAX_ROWS = 200, MAX_COLS = 50; // wie size in table-ops.js
 const NS = { a: 'http://schemas.openxmlformats.org/drawingml/2006/main', p: 'http://schemas.openxmlformats.org/presentationml/2006/main', r: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships' };
 const GEOM = {
   rect: 'rect', roundRect: 'roundrect', ellipse: 'ellipse', triangle: 'triangle', diamond: 'diamond', hexagon: 'hexagon', parallelogram: 'parallelogram',
@@ -181,6 +183,15 @@ function inherited(sp, layout, master) {
   return null;
 }
 
+// Ein Logo steht oft auf jeder Folie: gelesen wird es einmal
+export async function picture(zip, path, ctx) {
+  if (!ctx.pictures.has(path)) ctx.pictures.set(path, await dataUrl(zip, path));
+  const src = ctx.pictures.get(path);
+  if (!src || src.length > ctx.room.left) return null;
+  ctx.room.left -= src.length;
+  return src;
+}
+
 async function dataUrl(zip, path) {
   const ext = (/\.([a-z0-9]+)$/i.exec(path) || [])[1]?.toLowerCase();
   const mime = MIME[ext];
@@ -224,9 +235,9 @@ async function readShapes(zip, tree, map, ctx, tx) {
       else out.push({ id: uid(), type: 'shape', shape: GEOM[geom] || 'rect', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, fill: fill || 'transparent', stroke: line || (fill ? 'transparent' : '#1a1a1a'), strokeWidth: 2, ...t.extra, ...turn });
     } else if (kind === 'pic') {
       const box = xfrmOf(child(node, 'spPr'));
-      const id = q(node, 'a', 'blip')?.getAttributeNS(NS.r, 'embed');
-      const src = id && map.has(id) ? await dataUrl(zip, map.get(id).path) : null;
       if (!box) continue;
+      const id = q(node, 'a', 'blip')?.getAttributeNS(NS.r, 'embed');
+      const src = id && map.has(id) ? await picture(zip, map.get(id).path, ctx) : null;
       if (src) out.push({ id: uid(), type: 'image', ...place(box), src, ...turned(box, tx) });
       else ctx.skipped.images++;
     } else if (kind === 'cxnSp') {
@@ -247,7 +258,9 @@ async function readShapes(zip, tree, map, ctx, tx) {
       const off = child(x, 'off'), ext = child(x, 'ext');
       const box = { x: +off.getAttribute('x') / EMU, y: +off.getAttribute('y') / EMU, w: +ext.getAttribute('cx') / EMU, h: +ext.getAttribute('cy') / EMU };
       const rows = kids(tbl).filter((c) => c.localName === 'tr').map((tr) => kids(tr).filter((c) => c.localName === 'tc').map((tc) => textOf(child(tc, 'txBody')).text));
-      const cols = Math.max(1, ...rows.map((r) => r.length));
+      const widest = rows.reduce((n, r) => Math.max(n, r.length), 1), cols = Math.min(MAX_COLS, widest);
+      // Größer wird eine Tabelle auf dem Board nicht: Das zählt als nicht übernommen
+      if (rows.length > MAX_ROWS || widest > MAX_COLS) ctx.skipped.other++;
       // Verbundene Zellen; die verdeckten stehen in der Datei als eigene Zellen (hMerge, vMerge)
       const styles = kids(tbl).filter((c) => c.localName === 'tr').map((tr) => kids(tr).filter((c) => c.localName === 'tc').map((tc) => {
         const covered = ['hMerge', 'vMerge'].some((k) => ['1', 'true'].includes(tc.getAttribute(k)));
@@ -255,7 +268,7 @@ async function readShapes(zip, tree, map, ctx, tx) {
       }));
       const widths = all(tbl, 'a', 'gridCol').map((g) => +g.getAttribute('w'));
       const sum = widths.reduce((s, v) => s + v, 0) || 1;
-      out.push({ id: uid(), type: 'table', ...place(box), rows: rows.length, cols, cells: rows.map((r) => [...r, ...Array(cols - r.length).fill('')]), header: true, fontSize: 14, ...(styles.some((r) => r.some(Boolean)) ? { styles } : {}), ...(widths.length === cols ? { colW: widths.map((w) => w / sum) } : {}) });
+      out.push({ id: uid(), type: 'table', ...place(box), rows: Math.min(MAX_ROWS, rows.length), cols, cells: rows.slice(0, MAX_ROWS).map((r) => Array.from({ length: cols }, (_, c) => r[c] ?? '')), header: true, fontSize: 14, ...(styles.some((r) => r.some(Boolean)) ? { styles } : {}), ...(widths.length === cols ? { colW: widths.map((w) => w / sum) } : {}) });
     } else if (kind === 'grpSp') {
       const pr = child(child(node, 'grpSpPr'), 'xfrm');
       if (!pr) {
@@ -273,10 +286,26 @@ async function readShapes(zip, tree, map, ctx, tx) {
   return out;
 }
 
+// Platzhalter eines Layouts und seines Masters. seen: Master nach Pfad, viele Layouts teilen sich einen
+async function readLayout(zip, path, seen) {
+  const layout = placeholders(xml(await zip.text(path)));
+  const masterRel = [...(await rels(zip, path)).values()].find((r) => r.type.endsWith('/slideMaster'));
+  const key = masterRel && 'master:' + masterRel.path;
+  if (key && !seen.has(key)) seen.set(key, placeholders(xml(await zip.text(masterRel.path))));
+  return { layout, master: (key && seen.get(key)) || new Map() };
+}
+
 const shapeTree = (doc) => q(q(doc, 'p', 'cSld'), 'p', 'spTree');
 
 export async function parsePptx(buffer) {
-  const zip = await readZip(buffer);
+  try {
+    return await readSlides(await readZip(buffer, { everyRead: true }));
+  } catch (e) {
+    throw e.message === TOO_BIG ? Object.assign(e, { tooLarge: true }) : e;
+  }
+}
+
+async function readSlides(zip) {
   const presPath = 'ppt/presentation.xml';
   const presText = await zip.text(presPath);
   if (!presText) throw new Error('pptx');
@@ -288,6 +317,7 @@ export async function parsePptx(buffer) {
   const presRels = await rels(zip, presPath);
   const skipped = { images: 0, other: 0 };
   const out = [];
+  const pictures = new Map(), room = { left: MAX_PICTURES }, layouts = new Map();
   let index = 0;
   for (const s of all(pres, 'p', 'sldId')) {
     const rel = presRels.get(s.getAttributeNS(NS.r, 'id'));
@@ -298,17 +328,13 @@ export async function parsePptx(buffer) {
     const doc = xml(slideText);
     const map = await rels(zip, rel.path);
     const layoutRel = [...map.values()].find((r) => r.type.endsWith('/slideLayout'));
-    let layout = new Map(), master = new Map();
-    if (layoutRel) {
-      layout = placeholders(xml(await zip.text(layoutRel.path)));
-      const masterRel = [...(await rels(zip, layoutRel.path)).values()].find((r) => r.type.endsWith('/slideMaster'));
-      if (masterRel) master = placeholders(xml(await zip.text(masterRel.path)));
-    }
+    if (layoutRel && !layouts.has(layoutRel.path)) layouts.set(layoutRel.path, await readLayout(zip, layoutRel.path, layouts));
+    const { layout, master } = layouts.get(layoutRel?.path) || { layout: new Map(), master: new Map() };
     const x = index * (w + SLIDE_GAP);
     const title = all(doc, 'p', 'sp').map((sp) => (q(sp, 'p', 'ph')?.getAttribute('type') || '').toLowerCase().includes('title') ? textOf(child(sp, 'txBody')).text : '').find(Boolean);
     index++;
     out.push({ id: uid(), type: 'frame', x, y: 0, w, h, title: title || T`Folie ${index}`, order: index, fill: '#ffffff' });
-    out.push(...await readShapes(zip, shapeTree(doc), map, { x, y: 0, layout, master, skipped }, { sx: 1, sy: 1, ox: 0, oy: 0 }));
+    out.push(...await readShapes(zip, shapeTree(doc), map, { x, y: 0, layout, master, skipped, pictures, room }, { sx: 1, sy: 1, ox: 0, oy: 0 }));
   }
   return { elements: out.map((e, i) => ({ ...e, z: i + 1 })), skipped };
 }

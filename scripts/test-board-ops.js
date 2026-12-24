@@ -88,6 +88,9 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(viewer.res.got[0].discussion.roman.votes[3], 'up');
   }
 
+  /* ---- Grenzen für Texte, Lage und Größe ---- */
+  require('./limit-cases').server({ boards, board, person, send });
+
   /* ---- Kartenfelder ---- */
   {
     // Zwei Personen ändern Verschiedenes am selben Feld; Gelöschtes kommt durch eine späte Änderung nicht zurück
@@ -629,7 +632,9 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     };
     let shift = 0;
     Date.now = () => real.now() + shift;
-    // Bilddaten, die sich nicht packen lassen: Zwei solcher Boards passen nicht zugleich in den Speicher
+    // Bilddaten, die sich nicht packen lassen: Zwei solcher Boards passen hier nicht zugleich in den Speicher
+    const room = embeds.LIMITS.cache;
+    embeds.LIMITS.cache = 24 * 1024 * 1024;
     const image = (id) => ({ id, type: 'image', x: 0, y: 0, w: 10, h: 10, z: 1, src: 'data:image/png;base64,' + require('crypto').randomBytes(8 * 1024 * 1024).toString('base64') });
     const small = (id = 'zaehler') => ({ id, type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'x', z: 1 });
     const one = board([small(), image('i1'), image('i2')]), two = board([small(), image('i3'), image('i4')]), few = board([small()]);
@@ -649,6 +654,10 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(builds, 2, 'Unverändertes braucht den Inhalt nicht');
     assert.ok((await ask(2)).body.equals(got[0].body));
     assert.strictEqual(builds, 3, 'verdrängter Inhalt entsteht neu');
+    // Wer nicht gepackt fragt, bekommt denselben Inhalt aus dem gemerkten
+    const bare = await embeds.answer(token(2), { packed: false, ip: 'ip-a' });
+    assert.ok(builds === 3 && bare.body.equals(require('zlib').gunzipSync(got[0].body)), 'ungepackt');
+    embeds.LIMITS.cache = room;
     // Geändert: höchstens alle fünf Sekunden ein Aufbau
     const first = await ask(4);
     builds = 0;
@@ -2744,6 +2753,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
   }
   await require('./concurrency-cases')({ board, person, send, card, frame });
   await require('./rights-cases').inMemory({ board, person, send, card, frame });
+  await require('./overload-cases').inMemory({ board, person, send, card, frame });
   console.log('Board-Operationen: bestanden');
   process.exit(0);
 })().catch((e) => {

@@ -591,10 +591,10 @@ async function lists({ board, frame }) {
     // Verlauf: Nach einem Fehler der Datenbank kommt der Eintrag beim nächsten Mal, Ungültiges nicht ewig
     for (const [code, tries] of [['ECONNREFUSED', 2], ['22P05', 1]]) {
       let calls = 0;
-      db.one = async (sql) => {
-        if (!/INSERT INTO board_activity/.test(sql)) return null;
+      db.query = async (sql) => {
+        if (!/INSERT INTO board_activity/.test(sql)) return { rows: [] };
         if (++calls === 1) throw Object.assign(new Error('x'), { code });
-        return { id: 1 };
+        return { rows: [{ n: 1, id: 1 }] };
       };
       activity.record('verlauf' + code, { userId: '1', name: 'O' }, 'renamed', null, { label: 'x' });
       for (let i = 0; i < 3; i++) await activity.flush('verlauf' + code);

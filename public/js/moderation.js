@@ -164,6 +164,7 @@ const REASONS = {
   syncedLimit: T('Auf einem Board sind höchstens 100 synchronisierte Kopien möglich.'),
   docSource: T('Ein Dokument ließ sich nicht kopieren oder wiederherstellen: Sein Inhalt ist nicht mehr zugänglich.'),
   docSize: T('Dieses Dokument ist zu groß und wurde nicht eingefügt. Möglich sind 80.000 Zeichen und 2.000 einzeln formatierte Stellen.'),
+  tooLarge: T('Nicht übernommen: Ein Text ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.'),
   noteSize: T('Diese Notiz ist zu groß oder liegt zu weit außerhalb.'),
 };
 let lastBlocked = 0;

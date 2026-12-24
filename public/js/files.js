@@ -1,7 +1,7 @@
 // Dateianhänge: hochladen (Werkzeug oder Ablegen auf dem Board), Vorschau der ersten PDF-Seite, Betrachter
 // (PDF über pdf.js, Text direkt, Ton und Video über den Player des Browsers) und Download. Geprüft wird alles auf dem Server (Typ, Größe, Virenscan).
 import { T } from './i18n.js';
-import { h, api, ICONS, toast, modal, personHeader, MEDIA_ACCEPT } from './util.js';
+import { h, api, ICONS, toast, modal, personHeader, MEDIA_ACCEPT, patientFetch } from './util.js';
 import { app, getEl, act, updateEl, addElements, makeElement, freeCenter, reveal, fitTo, setSelection } from './core.js';
 import { fileKind, fileSize, mediaKind } from './render.js';
 
@@ -137,7 +137,7 @@ async function makePreview(el, file) {
   const doc = await openPdf(new Uint8Array(await file.arrayBuffer()));
   const c = await renderPage(doc, 1, 420);
   const url = c.toDataURL('image/png');
-  const r = await fetch(`${fileUrl(el)}/preview`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'text/plain' }, body: url });
+  const r = await patientFetch(`${fileUrl(el)}/preview`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'text/plain' }, body: url });
   if (!r.ok) return;
   const cur = getEl(el.id);
   if (cur) act(() => updateEl(el.id, { preview: true, pages: doc.numPages }));
@@ -163,7 +163,7 @@ api('/api/config', { quiet: true }).then((c) => (converter = !!c.officeConverter
 
 async function pdfBytes(el) {
   const pdf = /\.pdf$/i.test(el.name || '');
-  const r = await fetch(pdf ? viewUrl(el) : fileUrl(el) + '/pdf', { credentials: 'same-origin' });
+  const r = await patientFetch(pdf ? viewUrl(el) : fileUrl(el) + '/pdf', { credentials: 'same-origin' });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || T('Die Datei ist auf diesem Board nicht vorhanden.'));
   return new Uint8Array(await r.arrayBuffer());
 }
@@ -221,7 +221,7 @@ app.on('dropFile', (f, at) => upload(f, at));
 app.on('fileStored', async (info, at) => {
   let blob = null;
   if (/\.pdf$/i.test(info.name)) {
-    const r = await fetch(viewUrl({ fileId: info.id }), { credentials: 'same-origin' }).catch(() => null);
+    const r = await patientFetch(viewUrl({ fileId: info.id }), { credentials: 'same-origin' }).catch(() => null);
     if (r?.ok) blob = await r.blob();
   }
   if (app.viewOnly) return;
@@ -263,7 +263,7 @@ app.on('openFile', async (id) => {
   try {
     if (/\.pdf$/i.test(el.name || '')) {
       body.append(h('p', { class: 'muted small' }, T('Vorschau wird geladen …')));
-      const r = await fetch(viewUrl(el), { credentials: 'same-origin' });
+      const r = await patientFetch(viewUrl(el), { credentials: 'same-origin' });
       if (!r.ok) throw Object.assign(new Error('missing'), { code: 'missing' });
       const doc = await openPdf(new Uint8Array(await r.arrayBuffer()));
       body.innerHTML = '';
@@ -279,7 +279,7 @@ app.on('openFile', async (id) => {
       }
       if (doc.numPages > max) body.append(h('p', { class: 'muted pad' }, app.canCopy ? T`Vorschau zeigt die ersten ${max} von ${doc.numPages} Seiten – die vollständige Datei gibt es per Download.` : T`Vorschau zeigt die ersten ${max} von ${doc.numPages} Seiten.`));
     } else if (TEXT.test(el.name || '')) {
-      const r = await fetch(viewUrl(el), { credentials: 'same-origin' });
+      const r = await patientFetch(viewUrl(el), { credentials: 'same-origin' });
       if (!r.ok) throw Object.assign(new Error('missing'), { code: 'missing' });
       const txt = decodeText(await r.arrayBuffer());
       body.append(h('pre', { class: 'file-text' }, txt.slice(0, 200000) + (txt.length > 200000 ? '\n…' : '')));

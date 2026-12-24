@@ -79,7 +79,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     return { address: '127.0.0.1', family: 4 };
   } };
   const at = (path, host = 'seite.test') => `http://${host}:${port}${path}`;
-  const get = (url) => preview(url, { userId: '1' }, net);
+  let caller = 0; // je Abruf ein anderes Konto: Eines belegt höchstens zwei Plätze
+  const get = (url) => preview(url, { userId: 'p' + ++caller }, net);
   const refused = async (url, why) => {
     const t = Date.now();
     await assert.rejects(get(url), (e) => e.status === 422 && e.message === 'Für diese Adresse ist keine Vorschau möglich.', why);
@@ -131,7 +132,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   // Ohne den Ersatz für den Test: Interne Adressen bleiben gesperrt, auch wenn sie für Webhooks erlaubt sind
   const real = hits.length;
   await Promise.all(['http://127.0.0.1/', 'http://127.1/', 'http://0x7f000001/', 'http://2130706433/', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://169.254.169.254/latest/meta-data', `http://127.0.0.1:${port}/gut`]
-    .map((u) => assert.rejects(preview(u), (e) => e.status === 422, u)));
+    .map((u) => assert.rejects(preview(u, { userId: u }), (e) => e.status === 422, u)));
   assert.strictEqual(hits.length, real);
 
   // Zu Großes wird abgeschnitten (Seite) bzw. weggelassen (Bild); Hinhalten endet nach der Gesamtzeit
@@ -157,9 +158,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await assert.rejects(preview(at('/gut'), {}, stuck), (e) => e.status === 422, 'hängende Namensauflösung');
   await new Promise((r) => setTimeout(r, 800)); // Ihr später Fehler darf den Prozess nicht beenden
 
-  // Nicht mehr als zehn gleichzeitig
-  const many = await Promise.allSettled(Array.from({ length: 14 }, () => get(at('/ziel'))));
+  // Eine Person belegt nicht alle Plätze: Zwei Abrufe laufen, acht warten, der Rest wird abgelehnt. Andere kommen trotzdem dran.
+  const own = Array.from({ length: 14 }, () => preview(at('/ziel'), { userId: 1 }, net)), beside = preview(at('/ziel'), { userId: 2 }, net);
+  const many = await Promise.allSettled(own);
   assert.strictEqual(many.filter((r) => r.reason?.status === 429).length, 4);
+  assert.strictEqual((await beside).title, 'Ziel', 'andere Person neben vielen Abrufen');
   assert.strictEqual((await get(at('/ziel'))).title, 'Ziel', 'danach geht es weiter');
   /* ---------------- Bild oder Datei von einer Webadresse ---------------- */
   {

@@ -1,6 +1,6 @@
 // Vorlagen für ganze Bereiche und Vorlagenpakete in der Board-Übersicht. Rechte und Grenzen prüft der Server (lib/area-templates.js, lib/template-package.js).
 import { T } from './i18n.js';
-import { h, api, toast, modal, confirmDialog, personHeader, ICONS } from './util.js';
+import { h, api, toast, modal, confirmDialog, personHeader, ICONS, patientFetch } from './util.js';
 import { loadCustom } from './gallery.js';
 import { download } from './exporter.js';
 
@@ -164,7 +164,7 @@ async function importPackage(file) {
   if (!(await confirmDialog(T('Vorlagenpaket einlesen'), T`Die Vorlagen aus „${file.name}“ werden geprüft und als deine persönlichen Vorlagen gespeichert. Lies nur Dateien ein, deren Herkunft du kennst.`, T('Einlesen')))) return;
   toast(T('Das Paket wird geprüft …'), 60000);
   try {
-    const res = await fetch('/api/templates/package/import', { method: 'POST', credentials: 'same-origin', body: file, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream' } });
+    const res = await patientFetch('/api/templates/package/import', { method: 'POST', credentials: 'same-origin', body: file, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream' } });
     const r = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(r.error || res.statusText);
     toast(T`Eingelesen. Vorlagen: ${r.templates}, Bereichsvorlagen: ${r.areas}.`, 5000);

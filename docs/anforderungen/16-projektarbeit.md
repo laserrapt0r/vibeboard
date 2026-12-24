@@ -36,6 +36,7 @@
   - Geändert in 4.28.1: Eine Version mit privaten Beiträgen anderer stellt nur der Besitzer wieder her.
   - Geändert in 4.55.2: Lässt sich der aktuelle Stand nicht speichern, lehnt der Server Sichern und Wiederherstellen mit 503 ab. Während des Wiederherstellens weist er Änderungen auf jedem Weg mit 409 ab, der Browser sendet sie danach erneut.
   - Geändert in 4.55.2: „Als Kopie öffnen“ legt das Board vollständig an oder gar nicht.
+  - Geändert in 4.55.3: Für „Als Kopie öffnen“ und das Sichern großer Boards gelten dieselben Wartezeiten wie beim Duplizieren ([REQ-BOARD-001](08-boards-teilen.md)).
 
 ### REQ-PROJ-004 Kommentar als Aufgabe
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -100,6 +101,7 @@
     - Formt der Dienst einen Text um, lässt sich das Ticket danach nicht lesen und schreibt jemand auf der Karte weiter, gilt das als Konflikt.
     - Der gemeinsame Stand liegt an der Karte nur als Marken, aus denen sich kein Inhalt ablesen lässt.
     - Grenze: Ändert jemand in Jira dasselbe Feld genau zwischen dem Lesen und dem Schreiben des Abgleichs, überschreibt die Karte es ohne Meldung. Azure DevOps lehnt das Schreiben in diesem Fall ab.
+  - Geändert in 4.55.3: Antworten des Dienstes über 16 MB werden abgelehnt, die Meldung nennt den Grund. Die regelmäßigen Abgleiche überschneiden sich nicht.
 
 ### REQ-PROJ-009 Abhängigkeiten zwischen Karten
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt

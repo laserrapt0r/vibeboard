@@ -79,6 +79,7 @@
   - Stift mit 8 Farben und 5 Stärken; Textmarker halbtransparent; Radierer entfernt Freihandstriche.
   - Striche werden geglättet dargestellt.
   - Geändert in 4.30.0: Der Radierer entfernt wahlweise nur Teile eines Strichs, siehe REQ-ELEM-032.
+  - Geändert in 4.55.3: Ein Strich hat höchstens 50.000 Punkte. Ein längerer Zug wird beim Loslassen zu mehreren Strichen, die aneinander anschließen.
 
 ### REQ-ELEM-007 Frames
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -291,6 +292,7 @@
   - Bezüge gelten innerhalb derselben Tabelle. Diagramme und Exporte nutzen die Ergebnisse. Die Suche findet die Formel, nicht das Ergebnis.
   - Formeln werden nie als Code ausgeführt. Berechnungen sind begrenzt, damit gegenseitige Bezüge ein Board nicht einfrieren. Eine zu tiefe oder zu große Berechnung zeigt `#NUM!`, die Tabelle bleibt sichtbar.
   - Grenze: Schreibt jemand eine Zelle, während eine andere Person im selben Moment davor eine Zeile einfügt, bezieht sich die Zelle auf die alte Position. Alle sehen denselben Stand; er lässt sich rückgängig machen oder korrigieren.
+  - Geändert in 4.55.3: Die Obergrenze an Rechenschritten gilt für die ganze Tabelle und alle Funktionen. Ist sie erreicht, zeigen die übrigen Formeln einen Fehler, alle anderen Zellen ihren Inhalt.
 
 ### REQ-ELEM-022 Panel „Alle Formen“ und Formenpakete
 - **Seit:** 4.18.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -654,6 +656,6 @@
   - Vorschaubilder, Einbettungen, Displays, Vorlagen, Bereichsvorlagen, Vorlagenpakete, die Wiedergabe früherer Stände, die Suche, die öffentliche API und PowerPoint- und Visio-Dateien zeigen nur den Platzhalter. Bild- und PDF-Exporte enthalten den Inhalt, wenn die exportierende Person ihn am Original kopieren darf.
   - Vorlagen und die öffentliche API enthalten auch die Kennung nicht. Duplizierte Boards und JSON-Dateien behalten sie, damit die Verbindung bestehen bleibt; sie gewährt niemandem Zugriff.
   - Eine Kopie in einer Kopie bleibt ein Platzhalter. Kreise können dadurch nicht entstehen.
-  - „Verbindung lösen“ ersetzt die Kopie nach Rückfrage durch eigene Elemente in der Größe des Originals. Nötig sind „Bearbeiten“ am Zielboard und das Recht, das Original zu kopieren. Hat das Original eine höhere Vertraulichkeitsstufe als das Zielboard, lehnt der Server ab. Dateien und eigene Kartenfelder kommen nur auf demselben Board mit. Linien an der Kopie behalten ein freies Ende.
+  - „Verbindung lösen“ ersetzt die Kopie nach Rückfrage durch eigene Elemente in der Größe des Originals. Nötig sind „Bearbeiten“ am Zielboard und das Recht, das Original zu kopieren. Hat das Original eine höhere Vertraulichkeitsstufe als das Zielboard, lehnt der Server ab. Dateien und eigene Kartenfelder kommen nur auf demselben Board mit. Linien an der Kopie behalten ein freies Ende. Geändert in 4.55.3: Enthält das Original etwas über den Größengrenzen, bleibt die Kopie bestehen, und eine Meldung sagt es.
   - Grenzen: 200 ausgewählte Elemente, je Kopie 1.000 Elemente und 5 MB, je Board 100 Kopien, je Person und Board 300 verschiedene Ausschnitte. Wird ein Original zu groß, sagt der Platzhalter das, gekürzt wird nicht.
   - Das Ansehen einer Kopie zählt am Original weder als Besuch noch als Nutzung des Links.

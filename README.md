@@ -464,12 +464,19 @@ Environment variables (with Docker in the `.env`):
 | `KRB5_KTNAME` | `/etc/krb5.keytab` | Keytab for Kerberos, see [sign-in](docs/authentication.md) |
 | `BACKUP_DIR` | `/backups` (Docker) | Directory for backups before database upgrades; empty = no backup |
 | `BACKUP_KEEP` | `10` | Number of backups kept |
-| `APP_MEMORY_LIMIT` | `0` | Memory limit for the app container, e.g. `2g` (`0` = none, Docker Compose only) |
+| `APP_MEMORY_LIMIT` | `0` | Memory limit for the app container, e.g. `2g` (`0` = none, Docker Compose only). The limits for large requests at the same time follow it. 1 GB is enough for files up to 100 MB, for larger ones 2 GB is better |
+| `DB_MEMORY_LIMIT`, `CLAMAV_MEMORY_LIMIT`, `GOTENBERG_MEMORY_LIMIT` | `0`, `4g`, `3g` | The same for the database, virus scanner and conversion service (Docker Compose only) |
+| `APP_NODE_OPTIONS` | – | Switches for Node.js, e.g. `--max-old-space-size=3072` (Docker Compose only, otherwise `NODE_OPTIONS`) |
+| `BOARD_CACHE_MB` | 40 % of the Node.js heap | Memory for loaded boards in MB; above it, unused boards are unloaded earlier |
+| `DB_POOL_SIZE` | `10` | Database connections |
+| `DB_STATEMENT_TIMEOUT` | `600` | Longest duration of a single database statement in seconds, `0` = unlimited; migrations, backups and cleanup are exempt |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` skips the backup (not recommended) |
 | `ALLOW_DOWNGRADE` | `0` | `1` allows an older version to start on a newer database (not recommended) |
 | `LOG_LEVEL` | `info` | Log level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; can be changed at runtime in the administration |
 | `LOG_FORMAT` | `text` | `text` (readable) or `json` (one JSON line per entry, e.g. for Loki, Elasticsearch, Graylog) |
 | `DATA_DIR` | `./data` | Folder with JSON boards of an earlier file-based version for a one-time import |
+
+Docker keeps container logs without a size limit unless told otherwise. Set a limit for all containers in `/etc/docker/daemon.json`, or per service in your own `docker-compose.override.yml` (example at the top of `docker-compose.yml`). vibeboard sets nothing here, so a log driver you have already configured stays in place.
 
 You make all further settings in the administration.
 
@@ -894,6 +901,7 @@ lib/
   template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
   side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
+  budget.js            Vorrat an Arbeitsspeicher für Anfragen und Antworten, je Person und gesamt
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge (webm.js: Kamerabild und Ton neu verpacken und kürzen)
   sanitize.js          Prüfung von Board-Elementen

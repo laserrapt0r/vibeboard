@@ -82,7 +82,8 @@ function nearIndex(lines) {
   const each = ([x0, y0, x1, y1], fn) => {
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) fn(`${x},${y}`);
   };
-  const big = ([x0, y0, x1, y1]) => !((x1 - x0 + 1) * (y1 - y0 + 1) <= 64);
+  // Weit draußen zählt x++ nicht mehr weiter: Solche Linien stehen wie sehr große für sich
+  const big = (s) => s.some((v) => !(Math.abs(v) <= 1e12)) || !((s[2] - s[0] + 1) * (s[3] - s[1] + 1) <= 64);
   lines.forEach((l, i) => {
     const s = span(l.bbox);
     if (big(s)) wide.push(i);

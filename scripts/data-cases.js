@@ -74,6 +74,8 @@ function makeDb(delay = 2) {
     },
     one: async (sql, args) => (await db.query(sql, args)).rows[0] || null,
     tx: (fn) => once((ctx) => inTx.run(true, () => fn({ query: (sql, args) => run(ctx, sql, args) }))),
+    lockUsers: (c) => c.query('LOCK TABLE users'),
+    patient: (sql, args) => db.query(sql, args),
     inTurn: (c, key) => c.query('SELECT pg_advisory_xact_lock(x)', [key]),
     // Wie in lib/db.js: nur nach einer Verklemmung noch einmal
     again: async (fn) => {
@@ -278,7 +280,7 @@ async function signIn() {
   // Registrierung: unter der Sperre keine Abfrage über eine zweite Verbindung, sonst steht der Server, sobald alle anderen auf diese Sperre warten
   {
     const { db, routes } = signInWorld();
-    db.on(/^SELECT count\(\*\) AS n FROM users/, () => [{ n: '5' }]);
+    db.on(/^SELECT EXISTS \(SELECT 1 FROM users\)/, () => [{ some: true }]);
     db.on(/^INSERT INTO users/, (p) => [{ id: 9, email: p[1], display_name: p[2], status: p[5], role: p[4] }]);
     const r = await request(routes.get('POST /api/auth/register'), { body: { name: 'Neue Person', email: 'neu@example.org', password: 'Ein-langes-Kennwort-2026' } });
     assert.ok(r.status < 300, `Registrierung: ${r.status} ${r.error}`);
@@ -557,13 +559,17 @@ async function boardCases() {
       saved = JSON.parse(p[1]);
       return [];
     });
-    const skipped = { files: 0, attachments: 0, invalid: 0 };
+    const skipped = { files: 0, attachments: 0, invalid: 0, tooLarge: 0 };
     const note = (id, extra) => ({ id, type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: 'x', ...extra });
     await real('lib/boards.js').create({ name: 'Import', ownerId: 1, skipped, elements: [
+      note('lang', { text: 'Zuviel'.repeat(20000) }), note('fern', { x: 5e9 }),
+      { id: 'linie', type: 'connector', from: { id: 'n1' }, to: { id: 'lang' } },
       note('n1'), note('n1', { text: 'doppelt' }), note('mit leerzeichen'), null, { id: 'f1', type: 'file', x: 0, y: 0, w: 200, h: 80, name: 'a.pdf', fileId: 'AbCdEfGhIjKl' }, { id: 'f2', type: 'file', x: 0, y: 0, w: 200, h: 80, name: 'ohne.pdf' },
       { id: 'k1', type: 'comment', x: 0, y: 0, thread: [{ id: 'm1', name: 'Anna', text: '', at: 1, images: [{ id: 'AbCdEfGhIjKl', w: 1, h: 1 }] }] }, { id: 'k2', type: 'comment', x: 0, y: 0, thread: [{ id: 'm2', name: 'Anna', text: 'ja', at: 1, images: [{ id: 'AbCdEfGhIjKm', w: 1, h: 1 }, { id: 'AbCdEfGhIjKn', w: 1, h: 1 }] }] },
     ] });
-    assert.deepStrictEqual(skipped, { files: 1, attachments: 3, invalid: 3 });
+    assert.deepStrictEqual(skipped, { files: 1, attachments: 3, invalid: 3, tooLarge: 2 });
+    assert.ok(!JSON.stringify(saved).includes('Zuviel'), 'zu Großes kommt nicht mit, auch nicht gekürzt');
+    assert.deepStrictEqual([saved.find((e) => e.id === 'linie').from.id, saved.find((e) => e.id === 'linie').to], ['n1', { x: 100, y: 100 }], 'eine Linie daran behält ein freies Ende');
     assert.ok(!JSON.stringify(saved).includes('AbCdEfGh'), 'nichts verweist auf Inhalte des Herkunfts-Boards');
     const config = real('lib/board-config.js'), layers = Array.from({ length: 32 }, (_, i) => ({ id: `l_${String(1000 + i)}`, name: `E${i}` }));
     assert.strictEqual(config.skipped({ layers, cardFields: [{ id: 'cf_abcd', name: 'F', type: 'select', options: Array.from({ length: 60 }, (_, i) => `o${i}`) }] }), 3);

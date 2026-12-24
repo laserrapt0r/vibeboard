@@ -45,11 +45,13 @@ const boards = require('../lib/boards');
 const notify = require('../lib/notify');
 const createShutdown = require('../lib/shutdown');
 const opsSeen = require('../lib/ops-seen');
-const { json, bodyDeadline, BODY_LIMITS } = require('../lib/http');
+const { json, bodyDeadline, releaseBody, watchReceiver, BODY_LIMITS } = require('../lib/http');
 const { Router } = require('../lib/router');
 boards.access = async (id, user) => ({ board: { id, name: 'V', owner_id: 1, link_access: 'private', archived: false, copy_policy: 'all' }, role: user.boardRole });
 const router = new Router();
 require('../lib/routes/boards').register(router);
+require('../lib/routes/collab').register(router);
+require('../lib/routes/files').register(router);
 
 // Ein Server wie in server.js; quiet: Protokoll des Beendens
 const quiet = { info() {}, warn() {}, error() {} };
@@ -57,6 +59,7 @@ function serve(limits, pending) {
   const codes = [];
   const server = http.createServer((req, res) => shutdown.guard(req, res, async () => {
     bodyDeadline(req, res);
+    watchReceiver(res);
     const url = new URL(req.url, 'http://localhost'), m = router.match(req.method, url.pathname);
     try {
       await m.handler(req, res, { params: m.params, url });
@@ -64,6 +67,8 @@ function serve(limits, pending) {
       if (!e.status && e.code !== 'ECONNRESET') console.error(e); // abgebrochene Anfragen gehören zu den Fällen
       if (res.headersSent) res.end();
       else json(res, e.status || 500, { error: e.message, code: e.code });
+    } finally {
+      releaseBody(req);
     }
   }, () => json(res, 503, { code: 'restarting' })));
   const shutdown = createShutdown({
@@ -112,11 +117,16 @@ function request(port, method, path, user, body) {
 async function open(port, b, user, raw) {
   const got = [];
   const req = http.request({ host: '127.0.0.1', port, path: `/api/boards/${b.id}/events?client=${raw}&fields=1&incognito=1`, agent: false, headers: { 'x-user': user.id } }, (res) => {
-    let buf = '';
+    let rest = []; // Stücke der angefangenen Nachricht: Eine große kommt in Tausenden an
+    res.setEncoding('utf8');
     res.on('data', (c) => {
-      buf += c;
-      for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) {
-        const line = buf.slice(0, i).split('\n').find((l) => l.startsWith('data: '));
+      const before = rest.length ? rest[rest.length - 1].slice(-1) : '';
+      rest.push(c);
+      if (!(before + c).includes('\n\n')) return;
+      const messages = rest.join('').split('\n\n'), last = messages.pop();
+      rest = last ? [last] : [];
+      for (const message of messages) {
+        const line = message.split('\n').find((l) => l.startsWith('data: '));
         if (line) got.push(JSON.parse(line.slice(6)));
       }
     });
@@ -134,6 +144,8 @@ async function open(port, b, user, raw) {
   const { port } = s;
   const anna = person(2, 'Anna'), ben = person(3, 'Ben');
   const send = (b, user, raw, ops, more = {}) => request(port, 'POST', `/api/boards/${b.id}/ops`, user, { clientId: raw, ops, ...more }).done;
+
+  await require('./overload-cases').live({ port, board, person, sticky, open, request, boards });
 
   /* ---- Dasselbe Paket noch einmal: einmal ausgeführt ---- */
   {

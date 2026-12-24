@@ -50,8 +50,8 @@ app.on('openDiagramText', () => {
     e.preventDefault();
     update();
     if (!els.length) return;
-    placeElements(els.map((x) => (x.type === 'shape' ? { ...x, author: app.user.name || '' } : x)), { select: true });
-    toast(T`Diagramm mit ${els.filter((x) => x.type !== 'connector').length} Elementen eingefügt`);
+    const placed = placeElements(els.map((x) => (x.type === 'shape' ? { ...x, author: app.user.name || '' } : x)), { select: true });
+    if (placed) toast(T`Diagramm mit ${placed.filter((x) => x.type !== 'connector').length} Elementen eingefügt`);
     m.close();
   } },
   h('p', { class: 'muted' }, T('Beschreibe ein Fluss-, Sequenz-, Zustands-, Klassen- oder ER-Diagramm in Textform (Mermaid-Schreibweise). In PlantUML-Schreibweise, beginnend mit @startuml, gehen Sequenz-, Klassen-, Aktivitäts-, Zustands-, Komponenten- und Use-Case-Diagramme. Daraus entstehen normale Formen und Verbindungen, die du danach frei bearbeiten kannst.')),

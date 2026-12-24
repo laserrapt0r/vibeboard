@@ -33,6 +33,7 @@ BSI IT-Grundschutz.
     - Zwei-Faktor-Codes: 30 Fehlversuche pro IP in 10 min, 5 pro Anmeldeversuch
   - Kennwort vergessen, Bestätigungsmail erneut senden und Registrierung mit vorhandener E-Mail-Adresse geben keine Auskunft über bestehende Konten.
   - Geändert in 4.15.0: Die Meldung bei zu vielen Versuchen nennt die Wartezeit in Minuten. Anmeldung und Gastbeitritt zählen nur noch Fehlversuche, gleichzeitige Rateversuche werden trotzdem vorab gezählt.
+  - Geändert in 4.55.3: Anmeldeversuche zählen zusätzlich je Netz, bei IPv6 also nicht nur je einzelner Adresse. Die Zahl begonnener Anmeldungen über andere Dienste ist begrenzt.
 
 ### REQ-SEC-005 CSRF-Schutz
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -79,7 +80,7 @@ BSI IT-Grundschutz.
 ### REQ-SEC-009 Robustheit des Servers
 - **Seit:** 2.0.0, erweitert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
-  - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB, Rundgänge mit Kamerabild 88 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
+  - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB, Rundgänge mit Kamerabild 88 MB, Vorlagen seit 4.55.3 16 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
   - Geändert in 4.47.0: Für Dateianhänge, Sprachnachrichten und Vorlagenpakete gilt statt der 60 s ein Mindesttempo von 64 KB je Sekunde, gemessen über die letzten 20 Sekunden. Große Dateien dürfen so länger brauchen, und niemand belegt mit einzelnen Bytes einen Platz. Bei gewöhnlichen Dateianhängen und Sprachnachrichten gilt das Mindesttempo erst nach 60 s, damit kleine Dateien auch über langsame Leitungen ankommen. Je Person nimmt der Server höchstens drei gewöhnliche Dateianhänge zugleich an, bei Ton und Video einen. Abgewiesene Versuche, für die gerade kein Platz frei war, zählen nicht zu den Uploads je Stunde.
   - Geändert in 4.55.2: Änderungen an einem Board (`/ops`) dürfen nach 60 s weiterlaufen, solange mindestens 16 KB je Sekunde ankommen. So gelangen auch große Bilder über langsame Leitungen auf das Board. Von Paketen über 4 MB nimmt der Server je Person höchstens vier zugleich an, weitere sendet der Browser später noch einmal; kleinere zählen nicht.
   - Fehlerhafte Eingaben (ungültige Cookies, URLs, IDs) führen zu 400/404, nie zu einem Absturz; unbehandelte Fehler werden protokolliert.
@@ -115,6 +116,7 @@ BSI IT-Grundschutz.
   - Protokolliert werden nur Hostname, Ereignis und Ergebnis.
   - Geändert in 4.28.1: Höchstens zehn Sekunden je Zustellung, der Inhalt der Antwort wird nicht gelesen. Fehlertexte nennen keine Einzelheiten zum Netz des Servers.
   - Geändert in 4.32.0: Die Prüfung der Adressen steht in `lib/net-guard.js` und gilt auch für die Linkvorschau, dort strenger (REQ-SEC-017).
+  - Geändert in 4.55.3: Wie viele Aufrufe zugleich laufen und warten, ist begrenzt ([REQ-COLLAB-017](04-zusammenarbeit.md)).
 
 ### REQ-SEC-013 Auslieferung von Dateianhängen
 - **Seit:** 4.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -151,6 +153,7 @@ BSI IT-Grundschutz.
   - Höchstens 120 Anfragen je Token und Minute, 60 mit ungültigem Token je IP-Adresse und Minute; danach 429 mit `Retry-After`.
   - Es gibt keine CORS-Freigabe. Tokens stehen in keiner Protokollzeile.
   - Geändert in 4.22.0: Schränkt der Besitzer das Kopieren und Exportieren ein, liest die API von diesem Board keine Elemente und Kommentare mehr ([REQ-BOARD-019](08-boards-teilen.md)).
+  - Geändert in 4.55.3: Neben der Grenze je Token gelten 360 Anfragen je Minute und Person über alle ihre Tokens.
 
 ### REQ-SEC-016 Schutz geschützter Links
 - **Seit:** 4.22.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -172,6 +175,7 @@ BSI IT-Grundschutz.
   - Karten zeigen immer den echten Host der Adresse. Adressen mit Zugangsdaten, Steuer- oder Richtungszeichen verwirft der Server.
   - Eingebettete Inhalte laufen in einem Rahmen mit `sandbox` ohne `allow-top-navigation` und mit `Referrer-Policy: no-referrer`. Der Browser prüft die Liste beim Anzeigen erneut; die eigene Adresse der Installation wird nie eingebettet.
   - Geprüft durch `npm run test:link` und `npm run test:access` in der CI.
+  - Geändert in 4.55.3: Je Person laufen höchstens zwei Abrufe von Vorschauen zugleich, vier weitere warten.
 
 ### REQ-SEC-018 Begrenzter Umfang der Verteilung
 - **Seit:** 4.33.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -294,3 +298,4 @@ BSI IT-Grundschutz.
   - Routen, die ohne Anmeldung Angaben wie Name, Adresse, Kennwort oder Token annehmen, lesen höchstens 16 KB. Ausgenommen ist die Antwort des SAML-Dienstes, die größer sein darf.
   - Namen, Adressen, Dateinamen und einzeiliger Freitext werden auf eine einheitliche Unicode-Schreibweise gebracht. Für gewöhnliche Texte aller Sprachen ist das Ergebnis dasselbe wie ohne Grenze.
   - Kennwörter werden weder gekürzt noch verändert. Jedes gültige Kennwort gilt weiter, auch wenn ein Gerät Umlaute anders zusammensetzt. Ein zu langes Kennwort wird wie ein falsches behandelt, mit derselben Meldung.
+  - Geändert in 4.55.3: Aufwendige Abrufe laufen nur begrenzt oft und begrenzt viele zugleich. Weitere warten kurz, danach antwortet der Server mit 429 und nennt, wann es wieder geht. Warten sie, halten sie keine Verbindung zur Datenbank belegt.

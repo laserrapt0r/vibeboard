@@ -13,6 +13,7 @@ import { teamDomainsSection } from './admin-teams.js';
 import { boardClassesSection } from './admin-classes.js';
 import { classTag } from './board-class.js';
 import { holdsSection } from './admin-holds.js';
+import { pagedList, remotePicker } from './admin-list.js';
 import { brandingFields } from './admin-brand.js';
 import { adminApiSection } from './api-tokens-ui.js';
 import { aiSection } from './admin-ai.js';
@@ -197,21 +198,10 @@ async function overview() {
 /* ---------------- Benutzerverwaltung ---------------- */
 
 async function users() {
-  const list = await api('/api/admin/users');
   const search = h('input', { type: 'search', placeholder: T('Name, Benutzername oder E-Mail …'), 'aria-label': T('Suchen'), class: 'admin-search' });
   const filter = h('select', { class: 'admin-filter', 'aria-label': T('Filter') },
     [['', T('Alle')], ['pending', T('Wartet auf Freigabe')], ['unverified', T('E-Mail unbestätigt')], ['disabled', T('Deaktiviert')], ['admin', T('Administratoren')], ['nomfa', T('Ohne Zwei-Faktor')]].map(([v, l]) => h('option', { value: v }, l)));
-  const table = h('div', { class: 'table-wrap' });
-  const count = h('span', { class: 'muted small' });
-  const render = () => {
-    const q = search.value.trim().toLowerCase();
-    const f = filter.value;
-    const rows = list.filter((u) => (!q || [u.displayName, u.email].join(' ').toLowerCase().includes(q))
-      && (!f || (f === 'pending' && u.status === 'pending') || (f === 'disabled' && u.status === 'disabled') || (f === 'unverified' && !u.emailVerified)
-        || (f === 'admin' && u.role === 'admin') || (f === 'nomfa' && !u.mfa)));
-    count.textContent = T`${rows.length} von ${list.length}`;
-    table.innerHTML = '';
-    table.append(h('table', { class: 'admin-table' },
+  const list = pagedList('/api/admin/users', () => ({ q: search.value.trim(), filter: filter.value }), (rows) => h('table', { class: 'admin-table' },
       h('thead', {}, h('tr', {}, [T('Benutzer'), T('E-Mail'), T('Rolle'), T('Status'), '2FA', T('Boards'), T('Letzte Anmeldung')].map((t) => h('th', {}, t)), h('th', {}, h('span', { class: 'sr-only' }, T('Aktionen'))))),
       h('tbody', {}, rows.map((u) => {
         const [sl, sc] = STATUS[u.status];
@@ -230,13 +220,12 @@ async function users() {
           h('td', { title: u.lastLoginAt ? fmtDate(u.lastLoginAt) : '' }, u.lastLoginAt ? relTime(new Date(u.lastLoginAt).getTime()) : h('span', { class: 'muted' }, T('nie'))),
           h('td', { class: 'actions' }, actions));
       }))));
-  };
-  search.addEventListener('input', render);
-  filter.addEventListener('change', render);
+  search.addEventListener('input', list.search);
+  filter.addEventListener('change', list.search);
   section(T('Benutzerverwaltung'),
-    h('div', { class: 'admin-toolbar' }, search, filter, count, h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => createUser() }, h('span', { html: ICONS.plus }), T('Benutzer anlegen'))),
-    table);
-  render();
+    h('div', { class: 'admin-toolbar' }, search, filter, list.count, h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => createUser() }, h('span', { html: ICONS.plus }), T('Benutzer anlegen'))),
+    list.el);
+  await list.load();
 }
 
 async function patchUser(u, patch, msg) {
@@ -424,13 +413,16 @@ async function holds() {
 
 // Alle Arbeitsbereiche, auch solche, die niemand mehr verwaltet. Verwaltet werden sie auf ihrer Übersichtsseite.
 async function workspaces() {
-  const list = await api('/api/admin/workspaces');
+  const search = h('input', { type: 'search', placeholder: T('Suchen …'), 'aria-label': T('Suchen'), class: 'admin-search' });
+  const list = pagedList('/api/admin/workspaces', () => ({ q: search.value.trim() }), (rows) => (rows.length ? h('table', { class: 'admin-table', id: 'admin-workspaces' },
+    h('thead', {}, h('tr', {}, [T('Name'), T('Verwaltet von'), T('Mitglieder'), T('Boards'), ''].map((t) => h('th', {}, t)))),
+    h('tbody', {}, rows.map((w) => h('tr', { 'data-workspace': w.id }, h('td', {}, w.name),
+      h('td', {}, w.managers.length ? w.managers.join(', ') : h('span', { class: 'pill warn' }, T('niemand'))), h('td', {}, String(w.members)), h('td', {}, String(w.boards)),
+      h('td', {}, h('a', { class: 'btn small', href: '/#arbeitsbereich-' + w.id, 'aria-label': T`Arbeitsbereich „${w.name}“ öffnen` }, T('Öffnen'))))))) : h('p', { class: 'muted pad' }, search.value.trim() ? T('Keine Einträge.') : T('Noch keine Arbeitsbereiche.'))));
+  search.addEventListener('input', list.search);
   section(T('Arbeitsbereiche'), h('p', { class: 'muted' }, T('Als Administration kannst du jeden Arbeitsbereich öffnen und dort Mitglieder ändern, etwa wenn ihn niemand mehr verwaltet.')),
-    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'admin-table', id: 'admin-workspaces' },
-      h('thead', {}, h('tr', {}, [T('Name'), T('Verwaltet von'), T('Mitglieder'), T('Boards'), ''].map((t) => h('th', {}, t)))),
-      h('tbody', {}, list.map((w) => h('tr', { 'data-workspace': w.id }, h('td', {}, w.name),
-        h('td', {}, w.managers.length ? w.managers.join(', ') : h('span', { class: 'pill warn' }, T('niemand'))), h('td', {}, String(w.members)), h('td', {}, String(w.boards)),
-        h('td', {}, h('a', { class: 'btn small', href: '/#arbeitsbereich-' + w.id, 'aria-label': T`Arbeitsbereich „${w.name}“ öffnen` }, T('Öffnen')))))))) : h('p', { class: 'muted' }, T('Noch keine Arbeitsbereiche.')));
+    h('div', { class: 'admin-toolbar' }, search, list.count), list.el);
+  await list.load();
 }
 
 async function classes() {
@@ -439,22 +431,17 @@ async function classes() {
 }
 
 async function boards() {
-  const [list, userList, { classes: levels }] = await Promise.all([api('/api/admin/boards'), api('/api/admin/users'), api('/api/admin/board-classes')]);
+  const { classes: levels } = await api('/api/admin/board-classes');
   const wanted = location.hash.split('/')[1] || '';
   const level = h('select', { class: 'admin-filter', id: 'admin-board-class', 'aria-label': T('Vertraulichkeitsstufe'), hidden: !levels.length }, [['', T('Jede Vertraulichkeitsstufe')], ...levels.map((k) => [k.id, k.name]), ['none', T('Keine Stufe')]].map(([v, l]) => h('option', { value: v, selected: v === wanted }, l)));
   const search = h('input', { type: 'search', placeholder: T('Suchen …'), 'aria-label': T('Suchen'), class: 'admin-search' });
-  const table = h('div', { class: 'table-wrap' });
-  const render = () => {
-    const q = search.value.trim().toLowerCase();
-    const rows = list.filter((b) => !level.value || (b.class?.id || 'none') === level.value).filter((b) => !q || (b.name + ' ' + (b.owner || '')).toLowerCase().includes(q));
-    table.innerHTML = '';
-    table.append(h('table', { class: 'admin-table' },
+  const list = pagedList('/api/admin/boards', () => ({ q: search.value.trim(), class: level.value }), (rows) => h('table', { class: 'admin-table' },
       h('thead', {}, h('tr', {}, [T('Board'), T('Besitzer'), T('Elemente'), T('Mitglieder'), T('Zugriff'), T('Geändert'), ''].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows.map((b) => {
         const actions = h('button', { class: 'icon-btn small', title: T('Aktionen'), html: ICONS.more });
         actions.onclick = () => menu(actions, [
           { label: T('Öffnen'), icon: 'fit', onClick: () => window.open('/board/' + b.id, '_blank', 'noopener') },
-          { label: T('Besitzer ändern …'), icon: 'users', onClick: () => changeOwner(b, userList) },
+          { label: T('Besitzer ändern …'), icon: 'users', onClick: () => changeOwner(b).catch((e) => toast(e.message)) },
           '-',
           { label: T('Löschen'), icon: 'trash', danger: true, onClick: async () => {
             if (!(await confirmDialog(T('Board löschen'), T`„${b.name}“ wird unwiderruflich gelöscht.`, T('Löschen'), true))) return;
@@ -476,26 +463,27 @@ async function boards() {
           h('td', { title: fmtDate(b.updatedAt) }, relTime(new Date(b.updatedAt).getTime())),
           h('td', { class: 'actions' }, actions));
       }))));
-  };
-  search.addEventListener('input', render);
-  level.addEventListener('change', render);
-  section(T('Boards'), h('div', { class: 'admin-toolbar' }, search, level, h('span', { class: 'muted small' }, T`${list.length} Boards insgesamt`)), table);
-  render();
+  search.addEventListener('input', list.search);
+  level.addEventListener('change', list.search);
+  section(T('Boards'), h('div', { class: 'admin-toolbar' }, search, level, list.count), list.el);
+  await list.load();
 }
 
-function changeOwner(b, userList) {
-  const sel = h('select', {}, userList.filter((u) => u.status === 'active' && u.role !== 'guest').map((u) => h('option', { value: u.id, selected: u.id === b.ownerId }, `${u.displayName} (${u.email || T('ohne E-Mail')})`)));
+async function changeOwner(b) {
+  const person = remotePicker(T('Person'), '/api/admin/users', { filter: 'active' }, (u) => `${u.displayName} (${u.email || T('ohne E-Mail')})`);
+  await person.load();
   const m = modal(T('Besitzer ändern'), h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     try {
-      await api('/api/admin/boards/' + b.id, { method: 'PATCH', body: { ownerId: sel.value } });
+      if (!person.value()) throw new Error(T('Bitte wähle eine Person.'));
+      await api('/api/admin/boards/' + b.id, { method: 'PATCH', body: { ownerId: person.value() } });
       m.close();
       toast(T('Besitzer geändert'));
       boards();
     } catch (ex) {
       toast(ex.message);
     }
-  } }, h('p', {}, T`Neuer Besitzer für „${b.name}“:`), sel,
+  } }, h('p', {}, T`Neuer Besitzer für „${b.name}“:`), person.el,
   h('p', { class: 'muted small' }, T('Die bisherige Person bleibt mit der Rolle „Bearbeiten“ Mitglied; die neue wird benachrichtigt.')),
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Übernehmen')))));
 }

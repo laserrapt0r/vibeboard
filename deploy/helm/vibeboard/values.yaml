@@ -153,7 +153,8 @@ resources:
   limits:
     memory: 1Gi
 
-# Additional environment variables, e.g. NODE_EXTRA_CA_CERTS
+# Additional environment variables, e.g. NODE_EXTRA_CA_CERTS, DB_POOL_SIZE, DB_STATEMENT_TIMEOUT, BOARD_CACHE_MB or
+# NODE_OPTIONS=--max-old-space-size=... (keep it below three quarters of resources.limits.memory)
 extraEnv: []
 podAnnotations: {}
 nodeSelector: {}

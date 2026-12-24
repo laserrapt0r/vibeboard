@@ -216,10 +216,12 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 | 405 | `method_not_allowed` | this address doesn't support the method |
 | 409 | `locked`, `conflict` | the element is locked, or the change wasn't applied |
 | 409 | `doc_space` | the documents of this board would exceed 2 million characters together |
-| 413 | `too_large` | more than 1 MB, or 12 MB when creating an element |
+| 413 | `too_large` | more than 1 MB, or 12 MB when creating an element. Also when an element would become larger than a board accepts |
 | 422 | `idempotency_key_reused` | this `Idempotency-Key` belongs to a different request |
 | 422 | `upload_rejected` | the image was refused by the upload check |
+| 413 | `too_many_parts` | the JSON consists of too many single values |
 | 429 | `rate_limited` | too many requests |
+| 429 | `busy` | the server has no memory to spare right now, nothing was carried out. Try again after `Retry-After` seconds |
 | 500 | `internal` | an error on the server |
 
 ## Archived boards
@@ -231,6 +233,7 @@ read-only in the API. `classification` is the name of the confidentiality level 
 ## Limits
 
 - 120 requests per minute and token. Then the API answers `429` with a `Retry-After` header in seconds.
+- 360 requests per minute and person, across all of that person's tokens.
 - 60 requests per minute and IP address with an invalid token. Valid tokens aren't affected.
 
 ## Use from web pages

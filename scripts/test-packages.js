@@ -119,6 +119,16 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     assert.deepStrictEqual((await Promise.all(four)).map((r) => r.status).sort(), [200, 200, 200, 403], 'das Warten zählt mit');
     assert.strictEqual(given, 3);
     slow.close();
+
+    // Ein Board voller Vorschauen: Der Browser fordert alle auf einmal an, und keine darf mit einer Absage enden
+    const wall = http.createServer((req, res) => sendStored(req, res, { user: { id: '8' }, boardId: 'b', picture: true, size: 10, version: 'v1', headers: {}, again: async () => {}, read: async (from, length) => {
+      await new Promise((r) => setTimeout(r, 2));
+      return Buffer.alloc(length);
+    } }).catch((e) => res.writeHead(e.status || 500).end())).listen(0);
+    await new Promise((r) => wall.once('listening', r));
+    const seen = await Promise.all(Array.from({ length: 300 }, () => get(wall.address().port, {})));
+    assert.deepStrictEqual([...new Set(seen.map((r) => r.status))], [200], 'viele Bilder auf einmal');
+    wall.close();
   }
 
   /* ---- Plätze ---- */

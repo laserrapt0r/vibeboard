@@ -47,6 +47,7 @@
   - Geändert in 4.29.0: Boards mit Mitbesitzern gehen beim Löschen eines Kontos an diese ([REQ-BOARD-021](08-boards-teilen.md)); der Dialog weist darauf hin.
   - Geändert in 4.55.1: „Sperre übernehmen“ macht aus einer Sperre der Benutzerverwaltung (SCIM) eine der Administration; dann hebt SCIM sie nicht mehr auf. Beim Herabstufen enden lokale Sitzungen, wenn sich nur die Administration lokal anmelden darf.
   - Geändert in 4.55.2: Lässt sich beim Löschen eines Kontos samt Boards ein Board nicht löschen, liegt es im Papierkorb der löschenden Person. Die übrigen werden gelöscht, das Sicherheitsprotokoll nennt die Zahl.
+  - Geändert in 4.55.3: Die Liste lädt seitenweise. Suche und Filter arbeiten auf dem Server und finden auch Konten, die noch nicht geladen sind.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -75,6 +76,7 @@
   - Alle Boards mit Besitzer, Elementen, Mitgliedern, Freigabe, Personen online und letzter Änderung.
   - Besitzer ändern (offene Verbindungen erhalten sofort die neuen Rechte) und löschen.
   - Geändert in 4.20.0: Beim Ändern des Besitzers bleibt die bisherige Person mit der Rolle „Bearbeiten“ Mitglied, die neue wird benachrichtigt, und der Wechsel steht im Aktivitätsverlauf (wie [REQ-BOARD-012](08-boards-teilen.md)).
+  - Geändert in 4.55.3: Die Listen der Boards und Arbeitsbereiche laden seitenweise, die Suche arbeitet auf dem Server.
 
 ### REQ-ADMIN-008 Sicherheitsprotokoll
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -188,6 +190,7 @@
   - Wird die Grenze gesenkt, bleiben vorhandene Dateien erhalten; Neues ist erst wieder möglich, wenn Platz ist.
   - Das Profil zeigt den eigenen Stand. Andere Konten sehen ihn nicht.
   - Geändert in 4.47.0: Auch Sprachnachrichten und selbst angelegte Bereichsvorlagen zählen dazu.
+  - Geändert in 4.55.3: Eigene Vorlagen zählen nicht zum Kontingent. Sie sind auf 100 je Konto und 10 MB je Vorlage begrenzt.
 
 ### REQ-ADMIN-019 Linkvorschau und eingebettete Inhalte freigeben
 - **Seit:** 4.32.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -270,6 +273,7 @@
   - Die Übersicht zeigt je Stufe die Zahl der Boards und die ohne Stufe. Die Boardliste zeigt die Stufe und lässt sich danach filtern.
   - Herabstufen dürfen Besitzer und Administration oder nur die Administration (Einstellung, Standard: beide).
   - Jede Änderung steht im Sicherheitsprotokoll.
+  - Geändert in 4.55.3: Der Standard für vorhandene Boards wird in Portionen gesetzt. So hält er andere Änderungen an Boards nicht auf.
 
 ### REQ-ADMIN-027 Aktivitätsfeed freigeben
 - **Seit:** 4.46.0 · **Priorität:** Kann · **Status:** umgesetzt
