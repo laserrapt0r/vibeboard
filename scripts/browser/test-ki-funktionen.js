@@ -106,17 +106,22 @@ const fill = (p, sel, value) => p.evaluate((sel, value) => {
   await until(B, 'Zusammenfassung liegt als Text auf dem Board', (c) => [...c.app.els.values()].some((e) => e.type === 'text' && e.text.includes('Termin machen')) && !document.querySelector('.ai-dialog'));
 
   // Abbrechen beendet die Anfrage auch beim Dienst
-  let closed = false;
+  let closed = false, arrived = false;
+  const comes = async (is) => {
+    for (let i = 0; i < 150 && !is(); i++) await new Promise((r) => setTimeout(r, 100));
+    return is();
+  };
   fake.answer = (_a, res) => {
+    arrived = true;
     res.on('close', () => (closed = true));
     return true;
   };
   await choose('Zusammenfassen');
   await click(B, '.ai-send');
+  ok(await comes(() => arrived), 'Anfrage ist beim Dienst');
   await click(B, '.ai-cancel');
   await until(B, 'nach dem Abbrechen wieder am Anfang', () => !!document.querySelector('.ai-send') && !document.querySelector('.ai-cancel'));
-  for (let i = 0; i < 100 && !closed; i++) await new Promise((r) => setTimeout(r, 100));
-  ok(closed, 'Abbruch erreicht den Dienst');
+  ok(await comes(() => closed), 'Abbruch erreicht den Dienst');
   // Unbrauchbare Antwort: Fehler im Dialog, nichts auf dem Board
   fake.answer = () => 'Klar, mache ich!';
   await click(B, '.ai-send');

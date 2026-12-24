@@ -3000,7 +3000,7 @@ async function aiFunctions(people) {
         const r = await c(editor);
         check(r.status === 403 && (!code || r.text.includes(`"${code}"`)), `KI: ${what} → ${r.status} ${r.text.slice(0, 100)}`);
       }
-      check((await editor.json('GET', url)).features.ai === false || code === 'archived' || code === 'incognito', `KI: ${what}, trotzdem angeboten`);
+      check((await editor.json('GET', url)).features.ai === false || code === 'archived', `KI: ${what}, trotzdem angeboten`);
     };
     check((await owner.call('PATCH', url, { aiOff: 'ja' })).status === 400, 'KI: Schalter nimmt Unsinn an');
     await owner.json('PATCH', url, { aiOff: true });
@@ -3020,9 +3020,13 @@ async function aiFunctions(people) {
     await owner.json('POST', `${url}/archive`, {});
     await closed('Archiv', 'archived');
     await owner.json('DELETE', `${url}/archive`);
-    await ops({ op: 'incognito', active: true });
-    await closed('Inkognito', 'incognito');
-    await ops({ op: 'incognito', active: false });
+    const quiet = await ownBoard(owner, 'KI inkognito', [{ id: 'q1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Still', z: 1 }]); // eigenes Board: Neben dem privaten Modus gibt es den Inkognito-Modus nicht
+    check((await preview(owner, ['q1'], 'summary', quiet.url)).status === 200, 'KI: Gegenprobe vor dem Inkognito-Modus');
+    await owner.json('POST', `${quiet.url}/ops`, { clientId: (await pollClient(owner, quiet.url)).client, ops: [{ op: 'incognito', active: true }] });
+    for (const c of ['preview', 'run', 'diagram']) {
+      const r = await ask(owner, 'POST', `${quiet.url}/ai/${c}`, { action: 'summary', ids: ['q1'], kind: 'flow', text: 'x', host: fake.host });
+      check(r.status === 403 && r.text.includes('"incognito"'), `KI: ${c} im Inkognito-Modus → ${r.status}`);
+    }
     check((await run(editor)).status === 200, 'KI: Gegenprobe nach den Sperren');
 
     // Entzug, während der Dienst arbeitet: Die Antwort kommt nicht mehr an
@@ -3060,7 +3064,7 @@ async function aiFunctions(people) {
     // Falscher Schlüssel: Die Antwort des Dienstes wiederholt ihn und den Inhalt, vibeboard nicht
     fake.key = 'anderer';
     const refused = await run(owner);
-    check(refused.status === 502 && !/Erste|Falscher/.test(refused.text), `KI: Fehlertext des Dienstes weitergegeben → ${refused.status}`);
+    check(refused.status === 424 && refused.text.includes('"ai_refused"') && !/Erste|Falscher/.test(refused.text), `KI: Fehlertext des Dienstes weitergegeben → ${refused.status}`);
     const audit = await admin.call('GET', '/api/admin/audit');
     check(audit.status === 200 && !/MARKE-KI-4f1b|Erste|probe-1|ki\.test/.test(audit.text), 'KI: Inhalte oder Zugang im Protokoll');
     check(!seen.some((t) => t.includes(KEY)), 'KI: Schlüssel in einer Antwort');

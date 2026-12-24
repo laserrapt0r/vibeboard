@@ -12,10 +12,10 @@ const settings = require('../lib/settings');
 const { fakeAi } = require('./fake-ai');
 
 const KEY = 'MARKE-KI-SCHLUESSEL';
-const coded = (code, status) => (e) => {
+const coded = (code) => (e) => {
   assert.ok(!`${e.message} ${e.stack} ${JSON.stringify(e)}`.includes(KEY), 'Schlüssel im Fehler');
   assert.ok(!/GEHEIM/.test(e.message), 'Fehlertext des Anbieters weitergegeben');
-  return e.code === code && (!status || e.status === status);
+  return e.code === code && e.status === 424;
 };
 
 module.exports = async () => {
@@ -41,7 +41,7 @@ module.exports = async () => {
   assert.strictEqual(await ask({ kind: 'anthropic', baseUrl: fake.url }), '{"ok":true}');
   assert.deepStrictEqual([fake.seen[1].url, fake.seen[1].headers['x-api-key'], !!fake.seen[1].headers['anthropic-version'], fake.seen[1].headers.authorization], ['/v1/messages', KEY, true, undefined]);
   assert.deepStrictEqual(Object.keys(fake.seen[1].body).sort(), ['max_tokens', 'messages', 'model', 'system'], 'keine Werkzeuge, nichts Überflüssiges');
-  await assert.rejects(ask({ aiKey: 'falsch' }), coded('ai_refused', 502));
+  await assert.rejects(ask({ aiKey: 'falsch' }), coded('ai_refused'));
 
   const raw = (status, head, body) => (_a, res) => {
     res.writeHead(status, head);
@@ -50,13 +50,13 @@ module.exports = async () => {
   };
   const chat = (choice) => raw(200, {}, JSON.stringify({ choices: [choice] }));
   const other = await fakeAi();
-  for (const [what, answer, code, status] of [
-    ['Weiterleitung', raw(307, { Location: `${other.url}/v1/chat/completions` }, ''), 'ai_redirect', 502],
-    ['Weiterleitung ins eigene Netz', raw(302, { Location: 'http://169.254.169.254/' }, ''), 'ai_redirect', 502],
-    ['Fehlertext mit Inhalt', raw(400, {}, `GEHEIM ${KEY}`), 'ai_refused', 502],
-    ['Kontingent', raw(429, {}, 'GEHEIM'), 'ai_refused', 503],
-    ['Störung', raw(500, {}, 'GEHEIM'), 'ai_refused', 503],
-    ['kein JSON', raw(200, {}, '<html>GEHEIM'), 'ai_answer', 502],
+  for (const [what, answer, code] of [
+    ['Weiterleitung', raw(307, { Location: `${other.url}/v1/chat/completions` }, ''), 'ai_redirect'],
+    ['Weiterleitung ins eigene Netz', raw(302, { Location: 'http://169.254.169.254/' }, ''), 'ai_redirect'],
+    ['Fehlertext mit Inhalt', raw(400, {}, `GEHEIM ${KEY}`), 'ai_refused'],
+    ['Kontingent', raw(429, {}, 'GEHEIM'), 'ai_refused'],
+    ['Störung', raw(500, {}, 'GEHEIM'), 'ai_refused'],
+    ['kein JSON', raw(200, {}, '<html>GEHEIM'), 'ai_answer'],
     ['leer', raw(200, {}, ''), 'ai_answer'],
     ['anderes JSON', raw(200, {}, 'null'), 'ai_answer'],
     ['ohne Auswahl', raw(200, {}, '{"choices":[]}'), 'ai_answer'],
@@ -76,16 +76,16 @@ module.exports = async () => {
       res.write('{', () => res.destroy());
       return true;
     }, 'ai_unreachable'],
-    ['schweigt', () => true, 'ai_late', 504],
+    ['schweigt', () => true, 'ai_late'],
     ['tröpfelt', (_a, res) => {
       res.writeHead(200);
       const t = setInterval(() => res.write(' '), 100);
       res.on('close', () => clearInterval(t));
       return true;
-    }, 'ai_late', 504],
+    }, 'ai_late'],
   ]) {
     fake.answer = answer;
-    await assert.rejects(ask(), coded(code, status), what);
+    await assert.rejects(ask(), coded(code), what);
   }
   assert.strictEqual(other.seen.length, 0, 'Weiterleitung befolgt');
   const block = (over) => raw(200, {}, JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"ok":true}' }], ...over }));
@@ -182,7 +182,7 @@ module.exports = async () => {
       ['translate', { lang: 'en' }, { texts: [] }], ['translate', { lang: 'en' }, { texts: [{ n: 99, text: 'x' }] }],
     ]) {
       fake.answer = () => bad;
-      await assert.rejects(run(action, more), (e) => e.status === 502 && e.code === 'ai_answer', JSON.stringify(bad).slice(0, 80));
+      await assert.rejects(run(action, more), (e) => e.status === 424 && e.code === 'ai_answer', JSON.stringify(bad).slice(0, 80));
     }
     fake.answer = () => '```json\n{"themes":[{"title":"<img src=x>","points":["@anna macht das"]}]}\n```';
     assert.deepStrictEqual(await run('summary'), { themes: [{ title: '<img src=x>', points: ['anna macht das'] }], steps: [] }, 'nur Text, und niemand wird benachrichtigt');
@@ -266,7 +266,7 @@ module.exports = async () => {
     assert.ok(failed.ok === false && failed.status === 400 && !/GEHEIM/.test(failed.error));
     now = { ...cfg, aiKey: '', lost: ['aiKey'] };
     const n = fake.seen.length;
-    await assert.rejects(run('summary', {}, notes), (e) => e.status === 503, 'Schlüssel nicht lesbar');
+    await assert.rejects(run('summary', {}, notes), (e) => e.status === 424, 'Schlüssel nicht lesbar');
     assert.strictEqual(fake.seen.length, n, 'ohne Schlüssel weitergemacht');
   } finally {
     Object.assign(auth, { requireUser: real.requireUser, freshUser: real.freshUser });
