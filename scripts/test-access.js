@@ -4947,6 +4947,10 @@ async function cameraRecordings(people) {
   const pair = await Promise.all([1, 2].map(() => asSound(sample(6000, { video: false }), 'audio/webm', { key: key + 'x' })));
   check(pair[0].body.id === pair[1].body.id && pair.map((x) => x.status).sort().join() === '200,201', `Kennung: gleichzeitig → ${pair.map((x) => x.status)}`);
   check(!JSON.stringify([await owner.json('GET', `${url}/recordings`), await owner.json('GET', `${url}/recordings/${one.body.id}`)]).includes(key), 'Kennung: geht an andere hinaus');
+  // Gelöscht und noch einmal gesendet: Sie entsteht neu
+  check((await commenter.call('DELETE', `${url}/recordings/${one.body.id}`)).status === 200, 'Kennung: Löschen');
+  const anew = await send(commenter, film, { key });
+  check(anew.status === 201 && anew.body.id !== one.body.id, `Kennung: nach dem Löschen → ${anew.status}`);
   check((await send(viewer, film, { key })).status === 403 && (await send(commenter, film, { key: 'kurz' })).status === 400, 'Kennung: Rechte oder Form');
 
   // Kontingent zählt das Bild mit

@@ -285,6 +285,9 @@ const click = async (p, sel, text = '') => {
   });
   await click(B, '#rec-bar button', 'Als Datei herunterladen');
   ok(await B.evaluate(() => window.saved?.size > 1000 && /\.webm$/.test(window.savedAs)), 'Aufnahme als Datei', await B.evaluate(() => [window.saved?.size, window.savedAs]));
+  await next(408);
+  await click(B, '#rec-bar button', 'Erneut versuchen');
+  await until(B, 'zu langsam: Meldung nennt den Ausweg', bar, 'zu langsam.*Als Datei herunterladen.*Erneut versuchen');
   await click(B, '#rec-bar button', 'Erneut versuchen');
   await until(B, 'danach gespeichert', () => !document.getElementById('rec-bar'));
 

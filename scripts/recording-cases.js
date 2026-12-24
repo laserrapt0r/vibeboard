@@ -305,10 +305,23 @@ async function load() {
     assert.ok(saved.canCut && !saved.audio.equals(tone));
     await sound(laced(tone, '<TON-0>'), 6000);
     assert.ok(!saved.canCut && saved.audio.equals(laced(tone, '<TON-0>')) && !recordings.contents(saved.type, saved.canCut).canCut);
+    // Im Ausschnitt bleibt nichts übrig: Die Meldung nennt den Grund, die Fassung bleibt
+    const user1 = { user, role: 'owner' }, trim = (from, to) => recordings.cut('b', '7', user, 'owner', { from, to, durationMs: 6000 }, async () => user1);
+    await film(sample(6000, { audio: false }), 6000);
+    const whole = saved.audio;
+    await assert.rejects(trim(2100, 3900), { status: 422, message: /Kamerabild nicht schneiden/ });
+    await sound(sample(1000, { video: false }), 6000);
+    await assert.rejects(trim(3000, 6000), { status: 422, message: /keinen Ton/ });
+    await film(sample(6000, { audio: false }), 6000);
+    assert.ok(saved.audio.equals(whole));
+    // Beim Annehmen: kein vollständiges Bild, also nichts zu speichern
+    const none = sample(6000, { audio: false });
+    for (let at = none.indexOf('<BILD-'); at > 0; at = none.indexOf('<BILD-', at + 1)) none[at - 3] |= 1;
     delete saved.audio;
+    await assert.rejects(film(none, 6000), refused);
     for (const b of [sample(6000), sample(6000, { codec: 'V_VP9' }), laced(sample(6000), '\x10\0\0<BILD-0>')]) await assert.rejects(sound(b, 6000), refused);
     await assert.rejects(recordings.create('b', user, { durationMs: 6000, track: [], audio: `data:audio/mp4;base64,${mp4('soun', 'vide').toString('base64')}` }, null), refused);
-    for (const key of ['kurz', 'x'.repeat(65), 'mit leerzeichen und mehr', {}, 5]) await assert.rejects(recordings.create('b', user, { durationMs: 6000, track: [], key }, null), refused);
+    for (const key of ['kurz', 'x'.repeat(65), 'mit leerzeichen und mehr', {}, 5, 1234567890123456, ['abcdef0123456789']]) await assert.rejects(recordings.create('b', user, { durationMs: 6000, track: [], key }, null), refused);
     assert.ok(!('audio' in saved), 'abgelehnt und doch gespeichert');
   });
 }

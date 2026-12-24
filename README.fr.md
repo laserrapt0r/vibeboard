@@ -747,7 +747,7 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
 - Sans mot de passe de base de données défini, docker-compose ne démarre pas.
 - Pour une exploitation sur internet, un reverse proxy avec HTTPS doit être placé en amont (p. ex. Caddy, nginx, Traefik). Définissez alors
   `TRUST_PROXY=1` et `PUBLIC_URL`.
-- Si vous augmentez la limite pour l'audio et la vidéo (25 Mo par défaut) ou les pièces jointes, le proxy inverse doit aussi accepter cette taille, par exemple nginx avec `client_max_body_size 40m;`, de même que ClamAV (`StreamMaxLength`, `MaxFileSize`). Les visites avec image de la caméra occupent environ 2,5 Mo par minute et jusqu'à 88 Mo par requête : autorisez pour elles `client_max_body_size 100m;` ou réduisez la durée maximale des enregistrements.
+- Si vous augmentez la limite pour l'audio et la vidéo (25 Mo par défaut) ou les pièces jointes, le proxy inverse doit aussi accepter cette taille, par exemple nginx avec `client_max_body_size 40m;`, de même que ClamAV (`StreamMaxLength`, `MaxFileSize`). Les visites avec image de la caméra occupent environ 2,5 Mo par minute et jusqu'à 88 Mo par requête : autorisez pour elles `client_max_body_size 100m;` ou réduisez la durée maximale des enregistrements. L'envoi demande une connexion d'au moins 1,3 Mbit/s.
 
 ### Adresses IP réelles dans le journal
 

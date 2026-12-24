@@ -63,15 +63,19 @@ export async function sendRecording(info, film) {
     body = new Blob([size, head, film]);
     type = 'application/octet-stream';
   }
+  const since = Date.now(), slow = () => new Error(T('Die Verbindung ist zu langsam oder wurde unterbrochen. Versuche es mit einer besseren noch einmal oder sichere die Aufnahme mit „Als Datei herunterladen“.'));
   let r;
   try {
     r = await fetch(`/api/boards/${encodeURIComponent(app.boardId)}/recordings${film ? '/camera' : ''}`, { method: 'POST', credentials: 'same-origin', body, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': type } });
   } catch {
+    // Das Mindesttempo prüft der Server nach 20 Sekunden; bricht er dann ab, kommt seine Antwort nicht immer an
+    if (film && Date.now() - since > 20000) throw slow();
     throw new Error(T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.'));
   }
   const out = await r.json().catch(() => null);
   if (r.ok) return;
   if (r.status === 401) throw new Error(T('Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es dann hier noch einmal.'));
+  if (film && r.status === 408) throw slow();
   if (out?.error) throw new Error(out.error);
   // Antwort eines Proxys vor dem Server
   if (r.status === 413) throw new Error(T`Die Aufnahme ist mit ${Math.ceil((film?.size || body.length) / 1048576)} MB größer, als der Webserver vor vibeboard erlaubt. Bitte gib deiner Administration Bescheid.`);

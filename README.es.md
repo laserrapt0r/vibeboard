@@ -744,7 +744,7 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
 - Sin una contraseña de base de datos definida, docker-compose no arranca.
 - Para el funcionamiento en internet hace falta delante un proxy inverso con HTTPS (p. ej., Caddy, nginx, Traefik). Establece entonces
   `TRUST_PROXY=1` y `PUBLIC_URL`.
-- Si aumentas el límite de audio y vídeo (25 MB por defecto) o de los archivos adjuntos, el proxy inverso también debe admitir ese tamaño, por ejemplo nginx con `client_max_body_size 40m;`, igual que ClamAV (`StreamMaxLength`, `MaxFileSize`). Los recorridos con imagen de la cámara ocupan unos 2,5 MB por minuto y hasta 88 MB por solicitud: permite para ellos `client_max_body_size 100m;` o reduce la duración máxima de las grabaciones.
+- Si aumentas el límite de audio y vídeo (25 MB por defecto) o de los archivos adjuntos, el proxy inverso también debe admitir ese tamaño, por ejemplo nginx con `client_max_body_size 40m;`, igual que ClamAV (`StreamMaxLength`, `MaxFileSize`). Los recorridos con imagen de la cámara ocupan unos 2,5 MB por minuto y hasta 88 MB por solicitud: permite para ellos `client_max_body_size 100m;` o reduce la duración máxima de las grabaciones. Para subirlos hace falta una conexión de al menos 1,3 Mbit/s.
 
 ### Direcciones IP reales en el registro
 
