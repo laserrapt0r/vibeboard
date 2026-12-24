@@ -32,10 +32,10 @@ const waitSections = (p, want) => until(p, (w) => JSON.stringify([...document.qu
 (async () => {
   const b = await launch();
   const errs = [];
-  const person = async (email) => {
+  const person = async (email, password = PASSWORD) => {
     const page = await (await b.createBrowserContext()).newPage();
     page.on('pageerror', (e) => errs.push(email + ': ' + e.message));
-    await login(page, email, PASSWORD);
+    await login(page, email, password);
     return page;
   };
   const A = await person('anna@example.org');
@@ -184,11 +184,12 @@ const waitSections = (p, want) => until(p, (w) => JSON.stringify([...document.qu
   });
   ok(!(await C.$('#ws-error')), 'Ein neuer Versuch zeigt den Arbeitsbereich');
 
-  // Die Administration findet jeden Arbeitsbereich
-  await C.goto(`${BASE}/admin#workspaces`, { waitUntil: 'load' });
-  await C.waitForSelector(`#admin-workspaces [data-workspace="${wid}"]`);
-  const line = await C.$eval(`#admin-workspaces [data-workspace="${wid}"]`, (x) => x.innerText);
-  ok(line.includes(N('Raum')) && line.includes('Anna') && (await C.$eval(`#admin-workspaces [data-workspace="${wid}"] a`, (x) => x.getAttribute('href'))) === '/#arbeitsbereich-' + wid, 'Liste der Administration mit Verwaltenden', line);
+  // Die Administration findet jeden Arbeitsbereich, auch ohne dort Mitglied zu sein
+  const D = await person('admin@test.example', 'Rotkehlchen-Wolke-47');
+  await D.goto(`${BASE}/admin#workspaces`, { waitUntil: 'load' });
+  await D.waitForSelector(`#admin-workspaces [data-workspace="${wid}"]`);
+  const line = await D.$eval(`#admin-workspaces [data-workspace="${wid}"]`, (x) => x.innerText);
+  ok(line.includes(N('Raum')) && line.includes('Anna') && (await D.$eval(`#admin-workspaces [data-workspace="${wid}"] a`, (x) => x.getAttribute('href'))) === '/#arbeitsbereich-' + wid, 'Liste der Administration mit Verwaltenden', line);
 
   // Löschen: Boards bleiben, die Ansicht kehrt zur Startseite zurück
   await A.goto(`${BASE}/#arbeitsbereich-${wid}`, { waitUntil: 'load' });
