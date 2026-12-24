@@ -164,6 +164,8 @@ module.exports = async function cases() {
   const odd = accepted(await read({ masters: { 1: { name: '__proto__', shapes: shape(5, {}, poly(RECT)) } }, pages: [{ cells: { DrawingScale: 0, PageWidth: 'NaN' }, shapes: shape(1, { Master: 1, LineStyle: 'constructor' }, cells({ PinX: '1e999', PinY: '-1e300', Width: '1e300', Height: 'x', Angle: 'Infinity' }) + poly(RECT) + '<Text>x</Text>') + shape(2, { Master: 77, MasterShape: 3 }, at(1, 1, 1, 1) + geo([['Unbekannt', { X: 1 }], ['LineTo', {}]]) + '<Text>y</Text>') + shape(3, {}, '') + '<Shape/>' }] }));
   assert.ok(!by(odd, 'x') && said(odd, 'unsinniger Lage') === 1 && by(odd, 'y') && odd.elements.every((e) => e.type === 'connector' || [e.x, e.y, e.w, e.h].every((v) => Number.isFinite(v) && Math.abs(v) <= 2e6)));
   // Schablonen, die sich selbst oder einander enthalten
+  const linked = await read({ pages: [{ shapes: `<Shape ID='5' Type='Group'>${at(1, 1, 1, 1)}<Section N='Hyperlink'><Row N='Row_1'>${cells({ Address: 'https://example.org/a' })}</Row></Section><Shapes>${rect(6, 1, 1)}</Shapes></Shape>` }] });
+  assert.strictEqual(said(linked, 'Links an Gruppen'), 1, 'der Link einer Gruppe ohne Fläche geht nicht still verloren');
   const inside = (id, master) => shape(5, {}, at(1, 1, 2, 2) + poly(RECT) + `<Shapes>${shape(id, { Master: master }, at(1, 1, 1, 1))}</Shapes>`);
   for (const masters of [{ 1: { name: 'A', shapes: inside(6, 1) } }, { 1: { name: 'A', shapes: inside(6, 2) }, 2: { name: 'B', shapes: inside(6, 1) } }, { 1: { name: 'A', shapes: shape(5, {}, at(1, 1, 2, 2) + poly(RECT) + `<Shapes>${shape(6, { MasterShape: 5 }, at(1, 1, 1, 1))}</Shapes>`) } }]) {
     const loop = accepted(await read({ masters, pages: [{ shapes: shape(1, { Master: 1 }, at(3, 3, 2, 2)) }] }));

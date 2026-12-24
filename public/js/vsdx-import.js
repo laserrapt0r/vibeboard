@@ -654,6 +654,7 @@ class Drawing {
       const start = page.out.length, visible = parts.length && (look.filled || look.drawn);
       const place = textAt();
       if (visible) add(words({ ...base(), type: 'shape', shape: kindOfOutline(parts, w, h) || 'rect', ...whole(), ...this.link(o), ...pickLook(look) }));
+      else this.note(T('Links an Gruppen ohne sichtbare Fläche'), this.link(o).link ? 1 : 0);
       const first = page.out.length;
       await this.shapesOf(kids, page, here, from, grouped, path, depth + 1);
       const inner = page.out.slice(first), rough = inner.filter((e) => this.rough.has(e)).length;
@@ -713,8 +714,11 @@ class Drawing {
   // Texte aus dem Inneren einer Gruppe, die als eine einzige Form übernommen wird
   async innerText(kids, master, depth = 0) {
     const out = [];
-    for (const k of kids) {
-      if (--this.shapes < 0 || depth > 20) break;
+    for (const [i, k] of kids.entries()) {
+      if (--this.shapes < 0 || depth > 20) {
+        this.note(T('Formen über der Höchstzahl'), kids.length - i);
+        break;
+      }
       this.spend(20);
       const s = k.cells ? k : this.sheet(k), o = { s, m: master?.byId.get(s.attrs.get('MasterShape')) || null };
       const t = this.text(o);
