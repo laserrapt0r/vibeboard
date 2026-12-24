@@ -207,6 +207,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Insert from a web address:** The server fetches a public picture or document and puts it on the board. Off by default.
 - **Embed boards in other pages:** Show a board or a single frame on your intranet, view only and without an account, with expiry and revocable at any time. Off by default; the administration names the allowed sites.
 - **Conference for a board:** Add a video conference address or create a randomly named room on your own server (for example Jitsi). It opens in a new tab; no external scripts, no names passed on. Off by default.
+- **Boards on displays:** Open `/display` on a meeting room screen and enter the code it shows at the board. The screen needs no account, can only view this one board, and shows only what an embedded board would show. Limited to 24 hours at most and can be disconnected at any time. Off by default.
 - **Image search (off by default):** Search Pixabay from the board. The server makes the requests with your own API key, and a checked copy lands on the board.
 - **Custom shapes:** Upload your own SVG drawings for yourself or your team and place them from the shapes panel. Every file is sanitized; the board receives a copy.
 - **Headings:** Mark texts as heading 1 to 5. The outline, screen readers, SVG, PowerPoint and PDF bookmarks use them.
@@ -266,6 +267,8 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Raise hand:** All participants, including viewers and guests, can ask to speak; facilitators and presenters see the order, and facilitators can lower hands.
 - **Hide slides:** Presentations and PDFs skip hidden frames; PowerPoint receives them as hidden slides.
 - **Speaker notes:** Notes per frame that only people who can edit the board can see; while presenting, a separate presenter window shows them with the next slide and the elapsed time.
+- **Default view:** Board owners choose what a board opens with: canvas, frame, kanban, timeline, matrix or outline, optionally in focus mode with only that content. Focus is a display setting, not access protection.
+- **Board notes:** A side panel for formatted text about the whole board, with references to elements, shared editing and printing to PDF.
 
 ### Retrospectives
 - **Guided flow** (🔁 button): Check-in → Look back → Collect → Reveal → Group → Vote → Discuss → Action items →
@@ -553,7 +556,7 @@ At `/admin`, for administrators only:
   guest level (off by default) and its note limit, who may create
   teams, allow recordings and their maximum duration, file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
   webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key) and the hosts whose
-  content may be embedded (none by default), embedding boards in other sites (off by default) and conferences (off by default)
+  content may be embedded (none by default), embedding boards in other sites (off by default), showing boards on displays (off by default) and conferences (off by default)
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
   certificate check; test email also before saving
 - **Design & templates:** logo, header color, welcome text and own help link, accent and palette colors, central templates, available shape packs, and custom shape packs (import SVG or ZIP, rename, add, delete)
@@ -762,6 +765,7 @@ All data is stored in your own PostgreSQL database:
 | `board_activity` | Activity history, summarized, 90 days or at most 2000 entries per board |
 | `guest_links` | Guest links (only as a hash) with role and expiry; guest accesses are accounts with the role `guest` |
 | `board_embeds` | Embeds of a board or frame (only as a hash) with expiry |
+| `display_codes`, `board_displays` | Codes of waiting displays and paired displays (only as hashes) with expiry |
 | `element_owners` | Which guest a note belongs to; deleted together with the guest access |
 | `anon_deleted` | Deleted anonymous notes, so that undo keeps them anonymous after a restart |
 | `server_secrets` | Server-generated secret used to verify element IDs; created on first start |
@@ -792,6 +796,7 @@ All data is stored in your own PostgreSQL database:
 | `link_unlocks` | Who has entered the password of a protected board link, and when |
 | `deleted_elements` | Deleted elements that can be restored; same retention as the trash, at most 500 per board |
 | `slide_notes` | Speaker notes per frame, readable only by people who can edit the board |
+| `board_notes` | Notes on the board as a whole |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
   to the webhooks set up by users and to pasted web addresses (link previews and inserting files, public addresses only) and to Pixabay for the image search. If hosts for
@@ -848,9 +853,11 @@ lib/
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
   link-policy.js       Vorgaben für Link-Freigaben: höchste Stufe, Ablauf ohne Nutzung
   slide-notes.js       Sprechernotizen zu Frames
+  board-notes.js       Notizen zum ganzen Board
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
+  displays.js          Boards auf Displays: Code, Kopplung, Prüfung bei jedem Abruf
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   team-join.js         Teams nach Domain und Einladungslinks für Teams
@@ -878,6 +885,7 @@ public/
   join.html            Beitritt zu einem Team per Link               → js/join.js
   use.html             Kopie über einen Vorlagenlink                 → js/use.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
+  display.html         Board auf einem Display, nur ansehen          → js/display.js (Betrachter: board-viewer.js)
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
                        moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),

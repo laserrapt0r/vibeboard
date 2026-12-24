@@ -189,6 +189,18 @@
     return { ops, fmt: mapFmt(diff(map(from.runs, own, from.text), to.runs, to.text.length), theirs) };
   }
 
+  /**
+   * Eigene Änderungen auf einen neuen Stand des Servers übertragen. base: gemeinsamer Ausgangspunkt, own: eigene Schritte seitdem,
+   * cur: eigener Stand, next: Stand des Servers. Liefert { state, theirs, own }: neuer eigener Stand, fremde Schritte für cur, eigene für next.
+   */
+  function merge(base, own, cur, next) {
+    let mine = TextOps.compact(own);
+    if (mine.length > 300) mine = TextOps.changes(base.text, cur.text);
+    const [ops, theirs] = TextOps.transform(mine, TextOps.changes(base.text, next.text));
+    const fmt = mapFmt(diff(map(base.runs, mine, base.text), cur.runs, cur.text.length), theirs);
+    return { state: advance(next, { ops, fmt }), theirs, own: ops };
+  }
+
   /** Stand nach { ops, fmt } */
   function advance(cur, { ops, fmt }) {
     const text = TextOps.apply(cur.text, ops);
@@ -203,7 +215,7 @@
 
   const equal = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
 
-  const api = { clean, slices, map, format, mapFmt, diff, revert, advance, validFmt, validValue, equal, KEYS, MAX_RUNS, MAX_FMT, MAX_LINK };
+  const api = { clean, slices, map, format, mapFmt, diff, revert, merge, advance, validFmt, validValue, equal, KEYS, MAX_RUNS, MAX_FMT, MAX_LINK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TextRuns = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

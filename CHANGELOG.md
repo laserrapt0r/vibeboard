@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.48.0] – 2026-12-24
+
+### Hinzugefügt
+- **Board auf einem Display zeigen:** Das Gerät öffnet `/display` und zeigt einen Code, eine Person mit Besitzerrechten gibt ihn am Board ein. Das Display braucht kein Konto, zeigt nur dieses Board und nur das, was auch ein eingebettetes Board zeigen würde. Befristet auf höchstens 24 Stunden, jederzeit trennbar. Standardmäßig aus.
+- **Standardansicht je Board:** Ein Board öffnet sich auf Wunsch mit Kanban, Zeitleiste, Matrix, Gliederung oder einem Frame, wahlweise im Fokusmodus nur mit diesem Inhalt. Der Fokus ist eine Anzeige und kein Zugriffsschutz.
+- **Notizen zum Board:** Seitliches Feld für formatierten Text mit Verweisen auf Elemente, gemeinsam bearbeitbar und als PDF druckbar.
+
+### Geändert
+- Haben Besitzer eine Ansicht oder den Fokus als Standard festgelegt, können Bearbeitende die Startansicht nicht mehr ändern. Bestehende Startansichten gelten unverändert weiter.
+
+### Sicherheit
+- Code und Geheimnis eines Displays sind voneinander unabhängig und nur als Hash gespeichert. Die Kopplung endet, sobald die koppelnde Person ihre Besitzerrechte verliert, das Board archiviert oder gelöscht wird oder Vorgaben sie verbieten.
+
 ## [4.47.0] – 2026-12-24
 
 ### Hinzugefügt

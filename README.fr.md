@@ -223,6 +223,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Connexions en liste :** Ctrl+. montre où mènent les lignes d’un élément et permet de s’y rendre, aussi avec un lecteur d’écran.
 - **Intégrer des tableaux dans d’autres pages :** Affichez un tableau ou un seul cadre dans votre intranet, en lecture seule et sans compte, avec expiration et révocable à tout moment. Désactivé par défaut ; l’administration indique les sites autorisés.
 - **Conférence du tableau :** Ajoutez l’adresse d’une visioconférence ou créez une salle au nom aléatoire sur votre propre serveur (par exemple Jitsi). Elle s’ouvre dans un nouvel onglet, sans script externe et sans transmettre de nom. Désactivée par défaut.
+- **Tableaux sur écrans :** Ouvrez `/display` sur l’écran de la salle de réunion et saisissez dans le tableau le code affiché. L’écran n’a pas besoin de compte, ne peut que consulter ce tableau et n’affiche que ce qu’afficherait un tableau intégré. Limité à 24 heures au plus, déconnexion possible à tout moment. Désactivé par défaut.
 - **Aperçus de liens et contenus intégrés :** les adresses web collées deviennent des cartes avec titre, description et image ; les contenus des hôtes autorisés par l'administration, par exemple des vidéos, s'ouvrent directement sur le tableau après un clic. Les deux sont désactivés par défaut.
 - **Connexion aux messageries (webhooks) :** Notifications vers votre propre messagerie (Microsoft Teams, Slack, Matrix ou JSON),
   canaux d'équipe pour les nouveaux tableaux d'équipe et résumés de rétros. Désactivé par défaut, avec protection contre
@@ -276,6 +277,8 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Lever la main :** Tous les participants, y compris lecteurs et invités, peuvent demander la parole ; les personnes qui animent ou présentent voient l’ordre, et celles qui animent peuvent baisser les mains.
 - **Masquer des diapositives :** La présentation et le PDF ignorent les cadres masqués ; PowerPoint les reçoit comme diapositives masquées.
 - **Notes du présentateur :** Notes par cadre, visibles uniquement par les personnes qui peuvent modifier le tableau ; pendant la présentation, une fenêtre séparée les affiche avec la diapositive suivante et le temps écoulé.
+- **Vue par défaut :** Les propriétaires choisissent sur quoi s’ouvre un tableau : canevas, cadre, kanban, chronologie, matrice ou plan, au besoin en mode focus avec ce seul contenu. Le focus est un affichage, pas une protection d’accès.
+- **Notes du tableau :** Panneau latéral pour du texte mis en forme sur l’ensemble du tableau, avec renvois vers des éléments, édition à plusieurs et impression en PDF.
 
 ### Rétrospectives
 - **Déroulement guidé** (bouton 🔁) : Check-in → Revue → Collecter → Révéler → Regrouper → Voter → Discuter →
@@ -564,7 +567,7 @@ Sous `/admin`, réservé aux administrateurs :
   créer des équipes, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, audio et vidéo (activés par défaut) et leur taille maximale, messages vocaux dans les commentaires (désactivés par défaut) et leur durée maximale, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
   et insertion depuis des adresses web (désactivés par défaut), formes personnelles de personnes et d’équipes (activées par défaut), recherche d’images (désactivée par défaut, nécessite votre propre clé) et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
-  intégration de tableaux dans d’autres sites (désactivée par défaut) et conférences (désactivées par défaut)
+  intégration de tableaux dans d’autres sites (désactivée par défaut), tableaux sur écrans (désactivé par défaut) et conférences (désactivées par défaut)
 - **Serveur de messagerie :** Hôte SMTP, port, chiffrement (STARTTLS, SSL/TLS, aucun), connexion, expéditeur,
   vérification du certificat ; e-mail de test également avant l'enregistrement
 - **Design et modèles :** logo, couleur de l’en-tête, texte d’accueil et lien d’aide propre, couleurs d’accent et de palette, modèles centraux, packs de formes disponibles et packs de formes personnalisés (importer SVG ou ZIP, renommer, compléter, supprimer)
@@ -773,6 +776,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_activity` | Historique d'activité, résumé, 90 jours ou au plus 2000 entrées par tableau |
 | `guest_links` | Liens invités (uniquement sous forme de hash) avec rôle et expiration ; les accès invités sont des comptes avec le rôle `guest` |
 | `board_embeds` | Intégrations d’un tableau ou d’un cadre (uniquement sous forme de hash) avec expiration |
+| `display_codes`, `board_displays` | Codes des écrans en attente et écrans associés (uniquement sous forme de hash) avec expiration |
 | `element_owners` | À quel invité appartient une note ; supprimé avec l’accès invité |
 | `anon_deleted` | Notes anonymes supprimées, pour qu’annuler les garde anonymes après un redémarrage |
 | `server_secrets` | Secret généré par le serveur pour vérifier les identifiants d’éléments ; créé au premier démarrage |
@@ -803,6 +807,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `link_unlocks` | Qui a saisi le mot de passe d’un lien protégé, et quand |
 | `deleted_elements` | Éléments supprimés pouvant être restaurés ; même délai que la corbeille, au plus 500 par tableau |
 | `slide_notes` | Notes du présentateur par cadre, lisibles uniquement par les personnes qui peuvent modifier le tableau |
+| `board_notes` | Notes sur l’ensemble du tableau |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
   vers les webhooks configurés par les utilisateurs et vers les adresses web collées (aperçus de liens et insertion de fichiers, adresses publiques
@@ -859,9 +864,11 @@ lib/
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
   link-policy.js       Vorgaben für Link-Freigaben: höchste Stufe, Ablauf ohne Nutzung
   slide-notes.js       Sprechernotizen zu Frames
+  board-notes.js       Notizen zum ganzen Board
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
+  displays.js          Boards auf Displays: Code, Kopplung, Prüfung bei jedem Abruf
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   team-join.js         Teams nach Domain und Einladungslinks für Teams
@@ -889,6 +896,7 @@ public/
   join.html            Beitritt zu einem Team per Link               → js/join.js
   use.html             Kopie über einen Vorlagenlink                 → js/use.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
+  display.html         Board auf einem Display, nur ansehen          → js/display.js (Betrachter: board-viewer.js)
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
                        moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),

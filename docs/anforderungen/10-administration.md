@@ -270,3 +270,12 @@
 - **Akzeptanzkriterien:**
   - Beide Schalter sind standardmäßig aus: der Feed selbst und die Namen in laufenden Sitzungen.
   - Die Datenschutz-Vorlage beschreibt den Feed ([REQ-LEGAL-001](13-datenschutz-rechtliches.md)).
+
+### REQ-ADMIN-028 Boards auf Displays freigeben
+- **Seit:** 4.48.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Administration entscheidet, ob Boards auf Displays ohne Anmeldung erscheinen dürfen ([REQ-BOARD-034](08-boards-teilen.md)).
+- **Akzeptanzkriterien:**
+  - Der Schalter „Boards auf Displays zeigen“ ist standardmäßig aus.
+  - Displays sind auch gesperrt, wenn Link-Freigaben abgeschaltet sind oder ein Kennwort verlangen, und auf Boards, deren Vertraulichkeitsstufe Link-Freigaben oder Gäste verbietet.
+  - Verbietet eine Änderung Displays, enden alle Kopplungen endgültig. Die Oberfläche fragt vorher nach, auch wenn ein Kennwort für Links oder das Abschalten der Link-Freigaben der Grund ist.
+  - Koppeln und Trennen stehen im Sicherheitsprotokoll. Enden Kopplungen durch Archiv, Papierkorb, Vertraulichkeitsstufe oder eine Vorgabe, steht dort ein Eintrag je Board mit Anlass und Anzahl, meist innerhalb von 20 Sekunden. Der Ablauf der Frist wird nicht vermerkt.

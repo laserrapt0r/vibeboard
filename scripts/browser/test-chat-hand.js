@@ -71,10 +71,11 @@ const has = (p, what, text) => until(p, what, (t) => [...document.querySelectorA
   await has(B, 'Eigene Nachricht erscheint', '<b>fett</b>');
   ok(!(await B.$('.chat-msg .comment-text b')), 'HTML bleibt Text');
   ok((await B.$eval('.chat-msg .comment-text a', (a) => [a.href, a.rel, a.textContent].join('|'))) === 'https://www.example.org/|noopener noreferrer|www.example.org', 'Link ohne Satzzeichen, in neuem Tab ohne Verweis', await B.$eval('.chat-msg .comment-text a', (a) => a.outerHTML));
-  ok((await B.$eval('.chat-form textarea', (t) => t.value)) === '', 'Eingabefeld ist wieder leer');
+  // Die Nachricht erreicht alle, bevor der Hinweis angelegt ist und die Antwort das Feld leert
+  await until(B, 'Eingabefeld ist wieder leer', () => document.querySelector('.chat-form textarea').value === '');
   await until(A, 'Zähler am Knopf zeigt eine ungelesene Nachricht', () => document.querySelector('#btn-chat .bell-badge:not(.hidden)')?.textContent === '1');
   ok(/1 ungelesene/.test(await A.$eval('#btn-chat', (x) => x.getAttribute('aria-label'))), 'Zähler steht auch im Namen des Knopfes');
-  ok((await api(A, 'GET', '/api/notifications')).body.items.some((n) => n.kind === 'chat_mention' && n.boardId === id), 'Anna ist über die Erwähnung benachrichtigt');
+  await until(A, 'Anna ist über die Erwähnung benachrichtigt', async (id) => (await (await fetch('/api/notifications', { headers: { 'X-Vibeboard': '1' } })).json()).items.some((n) => n.kind === 'chat_mention' && n.boardId === id), id);
   await clickButton(A, '#btn-chat');
   await has(A, 'Anna liest die Nachricht', 'Hallo @Anna');
   ok(!!(await A.$('.chat-msg .mention.me')), 'Eigene Erwähnung ist hervorgehoben');

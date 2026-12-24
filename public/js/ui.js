@@ -814,7 +814,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
     typed.push({ label: off ? (one ? T('Folie einblenden') : T('Folien einblenden')) : one ? T('Folie ausblenden') : T('Folien ausblenden'), icon: 'eyeOff', onClick: () => setSlideOff(sel, !off) });
   }
   if (only === 'frame' && sel.some(canHideSlide)) typed.push({ label: T('Status …'), icon: 'check', items: () => stageItems(sel) });
-  if (one && isStartFrame(one) && !app.viewOnly) typed.push(startFrameItem(one));
+  if (one && isStartFrame(one) && mayStartView()) typed.push(startFrameItem(one));
   if (free && only === 'card') typed.push({ label: one ? T('Schätzrunde starten') : T`Schätzrunde für ${sel.length} Karten starten`, icon: 'poker', onClick: () => app.emit('startEstimation', sel.map((e) => e.id)) });
   if (free && only === 'code' && one && app.canCopy) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => navigator.clipboard.writeText(one.text || '').then(() => toast(T('Code kopiert')), () => toast(T('Kopieren nicht möglich'))) });
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
@@ -1985,7 +1985,7 @@ export function renderSidePanel() {
   if (sidePanel === 'shapes') return mountShapesPanel(side, () => iconBtn('close', T('Schließen'), () => toggleSidePanel('shapes')));
   // Nicht neu aufbauen, während jemand in ein Textfeld des Panels tippt (Checkboxen sind unkritisch)
   const ae = document.activeElement;
-  if (side.contains(ae) && ae.tagName === 'INPUT' && ae.type !== 'checkbox') return;
+  if (side.contains(ae) && ((ae.tagName === 'INPUT' && ae.type !== 'checkbox') || (ae.isContentEditable && !app.viewOnly))) return;
   const focused = sidePanel === 'frames' && side.contains(ae) ? ae.dataset.key : null;
   side.innerHTML = '';
   const close = iconBtn('close', T('Schließen'), () => toggleSidePanel(sidePanel));
@@ -2380,23 +2380,29 @@ function setStartView(startView) {
   toast(startView ? T('Startansicht festgelegt. Sie gilt für alle, die das Board zum ersten Mal öffnen.') : T('Startansicht entfernt'), 4000);
 }
 
+// Ansichten und Fokus legt nur fest, wer das Board verwaltet; so lange ist auch die einfache Startansicht für andere gesperrt
+const fixedStart = () => !!(app.session.startView?.view || app.session.startView?.focus);
+const mayStartView = () => !app.viewOnly && (app.realRole === 'owner' || !fixedStart());
+
 const startFrameItem = (f) => (app.session.startView?.frame === f.id
   ? { label: T('Startansicht entfernen'), icon: 'fit', onClick: () => setStartView(null) }
   : { label: T('Als Startansicht festlegen'), icon: 'fit', onClick: () => setStartView({ frame: f.id }) });
 
-const isStartFrame = (e) => e?.type === 'frame' && e.kind !== 'topic' && !e.hidden && !e.priv;
+// Nur was alle sehen dürfen; der Server prüft dasselbe (isPublic)
+export const isStartFrame = (e) => e?.type === 'frame' && e.kind !== 'topic' && !e.hidden && !e.priv && !e.concealed && !globalThis.ConcealOps.concealedIds(app.els).has(e.id);
 
 function startViewItems() {
   const sel = selectedEls();
   const f = sel.length === 1 && isStartFrame(sel[0]) ? sel[0] : null;
   return [
-    startRect() ? { label: T('Zur Startansicht'), icon: 'fit', onClick: () => goToStart() } : null,
-    app.viewOnly ? null : { label: T('Aktuellen Ausschnitt als Startansicht'), icon: 'fit', onClick: () => {
+    fixedStart() ? { label: T('Zur Standardansicht'), icon: 'fit', onClick: () => app.emit('showStartView') } : startRect() ? { label: T('Zur Startansicht'), icon: 'fit', onClick: () => goToStart() } : null,
+    app.realRole === 'owner' && !app.viewOnly ? { label: T('Standardansicht …'), icon: 'settings', onClick: () => app.emit('openStartView') } : null,
+    !mayStartView() ? null : { label: T('Aktuellen Ausschnitt als Startansicht'), icon: 'fit', onClick: () => {
       const { x, y, w, h: height } = visibleRect();
       setStartView({ x, y, w, h: height });
     } },
-    f && !app.viewOnly && app.session.startView?.frame !== f.id ? { label: T('Gewählten Frame als Startansicht'), icon: 'frame', onClick: () => setStartView({ frame: f.id }) } : null,
-    app.session.startView && !app.viewOnly ? { label: T('Startansicht entfernen'), icon: 'close', onClick: () => setStartView(null) } : null,
+    f && mayStartView() && app.session.startView?.frame !== f.id ? { label: T('Gewählten Frame als Startansicht'), icon: 'frame', onClick: () => setStartView({ frame: f.id }) } : null,
+    app.session.startView && mayStartView() ? { label: T('Startansicht entfernen'), icon: 'close', onClick: () => setStartView(null) } : null,
   ].filter(Boolean);
 }
 
@@ -2633,6 +2639,7 @@ export const boardMenuItems = () => {
     app.guest || app.sync?.incognito ? null : { label: T('Neuigkeiten'), icon: 'bell', key: 'news', onClick: () => openPanel('news') },
     app.viewOnly && !app.session.layers?.length ? null : { label: T('Ebenen'), icon: 'layers', key: 'layers', onClick: () => openPanel('layers') },
     app.viewOnly ? null : { label: T('Kartenfelder …'), icon: 'card', onClick: () => app.emit('openCardFields') },
+    { label: T('Notizen zum Board'), icon: 'edit', key: 'boardNotes', onClick: () => openPanel('boardNotes') },
     { label: T('Elementliste'), icon: 'list', onClick: openElementList },
     { label: T('Dateien auf diesem Board …'), icon: 'file', onClick: () => app.emit('openFiles') },
     { label: T('Barrierefreiheit prüfen'), icon: 'check', onClick: () => app.emit('openA11yCheck') },

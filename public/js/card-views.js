@@ -426,7 +426,9 @@ function drawLinks(rows, list, bars) {
 
 const SCROLLERS = '.kanban, .tl-scroll, .card-grid-scroll';
 
-app.on('openCardViews', () => {
+// start: als Standardansicht geöffnet ({ view, focus }, siehe start-view.js). Im Fokus fehlt die Wahl der Ansicht, Schließen zeigt das Board.
+app.on('openCardViews', (start = {}) => {
+  if (start.view) view = start.view;
   const body = h('div', { class: 'card-views' });
   const added = [], adding = new Set(), shown = new Map(), folded = new Set();
   const drafts = new Map(); // Zelle → Titel, die der Server nicht annahm
@@ -450,7 +452,7 @@ app.on('openCardViews', () => {
   const TABS = [['kanban', T('Kanban')], ['timeline', T('Zeitleiste')], ['matrix', T('Matrix')]];
   const tab = ([id, label], i) => h('button', { role: 'tab', id: 'view-tab-' + id, 'aria-selected': String(view === id), 'aria-controls': 'view-panel', tabindex: view === id ? '0' : '-1', class: 'tpl-cat' + (view === id ? ' active' : ''), onclick: () => show(id),
     onkeydown: (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (start.focus || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
       e.preventDefault();
       show(TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length][0]);
     } }, label);
@@ -539,7 +541,7 @@ app.on('openCardViews', () => {
     const ae = document.activeElement;
     const key = ae && body.contains(ae) ? ae.dataset.focus || (ae.getAttribute('role') === 'tab' ? 'tab' : 'other') : null;
     const { colKey, rowKey, cols, rows } = axes(dims);
-    const bars = [h('div', { class: 'row wrap card-tools' }, h('div', { class: 'row', role: 'tablist', 'aria-label': T('Ansicht') }, TABS.map(tab)),
+    const bars = [h('div', { class: 'row wrap card-tools' }, h('div', { class: 'row', role: 'tablist', 'aria-label': T('Ansicht') }, TABS.filter(([id]) => !start.focus || id === view).map(tab)),
       h('button', { class: 'btn small', 'data-focus': 'filter', 'aria-expanded': String(filterOpen), onclick: () => {
         filterOpen = !filterOpen;
         render();
@@ -558,11 +560,15 @@ app.on('openCardViews', () => {
     panel();
     if (key) (body.querySelector(`[data-focus="${CSS.escape(key)}"]`) || body.querySelector('[aria-selected=true]'))?.focus();
   };
-  const m = modal(T('Kanban, Zeitleiste und Matrix'), body, { wide: true, onClose: () => {
+  const m = modal(start.focus ? app.name : T('Kanban, Zeitleiste und Matrix'), body, { wide: true, onClose: () => {
     app.off('render', watch);
     app.off('blocked', giveBack);
   } });
   m.box.classList.add('views');
+  if (start.focus) {
+    m.box.parentElement.classList.add('focus');
+    m.box.querySelector('.modal-head').append(h('button', { type: 'button', class: 'btn small', id: 'btn-whole-board', onclick: () => m.close() }, T('Ganzes Board öffnen')));
+  }
   // Änderungen anderer erscheinen sofort, außer es wird gerade ein Feld bearbeitet oder etwas gezogen: Ein Neuaufbau nähme das Gezogene weg
   const watch = throttle(() => {
     if (!body.isConnected || held || signature(!!filter.text) === sig) return;

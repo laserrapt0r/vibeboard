@@ -713,7 +713,7 @@ async function collab() {
   const guestContributions = h('input', { type: 'checkbox', checked: c.guestContributions });
   const guestCommentImages = h('input', { type: 'checkbox', checked: c.guestCommentImages });
   const guestNoteLimit = h('input', { type: 'number', min: 1, max: 500, value: c.guestNoteLimit });
-  const linkPasswordRequired = h('input', { type: 'checkbox', checked: c.linkPasswordRequired });
+  const linkPasswordRequired = h('input', { type: 'checkbox', id: 'link-password-required', checked: c.linkPasswordRequired });
   const linkMax = h('select', {}, [['edit', T('Ansehen, Kommentieren und Bearbeiten')], ['comment', T('Ansehen und Kommentieren')], ['view', T('Nur Ansehen')], ['private', T('Keine Link-Freigaben')]].map(([v, l]) => h('option', { value: v, selected: c.linkMax === v }, l)));
   const linkExpireDays = h('input', { type: 'number', min: 0, max: 3650, value: c.linkExpireDays });
   const shareDefaultRole = h('select', {}, [['editor', T('bearbeiten')], ['commenter', T('kommentieren')], ['viewer', T('ansehen')]].map(([v, l]) => h('option', { value: v, selected: c.shareDefaultRole === v }, l)));
@@ -744,12 +744,17 @@ async function collab() {
   const embedHosts = h('textarea', { rows: 4, spellcheck: 'false', placeholder: 'video.example.org\n*.example.com' }, c.embedHosts);
   const boardEmbeds = h('input', { type: 'checkbox', checked: c.boardEmbeds });
   const boardEmbedSites = h('textarea', { rows: 3, spellcheck: 'false', placeholder: 'intranet.example.org\n*.example.com' }, c.boardEmbedSites);
+  const boardDisplays = h('input', { type: 'checkbox', checked: c.boardDisplays, id: 'board-displays' });
   const conference = h('input', { type: 'checkbox', checked: c.conference });
   const conferenceServer = h('input', { type: 'url', maxlength: 2000, placeholder: 'https://konferenz.example.org', value: c.conferenceServer });
   const form = h('form', { class: 'form admin-form', onsubmit: async (e) => {
     e.preventDefault();
     err.hide();
     if (c.boardEmbeds && !boardEmbeds.checked && !(await confirmDialog(T('Einbetten abschalten'), T('Alle bestehenden Einbettungen werden widerrufen und zeigen nichts mehr an. Beim späteren Einschalten leben sie nicht wieder auf.'), T('Abschalten'), true))) return;
+    if (c.boardDisplays && !boardDisplays.checked && !(await confirmDialog(T('Displays abschalten'), T('Alle verbundenen Displays werden getrennt und zeigen nichts mehr an.'), T('Abschalten'), true))) return;
+    // Displays haben kein Kennwort und gelten als Link-Freigabe: Auch diese beiden Vorgaben beenden sie
+    const screens = c.boardDisplays && boardDisplays.checked && !c.linkPasswordRequired && c.linkMax !== 'private';
+    if (screens && (linkPasswordRequired.checked || linkMax.value === 'private') && !(await confirmDialog(T('Displays trennen'), T('Mit dieser Vorgabe für Link-Freigaben sind Displays nicht erlaubt. Alle verbundenen Displays werden getrennt und zeigen nichts mehr an.'), T('Trennen'), true))) return;
     if (c.teamLinks && !teamLinks.checked && !(await confirmDialog(T('Einladungslinks abschalten'), T('Alle bestehenden Einladungslinks für Teams werden widerrufen. Beim späteren Einschalten leben sie nicht wieder auf. Wer schon beigetreten ist, bleibt im Team.'), T('Abschalten'), true))) return;
     if (c.templateLinks && !templateLinks.checked && !(await confirmDialog(T('Vorlagenlinks abschalten'), T('Alle bestehenden Vorlagenlinks werden widerrufen. Beim späteren Einschalten leben sie nicht wieder auf. Schon angelegte Kopien bleiben.'), T('Abschalten'), true))) return;
     if (c.guestLinks && !guestLinks.checked && !(await confirmDialog(T('Gastzugang abschalten'), T('Alle bestehenden Gastlinks werden gesperrt und alle Gäste sofort abgemeldet.'), T('Abschalten'), true))) return;
@@ -765,7 +770,7 @@ async function collab() {
         files: files.checked, fileMaxMb: Number(fileMax.value), media: media.checked, mediaMaxMb: Number(mediaMax.value), voiceComments: voiceComments.checked, voiceMaxSeconds: Number(voiceMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
         activityFeed: activityFeed.checked, feedNames: feedNames.checked,
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, urlImports: urlImports.checked, ownShapes: ownShapes.checked, embedHosts: embedHosts.value,
-        boardEmbeds: boardEmbeds.checked, boardEmbedSites: boardEmbedSites.value, conference: conference.checked, conferenceServer: conferenceServer.value.trim(),
+        boardEmbeds: boardEmbeds.checked, boardEmbedSites: boardEmbedSites.value, boardDisplays: boardDisplays.checked, conference: conference.checked, conferenceServer: conferenceServer.value.trim(),
       }, images: { search: imageSearch.checked, pixabayKey: imageKey.value.trim(), clearKey: imageKeyClear.checked } } });
       toast(T('Einstellungen gespeichert'));
       collab();
@@ -851,6 +856,9 @@ async function collab() {
     h('label', { class: 'check' }, boardEmbeds, T('Besitzer dürfen Boards zum Ansehen einbetten (ohne Konto)')),
     h('label', {}, T('Diese Seiten dürfen Boards einbetten (ein Host je Zeile, leer = keine)'), boardEmbedSites),
     h('p', { class: 'muted small' }, T('Zum Beispiel intranet.example.org oder *.example.com für alle Unterdomains, immer über https. Die Liste bestimmt, wo ein Browser die Einbettung in einem Rahmen zeigt. Wer ihre Adresse kennt, kann sie auch direkt öffnen. Einbettungen ruhen, solange Link-Freigaben abgeschaltet sind oder ein Kennwort verlangt wird. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
+  h('fieldset', {}, h('legend', {}, T('Boards auf Displays zeigen')),
+    h('label', { class: 'check' }, boardDisplays, T('Besitzer dürfen Boards auf Displays ohne Anmeldung zeigen')),
+    h('p', { class: 'muted small' }, T('Ein Gerät, etwa im Besprechungsraum, öffnet /display und zeigt einen Code. Wer ihn am Board eingibt, zeigt es dort für höchstens 24 Stunden an, nur zum Ansehen und ohne Kommentare, Namen, private und verborgene Inhalte. Schaltest du Link-Freigaben ab oder verlangst ein Kennwort für Links, werden alle Displays getrennt. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   h('fieldset', {}, h('legend', {}, T('Video- und Audiokonferenz')),
     h('label', { class: 'check' }, conference, T('Besitzer dürfen zu einem Board eine Konferenz hinterlegen')),
     h('label', {}, T('Eigener Konferenzserver für neue Räume (leer = nur hinterlegte Adressen)'), conferenceServer),

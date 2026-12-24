@@ -225,6 +225,140 @@ class Server {
   }
 
   let failed = 0;
+
+  // Als eigene Funktion, damit nur ein Teil sie rechnet
+  async function notes(R, T) {
+    /* ---- Notizfeld zum Board (note-state.js): ganzer Text je Speicherung, zusammengeführt wird im Browser ---- */
+    const { NoteState } = await import('../public/js/note-state.js');
+    const st = (text, runs = []) => ({ text, runs });
+    const join = (from, mine, theirs, own = T.changes(from, mine)) => R.merge(st(from), own, st(mine), st(theirs)).state.text;
+    {
+      const from = 'Agenda\nPunkt 1: Montag\nPunkt 2: Budget\nPunkt 3: Termine\nEnde';
+      const mine = from.replace('Agenda', 'Agenda 24.12.').replace('Ende', 'Ende der Sitzung');
+      for (const [was, now] of [['Budget', 'Budget 2027'], ['Punkt 2: Budget\n', ''], ['Montag', 'Dienstag'], ['Punkt 3', 'Neu\nPunkt 3']]) {
+        const theirs = from.replace(was, now), want = mine.replace(was, now);
+        assert.deepStrictEqual([join(from, mine, theirs), join(from, theirs, mine)], [want, want], `an zwei Stellen, dazwischen „${was}“`);
+      }
+      // Ein neues Wort bleibt ganz, auch wenn einzelne Buchstaben zum alten passen
+      assert.strictEqual(join('Punkt: Budget heute', 'Punkt: heute', 'Punkt: Personalkosten heute').includes('Personalkosten'), true);
+      // Vergleich: führt immer zum Ziel, trennt keine Ersatzpaare, bleibt auch bei großen Unterschieden begrenzt
+      assert.deepStrictEqual(T.changes('a😀b', 'a😁b'), [{ p: 1, d: 2 }, { p: 1, i: '😁' }]);
+      const big = (f) => Array.from({ length: 4000 }, (_, i) => f(i)).join('\n').slice(0, 20000);
+      const began = Date.now();
+      for (const [x, y] of [[big((i) => i), big((i) => -i * 7)], [big((i) => i % 3), big((i) => i % 5)], ['a'.repeat(20000), 'ab'.repeat(10000)], ['', big((i) => i)]]) {
+        const ops = T.changes(x, y);
+        assert.ok(T.apply(x, ops) === y && ops.length <= 300, 'großer Unterschied');
+      }
+      assert.ok(Date.now() - began < 5000, `Vergleich dauert zu lange: ${Date.now() - began} ms`);
+      // Formatierung kommt auf beiden Seiten mit
+      const both = R.merge(st('eins zwei drei'), [{ p: 14, i: '!' }], st('eins zwei drei!', [{ s: 0, e: 4, b: true }]), st('eins zwei und drei', [{ s: 5, e: 9, i: true }])).state;
+      assert.deepStrictEqual(both, st('eins zwei und drei!', [{ s: 0, e: 4, b: true }, { s: 5, e: 9, i: true }]));
+    }
+    // Einmal gleichzeitig geändert. Jedes Zeichen der Grundlage kommt nur einmal vor, so ist eindeutig, was damit geschehen ist.
+    let near = 0;
+    for (let seed = 1; seed <= RUNS; seed++) {
+      const r = random(seed * 48271), chars = Array.from({ length: 20 + r(50) }, (_, i) => (r(12) ? String.fromCharCode(0x4e00 + i) : '\n')), from = chars.join('');
+      const edit = (mark) => {
+        let text = from;
+        const own = [], put = [], touched = [];
+        for (let k = 0, n = 1 + r(3); k < n; k++) {
+          const at = r(text.length + 1), base = [...text.slice(0, at)].filter((c) => from.includes(c)).pop();
+          const spot = base === undefined ? 0 : base === '\n' ? null : from.indexOf(base) + 1;
+          const d = r(3) ? 0 : Math.min(1 + r(4), text.length - at);
+          const step = d ? { p: at, d } : { p: at, i: `${mark}${put.length}${mark}` };
+          if (d && [...text.slice(at, at + d)].some((c) => /[A-Z0-9]/.test(c))) continue;
+          if (!d && /[A-Z0-9]/.test(text[at - 1] || '') && /[A-Z0-9]/.test(text[at] || '')) continue;
+          if (!d) put.push(step.i);
+          touched.push(spot, spot === null ? null : spot + d);
+          own.push(step);
+          text = T.apply(text, [step]);
+        }
+        return { text, own, put, touched };
+      };
+      const m = edit('M'), t = edit('T'), out = join(from, m.text, t.text, m.own), about = JSON.stringify({ from, m, t, out });
+      for (const tok of [...m.put, ...t.put]) assert.strictEqual(out.split(tok).length, 2, `Eingefügtes verloren oder doppelt: ${about}`);
+      for (const [i, c] of [...from].entries()) {
+        if (c === '\n') continue;
+        const n = out.split(c).length - 1, left = m.text.includes(c) && t.text.includes(c);
+        if (left) assert.strictEqual(n, 1, `Unverändertes verloren oder doppelt: ${about}`);
+        else if (n) {
+          // Nur, wenn die andere Seite dicht davor und dicht dahinter geändert hat
+          near++;
+          assert.ok(!m.text.includes(c) && t.text.includes(c) && (t.touched.includes(null) || (t.touched.some((x) => x <= i && i - x <= 12) && t.touched.some((x) => x > i && x - i <= 13))), `Gelöschtes ist zurück: ${about}`);
+        }
+      }
+    }
+    assert.ok(near < RUNS / 20, `Gelöschtes kommt zu oft zurück: ${near}`);
+
+    // Ganze Abläufe: Speicherungen und Antworten gehen verloren oder kommen verspätet an, mehrere schreiben
+    const session = (seed, everyoneDeletes) => {
+      const r = random(seed * 69621), from = Array.from({ length: 30 }, (_, i) => (i % 9 === 8 ? '\n' : String.fromCharCode(0x4e00 + i))).join('');
+      const srv = { rev: 1, ...st(from), saves: [] }, late = [], gone = new Set(), typed = [];
+      let next = 0xe000, tags = 0;
+      const save = (q) => {
+        if (q.rev !== srv.rev) return null;
+        Object.assign(srv, { rev: srv.rev + 1, text: q.text, runs: q.runs });
+        srv.saves.push(q.tag);
+        return { rev: srv.rev, text: srv.text, runs: srv.runs, saved: q.tag };
+      };
+      const people = [0, 1, 2].map((i) => ({ i, n: new NoteState() }));
+      const get = ({ n }) => n.take({ rev: srv.rev, text: srv.text, runs: srv.runs, saved: n.open.find((x) => srv.saves.includes(x)) });
+      const put = (p, loss) => {
+        if (!p.n.dirty) return;
+        const tag = `s${tags++}`, { text, runs } = p.n.send(tag), q = { tag, text, runs, rev: p.n.rev };
+        if (loss === 1) return void late.push(q); // kommt später an oder nie
+        const a = save(q);
+        if (loss === 2) return; // Antwort verloren
+        if (!a) p.n.refused(tag);
+        p.n.take(a || { rev: -5 });
+        if (!a) get(p);
+      };
+      const type = ({ i, n }) => {
+        const { text } = n.cur;
+        const old = [...text].map((c, x) => [c, x]).filter(([c]) => c >= '\u4e00' && c < '\u9fff');
+        if (r(3) === 0 && old.length && (everyoneDeletes || i === 0)) {
+          const [c, p] = old[r(old.length)];
+          gone.add(c);
+          return n.edit([{ p, d: 1 }], R.advance(n.cur, { ops: [{ p, d: 1 }], fmt: [] }));
+        }
+        if (r(5) === 0 && text.length) return n.edit([], R.advance(n.cur, { ops: [], fmt: [{ p: r(text.length), n: 1 + r(5), set: { b: r(2) ? true : null } }] }));
+        const c = String.fromCharCode(next++), ops = [{ p: r(text.length + 1), i: c }];
+        typed.push(c);
+        return n.edit(ops, R.advance(n.cur, { ops, fmt: [] }));
+      };
+      people.forEach(get);
+      for (let k = 0; k < 60; k++) {
+        const p = people[r(3)];
+        [() => type(p), () => type(p), () => type(p), () => put(p, r(4)), () => put(p, 0), () => get(p), () => late.length && save(late.splice(r(late.length), 1)[0])][r(7)]();
+        const c = p.n.cur;
+        if (T.apply(p.n.base.text, p.n.own) !== c.text) return 'Schritte passen nicht zum Text';
+        if (!R.equal(R.clean(c.runs, c.text.length), c.runs)) return 'Formatierung nicht in Normalform';
+      }
+      late.length = 0;
+      for (let k = 0; k < 6; k++) for (const p of people) {
+        get(p);
+        put(p, 0);
+      }
+      people.forEach(get);
+      if (people.some(({ n }) => n.dirty || n.cur.text !== srv.text || !R.equal(n.cur.runs, srv.runs))) return 'Stände weichen ab';
+      for (const c of typed) if (srv.text.split(c).length !== 2) return `Getipptes steht ${srv.text.split(c).length - 1}-mal da`;
+      for (const c of from.replace(/\n/g, '')) {
+        const n = srv.text.split(c).length - 1;
+        if (gone.has(c) ? n && !everyoneDeletes : n !== 1) return `${gone.has(c) ? 'Gelöschtes' : 'Unverändertes'} steht ${n}-mal da`;
+        if (n > 1) return 'Gelöschtes steht doppelt da';
+      }
+      return null;
+    };
+    for (const [name, all] of [['eine Person löscht', false], ['alle löschen', true]]) {
+      let first = null, count = 0;
+      for (let seed = 1; seed <= RUNS / 4; seed++) {
+        const f = session(seed, all);
+        if (f) first = (count++, first || `Ablauf ${seed}: ${f}`);
+      }
+      console.log(`Notizfeld, ${name}: ${RUNS / 4} Abläufe, ${count} Abweichungen${first ? ` (${first})` : ''}`);
+      if (count) failed++;
+    }
+  }
   let bad = null;
   if (PART === 1) for (let s = 1; s <= RUNS * 5; s++) bad = bad || converge(s);
   if (PART === 1) console.log(bad ? `Umrechnung falsch: ${JSON.stringify(bad)}` : `Umrechnung: ${RUNS * 5} Paare, beide Wege gleich`);
@@ -321,6 +455,7 @@ class Server {
     all.open({ id: 'n', field: 'title' }, 'abc', []);
     assert.strictEqual(all.leave({ id: 'n', type: 'sticky' }), null, 'nichts getippt, nichts mitzunehmen');
   }
+  if (PART === 1) await notes(R, T);
   console.log('Einzelregeln: bestanden');
   process.exit(failed ? 1 : 0);
 })();

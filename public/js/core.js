@@ -115,6 +115,9 @@ export function toScreen(wx, wy) {
   return { x: wx * app.view.z + app.view.x, y: wy * app.view.z + app.view.y };
 }
 
+// Womit die Seite geöffnet wurde. Mehrere Module entfernen ihren Teil der Adresse, sobald sie ihn gelesen haben.
+export const openedAt = location.hash;
+
 export function visibleRect() {
   const r = stageRect();
   return { x: -app.view.x / app.view.z, y: -app.view.y / app.view.z, w: r.width / app.view.z, h: r.height / app.view.z };

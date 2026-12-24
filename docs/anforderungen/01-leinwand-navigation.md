@@ -87,6 +87,7 @@
   - Ist der Frame gelöscht oder für die Person nicht sichtbar, wird wie bisher der ganze Inhalt eingepasst.
   - Gespeichert wird sie bei den übrigen boardweiten Einstellungen (`boards.session`, Feld `startView`). Eine Kopie des Boards
     übernimmt sie, das Wiederherstellen einer Version ändert sie nicht.
+  - Geändert in 4.48.0: Besitzer können stattdessen eine Ansicht oder einen Fokus festlegen, die bei jedem Öffnen gelten ([REQ-CANVAS-015](#req-canvas-015-standardansicht-und-fokusmodus)).
 
 ### REQ-CANVAS-010 Ebenen
 - **Seit:** 4.33.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -143,3 +144,13 @@
   - Ab zwei Frames gibt es ein Suchfeld (Titel, ohne Rücksicht auf Groß- und Kleinschreibung und Akzente) und einen Filter nach Status und, für Bearbeitende, nach ausgeblendeten Folien. Über einem Treffer bleiben seine Abschnitte blass stehen.
   - Mehrere Abschnitte wählt man mit Kästchen, Strg-Klick, Umschalt-Klick oder „Alle auswählen“ (nur Treffer). Danach gelten alle Aktionen für mehrere Elemente.
   - Verborgene Frames erscheinen wie bisher nur bei denen, die sie sehen dürfen.
+
+### REQ-CANVAS-015 Standardansicht und Fokusmodus
+- **Seit:** 4.48.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer das Board verwaltet, legt fest, womit es sich öffnet: Leinwand, Ausschnitt, Frame, Kanban, Zeitleiste, Matrix oder Gliederung.
+- **Akzeptanzkriterien:**
+  - Frame, Kanban, Zeitleiste und Matrix gibt es wahlweise im Fokusmodus: Das Board zeigt dann nur diesen Inhalt, bis die Person „Ganzes Board öffnen“ wählt.
+  - Der Fokus ist eine Anzeige und kein Zugriffsschutz. Wer Zugriff hat, kann alles Übrige weiterhin sehen und abrufen. Der Dialog sagt das ausdrücklich. Zum Verbergen dienen private Notizen und verborgene Bereiche.
+  - Ansichten und Fokus legen nur Besitzer fest, der Server prüft es. Bearbeitende dürfen wie bisher einen Frame oder Ausschnitt ohne Fokus festlegen, eine Festlegung der Besitzer aber weder ändern noch aufheben.
+  - Ansichten und Fokus gelten bei jedem Öffnen, Frame und Ausschnitt ohne Fokus nur beim ersten. Ein Direktlink auf ein Element, eine laufende Präsentation und Gruppenarbeit haben Vorrang.
+  - In Frage kommen nur Frames, die alle sehen dürfen. Ist der Frame später gelöscht oder für die Person nicht sichtbar, erhält ihr Browser auch seine Kennung nicht: Das Board öffnet normal, ohne Hinweis auf den Grund.

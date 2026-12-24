@@ -927,10 +927,22 @@ function beginPresentation(startId, list, shared) {
   openPresentation({ list, i: Math.max(0, list.findIndex((f) => f.id === startId)), shared, live: false, sent: -1 });
 }
 
+// Standardansicht im Fokus (start-view.js): eine einzige Folie, nur für mich und ohne Vollbild. Sie endet, sobald es den Frame für mich nicht mehr gibt
+// oder jemand für alle präsentiert.
+export function focusFrame(f) {
+  if (present || audience) return;
+  setTool('select');
+  openPresentation({ list: [f], i: 0, shared: false, live: false, sent: -1, focus: true });
+}
+app.on('render', () => {
+  const f = present?.focus && getEl(present.list[0].id);
+  if (present?.focus && (!f || f.hidden)) stopPresentation();
+});
+
 function openPresentation(state) {
   present = state;
   document.body.classList.add('presenting');
-  document.documentElement.requestFullscreen?.().catch(() => {});
+  if (!state.focus) document.documentElement.requestFullscreen?.().catch(() => {});
   showSlide();
   app.emit('presenting');
 }
@@ -960,7 +972,10 @@ function showSlide() {
   mask.classList.remove('hidden');
   fitTo({ x: el.x, y: el.y, w: el.w, h: el.h }, { pad: 24, maxZ: 8 });
   pbar.innerHTML = '';
-  append(pbar, [
+  append(pbar, present.focus ? [
+    h('span', {}, el.title || T('Frame')),
+    h('button', { class: 'btn small', id: 'btn-whole-board', onclick: stopPresentation }, T('Ganzes Board öffnen')),
+  ] : [
     h('button', { class: 'icon-btn', title: T('Zurück (←)'), html: ICONS.chevLeft, disabled: present.i === 0, onclick: () => go(-1) }),
     h('span', {}, `${present.i + 1} / ${present.list.length} · ${el.title || T('Frame')}`),
     h('button', { class: 'icon-btn', title: T('Weiter (→)'), html: ICONS.chevRight, disabled: present.i === present.list.length - 1, onclick: () => go(1) }),
@@ -972,7 +987,7 @@ function showSlide() {
     h('button', { class: 'icon-btn', title: T('Beenden (Esc)'), html: ICONS.close, onclick: stopPresentation }),
   ]);
   pbar.classList.remove('hidden');
-  showNotes(notesState());
+  if (!present.focus) showNotes(notesState());
   wakeBar();
   // Beim Einpassen nach einer Größenänderung bleibt die Folie dieselbe: Das Publikum braucht dann nichts
   if (present.shared && present.sent !== present.i) {
@@ -1050,6 +1065,10 @@ export function presentElement(el) {
     slides.forEach((s, i) => {
       if (cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h && (at < 0 || s.w * s.h < slides[at].w * slides[at].h)) at = i;
     });
+  }
+  if (at < 0 && present.focus) {
+    stopPresentation();
+    return app.emit('followLink', el.id);
   }
   if (at < 0) return toast(T('Das Ziel liegt auf keiner Folie dieser Präsentation'));
   const from = present.i;
@@ -1199,6 +1218,7 @@ function tryFollow() {
 
 function syncAudience() {
   const p = foreignPresentation();
+  if (p && present?.focus) return stopPresentation(); // ruft syncAudience erneut auf
   if (!p) {
     if (audience) toast(T('Die Präsentation ist beendet'));
     return endAudience();
@@ -1213,6 +1233,7 @@ function syncAudience() {
 }
 
 app.on('session', (kind) => {
+  if (present?.focus && app.session.breakout?.mine) stopPresentation();
   if (kind !== 'all' && kind !== 'presentation') return;
   const p = app.session.presentation;
   if (present?.shared) {
@@ -1691,6 +1712,7 @@ export function initCollab() {
   });
   s.on('rights', refreshRights);
   s.on('news', () => app.emit('newsChanged'));
+  s.on('boardNotes', (msg) => app.emit('boardNotes', msg.rev));
   s.on('otherUser', otherUser);
   s.on('incognitoOver', () => app.emit('incognitoOver'));
   // Neue Leerlaufregel: Die Antwort nennt sie in der Kopfzeile (noteIdle). Verteilt, damit nicht alle gleichzeitig fragen
