@@ -247,7 +247,7 @@ const noModal = (p) => p.waitForFunction(() => !document.querySelector('.modal-b
   await openBoard(A, `${BASE}/board/${alpha}?neu=1#share`);
   await A.waitForSelector('.modal [data-qr]');
   const shown = await A.$eval('.modal .copy-row input', (x) => x.value);
-  await A.click('.modal [data-qr]');
+  await A.$eval('.modal [data-qr]', (x) => x.click()); // nicht mit der Maus: Der Dialog lädt noch nach und verschiebt sich
   await A.waitForSelector('#qr-code svg');
   ok(shown.endsWith('/board/' + alpha) && (await A.$eval('#qr-code', (x) => x.dataset.url)) === shown, 'Der QR-Code steht für den gezeigten Link', shown);
   await A.evaluate(() => [...document.querySelectorAll('.modal-back')].pop().querySelector('.modal-head .icon-btn').click());
