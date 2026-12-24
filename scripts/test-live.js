@@ -51,6 +51,7 @@ boards.access = async (id, user) => ({ board: { id, name: 'V', owner_id: 1, link
 const router = new Router();
 require('../lib/routes/boards').register(router);
 require('../lib/routes/collab').register(router);
+require('../lib/routes/files').register(router);
 
 // Ein Server wie in server.js; quiet: Protokoll des Beendens
 const quiet = { info() {}, warn() {}, error() {} };

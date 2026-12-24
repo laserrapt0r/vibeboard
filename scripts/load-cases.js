@@ -377,12 +377,10 @@ async function handedOver() {
 
 /* ---- Verbindung endet, bevor jemand zuhört ---- */
 async function hungUp() {
-  const { turns } = require('../lib/gate'), { Budget } = require('../lib/budget'), { readRaw } = require('../lib/http');
+  const { turns } = require('../lib/gate'), { readRaw } = require('../lib/http');
   const place = turns({ running: 1, waitMs: 50, message: 'voll' }), gone = Object.assign(new EventEmitter(), { destroyed: true });
   assert.strictEqual(await status(place('a', gone)), 429);
   (await place('b'))(); // der Platz ist frei
-  const store = new Budget({ max: 10 });
-  assert.ok((await store.enter('a', 5, gone, 50)) === null && !store.people.size);
   const { Readable } = require('stream');
   const request = () => Object.assign(new Readable({ read() {} }), { headers: {}, socket: { remoteAddress: '192.0.2.1' } });
   const ends = (p) => Promise.race([p.then(() => 'gelesen', (e) => e.code), sleep(500).then(() => 'hängt')]);

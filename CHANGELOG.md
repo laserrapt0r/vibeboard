@@ -23,7 +23,8 @@ Ergebnis einer Prüfung auf Überlast: Einzelne Anfragen, Dateien und Inhalte so
 - Viele Personen hinter einer Adresse können sich gleichzeitig anmelden.
 - Konten und Boards lassen sich auch bei großem Bestand schnell löschen.
 - Eine Reaktion auf einen Kommentar verteilt nicht mehr den ganzen Verlauf. Meldungen und wartende Prüfungen laden keine Boards mehr.
-- Verbindungen, die nichts mehr abnehmen, enden nach 30 Sekunden.
+- Verbindungen, die nichts mehr abnehmen, enden nach 30 Sekunden. Langsame Leitungen halten andere beim Öffnen eines Boards nicht auf.
+- Mehrere neue Abhängigkeiten auf einmal können keinen Kreis mehr bilden.
 - Beendet die Datenbank eine Verbindung mitten in einem Vorgang, scheitert nur dieser und nicht der ganze Server.
 
 ### Sicherheit

@@ -85,6 +85,9 @@
     return out;
   }
 
+  // Text einer Zelle. Etwas anderes als Text, Zahl oder Wahrheitswert hat hier nichts verloren.
+  const cellText = (v) => (typeof v === 'string' ? v : v == null || typeof v === 'object' ? '' : String(v));
+
   // Zellinhalte, Zellformate und Eigenschaften setzen; Zellen außerhalb der Tabelle werden ignoriert
   function applyPatch(t, p) {
     if (!t || t.type !== 'table' || !p) return t;
@@ -98,7 +101,7 @@
         if (!inside(r, c)) continue;
         while (out.cells.length <= r) out.cells.push([]);
         // Hier wird nie gekürzt: Über zu lange Zellen entscheidet der Server (element-limits.js), im Browser schon das Eingabefeld
-        out.cells[r][c] = String(text == null ? '' : text);
+        out.cells[r][c] = cellText(text);
       }
     }
     if (Array.isArray(p.styles) && p.styles.length) {
@@ -336,6 +339,21 @@
     return rebuild(t, g);
   }
 
+  const formulaChars = (list) => list.reduce((n, v) => n + (typeof v === 'string' && v[0] === '=' ? v.length : 0), 0);
+
+  /** Was eine Änderung (tpatch, tstruct) auf dem Server ungefähr kostet, gezählt in Zellen. Danach teilt der Browser seine Pakete (packets in sync.js), damit
+   *  sie unter der Grenze des Servers bleiben (TABLE_WORK in lib/boards.js). Ein Umbau liest alle Texte und Formate, Formeln passt er an. */
+  const CHARS_PER_CELL = 32;
+  function work(t, op) {
+    const { rows, cols } = size(t);
+    let n = rows * cols;
+    if (op.op === 'tstruct') {
+      for (const row of Array.isArray(t.cells) ? t.cells : []) if (Array.isArray(row)) n += formulaChars(row) + row.reduce((sum, v) => sum + (typeof v === 'string' ? v.length : 0), 0) / CHARS_PER_CELL;
+    }
+    if (op.op === 'tstruct' || op.styles) n += JSON.stringify(t.styles || []).length / CHARS_PER_CELL;
+    return Math.ceil(n);
+  }
+
   // Wohin wandert Zelle (r, c), wenn eine Strukturänderung angewendet wird? null = Zelle wurde gelöscht
   function mapCell(s, r, c) {
     const count = Math.max(1, s.count | 0 || 1), at = s.at | 0;
@@ -378,7 +396,7 @@
     return out;
   }
 
-  const api = { size, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
+  const api = { size, cellText, formulaChars, work, CHARS_PER_CELL, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

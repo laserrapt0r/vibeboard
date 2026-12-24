@@ -52,6 +52,13 @@ async function inMemory({ board, person, send, card, frame }) {
   const db = require('../lib/db'), boards = require('../lib/boards'), TableOps = require('../public/js/table-ops.js'), ConcealOps = require('../public/js/conceal-ops.js');
   const note = (id, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: id, z: 1, author: '', ...o });
   const table = (rows, cols) => ({ id: 't', type: 'table', x: 0, y: 0, w: 400, h: 300, z: 1, rows, cols, cells: grid(rows, () => grid(cols, () => '')), styles: [] });
+  // Begrüßung ganz abholen: alle Stücke, wie sie entstehen
+  const pieces = (parts) => parts.flatMap((p) => {
+    const out = [];
+    if (typeof p !== 'function') return [p];
+    for (let x = p(); x; x = p()) out.push(x);
+    return out;
+  });
   const plain = (b) => JSON.parse(JSON.stringify([...b.elements.values()].map(({ updatedAt, ...e }) => e)));
 
   /* ---- Tabellen: Zelländerungen eines Pakets gehen in einem Schritt, mit demselben Ergebnis wie nacheinander ---- */
@@ -75,6 +82,105 @@ async function inMemory({ board, person, send, card, frame }) {
     let reply;
     const work = calls(TableOps, 'applyStruct', () => (reply = send(c, who, ...swap(1000))));
     assert.ok(work <= 200 && reply.blocked === 'tooMany' && reply.revert?.some((o) => (o.el || o).id === 't'), `Umbauten sind begrenzt: ${work}`);
+  }
+
+  /* ---- Tabellen mit viel Text: Eine Änderung liest nur, was sich ändert ---- */
+  {
+    const { sanitizeElement, sanitizeTable } = require('../lib/sanitize');
+    const full = (rows, cols, length, id = 't') => ({ ...table(rows, cols), id, cells: grid(rows, () => grid(cols, () => 'ä'.repeat(length))) });
+    // Zeichen, die fn als JSON schreibt: So liest der Server die Texte
+    const written = (fn) => {
+      const real = JSON.stringify;
+      let n = 0;
+      JSON.stringify = (...a) => {
+        const out = real(...a);
+        n += out?.length || 0;
+        return out;
+      };
+      try {
+        fn();
+      } finally {
+        JSON.stringify = real;
+      }
+      return n;
+    };
+    const size = 500 * 1000;
+    const typing = grid(300, (i) => ({ op: 'ttext', id: 't', cell: [Math.floor(i / 50), i % 50], base: 1e15, opId: `o${i}`, ops: [{ p: 0, i: 'x' }] }));
+    const turns = grid(300, (i) => ({ op: 'tpatch', id: i % 2 ? 't' : 'v', cells: [[0, 0, `x${i}`]], opId: `o${i}` }));
+    for (const [what, ops] of [['Tippen in vielen Zellen', typing], ['abwechselnd in zwei Tabellen', turns]]) {
+      const b = board([full(10, 50, 1000), full(1, 1, 0, 'v')]), who = person(b, 2, 'editor');
+      let reply;
+      const n = written(() => (reply = send(b, who, ...ops)));
+      assert.ok(!reply.blocked && n < 12 * size, `${what}: ${n} Zeichen gelesen`);
+      assert.ok(b.elements.get('t').cells[0].some((c) => c.startsWith('x')), `${what}: ${b.elements.get('t').cells[0].map((c) => c.slice(0, 5))} ${JSON.stringify(reply).slice(0, 300)}`);
+    }
+    // Umbauten lesen alles: Sie sind nach Text, Formaten und Formeln begrenzt
+    const formulas = { ...table(10, 50), cells: grid(10, () => grid(50, () => `=${'A9+'.repeat(500)}1`)) };
+    const f = board([formulas]);
+    let refused;
+    const built = calls(TableOps, 'applyStruct', () => (refused = send(f, person(f, 2, 'editor'), ...grid(200, (i) => ({ op: 'tstruct', id: 't', action: i % 2 ? 'insertRows' : 'deleteRows', at: 0, count: 1 })))));
+    assert.ok(refused.blocked === 'tooMany' && built < 5, `Umbauten voller Formeln: ${built}`);
+
+    // Dasselbe Ergebnis wie die Prüfung des ganzen Elements
+    const odd = ['', 'a', 'ä"\\', '\u0000x', '\ud83d', '😀', 5, true, null, undefined, { toString: 1 }, ['x'], '\\u0000'];
+    let plainOne = table(4, 4);
+    for (let round = 0; round < 400; round++) {
+      const change = { cells: grid(rnd(4), () => [rnd(4), rnd(4), odd[rnd(odd.length)]]), ...(rnd(3) ? {} : { styles: [[rnd(4), rnd(4), [{ b: 1, c: 'x' }, { al: 'left', bg: '#123456' }, null][rnd(3)]]] }), ...(rnd(5) ? {} : { props: { w: rnd(500), foo: 1 } }) };
+      const raw = rnd(6) ? TableOps.applyPatch(plainOne, change) : TableOps.applyStruct(plainOne, { action: ['insertRows', 'deleteRows', 'insertCols', 'deleteCols'][rnd(4)], at: rnd(3), count: 1 }) || plainOne;
+      if (!rnd(4)) raw.cells = [...raw.cells.slice(0, 1).map((r) => [...r.slice(1), odd[rnd(odd.length)]]), ...raw.cells.slice(1)];
+      const next = sanitizeTable(raw, plainOne);
+      assert.deepStrictEqual(Object.fromEntries(Object.entries(next).sort()), Object.fromEntries(Object.entries(sanitizeElement(raw)).sort()), JSON.stringify(change));
+      plainOne = next.rows < 9 && next.cols < 9 ? next : table(4, 4);
+    }
+    for (const [length, ok] of [[8300, true], [8500, false]]) assert.strictEqual(!!sanitizeTable({ ...full(20, 50, 0), cells: grid(20, () => grid(50, () => 'x'.repeat(length))) }), ok, `Obergrenze des Elements bei ${length}`);
+
+    // Gewöhnlicher Gebrauch geht immer durch, auch gestaltet und in vollen Paketen, wie der Browser sie teilt
+    const styled = { ...full(200, 50, 30), styles: grid(200, () => grid(50, () => ({ b: true, i: true, al: 'center', va: 'middle', fs: 14, c: '#112233', bg: '#445566', bc: '#778899', bd: 'solid' }))) };
+    const many = (op, make) => grid(Math.floor(1.5e6 / TableOps.work(styled, op)), make);
+    const uses = {
+      'eine Person füllt 200 × 50 Zellen': grid(5000, (i) => ({ op: 'tpatch', id: 't', cells: [[Math.floor(i / 50), i % 50, `Wert ${i}`]], opId: `o${i}` })),
+      'Einfügen aus einer Tabellenkalkulation': [{ op: 'tpatch', id: 't', cells: grid(10000, (i) => [Math.floor(i / 50), i % 50, 'v'.repeat(200)]), opId: 'e' }],
+      'Tippen in 150 Zellen': typing.slice(0, 150),
+      'Zeilen einfügen und löschen': many({ op: 'tstruct' }, (i) => ({ op: 'tstruct', id: 't', action: i % 2 ? 'insertRows' : 'deleteRows', at: 5, count: 1, opId: `o${i}` })),
+      'Zellen gestalten, abwechselnd in zwei Tabellen': many({ op: 'tpatch', styles: [] }, (i) => ({ op: 'tpatch', id: i % 2 ? 't' : 'v', styles: [[i, 1, { b: true }]], opId: `o${i}` })),
+    };
+    for (const [what, ops] of Object.entries(uses)) {
+      const b = board([styled, { ...styled, id: 'v' }]), reply = send(b, person(b, 2, 'editor'), ...ops);
+      assert.ok(!reply.blocked && !reply.revert, `${what}: ${reply.blocked}`);
+    }
+  }
+
+  /* ---- Zusammengefasste Zellen: Nur die unpassende fällt weg. Unbrauchbare Stellen stören nicht. ---- */
+  {
+    const cell = (r, c, text, i) => ({ op: 'tpatch', id: 't', cells: [[r, c, text]], opId: `o${i}` });
+    const b = board([table(3, 3)]), who = person(b, 2, 'editor');
+    const reply = send(b, who, cell(0, 0, 'gut', 1), cell(0, 1, 'x'.repeat(10001), 2), cell(0, 2, 'auch gut', 3), cell(1, 0, 'und noch eine', 4));
+    assert.deepStrictEqual([b.elements.get('t').cells, reply.blocked], [[['gut', '', 'auch gut'], ['und noch eine', '', ''], ['', '', '']], 'tooLarge']);
+    const wide = board([table(200, 50)]);
+    const n = calls(TableOps, 'applyPatch', () => send(wide, person(wide, 2, 'editor'), ...grid(5000, (i) => cell(Math.floor(i / 50), i % 50, i === 1234 ? 'x'.repeat(10001) : 'v', i))));
+    assert.ok(n < 30 && wide.elements.get('t').cells.flat().filter(Boolean).length === 4999, `eine von 5000 Zellen ist zu lang: ${n} Schritte`);
+    const bad = { toString: 1 };
+    send(b, who, { op: 'tpatch', id: 't', cells: [[bad, 0, 'x'], [0, bad, 'x'], [2, 2, 'da'], [2, 1, bad]], styles: [[bad, bad, { b: 1 }]], defs: [[bad, null]], opId: 'p1' }, { op: 'tpatch', id: 't', cells: [], opId: 'p2' },
+      { op: 'tstruct', id: 't', action: 'insertRows', at: bad, count: bad, size: bad, opId: 'p3' });
+    assert.strictEqual(b.elements.get('t').cells.at(-1)[2], 'da', 'was brauchbar ist, gilt');
+  }
+
+  /* ---- Abhängigkeiten: nie ein Kreis, egal in welcher Reihenfolge und Zusammenstellung ---- */
+  {
+    const b = board([card('T'), card('X', { blockedBy: ['T'] }), card('Y', { blockedBy: ['X'] })]);
+    send(b, person(b, 2, 'editor'), { op: 'patch', id: 'T', set: { blockedBy: ['X', 'Y'] } });
+    assert.strictEqual(b.elements.get('T').blockedBy, undefined, 'X und Y warten beide auf T');
+    for (let round = 0; round < 300; round++) {
+      const ids = grid(9, (i) => `k${i}`), one = board(ids.map((id) => card(id))), want = new Map(ids.map((id) => [id, []]));
+      const leads = (from, to, seen = new Set()) => from === to || (!seen.has(from) && !!seen.add(from) && want.get(from).some((next) => leads(next, to, seen)));
+      const ops = grid(9, () => rnd(9)).filter((v, i, all) => all.indexOf(v) === i).map((i) => ({ op: 'patch', id: ids[i], set: { blockedBy: [...new Set(grid(rnd(6), () => ids[rnd(9)]))] } }));
+      for (const { id, set } of ops) {
+        const had = want.get(id);
+        want.set(id, set.blockedBy.filter((x) => x !== id && (had.includes(x) || !leads(x, id))));
+      }
+      send(one, person(one, 2, 'editor'), ...ops);
+      assert.deepStrictEqual(ids.map((id) => one.elements.get(id).blockedBy || []), ids.map((id) => want.get(id)), JSON.stringify(ops));
+    }
   }
 
   /* ---- Verbundene Zellen: dieselben Bereiche wie beim Vergleich jedes mit jedem ---- */
@@ -236,18 +342,53 @@ async function inMemory({ board, person, send, card, frame }) {
     const b = board([frame('v', 0, { concealed: true }), note('drin', { x: 50, y: 50, text: `GEHEIM-V${big}` }), note('p', { x: 5000, priv: '10', privName: 'P10', text: `GEHEIM-P${big}` }), note('o', { x: 9000, text: big }), note('klein', { x: 9000 })], { privateMode: { active: true, by: 'O', byId: '1' } });
     const parts = {};
     for (const [uid, sees, role] of [['1', true, 'owner'], ['10', false, 'viewer'], ['11', false, 'viewer'], ['12', false, 'commenter']]) {
-      const g = boards.greeting(b, uid, sees, role, (x) => ({ type: 'hello', board: x })), text = Buffer.concat(g.parts).toString();
-      parts[uid] = g.parts;
+      const g = pieces(boards.greeting(b, uid, sees, role, (x) => ({ type: 'hello', board: x }))), text = Buffer.concat(g).toString();
+      parts[uid] = g;
       assert.deepStrictEqual(JSON.parse(text), JSON.parse(JSON.stringify({ type: 'hello', board: boards.serialize(b, uid, sees, role) })), `Begrüßung für ${uid}`);
       assert.strictEqual(text.includes('GEHEIM-P'), uid === '10', `privat: ${uid}`);
       assert.strictEqual(text.includes('GEHEIM-V'), uid === '1', `verborgen: ${uid}`);
-      assert.ok(g.own < Buffer.byteLength(text) - big.length + 100, 'Großes zählt nicht je Person');
     }
     const shared = parts['11'].filter((p) => parts['12'].includes(p));
     assert.ok(shared.length === 1 && shared[0].length > big.length, 'dieselben Bytes für beide');
     // Ein geändertes Element ist ein neues Objekt, also auch neu in Bytes
     send(b, person(b, 1, 'owner'), { op: 'patch', id: 'o', set: { text: `neu${big}` } });
-    assert.ok(Buffer.concat(boards.greeting(b, '11', false, 'viewer', (x) => x).parts).includes(`"neu${big}`));
+    assert.ok(Buffer.concat(pieces(boards.greeting(b, '11', false, 'viewer', (x) => x))).includes(`"neu${big}`));
+  }
+
+  /* ---- Langsame Leser: Die Begrüßung entsteht erst beim Abnehmen, zeigt den Stand vom Anfang, und Späteres steht dahinter ---- */
+  {
+    const { safeWrite } = require('../lib/http'), { EventEmitter } = require('events');
+    const b = board(grid(20000, (i) => note(`n${i}`, { text: `${i} ${'x'.repeat(120)}` }))), own = person(b, 1, 'owner');
+    const res = new EventEmitter(), got = [];
+    let ended = 0;
+    Object.assign(res, { writableLength: 0, write: (d) => (got.push(Buffer.from(d)), false), destroy: () => assert.fail('die Verbindung bleibt') });
+    const want = JSON.stringify({ board: boards.serialize(b, '3', false, 'viewer') });
+    let made = 0;
+    const parts = boards.greeting(b, '3', false, 'viewer', (x) => ({ board: x })).map((p) => (typeof p !== 'function' ? p : () => {
+      const x = p();
+      made += x?.length || 0;
+      return x;
+    }));
+    safeWrite(res, parts, () => ended++);
+    for (let i = 0; i < 3; i++) res.emit('drain');
+    assert.ok(made < 1024 * 1024 && want.length > 4 * 1024 * 1024, `erst ${made} von ${want.length} Bytes im Speicher`);
+    send(b, own, { op: 'patch', id: 'n19999', set: { text: 'danach' } }, { op: 'delete', id: 'n19998' }, { op: 'upsert', el: note('spaeter') });
+    safeWrite(res, 'data: danach\n\n');
+    while (!ended) res.emit('drain');
+    const text = Buffer.concat(got).toString();
+    assert.ok(text.endsWith('data: danach\n\n') && ended === 1, 'Späteres kommt danach');
+    assert.strictEqual(text.slice(0, -'data: danach\n\n'.length), want, 'der Stand vom Anfang, vollständig');
+    // Bytes großer Elemente: Der Zeitgeber läuft weiter, auch wenn laufend jemand kommt
+    const real = global.setTimeout;
+    let timers = 0;
+    global.setTimeout = (fn, ms, ...a) => (ms === 60000 && timers++, real(fn, ms, ...a));
+    try {
+      const c = board(grid(5, (i) => note(`g${i}`, { text: 'x'.repeat(20000) })));
+      for (let i = 0; i < 5; i++) pieces(boards.greeting(c, '3', false, 'viewer', (x) => x));
+    } finally {
+      global.setTimeout = real;
+    }
+    assert.ok(timers <= 1, `${timers} Zeitgeber`);
   }
 
   /* ---- Anonyme Beiträge löschen und Verborgenes zurückholen: gesammelt in der Datenbank ---- */
@@ -349,11 +490,18 @@ async function http() {
     assert.ok(b.used === 0 && !b.people.size, 'alles frei, auch bei doppeltem Schließen');
     const alone = b.open('x');
     assert.ok(alone.add(500), 'Ein Vorgang allein darf mehr, sonst ginge eine erlaubte große Datei nie');
-    const waiting = b.enter('y', 50, null, 5000), never = b.enter('z', 50, null, 30);
-    assert.strictEqual(await never, null, 'nach der Wartezeit ist Schluss');
     alone.close();
-    (await waiting).close();
-    assert.ok(b.used === 0 && !b.people.size && !b.queue.length);
+    // Überfällig: weicht, aber erst, wenn jemand den Platz braucht, und vorher nie
+    let ended = 0;
+    const early = b.open('a'), late = b.open('b'), next = b.open('c');
+    assert.ok(early.add(50) && late.add(50));
+    early.late = { at: Date.now() + 60000, end: () => assert.fail('noch in der Zeit') };
+    late.late = { at: Date.now() + 60000, end: () => ended++ };
+    assert.ok(!next.add(20) && !ended, 'solange alle in der Zeit sind, weicht niemand');
+    late.late.at = Date.now() - 1;
+    assert.ok(!ended && next.add(20) && ended === 1 && b.used === 70);
+    for (const l of [early, late, next]) l.close();
+    assert.ok(b.used === 0 && !b.people.size);
   }
 
   /* ---- Gewicht: Vor dem Umwandeln steht fest, ob der Inhalt in den Speicher passt ---- */
@@ -376,7 +524,8 @@ async function http() {
 
   /* ---- Echte Verbindungen ---- */
   const big = 'x'.repeat(12 * 1024 * 1024), errors = [];
-  let mode = 'get', stalled = 400;
+  let mode = 'get', stalled = 400, pause = 0, size = big.length;
+  const packed = Buffer.alloc(3 * 1024 * 1024);
   const server = nodeHttp.createServer(async (req, res) => {
     H.watchReceiver(res, stalled);
     req._payer = req.headers['x-who'];
@@ -385,7 +534,13 @@ async function http() {
         const buf = await H.readRaw(req, 40 * 1024 * 1024, { copies: 2 });
         await wait(30);
         H.json(res, 200, { n: buf.length, used: H.bodies.used });
-      } else H.json(res, 200, { big });
+      } else if (mode === 'shared') {
+        H.occupy(res, packed.length, packed);
+        res.end(packed);
+      } else {
+        if (pause) await wait(pause);
+        H.json(res, 200, { big: size < big.length ? big.slice(0, size) : big });
+      }
     } catch (e) {
       errors.push(e.code);
       if (!res.headersSent) H.json(res, e.status || 500, { code: e.code });
@@ -439,6 +594,65 @@ async function http() {
     });
     await over;
     assert.ok(n > big.length && Date.now() - from > stalled * 2, `langsamer Empfänger bekommt alles: ${n} Bytes in ${Date.now() - from} ms`);
+
+    // Abbruch, bevor die Antwort fertig ist: Nichts bleibt belegt, auch nicht bei mehreren Anfragen auf einmal über eine Verbindung
+    pause = 60;
+    for (let i = 0; i < 8; i++) {
+      const o = ask('GET', 'a');
+      setTimeout(() => o.req.destroy(), 20);
+      await o.done;
+    }
+    const line = require('net').connect(port, '127.0.0.1');
+    line.on('error', () => {});
+    line.write('GET / HTTP/1.1\r\nHost: x\r\nx-who: a\r\n\r\n'.repeat(3));
+    await wait(30);
+    line.destroy();
+    await wait(200);
+    assert.strictEqual(H.outgoing.used, 0, 'nach Abbrüchen vor der Antwort ist alles frei');
+    pause = 0;
+
+    // Gemeinsame Bytes zählen einmal, bis die letzte Verbindung fertig ist
+    mode = 'shared';
+    stalled = 30000;
+    const both = [ask('GET', 'a', { read: false }), ask('GET', 'b', { read: false })];
+    await until('beide Antworten', () => both.every((o) => o.status === 200));
+    assert.strictEqual(H.outgoing.used, packed.length, 'einmal gezählt');
+    both[0].req.destroy();
+    await wait(50);
+    assert.strictEqual(H.outgoing.used, packed.length, 'die zweite Verbindung braucht sie noch');
+    both[1].req.destroy();
+    await until('danach frei', () => H.outgoing.used === 0);
+
+    // Tröpfelnde Leser zweier Personen, mit dem echten Verhältnis der Grenzen: Andere bekommen ihre Antwort trotzdem
+    mode = 'get';
+    size = 8 * 1024 * 1024;
+    const max = 100 * 1024 * 1024;
+    Object.assign(H.outgoing, { max, mine: kept.out.mine / kept.out.max * max });
+    const drip = (who) => {
+      const o = ask('GET', who, { read: false });
+      const timer = setInterval(() => o.res?.read(16 * 1024), 20);
+      o.req.on('close', () => clearInterval(timer));
+      return o;
+    };
+    const drips = grid(20, (i) => drip(i % 2 ? 'a' : 'b'));
+    await until('tröpfelnde Leser', () => drips.every((o) => o.status));
+    assert.strictEqual((await ask('GET', 'c').done).status, 200, 'eine dritte Person kommt durch');
+    // Voll durch viele Personen: Innerhalb der Geduld weicht niemand, danach die Überfälligen
+    const crowd = grid(12, (i) => drip(`viele${i}`));
+    await until('alle beantwortet', () => crowd.every((o) => o.status));
+    assert.strictEqual((await ask('GET', 'd').done).status, 429, 'noch in der Zeit: niemand wird hinausgeworfen');
+    assert.ok(crowd.some((o) => o.status === 200));
+    const patience = { ...H.PATIENCE };
+    Object.assign(H.PATIENCE, { ms: 0, bytesPerSecond: 1e12 });
+    drips.concat(crowd).forEach((o) => o.req.destroy());
+    await until('alle weg', () => H.outgoing.used === 0);
+    const slowOnes = grid(13, (i) => drip(`langsam${i}`));
+    await until('Vorrat voll', () => slowOnes.every((o) => o.status));
+    await wait(20);
+    assert.strictEqual((await ask('GET', 'e').done).status, 200, 'Überfällige weichen');
+    Object.assign(H.PATIENCE, patience);
+    slowOnes.forEach((o) => o.req.destroy());
+    await until('wieder frei', () => H.outgoing.used === 0);
 
     // Körper: gezählt mit allen Kopien, frei nach Ende, Abbruch und Ablehnung
     mode = 'body';
@@ -537,6 +751,50 @@ async function live({ port, board, person, sticky, open, request, boards }) {
   await until('dritte Aufzeichnung abgewiesen', () => three.some((o) => o.status === 429));
   assert.strictEqual(three.filter((o) => o.status).length, 1, 'die anderen beiden bleiben unberührt');
   three.forEach((o) => o.req.destroy());
+
+  // Warten auf einen Platz geht nicht von der Zeit zum Hochladen ab
+  const { bodyMs } = H.BODY_LIMITS;
+  H.BODY_LIMITS.bodyMs = 1500;
+  const holder = begin(), track = JSON.stringify({ durationMs: 1, track: [] });
+  await wait(100);
+  const patient = await new Promise((resolve) => {
+    const req = nodeHttp.request({ port, method: 'POST', path: `/api/boards/${b.id}/recordings`, agent: false, headers: { 'x-user': ed.id, 'content-type': 'application/json', 'content-length': track.length } }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on('error', () => resolve('abgerissen'));
+    req.write(track.slice(0, 5));
+    setTimeout(() => holder.req.destroy(), 700);
+    setTimeout(() => req.end(track.slice(5)), 2300);
+  });
+  H.BODY_LIMITS.bodyMs = bodyMs;
+  assert.ok(![408, 429, 'abgerissen'].includes(patient), `nach dem Warten hochgeladen: ${patient}`);
+
+  // Eine erlaubte Vorlage aus Zeichnungen
+  const pens = grid(9000, (i) => ({ id: `p${i}`, type: 'pen', x: 0, y: 0, z: i, color: '#333333', width: 3, points: grid(75, (k) => [i + k * 3, k * 7]) }));
+  const templates = require('../lib/templates'), { create } = templates;
+  templates.create = async (u, body) => String(body.elements.length);
+  const template = await post('/api/templates', ed, { name: 'Zeichnungen', elements: pens });
+  templates.create = create;
+  assert.ok(JSON.stringify(pens).length > 6 * 1024 * 1024 && template.status === 201, `Vorlage: ${template.status} ${template.body?.error}`);
+
+  // Viele langsame Leser eines großen Boards: Andere öffnen es ohne Wartezeit, auch über den Rückfall
+  {
+    const big = board(grid(50000, (i) => sticky(`n${i}`, { text: `${i} ${'y'.repeat(120)}` })));
+    const slow = grid(20, (i) => {
+      const req = nodeHttp.get({ port, path: `/api/boards/${big.id}/events?client=langsam${i}xx&fields=2&incognito=1`, agent: false, headers: { 'x-user': (i % 2 ? ed : viewer).id } }, (res) => res.pause());
+      req.on('error', () => {});
+      return req;
+    });
+    await wait(500);
+    const third = person(73, 'Dora'), dora = await open(port, big, third, 'doraFenster1');
+    assert.strictEqual(Object.keys(dora.got.find((m) => m.type === 'hello').board.elements).length, 50000, 'vollständig');
+    const polled = await request(port, 'GET', `/api/boards/${big.id}/events?client=doraFenster2&fields=2&incognito=1&transport=poll`, third).done;
+    assert.ok(polled.status === 200 && Object.keys(polled.body.messages[0].board.elements).length === 50000 && polled.body.channel, 'ebenso über den Rückfall');
+    dora.close();
+    slow.forEach((r) => r.destroy());
+    boards.closeRoom(big.id);
+  }
 
   mine.close();
   other.close();
