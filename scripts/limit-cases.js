@@ -89,7 +89,7 @@ async function browser() {
   within('Spaltenname', 1000, () => U.columnName('a' + ' '.repeat(200000) + 'b'));
   within('Anfangsbuchstaben', 1000, () => U.initials('a' + ' '.repeat(200000) + 'b'));
   for (const [lang, text] of [['js', ('1'.repeat(1999) + 'a\n').repeat(500)], ['js', ('a-'.repeat(1000) + '\n').repeat(1000)]]) {
-    within(`Hervorhebung ${lang}`, 1500, () => H.tokenize(text, lang));
+    within(`Hervorhebung ${lang}`, 500, () => H.tokenize(text, lang));
   }
   within('Zahlenformat', 1000, () => {
     for (let i = 0; i < 50; i++) T.showNumber('1', '['.repeat(32000 + i));
@@ -116,7 +116,7 @@ async function browser() {
     // Nicht je Element alle Verbindungen durchsehen
     const nodes = Array.from({ length: 2000 }, (_, i) => ({ id: 'n' + i, x: i, y: i, w: 100, h: 50 }));
     const edges = Array.from({ length: 30000 }, (_, i) => ({ from: 'n' + (i % 1000), to: 'n' + (1000 + ((i * 7 + (i >> 10)) % 1000)) }));
-    within('Geschichtete Anordnung', 3000, () => L.layered(nodes, edges));
+    within('Geschichtete Anordnung', 1500, () => L.layered(nodes, edges));
   }
 
   /* ---- Bewegen und Platz suchen (core.js) ---- */
