@@ -25,6 +25,7 @@
   - Betrachter können nicht importieren.
   - Geändert in 4.16.0: Exportieren und Importieren sind im Boardmenü getrennt. „Inhalte aus Datei importieren“ erzeugt bearbeitbare Elemente, „Datei als Anhang einfügen“ legt die Datei selbst ab. Betrachter sehen „Importieren“ nicht.
   - Geändert in 4.55.2: Export und Import nennen, was fehlt: Inhalte von Dateianhängen, Bilder und Sprachnachrichten in Kommentaren, Sprechernotizen, beim Import außerdem Kommentare (in ein bestehendes Board), ungültige oder doppelte Elemente, abgewiesene Bilder sowie Kartenfelder, Ebenen und Labels über der Höchstzahl. Fehlt nichts, erscheint kein Dialog. Die Zahl der Sprechernotizen erfährt nur, wer das Board bearbeiten darf.
+  - Geändert in 4.55.3: Elemente über den Grenzen aus REQ-CANVAS-001 und REQ-EDIT-003 kommen beim Import nicht mit und werden mit ihrer Zahl genannt.
 
 ### REQ-IO-004 Vorschaubilder
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -55,6 +56,7 @@
   - `.pptx`-Dateien: Jede Folie wird ein Frame; Texte, Formen, Bilder, Linien, Tabellen und Gruppen bleiben bearbeitbar. Nicht Übernommenes wird gezählt. Das alte Format `.ppt` wird nicht unterstützt.
   - Möglich im Board und auf der Startseite (neues Board). Die Datei wird im Browser gelesen, beschädigte Dateien ergeben eine klare Meldung.
   - Geändert in 4.20.0: Die Drehung von Formen, Texten und Bildern (`rot`) wird übernommen; in ungleich gestreckten Gruppen bleiben sie gerade.
+  - Geändert in 4.55.3: Tabellen werden bis 200 Zeilen und 50 Spalten übernommen, größere zählen als nicht vollständig übernommen. Bilder zählen je Verwendung, zusammen bis 100 MB; weitere werden als nicht übernommen gezählt.
 
 ### REQ-IO-008 Export nach PowerPoint
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

@@ -36,6 +36,9 @@
   - Doppelklick oder Enter startet die Bearbeitung; Esc oder Strg+Enter beendet sie.
   - Die Eingabe ist für andere Teilnehmende live sichtbar.
   - Ändert jemand anderes den Text, bevor man selbst getippt hat, wird dessen Text übernommen.
+  - Geändert in 4.55.3: Texte haben Obergrenzen: 100.000 Zeichen in Notizen, Texten, Formen und Beschreibungen, 10.000 je Tabellenzelle, 5.000 in Titeln,
+    Beschriftungen und Status, 500 je Label einer Karte. Was nicht mehr passt, nimmt das Feld nicht an und sagt es; gekürzt wird nie. Längere Texte
+    älterer Boards bleiben vollständig, auch beim Verschieben und Gestalten, und lassen sich kürzen, aber nicht verlängern.
 
 ### REQ-EDIT-004 Ausrichten, Verteilen, Anordnen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -72,6 +75,7 @@
   - Verbindungen zwischen kopierten Elementen bleiben erhalten; Frames werden mit Inhalt kopiert.
   - Mehrzeiliger Text erzeugt eine Notiz pro Zeile; eine einzelne URL wird als Link-Text eingefügt.
   - Geändert in 4.15.0: Einfügen und Enter mit Werkzeug legen nichts deckungsgleich ab, sondern versetzen um ein Rastermaß. Ein Verbinder, dessen eines Ende nicht mitkopiert wurde, bekommt beim Kopieren ein freies Ende an derselben Stelle und kommt so auch in anderen Boards an.
+  - Geändert in 4.55.3: Elemente über den Grenzen aus REQ-CANVAS-001 und REQ-EDIT-003 werden nicht eingefügt oder dupliziert. Eine Meldung nennt ihre Zahl, alles andere kommt an.
 
 ### REQ-EDIT-007 Rückgängig und Wiederholen
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt

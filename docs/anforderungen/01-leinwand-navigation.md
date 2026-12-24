@@ -4,7 +4,10 @@
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Beschreibung:** Jedes Board ist eine unbegrenzte zweidimensionale Fläche, auf der Elemente an beliebigen Koordinaten liegen können.
 - **Akzeptanzkriterien:**
-  - Elemente können in alle Richtungen beliebig weit vom Ursprung entfernt platziert werden.
+  - Elemente können in alle Richtungen weit vom Ursprung entfernt platziert werden.
+  - Geändert in 4.55.3: „Unbegrenzt“ heißt bis zu 1 Milliarde Einheiten in jede Richtung, bei 100 % also Bildpunkte. Breite und Höhe eines Elements
+    enden bei 10 Millionen. Darüber hinaus lehnt der Server neue Werte mit einer Meldung ab. Was in älteren Boards weiter außen liegt, bleibt
+    dort und lässt sich bewegen, gestalten und löschen.
   - Die Darstellung erfolgt vektorbasiert (SVG) und bleibt in jeder Zoomstufe scharf.
 
 ### REQ-CANVAS-002 Zoomen

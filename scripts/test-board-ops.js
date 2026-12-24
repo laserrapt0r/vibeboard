@@ -88,6 +88,9 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(viewer.res.got[0].discussion.roman.votes[3], 'up');
   }
 
+  /* ---- Grenzen für Texte, Lage und Größe ---- */
+  require('./overload-cases').server({ boards, board, person, send });
+
   /* ---- Kartenfelder ---- */
   {
     // Zwei Personen ändern Verschiedenes am selben Feld; Gelöschtes kommt durch eine späte Änderung nicht zurück

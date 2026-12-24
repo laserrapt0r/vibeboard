@@ -83,7 +83,7 @@ async function imports({ check, make }) {
   const p = await make('daten-import'), note = (id) => ({ id, type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: id });
   const made = await p.json('POST', '/api/boards', { name: 'Import', elements: [note('a'), note('a'), null, { id: 'f', type: 'file', x: 0, y: 0, w: 200, h: 80, name: 'a.pdf', fileId: 'AbCdEfGhIjKl' },
     { id: 'k', type: 'comment', x: 0, y: 0, thread: [{ id: 'm', name: 'Anna', text: 'ja', at: 1, images: [{ id: 'AbCdEfGhIjKl', w: 1, h: 1 }] }] }] });
-  check(JSON.stringify(made.skipped) === '{"files":1,"attachments":1,"invalid":2,"config":0}', `Import: Verlust falsch gezählt → ${JSON.stringify(made.skipped)}`);
+  check(JSON.stringify(made.skipped) === '{"files":1,"attachments":1,"invalid":2,"tooLarge":0,"config":0}', `Import: Verlust falsch gezählt → ${JSON.stringify(made.skipped)}`);
 }
 
 /* ---- Dateien: Die Frist beginnt mit dem Wegfall des letzten Verweises ---- */

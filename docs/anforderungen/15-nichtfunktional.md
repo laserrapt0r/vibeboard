@@ -85,6 +85,7 @@
   - Ab 300 Elementen zeichnet der Browser nur, was in der Ansicht oder innerhalb einer Bildschirmgröße darum liegt. Exporte, Minimap, Suche und Abgleich arbeiten weiter mit allen Elementen.
   - Die Lage der Zeichenfläche wird zwischengespeichert: Abfragen beim Browser erzwingen ein neues Layout und dürfen nicht je Bild anfallen.
   - Herausgezoomt, wenn alles sichtbar ist, bleibt der Aufwand proportional zur Elementzahl.
+  - Geändert in 4.55.3: Ein einzelnes Element hält das Board nicht an, auch wenn es in einem älteren Board sehr große Werte trägt. Es wird vereinfacht gezeichnet (Text gekürzt, Striche mit weniger Punkten), bleibt dabei vollständig gespeichert, auswählbar und löschbar. Gewöhnliche Elemente sehen unverändert aus.
 
 ### REQ-NFR-011 Design und Fenstergrößen
 - **Seit:** 4.11.4 · **Priorität:** Muss · **Status:** umgesetzt
