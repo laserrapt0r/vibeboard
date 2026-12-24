@@ -38,8 +38,9 @@ Ergebnis einer Prüfung auf Datenverlust bei gleichzeitigen Abläufen, Störunge
 - Die Übersicht zeigt nach schnell aufeinanderfolgenden Abrufen den neuesten Stand, die Seite eines Arbeitsbereichs baut sich nicht mehr bei jeder Aktualisierung neu auf.
 - Ein Gast behält seinen Zugang, wenn der Wechsel zu einem anderen Gastlink scheitert.
 - Obergrenzen, etwa für Dateien, Vorlagen und Gäste je Link, gelten auch bei gleichzeitigen Anfragen.
-- Abgebrochene Ordnerkopien entfernt der nächste Start. Eine Version als neues Board entsteht ganz oder gar nicht.
+- Abgebrochene Ordnerkopien legt der nächste Start in den Papierkorb, bearbeitete bleiben. Eine Version als neues Board entsteht ganz oder gar nicht.
 - Gleichzeitig ergänzte Schlagwörter gehen nicht verloren.
+- Boards, die beim Löschen eines Kontos an die Administration übergehen, fallen nicht mehr unter eine Aufbewahrung, die für die übernehmende Person gilt.
 - Der Import alter Boards wird beim nächsten Start fortgesetzt, wenn einzelne scheiterten.
 
 ### Sicherheit
@@ -48,7 +49,7 @@ Ergebnis einer Prüfung auf Datenverlust bei gleichzeitigen Abläufen, Störunge
 - Gleichzeitiges Einrichten des zweiten Faktors hinterlässt kein Konto, das sich damit nicht mehr anmelden kann.
 
 ### Datenbank
-- Migration 45: Fristen für nicht mehr verwendete Dateien, vorgemerkte Widerrufe, Wiederholungsschlüssel der API und unfertige Kopien.
+- Migration 45: Fristen für nicht mehr verwendete Dateien, vorgemerkte Widerrufe, Wiederholungsschlüssel der API und unfertige Kopien. Die Aufbewahrung einer Person erfasst keine Boards, die sie beim Löschen eines Kontos übernimmt.
 
 ## [4.55.1] – 2026-12-24
 

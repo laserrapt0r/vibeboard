@@ -823,7 +823,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `board_notes` | Notizen zum ganzen Board |
 | `cloud_servers`, `cloud_accounts` | Von der Administration eingetragene Nextcloud- und WebDAV-Server und die Zugangsdaten jeder Person dafür, verschlüsselt mit `CREDENTIALS_KEY` |
 | `cloud_revokes` | App-Kennwörter, die in der Nextcloud noch zu widerrufen sind, verschlüsselt; nach höchstens 7 Tagen entfernt |
-| `unfinished_copies` | Kopien eines Ordners, der gerade dupliziert wird; der nächste Start räumt Übriges auf |
+| `unfinished_copies` | Kopien eines Ordners, der gerade dupliziert wird; Übriges legt der nächste Start in den Papierkorb |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Aufbewahrungen, die erfassten Boards und Kopien dessen, was dort inzwischen gelöscht wurde |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und

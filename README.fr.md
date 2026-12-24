@@ -832,7 +832,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_notes` | Notes sur l’ensemble du tableau |
 | `cloud_servers`, `cloud_accounts` | Serveurs Nextcloud et WebDAV enregistrés par l’administration et identifiants de chaque personne, chiffrés avec `CREDENTIALS_KEY` |
 | `cloud_revokes` | Mots de passe d’application encore à révoquer dans Nextcloud, chiffrés ; supprimés après 7 jours au plus |
-| `unfinished_copies` | Copies d’un dossier en cours ; le prochain démarrage nettoie ce qui reste |
+| `unfinished_copies` | Copies d’un dossier en cours ; le prochain démarrage met ce qui reste à la corbeille |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Conservations légales, tableaux concernés et copies de ce qui y a été supprimé entre-temps |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et

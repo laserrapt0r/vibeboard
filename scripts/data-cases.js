@@ -75,7 +75,17 @@ function makeDb(delay = 2) {
     one: async (sql, args) => (await db.query(sql, args)).rows[0] || null,
     tx: (fn) => once((ctx) => inTx.run(true, () => fn({ query: (sql, args) => run(ctx, sql, args) }))),
     inTurn: (c, key) => c.query('SELECT pg_advisory_xact_lock(x)', [key]),
-    again: (fn) => fn(), isConflict: () => false,
+    // Wie in lib/db.js: nur nach einer Verklemmung noch einmal
+    again: async (fn) => {
+      for (let i = 1; ; i++) {
+        try {
+          return await fn();
+        } catch (e) {
+          if (e.code !== '40P01' || i >= 3) throw e;
+        }
+      }
+    },
+    isConflict: () => false,
   };
   return db;
 }
@@ -366,6 +376,37 @@ async function settingsCases() {
   db.outside.length = 0;
   await Promise.all([settings.update('general', { siteName: 'Neu' }), ...[1, 2, 3, 4, 5].map((n) => sleep(n).then(() => db.tx(async () => settings.get())))]);
   assert.deepStrictEqual(db.outside, []);
+  // Verklemmung beim Speichern: Der zweite Anlauf rechnet neu und übernimmt alles
+  let rounds = 0;
+  await settings.updateAll({ general: { siteName: 'Nach der Verklemmung' } }, { check: async () => {
+    if (++rounds === 1) throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+  } });
+  assert.deepStrictEqual([rounds, (await settings.get()).general.siteName], [2, 'Nach der Verklemmung']);
+  // Scheitert eine Folge des Speicherns, nennt die Antwort den neuen Stand. Dasselbe Formular lässt sich damit noch einmal speichern und holt sie nach.
+  const calls = [];
+  let again = false;
+  stub('lib/auth.js', loose({ requireAdmin: async () => ({ id: 1, role: 'admin' }), rateLimit() {}, forgetSessions() {}, sha256: (x) => x }));
+  stub('lib/audit.js', loose({ log() {} }));
+  for (const [name, more] of [['guests', {}], ['embeds', { wake: async () => {} }], ['team-join', {}], ['template-links', {}]]) {
+    stub(`lib/${name}.js`, loose({ ...more, revokeAll: async () => {
+      calls.push(name);
+      if (name === 'guests' && !again) throw new Error('Datenbank kurz weg');
+    } }));
+  }
+  stub('lib/displays.js', loose());
+  stub('lib/link-policy.js', loose());
+  stub('lib/cloud-files.js', loose({ forgetAll: async () => calls.push('cloud-files') }));
+  const save = routesOf('lib/routes/admin.js').get('PUT /api/admin/settings'), off = { guestLinks: false, boardEmbeds: false, teamLinks: false, templateLinks: false, cloudFiles: false };
+  await settings.update('collab', { guestLinks: true });
+  const shown = await settings.forAdmin(), body = { collab: { ...shown.collab, ...off } };
+  const first = await request(save, { method: 'PUT', body: { ...body, stands: { collab: shown.stands.collab } } });
+  assert.deepStrictEqual([first.status, first.body?.code, (await settings.get()).collab.guestLinks], [424, 'settings_partly', false], first.error);
+  assert.deepStrictEqual([...calls].sort(), ['cloud-files', 'embeds', 'guests', 'team-join', 'template-links'], 'die übrigen Schritte laufen trotzdem');
+  assert.deepStrictEqual(Object.keys(first.body).sort(), ['code', 'error', 'stands']);
+  calls.length = 0;
+  again = true;
+  const second = await request(save, { method: 'PUT', body: { ...body, stands: { collab: first.body.stands.collab } } });
+  assert.ok(second.status === 200 && calls.includes('guests'), `erneutes Speichern holt es nach: ${second.status} ${second.error || ''} ${calls}`);
 }
 
 /* ---------------- Boards: Schlagwörter, Ordnerkopie, Import ---------------- */
@@ -394,7 +435,7 @@ async function boardCases() {
   }
   // Der Server endet mitten in der Kopie eines Ordners: Der nächste Start räumt die losen Kopien weg
   {
-    const there = new Set(['q1', 'q2', 'q3']), marked = new Set();
+    const there = new Set(['q1', 'q2', 'q3']), marked = new Set(), trashed = new Set(), touched = new Set(), stuck = new Set();
     let ended = false, n = 0;
     const closed = () => {
       if (ended) throw new Error('Verbindung beendet');
@@ -402,7 +443,7 @@ async function boardCases() {
     const query = async (sql, p) => {
       closed();
       if (/FROM folder_boards/.test(sql)) return { rows: ['q1', 'q2', 'q3'].map((id) => ({ id })) };
-      if (/FROM unfinished_copies u/.test(sql)) return { rows: [...marked].map((id) => ({ id, owner: 1 })) };
+      if (/FROM unfinished_copies u/.test(sql)) return { rows: [...marked].filter((id) => !p[0] || p[0].includes(id)).map((id) => ({ id, owner: 1, touched: touched.has(id), gone: trashed.has(id) })) };
       if (/^DELETE FROM unfinished_copies/.test(sql)) p[0].forEach((id) => marked.delete(id));
       if (/INSERT INTO folders/.test(sql)) return { rows: [{ id: 7 }] };
       return { rows: [] };
@@ -420,7 +461,16 @@ async function boardCases() {
           if (n === 2) ended = true;
           return next;
         },
-        discard: async (id) => (closed(), void there.delete(id)),
+        discard: async (id) => {
+          closed();
+          if (stuck.has(id)) throw new Error('gesperrt');
+          there.delete(id);
+        },
+        trash: async (id) => {
+          closed();
+          if (stuck.has(id)) throw new Error('gesperrt');
+          return !!trashed.add(id);
+        },
       },
     });
     const copy = real('lib/folder-copy.js');
@@ -428,11 +478,75 @@ async function boardCases() {
     assert.strictEqual(there.size, 5, 'beim Beenden blieben Kopien liegen');
     ended = false;
     await copy.tidy();
-    assert.deepStrictEqual([[...there], marked.size], [['q1', 'q2', 'q3'], 0], 'der nächste Start entfernt sie');
+    assert.deepStrictEqual([there.size, [...trashed], marked.size], [5, ['kopie1', 'kopie2'], 0], 'der nächste Start legt sie in den Papierkorb und löscht nichts endgültig');
+    // Bearbeitet: bleibt. Nicht zu verschieben: bleibt vorgemerkt, der nächste Start versucht es wieder.
+    there.add('k-neu').add('k-fest');
+    marked.add('k-neu').add('k-fest');
+    touched.add('k-neu');
+    stuck.add('k-fest');
+    await copy.tidy();
+    assert.deepStrictEqual([there.has('k-neu'), trashed.has('k-neu'), [...marked]], [true, false, ['k-fest']]);
+    stuck.clear();
+    await copy.tidy();
+    assert.deepStrictEqual([trashed.has('k-fest'), marked.size], [true, 0]);
+    // Scheitert die Kopie im laufenden Betrieb, verschwinden unberührte sofort. Bearbeitete und geöffnete bleiben, und die Meldung sagt es.
+    const boards = real('lib/boards.js'), next = boards.duplicate;
+    const failing = async (after) => {
+      let k = 0;
+      boards.duplicate = async (...a) => {
+        if (++k === 3) {
+          after();
+          throw new Error('Kontingent');
+        }
+        return next(...a);
+      };
+      n = 20;
+      ['kopie21', 'kopie22'].forEach((id) => there.delete(id));
+      const err = await copy.start(5, { id: 1 }).then(() => null, (e) => e);
+      return [err.message.slice(0, 12), there.has('kopie21'), there.has('kopie22'), marked.size];
+    };
+    assert.deepStrictEqual(await failing(() => {}), ['Kontingent', false, false, 0]);
+    assert.deepStrictEqual(await failing(() => touched.add('kopie21')), ['Das Kopieren', true, false, 0]);
+    touched.clear();
+    assert.deepStrictEqual(await failing(() => boards.cache.set('kopie22', {})), ['Das Kopieren', false, true, 0]);
+    boards.duplicate = next;
+    boards.cache.clear();
+    ['kopie21', 'kopie22', 'k-neu', 'k-fest', 'kopie1', 'kopie2'].forEach((id) => there.delete(id));
     n = 10;
     assert.strictEqual((await copy.start(5, { id: 1 })).copied, 3);
     await copy.tidy();
     assert.ok(there.size === 6 && !marked.size, 'eine fertige Kopie bleibt');
+  }
+  // Duplizieren: Verschwindet das Board währenddessen aus dem Speicher, zählt der heutige Stand, und die Transaktion braucht keine zweite Verbindung
+  {
+    const db = makeDb(0), text = { now: 'alt' }, wrote = [], notes = [];
+    world({ 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => ({ collab: { storageMaxMb: 0 } }) }) });
+    stub('lib/admin-rights.js', { ...real('lib/admin-rights.js'), effective: async (u) => u });
+    const boards = real('lib/boards.js');
+    db.on(/FROM server_secrets/, () => [{ value: 'geheim' }]);
+    db.on(/^SELECT id, name, owner_id, link_access, session/, () => [{ id: 'b1', name: 'Q', owner_id: 1, link_access: 'private', session: {}, archived: false }]);
+    db.on(/^SELECT data FROM elements/, () => [{ data: { id: 'n1', type: 'sticky', x: 0, y: 0, w: 9, h: 9, text: text.now } }, { data: { id: 'f1', type: 'frame', x: 0, y: 0, w: 9, h: 9, title: 'F' } }]);
+    db.on(/^SELECT id FROM elements/, () => [{ id: 'n1' }, { id: 'f1' }]);
+    db.on(/^SELECT b\.id, b\.name, b\.owner_id/, () => [{ id: 'b1', name: 'Q', owner_id: 1, link_access: 'private', copy_policy: 'all' }]);
+    db.on(/^SELECT \* FROM users/, () => [{ id: 1, status: 'active', role: 'user' }]);
+    db.on(/(sum|count)\(/, () => [{ n: 0, bytes: 0, size: 0 }]);
+    db.on(/^INSERT INTO boards/, () => {
+      text.now = 'neu';
+      boards.forget('b1');
+      return [];
+    });
+    db.on(/^INSERT INTO elements .* jsonb_array_elements/, (p) => {
+      wrote.push(p[1]);
+      return [];
+    });
+    db.on(/^INSERT INTO slide_notes/, (p) => {
+      notes.push(p[2]);
+      return [];
+    });
+    db.outside.length = 0;
+    const made = await boards.duplicate('b1', { id: 1, role: 'user' });
+    assert.ok(boards.validId(made) && wrote.length === 1 && wrote[0].includes('"neu"') && !wrote[0].includes('"alt"'), `Stand der Kopie: ${wrote}`);
+    assert.deepStrictEqual([notes, db.outside, boards.cache.has('b1')], [[['f1']], [], false]);
   }
   // Import: Was nicht mitkommt, zählt die Antwort
   {
@@ -461,7 +575,7 @@ async function boardCases() {
 
 async function limitCases() {
   const db = makeDb(2);
-  world({ 'lib/db.js': db, 'lib/uploads.js': loose({ checkBuffer: async () => null, checkElements: async () => [] }), 'lib/settings.js': loose({ get: async () => ({ collab: { files: true, fileMaxMb: 1, storageMaxMb: 0, webhooks: true, guestCommentImages: true } }) }), 'lib/net-guard.js': loose({ ...real('lib/net-guard.js') }) });
+  world({ 'lib/db.js': db, 'lib/uploads.js': loose({ checkBuffer: async () => null, checkElements: async () => [] }), 'lib/settings.js': loose({ get: async () => ({ collab: { files: true, fileMaxMb: 1, storageMaxMb: 0, webhooks: true, guestCommentImages: true, recordings: true, recordingMaxMinutes: 5 } }) }), 'lib/net-guard.js': loose({ ...real('lib/net-guard.js') }) });
   const count = {};
   const table = (name, start) => {
     count[name] = start;
@@ -484,6 +598,17 @@ async function limitCases() {
   const max = Number(/MAX_PER_OWNER = (\d+)/.exec(source)[1]);
   count.user_templates = max - 2;
   await race(6, () => templates.create(user, { name: 'V', elements: [{ id: 'n1', type: 'sticky', x: 0, y: 0, w: 200, h: 200, text: 'x' }] }), 'user_templates', max);
+  // Höchstens so viele wie im Code: Die Zahl davor steht zwei darunter, sechs kommen zugleich
+  const limit = (rel, name) => Number(new RegExp(`${name} = (\\d+)`).exec(fs.readFileSync(file(rel), 'utf8'))[1]);
+  const some = { board_recordings: limit('lib/recordings.js', 'MAX_PER_BOARD'), webhooks: limit('lib/webhooks.js', 'MAX_PER_OWNER'), shape_packs: limit('lib/routes/shape-packs.js', 'MAX_PACKS') };
+  for (const [name, most] of Object.entries(some)) table(name, most - 2);
+  await race(6, () => real('lib/recordings.js').create('b1', { id: 1, role: 'user', username: 'anna' }, { durationMs: 2000, track: [{ t: 0, k: 'c', x: 1, y: 1 }] }, {}), 'board_recordings', some.board_recordings);
+  db.on(/^SELECT nextval/, () => [{ id: 7 }]);
+  await race(6, () => real('lib/webhooks.js').create({ userId: 1 }, { url: 'https://192.0.2.1/x', events: ['mention'] }, 1), 'webhooks', some.webhooks);
+  stub('lib/auth.js', loose({ requireAdmin: async () => ({ id: 1, role: 'admin' }), rateLimit() {} }));
+  stub('lib/audit.js', loose({ log() {} }));
+  const pack = routesOf('lib/routes/shape-packs.js').get('POST /api/admin/shape-packs');
+  await race(6, () => request(pack, { body: { name: 'Paket' } }).then((r) => (r.status === 201 ? r : Promise.reject(r.err))), 'shape_packs', some.shape_packs);
   // Zuletzt verwendet, zwei Fenster zugleich
   let recent = [];
   db.on(/^SELECT recent_templates FROM users WHERE id = \$1( FOR NO KEY UPDATE)?$/, async (p, v, text) => {
@@ -496,6 +621,71 @@ async function limitCases() {
   });
   await Promise.all([templates.markUsed(user, 'retro'), templates.markUsed(user, 'kanban')]);
   assert.deepStrictEqual([...recent].sort(), ['kanban', 'retro']);
+}
+
+/* ---------------- Gast tritt bei, während sich zwei Vorgänge gegenseitig blockieren ---------------- */
+
+async function guestCases() {
+  const db = makeDb(0), sessions = [];
+  let clash = 2, tries = 0;
+  world({ 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => ({ collab: { guestLinks: true } }) }), 'lib/boards.js': loose(), 'lib/link-passwords.js': loose(),
+    'lib/auth.js': loose({ sha256: (x) => x, randomColor: () => '#123456', invalidateUser() {}, createSession: async (res, req, id) => sessions.push(id) }) });
+  db.on(/^SELECT gl\.\*/, () => [{ id: 5, board_id: 'b1', role: 'viewer', expires_at: new Date(Date.now() + 1e6) }]);
+  db.on(/^SELECT 1 FROM guest_links/, () => [{}]);
+  db.on(/^SELECT count\(\*\) AS n FROM users/, () => [{ n: 0 }]);
+  db.on(/^INSERT INTO users/, () => {
+    tries++;
+    if (clash-- > 0) throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    return [{ id: 9 }];
+  });
+  const join = () => real('lib/guests.js').join('x'.repeat(32), 'Gast', null, {}, {});
+  assert.deepStrictEqual([(await join()).boardId, tries, sessions], ['b1', 3, [9]], 'nach einer Verklemmung noch einmal, mit einer Sitzung');
+  clash = 9;
+  await assert.rejects(join(), (e) => e.code === '40P01');
+  assert.strictEqual(tries, 6, 'aber nicht endlos');
+}
+
+/* ---------------- Übernahme alter Boards beim Start ---------------- */
+
+async function legacyCases() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-alt-')), db = makeDb(0), stored = new Map(), made = [];
+  let refuse = 'b-zwei';
+  world({ 'lib/db.js': db, 'lib/settings.js': loose(), 'lib/virusscan.js': loose({ configured: () => false }), 'lib/uploads.js': loose() });
+  db.on(/^SELECT 1 FROM settings WHERE key = 'legacy_import'/, () => (stored.has('done') ? [{}] : []));
+  db.on(/^SELECT value FROM settings WHERE key = 'legacy_import_partial'/, () => (stored.has('ids') ? [{ value: { ids: [...stored.get('ids')] } }] : []));
+  db.on(/^SELECT id FROM users/, () => [{ id: 1 }]);
+  db.on(/^INSERT INTO boards/, (p) => {
+    if (p[0] === refuse) throw new Error('Datenbank kurz weg');
+    made.push(p[0]);
+    return [{ id: p[0] }];
+  });
+  db.on(/^INSERT INTO settings .*legacy_import_partial/, (p) => {
+    stored.set('ids', [...(stored.get('ids') || []), p[0]]);
+    return [];
+  });
+  db.on(/^INSERT INTO settings .*'legacy_import'/, () => {
+    stored.set('done', true);
+    return [];
+  });
+  db.on(/^DELETE FROM settings WHERE key = 'legacy_import_partial'/, () => {
+    stored.delete('ids');
+    return [];
+  });
+  try {
+    fs.mkdirSync(path.join(dir, 'boards'));
+    for (const id of ['b-eins', 'b-zwei', 'b-drei']) fs.writeFileSync(path.join(dir, 'boards', `${id}.json`), JSON.stringify({ id, name: id, elements: {} }));
+    const run = () => real('lib/setup.js').importLegacy(dir);
+    await run();
+    assert.deepStrictEqual([[...made].sort(), stored.has('done')], [['b-drei', 'b-eins'], false], 'eines scheitert, die übrigen kommen, erledigt ist es nicht');
+    refuse = null;
+    made.length = 0;
+    await run();
+    assert.deepStrictEqual([made, stored.has('done'), stored.has('ids')], [['b-zwei'], true, false], 'der nächste Start holt nur das fehlende');
+    await run();
+    assert.deepStrictEqual(made, ['b-zwei'], 'danach nie wieder');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /* ---------------- Wiederholungen über die API ---------------- */
@@ -529,7 +719,7 @@ async function replayCases() {
 }
 
 (async () => {
-  for (const [name, run] of Object.entries({ backups, signIn, provisioning, settingsCases, boardCases, limitCases, replayCases })) {
+  for (const [name, run] of Object.entries({ backups, signIn, provisioning, settingsCases, boardCases, limitCases, guestCases, legacyCases, replayCases })) {
     if (process.argv[2] && process.argv[2] !== name) continue; // einzeln: node scripts/data-cases.js signIn
     await run().catch((e) => {
       e.message = `${name}: ${e.message}`;

@@ -650,6 +650,7 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
     const err = new Error(data.error || r.statusText);
     err.status = r.status;
     err.code = data.code;
+    err.data = data;
     if (err.code === 'other_user') otherUser();
     throw err;
   }

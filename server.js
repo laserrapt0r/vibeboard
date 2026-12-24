@@ -275,6 +275,7 @@ async function start() {
   await setup.importLegacy(DATA_DIR);
   // Vor den ersten Anfragen, aber nie ein Grund, nicht zu starten
   await require('./lib/credentials').protect().catch((err) => log.error('Zugangsdaten konnten nicht verschlüsselt werden, der nächste Start versucht es wieder', { err }));
+  await require('./lib/folder-copy').tidy().catch((err) => log.error('Abgebrochene Kopien von Ordnern konnten nicht aufgeräumt werden', { err }));
   setup.scheduleCleanup();
   server.listen(PORT, HOST, () => {
     log.info(`vibeboard ${pkg.version} läuft auf http://localhost:${PORT}`, { host: HOST, port: PORT });
@@ -285,6 +286,7 @@ const shutdown = createShutdown({
   server, log,
   closeRooms: () => [...boards.rooms.keys()].forEach(boards.closeRoom),
   save: boards.flushAll,
+  pending: require('./lib/copy-jobs').running,
   open: boards.unsavedBoards,
   finish: async () => {
     await require('./lib/activity').stop();

@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, copies, tagsTogether, revokes]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes]) {
     try {
       await run(ctx);
     } catch (e) {
@@ -187,19 +187,55 @@ async function removal({ admin, check, make, db, ownBoard }) {
   const gone = await admin.json('DELETE', `/api/admin/users/${p.uid}?boards=delete`);
   const left = (await db.query('SELECT id FROM boards WHERE id = ANY($1::text[])', [made.map((b) => b.id)])).rows.length;
   check(gone.boards === 2 && gone.boardsLeft === 0 && left === 0, `Konto löschen: Boards bleiben → ${JSON.stringify(gone)}, ${left}`);
+  // Eines lässt sich nicht löschen: Das andere verschwindet trotzdem, das Konto auch, und das übrige liegt im Papierkorb
+  const q = await make('daten-weg-2'), [stuck, fine] = [await ownBoard(q, 'Weg fest'), await ownBoard(q, 'Weg frei')];
+  await db.query(`CREATE FUNCTION probe_stuck() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.name = 'Weg fest' THEN RAISE EXCEPTION 'probe'; END IF; RETURN OLD; END $$`);
+  await db.query('CREATE TRIGGER probe_stuck BEFORE DELETE ON boards FOR EACH ROW EXECUTE FUNCTION probe_stuck()');
+  try {
+    const some = await admin.json('DELETE', `/api/admin/users/${q.uid}?boards=delete`);
+    const rest = (await db.query('SELECT id, owner_id::text AS owner, deleted_at IS NOT NULL AS gone FROM boards WHERE id = ANY($1::text[])', [[stuck.id, fine.id]])).rows;
+    check(some.boards === 2 && some.boardsLeft === 1 && rest.length === 1 && rest[0].id === stuck.id && rest[0].gone && rest[0].owner !== q.uid, `Konto löschen: ein Board scheitert → ${JSON.stringify([some, rest])}`);
+    check(!(await db.one('SELECT 1 FROM users WHERE id = $1', [q.uid])), 'Konto löschen: Konto bleibt, weil ein Board scheitert');
+  } finally {
+    await db.query('DROP TRIGGER probe_stuck ON boards');
+    await db.query('DROP FUNCTION probe_stuck()');
+  }
+  await db.query('DELETE FROM boards WHERE id = $1', [stuck.id]);
+}
+
+/* ---- Konto löschen durch jemanden, für den selbst eine Aufbewahrung gilt ---- */
+async function heldAdmin({ admin, check, make, db, ownBoard }) {
+  const boss = await make('daten-gehalten', 'admin'), p = await make('daten-erbe'), [free, held] = [await ownBoard(p, 'Frei'), await ownBoard(p, 'Erfasst')];
+  const mine = await admin.json('POST', '/api/admin/holds', { label: 'Person', userId: boss.uid }), other = await admin.json('POST', '/api/admin/holds', { label: 'Board', boardId: held.id });
+  const holds = async (id) => (await db.query('SELECT hb.hold_id::text AS h FROM legal_hold_boards hb JOIN legal_holds l ON l.id = hb.hold_id WHERE hb.board_id = $1 AND l.ended_at IS NULL', [id])).rows.map((r) => r.h).join();
+  try {
+    await boss.json('DELETE', `/api/admin/users/${p.uid}`);
+    const owners = (await db.query('SELECT DISTINCT owner_id::text AS o FROM boards WHERE id = ANY($1::text[])', [[free.id, held.id]])).rows.map((r) => r.o).join();
+    check(owners === boss.uid && (await holds(free.id)) === '' && (await holds(held.id)) === String(other.id), `Aufbewahrung: beim Löschen eines Kontos übernommen → ${owners}, „${await holds(free.id)}“, „${await holds(held.id)}“`);
+    const own = await ownBoard(boss, 'Eigenes');
+    check((await holds(own.id)) === String(mine.id), 'Aufbewahrung: eigene neue Boards fehlen danach');
+  } finally {
+    for (const h of [mine, other]) await admin.json('POST', `/api/admin/holds/${h.id}/end`);
+    await admin.json('DELETE', `/api/admin/users/${boss.uid}`);
+  }
 }
 
 /* ---- Kopien: Ordner nach einem Abbruch, Version als neues Board ---- */
 async function copies({ check, make, db, ownBoard }) {
-  const p = await make('daten-kopie'), src = await ownBoard(p, 'Quelle', [{ id: 'n', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'n' }]), half = await ownBoard(p, 'Halbe Kopie');
+  const p = await make('daten-kopie'), src = await ownBoard(p, 'Quelle', [{ id: 'n', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'n' }]);
   const folder = (await p.json('POST', '/api/folders', { name: 'Kopien' })).id;
   await p.json('PUT', `/api/folders/${folder}/boards/${src.id}`);
   const done = await p.json('POST', `/api/folders/${folder}/duplicate`, {}), marks = async () => (await db.query('SELECT board_id FROM unfinished_copies')).rows.length;
   check(done.copied === 1 && (await marks()) === 0, `Ordner kopieren: Vormerkung bleibt → ${JSON.stringify(done)}`);
-  await db.query('INSERT INTO unfinished_copies (board_id) VALUES ($1)', [half.id]);
+  // Der Server endete mittendrin: Unberührte Kopien kommen in den Papierkorb, bearbeitete bleiben, auch wenn sich nur Schlagwörter änderten
+  const user = await db.one('SELECT * FROM users WHERE id = $1', [p.uid]), part = () => require('../lib/boards').duplicate(src.id, user, { part: true });
+  const [calm, named, tagged] = [await part(), await part(), await part()];
+  await p.json('PATCH', `/api/boards/${named}`, { name: 'Weitergearbeitet' });
+  await p.json('PUT', `/api/boards/${tagged}/tags`, { tags: ['meins'] });
   await require('../lib/folder-copy').tidy();
-  const names = (await db.query('SELECT name FROM boards WHERE owner_id = $1 ORDER BY name', [p.uid])).rows.map((r) => r.name).join();
-  check((await marks()) === 0 && names === 'Quelle,Quelle (Kopie)', `Ordner kopieren: Aufräumen nach einem Abbruch → ${names}`);
+  const state = Object.fromEntries((await db.query('SELECT id, deleted_at IS NOT NULL AS gone FROM boards WHERE id = ANY($1::text[])', [[calm, named, tagged, src.id]])).rows.map((r) => [r.id, r.gone]));
+  check((await marks()) === 0 && state[calm] === true && state[named] === false && state[tagged] === false && state[src.id] === false, `Ordner kopieren: Aufräumen nach einem Abbruch → ${JSON.stringify([state[calm], state[named], state[tagged], state[src.id]])}`);
+  check((await p.json('GET', '/api/trash')).boards.some((b) => b.id === calm), 'Ordner kopieren: Kopie fehlt im Papierkorb');
   await p.json('PUT', `${src.url}/tags`, { tags: ['Wichtig'] });
   const vid = (await p.json('POST', `${src.url}/versions`, { label: 'Stand' })).id, next = (await p.json('POST', `${src.url}/versions/${vid}/copy`, {})).id;
   const row = await db.one('SELECT tags, (SELECT count(*)::int FROM elements e WHERE e.board_id = b.id) AS n FROM boards b WHERE id = $1', [next]);

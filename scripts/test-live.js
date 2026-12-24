@@ -53,7 +53,7 @@ require('../lib/routes/boards').register(router);
 
 // Ein Server wie in server.js; quiet: Protokoll des Beendens
 const quiet = { info() {}, warn() {}, error() {} };
-function serve(limits) {
+function serve(limits, pending) {
   const codes = [];
   const server = http.createServer((req, res) => shutdown.guard(req, res, async () => {
     bodyDeadline(req, res);
@@ -67,7 +67,7 @@ function serve(limits) {
     }
   }, () => json(res, 503, { code: 'restarting' })));
   const shutdown = createShutdown({
-    server, log: quiet, limits, save: boards.flushAll, open: boards.unsavedBoards, finish: async () => {}, exit: (code) => codes.push(code),
+    server, log: quiet, limits, pending, save: boards.flushAll, open: boards.unsavedBoards, finish: async () => {}, exit: (code) => codes.push(code),
     closeRooms: () => [...boards.rooms.keys()].forEach(boards.closeRoom),
   });
   return new Promise((r) => server.listen(0, '127.0.0.1', () => r({ port: server.address().port, shutdown, codes, server })));
@@ -456,6 +456,20 @@ async function open(port, b, user, raw) {
     from = Date.now();
     await x.shutdown.stop();
     assert.ok(Date.now() - from < 1500 && (await hung).broken && x.codes[0] === 0, 'hängende Anfrage');
+    // Eine Kopie im Hintergrund, deren Anfrage schon beantwortet ist: Das Beenden wartet auf sie, aber nicht länger als auf Anfragen
+    const jobs = require('../lib/copy-jobs');
+    let finish, finished = false;
+    const job = jobs.start(anna, 'ordner', () => new Promise((r) => (finish = r)).then(() => ((finished = true), { copied: 1 })));
+    x = await serve(limits, jobs.running);
+    setTimeout(finish, 100);
+    await x.shutdown.stop();
+    assert.ok(finished && jobs.running() === 0 && x.codes[0] === 0, 'laufende Kopie');
+    await job;
+    jobs.start(ben, 'ordner', () => new Promise(() => {}));
+    x = await serve(limits, jobs.running);
+    from = Date.now();
+    await x.shutdown.stop();
+    assert.ok(Date.now() - from >= 190 && Date.now() - from < 1500 && x.codes[0] === 0, 'hängende Kopie');
   }
   console.log('Echtzeit und Beenden: bestanden');
   process.exit(0);
