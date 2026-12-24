@@ -1893,7 +1893,7 @@ async function syncedCopies(people) {
   const note = (id, x, y, text, more = {}) => ({ id, type: 'sticky', x, y, w: 80, h: 80, text, z: 1, ...more });
   const src = await ownBoard(owner, name, [
     { id: 'f1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Rahmen', z: 0 }, note('n1', 20, 20, mark), note('aussen', 2000, 0, `${mark}-AUSSEN`),
-    { id: 'zu', type: 'frame', x: 200, y: 100, w: 150, h: 150, title: 'zu', concealed: true, z: 0 }, note('nx', 230, 130, `${mark}-VERBORGEN`),
+    { id: 'zu', type: 'frame', x: 230, y: 100, w: 150, h: 150, title: 'zu', concealed: true, z: 0 }, note('nx', 250, 130, `${mark}-VERBORGEN`),
     { id: 'k1', type: 'card', x: 20, y: 150, w: 100, h: 60, title: 'Karte', assignee: `${mark}-PERSON`, z: 1 }, note('solo', 3000, 0, `${mark}-SOLO`),
   ]);
   const dst = await ownBoard(editor, 'Ziel');
