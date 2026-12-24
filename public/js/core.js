@@ -3,7 +3,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT, hasRoom, limitField,
+  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT, hasRoom, limitField, tellMax, modal, h,
 } from './util.js';
 import { readImage, isImageFile } from './image-read.js';
 import { JumpBook } from './line-jumps.js';
@@ -81,7 +81,9 @@ const plainEditor = $('#editor');
 const richEditor = $('#rich-editor');
 // Vor dem formatierbaren Feld angemeldet: Zu Langes soll es gar nicht erst sehen
 const Limits = globalThis.ElementLimits;
-const editorMax = () => Limits.MAX[app.editing?.cell ? 'cell' : app.editing?.field] || Limits.MAX.text;
+const maxOf = (t) => Limits.MAX[t.cell ? 'cell' : t.field];
+// room: Länge beim Öffnen. Ein längerer Text aus einem älteren Board darf wieder so lang werden, das nimmt auch der Server an.
+const editorMax = () => (app.editing ? Math.max(maxOf(app.editing), app.editing.room || 0, app.editing.session.server.length) : Limits.MAX.text);
 [plainEditor, richEditor].forEach((f) => limitField(f, editorMax));
 setupRichField(richEditor);
 let editor = plainEditor;
@@ -1458,16 +1460,21 @@ export function makeElement(type, x, y, o = {}) {
   return { ...base, x, y, ...o };
 }
 
-// Der Server nähme zu Großes nicht an: gleich sagen, statt es erst zu zeigen und dann wieder verschwinden zu lassen
-function fitting(list) {
-  const out = list.filter((e) => !Limits.over(e));
-  const n = list.length - out.length;
-  if (n) toast(n === 1 ? T('1 Element wurde nicht eingefügt: Sein Text ist zu lang, oder es ist zu groß oder liegt zu weit außen.') : T`${n} Elemente wurden nicht eingefügt: Ihr Text ist zu lang, oder sie sind zu groß oder liegen zu weit außen.`, 7000);
+// Der Server nähme zu Großes nicht an: gleich sagen, statt es erst zu zeigen und dann wieder verschwinden zu lassen. left am Ergebnis: wie viele fehlen
+export function withinLimits(list) {
+  const byId = new Map(list.map((e) => [e.id, e]));
+  const { kept: out, left: n } = Limits.fit(list, (c, end) => {
+    const poly = connectorGeom(c, (id) => byId.get(id) || getEl(id))?.poly;
+    return end === 'from' ? poly?.[0] : poly?.at(-1);
+  });
+  out.left = n;
+  // Nach der Meldung des Aufrufers („… eingefügt“): Es gibt nur ein Feld, und diese hier ist die wichtigere
+  if (n) setTimeout(() => toast(n === 1 ? T('1 Element wurde nicht eingefügt: Sein Text ist zu lang, oder es ist zu groß oder liegt zu weit außen.') : T`${n} Elemente wurden nicht eingefügt: Ihr Text ist zu lang, oder sie sind zu groß oder liegen zu weit außen.`, 7000));
   return out;
 }
 
 export function addElements(list, { select = true } = {}) {
-  list = fitting(list);
+  list = withinLimits(list);
   // Vorlagen und Importe kennen die Ebenen dieses Boards nicht
   const settle = (e) => {
     if (layerOf(e) || app.els.has(e.id) || (!e.layer && !getActiveLayer())) return e;
@@ -2045,7 +2052,7 @@ export function startEdit(id, opts = {}) {
   begin();
   const first = cell ? el.cells?.[cell[0]]?.[cell[1]] ?? '' : el[field] ?? '';
   const session = app.sync.texts.open({ id, field, cell }, first, runsOf(el, field));
-  app.editing = { id, field, cell, isNew: !!opts.isNew, drop: !!opts.drop, session, plain: session.value, sawRemote: false };
+  app.editing = { id, field, cell, room: session.value.length, isNew: !!opts.isNew, drop: !!opts.drop, session, plain: session.value, sawRemote: false };
   session.listener = onRemoteText;
   if (cell) scheduleRender(true);
   if (el.mind) hintOnce('mindHint', T('Mindmap: Enter legt den nächsten Knoten an, Tab einen Unterknoten, Esc beendet.'));
@@ -2245,6 +2252,11 @@ onEditor('input', () => {
   ed.dirty = true;
   // Während einer Silbenkomposition (z. B. Japanisch) bleibt das Feld unangetastet; übertragen wird das Ergebnis
   if (!ed.composing) {
+    if (tooLong(ed.session.value, editor.value)) {
+      const { value } = ed.session, caret = clamp(editor.selectionStart - (editor.value.length - value.length), 0, value.length);
+      writeEditor(value, caret, caret);
+      return;
+    }
     const ops = ed.session.type(editor.value, editor.selectionStart);
     showEditedText(ed, el, ed.session.value);
     noteStep(ed, 'type');
@@ -2261,12 +2273,36 @@ onEditor('compositionstart', () => {
 
 onEditor('compositionend', () => endComposition(app.editing));
 
+// Nicht jeder Weg ins Feld lässt sich vorher aufhalten (Silbenkomposition, Diktat, Tab). Was zu lang würde, kommt nicht in den Text, und die Person erfährt es.
+function tooLong(now, next) {
+  const max = editorMax();
+  if (next.length <= max || next.length <= now.length) return false;
+  const lost = TextOps.diff(now, next).map((o) => o.i || '').join('');
+  if (lost.length > 40) offerLost(lost);
+  else tellMax(max);
+  return true;
+}
+
+// Mehr als ein paar Zeichen tippt niemand gern noch einmal: zum Kopieren zeigen
+function offerLost(lost) {
+  const area = h('textarea', { rows: 8, readonly: true, class: 'lost-text', 'aria-label': T('Nicht übernommener Text'), onfocus: () => area.select() }, lost);
+  const m = modal(T('Nicht übernommener Text'), h('div', { class: 'form' },
+    h('p', {}, T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.')), area,
+    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))));
+}
+
+// Der Server lehnt ab, wenn andere gleichzeitig geschrieben haben und es zusammen zu viel wird
+app.on('textLost', (target, lost, value, server) => {
+  if (lost && value.length > Math.max(maxOf(target), server.length)) offerLost(lost);
+});
+
 function endComposition(ed) {
   if (!ed?.composing) return;
   const { shown, held } = ed.composing;
   ed.composing = null;
   const own = TextOps.diff(shown, editor.value, editor.selectionStart);
-  const [steps] = TextOps.transform(own, held);
+  const [mine] = TextOps.transform(own, held);
+  const steps = tooLong(ed.session.value, TextOps.apply(ed.session.value, mine)) ? [] : mine;
   const caret = TextOps.mapPos(editor.selectionStart, held);
   if (steps.length) ed.session.push(steps);
   noteStep(ed, 'type');
@@ -2301,7 +2337,10 @@ export function stepText(id, target, steps) {
   if (ed && ed.id === id && (cell ? ed.cell?.[0] === cell[0] && ed.cell?.[1] === cell[1] : !ed.cell && ed.field === field)) return false;
   const now = cell ? el.cells[cell[0]][cell[1]] ?? '' : el[field] ?? '';
   const session = app.sync.texts.open({ id, field, cell }, String(now), runsOf(el, field));
-  const ops = steps(session.value) || [];
+  let ops = steps(session.value) || [];
+  // Der Aufrufer zählt mit, was nicht ging, und sagt es
+  const next = TextOps.apply(session.value, ops);
+  if (next.length > Math.max(maxOf({ field, cell }), session.value.length)) ops = [];
   if (ops.length) {
     session.push(ops);
     showEditedText({ field, cell, session }, el, session.value);
@@ -2496,6 +2535,7 @@ function onRemoteText(ops, before, runsBefore = []) {
   const ed = app.editing;
   if (!ed) return;
   ed.sawRemote = true;
+  ed.room = Math.max(ed.room, ed.session.server.length);
   // Stand ohne die eigene Eingabe mitführen: Rückgängig nimmt später nur sie heraus
   const [mine] = TextOps.transform(ops, TextOps.diff(before, ed.plain));
   const at = TextOps.apply(before, ops);
@@ -2583,6 +2623,7 @@ function mapInLine(oldLine, newLine, col) {
 // Bereich [a, b] des Editors durch Zeilen ersetzen, als Eingabe. caret: [Zeile, Spalte] je Ende der Auswahl im neuen Text.
 function replaceLines(a, b, lines, sel) {
   const text = lines.join('\n');
+  if (tooLong(editor.value, editor.value.slice(0, a) + text + editor.value.slice(b))) return;
   const at = ([row, col]) => a + lines.slice(0, row).reduce((n, l) => n + l.length + 1, 0) + Math.min(col, lines[row].length);
   editor.setSelectionRange(a, b);
   const before = editor.value;
@@ -4876,10 +4917,7 @@ function onUp(e) {
     case 'draw': {
       layerDraft.innerHTML = '';
       const hl = app.tool === 'highlighter';
-      // Sehr lange Züge werden mehrere Striche, die am selben Punkt aneinanderstoßen
-      const most = Limits.MAX.penPoints, strokes = [];
-      for (let at = 0; !at || at < d.points.length - 1; at += most - 1) strokes.push(d.points.slice(at, at + most));
-      const els = strokes.map((points) => ({
+      const els = strokesOf(d.points).map((points) => ({
         id: uid(), type: 'pen', z: nextZ(), ...penBox(points),
         stroke: hl ? app.toolOpts.hlColor : app.toolOpts.penColor,
         strokeWidth: hl ? Math.max(12, app.toolOpts.penWidth * 4) : app.toolOpts.penWidth,
@@ -4977,8 +5015,9 @@ function erasePart(w) {
       const q = rotatePoint({ x: el.x + x, y: el.y + y }, c, deg);
       return [q.x, q.y, ...p];
     });
-    const rest = eraseStroke(points, from, w, r, Math.max(1, (el.strokeWidth || 3) / 4), lids.filter((l) => renderOrder(el, l) < 0).map(lidBox));
-    if (!rest) continue;
+    const left = eraseStroke(points, from, w, r, Math.max(1, (el.strokeWidth || 3) / 4), lids.filter((l) => renderOrder(el, l) < 0).map(lidBox));
+    if (!left) continue;
+    const rest = left.flatMap(strokesOf);
     if (!rest.length) {
       deleteEl(el.id);
       continue;
@@ -4995,6 +5034,13 @@ function erasePart(w) {
       setEl(next);
     });
   }
+}
+
+// Sehr lange Züge werden mehrere Striche, die am selben Punkt aneinanderstoßen
+function strokesOf(points) {
+  const most = Limits.MAX.penPoints, out = [];
+  for (let at = 0; !at || at < points.length - 1; at += most - 1) out.push(points.slice(at, at + most));
+  return out;
 }
 
 // Lage, Größe und Punkte eines Strichs aus Weltpunkten
@@ -5192,9 +5238,10 @@ function freeLooseEnds(el, kept) {
 export function duplicateEls(list, dx = 20, dy = 20, select = true) {
   // Kommentare gehören zu ihrem Ort und ihren Personen – sie werden nicht kopiert (wie beim Export)
   const comments = list.filter((e) => e.type === 'comment').length;
-  list = fitting(list.filter((e) => !e.hidden && e.type !== 'comment'));
+  list = withinLimits(list.filter((e) => !e.hidden && e.type !== 'comment'));
+  const { left } = list;
   if (comments) toast(T`Nicht mitkopierte Kommentare: ${comments}`, 3500);
-  if (!list.length) return [];
+  if (!list.length) return Object.assign([], { left });
   const idMap = new Map(list.map((e) => [e.id, uid()]));
   const groupMap = new Map();
   const sorted = [...list].sort((a, b) => (a.z || 0) - (b.z || 0));
@@ -5238,7 +5285,7 @@ export function duplicateEls(list, dx = 20, dy = 20, select = true) {
     out.forEach((c) => delete c._src);
     setSelection(out.map((n) => n.id));
   }
-  return out;
+  return Object.assign(out, { left });
 }
 
 // Dateien gehören zu ihrem Board, Diagramme zu ihrer Tabelle: In einem anderen Board wären sie kaputt, deshalb klar sagen, was fehlt
@@ -5263,7 +5310,10 @@ function clipped(data) {
 export function pasteElements(list, at) {
   if (!list.length) return [];
   // Dateien und Zwischenablage können von anderen stammen: Hier entstehen die Elemente ungeprüft im Browser
-  list = list.map(safeEl);
+  // Was nicht mitkommt, bestimmt auch die Lage nicht mit
+  list = withinLimits(list.map(safeEl));
+  const { left } = list;
+  if (!list.length) return list;
   const b = unionRect(list.map((e) => elBounds(e, (id) => list.find((x) => x.id === id))));
   let dx = 30, dy = 30;
   if (at && b) {
@@ -5271,7 +5321,9 @@ export function pasteElements(list, at) {
     dy = at.y - (b.y + b.h / 2);
   }
   const off = twinShift(list.map((e) => translated(e, dx, dy)));
-  return duplicateEls(list, dx + off, dy + off, true);
+  const out = duplicateEls(list, dx + off, dy + off, true);
+  out.left += left;
+  return out;
 }
 
 /* ================================================================== */
@@ -5582,6 +5634,7 @@ function formulaSetRef(pick, cell) {
   const [r0, c0] = pick.anchor, [r1, c1] = cell;
   const a = Formula.refName(Math.min(r0, r1), Math.min(c0, c1)), b = Formula.refName(Math.max(r0, r1), Math.max(c0, c1));
   const text = a === b ? a : `${a}:${b}`;
+  if (tooLong(editor.value, editor.value.slice(0, pick.start) + text + editor.value.slice(pick.end))) return;
   editor.setRangeText(text, pick.start, pick.end, 'end');
   pick.end = pick.start + text.length;
   editor.dispatchEvent(new Event('input', { bubbles: true }));

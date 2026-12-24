@@ -160,7 +160,8 @@ app.on('openReplay', (versions) => {
       return structuredClone({ ...e, from: end(e.from, poly?.[0]), to: end(e.to, poly?.at(-1)) });
     });
     m.close();
-    if (placeElements(out, { select: true })) toast(out.length === 1 ? T('1 Element eingefügt') : T`${out.length} Elemente eingefügt`);
+    const n = placeElements(out, { select: true }).length;
+    if (n) toast(n === 1 ? T('1 Element eingefügt') : T`${n} Elemente eingefügt`);
   }
 
   const m = modal(T('Wiedergabe der Versionen'), h('div', { class: 'form replay' }, pic, when, what, range,

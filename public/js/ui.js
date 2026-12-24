@@ -39,7 +39,7 @@ import { holdContextMenu, dropGesture,
   app, $, stage, getEl, bounds, setTool, saveToolOpts, selectedEls, selectionBounds, act, begin, commit, setEl, updateEl, deleteEls,
   canEdit, undo, redo, canUndo, canRedo, zoomBy, zoomAt, fitAll, fitTo, toScreen, visibleRect, viewCenter, applyView, startEdit,
   duplicateEls, collectForCopy, bringToFront, sendToBack, stepLayer, groupSel, ungroupSel, toggleLock, alignSel, distributeSel, spotForNewFrame,
-  arrangeGrid, clusterNotes, ERASER_SIZES, syncEraserCursor, frames, makeElement, addElements, nextZ, insertImageFile, setSelection, pasteElements,
+  arrangeGrid, clusterNotes, ERASER_SIZES, syncEraserCursor, frames, makeElement, addElements, withinLimits, nextZ, insertImageFile, setSelection, pasteElements,
   saveSettings, toWorld, scheduleRender, autoHeight, animateView, lastPointer, frameChildren,
   matchSize, packSel, snapSelToGrid, copySize, pasteSize, hasCopiedSize, setGeometry, gridSize,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
@@ -1268,6 +1268,8 @@ app.on('editCard', (id) => {
     for (const k of ['title', 'description']) {
       if (now && k in patch && (now[k] ?? '') !== (el[k] ?? '')) patch[k] = globalThis.TextOps.merge3(el[k] ?? '', patch[k] ?? '', now[k] ?? '');
     }
+    // Der Server lehnte die ganze Änderung ab, und der Dialog wäre schon zu
+    if (now && globalThis.ElementLimits.exceeds({ ...now, ...patch }, globalThis.ElementLimits.union(over(now), over(el)))) return toast(T('Nicht gespeichert: Ein Text ist zu lang.'), 6000);
     // Neue Karte mit offener Schnelleingabe: Der Titel gehört dem Editor
     const typing = 'title' in patch ? typeIntoEdit(id, 'title', patch.title ?? '') : app.editing?.id === id;
     if (typing) delete patch.title;
@@ -2095,7 +2097,6 @@ export function insertTemplate(t) {
   app.emit('templateOffer', t.offer);
 }
 
-// Fügt fertige Elemente (Vorlage, Diagramm, Import) in der Ansichtsmitte ein, ohne Bestehendes zu überdecken
 // Eingefügtes bekommt immer neue Kennungen: Sonst träfe eine eigene Vorlage das Original auf diesem Board und überschriebe es
 export function withNewIds(els) {
   const ids = new Map(els.map((e) => [e.id, uid()]));
@@ -2116,9 +2117,11 @@ export function withNewIds(els) {
   });
 }
 
+/** Fügt fertige Elemente (Vorlage, Diagramm, Import) in der Ansichtsmitte ein, ohne Bestehendes zu überdecken. Liefert die eingefügten (left: wie viele fehlen) oder false. */
 export function placeElements(source, { select = false } = {}) {
-  if (!source.length) return false;
-  const els = withNewIds(source);
+  const fits = withinLimits(source);
+  if (!fits.length) return false;
+  const els = withNewIds(fits);
   const b = unionRect(els.map((e) => elBounds(e, (id) => els.find((x) => x.id === id))));
   // Nicht über bestehende Inhalte legen
   const c = freeCenter(b.w, b.h);
@@ -2136,10 +2139,11 @@ export function placeElements(source, { select = false } = {}) {
     if (n.type === 'sticky') n.author = app.user.name || '';
     return n;
   });
-  addElements(moved, { select: false });
-  setSelection(select ? moved.filter((e) => e.type !== 'connector').map((e) => e.id) : []);
+  const placed = addElements(moved, { select: false });
+  placed.left += fits.left;
+  setSelection(select ? placed.filter((e) => e.type !== 'connector').map((e) => e.id) : []);
   fitTo({ x: b.x + tx, y: b.y + ty, w: b.w, h: b.h }, { maxZ: 1 });
-  return true;
+  return placed.length ? placed : false;
 }
 
 /* ================================================================== */
@@ -2440,10 +2444,11 @@ async function importForeign(file) {
     const { readForeign, showNotes } = await import('./import-file.js');
     const { elements, skipped, notes } = await readForeign(file);
     if (!elements.length) return toast(T('Keine Elemente gefunden'));
-    pasteElements(elements, viewCenter());
-    fitTo(selectionBounds(), { maxZ: 1 });
-    if (notes?.length) return await showNotes(elements.length, notes);
-    toast(skipped ? T`${elements.length} Elemente importiert, ${skipped} nicht übernommen (z. B. Diagramme oder SmartArt)` : T`${elements.length} Elemente importiert`, 5000);
+    const made = pasteElements(elements, viewCenter()), n = made.length;
+    if (n) fitTo(selectionBounds(), { maxZ: 1 });
+    if (notes?.length) return await showNotes(n, notes);
+    const missing = (skipped || 0) + made.left;
+    toast(missing ? T`${n} Elemente importiert, ${missing} nicht übernommen (z. B. Diagramme oder SmartArt)` : T`${n} Elemente importiert`, 5000);
   } catch (e) {
     toast(e.message, 6000);
   }
@@ -2535,8 +2540,9 @@ async function importFile(file) {
     const gaps = { config: importConfig(data), comments: list.length - wanted.length };
     const made = pasteElements(wanted, viewCenter());
     const count = new Set(made.map((e) => e.id)).size; // gleiche Kennungen in der Datei ergeben ein Element
-    gaps.invalid = wanted.length - count;
-    fitTo(selectionBounds(), { maxZ: 1 });
+    gaps.tooLarge = made.left;
+    gaps.invalid = wanted.length - made.left - count;
+    if (count) fitTo(selectionBounds(), { maxZ: 1 });
     toast(count === 1 ? T('1 Element importiert') : T`${count} Elemente importiert`);
     // Ob ein Anhang auf diesem Board liegt und die Person ihn verwenden darf, entscheidet der Server. Erst danach steht fest, was fehlt.
     const files = made.filter((e) => e.type === 'file' && e.fileId).map((e) => e.id);
@@ -2945,8 +2951,9 @@ function replaceSteps(text, re, by) {
 }
 
 // Alle Stellen in einem Element ersetzen; Texte laufen über den Text-Abgleich (stepText), übrige Felder als Änderung. Liefert die Anzahl.
+// long: Stellen in Texten, die durch das Ersetzen zu lang würden. Sie bleiben, wie sie sind.
 function replaceInElement(id, re, by) {
-  let n = 0;
+  let n = 0, long = 0;
   for (const t of replaceTargets(getEl(id))) {
     const cur = getEl(id);
     if (!cur) break;
@@ -2958,20 +2965,28 @@ function replaceInElement(id, re, by) {
       if (!k) continue;
       let next = v.replace(re, () => by);
       if (t.field === 'alt') next = next.replace(/\s+/g, ' ').trim().slice(0, MAX_ALT);
-      setEl({ ...cur, [t.field]: next || (t.field === 'alt' ? undefined : '') });
+      const el = { ...cur, [t.field]: next || (t.field === 'alt' ? undefined : '') }, { over, exceeds } = globalThis.ElementLimits;
+      if (exceeds(el, over(cur))) {
+        long += k;
+        continue;
+      }
+      setEl(el);
       n += k;
       continue;
     }
-    stepText(id, t, (text) => {
+    let hits = 0;
+    const done = stepText(id, t, (text) => {
       if (t.cell && isFormula(text)) return [];
       const ops = replaceSteps(text, re, by);
       // Eine Zelle, die durch das Ersetzen mit „=“ begänne, würde zur Formel
       if (!ops.length || (t.cell && isFormula(globalThis.TextOps.apply(text, ops)))) return [];
-      n += countIn(text, re);
+      hits = countIn(text, re);
       return ops;
     });
+    if (done) n += hits;
+    else long += hits;
   }
-  return n;
+  return { n, long };
 }
 
 // Einen Text ganz ersetzen, wenn er noch so lautet wie erwartet. key: Feld oder „Zeile.Spalte“ einer Tabelle. Gehört in eine Transaktion (act).
@@ -2979,7 +2994,9 @@ export function replaceWhole(id, key, from, to) {
   const cur = getEl(id), t = replaceTargets(cur).find((x) => (x.cell ? x.cell.join('.') : x.field) === key);
   if (!t || targetValue(cur, t) !== from || (t.cell && isFormula(to))) return false;
   if (t.patch) {
-    setEl({ ...cur, [t.field]: to });
+    const el = { ...cur, [t.field]: to }, { over, exceeds } = globalThis.ElementLimits;
+    if (exceeds(el, over(cur))) return false;
+    setEl(el);
     return true;
   }
   return stepText(id, t, (text) => (text === from ? [{ p: 0, d: text.length }, { p: 0, i: to }] : []));
@@ -3067,22 +3084,24 @@ export function openSearch() {
     const re = pattern();
     if (!re || !ids.length) return null;
     if (app.editing) finishEdit();
-    let n = 0, touched = 0;
+    let n = 0, touched = 0, long = 0;
     act(() => {
       for (const id of ids) {
-        const k = replaceInElement(id, re, by.value);
-        n += k;
-        if (k) touched++;
+        const r = replaceInElement(id, re, by.value);
+        n += r.n;
+        long += r.long;
+        if (r.n) touched++;
       }
     });
-    return { n, touched };
+    return { n, touched, long };
   };
   const replaceOne = h('button', { type: 'button', class: 'btn small' }, T('Ersetzen'));
   replaceOne.addEventListener('click', () => {
     const el = current();
     const r = el && run([el.id]);
     if (!r) return;
-    if (!r.n) toast(T('Dieser Treffer lässt sich nicht ändern'));
+    if (r.long) toast(T('Nicht ersetzt: Der Text würde zu lang.'), 5000);
+    else if (!r.n) toast(T('Dieser Treffer lässt sich nicht ändern'));
     // Der nächste Treffer wird aktuell: Der eben ersetzte fällt beim Neuberechnen heraus, wenn nichts mehr passt
     const next = app.searchHits.slice(app.searchIndex + 1).concat(app.searchHits.slice(0, app.searchIndex));
     app.searchHits = findHits();
@@ -3103,7 +3122,8 @@ export function openSearch() {
     if (!r) return;
     const done = r.n === 1 ? T('1 Stelle ersetzt') : T`${r.n} Stellen ersetzt`;
     const left = !fixed ? '' : fixed === 1 ? T(' · 1 Treffer lässt sich nicht ändern') : T` · ${fixed} Treffer lassen sich nicht ändern`;
-    toast(done + left, 5000);
+    const long = !r.long ? '' : r.long === 1 ? T(' · 1 Stelle nicht: Der Text würde zu lang') : T` · ${r.long} Stellen nicht: Die Texte würden zu lang`;
+    toast(done + left + long, 5000);
     refresh();
   });
   keys(by, (e) => (e.ctrlKey || e.metaKey ? replaceAll : replaceOne).click());

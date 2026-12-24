@@ -6818,8 +6818,8 @@
 "Übersetzt die Texte der ausgewählten Elemente. Formeln und Tabellenspalten mit festem Feldtyp bleiben, wie sie sind.": "Traduce los textos de los elementos seleccionados. Las fórmulas y las columnas de tabla con un tipo de campo fijo se quedan como están.",
 "Zielsprache": "Idioma de destino",
 "Übersetzung übernommen": "Traducción aplicada",
-"Übernommen. 1 Text blieb unverändert: Er ist gesperrt oder wurde inzwischen geändert.": "Aplicado. 1 texto no se modificó: está bloqueado o ha cambiado entretanto.",
-"Übernommen. {0} Texte blieben unverändert: Sie sind gesperrt oder wurden inzwischen geändert.": "Aplicado. {0} textos no se modificaron: están bloqueados o han cambiado entretanto.",
+"Übernommen. 1 Text blieb unverändert: Er ist gesperrt, wurde inzwischen geändert oder würde zu lang.": "Aplicado. 1 texto no se modificó: está bloqueado, ha cambiado entretanto o quedaría demasiado largo.",
+"Übernommen. {0} Texte blieben unverändert: Sie sind gesperrt, wurden inzwischen geändert oder würden zu lang.": "Aplicado. {0} textos no se modificaron: están bloqueados, han cambiado entretanto o quedarían demasiado largos.",
 "Für 1 Text kam keine brauchbare Übersetzung. Er bleibt, wie er ist.": "No hubo una traducción útil para 1 texto. Se queda como está.",
 "Für {0} Texte kam keine brauchbare Übersetzung. Sie bleiben, wie sie sind.": "No hubo una traducción útil para {0} textos. Se quedan como están.",
 "Bisher": "Actual",
@@ -7027,5 +7027,12 @@
 "Nicht übernommen: Ein Text ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "No aplicado: un texto es demasiado largo, o un elemento es demasiado grande o está demasiado lejos.",
 "Ein Label darf höchstens {0} Zeichen lang sein.": "Una etiqueta puede tener como máximo {0} caracteres.",
 "Zu lang: Hier sind höchstens {0} Zeichen möglich.": "Demasiado largo: aquí caben como máximo {0} caracteres.",
-"Das Element ist zu groß oder liegt zu weit außen.": "El elemento es demasiado grande o está demasiado lejos."
+"Das Element ist zu groß oder liegt zu weit außen.": "El elemento es demasiado grande o está demasiado lejos.",
+"Nicht übernommener Text": "Texto no aplicado",
+"Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.": "Con esto, el texto sería demasiado largo. Copia aquí lo que quieras conservar.",
+"Nicht gespeichert: Ein Text ist zu lang.": "No guardado: un texto es demasiado largo.",
+"Nicht ersetzt: Der Text würde zu lang.": "No reemplazado: el texto sería demasiado largo.",
+" · 1 Stelle nicht: Der Text würde zu lang": " · 1 coincidencia no: el texto sería demasiado largo",
+" · {0} Stellen nicht: Die Texte würden zu lang": " · {0} coincidencias no: los textos serían demasiado largos",
+"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "El vínculo se mantiene: un texto del original es demasiado largo, o un elemento es demasiado grande o está demasiado lejos."
 }

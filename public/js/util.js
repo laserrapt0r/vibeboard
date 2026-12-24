@@ -842,19 +842,32 @@ export const onAuthLost = (fn) => (authLost = fn);
 export function hasRoom(field, added, max) {
   const marked = Math.abs((field.selectionEnd ?? 0) - (field.selectionStart ?? 0));
   if (added <= marked || field.value.length - marked + added <= max) return true;
-  toast(T`Zu lang: Hier sind höchstens ${max.toLocaleString(LOCALE)} Zeichen möglich.`, 5000);
+  tellMax(max);
   return false;
 }
+export const tellMax = (max) => toast(T`Zu lang: Hier sind höchstens ${max.toLocaleString(LOCALE)} Zeichen möglich.`, 5000);
 
 /** Länge eines Eingabefelds begrenzen. Anders als mit maxlength wird Eingefügtes nicht still abgeschnitten, sondern mit Hinweis abgelehnt. */
 export function limitField(field, max) {
+  // Ein längerer Text aus einem älteren Board darf so lang bleiben, wie er war: Sonst ginge beim Verschieben eines Absatzes der Absatz verloren
+  const first = field.value.length;
+  const most = () => (typeof max === 'function' ? max() : Math.max(max, first));
   field.addEventListener('beforeinput', (e) => {
     if (!e.inputType?.startsWith('insert') || e.inputType === 'insertCompositionText') return;
-    const added = (e.data ?? e.dataTransfer?.getData('text/plain') ?? '').length;
-    if (!added || hasRoom(field, added, typeof max === 'function' ? max() : max)) return;
+    const added = ['insertLineBreak', 'insertParagraph'].includes(e.inputType) ? 1 : (e.data ?? e.dataTransfer?.getData('text/plain') ?? '').length;
+    if (!added || hasRoom(field, added, most())) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
+  if (typeof max === 'function') return field; // Die Editoren auf dem Board prüfen Kompositionen selbst (core.js)
+  // Eine Silbenkomposition lässt sich nicht aufhalten: Passt ihr Ergebnis nicht, gilt wieder der Text davor
+  let before = '';
+  field.addEventListener('compositionstart', () => (before = field.value));
+  field.addEventListener('compositionend', () => {
+    if (field.value.length <= most() || field.value.length <= before.length) return;
+    field.value = before;
+    tellMax(most());
+  });
   return field;
 }
 
