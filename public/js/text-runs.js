@@ -48,11 +48,11 @@
     return out;
   }
 
-  /** Fremde Angaben prüfen und in Normalform bringen. Bei Überlappung gilt der frühere Bereich. */
-  function clean(runs, length) {
+  /** Fremde Angaben prüfen und in Normalform bringen. Bei Überlappung gilt der frühere Bereich. max: Dokumente erlauben mehr (doc-format.js) */
+  function clean(runs, length, max = MAX_RUNS) {
     if (!Array.isArray(runs)) return [];
     const list = [];
-    for (const r of runs.slice(0, MAX_RUNS)) {
+    for (const r of runs.slice(0, max)) {
       if (!r || typeof r !== 'object' || !Number.isInteger(r.s) || !Number.isInteger(r.e)) continue;
       const o = { s: Math.max(0, r.s), e: Math.min(length, r.e) };
       for (const k of KEYS) if (validValue(k, r[k])) o[k] = r[k];

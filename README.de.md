@@ -273,6 +273,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Sprechernotizen:** Notizen je Frame, die nur Personen sehen, die das Board bearbeiten dürfen; beim Präsentieren zeigt sie ein eigenes Vortragsfenster mit nächster Folie und Zeit.
 - **Standardansicht:** Besitzer legen fest, womit sich ein Board öffnet: Leinwand, Frame, Kanban, Zeitleiste, Matrix oder Gliederung, wahlweise im Fokusmodus nur mit diesem Inhalt. Der Fokus ist eine Anzeige und kein Zugriffsschutz.
 - **Notizen zum Board:** Seitliches Feld für formatierten Text zum ganzen Board, mit Verweisen auf Elemente, gemeinsam bearbeitbar und als PDF druckbar.
+- **Dokumente auf dem Board:** Längere formatierte Texte mit Überschriften, Listen, Abhaklisten, Zitaten, Code und Links. Auf dem Board zeigt eine Karte Titel und Anfang; der Text öffnet sich in einer eigenen Ansicht mit Gliederung, gemeinsamem Bearbeiten, Markdown-Import und -Export und Druck als PDF.
 
 ### Retrospektiven
 - **Geführter Ablauf** (Knopf 🔁): Check-in → Rückblick → Sammeln → Aufdecken → Gruppieren → Abstimmen → Besprechen →

@@ -281,6 +281,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Notes du présentateur :** Notes par cadre, visibles uniquement par les personnes qui peuvent modifier le tableau ; pendant la présentation, une fenêtre séparée les affiche avec la diapositive suivante et le temps écoulé.
 - **Vue par défaut :** Les propriétaires choisissent sur quoi s’ouvre un tableau : canevas, cadre, kanban, chronologie, matrice ou plan, au besoin en mode focus avec ce seul contenu. Le focus est un affichage, pas une protection d’accès.
 - **Notes du tableau :** Panneau latéral pour du texte mis en forme sur l’ensemble du tableau, avec renvois vers des éléments, édition à plusieurs et impression en PDF.
+- **Documents sur le tableau :** Textes longs mis en forme : titres, listes, listes à cocher, citations, code et liens. Sur le tableau, une carte montre le titre et le début ; le texte s’ouvre dans sa propre vue avec plan, édition à plusieurs, import et export Markdown et impression en PDF.
 
 ### Rétrospectives
 - **Déroulement guidé** (bouton 🔁) : Check-in → Revue → Collecter → Révéler → Regrouper → Voter → Discuter →

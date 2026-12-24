@@ -121,12 +121,14 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 | `file` | no | position, size, `alt` |
 | `chart` | no | position, size, `title` |
 | `scale` | yes | all listed fields |
+| `doc` | yes, with `markdown` | position, size, `title` |
 
 - `PATCH` changes only the fields you send. `null` removes an optional field. Unknown fields are refused, not ignored.
 - `opacity` (0.1 to 1) exists on `sticky`, `text`, `shape`, `emoji` and `image`; on `pen` it can only be read.
 - `stack: true` on `sticky` makes it a stack of notes from which participants take single notes; `null` turns it back into a note.
 - `backText` on `sticky` gives the note a back (up to 10,000 characters), `flipped: true` means the back is on top. `backText: null` removes the back together with `flipped`. The back is not hidden: everybody who sees the note can read it.
 - `scale` is an agreement scale with `title`, `lowLabel`, `highLabel`, `min` (0 or 1), `max` (3 to 10) and `color`. The API returns neither votes nor results. Changing `title`, `lowLabel`, `highLabel`, `min` or `max` discards the votes and the result.
+- `doc` is a document with formatted text. `markdown` (up to 80,000 characters) sets the text when creating and is returned only when reading a single element; lists contain `excerpt` and `length`. The text can't be changed through the API afterwards. HTML, images and tables in Markdown stay plain text.
 - `states` on `emoji` lists two to six characters the sticker cycles through when clicked. `char` is the current state. `tapByCommenters: true` lets people who may only comment switch it.
 - While a board is in incognito mode, changes through the API are recorded without a name, and new elements stay anonymous for good. Others may still guess from an element's fields that it came from a program.
 - `image` can have a border (`borderColor`, `borderWidth` 0 to 40, `borderOpacity` 0.1 to 1), rounded corners (`cornerRadius` 0 to 500) or a
@@ -193,6 +195,7 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 | 404 | `not_found` | doesn't exist, or you have no access |
 | 405 | `method_not_allowed` | this address doesn't support the method |
 | 409 | `locked`, `conflict` | the element is locked, or the change wasn't applied |
+| 409 | `doc_space` | the documents of this board would exceed 2 million characters together |
 | 413 | `too_large` | more than 1 MB, or 12 MB when creating an element |
 | 422 | `upload_rejected` | the image was refused by the upload check |
 | 429 | `rate_limited` | too many requests |

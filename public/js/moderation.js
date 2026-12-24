@@ -160,6 +160,8 @@ const REASONS = {
   contributor: T('Als Gast kannst du nur eigene Notizen ändern.'),
   noteLimit: T('Du hast die höchste Zahl an Notizen auf diesem Board erreicht. Lösche eine eigene Notiz, um eine neue anzulegen.'),
   mergeCells: T('Jemand hat diese Zellen gerade geändert. Bitte noch einmal verbinden.'),
+  docSpace: T('Die Dokumente auf einem Board dürfen zusammen höchstens 2 Millionen Zeichen lang sein.'),
+  docSource: T('Der Inhalt eines Dokuments ließ sich nicht übernehmen: Das Original ist nicht mehr zugänglich.'),
   noteSize: T('Diese Notiz ist zu groß oder liegt zu weit außerhalb.'),
 };
 let lastBlocked = 0;

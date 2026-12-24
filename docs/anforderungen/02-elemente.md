@@ -618,3 +618,18 @@
   - Doppelklick öffnet den Player. Nichts spielt von selbst, und auf dem Board lädt der Browser nichts davon.
   - Sonst gelten die Regeln für Dateianhänge (REQ-ELEM-017): Privates und Verborgenes, Kopien, Versionen, Einbettung, Vorlagenlink, API, Aufräumen. Wer nicht herunterladen darf, kann weiterhin abspielen; zum Abspielen erhält der Browser die Datei.
   - Angaben in der Datei, etwa Gerät oder Aufnahmeort, bleiben wie bei Office-Dokumenten unverändert. Im Inkognito-Modus lässt sich nichts hochladen.
+
+### REQ-ELEM-050 Dokumente auf dem Board
+- **Seit:** 4.51.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Längere formatierte Texte liegen als Dokument auf dem Board, neben den Inhalten, zu denen sie gehören.
+- **Akzeptanzkriterien:**
+  - Auf dem Board steht eine Karte mit Titel, Anfang des Textes und Länge, in veränderbarer Größe. Doppelklick, Eingabetaste oder das Kontextmenü öffnen das Dokument in einer eigenen Ansicht, zum Lesen auch für Personen, die nur ansehen oder kommentieren dürfen.
+  - Formatierung: drei Stufen von Überschriften, Absätze, Aufzählungen, nummerierte Listen und Listen zum Abhaken mit Einrückung, Zitat, Trennlinie, Codeblock, dazu Fett, Kursiv, Unterstrichen, Durchgestrichen, Code und Links. Die Eingabetaste führt Listen fort und beendet sie auf einem leeren Punkt. Beim Lesen lassen sich Punkte abhaken, wenn die Person das Dokument ändern darf.
+  - Eine Gliederung aus den Überschriften springt zur gewählten Stelle, beim Lesen und beim Schreiben. Alles ist mit der Tastatur erreichbar, Änderungen am Speicherstand liest ein Vorleseprogramm vor.
+  - Schreiben mehrere zugleich, führt der Browser die Texte zusammen. Der Server lehnt eine Speicherung auf veraltetem Stand ab, statt fremden Text zu überschreiben. Rückgängig nimmt nur eigene Eingaben zurück. Andere sehen Änderungen nach dem Speichern, nicht Zeichen für Zeichen.
+  - Grenzen, die der Server prüft: 80.000 Zeichen je Dokument, 2 Millionen Zeichen aller Dokumente eines Boards. Zu Langes wird abgelehnt und nicht gekürzt.
+  - Den Text erhält nur, wer das Dokument öffnet, und nur, wenn die Person das Element sehen darf. Beim Laden des Boards und bei Änderungen gehen Titel, Anfang und Länge hinaus. Für fremde private und verborgene Dokumente antwortet der Server wie für gelöschte.
+  - Für Änderungen gelten dieselben Sperren wie für andere Elemente: Rolle, Archiv, Moderation, Ebenen, verborgene Bereiche, Prüfungen, privater Modus und Inkognito-Modus.
+  - Kopien von Elementen, Boards und Ordnern, Vorlagen, Bereichsvorlagen, Vorlagenpakete, Versionen, Rückgängig und Wiederherstellen übernehmen den ganzen Text. Einbettungen, Displays und die Vorschau eines Vorlagenlinks zeigen nur die Karte.
+  - Die Suche über alle Boards findet den ganzen Text, die Suche im geöffneten Board Titel und Anfang.
+  - Nicht vorgesehen sind Tabellen, Bilder und Farben im Dokument, Schreibmarken anderer Personen, Kommentare an Textstellen und Benachrichtigungen durch @Name.

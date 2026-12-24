@@ -24,7 +24,10 @@
     if (!el) return el;
     const { id, type, ...rest } = el;
     if (type === 'sticky') for (const k of FLAGS) if (rest[k] === false) delete rest[k];
-    return { id, type, ...sorted(rest) };
+    const out = { id, type, ...sorted(rest) };
+    // Was der Server nur für sich am Element führt (Inhalt von Dokumenten, lib/doc-body.js), bleibt daran und geht nie hinaus
+    for (const s of Object.getOwnPropertySymbols(el)) out[s] = el[s];
+    return out;
   }
 
   const api = { tidy, sorted };
