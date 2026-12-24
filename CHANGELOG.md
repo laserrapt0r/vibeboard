@@ -14,7 +14,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - Der Visio-Export kennzeichnet Notizen, Texte, Formen und Frames, damit der Import sie wiedererkennt.
 
 ### Sicherheit
-- Zugangsdaten zu Nextcloud und WebDAV liegen verschlüsselt, der Schlüssel steht nicht in der Datenbank. Abrufe gehen nur an eingetragene Server und folgen keinen Weiterleitungen.
+- Zugangsdaten zu Nextcloud und WebDAV liegen verschlüsselt, der Schlüssel steht nicht in der Datenbank. Abrufe gehen nur an eingetragene Server und folgen keinen Weiterleitungen. Selbst erhaltene App-Kennwörter widerruft vibeboard, sobald es sie nicht mehr braucht.
 
 ## [4.48.0] – 2026-12-24
 

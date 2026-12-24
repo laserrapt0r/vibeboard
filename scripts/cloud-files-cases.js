@@ -35,12 +35,31 @@ module.exports = async () => {
 
   /* ---- Adressen ---- */
   for (const ip of ['10.1.2.3', '192.168.1.1', '172.18.0.4', 'fd12::1', '93.184.216.34', '2a00:1450::1']) assert.ok(guard.isListable(ip), `eintragbar: ${ip}`);
-  for (const ip of ['127.0.0.1', '127.9.9.9', '0.0.0.0', '169.254.169.254', '100.100.100.200', '168.63.129.16', '224.0.0.1', '255.255.255.255', '::1', '::', 'fe80::1', 'ff02::1', 'fd00:ec2::254', '::ffff:127.0.0.1', '::ffff:169.254.169.254', '64:ff9b::7f00:1', 'x', '']) {
+  for (const ip of ['127.0.0.1', '127.9.9.9', '0.0.0.0', '169.254.169.254', '100.100.100.200', '168.63.129.16', '224.0.0.1', '255.255.255.255', '::1', '::', 'fe80::1', 'ff02::1', 'fd00:ec2::254', '::ffff:127.0.0.1', '::ffff:169.254.169.254', '64:ff9b::7f00:1', '64:ff9b:1::a00:1', '::ffff:0:7f00:1', '::ffff:0:a00:1', ...Object.values(require('os').networkInterfaces()).flat().map((a) => a.address), 'x', '']) {
     assert.ok(!guard.isListable(ip), `gesperrt: ${ip}`);
   }
   for (const h of ['127.0.0.1', 'localhost', '169.254.169.254', '[::1]']) await assert.rejects(guard.resolveListed(h), undefined, h);
   assert.strictEqual((await guard.resolveListed('10.1.2.3')).address, '10.1.2.3');
   await assert.rejects(cloud.NET.resolve('10.1.2.3', false), undefined, 'intern nur, wenn es so eingetragen ist');
+  // Namen auflösen: je Name eine Anfrage, höchstens zwei zugleich, Ergebnis kurz gemerkt, geprüft wird jede Adresse
+  const asked = [], open = [];
+  const find = guard.listedResolver((host) => new Promise((done) => {
+    asked.push(host);
+    open.push(done);
+  }));
+  const answers = [...Array(50).fill('eins.lan'), 'EINS.lan', 'zwei.lan', 'drei.lan'].map((n) => find(n));
+  const settled = Promise.allSettled(answers), beat = () => new Promise((r) => setImmediate(r));
+  await beat();
+  assert.deepStrictEqual(asked, ['eins.lan', 'zwei.lan'], 'höchstens zwei Auflösungen zugleich');
+  open[0]([{ address: '10.0.0.1', family: 4 }]);
+  await beat();
+  assert.deepStrictEqual(asked, ['eins.lan', 'zwei.lan', 'drei.lan']);
+  open[1]([{ address: '10.0.0.2', family: 4 }, { address: '127.0.0.1', family: 4 }]);
+  open[2]([]);
+  const found = await settled;
+  assert.ok(found.slice(0, 51).every((r) => r.value?.address === '10.0.0.1') && found.slice(51).every((r) => r.status === 'rejected'));
+  assert.strictEqual((await find('eins.lan')).address, '10.0.0.1');
+  assert.strictEqual(asked.length, 3, 'gemerkt');
 
   assert.strictEqual(cloud.cleanBase(' https://cloud.example.org/index.php/apps/files ', 'nextcloud', false), 'https://cloud.example.org');
   assert.strictEqual(cloud.cleanBase('https://example.org/nc/remote.php/dav/files/x/', 'nextcloud', false), 'https://example.org/nc');
@@ -57,23 +76,49 @@ module.exports = async () => {
   const entry = (href, extra = '<d:getcontentlength>5</d:getcontentlength>', ok = 'HTTP/1.1 200 OK') => `<d:response><d:href>${href}</d:href><d:propstat><d:prop>${extra}</d:prop><d:status>${ok}</d:status></d:propstat></d:response>`;
   const wrap = (s) => `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${s}</d:multistatus>`;
   const at = ['dav', 'anna', 'Plan ä'];
-  const names = (s) => cloud.readListing(wrap(s), at).entries.map((e) => e.name);
-  assert.deepStrictEqual(names([
+  const names = async (s) => (await cloud.readListing(wrap(s), at)).entries.map((e) => e.name);
+  assert.deepStrictEqual(await names([
     entry('/dav/anna/Plan%20%C3%A4/'), entry('/dav/anna/Plan%20%C3%A4/gut.pdf'), entry('https://irgendwo.example/dav/anna/Plan%20%C3%A4/auch%20gut.pdf'), entry('/dav/anna/Plan%20a%CC%88/zerlegt.pdf'),
     entry('/dav/anna/Plan%20%C3%A4/tief/er.pdf'), entry('/dav/bert/Plan%20%C3%A4/fremd.pdf'), entry('/etc/passwd'), entry('/dav/anna/Plan%20%C3%A4/..'), entry('/dav/anna/Plan%20%C3%A4/a%2Fb'), entry('/dav/anna/Plan%20%C3%A4/%252e%252e'), entry('/dav/anna/Plan%20%C3%A4/%00'), entry('/dav/anna/Plan%20%C3%A4/%zz'),
     entry('/dav/anna/Plan%20%C3%A4/gut.pdf'), entry('/dav/anna/Plan%20%C3%A4/weg.pdf', '', 'HTTP/1.1 404 Not Found'), entry(''), '<d:response/>',
   ].join('')), ['gut.pdf', 'auch gut.pdf', 'zerlegt.pdf']);
-  const one = (extra) => cloud.readListing(wrap(entry('/dav/anna/Plan%20%C3%A4/x', extra)), at).entries[0];
-  assert.deepStrictEqual(one('<d:resourcetype><d:collection/></d:resourcetype>'), { name: 'x', folder: true, size: null, modified: null });
-  assert.deepStrictEqual(one('<d:getcontentlength>-1</d:getcontentlength><d:getlastmodified>gestern</d:getlastmodified>'), { name: 'x', folder: false, size: null, modified: null });
-  const many = cloud.readListing(wrap(Array.from({ length: 2500 }, (_, i) => entry('/dav/anna/Plan%20%C3%A4/f' + i)).join('')), at);
+  const one = async (extra) => (await cloud.readListing(wrap(entry('/dav/anna/Plan%20%C3%A4/x', extra)), at)).entries[0];
+  assert.deepStrictEqual(await one('<d:resourcetype><d:collection/></d:resourcetype>'), { name: 'x', folder: true, size: null, modified: null });
+  assert.deepStrictEqual(await one('<d:getcontentlength>-1</d:getcontentlength><d:getlastmodified>gestern</d:getlastmodified>'), { name: 'x', folder: false, size: null, modified: null });
+  const many = await cloud.readListing(wrap(Array.from({ length: 2500 }, (_, i) => entry('/dav/anna/Plan%20%C3%A4/f' + i)).join('')), at);
   assert.ok(many.entries.length === 2000 && many.more);
   const bomb = '<?xml version="1.0"?><!DOCTYPE m [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]><multistatus>&b;</multistatus>';
-  for (const bad of [bomb, '<!DOCTYPE m SYSTEM "file:///etc/passwd"><multistatus/>', wrap(entry('&xxe;')), wrap('<a>'.repeat(5000)), '<html></html>', '', '<multistatus', wrap('<a/>'.repeat(120000))]) assert.throws(() => cloud.readListing(bad, at), status(424), bad.slice(0, 60));
+  for (const bad of [bomb, '<!DOCTYPE m SYSTEM "file:///etc/passwd"><multistatus/>', wrap(entry('&xxe;')), wrap('<a>'.repeat(5000)), '<html></html>', '', '<multistatus', wrap('<a/>'.repeat(120000))]) await assert.rejects(cloud.readListing(bad, at), status(424), bad.slice(0, 60));
   for (const slow of ['<'.repeat(4e6), '<a ' + 'x="'.repeat(1e6), '<!--'.repeat(1e6), '&'.repeat(4e6), ' '.repeat(4e6)]) {
     const t = Date.now();
-    assert.throws(() => cloud.readListing(slow, at));
+    await assert.rejects(cloud.readListing(slow, at));
     assert.ok(Date.now() - t < 2000, 'Laufzeit wächst nicht überproportional');
+  }
+
+  // Verweise ab dem Ordner, Unbrauchbares wird gezählt, der Ordner selbst nicht
+  const mixed = await cloud.readListing(wrap([entry('/dav/anna/Plan%20%C3%A4/'), entry('./'), entry('nah.pdf'), entry('./auch.pdf?x=1#y'), entry('../fremd.pdf'), entry('/dav/anna/Plan%20%C3%A4/a%5Cb')].join('')), at);
+  assert.deepStrictEqual([mixed.entries.map((e) => e.name), mixed.skipped, mixed.more], [['nah.pdf', 'auch.pdf'], 2, false]);
+  // Kein Abruf hält den Server lange auf, auch keine feindliche Antwort von 4 MB: gemessen wird die längste Pause zwischen zwei Takten
+  const heavy = {
+    'ehrlich, 12.000 Dateien': wrap(Array.from({ length: 12000 }, (_, i) => entry('/dav/anna/Plan%20%C3%A4/f' + i)).join('')), 'viele Attribute': wrap(`<a ${Array.from({ length: 20 }, (_, i) => `a${i}=""`).join(' ')}/>`.repeat(24000)),
+    'ohne Verweis': wrap('<d:response/>'.repeat(99000)), 'viele Texte': wrap('x<!---->'.repeat(5e5)), 'viele Entitäten': wrap('&amp;'.repeat(8e5)), 'viele Teile': wrap(`<d:response>${'<d:propstat/>'.repeat(98000)}</d:response>`),
+    'lange Verweise': wrap(entry('/dav/' + 'a/'.repeat(8000)).repeat(230)), 'ein langer Text': wrap('x'.repeat(4e6)), 'ein langer Wert': wrap(`<a b="${'&lt;'.repeat(9e5)}"/>`),
+  };
+  for (const [what, text] of Object.entries(heavy)) {
+    let last = performance.now(), worst = 0, on = true;
+    const tick = () => {
+      worst = Math.max(worst, performance.now() - last);
+      last = performance.now();
+      if (on) setImmediate(tick);
+    };
+    await beat();
+    last = performance.now();
+    setImmediate(tick);
+    await cloud.readListing(text, at).catch((e) => assert.strictEqual(e.status, 424, what));
+    await beat();
+    on = false;
+    if (process.env.SHOW_TIMES) console.log(`  Ordnerliste, ${what}: längste Pause ${Math.round(worst)} ms`);
+    assert.ok(worst < 150, `${what}: ${Math.round(worst)} ms am Stück`); // Ziel sind 50 ms, der Rest ist Luft für langsame Testrechner
   }
 
   // Größter zulässiger Umfang mit gültigen Verweisen: bleibt auch mit wenig Arbeitsspeicher möglich (eigener Prozess mit 96 MB)
@@ -86,6 +131,11 @@ module.exports = async () => {
   const other = await fakeCloud({ users: {} });
   const rows = { servers: new Map([['1', { id: '1', kind: 'nextcloud', name: 'Nextcloud', base_url: nc.url, internal: true }]]), accounts: new Map() };
   const keep = { query: db.query, one: db.one, tx: db.tx, get: settings.get, requireUser: auth.requireUser, access: boards.access, configured: scanner.configured, scanBuffer: scanner.scanBuffer, resolve: cloud.NET.resolve };
+  const quiet = async (done, what) => {
+    for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(done(), what);
+  };
+  let person = 'active';
   const collab = { cloudFiles: true, files: true, media: true, fileMaxMb: 1, mediaMaxMb: 1, storageMaxMb: 1 };
   settings.get = async () => ({ collab: { ...collab }, security: { requireVirusScan: true, virusScanFailOpen: false } });
   let stored = [], bytes = 0;
@@ -100,10 +150,26 @@ module.exports = async () => {
     return /count\(\*\)/.test(sql) ? { n: 0 } : null;
   };
   db.query = async (sql, args) => {
+    if (/^SELECT status FROM users/.test(sql)) return { rows: [{ status: person }] };
+    if (/^SELECT secret FROM cloud_accounts/.test(sql)) return { rows: [rows.accounts.get(args.join(':'))].filter(Boolean) };
+    if (/^SELECT 1 FROM cloud_servers/.test(sql)) return { rows: rows.servers.has(args[0]) ? [{}] : [] };
+    if (/^DELETE FROM cloud_servers/.test(sql)) rows.servers.delete(args[0]);
     if (/^INSERT INTO cloud_accounts/.test(sql)) rows.accounts.set(`${args[0]}:${args[1]}`, { secret: args[2] });
+    if (/^DELETE FROM cloud_accounts a USING/.test(sql)) {
+      const hit = [...rows.accounts].filter(([k]) => {
+        const [u, s] = k.split(':');
+        return /a\.user_id = \$1 AND a\.server_id = \$2/.test(sql) ? u === String(args[0]) && s === args[1] : /a\.user_id = \$1/.test(sql) ? u === String(args[0]) : /a\.server_id = \$1/.test(sql) ? s === args[0] : true;
+      });
+      return { rows: hit.map(([k, a]) => {
+        rows.accounts.delete(k);
+        const [u, s] = k.split(':');
+        return { user_id: u, secret: a.secret, ...rows.servers.get(s) };
+      }) };
+    }
     return { rows: [], rowCount: 0 };
   };
   db.tx = async (fn) => fn({ query: async (sql, args) => {
+    if (/cloud_accounts|cloud_servers|^SELECT status FROM users/.test(sql)) return db.query(sql, args);
     if (/INSERT INTO board_files/.test(sql)) stored.push({ name: args[2], mime: args[3], by: args[7] });
     return { rows: /AS bytes/.test(sql) ? [{ bytes }] : [], rowCount: 1 };
   } });
@@ -117,7 +183,7 @@ module.exports = async () => {
     await assert.rejects(cloud.connect(anna, '1', { login: 'anna@example.org', password: 'falsch' }), status(422));
     assert.strictEqual(rows.accounts.size, 0, 'Abgelehntes wird nicht gespeichert');
     for (const bad of [{}, { login: 'a:b', password: 'x' }, { login: ' ', password: 'x' }, { login: 'a', password: '' }, { login: 'a\n', password: 'x\r\nX: y' }, { login: ['a'], password: 'x' }]) await assert.rejects(cloud.connect(anna, '1', bad), status(400), JSON.stringify(bad));
-    for (const id of ['2', 'x', '1 OR 1=1', '']) await assert.rejects(cloud.connect(anna, id, { login: 'a', password: 'x' }), status(404), id);
+    for (const id of ['2', '01', '0', 'x', '1 OR 1=1', '']) await assert.rejects(cloud.connect(anna, id, { login: 'a', password: 'x' }), status(404), id);
     await cloud.connect(anna, '1', { login: ' anna@example.org ', password: 'app-anna' });
     await cloud.connect(bert, '1', { login: 'bert', password: 'app-bert' });
     assert.ok(!/app-anna|anna@/.test([...rows.accounts.values()].map((r) => r.secret).join()), 'verschlüsselt abgelegt');
@@ -199,6 +265,69 @@ module.exports = async () => {
     assert.strictEqual(await cloud.disconnect(bert, '1'), true);
     assert.deepStrictEqual(nc.revoked, ['bert']);
     assert.strictEqual(await cloud.disconnect(bert, '1'), false);
+
+    /* App-Kennwörter widerrufen: nur selbst erhaltene, im Hintergrund */
+    const signIn = async (password) => {
+      nc.users.bert.password = password;
+      await cloud.startFlow(bert, '1');
+      nc.pending.set([...nc.pending.keys()].at(-1), { login: 'bert', password });
+    };
+    const revokedBy = () => nc.seen.filter((r) => r.method === 'DELETE').map((r) => Buffer.from(r.headers.authorization.slice(6), 'base64').toString().split(':')[1]);
+    await assert.rejects(cloud.disconnect(bert, '01'), status(404), 'nur eine Schreibweise der Kennung');
+    await signIn('app-3');
+    assert.strictEqual(await cloud.checkFlow(bert, '1'), true);
+    await signIn('app-4');
+    assert.strictEqual(await cloud.checkFlow(bert, '1'), true);
+    await quiet(() => revokedBy().includes('app-3'), 'neu verbunden: das alte ist widerrufen');
+    assert.ok(!revokedBy().includes('app-4'));
+    // Der Server hat gerade Störungen: Die Anmeldung gilt weiter, auch wenn die Zugangsdaten schon da sind
+    await signIn('app-5');
+    for (const code of [429, 500, 503]) {
+      nc.answer = reply(code, {});
+      assert.strictEqual(await cloud.checkFlow(bert, '1'), false, `Fehler ${code} beendet nichts`);
+    }
+    nc.answer = (q, res, path) => (path === '/ocs/v2.php/cloud/user' ? reply(503, {})(q, res) : false);
+    assert.strictEqual(await cloud.checkFlow(bert, '1'), false);
+    nc.answer = null;
+    assert.deepStrictEqual(await Promise.all([cloud.checkFlow(bert, '1'), cloud.checkFlow(bert, '1')]), [true, false], 'zwei Fenster zugleich');
+    assert.strictEqual((await cloud.list(bert, '1', [])).entries.length, 1);
+    // Bestätigt, aber nicht mehr zu speichern: gesperrt, neu begonnen, abgeschaltet
+    await signIn('app-6');
+    person = 'disabled';
+    await assert.rejects(cloud.checkFlow(bert, '1'), status(403));
+    person = 'active';
+    await quiet(() => revokedBy().includes('app-6'), 'gesperrt: widerrufen');
+    await assert.rejects(cloud.checkFlow(bert, '1'), status(410));
+    await signIn('app-7');
+    nc.answer = (q, res, path) => (path === '/ocs/v2.php/cloud/user' ? reply(503, {})(q, res) : false);
+    assert.strictEqual(await cloud.checkFlow(bert, '1'), false);
+    nc.answer = null;
+    await cloud.startFlow(bert, '1');
+    await quiet(() => revokedBy().includes('app-7'), 'neu begonnen: widerrufen');
+    cloud.flows.clear();
+    // Abschalten und Entfernen löschen alles, widerrufen wird nur Eigenes. Ein fehlender Schlüssel zählt nicht als abgeschaltet.
+    await signIn('app-8');
+    assert.strictEqual(await cloud.checkFlow(bert, '1'), true);
+    const annaRow = rows.accounts.get('1:1'), server = rows.servers.get('1');
+    await cloud.settle();
+    assert.strictEqual(rows.accounts.size, 2, 'eingeschaltet: beim Start bleibt alles');
+    rows.servers.set('1', { ...server, base_url: other.url });
+    await assert.rejects(cloud.list(anna, '1', []), status(409, 'cloud_reconnect'), 'gilt nur für die Adresse, für die es eingegeben wurde');
+    rows.servers.set('1', server);
+    collab.cloudFiles = false;
+    await cloud.settle();
+    collab.cloudFiles = true;
+    assert.strictEqual(rows.accounts.size, 0, 'abgeschaltet: beim Start wird aufgeräumt');
+    await quiet(() => revokedBy().includes('app-8'), 'abgeschaltet: widerrufen');
+    await signIn('app-9');
+    assert.strictEqual(await cloud.checkFlow(bert, '1'), true);
+    rows.accounts.set('1:1', annaRow);
+    await cloud.removeServer('1');
+    assert.ok(!rows.accounts.size && !rows.servers.size);
+    await quiet(() => revokedBy().includes('app-9'), 'Server entfernt: widerrufen');
+    assert.ok(!revokedBy().includes('app-anna'), 'selbst Eingegebenes bleibt');
+    rows.servers.set('1', server);
+    rows.accounts.set('1:1', annaRow);
 
     /* Der ganze Weg auf das Board */
     const { Router } = require('../lib/router');

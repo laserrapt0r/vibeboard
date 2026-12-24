@@ -1,14 +1,11 @@
 'use strict';
 // Nachgebauter Nextcloud- und WebDAV-Server für die Tests. Merkt sich, was ankommt (seen), und lässt sich über answer(req) stören.
 const http = require('http');
-const os = require('os');
 
 const x = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-// Eine Adresse dieses Rechners, die nicht Loopback ist: Sie gilt als internes Netz
-const ownAddress = () => Object.values(os.networkInterfaces()).flat().find((a) => a.family === 'IPv4' && !a.internal)?.address || null;
 
-/** users: { Anmeldename: { password, home, files: { 'Ordner/Datei': Buffer } } } */
-async function fakeCloud({ users, host = '127.0.0.1', prefix = '' }) {
+/** name: Host in der Adresse, für einen eigenen Serverprozess nextcloud.test (scripts/local-cloud.js). users: { Anmeldename: { password, home, files: { 'Ordner/Datei': Buffer } } } */
+async function fakeCloud({ users, name = '127.0.0.1', prefix = '' }) {
   const seen = [], pending = new Map();
   const cloud = { seen, users, pending, answer: null, revoked: [] };
   const server = http.createServer(async (req, res) => {
@@ -59,9 +56,9 @@ async function fakeCloud({ users, host = '127.0.0.1', prefix = '' }) {
     const row = (href, size) => `<d:response><d:href>${x(href)}</d:href><d:propstat><d:prop>${size === null ? '<d:resourcetype><d:collection/></d:resourcetype>' : `<d:resourcetype/><d:getcontentlength>${size}</d:getcontentlength>`}<d:getlastmodified>Tue, 22 Dec 2026 10:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`;
     return send(207, `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">${row(at, null)}${[...kids].map(([n, size]) => row(at + encodeURIComponent(n) + (size === null ? '/' : ''), size)).join('')}</d:multistatus>`, 'application/xml; charset=utf-8');
   });
-  await new Promise((r) => server.listen(0, host, r));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
   cloud.port = server.address().port;
-  cloud.url = `http://${host}:${cloud.port}${prefix}`;
+  cloud.url = `http://${name}:${cloud.port}${prefix}`;
   cloud.close = () => new Promise((r) => {
     server.closeAllConnections();
     server.close(r);
@@ -69,4 +66,4 @@ async function fakeCloud({ users, host = '127.0.0.1', prefix = '' }) {
   return cloud;
 }
 
-module.exports = { fakeCloud, ownAddress };
+module.exports = { fakeCloud };

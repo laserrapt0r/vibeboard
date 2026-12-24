@@ -30,7 +30,7 @@ async function stop(hard = false) {
 
 async function start() {
   const log = fs.openSync(LOG_FILE, 'a');
-  const child = spawn(process.execPath, [path.join(__dirname, '..', '..', 'server.js')], {
+  const child = spawn(process.execPath, ['-r', path.join(__dirname, '..', 'local-cloud.js'), path.join(__dirname, '..', '..', 'server.js')], {
     detached: true, stdio: ['ignore', log, log], env: { ...process.env, PORT },
   });
   fs.writeFileSync(PID_FILE, String(child.pid));

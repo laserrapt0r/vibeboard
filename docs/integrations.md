@@ -58,13 +58,17 @@ arrive on the board.
 3. On a board, choose *Export & import → File from Nextcloud or WebDAV*. With Nextcloud, people sign in on their own Nextcloud page,
    and vibeboard receives an app password. Alternatively, and with other WebDAV servers, they enter a username and password.
 
-- Tick *internal network* for servers with private addresses or without HTTPS. The machine vibeboard runs on (loopback) and cloud metadata
-  addresses stay blocked. For a certificate from your own CA, point Node.js to it with `NODE_EXTRA_CA_CERTS`.
+- Tick *internal network* for servers with private addresses or without HTTPS. The machine vibeboard runs on (loopback and its own addresses) and cloud
+  metadata addresses stay blocked: a Nextcloud on the same host is reachable only if it has an address of its own, such as a container's. For a certificate from your own CA, point Node.js to it with `NODE_EXTRA_CA_CERTS`.
 - vibeboard doesn't follow redirects, so enter the final address. The address of a server can't be changed later; remove the server
   and add it again.
 - Size limits, virus scan and storage quota are the same as for uploads. A folder shows up to 2000 entries. SVG files can't be inserted.
 - Disconnecting deletes the credentials and revokes an app password issued through the browser sign-in. Removing a server or turning
-  the feature off deletes the credentials without revoking app passwords; people can delete those in Nextcloud under *Settings → Security*.
+  the feature off, and deleting or disabling an account, deletes the credentials and revokes such app passwords in the background. This is
+  tried once: if Nextcloud doesn't respond, the app password remains and can be deleted there under *Settings → Security*. Passwords people
+  entered themselves are never revoked.
+- Failed sign-ins are limited to 10 in 15 minutes per server and username, and appear in the security log without the username. To Nextcloud,
+  all sign-ins come from vibeboard's address, so its brute-force protection may slow down everyone; if that happens, exempt that address there.
 
 Tested against a replica of the calls used, not against a real Nextcloud or other WebDAV servers.
 

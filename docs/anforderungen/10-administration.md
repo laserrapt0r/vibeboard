@@ -289,4 +289,4 @@
   - Private Adressen und http sind nur mit der Angabe „im internen Netz“ möglich.
   - Die Adresse eines Servers lässt sich nicht ändern, damit gespeicherte Zugangsdaten nie an eine andere gehen.
   - „Testen“ prüft ohne Zugangsdaten, ob dort eine Nextcloud bzw. ein WebDAV-Server antwortet.
-  - Entfernen und Abschalten löschen nach Rückfrage die Zugangsdaten. Eintragen und Entfernen von Servern sowie Verbinden und Trennen von Konten stehen im Sicherheitsprotokoll, ohne Adressen und Kontonamen.
+  - Entfernen und Abschalten löschen nach Rückfrage die Zugangsdaten und widerrufen selbst erhaltene App-Kennwörter, soweit die Nextcloud antwortet ([REQ-SEC-023](11-sicherheit.md)). Eintragen und Entfernen von Servern sowie Verbinden, abgelehnte Versuche und Trennen von Konten stehen im Sicherheitsprotokoll, ohne Adressen und Kontonamen.

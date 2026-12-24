@@ -1,13 +1,14 @@
 // Import von Visio-Zeichnungen (.vsdx): Formen, Texte, Linien und Bilder werden bearbeitbare Board-Elemente, mehrere Seiten je ein Frame.
 // Gerechnet wird im Browser der Person, die die Datei wählt; der Server prüft die Elemente danach wie alle anderen (lib/sanitize.js).
 // Die Datei gilt als feindlich: feste Grenzen für Archiv, Knoten, Formen und Punkte, eigener XML-Leser ohne DTD (xml-tree.js). Makros, eingebettete
-// Objekte und Verweise nach außen werden nie gelesen. Was fehlt oder vereinfacht ist, steht in notes.
+// Objekte und Verweise nach außen werden nie gelesen. Schablonen lassen sich beliebig oft verwenden: Was je Verwendung anfällt, zählt gegen ein
+// gemeinsames Budget der Datei (spend). Ist es verbraucht, bleibt, was bis dahin gelesen ist. Was fehlt oder vereinfacht ist, steht in notes.
 //
 // Visio speichert zu jeder Zelle den fertigen Wert (V) in Zoll bzw. Bogenmaß; Formel (F) und Anzeigeeinheit (U) braucht der Import nicht.
 // Fehlt eine Zelle, gilt die der Form in der Schablone (Master), sonst die der Formatvorlage (StyleSheet). Ursprung ist unten links.
 import { T } from './i18n.js';
 import { uid } from './util.js';
-import { readZip } from './zip.js';
+import { readZip, TOO_BIG } from './zip.js';
 import { SHAPES, normAngle, labelBelow } from './render.js';
 import './xml-tree.js';
 
@@ -15,13 +16,18 @@ const { parse, children, child } = globalThis.XmlTree;
 
 const DPI = 96;
 export const LIMITS = {
-  file: 50 * 1024 * 1024, zip: { maxFiles: 5000, maxTotal: 200 * 1024 * 1024, maxRatio: 300 }, part: 60 * 1024 * 1024,
-  nodes: 1500000, depth: 120, shapes: 10000, rows: 500000, pages: 100, points: 2000, text: 20000, image: 6 * 1024 * 1024,
+  file: 50 * 1024 * 1024, zip: { maxFiles: 5000, maxTotal: 200 * 1024 * 1024, maxRatio: 300, everyRead: true }, part: 60 * 1024 * 1024,
+  nodes: 800000, depth: 120, nested: 100, shapes: 10000, pages: 100, points: 2000, text: 20000, image: 6 * 1024 * 1024,
+  // Für die ganze Datei: Rechenschritte, Textzeichen und Zeichen der Bilder im Ergebnis, je Verwendung gezählt
+  work: 3000000, chars: 4000000, pictures: 40 * 1024 * 1024,
 };
 const MAX_WAYPOINTS = 100;
 const MAX_STYLE_DEPTH = 20;
 const PAGE_GAP = 120;
-const MAX_AT = 1e6; // Pixel. Weiter draußen liegt nur Unsinn.
+const MAX_AT = 1e6; // Pixel
+const FAR = 200000; // Pixel vom Ursprung der Seite. Weiter draußen liegt nur Unsinn, ein Blatt ist höchstens halb so groß.
+const MAX_WIDE = 5e6; // Pixel für alle Seiten nebeneinander
+const MAX_NUMBER = 1e9; // größte Zahl einer Zelle, damit beim Rechnen nichts überläuft
 
 // Namen der Formen aus den mitgelieferten Schablonen (NameU ist in jeder Sprache englisch)
 export const BY_NAME = new Map(Object.entries({
@@ -43,17 +49,28 @@ const MIME = [['image/png', [0x89, 0x50, 0x4e, 0x47]], ['image/jpeg', [0xff, 0xd
 const STYLE_OF = (name) => (/^(Fill|Shdw)/.test(name) ? 'FillStyle' : /^(Line|Begin|End|Rounding)/.test(name) ? 'LineStyle' : 'TextStyle');
 
 const finite = (v, or) => {
-  const n = v === undefined || v === '' ? NaN : Number(v);
-  return Number.isFinite(n) ? n : or;
+  const n = v === undefined || v === '' || v.length > 100 ? NaN : Number(v);
+  return Number.isFinite(n) ? Math.max(-MAX_NUMBER, Math.min(MAX_NUMBER, n)) : or;
 };
-const plainName = (s) => String(s || '').replace(/\.\d+$/, '').trim();
+const plainName = (s) => String(s || '').slice(0, 200).replace(/\.\d+$/, '').trim();
 
 /* ---------------- Lage ---------------- */
 
 // Matrix [a, b, c, d, e, f]: x' = a·x + c·y + e, y' = b·x + d·y + f
 const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 const clip = (v) => Math.max(-MAX_AT, Math.min(MAX_AT, Math.round(v * 100) / 100));
-const put = (m, [x, y]) => ({ x: clip(m[0] * x + m[2] * y + m[4]), y: clip(m[1] * x + m[3] * y + m[5]) });
+const raw = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+const put = (m, at) => {
+  const [x, y] = raw(m, at);
+  return { x: clip(x), y: clip(y) };
+};
+const isFar = (m, at) => raw(m, at).some((v) => !(Math.abs(v) <= FAR));
+
+/* ---------------- Grenzen ---------------- */
+
+// Das Budget der Datei ist verbraucht
+class Enough extends Error {}
+const tooLarge = () => Object.assign(new Error('Zeichnung zu groß'), { tooLarge: true });
 
 /* ---------------- Blätter: Form, Schablonenform, Formatvorlage ---------------- */
 
@@ -78,19 +95,11 @@ function sheetOf(node, rels = null) {
   return s;
 }
 
-// Nur in der Schablone vorhandene Teile einer Gruppe: Ihre Kennungen gelten nicht auf der Seite
-function borrowed(node, rels) {
-  const s = sheetOf(node, rels);
-  s.attrs = new Map([...s.attrs].filter(([k]) => k !== 'ID'));
-  s.loan = rels || new Map();
-  return s;
-}
-
 /* ---------------- Umrisse ---------------- */
 
 const REL = /^Rel/;
 // Punkte einer Zeile in Zoll. null: Die Zeile ist unbekannt.
-function rowPoints(type, c, [px, py], w, h) {
+function rowPoints(type, c, [px, py], w, h, room) {
   const rel = REL.test(type), n = (k, by = 1) => finite(c.get(k), 0) * by;
   const sx = rel ? w : 1, sy = rel ? h : 1, end = [n('X', sx), n('Y', sy)];
   const bez = (p1, p2) => [0.25, 0.5, 0.75, 1].map((t) => {
@@ -112,8 +121,8 @@ function rowPoints(type, c, [px, py], w, h) {
     }
     case 'NURBSTo': case 'SplineStart': case 'SplineKnot': return { curved: true, pts: [end] };
     case 'PolylineTo': {
-      const v = (String(c.get('A') || '').slice(0, 60000).match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) || []).map(Number), pts = [];
-      for (let i = 2; i + 1 < v.length; i += 2) pts.push([v[i] * (v[0] ? 1 : w), v[i + 1] * (v[1] ? 1 : h)]);
+      const v = (String(c.get('A') || '').slice(0, 60000).match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) || []).map((x) => finite(x, 0)), pts = [];
+      for (let i = 2; i + 1 < v.length && pts.length < room; i += 2) pts.push([v[i] * (v[0] ? 1 : w), v[i + 1] * (v[1] ? 1 : h)]);
       return { pts: [...pts, end] };
     }
     default: return null;
@@ -159,7 +168,33 @@ function kindOfOutline(parts, w, h) {
 
 class Drawing {
   constructor(zip) {
-    Object.assign(this, { zip, left: { n: LIMITS.nodes }, shapes: LIMITS.shapes, rows: LIMITS.rows, notes: new Map(), styles: new Map(), colors: [...PALETTE], fonts: new Map(), theme: null, masters: new Map(), images: new Map(), rough: new WeakSet() });
+    Object.assign(this, { zip, left: { n: LIMITS.nodes }, shapes: LIMITS.shapes, work: LIMITS.work, chars: LIMITS.chars, pictures: LIMITS.pictures, notes: new Map(), styles: new Map(), colors: [...PALETTE], fonts: new Map(), theme: null, masters: new Map(), stencils: new Map(), images: new Map(), rough: new WeakSet() });
+    Object.assign(this, { names: new Set(zip.names), sheets: new WeakMap(), loans: new WeakMap() });
+  }
+
+  spend(n) {
+    this.work -= n;
+    if (this.work < 0) throw new Enough();
+  }
+
+  // Jeder Knoten wird einmal ausgewertet, auch wenn viele Formen seine Schablone benutzen
+  sheet(node, rels = null) {
+    let s = this.sheets.get(node);
+    if (!s) this.sheets.set(node, s = sheetOf(node, rels));
+    return s;
+  }
+
+  // Nur in der Schablone vorhandene Teile einer Gruppe: Ihre Kennungen gelten nicht auf der Seite
+  borrowed(from, rels) {
+    let list = this.loans.get(from);
+    if (!list) {
+      list = from.kids.map((k) => {
+        const s = this.sheet(k, rels);
+        return { ...s, attrs: new Map([...s.attrs].filter(([a]) => a !== 'ID')), loan: rels || new Map() };
+      });
+      this.loans.set(from, list);
+    }
+    return list;
   }
 
   note(text, n = 1) {
@@ -167,10 +202,22 @@ class Drawing {
   }
 
   async xml(path) {
-    if (!path || !this.zip.names.includes(path)) return null;
-    const bytes = await this.zip.read(path);
-    if (bytes.length > LIMITS.part) throw new Error('Teil zu groß');
-    return parse(new TextDecoder().decode(bytes), { depth: LIMITS.depth, left: this.left });
+    if (!path || !this.names.has(path)) return null;
+    const bytes = await this.bytes(path);
+    if (bytes.length > LIMITS.part) throw new Enough();
+    try {
+      return parse(new TextDecoder().decode(bytes), { depth: LIMITS.depth, left: this.left });
+    } catch (e) {
+      throw this.left.n <= 0 ? new Enough() : e;
+    }
+  }
+
+  async bytes(path) {
+    try {
+      return await this.zip.read(path);
+    } catch (e) {
+      throw e.message === TOO_BIG ? new Enough() : e;
+    }
   }
 
   // Beziehungen eines Teils: Kennung → Pfad im Archiv. Was nach außen zeigt, fehlt darin.
@@ -200,7 +247,7 @@ class Drawing {
       if (Number.isInteger(i) && i >= 0 && i < 1000 && /^#[0-9a-f]{6}$/i.test(rgb || '')) this.colors[i] = rgb.toLowerCase();
     }
     children(child(doc, 'FaceNames'), 'FaceName').forEach((f, i) => this.fonts.set(f.attrs.get('ID') ?? String(i), f.attrs.get('NameU') || f.attrs.get('Name') || ''));
-    for (const s of children(child(doc, 'StyleSheets'), 'StyleSheet')) this.styles.set(s.attrs.get('ID'), sheetOf(s));
+    for (const s of children(child(doc, 'StyleSheets'), 'StyleSheet')) this.styles.set(s.attrs.get('ID'), this.sheet(s));
     const rels = await this.rels(main);
     const scheme = child(child(await this.xml(find(rels, 'theme')), 'themeElements'), 'clrScheme');
     if (scheme) {
@@ -212,7 +259,7 @@ class Drawing {
     const at = find(rels, 'masters');
     if (at) {
       const list = await this.rels(at);
-      for (const m of children(await this.xml(at), 'Master')) this.masters.set(m.attrs.get('ID'), { name: plainName(m.attrs.get('NameU') || m.attrs.get('Name')), path: list.get(child(m, 'Rel')?.attrs.get('id'))?.path, top: null, byId: new Map() });
+      for (const m of children(await this.xml(at), 'Master')) this.masters.set(m.attrs.get('ID'), { name: plainName(m.attrs.get('NameU') || m.attrs.get('Name')), path: list.get(child(m, 'Rel')?.attrs.get('id'))?.path, top: null, byId: null });
     }
     const pages = find(rels, 'pages');
     if (!pages) throw new Error('keine Seiten');
@@ -229,17 +276,24 @@ class Drawing {
       for (const k of children(child(n, 'Shapes'), 'Shape')) todo.push(k);
       const m = this.masters.get(n.attrs.get('Master'));
       if (!m || m.top) continue;
-      m.top = [];
+      Object.assign(m, { top: [], byId: new Map() });
+      // Mehrere Schablonen können auf denselben Teil zeigen: einmal lesen
+      if (this.stencils.has(m.path)) {
+        Object.assign(m, this.stencils.get(m.path));
+        continue;
+      }
       const root = await this.xml(m.path);
       if (!root) continue;
-      const rels = await this.rels(m.path);
-      m.top = children(child(root, 'Shapes'), 'Shape').map((s) => sheetOf(s, rels));
+      const rels = await this.rels(m.path), inside = children(child(root, 'Shapes'), 'Shape');
+      m.top = inside.map((s) => this.sheet(s, rels));
       const stack = [...m.top];
       while (stack.length) {
         const s = stack.pop();
         m.byId.set(s.attrs.get('ID'), s);
-        for (const k of s.kids || []) stack.push(sheetOf(k, rels));
+        for (const k of s.kids || []) stack.push(this.sheet(k, rels));
       }
+      this.stencils.set(m.path, { top: m.top, byId: m.byId });
+      for (const n of inside) todo.push(n); // Schablonen können andere enthalten
     }
   }
 
@@ -295,16 +349,29 @@ class Drawing {
     const node = o.s.text || o.m?.text;
     if (!node || this.num(o, 'HideText') === 1) return null;
     const parts = [];
-    let text = '', cp = '0', pp = '0', fresh = true;
-    const say = (s) => {
+    let text = '', cp = '0', pp = '0', fresh = true, cut = false;
+    const bullets = new Map();
+    const bullet = () => {
+      if (!bullets.has(pp)) {
+        this.spend(20);
+        bullets.set(pp, finite(this.row(o, 'Paragraph', pp, 'Bullet'), 0) > 0);
+      }
+      return bullets.get(pp);
+    };
+    const say = (all) => {
+      const s = all.slice(0, LIMITS.text - text.length + 1);
+      cut ||= s.length < all.length;
+      this.chars -= s.length;
+      if (this.chars < 0) throw new Enough();
       for (const [i, line] of s.replace(/\r\n?|\u2028|\u2029/g, '\n').split('\n').entries()) {
         if (i) {
           text += '\n';
           fresh = true;
         }
+        this.spend(1);
         if (!line) continue;
         const from = text.length;
-        if (fresh && finite(this.row(o, 'Paragraph', pp, 'Bullet'), 0) > 0) text += '• ';
+        if (fresh && bullet()) text += '• ';
         fresh = false;
         text += line;
         parts.push({ s: from, e: text.length, cp });
@@ -313,6 +380,7 @@ class Drawing {
     const walk = (n) => {
       for (const k of n.kids) {
         if (text.length > LIMITS.text) return;
+        this.spend(2);
         if (typeof k === 'string') say(k);
         else if (k.name === 'cp') cp = k.attrs.get('IX') ?? '0';
         else if (k.name === 'pp') pp = k.attrs.get('IX') ?? '0';
@@ -320,15 +388,16 @@ class Drawing {
       }
     };
     walk(node);
-    if (text.length > LIMITS.text) this.note(T('Sehr lange Texte (gekürzt)'));
+    if (cut || text.length > LIMITS.text) this.note(T('Sehr lange Texte (gekürzt)'));
     text = text.slice(0, LIMITS.text);
     const lead = text.length - text.trimStart().length, trimmed = text.trim();
     if (!trimmed) return null;
     const looks = new Map();
     const look = (ix) => {
       if (looks.has(ix)) return looks.get(ix);
+      this.spend(50);
       const c = (name) => this.row(o, 'Character', ix, name), style = finite(c('Style'), 0);
-      const l = { b: !!(style & 1), i: !!(style & 2), u: !!(style & 4), x: c('Strikethru') === '1', c: this.color(c('Color'), o), size: finite(c('Size'), 1 / 6), font: c('Font') };
+      const l = { b: !!(style & 1), i: !!(style & 2), u: !!(style & 4), x: c('Strikethru') === '1', c: this.color(c('Color'), o), size: finite(c('Size'), 1 / 6), font: String(c('Font') ?? '').slice(0, 200) };
       looks.set(ix, l);
       return l;
     };
@@ -340,7 +409,7 @@ class Drawing {
       if (l.c && l.c !== first.c) r.c = l.c;
       if (Object.keys(r).length > 2) runs.push(r);
     }
-    const face = /^\d+$/.test(first.font || '') ? this.fonts.get(first.font) : first.font;
+    const face = /^\d+$/.test(first.font) ? this.fonts.get(first.font)?.slice(0, 200) : first.font;
     const font = /georgia|times|garamond|cambria|serif|book|palatino/i.test(face || '') && !/sans/i.test(face) ? 'serif' : /courier|consolas|mono|menlo/i.test(face || '') ? 'mono' : null;
     const clean = globalThis.TextRuns.clean(runs, trimmed.length);
     return {
@@ -354,6 +423,7 @@ class Drawing {
 
   link(o) {
     const rows = [o.m, o.s].flatMap((s) => [...(s?.sections.get('Hyperlink')?.rows.values() || [])]);
+    this.spend(rows.length);
     const all = [...new Set(rows.filter((r) => !r.del).map((r) => String(r.cells.get('Address') || '').trim()))].filter(Boolean);
     const web = all.filter((u) => u.length <= 2000 && /^(https?:\/\/|mailto:)[^\s"<>\\]+$/i.test(u));
     this.note(T('Weitere Links oder Links auf Dateien'), all.length - Math.min(1, web.length));
@@ -365,6 +435,7 @@ class Drawing {
   outline(o, w, h) {
     const keys = new Set([...(o.m?.sections.keys() || []), ...o.s.sections.keys()].filter((k) => String(k).startsWith('Geometry:')));
     const parts = [];
+    this.spend((o.m?.sections.size || 0) + o.s.sections.size);
     for (const key of keys) {
       const own = o.s.sections.get(key), base = o.m?.sections.get(key);
       if (own?.del || (!own && base?.del)) continue;
@@ -373,10 +444,11 @@ class Drawing {
       const fill = !flag('NoFill'), line = !flag('NoLine');
       let cur = null;
       const begin = (at) => parts.push(cur = { fill, line, pts: [at], curved: false, ellipse: false, closed: false });
+      this.spend((base?.rows.size || 0) + (own?.rows.size || 0));
       for (const ix of [...new Set([...(base?.rows.keys() || []), ...(own?.rows.keys() || [])])].sort((a, b) => a - b)) {
-        if (--this.rows < 0) throw new Error('zu viele Punkte');
         const r = own?.rows.get(ix), b = base?.rows.get(ix), type = r?.type ?? b?.type;
         if (r?.del || !type) continue;
+        if (b && r) this.spend(b.cells.size + r.cells.size);
         const c = b && r ? new Map([...b.cells, ...r.cells]) : (r || b).cells;
         if (type === 'MoveTo' || type === 'RelMoveTo') {
           const by = REL.test(type) ? [w, h] : [1, 1];
@@ -389,10 +461,19 @@ class Drawing {
           cur = null;
         } else {
           if (!cur) begin([0, 0]);
-          const got = rowPoints(type, c, cur.pts.at(-1), w, h);
-          if (!got) continue;
+          const room = LIMITS.points - cur.pts.length;
+          if (room <= 0) {
+            this.note(T('Punkte sehr langer Umrisse (weggelassen)'));
+            continue;
+          }
+          if (type === 'PolylineTo') this.spend(Math.min(60000, String(c.get('A') || '').length) / 8);
+          const got = rowPoints(type, c, cur.pts.at(-1), w, h, room);
+          if (!got) {
+            this.note(T('Unbekannte Teile von Umrissen'));
+            continue;
+          }
           cur.curved ||= !!got.curved;
-          if (cur.pts.length < LIMITS.points) cur.pts.push(...got.pts);
+          cur.pts.push(...got.pts);
         }
       }
     }
@@ -426,7 +507,7 @@ class Drawing {
     if (f.attrs.get('ForeignType') !== 'Bitmap') return { fail: f.attrs.get('ForeignType') === 'Object' ? T('Eingebettete Objekte') : T('Bilder in einem anderen Format als PNG, JPEG oder GIF') };
     const path = src.rels?.get(child(f, 'Rel')?.attrs.get('id'))?.path;
     if (!this.images.has(path)) {
-      const bytes = path && this.zip.names.includes(path) ? await this.zip.read(path) : null;
+      const bytes = path && this.names.has(path) ? await this.bytes(path) : null;
       const mime = bytes && MIME.find(([, sig]) => sig.every((v, i) => bytes[i] === v))?.[0];
       let url = null;
       if (mime && bytes.length <= LIMITS.image) {
@@ -437,23 +518,36 @@ class Drawing {
       this.images.set(path, { url, big: !!mime && !url });
     }
     const { url, big } = this.images.get(path);
+    if (url && (this.pictures -= url.length) < 0) return { fail: T('Bilder über der Höchstmenge') };
     return url ? { url } : { fail: big ? T('Zu große Bilder') : T('Bilder in einem anderen Format als PNG, JPEG oder GIF') };
   }
 
-  // Eine Form mit allem darin. page: { out, ids, lines, hidden }, up: Matrix der umgebenden Gruppe, master: Schablone der umgebenden Gruppe
-  async shape(node, page, up, master = null, group = null) {
-    if (--this.shapes < 0) {
-      this.note(T('Formen über der Höchstzahl'));
-      return;
+  // Ist die Höchstzahl erreicht, zählt der Rest nur noch
+  async shapesOf(list, ...how) {
+    for (const [i, n] of list.entries()) {
+      if (this.shapes <= 0) return this.note(T('Formen über der Höchstzahl'), list.length - i);
+      await this.shape(n, ...how);
     }
-    const s = node.cells ? node : sheetOf(node, page.rels);
-    if (s.attrs.get('Del') === '1') return;
+    return undefined;
+  }
+
+  // Eine Form mit allem darin. page: { out, ids, lines, hidden }, up: Matrix der umgebenden Gruppe, master: Schablone der umgebenden Gruppe,
+  // trail: Schablonenformen, aus deren Inhalt gerade gezeichnet wird, depth: Verschachtelung
+  async shape(node, page, up, master = null, group = null, trail = [], depth = 0) {
+    this.shapes--;
+    this.spend(50);
+    if (depth > LIMITS.nested) return this.note(T('Zu tief verschachtelte Formen'));
+    const s = node.cells ? node : this.sheet(node, page.rels);
+    if (s.attrs.get('Del') === '1') return undefined;
     const own = this.masters.get(s.attrs.get('Master'));
     const from = own || master, m = own ? own.top?.[0] : master?.byId.get(s.attrs.get('MasterShape'));
     const o = { s, m: m === s ? null : m || null };
-    const layers = String(this.get(o, 'LayerMember') || '').split(';').filter(Boolean);
+    if (s.attrs.has('Master') && !own?.top?.length) this.note(T('Formen ohne lesbare Schablone'));
+    const layers = String(this.get(o, 'LayerMember') || '').slice(0, 4000).split(';').filter(Boolean);
     if (layers.length && layers.every((l) => page.hidden.has(l))) return this.note(T('Formen auf ausgeblendeten Ebenen'));
-    if ([...(o.s.sections.get('Property')?.rows.values() || o.m?.sections.get('Property')?.rows.values() || [])].some((r) => r.cells.get('Value'))) this.note(T('Formen mit Shape-Daten (nur die Form übernommen)'));
+    const data = [...((o.s.sections.get('Property') || o.m?.sections.get('Property'))?.rows.values() || [])];
+    this.spend(data.length);
+    if (data.some((r) => r.cells.get('Value'))) this.note(T('Formen mit Shape-Daten (nur die Form übernommen)'));
 
     const w = Math.abs(this.num(o, 'Width')), h = Math.abs(this.num(o, 'Height')), turn = this.num(o, 'Angle'), cos = Math.cos(turn), sin = Math.sin(turn);
     const fx = this.num(o, 'FlipX') ? -1 : 1, fy = this.num(o, 'FlipY') ? -1 : 1, lx = this.num(o, 'LocPinX', w / 2), ly = this.num(o, 'LocPinY', h / 2);
@@ -461,7 +555,11 @@ class Drawing {
     const id = s.attrs.get('ID'), name = plainName(s.attrs.get('NameU') || s.attrs.get('Name')).toLowerCase();
     const mark = name.startsWith('vb-') ? name.slice(3) : null; // aus dem eigenen Export
     const parts = this.outline(o, w, h), look = this.look(o, parts), t = this.text(o);
-    const kids = s.loan || !s.kids ? ((s.kids || o.m?.kids) ?? []).map((k) => borrowed(k, s.loan || o.m?.rels)) : s.kids, grouped = kids.length ? group || uid() : group;
+    // Teile kommen aus der Form selbst oder, wenn sie keine hat, aus ihrer Schablone. Enthält eine Schablone sich selbst, endet es hier.
+    const lent = !s.kids && o.m?.kids ? o.m : null, loop = !!lent && trail.includes(lent), path = lent ? [...trail, lent] : trail;
+    if (loop) this.note(T('Schablonen, die sich selbst enthalten'));
+    const kids = loop ? [] : lent ? this.borrowed(lent, lent.rels) : s.loan && s.kids ? this.borrowed(s, s.loan) : s.kids || [], grouped = kids.length ? group || uid() : group;
+    this.spend(kids.length);
     const base = () => ({ id: uid(), ...(grouped ? { groupId: grouped } : {}) });
     const add = (el, keep = true) => {
       page.out.push(el);
@@ -469,6 +567,7 @@ class Drawing {
       return el;
     };
     const box = (cx, cy, bw, bh, upright = false) => {
+      if (isFar(here, [cx, cy])) [cx, cy] = [w / 2, h / 2]; // Text mit unsinniger Lage kommt an die Form
       const c = put(here, [cx, cy]), k = Math.hypot(up[0], up[1]), mirrored = here[0] * here[3] - here[1] * here[2] > 0;
       const deg = (x, y) => normAngle((Math.atan2(y, x) * 180) / Math.PI) || 0;
       let r = deg(here[0], here[1]);
@@ -477,7 +576,7 @@ class Drawing {
         const other = deg(-here[0], -here[1]);
         if (upright || Math.abs(other) < Math.abs(r)) r = other;
       }
-      const ew = Math.max(2, Math.min(MAX_AT, bw * k)), eh = Math.max(2, Math.min(MAX_AT, bh * k));
+      const ew = Math.max(2, Math.min(FAR, bw * k)), eh = Math.max(2, Math.min(FAR, bh * k));
       return { x: clip(c.x - ew / 2), y: clip(c.y - eh / 2), w: clip(ew), h: clip(eh), ...(r ? { rotation: r } : {}) };
     };
     const whole = (upright) => box(w / 2, h / 2, w, h, upright);
@@ -495,10 +594,13 @@ class Drawing {
     const line = this.get(o, 'BeginX') !== undefined && this.get(o, 'EndX') !== undefined && !(parts.some((p) => p.fill && p.closed) && look.filled && h > 0.01);
     const open = !kids.length && !isImage && parts.length > 0 && look.drawn && !parts.some((p) => p.closed) && !(mark && mark.startsWith('shape-'));
 
+    const size = Math.hypot(up[0], up[1]), begin = [this.num(o, 'BeginX'), this.num(o, 'BeginY')], stop = [this.num(o, 'EndX'), this.num(o, 'EndY')];
+    if (line ? isFar(up, begin) || isFar(up, stop) : isFar(here, [w / 2, h / 2]) || Math.max(w, h) * size > FAR) return this.note(T('Formen mit unsinniger Lage oder Größe'));
+
     if (mark === 'title' || mark === 'label') {
       const last = page.out.at(-1), key = mark === 'title' ? 'title' : 'label';
       if (t && last?.type === (mark === 'title' ? 'frame' : 'connector') && !last[key]) {
-        last[key] = t.text;
+        last[key] = this.short(t.text, key === 'title' ? 200 : 500);
         return undefined;
       }
     }
@@ -512,9 +614,13 @@ class Drawing {
     if (line || (open && parts.length <= 20)) {
       const paths = line ? [parts.find((p) => !p.closed) || { pts: [], curved: false }] : parts;
       for (const [i, p] of paths.entries()) {
+        if (!line && p.pts.some((q) => isFar(here, q))) {
+          this.note(T('Formen mit unsinniger Lage oder Größe'));
+          continue;
+        }
         let pts = p.pts.map((q) => put(here, q));
         if (line) {
-          const a = put(up, [this.num(o, 'BeginX'), this.num(o, 'BeginY')]), b = put(up, [this.num(o, 'EndX'), this.num(o, 'EndY')]);
+          const a = put(up, begin), b = put(up, stop);
           pts = [a, ...pts.slice(1, -1), b];
         }
         const a = pts[0], b = pts.at(-1);
@@ -527,11 +633,15 @@ class Drawing {
           if (use) kept.push(q);
         }
         mid = kept;
-        if (mid.length > MAX_WAYPOINTS) mid = mid.filter((_, k) => k % Math.ceil(mid.length / MAX_WAYPOINTS) === 0);
+        if (mid.length > MAX_WAYPOINTS) {
+          const step = Math.ceil(mid.length / MAX_WAYPOINTS);
+          mid = mid.filter((_, k) => k % step === 0);
+          this.note(T('Linien mit sehr vielen Punkten (vereinfacht)'));
+        }
         const el = add({
           ...base(), type: 'connector', from: a, to: b, routing: p.curved ? 'curve' : 'straight', ...(mid.length ? { waypoints: mid } : {}),
           stroke: look.stroke === 'transparent' ? look.lineColor : look.stroke, strokeWidth: look.strokeWidth, ...(look.dash ? { dash: look.dash } : {}),
-          arrowStart: HEADS[this.num(o, 'BeginArrow')] || 'arrow', arrowEnd: HEADS[this.num(o, 'EndArrow')] || 'arrow', ...(t && !i ? { label: t.text.slice(0, 500), fontSize: t.look.fontSize } : {}),
+          arrowStart: HEADS[this.num(o, 'BeginArrow')] || 'arrow', arrowEnd: HEADS[this.num(o, 'EndArrow')] || 'arrow', ...(t && !i ? { label: this.short(t.text, 500), fontSize: t.look.fontSize } : {}),
         }, false);
         if (line) page.lines.set(id, el);
       }
@@ -545,15 +655,18 @@ class Drawing {
       const place = textAt();
       if (visible) add(words({ ...base(), type: 'shape', shape: kindOfOutline(parts, w, h) || 'rect', ...whole(), ...this.link(o), ...pickLook(look) }));
       const first = page.out.length;
-      for (const k of kids) await this.shape(k, page, here, from, grouped);
+      await this.shapesOf(kids, page, here, from, grouped, path, depth + 1);
       const inner = page.out.slice(first), rough = inner.filter((e) => this.rough.has(e)).length;
       // Kunstvoll gezeichnete Symbole zerfielen in lauter Rechtecke: dann lieber eine Form mit dem Text
       if (own && inner.length > 3 && rough > inner.length / 2) {
-        const texts = [t?.text, ...inner.map((e) => e.text || e.label)].filter(Boolean).join('\n');
+        let texts = t?.text || '';
+        for (const e of inner) if (texts.length <= LIMITS.text && (e.text || e.label)) texts += (texts ? '\n' : '') + (e.text || e.label);
+        const gone = new Set(inner);
+        this.spend(page.ids.size);
         page.out.length = start;
-        const el = { ...base(), type: 'shape', shape: 'rect', ...whole(), fontSize: 14, ...(t?.look || {}), runs: undefined, text: texts.slice(0, LIMITS.text), fill: '#ffffff', stroke: '#1a1a1a', strokeWidth: 1, ...this.link(o) };
+        const el = { ...base(), type: 'shape', shape: 'rect', ...whole(), fontSize: 14, ...(t?.look || {}), runs: undefined, text: this.short(texts, LIMITS.text), fill: '#ffffff', stroke: '#1a1a1a', strokeWidth: 1, ...this.link(o) };
         this.rough.add(el);
-        for (const [k, e] of page.ids) if (inner.includes(e) || k === id) page.ids.set(k, el);
+        for (const [k, e] of page.ids) if (gone.has(e) || k === id) page.ids.set(k, el);
         add(el);
       } else {
         // Verbinder an einer Gruppe ohne eigene Fläche halten sich an ihren größten Teil
@@ -602,7 +715,8 @@ class Drawing {
     const out = [];
     for (const k of kids) {
       if (--this.shapes < 0 || depth > 20) break;
-      const s = k.cells ? k : sheetOf(k), o = { s, m: master?.byId.get(s.attrs.get('MasterShape')) || null };
+      this.spend(20);
+      const s = k.cells ? k : this.sheet(k), o = { s, m: master?.byId.get(s.attrs.get('MasterShape')) || null };
       const t = this.text(o);
       if (t) out.push(t.text);
       const more = await this.innerText(s.kids || [], master, depth + 1);
@@ -611,25 +725,39 @@ class Drawing {
     return out.join('\n').slice(0, LIMITS.text);
   }
 
-  async page({ node, path }, ox) {
-    const sheet = child(node, 'PageSheet'), o = { s: sheet ? sheetOf(sheet) : { attrs: new Map(), cells: new Map(), sections: new Map() }, m: null };
+  short(text, max) {
+    if (text.length > max) this.note(T('Sehr lange Texte (gekürzt)'));
+    return text.slice(0, max);
+  }
+
+  // Jede Seite in eigenen Koordinaten: Unsinn auf einer Seite verschiebt die nächste nicht
+  async page({ node, path }) {
+    const sheet = child(node, 'PageSheet'), o = { s: sheet ? this.sheet(sheet) : { attrs: new Map(), cells: new Map(), sections: new Map() }, m: null };
     const w = Math.max(0.1, this.num(o, 'PageWidth', 8.5)), h = Math.max(0.1, this.num(o, 'PageHeight', 11));
-    const ratio = this.num(o, 'PageScale', 1) / this.num(o, 'DrawingScale', 1), scale = DPI * (ratio > 0 && Number.isFinite(ratio) ? ratio : 1);
+    const ratio = this.num(o, 'PageScale', 1) / this.num(o, 'DrawingScale', 1), scale = DPI * (ratio > 0 && Number.isFinite(ratio) ? Math.max(1e-6, Math.min(1e6, ratio)) : 1), side = (v) => clip(Math.min(FAR / 2, v * scale));
     const layers = o.s.sections.get('Layer')?.rows || new Map();
-    const page = { out: [], ids: new Map(), lines: new Map(), rels: path ? await this.rels(path) : null, hidden: new Set([...layers].filter(([, r]) => r.cells.get('Visible') === '0').map(([k]) => k)) };
-    const root = await this.xml(path), nodes = children(child(root, 'Shapes'), 'Shape');
-    await this.useMasters(nodes);
-    const base = [scale, 0, 0, -scale, ox, h * scale];
-    for (const n of nodes) await this.shape(n, page, base);
+    const page = { out: [], ids: new Map(), lines: new Map(), rels: null, hidden: new Set([...layers].filter(([, r]) => r.cells.get('Visible') === '0').map(([k]) => k)) };
+    let root = null;
+    try {
+      page.rels = path ? await this.rels(path) : null;
+      root = await this.xml(path);
+      if (!root) this.note(T('Seiten ohne lesbaren Inhalt'));
+      const nodes = children(child(root, 'Shapes'), 'Shape');
+      await this.useMasters(nodes);
+      await this.shapesOf(nodes, page, [scale, 0, 0, -scale, 0, h * scale]);
+    } catch (e) {
+      if (!(e instanceof Enough)) throw e;
+      this.full = true;
+    }
     this.glue(page, children(child(root, 'Connects'), 'Connect'));
-    return { elements: page.out, title: node.attrs.get('Name') || node.attrs.get('NameU') || '', box: { x: ox, y: 0, w: clip(w * scale), h: clip(h * scale) } };
+    return { elements: page.out, title: node.attrs.get('Name') || node.attrs.get('NameU') || '', box: { x: 0, y: 0, w: side(w), h: side(h) } };
   }
 
   // Verbinder an Formen hängen
   glue(page, connects) {
     const there = new Set(page.out);
     for (const c of connects) {
-      const el = page.lines.get(c.attrs.get('FromSheet')), to = page.ids.get(c.attrs.get('ToSheet')), end = { BeginX: 'from', EndX: 'to' }[c.attrs.get('FromCell')];
+      const el = page.lines.get(c.attrs.get('FromSheet')), to = page.ids.get(c.attrs.get('ToSheet')), end = END.get(c.attrs.get('FromCell'));
       if (!el || !to || !end || !there.has(to) || to.type === 'connector' || !Number.isFinite(el[end].x)) continue;
       const p = el[end], ax = ((p.x - to.x) / to.w) * 2 - 1, ay = ((p.y - to.y) / to.h) * 2 - 1;
       // Fester Punkt der Form: dieselbe Stelle, sonst die passende Seite
@@ -648,22 +776,41 @@ class Drawing {
   }
 }
 
+const END = new Map([['BeginX', 'from'], ['EndX', 'to']]);
+
 const pickLook = (l) => ({ fill: l.fill, stroke: l.stroke, strokeWidth: l.strokeWidth, ...(l.dash ? { dash: l.dash } : {}), ...(l.opacity ? { opacity: l.opacity } : {}) });
 
 const isLine = (e) => e.type === 'connector';
 const ends = (e) => [e.from, e.to, ...(e.waypoints || [])].filter((p) => Number.isFinite(p.x));
 
+// Ohne Leerstellen (undefined). Zeichenketten bleiben dieselben: Ein mehrmals verwendetes Bild liegt einmal im Speicher.
+function tidy(v) {
+  if (Array.isArray(v)) return v.map(tidy);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, tidy(x)]));
+  return typeof v === 'number' ? v + 0 : v; // aus -0 wird 0
+}
+
 /** Liefert { elements, notes: [{ text, n }] }. Mehrere Seiten werden nebeneinanderliegende Frames. */
 export async function parseVsdx(buffer) {
-  if (buffer.byteLength > LIMITS.file) throw new Error('zu groß');
-  const d = new Drawing(await readZip(buffer, LIMITS.zip));
-  const all = await d.open(), pages = all.filter((p) => p.node.attrs.get('Background') !== '1');
+  if (buffer.byteLength > LIMITS.file) throw tooLarge();
+  let d, all;
+  try {
+    d = new Drawing(await readZip(buffer, LIMITS.zip));
+    all = await d.open();
+  } catch (e) {
+    throw e instanceof Enough || e.message === TOO_BIG ? tooLarge() : e;
+  }
+  const pages = all.filter((p) => p.node.attrs.get('Background') !== '1');
   d.note(T('Hintergrundseiten'), all.length - pages.length);
   d.note(T('Seiten über der Höchstzahl'), Math.max(0, pages.length - LIMITS.pages));
   const out = [];
   let x = 0, rough = 0;
   for (const p of pages.slice(0, LIMITS.pages)) {
-    const { elements, title, box } = await d.page(p, x);
+    if (d.full || x > MAX_WIDE) {
+      d.full = true;
+      break;
+    }
+    const { elements, title, box } = await d.page(p);
     rough += elements.filter((e) => d.rough.has(e)).length;
     if (pages.length > 1) {
       // Was über das Blatt hinausragt, gehört trotzdem zur Seite
@@ -671,12 +818,16 @@ export async function parseVsdx(buffer) {
       for (const e of elements) for (const q of isLine(e) ? ends(e) : [e, { x: e.x + e.w, y: e.y + e.h }]) [x1, y1, x2, y2] = [Math.min(x1, q.x), Math.min(y1, q.y), Math.max(x2, q.x), Math.max(y2, q.y)];
       const shift = x - x1;
       const move = (q) => (Number.isFinite(q.x) ? { ...q, x: q.x + shift } : q);
-      out.push({ id: uid(), type: 'frame', x, y: y1, w: x2 - x1, h: y2 - y1, title: title.slice(0, 200), fill: '#ffffff' });
+      out.push({ id: uid(), type: 'frame', x, y: y1, w: x2 - x1, h: y2 - y1, title: d.short(title, 200), fill: '#ffffff' });
       for (const e of elements) out.push(isLine(e) ? { ...e, from: move(e.from), to: move(e.to), ...(e.waypoints ? { waypoints: e.waypoints.map(move) } : {}) } : { ...e, x: e.x + shift });
       x += x2 - x1 + PAGE_GAP;
     } else out.push(...elements);
   }
+  if (d.full) {
+    if (!out.some((e) => e.type !== 'frame')) throw tooLarge();
+    d.note(T('Inhalte, für die die Datei zu umfangreich ist'));
+  }
   if (d.themed) d.note(T('Farben aus dem Design (angenähert)'));
   d.note(T('Unbekannte Formen (als Rechteck mit Text)'), rough);
-  return { elements: out.map((e, i) => JSON.parse(JSON.stringify({ ...e, z: i + 1 }))), notes: [...d.notes].map(([text, n]) => ({ text, n })) };
+  return { elements: out.map((e, i) => tidy({ ...e, z: i + 1 })), notes: [...d.notes].map(([text, n]) => ({ text, n })) };
 }

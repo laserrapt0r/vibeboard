@@ -938,7 +938,7 @@ async function cloudServersSection() {
   const on = all.collab.cloudFiles;
   const toggle = h('input', { type: 'checkbox', id: 'cloud-files-on', checked: on, disabled: key !== 'ready' && !on, onchange: async () => {
     const want = toggle.checked;
-    if (!want && !(await confirmDialog(T('Dateien aus Nextcloud und WebDAV abschalten'), T('Die gespeicherten Zugangsdaten aller Personen werden gelöscht. Nach dem Einschalten müssen sie ihr Konto neu verbinden. Dateien auf Boards bleiben.'), T('Abschalten'), true))) return void (toggle.checked = true);
+    if (!want && !(await confirmDialog(T('Dateien aus Nextcloud und WebDAV abschalten'), T('Die gespeicherten Zugangsdaten aller Personen werden gelöscht. Nach dem Einschalten müssen sie ihr Konto neu verbinden. Dateien auf Boards bleiben. App-Kennwörter aus der Anmeldung im Browser widerruft der Server danach, soweit die Nextcloud antwortet.'), T('Abschalten'), true))) return void (toggle.checked = true);
     try {
       await api('/api/admin/settings', { method: 'PUT', body: { collab: { cloudFiles: want } } });
       toast(T('Einstellungen gespeichert'));
@@ -956,7 +956,7 @@ async function cloudServersSection() {
         out.textContent = r.ok ? T('✓ Verbindung funktioniert') : `✗ ${r.error}`;
       } }, T('Testen')),
       h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
-        if (!(await confirmDialog(T('Server entfernen'), T`„${s.name}“ wird entfernt. Die Zugangsdaten aller Personen für diesen Server werden gelöscht. Dateien auf Boards bleiben.`, T('Entfernen'), true))) return;
+        if (!(await confirmDialog(T('Server entfernen'), T`„${s.name}“ wird entfernt. Die Zugangsdaten aller Personen für diesen Server werden gelöscht. Dateien auf Boards bleiben. App-Kennwörter aus der Anmeldung im Browser widerruft der Server danach, soweit die Nextcloud antwortet.`, T('Entfernen'), true))) return;
         await api('/api/admin/cloud-servers/' + s.id, { method: 'DELETE' }).catch((e) => toast(e.message));
         integrations();
       } }, T('Entfernen')));

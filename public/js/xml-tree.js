@@ -10,7 +10,8 @@
 (function (root) {
   'use strict';
 
-  const LIMITS = { depth: 100, nodes: 200000, attrs: 200 };
+  const LIMITS = { depth: 100, nodes: 200000, attrs: 200, text: Infinity };
+  const STEP = { tags: 64, chars: 65536 };
   const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
   const NAME = /[^\s<>/="'&]+/y, SPACE = /\s*/y;
 
@@ -44,8 +45,12 @@
     return done + part.join('') + s.slice(from);
   }
 
-  /** limits.left: gemeinsamer Vorrat an Knoten für mehrere Teile einer Datei ({ n }) */
-  function parse(text, limits = {}) {
+  /**
+   * Liest in kleinen Schritten: Der Aufrufer bestimmt, wann es weitergeht, und kann dazwischen anderes erledigen.
+   * limits.left: gemeinsamer Vorrat an Knoten für mehrere Teile einer Datei ({ n }). limits.text: längster einzelner Text oder Wert.
+   * each(Knoten): erhält jedes fertige Kind der Wurzel, das danach nicht im Speicher bleibt. Liefert es false, ist Schluss.
+   */
+  function* steps(text, limits = {}, each = null) {
     const max = { ...LIMITS, ...limits }, left = limits.left || { n: max.nodes };
     const top = { name: '', attrs: new Map(), kids: [] }, stack = [top];
     let at = text.charCodeAt(0) === 0xfeff ? 1 : 0;
@@ -67,18 +72,29 @@
       return m[0];
     };
     const add = (s) => {
-      if (stack.length > 1) stack.at(-1).kids.push(s);
-      else if (s.trim()) throw fail('Text außerhalb');
+      if (stack.length > 1) {
+        if (!each || stack.length > 2) stack.at(-1).kids.push(s);
+      } else if (s.trim()) throw fail('Text außerhalb');
     };
+    const part = (from, to) => {
+      if (to - from > max.text) throw fail('Text zu lang');
+      return text.slice(from, to);
+    };
+    let tags = 0, seen = at;
     while (at < text.length) {
+      if (++tags >= STEP.tags || at - seen >= STEP.chars) {
+        yield;
+        tags = 0;
+        seen = at;
+      }
       if (text[at] !== '<') {
         const end = text.indexOf('<', at), to = end < 0 ? text.length : end;
-        add(decode(text.slice(at, to)));
+        add(decode(part(at, to)));
         at = to;
       } else if (text.startsWith('<!--', at)) at = past('-->', at + 4) + 3;
       else if (text.startsWith('<![CDATA[', at)) {
         const end = past(']]>', at + 9);
-        add(text.slice(at + 9, end));
+        add(part(at + 9, end));
         at = end + 3;
       } else if (text.startsWith('<?', at)) at = past('?>', at + 2) + 2;
       else if (text.startsWith('<!', at)) throw fail('DTD nicht erlaubt');
@@ -89,6 +105,7 @@
         delete node.full;
         skip();
         if (text[at++] !== '>') throw fail('falsch geschlossen');
+        if (each && stack.length === 2 && each(node) === false) return top.kids[0];
       } else {
         at++;
         if (--left.n < 0) throw fail('zu viele Elemente');
@@ -110,16 +127,17 @@
           if (key !== 'xmlns' && !key.startsWith('xmlns:')) {
             if (node.attrs.size >= max.attrs) throw fail('zu viele Attribute');
             // Gleicher Name mit und ohne Präfix: Der ohne gilt
-            if (!node.attrs.has(local(key)) || !key.includes(':')) node.attrs.set(local(key), decode(text.slice(at + 1, end)));
+            if (!node.attrs.has(local(key)) || !key.includes(':')) node.attrs.set(local(key), decode(part(at + 1, end)));
           }
           at = end + 1;
         }
         if (stack.length === 1 && top.kids.length) throw fail('mehrere Wurzeln');
-        stack.at(-1).kids.push(node);
+        if (!each || stack.length !== 2) stack.at(-1).kids.push(node);
         if (text[at] === '/') {
           if (text[at + 1] !== '>') throw fail('unvollständig');
           at += 2;
           delete node.full;
+          if (each && stack.length === 2 && each(node) === false) return top.kids[0];
         } else {
           at++;
           if (stack.length > max.depth) throw fail('zu tief verschachtelt');
@@ -131,12 +149,20 @@
     return top.kids[0];
   }
 
+  function parse(text, limits) {
+    const run = steps(text, limits);
+    for (;;) {
+      const r = run.next();
+      if (r.done) return r.value;
+    }
+  }
+
   const children = (node, name) => (node ? node.kids.filter((k) => typeof k === 'object' && (!name || k.name === name)) : []);
   const child = (node, name) => (node ? node.kids.find((k) => typeof k === 'object' && k.name === name) || null : null);
   /** Text eines Knotens ohne den seiner Kinder */
   const textOf = (node) => (node ? node.kids.filter((k) => typeof k === 'string').join('') : '');
 
-  const api = { parse, children, child, textOf };
+  const api = { parse, steps, children, child, textOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.XmlTree = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

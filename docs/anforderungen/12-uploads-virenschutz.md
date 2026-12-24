@@ -104,7 +104,7 @@
 - **Akzeptanzkriterien:**
   - Den Eintrag gibt es nur, wenn die Administration ihn freigibt ([REQ-ADMIN-029](10-administration.md)), nur für Bearbeitende mit Konto und nicht im Inkognito-Modus.
   - Jede Person verbindet ihr eigenes Konto. Bei Nextcloud meldet sie sich auf deren Seite an, vibeboard erhält ein App-Kennwort. Sonst gibt sie Benutzername und App-Kennwort ein. Falsche Angaben werden nicht gespeichert.
-  - Der Dialog zeigt Ordner und Dateien mit Größe und Datum, höchstens 2000 je Ordner, und sagt, wenn etwas fehlt.
+  - Der Dialog zeigt Ordner und Dateien mit Größe und Datum, höchstens 2000 je Ordner, und sagt, wenn etwas fehlt. Einträge mit unzulässigem Namen oder unbrauchbaren Angaben nennt er als Anzahl.
   - Es wird nur gelesen. Auf dem Board liegt eine Kopie, spätere Änderungen am Original kommen nicht an.
   - Für die Datei gelten Dateityp, Größe, Virenscan und Kontingent wie beim Hochladen. SVG-Dateien gehen nicht. Rechte am Board, Archiv und Freigabe der Funktion prüft der Server vor und nach dem Abruf.
   - Trennen löscht die Zugangsdaten und widerruft ein App-Kennwort, das bei der Anmeldung im Browser entstand. Antwortet die Nextcloud dabei nicht, bleibt es dort bestehen. Kopien auf Boards bleiben.

@@ -23,7 +23,8 @@ export async function readForeign(file) {
     }
     const { parseDrawio } = await import('./import-drawio.js');
     return { elements: await parseDrawio(await file.text()), skipped: 0 };
-  } catch {
+  } catch (e) {
+    if (e.tooLarge) throw new Error(T`„${file.name}“ ist zu umfangreich für den Import.`);
     throw new Error(T`„${file.name}“ konnte nicht gelesen werden. Ist die Datei beschädigt?`);
   }
 }

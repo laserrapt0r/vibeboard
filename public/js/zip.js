@@ -37,7 +37,8 @@ const RATIO_FREE = 1024 * 1024; // Kleine Einträge dürfen sich beliebig gut pa
 
 // maxFiles: Symbol-Archive der Hersteller haben mehrere Tausend Einträge (Bilder in allen Größen), gelesen werden davon nur die SVG-Dateien
 // maxRatio: höchstes Verhältnis von entpackter zu gepackter Größe je Eintrag
-export async function readZip(buffer, { maxFiles = MAX_FILES, maxTotal = MAX_TOTAL, maxRatio = Infinity } = {}) {
+// everyRead: maxTotal gilt für alles Gelesene, auch für unkomprimierte und für mehrmals gelesene Einträge
+export async function readZip(buffer, { maxFiles = MAX_FILES, maxTotal = MAX_TOTAL, maxRatio = Infinity, everyRead = false } = {}) {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;
@@ -73,6 +74,7 @@ export async function readZip(buffer, { maxFiles = MAX_FILES, maxTotal = MAX_TOT
     if (!e) return null;
     const start = e.offset + 30 + view.getUint16(e.offset + 26, true) + view.getUint16(e.offset + 28, true);
     const raw = bytes.subarray(start, start + e.compSize);
+    if (e.method === 0 && everyRead && (budget.left -= raw.length) < 0) throw new Error(TOO_BIG);
     return e.method === 0 ? raw : inflateLimited(raw, budget, Math.max(RATIO_FREE, raw.length * maxRatio));
   };
   return { names: [...entries.keys()], read, text: async (name) => {

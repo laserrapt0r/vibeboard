@@ -211,7 +211,7 @@ async function start() {
   await admin.query(`DROP DATABASE IF EXISTS ${db}`);
   await admin.query(`CREATE DATABASE ${db}`);
   await admin.end();
-  const proc = spawn(process.execPath, ['server.js'], {
+  const proc = spawn(process.execPath, ['-r', './scripts/local-cloud.js', 'server.js'], {
     cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'],
     env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', CLAMAV_HOST: '', ADMIN_EMAIL: 'admin@example.org', ADMIN_PASSWORD: PASSWORD, ADMIN_NAME: 'Admin', LOG_LEVEL: 'error', PUBLIC_URL: BASE, CREDENTIALS_KEY: SECRET.token.repeat(4) },
   });
@@ -2517,12 +2517,10 @@ async function imageSearch(people) {
 async function cloudFiles(people) {
   const { admin, owner, editor, viewer, commenter, stranger, guest, anon } = people;
   const db = require('../lib/db');
-  const { fakeCloud, ownAddress } = require('./fake-cloud');
+  const { fakeCloud } = require('./fake-cloud');
   const pdf = (t) => Buffer.from('%PDF-1.7 ' + t);
-  const host = ownAddress();
-  check(!!host, 'Cloud: Der Rechner hat keine eigene Netzadresse, der Test braucht eine');
-  if (!host) return;
-  const fake = await fakeCloud({ host, users: {
+  const host = 'nextcloud.test';
+  const fake = await fakeCloud({ name: host, users: {
     besitz: { password: 'MARKE-CLOUD-1a', home: 'besitz', files: { 'Plan.pdf': pdf('a'), 'Ordner/Tief.pdf': pdf('b'), 'Logo.png': pngBytes() } },
     bearbeitet: { password: 'MARKE-CLOUD-2b', home: 'bearbeitet', files: { 'Fremd.pdf': pdf('c') } },
   } });
@@ -2585,6 +2583,19 @@ async function cloudFiles(people) {
     check(await count() === 0, 'Cloud: Abschalten löscht die Zugangsdaten nicht');
     await admin.json('PUT', '/api/admin/settings', { collab: { cloudFiles: true } });
     await connect(owner, 'besitz', 'MARKE-CLOUD-1a');
+    check((await ask(owner, 'DELETE', `/api/cloud/0${made}`)).status === 404 && await count() === 1, 'Cloud: Kennung in anderer Schreibweise trennt das Konto');
+    // Gesperrt über die Administration: Zugangsdaten sind weg
+    const { id: lockId } = await admin.json('POST', '/api/admin/users', { name: 'cloudperson', email: 'cloudperson@example.org', password: PASSWORD, role: 'user' });
+    const lock = await login(new Person('cloudperson'), 'cloudperson@example.org');
+    check((await connect(lock, 'bearbeitet', 'MARKE-CLOUD-2b')).status === 200 && await count() === 2, 'Cloud: Gegenprobe vor dem Sperren');
+    await admin.json('PATCH', `/api/admin/users/${lockId}`, { status: 'disabled' });
+    check(await count() === 1, 'Cloud: Sperren löscht die Zugangsdaten nicht');
+    await admin.json('PATCH', `/api/admin/users/${lockId}`, { status: 'active' });
+    // Fehlversuche zählen je Anmeldename, gleich in welcher Schreibweise und von wem
+    const guess = [];
+    for (let i = 0; i < 11; i++) guess.push((await connect([stranger, viewer][i % 2], i % 3 ? 'erraten' : 'ERRATEN', 'x' + i)).status);
+    check(guess.slice(0, 10).every((s) => s === 422) && guess[10] === 429, `Cloud: Fehlversuche nicht je Name begrenzt ${guess}`);
+    await admin.json('DELETE', `/api/admin/users/${lockId}`);
     const tried = [];
     for (let i = 0; i < 11; i++) tried.push((await connect(owner, '', '')).status);
     check(tried.at(-1) === 429, `Cloud: Versuche nicht begrenzt ${tried}`);
@@ -2595,6 +2606,7 @@ async function cloudFiles(people) {
     check(await count() === 0, 'Cloud: Entfernen des Servers löscht die Zugangsdaten nicht');
     const audit = await admin.call('GET', '/api/admin/audit');
     check(audit.status === 200, `Cloud: Protokoll nicht lesbar ${audit.status}`);
+    check(audit.text.includes('cloud_connect_failed') && !/erraten/i.test(audit.text), 'Cloud: Fehlversuche nicht oder mit Anmeldenamen im Protokoll');
     check(![...seen, audit.text].some((t) => /MARKE-CLOUD/.test(t)), 'Cloud: Kennwort in einer Antwort');
     await admin.json('PUT', '/api/admin/settings', { collab: { cloudFiles: false } });
   } finally {
@@ -2882,7 +2894,11 @@ async function accountSecurity(admin, scimToken) {
   const gone = async () => !!(await db.one(`SELECT revoked_at FROM team_links WHERE token_hash = 'probe-scim'`)).revoked_at;
   await scim('PATCH', `/Users/${known.id}`, { Operations: [{ op: 'replace', path: 'active', value: true }] });
   check(!(await gone()), 'SCIM: Gegenprobe Einladungslink');
+  const box = (await db.one(`INSERT INTO cloud_servers (kind, name, base_url) VALUES ('nextcloud', 'SCIM', 'https://scim.example') RETURNING id`)).id;
+  await db.query(`INSERT INTO cloud_accounts (user_id, server_id, secret) VALUES ($1, $2, 'x')`, [known.id, box]);
   for (const value of [false, true]) await scim('PATCH', `/Users/${known.id}`, { Operations: [{ op: 'replace', path: 'active', value }] });
+  check(!(await db.one('SELECT 1 AS x FROM cloud_accounts WHERE user_id = $1', [known.id])), 'SCIM: Sperren löscht die Zugangsdaten zu Nextcloud nicht');
+  await db.query('DELETE FROM cloud_servers WHERE id = $1', [box]);
   check((await user(known.id)).status === 'active' && (await gone()), 'SCIM: Einladungslink lebt nach dem Entsperren auf');
   await db.query('DELETE FROM teams WHERE id = $1', [crew]);
 

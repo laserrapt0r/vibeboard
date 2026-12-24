@@ -57,7 +57,8 @@ app.on('openCloudFiles', async (at = null) => {
     }
     if (mine !== run || !open()) return;
     const list = r.entries.sort((a, b) => b.folder - a.folder || a.name.localeCompare(b.name, undefined, { numeric: true }));
-    status.textContent = r.more ? T('Der Ordner enthält sehr viele Dateien, gezeigt wird nur ein Teil.') : list.length ? '' : T('Dieser Ordner ist leer.');
+    status.textContent = [r.more ? T('Der Ordner enthält sehr viele Dateien, gezeigt wird nur ein Teil.') : list.length || r.skipped ? '' : T('Dieser Ordner ist leer.'),
+      r.skipped === 1 ? T('Ein Eintrag lässt sich nicht anzeigen: Sein Name ist hier nicht erlaubt oder die Angabe des Servers unbrauchbar.') : r.skipped ? T`${r.skipped} Einträge lassen sich nicht anzeigen: Ihre Namen sind hier nicht erlaubt oder die Angaben des Servers unbrauchbar.` : ''].filter(Boolean).join(' ');
     const crumbs = h('nav', { class: 'cloud-path', 'aria-label': T('Pfad') }, [now.name, ...path].flatMap((name, i) => [
       i ? h('span', { 'aria-hidden': 'true' }, '/') : null,
       i === path.length ? h('b', { 'aria-current': 'page' }, name) : h('button', { type: 'button', class: 'btn small', onclick: () => folder(path.slice(0, i)) }, name),

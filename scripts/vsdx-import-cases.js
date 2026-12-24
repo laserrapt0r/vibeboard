@@ -162,8 +162,62 @@ module.exports = async function cases() {
   assert.ok(bomb.elements.length <= LIMITS.shapes && said(bomb, 'Höchstzahl') > 0);
   // Unsinnige Zahlen und Verweise ins Leere
   const odd = accepted(await read({ masters: { 1: { name: '__proto__', shapes: shape(5, {}, poly(RECT)) } }, pages: [{ cells: { DrawingScale: 0, PageWidth: 'NaN' }, shapes: shape(1, { Master: 1, LineStyle: 'constructor' }, cells({ PinX: '1e999', PinY: '-1e300', Width: '1e300', Height: 'x', Angle: 'Infinity' }) + poly(RECT) + '<Text>x</Text>') + shape(2, { Master: 77, MasterShape: 3 }, at(1, 1, 1, 1) + geo([['Unbekannt', { X: 1 }], ['LineTo', {}]]) + '<Text>y</Text>') + shape(3, {}, '') + '<Shape/>' }] }));
-  assert.ok(by(odd, 'x') && by(odd, 'y') && odd.elements.every((e) => e.type === 'connector' || [e.x, e.y, e.w, e.h].every((v) => Number.isFinite(v) && Math.abs(v) <= 2e6)));
+  assert.ok(!by(odd, 'x') && said(odd, 'unsinniger Lage') === 1 && by(odd, 'y') && odd.elements.every((e) => e.type === 'connector' || [e.x, e.y, e.w, e.h].every((v) => Number.isFinite(v) && Math.abs(v) <= 2e6)));
+  // Schablonen, die sich selbst oder einander enthalten
+  const inside = (id, master) => shape(5, {}, at(1, 1, 2, 2) + poly(RECT) + `<Shapes>${shape(id, { Master: master }, at(1, 1, 1, 1))}</Shapes>`);
+  for (const masters of [{ 1: { name: 'A', shapes: inside(6, 1) } }, { 1: { name: 'A', shapes: inside(6, 2) }, 2: { name: 'B', shapes: inside(6, 1) } }, { 1: { name: 'A', shapes: shape(5, {}, at(1, 1, 2, 2) + poly(RECT) + `<Shapes>${shape(6, { MasterShape: 5 }, at(1, 1, 1, 1))}</Shapes>`) } }]) {
+    const loop = accepted(await read({ masters, pages: [{ shapes: shape(1, { Master: 1 }, at(3, 3, 2, 2)) }] }));
+    assert.ok(loop.elements.length && loop.elements.length < 5 && said(loop, 'sich selbst enthalten') === 1, JSON.stringify(loop.notes));
+  }
+  const chain = accepted(await read({ masters: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [i + 1, { name: 'K' + i, shapes: inside(6, i + 2) }])), pages: [{ shapes: shape(1, { Master: 1 }, at(3, 3, 2, 2)) }] }));
+  assert.ok(chain.elements.length <= LIMITS.nested + 1 && said(chain, 'Zu tief') === 1);
+  // Unsinn auf einer Seite verschiebt die nächste nicht
+  for (const [cell, what] of [[{ PageScale: '1e300' }, at(1e10, 1e10, 1e10, 1e10, { Angle: Math.PI })], [{ PageScale: '1e300' }, at(1e10, 1e10, 1e10, 0, { BeginX: '-1e10', BeginY: 0, EndX: '1e10', EndY: 0 })], [{}, at('1e308', '1e308', '1e308', '1e308', { LocPinX: '-1e308', Angle: 0.5 })]]) {
+    const r = accepted(await read({ pages: [{ name: 'a', cells: cell, shapes: shape(1, {}, what + poly(RECT)) }, { name: 'b', shapes: rect(1, 1, 1, '<Text>y</Text>') }] })), [f1, f2] = r.elements.filter((e) => e.type === 'frame');
+    assert.ok(said(r, 'unsinniger Lage') === 1 && f2.x === f1.w + 120 && f1.w <= 100000 && !JSON.stringify(r).includes('null'), JSON.stringify([f1, f2]));
+    near(by(r, 'y').x, f2.x + 48, 'zweite Seite an ihrem Platz');
+  }
+  const hook = accepted(await read({ pages: [{ shapes: rect(1, 1, 1) + shape(2, {}, at(2, 2, 2, 0, { BeginX: 1, BeginY: 2, EndX: 3, EndY: 2 }) + `<Text>${'l'.repeat(600)}</Text>`), connects: "<Connect FromSheet='2' FromCell='constructor' ToSheet='1' ToCell='PinX'/><Connect FromSheet='2' FromCell='__proto__' ToSheet='1' ToCell='PinX'/>" }] }));
+  assert.ok(hook.elements.length === 2 && said(hook, 'lange Texte') === 1);
+  // Was gekürzt wird oder fehlt, steht in den Hinweisen
+  const zigzag = [[0, 0], ...Array.from({ length: 400 }, (_, i) => [(i + 1) / 401, i % 2])];
+  const less = accepted(await read({ pages: [{ shapes: shape(1, { Master: 77 }, at(1, 1, 1, 1) + poly(RECT)) + shape(2, {}, at(3, 3, 5, 3) + poly(zigzag, { NoFill: 1 })) + shape(3, {}, at(1, 1, 1, 1) + geo([['MoveTo', {}], ['Neuartig', {}], ['LineTo', { X: 1 }]])) }] }));
+  assert.deepStrictEqual(['ohne lesbare Schablone', 'sehr vielen Punkten', 'Unbekannte Teile'].map((t) => said(less, t)), [1, 1, 1], JSON.stringify(less.notes));
+
+  /* ---- Kleine Dateien, die sich beim Verwenden vervielfachen: Das Budget gilt für die ganze Datei ---- */
+  const times = async (what, most, def, check) => {
+    const t = Date.now();
+    let r = null;
+    try {
+      r = await parseVsdx(await (await writeZip(sample(def))).arrayBuffer());
+    } catch (e) {
+      assert.ok(e.tooLarge, `${what}: ${e.stack}`);
+    }
+    if (process.env.SHOW_TIMES) console.log(`  Visio, ${what}: ${Date.now() - t} ms, ${r ? r.elements.length + ' Elemente' : 'abgelehnt'}`);
+    assert.ok(Date.now() - t < most, `${what}: ${Date.now() - t} ms`);
+    check?.(r);
+  };
+  const uses = (n) => [{ shapes: Array.from({ length: n }, (_, i) => shape(i + 1, { Master: 1 }, at(3, 3, 2, 2))).join('') }];
+  const master = (inner) => ({ 1: { name: 'Eine', shapes: shape(5, {}, at(1, 1, 2, 2) + inner) } });
+  const full = (r) => assert.ok(!r || said(r, 'zu umfangreich') === 1);
+  await times('langer Text', 10000, { masters: master(poly(RECT) + `<Text>${require('crypto').randomBytes(1.5e6).toString('base64').replace(/(..)./g, '$1\n')}</Text>`), pages: uses(2000) }, full);
+  await times('viele Zellen', 15000, { masters: master(`<Shapes>${shape(6, {}, at(1, 1, 1, 1) + poly(RECT) + Array.from({ length: 100000 }, (_, i) => `<Cell N='c${i}' V='1'/>`).join(''))}</Shapes>`), pages: uses(2000) }, (r) => assert.strictEqual(r.elements.length, 2000));
+  const long = Array.from({ length: 8000 }, (_, i) => (i % 97) + '.5').join(',');
+  await times('lange Linienzüge', 10000, { masters: master(geo([['MoveTo', { X: 0, Y: 0 }], ...Array.from({ length: 200 }, () => ['PolylineTo', { X: 1, Y: 1, A: long }])])), pages: uses(2000) }, full);
+  const photo = Buffer.concat([png.subarray(0, 8), require('crypto').randomBytes(5e6)]);
+  await times('ein Bild sehr oft', 10000, { pages: [{ rels: [['r1', 'image', '../media/a.png']], shapes: Array.from({ length: 500 }, (_, i) => pic(i + 1, 'Bitmap', 'r1')).join('') }], extra: [{ name: 'visio/media/a.png', data: photo }] }, (r) => {
+    assert.ok(r.elements.length > 1 && r.elements.reduce((n, e) => n + e.src.length, 0) <= LIMITS.pictures && said(r, 'Bilder über') === 500 - r.elements.length);
+  });
   const small = await readZip(await (await writeZip([{ name: 'a', data: 'a'.repeat(3e6) }])).arrayBuffer(), { maxRatio: 20 });
   await assert.rejects(small.read('a'), /zu groß/);
+  // Unkomprimiertes zählt nur, wer es verlangt: Andere Importe lesen wie bisher
+  const plain = Buffer.from(await (await writeZip([{ name: 'a', data: 'a'.repeat(100) }])).arrayBuffer());
+  plain.writeUInt16LE(0, plain.length - 22 - 47 + 10); // Eintrag als unkomprimiert kennzeichnen
+  const often = async (o) => {
+    const z = await readZip(plain, { maxTotal: 100, ...o });
+    for (let i = 0; i < 100; i++) await z.read('a');
+  };
+  await often({});
+  await assert.rejects(often({ everyRead: true }), /zu groß/);
   console.log('Visio-Import: bestanden');
 };

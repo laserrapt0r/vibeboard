@@ -1,7 +1,7 @@
 // Dateien aus einer nachgebauten Nextcloud auf das Board legen (Administration, Anmeldung im Browser, App-Kennwort) und Visio-Dateien importieren
 const fs = require('fs');
 const { launch, BASE, TMP } = require('./lib');
-const { fakeCloud, ownAddress } = require('../fake-cloud');
+const { fakeCloud } = require('../fake-cloud');
 const { sample, shape, cells, poly, RECT } = require('../vsdx-samples');
 let f = 0;
 const ok = (c, m, x) => {
@@ -47,7 +47,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 (async () => {
   const errs = [];
-  const fake = await fakeCloud({ host: ownAddress(), users: { ben: { password: 'app-kennwort-ben', home: 'ben', files: { 'Bericht.pdf': Buffer.from('%PDF-1.7 Bericht'), 'Bilder/Logo ä.png': PNG } } } });
+  const fake = await fakeCloud({ name: 'nextcloud.test', users: { ben: { password: 'app-kennwort-ben', home: 'ben', files: { 'Bericht.pdf': Buffer.from('%PDF-1.7 Bericht'), 'Bilder/Logo ä.png': PNG } } } });
   const b = await launch();
   const A = await b.newPage();
   await login(A, 'admin@test.example', 'Rotkehlchen-Wolke-47');
