@@ -55,20 +55,21 @@
   - Optionaler Test-Mailserver über das Profil `mailtest`.
   - Konfiguration über `.env` (Vorlage `.env.example`).
   - Geändert in 4.55.1: Gotenberg läuft in einem eigenen Netz ohne Zugang nach außen, der Test-Mailserver ist nur auf dem Rechner selbst erreichbar. Vorhandene Installationen laufen nach dem Aktualisieren ohne Zutun weiter.
-  - Geändert in 4.55.3: Die mitgelieferte `docker-compose.yml` begrenzt Protokolle und Prozesse aller Dienste und den Arbeitsspeicher von ClamAV (4 GB) und Gotenberg (3 GB). Alle Grenzen sind einstellbar, für die Datenbank gilt ohne Angabe keine.
+  - Geändert in 4.55.3: Die mitgelieferte `docker-compose.yml` begrenzt die Prozesse aller Dienste und den Arbeitsspeicher von ClamAV (4 GB) und Gotenberg (3 GB). Alle Grenzen sind einstellbar, für den Arbeitsspeicher der Datenbank gilt ohne Angabe keine. Für Protokolle gibt sie nichts vor: Was für Docker eingestellt ist, bleibt in Kraft; ein Beispiel zum Begrenzen steht in der Datei.
 
 ### REQ-OPS-008 Betrieb ohne Docker
 - **Seit:** 2.0.0 · **Priorität:** Kann · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Node.js ≥ 20.15 und PostgreSQL ≥ 13; Verbindung über `DATABASE_URL` oder `PG*`-Variablen; Virenscanner über `CLAMAV_HOST`/`CLAMAV_PORT`; Sicherungen über `BACKUP_DIR`.
-  - Geändert in 4.55.3: Eine Anweisung an die Datenbank darf höchstens 10 Minuten dauern (`DB_STATEMENT_TIMEOUT`, 0 = ohne Grenze). Migrationen, Sicherungen und Aufräumläufe sind ausgenommen.
+  - Geändert in 4.55.3: Eine Anweisung an die Datenbank darf höchstens 10 Minuten dauern (`DB_STATEMENT_TIMEOUT`, 0 = ohne Grenze). Migrationen, Sicherungen und Aufräumläufe sind ausgenommen. Beendet die Datenbank eine Verbindung, scheitert nur der Vorgang, der sie gerade nutzt.
+  - Geändert in 4.55.3: Dauert ein Schritt beim Aufräumen länger als 30 Minuten, laufen die übrigen ohne ihn weiter, und das Protokoll nennt ihn.
 
 ### REQ-OPS-009 Geordnetes Beenden
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Bei SIGTERM/SIGINT werden Verbindungen geschlossen und ausstehende Änderungen gespeichert, bevor der Prozess endet.
   - Geändert in 4.55.2: Nach dem Signal beantwortet der Server neue Anfragen mit 503 (Code `restarting`), wartet bis zu 8 Sekunden auf laufende und speichert wiederholt, bis keine bestätigte Änderung mehr offen ist. Nach spätestens 25 Sekunden endet der Prozess in jedem Fall, unter der Frist von 30 Sekunden in `docker-compose.yml`, Kubernetes und Helm-Chart. Was dann noch ungespeichert ist, steht als Fehler mit Anzahl der Boards im Protokoll.
-  - Geändert in 4.55.3: Wartende E-Mails und Webhook-Aufrufe schickt der Server noch bis zu vier Sekunden lang hinaus.
+  - Geändert in 4.55.3: Wartende E-Mails und Webhook-Aufrufe schickt der Server noch bis zu vier Sekunden lang hinaus. Was dann noch wartet, entfällt; das Protokoll nennt die Anzahl, und die Meldungen in der Glocke bleiben. Nach einem Absturz fehlen alle wartenden.
 
 ### REQ-OPS-011 Protokollierung
 - **Seit:** 3.3.0 · **Priorität:** Muss · **Status:** umgesetzt

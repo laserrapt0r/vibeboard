@@ -470,12 +470,13 @@ Environment variables (with Docker in the `.env`):
 | `BOARD_CACHE_MB` | 40 % of the Node.js heap | Memory for loaded boards in MB; above it, unused boards are unloaded earlier |
 | `DB_POOL_SIZE` | `10` | Database connections |
 | `DB_STATEMENT_TIMEOUT` | `600` | Longest duration of a single database statement in seconds, `0` = unlimited; migrations, backups and cleanup are exempt |
-| `LOG_MAX_SIZE`, `LOG_MAX_FILE`, `LOG_DRIVER` | `20m`, `5`, `json-file` | Container logs: size per file, number of files, driver (Docker Compose only) |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` skips the backup (not recommended) |
 | `ALLOW_DOWNGRADE` | `0` | `1` allows an older version to start on a newer database (not recommended) |
 | `LOG_LEVEL` | `info` | Log level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; can be changed at runtime in the administration |
 | `LOG_FORMAT` | `text` | `text` (readable) or `json` (one JSON line per entry, e.g. for Loki, Elasticsearch, Graylog) |
 | `DATA_DIR` | `./data` | Folder with JSON boards of an earlier file-based version for a one-time import |
+
+Docker keeps container logs without a size limit unless told otherwise. Set a limit for all containers in `/etc/docker/daemon.json`, or per service in your own `docker-compose.override.yml` (example at the top of `docker-compose.yml`). vibeboard sets nothing here, so a log driver you have already configured stays in place.
 
 You make all further settings in the administration.
 

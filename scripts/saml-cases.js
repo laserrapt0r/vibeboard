@@ -2,6 +2,9 @@
 // Antworten eines SAML-Anmeldedienstes: echte mit vielen Gruppen, falsche, wiederholte und übergroße. Unterschrieben wird hier mit einem eigenen Schlüssel.
 const assert = require('assert');
 const crypto = require('crypto');
+const path = require('path');
+const { EventEmitter } = require('events');
+const { Readable } = require('stream');
 const { SignedXml } = require('xml-crypto');
 const saml = require('../lib/saml');
 
@@ -9,6 +12,72 @@ const BASE = 'https://board.example', ISSUER = 'https://idp.example';
 const pair = () => crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const NS = 'xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"';
 const at = (ms) => new Date(Date.now() + ms).toISOString();
+
+// Bleibende Prozesse: Es scheitert nur, was selbst hängt oder abstürzt, und nichts wirkt in den nächsten Auftrag
+async function lasting() {
+  const side = require('../lib/side-process').lasting(path.join(__dirname, 'side-process-probe.js'), { memoryMb: 32, ms: 3000, maxOutput: 100000, uses: 5 });
+  const run = (what, n) => side.run({ what, n }), value = async (what, n) => (await run(what, n)).value;
+  const a = await value('ok', 1), b = await value('ok', 2);
+  assert.ok(a.pid === b.pid && b.count === 2 && b.n === 2 && side.size === 1, 'derselbe Prozess');
+  const [hang, fine] = await Promise.all([run('hang'), run('ok', 3)]);
+  assert.ok(hang.stopped === 'time' && fine.value.n === 3, 'nur der hängende scheitert');
+  for (const [what, why, n] of [['exit', 'died'], ['fill', 'died'], ['large', 'size', 200000]]) {
+    assert.strictEqual((await run(what, n)).stopped, why, what);
+    assert.strictEqual((await value('ok', 4)).n, 4, `nach ${what}`);
+  }
+  assert.strictEqual((await value('large', 90000)).length, 90000);
+  const dirty = await value('taint'), clean = await value('ok');
+  assert.ok(dirty.admin === true && clean.admin === undefined && clean.pid !== dirty.pid, 'Hinterlassenes erreicht den nächsten nicht');
+  const pids = [];
+  for (let i = 0; i < 12; i++) pids.push((await value('ok')).pid);
+  assert.ok(new Set(pids).size >= 3, 'nach einigen Aufträgen ersetzt');
+  // Im Warten beendet, etwa aus Speichernot: der nächste Auftrag gelingt trotzdem
+  process.kill(pids.at(-1), 'SIGKILL');
+  assert.strictEqual((await value('ok', 9)).n, 9);
+  const busy = run('hang');
+  side.stop();
+  assert.ok((await busy).stopped === 'died' && side.size === 0 && (await run('ok')).stopped, 'beim Beenden bleibt keiner');
+}
+
+// Überlast in der Route: kein Fehlversuch im Sicherheitsprotokoll, und dieselbe Antwort gilt danach noch, aber nur einmal
+async function route(cfg, reply) {
+  const settings = require('../lib/settings'), audit = require('../lib/audit'), identity = require('../lib/identity');
+  const real = [[settings, 'get', settings.get], [audit, 'log', audit.log], [identity, 'resolve', identity.resolve], [saml, 'finish', saml.finish]];
+  const routes = new Map(), entries = [], ids = [];
+  require('../lib/routes/sso').register({ route: (method, at, fn) => routes.set(`${method} ${at}`, fn) });
+  settings.get = async () => ({ saml: { ...cfg, enabled: true }, general: { baseUrl: BASE }, security: {} });
+  audit.log = (_req, event) => void entries.push(event);
+  identity.resolve = async (_req, id) => {
+    ids.push(id.externalId);
+    throw Object.assign(new Error('gesperrt'), { status: 403, code: 'disabled' });
+  };
+  const answer = () => Object.assign(new EventEmitter(), {
+    head: {}, setHeader(k, v) { this.head[k] = v; }, getHeader(k) { return this.head[k]; }, writeHead(status, head) { Object.assign(this, { status }); Object.assign(this.head, head); return this; }, end(text) { this.text = text; },
+  });
+  const ask = (o) => ({ headers: { host: 'board.example' }, socket: { remoteAddress: '192.0.2.7' }, ...o });
+  try {
+    const began = answer();
+    await routes.get('GET /api/auth/saml/start')(ask({ method: 'GET' }), began, { url: new URL(`${BASE}/api/auth/saml/start`) });
+    const relay = new URL(began.head.Location).searchParams.get('RelayState'), cookie = String(began.head['Set-Cookie']).split(';')[0];
+    const { inflateRawSync } = require('zlib');
+    const id = inflateRawSync(Buffer.from(new URL(began.head.Location).searchParams.get('SAMLRequest'), 'base64')).toString().match(/ID="([^"]+)"/)[1];
+    const form = new URLSearchParams({ RelayState: relay, SAMLResponse: Buffer.from(reply(id)).toString('base64') }).toString();
+    const post = async () => {
+      const res = answer(), req = Object.assign(Readable.from([Buffer.from(form)]), { method: 'POST', headers: { host: 'board.example', cookie }, socket: { remoteAddress: '192.0.2.7' } });
+      await routes.get('POST /api/auth/saml/acs')(req, Object.assign(res, { req }));
+      return res;
+    };
+    saml.finish = async () => { throw Object.assign(new Error('voll'), { status: 429, retryAfter: 5 }); };
+    const full = await post();
+    assert.ok(full.status === 429 && full.head['Retry-After'] === '5' && !full.head['Set-Cookie'] && !entries.length, `Überlast → ${full.status} ${entries}`);
+    saml.finish = real[3][2];
+    const second = await post(), third = await post();
+    assert.ok(second.status === 302 && /disabled/.test(second.head.Location) && ids.join() === 'person-7' && entries.length === 1, `${second.head.Location} ${ids} ${entries}`);
+    assert.ok(/failed/.test(third.head.Location) && ids.length === 1, 'dieselbe Antwort gilt nur einmal');
+  } finally {
+    for (const [o, k, fn] of real) o[k] = fn;
+  }
+}
 
 module.exports = async function samlCases() {
   const key = pair(), other = pair();
@@ -36,7 +105,7 @@ module.exports = async function samlCases() {
     xml = sign(xml, 'Assertion', by);
     return whole ? sign(xml, 'Response', by) : xml;
   };
-  const finish = async (xml, { request, wrong = {} } = {}) => saml.finish({ ...cfg, ...wrong }, BASE, { SAMLResponse: Buffer.from(xml).toString('base64'), RelayState: 'r', request, from: 'test' });
+  const finish = async (xml, { request, wrong = {} } = {}) => saml.finish({ ...cfg, ...wrong }, BASE, { SAMLResponse: Buffer.from(xml).toString('base64'), RelayState: 'r', redeem: () => request, from: 'test' });
   const begin = async () => {
     const { url, request } = await saml.start(cfg, BASE, 'r');
     assert.ok(url.startsWith(cfg.entryPoint) && request.id && !Number.isNaN(Date.parse(request.at)), 'Adresse und Anfrage');
@@ -63,6 +132,15 @@ module.exports = async function samlCases() {
   await assert.rejects(finish(reply(request.id, { audience: 'anderer-dienst' }), { request }), /audience/i, 'für einen anderen Dienst');
   await assert.rejects(finish(reply(request.id, { until: -120000 }), { request }), /expired|subject confirmation/i, 'abgelaufen');
 
+  // Schichtbeginn: viele zugleich hinter einer Adresse, alle kommen durch
+  const crowd = await Promise.all(Array.from({ length: 100 }, begin)), since = Date.now();
+  const all = await Promise.allSettled(crowd.map((r, i) => finish(reply(r.id, { groups: i % 2 ? 5 : 200 }), { request: r })));
+  assert.deepStrictEqual(all.filter((r) => r.status === 'rejected').map((r) => r.reason.message), [], `nach ${Date.now() - since} ms`);
+  // Wer nicht mehr an die Reihe kommt, hat seine Anmeldung nicht verbraucht
+  let redeemed = 0;
+  await assert.rejects(saml.finish(cfg, BASE, { SAMLResponse: 'eA==', RelayState: 'r', redeem: () => redeemed++, from: 'test', res: Object.assign(new EventEmitter(), { destroyed: true }) }), { status: 429 });
+  assert.strictEqual(redeemed, 0);
+
   // Übergroßes: gleich abgelehnt, und der Server rechnet nie selbst daran
   const wide = `<samlp:Response ${NS} InResponseTo="${request.id}">${'<a/>'.repeat(50000)}</samlp:Response>`;
   let t = Date.now();
@@ -78,16 +156,20 @@ module.exports = async function samlCases() {
   clearInterval(beat);
   assert.ok(longest < 400, `der Server steht ${longest} ms still`);
 
+  await lasting();
+  await route(cfg, reply);
+  saml.stop();
+
   // Begonnene Anmeldungen: das Älteste weicht, zuerst das desselben Netzes, eingelöst wird einmal
   const { pendingLogins } = require('../lib/pending-logins');
   const p = pendingLogins(60000, { max: 6, perNet: 3 });
   p.add('fremd', 1, 'b');
   for (let i = 0; i < 10; i++) p.add(`a${i}`, i, 'a');
-  assert.deepStrictEqual([p.size, p.take('fremd'), p.take('fremd'), p.take('a0'), p.take('a9')], [4, 1, null, null, 9]);
+  assert.deepStrictEqual([p.size, p.peek('fremd'), p.take('fremd'), p.take('fremd'), p.take('a0'), p.take('a9')], [4, 1, 1, null, null, 9]);
   for (let i = 0; i < 20; i++) p.add(`n${i}`, i, `netz${i}`);
   assert.ok(p.size === 6 && p.take('n19') === 19 && p.take('a8') === null);
   const short = pendingLogins(-1);
   short.add('x', 1);
-  assert.strictEqual(short.take('x'), null, 'nach der Frist');
+  assert.ok(short.peek('x') === null && short.take('x') === null, 'nach der Frist');
 };
 if (require.main === module) module.exports().then(() => (console.log('SAML: bestanden'), process.exit(0)), (e) => (console.error(e), process.exit(1)));
