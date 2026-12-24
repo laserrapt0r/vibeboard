@@ -97,7 +97,8 @@
         const [r, c, text] = e;
         if (!inside(r, c)) continue;
         while (out.cells.length <= r) out.cells.push([]);
-        out.cells[r][c] = String(text == null ? '' : text).slice(0, 10000);
+        // Eine Zelle aus älteren Boards kann länger sein: Sie lässt sich kürzen, ohne dass ihr Ende abgeschnitten wird
+        out.cells[r][c] = String(text == null ? '' : text).slice(0, Math.max(10000, String(out.cells[r][c] ?? '').length));
       }
     }
     if (Array.isArray(p.styles) && p.styles.length) {

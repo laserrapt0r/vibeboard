@@ -2,7 +2,7 @@
 import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
@@ -1158,8 +1158,9 @@ app.on('editCard', (id) => {
   const el = getEl(id);
   if (!el || el.hidden) return;
   let color = el.color || '#4262ff';
-  const title = h('input', { type: 'text', value: el.title || '' });
-  const desc = h('textarea', { rows: 4 }, el.description || '');
+  const { MAX, over } = globalThis.ElementLimits;
+  const title = limitField(h('input', { type: 'text', value: el.title || '' }), MAX.title);
+  const desc = limitField(h('textarea', { rows: 4 }, el.description || ''), MAX.description);
   // Bis zu drei Zuständige: aus dem Board gewählt (eindeutig per ID – Namen können doppelt vorkommen) oder als Name eingetragen
   const people = assigneesOf(el);
   let known = [];
@@ -1204,11 +1205,11 @@ app.on('editCard', (id) => {
   const start = h('input', { type: 'date', value: el.start || '' });
   const choices = statusChoices();
   const knownStatus = (v) => choices.find((s) => s.toLowerCase() === v.trim().toLowerCase()) ?? v.trim();
-  const status = h('input', { type: 'text', value: el.status || '', placeholder: T('z. B. In Arbeit'), list: 'status-list', onchange: () => (status.value = knownStatus(status.value)) });
+  const status = limitField(h('input', { type: 'text', value: el.status || '', placeholder: T('z. B. In Arbeit'), list: 'status-list', onchange: () => (status.value = knownStatus(status.value)) }), MAX.status);
   const key = h('input', { type: 'text', value: el.key || '', placeholder: T('z. B. VB-42'), maxlength: 40 });
   const prio = h('select', { 'aria-label': T('Priorität') }, h('option', { value: '' }, T('Ohne')), Object.entries(PRIORITIES).map(([k, p]) => h('option', { value: k, selected: el.priority === k }, `${p.icon} ${p.label}`)));
   const points = h('input', { type: 'text', value: el.points ?? '', placeholder: T('z. B. 5'), maxlength: 5 });
-  const tags = h('input', { type: 'text', value: cardTags(el).join(', '), placeholder: T('z. B. Backend, Bug') });
+  const tags = limitField(h('input', { type: 'text', value: cardTags(el).join(', '), placeholder: T('z. B. Backend, Bug') }), MAX.tag * 8);
   // Unsichtbare Einträge (fremde private Karten, gerade Gelöschtes) bleiben erhalten, sie stehen nur nicht in der Liste
   const blockers = [...(el.blockedBy || [])];
   const blockerChips = h('div', { class: 'blocker-list' });
@@ -1261,6 +1262,7 @@ app.on('editCard', (id) => {
     if (!own.valid()) return;
     // Nur Geändertes schreiben: Sonst überschriebe der offene Dialog, was andere inzwischen an der Karte geändert haben
     const patch = changes(el);
+    if (patch.tags && over({ tags: patch.tags })?.tag > (over({ tags: el.tags })?.tag || 0)) return toast(T`Ein Label darf höchstens ${MAX.tag} Zeichen lang sein.`, 5000);
     // Hat jemand währenddessen am selben Text geschrieben, bleibt beides erhalten
     const now = getEl(id);
     for (const k of ['title', 'description']) {
