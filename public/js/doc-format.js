@@ -44,11 +44,11 @@
 
   /** Codestellen `…` einer Zeile: [{ s, e }] samt den Zeichen darum */
   function codeSpans(text, from, to) {
-    const out = [];
-    for (let p = text.indexOf('`', from); p >= 0 && p < to; p = text.indexOf('`', p)) {
-      const end = text.indexOf('`', p + 1);
-      if (end < 0 || end >= to) break;
-      if (end > p + 1) out.push({ s: p, e: end + 1 });
+    const out = [], own = text.slice(from, to); // Nur in der Zeile suchen: Sonst liefe jede bis zum Ende des Textes
+    for (let p = own.indexOf('`'); p >= 0; p = own.indexOf('`', p)) {
+      const end = own.indexOf('`', p + 1);
+      if (end < 0) break;
+      if (end > p + 1) out.push({ s: from + p, e: from + end + 1 });
       p = end + 1;
     }
     return out;
@@ -89,7 +89,7 @@
   }
 
   /** Nur die Angaben, die es in Dokumenten gibt, in Normalform */
-  const cleanRuns = (runs, length) => TextRuns.clean(Array.isArray(runs) ? runs.map((r) => (r && typeof r === 'object' ? { ...r, c: undefined, h: undefined } : r)) : [], length, MAX_RUNS);
+  const cleanRuns = (runs, length, max = MAX_RUNS) => TextRuns.clean(Array.isArray(runs) ? runs.map((r) => (r && typeof r === 'object' ? { ...r, c: undefined, h: undefined } : r)) : [], length, max);
 
   /* ---------------- Zeilen umformen: Schritte für text-ops.js ---------------- */
 
@@ -143,9 +143,10 @@
         gap += part;
         continue;
       }
-      const [, lead, body, tail] = r.code ? ['', '', `\`${part}\``, ''] : /^(\s*)([\s\S]*?)(\s*)$/.exec(part);
-      out += gap + lead;
-      gap = tail;
+      // Ohne regulären Ausdruck: Lange Folgen von Leerzeichen kosteten sonst quadratisch viel Zeit
+      const body = r.code ? `\`${part}\`` : part.trim();
+      out += r.code ? gap : gap + part.slice(0, part.length - part.trimStart().length);
+      gap = r.code ? '' : part.slice(part.trimEnd().length);
       for (const k of ORDER) {
         if (!r[k] || open.some((o) => o.k === k)) continue;
         open.push({ k, v: r[k] });
@@ -302,7 +303,7 @@
         plain = !/^\s*\|/.test(line); // Zeilen einer Tabelle bleiben für sich
         own = line.trimStart();
       }
-      const hard = / {2,}$|\\$/.test(own);
+      const hard = own.endsWith('  ') || own.endsWith('\\');
       own = own.trimEnd().replace(/([^\\])\\$/, '$1');
       const last = rows.at(-1);
       if (joins && last && (plain || (pre === '> ' && last.pre === '> '))) last.own += ` ${own}`;

@@ -197,6 +197,33 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
   await core(A, (c) => c.undo());
   await body('Rückgängig bringt den Inhalt zurück', doc, all);
 
+  /* ---- Schreibrecht entfällt, während etwas ungespeichert ist ---- */
+  await openDoc(B, doc);
+  await until(B, 'geladen', () => !!document.querySelector('#doc-read'));
+  await click(B, '#doc-mode');
+  await until(B, 'zum Schreiben offen', () => !!document.querySelector('#doc-field'));
+  await B.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = (u, o) => (o?.method === 'PUT' && String(u).includes('/docs/') ? Promise.reject(new TypeError('getrennt')) : real(u, o));
+    window.reconnect = () => { window.fetch = real; };
+  });
+  await caret(B, 0);
+  await B.keyboard.type('Neu ');
+  await has(B, 'getippt', `Neu ${all}`);
+  await core(A, (c) => c.app.sync.op({ op: 'moderation', active: true, editLock: true }));
+  await until(B, 'Anzeige: nicht gespeichert', () => (document.querySelector('#doc-state')?.textContent || '').startsWith('Nicht gespeichert') || document.querySelector('#doc-state')?.textContent);
+  ok(await B.evaluate(() => (document.querySelector('#doc-field')?.value || document.querySelector('#doc-read')?.textContent || '').includes('Neu ')), 'Getipptes bleibt zu sehen');
+  ok(await B.evaluate(() => {
+    const e = new Event('beforeunload', { cancelable: true });
+    dispatchEvent(e);
+    return e.defaultPrevented;
+  }), 'Verlassen der Seite warnt');
+  await closeDoc(B);
+  await until(B, 'Hinweis beim Schließen', () => document.body.textContent.includes('Dein Text in diesem Dokument ist noch nicht gespeichert'));
+  await B.evaluate(() => window.reconnect());
+  await core(A, (c) => c.app.sync.op({ op: 'moderation', active: false }));
+  await body('nach dem Ende der Sperre geht es von selbst hinaus', doc, `Neu ${all}`);
+
   /* ---- Nur Ansehen: lesen per Eingabetaste, nichts zum Ändern ---- */
   await api(A, 'POST', `/api/boards/${id}/members`, { email: BEN[0], role: 'viewer', notify: false });
   await B.bringToFront();

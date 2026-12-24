@@ -241,8 +241,15 @@ class Server {
       }
       // Ein neues Wort bleibt ganz, auch wenn einzelne Buchstaben zum alten passen
       assert.strictEqual(join('Punkt: Budget heute', 'Punkt: heute', 'Punkt: Personalkosten heute').includes('Personalkosten'), true);
+      // Löschen oder Ersetzen direkt neben fremder Eingabe: Wörter bleiben ganz, auch wenn sie Buchstaben gemeinsam haben
+      for (const [from, mine, theirs, want] of [
+        ['abc lml0d xyz', 'abc xyz', 'abc aea1d lml0d xyz', 'abc aea1d xyz'],
+        ['abc lml0d xyz', 'abc xyz', 'abc lml0d mla1d xyz', 'abc mla1d xyz'],
+        ['eins\nzwei\ndrei', 'eins\ndrei', 'eins\nzweig\nzwei\ndrei', 'eins\nzweig\ndrei'],
+      ]) assert.deepStrictEqual([join(from, mine, theirs), join(from, theirs, mine)], [want, want], `neben „${from}“`);
       // Vergleich: führt immer zum Ziel, trennt keine Ersatzpaare, bleibt auch bei großen Unterschieden begrenzt
-      assert.deepStrictEqual(T.changes('a😀b', 'a😁b'), [{ p: 1, d: 2 }, { p: 1, i: '😁' }]);
+      assert.deepStrictEqual(T.changes('😀', '😁'), [{ p: 0, d: 2 }, { p: 0, i: '😁' }]);
+      assert.deepStrictEqual(T.changes('x 😀 y', 'x 😀😁 y'), [{ p: 4, i: '😁' }]);
       const big = (f) => Array.from({ length: 4000 }, (_, i) => f(i)).join('\n').slice(0, 20000);
       const began = Date.now();
       for (const [x, y] of [[big((i) => i), big((i) => -i * 7)], [big((i) => i % 3), big((i) => i % 5)], ['a'.repeat(20000), 'ab'.repeat(10000)], ['', big((i) => i)]]) {
@@ -357,6 +364,57 @@ class Server {
       }
       console.log(`Notizfeld, ${name}: ${RUNS / 4} Abläufe, ${count} Abweichungen${first ? ` (${first})` : ''}`);
       if (count) failed++;
+    }
+
+    // Wörter mit gemeinsamen Buchstaben: Jeder fügt welche ein und löscht nur eigene. Am Ende steht jedes übrige Wort genau einmal unverstümmelt da.
+    const wordSession = (seed) => {
+      const r = random(seed * 48271), srv = { rev: 1, ...st(''), saves: [] }, words = new Map();
+      const people = Array.from({ length: 2 + (seed % 2) }, (_, i) => ({ i, n: new NoteState(), own: [], k: 0 }));
+      let tags = 0;
+      const get = ({ n }) => n.take({ rev: srv.rev, text: srv.text, runs: [], saved: n.open.find((x) => srv.saves.includes(x)) });
+      const put = (p, lossy) => {
+        const tag = `w${tags++}`, { text } = p.n.send(tag), { rev } = p.n, loss = lossy ? r(8) : 9;
+        if (loss === 0) return;
+        const done = rev === srv.rev;
+        if (done) {
+          Object.assign(srv, { rev: rev + 1, text });
+          srv.saves.push(tag);
+        }
+        if (loss === 1) return;
+        if (!done) p.n.refused(tag);
+        get(p);
+      };
+      const edit = ({ n }, op) => n.edit([op], st(T.apply(n.cur.text, [op])));
+      people.forEach(get);
+      for (let s = 0; s < 150; s++) {
+        const p = people[r(people.length)], k = r(10), { text } = p.n.cur;
+        if (k === 0) get(p);
+        else if (k > 5) p.n.dirty && put(p, true);
+        else if (r(5) === 0 && p.own.some((w) => words.get(w) && text.includes(w))) {
+          const w = p.own.filter((x) => words.get(x) && text.includes(x))[0];
+          words.set(w, false);
+          edit(p, { p: text.indexOf(w), d: w.length });
+        } else {
+          const spots = [0, ...[...text.matchAll(/ /g)].map((m) => m.index + 1)], w = `${'abcd'[r(4)]}${'abcd'[r(4)]}${(p.i * 5000 + p.k++).toString(36)}${'abcd'[r(4)]} `;
+          words.set(w, true);
+          p.own.push(w);
+          edit(p, { p: spots[r(spots.length)], i: w });
+        }
+      }
+      for (let k = 0; k < 6; k++) for (const p of people) {
+        get(p);
+        if (p.n.dirty) put(p, false);
+      }
+      people.forEach(get);
+      if (people.some(({ n }) => n.dirty || n.cur.text !== srv.text)) return 'Stände weichen ab';
+      const is = srv.text.split(' ').slice(0, -1).map((w) => `${w} `).sort().join(), want = [...words].filter(([, on]) => on).map(([w]) => w).sort().join();
+      return is === want ? null : 'Wörter verstümmelt, verloren oder doppelt';
+    };
+    {
+      const n = Math.min(300, RUNS), bad = [];
+      for (let seed = 1; seed <= n; seed++) if (wordSession(seed)) bad.push(`${seed}: ${wordSession(seed)}`);
+      console.log(`Notizfeld, Löschen neben fremden Wörtern: ${n} Abläufe, ${bad.length} Abweichungen${bad.length ? ` (${bad[0]})` : ''}`);
+      if (bad.length) failed++;
     }
   }
   let bad = null;

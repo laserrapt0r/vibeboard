@@ -1847,6 +1847,9 @@ async function documents(people) {
   const quiet = await put(editor, `${body.text} im Modus`, await cur(), { incognito: true });
   check(quiet.status === 200 && !/editor/.test((await get(viewer)).text), `Dokumente: im Inkognito-Modus → ${quiet.status} ${quiet.text.slice(0, 200)}`);
   await ops(owner, { op: 'incognito', active: false });
+  check((await put(editor, `${body.text} zu spät`, await cur(), { incognito: true })).text.includes('"incognito_over"') && !(await get(viewer)).text.includes('zu spät'), 'Dokumente: nach dem Inkognito-Modus ohne Namen geändert');
+  const bad = await editor.call('PUT', `${url}/docs/d1`, { text: body.text, runs: [{ s: 0, e: 4, l: 'https://a.example/x\u0000y' }], rev: await cur() });
+  check(bad.status === 400, `Dokumente: Link mit ungültigem Zeichen → ${bad.status}`);
   // Suche findet den Text, aber nur für die, die ihn sehen
   let found = '';
   for (let i = 0; i < 40 && !found.includes(id); i++) {
@@ -1859,13 +1862,13 @@ async function documents(people) {
   await ops(owner, { op: 'upsert', el: { id: 'zu', type: 'frame', x: 5000, y: 0, w: 900, h: 900, title: 'zu', concealed: true, z: 0 } }, { op: 'upsert', el: doc('dv', 5100, { body: { text: `${mark}-VERBORGEN`, runs: [] } }) });
   check((await get(editor, 'dv')).status === 404 && (await get(owner, 'dv')).status === 200, 'Dokumente: Verborgenes lesbar');
   await ops(editor, { op: 'upsert', el: doc('k1', 900, { body: undefined, docRef: `${id}/d1` }) }, { op: 'upsert', el: doc('k2', 1800, { body: undefined, docRef: `${id}/dv` }) });
-  check((await get(editor, 'k1')).text.includes('im Modus') && !(await get(editor, 'k2')).text.includes(mark), 'Dokumente: Kopie auf dem Board');
+  check((await get(editor, 'k1')).text.includes('im Modus') && (await get(editor, 'k2')).status === 404, 'Dokumente: Kopie auf dem Board');
   const copy = (await viewer.json('POST', `${url}/duplicate`, {})).id, there = `/api/boards/${copy}`;
   check((await get(viewer, 'd1', there)).text.includes('im Modus') && (await get(viewer, 'dv', there)).status === 404, 'Dokumente: Kopie des Boards');
   // Ein Verweis auf ein fremdes Board holt nichts
   const theirs = await pollClient(viewer, there);
   await viewer.json('POST', `${there}/ops`, { clientId: theirs.client, ops: [{ op: 'upsert', el: doc('fremd', 900, { body: undefined, docRef: `${id}/dv` }) }] });
-  check(!(await get(viewer, 'fremd', there)).text.includes(mark), 'Dokumente: Verweis holt Inhalt eines anderen Boards');
+  check((await get(viewer, 'fremd', there)).status === 404, 'Dokumente: Verweis holt Inhalt eines anderen Boards');
   await viewer.json('DELETE', there);
   const file = await owner.call('GET', `${url}/export`);
   check(file.status !== 200 || (file.text.includes('im Modus') && !/"docRe[fv]"|"saves"/.test(file.text)), 'Dokumente: JSON-Export ohne Inhalt oder mit internen Angaben');

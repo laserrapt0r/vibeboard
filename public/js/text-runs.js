@@ -20,7 +20,8 @@
   const MAX_LINK = 2000;
   const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
   // Anders als beim Link des ganzen Elements nur vollständige Adressen: So ist ohne Raten klar, wohin ein Klick führt
-  const LINK_RE = /^(?:https?:\/\/|mailto:)[^\s<>"]+$/i;
+  // \u0000 und halbe Zeichenpaare lehnt die Datenbank ab
+  const LINK_RE = /^(?:https?:\/\/|mailto:)[^\s<>"\u0000\p{Cs}]+$/iu;
 
   function validValue(k, v) {
     if (FLAGS.includes(k)) return typeof v === 'boolean';

@@ -30,7 +30,7 @@ const mayWrite = (id) => {
 
 class DocSession {
   constructor(id) {
-    Object.assign(this, { id, note: new NoteState(), busy: false, failed: '', gone: false, timer: null, misses: 0, nameless: false, asking: false, view: null });
+    Object.assign(this, { id, note: new NoteState(), busy: false, failed: '', gone: false, timer: null, misses: 0, nameless: false, asking: false, could: mayWrite(id), pause: 0, view: null });
     this.history = new EditHistory(this.note.cur);
   }
 
@@ -48,6 +48,7 @@ class DocSession {
   }
 
   edit(ops, next, kind) {
+    if (!this.note.dirty) this.nameless = false; // alles davor ist gespeichert
     this.note.edit(ops, next);
     this.history.note(this.note.cur, kind);
     this.touched();
@@ -56,6 +57,7 @@ class DocSession {
   step(dir) {
     const s = this.history.take(dir, this.note.cur);
     if (!s) return null;
+    if (!this.note.dirty) this.nameless = false;
     this.note.edit(s.ops, TextRuns.advance(this.note.cur, s));
     this.touched();
     return s.ops;
@@ -100,6 +102,7 @@ class DocSession {
       this.failed = '';
       this.misses = 0;
     } catch (e) {
+      this.pause = Date.now() + RETRY_MS; // nicht bei jedem Zeichnen des Boards erneut
       // Kennt der Server das Element noch nicht (eben zurückgeholt), hilft ein weiterer Versuch
       if (e.status === 404 && getEl(this.id) && ++this.misses < 4) this.retry(1000);
       else if (e.status === 404) this.gone = true;
@@ -310,7 +313,10 @@ class DocView {
     if (this.title) this.rename(); // „change“ kommt beim Entfernen des Feldes nicht
     this.s.view = null;
     if (shown === this.s) shown = null;
-    if (this.s.note.dirty) this.s.put();
+    if (this.s.note.dirty) {
+      this.s.put();
+      if (!this.s.gone && (this.s.failed || !mayWrite(this.s.id) || this.s.note.cur.text.length > MAX)) toast(T('Dein Text in diesem Dokument ist noch nicht gespeichert. Öffne es noch einmal, um ihn zu sehen oder zu kopieren.'), 7000);
+    }
     this.s.settle();
   }
 
@@ -413,6 +419,7 @@ class DocView {
   tell() {
     const { s } = this, { length } = s.note.cur.text, n = (x) => x.toLocaleString(LOCALE);
     const text = s.gone ? T('Dieses Dokument wurde gelöscht oder ist für dich nicht mehr zugänglich. Kopiere, was du noch brauchst.')
+      : s.note.dirty && !mayWrite(s.id) ? T('Nicht gespeichert: Du darfst dieses Dokument gerade nicht ändern. Kopiere, was du noch brauchst.')
       : s.failed || (length > MAX ? T`Zu lang: ${n(length)} von ${n(MAX)} Zeichen. Nicht gespeichert.` : s.busy || s.note.dirty ? T('Wird gespeichert …') : this.canWrite ? T('Gespeichert') : '');
     if (this.state.textContent !== text) this.state.textContent = text;
   }
@@ -481,7 +488,7 @@ class DocView {
     // Formatierung aus der Zwischenablage kommt mit, den Text allein fügt das Feld selbst ein
     field.addEventListener('paste', (e) => {
       const text = e.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
-      const runs = text ? DocFormat.cleanRuns(runsFromClipboard(e.clipboardData, text), text.length) : [];
+      const runs = text ? DocFormat.cleanRuns(runsFromClipboard(e.clipboardData, text), text.length, Infinity) : [];
       if (!runs.length) return;
       e.preventDefault();
       this.insert(text, runs);
@@ -646,21 +653,22 @@ app.on('render', () => {
       }
       continue;
     }
-    if (s.stale && !s.busy && !s.misses && !(s.failed && s.note.rev < 0)) s.load();
+    if (s.stale && !s.busy && !s.misses && Date.now() >= s.pause) s.load();
+    // Eine Sperre ist zu Ende: Getipptes geht hinaus, auch wenn die Ansicht schon geschlossen ist
+    const can = mayWrite(s.id);
+    if (can && !s.could && s.note.dirty) s.save();
+    s.could = can;
     if (!view?.title) continue;
     if (!view.renaming && view.title.value !== (el.title || '')) view.title.value = el.title || '';
     // Sperren, Moderation und Rollen gelten sofort; Getipptes bleibt und geht danach hinaus
-    if (view.canWrite !== mayWrite(s.id)) {
-      view.build();
-      if (view.canWrite && s.note.dirty) s.save();
-    }
+    if (view.canWrite !== can) view.build();
   }
 });
 app.on('loaded', () => {
   for (const s of open.values()) if (s.note.rev >= 0 && !s.gone) s.load(); // nach einer Unterbrechung kann etwas verpasst worden sein
 });
 addEventListener('beforeunload', (e) => {
-  const late = [...open.values()].filter((s) => s.note.dirty && !s.gone && mayWrite(s.id));
+  const late = [...open.values()].filter((s) => s.note.dirty); // auch, was sich gerade nicht speichern lässt
   if (!late.length) return;
   for (const s of late) s.put();
   e.preventDefault();
@@ -684,7 +692,7 @@ app.on('importDoc', () => {
       text = text.slice(cut);
     }
     if (text.length > MAX) return void toast(T`Das wäre zu lang: Ein Dokument fasst ${MAX.toLocaleString(LOCALE)} Zeichen.`, 5000);
-    if (placeElements([makeElement('doc', 0, 0, { title: title.slice(0, 300), body: { text, runs: DocFormat.cleanRuns(runs, text.length) } })], { select: true })) toast(T('Dokument eingefügt'));
+    if (placeElements([makeElement('doc', 0, 0, { title: title.slice(0, 300), body: { text, runs: DocFormat.cleanRuns(runs, text.length, Infinity) } })], { select: true })) toast(T('Dokument eingefügt'));
   } });
   pick.click();
 });

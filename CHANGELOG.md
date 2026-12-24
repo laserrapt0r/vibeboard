@@ -15,6 +15,10 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - Die Suche über alle Boards findet auch den Text von Dokumenten.
 - Unter Aufbewahrung bleiben frühere Fassungen von Dokumenten nach derselben Regel wie bei Notizen.
 
+### Behoben
+- Notizen zum Board: Löschte oder ersetzte jemand etwas direkt neben einer gleichzeitigen fremden Eingabe, konnten Wörter verstümmelt werden. Zusammengeführt wird jetzt nach ganzen Wörtern.
+- Enthielt ein Element Zeichen, die die Datenbank ablehnt, etwa in der Adresse eines Links, wurde es nicht gespeichert, obwohl „gespeichert“ angezeigt wurde. Solche Links lehnt der Server jetzt ab. Andere solche Zeichen entfernt er beim Speichern, und was sich trotzdem nicht speichern lässt, gilt als nicht gespeichert.
+
 ## [4.50.0] – 2026-12-24
 
 ### Hinzugefügt
