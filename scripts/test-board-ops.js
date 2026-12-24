@@ -1299,12 +1299,12 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
         return e.code === 'incognito' ? false : e;
       }
     };
-    assert.deepStrictEqual(['', '/activity', '/files/x/view', '/events?client=x', '/recordings/1/audio'].map((x) => get(x)), Array(5).fill(true));
-    assert.deepStrictEqual(['/people', '/people?assignable=1', '/neue-funktion', '/files/x/y'].map((x) => get(x)), Array(4).fill(false));
+    assert.deepStrictEqual(['', '/activity', '/files/x/view', '/files/x/media', '/comment-voice/x', '/events?client=x', '/recordings/1/audio'].map((x) => get(x)), Array(7).fill(true));
+    assert.deepStrictEqual(['/people', '/people?assignable=1', '/neue-funktion', '/files/x/y', '/files/x/media/y', '/comment-voice'].map((x) => get(x)), Array(6).fill(false));
     // Board nicht im Speicher: Es zählt, was in der Datenbank steht
     const stored = (modes) => get('/people', { id: 'nichtGeladen', modes });
     assert.deepStrictEqual([{ incognito: { active: true, endsAt: Date.now() + 9e4 } }, { voting: { active: true, quiet: true, endsAt: null } }, { incognito: { active: true, endsAt: 5 } }, { voting: { active: true } }, undefined].map(stored), [false, false, true, true, true]);
-    assert.deepStrictEqual(['/chat', '/files', '/versions', '/reviews', '/recordings', '/owner', '/neue-funktion', '/ops/x', '/files/ops', '/versions/1/restore', '/deleted/alt/restore'].map(post), Array(11).fill(false));
+    assert.deepStrictEqual(['/chat', '/files', '/comment-voice', '/versions', '/reviews', '/recordings', '/owner', '/neue-funktion', '/ops/x', '/files/ops', '/versions/1/restore', '/deleted/alt/restore'].map(post), Array(12).fill(false));
     // Beenden: nur die startende Person, Besitzer, Moderation. Auch dann nicht, wenn keine davon da ist: Das verriete es.
     const room = boards.rooms.get(b.id);
     room.delete('c1');

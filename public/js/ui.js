@@ -2,7 +2,7 @@
 import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
@@ -25,6 +25,7 @@ import { SHAPE_PACKS } from './shape-catalog.js';
 import { isIconKey, iconsFor, iconMode } from './icons.js';
 import { shapePreview, shapeName, mountShapesPanel, openShapesPanel, availablePacks, shapeUsable } from './shapes-panel.js';
 import { MAX_IMAGES, canAttach, imageFiles, uploadImage, discardImage, messageImages } from './comment-images.js';
+import { canSpeak, clock, discardVoice, messageVoice, recordVoice, uploadVoice } from './voice.js';
 import { avatar, withAvatar, bioOf } from './avatars.js';
 import { commentLabels, labelOf, labelTag, mayManageLabels, openLabels } from './comment-labels.js';
 import { marksReady, isPinned, isUnread, setMark } from './comment-marks.js';
@@ -103,7 +104,7 @@ let uploadAt = null;
 const filesAllowed = () => app.features?.files !== false;
 const pickFile = (at = null) => {
   // Ohne Dateianhänge bietet der Dialog nur Bilder an
-  fileInput.accept = filesAllowed() ? FILE_ACCEPT : IMAGE_ACCEPT;
+  fileInput.accept = filesAllowed() ? FILE_ACCEPT + (app.features?.media ? MEDIA_ACCEPT : '') : IMAGE_ACCEPT;
   uploadAt = at;
   fileInput.click();
 };
@@ -1404,7 +1405,7 @@ function openComment(id, isNew) {
     if (e.key === 'Escape') closeComment();
   });
   document.body.append(box);
-  commentPop = { id, box, sig: null, taskForm: false, images: [] };
+  commentPop = { id, box, sig: null, taskForm: false, images: [], voice: null, players: new Map() };
   // Bilder einfügen oder auf das Fenster ziehen
   box.addEventListener('paste', (e) => {
     const files = imageFiles(e.clipboardData?.files);
@@ -1562,6 +1563,40 @@ function dropImage(pop, x, sent = false) {
 }
 const dropImages = (pop, sent) => pop.images.slice().forEach((x) => dropImage(pop, x, sent));
 
+// Sprachnachricht am Entwurf: { url, ms, info } – info fehlt, solange hochgeladen wird. Je Beitrag eine.
+async function attachVoice() {
+  const pop = commentPop;
+  if (!pop || pop.gone || pop.voice) return;
+  if (app.sync.incognito) return toast(T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'), 4000);
+  const got = await recordVoice();
+  if (!got || commentPop !== pop || pop.gone) return;
+  const v = { url: URL.createObjectURL(got.blob), ms: got.ms, info: null };
+  pop.voice = v;
+  pop.paintImages?.();
+  try {
+    const info = await uploadVoice(got);
+    if (pop.voice !== v) return discardVoice(info); // Inzwischen entfernt oder Fenster geschlossen
+    v.info = info;
+  } catch (e) {
+    if (pop.voice === v) dropVoice(pop);
+    toast(e.message, 5000);
+  }
+  pop.paintImages?.();
+}
+function dropVoice(pop, sent = false) {
+  const v = pop.voice;
+  if (!v) return;
+  if (v.info && !sent) discardVoice(v.info);
+  URL.revokeObjectURL(v.url);
+  pop.voice = null;
+  pop.paintImages?.();
+}
+// Alles, was am Entwurf hängt
+const dropAttached = (pop, sent) => {
+  dropImages(pop, sent);
+  dropVoice(pop, sent);
+};
+
 // Mit jedem Beitrag wächst ein Thread. Eingeklappt bleiben der Anfang und die letzte Entscheidung stehen, ohne Entscheidung der letzte Beitrag.
 const foldable = (thread) => thread.length > 2;
 function shownMessages(thread, folded) {
@@ -1593,6 +1628,7 @@ function commentMessage(el, m) {
     m.decision ? h('div', { class: 'comment-decision', title: T`Gekennzeichnet von ${guestName(m.decision.by)}` }, h('span', { html: ICONS.flag }), T('Entscheidung')) : null,
     m.text ? h('div', { class: 'comment-text', html: commentHtml(m) }) : null,
     messageImages(m, guestName(m.author)),
+    messageVoice(m, guestName(m.author), commentPop.players),
     chips.length ? h('div', { class: 'chat-chips' }, chips) : null);
 }
 
@@ -1642,17 +1678,19 @@ function renderCommentPop() {
   const send = () => {
     const t = input.value.trim();
     const images = commentPop.images;
-    if (!t && !images.length) return;
+    const voice = commentPop.voice;
+    if (!t && !images.length && !voice) return;
     if (images.some((x) => !x.info)) return toast(T('Das Bild wird noch hochgeladen …'));
+    if (voice && !voice.info) return toast(T('Die Sprachnachricht wird noch hochgeladen …'));
     // Angefangenes bleibt stehen und lässt sich nach dem Modus absenden
     if (app.sync.incognito) return toast(T('Kommentare tragen einen Namen. Dein Text bleibt hier stehen, bis der Inkognito-Modus endet.'), 5000);
     const cur = getEl(commentPop.id);
     const sent = images.map((x) => x.info);
     commentPop.folded = false;
     // Sofort anzeigen; der Server ergänzt Autor und Zeitpunkt und schickt den gültigen Stand
-    applyRemoteOp({ op: 'upsert', el: { ...cur, thread: [...(cur.thread || []), { author: app.user.name, uid: myId(), color: app.user.color, text: t, ts: Date.now(), pending: true, ...(sent.length ? { images: sent } : {}) }] } });
-    commentOp('add', cur.id, { x: cur.x, y: cur.y, anchor: cur.anchor, text: t, mentions: mention.mentions(), ...(cur.draft && cur.labelId ? { labelId: cur.labelId } : {}), ...(sent.length ? { images: sent.map((x) => x.id) } : {}) });
-    dropImages(commentPop, true);
+    applyRemoteOp({ op: 'upsert', el: { ...cur, thread: [...(cur.thread || []), { author: app.user.name, uid: myId(), color: app.user.color, text: t, ts: Date.now(), pending: true, ...(sent.length ? { images: sent } : {}), ...(voice ? { voice: voice.info } : {}) }] } });
+    commentOp('add', cur.id, { x: cur.x, y: cur.y, anchor: cur.anchor, text: t, mentions: mention.mentions(), ...(cur.draft && cur.labelId ? { labelId: cur.labelId } : {}), ...(sent.length ? { images: sent.map((x) => x.id) } : {}), ...(voice ? { voice: voice.info.id } : {}) });
+    dropAttached(commentPop, true);
     mention.reset();
     input.value = '';
     renderCommentPop();
@@ -1676,7 +1714,9 @@ function renderCommentPop() {
   pop.paintImages = () => {
     strip.replaceChildren(...pop.images.map((x) => h('span', { class: 'comment-attach-item' + (x.info ? '' : ' busy') },
       h('img', { src: x.url, alt: x.info ? T('Angehängtes Bild') : T('Das Bild wird noch hochgeladen …') }),
-      iconBtn('close', T('Bild entfernen'), () => { dropImage(pop, x); input.focus(); }))));
+      iconBtn('close', T('Bild entfernen'), () => { dropImage(pop, x); input.focus(); }))), ...(pop.voice ? [h('span', { class: 'comment-attach-voice' + (pop.voice.info ? '' : ' busy') },
+      h('audio', { controls: true, src: pop.voice.url, 'aria-label': T('Deine Sprachnachricht') }), h('span', { class: 'muted small' }, clock(pop.voice.ms)),
+      iconBtn('trash', T('Sprachnachricht verwerfen'), () => { dropVoice(pop); input.focus(); }))] : []));
     if (commentPop === pop) positionComment();
   };
   const picker = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'hidden', onchange: () => {
@@ -1691,7 +1731,7 @@ function renderCommentPop() {
       follows && !el.draft ? iconBtn(isFollowing(el) ? 'bell' : 'bellOff', isFollowing(el) ? T('Diesem Thread nicht mehr folgen') : T('Diesem Thread folgen'), () => setFollow(el.id, !isFollowing(getEl(el.id) || el)), { class: 'comment-follow' + (isFollowing(el) ? ' active' : '') }) : null,
       marksReady() && !el.draft ? iconBtn('pin', isPinned(el.id) ? T('Nicht mehr anheften') : T('Anheften: bleibt für dich auf dem Board offen'), () => setMark(el.id, { pinned: !isPinned(el.id) }), { class: 'comment-pin' + (isPinned(el.id) ? ' active' : ''), 'data-act': 'pin', 'aria-pressed': String(isPinned(el.id)) }) : null,
       marksReady() && !el.draft ? iconBtn('unread', T('Für mich als ungelesen merken'), async () => {
-        if (await setMark(el.id, { unread: true }) && commentPop?.id === el.id && !commentPop.box.querySelector('textarea')?.value.trim() && !commentPop.images.length) closeComment();
+        if (await setMark(el.id, { unread: true }) && commentPop?.id === el.id && !commentPop.box.querySelector('textarea')?.value.trim() && !commentPop.images.length && !commentPop.voice) closeComment();
       }, { class: 'comment-mark-unread' }) : null,
       app.canComment && !app.contributor && !el.draft ? iconBtn(el.resolved ? 'undo' : 'check', el.resolved ? T('Wieder öffnen') : T('Als erledigt markieren'), () => {
         setLocal({ resolved: !el.resolved });
@@ -1709,7 +1749,7 @@ function renderCommentPop() {
     commentTools(el, folded),
     h('div', { class: 'comment-list' }, shownMessages(thread, folded).map((m) => commentMessage(el, m))),
     app.canComment ? strip : null,
-    app.canComment ? h('div', { class: 'comment-input' }, canAttach() ? [picker, iconBtn('image', T('Bild anhängen'), () => picker.click())] : null, h('div', { class: 'mention-wrap' }, input, mention.list), h('button', { class: 'btn primary small', onclick: send }, T('Senden'))) : null,
+    app.canComment ? h('div', { class: 'comment-input' }, canAttach() ? [picker, iconBtn('image', T('Bild anhängen'), () => picker.click())] : null, canSpeak() ? iconBtn('mic', T('Sprachnachricht aufnehmen'), attachVoice, { 'data-act': 'voice' }) : null, h('div', { class: 'mention-wrap' }, input, mention.list), h('button', { class: 'btn primary small', onclick: send }, T('Senden'))) : null,
   );
   pop.paintImages();
   const list = box.querySelector('.comment-list');
@@ -1773,12 +1813,12 @@ function commentGone() {
   if (commentPop.gone) return;
   const draft = commentPop.box.querySelector('textarea')?.value.trim();
   if (!draft) {
-    if (commentPop.images.length) toast(T('Dieser Kommentar wurde gelöscht. Deine Antwort wurde nicht gesendet.'), 5000);
+    if (commentPop.images.length || commentPop.voice) toast(T('Dieser Kommentar wurde gelöscht. Deine Antwort wurde nicht gesendet.'), 5000);
     closeComment();
     return;
   }
   commentPop.gone = true;
-  dropImages(commentPop);
+  dropAttached(commentPop);
   const text = h('textarea', { rows: 4, readOnly: true, 'aria-label': T('Dein nicht gesendeter Text') }, draft);
   const copy = async () => {
     try {
@@ -1800,7 +1840,7 @@ function closeComment() {
   const el = getEl(commentPop.id);
   commentPop.box.remove();
   commentPop.paintImages = null;
-  dropImages(commentPop);
+  dropAttached(commentPop);
   const id = commentPop.id;
   commentPop = null;
   app.emit('commentOpen', null);
@@ -1832,7 +1872,7 @@ app.on('overlay', positionComment);
 document.addEventListener('pointerdown', (e) => {
   // Angefangener Text geht nicht durch einen Klick daneben verloren
   if (commentPop && [...commentPop.box.querySelectorAll('textarea')].some((t) => t.value.trim())) return;
-  if (commentPop && (commentPop.images.length || e.target.closest?.('.modal-back, .popover'))) return;
+  if (commentPop && (commentPop.images.length || commentPop.voice || e.target.closest?.('.modal-back, .popover'))) return;
   if (commentPop && !commentPop.gone && !commentPop.box.contains(e.target) && !(e.target.closest && e.target.closest('.el-comment'))) closeComment();
 }, true);
 
@@ -2522,7 +2562,7 @@ export const importItems = () => (app.viewOnly ? [] : [
   '-',
   { header: T('Auf das Board legen') },
   { label: filesAllowed() ? T('Bild oder Datei einfügen') : T('Bild einfügen'), icon: 'image', onClick: () => pickFile() },
-  filesAllowed() ? { label: T('Datei als Anhang einfügen (PDF, Office, Text) …'), icon: 'file', onClick: () => app.emit('pickFile') } : null,
+  filesAllowed() ? { label: T('Datei als Anhang einfügen (PDF, Office, Text, Ton, Video) …'), icon: 'file', onClick: () => app.emit('pickFile') } : null,
   app.features?.urlImports ? { label: T('Über Webadresse einfügen …'), icon: 'link', onClick: () => app.emit('insertFromUrl') } : null,
   imageSearchItem(),
   { label: T('Layout-Baustein einfügen …'), icon: 'template', onClick: () => app.emit('openLayoutBlocks') },

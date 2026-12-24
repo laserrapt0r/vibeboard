@@ -59,7 +59,7 @@ const READ_ROLE_WRITES = new Map(Object.entries({
 // Chat: schreiben und reagieren ab Kommentieren. Ändern und Löschen stehen bewusst nicht hier: Der Durchlauf versucht es an einer fremden Nachricht.
 const CHAT_WRITES = ['POST /api/boards/:id/chat', 'POST /api/boards/:id/chat/:mid/reactions'];
 // Zusätzlich für die Rolle Kommentieren: bewusst erlaubt
-const COMMENTER_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-images', 'POST /api/boards/:id/recordings', 'POST /api/boards/:id/reviews/:rid/decision', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
+const COMMENTER_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-images', 'POST /api/boards/:id/comment-voice', 'POST /api/boards/:id/recordings', 'POST /api/boards/:id/reviews/:rid/decision', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
 // Gaststufe „Beiträge“: Nur diese Änderungen kommen überhaupt an, was sie bewirken dürfen, prüft contributions()
 const CONTRIBUTOR_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-images', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
 // Nur der Besitzer, auch nicht die Rolle Bearbeiten
@@ -96,8 +96,8 @@ const INCOGNITO_READABLE = new Map(Object.entries({
   '/versions': 'Neues entsteht im Modus nur von selbst', '/previous-actions': 'andere Boards', '/polls': 'frühere Ergebnisse, neue sind gesperrt',
   '/members': 'Zugriff vergibt nur der Besitzer', '/share-candidates': 'Konten, kein Bezug zum Board', '/access-request': 'eigene Anfrage', '/access-requests': 'wer anfragt, zeigt sich bewusst; steht im Dialog',
   '/slide-notes': 'ohne Namen', '/thumb': 'Bild', '/reviews': 'von vorher, neue sind gesperrt', '/chat': 'von vorher, neue sind gesperrt', '/comment-follows': 'eigene Einstellung', '/comment-marks': 'eigene Einstellung', '/follow': 'eigene Einstellung',
-  '/comment-images/:iid': 'von vorher', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/template-links': 'ohne Namen, zum Widerrufen', '/conference': 'steht im Dialog als nicht verborgen',
-  '/recordings': 'von vorher', '/recordings/:rid': 'von vorher', '/recordings/:rid/audio': 'von vorher', '/files': 'von vorher', '/files/:fid': 'von vorher', '/files/:fid/view': 'von vorher', '/files/:fid/pdf': 'von vorher', '/files/:fid/info': 'von vorher', '/files/:fid/preview': 'von vorher',
+  '/comment-images/:iid': 'von vorher', '/comment-voice/:iid': 'von vorher, neue sind gesperrt', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/template-links': 'ohne Namen, zum Widerrufen', '/conference': 'steht im Dialog als nicht verborgen',
+  '/recordings': 'von vorher', '/recordings/:rid': 'von vorher', '/recordings/:rid/audio': 'von vorher', '/files': 'von vorher', '/files/:fid': 'von vorher', '/files/:fid/view': 'von vorher', '/files/:fid/media': 'von vorher', '/files/:fid/pdf': 'von vorher', '/files/:fid/info': 'von vorher', '/files/:fid/preview': 'von vorher',
 }));
 // Geben ohne Objekt-Bezug bewusst 404 auch für Berechtigte (kein Testinhalt vorhanden)
 const NO_FIXTURE = new Set(['GET /api/embed', 'GET /api/folder-copies/:job', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
@@ -282,13 +282,17 @@ async function seed(people) {
   const team = await owner.json('POST', '/api/teams', { name: 'Team' });
   const folder = await owner.json('POST', '/api/folders', { name: 'Ordner' });
   const template = await owner.json('POST', '/api/templates', { name: 'Vorlage', elements: [{ id: 'a1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: SECRET.template }] });
+  // Nicht gesendete Sprachnachricht: Die sieht nur, wer sie aufgenommen hat
+  await admin.json('PUT', '/api/admin/settings', { collab: { voiceComments: true } });
+  const voice = (await sendVoice(owner, id, OGG(SECRET.image))).body.id;
+  const area = (await owner.json('POST', '/api/area-templates', { folderId: await folderWith(owner, 'Bereich', [await ownBoard(owner, 'Im Bereich', [{ id: 'a1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: SECRET.template }])]), name: `Bereich ${SECRET.template}` })).id;
   const trashed = (await owner.json('POST', '/api/boards', { name: 'Papierkorb', elements: [{ id: 't1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: SECRET.template }] })).id;
   for (const b of [id, trashed]) {
     await fetch(`${BASE}/api/boards/${b}/thumb`, { method: 'PUT', body: PNG, headers: { 'X-Vibeboard': '1', 'Content-Type': 'text/plain', Cookie: owner.cookie } });
   }
   await owner.json('DELETE', `/api/boards/${trashed}`);
   const chat = String((await owner.json('POST', `/api/boards/${id}/chat`, { text: `Nur für das Board ${CHAT_MARK}` })).msg.id);
-  return { id, chat, image, fid: file.id, rid, tracker: trk.id, vid: String(vid), recording: rec.id, team: team.id || team.team?.id, folder: folder.id || folder.folder?.id, template: template.id, trashed };
+  return { id, chat, image, voice, area, fid: file.id, rid, tracker: trk.id, vid: String(vid), recording: rec.id, team: team.id || team.team?.id, folder: folder.id || folder.folder?.id, template: template.id, trashed };
 }
 
 // Bild für einen Kommentar hochladen, wie im Browser: rohe Bilddaten, Maße in der Adresse
@@ -296,6 +300,24 @@ async function sendImage(p, board, bytes) {
   const r = await fetch(`${BASE}/api/boards/${board}/comment-images?w=10&h=10`, { method: 'POST', body: bytes, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', ...(p.cookie ? { Cookie: p.cookie } : {}) } });
   return { status: r.status, body: await r.json().catch(() => ({})) };
 }
+// Tonaufnahme und Mediendatei: Der Anfang entscheidet über den Typ, abgespielt wird hier nichts
+const OGG = (mark = '', size = 64) => Buffer.concat([Buffer.from('OggS\0'), Buffer.alloc(size), Buffer.from(mark)]);
+const MP4 = (size = 64, brand = 'isom') => Buffer.concat([Buffer.from([0, 0, 0, 32]), Buffer.from('ftyp' + brand), Buffer.alloc(size, 7)]);
+const sendRaw = async (p, url, body, headers = {}) => {
+  const r = await fetch(BASE + url, { method: 'POST', body, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', ...headers, ...(p.cookie ? { Cookie: p.cookie } : {}) } });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+};
+const sendVoice = (p, board, bytes, ms = 4000) => sendRaw(p, `/api/boards/${board}/comment-voice?ms=${ms}`, bytes);
+const sendFile = (p, board, name, bytes) => sendRaw(p, `/api/boards/${board}/files`, bytes, { 'X-File-Name': name });
+const range = async (p, url, r) => {
+  const a = await fetch(BASE + url, { headers: { ...(r ? { Range: r } : {}), ...(p.cookie ? { Cookie: p.cookie } : {}) } });
+  return { status: a.status, head: a.headers, body: Buffer.from(await a.arrayBuffer()) };
+};
+const folderWith = async (p, name, list) => {
+  const { id } = await p.json('POST', '/api/folders', { name });
+  for (const b of list) await p.json('PUT', `/api/folders/${id}/boards/${b.id}`);
+  return id;
+};
 const pngBytes = (mark = '') => Buffer.concat([Buffer.from(PNG.split(',')[1], 'base64'), Buffer.from(mark)]);
 const uploadImage = async (p, board, mark) => {
   const r = await sendImage(p, board, pngBytes(mark));
@@ -311,7 +333,8 @@ function fill(r, ids) {
     if (k === 'tid') return p.includes('trackers') ? ids.tracker : p.includes('templates') ? ids.template : ids.team;
     if (k === 'fid') return p.startsWith('/api/folders') ? ids.folder : ids.fid;
     if (k === 'rid') return p.includes('recordings') ? ids.recording : ids.rid;
-    return { iid: ids.image, mid: ids.chat, vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, opid: ids.ownPack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
+    if (k === 'iid' && p.includes('comment-voice')) return ids.voice;
+    return { aid: ids.area, iid: ids.image, mid: ids.chat, vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, opid: ids.ownPack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
   };
   const url = p.replace(/:(\w+)/g, (m, k) => encodeURIComponent(value(k)));
   return /\/(events|poll)$/.test(p) ? `${url}?client=sweep${Math.random().toString(36).slice(2, 14)}` : url;
@@ -1783,7 +1806,7 @@ async function storageQuota(people) {
   const part = '%PDF-1.4 ' + 'x'.repeat(400 * 1024);
   const upload = async (p) => {
     const r = await fetch(`${BASE}${url}/files`, { method: 'POST', body: part, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', 'X-File-Name': 'Plan.pdf', Cookie: p.cookie } });
-    return { status: r.status, body: await r.json() };
+    return { status: r.status, retry: Number(r.headers.get('Retry-After')), body: await r.json() };
   };
   const own = async (p) => p.json('GET', '/api/auth/me/storage');
   const before = (await own(editor)).used;
@@ -1792,13 +1815,14 @@ async function storageQuota(people) {
   const first = await upload(editor);
   check(first.status === 201 && (await own(editor)).used === before + part.length && (await own(editor)).max === 0, 'Speicher: Verbrauch falsch gezählt');
   check(JSON.stringify([await own(owner), await own(viewer)]) === others, 'Speicher: zählt für andere mit');
-  // Ein MB über dem bisherigen Stand: Platz für höchstens zwei bis vier weitere Dateien, zwölf kommen gleichzeitig
+  // Ein MB über dem bisherigen Stand: Platz für höchstens zwei bis vier weitere Dateien, zwölf kommen gleichzeitig. Je Person nimmt der Server drei zugleich an,
+  // drei warten, der Rest erfährt, wann er es noch einmal versuchen darf
   const limitMb = Math.ceil(before / 1048576) + 1;
   check((await editor.call('PUT', '/api/admin/settings', { collab: { storageMaxMb: 1 } })).status === 403, 'Speicher: ohne Administration geändert');
   await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: limitMb } });
   const many = await Promise.all(Array.from({ length: 12 }, () => upload(editor)));
   const used = (await own(editor)).used;
-  check(many.some((r) => r.status === 413 && r.body.error.includes(String(limitMb))) && many.every((r) => r.status === 201 || r.status === 413) && used <= limitMb * 1048576, `Speicher: Grenze überschritten (${used}) ${many.map((r) => r.status)}`);
+  check(many.some((r) => r.status === 413 && r.body.error.includes(String(limitMb))) && many.every((r) => [201, 413].includes(r.status) || (r.status === 429 && r.retry > 0)) && many.filter((r) => r.status !== 429).length >= 6 && used <= limitMb * 1048576, `Speicher: Grenze überschritten (${used}) ${many.map((r) => r.status)}`);
   // Kopien zählen für das Konto, dem die Kopie gehört, und nehmen nur mit, worauf ein Element verweist
   const live = await pollClient(editor, url);
   const files = [first, ...many.filter((r) => r.status === 201)].map((r) => r.body);
@@ -3526,6 +3550,181 @@ async function folderCopies(people) {
   check((await copy(editor, { skip: true })).status === 201 && (await count()) === before + 3, 'Ordner kopieren: Nach dem Ergebnis ist ein weiterer Aufruf ein neuer Wunsch');
 }
 
+// Ton und Video: Rechte und Sichtbarkeit bei jedem Teilbereich, Dateityp nach Inhalt, Kopfzeilen
+async function mediaFiles(people) {
+  const { admin, owner, editor, viewer, stranger, anon } = people;
+  const set = (collab) => admin.json('PUT', '/api/admin/settings', { collab });
+  const { id, url } = await ownBoard(owner, 'Aufnahmen');
+  for (const role of ['editor', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  for (const p of [viewer, stranger, anon]) check([401, 403].includes((await sendFile(p, id, 'a.mp4', MP4())).status), `Medien: ${p.name} lädt hoch`);
+  for (const [name, body] of [['a.mp4', '<!doctype html><script>1</script>'.repeat(9)], ['a.webm', '<svg xmlns="http://www.w3.org/2000/svg"/>'.repeat(9)], ['a.mp4', MP4(64, 'avif')], ['a.svg', MP4()], ['a.html', MP4()]]) check((await sendFile(editor, id, name, body)).status === 415, `Medien: ${name} mit falschem Inhalt angenommen`);
+  await set({ media: false });
+  check((await sendFile(editor, id, 'a.mp4', MP4())).status === 403 && (await sendFile(editor, id, 'a.pdf', '%PDF-1.4 x')).status === 201, 'Medien: abgeschaltet und doch angenommen, oder andere Dateien mit gesperrt');
+  await set({ media: true, mediaMaxMb: 1 });
+  check((await sendFile(editor, id, 'a.mp4', MP4(1024 * 1024 + 1))).status === 413, 'Medien: über der Grenze angenommen');
+  await set({ mediaMaxMb: 25 });
+  const bytes = MP4(3 * 1024 * 1024), up = await sendFile(editor, id, 'Film.mp4', bytes), hid = await sendFile(owner, id, 'Geheim.mp4', bytes);
+  check(up.status === 201 && up.body.mime === 'video/mp4', `Medien: Hochladen → ${up.status} ${JSON.stringify(up.body)}`);
+  const two = await Promise.all([sendFile(editor, id, 'b.mp4', bytes), sendFile(editor, id, 'c.mp4', bytes)]);
+  check(two.some((r) => r.status === 201) && two.every((r) => [201, 429].includes(r.status)), `Medien: gleichzeitig ${two.map((r) => r.status)}`);
+  const { client } = await pollClient(owner, url);
+  const send = (ops) => owner.json('POST', `${url}/ops`, { clientId: client, ops });
+  const file = (el, f, x) => ({ op: 'upsert', el: { id: el, type: 'file', x, y: 10, w: 100, h: 100, fileId: f.id, name: f.name, mime: 'text/html', size: 1 } });
+  await send([file('offen', up.body, 0), { op: 'upsert', el: { id: 'zu', type: 'frame', x: 3000, y: 0, w: 500, h: 500, title: 'zu', concealed: true } }, file('verborgen', hid.body, 3050)]);
+  const media = (f) => `${url}/files/${f.body.id}/media`;
+  const whole = await range(viewer, media(up)), part = await range(viewer, media(up), 'bytes=100-199'), open = await range(viewer, media(up), 'bytes=0-');
+  check(whole.status === 200 && whole.body.equals(bytes) && part.status === 206 && part.body.equals(bytes.subarray(100, 200)), `Medien: Abspielen → ${whole.status}, ${part.status}`);
+  check(open.status === 206 && open.body.length === 2 * 1024 * 1024 && open.head.get('content-range') === `bytes 0-${2 * 1024 * 1024 - 1}/${bytes.length}`, `Medien: Teilbereich unbegrenzt → ${open.body.length}`);
+  check((await range(viewer, media(up), `bytes=${bytes.length}-`)).status === 416, 'Medien: Bereich hinter dem Ende');
+  const h = part.head;
+  check(h.get('content-type') === 'video/mp4' && h.get('x-content-type-options') === 'nosniff' && /sandbox/.test(h.get('content-security-policy')) && /^attachment/.test(h.get('content-disposition')) && /private/.test(h.get('cache-control')), `Medien: Kopfzeilen ${JSON.stringify([...h])}`);
+  for (const p of [stranger, anon]) check([401, 403].includes((await range(p, media(up), 'bytes=0-9')).status), `Medien: ${p.name} spielt ab`);
+  for (const p of [viewer, editor]) check((await range(p, media(hid), 'bytes=0-9')).status === 404, `Medien: ${p.name} spielt Verborgenes ab`);
+  check((await range(owner, media(hid), 'bytes=0-9')).status === 206, 'Gegenprobe: Medien im verborgenen Bereich');
+  // Gepackt gespeicherte Datei aus einer älteren Version: kommt vollständig an und liegt danach ungepackt
+  const db = require('../lib/db'), long = Buffer.from('Zeile,1\n'.repeat(40000)), old = await sendFile(editor, id, 'alt.csv', long);
+  const packed = async () => (await db.one('SELECT pg_column_size(data) < size AS p FROM board_files WHERE id = $1', [old.body.id])).p;
+  await db.query('ALTER TABLE board_files ALTER COLUMN data SET STORAGE EXTENDED');
+  await db.query('UPDATE board_files SET data = substring(data FROM 1) WHERE id = $1', [old.body.id]);
+  await db.query('ALTER TABLE board_files ALTER COLUMN data SET STORAGE EXTERNAL');
+  const was = await packed(), oldFile = await range(editor, `${url}/files/${old.body.id}`);
+  check(was && oldFile.status === 200 && oldFile.body.equals(long) && !(await packed()), `Dateien: gepackte aus älterer Version → ${was}, ${oldFile.status}, ${oldFile.body.length}`);
+  const pdf = await sendFile(editor, id, 'x.pdf', '%PDF-1.4 <script>');
+  check((await range(editor, media(pdf))).status === 400, 'Medien: andere Dateien über den Weg zum Abspielen');
+  // Kein Herunterladen, aber abspielen wie ansehen
+  await owner.json('PATCH', url, { copyPolicy: 'owner' });
+  check((await viewer.call('GET', `${url}/files/${up.body.id}`)).status === 403 && (await range(viewer, media(up), 'bytes=0-9')).status === 206, 'Medien: eingeschränktes Kopieren');
+  // Entzogener Zugriff gilt für den nächsten Teilbereich
+  await owner.json('DELETE', `${url}/members/${people.ids.viewer}`);
+  check((await range(viewer, media(up), 'bytes=10-19')).status === 403, 'Medien: nach dem Entziehen weiter abspielbar');
+}
+
+async function voiceComments(people) {
+  const { admin, owner, editor, commenter, viewer, stranger, anon } = people;
+  const set = (collab) => admin.json('PUT', '/api/admin/settings', { collab });
+  const { id, url } = await ownBoard(owner, 'Stimmen'), other = await ownBoard(owner, 'Anderes');
+  for (const role of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'commenter', days: 7 });
+  const guest = new Person('gast-stimme');
+  await guest.json('POST', '/api/guest/join', { token, name: 'Stimmgast', consent: true });
+  await set({ voiceComments: false });
+  check((await sendVoice(commenter, id, OGG())).status === 403, 'Sprachnachricht: abgeschaltet und doch angenommen');
+  await set({ voiceComments: true, voiceMaxSeconds: 10 });
+  for (const p of [viewer, stranger, anon, guest]) check([401, 403].includes((await sendVoice(p, id, OGG())).status), `Sprachnachricht: ${p.name} nimmt auf`);
+  for (const [what, body, status] of [['HTML', '<script>1</script>'.repeat(9), 415], ['Bild', pngBytes(), 415], ['leer', '', 400], ['zu groß', OGG('', 10 * 32 * 1024), 413]]) check((await sendVoice(commenter, id, body)).status === status, `Sprachnachricht: ${what} angenommen`);
+  const long = await sendVoice(commenter, id, OGG(), 9e9), odd = await sendVoice(commenter, id, OGG(), 'x');
+  check(long.body.ms === 10000 && odd.body.ms === 500, `Sprachnachricht: Dauer ${long.body.ms}, ${odd.body.ms}`);
+  const mine = (await sendVoice(commenter, id, OGG('ton'))).body, voice = (iid, u = url) => `${u}/comment-voice/${iid}`;
+  check((await range(commenter, voice(mine.id), 'bytes=0-3')).body.toString() === 'OggS', 'Sprachnachricht: eigene vor dem Absenden');
+  for (const p of [owner, editor, viewer, guest]) check((await range(p, voice(mine.id))).status === 404, `Sprachnachricht: ${p.name} hört sie vor dem Absenden`);
+  check((await commenter.call('GET', `${url}/comment-images/${mine.id}`)).status === 404, 'Sprachnachricht: als Bild abrufbar');
+  const join = async (p, u = url) => {
+    const { client, hello } = await pollClient(p, u);
+    return { hello, op: (o) => p.json('POST', `${u}/ops`, { clientId: client, ops: [{ op: 'comment', x: 0, y: 0, ...o }] }) };
+  };
+  const own = await join(owner), com = await join(commenter), ed = await join(editor), away = await join(owner, other.url);
+  await own.op({ action: 'add', id: 's1', text: 'Start' });
+  const thread = async () => (await join(owner)).hello.board.elements.s1?.thread || [];
+  check(!!(await ed.op({ action: 'add', id: 's1', text: 'x', voice: mine.id })).error && !!(await away.op({ action: 'add', id: 'f1', text: 'x', voice: mine.id })).error, 'Sprachnachricht: fremde angehängt');
+  check(!!(await com.op({ action: 'add', id: 's1', text: 'x', images: [mine.id] })).error, 'Sprachnachricht: als Bild angehängt');
+  const pic = await uploadImage(commenter, id);
+  check(!!(await com.op({ action: 'add', id: 's1', text: 'x', voice: pic.id })).error, 'Sprachnachricht: Bild als Aufnahme angehängt');
+  // Scheitert der Beitrag, ist die Aufnahme nicht verbraucht; von zwei gleichzeitigen bekommt sie nur einer
+  check(!!(await com.op({ action: 'add', id: 's1', text: 'x', voice: mine.id, images: ['gibtsnicht00'] })).error && (await range(commenter, voice(mine.id))).status === 200, 'Sprachnachricht: nach gescheitertem Beitrag verbraucht');
+  const twice = (await sendVoice(commenter, id, OGG('zwei'))).body;
+  await Promise.all([com.op({ action: 'add', id: 's1', text: 'a', voice: twice.id }), com.op({ action: 'add', id: 's1', text: 'b', voice: twice.id })]);
+  check((await thread()).filter((m) => m.voice?.id === twice.id).length === 1, 'Sprachnachricht: an zwei Beiträgen');
+  await com.op({ action: 'add', id: 's1', text: '', voice: mine.id });
+  const said = (await thread()).at(-1);
+  check(JSON.stringify(said?.voice) === JSON.stringify({ id: mine.id, ms: 4000 }), `Sprachnachricht: Beitrag → ${JSON.stringify(said)}`);
+  check(!!(await com.op({ action: 'add', id: 's1', text: 'noch einmal', voice: mine.id })).error, 'Sprachnachricht: zweimal verwendet');
+  for (const p of [owner, editor, viewer, guest]) check((await range(p, voice(mine.id))).status === 200, `Sprachnachricht: ${p.name} hört sie nicht`);
+  for (const p of [stranger, anon]) check([401, 403].includes((await range(p, voice(mine.id))).status), `Sprachnachricht: ${p.name} hört sie`);
+  check((await range(owner, voice(mine.id, other.url))).status === 404, 'Sprachnachricht: über ein anderes Board abrufbar');
+  check((await owner.call('DELETE', voice(long.body.id))).status === 404 && (await commenter.call('DELETE', voice(mine.id))).status === 404 && (await commenter.call('DELETE', voice(long.body.id))).status === 200, 'Sprachnachricht: Verwerfen');
+  // Mit dem Kommentar ist auch der Ton nicht mehr abrufbar, auch nicht für die Person selbst
+  await own.op({ action: 'delete', id: 's1' });
+  for (const p of [owner, viewer, commenter]) check((await range(p, voice(mine.id))).status === 404, `Sprachnachricht: ${p.name} hört sie nach dem Löschen`);
+  await set({ voiceMaxSeconds: 120 });
+}
+
+// Bereichsvorlagen und Vorlagenpakete
+async function areaTemplates(people) {
+  const { admin, owner, editor, viewer, stranger, anon, guest } = people;
+  const db = require('../lib/db');
+  const note = (id, text, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 100, h: 100, text, ...o });
+  const second = await ownBoard(owner, 'Zwei', [note('z', 'zweites')]);
+  const first = await ownBoard(owner, 'Eins', [note('offen', `weiter ${BASE}/board/${second.id} und ${BASE}/board/fremdesBoard1`, { link: `${BASE}/board/${second.id}` })]);
+  const shut = await ownBoard(owner, 'Gesperrt', [note('g', SECRET.concealed)]);
+  const { client } = await pollClient(owner, first.url);
+  await owner.json('POST', `${first.url}/ops`, { clientId: client, ops: [{ op: 'upsert', el: { id: 'zu', type: 'frame', x: 3000, y: 0, w: 800, h: 500, title: SECRET.concealed, concealed: true } }, { op: 'upsert', el: note('drin', SECRET.concealed, { x: 3050, y: 50 }) },
+    { op: 'comment', action: 'add', id: 'kommentar', x: 10, y: 10, text: SECRET.concealed }, { op: 'privateMode', action: 'start', active: true }] });
+  await owner.json('POST', `${first.url}/ops`, { clientId: client, ops: [{ op: 'upsert', el: note('privat', SECRET.priv, { y: 900 }) }] });
+  for (const b of [first, second, shut]) await owner.json('POST', `${b.url}/members`, { email: 'editor@example.org', role: 'viewer', notify: false });
+  await owner.json('PATCH', shut.url, { copyPolicy: 'owner' });
+  const folder = await folderWith(editor, 'Quelle', [first, second, shut]);
+  const team = (await editor.json('POST', '/api/teams', { name: 'Bereichsteam' })).id;
+  await db.query(`INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, 'member'), ($1, $3, 'external')`, [team, people.ids.owner, people.ids.viewer]);
+  const save = (p, body = {}) => p.call('POST', '/api/area-templates', { folderId: folder, name: 'Projektstart', ...body });
+  const list = async (p) => (await p.json('GET', '/api/area-templates')).areas, use = (p, aid) => p.call('POST', `/api/area-templates/${aid}/boards`, {});
+  check((await save(stranger, { skip: true })).status === 404 && (await save(guest)).status !== 201 && (await save(anon)).status === 401, 'Bereichsvorlage: fremder Ordner');
+  check((await save(editor, { name: ' ' })).status === 400, 'Bereichsvorlage: ohne Namen');
+  const ask = JSON.parse((await save(editor)).text);
+  check(ask.copied === 0 && ask.refused.length === 1 && ask.refused[0].name === 'Gesperrt' && !(await list(editor)).length, `Bereichsvorlage: Meldung ohne Wirkung → ${JSON.stringify(ask)}`);
+  const own = JSON.parse((await save(editor, { skip: true })).text), row = await db.one('SELECT boards::text AS t FROM area_templates WHERE id = $1', [own.id]);
+  check(own.copied === 2 && !leaks(row.t).length && !/kommentar|"author"|"uid"|owner/.test(row.t), `Bereichsvorlage: enthält zu viel → ${leaks(row.t)}`);
+  check(row.t.includes('https://board.invalid/') && !row.t.includes(second.id), 'Bereichsvorlage: Verweise');
+  for (const p of [owner, stranger]) check(!(await list(p)).some((t) => t.id === own.id) && (await use(p, own.id)).status === 404 && (await p.call('DELETE', `/api/area-templates/${own.id}`)).status === 404, `Bereichsvorlage: persönliche für ${p.name}`);
+  const cols = await db.one('SELECT board_names AS names, board_count AS n, size FROM area_templates WHERE id = $1', [own.id]);
+  check(cols.names.join() === (await list(editor)).find((t) => t.id === own.id).boards.join() && cols.n === 2 && Number(cols.size) > 100, `Bereichsvorlage: Spalten ${JSON.stringify(cols)}`);
+  // Sie zählt zum Speicherkontingent
+  await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 1 } });
+  await db.query('UPDATE area_templates SET size = 1048570 WHERE id = $1', [own.id]);
+  check((await save(editor, { skip: true })).status === 413, 'Bereichsvorlage: über dem Kontingent gespeichert');
+  await db.query('UPDATE area_templates SET size = $2 WHERE id = $1', [own.id, cols.size]);
+  await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 0 } });
+  // Team: Mitglieder und Externe sehen und verwenden sie, löschen darf die Verwaltung; Externe legen keine an
+  check((await save(stranger, { teamId: team })).status === 404 && (await save(viewer, { folderId: await folderWith(viewer, 'Leer', []), teamId: team })).status === 403, 'Bereichsvorlage: ohne Mitgliedschaft im Team abgelegt');
+  const shared = JSON.parse((await save(editor, { skip: true, teamId: team })).text);
+  for (const p of [owner, viewer]) check((await list(p)).some((t) => t.id === shared.id && !t.canDelete) && (await p.call('DELETE', `/api/area-templates/${shared.id}`)).status === 403, `Bereichsvorlage: Team für ${p.name}`);
+  check((await use(stranger, shared.id)).status === 404 && !(await list(stranger)).length, 'Bereichsvorlage: Fremde verwenden die des Teams');
+  const made = JSON.parse((await use(viewer, shared.id)).text), boards = (await myBoards(viewer)).filter((b) => b.folders.includes(made.folderId));
+  check(made.copied === 2 && boards.length === 2 && boards.every((b) => b.mainOwner) && boards.map((b) => b.name).sort().join() === 'Eins,Zwei', `Bereichsvorlage: Boards ${JSON.stringify(made)}`);
+  const eins = boards.find((b) => b.name === 'Eins'), zwei = boards.find((b) => b.name === 'Zwei');
+  const els = eins && zwei ? (await pollClient(viewer, `/api/boards/${eins.id}`)).hello.board.elements : {};
+  check(Object.keys(els).join() === 'offen' && els.offen.text.includes(`/board/${zwei.id} `) && els.offen.link.endsWith(`/board/${zwei.id}`) && els.offen.text.endsWith('/board/fremdesBoard1'), `Bereichsvorlage: Inhalt ${JSON.stringify(els)}`);
+  check((await owner.call('GET', `/api/boards/${eins?.id}`)).status === 403, 'Bereichsvorlage: neue Boards für andere offen');
+  check(await auditEntry(admin, 'area_template_used', (e) => e.details?.template === shared.id), 'Bereichsvorlage: Sicherheitsprotokoll');
+
+  // Pakete: nur, was man selbst verwaltet
+  const pack = (p, body) => p.call('POST', '/api/templates/package/export', body);
+  const template = (await editor.json('POST', '/api/templates', { name: 'Zum Mitnehmen', elements: [note('a1', `Frag chefin@firma.example, ${BASE}/board/${second.id}`)] })).id;
+  for (const p of [owner, stranger, viewer]) check((await pack(p, { templates: [template] })).status === 404 && (await pack(p, { areas: [shared.id] })).status === 404, `Paket: ${p.name} gibt Fremdes aus`);
+  for (const bad of [{}, { templates: ['x'] }, { templates: 'a' }, { areas: Array.from({ length: 11 }, (_, i) => String(i + 1)) }]) check((await pack(editor, bad)).status === 400, `Paket: ${JSON.stringify(bad)} angenommen`);
+  check((await pack(anon, { templates: [template] })).status === 401, 'Paket: ohne Anmeldung');
+  const file = await pack(editor, { templates: [template], areas: [own.id] });
+  check(file.status === 200 && !leaks(file.text).length && !/firma\.example|localhost|127\.0\.0\.1|"classId"|Editor/.test(file.text) && !file.text.includes(second.id), `Paket: enthält zu viel → ${file.status} ${file.text.slice(0, 600)}`);
+  const strictClass = (await admin.json('POST', '/api/admin/board-classes', { name: 'Nur hier', color: '#e03131', noLinks: true })).id;
+  await db.query(`UPDATE area_templates SET boards = jsonb_set(boards, '{0,classId}', to_jsonb($2::text)) WHERE id = $1`, [own.id, String(strictClass)]);
+  check((await pack(editor, { areas: [own.id] })).status === 403, 'Paket: Stufe ohne Weitergabe ausgegeben');
+  // Die Stufe kommt mit den neuen Boards wieder
+  const again = JSON.parse((await use(editor, own.id)).text);
+  check((await myBoards(editor)).filter((b) => b.folders.includes(again.folderId)).some((b) => b.class?.name === 'Nur hier'), 'Bereichsvorlage: Stufe ging verloren');
+
+  const load = (p, body) => sendRaw(p, '/api/templates/package/import', body);
+  check((await load(anon, file.text)).status === 401 && (await load(guest, file.text)).status >= 400, 'Paket: Einlesen ohne Konto');
+  const names = async (p) => (await p.json('GET', '/api/templates')).templates.map((t) => t.name), before = (await names(stranger)).length;
+  for (const bad of ['', '{', '['.repeat(1e5), '{"format":"vibeboard-templates","version":1,"templates":[]}', JSON.stringify({ format: 'vibeboard-templates', version: 1, templates: [{ name: 'gut', elements: [note('a', 'x')] }, { name: 'schlecht', elements: 5 }] })]) check((await load(stranger, bad)).status === 422, `Paket: ${bad.slice(0, 40)} angenommen`);
+  check((await names(stranger)).length === before, 'Paket: abgelehnt und doch gespeichert');
+  const got = await load(stranger, file.text);
+  check(got.status === 201 && got.body.templates === 1 && got.body.areas === 1 && (await names(stranger)).includes('Zum Mitnehmen') && !(await names(owner)).includes('Zum Mitnehmen'), `Paket: Einlesen → ${got.status} ${JSON.stringify(got.body)}`);
+  const taken = (await list(stranger))[0], built = JSON.parse((await use(stranger, taken.id)).text);
+  check(built.copied === 2 && taken.canDelete && taken.teamName === null, `Paket: Bereich verwenden → ${JSON.stringify(built)}`);
+  const odd = await load(stranger, JSON.stringify({ format: 'vibeboard-templates', version: 1, templates: [{ name: 'a\u0000b', description: 5, icon: {}, tags: [1, 'x\u0000'], elements: [note('a', 'c\u0000d')] }], areas: [{ name: '\u0000', boards: [{ name: '\ud800', description: '\u0000', config: { cardFields: [{ id: 'cf_abcd', name: 'x\u0000', type: 'text' }] }, elements: [] }] }] }));
+  check(odd.status === 201, `Paket: Sonderzeichen → ${odd.status} ${JSON.stringify(odd.body)}`);
+  check((await stranger.call('DELETE', `/api/area-templates/${taken.id}`)).status === 200, 'Bereichsvorlage: eigene löschen');
+}
+
 async function templateLinks(people) {
   const { admin, owner, editor, viewer, stranger, anon, guest } = people;
   const db = require('../lib/db');
@@ -4177,6 +4376,9 @@ async function main() {
     await collaboration(people);
     await boardClasses(people);
     await externalMembers(people);
+    await mediaFiles(people);
+    await voiceComments(people);
+    await areaTemplates(people);
     await newsAndFeed(people);
     await branding(people, ids);
     await otherPersonInTab(people);

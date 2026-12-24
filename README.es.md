@@ -92,7 +92,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 | **Stickers** | Emojis como elementos que se colocan libremente, y puntos de colores que se pegan a un elemento y se pueden contar |
 | **Tarjetas giratorias** | Notas con anverso y reverso; se giran para todos |
 | **Enlaces** | Adjunta una URL a los elementos o enlaza con otro elemento o marco del mismo tablero (un clic salta hasta allí, «Atrás» regresa) |
-| **Comentarios** | Hilos en cualquier lugar o unidos a un elemento (lo siguen), @menciones con lista de sugerencias y notificación, estado «Hecho», asignar como tarea (con vencimiento), resumen de comentarios con el filtro «Asignado a mí», imágenes adjuntas, seguir hilos concretos o todos, reacciones con emojis, etiquetas con filtro, marcar decisiones y contraer hilos, fijar hilos, @todos |
+| **Comentarios** | Hilos en cualquier lugar o unidos a un elemento (lo siguen), @menciones con lista de sugerencias y notificación, estado «Hecho», asignar como tarea (con vencimiento), resumen de comentarios con el filtro «Asignado a mí», imágenes adjuntas, seguir hilos concretos o todos, reacciones con emojis, etiquetas con filtro, marcar decisiones y contraer hilos, fijar hilos, mensajes de voz (desactivados por defecto), @todos |
 
 Al pegar texto de varias líneas en el tablero se crea automáticamente una nota por línea.
 
@@ -208,6 +208,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Archivos adjuntos:** Coloca en el tablero PDF, Word, Excel, PowerPoint, OpenDocument, texto, CSV y JSON; los PDF con
   vista previa de la primera página y visor (pdf.js), todo con análisis antivirus y como descarga. Una lista muestra todos los archivos del tablero
   con su tamaño, origen y ubicaciones, y permite eliminarlos.
+- **Audio y vídeo:** Coloca MP4, WebM, MOV, MP3, M4A, OGG y WAV en el tablero y reprodúcelos allí. Nada se inicia solo ni se convierte: lo que se reproduce depende del navegador. Los permisos se comprueban para cada parte del archivo.
 - **Insertar desde una dirección web:** El servidor descarga una imagen o un documento público y lo coloca en el tablero. Desactivado por defecto.
 - **Búsqueda de imágenes (desactivada por defecto):** Busca en Pixabay desde el tablero. El servidor hace las solicitudes con tu propia clave de API y en el tablero queda una copia comprobada.
 - **Formas propias:** Sube dibujos SVG para ti o tu equipo y colócalos desde el panel de formas. Cada archivo se depura; el tablero recibe una copia.
@@ -236,12 +237,14 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Novedades por tablero:** Una cronología con nuevos miembros, revisiones y mensajes de estado propios, para suscribirse y para imprimir como PDF.
 - **Resumen de actividad:** Si se activa, la página de inicio muestra tableros nuevos, mensajes de estado y sesiones en curso en tableros compartidos, sin horas ni evaluación de personas. Desactivado de forma predeterminada.
 - **Enlace de plantilla:** Quien tenga cuenta y el enlace obtiene, tras confirmar, su propia copia del tablero sin acceso al original. Con caducidad, revocable y desactivado por defecto.
+- **Plantillas para áreas enteras:** Guarda una carpeta con hasta 30 tableros como una sola plantilla y vuelve a crearlos todos de una vez. Los enlaces entre los tableros llevan entonces a los nuevos.
+- **Paquetes de plantillas:** Exporta tus plantillas como archivo e impórtalas en otra instalación. Los archivos se comprueban como cualquier subida, sin ningún servicio externo.
 - **Aviso ante enlaces externos:** Si se desea, se muestra el destino real antes de abrir un sitio externo; la administración puede imponerlo. Desactivado por defecto.
 - **Archivar tableros:** Los tableros archivados son de solo lectura para todos y desaparecen de las vistas normales; se pueden seguir leyendo, exportando y copiando, y el propietario puede recuperarlos en cualquier momento.
 - **Contraseña para enlaces:** Protege el acceso por enlace y los enlaces de invitado con una contraseña adicional; la administración puede exigirla para los enlaces nuevos. Al cambiarla, pierden el acceso quienes entraron por el enlace.
 - **Gestión compartida:** El propietario puede permitir que quienes editan gestionen a los participantes y decidir quién puede copiar y exportar el contenido (no es una protección técnica contra copia, ya que el navegador recibe el contenido para mostrarlo).
 - **Copropietarios:** Varias personas pueden responder de un tablero; solo el propietario puede eliminarlo, transferirlo o nombrar copropietarios.
-- **Cuota de almacenamiento:** La administración puede limitar cuánto ocupan los archivos, las imágenes de comentarios y las grabaciones de una cuenta; cada persona ve su propio uso en el perfil.
+- **Cuota de almacenamiento:** La administración puede limitar cuánto ocupan los archivos, las imágenes y los mensajes de voz de los comentarios, las grabaciones y las plantillas de áreas de una cuenta; cada persona ve su propio uso en el perfil.
 - **Reglas para compartir:** La administración fija el nivel máximo del acceso por enlace, finaliza los que nadie usa y elige el rol sugerido al invitar.
 - **Enlaces de invitación a equipos:** Quienes administran un equipo crean enlaces con caducidad y un número máximo de incorporaciones. Se entra tras iniciar sesión y confirmar, siempre como miembro normal. Desactivado por defecto.
 - **Equipos por dominio de correo:** La administración asigna dominios a un equipo; quien tiene una dirección confirmada de ese dominio pasa a ser miembro al iniciar sesión.
@@ -555,7 +558,7 @@ En `/admin`, solo para administradores:
 - **Seguridad:** Longitud mínima de la contraseña, comparación con «Have I Been Pwned», direcciones desechables,
   dominios bloqueados o permitidos, obligatoriedad de los dos pasos para administradores, cierre de sesión por inactividad (desactivado por defecto)
 - **Colaboración:** Correos por menciones, enlaces de invitación a equipos (desactivados por defecto), equipos por dominio de correo, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
-  crear equipos, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, conservación en la
+  crear equipos, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, audio y vídeo (activados por defecto) y su tamaño máximo, mensajes de voz en comentarios (desactivados por defecto) y su duración máxima, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
   e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia) y hosts cuyo contenido se puede incrustar (ninguno por defecto),
   inserción de tableros en otros sitios (desactivada por defecto) y conferencias (desactivadas por defecto)
@@ -611,7 +614,7 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
   - Imágenes mediante carga, arrastrar y soltar o portapapeles
   - Imágenes de tableros importados
   - Imágenes en miniatura
-  - Archivos adjuntos, imágenes en comentarios, fotos de perfil y pistas de audio
+  - Archivos adjuntos, imágenes y mensajes de voz en comentarios, fotos de perfil, pistas de audio e imágenes de paquetes de plantillas
   - Archivos SVG para los paquetes de formas de la administración y para formas propias
 - **Cómo se comprueba:**
   - Con ClamAV mediante el protocolo clamd. En la configuración con Docker, ClamAV se ejecuta como servicio propio y
@@ -723,6 +726,7 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
 - Sin una contraseña de base de datos definida, docker-compose no arranca.
 - Para el funcionamiento en internet hace falta delante un proxy inverso con HTTPS (p. ej., Caddy, nginx, Traefik). Establece entonces
   `TRUST_PROXY=1` y `PUBLIC_URL`.
+- Si aumentas el límite de audio y vídeo (25 MB por defecto) o de los archivos adjuntos, el proxy inverso también debe admitir ese tamaño, por ejemplo nginx con `client_max_body_size 40m;`, igual que ClamAV (`StreamMaxLength`, `MaxFileSize`).
 
 ### Direcciones IP reales en el registro
 
@@ -782,12 +786,13 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_files` | Archivos adjuntos (contenido, nombre, tipo, tamaño, vista previa de PDF); se eliminan a los 7 días si no tienen referencia |
 | `board_polls` | Resultados de encuestas rápidas (solo totales, sin votos individuales) |
 | `user_templates` | Plantillas propias y de equipo |
+| `area_templates` | Plantillas para áreas enteras (varios tableros cada una) |
 | `template_links` | Enlaces de plantilla de los tableros (solo como hash) con caducidad y número de copias |
 | `webhooks` | Conexiones con chats (dirección, formato, eventos, último estado) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat del tablero: mensajes, reacciones, posición de lectura por persona |
 | `api_tokens` | Tokens de acceso personales para la API (solo como hash) con nombre, alcance, caducidad y último uso |
 | `board_favorites` | Qué tableros ha marcado cada persona con una estrella |
-| `comment_images` | Imágenes de los comentarios; se eliminan a los 7 días si no tienen referencia |
+| `comment_images` | Imágenes y mensajes de voz de los comentarios; se eliminan a los 7 días si no tienen referencia |
 | `comment_follows` | Qué hilos de comentarios sigue cada persona |
 | `comment_marks` | Hilos que una persona ha fijado o marcado como no leídos |
 | `user_avatars` | Imágenes de perfil |
@@ -838,7 +843,7 @@ lib/
   boards.js            Zugriffsrechte, Board-Cache, verzögertes Speichern, Echtzeit-Räume, Long-Polling,
                        privater Modus, Schätzrunden, Versionen, Moderation
   comments.js          Kommentar-Operationen (Autorschaft, Erwähnungen, Zuweisung)
-  comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
+  comment-images.js    Bilder und Sprachnachrichten in Kommentaren (Prüfung, Grenzen, Aufräumen)
   board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
   comment-marks.js     Angeheftete und als ungelesen gemerkte Threads
@@ -859,6 +864,10 @@ lib/
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
+  area-templates.js, board-links.js, copy-jobs.js  Vorlagen für ganze Bereiche, Verweise zwischen Boards, lange Vorgänge
+  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
+  side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
+  send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen

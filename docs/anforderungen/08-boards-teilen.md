@@ -258,6 +258,7 @@
   - Private Elemente anderer und verborgene Bereiche erscheinen nicht, auch nicht in der Zahl der Treffer. Autoren werden nicht genannt.
   - Höchstens 30 Boards, zuletzt bearbeitete zuerst; gibt es mehr, steht das dabei. Gäste haben keine Übersicht und keine Suche.
   - Nach dem Update auf 4.27.0 trägt der Server den Suchtext vorhandener Elemente im Hintergrund nach, ohne den Start zu verzögern.
+  - Geändert in 4.47.0: Auch die Rückseiten von Wendekarten werden durchsucht.
 
 ### REQ-BOARD-021 Mitbesitzer
 - **Seit:** 4.29.0 · **Priorität:** Soll · **Status:** umgesetzt

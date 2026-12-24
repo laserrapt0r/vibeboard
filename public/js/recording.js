@@ -5,11 +5,8 @@ import { h, api, ICONS, toast, modal, relTime, confirmDialog, throttle } from '.
 import { app, $, stage, toWorld, toScreen, visibleRect, viewFor, applyView } from './core.js';
 import { currentSidePanel, renderSidePanel, showSidePanel } from './ui.js';
 import { addLaser } from './collab.js';
+import { clock as fmt, pickMime, recordMic } from './voice.js';
 
-const fmt = (ms) => {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
 const enabled = () => app.features && app.features.recordings !== false;
 const canRecord = () => enabled() && app.canComment && !app.contributor;
 
@@ -19,16 +16,11 @@ const canRecord = () => enabled() && app.canComment && !app.contributor;
 
 let rec = null;
 
-function pickMime() {
-  if (!window.MediaRecorder) return null;
-  return ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported(m)) || null;
-}
-
 function openRecordDialog() {
   if (rec) return;
   if (app.sync.incognito) return toast(T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'), 4000);
   const title = h('input', { type: 'text', maxlength: 120, placeholder: T('z. B. Rundgang durch die Architektur'), value: '' });
-  const mic = h('input', { type: 'checkbox', checked: !!pickMime() && !!navigator.mediaDevices, disabled: !pickMime() || !navigator.mediaDevices });
+  const mic = h('input', { type: 'checkbox', checked: !!pickMime(), disabled: !pickMime() });
   const max = (app.features && app.features.recordingMaxMinutes) || 10;
   const form = h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
@@ -71,18 +63,12 @@ async function start(title, withMic) {
   // Belegt schon während der Mikrofon-Abfrage: Ein zweiter Start ergäbe zwei Aufnahmen nebeneinander
   if (rec) return;
   rec = { starting: true };
-  let stream = null, recorder = null, chunks = [];
-  const mime = pickMime();
-  if (withMic && mime) {
+  let mic = null;
+  if (withMic && pickMime()) {
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      recorder = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 });
-      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-      recorder.start(1000);
+      mic = await recordMic();
     } catch {
       toast(T('Kein Zugriff auf das Mikrofon – es wird ohne Ton aufgezeichnet'), 5000);
-      stream = null;
-      recorder = null;
     }
   }
   const t0 = performance.now();
@@ -107,7 +93,7 @@ async function start(title, withMic) {
   stage.addEventListener('pointerleave', onLeave);
   const bar = h('div', { id: 'rec-bar', class: 'panel' },
     h('span', { class: 'rec-dot' }), h('b', {}, T('Aufnahme')), h('span', { class: 'rec-time' }, '0:00'), h('span', { class: 'muted small' }, `/ ${fmt(max)}`),
-    stream ? h('span', { class: 'rec-mic', html: ICONS.mic, title: T('Mit Ton') }) : null,
+    mic ? h('span', { class: 'rec-mic', html: ICONS.mic, title: T('Mit Ton') }) : null,
     h('button', { class: 'btn small primary', onclick: () => stop(true) }, T('Beenden & speichern')),
     h('button', { class: 'btn small', onclick: async () => {
       if (await confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true)) stop(false);
@@ -130,14 +116,9 @@ async function start(title, withMic) {
     app.off('view', onView);
     app.off('laser', onLaser);
     let audio = null;
-    if (recorder) {
-      await new Promise((res) => {
-        recorder.onstop = res;
-        recorder.stop();
-      });
-      stream.getTracks().forEach((x) => x.stop());
-      if (save && chunks.length) {
-        const blob = new Blob(chunks, { type: recorder.mimeType.split(';')[0] });
+    if (mic) {
+      const blob = await mic.stop();
+      if (save && blob) {
         audio = await new Promise((res) => {
           const fr = new FileReader();
           fr.onload = () => res(fr.result);

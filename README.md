@@ -90,7 +90,7 @@ All content in the screenshots is sample data.
 | **Stickers** | Emojis as freely placeable elements, plus colored dots that stick to an element and can be counted |
 | **Flip cards** | Notes with a front and a back; flipping applies to everyone |
 | **Links** | Attach a URL to elements, or link to another element or frame of the same board (a click jumps there, “Back” returns) |
-| **Comments** | Threads anywhere or attached to an element (they follow it), @mentions with suggestion list and notification, “Done” status, assign as a task (with due date), comment overview with the “Assigned to me” filter, attached images, follow single or all threads, emoji reactions, labels with filter, mark decisions and collapse threads, pin threads, @all |
+| **Comments** | Threads anywhere or attached to an element (they follow it), @mentions with suggestion list and notification, “Done” status, assign as a task (with due date), comment overview with the “Assigned to me” filter, attached images, follow single or all threads, emoji reactions, labels with filter, mark decisions and collapse threads, pin threads, voice messages (off by default), @all |
 
 Pasting multi-line text into the board automatically creates one note per line.
 
@@ -203,6 +203,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **File attachments:** Place PDF, Word, Excel, PowerPoint, OpenDocument, text, CSV and JSON files on the board; PDFs
   with a preview of the first page and a viewer (pdf.js), all with virus scan and as a download. A list shows every file on
   the board with its size, origin and places, and lets you delete it.
+- **Audio and video:** Place MP4, WebM, MOV, MP3, M4A, OGG and WAV on the board and play them there. Nothing starts by itself and nothing is converted: what plays depends on the browser. Permissions are checked for every part of a file.
 - **Insert from a web address:** The server fetches a public picture or document and puts it on the board. Off by default.
 - **Embed boards in other pages:** Show a board or a single frame on your intranet, view only and without an account, with expiry and revocable at any time. Off by default; the administration names the allowed sites.
 - **Conference for a board:** Add a video conference address or create a randomly named room on your own server (for example Jitsi). It opens in a new tab; no external scripts, no names passed on. Off by default.
@@ -231,12 +232,14 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **News per board:** A timeline with new members, reviews and your own status updates, to subscribe to and to print as a PDF.
 - **Activity feed:** On request, the start page shows new boards, status updates and ongoing sessions on shared boards, without times or any analysis of individuals. Off by default.
 - **Template links:** Anyone with an account who has the link gets their own copy of a board after confirming, without access to the original. Expiring, revocable, off by default.
+- **Templates for whole areas:** Save a folder with up to 30 boards as one template and create all of them again in one go. Links between the boards then lead to the new ones.
+- **Template packages:** Export your own templates as a file and import them into another installation. Files are checked like uploads, no service is involved.
 - **Warning about external links:** On request, the real destination is shown before an external site opens; the administration can enforce it. Off by default.
 - **Archive boards:** Archived boards are read-only for everyone and leave the normal views; they can still be read, exported and copied, and the owner can bring them back at any time.
 - **Passwords for links:** Protect link sharing and guest links with an additional password; the administration can require one for new links. Changing it locks out everyone who came in through the link.
 - **Shared management:** Owners can let editors manage participants, and set who may copy and export a board's content (no technical copy protection, as the browser receives the content for display).
 - **Co-owners:** Several people can be responsible for a board; only the owner can delete it, transfer it or appoint co-owners.
-- **Storage quota:** The administration can limit how much storage the files, comment images and recordings of one account use; everyone sees their own usage in the profile.
+- **Storage quota:** The administration can limit how much storage the files, images and voice messages in comments, recordings and area templates of one account use; everyone sees their own usage in the profile.
 - **Sharing rules:** The administration sets the highest level for link sharing, ends link shares nobody uses, and chooses the suggested role for invitations.
 - **Team invitation links:** Team admins create links with an expiry and a maximum number of joins. People join after signing in and confirming, always as plain members. Off by default.
 - **Teams by email domain:** The administration assigns domains to a team; people with a confirmed address of that domain become members when they sign in.
@@ -548,7 +551,7 @@ At `/admin`, for administrators only:
   allowed domains, mandatory two-factor for admins, sign-out after inactivity (off by default)
 - **Collaboration:** Emails for mentions, team invitation links (off by default), teams by email domain, guest access (off by default) and its maximum validity, the “Contributions”
   guest level (off by default) and its note limit, who may create
-  teams, allow recordings and their maximum duration, file attachments and maximum file size, retention in the trash,
+  teams, allow recordings and their maximum duration, file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
   webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key) and the hosts whose
   content may be embedded (none by default), embedding boards in other sites (off by default) and conferences (off by default)
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
@@ -603,7 +606,7 @@ The interface, templates, error messages and emails are available in English, Ge
   - Images via upload, drag & drop or clipboard
   - Images in imported boards
   - Thumbnails
-  - File attachments, images in comments, profile pictures and audio tracks
+  - File attachments, images and voice messages in comments, profile pictures, audio tracks, and images in template packages
   - SVG files for the administration’s shape packs and for custom shapes
 - **How it is checked:**
   - With ClamAV via the clamd protocol. In the Docker setup ClamAV runs as its own service and updates its
@@ -715,6 +718,7 @@ The interface, templates, error messages and emails are available in English, Ge
 - Without a database password set, docker-compose does not start.
 - For operation on the internet, a reverse proxy with HTTPS belongs in front (e.g. Caddy, nginx, Traefik). Then set
   `TRUST_PROXY=1` and `PUBLIC_URL`.
+- If you raise the limit for audio and video (25 MB by default) or attachments, the reverse proxy must accept the size too, e.g. nginx with `client_max_body_size 40m;`, as must ClamAV (`StreamMaxLength`, `MaxFileSize`).
 
 ### Real IP addresses in the log
 
@@ -774,12 +778,13 @@ All data is stored in your own PostgreSQL database:
 | `board_files` | File attachments (content, name, type, size, PDF preview); removed after 7 days without a reference |
 | `board_polls` | Results of quick polls (only totals, no individual votes) |
 | `user_templates` | Own and team templates |
+| `area_templates` | Templates for whole areas (several boards each) |
 | `template_links` | Template links of boards (only as a hash) with expiry and number of copies |
 | `webhooks` | Chat integrations (address, format, events, last status) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board chat: messages, reactions, read position per person |
 | `api_tokens` | Personal access tokens for the API (only as a hash) with name, scope, expiry and last use |
 | `board_favorites` | Which boards a person has starred |
-| `comment_images` | Images in comments; removed after 7 days without a reference |
+| `comment_images` | Images and voice messages in comments; removed after 7 days without a reference |
 | `comment_follows` | Which comment threads a person follows |
 | `comment_marks` | Threads a person has pinned or marked as unread |
 | `user_avatars` | Profile pictures |
@@ -830,7 +835,7 @@ lib/
   boards.js            Zugriffsrechte, Board-Cache, verzögertes Speichern, Echtzeit-Räume, Long-Polling,
                        privater Modus, Schätzrunden, Versionen, Moderation
   comments.js          Kommentar-Operationen (Autorschaft, Erwähnungen, Zuweisung)
-  comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
+  comment-images.js    Bilder und Sprachnachrichten in Kommentaren (Prüfung, Grenzen, Aufräumen)
   board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
   comment-marks.js     Angeheftete und als ungelesen gemerkte Threads
@@ -851,6 +856,10 @@ lib/
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
+  area-templates.js, board-links.js, copy-jobs.js  Vorlagen für ganze Bereiche, Verweise zwischen Boards, lange Vorgänge
+  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
+  side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
+  send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen

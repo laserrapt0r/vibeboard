@@ -93,7 +93,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 | **Stickers** | Emojis comme éléments librement positionnables, et gommettes de couleur qui adhèrent à un élément et se comptent |
 | **Cartes recto verso** | Notes avec un recto et un verso ; la carte se retourne pour tout le monde |
 | **Liens** | Associer une URL à des éléments ou renvoyer vers un autre élément ou cadre du même tableau (un clic y mène, « Retour » ramène) |
-| **Commentaires** | Fils de discussion n'importe où ou liés à un élément (ils le suivent), @mentions avec liste de suggestions et notification, statut « Terminé », attribution comme tâche (avec échéance), aperçu des commentaires avec le filtre « Attribué à moi », images jointes, suivi de certains fils ou de tous, réactions par émoji, étiquettes avec filtre, marquage des décisions et repli des fils, fils épinglés, @tous |
+| **Commentaires** | Fils de discussion n'importe où ou liés à un élément (ils le suivent), @mentions avec liste de suggestions et notification, statut « Terminé », attribution comme tâche (avec échéance), aperçu des commentaires avec le filtre « Attribué à moi », images jointes, suivi de certains fils ou de tous, réactions par émoji, étiquettes avec filtre, marquage des décisions et repli des fils, fils épinglés, messages vocaux (désactivés par défaut), @tous |
 
 Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une note par ligne.
 
@@ -211,6 +211,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Pièces jointes :** Déposez sur le tableau des fichiers PDF, Word, Excel, PowerPoint, OpenDocument, texte, CSV et JSON ;
   les PDF avec aperçu de la première page et visionneuse (pdf.js), le tout avec analyse antivirus et en téléchargement. Une liste montre tous les fichiers du
   tableau avec leur taille, leur origine et leurs emplacements, et permet de les supprimer.
+- **Audio et vidéo :** Déposez des fichiers MP4, WebM, MOV, MP3, M4A, OGG et WAV sur le tableau et lisez-les sur place. Rien ne démarre tout seul et rien n'est converti : la lecture dépend du navigateur. Les droits sont vérifiés pour chaque partie d'un fichier.
 - **Insérer depuis une adresse web :** Le serveur télécharge une image ou un document public et le place sur le tableau. Désactivé par défaut.
 - **Recherche d’images (désactivée par défaut) :** cherchez sur Pixabay depuis le tableau. Le serveur envoie les requêtes avec votre propre clé d’API, et une copie vérifiée arrive sur le tableau.
 - **Formes personnelles :** importez des dessins SVG pour vous ou votre équipe et placez-les depuis le panneau des formes. Chaque fichier est nettoyé ; le tableau reçoit une copie.
@@ -239,12 +240,14 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Actualités par tableau :** Une chronologie avec les nouveaux membres, les vérifications et vos messages d’état, à suivre et à imprimer en PDF.
 - **Fil d’activité :** Sur demande, la page d’accueil affiche les nouveaux tableaux, les messages d’état et les sessions en cours sur les tableaux communs, sans heures ni évaluation des personnes. Désactivé par défaut.
 - **Lien de modèle :** Toute personne disposant d’un compte et du lien obtient, après confirmation, sa propre copie du tableau, sans accès à l’original. Limité dans le temps, révocable, désactivé par défaut.
+- **Modèles pour des espaces entiers :** Enregistrez un dossier de 30 tableaux au maximum comme un seul modèle et recréez-les tous en une fois. Les liens entre les tableaux mènent alors aux nouveaux.
+- **Paquets de modèles :** Exportez vos modèles dans un fichier et importez-les dans une autre installation. Les fichiers sont vérifiés comme tout envoi, sans service externe.
 - **Avertissement pour les liens externes :** Sur demande, la destination réelle s’affiche avant l’ouverture d’un site externe ; l’administration peut l’imposer. Désactivé par défaut.
 - **Archiver des tableaux :** Les tableaux archivés sont en lecture seule pour tous et disparaissent des vues habituelles ; ils restent lisibles, exportables et copiables, et le propriétaire peut les restaurer à tout moment.
 - **Mot de passe pour les liens :** Protéger le partage par lien et les liens invités par un mot de passe supplémentaire ; l’administration peut l’exiger pour les nouveaux liens. Le modifier retire l’accès à toutes les personnes entrées par le lien.
 - **Gestion partagée :** Le propriétaire peut autoriser les personnes qui modifient à gérer les participants et définir qui peut copier et exporter le contenu (pas de protection technique contre la copie, car le navigateur reçoit le contenu pour l’afficher).
 - **Copropriétaires :** Plusieurs personnes peuvent être responsables d’un tableau ; seul le propriétaire peut le supprimer, le transférer ou nommer des copropriétaires.
-- **Quota de stockage :** l'administration peut limiter l'espace occupé par les fichiers, images de commentaires et enregistrements d'un compte ; chacun voit sa propre utilisation dans son profil.
+- **Quota de stockage :** l'administration peut limiter l'espace occupé par les fichiers, les images et messages vocaux des commentaires, les enregistrements et les modèles d'espaces d'un compte ; chacun voit sa propre utilisation dans son profil.
 - **Règles de partage :** L’administration fixe le niveau maximal du partage par lien, met fin aux partages inutilisés et choisit le rôle proposé lors de l’invitation.
 - **Liens d’invitation d’équipe :** Les responsables d’une équipe créent des liens avec une expiration et un nombre maximal d’adhésions. On rejoint l’équipe après connexion et confirmation, toujours comme simple membre. Désactivé par défaut.
 - **Équipes par domaine d’e-mail :** L’administration associe des domaines à une équipe ; toute personne ayant une adresse confirmée de ce domaine en devient membre à la connexion.
@@ -558,7 +561,7 @@ Sous `/admin`, réservé aux administrateurs :
 - **Sécurité :** Longueur minimale du mot de passe, comparaison avec « Have I Been Pwned », adresses jetables, domaines
   bloqués ou autorisés, deux facteurs obligatoires pour les administrateurs, déconnexion après inactivité (désactivée par défaut)
 - **Collaboration :** E-mails pour les mentions, liens d’invitation d’équipe (désactivés par défaut), équipes par domaine d’e-mail, accès invité (désactivé par défaut) et sa durée de validité maximale, le niveau invité « Contributions » (désactivé par défaut) et sa limite de notes, qui peut
-  créer des équipes, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, conservation
+  créer des équipes, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, audio et vidéo (activés par défaut) et leur taille maximale, messages vocaux dans les commentaires (désactivés par défaut) et leur durée maximale, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
   et insertion depuis des adresses web (désactivés par défaut), formes personnelles de personnes et d’équipes (activées par défaut), recherche d’images (désactivée par défaut, nécessite votre propre clé) et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
   intégration de tableaux dans d’autres sites (désactivée par défaut) et conférences (désactivées par défaut)
@@ -614,7 +617,7 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
   - Images par téléversement, glisser-déposer ou presse-papiers
   - Images dans les tableaux importés
   - Vignettes
-  - Pièces jointes, images dans les commentaires, photos de profil et pistes audio
+  - Pièces jointes, images et messages vocaux dans les commentaires, photos de profil, pistes audio et images des paquets de modèles
   - Fichiers SVG pour les packs de formes de l’administration et pour les formes personnelles
 - **Comment la vérification s'effectue :**
   - Avec ClamAV via le protocole clamd. Dans la configuration Docker, ClamAV s'exécute comme service distinct et met à jour ses
@@ -726,6 +729,7 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
 - Sans mot de passe de base de données défini, docker-compose ne démarre pas.
 - Pour une exploitation sur internet, un reverse proxy avec HTTPS doit être placé en amont (p. ex. Caddy, nginx, Traefik). Définissez alors
   `TRUST_PROXY=1` et `PUBLIC_URL`.
+- Si vous augmentez la limite pour l'audio et la vidéo (25 Mo par défaut) ou les pièces jointes, le proxy inverse doit aussi accepter cette taille, par exemple nginx avec `client_max_body_size 40m;`, de même que ClamAV (`StreamMaxLength`, `MaxFileSize`).
 
 ### Adresses IP réelles dans le journal
 
@@ -785,12 +789,13 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_files` | Pièces jointes (contenu, nom, type, taille, aperçu PDF) ; supprimées après 7 jours sans référence |
 | `board_polls` | Résultats des sondages rapides (uniquement les totaux, pas de voix individuelles) |
 | `user_templates` | Modèles personnels et d'équipe |
+| `area_templates` | Modèles pour des espaces entiers (plusieurs tableaux chacun) |
 | `template_links` | Liens de modèle des tableaux (uniquement sous forme de hash) avec expiration et nombre de copies |
 | `webhooks` | Connexions aux messageries (adresse, format, événements, dernier statut) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Chat du tableau : messages, réactions, position de lecture par personne |
 | `api_tokens` | Jetons d’accès personnels pour l’API (uniquement sous forme de hash) avec nom, portée, expiration et dernière utilisation |
 | `board_favorites` | Quels tableaux une personne a marqués d’une étoile |
-| `comment_images` | Images des commentaires ; supprimées après 7 jours sans référence |
+| `comment_images` | Images et messages vocaux des commentaires ; supprimées après 7 jours sans référence |
 | `comment_follows` | Quels fils de commentaires une personne suit |
 | `comment_marks` | Fils qu’une personne a épinglés ou marqués comme non lus |
 | `user_avatars` | Photos de profil |
@@ -841,7 +846,7 @@ lib/
   boards.js            Zugriffsrechte, Board-Cache, verzögertes Speichern, Echtzeit-Räume, Long-Polling,
                        privater Modus, Schätzrunden, Versionen, Moderation
   comments.js          Kommentar-Operationen (Autorschaft, Erwähnungen, Zuweisung)
-  comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
+  comment-images.js    Bilder und Sprachnachrichten in Kommentaren (Prüfung, Grenzen, Aufräumen)
   board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
   comment-marks.js     Angeheftete und als ungelesen gemerkte Threads
@@ -862,6 +867,10 @@ lib/
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
+  area-templates.js, board-links.js, copy-jobs.js  Vorlagen für ganze Bereiche, Verweise zwischen Boards, lange Vorgänge
+  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
+  side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
+  send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen

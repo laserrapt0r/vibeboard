@@ -654,7 +654,7 @@ async function request(url, { method = 'GET', body, raw, as } = {}) {
 }
 
 // Beitrag eines Kommentars in einer Zeile; ein Bild ohne Text bekommt ein Zeichen (wie messageLabel in lib/activity.js)
-export const messageLabel = (m) => String(m?.text || (m?.images?.length ? '🖼️' : ''));
+export const messageLabel = (m) => String(m?.text || (m?.images?.length ? '🖼️' : m?.voice ? '🎤' : ''));
 
 export async function logout() {
   const r = await api('/api/auth/logout', { method: 'POST' }).catch(() => null);
@@ -1019,3 +1019,6 @@ export const ICONS = {
   star: I('<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>'),
   archive: I('<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/>'),
 };
+
+// Ton- und Videodateien, die ein Board annimmt. Gleiche Liste in lib/files.js (MEDIA).
+export const MEDIA_ACCEPT = ',.mp4,.webm,.mov,.mp3,.m4a,.ogg,.wav';

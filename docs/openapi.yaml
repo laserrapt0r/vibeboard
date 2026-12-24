@@ -317,9 +317,10 @@ components:
             properties:
               id: { type: [string, "null"] }
               author: { type: string }
-              text: { type: string, description: Empty if the message only contains images }
+              text: { type: string, description: Empty if the message only contains images or a voice message }
               createdAt: { type: [string, "null"], format: date-time }
               imageCount: { type: integer, description: Number of attached images. The images themselves are not available through the API. }
+              voiceMessage: { type: boolean, description: Whether the message has a voice message. The recording itself is not available through the API. }
     ElementType:
       type: string
       enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector, pen, file, chart, scale]

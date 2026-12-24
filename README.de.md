@@ -92,7 +92,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 | **Sticker** | Emojis als frei platzierbare Elemente, dazu farbige Punkte, die an Elementen haften und sich auszählen lassen |
 | **Wendekarten** | Notizen mit Vorder- und Rückseite; umgedreht wird für alle |
 | **Links** | URL an Elemente hängen oder auf ein anderes Element bzw. einen Frame desselben Boards verweisen (ein Klick springt hin, „Zurück“ führt wieder her) |
-| **Kommentare** | Threads an beliebiger Stelle oder am Element (sie folgen ihm), @Erwähnungen mit Vorschlagsliste und Benachrichtigung, „Erledigt“-Status, als Aufgabe zuweisen (mit Fälligkeit), Kommentarübersicht mit Filter „Mir zugewiesen“, Bilder anhängen, einzelnen oder allen Threads folgen, Emoji-Reaktionen, Labels mit Filter, Entscheidungen kennzeichnen und Threads einklappen, Threads anheften, @Alle |
+| **Kommentare** | Threads an beliebiger Stelle oder am Element (sie folgen ihm), @Erwähnungen mit Vorschlagsliste und Benachrichtigung, „Erledigt“-Status, als Aufgabe zuweisen (mit Fälligkeit), Kommentarübersicht mit Filter „Mir zugewiesen“, Bilder anhängen, einzelnen oder allen Threads folgen, Emoji-Reaktionen, Labels mit Filter, Entscheidungen kennzeichnen und Threads einklappen, Threads anheften, Sprachnachrichten (standardmäßig aus), @Alle |
 
 Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeile.
 
@@ -204,6 +204,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Dateianhänge:** PDF, Word, Excel, PowerPoint, OpenDocument, Text, CSV und JSON auf das Board legen; PDFs mit
   Vorschau der ersten Seite und Betrachter (pdf.js), alles mit Virenscan und als Download. Eine Liste zeigt alle Dateien
   des Boards mit Größe, Herkunft und Fundstellen und löscht sie auf Wunsch.
+- **Ton und Video:** MP4, WebM, MOV, MP3, M4A, OGG und WAV auf das Board legen und dort abspielen. Nichts startet von selbst und nichts wird umgewandelt: Was läuft, hängt vom Browser ab. Die Rechte gelten für jeden Teil einer Datei neu.
 - **Über Webadresse einfügen:** Der Server lädt ein öffentliches Bild oder Dokument und legt es auf das Board. Standardmäßig aus.
 - **Boards in andere Seiten einbetten:** Ein Board oder einen einzelnen Frame im Intranet zeigen, nur zum Ansehen und ohne Konto, befristbar und jederzeit widerrufbar. Standardmäßig aus; die Administration nennt die erlaubten Seiten.
 - **Konferenz zum Board:** Die Adresse einer Videokonferenz hinterlegen oder einen Raum mit zufälligem Namen auf dem eigenen Server erzeugen (zum Beispiel Jitsi). Sie öffnet sich in einem neuen Tab, ohne fremde Skripte und ohne Namen weiterzugeben. Standardmäßig aus.
@@ -232,12 +233,14 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Neuigkeiten je Board:** Eine Zeitleiste mit neuen Mitgliedern, Prüfungen und eigenen Statusmeldungen, zum Abonnieren und als PDF zum Drucken.
 - **Aktivitätsfeed:** Die Startseite zeigt auf Wunsch neue Boards, Statusmeldungen und laufende Sitzungen auf gemeinsamen Boards, ohne Uhrzeiten und Auswertung einzelner Personen. Standardmäßig aus.
 - **Vorlagenlink:** Wer ein Konto und den Link hat, erhält nach einer Bestätigung eine eigene Kopie des Boards, ohne Zugriff auf das Original. Befristet, widerrufbar, standardmäßig aus.
+- **Vorlagen für ganze Bereiche:** Einen Ordner mit bis zu 30 Boards als eine Vorlage speichern und alle auf einmal neu anlegen. Links zwischen den Boards führen dann zu den neuen.
+- **Vorlagenpakete:** Eigene Vorlagen als Datei ausgeben und in einer anderen Installation einlesen. Dateien werden wie Uploads geprüft, ein Dienst ist nicht beteiligt.
 - **Warnung vor fremden Links:** Auf Wunsch steht vor dem Öffnen einer fremden Seite das echte Ziel; die Administration kann das erzwingen. Standardmäßig aus.
 - **Boards archivieren:** Archivierte Boards sind für alle schreibgeschützt und verschwinden aus den normalen Ansichten; sie bleiben lesbar, exportierbar und kopierbar, und der Besitzer holt sie jederzeit zurück.
 - **Kennwort für Links:** Link-Freigabe und Gastlinks zusätzlich mit einem Kennwort schützen; die Administration kann es für neue Links verlangen. Eine Änderung sperrt alle aus, die über den Link hineinkamen.
 - **Geteilte Verwaltung:** Besitzer können Bearbeitenden das Verwalten der Teilnehmenden erlauben und festlegen, wer Inhalte kopieren und exportieren darf (kein technischer Kopierschutz, weil der Browser die Inhalte zum Anzeigen erhält).
 - **Mitbesitzer:** Mehrere Personen verantworten ein Board; löschen, übertragen und Mitbesitzer ernennen kann nur der Besitzer.
-- **Speicherkontingent:** Die Administration begrenzt auf Wunsch, wie viel Speicher Dateien, Kommentarbilder und Aufzeichnungen eines Kontos belegen; den eigenen Stand zeigt das Profil.
+- **Speicherkontingent:** Die Administration begrenzt auf Wunsch, wie viel Speicher Dateien, Bilder und Sprachnachrichten in Kommentaren, Aufzeichnungen und Bereichsvorlagen eines Kontos belegen; den eigenen Stand zeigt das Profil.
 - **Freigaberegeln:** Die Administration legt die höchste Stufe für Link-Freigaben fest, beendet ungenutzte und bestimmt die vorgeschlagene Rolle beim Einladen.
 - **Einladungslink für Teams:** Team-Verwaltende erzeugen Links mit Ablauf und Höchstzahl an Beitritten. Beigetreten wird nach Anmeldung und Bestätigung, immer als einfaches Mitglied. Standardmäßig aus.
 - **Teams nach E-Mail-Domain:** Die Administration ordnet einem Team Domains zu; wer eine bestätigte Adresse dieser Domain hat, wird bei der Anmeldung Mitglied.
@@ -548,7 +551,7 @@ Unter `/admin`, nur für Administratoren:
 - **Sicherheit:** Kennwort-Mindestlänge, Abgleich mit „Have I Been Pwned“, Wegwerf-Adressen, gesperrte bzw.
   erlaubte Domains, Zwei-Faktor-Pflicht für Admins, Abmeldung nach Untätigkeit (standardmäßig aus)
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
-  Teams anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Aufbewahrung im
+  Teams anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Ton und Video (standardmäßig an) und ihre größte Datei, Sprachnachrichten in Kommentaren (standardmäßig aus) und ihre Höchstdauer, Aufbewahrung im
   Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel) und
   Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus) und
   Konferenzen (standardmäßig aus)
@@ -604,7 +607,7 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
   - Bilder per Upload, Drag & Drop oder Zwischenablage
   - Bilder in importierten Boards
   - Vorschaubilder
-  - Dateianhänge, Bilder in Kommentaren, Profilbilder und Tonspuren
+  - Dateianhänge, Bilder und Sprachnachrichten in Kommentaren, Profilbilder, Tonspuren und Bilder in Vorlagenpaketen
   - SVG-Dateien für Formenpakete der Administration und für eigene Formen
 - **Wie geprüft wird:**
   - Mit ClamAV über das clamd-Protokoll. Im Docker-Setup läuft ClamAV als eigener Dienst und aktualisiert seine
@@ -717,6 +720,7 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
 - Ohne gesetztes Datenbank-Kennwort startet docker-compose nicht.
 - Für den Betrieb im Internet gehört ein Reverse-Proxy mit HTTPS davor (z. B. Caddy, nginx, Traefik). Setze dann
   `TRUST_PROXY=1` und `PUBLIC_URL`.
+- Erhöhst du die Grenze für Ton und Video (Standard 25 MB) oder Dateianhänge, muss auch der Reverse-Proxy die Größe zulassen, etwa nginx mit `client_max_body_size 40m;`, und ebenso ClamAV (`StreamMaxLength`, `MaxFileSize`).
 
 ### Echte IP-Adressen im Protokoll
 
@@ -776,12 +780,13 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `board_files` | Dateianhänge (Inhalt, Name, Typ, Größe, PDF-Vorschau); ohne Verweis nach 7 Tagen entfernt |
 | `board_polls` | Ergebnisse von Schnellumfragen (nur Gesamtergebnisse, keine Einzelstimmen) |
 | `user_templates` | Eigene und Team-Vorlagen |
+| `area_templates` | Vorlagen für ganze Bereiche (je mehrere Boards) |
 | `template_links` | Vorlagenlinks von Boards (nur als Hash) mit Ablauf und Zahl der Kopien |
 | `webhooks` | Chat-Anbindungen (Adresse, Format, Ereignisse, letzter Status) |
 | `board_chat`, `board_chat_reactions`, `board_chat_reads` | Board-Chat: Nachrichten, Reaktionen, Lesestand je Person |
 | `api_tokens` | Persönliche Zugriffstokens für die API (nur als Hash) mit Bezeichnung, Umfang, Ablauf und letzter Verwendung |
 | `board_favorites` | Welche Boards eine Person mit einem Stern markiert hat |
-| `comment_images` | Bilder in Kommentaren; ohne Verweis nach 7 Tagen entfernt |
+| `comment_images` | Bilder und Sprachnachrichten in Kommentaren; ohne Verweis nach 7 Tagen entfernt |
 | `comment_follows` | Welchen Kommentar-Threads eine Person folgt |
 | `comment_marks` | Threads, die eine Person angeheftet oder als ungelesen gemerkt hat |
 | `user_avatars` | Profilbilder |
@@ -832,7 +837,7 @@ lib/
   boards.js            Zugriffsrechte, Board-Cache, verzögertes Speichern, Echtzeit-Räume, Long-Polling,
                        privater Modus, Schätzrunden, Versionen, Moderation
   comments.js          Kommentar-Operationen (Autorschaft, Erwähnungen, Zuweisung)
-  comment-images.js    Bilder in Kommentaren (Prüfung, Grenzen, Aufräumen)
+  comment-images.js    Bilder und Sprachnachrichten in Kommentaren (Prüfung, Grenzen, Aufräumen)
   board-follows.js     Änderungen an Boards abonnieren und gebündelt melden
   comment-follows.js   Kommentar-Threads folgen
   comment-marks.js     Angeheftete und als ungelesen gemerkte Threads
@@ -853,6 +858,10 @@ lib/
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
+  area-templates.js, board-links.js, copy-jobs.js  Vorlagen für ganze Bereiche, Verweise zwischen Boards, lange Vorgänge
+  template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
+  side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
+  send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge
   sanitize.js          Prüfung von Board-Elementen

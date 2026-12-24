@@ -725,6 +725,10 @@ async function collab() {
   const recordingMax = h('input', { type: 'number', min: 1, max: 30, value: c.recordingMaxMinutes });
   const files = h('input', { type: 'checkbox', checked: c.files });
   const fileMax = h('input', { type: 'number', min: 1, max: 100, value: c.fileMaxMb });
+  const media = h('input', { type: 'checkbox', checked: c.media, id: 'media-on' });
+  const mediaMax = h('input', { type: 'number', min: 1, max: 100, value: c.mediaMaxMb, id: 'media-max' });
+  const voiceComments = h('input', { type: 'checkbox', checked: c.voiceComments, id: 'voice-comments' });
+  const voiceMax = h('input', { type: 'number', min: 10, max: 300, value: c.voiceMaxSeconds, id: 'voice-max' });
   const storageMax = h('input', { type: 'number', min: 0, max: 10000000, value: c.storageMaxMb });
   const trashDays = h('input', { type: 'number', min: 1, max: 365, value: c.trashDays });
   const webhooks = h('input', { type: 'checkbox', checked: c.webhooks });
@@ -758,7 +762,7 @@ async function collab() {
         mentionEmails: mentionEmails.checked, chat: chat.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
         teamCreation: teamCreation.value, teamLinks: teamLinks.checked, templateLinks: templateLinks.checked, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
-        files: files.checked, fileMaxMb: Number(fileMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
+        files: files.checked, fileMaxMb: Number(fileMax.value), media: media.checked, mediaMaxMb: Number(mediaMax.value), voiceComments: voiceComments.checked, voiceMaxSeconds: Number(voiceMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
         activityFeed: activityFeed.checked, feedNames: feedNames.checked,
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, urlImports: urlImports.checked, ownShapes: ownShapes.checked, embedHosts: embedHosts.value,
         boardEmbeds: boardEmbeds.checked, boardEmbedSites: boardEmbedSites.value, conference: conference.checked, conferenceServer: conferenceServer.value.trim(),
@@ -808,11 +812,18 @@ async function collab() {
     h('label', { class: 'check' }, recordings, T('Aufzeichnungen erlauben (Ansicht, Zeiger, Laser – optional mit Ton)')),
     h('label', {}, T('Längste Aufzeichnung (Minuten)'), recordingMax),
     h('p', { class: 'muted small' }, T('Tonspuren werden wie Uploads auf Schadsoftware geprüft und bis zum Löschen der Aufzeichnung gespeichert.'))),
+  h('fieldset', {}, h('legend', {}, T('Sprachnachrichten')),
+    h('label', { class: 'check' }, voiceComments, T('Sprachnachrichten in Kommentaren erlauben')),
+    h('label', {}, T('Längste Sprachnachricht (Sekunden)'), voiceMax),
+    h('p', { class: 'muted small' }, T('Aufnehmen können Personen mit Konto, die kommentieren dürfen, abspielen alle mit Zugriff auf das Board. Es gibt keine Umschrift in Text. Beim Abschalten bleiben vorhandene Nachrichten hörbar, bis ihr Kommentar gelöscht wird. Stimmen sind personenbezogene Daten: Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   h('fieldset', {}, h('legend', {}, T('Dateianhänge')),
     h('label', { class: 'check' }, files, T('Dateien auf Boards erlauben (PDF, Word, Excel, PowerPoint, OpenDocument, Text, CSV, JSON)')),
     h('label', {}, T('Größte Datei (MB)'), fileMax),
+    h('label', { class: 'check' }, media, T('Auch Ton und Video erlauben (MP4, WebM, MOV, MP3, M4A, OGG, WAV)')),
+    h('label', {}, T('Größte Ton- oder Videodatei (MB)'), mediaMax),
+    h('p', { class: 'muted small' }, T('Aufnahmen werden nicht umgewandelt: Ob eine Datei läuft, hängt vom Browser ab. Größere Werte müssen auch ein vorgeschalteter Proxy und der Virenscanner zulassen.')),
     h('label', {}, T('Speicher je Konto (MB, 0 = unbegrenzt)'), storageMax),
-    h('p', { class: 'muted small' }, T('Zählt Dateianhänge, Bilder in Kommentaren und Aufzeichnungen auf allen Boards, auch im Papierkorb. Kopien zählen für das Konto, dem die Kopie gehört. Wer schon darüber liegt, behält alles, kann aber nichts Neues hochladen.')),
+    h('p', { class: 'muted small' }, T('Zählt Dateianhänge, Bilder und Sprachnachrichten in Kommentaren und Aufzeichnungen auf allen Boards, auch im Papierkorb. Kopien zählen für das Konto, dem die Kopie gehört. Wer schon darüber liegt, behält alles, kann aber nichts Neues hochladen.')),
     h('p', { class: 'muted small' }, T('Der Dateityp wird am Inhalt erkannt, jede Datei auf Schadsoftware geprüft und immer als Download ausgeliefert. Nicht mehr verwendete Dateien werden nach sieben Tagen entfernt.'))),
   h('fieldset', {}, h('legend', {}, T('Eigene Formen')),
     h('label', { class: 'check' }, ownShapes, T('Personen und Teams dürfen eigene Formen (SVG) hochladen')),

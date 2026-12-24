@@ -13,7 +13,7 @@ const walk = require('acorn-walk');
 const ROOT = path.join(__dirname, '..');
 // Ausdrücklich genannt, damit z. B. ein vergessener Import namens „name“ oder „status“ nicht als window.name durchgeht
 const BROWSER = `window self document location history navigator screen localStorage sessionStorage indexedDB caches crypto performance console
-  fetch Request Response Headers URL URLSearchParams FormData Blob File FileReader AbortController AbortSignal EventSource WebSocket BroadcastChannel Worker
+  fetch XMLHttpRequest Request Response Headers URL URLSearchParams FormData Blob File FileReader AbortController AbortSignal EventSource WebSocket BroadcastChannel Worker
   setTimeout clearTimeout setInterval clearInterval queueMicrotask structuredClone requestAnimationFrame cancelAnimationFrame requestIdleCallback
   addEventListener removeEventListener dispatchEvent Event CustomEvent MouseEvent PointerEvent KeyboardEvent InputEvent WheelEvent TouchEvent
   ClipboardEvent CompositionEvent DragEvent HashChangeEvent DataTransfer ClipboardItem EventTarget Node NodeFilter Element HTMLElement SVGElement Text Range

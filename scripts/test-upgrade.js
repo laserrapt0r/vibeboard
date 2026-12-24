@@ -228,6 +228,16 @@ const SEEDS = {
     await c.query(`INSERT INTO team_invitations (team_id, user_id, role) VALUES ($1, 1, 'external')`, [team]);
     await c.query(`INSERT INTO board_news (board_id, user_id, text) VALUES ('b1', 1, 'Der Entwurf steht')`);
     await c.query(`INSERT INTO notifications (user_id, board_id, kind, element_id) VALUES (1, 'b1', 'board_news', '1')`);
+    // Wendekarte von vor Migration 35: Ihre Rückseite stand noch nicht im Suchtext
+    await c.query(`INSERT INTO elements (board_id, id, data) VALUES ('b-stufe', 'wende', '{"id":"wende","type":"sticky","text":"Vorn","back":"Auflösung"}')`);
+  },
+  35: async (c) => {
+    const card = (await c.query(`SELECT search FROM elements WHERE board_id = 'b-stufe' AND id = 'wende'`)).rows[0];
+    if (!card.search.includes('vorn') || !card.search.includes('auflösung')) throw new Error('Rückseite fehlt im Suchtext: ' + card.search);
+    await c.query(`DELETE FROM elements WHERE board_id = 'b-stufe'`);
+    await c.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data, created_by) VALUES ('b1', 'film0001', 'Film.mp4', 'video/mp4', 4, 'x', '\\x00000020', 1)`);
+    await c.query(`INSERT INTO comment_images (board_id, id, mime, size, w, h, data, created_by, duration_ms) VALUES ('b1', 'stimme01', 'audio/ogg', 4, 0, 0, '\\x4f676753', 1, 4000)`);
+    await c.query(`INSERT INTO area_templates (name, owner_id, boards, board_names, board_count, size, created_by) VALUES ('Projektstart', 1, '[{"name":"Eins","elements":[]}]', '{Eins}', 1, 30, 1)`);
   },
 };
 

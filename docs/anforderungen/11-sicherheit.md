@@ -78,6 +78,7 @@ BSI IT-Grundschutz.
 - **Seit:** 2.0.0, erweitert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
+  - Geändert in 4.47.0: Für Dateianhänge, Sprachnachrichten und Vorlagenpakete gilt statt der 60 s ein Mindesttempo von 64 KB je Sekunde, gemessen über die letzten 20 Sekunden. Große Dateien dürfen so länger brauchen, und niemand belegt mit einzelnen Bytes einen Platz. Bei gewöhnlichen Dateianhängen und Sprachnachrichten gilt das Mindesttempo erst nach 60 s, damit kleine Dateien auch über langsame Leitungen ankommen. Je Person nimmt der Server höchstens drei gewöhnliche Dateianhänge zugleich an, bei Ton und Video einen. Abgewiesene Versuche, für die gerade kein Platz frei war, zählen nicht zu den Uploads je Stunde.
   - Fehlerhafte Eingaben (ungültige Cookies, URLs, IDs) führen zu 400/404, nie zu einem Absturz; unbehandelte Fehler werden protokolliert.
   - Fehlermeldungen an den Client enthalten keine internen Details.
   - Geändert in 4.28.1: Anfragen dürfen höchstens 1 MB groß sein, nur Board-Inhalte, Vorlagen, Bilder und Dateien mehr; angekündigte Übergröße wird vor dem Lesen abgelehnt. Wer empfangene Daten nicht abholt, wird getrennt. Stimmen, Schätzwerte und Signale sind je Person bzw. Verbindung begrenzt, mehrere Stimmen einer Anfrage gehen als ein Stand an alle.
@@ -118,6 +119,7 @@ BSI IT-Grundschutz.
   - Vorschauen (PDF) rendert der Browser mit pdf.js (ohne eval) und lädt sie als PNG hoch; sie werden wie Bilder geprüft.
   - Geändert in 4.22.0: Für die Anzeige im Browser gibt es `…/files/:fid/view` für PDF- und Textdateien, ebenfalls als `attachment` mit `sandbox`. Der Download selbst folgt der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.28.1: Dateien, Vorschaubilder, Kommentarbilder und Tonspuren darf der Browser zwischenspeichern, fragt aber jedes Mal nach. Nach Abmelden oder Entzug der Rechte liefert er nichts mehr daraus.
+  - Geändert in 4.47.0: Ton und Video liefert `…/files/:fid/media` in Teilbereichen (HTTP Range) von höchstens 2 MB, Sprachnachrichten `…/comment-voice/:iid`. Rechte und Sichtbarkeit gelten für jede Anfrage neu, der Typ stammt aus einer festen Liste. Im Speicher des Servers liegt je Anfrage höchstens ein Stück von 128 KB. Je Person laufen höchstens zwölf Auslieferungen zugleich, auf dem Server 200; weitere warten bis zu 35 s. Damit wenige Personen nicht alle Plätze halten, sind es ab 100 laufenden Auslieferungen höchstens drei je Person, für die Gäste eines Boards zusammen immer höchstens 50, und ein freier Platz geht an die Person mit den wenigsten laufenden. Dateien aus älteren Versionen, die gepackt in der Datenbank liegen, legt sie beim ersten Herunterladen ungepackt ab.
 
 ### REQ-SEC-014 Automatische Prüfung der Zugriffsrechte
 - **Seit:** 4.5.0 · **Priorität:** Muss · **Status:** umgesetzt
