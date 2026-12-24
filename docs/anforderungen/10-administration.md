@@ -319,3 +319,15 @@
   - Beiträge aus anonymem Sammeln und aus dem Inkognito-Modus bleiben ohne Namen, auch in Versionen, im Stand zu Beginn und im Zurückgehaltenen, wenn sie erst später anonym wurden. Gibt es auf dem Board solche Beiträge, nennt auch keine private Kopie eine Person: Was vor dem Umstellen gelöscht wurde, lässt sich nicht mehr zuordnen. Wird während des Exports etwas anonym, das schon mit Namen im Archiv steht, bricht er ab. Einzelne Stimmen aus Abstimmungen und die löschende Person nennt der Export nicht.
   - Das Archiv nennt zu jeder Datei den SHA-256-Wert (`SHA256SUMS`, `manifest.json`). Der Eintrag zum Beginn steht im Sicherheitsprotokoll, bevor das erste Byte hinausgeht; lässt er sich nicht schreiben, gibt es keinen Export. Beginn und Ende, Vollständigkeit und der SHA-256-Wert des ganzen Archivs stehen im Sicherheitsprotokoll.
   - Der Abruf gilt einmal, zwei Minuten lang und nur für die Person, die ihn bestätigt hat. Bricht er ab, meldet der Browser einen Fehler, und das Protokoll vermerkt den Export als unvollständig. Es läuft immer nur ein Export zugleich.
+
+### REQ-ADMIN-032 KI-Dienst eintragen
+- **Seit:** 4.54.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Administration entscheidet, ob und mit welchem Dienst es KI-Funktionen gibt ([REQ-EDIT-043](03-bearbeiten.md)).
+- **Akzeptanzkriterien:**
+  - Unter „Anbindungen“ gibt es einen Schalter, standardmäßig aus. Weder Anbieter noch Modell sind vorbelegt; ohne Schnittstelle, Adresse und Modell lässt er sich nicht einschalten.
+  - Zur Wahl stehen eine OpenAI-kompatible Chat-Schnittstelle, auch für selbst betriebene Modelle, und die Anthropic Messages API.
+  - Private Adressen und http sind nur mit der Angabe „im internen Netz“ möglich.
+  - Der gespeicherte Schlüssel wird nie wieder angezeigt. Ändern sich Schnittstelle, Adresse oder die Angabe zum Netz, muss er neu eingetragen oder entfernt werden.
+  - Der Verbindungstest nutzt die gespeicherten Angaben, sendet keinen Boardinhalt und geht auch vor dem Einschalten.
+  - Einstellbar sind Anfragen je Person und insgesamt je Stunde, Zeichen je Person und insgesamt je Tag, gleichzeitige Anfragen und die längste Wartezeit. Die Zähler beginnen nach einem Neustart von vorn; das steht dort.
+  - Das Sicherheitsprotokoll vermerkt, dass die Einstellungen geändert wurden, ohne Adresse, Modell und Schlüssel. Einzelne Anfragen stehen nicht darin.

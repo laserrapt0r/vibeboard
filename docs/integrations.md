@@ -48,7 +48,7 @@ and set `OFFICE_CONVERTER_URL=http://gotenberg:3000` in `.env`. Gotenberg needs 
 
 ## Encrypted credentials
 
-vibeboard stores credentials for other services: the mail server, LDAP and Keycloak, image search, Jira and Azure DevOps, webhook addresses,
+vibeboard stores credentials for other services: the mail server, LDAP and Keycloak, image search, the AI service, Jira and Azure DevOps, webhook addresses,
 and people's Nextcloud and WebDAV accounts. With `CREDENTIALS_KEY` set, they are encrypted in the database (AES-256-GCM).
 
 **Turn it on:** Set `CREDENTIALS_KEY` to at least 32 random characters (`openssl rand -hex 32`) and restart. Existing credentials are
@@ -61,7 +61,7 @@ encrypted on startup, new ones when saved. Then:
 **Change the key:** Set `CREDENTIALS_KEY` to the new key and `CREDENTIALS_KEY_OLD` to the previous one, and restart. Everything is
 re-encrypted on startup. If the overview in the administration shows no notice about credentials, remove `CREDENTIALS_KEY_OLD`.
 
-**Lost key:** The server starts, and signing in with a password keeps working. Mail, LDAP and Keycloak sign-in, image search, trackers and webhooks
+**Lost key:** The server starts, and signing in with a password keeps working. Mail, LDAP and Keycloak sign-in, image search, AI features, trackers and webhooks
 report that their credentials have to be entered again, and *Administration → Overview* lists what is affected. Nothing is overwritten or
 deleted until you do: with the right key, everything works again after a restart. For Jira and Azure DevOps, use *Replace token …* under
 *Administration → Integrations*; connected boards stay connected. Remove webhooks and set them up again. Keep at least one administrator with a local password.
@@ -95,6 +95,40 @@ arrive on the board.
   all sign-ins come from vibeboard's address, so its brute-force protection may slow down everyone; if that happens, exempt that address there.
 
 Tested against a replica of the calls used, not against a real Nextcloud or other WebDAV servers.
+
+## AI features
+
+People can have selected content summarized, notes grouped, texts translated, and diagrams or mind maps created from a description. All of
+this is off until the administration enters a service. vibeboard doesn't come with a provider, a model or a key.
+
+1. Under *Administration → Integrations → AI features*, choose the interface: *OpenAI-compatible chat interface* (offered by many
+   providers and by programs for self-hosted models) or *Anthropic Messages API*.
+2. Enter the base address, the model name and, if the service needs one, the API key. For the OpenAI-compatible interface, the address usually ends in
+   `/v1`; vibeboard adds `/chat/completions`. For the Anthropic Messages API, enter the address without `/v1/messages`.
+3. Save, use *Test saved connection*, then turn the feature on.
+
+**What is sent:** the texts of the selected notes, text elements, shapes, cards (title and description), frames (title), connectors and
+tables, or for diagrams the description a person types. Before sending, a dialog shows the host, the model and exactly these texts. Not sent
+are names from fields such as author or assignee, person columns in tables, the names of the board and the person, element identifiers, private
+and hidden content, synchronized copies, documents, code, files, images and comments. Names that someone wrote into a text are sent with it.
+
+**Who may use it:** people with an account who may edit and copy the board. Guests can't, and neither can anyone on archived boards or in
+incognito mode. Owners can turn AI off for a board in the share dialog. Confidentiality levels can forbid it; levels that already
+blocked links, guests or copying before 4.54.0 forbid it after the upgrade.
+
+- The server makes the requests, never the browser. The key isn't sent to any browser and doesn't appear in logs; with `CREDENTIALS_KEY` it is
+  encrypted in the database (see [Encrypted credentials](#encrypted-credentials)). If the interface or address changes, enter the key again.
+- Tick *internal network* for services with private addresses or without HTTPS. The machine vibeboard runs on (loopback and its own
+  addresses) stays blocked: a model on the same host needs an address of its own, such as a container's. vibeboard doesn't follow redirects.
+- Limits: requests per person and in total per hour, characters per person and in total per day, simultaneous requests, and the longest wait.
+  The counters are in memory and start over after a restart. With several people waiting for slow models, raise the read timeout of the
+  reverse proxy above the longest wait.
+- Answers are checked strictly and only used as plain text. Models still make mistakes, and text on a board can try to
+  influence a model: results are always shown first and change nothing until someone inserts them.
+- What the service does with the texts is up to its operator. Settle data processing first and extend the privacy policy (template under
+  *Administration → Legal*).
+
+Tested against a replica of both interfaces, not against real services.
 
 ## draw.io, PowerPoint and Visio
 

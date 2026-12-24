@@ -215,6 +215,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Insertar desde una dirección web:** El servidor descarga una imagen o un documento público y lo coloca en el tablero. Desactivado por defecto.
 - **Búsqueda de imágenes (desactivada por defecto):** Busca en Pixabay desde el tablero. El servidor hace las solicitudes con tu propia clave de API y en el tablero queda una copia comprobada.
 - **Archivos de Nextcloud y WebDAV (desactivado por defecto):** Conecta tu propia cuenta, recorre tus carpetas y coloca un archivo en el tablero como copia comprobada. La administración registra los servidores; tus credenciales se guardan cifradas y solo tú ves tus archivos. Solo lectura. Probado con una réplica, no con servidores reales.
+- **Funciones de IA (desactivadas por defecto):** Resume los contenidos seleccionados, agrupa notas por tema o estado de ánimo, traduce textos y crea un diagrama o mapa mental a partir de una descripción. La administración registra su propio servicio: una interfaz compatible con OpenAI, también para modelos propios, o la Anthropic Messages API. Antes de enviar nada, un diálogo muestra los textos y el destino; los resultados son una vista previa hasta que los insertas. Los contenidos privados y ocultos no se envían nunca. Probado con una réplica, no con servicios reales. Véase [AI features](docs/integrations.md#ai-features) (en inglés).
 - **Formas propias:** Sube dibujos SVG para ti o tu equipo y colócalos desde el panel de formas. Cada archivo se depura; el tablero recibe una copia.
 - **Títulos:** Marca textos como título 1 a 5. Los usan el esquema, los lectores de pantalla, SVG, PowerPoint y los marcadores del PDF.
 - **Bordes de celda:** Color y estilo de línea por celda, fila, columna o para toda la tabla.
@@ -237,7 +238,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Favoritos y etiquetas de tableros:** Marca tableros con una estrella y encuéntralos en una vista propia; asigna hasta 8 etiquetas a cada tablero y filtra la vista general por ellas.
 - **Descripción, icono y estado:** Los tableros muestran de qué tratan y si son un borrador, están en revisión, aprobados, terminados u obsoletos; la vista general se puede filtrar por estado. Los marcos también pueden tener un estado.
 - **Código QR para enlaces:** El diálogo de compartir muestra los enlaces del tablero, de invitado y de plantilla como código QR, generado en el navegador.
-- **Niveles de confidencialidad:** La administración define niveles que marcan los tableros y pueden impedir el acceso por enlace, los invitados y la copia, también en accesos ya existentes. Las copias heredan el nivel.
+- **Niveles de confidencialidad:** La administración define niveles que marcan los tableros y pueden impedir el acceso por enlace, los invitados, la copia y las funciones de IA, también en accesos ya existentes. Las copias heredan el nivel.
 - **Conservación legal:** La administración pone en conservación tableros o personas concretas. Mientras dure, no se elimina nada definitivamente en esos tableros, y un tablero se puede exportar con sumas de comprobación para una revisión. También se conserva el estado inicial; los estados intermedios posteriores, solo en las versiones.
 - **Miembros externos del equipo:** Trabajan en los tableros del equipo, pero no ven a otros externos en listas ni sugerencias y no invitan a nadie a los tableros del equipo. Quien está a la vez en un tablero sigue siendo visible.
 - **Novedades por tablero:** Una cronología con nuevos miembros, revisiones y mensajes de estado propios, para suscribirse y para imprimir como PDF.
@@ -461,7 +462,7 @@ Variables de entorno (con Docker, en el `.env`):
 | `TRUST_PROXY` | `0` | Proxy inverso delante: `1` (un proxy), `2` … (varios en serie) o una lista de direcciones/redes de proxy, p. ej., `127.0.0.1, 172.16.0.0/12`. Entonces evalúa `X-Forwarded-For` y `X-Forwarded-Proto`; véase «Direcciones IP reales» |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Servicio clamd para el análisis antivirus; vacío = sin analizador |
 | `BLOCKED_NETWORKS` | – | Redes propias con direcciones públicas que la vista previa de enlaces y la inserción desde direcciones web nunca deben consultar, separadas por comas; las redes privadas siempre están bloqueadas |
-| `CREDENTIALS_KEY` | – | Cifra en la base de datos las credenciales de otros servicios (servidor de correo, LDAP, Keycloak, búsqueda de imágenes, Jira y Azure DevOps, webhooks, Nextcloud y WebDAV); al menos 32 caracteres aleatorios (`openssl rand -hex 32`). Sin ella, se guardan sin cifrar y los archivos de Nextcloud y WebDAV quedan desactivados. No está en la base de datos ni en sus copias: guárdala por separado. Véase [Encrypted credentials](docs/integrations.md#encrypted-credentials) (en inglés) |
+| `CREDENTIALS_KEY` | – | Cifra en la base de datos las credenciales de otros servicios (servidor de correo, LDAP, Keycloak, búsqueda de imágenes, servicio de IA, Jira y Azure DevOps, webhooks, Nextcloud y WebDAV); al menos 32 caracteres aleatorios (`openssl rand -hex 32`). Sin ella, se guardan sin cifrar y los archivos de Nextcloud y WebDAV quedan desactivados. No está en la base de datos ni en sus copias: guárdala por separado. Véase [Encrypted credentials](docs/integrations.md#encrypted-credentials) (en inglés) |
 | `CREDENTIALS_KEY_OLD` | – | Solo al cambiar la clave: la `CREDENTIALS_KEY` anterior |
 | `BACKUP_DIR` | `/backups` (Docker) | Directorio para las copias de seguridad previas a las actualizaciones de la base de datos; vacío = sin copia |
 | `BACKUP_KEEP` | `10` | Número de copias de seguridad que se conservan |
@@ -574,7 +575,7 @@ En `/admin`, solo para administradores:
 - **Colaboración:** Correos por menciones, enlaces de invitación a equipos (desactivados por defecto), equipos por dominio de correo, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
   crear equipos y espacios de trabajo, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, audio y vídeo (activados por defecto) y su tamaño máximo, mensajes de voz en comentarios (desactivados por defecto) y su duración máxima, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
-  e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia), archivos de Nextcloud y WebDAV (desactivado por defecto, en «Integraciones») y hosts cuyo contenido se puede incrustar (ninguno por defecto),
+  e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia), archivos de Nextcloud y WebDAV y funciones de IA (ambos desactivados por defecto, en «Integraciones») y hosts cuyo contenido se puede incrustar (ninguno por defecto),
   inserción de tableros en otros sitios (desactivada por defecto), tableros en pantallas (desactivado por defecto) y conferencias (desactivadas por defecto)
 - **Conservación legal:** Poner tableros o personas en conservación, levantarla y exportar un tablero para una revisión. La exportación incluye también contenido privado y oculto que la administración no ve de otro modo, y queda en el registro de seguridad. Así, cualquier administrador puede leer por completo cualquier tablero; el control es el registro de seguridad. Tras levantar la conservación, los propietarios pueden eliminar definitivamente el tablero de inmediato: el plazo de 7 días solo frena la limpieza automática
 - **Servidor de correo:** Host SMTP, puerto, cifrado (STARTTLS, SSL/TLS, ninguno), inicio de sesión, remitente,
@@ -826,7 +827,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
   hacia los webhooks configurados por los usuarios y hacia las direcciones web pegadas (vistas previas e inserción de archivos, solo direcciones
-  públicas) y a Pixabay para la búsqueda de imágenes, además de a los servidores Nextcloud y WebDAV registrados por la administración. Si se permiten hosts para contenido incrustado, el navegador se conecta directamente con ellos, pero solo tras un clic.
+  públicas) y a Pixabay para la búsqueda de imágenes, además de a los servidores Nextcloud y WebDAV y al servicio de IA registrados por la administración. Si se permiten hosts para contenido incrustado, el navegador se conecta directamente con ellos, pero solo tras un clic.
 - En el navegador, vibeboard solo guarda ajustes de vista (zoom, tema oscuro, opciones de herramientas) en el `localStorage`;
   el service worker de la aplicación instalable conserva la interfaz y los scripts para el caso sin conexión (sin datos de los tableros).
 - El repositorio no contiene datos de usuarios: `data/`, `.env` y los archivos de base de datos están excluidos en `.gitignore`.
@@ -888,6 +889,7 @@ lib/
   teams.js             Teams und Ordner
   workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
   synced.js, synced-watch.js  Synchronisierte Kopien: Rechte und Inhalt je Person, Meldung bei Änderungen
+  ai.js, ai-provider.js  KI-Funktionen: Rechte, Inhalt und Prüfung der Antwort; Abrufe an den eingetragenen Dienst
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)

@@ -247,7 +247,7 @@ BSI IT-Grundschutz.
 - **Seit:** 4.50.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Beschreibung:** Wer nur die Datenbank oder eine Sicherung davon in die Hände bekommt, kann mit den gespeicherten Zugangsdaten nichts anfangen.
 - **Akzeptanzkriterien:**
-  - Mit `CREDENTIALS_KEY` (mindestens 32 Zeichen) liegen verschlüsselt (AES-256-GCM): SMTP-Kennwort, Kennwort des LDAP-Dienstkontos, Client-Secret für Keycloak, Schlüssel der Bildsuche, Token für Jira und Azure DevOps und die Adressen der Webhooks. Zugangsdaten zu Nextcloud und WebDAV sind es immer ([REQ-SEC-023](#req-sec-023-schutz-der-zugangsdaten-und-abrufe-bei-nextcloud-und-webdav)).
+  - Mit `CREDENTIALS_KEY` (mindestens 32 Zeichen) liegen verschlüsselt (AES-256-GCM): SMTP-Kennwort, Kennwort des LDAP-Dienstkontos, Client-Secret für Keycloak, Schlüssel der Bildsuche, seit 4.54.0 Schlüssel des KI-Dienstes, Token für Jira und Azure DevOps und die Adressen der Webhooks. Zugangsdaten zu Nextcloud und WebDAV sind es immer ([REQ-SEC-023](#req-sec-023-schutz-der-zugangsdaten-und-abrufe-bei-nextcloud-und-webdav)).
   - Neue Werte werden sofort verschlüsselt, vorhandene beim Start. Das ist wiederholbar und verträgt zwei Server, die gleichzeitig starten. Jeder Wert ist an seinen Zweck und seine Zeile gebunden, Token auch an die Adresse des Dienstes: An anderer Stelle lässt er sich nicht öffnen.
   - Ohne Schlüssel läuft alles weiter wie bisher. Übersicht der Administration und Startprotokoll weisen auf Zugangsdaten im Klartext hin.
   - Fehlt der Schlüssel später, ist er zu kurz oder ein anderer, startet der Server trotzdem, und die Anmeldung mit Kennwort geht weiter. Betroffene Funktionen melden, dass die Zugangsdaten neu einzutragen sind; die Administration sieht, welche. Verschlüsseltes bleibt unverändert, bis jemand es neu einträgt oder entfernt: Mit dem richtigen Schlüssel geht nach einem Neustart alles wieder. Ist das Kennwort des LDAP-Dienstkontos nicht lesbar, unterbleibt die Anmeldung am Verzeichnis, statt es mit leerem Kennwort zu versuchen.
@@ -264,3 +264,17 @@ BSI IT-Grundschutz.
   - Das gilt für Server-Sent Events und für den Rückfall auf Long-Polling.
   - Läuft beim Entzug schon eine Anfrage mit Änderungen, übernimmt der Server daraus nichts mehr, was noch nicht angewendet ist.
   - `npm run test:ops` legt den Entzug genau dazwischen.
+
+### REQ-SEC-026 Weitergabe von Inhalten an einen KI-Dienst
+- **Seit:** 4.54.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** An den eingetragenen Dienst geht nur, was eine berechtigte Person bewusst sendet, und seine Antwort kann keinen Schaden anrichten.
+- **Akzeptanzkriterien:**
+  - Nötig sind ein Konto, „Bearbeiten“ und das Recht zu kopieren. Gäste, archivierte Boards und der Inkognito-Modus sind ausgeschlossen, ebenso Boards, deren Besitzer oder Vertraulichkeitsstufe KI abschaltet. Der Server prüft das vor dem Senden und nach der Antwort noch einmal aus der Datenbank. Ist ein Recht inzwischen entzogen oder ein gesendeter Text privat oder verborgen, wird die Antwort verworfen.
+  - Der Browser nennt nur Kennungen. Der Server liest die Texte selbst und nimmt nur, was die Person sieht und was alle mit Zugriff sehen. Private und verborgene Inhalte bleiben auch dann hier, wenn die Person sie sehen darf; die Antwort verrät nicht, ob es sie gibt.
+  - Hinaus gehen Texte und laufende Nummern, keine Kennungen, keine Namen aus Feldern für Personen, kein Name des Boards oder der sendenden Person. Dokumente, Code, Dateien, Bilder, Kommentare und synchronisierte Kopien sind nicht dabei.
+  - Nur der Server spricht mit dem Dienst, und nur unter der eingetragenen Adresse. Weiterleitungen folgt er nicht. Der eigene Rechner und Metadaten-Adressen von Cloud-Anbietern bleiben gesperrt. Antworten sind auf 1 MB und die eingestellte Zeit begrenzt.
+  - Der Schlüssel erscheint in keiner Antwort und keinem Protokoll. Fehlertexte des Dienstes werden weder angezeigt noch protokolliert, weil sie Inhalte wiederholen können. Das Anwendungsprotokoll nennt nur Art, Länge und Dauer einer Anfrage.
+  - Boardinhalt steht in der Anfrage als Daten zwischen zufälligen Marken, getrennt von den Anweisungen. Der Dienst erhält keine Werkzeuge.
+  - Antworten gelten als nicht vertrauenswürdig: festes Format, begrenzte Größe, nur reiner Text, nur Nummern aus der Anfrage. Was nicht passt, wird abgelehnt statt gekürzt. „@“ vor Namen entfällt in Zusammenfassungen und Titeln, damit niemand benachrichtigt wird. Klick-Anweisungen in Diagrammen entfallen.
+  - Eingefügt wird nur über die gewöhnlichen Operationen mit den Rechten der Person.
+  - Bricht die Person ab, endet auch der Abruf beim Dienst.

@@ -218,6 +218,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Insérer depuis une adresse web :** Le serveur télécharge une image ou un document public et le place sur le tableau. Désactivé par défaut.
 - **Recherche d’images (désactivée par défaut) :** cherchez sur Pixabay depuis le tableau. Le serveur envoie les requêtes avec votre propre clé d’API, et une copie vérifiée arrive sur le tableau.
 - **Fichiers de Nextcloud et WebDAV (désactivé par défaut) :** connectez votre propre compte, parcourez vos dossiers et placez un fichier sur le tableau sous forme de copie vérifiée. L’administration enregistre les serveurs ; vos identifiants sont chiffrés et vous seul voyez vos fichiers. Lecture seule. Testé avec une réplique, pas avec de vrais serveurs.
+- **Fonctions d’IA (désactivées par défaut) :** résumez les contenus sélectionnés, regroupez des notes par thème ou ressenti, traduisez des textes et créez un diagramme ou une carte mentale à partir d’une description. L’administration indique son propre service : une interface compatible OpenAI, y compris pour des modèles auto-hébergés, ou l’Anthropic Messages API. Avant tout envoi, une boîte de dialogue montre les textes et leur destination ; les résultats restent un aperçu jusqu’à leur insertion. Les contenus privés et masqués ne sont jamais envoyés. Testé avec une réplique, pas avec de vrais services. Voir [AI features](docs/integrations.md#ai-features) (en anglais).
 - **Formes personnelles :** importez des dessins SVG pour vous ou votre équipe et placez-les depuis le panneau des formes. Chaque fichier est nettoyé ; le tableau reçoit une copie.
 - **Titres :** marquez des textes comme titre 1 à 5. Le plan, les lecteurs d’écran, SVG, PowerPoint et les signets PDF les utilisent.
 - **Bordures de cellules :** couleur et style de trait par cellule, ligne, colonne ou pour tout le tableau.
@@ -240,7 +241,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Favoris et étiquettes de tableaux :** Marquer des tableaux d’une étoile et les retrouver dans une vue dédiée ; attribuer jusqu’à 8 étiquettes par tableau et filtrer la vue d’ensemble.
 - **Description, icône et statut :** Les tableaux indiquent leur sujet et s’ils sont à l’état de brouillon, en révision, approuvés, terminés ou obsolètes ; la vue d’ensemble se filtre par statut. Les cadres peuvent aussi porter un statut.
 - **Code QR pour les liens :** La boîte de dialogue de partage affiche les liens du tableau, d’invité et de modèle sous forme de code QR, généré dans le navigateur.
-- **Niveaux de confidentialité :** L’administration définit des niveaux qui signalent les tableaux et peuvent interdire le partage par lien, les invités et la copie, y compris pour les partages existants. Les copies héritent du niveau.
+- **Niveaux de confidentialité :** L’administration définit des niveaux qui signalent les tableaux et peuvent interdire le partage par lien, les invités, la copie et les fonctions d’IA, y compris pour les partages existants. Les copies héritent du niveau.
 - **Conservation légale :** L’administration place des tableaux ou des personnes sous conservation. Tant qu’elle dure, rien n’y est supprimé définitivement, et un tableau peut être exporté avec sommes de contrôle pour un contrôle. L’état initial est aussi conservé ; les états intermédiaires ultérieurs ne le sont que dans les versions.
 - **Membres externes de l’équipe :** Ils travaillent sur les tableaux de l’équipe, mais ne voient les autres externes ni dans les listes ni dans les suggestions et n’invitent personne sur ces tableaux. Les personnes présentes en même temps sur un tableau restent visibles.
 - **Actualités par tableau :** Une chronologie avec les nouveaux membres, les vérifications et vos messages d’état, à suivre et à imprimer en PDF.
@@ -464,7 +465,7 @@ Variables d'environnement (avec Docker, dans le `.env`) :
 | `TRUST_PROXY` | `0` | Reverse proxy en amont : `1` (un proxy), `2` … (plusieurs à la suite) ou une liste d'adresses/réseaux de proxy, p. ex. `127.0.0.1, 172.16.0.0/12`. Évalue alors `X-Forwarded-For` et `X-Forwarded-Proto` – voir « Adresses IP réelles » |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Service clamd pour l'analyse antivirus ; vide = pas d'analyseur |
 | `BLOCKED_NETWORKS` | – | Vos réseaux à adresses publiques que l’aperçu des liens et l’insertion depuis une adresse web ne doivent jamais consulter, séparés par des virgules ; les réseaux privés sont toujours bloqués |
-| `CREDENTIALS_KEY` | – | Chiffre dans la base de données les identifiants d’autres services (serveur de messagerie, LDAP, Keycloak, recherche d’images, Jira et Azure DevOps, webhooks, Nextcloud et WebDAV) ; au moins 32 caractères aléatoires (`openssl rand -hex 32`). Sans elle, ils sont stockés en clair et les fichiers de Nextcloud et WebDAV restent désactivés. Elle ne figure ni dans la base de données ni dans ses sauvegardes : conservez-la séparément. Voir [Encrypted credentials](docs/integrations.md#encrypted-credentials) (en anglais) |
+| `CREDENTIALS_KEY` | – | Chiffre dans la base de données les identifiants d’autres services (serveur de messagerie, LDAP, Keycloak, recherche d’images, service d’IA, Jira et Azure DevOps, webhooks, Nextcloud et WebDAV) ; au moins 32 caractères aléatoires (`openssl rand -hex 32`). Sans elle, ils sont stockés en clair et les fichiers de Nextcloud et WebDAV restent désactivés. Elle ne figure ni dans la base de données ni dans ses sauvegardes : conservez-la séparément. Voir [Encrypted credentials](docs/integrations.md#encrypted-credentials) (en anglais) |
 | `CREDENTIALS_KEY_OLD` | – | Uniquement lors du changement de clé : l’ancienne `CREDENTIALS_KEY` |
 | `BACKUP_DIR` | `/backups` (Docker) | Répertoire des sauvegardes avant les mises à jour de la base de données ; vide = pas de sauvegarde |
 | `BACKUP_KEEP` | `10` | Nombre de sauvegardes conservées |
@@ -577,7 +578,7 @@ Sous `/admin`, réservé aux administrateurs :
 - **Collaboration :** E-mails pour les mentions, liens d’invitation d’équipe (désactivés par défaut), équipes par domaine d’e-mail, accès invité (désactivé par défaut) et sa durée de validité maximale, le niveau invité « Contributions » (désactivé par défaut) et sa limite de notes, qui peut
   créer des équipes et des espaces de travail, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, audio et vidéo (activés par défaut) et leur taille maximale, messages vocaux dans les commentaires (désactivés par défaut) et leur durée maximale, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
-  et insertion depuis des adresses web (désactivés par défaut), formes personnelles de personnes et d’équipes (activées par défaut), recherche d’images (désactivée par défaut, nécessite votre propre clé), fichiers de Nextcloud et WebDAV (désactivé par défaut, sous « Intégrations ») et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
+  et insertion depuis des adresses web (désactivés par défaut), formes personnelles de personnes et d’équipes (activées par défaut), recherche d’images (désactivée par défaut, nécessite votre propre clé), fichiers de Nextcloud et WebDAV et fonctions d’IA (désactivés par défaut, sous « Intégrations ») et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
   intégration de tableaux dans d’autres sites (désactivée par défaut), tableaux sur écrans (désactivé par défaut) et conférences (désactivées par défaut)
 - **Conservation légale :** Placer des tableaux ou des personnes sous conservation, la lever et exporter un tableau pour un contrôle. L’export contient aussi des contenus privés et masqués que l’administration ne voit pas autrement, et figure dans le journal de sécurité. Tout administrateur peut ainsi lire intégralement n’importe quel tableau ; le contrôle repose sur le journal de sécurité. Une fois la conservation levée, les propriétaires peuvent supprimer définitivement le tableau aussitôt : le délai de 7 jours ne retient que le nettoyage automatique
 - **Serveur de messagerie :** Hôte SMTP, port, chiffrement (STARTTLS, SSL/TLS, aucun), connexion, expéditeur,
@@ -829,7 +830,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
   vers les webhooks configurés par les utilisateurs et vers les adresses web collées (aperçus de liens et insertion de fichiers, adresses publiques
-  uniquement) et vers Pixabay pour la recherche d'images, ainsi que vers les serveurs Nextcloud et WebDAV enregistrés par l’administration. Si des hôtes sont autorisés pour les contenus intégrés, le navigateur s'y connecte directement, mais seulement après un clic.
+  uniquement) et vers Pixabay pour la recherche d'images, ainsi que vers les serveurs Nextcloud et WebDAV et le service d’IA enregistrés par l’administration. Si des hôtes sont autorisés pour les contenus intégrés, le navigateur s'y connecte directement, mais seulement après un clic.
 - Dans le navigateur, vibeboard ne stocke que des paramètres d'affichage (zoom, thème sombre, options d'outils) dans le `localStorage` ;
   le service worker de l'application installable conserve l'interface et les scripts pour le mode hors ligne (pas de données de tableaux).
 - Le dépôt ne contient aucune donnée d'utilisateurs : `data/`, `.env` et les fichiers de base de données sont exclus dans `.gitignore`.
@@ -891,6 +892,7 @@ lib/
   teams.js             Teams und Ordner
   workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
   synced.js, synced-watch.js  Synchronisierte Kopien: Rechte und Inhalt je Person, Meldung bei Änderungen
+  ai.js, ai-provider.js  KI-Funktionen: Rechte, Inhalt und Prüfung der Antwort; Abrufe an den eingetragenen Dienst
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)
