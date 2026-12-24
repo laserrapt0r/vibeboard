@@ -409,6 +409,16 @@ const SEEDS = {
     await c.query(`DELETE FROM boards WHERE id = 'b-sy'`);
     is(!(await count()).length, 'Verweis überlebt das Board');
   },
+  42: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`KI-Funktionen: ${what}`);
+    };
+    // Bestehende Stufen mit Grenzen schließen KI aus, solche ohne Grenzen nicht (Beispiele aus Seed 34); Boards bleiben ohne Sperre
+    const rows = (await c.query('SELECT no_links, no_guests, no_copy, no_ai FROM board_classes')).rows;
+    is(rows.some((r) => r.no_ai) && rows.some((r) => !r.no_ai) && rows.every((r) => r.no_ai === (r.no_links || r.no_guests || r.no_copy)), 'bestehende Stufen falsch vorbelegt');
+    is((await c.query('SELECT ai_off FROM boards')).rows.every((r) => r.ai_off === false), 'bestehendes Board gesperrt');
+    is((await c.query(`INSERT INTO board_classes (name, color, position) VALUES ('Ohne Angabe', '#2f9e44', 9) RETURNING no_ai`)).rows[0].no_ai === false, 'Vorgabe für neue Stufen');
+  },
 };
 
 async function structure(c, schema) {

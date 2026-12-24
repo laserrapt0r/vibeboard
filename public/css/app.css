@@ -1102,6 +1102,14 @@ body.dark .est-person.done { background: #1e3a24; color: #8ce99a; }
 .diagram-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .diagram-split textarea { width: 100%; min-height: 360px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--panel); resize: vertical; }
 .diagram-preview { border: 1px solid var(--border); border-radius: 8px; background: #fff; min-height: 360px; max-height: 480px; overflow: auto; display: flex; align-items: center; justify-content: center; }
+/* KI-Funktionen */
+.ai-dialog .ai-consent p { margin: 0 0 6px; }
+.ai-texts { max-height: 220px; overflow: auto; margin: 6px 0 0; padding-left: 20px; }
+.ai-texts li { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; max-height: 420px; overflow: auto; }
+.ai-group { border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+.ai-table { max-height: 420px; overflow: auto; }
+.ai-table td { white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; }
 .diagram-preview svg { max-width: 100%; height: auto; max-height: 460px; }
 .form textarea.mono { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--panel); }
 

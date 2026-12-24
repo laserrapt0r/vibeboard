@@ -477,6 +477,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   console.log('Linkvorschau und Einbettung: bestanden');
   await require('./cloud-files-cases')();
   console.log('Dateien aus Nextcloud und WebDAV: bestanden');
+  await require('./ai-cases')();
+  console.log('KI-Funktionen: bestanden');
   process.exit(0);
 })().catch((e) => {
   console.error(e);

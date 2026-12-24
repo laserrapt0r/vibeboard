@@ -4,7 +4,7 @@
 const assert = require('assert');
 const path = require('path');
 
-const FRESH = ['secret-box', 'credentials', 'settings', 'mail', 'ldap', 'oidc', 'trackers', 'webhooks', 'cloud-files'].map((n) => path.join(__dirname, '..', 'lib', n + '.js'));
+const FRESH = ['secret-box', 'credentials', 'settings', 'mail', 'ldap', 'oidc', 'trackers', 'webhooks', 'cloud-files', 'ai-provider'].map((n) => path.join(__dirname, '..', 'lib', n + '.js'));
 const K1 = 'erster-schluessel-0123456789-0123456789', K2 = 'zweiter-schluessel-0123456789-0123456789';
 const MARK = 'MARKE-GEHEIM-3d7e';
 
@@ -12,7 +12,7 @@ function start(key, old = '') {
   for (const f of FRESH) delete require.cache[f];
   process.env.CREDENTIALS_KEY = key;
   process.env.CREDENTIALS_KEY_OLD = old;
-  const m = Object.fromEntries(['secret-box', 'credentials', 'settings', 'mail', 'ldap', 'oidc', 'trackers', 'webhooks'].map((n) => [n, require('../lib/' + n)]));
+  const m = Object.fromEntries(['secret-box', 'credentials', 'settings', 'mail', 'ldap', 'oidc', 'trackers', 'webhooks', 'ai-provider'].map((n) => [n, require('../lib/' + n)]));
   assert.ok(!('CREDENTIALS_KEY' in process.env) && !('CREDENTIALS_KEY_OLD' in process.env), 'Unterprozesse erbten den Schlüssel');
   return m;
 }
@@ -24,7 +24,7 @@ module.exports = async function credentialCases() {
   await db.query('DELETE FROM webhooks');
   await db.query('DELETE FROM tracker_connections');
   await db.query('DELETE FROM cloud_accounts');
-  await db.query(`DELETE FROM settings WHERE key IN ('smtp', 'ldap', 'oidc', 'images')`);
+  await db.query(`DELETE FROM settings WHERE key IN ('smtp', 'ldap', 'oidc', 'images', 'ai')`);
   const uid = (await one(`SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1`)).id;
 
   // Ohne Schlüssel wie bisher
@@ -33,6 +33,7 @@ module.exports = async function credentialCases() {
   await m.settings.update('ldap', { bindDn: 'cn=dienst', bindPassword: MARK, url: 'ldap://127.0.0.1:9' });
   await m.settings.update('oidc', { clientSecret: MARK });
   await m.settings.update('images', { pixabayKey: MARK });
+  await m.settings.update('ai', { aiKey: MARK });
   const tid = await m.trackers.createConnection({ id: uid }, { kind: 'jira', name: 'Probe', baseUrl: 'http://127.0.0.1:9', username: 'x', secret: MARK });
   const hook = async (box, url) => {
     const { id } = await one(`SELECT nextval(pg_get_serial_sequence('webhooks', 'id')) AS id`), p = box.packWebhook({ id, url });
@@ -43,13 +44,13 @@ module.exports = async function credentialCases() {
   const row = { tracker: () => one('SELECT * FROM tracker_connections WHERE id = $1', [tid]), webhook: (id = hid) => one('SELECT * FROM webhooks WHERE id = $1', [id]) };
   assert.strictEqual((await m.credentials.protect()).sealed, 0);
   let s = await m.credentials.status();
-  assert.deepStrictEqual([s.key, s.plain, s.lost], ['missing', 6, {}]);
+  assert.deepStrictEqual([s.key, s.plain, s.lost], ['missing', 7, {}]);
   assert.strictEqual((await m.settings.get()).smtp.pass, 'v1.' + MARK);
   assert.strictEqual(m.credentials.webhookUrl(await row.webhook()), 'https://chat.example.org/' + MARK);
 
   const intact = async (what) => {
     const all = await m.settings.get();
-    assert.deepStrictEqual([all.smtp.pass, all.ldap.bindPassword, all.oidc.clientSecret, all.images.pixabayKey, all.smtp.lost], ['v1.' + MARK, MARK, MARK, MARK, undefined], what);
+    assert.deepStrictEqual([all.smtp.pass, all.ldap.bindPassword, all.oidc.clientSecret, all.images.pixabayKey, all.ai.aiKey, all.smtp.lost], ['v1.' + MARK, MARK, MARK, MARK, MARK, undefined], what);
     assert.strictEqual(m.credentials.trackerSecret(await row.tracker()), MARK, what);
     assert.strictEqual(m.credentials.webhookUrl(await row.webhook()), 'https://chat.example.org/' + MARK, what);
     assert.ok(!(await dump()).includes(MARK), what + ': Klartext in der Datenbank');
@@ -79,11 +80,11 @@ module.exports = async function credentialCases() {
     const before = await dump();
     m = start(key);
     s = await m.credentials.protect();
-    assert.deepStrictEqual([s.sealed, s.plain, s.lost], [0, 0, { images: 1, ldap: 1, oidc: 1, smtp: 1, tracker: 1, webhook: 1 }], `Schlüssel „${key}“`);
+    assert.deepStrictEqual([s.sealed, s.plain, s.lost], [0, 0, { ai: 1, images: 1, ldap: 1, oidc: 1, smtp: 1, tracker: 1, webhook: 1 }], `Schlüssel „${key}“`);
     const all = await m.settings.get();
     assert.strictEqual(all.smtp.pass, '');
     const forAdmin = await m.settings.forAdmin();
-    assert.ok(['smtp', 'ldap', 'oidc', 'images'].every((k) => forAdmin[k].lost === true), 'Administration erfährt nichts');
+    assert.ok(['smtp', 'ldap', 'oidc', 'images', 'ai'].every((k) => forAdmin[k].lost === true), 'Administration erfährt nichts');
     await assert.rejects(m.mail.send('x@example.org', 'a', 'b', []), /neu ein/);
     await assert.rejects(m.ldap.authenticate(all.ldap, 'person', 'kennwort'), /neu ein/, 'LDAP bindet ohne Kennwort weiter');
     await assert.rejects(m.oidc.start(all.oidc, 'http://x/', '/'), /neu ein/);
@@ -94,6 +95,8 @@ module.exports = async function credentialCases() {
     // Andere Felder speichern: Das Unlesbare bleibt, wie es ist
     await m.settings.update('ldap', { baseDn: 'dc=' + (key || 'leer') });
     await m.settings.update('images', { search: false });
+    await m.settings.update('ai', { hourPerson: 5 });
+    await assert.rejects(m['ai-provider'].ask(all.ai, { system: 'x', user: 'x' }), /neu ein/, 'KI-Dienst ohne Schlüssel gefragt');
   }
   m = start(K1);
   await intact('wieder mit dem richtigen Schlüssel');
@@ -103,7 +106,7 @@ module.exports = async function credentialCases() {
   await db.query('INSERT INTO cloud_accounts (user_id, server_id, secret) VALUES ($1, $2, $3)', [uid, cloud.id, m['secret-box'].seal({ password: MARK }, bind)]);
   m = start(K2, K1);
   await intact('während des Wechsels');
-  assert.strictEqual((await m.credentials.protect()).sealed, 7, 'Wechsel verschlüsselt nicht neu');
+  assert.strictEqual((await m.credentials.protect()).sealed, 8, 'Wechsel verschlüsselt nicht neu');
   m = start(K2);
   await intact('nach dem Wechsel');
   assert.deepStrictEqual(m['secret-box'].open((await one('SELECT secret FROM cloud_accounts WHERE server_id = $1', [cloud.id])).secret, bind), { password: MARK });

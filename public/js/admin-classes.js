@@ -22,7 +22,7 @@ export async function boardClassesSection(settings) {
     const name = h('input', { type: 'text', value: k?.name || '', maxlength: 40, required: true });
     const color = h('input', { type: 'color', value: k?.color || '#e67700' });
     const check = (key) => h('input', { type: 'checkbox', checked: !!k?.[key], 'data-rule': key });
-    const rules = { noLinks: check('noLinks'), noGuests: check('noGuests'), noCopy: check('noCopy'), isDefault: check('isDefault') };
+    const rules = { noLinks: check('noLinks'), noGuests: check('noGuests'), noCopy: check('noCopy'), noAi: check('noAi'), isDefault: check('isDefault') };
     const err = h('div', { class: 'form-error hidden', role: 'alert' });
     const m = modal(k ? T('Vertraulichkeitsstufe bearbeiten') : T('Vertraulichkeitsstufe anlegen'), h('form', { class: 'form class-form', onsubmit: async (e) => {
       e.preventDefault();
@@ -44,6 +44,7 @@ export async function boardClassesSection(settings) {
     h('label', { class: 'check' }, rules.noLinks, T('Keine Link-Freigaben, Einbettungen und Vorlagenlinks')),
     h('label', { class: 'check' }, rules.noGuests, T('Keine Gäste und keine Einbettungen')),
     h('label', { class: 'check' }, rules.noCopy, T('Kopieren und Exportieren nur für Besitzer, keine Vorlagenlinks')),
+    h('label', { class: 'check' }, rules.noAi, T('Keine KI-Funktionen')),
     h('label', { class: 'check' }, rules.isDefault, T('Standard für neue Boards')), h('p', { class: 'muted small' }, IMPORTS), err,
     h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
   }

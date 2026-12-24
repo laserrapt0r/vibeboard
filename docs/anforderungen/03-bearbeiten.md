@@ -449,3 +449,17 @@
   - Das Anwenden ist ein Schritt für „Rückgängig“. „Standard“ setzt auf die üblichen Farben zurück, nicht auf die Farben von vorher.
   - Gesperrte Elemente, Elemente in einer laufenden Prüfung und solche, die die Person nicht sehen darf oder gerade ausgeblendet hat (Ebenen, eingeklappte Mindmap-Äste), bleiben unverändert. Die Meldung nennt ihre Zahl, sobald etwas ausgelassen wurde. Ist der Frame selbst gesperrt, fehlt der Eintrag.
   - Höchstens 3000 Elemente je Frame. Wer nur ansehen oder kommentieren darf, hat den Eintrag nicht.
+
+### REQ-EDIT-043 KI-Funktionen auf dem Board
+- **Seit:** 4.54.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Bearbeitende lassen sich Routinearbeit abnehmen: zusammenfassen, Notizen ordnen, übersetzen, ein Diagramm entwerfen. Ob es die Funktionen gibt, entscheidet die Administration ([REQ-ADMIN-032](10-administration.md)), was dabei hinausgeht, regelt [REQ-SEC-026](11-sicherheit.md).
+- **Akzeptanzkriterien:**
+  - Nichts geschieht von selbst. Jeder Aufruf beginnt mit einem Klick, das Ergebnis erscheint als Vorschau, und das Board ändert sich erst mit einem weiteren Klick. Jedes Einfügen ist ein Schritt für „Rückgängig“.
+  - Vor dem Senden zeigt der Dialog Host, Modell, Zahl der Texte und Zeichen und genau die Texte, die hinausgehen. Hat sich davon oder am eingetragenen Dienst (Schnittstelle, ganze Adresse, Modell) bis zum Senden etwas geändert, wird nichts gesendet, und der Dialog zeigt den neuen Stand.
+  - **Zusammenfassen:** Themen mit Stichpunkten und nächste Schritte, vor dem Einfügen als Textelement bearbeitbar oder zum Kopieren.
+  - **Notizen gruppieren** nach Thema oder Stimmung: Je Gruppe entsteht ein Frame mit änderbarem Titel. Jede Notiz bleibt erhalten und unverändert. Was der Dienst auslässt, liegt in „Ohne Gruppe“; gesperrte Notizen bleiben, wo sie sind, und die Meldung nennt ihre Zahl.
+  - **Übersetzen** in eine von 29 Sprachen, als Kopie daneben oder an Ort und Stelle. Texte, die inzwischen geändert oder gesperrt sind, bleiben unverändert und werden gezählt. Formeln und Tabellenspalten mit festem Feldtyp werden nicht übersetzt. Die Formatierung einzelner Wörter entfällt.
+  - **Diagramm oder Mindmap** aus einer Beschreibung: Fluss-, Sequenz-, Zustands-, Klassen-, ER-Diagramm oder Mindmap. Der Diagrammtext lässt sich bearbeiten und mit weiteren Beschreibungen anpassen. Eingefügt werden gewöhnliche Formen und Verbindungen.
+  - Eine laufende Anfrage lässt sich abbrechen. Auch das Schließen des Dialogs beendet sie.
+  - Höchstens 500 Texte mit zusammen 60.000 Zeichen je Anfrage. Es wird nichts gekürzt, sondern abgelehnt.
+  - Jede Vorschau weist darauf hin, dass das Ergebnis von einer KI stammt und Fehler enthalten kann.

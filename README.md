@@ -213,6 +213,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Boards on displays:** Open `/display` on a meeting room screen and enter the code it shows at the board. The screen needs no account, can only view this one board, and shows only what an embedded board would show. Limited to 24 hours at most and can be disconnected at any time. Off by default.
 - **Image search (off by default):** Search Pixabay from the board. The server makes the requests with your own API key, and a checked copy lands on the board.
 - **Files from Nextcloud and WebDAV (off by default):** Connect your own account, browse your folders and put a file on the board as a checked copy. The administration lists the servers; your credentials are stored encrypted, and only you see your files. Read only. Tested against a replica, not against real servers.
+- **AI features (off by default):** Summarize selected content, group notes by theme or mood, translate texts, and create a diagram or mind map from a description. The administration enters its own service: an OpenAI-compatible interface, including self-hosted models, or the Anthropic Messages API. Before anything is sent, a dialog shows the texts and where they go; results are a preview until you insert them. Private and hidden content is never sent. Tested against a replica, not against real services. See [AI features](docs/integrations.md#ai-features).
 - **Custom shapes:** Upload your own SVG drawings for yourself or your team and place them from the shapes panel. Every file is sanitized; the board receives a copy.
 - **Headings:** Mark texts as heading 1 to 5. The outline, screen readers, SVG, PowerPoint and PDF bookmarks use them.
 - **Cell borders:** Color and line style per cell, row, column or for the whole table.
@@ -232,7 +233,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Favorites and board tags:** Star boards for yourself and find them in their own view; label boards with up to 8 tags and filter the overview by them.
 - **Description, icon and status:** Boards show what they are about and whether they are a draft, in review, approved, done or outdated; filter the overview by status. Frames can carry a status, too.
 - **QR code for links:** The share dialog shows board, guest and template links as a QR code, generated in the browser.
-- **Confidentiality levels:** The administration defines levels that mark boards and can block link sharing, guests and copying, even for existing shares. Copies inherit the level.
+- **Confidentiality levels:** The administration defines levels that mark boards and can block link sharing, guests, copying and AI features, even for existing shares. Copies inherit the level.
 - **Legal hold:** The administration puts individual boards or people on hold. Nothing on those boards is permanently deleted while it lasts, and a board can be exported with checksums for an investigation. The state at the start is preserved too; later intermediate states only in versions.
 - **External team members:** External members work on a team's boards but do not see other external members in lists or suggestions and cannot invite anyone to team boards. People who are on a board at the same time remain visible.
 - **News per board:** A timeline with new members, reviews and your own status updates, to subscribe to and to print as a PDF.
@@ -454,7 +455,7 @@ Environment variables (with Docker in the `.env`):
 | `TRUST_PROXY` | `0` | Reverse proxy in front: `1` (one proxy), `2` … (several in a row) or a list of proxy addresses/networks, e.g. `127.0.0.1, 172.16.0.0/12`. Then evaluates `X-Forwarded-For` and `X-Forwarded-Proto` – see “Real IP addresses” |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | clamd service for the virus scan; empty = no scanner |
 | `BLOCKED_NETWORKS` | – | Your own networks with public addresses that link previews and inserting from a web address must never reach, comma-separated; private networks are always blocked |
-| `CREDENTIALS_KEY` | – | Encrypts the credentials for other services in the database (mail server, LDAP, Keycloak, image search, Jira and Azure DevOps, webhooks, Nextcloud and WebDAV); at least 32 random characters (`openssl rand -hex 32`). Without it, they are stored in plain text and files from Nextcloud and WebDAV stay off. It isn’t in the database or its backups: keep it separately. See [Encrypted credentials](docs/integrations.md#encrypted-credentials) |
+| `CREDENTIALS_KEY` | – | Encrypts the credentials for other services in the database (mail server, LDAP, Keycloak, image search, AI service, Jira and Azure DevOps, webhooks, Nextcloud and WebDAV); at least 32 random characters (`openssl rand -hex 32`). Without it, they are stored in plain text and files from Nextcloud and WebDAV stay off. It isn’t in the database or its backups: keep it separately. See [Encrypted credentials](docs/integrations.md#encrypted-credentials) |
 | `CREDENTIALS_KEY_OLD` | – | Only while changing the key: the previous `CREDENTIALS_KEY` |
 | `OFFICE_CONVERTER_URL` | – | Gotenberg service for Office files, see [integrations](docs/integrations.md) |
 | `KRB5_KTNAME` | `/etc/krb5.keytab` | Keytab for Kerberos, see [sign-in](docs/authentication.md) |
@@ -565,7 +566,7 @@ At `/admin`, for administrators only:
 - **Collaboration:** Emails for mentions, team invitation links (off by default), teams by email domain, guest access (off by default) and its maximum validity, the “Contributions”
   guest level (off by default) and its note limit, who may create
   teams and workspaces, allow recordings and their maximum duration, file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
-  webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key), files from Nextcloud and WebDAV (off by default, under “Integrations”) and the hosts whose
+  webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key), files from Nextcloud and WebDAV and AI features (both off by default, under “Integrations”) and the hosts whose
   content may be embedded (none by default), embedding boards in other sites (off by default), showing boards on displays (off by default) and conferences (off by default)
 - **Legal hold:** Put boards or people on hold, lift the hold, and export a board for an investigation. The export also contains private and hidden content that the administration can’t see otherwise, and is recorded in the security log. Every administrator can read any board in full this way; the security log is the control. Once a hold is lifted, owners can permanently delete the board right away: the 7-day grace period only stops automatic cleanup
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
@@ -816,7 +817,7 @@ All data is stored in your own PostgreSQL database:
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Legal holds, the boards they cover, and copies of what was deleted there meanwhile |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
-  to the webhooks set up by users and to pasted web addresses (link previews and inserting files, public addresses only) and to Pixabay for the image search, plus to the Nextcloud and WebDAV servers added by the administration. If hosts for
+  to the webhooks set up by users and to pasted web addresses (link previews and inserting files, public addresses only) and to Pixabay for the image search, plus to the Nextcloud and WebDAV servers and the AI service added by the administration. If hosts for
   embedded content are allowed, the browser connects to them directly, but only after a click.
 - In the browser, vibeboard stores only view settings (zoom, dark theme, tool options) in `localStorage`;
   the service worker of the installable app keeps the interface and scripts for offline use (no board data).
@@ -879,6 +880,7 @@ lib/
   teams.js             Teams und Ordner
   workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
   synced.js, synced-watch.js  Synchronisierte Kopien: Rechte und Inhalt je Person, Meldung bei Änderungen
+  ai.js, ai-provider.js  KI-Funktionen: Rechte, Inhalt und Prüfung der Antwort; Abrufe an den eingetragenen Dienst
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)

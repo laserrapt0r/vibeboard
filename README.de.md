@@ -214,6 +214,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Boards auf Displays:** Auf dem Bildschirm im Besprechungsraum `/display` öffnen und den angezeigten Code am Board eingeben. Der Bildschirm braucht kein Konto, kann nur dieses eine Board ansehen und zeigt nur, was auch ein eingebettetes Board zeigen würde. Auf höchstens 24 Stunden befristet, jederzeit trennbar. Standardmäßig aus.
 - **Bildsuche (standardmäßig aus):** Suche bei Pixabay direkt vom Board aus. Der Server stellt die Anfragen mit deinem eigenen API-Schlüssel, auf dem Board landet eine geprüfte Kopie.
 - **Dateien aus Nextcloud und WebDAV (standardmäßig aus):** Eigenes Konto verbinden, Ordner ansehen und eine Datei als geprüfte Kopie auf das Board legen. Die Server trägt die Administration ein; deine Zugangsdaten liegen verschlüsselt, deine Dateien siehst nur du. Nur lesend. Mit einem Nachbau getestet, nicht mit echten Servern.
+- **KI-Funktionen (standardmäßig aus):** Ausgewählte Inhalte zusammenfassen, Notizen nach Thema oder Stimmung gruppieren, Texte übersetzen und aus einer Beschreibung ein Diagramm oder eine Mindmap erzeugen. Die Administration trägt einen eigenen Dienst ein: eine OpenAI-kompatible Schnittstelle, auch für selbst betriebene Modelle, oder die Anthropic Messages API. Bevor etwas hinausgeht, zeigt ein Dialog die Texte und das Ziel; Ergebnisse sind eine Vorschau, bis du sie einfügst. Privates und Verborgenes wird nie gesendet. Mit einem Nachbau getestet, nicht mit echten Diensten. Siehe [AI features](docs/integrations.md#ai-features) (englisch).
 - **Eigene Formen:** SVG-Zeichnungen für sich oder das Team hochladen und aus dem Formen-Panel ablegen. Jede Datei wird bereinigt, das Board erhält eine Kopie.
 - **Überschriften:** Texte als Überschrift 1 bis 5 kennzeichnen. Gliederung, Bildschirmleser, SVG, PowerPoint und PDF-Lesezeichen nutzen das.
 - **Zellrahmen:** Farbe und Strichart je Zelle, Zeile, Spalte oder für die ganze Tabelle.
@@ -233,7 +234,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Favoriten und Board-Schlagwörter:** Boards für sich mit einem Stern markieren und in einer eigenen Ansicht finden; Boards mit bis zu 8 Schlagwörtern versehen und die Übersicht danach filtern.
 - **Beschreibung, Symbol und Status:** Boards zeigen, worum es geht und ob sie Entwurf, in Prüfung, freigegeben, fertig oder veraltet sind; die Übersicht lässt sich danach filtern. Auch Frames können einen Status tragen.
 - **QR-Code für Links:** Der Teilen-Dialog zeigt Board-, Gast- und Vorlagenlink als QR-Code, erzeugt im Browser.
-- **Vertraulichkeitsstufen:** Die Administration legt Stufen fest, die Boards kennzeichnen und auf Wunsch Link-Freigaben, Gäste und Kopieren unterbinden, auch bei bestehenden Freigaben. Kopien erben die Stufe.
+- **Vertraulichkeitsstufen:** Die Administration legt Stufen fest, die Boards kennzeichnen und auf Wunsch Link-Freigaben, Gäste, Kopieren und KI-Funktionen unterbinden, auch bei bestehenden Freigaben. Kopien erben die Stufe.
 - **Aufbewahrungspflicht:** Die Administration stellt einzelne Boards oder Personen unter Aufbewahrung. Solange sie gilt, wird dort nichts endgültig gelöscht, und ein Board lässt sich für eine Prüfung mit Prüfsummen exportieren. Auch der Stand zu Beginn ist gesichert, spätere Zwischenstände nur in Versionen.
 - **Externe Teammitglieder:** Externe arbeiten auf den Boards eines Teams mit, sehen andere Externe aber weder in Listen noch in Vorschlägen und laden niemanden auf Teamboards ein. Wer gleichzeitig auf einem Board ist, bleibt sichtbar.
 - **Neuigkeiten je Board:** Eine Zeitleiste mit neuen Mitgliedern, Prüfungen und eigenen Statusmeldungen, zum Abonnieren und als PDF zum Drucken.
@@ -457,7 +458,7 @@ Umgebungsvariablen (bei Docker in der `.env`):
 | `TRUST_PROXY` | `0` | Reverse-Proxy davor: `1` (ein Proxy), `2` … (mehrere hintereinander) oder eine Liste der Proxy-Adressen/Netze, z. B. `127.0.0.1, 172.16.0.0/12`. Wertet dann `X-Forwarded-For` und `X-Forwarded-Proto` aus – siehe „Echte IP-Adressen“ |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | clamd-Dienst für den Virenscan; leer = kein Scanner |
 | `BLOCKED_NETWORKS` | – | Eigene Netze mit öffentlichen Adressen, die Linkvorschau und Einfügen über Webadressen nie aufrufen dürfen, durch Komma getrennt; private Netze sind immer gesperrt |
-| `CREDENTIALS_KEY` | – | Verschlüsselt die Zugangsdaten zu anderen Diensten in der Datenbank (Mailserver, LDAP, Keycloak, Bildsuche, Jira und Azure DevOps, Webhooks, Nextcloud und WebDAV); mindestens 32 zufällige Zeichen (`openssl rand -hex 32`). Ohne ihn liegen sie im Klartext, und Dateien aus Nextcloud und WebDAV bleiben aus. Er steht weder in der Datenbank noch in ihren Sicherungen: getrennt aufbewahren. Siehe [Encrypted credentials](docs/integrations.md#encrypted-credentials) (englisch) |
+| `CREDENTIALS_KEY` | – | Verschlüsselt die Zugangsdaten zu anderen Diensten in der Datenbank (Mailserver, LDAP, Keycloak, Bildsuche, KI-Dienst, Jira und Azure DevOps, Webhooks, Nextcloud und WebDAV); mindestens 32 zufällige Zeichen (`openssl rand -hex 32`). Ohne ihn liegen sie im Klartext, und Dateien aus Nextcloud und WebDAV bleiben aus. Er steht weder in der Datenbank noch in ihren Sicherungen: getrennt aufbewahren. Siehe [Encrypted credentials](docs/integrations.md#encrypted-credentials) (englisch) |
 | `CREDENTIALS_KEY_OLD` | – | Nur beim Wechsel des Schlüssels: der bisherige `CREDENTIALS_KEY` |
 | `BACKUP_DIR` | `/backups` (Docker) | Verzeichnis für Sicherungen vor Datenbank-Upgrades; leer = keine Sicherung |
 | `BACKUP_KEEP` | `10` | Anzahl aufbewahrter Sicherungen |
@@ -566,7 +567,7 @@ Unter `/admin`, nur für Administratoren:
   erlaubte Domains, Zwei-Faktor-Pflicht für Admins, Abmeldung nach Untätigkeit (standardmäßig aus)
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
   Teams und Arbeitsbereiche anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Ton und Video (standardmäßig an) und ihre größte Datei, Sprachnachrichten in Kommentaren (standardmäßig aus) und ihre Höchstdauer, Aufbewahrung im
-  Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel), Dateien aus Nextcloud und WebDAV (standardmäßig aus, unter „Anbindungen“) und
+  Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel), Dateien aus Nextcloud und WebDAV sowie KI-Funktionen (beides standardmäßig aus, unter „Anbindungen“) und
   Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus), Boards auf Displays (standardmäßig aus) und
   Konferenzen (standardmäßig aus)
 - **Aufbewahrung:** Boards oder Personen unter Aufbewahrung stellen, sie aufheben und ein Board für eine Prüfung exportieren. Der Export enthält auch private und verborgene Inhalte, die die Administration sonst nicht sieht, und steht im Sicherheitsprotokoll. Jede Person mit Administrationsrechten kann so jedes Board vollständig lesen, die Kontrolle ist das Sicherheitsprotokoll. Nach dem Aufheben können Besitzer das Board sofort endgültig löschen: Die Nachfrist von 7 Tagen hält nur automatische Aufräumläufe auf
@@ -819,7 +820,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Aufbewahrungen, die erfassten Boards und Kopien dessen, was dort inzwischen gelöscht wurde |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
-  zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau und Einfügen von Dateien, nur öffentliche Adressen) sowie zu Pixabay für die Bildsuche und zu den von der Administration eingetragenen Nextcloud- und WebDAV-Servern.
+  zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau und Einfügen von Dateien, nur öffentliche Adressen) sowie zu Pixabay für die Bildsuche und zu den von der Administration eingetragenen Nextcloud- und WebDAV-Servern und dem dort eingetragenen KI-Dienst.
   Sind Hosts für eingebettete Inhalte erlaubt, verbindet sich der Browser direkt mit ihnen, aber erst nach einem Klick.
 - Im Browser speichert vibeboard nur Ansichtseinstellungen (Zoom, dunkles Design, Werkzeugoptionen) im `localStorage`;
   der Service Worker der installierbaren App hält Oberfläche und Skripte für den Offline-Fall vor (keine Board-Daten).
@@ -882,6 +883,7 @@ lib/
   teams.js             Teams und Ordner
   workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
   synced.js, synced-watch.js  Synchronisierte Kopien: Rechte und Inhalt je Person, Meldung bei Änderungen
+  ai.js, ai-provider.js  KI-Funktionen: Rechte, Inhalt und Prüfung der Antwort; Abrufe an den eingetragenen Dienst
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)

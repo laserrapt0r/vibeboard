@@ -1410,6 +1410,7 @@ async function refreshRights() {
   }
   app.canCopy = app.boardMeta.canCopy;
   app.canManage = app.boardMeta.canManage;
+  app.features.ai = app.boardMeta.features?.ai;
   app.emit('rights');
 }
 

@@ -371,6 +371,7 @@
   - Kopien erben die Stufe: Duplizieren, Version als Board, nächste Retro, Ordner, Vorlagenlink. Wem die Kopie gehört, darf sie nach derselben Regel ändern. 
   - **Export und Vorlage tragen keine Stufe:** Ein neues, ein aus einer Datei importiertes und ein aus einer gespeicherten Vorlage angelegtes Board erhält die Standardstufe, auch wenn das Original höher eingestuft war. Die Grenze „Kein Kopieren“ behält beide Wege den Besitzern vor. Die Verwaltung der Stufen weist darauf hin.
   - Nicht betroffen sind eingeladene Personen und Teams, auch Externe. Der Hinweis zum Kopieren in REQ-BOARD-019 gilt weiter: Wer ein Board sieht, kann es abfotografieren.
+  - Geändert in 4.54.0: Eine Stufe kann auch KI-Funktionen verbieten ([REQ-SEC-026](11-sicherheit.md)). Das prüft der Server bei jeder Anfrage; zu beenden gibt es dabei nichts. Stufen, die es beim Upgrade schon gab und die Links, Gäste oder Kopieren verbieten, verbieten danach auch KI. Unabhängig davon können Besitzer KI-Funktionen für ein Board abschalten; Kopien und Bereichsvorlagen übernehmen den Schalter, Vorlagenpakete für andere Installationen wie die Stufe nicht. Sicher schützt er nur zusammen mit eingeschränktem Kopieren: Eine Kopie gehört der Person, die sie anlegt, und sie kann KI dort wieder zulassen. Die Oberfläche weist darauf hin.
   - vibeboard stuft nichts von selbst nach dem Inhalt ein: Eine falsche Einstufung wäre schlechter als keine.
 
 ### REQ-BOARD-031 Externe Teammitglieder

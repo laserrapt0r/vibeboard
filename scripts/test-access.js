@@ -73,7 +73,7 @@ const OWNER_ONLY = [
   ['GET', '/api/boards/:id/embeds'], ['POST', '/api/boards/:id/embeds', {}], ['DELETE', '/api/boards/:id/embeds/:eid'], ['PUT', '/api/boards/:id/conference', { url: null }],
   ['DELETE', '/api/boards/:id'], ['POST', '/api/boards/:id/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', '/api/boards/:id/members/:uid', { role: 'owner' }],
   ['GET', '/api/boards/:id/guest-links'], ['POST', '/api/boards/:id/guest-links', {}], ['PATCH', '/api/boards/:id', { linkAccess: 'edit' }],
-  ['PATCH', '/api/boards/:id', { linkPassword: 'Laterne-im-Wind-4' }], ['PATCH', '/api/boards/:id', { linkPassword: null }], ['PATCH', '/api/boards/:id', { editorsManage: true }], ['PATCH', '/api/boards/:id', { copyPolicy: 'all' }],
+  ['PATCH', '/api/boards/:id', { linkPassword: 'Laterne-im-Wind-4' }], ['PATCH', '/api/boards/:id', { linkPassword: null }], ['PATCH', '/api/boards/:id', { editorsManage: true }], ['PATCH', '/api/boards/:id', { copyPolicy: 'all' }], ['PATCH', '/api/boards/:id', { aiOff: true }],
   ['PATCH', '/api/boards/:id/guest-links/:lid', { password: null }], ['DELETE', '/api/boards/:id/pending/:pid'], ['GET', '/api/boards/:id/share-candidates'],
   ['POST', '/api/boards/:id/owner', { userId: '1' }], ['GET', '/api/boards/:id/access-requests'], ['POST', '/api/boards/:id/access-requests/:qid', { action: 'grant', role: 'editor' }],
   ['POST', '/api/boards/:id/archive'], ['DELETE', '/api/boards/:id/archive'],
@@ -2921,6 +2921,164 @@ async function cloudFiles(people) {
   }
 }
 
+// KI-Funktionen: wer sie benutzen darf, was dabei hinausgeht und was nach einem Entzug noch ankommt. Antworten des Dienstes prüft scripts/ai-cases.js.
+async function aiFunctions(people) {
+  const { admin, owner, editor, viewer, commenter, stranger, guest, anon } = people;
+  const db = require('../lib/db');
+  const KEY = 'MARKE-KI-4f1b', fake = await require('./fake-ai').fakeAi({ name: 'ki.test', key: KEY });
+  const seen = [], ask = async (p, ...args) => {
+    const r = await p.call(...args);
+    seen.push(r.text);
+    return r;
+  };
+  const save = (p, ai) => ask(p, 'PUT', '/api/admin/settings', { ai });
+  const setup = { enabled: true, kind: 'openai', baseUrl: `${fake.url}/v1`, internal: true, model: 'probe-1', aiKey: KEY, hourPerson: 1000, hourTotal: 1000 };
+  const service = () => require('crypto').createHash('sha256').update(JSON.stringify([setup.kind, setup.baseUrl, setup.model])).digest('base64url');
+  let level = null;
+  try {
+    const { id, url } = await ownBoard(owner, 'MARKE-KI-BOARD', [{ id: 'k1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Erste', z: 1 }, { id: 'k2', type: 'sticky', x: 200, y: 0, w: 100, h: 100, text: 'Zweite', z: 2 },
+      { id: 'k3', type: 'card', x: 400, y: 0, w: 300, h: 140, title: 'Aufgabe', assignee: 'MARKE-KI-ZUSTAENDIG', z: 3 }]);
+    await admin.json('PUT', `${url}/class`, { classId: null }); // ohne die Standardstufe aus boardClasses()
+    for (const role of ['editor', 'viewer', 'commenter']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+    const ops = async (...list) => owner.json('POST', `${url}/ops`, { clientId: (await pollClient(owner, url)).client, ops: list });
+    await ops({ op: 'upsert', el: { id: 'kf', type: 'frame', x: 3000, y: 0, w: 800, h: 500, title: SECRET.concealed, concealed: true, z: 4 } }, { op: 'upsert', el: { id: 'kv', type: 'sticky', x: 3050, y: 50, w: 100, h: 100, text: SECRET.concealed, z: 5 } });
+    await ops({ op: 'privateMode', action: 'start', active: true });
+    await ops({ op: 'upsert', el: { id: 'kp', type: 'sticky', x: 0, y: 300, w: 100, h: 100, text: SECRET.priv, z: 6 } });
+    const foreign = await ownBoard(stranger, 'Fremd', [{ id: 'fremd1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: SECRET.template, z: 1 }]);
+
+    const all = ['k1', 'k2', 'k3', 'kf', 'kv', 'kp', 'fremd1'];
+    const preview = (p, ids = all, action = 'summary', at = url) => ask(p, 'POST', `${at}/ai/preview`, { action, ids });
+    const run = async (p, ids = all) => {
+      const s = JSON.parse((await preview(p, ids)).text);
+      return ask(p, 'POST', `${url}/ai/run`, { action: 'summary', ids, stand: s.stand, service: s.service });
+    };
+    const draw = (p) => ask(p, 'POST', `${url}/ai/diagram`, { kind: 'flow', text: 'Ein Ablauf', service: service() });
+
+    // Ab Werk aus, und nur die Administration schaltet ein
+    for (const c of [preview, draw]) check((await c(owner)).text.includes('"ai_off"'), 'KI: ab Werk nicht aus');
+    check((await owner.json('GET', url)).features.ai === false, 'KI: ab Werk angeboten');
+    for (const p of [owner, editor, stranger, guest, anon]) {
+      check([401, 403].includes((await save(p, setup)).status), `KI: ${p.name} ändert die Einstellungen`);
+      check([401, 403].includes((await ask(p, 'POST', '/api/admin/ai/test')).status), `KI: ${p.name} testet die Verbindung`);
+    }
+    for (const over of [{ kind: 'andere' }, { baseUrl: 'ftp://ki.test' }, { internal: false }, { model: '' }, { model: 'a b' }, { baseUrl: '' }]) check((await save(admin, { ...setup, ...over })).status === 400, `KI: Einstellung angenommen ${JSON.stringify(over)}`);
+    check((await save(admin, setup)).status === 200, 'KI: Einschalten scheitert');
+    check((await save(admin, { baseUrl: 'https://boese.example.org/v1' })).status === 400, 'KI: Schlüssel gilt auch für eine andere Adresse');
+    const stored = (await db.query(`SELECT value::text AS v FROM settings WHERE key = 'ai'`)).rows[0].v;
+    check(!stored.includes(KEY), 'KI: Schlüssel im Klartext in der Datenbank');
+    const shown = JSON.parse((await ask(admin, 'GET', '/api/admin/settings')).text).ai;
+    check(shown.hasKey === true && shown.aiKey === '', 'KI: Schlüssel geht an die Oberfläche');
+    check(JSON.parse((await ask(admin, 'POST', '/api/admin/ai/test')).text).ok === true, 'KI: Verbindungstest scheitert');
+
+    // Wer darf: Bearbeiten mit Konto
+    check((await editor.json('GET', url)).features.ai === true && (await viewer.json('GET', url)).features.ai === false, 'KI: falsch angeboten');
+    const before = fake.seen.length;
+    for (const p of [viewer, commenter, stranger, guest, anon]) {
+      for (const c of [preview, draw]) check([401, 403, 404].includes((await c(p)).status), `KI: ${p.name} kommt durch`);
+      check([401, 403, 404].includes((await ask(p, 'POST', `${url}/ai/run`, { action: 'summary', ids: ['k1'], stand: 'x', service: service() })).status), `KI: ${p.name} lässt zusammenfassen`);
+    }
+    check((await ask(editor, 'POST', `${url}/ai/run`, { action: 'summary', ids: ['k1'], stand: 'x', service: service() })).status === 409, 'KI: sendet, was niemand gesehen hat');
+    check(fake.seen.length === before, 'KI: eine abgelehnte Anfrage hat den Dienst erreicht');
+
+    // Fremdes, Verborgenes und Privates bleibt hier, auch bei der Person, die es sehen darf
+    for (const p of [editor, owner]) {
+      const s = JSON.parse((await preview(p)).text);
+      check(JSON.stringify(s.texts) === '["Erste","Zweite","Aufgabe"]', `KI: ${p.name} sendet ${JSON.stringify(s.texts)}`);
+      check((await run(p)).status === 200, `KI: ${p.name} bekommt kein Ergebnis`);
+    }
+    for (const x of ['kf', 'kv', 'kp', 'fremd1', 'gibtsnicht']) {
+      const r = await preview(owner, [x]);
+      check(r.status === 400 && r.text === (await preview(owner, ['gibtsnicht'])).text, `KI: Antwort verrät ${x}`);
+    }
+    check([403, 404].includes((await preview(owner, ['fremd1'], 'summary', foreign.url)).status), 'KI: fremdes Board');
+    check((await draw(editor)).status === 200, 'KI: Diagramm scheitert');
+    const out = fake.seen.map((x) => x.raw).join();
+    check(!leaks(out).length && !/MARKE|"k1"|editor|owner|example\.org/.test(out) && !out.includes(id), 'KI: Privates, Namen oder Kennungen beim Dienst');
+
+    // Schalter des Besitzers, Kopiersperre, Stufe, Archiv, Inkognito
+    const closed = async (what, code) => {
+      for (const c of [preview, draw]) {
+        const r = await c(editor);
+        check(r.status === 403 && (!code || r.text.includes(`"${code}"`)), `KI: ${what} → ${r.status} ${r.text.slice(0, 100)}`);
+      }
+      check((await editor.json('GET', url)).features.ai === false || code === 'archived', `KI: ${what}, trotzdem angeboten`);
+    };
+    check((await owner.call('PATCH', url, { aiOff: 'ja' })).status === 400, 'KI: Schalter nimmt Unsinn an');
+    await owner.json('PATCH', url, { aiOff: true });
+    await closed('Schalter des Besitzers', 'ai_off');
+    const twin = await owner.json('POST', `${url}/duplicate`);
+    check((await owner.json('GET', `/api/boards/${twin.id}`)).features.ai === false, 'KI: Kopie verliert den Schalter');
+    await owner.json('PATCH', url, { aiOff: false });
+    await owner.json('PATCH', url, { copyPolicy: 'owner' });
+    await closed('Kopiersperre');
+    check((await run(owner)).status === 200, 'KI: Besitzer trotz Kopierrecht gesperrt');
+    await owner.json('PATCH', url, { copyPolicy: 'all' });
+    level = (await admin.json('POST', '/api/admin/board-classes', { name: 'Ohne KI', color: '#e03131', noAi: true })).id;
+    await admin.json('PUT', `${url}/class`, { classId: level });
+    await closed('Stufe', 'class_limit');
+    check((await preview(owner)).status === 403 && (await preview(admin)).status === 403, 'KI: Stufe gilt nicht für Besitzer und Administration');
+    await admin.json('PUT', `${url}/class`, { classId: null });
+    await owner.json('POST', `${url}/archive`, {});
+    await closed('Archiv', 'archived');
+    await owner.json('DELETE', `${url}/archive`);
+    const quiet = await ownBoard(owner, 'KI inkognito', [{ id: 'q1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Still', z: 1 }]); // eigenes Board: Neben dem privaten Modus gibt es den Inkognito-Modus nicht
+    check((await preview(owner, ['q1'], 'summary', quiet.url)).status === 200, 'KI: Gegenprobe vor dem Inkognito-Modus');
+    await owner.json('POST', `${quiet.url}/ops`, { clientId: (await pollClient(owner, quiet.url)).client, ops: [{ op: 'incognito', active: true }] });
+    for (const c of ['preview', 'run', 'diagram']) {
+      const r = await ask(owner, 'POST', `${quiet.url}/ai/${c}`, { action: 'summary', ids: ['q1'], kind: 'flow', text: 'x', service: service() });
+      check(r.status === 403 && r.text.includes('"incognito"'), `KI: ${c} im Inkognito-Modus → ${r.status}`);
+    }
+    check((await run(editor)).status === 200, 'KI: Gegenprobe nach den Sperren');
+
+    // Entzug, während der Dienst arbeitet: Die Antwort kommt nicht mehr an
+    const during = async (what, change, back) => {
+      fake.answer = async () => {
+        await change();
+        return { themes: [{ title: 'MARKE-KI-ERGEBNIS', points: [] }], steps: [], code: 'flowchart TD\n  A[MARKE-KI-ERGEBNIS]' };
+      };
+      const r = await run(editor);
+      check(r.status >= 400 && r.status < 500 && !r.text.includes('ERGEBNIS'), `KI: ${what} während der Anfrage → ${r.status}`);
+      fake.answer = null;
+      await back();
+    };
+    const member = `${url}/members/${people.ids.editor}`;
+    await during('Rolle gesenkt', () => owner.json('PATCH', member, { role: 'viewer' }), () => owner.json('PATCH', member, { role: 'editor' }));
+    await during('entfernt', () => owner.json('DELETE', member), () => owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false }));
+    await during('abgeschaltet', () => owner.json('PATCH', url, { aiOff: true }), () => owner.json('PATCH', url, { aiOff: false }));
+    await during('eingestuft', () => admin.json('PUT', `${url}/class`, { classId: level }), () => admin.json('PUT', `${url}/class`, { classId: null }));
+    await during('Modell gewechselt', () => admin.json('PUT', '/api/admin/settings', { ai: { model: 'probe-2' } }), () => admin.json('PUT', '/api/admin/settings', { ai: { model: 'probe-1' } }));
+    // Ein verborgener Bereich legt sich darüber: Es zählt die Lage, nicht die Notiz selbst
+    await during('verborgen', () => ops({ op: 'upsert', el: { id: 'zu', type: 'frame', x: -50, y: -50, w: 700, h: 300, title: 'Zu', concealed: true, z: 9 } }), () => ops({ op: 'delete', id: 'zu' }));
+    await during('Funktion abgeschaltet', () => admin.json('PUT', '/api/admin/settings', { ai: { enabled: false } }), () => admin.json('PUT', '/api/admin/settings', { ai: { enabled: true } }));
+    check((await run(editor)).status === 200, 'KI: Gegenprobe nach dem Entzug');
+
+    // Bricht die Person ab, endet auch der Abruf beim Dienst
+    const s = JSON.parse((await preview(editor)).text), stop = new AbortController();
+    const ended = new Promise((resolve) => {
+      fake.answer = (_a, res) => {
+        res.on('close', () => resolve(true));
+        stop.abort();
+        return true;
+      };
+    });
+    await fetch(`${BASE}${url}/ai/run`, { method: 'POST', signal: stop.signal, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/json', Cookie: editor.cookie }, body: JSON.stringify({ action: 'summary', ids: all, stand: s.stand, service: s.service }) }).catch(() => {});
+    check(await Promise.race([ended, new Promise((r) => setTimeout(r, 4000, false))]), 'KI: Abbruch der Person erreicht den Dienst nicht');
+    fake.answer = null;
+
+    // Falscher Schlüssel: Die Antwort des Dienstes wiederholt ihn und den Inhalt, vibeboard nicht
+    fake.key = 'anderer';
+    const refused = await run(owner);
+    check(refused.status === 424 && refused.text.includes('"ai_refused"') && !/Erste|Falscher/.test(refused.text), `KI: Fehlertext des Dienstes weitergegeben → ${refused.status}`);
+    const audit = await admin.call('GET', '/api/admin/audit');
+    check(audit.status === 200 && !/MARKE-KI-4f1b|Erste|probe-1|ki\.test/.test(audit.text), 'KI: Inhalte oder Zugang im Protokoll');
+    check(!seen.some((t) => t.includes(KEY)), 'KI: Schlüssel in einer Antwort');
+  } finally {
+    await admin.json('PUT', '/api/admin/settings', { ai: { enabled: false, clearKey: true } });
+    if (level) await admin.call('DELETE', `/api/admin/board-classes/${level}`);
+    await fake.close();
+  }
+}
+
 async function boardSecurity(people, ids) {
   const { admin, owner, editor, viewer, stranger } = people;
   const { id, url } = await ownBoard(owner, 'Sicherheit', [{ id: 'z1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'offen', z: 1 }]);
@@ -3236,6 +3394,10 @@ async function accountSecurity(admin, scimToken) {
   // Ohne Konto keine großen Anfragen
   const big = { login: `${'x'.repeat(200000)}@example.org`, password: 'x' };
   check([0, 413].includes((await anon.call('POST', '/api/auth/login', big)).status), 'Anmeldung nimmt große Anfragen an');
+  for (const u of ['/api/auth/verify', '/api/auth/login/mfa']) check([0, 413].includes((await anon.call('POST', u, { password: 'x'.repeat(20000) })).status), `${u}: nimmt große Anfragen an`);
+  // Ein zu langes Kennwort ist von einem falschen nicht zu unterscheiden, ob es das Konto gibt oder nicht
+  const wrong = await Promise.all([['viewer', 'falsch'], ['viewer', PASSWORD + ' '.repeat(2000)], ['niemand', 'x'.repeat(2000)]].map(([n, password]) => tryLogin(n, password)));
+  check(wrong.every((r) => r.status === 401 && r.text === wrong[0].text), `Anmeldung: zu langes Kennwort → ${wrong.map((r) => `${r.status} ${r.text}`)}`);
   check((await anon.call('POST', '/api/auth/login', { login: 'x'.repeat(300), password: 'x' })).status === 400, 'Anmeldung nimmt überlange Namen an');
 }
 
@@ -4709,6 +4871,7 @@ async function areaTemplates(people) {
   await owner.json('POST', `${first.url}/ops`, { clientId: client, ops: [{ op: 'upsert', el: note('privat', SECRET.priv, { y: 900 }) }] });
   for (const b of [first, second, shut]) await owner.json('POST', `${b.url}/members`, { email: 'editor@example.org', role: 'viewer', notify: false });
   await owner.json('PATCH', shut.url, { copyPolicy: 'owner' });
+  await owner.json('PATCH', second.url, { aiOff: true });
   const folder = await folderWith(editor, 'Quelle', [first, second, shut]);
   const team = (await editor.json('POST', '/api/teams', { name: 'Bereichsteam' })).id;
   await db.query(`INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, 'member'), ($1, $3, 'external')`, [team, people.ids.owner, people.ids.viewer]);
@@ -4738,6 +4901,8 @@ async function areaTemplates(people) {
   const made = JSON.parse((await use(viewer, shared.id)).text), boards = (await myBoards(viewer)).filter((b) => b.folders.includes(made.folderId));
   check(made.copied === 2 && boards.length === 2 && boards.every((b) => b.mainOwner) && boards.map((b) => b.name).sort().join() === 'Eins,Zwei', `Bereichsvorlage: Boards ${JSON.stringify(made)}`);
   const eins = boards.find((b) => b.name === 'Eins'), zwei = boards.find((b) => b.name === 'Zwei');
+  const off = (await db.query('SELECT name, ai_off FROM boards WHERE id = ANY($1)', [boards.map((b) => b.id)])).rows.filter((b) => b.ai_off).map((b) => b.name);
+  check(off.join() === 'Zwei', `Bereichsvorlage: KI-Schalter ging verloren ${off}`);
   const els = eins && zwei ? (await pollClient(viewer, `/api/boards/${eins.id}`)).hello.board.elements : {};
   check(Object.keys(els).join() === 'offen' && els.offen.text.includes(`/board/${zwei.id} `) && els.offen.link.endsWith(`/board/${zwei.id}`) && els.offen.text.endsWith('/board/fremdesBoard1'), `Bereichsvorlage: Inhalt ${JSON.stringify(els)}`);
   check((await owner.call('GET', `/api/boards/${eins?.id}`)).status === 403, 'Bereichsvorlage: neue Boards für andere offen');
@@ -5690,6 +5855,7 @@ async function main() {
     await toolPresets(people);
     await imageSearch(people);
     await cloudFiles(people);
+    await aiFunctions(people);
     await idleSignOut(people);
     await legalHolds(people);
     await legalHoldContent(people);

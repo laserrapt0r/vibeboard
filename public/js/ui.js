@@ -2559,6 +2559,9 @@ export const exportItems = () => (!app.canCopy ? [] : [
 // Nur, wenn die Administration sie eingeschaltet hat. Inkognito bleibt sie aus: Der Suchtext ginge an einen Dritten.
 const imageSearchItem = (at = null) => (app.features?.imageSearch && !app.sync?.incognito ? { label: T('Bilder im Web suchen …'), icon: 'search', onClick: () => app.emit('openImageSearch', at) } : null);
 
+// KI-Funktionen (ai-tools.js). Ob sie wirklich erlaubt sind, prüft der Server bei jeder Anfrage.
+export const aiOffered = () => !!app.features?.ai && !app.viewOnly && !app.sync?.incognito;
+
 // Inkognito gesperrt wie andere neue Dateien
 const cloudItem = (at = null) => (app.features?.cloudFiles && !app.sync?.incognito ? { label: T('Datei aus Nextcloud oder WebDAV …'), icon: 'folder', onClick: () => app.emit('openCloudFiles', at) } : null);
 
@@ -2571,6 +2574,7 @@ export const importItems = () => (app.viewOnly ? [] : [
   { label: T('Diagramm aus Text (Mermaid, PlantUML) …'), icon: 'diagram', onClick: () => app.emit('openDiagramText') },
   { label: T('Dokument aus einer Markdown-Datei …'), icon: 'doc', onClick: () => app.emit('importDoc') },
   { label: T('Organigramm …'), icon: 'users', onClick: () => app.emit('openOrgChart') },
+  aiOffered() ? { label: T('Diagramm oder Mindmap mit KI …'), icon: 'diagram', onClick: () => app.emit('openAiDiagram') } : null,
   '-',
   { header: T('Auf das Board legen') },
   { label: filesAllowed() ? T('Bild oder Datei einfügen') : T('Bild einfügen'), icon: 'image', onClick: () => pickFile() },
@@ -2951,6 +2955,17 @@ function replaceInElement(id, re, by) {
     });
   }
   return n;
+}
+
+// Einen Text ganz ersetzen, wenn er noch so lautet wie erwartet. key: Feld oder „Zeile.Spalte“ einer Tabelle. Gehört in eine Transaktion (act).
+export function replaceWhole(id, key, from, to) {
+  const cur = getEl(id), t = replaceTargets(cur).find((x) => (x.cell ? x.cell.join('.') : x.field) === key);
+  if (!t || targetValue(cur, t) !== from || (t.cell && isFormula(to))) return false;
+  if (t.patch) {
+    setEl({ ...cur, [t.field]: to });
+    return true;
+  }
+  return stepText(id, t, (text) => (text === from ? [{ p: 0, d: text.length }, { p: 0, i: to }] : []));
 }
 
 export function openSearch() {

@@ -6,6 +6,7 @@ const RULES = [
   ['noLinks', T('Keine Link-Freigaben, Einbettungen und Vorlagenlinks')],
   ['noGuests', T('Keine Gäste und keine Einbettungen')],
   ['noCopy', T('Kopieren und Exportieren nur für Besitzer, keine Vorlagenlinks')],
+  ['noAi', T('Keine KI-Funktionen')],
 ];
 export const classRules = (k) => RULES.filter(([key]) => k?.[key]).map(([, text]) => text);
 

@@ -26,7 +26,7 @@ const i18n = require('./lib/i18n');
 const httpLog = log.child('http');
 const SLOW_MS = 2000;
 // Echtzeit-Verbindungen sind absichtlich langlebig und zählen nicht als langsam
-const LONG_LIVED = /^\/api\/boards\/[^/]+\/(events|poll)$/;
+const LONG_LIVED = /^\/api\/boards\/[^/]+\/(events|poll|ai\/(run|diagram))$/;
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -47,6 +47,7 @@ require('./lib/routes/collab').register(router);
 require('./lib/routes/workspaces').register(router);
 require('./lib/routes/files').register(router);
 require('./lib/routes/cloud').register(router);
+require('./lib/routes/ai').register(router);
 require('./lib/routes/admin').register(router);
 require('./lib/routes/legal-holds').register(router);
 require('./lib/routes/shape-packs').register(router);
