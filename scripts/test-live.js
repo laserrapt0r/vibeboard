@@ -45,11 +45,12 @@ const boards = require('../lib/boards');
 const notify = require('../lib/notify');
 const createShutdown = require('../lib/shutdown');
 const opsSeen = require('../lib/ops-seen');
-const { json, bodyDeadline, BODY_LIMITS } = require('../lib/http');
+const { json, bodyDeadline, releaseBody, watchReceiver, BODY_LIMITS } = require('../lib/http');
 const { Router } = require('../lib/router');
 boards.access = async (id, user) => ({ board: { id, name: 'V', owner_id: 1, link_access: 'private', archived: false, copy_policy: 'all' }, role: user.boardRole });
 const router = new Router();
 require('../lib/routes/boards').register(router);
+require('../lib/routes/collab').register(router);
 
 // Ein Server wie in server.js; quiet: Protokoll des Beendens
 const quiet = { info() {}, warn() {}, error() {} };
@@ -57,6 +58,7 @@ function serve(limits, pending) {
   const codes = [];
   const server = http.createServer((req, res) => shutdown.guard(req, res, async () => {
     bodyDeadline(req, res);
+    watchReceiver(res);
     const url = new URL(req.url, 'http://localhost'), m = router.match(req.method, url.pathname);
     try {
       await m.handler(req, res, { params: m.params, url });
@@ -64,6 +66,8 @@ function serve(limits, pending) {
       if (!e.status && e.code !== 'ECONNRESET') console.error(e); // abgebrochene Anfragen gehören zu den Fällen
       if (res.headersSent) res.end();
       else json(res, e.status || 500, { error: e.message, code: e.code });
+    } finally {
+      releaseBody(req);
     }
   }, () => json(res, 503, { code: 'restarting' })));
   const shutdown = createShutdown({
@@ -134,6 +138,8 @@ async function open(port, b, user, raw) {
   const { port } = s;
   const anna = person(2, 'Anna'), ben = person(3, 'Ben');
   const send = (b, user, raw, ops, more = {}) => request(port, 'POST', `/api/boards/${b.id}/ops`, user, { clientId: raw, ops, ...more }).done;
+
+  await require('./overload-cases').live({ port, board, person, sticky, open, request, boards });
 
   /* ---- Dasselbe Paket noch einmal: einmal ausgeführt ---- */
   {

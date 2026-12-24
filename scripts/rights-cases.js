@@ -250,7 +250,7 @@ async function inMemory({ board, person, send, card, frame }) {
     // Zurückgeholt durch die Moderation: Darüber entscheidet wieder das Element, gleich welcher Art und auch nach dem Entladen
     const freed = [], asked = db.query;
     db.query = async (sql, args) => {
-      if (/UPDATE reviews SET restricted = false/.test(sql)) freed.push(args[1]);
+      if (/UPDATE reviews SET restricted = false/.test(sql)) freed.push(...args[1]);
       return asked(sql, args);
     };
     const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor');

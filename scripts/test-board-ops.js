@@ -2744,6 +2744,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
   }
   await require('./concurrency-cases')({ board, person, send, card, frame });
   await require('./rights-cases').inMemory({ board, person, send, card, frame });
+  await require('./overload-cases').inMemory({ board, person, send, card, frame });
   console.log('Board-Operationen: bestanden');
   process.exit(0);
 })().catch((e) => {

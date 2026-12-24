@@ -156,6 +156,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   tl.reset('n1', 7);
   assert.ok(tl.since('n1|f|text', 4) === null && !tl.since('n1|f|text', 7).length && tl.seen('n1|f|text', 'o1'), 'Tippverlauf vergessen');
   assert.strictEqual(tl.since('n2|f|text', 4).length, 1, 'anderer Text behält seinen Verlauf');
+  await require('./overload-cases').http();
   console.log('Robustheit: bestanden');
   process.exit(0);
 })().catch((e) => {
