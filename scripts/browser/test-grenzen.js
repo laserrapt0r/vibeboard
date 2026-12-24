@@ -37,7 +37,11 @@ const core = (p, fn, ...a) => p.evaluate(`import('/js/core.js').then((c) => (${f
   });
   await login(p, 'admin@test.example', 'Rotkehlchen-Wolke-47');
   const said = (m, text) => until(p, m, (text) => window.meldungen.some((t) => t.includes(text)) || window.meldungen, text);
-  const forget = () => p.evaluate(() => void (window.meldungen.length = 0));
+  const forget = () => p.evaluate(() => {
+    const t = document.getElementById('toast'); // sonst trüge der Beobachter die alte Meldung wieder ein
+    if (t) t.textContent = '';
+    return new Promise((done) => setTimeout(() => done(void (window.meldungen.length = 0)), 0));
+  });
 
   const board = await p.evaluate(async () => {
     const elements = [{ id: 'n1', type: 'sticky', x: 0, y: 0, w: 160, h: 160, text: 'Ahorn', z: 1 }];

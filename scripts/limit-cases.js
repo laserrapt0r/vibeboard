@@ -208,6 +208,7 @@ async function browser() {
     // Alter, längerer Text: Ein Absatz darf ausgeschnitten und wieder eingefügt werden. Kompositionen, die zu lang werden, gelten nicht.
     const on2 = {}, old = { value: 'x'.repeat(500), selectionStart: 400, selectionEnd: 400, addEventListener: (k, fn) => (on2[k] = fn) };
     U.limitField(old, 100);
+    U.limitField({ addEventListener() {} }, () => 100); // der formatierte Editor hat beim Laden der Seite noch kein value
     old.value = 'x'.repeat(400);
     let stopped = false;
     const paste = (n) => on2.beforeinput({ inputType: 'insertFromPaste', data: 'x'.repeat(n), preventDefault: () => (stopped = true), stopImmediatePropagation() {} });

@@ -850,7 +850,7 @@ export const tellMax = (max) => toast(T`Zu lang: Hier sind höchstens ${max.toLo
 /** Länge eines Eingabefelds begrenzen. Anders als mit maxlength wird Eingefügtes nicht still abgeschnitten, sondern mit Hinweis abgelehnt. */
 export function limitField(field, max) {
   // Ein längerer Text aus einem älteren Board darf so lang bleiben, wie er war: Sonst ginge beim Verschieben eines Absatzes der Absatz verloren
-  const first = field.value.length;
+  const first = field.value?.length || 0; // der formatierte Editor hat value erst nach setupRichField
   const most = () => (typeof max === 'function' ? max() : Math.max(max, first));
   field.addEventListener('beforeinput', (e) => {
     if (!e.inputType?.startsWith('insert') || e.inputType === 'insertCompositionText') return;
