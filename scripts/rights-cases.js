@@ -597,14 +597,11 @@ async function inMemory({ board, person, send, card, frame }) {
   {
     const activity = require('../lib/activity'), deleted = require('../lib/deleted-elements');
     const table = [], gone = [];
-    db.one = async (sql, args) => {
-      if (!/INSERT INTO board_activity/.test(sql)) return null;
-      table.push({ id: table.length + 1, user_id: null, element_id: args[5], label: args[7], kind: args[4], count: 1, at: new Date() });
-      return { id: table.length };
-    };
+    db.one = async () => null;
     db.query = async (sql, args) => {
+      if (/INSERT INTO board_activity/.test(sql)) return { rows: args[4].map((kind, i) => ({ n: i + 1, id: table.push({ id: table.length + 1, user_id: null, element_id: args[5][i], label: args[7][i], kind, count: 1, at: new Date() }) })) };
       if (/^UPDATE board_activity SET label/.test(sql)) for (const r of table) if (args[1].includes(r.element_id)) r.label = '';
-      if (/^UPDATE board_activity SET count/.test(sql)) table.find((r) => r.id === args[0]).label = args[2];
+      if (/^UPDATE board_activity a SET count/.test(sql)) args[0].forEach((id, i) => { table.find((r) => r.id === id).label = args[2][i]; });
       return { rows: /FROM board_activity/.test(sql) ? table : /FROM deleted_elements/.test(sql) ? gone.filter((id) => args[1].includes(id)).map((id) => ({ id })) : [] };
     };
     const b = board([frame('f', 0)]);

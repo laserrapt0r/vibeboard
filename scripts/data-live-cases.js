@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews]) {
     try {
       await run(ctx);
     } catch (e) {
@@ -290,6 +290,121 @@ async function revokes({ admin, check, make, db }) {
     await set(false);
     await fake.close();
   }
+}
+
+/* ---- Verwaltungslisten: seitenweise, Suche auf dem Server ---- */
+async function longLists({ admin, check, make, ownBoard }) {
+  const people = [await make('daten-seite-a'), await make('daten-seite-b'), await make('daten-seite-c')], [p] = people;
+  for (const n of ['100% Seite', 'Seite zwei', 'Seite drei']) await ownBoard(p, `Seitenprobe ${n}`);
+  for (const [url, q, name] of [['/api/admin/users', 'daten-seite-', (x) => String(x.id)], ['/api/admin/boards', 'Seitenprobe ', (x) => x.id]]) {
+    const page = (offset, term = q) => admin.json('GET', `${url}?q=${encodeURIComponent(term)}&limit=2&offset=${offset}`), [one, two] = [await page(0), await page(2)];
+    check(one.total === 3 && one.items.length === 2 && two.items.length === 1 && new Set([...one.items, ...two.items].map(name)).size === 3, `Verwaltung: ${url} seitenweise → ${one.total} ${one.items.length} ${two.items.length}`);
+    check((await page(0, `${q}%`)).total === 0 && (await page(0, 'gibt-es-nicht')).items.length === 0, `Verwaltung: ${url} sucht wörtlich`);
+    check((await p.call('GET', `${url}?q=x`)).status === 403, `Verwaltung: ${url} ohne Rechte offen`);
+  }
+  check((await admin.json('GET', '/api/admin/boards?q=100%25%20Seite')).total === 1, 'Verwaltung: Prozentzeichen im Namen nicht gefunden');
+  const spaces = await admin.json('GET', '/api/admin/workspaces?limit=1');
+  check(Array.isArray(spaces.items) && spaces.items.length <= 1 && Number.isInteger(spaces.total) && (await p.call('GET', '/api/admin/workspaces')).status === 403, 'Verwaltung: Arbeitsbereiche');
+}
+
+/* ---- Je Konto bleiben die neuesten Sitzungen ---- */
+async function manySessions({ check, make, login, Person, db }) {
+  const p = await make('daten-sitzungen');
+  await db.query(`INSERT INTO sessions (token_hash, user_id, expires_at, created_at) SELECT 'probe-' || $1::text || '-' || n, $1::bigint, now() + interval '1 day', now() - interval '1 hour' - n * interval '1 minute' FROM generate_series(1, 250) n`, [p.uid]);
+  const next = await login(new Person('daten-sitzungen-2'), p.email);
+  const { n, oldest } = await db.one(`SELECT count(*)::int AS n, count(*) FILTER (WHERE token_hash = 'probe-' || $1::text || '-250')::int AS oldest FROM sessions WHERE user_id = $1::bigint`, [p.uid]);
+  check(n === 200 && oldest === 0 && (await next.call('GET', '/api/boards')).status === 200 && (await p.call('GET', '/api/boards')).status === 200, `Sitzungen je Konto → ${n}`);
+}
+
+const store = (db, board, el) => db.query('UPDATE elements SET data = $3::jsonb WHERE board_id = $1 AND id = $2', [board, el.id, JSON.stringify(el)]);
+const box = (id, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: id, ...o });
+
+/* ---- Suche: Aus langen Inhalten kommt nur das Stück um die Fundstelle ---- */
+async function excerpts({ check, make, db, ownBoard }) {
+  const p = await make('daten-suche'), filler = 'Füllwort '.repeat(3000), { id } = await ownBoard(p, 'Langes', ['lang', 'tabelle', 'verlauf', 'dokument', 'kurz'].map((x) => box(x)));
+  await store(db, id, box('lang', { text: `${filler}Nadelkissen ${filler}` }));
+  await store(db, id, { ...box('tabelle'), type: 'table', text: undefined, rows: 40, cols: 2, cells: Array.from({ length: 40 }, (_, i) => [`Zeile ${i}`, i === 33 ? 'im Nadelkissen steckt es' : 'x'.repeat(500)]) });
+  await store(db, id, { id: 'verlauf', type: 'comment', x: 0, y: 0, thread: Array.from({ length: 60 }, (_, i) => ({ id: 'm' + i, uid: p.uid, text: i === 41 ? `${filler}Nadelkissen am Ende` : 'x'.repeat(1500) })) });
+  await store(db, id, { ...box('dokument'), type: 'doc', text: undefined, title: 'Bericht', body: { text: `${filler}Nadelkissen${filler}`, runs: [] } });
+  await store(db, id, box('kurz', { text: 'Nadelkissen' }));
+  const user = await db.one('SELECT * FROM users WHERE id = $1', [p.uid]), hit = (await require('../lib/search').search(user, 'nadelkissen')).boards.find((b) => b.id === id);
+  const text = Object.fromEntries((hit?.items || []).map((x) => [x.id, x.text]));
+  check(hit?.total === 5 && Object.keys(text).length === 5 && Object.values(text).every((t) => /nadelkissen/i.test(t) && t.length <= 165), `Suche: Ausschnitte → ${JSON.stringify(text)}`);
+  check(text.lang?.startsWith('…') && text.lang.endsWith('…') && text.kurz === 'Nadelkissen' && text.verlauf?.endsWith('am Ende') && text.tabelle === 'im Nadelkissen steckt es', `Suche: Ränder der Ausschnitte → ${JSON.stringify(text)}`);
+}
+
+/* ---- Meldungen und Prüfungen über nicht geladene Boards: dasselbe Urteil wie geladen, ohne zu laden ---- */
+async function coldBoards({ check, make, db, ownBoard }) {
+  const boards = require('../lib/boards'), { look } = require('../lib/cold-boards');
+  const p = await make('daten-kalt'), mate = await make('daten-kalt-2');
+  const { id } = await ownBoard(p, 'Kalt', ['zu', 'drin', 'draussen', 'fremd', 'eigen', 'linie', 'unter'].map((x) => box(x)));
+  for (const el of [{ ...box('zu', { w: 400, h: 300 }), type: 'frame', text: undefined, concealed: true }, box('drin', { x: 50, y: 50 }), box('draussen', { x: 900 }), box('fremd', { x: 950, priv: p.uid }), box('eigen', { x: 950, priv: mate.uid }),
+    { id: 'linie', type: 'connector', from: { id: 'drin' }, to: { id: 'draussen' } }, { ...box('unter', { x: 20, y: 20, w: 100, h: 100 }), type: 'frame', text: undefined }]) await store(db, id, el);
+  const ids = ['zu', 'drin', 'draussen', 'fremd', 'eigen', 'linie', 'unter', 'gibtsnicht'], size = boards.cache.size, had = boards.cache.has(id);
+  const verdict = (b) => JSON.stringify([p, mate].flatMap((who) => ids.map((x) => ['viewer', 'editor', 'owner'].map((role) => [boards.canSeeElement, boards.canReview].map((may) => (b.elements.has(x) ? may(b, b.elements.get(x), who.uid, role) : null))))));
+  const cold = verdict((await look(new Map([[id, ids], ['gibtesnicht', ['x']]]))).get(id));
+  check(!had && boards.cache.size === size && !boards.cache.has(id), 'Nicht geladene Boards: für eine Meldung geladen');
+  const warm = verdict(await boards.load(id));
+  boards.forget(id);
+  check(cold === warm && cold.includes('false') && cold.includes('true'), `Nicht geladene Boards: anderes Urteil als geladen\n${cold}\n${warm}`);
+}
+
+/* ---- Verlauf in Stapeln, Umfang einer Kopie, Dateien älterer Versionen ---- */
+async function bulkWrites({ check, make, db, ownBoard }) {
+  const p = await make('daten-stapel'), { id, url } = await ownBoard(p, 'Stapel', [box('n')]), activity = require('../lib/activity');
+  const actor = { userId: p.uid, name: 'Stapel', color: '#123456' }, rows = async () => (await db.query(`SELECT user_id::text AS uid, element_id, label, count FROM board_activity WHERE board_id = $1 AND element_id LIKE 'v%' ORDER BY id`, [id])).rows;
+  for (let i = 0; i < 1200; i++) activity.record(id, actor, 'changed', box('v' + i));
+  await activity.flush(id);
+  const first = await rows();
+  check(first.length === 1200 && first.every((r, i) => r.element_id === 'v' + i && r.label === r.element_id && r.uid === p.uid && r.count === 1), `Verlauf: in Stapeln angelegt → ${first.length}`);
+  for (let i = 0; i < 1200; i += 2) activity.record(id, actor, 'changed', box('v' + i, { text: 'neu' }));
+  await activity.flush(id);
+  const second = await rows();
+  check(second.length === 1200 && second.every((r, i) => (i % 2 ? r.count === 1 && r.label !== 'neu' : r.count === 2 && r.label === 'neu')), 'Verlauf: in Stapeln fortgeschrieben');
+  // Ein Konto, das es nicht mehr gibt, und ein gelöschtes Board halten nichts auf
+  activity.record(id, { ...actor, userId: '999999999' }, 'changed', box('w1'));
+  activity.record('gibtesnicht', actor, 'changed', box('w2'));
+  await activity.flush();
+  check((await db.one(`SELECT user_id, user_name FROM board_activity WHERE board_id = $1 AND element_id = 'w1'`, [id]))?.user_id === null, 'Verlauf: gelöschtes Konto');
+
+  const { laneFor } = require('../lib/copy-queue'), files = require('../lib/files');
+  const vid = (await p.json('POST', `${url}/versions`, { label: 'Stand' })).id;
+  check((await laneFor(id)) === 'small' && (await laneFor(id, { versionId: vid })) === 'small' && (await laneFor(id, { files: false })) === 'small', 'Kopie: kleines Board');
+  await db.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data) VALUES ($1, 'gross', 'a.pdf', 'application/pdf', 30000000, 'x', '\\x25504446')`, [id]);
+  check((await laneFor(id)) === 'large' && (await laneFor(id, { files: false })) === 'small', 'Kopie: Dateien zählen zum Umfang');
+  await db.query(`DELETE FROM board_files WHERE board_id = $1 AND id = 'gross'`, [id]);
+  const copies = await Promise.all([1, 2, 3, 4].map(() => p.call('POST', `${url}/duplicate`, {})));
+  check(copies.every((r) => r.status < 300), `Kopie: vier zugleich → ${copies.map((r) => r.status)}`);
+
+  // Beim Speichern erfasst sie ein Trigger, bei Versionen von vor der Umstellung der laufende Server
+  const shown = async () => (await db.one('SELECT file_ids FROM board_versions WHERE id = $1', [vid])).file_ids;
+  await db.query('UPDATE board_versions SET data = $2::jsonb WHERE id = $1', [vid, JSON.stringify([{ id: 'a', type: 'file', fileId: 'eins' }, { id: 'b', type: 'file', fileId: 'zwei' }, { id: 'c', type: 'file', fileId: 'eins' }, { id: 'd', fileId: 7 }])]);
+  const saved = await shown();
+  await db.query('UPDATE board_versions SET file_ids = NULL WHERE id = $1', [vid]);
+  check((await shown()) === null && (await files.listVersionFiles(0)) >= 1, 'Dateien der Versionen: nichts nachgetragen');
+  const later = await shown();
+  check([saved, later].every((x) => [...(x || [])].sort().join() === 'eins,zwei'), `Dateien der Versionen → ${saved} | ${later}`);
+}
+
+/* ---- Vorlagen: Zahl der Elemente ohne Auspacken, Inhalt unverändert ---- */
+async function savedTemplates({ check, make, db }) {
+  const p = await make('daten-vorlage'), els = Array.from({ length: 7 }, (_, i) => box('t' + i, { text: `Notiz „${i}“ \\ "x"` }));
+  await p.json('POST', '/api/templates', { name: 'Sieben "Zettel"', elements: els });
+  const user = await db.one('SELECT * FROM users WHERE id = $1', [p.uid]), t = (await require('../lib/templates').list(user)).find((x) => x.name === 'Sieben "Zettel"');
+  const got = t && await p.json('GET', `/api/templates/${t.id}`);
+  check(t?.elementCount === 7 && got?.elementCount === 7 && got.name === t.name && got.elements.map((e) => e.text).join('|') === els.map((e) => e.text).join('|'), `Vorlagen → ${JSON.stringify(got)?.slice(0, 300)}`);
+  check((await (await make('daten-vorlage-2')).call('GET', `/api/templates/${t?.id}`)).status === 404, 'Vorlagen: fremde lesbar');
+}
+
+/* ---- Prüfungen: Obergrenze je Board ---- */
+async function manyReviews({ check, make, db, ownBoard }) {
+  const p = await make('daten-pruefung'), mate = await make('daten-pruefer'), { id, url } = await ownBoard(p, 'Prüfungen', [{ id: 'f', type: 'frame', x: 0, y: 0, w: 100, h: 100, title: 'F' }]);
+  await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'editor')`, [id, mate.uid]);
+  await db.query(`INSERT INTO reviews (board_id, element_id, created_by) SELECT $1, 'weg' || n, $2 FROM generate_series(1, 200) n`, [id, p.uid]);
+  const ask = () => p.call('POST', `${url}/reviews`, { elementId: 'f', reviewers: [mate.uid] }), full = await ask();
+  await db.query(`DELETE FROM reviews WHERE board_id = $1 AND element_id = 'weg7'`, [id]);
+  const fits = await ask();
+  check(full.status === 409 && fits.status < 300, `Prüfungen: Obergrenze → ${full.status} ${fits.status} ${fits.text.slice(0, 200)}`);
 }
 
 module.exports = { dataCases };

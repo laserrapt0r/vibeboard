@@ -15,6 +15,7 @@
   - Geändert in 4.22.0: „Duplizieren“ fehlt, wenn der Besitzer das Kopieren eingeschränkt hat ([REQ-BOARD-019](#req-board-019-kopieren-und-exportieren-einschränken)). Boards hinter einem noch nicht eingegebenen Kennwort erscheinen nicht.
   - Geändert in 4.27.0: Das Suchfeld findet auch Inhalte der Boards ([REQ-BOARD-020](#req-board-020-suche-in-board-inhalten)).
   - Geändert in 4.40.0: Mehrere Boards lassen sich gemeinsam ordnen ([REQ-BOARD-024](#req-board-024-mehrere-boards-gemeinsam-ordnen)). Dazu kommen eine Listenansicht und die Sortierung nach dem letzten Besuch ([REQ-BOARD-025](#req-board-025-liste-und-sortierung)) sowie Beschreibung, Symbol und Status ([REQ-BOARD-026](#req-board-026-beschreibung-symbol-und-status)).
+  - Geändert in 4.55.3: Gewöhnliche Boards lassen sich weiter sofort duplizieren. Ab 5000 Elementen oder 20 MB samt Dateien wartet die Kopie, bis einer von zwei Plätzen frei ist.
 
 ### REQ-BOARD-002 Besitz und Rollen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -61,6 +62,7 @@
   - Beim Beenden des Servers werden ausstehende Änderungen gespeichert.
   - Ein fehlerhaftes Element verhindert nicht das Speichern der übrigen.
   - Ein gelöschtes Board kann nicht durch gleichzeitig eintreffende Änderungen wieder entstehen.
+  - Geändert in 4.55.3: Geladene Boards belegen zusammen höchstens einen einstellbaren Teil des Arbeitsspeichers (`BOARD_CACHE_MB`). Darüber gehen gespeicherte, gerade ungenutzte Boards früher aus dem Speicher und werden beim nächsten Öffnen neu geladen.
 
 ### REQ-BOARD-006 Gastzugang per Link
 - **Seit:** 3.7.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -267,6 +269,7 @@
   - Höchstens 30 Boards, zuletzt bearbeitete zuerst; gibt es mehr, steht das dabei. Gäste haben keine Übersicht und keine Suche.
   - Nach dem Update auf 4.27.0 trägt der Server den Suchtext vorhandener Elemente im Hintergrund nach, ohne den Start zu verzögern.
   - Geändert in 4.47.0: Auch die Rückseiten von Wendekarten werden durchsucht.
+  - Geändert in 4.55.3: Aus langen Dokumenten, Tabellen und Kommentaren liest der Server nur das Stück um die Fundstelle. Je Person läuft eine Suche zugleich, weitere warten.
 
 ### REQ-BOARD-021 Mitbesitzer
 - **Seit:** 4.29.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -294,6 +297,7 @@
   - Der Dialog weist darauf hin, dass die Adresse auch ohne die einbettende Seite funktioniert, später Hinzugefügtes ebenfalls zu sehen ist und Vergrößern oder Verschieben eines Frames mehr veröffentlicht.
   - Ist die Einbettung nicht verfügbar, fragt die Seite nur noch etwa alle zehn Minuten nach, in einem verborgenen Tab gar nicht.
   - Geändert in 4.37.0: Zugeschnittene Bilder und Kreise liefert die Einbettung mit dem ganzen Bild aus, der Rest ist nur ausgeblendet. Der Dialog sagt das und nennt den Weg, ihn zu entfernen ([REQ-ELEM-037](02-elemente.md)).
+  - Geändert in 4.55.3: Der Aufbau der eingebetteten Inhalte ist auf zwei zugleich begrenzt, weitere Abrufe warten. Bei großen Boards kann eine Änderung bis zu 15 Sekunden später erscheinen.
 
 ### REQ-BOARD-023 Einladungslink für Teams
 - **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt

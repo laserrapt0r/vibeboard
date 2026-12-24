@@ -56,6 +56,7 @@
   - Bei PDF-Dateien lassen sich alle Seiten (höchstens 50) als gesperrte Bilder in einem Frame auf das Board legen; darauf lässt sich kommentieren und zeichnen, der Frame kann zur Freigabe.
   - Office-Dateien funktionieren genauso, wenn der optionale Umwandlungsdienst eingerichtet ist (`OFFICE_CONVERTER_URL`). Sonst erscheint die Funktion nicht.
   - Die Seiten laufen wie alle Bilder durch die Upload-Prüfung.
+  - Geändert in 4.55.3: Die Ansicht zählt zu den begrenzten Abrufen (600 in 10 Minuten je Person). Umwandlungen in PDF laufen höchstens drei zugleich, weitere warten; das Ergebnis darf höchstens 64 MB groß sein.
 
 ### REQ-UPL-007 Bild oder Datei über eine Webadresse einfügen
 - **Seit:** 4.37.0 · **Priorität:** Kann · **Status:** umgesetzt

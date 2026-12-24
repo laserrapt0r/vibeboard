@@ -46,6 +46,7 @@
   - Geändert in 4.15.0: Bei der Anmeldung zählen nur Fehlversuche: 10 je Konto in 15 Minuten, 30 je Adresse in 10 Minuten; beim zweiten Faktor ebenso. Viele Personen hinter einer Adresse sperren sich damit nicht aus.
   - Geändert in 4.28.1: Fehlversuche zählen je Konto und Adresse (10 in 15 Minuten) und je Konto insgesamt (60 in 15 Minuten). IPv6-Adressen eines /64-Netzes zählen als eine. Fremde Fehlversuche sperren damit niemanden sofort aus.
   - Geändert in 4.55.2: Ändern sich Kennwort, Rolle oder Status während einer Anmeldung mit Kennwort, entsteht keine Sitzung. Die Person meldet sich neu an.
+  - Geändert in 4.55.3: Viele Personen hinter einer gemeinsamen Adresse können sich nacheinander anmelden: Kennwörter werden höchstens zwei zugleich geprüft, weitere Anmeldungen warten bis zu 40 Sekunden. Fehlversuche zählen je Konto und je Adresse, erfolgreiche Anmeldungen verbrauchen davon nichts.
 
 ### REQ-AUTH-006 Zwei-Faktor-Anmeldung (TOTP)
 - **Seit:** 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -88,6 +89,7 @@
   - Geändert in 4.21.0: „Alle anderen Geräte abmelden“ lässt Zugriffstokens bestehen, der Dialog sagt das und bietet daneben den Widerruf an (REQ-AUTH-016).
   - Geändert in 4.36.0: Zusätzlich lässt sich eine kurze Leerlaufzeit einstellen (REQ-AUTH-017). Die Fristen von 30 und 14 Tagen gelten daneben weiter.
   - Geändert in 4.55.1: Mit dem Ablauf einer Sitzung enden auch ihre offenen Verbindungen zu Boards.
+  - Geändert in 4.55.3: Je Konto bleiben die 200 neuesten Sitzungen bestehen, ältere enden.
 
 ### REQ-AUTH-010 Anmeldung über Keycloak
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -138,6 +140,7 @@
   - SAML 2.0 mit signierten Assertions, `InResponseTo`-Prüfung und Bindung an den Browser. Unsignierte oder wiederholte Antworten werden abgelehnt.
   - Attribute für Adresse, Name und Gruppen sind einstellbar; Gruppen begrenzen den Zugang und vergeben Adminrechte. Metadaten sind abrufbar.
   - Für Verknüpfung und Notzugang gilt REQ-AUTH-013.
+  - Geändert in 4.55.3: Antworten des Anmeldedienstes sind in Größe und Umfang begrenzt und werden in einem eigenen Prozess mit Grenzen für Zeit und Speicher geprüft. An den Prüfungen selbst (Signatur, Zuordnung zur Anfrage, Frist, Wiederholung) ändert das nichts. Eine Antwort gilt nur in dem Browser, der die Anmeldung begonnen hat.
 
 ### REQ-AUTH-015 Konten über SCIM verwalten
 - **Seit:** 4.4.0 · **Priorität:** Kann · **Status:** umgesetzt

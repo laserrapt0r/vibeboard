@@ -6358,7 +6358,6 @@
 "Die Rechte an einem Board haben sich gerade geändert. Es wurde nichts gespeichert.": "The permissions of a board have just changed. Nothing was saved.",
 "Eine Bereichsvorlage umfasst höchstens 30 Boards.": "An area template contains at most 30 boards.",
 "Das Paket ist zu umfangreich.": "The package is too extensive.",
-"Für dich wird gerade schon ein Vorlagenpaket verarbeitet. Bitte warte, bis es fertig ist.": "A template package is already being processed for you. Please wait until it is finished.",
 "Gerade werden viele Vorlagenpakete verarbeitet. Bitte versuche es gleich noch einmal.": "Many template packages are being processed right now. Please try again shortly.",
 "Bitte wähle höchstens 50 Vorlagen und 10 Bereiche aus.": "Please select at most 50 templates and 10 areas.",
 "Bitte wähle mindestens eine Vorlage aus.": "Please select at least one template.",
@@ -7004,5 +7003,16 @@
 "Beim automatischen Abgleich gab es einen Konflikt. Das Ticket hat gewonnen.": "The automatic sync found one conflict. The ticket won.",
 "Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "The automatic sync found {0} conflicts. The ticket won.",
 "Bitte wähle eine Person.": "Please choose a person.",
-"Gerade melden sich sehr viele an. Bitte versuche es gleich noch einmal.": "A lot of people are signing in right now. Please try again in a moment."
+"Gerade melden sich sehr viele an. Bitte versuche es gleich noch einmal.": "A lot of people are signing in right now. Please try again in a moment.",
+"Die Boards dieser Vorlage würden zu groß. Verwende sie über eine kürzere Adresse oder teile sie auf.": "The boards of this template would become too large. Use it through a shorter address or split it up.",
+"In einer Nachricht lassen sich höchstens 50 Personen erwähnen.": "You can mention at most 50 people in one message.",
+"Du hast in der letzten Stunde sehr viele Personen erwähnt. Bitte warte etwas oder schreibe ohne Erwähnungen.": "You have mentioned a great many people in the last hour. Please wait a while or write without mentions.",
+"In einem Beitrag werden höchstens 50 Erwähnte benachrichtigt. Der Kommentar ist gespeichert.": "At most 50 mentioned people are notified per comment. The comment has been saved.",
+"Du hast in der letzten Stunde sehr viele Personen erwähnt. Der Kommentar ist gespeichert, aber die Erwähnten wurden nicht benachrichtigt.": "You have mentioned a great many people in the last hour. The comment has been saved, but the people mentioned were not notified.",
+"Gerade ist sehr viel los. Bitte versuche es gleich noch einmal.": "It is very busy right now. Please try again in a moment.",
+"Als PDF ist diese Datei zu groß.": "This file is too large as a PDF.",
+"Auf einem Board sind höchstens 200 Prüfungen möglich. Entferne zuerst abgeschlossene.": "A board can have at most 200 reviews. Remove completed ones first.",
+"Gerade werden viele Dateien umgewandelt. Bitte versuche es gleich noch einmal.": "Many files are being converted right now. Please try again in a moment.",
+"Gerade wird sehr viel gesucht. Bitte versuche es gleich noch einmal.": "Many searches are running right now. Please try again in a moment.",
+"Der Dienst antwortet mit zu vielen Daten. Bitte grenze die Abfrage ein.": "The service returns too much data. Please narrow the query."
 }

@@ -6358,7 +6358,6 @@
 "Die Rechte an einem Board haben sich gerade geändert. Es wurde nichts gespeichert.": "Les droits d'un tableau viennent de changer. Rien n'a été enregistré.",
 "Eine Bereichsvorlage umfasst höchstens 30 Boards.": "Un modèle d'espace comprend au maximum 30 tableaux.",
 "Das Paket ist zu umfangreich.": "Le paquet est trop volumineux.",
-"Für dich wird gerade schon ein Vorlagenpaket verarbeitet. Bitte warte, bis es fertig ist.": "Un paquet de modèles est déjà en cours de traitement pour vous. Veuillez attendre la fin.",
 "Gerade werden viele Vorlagenpakete verarbeitet. Bitte versuche es gleich noch einmal.": "De nombreux paquets de modèles sont en cours de traitement. Veuillez réessayer dans un instant.",
 "Bitte wähle höchstens 50 Vorlagen und 10 Bereiche aus.": "Veuillez sélectionner au maximum 50 modèles et 10 espaces.",
 "Bitte wähle mindestens eine Vorlage aus.": "Veuillez sélectionner au moins un modèle.",
@@ -7004,5 +7003,16 @@
 "Beim automatischen Abgleich gab es einen Konflikt. Das Ticket hat gewonnen.": "La synchronisation automatique a rencontré un conflit. Le ticket l'a emporté.",
 "Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "La synchronisation automatique a rencontré {0} conflits. Le ticket l'a emporté.",
 "Bitte wähle eine Person.": "Choisis une personne.",
-"Gerade melden sich sehr viele an. Bitte versuche es gleich noch einmal.": "Beaucoup de personnes se connectent en ce moment. Réessaie dans un instant."
+"Gerade melden sich sehr viele an. Bitte versuche es gleich noch einmal.": "Beaucoup de personnes se connectent en ce moment. Réessaie dans un instant.",
+"Die Boards dieser Vorlage würden zu groß. Verwende sie über eine kürzere Adresse oder teile sie auf.": "Les tableaux de ce modèle deviendraient trop volumineux. Utilise-le avec une adresse plus courte ou divise-le.",
+"In einer Nachricht lassen sich höchstens 50 Personen erwähnen.": "Tu peux mentionner au maximum 50 personnes dans un message.",
+"Du hast in der letzten Stunde sehr viele Personen erwähnt. Bitte warte etwas oder schreibe ohne Erwähnungen.": "Tu as mentionné un très grand nombre de personnes au cours de la dernière heure. Patiente un peu ou écris sans mentions.",
+"In einem Beitrag werden höchstens 50 Erwähnte benachrichtigt. Der Kommentar ist gespeichert.": "Au maximum 50 personnes mentionnées sont averties par commentaire. Le commentaire est enregistré.",
+"Du hast in der letzten Stunde sehr viele Personen erwähnt. Der Kommentar ist gespeichert, aber die Erwähnten wurden nicht benachrichtigt.": "Tu as mentionné un très grand nombre de personnes au cours de la dernière heure. Le commentaire est enregistré, mais les personnes mentionnées n’ont pas été averties.",
+"Gerade ist sehr viel los. Bitte versuche es gleich noch einmal.": "Il y a beaucoup d’activité en ce moment. Réessaie dans un instant.",
+"Als PDF ist diese Datei zu groß.": "Ce fichier est trop volumineux au format PDF.",
+"Auf einem Board sind höchstens 200 Prüfungen möglich. Entferne zuerst abgeschlossene.": "Un tableau peut contenir au maximum 200 vérifications. Supprime d’abord celles qui sont terminées.",
+"Gerade werden viele Dateien umgewandelt. Bitte versuche es gleich noch einmal.": "Beaucoup de fichiers sont en cours de conversion. Réessaie dans un instant.",
+"Gerade wird sehr viel gesucht. Bitte versuche es gleich noch einmal.": "Beaucoup de recherches sont en cours. Réessaie dans un instant.",
+"Der Dienst antwortet mit zu vielen Daten. Bitte grenze die Abfrage ein.": "Le service renvoie trop de données. Restreins la requête."
 }

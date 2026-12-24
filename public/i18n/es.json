@@ -6358,7 +6358,6 @@
 "Die Rechte an einem Board haben sich gerade geändert. Es wurde nichts gespeichert.": "Los permisos de un tablero acaban de cambiar. No se ha guardado nada.",
 "Eine Bereichsvorlage umfasst höchstens 30 Boards.": "Una plantilla de área incluye como máximo 30 tableros.",
 "Das Paket ist zu umfangreich.": "El paquete es demasiado extenso.",
-"Für dich wird gerade schon ein Vorlagenpaket verarbeitet. Bitte warte, bis es fertig ist.": "Ya se está procesando un paquete de plantillas tuyo. Espera a que termine.",
 "Gerade werden viele Vorlagenpakete verarbeitet. Bitte versuche es gleich noch einmal.": "En este momento se están procesando muchos paquetes de plantillas. Inténtalo de nuevo en un momento.",
 "Bitte wähle höchstens 50 Vorlagen und 10 Bereiche aus.": "Selecciona como máximo 50 plantillas y 10 áreas.",
 "Bitte wähle mindestens eine Vorlage aus.": "Selecciona al menos una plantilla.",
@@ -7004,5 +7003,16 @@
 "Beim automatischen Abgleich gab es einen Konflikt. Das Ticket hat gewonnen.": "La sincronización automática encontró un conflicto. Ganó el ticket.",
 "Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "La sincronización automática encontró {0} conflictos. Ganó el ticket.",
 "Bitte wähle eine Person.": "Elige una persona.",
-"Gerade melden sich sehr viele an. Bitte versuche es gleich noch einmal.": "Muchas personas están iniciando sesión en este momento. Inténtalo de nuevo enseguida."
+"Gerade melden sich sehr viele an. Bitte versuche es gleich noch einmal.": "Muchas personas están iniciando sesión en este momento. Inténtalo de nuevo enseguida.",
+"Die Boards dieser Vorlage würden zu groß. Verwende sie über eine kürzere Adresse oder teile sie auf.": "Los tableros de esta plantilla serían demasiado grandes. Úsala con una dirección más corta o divídela.",
+"In einer Nachricht lassen sich höchstens 50 Personen erwähnen.": "En un mensaje se pueden mencionar como máximo 50 personas.",
+"Du hast in der letzten Stunde sehr viele Personen erwähnt. Bitte warte etwas oder schreibe ohne Erwähnungen.": "Has mencionado a muchísimas personas en la última hora. Espera un poco o escribe sin menciones.",
+"In einem Beitrag werden höchstens 50 Erwähnte benachrichtigt. Der Kommentar ist gespeichert.": "Se notifica como máximo a 50 personas mencionadas por comentario. El comentario se ha guardado.",
+"Du hast in der letzten Stunde sehr viele Personen erwähnt. Der Kommentar ist gespeichert, aber die Erwähnten wurden nicht benachrichtigt.": "Has mencionado a muchísimas personas en la última hora. El comentario se ha guardado, pero no se ha notificado a las personas mencionadas.",
+"Gerade ist sehr viel los. Bitte versuche es gleich noch einmal.": "Ahora mismo hay mucha actividad. Vuelve a intentarlo en un momento.",
+"Als PDF ist diese Datei zu groß.": "Este archivo es demasiado grande como PDF.",
+"Auf einem Board sind höchstens 200 Prüfungen möglich. Entferne zuerst abgeschlossene.": "Un tablero admite como máximo 200 revisiones. Elimina primero las finalizadas.",
+"Gerade werden viele Dateien umgewandelt. Bitte versuche es gleich noch einmal.": "Ahora mismo se están convirtiendo muchos archivos. Vuelve a intentarlo en un momento.",
+"Gerade wird sehr viel gesucht. Bitte versuche es gleich noch einmal.": "Ahora mismo se están haciendo muchas búsquedas. Vuelve a intentarlo en un momento.",
+"Der Dienst antwortet mit zu vielen Daten. Bitte grenze die Abfrage ein.": "El servicio devuelve demasiados datos. Limita la consulta."
 }

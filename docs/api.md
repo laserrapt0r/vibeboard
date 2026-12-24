@@ -231,6 +231,7 @@ read-only in the API. `classification` is the name of the confidentiality level 
 ## Limits
 
 - 120 requests per minute and token. Then the API answers `429` with a `Retry-After` header in seconds.
+- 360 requests per minute and person, across all of that person's tokens.
 - 60 requests per minute and IP address with an invalid token. Valid tokens aren't affected.
 
 ## Use from web pages

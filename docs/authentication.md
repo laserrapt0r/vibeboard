@@ -97,6 +97,9 @@ of the attributes for address, name and groups; they default to `email`, `displa
 Keycloak sends roles in the attribute `Role` by default, and it applies only one role list mapper. Enter `Role` as the group
 attribute, or remove the default `role_list` scope from the client before adding your own mapper.
 
+Responses may be up to 768 KB (Base64). That is enough for about 2,500 groups; if your provider sends more, limit the groups it includes.
+Encrypted assertions are not supported.
+
 The browser binding needs HTTPS. Tested with Keycloak as identity provider.
 
 ## SCIM 2.0
