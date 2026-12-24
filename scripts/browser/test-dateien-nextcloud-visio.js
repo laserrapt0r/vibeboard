@@ -66,7 +66,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await A.click('#cloud-server-form input[type=checkbox]');
   await A.click('#cloud-server-form button[type=submit]');
   await until(A, 'Server steht in der Liste', (c, url) => [...document.querySelectorAll('.row')].some((r) => r.textContent.includes(url) && r.textContent.includes('Unsere Nextcloud')), fake.url);
-  await click(A, '.row button', 'Testen');
+  await A.evaluate((url) => [...[...document.querySelectorAll('.row')].find((r) => r.textContent.includes(url)).querySelectorAll('button')].find((b) => b.textContent === 'Testen').click(), fake.url);
   await until(A, 'Test gelingt', () => document.body.textContent.includes('✓ Verbindung funktioniert'));
   await A.click('#cloud-files-on');
   let on = false;
