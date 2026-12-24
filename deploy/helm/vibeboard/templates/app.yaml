@@ -96,6 +96,9 @@ spec:
             - name: CREDENTIALS_KEY
               valueFrom:
                 secretKeyRef: { name: {{ include "vibeboard.secretName" . }}, key: credentials-key, optional: true }
+            - name: CREDENTIALS_KEY_OLD
+              valueFrom:
+                secretKeyRef: { name: {{ include "vibeboard.secretName" . }}, key: credentials-key-old, optional: true }
             {{- if .Values.kerberos.enabled }}
             - name: KRB5_KTNAME
               value: /etc/vibeboard/krb5.keytab

@@ -12,6 +12,7 @@ import { legalFooter } from './footer.js';
 import { teamDomainsSection } from './admin-teams.js';
 import { boardClassesSection } from './admin-classes.js';
 import { classTag } from './board-class.js';
+import { holdsSection } from './admin-holds.js';
 import { brandingFields } from './admin-brand.js';
 import { adminApiSection } from './api-tokens-ui.js';
 
@@ -27,6 +28,7 @@ const SECTIONS = [
   ['users', T('Benutzer'), 'users'],
   ['boards', T('Boards'), 'template'],
   ['classes', T('Vertraulichkeit'), 'lock'],
+  ['holds', T('Aufbewahrung'), 'lock'],
   ['settings', T('Allgemein'), 'settings'],
   ['security', T('Sicherheit'), 'lock'],
   ['signin', T('Anmeldung'), 'unlock'],
@@ -74,7 +76,7 @@ function route() {
   for (const [id, label, icon] of SECTIONS) {
     nav.append(h('a', { href: '#' + id, class: 'admin-nav-item' + (id === cur ? ' active' : '') }, h('span', { html: ICONS[icon] }), label));
   }
-  ({ overview, users, boards, classes, settings, security, signin, integrations, brand, collab, mail, legal, audit }[cur] || overview)().catch((e) => {
+  ({ overview, users, boards, classes, holds, settings, security, signin, integrations, brand, collab, mail, legal, audit }[cur] || overview)().catch((e) => {
     if (e.code === 'mfa_required') {
       section(T('Zwei-Faktor-Anmeldung erforderlich'),
         h('p', {}, e.message),
@@ -142,7 +144,8 @@ async function overview() {
   const tile = (label, value, sub) => h('div', { class: 'stat-tile' }, h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value), sub ? h('div', { class: 'stat-sub' }, sub) : null);
   const pending = o.users.pending || 0;
   const total = (o.users.active || 0) + pending + (o.users.disabled || 0);
-  section(T('Übersicht'),
+  section(T('Übersicht'), ...credentialNotes(o.credentials),
+    o.legalHolds.large ? h('div', { class: 'notice warn', id: 'holds-large' }, T('Unter Aufbewahrung zurückgehaltene Inhalte brauchen viel Speicherplatz.'), ' ', h('a', { href: '#holds' }, T('Aufbewahrung'))) : null,
     pending ? h('a', { class: 'notice warn', href: '#users' }, pending > 1 ? T`⏳ ${pending} Registrierungen warten auf Freigabe →` : T('⏳ 1 Registrierung wartet auf Freigabe →')) : null,
     !o.mailConfigured ? h('a', { class: 'notice warn', href: '#mail' }, T('✉️ Es ist noch kein Mailserver eingerichtet. Ohne Mailserver ist keine Registrierung möglich (E-Mail-Bestätigung), und „Kennwort vergessen“ funktioniert nicht →')) : null,
     o.mailConfigured && !o.baseUrl ? h('a', { class: 'notice', href: '#settings' }, T('🔗 Tipp: Trage unter „Allgemein“ die öffentliche Adresse ein, damit Links in E-Mails auch bei Zugriff über einen Domainnamen funktionieren →')) : null,
@@ -379,7 +382,27 @@ function deleteUser(u) {
       } }, T('Endgültig löschen')))));
 }
 
+/* ---------------- Zugangsdaten ---------------- */
+
+const secretHint = (s, has) => (s.lost ? T('Nicht mehr lesbar, bitte neu eingeben') : has ? T('unverändert lassen') : '');
+const PLACES = { smtp: T('Mailserver'), ldap: 'LDAP', oidc: 'Keycloak', images: T('Bildsuche'), tracker: T('Jira und Azure DevOps'), webhook: T('Webhooks'), cloud: T('Nextcloud und WebDAV') };
+
+// Hinweise zur Verschlüsselung der Zugangsdaten; nichts, wenn alles in Ordnung ist
+function credentialNotes(c) {
+  const lost = Object.entries(c.lost).map(([k, n]) => `${PLACES[k] || k} (${n})`);
+  return [
+    lost.length ? h('div', { class: 'notice warn', id: 'credentials-lost', role: 'alert' }, h('b', {}, T('Zugangsdaten nicht lesbar')), h('p', {}, T`Betroffen: ${lost.join(', ')}.`),
+      h('p', {}, T('CREDENTIALS_KEY fehlt oder ist ein anderer als beim Speichern. Mit dem richtigen Schlüssel geht nach einem Neustart alles wieder. Ist er verloren, trage die Zugangsdaten neu ein. Gelöscht wurde nichts.'))) : null,
+    c.plain && c.key !== 'ready' ? h('div', { class: 'notice', id: 'credentials-plain' }, h('b', {}, T('Zugangsdaten liegen unverschlüsselt in der Datenbank')),
+      h('p', {}, c.key === 'short' ? T('CREDENTIALS_KEY ist zu kurz: Nötig sind mindestens 32 Zeichen.') : T('Setze auf dem Server CREDENTIALS_KEY und starte neu, dann werden sie verschlüsselt. Bewahre den Schlüssel getrennt von den Sicherungen auf.'))) : null,
+  ];
+}
+
 /* ---------------- Boards ---------------- */
+
+async function holds() {
+  section(T('Aufbewahrung'), await holdsSection());
+}
 
 async function classes() {
   const { collab: c } = await api('/api/admin/settings');
@@ -606,14 +629,14 @@ async function signin() {
   };
   const o = {
     enabled: box(oidc.enabled), label: text(oidc.label, { maxlength: 40 }), issuer: text(oidc.issuer, { placeholder: 'https://sso.example.org/realms/firma' }), clientId: text(oidc.clientId),
-    clientSecret: h('input', { type: 'password', autocomplete: 'new-password', placeholder: oidc.hasSecret ? T('unverändert lassen') : '' }),
+    clientSecret: h('input', { type: 'password', autocomplete: 'new-password', placeholder: secretHint(oidc, oidc.hasSecret) }),
     scopes: text(oidc.scopes), requiredRole: text(oidc.requiredRole), adminRole: text(oidc.adminRole), trustUnverifiedEmail: box(oidc.trustUnverifiedEmail),
   };
   const l = {
     enabled: box(ldap.enabled), url: text(ldap.url, { placeholder: 'ldaps://dc.example.org:636' }), startTls: box(ldap.startTls), rejectUnauthorized: box(ldap.rejectUnauthorized),
     caCert: h('textarea', { rows: 3, spellcheck: 'false', placeholder: '-----BEGIN CERTIFICATE-----' }, ldap.caCert),
     bindDn: text(ldap.bindDn, { placeholder: 'CN=vibeboard,OU=Dienste,DC=example,DC=org' }),
-    bindPassword: h('input', { type: 'password', autocomplete: 'new-password', placeholder: ldap.hasPassword ? T('unverändert lassen') : '' }),
+    bindPassword: h('input', { type: 'password', autocomplete: 'new-password', placeholder: secretHint(ldap, ldap.hasPassword) }),
     baseDn: text(ldap.baseDn, { placeholder: 'DC=example,DC=org' }), userFilter: h('textarea', { rows: 3, spellcheck: 'false' }, ldap.userFilter),
     attrId: text(ldap.attrId), attrLogin: text(ldap.attrLogin), attrEmail: text(ldap.attrEmail), attrName: text(ldap.attrName), attrGroups: text(ldap.attrGroups),
     nestedGroups: box(ldap.nestedGroups), requiredGroup: text(ldap.requiredGroup), adminGroup: text(ldap.adminGroup),
@@ -739,7 +762,7 @@ async function collab() {
   const urlImports = h('input', { type: 'checkbox', checked: c.urlImports });
   const ownShapes = h('input', { type: 'checkbox', checked: c.ownShapes });
   const imageSearch = h('input', { type: 'checkbox', checked: all.images.search, id: 'image-search-on' });
-  const imageKey = h('input', { type: 'password', autocomplete: 'off', maxlength: 100, placeholder: all.images.hasKey ? T('•••••••• (gespeichert – leer lassen zum Beibehalten)') : '' });
+  const imageKey = h('input', { type: 'password', autocomplete: 'off', maxlength: 100, placeholder: all.images.lost ? secretHint(all.images) : all.images.hasKey ? T('•••••••• (gespeichert – leer lassen zum Beibehalten)') : '' });
   const imageKeyClear = h('input', { type: 'checkbox', onchange: () => imageKeyClear.checked && (imageSearch.checked = false) });
   const embedHosts = h('textarea', { rows: 4, spellcheck: 'false', placeholder: 'video.example.org\n*.example.com' }, c.embedHosts);
   const boardEmbeds = h('input', { type: 'checkbox', checked: c.boardEmbeds });
@@ -836,7 +859,7 @@ async function collab() {
   h('fieldset', {}, h('legend', {}, T('Bildsuche')),
     h('label', { class: 'check' }, imageSearch, T('Bildsuche bei Pixabay anbieten')),
     h('label', {}, T('Eigener API-Schlüssel'), imageKey, h('span', { class: 'field-hint' }, T('Den Schlüssel gibt es mit einem kostenlosen Konto auf pixabay.com/api/docs.'))),
-    all.images.hasKey ? h('label', { class: 'check' }, imageKeyClear, T('Gespeicherten Schlüssel entfernen')) : null,
+    all.images.hasKey || all.images.lost ? h('label', { class: 'check' }, imageKeyClear, T('Gespeicherten Schlüssel entfernen')) : null,
     h('p', { class: 'muted small' }, T('Die Anfragen stellt der Server: Der Anbieter erfährt Suchwort, Sprache und die IP-Adresse des Servers, aber nichts über Person oder Board. Gewählte Bilder werden geprüft und als Kopie auf das Board gelegt. Treffer bleiben 24 Stunden zwischengespeichert, wie es der Anbieter verlangt. Für die Nutzung der Bilder gelten seine Bedingungen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   h('fieldset', {}, h('legend', {}, T('Papierkorb')),
     h('label', {}, T('Gelöschte Boards und Elemente aufbewahren (Tage)'), trashDays),
@@ -883,10 +906,29 @@ async function integrations() {
       out.textContent = e.message;
     }
   };
+  const replaceToken = (c) => {
+    const secret = h('input', { type: 'password', required: true, autocomplete: 'new-password' }), failed = errorBox();
+    const m = modal(T('Token ersetzen'), h('form', { class: 'form', id: 'tracker-token', onsubmit: async (e) => {
+      e.preventDefault();
+      failed.hide();
+      try {
+        await api(`/api/admin/trackers/${c.id}/token`, { method: 'PUT', body: { secret: secret.value } });
+        m.close();
+        toast(T('Token ersetzt'));
+        integrations();
+      } catch (ex) {
+        failed.show(ex.message);
+      }
+    } },
+    h('p', {}, T`Neues Token für „${c.name}“ (${c.baseUrl}). Adresse und Benutzer bleiben, verbundene Boards auch.`),
+    h('label', {}, T('API-Token oder persönliches Zugriffstoken'), secret), failed.el,
+    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
+  };
   for (const c of connections) {
     const out = h('span', { class: 'small', role: 'status' });
-    list.append(h('div', { class: 'row wrap' }, h('b', {}, c.name), h('span', { class: 'muted small' }, `${c.kind === 'azure' ? 'Azure DevOps' : 'Jira'} · ${c.baseUrl}`), h('span', { class: 'spacer' }), out,
+    list.append(h('div', { class: 'row wrap' }, h('b', {}, c.name), h('span', { class: 'muted small' }, `${c.kind === 'azure' ? 'Azure DevOps' : 'Jira'} · ${c.baseUrl}`), c.lost ? h('span', { class: 'small warn-text' }, T('Token nicht mehr lesbar: bitte neu eintragen')) : null, h('span', { class: 'spacer' }), out,
       h('button', { class: 'btn small', onclick: () => test(c, out) }, T('Testen')),
+      h('button', { class: 'btn small', 'data-tracker-token': c.id, onclick: () => replaceToken(c) }, T('Token ersetzen …')),
       h('button', { class: 'btn small danger', onclick: async () => {
         if (!(await confirmDialog(T('Verbindung löschen'), T`„${c.name}“ wird gelöscht. Boards verlieren ihre Verbindung, die Karten bleiben.`, T('Löschen'), true))) return;
         await api('/api/admin/trackers/' + c.id, { method: 'DELETE' }).catch((e) => toast(e.message));
@@ -1061,7 +1103,7 @@ async function mail() {
     if ([25, 465, 587].includes(Number(port.value))) port.value = def;
   });
   const user = h('input', { type: 'text', value: s.user, autocomplete: 'off' });
-  const pass = h('input', { type: 'password', autocomplete: 'new-password', placeholder: s.hasPassword ? T('•••••••• (gespeichert – leer lassen zum Beibehalten)') : '' });
+  const pass = h('input', { type: 'password', autocomplete: 'new-password', placeholder: s.lost ? secretHint(s) : s.hasPassword ? T('•••••••• (gespeichert – leer lassen zum Beibehalten)') : '' });
   const clearPw = h('input', { type: 'checkbox' });
   const from = h('input', { type: 'text', value: s.from, placeholder: 'vibeboard <noreply@example.de>' });
   const verify = h('input', { type: 'checkbox', checked: s.rejectUnauthorized !== false });
@@ -1087,7 +1129,7 @@ async function mail() {
   h('fieldset', {}, h('legend', {}, T('Anmeldung')),
     h('label', {}, T('Benutzername'), user, h('span', { class: 'field-hint' }, T('Leer lassen, wenn der Server keine Anmeldung verlangt.'))),
     h('label', {}, T('Kennwort'), pass),
-    s.hasPassword ? h('label', { class: 'check' }, clearPw, T('Gespeichertes Kennwort entfernen')) : null),
+    s.hasPassword || s.lost ? h('label', { class: 'check' }, clearPw, T('Gespeichertes Kennwort entfernen')) : null),
   h('fieldset', {}, h('legend', {}, T('Absender')),
     h('label', {}, T('Absenderadresse'), from, h('span', { class: 'field-hint' }, T('Muss vom Mailserver akzeptiert werden, oft identisch mit dem Benutzernamen.')))),
   err.el,

@@ -77,6 +77,9 @@ spec:
             - name: CREDENTIALS_KEY
               valueFrom:
                 secretKeyRef: { name: vibeboard-secrets, key: credentials-key, optional: true }
+            - name: CREDENTIALS_KEY_OLD
+              valueFrom:
+                secretKeyRef: { name: vibeboard-secrets, key: credentials-key-old, optional: true }
           # Upgrades run a backup and migrations before the server listens. The backup may take up to 15 minutes.
           startupProbe:
             httpGet: { path: /healthz, port: http }

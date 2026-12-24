@@ -46,13 +46,37 @@ docker compose --profile office up -d
 
 and set `OFFICE_CONVERTER_URL=http://gotenberg:3000` in `.env`. Gotenberg needs about 1 GB of memory.
 
+## Encrypted credentials
+
+vibeboard stores credentials for other services: the mail server, LDAP and Keycloak, image search, Jira and Azure DevOps, webhook addresses,
+and people's Nextcloud and WebDAV accounts. With `CREDENTIALS_KEY` set, they are encrypted in the database (AES-256-GCM).
+
+**Turn it on:** Set `CREDENTIALS_KEY` to at least 32 random characters (`openssl rand -hex 32`) and restart. Existing credentials are
+encrypted on startup, new ones when saved. Then:
+
+- Keep the key separate from database backups. A backup without the key doesn't reveal the credentials, and doesn't restore them either.
+- **Older backups still contain the credentials in plain text**, including the one made automatically before the upgrade to 4.50.0. Once you
+  have switched, change the affected passwords, tokens and webhook addresses at the respective services, and delete old backups you no longer need.
+
+**Change the key:** Set `CREDENTIALS_KEY` to the new key and `CREDENTIALS_KEY_OLD` to the previous one, and restart. Everything is
+re-encrypted on startup. If the overview in the administration shows no notice about credentials, remove `CREDENTIALS_KEY_OLD`.
+
+**Lost key:** The server starts, and signing in with a password keeps working. Mail, LDAP and Keycloak sign-in, image search, trackers and webhooks
+report that their credentials have to be entered again, and *Administration → Overview* lists what is affected. Nothing is overwritten or
+deleted until you do: with the right key, everything works again after a restart. For Jira and Azure DevOps, use *Replace token …* under
+*Administration → Integrations*; connected boards stay connected. Remove webhooks and set them up again. Keep at least one administrator with a local password.
+
+**Not encrypted:** two-factor secrets, because a lost key would lock everyone out who uses them, and an internal key for element
+identifiers, without which no board could be opened. Account passwords and access tokens are stored only as hashes.
+
+**Going back to a version before 4.50.0:** older versions can't read encrypted credentials. Restore the backup made before the upgrade.
+
 ## Files from Nextcloud and WebDAV
 
 People put files from their own account on a board. vibeboard only reads and stores a copy; later changes to the original don't
 arrive on the board.
 
-1. Set `CREDENTIALS_KEY` to at least 32 random characters (`openssl rand -hex 32`) and restart. vibeboard encrypts the stored
-   credentials with it. Keep it separate from database backups. If it changes, everyone reconnects their account.
+1. Set `CREDENTIALS_KEY` (see [Encrypted credentials](#encrypted-credentials)). If it is lost, everyone reconnects their account.
 2. Add the servers under *Administration → Integrations* and turn the feature on. For Nextcloud, enter the address of the start page;
    for other WebDAV servers, the folder to use as the top level.
 3. On a board, choose *Export & import → File from Nextcloud or WebDAV*. With Nextcloud, people sign in on their own Nextcloud page,

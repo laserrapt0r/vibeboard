@@ -268,6 +268,75 @@ const SEEDS = {
     await c.query('DELETE FROM cloud_servers WHERE id = 2');
     if (await count() !== 1) throw new Error('Cloud: Zugangsdaten überleben den Server');
   },
+  38: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Aufbewahrung: ${what}`);
+    };
+    const one = async (sql, args) => (await c.query(sql, args)).rows[0];
+    const code = (sql, args) => c.query(sql, args).then(() => null, (e) => e.code);
+    // Vor der Migration gespeicherte Zugangsdaten gelten als Klartext
+    is((await c.query('SELECT 1 FROM webhooks WHERE sealed UNION ALL SELECT 1 FROM tracker_connections WHERE sealed')).rows.length === 0, 'alte Zugangsdaten gelten als verschlüsselt');
+    await c.query(`INSERT INTO users (id, username, email, password_hash, role) VALUES (938, 'gehalten', 'gehalten@example.org', 'scrypt$16384$8$1$x$y', 'user')`);
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-frei', 'Ohne Aufbewahrung', 1), ('b-alt', 'Gehört der Person', 938)`);
+    const hold = (await one(`INSERT INTO legal_holds (label, target, user_id, target_name, created_by) VALUES ('Az. 1', 'user', 938, 'gehalten', 1) RETURNING id`)).id;
+    await c.query('INSERT INTO legal_hold_boards (hold_id, board_id) VALUES ($1, $2)', [hold, 'b-alt']);
+    // Neue Boards und Mitgliedschaften kommen von selbst dazu
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-neu', 'Neu', 938), ('b-mit', 'Mitglied', 1)`);
+    await c.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ('b-mit', 938, 'editor')`);
+    await c.query(`DELETE FROM board_members WHERE board_id = 'b-mit'`);
+    is((await one('SELECT count(*)::int AS n FROM legal_hold_boards WHERE hold_id = $1', [hold])).n === 3, 'Boards der Person nicht vollständig erfasst');
+    // Nichts davon lässt sich löschen, auch nicht auf Umwegen
+    is(await code(`DELETE FROM boards WHERE id = 'b-neu'`) === 'VB001' && await code(`DELETE FROM boards WHERE id = 'b-mit'`) === 'VB001', 'Board gelöscht');
+    is(await code('DELETE FROM users WHERE id = 938') === 'VB002', 'Konto gelöscht');
+    is(await code('DELETE FROM legal_holds') === 'VB003' && await code('DELETE FROM legal_hold_boards') === 'VB003', 'laufende Aufbewahrung gelöscht');
+    is(await code('UPDATE legal_holds SET user_id = NULL') === '23514', 'Person einer laufenden Aufbewahrung entfernt');
+    is(await code(`DELETE FROM boards WHERE id = 'b-frei'`) === null, 'anderes Board nicht löschbar');
+    // Kopien von Gelöschtem: jede Art genau einmal, auf anderen Boards nichts
+    const thread = (list) => JSON.stringify({ id: 'k1', type: 'comment', thread: list });
+    await c.query(`INSERT INTO elements (board_id, id, data) VALUES ('b-neu', 'e1', '{"id":"e1","type":"sticky","text":"weg"}'), ('b-neu', 'k1', $1)`, [thread([{ id: 'm1', text: 'eins' }, { id: 'm2', text: 'zwei' }])]);
+    await c.query(`UPDATE elements SET data = $1 WHERE board_id = 'b-neu' AND id = 'k1'`, [thread([{ id: 'm1', text: 'eins', reactions: [1] }, { id: 'm2', text: 'zwei' }, { id: 'm3', text: 'drei' }])]);
+    is(!(await c.query('SELECT 1 FROM legal_archive')).rows.length, 'Antwort oder Reaktion als Löschung gewertet');
+    await c.query(`UPDATE elements SET data = $1 WHERE board_id = 'b-neu' AND id = 'k1'`, [thread([{ id: 'm1', text: 'eins' }])]);
+    await c.query(`DELETE FROM elements WHERE board_id = 'b-neu' AND id = 'e1'`);
+    for (let i = 0; i < 2; i++) {
+      await c.query(`INSERT INTO deleted_elements (board_id, id, type, data) VALUES ('b-neu', 'e1', 'sticky', '{"id":"e1","type":"sticky","text":"weg"}')`);
+      await c.query('DELETE FROM deleted_elements');
+    }
+    await c.query(`INSERT INTO board_versions (board_id, name, data) VALUES ('b-neu', 'Neu', '[{"id":"e1"}]')`);
+    await c.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data) VALUES ('b-neu', 'datei001', 'Plan.pdf', 'application/pdf', 3, 'x', '\\x010203')`);
+    await c.query(`INSERT INTO comment_images (board_id, id, mime, size, w, h, data, sent) VALUES ('b-neu', 'bild0001', 'image/png', 1, 1, 1, '\\x01', true), ('b-neu', 'bild0002', 'image/png', 1, 1, 1, '\\x01', false)`);
+    await c.query(`INSERT INTO board_recordings (board_id, author_name, title, duration_ms, track, audio, audio_type) VALUES ('b-neu', 'A', 'Rundgang', 1000, '[]', '\\x4f', 'audio/ogg')`);
+    await c.query(`INSERT INTO slide_notes (board_id, element_id, text) VALUES ('b-neu', 'f1', 'Notiz')`);
+    await c.query(`INSERT INTO board_news (board_id, user_id, text) VALUES ('b-neu', 938, 'Neuigkeit')`);
+    await c.query(`INSERT INTO reviews (id, board_id, element_id) VALUES (938, 'b-neu', 'e1')`);
+    await c.query(`INSERT INTO review_people (review_id, user_id, decision, comment) VALUES (938, 938, 'approved', 'passt')`);
+    await c.query(`INSERT INTO board_chat (id, board_id, user_id, author, text) VALUES (938, 'b-neu', 938, 'A', 'geheim')`);
+    await c.query(`UPDATE board_chat SET text = '', author = '', user_id = NULL, deleted_at = now() WHERE board_id = 'b-neu'`);
+    for (const t of ['board_versions', 'board_files', 'comment_images', 'board_recordings', 'slide_notes', 'board_news', 'reviews', 'board_chat']) await c.query(`DELETE FROM ${t} WHERE board_id = 'b-neu'`);
+    const kept = (await c.query(`SELECT kind, count(*)::int AS n FROM legal_archive WHERE board_id = 'b-neu' GROUP BY kind ORDER BY kind`)).rows.map((r) => `${r.kind}${r.n}`).join();
+    // Notizen: beim Tippen höchstens alle zehn Minuten eine frühere Fassung, geleert oder stark gekürzt immer
+    await c.query(`INSERT INTO board_notes (board_id, text) VALUES ('b-neu', 'Erster Entwurf')`);
+    await c.query(`INSERT INTO slide_notes (board_id, element_id, text) VALUES ('b-neu', 'f2', 'Sprechtext eins')`);
+    const noted = async (kind) => (await c.query('SELECT meta->>\'text\' AS t FROM legal_archive WHERE kind = $1 AND ref <> $2 ORDER BY id', [kind, 'f1'])).rows.map((r) => r.t).join('|');
+    for (const t of ['Zweiter Entwurf', 'Zweiter Entwurf, länger', 'kurz', '']) await c.query(`UPDATE board_notes SET text = $1 WHERE board_id = 'b-neu'`, [t]);
+    is(await noted('boardNotes') === 'Erster Entwurf|Zweiter Entwurf, länger|kurz', `Notizen zum Board: ${await noted('boardNotes')}`);
+    for (const t of ['Sprechtext zwei', 'Sprechtext drei', '', 'neu']) await c.query(`UPDATE slide_notes SET text = $1 WHERE board_id = 'b-neu' AND element_id = 'f2'`, [t]);
+    is(await noted('slideNote') === 'Sprechtext eins|Sprechtext drei', `Sprechernotizen: ${await noted('slideNote')}`);
+    is(!(await c.query(`SELECT 1 FROM legal_archive WHERE length(digest) <> 64 OR board_id <> 'b-neu'`)).rows.length, 'Prüfsumme oder Board falsch');
+    is(kept === 'attachment1,chat1,element2,file1,news1,recording1,review1,slideNote1,version1', `zurückgehalten: ${kept}`);
+    const has = async (kind, text) => JSON.stringify((await one('SELECT meta FROM legal_archive WHERE kind = $1 ORDER BY id LIMIT 1', [kind])).meta).includes(text);
+    is(await has('chat', 'geheim') && await has('review', 'passt') && await has('news', 'gehalten') && await has('element', 'zwei'), 'Inhalt des Zurückgehaltenen fehlt');
+    is((await one(`SELECT octet_length(content) AS n FROM legal_archive WHERE kind = 'file'`)).n === 3, 'Inhalt der Datei fehlt');
+    is(await code('DELETE FROM legal_archive') === 'VB003', 'Zurückgehaltenes gelöscht');
+    // Aufgehoben: noch eine Frist, dann geht alles wieder
+    await c.query('UPDATE legal_holds SET ended_at = now()');
+    is((await one(`SELECT board_held('b-neu') AS h, board_kept('b-neu') AS k`)).k === true && !(await one(`SELECT board_held('b-neu') AS h`)).h, 'Frist nach dem Aufheben fehlt');
+    await c.query(`UPDATE legal_holds SET ended_at = now() - interval '8 days'`);
+    is(!(await one(`SELECT board_kept('b-neu') AS k`)).k, 'Frist endet nicht');
+    await c.query(`DELETE FROM boards WHERE id IN ('b-neu', 'b-mit', 'b-alt')`);
+    is(!(await c.query('SELECT 1 FROM legal_archive UNION ALL SELECT 1 FROM legal_hold_boards')).rows.length, 'Reste nach dem Löschen');
+    await c.query('DELETE FROM users WHERE id = 938');
+  },
 };
 
 async function structure(c, schema) {

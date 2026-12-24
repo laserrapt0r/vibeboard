@@ -174,7 +174,7 @@ async function renderPanel(side, close) {
       h('button', { class: 'icon-btn', title: T('Abspielen'), html: ICONS.play, onclick: () => play(r.id) }),
       h('div', { class: 'rec-main' }, h('b', {}, r.title), h('span', { class: 'muted small' }, `${r.by} · ${fmt(r.durationMs)}${r.hasAudio ? T(' · mit Ton') : ''} · ${relTime(r.createdAt)}`)),
       (mine && !app.archived) || app.role === 'owner' ? h('button', { class: 'icon-btn small', title: T('Löschen'), html: ICONS.trash, onclick: async () => {
-        if (!(await confirmDialog(T('Aufzeichnung löschen'), T`„${r.title}“ wird für alle gelöscht.`, T('Löschen'), true))) return;
+        if (!(await confirmDialog(T('Aufzeichnung löschen'), T`„${r.title}“ ist danach für niemanden mehr abrufbar.`, T('Löschen'), true))) return;
         try {
           await api(`/api/boards/${app.boardId}/recordings/${r.id}`, { method: 'DELETE' });
           list = null;
