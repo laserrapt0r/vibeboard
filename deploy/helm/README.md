@@ -71,7 +71,7 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-body-size: "40m"
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m" # walkthroughs with camera picture take up to 88 MB
     nginx.ingress.kubernetes.io/proxy-buffer-size: "64k"
 ```
 

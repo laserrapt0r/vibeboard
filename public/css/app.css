@@ -1270,11 +1270,23 @@ body:has(#timer-widget:not(.hidden)) #moderation-banner { top: 124px; }
 .rec-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .rec-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-cursor { z-index: 3; }
+.rec-camera-on { display: inline-flex; align-items: center; gap: 4px; color: #e03131; font-weight: 600; white-space: nowrap; }
+.camera-preview { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.camera-preview video { width: 240px; max-width: 100%; border-radius: 8px; background: #000; }
+.camera-window { position: fixed; right: 16px; bottom: 150px; z-index: 94; width: 200px; padding: 0; overflow: hidden; line-height: 0; }
+.camera-window video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #000; }
+#rec-view { border: 3px solid #e03131; }
+.camera-grip { position: absolute; inset: 0; border: 0; background: transparent; cursor: move; touch-action: none; }
+.camera-grip:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.camera-hide { position: absolute; right: 4px; top: 4px; background: var(--panel); }
+.play-speed { width: auto; padding: 4px 6px; }
+.cut-tools { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; order: 9; }
 /* Während einer Bearbeitungssperre der Moderation */
 body.edit-locked #btn-timer, body.edit-locked #btn-vote, body.edit-locked #btn-private { display: none; }
 #play-bar { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); }
 #toast { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
+  .camera-window { width: 130px; }
   #play-bar input[type=range] { width: 100%; order: 5; }
   .play-title { display: none; }
   #moderation-banner { top: 116px; font-size: 12px; }

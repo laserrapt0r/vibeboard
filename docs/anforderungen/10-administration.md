@@ -100,6 +100,7 @@
   - Abschalten des Gastzugangs erfordert eine Bestätigung und beendet sofort alle Gastzugänge.
   - Geändert in 4.16.0: Dazu kommen die Gaststufe „Beiträge“ (Standard: aus) und die Höchstzahl eigener Notizen je Gast (Standard 50, höchstens 500), siehe [REQ-BOARD-011](08-boards-teilen.md).
   - Geändert in 4.20.0: Dazu kommt „Zugriffsanfragen erlauben“ (Standard: an), siehe [REQ-BOARD-013](08-boards-teilen.md).
+  - Geändert in 4.55.0: Dazu kommt „Kamerabild in Aufzeichnungen erlauben“ (Standard: aus), siehe [REQ-COLLAB-035](04-zusammenarbeit.md).
   - Geändert in 4.52.0: Wer Teams anlegen darf, darf auch Arbeitsbereiche anlegen ([REQ-BOARD-036](08-boards-teilen.md)).
   - Geändert in 4.21.0: Dazu kommt „Dauerhaften Chat auf allen Boards anbieten“ (Standard: an), siehe [REQ-COLLAB-021](04-zusammenarbeit.md). Abgeschaltet ist der Chat weder les- noch beschreibbar, vorhandene Nachrichten bleiben gespeichert.
   - Die Übersicht zeigt die Zahl der Teams und aktiven Gastzugänge; Gäste zählen nicht als Benutzer.
@@ -301,6 +302,7 @@
   - Bei einer Person sind alle Boards erfasst, die ihr gehören oder auf denen sie Mitglied ist, auch künftige. Sie bleiben erfasst, wenn die Person sie abgibt oder verlässt. Boards, die sie nur über ein Team oder einen Link benutzt, sind nicht erfasst; das sagt der Dialog.
   - Ein erfasstes Board lässt sich in den Papierkorb legen, aber auf keinem Weg endgültig löschen: nicht durch Besitzer, nicht durch den Ablauf der Frist, nicht mit dem Konto. Das setzt die Datenbank durch, nicht nur die Oberfläche. Das Konto einer Person unter Aufbewahrung lässt sich sperren, aber nicht löschen.
   - Gelöschte Elemente, Kommentare und einzelne Beiträge darin, Chatnachrichten, Versionen, Dateien, gesendete Anhänge von Kommentaren, Aufzeichnungen, Sprechernotizen, Meldungen und Prüfungen verschwinden vom Board wie gewohnt. Eine Kopie bleibt, auch bei automatischen Aufräumläufen. Sie zählt nicht zum Speicherkontingent und ist nur über den Export erreichbar.
+  - Geändert in 4.55.0: Wird ein Rundgang gekürzt, bleibt die Fassung davor ebenso zurück.
   - **Stand zu Beginn:** Zu jedem erfassten Board hält der Server den Stand der Elemente, der Notizen zum Board und der Sprechernotizen fest, auch bei später dazukommenden Boards. Wer etwas überschreibt statt es zu löschen, lässt damit den Stand von vorher nicht verschwinden. Er erscheint nicht unter den Versionen. Bei einem einzelnen Board geschieht das sofort, bei einer Person im Hintergrund, Board für Board; die Liste zeigt, bei wie vielen er noch fehlt. Unterbricht ein Neustart, holt der Server es nach. Was bis dahin überschrieben wird, fehlt im Stand.
   - **Notizen** zum Board und Sprechernotizen stehen in keiner Version. Wird eine Notiz mit einer Speicherung geleert oder auf weniger als die Hälfte gekürzt, bleibt die Fassung davor, sonst höchstens alle zehn Minuten eine.
   - Geändert in 4.51.0: Dieselbe Regel gilt für den Text von Dokumenten (REQ-ELEM-050).

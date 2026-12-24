@@ -759,6 +759,7 @@ async function collab() {
   const templateLinks = h('input', { type: 'checkbox', checked: c.templateLinks, id: 'template-links-on' });
   const recordings = h('input', { type: 'checkbox', checked: c.recordings });
   const recordingMax = h('input', { type: 'number', min: 1, max: 30, value: c.recordingMaxMinutes });
+  const recordingCamera = h('input', { type: 'checkbox', checked: c.recordingCamera, id: 'recording-camera' });
   const files = h('input', { type: 'checkbox', checked: c.files });
   const fileMax = h('input', { type: 'number', min: 1, max: 100, value: c.fileMaxMb });
   const media = h('input', { type: 'checkbox', checked: c.media, id: 'media-on' });
@@ -802,7 +803,7 @@ async function collab() {
       await api('/api/admin/settings', { method: 'PUT', body: { collab: {
         mentionEmails: mentionEmails.checked, chat: chat.checked, guestLinks: guestLinks.checked, guestMaxDays: Number(guestMaxDays.value),
         guestContributions: guestContributions.checked, guestNoteLimit: Number(guestNoteLimit.value), guestCommentImages: guestCommentImages.checked,
-        teamCreation: teamCreation.value, teamLinks: teamLinks.checked, templateLinks: templateLinks.checked, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value),
+        teamCreation: teamCreation.value, teamLinks: teamLinks.checked, templateLinks: templateLinks.checked, linkPasswordRequired: linkPasswordRequired.checked, linkMax: linkMax.value, linkExpireDays: expire, shareDefaultRole: shareDefaultRole.value, accessRequests: accessRequests.checked, recordings: recordings.checked, recordingMaxMinutes: Number(recordingMax.value), recordingCamera: recordingCamera.checked,
         files: files.checked, fileMaxMb: Number(fileMax.value), media: media.checked, mediaMaxMb: Number(mediaMax.value), voiceComments: voiceComments.checked, voiceMaxSeconds: Number(voiceMax.value), storageMaxMb: Number(storageMax.value) || 0, trashDays: Number(trashDays.value),
         activityFeed: activityFeed.checked, feedNames: feedNames.checked,
         webhooks: webhooks.checked, webhookPrivate: webhookPrivate.checked, linkPreviews: linkPreviews.checked, urlImports: urlImports.checked, ownShapes: ownShapes.checked, embedHosts: embedHosts.value,
@@ -852,7 +853,10 @@ async function collab() {
   h('fieldset', {}, h('legend', {}, T('Aufzeichnungen (Rundgänge)')),
     h('label', { class: 'check' }, recordings, T('Aufzeichnungen erlauben (Ansicht, Zeiger, Laser – optional mit Ton)')),
     h('label', {}, T('Längste Aufzeichnung (Minuten)'), recordingMax),
-    h('p', { class: 'muted small' }, T('Tonspuren werden wie Uploads auf Schadsoftware geprüft und bis zum Löschen der Aufzeichnung gespeichert.'))),
+    h('p', { class: 'muted small' }, T('Tonspuren werden wie Uploads auf Schadsoftware geprüft und bis zum Löschen der Aufzeichnung gespeichert.')),
+    h('label', { class: 'check' }, recordingCamera, T('Kamerabild in Aufzeichnungen erlauben')),
+    h('p', { class: 'muted small' }, T('Wer aufzeichnet, wählt die Kamera je Aufnahme selbst. Gesichter sind personenbezogene Daten, und ein Kamerabild braucht etwa 2,5 MB je Minute. Beim Abschalten bleiben vorhandene Aufzeichnungen abspielbar.')),
+    h('p', { class: 'muted small' }, T('Der Webserver vor vibeboard muss Anfragen in dieser Größe erlauben, für 30 Minuten 100 MB (nginx: client_max_body_size). Zum Hochladen braucht es eine Verbindung mit mindestens 1,3 Mbit/s.'))),
   h('fieldset', {}, h('legend', {}, T('Sprachnachrichten')),
     h('label', { class: 'check' }, voiceComments, T('Sprachnachrichten in Kommentaren erlauben')),
     h('label', {}, T('Längste Sprachnachricht (Sekunden)'), voiceMax),

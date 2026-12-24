@@ -202,7 +202,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   tablero queda compartido o la persona entra en el equipo.
 - **Enlaces de invitado:** Las personas sin cuenta ven o comentan un único tablero: con caducidad, bloqueables en
   cualquier momento y desactivados por defecto. Con el nivel opcional «Aportaciones», los invitados también crean notas propias y solo cambian esas.
-- **Grabar recorridos:** Vista, puntero del ratón y puntero láser, con sonido si se desea; otras personas reproducen el
+- **Grabar recorridos:** Vista, puntero del ratón y puntero láser, con sonido e imagen de la cámara si se desea (cámara desactivada por defecto, la activa la administración); el principio y el final se pueden recortar después; otras personas reproducen el
   recorrido y pueden navegar por su cuenta mientras tanto.
 - **Reacciones:** Emojis directamente en notas, tarjetas y demás, con número y nombres, también para lectores
   (clic derecho).
@@ -573,7 +573,7 @@ En `/admin`, solo para administradores:
 - **Seguridad:** Longitud mínima de la contraseña, comparación con «Have I Been Pwned», direcciones desechables,
   dominios bloqueados o permitidos, obligatoriedad de los dos pasos para administradores, cierre de sesión por inactividad (desactivado por defecto)
 - **Colaboración:** Correos por menciones, enlaces de invitación a equipos (desactivados por defecto), equipos por dominio de correo, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
-  crear equipos y espacios de trabajo, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, audio y vídeo (activados por defecto) y su tamaño máximo, mensajes de voz en comentarios (desactivados por defecto) y su duración máxima, conservación en la
+  crear equipos y espacios de trabajo, permitir grabaciones y su duración máxima, imagen de la cámara en las grabaciones (desactivada por defecto), archivos adjuntos y tamaño máximo de archivo, audio y vídeo (activados por defecto) y su tamaño máximo, mensajes de voz en comentarios (desactivados por defecto) y su duración máxima, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
   e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia), archivos de Nextcloud y WebDAV y funciones de IA (ambos desactivados por defecto, en «Integraciones») y hosts cuyo contenido se puede incrustar (ninguno por defecto),
   inserción de tableros en otros sitios (desactivada por defecto), tableros en pantallas (desactivado por defecto) y conferencias (desactivadas por defecto)
@@ -728,7 +728,7 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
   marcos. La única excepción es la página de solo lectura para tableros insertados, y solo para los sitios que permita la administración.
 - Otras cabeceras: HSTS (con HTTPS), `X-Frame-Options: DENY`, `X-Content-Type-Options`,
   `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Referrer-Policy`, `Permissions-Policy`
-  (micrófono solo para el propio sitio, para recorridos con sonido; sin cámara, sin ubicación).
+  (micrófono solo para el propio sitio, para recorridos con sonido; cámara solo en la página del tablero y solo si la administración la permite para recorridos; sin ubicación).
 - Protección CSRF: Las llamadas a la API que modifican datos necesitan la cabecera `X-Vibeboard: 1`.
 - Los permisos se comprueban en el servidor, para la API REST y el canal en tiempo real, incluidos los permisos de
   comentarios, moderación y equipo. Todas las interfaces que no los permitan expresamente rechazan los accesos de invitados.
@@ -744,7 +744,7 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
 - Sin una contraseña de base de datos definida, docker-compose no arranca.
 - Para el funcionamiento en internet hace falta delante un proxy inverso con HTTPS (p. ej., Caddy, nginx, Traefik). Establece entonces
   `TRUST_PROXY=1` y `PUBLIC_URL`.
-- Si aumentas el límite de audio y vídeo (25 MB por defecto) o de los archivos adjuntos, el proxy inverso también debe admitir ese tamaño, por ejemplo nginx con `client_max_body_size 40m;`, igual que ClamAV (`StreamMaxLength`, `MaxFileSize`).
+- Si aumentas el límite de audio y vídeo (25 MB por defecto) o de los archivos adjuntos, el proxy inverso también debe admitir ese tamaño, por ejemplo nginx con `client_max_body_size 40m;`, igual que ClamAV (`StreamMaxLength`, `MaxFileSize`). Los recorridos con imagen de la cámara ocupan unos 2,5 MB por minuto y hasta 88 MB por solicitud: permite para ellos `client_max_body_size 100m;` o reduce la duración máxima de las grabaciones. Para subirlos hace falta una conexión de al menos 1,3 Mbit/s.
 
 ### Direcciones IP reales en el registro
 
@@ -801,7 +801,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `teams`, `team_members`, `folders`, `folder_boards` | Equipos, pertenencias, carpetas |
 | `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Espacios de trabajo: resumen, secciones, miembros, tableros |
 | `synced_areas` | Copias sincronizadas: qué parte de qué tablero muestra una copia, sin contenido |
-| `board_recordings` | Recorridos grabados con pista de tiempo y pista de audio opcional |
+| `board_recordings` | Recorridos grabados con pista de tiempo y pista opcional de audio o cámara |
 | `team_invitations`, `pending_invites` | Invitaciones pendientes a equipos o a direcciones sin cuenta (dirección, rol, persona que invita; como máximo 30 días) |
 | `team_domains`, `team_links`, `team_left` | Dominios de correo y enlaces de invitación (solo como hash) de los equipos; quién ha salido, para que nadie vuelva a entrar automáticamente |
 | `board_files` | Archivos adjuntos (contenido, nombre, tipo, tamaño, vista previa de PDF); se eliminan a los 7 días si no tienen referencia |
@@ -898,7 +898,7 @@ lib/
   side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
-  recordings.js        Aufgezeichnete Rundgänge
+  recordings.js        Aufgezeichnete Rundgänge (webm.js: Kamerabild und Ton neu verpacken und kürzen)
   sanitize.js          Prüfung von Board-Elementen
   settings.js          Einstellungen der Instanz
   mail.js              E-Mail-Versand
@@ -918,7 +918,7 @@ public/
   display.html         Board auf einem Display, nur ansehen          → js/display.js (Betrachter: board-viewer.js)
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
-                       moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),
+                       moderation.js, activity.js, recording.js, recording-camera.js, notifications.js, banners.js (Arbeiten im Team),
                        diagram-parse.js / diagram-text.js (Diagramm aus Text), highlight.js (Code-Blöcke),
                        templates.js / templates-tech.js / templates-diagrams.js / template-kit.js (Vorlagen)
   admin.html           Administration                                → js/admin.js

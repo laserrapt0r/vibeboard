@@ -64,7 +64,7 @@ const READ_ROLE_WRITES = new Map(Object.entries({
 // Chat: schreiben und reagieren ab Kommentieren. Ändern und Löschen stehen bewusst nicht hier: Der Durchlauf versucht es an einer fremden Nachricht.
 const CHAT_WRITES = ['POST /api/boards/:id/chat', 'POST /api/boards/:id/chat/:mid/reactions'];
 // Zusätzlich für die Rolle Kommentieren: bewusst erlaubt
-const COMMENTER_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-images', 'POST /api/boards/:id/comment-voice', 'POST /api/boards/:id/recordings', 'POST /api/boards/:id/reviews/:rid/decision', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
+const COMMENTER_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-images', 'POST /api/boards/:id/comment-voice', 'POST /api/boards/:id/recordings', 'POST /api/boards/:id/recordings/camera', 'POST /api/boards/:id/reviews/:rid/decision', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
 // Gaststufe „Beiträge“: Nur diese Änderungen kommen überhaupt an, was sie bewirken dürfen, prüft contributions()
 const CONTRIBUTOR_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-images', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
 // Nur der Besitzer, auch nicht die Rolle Bearbeiten
@@ -4857,6 +4857,132 @@ async function voiceComments(people) {
   await set({ voiceMaxSeconds: 120 });
 }
 
+// Rundgänge mit Kamerabild und Kürzen
+async function cameraRecordings(people) {
+  const { admin, owner, editor, commenter, viewer, stranger, anon } = people;
+  const { sample, times, laced, ogg: oggFile, mp4 } = require('./recording-cases'), db = require('../lib/db');
+  const set = (collab) => admin.json('PUT', '/api/admin/settings', { collab });
+  const { id, url } = await ownBoard(owner, 'Kamera'), other = await ownBoard(owner, 'Ohne Kamera');
+  for (const role of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 });
+  const guest = new Person('gast-kamera');
+  await guest.json('POST', '/api/guest/join', { token, name: 'Kameragast', consent: true });
+  const send = (p, film, info = {}, u = url) => {
+    const j = Buffer.from(JSON.stringify({ title: 'Rundgang', durationMs: 6000, track: [{ t: 0, k: 'v', x: 1, y: 1, w: 9, h: 9 }, { t: 500, k: 'c', x: 111, y: 1 }, { t: 3500, k: 'c', x: 222, y: 1 }, { t: 5900, k: 'c', x: 333, y: 1 }], ...info })), n = Buffer.alloc(4);
+    n.writeUInt32BE(j.length);
+    return sendRaw(p, `${u}/recordings/camera`, Buffer.concat([n, j, film]));
+  };
+  const film = sample(6000);
+  // Kamera nur auf Boards und nur, wenn eingeschaltet
+  const policy = async (p, path) => (await range(p, path)).head.get('permissions-policy') || '';
+  check((await admin.json('GET', '/api/admin/settings')).collab.recordingCamera === false, 'Kamerabild: von Haus aus eingeschaltet');
+  check((await policy(viewer, `/board/${id}`)).includes('camera=()') && (await owner.json('GET', url)).features.recordingCameraMb === 0, 'Kamerabild: Kamera ohne Einschalten freigegeben');
+  check((await send(owner, film)).status === 403, 'Kamerabild: abgeschaltet und doch angenommen');
+  await set({ recordingCamera: true });
+  check((await policy(viewer, `/board/${id}`)).startsWith('camera=(self),') && (await owner.json('GET', url)).features.recordingCameraMb > 0, 'Kamerabild: Kamera auf dem Board nicht freigegeben');
+  for (const path of ['/', '/login', '/embed', '/display', '/admin', '/speaker.html', url]) check((await policy(admin, path)).includes('camera=()'), `Kamerabild: Kamera freigegeben auf ${path}`);
+
+  for (const p of [viewer, guest, stranger, anon]) check([401, 403].includes((await send(p, film)).status), `Kamerabild: ${p.name} nimmt auf`);
+  for (const [what, body] of [['HTML', Buffer.from('<script>1</script>'.repeat(9))], ['Bild', pngBytes()], ['nur Ton', sample(6000, { video: false })], ['anderer Codec', sample(6000, { codec: 'V_VP9' })], ['abgeschnitten', film.subarray(0, film.length - 7)]]) check((await send(commenter, body)).status === 400, `Kamerabild: ${what} angenommen`);
+  check((await send(commenter, film, { durationMs: 0 })).status === 400 && (await send(commenter, film, { durationMs: 36e5 })).status === 400 && (await sendRaw(commenter, `${url}/recordings/camera`, 'x')).status === 400, 'Kamerabild: Dauer oder Aufbau');
+  // Über den Weg für Ton kommt kein Bild herein
+  const asSound = (b, type = 'audio/webm', more = {}, p = commenter) => p.call('POST', `${url}/recordings`, { durationMs: 6000, track: [], audio: `data:${type};base64,${b.toString('base64')}`, ...more }).then((r) => ({ status: r.status, body: JSON.parse(r.text || '{}') }));
+  for (const [what, b, type] of [['VP8', film], ['VP9', sample(6000, { codec: 'V_VP9' })], ['gebündelt', laced(film, '\x10\0\0<BILD-0>')], ['MP4', mp4('soun', 'vide'), 'audio/mp4'], ['Ogg', Buffer.concat([oggFile('OpusHead'), oggFile('\x80theora')]), 'audio/ogg'], ['Ogg ohne Aufbau', OGG('ton'), 'audio/ogg']]) check((await asSound(b, type, {}, editor)).status === 400, `Kamerabild: als Ton eingeschleust (${what})`);
+  await set({ recordingMaxMinutes: 1 });
+  check((await send(commenter, Buffer.alloc(9 * 1024 * 1024))).status === 413, 'Kamerabild: zu groß');
+  await set({ recordingMaxMinutes: 10 });
+
+  const { id: rid } = (await send(commenter, film, { title: ' Rund\u0000gang\u202e ' })).body;
+  const rec = `${url}/recordings/${rid}`, media = `${rec}/audio`, entry = async () => (await owner.json('GET', `${url}/recordings`)).recordings.find((x) => x.id === rid);
+  const listed = await entry();
+  check(listed && listed.title === 'Rund gang' && listed.hasCamera && listed.hasAudio && listed.canCut && !listed.shortened && listed.durationMs === 6000, `Kamerabild: Liste → ${JSON.stringify(listed)}`);
+  for (const p of [owner, editor, commenter, viewer, guest]) {
+    const got = await range(p, media, 'bytes=0-99');
+    check(got.status === 206 && got.body.length === 100 && /^video\/webm/.test(got.head.get('content-type')) && got.head.get('content-disposition') === 'attachment' && /sandbox/.test(got.head.get('content-security-policy')), `Kamerabild: ${p.name} sieht es nicht → ${got.status}`);
+  }
+  for (const p of [stranger, anon]) check([401, 403].includes((await range(p, media)).status), `Kamerabild: ${p.name} sieht es`);
+  check((await range(owner, `${other.url}/recordings/${rid}/audio`)).status === 404 && (await owner.call('GET', `${other.url}/recordings/${rid}`)).status === 404, 'Kamerabild: über ein anderes Board abrufbar');
+  const before = await range(viewer, media);
+  check(times(before.body, 'BILD').length === times(film, 'BILD').length, 'Kamerabild: unvollständig gespeichert');
+
+  // Kürzen: wer aufgezeichnet hat oder der Besitzer
+  const cut = (p, body, u = rec) => p.call('POST', `${u}/cut`, body), wish = { from: 1000, to: 4000, durationMs: 6000 };
+  for (const p of [editor, viewer, guest, stranger, anon]) check([401, 403].includes((await cut(p, wish)).status), `Kürzen: ${p.name} darf es`);
+  check((await cut(owner, wish, `${other.url}/recordings/${rid}`)).status === 404 && (await cut(owner, wish, `${url}/recordings/0x1`)).status === 404, 'Kürzen: über ein anderes Board');
+  for (const o of [{}, { from: -1 }, { from: 4000 }, { to: 7000 }, { from: '1000' }, { from: 1000.5 }, { from: 0, to: 6000 }, { to: 1500 }, { to: null }]) check((await cut(commenter, Object.keys(o).length ? { ...wish, ...o } : {})).status === 400, `Kürzen: angenommen ${JSON.stringify(o)}`);
+  check((await cut(commenter, { ...wish, durationMs: 5000 })).status === 409, 'Kürzen: mit veraltetem Stand');
+  const used = async () => Number((await db.one('SELECT octet_length(audio) AS n FROM board_recordings WHERE id = $1', [rid])).n), size = await used();
+  // Zweimal zugleich: Nur eines gilt
+  const both = await Promise.all([cut(commenter, wish), cut(owner, { ...wish, from: 1500 })]);
+  check(both.filter((x) => x.status === 200).length === 1 && both.every((x) => [200, 409, 429].includes(x.status)), `Kürzen: gleichzeitig → ${both.map((x) => x.status)}`);
+  const from = both[0].status === 200 ? 1000 : 1500, after = await range(viewer, media), now = await entry();
+  check(now.durationMs === 4000 - from && now.shortened && now.hasCamera && now.hasAudio, `Kürzen: Liste → ${JSON.stringify(now)}`);
+  const left = [...times(after.body, 'TON'), ...times(after.body, 'BILD')];
+  check(after.status === 200 && left.length > 50 && left.every((t) => t >= from && t < 4000) && Math.min(...times(after.body, 'BILD')) === 2000, `Kürzen: Weggeschnittenes noch in der Datei → ${Math.min(...left)} bis ${Math.max(...left)}`);
+  const track = JSON.stringify((await viewer.json('GET', rec)).track);
+  check(track.includes('111') && track.includes('222') && !track.includes('333'), `Kürzen: Zeitspur → ${track}`);
+  check(after.head.get('etag') !== before.head.get('etag') && (await used()) < size, 'Kürzen: alte Fassung im Zwischenspeicher oder in der Datenbank');
+  const resumed = await fetch(BASE + media, { headers: { Cookie: viewer.cookie, Range: 'bytes=5000-5099', 'If-Range': before.head.get('etag') } });
+  check(resumed.status === 200 && Buffer.from(await resumed.arrayBuffer()).equals(after.body), `Kürzen: Fortsetzung der alten Fassung → ${resumed.status}`);
+
+  // Ohne Ton und Bild, mit Ton allein, und ein Format, das sich nicht schneiden lässt
+  const plain = await commenter.json('POST', `${url}/recordings`, { durationMs: 6000, track: [] });
+  check((await cut(commenter, wish, `${url}/recordings/${plain.id}`)).status === 200, 'Kürzen: ohne Ton');
+  const tone = await commenter.json('POST', `${url}/recordings`, { durationMs: 6000, track: [], audio: `data:audio/webm;codecs=opus;base64,${sample(6000, { video: false }).toString('base64')}` });
+  check((await cut(owner, wish, `${url}/recordings/${tone.id}`)).status === 200 && times((await range(viewer, `${url}/recordings/${tone.id}/audio`)).body, 'TON').every((t) => t >= 1000 && t < 4000), 'Kürzen: nur Ton');
+  const oggTone = oggFile('OpusHead', 'OpusTags', 'ton');
+  const ogg = await commenter.json('POST', `${url}/recordings`, { durationMs: 6000, track: [], audio: `data:audio/ogg;base64,${oggTone.toString('base64')}` });
+  check((await range(viewer, `${url}/recordings/${ogg.id}/audio`)).body.equals(oggTone) && (await cut(commenter, wish, `${url}/recordings/${ogg.id}`)).status === 422, 'Kürzen: Ogg');
+  check((await range(viewer, `${url}/recordings/${ogg.id}/audio`)).body.equals(oggTone), 'Kürzen: abgelehnt und doch verändert');
+  // Ungewohnt gepackter Ton: angenommen und abspielbar, aber ohne Kürzen
+  const odd = laced(sample(6000, { video: false }), '<TON-0>'), oddId = (await asSound(odd)).body.id, oddInfo = (await owner.json('GET', `${url}/recordings`)).recordings.find((x) => x.id === oddId);
+  check(oddInfo && oddInfo.hasAudio && !oddInfo.canCut && (await range(viewer, `${url}/recordings/${oddId}/audio`)).body.equals(odd) && (await cut(commenter, wish, `${url}/recordings/${oddId}`)).status === 422, `Kürzen: ungewohnter Ton → ${JSON.stringify(oddInfo)}`);
+
+  // Kennung je Aufnahme: Noch einmal gesendet entsteht keine zweite, und niemand erfährt etwas über fremde
+  const key = 'abcdef0123456789', count = async () => (await owner.json('GET', `${url}/recordings`)).recordings.length;
+  const n0 = await count(), one = await send(commenter, film, { key }), same = await send(commenter, film, { key }), viaSound = await asSound(sample(6000, { video: false }), 'audio/webm', { key });
+  check(one.status === 201 && [same, viaSound].every((x) => x.status === 200 && x.body.id === one.body.id) && await count() === n0 + 1, `Kennung: doppelt angelegt → ${one.status}, ${same.status}, ${viaSound.status}`);
+  const foreign = await send(editor, film, { key }), elsewhere = await send(owner, film, { key }, other.url);
+  check(foreign.status === 201 && foreign.body.id !== one.body.id && elsewhere.status === 201, `Kennung: gilt über Personen oder Boards hinweg → ${foreign.status}, ${elsewhere.status}`);
+  const pair = await Promise.all([1, 2].map(() => asSound(sample(6000, { video: false }), 'audio/webm', { key: key + 'x' })));
+  check(pair[0].body.id === pair[1].body.id && pair.map((x) => x.status).sort().join() === '200,201', `Kennung: gleichzeitig → ${pair.map((x) => x.status)}`);
+  check(!JSON.stringify([await owner.json('GET', `${url}/recordings`), await owner.json('GET', `${url}/recordings/${one.body.id}`)]).includes(key), 'Kennung: geht an andere hinaus');
+  // Gelöscht und noch einmal gesendet: Sie entsteht neu
+  check((await commenter.call('DELETE', `${url}/recordings/${one.body.id}`)).status === 200, 'Kennung: Löschen');
+  const anew = await send(commenter, film, { key });
+  check(anew.status === 201 && anew.body.id !== one.body.id, `Kennung: nach dem Löschen → ${anew.status}`);
+  check((await send(viewer, film, { key })).status === 403 && (await send(commenter, film, { key: 'kurz' })).status === 400, 'Kennung: Rechte oder Form');
+
+  // Kontingent zählt das Bild mit
+  const quota = async () => commenter.json('GET', '/api/auth/me/storage');
+  await set({ storageMaxMb: 1 });
+  const had = (await quota()).used, extra = await send(commenter, film);
+  check(extra.status === 201 && (await quota()).used - had > film.length / 2, `Kamerabild: Speicherkontingent → ${extra.status}`);
+  const big = await send(commenter, sample(600000, { pad: 100 }), { durationMs: 600000 });
+  check(big.status === 413, `Kamerabild: über dem Kontingent → ${big.status}`);
+  await set({ storageMaxMb: 0 });
+
+  // Unter Aufbewahrung bleibt die Fassung davor zurück, und nur der Export zeigt sie
+  const hold = await admin.json('POST', '/api/admin/holds', { label: 'Kürzen', boardId: id });
+  const second = `${url}/recordings/${extra.body.id}`;
+  check((await cut(commenter, wish, second)).status === 200, 'Aufbewahrung: Kürzen geht nicht mehr');
+  const way = (await admin.json('POST', `/api/admin/holds/${hold.id}/boards/${id}/export`, { confirm: true })).url;
+  const zip = [...unzip((await range(admin, way)).body)], films = zip.filter(([n]) => n.endsWith('.webm') && n.includes(extra.body.id));
+  const kept = films.find(([n]) => n.startsWith('removed/')), live = films.find(([n]) => n.startsWith('recordings/'));
+  check(kept && times(kept[1], 'BILD').includes(5000) && live && !times(live[1], 'BILD').includes(5000), `Aufbewahrung: Export der Fassungen → ${films.map(([n]) => n)}`);
+  check((await range(owner, `${second}/audio`)).status === 200 && !times((await range(owner, `${second}/audio`)).body, 'BILD').includes(5000), 'Aufbewahrung: Weggeschnittenes auf dem Board abrufbar');
+  await admin.json('POST', `/api/admin/holds/${hold.id}/end`);
+
+  // Abgeschaltet: Vorhandenes bleibt abspielbar. Archiv: nichts ändern. Entzogen: sofort nichts mehr
+  await set({ recordingCamera: false });
+  check((await range(viewer, media, 'bytes=0-9')).status === 206 && (await send(owner, film)).status === 403, 'Kamerabild: nach dem Abschalten');
+  await owner.json('POST', `${url}/archive`);
+  check((await cut(owner, { from: 0, to: 1500, durationMs: now.durationMs })).status === 403 && (await range(viewer, media, 'bytes=0-9')).status === 206, 'Kürzen: auf einem archivierten Board');
+  await owner.json('DELETE', `${url}/archive`);
+  await owner.json('DELETE', `${url}/members/${people.ids.commenter}`);
+  check((await range(commenter, media, 'bytes=0-9')).status === 403 && (await cut(commenter, { from: 0, to: 1500, durationMs: now.durationMs })).status === 403, 'Kürzen: nach dem Entziehen');
+}
+
 // Bereichsvorlagen und Vorlagenpakete
 async function areaTemplates(people) {
   const { admin, owner, editor, viewer, stranger, anon, guest } = people;
@@ -5847,6 +5973,7 @@ async function main() {
     await workspaceDetails(people);
     await mediaFiles(people);
     await voiceComments(people);
+    await cameraRecordings(people);
     await areaTemplates(people);
     await newsAndFeed(people);
     await branding(people, ids);

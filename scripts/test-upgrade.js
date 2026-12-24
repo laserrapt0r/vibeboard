@@ -419,6 +419,34 @@ const SEEDS = {
     is((await c.query('SELECT ai_off FROM boards')).rows.every((r) => r.ai_off === false), 'bestehendes Board gesperrt');
     is((await c.query(`INSERT INTO board_classes (name, color, position) VALUES ('Ohne Angabe', '#2f9e44', 9) RETURNING no_ai`)).rows[0].no_ai === false, 'Vorgabe für neue Stufen');
   },
+  43: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Rundgänge: ${what}`);
+    };
+    const one = async (sql, args) => (await c.query(sql, args)).rows[0];
+    const old = await one(`SELECT cut_at, can_cut, client_key, duration_ms, track FROM board_recordings WHERE board_id = 'b1'`);
+    is(old && old.cut_at === null && old.can_cut === true && old.client_key === null && old.duration_ms === 1000 && Array.isArray(old.track), 'bestehende Aufzeichnung verändert');
+    // Kürzen ohne Aufbewahrung hinterlässt nichts, mit Aufbewahrung jede Fassung davor
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-film', 'Rundgang', 1)`);
+    const id = (await one(`INSERT INTO board_recordings (board_id, author_name, title, duration_ms, track, audio, audio_type) VALUES ('b-film', 'A', 'Rundgang', 5000, '[1]', '\\x010203', 'video/webm; codecs="vp8"') RETURNING id`)).id;
+    // Kennung: je Person und Board einmal, ohne Kennung beliebig oft
+    const add = (user, key) => c.query(`INSERT INTO board_recordings (board_id, created_by, author_name, title, duration_ms, track, client_key) VALUES ('b-film', $1, 'A', 'R', 1000, '[]', $2)
+      ON CONFLICT (board_id, created_by, client_key) WHERE client_key IS NOT NULL DO NOTHING`, [user, key]).then((r) => r.rowCount);
+    is([await add(1, 'k'), await add(1, 'k'), await add(1, null), await add(1, null)].join() === '1,0,1,1', 'Kennung der Aufnahme');
+    await c.query(`DELETE FROM board_recordings WHERE board_id = 'b-film' AND id <> $1`, [id]);
+    const cut = (ms, data) => c.query('UPDATE board_recordings SET duration_ms = $2, audio = $3, cut_at = now() WHERE id = $1', [id, ms, Buffer.from(data)]);
+    const kept = async () => (await c.query(`SELECT meta->>'durationMs' AS ms, octet_length(content) AS n FROM legal_archive WHERE board_id = 'b-film' ORDER BY id`)).rows.map((r) => `${r.ms}:${r.n}`).join();
+    await cut(4000, [1, 2]);
+    is(await kept() === '', 'ohne Aufbewahrung zurückgehalten');
+    const hold = (await one(`INSERT INTO legal_holds (label, target, created_by) VALUES ('Az. 43', 'board', 1) RETURNING id`)).id;
+    await c.query('INSERT INTO legal_hold_boards (hold_id, board_id) VALUES ($1, $2)', [hold, 'b-film']);
+    await cut(3000, [1]);
+    await c.query('UPDATE board_recordings SET title = $2 WHERE id = $1', [id, 'Anders']);
+    await cut(2000, []);
+    is(await kept() === '4000:2,3000:1', `frühere Fassungen: ${await kept()}`);
+    await c.query(`UPDATE legal_holds SET ended_at = now() - interval '8 days' WHERE id = $1`, [hold]);
+    await c.query(`DELETE FROM boards WHERE id = 'b-film'`);
+  },
 };
 
 async function structure(c, schema) {

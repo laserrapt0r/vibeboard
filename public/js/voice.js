@@ -15,9 +15,12 @@ export function pickMime() {
   return ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported(m)) || null;
 }
 
+/** Fragt nach dem Mikrofon. Wer den Stream hat, muss ihn beenden */
+export const openMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+
 /** Fragt nach dem Mikrofon und nimmt auf. stop() liefert die Aufnahme als Blob oder null und schaltet das Mikrofon aus. */
 export async function recordMic() {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const stream = await openMic();
   const off = () => stream.getTracks().forEach((x) => x.stop());
   try {
     const chunks = [], recorder = new MediaRecorder(stream, { mimeType: pickMime(), audioBitsPerSecond: 32000 });

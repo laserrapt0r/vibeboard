@@ -54,6 +54,7 @@ BSI IT-Grundschutz.
   - Kein Bestandteil der Anwendung verstößt gegen die Policy.
   - Geändert in 3.7.0: Für Aufzeichnungen erlaubt die Policy Medien von der eigenen Seite und `blob:` (`media-src 'self' blob:`), die `Permissions-Policy` das Mikrofon nur für die eigene Seite (`microphone=(self)`). Der Browser fragt vor jeder Tonaufnahme nach Erlaubnis.
   - Geändert in 4.32.0: Hat die Administration Hosts für eingebettete Inhalte erlaubt, nennt `frame-src` auf der Board-Seite genau diese, sonst und auf allen anderen Seiten bleibt es bei `'none'` (REQ-SEC-017).
+  - Geändert in 4.55.0: Erlaubt die Administration Kamerabilder in Rundgängen ([REQ-COLLAB-035](04-zusammenarbeit.md)), gibt die `Permissions-Policy` auf der Board-Seite die Kamera für die eigene Seite frei (`camera=(self)`), nicht für eingebettete Inhalte. Auf allen anderen Seiten, in Einbettungen und auf Displays bleibt sie gesperrt.
   - Geändert in 4.35.0: Einzige Ausnahme bei `frame-ancestors` und `X-Frame-Options` ist die Seite für eingebettete Boards, wenn die Administration sie freigibt (REQ-SEC-019).
 
 ### REQ-SEC-007 Autorisierung
@@ -77,11 +78,12 @@ BSI IT-Grundschutz.
 ### REQ-SEC-009 Robustheit des Servers
 - **Seit:** 2.0.0, erweitert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
-  - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
+  - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB, Rundgänge mit Kamerabild 88 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
   - Geändert in 4.47.0: Für Dateianhänge, Sprachnachrichten und Vorlagenpakete gilt statt der 60 s ein Mindesttempo von 64 KB je Sekunde, gemessen über die letzten 20 Sekunden. Große Dateien dürfen so länger brauchen, und niemand belegt mit einzelnen Bytes einen Platz. Bei gewöhnlichen Dateianhängen und Sprachnachrichten gilt das Mindesttempo erst nach 60 s, damit kleine Dateien auch über langsame Leitungen ankommen. Je Person nimmt der Server höchstens drei gewöhnliche Dateianhänge zugleich an, bei Ton und Video einen. Abgewiesene Versuche, für die gerade kein Platz frei war, zählen nicht zu den Uploads je Stunde.
   - Fehlerhafte Eingaben (ungültige Cookies, URLs, IDs) führen zu 400/404, nie zu einem Absturz; unbehandelte Fehler werden protokolliert.
   - Fehlermeldungen an den Client enthalten keine internen Details.
   - Geändert in 4.28.1: Anfragen dürfen höchstens 1 MB groß sein, nur Board-Inhalte, Vorlagen, Bilder und Dateien mehr; angekündigte Übergröße wird vor dem Lesen abgelehnt. Wer empfangene Daten nicht abholt, wird getrennt. Stimmen, Schätzwerte und Signale sind je Person bzw. Verbindung begrenzt, mehrere Stimmen einer Anfrage gehen als ein Stand an alle.
+  - Geändert in 4.55.0: Aufnahmen von Rundgängen liest, prüft und verpackt beim Speichern und Kürzen ein eigener Prozess, immer nur einer zugleich, mit Grenzen für Speicher und Zeit (30 s). Pakete, Abschnitte und Angaben je Spur sind an die Dauer gebunden (Ton höchstens eines je 2,5 ms, Bild höchstens 120 je Sekunde, dazu ein fester Sockel). Scheitert er, wird nichts gespeichert, und der Server läuft weiter.
 
 ### REQ-SEC-010 Prüfung von Board-Inhalten
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
