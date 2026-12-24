@@ -26,6 +26,9 @@ const PUBLIC = new Map(Object.entries({
   'GET /api/guest/:token': 'Gastlink, geschützt durch das Token',
   'POST /api/guest/join': 'Gastlink, geschützt durch das Token',
   'GET /api/embed': 'Einbettung, geschützt durch die Kennung im Kopf; liefert nur öffentliche Inhalte und liest keine Sitzung, siehe embedding()',
+  'POST /api/display/code': 'Gerät ohne Anmeldung holt sich einen Code zum Koppeln; ohne Eingabe an einem Board öffnet er nichts, siehe displays()',
+  'GET /api/display': 'gekoppeltes Display, geschützt durch das Geheimnis im Kopf; liefert dasselbe wie eine Einbettung und liest keine Sitzung, siehe displays()',
+  'DELETE /api/display': 'das Gerät trennt sich selbst, nur mit seinem Geheimnis; ohne Wirkung ohne Kopplung',
   'GET /api/invites/:token': 'Einladung, geschützt durch das Token',
   'POST /api/auth/login': 'Anmeldung', 'POST /api/auth/login/mfa': 'Anmeldung', 'POST /api/auth/logout': 'Abmeldung ohne Wirkung ohne Sitzung',
   'POST /api/auth/register': 'Registrierung', 'POST /api/auth/verify': 'Token', 'POST /api/auth/resend-verification': 'antwortet immer gleich',
@@ -64,6 +67,7 @@ const COMMENTER_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-
 const CONTRIBUTOR_WRITES = new Set([...CHAT_WRITES, 'POST /api/boards/:id/comment-images', 'POST /api/boards/:id/ops', 'POST /api/boards/:id/signal']);
 // Nur der Besitzer, auch nicht die Rolle Bearbeiten
 const OWNER_ONLY = [
+  ['GET', '/api/boards/:id/displays'], ['POST', '/api/boards/:id/displays', {}], ['DELETE', '/api/boards/:id/displays/:did'],
   ['GET', '/api/boards/:id/embeds'], ['POST', '/api/boards/:id/embeds', {}], ['DELETE', '/api/boards/:id/embeds/:eid'], ['PUT', '/api/boards/:id/conference', { url: null }],
   ['DELETE', '/api/boards/:id'], ['POST', '/api/boards/:id/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', '/api/boards/:id/members/:uid', { role: 'owner' }],
   ['GET', '/api/boards/:id/guest-links'], ['POST', '/api/boards/:id/guest-links', {}], ['PATCH', '/api/boards/:id', { linkAccess: 'edit' }],
@@ -87,7 +91,7 @@ const ARCHIVE_ALLOWED = new Map(Object.entries({
   'PUT /api/boards/:id/class': 'archivierte Boards bleiben lesbar und damit schutzbedürftig',
   'POST /api/boards/:id/duplicate': 'neues Board', 'POST /api/boards/:id/versions/:vid/copy': 'neues Board', 'POST /api/boards/:id/next-retro': 'neues Board',
   'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen', 'DELETE /api/boards/:id/embeds/:eid': 'Einbettung widerrufen',
-  'DELETE /api/boards/:id/template-links/:lid': 'Vorlagenlink widerrufen',
+  'DELETE /api/boards/:id/template-links/:lid': 'Vorlagenlink widerrufen', 'DELETE /api/boards/:id/displays/:did': 'Display trennen',
   'DELETE /api/boards/:id/access-request': 'eigene Anfrage zurückziehen', 'POST /api/boards/:id/signal': 'flüchtig, ändert nichts; ohne Verbindung ohnehin 409',
 }));
 // Im Inkognito-Modus bleibt nur lesbar, was nichts Neues über Personen verrät. Alles andere muss gesperrt sein, siehe incognito().
@@ -96,11 +100,11 @@ const INCOGNITO_READABLE = new Map(Object.entries({
   '/versions': 'Neues entsteht im Modus nur von selbst', '/previous-actions': 'andere Boards', '/polls': 'frühere Ergebnisse, neue sind gesperrt',
   '/members': 'Zugriff vergibt nur der Besitzer', '/share-candidates': 'Konten, kein Bezug zum Board', '/access-request': 'eigene Anfrage', '/access-requests': 'wer anfragt, zeigt sich bewusst; steht im Dialog',
   '/slide-notes': 'ohne Namen', '/thumb': 'Bild', '/reviews': 'von vorher, neue sind gesperrt', '/chat': 'von vorher, neue sind gesperrt', '/comment-follows': 'eigene Einstellung', '/comment-marks': 'eigene Einstellung', '/follow': 'eigene Einstellung',
-  '/comment-images/:iid': 'von vorher', '/comment-voice/:iid': 'von vorher, neue sind gesperrt', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/template-links': 'ohne Namen, zum Widerrufen', '/conference': 'steht im Dialog als nicht verborgen',
+  '/comment-images/:iid': 'von vorher', '/comment-voice/:iid': 'von vorher, neue sind gesperrt', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/displays': 'nur für Besitzer; koppeln ist im Modus gesperrt', '/board-notes': 'nennt niemanden', '/template-links': 'ohne Namen, zum Widerrufen', '/conference': 'steht im Dialog als nicht verborgen',
   '/recordings': 'von vorher', '/recordings/:rid': 'von vorher', '/recordings/:rid/audio': 'von vorher', '/files': 'von vorher', '/files/:fid': 'von vorher', '/files/:fid/view': 'von vorher', '/files/:fid/media': 'von vorher', '/files/:fid/pdf': 'von vorher', '/files/:fid/info': 'von vorher', '/files/:fid/preview': 'von vorher',
 }));
 // Geben ohne Objekt-Bezug bewusst 404 auch für Berechtigte (kein Testinhalt vorhanden)
-const NO_FIXTURE = new Set(['GET /api/embed', 'GET /api/folder-copies/:job', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
+const NO_FIXTURE = new Set(['GET /api/embed', 'GET /api/display', 'GET /api/folder-copies/:job', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSFIhAJbzBA3rQ8u4AAAAAElFTkSuQmCC';
 // Routen, die ohne passenden Inhalt schon an der Eingabe scheitern würden, statt an den Rechten
 const BODY = { 'POST /api/boards/:id/ops': { clientId: 'zugriffsprobe0001', ops: [] } };
@@ -1739,6 +1743,84 @@ async function boardConfig(people) {
   await owner.json('DELETE', url);
 }
 
+// Notizfeld zum Board: lesen, wer das Board sieht, schreiben, wer es bearbeitet; nichts geht still verloren
+async function boardNotes(people) {
+  const { owner, editor, commenter, viewer, stranger, anon } = people;
+  const mark = `MARKE-FELD-${Math.random().toString(36).slice(2, 8)}`;
+  const { id, url } = await ownBoard(owner, 'Notizfeld', [{ id: 'n1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'x', z: 1 }]);
+  for (const r of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${r}@example.org`, role: r, notify: false });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 });
+  const guest = new Person('gast-notizfeld');
+  await guest.json('POST', '/api/guest/join', { token, name: 'Gast', consent: true });
+  const put = (p, text, rev, runs = []) => p.call('PUT', `${url}/board-notes`, { text, runs, rev });
+  check(JSON.stringify(await viewer.json('GET', `${url}/board-notes`)) === '{"text":"","runs":[],"rev":0}', 'Notizfeld: anfangs nicht leer');
+  const link = `${BASE}/board/${id}#el=n1`, live = await pollClient(viewer, url);
+  const first = await put(editor, `${mark} Ziel\u0000`, 0, [{ s: 0, e: 5, b: true, x1: 'fremd', c: 'url(x)' }, { s: 6, e: 8, l: 'javascript:alert(1)' }, { s: 8, e: 10, l: link }, { s: 9000, e: 9999, i: true }, 'x']);
+  check(first.status === 200 && JSON.stringify(JSON.parse(first.text).runs) === JSON.stringify([{ s: 0, e: 5, b: true }, { s: 8, e: 10, l: link }]) && JSON.parse(first.text).text === `${mark} Ziel`, `Notizfeld: Formatierung nicht bereinigt → ${first.status} ${first.text.slice(0, 300)}`);
+  const heard = await live.next();
+  check(heard.includes('{"type":"boardNotes","rev":1}') && !heard.includes(mark), `Notizfeld: Meldung an andere → ${heard.slice(0, 200)}`);
+  for (const p of [owner, editor, commenter, viewer, guest]) check((await p.call('GET', `${url}/board-notes`)).text.includes(mark), `Notizfeld: ${p.name} liest nicht`);
+  for (const p of [commenter, viewer, guest, stranger, anon]) check([401, 403].includes((await put(p, 'fremd', 1)).status), `Notizfeld: ${p.name} schreibt`);
+  for (const p of [stranger, anon]) {
+    const r = await p.call('GET', `${url}/board-notes`);
+    check([401, 403].includes(r.status) && !r.text.includes(mark), `Notizfeld: ${p.name} liest`);
+  }
+  // Gleichzeitig geändert, ungültig
+  check((await put(owner, 'alt', 0)).status === 409 && (await put(owner, `${mark} zwei`, 1, [{ s: 0, e: 5, l: link }])).status === 200 && (await put(editor, 'alt', 1)).text.includes('"notes_changed"'), 'Notizfeld: veralteter Stand überschreibt');
+  const both = await Promise.all([put(owner, `${mark} a`, 2, [{ s: 0, e: 5, l: link }]), put(editor, `${mark} b`, 2, [{ s: 0, e: 5, l: link }])]);
+  check(both.map((r) => r.status).sort().join() === '200,409', `Notizfeld: gleichzeitig → ${both.map((r) => r.status)}`);
+  for (const [text, rev] of [['x'.repeat(20001), 3], [{ a: 1 }, 3], [undefined, 3], ['x', '3'], ['x', -1], ['x', 1.5]]) check((await put(editor, text, rev)).status === 400, `Notizfeld: angenommen ${typeof text} ${rev}`);
+  // Sperre der Moderation
+  const ops = async (...list) => owner.json('POST', `${url}/ops`, { clientId: (await pollClient(owner, url)).client, ops: list });
+  await ops({ op: 'moderation', active: true, editLock: true });
+  check((await put(editor, 'gesperrt', 3)).text.includes('"edit_lock"') && (await put(owner, `${mark} drei`, 3, [{ s: 0, e: 5, l: link }])).status === 200, 'Notizfeld: Sperre der Moderation');
+  await ops({ op: 'moderation', active: false });
+  // Inkognito: bleibt benutzbar und nennt niemanden
+  await ops({ op: 'incognito', active: true });
+  check((await put(editor, `${mark} vier`, 4, [{ s: 0, e: 5, l: link }])).status === 200 && !/editor|owner|"by"/.test((await viewer.call('GET', `${url}/board-notes`)).text), 'Notizfeld: im Inkognito-Modus');
+  await ops({ op: 'incognito', active: false });
+  // Steht sonst nirgends
+  const texts = [JSON.stringify((await pollClient(viewer, url)).hello), (await viewer.call('GET', url)).text, (await viewer.call('GET', '/api/boards')).text, (await viewer.call('GET', `${url}/activity`)).text];
+  check(!texts.join().includes(mark), 'Notizfeld: steht in anderen Antworten');
+  // Kopie: Verweise zeigen auf die Kopie, das Original bleibt
+  const copy = (await viewer.json('POST', `${url}/duplicate`, {})).id, copied = (await viewer.call('GET', `/api/boards/${copy}/board-notes`)).text;
+  check(copied.includes(mark) && copied.includes(`/board/${copy}#el=n1`) && !copied.includes(id) && (await owner.call('GET', `${url}/board-notes`)).text.includes(link), `Notizfeld: Kopie → ${copied.slice(0, 300)}`);
+  await viewer.json('DELETE', `/api/boards/${copy}`);
+  await owner.json('POST', `${url}/archive`);
+  check((await put(owner, 'x', 5)).status === 403 && (await viewer.call('GET', `${url}/board-notes`)).status === 200, 'Notizfeld: im Archiv änderbar oder nicht lesbar');
+  await owner.json('DELETE', url);
+}
+
+// Standardansicht: Ansichten und Fokus legt nur fest, wer das Board verwaltet. Der Fokus ändert nichts daran, was der Server liefert.
+async function defaultView(people) {
+  const { owner, editor, viewer } = people;
+  const { url } = await ownBoard(owner, 'Standardansicht', [{ id: 'f1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Offen', z: 0 }, { id: 'n1', type: 'sticky', x: 2000, y: 0, w: 100, h: 100, text: 'ausserhalb', z: 1 }]);
+  for (const role of ['editor', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+  const set = async (p, startView) => p.call('POST', `${url}/ops`, { clientId: (await pollClient(p, url)).client, ops: [{ op: 'startView', startView }] });
+  const now = async () => JSON.stringify((await pollClient(viewer, url)).hello.board.session.startView ?? null);
+  for (const v of [{ view: 'kanban' }, { frame: 'f1', focus: true }]) {
+    await set(editor, v);
+    check(await now() === 'null', `Standardansicht: Bearbeiten setzt ${JSON.stringify(v)}`);
+  }
+  await set(owner, { frame: 'f1', focus: true });
+  check(await now() === '{"frame":"f1","focus":true}', `Standardansicht: Besitzer setzt nicht → ${await now()}`);
+  for (const v of [null, { frame: 'f1' }, { x: 0, y: 0, w: 10, h: 10 }]) {
+    await set(editor, v);
+    check(await now() === '{"frame":"f1","focus":true}', `Standardansicht: Bearbeiten hebt sie auf mit ${JSON.stringify(v)}`);
+  }
+  check((await pollClient(viewer, url)).hello.board.elements.n1?.text === 'ausserhalb', 'Standardansicht: Fokus ändert den Umfang');
+  for (const v of [{ view: 'admin' }, { view: ['kanban'] }, { view: '__proto__' }, { view: 'outline', focus: true }, { view: 'kanban', focus: 'ja' }, { x: 0, y: 0, w: 10, h: 10, focus: true }]) {
+    await set(owner, v);
+    check(await now() === '{"frame":"f1","focus":true}', `Standardansicht: angenommen ${JSON.stringify(v)}`);
+  }
+  await set(owner, { view: 'timeline', focus: true, extra: 1 });
+  check(await now() === '{"view":"timeline","focus":true}', 'Standardansicht: Ansicht');
+  await set(owner, null);
+  await set(editor, { frame: 'f1' });
+  check(await now() === '{"frame":"f1"}', 'Standardansicht: einfache Startansicht für Bearbeitende');
+  await owner.json('DELETE', url);
+}
+
 // Sprechernotizen: nur ab Bearbeiten, nur zu sichtbaren Frames, in keiner anderen Antwort
 async function slideNotes(people) {
   const { owner, editor, commenter, viewer, stranger, anon } = people;
@@ -2736,6 +2818,160 @@ async function accountSecurity(admin, scimToken) {
   const big = { login: `${'x'.repeat(200000)}@example.org`, password: 'x' };
   check([0, 413].includes((await anon.call('POST', '/api/auth/login', big)).status), 'Anmeldung nimmt große Anfragen an');
   check((await anon.call('POST', '/api/auth/login', { login: 'x'.repeat(300), password: 'x' })).status === 400, 'Anmeldung nimmt überlange Namen an');
+}
+
+// Gerät mit eigenem Geheimnis, wie es die Seite /display hält. add koppelt es an den Routen vorbei: Die lassen je Person nur zehn Versuche zu.
+function displayDevice(db, boardId) {
+  const device = crypto.randomBytes(24).toString('base64url'), hash = () => crypto.createHash('sha256').update(device).digest('hex');
+  const call = async (method = 'GET', headers = {}) => {
+    const r = await fetch(`${BASE}/api/display`, { method, headers: { 'X-Vibeboard': '1', 'X-Display-Token': device, ...headers } });
+    return { status: r.status, text: await r.text(), etag: r.headers.get('etag'), cookie: r.headers.get('set-cookie') };
+  };
+  return {
+    call, device, hash, status: async () => (await call()).status,
+    add: async (uid) => {
+      await db.query('DELETE FROM board_displays WHERE token_hash = $1', [hash()]);
+      await db.query(`INSERT INTO board_displays (board_id, token_hash, label, created_by, expires_at) VALUES ($1, $2, 'Raum', $3, now() + interval '1 hour')`, [boardId, hash(), uid]);
+    },
+  };
+}
+
+// Displays: Das Gerät ohne Anmeldung bekommt genau ein Board in der Sicht für Menschen ohne Zugriff, befristet, und verliert es bei jedem Anlass sofort
+async function displays(people) {
+  const { admin, owner, editor, viewer, stranger, anon } = people;
+  const mark = `MARKE-DISPLAY-${Math.random().toString(36).slice(2, 8)}`;
+  const { id, url } = await ownBoard(owner, `${mark}-Name`, [
+    { id: 'n1', type: 'sticky', x: 20, y: 20, w: 80, h: 80, text: mark, z: 1 }, { id: 'fx', type: 'frame', x: 0, y: 1000, w: 400, h: 300, title: 'Zu', concealed: true, z: 0 },
+    { id: 'nx', type: 'sticky', x: 20, y: 1020, w: 80, h: 80, text: SECRET.concealed, z: 1 },
+  ]);
+  await owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+  await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
+  const set = (collab) => admin.json('PUT', '/api/admin/settings', { collab });
+  const start = () => anon.call('POST', '/api/display/code');
+  const ask = async (device, headers = {}, method = 'GET') => {
+    const r = await fetch(`${BASE}/api/display`, { method, headers: { 'X-Vibeboard': '1', ...(device ? { 'X-Display-Token': device } : {}), ...headers } });
+    return { status: r.status, text: await r.text(), etag: r.headers.get('etag'), cookie: r.headers.get('set-cookie') };
+  };
+  const pair = (p, body, path = url) => p.call('POST', `${path}/displays`, body);
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    // Standard: aus
+    check((await start()).status === 403 && (await owner.json('GET', `${url}/displays`)).blocked === 'off' && (await pair(owner, { code: 'AAAA-AAAA' })).text.includes('"display_blocked"'), 'Displays: ohne Einschalten möglich');
+    await set({ boardDisplays: true });
+    // Die Seite fragt nach keiner Sitzung und steht nie in einem Rahmen
+    for (const cookie of ['', owner.cookie]) {
+      const r = await fetch(`${BASE}/display`, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
+      await r.arrayBuffer();
+      const csp = r.headers.get('content-security-policy') || '';
+      check(r.status === 200 && r.headers.get('x-frame-options') === 'DENY' && /default-src 'none'/.test(csp) && /frame-ancestors 'none'/.test(csp) && !r.headers.get('set-cookie'), `Displays: Köpfe der Seite → ${r.status} ${csp}`);
+    }
+
+    const first = JSON.parse((await start()).text);
+    check(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(first.code) && !/[IL]/.test(first.code) && first.device.length === 32 && first.seconds === 300, `Displays: Code → ${JSON.stringify(first)}`);
+    const stored = async () => JSON.stringify([(await db.query('SELECT * FROM display_codes')).rows, (await db.query('SELECT * FROM board_displays')).rows]);
+    const kept = await stored();
+    check(![first.code, first.code.replace('-', ''), first.device].some((x) => kept.includes(x)) && kept.includes('code_hash'), 'Displays: Code oder Geheimnis im Klartext gespeichert');
+    check((await ask(first.device)).text === '{"waiting":true}', 'Displays: wartendes Gerät');
+    // Der angezeigte Code öffnet nichts, auch nicht als Geheimnis
+    for (const t of [null, first.code, 'x'.repeat(32), first.device.slice(0, -1), `${first.device}x`]) check((await ask(t, { Cookie: owner.cookie })).status === 404, `Displays: Geheimnis ${t && t.length} gilt`);
+
+    // Koppeln: nur Besitzer, nur mit gültigem Code
+    for (const p of [editor, viewer, stranger, anon]) check([401, 403].includes((await pair(p, { code: first.code })).status) && [401, 403].includes((await p.call('GET', `${url}/displays`)).status), `Displays: ${p.name} koppelt oder sieht die Liste`);
+    check((await pair(owner, { code: first.code, hours: 100 })).status === 400 && (await pair(owner, { code: ['x'] })).status === 400, 'Displays: ungültige Angaben angenommen');
+    check((await ask(first.device)).text === '{"waiting":true}', 'Displays: abgelehnte Eingabe verbraucht den Code');
+    const other = await ownBoard(owner, 'Anderes Board');
+    // Gleichzeitig an zwei Boards eingegeben: Er gilt genau einmal
+    const both = await Promise.all([pair(owner, { code: ` ${first.code.toLowerCase()} `, hours: 1, label: 'Raum 1' }), pair(admin, { code: first.code, hours: 1 }, other.url)]);
+    check(both.map((r) => r.status).sort().join() === '201,400', `Displays: Code mehrfach verwendet → ${both.map((r) => r.status)}`);
+    check((await pair(owner, { code: first.code })).status === 400, 'Displays: Code nach der Kopplung noch gültig');
+    const won = await ask(first.device);
+    check(won.status === 200 && !won.cookie && (both[0].status === 201 ? won.text.includes(mark) : won.text.includes('Anderes Board')), `Displays: gekoppelt, aber → ${won.status}`);
+    for (const b of [url, other.url]) for (const d of (await owner.json('GET', `${b}/displays`)).displays) await owner.json('DELETE', `${b}/displays/${d.id}`);
+    check((await ask(first.device)).status === 404, 'Displays: einzeln getrennt, zeigt aber weiter an');
+    // Abgelaufener Code
+    const late = JSON.parse((await start()).text);
+    await db.query(`UPDATE display_codes SET expires_at = now() - interval '1 second'`);
+    check((await pair(owner, { code: late.code })).status === 400 && (await ask(late.device)).status === 404, 'Displays: abgelaufener Code gilt');
+
+    // Inhalt: Sicht für Menschen ohne Zugriff, gleich wer koppelt
+    const c = JSON.parse((await start()).text), made = JSON.parse((await pair(owner, { code: c.code, label: `Raum\u202e 2` })).text).display;
+    check(made.label === 'Raum 2' && made.expiresAt > Date.now() + 7.9 * 3600000 && made.expiresAt < Date.now() + 8.1 * 3600000, `Displays: Angaben → ${JSON.stringify(made)}`);
+    const send = async (...ops) => owner.json('POST', `${url}/ops`, { clientId: (await pollClient(owner, url)).client, ops });
+    await send({ op: 'comment', action: 'add', id: 'kx', x: 30, y: 200, text: SECRET.concealed }, { op: 'privateMode', action: 'start', active: true });
+    await send({ op: 'upsert', el: { id: 'np', type: 'sticky', x: 150, y: 20, w: 80, h: 80, text: SECRET.priv, z: 1 } });
+    await owner.json('PUT', `${url}/board-notes`, { text: `${mark}-NOTIZFELD`, runs: [], rev: 0 });
+    await new Promise((res) => setTimeout(res, 5200)); // Ein Stand darf fünf Sekunden alt sein
+    const a = await ask(c.device);
+    check(a.status === 200 && a.text.includes(mark) && !leaks(a.text).length && !a.text.includes('NOTIZFELD') && !/"(author|uid|assignee|thread|priv|session)"/.test(a.text) && !a.text.includes('owner'), `Displays: Nichtöffentliches → ${leaks(a.text)}`);
+    check((await ask(c.device, { Cookie: owner.cookie })).text === a.text && (await ask(c.device, { 'If-None-Match': a.etag })).status === 304, 'Displays: Anmeldung ändert den Inhalt oder Unverändertes kommt noch einmal');
+    // Das Geheimnis öffnet sonst nichts
+    for (const [m, path, body] of [['GET', url], ['GET', `${url}/board-notes`], ['POST', `${url}/ops`, { clientId: 'zugriffsprobe0001', ops: [] }], ['GET', '/api/embed']]) {
+      const r = await fetch(BASE + path, { method: m, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/json', 'X-Display-Token': c.device, 'X-Embed-Token': c.device }, body: body && JSON.stringify(body) });
+      await r.arrayBuffer();
+      check([401, 404].includes(r.status), `Displays: Geheimnis öffnet ${m} ${path} → ${r.status}`);
+    }
+    // Inkognito: Koppeln gesperrt, die laufende Anzeige nennt ohnehin niemanden
+    await send({ op: 'incognito', active: true });
+    check((await pair(owner, { code: 'AAAA-AAAA' })).text.includes('"incognito"') && (await ask(c.device)).status === 200, 'Displays: Inkognito-Modus');
+    await send({ op: 'incognito', active: false });
+    // Über ein fremdes Board nicht zu trennen, am Gerät selbst schon
+    const foreign = await ownBoard(editor, 'Fremd');
+    check((await editor.call('DELETE', `${foreign.url}/displays/${made.id}`)).status === 404 && (await ask(c.device)).status === 200, 'Displays: über ein fremdes Board getrennt');
+    await editor.json('DELETE', foreign.url);
+    check((await ask(c.device, {}, 'DELETE')).status === 200 && (await ask(c.device)).status === 404, 'Displays: am Gerät getrennt, zeigt aber weiter an');
+    const about = (e) => e.details?.board === id && e.details.display === made.id;
+    check(await auditEntry(admin, 'display_paired', about) && await auditEntry(admin, 'display_ended', about), 'Displays: Sicherheitsprotokoll');
+    check(!(await admin.call('GET', '/api/admin/audit?event=display_paired')).text.includes(c.device), 'Displays: Geheimnis im Protokoll');
+
+    // Endet sofort und endgültig
+    const screen = displayDevice(db, id), state = async () => (await db.query('SELECT revoked_at FROM board_displays WHERE token_hash = $1', [screen.hash()])).rows[0]?.revoked_at;
+    const ends = async (what, uid, act, undo) => {
+      await screen.add(uid);
+      check(await screen.status() === 200, `Displays: Gegenprobe vor „${what}“`);
+      await act();
+      const during = await screen.status();
+      if (undo) await undo();
+      const after = await screen.status();
+      check(during === 404 && after === 404, `Displays: „${what}“ → ${during}, danach ${after}`);
+    };
+    await ends('archiviert', people.ids.owner, () => owner.json('POST', `${url}/archive`), () => owner.json('DELETE', `${url}/archive`));
+    await ends('Papierkorb', people.ids.owner, () => owner.json('DELETE', url), () => owner.json('POST', `/api/trash/${id}/restore`));
+    await ends('Links abgeschaltet', people.ids.owner, () => set({ linkMax: 'private' }), () => set({ linkMax: 'edit' }));
+    await ends('Kennwort verlangt', people.ids.owner, () => set({ linkPasswordRequired: true }), () => set({ linkPasswordRequired: false }));
+    await ends('Displays abgeschaltet', people.ids.owner, () => set({ boardDisplays: false }), () => set({ boardDisplays: true }));
+    const role = (r) => owner.json('PATCH', `${url}/members/${people.ids.editor}`, { role: r });
+    await role('owner');
+    await ends('Mitbesitz entzogen', people.ids.editor, () => role('editor'), () => role('owner'));
+    await ends('Person entfernt', people.ids.editor, () => owner.json('DELETE', `${url}/members/${people.ids.editor}`), async () => {
+      await owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+      await role('owner');
+    });
+    await ends('Konto gesperrt', people.ids.editor, () => db.query(`UPDATE users SET status = 'disabled' WHERE id = $1`, [people.ids.editor]), () => db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [people.ids.editor]));
+    await ends('Frist', people.ids.owner, () => db.query(`UPDATE board_displays SET expires_at = now() - interval '1 second' WHERE token_hash = $1`, [screen.hash()]));
+    check(!(await state()), 'Displays: Gegenprobe, abgelaufen heißt nicht widerrufen');
+
+    // Grenzen: zehn je Board, begrenzte Versuche je Person
+    await db.query('DELETE FROM board_displays');
+    await db.query(`INSERT INTO board_displays (board_id, token_hash, created_by, expires_at) SELECT $1, 'fuellung-' || n, $2, now() + interval '1 hour' FROM generate_series(1, 9) n`, [id, people.ids.owner]);
+    const codes = await Promise.all([start(), start()].map(async (r) => JSON.parse((await r).text).code));
+    const full = await Promise.all(codes.map((code) => pair(editor, { code })));
+    check(full.map((r) => r.status).sort().join() === '201,409', `Displays: Grenze je Board → ${full.map((r) => r.status)}`);
+    const tries = [];
+    for (let i = 0; i < 12; i++) tries.push((await pair(admin, { code: 'AAAA-AAAA' })).status);
+    check(tries.at(-1) === 429 && !tries.includes(201), `Displays: Codes lassen sich durchprobieren → ${tries}`);
+    // Koppeln und Abschalten im selben Augenblick: Danach zeigt kein Display mehr an
+    const last = JSON.parse((await start()).text);
+    await db.query('DELETE FROM board_displays');
+    const [, race] = await Promise.all([set({ boardDisplays: false }), pair(editor, { code: last.code })]);
+    const left = Number((await db.query('SELECT count(*) AS n FROM board_displays WHERE revoked_at IS NULL')).rows[0].n);
+    check(left === 0 && [201, 400, 403].includes(race.status), `Displays: ${left} überstehen das Abschalten → ${race.status}`);
+    check(Number((await db.query('SELECT count(*) AS n FROM display_codes')).rows[0].n) === 0, 'Displays: wartende Codes überstehen das Abschalten');
+    await owner.json('DELETE', other.url);
+  } finally {
+    await db.end();
+  }
+  await owner.json('DELETE', url);
 }
 
 // Einbetten: eigener Weg ohne Sitzung. Er liefert nur Öffentliches, und nur die eine Seite dafür darf in einen fremden Rahmen.
@@ -4013,8 +4249,11 @@ async function boardClasses(people) {
   check((await owner.call('PUT', `${url}/class`, {})).status === 400, 'Stufen: ohne Angabe angenommen');
 
   // Freigaben aller Art, dann hochstufen
-  await set({ boardEmbeds: true, boardEmbedSites: 'https://intranet.example.org', templateLinks: true });
+  await set({ boardEmbeds: true, boardEmbedSites: 'https://intranet.example.org', templateLinks: true, boardDisplays: true });
   await owner.json('PATCH', url, { linkAccess: 'edit', copyPolicy: 'all' });
+  const screen = displayDevice(db, id);
+  await screen.add(people.ids.owner);
+  check(await screen.status() === 200, 'Stufen: Gegenprobe, Display');
   const gl = (await owner.json('POST', `${url}/guest-links`, { role: 'commenter', days: 7 })).token, embed = (await owner.json('POST', `${url}/embeds`, {})).token;
   const template = (await owner.json('POST', `${url}/template-links`, {})).path.split('#')[1];
   const guest = new Person('gast-stufe');
@@ -4041,6 +4280,10 @@ async function boardClasses(people) {
   await denied('PATCH', '', { copyPolicy: 'editors' });
   await denied('POST', '/guest-links', { role: 'viewer', days: 7 });
   await denied('POST', '/embeds', {});
+  await denied('POST', '/displays', { code: 'AAAA-AAAA' });
+  check(await screen.status() === 404, 'Stufen: Display zeigt nach dem Hochstufen weiter an');
+  await screen.add(people.ids.owner);
+  check(await screen.status() === 404, 'Stufen: Datenbank lässt ein neues Display zu');
   await denied('POST', '/template-links', {});
   // Auch an den Routen vorbei: Die Datenbank hält die Grenzen ein
   await db.query(`UPDATE boards SET link_access = 'edit', copy_policy = 'all' WHERE id = $1`, [id]);
@@ -4357,6 +4600,8 @@ async function main() {
     await coOwners(people);
     await sharePolicy(people);
     await slideNotes(people);
+    await boardNotes(people);
+    await defaultView(people);
     await boardConfig(people);
     await storageQuota(people);
     await linkCards(people);
@@ -4365,6 +4610,7 @@ async function main() {
     await incognito(people, ids, list);
     await boardSecurity(people, ids);
     await embedding(people);
+    await displays(people);
     await conferences(people);
     await teamDomains(people);
     await teamLinks(people);

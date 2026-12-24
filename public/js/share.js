@@ -260,7 +260,10 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       if (limits.noGuests) body.append(h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Gastlinks (ohne Konto)')), h('p', { class: 'muted small' }, T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt keine Gäste.`)));
       else await guestSection(body, boardId, info.linkPasswordRequired);
       if (!limits.noLinks && !limits.noCopy) await templateLinksSection(body, boardId);
-      if (!limits.noLinks && !limits.noGuests) await embedSection(body, boardId);
+      if (!limits.noLinks && !limits.noGuests) {
+    await embedSection(body, boardId);
+    await displaySection(body, boardId);
+  }
       rightsSection(body, boardId, info, limits);
       if (info.mainOwner) ownerSection(body, boardId, info, me, m);
     } else if (['viewer', 'commenter'].includes(info.myRole)) {
@@ -424,6 +427,67 @@ const copyRow = (field, done) => h('div', { class: 'copy-row' }, field, h('butto
   }
   toast(done);
 } }, T('Kopieren')));
+
+const DISPLAY_BLOCKED = {
+  links: T('Die Administration hat Link-Freigaben abgeschaltet. Damit sind auch Displays gesperrt.'),
+  password: T('Die Administration verlangt ein Kennwort für Links. Displays haben keines und sind deshalb gesperrt.'),
+};
+
+// Das Board auf einem Display ohne Anmeldung zeigen: Code eingeben, laufende Anzeigen trennen
+async function displaySection(body, boardId) {
+  const url = `/api/boards/${boardId}/displays`;
+  let info;
+  try {
+    info = await api(url);
+  } catch {
+    return;
+  }
+  if (info.blocked === 'off') return;
+  const box = h('div', { class: 'share-block', id: 'display-share' }, h('div', { class: 'label' }, T('Auf einem Display zeigen')));
+  body.append(box);
+  const list = h('div', { class: 'guest-links' });
+  const reload = async () => paint((await api(url)).displays);
+  const paint = (displays) => list.replaceChildren(...displays.map((d) => h('div', { class: 'member' },
+    h('div', { class: 'member-name' }, h('b', {}, d.label || T('Display')), h('span', { class: 'muted small' }, T`bis ${new Date(d.expiresAt).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })}` + (d.createdBy ? ` · ${d.createdBy}` : ''))),
+    h('button', { type: 'button', class: 'btn small danger', onclick: async (e) => {
+      e.target.disabled = true;
+      try {
+        await api(`${url}/${d.id}`, { method: 'DELETE' });
+        toast(T('Getrennt. Das Display zeigt das Board nach einigen Sekunden nicht mehr.'));
+      } catch (ex) {
+        toast(ex.message);
+      }
+      reload().catch(() => {});
+    } }, T('Trennen')))));
+  paint(info.displays);
+  if (info.blocked) return box.append(h('p', { class: 'muted small' }, DISPLAY_BLOCKED[info.blocked] || ''), list);
+  const code = h('input', { type: 'text', maxlength: 20, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'XXXX-XXXX', 'aria-label': T('Code vom Display'), required: true });
+  const label = h('input', { type: 'text', maxlength: 80, placeholder: T('Bezeichnung (optional)'), 'aria-label': T('Bezeichnung (optional)') });
+  const hours = h('select', { 'aria-label': T('Dauer') }, [1, 4, 8, 24].map((n) => h('option', { value: n, selected: n === 8 }, n === 1 ? T('1 Stunde') : T`${n} Stunden`)));
+  const sure = h('input', { type: 'checkbox', required: true, id: 'display-sure' });
+  box.append(
+    h('p', { class: 'muted small' }, T`Öffne auf dem Gerät ${location.origin + '/display'} und gib hier den Code ein, den es anzeigt. Es zeigt dann dieses Board ohne Anmeldung, nur zum Ansehen und nur, was für alle sichtbar ist: ohne Kommentare, Namen, private und verborgene Inhalte.`),
+    h('form', { class: 'display-form', onsubmit: async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('[type=submit]');
+      btn.disabled = true;
+      try {
+        await api(url, { method: 'POST', body: { code: code.value, hours: Number(hours.value), label: label.value } });
+        code.value = label.value = '';
+        sure.checked = false;
+        toast(T('Das Display ist verbunden.'));
+        await reload();
+      } catch (ex) {
+        toast(ex.message, 5000);
+      } finally {
+        btn.disabled = false;
+      }
+    } },
+    h('div', { class: 'row' }, code, hours, label),
+    h('label', { class: 'check small' }, sure, T('Ich sehe den Code selbst auf dem Display vor mir. Codes aus einer Nachricht, einer E-Mail oder einem Anruf gebe ich nicht ein: Damit bekäme jemand anderes dieses Board zu sehen.')),
+    h('button', { type: 'submit', class: 'btn' }, T('Display verbinden'))),
+    list);
+}
 
 const EMBED_BLOCKED = {
   sites: T('Die Administration hat noch keine Seiten zum Einbetten erlaubt.'),

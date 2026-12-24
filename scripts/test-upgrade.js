@@ -239,6 +239,23 @@ const SEEDS = {
     await c.query(`INSERT INTO comment_images (board_id, id, mime, size, w, h, data, created_by, duration_ms) VALUES ('b1', 'stimme01', 'audio/ogg', 4, 0, 0, '\\x4f676753', 1, 4000)`);
     await c.query(`INSERT INTO area_templates (name, owner_id, boards, board_names, board_count, size, created_by) VALUES ('Projektstart', 1, '[{"name":"Eins","elements":[]}]', '{Eins}', 1, 30, 1)`);
   },
+  36: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Displays: ${what}`);
+    };
+    const add = async (board, hash) => (await c.query(`INSERT INTO board_displays (board_id, token_hash, label, created_by, expires_at) VALUES ($1, $2, 'Raum 1', 1, now() + interval '8 hours') RETURNING revoked_at`, [board, hash])).rows[0].revoked_at;
+    is(!(await add('b1', 'd-offen')), 'auf einem Board ohne Stufe gleich beendet');
+    is(await add('b-stufe', 'd-stufe'), 'trotz Verbot der Stufe gültig');
+    // Archivieren beendet die Displays, das Zurückholen belebt sie nicht wieder
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-archiv', 'Fertig', 1)`);
+    await c.query(`UPDATE boards SET class_id = NULL WHERE id = 'b-archiv'`);
+    is(!(await add('b-archiv', 'd-archiv')), 'neues Board verbietet Displays');
+    await c.query(`UPDATE boards SET archived_at = now() WHERE id = 'b-archiv'`);
+    await c.query(`UPDATE boards SET archived_at = NULL WHERE id = 'b-archiv'`);
+    is((await c.query(`SELECT revoked_at FROM board_displays WHERE token_hash = 'd-archiv'`)).rows[0].revoked_at, 'überlebt das Archivieren');
+    await c.query(`INSERT INTO display_codes (code_hash, device_hash, expires_at) VALUES ('c1', 'g1', now() + interval '5 minutes')`);
+    await c.query(`INSERT INTO board_notes (board_id, text, runs) VALUES ('b1', 'Ziele des Quartals', '[{"s":0,"e":5,"b":true}]')`);
+  },
 };
 
 async function structure(c, schema) {

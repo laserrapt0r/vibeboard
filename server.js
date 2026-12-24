@@ -106,6 +106,14 @@ async function serveEmbed(res) {
   return true;
 }
 
+// Display ohne Anmeldung: ebenfalls nur eigene Skripte, nie in einem Rahmen, und auch hier fragt niemand nach einer Sitzung
+function serveDisplay(res) {
+  res.setHeader('Content-Security-Policy', embedCsp(["'none'"]));
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
+  return serveFile(res, page('display.html'), { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+}
+
 const page = (name) => path.join(PUBLIC_DIR, name);
 const AUTH_PAGES = ['/login', '/register', '/forgot', '/reset', '/verify'];
 
@@ -113,6 +121,7 @@ async function handlePage(req, res, url) {
   const p = url.pathname;
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Methode nicht erlaubt');
   if (p === '/embed' && (await serveEmbed(res))) return undefined;
+  if (p === '/display') return serveDisplay(res);
   const user = await auth.currentUser(req);
   // idle: Nach dem Ende wegen Untätigkeit leitet die Anmeldeseite nicht von selbst zum Anmeldedienst weiter
   const toLogin = () => redirect(res, `/login?${req._idleEnded ? 'idle=1&' : ''}next=` + encodeURIComponent(p + url.search));

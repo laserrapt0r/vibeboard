@@ -406,3 +406,26 @@
   - Der Feed dient nicht der Überwachung: Er nennt Tage statt Uhrzeiten, keine Dauer und keine Tätigkeit einzelner Personen. Laufende Sitzungen nennen eine Zahl, Namen nur mit eigener Einstellung. Gespeichert wird dafür nichts.
   - Boards im Inkognito-Modus, Gäste, private und verborgene Inhalte erscheinen nie.
   - Im Profil nimmt sich jede Person aus laufenden Sitzungen heraus. Sie wird dann auch nicht mitgezählt.
+
+### REQ-BOARD-034 Board auf einem Display zeigen
+- **Seit:** 4.48.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Ein Bildschirm ohne Anmeldung, etwa im Besprechungsraum, zeigt ein Board. Den Schutz beschreibt [REQ-SEC-022](11-sicherheit.md), die Freigabe durch die Administration [REQ-ADMIN-028](10-administration.md).
+- **Akzeptanzkriterien:**
+  - Das Gerät öffnet `/display` und zeigt einen Code. Eine Person mit Besitzerrechten gibt ihn unter „Teilen“ am Board ein, benennt das Display auf Wunsch und wählt 1, 4, 8 (Standard) oder 24 Stunden.
+  - Neben der Eingabe steht die Warnung, nur Codes von einem Bildschirm einzugeben, den man selbst vor sich hat.
+  - Das Display zeigt genau dieses eine Board in der Sicht für Menschen ohne Zugriff, wie eine Einbettung, nie die Sicht der koppelnden Person. Änderungen erscheinen nach wenigen Sekunden.
+  - Schreiben am Display gibt es bewusst nicht: Ein Gerät ohne Konto im offenen Raum könnte sonst jede Person ändern lassen, ohne dass erkennbar ist, wer es war. Links öffnen sich dort nicht.
+  - Besitzer sehen alle gekoppelten Displays und trennen sie einzeln. Auch am Gerät lässt sich die Verbindung trennen. Je Board sind höchstens 10 zugleich möglich.
+  - Ohne Verbindung zum Server leert sich die Anzeige nach einer Minute.
+  - Im Inkognito-Modus lässt sich kein Display koppeln. Schon gekoppelte laufen weiter und lassen sich trennen.
+
+### REQ-BOARD-035 Notizen zum Board
+- **Seit:** 4.48.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Ein seitliches Feld nimmt formatierten Text zum ganzen Board auf, etwa ein Protokoll.
+- **Akzeptanzkriterien:**
+  - Lesen dürfen alle mit Zugriff auf das Board, schreiben ab dem Recht „Bearbeiten“. Der Server prüft Rechte, Archiv, Bearbeitungssperre der Moderation und die Länge (20.000 Zeichen).
+  - Schreiben mehrere zugleich, führt der Browser die Texte zusammen. Der Server lehnt eine Speicherung auf veraltetem Stand ab, statt fremden Text zu überschreiben.
+  - Verweise führen zu Elementen des Boards. Ist ein Ziel für die lesende Person verborgen, privat oder gelöscht, erscheint nichts über seinen Inhalt.
+  - Gedruckt oder als PDF gespeichert wird über den Druckdialog, nur wenn die Person Inhalte kopieren darf.
+  - Kopien des Boards übernehmen den Text, Verweise zeigen auf die neuen Elemente. In Einbettungen, auf Displays, in Vorlagenlinks und über die API erscheint er nicht.
+  - Gespeichert wird nicht, wer etwas geschrieben hat. Kommentare im Notizfeld, Schreibmarken anderer Personen und ein eigener Versionsverlauf sind nicht vorgesehen. Das Wiederherstellen einer Board-Version ändert es nicht.

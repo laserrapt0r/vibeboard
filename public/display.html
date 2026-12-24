@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Display – vibeboard</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="embed-page display-page">
+  <div id="embed-stage" tabindex="0" role="application" aria-label="Board auf diesem Display, nur zum Ansehen"></div>
+  <p id="embed-note" role="status"></p>
+  <main id="display-pair" class="hidden">
+    <h1>Board auf diesem Display zeigen</h1>
+    <p id="display-text" role="status"></p>
+    <p id="display-code"></p>
+    <p id="display-hint" class="muted"></p>
+    <button type="button" class="btn primary" id="display-new" hidden>Neuen Code anzeigen</button>
+  </main>
+  <div id="embed-bar" class="panel">
+    <span id="embed-name"></span>
+    <button type="button" class="icon-btn" id="embed-out" aria-label="Verkleinern" title="Verkleinern">−</button>
+    <button type="button" class="icon-btn" id="embed-in" aria-label="Vergrößern" title="Vergrößern">+</button>
+    <button type="button" class="icon-btn" id="embed-fit" aria-label="Alles zeigen" title="Alles zeigen">⤢</button>
+    <button type="button" class="btn small" id="display-leave">Trennen</button>
+  </div>
+
+  <script src="/js/table-formula.js"></script>
+  <script src="/js/table-fields.js"></script>
+  <script src="/js/table-ops.js"></script>
+  <script src="/js/text-runs.js"></script>
+  <script src="/js/conceal-ops.js"></script>
+  <script type="module" src="/js/display.js"></script>
+</body>
+</html>

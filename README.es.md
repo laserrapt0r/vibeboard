@@ -220,6 +220,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Conexiones en una lista:** Ctrl+. muestra adónde llevan las líneas de un elemento y salta allí, también para lectores de pantalla.
 - **Insertar tableros en otras páginas:** Muestra un tablero o un solo marco en tu intranet, solo para ver y sin cuenta, con caducidad y revocable en cualquier momento. Desactivado por defecto; la administración indica los sitios permitidos.
 - **Conferencia del tablero:** Añade la dirección de una videoconferencia o crea una sala con nombre aleatorio en tu propio servidor (por ejemplo, Jitsi). Se abre en una pestaña nueva, sin scripts externos y sin transmitir nombres. Desactivada por defecto.
+- **Tableros en pantallas:** Abre `/display` en la pantalla de la sala de reuniones e introduce en el tablero el código que muestra. La pantalla no necesita cuenta, solo puede ver ese tablero y muestra únicamente lo que mostraría un tablero insertado. Limitado a 24 horas como máximo y se puede desconectar en cualquier momento. Desactivado por defecto.
 - **Vistas previas de enlaces y contenido incrustado:** Las direcciones web pegadas se convierten en tarjetas con título, descripción e imagen; el contenido de los hosts que permita la administración, como vídeos, se abre en el propio tablero tras un clic. Ambas funciones están desactivadas por defecto.
 - **Conexión con chats (webhooks):** Notificaciones a tu propio chat (Microsoft Teams, Slack, Matrix o JSON), canales
   de equipo para tableros de equipo nuevos y resúmenes de retros. Desactivado por defecto, con protección contra
@@ -273,6 +274,8 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Levantar la mano:** Todos los participantes, también lectores e invitados, pueden pedir la palabra; quienes moderan o presentan ven el orden, y quienes moderan pueden bajar manos.
 - **Ocultar diapositivas:** La presentación y el PDF omiten los marcos ocultos; PowerPoint los recibe como diapositivas ocultas.
 - **Notas del orador:** Notas por marco que solo ven quienes pueden editar el tablero; al presentar, una ventana aparte las muestra con la siguiente diapositiva y el tiempo.
+- **Vista predeterminada:** Los propietarios eligen con qué se abre un tablero: lienzo, marco, kanban, cronología, matriz o esquema, opcionalmente en modo de enfoque solo con ese contenido. El enfoque es una forma de mostrar, no una protección de acceso.
+- **Notas del tablero:** Panel lateral para texto con formato sobre todo el tablero, con referencias a elementos, edición conjunta e impresión en PDF.
 
 ### Retrospectivas
 - **Desarrollo guiado** (botón 🔁): Check-in → Repaso → Recopilar → Revelar → Agrupar → Votar → Debatir →
@@ -561,7 +564,7 @@ En `/admin`, solo para administradores:
   crear equipos, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, audio y vídeo (activados por defecto) y su tamaño máximo, mensajes de voz en comentarios (desactivados por defecto) y su duración máxima, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
   e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia) y hosts cuyo contenido se puede incrustar (ninguno por defecto),
-  inserción de tableros en otros sitios (desactivada por defecto) y conferencias (desactivadas por defecto)
+  inserción de tableros en otros sitios (desactivada por defecto), tableros en pantallas (desactivado por defecto) y conferencias (desactivadas por defecto)
 - **Servidor de correo:** Host SMTP, puerto, cifrado (STARTTLS, SSL/TLS, ninguno), inicio de sesión, remitente,
   comprobación del certificado; correo de prueba también antes de guardar
 - **Diseño y plantillas:** logotipo, color de la cabecera, texto de bienvenida y enlace de ayuda propio, colores de acento y de paleta, plantillas centrales, paquetes de formas disponibles y paquetes de formas propios (importar SVG o ZIP, renombrar, ampliar, eliminar)
@@ -770,6 +773,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_activity` | Historial de actividad, resumido, 90 días o como máximo 2000 entradas por tablero |
 | `guest_links` | Enlaces de invitado (solo como hash) con rol y caducidad; los accesos de invitado son cuentas con el rol `guest` |
 | `board_embeds` | Inserciones de un tablero o marco (solo como hash) con caducidad |
+| `display_codes`, `board_displays` | Códigos de pantallas en espera y pantallas vinculadas (solo como hash) con caducidad |
 | `element_owners` | A qué invitado pertenece una nota; se elimina con el acceso de invitado |
 | `anon_deleted` | Notas anónimas eliminadas, para que deshacer las mantenga anónimas tras un reinicio |
 | `server_secrets` | Secreto generado por el servidor para comprobar los identificadores de elementos; se crea en el primer inicio |
@@ -800,6 +804,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `link_unlocks` | Quién ha introducido la contraseña de un enlace protegido y cuándo |
 | `deleted_elements` | Elementos eliminados que se pueden restaurar; mismo plazo que la papelera, como máximo 500 por tablero |
 | `slide_notes` | Notas del orador por marco, legibles solo para quienes pueden editar el tablero |
+| `board_notes` | Notas sobre todo el tablero |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
   hacia los webhooks configurados por los usuarios y hacia las direcciones web pegadas (vistas previas e inserción de archivos, solo direcciones
@@ -856,9 +861,11 @@ lib/
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
   link-policy.js       Vorgaben für Link-Freigaben: höchste Stufe, Ablauf ohne Nutzung
   slide-notes.js       Sprechernotizen zu Frames
+  board-notes.js       Notizen zum ganzen Board
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
+  displays.js          Boards auf Displays: Code, Kopplung, Prüfung bei jedem Abruf
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   team-join.js         Teams nach Domain und Einladungslinks für Teams
@@ -886,6 +893,7 @@ public/
   join.html            Beitritt zu einem Team per Link               → js/join.js
   use.html             Kopie über einen Vorlagenlink                 → js/use.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
+  display.html         Board auf einem Display, nur ansehen          → js/display.js (Betrachter: board-viewer.js)
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
                        moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),

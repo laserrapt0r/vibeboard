@@ -215,3 +215,14 @@ BSI IT-Grundschutz.
   - Er gilt für Links an Elementen, in Texten, Karten, Chat und Kommentaren sowie für Einbettungen, die in einem neuen Tab öffnen. Links auf die eigene Installation öffnen ohne Hinweis.
   - „Für diese Seite nicht mehr fragen“ gilt für genau diesen Namen, je Person und Browser. Der Server erfährt davon nichts. Bei „immer warnen“ und bei Adressen mit Anmeldedaten gibt es die Ausnahme nicht.
   - Nicht erfasst ist das Öffnen über das Kontextmenü des Browsers.
+
+### REQ-SEC-022 Schutz der Displays
+- **Seit:** 4.48.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Ein Display ohne Konto liest ein Board nur, solange die Kopplung und das Recht dahinter gelten ([REQ-BOARD-034](08-boards-teilen.md)).
+- **Akzeptanzkriterien:**
+  - Der Code hat 8 zufällige Zeichen aus 31 möglichen, gilt 5 Minuten und nur einmal. Je Person sind 10 Eingaben in 10 Minuten möglich, richtige eingeschlossen.
+  - Das Geheimnis des Geräts (192 Bit) ist vom Code unabhängig und wird nie angezeigt. Wer den Code abliest, kann das Board nicht abrufen. In der Datenbank stehen beide nur als Hash.
+  - Der Server prüft bei jedem Abruf Frist, Board, Vorgaben der Administration und ob das Konto der koppelnden Person aktiv ist und noch Besitzerrechte hat. Fehlt etwas, endet die Kopplung endgültig, auch wenn das Recht später zurückkommt.
+  - Archivieren, Löschen und eine strengere Vertraulichkeitsstufe beenden Kopplungen in der Datenbank selbst.
+  - Die Seite `/display` und ihre Routen lesen keine Sitzung, laden nichts Fremdes und lassen sich nicht in Rahmen einbetten.
+  - Beendete Kopplungen löscht der Server nach 7 Tagen.

@@ -1573,6 +1573,8 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 
 /* Kanban, Zeitleiste und Matrix */
 .modal.views { width: min(1400px, calc(100vw - 32px)); height: calc(100vh - 32px); }
+.modal-back.focus { background: var(--canvas); padding: 0; }
+.modal-back.focus .modal.views { width: 100vw; max-width: none; height: 100vh; max-height: none; border-radius: 0; }
 .view-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .card-views { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; }
 .kanban { display: flex; gap: 12px; flex: 1; min-height: 0; overflow: auto; align-items: flex-start; padding-bottom: 8px; }
@@ -1846,6 +1848,14 @@ body.board-archived #moderation-banner, body.board-archived #private-banner { di
 #embed-bar { position: fixed; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 2px; padding: 4px; max-width: calc(100% - 16px); }
 #embed-name { padding: 0 8px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #embed-name:empty { display: none; }
+/* Display ohne Anmeldung (display.html) */
+.display-page:not(.showing) #embed-bar { display: none; }
+#display-pair { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; overflow: auto; }
+#display-pair.hidden { display: none; }
+#display-pair h1 { margin: 0; font-size: clamp(20px, 3vw, 36px); }
+#display-pair p { margin: 0; max-width: 46em; font-size: clamp(15px, 1.6vw, 22px); }
+#display-code { font-family: monospace; font-size: clamp(40px, 11vw, 150px) !important; font-weight: 700; letter-spacing: .06em; line-height: 1.1; white-space: nowrap; }
+#display-code:empty, #display-hint:empty, #display-new[hidden] { display: none; }
 .embed-code { width: 100%; font-family: monospace; font-size: 12px; }
 .file-list { list-style: none; margin: 0; padding: 0; }
 .file-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--border); }
@@ -1970,3 +1980,12 @@ body:has(#sidepanel.left:not(.hidden)) #edge-pins.at-left { left: 404px; }
 .feed-item:hover { background: var(--panel-2); }
 .feed-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .feed-item > .muted { flex: none; }
+
+/* Notizfeld zum Board (board-notes.js) */
+.board-notes-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 12px 6px; }
+.board-notes-text { margin: 0 16px; padding: 10px; min-height: 160px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.board-notes-text:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.board-notes-text.reading { border-color: transparent; padding: 0; min-height: 0; }
+.board-notes-refs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 8px; }
+.board-notes-refs .label { width: 100%; }
+.board-notes-refs .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

@@ -208,6 +208,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Über Webadresse einfügen:** Der Server lädt ein öffentliches Bild oder Dokument und legt es auf das Board. Standardmäßig aus.
 - **Boards in andere Seiten einbetten:** Ein Board oder einen einzelnen Frame im Intranet zeigen, nur zum Ansehen und ohne Konto, befristbar und jederzeit widerrufbar. Standardmäßig aus; die Administration nennt die erlaubten Seiten.
 - **Konferenz zum Board:** Die Adresse einer Videokonferenz hinterlegen oder einen Raum mit zufälligem Namen auf dem eigenen Server erzeugen (zum Beispiel Jitsi). Sie öffnet sich in einem neuen Tab, ohne fremde Skripte und ohne Namen weiterzugeben. Standardmäßig aus.
+- **Boards auf Displays:** Auf dem Bildschirm im Besprechungsraum `/display` öffnen und den angezeigten Code am Board eingeben. Der Bildschirm braucht kein Konto, kann nur dieses eine Board ansehen und zeigt nur, was auch ein eingebettetes Board zeigen würde. Auf höchstens 24 Stunden befristet, jederzeit trennbar. Standardmäßig aus.
 - **Bildsuche (standardmäßig aus):** Suche bei Pixabay direkt vom Board aus. Der Server stellt die Anfragen mit deinem eigenen API-Schlüssel, auf dem Board landet eine geprüfte Kopie.
 - **Eigene Formen:** SVG-Zeichnungen für sich oder das Team hochladen und aus dem Formen-Panel ablegen. Jede Datei wird bereinigt, das Board erhält eine Kopie.
 - **Überschriften:** Texte als Überschrift 1 bis 5 kennzeichnen. Gliederung, Bildschirmleser, SVG, PowerPoint und PDF-Lesezeichen nutzen das.
@@ -268,6 +269,8 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Hand heben:** Alle Teilnehmenden, auch Betrachter und Gäste, können sich melden; Moderierende und Präsentierende sehen die Reihenfolge, Moderierende können Hände senken.
 - **Folien ausblenden:** Präsentation und PDF überspringen ausgeblendete Frames, PowerPoint erhält sie als ausgeblendete Folien.
 - **Sprechernotizen:** Notizen je Frame, die nur Personen sehen, die das Board bearbeiten dürfen; beim Präsentieren zeigt sie ein eigenes Vortragsfenster mit nächster Folie und Zeit.
+- **Standardansicht:** Besitzer legen fest, womit sich ein Board öffnet: Leinwand, Frame, Kanban, Zeitleiste, Matrix oder Gliederung, wahlweise im Fokusmodus nur mit diesem Inhalt. Der Fokus ist eine Anzeige und kein Zugriffsschutz.
+- **Notizen zum Board:** Seitliches Feld für formatierten Text zum ganzen Board, mit Verweisen auf Elemente, gemeinsam bearbeitbar und als PDF druckbar.
 
 ### Retrospektiven
 - **Geführter Ablauf** (Knopf 🔁): Check-in → Rückblick → Sammeln → Aufdecken → Gruppieren → Abstimmen → Besprechen →
@@ -553,7 +556,7 @@ Unter `/admin`, nur für Administratoren:
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
   Teams anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Ton und Video (standardmäßig an) und ihre größte Datei, Sprachnachrichten in Kommentaren (standardmäßig aus) und ihre Höchstdauer, Aufbewahrung im
   Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel) und
-  Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus) und
+  Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus), Boards auf Displays (standardmäßig aus) und
   Konferenzen (standardmäßig aus)
 - **Mailserver:** SMTP-Host, Port, Verschlüsselung (STARTTLS, SSL/TLS, keine), Anmeldung, Absender,
   Zertifikatsprüfung; Testmail auch vor dem Speichern
@@ -764,6 +767,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `board_activity` | Aktivitätsverlauf, zusammengefasst, 90 Tage bzw. höchstens 2000 Einträge je Board |
 | `guest_links` | Gastlinks (nur als Hash) mit Rolle und Ablauf; Gastzugänge sind Konten mit der Rolle `guest` |
 | `board_embeds` | Einbettungen eines Boards oder Frames (nur als Hash) mit Ablauf |
+| `display_codes`, `board_displays` | Codes wartender und Kopplungen verbundener Displays (nur als Hash) mit Ablauf |
 | `element_owners` | Welchem Gast eine Notiz gehört; wird mit dem Gastzugang gelöscht |
 | `anon_deleted` | Gelöschte anonyme Notizen, damit Rückgängig sie auch nach einem Neustart anonym lässt |
 | `server_secrets` | Vom Server erzeugtes Geheimnis zum Prüfen von Element-Kennungen; entsteht beim ersten Start |
@@ -794,6 +798,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `link_unlocks` | Wer das Kennwort eines geschützten Board-Links eingegeben hat, mit Zeitpunkt |
 | `deleted_elements` | Gelöschte Elemente zum Wiederherstellen; Frist wie beim Papierkorb, höchstens 500 je Board |
 | `slide_notes` | Sprechernotizen je Frame, lesbar nur für Personen, die das Board bearbeiten dürfen |
+| `board_notes` | Notizen zum ganzen Board |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
   zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau und Einfügen von Dateien, nur öffentliche Adressen) sowie zu Pixabay für die Bildsuche.
@@ -850,9 +855,11 @@ lib/
   deleted-elements.js  Gelöschte Elemente aufbewahren und wiederherstellen
   link-policy.js       Vorgaben für Link-Freigaben: höchste Stufe, Ablauf ohne Nutzung
   slide-notes.js       Sprechernotizen zu Frames
+  board-notes.js       Notizen zum ganzen Board
   search.js            Suche in den Inhalten aller zugänglichen Boards
   guests.js            Gastlinks und Gastzugänge
   embeds.js            Einbettungen: Verwalten und Inhalt für fremde Seiten
+  displays.js          Boards auf Displays: Code, Kopplung, Prüfung bei jedem Abruf
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   team-join.js         Teams nach Domain und Einladungslinks für Teams
@@ -880,6 +887,7 @@ public/
   join.html            Beitritt zu einem Team per Link               → js/join.js
   use.html             Kopie über einen Vorlagenlink                 → js/use.js
   embed.html           Eingebettetes Board, nur ansehen              → js/embed.js
+  display.html         Board auf einem Display, nur ansehen          → js/display.js (Betrachter: board-viewer.js)
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
                        moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),

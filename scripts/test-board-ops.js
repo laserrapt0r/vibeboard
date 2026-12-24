@@ -477,10 +477,28 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Vorgaben der Administration
     const on = { boardEmbeds: true, boardEmbedSites: 'a.example.org', linkMax: 'edit', linkPasswordRequired: false };
     assert.deepStrictEqual([on, { ...on, boardEmbeds: false }, { ...on, boardEmbedSites: '' }, { ...on, linkMax: 'private' }, { ...on, linkPasswordRequired: true }].map(embeds.blocked), [null, 'off', 'sites', 'links', 'password']);
+    const shown = { boardDisplays: true, linkMax: 'edit', linkPasswordRequired: false };
+    assert.deepStrictEqual([shown, { ...shown, boardDisplays: false }, { ...shown, linkMax: 'private' }, { ...shown, linkPasswordRequired: true }].map(require('../lib/displays').blocked), [null, 'off', 'links', 'password']);
     const { cleanUrl, cleanServer } = require('../lib/conference');
     for (const bad of ['http://a.example', 'javascript:alert(1)', 'https://', 'https://u:p@a.example/', 'https://a.example/\u202ex', 'https://a.example/"x', 'https://a.example/' + 'x'.repeat(2000), null, {}, ['https://a.example']]) assert.strictEqual(cleanUrl(bad), null, String(bad));
     assert.strictEqual(cleanUrl(' https://Meet.example.org/raum?x=1#pw=2 '), 'https://meet.example.org/raum?x=1#pw=2');
     assert.deepStrictEqual([cleanServer('https://meet.example.org/'), cleanServer('https://meet.example.org/a/'), cleanServer('https://meet.example.org/?x')], ['https://meet.example.org', 'https://meet.example.org/a', null]);
+  }
+
+  /* ---- Standardansicht: Ansichten und Fokus legt nur fest, wer das Board verwaltet; Verborgenes kommt nicht in Frage ---- */
+  {
+    const b = board([frame('offen', 0), frame('zu', 1000, { concealed: true }), frame('darin', 1050, { w: 50, h: 50 }), frame('privat', 3000, { priv: '1' })]);
+    const own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), other = person(b, 3, 'owner');
+    const now = () => b.session.startView || null;
+    const set = (who, startView) => {
+      send(b, who, { op: 'startView', startView });
+      return now();
+    };
+    assert.deepStrictEqual([set(ed, { view: 'kanban' }), set(ed, { frame: 'offen', focus: true }), set(ed, { frame: 'offen' })], [null, null, { frame: 'offen' }]);
+    assert.deepStrictEqual(set(own, { view: 'matrix', focus: true, mehr: 1 }), { view: 'matrix', focus: true });
+    for (const v of [null, { frame: 'offen' }, { x: 0, y: 0, w: 5, h: 5 }, { view: 'kanban' }]) assert.deepStrictEqual(set(ed, v), { view: 'matrix', focus: true }, 'Bearbeitende heben sie nicht auf');
+    for (const v of [{ view: 'outline', focus: true }, { view: 'constructor' }, { view: 5 }, { view: 'kanban', focus: 1 }, { frame: 'fehlt', focus: true }, { frame: 'privat', focus: true }]) assert.deepStrictEqual(set(other, v), { view: 'matrix', focus: true }, JSON.stringify(v));
+    assert.deepStrictEqual([set(own, { view: 'outline' }), set(own, { frame: 'offen', focus: true }), set(own, null)], [{ view: 'outline' }, { frame: 'offen', focus: true }, null]);
   }
 
   /* ---- Übergroße Tabellen: neu gesendet und schon gespeichert ---- */
@@ -1290,7 +1308,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
         return e.code === 'incognito' ? false : e;
       }
     };
-    assert.deepStrictEqual(['/ops', '/signal', '', '?x=1', '/favorite', '/members/3', '/archive', '/ops/'].map(post), Array(8).fill(true));
+    assert.deepStrictEqual(['/ops', '/signal', '', '?x=1', '/favorite', '/members/3', '/archive', '/ops/', '/displays/3', '/board-notes'].map(post), Array(10).fill(true));
     const get = (path, board = b) => {
       try {
         boards.guardArchive({ method: 'GET', url: `/api/boards/${b.id}${path}` }, board);
@@ -1304,7 +1322,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Board nicht im Speicher: Es zählt, was in der Datenbank steht
     const stored = (modes) => get('/people', { id: 'nichtGeladen', modes });
     assert.deepStrictEqual([{ incognito: { active: true, endsAt: Date.now() + 9e4 } }, { voting: { active: true, quiet: true, endsAt: null } }, { incognito: { active: true, endsAt: 5 } }, { voting: { active: true } }, undefined].map(stored), [false, false, true, true, true]);
-    assert.deepStrictEqual(['/chat', '/files', '/comment-voice', '/versions', '/reviews', '/recordings', '/owner', '/neue-funktion', '/ops/x', '/files/ops', '/versions/1/restore', '/deleted/alt/restore'].map(post), Array(12).fill(false));
+    assert.deepStrictEqual(['/chat', '/files', '/comment-voice', '/versions', '/reviews', '/recordings', '/owner', '/neue-funktion', '/ops/x', '/files/ops', '/versions/1/restore', '/deleted/alt/restore', '/displays'].map(post), Array(13).fill(false));
     // Beenden: nur die startende Person, Besitzer, Moderation. Auch dann nicht, wenn keine davon da ist: Das verriete es.
     const room = boards.rooms.get(b.id);
     room.delete('c1');
