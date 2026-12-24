@@ -251,7 +251,7 @@
   - Seiten von PDF-Dateien, Textdateien, Vorschauen und „Seiten auf das Board legen“ funktionieren weiter. Dafür liefert `GET /api/boards/:id/files/:fid/view` PDF- und Textdateien aus; Office-Dateien ohne Vorschau sind nicht erreichbar.
   - Änderungen wirken sofort auf dem Server; offene Seiten passen ihre Menüs an.
   - Kopien beginnen ohne Einschränkung; „Nächste Retro“ übernimmt sie beim Besitzer. Das Sicherheitsprotokoll vermerkt Änderungen.
-  - Geändert in 4.55.1: Rechte, Kopiersperre und Verborgenes prüft das Duplizieren unmittelbar beim Anlegen der Kopie noch einmal. Lassen sich die letzten Änderungen des Originals nicht speichern, entsteht keine Kopie mit altem Inhalt, sondern eine Meldung.
+  - Geändert in 4.55.1: Rechte, Kopiersperre und Verborgenes prüft das Duplizieren unmittelbar beim Anlegen der Kopie noch einmal. Die Kopie enthält auch Änderungen, die noch nicht gespeichert sind oder während des Kopierens entstehen. Lässt sich das Original gerade nicht speichern, entsteht keine Kopie, sondern eine Meldung.
 
 ### REQ-BOARD-020 Suche in Board-Inhalten
 - **Seit:** 4.27.0 · **Priorität:** Soll · **Status:** umgesetzt

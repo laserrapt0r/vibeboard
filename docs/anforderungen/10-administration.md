@@ -58,7 +58,7 @@
   - Kennwort-Mindestlänge, Pwned-Passwords-Abgleich, Wegwerf-Domains sperren, eigene Sperr- und Erlaubnislisten für Domains.
   - Zwei-Faktor-Pflicht für Administratoren (nur aktivierbar, wenn das eigene Konto sie nutzt).
   - Virenscan: Status, „Uploads ohne Virenscanner sperren“, „bei nicht erreichbarem Scanner trotzdem annehmen“.
-  - Geändert in 4.55.1: Die Zwei-Faktor-Pflicht gilt nicht nur für die Verwaltung, sondern für alle Vorrechte: fremde Boards, Teams, Arbeitsbereiche und Zugriffstokens. Bis zum Einrichten arbeitet die Person mit dem, was ihr gehört oder freigegeben ist, und wird im Konto darauf hingewiesen. Das Einrichten ist immer möglich, auch mit dem Notzugang. Offene Verbindungen betroffener Konten bauen sich beim Einschalten neu auf.
+  - Geändert in 4.55.1: Die Zwei-Faktor-Pflicht gilt nicht nur für die Verwaltung, sondern für alle Vorrechte: fremde Boards, Teams, Arbeitsbereiche und Zugriffstokens. Bis zum Einrichten arbeitet die Person mit dem, was ihr gehört oder freigegeben ist, und wird im Konto darauf hingewiesen. Das Einrichten ist immer möglich, auch mit dem Notzugang. Offene Verbindungen betroffener Konten bauen sich beim Einschalten neu auf. Was sie nur kraft dieser Vorrechte für fremde Boards und Teams angelegt haben (Displays, Einladungen, Einladungslinks, Webhooks), endet oder ruht, auch beim Upgrade einer Installation mit schon eingeschalteter Pflicht. Ein rein externes Konto braucht den Faktor nur dann nicht, wenn es ausschließlich mit Keycloak, SAML oder Kerberos verknüpft ist; bei Zugriffstokens zählt dafür jede Verknüpfung, auch LDAP.
 
 ### REQ-ADMIN-006 Mailserver
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt

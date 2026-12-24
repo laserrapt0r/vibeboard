@@ -840,9 +840,11 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     put(file('s1', 'datei-frei'));
     put(file('s1-kopie', 'datei-frei'));
     put(file('s2', 'datei-tief'));
-    assert.deepStrictEqual(['s1', 's1-kopie', 's2'].map((id) => b.elements.get(id).fileId), ['datei-frei', 'datei-frei', undefined], 'zurückholen darf es, wer bearbeitet');
+    assert.ok(!b.elements.has('s2'), 'die Kennung des verborgen Gelöschten bleibt der Moderation');
+    put(file('s2-kopie', 'datei-tief'));
+    assert.deepStrictEqual(['s1', 's1-kopie', 's2-kopie'].map((id) => b.elements.get(id).fileId), ['datei-frei', 'datei-frei', undefined], 'zurückholen darf es, wer bearbeitet');
     assert.ok(may('3', 'editor'), 'danach öffnen es wieder alle');
-    for (const id of ['s1', 's1-kopie', 's2']) b.elements.delete(id);
+    for (const id of ['s1', 's1-kopie', 's2-kopie']) b.elements.delete(id);
     ed.files.set('datei-frei', { id: 'datei-frei', by: '2', open: true });
     put(file('s3', 'datei-frei'));
     assert.strictEqual(b.elements.get('s3').fileId, 'datei-frei', 'auch nach dem Entladen des Boards (Aufbewahrung)');

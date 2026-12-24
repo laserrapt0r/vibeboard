@@ -77,7 +77,7 @@ async function inMemory({ board, person, send, card, frame }) {
     }
   }
 
-  /* ---- Verborgen gelöscht: Unter der alten Kennung bekommt niemand die alten Beigaben ---- */
+  /* ---- Verborgen gelöscht: Unter der alten Kennung legt nur die Moderation wieder etwas an, und ihr Vermerk bleibt so lange ---- */
   {
     const make = (concealed) => {
       const b = board([frame('zu', 0, { concealed }), card('k', { x: 10, y: 10, w: 100, h: 50, author: 'GEHEIM', reactions: { '👍': { 1: 'GEHEIM' } }, ext: { c: '1', id: 'GEHEIM', updated: '', hash: '' } })]);
@@ -90,8 +90,64 @@ async function inMemory({ board, person, send, card, frame }) {
       return JSON.stringify([reply, b.elements.get('k')]);
     };
     const hid = make(true), open = make(false), boss = make(true);
-    assert.ok(!back(hid, hid.ed).includes('GEHEIM'), 'Beigaben eines verborgen gelöschten Elements');
+    const refused = back(hid, hid.ed);
+    assert.ok(refused.includes('"blocked":"concealed"') && !refused.includes('GEHEIM') && !hid.b.elements.has('k'), 'Teilnehmende belegt die Kennung eines verborgen gelöschten Elements');
+    assert.strictEqual(hid.b.trash.get('k')?.el.author, 'GEHEIM', 'was aufbewahrt wird, bleibt');
+    assert.ok(back(hid, hid.own).includes('GEHEIM'), 'und die Moderation holt es mit allem zurück');
+    send(hid.b, hid.own, { op: 'delete', id: 'k' });
+    assert.ok(!back(hid, hid.ed).includes('blocked'), 'danach offen gelöscht: wie sonst');
     assert.ok(back(open, open.ed).includes('GEHEIM') && back(boss, boss.own).includes('GEHEIM'), 'Gegenprobe: offen gelöscht, und für die Moderation');
+  }
+
+  /* ---- Zurückgeholt durch die Moderation, auch lange danach: Prüfungen und Sprechernotizen gelten wieder ---- */
+  {
+    const sealed = new Set(), run = async (sql, args = []) => {
+      const m = /UPDATE (reviews|slide_notes) SET restricted = (true|false)/.exec(sql);
+      if (m) for (const id of [args[1]].flat()) sealed[m[2] === 'true' ? 'add' : 'delete'](`${m[1]}:${id}`);
+      return { rows: [], rowCount: 0 };
+    };
+    let hold = null;
+    Object.assign(db, { query: run, tx: async (fn) => {
+      const r = await fn({ query: run });
+      await hold;
+      return r;
+    } });
+    const settled = async () => {
+      for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+      return [...sealed].sort().join();
+    };
+    const make = () => {
+      sealed.clear();
+      const b = board([frame('zu', 0, { concealed: true })]);
+      return { b, own: person(b, 1, 'owner') };
+    };
+    const back = { op: 'upsert', el: frame('zu', 0) };
+    {
+      const { b, own } = make();
+      send(b, own, { op: 'delete', id: 'zu' });
+      await boards.flushBoard(b.id);
+      assert.strictEqual(await settled(), 'reviews:zu,slide_notes:zu', 'Gegenprobe: verborgen gelöscht');
+      for (const active of [true, false]) send(b, own, { op: 'privateMode', active });
+      send(b, own, back);
+      assert.strictEqual(await settled(), '', 'nach dem Speichern und einem privaten Modus');
+      b.removed = true;
+    }
+    {
+      const { b, own } = make();
+      send(b, own, { op: 'delete', id: 'zu' });
+      let go;
+      hold = new Promise((r) => (go = r));
+      const saving = boards.flushBoard(b.id);
+      await settled();
+      send(b, own, back);
+      sealed.add('reviews:zu').add('slide_notes:zu'); // die Sperre der noch laufenden Transaktion gilt erst jetzt
+      go();
+      await saving;
+      for (let i = 0; i < 100 && await settled(); i++) await new Promise((r) => setTimeout(r, 10));
+      assert.strictEqual(await settled(), '', 'zurückgeholt, während das Speichern läuft');
+      b.removed = true;
+    }
+    Object.assign(db, { query: real.query, tx: real.tx });
   }
 
   /* ---- Solange das Speichern läuft, gilt weiter, was verborgen gelöscht wurde ---- */
@@ -162,9 +218,12 @@ async function inMemory({ board, person, send, card, frame }) {
     }
     // Fremdes Board: Auch wer die Person selbst geladen hat, kommt nicht daran vorbei
     settings.get = async () => ({ security: on });
-    db.query = async (sql, args) => ({ rows: /FROM user_identities/.test(sql) ? (args[0] === '8' ? [{ provider: 'saml' }] : []) : /b\.owner_id/.test(sql) ? [{ id: 'fremd', owner_id: '1', link_access: 'private' }] : [], rowCount: 0 });
+    db.query = async (sql, args) => ({ rows: /FROM user_identities/.test(sql) ? ({ 8: ['saml'], 10: ['ldap', 'saml'], 11: ['saml', 'ldap'], 12: ['oidc', 'saml'] }[args[0]] || []).map((provider) => ({ provider })) : /b\.owner_id/.test(sql) ? [{ id: 'fremd', owner_id: '1', link_access: 'private' }] : [], rowCount: 0 });
     const role = async (u) => (await boards.access('fremd', u)).role;
     assert.deepStrictEqual([await role(boss()), await role(boss({ totp_enabled: true })), await role(boss(ext)), await role(boss({ ...ext, id: '8' })), await role(boss({ id: '1' }))], [null, 'owner', null, 'owner', 'owner'], 'fremdes und eigenes Board');
+    const ofLinked = [];
+    for (const id of ['8', '10', '11', '12']) ofLinked.push(await role(boss({ ...ext, id })));
+    assert.deepStrictEqual(ofLinked, ['owner', null, null, 'owner'], 'mehrere Verknüpfungen: stark nur ohne eine schwache');
     assert.deepStrictEqual((await boards.accessMany(['fremd'], boss())).map((x) => x.role), [null], 'mehrere Boards');
     settings.get = real.settings;
     db.query = real.query;
@@ -255,15 +314,17 @@ async function inMemory({ board, person, send, card, frame }) {
   {
     const storage = require('../lib/storage'), run = storage.run;
     // Zwischen dem Aufruf und der Transaktion vergeht Zeit: change ändert so lange Rechte oder Inhalt
-    const copy = async ({ role = 'viewer', policy = 'all', during = () => {}, late = () => {} } = {}) => {
+    const copy = async ({ role = 'viewer', policy = 'all', during = () => {}, late = () => {}, reading = () => {} } = {}) => {
       const b = board([frame('f', 0), card('drin', { x: 10, y: 10, w: 100, h: 50 }), card('offen', { x: 900 })]);
       const now = { role, policy, status: 'active' };
-      let removed = [];
+      let removed = [], latest = [];
       const c = { query: async (sql, args) => {
         if (/SELECT \* FROM users/.test(sql)) return { rows: now.status === 'active' ? [{ id: '7', role: 'user' }] : [] };
         if (/^SELECT b\.id, b\.name/.test(sql)) return { rows: now.role ? [{ id: b.id, name: b.name, owner_id: '1', link_access: 'private', member_role: now.role, copy_policy: now.policy }] : [] };
         if (/^SELECT id FROM elements/.test(sql)) return { rows: ['f', 'drin', 'offen'].map((id) => ({ id })) };
         if (/^DELETE FROM elements WHERE board_id = \$1 AND id = ANY/.test(sql)) removed = args[1];
+        if (/INSERT INTO elements[\s\S]*FROM elements/.test(sql)) await reading(b); // die Datenbank kennt nur, was schon gespeichert ist
+        if (/INSERT INTO elements[\s\S]*jsonb_array_elements/.test(sql)) latest = JSON.parse(args[1]);
         if (/COALESCE\(sum\(size\)/.test(sql)) late(b, now); // Dateien werden kopiert
         return { rows: /sum\(/.test(sql) ? [{ n: 0 }] : [], rowCount: 0 };
       } };
@@ -272,7 +333,7 @@ async function inMemory({ board, person, send, card, frame }) {
         return work(c, async () => {});
       };
       const s = await status(() => boards.duplicate(b.id, { id: '7' }));
-      return { s, removed: removed.join() };
+      return { s, removed: removed.join(), ...(latest.length ? { latest: latest.map((e) => `${e.id}:${e.title}${'ext' in e || 'priv' in e ? '!' : ''}`).join() } : {}) };
     };
     const hide = (b) => {
       b.elements.set('f', { ...b.elements.get('f'), concealed: true });
@@ -290,10 +351,42 @@ async function inMemory({ board, person, send, card, frame }) {
       assert.strictEqual((await copy({ late: change })).s, want, `Duplizieren, währenddessen: ${what}`);
     }
     assert.strictEqual((await copy({ late: hide })).s, 409, 'währenddessen verborgen');
+    // Noch nicht Gespeichertes kommt aus dem Speicher, ob es vor oder während des Kopierens entstand, und auch, wenn es dabei gespeichert wird
+    const edit = (b) => {
+      b.elements.set('offen', { ...b.elements.get('offen'), title: 'neu', ext: { c: '1' } });
+      b.elements.set('dazu', card('dazu', { x: 2000, title: 'auch neu' }));
+      for (const id of ['offen', 'dazu']) b.dirty.add(id);
+      b.seq++;
+    };
+    const saved = async (b) => {
+      edit(b);
+      db.tx = async () => {};
+      await boards.flushBoard(b.id);
+      db.tx = real.tx;
+    };
+    const now = { s: 200, removed: '', latest: 'offen:neu,dazu:auch neu' };
+    for (const [what, opt] of Object.entries({ 'vor dem Kopieren': { during: edit }, währenddessen: { reading: edit }, 'währenddessen, schon gespeichert': { reading: saved } })) assert.deepStrictEqual(await copy(opt), now, `ungespeichert ${what}`);
+    let end;
+    const inFlight = (b) => {
+      edit(b);
+      db.tx = () => new Promise((r) => (end = r));
+      boards.flushBoard(b.id);
+      db.tx = real.tx;
+    };
+    const flying = await copy({ during: inFlight });
+    end();
+    assert.deepStrictEqual(flying, now, 'das Speichern läuft noch');
+    assert.deepStrictEqual(await copy({ reading: (b) => {
+      edit(b);
+      hide(b);
+      b.elements.set('drin', { ...b.elements.get('drin'), title: 'GEHEIM' });
+      b.dirty.add('drin');
+    } }), { ...now, removed: 'drin' }, 'Verborgenes kommt auch aus dem Speicher nicht mit');
     // Lange gewartet: Das Board liegt nicht mehr im Speicher und wird neu geladen, statt „wird wiederhergestellt“ zu melden
     db.one = async (sql, args) => (/server_secrets/.test(sql) ? { value: 'x' } : /FROM boards WHERE id/.test(sql) ? { id: args[0], name: 'Versuch', owner_id: '1', session: {} } : null);
     db.query = async (sql) => ({ rows: /^SELECT data FROM elements/.test(sql) ? [frame('f', 0), card('drin', { x: 10, y: 10, w: 100, h: 50 }), card('offen', { x: 900 })].map((data) => ({ data })) : [], rowCount: 0 });
     assert.deepStrictEqual(await copy({ during: (b) => boards.cache.delete(b.id) }), { s: 200, removed: '' }, 'inzwischen entladen');
+    assert.deepStrictEqual(await copy({ reading: (b) => boards.cache.delete(b.id) }), { s: 200, removed: '', latest: 'f:f,drin:drin,offen:offen' }, 'während des Kopierens entladen: Was sich geändert hat, ist nicht bekannt, also gilt alles aus dem Speicher');
     // Das Speichern scheitert schon beim Aufruf: gar nicht erst beginnen
     db.tx = async () => {
       throw new Error('Datenbank weg');
@@ -994,11 +1087,14 @@ async function live({ BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PN
     const version = (await boss.json('POST', `${url}/versions`, { label: 'Vorher' })).id;
     const send = async (...ops) => boss.json('POST', `${url}/ops`, { clientId: (await pollClient(boss, url)).client, ops });
     const sealed = async () => (await db.one(`SELECT restricted FROM reviews WHERE board_id = $1 AND element_id = 'f1'`, [id]))?.restricted;
+    const noteSealed = async () => (await db.one(`SELECT restricted FROM slide_notes WHERE board_id = $1 AND element_id = 'f1'`, [id]))?.restricted;
+    await boss.json('PUT', `${url}/slide-notes/f1`, { text: 'Notiz', rev: 0 });
     await send({ op: 'patch', id: 'f1', set: { concealed: true }, unset: [] });
     await send({ op: 'delete', id: 'f1' });
     for (let i = 0; i < 100 && !(await sealed()); i++) await sleep(100);
-    check((await sealed()) === true, 'Prüfung: Gegenprobe, verborgen gelöscht');
+    check((await sealed()) === true && (await noteSealed()) === true, 'Prüfung und Notiz: Gegenprobe, verborgen gelöscht');
     await boss.json('POST', `${url}/versions/${version}/restore`, {});
+    check((await noteSealed()) === false && (await editor.json('GET', `${url}/slide-notes`)).notes.some((n) => n.id === 'f1'), 'Sprechernotiz bleibt nach dem Wiederherstellen einer Version verborgen');
     check((await sealed()) === false && (await editor.json('GET', `${url}/reviews`)).reviews.some((r) => r.elementId === 'f1'), 'Prüfung bleibt nach dem Wiederherstellen einer Version verborgen');
 
     const twin = await ownBoard(boss, 'Serie');
@@ -1116,6 +1212,15 @@ async function accounts({ BASE, PASSWORD, Person, people, ownBoard, pollClient, 
   check((await watching.next()).includes('"reload"'), 'Zweiter Faktor: offene Verbindung behält die Vorrechte');
   const without = await privileges();
   check(without.every(allowed), `Zweiter Faktor: Vorrechte gelten ohne ihn → ${without}`);
+  // Dieselbe Regel in Abfragen: Mehrere Verknüpfungen gelten nur als stark, wenn keine schwache dabei ist
+  const adminRights = require('../lib/admin-rights'), linked = [];
+  const outside = (await db.one(`INSERT INTO users (username, email, display_name, password_hash, role, status, color) VALUES ('Extern', 'extern-faktor@example.org', 'Extern', $1, 'admin', 'active', '#4262ff') RETURNING id`, [adminRights.EXTERNAL_HASH])).id;
+  for (const provider of [null, 'saml', 'oidc', 'ldap']) {
+    if (provider) await db.query('INSERT INTO user_identities (provider, external_id, user_id) VALUES ($1, $2, $3)', [provider, `faktor-${provider}`, outside]);
+    linked.push((await db.one(`SELECT ${adminRights.admin('u')} AS ok FROM users u WHERE u.id = $1`, [outside])).ok);
+  }
+  check(linked.join() === 'false,true,true,false', `Zweiter Faktor: externe Konten in Abfragen → ${linked}`);
+  await db.query('DELETE FROM users WHERE id = $1', [outside]);
   const me = await rest.json('GET', '/api/auth/me');
   check((await rest.call('GET', own.url)).status === 200 && (await viaToken(own.id)) === 200 && me.adminResting === true && me.mfaRequired === true, 'Zweiter Faktor: Eigenes geht ohne ihn nicht mehr');
   await enrol(rest);

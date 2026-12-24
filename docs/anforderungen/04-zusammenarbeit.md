@@ -215,7 +215,7 @@
   - Geändert in 4.41.0: Zur Prüfung eines Frames gehört, was mit dem Mittelpunkt darin liegt, dazu Verbinder mit beiden Enden darin. Nur das ist gesperrt, und nur seine Änderung hebt eine Genehmigung auf. Was bloß in den Frame ragt, gehört nicht dazu.
   - Geändert in 4.41.0: Nach Ablauf der Frist werden alle, die noch nicht entschieden haben und das Element sehen dürfen, einmal erinnert. Beim erneuten Vorlegen beginnt das neu; eine laufende Frist ist dort vorbelegt und bleibt, wenn niemand sie ändert.
   - Geändert in 4.41.0: Ein genehmigter Frame lässt sich als PDF speichern, solange sein Inhalt der genehmigte ist. Das PDF enthält nur, was zur Prüfung gehört: Hineinragendes fehlt, ebenso die Zahlen eines Diagramms, dessen Tabelle außerhalb liegt. Hintergrundfarbe sowie Namen und Anzeige der Kartenfelder kommen vom heutigen Board. Es gelten die Regeln für Exporte.
-  - Geändert in 4.55.1: Prüfungen zu gelöschten Elementen sehen nur noch Anfordernde, Prüfende, Besitzer und Moderierende; lag das Element in einem verborgenen oder privaten Bereich, nur Besitzer und Moderierende. Kehrt das Element zurück, gelten wieder die üblichen Regeln.
+  - Geändert in 4.55.1: Prüfungen zu gelöschten Elementen sehen nur noch Anfordernde, Prüfende, Besitzer und Moderierende; lag das Element in einem verborgenen oder privaten Bereich, nur Besitzer und Moderierende. Holt die Moderation oder der Besitzer das Element zurück, auch mit einer Version, gelten wieder die üblichen Regeln. Dasselbe gilt für Sprechernotizen.
 
 ### REQ-COLLAB-019 Gleichzeitige Änderungen am selben Element
 - **Seit:** 4.6.0 · **Priorität:** Muss · **Status:** umgesetzt

@@ -11,7 +11,7 @@ Ergebnis einer Prüfung aller Zugriffsrechte. Ein Upgrade wird empfohlen.
 ### Sicherheit
 - **Entzogene Rechte wirken sofort:** Der Server prüft Sitzung, Konto und Rechte vor dem Schreiben noch einmal, wenn der Inhalt einer Anfrage langsam ankam oder die Verarbeitung dauerte. Offene Verbindungen enden mit der Sitzung, beim Löschen des Kontos und wenn sich die Rolle über den Anmeldedienst ändert. Große Downloads brechen nach einem Entzug ab.
 - **Einladungen** in Teams und Boards gelten nur, solange die einladende Person sie noch aussprechen dürfte. **Webhooks eines Teams** ruhen, wenn die zuständige Person es nicht mehr verwaltet; „Testen“ übernimmt sie.
-- **Zwei-Faktor-Pflicht der Administration** gilt jetzt für alle Vorrechte, auch auf fremden Boards, in Teams, Arbeitsbereichen und mit Zugriffstokens. Ohne eingerichteten zweiten Faktor ruhen sie, das Einrichten bleibt immer möglich.
+- **Zwei-Faktor-Pflicht der Administration** gilt jetzt für alle Vorrechte, auch auf fremden Boards, in Teams, Arbeitsbereichen und mit Zugriffstokens. Ohne eingerichteten zweiten Faktor ruhen sie, das Einrichten bleibt immer möglich. **Beim Upgrade beachten**, wenn die Pflicht schon eingeschaltet ist: Was Administratoren ohne zweiten Faktor für fremde Boards oder Teams angelegt haben (Displays, Einladungen, Einladungslinks, Webhooks), endet oder ruht. Den zweiten Faktor am besten vorher einrichten.
 - **SCIM** hebt keine Sperren der Administration mehr auf. Die Administration kann eine Sperre der Benutzerverwaltung übernehmen.
 - **Moderation:** Moderieren kann nur, wer bearbeiten darf. Die Bearbeitungssperre setzt der Server auch für Sitzungswerkzeuge, Ticketabgleich und Vorschaubild durch.
 - **Verborgenes bleibt verborgen:** auch in Prüfungen zu gelöschten Elementen, im Aktivitätsverlauf, in Benachrichtigungen und in Antworten auf Änderungen. Boards im Inkognito-Modus erscheinen nicht im Aktivitätsfeed.
@@ -26,7 +26,7 @@ Ergebnis einer Prüfung aller Zugriffsrechte. Ein Upgrade wird empfohlen.
 ### Behoben
 - Das Anlegen eines Tickets überschreibt keine Änderungen mehr, die währenddessen an der Karte entstanden.
 - Eine Karte bleibt mit ihrem Ticket verbunden, wenn sie in eine andere Art und zurück umgewandelt wird, auch nach einem Neustart.
-- Duplizieren übernimmt keinen veralteten Inhalt mehr, wenn die letzten Änderungen noch nicht gespeichert sind.
+- Duplizieren übernimmt auch Änderungen, die noch nicht gespeichert sind oder währenddessen entstehen. Lässt sich das Board gerade nicht speichern, entsteht statt einer veralteten Kopie eine Meldung.
 - Gleichzeitiges Annehmen einer Einladung und Ändern von Teammitgliedern hält sich nicht mehr gegenseitig auf.
 
 ### Datenbank

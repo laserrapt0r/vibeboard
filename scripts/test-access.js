@@ -2173,19 +2173,19 @@ async function slideNotes(people) {
   check(!(await editor.call('GET', `${old}/slide-notes`)).text.includes(mark), 'Notizen: Kopie einer alten Version gibt verborgene Notizen heraus');
   await editor.json('DELETE', old);
   await ops(owner, client, { op: 'upsert', el: n1 });
-  // Verborgen gelöscht, dann mit derselben Kennung neu angelegt
+  // Verborgen gelöscht: Unter dieser Kennung legen Teilnehmende nichts an, und die Notiz bleibt der Moderation
   await ops(owner, client, { op: 'delete', id: 'n3' });
   await owner.json('POST', `${url}/versions`, {}); // speichert den Stand
   const other = (await pollClient(editor, url)).client;
   await ops(editor, other, { op: 'upsert', el: { id: 'n3', type: 'frame', x: 5000, y: 0, w: 100, h: 100, title: 'Neu', z: 1 } });
-  check((await editor.call('GET', url)).status === 200 && !(await editor.call('GET', `${url}/slide-notes`)).text.includes(secret) && (await put(editor, 'n3', 'x', 1)).status === 409, 'Notizen: wiederverwendete Kennung gibt alte Notiz heraus');
-  check((await owner.call('GET', `${url}/slide-notes`)).text.includes('"n3"'), 'Notizen: Gegenprobe, neuer Frame fehlt');
+  check((await editor.call('GET', url)).status === 200 && !(await editor.call('GET', `${url}/slide-notes`)).text.includes(secret) && (await put(editor, 'n3', 'x', 1)).status === 404, 'Notizen: wiederverwendete Kennung gibt alte Notiz heraus');
+  check(!(await pollClient(owner, url)).hello.board.elements.n3 && !(await owner.call('GET', `${url}/slide-notes`)).text.includes('"n3"'), 'Notizen: Frame unter der Kennung eines verborgen gelöschten angelegt');
   for (const p of [viewer, editor]) {
     const texts = [JSON.stringify((await pollClient(p, url)).hello), (await p.call('GET', `${url}/activity`)).text, (await p.call('GET', url)).text, (await p.call('GET', '/api/boards')).text];
     check(!texts.join().includes(mark), `Notizen: stehen bei ${p.name} in anderen Antworten`);
   }
   // Kopie: Wer nur ansieht, bekommt sie auch so nicht; wer bearbeitet, nur die sichtbaren
-  for (const [p, want] of [[viewer, 0], [editor, 1], [owner, 3]]) {
+  for (const [p, want] of [[viewer, 0], [editor, 1], [owner, 2]]) {
     const copy = `/api/boards/${(await p.json('POST', `${url}/duplicate`, {})).id}`;
     const n = (await p.json('GET', `${copy}/slide-notes`)).notes.length;
     check(n === want, `Notizen: Kopie von ${p.name} enthält ${n} statt ${want}`);
