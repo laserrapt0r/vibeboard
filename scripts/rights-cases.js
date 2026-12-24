@@ -313,6 +313,7 @@ async function inMemory({ board, person, send, card, frame }) {
   /* ---- Duplizieren: Es gilt der Stand in der Transaktion ---- */
   {
     const storage = require('../lib/storage'), run = storage.run;
+    const stored = { row: () => null, elements: [] }, second = [];
     // Zwischen dem Aufruf und der Transaktion vergeht Zeit: change ändert so lange Rechte oder Inhalt
     const copy = async ({ role = 'viewer', policy = 'all', during = () => {}, late = () => {}, reading = () => {} } = {}) => {
       const b = board([frame('f', 0), card('drin', { x: 10, y: 10, w: 100, h: 50 }), card('offen', { x: 900 })]);
@@ -321,6 +322,9 @@ async function inMemory({ board, person, send, card, frame }) {
       const c = { query: async (sql, args) => {
         if (/SELECT \* FROM users/.test(sql)) return { rows: now.status === 'active' ? [{ id: '7', role: 'user' }] : [] };
         if (/^SELECT b\.id, b\.name/.test(sql)) return { rows: now.role ? [{ id: b.id, name: b.name, owner_id: '1', link_access: 'private', member_role: now.role, copy_policy: now.policy }] : [] };
+        // Liegt das Board nicht mehr im Speicher, liest es dieselbe Verbindung neu
+        if (/^SELECT id, name, owner_id/.test(sql)) return { rows: [stored.row(args[0])].filter(Boolean) };
+        if (/^SELECT data FROM elements/.test(sql)) return { rows: stored.elements.map((data) => ({ data })) };
         if (/^SELECT id FROM elements/.test(sql)) return { rows: ['f', 'drin', 'offen'].map((id) => ({ id })) };
         if (/^DELETE FROM elements WHERE board_id = \$1 AND id = ANY/.test(sql)) removed = args[1];
         if (/INSERT INTO elements[\s\S]*FROM elements/.test(sql)) await reading(b); // die Datenbank kennt nur, was schon gespeichert ist
@@ -383,10 +387,13 @@ async function inMemory({ board, person, send, card, frame }) {
       b.dirty.add('drin');
     } }), { ...now, removed: 'drin' }, 'Verborgenes kommt auch aus dem Speicher nicht mit');
     // Lange gewartet: Das Board liegt nicht mehr im Speicher und wird neu geladen, statt „wird wiederhergestellt“ zu melden
-    db.one = async (sql, args) => (/server_secrets/.test(sql) ? { value: 'x' } : /FROM boards WHERE id/.test(sql) ? { id: args[0], name: 'Versuch', owner_id: '1', session: {} } : null);
-    db.query = async (sql) => ({ rows: /^SELECT data FROM elements/.test(sql) ? [frame('f', 0), card('drin', { x: 10, y: 10, w: 100, h: 50 }), card('offen', { x: 900 })].map((data) => ({ data })) : [], rowCount: 0 });
-    assert.deepStrictEqual(await copy({ during: (b) => boards.cache.delete(b.id) }), { s: 200, removed: '' }, 'inzwischen entladen');
+    db.one = async (sql) => (/server_secrets/.test(sql) ? { value: 'x' } : (second.push(sql), null));
+    db.query = async (sql) => (/server_secrets/.test(sql) || second.push(sql), { rows: [], rowCount: 0 });
+    stored.row = (id) => ({ id, name: 'Versuch', owner_id: '1', session: {} });
+    stored.elements = [frame('f', 0), card('drin', { x: 10, y: 10, w: 100, h: 50 }), card('offen', { x: 900 })];
+    assert.deepStrictEqual(await copy({ during: (b) => boards.cache.delete(b.id) }), { s: 200, removed: '', latest: 'f:f,drin:drin,offen:offen' }, 'inzwischen entladen: alles aus dem eben gelesenen Stand');
     assert.deepStrictEqual(await copy({ reading: (b) => boards.cache.delete(b.id) }), { s: 200, removed: '', latest: 'f:f,drin:drin,offen:offen' }, 'während des Kopierens entladen: Was sich geändert hat, ist nicht bekannt, also gilt alles aus dem Speicher');
+    assert.deepStrictEqual(second, [], 'die Transaktion braucht keine zweite Verbindung');
     // Das Speichern scheitert schon beim Aufruf: gar nicht erst beginnen
     db.tx = async () => {
       throw new Error('Datenbank weg');

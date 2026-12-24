@@ -504,6 +504,20 @@ const SEEDS = {
     await c.query(`DELETE FROM boards WHERE id = 'b-lose'`);
     is((await n('api_replays')) === 0 && (await n('unfinished_copies')) === 0, 'Vormerkungen überleben Token oder Board');
     await c.query('DELETE FROM cloud_revokes');
+    // Aufbewahrung einer Person: Boards, die sie beim Löschen eines Kontos übernimmt, zählen nicht dazu, alle anderen wie bisher
+    await c.query(`INSERT INTO users (id, username, email, password_hash, role) VALUES (945, 'uebernimmt', 'uebernimmt@example.org', 'scrypt$16384$8$1$x$y', 'admin')`);
+    const hold = (await c.query(`INSERT INTO legal_holds (label, target, user_id, target_name, created_by) VALUES ('Az. 45', 'user', 945, 'uebernimmt', 1) RETURNING id`)).rows[0].id;
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b45-erbe', 'Fremd', 1), ('b45-gabe', 'Übertragen', 1)`);
+    await c.query(`SELECT set_config('vibeboard.handover', 'on', false)`);
+    await c.query(`UPDATE boards SET owner_id = 945 WHERE id = 'b45-erbe'`);
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b45-neu', 'Neu', 945)`);
+    await c.query(`SELECT set_config('vibeboard.handover', '', false)`);
+    await c.query(`UPDATE boards SET owner_id = 945 WHERE id = 'b45-gabe'`);
+    is((await c.query('SELECT board_id FROM legal_hold_boards WHERE hold_id = $1 ORDER BY board_id', [hold])).rows.map((r) => r.board_id).join() === 'b45-gabe,b45-neu', 'Aufbewahrung bei der Übernahme');
+    await c.query(`UPDATE legal_holds SET ended_at = now() - interval '8 days' WHERE id = $1`, [hold]);
+    await c.query('DELETE FROM legal_holds WHERE id = $1', [hold]);
+    await c.query(`DELETE FROM boards WHERE id LIKE 'b45-%'`);
+    await c.query('DELETE FROM users WHERE id = 945');
   },
 };
 
