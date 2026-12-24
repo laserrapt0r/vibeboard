@@ -44,9 +44,11 @@ paths:
       operationId: createBoard
       summary: Create a board
       description: Needs the scope read and write.
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
       requestBody: { $ref: "#/components/requestBodies/BoardName" }
       responses:
-        "201": { $ref: "#/components/responses/Board" }
+        "201": { $ref: "#/components/responses/BoardCreated" }
         default: { $ref: "#/components/responses/Error" }
   /boards/{boardId}:
     parameters:
@@ -102,6 +104,8 @@ paths:
       operationId: createElement
       summary: Create an element
       description: Needs the scope read and write and the role owner or editor. The body can be up to 12 MB.
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
         required: true
         content:
@@ -111,7 +115,7 @@ paths:
               sticky: { value: { type: sticky, x: 0, y: 0, text: Hello } }
               table: { value: { type: table, x: 0, y: 400, cells: [[Item, State], [Server, ok]] } }
       responses:
-        "201": { $ref: "#/components/responses/Element" }
+        "201": { $ref: "#/components/responses/ElementCreated" }
         default: { $ref: "#/components/responses/Error" }
   /boards/{boardId}/elements/{elementId}:
     parameters:
@@ -202,6 +206,15 @@ components:
       in: query
       description: "`nextCursor` of the previous page"
       schema: { type: string }
+    idempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: "A value of your own, such as a UUID. Repeating the request with the same key within 24 hours creates nothing new and returns what was created, as it is now. The same key with a different request gets 422 `idempotency_key_reused`. Keys belong to one token, which keeps its latest 10,000."
+      schema: { type: string, minLength: 1, maxLength: 255, pattern: "^[!-~]+$" }
+  headers:
+    IdempotencyReplayed:
+      description: "`true` if an earlier request with the same Idempotency-Key created it"
+      schema: { type: string, enum: ["true"] }
   requestBodies:
     BoardName:
       required: true
@@ -219,6 +232,20 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Board" }
+    BoardCreated:
+      description: The board
+      headers:
+        Idempotency-Replayed: { $ref: "#/components/headers/IdempotencyReplayed" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Board" }
+    ElementCreated:
+      description: The element as it is now on the board
+      headers:
+        Idempotency-Replayed: { $ref: "#/components/headers/IdempotencyReplayed" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Element" }
     Element:
       description: The element as it is now on the board
       content:

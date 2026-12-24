@@ -34,6 +34,7 @@
   - Versionen gehören zum Board und werden mit ihm gelöscht. Die Rechte prüft der Server; eine Version lässt sich nur über ihr eigenes Board abrufen.
   - Geändert in 4.22.0: „Als Kopie öffnen“ richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.28.1: Eine Version mit privaten Beiträgen anderer stellt nur der Besitzer wieder her.
+  - Geändert in 4.55.2: „Als Kopie öffnen“ legt das Board vollständig an oder gar nicht.
 
 ### REQ-PROJ-004 Kommentar als Aufgabe
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt

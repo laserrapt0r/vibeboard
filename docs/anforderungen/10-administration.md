@@ -46,11 +46,13 @@
   - Geändert in 4.15.0: Ohne Mailserver bietet „Benutzer anlegen“ keine Einladung per E-Mail an, das Kennwort ist vorgewählt.
   - Geändert in 4.29.0: Boards mit Mitbesitzern gehen beim Löschen eines Kontos an diese ([REQ-BOARD-021](08-boards-teilen.md)); der Dialog weist darauf hin.
   - Geändert in 4.55.1: „Sperre übernehmen“ macht aus einer Sperre der Benutzerverwaltung (SCIM) eine der Administration; dann hebt SCIM sie nicht mehr auf. Beim Herabstufen enden lokale Sitzungen, wenn sich nur die Administration lokal anmelden darf.
+  - Geändert in 4.55.2: Lässt sich beim Löschen eines Kontos samt Boards ein Board nicht löschen, liegt es im Papierkorb der löschenden Person. Die übrigen werden gelöscht, das Sicherheitsprotokoll nennt die Zahl.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Name der Instanz, öffentliche Adresse (für Links in E-Mails), Registrierungsmodus, Benachrichtigung der Admins über wartende Registrierungen.
+  - Geändert in 4.55.2: Hat inzwischen jemand anderes denselben Bereich geändert, wird ein Formular der Administration abgelehnt, statt die fremde Änderung zu überschreiben. Schickt eine Anfrage mehrere Bereiche, werden alle gespeichert oder keiner. Seiten aus der Zeit vor dem Upgrade bitten um Neuladen.
 
 ### REQ-ADMIN-005 Sicherheitseinstellungen
 - **Seit:** 3.0.0, erweitert in 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt
