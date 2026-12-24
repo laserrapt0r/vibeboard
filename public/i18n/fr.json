@@ -6945,5 +6945,13 @@
 "Die Aufnahme ließ sich nicht verarbeiten. Es wurde nichts gespeichert.": "L’enregistrement n’a pas pu être traité. Rien n’a été enregistré.",
 "Die Tonspur ist beschädigt oder hat ein unbekanntes Format.": "La piste audio est endommagée ou a un format inconnu.",
 "Gerade werden viele Aufnahmen verarbeitet. Bitte versuche es gleich noch einmal.": "De nombreux enregistrements sont en cours de traitement. Réessaie dans un instant.",
-"Die Aufzeichnung gibt es nicht mehr.": "L’enregistrement n’existe plus."
+"Die Aufzeichnung gibt es nicht mehr.": "L’enregistrement n’existe plus.",
+"Eingerichtet von {0}": "Configuré par {0}",
+"Ruht: Die zuständige Person verwaltet dieses Team nicht mehr. Mit „Testen“ übernimmst du den Webhook.": "En pause : la personne responsable ne gère plus cette équipe. Avec « Tester », tu reprends le webhook.",
+"Deine Rechte haben sich gerade geändert. Bitte versuche es noch einmal.": "Tes droits viennent de changer. Réessaie.",
+"Ein Ticket ließ sich nicht vollständig aktualisieren.": "Un ticket n’a pas pu être entièrement mis à jour.",
+"Zu einem Ticket gibt es mehrere Karten. Es wurde nicht abgeglichen.": "Plusieurs cartes correspondent au même ticket. Il n’a pas été synchronisé.",
+"Während des privaten Modus entsteht kein Vorschaubild.": "Aucun aperçu n’est créé pendant le mode privé.",
+"Konto über SCIM entsperrt": "Compte réactivé via SCIM",
+"Webhook eines Teams ruht: Zuständige Person verwaltet es nicht mehr": "Webhook d’une équipe en pause : la personne responsable ne la gère plus"
 }

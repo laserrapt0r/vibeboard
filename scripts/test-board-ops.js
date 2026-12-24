@@ -34,7 +34,7 @@ function person(b, uid, role) {
 }
 const card = (id, o = {}) => ({ id, type: 'card', x: 0, y: 0, w: 250, h: 150, title: id, z: 1, author: '', ...o });
 const frame = (id, x, o = {}) => ({ id, type: 'frame', x, y: 0, w: 400, h: 300, title: id, z: 0, ...o });
-const send = (b, who, ...ops) => boards.applyOps(b, boards.expandPatches(b, ops, who.uid), who);
+const send = (b, who, ...ops) => boards.applyOps(b, boards.expandPatches(b, ops, who.uid, boards.unknownTo(b, who.uid, who.role)), who);
 const LOCKED = { layers: [{ id: 'l_fest', name: 'Fest', locked: true }, { id: 'l_frei', name: 'Frei', locked: false }] };
 const unlock = (b) => (b.session.layers = b.session.layers.map((l) => ({ ...l, locked: false })));
 const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, ...o });
@@ -230,6 +230,17 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     unlock(b);
     await trackers.sync(b.id);
     assert.deepStrictEqual([title('t1'), title('t2'), pushed.join(), note], ['fern', 'lokal', 'T-2', ''], 'nach dem Entsperren kommt beides nach');
+    // Den Hinweis lesen alle, die bearbeiten dürfen: Zu verborgenen Karten nennt er weder Ticket noch Grund
+    global.fetch = async (url, o) => (o.method === 'PUT' ? { status: 400, ok: false, json: async () => ({ errorMessages: ['GRUND'] }), text: async () => 'GRUND' }
+      : { status: 200, ok: true, json: async () => ({ total: 1, issues: [{ key: 'T-3', fields: { summary: 'fern', updated: 'b', status: { name: 'Offen' } } }] }) });
+    b.elements.set('t3', { ...b.elements.get('t3'), title: 'von hier' });
+    await trackers.sync(b.id);
+    assert.ok(note.startsWith('T-3: '), `Gegenprobe, sichtbare Karte: ${note}`);
+    b.elements.set('t3', { ...b.elements.get('t3'), title: 'noch einmal' });
+    b.elements.set('zu', frame('zu', 0, { concealed: true, w: 5000, h: 5000, x: -100, y: -100 }));
+    b.seq++;
+    await trackers.sync(b.id);
+    assert.strictEqual(note, 'Ein Ticket ließ sich nicht vollständig aktualisieren.', 'verborgene Karte');
     global.fetch = real;
     db.one = async () => null;
   }
@@ -802,7 +813,8 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     await files.remove(b, 'datei-neu', who('2', 'editor'), all);
 
     // Wer eine Datei an ein Element hängen darf
-    const ed = { ...person(b, 3, 'editor'), files: new Set(['datei-ebene', 'datei-geheim', 'datei-andere', 'datei-frei']) };
+    const known = (...list) => new Map(list.map((x) => [x, { id: x, by: '2', open: false }]));
+    const ed = { ...person(b, 3, 'editor'), files: known('datei-ebene', 'datei-geheim', 'datei-andere', 'datei-frei') };
     const put = (el, by = ed) => send(b, by, { op: 'upsert', el });
     add('geheim', file('g1', 'datei-geheim', 5010));
     put(file('neu1', 'datei-ebene'));
@@ -810,7 +822,21 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     put(file('neu3', 'datei-fremdes-board'));
     put(file('neu4', 'datei-frei'));
     put(file('neu5', 'datei-ebene'), { ...ed, files: undefined });
-    assert.deepStrictEqual(['neu1', 'neu2', 'neu3', 'neu4', 'neu5'].map((id) => b.elements.get(id).fileId), ['datei-ebene', undefined, undefined, 'datei-frei', undefined], 'nur Dateien dieses Boards, die die Person sehen kann');
+    assert.deepStrictEqual(['neu1', 'neu2', 'neu3', 'neu4', 'neu5'].map((id) => b.elements.get(id).fileId), ['datei-ebene', undefined, undefined, undefined, undefined], 'nur Dateien dieses Boards, die die Person sehen kann');
+    // Ohne Element auf dem Board: hochladende Person, Besitzer, und wer sie schon vor sich hatte
+    const may = (uid, role, more = {}, at = b) => boards.mayOpenFile(at, { id: 'datei-frei', by: '2', open: false, ...more }, uid, role);
+    assert.deepStrictEqual([may('2', 'editor'), may('1', 'owner'), may('3', 'editor'), may('3', 'editor', { open: true }), may('3', 'editor', { by: null })], [true, true, false, true, false], 'Datei ohne Element');
+    boards.showedFile(b, '3', 'datei-frei');
+    assert.ok(may('3', 'viewer') && !may('4', 'viewer'), 'nur wem ein alter Stand sie zeigte');
+    add('versteckt', file('v1', 'datei-frei', 5010));
+    assert.ok(!may('3', 'viewer', { open: true }) && !may('2', 'editor') && may('1', 'owner'), 'liegt sie im verborgenen Bereich, zählt nur das');
+    b.elements.delete('v1');
+    b.shownFiles.clear();
+    // Eben offen gelöscht: Ausschneiden und Einfügen geht für alle, die sie sahen. Verborgen gelöscht: nur für die Moderation
+    add('schnitt', file('s1', 'datei-frei'), file('s2', 'datei-tief', 5010));
+    send(b, who('1', 'owner'), { op: 'delete', id: 's1' }, { op: 'delete', id: 's2' });
+    assert.ok(may('3', 'editor') && !may('3', 'editor', { id: 'datei-tief' }) && may('1', 'owner', { id: 'datei-tief' }), 'nach dem Löschen');
+    b.deletedMeta.clear();
     const back = send(b, ed, { op: 'patch', id: 'neu1', set: { fileId: 'datei-geheim', x: 7 } });
     assert.ok(b.elements.get('neu1').fileId === 'datei-ebene' && b.elements.get('neu1').x === 0 && back.revert[0].el.fileId === 'datei-ebene', 'auch nicht nachträglich');
     send(b, ed, { op: 'patch', id: 'neu1', set: { x: 9 } });
@@ -820,14 +846,14 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(b.elements.get('neu1').fileId, 'datei-ebene', 'Rückgängig behält die Datei');
     // Rückgängig auch, wenn die Datei inzwischen nur noch in einem verborgenen Bereich liegt
     add('nur', file('sicht', 'datei-nur'), file('zu2', 'datei-nur', 5020));
-    ed.files.add('datei-nur');
+    ed.files.set('datei-nur', { id: 'datei-nur', by: '2', open: false });
     send(b, ed, { op: 'delete', id: 'sicht' });
     put(file('anders', 'datei-nur'));
     put(file('sicht', 'datei-nur'));
     assert.ok(!b.elements.get('anders').fileId && b.elements.get('sicht').fileId === 'datei-nur', 'das eigene gelöschte Element ja, ein neues nicht');
     // Eine gelöschte Datei hängt danach niemand mehr an, auch nicht mit einer älteren Prüfung
     add('eben', file('eb', 'datei-eben'));
-    ed.files.add('datei-eben');
+    ed.files.set('datei-eben', { id: 'datei-eben', by: '2', open: false });
     await files.remove(b, 'datei-eben', who('1', 'owner'), all);
     put(file('spaet', 'datei-eben'));
     assert.ok(!b.elements.get('spaet').fileId, 'gleichzeitig gelöschte Datei');
@@ -1626,17 +1652,27 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
   {
     const b = board([frame('zu', 0, { concealed: true }), { id: 'drin', type: 'sticky', x: 10, y: 10, w: 20, h: 20, text: 'verborgen', z: 1 }]);
     const owner = person(b, 1, 'owner');
-    person(b, 2, 'viewer');
+    person(b, 2, 'editor');
     person(b, 3, 'contributor');
+    person(b, 4, 'viewer');
+    person(b, 5, 'commenter');
     send(b, owner, { op: 'moderation', active: true });
     const add = (id, o = {}) => (boards.applyOps(b, [{ op: 'moderation', addFacilitator: id }], { ...owner, ...o }), b.session.moderation.facilitators);
-    for (const id of ['0', '00', '007', '3', '99', '-1', 'x', {}]) assert.deepStrictEqual(add(id), ['1'], `eingetragen: ${id}`);
+    for (const id of ['0', '00', '007', '3', '4', '5', '99', '-1', 'x', {}]) assert.deepStrictEqual(add(id), ['1'], `eingetragen: ${id}`);
     assert.deepStrictEqual(add('2'), ['1', '2'], 'anwesende Person');
     assert.deepStrictEqual(add('7', { facilitators: new Set(['7']) }), ['1', '2', '7'], 'Mitglied, gerade nicht da');
     // Inkognito: Ob es gelingt, verriete sonst, wer da ist
     send(b, owner, { op: 'moderation', removeFacilitator: '2' });
     b.session.incognito = { active: true };
     assert.ok(boards.isIncognito(b) && !add('2').includes('2') && add('2', { facilitators: new Set(['2']) }).includes('2'), 'Inkognito');
+    b.session.incognito = null;
+    // Mit dem Recht zu bearbeiten endet auch die Moderation: sofort in der Wirkung, und beim nächsten Verbinden im Eintrag
+    const drin = b.elements.get('drin'), roles = ['editor', 'commenter', 'viewer', 'contributor', null, undefined];
+    assert.deepStrictEqual(roles.map((r) => boards.isFacilitator(b, '2', r)), [true, false, false, false, false, false], 'Moderieren verlangt das Recht zu bearbeiten');
+    assert.deepStrictEqual(roles.map((r) => boards.canSeeElement(b, drin, '2', r)), [true, false, false, false, false, false], 'Verborgenes ebenso');
+    boards.join(b.id, 'wieder', { ...person(b, 2, 'viewer'), user: { name: 'P2', clientId: 'wieder' } });
+    assert.ok(!b.session.moderation.facilitators.includes('2') && b.session.moderation.facilitators.includes('7'), 'der Eintrag endet mit');
+    assert.ok(!boards.isFacilitator(b, '2', 'editor'), 'eine spätere Hochstufung bringt ihn nicht zurück');
   }
 
   /* ---- Felder für Menschen ohne Zugriff: Neue müssen bewusst eingeordnet werden ---- */
@@ -2675,14 +2711,24 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const open = await attempt(true);
     files.existing = async () => {
       boards.kickUser(open.b.id, 7);
-      return new Set();
+      return new Map();
     };
     assert.strictEqual((await write(open.b)).status, 409, 'Änderung läuft nach dem Entzug durch');
     assert.strictEqual(open.b.elements.get('e1').text, 'alt', 'Änderung nach dem Entzug angekommen');
+    // Serie: Ob es eine vorherige Retro gibt, erfährt nur, wer sie öffnen darf. Ihre Kennung nennt der Server nie.
+    for (const allowed of [true, false]) {
+      const b = board([]);
+      b.prevRetroId = 'vorgaenger-kennung';
+      auth.freshUser = async () => user;
+      boards.access = async (id) => ({ board: { id, name: 'x', link_access: 'private' }, role: id === b.id ? 'editor' : allowed ? 'viewer' : null });
+      const hello = JSON.parse((await call('GET', `/api/boards/${b.id}/events?client=serie7&incognito=1&transport=poll`)).res.text).messages[0];
+      assert.ok(hello.board.prevRetro === allowed && !JSON.stringify(hello).includes('vorgaenger-kennung'), `Serie: Zugriff ${allowed}`);
+    }
     boards.access = real.access;
     files.existing = real.existing;
     Object.assign(auth, { requireUser: real.requireUser, freshUser: real.freshUser });
   }
+  await require('./rights-cases').inMemory({ board, person, send, card, frame });
   console.log('Board-Operationen: bestanden');
   process.exit(0);
 })().catch((e) => {

@@ -165,7 +165,7 @@ function renderBar() {
 app.on('touchPick', () => app.session.retro?.active && renderBar());
 
 function openStart() {
-  const hasPrev = !!app.prevRetroId;
+  const hasPrev = !!app.prevRetro;
   const checks = Object.entries(STEPS).map(([id, s]) => {
     const cb = h('input', { type: 'checkbox', value: id, checked: id !== 'review' || hasPrev });
     return { id, cb, el: h('label', { class: 'check' }, cb, `${s.icon} ${s.label}`, id === 'review' && !hasPrev ? h('span', { class: 'muted small' }, T(' (keine frühere Retro verknüpft)')) : null) };
@@ -672,7 +672,7 @@ app.on('render', throttle(() => {
   }
 }, 600));
 app.on('loaded', () => {
-  if (app.prevRetroId && !sessionStorage.getItem('seriesHint:' + app.boardId)) {
+  if (app.prevRetro && !sessionStorage.getItem('seriesHint:' + app.boardId)) {
     sessionStorage.setItem('seriesHint:' + app.boardId, '1');
     toast(T('Diese Retro gehört zu einer Serie – offene Maßnahmen der letzten Retro findest du unter „Maßnahmen“.'), 5000, { label: T('Anzeigen'), onClick: () => showSidePanel('actions') });
   }

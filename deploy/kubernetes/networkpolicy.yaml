@@ -1,4 +1,5 @@
-# Database and virus scanner accept connections only from the app.
+# Database and virus scanner accept connections only from the app. The scanner opens uploaded files, so its own outgoing
+# traffic is limited to name resolution and the signature download.
 # Takes effect only if the cluster's network plugin enforces NetworkPolicies.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -25,7 +26,7 @@ spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/name: clamav
-  policyTypes: ["Ingress"]
+  policyTypes: ["Ingress", "Egress"]
   ingress:
     - from:
         - podSelector:
@@ -33,3 +34,9 @@ spec:
               app.kubernetes.io/name: vibeboard
       ports:
         - port: 3310
+  egress:
+    - ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+        - { port: 80, protocol: TCP }
+        - { port: 443, protocol: TCP }

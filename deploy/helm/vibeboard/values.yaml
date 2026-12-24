@@ -133,10 +133,16 @@ kerberos:
   # ConfigMap with the key krb5.conf
   configMap: ""
 
-# Database and virus scanner accept connections only from the app.
+# Database, virus scanner and Office converter accept connections only from the app. The converter gets no outgoing
+# traffic at all, the scanner only name resolution and its signature download.
 # Takes effect only if the cluster's network plugin enforces NetworkPolicies.
 networkPolicy:
   enabled: true
+  # Who may connect to the app itself, as NetworkPolicy peers. Empty: every pod in the cluster can. Name your ingress
+  # controller here, for example:
+  #   - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+  # "helm test" connects from this release's namespace; allow that too if you use it.
+  appFrom: []
 
 resources:
   requests:

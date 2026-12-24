@@ -51,6 +51,7 @@
     - Die Hinweise sperren nichts, gelten nicht für anonyme Beiträge und verschwinden nach spätestens 12 Sekunden von selbst, wenn die Verbindung abreißt.
   - Geändert in 4.14.0: Im Long-Polling erkennt der Server selbst, dass eine Abfrage abgerissen ist: Weggegangene verschwinden nach rund 4 Sekunden, auch nach einem Absturz des Tabs. Nur wenn die Verbindung gerade zwischen zwei Abfragen lag, dauert es wie zuvor bis zu 75 Sekunden.
   - Geändert in 4.21.0: Avatare von Personen mit gehobener Hand stehen vorn (REQ-COLLAB-022).
+  - Geändert in 4.55.1: Rolle und Bearbeitungsstand anderer Anwesender erfahren nur Personen, die das Board bearbeiten dürfen.
 
 ### REQ-COLLAB-005 Folgen und Zusammenholen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -122,6 +123,7 @@
   - Geändert in 4.41.0: Auch „@Alle“ (REQ-COLLAB-030), Erwähnungen in Elementen (REQ-COLLAB-033) und abgelaufene Fristen von Prüfungen (REQ-COLLAB-018) benachrichtigen.
   - Geändert in 4.46.0: Meldungen zu einem Board erscheinen nur, solange die Person es öffnen könnte. Nach dem Entzug des Zugriffs und im Papierkorb fehlen sie samt Auszug und zählen nicht als ungelesen; mit dem Zugriff kommen sie wieder.
   - Geändert in 4.52.0: Wer Boards in einem Arbeitsbereich besitzt, erfährt in der Glocke, wenn dort jemand dazukommt oder mehr Rechte erhält ([REQ-BOARD-036](08-boards-teilen.md)).
+  - Geändert in 4.55.1: Meldungen zu Kommentaren nennen keinen Auszug mehr, sobald der Kommentar verborgen oder gelöscht ist.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -134,6 +136,7 @@
   - Seit dem letzten Besuch (gemeint ist das Ende des Besuchs; ein erneutes Verbinden innerhalb von 30 Minuten zählt nicht als neuer Besuch): Beim Öffnen zeigt ein Hinweis, wie viele Elemente andere geändert haben; „Anzeigen“ öffnet das Panel, markiert die Elemente auf der Leinwand und springt zu ihnen. Im Panel sind neue Einträge markiert, der letzte Besuch ist als Trenner sichtbar.
   - Einträge werden nach 90 Tagen gelöscht, höchstens 2000 je Board.
   - Geändert in 4.27.0: Gelöschte Elemente lassen sich hier wiederherstellen, siehe REQ-COLLAB-025.
+  - Geändert in 4.55.1: Was später verborgen wird, verliert seinen Auszug im Verlauf, auch in schon gespeicherten Einträgen. Gäste erhalten keine Kennungen anderer Personen.
 
 ### REQ-COLLAB-012 Geführte Aufzeichnungen (Rundgänge)
 - **Seit:** 3.7.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -190,6 +193,7 @@
   - Geändert in 4.3.1: Sind Webhooks abgeschaltet, sind die Menüpunkte für Person und Team deaktiviert.
   - Geändert in 4.17.0: Eigene Webhooks lassen sich auch für Prüfungen abonnieren.
   - Geändert in 4.21.0: Erwähnungen und Antworten im Board-Chat gehen an dieselben Webhooks wie die in Kommentaren.
+  - Geändert in 4.55.1: Der Webhook eines Teams ruht, sobald die Person, die ihn eingerichtet hat, das Team nicht mehr verwaltet oder ihr Konto endet. Die Liste zeigt, wer ihn eingerichtet hat und ob er ruht; „Testen“ übernimmt ihn. Das Ruhen steht im Sicherheitsprotokoll.
 
 ### REQ-COLLAB-018 Prüfungen
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -211,6 +215,7 @@
   - Geändert in 4.41.0: Zur Prüfung eines Frames gehört, was mit dem Mittelpunkt darin liegt, dazu Verbinder mit beiden Enden darin. Nur das ist gesperrt, und nur seine Änderung hebt eine Genehmigung auf. Was bloß in den Frame ragt, gehört nicht dazu.
   - Geändert in 4.41.0: Nach Ablauf der Frist werden alle, die noch nicht entschieden haben und das Element sehen dürfen, einmal erinnert. Beim erneuten Vorlegen beginnt das neu; eine laufende Frist ist dort vorbelegt und bleibt, wenn niemand sie ändert.
   - Geändert in 4.41.0: Ein genehmigter Frame lässt sich als PDF speichern, solange sein Inhalt der genehmigte ist. Das PDF enthält nur, was zur Prüfung gehört: Hineinragendes fehlt, ebenso die Zahlen eines Diagramms, dessen Tabelle außerhalb liegt. Hintergrundfarbe sowie Namen und Anzeige der Kartenfelder kommen vom heutigen Board. Es gelten die Regeln für Exporte.
+  - Geändert in 4.55.1: Prüfungen zu gelöschten Elementen sehen nur noch Anfordernde, Prüfende, Besitzer und Moderierende; lag das Element in einem verborgenen oder privaten Bereich, nur Besitzer und Moderierende.
 
 ### REQ-COLLAB-019 Gleichzeitige Änderungen am selben Element
 - **Seit:** 4.6.0 · **Priorität:** Muss · **Status:** umgesetzt

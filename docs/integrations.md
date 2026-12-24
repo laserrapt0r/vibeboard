@@ -45,6 +45,7 @@ docker compose --profile office up -d
 ```
 
 and set `OFFICE_CONVERTER_URL=http://gotenberg:3000` in `.env`. Gotenberg needs about 1 GB of memory.
+It runs in its own network without internet access and is reachable only from vibeboard.
 
 ## Encrypted credentials
 

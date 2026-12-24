@@ -1494,7 +1494,7 @@ export function initCollab() {
     }
     app.sync.texts.reconnected();
     app.name = msg.board.name;
-    app.prevRetroId = msg.board.prevRetroId || null;
+    app.prevRetro = !!msg.board.prevRetro; // gehört zu einer Serie, und die vorherige Retro darf diese Person öffnen
     app.session = msg.board.session || { timer: null, voting: null };
     setIncognito(incognito());
     setPeers(msg.peers);

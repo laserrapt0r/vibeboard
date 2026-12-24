@@ -150,7 +150,7 @@ async function renderRegister() {
   // Einladungslink: Adresse und Hinweis, wer was teilen möchte
   const inviteToken = new URLSearchParams(location.search).get('invite') || '';
   let invite = null;
-  if (inviteToken) invite = await api('/api/invites/' + encodeURIComponent(inviteToken)).catch(() => null);
+  if (inviteToken) invite = await api('/api/invites/info', { method: 'POST', body: { token: inviteToken } }).catch(() => null);
   if (config.registration === 'closed') {
     shell(T('Registrierung nicht möglich'), config.registrationReason || T('Neue Konten können derzeit nur von einem Administrator angelegt werden.'), toLogin());
     return;

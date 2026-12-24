@@ -422,7 +422,11 @@ docker compose --profile mailtest up -d                           # zusätzlich 
 ```
 
 Mit dem Profil `mailtest` trägst du in der Administration den SMTP-Server `mailpit`, Port `1025`, Verschlüsselung
-„keine“ ein. Alle Mails erscheinen dann unter http://localhost:8025.
+„keine“ ein. Alle Mails erscheinen dann unter http://localhost:8025, erreichbar nur auf dem Rechner, auf dem Docker läuft.
+
+Die mitgelieferte Datenbank läuft mit einem Benutzer, der auf diesem PostgreSQL-Server alle Rechte hat. Ihr Port ist nicht
+veröffentlicht, nur die Anwendung erreicht sie. Auf einem gemeinsam genutzten oder vorhandenen Server lege einen eigenen
+Benutzer an, dem nur die Datenbank von vibeboard gehört.
 
 ### Ohne Docker
 

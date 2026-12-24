@@ -221,8 +221,8 @@ async function handle(req, res, reqId) {
   req._res = res; // für die Kopfzeile zur Leerlaufgrenze (lib/auth.js)
   try {
     const url = new URL(req.url, 'http://localhost');
-    // Gastlink-Tokens stehen im Pfad – im Protokoll maskieren
-    pathname = url.pathname.replace(/^(\/g\/|\/api\/guest\/)(?!join$)[^/]+/, '$1***');
+    // Kennungen im Pfad, die allein schon Zugang geben (Gastlink, Einladung, Export einer Aufbewahrung) – im Protokoll maskieren
+    pathname = url.pathname.replace(/^(\/g\/|\/api\/guest\/|\/api\/invites\/|\/api\/admin\/hold-export\/)(?!(join|info)$)[^/]+/, '$1***');
     // SCIM kommt vom Identitätsanbieter und hat ein eigenes Token
     if (url.pathname.startsWith('/scim/v2')) return await scim.handle(req, res, url);
     // Öffentliche API: eigener Router, Anmeldung nur mit Zugriffstoken. Cookies liest sie nicht, darum braucht sie keinen CSRF-Header:

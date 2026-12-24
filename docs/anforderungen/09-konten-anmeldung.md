@@ -84,6 +84,7 @@
   - Abmelden, Kennwortwechsel und Deaktivierung beenden auch offene Live-Verbindungen der betroffenen Sitzungen.
   - Geändert in 4.21.0: „Alle anderen Geräte abmelden“ lässt Zugriffstokens bestehen, der Dialog sagt das und bietet daneben den Widerruf an (REQ-AUTH-016).
   - Geändert in 4.36.0: Zusätzlich lässt sich eine kurze Leerlaufzeit einstellen (REQ-AUTH-017). Die Fristen von 30 und 14 Tagen gelten daneben weiter.
+  - Geändert in 4.55.1: Mit dem Ablauf einer Sitzung enden auch ihre offenen Verbindungen zu Boards.
 
 ### REQ-AUTH-010 Anmeldung über Keycloak
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -126,6 +127,7 @@
   - Wird ein unbestätigtes Konto verknüpft, verliert es sein Kennwort, seine Sitzungen und offene Links (Schutz vor vorab angelegten Konten).
   - Solange eine externe Methode aktiv ist, lässt sich das letzte aktive Admin-Konto mit lokalem Kennwort weder deaktivieren noch herabstufen oder löschen.
   - Extern angemeldete Sitzungen gelten einstellbar kürzer (Standard: 7 Tage), damit im Verzeichnis gesperrte Personen herausfallen.
+  - Geändert in 4.55.1: Ändert sich die Rolle durch eine Gruppe des Anmeldedienstes oder wird ein unbestätigtes Konto übernommen, enden offene Verbindungen zu Boards sofort.
 
 ### REQ-AUTH-014 Anmeldung über SAML
 - **Seit:** 4.4.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -141,6 +143,7 @@
   - Zugriff nur mit Token aus der Administration; gespeichert wird nur sein Hash, angezeigt wird es einmal.
   - DELETE sperrt, statt zu löschen: Boards bleiben, Sitzungen enden sofort. Das letzte lokale Admin-Konto lässt sich nicht sperren, die Adresse lokaler Admins nicht ändern. Gruppen werden nicht übertragen.
   - Geändert in 4.28.1: Übernimmt SCIM ein noch unbestätigtes Konto, verliert es Kennwort, Sitzungen und offene Links.
+  - Geändert in 4.55.1: SCIM hebt nur Sperren auf, die über SCIM entstanden sind, nie eine der Administration. Schon vorher gesperrte Konten gelten als von der Administration gesperrt, soweit das Sicherheitsprotokoll nichts anderes belegt. Das Entsperren steht im Sicherheitsprotokoll.
 
 ### REQ-AUTH-016 Persönliche Zugriffstokens
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -154,6 +157,7 @@
   - Alle Tokens werden widerrufen bei Kennwortwechsel, Zurücksetzen, neuem Kennwort durch die Administration, Sperren des Kontos (auch über SCIM) und wenn die Administration alle Sitzungen beendet. Mit dem Konto werden sie gelöscht. Entsperren belebt sie nicht wieder.
   - Anlegen und Widerrufen stehen im Sicherheitsprotokoll, ohne Klartext und Hash. Über ein neues Token informiert eine E-Mail.
   - Abgelaufene Tokens werden 30 Tage nach Ablauf gelöscht.
+  - Geändert in 4.55.1: Wird ein Konto extern verwaltet oder die lokale Anmeldung auf die Administration beschränkt, gelten vorhandene Tokens höchstens noch 30 Tage.
 
 ### REQ-AUTH-017 Abmeldung nach Untätigkeit
 - **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -178,6 +182,7 @@
   - Warten noch Änderungen, wird der Inhalt verdeckt und erklärt. Meldet sich die erste Person wieder an, werden sie gespeichert. Verworfen werden sie nur auf ausdrücklichen Wunsch.
   - Wartet nichts, öffnet sich die Übersicht der neuen Person.
   - Ein Konto gilt gegenüber einem Gastzugang als andere Person. Änderungen des Gasts lassen sich danach in diesem Browser nicht mehr speichern, weil sein Zugang endet; die Seite sagt das.
+  - Geändert in 4.55.1: Beim Abmelden entfernt der Browser auch gemerkte Ansichten einzelner Boards.
 
 ### REQ-AUTH-019 Profilbild und Kurzbeschreibung
 - **Seit:** 4.41.0 · **Priorität:** Kann · **Status:** umgesetzt

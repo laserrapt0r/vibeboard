@@ -72,6 +72,31 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     server.close();
   }
 
+  /* ---- Während des Auslieferns endet das Recht ---- */
+  {
+    const size = 40 * PIECE; // mehr, als in die Puffer der Verbindung passt
+    let checks = 0, allow = Infinity;
+    const server = http.createServer((req, res) => sendStored(req, res, {
+      user: { id: '1' }, boardId: 'b', size, version: 'v1', headers: {}, read: async (from, length) => Buffer.alloc(length), againMs: 0,
+      again: async () => {
+        if (++checks > allow) throw new Error('kein Recht mehr');
+      },
+    })).listen(0);
+    await new Promise((r) => server.once('listening', r));
+    const load = () => new Promise((resolve) => http.get({ port: server.address().port, agent: false }, (res) => {
+      let n = 0;
+      res.on('data', (d) => (n += d.length));
+      res.on('error', () => {});
+      res.on('close', () => resolve({ n, complete: res.complete }));
+    }));
+    assert.deepStrictEqual(await load(), { n: size, complete: true }, 'mit Recht: vollständig');
+    assert.strictEqual(checks, 39, 'geprüft vor jedem weiteren Stück');
+    [checks, allow] = [0, 3];
+    const cut = await load();
+    assert.ok(!cut.complete && cut.n <= 4 * PIECE, `nach dem Entzug kommt nichts mehr: ${cut.n}`);
+    server.close();
+  }
+
   /* ---- Plätze ---- */
   {
     const run = gate(2, { mine: 'eigene', busy: 'alle' });

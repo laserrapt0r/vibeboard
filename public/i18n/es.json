@@ -6945,5 +6945,13 @@
 "Die Aufnahme ließ sich nicht verarbeiten. Es wurde nichts gespeichert.": "No se ha podido procesar la grabación. No se ha guardado nada.",
 "Die Tonspur ist beschädigt oder hat ein unbekanntes Format.": "La pista de audio está dañada o tiene un formato desconocido.",
 "Gerade werden viele Aufnahmen verarbeitet. Bitte versuche es gleich noch einmal.": "En este momento se están procesando muchas grabaciones. Inténtalo de nuevo enseguida.",
-"Die Aufzeichnung gibt es nicht mehr.": "La grabación ya no existe."
+"Die Aufzeichnung gibt es nicht mehr.": "La grabación ya no existe.",
+"Eingerichtet von {0}": "Configurado por {0}",
+"Ruht: Die zuständige Person verwaltet dieses Team nicht mehr. Mit „Testen“ übernimmst du den Webhook.": "En pausa: la persona responsable ya no administra este equipo. Con «Probar» asumes el webhook.",
+"Deine Rechte haben sich gerade geändert. Bitte versuche es noch einmal.": "Tus permisos acaban de cambiar. Inténtalo de nuevo.",
+"Ein Ticket ließ sich nicht vollständig aktualisieren.": "No se pudo actualizar por completo un ticket.",
+"Zu einem Ticket gibt es mehrere Karten. Es wurde nicht abgeglichen.": "Hay varias tarjetas para un mismo ticket. No se ha sincronizado.",
+"Während des privaten Modus entsteht kein Vorschaubild.": "Durante el modo privado no se crea ninguna miniatura.",
+"Konto über SCIM entsperrt": "Cuenta reactivada mediante SCIM",
+"Webhook eines Teams ruht: Zuständige Person verwaltet es nicht mehr": "Webhook de un equipo en pausa: la persona responsable ya no lo administra"
 }

@@ -6945,5 +6945,13 @@
 "Die Aufnahme ließ sich nicht verarbeiten. Es wurde nichts gespeichert.": "The recording could not be processed. Nothing was saved.",
 "Die Tonspur ist beschädigt oder hat ein unbekanntes Format.": "The audio track is corrupted or has an unknown format.",
 "Gerade werden viele Aufnahmen verarbeitet. Bitte versuche es gleich noch einmal.": "Many recordings are being processed right now. Please try again in a moment.",
-"Die Aufzeichnung gibt es nicht mehr.": "The recording no longer exists."
+"Die Aufzeichnung gibt es nicht mehr.": "The recording no longer exists.",
+"Eingerichtet von {0}": "Set up by {0}",
+"Ruht: Die zuständige Person verwaltet dieses Team nicht mehr. Mit „Testen“ übernimmst du den Webhook.": "Paused: the person responsible no longer manages this team. Use “Test” to take over the webhook.",
+"Deine Rechte haben sich gerade geändert. Bitte versuche es noch einmal.": "Your permissions have just changed. Please try again.",
+"Ein Ticket ließ sich nicht vollständig aktualisieren.": "A ticket could not be fully updated.",
+"Zu einem Ticket gibt es mehrere Karten. Es wurde nicht abgeglichen.": "There are several cards for one ticket. It was not synced.",
+"Während des privaten Modus entsteht kein Vorschaubild.": "No thumbnail is created during private mode.",
+"Konto über SCIM entsperrt": "Account re-enabled via SCIM",
+"Webhook eines Teams ruht: Zuständige Person verwaltet es nicht mehr": "Team webhook paused: the person responsible no longer manages the team"
 }

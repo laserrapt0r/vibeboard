@@ -656,8 +656,21 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
 // Beitrag eines Kommentars in einer Zeile; ein Bild ohne Text bekommt ein Zeichen (wie messageLabel in lib/activity.js)
 export const messageLabel = (m) => String(m?.text || (m?.images?.length ? '🖼️' : m?.voice ? '🎤' : ''));
 
+// Nach dem Abmelden verrät dieser Browser der nächsten Person nicht, auf welchen Boards die vorige war. Allgemeine Vorlieben (Design, Farben)
+// bleiben. Vermerkt wird danach nichts mehr, denn beim Verlassen der Seite speichern manche Ansichten noch ihren Stand.
+const BOARD_PREF = /^vibeboard\.(view|views|layersOff|pins|kanbanBy|kanbanRows|timelineBy|matrixCols|matrixRows|cardsHideEmpty)\.|^vibeboard\.dashView$/;
+let forgotten = false;
+export function forgetBoards() {
+  forgotten = true;
+  try {
+    for (const key of Object.keys(localStorage)) if (BOARD_PREF.test(key)) localStorage.removeItem(key);
+    sessionStorage.clear();
+  } catch {}
+}
+
 export async function logout() {
   const r = await api('/api/auth/logout', { method: 'POST' }).catch(() => null);
+  forgetBoards();
   location.href = (r && r.redirect) || '/login?loggedout=1';
 }
 
@@ -671,6 +684,7 @@ export function loadPref(key, def) {
 }
 
 export function savePref(key, val) {
+  if (forgotten && BOARD_PREF.test('vibeboard.' + key)) return;
   try {
     localStorage.setItem('vibeboard.' + key, JSON.stringify(val));
   } catch {}

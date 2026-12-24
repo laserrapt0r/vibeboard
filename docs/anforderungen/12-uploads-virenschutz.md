@@ -83,6 +83,7 @@
   - Eine Datei, die noch auf keinem Element liegt und vor weniger als zehn Minuten hochgeladen wurde, kann nur löschen, wer sie hochgeladen hat.
   - Steckt die Datei in einem privaten Beitrag einer anderen Person, erfährt der Besitzer diesen Grund und kann sie nach dem Aufdecken löschen.
   - Ein Element verweist nur auf Dateien dieses Boards, die die Person sehen darf. Das prüft der Server beim Anlegen und bei jeder Änderung. Ein vorhandenes Element wird weder zur Datei noch von einer Datei zu etwas anderem. Während des Löschens nimmt er keine neuen Verweise auf die Datei an.
+  - Geändert in 4.55.1: Eine Datei ohne Element auf dem Board können auch über ihre Kennung nur die hochladende Person und der Besitzer abrufen oder verwenden.
 
 ### REQ-UPL-009 Bilder im Web suchen
 - **Seit:** 4.42.0 · **Priorität:** Kann · **Status:** umgesetzt

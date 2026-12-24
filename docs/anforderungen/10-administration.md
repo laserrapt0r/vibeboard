@@ -119,6 +119,7 @@
   - Geheimnisse werden nie ausgeliefert; ein leeres Feld behält den gespeicherten Wert.
   - Je Methode prüft ein Test die gespeicherten Einstellungen; bei LDAP zeigt er die Zuordnung für eine Beispielperson.
   - Die Benutzerverwaltung zeigt verknüpfte Methoden, gibt Admin-Konten für die Verknüpfung frei und löst Verknüpfungen, sofern ein Kennwort besteht.
+  - Geändert in 4.55.1: Wird die lokale Anmeldung auf die Administration beschränkt, enden bestehende lokale Sitzungen anderer Konten.
 
 ### REQ-ADMIN-012 Designvorgaben
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

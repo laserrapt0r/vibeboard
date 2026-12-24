@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
 const credentialCases = require('./credentials-cases');
+const rights = require('./rights-cases');
 
 const PORT = Number(process.env.ACCESS_PORT) || 3399;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -30,7 +31,7 @@ const PUBLIC = new Map(Object.entries({
   'POST /api/display/code': 'Gerät ohne Anmeldung holt sich einen Code zum Koppeln; ohne Eingabe an einem Board öffnet er nichts, siehe displays()',
   'GET /api/display': 'gekoppeltes Display, geschützt durch das Geheimnis im Kopf; liefert dasselbe wie eine Einbettung und liest keine Sitzung, siehe displays()',
   'DELETE /api/display': 'das Gerät trennt sich selbst, nur mit seinem Geheimnis; ohne Wirkung ohne Kopplung',
-  'GET /api/invites/:token': 'Einladung, geschützt durch das Token',
+  'POST /api/invites/info': 'Einladung, geschützt durch das Token im Körper',
   'POST /api/auth/login': 'Anmeldung', 'POST /api/auth/login/mfa': 'Anmeldung', 'POST /api/auth/logout': 'Abmeldung ohne Wirkung ohne Sitzung',
   'POST /api/auth/register': 'Registrierung', 'POST /api/auth/verify': 'Token', 'POST /api/auth/resend-verification': 'antwortet immer gleich',
   'POST /api/auth/forgot': 'antwortet immer gleich', 'POST /api/auth/reset': 'Token',
@@ -5292,9 +5293,14 @@ async function collaboration(people) {
   // Moderierende heben auf, setzen aber nicht; ohne Moderation gehört die Sperre wieder denen, die angefordert haben
   const setLock = async (p, on) => (await p.call('PATCH', `${url}/reviews/${r1.id}`, { locked: on })).status;
   await O2.send({ op: 'moderation', active: true, addFacilitator: String(people.ids.commenter) });
+  check((await setLock(commenter, false)) === 403, 'Prüfung: Moderation wirkt ohne das Recht zu bearbeiten');
+  const asRole = (role) => owner.json('PATCH', `${url}/members/${people.ids.commenter}`, { role });
+  await asRole('editor');
+  await O2.send({ op: 'moderation', addFacilitator: String(people.ids.commenter) });
   check((await setLock(commenter, false)) === 200 && !(await review()).holds, 'Prüfung: Moderierende heben die Sperre nicht auf');
   check((await setLock(commenter, true)) === 403 && (await setLock(editor, true)) === 403, 'Prüfung: Sperre während der Moderation gesetzt');
   await O2.send({ op: 'moderation', active: false });
+  await asRole('commenter');
   check((await setLock(editor, true)) === 200 && (await review()).holds, 'Prüfung: erneutes Sperren geht nicht');
   // Mahnung: einmal, nur an Ausstehende
   const due = async (p) => (await p.json('GET', '/api/notifications')).items.filter((n) => n.boardId === id && n.kind === 'review_due').length;
@@ -5989,6 +5995,9 @@ async function main() {
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');
+    // Rechte, die während der Anfrage enden, Kennungen anderer Boards und Einzelfälle
+    const tools = { BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PNG, Person, people, ids, list, admin, login, fill, leaks, allowed, check, ownBoard, pollClient, auditEntry };
+    await rights.live(tools);
     // Administration: Geheimnisse werden auch ihr nicht ausgeliefert
     for (const r of list.filter((x) => x.method === 'GET' && x.pattern.startsWith('/api/admin'))) {
       const s = await admin.call('GET', fill(r, ids));
@@ -6003,6 +6012,7 @@ async function main() {
     const scim = await admin.json('POST', '/api/admin/scim/token');
     for (const p of scimPaths) check((await people.anon.call('GET', p)).status === 401, `SCIM ohne Token offen: ${p}`);
     await accountSecurity(admin, scim.token);
+    await rights.accounts({ ...tools, scimToken: scim.token });
     await stop(proc);
     await credentialCases();
     await lostKey();

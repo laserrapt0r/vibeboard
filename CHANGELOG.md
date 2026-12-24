@@ -4,6 +4,29 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.55.1] – 2026-12-24
+
+Ergebnis einer Prüfung aller Zugriffsrechte. Ein Upgrade wird empfohlen.
+
+### Sicherheit
+- **Entzogene Rechte wirken sofort:** Der Server prüft Sitzung, Konto und Rechte vor dem Schreiben noch einmal, wenn der Inhalt einer Anfrage langsam ankam oder die Verarbeitung dauerte. Offene Verbindungen enden mit der Sitzung, beim Löschen des Kontos und wenn sich die Rolle über den Anmeldedienst ändert. Große Downloads brechen nach einem Entzug ab.
+- **Einladungen** in Teams und Boards gelten nur, solange die einladende Person sie noch aussprechen dürfte. **Webhooks eines Teams** ruhen, wenn die zuständige Person es nicht mehr verwaltet; „Testen“ übernimmt sie.
+- **SCIM** hebt keine Sperren der Administration mehr auf.
+- **Moderation:** Moderieren kann nur, wer bearbeiten darf. Die Bearbeitungssperre setzt der Server auch für Sitzungswerkzeuge, Ticketabgleich und Vorschaubild durch.
+- **Verborgenes bleibt verborgen:** auch in Prüfungen zu gelöschten Elementen, im Aktivitätsverlauf, in Benachrichtigungen und in Antworten auf Änderungen. Boards im Inkognito-Modus erscheinen nicht im Aktivitätsfeed.
+- **Tickets:** Die Verbindung einer Karte mit einem Ticket legt nur noch der Server fest. Gibt es zu einem Ticket mehrere Karten, wird es nicht abgeglichen.
+- Dateien ohne Element auf dem Board sind nur noch für die hochladende Person und den Besitzer abrufbar.
+- Gäste erfahren weder Team noch Kennungen anderer, Betrachtende nicht die Rollen Anwesender. Der Verweis auf eine vorherige Retro erscheint nur mit Zugriff darauf.
+- Beim Beschränken der lokalen Anmeldung auf die Administration enden lokale Sitzungen anderer Konten, ihre Zugriffstokens gelten höchstens noch 30 Tage.
+- Einladungs-Tokens stehen nicht mehr in Adressen von Anfragen. Beim Abmelden entfernt der Browser gemerkte Ansichten der Boards.
+- **Betrieb:** Gotenberg läuft ohne Zugang nach außen, ClamAV in Kubernetes nur mit dem für Signaturen nötigen, der Test-Mailserver ist nur auf dem Rechner selbst erreichbar. Das Helm-Chart kann einschränken, wer die Anwendung erreicht (`networkPolicy.appFrom`).
+
+### Behoben
+- Das Anlegen eines Tickets überschreibt keine Änderungen mehr, die währenddessen an der Karte entstanden.
+
+### Datenbank
+- Migration 44: `users.disabled_by` und `reviews.restricted`. Schon gesperrte Konten gelten als von der Administration gesperrt, soweit das Sicherheitsprotokoll nichts anderes belegt.
+
 ## [4.55.0] – 2026-12-24
 
 ### Hinzugefügt

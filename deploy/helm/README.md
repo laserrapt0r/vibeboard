@@ -55,7 +55,8 @@ database always needs `auth.postgresPassword` or `auth.existingSecret`.
 | `clamav.enabled=false`, `clamav.external.host` | No scanner, or your own |
 | `gotenberg.enabled=true` | Review Office files on the board |
 | `kerberos.enabled=true`, `kerberos.keytabSecret`, `kerberos.configMap` | Kerberos single sign-on |
-| `networkPolicy.enabled` | Only the app reaches database and scanner |
+| `networkPolicy.enabled` | Only the app reaches database, scanner and converter; the converter has no way out, the scanner only to its signatures |
+| `networkPolicy.appFrom` | Restrict who may connect to the app, for example to your ingress controller |
 
 All settings are described in `values.yaml`.
 

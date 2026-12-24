@@ -29,12 +29,14 @@ export async function openWebhooks({ teamId = null, teamName = '' } = {}) {
     if (!hooks.length) list.append(h('p', { class: 'muted' }, T('Noch keine Webhooks eingerichtet.')));
     for (const w of hooks) {
       const where = w.lost ? T('Adresse nicht lesbar') : w.host;
-      list.append(h('div', { class: 'hook-row' + (w.disabled || w.lost ? ' disabled' : '') },
+      list.append(h('div', { class: 'hook-row' + (w.disabled || w.lost || w.resting ? ' disabled' : '') },
         h('div', { class: 'hook-main' },
           h('b', {}, w.name || where), h('span', { class: 'muted small' }, ` ${FORMAT_LABEL[w.format] || w.format} · ${where}`),
           h('div', { class: 'muted small' }, w.events.map((e) => events[e] || e).join(', ')),
-          h('div', { class: 'small ' + (w.failures || w.lost ? 'warn-text' : 'muted') },
+          w.by ? h('div', { class: 'muted small' }, T`Eingerichtet von ${w.by}`) : null,
+          h('div', { class: 'small ' + (w.failures || w.lost || w.resting ? 'warn-text' : 'muted') },
             w.lost ? T('Die gespeicherte Adresse ist nicht mehr lesbar. Entferne den Webhook und richte ihn neu ein.')
+              : w.resting ? T('Ruht: Die zuständige Person verwaltet dieses Team nicht mehr. Mit „Testen“ übernimmst du den Webhook.')
               : w.disabled ? T`Pausiert nach ${w.failures} Fehlern – „Testen“ setzt ihn zurück. Letzter Fehler: ${w.lastStatus}`
               : w.lastAt ? T`Zuletzt ${relTime(w.lastAt)}: ${w.lastStatus === '200' || /^2\d\d$/.test(w.lastStatus || '') ? T('zugestellt') : w.lastStatus}` : T('Noch nichts gesendet'))),
         h('button', { class: 'btn small', disabled: !!w.lost, onclick: async () => {
