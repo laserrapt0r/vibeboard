@@ -480,6 +480,30 @@ const SEEDS = {
     await c.query('DELETE FROM users WHERE id BETWEEN 961 AND 965');
     await c.query(`DELETE FROM audit_log WHERE event LIKE 'scim_user_%' OR event = 'admin_user_updated'`);
     await c.query(`DELETE FROM boards WHERE id = 'b-weg'`);
+    // Bestand für 45: eine Datei, auf die nichts verweist, und ein Zugriffstoken
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-lose', 'Mit Datei', 1)`);
+    await c.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data, created_at) VALUES ('b-lose', 'alt00001', 'Alt.pdf', 'application/pdf', 3, 'x', '\\x010203', now() - interval '30 days')`);
+    await c.query(`INSERT INTO api_tokens (user_id, name, token_hash, prefix, scope, expires_at) VALUES (1, 'Wiederholung', 'hash45', 'vbp_wdh', 'write', now() + interval '30 days')`);
+  },
+  45: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Dateien, Kopien, Wiederholungen: ${what}`);
+    };
+    const n = async (table) => (await c.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n;
+    // Bestehende Dateien bleiben, ihre Frist hat noch nicht begonnen
+    const file = (await c.query(`SELECT loose_since, encode(data, 'hex') AS data FROM board_files WHERE board_id = 'b-lose'`)).rows;
+    is(file.length === 1 && file[0].loose_since === null && file[0].data === '010203', 'bestehende Datei');
+    const token = (await c.query(`SELECT id FROM api_tokens WHERE token_hash = 'hash45'`)).rows[0].id;
+    const claim = () => c.query(`INSERT INTO api_replays (token_id, key_hash, print, ref) VALUES ($1, 'k', 'p', 'r') ON CONFLICT DO NOTHING`, [token]);
+    is((await claim()).rowCount === 1 && (await claim()).rowCount === 0, 'Schlüssel je Token nur einmal');
+    await c.query(`INSERT INTO unfinished_copies (board_id) VALUES ('b-lose')`);
+    await c.query(`INSERT INTO cloud_revokes (base_url, secret) VALUES ('https://cloud.example', 'v1.x')`);
+    is((await c.query('SELECT internal, due_at <= now() AS due FROM cloud_revokes')).rows.map((r) => `${r.internal}:${r.due}`).join() === 'false:true', 'Widerruf sofort fällig');
+    // Mit dem Token und dem Board geht, was dazu vorgemerkt ist
+    await c.query('DELETE FROM api_tokens WHERE id = $1', [token]);
+    await c.query(`DELETE FROM boards WHERE id = 'b-lose'`);
+    is((await n('api_replays')) === 0 && (await n('unfinished_copies')) === 0, 'Vormerkungen überleben Token oder Board');
+    await c.query('DELETE FROM cloud_revokes');
   },
 };
 

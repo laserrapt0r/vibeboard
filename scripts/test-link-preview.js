@@ -285,7 +285,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     const { Router } = require('../lib/router');
     const router = new Router();
     require('../lib/routes/files').register(router);
-    let role = 'editor', archived = false, stored = [], usedBytes = 0, scanned = 0, infected = false, person = 100, during = () => {};
+    let role = 'editor', archived = false, stored = [], usedBytes = 0, lying = [0, 0], scanned = 0, infected = false, person = 100, during = () => {};
     const collab = { urlImports: true, files: true, fileMaxMb: 1, storageMaxMb: 1 };
     settings.get = async () => ({ collab: { ...collab }, security: { requireVirusScan: true, virusScanFailOpen: false } });
     mods.auth.requireUser = async () => ({ id: person, role: 'user' });
@@ -296,10 +296,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       return infected ? { ok: false, clean: false, infected: true, virus: 'Test' } : { ok: true, clean: true };
     };
     mods.db.one = async (sql) => (/count\(\*\)/.test(sql) ? { n: 0 } : null);
-    mods.db.query = async () => ({ rows: [], rowCount: 0 });
+    mods.db.query = async (sql) => ({ rows: /count\(\*\)/.test(sql) ? [{ n: lying[0] }] : [], rowCount: 0 });
     mods.db.tx = async (fn) => fn({ query: async (sql, args) => {
       if (/INSERT INTO board_files/.test(sql)) stored.push({ name: args[2], mime: args[3], by: args[7] });
-      return { rows: /AS bytes/.test(sql) ? [{ bytes: usedBytes }] : [], rowCount: 1 };
+      return { rows: /AS bytes/.test(sql) ? [{ bytes: usedBytes }] : /count\(\*\)/.test(sql) ? [{ n: lying[1] }] : [], rowCount: 1 };
     } });
     Object.assign(mods.preview.NET, net);
     pages['/r/plan.pdf'] = (_q, res) => {
@@ -326,6 +326,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     };
     const file = await call('/r/plan.pdf');
     assert.ok(file.status === 201 && file.body.kind === 'file' && file.body.name === 'plan.pdf' && stored.length === 1 && stored[0].mime === 'application/pdf' && stored[0].by === person && scanned === 1, `Datei wird geprüft und abgelegt ${JSON.stringify(file)}`);
+    // Die Obergrenze gilt auch, wenn gleichzeitig andere hochladen: Gezählt wird noch einmal unmittelbar vor dem Speichern
+    lying = [199, 200];
+    const full = await call('/r/plan.pdf');
+    assert.ok(full.status === 400 && /200 Dateien/.test(full.body.error) && stored.length === 1, `Obergrenze unter Sperre: ${JSON.stringify(full)}`);
+    lying = [0, 0];
+    scanned = 1;
     const image = await call('/r/logo.png');
     assert.ok(image.status === 200 && image.body.type === 'png' && image.body.name === 'logo.png' && Buffer.from(image.body.data, 'base64').subarray(0, PNG.length).equals(PNG) && stored.length === 1 && scanned === 2, 'Bild wird geprüft und geht an den Browser');
     // Was sich während des Abrufs ändert, zählt

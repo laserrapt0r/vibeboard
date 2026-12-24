@@ -8,6 +8,7 @@ const path = require('path');
 const { Client } = require('pg');
 const credentialCases = require('./credentials-cases');
 const rights = require('./rights-cases');
+const { dataCases } = require('./data-live-cases');
 
 const PORT = Number(process.env.ACCESS_PORT) || 3399;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -2942,7 +2943,7 @@ async function aiFunctions(people) {
     seen.push(r.text);
     return r;
   };
-  const save = (p, ai) => ask(p, 'PUT', '/api/admin/settings', { ai });
+  const save = async (p, ai) => ask(p, 'PUT', '/api/admin/settings', { ai, stands: (await admin.json('GET', '/api/admin/settings')).stands });
   const setup = { enabled: true, kind: 'openai', baseUrl: `${fake.url}/v1`, internal: true, model: 'probe-1', aiKey: KEY, hourPerson: 1000, hourTotal: 1000 };
   const service = () => require('crypto').createHash('sha256').update(JSON.stringify([setup.kind, setup.baseUrl, setup.model])).digest('base64url');
   let level = null;
@@ -4409,7 +4410,8 @@ async function teamLinks(people) {
 // Erscheinungsbild: Vor der Anmeldung nur Logo und Farben, unbrauchbare Eingaben lehnt der Server ab
 async function branding(people, ids) {
   const { admin, owner, guest, anon, stranger } = people;
-  const put = (branding, p = admin) => p.call('PUT', '/api/admin/settings', { branding });
+  // Ein ganzes Formular braucht den Stand, auf dem es beruht
+  const put = async (branding, p = admin) => p.call('PUT', '/api/admin/settings', { branding, stands: (await admin.json('GET', '/api/admin/settings')).stands });
   check((await anon.call('GET', '/api/branding/logo')).status === 404, 'Erscheinungsbild: Logo ohne Logo');
   const huge = Buffer.from(PNG.split(',')[1], 'base64');
   huge.writeUInt32BE(30000, 16);
@@ -6023,6 +6025,7 @@ async function main() {
     const scim = await admin.json('POST', '/api/admin/scim/token');
     for (const p of scimPaths) check((await people.anon.call('GET', p)).status === 401, `SCIM ohne Token offen: ${p}`);
     await accountSecurity(admin, scim.token);
+    await dataCases({ ...tools, scimToken: scim.token });
     await rights.accounts({ ...tools, scimToken: scim.token });
     await stop(proc);
     await credentialCases();
