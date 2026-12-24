@@ -319,6 +319,13 @@ module.exports = async () => {
     collab.cloudFiles = true;
     assert.strictEqual(rows.accounts.size, 0, 'abgeschaltet: beim Start wird aufgeräumt');
     await quiet(() => revokedBy().includes('app-8'), 'abgeschaltet: widerrufen');
+    // Konto gesperrt: nur die eigenen Zugangsdaten gehen
+    await signIn('app-10');
+    assert.strictEqual(await cloud.checkFlow(bert, '1'), true);
+    rows.accounts.set('1:1', annaRow);
+    await cloud.forgetUser(bert.id);
+    assert.deepStrictEqual([...rows.accounts.keys()], ['1:1']);
+    await quiet(() => revokedBy().includes('app-10'), 'Konto gesperrt: widerrufen');
     await signIn('app-9');
     assert.strictEqual(await cloud.checkFlow(bert, '1'), true);
     rows.accounts.set('1:1', annaRow);
