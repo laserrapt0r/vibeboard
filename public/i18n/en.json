@@ -4492,7 +4492,6 @@
 "{0} (nächste)": "{0} (next)",
 "{0} ({1}) hat sich registriert, die E-Mail-Adresse bestätigt und wartet auf Freigabe.": "{0} ({1}) has signed up, confirmed their email address and is waiting for approval.",
 "{0} Bild(er) wurden nicht übernommen: {1}": "{0} image(s) were not imported: {1}",
-"{0} Boards insgesamt": "{0} boards in total",
 "{0} Elemente": "{0} items",
 "{0} Elemente ausgewählt": "{0} elements selected",
 "{0} Elemente gelöscht – Strg+Z macht das rückgängig": "{0} elements deleted – Ctrl+Z undoes this",
@@ -7003,5 +7002,7 @@
 "{0}: Die Priorität lässt sich im Ticket nicht leeren": "{0}: the priority can’t be cleared in the ticket",
 "{0}: Die Fälligkeit lässt sich im Ticket nicht leeren": "{0}: the due date can’t be cleared in the ticket",
 "Beim automatischen Abgleich gab es einen Konflikt. Das Ticket hat gewonnen.": "The automatic sync found one conflict. The ticket won.",
-"Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "The automatic sync found {0} conflicts. The ticket won."
+"Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "The automatic sync found {0} conflicts. The ticket won.",
+"Bitte wähle eine Person.": "Please choose a person.",
+"Gerade melden sich sehr viele an. Bitte versuche es gleich noch einmal.": "A lot of people are signing in right now. Please try again in a moment."
 }

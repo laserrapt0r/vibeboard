@@ -1350,7 +1350,7 @@ async function linkPasswords(people) {
   // Nur der Besitzer erfährt, ob es eines gibt, den Hash niemand
   for (const p of [owner, stranger, viewer]) for (const path of ['', '/members']) check(!/scrypt|link_password"|Laterne/.test((await p.call('GET', url + path)).text), 'Kennwort: Hash oder Kennwort in einer Antwort');
   check((await owner.json('GET', `${url}/members`)).hasLinkPassword === true && !(await stranger.call('GET', `${url}/members`)).text.includes('hasLinkPassword'), 'Kennwort: Anzeige im Teilen-Dialog falsch');
-  const boardRow = (await admin.json('GET', '/api/admin/boards')).find((b) => b.id === id);
+  const boardRow = (await admin.json('GET', '/api/admin/boards')).items.find((b) => b.id === id);
   check(boardRow.hasLinkPassword === true, 'Kennwort: Administration sieht den Schutz nicht');
   const entry = await auditEntry(admin, 'link_password_set', (e) => e.details?.board === id);
   check(entry && !/scrypt|Laterne/.test(JSON.stringify(entry)), 'Kennwort: Eintrag im Sicherheitsprotokoll fehlt oder enthält es');
@@ -4024,7 +4024,7 @@ async function workspaceRoles(people, ids) {
   // Beides steht im Sicherheitsprotokoll, und die Administration findet jeden Arbeitsbereich in einer Liste
   check(await auditEntry(admin, 'workspace_removed', (e) => String(e.details?.workspace) === String(alone) && e.details.reason === 'account'), 'Arbeitsbereich: Wegfall mit dem Konto fehlt im Protokoll');
   check(await auditEntry(admin, 'workspace_member_changed', (e) => String(e.details?.workspace) === String(shared) && e.details.to === 'manager' && e.details.reason === 'account'), 'Arbeitsbereich: Übernahme fehlt im Protokoll');
-  const listed = (await admin.json('GET', '/api/admin/workspaces')).find((w) => w.id === String(shared));
+  const listed = (await admin.json('GET', '/api/admin/workspaces')).items.find((w) => w.id === String(shared));
   check(listed?.name === 'Geteilt' && listed.managers.join() === 'Admin' && listed.members === 2 && listed.boards === 0, `Arbeitsbereich: Liste der Administration → ${JSON.stringify(listed)}`);
   await admin.json('DELETE', `/api/workspaces/${shared}`);
 
