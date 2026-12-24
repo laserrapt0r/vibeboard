@@ -130,7 +130,7 @@
   - Geändert in 4.52.0: Wer Boards in einem Arbeitsbereich besitzt, erfährt in der Glocke, wenn dort jemand dazukommt oder mehr Rechte erhält ([REQ-BOARD-036](08-boards-teilen.md)).
   - Geändert in 4.55.1: Meldungen zu Kommentaren nennen keinen Auszug mehr, sobald der Kommentar verborgen oder gelöscht ist. Meldungen zu schon früher gelöschten Kommentaren entfallen mit dem Upgrade.
   - Geändert in 4.55.3: Aus einem Beitrag werden höchstens 50 namentlich Erwähnte benachrichtigt, je schreibender Person höchstens 600 in der Stunde. Kommentare bleiben darüber hinaus gespeichert, und die Person erfährt, dass niemand benachrichtigt wurde. Im Board-Chat lehnt der Server solche Nachrichten ab.
-  - Geändert in 4.55.3: E-Mails und Webhook-Aufrufe laufen über eine begrenzte Warteschlange. E-Mails zum eigenen Konto, etwa zum Zurücksetzen des Kennworts, gehen vor. Löst eine Person in einer Stunde Meldungen an mehr als 2000 Empfänger aus, stehen weitere nur in der Glocke.
+  - Geändert in 4.55.3: E-Mails und Webhook-Aufrufe laufen über eine begrenzte Warteschlange. E-Mails zum eigenen Konto, etwa zum Zurücksetzen des Kennworts, gehen vor. Löst eine Person in einer Stunde Meldungen an mehr als 2000 Empfänger aus, stehen weitere nur in der Glocke. Die Warteschlange liegt im Arbeitsspeicher und übersteht keinen Neustart ([REQ-OPS-009](14-betrieb-versionierung.md)).
   - Geändert in 4.55.3: Für die Meldungen in der Glocke lädt der Server keine Boards mehr. Was jemand sehen darf, entscheidet dieselbe Regel wie bei geöffneten Boards.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
