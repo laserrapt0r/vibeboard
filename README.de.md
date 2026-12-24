@@ -199,7 +199,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
   bzw. die Person im Team.
 - **Gastlinks:** Personen ohne Konto sehen oder kommentieren ein einzelnes Board – befristet, jederzeit sperrbar,
   standardmäßig abgeschaltet. Mit der optionalen Stufe „Beiträge“ legen Gäste auch eigene Notizen an und ändern nur diese.
-- **Rundgänge aufzeichnen:** Ansicht, Mauszeiger und Laserpointer, auf Wunsch mit Ton; andere spielen den Rundgang ab
+- **Rundgänge aufzeichnen:** Ansicht, Mauszeiger und Laserpointer, auf Wunsch mit Ton und eigenem Kamerabild (Kamera standardmäßig aus, die Administration schaltet sie frei); Anfang und Ende lassen sich danach kürzen; andere spielen den Rundgang ab
   und können dabei selbst navigieren.
 - **Reaktionen:** Emojis direkt an Notizen, Karten & Co. – mit Anzahl und Namen, auch für Betrachter (Rechtsklick).
 - **Schlagwörter und Filter:** Notizen, Karten und Formen verschlagworten; der Filter blendet alles andere ab
@@ -566,7 +566,7 @@ Unter `/admin`, nur für Administratoren:
 - **Sicherheit:** Kennwort-Mindestlänge, Abgleich mit „Have I Been Pwned“, Wegwerf-Adressen, gesperrte bzw.
   erlaubte Domains, Zwei-Faktor-Pflicht für Admins, Abmeldung nach Untätigkeit (standardmäßig aus)
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
-  Teams und Arbeitsbereiche anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Ton und Video (standardmäßig an) und ihre größte Datei, Sprachnachrichten in Kommentaren (standardmäßig aus) und ihre Höchstdauer, Aufbewahrung im
+  Teams und Arbeitsbereiche anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Kamerabild in Aufzeichnungen (standardmäßig aus), Dateianhänge und größte Datei, Ton und Video (standardmäßig an) und ihre größte Datei, Sprachnachrichten in Kommentaren (standardmäßig aus) und ihre Höchstdauer, Aufbewahrung im
   Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel), Dateien aus Nextcloud und WebDAV sowie KI-Funktionen (beides standardmäßig aus, unter „Anbindungen“) und
   Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus), Boards auf Displays (standardmäßig aus) und
   Konferenzen (standardmäßig aus)
@@ -722,7 +722,7 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
   Frames. Einzige Ausnahme ist die Leseseite für eingebettete Boards, und nur für die Seiten, die die Administration erlaubt.
 - Weitere Header: HSTS (unter HTTPS), `X-Frame-Options: DENY`, `X-Content-Type-Options`,
   `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Referrer-Policy`, `Permissions-Policy`
-  (Mikrofon nur für die eigene Seite, für Rundgänge mit Ton; keine Kamera, kein Standort).
+  (Mikrofon nur für die eigene Seite, für Rundgänge mit Ton; Kamera nur auf der Board-Seite und nur, wenn die Administration sie für Rundgänge erlaubt; kein Standort).
 - CSRF-Schutz: Ändernde API-Aufrufe brauchen den Header `X-Vibeboard: 1`.
 - Rechte werden auf dem Server geprüft, für die REST-API und den Echtzeitkanal – auch Kommentar-, Moderations- und
   Teamrechte. Gastzugänge lehnt jede Schnittstelle ab, die sie nicht ausdrücklich zulässt.
@@ -795,7 +795,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, Mitgliedschaften, Ordner |
 | `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Arbeitsbereiche: Übersicht, Abschnitte, Mitglieder, Boards |
 | `synced_areas` | Synchronisierte Kopien: welcher Ausschnitt welches Boards zu einer Kopie gehört, ohne Inhalte |
-| `board_recordings` | Aufgezeichnete Rundgänge mit Zeitspur und optionaler Tonspur |
+| `board_recordings` | Aufgezeichnete Rundgänge mit Zeitspur und optionaler Ton- oder Kameraspur |
 | `team_invitations`, `pending_invites` | Offene Einladungen in Teams bzw. an Adressen ohne Konto (Adresse, Rolle, einladende Person; höchstens 30 Tage) |
 | `team_domains`, `team_links`, `team_left` | E-Mail-Domains und Einladungslinks (nur als Hash) von Teams; wer ausgeschieden ist, damit niemand von selbst wieder aufgenommen wird |
 | `board_files` | Dateianhänge (Inhalt, Name, Typ, Größe, PDF-Vorschau); ohne Verweis nach 7 Tagen entfernt |
@@ -892,7 +892,7 @@ lib/
   side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
-  recordings.js        Aufgezeichnete Rundgänge
+  recordings.js        Aufgezeichnete Rundgänge (webm.js: Kamerabild und Ton neu verpacken und kürzen)
   sanitize.js          Prüfung von Board-Elementen
   settings.js          Einstellungen der Instanz
   mail.js              E-Mail-Versand
@@ -912,7 +912,7 @@ public/
   display.html         Board auf einem Display, nur ansehen          → js/display.js (Betrachter: board-viewer.js)
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
-                       moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),
+                       moderation.js, activity.js, recording.js, recording-camera.js, notifications.js, banners.js (Arbeiten im Team),
                        diagram-parse.js / diagram-text.js (Diagramm aus Text), highlight.js (Code-Blöcke),
                        templates.js / templates-tech.js / templates-diagrams.js / template-kit.js (Vorlagen)
   admin.html           Administration                                → js/admin.js

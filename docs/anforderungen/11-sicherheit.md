@@ -54,6 +54,7 @@ BSI IT-Grundschutz.
   - Kein Bestandteil der Anwendung verstößt gegen die Policy.
   - Geändert in 3.7.0: Für Aufzeichnungen erlaubt die Policy Medien von der eigenen Seite und `blob:` (`media-src 'self' blob:`), die `Permissions-Policy` das Mikrofon nur für die eigene Seite (`microphone=(self)`). Der Browser fragt vor jeder Tonaufnahme nach Erlaubnis.
   - Geändert in 4.32.0: Hat die Administration Hosts für eingebettete Inhalte erlaubt, nennt `frame-src` auf der Board-Seite genau diese, sonst und auf allen anderen Seiten bleibt es bei `'none'` (REQ-SEC-017).
+  - Geändert in 4.55.0: Erlaubt die Administration Kamerabilder in Rundgängen ([REQ-COLLAB-035](04-zusammenarbeit.md)), gibt die `Permissions-Policy` auf der Board-Seite die Kamera für die eigene Seite frei (`camera=(self)`), nicht für eingebettete Inhalte. Auf allen anderen Seiten, in Einbettungen und auf Displays bleibt sie gesperrt.
   - Geändert in 4.35.0: Einzige Ausnahme bei `frame-ancestors` und `X-Frame-Options` ist die Seite für eingebettete Boards, wenn die Administration sie freigibt (REQ-SEC-019).
 
 ### REQ-SEC-007 Autorisierung

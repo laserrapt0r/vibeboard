@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.55.0] – 2026-12-24
+
+### Hinzugefügt
+- **Rundgang mit Kamerabild:** Beim Aufzeichnen lässt sich das eigene Kamerabild mit aufnehmen, mit Vorschau vor dem Start. Beim Abspielen liegt es klein über dem Board, lässt sich verschieben und ausblenden. Standardmäßig aus, die Administration schaltet es unter „Zusammenarbeit“ frei.
+- **Rundgang kürzen:** Anfang und Ende lassen sich nachträglich entfernen, durch die aufzeichnende Person oder den Besitzer. Das Weggeschnittene ist danach für niemanden mehr abrufbar. Aufnahmen in Ogg oder MP4 (einige Browser) lassen sich nicht kürzen.
+- Wiedergabe von Rundgängen mit 0,75- bis 2-facher Geschwindigkeit.
+
+### Geändert
+- Scheitert das Speichern eines Rundgangs, geht die Aufnahme nicht mehr verloren: Sie lässt sich noch einmal senden.
+- Tonspuren im Format WebM verpackt der Server neu. Springen beim Abspielen ist damit verlässlich.
+
+### Sicherheit
+- Die Kamera ist nur auf der Seite eines Boards freigegeben, nur nach dem Einschalten durch die Administration, und nie für eingebettete Inhalte oder Displays.
+- Ton und Kamerabild von Rundgängen liefert der Server in Teilbereichen und prüft die Rechte bei jedem.
+
+### Datenbank
+- Migration 43: `board_recordings.cut_at`. Unter Aufbewahrung bleibt beim Kürzen die Fassung davor zurück.
+
 ## [4.54.0] – 2026-12-24
 
 ### Hinzugefügt

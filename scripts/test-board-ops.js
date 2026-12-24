@@ -1341,7 +1341,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Board nicht im Speicher: Es zählt, was in der Datenbank steht
     const stored = (modes) => get('/people', { id: 'nichtGeladen', modes });
     assert.deepStrictEqual([{ incognito: { active: true, endsAt: Date.now() + 9e4 } }, { voting: { active: true, quiet: true, endsAt: null } }, { incognito: { active: true, endsAt: 5 } }, { voting: { active: true } }, undefined].map(stored), [false, false, true, true, true]);
-    assert.deepStrictEqual(['/chat', '/files', '/comment-voice', '/versions', '/reviews', '/recordings', '/owner', '/neue-funktion', '/ops/x', '/files/ops', '/versions/1/restore', '/deleted/alt/restore', '/displays'].map(post), Array(13).fill(false));
+    assert.deepStrictEqual(['/chat', '/files', '/comment-voice', '/versions', '/reviews', '/recordings', '/recordings/camera', '/recordings/1/cut', '/owner', '/neue-funktion', '/ops/x', '/files/ops', '/versions/1/restore', '/deleted/alt/restore', '/displays'].map(post), Array(15).fill(false));
     // Beenden: nur die startende Person, Besitzer, Moderation. Auch dann nicht, wenn keine davon da ist: Das verriete es.
     const room = boards.rooms.get(b.id);
     room.delete('c1');

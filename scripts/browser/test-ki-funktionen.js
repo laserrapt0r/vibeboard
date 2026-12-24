@@ -77,8 +77,8 @@ const fill = (p, sel, value) => p.evaluate((sel, value) => {
   await B.bringToFront();
   const note = (id, x, text) => ({ id, type: 'sticky', x, y: 0, w: 160, h: 160, text, z: 1 });
   const id = (await api(B, 'POST', '/api/boards', { name: 'KI', elements: [note('n1', 0, 'Alpha'), note('n2', 200, 'Beta'), note('n3', 400, 'Gamma')] })).body.id;
-  const open = async () => {
-    await B.goto(BASE + '/board/' + id, { waitUntil: 'load' });
+  const open = async (query = '') => {
+    await B.goto(BASE + '/board/' + id + query, { waitUntil: 'load' });
     await until(B, 'Board offen', (c) => c.app.loaded && c.app.els.size >= 3 && c.app.sync?.connected);
   };
   await open();
@@ -160,6 +160,57 @@ const fill = (p, sel, value) => p.evaluate((sel, value) => {
   await until(B, 'Texte an Ort und Stelle ersetzt', (c) => ['EN Alpha', 'EN Beta', 'EN Gamma'].every((t, i) => c.getEl('n' + (i + 1)).text === t));
   await core(B, (c) => c.undo());
   await until(B, 'Ersetzen rückgängig', (c) => c.getEl('n1').text === 'Alpha' && c.getEl('n3').text === 'Gamma');
+
+  // Während die Vorschau offen ist, sperrt eine zweite Person eine Notiz und ändert eine andere: Beide bleiben, wie sie sind
+  ok((await api(B, 'POST', `/api/boards/${id}/members`, { email: 'anna@example.org', role: 'editor' })).status < 300, 'Anna darf bearbeiten');
+  const C = await (await b.createBrowserContext()).newPage();
+  await login(C, 'anna@example.org', 'Gewitter-Laterne-83');
+  C.on('pageerror', (e) => errs.push('C ' + e.message));
+  await C.goto(BASE + '/board/' + id, { waitUntil: 'load' });
+  await until(C, 'Board bei Anna offen', (c) => c.app.loaded && c.app.els.size >= 3 && c.app.sync?.connected);
+  const change = async (what, patch) => {
+    await C.bringToFront();
+    await core(C, (c, patch) => c.act(() => patch.forEach((p) => c.setEl({ ...c.getEl(p.id), ...p }))), patch);
+    await B.bringToFront();
+    await until(B, what, (c, patch) => patch.every((p) => Object.entries(p).every(([k, v]) => (c.getEl(p.id)[k] || false) === v)), patch);
+  };
+  const said = (text) => until(B, `Meldung: ${text}`, (_c, text) => document.getElementById('toast')?.textContent.includes(text), text);
+  for (const query of ['', '?transport=poll']) {
+    if (query) await open(query);
+    const by = query ? 'Long-Polling' : 'Stream';
+    await choose('Übersetzen');
+    await fill(B, '.ai-dialog select', 'en');
+    await click(B, '.ai-send');
+    await until(B, `Vorschau (${by})`, () => document.querySelectorAll('.ai-table tbody tr').length === 3);
+    await change('gesperrt und geändert von Anna', [{ id: 'n2', locked: true }, { id: 'n3', text: 'Gamma von Anna' }]);
+    await click(B, '.ai-replace');
+    await until(B, `nur die freie Notiz übersetzt (${by})`, (c) => c.getEl('n1').text === 'EN Alpha' && !document.querySelector('.ai-dialog'));
+    await said('2 Texte blieben unverändert');
+    await until(C, 'kommt so bei Anna an', (c) => c.getEl('n1').text === 'EN Alpha' && c.getEl('n2').text === 'Beta' && c.getEl('n3').text === 'Gamma von Anna');
+    await core(B, (c) => c.undo());
+    await until(B, 'Rückgängig nimmt nur das Eigene zurück', (c) => c.getEl('n1').text === 'Alpha' && c.getEl('n2').text === 'Beta' && c.getEl('n2').locked && c.getEl('n3').text === 'Gamma von Anna');
+    await change('wieder frei', [{ id: 'n2', locked: false }, { id: 'n3', text: 'Gamma' }]);
+
+    await choose('Notizen gruppieren');
+    await click(B, '.ai-send');
+    await until(B, `Gruppen (${by})`, () => document.querySelectorAll('.ai-group').length === 2);
+    await change('gesperrt und verschoben von Anna', [{ id: 'n2', locked: true }, { id: 'n3', x: 460, text: 'Gamma verschoben' }]);
+    await click(B, '.ai-apply');
+    await until(B, `gesperrte Notiz bleibt liegen (${by})`, (c) => {
+      const inside = (title) => {
+        const fr = [...c.app.els.values()].find((e) => e.type === 'frame' && e.title === title);
+        return fr ? c.frameChildren(fr).map((e) => e.id).sort().join() : '';
+      };
+      return inside('Erste Gruppe') === 'n1' && inside('Ohne Gruppe') === 'n3' && c.getEl('n2').x === 200 && c.getEl('n3').text === 'Gamma verschoben';
+    });
+    await said('1 Notiz blieb');
+    await core(B, (c) => c.undo());
+    await until(B, 'Rückgängig bringt jede Notiz an Annas Platz zurück', (c) => c.getEl('n1').x === 0 && c.getEl('n3').x === 460 && c.getEl('n3').text === 'Gamma verschoben' && ![...c.app.els.values()].some((e) => e.type === 'frame'));
+    await until(C, 'auch bei Anna', (c) => c.getEl('n1').x === 0 && c.getEl('n3').x === 460 && ![...c.app.els.values()].some((e) => e.type === 'frame'));
+    await change('aufgeräumt', [{ id: 'n2', locked: false }, { id: 'n3', x: 400, text: 'Gamma' }]);
+  }
+  await C.close();
+  await open();
 
   // Diagramm: erzeugen, anpassen, einfügen; dann eine Mindmap
   await core(B, (c) => void c.app.emit('openAiDiagram'));

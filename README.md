@@ -198,7 +198,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Guest links:** People without an account view or comment on a single board – time-limited, can be blocked at any
   time, switched off by default. With the optional “Contributions” level, guests also add their own notes and change
   only those.
-- **Record walkthroughs:** View, mouse pointer and laser pointer, with audio if desired; others play the walkthrough
+- **Record walkthroughs:** View, mouse pointer and laser pointer, with audio and your camera picture if desired (camera off by default, enabled by the administration); start and end can be trimmed afterwards; others play the walkthrough
   and can navigate on their own while doing so.
 - **Reactions:** Emojis directly on notes, cards & co. – with count and names, also for viewers (right-click).
 - **Tags and filters:** Tag notes, cards and shapes; the filter fades out everything else (by tag, color,
@@ -565,7 +565,7 @@ At `/admin`, for administrators only:
   allowed domains, mandatory two-factor for admins, sign-out after inactivity (off by default)
 - **Collaboration:** Emails for mentions, team invitation links (off by default), teams by email domain, guest access (off by default) and its maximum validity, the “Contributions”
   guest level (off by default) and its note limit, who may create
-  teams and workspaces, allow recordings and their maximum duration, file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
+  teams and workspaces, allow recordings and their maximum duration, camera picture in recordings (off by default), file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
   webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key), files from Nextcloud and WebDAV and AI features (both off by default, under “Integrations”) and the hosts whose
   content may be embedded (none by default), embedding boards in other sites (off by default), showing boards on displays (off by default) and conferences (off by default)
 - **Legal hold:** Put boards or people on hold, lift the hold, and export a board for an investigation. The export also contains private and hidden content that the administration can’t see otherwise, and is recorded in the security log. Every administrator can read any board in full this way; the security log is the control. Once a hold is lifted, owners can permanently delete the board right away: the 7-day grace period only stops automatic cleanup
@@ -719,7 +719,7 @@ The interface, templates, error messages and emails are available in English, Ge
   frames. The only exception is the view-only page for embedded boards, and only for the sites the administration allows.
 - Further headers: HSTS (under HTTPS), `X-Frame-Options: DENY`, `X-Content-Type-Options`,
   `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Referrer-Policy`, `Permissions-Policy`
-  (microphone only for the site itself, for walkthroughs with audio; no camera, no location).
+  (microphone only for the site itself, for walkthroughs with audio; camera only on the board page and only if the administration allows it for walkthroughs; no location).
 - CSRF protection: Modifying API calls need the header `X-Vibeboard: 1`.
 - Permissions are checked on the server, for the REST API and the real-time channel – including comment, facilitation
   and team permissions. Guest access is rejected by every interface that does not explicitly allow it.
@@ -792,7 +792,7 @@ All data is stored in your own PostgreSQL database:
 | `teams`, `team_members`, `folders`, `folder_boards` | Teams, memberships, folders |
 | `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Workspaces: overview, sections, members, boards |
 | `synced_areas` | Synchronized copies: which part of which board a copy refers to, without content |
-| `board_recordings` | Recorded walkthroughs with time track and optional audio track |
+| `board_recordings` | Recorded walkthroughs with time track and optional audio or camera track |
 | `team_invitations`, `pending_invites` | Open invitations to teams or to addresses without an account (address, role, inviting person; at most 30 days) |
 | `team_domains`, `team_links`, `team_left` | Email domains and invitation links (only as a hash) of teams; who left or was removed, so that nobody is added again automatically |
 | `board_files` | File attachments (content, name, type, size, PDF preview); removed after 7 days without a reference |
@@ -889,7 +889,7 @@ lib/
   side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
-  recordings.js        Aufgezeichnete Rundgänge
+  recordings.js        Aufgezeichnete Rundgänge (webm.js: Kamerabild und Ton neu verpacken und kürzen)
   sanitize.js          Prüfung von Board-Elementen
   settings.js          Einstellungen der Instanz
   mail.js              E-Mail-Versand
@@ -909,7 +909,7 @@ public/
   display.html         Board auf einem Display, nur ansehen          → js/display.js (Betrachter: board-viewer.js)
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
-                       moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),
+                       moderation.js, activity.js, recording.js, recording-camera.js, notifications.js, banners.js (Arbeiten im Team),
                        diagram-parse.js / diagram-text.js (Diagramm aus Text), highlight.js (Code-Blöcke),
                        templates.js / templates-tech.js / templates-diagrams.js / template-kit.js (Vorlagen)
   admin.html           Administration                                → js/admin.js

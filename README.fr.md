@@ -205,7 +205,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   lien, le tableau est partagé ou la personne fait partie de l'équipe.
 - **Liens invités :** Les personnes sans compte consultent ou commentent un seul tableau : limité dans le temps, blocable à
   tout moment, désactivé par défaut. Avec le niveau facultatif « Contributions », les invités créent aussi leurs propres notes et ne modifient que celles-ci.
-- **Enregistrer des visites guidées :** Vue, pointeur de souris et pointeur laser, avec le son si souhaité ; d'autres
+- **Enregistrer des visites guidées :** Vue, pointeur de souris et pointeur laser, avec le son et l'image de la caméra si souhaité (caméra désactivée par défaut, activée par l'administration) ; le début et la fin peuvent ensuite être raccourcis ; d'autres
   personnes lisent la visite guidée et peuvent naviguer elles-mêmes pendant ce temps.
 - **Réactions :** Emojis directement sur les notes, les cartes et autres, avec nombre et noms, y compris pour les
   lecteurs (clic droit).
@@ -576,7 +576,7 @@ Sous `/admin`, réservé aux administrateurs :
 - **Sécurité :** Longueur minimale du mot de passe, comparaison avec « Have I Been Pwned », adresses jetables, domaines
   bloqués ou autorisés, deux facteurs obligatoires pour les administrateurs, déconnexion après inactivité (désactivée par défaut)
 - **Collaboration :** E-mails pour les mentions, liens d’invitation d’équipe (désactivés par défaut), équipes par domaine d’e-mail, accès invité (désactivé par défaut) et sa durée de validité maximale, le niveau invité « Contributions » (désactivé par défaut) et sa limite de notes, qui peut
-  créer des équipes et des espaces de travail, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, audio et vidéo (activés par défaut) et leur taille maximale, messages vocaux dans les commentaires (désactivés par défaut) et leur durée maximale, conservation
+  créer des équipes et des espaces de travail, autoriser les enregistrements et leur durée maximale, image de la caméra dans les enregistrements (désactivée par défaut), pièces jointes et taille maximale de fichier, audio et vidéo (activés par défaut) et leur taille maximale, messages vocaux dans les commentaires (désactivés par défaut) et leur durée maximale, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
   et insertion depuis des adresses web (désactivés par défaut), formes personnelles de personnes et d’équipes (activées par défaut), recherche d’images (désactivée par défaut, nécessite votre propre clé), fichiers de Nextcloud et WebDAV et fonctions d’IA (désactivés par défaut, sous « Intégrations ») et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
   intégration de tableaux dans d’autres sites (désactivée par défaut), tableaux sur écrans (désactivé par défaut) et conférences (désactivées par défaut)
@@ -731,7 +731,7 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
   d'intégration dans des cadres. Seule exception : la page en lecture seule des tableaux intégrés, et uniquement pour les sites autorisés par l'administration.
 - Autres en-têtes : HSTS (sous HTTPS), `X-Frame-Options: DENY`, `X-Content-Type-Options`,
   `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Referrer-Policy`, `Permissions-Policy`
-  (microphone uniquement pour le site lui-même, pour les visites guidées avec le son ; pas de caméra, pas de localisation).
+  (microphone uniquement pour le site lui-même, pour les visites guidées avec le son ; caméra uniquement sur la page du tableau et seulement si l'administration l'autorise pour les visites guidées ; pas de localisation).
 - Protection CSRF : Les appels d'API modifiants nécessitent l'en-tête `X-Vibeboard: 1`.
 - Les droits sont vérifiés sur le serveur, pour l'API REST et le canal en temps réel, y compris les droits de
   commentaire, d'animation et d'équipe. Les accès invités sont refusés par toute interface qui ne les autorise pas expressément.
@@ -804,7 +804,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `teams`, `team_members`, `folders`, `folder_boards` | Équipes, adhésions, dossiers |
 | `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Espaces de travail : aperçu, sections, membres, tableaux |
 | `synced_areas` | Copies synchronisées : quelle partie de quel tableau une copie affiche, sans contenu |
-| `board_recordings` | Visites guidées enregistrées avec piste temporelle et piste audio facultative |
+| `board_recordings` | Visites guidées enregistrées avec piste temporelle et piste audio ou caméra facultative |
 | `team_invitations`, `pending_invites` | Invitations en attente dans des équipes ou à des adresses sans compte (adresse, rôle, personne qui invite ; 30 jours au maximum) |
 | `team_domains`, `team_links`, `team_left` | Domaines d’e-mail et liens d’invitation (uniquement sous forme de hash) des équipes ; qui est parti, afin que personne ne soit réintégré automatiquement |
 | `board_files` | Pièces jointes (contenu, nom, type, taille, aperçu PDF) ; supprimées après 7 jours sans référence |
@@ -901,7 +901,7 @@ lib/
   side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
-  recordings.js        Aufgezeichnete Rundgänge
+  recordings.js        Aufgezeichnete Rundgänge (webm.js: Kamerabild und Ton neu verpacken und kürzen)
   sanitize.js          Prüfung von Board-Elementen
   settings.js          Einstellungen der Instanz
   mail.js              E-Mail-Versand
@@ -921,7 +921,7 @@ public/
   display.html         Board auf einem Display, nur ansehen          → js/display.js (Betrachter: board-viewer.js)
   board.html           Board-Editor                                  → js/main.js (core, ui, collab, render, sync, …)
                        teamwork.js (privater Modus, Schätzrunde), planning.js (Aufgaben, Versionen, CSV-Import),
-                       moderation.js, activity.js, recording.js, notifications.js, banners.js (Arbeiten im Team),
+                       moderation.js, activity.js, recording.js, recording-camera.js, notifications.js, banners.js (Arbeiten im Team),
                        diagram-parse.js / diagram-text.js (Diagramm aus Text), highlight.js (Code-Blöcke),
                        templates.js / templates-tech.js / templates-diagrams.js / template-kit.js (Vorlagen)
   admin.html           Administration                                → js/admin.js
