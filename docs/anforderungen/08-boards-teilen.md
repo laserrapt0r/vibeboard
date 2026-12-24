@@ -426,6 +426,7 @@
 - **Akzeptanzkriterien:**
   - Lesen dürfen alle mit Zugriff auf das Board, schreiben ab dem Recht „Bearbeiten“. Der Server prüft Rechte, Archiv, Bearbeitungssperre der Moderation und die Länge (20.000 Zeichen).
   - Schreiben mehrere zugleich, führt der Browser die Texte zusammen, auch bei Änderungen an mehreren Stellen. Der Server lehnt eine Speicherung auf veraltetem Stand ab, statt fremden Text zu überschreiben. Geht eine Antwort verloren, erkennt der Browser an einer zufälligen Kennung, ob seine Speicherung angekommen ist, und schreibt nichts doppelt.
+  - Verglichen wird nach ganzen Wörtern, damit Löschen oder Ersetzen neben einer fremden Eingabe keine Wörter verstümmelt (geändert in 4.51.0).
   - Eingefügtes geht nicht verloren. Gelöschtes kommt nur zurück, wenn jemand anderes gleichzeitig dicht davor und dahinter etwas ersetzt hat oder die Texte sehr stark voneinander abweichen.
   - Verweise führen zu Elementen des Boards. Gespeichert werden nur die selbst gewählten Wörter oder die Art des Elements, nie sein Titel. Den aktuellen Titel zeigt jeder Browser daneben aus dem, was die Person auf dem Board sehen darf, auch im Ausdruck. Er lässt sich nicht mitkopieren. Ist das Ziel verborgen, privat oder gelöscht, fehlt er.
   - Gedruckt oder als PDF gespeichert wird über den Druckdialog, nur wenn die Person Inhalte kopieren darf.

@@ -337,6 +337,26 @@ const SEEDS = {
     is(!(await c.query('SELECT 1 FROM legal_archive UNION ALL SELECT 1 FROM legal_hold_boards')).rows.length, 'Reste nach dem Löschen');
     await c.query('DELETE FROM users WHERE id = 938');
   },
+  39: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Dokumente: ${what}`);
+    };
+    const doc = (text, type = 'doc') => JSON.stringify({ id: 'd1', type, title: 'Leitfaden', body: { text, runs: [], rev: 1, saves: [] } });
+    const put = (text) => c.query(`UPDATE elements SET data = $1 WHERE board_id = 'b-dok' AND id = 'd1'`, [doc(text)]);
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-dok', 'Dokumente', 1)`);
+    await c.query(`INSERT INTO elements (board_id, id, data) VALUES ('b-dok', 'd1', $1), ('b-dok', 'x1', $2)`, [doc('Erste Fassung mit Zauberwort'), doc('Fremdwort', 'pen')]);
+    const found = async (w) => (await c.query(`SELECT id FROM elements WHERE board_id = 'b-dok' AND search LIKE $1`, [`%${w}%`])).rows.map((r) => r.id).join();
+    is(await found('zauberwort') === 'd1' && await found('leitfaden') === 'd1,x1' && await found('fremdwort') === '', 'Suchtext');
+    await put('Zweite Fassung');
+    is(!(await c.query(`SELECT 1 FROM legal_archive WHERE board_id = 'b-dok'`)).rows.length, 'ohne Aufbewahrung zurückgehalten');
+    const hold = (await c.query(`INSERT INTO legal_holds (label, target, target_name, created_by) VALUES ('Az. 39', 'board', 'Dokumente', 1) RETURNING id`)).rows[0].id;
+    await c.query('INSERT INTO legal_hold_boards (hold_id, board_id) VALUES ($1, $2)', [hold, 'b-dok']);
+    for (const t of ['Zweite Fassung, länger', 'Zweite Fassung, noch länger', 'kurz', '', 'neu']) await put(t);
+    const kept = (await c.query(`SELECT meta#>>'{body,text}' AS t FROM legal_archive WHERE board_id = 'b-dok' AND kind = 'element' ORDER BY id`)).rows.map((r) => r.t).join('|');
+    is(kept === 'Zweite Fassung|Zweite Fassung, noch länger|kurz', `zurückgehalten: ${kept}`);
+    await c.query(`UPDATE legal_holds SET ended_at = now() - interval '8 days'`);
+    await c.query(`DELETE FROM boards WHERE id = 'b-dok'`);
+  },
 };
 
 async function structure(c, schema) {

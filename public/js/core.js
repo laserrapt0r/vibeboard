@@ -16,6 +16,7 @@ import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom,
 import { splitLine, inLasso, straightEnd, frameTitle } from './convert.js';
 import { THEMES } from './highlight.js';
 import { openLink } from './open-link.js';
+import { bringDocs, foreignDocs } from './doc-copy.js';
 import { Sync } from './sync.js';
 import { withRuns, fitsText } from './text-sync.js';
 import { runsFromClipboard } from './paste-format.js';
@@ -1430,6 +1431,8 @@ export function makeElement(type, x, y, o = {}) {
       return { ...base, x: x - 640, y: y - 360, w: 1280, h: 720, title: freeFrameTitle(), fill: '#ffffff', order: nextFrameOrder(), ...o };
     case 'card':
       return { ...base, x: x - 150, y: y - 70, w: 300, h: 140, title: T('Neue Karte'), description: '', color: '#4262ff', ...o };
+    case 'doc':
+      return { ...base, x: x - 160, y: y - 200, w: 320, h: 400, title: '', ...o };
     case 'code':
       return autoHeight({ ...base, x: x - 260, y: y - 80, w: 520, h: 160, text: '', lang: app.toolOpts.codeLang || 'js', theme: 'dark', fontSize: 14, ...o });
     case 'table': {
@@ -1991,7 +1994,7 @@ function hintOnce(key, text) {
 const navigationHint = () => hintOnce('navHint', T('Tipp: Das Mausrad zoomt, die rechte Maustaste verschiebt die Ansicht, und mit Leertaste + Ziehen greifst du die Fläche. Mehr steht in der Hilfe (?).'));
 
 export function canEdit(el) {
-  return el && (!isLocked(el) || textOpen(el)) && !el.hidden && ['sticky', 'shape', 'text', 'frame', 'connector', 'table', 'code'].includes(el.type);
+  return el && (!isLocked(el) || textOpen(el)) && !el.hidden && ['sticky', 'shape', 'text', 'frame', 'connector', 'table', 'code', 'doc'].includes(el.type);
 }
 
 /** Wer kann den Titel dieser Karte direkt auf der Karte tippen? Details stehen im Dialog „Karte bearbeiten“. */
@@ -1999,6 +2002,7 @@ const cardTitleOpen = (el) => el.type === 'card' && !isLocked(el) && !el.hidden;
 
 export function startEdit(id, opts = {}) {
   const el = getEl(id);
+  if (el?.type === 'doc') return app.emit('openDoc', id); // lesen dürfen es alle, die es sehen
   if (!el || (app.viewOnly && !ownNote(el))) return;
   if (el.type === 'card' && !opts.isNew) return app.emit('editCard', id);
   if (el.type === 'scale') return app.emit('editScale', id);
@@ -3305,7 +3309,7 @@ export function addNextTo(el) {
 /* ================================================================== */
 
 // Diese Werkzeuge kehren nach einem Objekt zur Auswahl zurück. Wer viele anlegt, hält sie aktiv (Doppelklick, Umschalt+Taste).
-export const HOLDABLE = new Set(['sticky', 'shape', 'frame', 'text', 'card', 'table', 'code', 'mindmap']);
+export const HOLDABLE = new Set(['sticky', 'shape', 'frame', 'text', 'card', 'table', 'code', 'doc', 'mindmap']);
 
 export function holdTool(t) {
   if (!HOLDABLE.has(t)) return;
@@ -3319,7 +3323,7 @@ export function holdTool(t) {
 // Neue Elemente beginnen mit der Eingabe. Ein Symbol ist sofort fertig, die Beschriftung kommt bei Bedarf mit Enter oder Doppelklick.
 const typesFirst = (el) => ['sticky', 'shape', 'text', 'code'].includes(el.type) && !isIconKey(el.shape);
 
-const CREATE_AT_CENTER = new Set(['sticky', 'shape', 'frame', 'text', 'card', 'table', 'code']);
+const CREATE_AT_CENTER = new Set(['sticky', 'shape', 'frame', 'text', 'card', 'table', 'code', 'doc']);
 
 function createAtCenter() {
   const c = viewCenter();
@@ -3339,7 +3343,7 @@ function createAtCenter() {
   afterCreate();
   setSelection([el.id]);
   if (typesFirst(el)) startEdit(el.id, { isNew: true });
-  else if (el.type === 'frame') startEdit(el.id);
+  else if (el.type === 'frame' || el.type === 'doc') startEdit(el.id);
 }
 
 // Form aus dem Panel: ohne Punkt in die Mitte der Ansicht (Tastatur), sonst an die Stelle, an der sie abgelegt wurde
@@ -3829,7 +3833,7 @@ function onDown(e) {
       startMarquee(e, start, null, picking);
       return;
     }
-    case 'sticky': case 'shape': case 'frame': case 'text': case 'card': case 'table': case 'code':
+    case 'sticky': case 'shape': case 'frame': case 'text': case 'card': case 'table': case 'code': case 'doc':
       // Eine Form mitten auf einer Linie teilt sie
       drag = { mode: 'create', start, type: app.tool, line: app.tool === 'shape' && hit?.el.type === 'connector' && !isLocked(hit.el) && !hit.el.hidden ? hit.el.id : null };
       return;
@@ -4815,7 +4819,7 @@ function onUp(e) {
       }
       act(() => setEl(el));
       setSelection([el.id]);
-      if (el.type === 'frame') startEdit(el.id);
+      if (el.type === 'frame' || el.type === 'doc') startEdit(el.id);
       break;
     }
     case 'connect': {
@@ -4919,7 +4923,7 @@ export function syncEraserCursor() {
 }
 
 // Deckt dieses Element Striche unter ihm zu? Was man nicht sieht, wird nicht wegradiert.
-const COVERING = new Set(['scale', 'sticky', 'card', 'table', 'code', 'file', 'chart', 'image', 'link']);
+const COVERING = new Set(['scale', 'sticky', 'card', 'table', 'code', 'file', 'chart', 'image', 'link', 'doc']);
 const covers = (el) => alphaOf(el) >= 1 && (COVERING.has(el.type) || (el.type === 'shape' && !!el.fill && el.fill !== 'none' && el.fill !== 'transparent'));
 
 // Zugedeckte Fläche. Runde und eckige Formen füllen ihren Rahmen nicht aus: Bei ihnen zählt nur die Mitte.
@@ -5045,6 +5049,7 @@ stage.addEventListener('dblclick', (e) => {
   // Dateianhänge öffnen auch Betrachter (Vorschau bzw. Download)
   const fh = hitInfo(e.target);
   if (fh && fh.el.type === 'file') return app.emit('openFile', fh.el.id);
+  if (fh && fh.el.type === 'doc' && !stage.classList.contains('voting')) return app.emit('openDoc', fh.el.id);
   if (fh && fh.el.type === 'link' && !fh.el.hidden) return e.target.closest?.('.embed-btn') ? undefined : app.emit('openLinkCard', fh.el.id);
   if (e.target === editor || editor.contains(e.target) || stage.classList.contains('voting') || e.target.closest?.('[data-fold], .flip-btn, [data-scale]')) return;
   if (app.notesOpen && fh && !ownNote(fh.el) && !(fh.el.type === 'frame' && !fh.frameTitle)) {
@@ -6211,6 +6216,9 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (app.tool !== 'select') setTool('select');
       else setSelection([]);
+    } else if (e.key === 'Enter' && app.sel.size === 1 && selectedEls()[0]?.type === 'doc') {
+      e.preventDefault();
+      startEdit(selectedEls()[0].id);
     } else if (key === 'v' || key === 'h' || key === 'x' || key === 'z' || (key === 'c' && app.canComment)) setTool(TOOL_KEYS[key]);
     else if (TOOL_KEYS[key] || key === 'r' || key === 'o') explainReadOnly();
     return;
@@ -6499,7 +6507,10 @@ function pasteClipboardText(text, at, cellData = '') {
         if (heldClip?.key === data.held) return pasteClipboardText(heldClip.text, at, heldClip.cells);
         return toast(T('Der Besitzer hat das Kopieren eingeschränkt: Einfügen geht nur im selben Board und im selben Tab.'), 6000);
       }
-      pasteElements(clipped(data), at);
+      const list = clipped(data);
+      // Dokumente aus einem anderen Board: Der Browser kennt nur die Vorschau, der Inhalt kommt vom Server
+      if (foreignDocs(list, boardId)) bringDocs(list, boardId).then((els) => pasteElements(els, at));
+      else pasteElements(list, at);
     } catch {
       toast(T('Einfügen fehlgeschlagen'));
     }

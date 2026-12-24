@@ -932,6 +932,10 @@ export function safeEl(el) {
   if ('lanes' in o) o.lanes = o.type === 'frame' && Array.isArray(o.lanes) ? o.lanes.slice(0, 12).map((l) => ({ title: String((l && l.title) ?? '') })) : undefined;
   // Bildbeschreibung: nur Text, landet in <title> und aria-label
   if ('alt' in o) o.alt = (o.type === 'image' || o.type === 'file') && typeof o.alt === 'string' ? o.alt.slice(0, MAX_ALT) : '';
+  if (o.type === 'doc') {
+    for (const [k, max] of [['title', 300], ['excerpt', 600]]) o[k] = String(o[k] ?? '').slice(0, max);
+    o.docLen = fin(o.docLen);
+  }
   if (o.type === 'link') {
     o.url = webUrl(o.url);
     for (const k of ['title', 'description', 'name']) if (k in o) o[k] = String(o[k] ?? '').slice(0, 600);
@@ -1341,7 +1345,7 @@ export function pressurePath(points, sw) {
 /* ---------------- Diagramme aus Tabellen ---------------- */
 
 // „1.234,5“, „1,234.5“, „12 %“, „3 €“ – Zahlen, wie sie in Tabellen stehen
-export const REACT_TYPES = new Set(['sticky', 'card', 'shape', 'text', 'image', 'file', 'code', 'table', 'link']);
+export const REACT_TYPES = new Set(['sticky', 'card', 'shape', 'text', 'image', 'file', 'code', 'table', 'link', 'doc']);
 
 // Standardfarben von Text, Linien und Stift folgen dem Untergrund (siehe inkFor in core.js); Exporte bleiben bei Schwarz auf Weiß
 const inked = (env, el, color) => (env.ink ? env.ink(el, color) : color === '#f1f1f1' || color === '#e6e6e6' ? '#1a1a1a' : color);
@@ -2006,6 +2010,23 @@ function renderBody(el, env) {
         return shown(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${c.x} ${c.y} ${c.w} ${c.h}" preserveAspectRatio="none"><image href="${esc(el.src)}" x="0" y="0" width="1" height="1" preserveAspectRatio="none"${named}/></svg>`);
       }
       return shown(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><image href="${esc(el.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"${named}/>`);
+    }
+    case 'doc': {
+      // Wie ein Blatt: Titel, Anfang des Textes, Fußzeile. Der ganze Text öffnet sich in einer eigenen Ansicht (board-doc.js).
+      const pad = 16, inner = Math.max(10, w - pad * 2), bottom = y + h - 30, cid = `doc-${el.id}`;
+      let ty = y + 30, out = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#ffffff" stroke="#dee2e6" filter="url(#shadow-sm)"/><clipPath id="${esc(cid)}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/></clipPath><g clip-path="url(#${esc(cid)})">`;
+      const put = (lines, size, lead, attrs) => {
+        for (const l of lines) {
+          if (ty > bottom) return;
+          if (l) out += `<text x="${x + pad}" y="${r1(ty)}" font-family="${esc(FONT)}" font-size="${size}" xml:space="preserve" ${attrs}>${esc(l)}</text>`;
+          ty += lead;
+        }
+      };
+      put(wrap(el.title || T('Dokument ohne Titel'), inner, 18, true).slice(0, 3), 18, 23, 'font-weight="bold" fill="#1a1a1a"');
+      ty += 4;
+      put(el.excerpt ? wrap(el.excerpt, inner, 13, false) : [], 13, 19, 'fill="#343a40"');
+      const foot = wrap(!el.docLen ? T('Dokument · leer') : el.docLen === 1 ? T('Dokument · 1 Zeichen') : T`Dokument · ${fin(el.docLen).toLocaleString(LOCALE)} Zeichen`, inner, 11, false)[0] || '';
+      return `${out}<rect x="${x}" y="${y + h - 26}" width="${w}" height="26" fill="#f8f9fa"/><line x1="${x}" y1="${y + h - 26}" x2="${x + w}" y2="${y + h - 26}" stroke="#dee2e6"/><text x="${x + pad}" y="${y + h - 9}" font-family="${esc(FONT)}" font-size="11" fill="#666c72">${esc(foot)}</text></g>`;
     }
     case 'link': {
       const pad = 12, inner = Math.max(10, w - pad * 2), foot = 24;

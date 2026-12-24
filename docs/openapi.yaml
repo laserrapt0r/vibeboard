@@ -248,7 +248,7 @@ components:
               type: string
               description: |
                 400 invalid_request, invalid_field, unknown_field; 401 unauthorized; 403 forbidden, insufficient_scope, api_disabled,
-                moderation_locked, concealed, archived, copy_restricted; 404 not_found; 405 method_not_allowed; 409 conflict, locked (also while a locked review is running); 413 too_large;
+                moderation_locked, concealed, archived, copy_restricted; 404 not_found; 405 method_not_allowed; 409 conflict, locked (also while a locked review is running), doc_space; 413 too_large;
                 422 upload_rejected; 429 rate_limited; 500 internal
               examples: [insufficient_scope]
             message: { type: string, description: For people. Follows Accept-Language. }
@@ -323,7 +323,7 @@ components:
               voiceMessage: { type: boolean, description: Whether the message has a voice message. The recording itself is not available through the API. }
     ElementType:
       type: string
-      enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector, pen, file, chart, scale]
+      enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector, pen, file, chart, scale, doc]
     Color:
       type: string
       maxLength: 60
@@ -633,6 +633,17 @@ components:
             min: { type: integer, enum: [0, 1] }
             max: { type: integer, minimum: 3, maximum: 10 }
             color: { $ref: "#/components/schemas/Color" }
+    Doc:
+      description: Document with formatted text. Position, size, lock and title can be changed, the text only be set when creating.
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: doc }
+            title: { type: string, maxLength: 300 }
+            markdown: { type: string, maxLength: 80000, description: "Text as Markdown. Only when creating; returned only when reading a single element, where it can be longer because of added formatting characters. HTML, images and tables stay plain text." }
+            excerpt: { type: string, readOnly: true, description: Beginning of the text }
+            length: { type: integer, readOnly: true, description: Length of the text in characters }
     AnyElement:
       oneOf:
         - $ref: "#/components/schemas/Sticky"
@@ -650,6 +661,7 @@ components:
         - $ref: "#/components/schemas/File"
         - $ref: "#/components/schemas/Chart"
         - $ref: "#/components/schemas/Scale"
+        - $ref: "#/components/schemas/Doc"
       discriminator:
         propertyName: type
         mapping:
@@ -668,6 +680,7 @@ components:
           file: "#/components/schemas/File"
           chart: "#/components/schemas/Chart"
           scale: "#/components/schemas/Scale"
+          doc: "#/components/schemas/Doc"
     Element:
       description: Fields without a value are left out.
       type: object
@@ -686,7 +699,7 @@ components:
       type: object
       required: [type]
       properties:
-        type: { enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector] }
+        type: { enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector, scale, doc] }
       allOf:
         - $ref: "#/components/schemas/AnyElement"
     ElementPatch:

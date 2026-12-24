@@ -361,6 +361,13 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
     assert.deepStrictEqual(JSON.parse(again.templates[0].data).map((e) => e.id), ['a1', 'b1'], 'die Verbindung ins Leere fehlt');
     assert.strictEqual(JSON.parse(again.areas[0].boards[0].data)[0].link, 'https://board.invalid/1');
 
+    // Dokumente: Der Inhalt kommt mit, Adressen des eigenen Netzes weder im Text noch in Links oder Vorschau
+    const paper = { id: 'dk', type: 'doc', x: 0, y: 0, w: 300, h: 400, title: 'Plan a.b@firma.example', docRef: 'fremd/x', docRev: 5, body: { text: '# Los http://10.0.0.8/plan\nmehr dazu', runs: [{ s: 2, e: 5, b: true, l: 'http://10.0.0.8/' }, { s: 27, e: 31, l: 'https://example.com/' }], saves: ['abcdefgh'], rev: 7 } };
+    const sent = await compute({ op: 'pack', own, templates: [{ name: 'D', description: '', icon: '⭐', lang: 'de', tags: [], data: JSON.stringify([paper]) }], areas: [] });
+    assert.ok(!/firma|10\.0\.0|saves|docRe[fv]/.test(sent.file), sent.file);
+    const back = JSON.parse((await compute({ op: 'unpack', file: Buffer.from(sent.file) })).templates[0].data)[0];
+    assert.ok(back.body.text.startsWith('# Los ') && back.body.text.endsWith('\nmehr dazu') && back.body.runs[0].b && !back.body.runs[0].l && back.body.runs[1].l === 'https://example.com/' && back.docLen === back.body.text.length, JSON.stringify(back));
+
     // Feindliche Dateien
     await refused('', 'leer');
     await refused('kein JSON', 'kein JSON');

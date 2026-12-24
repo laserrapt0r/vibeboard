@@ -20,7 +20,8 @@
   const MAX_LINK = 2000;
   const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
   // Anders als beim Link des ganzen Elements nur vollständige Adressen: So ist ohne Raten klar, wohin ein Klick führt
-  const LINK_RE = /^(?:https?:\/\/|mailto:)[^\s<>"]+$/i;
+  // \u0000 und halbe Zeichenpaare lehnt die Datenbank ab
+  const LINK_RE = /^(?:https?:\/\/|mailto:)[^\s<>"\u0000\p{Cs}]+$/iu;
 
   function validValue(k, v) {
     if (FLAGS.includes(k)) return typeof v === 'boolean';
@@ -48,11 +49,11 @@
     return out;
   }
 
-  /** Fremde Angaben prüfen und in Normalform bringen. Bei Überlappung gilt der frühere Bereich. */
-  function clean(runs, length) {
+  /** Fremde Angaben prüfen und in Normalform bringen. Bei Überlappung gilt der frühere Bereich. max: Dokumente erlauben mehr (doc-format.js) */
+  function clean(runs, length, max = MAX_RUNS) {
     if (!Array.isArray(runs)) return [];
     const list = [];
-    for (const r of runs.slice(0, MAX_RUNS)) {
+    for (const r of runs.slice(0, max)) {
       if (!r || typeof r !== 'object' || !Number.isInteger(r.s) || !Number.isInteger(r.e)) continue;
       const o = { s: Math.max(0, r.s), e: Math.min(length, r.e) };
       for (const k of KEYS) if (validValue(k, r[k])) o[k] = r[k];

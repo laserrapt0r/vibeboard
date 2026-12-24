@@ -32,6 +32,8 @@ function contentOf(el, sep) {
     case 'chart': case 'scale': return el.title || '';
     case 'sticky': return [el.text, el.back].filter(Boolean).join(sep === ' | ' ? sep : '\n');
     case 'link': return [el.title || el.name, el.description, sep === ' | ' ? '' : el.url].filter(Boolean).join(' – ');
+    // Der ganze Text liegt auf dem Server; hier steht der Anfang wie auf dem Board
+    case 'doc': return [el.title, el.excerpt ? el.excerpt + (el.docLen > 600 ? ' …' : '') : ''].filter(Boolean).join(sep === ' | ' ? sep : '\n');
     default: return el.text || '';
   }
 }

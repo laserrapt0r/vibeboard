@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.51.0] – 2026-12-24
+
+### Hinzugefügt
+- **Dokumente auf dem Board:** Längere formatierte Texte bis 80.000 Zeichen mit Überschriften, Listen (auch zum Abhaken), Zitaten, Code und Links. Auf dem Board liegt eine Karte mit Titel und Anfang, der Text öffnet sich in einer eigenen Ansicht mit Gliederung. Mehrere Personen können gleichzeitig schreiben; Änderungen anderer erscheinen nach dem Speichern.
+- **Markdown:** Dokumente lassen sich als Markdown ausgeben, aus einer Markdown-Datei anlegen und über den Druckdialog als PDF speichern.
+- Öffentliche API: Typ `doc`, mit `markdown` beim Anlegen und beim Abruf eines einzelnen Dokuments.
+
+### Geändert
+- Die Suche über alle Boards findet auch den Text von Dokumenten.
+- Unter Aufbewahrung bleiben frühere Fassungen von Dokumenten nach derselben Regel wie bei Notizen.
+
+### Behoben
+- Notizen zum Board: Löschte oder ersetzte jemand etwas direkt neben einer gleichzeitigen fremden Eingabe, konnten Wörter verstümmelt werden. Zusammengeführt wird jetzt nach ganzen Wörtern.
+- Enthielt ein Element Zeichen, die die Datenbank ablehnt, etwa in der Adresse eines Links, wurde es nicht gespeichert, obwohl „gespeichert“ angezeigt wurde. Solche Links lehnt der Server jetzt ab. Andere solche Zeichen entfernt er beim Speichern, und was sich trotzdem nicht speichern lässt, gilt als nicht gespeichert.
+
 ## [4.50.0] – 2026-12-24
 
 ### Hinzugefügt

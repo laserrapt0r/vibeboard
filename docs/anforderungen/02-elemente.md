@@ -618,3 +618,22 @@
   - Doppelklick öffnet den Player. Nichts spielt von selbst, und auf dem Board lädt der Browser nichts davon.
   - Sonst gelten die Regeln für Dateianhänge (REQ-ELEM-017): Privates und Verborgenes, Kopien, Versionen, Einbettung, Vorlagenlink, API, Aufräumen. Wer nicht herunterladen darf, kann weiterhin abspielen; zum Abspielen erhält der Browser die Datei.
   - Angaben in der Datei, etwa Gerät oder Aufnahmeort, bleiben wie bei Office-Dokumenten unverändert. Im Inkognito-Modus lässt sich nichts hochladen.
+
+### REQ-ELEM-050 Dokumente auf dem Board
+- **Seit:** 4.51.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Längere formatierte Texte liegen als Dokument auf dem Board, neben den Inhalten, zu denen sie gehören.
+- **Akzeptanzkriterien:**
+  - Auf dem Board steht eine Karte mit Titel, Anfang des Textes und Länge, in veränderbarer Größe. Doppelklick, Eingabetaste oder das Kontextmenü öffnen das Dokument in einer eigenen Ansicht, zum Lesen auch für Personen, die nur ansehen oder kommentieren dürfen.
+  - Formatierung: drei Stufen von Überschriften, Absätze, Aufzählungen, nummerierte Listen und Listen zum Abhaken mit Einrückung, Zitat, Trennlinie, Codeblock, dazu Fett, Kursiv, Unterstrichen, Durchgestrichen, Code und Links. Die Eingabetaste führt Listen fort und beendet sie auf einem leeren Punkt. Beim Lesen lassen sich Punkte abhaken, wenn die Person das Dokument ändern darf.
+  - Eine Gliederung aus den Überschriften springt zur gewählten Stelle, beim Lesen und beim Schreiben. Alles ist mit der Tastatur erreichbar, Änderungen am Speicherstand liest ein Vorleseprogramm vor.
+  - Schreiben mehrere zugleich, führt der Browser die Texte zusammen. Der Server lehnt eine Speicherung auf veraltetem Stand ab, statt fremden Text zu überschreiben. Rückgängig nimmt nur eigene Eingaben zurück. Andere sehen Änderungen nach dem Speichern, nicht Zeichen für Zeichen.
+  - Zusammengeführt wird nach ganzen Wörtern: Löscht oder ersetzt eine Person etwas neben einer fremden Eingabe, bleiben beide Wörter unverstümmelt. Ändern zwei dasselbe Wort zugleich, kann das Ergebnis beide Fassungen enthalten.
+  - Grenzen, die der Server prüft: 80.000 Zeichen und 2.000 einzeln formatierte Stellen je Dokument, 2 Millionen Zeichen aller Dokumente eines Boards. Zu Großes wird mit Meldung abgelehnt, nie gekürzt, auch beim Einfügen, beim Import und beim Speichern einer Vorlage. Vorhandene Vorlagen bleiben nutzbar, wenn umgeschriebene Verweise den Text verlängern.
+  - Der Aufwand zum Umwandeln wächst nur im Verhältnis zur Länge, auch bei langen Folgen von Leerzeichen, `#`, Backslashes oder Backticks.
+  - Den Text erhält nur, wer das Dokument öffnet, und nur, wenn die Person das Element sehen darf. Beim Laden des Boards und bei Änderungen gehen Titel, Anfang und Länge hinaus. Für fremde private und verborgene Dokumente antwortet der Server wie für gelöschte.
+  - Für Änderungen gelten dieselben Sperren wie für andere Elemente: Rolle, Archiv, Moderation, Ebenen, verborgene Bereiche, Prüfungen, privater Modus und Inkognito-Modus.
+  - Was beim Ende des Inkognito-Modus noch nicht gespeichert war, übernimmt der Server ohne Namen nicht mehr, auch nicht kurz danach. Der Browser fragt, ob er es mit Namen speichern soll.
+  - Entfällt das Schreibrecht, solange etwas ungespeichert ist, sagt die Ansicht das. Der Text bleibt sichtbar, Schließen und Verlassen der Seite weisen darauf hin, und nach dem Ende der Sperre wird er gespeichert.
+  - Kopien von Elementen, Boards und Ordnern, Vorlagen, Bereichsvorlagen, Vorlagenpakete, Versionen, Rückgängig und Wiederherstellen übernehmen den ganzen Text. Ist der Text nicht mehr zugänglich, wird das abgelehnt und gemeldet, statt ein leeres Dokument anzulegen. Das gilt auch für eigene private Dokumente, die gelöscht wurden, bevor der Server neu gestartet oder das Board entladen hat: Private Inhalte hebt er nach dem Löschen nicht auf. Einbettungen, Displays und die Vorschau eines Vorlagenlinks zeigen nur die Karte.
+  - Die Suche über alle Boards findet den ganzen Text, die Suche im geöffneten Board Titel und Anfang.
+  - Nicht vorgesehen sind Tabellen, Bilder und Farben im Dokument, Schreibmarken anderer Personen, Kommentare an Textstellen und Benachrichtigungen durch @Name.

@@ -17,6 +17,7 @@ import { STATUS } from './board-status.js';
 import { classTag } from './board-class.js';
 import { frameTree, moveSection, visibleRows } from './outline.js';
 import { openLink } from './open-link.js';
+import { bringDocs } from './doc-copy.js';
 import { openShareDialog, openAccessRequestDialog, openLinkPasswordDialog } from './share.js';
 import { accountMenuItems } from './account.js';
 import { legalLinks } from './footer.js';
@@ -85,11 +86,11 @@ const TOOLS = [
   ['select', T('Auswählen'), 'V'], ['hand', T('Ansicht verschieben'), T('H / Leertaste')], ['lasso', T('Lasso-Auswahl'), 'Q'], ['zoom', T('Bereich vergrößern'), 'Z'], '|',
   ['sticky', T('Notiz'), 'N'], ['text', T('Text'), 'T'], ['shape', T('Form'), 'S, R, O'], ['connector', T('Linie'), 'L'], ['image', T('Bild oder Datei einfügen')], '|',
   ['pen', T('Stift'), 'P'], ['highlighter', T('Marker')], ['eraser', T('Radierer'), 'E'], '|',
-  ['frame', T('Frame'), 'F'], ['card', T('Karte'), 'K'], ['table', T('Tabelle'), 'B'], ['mindmap', T('Mindmap'), 'M'], ['code', T('Code'), 'D'], ['diagram', T('Diagramm')], ['emoji', T('Sticker')], '|',
+  ['frame', T('Frame'), 'F'], ['card', T('Karte'), 'K'], ['table', T('Tabelle'), 'B'], ['mindmap', T('Mindmap'), 'M'], ['code', T('Code'), 'D'], ['doc', T('Dokument')], ['diagram', T('Diagramm')], ['emoji', T('Sticker')], '|',
   ['comment', T('Kommentar'), 'C'], ['laser', T('Laser'), 'X'],
 ];
 // Reicht der Platz nicht, wandert zuerst das Seltenste hinter „Mehr“
-const TOOL_FOLD = ['zoom', 'lasso', 'diagram', 'code', 'emoji', 'mindmap', 'table', 'highlighter', 'laser', 'card', 'eraser', 'frame', 'comment', 'connector', 'image', 'pen', 'template'];
+const TOOL_FOLD = ['zoom', 'lasso', 'diagram', 'doc', 'code', 'emoji', 'mindmap', 'table', 'highlighter', 'laser', 'card', 'eraser', 'frame', 'comment', 'connector', 'image', 'pen', 'template'];
 
 const EMOJIS = ['👍', '👎', '❤️', '⭐', '✅', '❌', '❓', '❗', '💡', '🔥', '🎉', '🚀', '😀', '😂', '😍', '🤔', '😢', '😡', '👏', '🙌', '💪', '👀', '🎯', '📌', '⚠️', '🏆', '💰', '📅', '🔒', '🧩', '☕', '🍕'];
 const PEN_COLORS = ['#1a1a1a', '#e03131', '#f08c00', '#2f9e44', '#1971c2', '#7048e8', '#e64980', '#ffffff'];
@@ -833,7 +834,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   const wordLinks = [...new Set((one?.runs || []).map((r) => r.l).filter(Boolean))].slice(0, 5);
   return tidyMenu([
     { header: T('Bearbeiten') },
-    !bar && one && ((one.type === 'card' && !isLocked(one)) || canEdit(one)) ? { label: T('Text bearbeiten'), icon: 'edit', hint: T('Enter'), onClick: () => startEdit(one.id, { selectAll: false }) } : null,
+    !bar && one && ((one.type === 'card' && !isLocked(one)) || (canEdit(one) && one.type !== 'doc')) ? { label: T('Text bearbeiten'), icon: 'edit', hint: T('Enter'), onClick: () => startEdit(one.id, { selectAll: false }) } : null,
     { label: T('Kopieren'), icon: 'copy', hint: T('Strg+C'), onClick: copySelection },
     free ? { label: T('Ausschneiden'), icon: 'cut', hint: T('Strg+X'), onClick: cutSelection } : null,
     at && canPaste ? { label: T('Einfügen'), icon: 'paste', hint: T('Strg+V'), onClick: () => pasteFromClipboard(at) } : null,
@@ -2167,13 +2168,13 @@ async function exportSvg() {
   }
 }
 
-function exportJson() {
+async function exportJson() {
   try {
     // Einheitliche Form und Reihenfolge: Sonst zeigte die Datei, welche Elemente hier entstanden
     const elements = [...app.els.values()].filter((e) => !e.hidden).sort(renderOrder).map(globalThis.ElementForm.tidy);
     if (!elements.length) return toast(T('Nichts zu exportieren'));
     const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(),
-      ...(app.boardMeta?.description ? { description: app.boardMeta.description } : {}), ...(app.boardMeta?.icon ? { icon: app.boardMeta.icon } : {}), elements,
+      ...(app.boardMeta?.description ? { description: app.boardMeta.description } : {}), ...(app.boardMeta?.icon ? { icon: app.boardMeta.icon } : {}), elements: await bringDocs(elements),
       ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}),
       ...(app.session.commentLabels?.length ? { commentLabels: app.session.commentLabels } : {}),
       ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}) };
@@ -2568,6 +2569,7 @@ export const importItems = () => (app.viewOnly ? [] : [
   { label: T('Karten aus CSV / Jira-Export …'), icon: 'card', onClick: () => app.emit('openCsvImport') },
   app.guest ? null : { label: T('Jira / Azure DevOps verbinden …'), icon: 'link', onClick: () => app.emit('openTracker') },
   { label: T('Diagramm aus Text (Mermaid, PlantUML) …'), icon: 'diagram', onClick: () => app.emit('openDiagramText') },
+  { label: T('Dokument aus einer Markdown-Datei …'), icon: 'doc', onClick: () => app.emit('importDoc') },
   { label: T('Organigramm …'), icon: 'users', onClick: () => app.emit('openOrgChart') },
   '-',
   { header: T('Auf das Board legen') },
@@ -2786,7 +2788,7 @@ function textOf(el) {
 
 const TYPE_NAMES = {
   chart: T('Diagramm'), scale: T('Zustimmungsskala'), sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), image: T('Bild'), pen: T('Zeichnung'), highlighter: T('Markierung'),
-  frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), link: T('Link'), mindmap: T('Mindmap-Knoten'),
+  frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), link: T('Link'), doc: T('Dokument'), mindmap: T('Mindmap-Knoten'),
 };
 export const elementLabel = (el) => (headingLevel(el) ? T`Überschrift ${headingLevel(el)}` : null) || TYPE_NAMES[el.type] || T('Element');
 export const describeEl = (el, max = 120) => {
@@ -2869,9 +2871,9 @@ let searchWatch = null;
 const find = { caseSens: false, word: false, kind: '', replace: false, by: '' };
 
 const SEARCH_KINDS = () => [['', T('Alle Elementarten')], ['sticky', T('Notizen')], ['text', T('Texte')], ['shape', T('Formen')], ['mindmap', T('Mindmaps')],
-  ['card', T('Karten')], ['table', T('Tabellen')], ['connector', T('Verbindungen')], ['code', T('Code')], ['frame', T('Frames')], ['comment', T('Kommentare')], ['image', T('Bilder und Dateien')], ['link', T('Links')]];
+  ['card', T('Karten')], ['table', T('Tabellen')], ['connector', T('Verbindungen')], ['code', T('Code')], ['frame', T('Frames')], ['comment', T('Kommentare')], ['image', T('Bilder und Dateien')], ['link', T('Links')], ['doc', T('Dokumente')]];
 const kindOf = (el) => (el.mind ? 'mindmap' : el.type === 'file' ? 'image' : el.type);
-const searchText = (el) => [textOf(el), el.alt].filter(Boolean).join(' ');
+const searchText = (el) => [textOf(el), el.alt, el.type === 'doc' ? el.excerpt : ''].filter(Boolean).join(' ');
 
 // Suchbegriff als Muster: wörtlich, wahlweise mit Groß- und Kleinschreibung und nur als ganzes Wort (auch mit Umlauten)
 function searchPattern(q, { caseSens, word }) {
@@ -2891,6 +2893,7 @@ function replaceTargets(el) {
   const out = [];
   if (text && ['sticky', 'shape', 'text', 'code'].includes(el.type)) out.push({ field: 'text' });
   if (text && el.type === 'frame') out.push({ field: 'title' });
+  if (free && el.type === 'doc') out.push({ field: 'title', patch: true });
   if (text && el.type === 'connector') out.push({ field: 'label' });
   if (free && el.type === 'card') out.push({ field: 'title' }, { field: 'description', patch: true });
   if (free && typeof el.back === 'string') out.push({ field: 'back', patch: true });
@@ -3203,7 +3206,7 @@ const drawMinimap = throttle(() => {
     let fill = el.fill;
     if (el.type === 'frame') fill = app.settings.dark ? '#3a3b42' : '#ffffff';
     else if (el.type === 'pen') fill = el.stroke;
-    else if (el.type === 'card' || el.type === 'table' || el.type === 'image' || el.type === 'link') fill = el.type === 'image' ? '#adb5bd' : '#ffffff';
+    else if (el.type === 'card' || el.type === 'table' || el.type === 'image' || el.type === 'link' || el.type === 'doc') fill = el.type === 'image' ? '#adb5bd' : '#ffffff';
     else if (!fill || fill === 'transparent') fill = '#ced4da';
     mctx.fillStyle = fill;
     mctx.globalAlpha = alphaOf(el);

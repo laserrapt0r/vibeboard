@@ -184,3 +184,13 @@
   - Rechenaufwand, Textmenge (4 Mio. Zeichen) und Bilddaten (40 MB im Ergebnis) gelten für die ganze Datei und zählen je Verwendung. Ist ein Vorrat verbraucht, bleibt das bis dahin Gelesene und der Dialog sagt es; ohne brauchbares Ergebnis heißt die Meldung, dass die Datei zu umfangreich ist. `npm run test:vsdx` prüft die Laufzeit mit kleinen Dateien, die sich vervielfachen.
   - Dateien aus dem eigenen Export ([REQ-IO-014](07-export-import.md)) ergeben wieder Notizen, Texte, Formen, Frames und Linien. `npm run test:vsdx` prüft das und nachgebaute Dateien. Mit Dateien aus Visio selbst wurde nicht getestet.
   - Das ältere Format `.vsd` und der Import mehrerer Dateien auf einmal gehören nicht dazu.
+
+### REQ-IO-018 Dokumente als Markdown und PDF
+- **Seit:** 4.51.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Texte aus Dokumenten ([REQ-ELEM-050](02-elemente.md)) lassen sich mit anderen Programmen austauschen.
+- **Akzeptanzkriterien:**
+  - „Als Markdown“ lädt Titel und Text als `.md`-Datei, „Als PDF drucken“ öffnet den Druckdialog des Browsers. Beides gibt es nur, wenn die Person Inhalte kopieren darf.
+  - „Markdown einfügen“ übernimmt Text oder eine Datei an der Schreibmarke. Der Import am Board legt aus einer Markdown-Datei ein neues Dokument an; eine Überschrift der ersten Ebene ganz oben wird der Titel.
+  - HTML, Bilder und Tabellen aus Markdown bleiben als Text stehen. Links gelten nur mit `http`, `https` und `mailto`. Dateien dürfen höchstens 1 MB groß sein, zu langer Text wird abgelehnt.
+  - Der JSON-Export und eigene Vorlagen enthalten den ganzen Text, Bilder, PDF, PowerPoint und Visio die Karte, wie sie auf dem Board steht, CSV und „Als Text kopieren“ Titel und Anfang.
+  - Was als Markdown ausgegeben und wieder eingelesen wird, behält Aufbau und Formatierung (`npm run test:docs`).

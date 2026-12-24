@@ -49,9 +49,8 @@
 
   /* ---- Vergleich mit mehreren Stellen ---- */
 
-  // Aufwand: Zeilen bzw. Zeichen, die sich höchstens unterscheiden dürfen, bevor gröber verglichen wird, und Schritte im Ergebnis
-  const MAX_LINES = 1000, MAX_CHARS = 300, MAX_CHANGES = 300;
-  const NEAR = 12; // so lange Reste zwischen zwei Ersetzungen in einer Zeile gelten als Zufall
+  // Aufwand: Zeilen bzw. Wörter, die sich höchstens unterscheiden dürfen, bevor gröber verglichen wird, und Schritte im Ergebnis
+  const MAX_LINES = 1000, MAX_WORDS = 300, MAX_CHANGES = 300;
 
   /** Kürzeste Folge von Abschnitten { same|del|ins: Anzahl } von a nach b (Listen); null bei mehr als max Unterschieden */
   function shortest(a, b, max) {
@@ -127,34 +126,28 @@
     return out;
   }
 
-  // Wird ein Wort durch ein anderes ersetzt, stimmen einzelne Buchstaben zufällig überein. Blieben sie als „unverändert“ stehen, verlöre das neue Wort
-  // sie, sobald jemand das alte löscht. Kurze Reste zwischen zwei größeren Änderungen gehören deshalb zur Ersetzung.
-  function tidyWords(list) {
-    const out = [];
-    for (const b of list) {
-      out.push(b);
-      while (out.length >= 3) {
-        const [x, eq, y] = out.slice(-3);
-        if (eq.same === undefined || y.same !== undefined || eq.same.length > NEAR || eq.same.includes('\n')) break;
-        if (!(x.del || y.del) || !(x.ins || y.ins)) break;
-        if (eq.same.length > Math.max(x.del.length, x.ins.length) || eq.same.length > Math.max(y.del.length, y.ins.length)) break;
-        out.splice(-3, 3, { del: x.del + eq.same + y.del, ins: x.ins + eq.same + y.ins });
-      }
-    }
-    return out;
-  }
+  // Ein Wort samt Satzzeichen und den Leerzeichen dahinter; Schriften ohne Wortabstand Zeichen für Zeichen
+  const WORDS = /(?:(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\p{Co}])\S)+ *|[^]/gu;
 
-  // Ersetzter Zeilenblock: Zeichen für Zeichen, bei zu vielen Unterschieden Wort für Wort, sonst als Ganzes
+  // Ersetzter Zeilenblock: Wort für Wort, bei zu vielen Unterschieden als Ganzes. Buchstabe für Buchstabe fände auch Zufälliges gleich („lml0d“ und
+  // „aea1d“ enden beide auf „d“): Was jemand anderes daneben schreibt, stünde dann mitten im neuen Wort.
   function within(del, ins) {
     if (!del || !ins) return [{ del, ins }];
-    for (const split of [(t) => Array.from(t), (t) => t.match(/\s+|[^\s]+/g) || []]) {
-      const a = split(del), b = split(ins), parts = shortest(a, b, MAX_CHARS);
-      if (parts) return tidyWords(blocks(pieces(a, b, parts)));
-    }
-    return [{ del, ins }];
+    const a = del.match(WORDS), b = ins.match(WORDS), parts = shortest(a, b, MAX_WORDS);
+    if (!parts) return [{ del, ins }];
+    return blocks(pieces(a, b, parts)).flatMap(inWord);
   }
 
-  /** Schritte von a nach b an beliebig vielen Stellen: erst Zeilen, dann innerhalb der geänderten Zeilen. Zu Verschiedenes wird gröber verglichen. */
+  // Kam in einem Wort nur etwas dazu oder fiel nur etwas weg, bleibt der Rest unverändert
+  function inWord(x) {
+    if (!x.del || !x.ins) return [x];
+    const ops = diff(x.del, x.ins);
+    if (ops.length !== 1) return [x];
+    const { p, d = 0, i = '' } = ops[0];
+    return [{ same: x.del.slice(0, p) }, { del: x.del.slice(p, p + d), ins: i }, { same: x.del.slice(p + d) }].filter((y) => y.same !== '');
+  }
+
+  /** Schritte von a nach b an beliebig vielen Stellen: erst Zeilen, dann Wörter innerhalb der geänderten Zeilen. Zu Verschiedenes wird gröber verglichen. */
   function changes(a, b) {
     a = String(a ?? '');
     b = String(b ?? '');

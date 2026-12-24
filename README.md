@@ -271,6 +271,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Speaker notes:** Notes per frame that only people who can edit the board can see; while presenting, a separate presenter window shows them with the next slide and the elapsed time.
 - **Default view:** Board owners choose what a board opens with: canvas, frame, kanban, timeline, matrix or outline, optionally in focus mode with only that content. Focus is a display setting, not access protection.
 - **Board notes:** A side panel for formatted text about the whole board, with references to elements, shared editing and printing to PDF.
+- **Documents on the board:** Longer formatted texts with headings, lists, checklists, quotes, code and links. A card on the board shows the title and the beginning; the text opens in its own view with an outline, shared editing, Markdown import and export, and printing to PDF.
 
 ### Retrospectives
 - **Guided flow** (🔁 button): Check-in → Look back → Collect → Reveal → Group → Vote → Discuss → Action items →

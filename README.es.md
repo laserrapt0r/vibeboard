@@ -278,6 +278,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Notas del orador:** Notas por marco que solo ven quienes pueden editar el tablero; al presentar, una ventana aparte las muestra con la siguiente diapositiva y el tiempo.
 - **Vista predeterminada:** Los propietarios eligen con qué se abre un tablero: lienzo, marco, kanban, cronología, matriz o esquema, opcionalmente en modo de enfoque solo con ese contenido. El enfoque es una forma de mostrar, no una protección de acceso.
 - **Notas del tablero:** Panel lateral para texto con formato sobre todo el tablero, con referencias a elementos, edición conjunta e impresión en PDF.
+- **Documentos en el tablero:** Textos largos con formato: títulos, listas, listas de tareas, citas, código y enlaces. En el tablero, una tarjeta muestra el título y el comienzo; el texto se abre en su propia vista con esquema, edición conjunta, importación y exportación de Markdown e impresión en PDF.
 
 ### Retrospectivas
 - **Desarrollo guiado** (botón 🔁): Check-in → Repaso → Recopilar → Revelar → Agrupar → Votar → Debatir →

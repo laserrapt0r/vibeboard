@@ -59,6 +59,8 @@ jobs:
         run: npm run test:runs
       - name: Board-Operationen prüfen
         run: npm run test:ops
+      - name: Dokumente prüfen
+        run: npm run test:docs
       - name: Visio-Export prüfen
         run: npm run test:vsdx
       - name: Robustheit bei Verbindungsfehlern prüfen

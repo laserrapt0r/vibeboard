@@ -591,7 +591,7 @@ function openVotingMenu(anchor) {
   const m = modal(T('Abstimmung starten'), form);
 }
 
-const VOTE_KINDS = () => [['sticky', T('Notizen')], ['card', T('Karten')], ['shape', T('Formen')], ['text', T('Texte')], ['image', T('Bilder')], ['file', T('Dateien')], ['link', T('Linkkarten')], ['table', T('Tabellen')], ['code', T('Code-Blöcke')], ['emoji', T('Sticker')]];
+const VOTE_KINDS = () => [['sticky', T('Notizen')], ['card', T('Karten')], ['shape', T('Formen')], ['text', T('Texte')], ['image', T('Bilder')], ['file', T('Dateien')], ['link', T('Linkkarten')], ['table', T('Tabellen')], ['code', T('Code-Blöcke')], ['doc', T('Dokumente')], ['emoji', T('Sticker')]];
 
 function endVoting() {
   const v = app.session.voting;

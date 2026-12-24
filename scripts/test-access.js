@@ -101,7 +101,7 @@ const INCOGNITO_READABLE = new Map(Object.entries({
   '/versions': 'Neues entsteht im Modus nur von selbst', '/previous-actions': 'andere Boards', '/polls': 'frühere Ergebnisse, neue sind gesperrt',
   '/members': 'Zugriff vergibt nur der Besitzer', '/share-candidates': 'Konten, kein Bezug zum Board', '/access-request': 'eigene Anfrage', '/access-requests': 'wer anfragt, zeigt sich bewusst; steht im Dialog',
   '/slide-notes': 'ohne Namen', '/thumb': 'Bild', '/reviews': 'von vorher, neue sind gesperrt', '/chat': 'von vorher, neue sind gesperrt', '/comment-follows': 'eigene Einstellung', '/comment-marks': 'eigene Einstellung', '/follow': 'eigene Einstellung',
-  '/comment-images/:iid': 'von vorher', '/comment-voice/:iid': 'von vorher, neue sind gesperrt', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/displays': 'nur für Besitzer; koppeln ist im Modus gesperrt', '/board-notes': 'nennt niemanden', '/template-links': 'ohne Namen, zum Widerrufen', '/conference': 'steht im Dialog als nicht verborgen',
+  '/comment-images/:iid': 'von vorher', '/comment-voice/:iid': 'von vorher, neue sind gesperrt', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/displays': 'nur für Besitzer; koppeln ist im Modus gesperrt', '/board-notes': 'nennt niemanden', '/docs/:eid': 'nennt niemanden', '/template-links': 'ohne Namen, zum Widerrufen', '/conference': 'steht im Dialog als nicht verborgen',
   '/recordings': 'von vorher', '/recordings/:rid': 'von vorher', '/recordings/:rid/audio': 'von vorher', '/files': 'von vorher', '/files/:fid': 'von vorher', '/files/:fid/view': 'von vorher', '/files/:fid/media': 'von vorher', '/files/:fid/pdf': 'von vorher', '/files/:fid/info': 'von vorher', '/files/:fid/preview': 'von vorher',
 }));
 // Geben ohne Objekt-Bezug bewusst 404 auch für Berechtigte (kein Testinhalt vorhanden)
@@ -274,13 +274,15 @@ async function seed(people) {
     { op: 'upsert', el: { id: 'cardX', type: 'card', x: 3200, y: 50, w: 300, h: 140, title: SECRET.concealed, z: 7 } },
     { op: 'upsert', el: { id: 'fileX', type: 'file', x: 3050, y: 200, w: 220, h: 260, fileId: file.id, name: `${SECRET.file}.pdf`, mime: 'application/pdf', size: 14, z: 8 } },
     { op: 'upsert', el: { id: 'linkX', type: 'link', x: 3500, y: 50, w: 200, h: 130, url: `https://a.example/${SECRET.concealed}`, title: SECRET.concealed, description: SECRET.concealed, name: SECRET.concealed, embed: true, z: 9 } },
+    { op: 'upsert', el: { id: 'docX', type: 'doc', x: 3300, y: 250, w: 200, h: 200, title: SECRET.concealed, body: { text: `# ${SECRET.concealed}`, runs: [] }, z: 9 } },
   ]);
   // Ein Kommentar mit Bild im verborgenen Bereich; die Marke steht hinter den Bilddaten
   const image = (await uploadImage(owner, id, SECRET.image)).id;
   await send([{ op: 'comment', action: 'add', id: 'bildX', x: 3100, y: 450, text: '', images: [image] }]);
   await send([{ op: 'privateMode', action: 'start', active: true }]);
   await send([{ op: 'upsert', el: { id: 'noteP', type: 'sticky', x: 1000, y: 300, w: 100, h: 100, text: SECRET.priv, z: 9 } },
-    { op: 'upsert', el: { id: 'linkP', type: 'link', x: 1200, y: 300, w: 200, h: 130, url: `https://a.example/${SECRET.priv}`, title: SECRET.priv, description: SECRET.priv, name: SECRET.priv, z: 10 } }]);
+    { op: 'upsert', el: { id: 'linkP', type: 'link', x: 1200, y: 300, w: 200, h: 130, url: `https://a.example/${SECRET.priv}`, title: SECRET.priv, description: SECRET.priv, name: SECRET.priv, z: 10 } },
+    { op: 'upsert', el: { id: 'docP', type: 'doc', x: 1500, y: 300, w: 200, h: 200, title: SECRET.priv, body: { text: SECRET.priv, runs: [] }, z: 11 } }]);
   await new Promise((r) => setTimeout(r, 300));
   await owner.json('POST', `/api/boards/${id}/reviews`, { elementId: 'fileX', reviewers: [people.ids.owner] });
   await owner.json('POST', `/api/boards/${id}/reviews`, { elementId: 'frame1', reviewers: [people.ids.commenter] });
@@ -343,6 +345,7 @@ function fill(r, ids) {
     if (k === 'fid') return p.startsWith('/api/folders') ? ids.folder : ids.fid;
     if (k === 'rid') return p.includes('recordings') ? ids.recording : ids.rid;
     if (k === 'iid' && p.includes('comment-voice')) return ids.voice;
+    if (k === 'eid' && p.includes('/docs/')) return 'docX';
     return { hid: ids.hold, bid: ids.id, aid: ids.area, iid: ids.image, mid: ids.chat, vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, opid: ids.ownPack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
   };
   const url = p.replace(/:(\w+)/g, (m, k) => encodeURIComponent(value(k)));
@@ -854,10 +857,10 @@ async function publicApi(people, ids, list) {
 
   // Privates und Verborgenes: nichts in Listen, einzeln „nicht gefunden“
   for (const name of ['viewer', 'commenter', 'editor']) {
-    for (const p of ['', '/elements?limit=200', '/comments?limit=200', ...['noteP', 'noteX', 'cardX', 'fileX'].map((id) => `/elements/${id}`)]) {
+    for (const p of ['', '/elements?limit=200', '/comments?limit=200', ...['noteP', 'noteX', 'cardX', 'fileX', 'docP', 'docX'].map((id) => `/elements/${id}`)]) {
       const s = await raw('GET', board + p, T[name]);
       check(!leaks(s.text).length, `API: ${name} sieht Geheimes über ${p || 'Board'}`);
-      check(s.status === (/\/(noteP|noteX|cardX|fileX)$/.test(p) ? 404 : 200), `API: ${name} ${p || 'Board'} → ${s.status}`);
+      check(s.status === (/\/(noteP|noteX|cardX|fileX|docP|docX)$/.test(p) ? 404 : 200), `API: ${name} ${p || 'Board'} → ${s.status}`);
     }
   }
   const own = await raw('GET', `${board}/elements?limit=200`, T.owner);
@@ -1801,6 +1804,84 @@ async function boardNotes(people) {
   await owner.json('POST', `${url}/archive`);
   check((await put(owner, 'x', 7)).status === 403 && (await viewer.call('GET', `${url}/board-notes`)).status === 200, 'Notizfeld: im Archiv änderbar oder nicht lesbar');
   await owner.json('DELETE', url);
+}
+
+// Dokumente: Der Inhalt geht nur auf Abruf hinaus und nur an die, die das Element sehen
+async function documents(people) {
+  const { admin, owner, editor, commenter, viewer, stranger, anon } = people;
+  const mark = `MARKE-DOK-${Math.random().toString(36).slice(2, 8)}`, body = { text: `# Leitfaden\n${'x '.repeat(400)}\n${mark}`, runs: [{ s: 2, e: 6, b: true }] };
+  const doc = (id, x, more = {}) => ({ id, type: 'doc', x, y: 0, w: 300, h: 400, title: 'Leitfaden', body, z: 1, ...more });
+  const { id, url } = await ownBoard(owner, 'Dokumente', [doc('d1', 0)]);
+  for (const r of ['editor', 'commenter', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${r}@example.org`, role: r, notify: false });
+  const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 });
+  const guest = new Person('gast-dokumente');
+  await guest.json('POST', '/api/guest/join', { token, name: 'Gast', consent: true });
+  const get = (p, eid = 'd1', base = url) => p.call('GET', `${base}/docs/${eid}`);
+  const put = (p, text, rev, more = {}) => p.call('PUT', `${url}/docs/d1`, { text, runs: [], rev, ...more });
+  const ops = async (p, ...list) => p.json('POST', `${url}/ops`, { clientId: (await pollClient(p, url)).client, ops: list });
+  for (const p of [owner, editor, commenter, viewer, guest]) check((await get(p)).text.includes(mark), `Dokumente: ${p.name} liest nicht`);
+  for (const p of [stranger, anon]) {
+    const r = await get(p);
+    check([401, 403].includes(r.status) && !r.text.includes(mark), `Dokumente: ${p.name} liest → ${r.status}`);
+  }
+  const { rev } = await editor.json('GET', `${url}/docs/d1`);
+  for (const p of [commenter, viewer, guest, stranger, anon]) check([401, 403].includes((await put(p, 'fremd', rev)).status), `Dokumente: ${p.name} schreibt`);
+  // Speichern: Meldung ohne Inhalt, veralteter Stand, gleichzeitig
+  const live = await pollClient(viewer, url), first = await put(editor, `${body.text} zwei`, rev);
+  const now = first.data?.rev;
+  let heard = '';
+  for (let i = 0; i < 5 && !heard.includes(`"docRev":${now}`); i++) heard += await live.next(); // davor können andere Meldungen kommen
+  check(first.status === 200 && heard.includes(`"docRev":${now}`) && !heard.includes(mark), `Dokumente: Meldung an andere → ${first.status} ${heard.slice(0, 200)}`);
+  check((await put(owner, 'alt', rev)).text.includes('"notes_changed"'), 'Dokumente: veralteter Stand überschreibt');
+  const both = await Promise.all([put(owner, `${body.text} a`, now), put(editor, `${body.text} b`, now)]);
+  check(both.map((r) => r.status).sort().join() === '200,409', `Dokumente: gleichzeitig → ${both.map((r) => r.status)}`);
+  const cur = async () => (await editor.json('GET', `${url}/docs/d1`)).rev;
+  for (const [text, r] of [['x'.repeat(80001), await cur()], [undefined, await cur()], ['x', 'x'], ['x', -1]]) check((await put(editor, text, r)).status === 400, `Dokumente: angenommen ${typeof text} ${r}`);
+  // Nirgends sonst: Laden, Board, Listen, Aktivität, Vorschau, Einbettung
+  const texts = [JSON.stringify((await pollClient(viewer, url)).hello), (await viewer.call('GET', url)).text, (await viewer.call('GET', '/api/boards')).text, (await viewer.call('GET', `${url}/activity`)).text, (await viewer.call('GET', `${url}/versions`)).text];
+  check(!texts.join().includes(mark) && texts[0].includes('Leitfaden'), 'Dokumente: Inhalt steht in anderen Antworten');
+  // Sperre der Moderation und Inkognito-Modus
+  await ops(owner, { op: 'moderation', active: true, editLock: true });
+  check((await put(editor, `${body.text} gesperrt`, await cur())).text.includes('"edit_lock"'), 'Dokumente: Sperre der Moderation');
+  await ops(owner, { op: 'moderation', active: false }, { op: 'incognito', active: true });
+  const quiet = await put(editor, `${body.text} im Modus`, await cur(), { incognito: true });
+  check(quiet.status === 200 && !/editor/.test((await get(viewer)).text), `Dokumente: im Inkognito-Modus → ${quiet.status} ${quiet.text.slice(0, 200)}`);
+  await ops(owner, { op: 'incognito', active: false });
+  check((await put(editor, `${body.text} zu spät`, await cur(), { incognito: true })).text.includes('"incognito_over"') && !(await get(viewer)).text.includes('zu spät'), 'Dokumente: nach dem Inkognito-Modus ohne Namen geändert');
+  const bad = await editor.call('PUT', `${url}/docs/d1`, { text: body.text, runs: [{ s: 0, e: 4, l: 'https://a.example/x\u0000y' }], rev: await cur() });
+  check(bad.status === 400, `Dokumente: Link mit ungültigem Zeichen → ${bad.status}`);
+  // Suche findet den Text, aber nur für die, die ihn sehen
+  let found = '';
+  for (let i = 0; i < 40 && !found.includes(id); i++) {
+    if (i) await new Promise((r) => setTimeout(r, 250));
+    found = (await viewer.call('GET', `/api/search?q=${mark}`)).text;
+  }
+  check(found.includes(id), `Dokumente: Suche findet den Text nicht → ${found.slice(0, 200)}`);
+  check(!(await stranger.call('GET', `/api/search?q=${mark}`)).text.includes(id), 'Dokumente: Suche zeigt Fremden das Board');
+  // Kopien: Element, Board, Version. Verborgenes und Privates kommt nicht mit
+  await ops(owner, { op: 'upsert', el: { id: 'zu', type: 'frame', x: 5000, y: 0, w: 900, h: 900, title: 'zu', concealed: true, z: 0 } }, { op: 'upsert', el: doc('dv', 5100, { body: { text: `${mark}-VERBORGEN`, runs: [] } }) });
+  check((await get(editor, 'dv')).status === 404 && (await get(owner, 'dv')).status === 200, 'Dokumente: Verborgenes lesbar');
+  await ops(editor, { op: 'upsert', el: doc('k1', 900, { body: undefined, docRef: `${id}/d1` }) }, { op: 'upsert', el: doc('k2', 1800, { body: undefined, docRef: `${id}/dv` }) });
+  check((await get(editor, 'k1')).text.includes('im Modus') && (await get(editor, 'k2')).status === 404, 'Dokumente: Kopie auf dem Board');
+  const copy = (await viewer.json('POST', `${url}/duplicate`, {})).id, there = `/api/boards/${copy}`;
+  check((await get(viewer, 'd1', there)).text.includes('im Modus') && (await get(viewer, 'dv', there)).status === 404, 'Dokumente: Kopie des Boards');
+  // Ein Verweis auf ein fremdes Board holt nichts
+  const theirs = await pollClient(viewer, there);
+  await viewer.json('POST', `${there}/ops`, { clientId: theirs.client, ops: [{ op: 'upsert', el: doc('fremd', 900, { body: undefined, docRef: `${id}/dv` }) }] });
+  check((await get(viewer, 'fremd', there)).status === 404, 'Dokumente: Verweis holt Inhalt eines anderen Boards');
+  await viewer.json('DELETE', there);
+  const file = await owner.call('GET', `${url}/export`);
+  check(file.status !== 200 || (file.text.includes('im Modus') && !/"docRe[fv]"|"saves"/.test(file.text)), 'Dokumente: JSON-Export ohne Inhalt oder mit internen Angaben');
+  // Aufbewahrung: Die frühere Fassung bleibt und steht im Export
+  const hold = await admin.json('POST', '/api/admin/holds', { label: 'Dokumente', boardId: id });
+  check((await put(editor, 'kurz', await cur())).status === 200, 'Dokumente: Kürzen unter Aufbewahrung');
+  await new Promise((r) => setTimeout(r, 2500)); // gespeichert wird gesammelt
+  const { url: once } = await admin.json('POST', `/api/admin/holds/${hold.id}/boards/${id}/export`, { confirm: true });
+  const zip = unzip((await range(admin, once)).body), part = (re) => [...zip].filter(([n]) => re.test(n)).map(([, b]) => String(b)).join('\n');
+  check(part(/^removed\/element/).includes('im Modus') && part(/^elements\.json$/).includes('kurz') && !part(/./).includes('"saves"'), 'Dokumente: frühere Fassung fehlt im Export der Aufbewahrung');
+  await admin.json('POST', `/api/admin/holds/${hold.id}/end`);
+  await owner.json('POST', `${url}/archive`);
+  check((await put(owner, 'x', await cur())).status === 403 && (await get(viewer)).status === 200, 'Dokumente: im Archiv änderbar oder nicht lesbar');
 }
 
 // Standardansicht: Ansichten und Fokus legt nur fest, wer das Board verwaltet. Der Fokus ändert nichts daran, was der Server liefert.
@@ -4964,6 +5045,7 @@ async function main() {
     await sharePolicy(people);
     await slideNotes(people);
     await boardNotes(people);
+    await documents(people);
     await defaultView(people);
     await boardConfig(people);
     await storageQuota(people);

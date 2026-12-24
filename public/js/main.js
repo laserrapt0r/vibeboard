@@ -40,6 +40,7 @@ import './a11y-check.js';
 import './card-views.js';
 import './start-view.js';
 import './board-notes.js';
+import './board-doc.js';
 import './layers.js';
 import './breakout.js';
 import './incognito.js';
