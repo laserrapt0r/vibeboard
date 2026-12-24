@@ -53,4 +53,20 @@ const ctxMore = async (page, ...labels) => {
   await pickMenu(page, ...labels);
 };
 
-module.exports = { BASE, TMP, FIXTURES, launch, login, server, pickMenu, boardMenu, ctxMore };
+// Nach einer Änderung der Rolle lädt ein offenes Board von selbst neu. Wer dann selbst navigiert, kommt dem in die Quere: hier warten, bis es mit
+// der neuen Rolle wieder verbunden ist.
+const roleArrived = async (page, role) => {
+  const end = Date.now() + 30000;
+  let last;
+  do {
+    last = await page.evaluate(async () => {
+      const { app } = await import('/js/core.js');
+      return [app.loaded, app.realRole, !!app.sync?.connected];
+    }).catch((e) => e.message); // mitten im Neuladen
+    if (Array.isArray(last) && last[0] === true && last[1] === role && last[2]) return;
+    await new Promise((r) => setTimeout(r, 100));
+  } while (Date.now() < end);
+  throw new Error(`Rolle ${role} kommt nicht an: ${JSON.stringify(last)}`);
+};
+
+module.exports = { BASE, TMP, FIXTURES, launch, login, server, pickMenu, boardMenu, ctxMore, roleArrived };

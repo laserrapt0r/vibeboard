@@ -1,5 +1,5 @@
 // Board auf einem Display ohne Anmeldung, Standardansicht mit Fokus und Notizfeld zum Board: Bedienung mit zwei Personen und einem Gerät
-const { launch, BASE, boardMenu } = require('./lib');
+const { launch, BASE, boardMenu, roleArrived } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x).slice(0, 260)));
@@ -232,7 +232,8 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
   await until(B, 'Verweis springt zum Element', async () => (await import('/js/core.js')).app.sel.has('n1'));
   // Nur ansehen: lesen mit Links, ohne Feld
   await api(A, 'PATCH', `/api/boards/${id}/members/${ben}`, { role: 'viewer' });
-  await openBoard(B);
+  await B.bringToFront();
+  await roleArrived(B, 'viewer');
   await boardMenu(B, 'Notizen zum Board');
   await until(B, 'wer nur ansieht, liest den Text mit Verweis', () => !!document.querySelector('#board-notes-read a') && !document.querySelector('#sidepanel #board-notes') && document.querySelector('#board-notes-read').textContent.includes('sind klar'));
   await until(A, 'alles gespeichert', () => document.querySelector('#board-notes-state').textContent === 'Gespeichert');
@@ -241,7 +242,8 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
   await until(A, 'nach dem Neuladen steht alles da', () => (document.querySelector('#sidepanel #board-notes')?.value || '').includes('sind klar Notiz'));
   // An zwei Stellen schreiben, während jemand anderes dazwischen etwas ändert
   await api(A, 'PATCH', `/api/boards/${id}/members/${ben}`, { role: 'editor' });
-  await openBoard(B);
+  await B.bringToFront();
+  await roleArrived(B, 'editor');
   await boardMenu(B, 'Notizen zum Board');
   await until(B, 'Notizfeld wieder zum Schreiben', () => (document.querySelector('#sidepanel #board-notes')?.value || '').includes('sind klar'));
   const typeAt = (p, word) => p.evaluate((word) => {

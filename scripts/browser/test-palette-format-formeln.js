@@ -1,5 +1,5 @@
 // Befehlspalette, Format übertragen, Formeln
-const { launch, BASE, TMP, ctxMore } = require('./lib');
+const { launch, BASE, TMP, ctxMore, roleArrived } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x).slice(0, 260)));
@@ -466,10 +466,8 @@ const items = (p) => p.evaluate(() => [...document.querySelectorAll('.palette-it
     // Rechte: Betrachter
     const rr = await api(A, 'PATCH', `/api/boards/${id}/members/${encodeURIComponent(email)}`, { role: 'viewer' });
     if (rr.status >= 300) await api(A, 'POST', `/api/boards/${id}/members`, { email, role: 'viewer' });
-    await wait(1800);
-    await B.reload({ waitUntil: 'load' }).catch(() => {});
-    await wait(2500);
     await B.bringToFront();
+    await roleArrived(B, 'viewer');
     await B.evaluate(async () => {
       const c = await import('/js/core.js');
       c.app.emit('openPalette');
