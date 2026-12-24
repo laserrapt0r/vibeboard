@@ -807,6 +807,8 @@ export class Sync {
         // Nichts davon ausgeführt: wieder einreihen
         if (err.split) {
           this.holdBack(ops);
+          // Was noch nicht unterwegs war, kommt ebenso zurück: Sonst ginge es vor den Teilen hinaus
+          for (const part of this.sending.filter((x) => !this.started.has(x))) this.holdBack(part);
           return this.schedule();
         }
         // Ausgang unklar: Vielleicht kam es an und nur die Antwort nicht. Das Paket bleibt, wie es ist, damit der Server es wiedererkennt. Was noch

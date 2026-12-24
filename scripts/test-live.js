@@ -117,11 +117,16 @@ function request(port, method, path, user, body) {
 async function open(port, b, user, raw) {
   const got = [];
   const req = http.request({ host: '127.0.0.1', port, path: `/api/boards/${b.id}/events?client=${raw}&fields=1&incognito=1`, agent: false, headers: { 'x-user': user.id } }, (res) => {
-    let buf = '';
+    let rest = []; // Stücke der angefangenen Nachricht: Eine große kommt in Tausenden an
+    res.setEncoding('utf8');
     res.on('data', (c) => {
-      buf += c;
-      for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) {
-        const line = buf.slice(0, i).split('\n').find((l) => l.startsWith('data: '));
+      const before = rest.length ? rest[rest.length - 1].slice(-1) : '';
+      rest.push(c);
+      if (!(before + c).includes('\n\n')) return;
+      const messages = rest.join('').split('\n\n'), last = messages.pop();
+      rest = last ? [last] : [];
+      for (const message of messages) {
+        const line = message.split('\n').find((l) => l.startsWith('data: '));
         if (line) got.push(JSON.parse(line.slice(6)));
       }
     });

@@ -67,6 +67,16 @@ async function inMemory({ board, person, send, card, frame }) {
     const n = calls(TableOps, 'applyPatch', () => send(b, ed, ...grid(400, (i) => ({ op: 'tpatch', id: 't', cells: [[i % 200, i % 50, `w${i}`]], opId: `o${i}` }))));
     assert.ok(n <= 2, `400 Zellen in einem Schritt, nicht in ${n}`);
     assert.strictEqual(b.elements.get('t').cells[199][49], 'w399');
+    // Woraus eine Änderung besteht, sagt nur der Server: Mitgeschicktes liefe an der Prüfung von Inhalten vorbei
+    const long = 'x'.repeat(900), huge = grid(10000, (i) => [Math.floor(i / 50), i % 50, long]);
+    const inside = { op: 'upsert', el: { id: 'fremd', type: 'sticky', x: 0, y: 0, w: 100, h: 100, z: 1, text: 'x' } };
+    for (const [what, parts] of [['eine Liste', [inside, inside]], ['eine Zahl', 5], ['ein Text', 'ab']]) {
+      send(b, ed, { op: 'tpatch', id: 't', cells: huge, parts });
+      assert.strictEqual(b.elements.get('t').cells[199][49], 'w399', `${what}: zu groß, also abgelehnt`);
+      assert.ok(!b.elements.has('fremd'), `${what} als Teile: ohne Wirkung`);
+      send(b, ed, { op: 'tpatch', id: 't', cells: [[0, 1, 'gut']], parts });
+      assert.strictEqual(b.elements.get('t').cells[0][1], 'gut', `${what}: Die Änderung selbst gilt`);
+    }
     for (let round = 0; round < 40; round++) {
       const ops = grid(30, (i) => (rnd(12) ? { op: 'tpatch', id: 't', opId: `r${round}-${i}`, ...(rnd(3) ? { cells: [[rnd(5), rnd(5), `t${i}`], [rnd(5), rnd(5), `u${i}`]] } : {}), ...(rnd(3) ? {} : { styles: [[rnd(5), rnd(5), rnd(3) ? { b: 1 } : null]] }) }
         : { op: 'tstruct', id: 't', action: rnd(2) ? 'insertRows' : 'deleteRows', at: rnd(4), count: 1 }));
@@ -765,7 +775,7 @@ async function live({ port, board, person, sticky, open, request, boards }) {
     req.on('error', () => resolve('abgerissen'));
     req.write(track.slice(0, 5));
     setTimeout(() => holder.req.destroy(), 700);
-    setTimeout(() => req.end(track.slice(5)), 2300);
+    setTimeout(() => req.end(track.slice(5)), 1900);
   });
   H.BODY_LIMITS.bodyMs = bodyMs;
   assert.ok(![408, 429, 'abgerissen'].includes(patient), `nach dem Warten hochgeladen: ${patient}`);
