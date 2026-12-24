@@ -1553,7 +1553,7 @@ export function initCollab() {
         const cur = getEl(op.id);
         const next = app.sync.merge.has(op.id) ? app.sync.resolved(op.id) : cur && !cur.hidden ? { op: 'upsert', el: applyPatch(cur, op) } : null;
         if (next) show(next);
-        else app.sync.refresh();
+        if (!next || (op.msgs && next.el?.thread?.length < op.n)) app.sync.refresh(); // Es fehlt etwas
       } else if (op.op === 'tpatch' || op.op === 'tstruct') {
         if (!app.sync.incomingPartial(op, msg.seq)) {
           // Der Stand ist schon da (Antwort kam zuerst), Editor und Auswahl aber noch nicht umgezogen

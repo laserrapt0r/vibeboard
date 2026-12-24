@@ -289,7 +289,7 @@ export class Sync {
     this.transport = 'sse';
     this.greeting = true;
     this.watchStream();
-    const p = new URLSearchParams({ client: this.clientId, as: this.user.id, fields: 1, incognito: 1 });
+    const p = new URLSearchParams({ client: this.clientId, as: this.user.id, fields: 2, incognito: 1 });
     let greeted = false;
     let failures = 0;
     clearTimeout(this.sseTimer);
@@ -370,7 +370,7 @@ export class Sync {
     this.transport = 'poll';
     this.emit('transport', 'poll');
     const loop = ++this.pollLoop;
-    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id, fields: 1, incognito: 1 });
+    const p = new URLSearchParams({ client: this.clientId, transport: 'poll', as: this.user.id, fields: 2, incognito: 1 });
     while (!this.stopped && this.pollLoop === loop) {
       this.greeting = true;
       try {
