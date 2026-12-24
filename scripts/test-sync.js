@@ -771,7 +771,7 @@ async function sending(Sync, posts, tick, assert) {
 
   // Umbauten einer großen Tabelle kosten den Server mehr als einzelne Zellen: Davon kommen weniger in ein Paket
   {
-    globalThis.TableOps = require('../public/js/table-ops.js');
+    const TableOps = globalThis.TableOps = require('../public/js/table-ops.js');
     const prev = { id: 'gross', type: 'table', rows: 200, cols: 50, cells: Array.from({ length: 200 }, () => Array(50).fill('Text '.repeat(40))), styles: [] };
     s = fresh();
     for (let i = 0; i < 60; i++) s.op({ op: 'tstruct', id: 'gross', action: 'insertRows', at: 0, count: 1, prev });
