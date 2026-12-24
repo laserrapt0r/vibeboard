@@ -1,7 +1,7 @@
 // Mikrofon und Sprachnachrichten in Kommentaren: aufnehmen, hochladen, abspielen. Der Beitrag trägt nur Kennung und Dauer, siehe lib/comment-images.js.
 // Das Mikrofon geht erst mit „Aufnahme starten“ an und mit dem Ende der Aufnahme oder dem Schließen des Dialogs wieder aus.
 import { T } from './i18n.js';
-import { h, api, ICONS, modal, toast, personHeader } from './util.js';
+import { h, api, ICONS, modal, toast, personHeader, patientFetch } from './util.js';
 import { app } from './core.js';
 
 export const clock = (ms) => {
@@ -104,7 +104,7 @@ export function recordVoice() {
 export async function uploadVoice({ blob, ms }) {
   let r;
   try {
-    r = await fetch(`${base()}?ms=${ms}`, { method: 'POST', credentials: 'same-origin', body: blob, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream' } });
+    r = await patientFetch(`${base()}?ms=${ms}`, { method: 'POST', credentials: 'same-origin', body: blob, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream' } });
   } catch {
     throw new Error(T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.'));
   }
