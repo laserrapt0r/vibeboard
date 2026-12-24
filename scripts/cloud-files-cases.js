@@ -35,7 +35,7 @@ module.exports = async () => {
 
   /* ---- Adressen ---- */
   for (const ip of ['10.1.2.3', '192.168.1.1', '172.18.0.4', 'fd12::1', '93.184.216.34', '2a00:1450::1']) assert.ok(guard.isListable(ip), `eintragbar: ${ip}`);
-  for (const ip of ['127.0.0.1', '127.9.9.9', '0.0.0.0', '169.254.169.254', '100.100.100.200', '168.63.129.16', '224.0.0.1', '255.255.255.255', '::1', '::', 'fe80::1', 'ff02::1', 'fd00:ec2::254', '::ffff:127.0.0.1', '::ffff:169.254.169.254', '64:ff9b::7f00:1', '64:ff9b:1::a00:1', '::ffff:0:7f00:1', '::ffff:0:a00:1', ...Object.values(require('os').networkInterfaces()).flat().map((a) => a.address), 'x', '']) {
+  for (const ip of ['127.0.0.1', '127.9.9.9', '0.0.0.0', '169.254.169.254', '100.100.100.200', '168.63.129.16', '224.0.0.1', '255.255.255.255', '::1', '::', 'fe80::1', 'ff02::1', 'fd00:ec2::254', 'fd20:ce::254', '::ffff:127.0.0.1', '::ffff:169.254.169.254', '64:ff9b::7f00:1', '64:ff9b:1::a00:1', '::ffff:0:7f00:1', '::ffff:0:a00:1', ...Object.values(require('os').networkInterfaces()).flat().map((a) => a.address), 'x', '']) {
     assert.ok(!guard.isListable(ip), `gesperrt: ${ip}`);
   }
   for (const h of ['127.0.0.1', 'localhost', '169.254.169.254', '[::1]']) await assert.rejects(guard.resolveListed(h), undefined, h);
