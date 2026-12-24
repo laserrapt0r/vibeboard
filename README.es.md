@@ -194,6 +194,9 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   carpetas en el equipo. Los miembros nuevos se **invitan** por dirección de correo electrónico y deben aceptar la
   invitación (página de inicio o campana); los administradores del equipo ven las invitaciones pendientes y pueden
   retirarlas.
+- **Espacios de trabajo:** Reúne tableros relacionados en una página de resumen con descripción y secciones en el orden
+  que quieras. Las personas y los equipos reciben allí un rol (ver, comentar, editar o administrar) que vale para todos
+  los tableros incluidos. Antes de añadir un tablero se muestra quién obtendrá acceso.
 - **Invitación sin cuenta:** Los tableros y los equipos también se pueden compartir con direcciones que aún no están
   registradas. Tras una confirmación se envía un correo de invitación; después de registrarse mediante el enlace, el
   tablero queda compartido o la persona entra en el equipo.
@@ -531,7 +534,7 @@ Además de las cuentas locales, vibeboard puede usar **Keycloak**, **SAML**, **L
 - Los **comentaristas** pueden además comentar, asignar y resolver comentarios, y grabar recorridos.
 - Los **invitados con «Aportaciones»** (desactivado por defecto) también pueden crear notas y editar, mover y eliminar las suyas,
   hasta un número fijado por invitado. Todo lo demás es de solo lectura para ellos. Qué pertenece a un invitado lo decide el servidor.
-- Si un rol procede de varias fuentes (pertenencia, equipo, enlace), cuenta el más alto. Los cambios de permisos surten
+- Si un rol procede de varias fuentes (pertenencia, equipo, espacio de trabajo, enlace), cuenta el más alto. Los cambios de permisos surten
   efecto de inmediato.
 - Los **invitados** ven exclusivamente el tablero de su enlace: ni página de inicio, ni otros tableros, ni funciones
   de perfil o de equipo. Cuando el enlace caduca o se bloquea, se eliminan sus accesos; sus aportaciones se
@@ -567,7 +570,7 @@ En `/admin`, solo para administradores:
 - **Seguridad:** Longitud mínima de la contraseña, comparación con «Have I Been Pwned», direcciones desechables,
   dominios bloqueados o permitidos, obligatoriedad de los dos pasos para administradores, cierre de sesión por inactividad (desactivado por defecto)
 - **Colaboración:** Correos por menciones, enlaces de invitación a equipos (desactivados por defecto), equipos por dominio de correo, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
-  crear equipos, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, audio y vídeo (activados por defecto) y su tamaño máximo, mensajes de voz en comentarios (desactivados por defecto) y su duración máxima, conservación en la
+  crear equipos y espacios de trabajo, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, audio y vídeo (activados por defecto) y su tamaño máximo, mensajes de voz en comentarios (desactivados por defecto) y su duración máxima, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
   e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia), archivos de Nextcloud y WebDAV (desactivado por defecto, en «Integraciones») y hosts cuyo contenido se puede incrustar (ninguno por defecto),
   inserción de tableros en otros sitios (desactivada por defecto), tableros en pantallas (desactivado por defecto) y conferencias (desactivadas por defecto)
@@ -793,6 +796,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_classes` | Niveles de confidencialidad: nombre, color, jerarquía, límites |
 | `board_news` | Mensajes de estado de los tableros con su autor |
 | `teams`, `team_members`, `folders`, `folder_boards` | Equipos, pertenencias, carpetas |
+| `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Espacios de trabajo: resumen, secciones, miembros, tableros |
 | `board_recordings` | Recorridos grabados con pista de tiempo y pista de audio opcional |
 | `team_invitations`, `pending_invites` | Invitaciones pendientes a equipos o a direcciones sin cuenta (dirección, rol, persona que invita; como máximo 30 días) |
 | `team_domains`, `team_links`, `team_left` | Dominios de correo y enlaces de invitación (solo como hash) de los equipos; quién ha salido, para que nadie vuelva a entrar automáticamente |
@@ -879,6 +883,7 @@ lib/
   displays.js          Boards auf Displays: Code, Kopplung, Prüfung bei jedem Abruf
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
+  workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)

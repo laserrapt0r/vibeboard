@@ -2040,3 +2040,13 @@ body:has(#sidepanel.left:not(.hidden)) #edge-pins.at-left { left: 404px; }
 .board-notes-refs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 8px; }
 .board-notes-refs .label { width: 100%; }
 .board-notes-refs .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+.ws-head { flex-wrap: wrap; }
+.ws-description { white-space: pre-line; overflow-wrap: anywhere; max-width: 75ch; line-height: 1.5; margin: 0 0 8px; }
+.ws-section { margin-bottom: 24px; }
+.ws-section h3 { margin: 0; font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
+.ws-board { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ws-board > .board-card { flex: 1; }
+.ws-board > .btn { align-self: flex-start; }
+.ws-people { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.ws-people li { display: flex; align-items: center; gap: 8px; padding: 4px 0; overflow-wrap: anywhere; }

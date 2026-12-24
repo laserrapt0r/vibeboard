@@ -94,7 +94,7 @@ Treat a token like a password. Don't put it in a URL, a repository or a board. I
 A token has the rights of its owner, checked again on every request. It never sees or changes more than that person can in the
 browser. Private notes of others and the content of hidden areas don't appear, and asking for them returns `404`, as does a board you can't access.
 Editing blocked by a facilitator is blocked for the API too. Tokens of administrators reach the same boards as administrators do
-in the browser; the board list shows only their own, shared, team and visited boards.
+in the browser; the board list shows only their own, shared, team, workspace and visited boards.
 
 Tokens work **only** for `/api/v1`. They don't open account settings, the administration or any other address of vibeboard. In
 the other direction, a browser session doesn't work for `/api/v1`.

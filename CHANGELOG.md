@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.52.0] – 2026-12-24
+
+### Hinzugefügt
+- **Arbeitsbereiche:** Zusammengehörige Boards liegen auf einer Übersichtsseite mit Beschreibung und frei geordneten Abschnitten. Personen und Teams bekommen dort eine Rolle (Ansehen, Kommentieren, Bearbeiten, Verwalten), die für alle enthaltenen Boards gilt. Bevor ein Board hineingelegt wird, steht da, wer dadurch Zugriff bekommt.
+
+### Geändert
+- Startseite, Suche, Aufgabenübersicht, Aktivitätsfeed, Benachrichtigungen und die Boardliste der öffentlichen API berücksichtigen Boards aus Arbeitsbereichen.
+- Die Einstellung, wer Teams anlegen darf, gilt auch für Arbeitsbereiche.
+
+### Sicherheit
+- Der Zugriff über einen Arbeitsbereich endet sofort, auch in offenen Fenstern, wenn eine Person, ein Team, ein Teammitglied oder ein Board herausgenommen wird.
+- Aufbewahrungspflicht für eine Person: Boards, die sie nur über einen Arbeitsbereich benutzt, sind wie bei Teams nicht erfasst. Der Dialog weist darauf hin.
+
 ## [4.51.0] – 2026-12-24
 
 ### Hinzugefügt

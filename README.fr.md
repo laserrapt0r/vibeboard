@@ -197,6 +197,9 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
   personnels et dossiers dans l'équipe. Les nouveaux membres sont **invités** par adresse e-mail et doivent accepter
   l'invitation (page d'accueil ou cloche) ; les administrateurs de l'équipe voient les invitations en attente et peuvent
   les retirer.
+- **Espaces de travail :** Regroupez des tableaux liés sur une page d'aperçu avec une description et des sections dans
+  l'ordre de votre choix. Les personnes et les équipes y reçoivent un rôle (consulter, commenter, modifier ou gérer)
+  valable pour tous les tableaux inclus. Avant d'ajouter un tableau, vous voyez qui y aura accès.
 - **Invitation sans compte :** Les tableaux et les équipes peuvent aussi être partagés avec des adresses qui ne sont pas
   encore inscrites. Après une demande de confirmation, un e-mail d'invitation est envoyé ; après l'inscription via le
   lien, le tableau est partagé ou la personne fait partie de l'équipe.
@@ -534,7 +537,7 @@ En plus des comptes locaux, vibeboard peut utiliser **Keycloak**, **SAML**, **LD
 - Les **commentateurs** peuvent en plus commenter, attribuer et résoudre des commentaires, et enregistrer des visites guidées.
 - Les **invités avec « Contributions »** (désactivé par défaut) peuvent aussi créer des notes et modifier, déplacer et supprimer les leurs,
   jusqu’à un nombre fixé par invité. Tout le reste leur reste inaccessible en écriture. Le serveur décide de ce qui appartient à un invité.
-- Lorsqu'un rôle provient de plusieurs sources (adhésion, équipe, lien), le plus élevé s'applique. Les changements de
+- Lorsqu'un rôle provient de plusieurs sources (adhésion, équipe, espace de travail, lien), le plus élevé s'applique. Les changements de
   droits prennent effet immédiatement.
 - Les **invités** ne voient que le tableau de leur lien : pas de page d'accueil, pas d'autres tableaux, pas de
   fonctions de profil ou d'équipe. À l'expiration ou au blocage du lien, leurs accès sont supprimés ; leurs
@@ -570,7 +573,7 @@ Sous `/admin`, réservé aux administrateurs :
 - **Sécurité :** Longueur minimale du mot de passe, comparaison avec « Have I Been Pwned », adresses jetables, domaines
   bloqués ou autorisés, deux facteurs obligatoires pour les administrateurs, déconnexion après inactivité (désactivée par défaut)
 - **Collaboration :** E-mails pour les mentions, liens d’invitation d’équipe (désactivés par défaut), équipes par domaine d’e-mail, accès invité (désactivé par défaut) et sa durée de validité maximale, le niveau invité « Contributions » (désactivé par défaut) et sa limite de notes, qui peut
-  créer des équipes, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, audio et vidéo (activés par défaut) et leur taille maximale, messages vocaux dans les commentaires (désactivés par défaut) et leur durée maximale, conservation
+  créer des équipes et des espaces de travail, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, audio et vidéo (activés par défaut) et leur taille maximale, messages vocaux dans les commentaires (désactivés par défaut) et leur durée maximale, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
   et insertion depuis des adresses web (désactivés par défaut), formes personnelles de personnes et d’équipes (activées par défaut), recherche d’images (désactivée par défaut, nécessite votre propre clé), fichiers de Nextcloud et WebDAV (désactivé par défaut, sous « Intégrations ») et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
   intégration de tableaux dans d’autres sites (désactivée par défaut), tableaux sur écrans (désactivé par défaut) et conférences (désactivées par défaut)
@@ -796,6 +799,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `board_classes` | Niveaux de confidentialité : nom, couleur, hiérarchie, limites |
 | `board_news` | Messages d’état des tableaux avec leur auteur |
 | `teams`, `team_members`, `folders`, `folder_boards` | Équipes, adhésions, dossiers |
+| `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Espaces de travail : aperçu, sections, membres, tableaux |
 | `board_recordings` | Visites guidées enregistrées avec piste temporelle et piste audio facultative |
 | `team_invitations`, `pending_invites` | Invitations en attente dans des équipes ou à des adresses sans compte (adresse, rôle, personne qui invite ; 30 jours au maximum) |
 | `team_domains`, `team_links`, `team_left` | Domaines d’e-mail et liens d’invitation (uniquement sous forme de hash) des équipes ; qui est parti, afin que personne ne soit réintégré automatiquement |
@@ -882,6 +886,7 @@ lib/
   displays.js          Boards auf Displays: Code, Kopplung, Prüfung bei jedem Abruf
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
+  workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)

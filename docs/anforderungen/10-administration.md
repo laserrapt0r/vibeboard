@@ -100,6 +100,7 @@
   - Abschalten des Gastzugangs erfordert eine Bestätigung und beendet sofort alle Gastzugänge.
   - Geändert in 4.16.0: Dazu kommen die Gaststufe „Beiträge“ (Standard: aus) und die Höchstzahl eigener Notizen je Gast (Standard 50, höchstens 500), siehe [REQ-BOARD-011](08-boards-teilen.md).
   - Geändert in 4.20.0: Dazu kommt „Zugriffsanfragen erlauben“ (Standard: an), siehe [REQ-BOARD-013](08-boards-teilen.md).
+  - Geändert in 4.52.0: Wer Teams anlegen darf, darf auch Arbeitsbereiche anlegen ([REQ-BOARD-036](08-boards-teilen.md)).
   - Geändert in 4.21.0: Dazu kommt „Dauerhaften Chat auf allen Boards anbieten“ (Standard: an), siehe [REQ-COLLAB-021](04-zusammenarbeit.md). Abgeschaltet ist der Chat weder les- noch beschreibbar, vorhandene Nachrichten bleiben gespeichert.
   - Die Übersicht zeigt die Zahl der Teams und aktiven Gastzugänge; Gäste zählen nicht als Benutzer.
   - Geändert in 4.22.0: Dazu kommt „Kennwort für Link-Freigaben verlangen“ (Standard: aus), siehe [REQ-ADMIN-016](#req-admin-016-kennwort-für-links-verlangen).
@@ -303,6 +304,7 @@
   - **Stand zu Beginn:** Zu jedem erfassten Board hält der Server den Stand der Elemente, der Notizen zum Board und der Sprechernotizen fest, auch bei später dazukommenden Boards. Wer etwas überschreibt statt es zu löschen, lässt damit den Stand von vorher nicht verschwinden. Er erscheint nicht unter den Versionen. Bei einem einzelnen Board geschieht das sofort, bei einer Person im Hintergrund, Board für Board; die Liste zeigt, bei wie vielen er noch fehlt. Unterbricht ein Neustart, holt der Server es nach. Was bis dahin überschrieben wird, fehlt im Stand.
   - **Notizen** zum Board und Sprechernotizen stehen in keiner Version. Wird eine Notiz mit einer Speicherung geleert oder auf weniger als die Hälfte gekürzt, bleibt die Fassung davor, sonst höchstens alle zehn Minuten eine.
   - Geändert in 4.51.0: Dieselbe Regel gilt für den Text von Dokumenten (REQ-ELEM-050).
+  - Geändert in 4.52.0: Boards, die eine Person nur über einen Arbeitsbereich benutzt, sind wie bei Teams nicht erfasst; der Dialog sagt das. Sonst hielte eine einzige Person den Bestand ganzer Abteilungen fest, und welche Boards es sind, änderte sich mit jeder Umordnung. Sollen sie erfasst sein, wird das einzelne Board unter Aufbewahrung gestellt.
   - Liste und Übersicht der Administration zeigen, wie viel Speicher Zurückgehaltenes je Aufbewahrung und insgesamt braucht. Ab 5 GB weisen beide und das Anwendungsprotokoll (höchstens einmal am Tag) darauf hin. Von selbst wird nichts verworfen.
   - Wer am Board arbeitet, wird nicht benachrichtigt. Damit niemand einer falschen Angabe glaubt, steht im Papierkorb statt der Restlaufzeit „bleibt bis auf Weiteres im Papierkorb“, und das endgültige Löschen verweist an die Administration, ohne den Grund zu nennen.
   - Nach dem Aufheben können Besitzer ihr Board sofort endgültig löschen, samt allem Zurückgehaltenen. Die Nachfrist von 7 Tagen schützt nur vor den automatischen Aufräumläufen. Die aufgehobene Aufbewahrung steht noch ein Jahr in der Liste.

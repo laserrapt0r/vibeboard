@@ -830,7 +830,7 @@ async function collab() {
     h('label', { class: 'check' }, linkPasswordRequired, T('Kennwort für Link-Freigaben verlangen')),
     h('p', { class: 'muted small' }, T('Neue Link-Freigaben und Gastlinks lassen sich dann nur mit Kennwort anlegen. Bestehende bleiben unverändert; im Teilen-Dialog und unter „Boards“ steht bei ihnen „ohne Kennwort“.'))),
   h('fieldset', {}, h('legend', {}, T('Teams')),
-    h('label', {}, T('Teams anlegen dürfen'), teamCreation),
+    h('label', {}, T('Teams und Arbeitsbereiche anlegen dürfen'), teamCreation),
     h('label', { class: 'check' }, teamLinks, T('Team-Verwaltende dürfen Einladungslinks erstellen')),
     h('p', { class: 'muted small' }, T('Ein Link gilt höchstens 90 Tage und für eine begrenzte Zahl von Beitritten. Beitreten können nur Personen mit Konto; an der Registrierung ändert er nichts.'))),
   h('fieldset', {}, h('legend', {}, T('Zugriffsanfragen')),

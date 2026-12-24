@@ -50,7 +50,7 @@ export async function holdsSection() {
     h('label', {}, T('Anlass'), label),
     h('label', { class: 'check' }, byBoard, T('Ein Board')),
     h('label', { class: 'check' }, byUser, T('Eine Person: alle Boards, die ihr gehören oder auf denen sie Mitglied ist, auch künftige')), board.el, user.el,
-    h('p', { class: 'muted small' }, T('Boards, die eine Person nur über ein Team oder einen Link benutzt, sind nicht erfasst. Stelle sie einzeln unter Aufbewahrung. Die Person wird nicht benachrichtigt.')), err,
+    h('p', { class: 'muted small' }, T('Boards, die eine Person nur über ein Team, einen Arbeitsbereich oder einen Link benutzt, sind nicht erfasst. Stelle sie einzeln unter Aufbewahrung. Die Person wird nicht benachrichtigt.')), err,
     buttons(h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Beginnen')))));
   }
 
