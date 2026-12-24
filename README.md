@@ -230,6 +230,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Description, icon and status:** Boards show what they are about and whether they are a draft, in review, approved, done or outdated; filter the overview by status. Frames can carry a status, too.
 - **QR code for links:** The share dialog shows board, guest and template links as a QR code, generated in the browser.
 - **Confidentiality levels:** The administration defines levels that mark boards and can block link sharing, guests and copying, even for existing shares. Copies inherit the level.
+- **Legal hold:** The administration puts individual boards or people on hold. Nothing on those boards is permanently deleted while it lasts, and a board can be exported with checksums for an investigation. Edited texts are only preserved in versions.
 - **External team members:** External members work on a team's boards but do not see other external members in lists or suggestions and cannot invite anyone to team boards. People who are on a board at the same time remain visible.
 - **News per board:** A timeline with new members, reviews and your own status updates, to subscribe to and to print as a PDF.
 - **Activity feed:** On request, the start page shows new boards, status updates and ongoing sessions on shared boards, without times or any analysis of individuals. Off by default.
@@ -416,7 +417,7 @@ emails then appear at http://localhost:8025.
 
 ### Without Docker
 
-Requirements: Node.js ≥ 20, PostgreSQL ≥ 13, ClamAV (`clamd`) for uploads and `pg_dump` for backups before upgrades.
+Requirements: Node.js ≥ 20.15, PostgreSQL ≥ 13, ClamAV (`clamd`) for uploads and `pg_dump` for backups before upgrades.
 
 ```bash
 npm ci
@@ -448,7 +449,8 @@ Environment variables (with Docker in the `.env`):
 | `TRUST_PROXY` | `0` | Reverse proxy in front: `1` (one proxy), `2` … (several in a row) or a list of proxy addresses/networks, e.g. `127.0.0.1, 172.16.0.0/12`. Then evaluates `X-Forwarded-For` and `X-Forwarded-Proto` – see “Real IP addresses” |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | clamd service for the virus scan; empty = no scanner |
 | `BLOCKED_NETWORKS` | – | Your own networks with public addresses that link previews and inserting from a web address must never reach, comma-separated; private networks are always blocked |
-| `CREDENTIALS_KEY` | – | Encrypts the credentials people store for Nextcloud and WebDAV; at least 32 random characters (`openssl rand -hex 32`). Without it, that feature stays off. It isn’t in the database or its backups: keep it separately. If it is lost or changed, everyone reconnects their account |
+| `CREDENTIALS_KEY` | – | Encrypts the credentials for other services in the database (mail server, LDAP, Keycloak, image search, Jira and Azure DevOps, webhooks, Nextcloud and WebDAV); at least 32 random characters (`openssl rand -hex 32`). Without it, they are stored in plain text and files from Nextcloud and WebDAV stay off. It isn’t in the database or its backups: keep it separately. See [Encrypted credentials](docs/integrations.md#encrypted-credentials) |
+| `CREDENTIALS_KEY_OLD` | – | Only while changing the key: the previous `CREDENTIALS_KEY` |
 | `OFFICE_CONVERTER_URL` | – | Gotenberg service for Office files, see [integrations](docs/integrations.md) |
 | `KRB5_KTNAME` | `/etc/krb5.keytab` | Keytab for Kerberos, see [sign-in](docs/authentication.md) |
 | `BACKUP_DIR` | `/backups` (Docker) | Directory for backups before database upgrades; empty = no backup |
@@ -559,6 +561,7 @@ At `/admin`, for administrators only:
   teams, allow recordings and their maximum duration, file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
   webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key), files from Nextcloud and WebDAV (off by default, under “Integrations”) and the hosts whose
   content may be embedded (none by default), embedding boards in other sites (off by default), showing boards on displays (off by default) and conferences (off by default)
+- **Legal hold:** Put boards or people on hold, lift the hold, and export a board for an investigation. The export also contains private and hidden content that the administration can’t see otherwise, and is recorded in the security log
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
   certificate check; test email also before saving
 - **Design & templates:** logo, header color, welcome text and own help link, accent and palette colors, central templates, available shape packs, and custom shape packs (import SVG or ZIP, rename, add, delete)
@@ -648,6 +651,8 @@ The interface, templates, error messages and emails are available in English, Ge
 - **Restoring a backup:**
   `docker compose exec -T db pg_restore -U vibeboard -d vibeboard --clean < sicherung.dump`
   (beforehand `docker compose stop app`).
+  Versions before 4.50.0 can’t read encrypted credentials: to go back, restore the backup made before the upgrade. That backup contains
+  the credentials in plain text.
 
 ---
 
@@ -800,6 +805,7 @@ All data is stored in your own PostgreSQL database:
 | `slide_notes` | Speaker notes per frame, readable only by people who can edit the board |
 | `board_notes` | Notes on the board as a whole |
 | `cloud_servers`, `cloud_accounts` | Nextcloud and WebDAV servers added by the administration, and each person’s credentials for them, encrypted with `CREDENTIALS_KEY` |
+| `legal_holds`, `legal_hold_boards`, `legal_archive` | Legal holds, the boards they cover, and copies of what was deleted there meanwhile |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
   to the webhooks set up by users and to pasted web addresses (link previews and inserting files, public addresses only) and to Pixabay for the image search, plus to the Nextcloud and WebDAV servers added by the administration. If hosts for

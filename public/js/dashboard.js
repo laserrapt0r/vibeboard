@@ -413,7 +413,7 @@ async function trashBulk(action) {
   }
   trashBusy = true;
   renderTrash();
-  let done = 0;
+  let done = 0, kept = '';
   // Nacheinander: Endgültiges Löschen räumt Dateien auf, das soll den Server nicht auf einmal treffen
   for (const b of list) {
     try {
@@ -421,12 +421,14 @@ async function trashBulk(action) {
       else await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
       trashSel.delete(b.id);
       done++;
-    } catch {
+    } catch (e) {
       // Zählt unten als nicht erledigt und bleibt ausgewählt
+      if (e.code === 'board_kept') kept = e.message;
     }
   }
   trashBusy = false;
-  if (done < list.length) toast(T`${done} von ${list.length} erledigt, bei den übrigen gab es einen Fehler`, 6000);
+  if (done < list.length && kept) toast(list.length === 1 ? kept : T`${done} von ${list.length} erledigt. Die übrigen lassen sich zurzeit nicht endgültig löschen. Bitte wende dich an die Administration.`, 8000);
+  else if (done < list.length) toast(T`${done} von ${list.length} erledigt, bei den übrigen gab es einen Fehler`, 6000);
   else if (done === 1) toast(remove ? T('Endgültig gelöscht') : T`„${list[0].name}“ wiederhergestellt`);
   else toast(remove ? T`${done} Boards endgültig gelöscht` : T`${done} Boards wiederhergestellt`);
   await loadTrash();
@@ -446,7 +448,8 @@ function renderTrash() {
   }
   box.before(trashBar());
   for (const b of trash.boards) {
-    const days = Math.max(0, Math.ceil((b.purgeAt - Date.now()) / 86400000));
+    // Ohne Frist (null) bleibt das Board, bis die Administration es freigibt
+    const days = b.purgeAt === null ? null : Math.max(0, Math.ceil((b.purgeAt - Date.now()) / 86400000));
     const thumb = h('div', { class: 'board-thumb' });
     if (b.hasThumb) thumb.append(h('img', { src: `/api/trash/${b.id}/thumb?t=${b.deletedAt}`, alt: '', loading: 'lazy' }));
     else thumb.append(h('div', { class: 'board-thumb-empty' }, '🗑️'));
@@ -459,7 +462,8 @@ function renderTrash() {
     box.append(h('div', { class: 'board-card trashed' + (picked ? ' picked' : '') }, pick, thumb,
       h('div', { class: 'board-info' },
         h('div', { class: 'board-name' }, b.name),
-        h('div', { class: 'board-meta' }, T`gelöscht ${relTime(b.deletedAt)} · ${b.elementCount} Elemente · Tage übrig: ${days}`),
+        h('div', { class: 'board-meta' }, days === null ? T`gelöscht ${relTime(b.deletedAt)} · ${b.elementCount} Elemente · bleibt bis auf Weiteres im Papierkorb`
+          : T`gelöscht ${relTime(b.deletedAt)} · ${b.elementCount} Elemente · Tage übrig: ${days}`),
         h('div', { class: 'row', style: { marginTop: '8px' } },
           h('button', { class: 'btn small primary', onclick: async () => {
             try {

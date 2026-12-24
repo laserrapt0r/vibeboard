@@ -28,14 +28,16 @@ export async function openWebhooks({ teamId = null, teamName = '' } = {}) {
     }
     if (!hooks.length) list.append(h('p', { class: 'muted' }, T('Noch keine Webhooks eingerichtet.')));
     for (const w of hooks) {
-      list.append(h('div', { class: 'hook-row' + (w.disabled ? ' disabled' : '') },
+      const where = w.lost ? T('Adresse nicht lesbar') : w.host;
+      list.append(h('div', { class: 'hook-row' + (w.disabled || w.lost ? ' disabled' : '') },
         h('div', { class: 'hook-main' },
-          h('b', {}, w.name || w.host), h('span', { class: 'muted small' }, ` ${FORMAT_LABEL[w.format] || w.format} · ${w.host}`),
+          h('b', {}, w.name || where), h('span', { class: 'muted small' }, ` ${FORMAT_LABEL[w.format] || w.format} · ${where}`),
           h('div', { class: 'muted small' }, w.events.map((e) => events[e] || e).join(', ')),
-          h('div', { class: 'small ' + (w.failures ? 'warn-text' : 'muted') },
-            w.disabled ? T`Pausiert nach ${w.failures} Fehlern – „Testen“ setzt ihn zurück. Letzter Fehler: ${w.lastStatus}`
+          h('div', { class: 'small ' + (w.failures || w.lost ? 'warn-text' : 'muted') },
+            w.lost ? T('Die gespeicherte Adresse ist nicht mehr lesbar. Entferne den Webhook und richte ihn neu ein.')
+              : w.disabled ? T`Pausiert nach ${w.failures} Fehlern – „Testen“ setzt ihn zurück. Letzter Fehler: ${w.lastStatus}`
               : w.lastAt ? T`Zuletzt ${relTime(w.lastAt)}: ${w.lastStatus === '200' || /^2\d\d$/.test(w.lastStatus || '') ? T('zugestellt') : w.lastStatus}` : T('Noch nichts gesendet'))),
-        h('button', { class: 'btn small', onclick: async () => {
+        h('button', { class: 'btn small', disabled: !!w.lost, onclick: async () => {
           try {
             await api(`${base}/${w.id}/test`, { method: 'POST' });
             toast(T('Testnachricht zugestellt'));
@@ -45,7 +47,7 @@ export async function openWebhooks({ teamId = null, teamName = '' } = {}) {
           load();
         } }, T('Testen')),
         h('button', { class: 'btn small danger', onclick: async () => {
-          if (!(await confirmDialog(T('Webhook entfernen'), T`Der Webhook an ${w.host} wird gelöscht.`, T('Entfernen'), true))) return;
+          if (!(await confirmDialog(T('Webhook entfernen'), w.lost ? T('Der Webhook wird gelöscht.') : T`Der Webhook an ${w.host} wird gelöscht.`, T('Entfernen'), true))) return;
           await api(`${base}/${w.id}`, { method: 'DELETE' }).catch((e) => toast(e.message));
           load();
         } }, T('Entfernen'))));

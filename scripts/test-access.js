@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
+const credentialCases = require('./credentials-cases');
 
 const PORT = Number(process.env.ACCESS_PORT) || 3399;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -104,7 +105,7 @@ const INCOGNITO_READABLE = new Map(Object.entries({
   '/recordings': 'von vorher', '/recordings/:rid': 'von vorher', '/recordings/:rid/audio': 'von vorher', '/files': 'von vorher', '/files/:fid': 'von vorher', '/files/:fid/view': 'von vorher', '/files/:fid/media': 'von vorher', '/files/:fid/pdf': 'von vorher', '/files/:fid/info': 'von vorher', '/files/:fid/preview': 'von vorher',
 }));
 // Geben ohne Objekt-Bezug bewusst 404 auch für Berechtigte (kein Testinhalt vorhanden)
-const NO_FIXTURE = new Set(['GET /api/embed', 'GET /api/display', 'GET /api/folder-copies/:job', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
+const NO_FIXTURE = new Set(['GET /api/admin/hold-export/:ticket', 'GET /api/embed', 'GET /api/display', 'GET /api/folder-copies/:job', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSFIhAJbzBA3rQ8u4AAAAAElFTkSuQmCC';
 // Routen, die ohne passenden Inhalt schon an der Eingabe scheitern würden, statt an den Rechten
 const BODY = { 'POST /api/boards/:id/ops': { clientId: 'zugriffsprobe0001', ops: [] } };
@@ -203,17 +204,19 @@ function staticChecks() {
   }
 }
 
-async function start() {
+async function start(env = {}, fresh = true) {
   const url = new URL(process.env.DATABASE_URL);
   const db = url.pathname.slice(1);
   const admin = new Client({ connectionString: process.env.DATABASE_URL.replace(/\/[^/]*$/, '/postgres') });
   await admin.connect();
-  await admin.query(`DROP DATABASE IF EXISTS ${db}`);
-  await admin.query(`CREATE DATABASE ${db}`);
+  if (fresh) {
+    await admin.query(`DROP DATABASE IF EXISTS ${db}`);
+    await admin.query(`CREATE DATABASE ${db}`);
+  }
   await admin.end();
   const proc = spawn(process.execPath, ['-r', './scripts/local-cloud.js', 'server.js'], {
     cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'],
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', CLAMAV_HOST: '', ADMIN_EMAIL: 'admin@example.org', ADMIN_PASSWORD: PASSWORD, ADMIN_NAME: 'Admin', LOG_LEVEL: 'error', PUBLIC_URL: BASE, CREDENTIALS_KEY: SECRET.token.repeat(4) },
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', CLAMAV_HOST: '', ADMIN_EMAIL: 'admin@example.org', ADMIN_PASSWORD: PASSWORD, ADMIN_NAME: 'Admin', LOG_LEVEL: 'error', PUBLIC_URL: BASE, CREDENTIALS_KEY: SECRET.token.repeat(4), ...env },
   });
   for (let i = 0; i < 80; i++) {
     const ok = await fetch(BASE + '/healthz').then((r) => r.ok).catch(() => false);
@@ -223,6 +226,8 @@ async function start() {
   proc.kill();
   throw new Error('Server startet nicht');
 }
+
+const stop = (proc) => new Promise((ok) => (proc.exitCode !== null || proc.signalCode ? ok() : (proc.once('exit', ok), proc.kill())));
 
 async function login(person, email) {
   await person.json('POST', '/api/auth/login', { login: email, password: PASSWORD });
@@ -296,7 +301,7 @@ async function seed(people) {
   }
   await owner.json('DELETE', `/api/boards/${trashed}`);
   const chat = String((await owner.json('POST', `/api/boards/${id}/chat`, { text: `Nur für das Board ${CHAT_MARK}` })).msg.id);
-  return { id, chat, image, voice, area, fid: file.id, rid, tracker: trk.id, vid: String(vid), recording: rec.id, team: team.id || team.team?.id, folder: folder.id || folder.folder?.id, template: template.id, trashed };
+  return { id, chat, image, voice, area, fid: file.id, rid, tracker: trk.id, vid: String(vid), recording: rec.id, team: team.id || team.team?.id, folder: folder.id || folder.folder?.id, template: template.id, trashed, hold: (await admin.json('POST', '/api/admin/holds', { label: 'Probe', boardId: id })).id };
 }
 
 // Bild für einen Kommentar hochladen, wie im Browser: rohe Bilddaten, Maße in der Adresse
@@ -338,7 +343,7 @@ function fill(r, ids) {
     if (k === 'fid') return p.startsWith('/api/folders') ? ids.folder : ids.fid;
     if (k === 'rid') return p.includes('recordings') ? ids.recording : ids.rid;
     if (k === 'iid' && p.includes('comment-voice')) return ids.voice;
-    return { aid: ids.area, iid: ids.image, mid: ids.chat, vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, opid: ids.ownPack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
+    return { hid: ids.hold, bid: ids.id, aid: ids.area, iid: ids.image, mid: ids.chat, vid: ids.vid, eid: 'noteX', kind: 'privacy', uid: ids.uid, pid: ids.pack, opid: ids.ownPack, n: '0', sid: '0123456789abcdef', token: 'x'.repeat(32) }[k] ?? '1';
   };
   const url = p.replace(/:(\w+)/g, (m, k) => encodeURIComponent(value(k)));
   return /\/(events|poll)$/.test(p) ? `${url}?client=sweep${Math.random().toString(36).slice(2, 14)}` : url;
@@ -4682,6 +4687,147 @@ async function newsAndFeed(people) {
   await set({ activityFeed: false, feedNames: false });
 }
 
+// ZIP ohne Bibliothek lesen: Pfad → Inhalt
+function unzip(buf) {
+  const out = new Map(), end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]));
+  for (let at = buf.readUInt32LE(end + 16), n = buf.readUInt16LE(end + 10); n > 0; n--) {
+    const packed = buf.readUInt32LE(at + 20), nl = buf.readUInt16LE(at + 28), xl = buf.readUInt16LE(at + 30), from = buf.readUInt32LE(at + 42);
+    const start = from + 30 + buf.readUInt16LE(from + 26) + buf.readUInt16LE(from + 28), raw = buf.subarray(start, start + packed);
+    out.set(buf.subarray(at + 46, at + 46 + nl).toString(), buf.readUInt16LE(at + 10) === 8 ? require('zlib').inflateRawSync(raw) : raw);
+    at += 46 + nl + xl;
+  }
+  return out;
+}
+
+// Aufbewahrungspflicht: hält alles fest, ohne dass es auf dem Board auffällt; der Export ist der einzige Weg zu Privatem und nur für die Administration
+async function legalHolds(people) {
+  const { admin, owner, editor, viewer, stranger, anon } = people;
+  const M = (n) => `MARKE-HALTEN-${n}-6b1f`, note = (id, x, more = {}) => ({ id, type: 'sticky', x, y: 0, w: 100, h: 100, text: M(id), z: 1, ...more });
+  const { id, url } = await ownBoard(owner, 'Gehalten', [note('h1', 0), note('h2', 200), { id: 'hf', type: 'frame', x: 2000, y: 0, w: 500, h: 500, title: 'Verborgen', z: 2 }, note('h3', 2100, { y: 100 })]);
+  await owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+  const oc = await pollClient(owner, url), ec = await pollClient(editor, url);
+  const asOwner = (...ops) => owner.json('POST', `${url}/ops`, { clientId: oc.client, ops });
+  const settle = () => new Promise((r) => setTimeout(r, 1500)); // Gelöschtes schreibt der Server gesammelt
+  await asOwner({ op: 'patch', id: 'hf', set: { concealed: true }, unset: [] }, { op: 'comment', action: 'add', id: 'hk', x: 5, y: 5, text: M('kommentar') });
+  // Anonym gesammelt und privat: im Export ohne Namen
+  await owner.json('POST', `${url}/ops`, { clientId: oc.client, ops: [{ op: 'privateMode', action: 'start', active: true, anonymous: true }] });
+  await editor.json('POST', `${url}/ops`, { clientId: ec.client, ops: [{ op: 'upsert', el: note('hp', 600) }] });
+  const file = (await sendFile(owner, id, 'halten.pdf', `%PDF-1.4 ${M('datei')}`)).body.id;
+  await settle();
+
+  // Anlegen: nur die Administration, nur mit Anlass und genau einem Ziel
+  for (const p of [owner, editor, stranger, anon]) check([401, 403].includes((await p.call('POST', '/api/admin/holds', { label: 'x', boardId: id })).status), `Aufbewahrung: ${p.name} legt sie an`);
+  for (const [body, status] of [[{ boardId: id }, 400], [{ label: 'x' }, 400], [{ label: 'x', boardId: id, userId: '1' }, 400], [{ label: 'x', boardId: 'gibtesnicht' }, 404], [{ label: 'x', userId: '99999999' }, 404], [{ label: 'x', userId: "1' OR 1" }, 404]]) {
+    check((await admin.call('POST', '/api/admin/holds', body)).status === status, `Aufbewahrung: ${JSON.stringify(body)} angenommen`);
+  }
+  const before = { board: (await owner.json('GET', url)), quota: JSON.stringify((await owner.json('GET', '/api/auth/me')).storage ?? null) };
+  const held = await admin.json('POST', '/api/admin/holds', { label: M('anlass'), boardId: id });
+  check(held.boards === 1, `Aufbewahrung: erfasst ${held.boards} Boards`);
+  // Wer am Board arbeitet, erfährt nichts
+  const after = await owner.json('GET', url);
+  check(Object.keys(after).join() === Object.keys(before.board).join(), 'Aufbewahrung: Board sieht anders aus');
+  for (const p of [owner, editor]) for (const path of [url, `${url}/activity`, `${url}/versions`, '/api/boards', '/api/notifications', '/api/auth/me']) check(!(await p.call('GET', path)).text.includes(M('anlass')), `Aufbewahrung: ${p.name} erfährt davon über ${path}`);
+
+  // Löschen geht wie immer
+  await owner.json('POST', `${url}/versions`, { label: M('version') });
+  const recording = (await owner.json('POST', `${url}/recordings`, { durationMs: 2000, track: [] })).id;
+  const chat = (await owner.json('POST', `${url}/chat`, { text: M('chat') })).msg.id;
+  await asOwner({ op: 'delete', id: 'h1' }, { op: 'delete', id: 'h3' }, { op: 'delete', id: 'hk' });
+  for (const path of [`recordings/${recording}`, `chat/${chat}`, `files/${file}`]) {
+    const r = await owner.call('DELETE', `${url}/${path}`);
+    check(r.status === 200, `Aufbewahrung: ${path} lässt sich nicht mehr löschen → ${r.status} ${r.text}`);
+  }
+  await settle();
+  check((await owner.call('GET', `${url}/files/${file}`)).status === 404, 'Aufbewahrung: gelöschte Datei weiter abrufbar');
+
+  // Papierkorb: keine Frist, kein endgültiges Löschen, kein Grund
+  await owner.json('DELETE', url);
+  const trash = (await owner.json('GET', '/api/trash')).boards.find((b) => b.id === id);
+  check(trash && trash.purgeAt === null, `Aufbewahrung: Papierkorb nennt eine Frist → ${JSON.stringify(trash)}`);
+  const gone = await owner.call('DELETE', `/api/trash/${id}`);
+  check(gone.status === 409 && gone.data.code === 'board_kept' && !/aufbewahr|hold/i.test(gone.data.error), `Aufbewahrung: endgültig löschen → ${gone.status} ${gone.text}`);
+  check((await owner.json('GET', '/api/trash')).boards.some((b) => b.id === id), 'Aufbewahrung: Board nach dem Versuch weg');
+
+  // Export: nur bestätigt, einmal, für dieselbe Administration
+  const list = await admin.json('GET', '/api/admin/holds'), detail = await admin.json('GET', `/api/admin/holds/${held.id}`);
+  check(list.holds.some((h) => h.id === held.id && h.label === M('anlass') && !h.endedAt) && detail.boards[0].trashed && detail.boards[0].kept >= 6, `Aufbewahrung: Übersicht → ${JSON.stringify(detail)}`);
+  check(!/MARKE-HALTEN-(h|datei|chat|kom)/.test(JSON.stringify(detail)), 'Aufbewahrung: Übersicht zeigt Inhalte');
+  const ask = (p, body, b = id) => p.call('POST', `/api/admin/holds/${held.id}/boards/${b}/export`, body);
+  check((await ask(admin, {})).status === 400 && (await ask(admin, { confirm: 'true' })).status === 400, 'Export: ohne Bestätigung');
+  for (const p of [owner, editor, stranger, anon]) check([401, 403].includes((await ask(p, { confirm: true })).status), `Export: ${p.name} darf ihn`);
+  const free = await ownBoard(owner, 'Nicht gehalten');
+  check((await ask(admin, { confirm: true }, free.id)).status === 404, 'Export: Board ohne Aufbewahrung');
+  await admin.json('POST', '/api/admin/users', { name: 'zweite', email: 'zweite@example.org', password: PASSWORD, role: 'admin' });
+  const second = await login(new Person('zweite'), 'zweite@example.org');
+  const { url: once } = (await ask(admin, { confirm: true })).data;
+  for (const p of [second, owner, anon]) check([401, 403, 404].includes((await range(p, once)).status), `Export: ${p.name} löst einen fremden Abruf ein`);
+  const got = await range(admin, once), zip = unzip(got.body), text = (n) => String(zip.get(n) ?? '');
+  check(got.status === 200 && got.head.get('content-type') === 'application/zip' && got.head.get('cache-control') === 'no-store', `Export: → ${got.status}`);
+  check((await range(admin, once)).status === 404, 'Export: Abruf gilt zweimal');
+  const sums = text('SHA256SUMS').trim().split('\n').map((l) => l.split('  '));
+  check(sums.length === zip.size - 1 && sums.every(([sum, n]) => crypto.createHash('sha256').update(zip.get(n) || '').digest('hex') === sum), 'Export: Prüfsummen stimmen nicht');
+  const all = [...zip].map(([n, b]) => `${n}\n${b}`).join('\n');
+  for (const n of ['h1', 'h2', 'h3', 'hp', 'kommentar', 'datei', 'chat', 'version', 'anlass']) check(all.includes(M(n)), `Export: ${n} fehlt`);
+  const priv = JSON.parse(text('elements.json')).find((e) => e.id === 'hp');
+  check(priv && !('author' in priv) && !('privName' in priv) && typeof priv.priv !== 'string' && !JSON.stringify(priv).includes(String(people.ids.editor) + '"'), `Export: anonymer Beitrag nennt die Person → ${JSON.stringify(priv)}`);
+  check(JSON.parse(text('manifest.json')).hold.label === M('anlass'), 'Export: Angaben zum Anlass fehlen');
+  let log = '';
+  for (let i = 0; i < 40 && !log.includes('hold_export_done'); i++) {
+    await new Promise((r) => setTimeout(r, 50));
+    log = (await admin.call('GET', '/api/admin/audit?event=hold_export_done')).text;
+  }
+  check(log.includes(crypto.createHash('sha256').update(got.body).digest('hex')), 'Export: Prüfsumme des Archivs fehlt im Sicherheitsprotokoll');
+  for (const e of ['hold_started', 'hold_export']) check((await admin.call('GET', `/api/admin/audit?event=${e}`)).text.includes(id), `Aufbewahrung: ${e} fehlt im Sicherheitsprotokoll`);
+
+  // Aufheben: danach geht endgültiges Löschen wieder, der Export nicht mehr
+  check((await owner.call('POST', `/api/admin/holds/${held.id}/end`)).status === 403, 'Aufbewahrung: Besitzer hebt sie auf');
+  const late = (await ask(admin, { confirm: true })).data.url;
+  await admin.json('POST', `/api/admin/holds/${held.id}/end`);
+  check((await admin.call('POST', `/api/admin/holds/${held.id}/end`)).status === 404, 'Aufbewahrung: zweimal aufgehoben');
+  check((await range(admin, late)).status === 404 && (await ask(admin, { confirm: true })).status === 404, 'Export: nach dem Aufheben');
+  check((await owner.json('GET', '/api/trash')).boards.find((b) => b.id === id)?.purgeAt === null, 'Aufbewahrung: Karenz nach dem Aufheben fehlt');
+  check((await owner.call('DELETE', `/api/trash/${id}`)).status === 200, 'Aufbewahrung: nach dem Aufheben nicht löschbar');
+
+  // Person: alle ihre Boards, auch künftige; das Konto lässt sich nicht löschen
+  const uid = (await admin.json('POST', '/api/admin/users', { name: 'gehalten', email: 'gehalten@example.org', password: PASSWORD, role: 'user' })).id;
+  const person = await login(new Person('gehalten'), 'gehalten@example.org');
+  const own = await ownBoard(person, 'Vorher');
+  await viewer.call('GET', '/api/auth/me');
+  const h2 = await admin.json('POST', '/api/admin/holds', { label: 'Person', userId: uid });
+  const next = await ownBoard(person, 'Nachher'), joined = await ownBoard(owner, 'Beigetreten');
+  await owner.json('POST', `${joined.url}/members`, { email: 'gehalten@example.org', role: 'viewer', notify: false });
+  const covers = (await admin.json('GET', `/api/admin/holds/${h2.id}`)).boards.map((b) => b.id);
+  check([own, next, joined].every((b) => covers.includes(b.id)) && covers.length === 3, `Aufbewahrung: Boards der Person → ${covers.length}`);
+  for (const way of ['transfer', 'delete']) {
+    const r = await admin.call('DELETE', `/api/admin/users/${uid}?boards=${way}`);
+    check(r.status === 409 && r.data.code === 'user_kept', `Aufbewahrung: Konto gelöscht (${way}) → ${r.status}`);
+  }
+  await admin.json('POST', `/api/admin/holds/${h2.id}/end`);
+  // Eigene Aufbewahrung des Boards: Konto geht, das Board nur an die Administration
+  const h3 = await admin.json('POST', '/api/admin/holds', { label: 'Board', boardId: own.id });
+  const refused = await admin.call('DELETE', `/api/admin/users/${uid}?boards=delete`);
+  check(refused.status === 409 && refused.data.code === 'board_kept', `Aufbewahrung: Konto samt Board gelöscht → ${refused.status}`);
+  check((await admin.call('DELETE', `/api/admin/users/${uid}`)).status === 200 && (await admin.call('GET', own.url)).status === 200, 'Aufbewahrung: Konto löschen und Board übernehmen');
+  await admin.json('POST', `/api/admin/holds/${h3.id}/end`);
+}
+
+// Nach einem verlorenen Schlüssel startet der Server, die Anmeldung mit Kennwort geht, und die Administration erfährt, was fehlt
+async function lostKey() {
+  const db = require('../lib/db');
+  const box = await db.one(`SELECT value->'pass' AS pass FROM settings WHERE key = 'smtp'`);
+  const proc = await start({ CREDENTIALS_KEY: 'ein-anderer-schluessel-0123456789-0123' }, false);
+  try {
+    const admin = await login(new Person('admin'), 'admin@example.org');
+    const { credentials } = await admin.json('GET', '/api/admin/overview');
+    check(credentials.lost.smtp === 1 && credentials.lost.tracker === 1 && credentials.plain === 0, `Verlorener Schlüssel: Übersicht → ${JSON.stringify(credentials)}`);
+    check((await admin.json('GET', '/api/admin/settings')).smtp.lost === true, 'Verlorener Schlüssel: Einstellungen melden nichts');
+    const after = await db.one(`SELECT value->'pass' AS pass FROM settings WHERE key = 'smtp'`);
+    check(JSON.stringify(after) === JSON.stringify(box), 'Verlorener Schlüssel: Gespeichertes verändert');
+  } finally {
+    await stop(proc);
+  }
+}
+
 async function main() {
   staticChecks();
   const proc = await start();
@@ -4759,6 +4905,7 @@ async function main() {
     await imageSearch(people);
     await cloudFiles(people);
     await idleSignOut(people);
+    await legalHolds(people);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');
@@ -4776,9 +4923,12 @@ async function main() {
     const scim = await admin.json('POST', '/api/admin/scim/token');
     for (const p of scimPaths) check((await people.anon.call('GET', p)).status === 401, `SCIM ohne Token offen: ${p}`);
     await accountSecurity(admin, scim.token);
+    await stop(proc);
+    await credentialCases();
+    await lostKey();
     console.log(`${list.length} Routen, ${checks} Prüfungen, ${failures} Fehler`);
   } finally {
-    proc.kill();
+    await stop(proc);
   }
   process.exit(failures ? 1 : 0);
 }

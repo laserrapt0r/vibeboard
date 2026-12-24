@@ -38,6 +38,7 @@
 - **Akzeptanzkriterien:**
   - Kennt die gestartete Version eine in der Datenbank vorhandene Schemaversion nicht, bricht der Start mit verständlicher Meldung ab.
   - Wurde die Datenbank zuletzt mit einer neueren Version betrieben, bricht der Start ab (überschreibbar mit `ALLOW_DOWNGRADE=1`).
+  - Geändert in 4.50.0: Versionen vor 4.50.0 können verschlüsselte Zugangsdaten ([REQ-SEC-024](11-sicherheit.md)) nicht lesen. Zurück geht es nur mit der Sicherung von vor dem Upgrade.
 
 ### REQ-OPS-006 Hinweis an offene Sitzungen
 - **Seit:** 3.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -54,7 +55,7 @@
 ### REQ-OPS-008 Betrieb ohne Docker
 - **Seit:** 2.0.0 · **Priorität:** Kann · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
-  - Node.js ≥ 20 und PostgreSQL ≥ 13; Verbindung über `DATABASE_URL` oder `PG*`-Variablen; Virenscanner über `CLAMAV_HOST`/`CLAMAV_PORT`; Sicherungen über `BACKUP_DIR`.
+  - Node.js ≥ 20.15 und PostgreSQL ≥ 13; Verbindung über `DATABASE_URL` oder `PG*`-Variablen; Virenscanner über `CLAMAV_HOST`/`CLAMAV_PORT`; Sicherungen über `BACKUP_DIR`.
 
 ### REQ-OPS-009 Geordnetes Beenden
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt

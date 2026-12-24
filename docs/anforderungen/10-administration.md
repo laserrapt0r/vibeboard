@@ -290,3 +290,25 @@
   - Die Adresse eines Servers lässt sich nicht ändern, damit gespeicherte Zugangsdaten nie an eine andere gehen.
   - „Testen“ prüft ohne Zugangsdaten, ob dort eine Nextcloud bzw. ein WebDAV-Server antwortet.
   - Entfernen und Abschalten löschen nach Rückfrage die Zugangsdaten und widerrufen selbst erhaltene App-Kennwörter, soweit die Nextcloud antwortet ([REQ-SEC-023](11-sicherheit.md)). Eintragen und Entfernen von Servern sowie Verbinden, abgelehnte Versuche und Trennen von Konten stehen im Sicherheitsprotokoll, ohne Adressen und Kontonamen.
+
+### REQ-ADMIN-030 Aufbewahrungspflicht
+- **Seit:** 4.50.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Muss ein Vorgang nachvollziehbar bleiben, etwa für ein Verfahren oder eine interne Prüfung, stellt die Administration einzelne Boards oder Personen unter Aufbewahrung. Solange sie gilt, geht dort nichts endgültig verloren.
+- **Akzeptanzkriterien:**
+  - Unter „Aufbewahrung“ legt nur die Administration eine an, mit Anlass und genau einem Board oder einer Person. Beginn, Ende und wer sie angelegt oder aufgehoben hat, stehen in der Liste und im Sicherheitsprotokoll.
+  - Bei einer Person sind alle Boards erfasst, die ihr gehören oder auf denen sie Mitglied ist, auch künftige. Sie bleiben erfasst, wenn die Person sie abgibt oder verlässt. Boards, die sie nur über ein Team oder einen Link benutzt, sind nicht erfasst; das sagt der Dialog.
+  - Ein erfasstes Board lässt sich in den Papierkorb legen, aber auf keinem Weg endgültig löschen: nicht durch Besitzer, nicht durch den Ablauf der Frist, nicht mit dem Konto. Das setzt die Datenbank durch, nicht nur die Oberfläche. Das Konto einer Person unter Aufbewahrung lässt sich sperren, aber nicht löschen.
+  - Gelöschte Elemente, Kommentare und einzelne Beiträge darin, Chatnachrichten, Versionen, Dateien, gesendete Anhänge von Kommentaren, Aufzeichnungen, Sprechernotizen, Meldungen und Prüfungen verschwinden vom Board wie gewohnt. Eine Kopie bleibt, auch bei automatischen Aufräumläufen. Sie zählt nicht zum Speicherkontingent und ist nur über den Export erreichbar.
+  - Wer am Board arbeitet, wird nicht benachrichtigt. Damit niemand einer falschen Angabe glaubt, steht im Papierkorb statt der Restlaufzeit „bleibt bis auf Weiteres im Papierkorb“, und das endgültige Löschen verweist an die Administration, ohne den Grund zu nennen.
+  - Nach dem Aufheben bleibt Zurückgehaltenes noch 7 Tage, ebenso Boards mit abgelaufener Frist im Papierkorb; selbst endgültig löschen können Besitzer sofort. Die aufgehobene Aufbewahrung steht noch ein Jahr in der Liste.
+  - **Nicht gesichert** sind: was vor dem Beginn gelöscht war; Zwischenstände geänderter Elemente, der Notizen zum Board und der Sprechernotizen (davon gibt es nur, was in einer Version steht); was weniger als etwa eine Sekunde bestand; nie gesendete Anhänge; der Aktivitätsverlauf, für den seine eigene Frist gilt; Einträge anderer, inzwischen gelöschter Konten in laufenden Prüfungen. Wer direkten Zugang zur Datenbank hat, kann alles ändern: Die Funktion ersetzt kein revisionssicheres Archiv.
+
+### REQ-ADMIN-031 Export eines Boards unter Aufbewahrung
+- **Seit:** 4.50.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Für eine Prüfung gibt die Administration den Inhalt eines Boards unter Aufbewahrung als Archiv aus.
+- **Akzeptanzkriterien:**
+  - Das geht nur für ein Board mit laufender Aufbewahrung. Das ZIP-Archiv enthält Angaben zum Board, Elemente, Kommentare, Chat, Notizen, Meldungen, Umfragen, Prüfungen, Dateien, Anhänge, Aufzeichnungen, Versionen und alles Zurückgehaltene.
+  - **Reichweite:** Der Export enthält auch private Beiträge einzelner Personen, verborgene Bereiche und Sprechernotizen, die sonst auch die Administration nicht sieht. Der Dialog sagt das, und ohne ausdrückliche Bestätigung lehnt der Server ab.
+  - Beiträge aus anonymem Sammeln und aus dem Inkognito-Modus bleiben ohne Namen. Einzelne Stimmen aus Abstimmungen und die löschende Person nennt der Export nicht.
+  - Das Archiv nennt zu jeder Datei den SHA-256-Wert (`SHA256SUMS`, `manifest.json`). Beginn und Ende des Exports, Vollständigkeit und der SHA-256-Wert des ganzen Archivs stehen im Sicherheitsprotokoll.
+  - Der Abruf gilt einmal, zwei Minuten lang und nur für die Person, die ihn bestätigt hat. Bricht er ab, meldet der Browser einen Fehler, und das Protokoll vermerkt den Export als unvollständig. Es läuft immer nur ein Export zugleich.

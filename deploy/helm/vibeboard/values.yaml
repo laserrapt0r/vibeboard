@@ -27,7 +27,7 @@ backupKeep: 10
 
 auth:
   # Name of an existing Secret with the keys postgres-password and, optionally, admin-email, admin-password
-  # and credentials-key.
+  # credentials-key and credentials-key-old.
   # Recommended for production: keeps passwords out of the Helm values.
   existingSecret: ""
   # Used only without existingSecret. Empty: a random password is generated once, kept on upgrades and left in
@@ -37,9 +37,10 @@ auth:
   # application (at least 12 characters); otherwise the app doesn't start.
   adminEmail: ""
   adminPassword: ""
-  # Optional: encrypts the credentials people store for Nextcloud and WebDAV. At least 32 random characters
-  # (openssl rand -hex 32). If it changes, everyone has to connect their account again.
+  # Recommended: encrypts credentials for other services in the database. At least 32 random characters
+  # (openssl rand -hex 32). To change it, set the previous key as credentialsKeyOld until the next start.
   credentialsKey: ""
+  credentialsKeyOld: ""
 
 service:
   type: ClusterIP

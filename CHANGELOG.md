@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.50.0] – 2026-12-24
+
+### Hinzugefügt
+- **Aufbewahrungspflicht:** Die Administration stellt einzelne Boards oder Personen unter Aufbewahrung. Solange sie gilt, wird dort nichts endgültig gelöscht; Gelöschtes verschwindet vom Board wie gewohnt und bleibt nur für einen Export erhalten. Zwischenstände geänderter Texte sind nicht gesichert, dafür gibt es weiter nur die Versionen.
+- **Export für Prüfungen:** Ein Board unter Aufbewahrung lässt sich als ZIP-Archiv mit Prüfsummen ausgeben, nach ausdrücklicher Bestätigung auch mit privaten und verborgenen Inhalten. Jeder Export steht im Sicherheitsprotokoll.
+- `CREDENTIALS_KEY_OLD` für den Wechsel des Schlüssels.
+
+### Geändert
+- Rückfragen beim Löschen von Dateien und Aufzeichnungen sagen jetzt, dass sie danach für niemanden mehr abrufbar sind.
+- Lässt sich ein Board im Papierkorb nicht löschen, hält das die übrigen beim automatischen Leeren nicht mehr auf.
+- Ohne Docker ist Node.js ab 20.15 nötig.
+
+### Sicherheit
+- **Zugangsdaten zu anderen Diensten liegen verschlüsselt in der Datenbank**, sobald `CREDENTIALS_KEY` gesetzt ist: Mailserver, LDAP, Keycloak, Bildsuche, Jira und Azure DevOps, Webhooks. Vorhandene verschlüsselt der Start. Ohne Schlüssel läuft alles weiter wie bisher, die Administration zeigt einen Hinweis. Sicherungen von vorher enthalten sie weiter im Klartext: Wechsle die betroffenen Kennwörter nach der Umstellung.
+
 ## [4.49.0] – 2026-12-24
 
 ### Hinzugefügt

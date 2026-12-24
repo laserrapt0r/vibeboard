@@ -18,6 +18,7 @@ const { Router } = require('./lib/router');
 const { isConnectionError, HttpError, bodyDeadline, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
 const pkg = require('./package.json');
 const settings = require('./lib/settings');
+const legalHold = require('./lib/legal-hold');
 const embeds = require('./lib/embeds');
 const EmbedHosts = require('./public/js/embed-hosts.js');
 const i18n = require('./lib/i18n');
@@ -46,6 +47,7 @@ require('./lib/routes/collab').register(router);
 require('./lib/routes/files').register(router);
 require('./lib/routes/cloud').register(router);
 require('./lib/routes/admin').register(router);
+require('./lib/routes/legal-holds').register(router);
 require('./lib/routes/shape-packs').register(router);
 require('./lib/routes/own-shapes').register(router);
 require('./lib/routes/legal').register(router);
@@ -232,7 +234,7 @@ async function handle(req, res, reqId) {
     return await handlePage(req, res, url);
   } catch (err) {
     // Zwei Änderungen haben sich gegenseitig blockiert, die Datenbank hat eine zurückgerollt: Ein neuer Versuch gelingt
-    const e = db.isConflict(err) ? new HttpError(409, 'Jemand hat gerade dasselbe geändert. Bitte versuche es noch einmal.', 'conflict') : err;
+    const e = db.isConflict(err) ? new HttpError(409, 'Jemand hat gerade dasselbe geändert. Bitte versuche es noch einmal.', 'conflict') : legalHold.explain(err);
     // Erwartete Fehler (4xx) nur auf Stufe debug; unerwartete mit Stacktrace als error
     if (e.status && e.status < 500) httpLog.debug('Anfrage abgelehnt', { method: req.method, path: pathname, status: e.status, reason: e.message });
     else httpLog.error('Unerwarteter Fehler bei der Anfrage', { method: req.method, path: pathname, err: e });
@@ -262,6 +264,8 @@ async function start() {
   }
   await setup.seedAdmin();
   await setup.importLegacy(DATA_DIR);
+  // Vor den ersten Anfragen, aber nie ein Grund, nicht zu starten
+  await require('./lib/credentials').protect().catch((err) => log.error('Zugangsdaten konnten nicht verschlüsselt werden, der nächste Start versucht es wieder', { err }));
   setup.scheduleCleanup();
   server.listen(PORT, HOST, () => {
     log.info(`vibeboard ${pkg.version} läuft auf http://localhost:${PORT}`, { host: HOST, port: PORT });

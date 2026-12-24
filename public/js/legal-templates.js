@@ -175,6 +175,10 @@ Im lokalen Speicher deines Browsers (localStorage) legen wir nur Ansichtseinstel
 
 Zum Schutz vor Missbrauch protokollieren wir sicherheitsrelevante Ereignisse (z. B. Anmeldungen, fehlgeschlagene Anmeldeversuche, Änderungen von Kennwort, E-Mail-Adresse oder Zwei-Faktor-Anmeldung sowie Verwaltungsaktionen) mit Zeitpunkt, IP-Adresse und Browser-Kennung. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse ist die Sicherheit des Dienstes. Die Einträge werden nach 12 Monaten gelöscht.
 
+# Aufbewahrung für Verfahren und Prüfungen
+
+[Nur aufnehmen, wenn ihr die Aufbewahrung in der Administration nutzt:] Sind wir verpflichtet oder berechtigt, Unterlagen für ein Verfahren oder eine Prüfung zu erhalten, können wir einzelne Boards oder die Boards einzelner Personen unter Aufbewahrung stellen. Solange sie gilt, bleiben dort auch gelöschte Inhalte (z. B. Elemente, Kommentare, Chatnachrichten, Dateien, Aufzeichnungen, Versionen) gespeichert, und die sonst genannten Löschfristen gelten nicht. Berechtigte Personen der Administration können den Inhalt eines solchen Boards ausgeben, auch private Beiträge, verborgene Bereiche und Sprechernotizen. Beiträge aus anonymem Sammeln und aus dem Inkognito-Modus enthalten dabei keinen Namen. Jede Aufbewahrung und jede Ausgabe wird protokolliert. Nach dem Ende der Aufbewahrung löschen wir zurückgehaltene Inhalte nach 7 Tagen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. c DSGVO, soweit wir gesetzlich verpflichtet sind, sonst Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse ist die Klärung und Durchsetzung von Ansprüchen. Über eine Aufbewahrung informieren wir die Betroffenen [Zeitpunkt und Weg angeben, ggf. Mitbestimmung beachten].
+
 # E-Mails
 
 Wir senden E-Mails zur Bestätigung deiner E-Mail-Adresse, zum Zurücksetzen des Kennworts, zu Einladungen und Freigaben von Boards, bei Erwähnungen, Antworten, zugewiesenen Kommentaren und Änderungen an abonnierten Boards (abschaltbar im Profil) sowie bei sicherheitsrelevanten Änderungen an deinem Konto. Der Versand erfolgt über [Mailserver bzw. E-Mail-Anbieter, ggf. mit Auftragsverarbeitungsvertrag].

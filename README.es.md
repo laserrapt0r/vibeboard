@@ -235,6 +235,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Descripción, icono y estado:** Los tableros muestran de qué tratan y si son un borrador, están en revisión, aprobados, terminados u obsoletos; la vista general se puede filtrar por estado. Los marcos también pueden tener un estado.
 - **Código QR para enlaces:** El diálogo de compartir muestra los enlaces del tablero, de invitado y de plantilla como código QR, generado en el navegador.
 - **Niveles de confidencialidad:** La administración define niveles que marcan los tableros y pueden impedir el acceso por enlace, los invitados y la copia, también en accesos ya existentes. Las copias heredan el nivel.
+- **Conservación legal:** La administración pone en conservación tableros o personas concretas. Mientras dure, no se elimina nada definitivamente en esos tableros, y un tablero se puede exportar con sumas de comprobación para una revisión. Los textos modificados solo se conservan en las versiones.
 - **Miembros externos del equipo:** Trabajan en los tableros del equipo, pero no ven a otros externos en listas ni sugerencias y no invitan a nadie a los tableros del equipo. Quien está a la vez en un tablero sigue siendo visible.
 - **Novedades por tablero:** Una cronología con nuevos miembros, revisiones y mensajes de estado propios, para suscribirse y para imprimir como PDF.
 - **Resumen de actividad:** Si se activa, la página de inicio muestra tableros nuevos, mensajes de estado y sesiones en curso en tableros compartidos, sin horas ni evaluación de personas. Desactivado de forma predeterminada.
@@ -423,7 +424,7 @@ Con el perfil `mailtest` introduces en la administración el servidor SMTP `mail
 
 ### Sin Docker
 
-Requisitos: Node.js ≥ 20, PostgreSQL ≥ 13, ClamAV (`clamd`) para las cargas y `pg_dump` para las copias de seguridad previas a las actualizaciones.
+Requisitos: Node.js ≥ 20.15, PostgreSQL ≥ 13, ClamAV (`clamd`) para las cargas y `pg_dump` para las copias de seguridad previas a las actualizaciones.
 
 ```bash
 npm ci
@@ -455,7 +456,8 @@ Variables de entorno (con Docker, en el `.env`):
 | `TRUST_PROXY` | `0` | Proxy inverso delante: `1` (un proxy), `2` … (varios en serie) o una lista de direcciones/redes de proxy, p. ej., `127.0.0.1, 172.16.0.0/12`. Entonces evalúa `X-Forwarded-For` y `X-Forwarded-Proto`; véase «Direcciones IP reales» |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Servicio clamd para el análisis antivirus; vacío = sin analizador |
 | `BLOCKED_NETWORKS` | – | Redes propias con direcciones públicas que la vista previa de enlaces y la inserción desde direcciones web nunca deben consultar, separadas por comas; las redes privadas siempre están bloqueadas |
-| `CREDENTIALS_KEY` | – | Cifra las credenciales de las personas para Nextcloud y WebDAV; al menos 32 caracteres aleatorios (`openssl rand -hex 32`). Sin ella, la función queda desactivada. No está en la base de datos ni en sus copias: guárdala por separado. Si se pierde o cambia, todas las personas vuelven a conectar su cuenta |
+| `CREDENTIALS_KEY` | – | Cifra en la base de datos las credenciales de otros servicios (servidor de correo, LDAP, Keycloak, búsqueda de imágenes, Jira y Azure DevOps, webhooks, Nextcloud y WebDAV); al menos 32 caracteres aleatorios (`openssl rand -hex 32`). Sin ella, se guardan sin cifrar y los archivos de Nextcloud y WebDAV quedan desactivados. No está en la base de datos ni en sus copias: guárdala por separado. Véase [Encrypted credentials](docs/integrations.md#encrypted-credentials) (en inglés) |
+| `CREDENTIALS_KEY_OLD` | – | Solo al cambiar la clave: la `CREDENTIALS_KEY` anterior |
 | `BACKUP_DIR` | `/backups` (Docker) | Directorio para las copias de seguridad previas a las actualizaciones de la base de datos; vacío = sin copia |
 | `BACKUP_KEEP` | `10` | Número de copias de seguridad que se conservan |
 | `APP_MEMORY_LIMIT` | `0` | Límite de memoria del contenedor de la aplicación, p. ej., `2g` (`0` = ninguno, solo Docker Compose) |
@@ -568,6 +570,7 @@ En `/admin`, solo para administradores:
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
   e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia), archivos de Nextcloud y WebDAV (desactivado por defecto, en «Integraciones») y hosts cuyo contenido se puede incrustar (ninguno por defecto),
   inserción de tableros en otros sitios (desactivada por defecto), tableros en pantallas (desactivado por defecto) y conferencias (desactivadas por defecto)
+- **Conservación legal:** Poner tableros o personas en conservación, levantarla y exportar un tablero para una revisión. La exportación incluye también contenido privado y oculto que la administración no ve de otro modo, y queda en el registro de seguridad
 - **Servidor de correo:** Host SMTP, puerto, cifrado (STARTTLS, SSL/TLS, ninguno), inicio de sesión, remitente,
   comprobación del certificado; correo de prueba también antes de guardar
 - **Diseño y plantillas:** logotipo, color de la cabecera, texto de bienvenida y enlace de ayuda propio, colores de acento y de paleta, plantillas centrales, paquetes de formas disponibles y paquetes de formas propios (importar SVG o ZIP, renombrar, ampliar, eliminar)
@@ -657,6 +660,8 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
 - **Restaurar una copia de seguridad:**
   `docker compose exec -T db pg_restore -U vibeboard -d vibeboard --clean < sicherung.dump`
   (antes, `docker compose stop app`).
+  Las versiones anteriores a la 4.50.0 no pueden leer credenciales cifradas: para volver atrás, restaura la copia anterior a la
+  actualización. Esa copia contiene las credenciales sin cifrar.
 
 ---
 
@@ -809,6 +814,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `slide_notes` | Notas del orador por marco, legibles solo para quienes pueden editar el tablero |
 | `board_notes` | Notas sobre todo el tablero |
 | `cloud_servers`, `cloud_accounts` | Servidores Nextcloud y WebDAV registrados por la administración y las credenciales de cada persona, cifradas con `CREDENTIALS_KEY` |
+| `legal_holds`, `legal_hold_boards`, `legal_archive` | Conservaciones legales, los tableros incluidos y copias de lo eliminado en ellos desde entonces |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
   hacia los webhooks configurados por los usuarios y hacia las direcciones web pegadas (vistas previas e inserción de archivos, solo direcciones
