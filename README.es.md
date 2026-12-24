@@ -904,6 +904,7 @@ lib/
   template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
   side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
+  budget.js            Vorrat an Arbeitsspeicher für Anfragen und Antworten, je Person und gesamt
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge (webm.js: Kamerabild und Ton neu verpacken und kürzen)
   sanitize.js          Prüfung von Board-Elementen
