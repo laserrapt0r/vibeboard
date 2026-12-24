@@ -73,7 +73,7 @@ const OWNER_ONLY = [
   ['GET', '/api/boards/:id/embeds'], ['POST', '/api/boards/:id/embeds', {}], ['DELETE', '/api/boards/:id/embeds/:eid'], ['PUT', '/api/boards/:id/conference', { url: null }],
   ['DELETE', '/api/boards/:id'], ['POST', '/api/boards/:id/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', '/api/boards/:id/members/:uid', { role: 'owner' }],
   ['GET', '/api/boards/:id/guest-links'], ['POST', '/api/boards/:id/guest-links', {}], ['PATCH', '/api/boards/:id', { linkAccess: 'edit' }],
-  ['PATCH', '/api/boards/:id', { linkPassword: 'Laterne-im-Wind-4' }], ['PATCH', '/api/boards/:id', { linkPassword: null }], ['PATCH', '/api/boards/:id', { editorsManage: true }], ['PATCH', '/api/boards/:id', { copyPolicy: 'all' }],
+  ['PATCH', '/api/boards/:id', { linkPassword: 'Laterne-im-Wind-4' }], ['PATCH', '/api/boards/:id', { linkPassword: null }], ['PATCH', '/api/boards/:id', { editorsManage: true }], ['PATCH', '/api/boards/:id', { copyPolicy: 'all' }], ['PATCH', '/api/boards/:id', { aiOff: true }],
   ['PATCH', '/api/boards/:id/guest-links/:lid', { password: null }], ['DELETE', '/api/boards/:id/pending/:pid'], ['GET', '/api/boards/:id/share-candidates'],
   ['POST', '/api/boards/:id/owner', { userId: '1' }], ['GET', '/api/boards/:id/access-requests'], ['POST', '/api/boards/:id/access-requests/:qid', { action: 'grant', role: 'editor' }],
   ['POST', '/api/boards/:id/archive'], ['DELETE', '/api/boards/:id/archive'],
@@ -2921,6 +2921,156 @@ async function cloudFiles(people) {
   }
 }
 
+// KI-Funktionen: wer sie benutzen darf, was dabei hinausgeht und was nach einem Entzug noch ankommt. Antworten des Dienstes prüft scripts/ai-cases.js.
+async function aiFunctions(people) {
+  const { admin, owner, editor, viewer, commenter, stranger, guest, anon } = people;
+  const db = require('../lib/db');
+  const KEY = 'MARKE-KI-4f1b', fake = await require('./fake-ai').fakeAi({ name: 'ki.test', key: KEY });
+  const seen = [], ask = async (p, ...args) => {
+    const r = await p.call(...args);
+    seen.push(r.text);
+    return r;
+  };
+  const save = (p, ai) => ask(p, 'PUT', '/api/admin/settings', { ai });
+  const setup = { enabled: true, kind: 'openai', baseUrl: `${fake.url}/v1`, internal: true, model: 'probe-1', aiKey: KEY, hourPerson: 1000, hourTotal: 1000 };
+  let level = null;
+  try {
+    const { id, url } = await ownBoard(owner, 'MARKE-KI-BOARD', [{ id: 'k1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'Erste', z: 1 }, { id: 'k2', type: 'sticky', x: 200, y: 0, w: 100, h: 100, text: 'Zweite', z: 2 },
+      { id: 'k3', type: 'card', x: 400, y: 0, w: 300, h: 140, title: 'Aufgabe', assignee: 'MARKE-KI-ZUSTAENDIG', z: 3 }]);
+    await admin.json('PUT', `${url}/class`, { classId: null }); // ohne die Standardstufe aus boardClasses()
+    for (const role of ['editor', 'viewer', 'commenter']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+    const ops = async (...list) => owner.json('POST', `${url}/ops`, { clientId: (await pollClient(owner, url)).client, ops: list });
+    await ops({ op: 'upsert', el: { id: 'kf', type: 'frame', x: 3000, y: 0, w: 800, h: 500, title: SECRET.concealed, concealed: true, z: 4 } }, { op: 'upsert', el: { id: 'kv', type: 'sticky', x: 3050, y: 50, w: 100, h: 100, text: SECRET.concealed, z: 5 } });
+    await ops({ op: 'privateMode', action: 'start', active: true });
+    await ops({ op: 'upsert', el: { id: 'kp', type: 'sticky', x: 0, y: 300, w: 100, h: 100, text: SECRET.priv, z: 6 } });
+    const foreign = await ownBoard(stranger, 'Fremd', [{ id: 'fremd1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: SECRET.template, z: 1 }]);
+
+    const all = ['k1', 'k2', 'k3', 'kf', 'kv', 'kp', 'fremd1'];
+    const preview = (p, ids = all, action = 'summary', at = url) => ask(p, 'POST', `${at}/ai/preview`, { action, ids });
+    const run = async (p, ids = all) => {
+      const s = JSON.parse((await preview(p, ids)).text);
+      return ask(p, 'POST', `${url}/ai/run`, { action: 'summary', ids, stand: s.stand, host: s.host });
+    };
+    const draw = (p) => ask(p, 'POST', `${url}/ai/diagram`, { kind: 'flow', text: 'Ein Ablauf', host: fake.host });
+
+    // Ab Werk aus, und nur die Administration schaltet ein
+    for (const c of [preview, draw]) check((await c(owner)).text.includes('"ai_off"'), 'KI: ab Werk nicht aus');
+    check((await owner.json('GET', url)).features.ai === false, 'KI: ab Werk angeboten');
+    for (const p of [owner, editor, stranger, guest, anon]) {
+      check([401, 403].includes((await save(p, setup)).status), `KI: ${p.name} ändert die Einstellungen`);
+      check([401, 403].includes((await ask(p, 'POST', '/api/admin/ai/test')).status), `KI: ${p.name} testet die Verbindung`);
+    }
+    for (const over of [{ kind: 'andere' }, { baseUrl: 'ftp://ki.test' }, { internal: false }, { model: '' }, { model: 'a b' }, { baseUrl: '' }]) check((await save(admin, { ...setup, ...over })).status === 400, `KI: Einstellung angenommen ${JSON.stringify(over)}`);
+    check((await save(admin, setup)).status === 200, 'KI: Einschalten scheitert');
+    check((await save(admin, { baseUrl: 'https://boese.example.org/v1' })).status === 400, 'KI: Schlüssel gilt auch für eine andere Adresse');
+    const stored = (await db.query(`SELECT value::text AS v FROM settings WHERE key = 'ai'`)).rows[0].v;
+    check(!stored.includes(KEY), 'KI: Schlüssel im Klartext in der Datenbank');
+    const shown = JSON.parse((await ask(admin, 'GET', '/api/admin/settings')).text).ai;
+    check(shown.hasKey === true && shown.aiKey === '', 'KI: Schlüssel geht an die Oberfläche');
+    check(JSON.parse((await ask(admin, 'POST', '/api/admin/ai/test')).text).ok === true, 'KI: Verbindungstest scheitert');
+
+    // Wer darf: Bearbeiten mit Konto
+    check((await editor.json('GET', url)).features.ai === true && (await viewer.json('GET', url)).features.ai === false, 'KI: falsch angeboten');
+    const before = fake.seen.length;
+    for (const p of [viewer, commenter, stranger, guest, anon]) {
+      for (const c of [preview, draw]) check([401, 403, 404].includes((await c(p)).status), `KI: ${p.name} kommt durch`);
+      check([401, 403, 404].includes((await ask(p, 'POST', `${url}/ai/run`, { action: 'summary', ids: ['k1'], stand: 'x', host: fake.host })).status), `KI: ${p.name} lässt zusammenfassen`);
+    }
+    check((await ask(editor, 'POST', `${url}/ai/run`, { action: 'summary', ids: ['k1'], stand: 'x', host: fake.host })).status === 409, 'KI: sendet, was niemand gesehen hat');
+    check(fake.seen.length === before, 'KI: eine abgelehnte Anfrage hat den Dienst erreicht');
+
+    // Fremdes, Verborgenes und Privates bleibt hier, auch bei der Person, die es sehen darf
+    for (const p of [editor, owner]) {
+      const s = JSON.parse((await preview(p)).text);
+      check(JSON.stringify(s.texts) === '["Erste","Zweite","Aufgabe"]', `KI: ${p.name} sendet ${JSON.stringify(s.texts)}`);
+      check((await run(p)).status === 200, `KI: ${p.name} bekommt kein Ergebnis`);
+    }
+    for (const x of ['kf', 'kv', 'kp', 'fremd1', 'gibtsnicht']) {
+      const r = await preview(owner, [x]);
+      check(r.status === 400 && r.text === (await preview(owner, ['gibtsnicht'])).text, `KI: Antwort verrät ${x}`);
+    }
+    check([403, 404].includes((await preview(owner, ['fremd1'], 'summary', foreign.url)).status), 'KI: fremdes Board');
+    check((await draw(editor)).status === 200, 'KI: Diagramm scheitert');
+    const out = fake.seen.map((x) => x.raw).join();
+    check(!leaks(out).length && !/MARKE|"k1"|editor|owner|example\.org/.test(out) && !out.includes(id), 'KI: Privates, Namen oder Kennungen beim Dienst');
+
+    // Schalter des Besitzers, Kopiersperre, Stufe, Archiv, Inkognito
+    const closed = async (what, code) => {
+      for (const c of [preview, draw]) {
+        const r = await c(editor);
+        check(r.status === 403 && (!code || r.text.includes(`"${code}"`)), `KI: ${what} → ${r.status} ${r.text.slice(0, 100)}`);
+      }
+      check((await editor.json('GET', url)).features.ai === false || code === 'archived' || code === 'incognito', `KI: ${what}, trotzdem angeboten`);
+    };
+    check((await owner.call('PATCH', url, { aiOff: 'ja' })).status === 400, 'KI: Schalter nimmt Unsinn an');
+    await owner.json('PATCH', url, { aiOff: true });
+    await closed('Schalter des Besitzers', 'ai_off');
+    const twin = await owner.json('POST', `${url}/duplicate`);
+    check((await owner.json('GET', `/api/boards/${twin.id}`)).features.ai === false, 'KI: Kopie verliert den Schalter');
+    await owner.json('PATCH', url, { aiOff: false });
+    await owner.json('PATCH', url, { copyPolicy: 'owner' });
+    await closed('Kopiersperre');
+    check((await run(owner)).status === 200, 'KI: Besitzer trotz Kopierrecht gesperrt');
+    await owner.json('PATCH', url, { copyPolicy: 'all' });
+    level = (await admin.json('POST', '/api/admin/board-classes', { name: 'Ohne KI', color: '#e03131', noAi: true })).id;
+    await admin.json('PUT', `${url}/class`, { classId: level });
+    await closed('Stufe', 'class_limit');
+    check((await preview(owner)).status === 403 && (await preview(admin)).status === 403, 'KI: Stufe gilt nicht für Besitzer und Administration');
+    await admin.json('PUT', `${url}/class`, { classId: null });
+    await owner.json('POST', `${url}/archive`, {});
+    await closed('Archiv', 'archived');
+    await owner.json('DELETE', `${url}/archive`);
+    await ops({ op: 'incognito', active: true });
+    await closed('Inkognito', 'incognito');
+    await ops({ op: 'incognito', active: false });
+    check((await run(editor)).status === 200, 'KI: Gegenprobe nach den Sperren');
+
+    // Entzug, während der Dienst arbeitet: Die Antwort kommt nicht mehr an
+    const during = async (what, change, back) => {
+      fake.answer = async () => {
+        await change();
+        return { themes: [{ title: 'MARKE-KI-ERGEBNIS', points: [] }], steps: [], code: 'flowchart TD\n  A[MARKE-KI-ERGEBNIS]' };
+      };
+      const r = await run(editor);
+      check(r.status >= 400 && r.status < 500 && !r.text.includes('ERGEBNIS'), `KI: ${what} während der Anfrage → ${r.status}`);
+      fake.answer = null;
+      await back();
+    };
+    const member = `${url}/members/${people.ids.editor}`;
+    await during('Rolle gesenkt', () => owner.json('PATCH', member, { role: 'viewer' }), () => owner.json('PATCH', member, { role: 'editor' }));
+    await during('entfernt', () => owner.json('DELETE', member), () => owner.json('POST', `${url}/members`, { email: 'editor@example.org', role: 'editor', notify: false }));
+    await during('abgeschaltet', () => owner.json('PATCH', url, { aiOff: true }), () => owner.json('PATCH', url, { aiOff: false }));
+    await during('eingestuft', () => admin.json('PUT', `${url}/class`, { classId: level }), () => admin.json('PUT', `${url}/class`, { classId: null }));
+    await during('Funktion abgeschaltet', () => admin.json('PUT', '/api/admin/settings', { ai: { enabled: false } }), () => admin.json('PUT', '/api/admin/settings', { ai: { enabled: true } }));
+    check((await run(editor)).status === 200, 'KI: Gegenprobe nach dem Entzug');
+
+    // Bricht die Person ab, endet auch der Abruf beim Dienst
+    const s = JSON.parse((await preview(editor)).text), stop = new AbortController();
+    const ended = new Promise((resolve) => {
+      fake.answer = (_a, res) => {
+        res.on('close', () => resolve(true));
+        stop.abort();
+        return true;
+      };
+    });
+    await fetch(`${BASE}${url}/ai/run`, { method: 'POST', signal: stop.signal, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/json', Cookie: editor.cookie }, body: JSON.stringify({ action: 'summary', ids: all, stand: s.stand, host: s.host }) }).catch(() => {});
+    check(await Promise.race([ended, new Promise((r) => setTimeout(r, 4000, false))]), 'KI: Abbruch der Person erreicht den Dienst nicht');
+    fake.answer = null;
+
+    // Falscher Schlüssel: Die Antwort des Dienstes wiederholt ihn und den Inhalt, vibeboard nicht
+    fake.key = 'anderer';
+    const refused = await run(owner);
+    check(refused.status === 502 && !/Erste|Falscher/.test(refused.text), `KI: Fehlertext des Dienstes weitergegeben → ${refused.status}`);
+    const audit = await admin.call('GET', '/api/admin/audit');
+    check(audit.status === 200 && !/MARKE-KI-4f1b|Erste|probe-1|ki\.test/.test(audit.text), 'KI: Inhalte oder Zugang im Protokoll');
+    check(!seen.some((t) => t.includes(KEY)), 'KI: Schlüssel in einer Antwort');
+  } finally {
+    await admin.json('PUT', '/api/admin/settings', { ai: { enabled: false, clearKey: true } });
+    if (level) await admin.call('DELETE', `/api/admin/board-classes/${level}`);
+    await fake.close();
+  }
+}
+
 async function boardSecurity(people, ids) {
   const { admin, owner, editor, viewer, stranger } = people;
   const { id, url } = await ownBoard(owner, 'Sicherheit', [{ id: 'z1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'offen', z: 1 }]);
@@ -5690,6 +5840,7 @@ async function main() {
     await toolPresets(people);
     await imageSearch(people);
     await cloudFiles(people);
+    await aiFunctions(people);
     await idleSignOut(people);
     await legalHolds(people);
     await legalHoldContent(people);

@@ -193,6 +193,11 @@ require('./dom-stub');
   for (const a of nodes) for (const b of nodes) assert.ok(a === b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'nichts überlappt');
   assert.ok(!/NaN|undefined/.test(renderSvgDocument(els, {}).svg));
   same(o.orgElements(''), []);
+  // Als Mindmap: Äste nach beiden Seiten, ohne feste Richtung, damit die Ordnung wie bei jeder Mindmap bleibt
+  const mind = o.orgElements('Mitte\n  A\n    A1\n  B\n  C\n  D', { mind: true }), [root, ...rest] = mind.filter((e) => e.type === 'shape');
+  assert.ok(root.mindAuto && !('mindDir' in root) && rest.some((e) => e.x > root.x) && rest.some((e) => e.x < root.x), 'Mindmap nur nach einer Seite');
+  assert.ok(mind.filter((e) => e.type === 'connector').every((e) => e.mind && e.routing === 'curve'));
+  assert.ok(rest.every((a) => rest.every((b) => a === b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y)), 'Knoten überdecken sich');
   const big = o.orgElements(Array.from({ length: 300 }, (_, i) => (i ? '  '.repeat(1 + (i % 3)) : '') + 'P' + i).join('\n'));
   assert.ok(big.length === 599 && big.every((e) => e.type === 'connector' || (Number.isFinite(e.x) && Number.isFinite(e.y))));
   console.log('Karten ordnen und Organigramm: bestanden');
