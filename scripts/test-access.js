@@ -3548,7 +3548,7 @@ async function workspaceRoles(people, ids) {
       check((await p.call(m, ws + path, body)).status === 403, `Arbeitsbereich: ${p.name} darf ${m} ${path}`);
     }
   }
-  for (const [m, path, body] of [['DELETE', ''], ['GET', '/candidates'], ['POST', '/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', `/members/${mids.editor}`, { role: 'manager' }], ['DELETE', `/members/${mids.viewer}`], ['DELETE', `/boards/${id}`]]) {
+  for (const [m, path, body] of [['DELETE', ''], ['GET', '/candidates'], ['POST', '/members', { email: 'stranger@example.org', role: 'viewer' }], ['PATCH', `/members/${mids.editor}`, { role: 'manager' }], ['DELETE', `/members/${mids.commenter}`], ['DELETE', `/boards/${id}`]]) {
     for (const p of [viewer, editor]) check((await p.call(m, ws + path, body)).status === 403, `Arbeitsbereich: ${p.name} darf ${m} ${path}`);
   }
   // Ein fremdes Board verrät sich auch der Person nicht, die den Arbeitsbereich verwaltet
