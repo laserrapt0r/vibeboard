@@ -52,7 +52,10 @@ const waitSections = (p, want) => until(p, (w) => JSON.stringify([...document.qu
   await A.type('#ws-name', N('Raum'));
   await A.type('#ws-description', 'Worum es hier geht');
   await topButton(A, 'Speichern');
-  await until(A, (t) => document.getElementById('ws-title')?.textContent === t, N('Raum'));
+  await until(A, (t) => document.getElementById('ws-title')?.textContent === t, N('Raum')).catch(async (e) => {
+    const seen = await A.evaluate(() => ({ hash: location.hash, titel: document.getElementById('ws-title')?.textContent, name: document.getElementById('ws-name')?.value, meldung: document.getElementById('toast')?.textContent, dialoge: document.querySelectorAll('.modal-back').length }));
+    throw new Error(`Neuer Arbeitsbereich erscheint nicht: ${JSON.stringify(seen)} ${errs.join(' | ')} (${e.message})`);
+  });
   const wid = (await A.evaluate(() => location.hash)).replace('#arbeitsbereich-', '');
   ok(/^\d+$/.test(wid) && (await A.$eval('.ws-description', (x) => x.textContent)) === 'Worum es hier geht', 'Übersichtsseite mit eigener Adresse und Beschreibung', wid);
 

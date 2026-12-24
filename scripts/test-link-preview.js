@@ -158,10 +158,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await assert.rejects(preview(at('/gut'), {}, stuck), (e) => e.status === 422, 'hängende Namensauflösung');
   await new Promise((r) => setTimeout(r, 800)); // Ihr später Fehler darf den Prozess nicht beenden
 
-  // Eine Person belegt nicht alle Plätze: Zwei Abrufe laufen, vier warten, der Rest wird abgelehnt. Andere kommen trotzdem dran.
+  // Eine Person belegt nicht alle Plätze: Zwei Abrufe laufen, acht warten, der Rest wird abgelehnt. Andere kommen trotzdem dran.
   const own = Array.from({ length: 14 }, () => preview(at('/ziel'), { userId: 1 }, net)), beside = preview(at('/ziel'), { userId: 2 }, net);
   const many = await Promise.allSettled(own);
-  assert.strictEqual(many.filter((r) => r.reason?.status === 429).length, 8);
+  assert.strictEqual(many.filter((r) => r.reason?.status === 429).length, 4);
   assert.strictEqual((await beside).title, 'Ziel', 'andere Person neben vielen Abrufen');
   assert.strictEqual((await get(at('/ziel'))).title, 'Ziel', 'danach geht es weiter');
   /* ---------------- Bild oder Datei von einer Webadresse ---------------- */
