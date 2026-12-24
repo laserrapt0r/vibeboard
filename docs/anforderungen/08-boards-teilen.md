@@ -77,6 +77,7 @@
   - Geändert in 4.16.0: Gastlinks gibt es zusätzlich mit der Stufe „Beiträge“, siehe [REQ-BOARD-011](#req-board-011-gaststufe-beiträge).
   - Geändert in 4.15.0: Der Beitritt ist auf 300 je Link in 10 Minuten begrenzt, je Adresse zählen nur Fehlversuche (20 in 10 Minuten). Die Beitrittsseite erlaubt 600 Abrufe je Adresse in 10 Minuten.
   - Geändert in 4.22.0: Jeder Gastlink kann ein Kennwort haben. Die Beitrittsseite nennt dann den Namen des Boards nicht ([REQ-BOARD-017](#req-board-017-kennwort-für-links)).
+  - Geändert in 4.55.1: Zu welchem Team ein Board gehört, erfahren nur Mitglieder des Teams und der Besitzer, auch in der Übersicht und im Feed.
 
 ### REQ-BOARD-007 Teams und Ordner
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -107,6 +108,7 @@
   - Mitglieder sehen die E-Mail-Adressen anderer Mitglieder nicht, Team-Verwaltende schon (zur Unterscheidung gleichnamiger Personen).
   - Wird ein Team oder ein Konto gelöscht, verschwinden auch die Einladungen.
   - Geändert in 4.36.0: Daneben gibt es den Einladungslink, der ebenfalls eine ausdrückliche Bestätigung verlangt. Ausnahme ist die Zuordnung nach Domain durch die Administration: Sie wirkt ohne Zustimmung, austreten geht jederzeit. Wird eine Person entfernt, verfällt ihre offene Einladung. Eine angenommene Einladung hebt den Vermerk über das Ausscheiden auf.
+  - Geändert in 4.55.1: Eine Einladung gilt nur, solange die einladende Person das Team verwaltet und ihr Konto aktiv ist.
 
 ### REQ-BOARD-009 Papierkorb
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -131,6 +133,7 @@
   - Registriert sich die Person ohne den Link oder wird die Adresse später bestätigt (auch bei geänderter Adresse oder vom Admin angelegtem Konto, spätestens bei der Anmeldung), wird die Einladung ebenfalls eingelöst: Boards sind geteilt, Teams erscheinen als normale Einladung zum Annehmen.
   - Die Regeln der Registrierung gelten: Keine Einladung, wenn sie geschlossen ist oder der Mailversand fehlt; gesperrte und Wegwerf-Adressen werden abgelehnt; bei „mit Freigabe“ muss ein Admin das Konto danach freischalten.
   - Besitzer bzw. Team-Verwaltende sehen offene Einladungen und können sie zurückziehen. Erneutes Einladen erzeugt einen neuen Link. Grenzen: 20 Einladungen je Stunde und Person, 5 je Tag und Adresse.
+  - Geändert in 4.55.1: Eine Einladung gilt nur, solange die einladende Person das Board oder Team verwalten darf und ihr Konto aktiv ist. Das Token steht beim Abrufen der Einladung nicht mehr in der Adresse der Anfrage.
 
 ### REQ-BOARD-011 Gaststufe „Beiträge“
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -248,6 +251,7 @@
   - Seiten von PDF-Dateien, Textdateien, Vorschauen und „Seiten auf das Board legen“ funktionieren weiter. Dafür liefert `GET /api/boards/:id/files/:fid/view` PDF- und Textdateien aus; Office-Dateien ohne Vorschau sind nicht erreichbar.
   - Änderungen wirken sofort auf dem Server; offene Seiten passen ihre Menüs an.
   - Kopien beginnen ohne Einschränkung; „Nächste Retro“ übernimmt sie beim Besitzer. Das Sicherheitsprotokoll vermerkt Änderungen.
+  - Geändert in 4.55.1: Rechte, Kopiersperre und Verborgenes prüft das Duplizieren unmittelbar beim Anlegen der Kopie noch einmal. Die Kopie enthält auch Änderungen, die noch nicht gespeichert sind oder während des Kopierens entstehen. Lässt sich das Original gerade nicht speichern, entsteht keine Kopie, sondern eine Meldung.
 
 ### REQ-BOARD-020 Suche in Board-Inhalten
 - **Seit:** 4.27.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -389,6 +393,7 @@
   - Domain-Regel und Einladungslink vergeben die einfache Mitgliedsrolle. Liegt eine offene Einladung als „Extern“ vor, gilt sie. Eine bestehende Rolle ändern beide nie. Nach dem Ausscheiden kommen Externe nur über eine neue Einladung zurück.
   - SCIM und Gruppen des Anmeldedienstes ordnen keine Teams zu und ändern die Teamrolle nicht. Wird das Konto der letzten verwaltenden Person gelöscht, rückt keine externe Person nach.
   - Geändert in 4.52.0: Arbeitsbereiche, denen das Team angehört, öffnen sich Externen dadurch nicht ([REQ-BOARD-036](#req-board-036-arbeitsbereiche)).
+  - Geändert in 4.55.1: Die Mitgliederzahl eines Boards zählt andere Externe für Externe nicht mit.
 
 ### REQ-BOARD-032 Neuigkeiten eines Boards
 - **Seit:** 4.46.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -400,6 +405,7 @@
   - Wer das Board abonniert hat ([REQ-COLLAB-026](04-zusammenarbeit.md)), erhält Statusmeldungen sofort in der Glocke und nach den eigenen Einstellungen per E-Mail und Webhook.
   - „Als PDF drucken“ öffnet die Zeitleiste im Druckfenster des Browsers, sofern die Person das Board kopieren darf.
   - Im Inkognito-Modus sind die Neuigkeiten gesperrt.
+  - Geändert in 4.55.1: Während des Inkognito-Modus erscheint nichts vom Board in den Neuigkeiten der Startseite.
 
 ### REQ-BOARD-033 Aktivitätsfeed auf der Startseite
 - **Seit:** 4.46.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -411,6 +417,7 @@
   - Boards im Inkognito-Modus, Gäste, private und verborgene Inhalte erscheinen nie.
   - Im Profil nimmt sich jede Person aus laufenden Sitzungen heraus. Sie wird dann auch nicht mitgezählt.
   - Geändert in 4.52.0: Boards aus Arbeitsbereichen der Person zählen dazu.
+  - Geändert in 4.55.1: Boards im Inkognito-Modus erscheinen auch mit Neuigkeiten und als neue Boards nicht im Feed.
 
 ### REQ-BOARD-034 Board auf einem Display zeigen
 - **Seit:** 4.48.0 · **Priorität:** Kann · **Status:** umgesetzt

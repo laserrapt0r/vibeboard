@@ -255,7 +255,7 @@ export async function openSecurityDialog(me, onSaved) {
   const m = modal(T('Sicherheit'), body);
 
   async function render() {
-    const [{ user, recoveryCodesLeft, mfaRequired }, sessions, tokens] = await Promise.all([api('/api/auth/me'), api('/api/auth/sessions'), apiTokensSection(render)]);
+    const [{ user, recoveryCodesLeft, mfaRequired, adminResting }, sessions, tokens] = await Promise.all([api('/api/auth/me'), api('/api/auth/sessions'), apiTokensSection(render)]);
     body.innerHTML = '';
 
     // Zwei-Faktor
@@ -271,14 +271,14 @@ export async function openSecurityDialog(me, onSaved) {
             showRecoveryCodes(r.recoveryCodes);
             render();
           }) }, T('Neue Wiederherstellungscodes')),
-          h('button', { type: 'button', class: 'btn small danger', onclick: () => askPassword(T('Zwei-Faktor-Anmeldung ausschalten'), mfaRequired ? T('Achtung: Für Administratoren ist die Zwei-Faktor-Anmeldung vorgeschrieben – ohne sie hast du keinen Zugriff auf die Administration.') : T('Dein Konto ist danach nur noch durch das Kennwort geschützt.'), async (password) => {
+          h('button', { type: 'button', class: 'btn small danger', onclick: () => askPassword(T('Zwei-Faktor-Anmeldung ausschalten'), mfaRequired ? T('Achtung: Für Administratoren ist die Zwei-Faktor-Anmeldung vorgeschrieben – ohne sie ruhen deine Administratorrechte.') : T('Dein Konto ist danach nur noch durch das Kennwort geschützt.'), async (password) => {
             await api('/api/auth/2fa/disable', { method: 'POST', body: { password } });
             toast(T('Zwei-Faktor-Anmeldung ausgeschaltet'));
             render();
           }) }, T('Ausschalten'))));
     } else {
       mfaBox.append(
-        h('p', {}, mfaRequired ? h('b', {}, T('Für Administratoren vorgeschrieben. ')) : null,
+        h('p', {}, mfaRequired ? h('b', {}, T('Für Administratoren vorgeschrieben. ')) : null, adminResting ? T('Deine Administratorrechte ruhen, bis du sie eingerichtet hast. ') : null,
           T('Schützt dein Konto zusätzlich mit einem Code aus einer Authenticator-App (z. B. Aegis, FreeOTP, 2FAS, Google oder Microsoft Authenticator).')),
         h('button', { type: 'button', class: 'btn primary small', onclick: () => (user.external ? setupMfa(render) : askPassword(T('Zwei-Faktor-Anmeldung einrichten'), T('Danach zeigen wir dir den QR-Code für deine Authenticator-App.'), (password) => setupMfa(render, password))) }, T('Einrichten')));
     }

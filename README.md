@@ -419,7 +419,10 @@ docker compose --profile mailtest up -d                           # additionally
 ```
 
 With the `mailtest` profile, enter the SMTP server `mailpit`, port `1025`, encryption “none” in the administration. All
-emails then appear at http://localhost:8025.
+emails then appear at http://localhost:8025, reachable only on the computer running Docker.
+
+The bundled database runs under a user with full rights over that PostgreSQL server. Its port is not published, so only the
+app reaches it. If you use a shared or existing server, create a separate user that owns only the vibeboard database.
 
 ### Without Docker
 

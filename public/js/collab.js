@@ -2,7 +2,7 @@
 import { T } from './i18n.js';
 import { applyPatch, equal, idOf } from './merge.js';
 import { textKey } from './text-sync.js';
-import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, otherUser } from './util.js';
+import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, otherUser, forgetBoards } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, abortEdit, initCore, lastPointer,
@@ -1494,7 +1494,7 @@ export function initCollab() {
     }
     app.sync.texts.reconnected();
     app.name = msg.board.name;
-    app.prevRetroId = msg.board.prevRetroId || null;
+    app.prevRetro = !!msg.board.prevRetro; // gehört zu einer Serie, und die vorherige Retro darf diese Person öffnen
     app.session = msg.board.session || { timer: null, voting: null };
     setIncognito(incognito());
     setPeers(msg.peers);
@@ -1723,8 +1723,10 @@ export function initCollab() {
   s.on('reload', (msg) => {
     s.close();
     if (msg.reason === 'idle') return endIdle(app.guest);
-    if (msg.reason === 'disabled') location.href = app.guest ? '/g/beendet' : '/login';
-    else {
+    if (msg.reason === 'disabled') {
+      forgetBoards();
+      location.href = app.guest ? '/g/beendet' : '/login';
+    } else {
       if (msg.reason === 'restored') noteForNextLoad(T('Das Board wurde auf einen früheren Stand zurückgesetzt. Der vorige Stand liegt im Versionsverlauf.'));
       if (['archived', 'unarchived'].includes(msg.reason)) noteForNextLoad(archiveNote(msg.reason === 'archived'));
       location.reload();

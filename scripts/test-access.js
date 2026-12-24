@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
 const credentialCases = require('./credentials-cases');
+const rights = require('./rights-cases');
 
 const PORT = Number(process.env.ACCESS_PORT) || 3399;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -30,7 +31,7 @@ const PUBLIC = new Map(Object.entries({
   'POST /api/display/code': 'Gerät ohne Anmeldung holt sich einen Code zum Koppeln; ohne Eingabe an einem Board öffnet er nichts, siehe displays()',
   'GET /api/display': 'gekoppeltes Display, geschützt durch das Geheimnis im Kopf; liefert dasselbe wie eine Einbettung und liest keine Sitzung, siehe displays()',
   'DELETE /api/display': 'das Gerät trennt sich selbst, nur mit seinem Geheimnis; ohne Wirkung ohne Kopplung',
-  'GET /api/invites/:token': 'Einladung, geschützt durch das Token',
+  'POST /api/invites/info': 'Einladung, geschützt durch das Token im Körper',
   'POST /api/auth/login': 'Anmeldung', 'POST /api/auth/login/mfa': 'Anmeldung', 'POST /api/auth/logout': 'Abmeldung ohne Wirkung ohne Sitzung',
   'POST /api/auth/register': 'Registrierung', 'POST /api/auth/verify': 'Token', 'POST /api/auth/resend-verification': 'antwortet immer gleich',
   'POST /api/auth/forgot': 'antwortet immer gleich', 'POST /api/auth/reset': 'Token',
@@ -281,6 +282,8 @@ async function seed(people) {
   // Ein Kommentar mit Bild im verborgenen Bereich; die Marke steht hinter den Bilddaten
   const image = (await uploadImage(owner, id, SECRET.image)).id;
   await send([{ op: 'comment', action: 'add', id: 'bildX', x: 3100, y: 450, text: '', images: [image] }]);
+  const sendThumb = (b) => fetch(`${BASE}/api/boards/${b}/thumb`, { method: 'PUT', body: PNG, headers: { 'X-Vibeboard': '1', 'Content-Type': 'text/plain', Cookie: owner.cookie } });
+  await sendThumb(id); // im privaten Modus entsteht keines
   await send([{ op: 'privateMode', action: 'start', active: true }]);
   await send([{ op: 'upsert', el: { id: 'noteP', type: 'sticky', x: 1000, y: 300, w: 100, h: 100, text: SECRET.priv, z: 9 } },
     { op: 'upsert', el: { id: 'linkP', type: 'link', x: 1200, y: 300, w: 200, h: 130, url: `https://a.example/${SECRET.priv}`, title: SECRET.priv, description: SECRET.priv, name: SECRET.priv, z: 10 } },
@@ -300,9 +303,7 @@ async function seed(people) {
   const voice = (await sendVoice(owner, id, OGG(SECRET.image))).body.id;
   const area = (await owner.json('POST', '/api/area-templates', { folderId: await folderWith(owner, 'Bereich', [await ownBoard(owner, 'Im Bereich', [{ id: 'a1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: SECRET.template }])]), name: `Bereich ${SECRET.template}` })).id;
   const trashed = (await owner.json('POST', '/api/boards', { name: 'Papierkorb', elements: [{ id: 't1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: SECRET.template }] })).id;
-  for (const b of [id, trashed]) {
-    await fetch(`${BASE}/api/boards/${b}/thumb`, { method: 'PUT', body: PNG, headers: { 'X-Vibeboard': '1', 'Content-Type': 'text/plain', Cookie: owner.cookie } });
-  }
+  await sendThumb(trashed);
   await owner.json('DELETE', `/api/boards/${trashed}`);
   const chat = String((await owner.json('POST', `/api/boards/${id}/chat`, { text: `Nur für das Board ${CHAT_MARK}` })).msg.id);
   return { id, chat, image, voice, area, fid: file.id, rid, tracker: trk.id, vid: String(vid), recording: rec.id, team: team.id || team.team?.id, folder: folder.id || folder.folder?.id, template: template.id, trashed, hold: (await admin.json('POST', '/api/admin/holds', { label: 'Probe', boardId: id })).id };
@@ -1187,18 +1188,23 @@ async function archive(people, ids, list) {
   const aborter = new AbortController();
   const timer = setTimeout(() => aborter.abort(), 10000);
   const stream = await fetch(`${BASE}${url}/events?client=archlive${Math.random().toString(36).slice(2, 10)}`, { headers: { Cookie: editor.cookie, 'X-Vibeboard': '1' }, signal: aborter.signal });
+  let joined;
+  const inRoom = new Promise((resolve) => (joined = resolve));
   const told = (async () => {
     let text = '';
     try {
       for await (const part of stream.body) {
         text += Buffer.from(part).toString();
+        if (text.includes('"type":"hello"')) joined();
         if (text.includes('"reason":"archived"')) break;
       }
     } catch {
       /* Frist abgelaufen */
     }
+    joined();
     return text.includes('"reason":"archived"');
   })();
+  await inRoom; // Die Antwort beginnt schon vor dem Eintritt. Wer erst nach dem Archivieren eintritt, erfährt es aus der Begrüßung.
   await owner.json('POST', `${url}/archive`);
   check(await told, 'Archiv: offene Verbindung erfährt nichts');
   clearTimeout(timer);
@@ -2172,19 +2178,19 @@ async function slideNotes(people) {
   check(!(await editor.call('GET', `${old}/slide-notes`)).text.includes(mark), 'Notizen: Kopie einer alten Version gibt verborgene Notizen heraus');
   await editor.json('DELETE', old);
   await ops(owner, client, { op: 'upsert', el: n1 });
-  // Verborgen gelöscht, dann mit derselben Kennung neu angelegt
+  // Verborgen gelöscht: Unter dieser Kennung legen Teilnehmende nichts an, und die Notiz bleibt der Moderation
   await ops(owner, client, { op: 'delete', id: 'n3' });
   await owner.json('POST', `${url}/versions`, {}); // speichert den Stand
   const other = (await pollClient(editor, url)).client;
   await ops(editor, other, { op: 'upsert', el: { id: 'n3', type: 'frame', x: 5000, y: 0, w: 100, h: 100, title: 'Neu', z: 1 } });
-  check((await editor.call('GET', url)).status === 200 && !(await editor.call('GET', `${url}/slide-notes`)).text.includes(secret) && (await put(editor, 'n3', 'x', 1)).status === 409, 'Notizen: wiederverwendete Kennung gibt alte Notiz heraus');
-  check((await owner.call('GET', `${url}/slide-notes`)).text.includes('"n3"'), 'Notizen: Gegenprobe, neuer Frame fehlt');
+  check((await editor.call('GET', url)).status === 200 && !(await editor.call('GET', `${url}/slide-notes`)).text.includes(secret) && (await put(editor, 'n3', 'x', 1)).status === 404, 'Notizen: wiederverwendete Kennung gibt alte Notiz heraus');
+  check(!(await pollClient(owner, url)).hello.board.elements.n3 && !(await owner.call('GET', `${url}/slide-notes`)).text.includes('"n3"'), 'Notizen: Frame unter der Kennung eines verborgen gelöschten angelegt');
   for (const p of [viewer, editor]) {
     const texts = [JSON.stringify((await pollClient(p, url)).hello), (await p.call('GET', `${url}/activity`)).text, (await p.call('GET', url)).text, (await p.call('GET', '/api/boards')).text];
     check(!texts.join().includes(mark), `Notizen: stehen bei ${p.name} in anderen Antworten`);
   }
   // Kopie: Wer nur ansieht, bekommt sie auch so nicht; wer bearbeitet, nur die sichtbaren
-  for (const [p, want] of [[viewer, 0], [editor, 1], [owner, 3]]) {
+  for (const [p, want] of [[viewer, 0], [editor, 1], [owner, 2]]) {
     const copy = `/api/boards/${(await p.json('POST', `${url}/duplicate`, {})).id}`;
     const n = (await p.json('GET', `${copy}/slide-notes`)).notes.length;
     check(n === want, `Notizen: Kopie von ${p.name} enthält ${n} statt ${want}`);
@@ -2260,6 +2266,9 @@ async function copyPolicy(people) {
   for (const role of ['editor', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role });
   const upload = async (name, body) => (await fetch(`${BASE}${url}/files`, { method: 'POST', body, headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', 'X-File-Name': name, Cookie: owner.cookie } })).json();
   const pdf = (await upload('Plan.pdf', '%PDF-1.4 probe')).id;
+  // Ohne Kachel gehörte sie nur der hochladenden Person und dem Besitzer
+  const { client } = await pollClient(owner, url);
+  await owner.json('POST', `${url}/ops`, { clientId: client, ops: [{ op: 'upsert', el: { id: 'plan', type: 'file', x: 300, y: 0, w: 200, h: 200, fileId: pdf, name: 'Plan.pdf', z: 2 } }] });
   const vid = String((await owner.json('POST', `${url}/versions`, { label: 'Stand' })).id);
   const tokens = {};
   for (const [name, p] of Object.entries({ owner, editor, viewer })) tokens[name] = await p.json('POST', '/api/auth/tokens', { name: 'Kopieren', scope: 'write', days: 30, password: PASSWORD });
@@ -2873,7 +2882,9 @@ async function cloudFiles(people) {
 
     const take = (p, path, server = made, board = url) => ask(p, 'POST', `${board}/cloud-import`, { server, path });
     const file = await take(owner, ['Plan.pdf']);
-    check(file.status === 201 && (await editor.call('GET', `${url}/files/${JSON.parse(file.text).id}`)).status === 200, `Cloud: Einfügen scheitert ${file.status}`);
+    const fetched = async (p) => (await p.call('GET', `${url}/files/${JSON.parse(file.text).id}`)).status;
+    check(file.status === 201 && (await fetched(owner)) === 200, `Cloud: Einfügen scheitert ${file.status}`);
+    check((await fetched(editor)) === 404, 'Cloud: Datei ohne Kachel gehört nur der einfügenden Person und dem Besitzer');
     check((await take(owner, ['Logo.png'])).status === 200, 'Cloud: Bild einfügen scheitert');
     for (const p of [viewer, commenter, stranger]) check([403, 404].includes((await take(p, ['Plan.pdf'])).status), `Cloud: ${p.name} fügt ein`);
     check((await take(editor, ['Plan.pdf'])).status === 404, 'Cloud: Datei aus dem Konto einer anderen Person');
@@ -5292,6 +5303,12 @@ async function collaboration(people) {
   // Moderierende heben auf, setzen aber nicht; ohne Moderation gehört die Sperre wieder denen, die angefordert haben
   const setLock = async (p, on) => (await p.call('PATCH', `${url}/reviews/${r1.id}`, { locked: on })).status;
   await O2.send({ op: 'moderation', active: true, addFacilitator: String(people.ids.commenter) });
+  // Seit dem Wechsel oben darf commenter bearbeiten. Ohne dieses Recht nützt auch der Eintrag in der Moderation nichts.
+  const asRole = (role) => owner.json('PATCH', `${url}/members/${people.ids.commenter}`, { role });
+  await asRole('commenter');
+  check((await setLock(commenter, false)) === 403 && (await review()).holds, 'Prüfung: Moderation wirkt ohne das Recht zu bearbeiten');
+  await asRole('editor');
+  await O2.send({ op: 'moderation', addFacilitator: String(people.ids.commenter) });
   check((await setLock(commenter, false)) === 200 && !(await review()).holds, 'Prüfung: Moderierende heben die Sperre nicht auf');
   check((await setLock(commenter, true)) === 403 && (await setLock(editor, true)) === 403, 'Prüfung: Sperre während der Moderation gesetzt');
   await O2.send({ op: 'moderation', active: false });
@@ -5989,6 +6006,9 @@ async function main() {
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);
     check(survived.status === 200, 'Das Board hat den Test nicht überstanden');
+    // Rechte, die während der Anfrage enden, Kennungen anderer Boards und Einzelfälle
+    const tools = { BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PNG, Person, people, ids, list, admin, login, fill, leaks, allowed, check, ownBoard, pollClient, auditEntry };
+    await rights.live(tools);
     // Administration: Geheimnisse werden auch ihr nicht ausgeliefert
     for (const r of list.filter((x) => x.method === 'GET' && x.pattern.startsWith('/api/admin'))) {
       const s = await admin.call('GET', fill(r, ids));
@@ -6003,6 +6023,7 @@ async function main() {
     const scim = await admin.json('POST', '/api/admin/scim/token');
     for (const p of scimPaths) check((await people.anon.call('GET', p)).status === 401, `SCIM ohne Token offen: ${p}`);
     await accountSecurity(admin, scim.token);
+    await rights.accounts({ ...tools, scimToken: scim.token });
     await stop(proc);
     await credentialCases();
     await lostKey();

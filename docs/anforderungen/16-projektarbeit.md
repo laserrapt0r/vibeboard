@@ -54,6 +54,7 @@
   - „Nächste Retro anlegen“ erzeugt ein neues Board mit der Struktur dieses Boards (ohne Beiträge, Karten, Kommentare, Dateien, Themengruppen) und verknüpft es als Serie. Besitzer übernehmen dabei Team, Freigabe und Mitglieder.
   - Im Rückblick zeigt das Panel die Maßnahmen der vorherigen Retro: abhaken (mit Bearbeitungsrecht dort) oder als offene Maßnahme übernehmen.
   - Geändert in 4.22.0: „Nächste Retro anlegen“ richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
+  - Geändert in 4.55.1: Den Verweis auf die vorherige Retro erfährt nur, wer Zugriff auf sie hat.
 
 ### REQ-PROJ-006 Retro-Zusammenfassung
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -62,6 +63,7 @@
   - Moderierende verschicken sie per E-Mail an die Beteiligten des Boards (höchstens 5-mal je Stunde und Board) oder an den Team-Webhook (REQ-COLLAB-017).
   - Geändert in 4.22.0: Kopieren, Herunterladen, Drucken und Verschicken richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.28.1: Verschicken dürfen nur der Besitzer und moderierende Mitglieder des Boards mit Bearbeiten-Recht, nicht wer nur über einen Link bearbeitet.
+  - Geändert in 4.55.1: Wie viele Personen die E-Mail erhalten, erfährt nur der Besitzer. In den Kanal des Teams schicken sie nur der Besitzer und interne Teammitglieder.
 
 ### REQ-PROJ-007 Kanban, Zeitleiste und Matrix
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -83,6 +85,7 @@
   - Ändern sich Karte und Ticket gleichzeitig, gewinnt das Ticket; der Abgleich meldet die Anzahl. Statuswechsel laufen in Jira über erlaubte Übergänge, nicht erreichbare Status werden gemeldet.
   - Karten lassen sich als Ticket anlegen. Kopien sind nicht verbunden. Solange ein Ticket zur Abfrage passt, kehrt eine gelöschte Karte zurück.
   - Geändert in 4.28.1: Verbinden sowie Abfrage und Projekt ändern darf nur die Administration, mit Bearbeiten-Recht auf dem Board. Alle anderen mit Bearbeiten-Recht gleichen ab, legen Tickets im hinterlegten Projekt an und lösen die Verbindung. Abfrage, Projekt und weitere Verbindungen erfahren sie nicht. Verknüpfungen, die nicht von der Administration stammen, ruhen nach dem Update bis zur Freigabe.
+  - Geändert in 4.55.1: Mit welchem Ticket eine Karte verbunden ist, bestimmt nur der Server. Gibt es zu einem Ticket mehrere Karten, wird es nicht abgeglichen, und die Tracker-Ansicht nennt das Ticket. Wird eine Karte in eine andere Art umgewandelt und zurück, bleibt sie verbunden, auch nach einem Neustart. Eine Karte, die in einem verborgenen Bereich gelöscht wurde, legt der Abgleich nicht neu an.
 
 ### REQ-PROJ-009 Abhängigkeiten zwischen Karten
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt

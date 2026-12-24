@@ -34,7 +34,11 @@ up vibeboard's two-factor sign-in; only an administrator can reset it. An accoun
 the code after every method, including Keycloak and Kerberos.
 
 "Administration only with two-factor sign-in" applies to everyone, including LDAP sign-ins, because LDAP checks only a
-password. Purely external accounts signed in with Keycloak, SAML or Kerberos are exempt: enforce a second factor there.
+password. Purely external accounts signed in with Keycloak, SAML or Kerberos are exempt: enforce a second factor there. Until an administrator has set it up, all
+administrator rights rest: administration, other people's boards, teams, workspaces and access tokens. Own and shared boards
+keep working, and setting up the second factor is always possible.
+For access tokens such an account is exempt only if it isn't linked to LDAP as well. Displays, invitations, invitation links
+and webhooks that depended on resting rights end or pause, also when you upgrade with this setting already on.
 
 With an external method enabled, the last active administrator with a local password can't be disabled, demoted or deleted.
 

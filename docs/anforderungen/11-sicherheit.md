@@ -65,6 +65,7 @@ BSI IT-Grundschutz.
   - `/api/info` (Netzwerkadressen) nur für angemeldete Nutzer.
   - Geändert in 3.7.0: Gastzugänge ([REQ-BOARD-006](08-boards-teilen.md)) werden von jeder Schnittstelle abgelehnt, die sie nicht ausdrücklich zulässt (nur das eigene Board: Inhalte, Echtzeitkanal, Kommentare, Personen, Aktivität, Aufzeichnungen). Kommentar-, Moderations- und Teamrechte prüft ausschließlich der Server.
   - Geändert in 4.28.1: Interne Netzadressen des Servers sieht nur die Administration.
+  - Geändert in 4.55.1: Kommt der Inhalt einer Anfrage langsam an oder dauert ihre Verarbeitung, prüft der Server Sitzung, Konto und Rechte vor dem Schreiben noch einmal. Haben sie sich geändert, lehnt er die Anfrage ab. Inhalte liest er erst nach der Anmeldung.
 
 ### REQ-SEC-008 Header hinter Proxys
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -122,6 +123,7 @@ BSI IT-Grundschutz.
   - Geändert in 4.22.0: Für die Anzeige im Browser gibt es `…/files/:fid/view` für PDF- und Textdateien, ebenfalls als `attachment` mit `sandbox`. Der Download selbst folgt der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.28.1: Dateien, Vorschaubilder, Kommentarbilder und Tonspuren darf der Browser zwischenspeichern, fragt aber jedes Mal nach. Nach Abmelden oder Entzug der Rechte liefert er nichts mehr daraus.
   - Geändert in 4.47.0: Ton und Video liefert `…/files/:fid/media` in Teilbereichen (HTTP Range) von höchstens 2 MB, Sprachnachrichten `…/comment-voice/:iid`. Rechte und Sichtbarkeit gelten für jede Anfrage neu, der Typ stammt aus einer festen Liste. Im Speicher des Servers liegt je Anfrage höchstens ein Stück von 128 KB. Je Person laufen höchstens zwölf Auslieferungen zugleich, auf dem Server 200; weitere warten bis zu 35 s. Damit wenige Personen nicht alle Plätze halten, sind es ab 100 laufenden Auslieferungen höchstens drei je Person, für die Gäste eines Boards zusammen immer höchstens 50, und ein freier Platz geht an die Person mit den wenigsten laufenden. Dateien aus älteren Versionen, die gepackt in der Datenbank liegen, legt sie beim ersten Herunterladen ungepackt ab.
+  - Geändert in 4.55.1: Während der Auslieferung prüft der Server die Rechte regelmäßig neu und bricht sie nach einem Entzug ab.
 
 ### REQ-SEC-014 Automatische Prüfung der Zugriffsrechte
 - **Seit:** 4.5.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -136,6 +138,7 @@ BSI IT-Grundschutz.
   - Neuer Code entscheidet die Sichtbarkeit von Elementen mit `boards.canSeeElement`; Prüfungen auf das Feld `hidden`, das nur geschwärzte Kopien haben, lassen den Test fehlschlagen.
   - Grenze: Der Test prüft HTTP-Antworten. Regeln innerhalb einzelner Board-Operationen brauchen eigene Prüfungen.
   - Geändert in 4.22.0: Geprüft werden auch Kennwörter für Links (Übersicht, Aufgaben, Benachrichtigungen, API, offene Verbindungen, Drosselung), die Verwaltung durch Bearbeitende und das eingeschränkte Kopieren.
+  - Geändert in 4.55.1: Der Test entzieht Rechte, während der Inhalt einer Anfrage noch unterwegs ist (alle ändernden Routen), ruft Gegenstände eines Boards unter der Adresse eines anderen auf und prüft auch `/api/info`, `/healthz` und `/scim`.
 
 ### REQ-SEC-015 Trennung und Rechte der öffentlichen API
 - **Seit:** 4.21.0 · **Priorität:** Muss · **Status:** umgesetzt

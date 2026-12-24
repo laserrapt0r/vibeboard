@@ -59,6 +59,7 @@
   - Die Sperren gelten auch für Umbenennen über die Übersicht und für das Wiederherstellen einer Version: Während der Bearbeitungssperre lehnt der Server beides für Nicht-Moderierende ab; enthält das Board für Teilnehmende gesperrte Elemente, dürfen nur Moderierende bzw. der Besitzer eine Version wiederherstellen. Gesperrte Kommentare können nur Moderierende ändern oder löschen.
   - Ein Banner zeigt die laufende Moderation, die Moderierenden und gesperrte Bereiche; abgelehnte Aktionen werden erklärt.
   - Geändert in 4.11.5: Unter der Bearbeitungssperre lässt sich der Boardname nicht ändern; Rückgängig, Wiederholen und Vorlagen nennen die Sperre, Gruppieren täuscht nichts vor. Moderationsknöpfe der Retro setzen Bearbeitungsrechte voraus.
+  - Geändert in 4.55.1: Moderieren kann nur, wer das Board bearbeiten darf; mit einer niedrigeren Rolle endet die Moderation. Die Bearbeitungssperre gilt auf dem Server auch für Sitzungswerkzeuge, „Alle zu mir“, den Ticketabgleich und das Vorschaubild. Stimmen, Schätzwerte und Reaktionen bleiben möglich.
 
 ### REQ-MOD-006 Retro-Ablauf
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -106,6 +107,7 @@
   - Kommentare in verborgenen Bereichen erreichen nur Moderierende, lösen keine Benachrichtigungen aus und erscheinen im Aktivitätsverlauf ohne Text. Schätzrunden und Besprechungen geben keine verborgenen Titel preis.
   - Geändert in 4.15.0: Überquert ein Element die Bereichsgrenze, ohne dass sich ein Frame ändert, folgen Verbinder und Kommentare daran sofort. Board- und Versionskopien lassen Verbinder zu nicht mitkopierten Elementen weg.
   - Geändert in 4.45.0: Kommentare, Klebepunkte und Linien, die an Verborgenem hängen, sind mit verborgen, auch über beliebig viele Glieder (etwa ein Kommentar an einem Klebepunkt oder eine Linie an einer Linie) und unabhängig von der Reihenfolge auf dem Board.
+  - Geändert in 4.55.1: Verweist eine Änderung auf ein verborgenes Element, antwortet der Server wie bei einem, das es nicht gibt. Ein ganzes Element unter einer verborgenen Kennung lehnt er mit Hinweis ab, damit keine Arbeit verloren geht. Das gilt auch, wenn das verborgene Element inzwischen gelöscht ist: Zurückholen kann es nur, wer moderiert.
 
 ### REQ-MOD-011 Moderation und Privatmodus ohne Moderierende
 - **Seit:** 4.11.3 · **Priorität:** Muss · **Status:** umgesetzt

@@ -259,6 +259,7 @@ function userMenu(anchor, u) {
     u.sessionCount && !self ? { label: T`Alle Sitzungen beenden (${u.sessionCount})`, icon: 'close', onClick: () => post(`/api/admin/users/${u.id}/revoke-sessions`, T('Sitzungen beendet')).then(users) } : null,
     u.status === 'active' && !self ? { label: T('Deaktivieren'), icon: 'lock', onClick: () => patchUser(u, { status: 'disabled' }, T('Deaktiviert')) } : null,
     u.status === 'disabled' ? { label: T('Aktivieren'), icon: 'unlock', onClick: () => patchUser(u, { status: 'active' }, T('Aktiviert')) } : null,
+    u.disabledBy === 'scim' ? { label: T('Sperre übernehmen'), icon: 'lock', onClick: () => patchUser(u, { status: 'disabled' }, T('Nur die Administration kann dieses Konto jetzt wieder aktivieren')) } : null,
     !self ? { label: u.role === 'admin' ? T('Adminrechte entziehen') : T('Zum Admin machen'), icon: 'settings', onClick: () => patchUser(u, { role: u.role === 'admin' ? 'user' : 'admin' }) } : null,
     u.role === 'admin' && !u.providers.length ? { label: u.externalLinkOk ? T('Externe Anmeldung nicht mehr freigeben') : T('Für externe Anmeldung freigeben'), icon: 'link', onClick: () => patchUser(u, { allowExternalLink: !u.externalLinkOk }, u.externalLinkOk ? T('Freigabe zurückgenommen') : T('Bei der nächsten externen Anmeldung mit dieser Adresse wird das Konto verknüpft')) } : null,
     u.providers.length && !u.external ? { label: T('Externe Verknüpfung lösen'), icon: 'unlock', onClick: () => patchUser(u, { unlinkExternal: true }, T('Verknüpfung gelöst')) } : null,
@@ -329,7 +330,7 @@ function editUser(u) {
     e.preventDefault();
     err.hide();
     try {
-      await api('/api/admin/users/' + u.id, { method: 'PATCH', body: { displayName: display.value, email: email.value, ...(self ? {} : { role: role.value, status: status.value }), ...(pw.value ? { password: pw.value } : {}) } });
+      await api('/api/admin/users/' + u.id, { method: 'PATCH', body: { displayName: display.value, email: email.value, ...(self ? {} : { role: role.value, ...(status.value !== u.status ? { status: status.value } : {}) }), ...(pw.value ? { password: pw.value } : {}) } });
       m.close();
       toast(T('Gespeichert'));
       users();
@@ -593,6 +594,7 @@ async function security() {
     h('label', { class: 'check' }, failOpen, T('Uploads trotzdem annehmen, wenn der Scanner vorübergehend nicht erreichbar ist (nicht empfohlen)'))),
   h('fieldset', {}, h('legend', {}, T('Zwei-Faktor-Anmeldung')),
     h('label', { class: 'check' }, requireMfa, T('Für Administratoren verpflichtend')),
+    h('span', { class: 'field-hint' }, T('Ohne zweiten Faktor ruhen alle Administratorrechte, auch auf fremden Boards, in Teams und bei Zugriffstokens. Eigene Boards und das Einrichten bleiben möglich.')),
     h('p', { class: 'muted small' }, T('Administratoren ohne Zwei-Faktor-Anmeldung haben dann keinen Zugriff auf die Administration, bis sie sie im Profil unter „Sicherheit & Geräte“ eingerichtet haben. Jeder Benutzer kann sie freiwillig nutzen.')),
     me.mfa ? null : h('p', { class: 'notice warn' }, T('Dein eigenes Konto hat noch keine Zwei-Faktor-Anmeldung.'), ' ', h('button', { type: 'button', class: 'btn small', onclick: () => openSecurityDialog(me, (u) => (me = u)) }, T('Jetzt einrichten')))),
   err.el,

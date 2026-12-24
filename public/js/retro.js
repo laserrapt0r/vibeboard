@@ -165,7 +165,7 @@ function renderBar() {
 app.on('touchPick', () => app.session.retro?.active && renderBar());
 
 function openStart() {
-  const hasPrev = !!app.prevRetroId;
+  const hasPrev = !!app.prevRetro;
   const checks = Object.entries(STEPS).map(([id, s]) => {
     const cb = h('input', { type: 'checkbox', value: id, checked: id !== 'review' || hasPrev });
     return { id, cb, el: h('label', { class: 'check' }, cb, `${s.icon} ${s.label}`, id === 'review' && !hasPrev ? h('span', { class: 'muted small' }, T(' (keine frühere Retro verknüpft)')) : null) };
@@ -471,7 +471,7 @@ export async function openSummary() {
       h('button', { class: 'btn small', onclick: () => navigator.clipboard.writeText(md).then(() => toast(T('Kopiert')), () => toast(T('Kopieren nicht möglich'))) }, T('Kopieren')),
       h('button', { class: 'btn small', onclick: () => download(safeName(app.name) + '-' + T('zusammenfassung') + '.md', new Blob([md], { type: 'text/markdown' })) }, T('Als Markdown herunterladen')),
       h('button', { class: 'btn small', onclick: () => printSummary(md) }, T('Drucken / PDF')),
-      isFacilitator() && app.boardMeta?.mailEnabled ? h('button', { class: 'btn small', onclick: () => send({ email: true }, (r) => T`Zusammenfassung verschickt, Empfänger: ${r.mailed}`) }, T('Per E-Mail an Beteiligte')) : null,
+      isFacilitator() && app.boardMeta?.mailEnabled ? h('button', { class: 'btn small', onclick: () => send({ email: true }, (r) => (typeof r.mailed === 'number' ? T`Zusammenfassung verschickt, Empfänger: ${r.mailed}` : T('Zusammenfassung verschickt'))) }, T('Per E-Mail an Beteiligte')) : null,
       isFacilitator() && app.boardMeta?.team ? h('button', { class: 'btn small', onclick: () => send({ webhook: true }, () => T('An den Team-Kanal geschickt (sofern ein Team-Webhook eingerichtet ist)')) }, T('An Team-Kanal')) : null),
     app.viewOnly || !app.canCopy ? null : h('div', { class: 'form-actions' }, h('button', { class: 'btn primary', onclick: () => {
       m.close();
@@ -672,7 +672,7 @@ app.on('render', throttle(() => {
   }
 }, 600));
 app.on('loaded', () => {
-  if (app.prevRetroId && !sessionStorage.getItem('seriesHint:' + app.boardId)) {
+  if (app.prevRetro && !sessionStorage.getItem('seriesHint:' + app.boardId)) {
     sessionStorage.setItem('seriesHint:' + app.boardId, '1');
     toast(T('Diese Retro gehört zu einer Serie – offene Maßnahmen der letzten Retro findest du unter „Maßnahmen“.'), 5000, { label: T('Anzeigen'), onClick: () => showSidePanel('actions') });
   }

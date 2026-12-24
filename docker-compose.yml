@@ -59,6 +59,9 @@ services:
       # Protokollierung (siehe .env.example); ansehen mit: docker compose logs -f app
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}
+    networks:
+      - default
+      - office
     # PORT=127.0.0.1:3000 veröffentlicht nur auf dem Host (für einen Reverse-Proxy auf demselben Rechner)
     ports:
       - "${PORT:-3000}:3000"
@@ -89,10 +92,13 @@ services:
 
   # Optional: wandelt Office-Dateien in PDF um, damit ihre Seiten auf dem Board geprüft werden können.
   # Starten mit: docker compose --profile office up -d   und in der .env OFFICE_CONVERTER_URL=http://gotenberg:3000 setzen
+  # Der Dienst öffnet fremde Dateien. Er hängt deshalb in einem eigenen Netz ohne Weg nach außen und erreicht nur vibeboard.
   gotenberg:
     image: gotenberg/gotenberg:8
     profiles: ["office"]
     restart: unless-stopped
+    networks:
+      - office
     security_opt:
       - no-new-privileges:true
 
@@ -100,8 +106,13 @@ services:
     image: axllent/mailpit:latest
     profiles: ["mailtest"]
     restart: unless-stopped
+    # Zeigt alle E-Mails ohne Anmeldung, auch Links zum Zurücksetzen: nur auf diesem Rechner erreichbar
     ports:
-      - "8025:8025"
+      - "127.0.0.1:8025:8025"
+
+networks:
+  office:
+    internal: true
 
 volumes:
   pgdata:

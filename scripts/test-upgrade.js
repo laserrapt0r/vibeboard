@@ -446,6 +446,40 @@ const SEEDS = {
     is(await kept() === '4000:2,3000:1', `frühere Fassungen: ${await kept()}`);
     await c.query(`UPDATE legal_holds SET ended_at = now() - interval '8 days' WHERE id = $1`, [hold]);
     await c.query(`DELETE FROM boards WHERE id = 'b-film'`);
+    // Bestand für 44: gesperrte Konten verschiedener Herkunft und Prüfungen zu gelöschten Elementen
+    const people = [[961, 'disabled'], [962, 'disabled'], [963, 'disabled'], [964, 'disabled'], [965, 'active']];
+    for (const [uid, status] of people) await c.query(`INSERT INTO users (id, username, email, password_hash, role, status) VALUES ($1, $2, $3, 'x', 'user', $4)`, [uid, `sperre${uid}`, `sperre${uid}@example.org`, status]);
+    const event = (uid, name, details, ago) => c.query(`INSERT INTO audit_log (event, user_id, details, at) VALUES ($1, $2, $3, now() - make_interval(hours => $4))`, [name, uid, JSON.stringify(details), ago]);
+    await event(962, 'admin_user_updated', { changes: ['status'] }, 9);
+    await event(962, 'scim_user_disabled', {}, 5);
+    await event(962, 'admin_user_updated', { changes: ['displayName'] }, 1); // ohne Statuswechsel
+    await event(963, 'scim_user_disabled', {}, 5);
+    await event(963, 'admin_user_updated', { changes: ['status'] }, 1);
+    await event(964, 'scim_user_created', {}, 5);
+    await event(965, 'scim_user_disabled', {}, 5);
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b-weg', 'Gelöschtes', 1)`);
+    await c.query(`INSERT INTO elements (board_id, id, data) VALUES ('b-weg', 'da', '{"id":"da","type":"frame"}')`);
+    await c.query(`INSERT INTO deleted_elements (board_id, id, type, data, concealed) VALUES ('b-weg', 'offen', 'frame', '{"id":"offen","type":"frame"}', false),
+      ('b-weg', 'drin', 'card', '{"id":"drin","type":"card"}', true), ('b-weg', 'zu', 'frame', '{"id":"zu","type":"frame","concealed":true}', false), ('b-weg', 'da', 'frame', '{"id":"da","type":"frame"}', true)`);
+    for (const e of ['da', 'offen', 'drin', 'zu', 'vergessen']) await c.query(`INSERT INTO reviews (board_id, element_id) VALUES ('b-weg', $1)`, [e]);
+    // Meldungen: zu Vorhandenem, zu einem gelöschten Kommentar, zum Board selbst
+    await c.query(`INSERT INTO elements (board_id, id, data) VALUES ('b-weg', 'kommentar', '{"id":"kommentar","type":"comment"}')`);
+    for (const [kind, el] of [['comment', 'kommentar'], ['comment', 'weg1'], ['mention', 'weg2'], ['reply', 'weg3'], ['board_shared', null]]) await c.query(`INSERT INTO notifications (user_id, kind, board_id, element_id) VALUES (1, $1, 'b-weg', $2)`, [kind, el]);
+  },
+  44: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Sperren und Prüfungen: ${what}`);
+    };
+    const by = (await c.query('SELECT id, disabled_by FROM users WHERE id BETWEEN 961 AND 965 ORDER BY id')).rows.map((r) => `${r.id}:${r.disabled_by}`).join();
+    is(by === '961:admin,962:scim,963:admin,964:scim,965:null', `Herkunft der Sperren: ${by}`);
+    const kept = (await c.query(`SELECT element_id FROM reviews WHERE board_id = 'b-weg' AND restricted ORDER BY element_id`)).rows.map((r) => r.element_id).join();
+    is(kept === 'drin,zu', `nur für Moderierende: ${kept}`);
+    const news = (await c.query(`SELECT kind, element_id FROM notifications WHERE board_id = 'b-weg' ORDER BY kind`)).rows.map((r) => `${r.kind}:${r.element_id}`).join();
+    is(news === 'board_shared:null,comment:kommentar', `Meldungen zu Gelöschtem: ${news}`);
+    is((await c.query('SELECT aside, buried FROM board_trackers')).rows.every((r) => JSON.stringify(r) === '{"aside":{},"buried":[]}'), 'bestehende Verbindung zum Ticketsystem');
+    await c.query('DELETE FROM users WHERE id BETWEEN 961 AND 965');
+    await c.query(`DELETE FROM audit_log WHERE event LIKE 'scim_user_%' OR event = 'admin_user_updated'`);
+    await c.query(`DELETE FROM boards WHERE id = 'b-weg'`);
   },
 };
 

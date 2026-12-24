@@ -177,7 +177,14 @@ const toastText = (p) =>
   const cc2 = await screenOf(p, 'card', 'Ideen');
   await p.evaluate(async (id) => {
     const c = await import('/js/core.js');
-    c.updateEl(id, { ext: { kind: 'jira', key: 'X-1' } });
+    // Die Verbindung zu einem Ticket setzt allein der Server, von hier nimmt er sie nicht an. Darum gehen Änderungen erst nach der Prüfung hinaus.
+    const real = window.fetch;
+    const held = new Promise((done) => (window.sendHeld = () => {
+      window.fetch = real;
+      done();
+    }));
+    window.fetch = (url, ...rest) => (/\/ops$/.test(String(url)) ? held.then(() => real(url, ...rest)) : real(url, ...rest));
+    c.app.els.set(id, { ...c.app.els.get(id), ext: { kind: 'jira', key: 'X-1' } });
   }, cc.id);
   await wait(150);
   await p.mouse.move(cc2.x, cc2.y);
@@ -186,6 +193,8 @@ const toastText = (p) =>
   await p.mouse.up();
   await wait(250);
   ok((await els(p)).find((e) => e.id === cc.id).status === 'Sonderstatus', 'Tracker-Karte: Spaltenwechsel ändert den Status nicht');
+  await p.evaluate(() => window.sendHeld());
+  await wait(400);
   await p.evaluate(async (id) => {
     const c = await import('/js/core.js');
     c.updateEl(id, { ext: undefined, status: 'Backlog' });

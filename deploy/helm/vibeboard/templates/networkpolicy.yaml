@@ -14,7 +14,18 @@ spec:
   podSelector:
     matchLabels:
       {{- include "vibeboard.selector" (dict "root" $root "name" $svc.name) | nindent 6 }}
-  policyTypes: ["Ingress"]
+  policyTypes: {{ if eq $svc.name "postgres" }}["Ingress"]{{ else }}["Ingress", "Egress"]{{ end }}
+  {{- if eq $svc.name "gotenberg" }}
+  egress: [] # opens uploaded files and needs nothing from outside
+  {{- else if eq $svc.name "clamav" }}
+  egress: # name resolution and signature download
+    - ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+        {{- range $root.Values.networkPolicy.clamavPorts }}
+        - { port: {{ . }}, protocol: TCP }
+        {{- end }}
+  {{- end }}
   ingress:
     - from:
         - podSelector:
@@ -23,5 +34,24 @@ spec:
       ports:
         - port: {{ $svc.port }}
 {{- end }}
+{{- end }}
+{{- with .Values.networkPolicy.appFrom }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "vibeboard.fullname" $root }}-app
+  labels:
+    {{- include "vibeboard.labels" $root | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "vibeboard.selector" $app | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - port: 3000
 {{- end }}
 {{- end }}

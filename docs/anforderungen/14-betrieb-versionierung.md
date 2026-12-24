@@ -51,6 +51,7 @@
   - Healthchecks für Datenbank und Anwendung (`/healthz`); die Anwendung startet erst, wenn die Datenbank bereit ist.
   - Optionaler Test-Mailserver über das Profil `mailtest`.
   - Konfiguration über `.env` (Vorlage `.env.example`).
+  - Geändert in 4.55.1: Gotenberg läuft in einem eigenen Netz ohne Zugang nach außen, der Test-Mailserver ist nur auf dem Rechner selbst erreichbar. Vorhandene Installationen laufen nach dem Aktualisieren ohne Zutun weiter.
 
 ### REQ-OPS-008 Betrieb ohne Docker
 - **Seit:** 2.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -110,6 +111,7 @@
   - Kennwörter können aus einem vorhandenen Secret kommen; ein erzeugtes Datenbank-Kennwort bleibt bei Upgrades erhalten.
   - Datenbank- und Sicherungsvolumes sowie das Secret überstehen das Entfernen des Release.
   - Chart und Kustomize-Manifeste bestehen in der automatischen Prüfung `helm lint` und die Schemaprüfung; die Variante mit HTTPRoute wird mit gerendert, ihr Schema aber nicht geprüft.
+  - Geändert in 4.55.1: Die Netzregeln geben Gotenberg keinen Zugang nach außen und ClamAV nur den für Namen und Signaturen. Mit `networkPolicy.appFrom` lässt sich einschränken, wer die Anwendung erreicht, mit `networkPolicy.clamavPorts`, über welche Ports ClamAV Signaturen holt (z. B. ein Proxy).
 
 ### REQ-OPS-014 Fehler treffen nur die Verbindung
 - **Seit:** 4.17.0 · **Priorität:** Muss · **Status:** umgesetzt
