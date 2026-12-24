@@ -324,6 +324,7 @@ const COPY_OPTIONS = [['all', T('Alle mit Zugriff')], ['editors', T('Nur Bearbei
 function rightsSection(body, boardId, info, limits) {
   const manage = h('input', { type: 'checkbox', checked: info.editorsManage });
   const copy = h('select', {}, COPY_OPTIONS.filter(([v]) => !limits.noCopy || v === 'owner').map(([v, l]) => h('option', { value: v, selected: v === info.copyPolicy }, l)));
+  const noAi = info.aiOffered ? h('input', { type: 'checkbox', id: 'board-ai-off', checked: info.aiOff || limits.noAi, disabled: !!limits.noAi }) : null;
   const save = async (change) => {
     try {
       await api(`/api/boards/${boardId}`, { method: 'PATCH', body: change });
@@ -332,17 +333,21 @@ function rightsSection(body, boardId, info, limits) {
     } catch (ex) {
       manage.checked = info.editorsManage;
       copy.value = info.copyPolicy;
+      if (noAi) noAi.checked = info.aiOff;
       toast(ex.message);
     }
   };
   manage.onchange = () => save({ editorsManage: manage.checked });
   copy.onchange = () => save({ copyPolicy: copy.value });
+  if (noAi) noAi.onchange = () => save({ aiOff: noAi.checked });
   body.append(h('div', { class: 'share-block share-rights' }, h('div', { class: 'label' }, T('Rechte auf diesem Board')),
     h('label', { class: 'check' }, manage, T('Bearbeitende dürfen Personen einladen, entfernen, ihre Rolle ändern und Zugriffsanfragen beantworten')),
     h('p', { class: 'muted small' }, T('Link-Freigabe, Gastlinks und Team verwalten weiterhin nur Besitzer und Mitbesitzer. Wer nur über den Link bearbeitet, verwaltet niemanden.')),
     h('label', {}, T('Kopieren und Exportieren'), copy),
     limits.noCopy ? h('p', { class: 'muted small' }, T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt das Kopieren nur Besitzern.`) : '',
-    h('p', { class: 'muted small' }, T('Betrifft Exportieren, Drucken, Duplizieren, Vorlagen, das Herunterladen von Dateien und das Kopieren in andere Boards. Das ist kein technischer Kopierschutz: Wer das Board sieht, kann Inhalte zum Beispiel abfotografieren.'))));
+    h('p', { class: 'muted small' }, T('Betrifft Exportieren, Drucken, Duplizieren, Vorlagen, das Herunterladen von Dateien und das Kopieren in andere Boards. Das ist kein technischer Kopierschutz: Wer das Board sieht, kann Inhalte zum Beispiel abfotografieren.')),
+    noAi ? h('label', { class: 'check' }, noAi, T('KI-Funktionen auf diesem Board abschalten')) : '',
+    !noAi ? '' : h('p', { class: 'muted small' }, limits.noAi ? T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt keine KI-Funktionen.` : T('Sonst dürfen Personen, die bearbeiten und kopieren dürfen, ausgewählte Texte an den KI-Dienst dieser Installation senden, jedes Mal nach Anzeige der Texte.'))));
 }
 
 // Gastlinks: Zugang ohne Konto, befristet, zum Ansehen, Kommentieren oder (falls erlaubt) mit eigenen Notizen

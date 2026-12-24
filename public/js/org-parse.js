@@ -75,8 +75,8 @@ export function csvToOutline(csv) {
 
 const LOOK = [{ fill: '#4262ff', stroke: 'none' }, { fill: '#eaf3fd', stroke: '#4262ff' }, { fill: '#ffffff', stroke: '#4262ff' }];
 
-/** Elemente zum eingerückten Text: Formen und Mindmap-Verbinder. Mehrere Spitzen stehen nebeneinander. */
-export function orgElements(text) {
+/** Elemente zum eingerückten Text: Formen und Mindmap-Verbinder. Mehrere Spitzen stehen nebeneinander. mind: gewöhnliche Mindmap mit Ästen nach beiden Seiten */
+export function orgElements(text, { mind = false } = {}) {
   const people = parseOutline(text);
   const depth = [];
   people.forEach((p) => depth.push(p.parent < 0 ? 0 : depth[p.parent] + 1));
@@ -87,7 +87,7 @@ export function orgElements(text) {
     id: uid(), type: 'shape', shape: 'roundrect', x: i, y: depth[i], w: WIDTH, h: height, z: i + 1, mind: true, strokeWidth: 2, fontSize: SIZE, align: 'center', valign: 'middle',
     ...LOOK[Math.min(depth[i], LOOK.length - 1)],
     text: p.role ? `${p.name}\n${p.role}` : p.name, runs: p.name ? [{ s: 0, e: p.name.length, b: true }] : undefined,
-    ...(p.parent < 0 ? { mindDir: 'down', mindAuto: true } : {}),
+    ...(p.parent < 0 ? { ...(mind ? {} : { mindDir: 'down' }), mindAuto: true } : {}),
   }));
   const kids = new Map();
   people.forEach((p, i) => {
@@ -101,14 +101,14 @@ export function orgElements(text) {
   const at = new Map();
   people.forEach((p, i) => {
     if (p.parent >= 0) return;
-    const tree = [...mindTree(boxes, kids, nodes[i].id, { dir: 'down' })];
+    const tree = [...mindTree(boxes, kids, nodes[i].id, mind ? { dir: 'both', was: 'down', spread: true } : { dir: 'down' })];
     const left = tree.reduce((m, [, q]) => Math.min(m, q.x), Infinity), end = tree.reduce((m, [, q]) => Math.max(m, q.x + WIDTH), -Infinity);
     for (const [id, q] of tree) at.set(id, { x: Math.round(q.x - left + right), y: Math.round(q.y) });
     right += end - left + TREE_GAP;
   });
   for (const n of nodes) Object.assign(n, at.get(n.id));
   const lines = people.flatMap((p, i) => (p.parent < 0 ? [] : [{
-    id: uid(), type: 'connector', from: { id: nodes[p.parent].id }, to: { id: nodes[i].id }, z: 0, stroke: '#4262ff', strokeWidth: 2, routing: 'elbow', arrowEnd: false, mind: true,
+    id: uid(), type: 'connector', from: { id: nodes[p.parent].id }, to: { id: nodes[i].id }, z: 0, stroke: '#4262ff', strokeWidth: 2, routing: mind ? 'curve' : 'elbow', arrowEnd: false, mind: true,
   }]));
   return [...lines, ...nodes];
 }

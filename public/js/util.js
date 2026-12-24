@@ -623,8 +623,8 @@ export async function api(url, opts = {}) {
 const ANYONE = new Set(['/api/auth/me', '/api/auth/idle', '/api/auth/logout']);
 
 // as: Kennung der Person, für die die Anfrage gilt (sonst die des offenen Boards)
-async function request(url, { method = 'GET', body, raw, as } = {}) {
-  const opts = { method, headers: { 'X-Vibeboard': '1', ...(as ? { 'X-Vibeboard-User': as } : ANYONE.has(url) && method !== 'PATCH' ? {} : personHeader()) }, credentials: 'same-origin' };
+async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
+  const opts = { method, signal, headers: { 'X-Vibeboard': '1', ...(as ? { 'X-Vibeboard-User': as } : ANYONE.has(url) && method !== 'PATCH' ? {} : personHeader()) }, credentials: 'same-origin' };
   if (body !== undefined) {
     if (typeof body === 'string') opts.body = body;
     else {

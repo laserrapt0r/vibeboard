@@ -15,6 +15,7 @@ import { classTag } from './board-class.js';
 import { holdsSection } from './admin-holds.js';
 import { brandingFields } from './admin-brand.js';
 import { adminApiSection } from './api-tokens-ui.js';
+import { aiSection } from './admin-ai.js';
 
 const main = document.getElementById('admin-main');
 const nav = document.getElementById('admin-nav');
@@ -386,7 +387,7 @@ function deleteUser(u) {
 /* ---------------- Zugangsdaten ---------------- */
 
 const secretHint = (s, has) => (s.lost ? T('Nicht mehr lesbar, bitte neu eingeben') : has ? T('unverändert lassen') : '');
-const PLACES = { smtp: T('Mailserver'), ldap: 'LDAP', oidc: 'Keycloak', images: T('Bildsuche'), tracker: T('Jira und Azure DevOps'), webhook: T('Webhooks'), cloud: T('Nextcloud und WebDAV') };
+const PLACES = { smtp: T('Mailserver'), ldap: 'LDAP', oidc: 'Keycloak', images: T('Bildsuche'), ai: T('KI-Funktionen'), tracker: T('Jira und Azure DevOps'), webhook: T('Webhooks'), cloud: T('Nextcloud und WebDAV') };
 
 // Hinweise zur Verschlüsselung der Zugangsdaten; nichts, wenn alles in Ordnung ist
 function credentialNotes(c) {
@@ -947,7 +948,7 @@ async function integrations() {
         integrations();
       } }, T('Löschen'))));
   }
-  const cloudSection = await cloudServersSection();
+  const cloudSection = await cloudServersSection(), ai = aiSection((await api('/api/admin/settings')).ai, integrations);
   const linkAct = async (l, method, path = '') => {
     await api(`/api/admin/tracker-links/${encodeURIComponent(l.boardId)}${path}`, { method }).catch((e) => toast(e.message));
     integrations();
@@ -983,7 +984,7 @@ async function integrations() {
     err.el,
     h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
   section(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')),
-    ...(links.length ? [h('h3', {}, T('Verknüpfte Boards')), h('p', { class: 'muted small' }, T('Ruhende Verknüpfungen stammen nicht von der Administration. Sie gleichen erst nach der Freigabe wieder ab.')), h('div', { class: 'form' }, linked)] : []), form, ...cloudSection, ...apiSection);
+    ...(links.length ? [h('h3', {}, T('Verknüpfte Boards')), h('p', { class: 'muted small' }, T('Ruhende Verknüpfungen stammen nicht von der Administration. Sie gleichen erst nach der Freigabe wieder ab.')), h('div', { class: 'form' }, linked)] : []), form, ...cloudSection, ...ai, ...apiSection);
 }
 
 // Nextcloud und WebDAV: Server eintragen und die Funktion einschalten. Zugangsdaten gibt hier niemand ein, jede Person verbindet ihr eigenes Konto.
