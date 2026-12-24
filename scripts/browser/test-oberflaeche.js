@@ -135,7 +135,7 @@ const palette = async (p, q) => {
   ok(await A.evaluate(() => !document.getElementById('sidepanel').classList.contains('hidden')), 'Verlauf öffnet das Panel');
   await esc(A);
   await boardMenu(A, 'Exportieren', 'Als JSON-Datei');
-  await wait(300);
+  await A.waitForFunction(() => /JSON-Datei exportiert/.test(document.getElementById('toast')?.textContent || '')); // fragt vorher nach Sprechernotizen
   ok(/JSON-Datei exportiert/.test(await toast(A)), 'JSON meldet das Ergebnis', await toast(A));
   await boardMenu(A, 'Exportieren', 'Als SVG');
   await wait(300);

@@ -84,3 +84,9 @@ aktualisieren → testen.
 - Texte: Quellsprache Deutsch, im Browser mit `T` aus `public/js/i18n.js` markiert, Wörterbücher in `public/i18n/`
   (`npm run check:i18n`). Server und E-Mails übersetzen beim Ausgeben über `lib/i18n.js`.
 - Ohne Build fällt ein vergessener Import erst im Browser auf: `npm run check:names` meldet unbekannte Namen und fehlende Exporte.
+- Obergrenzen beim Anlegen: `db.inTurn(c, …)`, danach in derselben Transaktion zählen. In Transaktionen nur über die übergebene Verbindung abfragen.
+- Anmeldung mit lokalem Kennwort: Konto mit `auth.SEEN` lesen, `seenOf` an `createSession` und `createMfaTicket` geben.
+- Einstellungen der Administration: `settings.updateAll`; ganze Formulare schicken `stands` mit, sonst 409 (auch in Tests).
+- Widerrufe von App-Kennwörtern: `takeAccounts` merkt sie in `cloud_revokes` vor, danach `revokeLater()` ohne Argument.
+- Neue anlegende Routen der öffentlichen API: `lib/api-replays.js` (`claim`, `finish`), bei Wiederholung mit heutigen Rechten lesen.
+- Was JSON-Export oder -Import weglässt, zählt `public/js/json-file.js`. Fälle: `scripts/data-cases.js` (`test:packages`), `scripts/data-live-cases.js` (`test:access`).

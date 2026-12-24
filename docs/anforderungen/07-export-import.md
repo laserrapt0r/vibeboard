@@ -24,6 +24,7 @@
   - Importierte Inhalte werden geprüft wie alle anderen Eingaben ([REQ-SEC-010](11-sicherheit.md), [REQ-UPL-001](12-uploads-virenschutz.md)).
   - Betrachter können nicht importieren.
   - Geändert in 4.16.0: Exportieren und Importieren sind im Boardmenü getrennt. „Inhalte aus Datei importieren“ erzeugt bearbeitbare Elemente, „Datei als Anhang einfügen“ legt die Datei selbst ab. Betrachter sehen „Importieren“ nicht.
+  - Geändert in 4.55.2: Export und Import nennen, was fehlt: Inhalte von Dateianhängen, Bilder und Sprachnachrichten in Kommentaren, Sprechernotizen, beim Import außerdem Kommentare (in ein bestehendes Board), ungültige oder doppelte Elemente, abgewiesene Bilder sowie Kartenfelder, Ebenen und Labels über der Höchstzahl. Fehlt nichts, erscheint kein Dialog. Die Zahl der Sprechernotizen erfährt nur, wer das Board bearbeiten darf.
 
 ### REQ-IO-004 Vorschaubilder
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -95,6 +96,7 @@
   - Innerhalb von v1 werden Felder und Codes weder umbenannt noch entfernt.
   - Geändert in 4.22.0: Elemente und Kommentare zu lesen gilt als Export. Darf die Person auf dem Board nicht kopieren, antwortet die API mit 403 `copy_restricted`; Board lesen und Ändern bleiben möglich.
   - Geändert in 4.32.0: Der Typ `link` (Karte zu einer Webadresse) lässt sich lesen, anlegen und ändern. Die API ruft die Adresse nicht auf.
+  - Geändert in 4.55.2: Beim Anlegen von Boards und Elementen verhindert die Kopfzeile `Idempotency-Key` doppelte Einträge: Eine Wiederholung innerhalb von 24 Stunden liefert das schon Angelegte in seinem heutigen Stand (Kopfzeile `Idempotency-Replayed`) und prüft die Rechte neu. Inzwischen Gelöschtes entsteht nicht neu (404), derselbe Schlüssel mit anderem Inhalt wird abgelehnt (422). Gespeichert werden je Token höchstens 10.000 Schlüssel, nur als Hash und ohne Inhalte.
 
 ### REQ-IO-011 CSV-Export
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

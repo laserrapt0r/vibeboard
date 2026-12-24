@@ -8,7 +8,17 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 Ergebnis einer Prüfung auf Datenverlust bei gleichzeitigen Abläufen, Störungen und Neustarts.
 
+### Hinzugefügt
+- **API:** Der Kopf `Idempotency-Key` beim Anlegen von Boards und Elementen verhindert doppelte Einträge, wenn ein Skript eine Anfrage wiederholt.
+
+### Geändert
+- **JSON-Dateien:** Export und Import nennen, was die Datei nicht enthält, etwa Dateianhänge, Bilder und Sprachnachrichten in Kommentaren und Sprechernotizen.
+- **Administration:** Formulare überschreiben keine Einstellungen mehr, die inzwischen jemand anderes gespeichert hat. Mehrere Bereiche werden ganz oder gar nicht gespeichert.
+- Nicht mehr verwendete Dateianhänge bleiben sieben Tage ab dem Wegfall des letzten Verweises erhalten, nicht ab dem Hochladen.
+- Scheitert der Widerruf eines App-Kennworts bei einer Nextcloud, wiederholt der Server ihn bis zu sieben Tage lang, auch nach einem Neustart.
+
 ### Behoben
+- **Sicherungen vor Upgrades:** Das Aufräumen entfernt die ältesten statt nach Dateinamen auszuwählen, nie die eben erstellte und keine fremden Dateien.
 - **Neustart:** Beim Beenden verliert der Server keine Änderung mehr, die er schon bestätigt hat. Er nimmt nichts Neues an, wartet auf laufende Anfragen und speichert, bis nichts mehr offen ist, höchstens 25 Sekunden lang. Die mitgelieferte `docker-compose.yml` lässt ihm dafür 30 Sekunden (`stop_grace_period`). **Beim Upgrade beachten:** In einer eigenen Compose-Datei die Zeile ergänzen, Docker beendet sonst nach 10 Sekunden.
 - **Verlorene Antworten:** Kam eine Änderung an, ihre Bestätigung aber nicht, wirkt die Wiederholung nicht mehr doppelt. Das betrifft Kommentare, Stimmen, Reaktionen, Schätzrunden und Zufallswerkzeuge. Nach einem abrupten Ende des Servers gilt das nur für Kommentare.
 - **Tickets:** Änderungen an einer Karte gehen nicht mehr verloren, wenn sie während des Abgleichs entstehen, kurz auf einen Abgleich folgen oder der Dienst sie zunächst nicht annimmt. Änderungen im Ticket, die während des Abgleichs entstehen, bleiben ebenso erhalten.
@@ -21,6 +31,19 @@ Ergebnis einer Prüfung auf Datenverlust bei gleichzeitigen Abläufen, Störunge
 - Der Aktivitätsverlauf behält Einträge, die sich wegen einer Störung der Datenbank zunächst nicht speichern lassen.
 - Zwei gleichzeitige Anforderungen einer Prüfung ergeben eine verständliche Meldung. Bearbeiten einer eben gelöschten Chatnachricht verschickt keine Benachrichtigung mehr.
 - Die Übersicht zeigt nach schnell aufeinanderfolgenden Abrufen den neuesten Stand, die Seite eines Arbeitsbereichs baut sich nicht mehr bei jeder Aktualisierung neu auf.
+- Ein Gast behält seinen Zugang, wenn der Wechsel zu einem anderen Gastlink scheitert.
+- Obergrenzen, etwa für Dateien, Vorlagen und Gäste je Link, gelten auch bei gleichzeitigen Anfragen.
+- Abgebrochene Ordnerkopien entfernt der nächste Start. Eine Version als neues Board entsteht ganz oder gar nicht.
+- Gleichzeitig ergänzte Schlagwörter gehen nicht verloren.
+- Der Import alter Boards wird beim nächsten Start fortgesetzt, wenn einzelne scheiterten.
+
+### Sicherheit
+- Ändern sich Kennwort, Rolle oder Status, während eine Anmeldung mit Kennwort läuft, entsteht keine Sitzung.
+- SCIM kann das letzte Administrator-Konto auch bei gleichzeitigen Änderungen nicht sperren.
+- Gleichzeitiges Einrichten des zweiten Faktors hinterlässt kein Konto, das sich damit nicht mehr anmelden kann.
+
+### Datenbank
+- Migration 45: Fristen für nicht mehr verwendete Dateien, vorgemerkte Widerrufe, Wiederholungsschlüssel der API und unfertige Kopien.
 
 ## [4.55.1] – 2026-12-24
 

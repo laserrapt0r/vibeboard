@@ -25,6 +25,7 @@
   - Stehen Migrationen an und enthält die Datenbank bereits Daten, wird vorher automatisch eine Sicherung mit `pg_dump` erstellt (im Docker-Setup unter `/backups`, die letzten 10 bleiben erhalten).
   - Schlägt die Sicherung fehl, wird das Upgrade nicht durchgeführt (bewusst abschaltbar mit `BACKUP_BEFORE_UPGRADE=0`).
   - Jeder Start mit einer neuen Version wird in `app_versions` festgehalten (Version, Vorgänger, Schemaversion, Sicherungsdatei) und im Sicherheitsprotokoll vermerkt.
+  - Geändert in 4.55.2: Welche Sicherungen älter sind, entscheidet ihr Zeitpunkt, nicht der Name. Die eben erstellte bleibt immer erhalten, ebenso Dateien, die nicht von vibeboard stammen. Eine abgebrochene Sicherung zählt nicht mit. Die Versionshistorie nennt die Sicherung auch, wenn der erste Start nach der Migration abbricht.
 
 ### REQ-OPS-004 Regeln für Migrationen
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt

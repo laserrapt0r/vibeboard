@@ -35,6 +35,7 @@
   - Geändert in 4.22.0: „Als Kopie öffnen“ richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.28.1: Eine Version mit privaten Beiträgen anderer stellt nur der Besitzer wieder her.
   - Geändert in 4.55.2: Lässt sich der aktuelle Stand nicht speichern, lehnt der Server Sichern und Wiederherstellen mit 503 ab. Während des Wiederherstellens weist er Änderungen auf jedem Weg mit 409 ab, der Browser sendet sie danach erneut.
+  - Geändert in 4.55.2: „Als Kopie öffnen“ legt das Board vollständig an oder gar nicht.
 
 ### REQ-PROJ-004 Kommentar als Aufgabe
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt

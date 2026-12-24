@@ -129,7 +129,8 @@ module.exports = async () => {
   const annas = { 'Plan.pdf': Buffer.from('%PDF-1.7 Anna'), 'Bilder/Logo ä.png': PNG, 'Bilder/tief/a.txt': Buffer.from('Text'), 'falsch.pdf': Buffer.from('MZ'), 'tool.exe': Buffer.from('MZ'), 'bild.svg': Buffer.from('<svg/>'), 'gross.pdf': Buffer.concat([Buffer.from('%PDF-1.7 '), Buffer.alloc(1200 * 1024)]) };
   const nc = await fakeCloud({ prefix: '/nc', users: { 'anna@example.org': { password: 'app-anna', home: 'anna', files: annas }, bert: { password: 'app-bert', home: 'bert', files: { 'Bert.pdf': Buffer.from('%PDF-1.7 Bert') } } } });
   const other = await fakeCloud({ users: {} });
-  const rows = { servers: new Map([['1', { id: '1', kind: 'nextcloud', name: 'Nextcloud', base_url: nc.url, internal: true }]]), accounts: new Map() };
+  const rows = { servers: new Map([['1', { id: '1', kind: 'nextcloud', name: 'Nextcloud', base_url: nc.url, internal: true }]]), accounts: new Map(), revokes: new Map() };
+  let lastRevoke = 0;
   const keep = { query: db.query, one: db.one, tx: db.tx, get: settings.get, requireUser: auth.requireUser, access: boards.access, configured: scanner.configured, scanBuffer: scanner.scanBuffer, resolve: cloud.NET.resolve };
   const quiet = async (done, what) => {
     for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 10));
@@ -147,9 +148,30 @@ module.exports = async () => {
       rows.accounts.delete(args.join(':'));
       return r || null;
     }
+    if (/^SELECT 1 AS x FROM cloud_accounts/.test(sql)) return rows.accounts.has(args.join(':')) ? { x: 1 } : null;
     return /count\(\*\)/.test(sql) ? { n: 0 } : null;
   };
+  // Vormerkungen zum Widerrufen: due ist hier eine Zeit in Millisekunden
+  const revokes = (sql, args = []) => {
+    const now = Date.now(), list = [...rows.revokes.values()];
+    if (/^INSERT/.test(sql)) {
+      const id = String(++lastRevoke);
+      rows.revokes.set(id, { id, base_url: args[0], internal: args[1], secret: args[2], due: now + args[3] * 1000 });
+      return { rows: [{ id }] };
+    }
+    if (/^DELETE FROM cloud_revokes WHERE id/.test(sql)) return { rows: [], rowCount: Number(rows.revokes.delete(String(args[0]))) };
+    if (/^UPDATE cloud_revokes SET due_at = now\(\) WHERE id/.test(sql)) list.filter((r) => r.id === args[0]).forEach((r) => (r.due = now));
+    else if (/WHERE base_url = \$1/.test(sql)) list.filter((r) => r.base_url === args[0] && r.due <= now).forEach((r) => (r.due = now + args[1] * 60000));
+    else if (/^UPDATE cloud_revokes SET due_at = now\(\) \+/.test(sql)) {
+      const hit = list.filter((r) => r.due <= now && (args[2] === null || r.id === args[2])).slice(0, args[0]);
+      for (const r of hit) r.due = now + args[1] * 60000;
+      return { rows: hit.map((r) => ({ ...r })) };
+    }
+    return { rows: [], rowCount: 0 };
+  };
   db.query = async (sql, args) => {
+    if (/cloud_revokes/.test(sql)) return revokes(sql, args);
+    if (/count\(\*\)/.test(sql)) return { rows: [{ n: 0 }] };
     if (/^SELECT status FROM users/.test(sql)) return { rows: [{ status: person }] };
     if (/^SELECT secret FROM cloud_accounts/.test(sql)) return { rows: [rows.accounts.get(args.join(':'))].filter(Boolean) };
     if (/^SELECT 1 FROM cloud_servers/.test(sql)) return { rows: rows.servers.has(args[0]) ? [{}] : [] };
@@ -169,7 +191,7 @@ module.exports = async () => {
     return { rows: [], rowCount: 0 };
   };
   db.tx = async (fn) => fn({ query: async (sql, args) => {
-    if (/cloud_accounts|cloud_servers|^SELECT status FROM users/.test(sql)) return db.query(sql, args);
+    if (/cloud_accounts|cloud_servers|cloud_revokes|count\(\*\)|^SELECT status FROM users/.test(sql)) return db.query(sql, args);
     if (/INSERT INTO board_files/.test(sql)) stored.push({ name: args[2], mime: args[3], by: args[7] });
     return { rows: /AS bytes/.test(sql) ? [{ bytes }] : [], rowCount: 1 };
   } });
@@ -326,6 +348,40 @@ module.exports = async () => {
     await cloud.forgetUser(bert.id);
     assert.deepStrictEqual([...rows.accounts.keys()], ['1:1']);
     await quiet(() => revokedBy().includes('app-10'), 'Konto gesperrt: widerrufen');
+    // Die Nextcloud ist gerade nicht zu erreichen: Der Widerruf bleibt vorgemerkt, verschlüsselt und ohne Person, und gelingt später, auch nach einem Neustart
+    await quiet(() => !rows.revokes.size, 'Gelungenes bleibt nicht vorgemerkt');
+    await signIn('app-11');
+    assert.strictEqual(await cloud.checkFlow(bert, '1'), true);
+    assert.strictEqual(rows.revokes.size, 0, 'gespeicherte Anmeldung: nichts zu widerrufen');
+    nc.answer = reply(503, {});
+    assert.strictEqual(await cloud.disconnect(bert, '1'), true);
+    const [open11] = rows.revokes.values();
+    assert.ok(rows.revokes.size === 1 && !/app-11|bert/.test(JSON.stringify(open11)) && open11.due > Date.now(), 'nicht erreichbar: vorgemerkt');
+    nc.answer = null;
+    open11.due = 0;
+    cloud.revokeLater();
+    await quiet(() => !rows.revokes.size, 'später gelungen: Vormerkung entfällt');
+    assert.ok(revokedBy().includes('app-11'));
+    // Endet der Server zwischen Erhalten und Speichern, steht das App-Kennwort schon in der Liste, fällig erst nach dem Ende der Anmeldung
+    await signIn('app-12');
+    nc.answer = (q, res, path) => (path === '/ocs/v2.php/cloud/user' ? reply(503, {})(q, res) : false);
+    assert.strictEqual(await cloud.checkFlow(bert, '1'), false);
+    nc.answer = null;
+    assert.ok(rows.revokes.size === 1 && [...rows.revokes.values()][0].due > Date.now() + 20 * 60000, 'erhalten, noch nicht gespeichert: vorgemerkt');
+    cloud.revokeLater();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(rows.revokes.size === 1 && !revokedBy().includes('app-12'), 'läuft die Anmeldung noch, wird nichts widerrufen');
+    assert.strictEqual(await cloud.checkFlow(bert, '1'), true);
+    assert.strictEqual(rows.revokes.size, 0);
+    // Ein Server ohne Antwort hält nicht jeden Eintrag einzeln auf
+    nc.answer = reply(503, {});
+    const calls = nc.seen.length;
+    for (let i = 0; i < 30; i++) rows.revokes.set(`x${i}`, { ...open11, id: `x${i}`, due: 0 });
+    cloud.revokeLater();
+    await quiet(() => [...rows.revokes.values()].every((r) => r.due > 0), 'alle auf später gelegt');
+    assert.ok(nc.seen.length - calls <= 6, `${nc.seen.length - calls} Versuche an einen Server ohne Antwort`);
+    nc.answer = null;
+    rows.revokes.clear();
     await signIn('app-9');
     assert.strictEqual(await cloud.checkFlow(bert, '1'), true);
     rows.accounts.set('1:1', annaRow);
