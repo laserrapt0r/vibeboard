@@ -2912,8 +2912,11 @@ async function displays(people) {
       check([401, 404].includes(r.status), `Displays: Geheimnis öffnet ${m} ${path} → ${r.status}`);
     }
     // Inkognito: Koppeln gesperrt, die laufende Anzeige nennt ohnehin niemanden
-    await send({ op: 'incognito', active: true });
-    check((await pair(owner, { code: 'AAAA-AAAA' })).text.includes('"incognito"') && (await ask(c.device)).status === 200, 'Displays: Inkognito-Modus');
+    // Der Modus beginnt nicht, solange der private Modus läuft
+    await send({ op: 'privateMode', active: false }, { op: 'incognito', active: true });
+    const quiet = await pair(owner, { code: 'AAAA-AAAA' });
+    check(quiet.status === 403 && quiet.text.includes('"incognito"'), `Displays: im Inkognito-Modus gekoppelt → ${quiet.status} ${quiet.text}`);
+    check((await ask(c.device)).status === 200, 'Displays: Anzeige endet mit dem Inkognito-Modus');
     await send({ op: 'incognito', active: false });
     // Über ein fremdes Board nicht zu trennen, am Gerät selbst schon
     const foreign = await ownBoard(editor, 'Fremd');
