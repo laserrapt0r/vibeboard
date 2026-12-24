@@ -230,12 +230,20 @@ async function copies({ check, make, db, ownBoard }) {
   // Der Server endete mittendrin: Unberührte Kopien kommen in den Papierkorb, bearbeitete bleiben, auch wenn sich nur Schlagwörter änderten
   const user = await db.one('SELECT * FROM users WHERE id = $1', [p.uid]), part = () => require('../lib/boards').duplicate(src.id, user, { part: true });
   const [calm, named, tagged] = [await part(), await part(), await part()];
+  // Was neben dem Board steht, zählt ebenso als Arbeit daran: Notizen, Sprechernotizen, Teilnehmende, Dateien
+  const beside = [await part(), await part(), await part(), await part()], mate = await make('daten-kopie-gast');
+  await db.query(`INSERT INTO board_notes (board_id, text) VALUES ($1, 'meins')`, [beside[0]]);
+  await db.query(`INSERT INTO slide_notes (board_id, element_id, text) VALUES ($1, 'n', 'meins')`, [beside[1]]);
+  await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'viewer')`, [beside[2], mate.uid]);
+  await db.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data) VALUES ($1, 'datei', 'a.pdf', 'application/pdf', 4, 'x', '\\x25504446')`, [beside[3]]);
   await p.json('PATCH', `/api/boards/${named}`, { name: 'Weitergearbeitet' });
   await p.json('PUT', `/api/boards/${tagged}/tags`, { tags: ['meins'] });
   await require('../lib/boards').flushBoard(named); // Beim Start eines Servers ist nichts Ungespeichertes offen, hier schon: Der Name folgt verzögert
   await require('../lib/folder-copy').tidy();
   const state = Object.fromEntries((await db.query('SELECT id, deleted_at IS NOT NULL AS gone FROM boards WHERE id = ANY($1::text[])', [[calm, named, tagged, src.id]])).rows.map((r) => [r.id, r.gone]));
   check((await marks()) === 0 && state[calm] === true && state[named] === false && state[tagged] === false && state[src.id] === false, `Ordner kopieren: Aufräumen nach einem Abbruch → ${JSON.stringify([state[calm], state[named], state[tagged], state[src.id]])}`);
+  const lost = (await db.query('SELECT id FROM boards WHERE id = ANY($1::text[]) AND deleted_at IS NOT NULL', [beside])).rows.map((r) => beside.indexOf(r.id));
+  check(lost.length === 0, `Ordner kopieren: Kopie mit Notizen, Teilnehmenden oder Dateien verworfen → ${lost}`);
   check((await p.json('GET', '/api/trash')).boards.some((b) => b.id === calm), 'Ordner kopieren: Kopie fehlt im Papierkorb');
   await p.json('PUT', `${src.url}/tags`, { tags: ['Wichtig'] });
   const vid = (await p.json('POST', `${src.url}/versions`, { label: 'Stand' })).id, next = (await p.json('POST', `${src.url}/versions/${vid}/copy`, {})).id;

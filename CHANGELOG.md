@@ -24,6 +24,8 @@ Ergebnis einer Prüfung auf Datenverlust bei gleichzeitigen Abläufen, Störunge
 - **Tickets:** Karte und Ticket gleicht der Server jetzt Feld für Feld mit dem zuletzt gemeinsamen Stand ab.
   - Änderungen an einer Karte gehen nicht mehr verloren, wenn sie während des Abgleichs entstehen, kurz auf einen Abgleich folgen oder der Dienst sie zunächst nicht annimmt. Ein Kommentar im Ticket oder ein vom Dienst umgeformter Text setzt die Karte nicht mehr zurück.
   - Lehnt der Dienst ein Feld ab, kommen die übrigen trotzdem an, und eine Meldung nennt das abgelehnte.
+  - Was sich während einer Prüfung auf Karte und Ticket geändert hat, geht danach nicht still verloren. Hinkt die Suche des Dienstes nach, setzt sie eben Gesendetes nicht zurück.
+  - Konflikte des automatischen Abgleichs zeigt das Fenster der Ticketverbindung an, bis jemand von Hand abgleicht.
   - Legst du ein Ticket aus einer Karte an, gehen Status, Fälligkeit, Priorität und Schlagwörter mit dem nächsten Abgleich hinaus, statt auf der Karte zu verschwinden.
 - **Neu verbinden:** Eigene, schon bestätigte Änderungen verschwinden nicht mehr aus der Ansicht, wenn sich Bestätigung und Verbindungsaufbau überholen. Eine tote Leitung, etwa nach dem Standby, erkennt der Browser und verbindet neu.
 - **Verlassen der Seite:** Der Browser sendet auch Änderungen, die noch auf eine vorige warten. Antwortet der Server nicht, fragt er vor dem Verlassen nach, ebenso während einer laufenden Aufzeichnung eines Rundgangs.
@@ -40,10 +42,12 @@ Ergebnis einer Prüfung auf Datenverlust bei gleichzeitigen Abläufen, Störunge
 - Obergrenzen, etwa für Dateien, Vorlagen und Gäste je Link, gelten auch bei gleichzeitigen Anfragen.
 - Abgebrochene Ordnerkopien legt der nächste Start in den Papierkorb, bearbeitete bleiben. Eine Version als neues Board entsteht ganz oder gar nicht.
 - Gleichzeitig ergänzte Schlagwörter gehen nicht verloren.
+- Ist die Zwei-Faktor-Anmeldung für die Administration vorgeschrieben, lädt das Speichern der Sicherheitseinstellungen Boards nur dort neu, wo sich die Rechte wirklich geändert haben.
 - Boards, die beim Löschen eines Kontos an die Administration übergehen, fallen nicht mehr unter eine Aufbewahrung, die für die übernehmende Person gilt.
 - Der Import alter Boards wird beim nächsten Start fortgesetzt, wenn einzelne scheiterten.
 
 ### Sicherheit
+- Ist die Gaststufe „Beiträge“ abgeschaltet, meldet erneutes Speichern auch Gäste ab, bei denen das beim ersten Mal scheiterte.
 - Ändern sich Kennwort, Rolle oder Status, während eine Anmeldung mit Kennwort läuft, entsteht keine Sitzung.
 - SCIM kann das letzte Administrator-Konto auch bei gleichzeitigen Änderungen nicht sperren.
 - Gleichzeitiges Einrichten des zweiten Faktors hinterlässt kein Konto, das sich damit nicht mehr anmelden kann.

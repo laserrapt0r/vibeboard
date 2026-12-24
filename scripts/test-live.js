@@ -61,7 +61,7 @@ function serve(limits, pending) {
     try {
       await m.handler(req, res, { params: m.params, url });
     } catch (e) {
-      if (!e.status) console.error(e);
+      if (!e.status && e.code !== 'ECONNRESET') console.error(e); // abgebrochene Anfragen gehören zu den Fällen
       if (res.headersSent) res.end();
       else json(res, e.status || 500, { error: e.message, code: e.code });
     }
@@ -375,6 +375,64 @@ async function open(port, b, user, raw) {
     assert.deepStrictEqual([status, b.elements.has('langsam')], [200, true]);
   }
 
+  /* ---- Große Pakete: Auch das größte kommt beim Mindesttempo vor der äußersten Grenze an, je Person nur wenige zugleich, Kleines geht immer ---- */
+  {
+    const { MAX_BODY } = require('../lib/http'), server = require('fs').readFileSync(require('path').join(__dirname, '../server.js'), 'utf8');
+    assert.ok(BODY_LIMITS.bodyMs + MAX_BODY / BODY_LIMITS.opsBytesPerSecond * 1000 < BODY_LIMITS.requestMs && server.includes('server.requestTimeout = BODY_LIMITS.requestMs;'), 'größtes Paket über die langsamste Leitung');
+    const b = board();
+    await open(port, b, anna, 'annaFensterD');
+    await open(port, b, ben, 'benFensterD');
+    // Kündigt so viele Bytes an oder (length null) schickt sie stückweise ohne Ankündigung, und bleibt dann stehen
+    const upload = (user, length) => {
+      const x = { status: null };
+      x.req = http.request({ host: '127.0.0.1', port, method: 'POST', path: `/api/boards/${b.id}/ops`, agent: false, headers: { 'x-user': user.id, 'content-type': 'application/json', ...(length ? { 'content-length': length } : { 'transfer-encoding': 'chunked' }) } }, (res) => {
+        res.resume();
+        x.status = res.statusCode;
+      });
+      x.req.on('error', () => {});
+      x.req.write(length ? '{' : Buffer.alloc(5 * 1024 * 1024, 32));
+      return x;
+    };
+    const first = [1, 2, 3, 4].map(() => upload(anna, 5 * 1024 * 1024));
+    await sleep(150);
+    const more = [upload(anna, 5 * 1024 * 1024), upload(anna, null)];
+    await until('kein Platz mehr', () => more.every((x) => x.status));
+    assert.deepStrictEqual([more.map((x) => x.status), first.map((x) => x.status)], [[429, 429], [null, null, null, null]]);
+    assert.strictEqual((await send(b, anna, 'annaFensterD', [{ op: 'upsert', el: sticky('klein') }])).status, 200, 'Kleines geht immer');
+    const other = upload(ben, 5 * 1024 * 1024);
+    await sleep(100);
+    assert.strictEqual(other.status, null, 'andere haben eigene Plätze');
+    for (const x of [...first, ...more, other]) x.req.destroy();
+    await sleep(100);
+    assert.strictEqual((await send(b, anna, 'annaFensterD', [{ op: 'upsert', el: sticky('gross') }], { fill: 'x'.repeat(5 * 1024 * 1024) })).status, 200, 'danach ist wieder Platz');
+  }
+
+  /* ---- Vorrechte ruhen: Getrennt wird nur, wo die Rolle nicht mehr stimmt ---- */
+  {
+    const settings = require('../lib/settings'), was = settings.get, chief = { ...person(4, 'Cem', 'owner'), role: 'admin', status: 'active', totp_enabled: false };
+    const own = board(), foreign = board();
+    fake.rows = (sql, p) => {
+      if (/^SELECT \* FROM users WHERE id/.test(sql)) return [chief];
+      return /FROM boards b LEFT JOIN guest_links/.test(sql) ? [{ id: p[0], owner_id: p[0] === own.id ? 4 : 1, link_access: 'private' }] : null;
+    };
+    const [a, c] = [await open(port, own, chief, 'cemFenster1'), await open(port, foreign, chief, 'cemFenster2')], told = (x) => x.got.some((m) => m.type === 'reload');
+    const rule = async (on) => {
+      const now = await was();
+      settings.get = async () => ({ ...now, security: { ...now.security, requireMfaAdmins: on } });
+      await boards.kickOutdated('4');
+      await sleep(60);
+      return [told(a), told(c), boards.isConnected(own.id, '4'), boards.isConnected(foreign.id, '4')];
+    };
+    try {
+      assert.deepStrictEqual(await rule(false), [false, false, true, true], 'nichts geändert');
+      assert.deepStrictEqual(await rule(true), [false, true, true, false], 'eigenes Board bleibt offen, das fremde nicht');
+      assert.ok(a.got.some((m) => m.type === 'synced'), 'Kopien aus anderen Boards holt es neu');
+    } finally {
+      settings.get = was;
+      fake.rows = NONE;
+    }
+  }
+
   /* ---- Gedächtnis der Pakete: begrenzt ---- */
   {
     for (let i = 0; i < 500; i++) opsSeen.begin('brettX', '1', 'p' + i).done(opsSeen.noteOf({ seq: i, gone: ['a'] }));
@@ -394,6 +452,11 @@ async function open(port, b, user, raw) {
     assert.strictEqual(opsSeen.find('brettZ', '2', 'behalten')?.note.seq, 7, 'andere behalten ihre Einträge');
     const cut = opsSeen.find('brettZ', '1', 'viel5000199') || opsSeen.find('brettZ', '1', 'viel51199');
     assert.ok(cut.note.renew && cut.note.again.join() === 'beitrag', 'gekürzt: Der Browser holt den gültigen Stand');
+    // Viele eigene Boards mit winzigen Einträgen: Es weichen die eigenen, nicht die größeren anderer
+    const some = Array.from({ length: 20 }, (_, i) => 'k'.repeat(40) + i), alive = () => Array.from({ length: 30 }, (_, u) => Array.from({ length: 20 }, (_x, i) => !!opsSeen.find('brettW', 'w' + u, 'p' + i))).flat().filter(Boolean).length;
+    for (let u = 0; u < 30; u++) for (let i = 0; i < 20; i++) opsSeen.begin('brettW', 'w' + u, 'p' + i).done(opsSeen.noteOf({ seq: i, gone: some }));
+    for (let k = 0; k < 250; k++) for (let i = 0; i < 100; i++) opsSeen.begin('eigen' + k, 'viele', 'p' + i).done(opsSeen.noteOf({ seq: i }));
+    assert.deepStrictEqual([alive(), opsSeen.size().entries <= 20001, !!opsSeen.find('eigen249', 'viele', 'p99')], [600, true, true], 'auch über viele Boards');
     // Insgesamt voll: Es weicht, wer am meisten belegt
     const half = Array.from({ length: 400 }, (_, i) => 'k'.repeat(60) + i);
     for (let u = 0; u < 120; u++) for (let i = 0; i < 8; i++) opsSeen.begin('brettV', 'v' + u, 'p' + i).done(opsSeen.noteOf({ seq: i, gone: half }));

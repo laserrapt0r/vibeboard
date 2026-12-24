@@ -16,7 +16,7 @@ const setup = require('./lib/setup');
 const versions = require('./lib/version');
 const createShutdown = require('./lib/shutdown');
 const { Router } = require('./lib/router');
-const { isConnectionError, HttpError, bodyDeadline, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
+const { isConnectionError, HttpError, bodyDeadline, BODY_LIMITS, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
 const pkg = require('./package.json');
 const settings = require('./lib/settings');
 const legalHold = require('./lib/legal-hold');
@@ -255,9 +255,9 @@ async function handle(req, res, reqId) {
 
 // Schutz gegen langsame Verbindungen (Slowloris): Kopfzeilen und Anfragekörper müssen zügig ankommen.
 // Lange Antworten (Echtzeit-Stream, Long-Polling) sind davon nicht betroffen. Für den Körper gilt je Anfrage bodyDeadline in lib/http.js (60 Sekunden, bei
-// Dateien ein Mindesttempo); requestTimeout ist nur die äußerste Grenze, denn Node kennt sie nicht je Route. 100 MB brauchen beim Mindesttempo 27 Minuten.
+// Dateien ein Mindesttempo); requestTimeout ist nur die äußerste Grenze.
 server.headersTimeout = 20000;
-server.requestTimeout = 35 * 60000;
+server.requestTimeout = BODY_LIMITS.requestMs;
 server.keepAliveTimeout = 65000;
 server.maxHeadersCount = 100;
 

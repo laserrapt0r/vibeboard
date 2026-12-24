@@ -364,7 +364,7 @@
   - Dauert es länger, fragt der Browser nach dem Ergebnis, statt auf eine einzige Antwort zu warten. Reißt die Verbindung ab, läuft die Kopie zu Ende; ein neuer Versuch erhält ihr Ergebnis und legt keinen zweiten Ordner an. Das Ergebnis ist zehn Minuten abrufbar, nur für die Person selbst.
   - Scheitert eine Kopie, werden die schon angelegten wieder entfernt. Gelingt das nicht, sagt es die Meldung.
   - Auf dem ganzen Server laufen höchstens zwei solcher Vorgänge zugleich, je Person einer.
-  - Geändert in 4.55.2: Endet der Server während des Kopierens, legt der nächste Start die Kopien des unfertigen Ordners in den Papierkorb. Kopien, an denen inzwischen jemand etwas geändert hat oder die offen sind, bleiben in jedem Fall erhalten.
+  - Geändert in 4.55.2: Endet der Server während des Kopierens, legt der nächste Start die Kopien des unfertigen Ordners in den Papierkorb. Kopien, an denen inzwischen jemand etwas geändert hat, auch Notizen, Teilnehmende oder Dateien, oder die offen sind, bleiben in jedem Fall erhalten.
 
 ### REQ-BOARD-030 Vertraulichkeitsstufe eines Boards
 - **Seit:** 4.46.0 · **Priorität:** Soll · **Status:** umgesetzt

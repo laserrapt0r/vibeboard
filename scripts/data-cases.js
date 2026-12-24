@@ -643,6 +643,19 @@ async function guestCases() {
   clash = 9;
   await assert.rejects(join(), (e) => e.code === '40P01');
   assert.strictEqual(tries, 6, 'aber nicht endlos');
+  // „Beiträge“ abgeschaltet: Die Links sind gesperrt, aber das Abmelden scheitert. Erneutes Speichern holt es nach, auch wenn kein Link mehr zu sperren ist
+  const links = [{ id: 5 }], kicked = [];
+  let down = true;
+  db.on(/^UPDATE guest_links SET revoked_at/, () => links.splice(0));
+  db.on(/^DELETE FROM users WHERE role = 'guest'/, () => {
+    if (down) throw new Error('Datenbank kurz weg');
+    return [{ id: 9 }];
+  });
+  real('lib/boards.js').kickSessions = (fn) => kicked.push(fn({ uid: '9' }));
+  await assert.rejects(real('lib/guests.js').revokeContributors());
+  down = false;
+  await real('lib/guests.js').revokeContributors();
+  assert.deepStrictEqual([links.length, kicked], [0, [true]], 'Gäste gesperrter Links bleiben verbunden');
 }
 
 /* ---------------- Übernahme alter Boards beim Start ---------------- */
