@@ -28,10 +28,10 @@ const block = (n, no, rel, key, data) => {
   head[3] = key ? 0x80 : 0;
   return el(n, head, data);
 };
-const frame = (t, key) => Buffer.concat([Buffer.from([key ? 0x10 : 0x11, 0, 0]), Buffer.from(`<BILD-${t}>`)]);
+const frame = (t, key, pad) => Buffer.concat([Buffer.from([key ? 0x10 : 0x11, 0, 0]), Buffer.from(`<BILD-${t}>`), Buffer.alloc(pad)]);
 
-/** Aufnahme von ms Millisekunden: Ton alle 20, Bild alle 50, ein vollständiges Bild alle keyEvery */
-function sample(ms, { audio = true, video = true, keyEvery = 2000, codec = 'V_VP8', sound = 'A_OPUS', known = false, group = false, tag = '' } = {}) {
+/** Aufnahme von ms Millisekunden: Ton alle 20, Bild alle 50, ein vollständiges Bild alle keyEvery. pad: zusätzliche Bytes je Bild */
+function sample(ms, { audio = true, video = true, keyEvery = 2000, codec = 'V_VP8', sound = 'A_OPUS', known = false, group = false, tag = '', pad = 0 } = {}) {
   const tracks = el(0x1654ae6b,
     ...(audio ? [el(0xae, num(0xd7, 1), num(0x73c5, 11), num(0x83, 2), str(0x86, sound), str(0x63a2, 'OpusHead-Probe'), el(0xe1, num(0x9f, 1)))] : []),
     ...(video ? [el(0xae, num(0xd7, 2), num(0x73c5, 12), num(0x83, 1), str(0x86, codec), str(0x536e, 'Kamera von GEHEIM'), el(0xe0, num(0xb0, 480), num(0xba, 360)))] : []));
@@ -40,7 +40,7 @@ function sample(ms, { audio = true, video = true, keyEvery = 2000, codec = 'V_VP
     const parts = [num(0xe7, c)];
     for (let t = c; t < Math.min(ms, c + 1000); t += 10) {
       if (audio && t % 20 === 0) parts.push(block(0xa3, 1, t - c, true, Buffer.from(`<TON-${t}>`)));
-      if (video && t % 50 === 0) parts.push(group && t % keyEvery ? el(0xa0, block(0xa1, 2, t - c, false, frame(t, false)), num(0xfb, 1)) : block(0xa3, 2, t - c, t % keyEvery === 0, frame(t, t % keyEvery === 0)));
+      if (video && t % 50 === 0) parts.push(group && t % keyEvery ? el(0xa0, block(0xa1, 2, t - c, false, frame(t, false, pad)), num(0xfb, 1)) : block(0xa3, 2, t - c, t % keyEvery === 0, frame(t, t % keyEvery === 0, pad)));
     }
     clusters.push((known ? el : open)(0x1f43b675, ...parts));
   }

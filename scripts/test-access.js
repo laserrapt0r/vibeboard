@@ -4954,7 +4954,7 @@ async function cameraRecordings(people) {
   await set({ storageMaxMb: 1 });
   const had = (await quota()).used, extra = await send(commenter, film);
   check(extra.status === 201 && (await quota()).used - had > film.length / 2, `Kamerabild: Speicherkontingent → ${extra.status}`);
-  const big = await send(commenter, sample(600000), { durationMs: 600000 });
+  const big = await send(commenter, sample(600000, { pad: 100 }), { durationMs: 600000 });
   check(big.status === 413, `Kamerabild: über dem Kontingent → ${big.status}`);
   await set({ storageMaxMb: 0 });
 
