@@ -141,6 +141,8 @@ const panel = (p) => p.evaluate(() => document.getElementById('poll-panel').inne
     await close();
     ok(/Ø 10,0/.test(await panel(B)), 'Mittelwert', await panel(B));
     // Alle Ergebnisse als Elemente: gültig und ohne Fehler
+    // In den Verlauf kommt eine beendete Aktivität kurz nach der Anzeige
+    await until(A, 'alle fünf im Verlauf', async (c) => (await (await fetch(`/api/boards/${c.app.boardId}/polls`)).json()).polls?.length === 5);
     const kinds = await core(A, async (c) => {
       const r = await import('/js/poll-results.js');
       const { polls } = await (await fetch(`/api/boards/${c.app.boardId}/polls`)).json();
