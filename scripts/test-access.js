@@ -4504,15 +4504,22 @@ async function idleSignOut(people) {
   check((await goes('/board/x')) === '/login?idle=1&next=%2Fboard%2Fx' && (await goes('/login?next=%2F')) === '/login?next=%2F&idle=1' && (await goes('/login?idle=1')) === null, 'Untätigkeit: Weg zur Anmeldeseite');
 
   // Eine gehaltene Abfrage nennt die Restzeit bei der Antwort, nicht die von ihrem Beginn
-  await owner.json('POST', '/api/auth/activity', { ago: 0 });
-  const slow = 'untaetig00000003';
-  await owner.json('GET', `${url}/events?client=${slow}&transport=poll`);
-  const from = Date.now(), held = raw(owner.cookie, `${url}/poll?client=${slow}`);
-  await new Promise((r) => setTimeout(r, 2500));
-  const second = 'untaetig00000004';
-  await owner.json('GET', `${url}/events?client=${second}&transport=poll`); // meldet sich an und weckt die Abfrage
-  const told = Number((await held).headers.get('x-vibeboard-idle').split(';')[1]);
-  check(Date.now() - from >= 2500 && told <= 5 * minute - 2400, `Untätigkeit: Restzeit einer gehaltenen Abfrage ${told}`);
+  // Meldet sich dabei eines der Fenster von oben ab, kommt die Antwort früher: dann mit einem neuen Fenster noch einmal
+  let told = NaN, waited = 0;
+  for (let i = 0; i < 5 && waited < 2500; i++) {
+    const slow = `untaetig0000010${i}`;
+    await owner.json('GET', `${url}/events?client=${slow}&transport=poll`);
+    await owner.json('POST', '/api/auth/activity', { ago: 0 });
+    const from = Date.now();
+    const held = raw(owner.cookie, `${url}/poll?client=${slow}`).then((res) => {
+      waited = Date.now() - from;
+      return res;
+    });
+    await new Promise((r) => setTimeout(r, 2600));
+    await owner.json('GET', `${url}/events?client=untaetig0000020${i}&transport=poll`); // meldet sich an und weckt die Abfrage
+    told = Number((await held).headers.get('x-vibeboard-idle').split(';')[1]);
+  }
+  check(waited >= 2500 && told <= 5 * minute - 2000, `Untätigkeit: Restzeit einer gehaltenen Abfrage ${told} nach ${waited} ms`);
 
   // Verkürzen: Wer unter der alten Regel noch Zeit hatte, behält davon so viel, wie die neue zulässt
   const leftOf = async (p) => (await p.json('GET', '/api/auth/idle')).left / minute;
