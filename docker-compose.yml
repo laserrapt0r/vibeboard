@@ -4,6 +4,13 @@
 # Optional mit Test-Mailserver (Weboberfläche http://localhost:8025, SMTP: mailpit:1025):
 #   docker compose --profile mailtest up -d --build
 
+# Protokolle der Container: je Dienst höchstens 5 Dateien zu 20 MB, sonst füllen sie mit der Zeit die Platte (LOG_DRIVER, LOG_MAX_SIZE, LOG_MAX_FILE)
+x-logging: &logging
+  driver: ${LOG_DRIVER:-json-file}
+  options:
+    max-size: ${LOG_MAX_SIZE:-20m}
+    max-file: "${LOG_MAX_FILE:-5}"
+
 services:
   db:
     image: postgres:16-alpine
@@ -19,6 +26,10 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    logging: *logging
+    # Obergrenzen, damit eine Störung nicht den ganzen Rechner trifft (0 = keine, siehe .env.example)
+    mem_limit: ${DB_MEMORY_LIMIT:-0}
+    pids_limit: 2000
     security_opt:
       - no-new-privileges:true
 
@@ -61,6 +72,12 @@ services:
       # Protokollierung (siehe .env.example); ansehen mit: docker compose logs -f app
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}
+      # Verbindungen zur Datenbank, Höchstdauer einer Anweisung in Sekunden, Speicher für geladene Boards in MB (siehe .env.example)
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_STATEMENT_TIMEOUT: ${DB_STATEMENT_TIMEOUT:-600}
+      BOARD_CACHE_MB: ${BOARD_CACHE_MB:-}
+      # Schalter für Node.js, etwa --max-old-space-size=3072 für große Installationen
+      NODE_OPTIONS: ${APP_NODE_OPTIONS:-}
     networks:
       - default
       - office
@@ -73,6 +90,8 @@ services:
       - backups:/backups
     # Optionale Obergrenze für den Arbeitsspeicher, z. B. 2g (0 = keine)
     mem_limit: ${APP_MEMORY_LIMIT:-0}
+    pids_limit: 2000
+    logging: *logging
     # Härtung: schreibgeschütztes Dateisystem, keine zusätzlichen Rechte
     read_only: true
     tmpfs:
@@ -89,6 +108,10 @@ services:
     restart: unless-stopped
     volumes:
       - clamav:/var/lib/clamav
+    logging: *logging
+    # Beim Erneuern der Signaturen braucht der Scanner für kurze Zeit das Doppelte
+    mem_limit: ${CLAMAV_MEMORY_LIMIT:-4g}
+    pids_limit: 2000
     security_opt:
       - no-new-privileges:true
 
@@ -101,6 +124,10 @@ services:
     restart: unless-stopped
     networks:
       - office
+    logging: *logging
+    # Fremde Dateien können beim Umwandeln viel Speicher und viele Prozesse brauchen
+    mem_limit: ${GOTENBERG_MEMORY_LIMIT:-3g}
+    pids_limit: 4000
     security_opt:
       - no-new-privileges:true
 
@@ -111,6 +138,7 @@ services:
     # Zeigt alle E-Mails ohne Anmeldung, auch Links zum Zurücksetzen: nur auf diesem Rechner erreichbar
     ports:
       - "127.0.0.1:8025:8025"
+    logging: *logging
 
 networks:
   office:
