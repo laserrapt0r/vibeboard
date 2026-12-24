@@ -196,12 +196,17 @@ async function threeWay({ board, person, send, card }) {
   const link = { id: '1', cid: '1', kind: 'jira', base_url: 'https://tickets.example', username: 'x', secret: '', connection_id: '1', approved: true, query: 'q', project: 'T' };
   let kind = 'jira';
   db.one = async (sql) => (/board_trackers/.test(sql) ? { ...link, kind } : null);
-  db.query = async () => ({ rows: [], rowCount: 0 });
+  let missed = 0; // Konflikte an der Verbindung, wie in der Datenbank
+  db.query = async (sql, p) => {
+    if (/conflicts = CASE/.test(sql)) missed = p[2] ? 0 : missed + p[3];
+    else if (/SET conflicts = conflicts \+/.test(sql)) missed += p[1];
+    return { rows: [], rowCount: 0 };
+  };
   const base = { title: 'alt', status: 'Offen', description: '' };
   // was: Stand der Karte beim letzten Abgleich durch eine ältere Fassung
   const linked = (o = {}, was = o) => card('k', { ...base, ...o, ext: { c: '1', id: kind === 'azure' ? '7' : 'T-1', updated: '1', hash: trackers.fingerprint({ ...base, ...was }) } });
   const setup = (el, make) => {
-    const b = board([el]), fake = make();
+    const b = Object.assign(board([el]), { reviewLocks: new Set() }), fake = make();
     global.fetch = fake.fetch;
     const ed = person(b, 2, 'editor');
     return { b, ...fake, el: () => b.elements.get('k'), set: (o) => send(b, ed, { op: 'patch', id: 'k', set: o }), sync: () => trackers.sync(b.id) };
@@ -293,6 +298,57 @@ async function threeWay({ board, person, send, card }) {
       }
       assert.ok(['z2', 'w08', 'w09', 'w10'].every((x) => list['T-1'].labels.includes(x)), `Schlagwörter im Ticket: ${list['T-1'].labels}`);
     }
+    // Während einer Prüfung ist die Karte gesperrt: Was sich bis dahin auf beiden Seiten geändert hat, ist danach ein gemeldeter Konflikt, sonst folgt sie
+    for (kind of ['jira', 'azure']) {
+      const read = kind === 'jira' ? (l) => l['T-1'].summary : (l) => l.title;
+      for (const [what, mine, want, conflicts] of [['beide', true, 'dort', 1], ['nur das Ticket', false, 'dort', 0]]) {
+        const list = kind === 'jira' ? { 'T-1': { summary: 'alt' } } : { title: 'alt', status: 'Offen' }, t = (kind === 'jira' ? jira : azure)(list);
+        await t.sync();
+        if (mine) t.set({ title: 'hier' });
+        t.touch(...(kind === 'jira' ? ['T-1', { summary: 'dort' }] : [{ title: 'dort' }]));
+        t.b.reviewLocks.add('k');
+        for (let i = 0; i < 2; i++) assert.strictEqual((await t.sync()).conflicts, 0);
+        assert.deepStrictEqual([t.el().title, read(list)], [mine ? 'hier' : 'alt', 'dort'], `${kind}, in der Prüfung: ${what}`);
+        t.b.reviewLocks.clear();
+        const r = await t.sync();
+        assert.deepStrictEqual([t.el().title, read(list), r.conflicts], [want, want, conflicts], `${kind}, nach der Prüfung: ${what}`);
+      }
+    }
+    kind = 'jira';
+    // Die Suche des Dienstes hinkt nach: Sie nimmt der Karte nicht weg, was eben hinausging, auch wenn sich das Ticket danach nicht lesen ließ
+    for (const deaf of [false, true]) {
+      const list = { 'T-1': { summary: 'alt' } };
+      let stale = false, shut = false;
+      const t = jira(list, { dates: true, stale: () => stale, before: (k) => (k === 'get' && shut ? 503 : 0), after: (k) => void (k === 'put' && (shut = deaf)) });
+      await t.sync();
+      t.set({ title: 'neu' });
+      await t.sync();
+      stale = true;
+      shut = false;
+      const r = await t.sync();
+      assert.deepStrictEqual([t.el().title, list['T-1'].summary, r.conflicts], ['neu', 'neu', 0], `veraltete Liste (${deaf})`);
+      stale = false;
+      await t.sync();
+      const before = t.calls.length;
+      await t.sync();
+      assert.deepStrictEqual(t.calls.slice(before), ['list'], `veraltete Liste (${deaf}), danach Ruhe`);
+    }
+    // Konflikte des automatischen Abgleichs zählt die Verbindung mit, bis jemand von Hand abgleicht
+    {
+      const list = { 'T-1': { summary: 'alt' } }, t = jira(list);
+      missed = 0;
+      for (let i = 1; i <= 2; i++) {
+        await t.sync();
+        t.set({ title: `hier ${i}` });
+        t.touch('T-1', { summary: `dort ${i}` });
+        await t.sync();
+        assert.strictEqual(missed, i, 'Konflikt vermerkt');
+      }
+      await t.sync();
+      assert.strictEqual(missed, 2, 'bleibt beim nächsten automatischen Abgleich stehen');
+      await trackers.sync(t.b.id, { byHand: true });
+      assert.strictEqual(missed, 0, 'von Hand abgeglichen');
+    }
     // Die Marken gehen an Browser: Sie verraten weder, was im Ticket steht, noch ob zwei Karten Gleiches enthalten
     {
       const b = board([]);
@@ -342,6 +398,7 @@ async function threeWay({ board, person, send, card }) {
       };
       let t = null;
       const editCard = () => {
+        if (t.b.reviewLocks.size) return null; // während einer Prüfung ändert niemand die Karte
         const f = only || Object.keys(first)[r(6)];
         if (f === 'status') return t.set({ status: ['Offen', 'Fertig', 'Unbekannt'][r(3)] });
         if (f === 'priority') return t.set({ priority: ['high', 'low'][r(2)] });
@@ -362,7 +419,7 @@ async function threeWay({ board, person, send, card }) {
       // lässt sich dort nicht bemerken. Azure DevOps lehnt in dem Fall ab.
       const blind = (k) => kind === 'jira' && (k === 'put' || (k === 'get' && !/^(put|move)/.test(t.calls.at(-2))));
       const hooks = {
-        store, moves: ['Offen', 'Fertig'],
+        store, moves: ['Offen', 'Fertig'], dates: true, stale: () => busy && r(4) === 0,
         before: (k, key, touch, body) => {
           if (kind === 'azure' && k === 'patch' && body.status === 'Unbekannt') return 400;
           if (!busy) return 0;
@@ -380,6 +437,7 @@ async function threeWay({ board, person, send, card }) {
         },
       };
       t = kind === 'jira' ? jira({ 'T-1': item }, hooks, linked(first)) : azure(item, hooks, linked(first));
+      t.el().ext.updated = fakeTracker.iso(1);
       const sync = async () => {
         const out = await t.sync().catch((e) => {
           if (!e.status) throw e;
@@ -390,12 +448,18 @@ async function threeWay({ board, person, send, card }) {
       };
       for (let i = 0, n = 4 + r(14); i < n; i++) {
         const dice = r(8);
+        if (r(6) === 0) {
+          if (t.b.reviewLocks.size) t.b.reviewLocks.clear();
+          else t.b.reviewLocks.add('k');
+          log.push(`Prüfung ${t.b.reviewLocks.size ? 'beginnt' : 'endet'}`);
+        }
         if (dice < 3) editCard();
         else if (dice < 5) editTicket();
         else if (dice === 5) t.touch(...(kind === 'jira' ? ['T-1'] : []), {});
         else await sync();
       }
       busy = false;
+      t.b.reviewLocks.clear();
       for (let i = 0; i < 3; i++) await sync();
       const tell = (what) => `Ablauf ${seed} (${kind}): ${what}\n${log.join('\n')}`;
       const calls = t.calls.length;

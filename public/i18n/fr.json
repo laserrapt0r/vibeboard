@@ -7001,5 +7001,7 @@
 "{0}: Der Titel lässt sich im Ticket nicht leeren": "{0} : le titre ne peut pas être vidé dans le ticket",
 "{0}: Der Status lässt sich im Ticket nicht leeren": "{0} : le statut ne peut pas être vidé dans le ticket",
 "{0}: Die Priorität lässt sich im Ticket nicht leeren": "{0} : la priorité ne peut pas être vidée dans le ticket",
-"{0}: Die Fälligkeit lässt sich im Ticket nicht leeren": "{0} : l’échéance ne peut pas être vidée dans le ticket"
+"{0}: Die Fälligkeit lässt sich im Ticket nicht leeren": "{0} : l’échéance ne peut pas être vidée dans le ticket",
+"Beim automatischen Abgleich gab es einen Konflikt. Das Ticket hat gewonnen.": "La synchronisation automatique a rencontré un conflit. Le ticket l'a emporté.",
+"Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "La synchronisation automatique a rencontré {0} conflits. Le ticket l'a emporté."
 }

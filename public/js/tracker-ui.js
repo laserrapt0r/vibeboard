@@ -20,6 +20,7 @@ async function syncNow() {
 const lastSync = (link) => [
   h('p', { class: 'muted' }, link.lastSync ? T`Zuletzt abgeglichen ${relTime(link.lastSync)}.` : T('Noch nicht abgeglichen.')),
   link.approved ? null : h('p', { class: 'notice warn' }, T('Diese Verknüpfung ruht, bis die Administration sie freigibt.')),
+  link.conflicts ? h('p', { class: 'notice warn' }, link.conflicts === 1 ? T('Beim automatischen Abgleich gab es einen Konflikt. Das Ticket hat gewonnen.') : T`Beim automatischen Abgleich gab es ${link.conflicts} Konflikte. Das Ticket hat gewonnen.`) : null,
   link.lastError ? h('p', { class: 'notice warn' }, link.lastError) : null,
 ];
 

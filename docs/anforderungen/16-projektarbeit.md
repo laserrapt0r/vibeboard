@@ -94,6 +94,10 @@
     - Titel, Status und Priorität, in Azure DevOps auch die Fälligkeit, lassen sich von der Karte aus nicht leeren: Der Wert des Tickets kehrt zurück, und der Abgleich sagt es.
     - Bei einem aus einer Karte angelegten Ticket gehen Status, Fälligkeit, Priorität und Schlagwörter mit dem nächsten Abgleich hinaus.
     - Bei Verbindungen von vor 4.55.2 gilt, was sich keiner Seite zuordnen lässt, als beidseitig geändert: Das Ticket gewinnt, und der Abgleich zählt es.
+    - Ist die Karte gesperrt, etwa während einer Prüfung, bleibt sie unverändert. Der erste Abgleich danach übernimmt das Ticket oder meldet einen Konflikt.
+    - Zeigt die Suche des Dienstes einen älteren Stand als den schon bekannten, liest der Abgleich das Ticket einzeln.
+    - Konflikte des automatischen Abgleichs zählt die Verbindung. Ihr Fenster zeigt die Zahl ohne Inhalte, bis jemand von Hand abgleicht.
+    - Formt der Dienst einen Text um, lässt sich das Ticket danach nicht lesen und schreibt jemand auf der Karte weiter, gilt das als Konflikt.
     - Der gemeinsame Stand liegt an der Karte nur als Marken, aus denen sich kein Inhalt ablesen lässt.
     - Grenze: Ändert jemand in Jira dasselbe Feld genau zwischen dem Lesen und dem Schreiben des Abgleichs, überschreibt die Karte es ohne Meldung. Azure DevOps lehnt das Schreiben in diesem Fall ab.
 

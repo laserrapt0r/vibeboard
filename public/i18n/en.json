@@ -7001,5 +7001,7 @@
 "{0}: Der Titel lässt sich im Ticket nicht leeren": "{0}: the title can’t be cleared in the ticket",
 "{0}: Der Status lässt sich im Ticket nicht leeren": "{0}: the status can’t be cleared in the ticket",
 "{0}: Die Priorität lässt sich im Ticket nicht leeren": "{0}: the priority can’t be cleared in the ticket",
-"{0}: Die Fälligkeit lässt sich im Ticket nicht leeren": "{0}: the due date can’t be cleared in the ticket"
+"{0}: Die Fälligkeit lässt sich im Ticket nicht leeren": "{0}: the due date can’t be cleared in the ticket",
+"Beim automatischen Abgleich gab es einen Konflikt. Das Ticket hat gewonnen.": "The automatic sync found one conflict. The ticket won.",
+"Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "The automatic sync found {0} conflicts. The ticket won."
 }

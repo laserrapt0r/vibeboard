@@ -490,6 +490,7 @@ const SEEDS = {
       if (!ok) throw new Error(`Dateien, Kopien, Wiederholungen: ${what}`);
     };
     const n = async (table) => (await c.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n;
+    is((await c.query('SELECT conflicts FROM board_trackers')).rows.every((r) => r.conflicts === 0), 'bestehende Ticketverbindung');
     // Bestehende Dateien bleiben, ihre Frist hat noch nicht begonnen
     const file = (await c.query(`SELECT loose_since, encode(data, 'hex') AS data FROM board_files WHERE board_id = 'b-lose'`)).rows;
     is(file.length === 1 && file[0].loose_since === null && file[0].data === '010203', 'bestehende Datei');
