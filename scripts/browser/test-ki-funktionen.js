@@ -184,7 +184,7 @@ const fill = (p, sel, value) => p.evaluate((sel, value) => {
   /* ---- Schalter des Besitzers wirkt im offenen Fenster ---- */
   const offered = () => B.evaluate(async () => (await import('/js/ui.js')).importItems().some((i) => i?.label?.includes('KI')));
   ok(await offered(), 'Eintrag im Import-Menü');
-  await click(B, '#btn-share');
+  await core(B, (c) => void c.app.emit('openShare'));
   await click(B, '#board-ai-off');
   await until(B, 'Schalter wirkt sofort', (c) => c.app.features.ai === false);
   ok(!(await offered()), 'danach nicht mehr angeboten');
