@@ -466,7 +466,7 @@ Umgebungsvariablen (bei Docker in der `.env`):
 | `CREDENTIALS_KEY_OLD` | – | Nur beim Wechsel des Schlüssels: der bisherige `CREDENTIALS_KEY` |
 | `BACKUP_DIR` | `/backups` (Docker) | Verzeichnis für Sicherungen vor Datenbank-Upgrades; leer = keine Sicherung |
 | `BACKUP_KEEP` | `10` | Anzahl aufbewahrter Sicherungen |
-| `APP_MEMORY_LIMIT` | `0` | Obergrenze für den Arbeitsspeicher des App-Containers, z. B. `2g` (`0` = keine, nur Docker Compose) |
+| `APP_MEMORY_LIMIT` | `0` | Obergrenze für den Arbeitsspeicher des App-Containers, z. B. `2g` (`0` = keine, nur Docker Compose). Danach richten sich auch die Grenzen für gleichzeitige große Anfragen. 1 GB genügt für Dateien bis 100 MB, für größere besser 2 GB |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` überspringt die Sicherung (nicht empfohlen) |
 | `ALLOW_DOWNGRADE` | `0` | `1` erlaubt den Start einer älteren Version auf einer neueren Datenbank (nicht empfohlen) |
 | `LOG_LEVEL` | `info` | Protokollstufe: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; in der Administration zur Laufzeit änderbar |
@@ -898,6 +898,7 @@ lib/
   template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
   side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
+  budget.js            Vorrat an Arbeitsspeicher für Anfragen und Antworten, je Person und gesamt
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge (webm.js: Kamerabild und Ton neu verpacken und kürzen)
   sanitize.js          Prüfung von Board-Elementen

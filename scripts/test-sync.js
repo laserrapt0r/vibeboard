@@ -718,6 +718,57 @@ async function sending(Sync, posts, tick, assert) {
   await tick();
   assert.ok(posts.length === 3 && !s.sending.length, 'die Kette sendet nichts noch einmal');
 
+  // Ziehen einer großen Auswahl über eine langsame Leitung: Während ein Paket unterwegs ist, entstehen keine weiteren. Die Zwischenstände fassen sich
+  // zusammen, und der Aufwand je Antwort wächst mit der Zahl der Elemente, nicht mit ihrem Quadrat.
+  {
+    const count = 2000, steps = 25;
+    s = fresh();
+    let reads = 0, most = 0, seq = 5;
+    const els = Array.from({ length: count }, (_, i) => note(`z${i}`, { w: 10 })), server = new Map();
+    const answer = async () => {
+      const part = s.sending[0], post = posts.at(-1);
+      // Zugriffe auf die Operationen zählen statt Zeit zu messen
+      part.forEach((o, i) => (part[i] = new Proxy(o, { get: (x, k) => (reads++, x[k]) })));
+      for (const o of post.body.ops) server.set((o.el || o).id, { ...server.get((o.el || o).id), ...(o.el || o.set) });
+      post.answer(200, good(++seq));
+      await tick();
+    };
+    for (let step = 1; step <= steps; step++) {
+      els.forEach((el, i) => {
+        const next = { ...el, x: step };
+        s.upsert(next, el);
+        els[i] = next;
+      });
+      await tick();
+      most = Math.max(most, s.sending.length);
+      if (step % 5 === 0) await answer();
+    }
+    assert.strictEqual(most, 1, 'höchstens ein Paket unterwegs');
+    while (s.sending.length) await answer();
+    assert.ok(posts.length <= steps / 5 + 1, `${posts.length} Pakete statt ${steps}`);
+    assert.ok(reads < posts.length * count * 60, `Aufwand je Antwort wächst gerade: ${reads} Zugriffe`);
+    assert.ok(els.every((el) => server.get(el.id).x === steps) && !s.queue.size, 'der letzte Stand ist angekommen');
+  }
+
+  // Viele Änderungen an Tabellen: in Paketen, die der Server annimmt, vollständig und in der Reihenfolge
+  {
+    s = fresh();
+    for (let i = 0; i < 400; i++) s.op({ op: 'tpatch', id: 'tab', cells: [[i, 0, `z${i}`]] });
+    await tick();
+    const got = [];
+    let last = 0, most = 0;
+    for (let seq = 6; s.sending.length && seq < 30; seq++) {
+      assert.ok(posts.length > last, 'das nächste Paket geht hinaus');
+      last = posts.length;
+      const { ops } = posts.at(-1).body;
+      most = Math.max(most, ops.length);
+      got.push(...ops.map((o) => o.cells[0][0]));
+      posts.at(-1).answer(200, good(seq));
+      await tick();
+    }
+    assert.ok(most <= 150 && got.length === 400 && got.every((r, i) => r === i), `Pakete bis ${most}, ${got.length} Änderungen`);
+  }
+
   // Zu langsam angekommen (408): nichts ist verloren
   s = fresh();
   s.upsert(note('n1'));

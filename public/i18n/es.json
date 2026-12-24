@@ -7003,5 +7003,9 @@
 "{0}: Die Priorität lässt sich im Ticket nicht leeren": "{0}: la prioridad no se puede vaciar en el ticket",
 "{0}: Die Fälligkeit lässt sich im Ticket nicht leeren": "{0}: la fecha de vencimiento no se puede vaciar en el ticket",
 "Beim automatischen Abgleich gab es einen Konflikt. Das Ticket hat gewonnen.": "La sincronización automática encontró un conflicto. Ganó el ticket.",
-"Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "La sincronización automática encontró {0} conflictos. Ganó el ticket."
+"Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "La sincronización automática encontró {0} conflictos. Ganó el ticket.",
+"Der Server ist gerade stark ausgelastet. Bitte versuche es gleich noch einmal.": "El servidor está muy cargado en este momento. Vuelve a intentarlo enseguida.",
+"Der Inhalt besteht aus zu vielen einzelnen Teilen. Bitte teile ihn auf.": "El contenido se compone de demasiadas partes. Divídelo, por favor.",
+"Ein Board darf beim Anlegen höchstens 100.000 Elemente enthalten.": "Un tablero nuevo puede contener como máximo 100.000 elementos.",
+"Es wurden zu viele Dateien mit Schadsoftware gefunden. Der Rest wurde nicht mehr geprüft.": "Se han encontrado demasiados archivos con malware. El resto no se ha comprobado."
 }

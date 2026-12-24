@@ -143,7 +143,7 @@
   }
 
   function findMerges(t, rows, cols) {
-    const out = [];
+    const out = [], taken = Array(rows).fill(0n); // je Zeile ein Bit für jede belegte Spalte
     for (let r = 0; r < Math.min(rows, t.styles.length); r++) {
       const line = t.styles[r];
       if (!Array.isArray(line)) continue;
@@ -151,7 +151,13 @@
         const st = line[c];
         if (!st || (span(st.rs) === 1 && span(st.cs) === 1)) continue;
         const m = [r, c, Math.min(rows, r + span(st.rs)) - 1, Math.min(cols, c + span(st.cs)) - 1];
-        if ((m[2] > r || m[3] > c) && !out.some((o) => overlaps(o, m))) out.push(m);
+        if (m[2] === r && m[3] === c) continue;
+        const bits = ((1n << BigInt(m[3] - c + 1)) - 1n) << BigInt(c);
+        let free = true;
+        for (let y = r; free && y <= m[2]; y++) free = !(taken[y] & bits);
+        if (!free) continue;
+        for (let y = r; y <= m[2]; y++) taken[y] |= bits;
+        out.push(m);
       }
     }
     return out;
@@ -371,7 +377,7 @@
     return out;
   }
 
-  const api = { size, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, withSpan, BORDERS, hasBorders, edge, PROPS };
+  const api = { size, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

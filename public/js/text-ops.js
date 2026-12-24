@@ -17,12 +17,45 @@
 
   function apply(text, ops) {
     let out = String(text ?? '');
+    if (ops.length > FEW) return applyMany(out, ops);
     for (const o of ops) {
       const p = Math.max(0, Math.min(out.length, o.p));
       if (o.i !== undefined) out = out.slice(0, p) + o.i + out.slice(p);
       else out = out.slice(0, p) + out.slice(p + o.d);
     }
     return out;
+  }
+
+  // Viele Schritte: Der Text bleibt in Stücken und wird erst am Ende zusammengesetzt, statt für jeden Schritt neu
+  const FEW = 4;
+  function applyMany(text, ops) {
+    const parts = [text];
+    let length = text.length;
+    // Grenze zwischen zwei Stücken an Stelle p schaffen; liefert die Nummer des Stücks dahinter
+    const cut = (p) => {
+      let i = 0;
+      while (i < parts.length && p >= parts[i].length) p -= parts[i++].length;
+      if (p > 0) {
+        parts.splice(i, 1, parts[i].slice(0, p), parts[i].slice(p));
+        i++;
+      }
+      return i;
+    };
+    for (const o of ops) {
+      const p = Math.max(0, Math.min(length, o.p));
+      if (o.i !== undefined) {
+        if (!o.i) continue;
+        parts.splice(cut(p), 0, o.i);
+        length += o.i.length;
+      } else {
+        const end = Math.min(length, p + o.d);
+        if (end <= p) continue;
+        const from = cut(p);
+        parts.splice(from, cut(end) - from);
+        length -= end - p;
+      }
+    }
+    return parts.join('');
   }
 
   /** Schritte von a nach b. caret: Cursor in b; legt bei gleichen Nachbarzeichen fest, wo getippt wurde. */
@@ -200,18 +233,36 @@
     return left + right ? [{ p: Math.min(a.p, b.p), d: left + right }] : [];
   }
 
-  /** Zwei gleichzeitige Listen: liefert [A nach B, B nach A]. A steht bei gleicher Stelle hinter B. */
-  function transform(A, B) {
+  /**
+   * Zwei gleichzeitige Listen: liefert [A nach B, B nach A]. A steht bei gleicher Stelle hinter B. Gerechnet wird Schritt für Schritt: Jeder aus A geht
+   * durch alle aus B, und was dabei aus B wird, gilt für den nächsten aus A. budget: { left } begrenzt die Zahl der Rechnungen über mehrere Aufrufe; ist
+   * sie aufgebraucht, ist das Ergebnis null.
+   */
+  function transform(A, B, budget = null) {
     if (!A.length || !B.length) return [A, B];
-    if (A.length === 1 && B.length === 1) return [step(A[0], B[0], true), step(B[0], A[0], false)];
-    if (A.length > 1) {
-      const [a1, b1] = transform(A.slice(0, 1), B);
-      const [a2, b2] = transform(A.slice(1), b1);
-      return [[...a1, ...a2], b2];
+    const out = [];
+    let theirs = B;
+    for (const a of A) {
+      let mine = [a];
+      const next = [];
+      for (const b of theirs) {
+        if (budget && (budget.left -= Math.max(1, mine.length)) < 0) return null;
+        if (!mine.length) next.push(b);
+        else if (mine.length === 1) {
+          next.push(...step(b, mine[0], false));
+          mine = step(mine[0], b, true);
+        } else {
+          // a ist unterwegs in mehrere Stücke zerfallen
+          const both = transform(mine, [b], budget);
+          if (!both) return null;
+          mine = both[0];
+          next.push(...both[1]);
+        }
+      }
+      for (const m of mine) out.push(m);
+      theirs = next;
     }
-    const [a1, b1] = transform(A, B.slice(0, 1));
-    const [a2, b2] = transform(a1, B.slice(1));
-    return [a2, [...b1, ...b2]];
+    return [out, theirs];
   }
 
   /** Cursor über Schritte verschieben. Text direkt am Cursor schiebt ihn nicht: Die eigene Eingabe geht dort weiter.

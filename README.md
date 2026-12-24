@@ -464,7 +464,7 @@ Environment variables (with Docker in the `.env`):
 | `KRB5_KTNAME` | `/etc/krb5.keytab` | Keytab for Kerberos, see [sign-in](docs/authentication.md) |
 | `BACKUP_DIR` | `/backups` (Docker) | Directory for backups before database upgrades; empty = no backup |
 | `BACKUP_KEEP` | `10` | Number of backups kept |
-| `APP_MEMORY_LIMIT` | `0` | Memory limit for the app container, e.g. `2g` (`0` = none, Docker Compose only) |
+| `APP_MEMORY_LIMIT` | `0` | Memory limit for the app container, e.g. `2g` (`0` = none, Docker Compose only). The limits for large requests at the same time follow it. 1 GB is enough for files up to 100 MB, for larger ones 2 GB is better |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` skips the backup (not recommended) |
 | `ALLOW_DOWNGRADE` | `0` | `1` allows an older version to start on a newer database (not recommended) |
 | `LOG_LEVEL` | `info` | Log level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; can be changed at runtime in the administration |
@@ -894,6 +894,7 @@ lib/
   template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
   side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
+  budget.js            Vorrat an Arbeitsspeicher für Anfragen und Antworten, je Person und gesamt
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge (webm.js: Kamerabild und Ton neu verpacken und kürzen)
   sanitize.js          Prüfung von Board-Elementen

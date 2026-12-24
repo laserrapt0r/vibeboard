@@ -16,7 +16,7 @@ const setup = require('./lib/setup');
 const versions = require('./lib/version');
 const createShutdown = require('./lib/shutdown');
 const { Router } = require('./lib/router');
-const { isConnectionError, HttpError, bodyDeadline, BODY_LIMITS, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
+const { isConnectionError, HttpError, bodyDeadline, releaseBody, watchReceiver, BODY_LIMITS, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
 const pkg = require('./package.json');
 const settings = require('./lib/settings');
 const legalHold = require('./lib/legal-hold');
@@ -219,6 +219,7 @@ async function handle(req, res, reqId) {
   });
   securityHeaders(req, res);
   bodyDeadline(req, res);
+  watchReceiver(res);
   req._res = res; // für die Kopfzeile zur Leerlaufgrenze (lib/auth.js)
   try {
     const url = new URL(req.url, 'http://localhost');
@@ -250,6 +251,8 @@ async function handle(req, res, reqId) {
     // Die Request-ID hilft, eine Fehlermeldung im Protokoll wiederzufinden
     if (!res.headersSent) json(res, e.status || 500, e.status && e.status < 500 ? { error: i18n.tr(e.message), ...(e.code ? { code: e.code } : {}) } : { error: i18n.tr('Interner Serverfehler'), requestId: reqId }, { ...([408, 413].includes(e.status) ? { Connection: 'close' } : {}), ...(e.status === 429 && e.retryAfter ? { 'Retry-After': String(e.retryAfter) } : {}) });
     else res.end();
+  } finally {
+    releaseBody(req); // Erst jetzt arbeitet niemand mehr mit dem Inhalt
   }
 }
 

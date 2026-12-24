@@ -25,6 +25,7 @@
   - Betrachter können nicht importieren.
   - Geändert in 4.16.0: Exportieren und Importieren sind im Boardmenü getrennt. „Inhalte aus Datei importieren“ erzeugt bearbeitbare Elemente, „Datei als Anhang einfügen“ legt die Datei selbst ab. Betrachter sehen „Importieren“ nicht.
   - Geändert in 4.55.2: Export und Import nennen, was fehlt: Inhalte von Dateianhängen, Bilder und Sprachnachrichten in Kommentaren, Sprechernotizen, beim Import außerdem Kommentare (in ein bestehendes Board), ungültige oder doppelte Elemente, abgewiesene Bilder sowie Kartenfelder, Ebenen und Labels über der Höchstzahl. Fehlt nichts, erscheint kein Dialog. Die Zahl der Sprechernotizen erfährt nur, wer das Board bearbeiten darf.
+  - Geändert in 4.55.3: Ein Board darf beim Anlegen höchstens 100.000 Elemente enthalten. Große Importe dürfen über langsame Leitungen länger als eine Minute dauern, solange stetig etwas ankommt.
 
 ### REQ-IO-004 Vorschaubilder
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt

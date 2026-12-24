@@ -473,7 +473,7 @@ Variables d'environnement (avec Docker, dans le `.env`) :
 | `CREDENTIALS_KEY_OLD` | – | Uniquement lors du changement de clé : l’ancienne `CREDENTIALS_KEY` |
 | `BACKUP_DIR` | `/backups` (Docker) | Répertoire des sauvegardes avant les mises à jour de la base de données ; vide = pas de sauvegarde |
 | `BACKUP_KEEP` | `10` | Nombre de sauvegardes conservées |
-| `APP_MEMORY_LIMIT` | `0` | Limite de mémoire du conteneur de l’application, p. ex. `2g` (`0` = aucune, Docker Compose uniquement) |
+| `APP_MEMORY_LIMIT` | `0` | Limite de mémoire du conteneur de l’application, p. ex. `2g` (`0` = aucune, Docker Compose uniquement). Les limites pour les grandes requêtes simultanées en dépendent aussi. 1 Go suffit pour des fichiers jusqu’à 100 Mo ; au-delà, 2 Go sont préférables |
 | `BACKUP_BEFORE_UPGRADE` | `1` | `0` ignore la sauvegarde (déconseillé) |
 | `ALLOW_DOWNGRADE` | `0` | `1` autorise le démarrage d'une version plus ancienne sur une base de données plus récente (déconseillé) |
 | `LOG_LEVEL` | `info` | Niveau de journalisation : `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent` ; modifiable à l'exécution dans l'administration |
@@ -907,6 +907,7 @@ lib/
   template-package.js, template-package-worker.js  Vorlagenpakete ausgeben und einlesen
   side-process.js      Rechnen mit fremden Daten in einem eigenen Prozess mit Speicher- und Zeitgrenze
   send-stored.js, gate.js  Dateien stückweise ausliefern, gleichzeitige Vorgänge begrenzen
+  budget.js            Vorrat an Arbeitsspeicher für Anfragen und Antworten, je Person und gesamt
   branding.js          Erscheinungsbild: Logo, Kopfzeile, Willkommenstext, Hilfe-Link
   recordings.js        Aufgezeichnete Rundgänge (webm.js: Kamerabild und Ton neu verpacken und kürzen)
   sanitize.js          Prüfung von Board-Elementen

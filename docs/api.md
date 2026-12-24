@@ -219,7 +219,9 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 | 413 | `too_large` | more than 1 MB, or 12 MB when creating an element |
 | 422 | `idempotency_key_reused` | this `Idempotency-Key` belongs to a different request |
 | 422 | `upload_rejected` | the image was refused by the upload check |
+| 413 | `too_many_parts` | the JSON consists of too many single values |
 | 429 | `rate_limited` | too many requests |
+| 429 | `busy` | the server has no memory to spare right now, nothing was carried out. Try again after `Retry-After` seconds |
 | 500 | `internal` | an error on the server |
 
 ## Archived boards

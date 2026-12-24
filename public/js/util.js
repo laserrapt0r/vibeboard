@@ -624,6 +624,17 @@ export async function api(url, opts = {}) {
 // Diese beiden fragen gerade, wer angemeldet ist, und abmelden soll sich jede Person können
 const ANYONE = new Set(['/api/auth/me', '/api/auth/idle', '/api/auth/logout']);
 
+/** fetch, das es von selbst noch einmal versucht, solange der Server gerade voll ist und nichts ausgeführt hat (busy in lib/http.js), höchstens gut eine Minute lang */
+export async function patientFetch(url, opts = {}) {
+  let r = await fetch(url, opts);
+  for (let tries = 0; r.status === 429 && tries < 8 && (await r.clone().json().catch(() => null))?.code === 'busy'; tries++) {
+    await new Promise((next) => setTimeout(next, (Number(r.headers.get('Retry-After')) || 5) * 1000 * (1 + Math.random())));
+    if (opts.signal?.aborted) break;
+    r = await fetch(url, opts);
+  }
+  return r;
+}
+
 // as: Kennung der Person, für die die Anfrage gilt (sonst die des offenen Boards)
 async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
   const opts = { method, signal, headers: { 'X-Vibeboard': '1', ...(as ? { 'X-Vibeboard-User': as } : ANYONE.has(url) && method !== 'PATCH' ? {} : personHeader()) }, credentials: 'same-origin' };
@@ -634,7 +645,7 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
       opts.body = JSON.stringify(body);
     }
   }
-  const r = await fetch(url, opts);
+  const r = await patientFetch(url, opts);
   noteIdle(r);
   if (r.status === 401 && !url.startsWith('/api/auth/')) {
     if (idleOver || idle?.signedOut()) throw Object.assign(new Error(T('Nicht angemeldet')), { code: 'auth' });

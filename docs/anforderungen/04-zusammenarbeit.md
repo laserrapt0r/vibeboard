@@ -154,6 +154,7 @@
   - Löschen dürfen die aufzeichnende Person und der Besitzer. Andere Teilnehmende sehen neue oder gelöschte Aufzeichnungen sofort in der Liste.
   - Geändert in 4.55.0: Die Wiedergabe lässt sich beschleunigen und verlangsamen (0,75- bis 2-fach). Scheitert das Speichern, bleibt die Aufnahme für einen neuen Versuch erhalten. Endet die Sitzung wegen Untätigkeit, hält die Aufnahme an. Kamerabild und Kürzen: REQ-COLLAB-035 und REQ-COLLAB-036.
   - Geändert in 4.55.2: Beim Verlassen der Seite fragt der Browser auch während einer laufenden Aufnahme nach.
+  - Geändert in 4.55.3: Höchstens vier Aufzeichnungen werden zugleich hochgeladen, je Person eine; weitere warten kurz, und der Browser versucht es von selbst noch einmal. Zeitspuren mit zu vielen Ereignissen lehnt der Server ab.
 
 ### REQ-COLLAB-013 Speicherstatus
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
