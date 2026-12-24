@@ -1145,6 +1145,7 @@ importInput.addEventListener('change', async () => {
     }
     // Vor dem Öffnen zeigen, was der Datei fehlt oder nicht übernommen wurde
     if (!foreign) await showGaps(T('Import abgeschlossen'), T('Das Board ist angelegt. Das fehlt darin:'), { ...b.skipped, images: b.rejected?.length || 0 });
+    else if (b.skipped?.tooLarge) await showGaps(T('Import abgeschlossen'), T('Das Board ist angelegt. Das fehlt darin:'), { tooLarge: b.skipped.tooLarge });
     if (foreign?.notes?.length) await (await import('./import-file.js')).showNotes(foreign.elements.length, foreign.notes);
     // Lange genug zu lesen, bevor das Board öffnet
     if (foreign?.skipped) {
@@ -1182,11 +1183,14 @@ importInput.addEventListener('change', async () => {
   loadInvitations();
   loadTrash(true);
   legalFooter().then((f) => document.getElementById('footer').append(f));
+  // Antwortet der Server langsam, folgt die nächste Auffrischung erst nach der laufenden, spätestens aber nach zwei Minuten
+  let since = 0;
   setInterval(() => {
-    load(true);
-    loadTasks(true);
-    loadInvitations(true);
-    refreshBell();
+    if (since && Date.now() - since < 120000) return;
+    const mine = since = Date.now();
+    Promise.allSettled([load(true), loadTasks(true), loadInvitations(true), refreshBell()]).then(() => {
+      if (since === mine) since = 0;
+    });
   }, 30000);
   setInterval(loadFeed, 60000);
 })();

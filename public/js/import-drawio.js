@@ -92,19 +92,34 @@ const wrapper = (c) => (['object', 'UserObject'].includes(c.parentNode.nodeName)
 const cellId = (c) => c.getAttribute('id') || wrapper(c)?.getAttribute('id');
 const cellValue = (c) => c.getAttribute('value') ?? wrapper(c)?.getAttribute('label') ?? '';
 
+/** Lage auf der Seite: cells ist eine Map Kennung → Zelle, die Antwort eine Funktion Kennung → { x, y } */
+export function originsOf(cells, place = geometry) {
+  const known = new Map();
+  return (id) => {
+    const chain = new Set();
+    let at = id;
+    // Verweisen beschädigte Dateien im Kreis aufeinander, endet die Kette beim ersten Element, das schon dabei ist
+    while (!known.has(at) && !chain.has(at) && cells.get(at)?.getAttribute('vertex') === '1') {
+      chain.add(at);
+      at = cells.get(at).getAttribute('parent');
+    }
+    let p = known.get(at) || { x: 0, y: 0 };
+    for (const k of [...chain].reverse()) {
+      const g = place(cells.get(k));
+      p = { x: p.x + g.x, y: p.y + g.y };
+      known.set(k, p);
+    }
+    return p;
+  };
+}
+
 async function readPage(model, offsetX) {
   const cells = [...model.querySelectorAll('mxCell')];
   const info = new Map(cells.map((c) => [cellId(c), c]));
   const out = [];
   const ids = new Map();
   // Kinder geben ihre Position relativ zum Eltern-Element an
-  const origin = (id) => {
-    const c = info.get(id);
-    if (!c || c.getAttribute('vertex') !== '1') return { x: 0, y: 0 };
-    const g = geometry(c);
-    const p = origin(c.getAttribute('parent'));
-    return { x: p.x + g.x, y: p.y + g.y };
-  };
+  const origin = originsOf(info);
   const vertices = cells.filter((c) => c.getAttribute('vertex') === '1');
   const labels = new Map();
   for (const c of vertices) {

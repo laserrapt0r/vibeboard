@@ -1,7 +1,7 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
 import { T, LOCALE, DEC } from './i18n.js';
 import { STATUS, statusOf } from './board-status.js';
-import { esc, FONT, fontOf, fontStack, wrap, fitText, measure, contrastRatio, contrastText, inkOn, luminance, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
+import { esc, FONT, fontOf, fontStack, wrap, fitText, neverFits, measure, shorten, shortenStart, drawn, contrastRatio, contrastText, inkOn, luminance, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
 import { tokenize, THEMES, MAX_LINES } from './highlight.js';
 import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_ROUND, CATALOG_HIT, CATALOG_BESIDE, CATALOG_COLUMNS, CATALOG_VERTICAL, CATALOG_OUTLINES, CATALOG_OUTLINE_OF, catalogTextBox,
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
@@ -79,7 +79,9 @@ export function textLayout(el, box) {
   // Notizen und Formen wachsen nicht mit: Mehrzeiliger Text wird so wenig wie nötig kleiner, statt aus der Form zu laufen.
   // Eine einzelne Zeile bleibt: Flache Formen sind oft knapp so hoch wie ihre Schrift.
   if ((el.type === 'sticky' || el.type === 'shape') && lines.length > 1 && lines.length * size * LH > box.h) {
+    const never = neverFits(text, bold, italic, font);
     for (let s = size - 1; s >= 6; s -= Math.max(1, Math.round(s * 0.06))) {
+      if (s > 6 && never(box.w, box.h, s, LH)) continue;
       const next = wrap(text, box.w, s, bold, italic, true, runs, font);
       if (next.length * s * LH <= box.h || s <= 6) return { size: s, lines: next, bold, italic, ...rich };
     }
@@ -445,7 +447,8 @@ const DRAW = {
     const hb = rackHead(h), bb = rackBase(h), rw = Math.max(6, Math.min(w * 0.07, 16));
     const top = y + hb, bot = y + h - bb;
     let holes = '';
-    const step = 12, n = Math.floor((bot - top - 6) / step), hs = Math.max(1.5, Math.min(rw * 0.25, 3));
+    // Ab etwa 6000 Punkten Höhe rücken die Löcher auseinander, statt mehr zu werden
+    const n = Math.max(0, Math.min(MAX_HOLES, Math.floor((bot - top - 6) / 12))), step = n < MAX_HOLES ? 12 : (bot - top - 6) / n, hs = Math.max(1.5, Math.min(rw * 0.25, 3));
     for (let i = 0; i < n; i++) {
       const cy = top + 6 + i * step + step / 2;
       holes += rectD(x + rw / 2 - hs / 2, cy - hs / 2, hs, hs) + ' ' + rectD(x + w - rw / 2 - hs / 2, cy - hs / 2, hs, hs) + ' ';
@@ -810,18 +813,25 @@ export function mindFold(elements) {
   }
   const hidden = new Set(), count = new Map();
   if (!anyCollapsed) return { hidden, kids, count };
-  for (const el of byId.values()) {
-    if (el.collapsed !== true || !kids.has(el.id)) continue;
-    const seen = new Set([el.id]);
-    const stack = [...kids.get(el.id)];
+  const roots = [...byId.values()].filter((el) => el.collapsed === true && kids.has(el.id)).map((el) => el.id);
+  const sizes = branchSizes(kids, roots);
+  const done = new Set(); // hier ist alles darunter schon verborgen
+  let steps = FOLD_STEPS;
+  for (const root of roots) {
+    // Ein gewöhnlicher Ast: jeder Knoten hat einen Elternknoten. Was ein anderer Ast schon verborgen hat, muss er nicht noch einmal durchgehen.
+    const plain = sizes.get(root) !== null || steps <= 0;
+    const seen = new Set([root]);
+    const stack = [...kids.get(root)];
     while (stack.length) {
       const id = stack.pop();
-      if (seen.has(id)) continue;
+      if (seen.has(id) || (plain && done.has(id))) continue;
       seen.add(id);
       hidden.add(id);
-      stack.push(...(kids.get(id) || []));
+      if (plain) done.add(id);
+      else steps--;
+      for (const k of kids.get(id) || []) stack.push(k);
     }
-    count.set(el.id, seen.size - 1);
+    count.set(root, sizes.get(root) ?? seen.size - 1);
   }
   if (!hidden.size) return { hidden, kids, count };
   for (const el of byId.values()) {
@@ -829,6 +839,31 @@ export function mindFold(elements) {
     else if (rides(el) && hidden.has(el.anchor.id)) hidden.add(el.id);
   }
   return { hidden, kids, count };
+}
+
+// Zahl der Unterknoten je Knoten unterhalb von roots, jeder Knoten einmal gerechnet. null, wo Knoten mehrere Eltern haben oder im Kreis
+// hängen: Dort zählte die Summe doppelt.
+const FOLD_STEPS = 300000;
+function branchSizes(kids, roots) {
+  const parents = new Map(), sizes = new Map();
+  for (const list of kids.values()) for (const id of new Set(list)) parents.set(id, (parents.get(id) || 0) + 1);
+  for (const root of roots) {
+    const stack = [root];
+    while (stack.length) {
+      const id = stack.at(-1), list = new Set(kids.get(id) || []);
+      if (!sizes.has(id)) {
+        sizes.set(id, undefined); // gerade in Arbeit
+        for (const k of list) if (!sizes.has(k)) stack.push(k);
+        continue;
+      }
+      stack.pop();
+      if (sizes.get(id) !== undefined) continue;
+      let n = 0;
+      for (const k of list) n = n === null || parents.get(k) > 1 || sizes.get(k) == null ? null : n + 1 + sizes.get(k);
+      sizes.set(id, n);
+    }
+  }
+  return sizes;
 }
 
 /** Haftet dieses Element an einem anderen und wandert mit ihm? Kommentare und Klebepunkte. */
@@ -892,6 +927,25 @@ export const webUrl = (v) => (typeof v === 'string' && v.length <= 4096 && WEB_R
 
 // Überschrift eines Textfelds: Ebene 1 bis 5 oder 0. Gleiche Regel in lib/sanitize.js.
 export const headingLevel = (el) => (el.type === 'text' && Number.isInteger(el.level) && el.level >= 1 && el.level <= 5 ? el.level : 0);
+
+// Ältere Boards enthalten Werte weit über den heutigen Grenzen des Servers (element-limits.js). Gezeichnet wird dann nur ein Teil, damit ein
+// einzelnes Element das Board nicht anhält. Am Element selbst ändert sich nichts: Es bleibt vollständig gespeichert, auswählbar und löschbar.
+const MAX_HOLES = 500, MAX_LINE_TEXT = 5000, MAX_PEN_POINTS = 50000;
+const ONE_LINERS = ['title', 'label', 'status', 'key', 'assignee', 'author', 'name', 'char'];
+export function drawable(el) {
+  const cut = {};
+  for (const k of ONE_LINERS) if (typeof el[k] === 'string' && el[k].length > MAX_LINE_TEXT + 1) cut[k] = drawn(el[k], MAX_LINE_TEXT);
+  if (typeof el.text === 'string' && el.type !== 'code') {
+    const text = drawn(el.text);
+    if (text !== el.text) cut.text = text;
+  }
+  if (Array.isArray(el.tags) && el.tags.some((t) => String(t).length > MAX_LINE_TEXT + 1)) cut.tags = el.tags.map((t) => drawn(String(t), MAX_LINE_TEXT));
+  if (el.type === 'pen' && el.points.length > MAX_PEN_POINTS) {
+    const every = Math.ceil(el.points.length / MAX_PEN_POINTS);
+    cut.points = el.points.filter((_, i) => i % every === 0 || i === el.points.length - 1);
+  }
+  return Object.keys(cut).length ? { ...el, ...cut } : el;
+}
 
 export function safeEl(el) {
   const o = { ...el };
@@ -1338,9 +1392,9 @@ export function pressurePath(points, sw) {
     const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
     const r = sw * (0.2 + (p[2] ?? 0.5) * 1.1) / 2;
     left.push([p[0] - (dy / len) * r, p[1] + (dx / len) * r]);
-    right.unshift([p[0] + (dy / len) * r, p[1] - (dx / len) * r]);
+    right.push([p[0] + (dy / len) * r, p[1] - (dx / len) * r]);
   });
-  return `${penPath(left)} ${penPath(right).replace(/^M/, 'L')} Z`;
+  return `${penPath(left)} ${penPath(right.reverse()).replace(/^M/, 'L')} Z`;
 }
 
 /* ---------------- Diagramme aus Tabellen ---------------- */
@@ -1436,7 +1490,7 @@ export function cellNumber(v) {
   let raw = String(v ?? '').trim().replace(/[%€$£¥\s\u00a0]|\b(EUR|USD|CHF|GBP)\b/gi, '');
   const negative = /^\(.*\)$/.test(raw);
   if (negative) raw = raw.slice(1, -1);
-  if (!/^-?[\d.,]*\d[\d.,]*$/.test(raw)) return null;
+  if (!/^-?[\d.,]+$/.test(raw) || !/\d/.test(raw)) return null;
   let s = raw;
   const dots = (s.match(/\./g) || []).length, commas = (s.match(/,/g) || []).length;
   if (dots && commas) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
@@ -1714,11 +1768,7 @@ function scaleSvg(el, env) {
   const cy = y + h - pad - fs * 2.9 - ch;
   const box = { x: x + pad, y: y + pad * 0.7, w: Math.max(1, w - pad * 2), h: Math.max(1, cy - y - pad * 1.1) };
   const line = (tx, ty, text, anchor, fill = '#495057') => (text ? `<text x="${r1(tx)}" y="${r1(ty)}" font-family="${esc(FONT)}" font-size="${r1(fs)}" text-anchor="${anchor}" fill="${fill}">${esc(text)}</text>` : '');
-  const half = (t) => {
-    let out = String(t || '');
-    while (out.length > 1 && measure(out, fs) > w / 2 - pad * 1.5) out = out.slice(0, -2) + '…';
-    return out;
-  };
+  const half = (t) => shorten(String(t || ''), (v) => measure(v, fs) <= w / 2 - pad * 1.5);
   const top = s?.closed ? Math.max(1, ...s.counts) : 1;
   const cells = steps.map((v, i) => {
     const cx = x + pad + i * (cw + gap), mine = !!env.me && !s?.closed && s?.mine === v, n = s?.closed ? s.counts[i] || 0 : 0, bar = (ch * n) / top;
@@ -1735,7 +1785,7 @@ function scaleSvg(el, env) {
 }
 
 export function renderElement(el, env = {}) {
-  el = safeEl(el);
+  el = drawable(safeEl(el));
   return rotated(el, renderPlain(el, env));
 }
 
@@ -1765,7 +1815,7 @@ function stickyTags(el) {
   let tx = el.x + 6, out = '';
   for (let t of tags) {
     const room = el.x + el.w - 4 - tx - fs;
-    while (t.length > 2 && measure(t, fs) > room) t = t.slice(0, -2) + '…';
+    t = shorten(t, (v) => measure(v, fs) <= room, 2);
     const tw = measure(t, fs) + fs;
     if (tx + tw > el.x + el.w - 4) break;
     out += `<rect x="${tx}" y="${el.y + 5}" width="${tw}" height="${fs * 1.5}" rx="${fs * 0.4}" fill="#ffffff" fill-opacity="0.75"/><text x="${tx + fs / 2}" y="${el.y + 5 + fs * 1.1}" font-family="${esc(FONT)}" font-size="${fs}" fill="#495057">${esc(t)}</text>`;
@@ -1993,7 +2043,7 @@ function renderBody(el, env) {
         out += `<path d="M${cx - s * 0.38},${cy - s / 2} h${s * 0.52} l${s * 0.24},${s * 0.24} v${s * 0.76} h${-s * 0.76} Z" fill="#f8f9fa" stroke="${color}" stroke-width="2"/>`;
         out += `<rect x="${cx - s * 0.46}" y="${cy + s * 0.05}" width="${s * 0.92}" height="${s * 0.3}" rx="3" fill="${color}"/><text x="${cx}" y="${cy + s * 0.27}" font-family="${esc(FONT)}" font-size="${s * 0.2}" font-weight="bold" text-anchor="middle" fill="#fff">${label}</text>`;
       }
-      const nl = wrap(el.name || T('Datei'), w - 20, 13, true).slice(0, 1);
+      const nl = wrap(el.name || T('Datei'), w - 20, 13, true, false, false, null, '', 1);
       out += `<line x1="${x}" y1="${y + h - head}" x2="${x + w}" y2="${y + h - head}" stroke="#f1f3f5"/>`;
       out += `<text x="${x + 10}" y="${y + h - head + 18}" font-family="${esc(FONT)}" font-size="13" font-weight="bold" fill="#1a1a1a">${esc(nl[0] || '')}</text>`;
       out += `<text x="${x + 10}" y="${y + h - head + 35}" font-family="${esc(FONT)}" font-size="11" fill="#868e96">${esc(label + ' · ' + fileSize(el.size) + (el.fileId ? '' : T(' · nicht verfügbar')))}</text>`;
@@ -2049,7 +2099,7 @@ function renderBody(el, env) {
       const pic = el.src || button ? Math.max(0, Math.min(h * 0.62, room)) : 0;
       const cid = `link-${el.id}`;
       const cut = (text, size, bold, max) => {
-        const all = wrap(text, inner, size, bold), lines = all.slice(0, Math.max(0, max));
+        const all = wrap(text, inner, size, bold, false, false, null, '', Math.max(0, max) + 1), lines = all.slice(0, Math.max(0, max));
         if (lines.length && all.length > lines.length) lines[lines.length - 1] = lines.at(-1).slice(0, -1) + '…';
         return lines;
       };
@@ -2068,8 +2118,7 @@ function renderBody(el, env) {
       text(cut(el.description || '', 12, false, Math.floor((bottom - ty) / 16) + 1), 12, 16, 'fill="#495057"');
       // Zuerst immer der echte Host: Titel und Seitenname bestimmt die fremde Seite. Ist er zu lang, bleibt sein Ende stehen, dort steht die Domain.
       const host = hostName(el.url);
-      let shown = host;
-      while (shown.length > 4 && measure(`🔗 …${shown}`, 11, false) > inner) shown = shown.slice(1);
+      const shown = shortenStart(host, (v) => measure(`🔗 …${v}`, 11, false) <= inner, 4);
       const site = !host ? T('Adresse fehlt') : shown !== host ? `…${shown}` : el.name && el.name !== host ? `${host} · ${el.name}` : host;
       out += `<text x="${x + pad}" y="${y + h - 9}" font-family="${esc(FONT)}" font-size="11" fill="#666c72">${esc(cut(`🔗 ${site}`, 11, false, 1)[0] || '')}</text></g>`;
       if (button) {
@@ -2120,20 +2169,20 @@ function renderBody(el, env) {
       }
       const tags = cardTags(el);
       let footer = 28 + (tags.length ? 24 : 0);
-      const tlay = { size: 15, bold: true, italic: false, font, lines: wrap(el.title || T('Neue Karte'), w - pad * 2, 15, true, false, false, null, font).slice(0, 3) };
+      const tlay = { size: 15, bold: true, italic: false, font, lines: wrap(el.title || T('Neue Karte'), w - pad * 2, 15, true, false, false, null, font, 3) };
       out += textSvg({ x: x + pad, y: top, w: w - pad * 2, h: 60 }, tlay, { align: 'left', valign: 'top', color: '#1a1a1a' });
       const ty = top + tlay.lines.length * 15 * LH + 6;
       // Eigene Felder über den Schlagwörtern, so viele wie hineinpassen. Sie gehen der Beschreibung vor.
       const shown = cardValues(el).filter((v) => v.field.show).slice(0, Math.max(0, Math.floor((y + h - footer - 8 - ty) / 16)));
       shown.forEach(({ field, text }, i) => {
-        const line = wrap(`${field.name}: ${text}`, w - pad * 2, 12, false, false, false, null, font)[0] || '';
+        const line = wrap(`${field.name}: ${text}`, w - pad * 2, 12, false, false, false, null, font, 1)[0] || '';
         const cut = line.length < field.name.length + 2 + text.length ? line.trimEnd() + ' …' : line;
         out += `<text x="${x + pad}" y="${y + h - footer - 8 - (shown.length - 1 - i) * 16}" font-family="${esc(fontStack(font))}" font-size="12" fill="#495057">${esc(cut)}<title>${esc(`${field.name}: ${text}`)}</title></text>`;
       });
       footer += shown.length * 16;
       if (el.description) {
         const maxL = Math.max(0, Math.floor((y + h - footer - 12 - ty) / (13 * LH)));
-        const dl = wrap(el.description, w - pad * 2, 13, false, false, false, null, font).slice(0, maxL);
+        const dl = wrap(el.description, w - pad * 2, 13, false, false, false, null, font, maxL).slice(0, maxL);
         out += textSvg({ x: x + pad, y: ty, w: w - pad * 2, h: 200 }, { size: 13, lines: dl, font }, { align: 'left', valign: 'top', color: '#666666' });
       }
       const fy = y + h - 28;
@@ -2159,8 +2208,7 @@ function renderBody(el, env) {
       const prW = prio ? chip(prio.icon + ' ' + prio.label, true) + 6 : 0;
       if (el.status) {
         const maxW = Math.max(0, right - fx - ptW - prW - 6);
-        let label = String(el.status);
-        while (label.length > 1 && chip(label, true) > maxW) label = label.slice(0, -2) + '…';
+        const label = shorten(String(el.status), (v) => chip(v, true) <= maxW);
         if (chip(label, true) <= maxW) {
           const sw = chip(label, true);
           out += `<rect x="${fx}" y="${fy}" width="${sw}" height="18" rx="9" fill="${color}" fill-opacity="0.15"/><text x="${fx + 7}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="11" font-weight="bold" fill="${color}">${esc(label)}</text><title>${esc(el.status)}</title>`;
@@ -2240,7 +2288,7 @@ function renderBody(el, env) {
           }
           // Was nicht in die Zeile passt, läuft nicht über die Nachbarn: Der volle Text steht beim Bearbeiten
           const fits = Math.max(1, Math.floor(box.h / (st.size * LH)));
-          const all = wrap(t, box.w, st.size, st.bold, st.italic);
+          const all = wrap(t, box.w, st.size, st.bold, st.italic, false, null, '', fits + 1);
           const lines = all.length > fits ? [...all.slice(0, fits - 1), String(all[fits - 1]).replace(/.{0,2}$/u, '…')] : all;
           out += textSvg(box, { size: st.size, bold: st.bold, italic: st.italic, lines },
             { align: st.align, valign: st.valign, color: st.color, underline: st.underline, strike: st.strike });

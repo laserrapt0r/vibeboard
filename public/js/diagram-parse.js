@@ -50,6 +50,7 @@ const BRACKETS = [
 
 export const MAX_NODES = 400;
 export const MAX_EDGES = 1000;
+const tooManyEdges = () => new Error(T`Höchstens ${MAX_EDGES} Verbindungen je Diagramm`);
 const MAX_TEXT = 200000, MAX_STEPS = 2000, MAX_PARTS = 100;
 
 const SHAPE_STYLE = {
@@ -179,6 +180,7 @@ export function parseFlowchart(text) {
       let next;
       [next, i] = parseGroup(line, i, nodes, order);
       for (const g of stack) next.forEach((id) => g.ids.add(id));
+      if (edges.length + prev.length * next.length > MAX_EDGES) throw tooManyEdges();
       for (const a of prev) for (const b of next) edges.push({ from: a, to: b, ...e });
       prev = next;
     }
@@ -435,7 +437,7 @@ export function layoutSequence({ parts, steps, auto }) {
 
 // Knoten zählen schon beim Lesen; Verbindungen und Rahmen ohne Grenze legten das Board lahm
 function bounded(g) {
-  if (g.edges.length > MAX_EDGES) throw new Error(T`Höchstens ${MAX_EDGES} Verbindungen je Diagramm`);
+  if (g.edges.length > MAX_EDGES) throw tooManyEdges();
   if (g.groups.length > MAX_NODES) throw new Error(T`Höchstens ${MAX_NODES} Knoten je Diagramm`);
   return layoutFlowchart(g);
 }

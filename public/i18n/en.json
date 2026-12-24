@@ -7018,5 +7018,13 @@
 "Auf einem Board sind höchstens 200 Prüfungen möglich. Entferne zuerst abgeschlossene.": "A board can have at most 200 reviews. Remove completed ones first.",
 "Gerade werden viele Dateien umgewandelt. Bitte versuche es gleich noch einmal.": "Many files are being converted right now. Please try again in a moment.",
 "Gerade wird sehr viel gesucht. Bitte versuche es gleich noch einmal.": "Many searches are running right now. Please try again in a moment.",
-"Der Dienst antwortet mit zu vielen Daten. Bitte grenze die Abfrage ein.": "The service returns too much data. Please narrow the query."
+"Der Dienst antwortet mit zu vielen Daten. Bitte grenze die Abfrage ein.": "The service returns too much data. Please narrow the query.",
+"1 Element wurde nicht eingefügt: Sein Text ist zu lang, oder es ist zu groß oder liegt zu weit außen.": "1 element was not inserted: its text is too long, or it is too large or too far out.",
+"{0} Elemente wurden nicht eingefügt: Ihr Text ist zu lang, oder sie sind zu groß oder liegen zu weit außen.": "{0} elements were not inserted: their text is too long, or they are too large or too far out.",
+"1 Element mit zu langem Text, zu vielen Punkten oder einer Lage weit außerhalb": "1 element with text that is too long, too many points or a position far out",
+"{0} Elemente mit zu langem Text, zu vielen Punkten oder einer Lage weit außerhalb": "{0} elements with text that is too long, too many points or a position far out",
+"Nicht übernommen: Ein Text ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "Not applied: a text is too long, or an element is too large or too far out.",
+"Ein Label darf höchstens {0} Zeichen lang sein.": "A label can be at most {0} characters long.",
+"Zu lang: Hier sind höchstens {0} Zeichen möglich.": "Too long: at most {0} characters are possible here.",
+"Das Element ist zu groß oder liegt zu weit außen.": "The element is too large or too far out."
 }

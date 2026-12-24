@@ -7018,5 +7018,13 @@
 "Auf einem Board sind höchstens 200 Prüfungen möglich. Entferne zuerst abgeschlossene.": "Un tablero admite como máximo 200 revisiones. Elimina primero las finalizadas.",
 "Gerade werden viele Dateien umgewandelt. Bitte versuche es gleich noch einmal.": "Ahora mismo se están convirtiendo muchos archivos. Vuelve a intentarlo en un momento.",
 "Gerade wird sehr viel gesucht. Bitte versuche es gleich noch einmal.": "Ahora mismo se están haciendo muchas búsquedas. Vuelve a intentarlo en un momento.",
-"Der Dienst antwortet mit zu vielen Daten. Bitte grenze die Abfrage ein.": "El servicio devuelve demasiados datos. Limita la consulta."
+"Der Dienst antwortet mit zu vielen Daten. Bitte grenze die Abfrage ein.": "El servicio devuelve demasiados datos. Limita la consulta.",
+"1 Element wurde nicht eingefügt: Sein Text ist zu lang, oder es ist zu groß oder liegt zu weit außen.": "No se insertó 1 elemento: su texto es demasiado largo, o es demasiado grande o está demasiado lejos.",
+"{0} Elemente wurden nicht eingefügt: Ihr Text ist zu lang, oder sie sind zu groß oder liegen zu weit außen.": "No se insertaron {0} elementos: su texto es demasiado largo, o son demasiado grandes o están demasiado lejos.",
+"1 Element mit zu langem Text, zu vielen Punkten oder einer Lage weit außerhalb": "1 elemento con un texto demasiado largo, demasiados puntos o una posición muy alejada",
+"{0} Elemente mit zu langem Text, zu vielen Punkten oder einer Lage weit außerhalb": "{0} elementos con un texto demasiado largo, demasiados puntos o una posición muy alejada",
+"Nicht übernommen: Ein Text ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "No aplicado: un texto es demasiado largo, o un elemento es demasiado grande o está demasiado lejos.",
+"Ein Label darf höchstens {0} Zeichen lang sein.": "Una etiqueta puede tener como máximo {0} caracteres.",
+"Zu lang: Hier sind höchstens {0} Zeichen möglich.": "Demasiado largo: aquí caben como máximo {0} caracteres.",
+"Das Element ist zu groß oder liegt zu weit außen.": "El elemento es demasiado grande o está demasiado lejos."
 }

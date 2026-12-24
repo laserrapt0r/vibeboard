@@ -7018,5 +7018,13 @@
 "Auf einem Board sind höchstens 200 Prüfungen möglich. Entferne zuerst abgeschlossene.": "Un tableau peut contenir au maximum 200 vérifications. Supprime d’abord celles qui sont terminées.",
 "Gerade werden viele Dateien umgewandelt. Bitte versuche es gleich noch einmal.": "Beaucoup de fichiers sont en cours de conversion. Réessaie dans un instant.",
 "Gerade wird sehr viel gesucht. Bitte versuche es gleich noch einmal.": "Beaucoup de recherches sont en cours. Réessaie dans un instant.",
-"Der Dienst antwortet mit zu vielen Daten. Bitte grenze die Abfrage ein.": "Le service renvoie trop de données. Restreins la requête."
+"Der Dienst antwortet mit zu vielen Daten. Bitte grenze die Abfrage ein.": "Le service renvoie trop de données. Restreins la requête.",
+"1 Element wurde nicht eingefügt: Sein Text ist zu lang, oder es ist zu groß oder liegt zu weit außen.": "1 élément n’a pas été inséré : son texte est trop long, ou il est trop grand ou trop éloigné.",
+"{0} Elemente wurden nicht eingefügt: Ihr Text ist zu lang, oder sie sind zu groß oder liegen zu weit außen.": "{0} éléments n’ont pas été insérés : leur texte est trop long, ou ils sont trop grands ou trop éloignés.",
+"1 Element mit zu langem Text, zu vielen Punkten oder einer Lage weit außerhalb": "1 élément avec un texte trop long, trop de points ou une position très éloignée",
+"{0} Elemente mit zu langem Text, zu vielen Punkten oder einer Lage weit außerhalb": "{0} éléments avec un texte trop long, trop de points ou une position très éloignée",
+"Nicht übernommen: Ein Text ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "Non appliqué : un texte est trop long, ou un élément est trop grand ou trop éloigné.",
+"Ein Label darf höchstens {0} Zeichen lang sein.": "Une étiquette peut comporter au maximum {0} caractères.",
+"Zu lang: Hier sind höchstens {0} Zeichen möglich.": "Trop long : {0} caractères au maximum sont possibles ici.",
+"Das Element ist zu groß oder liegt zu weit außen.": "L’élément est trop grand ou trop éloigné."
 }

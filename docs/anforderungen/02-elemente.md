@@ -79,6 +79,7 @@
   - Stift mit 8 Farben und 5 Stärken; Textmarker halbtransparent; Radierer entfernt Freihandstriche.
   - Striche werden geglättet dargestellt.
   - Geändert in 4.30.0: Der Radierer entfernt wahlweise nur Teile eines Strichs, siehe REQ-ELEM-032.
+  - Geändert in 4.55.3: Ein Strich hat höchstens 50.000 Punkte. Ein längerer Zug wird beim Loslassen zu mehreren Strichen, die aneinander anschließen.
 
 ### REQ-ELEM-007 Frames
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -291,6 +292,7 @@
   - Bezüge gelten innerhalb derselben Tabelle. Diagramme und Exporte nutzen die Ergebnisse. Die Suche findet die Formel, nicht das Ergebnis.
   - Formeln werden nie als Code ausgeführt. Berechnungen sind begrenzt, damit gegenseitige Bezüge ein Board nicht einfrieren. Eine zu tiefe oder zu große Berechnung zeigt `#NUM!`, die Tabelle bleibt sichtbar.
   - Grenze: Schreibt jemand eine Zelle, während eine andere Person im selben Moment davor eine Zeile einfügt, bezieht sich die Zelle auf die alte Position. Alle sehen denselben Stand; er lässt sich rückgängig machen oder korrigieren.
+  - Geändert in 4.55.3: Die Obergrenze an Rechenschritten gilt für die ganze Tabelle und alle Funktionen. Ist sie erreicht, zeigen die übrigen Formeln einen Fehler, alle anderen Zellen ihren Inhalt.
 
 ### REQ-ELEM-022 Panel „Alle Formen“ und Formenpakete
 - **Seit:** 4.18.0 · **Priorität:** Soll · **Status:** umgesetzt

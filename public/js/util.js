@@ -360,43 +360,108 @@ export function blend(fill, under, a) {
 
 const mctx = document.createElement('canvas').getContext('2d');
 const mcache = new Map();
+// Ab dieser Länge wird nicht mehr gemerkt und nicht mehr Wort für Wort gemessen: Beides wüchse mit dem Quadrat der Länge
+const LONG = 300;
+// So viele Zeichen eines Texts zeichnet der Browser höchstens. Mehr nimmt auch der Server nicht mehr an (element-limits.js), ältere Boards enthalten es noch.
+const MAX_DRAWN = 100000;
 
 export function measure(text, size, bold, italic, font = '') {
-  const key = `${size}|${bold ? 1 : 0}${italic ? 1 : 0}${font}|${text}`;
-  let w = mcache.get(key);
+  const short = text.length <= LONG;
+  const key = short ? `${size}|${bold ? 1 : 0}${italic ? 1 : 0}${font}|${text}` : '';
+  let w = short ? mcache.get(key) : undefined;
   if (w === undefined) {
     mctx.font = `${italic ? T('italic ') : ''}${bold ? T('bold ') : ''}${size}px ${fontStack(font)}`;
     w = mctx.measureText(text).width;
+    if (!short) return w;
     if (mcache.size > 20000) mcache.clear();
     mcache.set(key, w);
   }
   return w;
 }
 
+const wholeChars = (s) => s.replace(/[\ud800-\udbff]$/, '');
+
+/** Text zum Zeichnen: Überlanges endet mit „…“. Gespeichert bleibt der ganze Text. */
+export const drawn = (text, max = MAX_DRAWN) => (text.length > max + 1 ? wholeChars(text.slice(0, max)) + '…' : text);
+
+// Größte Zahl von lo bis hi, für die ok gilt. lo gilt immer, und wo ok einmal scheitert, scheitert es auch dahinter.
+function reach(lo, hi, ok) {
+  let bad = hi + 1;
+  for (let step = 1; lo + step < bad; step *= 2) {
+    if (ok(lo + step)) lo += step;
+    else bad = lo + step;
+  }
+  while (bad - lo > 1) {
+    const mid = Math.floor((lo + bad) / 2);
+    if (ok(mid)) lo = mid;
+    else bad = mid;
+  }
+  return lo;
+}
+
+/** Text so weit kürzen, bis fits(Text) gilt, mit „…“ am Ende. Weniger als min Zeichen werden es nie, auch wenn sie nicht passen. */
+export function shorten(text, fits, min = 1) {
+  const n = text.length;
+  if (n <= min || (n <= LONG && fits(text))) return text;
+  const cut = (k) => wholeChars(text.slice(0, k)) + '…';
+  const k = reach(min - 1, n - 2, (i) => fits(cut(i)));
+  return n > LONG && k === n - 2 && fits(text) ? text : cut(k);
+}
+
+/** Wie shorten, nur bleibt das Ende stehen: So viele Zeichen vom Schluss, wie passen, mindestens min */
+export const shortenStart = (text, fits, min = 1) => (text.length <= min || fits(text) ? text : text.slice(-reach(min, text.length - 1, (n) => fits(text.slice(-n)))));
+
 // Wörter dürfen nach einem Bindestrich umbrechen („KI-|Zusammenfassung“)
 const chunksOf = (para) => para.split(' ').flatMap((word, i) => word.split(/(?<=-)(?=.)/).map((t, k) => ({ t, sp: i > 0 && k === 0 })));
 
-function wrapPara(lines, para, maxW, size, bold, italic, font) {
-  let line = '';
-  for (const { t: word, sp } of chunksOf(para)) {
-    const test = line ? line + (sp ? ' ' : '') + word : word;
-    if (measure(test, size, bold, italic, font) <= maxW) {
-      line = test;
+// Einen Absatz (Stellen from bis to im Text) umbrechen. width(a, b) misst eine Stelle, push erhält jede Zeile als [a, b] und sagt, ob es weitergeht.
+// Kurze Zeilen wachsen Wort für Wort. Sehr lange suchen ihr Ende in Sprüngen, sonst würde bei jedem Wort die ganze Zeile neu gemessen.
+function breakLines(text, from, to, max, width, push) {
+  let p = from;
+  const chunks = chunksOf(text.slice(from, to)).map(({ t, sp }) => {
+    if (sp) p++;
+    return [p, p += t.length];
+  });
+  let a = from, b = from; // laufende Zeile, leer bei a === b
+  for (let i = 0; i < chunks.length; i++) {
+    const [s, e] = chunks[i], start = a === b ? s : a;
+    if (e - start > LONG) {
+      const last = reach(i - 1, chunks.length - 1, (k) => width(start, chunks[k][1]) <= max);
+      if (last >= i) {
+        a = start;
+        b = chunks[last][1];
+        i = last;
+        continue;
+      }
+    } else if (width(start, e) <= max) {
+      a = start;
+      b = e;
       continue;
     }
-    if (line) lines.push(line);
-    if (measure(word, size, bold, italic, font) > maxW) {
-      let part = '';
-      for (const ch of word) {
-        if (part && measure(part + ch, size, bold, italic, font) > maxW) {
-          lines.push(part);
-          part = ch;
-        } else part += ch;
+    if (a !== b && !push([a, b])) return;
+    a = s;
+    b = e;
+    if (width(s, e) <= max) continue;
+    // Ein Wort, das allein zu breit ist, bricht zwischen den Zeichen
+    b = s;
+    const whole = (at) => (at < e && /^[\ud800-\udbff][\udc00-\udfff]$/.test(text.slice(at - 1, at + 1)) ? at + 1 : at);
+    while (b < e) {
+      const next = whole(b + 1);
+      if (b > a && next - a > LONG) {
+        const far = reach(b, e, (at) => width(a, whole(at)) <= max);
+        if (far > b) {
+          b = whole(far);
+          continue;
+        }
       }
-      line = part;
-    } else line = word;
+      if (b > a && width(a, next) > max) {
+        if (!push([a, b])) return;
+        a = b;
+      }
+      b = next;
+    }
   }
-  lines.push(line);
+  push(a === b ? null : [a, b]);
 }
 
 /* ---------------- Listen im Text ---------------- */
@@ -419,27 +484,38 @@ export function listItem(line) {
 // lists: Listenpunkte mit hängendem Einzug umbrechen. Folgezeilen beginnen unter dem Text, nicht unter dem Zeichen; ihr Abstand
 // steht in lines.indents (Punkte, nur bei linksbündigem Text sinnvoll). Die erste Zeile behält Einzug und Zeichen als Text.
 // runs: Formatierung einzelner Wörter (siehe text-runs.js); lines.parts sagt dann je Zeile, aus welchen Stellen des Textes sie besteht.
-// font: Schriftart des Elements (siehe FONTS)
-export function wrap(text, maxW, size, bold, italic, lists = false, runs = null, font = '') {
-  if (runs?.length) return wrapRuns(String(text ?? ''), maxW, size, bold, italic, lists, runs, font);
-  const lines = [];
+// Ohne abweichende Formatierung müssen dieselben Zeilen entstehen (scripts/test-runs.js).
+// font: Schriftart des Elements (siehe FONTS). most: Mehr Zeilen braucht der Aufrufer nicht
+export function wrap(text, maxW, size, bold, italic, lists = false, runs = null, font = '', most = Infinity) {
+  text = drawn(String(text ?? ''));
+  const rich = runs?.length ? runs : null;
+  const width = rich ? (a, b) => measureRuns(text, a, b, size, bold, italic, rich, font) : (a, b) => measure(text.slice(a, b), size, bold, italic, font);
+  const parts = [];
   const indents = [];
-  for (const para of String(text ?? '').split('\n')) {
-    if (!para) {
-      lines.push('');
+  const push = (part) => parts.push(part ? [part] : []) < most;
+  let at = 0;
+  for (const line of text.split('\n')) {
+    if (parts.length >= most) break;
+    const from = at, to = at + line.length;
+    at = to + 1;
+    if (!line) {
+      parts.push([]);
       continue;
     }
-    const item = lists ? listItem(para) : null;
-    const hang = item ? measure(item.prefix, size, bold, italic, font) : 0;
-    const start = lines.length;
+    const item = lists ? listItem(line) : null;
+    const body = item ? from + item.prefix.length : from;
+    const hang = item ? width(from, body) : 0;
+    const start = parts.length;
     // Zu schmal für einen Einzug: wie gewöhnlicher Text
     if (item && item.text && hang < maxW * 0.6) {
-      wrapPara(lines, item.text, maxW - hang, size, bold, italic, font);
-      lines[start] = item.prefix + lines[start];
-      for (let i = start + 1; i < lines.length; i++) indents[i] = hang;
-    } else wrapPara(lines, para, maxW, size, bold, italic, font);
+      breakLines(text, body, to, maxW - hang, width, push);
+      parts[start].unshift([from, body]);
+      for (let i = start + 1; i < parts.length; i++) indents[i] = hang;
+    } else breakLines(text, from, to, maxW, width, push);
   }
+  const lines = parts.map((l) => l.map(([a, b]) => text.slice(a, b)).join(''));
   if (indents.length) lines.indents = Array.from({ length: lines.length }, (_, i) => indents[i] || 0);
+  if (rich) lines.parts = parts;
   return lines;
 }
 
@@ -450,62 +526,24 @@ export function measureRuns(text, from, to, size, bold, italic, runs, font = '')
   return w;
 }
 
-// Umbruch wie in wrap und wrapPara, aber auf Stellen im Text statt auf Zeichenketten: Nur so ist bekannt, welche Formatierung wo gilt.
-// Beide Wege müssen ohne abweichende Formatierung dieselben Zeilen liefern (scripts/test-runs.js).
-function wrapRuns(text, maxW, size, bold, italic, lists, runs, font) {
-  const width = (a, b) => measureRuns(text, a, b, size, bold, italic, runs, font);
-  const parts = [];
-  const indents = [];
-  const para = (from, to, max) => {
-    let a = from, b = from; // laufende Zeile, leer bei a === b
-    let p = from;
-    for (const { t, sp } of chunksOf(text.slice(from, to))) {
-      if (sp) p++;
-      const s = p, e = p + t.length;
-      p = e;
-      if (width(a === b ? s : a, e) <= max) {
-        if (a === b) a = s;
-        b = e;
-        continue;
-      }
-      if (a !== b) parts.push([[a, b]]);
-      a = s;
-      b = e;
-      if (width(s, e) <= max) continue;
-      b = s;
-      for (const ch of t) {
-        if (b > a && width(a, b + ch.length) > max) {
-          parts.push([[a, b]]);
-          a = b;
-        }
-        b += ch.length;
-      }
-    }
-    parts.push(a === b ? [] : [[a, b]]);
-  };
-  let at = 0;
-  for (const line of text.split('\n')) {
-    const from = at, to = at + line.length;
-    at = to + 1;
-    const item = lists ? listItem(line) : null;
-    const hang = item ? width(from, from + item.prefix.length) : 0;
-    const start = parts.length;
-    if (item && item.text && hang < maxW * 0.6) {
-      para(from + item.prefix.length, to, maxW - hang);
-      parts[start].unshift([from, from + item.prefix.length]);
-      for (let i = start + 1; i < parts.length; i++) indents[i] = hang;
-    } else para(from, to, maxW);
-  }
-  const lines = parts.map((l) => l.map(([a, b]) => text.slice(a, b)).join(''));
-  if (indents.length) lines.indents = Array.from({ length: lines.length }, (_, i) => indents[i] || 0);
-  lines.parts = parts;
-  return lines;
+/**
+ * Lange Texte: (w, h, Größe, Zeilenabstand) → passt sicher nicht. Spart den Umbruch in Größen, die ohnehin ausscheiden.
+ * Gerechnet wird mit der Breite aller Zeichen ohne Leerraum und reichlich Abstand, denn sie wächst nicht ganz genau mit der Schriftgröße.
+ */
+export function neverFits(text, bold, italic, font = '') {
+  if (text.length <= LONG) return () => false;
+  text = drawn(text);
+  const ink = measure(text.replace(/\s+/g, ''), 100, bold, italic, font) / 100, paras = text.split('\n').length;
+  return (w, h, s, lh) => Math.max(paras, w > 0 ? (ink * s * 0.7) / w : 0) * s * lh > h;
 }
 
 const FIT_SIZES = [96, 80, 64, 56, 48, 42, 36, 32, 28, 24, 22, 20, 18, 16, 14, 13, 12, 11, 10, 9, 8, 7, 6];
+const FIT_CHARS = 4e6; // Zeichen aller gemerkten Texte zusammen
 const fitCache = new Map();
+let fitChars = 0;
 
 export function fitText(text, w, h, bold, lh = 1.25, lists = false, runs = null, font = '') {
+  text = drawn(String(text || ''));
   const rich = runs?.length ? runs : null;
   const key = `${w}|${h}|${bold ? 1 : 0}|${lists ? 1 : 0}${font}|${rich ? JSON.stringify(rich) : ''}|${text}`;
   const hit = fitCache.get(key);
@@ -514,20 +552,21 @@ export function fitText(text, w, h, bold, lh = 1.25, lists = false, runs = null,
   const maxSize = Math.max(6, Math.min(h * 0.45, w * 0.3));
   // Unterhalb dieser Größe wird ein langes Wort lieber umbrochen als weiter verkleinert
   const readable = Math.min(14, maxSize);
-  const words = String(text || '').split(/\s+/).filter(Boolean).flatMap((wd) => wd.split(/(?<=-)(?=.)/));
+  const words = [...new Set(text.split(/\s+/).filter(Boolean).flatMap((wd) => wd.split(/(?<=-)(?=.)/)))];
   // Bei gemischter Formatierung kommt es auf die Stelle an: dieselben Wörter als Bereiche im Text
-  const spots = rich ? [...String(text || '').matchAll(/\S+/g)].flatMap((m) => {
+  const spots = rich ? [...text.matchAll(/\S+/g)].flatMap((m) => {
     let p = m.index;
     return m[0].split(/(?<=-)(?=.)/).map((t) => [p, p += t.length]);
   }) : null;
+  const never = neverFits(text, bold, false, font);
   const wide = (s) => (rich ? spots.some(([a, b]) => measureRuns(text, a, b, s, bold, false, rich, font) > w) : words.some((wd) => measure(wd, s, bold, false, font) > w));
   const lineW = (lines, l, i, s) => (rich ? lines.parts[i].reduce((sum, [a, b]) => sum + measureRuns(text, a, b, s, bold, false, rich, font), 0) : measure(l, s, bold, false, font));
   const passes = [[true, readable], [false, 0], [true, 0]];
   for (const [noBreak, minSize] of passes) {
     for (const s of FIT_SIZES) {
-      if (s > maxSize || s < minSize) continue;
+      if (s > maxSize || s < minSize || never(w, h, s, lh)) continue;
       if (noBreak && wide(s)) continue;
-      const lines = wrap(text || '', w, s, bold, false, lists, rich, font);
+      const lines = wrap(text, w, s, bold, false, lists, rich, font);
       if (lines.length * s * lh <= h && lines.every((l, i) => lineW(lines, l, i, s) + (lines.indents?.[i] || 0) <= w + 0.5)) {
         res = { size: s, lines };
         break;
@@ -535,9 +574,13 @@ export function fitText(text, w, h, bold, lh = 1.25, lists = false, runs = null,
     }
     if (res) break;
   }
-  if (!res) res = { size: 6, lines: wrap(text || '', w, 6, bold, false, lists, rich, font) };
-  if (fitCache.size > 5000) fitCache.clear();
+  if (!res) res = { size: 6, lines: wrap(text, w, 6, bold, false, lists, rich, font) };
+  if (fitCache.size > 5000 || fitChars > FIT_CHARS) {
+    fitCache.clear();
+    fitChars = 0;
+  }
   fitCache.set(key, res);
+  fitChars += key.length;
   return res;
 }
 
@@ -565,8 +608,9 @@ export function unionRect(rects) {
 }
 
 export function initials(name) {
-  return String(name || '?')
-    .replace(/\s*\([^()]*\)$/, '') // Zusatz wie „(Gast)“ zählt nicht
+  const s = String(name || '?'), at = s.lastIndexOf('(');
+  // Zusatz wie „(Gast)“ zählt nicht
+  return (at >= 0 && s.indexOf(')', at) === s.length - 1 ? s.slice(0, at) : s)
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -785,10 +829,34 @@ let toastTimer;
 // action: optionaler Knopf { label, onClick }
 // Name einer Kanban-Spalte aus ihrer Überschrift, ohne führendes Emoji: Der Text ist zugleich der Status der Karten darin
 // und ohne Zusatz nach einem Punkt („In Arbeit · WIP 3“): Sonst änderte ein neues Limit den Status
-export const columnName = (text) => String(text ?? '').replace(/^[^\p{L}\p{N}]+/u, '').split(/\s+·\s+/)[0].trim();
+export function columnName(text) {
+  const s = String(text ?? '').replace(/^[^\p{L}\p{N}]+/u, '');
+  for (let i = s.indexOf('·'); i > 0; i = s.indexOf('·', i + 1)) if (/^\s·\s$/.test(s.slice(i - 1, i + 2))) return s.slice(0, i).trim();
+  return s.trim();
+}
 
 let authLost = null;
 export const onAuthLost = (fn) => (authLost = fn);
+
+/** Passt so viel Text noch in das Feld? Sonst erscheint ein Hinweis. Ist schon mehr darin (ältere Boards), geht nur Kürzen. */
+export function hasRoom(field, added, max) {
+  const marked = Math.abs((field.selectionEnd ?? 0) - (field.selectionStart ?? 0));
+  if (added <= marked || field.value.length - marked + added <= max) return true;
+  toast(T`Zu lang: Hier sind höchstens ${max.toLocaleString(LOCALE)} Zeichen möglich.`, 5000);
+  return false;
+}
+
+/** Länge eines Eingabefelds begrenzen. Anders als mit maxlength wird Eingefügtes nicht still abgeschnitten, sondern mit Hinweis abgelehnt. */
+export function limitField(field, max) {
+  field.addEventListener('beforeinput', (e) => {
+    if (!e.inputType?.startsWith('insert') || e.inputType === 'insertCompositionText') return;
+    const added = (e.data ?? e.dataTransfer?.getData('text/plain') ?? '').length;
+    if (!added || hasRoom(field, added, typeof max === 'function' ? max() : max)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  return field;
+}
 
 export function toast(msg, ms = 2200, action) {
   let t = document.getElementById('toast');

@@ -10,6 +10,7 @@ const lines = {
   comments: (n) => (n === 1 ? T('1 Kommentar') : T`${n} Kommentare`),
   images: (n) => (n === 1 ? T('1 Bild, das die Prüfung nicht bestanden hat') : T`${n} Bilder, die die Prüfung nicht bestanden haben`),
   invalid: (n) => (n === 1 ? T('1 ungültiges Element oder eines mit doppelter Kennung') : T`${n} ungültige Elemente oder solche mit doppelter Kennung`),
+  tooLarge: (n) => (n === 1 ? T('1 Element mit zu langem Text, zu vielen Punkten oder einer Lage weit außerhalb') : T`${n} Elemente mit zu langem Text, zu vielen Punkten oder einer Lage weit außerhalb`),
   config: (n) => (n === 1 ? T('1 Kartenfeld, eine Ebene oder ein Label: ungültig, gekürzt oder über der Höchstzahl') : T`${n} Kartenfelder, Ebenen oder Labels: ungültig, gekürzt oder über der Höchstzahl`),
 };
 
