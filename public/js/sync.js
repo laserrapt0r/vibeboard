@@ -13,7 +13,7 @@ const RECONNECT_MAX = 30000;
 const SILENCE_MS = 50000; // der Server meldet sich alle 20 Sekunden: So lange nichts gehört, ist die Leitung tot
 const OVERDUE_MS = 3000; // ab da fragt der Browser beim Verlassen nach, ob wirklich
 const POST_MS = 30000; // so lange auf eine Antwort warten, dazu die Zeit für große Pakete
-const SLOWEST = 30; // Zeichen je Millisekunde, mit denen dafür gerechnet wird
+const SLOWEST = 16; // Zeichen je Millisekunde, mit denen dafür gerechnet wird
 // Was beim Verlassen der Seite noch hinausgeht (keepalive), begrenzen Browser auf zusammen 64 KB
 const KEEPALIVE = 60000;
 const encoder = new TextEncoder();
@@ -393,10 +393,11 @@ export class Sync {
           continue;
         }
         if (!r.ok) throw new Error(T('HTTP ') + r.status);
-        for (const m of (await r.json()).messages || []) if (this.pollLoop === loop) this.dispatch(m);
+        const hello = await r.json(), channel = hello.channel ? `&channel=${encodeURIComponent(hello.channel)}` : '';
+        for (const m of hello.messages || []) if (this.pollLoop === loop) this.dispatch(m);
         // Nachrichten abholen, bis die Verbindung serverseitig beendet wird (410)
         while (!this.stopped && this.pollLoop === loop) {
-          const q = await fetch(`/api/boards/${this.boardId}/poll?client=${encodeURIComponent(this.clientId)}`, { cache: 'no-store', credentials: 'same-origin', headers: personHeader() });
+          const q = await fetch(`/api/boards/${this.boardId}/poll?client=${encodeURIComponent(this.clientId)}${channel}`, { cache: 'no-store', credentials: 'same-origin', headers: personHeader() });
           noteIdle(q);
           if (await this.isOther(q)) return;
           if (q.status === 410) break;
@@ -651,7 +652,8 @@ export class Sync {
         // 409: Verbindung (noch) nicht registriert – nach dem Wiederverbinden erneut senden. 401 und 429 ebenso: Abgelaufene
         // Sitzung und Drosselung sagen nichts über die Änderung, die eigene Arbeit bleibt erhalten. Eine 200 ohne unsere
         // Antwort stammt von einem Proxy: Der Server hat nichts übernommen.
-        if ([401, 409, 429].includes(r.status) || r.status >= 500 || (r.ok && res.ok !== true)) {
+        // 408: Der Körper kam zu langsam an.
+        if ([401, 408, 409, 429].includes(r.status) || r.status >= 500 || (r.ok && res.ok !== true)) {
           throw Object.assign(new Error(res.error || 'retry'), { slow: r.status === 401 || r.status === 429 });
         }
         settled = true;

@@ -45,7 +45,7 @@ const boards = require('../lib/boards');
 const notify = require('../lib/notify');
 const createShutdown = require('../lib/shutdown');
 const opsSeen = require('../lib/ops-seen');
-const { json } = require('../lib/http');
+const { json, bodyDeadline, BODY_LIMITS } = require('../lib/http');
 const { Router } = require('../lib/router');
 boards.access = async (id, user) => ({ board: { id, name: 'V', owner_id: 1, link_access: 'private', archived: false, copy_policy: 'all' }, role: user.boardRole });
 const router = new Router();
@@ -56,6 +56,7 @@ const quiet = { info() {}, warn() {}, error() {} };
 function serve(limits) {
   const codes = [];
   const server = http.createServer((req, res) => shutdown.guard(req, res, async () => {
+    bodyDeadline(req, res);
     const url = new URL(req.url, 'http://localhost'), m = router.match(req.method, url.pathname);
     try {
       await m.handler(req, res, { params: m.params, url });
@@ -290,6 +291,90 @@ async function open(port, b, user, raw) {
     await loop;
   }
 
+  /* ---- Verspätete Abfrage der vorigen Verbindung: bekommt nichts, was der neuen gehört ---- */
+  {
+    const b = board([sticky('n1')]), a = await open(port, b, anna, 'annaFenster9');
+    const join = async () => (await request(port, 'GET', `/api/boards/${b.id}/events?client=benFenster6&transport=poll&incognito=1`, ben).done).body.channel;
+    const poll = async (channel) => (await request(port, 'GET', `/api/boards/${b.id}/poll?client=benFenster6${channel ? `&channel=${channel}` : ''}`, ben).done);
+    const old = await join(), now = await join();
+    assert.ok(old && now && old !== now, 'je Verbindung eine Kennung');
+    const say = (text) => send(b, anna, 'annaFenster9', [{ op: 'patch', id: 'n1', set: { text } }]);
+    await say('eins');
+    assert.strictEqual((await poll(old)).status, 410, 'die vorige Schleife ist zu Ende');
+    assert.ok(JSON.stringify((await poll(now)).body.messages).includes('eins'), 'die Nachricht wartet auf die neue');
+    await say('zwei');
+    assert.ok(JSON.stringify((await poll()).body.messages).includes('zwei'), 'Fenster von vor 4.55.2 nennen keine Kennung');
+    // Auch die letzten Nachrichten einer beendeten Verbindung gehören nur ihr
+    boards.kickUser(b.id, '3');
+    assert.strictEqual((await poll(old)).status, 410);
+    assert.ok(JSON.stringify((await poll(now)).body.messages).includes('reload'), 'der Grund der Trennung kommt an');
+    assert.ok(!JSON.stringify(a.got).includes(now), 'andere erfahren die Kennung nicht');
+  }
+
+  /* ---- Recht endet, während ein Paket noch geprüft wird und die Person schon gegangen ist ---- */
+  {
+    const uploads = require('../lib/uploads'), real = { check: uploads.checkPending, people: notify.boardPeople };
+    const image = (id) => [{ op: 'upsert', el: { id, type: 'image', x: 0, y: 0, w: 10, h: 10, src: 'data:image/png;base64,iVBORw0KGgo=' } }];
+    let go = null;
+    const gate = () => new Promise((r) => (go = r));
+    uploads.checkPending = async (todo, verified) => {
+      await gate();
+      for (const el of todo) verified.add(el.src);
+      return [];
+    };
+    const gone = (b, uid) => until('gegangen', () => !boards.isConnected(b.id, uid));
+    // poll: steht nach dem Gehen nirgends mehr. Stream, 5 Sekunden später: ebenso. kommt: Gegenprobe ohne Entzug
+    for (const [what, wait, kick] of [['Long-Polling', 0, true], ['Stream', 5300, true], ['Stream, gleich', 0, true], ['ohne Entzug', 5300, false]]) {
+      go = null;
+      const b = board();
+      let leave;
+      if (what === 'Long-Polling') {
+        await request(port, 'GET', `/api/boards/${b.id}/events?client=annaFensterA&transport=poll&incognito=1`, anna).done;
+        leave = () => boards.client(b.id, boards.connId(b.id, '2', 'annaFensterA')).res.end();
+      } else leave = (await open(port, b, anna, 'annaFensterA')).close;
+      const answer = send(b, anna, 'annaFensterA', image('spaet'), { packet: 'paketAnna0' + wait + kick + what.length });
+      await until('Prüfung läuft', () => go);
+      leave();
+      await gone(b, '2');
+      await sleep(wait);
+      if (kick) boards.kickUser(b.id, '2');
+      go();
+      assert.deepStrictEqual([(await answer).status, b.elements.has('spaet')], kick ? [409, false] : [200, true], what);
+    }
+    // Ebenso ein Kommentar, der noch auf die Datenbank wartet
+    const b = board();
+    await open(port, b, anna, 'annaFensterB');
+    go = null;
+    notify.boardPeople = async () => (await gate(), []);
+    const comment = send(b, anna, 'annaFensterB', [{ op: 'comment', action: 'add', id: 'komm3', x: 1, y: 1, text: 'Hallo', key: 'beitrag00003' }], { packet: 'paketAnna0009' });
+    await until('Kommentar wartet', () => go);
+    boards.kickUser(b.id, '2');
+    go();
+    await comment;
+    assert.ok(!b.elements.has('komm3'), 'Kommentar nach dem Entzug');
+    uploads.checkPending = real.check;
+    notify.boardPeople = real.people;
+  }
+
+  /* ---- Ein großes Paket über eine langsame Leitung kommt an ---- */
+  {
+    const b = board(), was = BODY_LIMITS.bodyMs;
+    await open(port, b, anna, 'annaFensterC');
+    BODY_LIMITS.bodyMs = 150;
+    const data = JSON.stringify({ clientId: 'annaFensterC', ops: [{ op: 'upsert', el: sticky('langsam') }] });
+    const status = await new Promise((resolve) => {
+      const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: `/api/boards/${b.id}/ops`, agent: false, headers: { 'x-user': '2', 'content-type': 'application/json', 'content-length': data.length } }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      });
+      req.on('error', () => resolve('abgebrochen'));
+      req.write(data.slice(0, 20));
+      setTimeout(() => req.end(data.slice(20)), 500);
+    });
+    BODY_LIMITS.bodyMs = was;
+    assert.deepStrictEqual([status, b.elements.has('langsam')], [200, true]);
+  }
+
   /* ---- Gedächtnis der Pakete: begrenzt ---- */
   {
     for (let i = 0; i < 500; i++) opsSeen.begin('brettX', '1', 'p' + i).done(opsSeen.noteOf({ seq: i, gone: ['a'] }));
@@ -299,6 +384,20 @@ async function open(port, b, user, raw) {
     assert.ok(open2.includes(null) && open2[0], 'laufende sind je Person begrenzt');
     open2.forEach((x) => x?.failed());
     assert.ok(!opsSeen.find('brettY', '1', 'q0'), 'gescheiterte geben den Platz frei');
+    // Kennungen beliebiger Länge oder Zahl: Niemand verdrängt damit die Einträge anderer
+    opsSeen.begin('brettZ', '2', 'behalten').done(opsSeen.noteOf({ seq: 7 }));
+    const before = opsSeen.size().chars;
+    for (const gone of [Array.from({ length: 5000 }, () => 'x'.repeat(5000)), Array.from({ length: 5000 }, (_, i) => 'k'.repeat(50) + i)]) {
+      for (let i = 0; i < 200; i++) opsSeen.begin('brettZ', '1', 'viel' + gone[0].length + i).done(opsSeen.noteOf({ seq: i, gone, again: ['beitrag'] }));
+    }
+    assert.ok(opsSeen.size().chars - before < 300 * 1024, `je Person begrenzt: ${opsSeen.size().chars - before}`);
+    assert.strictEqual(opsSeen.find('brettZ', '2', 'behalten')?.note.seq, 7, 'andere behalten ihre Einträge');
+    const cut = opsSeen.find('brettZ', '1', 'viel5000199') || opsSeen.find('brettZ', '1', 'viel51199');
+    assert.ok(cut.note.renew && cut.note.again.join() === 'beitrag', 'gekürzt: Der Browser holt den gültigen Stand');
+    // Insgesamt voll: Es weicht, wer am meisten belegt
+    const half = Array.from({ length: 400 }, (_, i) => 'k'.repeat(60) + i);
+    for (let u = 0; u < 120; u++) for (let i = 0; i < 8; i++) opsSeen.begin('brettV', 'v' + u, 'p' + i).done(opsSeen.noteOf({ seq: i, gone: half }));
+    assert.ok(opsSeen.size().chars <= 16 * 1024 * 1024 && opsSeen.find('brettZ', '2', 'behalten'), 'Obergrenze für alle');
   }
 
   /* ---- Beenden: Jede Antwort ist ein Fehler, oder der Inhalt steht in der Datenbank ---- */

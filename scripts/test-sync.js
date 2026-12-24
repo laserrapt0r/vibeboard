@@ -718,6 +718,39 @@ async function sending(Sync, posts, tick, assert) {
   await tick();
   assert.ok(posts.length === 3 && !s.sending.length, 'die Kette sendet nichts noch einmal');
 
+  // Zu langsam angekommen (408): nichts ist verloren
+  s = fresh();
+  s.upsert(note('n1'));
+  await tick();
+  posts[0].answer(408, { error: 'x' });
+  await tick();
+  assert.ok(s.sending.length === 1 && s.unsaved, 'zu langsam: bleibt stehen');
+  s.sending = [];
+  clearTimeout(s.retryTimer);
+
+  // Long-Polling: Beim Abholen nennt der Browser den Kanal seiner Begrüßung
+  {
+    const real = globalThis.fetch, polls = [];
+    globalThis.fetch = (url) => {
+      const reply = (body) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => body, clone() { return this; } });
+      if (String(url).includes('/events')) return Promise.resolve(reply({ messages: [hello('p', 1)], channel: `kanal${polls.length + 1}` }));
+      return new Promise((done) => polls.push({ url: String(url), done: (body) => done(reply(body)) }));
+    };
+    const p = new Sync('b', { id: '1' });
+    let got = 0;
+    p.on('ops', () => got++);
+    p.connectPoll();
+    await tick();
+    p.connectPoll();
+    await tick();
+    assert.deepStrictEqual(polls.map((x) => new URL(x.url, 'http://x').searchParams.get('channel')), ['kanal1', 'kanal2'], 'Kennung des Kanals');
+    polls[0].done({ messages: [{ type: 'ops', seq: 2, ops: [] }] });
+    await tick();
+    assert.strictEqual(got, 0);
+    p.close();
+    globalThis.fetch = real;
+  }
+
   // Nur der Kommentar scheiterte: Genau er kommt noch einmal, mit derselben Kennung
   s = fresh();
   s.upsert(note('n1'));

@@ -24,6 +24,7 @@
     - Ein Wechsel wegen Zeitüberschreitung wird im Browser 7 Tage lang gemerkt (nicht bei kurzen Verbindungsfehlern); danach wird es erneut mit Server-Sent Events versucht. Kopf, Polster und Startnachricht schickt der Server noch vor dem Laden des Boards. `?transport=sse` erzwingt Server-Sent Events.
   - Polling-Teilnehmende, die eine Minute lang nicht abholen, werden entfernt.
   - Geändert in 4.15.0: Im Long-Polling gehen „reload“ und „deleted“ nicht mehr verloren, wenn der Kanal endet, während die Person gerade nicht abfragt: Die nächste Abfrage bekommt sie noch.
+  - Geändert in 4.55.2: Jede Verbindung im Long-Polling hat eine eigene Kennung, die nur ihr Fenster erfährt. Verbindet es sich neu, endet eine noch laufende Abfrage der vorigen Verbindung, statt Nachrichten der neuen abzuholen. Fenster ohne Kennung (vor 4.55.2) funktionieren weiter.
 
 ### REQ-COLLAB-003 Wiederverbinden ohne Datenverlust
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -33,7 +34,7 @@
   - Beim Schließen des Tabs werden ausstehende Änderungen sofort gesendet.
   - Geändert in 4.0.0: Hängen beim Schließen noch Änderungen fest, weil keine Verbindung besteht oder der Server nicht speichern kann, fragt der Browser vor dem Verlassen der Seite nach.
   - Geändert in 4.10.1: Auch nach einer HTTP-Fehlerantwort, etwa 502 eines Proxys während eines Neustarts oder 401, verbindet sich der Browser selbst neu: mit wachsendem Abstand bis 30 Sekunden, sofort wenn das Netz zurückkehrt oder der Tab wieder in den Vordergrund kommt. Ausstehende Änderungen gehen dabei nicht verloren.
-  - Geändert in 4.55.2: Bleibt die Antwort auf Änderungen aus, sendet der Browser sie unverändert und mit derselben Kennung noch einmal; Neueres wartet. Der Server führt ein schon übernommenes Paket nicht erneut aus und nennt nur das Ergebnis, nach heutigen Rechten. Er merkt sich die Kennungen je Board und Person, begrenzt nach Zahl, Größe und Zeit (12 Stunden), und gibt sie an niemanden weiter. Nach dem Ende des Prozesses sind sie weg; Kommentare entstehen auch dann nur einmal. Fenster von vor 4.55.2 funktionieren weiter.
+  - Geändert in 4.55.2: Bleibt die Antwort auf Änderungen aus, sendet der Browser sie unverändert und mit derselben Kennung noch einmal; Neueres wartet. Der Server führt ein schon übernommenes Paket nicht erneut aus und nennt nur das Ergebnis, nach heutigen Rechten. Er merkt sich die Kennungen je Board und Person, begrenzt nach Zahl, Größe und Zeit (12 Stunden), und gibt sie an niemanden weiter. Eine einzelne Person kann die Einträge anderer nicht verdrängen. Nach dem Ende des Prozesses sind sie weg; Kommentare entstehen auch dann nur einmal. Fenster von vor 4.55.2 funktionieren weiter.
   - Geändert in 4.55.2: Eine Begrüßung, die älter ist als die letzte Bestätigung, verwirft der Browser und fordert den Stand neu an. Hört er im Stream 50 Sekunden nichts, verbindet er sich neu. Beim Schließen gehen auch Änderungen hinaus, die auf ein früheres Paket warten; antwortet der Server seit mehr als 3 Sekunden nicht, fragt der Browser vorher nach. Nach dem Ende eines Streams nimmt der Server 5 Sekunden lang noch Änderungen derselben Person an und prüft dabei die Rechte wie sonst.
 
 ### REQ-COLLAB-004 Präsenz

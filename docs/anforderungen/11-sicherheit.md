@@ -81,6 +81,7 @@ BSI IT-Grundschutz.
 - **Akzeptanzkriterien:**
   - Größenlimits für Anfragen (40 MB, Vorschaubilder 2 MB, Rundgänge mit Kamerabild 88 MB), Timeouts gegen langsame Verbindungen (Kopfzeilen 20 s, Anfrage 60 s).
   - Geändert in 4.47.0: Für Dateianhänge, Sprachnachrichten und Vorlagenpakete gilt statt der 60 s ein Mindesttempo von 64 KB je Sekunde, gemessen über die letzten 20 Sekunden. Große Dateien dürfen so länger brauchen, und niemand belegt mit einzelnen Bytes einen Platz. Bei gewöhnlichen Dateianhängen und Sprachnachrichten gilt das Mindesttempo erst nach 60 s, damit kleine Dateien auch über langsame Leitungen ankommen. Je Person nimmt der Server höchstens drei gewöhnliche Dateianhänge zugleich an, bei Ton und Video einen. Abgewiesene Versuche, für die gerade kein Platz frei war, zählen nicht zu den Uploads je Stunde.
+  - Geändert in 4.55.2: Änderungen an einem Board (`/ops`) dürfen nach 60 s weiterlaufen, solange mindestens 16 KB je Sekunde ankommen. So gelangen auch große Bilder über langsame Leitungen auf das Board.
   - Fehlerhafte Eingaben (ungültige Cookies, URLs, IDs) führen zu 400/404, nie zu einem Absturz; unbehandelte Fehler werden protokolliert.
   - Fehlermeldungen an den Client enthalten keine internen Details.
   - Geändert in 4.28.1: Anfragen dürfen höchstens 1 MB groß sein, nur Board-Inhalte, Vorlagen, Bilder und Dateien mehr; angekündigte Übergröße wird vor dem Lesen abgelehnt. Wer empfangene Daten nicht abholt, wird getrennt. Stimmen, Schätzwerte und Signale sind je Person bzw. Verbindung begrenzt, mehrere Stimmen einer Anfrage gehen als ein Stand an alle.
@@ -269,6 +270,7 @@ BSI IT-Grundschutz.
   - Baut ein Fenster die Verbindung auf, während der Zugriff, die Rolle oder die Sitzung endet, prüft der Server Sitzung und Rolle erneut aus der Datenbank. Mit entzogenem Zugriff kommt keine Verbindung zustande, mit geänderter Rolle muss sich das Fenster neu verbinden.
   - Das gilt für Server-Sent Events und für den Rückfall auf Long-Polling.
   - Läuft beim Entzug schon eine Anfrage mit Änderungen, übernimmt der Server daraus nichts mehr, was noch nicht angewendet ist.
+  - Geändert in 4.55.2: Das gilt auch, wenn die Person das Board inzwischen verlassen hat, solange die Anfrage dauert, etwa während der Virenprüfung eines Bildes, und ebenso für Kommentare und das Heben der Hand.
   - `npm run test:ops` legt den Entzug genau dazwischen.
 
 ### REQ-SEC-026 Weitergabe von Inhalten an einen KI-Dienst
