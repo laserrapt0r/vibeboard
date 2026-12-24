@@ -24,6 +24,60 @@ function random(seed) {
   };
 }
 
+// Lange Listen: dasselbe Ergebnis wie die einfache Fassung, die nach der Regel für zwei Schritte zerlegt, aber gerade statt mit dem Quadrat wachsend
+function longLists() {
+  const simple = (A, B) => {
+    if (!A.length || !B.length) return [A, B];
+    if (A.length === 1 && B.length === 1) return TextOps.transform(A, B);
+    if (A.length > 1) {
+      const [a1, b1] = simple(A.slice(0, 1), B), [a2, b2] = simple(A.slice(1), b1);
+      return [[...a1, ...a2], b2];
+    }
+    const [a1, b1] = simple(A, B.slice(0, 1)), [a2, b2] = simple(a1, B.slice(1));
+    return [a2, [...b1, ...b2]];
+  };
+  const one = (text, ops) => ops.reduce((t, o) => TextOps.apply(t, [o]), text);
+  const r = random(4711);
+  const steps = (length, n) => Array.from({ length: n }, () => {
+    const p = r(length + 1);
+    if (r(2) || p >= length) {
+      const i = 'abcXYZ'.slice(0, 1 + r(5));
+      length += i.length;
+      return { p, i };
+    }
+    const d = 1 + r(Math.min(6, length - p));
+    length -= d;
+    return { p, d };
+  });
+  for (let i = 0; i < 3000; i++) {
+    const text = 'Ein kurzer Text zum Rechnen'.slice(0, r(28)), A = steps(text.length, 1 + r(12)), B = steps(text.length, 1 + r(12));
+    assert.deepStrictEqual(TextOps.transform(A, B), simple(A, B), 'wie die einfache Fassung');
+    assert.strictEqual(TextOps.apply(text, A), one(text, A), 'viele Schritte wie einzeln');
+  }
+  const need = (n) => {
+    const budget = { left: 1e9 };
+    TextOps.transform(steps(3000, n), steps(3000, 400), budget);
+    return 1e9 - budget.left;
+  };
+  const small = need(200), large = need(400);
+  assert.ok(large < small * 3.5, `doppelt so viele eigene Schritte: ${small} -> ${large} Rechnungen`);
+  assert.strictEqual(TextOps.transform(steps(3000, 400), steps(3000, 400), { left: 1000 }), null, 'über dem Vorrat kein halbes Ergebnis');
+  // Zusammensetzen: Der Text wird nicht für jeden Schritt neu gebaut
+  const real = String.prototype.slice, base = 'x'.repeat(200000);
+  let copied = 0;
+  String.prototype.slice = function (...a) {
+    const out = real.apply(this, a);
+    copied += out.length;
+    return out;
+  };
+  try {
+    TextOps.apply(base, steps(base.length, 400));
+  } finally {
+    String.prototype.slice = real;
+  }
+  assert.ok(copied < base.length * 60, `${Math.round(copied / base.length)}-mal den ganzen Text kopiert`);
+}
+
 // Server wie lib/boards.js: nummeriert, rechnet um, verteilt den ganzen Text
 class Server {
   constructor(text) {
@@ -514,6 +568,7 @@ class Server {
     assert.strictEqual(all.leave({ id: 'n', type: 'sticky' }), null, 'nichts getippt, nichts mitzunehmen');
   }
   if (PART === 1) await notes(R, T);
+  if (PART === 1) longLists();
   console.log('Einzelregeln: bestanden');
   process.exit(failed ? 1 : 0);
 })();
