@@ -236,13 +236,14 @@ class Page {
     const urls = [...new Set(list.filter(Boolean))].slice(0, 20);
     return urls.length ? `<Section N="Hyperlink">${urls.map((u, i) => `<Row N="Row_${i + 1}">${cells({ Description: '', Address: u })}</Row>`).join('')}</Section>` : '';
   }
-  open(name) {
+  // kind: Kennung für den Wiederimport (vsdx-import.js), Visio zeigt nur Name
+  open(name, kind = '') {
     const id = this.next++;
-    return `<Shape ID="${id}" NameU="${x(name)}.${id}" Name="${x(name)}.${id}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0">`;
+    return `<Shape ID="${id}" NameU="${x(kind ? 'vb-' + kind : name)}.${id}" Name="${x(name)}.${id}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0">`;
   }
-  shape(name, b, { rot, paths, links = [], text = {}, ...look }) {
+  shape(name, b, { rot, paths, links = [], text = {}, kind, ...look }) {
     const t = this.text(text, b);
-    this.xml.push(`${this.open(name)}${this.place(b, rot).xml}${this.look(look)}${t.cells}${t.sections}${this.links(links)}${this.geometry(paths || subpaths(rectPath(b.w || 1, b.h || 1)), b)}${t.body}</Shape>`);
+    this.xml.push(`${this.open(name, kind)}${this.place(b, rot).xml}${this.look(look)}${t.cells}${t.sections}${this.links(links)}${this.geometry(paths || subpaths(rectPath(b.w || 1, b.h || 1)), b)}${t.body}</Shape>`);
   }
   // Gerade: eindimensionale Form mit Anfang und Ende. Alles andere ein offener Umriss.
   line(name, g, el, stroke) {
@@ -310,22 +311,22 @@ async function addElement(page, el, get, all, board) {
   switch (el.type) {
     case 'sticky': {
       const pad = Math.max(8, Math.min(el.w, el.h) * 0.08), fill = el.fill || '#fff9b1';
-      page.shape('Notiz', b, { rot, alpha, fill, links, text: text({ x: el.x + pad, y: el.y + pad, w: el.w - pad * 2, h: el.h - pad * 2 }, { ink: ink(fill) }) });
+      page.shape('Notiz', b, { kind: 'sticky', rot, alpha, fill, links, text: text({ x: el.x + pad, y: el.y + pad, w: el.w - pad * 2, h: el.h - pad * 2 }, { ink: ink(fill) }) });
       return true;
     }
     case 'text':
-      page.shape('Text', b, { rot, alpha, fill: el.fill, links, text: text({ x: el.x + 4, y: el.y + 4, w: el.w - 8, h: el.h - 8 }, { ink: open(el.fill) ? auto(el.color || '#1a1a1a') : el.color || '#1a1a1a', align: el.align || 'left', valign: 'top', alpha }) });
+      page.shape('Text', b, { kind: 'text', rot, alpha, fill: el.fill, links, text: text({ x: el.x + 4, y: el.y + 4, w: el.w - 8, h: el.h - 8 }, { ink: open(el.fill) ? auto(el.color || '#1a1a1a') : el.color || '#1a1a1a', align: el.align || 'left', valign: 'top', alpha }) });
       return true;
     case 'shape': {
       const kind = el.shape || 'rect', paths = el.w > 0 && el.h > 0 ? outlineOf(kind, el.w, el.h, el.radius) : null;
       if (!paths) break;
-      page.shape('Form', b, { rot, alpha, paths, links, fill: el.fill, stroke: auto(el.stroke), width: el.strokeWidth ?? 2, dash: el.dash, text: text(shapeTextBox(kind, el.x, el.y, el.w, el.h), { ink: labelBelow(kind) ? el.textColor || auto('#1a1a1a') : ink(el.fill), ...(labelBelow(kind) ? { valign: 'top' } : {}) }) });
+      page.shape('Form', b, { kind: 'shape-' + kind, rot, alpha, paths, links, fill: el.fill, stroke: auto(el.stroke), width: el.strokeWidth ?? 2, dash: el.dash, text: text(shapeTextBox(kind, el.x, el.y, el.w, el.h), { ink: labelBelow(kind) ? el.textColor || auto('#1a1a1a') : ink(el.fill), ...(labelBelow(kind) ? { valign: 'top' } : {}) }) });
       return true;
     }
     case 'frame': {
-      page.shape('Frame', b, { fill: el.fill || '#ffffff', stroke: '#c8ccd2', width: 1 });
+      page.shape('Frame', b, { kind: 'frame', fill: el.fill || '#ffffff', stroke: '#c8ccd2', width: 1 });
       const ts = Math.max(14, Math.min(48, Math.min(el.w, el.h) / 45));
-      if (el.title) page.shape('Titel', { x: el.x, y: el.y - ts * 1.6, w: el.w, h: ts * 1.5 }, { text: { text: el.title, size: ts, bold: true, ink: board ? titleInkOn(board) : '#5b6270', align: 'left' } });
+      if (el.title) page.shape('Titel', { x: el.x, y: el.y - ts * 1.6, w: el.w, h: ts * 1.5 }, { kind: 'title', text: { text: el.title, size: ts, bold: true, ink: board ? titleInkOn(board) : '#5b6270', align: 'left' } });
       return true;
     }
     case 'image':
@@ -344,7 +345,7 @@ async function addElement(page, el, get, all, board) {
         const size = fontPx(el.fontSize, 14), lines = String(el.label).split('\n');
         const w = Math.max(...lines.map((l) => measure(l, size))) + 12, h = lines.length * size * 1.25 + 6;
         const fill = board ? groundFor({ id: el.id, x: g.mid.x, y: g.mid.y, w: 0, h: 0 }, all, board) : contrastText(stroke) === '#ffffff' ? '#ffffff' : '#1a1a1a';
-        page.shape('Beschriftung', { x: g.mid.x - w / 2, y: g.mid.y - h / 2, w, h }, { fill, text: { text: el.label, size, ink: labelInk(stroke, fill) } });
+        page.shape('Beschriftung', { x: g.mid.x - w / 2, y: g.mid.y - h / 2, w, h }, { kind: 'label', fill, text: { text: el.label, size, ink: labelInk(stroke, fill) } });
       }
       return true;
     }

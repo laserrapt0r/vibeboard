@@ -55,6 +55,8 @@ aktualisieren → testen.
 - Voreinstellungen der Werkzeuge: `lib/tool-presets.js` (Positivliste je Werkzeug), `public/js/tool-presets.js`. Neue Elemente aus Werkzeugen übernehmen Vorgaben über `toolLook` in `public/js/core.js`.
 - Zellrahmen: `TableOps.edge` in `public/js/table-ops.js` entscheidet für Board und alle Exporte. Überschriften: `headingLevel` in `public/js/render.js`.
 - Bildsuche: `lib/image-search.js` spricht nur mit Hosts des Anbieters, der Browser nie (Test: `scripts/test-link-preview.js`).
+- Dateien aus Nextcloud und WebDAV: `lib/cloud-files.js` (Abrufe nur an eingetragene Server über `request`, keine Weiterleitungen, Pfade über `cleanPath`), Zugangsdaten nur über `lib/secret-box.js` (Schlüssel `CREDENTIALS_KEY`, `bind` nennt Person und Server). Private Netze: `resolveListed` in `lib/net-guard.js`, nur für von der Administration eingetragene Server. Nachgebauter Server für Tests: `scripts/fake-cloud.js`, Fälle in `scripts/cloud-files-cases.js` (`npm run test:link`).
+- Visio-Import: `public/js/vsdx-import.js` (Grenzen in `LIMITS`, Nicht-Abbildbares in `notes` melden statt weglassen), Proben in `scripts/vsdx-samples.js`. `NameU="vb-…"` aus dem Export kennzeichnet die Art für den Wiederimport. Fremdes XML immer mit `public/js/xml-tree.js` lesen, Archive mit den Grenzen von `readZip`.
 - Uploads (Bilder als Data-URL) laufen durch `lib/uploads.js` (Dateityp + ClamAV).
 - Content-Security-Policy erlaubt keine Inline-Skripte und keine fremden Quellen.
 - Texte: Quellsprache Deutsch, im Browser mit `T` aus `public/js/i18n.js` markiert, Wörterbücher in `public/i18n/`

@@ -2421,16 +2421,17 @@ async function printPdf() {
   }
 }
 
-// Datei aus draw.io oder PowerPoint: wird zu normalen, bearbeitbaren Elementen
+// Datei aus draw.io, PowerPoint oder Visio: wird zu normalen, bearbeitbaren Elementen
 async function importForeign(file) {
   if (app.viewOnly) return toast(T('Du darfst dieses Board nur ansehen.'));
   toast(T`„${file.name}“ wird importiert …`);
   try {
-    const { readForeign } = await import('./import-file.js');
-    const { elements, skipped } = await readForeign(file);
+    const { readForeign, showNotes } = await import('./import-file.js');
+    const { elements, skipped, notes } = await readForeign(file);
     if (!elements.length) return toast(T('Keine Elemente gefunden'));
     pasteElements(elements, viewCenter());
     fitTo(selectionBounds(), { maxZ: 1 });
+    if (notes?.length) return await showNotes(elements.length, notes);
     toast(skipped ? T`${elements.length} Elemente importiert, ${skipped} nicht übernommen (z. B. Diagramme oder SmartArt)` : T`${elements.length} Elemente importiert`, 5000);
   } catch (e) {
     toast(e.message, 6000);
@@ -2494,7 +2495,7 @@ async function exportBpmn(selection = false) {
   }
 }
 
-const importInput = h('input', { type: 'file', accept: '.json,application/json,.drawio,.pptx', style: { display: 'none' } });
+const importInput = h('input', { type: 'file', accept: '.json,application/json,.drawio,.pptx,.vsdx', style: { display: 'none' } });
 document.body.append(importInput);
 importInput.addEventListener('change', () => {
   if (importInput.files[0]) importFile(importInput.files[0]);
@@ -2511,7 +2512,7 @@ function importAbout(data) {
 
 async function importFile(file) {
   if (app.viewOnly) return toast(T('Du darfst dieses Board nur ansehen.'));
-  if (/\.(drawio|pptx)$/i.test(file.name)) return importForeign(file);
+  if (/\.(drawio|pptx|vsdx)$/i.test(file.name)) return importForeign(file);
   try {
     const data = JSON.parse(await file.text());
     const list = Array.isArray(data) ? data : Array.isArray(data.elements) ? data.elements : Object.values(data.elements || {});
@@ -2557,9 +2558,12 @@ export const exportItems = () => (!app.canCopy ? [] : [
 // Nur, wenn die Administration sie eingeschaltet hat. Inkognito bleibt sie aus: Der Suchtext ginge an einen Dritten.
 const imageSearchItem = (at = null) => (app.features?.imageSearch && !app.sync?.incognito ? { label: T('Bilder im Web suchen …'), icon: 'search', onClick: () => app.emit('openImageSearch', at) } : null);
 
+// Inkognito gesperrt wie andere neue Dateien
+const cloudItem = (at = null) => (app.features?.cloudFiles && !app.sync?.incognito ? { label: T('Datei aus Nextcloud oder WebDAV …'), icon: 'folder', onClick: () => app.emit('openCloudFiles', at) } : null);
+
 export const importItems = () => (app.viewOnly ? [] : [
   { header: T('Importieren') },
-  { label: T('Inhalte aus Datei importieren (JSON, draw.io, PowerPoint) …'), icon: 'upload', onClick: () => importInput.click() },
+  { label: T('Inhalte aus Datei importieren (JSON, draw.io, PowerPoint, Visio) …'), icon: 'upload', onClick: () => importInput.click() },
   { label: T('Tabelle aus Datei (Excel, OpenDocument, CSV) …'), icon: 'table', onClick: () => app.emit('importTable') },
   { label: T('Karten aus CSV / Jira-Export …'), icon: 'card', onClick: () => app.emit('openCsvImport') },
   app.guest ? null : { label: T('Jira / Azure DevOps verbinden …'), icon: 'link', onClick: () => app.emit('openTracker') },
@@ -2570,6 +2574,7 @@ export const importItems = () => (app.viewOnly ? [] : [
   { label: filesAllowed() ? T('Bild oder Datei einfügen') : T('Bild einfügen'), icon: 'image', onClick: () => pickFile() },
   filesAllowed() ? { label: T('Datei als Anhang einfügen (PDF, Office, Text, Ton, Video) …'), icon: 'file', onClick: () => app.emit('pickFile') } : null,
   app.features?.urlImports ? { label: T('Über Webadresse einfügen …'), icon: 'link', onClick: () => app.emit('insertFromUrl') } : null,
+  cloudItem(),
   imageSearchItem(),
   { label: T('Layout-Baustein einfügen …'), icon: 'template', onClick: () => app.emit('openLayoutBlocks') },
 ]);
@@ -3143,6 +3148,7 @@ stage.addEventListener('contextmenu', (e) => {
     { label: T('Kommentar hier'), icon: 'comment', onClick: () => newComment(w) },
     { label: place, icon: 'image', onClick: () => pickFile(w) },
     app.features?.urlImports ? { label: T('Über Webadresse einfügen …'), icon: 'link', onClick: () => app.emit('insertFromUrl', w) } : null,
+    cloudItem(w),
     imageSearchItem(w),
     { label: T('Layout-Baustein einfügen …'), icon: 'template', onClick: () => app.emit('openLayoutBlocks', w) },
     { label: T('Vorlage einfügen …'), icon: 'template', onClick: openTemplates },

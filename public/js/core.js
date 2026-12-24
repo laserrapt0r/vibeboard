@@ -6575,7 +6575,7 @@ stage.addEventListener('drop', (e) => {
   const files = [...(e.dataTransfer.files || [])];
   files.forEach((f, i) => {
     if (isImageFile(f)) insertImageFile(f, { x: w.x + i * 40, y: w.y + i * 40 });
-    else if (f.name.endsWith('.json')) app.emit('importFile', f);
+    else if (/\.(json|vsdx)$/i.test(f.name)) app.emit('importFile', f);
     else app.emit('dropFile', f, { x: w.x + i * 240, y: w.y });
   });
   if (!files.length) {

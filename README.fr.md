@@ -214,6 +214,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Audio et vidéo :** Déposez des fichiers MP4, WebM, MOV, MP3, M4A, OGG et WAV sur le tableau et lisez-les sur place. Rien ne démarre tout seul et rien n'est converti : la lecture dépend du navigateur. Les droits sont vérifiés pour chaque partie d'un fichier.
 - **Insérer depuis une adresse web :** Le serveur télécharge une image ou un document public et le place sur le tableau. Désactivé par défaut.
 - **Recherche d’images (désactivée par défaut) :** cherchez sur Pixabay depuis le tableau. Le serveur envoie les requêtes avec votre propre clé d’API, et une copie vérifiée arrive sur le tableau.
+- **Fichiers de Nextcloud et WebDAV (désactivé par défaut) :** connectez votre propre compte, parcourez vos dossiers et placez un fichier sur le tableau sous forme de copie vérifiée. L’administration enregistre les serveurs ; vos identifiants sont chiffrés et vous seul voyez vos fichiers. Lecture seule. Testé avec une réplique, pas avec de vrais serveurs.
 - **Formes personnelles :** importez des dessins SVG pour vous ou votre équipe et placez-les depuis le panneau des formes. Chaque fichier est nettoyé ; le tableau reçoit une copie.
 - **Titres :** marquez des textes comme titre 1 à 5. Le plan, les lecteurs d’écran, SVG, PowerPoint et les signets PDF les utilisent.
 - **Bordures de cellules :** couleur et style de trait par cellule, ligne, colonne ou pour tout le tableau.
@@ -337,6 +338,7 @@ Plus d'informations : [docs/integrations.md](docs/integrations.md) (en anglais)
 - PowerPoint : une diapositive par cadre avec texte et formes modifiables, le titre du cadre dans le champ de titre
 - Dessin Visio (`.vsdx`) de tout le tableau avec formes, lignes, textes et tableaux modifiables ; ouvert dans LibreOffice Draw, non testé dans Visio
 - Fichier BPMN 2.0 (`.bpmn`) du tableau, des cadres choisis ou de la sélection, avec la disposition ; un dialogue indique ce que BPMN ne peut pas exprimer. Vérifié avec le schéma BPMN, non testé dans d'autres logiciels
+- Import depuis draw.io, PowerPoint et Visio (`.vsdx`) : formes, textes, connecteurs et pages sous forme de cadres ; un dialogue indique ce qui n’a pas pu être repris. Testé avec des fichiers construits selon le format, pas avec des fichiers issus de Visio
 - Fichier PDF avec une page image par cadre dans l'ordre et la taille du cadre, titres en signets, généré dans le navigateur ; « Imprimer en PDF » garde le texte sélectionnable
 - JSON comme sauvegarde ; import dans le tableau ou comme nouveau tableau
 - Cartes depuis CSV/tableaux, diagrammes à partir d'un texte (voir ci-dessus)
@@ -456,6 +458,7 @@ Variables d'environnement (avec Docker, dans le `.env`) :
 | `TRUST_PROXY` | `0` | Reverse proxy en amont : `1` (un proxy), `2` … (plusieurs à la suite) ou une liste d'adresses/réseaux de proxy, p. ex. `127.0.0.1, 172.16.0.0/12`. Évalue alors `X-Forwarded-For` et `X-Forwarded-Proto` – voir « Adresses IP réelles » |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Service clamd pour l'analyse antivirus ; vide = pas d'analyseur |
 | `BLOCKED_NETWORKS` | – | Vos réseaux à adresses publiques que l’aperçu des liens et l’insertion depuis une adresse web ne doivent jamais consulter, séparés par des virgules ; les réseaux privés sont toujours bloqués |
+| `CREDENTIALS_KEY` | – | Chiffre les identifiants des personnes pour Nextcloud et WebDAV ; au moins 32 caractères aléatoires (`openssl rand -hex 32`). Sans elle, la fonction reste désactivée. Elle ne figure ni dans la base de données ni dans ses sauvegardes : conservez-la séparément. Si elle est perdue ou modifiée, chacun reconnecte son compte |
 | `BACKUP_DIR` | `/backups` (Docker) | Répertoire des sauvegardes avant les mises à jour de la base de données ; vide = pas de sauvegarde |
 | `BACKUP_KEEP` | `10` | Nombre de sauvegardes conservées |
 | `APP_MEMORY_LIMIT` | `0` | Limite de mémoire du conteneur de l’application, p. ex. `2g` (`0` = aucune, Docker Compose uniquement) |
@@ -566,7 +569,7 @@ Sous `/admin`, réservé aux administrateurs :
 - **Collaboration :** E-mails pour les mentions, liens d’invitation d’équipe (désactivés par défaut), équipes par domaine d’e-mail, accès invité (désactivé par défaut) et sa durée de validité maximale, le niveau invité « Contributions » (désactivé par défaut) et sa limite de notes, qui peut
   créer des équipes, autoriser les enregistrements et leur durée maximale, pièces jointes et taille maximale de fichier, audio et vidéo (activés par défaut) et leur taille maximale, messages vocaux dans les commentaires (désactivés par défaut) et leur durée maximale, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
-  et insertion depuis des adresses web (désactivés par défaut), formes personnelles de personnes et d’équipes (activées par défaut), recherche d’images (désactivée par défaut, nécessite votre propre clé) et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
+  et insertion depuis des adresses web (désactivés par défaut), formes personnelles de personnes et d’équipes (activées par défaut), recherche d’images (désactivée par défaut, nécessite votre propre clé), fichiers de Nextcloud et WebDAV (désactivé par défaut, sous « Intégrations ») et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
   intégration de tableaux dans d’autres sites (désactivée par défaut), tableaux sur écrans (désactivé par défaut) et conférences (désactivées par défaut)
 - **Serveur de messagerie :** Hôte SMTP, port, chiffrement (STARTTLS, SSL/TLS, aucun), connexion, expéditeur,
   vérification du certificat ; e-mail de test également avant l'enregistrement
@@ -808,10 +811,11 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `deleted_elements` | Éléments supprimés pouvant être restaurés ; même délai que la corbeille, au plus 500 par tableau |
 | `slide_notes` | Notes du présentateur par cadre, lisibles uniquement par les personnes qui peuvent modifier le tableau |
 | `board_notes` | Notes sur l’ensemble du tableau |
+| `cloud_servers`, `cloud_accounts` | Serveurs Nextcloud et WebDAV enregistrés par l’administration et identifiants de chaque personne, chiffrés avec `CREDENTIALS_KEY` |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
   vers les webhooks configurés par les utilisateurs et vers les adresses web collées (aperçus de liens et insertion de fichiers, adresses publiques
-  uniquement) et vers Pixabay pour la recherche d'images. Si des hôtes sont autorisés pour les contenus intégrés, le navigateur s'y connecte directement, mais seulement après un clic.
+  uniquement) et vers Pixabay pour la recherche d'images, ainsi que vers les serveurs Nextcloud et WebDAV enregistrés par l’administration. Si des hôtes sont autorisés pour les contenus intégrés, le navigateur s'y connecte directement, mais seulement après un clic.
 - Dans le navigateur, vibeboard ne stocke que des paramètres d'affichage (zoom, thème sombre, options d'outils) dans le `localStorage` ;
   le service worker de l'application installable conserve l'interface et les scripts pour le mode hors ligne (pas de données de tableaux).
 - Le dépôt ne contient aucune donnée d'utilisateurs : `data/`, `.env` et les fichiers de base de données sont exclus dans `.gitignore`.
@@ -936,6 +940,6 @@ Exceptions et contenus de tiers, détails dans [THIRD_PARTY_NOTICES.md](THIRD_PA
 - **Mots de passe courants** : [SecLists](https://github.com/danielmiessler/SecLists) (MIT).
 
 Les noms de produits et de méthodes mentionnés (p. ex. Jira, Azure DevOps, Excel, Microsoft Teams, Slack, Mattermost, Rocket.Chat,
-Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN) appartiennent à leurs titulaires respectifs et ne servent qu'à la description ; cela n'implique
+Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN, Nextcloud, Visio) appartiennent à leurs titulaires respectifs et ne servent qu'à la description ; cela n'implique
 aucun lien ni aucune approbation. vibeboard est un projet open source indépendant, sans lien avec Vibe, Inc. ni avec
 ses produits. Il n'y a aucune garantie ; voir [LICENSE](LICENSE).

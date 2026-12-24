@@ -279,3 +279,14 @@
   - Displays sind auch gesperrt, wenn Link-Freigaben abgeschaltet sind oder ein Kennwort verlangen, und auf Boards, deren Vertraulichkeitsstufe Link-Freigaben oder Gäste verbietet.
   - Verbietet eine Änderung Displays, enden alle Kopplungen endgültig. Die Oberfläche fragt vorher nach, auch wenn ein Kennwort für Links oder das Abschalten der Link-Freigaben der Grund ist.
   - Koppeln und Trennen stehen im Sicherheitsprotokoll. Enden Kopplungen durch Archiv, Papierkorb, Vertraulichkeitsstufe oder eine Vorgabe, steht dort ein Eintrag je Board mit Anlass und Anzahl, meist innerhalb von 20 Sekunden. Der Ablauf der Frist wird nicht vermerkt.
+
+### REQ-ADMIN-029 Server für Nextcloud und WebDAV eintragen
+- **Seit:** 4.49.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Die Administration legt fest, aus welchen Servern Personen Dateien einfügen dürfen ([REQ-UPL-010](12-uploads-virenschutz.md)).
+- **Akzeptanzkriterien:**
+  - Unter „Anbindungen“ gibt es einen Schalter, standardmäßig aus. Fehlt `CREDENTIALS_KEY` oder ist er zu kurz, lässt er sich nicht einschalten, und die Seite sagt, was zu tun ist.
+  - Eintragen lassen sich bis zu 20 Server mit Art, Name und Adresse. Personen wählen aus dieser Liste und können keine eigene Adresse angeben.
+  - Private Adressen und http sind nur mit der Angabe „im internen Netz“ möglich.
+  - Die Adresse eines Servers lässt sich nicht ändern, damit gespeicherte Zugangsdaten nie an eine andere gehen.
+  - „Testen“ prüft ohne Zugangsdaten, ob dort eine Nextcloud bzw. ein WebDAV-Server antwortet.
+  - Entfernen und Abschalten löschen nach Rückfrage die Zugangsdaten. Eintragen und Entfernen von Servern sowie Verbinden und Trennen von Konten stehen im Sicherheitsprotokoll, ohne Adressen und Kontonamen.

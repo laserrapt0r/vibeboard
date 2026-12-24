@@ -46,13 +46,41 @@ docker compose --profile office up -d
 
 and set `OFFICE_CONVERTER_URL=http://gotenberg:3000` in `.env`. Gotenberg needs about 1 GB of memory.
 
-## draw.io and PowerPoint
+## Files from Nextcloud and WebDAV
 
-Import `.drawio` and `.pptx` files from the board's export menu or as a new board from the home page. Compressed draw.io files
+People put files from their own account on a board. vibeboard only reads and stores a copy; later changes to the original don't
+arrive on the board.
+
+1. Set `CREDENTIALS_KEY` to at least 32 random characters (`openssl rand -hex 32`) and restart. vibeboard encrypts the stored
+   credentials with it. Keep it separate from database backups. If it changes, everyone reconnects their account.
+2. Add the servers under *Administration → Integrations* and turn the feature on. For Nextcloud, enter the address of the start page;
+   for other WebDAV servers, the folder to use as the top level.
+3. On a board, choose *Export & import → File from Nextcloud or WebDAV*. With Nextcloud, people sign in on their own Nextcloud page,
+   and vibeboard receives an app password. Alternatively, and with other WebDAV servers, they enter a username and password.
+
+- Tick *internal network* for servers with private addresses or without HTTPS. The machine vibeboard runs on (loopback) and cloud metadata
+  addresses stay blocked. For a certificate from your own CA, point Node.js to it with `NODE_EXTRA_CA_CERTS`.
+- vibeboard doesn't follow redirects, so enter the final address. The address of a server can't be changed later; remove the server
+  and add it again.
+- Size limits, virus scan and storage quota are the same as for uploads. A folder shows up to 2000 entries. SVG files can't be inserted.
+- Disconnecting deletes the credentials and revokes an app password issued through the browser sign-in. Removing a server or turning
+  the feature off deletes the credentials without revoking app passwords; people can delete those in Nextcloud under *Settings → Security*.
+
+Tested against a replica of the calls used, not against a real Nextcloud or other WebDAV servers.
+
+## draw.io, PowerPoint and Visio
+
+Import `.drawio`, `.pptx` and `.vsdx` files from the board's export menu or as a new board from the home page. Compressed draw.io files
 and several pages work. The old `.ppt` format doesn't. PowerPoint charts and SmartArt aren't imported; the count of skipped
 items is shown.
 
 The PowerPoint export creates one slide per frame. Exported files open in LibreOffice; PowerPoint itself hasn't been tested.
+
+The Visio import turns each page into a frame with editable shapes, texts and connectors, including position, size, rotation and colors.
+Unknown shapes become a rectangle with their text. A dialog lists what is missing or simplified, for example embedded objects,
+gradients, hidden layers, background pages and images in other formats than PNG, JPEG and GIF. Macros, embedded objects and external
+references are never read. The older `.vsd` format isn't supported. The import was tested with files built to match the format, not with
+files saved by Visio.
 
 The Visio export (`.vsdx`) puts the whole board on one page. It has been opened in LibreOffice Draw; Visio itself hasn't been tested.
 

@@ -44,6 +44,7 @@ require('./lib/routes/boards').register(router);
 require('./lib/routes/api-tokens').register(router);
 require('./lib/routes/collab').register(router);
 require('./lib/routes/files').register(router);
+require('./lib/routes/cloud').register(router);
 require('./lib/routes/admin').register(router);
 require('./lib/routes/shape-packs').register(router);
 require('./lib/routes/own-shapes').register(router);

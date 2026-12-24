@@ -170,3 +170,16 @@
   - Was sich nicht abbilden lässt, nennt ein Dialog mit Grund und Anzahl: andere Elemente, nicht erlaubte Verbindungen, lose Linien, Drehungen, unpassende Auslöser, Links an Formen, zu tief verschachtelte Lanes. Ohne BPMN-Formen entsteht keine Datei.
   - Es gelten die Regeln der übrigen Exporte: Privates, verborgene Bereiche und Kommentare fehlen, und bei eingeschränktem Kopieren fehlen die Einträge. Kennungen des Boards und Namen von Personen stehen nicht in der Datei.
   - Höchstens 5000 Formen und 10.000 Linien je Datei.
+
+### REQ-IO-017 Import aus Visio
+- **Seit:** 4.49.0 · **Priorität:** Kann · **Status:** umgesetzt
+- **Beschreibung:** Zeichnungen im Format `.vsdx` werden zu bearbeitbaren Elementen.
+- **Akzeptanzkriterien:**
+  - Der Import geht auf dem Board (Menü, Hineinziehen) und als neues Board von der Startseite aus.
+  - Formen, Texte, Verbinder, Lage, Größe, Drehung und Farben kommen an, auch wenn sie aus Schablonen, Formatvorlagen oder Gruppen geerbt sind. Bei mehreren Seiten wird jede zu einem Frame.
+  - Unbekannte Formen werden zum Rechteck mit ihrem Text.
+  - Ein Dialog nennt mit Anzahl, was fehlt oder vereinfacht ist: eingebettete Objekte, Bilder in anderen Formaten als PNG, JPEG und GIF, Verläufe und Muster, Hintergrundseiten, ausgeblendete Ebenen, Shape-Daten, Links an Linien, angenäherte Farben des Designs, Mengen über den Grenzen.
+  - Makros, eingebettete Objekte und externe Verweise liest der Import nie.
+  - Gerechnet wird im Browser der importierenden Person. Archiv und XML gelten als feindlich: höchstens 50 MB je Datei, 5000 Einträge, 200 MB entpackt, Verhältnis 300 je Eintrag, 100 Seiten, 10.000 Formen, begrenzte Tiefe, keine DTD und keine eigenen Entitäten. Der Server prüft jedes Element wie sonst auch.
+  - Dateien aus dem eigenen Export ([REQ-IO-014](07-export-import.md)) ergeben wieder Notizen, Texte, Formen, Frames und Linien. `npm run test:vsdx` prüft das und nachgebaute Dateien. Mit Dateien aus Visio selbst wurde nicht getestet.
+  - Das ältere Format `.vsd` und der Import mehrerer Dateien auf einmal gehören nicht dazu.

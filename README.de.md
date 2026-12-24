@@ -210,6 +210,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Konferenz zum Board:** Die Adresse einer Videokonferenz hinterlegen oder einen Raum mit zufälligem Namen auf dem eigenen Server erzeugen (zum Beispiel Jitsi). Sie öffnet sich in einem neuen Tab, ohne fremde Skripte und ohne Namen weiterzugeben. Standardmäßig aus.
 - **Boards auf Displays:** Auf dem Bildschirm im Besprechungsraum `/display` öffnen und den angezeigten Code am Board eingeben. Der Bildschirm braucht kein Konto, kann nur dieses eine Board ansehen und zeigt nur, was auch ein eingebettetes Board zeigen würde. Auf höchstens 24 Stunden befristet, jederzeit trennbar. Standardmäßig aus.
 - **Bildsuche (standardmäßig aus):** Suche bei Pixabay direkt vom Board aus. Der Server stellt die Anfragen mit deinem eigenen API-Schlüssel, auf dem Board landet eine geprüfte Kopie.
+- **Dateien aus Nextcloud und WebDAV (standardmäßig aus):** Eigenes Konto verbinden, Ordner ansehen und eine Datei als geprüfte Kopie auf das Board legen. Die Server trägt die Administration ein; deine Zugangsdaten liegen verschlüsselt, deine Dateien siehst nur du. Nur lesend. Mit einem Nachbau getestet, nicht mit echten Servern.
 - **Eigene Formen:** SVG-Zeichnungen für sich oder das Team hochladen und aus dem Formen-Panel ablegen. Jede Datei wird bereinigt, das Board erhält eine Kopie.
 - **Überschriften:** Texte als Überschrift 1 bis 5 kennzeichnen. Gliederung, Bildschirmleser, SVG, PowerPoint und PDF-Lesezeichen nutzen das.
 - **Zellrahmen:** Farbe und Strichart je Zelle, Zeile, Spalte oder für die ganze Tabelle.
@@ -329,6 +330,7 @@ Mehr dazu: [docs/integrations.md](docs/integrations.md) (Englisch).
 - PowerPoint: eine Folie je Frame mit bearbeitbarem Text und Formen, der Frame-Titel steht im Titelfeld
 - Visio-Zeichnung (`.vsdx`) des ganzen Boards mit bearbeitbaren Formen, Linien, Texten und Tabellen; geöffnet in LibreOffice Draw, nicht in Visio selbst geprüft
 - BPMN-2.0-Datei (`.bpmn`) des Boards, gewählter Frames oder der Auswahl, mit Anordnung; ein Dialog nennt, was BPMN nicht ausdrücken kann. Gegen das BPMN-Schema geprüft, nicht in anderen Programmen
+- Import aus draw.io, PowerPoint und Visio (`.vsdx`): Formen, Texte, Verbinder und Seiten als Frames; ein Dialog nennt, was sich nicht übernehmen ließ. Mit nachgebauten Dateien getestet, nicht mit Dateien aus Visio selbst
 - PDF-Datei mit einer Bildseite je Frame in Reihenfolge und Größe des Frames, Frame-Titel als Lesezeichen, im Browser erzeugt; „PDF drucken“ lässt den Text markierbar
 - JSON als Backup; Import ins Board oder als neues Board
 - Karten aus CSV/Tabellen, Diagramme aus Text (siehe oben)
@@ -449,6 +451,7 @@ Umgebungsvariablen (bei Docker in der `.env`):
 | `TRUST_PROXY` | `0` | Reverse-Proxy davor: `1` (ein Proxy), `2` … (mehrere hintereinander) oder eine Liste der Proxy-Adressen/Netze, z. B. `127.0.0.1, 172.16.0.0/12`. Wertet dann `X-Forwarded-For` und `X-Forwarded-Proto` aus – siehe „Echte IP-Adressen“ |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | clamd-Dienst für den Virenscan; leer = kein Scanner |
 | `BLOCKED_NETWORKS` | – | Eigene Netze mit öffentlichen Adressen, die Linkvorschau und Einfügen über Webadressen nie aufrufen dürfen, durch Komma getrennt; private Netze sind immer gesperrt |
+| `CREDENTIALS_KEY` | – | Verschlüsselt die Zugangsdaten der Personen zu Nextcloud und WebDAV; mindestens 32 zufällige Zeichen (`openssl rand -hex 32`). Ohne ihn bleibt die Funktion aus. Er steht weder in der Datenbank noch in ihren Sicherungen: getrennt aufbewahren. Geht er verloren oder ändert er sich, verbinden alle ihr Konto neu |
 | `BACKUP_DIR` | `/backups` (Docker) | Verzeichnis für Sicherungen vor Datenbank-Upgrades; leer = keine Sicherung |
 | `BACKUP_KEEP` | `10` | Anzahl aufbewahrter Sicherungen |
 | `APP_MEMORY_LIMIT` | `0` | Obergrenze für den Arbeitsspeicher des App-Containers, z. B. `2g` (`0` = keine, nur Docker Compose) |
@@ -555,7 +558,7 @@ Unter `/admin`, nur für Administratoren:
   erlaubte Domains, Zwei-Faktor-Pflicht für Admins, Abmeldung nach Untätigkeit (standardmäßig aus)
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
   Teams anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Dateianhänge und größte Datei, Ton und Video (standardmäßig an) und ihre größte Datei, Sprachnachrichten in Kommentaren (standardmäßig aus) und ihre Höchstdauer, Aufbewahrung im
-  Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel) und
+  Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel), Dateien aus Nextcloud und WebDAV (standardmäßig aus, unter „Anbindungen“) und
   Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus), Boards auf Displays (standardmäßig aus) und
   Konferenzen (standardmäßig aus)
 - **Mailserver:** SMTP-Host, Port, Verschlüsselung (STARTTLS, SSL/TLS, keine), Anmeldung, Absender,
@@ -799,9 +802,10 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `deleted_elements` | Gelöschte Elemente zum Wiederherstellen; Frist wie beim Papierkorb, höchstens 500 je Board |
 | `slide_notes` | Sprechernotizen je Frame, lesbar nur für Personen, die das Board bearbeiten dürfen |
 | `board_notes` | Notizen zum ganzen Board |
+| `cloud_servers`, `cloud_accounts` | Von der Administration eingetragene Nextcloud- und WebDAV-Server und die Zugangsdaten jeder Person dafür, verschlüsselt mit `CREDENTIALS_KEY` |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
-  zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau und Einfügen von Dateien, nur öffentliche Adressen) sowie zu Pixabay für die Bildsuche.
+  zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau und Einfügen von Dateien, nur öffentliche Adressen) sowie zu Pixabay für die Bildsuche und zu den von der Administration eingetragenen Nextcloud- und WebDAV-Servern.
   Sind Hosts für eingebettete Inhalte erlaubt, verbindet sich der Browser direkt mit ihnen, aber erst nach einem Klick.
 - Im Browser speichert vibeboard nur Ansichtseinstellungen (Zoom, dunkles Design, Werkzeugoptionen) im `localStorage`;
   der Service Worker der installierbaren App hält Oberfläche und Skripte für den Offline-Fall vor (keine Board-Daten).
@@ -927,6 +931,6 @@ Ausnahmen und Inhalte Dritter, Details in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_N
 - **Häufige Kennwörter**: [SecLists](https://github.com/danielmiessler/SecLists) (MIT).
 
 Erwähnte Produkt- und Methodennamen (z. B. Jira, Azure DevOps, Excel, Microsoft Teams, Slack, Mattermost, Rocket.Chat,
-Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN) gehören ihren jeweiligen Inhabern und dienen nur der Beschreibung; das bedeutet
+Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN, Nextcloud, Visio) gehören ihren jeweiligen Inhabern und dienen nur der Beschreibung; das bedeutet
 keine Verbindung oder Billigung. vibeboard ist ein unabhängiges Open-Source-Projekt ohne Verbindung zu Vibe, Inc. oder
 deren Produkten. Es gibt keine Gewährleistung; siehe [LICENSE](LICENSE).

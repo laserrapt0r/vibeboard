@@ -18,6 +18,7 @@ const env = {
   PORT: process.env.PORT || '3310',
   ADMIN_EMAIL: process.env.ADMIN_EMAIL || 'admin@test.example',
   ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || 'Rotkehlchen-Wolke-47',
+  CREDENTIALS_KEY: process.env.CREDENTIALS_KEY || 'nur-fuer-die-browsertests-0123456789',
 };
 env.BASE = env.BASE || `http://127.0.0.1:${env.PORT}`;
 

@@ -27,7 +27,8 @@ kubectl apply -f deploy/kubernetes/namespace.yaml
 kubectl -n vibeboard create secret generic vibeboard-secrets \
   --from-literal=postgres-password="$(openssl rand -base64 32)" \
   --from-literal=admin-email=admin@example.org \
-  --from-literal=admin-password="$(openssl rand -base64 24)"
+  --from-literal=admin-password="$(openssl rand -base64 24)" \
+  --from-literal=credentials-key="$(openssl rand -hex 32)"  # only for files from Nextcloud and WebDAV
 
 # 4. Deploy
 kubectl apply -k deploy/kubernetes

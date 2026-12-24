@@ -213,7 +213,7 @@ async function start() {
   await admin.end();
   const proc = spawn(process.execPath, ['server.js'], {
     cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'],
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', CLAMAV_HOST: '', ADMIN_EMAIL: 'admin@example.org', ADMIN_PASSWORD: PASSWORD, ADMIN_NAME: 'Admin', LOG_LEVEL: 'error', PUBLIC_URL: BASE },
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', CLAMAV_HOST: '', ADMIN_EMAIL: 'admin@example.org', ADMIN_PASSWORD: PASSWORD, ADMIN_NAME: 'Admin', LOG_LEVEL: 'error', PUBLIC_URL: BASE, CREDENTIALS_KEY: SECRET.token.repeat(4) },
   });
   for (let i = 0; i < 80; i++) {
     const ok = await fetch(BASE + '/healthz').then((r) => r.ok).catch(() => false);
@@ -2513,6 +2513,95 @@ async function imageSearch(people) {
   await admin.json('PUT', '/api/admin/settings', { images: { search: false, clearKey: true } });
 }
 
+// Dateien aus Nextcloud und WebDAV: Server nur von der Administration, Konten streng getrennt, Zugangsdaten nirgends sichtbar
+async function cloudFiles(people) {
+  const { admin, owner, editor, viewer, commenter, stranger, guest, anon } = people;
+  const db = require('../lib/db');
+  const { fakeCloud, ownAddress } = require('./fake-cloud');
+  const pdf = (t) => Buffer.from('%PDF-1.7 ' + t);
+  const host = ownAddress();
+  check(!!host, 'Cloud: Der Rechner hat keine eigene Netzadresse, der Test braucht eine');
+  if (!host) return;
+  const fake = await fakeCloud({ host, users: {
+    besitz: { password: 'MARKE-CLOUD-1a', home: 'besitz', files: { 'Plan.pdf': pdf('a'), 'Ordner/Tief.pdf': pdf('b'), 'Logo.png': pngBytes() } },
+    bearbeitet: { password: 'MARKE-CLOUD-2b', home: 'bearbeitet', files: { 'Fremd.pdf': pdf('c') } },
+  } });
+  const seen = [], ask = async (p, ...args) => {
+    const r = await p.call(...args);
+    seen.push(r.text);
+    return r;
+  };
+  try {
+    const { url } = await ownBoard(owner, 'Cloud', []);
+    for (const role of ['editor', 'viewer', 'commenter']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
+    const entry = { kind: 'nextcloud', name: 'Unsere Nextcloud', baseUrl: fake.url, internal: true };
+    for (const p of [owner, editor, stranger, guest, anon]) check([401, 403].includes((await ask(p, 'POST', '/api/admin/cloud-servers', entry)).status), `Cloud: ${p.name} trägt einen Server ein`);
+    check((await ask(admin, 'POST', '/api/admin/cloud-servers', { ...entry, internal: false })).status === 400, 'Cloud: http ohne Freigabe für das interne Netz');
+    const made = JSON.parse((await ask(admin, 'POST', '/api/admin/cloud-servers', entry)).text).id;
+    check((await ask(admin, 'POST', '/api/admin/cloud-servers', entry)).status === 409, 'Cloud: derselbe Server zweimal');
+    const local = JSON.parse((await ask(admin, 'POST', '/api/admin/cloud-servers', { kind: 'webdav', name: 'Dieser Rechner', baseUrl: BASE, internal: true })).text).id;
+    const at = `/api/cloud/${made}`, off = [['GET', '/api/cloud'], ['POST', `${at}/connect`, { login: 'besitz', password: 'x' }], ['POST', `${at}/login`, {}], ['POST', `${at}/login/check`, {}], ['POST', `${at}/list`, { path: [] }], ['POST', `${url}/cloud-import`, { server: made, path: ['Plan.pdf'] }]];
+    for (const c of off) check((await ask(owner, ...c)).status === 403, `Cloud: von Haus aus nicht aus: ${c[1]}`);
+    check((await ask(editor, 'PUT', '/api/admin/settings', { collab: { cloudFiles: true } })).status === 403, 'Cloud: ohne Administration eingeschaltet');
+    await admin.json('PUT', '/api/admin/settings', { collab: { cloudFiles: true } });
+    for (const p of [guest, anon]) for (const c of off) check([401, 403].includes((await ask(p, ...c)).status), `Cloud: ${p.name} kommt durch: ${c[1]}`);
+    check((await editor.json('GET', url)).features.cloudFiles === true && (await viewer.json('GET', url)).features.cloudFiles === false, 'Cloud: falsch angeboten');
+    check(!(await ask(owner, 'GET', '/api/cloud')).text.includes(host), 'Cloud: Adresse des Servers an alle ausgeliefert');
+
+    const connect = (p, login, password, server = made) => ask(p, 'POST', `/api/cloud/${server}/connect`, { login, password });
+    check((await connect(owner, 'besitz', 'falsch')).status === 422, 'Cloud: falsches Kennwort angenommen');
+    check((await connect(owner, 'besitz', 'x', local)).status === 424, 'Cloud: Abruf auf dem eigenen Rechner');
+    check((await connect(owner, 'besitz', 'MARKE-CLOUD-1a')).status === 200 && (await connect(editor, 'bearbeitet', 'MARKE-CLOUD-2b')).status === 200, 'Cloud: Verbinden scheitert');
+    const rows = (await db.query('SELECT secret FROM cloud_accounts')).rows.map((r) => r.secret);
+    check(rows.length === 2 && !/MARKE|besitz|bearbeitet/.test(rows.join()), 'Cloud: Zugangsdaten nicht verschlüsselt');
+
+    const list = async (p, path = []) => ask(p, 'POST', `${at}/list`, { path });
+    const names = async (p, path) => JSON.parse((await list(p, path)).text).entries.map((e) => e.name).sort().join();
+    check(await names(owner) === 'Logo.png,Ordner,Plan.pdf' && await names(owner, ['Ordner']) === 'Tief.pdf' && await names(editor) === 'Fremd.pdf', 'Cloud: Ordner falsch');
+    for (const p of [stranger, viewer, admin]) {
+      check((await list(p)).status === 409, `Cloud: ${p.name} sieht Ordner ohne eigenes Konto`);
+      const mine = JSON.parse((await ask(p, 'GET', '/api/cloud')).text).servers.find((s) => s.id === made);
+      check(mine.connected === false && mine.login === null, `Cloud: ${p.name} sieht fremde Verbindungen`);
+    }
+    check((await list(owner, ['..', 'bearbeitet', 'Fremd.pdf'])).status === 400, 'Cloud: Ausbruch aus dem eigenen Bereich');
+    check((await ask(stranger, 'DELETE', at)).status === 404 && (await list(owner)).status === 200, 'Cloud: Fremde trennen ein Konto');
+
+    const take = (p, path, server = made, board = url) => ask(p, 'POST', `${board}/cloud-import`, { server, path });
+    const file = await take(owner, ['Plan.pdf']);
+    check(file.status === 201 && (await editor.call('GET', `${url}/files/${JSON.parse(file.text).id}`)).status === 200, `Cloud: Einfügen scheitert ${file.status}`);
+    check((await take(owner, ['Logo.png'])).status === 200, 'Cloud: Bild einfügen scheitert');
+    for (const p of [viewer, commenter, stranger]) check([403, 404].includes((await take(p, ['Plan.pdf'])).status), `Cloud: ${p.name} fügt ein`);
+    check((await take(editor, ['Plan.pdf'])).status === 404, 'Cloud: Datei aus dem Konto einer anderen Person');
+    for (const [path, server] of [['Plan.pdf'], [['a', '..', 'b.pdf']], [[]], [['x.pdf'], 'http://' + host], [['x.pdf'], { a: 1 }]]) check([400, 404].includes((await take(owner, path, server)).status), `Cloud: Unsinn angenommen ${JSON.stringify([path, server])}`);
+    await owner.json('POST', `${url}/archive`, {});
+    check((await take(owner, ['Plan.pdf'])).status === 403, 'Cloud: Einfügen in ein archiviertes Board');
+    await owner.json('DELETE', `${url}/archive`);
+
+    // Trennen, Entfernen und Abschalten lassen nichts zurück
+    const count = async () => Number((await db.query('SELECT count(*) AS n FROM cloud_accounts')).rows[0].n);
+    check((await ask(owner, 'DELETE', at)).status === 200 && await count() === 1 && (await list(owner)).status === 409, 'Cloud: Trennen löscht nicht');
+    await connect(owner, 'besitz', 'MARKE-CLOUD-1a');
+    await admin.json('PUT', '/api/admin/settings', { collab: { cloudFiles: false } });
+    check(await count() === 0, 'Cloud: Abschalten löscht die Zugangsdaten nicht');
+    await admin.json('PUT', '/api/admin/settings', { collab: { cloudFiles: true } });
+    await connect(owner, 'besitz', 'MARKE-CLOUD-1a');
+    const tried = [];
+    for (let i = 0; i < 11; i++) tried.push((await connect(owner, '', '')).status);
+    check(tried.at(-1) === 429, `Cloud: Versuche nicht begrenzt ${tried}`);
+    const listed = await ask(admin, 'GET', '/api/admin/cloud-servers');
+    check(JSON.parse(listed.text).servers.find((s) => s.id === made).accounts === 1, 'Cloud: Zahl der Konten falsch');
+    check((await ask(editor, 'DELETE', `/api/admin/cloud-servers/${made}`)).status === 403 && await count() === 1, 'Cloud: Server ohne Administration entfernt');
+    for (const id of [made, local]) await admin.json('DELETE', `/api/admin/cloud-servers/${id}`);
+    check(await count() === 0, 'Cloud: Entfernen des Servers löscht die Zugangsdaten nicht');
+    const audit = await admin.call('GET', '/api/admin/audit');
+    check(audit.status === 200, `Cloud: Protokoll nicht lesbar ${audit.status}`);
+    check(![...seen, audit.text].some((t) => /MARKE-CLOUD/.test(t)), 'Cloud: Kennwort in einer Antwort');
+    await admin.json('PUT', '/api/admin/settings', { collab: { cloudFiles: false } });
+  } finally {
+    await fake.close();
+  }
+}
+
 async function boardSecurity(people, ids) {
   const { admin, owner, editor, viewer, stranger } = people;
   const { id, url } = await ownBoard(owner, 'Sicherheit', [{ id: 'z1', type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: 'offen', z: 1 }]);
@@ -4652,6 +4741,7 @@ async function main() {
     await ownShapes(people);
     await toolPresets(people);
     await imageSearch(people);
+    await cloudFiles(people);
     await idleSignOut(people);
     await sweep(list, people, ids);
     const survived = await people.owner.call('GET', `/api/boards/${ids.id}/members`);

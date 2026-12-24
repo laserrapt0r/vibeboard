@@ -211,6 +211,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Audio y vídeo:** Coloca MP4, WebM, MOV, MP3, M4A, OGG y WAV en el tablero y reprodúcelos allí. Nada se inicia solo ni se convierte: lo que se reproduce depende del navegador. Los permisos se comprueban para cada parte del archivo.
 - **Insertar desde una dirección web:** El servidor descarga una imagen o un documento público y lo coloca en el tablero. Desactivado por defecto.
 - **Búsqueda de imágenes (desactivada por defecto):** Busca en Pixabay desde el tablero. El servidor hace las solicitudes con tu propia clave de API y en el tablero queda una copia comprobada.
+- **Archivos de Nextcloud y WebDAV (desactivado por defecto):** Conecta tu propia cuenta, recorre tus carpetas y coloca un archivo en el tablero como copia comprobada. La administración registra los servidores; tus credenciales se guardan cifradas y solo tú ves tus archivos. Solo lectura. Probado con una réplica, no con servidores reales.
 - **Formas propias:** Sube dibujos SVG para ti o tu equipo y colócalos desde el panel de formas. Cada archivo se depura; el tablero recibe una copia.
 - **Títulos:** Marca textos como título 1 a 5. Los usan el esquema, los lectores de pantalla, SVG, PowerPoint y los marcadores del PDF.
 - **Bordes de celda:** Color y estilo de línea por celda, fila, columna o para toda la tabla.
@@ -334,6 +335,7 @@ Más información: [docs/integrations.md](docs/integrations.md) (en inglés).
 - PowerPoint: una diapositiva por marco con texto y formas editables y el título del marco en el campo de título
 - Dibujo de Visio (`.vsdx`) de todo el tablero con formas, líneas, textos y tablas editables; abierto en LibreOffice Draw, sin probar en Visio
 - Archivo BPMN 2.0 (`.bpmn`) del tablero, de los marcos elegidos o de la selección, con la disposición; un diálogo indica lo que BPMN no puede expresar. Comprobado con el esquema BPMN, sin probar en otros programas
+- Importación desde draw.io, PowerPoint y Visio (`.vsdx`): formas, textos, conectores y páginas como marcos; un diálogo indica lo que no se pudo conservar. Probado con archivos creados según el formato, no con archivos del propio Visio
 - Archivo PDF con una página de imagen por marco en el orden y tamaño del marco, títulos como marcadores, generado en el navegador; «Imprimir a PDF» mantiene el texto seleccionable
 - JSON como copia de seguridad; importación al tablero o como tablero nuevo
 - Tarjetas desde CSV/tablas, diagramas a partir de texto (véase arriba)
@@ -453,6 +455,7 @@ Variables de entorno (con Docker, en el `.env`):
 | `TRUST_PROXY` | `0` | Proxy inverso delante: `1` (un proxy), `2` … (varios en serie) o una lista de direcciones/redes de proxy, p. ej., `127.0.0.1, 172.16.0.0/12`. Entonces evalúa `X-Forwarded-For` y `X-Forwarded-Proto`; véase «Direcciones IP reales» |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Servicio clamd para el análisis antivirus; vacío = sin analizador |
 | `BLOCKED_NETWORKS` | – | Redes propias con direcciones públicas que la vista previa de enlaces y la inserción desde direcciones web nunca deben consultar, separadas por comas; las redes privadas siempre están bloqueadas |
+| `CREDENTIALS_KEY` | – | Cifra las credenciales de las personas para Nextcloud y WebDAV; al menos 32 caracteres aleatorios (`openssl rand -hex 32`). Sin ella, la función queda desactivada. No está en la base de datos ni en sus copias: guárdala por separado. Si se pierde o cambia, todas las personas vuelven a conectar su cuenta |
 | `BACKUP_DIR` | `/backups` (Docker) | Directorio para las copias de seguridad previas a las actualizaciones de la base de datos; vacío = sin copia |
 | `BACKUP_KEEP` | `10` | Número de copias de seguridad que se conservan |
 | `APP_MEMORY_LIMIT` | `0` | Límite de memoria del contenedor de la aplicación, p. ej., `2g` (`0` = ninguno, solo Docker Compose) |
@@ -563,7 +566,7 @@ En `/admin`, solo para administradores:
 - **Colaboración:** Correos por menciones, enlaces de invitación a equipos (desactivados por defecto), equipos por dominio de correo, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
   crear equipos, permitir grabaciones y su duración máxima, archivos adjuntos y tamaño máximo de archivo, audio y vídeo (activados por defecto) y su tamaño máximo, mensajes de voz en comentarios (desactivados por defecto) y su duración máxima, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
-  e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia) y hosts cuyo contenido se puede incrustar (ninguno por defecto),
+  e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia), archivos de Nextcloud y WebDAV (desactivado por defecto, en «Integraciones») y hosts cuyo contenido se puede incrustar (ninguno por defecto),
   inserción de tableros en otros sitios (desactivada por defecto), tableros en pantallas (desactivado por defecto) y conferencias (desactivadas por defecto)
 - **Servidor de correo:** Host SMTP, puerto, cifrado (STARTTLS, SSL/TLS, ninguno), inicio de sesión, remitente,
   comprobación del certificado; correo de prueba también antes de guardar
@@ -805,10 +808,11 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `deleted_elements` | Elementos eliminados que se pueden restaurar; mismo plazo que la papelera, como máximo 500 por tablero |
 | `slide_notes` | Notas del orador por marco, legibles solo para quienes pueden editar el tablero |
 | `board_notes` | Notas sobre todo el tablero |
+| `cloud_servers`, `cloud_accounts` | Servidores Nextcloud y WebDAV registrados por la administración y las credenciales de cada persona, cifradas con `CREDENTIALS_KEY` |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
   hacia los webhooks configurados por los usuarios y hacia las direcciones web pegadas (vistas previas e inserción de archivos, solo direcciones
-  públicas) y a Pixabay para la búsqueda de imágenes. Si se permiten hosts para contenido incrustado, el navegador se conecta directamente con ellos, pero solo tras un clic.
+  públicas) y a Pixabay para la búsqueda de imágenes, además de a los servidores Nextcloud y WebDAV registrados por la administración. Si se permiten hosts para contenido incrustado, el navegador se conecta directamente con ellos, pero solo tras un clic.
 - En el navegador, vibeboard solo guarda ajustes de vista (zoom, tema oscuro, opciones de herramientas) en el `localStorage`;
   el service worker de la aplicación instalable conserva la interfaz y los scripts para el caso sin conexión (sin datos de los tableros).
 - El repositorio no contiene datos de usuarios: `data/`, `.env` y los archivos de base de datos están excluidos en `.gitignore`.
@@ -933,6 +937,6 @@ Excepciones y contenido de terceros, detalles en [THIRD_PARTY_NOTICES.md](THIRD_
 - **Contraseñas frecuentes**: [SecLists](https://github.com/danielmiessler/SecLists) (MIT).
 
 Los nombres de productos y métodos mencionados (p. ej., Jira, Azure DevOps, Excel, Microsoft Teams, Slack, Mattermost, Rocket.Chat,
-Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN) pertenecen a sus respectivos titulares y sirven solo como descripción; esto no implica
+Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN, Nextcloud, Visio) pertenecen a sus respectivos titulares y sirven solo como descripción; esto no implica
 ninguna relación ni respaldo. vibeboard es un proyecto de código abierto independiente, sin relación con Vibe, Inc. ni con
 sus productos. No hay garantía; véase [LICENSE](LICENSE).

@@ -209,6 +209,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Conference for a board:** Add a video conference address or create a randomly named room on your own server (for example Jitsi). It opens in a new tab; no external scripts, no names passed on. Off by default.
 - **Boards on displays:** Open `/display` on a meeting room screen and enter the code it shows at the board. The screen needs no account, can only view this one board, and shows only what an embedded board would show. Limited to 24 hours at most and can be disconnected at any time. Off by default.
 - **Image search (off by default):** Search Pixabay from the board. The server makes the requests with your own API key, and a checked copy lands on the board.
+- **Files from Nextcloud and WebDAV (off by default):** Connect your own account, browse your folders and put a file on the board as a checked copy. The administration lists the servers; your credentials are stored encrypted, and only you see your files. Read only. Tested against a replica, not against real servers.
 - **Custom shapes:** Upload your own SVG drawings for yourself or your team and place them from the shapes panel. Every file is sanitized; the board receives a copy.
 - **Headings:** Mark texts as heading 1 to 5. The outline, screen readers, SVG, PowerPoint and PDF bookmarks use them.
 - **Cell borders:** Color and line style per cell, row, column or for the whole table.
@@ -327,7 +328,7 @@ More: [docs/integrations.md](docs/integrations.md).
 - PowerPoint: one slide per frame, with editable text and shapes and the frame title in the slide's title field
 - Visio drawing (`.vsdx`) of the whole board with editable shapes, lines, texts and tables; opened in LibreOffice Draw, not tested in Visio itself
 - BPMN 2.0 file (`.bpmn`) of the board, selected frames or the selection, with layout; a dialog lists what BPMN cannot express. Checked against the BPMN schema, not tested in other tools
-- Import from draw.io and PowerPoint
+- Import from draw.io, PowerPoint and Visio (`.vsdx`): shapes, texts, connectors and pages as frames; a dialog lists what couldn’t be carried over. Tested with files built to match the format, not with files from Visio itself
 - PDF file with one image page per frame in frame order and size, frame titles as bookmarks, generated in the browser; “Print to PDF” keeps text selectable
 - JSON as a backup; import into the board or as a new board
 - Cards from CSV/tables, diagrams from text (see above)
@@ -447,6 +448,7 @@ Environment variables (with Docker in the `.env`):
 | `TRUST_PROXY` | `0` | Reverse proxy in front: `1` (one proxy), `2` … (several in a row) or a list of proxy addresses/networks, e.g. `127.0.0.1, 172.16.0.0/12`. Then evaluates `X-Forwarded-For` and `X-Forwarded-Proto` – see “Real IP addresses” |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | clamd service for the virus scan; empty = no scanner |
 | `BLOCKED_NETWORKS` | – | Your own networks with public addresses that link previews and inserting from a web address must never reach, comma-separated; private networks are always blocked |
+| `CREDENTIALS_KEY` | – | Encrypts the credentials people store for Nextcloud and WebDAV; at least 32 random characters (`openssl rand -hex 32`). Without it, that feature stays off. It isn’t in the database or its backups: keep it separately. If it is lost or changed, everyone reconnects their account |
 | `OFFICE_CONVERTER_URL` | – | Gotenberg service for Office files, see [integrations](docs/integrations.md) |
 | `KRB5_KTNAME` | `/etc/krb5.keytab` | Keytab for Kerberos, see [sign-in](docs/authentication.md) |
 | `BACKUP_DIR` | `/backups` (Docker) | Directory for backups before database upgrades; empty = no backup |
@@ -555,7 +557,7 @@ At `/admin`, for administrators only:
 - **Collaboration:** Emails for mentions, team invitation links (off by default), teams by email domain, guest access (off by default) and its maximum validity, the “Contributions”
   guest level (off by default) and its note limit, who may create
   teams, allow recordings and their maximum duration, file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
-  webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key) and the hosts whose
+  webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key), files from Nextcloud and WebDAV (off by default, under “Integrations”) and the hosts whose
   content may be embedded (none by default), embedding boards in other sites (off by default), showing boards on displays (off by default) and conferences (off by default)
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
   certificate check; test email also before saving
@@ -797,9 +799,10 @@ All data is stored in your own PostgreSQL database:
 | `deleted_elements` | Deleted elements that can be restored; same retention as the trash, at most 500 per board |
 | `slide_notes` | Speaker notes per frame, readable only by people who can edit the board |
 | `board_notes` | Notes on the board as a whole |
+| `cloud_servers`, `cloud_accounts` | Nextcloud and WebDAV servers added by the administration, and each person’s credentials for them, encrypted with `CREDENTIALS_KEY` |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
-  to the webhooks set up by users and to pasted web addresses (link previews and inserting files, public addresses only) and to Pixabay for the image search. If hosts for
+  to the webhooks set up by users and to pasted web addresses (link previews and inserting files, public addresses only) and to Pixabay for the image search, plus to the Nextcloud and WebDAV servers added by the administration. If hosts for
   embedded content are allowed, the browser connects to them directly, but only after a click.
 - In the browser, vibeboard stores only view settings (zoom, dark theme, tool options) in `localStorage`;
   the service worker of the installable app keeps the interface and scripts for offline use (no board data).
@@ -925,6 +928,6 @@ Exceptions and third-party content, details in [THIRD_PARTY_NOTICES.md](THIRD_PA
 - **Common passwords**: [SecLists](https://github.com/danielmiessler/SecLists) (MIT).
 
 Product and method names mentioned (e.g. Jira, Azure DevOps, Excel, Microsoft Teams, Slack, Mattermost, Rocket.Chat,
-Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN) belong to their respective owners and serve only as description; this does not
+Matrix, Kubernetes, Mermaid, PlantUML, UML, BPMN, Nextcloud, Visio) belong to their respective owners and serve only as description; this does not
 imply any connection or endorsement. vibeboard is an independent open-source project with no connection to Vibe, Inc. or
 its products. There is no warranty; see [LICENSE](LICENSE).

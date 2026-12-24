@@ -893,6 +893,7 @@ async function integrations() {
         integrations();
       } }, T('Löschen'))));
   }
+  const cloudSection = await cloudServersSection();
   const linkAct = async (l, method, path = '') => {
     await api(`/api/admin/tracker-links/${encodeURIComponent(l.boardId)}${path}`, { method }).catch((e) => toast(e.message));
     integrations();
@@ -928,7 +929,65 @@ async function integrations() {
     err.el,
     h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
   section(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')),
-    ...(links.length ? [h('h3', {}, T('Verknüpfte Boards')), h('p', { class: 'muted small' }, T('Ruhende Verknüpfungen stammen nicht von der Administration. Sie gleichen erst nach der Freigabe wieder ab.')), h('div', { class: 'form' }, linked)] : []), form, ...apiSection);
+    ...(links.length ? [h('h3', {}, T('Verknüpfte Boards')), h('p', { class: 'muted small' }, T('Ruhende Verknüpfungen stammen nicht von der Administration. Sie gleichen erst nach der Freigabe wieder ab.')), h('div', { class: 'form' }, linked)] : []), form, ...cloudSection, ...apiSection);
+}
+
+// Nextcloud und WebDAV: Server eintragen und die Funktion einschalten. Zugangsdaten gibt hier niemand ein, jede Person verbindet ihr eigenes Konto.
+async function cloudServersSection() {
+  const [{ key, servers }, all] = await Promise.all([api('/api/admin/cloud-servers'), api('/api/admin/settings')]);
+  const on = all.collab.cloudFiles;
+  const toggle = h('input', { type: 'checkbox', id: 'cloud-files-on', checked: on, disabled: key !== 'ready' && !on, onchange: async () => {
+    const want = toggle.checked;
+    if (!want && !(await confirmDialog(T('Dateien aus Nextcloud und WebDAV abschalten'), T('Die gespeicherten Zugangsdaten aller Personen werden gelöscht. Nach dem Einschalten müssen sie ihr Konto neu verbinden. Dateien auf Boards bleiben.'), T('Abschalten'), true))) return void (toggle.checked = true);
+    try {
+      await api('/api/admin/settings', { method: 'PUT', body: { collab: { cloudFiles: want } } });
+      toast(T('Einstellungen gespeichert'));
+    } catch (e) {
+      toast(e.message, 6000);
+    }
+    integrations();
+  } });
+  const rows = servers.map((s) => {
+    const out = h('span', { class: 'small', role: 'status' });
+    return h('div', { class: 'row wrap' }, h('b', {}, s.name), h('span', { class: 'muted small' }, [s.kind === 'nextcloud' ? 'Nextcloud' : 'WebDAV', s.baseUrl, s.internal ? T('internes Netz') : '', s.accounts === 1 ? T('1 verbundenes Konto') : T`${s.accounts} verbundene Konten`].filter(Boolean).join(' · ')), h('span', { class: 'spacer' }), out,
+      h('button', { type: 'button', class: 'btn small', onclick: async () => {
+        out.textContent = T('Wird geprüft …');
+        const r = await api(`/api/admin/cloud-servers/${s.id}/test`, { method: 'POST' }).catch((e) => ({ error: e.message }));
+        out.textContent = r.ok ? T('✓ Verbindung funktioniert') : `✗ ${r.error}`;
+      } }, T('Testen')),
+      h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
+        if (!(await confirmDialog(T('Server entfernen'), T`„${s.name}“ wird entfernt. Die Zugangsdaten aller Personen für diesen Server werden gelöscht. Dateien auf Boards bleiben.`, T('Entfernen'), true))) return;
+        await api('/api/admin/cloud-servers/' + s.id, { method: 'DELETE' }).catch((e) => toast(e.message));
+        integrations();
+      } }, T('Entfernen')));
+  });
+  const err = errorBox();
+  const kind = h('select', {}, h('option', { value: 'nextcloud' }, 'Nextcloud'), h('option', { value: 'webdav' }, 'WebDAV'));
+  const name = h('input', { type: 'text', required: true, maxlength: 80 });
+  const baseUrl = h('input', { type: 'url', required: true, maxlength: 1000, placeholder: 'https://cloud.example.org' });
+  const internal = h('input', { type: 'checkbox' });
+  const form = h('form', { class: 'form admin-form', id: 'cloud-server-form', onsubmit: async (e) => {
+    e.preventDefault();
+    err.hide();
+    try {
+      await api('/api/admin/cloud-servers', { method: 'POST', body: { kind: kind.value, name: name.value, baseUrl: baseUrl.value, internal: internal.checked } });
+      toast(T('Server eingetragen'));
+      integrations();
+    } catch (ex) {
+      err.show(ex.message);
+    }
+  } },
+  h('fieldset', {}, h('legend', {}, T('Neuer Server')),
+    h('div', { class: 'form-row' }, h('label', {}, T('Dienst'), kind), h('label', {}, T('Name'), name)),
+    h('label', {}, T('Adresse'), baseUrl, h('span', { class: 'field-hint' }, T('Nextcloud: Adresse der Startseite. WebDAV: Adresse des Ordners, der als oberster gelten soll. Sie lässt sich später nicht ändern.'))),
+    h('label', { class: 'check' }, internal, T('Der Server steht im internen Netz (erlaubt private Adressen und http ohne Verschlüsselung)')),
+    err.el,
+    h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Eintragen')))));
+  return [h('h2', {}, T('Dateien aus Nextcloud und WebDAV')),
+    h('div', { class: 'form' }, h('label', { class: 'check' }, toggle, T('Personen dürfen Dateien aus den eingetragenen Servern auf Boards legen')),
+      key === 'ready' ? null : h('p', { class: 'small', id: 'cloud-key-hint' }, key === 'short' ? T('CREDENTIALS_KEY ist zu kurz: Nötig sind mindestens 32 Zeichen.') : T('Dafür braucht der Server einen Schlüssel, mit dem er Zugangsdaten verschlüsselt: CREDENTIALS_KEY mit mindestens 32 zufälligen Zeichen setzen und neu starten.')),
+      h('p', { class: 'muted small' }, T('Jede Person verbindet ihr eigenes Konto und sieht nur die eigenen Dateien. Der Server liest nur und legt Kopien auf das Board, mit denselben Grenzen und derselben Virenprüfung wie beim Hochladen. Gäste können die Funktion nicht nutzen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).')),
+      servers.length ? rows : h('p', { class: 'muted' }, T('Noch kein Server eingetragen.'))), form];
 }
 
 /* ---------------- Design und zentrale Vorlagen ---------------- */

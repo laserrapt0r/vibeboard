@@ -22,7 +22,8 @@ kubectl create namespace vibeboard
 kubectl -n vibeboard create secret generic vibeboard-secrets \
   --from-literal=postgres-password="$(openssl rand -base64 32)" \
   --from-literal=admin-email=admin@example.org \
-  --from-literal=admin-password="$(openssl rand -base64 24)"
+  --from-literal=admin-password="$(openssl rand -base64 24)" \
+  --from-literal=credentials-key="$(openssl rand -hex 32)"  # only for files from Nextcloud and WebDAV
 
 helm install board deploy/helm/vibeboard -n vibeboard --wait --timeout 15m \
   --set image.repository=registry.example.org/vibeboard \
@@ -48,7 +49,7 @@ database always needs `auth.postgresPassword` or `auth.existingSecret`.
 | `publicUrl` | Required. Public address without a trailing slash |
 | `image.repository`, `image.tag`, `image.digest` | Your image; a digest takes precedence |
 | `trustProxy` | Proxies in front of the app, default 1 |
-| `auth.existingSecret` | Secret with `postgres-password`, optionally `admin-email`, `admin-password` |
+| `auth.existingSecret` | Secret with `postgres-password`, optionally `admin-email`, `admin-password`, `credentials-key` |
 | `ingress.*` or `httpRoute.*` | Access from outside |
 | `postgres.enabled=false`, `postgres.external.host` | Your own PostgreSQL |
 | `clamav.enabled=false`, `clamav.external.host` | No scanner, or your own |

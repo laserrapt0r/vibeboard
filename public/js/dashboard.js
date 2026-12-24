@@ -1082,7 +1082,7 @@ window.addEventListener('hashchange', () => {
   }
 });
 
-const importInput = h('input', { type: 'file', accept: '.json,application/json,.drawio,.pptx', style: { display: 'none' } });
+const importInput = h('input', { type: 'file', accept: '.json,application/json,.drawio,.pptx,.vsdx', style: { display: 'none' } });
 document.body.append(importInput);
 document.getElementById('dash-import').addEventListener('click', () => importInput.click());
 importInput.addEventListener('change', async () => {
@@ -1090,8 +1090,8 @@ importInput.addEventListener('change', async () => {
   importInput.value = '';
   if (!f) return;
   try {
-    // draw.io und PowerPoint: Der Dateiname wird zum Namen des Boards
-    const foreign = /\.(drawio|pptx)$/i.test(f.name) ? await (await import('./import-file.js')).readForeign(f) : null;
+    // draw.io, PowerPoint und Visio: Der Dateiname wird zum Namen des Boards
+    const foreign = /\.(drawio|pptx|vsdx)$/i.test(f.name) ? await (await import('./import-file.js')).readForeign(f) : null;
     if (foreign && !foreign.elements.length) return toast(T('Keine Elemente gefunden'));
     const d = foreign ? { name: f.name.replace(/\.[a-z]+$/i, ''), elements: foreign.elements } : JSON.parse(await f.text());
     const elements = Array.isArray(d) ? d : Array.isArray(d.elements) ? d.elements : Object.values(d.elements || {});
@@ -1101,6 +1101,7 @@ importInput.addEventListener('change', async () => {
       setTimeout(() => (location.href = '/board/' + b.id), 4000);
       return;
     }
+    if (foreign?.notes?.length) await (await import('./import-file.js')).showNotes(foreign.elements.length, foreign.notes);
     // Lange genug zu lesen, bevor das Board öffnet
     if (foreign?.skipped) {
       toast(T`${foreign.elements.length} Elemente importiert, ${foreign.skipped} nicht übernommen (z. B. Diagramme oder SmartArt)`, 4000);
