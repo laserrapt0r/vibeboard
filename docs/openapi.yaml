@@ -323,7 +323,7 @@ components:
               voiceMessage: { type: boolean, description: Whether the message has a voice message. The recording itself is not available through the API. }
     ElementType:
       type: string
-      enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector, pen, file, chart, scale, doc]
+      enum: [sticky, text, shape, frame, card, code, table, emoji, image, link, connector, pen, file, chart, scale, doc, synced]
     Color:
       type: string
       maxLength: 60
@@ -620,6 +620,13 @@ components:
             title: { type: string, maxLength: 1000 }
             chartKind: { type: string, readOnly: true }
             sourceId: { type: string, readOnly: true, description: Id of the table with the values }
+    Synced:
+      description: Synchronized copy of a part of a board. Can't be created. Position, size and lock can be changed. The API returns neither the source nor its content.
+      allOf:
+        - $ref: "#/components/schemas/Box"
+        - type: object
+          properties:
+            type: { const: synced }
     Scale:
       description: Agreement scale. Votes and results are not part of the API. Changing the title, labels, `min` or `max` discards the votes and the result.
       allOf:
@@ -662,6 +669,7 @@ components:
         - $ref: "#/components/schemas/Chart"
         - $ref: "#/components/schemas/Scale"
         - $ref: "#/components/schemas/Doc"
+        - $ref: "#/components/schemas/Synced"
       discriminator:
         propertyName: type
         mapping:
@@ -681,6 +689,7 @@ components:
           chart: "#/components/schemas/Chart"
           scale: "#/components/schemas/Scale"
           doc: "#/components/schemas/Doc"
+          synced: "#/components/schemas/Synced"
     Element:
       description: Fields without a value are left out.
       type: object

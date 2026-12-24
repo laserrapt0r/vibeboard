@@ -1665,6 +1665,55 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual([{ author: 'A' }, {}, { backdrop: false }, { anon: true }].map((o) => copied({ id: 'x', type: 'shape', locked: true, ...o }).backdrop), [false, true, false, false]);
   }
 
+  /* ---- Synchronisierte Kopien: nur der Verweis am Element, Grenze je Board, Meldung nur an die, die den Inhalt haben ---- */
+  {
+    const { sanitizeElement } = require('../lib/sanitize'), { shown, copied } = require('../lib/public-content'), { toApi } = require('../lib/api-elements');
+    const watch = require('../lib/synced-watch'), synced = require('../lib/synced');
+    const REF = 'r'.repeat(24), copy = (id, o = {}) => ({ id, type: 'synced', x: 0, y: 0, w: 100, h: 100, z: 1, syncRef: REF, ...o });
+    const clean = sanitizeElement(copy('s', { text: 'X', title: 'X', link: 'https://example.org', src: 'X', runs: [], locked: true }));
+    assert.deepStrictEqual(Object.keys(clean).sort(), ['h', 'id', 'locked', 'syncRef', 'type', 'w', 'x', 'y', 'z']);
+    for (const bad of ['kurz', 5, {}, `${REF}x`, '"><script>'.padEnd(24, 'x')]) assert.strictEqual(sanitizeElement(copy('s', { syncRef: bad })).syncRef, undefined);
+    assert.strictEqual(sanitizeElement({ id: 'n', type: 'sticky', text: '', syncRef: REF }).syncRef, undefined, 'Verweis an einer Notiz');
+    for (const out of [shown(clean), copied(clean), toApi(clean, { full: true })]) assert.ok(out.type === 'synced' && !JSON.stringify(out).includes(REF), 'Verweis geht hinaus');
+
+    const b = board([{ id: 'n1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'alt', z: 1 }]), ed = person(b, 2, 'editor');
+    const reply = send(b, ed, ...Array.from({ length: 101 }, (_, i) => ({ op: 'upsert', el: copy('s' + i) })));
+    assert.strictEqual([...b.elements.values()].filter((e) => e.type === 'synced').length, 100, 'Grenze je Board');
+    assert.strictEqual(reply.blocked, 'syncedLimit');
+    assert.strictEqual(send(b, ed, { op: 'upsert', el: copy('s0', { x: 50 }) }).blocked, undefined, 'Verschieben an der Grenze');
+    send(b, ed, { op: 'upsert', el: copy('n1') }, { op: 'upsert', el: { id: 's1', type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: 'x', z: 1 } });
+    assert.ok(b.elements.get('n1').text === 'alt' && b.elements.get('s1').type === 'synced', 'Wechsel der Art');
+
+    // Ausschnitt: Reihenfolge der Ebenen, Linien nur mit beiden Enden, zu Großes wird nicht gekürzt
+    const line = (id, from, to) => ({ id, type: 'connector', from, to, z: 9 }), note = (id, x, o = {}) => ({ id, type: 'sticky', x, y: 10, w: 20, h: 20, text: id, z: 5, ...o });
+    const src = board([frame('f', 0), note('a', 10, { layer: 'l_frei' }), note('b', 40, { z: 7 }), note('weg', 900), line('ab', { id: 'a' }, { id: 'b' }), line('aus', { id: 'a' }, { id: 'weg' })], LOCKED);
+    const got = synced.content(src, ['f']);
+    assert.deepStrictEqual(got.elements.map((e) => [e.id, e.z, e.layer]), [['f', 1, undefined], ['b', 2, undefined], ['ab', 3, undefined], ['a', 4, undefined]]);
+    assert.deepStrictEqual(got.box, { x: 0, y: 0, w: 400, h: 300 });
+    assert.strictEqual(synced.content(src, ['fehlt']), null);
+    const many = synced.content(board([frame('f', 0), ...Array.from({ length: 1000 }, (_, i) => note('m' + i, 10))]), ['f']);
+    assert.ok(many.big === true && !many.elements, 'zu viele Elemente');
+
+    // Meldungen
+    const told = (c) => c.res.queue2.filter((m) => m.type === 'synced').length;
+    const there = board([]), has = person(there, 5, 'viewer'), not = person(there, 6, 'viewer');
+    for (const c of [has, not]) {
+      c.res.queue2 = [];
+      c.res.push = (m) => c.res.queue2.push(m);
+    }
+    watch.add(src.id, there.id, '5');
+    const since = watch.mark();
+    boards.kickWhere(src.id, () => false, 'access');
+    assert.ok(told(has) === 1 && told(not) === 0 && watch.cutSince(src.id, since) && !watch.cutSince(b.id, since), 'Entzug wird sofort gemeldet');
+    assert.deepStrictEqual(has.res.queue2, [{ type: 'synced' }], 'Meldung nennt nichts');
+    watch.add(src.id, there.id, '5'); // jede Meldung gilt einmal, bis der Browser wieder nachfragt
+    const writer = person(src, 2, 'editor');
+    for (let i = 0; i < 20; i++) send(src, writer, { op: 'upsert', el: note('b', 40 + i) });
+    assert.strictEqual(told(has), 1, 'Änderungen werden gebündelt');
+    await new Promise((r) => setTimeout(r, watch.WAIT_MS + 400));
+    assert.ok(told(has) === 2 && told(not) === 0, 'eine Meldung für viele Änderungen');
+  }
+
   /* ---- Einzeiliger Freitext ---- */
   {
     const { plainText } = require('../lib/plain-text');

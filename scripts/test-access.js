@@ -50,6 +50,7 @@ const STRANGER_ALLOWED = new Map(Object.entries({
 // Änderungen, die auch mit Ansehen- oder Gast-Rolle erlaubt sind, weil sie das Board nicht ändern
 const READ_ROLE_WRITES = new Map(Object.entries({
   'POST /api/boards/:id/duplicate': 'legt eine eigene Kopie an, siehe duplicates()',
+  'POST /api/boards/:id/synced': 'Kennung für eine synchronisierte Kopie; ändert das Board nicht und gewährt niemandem etwas, Gäste prüft syncedCopies()',
   'DELETE /api/boards/:id/members/:uid': 'nur sich selbst entfernen; der Test nutzt eine fremde Kennung',
   'POST /api/boards/:id/access-request': 'mehr Rechte anfragen ändert das Board nicht; Gäste prüft accessRequests()',
   'DELETE /api/boards/:id/access-request': 'nur die eigene Anfrage; Gäste prüft accessRequests()',
@@ -90,6 +91,7 @@ const ARCHIVE_ALLOWED = new Map(Object.entries({
   'POST /api/boards/:id/unlock': 'eigener Zugang zum Lesen; der Besitzer braucht kein Kennwort',
   'DELETE /api/boards/:id/news/:nid': 'eigenen Text zurücknehmen',
   'PUT /api/boards/:id/class': 'archivierte Boards bleiben lesbar und damit schutzbedürftig',
+  'POST /api/boards/:id/synced': 'Kennung für eine synchronisierte Kopie, ändert das Board nicht',
   'POST /api/boards/:id/duplicate': 'neues Board', 'POST /api/boards/:id/versions/:vid/copy': 'neues Board', 'POST /api/boards/:id/next-retro': 'neues Board',
   'DELETE /api/boards/:id/members/:uid': 'Freigabe entziehen', 'DELETE /api/boards/:id/pending/:pid': 'Einladung zurückziehen', 'DELETE /api/boards/:id/guest-links/:lid': 'Gastlink entziehen', 'DELETE /api/boards/:id/embeds/:eid': 'Einbettung widerrufen',
   'DELETE /api/boards/:id/template-links/:lid': 'Vorlagenlink widerrufen', 'DELETE /api/boards/:id/displays/:did': 'Display trennen',
@@ -101,11 +103,11 @@ const INCOGNITO_READABLE = new Map(Object.entries({
   '/versions': 'Neues entsteht im Modus nur von selbst', '/previous-actions': 'andere Boards', '/polls': 'frühere Ergebnisse, neue sind gesperrt',
   '/members': 'Zugriff vergibt nur der Besitzer', '/share-candidates': 'Konten, kein Bezug zum Board', '/access-request': 'eigene Anfrage', '/access-requests': 'wer anfragt, zeigt sich bewusst; steht im Dialog',
   '/slide-notes': 'ohne Namen', '/thumb': 'Bild', '/reviews': 'von vorher, neue sind gesperrt', '/chat': 'von vorher, neue sind gesperrt', '/comment-follows': 'eigene Einstellung', '/comment-marks': 'eigene Einstellung', '/follow': 'eigene Einstellung',
-  '/comment-images/:iid': 'von vorher', '/comment-voice/:iid': 'von vorher, neue sind gesperrt', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/displays': 'nur für Besitzer; koppeln ist im Modus gesperrt', '/board-notes': 'nennt niemanden', '/docs/:eid': 'nennt niemanden', '/template-links': 'ohne Namen, zum Widerrufen', '/conference': 'steht im Dialog als nicht verborgen',
+  '/comment-images/:iid': 'von vorher', '/comment-voice/:iid': 'von vorher, neue sind gesperrt', '/tracker': 'Verbindung zum Aufgabensystem', '/guest-links': 'ohne Zahl der Gäste', '/embeds': 'Einbettungen des Besitzers', '/displays': 'nur für Besitzer; koppeln ist im Modus gesperrt', '/board-notes': 'nennt niemanden', '/docs/:eid': 'nennt niemanden', '/synced': 'nennt niemanden', '/synced/:ref': 'nennt niemanden', '/template-links': 'ohne Namen, zum Widerrufen', '/conference': 'steht im Dialog als nicht verborgen',
   '/recordings': 'von vorher', '/recordings/:rid': 'von vorher', '/recordings/:rid/audio': 'von vorher', '/files': 'von vorher', '/files/:fid': 'von vorher', '/files/:fid/view': 'von vorher', '/files/:fid/media': 'von vorher', '/files/:fid/pdf': 'von vorher', '/files/:fid/info': 'von vorher', '/files/:fid/preview': 'von vorher',
 }));
 // Geben ohne Objekt-Bezug bewusst 404 auch für Berechtigte (kein Testinhalt vorhanden)
-const NO_FIXTURE = new Set(['GET /api/admin/hold-export/:ticket', 'GET /api/embed', 'GET /api/display', 'GET /api/folder-copies/:job', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
+const NO_FIXTURE = new Set(['GET /api/boards/:id/synced/:ref', 'GET /api/admin/hold-export/:ticket', 'GET /api/embed', 'GET /api/display', 'GET /api/folder-copies/:job', 'GET /api/boards/:id/recordings/:rid/audio', 'GET /api/boards/:id/poll', 'GET /api/boards/:id/files/:fid/preview', 'GET /api/boards/:id/files/:fid/pdf', 'GET /api/guest/:token', 'GET /api/invites/:token', 'GET /api/legal/:kind']);
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSFIhAJbzBA3rQ8u4AAAAAElFTkSuQmCC';
 // Routen, die ohne passenden Inhalt schon an der Eingabe scheitern würden, statt an den Rechten
 const BODY = { 'POST /api/boards/:id/ops': { clientId: 'zugriffsprobe0001', ops: [] } };
@@ -1882,6 +1884,171 @@ async function documents(people) {
   await admin.json('POST', `/api/admin/holds/${hold.id}/end`);
   await owner.json('POST', `${url}/archive`);
   check((await put(owner, 'x', await cur())).status === 403 && (await get(viewer)).status === 200, 'Dokumente: im Archiv änderbar oder nicht lesbar');
+}
+
+// Synchronisierte Kopien: Den Inhalt bekommt nur, wer das Original in diesem Augenblick öffnen darf und schon kennt. Alles andere sieht gleich aus.
+async function syncedCopies(people) {
+  const { admin, owner, editor, commenter, viewer, stranger, anon } = people;
+  const mark = `MARKE-SYNC-${Math.random().toString(36).slice(2, 8)}`, name = `${mark}-Name`;
+  const note = (id, x, y, text, more = {}) => ({ id, type: 'sticky', x, y, w: 80, h: 80, text, z: 1, ...more });
+  const src = await ownBoard(owner, name, [
+    { id: 'f1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Rahmen', z: 0 }, note('n1', 20, 20, mark), note('aussen', 2000, 0, `${mark}-AUSSEN`),
+    { id: 'zu', type: 'frame', x: 200, y: 100, w: 150, h: 150, title: 'zu', concealed: true, z: 0 }, note('nx', 230, 130, `${mark}-VERBORGEN`),
+    { id: 'k1', type: 'card', x: 20, y: 150, w: 100, h: 60, title: 'Karte', assignee: `${mark}-PERSON`, z: 1 }, note('solo', 3000, 0, `${mark}-SOLO`),
+  ]);
+  const dst = await ownBoard(editor, 'Ziel');
+  // Über die Administration: Das Aufnehmen über die Adresse ist je Person und Stunde begrenzt, und die übrigen Fälle brauchen das schon oft
+  const add = (p, board, role) => admin.json('POST', `${board.url}/members`, { email: `${p.name}@example.org`, role, notify: false });
+  for (const [p, role] of [[owner, 'editor'], [commenter, 'editor'], [viewer, 'viewer'], [stranger, 'viewer']]) await add(p, dst, role);
+  await add(editor, src, 'editor');
+  await add(viewer, src, 'viewer');
+  const ops = async (p, board, ...list) => p.json('POST', `${board.url}/ops`, { clientId: (await pollClient(p, board.url)).client, ops: list });
+  const make = (p, ids, board = src) => p.call('POST', `${board.url}/synced`, { ids });
+
+  // Kennung anlegen: ab Ansehen, dieselbe Auswahl ergibt dieselbe Kennung, Verborgenes und Fehlendes antworten gleich
+  const made = await make(editor, ['f1']), ref = made.data?.ref;
+  check(made.status === 200 && /^[\w-]{24}$/.test(ref) && !made.text.includes(src.id), `Synchronisiert: Kennung → ${made.status} ${made.text}`);
+  check((await make(viewer, ['f1'])).data?.ref === ref, 'Synchronisiert: gleiche Auswahl ergibt eine andere Kennung');
+  const no = [await make(editor, ['nx']), await make(editor, ['gibtsnicht']), await make(editor, ['f1', 'zu'])];
+  check(no.every((r) => r.status === 400 && r.text === no[0].text), `Synchronisiert: Verborgenes verrät sich → ${no.map((r) => r.status + r.text)}`);
+  check((await make(owner, ['nx'])).status === 400, 'Synchronisiert: Verborgenes lässt sich weitergeben');
+  for (const bad of [[], 'f1', null, [5], Array.from({ length: 201 }, (_, i) => 'e' + i)]) check((await make(owner, bad)).status === 400, `Synchronisiert: Auswahl ${JSON.stringify(bad).slice(0, 30)} angenommen`);
+  for (const p of [stranger, anon]) check([401, 403].includes((await make(p, ['f1'])).status), `Synchronisiert: ${p.name} legt eine Kennung an`);
+  const solo = (await make(owner, ['solo'])).data.ref;
+
+  // Am Element bleibt nur der Verweis, auch wenn jemand mehr mitschickt
+  const copy = (id, r, more = {}) => ({ op: 'upsert', el: { id, type: 'synced', x: 0, y: 0, w: 400, h: 300, z: 1, syncRef: r, ...more } });
+  await ops(editor, dst, copy('s1', ref, { title: name, text: mark, link: `https://example.org/board/${src.id}` }));
+  const get = (p, refs = ref, board = dst) => p.call('GET', `${board.url}/synced?refs=${refs}`);
+  const sees = async (p, r = ref, board = dst) => (await get(p, r, board)).text.includes(mark);
+  const stored = JSON.stringify((await pollClient(stranger, dst.url)).hello);
+  check(stored.includes(ref) && !stored.includes(mark) && !stored.includes(src.id), 'Synchronisiert: Element nennt Inhalt, Namen oder Board des Originals');
+
+  // Wer beides darf, bekommt den Ausschnitt ohne Verborgenes, Fremdes und Personen
+  const first = await get(editor), area = first.data?.areas?.[ref];
+  check(first.status === 200 && area?.elements.some((e) => e.text === mark) && area.board.name === name && area.box?.w === 400, `Synchronisiert: Berechtigte sieht nichts → ${first.status} ${first.text.slice(0, 200)}`);
+  check(!/-VERBORGEN|-AUSSEN|-PERSON|"concealed"|"author"/.test(first.text), 'Synchronisiert: Verborgenes, Fremdes oder Personen im Ausschnitt');
+  check(!/-VERBORGEN|-PERSON/.test((await get(owner)).text), 'Synchronisiert: Besitzerin des Originals bekommt Verborgenes');
+  const same = await get(editor, `${ref}:${area.stand}`);
+  check(same.data?.areas[ref]?.same === true && !/"elements"/.test(same.text), 'Synchronisiert: unveränderter Stand kommt noch einmal ganz');
+  // Alle anderen: dieselbe Antwort wie für eine Kennung, die es nicht gibt
+  const nothing = '{"areas":{}}';
+  check((await get(editor, 'x'.repeat(24))).text === nothing && (await get(editor, 'kaputt,,:::')).text === nothing, 'Synchronisiert: unbekannte Kennung');
+  for (const p of [stranger, commenter]) check((await get(p)).text === nothing, `Synchronisiert: ${p.name} ohne Zugriff → ${(await get(p)).text.slice(0, 200)}`);
+  // Die Administration kennt das Original nicht, auch wenn sie es öffnen dürfte
+  check((await get(admin)).text === nothing, 'Synchronisiert: Administration erfährt von einem Board, das sie nicht kennt');
+  for (const p of [anon]) check((await get(p)).status === 401, 'Synchronisiert: ohne Anmeldung');
+  // Kennungen lösen nur ein, wo sie auf dem Board liegen
+  check((await get(editor, solo)).text === nothing, 'Synchronisiert: Kennung ohne Element eingelöst');
+
+  // Gäste und Link-Besuch
+  const { token } = await editor.json('POST', `${dst.url}/guest-links`, { role: 'viewer', days: 7 });
+  const guest = new Person('gast-synchron');
+  await guest.json('POST', '/api/guest/join', { token, name: 'Gast', consent: true });
+  check((await get(guest)).text === nothing && [401, 403].includes((await guest.call('POST', `${dst.url}/synced`, { ids: ['s1'] })).status), 'Synchronisiert: Gast sieht das Original oder legt an');
+  check([401, 403].includes((await guest.call('GET', `${dst.url}/synced/${ref}`)).status), 'Synchronisiert: Gast löst');
+  await owner.json('PATCH', src.url, { linkAccess: 'view' });
+  check((await get(stranger)).text === nothing && (await get(guest)).text === nothing, 'Synchronisiert: offener Link verrät ein unbekanntes Board');
+  await pollClient(stranger, src.url);
+  const until = async (fn, what) => {
+    for (let i = 0; i < 60; i++) {
+      if (await fn()) return true;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    check(false, what);
+    return false;
+  };
+  await until(() => sees(stranger), 'Synchronisiert: nach dem Besuch über den Link nicht zu sehen');
+  await owner.json('PATCH', src.url, { linkPassword: 'Laterne-im-Wind-4' });
+  check((await get(stranger)).text === nothing, 'Synchronisiert: Kennwort des Links umgangen');
+  await stranger.json('POST', `${src.url}/unlock`, { password: 'Laterne-im-Wind-4' });
+  check(await sees(stranger), 'Synchronisiert: nach dem Kennwort nicht zu sehen');
+  await owner.json('PATCH', src.url, { linkAccess: 'private' });
+  check((await get(stranger)).text === nothing, 'Synchronisiert: nach dem Schließen des Links sichtbar');
+
+  // Live: Die Meldung kommt nur bei denen an, die den Inhalt haben, und nennt nichts
+  const live = await pollClient(viewer, dst.url), other = await pollClient(stranger, dst.url);
+  check(await sees(viewer), 'Synchronisiert: Ansehen genügt nicht');
+  await ops(owner, src, { op: 'upsert', el: note('n1', 20, 20, `${mark} geändert`) });
+  let heard = '';
+  for (let i = 0; i < 6 && !heard.includes('"synced"'); i++) heard += (await live.next()) || '';
+  check(heard.includes('{"type":"synced"}') && !heard.includes(mark) && !heard.includes(src.id), `Synchronisiert: Meldung → ${heard.slice(0, 200)}`);
+  // Wer nichts sieht, hört auch nichts: Eine eigene Nachricht danach beendet das Warten
+  await ops(editor, dst, { op: 'upsert', el: note('ende', 900, 0, 'schluss') });
+  let quiet = '';
+  for (let i = 0; i < 6 && !quiet.includes('schluss'); i++) quiet += (await other.next()) || '';
+  check(quiet.includes('schluss') && !quiet.includes('{"type":"synced"}'), 'Synchronisiert: Meldung an Personen ohne Zugriff');
+  check((await get(viewer)).text.includes(`${mark} geändert`), 'Synchronisiert: Änderung kommt nicht an');
+  // Entzug bei offenem Board: Meldung sofort, danach kein Inhalt
+  await owner.json('DELETE', `${src.url}/members/${people.ids.viewer}`);
+  heard = '';
+  for (let i = 0; i < 6 && !heard.includes('"synced"'); i++) heard += (await live.next()) || '';
+  check(heard.includes('"synced"') && (await get(viewer)).text === nothing, `Synchronisiert: nach dem Entzug → ${heard.slice(0, 200)}`);
+  await add(viewer, src, 'viewer');
+  check(await sees(viewer), 'Synchronisiert: nach neuer Freigabe nicht zu sehen');
+
+  // Verbergen, Inkognito-Modus und privater Modus am Original
+  await ops(owner, src, { op: 'upsert', el: { id: 'f1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Rahmen', concealed: true, z: 0 } });
+  for (const p of [viewer, owner]) check((await get(p)).text === nothing, `Synchronisiert: verborgenes Original bei ${p.name}`);
+  await ops(owner, src, { op: 'upsert', el: { id: 'f1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Rahmen', z: 0 } });
+  await ops(owner, src, { op: 'privateMode', active: true });
+  await ops(owner, src, { op: 'upsert', el: note('privat', 30, 30, `${mark}-PRIVAT`) });
+  for (const p of [viewer, owner]) check(await sees(p) && !(await get(p)).text.includes('-PRIVAT'), `Synchronisiert: privater Beitrag bei ${p.name}`);
+  check((await make(owner, ['privat'])).status === 400, 'Synchronisiert: privater Beitrag weitergegeben');
+
+  // Verschachtelt und im Kreis: bleibt Platzhalter
+  const ring = (await make(editor, ['s1', 'ende'], dst)).data?.ref;
+  check((await make(editor, ['s1'], dst)).status === 400, 'Synchronisiert: Kopie nur aus einer Kopie');
+  await ops(owner, src, copy('ring', ring, { x: 10, y: 240, w: 60, h: 40 }));
+  const nested = await get(editor);
+  check(nested.data.areas[ref].elements.some((e) => e.type === 'synced') && !nested.text.includes(ring), 'Synchronisiert: Verweis in der Kopie einer Kopie');
+  check((await get(editor, ring, src)).text.includes('schluss') && !(await get(editor, ring, src)).text.includes(mark), 'Synchronisiert: Kopie im Kreis');
+
+  // Nebenwege: Kopie des Boards, JSON, Versionen, Suche, API, Vorlagenlinks und Einbettung nennen weder Inhalt noch Namen
+  const doubled = { id: (await commenter.json('POST', `${dst.url}/duplicate`, {})).id };
+  doubled.url = `/api/boards/${doubled.id}`;
+  check((await get(commenter, ref, doubled)).text === nothing, 'Synchronisiert: Kopie des Boards zeigt mehr');
+  await editor.json('POST', `${dst.url}/versions`, { label: 'Stand' });
+  const versions = await editor.json('GET', `${dst.url}/versions`), vid = (versions.versions || versions)[0].id;
+  for (const path of [`${dst.url}/export`, `${dst.url}/activity`, `${dst.url}/versions/${vid}`, `/api/search?q=${mark}`, '/api/boards']) {
+    const r = await commenter.call('GET', path);
+    check(r.status === 200 && (path.includes('?q=') || !r.text.includes(mark)) && !r.text.includes(src.id), `Synchronisiert: ${path.replace(/^.*boards\/[^/]+/, '')} → ${r.status}, nennt das Original`);
+  }
+  check(!(await editor.call('GET', `${dst.url}/export`)).text.includes(mark), 'Synchronisiert: Inhalt in der JSON-Datei');
+  const { token: key } = await editor.json('POST', '/api/auth/tokens', { name: 'Synchron', scope: 'read', days: 30, password: PASSWORD });
+  const viaApi = await fetch(`${BASE}/api/v1/boards/${dst.id}/elements/s1`, { headers: { Authorization: `Bearer ${key}` } });
+  const plain = await viaApi.text();
+  check(viaApi.status === 200 && plain.includes('"synced"') && !plain.includes(ref) && !plain.includes(mark), `Synchronisiert: API → ${viaApi.status} ${plain.slice(0, 200)}`);
+
+  // Verbindung lösen: bearbeiten am Ziel, kopieren am Original, keine höhere Stufe
+  const loose = (p) => p.call('GET', `${dst.url}/synced/${ref}`);
+  const freed = await loose(owner);
+  check(freed.status === 200 && freed.text.includes(`${mark} geändert`) && !/-VERBORGEN|-PRIVAT|-PERSON|syncRef/.test(freed.text), `Synchronisiert: Lösen → ${freed.status} ${freed.text.slice(0, 200)}`);
+  check((await loose(viewer)).status === 403 && (await loose(commenter)).status === 404 && (await loose(stranger)).status === 403, 'Synchronisiert: Lösen ohne Recht');
+  await owner.json('PATCH', src.url, { copyPolicy: 'owner' });
+  check((await loose(editor)).text.includes('"copy_restricted"') && (await get(editor)).data.areas[ref].copy === false && (await make(editor, ['n1'])).status === 403, 'Synchronisiert: Kopiersperre des Originals');
+  await owner.json('PATCH', src.url, { copyPolicy: 'all' });
+  const level = await admin.json('POST', '/api/admin/board-classes', { name: 'Synchron streng', color: '#e03131' });
+  await owner.json('PUT', `${src.url}/class`, { classId: level.id });
+  check((await loose(editor)).text.includes('"synced_class"') && await sees(editor), 'Synchronisiert: Stufe des Originals');
+  await admin.json('PUT', `${src.url}/class`, { classId: null });
+  await admin.json('DELETE', `/api/admin/board-classes/${level.id}`);
+  check((await loose(editor)).status === 200, 'Synchronisiert: Lösen ohne Stufe');
+
+  // Archiv bleibt lesbar, Papierkorb nicht, danach wieder
+  await ops(owner, src, { op: 'privateMode', active: false });
+  await owner.json('POST', `${src.url}/archive`);
+  check(await sees(editor) && (await make(editor, ['n1'])).status === 200, 'Synchronisiert: Original im Archiv');
+  await owner.json('DELETE', `${src.url}/archive`);
+  await owner.json('DELETE', src.url);
+  for (const p of [owner, editor]) check((await get(p)).text === nothing, `Synchronisiert: Original im Papierkorb bei ${p.name}`);
+  await owner.json('POST', `/api/trash/${src.id}/restore`);
+  check(await sees(editor), 'Synchronisiert: nach dem Zurückholen nicht zu sehen');
+  await ops(owner, src, { op: 'delete', id: 'f1' });
+  check((await get(editor)).text === nothing, 'Synchronisiert: gelöschtes Original');
+  await owner.json('DELETE', src.url);
+  await editor.json('DELETE', dst.url);
+  await commenter.json('DELETE', doubled.url);
 }
 
 // Standardansicht: Ansichten und Fokus legt nur fest, wer das Board verwaltet. Der Fokus ändert nichts daran, was der Server liefert.
@@ -5435,6 +5602,7 @@ async function main() {
     await slideNotes(people);
     await boardNotes(people);
     await documents(people);
+    await syncedCopies(people);
     await defaultView(people);
     await boardConfig(people);
     await storageQuota(people);

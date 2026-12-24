@@ -2094,7 +2094,7 @@ export function insertTemplate(t) {
 
 // Fügt fertige Elemente (Vorlage, Diagramm, Import) in der Ansichtsmitte ein, ohne Bestehendes zu überdecken
 // Eingefügtes bekommt immer neue Kennungen: Sonst träfe eine eigene Vorlage das Original auf diesem Board und überschriebe es
-function withNewIds(els) {
+export function withNewIds(els) {
   const ids = new Map(els.map((e) => [e.id, uid()]));
   const groups = new Map();
   const end = (e) => (e && e.id && ids.has(e.id) ? { ...e, id: ids.get(e.id) } : e);
@@ -2186,7 +2186,7 @@ async function exportJson() {
 }
 
 // Bilddateien und Druck sehen aus wie die eigene Ansicht
-const exportLook = () => ({ lineJumps: !!app.settings.lineJumps, colorSigns: !!app.settings.colorSigns });
+const exportLook = () => ({ lineJumps: !!app.settings.lineJumps, colorSigns: !!app.settings.colorSigns, synced: app.syncedExport });
 
 // Dateien verlassen die Anwendung: Privates und verborgene Bereiche bleiben außen vor
 export function exportable() {
@@ -2336,7 +2336,7 @@ async function copyAsImage() {
 }
 
 // Ohne sichere Verbindung fehlt navigator.clipboard, der alte Weg über ein Textfeld geht dort noch
-function copyViaField(text) {
+export function copyViaField(text) {
   const back = document.activeElement;
   const field = h('textarea', { 'aria-hidden': 'true', style: { position: 'fixed', top: '0', left: '-9999px' } });
   field.value = text;
@@ -2787,7 +2787,7 @@ function textOf(el) {
 /* ================================================================== */
 
 const TYPE_NAMES = {
-  chart: T('Diagramm'), scale: T('Zustimmungsskala'), sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), image: T('Bild'), pen: T('Zeichnung'), highlighter: T('Markierung'),
+  chart: T('Diagramm'), scale: T('Zustimmungsskala'), synced: T('Synchronisierte Kopie'), sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), image: T('Bild'), pen: T('Zeichnung'), highlighter: T('Markierung'),
   frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), link: T('Link'), doc: T('Dokument'), mindmap: T('Mindmap-Knoten'),
 };
 export const elementLabel = (el) => (headingLevel(el) ? T`Überschrift ${headingLevel(el)}` : null) || TYPE_NAMES[el.type] || T('Element');

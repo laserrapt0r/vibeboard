@@ -47,6 +47,7 @@ import './incognito.js';
 import './spotlight.js';
 import './stickers.js';
 import './widgets.js';
+import './synced.js';
 import './edge-pins.js';
 import './replay.js';
 import './tracker-ui.js';

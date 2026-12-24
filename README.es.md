@@ -282,6 +282,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Vista predeterminada:** Los propietarios eligen con qué se abre un tablero: lienzo, marco, kanban, cronología, matriz o esquema, opcionalmente en modo de enfoque solo con ese contenido. El enfoque es una forma de mostrar, no una protección de acceso.
 - **Notas del tablero:** Panel lateral para texto con formato sobre todo el tablero, con referencias a elementos, edición conjunta e impresión en PDF.
 - **Documentos en el tablero:** Textos largos con formato: títulos, listas, listas de tareas, citas, código y enlaces. En el tablero, una tarjeta muestra el título y el comienzo; el texto se abre en su propia vista con esquema, edición conjunta, importación y exportación de Markdown e impresión en PDF.
+- **Copias sincronizadas:** Un elemento, una selección o un marco con su contenido aparece de nuevo en el mismo tablero o en otro. La copia sigue al original y se edita allí. Cada persona ve solo lo que puede abrir en el original; las demás ven un marcador neutro. «Desvincular» la convierte en elementos normales.
 
 ### Retrospectivas
 - **Desarrollo guiado** (botón 🔁): Check-in → Repaso → Recopilar → Revelar → Agrupar → Votar → Debatir →
@@ -798,6 +799,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `board_news` | Mensajes de estado de los tableros con su autor |
 | `teams`, `team_members`, `folders`, `folder_boards` | Equipos, pertenencias, carpetas |
 | `workspaces`, `workspace_sections`, `workspace_boards`, `workspace_members` | Espacios de trabajo: resumen, secciones, miembros, tableros |
+| `synced_areas` | Copias sincronizadas: qué parte de qué tablero muestra una copia, sin contenido |
 | `board_recordings` | Recorridos grabados con pista de tiempo y pista de audio opcional |
 | `team_invitations`, `pending_invites` | Invitaciones pendientes a equipos o a direcciones sin cuenta (dirección, rol, persona que invita; como máximo 30 días) |
 | `team_domains`, `team_links`, `team_left` | Dominios de correo y enlaces de invitación (solo como hash) de los equipos; quién ha salido, para que nadie vuelva a entrar automáticamente |
@@ -885,6 +887,7 @@ lib/
   conference.js        Konferenzadresse eines Boards
   teams.js             Teams und Ordner
   workspaces.js, workspace-access.js  Arbeitsbereiche und ihre Wirkung auf die Rechte an Boards
+  synced.js, synced-watch.js  Synchronisierte Kopien: Rechte und Inhalt je Person, Meldung bei Änderungen
   team-join.js         Teams nach Domain und Einladungslinks für Teams
   board-bulk.js, board-info.js, folder-copy.js  Sammelaktionen, Beschreibung und Status, Ordner duplizieren
   template-links.js    Vorlagenlinks (eigene Kopie eines Boards per Link)

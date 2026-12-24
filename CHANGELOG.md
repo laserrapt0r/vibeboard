@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.53.0] – 2026-12-24
+
+### Hinzugefügt
+- **Synchronisierte Kopien:** Ein Element, eine Auswahl oder ein Frame samt Inhalt erscheint auf demselben oder einem anderen Board und folgt dem Original. Die Kopie lässt sich verschieben, skalieren und löschen; geändert wird am Original. „Verbindung lösen“ macht daraus eigene Elemente.
+- Öffentliche API: Typ `synced`, nur als Platzhalter ohne Verweis und Inhalt.
+
+### Sicherheit
+- Den Inhalt einer synchronisierten Kopie liefert der Server jeder Person einzeln und nur, solange sie das Original öffnen darf und es schon kennt. Alle anderen sehen einen Platzhalter, der nicht verrät, warum. Auf dem Zielboard ist nur ein Verweis gespeichert.
+
+### Datenbank
+- Migration 41: Tabelle `synced_areas` mit den Verweisen, ohne Inhalte.
+
 ## [4.52.0] – 2026-12-24
 
 ### Hinzugefügt

@@ -161,6 +161,7 @@ const REASONS = {
   noteLimit: T('Du hast die höchste Zahl an Notizen auf diesem Board erreicht. Lösche eine eigene Notiz, um eine neue anzulegen.'),
   mergeCells: T('Jemand hat diese Zellen gerade geändert. Bitte noch einmal verbinden.'),
   docSpace: T('Die Dokumente auf einem Board dürfen zusammen höchstens 2 Millionen Zeichen lang sein.'),
+  syncedLimit: T('Auf einem Board sind höchstens 100 synchronisierte Kopien möglich.'),
   docSource: T('Ein Dokument ließ sich nicht kopieren oder wiederherstellen: Sein Inhalt ist nicht mehr zugänglich.'),
   docSize: T('Dieses Dokument ist zu groß und wurde nicht eingefügt. Möglich sind 80.000 Zeichen und 2.000 einzeln formatierte Stellen.'),
   noteSize: T('Diese Notiz ist zu groß oder liegt zu weit außerhalb.'),

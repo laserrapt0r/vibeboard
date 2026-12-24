@@ -1714,6 +1714,7 @@ export function initCollab() {
   s.on('rights', refreshRights);
   s.on('news', () => app.emit('newsChanged'));
   s.on('boardNotes', (msg) => app.emit('boardNotes', msg.rev));
+  s.on('synced', () => app.emit('synced'));
   s.on('otherUser', otherUser);
   s.on('incognitoOver', () => app.emit('incognitoOver'));
   // Neue Leerlaufregel: Die Antwort nennt sie in der Kopfzeile (noteIdle). Verteilt, damit nicht alle gleichzeitig fragen

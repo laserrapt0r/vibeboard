@@ -932,6 +932,7 @@ export function safeEl(el) {
   if ('lanes' in o) o.lanes = o.type === 'frame' && Array.isArray(o.lanes) ? o.lanes.slice(0, 12).map((l) => ({ title: String((l && l.title) ?? '') })) : undefined;
   // Bildbeschreibung: nur Text, landet in <title> und aria-label
   if ('alt' in o) o.alt = (o.type === 'image' || o.type === 'file') && typeof o.alt === 'string' ? o.alt.slice(0, MAX_ALT) : '';
+  if ('syncRef' in o && !(o.type === 'synced' && typeof o.syncRef === 'string' && /^[\w-]{24}$/.test(o.syncRef))) delete o.syncRef;
   if (o.type === 'doc') {
     for (const [k, max] of [['title', 300], ['excerpt', 600]]) o[k] = String(o[k] ?? '').slice(0, max);
     o.docLen = fin(o.docLen);
@@ -2011,6 +2012,19 @@ function renderBody(el, env) {
       }
       return shown(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/><image href="${esc(el.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"${named}/>`);
     }
+    case 'synced': {
+      // Inhalt nur, wenn ihn jemand ausdrücklich mitgibt (synced.js). Vorschaubilder, Einbettungen, Displays und Wiedergabe zeigen den Platzhalter.
+      const s = el.syncRef && env.synced?.(el.syncRef);
+      if (s?.vb) {
+        const at = `x="${x}" y="${y}" width="${w}" height="${h}"`;
+        if (s.url) return `<rect ${at} fill="#ffffff"/><image href="${esc(s.url)}" ${at} preserveAspectRatio="xMidYMid meet"/><rect class="synced-edge" ${at} fill="none" stroke="#4262ff" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+        return `<rect ${at} fill="#ffffff"/><svg ${at} viewBox="${fin(s.vb.x)} ${fin(s.vb.y)} ${fin(s.vb.w)} ${fin(s.vb.h)}" preserveAspectRatio="xMidYMid meet">${s.inner}</svg>`;
+      }
+      const lines = [[T('Synchronisierte Kopie'), true], [s?.big ? T('Das Original ist dafür zu groß') : T('Hier nicht verfügbar'), false]];
+      const size = Math.max(8, Math.min(28, w / 16, h / 4)), cy = y + h / 2;
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5" stroke-dasharray="6 4"/>` + lines.map(([t, bold], i) =>
+        `<text x="${x + w / 2}" y="${r1(cy + (i ? size * 1.25 : -size * 0.25))}" text-anchor="middle" font-family="${esc(FONT)}" font-size="${r1(size)}"${bold ? ' font-weight="bold"' : ''} fill="#495057">${esc(t)}</text>`).join('');
+    }
     case 'doc': {
       // Wie ein Blatt: Titel, Anfang des Textes, Fußzeile. Der ganze Text öffnet sich in einer eigenen Ansicht (board-doc.js).
       const pad = 16, inner = Math.max(10, w - pad * 2), bottom = y + h - 30, cid = `doc-${el.id}`;
@@ -2317,7 +2331,7 @@ export function renderSvgDocument(elements, { padding = 40, board = null, backgr
   };
   // Überschriften bleiben in der Datei für Bildschirmleser erkennbar
   const role = (e) => (headingLevel(e) && !e.hidden && String(e.text || '').trim() ? ` role="heading" aria-level="${headingLevel(e)}"` : '');
-  const body = list.map((e) => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}${role(e)}>${renderElement(iconForExport(e, list, board), { ...onBoard, get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noVotes: look.noVotes, noExternal: true, under: (x) => groundFor(x, list, board) })}</g>`).join('');
+  const body = list.map((e) => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}${role(e)}>${renderElement(iconForExport(e, list, board), { ...onBoard, get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noVotes: look.noVotes, synced: look.synced, noExternal: true, under: (x) => groundFor(x, list, board) })}</g>`).join('');
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${width || vb.w}" height="${height || vb.h}"><defs>${defsMarkup()}</defs>` +
       (background ? `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="${esc(background)}"/>` : '') + body + '</svg>',
