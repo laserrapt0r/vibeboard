@@ -1188,18 +1188,23 @@ async function archive(people, ids, list) {
   const aborter = new AbortController();
   const timer = setTimeout(() => aborter.abort(), 10000);
   const stream = await fetch(`${BASE}${url}/events?client=archlive${Math.random().toString(36).slice(2, 10)}`, { headers: { Cookie: editor.cookie, 'X-Vibeboard': '1' }, signal: aborter.signal });
+  let joined;
+  const inRoom = new Promise((resolve) => (joined = resolve));
   const told = (async () => {
     let text = '';
     try {
       for await (const part of stream.body) {
         text += Buffer.from(part).toString();
+        if (text.includes('"type":"hello"')) joined();
         if (text.includes('"reason":"archived"')) break;
       }
     } catch {
       /* Frist abgelaufen */
     }
+    joined();
     return text.includes('"reason":"archived"');
   })();
+  await inRoom; // Die Antwort beginnt schon vor dem Eintritt. Wer erst nach dem Archivieren eintritt, erfährt es aus der Begrüßung.
   await owner.json('POST', `${url}/archive`);
   check(await told, 'Archiv: offene Verbindung erfährt nichts');
   clearTimeout(timer);
