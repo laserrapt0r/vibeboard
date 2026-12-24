@@ -290,6 +290,7 @@ const shutdown = createShutdown({
   open: boards.unsavedBoards,
   finish: async () => {
     await require('./lib/activity').stop();
+    await require('./lib/outbox').settle(4000);
     await db.pool.end();
   },
   exit: (code) => process.exit(code),
