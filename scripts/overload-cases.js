@@ -84,6 +84,105 @@ async function inMemory({ board, person, send, card, frame }) {
     assert.ok(work <= 200 && reply.blocked === 'tooMany' && reply.revert?.some((o) => (o.el || o).id === 't'), `Umbauten sind begrenzt: ${work}`);
   }
 
+  /* ---- Tabellen mit viel Text: Eine Änderung liest nur, was sich ändert ---- */
+  {
+    const { sanitizeElement, sanitizeTable } = require('../lib/sanitize');
+    const full = (rows, cols, length, id = 't') => ({ ...table(rows, cols), id, cells: grid(rows, () => grid(cols, () => 'ä'.repeat(length))) });
+    // Zeichen, die fn als JSON schreibt: So liest der Server die Texte
+    const written = (fn) => {
+      const real = JSON.stringify;
+      let n = 0;
+      JSON.stringify = (...a) => {
+        const out = real(...a);
+        n += out?.length || 0;
+        return out;
+      };
+      try {
+        fn();
+      } finally {
+        JSON.stringify = real;
+      }
+      return n;
+    };
+    const size = 500 * 1000;
+    const typing = grid(300, (i) => ({ op: 'ttext', id: 't', cell: [Math.floor(i / 50), i % 50], base: 1e15, opId: `o${i}`, ops: [{ p: 0, i: 'x' }] }));
+    const turns = grid(300, (i) => ({ op: 'tpatch', id: i % 2 ? 't' : 'v', cells: [[0, 0, `x${i}`]], opId: `o${i}` }));
+    for (const [what, ops] of [['Tippen in vielen Zellen', typing], ['abwechselnd in zwei Tabellen', turns]]) {
+      const b = board([full(10, 50, 1000), full(1, 1, 0, 'v')]), who = person(b, 2, 'editor');
+      let reply;
+      const n = written(() => (reply = send(b, who, ...ops)));
+      assert.ok(!reply.blocked && n < 12 * size, `${what}: ${n} Zeichen gelesen`);
+      assert.ok(b.elements.get('t').cells[0].some((c) => c.startsWith('x')), `${what}: ${b.elements.get('t').cells[0].map((c) => c.slice(0, 5))} ${JSON.stringify(reply).slice(0, 300)}`);
+    }
+    // Umbauten lesen alles: Sie sind nach Text, Formaten und Formeln begrenzt
+    const formulas = { ...table(10, 50), cells: grid(10, () => grid(50, () => `=${'A9+'.repeat(500)}1`)) };
+    const f = board([formulas]);
+    let refused;
+    const built = calls(TableOps, 'applyStruct', () => (refused = send(f, person(f, 2, 'editor'), ...grid(200, (i) => ({ op: 'tstruct', id: 't', action: i % 2 ? 'insertRows' : 'deleteRows', at: 0, count: 1 })))));
+    assert.ok(refused.blocked === 'tooMany' && built < 5, `Umbauten voller Formeln: ${built}`);
+
+    // Dasselbe Ergebnis wie die Prüfung des ganzen Elements
+    const odd = ['', 'a', 'ä"\\', '\u0000x', '\ud83d', '😀', 5, true, null, undefined, { toString: 1 }, ['x'], '\\u0000'];
+    let plainOne = table(4, 4);
+    for (let round = 0; round < 400; round++) {
+      const change = { cells: grid(rnd(4), () => [rnd(4), rnd(4), odd[rnd(odd.length)]]), ...(rnd(3) ? {} : { styles: [[rnd(4), rnd(4), [{ b: 1, c: 'x' }, { al: 'left', bg: '#123456' }, null][rnd(3)]]] }), ...(rnd(5) ? {} : { props: { w: rnd(500), foo: 1 } }) };
+      const raw = rnd(6) ? TableOps.applyPatch(plainOne, change) : TableOps.applyStruct(plainOne, { action: ['insertRows', 'deleteRows', 'insertCols', 'deleteCols'][rnd(4)], at: rnd(3), count: 1 }) || plainOne;
+      if (!rnd(4)) raw.cells = [...raw.cells.slice(0, 1).map((r) => [...r.slice(1), odd[rnd(odd.length)]]), ...raw.cells.slice(1)];
+      const next = sanitizeTable(raw, plainOne);
+      assert.deepStrictEqual(Object.fromEntries(Object.entries(next).sort()), Object.fromEntries(Object.entries(sanitizeElement(raw)).sort()), JSON.stringify(change));
+      plainOne = next.rows < 9 && next.cols < 9 ? next : table(4, 4);
+    }
+    for (const [length, ok] of [[8300, true], [8500, false]]) assert.strictEqual(!!sanitizeTable({ ...full(20, 50, 0), cells: grid(20, () => grid(50, () => 'x'.repeat(length))) }), ok, `Obergrenze des Elements bei ${length}`);
+
+    // Gewöhnlicher Gebrauch geht immer durch, auch gestaltet und in vollen Paketen, wie der Browser sie teilt
+    const styled = { ...full(200, 50, 30), styles: grid(200, () => grid(50, () => ({ b: true, i: true, al: 'center', va: 'middle', fs: 14, c: '#112233', bg: '#445566', bc: '#778899', bd: 'solid' }))) };
+    const many = (op, make) => grid(Math.floor(1.5e6 / TableOps.work(styled, op)), make);
+    const uses = {
+      'eine Person füllt 200 × 50 Zellen': grid(5000, (i) => ({ op: 'tpatch', id: 't', cells: [[Math.floor(i / 50), i % 50, `Wert ${i}`]], opId: `o${i}` })),
+      'Einfügen aus einer Tabellenkalkulation': [{ op: 'tpatch', id: 't', cells: grid(10000, (i) => [Math.floor(i / 50), i % 50, 'v'.repeat(200)]), opId: 'e' }],
+      'Tippen in 150 Zellen': typing.slice(0, 150),
+      'Zeilen einfügen und löschen': many({ op: 'tstruct' }, (i) => ({ op: 'tstruct', id: 't', action: i % 2 ? 'insertRows' : 'deleteRows', at: 5, count: 1, opId: `o${i}` })),
+      'Zellen gestalten, abwechselnd in zwei Tabellen': many({ op: 'tpatch', styles: [] }, (i) => ({ op: 'tpatch', id: i % 2 ? 't' : 'v', styles: [[i, 1, { b: true }]], opId: `o${i}` })),
+    };
+    for (const [what, ops] of Object.entries(uses)) {
+      const b = board([styled, { ...styled, id: 'v' }]), reply = send(b, person(b, 2, 'editor'), ...ops);
+      assert.ok(!reply.blocked && !reply.revert, `${what}: ${reply.blocked}`);
+    }
+  }
+
+  /* ---- Zusammengefasste Zellen: Nur die unpassende fällt weg. Unbrauchbare Stellen stören nicht. ---- */
+  {
+    const cell = (r, c, text, i) => ({ op: 'tpatch', id: 't', cells: [[r, c, text]], opId: `o${i}` });
+    const b = board([table(3, 3)]), who = person(b, 2, 'editor');
+    const reply = send(b, who, cell(0, 0, 'gut', 1), cell(0, 1, 'x'.repeat(10001), 2), cell(0, 2, 'auch gut', 3), cell(1, 0, 'und noch eine', 4));
+    assert.deepStrictEqual([b.elements.get('t').cells, reply.blocked], [[['gut', '', 'auch gut'], ['und noch eine', '', ''], ['', '', '']], 'tooLarge']);
+    const wide = board([table(200, 50)]);
+    const n = calls(TableOps, 'applyPatch', () => send(wide, person(wide, 2, 'editor'), ...grid(5000, (i) => cell(Math.floor(i / 50), i % 50, i === 1234 ? 'x'.repeat(10001) : 'v', i))));
+    assert.ok(n < 30 && wide.elements.get('t').cells.flat().filter(Boolean).length === 4999, `eine von 5000 Zellen ist zu lang: ${n} Schritte`);
+    const bad = { toString: 1 };
+    send(b, who, { op: 'tpatch', id: 't', cells: [[bad, 0, 'x'], [0, bad, 'x'], [2, 2, 'da'], [2, 1, bad]], styles: [[bad, bad, { b: 1 }]], defs: [[bad, null]], opId: 'p1' }, { op: 'tpatch', id: 't', cells: [], opId: 'p2' },
+      { op: 'tstruct', id: 't', action: 'insertRows', at: bad, count: bad, size: bad, opId: 'p3' });
+    assert.strictEqual(b.elements.get('t').cells.at(-1)[2], 'da', 'was brauchbar ist, gilt');
+  }
+
+  /* ---- Abhängigkeiten: nie ein Kreis, egal in welcher Reihenfolge und Zusammenstellung ---- */
+  {
+    const b = board([card('T'), card('X', { blockedBy: ['T'] }), card('Y', { blockedBy: ['X'] })]);
+    send(b, person(b, 2, 'editor'), { op: 'patch', id: 'T', set: { blockedBy: ['X', 'Y'] } });
+    assert.strictEqual(b.elements.get('T').blockedBy, undefined, 'X und Y warten beide auf T');
+    for (let round = 0; round < 300; round++) {
+      const ids = grid(9, (i) => `k${i}`), one = board(ids.map((id) => card(id))), want = new Map(ids.map((id) => [id, []]));
+      const leads = (from, to, seen = new Set()) => from === to || (!seen.has(from) && !!seen.add(from) && want.get(from).some((next) => leads(next, to, seen)));
+      const ops = grid(9, () => rnd(9)).filter((v, i, all) => all.indexOf(v) === i).map((i) => ({ op: 'patch', id: ids[i], set: { blockedBy: [...new Set(grid(rnd(6), () => ids[rnd(9)]))] } }));
+      for (const { id, set } of ops) {
+        const had = want.get(id);
+        want.set(id, set.blockedBy.filter((x) => x !== id && (had.includes(x) || !leads(x, id))));
+      }
+      send(one, person(one, 2, 'editor'), ...ops);
+      assert.deepStrictEqual(ids.map((id) => one.elements.get(id).blockedBy || []), ids.map((id) => want.get(id)), JSON.stringify(ops));
+    }
+  }
+
   /* ---- Verbundene Zellen: dieselben Bereiche wie beim Vergleich jedes mit jedem ---- */
   {
     const span = (v) => Math.max(1, Number.isInteger(v) ? v : 1);

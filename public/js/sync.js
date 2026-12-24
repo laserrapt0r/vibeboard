@@ -2,7 +2,7 @@
 import { T } from './i18n.js';
 import { noteIdle, personHeader, uid } from './util.js';
 import { TextSessions } from './text-sync.js';
-import { Reconciler, enqueue, enqueueDelete, requeue, supersede, supersedeParts, stamped, byStamp, wasRetried, markRetried, tracked, idOf } from './merge.js';
+import { Reconciler, enqueue, enqueueDelete, supersede, supersedeParts, stamped, wasRetried, markRetried, tracked, idOf } from './merge.js';
 
 // Hat sich gezeigt, dass Server-Sent Events hier nicht durchkommen (z. B. Pufferung durch einen Forward-Proxy),
 // wird das für einige Tage gemerkt – so startet das nächste Board sofort mit Long-Polling statt erst zu warten.
@@ -39,23 +39,39 @@ function rememberTransport(mode) {
 
 // Der Server nimmt je Anfrage höchstens 40 MB an: Große Änderungen (viele Bilder) gehen in mehreren Paketen.
 // Und was darin nicht aus Bildern besteht, begrenzt er noch einmal eigens (WEIGHT.ops in lib/http.js): Es braucht nach dem Auspacken ein Vielfaches.
-const MAX_PACKET = 20 * 1024 * 1024, MAX_LOOSE = 6 * 1024 * 1024, MAX_OPS = 5000, MAX_TABLE_OPS = 150;
+const MAX_PACKET = 20 * 1024 * 1024, MAX_LOOSE = 6 * 1024 * 1024, MAX_OPS = 5000, MAX_TABLE_WORK = 1.5e6;
+const LARGEST = 10000; // Zellen einer Tabelle, wenn ihre Größe nicht bekannt ist
+const WORK = Symbol('work'); // Aufwand einer Tabellenänderung, siehe work in table-ops.js
+
+// Zwei Schlangen: queue fasst Änderungen je Element zusammen, extra (Zellen, Tippen, Felder, Ebenen …) behält jede einzeln. Aus beiden wird ein Paket, queue
+// zuerst. Hängt eine Änderung am Element von etwas in extra ab, muss sie dahinter bleiben: Diese hier betreffen nur ihr Element, alles andere womöglich jedes.
+const WHOLE = new Set(['upsert', 'patch', 'delete']);
+const BOUND = new Set(['tpatch', 'tstruct', 'ttext', 'tsync', 'comment', 'react', 'sticker', 'flip', 'vote', 'scaleVote']);
+const targetOf = (o) => (o.op === 'upsert' ? o.el.id : o.id ?? o.elId);
+
 function packets(ops) {
   const out = [];
-  let part = [], size = 0, loose = 0, tables = 0;
+  let part = [], size = 0, loose = 0, tables = 0, general = false;
+  const touched = new Set();
   for (const op of ops) {
     const n = JSON.stringify(op).length, src = (op.el || op.set)?.src, own = n - (typeof src === 'string' ? src.length : 0);
     // Jede Änderung in einer Tabelle rechnet auf dem Server mit der ganzen Tabelle (TABLE_WORK in lib/boards.js)
-    const table = op.op === 'tpatch' || op.op === 'tstruct' || (op.op === 'ttext' && !!op.cell);
-    if (part.length && (size + n > MAX_PACKET || loose + own > MAX_LOOSE || part.length >= MAX_OPS || (table && tables >= MAX_TABLE_OPS))) {
+    const table = op.op === 'tpatch' || op.op === 'tstruct' || (op.op === 'ttext' && !!op.cell) ? op[WORK] || LARGEST : 0;
+    // Je Paket wendet der Server nur eine Änderung am selben Element an. Was auf neuen Feldern, Ebenen oder Einstellungen aufbaut, folgt im nächsten.
+    const next = WHOLE.has(op.op) && (general || touched.has(targetOf(op)));
+    if (part.length && (next || size + n > MAX_PACKET || loose + own > MAX_LOOSE || part.length >= MAX_OPS || (table && tables + table > MAX_TABLE_WORK))) {
       out.push(part);
       part = [];
       size = loose = tables = 0;
+      general = false;
+      touched.clear();
     }
+    if (WHOLE.has(op.op) || BOUND.has(op.op)) touched.add(targetOf(op));
+    else general = true;
     part.push(op);
     size += n;
     loose += own;
-    if (table) tables++;
+    tables += table;
   }
   if (part.length) out.push(part);
   return out;
@@ -65,7 +81,7 @@ function packets(ops) {
 function leaving(ops, room) {
   let sum = 300, n = 0; // Rahmen des Pakets
   while (n < ops.length && (sum += bytes(JSON.stringify(ops[n])) + 1) < room) n++;
-  return n && n < ops.length ? [ops.slice(0, n), ...packets(ops.slice(n))] : packets(ops);
+  return n && n < ops.length ? [...packets(ops.slice(0, n)), ...packets(ops.slice(n))] : packets(ops);
 }
 
 // Tabellenänderungen laufen über table-ops.js (klassisches Skript, auch vom Server genutzt)
@@ -86,6 +102,8 @@ export class Sync {
     this.queue = new Map(); // je Element eine Operation: upsert (neu), patch (geänderte Felder) oder delete
     this.merge = new Reconciler({ applyOther: applyTableOp });
     this.extra = [];        // nicht deduplizierbare Operationen
+    this.older = []; // abgeschlossene Abschnitte, die vor queue und extra hinausgehen, siehe before
+    this.count = 0; // Nummer für Abschnitte und Pakete, damit Zurückgestelltes an seinen Platz kommt
     this.flushTimer = null;
     this.handlers = {};
     this.connected = false;
@@ -133,7 +151,29 @@ export class Sync {
 
   get waiting() {
     const goes = (o) => !this.stays(o);
-    return this.sending.length > 0 || [...this.queue.values(), ...this.extra].some(goes) || [...this.texts.map.values()].some((s) => s.busy && !this.asking.has(s.target.id));
+    return this.sending.length > 0 || this.unsent().some(goes) || [...this.texts.map.values()].some((s) => s.busy && !this.asking.has(s.target.id));
+  }
+
+  // Noch nicht in einem Paket, älteste zuerst
+  unsent() {
+    return [...this.older.flat(), ...this.queue.values(), ...this.extra];
+  }
+
+  // Vor einer Änderung am Element id: Wartet etwas in extra, worauf sie aufbaut, ist der Abschnitt zu Ende. Sonst überholte sie es.
+  before(id) {
+    if (!this.extra.some((o) => !BOUND.has(o.op) || targetOf(o) === id)) return;
+    this.older.push(this.numbered([...this.queue.values(), ...this.extra]));
+    this.queue.clear();
+    this.extra = [];
+  }
+
+  keepOlder(fn) {
+    this.older = this.older.map((part) => Object.assign(part.filter(fn), { nr: part.nr })).filter((part) => part.length);
+  }
+
+  numbered(part) {
+    part.nr = ++this.count;
+    return part;
   }
 
   // Bleibt liegen, bis die Person entschieden hat, ob es mit Namen gespeichert wird
@@ -187,6 +227,7 @@ export class Sync {
       const drop = (o) => o.op !== 'comment' && (this.held || this.stays(o));
       for (const [id, o] of this.queue) if (drop(o)) this.queue.delete(id);
       this.extra = this.extra.filter((o) => !drop(o));
+      this.keepOlder((o) => !drop(o));
       for (const [key, s] of this.texts.map) if (this.held || this.asking.has(s.target.id)) this.texts.map.delete(key);
     }
     this.incognitoTail = this.held = false;
@@ -223,7 +264,7 @@ export class Sync {
 
   // Zustand für die Anzeige: offline | connecting | saving | error | saved
   saveState() {
-    const local = this.queue.size + this.extra.length + this.sending.length + this.redo.length;
+    const local = this.unsent().length + this.sending.length + this.redo.length;
     if (!this.connected) return { state: this.everConnected ? 'offline' : 'connecting', pending: local };
     // Server konnte nicht schreiben, oder das Senden ist gescheitert und wird wiederholt
     if (this.save.failed || this.retrying) return { state: 'error', pending: local };
@@ -474,12 +515,14 @@ export class Sync {
     el = this.texts.mask(el);
     prev = this.texts.mask(prev);
     this.merge.touch(el.id, prev);
+    this.before(el.id);
     if (enqueue(this.queue, el, prev)) this.schedule();
   }
 
   remove(id, prev) {
     if (this.viewOnly && !this.notes) return;
     this.merge.touch(id, prev);
+    this.before(id);
     enqueueDelete(this.queue, id);
     this.schedule();
   }
@@ -487,9 +530,9 @@ export class Sync {
   // Offene eigene Operationen an einem Element, älteste zuerst
   openOps(id) {
     const out = [];
-    for (const part of this.sending) out.push(...(this.indexOf(part).get(id) || []));
-    for (const o of this.extra) if (tracked(o) && idOf(o) === id) out.push(o);
+    for (const part of [...this.sending, ...this.older]) out.push(...(this.indexOf(part).get(id) || []));
     if (this.queue.has(id)) out.push(this.queue.get(id));
+    for (const o of this.extra) if (tracked(o) && idOf(o) === id) out.push(o);
     return out;
   }
 
@@ -541,7 +584,7 @@ export class Sync {
   // Nach dem Wiederverbinden: offene Änderungen liegen jetzt auf dem vollständigen Stand des Servers auf
   rebase(seq, current) {
     this.merge.reset();
-    for (const op of [...this.sending.flat(), ...this.extra, ...this.queue.values()]) {
+    for (const op of [...this.sending.flat(), ...this.unsent()]) {
       if (tracked(op)) this.merge.rebase(idOf(op), current(idOf(op)), seq);
     }
   }
@@ -553,6 +596,7 @@ export class Sync {
 
   // Das Element gibt es auf dem Server nicht mehr, die eigene Arbeit daran soll nicht verloren gehen
   promote(id, el) {
+    this.before(id);
     this.queue.set(id, stamped({ op: 'upsert', el: JSON.parse(JSON.stringify(el)) }));
     this.schedule();
   }
@@ -573,6 +617,7 @@ export class Sync {
     if (o.op === 'tsync' && this.asking.has(o.id)) return; // fragt sonst alle paar Sekunden nach
     if (tracked(o) && o.prev !== undefined) {
       this.merge.touch(o.id, o.prev);
+      if (o.prev?.type === 'table') o[WORK] = globalThis.TableOps.work(o.prev, o);
       delete o.prev;
     }
     // Kennung des Beitrags: Kommt er zweimal an, entsteht trotzdem nur einer
@@ -598,14 +643,15 @@ export class Sync {
     // zusammen. Beim Ziehen vieler Elemente stauten sich sonst über langsame Leitungen Zwischenstände, die niemand mehr braucht.
     if (this.sending.length) {
       this.due = true;
-      // Wer auf flush wartet, wartet auch auf das Folgende, außer es bleibt gerade etwas ohne Antwort
-      return this.inflight.then(() => (this.sending.length ? undefined : this.flush()));
+      // Wer auf flush wartet, wartet auch auf das Folgende: Es hängt an der Kette, sobald die laufenden Pakete beantwortet sind (settleTail). Bleibt etwas
+      // ohne Antwort, endet das Warten.
+      return this.inflight.then(() => this.inflight);
     }
     this.due = false;
     const ops = this.take();
     if (!ops.length) return this.inflight;
     for (const part of packets(ops)) {
-      this.sending.push(part);
+      this.sending.push(this.numbered(part));
       // Reihenfolge der Pakete sicherstellen
       this.inflight = this.inflight.then(() => {
         if (!this.sending.includes(part) || this.started.has(part)) return undefined; // zurückgestellt oder beim Verlassen schon gesendet
@@ -633,14 +679,11 @@ export class Sync {
   }
 
   take() {
-    const all = [...this.queue.values(), ...this.extra], kept = all.filter((o) => this.stays(o));
-    this.queue.clear();
-    this.extra = [];
-    for (const o of kept) {
-      if (['upsert', 'patch', 'delete'].includes(o.op)) this.queue.set(idOf(o), o);
-      else this.extra.push(o);
-    }
-    return all.filter((o) => !this.stays(o));
+    const all = this.unsent(), stays = (o) => this.stays(o);
+    this.keepOlder(stays);
+    for (const [id, o] of this.queue) if (!stays(o)) this.queue.delete(id);
+    this.extra = this.extra.filter(stays);
+    return all.filter((o) => !stays(o));
   }
 
   // room: Bytes, die beim Verlassen der Seite noch Platz haben
@@ -715,10 +758,11 @@ export class Sync {
           const taken = ops.filter((o) => !tracked(o) || !refused.has(idOf(o)));
           this.merge.acked(taken, res.seq);
           // Auch aus Paketen mit unklarem Ausgang: Kamen sie nicht an, brächten sie sonst Älteres zurück
-          const waiting = this.sending.filter((part) => !this.started.has(part) || this.sent.get(part)?.failed);
+          const waiting = [...this.sending.filter((part) => !this.started.has(part) || this.sent.get(part)?.failed), ...this.older];
           taken.forEach((o) => supersede(this.queue, o));
           supersedeParts(waiting, taken);
           for (const part of waiting) this.indexes.delete(part);
+          this.older = this.older.filter((part) => part.length);
         }
         const direct = [];
         const authoritative = (op) => {
@@ -755,7 +799,7 @@ export class Sync {
       .catch((err) => {
         if (settled) return console.error(err);
         if (!this.sending.includes(ops)) return;
-        // Nichts davon ausgeführt: wieder einreihen, neuere Änderungen am selben Element haben Vorrang
+        // Nichts davon ausgeführt: wieder einreihen
         if (err.split) {
           this.holdBack(ops);
           return this.schedule();
@@ -791,14 +835,11 @@ export class Sync {
     }, this.redoPause);
   }
 
-  // Nicht angekommen: wieder einreihen, neuere Änderungen am selben Element haben Vorrang
+  // Nicht angekommen: wieder einreihen, an der alten Stelle vor allem Neueren
   holdBack(ops) {
-    const rest = [];
-    for (const o of ops) {
-      if (['upsert', 'patch', 'delete'].includes(o.op)) requeue(this.queue, o);
-      else rest.push(o);
-    }
-    this.extra = [...rest, ...this.extra].sort(byStamp);
+    ops.forEach(markRetried);
+    this.older.push(ops);
+    this.older.sort((a, b) => a.nr - b.nr);
     this.sending = this.sending.filter((x) => x !== ops);
   }
 
@@ -809,15 +850,18 @@ export class Sync {
     this.flushTimer = null;
     this.extra.push(...this.redo.splice(0));
     let room = KEEPALIVE - this.sending.reduce((n, p) => n + (this.started.has(p) && !this.sent.get(p)?.failed ? this.sent.get(p)?.kept || 0 : 0), 0);
-    for (const part of [...this.sending.filter((p) => !this.started.has(p) || this.sent.get(p)?.failed), ...leaving(this.take(), room)]) {
+    const send = (part) => {
       this.post(part, room);
       room -= this.sent.get(part)?.kept || 0;
-    }
+    };
+    this.sending.filter((p) => !this.started.has(p) || this.sent.get(p)?.failed).forEach(send);
+    // Erst jetzt steht fest, wie viel Platz das Übrige noch hat
+    leaving(this.take(), room).map((part) => this.numbered(part)).forEach(send);
   }
 
   // Noch nicht bestätigte eigene Änderungen (für den Abgleich nach einem Wiederverbinden)
   pendingOps() {
-    return [...this.sending.flat(), ...this.extra, ...this.queue.values()].filter(tracked);
+    return [...this.sending.flat(), ...this.unsent()].filter(tracked);
   }
 
   signal(kind, data) {
@@ -832,7 +876,7 @@ export class Sync {
   // Was zusammen über der keepalive-Grenze der Browser liegt, übersteht das Verlassen der Seite nicht
   hasLargePacket() {
     let sum = 0;
-    for (const o of [...this.sending.flat(), ...this.queue.values(), ...this.extra]) if ((sum += bytes(JSON.stringify(o))) >= KEEPALIVE) return true;
+    for (const o of [...this.sending.flat(), ...this.unsent()]) if ((sum += bytes(JSON.stringify(o))) >= KEEPALIVE) return true;
     return false;
   }
 
@@ -842,11 +886,11 @@ export class Sync {
   }
 
   get pending() {
-    return this.queue.size + this.extra.length + this.redo.length > 0 || this.texts.busy;
+    return this.unsent().length + this.redo.length > 0 || this.texts.busy;
   }
 
   // Noch nicht in der Datenbank angekommene eigene Änderungen (Warnung beim Verlassen der Seite)
   get unsaved() {
-    return this.queue.size + this.extra.length + this.sending.length + this.later.length + this.redo.length > 0 || this.texts.busy || this.save.ackSeq > this.save.savedSeq;
+    return this.unsent().length + this.sending.length + this.later.length + this.redo.length > 0 || this.texts.busy || this.save.ackSeq > this.save.savedSeq;
   }
 }
