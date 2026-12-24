@@ -159,6 +159,11 @@ export class Sync {
     return [...this.older.flat(), ...this.queue.values(), ...this.extra];
   }
 
+  // Gefragt bei jeder einzelnen Änderung, darum ohne die Liste zu bilden
+  get unsentCount() {
+    return this.older.reduce((n, part) => n + part.length, 0) + this.queue.size + this.extra.length;
+  }
+
   // Vor einer Änderung am Element id: Wartet etwas in extra, worauf sie aufbaut, ist der Abschnitt zu Ende. Sonst überholte sie es.
   before(id) {
     if (!this.extra.some((o) => !BOUND.has(o.op) || targetOf(o) === id)) return;
@@ -264,7 +269,7 @@ export class Sync {
 
   // Zustand für die Anzeige: offline | connecting | saving | error | saved
   saveState() {
-    const local = this.unsent().length + this.sending.length + this.redo.length;
+    const local = this.unsentCount + this.sending.length + this.redo.length;
     if (!this.connected) return { state: this.everConnected ? 'offline' : 'connecting', pending: local };
     // Server konnte nicht schreiben, oder das Senden ist gescheitert und wird wiederholt
     if (this.save.failed || this.retrying) return { state: 'error', pending: local };
@@ -886,11 +891,11 @@ export class Sync {
   }
 
   get pending() {
-    return this.unsent().length + this.redo.length > 0 || this.texts.busy;
+    return this.unsentCount + this.redo.length > 0 || this.texts.busy;
   }
 
   // Noch nicht in der Datenbank angekommene eigene Änderungen (Warnung beim Verlassen der Seite)
   get unsaved() {
-    return this.unsent().length + this.sending.length + this.later.length + this.redo.length > 0 || this.texts.busy || this.save.ackSeq > this.save.savedSeq;
+    return this.unsentCount + this.sending.length + this.later.length + this.redo.length > 0 || this.texts.busy || this.save.ackSeq > this.save.savedSeq;
   }
 }
