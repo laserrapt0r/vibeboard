@@ -557,6 +557,7 @@ At `/admin`, for administrators only:
   - Create a password link, reset two-factor, end all sessions
   - delete, either transferring or deleting the boards as well; the last administrator is protected
 - **Boards:** all boards with owner, members and sharing; change owner, delete
+- **Workspaces:** all workspaces with managers and the number of members and boards; open and manage any of them
 - **General:** Instance name, public address, registration mode
 - **Security:** Minimum password length, check against “Have I Been Pwned”, disposable addresses, blocked or
   allowed domains, mandatory two-factor for admins, sign-out after inactivity (off by default)

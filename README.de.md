@@ -559,6 +559,7 @@ Unter `/admin`, nur für Administratoren:
   - Kennwort-Link erzeugen, Zwei-Faktor zurücksetzen, alle Sitzungen beenden
   - löschen, dabei die Boards übertragen oder mitlöschen; der letzte Administrator ist geschützt
 - **Boards:** alle Boards mit Besitzer, Mitgliedern und Freigabe; Besitzer ändern, löschen
+- **Arbeitsbereiche:** alle Arbeitsbereiche mit Verwaltenden und der Zahl der Mitglieder und Boards; jeden öffnen und verwalten
 - **Allgemein:** Name der Instanz, öffentliche Adresse, Registrierungsmodus
 - **Sicherheit:** Kennwort-Mindestlänge, Abgleich mit „Have I Been Pwned“, Wegwerf-Adressen, gesperrte bzw.
   erlaubte Domains, Zwei-Faktor-Pflicht für Admins, Abmeldung nach Untätigkeit (standardmäßig aus)

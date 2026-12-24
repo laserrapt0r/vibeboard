@@ -7,7 +7,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ## [4.52.0] – 2026-12-24
 
 ### Hinzugefügt
-- **Arbeitsbereiche:** Zusammengehörige Boards liegen auf einer Übersichtsseite mit Beschreibung und frei geordneten Abschnitten. Personen und Teams bekommen dort eine Rolle (Ansehen, Kommentieren, Bearbeiten, Verwalten), die für alle enthaltenen Boards gilt. Bevor ein Board hineingelegt wird, steht da, wer dadurch Zugriff bekommt.
+- **Arbeitsbereiche:** Zusammengehörige Boards liegen auf einer Übersichtsseite mit Beschreibung und frei geordneten Abschnitten. Personen und Teams bekommen dort eine Rolle (Ansehen, Kommentieren, Bearbeiten, Verwalten), die für alle enthaltenen Boards gilt. Bevor ein Board hineingelegt wird, steht da, wer dadurch Zugriff bekommt. Kommt später jemand dazu, erfahren es die Besitzer der Boards in der Glocke.
+- Administration: Liste aller Arbeitsbereiche mit Verwaltenden, Mitgliedern und Boards.
 
 ### Geändert
 - Startseite, Suche, Aufgabenübersicht, Aktivitätsfeed, Benachrichtigungen und die Boardliste der öffentlichen API berücksichtigen Boards aus Arbeitsbereichen.
@@ -15,6 +16,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 ### Sicherheit
 - Der Zugriff über einen Arbeitsbereich endet sofort, auch in offenen Fenstern, wenn eine Person, ein Team, ein Teammitglied oder ein Board herausgenommen wird.
+- Endete ein Zugriff genau in dem Moment, in dem ein Fenster die Verbindung zum Board aufbaute, konnte sie mit den alten Rechten bestehen bleiben, bis sie abriss. Solche Verbindungen kommen jetzt nicht mehr zustande. Änderungen, die beim Entzug noch geprüft werden, übernimmt der Server nicht mehr.
 - Aufbewahrungspflicht für eine Person: Boards, die sie nur über einen Arbeitsbereich benutzt, sind wie bei Teams nicht erfasst. Der Dialog weist darauf hin.
 
 ## [4.51.0] – 2026-12-24

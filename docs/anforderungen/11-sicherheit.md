@@ -255,3 +255,12 @@ BSI IT-Grundschutz.
   - Für einen Wechsel nennt `CREDENTIALS_KEY_OLD` den bisherigen Schlüssel. Beim Start wird alles mit dem neuen verschlüsselt, danach kann der alte entfallen.
   - **Bewusst nicht verschlüsselt** sind die Geheimnisse der Zwei-Faktor-Anmeldung: Ein verlorener Schlüssel sperrte sonst alle damit aus, auch die Administration. Ebenso der interne Schlüssel in `server_secrets`: Daraus entstehen Kennungen von Beiträgen, ohne ihn ließe sich kein Board öffnen, und Zugang zu einem anderen Dienst gibt er nicht. Kennwörter und Tokens der Konten liegen ohnehin nur als Hash vor.
   - Sicherungen von vorher, auch die automatische vor dem Upgrade auf 4.50.0, enthalten die Zugangsdaten weiter im Klartext. Die Dokumentation empfiehlt, sie nach der Umstellung zu wechseln.
+
+### REQ-SEC-025 Entzug von Rechten beim Verbinden mit einem Board
+- **Seit:** 4.52.0 · **Priorität:** Muss · **Status:** umgesetzt
+- **Beschreibung:** Eine Verbindung zu einem Board trägt nie eine Rolle, die inzwischen entzogen ist.
+- **Akzeptanzkriterien:**
+  - Baut ein Fenster die Verbindung auf, während der Zugriff, die Rolle oder die Sitzung endet, prüft der Server Sitzung und Rolle erneut aus der Datenbank. Mit entzogenem Zugriff kommt keine Verbindung zustande, mit geänderter Rolle muss sich das Fenster neu verbinden.
+  - Das gilt für Server-Sent Events und für den Rückfall auf Long-Polling.
+  - Läuft beim Entzug schon eine Anfrage mit Änderungen, übernimmt der Server daraus nichts mehr, was noch nicht angewendet ist.
+  - `npm run test:ops` legt den Entzug genau dazwischen.

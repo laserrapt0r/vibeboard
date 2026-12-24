@@ -566,6 +566,7 @@ En `/admin`, solo para administradores:
   - Generar un enlace de contraseña, restablecer los dos pasos, cerrar todas las sesiones
   - eliminar, transfiriendo los tableros o eliminándolos también; el último administrador está protegido
 - **Tableros:** todos los tableros con propietario, miembros y recurso compartido; cambiar el propietario, eliminar
+- **Espacios de trabajo:** todos los espacios de trabajo con quienes los administran y el número de miembros y tableros; abrir y administrar cualquiera
 - **General:** Nombre de la instancia, dirección pública, modo de registro
 - **Seguridad:** Longitud mínima de la contraseña, comparación con «Have I Been Pwned», direcciones desechables,
   dominios bloqueados o permitidos, obligatoriedad de los dos pasos para administradores, cierre de sesión por inactividad (desactivado por defecto)

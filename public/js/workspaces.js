@@ -45,7 +45,7 @@ export function addToWorkspace(wid, board, sectionId = null) {
         h('ul', { class: 'ws-people' }, p.people.map((x) => h('li', {}, h('span', { class: 'avatar sm', style: { background: x.color } }, initials(x.name)), h('b', {}, x.name), h('span', { class: 'muted small' }, AT_BOARD[x.role]))),
           p.more ? h('li', { class: 'muted' }, p.more === 1 ? T('und 1 weitere Person') : T`und ${p.more} weitere Personen`) : null),
         p.from ? h('p', {}, T`Das Board verlässt dafür den Arbeitsbereich „${p.from}“. Dessen Mitglieder verlieren den Zugriff, den sie nur darüber haben.`) : '',
-        h('p', { class: 'muted small' }, T('Wer später zum Arbeitsbereich oder zu einem seiner Teams kommt, bekommt ebenfalls Zugriff. Du bleibst Besitzer und kannst das Board jederzeit wieder herausnehmen.')),
+        h('p', { class: 'muted small' }, T('Wer später zu einem der Teams im Arbeitsbereich kommt, bekommt ebenfalls Zugriff. Verwaltende können weitere Personen und Teams aufnehmen und Rollen bis „Bearbeiten“ erhöhen, das erfährst du in der Glocke. Du bleibst Besitzer und kannst das Board jederzeit wieder herausnehmen.')),
         h('div', { class: 'form-actions' }, h('button', { class: 'btn', onclick: () => m.close() }, T('Abbrechen')), go));
       go.focus();
     };
@@ -197,11 +197,22 @@ export async function renderWorkspace(box, wid, ctx) {
   try {
     w = await api('/api/workspaces/' + encodeURIComponent(wid), { quiet: true });
   } catch (e) {
-    if (mine === round && ctx.current() && e.status === 404) {
+    if (mine !== round || !ctx.current()) return;
+    if (e.status === 404) {
       box.replaceChildren();
       shown = null;
       toast(e.message);
       ctx.leave();
+    } else if (!box.childElementCount || box.querySelector('#ws-error')) {
+      // Was schon zu sehen ist, bleibt stehen; das regelmäßige Neuladen versucht es wieder
+      shown = null;
+      const had = box.contains(document.activeElement);
+      const retry = h('button', { class: 'btn', onclick: async () => {
+        retry.disabled = true;
+        await renderWorkspace(box, wid, ctx.fresh());
+      } }, T('Erneut versuchen'));
+      box.replaceChildren(h('div', { class: 'dash-empty', id: 'ws-error', role: 'alert' }, h('p', {}, T('Der Arbeitsbereich ließ sich nicht laden.')), e.message ? h('p', { class: 'muted small' }, e.message) : null, retry));
+      if (had) retry.focus();
     }
     return;
   }
@@ -228,7 +239,7 @@ export async function renderWorkspace(box, wid, ctx) {
     await again(key);
   };
   const groups = [{ id: null, name: '' }, ...w.sections].map((s) => ({ ...s, boards: w.boards.filter((b) => b.sectionId === s.id) }));
-  const save = (list, key, done) => run(() => api(url + '/order', { method: 'PUT', body: { sections: list.map((g) => ({ id: g.id, boards: g.boards.map((b) => b.id) })) } }), key, done);
+  const save = (list, key, done) => run(() => api(url + '/order', { method: 'PUT', body: { stand: w.stand, sections: list.map((g) => ({ id: g.id, boards: g.boards.map((b) => b.id) })) } }), key, done);
   const swapped = (list, i, j) => {
     const out = [...list];
     [out[i], out[j]] = [out[j], out[i]];

@@ -389,6 +389,8 @@ function showWorkspace(id) {
 let trash = { days: 30, boards: [] };
 const trashSel = new Set();
 let trashBusy = false;
+// Liegt es in einem Arbeitsbereich, haben dessen Mitglieder wieder Zugriff
+const restoredText = (name, r) => (r?.workspace ? T`„${name}“ wiederhergestellt. Es liegt im Arbeitsbereich „${r.workspace}“, dessen Mitglieder haben wieder Zugriff.` : T`„${name}“ wiederhergestellt`);
 
 async function loadTrash(quiet) {
   try {
@@ -429,12 +431,15 @@ async function trashBulk(action) {
   }
   trashBusy = true;
   renderTrash();
-  let done = 0, kept = '';
+  let done = 0, kept = '', back = null, shared = 0;
   // Nacheinander: Endgültiges Löschen räumt Dateien auf, das soll den Server nicht auf einmal treffen
   for (const b of list) {
     try {
       if (remove) await api(`/api/trash/${b.id}`, { method: 'DELETE' });
-      else await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
+      else {
+        back = await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
+        if (back.workspace) shared++;
+      }
       trashSel.delete(b.id);
       done++;
     } catch (e) {
@@ -445,8 +450,8 @@ async function trashBulk(action) {
   trashBusy = false;
   if (done < list.length && kept) toast(list.length === 1 ? kept : T`${done} von ${list.length} erledigt. Die übrigen lassen sich zurzeit nicht endgültig löschen. Bitte wende dich an die Administration.`, 8000);
   else if (done < list.length) toast(T`${done} von ${list.length} erledigt, bei den übrigen gab es einen Fehler`, 6000);
-  else if (done === 1) toast(remove ? T('Endgültig gelöscht') : T`„${list[0].name}“ wiederhergestellt`);
-  else toast(remove ? T`${done} Boards endgültig gelöscht` : T`${done} Boards wiederhergestellt`);
+  else if (done === 1) toast(remove ? T('Endgültig gelöscht') : restoredText(list[0].name, back), shared ? 8000 : undefined);
+  else toast(remove ? T`${done} Boards endgültig gelöscht` : T`${done} Boards wiederhergestellt` + (shared ? ' ' + T('Wer über einen Arbeitsbereich Zugriff darauf hatte, hat ihn wieder.') : ''), shared ? 8000 : undefined);
   await loadTrash();
   if (!remove) load();
 }
@@ -483,8 +488,8 @@ function renderTrash() {
         h('div', { class: 'row', style: { marginTop: '8px' } },
           h('button', { class: 'btn small primary', onclick: async () => {
             try {
-              await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
-              toast(T`„${b.name}“ wiederhergestellt`);
+              const r = await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
+              toast(restoredText(b.name, r), r.workspace ? 8000 : undefined);
               await loadTrash();
               load();
             } catch (e) {
@@ -1003,7 +1008,8 @@ function boardMenu(anchor, b) {
         try {
           await api('/api/boards/' + b.id, { method: 'DELETE' });
           toast(T('Board liegt im Papierkorb'), 5000, { label: T('Rückgängig'), onClick: async () => {
-            await api(`/api/trash/${b.id}/restore`, { method: 'POST' }).catch((e) => toast(e.message));
+            const r = await api(`/api/trash/${b.id}/restore`, { method: 'POST' }).catch((e) => toast(e.message));
+            if (r?.workspace) toast(restoredText(b.name, r), 8000);
             load();
             loadTrash(true);
           } });

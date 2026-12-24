@@ -81,7 +81,7 @@ const waitSections = (p, want) => until(p, (w) => JSON.stringify([...document.qu
     return text;
   };
   const text = await putIn(alpha);
-  ok(text.includes('Ben') && text.includes('darf ansehen') && text.includes('Wer später'), 'Die Vorschau nennt Person und Recht', text);
+  ok(text.includes('Ben') && text.includes('darf ansehen') && text.includes('Verwaltende können'), 'Die Vorschau nennt Person und Recht', text);
   await putIn(beta);
   await waitSections(A, [`|${N('Alpha')}|${N('Beta')}`]);
 
@@ -144,9 +144,55 @@ const waitSections = (p, want) => until(p, (w) => JSON.stringify([...document.qu
   }
   ok(ended, 'Bens offenes Board endet mit dem Herausnehmen');
 
+  // Ben legt ein eigenes Board hinein, danach kommt ein Team dazu: Die Glocke nennt es und führt in den Arbeitsbereich
+  const benRow = (await api(A, 'GET', `/api/workspaces/${wid}`)).body.members.find((m) => m.name === 'Ben');
+  await api(A, 'PATCH', `/api/workspaces/${wid}/members/${benRow.id}`, { role: 'editor' });
+  await B.goto(BASE + '/', { waitUntil: 'load' });
+  const gamma = (await api(B, 'POST', '/api/boards', { name: N('Gamma') })).body.id;
+  const { stand } = (await api(B, 'GET', `/api/workspaces/${wid}/boards/${gamma}/preview`)).body;
+  ok((await api(B, 'POST', `/api/workspaces/${wid}/boards`, { boardId: gamma, stand })).status === 201, 'Ben legt mit „Bearbeiten“ ein eigenes Board hinein');
+  const crew = (await api(A, 'POST', '/api/teams', { name: N('Crew') })).body.id;
+  ok((await api(A, 'POST', `/api/workspaces/${wid}/members`, { teamId: crew, role: 'commenter' })).status === 201, 'Ein Team kommt dazu');
+  await B.reload({ waitUntil: 'load' });
+  await B.waitForSelector('.bell');
+  await B.evaluate(() => document.querySelector('.bell').click());
+  await until(B, (t) => [...document.querySelectorAll('.notif-item')].some((x) => x.textContent.includes(t)), N('Crew'));
+  const notice = await B.evaluate((t) => [...document.querySelectorAll('.notif-item')].find((x) => x.textContent.includes(t)).textContent, N('Crew'));
+  ok(notice.includes('Anna hat mehr Zugriff auf deine Boards gegeben') && notice.includes(`Team ${N('Crew')}: Kommentieren`) && notice.includes(N('Raum')), 'Die Glocke nennt Team, Rolle und Arbeitsbereich', notice);
+  await B.evaluate((t) => [...document.querySelectorAll('.notif-item')].find((x) => x.textContent.includes(t)).click(), N('Crew'));
+  await until(B, (t) => document.getElementById('ws-title')?.textContent === t, N('Raum'));
+  ok(true, 'Die Meldung öffnet den Arbeitsbereich');
+
+  // Lässt sich die Seite nicht laden, steht das da, und ein neuer Versuch gelingt
+  const C = await person('anna@example.org');
+  await C.evaluateOnNewDocument((id) => {
+    window.__kaputt = true;
+    const real = window.fetch;
+    window.fetch = (url, o) => (window.__kaputt && String(url).endsWith('/api/workspaces/' + id) ? Promise.resolve(new Response('{"error":"Gerade nicht erreichbar"}', { status: 500, headers: { 'Content-Type': 'application/json' } })) : real(url, o));
+  }, wid);
+  await C.goto('about:blank');
+  await C.goto(`${BASE}/#arbeitsbereich-${wid}`, { waitUntil: 'load' });
+  await C.waitForSelector('#ws-error button');
+  ok((await C.$eval('#ws-error', (x) => x.textContent)).includes('Der Arbeitsbereich ließ sich nicht laden.'), 'Fehler beim Laden steht auf der Seite');
+  await C.evaluate(() => {
+    window.__kaputt = false;
+  });
+  await until(C, () => {
+    const b = document.querySelector('#ws-error button');
+    if (b && !b.disabled) b.click();
+    return !!document.getElementById('ws-title');
+  });
+  ok(!(await C.$('#ws-error')), 'Ein neuer Versuch zeigt den Arbeitsbereich');
+
+  // Die Administration findet jeden Arbeitsbereich
+  await C.goto(`${BASE}/admin#workspaces`, { waitUntil: 'load' });
+  await C.waitForSelector(`#admin-workspaces [data-workspace="${wid}"]`);
+  const line = await C.$eval(`#admin-workspaces [data-workspace="${wid}"]`, (x) => x.innerText);
+  ok(line.includes(N('Raum')) && line.includes('Anna') && (await C.$eval(`#admin-workspaces [data-workspace="${wid}"] a`, (x) => x.getAttribute('href'))) === '/#arbeitsbereich-' + wid, 'Liste der Administration mit Verwaltenden', line);
+
   // Löschen: Boards bleiben, die Ansicht kehrt zur Startseite zurück
   await A.goto(`${BASE}/#arbeitsbereich-${wid}`, { waitUntil: 'load' });
-  await waitSections(A, [`|${N('Beta')}`, 'Archivgut', 'Plan']);
+  await waitSections(A, [`|${N('Beta')}|${N('Gamma')}`, 'Archivgut', 'Plan']);
   await press(A, 'delete');
   await topButton(A, 'Löschen');
   await until(A, () => !document.getElementById('dash-start').classList.contains('hidden') && document.getElementById('dash-workspace-view').classList.contains('hidden'));

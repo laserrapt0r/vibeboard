@@ -27,6 +27,7 @@ const SECTIONS = [
   ['overview', T('Übersicht'), 'grid'],
   ['users', T('Benutzer'), 'users'],
   ['boards', T('Boards'), 'template'],
+  ['workspaces', T('Arbeitsbereiche'), 'layers'],
   ['classes', T('Vertraulichkeit'), 'lock'],
   ['holds', T('Aufbewahrung'), 'lock'],
   ['settings', T('Allgemein'), 'settings'],
@@ -76,7 +77,7 @@ function route() {
   for (const [id, label, icon] of SECTIONS) {
     nav.append(h('a', { href: '#' + id, class: 'admin-nav-item' + (id === cur ? ' active' : '') }, h('span', { html: ICONS[icon] }), label));
   }
-  ({ overview, users, boards, classes, holds, settings, security, signin, integrations, brand, collab, mail, legal, audit }[cur] || overview)().catch((e) => {
+  ({ overview, users, boards, workspaces, classes, holds, settings, security, signin, integrations, brand, collab, mail, legal, audit }[cur] || overview)().catch((e) => {
     if (e.code === 'mfa_required') {
       section(T('Zwei-Faktor-Anmeldung erforderlich'),
         h('p', {}, e.message),
@@ -402,6 +403,17 @@ function credentialNotes(c) {
 
 async function holds() {
   section(T('Aufbewahrung'), await holdsSection());
+}
+
+// Alle Arbeitsbereiche, auch solche, die niemand mehr verwaltet. Verwaltet werden sie auf ihrer Übersichtsseite.
+async function workspaces() {
+  const list = await api('/api/admin/workspaces');
+  section(T('Arbeitsbereiche'), h('p', { class: 'muted' }, T('Als Administration kannst du jeden Arbeitsbereich öffnen und dort Mitglieder ändern, etwa wenn ihn niemand mehr verwaltet.')),
+    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'admin-table', id: 'admin-workspaces' },
+      h('thead', {}, h('tr', {}, [T('Name'), T('Verwaltet von'), T('Mitglieder'), T('Boards'), ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, list.map((w) => h('tr', { 'data-workspace': w.id }, h('td', {}, w.name),
+        h('td', {}, w.managers.length ? w.managers.join(', ') : h('span', { class: 'pill warn' }, T('niemand'))), h('td', {}, String(w.members)), h('td', {}, String(w.boards)),
+        h('td', {}, h('a', { class: 'btn small', href: '/#arbeitsbereich-' + w.id, 'aria-label': T`Arbeitsbereich „${w.name}“ öffnen` }, T('Öffnen')))))))) : h('p', { class: 'muted' }, T('Noch keine Arbeitsbereiche.')));
 }
 
 async function classes() {

@@ -121,6 +121,7 @@
   - Geändert in 4.26.0: Wer von neuen Beiträgen erfährt, lässt sich je Thread und je Board wählen (REQ-COLLAB-024).
   - Geändert in 4.41.0: Auch „@Alle“ (REQ-COLLAB-030), Erwähnungen in Elementen (REQ-COLLAB-033) und abgelaufene Fristen von Prüfungen (REQ-COLLAB-018) benachrichtigen.
   - Geändert in 4.46.0: Meldungen zu einem Board erscheinen nur, solange die Person es öffnen könnte. Nach dem Entzug des Zugriffs und im Papierkorb fehlen sie samt Auszug und zählen nicht als ungelesen; mit dem Zugriff kommen sie wieder.
+  - Geändert in 4.52.0: Wer Boards in einem Arbeitsbereich besitzt, erfährt in der Glocke, wenn dort jemand dazukommt oder mehr Rechte erhält ([REQ-BOARD-036](08-boards-teilen.md)).
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt

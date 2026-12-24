@@ -569,6 +569,7 @@ Sous `/admin`, réservé aux administrateurs :
   - Générer un lien de mot de passe, réinitialiser les deux facteurs, terminer toutes les sessions
   - supprimer, en transférant les tableaux ou en les supprimant aussi ; le dernier administrateur est protégé
 - **Tableaux :** tous les tableaux avec propriétaire, membres et partage ; changer le propriétaire, supprimer
+- **Espaces de travail :** tous les espaces de travail avec leurs gestionnaires et le nombre de membres et de tableaux ; ouvrir et gérer chacun d’eux
 - **Général :** Nom de l'instance, adresse publique, mode d'inscription
 - **Sécurité :** Longueur minimale du mot de passe, comparaison avec « Have I Been Pwned », adresses jetables, domaines
   bloqués ou autorisés, deux facteurs obligatoires pour les administrateurs, déconnexion après inactivité (désactivée par défaut)

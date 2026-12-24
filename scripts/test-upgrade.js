@@ -377,6 +377,11 @@ const SEEDS = {
     is(await fails(`INSERT INTO workspace_members (workspace_id, user_id, team_id, role) VALUES (941, 942, 941, 'viewer')`), 'Person und Team zugleich');
     is(await fails(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (941, 941, 'editor')`), 'Person doppelt');
     is(await fails(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (941, 942, 'owner')`), 'Rolle Besitzer');
+    is((await c.query('SELECT 1 FROM workspace_grants WHERE workspace_id = 941')).rows.length === 4, 'ein Weg je Zeile');
+    const notices = async () => (await c.query('SELECT user_id, kind, details FROM notifications WHERE workspace_id = 941')).rows;
+    await c.query(`INSERT INTO notifications (user_id, kind, workspace_id, details) VALUES (1, 'workspace_access', 941, '{"people":[]}')`);
+    is((await notices())[0]?.details.people.length === 0, 'Meldung an Besitzer');
+    is(await fails(`INSERT INTO notifications (user_id, kind) VALUES (1, 'unbekannt')`), 'unbekannte Art einer Meldung');
     await c.query('DELETE FROM workspace_sections WHERE id = 941');
     is((await c.query(`SELECT section_id FROM workspace_boards WHERE board_id = 'b-ab'`)).rows[0]?.section_id === null, 'Board ohne Abschnitt fehlt');
     await c.query('DELETE FROM teams WHERE id = 941');
@@ -384,6 +389,7 @@ const SEEDS = {
     await c.query('DELETE FROM users WHERE id IN (941, 942, 943)');
     is((await roles()) === '', 'Rechte gelöschter Konten');
     await c.query('DELETE FROM workspaces WHERE id = 941');
+    is(!(await c.query(`SELECT 1 FROM notifications WHERE kind = 'workspace_access'`)).rows.length, 'Meldung ohne Arbeitsbereich bleibt');
     is((await c.query(`SELECT 1 FROM boards WHERE id = 'b-ab'`)).rows.length === 1, 'Board mit dem Arbeitsbereich gelöscht');
     await c.query(`DELETE FROM boards WHERE id = 'b-ab'`);
   },

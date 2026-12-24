@@ -3558,17 +3558,25 @@ async function workspaceRoles(people, ids) {
   // Ordnen: genau das, was da ist, sonst nichts
   const other = await ownBoard(editor, 'Von Bearbeitenden');
   check((await place(editor, other.id)).status === 201, 'Arbeitsbereich: Bearbeiten legt ein eigenes Board hinein');
-  const order = (sections) => editor.call('PUT', `${ws}/order`, { sections });
+  const order = async (sections, stand) => editor.call('PUT', `${ws}/order`, { sections, stand: stand || (await info()).stand });
   for (const bad of [[{ id: section, boards: [id, other.id] }], [{ id: section, boards: [id] }, { id: second, boards: [] }], [{ id: section, boards: [id, id] }, { id: second, boards: [other.id] }],
     [{ id: section, boards: [id, foreign.id] }, { id: second, boards: [other.id] }]]) check((await order(bad)).status === 409, `Arbeitsbereich: Reihenfolge ${JSON.stringify(bad)} angenommen`);
   for (const bad of [null, [{ id: 'x', boards: [] }], [{ id: section }], [5]]) check((await order(bad)).status === 400, `Arbeitsbereich: Reihenfolge ${JSON.stringify(bad)} angenommen`);
   check((await order([{ id: second, boards: [other.id, id] }, { id: null, boards: [] }, { id: section, boards: [] }])).status === 200, 'Arbeitsbereich: Reihenfolge');
   let now = await info(viewer);
+  // Wer von einem alten Stand ausgeht, überschreibt nichts, auch nicht mit derselben Menge an Boards
+  const arranged = now.stand, flipped = [{ id: second, boards: [id, other.id] }, { id: null, boards: [] }, { id: section, boards: [] }];
+  const moved = await order(flipped, arranged), again = await order([{ id: section, boards: [id, other.id] }, { id: null, boards: [] }, { id: second, boards: [] }], arranged);
+  check(moved.status === 200 && moved.data.stand === (await info()).stand && moved.data.stand !== arranged, `Arbeitsbereich: Stand nach dem Ordnen → ${moved.status}`);
+  check(again.status === 409 && again.text.includes('workspace_changed') && (await info()).boards.map((b) => b.id).join() === `${id},${other.id}`, `Arbeitsbereich: veraltete Anordnung überschreibt → ${again.status}`);
+  check((await editor.call('PUT', `${ws}/order`, { sections: flipped })).status === 409, 'Arbeitsbereich: Reihenfolge ohne Stand angenommen');
+  check((await order([{ id: second, boards: [other.id, id] }, { id: null, boards: [] }, { id: section, boards: [] }])).status === 200, 'Arbeitsbereich: zurückordnen');
+  now = await info(viewer);
   check(now.sections.map((s) => s.name).join() === 'Zwei,Eins' && now.boards.map((b) => b.id).join() === `${other.id},${id}` && now.boards.every((b) => b.sectionId === second), `Arbeitsbereich: Reihenfolge ${JSON.stringify(now.boards)}`);
   // Papierkorb: weg aus Übersicht und Rechten, nach dem Wiederherstellen am alten Platz
   await editor.json('DELETE', other.url);
   check((await info()).boards.length === 1 && (await viewer.call('GET', other.url)).status === 404, 'Arbeitsbereich: Board im Papierkorb');
-  await editor.json('POST', `/api/trash/${other.id}/restore`);
+  check((await editor.json('POST', `/api/trash/${other.id}/restore`)).workspace === `Raum ${mark}`, 'Arbeitsbereich: Wiederherstellen verschweigt, dass andere wieder Zugriff haben');
   await editor.json('DELETE', `${ws}/sections/${second}`);
   now = await info();
   check(now.boards.length === 2 && now.boards.every((b) => b.sectionId === null) && (await roleAt(viewer, other.url)) === 'viewer', 'Arbeitsbereich: Abschnitt gelöscht, Boards bleiben');
@@ -3618,6 +3626,11 @@ async function workspaceRoles(people, ids) {
   const left = (await db.query('SELECT workspace_id, user_id, role FROM workspace_members WHERE workspace_id = ANY($1::bigint[]) ORDER BY role', [[shared, alone]])).rows;
   const adminId = String((await admin.json('GET', '/api/auth/me')).user.id);
   check(left.map((m) => `${m.user_id}:${m.role}`).join() === `${adminId}:manager,${uid.viewer}:viewer` && !(await db.one('SELECT 1 FROM workspaces WHERE id = $1', [alone])), `Arbeitsbereich: gelöschtes Konto → ${JSON.stringify(left)}`);
+  // Beides steht im Sicherheitsprotokoll, und die Administration findet jeden Arbeitsbereich in einer Liste
+  check(await auditEntry(admin, 'workspace_removed', (e) => String(e.details?.workspace) === String(alone) && e.details.reason === 'account'), 'Arbeitsbereich: Wegfall mit dem Konto fehlt im Protokoll');
+  check(await auditEntry(admin, 'workspace_member_changed', (e) => String(e.details?.workspace) === String(shared) && e.details.to === 'manager' && e.details.reason === 'account'), 'Arbeitsbereich: Übernahme fehlt im Protokoll');
+  const listed = (await admin.json('GET', '/api/admin/workspaces')).find((w) => w.id === String(shared));
+  check(listed?.name === 'Geteilt' && listed.managers.join() === 'Admin' && listed.members === 2 && listed.boards === 0, `Arbeitsbereich: Liste der Administration → ${JSON.stringify(listed)}`);
   await admin.json('DELETE', `/api/workspaces/${shared}`);
 
   // Vorgabe der Administration, Protokoll, Löschen
@@ -3637,6 +3650,139 @@ async function workspaceRoles(people, ids) {
   const at = `/api/workspaces/${ids.workspace}`;
   ids.section = (await people.owner.json('POST', `${at}/sections`, { name: 'Abschnitt' })).id;
   ids.wsMember = (await people.owner.json('POST', `${at}/members`, { email: 'extern1@example.org', role: 'viewer' })).id;
+}
+
+// Arbeitsbereiche: Meldungen an Besitzer, Prüfwert der Vorschau, Sperren und Umfang der Abfragen
+async function workspaceDetails(people) {
+  const db = require('../lib/db'), notify = require('../lib/notify'), boards = require('../lib/boards');
+  const { admin } = people, who = {}, ids = {}, mark = {};
+  for (const n of ['leitung', 'besitz', 'mitbesitz', 'gast', 'neu']) {
+    mark[n] = `MARKE-RAUM-${n}-${Math.random().toString(36).slice(2, 8)}`;
+    ids[n] = String((await admin.json('POST', '/api/admin/users', { name: mark[n], email: `raum-${n}@example.org`, password: PASSWORD, role: 'user' })).id);
+    who[n] = await login(new Person(n), `raum-${n}@example.org`);
+  }
+  const { leitung: lead, besitz: boss, mitbesitz: co, neu: fresh } = who;
+  // „besitz“ und „gast“ sind Externe desselben Teams und sollen einander nicht sehen, „neu“ ist einfaches Mitglied
+  const team = (await lead.json('POST', '/api/teams', { name: 'Raumleute' })).id;
+  const join = async (n, role) => {
+    await lead.json('POST', `/api/teams/${team}/invitations`, { email: `raum-${n}@example.org`, role });
+    await who[n].json('POST', `/api/team-invitations/${team}/accept`);
+  };
+  await join('besitz', 'external');
+  await join('gast', 'external');
+  await join('neu', 'member');
+  const ws = `/api/workspaces/${(await lead.json('POST', '/api/workspaces', { name: 'Meldungen' })).id}`;
+  const add = async (target, role) => (await lead.json('POST', `${ws}/members`, { ...target, role })).id;
+  const see = (p, b, w = ws) => p.json('GET', `${w}/boards/${b}/preview`);
+  const place = async (p, b, w = ws) => p.call('POST', `${w}/boards`, { boardId: b, stand: (await see(p, b, w)).stand });
+  await add({ userId: ids.besitz }, 'editor');
+  const [one, two] = [await ownBoard(boss, 'Eins von Besitz'), await ownBoard(boss, 'Zwei von Besitz')], third = await ownBoard(lead, 'Von der Leitung');
+  await boss.json('POST', `${one.url}/members`, { email: 'raum-mitbesitz@example.org', role: 'editor', notify: false });
+  await boss.json('PATCH', `${one.url}/members/${ids.mitbesitz}`, { role: 'owner' });
+
+  // Prüfwert: gilt für diese Person, dieses Board und den Ort, an dem es liegt
+  const [a, b, c] = [await see(boss, one.id), await see(boss, one.id), await see(boss, two.id)];
+  check(a.stand && a.stand === b.stand && a.stand !== c.stand, 'Vorschau: Prüfwert unabhängig vom Board');
+  const other = `/api/workspaces/${(await boss.json('POST', '/api/workspaces', { name: 'Zweiter' })).id}`, early = (await see(boss, one.id, other)).stand;
+  check((await place(boss, one.id)).status === 201 && (await place(boss, two.id)).status === 201 && (await place(lead, third.id)).status === 201, 'Meldungen: Boards hineinlegen');
+  const old = await boss.call('POST', `${other}/boards`, { boardId: one.id, stand: early });
+  check(old.status === 409 && old.text.includes('people_changed'), `Vorschau: anderer Ort des Boards nicht bemerkt → ${old.status}`);
+
+  const told = async (p) => (await p.json('GET', '/api/notifications')).items.filter((n) => n.kind === 'workspace_access');
+  check(!(await told(boss)).length && !(await told(co)).length, 'Meldungen: schon vor jeder Änderung');
+  const direct = await add({ userId: ids.neu }, 'viewer');
+  let [mine, theirs] = [await told(boss), await told(co)];
+  check(mine.length === 1 && mine[0].actor === mark.leitung && mine[0].people.map((x) => `${x.name}:${x.role}`).join() === `${mark.neu}:viewer` && mine[0].workspace.name === 'Meldungen' && mine[0].workspace.member, `Meldungen: Besitzer mit zwei Boards → ${JSON.stringify(mine)}`);
+  check(theirs.length === 1 && !theirs[0].workspace.member && theirs[0].workspace.boardId === one.id, `Meldungen: Mitbesitzer → ${JSON.stringify(theirs)}`);
+  check(!(await told(lead)).length && !(await told(fresh)).length, 'Meldungen: an die handelnde oder eine unbeteiligte Person');
+  await lead.json('PATCH', `${ws}/members/${direct}`, { role: 'editor' });
+  mine = await told(boss);
+  check(mine.length === 1 && mine[0].people.length === 1 && mine[0].people[0].role === 'editor', `Meldungen: Hochstufen → ${JSON.stringify(mine)}`);
+  await boss.json('POST', '/api/notifications/read', { all: true });
+  await lead.json('PATCH', `${ws}/members/${direct}`, { role: 'viewer' });
+  check((await told(boss)).length === 1, 'Meldungen: Herabstufen gemeldet');
+  // Andere Externe ohne Namen, für alle übrigen mit Namen. Ein Team steht mit seinem Namen da
+  await add({ userId: ids.gast }, 'viewer');
+  const crew = await add({ teamId: team }, 'commenter');
+  mine = (await told(boss)).filter((n) => !n.read);
+  theirs = await told(co);
+  check(mine.length === 1 && mine[0].people.map((x) => `${x.name}:${x.team}:${x.role}`).join() === 'Raumleute:true:commenter,null:false:viewer', `Meldungen: Team und Externe → ${JSON.stringify(mine)}`);
+  check(!(await boss.call('GET', '/api/notifications')).text.includes(mark.gast) && theirs.length === 1 && theirs[0].people.some((x) => x.name === mark.gast), 'Meldungen: Name einer externen Person');
+  // Ohne eigenes Board im Arbeitsbereich verschwindet die Meldung
+  await boss.json('DELETE', `${ws}/boards/${one.id}`);
+  check(!(await told(co)).length && (await told(boss)).length === 2, 'Meldungen: nach dem Herausnehmen');
+
+  // Ausscheiden aus dem Team, während ein Board hineinkommt: Danach öffnet die Person es nicht, und nichts verklemmt sich
+  await lead.json('DELETE', `${ws}/members/${direct}`);
+  for (let i = 0; i < 4; i++) {
+    const { stand } = await see(boss, one.id);
+    const [put, out] = await Promise.all([boss.call('POST', `${ws}/boards`, { boardId: one.id, stand }), lead.call('DELETE', `/api/teams/${team}/members/${ids.neu}`)]);
+    check([201, 409].includes(put.status) && out.status === 200 && (await fresh.call('GET', one.url)).status === 403, `Team verlassen beim Hineinlegen → ${put.status} ${out.status}`);
+    if (put.status === 201) await boss.json('DELETE', `${ws}/boards/${one.id}`);
+    await join('neu', 'member');
+  }
+  // Wechsel zu „extern“ trennt offene Boards aus dem Arbeitsbereich
+  const live = await pollClient(fresh, two.url);
+  await lead.json('PATCH', `/api/teams/${team}/members/${ids.neu}`, { role: 'external' });
+  check((await live.next()).includes('"reload"') && (await fresh.call('GET', two.url)).status === 403, 'Team: Rolle Extern beendet den Zugriff nicht sofort');
+
+  // Konto löschen, während sich Mitglieder ändern: keine Verklemmung
+  await add({ email: 'raum-mitbesitz@example.org' }, 'manager');
+  await join('mitbesitz', 'member');
+  const both = await Promise.all([admin.call('DELETE', `/api/admin/users/${ids.mitbesitz}`), lead.call('PATCH', `${ws}/members/${crew}`, { role: 'editor' }), lead.call('PATCH', `/api/teams/${team}/members/${ids.neu}`, { role: 'member' })]);
+  check(both.every((x) => x.status === 200), `Konto löschen neben anderen Änderungen → ${both.map((x) => x.status)}`);
+
+  // Mit dem Team endet seine Mitgliedschaft im Arbeitsbereich, das steht im Protokoll
+  await lead.json('DELETE', `/api/teams/${team}`);
+  const gone = await auditEntry(admin, 'workspace_member_changed', (e) => String(e.details?.team) === String(team) && e.details.reason === 'team');
+  check(gone && ws.endsWith('/' + gone.details.workspace) && gone.details.from === 'editor' && !gone.details.to, `Team gelöscht: Protokoll → ${JSON.stringify(gone?.details)}`);
+  check((await boss.call('GET', '/api/admin/workspaces')).status === 403, 'Liste der Arbeitsbereiche ohne Administration');
+
+  // Umfang: Mit 2000 Arbeitsbereichen und je 20000 Mitgliedschaften liest keine Abfrage zu einem Board oder einer Person alle. Wird zurückgerollt.
+  const undo = new Error('zurück'), real = { query: db.query, one: db.one };
+  await db.tx(async (tx) => {
+    const base = 900000000;
+    await tx.query(`INSERT INTO users (id, username, email, password_hash, role, email_verified_at) SELECT ${base} + g, 'menge' || g, 'menge' || g || '@example.org', 'x', 'user', now() FROM generate_series(1, 2000) g`);
+    for (const t of ['teams', 'workspaces']) await tx.query(`INSERT INTO ${t} (id, name) SELECT ${base} + g, 'Menge ' || g FROM generate_series(1, 2000) g`);
+    await tx.query(`INSERT INTO team_members (team_id, user_id, role) SELECT ${base} + g, ${base} + 1 + (g * 7 + k * 13) % 2000, 'member' FROM generate_series(1, 2000) g, generate_series(1, 10) k`);
+    await tx.query(`INSERT INTO workspace_members (workspace_id, user_id, role) SELECT ${base} + g, ${base} + 1 + (g * 11 + k * 17) % 2000, 'viewer' FROM generate_series(1, 2000) g, generate_series(1, 10) k`);
+    await tx.query(`INSERT INTO workspace_members (workspace_id, team_id, role) SELECT ${base} + g, ${base} + g, 'editor' FROM generate_series(1, 2000) g`);
+    await tx.query(`INSERT INTO workspace_boards (board_id, workspace_id) VALUES ($1, ${base} + 5)`, [one.id]);
+    for (const t of ['users', 'teams', 'team_members', 'workspaces', 'workspace_members', 'workspace_boards']) await tx.query('ANALYZE ' + t);
+    const read = { rows: 0 };
+    const count = (n) => {
+      if (['workspace_members', 'team_members'].includes(n['Relation Name'])) read.rows += (n['Actual Rows'] + (n['Rows Removed by Filter'] || 0)) * n['Actual Loops'];
+      (n.Plans || []).forEach(count);
+    };
+    db.query = async (text, params) => {
+      if (!/^\s*(SELECT|WITH)\b/.test(text)) return real.query(text, params); // Zeitgeber der geladenen Module schreiben an der Transaktion vorbei
+      const plan = (await tx.query('EXPLAIN (ANALYZE, FORMAT JSON) ' + text, params)).rows[0]['QUERY PLAN'];
+      count(plan[0].Plan);
+      return tx.query(text, params);
+    };
+    db.one = async (text, params) => (await db.query(text, params)).rows[0] || null;
+    try {
+      const someone = { id: base + 60, role: 'user' };
+      for (const [what, run, fits] of [
+        ['Personen eines Boards', () => notify.boardPeople(one.id), (x) => x.length >= 15],
+        ['Rolle am Board', () => boards.access(one.id, someone), (x) => !!x.board],
+        ['Meldungen', () => notify.list(ids.besitz), (x) => x.items.length > 0],
+        ['Suche', () => require('../lib/search').accessible(someone), (x) => Array.isArray(x)],
+      ]) {
+        read.rows = 0;
+        const out = await run();
+        check(fits(out), `Umfang, ${what}: Gegenprobe ohne Ergebnis`);
+        console.log(`Mitgliedschaften gelesen, ${what}: ${read.rows} von 42000`);
+        check(read.rows < 4000, `Umfang, ${what}: liest ${read.rows} Mitgliedschaften`);
+      }
+    } finally {
+      Object.assign(db, real);
+    }
+    throw undo;
+  }).catch((e) => {
+    if (e !== undo) throw e;
+  });
+  await lead.json('DELETE', ws);
 }
 
 // Team nach E-Mail-Domain: nur bestätigte Adressen, nur die genannte Domain, nur als Mitglied, und wer ging oder gehen musste, kommt nicht zurück
@@ -5080,6 +5226,8 @@ async function legalHolds(people) {
   check((await ask(admin, { confirm: true }, free.id)).status === 404, 'Export: Board ohne Aufbewahrung');
   await admin.json('POST', '/api/admin/users', { name: 'zweite', email: 'zweite@example.org', password: PASSWORD, role: 'admin' });
   const second = await login(new Person('zweite'), 'zweite@example.org');
+  const db = require('../lib/db'), space = (await db.one(`INSERT INTO workspaces (name) VALUES ('Raum der Prüfung') RETURNING id`)).id;
+  await db.query('INSERT INTO workspace_boards (board_id, workspace_id) VALUES ($1, $2)', [id, space]);
   const { url: once } = (await ask(admin, { confirm: true })).data;
   for (const p of [second, owner, anon]) check([401, 403, 404].includes((await range(p, once)).status), `Export: ${p.name} löst einen fremden Abruf ein`);
   const got = await range(admin, once), zip = unzip(got.body), text = (n) => String(zip.get(n) ?? '');
@@ -5091,6 +5239,8 @@ async function legalHolds(people) {
   for (const n of ['h1', 'h2', 'h3', 'hp', 'kommentar', 'datei', 'chat', 'version', 'anlass']) check(all.includes(M(n)), `Export: ${n} fehlt`);
   const priv = JSON.parse(text('elements.json')).find((e) => e.id === 'hp');
   check(priv && !('author' in priv) && !('privName' in priv) && typeof priv.priv !== 'string' && !JSON.stringify(priv).includes(String(people.ids.editor) + '"'), `Export: anonymer Beitrag nennt die Person → ${JSON.stringify(priv)}`);
+  check(JSON.parse(text('board.json')).workspace === 'Raum der Prüfung', 'Export: Arbeitsbereich fehlt');
+  await db.query('DELETE FROM workspaces WHERE id = $1', [space]);
   check(JSON.parse(text('manifest.json')).hold.label === M('anlass'), 'Export: Angaben zum Anlass fehlen');
   let log = '';
   for (let i = 0; i < 40 && !log.includes('hold_export_done'); i++) {
@@ -5307,6 +5457,7 @@ async function main() {
     await boardClasses(people);
     await externalMembers(people);
     await workspaceRoles(people, ids);
+    await workspaceDetails(people);
     await mediaFiles(people);
     await voiceComments(people);
     await areaTemplates(people);
