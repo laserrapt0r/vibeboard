@@ -1,5 +1,5 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
-import { DONE_RE } from './card-status.js';
+import './card-status.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { STATUS, statusOf } from './board-status.js';
 import { esc, FONT, fontOf, fontStack, wrap, fitText, neverFits, measure, shorten, shortenStart, drawn, contrastRatio, contrastText, inkOn, luminance, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
@@ -8,6 +8,8 @@ import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
 import { jumpPath, JumpBook } from './line-jumps.js';
 import { isIconKey, iconReady, iconBody, iconMissing, iconBox as iconViewBox, iconMode, loadFor } from './icons.js';
+
+const { DONE: DONE_RE } = globalThis.CardStatus;
 
 const own = (map, key) => (Object.hasOwn(map, key) ? map[key] : undefined);
 

@@ -3020,7 +3020,9 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       send(b, lead, { op: 'retro', action: 'stop' });
       // Mit Namen gewollt: geht. Wer das Board leitet, stellt den Modus um.
       assert.ok(!send(b, lead, start(['collect'], { anonymous: false })).blocked && b.session.retro.active && b.session.privateMode === named);
+      const { startedAt } = b.session.retro;
       send(b, lead, { op: 'retro', action: 'stop' });
+      assert.deepStrictEqual(b.session.retro, { active: false, startedAt }, 'der Beginn bleibt, Namen nicht');
       assert.ok(!send(b, owner, start(['collect'])).blocked && b.session.privateMode.anonymous === true);
     }
     // Abgelehnter Start: Was der Browser im selben Paket dazu schickt, gilt auch nicht. In einem eigenen Paket bleibt es erlaubt.

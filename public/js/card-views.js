@@ -6,8 +6,10 @@ import { app, getEl, act, updateEl, bounds, fitTo, setSelection, isLocked, board
 import { cardFields } from './card-fields.js';
 import { cardValues } from './render.js';
 import { assigneeAvatars, localDate } from './planning.js';
-import { DONE_RE, pointsSum } from './card-status.js';
+import './card-status.js';
 import { NONE, REST, dimensions, peopleOf, groupsOf, place, shares, matcher, followPeople, toDay, fromDay, daySpan, canTake, changesFor } from './card-groups.js';
+
+const { DONE: DONE_RE, pointsSum } = globalThis.CardStatus;
 
 const DAY = 86400000;
 // Rund zehn Jahre: Die Breite der Zeitleiste und ihre Monatsmarken bleiben damit begrenzt, was immer auf den Karten steht

@@ -11,7 +11,8 @@ import { keepFocus } from './keep-focus.js';
 import { incognito } from './incognito.js';
 import { setTimer, setVoting } from './collab.js';
 import { download, safeName } from './exporter.js';
-import { headline } from './poll-results.js';
+import { headline, retroDate } from './poll-results.js';
+import './card-status.js';
 
 const myId = () => String(app.user.id);
 const op = (o) => app.sync.op(o);
@@ -317,7 +318,7 @@ export async function openActionDialog({ title = '', near = null, el = null } = 
   setTimeout(() => t.focus(), 0);
 }
 
-const DONE = /^(fertig|erledigt|done|geschlossen|closed|abgeschlossen|resolved|gelöst|übernommen|completed|finished|hecho|terminado|completado|cerrado|resuelto|transferido|terminé|fait|fermé|résolu|reporté|carried over|terminée|terminada|hecha|fermée|cerrada|completada|resuelta|résolue|reportée|transferida)$/i;
+const DONE = globalThis.CardStatus.DONE;
 const actionCards = () => [...app.els.values()].filter((e) => e.type === 'card' && e.action && !e.hidden);
 const fmtDate = (d) => (d ? new Date(d + 'T00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 
@@ -442,7 +443,7 @@ async function summaryData() {
 }
 
 function summaryMarkdown(d) {
-  const out = [`# ${app.name}`, '', T`Retro vom ${new Date().toLocaleDateString(LOCALE, { day: '2-digit', month: 'long', year: 'numeric' })}`, ''];
+  const out = [`# ${app.name}`, '', T`Retro vom ${new Date(retroDate(app.session.retro, d.polls)).toLocaleDateString(LOCALE, { day: '2-digit', month: 'long', year: 'numeric' })}`, ''];
   const pl = d.polls.map(pollLine).filter(Boolean);
   if (pl.length) out.push(T('## Stimmung'), ...pl.map((l) => `- ${l}`), '');
   if (d.tlist.length) {

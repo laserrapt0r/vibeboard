@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews]) {
     try {
       await run(ctx);
     } catch (e) {
@@ -405,6 +405,56 @@ async function manyReviews({ check, make, db, ownBoard }) {
   await db.query(`DELETE FROM reviews WHERE board_id = $1 AND element_id = 'weg7'`, [id]);
   const fits = await ask();
   check(full.status === 409 && fits.status < 300, `Prüfungen: Obergrenze → ${full.status} ${fits.status} ${fits.text.slice(0, 200)}`);
+}
+
+/* ---- Listen: Was bei einer Grenze bleibt, und in welcher Reihenfolge ---- */
+async function cutLists({ check, make, db, ownBoard, admin, PASSWORD }) {
+  const p = await make('daten-listen'), mate = await make('daten-listen-2'), me = String(p.uid);
+  const card = (id, set) => ({ id, type: 'card', x: 0, y: 0, w: 300, h: 140, z: 1, title: id, assignee: 'x', assigneeId: me, ...set });
+  // Mehr als 500 erledigte Karten verdrängen keine offene, und ein Hinweis nennt die Kürzung
+  const done = Array.from({ length: 600 }, (_, i) => card('fertig' + i, { status: i % 2 ? 'Erledigt' : ' DONE ' }));
+  await ownBoard(p, 'Viele Karten', [...done, card('spaeter', { due: '2999-01-01' }), card('ohne'), card('faellig', { due: '2020-01-01' })]);
+  let mine = await p.json('GET', '/api/tasks');
+  const open = mine.tasks.filter((t) => !t.title.startsWith('fertig')).map((t) => t.title).join();
+  check(open === 'faellig,spaeter,ohne' && mine.tasks.length === 503 && mine.cut.done && !mine.cut.open, `Aufgaben: ${open} von ${mine.tasks.length}, ${JSON.stringify(mine.cut)}`);
+  // Verborgene Karten zählen für den Hinweis nicht, auch wenn es viele sind
+  const { id, url } = await ownBoard(mate, 'Verdeckt', [{ id: 'zu', type: 'frame', x: 0, y: 0, w: 900, h: 900, title: 'Zu', concealed: true, z: 1 },
+    ...Array.from({ length: 510 }, (_, i) => card('GEHEIM' + i, { x: 100, y: 100, due: '2019-01-01' })), card('sichtbar', { x: 3000 })]);
+  await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'viewer')`, [id, p.uid]);
+  mine = await p.json('GET', '/api/tasks');
+  check(!mine.cut.open && mine.tasks.some((t) => t.title === 'sichtbar') && mine.tasks.some((t) => t.title === 'faellig') && !JSON.stringify(mine).includes('GEHEIM'), `Aufgaben: Verborgenes → ${JSON.stringify(mine.cut)}`);
+
+  // Glocke: Ungelesenes zu Verborgenem zählt auch hinter den neuesten 50 nicht
+  const tell = (kind, el, n, age, read) => db.query(`INSERT INTO notifications (user_id, board_id, kind, element_id, actor_name, excerpt, created_at, read_at)
+    SELECT $1::bigint, $2::text, $3::text, $4::text, 'x', 'x', now() - $5::int * interval '1 hour', CASE WHEN $6::boolean THEN now() END FROM generate_series(1, $7::int)`, [p.uid, id, kind, el, age, read, n]);
+  await db.query('DELETE FROM notifications WHERE user_id = $1', [p.uid]);
+  await tell('mention_text', 'GEHEIM1', 3, 9, false);
+  await tell('mention_text', 'sichtbar', 2, 8, false);
+  await tell('board_shared', null, 60, 1, true);
+  const bell = await p.json('GET', '/api/notifications');
+  check(bell.unread === 2 && bell.items.length === 50, `Glocke: Zahl hinter der Liste → ${bell.unread}`);
+
+  // Umfragen: Die neuesten 500, älteste zuerst
+  await db.query(`INSERT INTO board_polls (board_id, kind, question, results, created_at) SELECT $1::text, 'mood', 'Frage ' || n, '{}'::jsonb, now() - (600 - n) * interval '1 minute' FROM generate_series(1, 510) n`, [id]);
+  const { polls } = await mate.json('GET', `${url}/polls`);
+  check(polls.length === 500 && polls[0].question === 'Frage 11' && polls.at(-1).question === 'Frage 510', `Umfragen: ${polls.length}, ${polls[0]?.question} bis ${polls.at(-1)?.question}`);
+
+  // Feed: Tag der anfragenden Person. Zwischen diesen Zonen liegen 25 Stunden, es ist also nie derselbe Tag.
+  await admin.json('PUT', '/api/admin/settings', { collab: { activityFeed: true } });
+  await mate.json('POST', `${url}/news`, { text: 'Neues' });
+  const day = async (tz) => (await p.json('GET', `/api/feed?tz=${encodeURIComponent(tz)}`)).news.find((n) => n.boardId === id)?.day;
+  const [west, east, none, odd] = [await day('Pacific/Pago_Pago'), await day('Pacific/Kiritimati'), await day(''), await day("x'\u0000")];
+  check(west < east && none === odd && none >= west && none <= east, `Feed: Tage ${west} ${east} ${none} ${odd}`);
+  await admin.json('PUT', '/api/admin/settings', { collab: { activityFeed: false } });
+
+  // Umlaute stehen bei ihrem Grundbuchstaben, auch über Seiten hinweg
+  for (const [i, n] of ['Zimmer', 'Özdemir', 'bert', 'Ärzte'].entries()) await admin.json('POST', '/api/admin/users', { name: `Ordnung ${n}`, email: `ordnung-${i}@example.org`, password: PASSWORD, role: 'user' });
+  const names = [];
+  for (let i = 0; i < 4; i++) names.push(...(await admin.json('GET', `/api/admin/users?q=Ordnung&limit=1&offset=${i}`)).items.map((u) => u.displayName));
+  check(names.join() === 'Ordnung Ärzte,Ordnung bert,Ordnung Özdemir,Ordnung Zimmer', `Sortierung: ${names}`);
+  for (const n of ['Zimmer', 'Özdemir', 'Ärzte']) await p.json('POST', '/api/teams', { name: `Team ${n}` });
+  const teams = (await p.json('GET', '/api/teams')).teams?.map((t) => t.name).join();
+  check(teams === 'Team Ärzte,Team Özdemir,Team Zimmer', `Sortierung der Teams: ${teams}`);
 }
 
 module.exports = { dataCases };
