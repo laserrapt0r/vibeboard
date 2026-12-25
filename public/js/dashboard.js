@@ -82,7 +82,9 @@ async function loadTasks(quiet) {
 
 const todayStr = () => localDate();
 const openTasks = () => tasks.filter((t) => !DONE_RE.test(t.status));
-const overdueTasks = () => openTasks().filter((t) => t.due && t.due < todayStr());
+const isOverdue = (t) => t.due && t.due < todayStr();
+const overdueTasks = () => openTasks().filter(isOverdue);
+const countOpen = (fits = () => true) => globalThis.CardStatus.countOf(openTasks(), fits, tasksCut.open);
 let taskFilter = loadPref('dashTaskFilter', 'open');
 
 function taskItem(t) {
@@ -119,7 +121,7 @@ let taskLimit = TASK_STEP;
 const renderTasks = () => keepFocus(document.getElementById('dash-tasks-view'), drawTasks);
 function drawTasks() {
   const open = openTasks(), overdue = overdueTasks();
-  document.getElementById('dash-tasks-count').textContent = !tasksKnown ? '' : T`${open.length + (tasksCut.open ? '+' : '')} offen${overdue.length ? T` · ${overdue.length} überfällig` : ''}`;
+  document.getElementById('dash-tasks-count').textContent = !tasksKnown ? '' : T`${countOpen()} offen${overdue.length ? T` · ${countOpen(isOverdue)} überfällig` : ''}`;
   const seg = document.getElementById('dash-tasks-filter');
   seg.innerHTML = '';
   for (const [k, l] of [['open', T('Offen')], ['overdue', T('Überfällig')], ['done', T('Erledigt')], ['all', T('Alle')]]) {
@@ -143,7 +145,7 @@ function drawTasks() {
       ? T('Dir ist noch nichts zugewiesen. Hier erscheinen Karten mit deinem Namen als Zuständigkeit und Kommentare, die dir zugewiesen wurden – aus allen Boards.')
       : taskFilter === 'open' ? T('Keine offenen Aufgaben – alles erledigt. 🎉') : T('Keine Aufgaben für diesen Filter.')));
   }
-  if (tasksCut.open && ['open', 'all'].includes(taskFilter)) box.append(h('p', { class: 'muted' }, T('Dir sind mehr als 500 offene Aufgaben zugewiesen. Hier stehen die 500, die zuerst fällig sind.')));
+  if (tasksCut.open && (['open', 'all'].includes(taskFilter) || (taskFilter === 'overdue' && overdue.length === open.length))) box.append(h('p', { class: 'muted' }, T('Dir sind mehr als 500 offene Aufgaben zugewiesen. Hier stehen die 500, die zuerst fällig sind.')));
   if (tasksCut.done && ['done', 'all'].includes(taskFilter)) box.append(h('p', { class: 'muted' }, T('Von den erledigten Aufgaben stehen hier nur die 500 mit der spätesten Fälligkeit.')));
   for (const t of list.slice(0, taskLimit)) box.append(taskItem(t));
   const from = taskLimit;
@@ -568,11 +570,13 @@ function drawStart() {
   due.innerHTML = '';
   const overdue = overdueTasks().length;
   const weekStr = localDate(new Date(Date.now() + 7 * 86400000));
-  const soon = openTasks().filter((t) => t.due && t.due >= todayStr() && t.due <= weekStr).length;
+  // Die Liste ist nach Fälligkeit gekürzt: Reicht sie nicht über die Woche hinaus, können weitere folgen
+  const week = openTasks().filter((t) => t.due && t.due <= weekStr), near = week.filter((t) => !isOverdue(t)).length;
+  const soon = tasksCut.open && near && week.length === openTasks().length ? `${near}+` : near;
   if (overdue || soon) {
     due.append(h('button', { class: 'due-hint' + (overdue ? ' overdue' : ''), 'data-focus': 'due', onclick: () => setView({ kind: 'tasks' }) },
       h('span', { class: 'nav-icon', html: ICONS.tasks }),
-      h('span', {}, [overdue === 1 ? T('1 überfällige Aufgabe') : overdue ? T`${overdue} überfällige Aufgaben` : '', soon ? T`${soon} in den nächsten 7 Tagen fällig` : ''].filter(Boolean).join(' · ')),
+      h('span', {}, [overdue === 1 ? T('1 überfällige Aufgabe') : overdue ? T`${countOpen(isOverdue)} überfällige Aufgaben` : '', soon ? T`${soon} in den nächsten 7 Tagen fällig` : ''].filter(Boolean).join(' · ')),
       h('span', { class: 'muted' }, T('Meine Aufgaben →'))));
   }
   const recent = document.getElementById('dash-recent');
@@ -601,7 +605,7 @@ function drawNav() {
   nav.append(
     add,
     item(T('Startseite'), { kind: 'start' }, null, 'home'),
-    item(T('Meine Aufgaben'), { kind: 'tasks' }, overdue || openTasks().length + reviews.length || null, 'tasks', overdue ? 'alert' : ''),
+    item(T('Meine Aufgaben'), { kind: 'tasks' }, overdue ? countOpen(isOverdue) : tasksCut.open ? `${openTasks().length + reviews.length}+` : openTasks().length + reviews.length || null, 'tasks', overdue ? 'alert' : ''),
     h('div', { class: 'dash-nav-head' }, h('span', {}, T('Boards'))),
     item(T('Alle Boards'), { kind: 'all' }, n(allBoards().length), 'template'),
     item(T('Favoriten'), { kind: 'favorites' }, favoriteBoards().length || null, 'star'),

@@ -51,7 +51,7 @@
   - Geändert in 4.55.3: Die Liste lädt seitenweise. Suche und Filter arbeiten auf dem Server und finden auch Konten, die noch nicht geladen sind.
   - Geändert in 4.55.5: Nach einer Änderung bleiben Suche, Filter und nachgeladene Zeilen der Liste erhalten. „Kennwort jetzt festlegen“ verlangt ein Kennwort.
   - Geändert in 4.55.7: Konten mit einer Adresse ohne Punkt in der Domain (aus einem internen Verzeichnis) lassen sich bearbeiten. Geprüft wird nur eine neue Adresse.
-  - Geändert in 4.56.1: Umlaute stehen in Namenslisten bei ihrem Grundbuchstaben (Voraussetzung: ICU-Sortierung der Datenbank, im mitgelieferten Container vorhanden). Ändert sich beim Blättern die Reihenfolge, fehlt in den Listen der Administration trotzdem kein Eintrag.
+  - Geändert in 4.56.1: Umlaute stehen in Namenslisten bei ihrem Grundbuchstaben (Voraussetzung: ICU-Sortierung der Datenbank, im mitgelieferten Container vorhanden). Springt beim Blättern ein Eintrag nach vorn oder fällt einer weg, laden die Listen der Administration neu, statt einen auszulassen. Treffen mehrere Änderungen zusammen, kann ein Eintrag bis zum nächsten Laden fehlen.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt

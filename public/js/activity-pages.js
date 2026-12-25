@@ -1,13 +1,14 @@
 // Seiten des Aktivitätsverlaufs, neueste zuerst und ohne Lücken. Hier wird nur gerechnet, geholt wird über fetchPage(before, limit) → Einträge.
 export const FIRST = 60;
 const MORE = 200; // mehr liefert der Server je Abruf nicht
-const MOST = 2000; // so viele Einträge hält der Server je Board
+const MOST = 2000, KEEP_MS = 90 * 86400000; // so viele Einträge hält der Server je Board und so lange (lib/activity.js)
 
 /** lastVisit(): Zeitpunkt des letzten Besuchs oder nichts. Bis dorthin lädt refresh() von selbst nach. */
 export function activityPages(fetchPage, lastVisit = () => 0) {
   let items = [], complete = false;
-  // Reicht das Geladene noch nicht bis zum letzten Besuch?
-  const partial = () => !!lastVisit() && !complete && items.length > 0 && items.at(-1).at > lastVisit();
+  const after = () => !!lastVisit() && items.length > 0 && items.at(-1).at > lastVisit();
+  // Fehlt etwas seit dem letzten Besuch? Auch wenn alles geladen ist: Der Server kann Älteres schon gekürzt haben.
+  const partial = () => after() && (!complete || items.length >= MOST || lastVisit() < Date.now() - KEEP_MS);
 
   async function older(limit = FIRST) {
     const last = items.at(-1);
@@ -30,7 +31,7 @@ export function activityPages(fetchPage, lastVisit = () => 0) {
       items = got;
       complete = false;
     }
-    while (partial() && items.length < MOST) await older(MORE);
+    while (after() && !complete && items.length < MOST) await older(MORE);
   }
 
   return { refresh, older, partial, get items() { return items; }, get complete() { return complete; } };
