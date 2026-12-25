@@ -59,7 +59,8 @@
   - Geändert in 4.56.0:
     - Zur Wahl stehen „Automatisch“ (Standard), „Hell“ und „Dunkel“. „Automatisch“ folgt der Einstellung des Systems, auch wenn sie sich bei offener Seite ändert.
     - Die Wahl steht im Benutzerprofil und gilt auf allen Geräten, der Browser merkt sich eine Kopie für den Seitenstart. Für Gäste und vor der Anmeldung gilt, was im Browser steht.
-    - Das Design steht vor dem ersten Zeichnen fest: Eine Seite im dunklen Design erscheint beim Laden nie hell.
+    - Das Design steht vor dem ersten Zeichnen fest: Mit dem in diesem Browser gemerkten Erscheinungsbild lädt keine Seite zuerst hell, auch nicht das Vortragsfenster. Wurde die Wahl auf einem anderen Gerät geändert, gilt sie, sobald das Profil geladen ist; nach der Anmeldung mit Kennwort schon auf der ersten Seite.
+    - Kleine Hinweisseiten des Servers (etwa während eines Neustarts) folgen dem System.
     - Wer vorher das dunkle Design eingeschaltet hatte, behält es. Einbettungen und Displays bleiben hell.
 
 ### REQ-CANVAS-007 Ansicht merken

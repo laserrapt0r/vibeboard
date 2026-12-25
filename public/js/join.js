@@ -48,6 +48,7 @@ async function main() {
   let me;
   try {
     me = (await api('/api/auth/me')).user;
+    globalThis.ColorScheme.adopt(me);
   } catch (e) {
     if (e.status !== 401) return show(T('Team beitreten'), h('p', { class: 'form-error', role: 'alert' }, e.message), again());
     show(T('Einladung in ein Team'), h('p', { class: 'muted' }, T('Melde dich mit deinem Konto an. Danach siehst du, um welches Team es geht, und entscheidest, ob du beitrittst.')),

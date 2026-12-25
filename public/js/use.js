@@ -40,6 +40,7 @@ async function main() {
   let me;
   try {
     me = (await api('/api/auth/me')).user;
+    globalThis.ColorScheme.adopt(me);
   } catch (e) {
     if (e.status !== 401) return show(T('Vorlage übernehmen'), h('p', { class: 'form-error', role: 'alert' }, e.message), again());
     show(T('Vorlage übernehmen'), h('p', { class: 'muted' }, T('Melde dich mit deinem Konto an. Danach siehst du, um welches Board es geht, und entscheidest, ob du eine Kopie anlegst.')),

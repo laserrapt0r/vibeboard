@@ -1,8 +1,9 @@
 /* vibeboard – Stylesheet */
 :root {
   --accent: #4262ff;
-  --accent-text: #2f48d4;     /* Akzent als Schrift: mindestens 4,5:1 auch auf hellem Akzentgrund */
-  --accent-soft: rgba(66, 98, 255, 0.12);
+  /* -light: eigene Akzentfarbe der Installation (applyDesign), nur im hellen Design */
+  --accent-text: var(--accent-text-light, #2f48d4); /* Akzent als Schrift: mindestens 4,5:1 auch auf hellem Akzentgrund */
+  --accent-soft: var(--accent-soft-light, rgba(66, 98, 255, 0.12));
   --danger: #e03131;
   --canvas: #f5f6f8;
   --grid: #c9ccd3;

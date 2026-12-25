@@ -63,16 +63,26 @@ const pick = async (p, text) => {
 
   console.log('=== Nie hell beim Laden');
   // Ohne die Skripte der Seite: Was dann zu sehen ist, sieht man auch vor ihrem Start
+  // und ohne Service Worker, sonst laufen die Anfragen an der Unterbrechung vorbei
+  await A.setBypassServiceWorker(true);
   await A.setRequestInterception(true);
-  const early = (r) => (/\/js\/(?!scheme\.js)/.test(r.url()) ? r.abort() : r.continue());
+  let cut = 0;
+  const early = (r) => {
+    if (!/\/js\/(?!scheme\.js)/.test(r.url())) return r.continue();
+    cut++;
+    return r.abort();
+  };
   A.on('request', early);
-  for (const path of ['/', '/login', '/board/gibt-es-nicht']) {
+  for (const path of ['/', '/login', '/board/gibt-es-nicht', '/speaker.html']) {
+    cut = 0;
     await A.goto(BASE + path, { waitUntil: 'load' });
     const now = await look(A);
-    ok(now.dark && now.bg === 'rgb(30, 31, 36)', `${path}: dunkel, bevor die Skripte laufen`, now);
+    // Das Vortragsfenster hat keine eigenen Skripte
+    ok(now.dark && now.bg === 'rgb(30, 31, 36)' && (cut > 0 || path === '/speaker.html'), `${path}: dunkel, bevor die Skripte laufen`, { ...now, cut });
   }
   A.off('request', early);
   await A.setRequestInterception(false);
+  await A.setBypassServiceWorker(false);
 
   console.log('=== Auf dem Board');
   await A.goto(BASE + '/', { waitUntil: 'networkidle0' });

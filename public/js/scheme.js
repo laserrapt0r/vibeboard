@@ -21,16 +21,20 @@
     if (now === dark) return;
     dark = now;
     document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light'; // färbt den Grund, solange das Stylesheet noch lädt
     listeners.forEach((fn) => fn(dark));
   }
   apply();
   system.addEventListener('change', apply);
   // Andere Tabs desselben Browsers ziehen mit
-  addEventListener('storage', (e) => {
-    if (e.key !== KEY || !KINDS.includes(read(KEY))) return;
+  const again = () => {
+    if (!KINDS.includes(read(KEY))) return;
     kind = read(KEY);
     apply();
-  });
+  };
+  addEventListener('storage', (e) => e.key === KEY && again());
+  // Eine mit „Zurück“ wieder hervorgeholte Seite hat Wechsel in der Zwischenzeit verpasst
+  addEventListener('pageshow', (e) => e.persisted && again());
 
   globalThis.ColorScheme = {
     KINDS,
@@ -49,6 +53,12 @@
         localStorage.setItem(KEY, JSON.stringify(kind));
       } catch { /* Speicher gesperrt: gilt bis zum Neuladen */ }
       apply();
+    },
+    /** Was im Profil steht (colorScheme, null: noch nie gewählt), gilt vor dem, was sich dieser Browser gemerkt hat */
+    adopt(user) {
+      if (!user || user.guest) return;
+      if (user.colorScheme) this.set(user.colorScheme);
+      else if (!old) this.set('auto');
     },
     onChange: (fn) => listeners.push(fn),
   };

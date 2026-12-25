@@ -107,6 +107,7 @@ function renderLogin(message) {
     try {
       const r = await api('/api/auth/login', { method: 'POST', body: { login: login.input.value, password: pw.input.value } });
       if (r.mfa) return renderMfa(r.ticket);
+      globalThis.ColorScheme.adopt(r.user); // schon die nächste Seite beginnt richtig
       location.href = nextUrl();
     } catch (ex) {
       err.show(ex.message);
@@ -137,7 +138,8 @@ function renderMfa(ticket) {
     e.preventDefault();
     err.hide();
     try {
-      await api('/api/auth/login/mfa', { method: 'POST', body: { ticket, code: code.input.value } });
+      const r = await api('/api/auth/login/mfa', { method: 'POST', body: { ticket, code: code.input.value } });
+      globalThis.ColorScheme.adopt(r.user);
       location.href = nextUrl();
     } catch (ex) {
       if (ex.code === 'mfa_expired') return renderLogin(ex.message);

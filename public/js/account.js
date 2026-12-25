@@ -144,17 +144,22 @@ function avatarPicker(me, err) {
 
 export const schemeNames = () => ({ auto: T('Automatisch (wie das System)'), light: T('Hell'), dark: T('Dunkel') });
 
+let schemeTurn = Promise.resolve();
+
 /** Wahl der Person: sofort anwenden und im Profil speichern. Gäste haben kein Profil, für sie gilt sie in diesem Browser. */
-export async function chooseScheme(kind, me) {
-  const before = globalThis.ColorScheme.kind;
+export function chooseScheme(kind, me) {
   globalThis.ColorScheme.set(kind);
-  if (!me || me.guest) return;
-  try {
-    me.colorScheme = (await api('/api/auth/me', { method: 'PATCH', body: { colorScheme: kind } })).user.colorScheme;
-  } catch (e) {
-    if (globalThis.ColorScheme.kind === kind) globalThis.ColorScheme.set(before);
-    toast(e.message);
-  }
+  if (!me || me.guest) return Promise.resolve();
+  // Nacheinander: Bei schnellem Wechsel steht am Ende die letzte Wahl im Profil
+  schemeTurn = schemeTurn.then(async () => {
+    try {
+      me.colorScheme = (await api('/api/auth/me', { method: 'PATCH', body: { colorScheme: kind } })).user.colorScheme;
+    } catch (e) {
+      if (globalThis.ColorScheme.kind === kind) globalThis.ColorScheme.set(me.colorScheme || 'auto');
+      toast(e.message);
+    }
+  });
+  return schemeTurn;
 }
 
 export const schemeItems = (me, done) => Object.entries(schemeNames()).map(([kind, label]) => ({ label, checked: globalThis.ColorScheme.kind === kind, onClick: async () => {
@@ -165,9 +170,8 @@ export const schemeItems = (me, done) => Object.entries(schemeNames()).map(([kin
 /** Beim Laden einer Seite: Es gilt, was im Profil steht, auch wenn dieser Browser etwas anderes gemerkt hat. */
 export function schemeFrom(me) {
   if (!me || me.guest) return;
-  if (me.colorScheme) globalThis.ColorScheme.set(me.colorScheme);
-  else if (globalThis.ColorScheme.old) api('/api/auth/me', { method: 'PATCH', quiet: true, body: { colorScheme: 'dark' } }).then(() => globalThis.ColorScheme.set('dark')).catch(() => {}); // Schalter aus der Zeit vor dem Profil
-  else globalThis.ColorScheme.set('auto');
+  globalThis.ColorScheme.adopt(me);
+  if (!me.colorScheme && globalThis.ColorScheme.old) api('/api/auth/me', { method: 'PATCH', quiet: true, body: { colorScheme: 'dark' } }).then(() => globalThis.ColorScheme.set('dark')).catch(() => {}); // Schalter aus der Zeit vor dem Profil
 }
 
 /* ---------------- Profil bearbeiten ---------------- */
@@ -210,7 +214,8 @@ export function openProfileDialog(me, onSaved) {
   notifyEmail.addEventListener('change', () => (changeMail.disabled = !notifyEmail.checked));
   changeMail.disabled = !notifyEmail.checked;
   const feedPresence = h('input', { type: 'checkbox', id: 'feed-presence', checked: me.feedPresence !== false });
-  const scheme = h('select', { id: 'profile-scheme' }, Object.entries(schemeNames()).map(([k, l]) => h('option', { value: k, selected: k === globalThis.ColorScheme.kind }, l)));
+  const shownScheme = globalThis.ColorScheme.kind;
+  const scheme = h('select', { id: 'profile-scheme' }, Object.entries(schemeNames()).map(([k, l]) => h('option', { value: k, selected: k === shownScheme }, l)));
   const storage = h('p', { class: 'muted small' });
   const size = (n) => T`${(n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} MB`;
   api('/api/auth/me/storage').then((s) => {
@@ -222,8 +227,8 @@ export function openProfileDialog(me, onSaved) {
     const save = async (password) => {
       // Zuerst das Bild: Wird es abgelehnt, bleibt der Dialog mit allen Angaben offen
       await face.save();
-      // Die Adresse nur mitschicken, wenn sie jemand geändert hat
-      return api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, ...(email.value === (me.email || '') ? {} : { email: email.value }), color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, feedPresence: feedPresence.checked, colorScheme: scheme.value, password } });
+      // Adresse und Erscheinungsbild nur mitschicken, wenn sie jemand geändert hat
+      return api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, ...(email.value === (me.email || '') ? {} : { email: email.value }), color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, feedPresence: feedPresence.checked, ...(scheme.value === shownScheme ? {} : { colorScheme: scheme.value }), password } });
     };
     const saved = (r) => {
       m.close();
