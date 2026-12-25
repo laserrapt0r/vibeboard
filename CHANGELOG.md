@@ -20,12 +20,13 @@ Ergebnis einer Suche nach Stellen, an denen Anleitung, Anforderung oder Oberflä
 
 ### Behoben
 - **Sitzungen:** Nach 14 Tagen ohne Aktivität werden sie gelöscht, wie zugesagt. Bisher blieben sie unbenutzbar bis zum 30. Tag gespeichert und standen in der Geräteliste.
-- **Einladungen:** Entstehen Konten nur über einen Anmeldedienst, führt die E-Mail zur Anmeldung statt zur geschlossenen Registrierung.
+- **Einladungen:** Entstehen Konten nur über einen Anmeldedienst oder SCIM, führt die E-Mail zur Anmeldung statt zur geschlossenen Registrierung.
 - **Sicherheitsprotokoll:** Es nennt auch Boards, die nach Ablauf der Frist oder mit einem Konto endgültig gelöscht wurden, und erneut verschickte Bestätigungsmails.
 - **Retro-Zusammenfassung:** Die E-Mail erreicht alle Beteiligten, bisher höchstens 200.
 - **Öffentliche API:** Eine Wiederholung mit `Idempotency-Key` gelingt auch bei eingeschränktem Kopieren. Beim Neustart des Servers stimmt die Form der Antwort, gleichzeitige Änderungen ergeben 409, und große Bilder dürfen über langsame Leitungen länger brauchen.
 - Gliederung und Befehlssuche nennen alle Überschriften, bisher höchstens 60.
 - Kopien mit Verbindung übernehmen weder Reaktionen noch die Rückseite einer Wendekarte.
+- Der Import von Karten aus CSV nennt auch, was er kürzt: mehr als acht Schlagwörter und zu lange Titel oder Beschreibungen.
 - Ein `DB_STATEMENT_TIMEOUT` mit Einheit (`10m`) schaltet die Grenze nicht mehr ab.
 - Texte in der Administration, Beschreibung der API und Anleitungen sagen, was tatsächlich gilt: erlaubte Domains, Schalter für E-Mails, Codes und Grenzen, eigene Zertifikate, Schlüsselwechsel.
 

@@ -61,6 +61,11 @@ function tagEditor(anchor, sel) {
     const tags = [...new Set(list.map((t) => t.trim()).filter(Boolean))];
     const next = sel.map((e) => [e.id, [...new Set([...cardTags(e).filter((t) => !common.includes(t)), ...tags])]]);
     // Bei mehreren gewählten Elementen zählen auch die Schlagwörter, die nur eines davon trägt
+    const most = Math.max(...next.map(([, list]) => list.length));
+    if (sel.length > 1 && tags.length <= 8 && most > 8) {
+      toast(T`Ein gewähltes Element hätte dann ${most} Schlagwörter, möglich sind 8.`, 6000);
+      return false;
+    }
     if (!next.every(([, list]) => listFits(list, 8, Infinity))) return false;
     act(() => next.forEach(([id, list]) => updateEl(id, { tags: list })));
     return true;

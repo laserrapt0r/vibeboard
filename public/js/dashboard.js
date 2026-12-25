@@ -930,11 +930,11 @@ async function openTeamDialog(id) {
           const email = input.value.trim();
           try {
             const r = await api(`/api/teams/${id}/invitations`, { method: 'POST', body: { email, role: role.value, inviteUnregistered } });
-            toast(r.invited ? T('Einladung verschickt – nach der Registrierung gehört die Person zum Team') : T('Einladung verschickt – die Person muss sie noch annehmen'), 4000);
+            toast(r.invited ? T('Einladung verschickt – sobald die Person ein Konto hat, kann sie dem Team beitreten') : T('Einladung verschickt – die Person muss sie noch annehmen'), 4000);
             render();
           } catch (ex) {
             if (ex.code === 'not_registered' && !inviteUnregistered) {
-              if (await confirmDialog(T('Keine registrierte Adresse'), T`${email} ist nicht registriert. Soll eine Einladung per E-Mail verschickt werden? Nach der Registrierung gehört die Person zum Team.`, T('Einladung verschicken'))) await send(true);
+              if (await confirmDialog(T('Keine registrierte Adresse'), T`${email} ist nicht registriert. Soll eine Einladung per E-Mail verschickt werden? Sobald die Person ein Konto hat, kann sie dem Team beitreten.`, T('Einladung verschicken'))) await send(true);
               return;
             }
             toast(ex.message, 5000);

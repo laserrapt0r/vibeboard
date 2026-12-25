@@ -101,7 +101,7 @@ function pointsOf(raw, stored) {
   return out.length <= 5 ? out : undefined;
 }
 
-/** fields: eigene Kartenfelder des Boards. Ergebnis: { cards, missed: [[Spalte, Anzahl]] } mit dem, was sich nicht übernehmen ließ */
+/** fields: eigene Kartenfelder des Boards. Ergebnis: { cards, missed: [[Spalte, Anzahl]] } mit dem, was sich nicht oder nur gekürzt übernehmen ließ */
 export function cardsFromRows(rows, fields = []) {
   if (!rows.length) return { cards: [], missed: [] };
   const head = rows[0].map((x) => x.toLowerCase().replace(/^\ufeff/, '').trim());
@@ -138,11 +138,19 @@ export function cardsFromRows(rows, fields = []) {
   };
   const date = (r, f) => (idx[f] === undefined ? undefined : taking(idx[f], get(r, f), dateAt(idx[f], get(r, f))));
   const read = (r, f, fn) => (get(r, f).trim() ? taking(idx[f], get(r, f), fn(get(r, f))) : undefined);
+  // Gekürztes zählt wie Unpassendes
+  const whole = (i, fits) => {
+    if (!fits && i !== undefined) missed.set(i, (missed.get(i) || 0) + 1);
+  };
   const cards = body.map((r) => {
     const tags = tagCols.flatMap((i) => String(r[i] || '').split(/[,;]/)).map((t) => t.trim()).filter(Boolean);
+    const labels = [...new Set(tags)], title = hasHeader ? titleOf(r) : r.filter(Boolean).join(' – ');
+    whole(tagCols[0], labels.length <= 8);
+    whole(idx.title ?? 0, title.length <= 300);
+    whole(idx.description, get(r, 'description').length <= 2000);
     const start = date(r, 'start');
     return {
-      title: (hasHeader ? titleOf(r) : r.filter(Boolean).join(' – ')).slice(0, 300) || T('Ohne Titel'),
+      title: title.slice(0, 300) || T('Ohne Titel'),
       description: get(r, 'description').slice(0, 2000),
       // Mehrere Zuständige stehen beim Export mit Semikolon getrennt
       ...assigneeFields(assigneesOf({ coAssignees: get(r, 'assignee').split(';').map((n) => ({ name: n.trim() })) })),
@@ -152,7 +160,7 @@ export function cardsFromRows(rows, fields = []) {
       points: read(r, 'points', (s) => pointsOf(s, exported)),
       priority: read(r, 'priority', normPriority),
       key: get(r, 'key') || undefined,
-      tags: [...new Set(tags)].slice(0, 8),
+      tags: labels.slice(0, 8),
       ...Object.fromEntries(own.map(([field, i]) => [field.id, taking(i, r[i], fieldInput(field, r[i] || '', { toDate: (s) => dateAt(i, s), stored: exported }))]).filter(([, v]) => v)),
     };
   });
