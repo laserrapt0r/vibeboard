@@ -184,6 +184,10 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     let b = make(), ed = person(b, 2, 'editor');
     for (const op of [{ op: 'tpatch', id: 't1', cells: [[0, 0, 'neu']] }, { op: 'tstruct', id: 't1', action: 'insertRows', at: 0, count: 1 }, { op: 'delete', id: 'k1' }]) assert.strictEqual(send(b, ed, op).blocked, 'layerLock', op.op);
     assert.deepStrictEqual(b.elements.get('t1'), table);
+    // Verschiedene Gründe in einem Paket: jeder einmal, dieselben nicht doppelt
+    const wide = { op: 'upsert', el: { ...b.elements.get('x1'), x: 1e12 } }, fixed = { op: 'delete', id: 'k1' };
+    assert.deepStrictEqual(send(b, ed, fixed, wide, fixed).reasons?.sort(), ['layerLock', 'tooLarge']);
+    assert.strictEqual(send(b, ed, fixed, fixed).reasons, undefined, 'ein Grund steht in blocked');
     // Verbinder: nur mit seinem Element, nicht mit einem, das im selben Paket zurückkommt oder das gar nicht gelöscht werden darf
     const x1 = b.elements.get('x1');
     assert.strictEqual(send(b, ed, { op: 'delete', id: 'k1' }, { op: 'delete', id: 'x1' }, { op: 'upsert', el: x1 }).blocked, 'layerLock');

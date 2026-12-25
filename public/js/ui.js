@@ -45,7 +45,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook,
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType,
 } from './core.js';
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
@@ -3211,8 +3211,8 @@ stage.addEventListener('contextmenu', (e) => {
   const place = uploadLabel();
   const anchor = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 }), contains: () => false };
   const items = has ? selectionMenu(anchor, { at: w }) : tidyMenu([
-    { label: T('Notiz hier'), icon: 'sticky', onClick: () => { const s = makeElement('sticky', w.x, w.y); addElements([s]); startEdit(s.id, { isNew: true }); } },
-    { label: T('Text hier'), icon: 'text', onClick: () => { const s = makeElement('text', w.x, w.y, toolLook('text')); act(() => setEl(s)); startEdit(s.id, { isNew: true }); } },
+    { label: T('Notiz hier'), icon: 'sticky', onClick: () => addAndType(makeElement('sticky', w.x, w.y)) },
+    { label: T('Text hier'), icon: 'text', onClick: () => addAndType(makeElement('text', w.x, w.y, toolLook('text'))) },
     { label: T('Kommentar hier'), icon: 'comment', onClick: () => newComment(w) },
     { label: place, icon: 'image', onClick: () => pickFile(w) },
     app.features?.urlImports ? { label: T('Über Webadresse einfügen …'), icon: 'link', onClick: () => app.emit('insertFromUrl', w) } : null,

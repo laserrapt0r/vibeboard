@@ -247,6 +247,7 @@
   - Vom Server abgelehnte Änderungen (Sperre, fremde private Elemente, Virenscan) kehren beim Absender zum Stand des Servers zurück.
   - Rechte und Prüfungen gelten für Feldänderungen wie für vollständige Elemente.
   - `npm run test:sync` prüft das mit zufälligen Abläufen und läuft bei jedem Push auf `main` und jedem Pull Request.
+  - Geändert in 4.55.5: Lehnt der Server mehrere Änderungen aus verschiedenen Gründen ab, nennt die Meldung jeden Grund.
 
 ### REQ-COLLAB-020 Gemeinsam tippen
 - **Seit:** 4.13.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -269,6 +270,7 @@
   - Zelländerungen, die unterwegs sind, während jemand die Tabellenstruktur ändert, landen an der neuen Stelle derselben Zeile und Spalte; Formeln passen sich an. Wurde die Zeile oder Spalte gelöscht, entfällt die Änderung. Das gilt für Tippen wie für Einfügen, Leeren und Formatieren. Geändert in 4.14.0.
   - Geprüft durch `npm run test:text` (Simulation mit der echten Logik) in der CI.
   - Geändert in 4.55.2: Auch Titel, die der Server ändert (etwa der Ticketabgleich), gehen als Eingabeschritt in den gemeinsamen Text ein.
+  - Geändert in 4.55.5: Wird ein Element beim Tippen gelöscht, verborgen oder gesperrt oder lehnt der Server die Eingabe ab, zeigt ein Dialog Eingaben ab 41 Zeichen zum Kopieren. Das gilt auch für Zellen, deren Zeile oder Spalte jemand löscht. Die Dialoge für Rückseite, Zustimmungsskala und Tabellenspalte bleiben mit der Eingabe offen und nennen den Grund, wenn das Element inzwischen fehlt oder gesperrt ist.
 
 ### REQ-COLLAB-021 Board-Chat
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

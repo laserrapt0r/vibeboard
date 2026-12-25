@@ -29,11 +29,14 @@ export function withRuns(el, field, runs) {
   return el;
 }
 
-// Vom Server abgelehnte Eingabe (onLost): Was davon zum Kopieren angeboten wird und ob es an unbrauchbaren Zeichen lag. Sonst null.
+// Vom Server abgelehnte Eingabe (onLost): Was davon zum Kopieren angeboten wird und warum sie scheiterte (odd: unbrauchbare Zeichen, long: zu lang,
+// refused: etwa gesperrt). Sonst null: Ein paar Zeichen sind schnell noch einmal getippt.
+export const KEEP_MIN = 40;
 const ODD = /\0|\p{Cs}/gu;
 export function worthKeeping(lost, value, server, max) {
-  const text = lost.replace(ODD, ''), odd = value.search(ODD) >= 0;
-  return text && (odd || value.length > Math.max(max, server.length)) ? { text, odd } : null;
+  const text = lost.replace(ODD, '');
+  const why = value.search(ODD) >= 0 ? 'odd' : value.length > Math.max(max, server.length) ? 'long' : 'refused';
+  return text && (why !== 'refused' || text.length > KEEP_MIN) ? { text, why } : null;
 }
 
 export class TextSession {
@@ -185,6 +188,15 @@ export class TextSession {
     this.seq = Math.max(this.seq, msg.seq);
   }
 
+  /** Offene Schritte verwerfen. Was dabei verloren geht, erfährt der Aufrufer: Vielleicht will die Person es behalten. */
+  discard() {
+    const before = this.value, known = this.server;
+    this.flying = null;
+    this.buffer = [];
+    this.fmt = [];
+    if (before !== known) this.onLost?.(Ops().diff(known, before).map((o) => o.i || '').join(''), before, known);
+  }
+
   /** Antwort auf eine Nachfrage. refused: Der Server nimmt nichts an, die offenen Schritte sind verworfen. */
   sync(msg) {
     this.watchRuns(() => this.syncNow(msg));
@@ -213,13 +225,9 @@ export class TextSession {
       return;
     }
     if (msg.refused) {
-      const before = this.value, known = this.server;
-      this.flying = null;
-      this.buffer = [];
-      this.fmt = [];
+      const before = this.value;
+      this.discard();
       this.seq = Math.max(this.seq, msg.seq);
-      // Was verworfen wird, erfährt der Aufrufer: Vielleicht will die Person es behalten
-      if (before !== known) this.onLost?.(T.diff(known, before).map((o) => o.i || '').join(''), before, known);
       if (typeof msg.text === 'string') this.server = msg.text;
       this.serverRuns = msg.runs || Runs().clean(this.serverRuns, this.server.length);
       const after = this.value;
@@ -378,10 +386,8 @@ export class TextSessions {
 
   abandon() {
     for (const s of this.map.values()) {
-      s.flying = null;
-      s.fmt = [];
-      s.buffer = [];
       s.asked = 0;
+      s.discard();
     }
     this.sweep();
   }

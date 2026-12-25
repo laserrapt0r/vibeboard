@@ -2,7 +2,7 @@
 // Was die Angaben bedeuten und welche gelten, steht in table-fields.js; der Server prüft sie mit demselben Code.
 import { T } from './i18n.js';
 import { h, modal, toast, ICONS } from './util.js';
-import { app, act, getEl, isLocked, tablePatch, tableStruct, toScreen, setSelection, startEdit } from './core.js';
+import { app, act, getEl, isLocked, tablePatch, tableStruct, toScreen, setSelection, startEdit, refuseEdit, tableFull } from './core.js';
 import { tableLayout, rectOf, tableSize as sizeOf } from './render.js';
 import { menuAt, popover, closePop } from './menu.js';
 import { assignablePeople } from './ui.js';
@@ -102,7 +102,7 @@ export function openColumn(id, c) {
   const form = h('form', { class: 'form table-column', oninput: check, onsubmit: (e) => {
     e.preventDefault();
     const t = getEl(id);
-    if (!t || t.type !== 'table' || isLocked(t) || app.viewOnly) return m.close();
+    if (refuseEdit(t?.type === 'table' ? t : null)) return;
     if (type.value === 'select' && !readOptions().length) return toast(T('Trage mindestens einen Auswahlwert ein.'));
     if (readRules().some((r) => !F.NO_VALUE.has(r.op) && !r.v.trim())) return toast(T('Jede Bedingung braucht einen Vergleichswert.'));
     const next = read();
@@ -190,12 +190,16 @@ app.cellPicker = (t, cell) => {
     const done = () => {
       const v = input.value;
       closePop();
-      if (v || cur) at.set(v);
+      // Steht in der Zelle etwas anderes als ein Datum, beginnt das Feld leer: Das heißt nicht „löschen“
+      if (v || parsed !== null) at.set(v);
     };
     popover(anchor, h('form', { class: 'form cell-date', onsubmit: (e) => {
       e.preventDefault();
       done();
-    } }, input, h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn small', onclick: () => {
+    } }, input, h('div', { class: 'form-actions', style: { flexWrap: 'wrap' } }, cur && parsed === null ? h('button', { type: 'button', class: 'btn small', onclick: () => {
+      closePop();
+      clear.onClick();
+    } }, clear.label) : null, h('button', { type: 'button', class: 'btn small', onclick: () => {
       closePop();
       typed.onClick();
     } }, T('Als Text eingeben …')), h('button', { type: 'submit', class: 'btn primary small' }, T('Übernehmen')))));
@@ -223,7 +227,7 @@ export function columnTotal(id, c, name) {
     if (at === undefined) {
       at = t.rows;
       table = tableStruct(t, { action: 'insertRows', at, count: 1, size: t.h / t.rows });
-      if (!table) return toast(T('Die Tabelle hat schon die größte Zahl an Zeilen.'));
+      if (!table) return tableFull();
     }
     tablePatch(table, { cells: [[at, c, `=${name}(${Formula.refName(top, c)}:${Formula.refName(at - 1, c)})`]] });
   });

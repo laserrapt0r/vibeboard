@@ -5,7 +5,7 @@ import { textKey } from './text-sync.js';
 import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, otherUser, forgetBoards } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
-  loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, abortEdit, initCore, lastPointer,
+  loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
   BUSY_TTL, resendBusy, stageRect, isFolded,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
@@ -1485,7 +1485,7 @@ export function initCollab() {
       applyRemoteOp({ op: 'upsert', el });
       toast(T('Dieses Element wurde gelöscht. Deine Eingabe hat es wiederhergestellt.'), 6000);
     }
-    if (app.editing && !getEl(app.editing.id)) abortEdit();
+    if (app.editing && !getEl(app.editing.id)) closeLostEdit();
     // Eigene Eingaben, die der Server noch nicht hat, sichtbar halten und Verpasstes nachholen
     for (const id of new Set([...app.sync.texts.map.values()].map((t) => t.target.id))) {
       const el = getEl(id), typed = el && app.sync.texts.leave(el);
@@ -1766,7 +1766,8 @@ export function initCollab() {
   let checking = false;
   // Vom Server abgelehnte Uploads (Virenscan/Dateityp): Sync nimmt sie zurück, hier nur der Hinweis
   s.on('rejected', (list) => {
-    toast(list[0].reason, 7000);
+    const why = [...new Set(list.map((x) => x.reason))].join(' ');
+    toast(list.length === 1 ? why : T`${list.length} Bilder wurden nicht übernommen: ${why}`, 7000);
   });
   // Privater Modus: Server hat neue eigene Elemente als privat markiert – nur das Kennzeichen übernehmen
   s.on('marks', (list) => {

@@ -114,12 +114,12 @@ export function textSvg(box, layout, { color = '#1a1a1a', align = 'center', vali
     }
   });
   const deco = rich ? '' : decoration(underline, strike);
-  return `${marks}<text class="${cls}" font-family="${esc(fontStack(font))}" font-size="${size}" fill="${color}" text-anchor="${anchor}"${bold ? T(' font-weight="bold"') : ''}${italic ? T(' font-style="italic"') : ''}${deco} xml:space="preserve">${spans}</text>`;
+  return `${marks}<text class="${cls}" font-family="${esc(fontStack(font))}" font-size="${size}" fill="${color}" text-anchor="${anchor}"${bold ? ' font-weight="bold"' : ''}${italic ? ' font-style="italic"' : ''}${deco} xml:space="preserve">${spans}</text>`;
 }
 
 const decoration = (underline, strike) => {
   const v = [underline && 'underline', strike && 'line-through'].filter(Boolean).join(' ');
-  return v ? T` text-decoration="${v}"` : '';
+  return v ? ` text-decoration="${v}"` : '';
 };
 
 // Eine Zeile mit Formatierung einzelner Wörter: je Abschnitt ein tspan, dahinter die Flächen des Textmarkers. SVG kennt keinen
@@ -535,8 +535,8 @@ Object.assign(DRAW, CATALOG_DRAW);
 export function shapeDecor(kind, x, y, w, h, { fill, stroke, sw, dash, full = false, cls = '', ink }) {
   const f = Object.hasOwn(DRAW, kind) ? DRAW[kind](x, y, w, h, full) : null;
   if (!f) return { before: '', after: '' };
-  const c = cls ? T` class="${cls}"` : '';
-  const da = dash ? T` stroke-dasharray="${dash}"` : '';
+  const c = cls ? ` class="${cls}"` : '';
+  const da = dash ? ` stroke-dasharray="${dash}"` : '';
   let before = '', after = '';
   for (const d of f.under || []) before += `<path${c} d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${da} stroke-linejoin="round"/>`;
   if (f.lines) after += `<path d="${f.lines}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -1559,7 +1559,13 @@ export function setElementLookup(fn) {
 const CHART_COLORS = ['#4262ff', '#12b886', '#f59f00', '#e64980', '#7048e8', '#1098ad', '#f03e3e', '#5c940d'];
 const chartColor = (i) => CHART_COLORS[i % CHART_COLORS.length];
 const chartText = (x, y, text, { size = 12, anchor = 'start', color = '#495057', bold = false } = {}) => `<text x="${r1(x)}" y="${r1(y)}" font-family="${esc(FONT)}" font-size="${size}"${bold ? ' font-weight="bold"' : ''} text-anchor="${anchor}" fill="${color}">${esc(String(text))}</text>`;
-const fmtNum = (n) => (Math.abs(n) >= 1000 ? Math.round(n).toLocaleString() : String(Math.round(n * 100) / 100));
+// Marke einer Achse: so viele Nachkommastellen, wie der Abstand der Marken braucht
+export function axisNumber(n, step) {
+  const most = Math.min(20, Math.max(0, 2 - Math.floor(Math.log10(step)))); // drei Stellen genügen für krumme Abstände
+  let d = 0;
+  while (d < most && Math.abs(step * 10 ** d - Math.round(step * 10 ** d)) > 1e-6 * step * 10 ** d) d++;
+  return (Number(n.toFixed(d)) + 0).toLocaleString(LOCALE, { maximumFractionDigits: d });
+}
 
 function niceMax(v) {
   if (v <= 0) return 1;
@@ -1615,7 +1621,7 @@ function axisChart(el, data, x, y, w, h) {
   let out = '';
   for (let i = 0; i <= 4; i++) {
     const v = low + (range * i) / 4, ly = yOf(v);
-    out += `<line x1="${r1(px)}" y1="${r1(ly)}" x2="${r1(px + pw)}" y2="${r1(ly)}" stroke="#e9ecef"/>` + chartText(px - 6, ly + 4, fmtNum(v), { size: 11, anchor: 'end' });
+    out += `<line x1="${r1(px)}" y1="${r1(ly)}" x2="${r1(px + pw)}" y2="${r1(ly)}" stroke="#e9ecef"/>` + chartText(px - 6, ly + 4, axisNumber(v, range / 4), { size: 11, anchor: 'end' });
   }
   const n = data.labels.length, band = pw / n;
   const step = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(pw / 70))));
@@ -1953,7 +1959,7 @@ function renderBody(el, env) {
       // 'none' = ohne Füllung und innen durchklickbar (z. B. Rahmen von Blöcken im Sequenzdiagramm)
       const fillAttr = fill === 'transparent' ? 'rgba(255,255,255,0.001)' : fill;
       const color = shapeTextColor(el, env);
-      const outline = T`fill="${fillAttr}" stroke="${stroke}" stroke-width="${sw}"${dash ? T` stroke-dasharray="${dash}"` : ''} stroke-linejoin="round"/>`;
+      const outline = `fill="${fillAttr}" stroke="${stroke}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linejoin="round"/>`;
       if (sectionedText(kind)) return umlClassSvg(el, x, y, w, h, outline, stroke, sw, color);
       const geo = shapeGeom(kind, x, y, w, h, false, el.radius);
       const deco = shapeDecor(kind, x, y, w, h, { fill: fillAttr, stroke, sw, dash, ink: inked(env, el, el.stroke || '#1a1a1a') });
@@ -2000,7 +2006,7 @@ function renderBody(el, env) {
       const bg = (typeof env.labelBg === 'function' ? env.labelBg(el) : env.labelBg) || '#ffffff';
       let out = `<path class="hit" d="${g.d}" fill="none" stroke="transparent" stroke-width="${Math.max(14, sw + 10)}"/>`;
       const jumps = env.jumps?.(el.id);
-      out += `<path d="${jumps?.length ? jumpPath(g.poly, jumps) : g.d}" fill="none" stroke="${color}" stroke-width="${sw}"${dash ? T` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
+      out += `<path d="${jumps?.length ? jumpPath(g.poly, jumps) : g.d}" fill="none" stroke="${color}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
       out += arrowHead(headType(el.arrowEnd, 'arrow'), g.p2, g.endDir, ah, color, bg, sw);
       out += arrowHead(headType(el.arrowStart, 'none'), g.p1, g.startDir, ah, color, bg, sw);
       if (el.label) {
@@ -2023,7 +2029,7 @@ function renderBody(el, env) {
         return `<g transform="translate(${r1(x)},${r1(y)})"><path class="hit" d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(12, (el.strokeWidth || 3) + 8)}" stroke-linecap="round"/><path d="${pressurePath(el.points, el.strokeWidth || 3)}" fill="${el.stroke || '#1a1a1a'}"${el.opacity && el.opacity < 1 ? ` opacity="${el.opacity}"` : ''}/></g>`;
       }
       return `<g transform="translate(${r1(x)},${r1(y)})"><path class="hit" d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(12, (el.strokeWidth || 3) + 8)}" stroke-linecap="round"/>` +
-        `<path d="${d}" fill="none" stroke="${inked(env, el, el.stroke || '#1a1a1a')}" stroke-width="${el.strokeWidth || 3}" stroke-linecap="round" stroke-linejoin="round"${el.opacity && el.opacity < 1 ? T` stroke-opacity="${el.opacity}"` : ''}/></g>`;
+        `<path d="${d}" fill="none" stroke="${inked(env, el, el.stroke || '#1a1a1a')}" stroke-width="${el.strokeWidth || 3}" stroke-linecap="round" stroke-linejoin="round"${el.opacity && el.opacity < 1 ? ` stroke-opacity="${el.opacity}"` : ''}/></g>`;
     }
     case 'file': {
       const [label, color] = fileKind(el.name);
@@ -2306,7 +2312,7 @@ function renderBody(el, env) {
       const task = el.task && !el.resolved ? `<circle cx="36" cy="-36" r="6" fill="#f08c00" stroke="#fff" stroke-width="2"/>` : '';
       // Von mir als ungelesen gemerkt
       const unread = env.unread?.has(el.id) ? `<circle class="comment-unread" cx="0" cy="-36" r="6" fill="#e03131" stroke="#fff" stroke-width="2"/>` : '';
-      return `<g transform="translate(${x},${y}) scale(${s})"${el.resolved ? T(' opacity="0.6"') : ''}>` +
+      return `<g transform="translate(${x},${y}) scale(${s})"${el.resolved ? ' opacity="0.6"' : ''}>` +
         `<path d="M0,0 L0,-26 Q0,-36 10,-36 L26,-36 Q36,-36 36,-26 L36,-14 Q36,-4 26,-4 L8,-4 Z" fill="${color}" stroke="#fff" stroke-width="2" filter="url(#shadow-sm)"/>` +
         `<text x="18" y="-15" font-family="${esc(FONT)}" font-size="13" font-weight="bold" fill="${label && !el.resolved ? contrastText(color) : '#fff'}" text-anchor="middle">${n || '+'}</text>${task}${unread}</g>`;
     }

@@ -255,6 +255,23 @@ const settle = async (...ps) => {
     });
     await agree('Rückgängig nach fremder Änderung');
 
+    // Nur verschoben, danach von B gelöscht: Rückgängig belebt es nicht wieder
+    await A.evaluate(async () => {
+      const c = await import('/js/core.js');
+      c.act(() => c.setEl(c.makeElement('sticky', 900, 900, { id: 's5' })));
+      c.act(() => c.updateEl('s5', { x: 950 }));
+    });
+    await settle(A, B);
+    await agree('neue Notiz bei beiden');
+    await call(B, 'deleteEl', 's5');
+    await settle(A, B);
+    await agree('von B gelöscht');
+    await A.evaluate(async () => {
+      const c = await import('/js/core.js');
+      c.undo();
+    });
+    ok(!(await agree('Rückgängig nach fremdem Löschen')).s5, 'fremd Gelöschtes bleibt gelöscht');
+
     // 5. Tabelle: Zelle, Zeile, verschieben gleichzeitig
     await A.evaluate(async () => {
       const c = await import('/js/core.js');

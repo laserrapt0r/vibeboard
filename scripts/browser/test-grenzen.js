@@ -145,6 +145,63 @@ const core = (p, fn, ...a) => p.evaluate(`import('/js/core.js').then((c) => (${f
   await said('Zu langes Original: Die Verbindung bleibt, und eine Meldung sagt es', 'Die Verbindung bleibt bestehen');
   ok(await core(p, (c, count) => c.app.els.size === count && [...c.app.els.values()].some((e) => e.type === 'synced'), count), 'Die Kopie steht noch auf dem Board');
 
+  /* ---- Eingaben und Kommentare gehen nicht still verloren ---- */
+  await core(p, (c) => {
+    c.finishEdit();
+    c.addElements([
+      c.makeElement('frame', 0, 0, { id: 'fr', x: 3000, y: 0, w: 600, h: 400, title: 'Umzug' }), c.makeElement('sticky', 0, 0, { id: 'drin', x: 3050, y: 50 }),
+      c.makeElement('sticky', 0, 0, { id: 'weg1', x: 4000, y: 0 }), c.makeElement('sticky', 0, 0, { id: 'weg2', x: 4300, y: 0 }),
+      c.makeElement('code', 0, 0, { id: 'code', x: 4000, y: 400, text: '    a' }),
+      c.makeElement('table', 0, 0, { id: 'dat', x: 4000, y: 800, w: 300, h: 100, rows: 2, cols: 1, cells: [['Frist'], ['Ende März']], colDefs: [{ t: 'date' }] }),
+    ], { select: false });
+    // Ein Kommentar im Frame, nur hier im Browser: Es geht um die Auswahl beim Ausschneiden
+    c.app.els.set('ko', { id: 'ko', type: 'comment', x: 3300, y: 200, z: 1, thread: [{ id: '1', text: 'Bitte prüfen' }] });
+    c.setSelection(['fr']);
+    document.activeElement?.blur();
+    document.body.dispatchEvent(new ClipboardEvent('cut', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }));
+  });
+  ok(await core(p, (c) => !c.getEl('fr') && !c.getEl('drin') && !!c.getEl('ko')), 'Ausgeschnittener Frame lässt den Kommentar stehen');
+  await said('und sagt es', '1 Kommentar bleibt an seiner Stelle');
+
+  const typed = 'Ein längerer Text, den niemand gern noch einmal schreibt, nur weil die Notiz fort ist.';
+  await core(p, (c) => c.startEdit('weg1'));
+  await p.keyboard.sendCharacter(typed);
+  await core(p, (c) => c.applyRemoteOp({ op: 'delete', id: 'weg1' }));
+  await until(p, 'Beim Tippen gelöscht: Der Text steht zum Kopieren da', (typed) => document.querySelector('.modal .lost-text')?.value === typed, typed);
+  await p.keyboard.press('Escape');
+
+  await core(p, (c) => c.app.emit('editBack', 'weg2'));
+  await until(p, 'Dialog der Rückseite', () => document.activeElement?.dataset.key === 'back');
+  await p.keyboard.sendCharacter(typed);
+  await core(p, (c) => c.applyRemoteOp({ op: 'delete', id: 'weg2' }));
+  await forget();
+  await p.evaluate(() => document.querySelector('.modal button[type=submit]').click());
+  await said('Übernehmen nennt den Grund', 'Dieses Element gibt es nicht mehr');
+  ok(await p.evaluate((typed) => document.querySelector('.modal [data-key=back]')?.value === typed, typed), 'und der Dialog behält den Text');
+  await p.keyboard.press('Escape');
+
+  await core(p, (c) => c.startEdit('code', { selectAll: false }));
+  await p.keyboard.down('Shift');
+  await p.keyboard.press('Tab');
+  await p.keyboard.up('Shift');
+  ok(await p.evaluate(() => document.getElementById('editor').value === '  a' && document.activeElement.id === 'editor'), 'Umschalt+Tab rückt im Code aus');
+  await core(p, (c) => {
+    c.finishEdit();
+    c.startEdit('dat', { cell: [1, 0] });
+  });
+  await until(p, 'Datumsauswahl', () => !!document.querySelector('.cell-date'));
+  ok(await p.evaluate(() => {
+    const names = [...document.querySelectorAll('.cell-date button')].map((x) => x.textContent);
+    document.querySelector('.cell-date button[type=submit]').click();
+    return names.includes('Leeren');
+  }), 'Unpassender Inhalt lässt sich ausdrücklich leeren');
+  ok(await core(p, (c) => c.getEl('dat').cells[1][0] === 'Ende März'), 'Übernehmen ohne Datum löscht ihn nicht');
+  await core(p, (c) => {
+    c.addElements([c.makeElement('table', 0, 0, { id: 'breit', x: 5000, y: 0, w: 2000, h: 60, rows: 1, cols: 50, cells: [Array(50).fill('')] })]);
+    c.tableAction('colRight');
+  });
+  await said('Größte Zahl an Spalten: Der Befehl sagt es', 'die größte Zahl an Spalten');
+
   ok(!errs.length, 'Keine Fehler auf der Seite', errs);
   await b.close();
   await db.end();

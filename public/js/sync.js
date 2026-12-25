@@ -453,7 +453,7 @@ export class Sync {
           await new Promise((res) => setTimeout(res, RECONNECT_MAX));
           continue;
         }
-        if (!r.ok) throw new Error(T('HTTP ') + r.status);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
         const hello = await r.json(), channel = hello.channel ? `&channel=${encodeURIComponent(hello.channel)}` : '';
         for (const m of hello.messages || []) if (this.pollLoop === loop) this.dispatch(m);
         // Nachrichten abholen, bis die Verbindung serverseitig beendet wird (410)
@@ -462,7 +462,7 @@ export class Sync {
           noteIdle(q);
           if (await this.isOther(q)) return;
           if (q.status === 410) break;
-          if (!q.ok) throw new Error(T('HTTP ') + q.status);
+          if (!q.ok) throw new Error('HTTP ' + q.status);
           // Inzwischen neu verbunden: Diese Nachrichten gehören zum vorigen Stand
           for (const m of (await q.json()).messages || []) if (this.pollLoop === loop) this.dispatch(m);
         }
@@ -794,7 +794,7 @@ export class Sync {
         if (res.again) this.redoLater(ops.filter((o) => o.op === 'comment' && res.again.includes(o.key)));
         else if (ops.some((o) => o.op === 'comment')) this.redoPause = 0;
         if (res.heldComments) this.later.push(...ops.filter((o) => o.op === 'comment' && res.heldComments.includes(o.id)));
-        if (res.blocked || res.refused) this.emit('blocked', res.blocked || res.refused);
+        for (const why of new Set([...(res.reasons || []), res.blocked || res.refused])) if (why) this.emit('blocked', why);
         if (res.error) this.emit('error', res.error);
         this.retrying = false;
         if (r.ok) this.noteSave(res.save, { own: true });

@@ -68,7 +68,7 @@ function apply() {
   banner.classList.toggle('hidden', !m);
   banner.innerHTML = '';
   if (m) {
-    const names = (m.facilitators || []).map((id) => (id === myId() ? 'du' : [...app.peers.values()].find((p) => p.userId === id)?.name)).filter(Boolean);
+    const names = (m.facilitators || []).map((id) => (id === myId() ? T('du') : [...app.peers.values()].find((p) => p.userId === id)?.name)).filter(Boolean);
     append(banner,
       h('span', { class: 'pm-icon', html: ICONS.shield }),
       h('span', {}, h('b', {}, T('Moderation')), names.length ? ` · ${names.join(', ')}` : '',
@@ -168,9 +168,12 @@ const REASONS = {
   tooLarge: T('Nicht übernommen: Ein Text ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.'),
   noteSize: T('Diese Notiz ist zu groß oder liegt zu weit außerhalb.'),
 };
-let lastBlocked = 0;
+// Derselbe Grund kommt beim Ziehen oder Tippen oft hintereinander. Verschiedene stehen zusammen in der Meldung: Sie hat nur einen Platz.
+let told = [];
 app.on('blocked', (why) => {
-  if (Date.now() - lastBlocked < 3000) return;
-  lastBlocked = Date.now();
-  toast(REASONS[why] || T('Die Änderung wurde abgelehnt.'), 4000);
+  const now = Date.now(), text = REASONS[why] || T('Die Änderung wurde abgelehnt.');
+  told = told.filter((x) => now - x.at < 3000);
+  if (told.some((x) => x.text === text)) return;
+  told.push({ text, at: now });
+  toast(told.map((x) => x.text).join(' '), 1000 + 3000 * told.length);
 });

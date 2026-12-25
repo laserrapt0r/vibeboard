@@ -79,6 +79,7 @@
   - Mehrzeiliger Text erzeugt eine Notiz pro Zeile; eine einzelne URL wird als Link-Text eingefügt.
   - Geändert in 4.15.0: Einfügen und Enter mit Werkzeug legen nichts deckungsgleich ab, sondern versetzen um ein Rastermaß. Ein Verbinder, dessen eines Ende nicht mitkopiert wurde, bekommt beim Kopieren ein freies Ende an derselben Stelle und kommt so auch in anderen Boards an.
   - Geändert in 4.55.3: Elemente über den Grenzen aus REQ-CANVAS-001 und REQ-EDIT-003 werden nicht eingefügt oder dupliziert. Eine Meldung nennt ihre Zahl, alles andere kommt an. Linien an einem solchen Element bleiben mit freiem Ende.
+  - Geändert in 4.55.5: Strg+X lässt Kommentare stehen und sagt es: Einfügen übernimmt sie nicht. Mehr als 400 Zeilen auf einmal werden abgelehnt, die Meldung nennt die Zahl. Wer nicht bearbeiten darf, erfährt beim Ablegen von Text oder Dateien, dass nichts eingefügt wird.
 
 ### REQ-EDIT-007 Rückgängig und Wiederholen
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -88,6 +89,8 @@
   - Während eines laufenden Ziehvorgangs wird Rückgängig ignoriert.
   - Geändert in 4.11.3: Rückgängig und Wiederholen setzen nur die Felder zurück, die dieser Schritt geändert hat. In Tabellen gilt das je Zelle. Hat man selbst Zeilen oder Spalten geändert und andere haben inzwischen geschrieben, bleibt die Struktur stehen und ein Hinweis erklärt das.
   - Geändert in 4.11.5: Ein neu angelegtes Element samt eingetipptem Text verschwindet mit einem Rückgängig.
+  - Geändert in 4.55.5: Was andere inzwischen gelöscht oder verborgen haben, bringen Rückgängig und Wiederholen nicht zurück, wenn der Schritt es nur geändert hat. Eine Meldung nennt die Zahl. Selbst Gelöschtes kommt zurück; eine Verbindung nur, wenn es ihre beiden Enden noch gibt.
+  - Geändert in 4.55.5: Anlegen und erste Eingabe sind auf jedem Weg ein Schritt, auch per Doppelklick, Enter mit Werkzeug, Kontextmenü und vom Notizstapel. Der Knopf „Rückgängig“ in einer Meldung nimmt genau die gemeldete Aktion zurück, auch wenn danach etwas anderes geschah.
 
 ### REQ-EDIT-008 Kontextleiste, Kontextmenü, Suche, Tastenkürzel
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
