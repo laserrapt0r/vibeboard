@@ -618,6 +618,18 @@ async function incognitoEnd() {
   await y.post(empty);
   assert.ok(over === 1 && !y.incognitoTail, 'leeres Paket beendet die Nachfrist');
   console.log('Ende des Inkognito-Modus: bestanden');
+  // Mehrere Gründe in einer Antwort: jeder einmal, ein älterer Server nennt nur einen
+  for (const [reply, want] of [[{ blocked: 'modLock', reasons: ['layerLock', 'modLock'] }, 'layerLock modLock'], [{ blocked: 'modLock' }, 'modLock'], [{ blocked: 'incognito', reasons: ['a', 'b'] }, 'a b incognito'], [{}, '']]) {
+    const s = new Sync('b', { id: '1' }), heard = [];
+    s.on('blocked', (why) => heard.push(why));
+    posts.length = 0;
+    s.connected = true;
+    s.op({ op: 'layers', layers: [] });
+    await tick();
+    posts[0].answer(200, { ok: true, seq: 1, save, ...reply });
+    await tick();
+    assert.strictEqual(heard.join(' '), want);
+  }
   await sending(Sync, posts, tick, assert);
   console.log('Senden bei Störungen: bestanden');
 }

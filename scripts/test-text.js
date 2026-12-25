@@ -575,7 +575,18 @@ class Server {
       typed.sync({ seq: 7, refused: true, text: 'abc', runs: [] });
       assert.strictEqual(typed.value, 'abc');
     }
-    assert.deepStrictEqual(lost, [{ text: ' gut', odd: true }, null, { text: 'abc'.repeat(9), odd: false }, null]);
+    assert.deepStrictEqual(lost, [{ text: ' gut', why: 'odd' }, null, { text: 'abc'.repeat(9), why: 'long' }, null]);
+    // Gesperrt oder gescheitert: Ein paar Zeichen sind schnell getippt, mehr wird angeboten. Ebenso, wenn mitten im Tippen das Schreibrecht endet.
+    lost.length = 0;
+    all.onLost = (target, ...rest) => lost.push(worthKeeping(...rest, 1000));
+    const more = ' und noch ein ganzer Satz, der nicht verloren gehen soll';
+    typed.type('abc' + more);
+    typed.sync({ seq: 8, refused: true, text: 'abc', runs: [] });
+    typed.type('abc' + more);
+    all.abandon();
+    all.abandon();
+    assert.deepStrictEqual(lost, [{ text: more, why: 'refused' }, { text: more, why: 'refused' }]);
+    assert.strictEqual(typed.value, 'abc');
   }
   if (PART === 1) await notes(R, T);
   if (PART === 1) longLists();
