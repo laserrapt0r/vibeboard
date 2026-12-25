@@ -8,6 +8,7 @@
   - Als erledigt gelten die Status Fertig, Erledigt, Done, Geschlossen, Closed, Abgeschlossen, Resolved und Gelöst (Groß-/Kleinschreibung egal).
   - Je Aufgabe: Farbe, Schlüssel, Titel, Priorität, Fälligkeit (überfällig rot), Story Points, Labels, Zuständigkeit. Ein Klick wählt die Karte aus und zeigt sie.
   - Die Liste aktualisiert sich bei Änderungen anderer; verdeckte private Karten anderer erscheinen nicht.
+  - Geändert in 4.56.1: Story Points mit Komma („0,5“) zählen in der Summe mit. Als Aufgabe markierte Kommentare aktualisieren die Liste ebenfalls sofort. Die Fälligkeit erledigter Karten ist auch auf dem Board nicht rot.
 
 ### REQ-PROJ-002 Meine Aufgaben über alle Boards
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -145,6 +146,8 @@
   - Eine wiederhergestellte Version bringt keine Werte inzwischen gelöschter Felder zurück.
   - Wird ein Auswahlwert umbenannt oder entfernt, behalten Karten den bisherigen Wert, bis jemand sie ändert. Wird ein Feld gelöscht, verschwinden seine Werte von allen Karten; das lässt sich nicht rückgängig machen, der Dialog sagt das vorher.
   - Kopien des Boards, „Version als neues Board“, „Nächste Retro“ und JSON-Dateien nehmen die Felder mit. In andere Boards eingefügte Karten und eigene Vorlagen verlieren Werte, deren Feld es dort nicht gibt.
+  - Geändert in 4.56.1: Zahlen werden wie in Tabellen gelesen: „1.000“ ist tausend, „1.234,50“ bleibt erhalten.
+  - Geändert in 4.56.1: Der CSV-Import erkennt den eigenen Export und übernimmt Titel, Beschreibung und Beginn. Bei Daten wie „03/04/2026“ entscheidet die ganze Spalte über die Reihenfolge. Was mehrdeutig oder unpassend bleibt, fehlt, und Dialog und Meldung nennen Spalte und Anzahl.
 
 ### REQ-PROJ-012 Karten gruppieren und filtern
 - **Seit:** 4.43.0 · **Priorität:** Soll · **Status:** umgesetzt

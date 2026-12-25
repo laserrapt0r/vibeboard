@@ -94,6 +94,7 @@
   - Der Verlauf zeigt die Ergebnisse dieses Boards und der vorherigen Retros einer Serie (auf die die Person Zugriff hat).
   - Geändert in 4.34.0: Weitere Arten und „Aufs Board“, siehe REQ-MOD-017.
   - Geändert in 4.55.5: Stimmen andere ab, bleibt der Tastaturfokus im Umfrage-Panel, wo er ist.
+  - Geändert in 4.56.1: Der Mittelwert wird kaufmännisch gerundet (1,45 ergibt 1,5).
 
 ### REQ-MOD-009 Zufallsauswahl und Redereihenfolge
 - **Seit:** 4.1.0 · **Priorität:** Kann · **Status:** umgesetzt
