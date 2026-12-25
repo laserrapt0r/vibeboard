@@ -2054,8 +2054,6 @@ function fillOutline(ul, list) {
     const { f, no, level, kids } = row;
     const prev = h('div', { class: 'frame-thumb' });
     const inside = frameChildren(f);
-    const ids = new Set(inside.map((k) => k.id));
-    for (const c of app.els.values()) if (c.type === 'connector' && c.from.id && c.to.id && ids.has(c.from.id) && ids.has(c.to.id)) inside.push(c);
     prev.innerHTML = renderSvgDocument([f, ...inside.filter((k) => !isFolded(k.id))], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0, board: boardBackground(app.session) }).svg;
     // Nach oben und unten geht es unter Geschwistern: Ein Unterabschnitt bleibt in seinem Abschnitt
     const [k, count] = placeOf.get(no);
@@ -2579,12 +2577,8 @@ async function exportPptx() {
   try {
     const { buildPptx } = await import('./pptx-export.js');
     const { usable, all, slides: list } = exportable();
-    const withLines = (els) => {
-      const ids = new Set(els.map((e) => e.id));
-      return sortForRender([...els.filter(usable), ...all.filter((e) => e.type === 'connector' && e.from.id && e.to.id && ids.has(e.from.id) && ids.has(e.to.id) && !ids.has(e.id))]);
-    };
     const slides = list.length
-      ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: withLines(frameChildren(f)), title: f.title, off: !!f.slideOff, frame: f, board: boardBackground(app.session) }))
+      ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: sortForRender(frameChildren(f).filter(usable)), title: f.title, off: !!f.slideOff, frame: f, board: boardBackground(app.session) }))
       : [{ bounds: unionRect(all.map(bounds)), elements: sortForRender(all), board: boardBackground(app.session) }];
     if (!all.length) return toast(T('Nichts zu exportieren'));
     download(safeName(app.name) + '.pptx', await buildPptx(slides, getEl));

@@ -6209,6 +6209,7 @@
 "Höchstens {0} Personen auf einmal.": "Como máximo {0} personas a la vez.",
 "Höchstens {0} Ebenen.": "Como máximo {0} niveles.",
 "Die erste Zeile muss die Spalten „Name“ und „Vorgesetzte“ nennen, dazu gern „Rolle“.": "La primera fila debe nombrar las columnas «Nombre» y «Responsable», y si se desea también «Rol».",
+"Die ID „{0}“ steht bei mehreren Personen. Jede Person braucht eine eigene ID.": "El ID «{0}» aparece en varias personas. Cada persona necesita su propio ID.",
 "„{0}“ kommt mehrfach vor. Eine Spalte „ID“ macht die Angabe eindeutig.": "«{0}» aparece varias veces. Una columna «ID» lo aclara.",
 "„{0}“ steht bei „{1}“ als Vorgesetzte, kommt in der Datei aber nicht vor.": "«{0}» figura como responsable de «{1}», pero no aparece en el archivo.",
 "„{0}“ steht bei „{1}“ als Vorgesetzte, in der Zeile mit dieser ID fehlt aber der Name.": "«{0}» figura como responsable de «{1}», pero en la fila con ese ID falta el nombre.",

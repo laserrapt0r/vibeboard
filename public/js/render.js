@@ -553,6 +553,12 @@ export const ROUNDABLE = new Set(['rect', 'roundrect']);
 /** Eckenradius eines Rechtecks in Bildpunkten: eigener Wert, sonst die Rundung der Form; höchstens die halbe kürzere Seite */
 export const cornerRadius = (el) => Math.max(0, Math.min(Math.min(el.w, el.h) / 2, typeof el.radius === 'number' ? el.radius : el.shape === 'roundrect' ? Math.min(el.w, el.h) * 0.15 : 0));
 
+// Bögen der Wolke, Anteile an Breite und Höhe: gezeichnet in shapeGeom, als Umriss für Linienenden in POLYGONS
+const CLOUD_CURVES = [
+  [[0.25, 0.85], [0.02, 0.85], [0.0, 0.5], [0.18, 0.45]], [[0.18, 0.45], [0.15, 0.15], [0.45, 0.05], [0.55, 0.25]],
+  [[0.55, 0.25], [0.65, 0.05], [0.92, 0.15], [0.85, 0.42]], [[0.85, 0.42], [1.02, 0.48], [1.0, 0.85], [0.78, 0.85]],
+];
+
 export function shapeGeom(kind, x, y, w, h, full = false, radius = undefined) {
   if (typeof radius === 'number' && ROUNDABLE.has(kind)) return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${cornerRadius({ w, h, radius })}"`;
   const p = (pts) => `<polygon points="${pts.map(([a, b]) => `${r1(a)},${r1(b)}`).join(' ')}"`;
@@ -592,8 +598,8 @@ export function shapeGeom(kind, x, y, w, h, full = false, radius = undefined) {
       return `<path d="M${x},${y} H${x + w} V${y + h - wv} C${x + w * 0.75},${y + h - wv * 2.5} ${x + w * 0.5},${y + h + wv * 0.5} ${x},${y + h - wv} Z"`;
     }
     case 'cloud': {
-      const cx = (f) => x + w * f, cy = (f) => y + h * f;
-      return `<path d="M${cx(0.25)},${cy(0.85)} C${cx(0.02)},${cy(0.85)} ${cx(0.0)},${cy(0.5)} ${cx(0.18)},${cy(0.45)} C${cx(0.15)},${cy(0.15)} ${cx(0.45)},${cy(0.05)} ${cx(0.55)},${cy(0.25)} C${cx(0.65)},${cy(0.05)} ${cx(0.92)},${cy(0.15)} ${cx(0.85)},${cy(0.42)} C${cx(1.02)},${cy(0.48)} ${cx(1.0)},${cy(0.85)} ${cx(0.78)},${cy(0.85)} Z"`;
+      const at = (list) => list.map(([fx, fy]) => `${x + w * fx},${y + h * fy}`).join(' ');
+      return `<path d="M${at([CLOUD_CURVES[0][0]])} ${CLOUD_CURVES.map((c) => 'C' + at(c.slice(1))).join(' ')} Z"`;
     }
     case 'subprocess': return `<path d="M${x},${y} H${x + w} V${y + h} H${x} Z M${x + w * 0.08},${y} V${y + h} M${x + w * 0.92},${y} V${y + h}"`;
     case 'delay': return `<path d="M${x},${y} H${x + w * 0.6} A${w * 0.4},${h / 2} 0 0 1 ${x + w * 0.6},${y + h} H${x} Z"`;
@@ -1074,14 +1080,23 @@ function autoSide(b, toward) {
 }
 
 // Schnittpunkt eines Strahls von der Mitte in Richtung (ax, ay) – normiert auf die halbe Breite/Höhe – mit dem Umriss
-const ROUND_SHAPES = new Set(['ellipse', 'cloud', 'initial', 'final', 'event', 'eventend', 'eventinter', ...CATALOG_ROUND]);
+const ROUND_SHAPES = new Set(['ellipse', 'initial', 'final', 'event', 'eventend', 'eventinter', ...CATALOG_ROUND]);
 
 // Umrisse vieleckiger Formen in normierten Koordinaten (−1 … 1), passend zu shapeGeom()
 const STAR = Array.from({ length: 10 }, (_, i) => {
   const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 0.4 : 1;
   return [Math.cos(a) * r, Math.sin(a) * r + 0.1];
 });
+// Punkte auf einer Bézierkurve (Anteile an Breite und Höhe) in normierten Koordinaten, ohne den letzten
+const curvePoints = ([a, b, c, d], n = 8) => Array.from({ length: n }, (_, i) => {
+  const t = i / n, u = 1 - t;
+  return [0, 1].map((k) => 2 * (u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]) - 1);
+});
 const POLYGONS = {
+  callout: [[-1, -1], [1, -1], [1, 0.6], [-0.2, 0.6], [-0.6, 1], [-0.5, 0.6], [-1, 0.6]],
+  package: [[-1, -1], [-0.2, -1], [-0.2, -0.64], [1, -0.64], [1, 1], [-1, 1]],
+  document: [[-1, -1], [1, -1], ...curvePoints([[1, 0.9], [0.75, 0.75], [0.5, 1.05], [0, 0.9]]), [-1, 0.8]],
+  cloud: CLOUD_CURVES.flatMap((c) => curvePoints(c)),
   diamond: [[0, -1], [1, 0], [0, 1], [-1, 0]],
   triangle: [[0, -1], [1, 1], [-1, 1]],
   hexagon: [[-0.5, -1], [0.5, -1], [1, 0], [0.5, 1], [-0.5, 1], [-1, 0]],

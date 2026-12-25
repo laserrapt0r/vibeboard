@@ -218,6 +218,8 @@ require('./dom-stub');
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;A'), /Kreis/);
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;Fehlt'), /Fehlt/);
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;\nA;\nB;A'), /mehrfach/);
+  assert.throws(() => o.csvToOutline('ID;Name;Vorgesetzte\n1;Anna;\n1;Berta;\n2;Carl;1'), /ID „1“ steht bei mehreren/, 'doppelte ID');
+  same(o.csvToOutline('ID;Name;Vorgesetzte\n1;Anna;\n1;Berta;\n2;Carl;Anna'), 'Anna\n  Carl\nBerta', 'doppelte ID, auf die niemand verweist');
   assert.throws(() => o.csvToOutline('Vorname;Ort\nA;B'), /erste Zeile/);
   let nameless = 0;
   same([o.csvToOutline('ID;Name;Rolle;Vorgesetzte\n1;Kim;;\n2;;Technik;1\n;;;', (n) => (nameless = n)), nameless], ['Kim', 1], 'Zeilen ohne Namen werden genannt, leere nicht');
