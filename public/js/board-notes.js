@@ -295,6 +295,9 @@ app.on('boardNotes', (n) => {
   if (open() || note.dirty) load();
   else wanted = true;
 });
+app.on('drafts', (list) => note.dirty && list.push(note.cur.text)); // bleibt nach einem erzwungenen Neuladen kopierbar
+// Während einer Sperre getippt oder nicht mehr losgeworden: Mit ihrem Ende geht es hinaus
+app.on('moderation', () => note.dirty && mayWrite() && save(0));
 let greeted = false;
 app.on('loaded', () => {
   // Nach einer Unterbrechung kann etwas verpasst worden sein
@@ -302,8 +305,8 @@ app.on('loaded', () => {
   greeted = true;
 });
 addEventListener('beforeunload', (e) => {
-  if (!note.dirty || !mayWrite()) return;
-  put();
+  if (!note.dirty) return;
+  put(); // sendet nur, wenn gerade geschrieben werden darf
   e.preventDefault();
 });
 

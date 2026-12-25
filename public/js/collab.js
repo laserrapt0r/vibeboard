@@ -391,9 +391,17 @@ const NOTE_KEY = 'vibeboard.note';
 
 const archiveNote = (archived) => (archived ? T('Das Board wurde archiviert. Du kannst es weiter ansehen, aber nicht mehr ändern.') : T('Das Board wurde aus dem Archiv zurückgeholt.'));
 
+// Was gerade angefangen ist: Text am Element, Kommentar, Chat, Board-Notizen. Im Inkognito-Modus nichts, davon bleibt im Browser keine Spur.
+function typedNow() {
+  if (app.sync.incognito) return '';
+  const list = [app.editing?.dirty ? currentEditor().value : '', document.querySelector('.comment-pop textarea')?.value];
+  app.emit('drafts', list);
+  return list.map((t) => (t || '').trim()).filter(Boolean).join('\n\n');
+}
+
 function noteForNextLoad(text) {
   try {
-    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: app.editing?.dirty ? currentEditor().value || '' : '' }));
+    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: typedNow(), by: String(app.user.id) }));
   } catch {
     /* Speicher gesperrt – dann eben ohne Hinweis */
   }
@@ -404,7 +412,8 @@ function showNoteFromLastLoad() {
     const raw = sessionStorage.getItem(NOTE_KEY);
     if (!raw) return;
     sessionStorage.removeItem(NOTE_KEY);
-    const { text, typed } = JSON.parse(raw);
+    const { text, typed, by } = JSON.parse(raw);
+    if (by !== String(app.user.id)) return; // Im selben Tab hat sich jemand anderes angemeldet
     toast(text, typed ? 30000 : 8000, typed ? { label: T('Eingabe kopieren'), onClick: () => navigator.clipboard?.writeText(typed) } : undefined);
   } catch {
     /* unbrauchbarer Eintrag */
@@ -453,17 +462,20 @@ function renderTimer() {
     timerWidget.append(
       ...existing(h('span', { class: 'timer-icon', html: ICONS.timer }),
       h('span', { class: 'timer-time' }),
-      app.viewOnly ? null : h('button', { class: 'icon-btn small', title: T('+1 Minute'), onclick: () => {
+      h('button', { class: 'icon-btn small timer-steer', title: T('+1 Minute'), onclick: () => {
         const c = app.session.timer;
         if (!c) return;
         if (c.running) setTimer({ ...c, endsAt: Math.max(c.endsAt, now()) + 60000, duration: c.duration + 60000 });
         else setTimer({ ...c, remaining: c.remaining + 60000, duration: c.duration + 60000 });
       } }, '+1'),
-      app.viewOnly ? null : h('button', { class: 'icon-btn small timer-pp' }),
-      app.viewOnly ? null : h('button', { class: 'icon-btn small', title: T('Timer beenden'), html: ICONS.stop, onclick: () => setTimer(null) })),
+      h('button', { class: 'icon-btn small timer-steer timer-pp' }),
+      h('button', { class: 'icon-btn small timer-steer', title: T('Timer beenden'), html: ICONS.stop, onclick: () => setTimer(null) })),
     );
   }
   timerWidget.querySelector('.timer-time').textContent = fmt(rem);
+  // Eine Moderation sperrt und gibt frei, ohne dass die Seite neu lädt
+  const steer = !app.viewOnly && !toolsReserved();
+  for (const b of timerWidget.querySelectorAll('.timer-steer')) b.classList.toggle('hidden', !steer);
   let mute = timerWidget.querySelector('.timer-mute');
   if (!t.music) mute?.remove();
   else {
@@ -479,9 +491,12 @@ function renderTimer() {
     }
   }
   const pp = timerWidget.querySelector('.timer-pp');
-  if (!pp) return;
-  pp.innerHTML = t.running ? ICONS.pause : ICONS.play;
-  pp.title = t.running ? T('Pausieren') : rem > 0 ? T('Fortsetzen') : T('Neu starten');
+  const label = t.running ? T('Pausieren') : rem > 0 ? T('Fortsetzen') : T('Neu starten');
+  // Nur bei einer Änderung: Tauscht das Symbol zwischen Drücken und Loslassen, ist es kein Klick mehr
+  if (pp.title !== label) {
+    pp.title = label;
+    pp.innerHTML = t.running ? ICONS.pause : ICONS.play;
+  }
   pp.onclick = () => {
     const c = app.session.timer;
     if (c.running) setTimer({ ...c, running: false, remaining: timerRemaining(c) });
@@ -529,6 +544,9 @@ function myVotesUsed(v) {
 
 export function setVoting(v) {
   if (!mayChangeSession()) return;
+  // „Für mich pausieren“ gilt nur für die Abstimmung, in der es gewählt wurde
+  const was = app.session.voting;
+  if (v?.active && !(was?.active && was.startedAt === v.startedAt)) app.voteMode = true;
   app.session.voting = v;
   app.sync.op({ op: 'voting', voting: v });
   renderVoting();
@@ -730,7 +748,7 @@ app.on('renderVotesPanel', (side, close) => {
   const max = Math.max(1, ...rows.map((r) => (r.approval ? r.yes + r.no : r.n)));
   rows.forEach((r) => {
     const label = r.el.text || r.el.title || r.el.char || r.el.name || elementLabel(r.el);
-    side.append(h('div', { class: 'vote-row', onclick: () => {
+    side.append(h('button', { type: 'button', class: 'vote-row', onclick: () => {
       setSelection([r.id]);
       fitTo(bounds(r.el), { maxZ: 1.2, pad: 160 });
     } },

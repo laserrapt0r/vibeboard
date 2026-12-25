@@ -643,6 +643,27 @@ async function lists({ board, frame }) {
       throw Object.assign(new Error('doppelt'), { code: '23505' });
     };
     assert.strictEqual(await status(() => reviews.create(meta(b), user, 'owner', { elementId: 'f', reviewers: ['2'] }, null, null)), 409, 'zwei Prüfungen zugleich');
+    // Zu viele Prüfende: ablehnen, statt die letzten still wegzulassen. Alle sind bekannt und dürfen prüfen
+    const many = Array.from({ length: 31 }, (_, i) => String(i + 2)), few = notify.boardPeopleFor, query = db.query;
+    notify.boardPeopleFor = async () => many.map((id) => ({ id, displayName: 'P' + id, username: 'P' + id }));
+    db.query = async (sql) => ({ rows: /FROM users WHERE id = ANY/.test(sql) ? many.map((id) => ({ id, username: 'P' + id })) : [], rowCount: 0 });
+    const ask = (reviewers) => status(() => reviews.create(meta(b), user, 'owner', { elementId: 'f', reviewers }, null, null));
+    assert.deepStrictEqual([await ask(many.slice(1)), await ask(many)], [409, 400], '30 Prüfende gehen (hier bis zum Konflikt), 31 nicht');
+    notify.boardPeopleFor = few;
+    db.query = query;
+    // Tage, die es nicht gibt, zählen als „ohne Frist“
+    const dues = [], days = ['2027-02-28', '2027-02-31', '2027-99-99', ['2027-02-28']];
+    db.tx = async (fn) => fn({ query: async (sql, args) => (/INSERT INTO reviews /.test(sql) && dues.push(args[3]), { rows: /RETURNING id/.test(sql) ? [{ id: 1 }] : [] }) });
+    for (const due of days) await reviews.create(meta(b), user, 'owner', { elementId: 'f', reviewers: ['2'], due }, null, null);
+    assert.deepStrictEqual(dues, ['2027-02-28', '', '', '']);
+    b.elements.set('k', { id: 'k', type: 'comment', x: 0, y: 0, z: 1, thread: [{ id: 'm', uid: '1', author: 'O', text: 'x', ts: 1 }], resolved: false });
+    db.one = async () => ({ id: '2', username: 'P', role: 'user' });
+    const tasks = [];
+    for (const due of days) {
+      await require('../lib/comments').apply(b, { op: 'comment', action: 'task', id: 'k', assigneeId: '2', due }, { user: { ...user, color: '#000' }, client: { role: 'owner', uid: '1', user: { name: 'O' } }, origin: null });
+      tasks.push(b.elements.get('k').task.due);
+    }
+    assert.deepStrictEqual(tasks, dues, 'Aufgaben im Kommentar ebenso');
     // Chat: Nachricht wird gelöscht, während ihre Bearbeitung noch läuft
     const chat = require('../lib/chat');
     settings.get = async () => ({ collab: { chat: true } });

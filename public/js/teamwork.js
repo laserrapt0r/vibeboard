@@ -3,6 +3,7 @@ import { T, DEC } from './i18n.js';
 import { h, append, ICONS, toast, modal, initials, throttle } from './util.js';
 import { app, getEl, bounds, fitTo, setSelection, selectedEls, act, updateEl } from './core.js';
 import { foldable } from './banners.js';
+import { keepFocus } from './keep-focus.js';
 import { menu } from './ui.js';
 import { leads, toolsReserved } from './moderation.js';
 
@@ -32,13 +33,15 @@ function renderPrivate() {
     if (el.hidden) others++;
     else if (el.priv && String(el.priv) === myId()) mine++;
   }
-  pmBanner.innerHTML = '';
-  append(pmBanner,
-    h('span', { class: 'pm-icon', html: ICONS.eyeOff }),
-    h('span', {}, h('b', {}, T('Privater Modus')), h('span', { class: 'banner-detail' }, T` · gestartet von ${pm.by || T('jemandem')} – neue Notizen, Texte, Karten, Formen, Code-Blöcke, Tabellen und Bilder sieht nur, wer sie erstellt. Das gilt auch für bisher leere Notizen, die du jetzt beschreibst. `,
-        h('span', { class: 'muted small' }, T`Deine privaten Elemente: ${mine} · verdeckt von anderen: ${others}`))),
-    canReveal(pm) ? h('button', { class: 'btn small primary', onclick: () => setPrivateMode(false) }, T('Aufdecken & beenden')) : null);
-  foldable(pmBanner, 'private', !canReveal(pm));
+  keepFocus(pmBanner, () => {
+    pmBanner.innerHTML = '';
+    append(pmBanner,
+      h('span', { class: 'pm-icon', html: ICONS.eyeOff }),
+      h('span', {}, h('b', {}, T('Privater Modus')), h('span', { class: 'banner-detail' }, T` · gestartet von ${pm.by || T('jemandem')} – neue Notizen, Texte, Karten, Formen, Code-Blöcke, Tabellen und Bilder sieht nur, wer sie erstellt. Das gilt auch für bisher leere Notizen, die du jetzt beschreibst. `,
+          h('span', { class: 'muted small' }, T`Deine privaten Elemente: ${mine} · verdeckt von anderen: ${others}`))),
+      canReveal(pm) ? h('button', { class: 'btn small primary', 'data-focus': 'reveal', onclick: () => setPrivateMode(false) }, T('Aufdecken & beenden')) : null);
+    foldable(pmBanner, 'private', !canReveal(pm));
+  });
 }
 
 // Aufdecken zeigt die Beiträge aller: Das entscheidet, wer den Modus gestartet hat oder das Board leitet (prüft auch der Server)
@@ -124,6 +127,10 @@ function renderEstimation() {
     lastEstId = null;
     return;
   }
+  keepFocus(panel, () => drawEstimation(est));
+}
+
+function drawEstimation(est) {
   const card = getEl(est.elId);
   const deck = DECKS[est.deck] || DECKS.fib;
   const people = participants(est);
@@ -138,13 +145,13 @@ function renderEstimation() {
   const head = h('div', { class: 'est-head' },
     h('span', { html: ICONS.poker }),
     h('div', { class: 'est-title' }, h('div', { class: 'muted small' }, T`Schätzrunde · gestartet von ${est.by || T('jemandem')}`),
-      h('button', { class: 'linkish', title: T('Zur Karte springen'), onclick: () => card && (setSelection([card.id]), fitTo(bounds(card), { maxZ: 1.5, pad: 200 })) }, (card && !card.hidden && card.title) || est.title || (card && card.hidden ? T('🔒 Verdeckte Karte') : T('Karte')))),
-    app.viewOnly ? null : h('button', { class: 'icon-btn small', title: T('Schätzrunde beenden'), html: ICONS.close, onclick: () => estOp('close') }));
+      h('button', { class: 'linkish', 'data-focus': 'jump', title: T('Zur Karte springen'), onclick: () => card && (setSelection([card.id]), fitTo(bounds(card), { maxZ: 1.5, pad: 200 })) }, (card && !card.hidden && card.title) || est.title || (card && card.hidden ? T('🔒 Verdeckte Karte') : T('Karte')))),
+    app.viewOnly ? null : h('button', { class: 'icon-btn small', 'data-focus': 'close', title: T('Schätzrunde beenden'), html: ICONS.close, onclick: () => estOp('close') }));
   panel.append(head);
   if (total > 1) panel.append(h('div', { class: 'est-progress' }, h('span', { class: 'muted small' }, T`Karte ${place} von ${total}`), h('progress', { value: place, max: total, 'aria-label': T('Fortschritt der Schätzrunde') })));
   if (!est.revealed) {
     panel.append(h('div', { class: 'est-deck' }, deck.cards.map((c) => h('button', {
-      class: 'est-card' + (mine === c ? ' active' : ''), title: c === '☕' ? T('Pause nötig') : c === '?' ? T('Unklar') : T('Wert ') + c,
+      class: 'est-card' + (mine === c ? ' active' : ''), 'data-focus': 'card:' + c, title: c === '☕' ? T('Pause nötig') : c === '?' ? T('Unklar') : T('Wert ') + c,
       onclick: () => app.sync.op({ op: 'estimate', value: mine === c ? null : c }),
     }, c))));
     panel.append(h('div', { class: 'est-people' }, people.map((p) => h('span', { class: 'est-person' + (p.vote ? ' done' : '') },
@@ -152,8 +159,8 @@ function renderEstimation() {
     panel.append(h('div', { class: 'est-actions' },
       h('span', { class: 'muted small' }, T`${voted} von ${people.length} haben geschätzt`),
       h('span', { class: 'spacer' }),
-      left && canStep ? h('button', { class: 'btn small', onclick: next }, T('Nächste Karte')) : null,
-      app.viewOnly ? null : h('button', { class: 'btn small primary', disabled: !voted, onclick: () => estOp('reveal') }, T('Aufdecken'))));
+      left && canStep ? h('button', { class: 'btn small', 'data-focus': 'next', onclick: next }, T('Nächste Karte')) : null,
+      app.viewOnly ? null : h('button', { class: 'btn small primary', 'data-focus': 'reveal', disabled: !voted, onclick: () => estOp('reveal') }, T('Aufdecken'))));
   } else {
     const votes = people.filter((p) => p.vote && p.vote.value);
     const values = votes.map((p) => p.vote.value);
@@ -178,10 +185,10 @@ function renderEstimation() {
         estOp(left ? 'next' : 'close');
       };
       panel.append(h('div', { class: 'est-actions' },
-        h('button', { class: 'btn small', onclick: () => estOp('reset') }, T('Neu schätzen')),
+        h('button', { class: 'btn small', 'data-focus': 'reset', onclick: () => estOp('reset') }, T('Neu schätzen')),
         h('span', { class: 'spacer' }),
-        left && canStep ? h('button', { class: 'btn small', onclick: next }, T('Nächste Karte')) : null,
-        !canApply ? null : top.filter(([v]) => v !== '?' && v !== '☕').slice(0, 3).map(([v]) => h('button', { class: 'btn small primary', onclick: () => apply(v), title: T('Als Story Points übernehmen') }, T`${v} übernehmen`))));
+        left && canStep ? h('button', { class: 'btn small', 'data-focus': 'next', onclick: next }, T('Nächste Karte')) : null,
+        !canApply ? null : top.filter(([v]) => v !== '?' && v !== '☕').slice(0, 3).map(([v]) => h('button', { class: 'btn small primary', 'data-focus': 'apply:' + v, onclick: () => apply(v), title: T('Als Story Points übernehmen') }, T`${v} übernehmen`))));
     }
   }
 }

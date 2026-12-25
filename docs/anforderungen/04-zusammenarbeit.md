@@ -37,6 +37,7 @@
   - Geändert in 4.10.1: Auch nach einer HTTP-Fehlerantwort, etwa 502 eines Proxys während eines Neustarts oder 401, verbindet sich der Browser selbst neu: mit wachsendem Abstand bis 30 Sekunden, sofort wenn das Netz zurückkehrt oder der Tab wieder in den Vordergrund kommt. Ausstehende Änderungen gehen dabei nicht verloren.
   - Geändert in 4.55.2: Bleibt die Antwort auf Änderungen aus, sendet der Browser sie unverändert und mit derselben Kennung noch einmal; Neueres wartet. Der Server führt ein schon übernommenes Paket nicht erneut aus und nennt nur das Ergebnis, nach heutigen Rechten. Er merkt sich die Kennungen je Board und Person, begrenzt nach Zahl, Größe und Zeit (12 Stunden), und gibt sie an niemanden weiter. Eine einzelne Person kann die Einträge anderer nicht verdrängen, auch nicht mit vielen eigenen Boards. Nach dem Ende des Prozesses sind sie weg; Kommentare entstehen auch dann nur einmal. Fenster von vor 4.55.2 funktionieren weiter.
   - Geändert in 4.55.2: Eine Begrüßung, die älter ist als die letzte Bestätigung, verwirft der Browser und fordert den Stand neu an. Hört er im Stream 50 Sekunden nichts, verbindet er sich neu. Beim Schließen gehen auch Änderungen hinaus, die auf ein früheres Paket warten; antwortet der Server seit mehr als 3 Sekunden nicht, fragt der Browser vorher nach. Nach dem Ende eines Streams nimmt der Server 5 Sekunden lang noch Änderungen derselben Person an und prüft dabei die Rechte wie sonst.
+  - Geändert in 4.55.5: Lädt die Seite nach einer geänderten Rolle, dem Archivieren oder einer Wiederherstellung neu, bleiben auch ein angefangener Kommentar, eine angefangene Chatnachricht und ungespeicherte Board-Notizen kopierbar. Im Inkognito-Modus und für andere Personen im selben Browser bleibt davon nichts liegen.
 
 ### REQ-COLLAB-004 Präsenz
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -162,6 +163,7 @@
   - Geändert in 4.55.2: Beim Verlassen der Seite fragt der Browser auch während einer laufenden Aufnahme nach.
   - Geändert in 4.55.3: Höchstens vier Aufzeichnungen werden zugleich hochgeladen, je Person eine; weitere warten kurz, und der Browser versucht es von selbst noch einmal. Zeitspuren mit zu vielen Ereignissen lehnt der Server ab.
   - Geändert in 4.55.3: Einen Rundgang kann eine Person höchstens 120-mal je Minute abrufen.
+  - Geändert in 4.55.5: Lässt sich die Liste nicht laden, steht der Grund im Panel, mit „Erneut versuchen“.
 
 ### REQ-COLLAB-013 Speicherstatus
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -234,6 +236,7 @@
   - Geändert in 4.41.0: Ein genehmigter Frame lässt sich als PDF speichern, solange sein Inhalt der genehmigte ist. Das PDF enthält nur, was zur Prüfung gehört: Hineinragendes fehlt, ebenso die Zahlen eines Diagramms, dessen Tabelle außerhalb liegt. Hintergrundfarbe sowie Namen und Anzeige der Kartenfelder kommen vom heutigen Board. Es gelten die Regeln für Exporte.
   - Geändert in 4.55.1: Prüfungen zu gelöschten Elementen sehen nur noch Anfordernde, Prüfende, Besitzer und Moderierende; lag das Element in einem verborgenen oder privaten Bereich, nur Besitzer und Moderierende. Holt die Moderation oder der Besitzer das Element zurück, auch mit einer Version, gelten wieder die üblichen Regeln. Dasselbe gilt für Sprechernotizen.
   - Geändert in 4.55.3: Je Board sind höchstens 200 Prüfungen möglich. Die Liste rechnet den Vergleich mit dem geprüften Stand nur neu, wenn sich am Inhalt etwas geändert hat. Gespeicherte Entscheidungen bleiben gültig.
+  - Geändert in 4.55.5: Scheitert eine Entscheidung oder das erneute Vorlegen, bleibt der Dialog mit der Begründung offen und nennt den Grund. Mehr als 30 Prüfende lehnt der Server ab. Eine Frist an einem Tag, den es nicht gibt, gilt als keine Frist.
 
 ### REQ-COLLAB-019 Gleichzeitige Änderungen am selben Element
 - **Seit:** 4.6.0 · **Priorität:** Muss · **Status:** umgesetzt

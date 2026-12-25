@@ -305,11 +305,19 @@ async function teamSection(body, boardId) {
   const foreign = cur && !teams.some((t) => t.id === cur.id) ? [h('option', { value: cur.id, selected: true }, T`${cur.name} (du bist kein Mitglied)`)] : [];
   const team = h('select', {}, h('option', { value: '' }, T('– keinem Team zugeordnet –')), foreign, teams.map((t) => h('option', { value: t.id, selected: cur && cur.id === t.id }, t.name)));
   const role = roleSelect(cur ? cur.role : 'editor');
+  let saved = { team: team.value, role: role.value };
   const save = async () => {
+    const sent = { team: team.value, role: role.value };
     try {
-      await api(`/api/boards/${boardId}`, { method: 'PATCH', body: { teamId: team.value || null, teamRole: role.value } });
-      toast(team.value ? T('Board für das Team freigegeben') : T('Team-Zuordnung entfernt'));
+      await api(`/api/boards/${boardId}`, { method: 'PATCH', body: { teamId: sent.team || null, teamRole: sent.role } });
+      saved = sent;
+      toast(sent.team ? T('Board für das Team freigegeben') : T('Team-Zuordnung entfernt'));
     } catch (ex) {
+      // Der Dialog zeigt, was gilt. Wurde inzwischen weitergewählt, entscheidet die Antwort darauf.
+      if (team.value === sent.team && role.value === sent.role) {
+        team.value = saved.team;
+        role.value = saved.role;
+      }
       toast(ex.message);
     }
   };

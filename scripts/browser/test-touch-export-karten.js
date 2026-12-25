@@ -155,6 +155,7 @@ const card = (id, x, y, title, o = {}) => ({ id, type: 'card', x, y, w: 300, h: 
   await core(A, (c) => {
     c.app.sync.op({ op: 'retro', action: 'start', steps: ['collect', 'group', 'vote', 'close'], opts: {} });
     c.app.sync.op({ op: 'retro', action: 'step', step: 1 });
+    c.app.sync.op({ op: 'privateMode', active: false }); // begann mit dem Sammeln
   });
   await wait(900);
   await open(M, tid);

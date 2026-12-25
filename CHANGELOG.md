@@ -12,6 +12,7 @@ Ergebnis einer Prüfung von Bedienung und Fehlerfällen: Eingaben sollen nach ei
 - **Docker Compose:** `BACKUP_BEFORE_UPGRADE`, `ALLOW_DOWNGRADE` und `CLAMAV_PORT` aus der `.env` wirken erst jetzt. Bitte vorher prüfen, ob dort noch alte Werte stehen. Ein vergessenes `BACKUP_BEFORE_UPGRADE=0` überspringt schon bei diesem Upgrade die Sicherung, ein falscher Port kann Uploads sperren.
 - **SAML mit wechselnder Kennung (NameID-Format `transient`):** Administrator-Konten ohne bestehende Verknüpfung können sich so nicht mehr anmelden, auch nicht einmalig nach einer Freigabe, und neue Konten erhalten die Rolle nicht mehr über die Admin-Gruppe. Auswege sind eine gleichbleibende NameID beim Anbieter oder das lokale Kennwort, siehe `docs/authentication.md`.
 - **Webhooks** erscheinen jetzt in der Sprache der empfangenden Person. Automatische Auswertungen deutscher Texte bitte prüfen.
+- **Datenschutzerklärung:** Die Vorlage nennt jetzt auch angefangene Kommentare, Chatnachrichten und Notizen, die der Browser für ein erzwungenes Neuladen kurz merkt. Eigene Texte bitte bei Bedarf ergänzen.
 - Datenbank: Migration 47 merkt sich die höchste Nummer je Formenpaket.
 
 ### Behoben: Eingaben gehen nicht mehr verloren
@@ -28,7 +29,7 @@ Ergebnis einer Prüfung von Bedienung und Fehlerfällen: Eingaben sollen nach ei
 - Ausschneiden lässt Kommentare stehen. Mehr als 400 Zeilen auf einmal werden abgelehnt statt gekürzt.
 - Meldungen nennen jeden Ablehnungsgrund und sagen, wenn eine Tabelle voll ist.
 - Diagrammachsen zeigen kleine Werte richtig und in der Schreibweise der Sprache. Die Datumsauswahl löscht keinen unpassenden Text mehr.
-- **Retro:** Verdecktes und anonymes Sammeln beginnt sicher mit dem Start, auch bei langsamer Leitung. Läuft schon ein privater Modus mit Namen, wird ein anonymer Start abgelehnt. Die Besprechung zählt alle Stimmen.
+- **Retro:** Verdecktes und anonymes Sammeln beginnt sicher mit dem Start, auch bei langsamer Leitung. Läuft schon ein privater Modus mit Namen, den man nicht umstellen darf, wird ein anonymer Start mit Meldung abgelehnt. Ein abgelehnter Start verändert Timer und Abstimmung nicht. Die Besprechung zählt alle Stimmen.
 - Timer-Knöpfe folgen der Moderation ohne Neuladen.
 - **Formenpakete:** Nach dem Löschen eines Symbols zeigen Boards nie ein anderes. Ein wiederholter Import legt kein zweites Paket an.
 

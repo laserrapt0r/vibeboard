@@ -1347,7 +1347,7 @@ export async function boardPeople({ hint = true } = {}) {
       peopleCache = { t: Date.now() - 55000, list: peopleCache?.list || [] };
     }
   }
-  return peopleCache.list;
+  return peopleCache?.list || [];
 }
 app.on('session', (kind) => ['all', 'incognito', 'voting'].includes(kind) && (peopleCache = null));
 app.on('incognito', () => (peopleCache = null));
