@@ -7025,6 +7025,8 @@
 "Zu lang: Hier sind höchstens {0} Zeichen möglich.": "Trop long : {0} caractères au maximum sont possibles ici.",
 "Das Element ist zu groß oder liegt zu weit außen.": "L’élément est trop grand ou trop éloigné.",
 "Nicht übernommener Text": "Texte non appliqué",
+"Dein Text zum Kopieren": "Ton texte à copier",
+"Die Stelle, an der du geschrieben hast, ist nicht mehr zu sehen. Kopiere hier, was du behalten möchtest.": "L’endroit où tu écrivais n’est plus visible. Copie ici ce que tu veux garder.",
 "Dein Text ließ sich nicht vollständig übernehmen, etwa weil jemand das Element gelöscht, verborgen oder gesperrt hat. Kopiere hier, was du behalten möchtest.": "Ton texte n’a pas pu être entièrement appliqué, par exemple parce que quelqu’un a supprimé, masqué ou verrouillé l’élément. Copie ici ce que tu veux garder.",
 "{0} Bilder wurden nicht übernommen: {1}": "{0} images n’ont pas été appliquées : {1}",
 "Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.": "Le texte serait alors devenu trop long. Copie ici ce que tu veux garder.",

@@ -1049,7 +1049,10 @@ function withOwnChanges(target, other, cur) {
   return out;
 }
 
-function applySnapshot(map, opposite = new Map()) {
+// Linien, die ein Schritt zurückbringen sollte, denen dabei aber ein Ende fehlte. Fehlen sie, dann nicht, weil jemand sie gelöscht hat.
+const skippedLines = new Set();
+
+function applySnapshot(map, opposite) {
   const removed = new Set();
   const kept = new Set();
   let blocked = false, gone = 0;
@@ -1058,12 +1061,16 @@ function applySnapshot(map, opposite = new Map()) {
   const line = ([, el]) => el?.type === 'connector';
   for (const [id, el] of [...map].sort((a, b) => line(a) - line(b))) {
     const cur = app.els.get(id), other = opposite.get(id);
+    // Zwischendurch fort und nicht vorgemerkt (noteCurrent): Der Schritt hat damit nichts mehr zu tun, auch wenn es wieder da ist
+    if (!el && !other) continue;
     // In diesem Schritt nur geändert und inzwischen von anderen gelöscht: Es bleibt gelöscht. Selbst Gelöschtes hat kein other und kommt zurück,
     // ein Verbinder aber nur, wenn es seine Enden noch gibt.
     if (el && !cur && (other || (line([id, el]) && !(attached(el.from) && attached(el.to))))) {
       if (el.type !== 'comment') gone++;
+      if (!other) skippedLines.add(id);
       continue;
     }
+    if (el) skippedLines.delete(id);
     const tp = el && tableUndoPatch(el, other, cur);
     if (tp === BLOCKED) {
       blocked = true;
@@ -1129,9 +1136,13 @@ function maySteps() {
 }
 
 // Was from entfernt, merkt sich die Gegenrichtung im heutigen Stand, mit den Änderungen anderer. Haben andere es inzwischen gelöscht, bringt sie
-// es nicht zurück.
+// es nicht zurück. Übersprungene Linien fehlen nur, weil ihnen ein Ende fehlte: Ihr Stand bleibt.
 function noteCurrent(from, back) {
-  for (const [id, v] of from) if (!v) back.set(id, app.els.has(id) ? clone(app.els.get(id)) : null);
+  for (const [id, v] of from) {
+    if (v || !back.get(id)) continue;
+    if (app.els.has(id)) back.set(id, clone(app.els.get(id)));
+    else if (!skippedLines.has(id)) back.set(id, null);
+  }
 }
 
 export function undo() {
@@ -1208,7 +1219,7 @@ export function applyRemoteOp(op) {
       } else requestAnimationFrame(layoutEditor);
     }
   } else if (op.op === 'delete') {
-    app.els.delete(op.id);
+    if (app.els.delete(op.id)) skippedLines.delete(op.id);
     if (app.sel.delete(op.id)) selectionChanged();
     markDirty(op.id);
     if (app.editing && app.editing.id === op.id) closeLostEdit();
@@ -1238,8 +1249,8 @@ export function closeLostEdit(why = T('Dieses Element ist nicht mehr verfügbar:
   // Weiter Getipptes darf nicht als Kürzel Werkzeuge umschalten
   pauseKeys();
   toast(why, 5000);
-  // Mit dem Element ist auch der übrige Text fort: den ganzen anbieten
-  if (typedInto(plain, text).length > KEEP_MIN) offerLost(text, 'refused');
+  // Mit dem Element ist auch der übrige Text fort: den ganzen anbieten. Gespeichert ist er womöglich, etwa in einem verborgenen Bereich.
+  if (typedInto(plain, text).length > KEEP_MIN) offerLost(text, 'gone');
 }
 
 const typedInto = (from, to) => TextOps.diff(from, to).map((o) => o.i || '').join('');
@@ -2336,11 +2347,13 @@ function tooLong(now, next) {
 
 // Mehr als ein paar Zeichen tippt niemand gern noch einmal: zum Kopieren zeigen
 function offerLost(lost, why = 'long') {
-  const area = h('textarea', { rows: 8, readonly: true, class: 'lost-text', 'aria-label': T('Nicht übernommener Text'), onfocus: () => area.select() }, lost);
-  const m = modal(T('Nicht übernommener Text'), h('div', { class: 'form' },
+  const title = why === 'gone' ? T('Dein Text zum Kopieren') : T('Nicht übernommener Text');
+  const area = h('textarea', { rows: 8, readonly: true, class: 'lost-text', 'aria-label': title, onfocus: () => area.select() }, lost);
+  const m = modal(title, h('div', { class: 'form' },
     h('p', {}, why === 'odd' ? T('Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.')
       : why === 'refused' ? T('Dein Text ließ sich nicht vollständig übernehmen, etwa weil jemand das Element gelöscht, verborgen oder gesperrt hat. Kopiere hier, was du behalten möchtest.')
-        : T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.')), area,
+        : why === 'gone' ? T('Die Stelle, an der du geschrieben hast, ist nicht mehr zu sehen. Kopiere hier, was du behalten möchtest.')
+          : T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.')), area,
     h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))));
 }
 

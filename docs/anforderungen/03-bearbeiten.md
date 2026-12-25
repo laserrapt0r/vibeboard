@@ -89,7 +89,7 @@
   - Während eines laufenden Ziehvorgangs wird Rückgängig ignoriert.
   - Geändert in 4.11.3: Rückgängig und Wiederholen setzen nur die Felder zurück, die dieser Schritt geändert hat. In Tabellen gilt das je Zelle. Hat man selbst Zeilen oder Spalten geändert und andere haben inzwischen geschrieben, bleibt die Struktur stehen und ein Hinweis erklärt das.
   - Geändert in 4.11.5: Ein neu angelegtes Element samt eingetipptem Text verschwindet mit einem Rückgängig.
-  - Geändert in 4.55.5: Was andere inzwischen gelöscht oder verborgen haben, bringen Rückgängig und Wiederholen nicht zurück, wenn der Schritt es nur geändert hat. Eine Meldung nennt die Zahl. Selbst Gelöschtes kommt zurück; eine Verbindung nur, wenn es ihre beiden Enden noch gibt.
+  - Geändert in 4.55.5: Was andere inzwischen gelöscht oder verborgen haben, bringen Rückgängig und Wiederholen nicht zurück, wenn der Schritt es nur geändert hat. Eine Meldung nennt die Zahl. Selbst Gelöschtes kommt zurück; eine Verbindung nur, wenn es ihre beiden Enden noch gibt. War etwas nur vorübergehend fort, etwa in einem verborgenen Bereich, löscht der Schritt es nicht.
   - Geändert in 4.55.5: Anlegen und erste Eingabe sind auf jedem Weg ein Schritt, auch per Doppelklick, Enter mit Werkzeug, Kontextmenü und vom Notizstapel. Der Knopf „Rückgängig“ in einer Meldung nimmt genau die gemeldete Aktion zurück, auch wenn danach etwas anderes geschah.
 
 ### REQ-EDIT-008 Kontextleiste, Kontextmenü, Suche, Tastenkürzel

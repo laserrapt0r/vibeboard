@@ -26,7 +26,7 @@ async function desk() {
   const editor = { value: '', style: {}, blur() {} };
   const none = () => {}, same = (x) => x;
   const core = require('./limit-cases').fromCore([
-    'begin', 'commit', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'applySnapshot', 'maySteps', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
+    'begin', 'commit', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
     'applyRemoteOp', 'closeLostEdit', 'typedInto', 'abortEdit', 'cancelEditUI', 'createAndEdit', 'addAndType', 'finishEdit', 'deleteFramesWithContent', 'addElements', 'MAX_PASTE_LINES', 'pasteText', 'refuseEdit', 'ownBox', 'placeholder',
   ], {
     app, T, tx: null, drag: null, maxZ: 0, orderDirty: false, undoStack: [], redoStack: [], editor, plainEditor: editor, clone: (o) => JSON.parse(JSON.stringify(o)), getEl: (id) => app.els.get(id),
@@ -126,6 +126,60 @@ async function history() {
   d.redo();
   check(!d.get('n'), 'fremd gelöscht, nicht wiederholt');
 
+  // Zwischendurch fort und wieder da (verborgen und aufgedeckt, gelöscht und zurückgeholt): Der Schritt löscht es nicht
+  const back = (el) => d.applyRemoteOp({ op: 'upsert', el: { type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: '', ...el } });
+  d = await desk();
+  d.act(() => d.setEl({ id: 'n', type: 'sticky' }));
+  d.other('n');
+  d.undo();
+  back({ id: 'n', text: 'wieder da' });
+  d.redo();
+  check(d.get('n')?.text === 'wieder da', 'Anlegen wiederholt: Aufgedecktes bleibt');
+  d.undo();
+  check(!!d.get('n'), 'auch danach');
+  d = await desk();
+  d.act(() => ['p', 'q', 'r'].forEach((id) => d.setEl({ id, type: 'sticky' })));
+  d.other('q');
+  d.undo();
+  back({ id: 'q' });
+  d.redo();
+  check(['p', 'q', 'r'].every(d.get), 'drei eingefügt, eines zwischendurch fort');
+  d = await desk();
+  d.put({ id: 'n' });
+  d.deleteEls(['n']);
+  d.undo();
+  d.other('n');
+  d.redo();
+  back({ id: 'n' });
+  d.undo();
+  check(!!d.get('n'), 'Rückgängig eines Löschens löscht nie');
+  // Einer mitgelöschten Linie fehlt nur vorübergehend ein Ende: Sie kommt beim nächsten Mal wieder
+  d = await desk();
+  d.put({ id: 'a' }, { id: 'b' }, line('ab', 'a', 'b'));
+  d.deleteEls(['a']);
+  d.other('b');
+  d.undo();
+  check(!d.get('ab'), 'ohne Ende keine Linie');
+  back({ id: 'b' });
+  d.redo();
+  d.undo();
+  check(ends(d.get('ab')) === 'a-b', 'mit beiden Enden ist sie wieder da');
+  d = await desk();
+  d.put({ id: 'a' }, { id: 'b' });
+  d.act(() => d.setEl(line('ab', 'a', 'b')));
+  d.deleteEls(['ab']);
+  d.other('b');
+  d.undo();
+  back({ id: 'b' });
+  d.undo();
+  d.redo();
+  check(ends(d.get('ab')) === 'a-b', 'auch über zwei Schritte');
+  // Danach löscht sie jemand anders: Dabei bleibt es
+  d.other('ab');
+  d.redo();
+  d.undo();
+  check(!!d.get('a') && !d.get('ab'), 'fremd gelöschte Linie bleibt gelöscht');
+
   // Eine fremde Linie am eigenen neuen Element geht mit und kommt mit ihm wieder
   d = await desk();
   d.put({ id: 'b' });
@@ -171,7 +225,7 @@ async function history() {
     d.updateEl('a', { text });
     d.editor.value = text;
     d.other('a');
-    check(d.offered.length === offer && (!offer || (d.offered[0][0] === text && d.offered[0][1] === 'refused')) && !d.app.editing && /gelöscht/.test(d.last()), 'beim Tippen gelöscht: ' + JSON.stringify(d.offered));
+    check(d.offered.length === offer && (!offer || (d.offered[0][0] === text && d.offered[0][1] === 'gone')) && !d.app.editing && /gelöscht/.test(d.last()), 'beim Tippen gelöscht: ' + JSON.stringify(d.offered));
     d.undo();
     check(!d.get('a'), 'und nicht wieder belebt');
   }

@@ -7025,6 +7025,8 @@
 "Zu lang: Hier sind höchstens {0} Zeichen möglich.": "Demasiado largo: aquí caben como máximo {0} caracteres.",
 "Das Element ist zu groß oder liegt zu weit außen.": "El elemento es demasiado grande o está demasiado lejos.",
 "Nicht übernommener Text": "Texto no aplicado",
+"Dein Text zum Kopieren": "Tu texto para copiar",
+"Die Stelle, an der du geschrieben hast, ist nicht mehr zu sehen. Kopiere hier, was du behalten möchtest.": "El lugar donde estabas escribiendo ya no está visible. Copia aquí lo que quieras conservar.",
 "Dein Text ließ sich nicht vollständig übernehmen, etwa weil jemand das Element gelöscht, verborgen oder gesperrt hat. Kopiere hier, was du behalten möchtest.": "Tu texto no se ha podido aplicar por completo, por ejemplo porque alguien ha eliminado, ocultado o bloqueado el elemento. Copia aquí lo que quieras conservar.",
 "{0} Bilder wurden nicht übernommen: {1}": "{0} imágenes no se han aplicado: {1}",
 "Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.": "Con esto, el texto sería demasiado largo. Copia aquí lo que quieras conservar.",

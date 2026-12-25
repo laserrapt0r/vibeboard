@@ -7025,6 +7025,8 @@
 "Zu lang: Hier sind höchstens {0} Zeichen möglich.": "Too long: at most {0} characters are possible here.",
 "Das Element ist zu groß oder liegt zu weit außen.": "The element is too large or too far out.",
 "Nicht übernommener Text": "Text not applied",
+"Dein Text zum Kopieren": "Your text to copy",
+"Die Stelle, an der du geschrieben hast, ist nicht mehr zu sehen. Kopiere hier, was du behalten möchtest.": "The place where you were writing is no longer visible. Copy what you want to keep from here.",
 "Dein Text ließ sich nicht vollständig übernehmen, etwa weil jemand das Element gelöscht, verborgen oder gesperrt hat. Kopiere hier, was du behalten möchtest.": "Your text could not be fully applied, for example because someone deleted, hid or locked the element. Copy what you want to keep from here.",
 "{0} Bilder wurden nicht übernommen: {1}": "{0} images were not applied: {1}",
 "Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.": "This would have made the text too long. Copy what you want to keep from here.",
