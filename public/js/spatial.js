@@ -57,7 +57,8 @@ export function boxFrom(a, b, square = false) {
 
 // Kleinstes Maß beim Ziehen. Was schon flacher ist (ein waagerechter Strich), behält sein Maß, statt auf 10 zu springen.
 export const leastSide = (was) => Math.min(10, was);
-export const leastScale = (w, h) => Math.max(leastSide(w) / w, leastSide(h) / h);
+// Mit festem Seitenverhältnis: Bei flachen Kästen zählt nur die lange Seite, sonst ließen sie sich nicht verkleinern.
+export const leastScale = (w, h) => (Math.min(w, h) > 10 ? 10 / Math.min(w, h) : Math.min(1, 10 / Math.max(w, h)));
 
 /** Gezogenes Rechteck auf das kleinste Maß bringen; die Seite gegenüber dem Griff bleibt stehen. was: Ausgangsmaß */
 export function atLeast(box, was, handle) {

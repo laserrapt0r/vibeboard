@@ -1578,7 +1578,8 @@ function scaleEl(o, ob, nb, singleCorner, withFont = false) {
   }
   if (o.type === 'comment') return { ...o, x: mx(o.x), y: my(o.y) };
   const n = { ...o, x: mx(o.x), y: my(o.y), w: Math.max(Math.min(4, o.w), o.w * fx), h: Math.max(Math.min(4, o.h), o.h * fy) };
-  if (o.type === 'pen') n.points = o.points.map(([px, py, ...p]) => [px * fx, py * fy, ...p]);
+  // Die Punkte folgen dem Kasten, auch wenn der an seinem kleinsten Maß stehen bleibt
+  if (o.type === 'pen') n.points = o.points.map(([px, py, ...p]) => [px * (n.w / (o.w || 1)), py * (n.h / (o.h || 1)), ...p]);
   if (o.type === 'code') return autoHeight(n);
   const font = (f) => Math.min(MAX_FONT_SIZE, Math.max(6, Math.round(o.fontSize * f * 10) / 10));
   if (o.type === 'text') {
@@ -4345,8 +4346,8 @@ function onMove(e) {
         }
         bw = nw;
         bh = nh;
-      }
-      const nb = atLeast({ x, y, w: bw, h: bh }, ob, k);
+      } else ({ x, y, w: bw, h: bh } = atLeast({ x, y, w: bw, h: bh }, ob, k));
+      const nb = { x, y, w: bw, h: bh };
       const single = drag.origs.length === 1 && k.length === 2;
       for (const o of drag.origs) applyGeom(o, scaleEl(o, ob, nb, single, e.shiftKey));
       // Größenanzeige
@@ -4538,8 +4539,7 @@ function localResize(e, w, s) {
     else if (k.includes('w')) x = o.x + o.w - nw;
     bw = nw;
     bh = nh;
-  }
-  ({ x, y, w: bw, h: bh } = atLeast({ x, y, w: bw, h: bh }, o, k));
+  } else ({ x, y, w: bw, h: bh } = atLeast({ x, y, w: bw, h: bh }, o, k));
   // Neue Mitte in der ungedrehten Lage, zurück in die Welt gedreht
   const m = rotatePoint({ x: x + bw / 2, y: y + bh / 2 }, c0, r);
   const nb = { x: m.x - bw / 2, y: m.y - bh / 2, w: bw, h: bh };
@@ -5412,7 +5412,8 @@ export function pasteElements(list, at) {
 /* Ausrichten, Anordnen, Ebenen, Gruppen                               */
 /* ================================================================== */
 
-// Einheiten zum Ausrichten: Gruppen bleiben zusammen, Frames nehmen ihren Inhalt mit, Kommentare und Linien folgen nicht.
+// Einheiten zum Ausrichten: Gruppen bleiben zusammen, Frames nehmen ihren Inhalt mit, Kommentare folgen nicht.
+// lines: ausgewählte Linien einer Gruppe, die eine eigene Lage haben. Andere Linien richten sich nach ihren Enden (carryLines).
 // each: Was in einem ausgewählten Frame liegt und selbst ausgewählt ist, zählt trotzdem einzeln
 function arrangeUnits(list = selectedEls(), each = false) {
   const free = list.filter((e) => e.type !== 'connector' && e.type !== 'comment' && !isLocked(e));
@@ -5424,7 +5425,18 @@ function arrangeUnits(list = selectedEls(), each = false) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(el);
   }
-  return [...groups.values()].map((els) => ({ els, box: unionRect(els.map(bounds)) }));
+  const lines = new Map();
+  for (const c of list) {
+    if (c.type !== 'connector' || !groups.has(c.groupId) || held.has(c.id) || isLocked(c) || !hasOwnPlace(c)) continue;
+    lines.set(c.groupId, [...(lines.get(c.groupId) || []), c]);
+  }
+  return [...groups].map(([key, els]) => ({ els, lines: lines.get(key) || [] })).map((u) => ({ ...u, box: unitBox(u) }));
+}
+
+// Hülle einer Einheit. Eine Linie, die aus ihr hinausführt, zählt nicht: Sie reicht bis zum fremden Element.
+function unitBox({ els, lines }) {
+  const ids = new Set(els.map((e) => e.id));
+  return unionRect([...els, ...lines.filter((c) => [c.from, c.to].every((e) => !e.id || ids.has(e.id)))].map(bounds));
 }
 
 // Einheiten samt Frame-Inhalt (Gruppen vollständig) und den Linien dazwischen verschieben
@@ -5432,7 +5444,7 @@ function moveUnits(moves) {
   const shifts = new Map(), frames = [];
   for (const { unit, dx, dy } of moves) {
     if (!dx && !dy) continue;
-    for (const el of unit.els) {
+    for (const el of [...unit.els, ...unit.lines]) {
       if (shifts.has(el.id)) continue;
       shifts.set(el.id, { dx, dy });
       if (el.type !== 'frame') continue;
@@ -5883,7 +5895,9 @@ export function matchSize(kind) {
 
 // Lückenlos bzw. mit festem Abstand aneinanderreihen (Reihenfolge nach Lage)
 export function packSel(axis, gap = 0) {
-  const units = arrangeUnits(sizable());
+  let units = arrangeUnits(selectedEls().filter((e) => !e.hidden));
+  // Nur eine Gruppe ausgewählt: Gemeint sind ihre Teile
+  if (units.length === 1) units = units[0].els.map((el) => ({ els: [el], lines: [], box: bounds(el) }));
   if (units.length < 2) return toast(T('Bitte mindestens zwei Elemente auswählen'));
   const [k] = along(axis);
   lineUp(units.sort((a, b) => a.box[k] - b.box[k]), axis, gap);
@@ -5893,19 +5907,20 @@ export function packSel(axis, gap = 0) {
 export function snapSelToGrid() {
   const g = gridSize();
   const r = (v) => Math.round(v / g) * g;
-  const snap = (units) => moveUnits(units.map(({ els }) => {
-    const now = els.map((e) => getEl(e.id));
-    const at = now.length === 1 ? now[0] : unionRect(now.map(bounds));
-    return { unit: { els: now }, dx: r(at.x) - at.x, dy: r(at.y) - at.y };
+  const single = (u) => u.els.length === 1 && !u.lines.length;
+  const fresh = (list) => list.map((e) => getEl(e.id));
+  const snap = (units) => moveUnits(units.map((u) => {
+    const unit = { els: fresh(u.els), lines: fresh(u.lines) };
+    const at = single(unit) ? unit.els[0] : unitBox(unit);
+    return { unit, dx: r(at.x) - at.x, dy: r(at.y) - at.y };
   }));
-  const units = arrangeUnits(sizable(), true), framed = (u) => u.els.some((e) => e.type === 'frame');
+  const units = arrangeUnits(selectedEls().filter((e) => !e.hidden), true), framed = (u) => u.els.some((e) => e.type === 'frame');
   act(() => {
     // Frames zuerst, die größten vorweg: Sie nehmen ihren Inhalt mit, danach rückt daraus, was selbst ausgewählt ist
     units.filter(framed).sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h).forEach((u) => snap([u]));
     snap(units.filter((u) => !framed(u)));
-    for (const { els } of units) {
-      if (els.length > 1) continue;
-      const el = getEl(els[0].id);
+    for (const u of units.filter(single)) {
+      const el = getEl(u.els[0].id);
       setEl(autoHeight(['text', 'code', 'pen'].includes(el.type) ? { ...el } : { ...el, w: Math.max(g, r(el.w)), h: Math.max(g, r(el.h)) }));
     }
   });
@@ -5943,10 +5958,10 @@ export function setGeometry({ x, y, w, h, keepRatio }) {
   const now = (id) => sized.get(id) || getEl(id);
   const b = unionRect(selectedEls().map((e) => elBounds(now(e.id), now)));
   const dx = Number.isFinite(x) ? x - b.x : 0, dy = Number.isFinite(y) ? y - b.y : 0;
-  const lines = selectedEls().filter((c) => c.type === 'connector' && !c.from.id && !c.to.id && !isLocked(c));
+  const lines = selectedEls().filter((c) => c.type === 'connector' && hasOwnPlace(c) && !c.hidden && !isLocked(c));
   act(() => {
-    // Zuerst verschieben, solange feststeht, was in den Frames liegt (ausgewählte freie Verbinder mit), dann die Größe setzen
-    moveUnits([{ unit: { els: [...sel, ...lines] }, dx, dy }]);
+    // Zuerst verschieben, solange feststeht, was in den Frames liegt (ausgewählte Linien mit eigener Lage gehen mit wie beim Ziehen), dann die Größe setzen
+    moveUnits([{ unit: { els: sel, lines }, dx, dy }]);
     if (grows) for (const el of sel) setEl(size(getEl(el.id)));
   });
 }

@@ -52,18 +52,20 @@ async function geometry() {
   const { elBounds, waypointsOf, connectorGeom, rotOf, centerOfBox, rotatePoint, sideAnchor, shapeGeom } = await import('../public/js/render.js');
   const { unionRect, rectContains } = await import('../public/js/util.js');
   const spatial = await import('../public/js/spatial.js');
-  const board = (els, sel) => {
-    const app = { els: new Map(els.map((e) => [e.id, { type: 'shape', shape: 'rect', w: 100, h: 100, ...e }])), sel: new Set(sel), view: { z: 1 }, settings: {} };
+  globalThis.ReviewArea ||= require('../public/js/review-area.js');
+  // Gesperrt sind die Ebene „zu“ und was die Prüfungen in holds festhalten
+  const board = (els, sel, holds = []) => {
+    const said = [], app = { reviewHolds: holds, els: new Map(els.map((e) => [e.id, { type: 'shape', shape: 'rect', w: 100, h: 100, ...e }])), sel: new Set(sel), view: { z: 1 }, settings: {} };
     const getEl = (id) => app.els.get(id), none = () => {}, drag = {};
     const core = require('./limit-cases').fromCore([
       'frameChildren', 'withGroups', 'selectedEls', 'sizable', 'translated', 'resized', 'scaleEl', 'localResize', 'pageOfMovedFrame', 'insideMovedFrames', 'hasOwnPlace', 'carryLines', 'movingWithSel', 'nudge', 'collectForCopy', 'freeLooseEnds',
-      'arrangeUnits', 'moveUnits', 'along', 'lineUp', 'alignSel', 'distributeSel', 'packSel', 'snapSelToGrid', 'setGeometry',
+      'isLocked', 'layerLocked', 'reviewLocked', 'arrangeUnits', 'unitBox', 'moveUnits', 'along', 'lineUp', 'alignSel', 'distributeSel', 'packSel', 'snapSelToGrid', 'setGeometry',
     ], {
       app, drag, guides: [], getEl, setEl: (el) => app.els.set(el.id, el), act: (fn) => fn(), bounds: (e) => elBounds(e, getEl), elBounds, waypointsOf, connectorGeom, rotOf, centerOfBox, unionRect, rectContains, rotatePoint, ...spatial,
-      clone: (o) => JSON.parse(JSON.stringify(o)), isLocked: (e) => !!(e?.locked || e?.modLock), layerLocked: () => false, reviewLocked: () => false, followersOf: () => new Set(), reanchorMoved: none, foldedBelow: () => [], autoHeight: (e) => e,
-      gridSize: () => 20, toast: none, T: String, applyGeom: (o, n) => app.els.set(o.id, n),
+      clone: (o) => JSON.parse(JSON.stringify(o)), layerOf: (e) => (e.layer === 'zu' ? { locked: true } : null), followersOf: () => new Set(), reanchorMoved: none, foldedBelow: () => [], autoHeight: (e) => e,
+      gridSize: () => 20, toast: (m) => said.push(m), T: String, applyGeom: (o, n) => app.els.set(o.id, n),
     });
-    return { ...core, app, drag, get: getEl, at: (id) => [getEl(id).x, getEl(id).y] };
+    return { ...core, app, drag, said, get: getEl, at: (id) => [getEl(id).x, getEl(id).y] };
   };
   const eq = (got, want, msg) => check(JSON.stringify(got) === JSON.stringify(want), `${msg}: ${JSON.stringify(got)}`);
   const line = (id, from, to, waypoints) => ({ id, type: 'connector', from, to, ...(waypoints ? { waypoints } : {}) });
@@ -124,6 +126,56 @@ async function geometry() {
   b.snapSelToGrid();
   eq([b.at('s'), b.at('t'), b.get('s').w, b.at('c'), b.get('c').w], [[0, 0], [49, 11], 195, [320, 0], 100], 'Raster mit Gruppe');
 
+  // Freie Linien einer Gruppe gehen mit und zählen zur Hülle, gesperrte bleiben liegen
+  const group = [{ id: 't', type: 'text', x: 309, y: 20, groupId: 'g' }, { ...line('l', { x: 289, y: 130 }, { x: 489, y: 130 }), groupId: 'g' }];
+  const orders = { Lückenlos: (d) => d.packSel('h', 0), Links: (d) => d.alignSel('left'), Raster: (d) => d.snapSelToGrid() };
+  const lands = { Lückenlos: 100, Links: 0, Raster: 280 };
+  for (const [name, go] of Object.entries(orders)) {
+    b = board([{ id: 'c', x: 0, y: 0 }, ...group], ['c', 't', 'l']);
+    go(b);
+    eq([b.get('l').from.x, b.get('l').to.x, b.at('t')[0], b.get('t').w], [lands[name], lands[name] + 200, lands[name] + 20, 100], `${name}: Gruppe mit freier Linie`);
+    for (const lock of [{ locked: true }, { modLock: true }, { layer: 'zu' }]) {
+      b = board([{ id: 'c', x: 0, y: 0 }, group[0], { ...group[1], ...lock }], ['c', 't', 'l']);
+      go(b);
+      eq([b.get('l').from.x, b.at('t')[0] < 309], [289, true], `${name}: gesperrte Linie der Gruppe bleibt ${JSON.stringify(lock)}`);
+    }
+    b = board([{ id: 'c', x: 0, y: 0 }, ...group], ['c', 't', 'l'], ['l']);
+    go(b);
+    eq(b.get('l').from.x, 289, `${name}: Linie in Prüfung bleibt`);
+  }
+  b = board([{ id: 'c', x: 0, y: 0 }, { ...out, x: 2000 }, group[0], { ...line('l', { id: 't' }, { id: 'o' }, [{ x: 700, y: 300 }]), groupId: 'g' }], ['c', 't', 'l']);
+  b.packSel('h', 0);
+  eq([b.at('t'), b.at('o')], [[100, 20], [2000, 50]], 'eine Linie nach außen macht die Gruppe nicht breiter');
+  // Eine einzelne Gruppe: ihre Teile aneinanderreihen
+  b = board([{ id: 's', x: 0, y: 0, groupId: 'g' }, { id: 't', x: 250, y: 20, groupId: 'g' }], ['s', 't']);
+  b.packSel('h', 10);
+  eq([b.at('t'), b.said], [[110, 20], []], 'Lückenlos in einer Gruppe');
+  b = board([A], ['a']);
+  b.packSel('h', 0);
+  eq(b.said.length, 1, 'ein Element allein: Hinweis');
+
+  // Ebenen- und Prüfungssperre: Linie und Element bleiben liegen, der Rest des Frames wandert
+  const inner = { id: 'i', type: 'frame', x: 20, y: 20, w: 200, h: 350 }, deep = line('d', { id: 'a' }, { x: 100, y: 300 });
+  for (const [name, go] of Object.entries(ways)) {
+    b = board([F, A, B, { ...free, layer: 'zu' }, { ...bent, layer: 'zu' }], ['f']);
+    go(b);
+    eq([b.at('a'), b.get('p').to, b.get('ab').waypoints], [[150, 50], { x: 300, y: 300 }, [{ x: 200, y: 300 }]], `Linien auf gesperrter Ebene (${name})`);
+    b = board([F, { ...A, layer: 'zu' }, B, free], ['f']);
+    go(b);
+    eq([b.at('a'), b.at('b'), b.get('p').to], [[50, 50], [500, 50], { x: 300, y: 300 }], `Element auf gesperrter Ebene (${name})`);
+    b = board([F, inner, A, B, deep], ['f'], ['i']);
+    go(b);
+    eq([b.at('i'), b.at('a'), b.get('d').to, b.at('b')], [[20, 20], [50, 50], { x: 100, y: 300 }, [500, 50]], `geprüfter Frame im Frame (${name})`);
+    // Selbst gewählte Linie nach außen: Ihr freies Ende geht mit, gesperrt nicht
+    const away = line('q', { id: 'a' }, { x: 700, y: 300 });
+    b = board([F, A, away], ['f', 'q']);
+    go(b);
+    eq([b.at('a'), b.get('q').to], [[150, 50], { x: 800, y: 300 }], `gewählte Linie nach außen (${name})`);
+    b = board([F, A, { ...away, locked: true }], ['f', 'q']);
+    go(b);
+    eq(b.get('q').to, { x: 700, y: 300 }, `gesperrte gewählte Linie (${name})`);
+  }
+
   // X und Größe zugleich bei Gedrehtem; nur eine Angabe wie bisher
   b = board([{ id: 'r', x: 30, y: 0, rotation: 90 }], ['r']);
   b.setGeometry({ x: 0, h: 200 });
@@ -144,6 +196,12 @@ async function geometry() {
   eq([Math.round(p.w), p.h < 2], [220, true], 'waagerechter Strich mit Umschalt');
   p = pull(200, 3, 'e', 20, 0, false);
   eq([p.w, p.h, ...p.points[1]].map(Math.round), [220, 3, 220, 3], 'flacher Strich wird nur breiter');
+  p = pull(200, 1, 'e', -100, 0, true);
+  eq([p.w, p.h, ...p.points[1]].map(Math.round), [100, 1, 100, 1], 'flacher Strich lässt sich mit Umschalt verkleinern');
+  p = pull(200, 8, 'e', -100, 0, true);
+  eq([p.w, p.h, ...p.points[1]].map(Math.round), [100, 4, 100, 4], 'auch mit Seitenverhältnis');
+  p = pull(200, 8, 'e', -500, 0, true);
+  eq([p.w, p.h].map(Math.round), [10, 4], 'bis zum Mindestmaß der langen Seite');
   p = pull(200, 100, 'se', -500, -500, false);
   eq([p.w, p.h], [10, 10], 'Mindestmaß bleibt');
   p = pull(200, 100, 'e', -500, 0, true);
