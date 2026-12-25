@@ -342,6 +342,7 @@ async function linkCases() {
   const from = async (host) => {
     sent.length = 0;
     const r = await post('/api/auth/forgot', { login: 'p@example.org' }, { host });
+    for (let i = 0; r.status === 200 && !sent.length && i < 200; i++) await sleep(5); // Die Antwort wartet nicht auf den Link
     auth.rateRefund('forgot:127.0.0.1');
     return [r.status, sent[0]?.[4].url.replace(/token=.*/, 'token=')];
   };
@@ -420,7 +421,18 @@ async function linkCases() {
 
   // Mails zum eigenen Konto gehen an die Person, nicht nur an die Adresse: Nur so kommen sie in ihrer Sprache
   sent.length = 0;
+  // Die Antwort kommt, während der Link noch entsteht: Ihre Dauer verrät nicht, ob es das Konto gibt
+  const make = auth.createToken;
+  let finish;
+  auth.createToken = async (...a) => {
+    await new Promise((r) => (finish = r));
+    return make(...a);
+  };
   assert.strictEqual((await post('/api/auth/forgot', { login: 'p@example.org' })).status, 200);
+  assert.strictEqual(sent.length, 0);
+  auth.createToken = make;
+  finish();
+  for (let i = 0; !sent.length && i < 200; i++) await sleep(5);
   assert.strictEqual(sent[0][0].locale, 'de');
 
   // Unzulässiges neues Kennwort: Der Link gilt weiter, aber keine Minute länger
@@ -702,7 +714,7 @@ async function identityCases() {
   const people = [
     { ...PERSON, id: 5, role: 'admin', email: 'chefin@example.org', external_link_ok: true, password_hash: '!external' }, { ...PERSON, id: 6, role: 'admin', email: 'fest@example.org', password_hash: '!external' },
     { ...PERSON, id: 7, email: 'erika@example.org', password_hash: '!external' }];
-  const links = new Map([['fest-6', 6]]), again = makeDb(0), one = (test) => people.filter(test).map((u) => ({ ...u }));
+  const kept = [], links = new Map([['fest-6', 6]]), again = makeDb(0), one = (test) => people.filter(test).map((u) => ({ ...u }));
   world({ ...others, 'lib/db.js': again, 'lib/settings.js': loose({ get: async () => ({ ...SETTINGS, auth: { provision: 'active' } }) }) });
   again.on(/^SELECT u\.\* FROM user_identities/, (p) => one((u) => u.id === links.get(p[1])));
   again.on(/^SELECT \* FROM users WHERE lower\(email\)/, (p) => one((u) => u.email === p[0].toLowerCase()));
@@ -711,11 +723,12 @@ async function identityCases() {
     people.push({ ...PERSON, id: 9, email: p[1], password_hash: p[2] });
     return one((u) => u.id === 9);
   });
-  again.on(/^UPDATE users SET external_link_ok = false/, (p) => {
-    people.find((u) => u.id === p[0]).external_link_ok = false;
+  again.on(/^UPDATE users SET external_link_ok = external_link_ok AND NOT/, (p) => {
+    if (p[2]) people.find((u) => u.id === p[0]).external_link_ok = false;
     return one((u) => u.id === p[0]);
   });
   again.on(/^UPDATE users SET display_name/, (p) => {
+    kept.push(p[2]);
     people.find((u) => u.id === p[0]).role = p[3];
     return one((u) => u.id === p[0]);
   });
@@ -731,6 +744,36 @@ async function identityCases() {
   assert.strictEqual(await enter('email:fest@example.org', '', { transient: false, emailVerified: false }), 'no_email');
   // Sendet der Anbieter danach gleichbleibende Kennungen, gilt die Freigabe noch
   assert.deepStrictEqual([await enter('fest-5', 'chefin@example.org', { transient: false }), people[0].external_link_ok, links.get('fest-5')], [5, false, 5]);
+
+  // Kennungen, die nie wechseln: Eine zweite zur selben Adresse gehört einer anderen Person, bis die Administration sie zulässt. Dann gilt nur noch sie.
+  const provider = 'oidc', held = () => [...links.keys()].filter((k) => k.startsWith('sub-')).join();
+  people.push({ ...PERSON, id: 11, email: 'anna@example.org', password_hash: '!external' });
+  again.on(/^SELECT 1 FROM user_identities WHERE user_id/, (p) => ([...links.values()].includes(p[0]) ? [{}] : []));
+  again.on(/^DELETE FROM user_identities WHERE user_id = \$1 AND provider = \$2$/, (p) => void [...links].forEach(([k, v]) => v === p[0] && links.delete(k)));
+  const stable = (externalId) => enter(externalId, 'anna@example.org', { provider, stable: true, transient: false });
+  assert.deepStrictEqual([await stable('sub-1'), await stable('sub-1'), await stable('sub-2'), held()], [11, 11, 'other_identity', 'sub-1']);
+  people.find((u) => u.id === 11).external_link_ok = true;
+  assert.deepStrictEqual([await stable('sub-2'), await stable('sub-1'), held()], [11, 'other_identity', 'sub-2'], 'zugelassen: die bisherige Kennung gilt nicht mehr');
+
+  // Eine Anmeldung über einen anderen Dienst verbraucht die Freigabe nicht. Wer bisher über den Pfad im Verzeichnis verknüpft ist, geht zum Merkmal über
+  people.find((u) => u.id === 11).external_link_ok = true;
+  assert.deepStrictEqual([await enter('saml-11', 'anna@example.org', { transient: false }), people.find((u) => u.id === 11).external_link_ok], [11, true]);
+  again.on(/^UPDATE user_identities SET external_id/, (p) => {
+    links.set(p[2], links.get(p[1]));
+    links.delete(p[1]);
+  });
+  people.push({ ...PERSON, id: 12, role: 'admin', email: 'otto@example.org', password_hash: '!external' });
+  links.set('cn=otto', 12);
+  const ldap = (externalId, formerId) => enter(externalId, 'otto@example.org', { provider: 'ldap', stable: true, transient: false, formerId });
+  assert.deepStrictEqual([await ldap('uuid-2', 'cn=anders'), await ldap('uuid-1', 'cn=otto'), links.has('cn=otto'), links.get('uuid-1'), await ldap('uuid-2', 'cn=otto')], ['admin_link', 12, false, 12, 'admin_link']);
+
+  // Die lokale Administration behält ihre Adresse, andere Konten folgen dem Verzeichnis
+  kept.length = 0;
+  for (const [password_hash, role] of [['scrypt$1$1$1$x$y', 'admin'], ['!external', 'admin'], ['scrypt$1$1$1$x$y', 'user']]) {
+    Object.assign(people.find((u) => u.id === 11), { password_hash, role });
+    await enter('sub-2', 'fremd@example.org', { provider, stable: true, transient: false });
+  }
+  assert.deepStrictEqual(kept, ['anna@example.org', 'fremd@example.org', 'fremd@example.org']);
 }
 
 /* ---------------- Benutzerabgleich ---------------- */
@@ -1205,11 +1248,12 @@ async function webhookCases() {
 
 async function guestCases() {
   const db = makeDb(0), sessions = [];
-  let clash = 2, tries = 0;
+  let clash = 2, tries = 0, stands = true;
   world({ 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => ({ collab: { guestLinks: true } }) }), 'lib/boards.js': loose(), 'lib/link-passwords.js': loose(),
     'lib/auth.js': loose({ sha256: (x) => x, randomColor: () => '#123456', invalidateUser() {}, createSession: async (res, req, id) => sessions.push(id) }) });
   db.on(/^SELECT gl\.\*/, () => [{ id: 5, board_id: 'b1', role: 'viewer', expires_at: new Date(Date.now() + 1e6) }]);
   db.on(/^SELECT 1 FROM guest_links/, () => [{}]);
+  db.on(/^SELECT template_link_owner/, () => [{ ok: stands }]);
   db.on(/^SELECT count\(\*\) AS n FROM users/, () => [{ n: 0 }]);
   db.on(/^INSERT INTO users/, () => {
     tries++;
@@ -1218,6 +1262,10 @@ async function guestCases() {
   });
   const join = () => real('lib/guests.js').join('x'.repeat(32), 'Gast', null, {}, {});
   assert.deepStrictEqual([(await join()).boardId, tries, sessions], ['b1', 3, [9]], 'nach einer Verklemmung noch einmal, mit einer Sitzung');
+  stands = false;
+  await assert.rejects(join(), { status: 410 }, 'Konto hinter dem Link währenddessen gesperrt');
+  stands = true;
+  tries = 3;
   await assert.rejects(real('lib/guests.js').join('x'.repeat(32), '\u200b\u3164\u202e', null, {}, {}), { status: 400 }, 'unsichtbarer Name');
   clash = 9;
   await assert.rejects(join(), (e) => e.code === '40P01');

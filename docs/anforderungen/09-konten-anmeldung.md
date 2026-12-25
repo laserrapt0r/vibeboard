@@ -151,6 +151,10 @@
   - Extern angemeldete Sitzungen gelten einstellbar kürzer (Standard: 7 Tage), damit im Verzeichnis gesperrte Personen herausfallen.
   - Geändert in 4.55.1: Ändert sich die Rolle durch eine Gruppe des Anmeldedienstes oder wird ein unbestätigtes Konto übernommen, enden offene Verbindungen zu Boards sofort.
   - Geändert in 4.55.4: Eine E-Mail-Adresse des Anmeldedienstes zählt nur, wenn sie genau eine Adresse ist. Sonst gilt sie als nicht angegeben: Verknüpfte Konten melden sich weiter an und behalten ihre bisherige Adresse, neue entstehen nicht.
+  - Geändert in 4.56.4: Die Adresse eines Administrator-Kontos mit lokalem Kennwort folgt dem Verzeichnis nicht. Sonst ließe sich das Konto über eine dort geänderte Adresse und „Kennwort vergessen“ übernehmen.
+  - Geändert in 4.56.4: Nennen Keycloak oder LDAP zu einer Adresse eine andere gleichbleibende Kennung als die schon verknüpfte, wird die Anmeldung mit einer Meldung abgelehnt: Die Adresse kann neu vergeben sein. Die Administration lässt eine neue Kennung je Konto zu, nach einem Umzug des Dienstes für alle verknüpften Konten zugleich (Administrator-Konten nur einzeln). Mit der neuen endet die bisherige. LDAP-Einträge ohne eigenes Merkmal, Kerberos ohne LDAP und SAML sind ausgenommen, weil ihre Kennungen wechseln können. Trägt die Administration später ein Merkmal ein, gehen über den Pfad verknüpfte Konten bei der nächsten Anmeldung dazu über. Wird eine Kennung ersetzt, enden Sitzungen und Zugriffstokens des Kontos. Offene Freigaben nennt die Übersicht der Administration.
+  - Geändert in 4.56.4: „Externe Verknüpfung lösen“ beendet alle Sitzungen und widerruft die Zugriffstokens des Kontos. Ein Dialog nennt, dass sich das Konto über dieselbe Adresse wieder verknüpft.
+  - Geändert in 4.56.4: Wird ein verknüpftes Konto mit lokalem Kennwort zur Administration ernannt, entscheidet die ernennende Person, ob die Verknüpfung bleibt. Ohne diese Angabe lehnt der Server ab. Eine offene Freigabe für neue Kennungen erlischt beim Ernennen.
 
 ### REQ-AUTH-014 Anmeldung über SAML
 - **Seit:** 4.4.0 · **Priorität:** Kann · **Status:** umgesetzt

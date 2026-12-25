@@ -32,7 +32,7 @@ const openBoard = async (p, url) => {
   await p.goto(url, { waitUntil: 'load' });
   await p.waitForFunction(async () => (await import('/js/core.js')).app.loaded === true, { timeout: 15000 });
 };
-const waitText = (p, text, timeout = 8000) => p.waitForFunction((t) => document.body.innerText.includes(t), { timeout }, text);
+const waitText = (p, text, timeout = 8000) => p.waitForFunction((t) => document.body?.innerText.includes(t), { timeout }, text);
 
 (async () => {
   const b = await launch();

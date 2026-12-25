@@ -13,7 +13,7 @@ const clickTop = (p, text) => p.evaluate((text) => {
   if (!el) throw new Error(`Knopf nicht gefunden: „${text}“`);
   el.click();
 }, text);
-const waitText = (p, text) => p.waitForFunction((t) => document.body.innerText.includes(t), { timeout: 8000 }, text);
+const waitText = (p, text) => p.waitForFunction((t) => document.body?.innerText.includes(t), { timeout: 8000 }, text);
 // Aufruf wie von einem Programm: ohne Browser, ohne Cookie
 const call = async (token, method, path, body) => {
   const r = await fetch(BASE + path, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });

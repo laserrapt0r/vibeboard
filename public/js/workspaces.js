@@ -123,7 +123,7 @@ function editDialog(title, cur, save) {
       }
     } }, h('label', {}, T('Name'), name), h('label', {}, T('Beschreibung (steht oben auf der Übersichtsseite)'), text),
     h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))), { onClose: () => resolve(out) });
-    setTimeout(() => name.focus(), 0);
+    name.focus();
   });
 }
 

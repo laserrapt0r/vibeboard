@@ -23,8 +23,19 @@ Several at once. That allows a gradual migration, and a failed sign-in service l
 **Administrator accounts are never linked automatically**, because a directory entry could otherwise take over admin
 rights. To link one, open user management, choose *Approve for external sign-in*, and sign in externally once.
 
-Name and address follow the directory on every sign-in. The role follows it only for accounts without a local password,
+**A second identity for the same address is refused** (Keycloak, and LDAP with a unique ID attribute). These identities never change, so a new one means that
+the address now belongs to someone else, or that the service was moved. If it is the same person, choose *Allow a new sign-in identity* in user management; the
+previous identity then stops working. If someone else has taken over the address, give the old account a different address first. After moving the service, allow
+new identities for all linked accounts under *Administration → Sign-in → Moving a sign-in service*, and undo this once everyone has signed in; approve
+administrator accounts one by one. Kerberos without LDAP identifies people by their login name: don't reassign login names there.
+This applies per service: the first sign-in through another service still links the account with the same address, so that you can switch services step by step.
+
+Name and address follow the directory on every sign-in, except the address of administrators with a local password: otherwise, whoever can change
+addresses in the directory could take over their account through *Forgot password*. The role follows it only for accounts without a local password,
 so a local emergency administrator can't lose access through a group change. The last administrator is never demoted.
+
+When you make a linked account with a local password an administrator, you decide whether the link stays. *Remove external link* signs the person out
+everywhere and revokes their access tokens. The next external sign-in with the same address links the account again unless it is an administrator.
 
 An existing account whose address was never confirmed is treated as not owned: on linking, its password is removed, so
 whoever registered it can't get in.
@@ -117,6 +128,9 @@ and work with Active Directory only.
 
 For OpenLDAP, adapt the filter, for example `(&(objectClass=inetOrgPerson)(|(uid={login})(mail={login})))`, and set the
 attributes to `entryUUID`, `uid`, `mail`, `cn` and `memberOf`.
+
+Without a permanent identifier, accounts are linked to the DN of the entry. Once you enter an attribute that the directory has, they move to it at the next
+sign-in. If you change from one attribute to another, all identities are new: allow them as described under *A second identity* above.
 
 The username field also decides whom Kerberos signs in, see [below](#kerberos-single-sign-on).
 

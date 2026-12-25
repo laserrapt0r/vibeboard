@@ -15,8 +15,8 @@ test namespace first.
 ## Install
 
 ```bash
-docker build -t registry.example.org/vibeboard:4.56.3 .
-docker push registry.example.org/vibeboard:4.56.3
+docker build -t registry.example.org/vibeboard:4.56.4 .
+docker push registry.example.org/vibeboard:4.56.4
 
 kubectl create namespace vibeboard
 kubectl -n vibeboard create secret generic vibeboard-secrets \
@@ -105,6 +105,9 @@ kubectl -n vibeboard logs job/<job>                                   # says whe
 # Starts the app again. To return to an older version, use its chart and image here.
 helm upgrade board deploy/helm/vibeboard -n vibeboard --reuse-values --set restore.file=
 ```
+
+Afterwards everybody signs in again. Everything else is as it was at the time of the backup: check accounts disabled, passwords and roles changed, and
+shares, access tokens and guest links revoked since then.
 
 Both `pg_dump` formats work (custom and plain SQL). Everything happens in one transaction: if the file is incomplete or a step
 fails, the database stays as it was. The database volume needs room for the old and the new state at the same time. Don't use

@@ -185,6 +185,7 @@ async function overview() {
   const total = (o.users.active || 0) + pending + (o.users.disabled || 0);
   const shown = show(T('Übersicht'), ...credentialNotes(o.credentials),
     o.samlEmailsAssumed ? h('a', { class: 'notice warn', href: '#signin' }, T('🔐 SAML: Bitte prüfe, ob die Adressen deines Anbieters bestätigt sind. Bis dahin gelten sie wie bisher als bestätigt →')) : null,
+    o.openReleases ? h('a', { class: 'notice warn', href: '#signin' }, T`🔐 Konten, für die eine neue Kennung des Anmeldedienstes zugelassen ist: ${o.openReleases}. Nimm das zurück, sobald sich alle angemeldet haben →`) : null,
     o.silentProviders.length ? h('a', { class: 'notice warn', href: '#signin' }, T`🔐 ${o.silentProviders.map((k) => ({ oidc: 'Keycloak (OpenID Connect)', saml: 'SAML' })[k]).join(', ')}: Der Anmeldedienst nennt nicht, wann sich jemand zuletzt ausgewiesen hat (auth_time). Konten ohne lokales Kennwort können deshalb keine Zugriffstokens anlegen und keine Zwei-Faktor-Anmeldung einrichten →`) : null,
     o.legalHolds.large ? h('div', { class: 'notice warn', id: 'holds-large' }, T('Unter Aufbewahrung zurückgehaltene Inhalte brauchen viel Speicherplatz.'), ' ', h('a', { href: '#holds' }, T('Aufbewahrung'))) : null,
     pending ? h('a', { class: 'notice warn', href: '#users' }, pending > 1 ? T`⏳ ${pending} Registrierungen warten auf Freigabe →` : T('⏳ 1 Registrierung wartet auf Freigabe →')) : null,
@@ -261,6 +262,26 @@ async function users() {
   await list.load();
 }
 
+// Ein Konto, das sich über die Adresse verknüpft hat, wird Administration: Soll die Verknüpfung dafür gelten? null: abgebrochen
+function externalChoice(u) {
+  return new Promise((resolve) => {
+    const pick = (v) => {
+      resolve(v);
+      m.close();
+    };
+    const m = modal(T('Verknüpftes Konto zum Admin machen'), h('div', { class: 'form' },
+      h('p', {}, T`${u.displayName} kann sich auch über ${u.providers.map((p) => PROVIDER[p] || p).join(', ')} anmelden. Behältst du die Verknüpfung, gelten die Adminrechte auch dort. Löst du sie, wird die Person überall abgemeldet und braucht ihr lokales Kennwort.`),
+      h('div', { class: 'form-actions' }, h('button', { class: 'btn', onclick: () => pick(null) }, T('Abbrechen')), h('button', { class: 'btn', onclick: () => pick({ unlinkExternal: true }) }, T('Verknüpfung lösen')),
+        h('button', { class: 'btn primary', onclick: () => pick({ keepExternal: true }) }, T('Verknüpfung behalten')))), { onClose: () => resolve(null) });
+  });
+}
+const needsChoice = (u, role) => role === 'admin' && u.role !== 'admin' && u.providers.length && !u.external;
+
+async function setRole(u, role) {
+  const more = needsChoice(u, role) ? await externalChoice(u) : {};
+  if (more) patchUser(u, { role, ...more });
+}
+
 async function patchUser(u, patch, msg) {
   try {
     await api('/api/admin/users/' + u.id, { method: 'PATCH', body: patch });
@@ -296,9 +317,15 @@ function userMenu(anchor, u) {
     u.status === 'active' && !self ? { label: T('Deaktivieren'), icon: 'lock', onClick: () => patchUser(u, { status: 'disabled' }, T('Deaktiviert')) } : null,
     u.status === 'disabled' ? { label: T('Aktivieren'), icon: 'unlock', onClick: () => patchUser(u, { status: 'active' }, T('Aktiviert')) } : null,
     u.disabledBy === 'scim' ? { label: T('Sperre übernehmen'), icon: 'lock', onClick: () => patchUser(u, { status: 'disabled' }, T('Nur die Administration kann dieses Konto jetzt wieder aktivieren')) } : null,
-    !self ? { label: u.role === 'admin' ? T('Adminrechte entziehen') : T('Zum Admin machen'), icon: 'settings', onClick: () => patchUser(u, { role: u.role === 'admin' ? 'user' : 'admin' }) } : null,
+    !self ? { label: u.role === 'admin' ? T('Adminrechte entziehen') : T('Zum Admin machen'), icon: 'settings', onClick: () => setRole(u, u.role === 'admin' ? 'user' : 'admin') } : null,
     u.role === 'admin' && !u.providers.length ? { label: u.externalLinkOk ? T('Externe Anmeldung nicht mehr freigeben') : T('Für externe Anmeldung freigeben'), icon: 'link', onClick: () => patchUser(u, { allowExternalLink: !u.externalLinkOk }, u.externalLinkOk ? T('Freigabe zurückgenommen') : T('Bei der nächsten externen Anmeldung mit dieser Adresse wird das Konto verknüpft')) } : null,
-    u.providers.length && !u.external ? { label: T('Externe Verknüpfung lösen'), icon: 'unlock', onClick: () => patchUser(u, { unlinkExternal: true }, T('Verknüpfung gelöst')) } : null,
+    u.providers.some((p) => ['oidc', 'ldap'].includes(p)) ? { label: u.externalLinkOk ? T('Neue Kennung des Anmeldedienstes nicht mehr zulassen') : T('Neue Kennung des Anmeldedienstes zulassen'), icon: 'link', onClick: async () => {
+      if (u.externalLinkOk) return patchUser(u, { allowExternalLink: false }, T('Freigabe zurückgenommen'));
+      if (await confirmDialog(T('Neue Kennung zulassen'), T`Wer sich als Nächstes extern mit der Adresse ${u.email} und einer neuen Kennung anmeldet, erhält dieses Konto mit allen Boards und Notizen. Die bisherige Kennung gilt dann nicht mehr. Nur zulassen, wenn es dieselbe Person ist. Hat jemand anderes die Adresse übernommen, gib diesem Konto zuerst eine andere Adresse.`, T('Zulassen'), true)) patchUser(u, { allowExternalLink: true }, T('Neue Kennung zugelassen'));
+    } } : null,
+    u.providers.length && !u.external ? { label: T('Externe Verknüpfung lösen'), icon: 'unlock', onClick: async () => {
+      if (await confirmDialog(T('Externe Verknüpfung lösen'), u.role === 'admin' ? T`${u.displayName} wird überall abgemeldet, Zugriffstokens werden widerrufen. Danach gilt nur noch das lokale Kennwort.` : T`${u.displayName} wird überall abgemeldet, Zugriffstokens werden widerrufen. Bei der nächsten externen Anmeldung mit der Adresse ${u.email} wird das Konto wieder verknüpft. Soll das nicht geschehen, ändere zuerst die Adresse.`, T('Lösen'), true)) patchUser(u, { unlinkExternal: true }, T('Verknüpfung gelöst'));
+    } } : null,
     { label: T('Profilbild und Beschreibung entfernen'), icon: 'eyeOff', onClick: async () => {
       if (!(await confirmDialog(T('Profilbild und Beschreibung entfernen'), T`Profilbild und Kurzbeschreibung von ${u.displayName} werden gelöscht. Die Person kann beides neu angeben.`, T('Entfernen'), true))) return;
       try {
@@ -355,6 +382,16 @@ async function createUser() {
   setTimeout(() => username.focus(), 0);
 }
 
+async function releaseAll(provider, name, allow) {
+  if (allow && !(await confirmDialog(T('Neue Kennungen zulassen'), T`Wer sich danach über ${name} mit der Adresse eines verknüpften Kontos anmeldet, erhält dieses Konto, auch mit einer neuen Kennung. Nur nach einem Umzug des Dienstes verwenden.`, T('Zulassen'), true))) return;
+  try {
+    const { count } = await api(`/api/admin/identities/${provider}/release`, { method: 'POST', body: { allow } });
+    toast(allow ? T`Neue Kennungen zugelassen, Konten: ${count}` : T`Freigabe zurückgenommen, Konten: ${count}`, 5000);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
 function editUser(u) {
   const self = u.id === me.id; // eigene Rolle/Status nicht hier ändern (Selbstaussperrung)
   const err = errorBox();
@@ -366,8 +403,10 @@ function editUser(u) {
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     err.hide();
+    const more = !self && needsChoice(u, role.value) ? await externalChoice(u) : {};
+    if (!more) return;
     try {
-      await api('/api/admin/users/' + u.id, { method: 'PATCH', body: { displayName: display.value, email: email.value, ...(self ? {} : { role: role.value, ...(status.value !== u.status ? { status: status.value } : {}) }), ...(pw.value ? { password: pw.value } : {}) } });
+      await api('/api/admin/users/' + u.id, { method: 'PATCH', body: { ...more, displayName: display.value, email: email.value, ...(self ? {} : { role: role.value, ...(status.value !== u.status ? { status: status.value } : {}) }), ...(pw.value ? { password: pw.value } : {}) } });
       m.close();
       toast(T('Gespeichert'));
       relist('users');
@@ -742,6 +781,10 @@ async function signin() {
     adField(T('Bei der ersten externen Anmeldung'), a.provision, T('Hat jemand bereits ein Konto mit derselben E-Mail-Adresse, wird es verknüpft. Administrator-Konten nur nach Freigabe in der Benutzerverwaltung.')),
     adField(T('Gültigkeit externer Sitzungen (Stunden)'), a.sessionHours, T('Im Verzeichnis gesperrte Personen fallen spätestens nach dieser Zeit heraus.')),
     adField(T('Anmeldeseite direkt weiterleiten'), a.autoSso, T('Mit ?local=1 an der Adresse /login bleibt die Anmeldeseite erreichbar.'))),
+  h('fieldset', {}, h('legend', {}, T('Umzug eines Anmeldedienstes')),
+    h('p', { class: 'muted small' }, T('Nennt ein Dienst zu einer Adresse eine andere Kennung als bisher, lehnt vibeboard die Anmeldung ab: Die Adresse könnte jetzt jemand anderem gehören. Nach einem Umzug des Dienstes sind alle Kennungen neu. Lass sie dann für alle verknüpften Konten zu und nimm das zurück, sobald sich alle angemeldet haben. Administrator-Konten gibst du einzeln in der Benutzerverwaltung frei.')),
+    ...[['oidc', 'Keycloak'], ['ldap', 'LDAP']].map(([id, name]) => h('div', { class: 'form-row' }, h('span', {}, name),
+      h('button', { type: 'button', class: 'btn small', onclick: () => releaseAll(id, name, true) }, T('Neue Kennungen zulassen')), h('button', { type: 'button', class: 'btn small', onclick: () => releaseAll(id, name, false) }, T('Zurücknehmen'))))),
   h('fieldset', {}, h('legend', {}, 'Keycloak (OpenID Connect)'),
     h('label', { class: 'check' }, o.enabled, T('Anmeldung über Keycloak einschalten')),
     h('p', { class: 'muted small' }, T`Client in Keycloak mit Standard Flow anlegen. Gültige Weiterleitung: ${(location.origin)}/api/auth/oidc/callback · nach der Abmeldung: ${location.origin}/login`),

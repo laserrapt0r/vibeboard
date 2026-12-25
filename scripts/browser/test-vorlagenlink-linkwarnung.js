@@ -25,7 +25,7 @@ const openBoard = async (p, url) => {
   await p.waitForFunction(async () => (await import('/js/core.js')).app.loaded === true, { timeout: 15000 });
 };
 // Wartet, bis der Text irgendwo steht. Kommt er nicht, schlägt der Test an dieser Stelle fehl
-const waitText = (p, text, timeout = 10000) => p.waitForFunction((t) => document.body.innerText.includes(t), { timeout }, text);
+const waitText = (p, text, timeout = 10000) => p.waitForFunction((t) => document.body?.innerText.includes(t), { timeout }, text);
 // Knopf im obersten Dialog
 const topButton = async (p, text) => {
   await p.waitForFunction((t) => [...([...document.querySelectorAll('.modal-back')].pop()?.querySelectorAll('button') || [])].some((b) => b.textContent.trim() === t && !b.disabled), { timeout: 10000 }, text);
@@ -116,7 +116,7 @@ const noModal = (p) => p.waitForFunction(() => !document.querySelector('.modal-b
     let down = '/api/auth/me';
     const fail = (r) => (r.url().endsWith(down) ? r.respond({ status: 503, contentType: 'application/json', body: '{"error":"gestört"}' }) : r.continue());
     B.on('request', fail);
-    const again = () => B.waitForFunction(() => [...document.querySelectorAll('button')].some((x) => x.textContent === 'Erneut versuchen') && document.body.innerText.includes('gestört'), { timeout: 15000 });
+    const again = () => B.waitForFunction(() => [...document.querySelectorAll('button')].some((x) => x.textContent === 'Erneut versuchen') && document.body?.innerText.includes('gestört'), { timeout: 15000 });
     const retry = () => B.evaluate(() => [...document.querySelectorAll('button')].find((x) => x.textContent === 'Erneut versuchen').click());
     await B.goto(link, { waitUntil: 'load' });
     await again();

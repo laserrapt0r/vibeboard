@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, formerOwners, linkedAccounts, laterAnonymous]) {
     try {
       await run(ctx);
     } catch (e) {
@@ -545,6 +545,137 @@ async function cutLists({ check, make, db, ownBoard, admin, PASSWORD }) {
   for (const n of ['Zimmer', 'Özdemir', 'Ärzte']) await p.json('POST', '/api/teams', { name: `Team ${n}` });
   const teams = (await p.json('GET', '/api/teams')).teams?.map((t) => t.name).join();
   check(teams === 'Team Ärzte,Team Özdemir,Team Zimmer', `Sortierung der Teams: ${teams}`);
+}
+
+/* ---- Gastlinks und Einbettungen gelten nur, solange die erstellende Person das Board verwaltet ---- */
+async function formerOwners({ BASE, admin, check, make, db, ownBoard, Person }) {
+  const chief = await make('daten-links-chef'), co = await make('daten-links-mit'), next = await make('daten-links-neu');
+  const { id, url } = await ownBoard(chief, 'Links nach außen');
+  const embed = async (token) => (await fetch(`${BASE}/api/embed`, { headers: { 'X-Embed-Token': token } })).status;
+  const open = async (p, name) => {
+    const { token } = await p.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 }), guest = new Person(name);
+    await guest.json('POST', '/api/guest/join', { token, name: 'Gast', consent: true });
+    return { token, guest, embedded: (await p.json('POST', `${url}/embeds`, {})).token };
+  };
+  // Einbettung, Beitritt, schon beigetretener Gast
+  const state = async (l) => [await embed(l.embedded), (await new Person('daten-links-probe').call('POST', '/api/guest/join', { token: l.token, name: 'Neu', consent: true })).status, (await l.guest.call('GET', url)).status];
+  const works = (x) => x[0] === 200 && x[1] < 300 && x[2] === 200, dead = (x) => x.every((s) => s >= 400);
+  const collab = (values) => admin.json('PUT', '/api/admin/settings', { collab: values });
+  await collab({ boardEmbeds: true, boardEmbedSites: 'intranet.example.org' });
+  const own = await open(chief, 'daten-links-gast');
+  let last = null;
+  for (const [what, end] of [
+    ['herabgestuft', () => chief.json('PATCH', `${url}/members/${co.uid}`, { role: 'editor' })],
+    ['entfernt', () => chief.json('DELETE', `${url}/members/${co.uid}`)],
+    ['gesperrt', () => admin.json('PATCH', `/api/admin/users/${co.uid}`, { status: 'disabled' })],
+  ]) {
+    await chief.call('POST', `${url}/members`, { email: co.email, role: 'editor', notify: false });
+    await chief.json('PATCH', `${url}/members/${co.uid}`, { role: 'owner' });
+    const links = last = await open(co, `daten-links-${what}`), before = await state(links);
+    await end();
+    const after = await state(links);
+    check(works(before) && dead(after), `Links nach außen: ${what} → ${before} ${after}`);
+  }
+  // Wieder entsperrt: Was nur ruhte, gilt wieder, die Gäste von vorher sind abgemeldet. Beendetes bleibt beendet.
+  await admin.json('PATCH', `/api/admin/users/${co.uid}`, { status: 'active' });
+  const left = (await db.query(`SELECT token_hash FROM guest_links WHERE board_id = $1 AND created_by = $2 AND revoked_at IS NULL UNION ALL SELECT token_hash FROM board_embeds WHERE board_id = $1 AND created_by = $2 AND revoked_at IS NULL`, [id, co.uid])).rows.length;
+  const awake = await state(last);
+  check(left === 2 && awake[0] === 200 && awake[1] < 300 && awake[2] >= 400, `Links nach außen: nach dem Entsperren → ${left} ${awake}`);
+  check(works(await state(own)), 'Links nach außen: Gegenprobe, die der Besitzerin enden mit');
+  // Wer das Board abgibt, gibt die Links mit ab
+  await chief.json('POST', `${url}/members`, { email: next.email, role: 'editor', notify: false });
+  await chief.json('POST', `${url}/owner`, { userId: next.uid });
+  await db.query('DELETE FROM board_members WHERE board_id = $1 AND user_id = $2', [id, chief.uid]);
+  check(works(await state(own)), 'Links nach außen: enden beim Übertragen des Boards');
+  await admin.json('DELETE', `/api/admin/users/${chief.uid}`);
+  check(works(await state(own)), 'Links nach außen: enden mit dem Konto, das das Board abgegeben hat');
+  // Wird ein Konto gelöscht, enden seine Links, auch wenn das Board weiterlebt
+  await admin.json('DELETE', `/api/admin/users/${next.uid}`);
+  const heir = await db.one('SELECT owner_id::text AS o, (SELECT count(*)::int FROM guest_links WHERE board_id = b.id AND revoked_at IS NULL AND created_by IS DISTINCT FROM $2) AS links FROM boards b WHERE id = $1', [id, co.uid]);
+  check(heir.o === co.uid && heir.links === 0 && dead(await state(own)), `Links nach außen: überleben das Konto → ${JSON.stringify(heir)}`);
+  await admin.json('DELETE', `/api/admin/users/${co.uid}?boards=delete`);
+  await collab({ boardEmbeds: false, boardEmbedSites: '' });
+}
+
+/* ---- Mit einem Anmeldedienst verknüpfte Konten ---- */
+async function linkedAccounts({ BASE, admin, check, make, db, PASSWORD }) {
+  const p = await make('daten-verknuepft'), at = `/api/admin/users/${p.uid}`;
+  const link = () => db.query(`INSERT INTO user_identities (provider, external_id, user_id) VALUES ('oidc', 'daten-verknuepft', $1)`, [p.uid]);
+  const row = () => db.one(`SELECT role, external_link_ok AS ok, (SELECT count(*)::int FROM user_identities WHERE user_id = u.id) AS links FROM users u WHERE id = $1`, [p.uid]);
+  const release = (allow, who = admin, provider = 'oidc') => who.call('POST', `/api/admin/identities/${provider}/release`, { allow });
+  await link();
+  check((await release(true, p)).status === 403 && (await release(true, admin, 'anders')).status === 404 && !(await row()).ok, 'Verknüpfung: Freigabe für alle ohne Recht oder Dienst');
+  check(JSON.parse((await release(true)).text).count >= 1 && (await row()).ok, 'Verknüpfung: Freigabe für alle');
+  check((await admin.json('GET', '/api/admin/overview')).openReleases >= 1, 'Verknüpfung: offene Freigaben fehlen in der Übersicht');
+  await release(false);
+  check(!(await row()).ok, 'Verknüpfung: Freigabe zurücknehmen');
+  await release(true);
+  const silent = await admin.call('PATCH', at, { role: 'admin' });
+  check(silent.status === 409 && silent.text.includes('external_linked') && (await row()).role === 'user', `Verknüpfung: ohne Entscheidung ernannt → ${silent.status}`);
+  const kept = await admin.call('PATCH', at, { role: 'admin', keepExternal: true }), now = await row();
+  check(kept.status === 200 && now.role === 'admin' && now.links === 1 && !now.ok, `Verknüpfung: behalten → ${kept.status} ${JSON.stringify(now)}`);
+  await release(true);
+  check(!(await row()).ok, 'Verknüpfung: Freigabe für alle erfasst die Administration');
+  await admin.json('PATCH', at, { role: 'user' });
+
+  // Lösen meldet überall ab, auch Zugriffstokens, und nimmt eine offene Freigabe zurück
+  await release(true);
+  const tokens = require('../lib/api-tokens'), { token } = await tokens.create(await db.one('SELECT * FROM users WHERE id = $1', [p.uid]), { name: 'Daten', scope: 'read' });
+  const api = async () => (await fetch(`${BASE}/api/v1/boards`, { headers: { Authorization: `Bearer ${token}` } })).status, me = async () => (await p.call('GET', '/api/boards')).status;
+  await p.json('POST', '/api/auth/login', { login: p.email, password: PASSWORD });
+  const before = [await me(), await api()];
+  await admin.json('PATCH', at, { unlinkExternal: true });
+  const after = [await me(), await api(), (await row()).links, (await row()).ok];
+  check(before.join() === '200,200' && after.join() === '401,401,0,false', `Verknüpfung lösen → ${before} ${after}`);
+}
+
+/* ---- Nachträglich anonym: Eine Version von davor bringt keinen Namen zurück ---- */
+async function laterAnonymous({ check, make, db, ownBoard }) {
+  const p = await make('daten-anonym-chef'), writer = await make('daten-anonym-schreibt');
+  const { id, url } = await ownBoard(p, 'Nachträglich anonym');
+  await p.json('POST', `${url}/members`, { email: writer.email, role: 'editor', notify: false });
+  const connect = async (who, at = url) => {
+    const client = `daten${crypto.randomBytes(6).toString('hex')}`;
+    await who.call('GET', `${at}/events?client=${client}&transport=poll&incognito=1`);
+    return (...ops) => who.json('POST', `${at}/ops`, { clientId: client, ops });
+  };
+  const note = (n, x) => ({ op: 'upsert', el: { id: n, type: 'sticky', x, y: 0, w: 100, h: 100, text: n === 'leer' ? '' : `Beitrag ${n}`, author: writer.name, z: 1 } });
+  const chief = await connect(p), write = await connect(writer);
+  await write(note('leer', 400));
+  await chief({ op: 'privateMode', active: true });
+  await write(note('p1', 0), note('p2', 200));
+  const { id: vid } = await p.json('POST', `${url}/versions`, { label: 'mit Namen' });
+  const names = (text) => text.includes('daten-anonym-schreibt');
+  const old = (await db.one('SELECT data FROM board_versions WHERE id = $1', [vid])).data;
+  check(['leer', 'p1', 'p2'].every((n) => names(JSON.stringify(old.find((e) => e.id === n)))), 'Nachträglich anonym: Gegenprobe, die Version nennt niemanden');
+  await write({ op: 'delete', id: 'p2' });
+  await chief({ op: 'privateMode', active: true, anonymous: true });
+  await write({ op: 'patch', id: 'leer', set: { text: 'später beschrieben' }, unset: [] });
+  await chief({ op: 'privateMode', active: false });
+  const rows = async (board) => JSON.stringify((await db.query('SELECT data FROM elements WHERE board_id = $1', [board])).rows);
+  const { id: twin } = await p.json('POST', `${url}/versions/${vid}/copy`, {});
+  const copy = await rows(twin);
+  check(copy.includes('"id":"leer"') && !names(copy), `Nachträglich anonym: Kopie der Version → ${copy.slice(0, 400)}`);
+  await p.json('POST', `${url}/versions/${vid}/restore`, {});
+  await p.json('POST', `${url}/versions`, {}); // speichert den Stand
+  const stored = await rows(id);
+  check(stored.includes('Beitrag p2') && !names(stored), `Nachträglich anonym: Wiederherstellen → ${stored.slice(0, 400)}`);
+
+  // Auch wenn alles Anonyme inzwischen gelöscht ist
+  const b = await ownBoard(p, 'Anonym und gelöscht');
+  await p.json('POST', `${b.url}/members`, { email: writer.email, role: 'editor', notify: false });
+  const lead = await connect(p, b.url), add = await connect(writer, b.url);
+  await lead({ op: 'privateMode', active: true });
+  await add(note('p1', 0));
+  const { id: first } = await p.json('POST', `${b.url}/versions`, { label: 'mit Namen' });
+  await lead({ op: 'privateMode', active: true, anonymous: true });
+  await lead({ op: 'privateMode', active: false });
+  await lead({ op: 'delete', id: 'p1' });
+  await db.query('DELETE FROM board_versions WHERE board_id = $1 AND id <> $2', [b.id, first]);
+  await p.json('POST', `${b.url}/versions/${first}/restore`, {});
+  await p.json('POST', `${b.url}/versions`, {});
+  const again = await rows(b.id);
+  check(again.includes('Beitrag p1') && !names(again), `Nachträglich anonym: nach dem Löschen → ${again.slice(0, 400)}`);
 }
 
 module.exports = { dataCases };

@@ -25,7 +25,7 @@ const openBoard = async (p, url) => {
   await p.waitForFunction(async () => (await import('/js/core.js')).app.loaded === true, { timeout: 15000 });
 };
 // Wartet, bis der Text irgendwo steht. Kommt er nicht, schlägt der Test an dieser Stelle fehl
-const waitText = (p, text, timeout = 10000) => p.waitForFunction((t) => document.body.innerText.includes(t), { timeout }, text);
+const waitText = (p, text, timeout = 10000) => p.waitForFunction((t) => document.body?.innerText.includes(t), { timeout }, text);
 // Knopf im obersten Dialog
 const topButton = async (p, text) => {
   await p.waitForFunction((t) => [...([...document.querySelectorAll('.modal-back')].pop()?.querySelectorAll('button') || [])].some((b) => b.textContent.trim() === t && !b.disabled), { timeout: 10000 }, text);

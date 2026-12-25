@@ -588,6 +588,53 @@ const SEEDS = {
     await c.query('DELETE FROM legal_holds WHERE id = $1', [hold]);
     await c.query(`DELETE FROM boards WHERE id = 'b49'`);
     await c.query('DELETE FROM users WHERE id = 949');
+    // Bestand für 50: Links der Besitzerin, eines früheren Mitbesitzers, einer Person, die das Board übertragen hat, und ohne Person
+    await c.query(`INSERT INTO users (id, username, email, password_hash, role) SELECT n, 'l' || n, 'l' || n || '@example.org', 'scrypt$16384$8$1$x$y', 'user' FROM unnest(ARRAY[501, 502, 503]) n`);
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b50', 'Links', 501)`);
+    await c.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ('b50', 502, 'viewer'), ('b50', 503, 'editor')`);
+    for (const by of [501, 502, 503, null]) {
+      await c.query(`INSERT INTO guest_links (board_id, token_hash, role, created_by, expires_at) VALUES ('b50', 'g50-' || COALESCE($1::text, 'leer'), 'viewer', $1::bigint, now() + interval '1 day')`, [by]);
+      await c.query(`INSERT INTO board_embeds (board_id, token_hash, created_by) VALUES ('b50', 'e50-' || COALESCE($1::text, 'leer'), $1::bigint)`, [by]);
+    }
+    await c.query(`INSERT INTO audit_log (event, user_id, details, at) VALUES ('board_owner_transferred', 501, '{"board": "b50", "from": "503"}', now() + interval '1 second')`);
+  },
+  50: async (c) => {
+    const open = async () => (await c.query(`SELECT string_agg(split_part(token_hash, '-', 1) || created_by, ',' ORDER BY token_hash) AS x FROM (SELECT token_hash, created_by, revoked_at FROM guest_links WHERE board_id = 'b50'
+      UNION ALL SELECT token_hash, created_by, revoked_at FROM board_embeds WHERE board_id = 'b50') l WHERE revoked_at IS NULL`)).rows[0].x;
+    const is = async (want, what) => {
+      const got = await open();
+      if (got !== want) throw new Error(`Links im Namen eines Boards, ${what}: ${got}`);
+    };
+    const link = (by) => c.query(`WITH g AS (INSERT INTO guest_links (board_id, token_hash, role, created_by, expires_at) VALUES ('b50', 'g50-' || clock_timestamp(), 'viewer', $1, now() + interval '1 day'))
+      INSERT INTO board_embeds (board_id, token_hash, created_by) VALUES ('b50', 'e50-' || clock_timestamp(), $1)`, [by]);
+    const role = (r) => c.query(`UPDATE board_members SET role = $1 WHERE board_id = 'b50' AND user_id = 502`, [r]);
+    await is('e50501,e50501,g50501,g50501', 'Bestand');
+    await c.query(`UPDATE guest_links SET revoked_at = now() WHERE board_id = 'b50'`);
+    await c.query(`UPDATE board_embeds SET revoked_at = now() WHERE board_id = 'b50'`);
+    for (const [what, end] of [['herabgestuft', () => role('editor')], ['entfernt', () => c.query(`DELETE FROM board_members WHERE board_id = 'b50' AND user_id = 502`)], ['gelöscht', () => c.query('DELETE FROM users WHERE id = 502')]]) {
+      await c.query(`UPDATE users SET status = 'active' WHERE id = 502`);
+      await c.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ('b50', 502, 'owner') ON CONFLICT (board_id, user_id) DO UPDATE SET role = 'owner'`);
+      await link(502);
+      await is('e50502,g50502', `vor „${what}“`);
+      await end();
+      await is(null, what);
+    }
+    // Gesperrt: Links ruhen nur. Wird das Board dann übertragen, enden sie.
+    await link(501);
+    await c.query(`UPDATE users SET status = 'disabled' WHERE id = 501`);
+    await is('e50501,g50501', 'gesperrt');
+    await c.query(`UPDATE boards SET owner_id = 503 WHERE id = 'b50'`);
+    await is(null, 'gesperrt und übertragen');
+    await c.query(`UPDATE users SET status = 'active' WHERE id = 501`);
+    await c.query(`UPDATE boards SET owner_id = 501 WHERE id = 'b50'`);
+    // Wer das Board abgibt, gibt die Links mit ab
+    await link(501);
+    await c.query(`UPDATE boards SET owner_id = 503 WHERE id = 'b50'`);
+    await c.query('DELETE FROM users WHERE id = 501');
+    await is('e50503,g50503', 'übertragen');
+    await c.query(`DELETE FROM boards WHERE id = 'b50'`);
+    await c.query('DELETE FROM users WHERE id = 503');
+    await c.query(`DELETE FROM audit_log WHERE details->>'board' = 'b50'`);
   },
 };
 

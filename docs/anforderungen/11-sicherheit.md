@@ -38,6 +38,7 @@ BSI IT-Grundschutz.
   - Geändert in 4.15.0: Die Meldung bei zu vielen Versuchen nennt die Wartezeit in Minuten. Anmeldung und Gastbeitritt zählen nur noch Fehlversuche, gleichzeitige Rateversuche werden trotzdem vorab gezählt.
   - Geändert in 4.55.3: Anmeldeversuche zählen zusätzlich je Netz, bei IPv6 also nicht nur je einzelner Adresse. Die Zahl begonnener Anmeldungen über andere Dienste ist begrenzt.
   - Geändert in 4.55.4: Das Bestätigen einer neuen E-Mail-Adresse mit Kennwort ist auf 10 Versuche je Konto in 15 Minuten begrenzt. Bei LDAP verrät auch die Dauer einer abgelehnten Anmeldung nicht, ob es den Namen gibt.
+  - Geändert in 4.56.4: „Kennwort vergessen“ antwortet, ohne auf das Anlegen des Links zu warten. Die Dauer der Antwort verrät damit nicht, ob es das Konto gibt.
 
 ### REQ-SEC-005 CSRF-Schutz
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt

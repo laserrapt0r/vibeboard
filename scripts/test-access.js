@@ -5495,7 +5495,7 @@ async function boardClasses(people) {
   const valid = async () => (await db.one('SELECT count(*)::int AS n FROM guest_links WHERE board_id = $1 AND revoked_at IS NULL', [race.id])).n;
   try {
     await c.query('BEGIN');
-    await c.query(`INSERT INTO guest_links (board_id, token_hash, role, expires_at) VALUES ($1, 'wettlauf', 'viewer', now() + interval '1 day')`, [race.id]);
+    await c.query(`INSERT INTO guest_links (board_id, token_hash, role, expires_at, created_by) VALUES ($1, 'wettlauf', 'viewer', now() + interval '1 day', $2)`, [race.id, people.ids.owner]);
     const tighten = admin.call('PATCH', `${base}/${odd.id}`, { noGuests: true });
     await blocked('Verschärfen auf einen halbfertigen Link');
     // Andere Boards sind währenddessen nicht gesperrt

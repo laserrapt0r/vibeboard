@@ -693,6 +693,8 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
   docker compose up -d                                                       # redémarrer, sauf pour revenir à une version antérieure
   ```
 
+  Ensuite, tout le monde se reconnecte. Pour le reste, c'est l'état de la sauvegarde qui s'applique : vérifiez les comptes bloqués, les mots de passe
+  et rôles modifiés ainsi que les partages, jetons d'accès et liens d'invité révoqués depuis.
   Les deux formats de `pg_dump` conviennent. Si le fichier est incomplet ou si une étape échoue, la base de données reste inchangée.
   L'ancien et le nouvel état occupent le disque en même temps. Pour revenir à une version antérieure, restaurez d'abord la sauvegarde
   avec la nouvelle version, puis démarrez à la place l'ancienne

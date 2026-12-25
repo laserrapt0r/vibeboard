@@ -17,8 +17,8 @@ Kubernetes 1.33. They haven't been run on a live cluster yet, so try them in a t
 
 ```bash
 # 1. Build and push the image
-docker build -t registry.example.org/vibeboard:4.56.3 .
-docker push registry.example.org/vibeboard:4.56.3
+docker build -t registry.example.org/vibeboard:4.56.4 .
+docker push registry.example.org/vibeboard:4.56.4
 
 # 2. Adapt: image in kustomization.yaml, PUBLIC_URL in configmap.yaml, host names in ingress.yaml
 
@@ -76,6 +76,9 @@ kubectl -n vibeboard logs -f job/vibeboard-restore --pod-running-timeout=5m   # 
 kubectl -n vibeboard delete job vibeboard-restore
 kubectl -n vibeboard scale deployment/vibeboard --replicas=1       # start the app
 ```
+
+Afterwards everybody signs in again. Everything else is as it was at the time of the backup: check accounts disabled, passwords and roles changed, and
+shares, access tokens and guest links revoked since then.
 
 Both `pg_dump` formats work (custom and plain SQL). Everything happens in one transaction: if the file is incomplete or a step
 fails, the database stays as it was. The database volume needs room for the old and the new state at the same time. To return to an older version, apply its manifests instead of the last command.

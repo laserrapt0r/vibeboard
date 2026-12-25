@@ -82,6 +82,7 @@
   - Geändert in 4.22.0: Jeder Gastlink kann ein Kennwort haben. Die Beitrittsseite nennt dann den Namen des Boards nicht ([REQ-BOARD-017](#req-board-017-kennwort-für-links)).
   - Geändert in 4.55.1: Zu welchem Team ein Board gehört, erfahren nur Mitglieder des Teams und der Besitzer, auch in der Übersicht und im Feed.
   - Geändert in 4.55.2: Wechselt ein Gast zu einem anderen Gastlink, entfällt sein bisheriger Zugang erst, wenn der Beitritt gelungen ist. Die Höchstzahl je Link gilt auch bei gleichzeitigen Beitritten.
+  - Geändert in 4.56.4: Gastlinks gelten nur, solange die Person, die sie erstellt hat, Besitzer oder Mitbesitzer ist. Wird sie entfernt, herabgestuft oder gelöscht, enden sie endgültig. Ist ihr Konto gesperrt, ruhen sie, bis es wieder aktiv ist. Gäste darüber werden in jedem dieser Fälle sofort abgemeldet. Überträgt sie den Besitz, gehen sie auf die neue Person über; war ihr Konto da schon gesperrt, enden sie ([REQ-BOARD-012](#req-board-012-besitz-übertragen)).
 
 ### REQ-BOARD-007 Teams und Ordner
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -307,6 +308,7 @@
   - Ist die Einbettung nicht verfügbar, fragt die Seite nur noch etwa alle zehn Minuten nach, in einem verborgenen Tab gar nicht.
   - Geändert in 4.37.0: Zugeschnittene Bilder und Kreise liefert die Einbettung mit dem ganzen Bild aus, der Rest ist nur ausgeblendet. Der Dialog sagt das und nennt den Weg, ihn zu entfernen ([REQ-ELEM-037](02-elemente.md)).
   - Geändert in 4.55.3: Der Aufbau der eingebetteten Inhalte ist auf zwei zugleich begrenzt, weitere Abrufe warten. Bei großen Boards kann eine Änderung bis zu 15 Sekunden später erscheinen.
+  - Geändert in 4.56.4: Einbettungen gelten nur, solange die Person, die sie erstellt hat, Besitzer oder Mitbesitzer ist. Wird sie entfernt, herabgestuft oder gelöscht, enden sie endgültig. Ist ihr Konto gesperrt, ruhen sie, bis es wieder aktiv ist. Überträgt sie den Besitz, gehen sie auf die neue Person über; war ihr Konto da schon gesperrt, enden sie ([REQ-BOARD-012](#req-board-012-besitz-übertragen)).
 
 ### REQ-BOARD-023 Einladungslink für Teams
 - **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt
