@@ -16,12 +16,15 @@ BSI IT-Grundschutz.
 - **Akzeptanzkriterien:**
   - Zufälliges 256-Bit-Token im Cookie mit `HttpOnly`, `SameSite=Lax`, unter HTTPS `Secure` und `__Host-`-Präfix.
   - In der Datenbank wird nur der SHA-256-Hash gespeichert; bei jeder Anmeldung entsteht ein neues Token.
+  - Geändert in 4.55.4: Auch die Cookies einer begonnenen externen Anmeldung und des zweiten Faktors tragen unter HTTPS das Präfix `__Host-`.
 
 ### REQ-SEC-003 Einmal-Links
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Bestätigungs-, Reset- und Einladungslinks: 256-Bit-Zufall, nur als Hash gespeichert, zeitlich begrenzt, einmal verwendbar.
   - Links in E-Mails werden nur aus der konfigurierten öffentlichen Adresse oder aus Adressen dieses Servers gebildet; ein gefälschter `Host`-Header kann sie nicht umlenken.
+  - Geändert in 4.55.4: Der `Host`-Header wird als Ganzes geprüft und jede Adresse nur aus den geprüften Teilen gebildet. Unzulässige Werte lehnt der Server mit 400 ab.
+  - Geändert in 4.55.4: Eine Mail geht immer an genau eine Adresse, auch wenn ein gespeicherter Wert mehrere enthält.
 
 ### REQ-SEC-004 Schutz vor Ausforschung und Brute Force
 - **Seit:** 2.0.0, erweitert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -34,6 +37,7 @@ BSI IT-Grundschutz.
   - Kennwort vergessen, Bestätigungsmail erneut senden und Registrierung mit vorhandener E-Mail-Adresse geben keine Auskunft über bestehende Konten.
   - Geändert in 4.15.0: Die Meldung bei zu vielen Versuchen nennt die Wartezeit in Minuten. Anmeldung und Gastbeitritt zählen nur noch Fehlversuche, gleichzeitige Rateversuche werden trotzdem vorab gezählt.
   - Geändert in 4.55.3: Anmeldeversuche zählen zusätzlich je Netz, bei IPv6 also nicht nur je einzelner Adresse. Die Zahl begonnener Anmeldungen über andere Dienste ist begrenzt.
+  - Geändert in 4.55.4: Das Bestätigen einer neuen E-Mail-Adresse mit Kennwort ist auf 10 Versuche je Konto in 15 Minuten begrenzt. Bei LDAP verrät auch die Dauer einer abgelehnten Anmeldung nicht, ob es den Namen gibt.
 
 ### REQ-SEC-005 CSRF-Schutz
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt

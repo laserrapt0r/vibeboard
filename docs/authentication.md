@@ -42,6 +42,24 @@ and webhooks that depended on resting rights end or pause, also when you upgrade
 
 With an external method enabled, the last active administrator with a local password can't be disabled, demoted or deleted.
 
+### Confirming sensitive changes
+
+A new e-mail address, two-factor setup and a new access token require the password. People without a usable local password
+confirm their identity instead, which is valid for 15 minutes:
+
+- **Keycloak / OpenID Connect:** vibeboard sends them to the provider with `prompt=login` and `max_age=0`, and the ID token
+  must contain a recent `auth_time`. Keycloak does this by default. A provider that leaves out `auth_time` can't be used to
+  confirm; people then see a message, and the server log and the
+  administration overview say so (until the next restart). They can't create access tokens or set up two-factor sign-in, and
+  signing in again doesn't help: configure the provider to send `auth_time`. Signing in still works.
+- **SAML:** vibeboard sends `ForceAuthn="true"` and checks `AuthnInstant`. This relies on the provider actually asking again.
+  If the provider sends a new name ID every time, the account is recognised by its address, provided addresses from this
+  provider are trusted as verified.
+- **Kerberos:** a ticket doesn't show that anyone is at the keyboard. With LDAP enabled, people sign out and sign in with
+  username and password. Without LDAP a new sign-in is enough.
+
+Confirmations are kept in memory only. After a restart people confirm once more.
+
 ## Keycloak (OpenID Connect)
 
 Create a client in your realm:
@@ -84,6 +102,8 @@ and work with Active Directory only.
 For OpenLDAP, adapt the filter, for example `(&(objectClass=inetOrgPerson)(|(uid={login})(mail={login})))`, and set the
 attributes to `entryUUID`, `uid`, `mail`, `cn` and `memberOf`.
 
+The username field also decides whom Kerberos signs in, see [below](#kerberos-single-sign-on).
+
 Failed attempts are limited to 10 in 15 minutes per directory entry. Keep your domain's lockout threshold above that.
 
 ## SAML 2.0
@@ -97,6 +117,12 @@ of the attributes for address, name and groups; they default to `email`, `displa
 Keycloak sends roles in the attribute `Role` by default, and it applies only one role list mapper. Enter `Role` as the group
 attribute, or remove the default `role_list` scope from the client before adding your own mapper.
 
+**Addresses from this provider are verified** decides whether an address from SAML may link an existing account, create a new
+one or redeem invitations. Turn it on only if nobody can enter an unverified address of their own at the provider. While it
+is off, only people whose account is already linked to SAML can sign in. It is off for new setups. If SAML was already
+enabled when you upgraded to 4.55.4, addresses stay trusted as before and the administration shows a notice until you
+confirm it there or turn the setting off.
+
 Responses may be up to 768 KB (Base64). That is enough for about 2,500 groups; if your provider sends more, limit the groups it includes.
 Encrypted assertions are not supported.
 
@@ -108,7 +134,8 @@ SCIM lets your identity provider create, change and disable accounts.
 
 1. Enable SCIM under *Administration → Sign-in* and generate a token. It is shown once.
 2. In the identity provider use the base URL `https://board.example.org/scim/v2` and the token as bearer token. `userName`
-   must be the e-mail address.
+   must be the e-mail address. Of the `emails`, only the primary or work address is used, and `userName` takes precedence.
+   Private and other secondary addresses are ignored.
 
 `DELETE` disables an account instead of removing it, so boards stay. Sessions end at once. Groups are not transferred, and
 the last local administrator can't be disabled, and SCIM can't change a local administrator's address. Accounts get their rights through the group mapping of a sign-in method.
@@ -145,6 +172,12 @@ The browser must use the same host name as the service principal, not an IP addr
 NTLM otherwise, which vibeboard doesn't accept: people then land on the sign-in page.
 
 With LDAP enabled, address, name and groups come from the directory and Kerberos signs in to the same identity as LDAP.
+The entry must match your search filter, and its *Username* attribute must equal the account name in the ticket
+(`anna` for `anna@EXAMPLE.ORG`). A matching e-mail address alone is not enough. If you changed that attribute to one that
+holds something else, such as the e-mail address, set it back to `sAMAccountName` or `uid`. If the attribute's name ends in
+`PrincipalName`, for example `userPrincipalName`, it is compared with the whole principal. If the suffix of your UPNs differs
+from the realm (`anna@example.org` with realm `AD.EXAMPLE.LOCAL`), use `sAMAccountName` instead. If nobody can sign in with
+Kerberos after upgrading to 4.55.4, check this field; the server log names it.
 Without LDAP you must enter an e-mail domain. The address is then `<user>@<domain>` and must really be that person's
 mailbox, because accounts and invitations are matched by it. Groups are not available.
 

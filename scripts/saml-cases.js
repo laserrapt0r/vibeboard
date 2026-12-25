@@ -79,11 +79,63 @@ async function route(cfg, reply) {
   }
 }
 
+// Bestätigen als ganzer Ablauf: von der Sitzung über die Antwort des Anbieters bis zum Nachweis. slow: um so viel geht dessen Uhr nach
+async function confirming(cfg, reply) {
+  const settings = require('../lib/settings'), auth = require('../lib/auth'), db = require('../lib/db'), sso = require('../lib/routes/sso');
+  const real = [[settings, 'get', settings.get], [auth, 'currentUser', auth.currentUser], [db, 'one', db.one]], routes = new Map(), now = { trustEmail: true, admin: false };
+  sso.register({ route: (method, at, fn) => routes.set(`${method} ${at}`, fn) });
+  const owners = { 'person-7': 7, fremd: 8 }, mail = { 7: 'Erika@example.org', 8: 'andere@example.org' };
+  settings.get = async () => ({ saml: { ...cfg, enabled: true, trustEmail: now.trustEmail }, ldap: {}, general: { baseUrl: BASE }, security: {} });
+  db.one = async (text, p) => {
+    if (/FROM user_identities/.test(text)) return owners[p[1]] ? { user_id: owners[p[1]] } : null;
+    if (/FROM sessions/.test(text)) return { login_method: 'saml', young: true };
+    assert.match(text, /^SELECT 1 AS own FROM users .*external_link_ok/);
+    return mail[p[0]].toLowerCase() === p[1].toLowerCase() && !now.admin ? { own: 1 } : null;
+  };
+  const answer = () => Object.assign(new EventEmitter(), {
+    head: {}, setHeader(k, v) { this.head[k] = v; }, getHeader(k) { return this.head[k]; }, writeHead(status, head) { Object.assign(this.head, head); return this; }, end() {},
+  });
+  let n = 0;
+  const confirm = async (o, uid = 7) => {
+    const token = `sitzung-${++n}`, headers = { host: 'board.example', cookie: `vb_sid=${token}` }, socket = { remoteAddress: `192.0.2.${n}` }, began = answer(), done = answer();
+    auth.currentUser = async (req) => ((req._sid = auth.sha256(token)), { id: uid, role: 'user' });
+    await routes.get('GET /api/auth/confirm')({ method: 'GET', headers, socket }, began, {});
+    const to = new URL(began.head.Location).searchParams, id = require('zlib').inflateRawSync(Buffer.from(to.get('SAMLRequest'), 'base64')).toString().match(/ID="([^"]+)"/)[1];
+    const form = new URLSearchParams({ RelayState: to.get('RelayState'), SAMLResponse: Buffer.from(reply(id, o)).toString('base64') }).toString();
+    // Zum POST des Anbieters schickt der Browser das Cookie der Sitzung nicht mit
+    const req = Object.assign(Readable.from([Buffer.from(form)]), { method: 'POST', headers: { host: 'board.example', cookie: String(began.head['Set-Cookie']).split(';')[0] }, socket });
+    await routes.get('POST /api/auth/saml/acs')(req, Object.assign(done, { req }));
+    const stale = await auth.staleSession({ headers, socket });
+    assert.strictEqual(stale, done.head.Location === '/?confirm=ok' ? null : 'sso');
+    return done.head.Location.split('=')[1];
+  };
+  try {
+    assert.strictEqual(await confirm({}), 'ok');
+    assert.strictEqual(await confirm({ slow: 200000 }), 'ok', 'die Uhr des Anbieters geht nach');
+    assert.strictEqual(await confirm({ age: 600000 }), 'stale');
+    assert.strictEqual(await confirm({ person: 'fremd' }), 'other', 'gehört schon jemand anderem, trotz gleicher Adresse');
+    // Bei jeder Anmeldung eine neue Kennung: Dann zählt die Adresse, soweit sie auch zum Anmelden reichte
+    assert.strictEqual(await confirm({ person: 'einmalig-1' }), 'ok');
+    assert.strictEqual(await confirm({ person: 'einmalig-2' }, 8), 'other', 'Adresse eines anderen Kontos');
+    assert.strictEqual(await confirm({ person: 'einmalig-3', groups: 3 }), 'other', 'ohne die verlangte Gruppe');
+    now.admin = true;
+    assert.strictEqual(await confirm({ person: 'einmalig-4' }), 'other', 'Administration ohne Freigabe');
+    Object.assign(now, { admin: false, trustEmail: false });
+    assert.strictEqual(await confirm({ person: 'einmalig-5' }), 'other', 'Adressen nicht bestätigt');
+    assert.strictEqual(await confirm({}), 'ok', 'verknüpft');
+    assert.deepStrictEqual(sso.silentProviders(), []);
+    assert.strictEqual(await confirm({ mute: true }), 'stale');
+    assert.deepStrictEqual(sso.silentProviders(), ['saml']);
+  } finally {
+    for (const [o, k, fn] of real) o[k] = fn;
+  }
+}
+
 module.exports = async function samlCases() {
   const key = pair(), other = pair();
   const cfg = {
     entryPoint: `${ISSUER}/sso`, issuer: 'vibeboard', idpCert: key.publicKey.export({ type: 'spki', format: 'pem' }),
-    attrEmail: 'mail', attrName: 'name', attrGroups: 'groups', requiredGroup: 'gruppe-199', adminGroup: '/leitung',
+    attrEmail: 'mail', attrName: 'name', attrGroups: 'groups', requiredGroup: 'gruppe-199', adminGroup: '/leitung', trustEmail: true,
   };
   const sign = (xml, what, { privateKey }) => {
     const s = new SignedXml({ privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), signatureAlgorithm: 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256', canonicalizationAlgorithm: 'http://www.w3.org/2001/10/xml-exc-c14n#' });
@@ -93,14 +145,14 @@ module.exports = async function samlCases() {
     return s.getSignedXml();
   };
   // separate: jede Gruppe als eigenes Attribut (Keycloak), sonst ein Attribut mit vielen Werten
-  const reply = (id, { groups = 200, separate = false, by = key, audience = 'vibeboard', until = 300000, extra = '', whole = false } = {}) => {
+  const reply = (id, { groups = 200, separate = false, by = key, audience = 'vibeboard', until = 300000, extra = '', whole = false, person = 'person-7', slow = 0, age = 0, mute = false } = {}) => {
     const names = Array.from({ length: groups }, (_, i) => `gruppe-${i}`), value = (g) => `<saml:AttributeValue>${g}</saml:AttributeValue>`;
     const attr = (name, inner) => `<saml:Attribute Name="${name}" NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:basic">${inner}</saml:Attribute>`;
     let xml = `<samlp:Response ${NS} ID="_r" Version="2.0" IssueInstant="${at(0)}" Destination="${BASE}/api/auth/saml/acs" InResponseTo="${id}"><saml:Issuer>${ISSUER}</saml:Issuer>`
-      + `<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>${extra}<saml:Assertion ID="_a" Version="2.0" IssueInstant="${at(0)}"><saml:Issuer>${ISSUER}</saml:Issuer>`
-      + `<saml:Subject><saml:NameID>person-7</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData InResponseTo="${id}" NotOnOrAfter="${at(until)}" Recipient="${BASE}/api/auth/saml/acs"/></saml:SubjectConfirmation></saml:Subject>`
+      + `<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>${extra}<saml:Assertion ID="_a" Version="2.0" IssueInstant="${at(-slow)}"><saml:Issuer>${ISSUER}</saml:Issuer>`
+      + `<saml:Subject><saml:NameID>${person}</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData InResponseTo="${id}" NotOnOrAfter="${at(until)}" Recipient="${BASE}/api/auth/saml/acs"/></saml:SubjectConfirmation></saml:Subject>`
       + `<saml:Conditions NotBefore="${at(-600000)}" NotOnOrAfter="${at(until)}"><saml:AudienceRestriction><saml:Audience>${audience}</saml:Audience></saml:AudienceRestriction></saml:Conditions>`
-      + `<saml:AuthnStatement AuthnInstant="${at(0)}"><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>`
+      + `<saml:AuthnStatement${mute ? '' : ` AuthnInstant="${at(-slow - age)}"`}><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>`
       + `<saml:AttributeStatement>${attr('mail', value('erika@example.org'))}${attr('name', value('Erika Müller &amp; Söhne'))}${separate ? names.map((g) => attr('groups', value(g))).join('') : attr('groups', names.map(value).join(''))}</saml:AttributeStatement></saml:Assertion></samlp:Response>`;
     xml = sign(xml, 'Assertion', by);
     return whole ? sign(xml, 'Response', by) : xml;
@@ -117,11 +169,16 @@ module.exports = async function samlCases() {
       await assert.rejects(finish(reply(request.id, o), { request }), /zu vielen Elementen/);
       continue;
     }
-    const t = Date.now(), r = await finish(reply(request.id, o), { request });
+    const t = Date.now(), { authTime, ...r } = await finish(reply(request.id, o), { request });
+    assert.ok(Math.abs(authTime - t) < 60000, `Zeitpunkt der Eingabe: ${authTime}`);
     assert.deepStrictEqual(r, { provider: 'saml', externalId: 'person-7', email: 'erika@example.org', emailVerified: true, name: 'Erika Müller & Söhne', allowed: true, isAdmin: false }, JSON.stringify(o));
     assert.ok(Date.now() - t < 8000, `Prüfung mit ${JSON.stringify(o)} dauert zu lange: ${Date.now() - t} ms`);
   }
   assert.strictEqual((await finish(reply(request.id, { groups: 3 }), { request })).allowed, false, 'ohne die verlangte Gruppe');
+  // Adressen gelten nur als bestätigt, wenn die Administration das so eingestellt hat
+  assert.strictEqual((await finish(reply(request.id), { request, wrong: { trustEmail: false } })).emailVerified, false);
+  const asked = async (o) => require('zlib').inflateRawSync(Buffer.from(new URL((await saml.start(cfg, BASE, 'r', o)).url).searchParams.get('SAMLRequest'), 'base64')).toString();
+  assert.ok(/ForceAuthn="true"/.test(await asked({ confirm: true })) && !/ForceAuthn/.test(await asked()), 'Bestätigen verlangt eine neue Eingabe');
 
   // Alles, was die Bibliothek prüft, gilt weiter
   const foreign = await begin();
@@ -158,6 +215,7 @@ module.exports = async function samlCases() {
 
   await lasting();
   await route(cfg, reply);
+  await confirming(cfg, reply);
   saml.stop();
 
   // Begonnene Anmeldungen: das Älteste weicht, zuerst das desselben Netzes, eingelöst wird einmal

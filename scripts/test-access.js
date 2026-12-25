@@ -34,10 +34,11 @@ const PUBLIC = new Map(Object.entries({
   'DELETE /api/display': 'das Gerät trennt sich selbst, nur mit seinem Geheimnis; ohne Wirkung ohne Kopplung',
   'POST /api/invites/info': 'Einladung, geschützt durch das Token im Körper',
   'POST /api/auth/login': 'Anmeldung', 'POST /api/auth/login/mfa': 'Anmeldung', 'POST /api/auth/logout': 'Abmeldung ohne Wirkung ohne Sitzung',
-  'POST /api/auth/register': 'Registrierung', 'POST /api/auth/verify': 'Token', 'POST /api/auth/resend-verification': 'antwortet immer gleich',
+  'POST /api/auth/register': 'Registrierung', 'POST /api/auth/verify': 'Token', 'POST /api/auth/verify/info': 'Token', 'POST /api/auth/resend-verification': 'antwortet immer gleich',
   'POST /api/auth/forgot': 'antwortet immer gleich', 'POST /api/auth/reset': 'Token',
   'GET /api/auth/oidc/start': 'Anmeldung', 'GET /api/auth/oidc/callback': 'Anmeldung', 'GET /api/auth/kerberos': 'Anmeldung',
   'GET /api/auth/saml/start': 'Anmeldung', 'POST /api/auth/saml/acs': 'Anmeldung', 'GET /api/auth/saml/metadata': 'Anmeldung',
+  'GET /api/auth/confirm': 'führt ohne Sitzung zur Anmeldeseite',
 }));
 // Für alle Angemeldeten lesbar, auch für Fremde: gilt für die ganze Instanz, nicht für ein Board
 const INSTANCE_READ = new Map(Object.entries({
@@ -3390,6 +3391,12 @@ async function accountSecurity(admin, scimToken) {
   const moved = await add('umzug', false);
   const stale = await auth.createToken(moved.id, 'verify', 48, 'frueher@example.org');
   check((await verify(stale, PASSWORD)).status === 400 && !(await user(moved.id)).email_verified_at, 'Bestätigung gilt für eine andere Adresse');
+  // Geänderte Adresse: Der Link allein genügt nicht, er gehört der Person mit diesem Konto
+  await db.query('UPDATE users SET pending_email = $2 WHERE id = $1', [fresh.id, 'neu2@example.org']);
+  const change = await auth.createToken(fresh.id, 'email-change', 24, 'neu2@example.org');
+  check((await verify(change)).status === 403 && (await admin.call('POST', '/api/auth/verify', { token: change })).status === 403 && (await verify(change, 'falsch-falsch')).status === 400 && (await user(fresh.id)).email === 'neu@example.org', 'Neue Adresse: Link allein genügt');
+  check((await verify(change, PASSWORD)).status === 200 && (await user(fresh.id)).email === 'neu2@example.org', 'Neue Adresse: Gegenprobe');
+  await db.query('UPDATE users SET email = $2 WHERE id = $1', [fresh.id, 'neu@example.org']);
 
   // Neues Kennwort und neue Adresse entwerten alle offenen Links
   const invite = await auth.createToken(known.id, 'invite', 72), reset = await auth.createToken(known.id, 'reset', 1);
