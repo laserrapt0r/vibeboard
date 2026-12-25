@@ -130,7 +130,7 @@ For OpenLDAP, adapt the filter, for example `(&(objectClass=inetOrgPerson)(|(uid
 attributes to `entryUUID`, `uid`, `mail`, `cn` and `memberOf`.
 
 Without a permanent identifier, accounts are linked to the DN of the entry. Once you enter an attribute that the directory has, they move to it at the next
-sign-in. If you change from one attribute to another, all identities are new: allow them as described under *A second identity* below.
+sign-in. If you change from one attribute to another, all identities are new: allow them as described under *A second identity* above.
 
 The username field also decides whom Kerberos signs in, see [below](#kerberos-single-sign-on).
 

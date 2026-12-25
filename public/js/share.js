@@ -398,7 +398,7 @@ async function guestSection(body, boardId, passwordRequired) {
       list.append(h('div', { class: 'member' },
         h('span', { class: 'avatar sm guest', html: ICONS.guest }),
         h('div', { class: 'member-name' }, h('b', {}, l.label || T('Gastlink')),
-          h('span', { class: 'muted small' }, `${ROLE_TEXT[l.role]} · ${l.expired ? T('abgelaufen') : T('gültig bis ') + new Date(l.expiresAt).toLocaleDateString(LOCALE)}`, l.guests === null ? null : T` · ${l.guests} Gast/Gäste`),
+          h('span', { class: 'muted small' }, `${ROLE_TEXT[l.role]} · ${l.expired ? T('abgelaufen') : l.resting ? T('ruht') : T('gültig bis ') + new Date(l.expiresAt).toLocaleDateString(LOCALE)}`, l.guests === null ? null : T` · ${l.guests} Gast/Gäste`),
           l.expired ? null : passwordRow({ has: l.hasPassword, required: passwordRequired, save: async (value) => {
             await api(`/api/boards/${boardId}/guest-links/${l.id}`, { method: 'PATCH', body: { password: value } });
             renderList((await api(`/api/boards/${boardId}/guest-links`)).links);
@@ -538,7 +538,7 @@ async function embedSection(body, boardId) {
   const reload = async () => paint((await api(`/api/boards/${boardId}/embeds`)).embeds);
   const paint = (embeds) => list.replaceChildren(...embeds.map((e) => {
     const what = !e.frame ? T('Ganzes Board') : e.frame.available ? T`Frame „${e.frame.title || T('ohne Titel')}“` : T('Frame nicht mehr verfügbar');
-    const until = e.expired ? T('abgelaufen') : e.expiresAt ? T`gültig bis ${new Date(e.expiresAt).toLocaleDateString(LOCALE)}` : T('unbefristet');
+    const until = e.expired ? T('abgelaufen') : e.resting ? T('ruht') : e.expiresAt ? T`gültig bis ${new Date(e.expiresAt).toLocaleDateString(LOCALE)}` : T('unbefristet');
     return h('div', { class: 'member' },
       h('div', { class: 'member-name' }, h('b', {}, e.label || T('Einbettung')), h('span', { class: 'muted small' }, `${what} · ${until}`)),
       h('button', { type: 'button', class: 'btn small danger', onclick: async () => {

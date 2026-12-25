@@ -748,7 +748,7 @@ async function identityCases() {
   // Kennungen, die nie wechseln: Eine zweite zur selben Adresse gehört einer anderen Person, bis die Administration sie zulässt. Dann gilt nur noch sie.
   const provider = 'oidc', held = () => [...links.keys()].filter((k) => k.startsWith('sub-')).join();
   people.push({ ...PERSON, id: 11, email: 'anna@example.org', password_hash: '!external' });
-  again.on(/^SELECT 1 FROM user_identities WHERE user_id/, (p) => ([...links].some(([k, v]) => v === p[0] && k !== p[2]) ? [{}] : []));
+  again.on(/^SELECT 1 FROM user_identities WHERE user_id/, (p) => ([...links.values()].includes(p[0]) ? [{}] : []));
   again.on(/^DELETE FROM user_identities WHERE user_id = \$1 AND provider = \$2$/, (p) => void [...links].forEach(([k, v]) => v === p[0] && links.delete(k)));
   const stable = (externalId) => enter(externalId, 'anna@example.org', { provider, stable: true, transient: false });
   assert.deepStrictEqual([await stable('sub-1'), await stable('sub-1'), await stable('sub-2'), held()], [11, 11, 'other_identity', 'sub-1']);
@@ -758,10 +758,14 @@ async function identityCases() {
   // Eine Anmeldung über einen anderen Dienst verbraucht die Freigabe nicht. Wer bisher über den Pfad im Verzeichnis verknüpft ist, geht zum Merkmal über
   people.find((u) => u.id === 11).external_link_ok = true;
   assert.deepStrictEqual([await enter('saml-11', 'anna@example.org', { transient: false }), people.find((u) => u.id === 11).external_link_ok], [11, true]);
-  people.push({ ...PERSON, id: 12, email: 'otto@example.org', password_hash: '!external' });
+  again.on(/^UPDATE user_identities SET external_id/, (p) => {
+    links.set(p[2], links.get(p[1]));
+    links.delete(p[1]);
+  });
+  people.push({ ...PERSON, id: 12, role: 'admin', email: 'otto@example.org', password_hash: '!external' });
   links.set('cn=otto', 12);
   const ldap = (externalId, formerId) => enter(externalId, 'otto@example.org', { provider: 'ldap', stable: true, transient: false, formerId });
-  assert.deepStrictEqual([await ldap('uuid-2', 'cn=anders'), await ldap('uuid-1', 'cn=otto'), links.has('cn=otto'), links.get('uuid-1'), await ldap('uuid-2', 'cn=otto')], ['other_identity', 12, false, 12, 'other_identity']);
+  assert.deepStrictEqual([await ldap('uuid-2', 'cn=anders'), await ldap('uuid-1', 'cn=otto'), links.has('cn=otto'), links.get('uuid-1'), await ldap('uuid-2', 'cn=otto')], ['admin_link', 12, false, 12, 'admin_link']);
 
   // Die lokale Administration behält ihre Adresse, andere Konten folgen dem Verzeichnis
   kept.length = 0;
@@ -1244,11 +1248,12 @@ async function webhookCases() {
 
 async function guestCases() {
   const db = makeDb(0), sessions = [];
-  let clash = 2, tries = 0;
+  let clash = 2, tries = 0, stands = true;
   world({ 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => ({ collab: { guestLinks: true } }) }), 'lib/boards.js': loose(), 'lib/link-passwords.js': loose(),
     'lib/auth.js': loose({ sha256: (x) => x, randomColor: () => '#123456', invalidateUser() {}, createSession: async (res, req, id) => sessions.push(id) }) });
   db.on(/^SELECT gl\.\*/, () => [{ id: 5, board_id: 'b1', role: 'viewer', expires_at: new Date(Date.now() + 1e6) }]);
   db.on(/^SELECT 1 FROM guest_links/, () => [{}]);
+  db.on(/^SELECT template_link_owner/, () => [{ ok: stands }]);
   db.on(/^SELECT count\(\*\) AS n FROM users/, () => [{ n: 0 }]);
   db.on(/^INSERT INTO users/, () => {
     tries++;
@@ -1257,6 +1262,10 @@ async function guestCases() {
   });
   const join = () => real('lib/guests.js').join('x'.repeat(32), 'Gast', null, {}, {});
   assert.deepStrictEqual([(await join()).boardId, tries, sessions], ['b1', 3, [9]], 'nach einer Verklemmung noch einmal, mit einer Sitzung');
+  stands = false;
+  await assert.rejects(join(), { status: 410 }, 'Konto hinter dem Link währenddessen gesperrt');
+  stands = true;
+  tries = 3;
   await assert.rejects(real('lib/guests.js').join('x'.repeat(32), '\u200b\u3164\u202e', null, {}, {}), { status: 400 }, 'unsichtbarer Name');
   clash = 9;
   await assert.rejects(join(), (e) => e.code === '40P01');
