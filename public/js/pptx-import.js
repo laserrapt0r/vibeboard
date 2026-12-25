@@ -2,7 +2,9 @@
 import { T } from './i18n.js';
 import { uid } from './util.js';
 import { readZip, TOO_BIG } from './zip.js';
-import { normAngle } from './render.js';
+import { normAngle, rotatePoint } from './render.js';
+import { orient } from './shape-catalog.js';
+import { PRST } from './pptx-export.js';
 
 const EMU = 9525; // Einheiten je Pixel bei 96 dpi
 const SLIDE_GAP = 120;
@@ -10,10 +12,16 @@ const MAX_IMAGE = 6 * 1024 * 1024;
 const MAX_PICTURES = 100 * 1024 * 1024; // Zeichen aller Bilder im Ergebnis, je Verwendung gezählt
 const MAX_ROWS = 200, MAX_COLS = 50; // wie size in table-ops.js
 const NS = { a: 'http://schemas.openxmlformats.org/drawingml/2006/main', p: 'http://schemas.openxmlformats.org/presentationml/2006/main', r: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships' };
-const GEOM = {
-  rect: 'rect', roundRect: 'roundrect', ellipse: 'ellipse', triangle: 'triangle', diamond: 'diamond', hexagon: 'hexagon', parallelogram: 'parallelogram',
-  trapezoid: 'trapezoid', star5: 'star', cloud: 'cloud', can: 'cylinder', flowChartProcess: 'rect', flowChartDecision: 'diamond', flowChartTerminator: 'pill', flowChartDocument: 'document',
-};
+// Vorlagen von PowerPoint und ihre Formen auf dem Board: was der Export schreibt, rückwärts, dazu Verwandtes. Steht eine Vorlage mehrfach in PRST, gilt die erste Form.
+const GEOM = new Map([
+  ...Object.entries(PRST).map(([shape, prst]) => [prst, shape]).reverse(),
+  ['rightArrow', 'arrow'], ['plus', 'cross'], ['wedgeRectCallout', 'callout'], ['wedgeRoundRectCallout', 'callout'], ['foldedCorner', 'note'],
+  ['flowChartProcess', 'rect'], ['flowChartAlternateProcess', 'roundrect'], ['flowChartDecision', 'diamond'], ['flowChartInputOutput', 'parallelogram'], ['flowChartPredefinedProcess', 'subprocess'],
+  ['flowChartMagneticDisk', 'cylinder'], ['flowChartManualInput', 'manualinput'], ['flowChartManualOperation', 'manualop'], ['flowChartMultidocument', 'multidoc'], ['flowChartInternalStorage', 'internalstorage'],
+  ['flowChartDelay', 'delay'], ['flowChartDisplay', 'display'], ['flowChartOffpageConnector', 'offpage'], ['flowChartOr', 'fcor'], ['flowChartSummingJunction', 'fcsum'],
+]);
+// Knicke gewinkelter Verbinder als Anteile ihres Kastens. Zahlen sind Nummern der Anpassungswerte (adj1 …, ohne Angabe die Hälfte).
+const BENDS = { bentConnector2: [['e', 's']], bentConnector3: [[1, 's'], [1, 'e']], bentConnector4: [[1, 's'], [1, 2], ['e', 2]], bentConnector5: [[1, 's'], [1, 2], [3, 2], [3, 'e']] };
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 
 const xml = (s) => new DOMParser().parseFromString(s, 'application/xml');
@@ -21,6 +29,8 @@ const q = (el, ns, name) => (el ? el.getElementsByTagNameNS(NS[ns], name)[0] || 
 const all = (el, ns, name) => (el ? [...el.getElementsByTagNameNS(NS[ns], name)] : []);
 const kids = (el) => [...el.children];
 const child = (el, name) => (el ? kids(el).find((c) => c.localName === name) || null : null);
+
+const yes = (el, name) => ['1', 'true'].includes(el.getAttribute(name));
 
 async function rels(zip, path) {
   const dir = path.slice(0, path.lastIndexOf('/'));
@@ -52,7 +62,7 @@ function xfrmOf(spPr) {
   if (!off || !ext) return null;
   return {
     x: +off.getAttribute('x') / EMU, y: +off.getAttribute('y') / EMU, w: +ext.getAttribute('cx') / EMU, h: +ext.getAttribute('cy') / EMU,
-    flipH: x.getAttribute('flipH') === '1', flipV: x.getAttribute('flipV') === '1',
+    flipH: yes(x, 'flipH'), flipV: yes(x, 'flipV'),
     // Drehung im Uhrzeigersinn in 60000stel Grad
     rot: Number(x.getAttribute('rot')) / 60000 || 0,
   };
@@ -61,6 +71,8 @@ function xfrmOf(spPr) {
 // Farben des Designs (dk1, lt1, accent1 …), gilt für die gerade gelesene Datei
 let scheme = new Map();
 const SCHEME_ALIAS = { tx1: 'dk1', tx2: 'dk2', bg1: 'lt1', bg2: 'lt2' };
+let clrMap = null; // Zuordnung der gerade gelesenen Folie: Dunkle Vorlagen vertauschen darin Hell und Dunkel
+const BASIC = { black: '000000', white: 'ffffff' };
 
 function readScheme(text) {
   scheme = new Map();
@@ -91,14 +103,26 @@ function shade(hex, node) {
 function colorOf(node) {
   const rgb = child(node, 'srgbClr');
   if (rgb) return shade(rgb.getAttribute('val'), rgb);
-  const sc = child(node, 'schemeClr');
-  const hex = sc && scheme.get(SCHEME_ALIAS[sc.getAttribute('val')] || sc.getAttribute('val'));
+  const plain = child(node, 'sysClr')?.getAttribute('lastClr') || BASIC[child(node, 'prstClr')?.getAttribute('val')];
+  if (plain) return '#' + plain;
+  const sc = child(node, 'schemeClr'), name = sc?.getAttribute('val');
+  const hex = sc && scheme.get(clrMap?.getAttribute(name) || SCHEME_ALIAS[name] || name);
   return hex ? shade(hex, sc) : undefined;
 }
 
 const solid = (node) => {
   const fill = node && child(node, 'solidFill');
   return fill ? colorOf(fill) : undefined;
+};
+// Deckkraft einer einfarbigen Füllung
+const alphaIn = (node) => {
+  const fill = child(node, 'solidFill'), v = fill && child(kids(fill)[0], 'alpha')?.getAttribute('val'), n = v ? +v / 1e5 : 1;
+  return n >= 0 && n < 1 ? n : 1;
+};
+// Farbe für Verläufe und Muster, die das Board nicht kennt
+const mixed = (node) => {
+  const stop = q(child(node, 'gradFill'), 'a', 'gs'), pattern = child(node, 'pattFill');
+  return stop ? colorOf(stop) : pattern ? colorOf(child(pattern, 'bgClr') || pattern) : undefined;
 };
 
 // Standardformen aus PowerPoint erhalten Füllung und Linie über ihren Stil
@@ -109,13 +133,15 @@ const styled = (sp, name) => {
 
 // links: Beziehungen der Folie, für Adressen an Wörtern. Schnitt und Farbe des Elements kommen wie bisher vom ersten Textlauf mit einer
 // Angabe; was davon abweicht, wird zur Formatierung einzelner Wörter (runs).
-function textOf(txBody, links = null) {
+// sizeAt(Ebene): geerbte Schriftgröße in Punkten für Text ohne eigene Angabe
+function textOf(txBody, links = null, sizeAt = () => 18) {
   if (!txBody) return { text: '' };
   const { clean, validValue } = globalThis.TextRuns;
   const paras = kids(txBody).filter((c) => c.localName === 'p');
   const parts = [];
   let text = '';
   let size, align;
+  const shrunk = +child(child(txBody, 'bodyPr'), 'normAutofit')?.getAttribute('fontScale') / 1e5 || 1;
   for (const [n, p] of paras.entries()) {
     if (n) text += '\n';
     const pPr = child(p, 'pPr');
@@ -128,15 +154,15 @@ function textOf(txBody, links = null) {
       const rPr = child(r, 'rPr');
       const part = { s, e: text.length };
       if (rPr) {
-        const on = (name) => ['1', 'true'].includes(rPr.getAttribute(name));
-        if (!size && rPr.getAttribute('sz')) size = (+rPr.getAttribute('sz') / 100) * (96 / 72);
+        const on = (name) => yes(rPr, name);
         const mark = child(rPr, 'highlight');
         const url = links?.get(child(rPr, 'hlinkClick')?.getAttributeNS(NS.r, 'id'))?.url;
         Object.assign(part, {
           b: on('b'), i: on('i'), u: !['none', '', null].includes(rPr.getAttribute('u')), x: !['noStrike', '', null].includes(rPr.getAttribute('strike')),
-          c: solid(rPr), h: mark ? colorOf(mark) : undefined, l: validValue('l', url) ? url : undefined,
+          c: solid(rPr), a: alphaIn(rPr), h: mark ? colorOf(mark) : undefined, l: validValue('l', url) ? url : undefined,
         });
       }
+      if (!size && text.slice(part.s, part.e).trim()) size = (+rPr?.getAttribute('sz') / 100 || sizeAt(+pPr?.getAttribute('lvl') || 0)) * (96 / 72) * shrunk;
       if (part.e > part.s) parts.push(part);
     }
   }
@@ -159,28 +185,44 @@ function textOf(txBody, links = null) {
     return o;
   }).filter((r) => r.e > 0 && Object.keys(r).length > 2), trimmed.length);
   const flags = Object.fromEntries([['italic', own.i], ['underline', own.u], ['strike', own.x]].filter(([, v]) => v));
-  return { text: trimmed, size, bold, color, align, extra: { ...flags, ...(runs.length ? { runs } : {}) } };
+  return { text: trimmed, size, bold, color, align, alpha: seen[0]?.a ?? 1, extra: { ...flags, ...(runs.length ? { runs } : {}) } };
 }
 
+// Platzhalter: Lage, Textart und Formatvorlage (lstStyle)
 function placeholders(doc) {
   const map = new Map();
   for (const sp of all(doc, 'p', 'sp')) {
     const ph = q(sp, 'p', 'ph');
-    const box = xfrmOf(child(sp, 'spPr'));
-    if (!ph || !box) continue;
-    map.set('idx:' + ph.getAttribute('idx'), box);
-    if (ph.getAttribute('type')) map.set('type:' + ph.getAttribute('type'), box);
+    if (!ph) continue;
+    const type = ph.getAttribute('type'), entry = { box: xfrmOf(child(sp, 'spPr')), type, style: child(child(sp, 'txBody'), 'lstStyle') };
+    map.set('idx:' + ph.getAttribute('idx'), entry);
+    if (type) map.set('type:' + type, entry);
   }
   return map;
 }
 
-function inherited(sp, layout, master) {
+// Was Layout und Master zum Platzhalter einer Folie sagen, das Nähere zuerst
+function inherited(sp, { layout, master }) {
   const ph = q(sp, 'p', 'ph');
-  if (!ph) return null;
+  if (!ph) return [];
   const type = ph.getAttribute('type');
-  const keys = ['idx:' + ph.getAttribute('idx'), 'type:' + type, type === 'ctrTitle' ? 'type:title' : '', type === 'subTitle' ? 'type:body' : ''];
-  for (const m of [layout, master]) for (const k of keys) if (m.has(k)) return m.get(k);
-  return null;
+  const idx = ph.getAttribute('idx');
+  const keys = [type && idx === null ? '' : 'idx:' + idx, 'type:' + type, type === 'ctrTitle' ? 'type:title' : '', type === 'subTitle' ? 'type:body' : ''];
+  return [layout, master].flatMap((m) => keys.filter((k) => m.has(k)).map((k) => m.get(k)));
+}
+
+// Schriftgröße in Punkten für Text ohne eigene Angabe, wie PowerPoint sie sucht: Form, Layout, Master, Vorgabe der Datei
+function sizesOf(node, from, ctx) {
+  const ph = q(node, 'p', 'ph'), type = ph && (ph.getAttribute('type') || from.find((e) => e.type)?.type || 'body');
+  const kind = !ph ? '' : /title$/i.test(type) && type !== 'subTitle' ? 'titleStyle' : ['dt', 'ftr', 'sldNum'].includes(type) ? 'otherStyle' : 'bodyStyle';
+  const chain = [child(child(node, 'txBody'), 'lstStyle'), ...from.map((e) => e.style), kind ? child(ctx.txStyles, kind) : ctx.defaults];
+  return (level) => {
+    for (const list of chain) {
+      const sz = +child(child(list, `lvl${level + 1}pPr`), 'defRPr')?.getAttribute('sz');
+      if (sz) return sz / 100;
+    }
+    return 18;
+  };
 }
 
 // Ein Logo steht oft auf jeder Folie: gelesen wird es einmal
@@ -202,10 +244,35 @@ async function dataUrl(zip, path) {
   return `data:${mime};base64,${btoa(bin)}`;
 }
 
-// Drehung einer Form übernehmen. In Gruppen mit ungleicher Streckung stimmte der Winkel nicht mehr: dort gerade lassen.
-function turned(box, tx) {
-  const r = normAngle(box.rot);
-  return r && Math.abs(tx.sx - tx.sy) < 1e-6 ? { rotation: r } : {};
+// Lage in der Datei auf das Board übertragen. at: Punkt, sx und sy: Streckung, rot und flip: Drehung und Spiegelung links/rechts aller Gruppen darum
+const even = (tx) => Math.abs(tx.sx / tx.sy - 1) < 0.01;
+const centerOf = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+
+function place(b, tx) {
+  const c = tx.at(centerOf(b)), w = Math.max(2, b.w * tx.sx), h = Math.max(2, b.h * tx.sy), r = (v) => Math.round(v * 1000) / 1000;
+  return { x: r(c.x - w / 2), y: r(c.y - h / 2), w: r(w), h: r(h) };
+}
+
+// Drehung eines Teils samt seiner Gruppen. In Gruppen mit ungleicher Streckung stimmte der eigene Winkel nicht mehr: dort bleibt das Teil gerade.
+function turnOf(box, tx, ctx) {
+  const own = box.rot % 180 && !even(tx) ? 0 : box.rot;
+  if (own !== box.rot) ctx.skipped.turns++;
+  return tx.rot + (tx.flip ? -own : own);
+}
+const rotation = (deg) => (normAngle(deg) ? { rotation: normAngle(deg) } : {});
+
+function grouped(pr, tx, ctx) {
+  const n = (el, k) => +el.getAttribute(k) / EMU, box = xfrmOf(pr), g = child(pr, 'xfrm');
+  const chOff = child(g, 'chOff') || child(g, 'off'), chExt = child(g, 'chExt') || child(g, 'ext');
+  const sx = box.w / (n(chExt, 'cx') || 1), sy = box.h / (n(chExt, 'cy') || 1), c = centerOf(box);
+  const rot = turnOf(box, tx, ctx) + (box.flipV ? 180 : 0), own = (rot - tx.rot) * (tx.flip ? -1 : 1), flip = box.flipH !== box.flipV;
+  return {
+    sx: tx.sx * sx, sy: tx.sy * sy, rot, flip: tx.flip !== flip,
+    at(p) {
+      const x = box.x + (p.x - n(chOff, 'x')) * sx, y = box.y + (p.y - n(chOff, 'y')) * sy;
+      return tx.at(rotatePoint({ x: flip ? 2 * c.x - x : x, y }, c, own));
+    },
+  };
 }
 
 // Linienende und Strichart, wie der Export sie schreibt (HEADS und dashXml in pptx-export.js)
@@ -219,57 +286,117 @@ const dashOf = (ln) => {
   return v === 'solid' ? {} : { dash: /dot$/i.test(v) && !/dash/i.test(v) ? 'dotted' : 'dashed' };
 };
 
+// Strichstärke in Bildpunkten; ohne Angabe wie die Vorgabe des Boards
+const widthOf = (ln) => (ln?.getAttribute('w') ? Math.max(0.5, Math.round(+ln.getAttribute('w') / EMU * 10) / 10) || 2 : 2);
+const opacity = (alpha) => (alpha < 1 ? { opacity: Math.round(alpha * 100) / 100 } : {});
+
+// Füllung und Linie einer Form. Was das Board nicht kennt, wird einfarbig und gezählt.
+function lookOf(node, spPr, ctx) {
+  const read = (from, ref) => {
+    if (from && child(from, 'noFill')) return { alpha: 1 };
+    const flat = solid(from), alpha = from ? alphaIn(from) : 1;
+    if (flat) return alpha < 0.01 ? { alpha: 1 } : { color: flat, alpha };
+    const odd = from && ['gradFill', 'pattFill', 'blipFill', 'grpFill'].some((k) => child(from, k));
+    if (odd) ctx.skipped.fills++;
+    return { color: (from && mixed(from)) || styled(node, ref), alpha: 1 };
+  };
+  const ln = child(spPr, 'ln'), fill = read(spPr, 'fillRef'), line = read(ln, 'lnRef');
+  // Eine Linie in unlesbarer Farbe bleibt eine Linie
+  if (!line.color && ln && kids(ln).some((c) => c.localName.endsWith('Fill') && c.localName !== 'noFill')) line.color = '#1a1a1a';
+  return { ln, fill: fill.color, line: line.color, alpha: fill.color ? fill.alpha : line.alpha };
+}
+
+// Zuschnitt eines Bildes. Negative Werte heißen: Das Bild ist kleiner als sein Rahmen, dann schrumpft der Kasten.
+function cropped(node, box) {
+  const src = child(child(node, 'blipFill'), 'srcRect');
+  const [l, t, r, b] = ['l', 't', 'r', 'b'].map((k) => +src?.getAttribute(k) / 1e5 || 0), w = 1 - l - r, h = 1 - t - b;
+  if ((!l && !t && !r && !b) || w <= 0 || h <= 0) return { box };
+  const cut = Math.max, x0 = cut(0, l), y0 = cut(0, t), x1 = 1 - cut(0, r), y1 = 1 - cut(0, b);
+  const inner = { ...box, x: box.x + ((x0 - l) / w) * box.w, y: box.y + ((y0 - t) / h) * box.h, w: ((x1 - x0) / w) * box.w, h: ((y1 - y0) / h) * box.h };
+  const c = rotatePoint(centerOf(inner), centerOf(box), box.rot);
+  const crop = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  return { box: { ...inner, x: c.x - inner.w / 2, y: c.y - inner.h / 2 }, crop: crop.w < 1 || crop.h < 1 ? crop : undefined };
+}
+
+// Weg eines Verbinders: [Anfang, Knicke …, Ende] auf dem Board
+function pathOf(geom, box, tx) {
+  const kind = geom?.getAttribute('prst') || 'line', adj = new Map(all(geom, 'a', 'gd').map((g) => [g.getAttribute('name'), +/^val (-?\d+)$/.exec(g.getAttribute('fmla'))?.[1] / 1e5]));
+  const share = (v) => {
+    const own = v === 's' ? 0 : v === 'e' ? 1 : adj.get('adj' + v);
+    return Number.isFinite(own) ? own : 0.5;
+  };
+  const at = ([u, v]) => {
+    const x = box.flipH ? 1 - share(u) : share(u), y = box.flipV ? 1 - share(v) : share(v);
+    const p = tx.at(rotatePoint({ x: box.x + x * box.w, y: box.y + y * box.h }, centerOf(box), box.rot));
+    return { x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 };
+  };
+  return { points: [['s', 's'], ...(BENDS[kind] || []), ['e', 'e']].map(at), curved: /^curved/.test(kind) };
+}
+
 async function readShapes(zip, tree, map, ctx, tx) {
   const out = [];
   if (!tree) return out;
-  const place = (b) => ({ x: ctx.x + tx.ox + b.x * tx.sx, y: ctx.y + tx.oy + b.y * tx.sy, w: Math.max(2, b.w * tx.sx), h: Math.max(2, b.h * tx.sy) });
   for (const node of kids(tree)) {
-    const kind = node.localName;
+    const bare = node.localName === 'sp' && /^(line|straightConnector1)$/.test(child(child(node, 'spPr'), 'prstGeom')?.getAttribute('prst')) && !textOf(child(node, 'txBody')).text;
+    const kind = bare ? 'cxnSp' : node.localName; // Linien gibt es auch als Form
     if (kind === 'sp') {
-      const spPr = child(node, 'spPr');
-      const box = xfrmOf(spPr) || inherited(node, ctx.layout, ctx.master);
-      const t = textOf(child(node, 'txBody'), map);
+      const spPr = child(node, 'spPr'), from = inherited(node, ctx);
+      const box = xfrmOf(spPr) || from.find((e) => e.box)?.box;
+      const t = textOf(child(node, 'txBody'), map, sizesOf(node, from, ctx));
       // Platzhalter, die niemand ausgefüllt hat, zeigt auch PowerPoint nicht
       const blank = !t.text && !!q(node, 'p', 'ph');
       if (!box) {
         if (!blank) ctx.skipped.other++;
         continue;
       }
-      const geom = child(spPr, 'prstGeom')?.getAttribute('prst');
-      const noFill = !!child(spPr, 'noFill');
-      const fill = solid(spPr) || (noFill ? undefined : styled(node, 'fillRef'));
-      const ln = child(spPr, 'ln');
-      const line = (ln && solid(ln)) || (ln && child(ln, 'noFill') ? undefined : styled(node, 'lnRef'));
-      const isText = node.getElementsByTagNameNS(NS.p, 'cNvSpPr')[0]?.getAttribute('txBox') === '1' || (!geom && !fill) || (geom === 'rect' && !fill && !solid(ln || spPr) && t.text);
+      const prst = child(spPr, 'prstGeom'), geom = prst?.getAttribute('prst') || (child(spPr, 'custGeom') ? 'custom' : '');
+      const { ln, fill, line, alpha } = lookOf(node, spPr, ctx);
       if (!t.text && !fill && !line) {
         if (!blank) ctx.skipped.other++;
         continue;
       }
-      const fontSize = Math.round(t.size || 18);
-      const turn = turned(box, tx);
-      if (isText) out.push({ id: uid(), type: 'text', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, color: t.color, align: t.align || 'left', autoHeight: false, ...t.extra, ...turn });
-      else out.push({ id: uid(), type: 'shape', shape: GEOM[geom] || 'rect', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, fill: fill || 'transparent', stroke: line || (fill ? 'transparent' : '#1a1a1a'), strokeWidth: 2, ...t.extra, ...turn });
+      const field = !geom || node.getElementsByTagNameNS(NS.p, 'cNvSpPr')[0]?.getAttribute('txBox') === '1';
+      // Texte auf dem Board haben weder Rahmen noch Umriss, und ihre Deckkraft gilt für Schrift und Fläche zusammen. Alles andere wird eine Form.
+      const isText = t.text && !line && (!fill || (field && ['', 'rect'].includes(geom) && alpha === t.alpha));
+      const fontSize = Math.round(t.size || 24), turn = turnOf(box, tx, ctx), flipH = box.flipH !== tx.flip, own = turn + (box.flipV ? 180 : 0);
+      if (isText) {
+        out.push({ id: uid(), type: 'text', ...place(box, tx), text: t.text, fontSize, bold: t.bold || undefined, color: t.color, fill, align: t.align || 'left', autoHeight: false, ...opacity(t.alpha), ...t.extra, ...rotation(own) });
+        continue;
+      }
+      if (geom && !GEOM.has(geom)) ctx.skipped.shapes++;
+      // Auf den Kopf gestellte Formen stellen in PowerPoint auch ihren Text auf den Kopf
+      const { shape, rotation: deg, ok } = orient(GEOM.get(geom) || 'rect', turn, { flipH, flipV: box.flipV, text: t.text ? own : null });
+      if (!ok) ctx.skipped.turns++;
+      const at = place(box, tx), round = geom === 'roundRect' ? +/^val (\d+)$/.exec(q(prst, 'a', 'gd')?.getAttribute('fmla'))?.[1] : NaN;
+      const valign = { t: 'top', b: 'bottom', ctr: undefined }[child(child(node, 'txBody'), 'bodyPr')?.getAttribute('anchor') || (field ? 't' : 'ctr')];
+      out.push({
+        id: uid(), type: 'shape', shape, ...at, text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, align: t.align || (field ? 'left' : undefined), valign,
+        fill: fill || 'transparent', stroke: line || 'transparent', strokeWidth: widthOf(line && ln), ...(round >= 0 ? { radius: Math.round((round / 1e5) * Math.min(at.w, at.h) * 10) / 10 } : {}), ...dashOf(ln), ...opacity(alpha), ...t.extra, ...rotation(deg),
+      });
     } else if (kind === 'pic') {
-      const box = xfrmOf(child(node, 'spPr')) || inherited(node, ctx.layout, ctx.master);
-      if (!box) {
+      const spPr = child(node, 'spPr'), whole = xfrmOf(spPr) || inherited(node, ctx).find((e) => e.box)?.box;
+      if (!whole) {
         ctx.skipped.images++;
         continue;
       }
-      const id = q(node, 'a', 'blip')?.getAttributeNS(NS.r, 'embed');
+      const blip = q(node, 'a', 'blip'), id = blip?.getAttributeNS(NS.r, 'embed');
       const src = id && map.has(id) ? await picture(zip, map.get(id).path, ctx) : null;
-      if (src) out.push({ id: uid(), type: 'image', ...place(box), src, ...turned(box, tx) });
-      else ctx.skipped.images++;
+      if (!src) {
+        ctx.skipped.images++;
+        continue;
+      }
+      const { box, crop } = cropped(node, whole), geom = child(spPr, 'prstGeom')?.getAttribute('prst') || 'rect';
+      if (box.flipH !== (tx.flip !== box.flipV)) ctx.skipped.turns++; // Bilder spiegelt das Board nicht
+      if (geom !== 'rect' && geom !== 'ellipse') ctx.skipped.shapes++;
+      out.push({ id: uid(), type: 'image', ...place(box, tx), src, crop, ...(geom === 'ellipse' ? { mask: 'circle' } : {}), ...opacity(+child(blip, 'alphaModFix')?.getAttribute('amt') / 1e5 || 1), ...rotation(turnOf(box, tx, ctx) + (box.flipV ? 180 : 0)) });
     } else if (kind === 'cxnSp') {
-      const box = xfrmOf(child(node, 'spPr'));
+      const spPr = child(node, 'spPr'), box = xfrmOf(spPr);
       if (!box) {
         ctx.skipped.other++;
         continue;
       }
-      const b = place(box);
-      const ln = child(child(node, 'spPr'), 'ln');
-      const [x1, x2] = box.flipH ? [b.x + b.w, b.x] : [b.x, b.x + b.w];
-      const [y1, y2] = box.flipV ? [b.y + b.h, b.y] : [b.y, b.y + b.h];
-      out.push({ id: uid(), type: 'connector', from: { x: x1, y: y1 }, to: { x: x2, y: y2 }, routing: 'straight', stroke: (ln && solid(ln)) || '#1a1a1a', strokeWidth: 2, arrowEnd: headOf(ln, 'tailEnd') || false, ...(headOf(ln, 'headEnd') ? { arrowStart: headOf(ln, 'headEnd') } : {}), ...dashOf(ln) });
+      const ln = child(spPr, 'ln'), { points, curved } = pathOf(child(spPr, 'prstGeom'), box, tx);
+      out.push({ id: uid(), type: 'connector', from: points[0], to: points.at(-1), ...(points.length > 2 ? { waypoints: points.slice(1, -1) } : {}), routing: curved ? 'curve' : 'straight', stroke: solid(ln) || styled(node, 'lnRef') || '#1a1a1a', strokeWidth: widthOf(ln), arrowEnd: headOf(ln, 'tailEnd') || false, ...(headOf(ln, 'headEnd') ? { arrowStart: headOf(ln, 'headEnd') } : {}), ...dashOf(ln) });
     } else if (kind === 'graphicFrame') {
       const tbl = q(node, 'a', 'tbl');
       const x = child(node, 'xfrm');
@@ -290,31 +417,42 @@ async function readShapes(zip, tree, map, ctx, tx) {
       }));
       const widths = all(tbl, 'a', 'gridCol').map((g) => +g.getAttribute('w'));
       const sum = widths.reduce((s, v) => s + v, 0) || 1;
-      out.push({ id: uid(), type: 'table', ...place(box), rows: Math.min(MAX_ROWS, rows.length), cols, cells: rows.slice(0, MAX_ROWS).map((r) => Array.from({ length: cols }, (_, c) => r[c] ?? '')), header: true, fontSize: 14, ...(styles.some((r) => r.some(Boolean)) ? { styles } : {}), ...(widths.length === cols ? { colW: widths.map((w) => w / sum) } : {}) });
+      out.push({ id: uid(), type: 'table', ...place(box, tx), rows: Math.min(MAX_ROWS, rows.length), cols, cells: rows.slice(0, MAX_ROWS).map((r) => Array.from({ length: cols }, (_, c) => r[c] ?? '')), header: true, fontSize: 14, ...(styles.some((r) => r.some(Boolean)) ? { styles } : {}), ...(widths.length === cols ? { colW: widths.map((w) => w / sum) } : {}) });
     } else if (kind === 'grpSp') {
-      const pr = child(child(node, 'grpSpPr'), 'xfrm');
-      if (!pr) {
+      const pr = child(node, 'grpSpPr');
+      if (!xfrmOf(pr)) {
         ctx.skipped.other++;
         continue;
       }
-      const n = (el, k) => +el.getAttribute(k) / EMU;
-      const off = child(pr, 'off'), ext = child(pr, 'ext'), chOff = child(pr, 'chOff'), chExt = child(pr, 'chExt');
-      const sx = n(ext, 'cx') / (n(chExt, 'cx') || 1), sy = n(ext, 'cy') / (n(chExt, 'cy') || 1);
-      out.push(...await readShapes(zip, node, map, ctx, {
-        sx: tx.sx * sx, sy: tx.sy * sy, ox: tx.ox + (n(off, 'x') - n(chOff, 'x') * sx) * tx.sx, oy: tx.oy + (n(off, 'y') - n(chOff, 'y') * sy) * tx.sy,
-      }));
+      out.push(...await readShapes(zip, node, map, ctx, grouped(pr, tx, ctx)));
     } else if (!['nvGrpSpPr', 'grpSpPr', 'extLst'].includes(kind)) ctx.skipped.other++;
   }
   return out;
 }
 
-// Platzhalter eines Layouts und seines Masters. seen: Master nach Pfad, viele Layouts teilen sich einen
+const NO_LAYOUT = { layout: new Map(), master: new Map(), txStyles: null, docs: [] };
+
+// Platzhalter eines Layouts und seines Masters samt Textvorlagen. docs: beide Dateien, die nähere zuerst. seen: Master nach Pfad, viele Layouts teilen sich einen
 async function readLayout(zip, path, seen) {
-  const layout = placeholders(xml(await zip.text(path)));
+  const doc = xml(await zip.text(path));
   const masterRel = [...(await rels(zip, path)).values()].find((r) => r.type.endsWith('/slideMaster'));
   const key = masterRel && 'master:' + masterRel.path;
-  if (key && !seen.has(key)) seen.set(key, placeholders(xml(await zip.text(masterRel.path))));
-  return { layout, master: (key && seen.get(key)) || new Map() };
+  if (key && !seen.has(key)) {
+    const m = xml(await zip.text(masterRel.path));
+    seen.set(key, { doc: m, places: placeholders(m), txStyles: child(m.documentElement, 'txStyles') });
+  }
+  const up = key && seen.get(key);
+  return { layout: placeholders(doc), master: up?.places || new Map(), txStyles: up?.txStyles || null, docs: [doc, ...(up ? [up.doc] : [])] };
+}
+
+// Hintergrund einer Folie: ihr eigener, sonst der von Layout oder Master. Verläufe, Muster und Bilder zählen als vereinfacht.
+function groundOf(docs, ctx) {
+  const bg = docs.map((d) => child(q(d, 'p', 'cSld'), 'bg')).find(Boolean), own = child(bg, 'bgPr'), ref = child(bg, 'bgRef');
+  if (!bg) return '#ffffff';
+  // bgRef: Farbe zu einer Füllung des Designs, ab 1002 meist mit Verlauf oder Bild
+  const flat = own ? solid(own) : +ref?.getAttribute('idx') % 1000 ? colorOf(ref) : undefined;
+  if (own ? !flat && !child(own, 'noFill') : +ref?.getAttribute('idx') > 1001) ctx.skipped.backgrounds++;
+  return (flat || (own && mixed(own)) || '#ffffff').toLowerCase();
 }
 
 const shapeTree = (doc) => q(q(doc, 'p', 'cSld'), 'p', 'spTree');
@@ -337,7 +475,8 @@ async function readSlides(zip) {
   const size = q(pres, 'p', 'sldSz');
   const w = (+size?.getAttribute('cx') || 9144000) / EMU, h = (+size?.getAttribute('cy') || 6858000) / EMU;
   const presRels = await rels(zip, presPath);
-  const skipped = { slides: 0, images: 0, speakerNotes: 0, other: 0 };
+  const skipped = { slides: 0, images: 0, speakerNotes: 0, backgrounds: 0, shapes: 0, turns: 0, fills: 0, other: 0 };
+  const defaults = child(pres.documentElement, 'defaultTextStyle');
   const out = [];
   const pictures = new Map(), room = { left: MAX_PICTURES }, layouts = new Map();
   let index = 0;
@@ -356,12 +495,14 @@ async function readSlides(zip) {
     if (notes && all(xml(notes), 'p', 'sp').some((sp) => q(sp, 'p', 'ph')?.getAttribute('type') === 'body' && textOf(child(sp, 'txBody')).text)) skipped.speakerNotes++;
     const layoutRel = [...map.values()].find((r) => r.type.endsWith('/slideLayout'));
     if (layoutRel && !layouts.has(layoutRel.path)) layouts.set(layoutRel.path, await readLayout(zip, layoutRel.path, layouts));
-    const { layout, master } = layouts.get(layoutRel?.path) || { layout: new Map(), master: new Map() };
+    const base = layouts.get(layoutRel?.path) || NO_LAYOUT, docs = [doc, ...base.docs];
+    clrMap = docs.map((d) => child(child(d.documentElement, 'clrMapOvr'), 'overrideClrMapping') || child(d.documentElement, 'clrMap')).find(Boolean) || null;
+    const ctx = { ...base, defaults, skipped, pictures, room };
     const x = index * (w + SLIDE_GAP);
     const title = all(doc, 'p', 'sp').map((sp) => (q(sp, 'p', 'ph')?.getAttribute('type') || '').toLowerCase().includes('title') ? textOf(child(sp, 'txBody')).text : '').find(Boolean);
     index++;
-    out.push({ id: uid(), type: 'frame', x, y: 0, w, h, title: title || T`Folie ${index}`, order: index, fill: '#ffffff', ...(['0', 'false'].includes(doc.documentElement.getAttribute('show')) ? { slideOff: true } : {}) });
-    out.push(...await readShapes(zip, shapeTree(doc), map, { x, y: 0, layout, master, skipped, pictures, room }, { sx: 1, sy: 1, ox: 0, oy: 0 }));
+    out.push({ id: uid(), type: 'frame', x, y: 0, w, h, title: title || T`Folie ${index}`, order: index, fill: groundOf(docs, ctx), ...(['0', 'false'].includes(doc.documentElement.getAttribute('show')) ? { slideOff: true } : {}) });
+    out.push(...await readShapes(zip, shapeTree(doc), map, ctx, { sx: 1, sy: 1, rot: 0, flip: false, at: (p) => ({ x: x + p.x, y: p.y }) }));
   }
   return { elements: out.map((e, i) => ({ ...e, z: i + 1 })), skipped };
 }

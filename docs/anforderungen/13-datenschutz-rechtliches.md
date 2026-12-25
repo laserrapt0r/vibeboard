@@ -16,6 +16,7 @@
 
   - Geändert in 3.7.0: Die Vorlage der Datenschutzerklärung enthält Abschnitte zu Aktivitätsverlauf, Kommentaren und Benachrichtigungen, Teams und Ordnern, Aufzeichnungen (mit Einwilligung für Tonaufnahmen) und Gastzugang.
   - Geändert in 4.55.0: Der Abschnitt zu Aufzeichnungen beschreibt auch Kamerabild und Kürzen.
+  - Geändert in 4.55.8: Nummerierte Punkte zeigen ihre geschriebene Nummer, auch wenn Text dazwischen steht. Ein Absatz, der mit einem Datum beginnt, behält dessen Tag.
 
 ### REQ-LEGAL-002 Datensparsamkeit
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt

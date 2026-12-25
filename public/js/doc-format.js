@@ -163,9 +163,10 @@
     const list = lines(text);
     return list.map((l, i) => {
       if (l.kind === 'code' || l.kind === 'fence' || l.kind === 'rule') return text.slice(l.s, l.e);
-      const line = (text.slice(l.s, l.from).replace(/^( *)[*•] /, '$1- ') + inlineOut(text, runs, l)).trimEnd(), next = list[i + 1];
+      // Hinter dem Zeichen eines leeren Punktes bleibt das Leerzeichen stehen, sonst wäre er beim Einlesen Text
+      const own = inlineOut(text, runs, l).trimEnd(), line = text.slice(l.s, l.from).replace(/^( *)[*•] /, '$1- ') + own, next = list[i + 1];
       // Jede Zeile ist ein Absatz für sich: Ohne die beiden Leerzeichen zöge Markdown sie zusammen
-      const joins = l.kind !== 'heading' && line.trim() && next && (next.kind === 'text' || (next.kind === 'quote' && l.kind === 'quote')) && text.slice(next.from, next.e).trim();
+      const joins = l.kind !== 'heading' && own && next && (next.kind === 'text' || (next.kind === 'quote' && l.kind === 'quote')) && text.slice(next.from, next.e).trim();
       return joins ? `${line}  ` : line;
     }).join('\n');
   }
@@ -291,13 +292,14 @@
         continue;
       }
       let m, pre = '', own = line, plain = false;
+      const starts = ([mark]) => /[ \]]$/.test(mark) || !(joins && rows.at(-1).pre === ''); // Ein bloßes Zeichen mitten im Absatz ist Text
       if ((m = /^ {0,3}(#{1,6}) +(.*)$/.exec(line))) [pre, own] = [`${m[1].slice(0, 3)} `, m[2].trimEnd().replace(/ #+$/, '')];
       else if (/^ {0,3}(?:-{3,}|\*{3,}|_{3,}) *$/.test(line)) {
         rows.push({ raw: '---' });
         joins = false;
         continue;
-      } else if ((m = /^( *)[-*+•] +(?:\[([ xX])\](?: +|$))?/.exec(line))) [pre, own] = [`${m[1].slice(0, 12)}- ${m[2] ? `[${m[2].toLowerCase()}] ` : ''}`, line.slice(m[0].length)];
-      else if ((m = /^( *)(\d{1,4})[.)] +/.exec(line))) [pre, own] = [`${m[1].slice(0, 12)}${m[2]}. `, line.slice(m[0].length)];
+      } else if ((m = /^( *)[-*+•](?: +|$)(?:\[([ xX])\](?: +|$))?/.exec(line)) && starts(m)) [pre, own] = [`${m[1].slice(0, 12)}- ${m[2] ? `[${m[2].toLowerCase()}] ` : ''}`, line.slice(m[0].length)];
+      else if ((m = /^( *)(\d{1,4})[.)](?: +|$)/.exec(line)) && starts(m)) [pre, own] = [`${m[1].slice(0, 12)}${m[2]}. `, line.slice(m[0].length)];
       else if ((m = /^ {0,3}> ?/.exec(line))) [pre, own] = ['> ', line.slice(m[0].length)];
       else {
         plain = !/^\s*\|/.test(line); // Zeilen einer Tabelle bleiben für sich
@@ -308,7 +310,7 @@
       const last = rows.at(-1);
       if (joins && last && (plain || (pre === '> ' && last.pre === '> '))) last.own += ` ${own}`;
       else rows.push({ pre, own });
-      joins = !hard && !/^#/.test(pre) && (plain || pre !== '');
+      joins = !hard && own !== '' && !/^#/.test(pre) && (plain || pre !== '');
     }
     while (rows.length && rows.at(-1).raw === '') rows.pop();
     const out = [], fmt = [];

@@ -6557,6 +6557,8 @@
 "Weitere Beschriftungen derselben Linie": "Otras etiquetas de la misma línea",
 "Folien, die in der Datei fehlen": "Diapositivas que faltan en el archivo",
 "Folien mit Sprechernotizen (ohne die Notizen übernommen)": "Diapositivas con notas del orador (importadas sin las notas)",
+"Folienhintergründe mit Bild, Verlauf oder Muster (einfarbig übernommen)": "Fondos de diapositiva con imagen, degradado o trama (importados en un solo color)",
+"Gespiegelte oder gedrehte Inhalte (Ausrichtung vereinfacht)": "Contenidos reflejados o girados (orientación simplificada)",
 "Andere Inhalte, z. B. Diagramme oder SmartArt": "Otros contenidos, p. ej. gráficos o SmartArt",
 "Datei aus Nextcloud oder WebDAV …": "Archivo de Nextcloud o WebDAV …",
 "Inhalte aus Datei importieren (JSON, draw.io, PowerPoint, Visio) …": "Importar contenido de un archivo (JSON, draw.io, PowerPoint, Visio) …",
