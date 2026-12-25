@@ -723,8 +723,8 @@ async function identityCases() {
     people.push({ ...PERSON, id: 9, email: p[1], password_hash: p[2] });
     return one((u) => u.id === 9);
   });
-  again.on(/^UPDATE users SET external_link_ok = false/, (p) => {
-    people.find((u) => u.id === p[0]).external_link_ok = false;
+  again.on(/^UPDATE users SET external_link_ok = external_link_ok AND NOT/, (p) => {
+    if (p[2]) people.find((u) => u.id === p[0]).external_link_ok = false;
     return one((u) => u.id === p[0]);
   });
   again.on(/^UPDATE users SET display_name/, (p) => {
@@ -748,12 +748,20 @@ async function identityCases() {
   // Kennungen, die nie wechseln: Eine zweite zur selben Adresse gehört einer anderen Person, bis die Administration sie zulässt. Dann gilt nur noch sie.
   const provider = 'oidc', held = () => [...links.keys()].filter((k) => k.startsWith('sub-')).join();
   people.push({ ...PERSON, id: 11, email: 'anna@example.org', password_hash: '!external' });
-  again.on(/^SELECT 1 FROM user_identities WHERE user_id/, (p) => ([...links.values()].includes(p[0]) ? [{}] : []));
+  again.on(/^SELECT 1 FROM user_identities WHERE user_id/, (p) => ([...links].some(([k, v]) => v === p[0] && k !== p[2]) ? [{}] : []));
   again.on(/^DELETE FROM user_identities WHERE user_id = \$1 AND provider = \$2$/, (p) => void [...links].forEach(([k, v]) => v === p[0] && links.delete(k)));
   const stable = (externalId) => enter(externalId, 'anna@example.org', { provider, stable: true, transient: false });
   assert.deepStrictEqual([await stable('sub-1'), await stable('sub-1'), await stable('sub-2'), held()], [11, 11, 'other_identity', 'sub-1']);
   people.find((u) => u.id === 11).external_link_ok = true;
   assert.deepStrictEqual([await stable('sub-2'), await stable('sub-1'), held()], [11, 'other_identity', 'sub-2'], 'zugelassen: die bisherige Kennung gilt nicht mehr');
+
+  // Eine Anmeldung über einen anderen Dienst verbraucht die Freigabe nicht. Wer bisher über den Pfad im Verzeichnis verknüpft ist, geht zum Merkmal über
+  people.find((u) => u.id === 11).external_link_ok = true;
+  assert.deepStrictEqual([await enter('saml-11', 'anna@example.org', { transient: false }), people.find((u) => u.id === 11).external_link_ok], [11, true]);
+  people.push({ ...PERSON, id: 12, email: 'otto@example.org', password_hash: '!external' });
+  links.set('cn=otto', 12);
+  const ldap = (externalId, formerId) => enter(externalId, 'otto@example.org', { provider: 'ldap', stable: true, transient: false, formerId });
+  assert.deepStrictEqual([await ldap('uuid-2', 'cn=anders'), await ldap('uuid-1', 'cn=otto'), links.has('cn=otto'), links.get('uuid-1'), await ldap('uuid-2', 'cn=otto')], ['other_identity', 12, false, 12, 'other_identity']);
 
   // Die lokale Administration behält ihre Adresse, andere Konten folgen dem Verzeichnis
   kept.length = 0;

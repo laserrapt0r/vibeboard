@@ -7191,5 +7191,8 @@
 "Rolle durch den Anmeldedienst geändert": "Rôle modifié par le service de connexion",
 "Neue Kennungen des Anmeldedienstes zugelassen oder gesperrt": "Nouvelles identités de connexion autorisées ou bloquées",
 "Neue Wiederherstellungscodes erzeugt": "Nouveaux codes de récupération générés",
-"für dein Konto wurden neue Wiederherstellungscodes erzeugt. Die bisherigen gelten nicht mehr.": "de nouveaux codes de récupération ont été générés pour votre compte. Les précédents ne sont plus valables."
+"für dein Konto wurden neue Wiederherstellungscodes erzeugt. Die bisherigen gelten nicht mehr.": "de nouveaux codes de récupération ont été générés pour votre compte. Les précédents ne sont plus valables.",
+"🔐 Konten, für die eine neue Kennung des Anmeldedienstes zugelassen ist: {0}. Nimm das zurück, sobald sich alle angemeldet haben →": "🔐 Comptes pour lesquels une nouvelle identité de connexion est autorisée : {0}. Annulez cela une fois que tout le monde s’est connecté →",
+"Gastlinks, Einbettungen und Vorlagenlinks, die ein Mitbesitzer erstellt hat, gelten ohne diese Rolle nicht mehr.": "Les liens d’invité, intégrations et liens de modèle créés par un copropriétaire ne fonctionnent plus sans ce rôle.",
+"Rolle ändern": "Modifier le rôle"
 }

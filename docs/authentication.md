@@ -28,6 +28,7 @@ the address now belongs to someone else, or that the service was moved. If it is
 previous identity then stops working. If someone else has taken over the address, give the old account a different address first. After moving the service, allow
 new identities for all linked accounts under *Administration → Sign-in → Moving a sign-in service*, and undo this once everyone has signed in; approve
 administrator accounts one by one. Kerberos without LDAP identifies people by their login name: don't reassign login names there.
+This applies per service: the first sign-in through another service still links the account with the same address, so that you can switch services step by step.
 
 Name and address follow the directory on every sign-in, except the address of administrators with a local password: otherwise, whoever can change
 addresses in the directory could take over their account through *Forgot password*. The role follows it only for accounts without a local password,
@@ -127,6 +128,9 @@ and work with Active Directory only.
 
 For OpenLDAP, adapt the filter, for example `(&(objectClass=inetOrgPerson)(|(uid={login})(mail={login})))`, and set the
 attributes to `entryUUID`, `uid`, `mail`, `cn` and `memberOf`.
+
+Without a permanent identifier, accounts are linked to the DN of the entry. Once you enter an attribute that the directory has, they move to it at the next
+sign-in. If you change from one attribute to another, all identities are new: allow them as described under *A second identity* below.
 
 The username field also decides whom Kerberos signs in, see [below](#kerberos-single-sign-on).
 

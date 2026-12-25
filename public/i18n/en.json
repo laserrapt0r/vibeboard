@@ -7191,5 +7191,8 @@
 "Rolle durch den Anmeldedienst geändert": "Role changed by the sign-in service",
 "Neue Kennungen des Anmeldedienstes zugelassen oder gesperrt": "New sign-in identities allowed or blocked",
 "Neue Wiederherstellungscodes erzeugt": "New recovery codes generated",
-"für dein Konto wurden neue Wiederherstellungscodes erzeugt. Die bisherigen gelten nicht mehr.": "new recovery codes were generated for your account. The previous ones no longer work."
+"für dein Konto wurden neue Wiederherstellungscodes erzeugt. Die bisherigen gelten nicht mehr.": "new recovery codes were generated for your account. The previous ones no longer work.",
+"🔐 Konten, für die eine neue Kennung des Anmeldedienstes zugelassen ist: {0}. Nimm das zurück, sobald sich alle angemeldet haben →": "🔐 Accounts allowed to use a new sign-in identity: {0}. Undo this once everyone has signed in →",
+"Gastlinks, Einbettungen und Vorlagenlinks, die ein Mitbesitzer erstellt hat, gelten ohne diese Rolle nicht mehr.": "Guest links, embeds and template links created by a co-owner stop working without this role.",
+"Rolle ändern": "Change role"
 }

@@ -7191,5 +7191,8 @@
 "Rolle durch den Anmeldedienst geändert": "Rol cambiado por el servicio de inicio de sesión",
 "Neue Kennungen des Anmeldedienstes zugelassen oder gesperrt": "Nuevas identidades de inicio de sesión permitidas o bloqueadas",
 "Neue Wiederherstellungscodes erzeugt": "Nuevos códigos de recuperación generados",
-"für dein Konto wurden neue Wiederherstellungscodes erzeugt. Die bisherigen gelten nicht mehr.": "se han generado nuevos códigos de recuperación para tu cuenta. Los anteriores ya no son válidos."
+"für dein Konto wurden neue Wiederherstellungscodes erzeugt. Die bisherigen gelten nicht mehr.": "se han generado nuevos códigos de recuperación para tu cuenta. Los anteriores ya no son válidos.",
+"🔐 Konten, für die eine neue Kennung des Anmeldedienstes zugelassen ist: {0}. Nimm das zurück, sobald sich alle angemeldet haben →": "🔐 Cuentas con una nueva identidad de inicio de sesión permitida: {0}. Deshazlo cuando todos hayan iniciado sesión →",
+"Gastlinks, Einbettungen und Vorlagenlinks, die ein Mitbesitzer erstellt hat, gelten ohne diese Rolle nicht mehr.": "Los enlaces de invitados, las inserciones y los enlaces de plantilla creados por un copropietario dejan de funcionar sin este rol.",
+"Rolle ändern": "Cambiar rol"
 }

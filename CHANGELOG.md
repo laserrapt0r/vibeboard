@@ -9,8 +9,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 Ergebnis einer Prüfung aus Sicht einer Person, die sich mehr Zugriff verschaffen will: Konten und Anmeldung, Teilen und Sichtbarkeit, Dienste und Dateien.
 
 ### Beim Aktualisieren beachten
-- **Gastlinks und Einbettungen** enden, wenn die Person, die sie erstellt hat, das Board nicht mehr besitzt oder mitbesitzt. Das gilt auch für vorhandene: Zeigt eine eingebettete Seite danach nichts mehr, lege die Einbettung neu an. Wurde das Board übertragen, bleiben sie gültig, soweit das Sicherheitsprotokoll die Übergabe noch enthält.
-- **Umzug eines Anmeldedienstes:** Nennt Keycloak oder LDAP für bekannte Adressen neue Kennungen, lehnt vibeboard die Anmeldung ab, bis die Administration sie zulässt (Administration → Anmeldung).
+- **Gastlinks und Einbettungen** enden, wenn die Person, die sie erstellt hat, das Board nicht mehr besitzt oder mitbesitzt oder ihr Konto gelöscht wird. Solange es gesperrt ist, ruhen sie. Das gilt auch für vorhandene: Zeigt eine eingebettete Seite danach nichts mehr, lege die Einbettung neu an. Wurde das Board übertragen, bleiben sie gültig, soweit das Sicherheitsprotokoll die Übergabe noch enthält.
+- **Umzug eines Anmeldedienstes:** Nennt Keycloak oder LDAP für bekannte Adressen neue Kennungen, lehnt vibeboard die Anmeldung ab, bis die Administration sie zulässt (Administration → Anmeldung). Dasselbe gilt, wenn ihr bei LDAP von einem Merkmal für die Kennung zu einem anderen wechselt.
 
 ### Sicherheit
 - **Gastlinks und Einbettungen** früherer Mitbesitzer gelten nicht weiter, Gäste darüber werden sofort abgemeldet.

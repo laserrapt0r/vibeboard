@@ -185,6 +185,7 @@ async function overview() {
   const total = (o.users.active || 0) + pending + (o.users.disabled || 0);
   const shown = show(T('Übersicht'), ...credentialNotes(o.credentials),
     o.samlEmailsAssumed ? h('a', { class: 'notice warn', href: '#signin' }, T('🔐 SAML: Bitte prüfe, ob die Adressen deines Anbieters bestätigt sind. Bis dahin gelten sie wie bisher als bestätigt →')) : null,
+    o.openReleases ? h('a', { class: 'notice warn', href: '#signin' }, T`🔐 Konten, für die eine neue Kennung des Anmeldedienstes zugelassen ist: ${o.openReleases}. Nimm das zurück, sobald sich alle angemeldet haben →`) : null,
     o.silentProviders.length ? h('a', { class: 'notice warn', href: '#signin' }, T`🔐 ${o.silentProviders.map((k) => ({ oidc: 'Keycloak (OpenID Connect)', saml: 'SAML' })[k]).join(', ')}: Der Anmeldedienst nennt nicht, wann sich jemand zuletzt ausgewiesen hat (auth_time). Konten ohne lokales Kennwort können deshalb keine Zugriffstokens anlegen und keine Zwei-Faktor-Anmeldung einrichten →`) : null,
     o.legalHolds.large ? h('div', { class: 'notice warn', id: 'holds-large' }, T('Unter Aufbewahrung zurückgehaltene Inhalte brauchen viel Speicherplatz.'), ' ', h('a', { href: '#holds' }, T('Aufbewahrung'))) : null,
     pending ? h('a', { class: 'notice warn', href: '#users' }, pending > 1 ? T`⏳ ${pending} Registrierungen warten auf Freigabe →` : T('⏳ 1 Registrierung wartet auf Freigabe →')) : null,

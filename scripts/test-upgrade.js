@@ -611,7 +611,7 @@ const SEEDS = {
     await is('e50501,e50501,g50501,g50501', 'Bestand');
     await c.query(`UPDATE guest_links SET revoked_at = now() WHERE board_id = 'b50'`);
     await c.query(`UPDATE board_embeds SET revoked_at = now() WHERE board_id = 'b50'`);
-    for (const [what, end] of [['herabgestuft', () => role('editor')], ['entfernt', () => c.query(`DELETE FROM board_members WHERE board_id = 'b50' AND user_id = 502`)], ['gesperrt', () => c.query(`UPDATE users SET status = 'disabled' WHERE id = 502`)], ['gelöscht', () => c.query('DELETE FROM users WHERE id = 502')]]) {
+    for (const [what, end] of [['herabgestuft', () => role('editor')], ['entfernt', () => c.query(`DELETE FROM board_members WHERE board_id = 'b50' AND user_id = 502`)], ['gelöscht', () => c.query('DELETE FROM users WHERE id = 502')]]) {
       await c.query(`UPDATE users SET status = 'active' WHERE id = 502`);
       await c.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ('b50', 502, 'owner') ON CONFLICT (board_id, user_id) DO UPDATE SET role = 'owner'`);
       await link(502);
@@ -619,6 +619,14 @@ const SEEDS = {
       await end();
       await is(null, what);
     }
+    // Gesperrt: Links ruhen nur. Wird das Board dann übertragen, enden sie.
+    await link(501);
+    await c.query(`UPDATE users SET status = 'disabled' WHERE id = 501`);
+    await is('e50501,g50501', 'gesperrt');
+    await c.query(`UPDATE boards SET owner_id = 503 WHERE id = 'b50'`);
+    await is(null, 'gesperrt und übertragen');
+    await c.query(`UPDATE users SET status = 'active' WHERE id = 501`);
+    await c.query(`UPDATE boards SET owner_id = 501 WHERE id = 'b50'`);
     // Wer das Board abgibt, gibt die Links mit ab
     await link(501);
     await c.query(`UPDATE boards SET owner_id = 503 WHERE id = 'b50'`);

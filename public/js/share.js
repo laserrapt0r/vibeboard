@@ -6,6 +6,8 @@ import { templateLinksSection } from './template-links-ui.js';
 import { classSection, loadClass } from './board-class.js';
 import { workspaceSection } from './workspaces.js';
 
+const ENDS = T('Gastlinks, Einbettungen und Vorlagenlinks, die ein Mitbesitzer erstellt hat, gelten ohne diese Rolle nicht mehr.');
+
 const LINK_OPTIONS = [
   ['private', T('🔒 Nur eingeladene Personen')],
   ['view', T('👁️ Alle angemeldeten Nutzer mit dem Link können ansehen')],
@@ -189,6 +191,10 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
               e.target.value = mem.role;
               return;
             }
+            if (mem.role === 'owner' && e.target.value !== 'owner' && !(await confirmDialog(T('Rolle ändern'), ENDS, T('Rolle ändern')))) {
+              e.target.value = mem.role;
+              return;
+            }
             try {
               await api(`/api/boards/${boardId}/members/${mem.id}`, { method: 'PATCH', body: { role: e.target.value } });
               mem.role = e.target.value;
@@ -209,7 +215,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
           } }, T('Entfernen')));
       } else if (self) {
         controls = h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
-          if (!(await confirmDialog(T('Board verlassen'), T('Du verlierst den Zugriff auf dieses Board, bis du erneut eingeladen wirst.'), T('Verlassen'), true))) return;
+          if (!(await confirmDialog(T('Board verlassen'), [T('Du verlierst den Zugriff auf dieses Board, bis du erneut eingeladen wirst.'), ...(mem.role === 'owner' ? [ENDS] : [])].join(' '), T('Verlassen'), true))) return;
           try {
             await api(`/api/boards/${boardId}/members/${mem.id}`, { method: 'DELETE' });
             m.close();
@@ -230,6 +236,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     const memberBar = h('div', { class: 'trash-bar', id: 'member-bar', role: 'group', 'aria-label': T('Ausgewählte Mitglieder') });
     const paintBar = () => {
       const n = picked.size;
+      const ends = () => (info.members.some((x) => picked.has(x.id) && x.role === 'owner') ? [ENDS] : []);
       const change = async (change, text) => {
         try {
           await api(`/api/boards/${boardId}/members/bulk`, { method: 'POST', body: { userIds: [...picked], ...change } });
@@ -240,7 +247,11 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
         render();
       };
       const role = h('select', { disabled: !n, 'aria-label': T('Rolle der ausgewählten Mitglieder') }, h('option', { value: '' }, T('Rolle ändern …')), ROLE_OPTIONS.map(([v, l]) => h('option', { value: v }, l)));
-      role.onchange = () => role.value && change({ role: role.value }, T('Rollen geändert'));
+      role.onchange = async () => {
+        if (!role.value) return;
+        if (ends().length && !(await confirmDialog(T('Rolle ändern'), ENDS, T('Rolle ändern')))) role.value = '';
+        else await change({ role: role.value }, T('Rollen geändert'));
+      };
       const all = h('input', { type: 'checkbox', checked: n === others.length, 'aria-label': T('Alle auswählen'), onchange: (e) => {
         picked.clear();
         if (e.target.checked) others.slice(0, 200).forEach((x) => picked.add(x.id));
@@ -251,7 +262,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       all.indeterminate = n > 0 && n < others.length;
       memberBar.replaceChildren(h('label', { class: 'trash-all' }, all, T('Alle auswählen')), h('span', { class: 'muted', role: 'status' }, n ? T`${n} von ${others.length} ausgewählt` : ''), h('span', { class: 'spacer' }), role,
         h('button', { type: 'button', class: 'btn small danger', disabled: !n, onclick: async () => {
-          if (await confirmDialog(T('Mitglieder entfernen'), n === 1 ? T('1 Person verliert den Zugriff als Mitglied dieses Boards.') : T`${n} Personen verlieren den Zugriff als Mitglieder dieses Boards.`, T('Entfernen'), true)) await change({ remove: true }, T('Mitglieder entfernt'));
+          if (await confirmDialog(T('Mitglieder entfernen'), [n === 1 ? T('1 Person verliert den Zugriff als Mitglied dieses Boards.') : T`${n} Personen verlieren den Zugriff als Mitglieder dieses Boards.`, ...ends()].join(' '), T('Entfernen'), true)) await change({ remove: true }, T('Mitglieder entfernt'));
         } }, T('Entfernen')));
     };
     body.append(h('div', {}, h('div', { class: 'label' }, T`Mitglieder (${info.members.length + (info.owner ? 1 : 0)})`), others.length > 1 ? memberBar : '', list));
