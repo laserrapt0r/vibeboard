@@ -127,6 +127,7 @@
   - Geändert in 4.22.0: Ein archiviertes Board ist nach dem Wiederherstellen aus dem Papierkorb weiter archiviert ([REQ-BOARD-016](#req-board-016-board-archivieren)).
   - Geändert in 4.27.0: Die Frist gilt auch für einzelne gelöschte Elemente ([REQ-COLLAB-025](04-zusammenarbeit.md)).
   - Geändert in 4.50.0: Unter Aufbewahrung ([REQ-ADMIN-030](10-administration.md)) endet die Frist nicht, und endgültiges Löschen ist nicht möglich. Der Papierkorb zeigt dann keine Restlaufzeit.
+  - Geändert in 4.55.7: Lassen sich die letzten Änderungen gerade nicht speichern, bleibt das Board offen, und eine Meldung sagt es. Sonst fehlten sie nach dem Wiederherstellen.
 
 ### REQ-BOARD-010 Einladung an Adressen ohne Konto
 - **Seit:** 4.2.0 · **Priorität:** Soll · **Status:** umgesetzt

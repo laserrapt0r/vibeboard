@@ -145,6 +145,9 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const half = send(b, ed, { op: 'patch', id: 'c1', set: { cf_team: 'Web', cf_sprint: 'S9' } });
     assert.deepStrictEqual([el('c1').cf_team, el('c1').cf_sprint, half.refused], ['Web', undefined, 'cardField']);
     assert.ok(!send(b, ed, { op: 'patch', id: 'c1', set: { cf_sprint: 'S1' } }).refused);
+    // Neben einer anderen Ablehnung geht der Grund nicht unter
+    const mixed = send(b, ed, { op: 'patch', id: 'c1', set: { due: '1800-01-01' } }, { op: 'patch', id: 'neu', set: { cf_sprint: 'S9' } }, { op: 'patch', id: 'alt', set: { x: 1e12 } });
+    assert.deepStrictEqual(mixed.reasons, ['cardDate', 'cardField', 'tooLarge']);
     // An fremdem Privatem verrät die Antwort nichts: weder ob es ein falscher Wert war noch dass es einer Karte galt
     const p = board([card('p1', { priv: '9', privName: 'X' })], { cardFields: [field('cf_sprint', 'select', { options: ['S1'] })] });
     const other = person(p, 2, 'editor');
@@ -192,6 +195,15 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const x1 = b.elements.get('x1');
     assert.strictEqual(send(b, ed, { op: 'delete', id: 'k1' }, { op: 'delete', id: 'x1' }, { op: 'upsert', el: x1 }).blocked, 'layerLock');
     assert.ok(b.elements.has('k1') && b.elements.has('x1'), 'Umweg über Löschen und Neuanlegen');
+    // Fremdes Privates: dieselbe Antwort, ob frei, auf gesperrter Ebene oder von der Moderation gesperrt
+    for (const op of [{ op: 'delete', id: 't1' }, { op: 'tpatch', id: 't1', cells: [[0, 0, 'neu']] }, { op: 'tstruct', id: 't1', action: 'insertRows', at: 0, count: 1 }]) {
+      const seen = [{ layer: undefined }, {}, { layer: undefined, modLock: true }].map((o) => {
+        const p = board([{ ...table, priv: '9', ...o }], LOCKED), r = send(p, person(p, 2, 'editor'), op);
+        assert.ok(p.elements.has('t1') && p.elements.get('t1').rows === 1 && p.elements.get('t1').cells[0][0] === 'alt', op.op);
+        return JSON.stringify([r.blocked, r.refused, r.reasons, r.revert?.length]);
+      });
+      assert.ok(seen[0] === seen[1] && seen[1] === seen[2] && seen[0].startsWith('[null,null,null'), `${op.op}: ${seen}`);
+    }
     b = make({ priv: '9' });
     ed = person(b, 2, 'editor');
     send(b, ed, { op: 'delete', id: 'k1' }, { op: 'delete', id: 'x1' });

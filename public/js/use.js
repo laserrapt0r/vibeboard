@@ -50,8 +50,10 @@ async function main() {
   try {
     info = await api('/api/template-links/info', { method: 'POST', body: { token } });
   } catch (e) {
+    // Nur ein ungültiger Link wird vergessen. Nach einer Störung hilft Neuladen.
     if (e.status === 404) forget();
-    return show(T('Vorlage nicht verfügbar'), h('p', { class: 'muted' }, e.message), home());
+    return show(T('Vorlage nicht verfügbar'), h('p', { class: 'muted' }, e.message),
+      e.status === 404 ? null : h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, T('Erneut versuchen')), home());
   }
   const err = h('div', { class: 'form-error hidden', role: 'alert' });
   show(T('Eigene Kopie anlegen?'),

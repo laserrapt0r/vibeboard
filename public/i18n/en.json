@@ -7130,6 +7130,8 @@
 "Die E-Mail geht an alle mit eigenem Zugang zum Board, auch über Team oder Arbeitsbereich. Wer nur über den Link dabei ist, bekommt keine.": "The email goes to everyone with their own access to the board, including through a team or workspace. Anyone who only joined via the link won’t receive it.",
 "Die Zusammenfassung ist zu lang zum Verschicken (höchstens 500 Zeilen und 100.000 Zeichen). Lade sie herunter und verschicke sie als Datei.": "The summary is too long to send (at most 500 lines and 100,000 characters). Download it and send it as a file.",
 "Server, Port, Benutzer oder Verschlüsselung haben sich geändert. Trage das Kennwort neu ein oder entferne das gespeicherte.": "Server, port, user or encryption has changed. Enter the password again or remove the saved one.",
+"Aussteller-Adresse oder Client-ID haben sich geändert. Trage das Client-Geheimnis neu ein oder entferne das gespeicherte.": "The issuer URL or client ID has changed. Enter the client secret again or remove the saved one.",
+"Server, Dienstkonto, Verschlüsselung oder Zertifikat haben sich geändert. Trage das Kennwort neu ein oder entferne das gespeicherte.": "Server, service account, encryption or certificate has changed. Enter the password again or remove the saved one.",
 "Der Inhalt ist zu tief verschachtelt.": "The content is nested too deeply.",
 "Bitte gib dem Board einen Namen.": "Please give the board a name.",
 "Eine Änderung konnte nicht übernommen werden. Du siehst wieder den gültigen Stand.": "A change could not be applied. You are seeing the valid state again.",

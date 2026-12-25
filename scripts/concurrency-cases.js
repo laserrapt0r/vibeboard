@@ -557,6 +557,24 @@ async function replaced({ board, person, send, card }) {
       if (!works) assert.strictEqual(await status(() => send(b, ed, { op: 'patch', id: 'n', set: { text: 'weiter' } })), 200, 'danach wieder beschreibbar');
       reset();
     }
+    // Scheitert das Speichern davor, bleibt das Board offen. Lehnt die Datenbank etwas endgültig ab, geht das Löschen trotzdem
+    for (const [code, want] of [['57014', 503], ['22P05', 200]]) {
+      const b = board([note('n')]);
+      const fail = async (sql) => {
+        if (/INSERT INTO elements/.test(sql)) throw Object.assign(new Error('nein'), { code });
+        return { rows: [], rowCount: 0 };
+      };
+      db.tx = (fn) => fn({ query: fail });
+      db.query = fail;
+      db.one = async (sql) => (/SET deleted_at = now/.test(sql) ? { id: b.id } : null);
+      b.dirty.add('n');
+      b.seq++;
+      assert.strictEqual(await status(() => boards.trash(b.id, '1')), want, `Löschen nach ${code}`);
+      assert.deepStrictEqual([boards.cache.has(b.id), !!b.restoring], [want === 503, false]);
+      if (want === 503) assert.ok(b.dirty.has('n') && !b.removed, 'die Änderung bleibt vorgemerkt');
+      clearTimeout(b.timer);
+      reset();
+    }
     // Gelöscht, Speichern scheitert, inzwischen per Rückgängig wieder da: Der nächste Versuch löscht es nicht aus der Datenbank
     {
       const b = board([note('n')]), ed = person(b, 2, 'editor');

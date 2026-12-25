@@ -78,6 +78,10 @@ async function background() {
   assert.deepStrictEqual([put('a', 'a3'), put('a', 'a4'), put('a', 'a5'), put('a', 'a6')], [true, true, true, false], 'je Empfänger begrenzt');
   assert.deepStrictEqual([put('e', 'e1'), put('f', 'f1'), put('g', 'g1')], [true, true, false], 'insgesamt begrenzt');
   assert.strictEqual(put('g', 'wichtig', { urgent: true }), true, 'Dringendes hat Reserve');
+  // E-Mails stehen alle unter demselben Schlüssel
+  const one = outbox('ein Schlüssel', { running: 1, waiting: 2 }), stop = latch(), wait = (o) => one.put('mail', () => stop, o);
+  assert.deepStrictEqual([wait(), wait(), wait(), wait(), wait({ urgent: true }), wait({ urgent: true }), wait({ urgent: true })], [true, true, true, false, true, true, false], 'Reserve auch bei einem Schlüssel');
+  stop.open();
   const free = setInterval(() => gates.forEach((g) => g.open()), 1);
   await settle(5000);
   clearInterval(free);
@@ -153,6 +157,8 @@ async function threads() {
     assert.ok(op.op === 'patch' && op.msgs.length === 1 && op.n === next.thread.length && now.res.bytes < 2000 && earlier.res.bytes > 100000, `eine Reaktion verteilt ${now.res.bytes} Bytes`);
     assert.deepStrictEqual(applyPatch(was, op), next, 'Ergebnis im Browser');
   }
+  // Der eigene Beitrag steht schon da, noch ohne Kennung: Der bestätigte tritt an seine Stelle
+  assert.deepStrictEqual(applyPatch({ ...was, thread: [...thread, { key: 'k1', uid: '1', text: 'dazu', pending: true }] }, change(more)).thread, more.thread, 'eigene Antwort nur einmal');
   // Entfernt oder umsortiert: ganzer Verlauf
   for (const next of [{ ...was, thread: thread.slice(1) }, { ...was, thread: [...thread].reverse() }]) {
     const op = change(next);

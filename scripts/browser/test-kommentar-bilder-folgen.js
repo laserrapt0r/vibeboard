@@ -112,6 +112,18 @@ const give = (p, kind, at = '.comment-pop textarea') => ev(p, async (kind, at) =
   await A.keyboard.press('Enter');
   ok(await until(() => ev(B, () => /hat einen Kommentar geschrieben.*Ganz neu/.test(document.getElementById('toast')?.textContent || ''))), 'Neuer Kommentar wird gemeldet');
 
+  console.log('=== Antwort in einem langen Verlauf');
+  // Ab etwa 1000 Zeichen verteilt der Server nur den neuen Beitrag: Er tritt an die Stelle des vorläufigen
+  await openPop(A, c1.id);
+  const shown = () => ev(A, async (id) => (await import('/js/core.js')).getEl(id).thread.map((m) => !!m.pending), c1.id);
+  const many = (await shown()).length;
+  for (const [i, t] of ['Lang '.repeat(300).trim(), 'Kurz dazu'].entries()) {
+    await A.click('.comment-pop textarea');
+    await A.keyboard.sendCharacter(t);
+    await A.keyboard.press('Enter');
+    ok(await until(async () => (await shown()).length === many + i + 1 && !(await shown()).includes(true)), 'Eigener Beitrag steht genau einmal da, bestätigt', await shown());
+  }
+
   console.log('=== Abgelehnter Beitrag');
   // Unterwegs verlängert: Der Server lehnt den Beitrag ab, wie er es bei jedem zu langen tut. Das Paket geht erst mit letGo() hinaus.
   const refuse = async (t) => {

@@ -726,7 +726,10 @@ export function forgetBoards() {
   forgotten = true;
   try {
     for (const key of Object.keys(localStorage)) if (BOARD_PREF.test(key)) localStorage.removeItem(key);
+    // Wer vor dem Anmelden einen Einladungs- oder Vorlagenlink öffnete, kommt danach dorthin zurück (join.js, use.js)
+    const key = { '/join': 'vibeboard.join', '/use': 'vibeboard.use' }[location.pathname], link = key && sessionStorage.getItem(key);
     sessionStorage.clear();
+    if (link) sessionStorage.setItem(key, link);
   } catch {}
 }
 

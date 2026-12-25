@@ -34,7 +34,8 @@ export function applyPatch(el, patch) {
   for (const k of patch.unset) delete out[k];
   // Neue und geänderte Beiträge eines Kommentars, nur vom Server (partial in lib/boards.js)
   if (patch.msgs) {
-    out.thread = [...(out.thread || [])];
+    // Ohne eigene, noch unbestätigte Beiträge: Sie haben keine Kennung, der bestätigte Beitrag käme sonst dazu statt an ihre Stelle
+    out.thread = (out.thread || []).filter((m) => !m.pending);
     for (const m of patch.msgs) {
       const i = out.thread.findIndex((x) => x.id === m.id);
       if (i < 0) out.thread.push(m);

@@ -133,6 +133,7 @@
   - Geändert in 4.55.1: Meldungen zu Kommentaren nennen keinen Auszug mehr, sobald der Kommentar verborgen oder gelöscht ist. Meldungen zu schon früher gelöschten Kommentaren entfallen mit dem Upgrade.
   - Geändert in 4.55.3: Aus einem Beitrag werden höchstens 50 namentlich Erwähnte benachrichtigt, je schreibender Person höchstens 600 in der Stunde. Kommentare bleiben darüber hinaus gespeichert, und die Person erfährt, dass niemand benachrichtigt wurde. Im Board-Chat lehnt der Server solche Nachrichten ab.
   - Geändert in 4.55.3: E-Mails und Webhook-Aufrufe laufen über eine begrenzte Warteschlange. E-Mails zum eigenen Konto, etwa zum Zurücksetzen des Kennworts, gehen vor. Löst eine Person in einer Stunde Meldungen an mehr als 2000 Empfänger aus, stehen weitere nur in der Glocke. Die Warteschlange liegt im Arbeitsspeicher und übersteht keinen Neustart ([REQ-OPS-009](14-betrieb-versionierung.md)).
+  - Geändert in 4.55.7: Für E-Mails zum eigenen Konto bleibt auch dann Platz, wenn die Warteschlange mit Meldungen voll ist.
   - Geändert in 4.55.3: Für die Meldungen in der Glocke lädt der Server keine Boards mehr. Was jemand sehen darf, entscheidet dieselbe Regel wie bei geöffneten Boards.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
@@ -252,6 +253,7 @@
   - Rechte und Prüfungen gelten für Feldänderungen wie für vollständige Elemente.
   - `npm run test:sync` prüft das mit zufälligen Abläufen und läuft bei jedem Push auf `main` und jedem Pull Request.
   - Geändert in 4.55.5: Lehnt der Server mehrere Änderungen aus verschiedenen Gründen ab, nennt die Meldung jeden Grund.
+  - Geändert in 4.55.7: Das gilt auch für unzulässige Kartenfelder und Datumswerte. Bei privaten Elementen anderer nennt der Server auch beim Löschen und bei Tabellen keinen Grund.
 
 ### REQ-COLLAB-020 Gemeinsam tippen
 - **Seit:** 4.13.0 · **Priorität:** Soll · **Status:** umgesetzt
