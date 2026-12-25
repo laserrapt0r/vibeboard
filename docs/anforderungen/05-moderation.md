@@ -75,6 +75,7 @@
   - Geändert in 4.15.0: Eine laufende Retro leitet, wer sie gestartet hat. Andere sehen keine Steuerknöpfe, nur wer leitet; der Server lehnt Schritte, Besprechung, Umfragen und Zufallsauswahl von ihnen ab, außer von Besitzer und Moderierenden. Sind diese alle weg, dürfen Bearbeitende übernehmen.
   - Geändert in 4.15.0: Die Zusammenfassung bietet „Per E-Mail an Beteiligte“ nur mit Mailserver und „An Team-Kanal“ nur auf Team-Boards.
   - Geändert in 4.55.5: Beginnt eine Retro mit „Sammeln“, startet der Server den privaten Modus (anonym, falls gewählt) zusammen mit dem Ablauf. Beim Besprechen bestimmt er die Themen, ihre Reihenfolge nach allen Stimmen und startet den Timer. Beides hängt nicht mehr an der Geschwindigkeit der Leitung. Läuft schon ein privater Modus mit Namen, den die Person nicht umstellen darf, beginnt ein anonymes „Sammeln“ nicht, und sie erfährt den Grund. Lehnt der Server einen Start oder Schritt ab, ändern sich auch Timer, Abstimmung und Umfrage nicht. Gehaltene Eingabetaste schaltet nur einen Schritt weiter.
+  - Geändert in 4.55.8: Die Zusammenfassung nennt den Tag, an dem die Retro begann, auch wenn sie später geöffnet wird.
 
 ### REQ-MOD-007 Themengruppen und Besprechungsmodus
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -94,6 +95,7 @@
   - Der Verlauf zeigt die Ergebnisse dieses Boards und der vorherigen Retros einer Serie (auf die die Person Zugriff hat).
   - Geändert in 4.34.0: Weitere Arten und „Aufs Board“, siehe REQ-MOD-017.
   - Geändert in 4.55.5: Stimmen andere ab, bleibt der Tastaturfokus im Umfrage-Panel, wo er ist.
+  - Geändert in 4.55.8: Der Verlauf enthält die neuesten 500 Umfragen einer Serie.
 
 ### REQ-MOD-009 Zufallsauswahl und Redereihenfolge
 - **Seit:** 4.1.0 · **Priorität:** Kann · **Status:** umgesetzt

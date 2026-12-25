@@ -14,7 +14,7 @@ export async function loadFeed() {
   const box = document.getElementById('dash-feed');
   let f;
   try {
-    f = await api('/api/feed', { quiet: true });
+    f = await api(`/api/feed?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || '')}`, { quiet: true });
   } catch {
     return;
   }

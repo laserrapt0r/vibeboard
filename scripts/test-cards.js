@@ -233,6 +233,104 @@ require('./dom-stub');
     same([plainFields({ type: 'card', points: ['5'] }), plainFields({ type: 'pen', points: [[1, 2]] })], [{ type: 'card' }, { type: 'pen', points: [[1, 2]] }]);
   }
 
+  /* ---- Aktivitätsverlauf: Seiten ohne Lücken (public/js/activity-pages.js) ---- */
+  {
+    const { activityPages } = await import('../public/js/activity-pages.js');
+    let all = [], seen = 0, calls = 0, broken = false;
+    const add = (n) => { for (let i = 0; i < n; i++) all.unshift({ id: String(all.length + 1), at: 1000 + all.length }); };
+    const ask = async (before, limit) => {
+      calls++;
+      if (broken) throw new Error('weg');
+      const [at, id] = before.split(':').map(Number);
+      return all.filter((i) => !before || i.at < at || (i.at === at && Number(i.id) < id)).slice(0, limit).map((i) => ({ ...i }));
+    };
+    const p = activityPages(ask, () => seen), rest = async () => { while (!p.complete) await p.older(); };
+    const whole = (m) => same(p.items.map((i) => i.id), all.map((i) => i.id), m);
+    add(100);
+    await p.refresh();
+    add(200);
+    await p.refresh();
+    await rest();
+    whole('mehr als eine Seite dazugekommen: keine Lücke');
+    add(3);
+    calls = 0;
+    await p.refresh();
+    whole('Überschneidung: Nachgeladenes bleibt');
+    assert.strictEqual(calls, 1);
+    // Ein alter Eintrag rückt nach oben. Er allein ist keine Überschneidung.
+    add(59);
+    all.unshift({ ...all.splice(200, 1)[0], at: 5000 });
+    await p.refresh();
+    await rest();
+    whole('aufgefrischter Eintrag');
+    // Bis zum letzten Besuch lädt es von selbst, aber nicht jedes Mal
+    all = [];
+    add(400);
+    seen = 1249;
+    const q = activityPages(ask, () => seen);
+    calls = 0;
+    await q.refresh();
+    assert.ok(q.items.filter((i) => i.at > seen).length === 150 && !q.partial() && calls === 2, `seit dem Besuch: ${q.items.length} in ${calls}`);
+    await q.refresh();
+    assert.strictEqual(calls, 3);
+    all = [];
+    add(2600);
+    seen = 1;
+    const r = activityPages(ask, () => seen);
+    await r.refresh();
+    assert.ok(r.partial() && r.items.length <= 2200, 'Grenze: als unvollständig gemeldet');
+    broken = true;
+    const s = activityPages(ask);
+    await assert.rejects(s.refresh());
+    assert.ok(!s.complete, 'gescheitert ist nicht leer');
+  }
+
+  /* ---- Lange Listen der Administration: Reihenfolge ändert sich beim Blättern (public/js/admin-list.js) ---- */
+  {
+    const { collectRows } = await import('../public/js/admin-list.js');
+    let boards = Array.from({ length: 250 }, (_, i) => ({ id: i })), calls = 0, busy = false;
+    const page = async (limit, offset) => {
+      calls++;
+      if (busy) boards.unshift(boards.pop());
+      return { items: boards.slice(offset, offset + limit), total: boards.length };
+    };
+    const ids = (r) => r.rows.map((x) => x.id).sort((a, b) => a - b), every = (r) => same(ids(r), boards.map((x) => x.id).sort((a, b) => a - b));
+    const first = await collectRows(page, [], 100);
+    assert.ok(first.rows.length === 100 && first.total === 250 && calls === 1);
+    every(await collectRows(page, first.rows, 300));
+    boards.unshift(...boards.splice(180, 1)); // gespeichert: springt nach vorn
+    every(await collectRows(page, first.rows, 300));
+    const again = await collectRows(page, [], 100);
+    boards.splice(5, 1); // gelöscht: die folgenden rücken auf
+    every(await collectRows(page, again.rows, 300));
+    calls = 0;
+    busy = true;
+    const got = await collectRows(page, first.rows, 300);
+    assert.ok(calls < 10 && new Set(ids(got)).size === got.rows.length, 'dauernder Betrieb: endet, nichts doppelt');
+    assert.strictEqual(await collectRows(page, [], 100, () => false), null);
+    busy = false;
+    boards = [];
+    same(await collectRows(page, [], 100), { rows: [], total: 0 });
+  }
+
+  /* ---- Tag in Ortszeit, erledigte Zustände, Tag der Retro ---- */
+  {
+    const { localDate } = await import('../public/js/util.js'), { retroDate } = await import('../public/js/poll-results.js');
+    const zone = process.env.TZ;
+    const day = (tz, at) => {
+      process.env.TZ = tz;
+      return localDate(new Date(at));
+    };
+    // 25.12., 19:30 in New York; 26.12., 00:30 in Berlin; 26.12., 00:30 in Auckland
+    same([day('America/New_York', '2026-12-26T00:30:00Z'), day('Europe/Berlin', '2026-12-25T23:30:00Z'), day('Pacific/Auckland', '2026-12-25T11:30:00Z')], ['2026-12-25', '2026-12-26', '2026-12-26']);
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+    const { WORDS, DONE } = globalThis.CardStatus;
+    assert.ok(WORDS.every((w) => w === w.toLowerCase() && DONE.test(w) && DONE.test(w.toUpperCase())) && !DONE.test('nicht fertig') && !DONE.test(''));
+    same([retroDate({ active: false, startedAt: 5 }, [{ createdAt: 9 }]), retroDate(null, [{ createdAt: 7 }, { createdAt: 9 }])], [5, 9]);
+    assert.ok(Math.abs(retroDate(null, []) - Date.now()) < 5000);
+  }
+
   console.log('Karten ordnen und Organigramm: bestanden');
   process.exit(0);
 })().catch((e) => {

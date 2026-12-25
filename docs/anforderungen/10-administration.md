@@ -19,6 +19,7 @@
   - Hinweise bei wartenden Freigaben, fehlendem Mailserver, fehlender öffentlicher Adresse, vielen Fehlanmeldungen, fehlendem, nicht erreichbarem oder veraltetem Virenscanner.
   - Versionshistorie der letzten Upgrades ([REQ-OPS-003](14-betrieb-versionierung.md)).
   - Geändert in 3.3.0 – Abschnitt „System“ mit Live-Metriken (alle 5 Sekunden, Verlauf der letzten 10 Minuten als Diagramm):
+  - Geändert in 4.55.8: Beim Arbeitsspeicher des Containers zählt Zwischenspeicher für Dateien, den das System jederzeit freigibt, nicht mit.
     - CPU-Auslastung von vibeboard (bezogen auf die verfügbaren Kerne bzw. das Container-Limit), CPU des Hosts, Systemlast
     - Arbeitsspeicher von vibeboard (gesamt und JavaScript-Heap) sowie Belegung des Containers (cgroup-Limit) bzw. des Hosts
     - Reaktionszeit der Ereignisschleife (Mittelwert und 99-%-Wert)
@@ -50,6 +51,7 @@
   - Geändert in 4.55.3: Die Liste lädt seitenweise. Suche und Filter arbeiten auf dem Server und finden auch Konten, die noch nicht geladen sind.
   - Geändert in 4.55.5: Nach einer Änderung bleiben Suche, Filter und nachgeladene Zeilen der Liste erhalten. „Kennwort jetzt festlegen“ verlangt ein Kennwort.
   - Geändert in 4.55.7: Konten mit einer Adresse ohne Punkt in der Domain (aus einem internen Verzeichnis) lassen sich bearbeiten. Geprüft wird nur eine neue Adresse.
+  - Geändert in 4.55.8: Umlaute stehen in Namenslisten bei ihrem Grundbuchstaben (Voraussetzung: ICU-Sortierung der Datenbank, im mitgelieferten Container vorhanden). Ändert sich beim Blättern die Reihenfolge, fehlt in den Listen der Administration trotzdem kein Eintrag.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt

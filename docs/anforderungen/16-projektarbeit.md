@@ -20,6 +20,7 @@
   - Geändert in 4.16.0: Der Bereich „Zu prüfen“ zeigt offene Prüfungen, die auf die Person warten, mit Direktsprung ins Panel ([REQ-COLLAB-018](04-zusammenarbeit.md)). Es erscheint nur, was sie sehen und entscheiden darf: keine privaten Elemente, keine verborgenen Bereiche, keine Boards im Papierkorb, keine Boards, auf denen sie nur ansehen darf. Nach einer Ablehnung wartet die Runde nicht mehr auf die übrigen Prüfenden.
   - Geändert in 4.22.0: Aufgaben und Prüfungen archivierter Boards erscheinen nicht, auch nicht im Hinweis auf fällige Aufgaben ([REQ-BOARD-016](08-boards-teilen.md)).
   - Geändert in 4.46.0: Was die Person auf dem Board nicht sieht, fehlt auch in der Liste, unabhängig davon, ob das Board gerade geöffnet ist. Das gilt auch für Elemente, die nur über andere an einem verborgenen Bereich hängen.
+  - Geändert in 4.55.8: Gezeigt werden höchstens 500 offene Aufgaben, die mit der nächsten Fälligkeit zuerst, und getrennt davon höchstens 500 erledigte. Ist eine Liste gekürzt, steht das dabei.
 
 ### REQ-PROJ-003 Versionsverlauf
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
