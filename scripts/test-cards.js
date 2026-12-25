@@ -200,6 +200,32 @@ require('./dom-stub');
   assert.ok(rest.every((a) => rest.every((b) => a === b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y)), 'Knoten überdecken sich');
   const big = o.orgElements(Array.from({ length: 300 }, (_, i) => (i ? '  '.repeat(1 + (i % 3)) : '') + 'P' + i).join('\n'));
   assert.ok(big.length === 599 && big.every((e) => e.type === 'connector' || (Number.isFinite(e.x) && Number.isFinite(e.y))));
+  /* ---- Export und Einbettung: Ein Element mit falschen Werten verhindert die übrige Ausgabe nicht ---- */
+  {
+    const { COPIED } = require('../lib/public-content'), { sanitizeElement, plainFields } = require('../lib/sanitize'), error = console.error;
+    const good = { id: 'gut', type: 'sticky', x: 0, y: 0, w: 200, h: 200, z: 1, text: 'BLEIBT' }, whole = { from: { x: 0, y: 0 }, to: { x: 50, y: 50 }, char: 'A', cells: [['a', 'b']], text: 'T', title: 'T' };
+    let failed = 0;
+    console.error = () => failed++;
+    try {
+      for (const type of Object.keys(COPIED)) {
+        for (const k of COPIED[type]) {
+          for (const v of [{ toString: 1, valueOf: 1 }, ['x', { toString: 1 }], 7, null, true, [[{ toString: 1, valueOf: 1 }]]]) {
+            const el = { id: 'x', type, x: 0, y: 0, w: 100, h: 100, z: 2, ...whole, [k]: v };
+            // Die Ebene war immer eine geprüfte Zahl
+            if (k !== 'z') assert.ok(renderSvgDocument([el, good], {}).svg.includes('BLEIBT'), `${type}.${k}: ungeprüft`);
+            failed = 0;
+            assert.ok(renderSvgDocument([sanitizeElement(el), good], {}).svg.includes('BLEIBT') && !failed, `${type}.${k}: geprüft`);
+          }
+        }
+      }
+    } finally {
+      console.error = error;
+    }
+    // Elemente aus älteren Beständen: Objekte entfallen, wo ein einfacher Wert steht, alles andere bleibt
+    same(plainFields({ id: 'x', type: 'emoji', char: { toString: 1 }, groupId: [], cells: [[]], w: 5, link: null }), { id: 'x', type: 'emoji', cells: [[]], w: 5, link: null });
+    same([plainFields({ type: 'card', points: ['5'] }), plainFields({ type: 'pen', points: [[1, 2]] })], [{ type: 'card' }, { type: 'pen', points: [[1, 2]] }]);
+  }
+
   console.log('Karten ordnen und Organigramm: bestanden');
   process.exit(0);
 })().catch((e) => {

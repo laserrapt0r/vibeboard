@@ -147,6 +147,47 @@ async function open(port, b, user, raw) {
 
   await require('./overload-cases').live({ port, board, person, sticky, open, request, boards });
 
+  /* ---- Bilder: Die Prüfung gilt für das, was gespeichert würde, auch mit Zeichen, die beim Bereinigen entfallen ---- */
+  {
+    const b = board([]), src = `data:image/png;base64,${Buffer.from('kein Bild').toString('base64')}`, pic = (o) => ({ id: 'bild', type: 'image', x: 0, y: 0, w: 10, h: 10, z: 1, src, ...o });
+    await open(port, b, anna, 'annaFenster1');
+    for (const el of [pic(), pic({ type: 'image\u0000' }), pic({ type: 'im\ud800age' }), { ...pic({ src: undefined }), 'src\u0000': src }]) {
+      const r = await send(b, anna, 'annaFenster1', [{ op: 'upsert', el }, { op: 'upsert', el: sticky('zettel', { text: 'x\u0000y' }) }]);
+      assert.ok(!b.elements.has('bild') && r.body.rejected?.[0]?.id === 'bild', JSON.stringify(r));
+      assert.strictEqual(b.elements.get('zettel').text, 'xy');
+    }
+    const made = await request(port, 'POST', '/api/boards', anna, { name: 'Import', elements: [pic({ type: 'image\u0000' })] }).done;
+    assert.ok(made.status >= 400 || made.body.rejected?.length, `Import: ${JSON.stringify(made)}`);
+  }
+
+  /* ---- „Bearbeitet gerade …“ zeigt nur, wer es auch darf ---- */
+  {
+    const b = board([sticky('fremd'), sticky('eigen')]), look = person(41, 'Nur Blick', 'viewer'), guest = person(42, 'Beitrag', 'contributor');
+    b.owners.set('eigen', '42');
+    const seen = (await open(port, b, anna, 'annaFenster1')).got;
+    await open(port, b, look, 'blickFenster1');
+    await open(port, b, guest, 'gastFenster01');
+    await open(port, b, ben, 'benFenster1');
+    const signal = async (who, raw, kind, data) => {
+      assert.strictEqual((await request(port, 'POST', `/api/boards/${b.id}/signal`, who, { clientId: raw, kind, data }).done).status, 200, `${who.username}: ${kind}`);
+      await sleep(120); // Textcursor gehen gesammelt hinaus
+      return seen.splice(0).flatMap((m) => (m.type === 'signals' ? m.list : m.type === 'signal' ? [m] : [])).filter((x) => x.kind === kind).map((x) => x.data);
+    };
+    const about = { editing: (id) => id, busy: (id) => ({ what: 'card', ids: [id] }), caret: (id) => ({ id, field: 'text', pos: 0, end: 0 }) };
+    await sleep(100);
+    seen.length = 0;
+    for (const [kind, of] of Object.entries(about)) {
+      assert.deepStrictEqual(await signal(ben, 'benFenster1', kind, of('fremd')), [of('fremd')], `Bearbeiten: ${kind}`);
+      assert.deepStrictEqual(await signal(look, 'blickFenster1', kind, of('fremd')), [], `Ansehen: ${kind}`);
+      assert.deepStrictEqual(await signal(guest, 'gastFenster01', kind, of('fremd')), [], `Beiträge, fremd: ${kind}`);
+      for (const id of ['eigen', 'geradeAngelegt']) assert.deepStrictEqual(await signal(guest, 'gastFenster01', kind, of(id)), [of(id)], `Beiträge, eigen: ${kind}`);
+      assert.deepStrictEqual(await signal(look, 'blickFenster1', kind, null), [null], `Ende: ${kind}`);
+    }
+    assert.deepStrictEqual(await signal(guest, 'gastFenster01', 'busy', { what: 'card', ids: ['eigen', 'fremd'] }), [], 'gemischt');
+    for (const odd of [5, 'x', { ids: 'eigen' }, { ids: [{}] }]) assert.deepStrictEqual(await signal(guest, 'gastFenster01', 'busy', odd), [], 'unbrauchbar');
+    assert.deepStrictEqual(await signal(look, 'blickFenster1', 'sel', ['fremd']), [['fremd']], 'die Auswahl bleibt sichtbar');
+  }
+
   /* ---- Dasselbe Paket noch einmal: einmal ausgeführt ---- */
   {
     const card = (id) => ({ ...sticky(id), type: 'card', title: id });

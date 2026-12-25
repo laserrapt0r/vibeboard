@@ -244,7 +244,9 @@ async function handle(req, res, reqId) {
     return await handlePage(req, res, url);
   } catch (err) {
     // Zwei Änderungen haben sich gegenseitig blockiert, die Datenbank hat eine zurückgerollt: Ein neuer Versuch gelingt
-    const e = db.isConflict(err) ? new HttpError(409, 'Jemand hat gerade dasselbe geändert. Bitte versuche es noch einmal.', 'conflict') : legalHold.explain(err);
+    const e = db.isConflict(err) ? new HttpError(409, 'Jemand hat gerade dasselbe geändert. Bitte versuche es noch einmal.', 'conflict') : db.isBadValue(err) ? new HttpError(400, 'Ungültige Angabe.') : legalHold.explain(err);
+    // Kein Fehler der Installation, aber eine Stelle, die Werte früher prüfen sollte. Ohne Meldung der Datenbank: Sie nennt den Wert.
+    if (db.isBadValue(err)) httpLog.warn('Die Datenbank nahm einen Wert nicht an', { method: req.method, path: pathname, code: err.code });
     // Erwartete Fehler (4xx) nur auf Stufe debug; unerwartete mit Stacktrace als error
     if (e.status && e.status < 500) httpLog.debug('Anfrage abgelehnt', { method: req.method, path: pathname, status: e.status, reason: e.message });
     else httpLog.error('Unerwarteter Fehler bei der Anfrage', { method: req.method, path: pathname, err: e });

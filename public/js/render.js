@@ -2355,7 +2355,16 @@ export function renderSvgDocument(elements, { padding = 40, board = null, backgr
   const get = (id) => map.get(id);
   // Eingeklappte Mindmap-Äste fehlen wie auf dem Board
   const folded = mindFold(elements).hidden;
-  const list = sortForRender(elements.filter((e) => e.type !== 'comment' && !folded.has(e.id) && !isOrphan(e, get)));
+  // Was sich nicht zeichnen lässt, fehlt wie auf dem Board, statt die ganze Ausgabe zu verhindern
+  const attempt = (e, fn) => {
+    try {
+      return fn();
+    } catch (err) {
+      console.error('Element konnte nicht dargestellt werden:', e.id, err);
+      return null;
+    }
+  };
+  const list = sortForRender(elements.filter((e) => e.type !== 'comment' && !folded.has(e.id) && attempt(e, () => !isOrphan(e, get) && !!elBounds(e, get))));
   let jumps = null;
   if (look.lineJumps) {
     const book = new JumpBook();
@@ -2379,7 +2388,7 @@ export function renderSvgDocument(elements, { padding = 40, board = null, backgr
   };
   // Überschriften bleiben in der Datei für Bildschirmleser erkennbar
   const role = (e) => (headingLevel(e) && !e.hidden && String(e.text || '').trim() ? ` role="heading" aria-level="${headingLevel(e)}"` : '');
-  const body = list.map((e) => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}${role(e)}>${renderElement(iconForExport(e, list, board), { ...onBoard, get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noVotes: look.noVotes, synced: look.synced, noExternal: true, under: (x) => groundFor(x, list, board) })}</g>`).join('');
+  const body = list.map((e) => attempt(e, () => `<g${ids ? ` data-id="${esc(e.id)}"` : ''}${role(e)}>${renderElement(iconForExport(e, list, board), { ...onBoard, get, redactPrivate, seesConcealed, jumps, colorSigns: look.colorSigns, noVotes: look.noVotes, synced: look.synced, noExternal: true, under: (x) => groundFor(x, list, board) })}</g>`) || '').join('');
   return {
     svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${width || vb.w}" height="${height || vb.h}"><defs>${defsMarkup()}</defs>` +
       (background ? `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="${esc(background)}"/>` : '') + body + '</svg>',

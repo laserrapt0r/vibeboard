@@ -2344,6 +2344,7 @@ async function contentSearch(people, ids) {
   check(!(await find(viewer, 'z')).boards.length, 'Suche: ein Zeichen genügt');
   for (const p of [stranger, editor, admin]) check(!(await seen(p, 'zwergspitzmaus')), `Suche: ${p.name} findet Inhalte ohne Zugriff`);
   check((await anon.call('GET', '/api/search?q=zwerg')).status === 401, 'Suche ohne Anmeldung');
+  check((await viewer.call('GET', '/api/search?q=%00zwerg')).status === 400, 'Suche: ein Zeichen, das die Datenbank ablehnt, ergibt keinen Serverfehler');
   const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 });
   const guest = new Person('gast-suche');
   await guest.json('POST', '/api/guest/join', { token, name: 'Suchgast', consent: true });

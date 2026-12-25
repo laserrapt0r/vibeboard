@@ -60,6 +60,7 @@
   - Geändert in 4.22.0: Aus einem Board mit eingeschränktem Kopieren speichern nur Berechtigte eine Vorlage ([REQ-BOARD-019](08-boards-teilen.md)).
   - Geändert in 4.40.0: Sprache und Schlagwörter lassen sich angeben, alle Angaben später ändern ([REQ-TPL-012](#req-tpl-012-angaben-zu-eigenen-vorlagen)).
   - Geändert in 4.55.3: Die Übersicht liest nur Angaben zu den Vorlagen, nicht ihren Inhalt.
+  - Geändert in 4.55.4: Verweise auf das Herkunfts-Board bleiben ebenfalls weg, etwa die Kennungen synchronisierter Kopien, von Dokumenten und Dateien. Der Text von Dokumenten kommt weiterhin mit.
 
 ### REQ-TPL-008 Zentrale Vorlagen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -109,6 +110,7 @@
   - Die Höchstzahl gilt auch bei gleichzeitigen Aufrufen. Eine gescheiterte Kopie zählt nicht.
   - Hat die Administration Link-Freigaben abgeschaltet oder verlangt sie ein Kennwort dafür, ruhen Vorlagenlinks. Schaltet sie Vorlagenlinks ab, sind nach einer Rückfrage alle widerrufen.
   - Im Inkognito-Modus des Boards entstehen weder Links noch Kopien. Widerrufen geht weiterhin; die Liste der Links nennt so lange niemanden.
+    - Geändert in 4.55.4: Das gilt auch, wenn der Modus erst beginnt, während eine Kopie auf ihren Platz wartet.
   - Im Papierkorb ruhen die Links eines Boards. Wird es wiederhergestellt, gelten sie mit ihrer alten Frist weiter. Wer das nicht möchte, widerruft sie vorher. Beim endgültigen Löschen entfallen sie.
   - Höchstens 50.000 Elemente und 300 MB, wie beim Duplizieren von Ordnern ([REQ-BOARD-029](08-boards-teilen.md)). Ein größeres Board wird abgelehnt, ohne eine Kopie zu zählen.
   - Höchstens 20 Kopien je Stunde und Person. Ungültige, abgelaufene, aufgebrauchte und widerrufene Links erhalten dieselbe Antwort.
