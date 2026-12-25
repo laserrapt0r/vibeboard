@@ -128,6 +128,7 @@
   - Geändert in 4.27.0: Die Frist gilt auch für einzelne gelöschte Elemente ([REQ-COLLAB-025](04-zusammenarbeit.md)).
   - Geändert in 4.50.0: Unter Aufbewahrung ([REQ-ADMIN-030](10-administration.md)) endet die Frist nicht, und endgültiges Löschen ist nicht möglich. Der Papierkorb zeigt dann keine Restlaufzeit.
   - Geändert in 4.55.7: Lassen sich die letzten Änderungen gerade nicht speichern, bleibt das Board offen, und eine Meldung sagt es. Sonst fehlten sie nach dem Wiederherstellen.
+  - Geändert in 4.56.2: Wer ein Board zurückholt, während abgelaufene Boards gelöscht werden oder ein anderes Fenster es endgültig löscht, behält es. War es schon gelöscht, sagt das eine Meldung.
 
 ### REQ-BOARD-010 Einladung an Adressen ohne Konto
 - **Seit:** 4.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -141,6 +142,7 @@
   - Besitzer bzw. Team-Verwaltende sehen offene Einladungen und können sie zurückziehen. Erneutes Einladen erzeugt einen neuen Link. Grenzen: 20 Einladungen je Stunde und Person, 5 je Tag und Adresse.
   - Geändert in 4.55.1: Eine Einladung gilt nur, solange die einladende Person das Board oder Team verwalten darf und ihr Konto aktiv ist. Das Token steht beim Abrufen der Einladung nicht mehr in der Adresse der Anfrage.
   - Geändert in 4.55.5: Scheitert das Verschicken einer erneuten Einladung, gilt die frühere mit ihrem Link weiter.
+  - Geändert in 4.56.2: Mit dem Konto der einladenden Person verschwinden auch ihre Einladungen an Adressen ohne Konto. Frühere räumt der Server auf.
 
 ### REQ-BOARD-011 Gaststufe „Beiträge“
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -186,6 +188,7 @@
   - Die Administration kann Zugriffsanfragen abschalten (Standard: an, [REQ-ADMIN-010](10-administration.md)); dann zeigt die Seite „Kein Zugriff“ den bisherigen Hinweis bzw. einen Hinweis auf die Abschaltung, und der Server lehnt neue Anfragen mit 403 ab.
   - Geändert in 4.22.0: Bei einem Board mit Kennwort steht die Anfrage unter „Kein Kennwort? Zugriff anfragen“ auf der Kennwortseite. Wer so Mitglied wird, braucht das Kennwort nicht. Verwalten Bearbeitende die Teilnehmenden, entscheiden auch sie; die E-Mail-Adresse der anfragenden Person sieht weiterhin nur der Besitzer, und nur er wird benachrichtigt.
   - Geändert in 4.29.0: Mitbesitzer werden ebenfalls benachrichtigt und entscheiden mit. Wer inzwischen Mitbesitzer ist, wird durch eine alte Anfrage nicht herabgestuft.
+  - Geändert in 4.56.2: Die Frist von 30 Tagen gilt auch auf einem Server, der täglich neu startet.
 
 ### REQ-BOARD-014 Favoriten
 - **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -405,6 +408,7 @@
   - Externe laden auf Boards des Teams niemanden ein und verwalten dort keine Personen, auch wenn Bearbeitende das dürfen. Sie ordnen im Team keine Boards und Ordner und verwalten keine Vorlagen und Formen. Auf eigenen Boards laden sie per E-Mail-Adresse ein wie alle anderen.
   - Domain-Regel und Einladungslink vergeben die einfache Mitgliedsrolle. Liegt eine offene Einladung als „Extern“ vor, gilt sie. Eine bestehende Rolle ändern beide nie. Nach dem Ausscheiden kommen Externe nur über eine neue Einladung zurück.
   - SCIM und Gruppen des Anmeldedienstes ordnen keine Teams zu und ändern die Teamrolle nicht. Wird das Konto der letzten verwaltenden Person gelöscht, rückt keine externe Person nach.
+  - Geändert in 4.56.2: Dabei zählen nur aktive Konten. Es rückt das am längsten dabei befindliche aktive interne Mitglied nach. Gibt es keines, übernimmt die Person der Administration, die das Konto löscht; das steht im Sicherheitsprotokoll.
   - Geändert in 4.52.0: Arbeitsbereiche, denen das Team angehört, öffnen sich Externen dadurch nicht ([REQ-BOARD-036](#req-board-036-arbeitsbereiche)).
   - Geändert in 4.55.1: Die Mitgliederzahl eines Boards zählt andere Externe für Externe nicht mit.
 

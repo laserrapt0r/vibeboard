@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates]) {
     try {
       await run(ctx);
     } catch (e) {
@@ -422,6 +422,74 @@ async function manyReviews({ check, make, db, ownBoard }) {
   await db.query(`DELETE FROM reviews WHERE board_id = $1 AND element_id = 'weg7'`, [id]);
   const fits = await ask();
   check(full.status === 409 && fits.status < 300, `Prüfungen: Obergrenze → ${full.status} ${fits.status} ${fits.text.slice(0, 200)}`);
+}
+
+/* ---- Konto löschen: Entscheidungen, Teams und Einladungen ---- */
+async function leaving({ admin, check, make, db, ownBoard }) {
+  const p = await make('daten-geht-chef'), stays = await make('daten-geht-bleibt'), goes = await make('daten-geht-weg'), old = await make('daten-geht-gesperrt'), ext = await make('daten-geht-extern');
+  const { id, url } = await ownBoard(p, 'Prüfungen und Konten', ['f', 'g', 'h'].map((n, i) => ({ id: n, type: 'frame', x: i * 500, y: 0, w: 100, h: 100, title: n })));
+  for (const m of [stays, goes]) await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'editor')`, [id, m.uid]);
+  const all = async () => Object.fromEntries((await p.json('GET', `${url}/reviews`)).reviews.map((r) => [r.elementId, r]));
+  for (const [elementId, reviewers] of [['f', [stays.uid, goes.uid]], ['g', [stays.uid, goes.uid]], ['h', [goes.uid]]]) await p.json('POST', `${url}/reviews`, { elementId, reviewers, note: 'Hinweis ' + elementId });
+  const ids = Object.fromEntries(Object.entries(await all()).map(([k, r]) => [k, r.id]));
+  const decide = (who, el, decision, comment = '') => who.json('POST', `${url}/reviews/${ids[el]}/decision`, { decision, comment });
+  // Unter Aufbewahrung: Auch die ersetzte Entscheidung und der ersetzte Hinweis bleiben zurück, erneutes Vorlegen sichert nichts doppelt
+  const hold = await admin.json('POST', '/api/admin/holds', { label: 'Prüfung', boardId: id });
+  const kept = async () => (await db.query(`SELECT meta::text AS m FROM legal_archive WHERE board_id = $1 AND kind = 'review' ORDER BY id`, [id])).rows.map((r) => r.m);
+  await decide(goes, 'f', 'rejected', 'erster Grund');
+  await decide(goes, 'f', 'approved');
+  await decide(goes, 'f', 'rejected', 'zweiter Grund');
+  await p.json('POST', `${url}/reviews/${ids.g}/restart`, { note: 'neuer Hinweis' });
+  const list = await kept();
+  check(list.length === 3 && list[0].includes('erster Grund') && list[2].includes('Hinweis g') && !list[2].includes('neuer Hinweis'), `Aufbewahrung: ersetzte Entscheidung → ${list.join(' | ')}`);
+  await decide(goes, 'g', 'rejected', 'Runde eins');
+  await p.json('POST', `${url}/reviews/${ids.g}/restart`, {});
+  check((await kept()).length === 3, 'Aufbewahrung: Runde doppelt gesichert');
+  await admin.json('POST', `/api/admin/holds/${hold.id}/end`);
+  for (const el of ['f', 'g']) await decide(stays, el, 'approved');
+  await decide(goes, 'h', 'rejected', 'allein');
+
+  // Teams: verwaltet von der gelöschten Person, daneben ein gesperrtes älteres Mitglied und ein aktives bzw. nur eine externe Person
+  await db.query(`UPDATE users SET status = 'disabled' WHERE id = $1`, [old.uid]);
+  const team = async (name, members) => {
+    const { id: tid } = await db.one('INSERT INTO teams (name) VALUES ($1) RETURNING id', [name]);
+    for (const [i, [m, role]] of members.entries()) await db.query(`INSERT INTO team_members (team_id, user_id, role, added_at) VALUES ($1, $2, $3, now() - make_interval(days => $4))`, [tid, m.uid, role, 100 - i]);
+    return String(tid);
+  };
+  const next = await team('Mit Nachfolge', [[old, 'admin'], [goes, 'admin'], [stays, 'member']]), taken = await team('Nur Externe', [[goes, 'admin'], [ext, 'external']]);
+  for (const col of ['board_id', 'team_id']) await db.query(`INSERT INTO pending_invites (email, ${col}, role, invited_by, token_hash, expires_at) VALUES ('daten-geht-neu@example.org', $1, $2, $3, $4, now() + interval '20 days')`, [col === 'board_id' ? id : next, col === 'board_id' ? 'viewer' : 'member', goes.uid, 'geht-' + col]);
+
+  await admin.json('DELETE', `/api/admin/users/${goes.uid}`);
+  const r = await all(), show = (list) => list.map((x) => `${x.id === null ? '-' : 'da'}:${x.name}:${x.decision}:${x.comment}`).sort().join();
+  const gone = (what) => `-:daten-geht-weg:rejected:${what}`, yes = 'da:daten-geht-bleibt:approved:';
+  check(r.f.status === 'rejected' && show(r.f.people) === [gone('zweiter Grund'), yes].join(), `Konto löschen: Ablehnung → ${r.f.status} ${show(r.f.people)}`);
+  check(r.g.status === 'approved' && show(r.g.people) === yes && show(r.g.rounds[0].people).startsWith(gone('Runde eins')), `Konto löschen: offener Eintrag und frühere Runde → ${r.g.status} ${show(r.g.people)} ${JSON.stringify(r.g.rounds)}`);
+  check(r.h.status === 'rejected' && (await p.call('POST', `${url}/reviews/${ids.h}/restart`, {})).status === 409, `Konto löschen: einzige prüfende Person → ${r.h.status}`);
+  const again = await p.call('POST', `${url}/reviews/${ids.f}/restart`, {}), f = (await all()).f;
+  check(again.status === 200 && f.status === 'open' && f.people.length === 1 && show(f.rounds[0].people).includes(gone('zweiter Grund')), `Konto löschen: erneut vorlegen → ${again.status} ${JSON.stringify(f)}`);
+  const roles = async (tid) => (await db.query(`SELECT u.email, m.role FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = $1 AND m.role = 'admin' AND u.status = 'active'`, [tid])).rows.map((x) => x.email).join();
+  check((await roles(next)) === stays.email && (await roles(taken)) === 'admin@example.org', `Konto löschen: Verwaltung der Teams → ${await roles(next)} ${await roles(taken)}`);
+  const noted = (await admin.json('GET', '/api/admin/audit?event=team_role_changed')).entries.some((e) => String(e.details?.team) === taken && e.details.reason === 'account');
+  check(noted, 'Konto löschen: übernommenes Team fehlt im Protokoll');
+  check(!(await db.query(`SELECT 1 FROM pending_invites WHERE email = 'daten-geht-neu@example.org'`)).rows.length, 'Konto löschen: Einladungen bleiben');
+  await db.query(`INSERT INTO pending_invites (email, board_id, role, token_hash, expires_at) VALUES ('daten-geht-alt@example.org', $1, 'viewer', 'geht-alt', now() + interval '20 days')`, [id]);
+  await require('../lib/invites').cleanup();
+  check(!(await db.query(`SELECT 1 FROM pending_invites WHERE email = 'daten-geht-alt@example.org'`)).rows.length, 'Einladung eines früher gelöschten Kontos bleibt');
+}
+
+/* ---- Fristen: Papierkorb, Benachrichtigungen, Zugriffsanfragen ---- */
+async function dueDates({ check, make, db, ownBoard }) {
+  const boards = require('../lib/boards'), { HOURLY } = require('../lib/setup');
+  const p = await make('daten-frist'), asks = await make('daten-frist-2'), [due, fresh, back] = [await ownBoard(p, 'Fällig'), await ownBoard(p, 'Noch nicht'), await ownBoard(p, 'Zurück')];
+  await db.query(`UPDATE boards SET deleted_at = now() - interval '31 days' WHERE id = $1`, [due.id]);
+  await db.query(`UPDATE boards SET deleted_at = now() - interval '29 days' WHERE id = $1`, [fresh.id]);
+  const done = [await boards.remove(due.id, { trashed: 30 }), await boards.remove(fresh.id, { trashed: 30 }), await boards.remove(back.id, { trashed: 0 })];
+  check(done.join() === 'true,false,false' && (await p.call('GET', back.url)).status === 200 && (await p.call('POST', `/api/trash/${due.id}/restore`)).status === 404, `Papierkorb: nur Fälliges → ${done}`);
+  for (const days of [91, 89]) await db.query(`INSERT INTO notifications (user_id, board_id, kind, element_id, created_at) VALUES ($1, $2, 'mention', $3, now() - make_interval(days => $4))`, [p.uid, back.id, 'frist' + days, days]);
+  for (const [who, days] of [[p, 31], [asks, 29]]) await db.query(`INSERT INTO access_requests (board_id, user_id, role, created_at) VALUES ($1, $2, 'viewer', now() - make_interval(days => $3))`, [back.id, who.uid, days]);
+  for (const [name, step] of HOURLY) if (['Benachrichtigungen', 'Zugriffsanfragen'].includes(name)) await step();
+  const left = [...(await db.query(`SELECT element_id AS x FROM notifications WHERE element_id LIKE 'frist%'`)).rows, ...(await db.query('SELECT user_id::text AS x FROM access_requests WHERE board_id = $1', [back.id])).rows].map((r) => r.x).join();
+  check(left === `frist89,${asks.uid}`, `Fristen: übrig → ${left}`);
 }
 
 /* ---- Listen: Was bei einer Grenze bleibt, und in welcher Reihenfolge ---- */

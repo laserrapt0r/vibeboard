@@ -698,9 +698,64 @@ async function lists({ board, frame }) {
   }
 }
 
+/* ---- Konto gelöscht, Board zurückgeholt, Fristen ---- */
+async function leaving({ board, frame }) {
+  const reviews = require('../lib/reviews'), setup = require('../lib/setup'), real = { one: db.one, query: db.query, tx: db.tx, patient: db.patient };
+  const status = (fn) => fn().then(() => 200, (e) => e.status || 500);
+  try {
+    // Prüfung: Die Ablehnung eines gelöschten Kontos bleibt mit Namen und Begründung und zählt weiter
+    const b = board([frame('f', 0)]), row = { id: '1', board_id: b.id, element_id: 'f', note: '', due: '', created_by: '1', restricted: false, locked: false, round: 1, created_at: new Date() };
+    const gone = { review_id: '1', user_id: null, user_name: 'Weg', name: 'Weg', color: null, decision: 'rejected', comment: 'zu lang', decided_at: new Date(), content_hash: 'x' };
+    let people = [{ review_id: '1', user_id: '2', name: 'P2', decision: 'approved', comment: '', decided_at: new Date(), content_hash: 'x' }, gone];
+    const asked = [];
+    db.query = async (sql, args) => {
+      asked.push(sql);
+      if (/FROM reviews r/.test(sql)) return { rows: [row] };
+      // Ohne LEFT JOIN fände die Datenbank das gelöschte Konto nicht
+      if (/^\s*SELECT .*FROM review_people/s.test(sql)) return { rows: people.filter((p) => p.user_id || (/LEFT JOIN users/.test(sql) && !/IS NOT NULL/.test(sql))) };
+      return { rows: [], rowCount: 0, args };
+    };
+    db.one = async (sql) => (/FROM reviews/.test(sql) ? row : null);
+    const [r] = await reviews.list(b.id, { id: '1' }, 'owner');
+    assert.deepStrictEqual([r.status, r.people.map((p) => [p.id, p.name, p.comment].join('/')).join()], ['rejected', '2/P2/,/Weg/zu lang'], 'Ablehnung eines gelöschten Kontos');
+    // Erneut vorlegen: Das gelöschte Konto kommt in die Runde und wartet danach auf nichts. Ohne andere Prüfende geht es nicht.
+    const done = [];
+    db.tx = async (fn) => fn({ query: async (sql) => (done.push(sql.replace(/\s+/g, ' ')), { rows: /SELECT round, note/.test(sql) ? [{ round: 1, note: '' }] : /RETURNING id|SELECT 1/.test(sql) ? [{ id: 1 }] : [] }) });
+    assert.strictEqual(await status(() => reviews.restart({ id: b.id, name: 'B' }, { id: '1', username: 'O' }, 'owner', '1', {}, null, null)), 200);
+    const at = (re) => done.findIndex((sql) => re.test(sql));
+    assert.ok(at(/INSERT INTO review_round_people .*user_name/) >= 0 && at(/DELETE FROM review_people .*user_id IS NULL/) > at(/INSERT INTO review_round_people/) && at(/UPDATE review_people SET decision = NULL/) > at(/DELETE FROM review_people/), done.join('\n'));
+    people = [gone];
+    assert.strictEqual(await status(() => reviews.restart({ id: b.id, name: 'B' }, { id: '1', username: 'O' }, 'owner', '1', {}, null, null)), 409, 'niemand mehr da, der prüft');
+
+    // Papierkorb: Was während des Aufräumens zurückgeholt wird, bleibt samt dem, was jemand schon wieder offen hat
+    const back = board([frame('f', 0)]), trash = new Set(['faellig', back.id]), left = new Set(trash);
+    const drop = (sql, [id]) => {
+      if (/deleted_at/.test(sql) && !trash.has(id)) return [];
+      left.delete(id);
+      trash.delete(back.id); // „Wiederherstellen“, während das erste gelöscht wird
+      return [{ id }];
+    };
+    db.query = async (sql, args) => ({ rows: /^DELETE FROM boards/.test(sql) ? drop(sql, args) : /^SELECT id FROM boards WHERE deleted_at/.test(sql) ? [{ id: 'faellig' }, { id: back.id }] : [], rowCount: 0 });
+    db.one = async (sql, args) => (/^DELETE FROM boards/.test(sql) ? drop(sql, args)[0] || null : null);
+    assert.deepStrictEqual([await boards.purgeTrash(30), [...left].join(), !!back.removed, boards.cache.get(back.id) === back], [1, back.id, false, true], 'zurückgeholtes Board');
+    assert.strictEqual(await boards.remove(back.id, { trashed: 0 }), false, 'endgültig löschen im zweiten Fenster');
+    await boards.discard(back.id, '1'); // halb angelegt, nie im Papierkorb
+    assert.strictEqual(left.size, 0, 'halb angelegtes Board');
+
+    // Fristen für Benachrichtigungen und Anfragen gehören zu dem, was gleich nach dem Start läuft
+    const ran = [];
+    db.query = db.patient = async (sql, args) => (ran.push(`${/FROM (\w+)/.exec(sql)[1]} ${args[0]}`), { rows: [], rowCount: 0 });
+    for (const what of ['Benachrichtigungen', 'Zugriffsanfragen']) await setup.HOURLY.find(([name]) => name === what)[1]();
+    assert.deepStrictEqual(ran, ['notifications 90', 'access_requests 30']);
+  } finally {
+    Object.assign(db, real);
+  }
+}
+
 module.exports = async (tools) => {
   await tickets(tools);
   await threeWay(tools);
   await replaced(tools);
   await lists(tools);
+  await leaving(tools);
 };

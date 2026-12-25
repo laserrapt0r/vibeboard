@@ -4,6 +4,29 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.2] – 2026-12-25
+
+Ergebnis einer Suche nach Fehlern im Lebensweg der Daten: Sichern, Zurückspielen, Kopieren, Löschen und Aufbewahren.
+
+### Beim Aktualisieren beachten
+- **Sicherung zurückspielen:** Der bisher beschriebene Befehl konnte die automatischen Sicherungen nicht lesen und ließ nach einem Upgrade Reste stehen. Es gilt der neue Weg in der README. Vorhandene Sicherungen sind weiter verwendbar.
+
+### Hinzugefügt
+- `node lib/restore.js` im App-Image spielt Sicherungen in beiden Formaten von `pg_dump` zurück, vollständig oder gar nicht. Anleitungen für Docker, Kubernetes und Helm (`restore.file`).
+
+### Geändert
+- Eine Vorlage mit mehr als 5.000 Elementen wird mit einer Meldung abgelehnt, bisher fehlte der Rest still.
+- Die JSON-Datei eines Boards enthält auch die Notizen zum Board und die Startansicht. Ein neues Board übernimmt sie.
+
+### Behoben
+- **Prüfungen:** Wird das Konto einer prüfenden Person gelöscht, bleiben ihre Entscheidung, Begründung und die früheren Runden erhalten. Bisher konnte aus einer Ablehnung eine Genehmigung werden.
+- **Papierkorb:** Ein Board, das jemand zurückholt, während der Papierkorb geleert wird, bleibt erhalten.
+- **Fristen:** Benachrichtigungen (90 Tage) und Zugriffsanfragen (30 Tage) werden auch auf Servern pünktlich gelöscht, die täglich neu starten.
+- **Teams:** Beim Löschen eines Kontos rücken nur aktive Mitglieder in die Verwaltung nach. Gibt es keine, übernimmt die löschende Administration.
+- **Aufbewahrungspflicht:** Auch ersetzte Prüfentscheidungen und Hinweise bleiben erhalten.
+- Einladungen eines gelöschten Kontos an Adressen ohne Konto verschwinden.
+- „Version als Kopie öffnen“ nimmt die Notizen zum Board und die Startansicht mit und lässt Reaktionen zurück, wie beim Duplizieren.
+
 ## [4.56.1] – 2026-12-25
 
 Ergebnis einer Suche nach falschen Ergebnissen: Rechnen, Zählen, Umwandeln und Zeichnen im ganzen Code.
