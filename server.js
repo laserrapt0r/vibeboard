@@ -256,7 +256,7 @@ async function handle(req, res, reqId) {
     // Erwartete Fehler (4xx) nur auf Stufe debug; unerwartete mit Stacktrace als error
     if (e.status && e.status < 500) httpLog.debug('Anfrage abgelehnt', { method: req.method, path: pathname, status: e.status, reason: e.message });
     else httpLog.error('Unerwarteter Fehler bei der Anfrage', { method: req.method, path: pathname, err: e });
-    if (!res.headersSent && smallPage.wanted(req)) return smallPage.sendError(res, e.status || 500, i18n.tr(e.status && e.status < 500 ? e.message : 'Interner Serverfehler'));
+    if (!res.headersSent && smallPage.wanted(req)) return smallPage.sendError(res, e.status || 500, failure(e, reqId).error);
     // Die Request-ID hilft, eine Fehlermeldung im Protokoll wiederzufinden
     if (!res.headersSent) json(res, e.status || 500, failure(e, reqId), { ...([408, 413].includes(e.status) ? { Connection: 'close' } : {}), ...(e.status === 429 && e.retryAfter ? { 'Retry-After': String(e.retryAfter) } : {}) });
     else res.end();
