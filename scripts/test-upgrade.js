@@ -552,6 +552,42 @@ const SEEDS = {
     // Bestehende Konten haben nichts gewählt; neue Werte nimmt die Spalte an, andere nicht
     if ((await c.query('SELECT count(*)::int AS n FROM users WHERE color_scheme IS NOT NULL')).rows[0].n) throw new Error('Design: Vorgabe ist nicht leer');
     await c.query(`UPDATE users SET color_scheme = 'dark' WHERE id = 1`);
+    // Bestand für 49: eine entschiedene Prüfung mit früherer Runde und eine, die noch auf beide wartet
+    await c.query(`INSERT INTO users (id, username, email, password_hash, role) VALUES (949, 'bleibt', 'bleibt@example.org', 'scrypt$16384$8$1$x$y', 'user'), (950, 'geht', 'geht49@example.org', 'scrypt$16384$8$1$x$y', 'user')`);
+    await c.query(`INSERT INTO boards (id, name, owner_id) VALUES ('b49', 'Geprüft', 1)`);
+    await c.query(`INSERT INTO reviews (id, board_id, element_id, note, round) VALUES (949, 'b49', 'e1', 'Bitte prüfen', 2), (950, 'b49', 'e2', 'Hinweis', 1)`);
+    await c.query(`INSERT INTO review_people (review_id, user_id, decision, comment) VALUES (949, 949, 'approved', ''), (949, 950, 'rejected', 'zu lang'), (950, 949, NULL, ''), (950, 950, NULL, '')`);
+    await c.query(`INSERT INTO review_rounds (id, review_id, round) VALUES (949, 949, 1)`);
+    await c.query(`INSERT INTO review_round_people (round_id, user_id, decision, comment) VALUES (949, 949, NULL, ''), (949, 950, 'changes', 'kürzen')`);
+  },
+  49: async (c) => {
+    const is = (ok, what) => {
+      if (!ok) throw new Error(`Prüfungen: ${what}`);
+    };
+    const people = async (table = 'review_people', key = 'review_id') => (await c.query(`SELECT * FROM ${table} WHERE ${key} IN (949, 950) ORDER BY ${key}, user_id NULLS LAST`)).rows.map((r) => `${r[key]}:${r.user_id}:${r.user_name}:${r.decision}:${r.comment}`).join();
+    is(await people() === '949:949:null:approved:,949:950:null:rejected:zu lang,950:949:null:null:,950:950:null:null:', `bestehende Einträge → ${await people()}`);
+    is(await c.query('INSERT INTO review_people (review_id, user_id) VALUES (949, 949)').then(() => null, (e) => e.code) === '23505', 'Person doppelt in einer Prüfung');
+    // Aufbewahrung: Was eine spätere Entscheidung ersetzt, bleibt zurück, Leeren beim erneuten Vorlegen nicht
+    const hold = (await c.query(`INSERT INTO legal_holds (label, target, target_name, created_by) VALUES ('Az. 49', 'board', 'Geprüft', 1) RETURNING id`)).rows[0].id;
+    await c.query(`INSERT INTO legal_hold_boards (hold_id, board_id) VALUES ($1, 'b49')`, [hold]);
+    const kept = async () => (await c.query(`SELECT meta::text AS m FROM legal_archive WHERE board_id = 'b49' ORDER BY id`)).rows.map((r) => r.m);
+    await c.query(`UPDATE review_people SET decision = 'rejected', comment = 'viel zu lang' WHERE review_id = 949 AND user_id = 950`);
+    await c.query(`UPDATE review_people SET decision = NULL, comment = '' WHERE review_id = 949 AND user_id = 949`);
+    await c.query(`UPDATE review_people SET decision = 'approved' WHERE review_id = 949 AND user_id = 949`);
+    await c.query(`UPDATE reviews SET note = 'Neuer Hinweis' WHERE id = 950`);
+    await c.query(`UPDATE reviews SET note = 'Runde drei', round = 3 WHERE id = 949`);
+    const list = await kept();
+    is(list.length === 2 && list[0].includes('"zu lang"') && list[0].includes('kürzen') && list[1].includes('"Hinweis"'), `zurückgehalten → ${list.join(' | ')}`);
+    await c.query(`UPDATE legal_holds SET ended_at = now() - interval '8 days' WHERE id = $1`, [hold]);
+    // Mit dem Konto geht nur, was noch aussteht
+    await c.query('DELETE FROM users WHERE id = 950');
+    is(await people() === '949:949:null:approved:,949:null:geht:rejected:viel zu lang,950:949:null:null:', `Konto gelöscht → ${await people()}`);
+    is(await people('review_round_people', 'round_id') === '949:949:null:null:,949:null:geht:changes:kürzen', `frühere Runde → ${await people('review_round_people', 'round_id')}`);
+    const { r } = (await c.query('SELECT legal_review(949)::text AS r')).rows[0];
+    is(r.split('"geht"').length === 3 && r.includes('viel zu lang') && r.includes('kürzen'), `Export → ${r}`);
+    await c.query('DELETE FROM legal_holds WHERE id = $1', [hold]);
+    await c.query(`DELETE FROM boards WHERE id = 'b49'`);
+    await c.query('DELETE FROM users WHERE id = 949');
   },
 };
 

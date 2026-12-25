@@ -1,13 +1,14 @@
 // Ergebnisse von Umfragen und Aktivitäten: Kurzfassung für Verlauf und Zusammenfassung, Elemente fürs Board.
 // p: Umfrage in einheitlicher Form (siehe pollView). Alles hier rechnet nur mit aufgelösten Ergebnissen.
 import { T, DEC } from './i18n.js';
+import { fixed } from './decimal.js';
 import { measure } from './util.js';
 import { B } from './template-kit.js';
 
 export const MATRIX_STEPS = 10;
 const VIOLET = '#7048e8', GREEN = '#2f9e44', INK = '#1a1a1a', MUTED = '#5b6270';
 
-export const decimal = (v) => v.toFixed(1).replace('.', DEC);
+export const decimal = (v) => fixed(v, 1).replace('.', DEC);
 export const scaleValues = (p) => Array.from({ length: p.max - p.min + 1 }, (_, i) => String(p.min + i)).map((v) => [v, v]);
 export const optionValues = (p) => (p.options || []).map((o, i) => [String(i), o]);
 
@@ -147,3 +148,6 @@ export function resultElements(raw, { title, values = [], lights = [] }) {
   f.h = Math.ceil(y + 28);
   return b.els;
 }
+
+// Beginn der Retro. Lief sie ohne Ablauf oder vor 4.56.1, zählt ihre letzte Umfrage, sonst heute.
+export const retroDate = (retro, polls) => retro?.startedAt || polls.at(-1)?.createdAt || Date.now();

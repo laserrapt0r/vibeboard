@@ -158,6 +158,30 @@ const { parse, all } = require('./xml-read');
   for (const [t, re] of [['class A {\n+x', /Zeile 2: Nicht abgeschlossen/], ['start\nif (a) then (b)\n:x;', /Zeile 3/], ['start\nendif', /Zeile 3: /], ['start\nwhile x', /Zeile 3: Bedingung/], ['A -> B\nend', /Zeile 3/], ['A -> B\nalt x', /„end“/], ["/' offen\nA -> B", /Zeile 2: Der Kommentar/], ['', /kein Diagramm/], ['(*) --> "x"', /neuen Schreibweise/], ['note over A\nx', /Zeile 2/]]) fails(() => puml(t), re);
   fails(() => readDiagram('@startmindmap\n* a\n@endmindmap'), /Zeile 1: „@startmindmap“/);
   fails(() => readDiagram('irgendwas'), /@startuml/);
+  {
+    // Verbindung zu einer Gruppe: Sie endet am Rahmen, ein eigener Kasten entsteht nicht. Die Gruppe darf auch erst später folgen.
+    const flow = (text) => {
+      const els = textToElements('flowchart TD\n' + text), name = (e) => els.find((x) => x.id === e.id)?.text;
+      return { els, at: (label) => els.find((e) => e.text === label), boxes: els.filter((e) => e.type === 'shape').map((e) => e.text).sort().join(), edges: els.filter((e) => e.type === 'connector').map((e) => `${name(e.from)}>${name(e.to)}`).sort().join() };
+    };
+    for (const text of ['subgraph S[Server]\nA-->B\nend\nS-->C', 'S-->C\nsubgraph S[Server]\nA-->B\nend']) {
+      const f = flow(text);
+      assert.deepStrictEqual([f.boxes, f.edges], ['A,B,C,Server', 'A>B,Server>C']);
+      assert.ok(f.at('C').y > f.at('Server').y + f.at('Server').h, 'das Ziel liegt unter dem Rahmen');
+    }
+    assert.strictEqual(flow('subgraph Eins\nA\nend\nsubgraph Zwei\nB\nend\nEins-->Zwei').edges, 'Eins>Zwei', 'Titel als Kennung, Gruppe zu Gruppe');
+    assert.strictEqual(flow('subgraph S[Server]\nA-->B\nend\nS-->A').edges, 'A>B,Server>A', 'zum eigenen Inhalt');
+    // Ein Knoten bleibt: eigene Beschriftung, in der gleichnamigen Gruppe, Gruppe ohne Inhalt
+    assert.strictEqual(flow('subgraph S[Server]\nA\nend\nS[Kasten]-->C').boxes, 'A,C,Kasten,Server');
+    assert.strictEqual(flow('subgraph Web\nWeb-->DB\nend').boxes, 'DB,Web,Web');
+    assert.strictEqual(flow('subgraph S[Leer]\nend\nS-->C').edges, 'S>C');
+
+    const said = (text) => textToElements('sequenceDiagram\n' + text).filter((e) => e.type === 'text').map((e) => e.text).join('|');
+    assert.strictEqual(said('autonumber\nA->>B: x\nB->>A: y'), '1. x|2. y');
+    assert.strictEqual(said('autonumber 10 5\nA->>B: x\nB->>A: y'), '10. x|15. y');
+    assert.strictEqual(said('A->>B: v\nautonumber 3\nA->>B: x\nautonumber off\nB->>A: y\nautonumber\nB->>A: z'), 'v|3. x|y|4. z');
+    fails(() => textToElements('sequenceDiagram\nautonumber zehn\nA->>B: x'), /Unverständlich: „autonumber zehn/);
+  }
   assert.ok(textToElements('flowchart TD\nA-->B').length === 3 && !readDiagram('stateDiagram-v2\n[*] --> A').notes.length, 'Mermaid bleibt, wie es war');
   // Feindliche Eingaben: Fehler oder Ergebnis, aber schnell
   const rows = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('\n');

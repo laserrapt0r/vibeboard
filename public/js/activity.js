@@ -4,6 +4,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import { h, api, toast, relTime, initials, ICONS, unionRect } from './util.js';
 import { app, getEl, bounds, fitTo, setSelection, scheduleRender, $ } from './core.js';
 import { currentSidePanel, renderSidePanel, toggleSidePanel, showSidePanel } from './ui.js';
+import { activityPages, FIRST } from './activity-pages.js';
 
 const TYPE = {
   sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), pen: T('Freihandlinie'), frame: T('Frame'), card: T('Karte'),
@@ -18,36 +19,36 @@ const VERB = {
 
 const NAMED = ['renamed', 'recorded', 'owner', 'fieldRemoved', 'classified']; // der Name gehört zum Satz
 
-let items = [];
+const pages = activityPages(async (before, limit) => (await api(`/api/boards/${app.boardId}/activity?limit=${limit}${before ? '&before=' + before : ''}`)).items, () => app.lastVisit);
+let visible = FIRST; // so viele zeigt das Panel; geladen sind oft mehr, damit die Zahl der Änderungen stimmt
 let scrollPos = 0;
 let loadedAt = 0;
 let highlight = false;
 let changedSince = new Set();
 const layer = $('#layer-overlay');
 
-async function load(more = false) {
-  try {
-    const last = items[items.length - 1];
-    const before = more && last ? `${last.at}:${last.id}` : '';
-    const r = await api(`/api/boards/${app.boardId}/activity?limit=60${before ? '&before=' + before : ''}`);
-    if (more) items = [...items, ...r.items];
-    else {
-      // Neueste Seite ersetzt nur ihren Bereich; bereits nachgeladene ältere Einträge bleiben erhalten
-      const fresh = new Set(r.items.map((i) => i.id));
-      const oldest = r.items[r.items.length - 1];
-      const older = oldest ? items.filter((i) => !fresh.has(i.id) && (i.at < oldest.at || (i.at === oldest.at && Number(i.id) < Number(oldest.id)))) : [];
-      items = [...r.items, ...older];
+let queue = Promise.resolve(), refreshing = null; // nacheinander, sonst rechnen zwei Abrufe mit demselben alten Stand
+function load(more = false) {
+  if (!more && refreshing) return refreshing;
+  const run = queue.then(async () => {
+    try {
+      await (more ? pages.older() : pages.refresh());
+    } catch (e) {
+      toast(e.message);
     }
-    loadedAt = Date.now();
+    if (!more) {
+      loadedAt = Date.now();
+      refreshing = null;
+    }
     computeChanged();
-  } catch (e) {
-    toast(e.message);
-  }
+  });
+  if (!more) refreshing = run;
+  return (queue = run);
 }
 
 // Elemente, die andere seit meinem letzten Besuch geändert haben
 function computeChanged() {
-  changedSince = new Set(items.filter((i) => app.lastVisit && i.at > app.lastVisit && i.userId !== String(app.user.id) && i.elementId).map((i) => i.elementId));
+  changedSince = new Set(pages.items.filter((i) => app.lastVisit && i.at > app.lastVisit && i.userId !== String(app.user.id) && i.elementId).map((i) => i.elementId));
 }
 
 function describe(i) {
@@ -82,6 +83,7 @@ async function restore(i, button) {
   } catch (e) {
     toast(e.message, 6000);
   }
+  await refreshing; // Ein Abruf von vorher kennt die Wiederherstellung noch nicht
   await load();
   if (currentSidePanel() === 'activity') renderSidePanel();
 }
@@ -114,7 +116,7 @@ async function renderPanel(side, close) {
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: highlight, onchange: (e) => {
       highlight = e.target.checked;
       scheduleRender(true);
-    } }), T`Änderungen seit meinem letzten Besuch markieren${n ? ` (${n})` : ''}`),
+    } }), T`Änderungen seit meinem letzten Besuch markieren${n ? ` (${n}${pages.partial() ? '+' : ''})` : ''}`),
     follow === null ? null : h('label', { class: 'check board-follow' }, h('input', { type: 'checkbox', checked: follow, onchange: (e) => setFollow(e.target.checked, e.target) }), T('Bei Änderungen an diesem Board benachrichtigen')),
     app.guest ? null : h('button', { class: 'btn small', onclick: () => app.emit('openNews') }, T('Neuigkeiten'))));
   if (!app.guest && !followAsked) loadFollow();
@@ -123,8 +125,11 @@ async function renderPanel(side, close) {
     if (currentSidePanel() !== 'activity') return;
     return renderSidePanel();
   }
+  const items = pages.items.slice(0, visible);
   if (!items.length) {
-    side.append(h('p', { class: 'muted pad' }, T('Noch keine Aktivität aufgezeichnet.')));
+    // Nichts bekommen heißt nicht, dass es nichts gibt
+    side.append(pages.complete ? h('p', { class: 'muted pad' }, T('Noch keine Aktivität aufgezeichnet.'))
+      : h('div', { class: 'side-actions' }, h('button', { class: 'btn small', onclick: async () => { await load(); renderSidePanel(); } }, T('Erneut versuchen'))));
     return;
   }
   const list = h('div', { class: 'activity-list' });
@@ -153,7 +158,7 @@ async function renderPanel(side, close) {
   // Scrollposition über den Neuaufbau erhalten
   side.scrollTop = scrollPos;
   side.onscroll = () => (scrollPos = side.scrollTop);
-  if (items.length >= 60) side.append(h('div', { class: 'side-actions' }, h('button', { class: 'btn small', onclick: async () => { await load(true); renderSidePanel(); } }, T('Ältere laden'))));
+  if (pages.items.length > visible || !pages.complete) side.append(h('div', { class: 'side-actions' }, h('button', { class: 'btn small', onclick: async () => { visible += FIRST; if (visible > pages.items.length) await load(true); renderSidePanel(); } }, T('Ältere laden'))));
 }
 
 app.on('renderPanel', (kind, side, close) => {
@@ -187,7 +192,8 @@ app.on('loaded', async () => {
   if (!n) return;
   const bar = h('div', { class: 'panel since-banner' },
     h('span', { html: ICONS.activity }),
-    h('span', {}, n === 1 ? T('1 Element wurde seit deinem letzten Besuch von anderen geändert.') : T`${n} Elemente wurden seit deinem letzten Besuch von anderen geändert.`),
+    h('span', {}, pages.partial() ? (n === 1 ? T('Mindestens 1 Element wurde seit deinem letzten Besuch von anderen geändert.') : T`Mindestens ${n} Elemente wurden seit deinem letzten Besuch von anderen geändert.`)
+      : n === 1 ? T('1 Element wurde seit deinem letzten Besuch von anderen geändert.') : T`${n} Elemente wurden seit deinem letzten Besuch von anderen geändert.`),
     h('button', { class: 'btn small primary', onclick: () => {
       highlight = true;
       showSidePanel('activity');

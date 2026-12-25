@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates]) {
     try {
       await run(ctx);
     } catch (e) {
@@ -79,11 +79,19 @@ async function replays({ BASE, admin, check, make, db, ownBoard }) {
 }
 
 /* ---- Import: Was nicht mitkommt, steht in der Antwort ---- */
-async function imports({ check, make }) {
+async function imports({ check, make, db }) {
   const p = await make('daten-import'), note = (id) => ({ id, type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: id });
   const made = await p.json('POST', '/api/boards', { name: 'Import', elements: [note('a'), note('a'), null, { id: 'f', type: 'file', x: 0, y: 0, w: 200, h: 80, name: 'a.pdf', fileId: 'AbCdEfGhIjKl' },
     { id: 'k', type: 'comment', x: 0, y: 0, thread: [{ id: 'm', name: 'Anna', text: 'ja', at: 1, images: [{ id: 'AbCdEfGhIjKl', w: 1, h: 1 }] }] }] });
   check(JSON.stringify(made.skipped) === '{"files":1,"attachments":1,"invalid":2,"tooLarge":0,"config":0}', `Import: Verlust falsch gezählt → ${JSON.stringify(made.skipped)}`);
+  // Notizen und Startansicht kommen mit, Verweise auf Mitgekommenes führen auf das neue Board
+  const file = (startView, runs, text = 'Ziel') => p.json('POST', '/api/boards', { name: 'Datei', elements: [{ id: 'f1', type: 'frame', x: 0, y: 0, w: 100, h: 100 }, { id: 'f2', type: 'frame', x: 200, y: 0, w: 100, h: 100, concealed: true }], startView, boardNotes: { text, runs } });
+  const own = await file({ frame: 'f1' }, [{ s: 0, e: 2, l: 'https://alt.example/board/von-dort#el=f1' }, { s: 2, e: 4, l: 'https://alt.example/board/von-dort#el=fehlt' }]), start = async (id) => (await db.one(`SELECT session->'startView' AS v FROM boards WHERE id = $1`, [id])).v;
+  check(JSON.stringify(await start(own.id)) === '{"frame":"f1"}' && (await p.json('GET', `/api/boards/${own.id}/board-notes`)).text === 'Ziel' && !own.skipped.startView && !own.skipped.boardNotes, `Import: Notizen oder Startansicht fehlen → ${JSON.stringify(own.skipped)}`);
+  const none = await file({ frame: 'f2' }, 'x', 'x'.repeat(20001));
+  check((await start(none.id)) === null && none.skipped.startView === 1 && none.skipped.boardNotes === 1, `Import: Ungültiges nicht genannt → ${JSON.stringify(none.skipped)}`);
+  const { runs } = await p.json('GET', `/api/boards/${own.id}/board-notes`);
+  check(runs[0].l.endsWith(`/board/${own.id}#el=f1`) && !runs[0].l.includes('alt.example') && runs[1].l === 'https://alt.example/board/von-dort#el=fehlt', `Import: Verweise der Notizen → ${JSON.stringify(runs)}`);
 }
 
 /* ---- Dateien: Die Frist beginnt mit dem Wegfall des letzten Verweises ---- */
@@ -250,6 +258,12 @@ async function copies({ check, make, db, ownBoard }) {
   const vid = (await p.json('POST', `${src.url}/versions`, { label: 'Stand' })).id, next = (await p.json('POST', `${src.url}/versions/${vid}/copy`, {})).id;
   const row = await db.one('SELECT tags, (SELECT count(*)::int FROM elements e WHERE e.board_id = b.id) AS n FROM boards b WHERE id = $1', [next]);
   check(row?.n === 1 && row.tags.join() === 'Wichtig', `Version als neues Board → ${JSON.stringify(row)}`);
+  const rich = await p.json('POST', '/api/boards', { name: 'Reich', elements: [{ id: 'f1', type: 'frame', x: 0, y: 0, w: 100, h: 100 }], startView: { frame: 'f1' }, boardNotes: { text: 'Ablauf' } });
+  await db.query(`INSERT INTO board_versions (board_id, name, data) VALUES ($1, 'Stand', $2)`, [rich.id, JSON.stringify([{ id: 'f1', type: 'frame', x: 0, y: 0, w: 100, h: 100, stage: 'done', reactions: { '👍': { [p.uid]: 'Anna' } } },
+    { id: 'k1', type: 'comment', x: 0, y: 0, thread: [{ id: 'm1', name: 'Anna', text: 'ja', ts: 1, reactions: { '👍': { [p.uid]: 'Anna' } } }] }])]);
+  const rv = (await db.one('SELECT id FROM board_versions WHERE board_id = $1 ORDER BY id DESC LIMIT 1', [rich.id])).id, copy = (await p.json('POST', `/api/boards/${rich.id}/versions/${rv}/copy`, {})).id;
+  const got = await db.one(`SELECT session->'startView' AS start, (SELECT text FROM board_notes n WHERE n.board_id = b.id) AS notes, (SELECT string_agg(data::text, ' ') FROM elements e WHERE e.board_id = b.id) AS els FROM boards b WHERE id = $1`, [copy]);
+  check(got.start?.frame === 'f1' && got.notes === 'Ablauf' && /"k1"/.test(got.els) && !/reactions|stage/.test(got.els), `Version als neues Board: Inhalt → ${JSON.stringify(got)}`);
 }
 
 /* ---- Schlagwörter gleichzeitig ergänzt ---- */
@@ -394,6 +408,9 @@ async function savedTemplates({ check, make, db }) {
   const got = t && await p.json('GET', `/api/templates/${t.id}`);
   check(t?.elementCount === 7 && got?.elementCount === 7 && got.name === t.name && got.elements.map((e) => e.text).join('|') === els.map((e) => e.text).join('|'), `Vorlagen → ${JSON.stringify(got)?.slice(0, 300)}`);
   check((await (await make('daten-vorlage-2')).call('GET', `/api/templates/${t?.id}`)).status === 404, 'Vorlagen: fremde lesbar');
+  const many = (n) => Array.from({ length: n }, (_, i) => box('g' + i)), big = await p.call('POST', '/api/templates', { name: 'Zu groß', elements: many(5001) });
+  const full = await p.call('POST', '/api/templates', { name: 'Voll', elements: [...many(4999), { type: 'gibt es nicht' }] });
+  check(big.status === 413 && full.status === 201 && full.data.skipped.invalid === 1 && (await p.json('GET', `/api/templates/${full.data.id}`)).elementCount === 4999, `Vorlagen: Grenze → ${big.status}, ${full.status} ${JSON.stringify(full.data)?.slice(0, 200)}`);
 }
 
 /* ---- Prüfungen: Obergrenze je Board ---- */
@@ -405,6 +422,124 @@ async function manyReviews({ check, make, db, ownBoard }) {
   await db.query(`DELETE FROM reviews WHERE board_id = $1 AND element_id = 'weg7'`, [id]);
   const fits = await ask();
   check(full.status === 409 && fits.status < 300, `Prüfungen: Obergrenze → ${full.status} ${fits.status} ${fits.text.slice(0, 200)}`);
+}
+
+/* ---- Konto löschen: Entscheidungen, Teams und Einladungen ---- */
+async function leaving({ admin, check, make, db, ownBoard }) {
+  const p = await make('daten-geht-chef'), stays = await make('daten-geht-bleibt'), goes = await make('daten-geht-weg'), old = await make('daten-geht-gesperrt'), ext = await make('daten-geht-extern');
+  const { id, url } = await ownBoard(p, 'Prüfungen und Konten', ['f', 'g', 'h'].map((n, i) => ({ id: n, type: 'frame', x: i * 500, y: 0, w: 100, h: 100, title: n })));
+  for (const m of [stays, goes]) await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'editor')`, [id, m.uid]);
+  const all = async () => Object.fromEntries((await p.json('GET', `${url}/reviews`)).reviews.map((r) => [r.elementId, r]));
+  for (const [elementId, reviewers] of [['f', [stays.uid, goes.uid]], ['g', [stays.uid, goes.uid]], ['h', [goes.uid]]]) await p.json('POST', `${url}/reviews`, { elementId, reviewers, note: 'Hinweis ' + elementId });
+  const ids = Object.fromEntries(Object.entries(await all()).map(([k, r]) => [k, r.id]));
+  const decide = (who, el, decision, comment = '') => who.json('POST', `${url}/reviews/${ids[el]}/decision`, { decision, comment });
+  // Unter Aufbewahrung: Auch die ersetzte Entscheidung und der ersetzte Hinweis bleiben zurück, erneutes Vorlegen sichert nichts doppelt
+  const hold = await admin.json('POST', '/api/admin/holds', { label: 'Prüfung', boardId: id });
+  const kept = async () => (await db.query(`SELECT meta::text AS m FROM legal_archive WHERE board_id = $1 AND kind = 'review' ORDER BY id`, [id])).rows.map((r) => r.m);
+  await decide(goes, 'f', 'rejected', 'erster Grund');
+  await decide(goes, 'f', 'approved');
+  await decide(goes, 'f', 'rejected', 'zweiter Grund');
+  await p.json('POST', `${url}/reviews/${ids.g}/restart`, { note: 'neuer Hinweis' });
+  const list = await kept();
+  check(list.length === 3 && list[0].includes('erster Grund') && list[2].includes('Hinweis g') && !list[2].includes('neuer Hinweis'), `Aufbewahrung: ersetzte Entscheidung → ${list.join(' | ')}`);
+  await decide(goes, 'g', 'rejected', 'Runde eins');
+  await p.json('POST', `${url}/reviews/${ids.g}/restart`, {});
+  check((await kept()).length === 3, 'Aufbewahrung: Runde doppelt gesichert');
+  await admin.json('POST', `/api/admin/holds/${hold.id}/end`);
+  for (const el of ['f', 'g']) await decide(stays, el, 'approved');
+  await decide(goes, 'h', 'rejected', 'allein');
+
+  // Teams: verwaltet von der gelöschten Person, daneben ein gesperrtes älteres Mitglied und ein aktives bzw. nur eine externe Person
+  await db.query(`UPDATE users SET status = 'disabled' WHERE id = $1`, [old.uid]);
+  const team = async (name, members) => {
+    const { id: tid } = await db.one('INSERT INTO teams (name) VALUES ($1) RETURNING id', [name]);
+    for (const [i, [m, role]] of members.entries()) await db.query(`INSERT INTO team_members (team_id, user_id, role, added_at) VALUES ($1, $2, $3, now() - make_interval(days => $4))`, [tid, m.uid, role, 100 - i]);
+    return String(tid);
+  };
+  const next = await team('Mit Nachfolge', [[old, 'admin'], [goes, 'admin'], [stays, 'member']]), taken = await team('Nur Externe', [[goes, 'admin'], [ext, 'external']]);
+  for (const col of ['board_id', 'team_id']) await db.query(`INSERT INTO pending_invites (email, ${col}, role, invited_by, token_hash, expires_at) VALUES ('daten-geht-neu@example.org', $1, $2, $3, $4, now() + interval '20 days')`, [col === 'board_id' ? id : next, col === 'board_id' ? 'viewer' : 'member', goes.uid, 'geht-' + col]);
+
+  await admin.json('DELETE', `/api/admin/users/${goes.uid}`);
+  const r = await all(), show = (list) => list.map((x) => `${x.id === null ? '-' : 'da'}:${x.name}:${x.decision}:${x.comment}`).sort().join();
+  const gone = (what) => `-:daten-geht-weg:rejected:${what}`, yes = 'da:daten-geht-bleibt:approved:';
+  check(r.f.status === 'rejected' && show(r.f.people) === [gone('zweiter Grund'), yes].join(), `Konto löschen: Ablehnung → ${r.f.status} ${show(r.f.people)}`);
+  check(r.g.status === 'approved' && show(r.g.people) === yes && show(r.g.rounds[0].people).startsWith(gone('Runde eins')), `Konto löschen: offener Eintrag und frühere Runde → ${r.g.status} ${show(r.g.people)} ${JSON.stringify(r.g.rounds)}`);
+  check(r.h.status === 'rejected' && (await p.call('POST', `${url}/reviews/${ids.h}/restart`, {})).status === 409, `Konto löschen: einzige prüfende Person → ${r.h.status}`);
+  const again = await p.call('POST', `${url}/reviews/${ids.f}/restart`, {}), f = (await all()).f;
+  check(again.status === 200 && f.status === 'open' && f.people.length === 1 && show(f.rounds[0].people).includes(gone('zweiter Grund')), `Konto löschen: erneut vorlegen → ${again.status} ${JSON.stringify(f)}`);
+  const roles = async (tid) => (await db.query(`SELECT u.email, m.role FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = $1 AND m.role = 'admin' AND u.status = 'active'`, [tid])).rows.map((x) => x.email).join();
+  check((await roles(next)) === stays.email && (await roles(taken)) === 'admin@example.org', `Konto löschen: Verwaltung der Teams → ${await roles(next)} ${await roles(taken)}`);
+  const noted = (await admin.json('GET', '/api/admin/audit?event=team_role_changed')).entries.some((e) => String(e.details?.team) === taken && e.details.reason === 'account');
+  check(noted, 'Konto löschen: übernommenes Team fehlt im Protokoll');
+  check(!(await db.query(`SELECT 1 FROM pending_invites WHERE email = 'daten-geht-neu@example.org'`)).rows.length, 'Konto löschen: Einladungen bleiben');
+  await db.query(`INSERT INTO pending_invites (email, board_id, role, token_hash, expires_at) VALUES ('daten-geht-alt@example.org', $1, 'viewer', 'geht-alt', now() + interval '20 days')`, [id]);
+  await require('../lib/invites').cleanup();
+  check(!(await db.query(`SELECT 1 FROM pending_invites WHERE email = 'daten-geht-alt@example.org'`)).rows.length, 'Einladung eines früher gelöschten Kontos bleibt');
+}
+
+/* ---- Fristen: Papierkorb, Benachrichtigungen, Zugriffsanfragen ---- */
+async function dueDates({ check, make, db, ownBoard }) {
+  const boards = require('../lib/boards'), { HOURLY } = require('../lib/setup');
+  const p = await make('daten-frist'), asks = await make('daten-frist-2'), [due, fresh, back] = [await ownBoard(p, 'Fällig'), await ownBoard(p, 'Noch nicht'), await ownBoard(p, 'Zurück')];
+  await db.query(`UPDATE boards SET deleted_at = now() - interval '31 days' WHERE id = $1`, [due.id]);
+  await db.query(`UPDATE boards SET deleted_at = now() - interval '29 days' WHERE id = $1`, [fresh.id]);
+  const done = [await boards.remove(due.id, { trashed: 30 }), await boards.remove(fresh.id, { trashed: 30 }), await boards.remove(back.id, { trashed: 0 })];
+  check(done.join() === 'true,false,false' && (await p.call('GET', back.url)).status === 200 && (await p.call('POST', `/api/trash/${due.id}/restore`)).status === 404, `Papierkorb: nur Fälliges → ${done}`);
+  for (const days of [91, 89]) await db.query(`INSERT INTO notifications (user_id, board_id, kind, element_id, created_at) VALUES ($1, $2, 'mention', $3, now() - make_interval(days => $4))`, [p.uid, back.id, 'frist' + days, days]);
+  for (const [who, days] of [[p, 31], [asks, 29]]) await db.query(`INSERT INTO access_requests (board_id, user_id, role, created_at) VALUES ($1, $2, 'viewer', now() - make_interval(days => $3))`, [back.id, who.uid, days]);
+  for (const [name, step] of HOURLY) if (['Benachrichtigungen', 'Zugriffsanfragen'].includes(name)) await step();
+  const left = [...(await db.query(`SELECT element_id AS x FROM notifications WHERE element_id LIKE 'frist%'`)).rows, ...(await db.query('SELECT user_id::text AS x FROM access_requests WHERE board_id = $1', [back.id])).rows].map((r) => r.x).join();
+  check(left === `frist89,${asks.uid}`, `Fristen: übrig → ${left}`);
+}
+
+/* ---- Listen: Was bei einer Grenze bleibt, und in welcher Reihenfolge ---- */
+async function cutLists({ check, make, db, ownBoard, admin, PASSWORD }) {
+  const p = await make('daten-listen'), mate = await make('daten-listen-2'), me = String(p.uid);
+  const card = (id, set) => ({ id, type: 'card', x: 0, y: 0, w: 300, h: 140, z: 1, title: id, assignee: 'x', assigneeId: me, ...set });
+  // Mehr als 500 erledigte Karten verdrängen keine offene, und ein Hinweis nennt die Kürzung
+  const done = Array.from({ length: 600 }, (_, i) => card('fertig' + i, { status: i % 2 ? 'Erledigt' : ' DONE ' }));
+  await ownBoard(p, 'Viele Karten', [...done, card('spaeter', { due: '2150-01-01' }), card('ohne'), card('faellig', { due: '2020-01-01' })]);
+  let mine = await p.json('GET', '/api/tasks');
+  const open = mine.tasks.filter((t) => !t.title.startsWith('fertig')).map((t) => t.title).join();
+  check(open === 'faellig,spaeter,ohne' && mine.tasks.length === 503 && mine.cut.done && !mine.cut.open, `Aufgaben: ${open} von ${mine.tasks.length}, ${JSON.stringify(mine.cut)}`);
+  // Verborgene Karten zählen für den Hinweis nicht und verdrängen nichts, auch wenn es viele sind und sie früher fällig wären
+  const { id, url } = await ownBoard(mate, 'Verdeckt', [{ id: 'zu', type: 'frame', x: 0, y: 0, w: 900, h: 900, title: 'Zu', concealed: true, z: 1 },
+    ...Array.from({ length: 1100 }, (_, i) => card('GEHEIM' + i, { x: 100, y: 100, due: '2019-01-01' })), card('sichtbar', { x: 3000 })]);
+  await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'viewer')`, [id, p.uid]);
+  mine = await p.json('GET', '/api/tasks');
+  check(!mine.cut.open && mine.tasks.some((t) => t.title === 'sichtbar') && mine.tasks.some((t) => t.title === 'faellig') && !JSON.stringify(mine).includes('GEHEIM'), `Aufgaben: Verborgenes → ${JSON.stringify(mine.cut)}`);
+
+  // Glocke: Ungelesenes zu Verborgenem zählt auch hinter den neuesten 50 nicht
+  const tell = (kind, el, n, age, read) => db.query(`INSERT INTO notifications (user_id, board_id, kind, element_id, actor_name, excerpt, created_at, read_at)
+    SELECT $1::bigint, $2::text, $3::text, $4::text, 'x', 'x', now() - $5::int * interval '1 hour', CASE WHEN $6::boolean THEN now() END FROM generate_series(1, $7::int)`, [p.uid, id, kind, el, age, read, n]);
+  await db.query('DELETE FROM notifications WHERE user_id = $1', [p.uid]);
+  await tell('mention_text', 'GEHEIM1', 3, 9, false);
+  await tell('mention_text', 'sichtbar', 2, 8, false);
+  await tell('board_shared', null, 60, 1, true);
+  const bell = await p.json('GET', '/api/notifications');
+  check(bell.unread === 2 && bell.items.length === 50, `Glocke: Zahl hinter der Liste → ${bell.unread}`);
+
+  // Umfragen: Die neuesten 500, älteste zuerst
+  await db.query(`INSERT INTO board_polls (board_id, kind, question, results, created_at) SELECT $1::text, 'mood', 'Frage ' || n, '{}'::jsonb, now() - (600 - n) * interval '1 minute' FROM generate_series(1, 510) n`, [id]);
+  const { polls } = await mate.json('GET', `${url}/polls`);
+  check(polls.length === 500 && polls[0].question === 'Frage 11' && polls.at(-1).question === 'Frage 510', `Umfragen: ${polls.length}, ${polls[0]?.question} bis ${polls.at(-1)?.question}`);
+
+  // Feed: Tag der anfragenden Person. Zwischen diesen Zonen liegen 25 Stunden, es ist also nie derselbe Tag.
+  await admin.json('PUT', '/api/admin/settings', { collab: { activityFeed: true } });
+  await mate.json('POST', `${url}/news`, { text: 'Neues' });
+  const day = async (tz) => (await p.json('GET', `/api/feed?tz=${encodeURIComponent(tz)}`)).news.find((n) => n.boardId === id)?.day;
+  const [west, east, none, odd] = [await day('Pacific/Pago_Pago'), await day('Pacific/Kiritimati'), await day(''), await day("x'\u0000")];
+  check(west < east && none === odd && none >= west && none <= east, `Feed: Tage ${west} ${east} ${none} ${odd}`);
+  await admin.json('PUT', '/api/admin/settings', { collab: { activityFeed: false } });
+
+  // Umlaute stehen bei ihrem Grundbuchstaben, auch über Seiten hinweg
+  for (const [i, n] of ['Zimmer', 'Özdemir', 'bert', 'Ärzte'].entries()) await admin.json('POST', '/api/admin/users', { name: `Ordnung ${n}`, email: `ordnung-${i}@example.org`, password: PASSWORD, role: 'user' });
+  const names = [];
+  for (let i = 0; i < 4; i++) names.push(...(await admin.json('GET', `/api/admin/users?q=Ordnung&limit=1&offset=${i}`)).items.map((u) => u.displayName));
+  check(names.join() === 'Ordnung Ärzte,Ordnung bert,Ordnung Özdemir,Ordnung Zimmer', `Sortierung: ${names}`);
+  for (const n of ['Zimmer', 'Özdemir', 'Ärzte']) await p.json('POST', '/api/teams', { name: `Team ${n}` });
+  const teams = (await p.json('GET', '/api/teams')).teams?.map((t) => t.name).join();
+  check(teams === 'Team Ärzte,Team Özdemir,Team Zimmer', `Sortierung der Teams: ${teams}`);
 }
 
 module.exports = { dataCases };

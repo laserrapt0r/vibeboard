@@ -35,7 +35,7 @@ async function browser() {
   const F = require('../public/js/table-formula.js');
   globalThis.TextOps ||= require('../public/js/text-ops.js');
   const { sanitizeElement } = require('../lib/sanitize');
-  const [U, R, H, J, L, D, T] = await Promise.all(['util', 'render', 'highlight', 'line-jumps', 'layout', 'diagram-parse', 'table-file'].map((f) => import(`../public/js/${f}.js`)));
+  const [U, R, H, J, L, D, T, S] = await Promise.all(['util', 'render', 'highlight', 'line-jumps', 'layout', 'diagram-parse', 'table-file', 'spatial'].map((f) => import(`../public/js/${f}.js`)));
   const draw = (el) => R.renderElement({ id: 'e', x: 0, y: 0, w: 200, h: 200, z: 1, ...el });
   const table = (cells) => ({ type: 'table', rows: cells.length, cols: cells[0].length, cells, w: 300, h: 100 });
 
@@ -91,6 +91,7 @@ async function browser() {
   for (const [lang, text] of [['js', ('1'.repeat(1999) + 'a\n').repeat(500)], ['js', ('a-'.repeat(1000) + '\n').repeat(1000)]]) {
     within(`Hervorhebung ${lang}`, 500, () => H.tokenize(text, lang));
   }
+  globalThis.TableFormula = require('../public/js/table-formula.js'); // auf dem Board ein eigenes Skript
   within('Zahlenformat', 1000, () => {
     for (let i = 0; i < 50; i++) T.showNumber('1', '['.repeat(32000 + i));
   });
@@ -131,7 +132,8 @@ async function browser() {
     const getEl = (id) => els.get(id);
     const frameChildren = (f) => (calls++, [...els.values()].filter((e) => e.id.startsWith(`k${f.id.slice(1)}_`)));
     const setEl = (e) => els.set(e.id, e);
-    const { nudge } = fromCore(['pageOfMovedFrame', 'insideMovedFrames', 'nudge'], {
+    const { nudge } = fromCore(['pageOfMovedFrame', 'insideMovedFrames', 'hasOwnPlace', 'carryLines', 'movingWithSel', 'nudge'], {
+      STAY: S.STAY, lineShift: S.lineShift,
       app: { els, sel }, getEl, setEl, frameChildren, selectedEls: () => [...sel].map(getEl), isLocked: (e) => !!(e.locked || e.modLock), layerLocked: () => false, reviewLocked: () => false,
       withGroups: (ids) => new Set(ids), followersOf: () => new Set(), waypointsOf: () => [], act: (fn) => fn(), translated: (e, dx, dy) => ({ ...e, x: e.x + dx, y: e.y + dy }), reanchorMoved() {},
     });
@@ -162,6 +164,10 @@ async function browser() {
     const text = 'graph LR\n' + Array.from({ length: 60 }, () => `${group('a')} --> ${group('b')}`).join('\n');
     within('Diagramm mit großen Gruppen', 1500, () => assert.throws(() => D.parseFlowchart(text), /1\D?000/));
     assert.strictEqual(D.parseFlowchart('graph LR\na & b --> c & d').edges.length, 4);
+    // Verbindungen zwischen verschachtelten Gruppen stehen für alle ihre Knoten
+    const nest = (p) => Array.from({ length: 20 }, (_, i) => `subgraph ${p}${i}`).join('\n') + '\n' + Array.from({ length: 150 }, (_, i) => p + 'n' + i).join('\n') + '\nend'.repeat(20);
+    const pairs = Array.from({ length: 400 }, (_, i) => `A${i % 20} --> B${Math.floor(i / 20)}`).join('\n');
+    within('Verbindungen zwischen großen Gruppen', 4000, () => D.textToElements(`graph TD\n${nest('A')}\n${nest('B')}\n${pairs}`));
   }
   {
     const { picture } = await import('../public/js/pptx-import.js');

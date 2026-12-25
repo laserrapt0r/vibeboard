@@ -424,7 +424,7 @@ Commandes utiles :
 ```bash
 docker compose logs -f app                                        # journal
 docker compose down                                               # arrêter (les données sont conservées)
-docker compose exec db pg_dump -U vibeboard vibeboard > backup.sql  # sauvegarder la base de données
+docker compose exec -T db pg_dump -U vibeboard vibeboard > backup.sql  # sauvegarder la base de données
 docker compose --profile mailtest up -d                           # en plus, serveur de messagerie de test (Mailpit)
 ```
 
@@ -678,9 +678,21 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
 - **Protection contre la rétrogradation :** Une version plus ancienne ne démarre pas sur une base de données déjà utilisée par une plus récente.
 - **Les tableaux ouverts** reçoivent après une mise à jour l'avis « Recharger ».
 - **Mise à jour dans la configuration Docker :** `git pull && docker compose up -d --build`.
-- **Restaurer une sauvegarde :**
-  `docker compose exec -T db pg_restore -U vibeboard -d vibeboard --clean < sicherung.dump`
-  (auparavant `docker compose stop app`).
+- **Restaurer une sauvegarde** remplace tout le contenu actuel de la base de données. Sauvegardez d'abord l'état actuel si vous en
+  avez encore besoin.
+
+  ```bash
+  docker compose stop app
+  docker compose run --rm app node lib/restore.js                            # lister les sauvegardes avant mise à jour
+  docker compose run --rm app node lib/restore.js FILE.dump                  # restaurer l'une d'elles
+  docker compose run --rm -T app node lib/restore.js - < backup.sql          # ou votre propre sauvegarde
+  docker compose up -d                                                       # redémarrer, sauf pour revenir à une version antérieure
+  ```
+
+  Les deux formats de `pg_dump` conviennent. Si le fichier est incomplet ou si une étape échoue, la base de données reste inchangée.
+  L'ancien et le nouvel état occupent le disque en même temps. Pour revenir à une version antérieure, restaurez d'abord la sauvegarde
+  avec la nouvelle version, puis démarrez à la place l'ancienne
+  (`git checkout`, puis `docker compose up -d --build`). Kubernetes : voir [deploy/](deploy/).
   Les versions antérieures à 4.50.0 ne peuvent pas lire les identifiants chiffrés : pour revenir en arrière, restaurez la sauvegarde faite
   avant la mise à jour. Elle contient les identifiants en clair.
 

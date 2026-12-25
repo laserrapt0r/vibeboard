@@ -2,6 +2,7 @@
 // Bezüge auf andere Blätter und Zellen außerhalb des Ausschnitts gingen sonst ins Leere.
 import { T, DEC, LOCALE } from './i18n.js';
 import { parseCsv, decodeText } from './csv.js';
+import { fixed } from './decimal.js';
 import { readZip, TOO_BIG } from './zip.js';
 
 // Zellformate speichert der Server für höchstens 200 Zeilen und 50 Spalten; darüber wäre eine Tabelle auf dem Board auch nicht lesbar
@@ -80,20 +81,21 @@ export function showNumber(raw, code, { base1904 = false, dec = DEC, locale = LO
     // Excel kennt den 29.02.1900, den es nicht gab: Davor liegen alle Tage um einen verschoben
     const days = base1904 ? 24107 : v < 60 ? 25568 : 25569;
     const d = new Date(secs * 1000 - days * 86400000);
-    const day = d.toLocaleDateString(locale, { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+    // Mit Schrägstrichen wäre offen, was Tag und was Monat ist (table-fields.js)
+    const local = d.toLocaleDateString(locale, { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }), day = local.includes('/') ? d.toISOString().slice(0, 10) : local;
     return k.time ? `${day} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` : day;
   }
   // 15 Stellen wie Excel: Aus 0.30000000000000004 wird wieder 0.3
   const n = Number((k.percent ? v * 100 : v).toPrecision(15));
   let s = String(n);
   if (k.max !== undefined && Math.abs(n) < 1e21) {
-    s = n.toFixed(Math.min(k.max, 20));
+    s = fixed(n, Math.min(k.max, 20));
     for (let i = k.max; i > k.min && s.endsWith('0'); i--) s = s.slice(0, -1);
     s = s.replace(/\.$/, '');
   }
   if (/^-0(\.0*)?$/.test(s)) s = s.slice(1);
   if (k.lead > 1) s = s.replace(/\d+/, (whole) => whole.padStart(Math.min(k.lead, 30), '0'));
-  return s.replace('.', dec) + (k.percent ? ' %' : '');
+  return globalThis.TableFormula.exact(s.replace('.', dec)) + (k.percent ? ' %' : '');
 }
 
 /* ---------------- Excel ---------------- */
@@ -178,6 +180,16 @@ function odsValue(cell) {
   return at('string-value') || (at('date-value') || '').replace('T', ' ') || '';
 }
 
+// Der angezeigte Text, solange er sich eindeutig liest: „1,234“ gälte als Tausender, „05/04/2026“ ließe Tag und Monat offen
+export function odsCell(cell) {
+  const text = kids(cell, 'p').map(odsText).join('\n'), F = globalThis.TableFormula;
+  if (!text) return odsValue(cell);
+  const day = cell.getAttribute('office:date-value'), value = Number(cell.getAttribute('office:value') || NaN), exact = F.exact(text);
+  if (day && /\d\/\d/.test(text)) return day.replace('T', ' ').replace(/ 00:00:00.*$/, '');
+  const off = (s) => Math.abs((F.numberOf(s) ?? Infinity) - value);
+  return exact !== text && off(exact) < off(text) ? exact : text;
+}
+
 async function readOds(zip) {
   const doc = xml(await zip.text('content.xml'));
   const times = (el, name) => Math.max(1, Number(el.getAttribute(name)) || 1);
@@ -194,7 +206,7 @@ async function readOds(zip) {
         for (const cell of kids(el)) {
           if (!['table-cell', 'covered-table-cell'].includes(cell.localName)) continue;
           const n = times(cell, 'table:number-columns-repeated');
-          const v = kids(cell, 'p').map(odsText).join('\n') || odsValue(cell);
+          const v = odsCell(cell);
           // Leere Zellen bis zum Blattrand stehen als eine einzige mit Wiederholung in der Datei
           if (v) for (let i = 0; i < Math.min(n, MAX_COLS + 1); i++) line.push([c + i, v]);
           c += n;

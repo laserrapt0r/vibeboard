@@ -1,4 +1,5 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
+import './card-status.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { STATUS, statusOf } from './board-status.js';
 import { esc, FONT, fontOf, fontStack, wrap, fitText, neverFits, measure, shorten, shortenStart, drawn, contrastRatio, contrastText, inkOn, luminance, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
@@ -7,6 +8,8 @@ import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
 import { jumpPath, JumpBook } from './line-jumps.js';
 import { isIconKey, iconReady, iconBody, iconMissing, iconBox as iconViewBox, iconMode, loadFor } from './icons.js';
+
+const { DONE: DONE_RE } = globalThis.CardStatus;
 
 const own = (map, key) => (Object.hasOwn(map, key) ? map[key] : undefined);
 
@@ -552,6 +555,12 @@ export const ROUNDABLE = new Set(['rect', 'roundrect']);
 /** Eckenradius eines Rechtecks in Bildpunkten: eigener Wert, sonst die Rundung der Form; höchstens die halbe kürzere Seite */
 export const cornerRadius = (el) => Math.max(0, Math.min(Math.min(el.w, el.h) / 2, typeof el.radius === 'number' ? el.radius : el.shape === 'roundrect' ? Math.min(el.w, el.h) * 0.15 : 0));
 
+// Bögen der Wolke, Anteile an Breite und Höhe: gezeichnet in shapeGeom, als Umriss für Linienenden in POLYGONS
+const CLOUD_CURVES = [
+  [[0.25, 0.85], [0.02, 0.85], [0.0, 0.5], [0.18, 0.45]], [[0.18, 0.45], [0.15, 0.15], [0.45, 0.05], [0.55, 0.25]],
+  [[0.55, 0.25], [0.65, 0.05], [0.92, 0.15], [0.85, 0.42]], [[0.85, 0.42], [1.02, 0.48], [1.0, 0.85], [0.78, 0.85]],
+];
+
 export function shapeGeom(kind, x, y, w, h, full = false, radius = undefined) {
   if (typeof radius === 'number' && ROUNDABLE.has(kind)) return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${cornerRadius({ w, h, radius })}"`;
   const p = (pts) => `<polygon points="${pts.map(([a, b]) => `${r1(a)},${r1(b)}`).join(' ')}"`;
@@ -591,8 +600,8 @@ export function shapeGeom(kind, x, y, w, h, full = false, radius = undefined) {
       return `<path d="M${x},${y} H${x + w} V${y + h - wv} C${x + w * 0.75},${y + h - wv * 2.5} ${x + w * 0.5},${y + h + wv * 0.5} ${x},${y + h - wv} Z"`;
     }
     case 'cloud': {
-      const cx = (f) => x + w * f, cy = (f) => y + h * f;
-      return `<path d="M${cx(0.25)},${cy(0.85)} C${cx(0.02)},${cy(0.85)} ${cx(0.0)},${cy(0.5)} ${cx(0.18)},${cy(0.45)} C${cx(0.15)},${cy(0.15)} ${cx(0.45)},${cy(0.05)} ${cx(0.55)},${cy(0.25)} C${cx(0.65)},${cy(0.05)} ${cx(0.92)},${cy(0.15)} ${cx(0.85)},${cy(0.42)} C${cx(1.02)},${cy(0.48)} ${cx(1.0)},${cy(0.85)} ${cx(0.78)},${cy(0.85)} Z"`;
+      const at = (list) => list.map(([fx, fy]) => `${x + w * fx},${y + h * fy}`).join(' ');
+      return `<path d="M${at([CLOUD_CURVES[0][0]])} ${CLOUD_CURVES.map((c) => 'C' + at(c.slice(1))).join(' ')} Z"`;
     }
     case 'subprocess': return `<path d="M${x},${y} H${x + w} V${y + h} H${x} Z M${x + w * 0.08},${y} V${y + h} M${x + w * 0.92},${y} V${y + h}"`;
     case 'delay': return `<path d="M${x},${y} H${x + w * 0.6} A${w * 0.4},${h / 2} 0 0 1 ${x + w * 0.6},${y + h} H${x} Z"`;
@@ -1073,14 +1082,23 @@ function autoSide(b, toward) {
 }
 
 // Schnittpunkt eines Strahls von der Mitte in Richtung (ax, ay) – normiert auf die halbe Breite/Höhe – mit dem Umriss
-const ROUND_SHAPES = new Set(['ellipse', 'cloud', 'initial', 'final', 'event', 'eventend', 'eventinter', ...CATALOG_ROUND]);
+const ROUND_SHAPES = new Set(['ellipse', 'initial', 'final', 'event', 'eventend', 'eventinter', ...CATALOG_ROUND]);
 
 // Umrisse vieleckiger Formen in normierten Koordinaten (−1 … 1), passend zu shapeGeom()
 const STAR = Array.from({ length: 10 }, (_, i) => {
   const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 0.4 : 1;
   return [Math.cos(a) * r, Math.sin(a) * r + 0.1];
 });
+// Punkte auf einer Bézierkurve (Anteile an Breite und Höhe) in normierten Koordinaten, ohne den letzten
+const curvePoints = ([a, b, c, d], n = 8) => Array.from({ length: n }, (_, i) => {
+  const t = i / n, u = 1 - t;
+  return [0, 1].map((k) => 2 * (u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]) - 1);
+});
 const POLYGONS = {
+  callout: [[-1, -1], [1, -1], [1, 0.6], [-0.2, 0.6], [-0.6, 1], [-0.5, 0.6], [-1, 0.6]],
+  package: [[-1, -1], [-0.2, -1], [-0.2, -0.64], [1, -0.64], [1, 1], [-1, 1]],
+  document: [[-1, -1], [1, -1], ...curvePoints([[1, 0.9], [0.75, 0.75], [0.5, 1.05], [0, 0.9]]), [-1, 0.8]],
+  cloud: CLOUD_CURVES.flatMap((c) => curvePoints(c)),
   diamond: [[0, -1], [1, 0], [0, 1], [-1, 0]],
   triangle: [[0, -1], [1, 1], [-1, 1]],
   hexagon: [[-0.5, -1], [0.5, -1], [1, 0], [0.5, 1], [-0.5, 1], [-1, 0]],
@@ -1538,14 +1556,22 @@ export function visibleCells(table, options) {
   return shownCells(table, options).slice(0, rows).map((r) => (Array.isArray(r) ? r.slice(0, cols) : []));
 }
 
+// Zahl für ein Diagramm: gedeutet wie in Formeln (ein Datum ist keine), „45 %“ bleibt aber 45
+function chartNumber(v) {
+  const F = Formula();
+  return typeof v !== 'number' && F && F.numberOf(v) === null ? null : cellNumber(v);
+}
+
+/** { labels, series: [{ name, values }] } oder null. Ein fehlender Wert ist null, nicht 0. */
 export function chartData(table) {
   const rows = visibleCells(table, { numbers: true }).filter((r) => r.some((c) => String(c).trim()));
   if (rows.length < 2) return null;
   const head = rows[0], body = rows.slice(1);
   const series = [];
   for (let c = 1; c < head.length; c++) {
-    const values = body.map((r) => cellNumber(r[c]));
-    if (values.some((v) => v !== null)) series.push({ name: String(head[c] || ''), values: values.map((v) => v ?? 0) });
+    if (table.colDefs?.[c]?.t === 'date') continue;
+    const values = body.map((r) => chartNumber(r[c]));
+    if (values.some((v) => v !== null)) series.push({ name: String(head[c] || ''), values });
   }
   return series.length ? { labels: body.map((r) => String(r[0] ?? '')), series } : null;
 }
@@ -1556,7 +1582,8 @@ export function setElementLookup(fn) {
   lookup = fn;
 }
 
-const CHART_COLORS = ['#4262ff', '#12b886', '#f59f00', '#e64980', '#7048e8', '#1098ad', '#f03e3e', '#5c940d'];
+const CHART_COLORS = ['#4262ff', '#12b886', '#f59f00', '#e64980', '#7048e8', '#1098ad', '#f03e3e', '#5c940d', '#7f5539', '#2b2d6e', '#e599f7', '#ffa8a8', '#343a40', '#862e9c'];
+const MAX_SLICES = CHART_COLORS.length;
 const chartColor = (i) => CHART_COLORS[i % CHART_COLORS.length];
 const chartText = (x, y, text, { size = 12, anchor = 'start', color = '#495057', bold = false } = {}) => `<text x="${r1(x)}" y="${r1(y)}" font-family="${esc(FONT)}" font-size="${size}"${bold ? ' font-weight="bold"' : ''} text-anchor="${anchor}" fill="${color}">${esc(String(text))}</text>`;
 // Marke einer Achse: so viele Nachkommastellen, wie der Abstand der Marken braucht
@@ -1587,25 +1614,37 @@ function chartLegend(names, x, y, w) {
   return out;
 }
 
+// Stücke einer Torte: höchstens so viele wie Farben, die kleinsten fasst eines zusammen. Negatives lässt sich nicht zeigen und wird gezählt.
+export function pieSlices(data) {
+  const all = data.series[0].values.map((v, i) => ({ v, i, label: data.labels[i], color: chartColor(i) }));
+  const list = all.filter((p) => p.v !== null && p.v >= 0), negative = all.filter((p) => p.v < 0).length;
+  if (list.length <= MAX_SLICES) return { slices: list.length === all.length ? list : list.map((p, n) => ({ ...p, color: chartColor(n) })), negative };
+  const big = [...list].sort((p, q) => q.v - p.v || p.i - q.i).slice(0, MAX_SLICES - 1), rest = list.filter((p) => !big.includes(p));
+  return { slices: [...big.sort((p, q) => p.i - q.i).map((p, n) => ({ ...p, color: chartColor(n) })), { v: rest.reduce((t, p) => t + p.v, 0), more: rest.length, label: T`Weitere (${rest.length})`, color: '#adb5bd' }], negative };
+}
+
 function pieSvg(data, x, y, w, h) {
-  const s = data.series[0];
-  const values = s.values.map((v) => Math.max(0, v));
-  const sum = values.reduce((a, v) => a + v, 0);
+  const { slices, negative } = pieSlices(data);
+  const sum = slices.reduce((t, p) => t + p.v, 0);
   if (!sum) return chartText(x + w / 2, y + h / 2, T('Torten brauchen positive Werte'), { size: 14, anchor: 'middle', color: '#868e96' });
   const r = Math.max(10, Math.min(w * 0.55, h) / 2 - 6);
   const cx = x + r + 6, cy = y + h / 2;
   let out = '', a = -Math.PI / 2;
-  values.forEach((v, i) => {
+  for (const { v, color } of slices) {
     const b = a + (v / sum) * Math.PI * 2;
-    if (v >= sum) out += `<circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r)}" fill="${chartColor(i)}"/>`;
-    else if (v > 0) out += `<path d="M${r1(cx)},${r1(cy)} L${r1(cx + r * Math.cos(a))},${r1(cy + r * Math.sin(a))} A${r1(r)},${r1(r)} 0 ${b - a > Math.PI ? 1 : 0} 1 ${r1(cx + r * Math.cos(b))},${r1(cy + r * Math.sin(b))} Z" fill="${chartColor(i)}" stroke="#ffffff" stroke-width="1.5"/>`;
+    if (v >= sum) out += `<circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r)}" fill="${color}"/>`;
+    else if (v > 0) out += `<path d="M${r1(cx)},${r1(cy)} L${r1(cx + r * Math.cos(a))},${r1(cy + r * Math.sin(a))} A${r1(r)},${r1(r)} 0 ${b - a > Math.PI ? 1 : 0} 1 ${r1(cx + r * Math.cos(b))},${r1(cy + r * Math.sin(b))} Z" fill="${color}" stroke="#ffffff" stroke-width="1.5"/>`;
     a = b;
+  }
+  const lx = cx + r + 16, room = Math.max(1, Math.floor((h + 2) / 20) - (negative ? 1 : 0));
+  const named = slices.length > room ? slices.slice(0, room - 1) : slices;
+  const row = (n) => y + 14 + n * 20;
+  named.forEach((p, n) => {
+    out += `<rect x="${r1(lx)}" y="${r1(row(n) - 10)}" width="11" height="11" rx="2" fill="${p.color}"/>` + chartText(lx + 16, row(n), `${p.label} (${Math.round((p.v / sum) * 100)} %)`);
   });
-  const lx = cx + r + 16;
-  data.labels.slice(0, 14).forEach((l, i) => {
-    const ly = y + 14 + i * 20;
-    out += `<rect x="${r1(lx)}" y="${r1(ly - 10)}" width="11" height="11" rx="2" fill="${chartColor(i)}"/>` + chartText(lx + 16, ly, `${l} (${Math.round((values[i] / sum) * 100)} %)`);
-  });
+  let n = named.length;
+  if (named.length < slices.length) out += chartText(lx + 16, row(n++), T`… und ${slices.slice(named.length).reduce((t, p) => t + (p.more || 1), 0)} weitere`, { color: '#868e96' });
+  if (negative) out += chartText(lx + 16, row(n), T`ohne negative Werte (${negative})`, { color: '#868e96' });
   return out;
 }
 
@@ -1613,7 +1652,7 @@ function axisChart(el, data, x, y, w, h) {
   const legend = data.series.length > 1 ? 24 : 0;
   const left = 46, bottom = 24, top = 8;
   const px = x + left, pw = Math.max(10, w - left - 8), py = y + top, ph = Math.max(10, h - top - bottom - legend);
-  const all = data.series.flatMap((s) => s.values);
+  const all = data.series.flatMap((s) => s.values).filter((v) => v !== null);
   const low = Math.min(0, ...all);
   const max = niceMax(Math.max(...all, 0));
   const range = max - low || 1;
@@ -1630,15 +1669,19 @@ function axisChart(el, data, x, y, w, h) {
   });
   if (el.chartKind === 'line') {
     data.series.forEach((s, si) => {
-      const pts = s.values.map((v, i) => [px + band * (i + 0.5), yOf(v)]);
-      out += `<polyline points="${pts.map((p) => `${r1(p[0])},${r1(p[1])}`).join(' ')}" fill="none" stroke="${chartColor(si)}" stroke-width="2.5" stroke-linejoin="round"/>`;
-      out += pts.map((p) => `<circle cx="${r1(p[0])}" cy="${r1(p[1])}" r="3.5" fill="${chartColor(si)}"/>`).join('');
+      const pts = s.values.map((v, i) => (v === null ? null : [px + band * (i + 0.5), yOf(v)]));
+      // Wo ein Wert fehlt, bricht die Linie ab
+      const runs = [[]];
+      for (const p of pts) p ? runs.at(-1).push(p) : runs.push([]);
+      for (const run of runs) if (run.length > 1) out += `<polyline points="${run.map((p) => `${r1(p[0])},${r1(p[1])}`).join(' ')}" fill="none" stroke="${chartColor(si)}" stroke-width="2.5" stroke-linejoin="round"/>`;
+      out += pts.filter(Boolean).map((p) => `<circle cx="${r1(p[0])}" cy="${r1(p[1])}" r="3.5" fill="${chartColor(si)}"/>`).join('');
     });
   } else {
     const barW = Math.max(1, (band * 0.72) / data.series.length);
     const zero = yOf(0);
     data.series.forEach((s, si) => {
       s.values.forEach((v, i) => {
+        if (v === null) return;
         const bx = px + band * 0.14 + band * i + barW * si, by = yOf(Math.max(v, 0)), bh = Math.abs(yOf(v) - zero);
         out += `<rect x="${r1(bx)}" y="${r1(by)}" width="${r1(Math.max(1, barW - 1))}" height="${r1(Math.max(0.5, bh))}" rx="2" fill="${chartColor(si)}"/>`;
       });
@@ -1665,18 +1708,28 @@ function chartSvg(el, get) {
 
 /* ---------------- Swimlanes und Status der Prüfung ---------------- */
 
+export const LANE_LOOK = { line: '#adb5bd', ink: '#495057' };
+
+/** Bahnen eines Frames für Darstellung und Exporte: Linien { x1, y1, x2, y2 } und Titel { text, size, x, y, w, h }, die um −90° um ihre Mitte gedreht sind */
+export function laneLayout(el) {
+  const list = el.type === 'frame' && el.kind !== 'topic' && Array.isArray(el.lanes) ? el.lanes : [];
+  if (!list.length) return { lines: [], titles: [] };
+  const { x, y, w, h } = el, lh = h / list.length, head = 44;
+  return {
+    lines: [{ x1: x + head, y1: y, x2: x + head, y2: y + h }, ...list.slice(1).map((_, i) => ({ x1: x, y1: y + lh * (i + 1), x2: x + w, y2: y + lh * (i + 1) }))],
+    titles: list.map((l, i) => {
+      const text = String(l?.title ?? '');
+      return { text, size: Math.min(15, Math.max(11, lh / Math.max(8, text.length))), x: x + (head - lh) / 2, y: y + lh * i + (lh - head) / 2, w: lh, h: head };
+    }).filter((t) => t.text.trim()),
+  };
+}
+
 function lanesSvg(el) {
-  const { x, y, w, h } = el;
-  const n = el.lanes.length;
-  const lh = h / n, head = 44;
-  let out = `<line x1="${x + head}" y1="${y}" x2="${x + head}" y2="${y + h}" stroke="#adb5bd"/>`;
-  el.lanes.forEach((l, i) => {
-    const ly = y + lh * i, cx = x + head / 2, cy = ly + lh / 2;
-    if (i) out += `<line x1="${x}" y1="${r1(ly)}" x2="${x + w}" y2="${r1(ly)}" stroke="#adb5bd"/>`;
-    const fs = Math.min(15, Math.max(11, lh / Math.max(8, String(l.title).length)));
-    out += `<text transform="rotate(-90 ${r1(cx)} ${r1(cy)})" x="${r1(cx)}" y="${r1(cy + fs / 3)}" text-anchor="middle" font-family="${esc(FONT)}" font-size="${r1(fs)}" font-weight="bold" fill="#495057">${esc(l.title)}</text>`;
-  });
-  return out;
+  const { lines, titles } = laneLayout(el);
+  return lines.map((l) => `<line x1="${r1(l.x1)}" y1="${r1(l.y1)}" x2="${r1(l.x2)}" y2="${r1(l.y2)}" stroke="${LANE_LOOK.line}"/>`).join('') + titles.map((t) => {
+    const cx = t.x + t.w / 2, cy = t.y + t.h / 2;
+    return `<text transform="rotate(-90 ${r1(cx)} ${r1(cy)})" x="${r1(cx)}" y="${r1(cy + t.size / 3)}" text-anchor="middle" font-family="${esc(FONT)}" font-size="${r1(t.size)}" font-weight="bold" fill="${LANE_LOOK.ink}">${esc(t.text)}</text>`;
+  }).join('');
 }
 
 const REVIEW_LOOK = {
@@ -2232,7 +2285,7 @@ function renderBody(el, env) {
       }
       if (el.due) {
         const ds = new Date(el.due + 'T00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit' });
-        const overdue = new Date(el.due + 'T23:59') < new Date();
+        const overdue = new Date(el.due + 'T23:59') < new Date() && !DONE_RE.test(String(el.status || '').trim());
         out += `<text x="${x + w - pad - (peopleW ? peopleW + 2 : 0)}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="12" text-anchor="end" fill="${overdue ? '#e03131' : '#888888'}">📅 ${ds}</text>`;
       }
       // Mehrere Zuständige überlappen sich, die erste Person steht links vorn

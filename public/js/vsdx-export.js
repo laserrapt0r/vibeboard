@@ -1,7 +1,7 @@
 // Export als Visio-Zeichnung (.vsdx): das ganze Board auf einem Blatt. Notizen, Formen, Texte, Frames, Tabellen und Linien bleiben
 // bearbeitbar, alles andere (Karten, Symbole, Diagramme, Code, Zeichnungen) kommt wie beim PowerPoint-Export als Bild.
 // Maße in Zoll, der Ursprung liegt unten links. Verbindungen werden Linien mit fester Lage, sie kleben nicht an den Formen.
-import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, tableLines, cellStyle, rectOf, exportInk, groundFor, alphaOf, shownFill, labelInk, faceOf, rotOf, safeLink, headType, imageFrame } from './render.js';
+import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, tableLines, cellStyle, rectOf, exportInk, groundFor, alphaOf, shownFill, labelInk, faceOf, rotOf, safeLink, headType, imageFrame, laneLayout, LANE_LOOK } from './render.js';
 import { T } from './i18n.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { CATALOG_VERTICAL } from './shape-catalog.js';
@@ -326,6 +326,9 @@ async function addElement(page, el, get, all, board) {
     }
     case 'frame': {
       page.shape('Frame', b, { kind: 'frame', fill: el.fill || '#ffffff', stroke: '#c8ccd2', width: 1 });
+      const { lines, titles } = laneLayout(el);
+      for (const l of lines) page.line(T('Linie'), { d: `M${l.x1},${l.y1} L${l.x2},${l.y2}`, p1: { x: l.x1, y: l.y1 }, p2: { x: l.x2, y: l.y2 } }, { strokeWidth: 1, arrowStart: 'none', arrowEnd: 'none' }, LANE_LOOK.line);
+      for (const t of titles) page.shape(T('Titel'), t, { rot: -90, text: { text: t.text, size: t.size, bold: true, ink: LANE_LOOK.ink } });
       const ts = Math.max(14, Math.min(48, Math.min(el.w, el.h) / 45));
       if (el.title) page.shape(T('Titel'), { x: el.x, y: el.y - ts * 1.6, w: el.w, h: ts * 1.5 }, { kind: 'title', text: { text: el.title, size: ts, bold: true, ink: board ? titleInkOn(board) : '#5b6270', align: 'left' } });
       return true;

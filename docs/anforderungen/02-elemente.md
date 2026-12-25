@@ -63,6 +63,7 @@
     - Linienenden sind getrennt für Anfang und Ende wählbar: ohne, Pfeil, Pfeil offen, Dreieck hohl, Raute, Raute gefüllt, Kreis, Querstrich, Krähenfuß (z. B. für ER-Diagramme).
     - Das Menü „Verlauf & Andocken“ bietet: Knickpunkte entfernen, Beschriftung mittig, Richtung umkehren, beide Enden automatisch andocken.
   - Geändert in 4.44.0: Ist die Linienfarbe auf dem Feld der Beschriftung nicht lesbar (unter 3 : 1), erscheint die Beschriftung schwarz oder weiß, auch in Exporten.
+  - Geändert in 4.56.1: Auch an Sprechblasen, Wolke, Paket und Dokument enden Linien auf der gezeichneten Form statt auf ihrem Rahmen.
 
 ### REQ-ELEM-005 Quick Connect
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -91,6 +92,7 @@
   - Reihenfolge und Navigation über das Frames-Panel.
   - Geändert in 4.15.0: Jeder neue Frame steht in der Reihenfolge hinten, auch in Vorlagen-Boards, deren Frames vorher nach ihrer Lage durchnummeriert werden. Liste, Präsentation und Export verwenden dieselbe Reihenfolge. Titel-Nummern sind eindeutig, eine Kopie steht direkt hinter dem Original. „+ Frame“ im Panel setzt den Frame mit Abstand rechts neben den letzten.
   - Geändert in 4.38.0: Weitere Formate sind Letter und Tablet (hoch und quer), Desktop und eine freie Größe. Das aktuelle Format ist markiert.
+  - Geändert in 4.56.1: Zum Inhalt eines Frames gehören Linien, deren Enden jeweils an seinem Inhalt hängen oder frei im Frame liegen. Das gilt gleich für Verschieben, Kopieren, Vorschau, Farbschema und PowerPoint. Führt eine Linie aus dem Frame hinaus, gehört sie nicht dazu.
 
 ### REQ-ELEM-008 Karten (Aufgaben)
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -245,6 +247,7 @@
   - Geändert in 4.44.0: Ein Text hat höchstens 200.000 Zeichen, ein Sequenzdiagramm höchstens 2000 Schritte und 100 Teilnehmende.
   - Ergebnis sind normale, frei bearbeitbare Formen, Verbindungen und Texte; sie werden ohne Überlappung mit bestehenden Inhalten eingefügt und ausgewählt.
   - Eigene Umsetzung ohne fremde Bibliothek.
+  - Geändert in 4.56.1: Eine Verbindung zu einer Gruppe (`subgraph S[Titel]`, `S --> C`) endet an ihrem Rahmen. `autonumber` gilt ab seiner Zeile und nimmt Startwert, Schrittweite (`autonumber 10 5`) und `off` an.
 
 ### REQ-ELEM-017 Dateianhänge
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -268,6 +271,8 @@
   - Diagrammart und Titel sind änderbar; Kopien behalten die Verbindung zur mitkopierten Tabelle. Ohne Zahlen erscheint ein Hinweis.
   - Geändert in 4.9.0: Zellen mit Formeln fließen mit ihrem Ergebnis ein.
   - Geändert in 4.55.5: Die Marken der Achsen haben so viele Nachkommastellen, wie ihr Abstand braucht, in der Schreibweise der Sprache.
+  - Geändert in 4.56.1: Leere Zellen und Text sind Lücken, keine Null: Linien brechen dort ab. Ein Datum zählt nicht als Zahl, Datumsspalten fehlen im Diagramm.
+  - Geändert in 4.56.1: Eine Torte zeigt höchstens 14 Stücke in unterscheidbaren Farben, die kleinsten übrigen stehen als „Weitere (n)“ zusammen. Passt die Legende nicht ganz, nennt sie die Zahl der fehlenden Einträge. Negative Werte fehlen mit Hinweis.
 
 ### REQ-ELEM-019 Bilder zuschneiden
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -297,6 +302,9 @@
   - Formeln werden nie als Code ausgeführt. Berechnungen sind begrenzt, damit gegenseitige Bezüge ein Board nicht einfrieren. Eine zu tiefe oder zu große Berechnung zeigt `#NUM!`, die Tabelle bleibt sichtbar.
   - Grenze: Schreibt jemand eine Zelle, während eine andere Person im selben Moment davor eine Zeile einfügt, bezieht sich die Zelle auf die alte Position. Alle sehen denselben Stand; er lässt sich rückgängig machen oder korrigieren.
   - Geändert in 4.55.3: Die Obergrenze an Rechenschritten gilt für die ganze Tabelle und alle Funktionen. Ist sie erreicht, zeigen die übrigen Formeln einen Fehler, alle anderen Zellen ihren Inhalt.
+  - Geändert in 4.56.1: Eine leere Zelle gilt im Vergleich mit einer Zahl aus einer anderen Zelle als Null. Vergleiche, Summen und Differenzen rechnen auf 15 Stellen, ganze Zahlen bis 9 Billiarden vergleichen genau. `=0,1+0,2=0,3` ist wahr.
+  - Geändert in 4.56.1: Σ lässt eine Kopfzeile aus, auch wenn dort eine Zahl wie „2025“ steht.
+  - Geändert in 4.56.1: Führt das Kopieren einen Bereich über den Rand der Tabelle hinaus, wird der ganze Bereich zu `#REF!`.
 
 ### REQ-ELEM-022 Panel „Alle Formen“ und Formenpakete
 - **Seit:** 4.18.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -585,6 +593,7 @@
   - Mehrere Spitzen stehen nebeneinander. Höchstens 300 Personen und 20 Ebenen auf einmal.
   - Es entstehen Formen und Verbindungen einer Mindmap, die nach unten wächst und sich laufend ordnet (REQ-ELEM-033). Anlegen, Umhängen, Einklappen, Exporte und Rechte gelten daher wie dort. Die Personen sind keine Karten und erscheinen nicht unter den Aufgaben.
   - Geändert in 4.55.5: Der Dialog nennt gekürzte Namen und Rollen (über 120 Zeichen) und Zeilen der CSV-Datei ohne Namen.
+  - Geändert in 4.56.1: Tragen mehrere Personen einer CSV-Datei dieselbe ID und berichtet jemand an diese ID, wird das gemeldet, statt eine der Personen zu wählen.
 
 ### REQ-ELEM-046 Bausteine für Wireframes
 - **Seit:** 4.44.0 · **Priorität:** Kann · **Status:** umgesetzt

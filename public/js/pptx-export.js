@@ -1,17 +1,18 @@
 // Export nach PowerPoint: Jeder Frame wird eine Folie. Text, Formen, Linien, Bilder und Tabellen bleiben in PowerPoint
 // bearbeitbar, alles andere (Karten, Diagramme, Code, Zeichnungen) kommt als Bild.
-import { headingLevel, connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, labelInk, faceOf, shapeTextBox, iconForExport, exportInk, ROUNDABLE, cornerRadius, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf, imageFrame, headType } from './render.js';
+import { headingLevel, connectorGeom, textLayout, elBounds, visibleCells, tableLayout, cellStyle, laneLayout, LANE_LOOK, labelBelow, labelInk, faceOf, shapeTextBox, iconForExport, exportInk, ROUNDABLE, cornerRadius, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf, imageFrame, headType } from './render.js';
 import { T, LANG } from './i18n.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { pngDataUrl, noteMissing } from './exporter.js';
-import { contrastText, titleInkOn, unionRect, listItem, measure, fontOf, fontPx, officeFont } from './util.js';
+import { contrastText, inkOn, blend, titleInkOn, unionRect, listItem, measure, fontOf, fontPx, officeFont } from './util.js';
 import { writeZip } from './zip.js';
 
 const EMU = 9525;
 const SLIDE_W = 1280, SLIDE_H = 720; // 16:9 in Pixeln
 const TITLE_BOX = { x: 40, y: 16, w: 1200, h: 56 }; // Folientitel: Die Inhalte rücken darunter
 const TITLE_BAND = TITLE_BOX.y + TITLE_BOX.h + 8;
-const PRST = {
+// Formen des Boards und ihre Vorlage in PowerPoint; der Import liest die Liste rückwärts
+export const PRST = {
   rect: 'rect', roundrect: 'roundRect', ellipse: 'ellipse', triangle: 'triangle', diamond: 'diamond', hexagon: 'hexagon', parallelogram: 'parallelogram',
   trapezoid: 'trapezoid', star: 'star5', pill: 'flowChartTerminator', cloud: 'cloud', cylinder: 'can', document: 'flowChartDocument',
   pentagon: 'pentagon', octagon: 'octagon', leftarrow: 'leftArrow', doublearrow: 'leftRightArrow', chevron: 'chevron', arrowflag: 'homePlate', snipcorner: 'snip1Rect',
@@ -44,6 +45,8 @@ const OFFICE_LANG = { de: 'de-DE', en: 'en-US', es: 'es-ES', fr: 'fr-FR' }[LANG]
 const HEADS = { none: '', open: 'arrow', diamond: 'diamond', diamondFilled: 'diamond', circle: 'oval' };
 const endXml = (tag, kind) => (HEADS[kind] === '' ? '' : `<a:${tag} type="${HEADS[kind] || 'triangle'}"/>`);
 const dashXml = (dash) => (dash ? `<a:prstDash val="${dash === 'dotted' ? 'sysDot' : 'dash'}"/>` : '');
+const ANCHOR = { top: 't', middle: 'ctr', bottom: 'b' };
+const anchorOf = (v) => (Object.hasOwn(ANCHOR, v ?? '') ? ANCHOR[v] : 'ctr');
 const fillXml = (c, alpha) => (hex(c) ? clr(c, alpha) : '<a:noFill/>');
 
 // So nachsichtig wie der Server: Überzähliges hinter dem Ende der Daten darf nicht den ganzen Export abbrechen
@@ -99,7 +102,7 @@ class Slide {
   }
   shape(b, { prst = 'rect', fill, stroke, width = 1, text, size = 18, color, bold, italic, underline, strike, align = 'center', anchor = 'ctr', txBox = false, name = T('Form'), lists = true, dash = '', alpha = 1, textAlpha = 1, runs = null, font = '', radius = null }) {
     const id = this.nextId++;
-    this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${x(name)} ${id}"/><p:cNvSpPr${txBox ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${this.box(b)}${radius === null ? `<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>` : `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${Math.round(Math.min(0.5, radius / Math.max(1, Math.min(b.w, b.h))) * 1e5)}"/></a:avLst></a:prstGeom>`}${fillXml(fill, alpha)}<a:ln w="${emu(width)}">${fillXml(stroke, alpha)}${dashXml(dash)}</a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="${anchor}" lIns="45720" rIns="45720" tIns="45720" bIns="45720"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists, runs, font, link: (url) => this.link(url) })}</p:txBody></p:sp>`);
+    this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${x(name)} ${id}"/><p:cNvSpPr${txBox ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${this.box(b)}${radius === null ? `<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>` : `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${Math.round(Math.min(0.5, radius / Math.max(1, Math.min(b.w, b.h))) * 1e5)}"/></a:avLst></a:prstGeom>`}${fillXml(fill, alpha)}<a:ln w="${emu(width)}">${fillXml(width > 0 ? stroke : null, alpha)}${dashXml(dash)}</a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="${anchor}" lIns="45720" rIns="45720" tIns="45720" bIns="45720"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs(text, size, { color, textAlpha, bold, align, italic, underline, strike, lists, runs, font, link: (url) => this.link(url) })}</p:txBody></p:sp>`);
   }
   link(url) {
     const rid = `rIdL${this.rels.length}`;
@@ -108,8 +111,10 @@ class Slide {
   }
   // Echtes Titelfeld: PowerPoint zeigt es in der Gliederung und liest es als Folientitel vor
   title(text) {
+    // Auf dunklem Grund wäre die Schriftfarbe des Designs nicht zu lesen
+    const ink = this.background && contrastText(this.background) === '#ffffff' ? clr(inkOn(this.background)) : '';
     const id = this.nextId++;
-    this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${x(T('Titel'))} ${id}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr>${this.box(TITLE_BOX)}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="${OFFICE_LANG}"/><a:t>${x(text)}</a:t></a:r></a:p></p:txBody></p:sp>`);
+    this.xml.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${x(T('Titel'))} ${id}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr>${this.box(TITLE_BOX)}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="${OFFICE_LANG}">${ink}</a:rPr><a:t>${x(text)}</a:t></a:r></a:p></p:txBody></p:sp>`);
   }
   // alt: Bildbeschreibung, PowerPoint liest sie als Alternativtext vor
   image(b, dataUrl, crop, alt = '', alpha = 1, frame = null) {
@@ -138,13 +143,16 @@ class Slide {
     const off = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
     this.xml.push(`<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="${id}" name="${x(T('Linie'))} ${id}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm${flip}><a:off x="${emu(off.x)}" y="${emu(off.y)}"/><a:ext cx="${emu(off.w)}" cy="${emu(off.h)}"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="${emu(width)}">${fillXml(stroke || '#1a1a1a')}${dashXml(dash)}${endXml('headEnd', start)}${endXml('tailEnd', end)}</a:ln></p:spPr></p:cxnSp>`);
   }
-  table(b, el, size) {
+  // Lanes eines Frames: Linien und Titel wie auf dem Board
+  lanes(el, map, s) {
+    const { lines, titles } = laneLayout(el);
+    for (const l of lines) this.line(map({ x: l.x1, y: l.y1 }), map({ x: l.x2, y: l.y2 }), LANE_LOOK.line, s);
+    for (const t of titles) this.shape({ ...map(t), rot: -90 }, { text: t.text, size: t.size * s, color: LANE_LOOK.ink, bold: true, txBox: true, name: T('Titel') });
+  }
+  table(b, el, s) {
     const id = this.nextId++;
-    const rows = visibleCells(el, { formatted: true }), { cols } = tableSize(el);
-    const colW = el.colW && el.colW.length === cols ? el.colW : Array(cols).fill(1);
-    const sum = colW.reduce((s, v) => s + v, 0) || 1;
-    const rowH = b.h / Math.max(1, rows.length);
-    const grid = colW.map((w) => `<a:gridCol w="${emu((b.w * w) / sum)}"/>`).join('');
+    const shown = visibleCells(el, { formatted: true }), { xs, ys, rows, cols } = tableLayout(el);
+    const grid = Array.from({ length: cols }, (_, c) => `<a:gridCol w="${emu((xs[c + 1] - xs[c]) * s)}"/>`).join('');
     // Verbundene Zellen: Die erste nennt ihre Größe, die verdeckten sind leer und als Fortsetzung gekennzeichnet
     const spanOf = (r, c) => {
       const [r0, c0, r1, c1] = rectOf(el, r, c);
@@ -157,14 +165,18 @@ class Slide {
     const side = (tag, e) => {
       if (custom && e?.style === 'none') return `<a:${tag} w="0"><a:noFill/></a:${tag}>`;
       const dash = { dashed: 'dash', dotted: 'sysDot' }[custom && e?.style];
-      return `<a:${tag} w="${custom && e?.own ? 12700 : 6350}">${fillXml((custom && e?.color) || el.stroke || '#adb5bd')}${dash ? `<a:prstDash val="${dash}"/>` : ''}</a:${tag}>`;
+      return `<a:${tag} w="${emu((custom && e?.own ? 1.5 : 1) * s)}">${fillXml((custom && e?.color) || el.stroke || '#adb5bd')}${dash ? `<a:prstDash val="${dash}"/>` : ''}</a:${tag}>`;
     };
     const lines = (r, c) => {
       const [r0, c0, r1, c1] = rectOf(el, r, c);
       return side('lnL', ops.edge(el, false, c0, r, merged)) + side('lnR', ops.edge(el, false, c1 + 1, r, merged)) + side('lnT', ops.edge(el, true, r0, c, merged)) + side('lnB', ops.edge(el, true, r1 + 1, c, merged));
     };
-    const text = (r, c) => (/Merge/.test(spanOf(r, c)) ? '' : rows[r][c] || '');
-    const tr = rows.map((_, i) => `<a:tr h="${emu(rowH)}">${Array.from({ length: cols }, (__, c) => `<a:tc${spanOf(i, c)}><a:txBody><a:bodyPr/><a:lstStyle/>${paragraphs(text(i, c), size, { bold: el.header && i === 0, align: 'left' })}</a:txBody><a:tcPr>${lines(i, c)}${el.header && i === 0 ? fillXml(el.headerFill || '#e9ecef') : ''}</a:tcPr></a:tc>`).join('')}</a:tr>`).join('');
+    const text = (r, c) => (/Merge/.test(spanOf(r, c)) ? '' : shown[r]?.[c] || '');
+    const cellXml = (r, c) => {
+      const st = cellStyle(el, r, c), [mx, my] = [emu(8 * s), emu(6 * s)];
+      return `<a:tc${spanOf(r, c)}><a:txBody><a:bodyPr/><a:lstStyle/>${paragraphs(text(r, c), st.size * s, st)}</a:txBody><a:tcPr marL="${mx}" marR="${mx}" marT="${my}" marB="${my}" anchor="${ANCHOR[st.valign]}">${lines(r, c)}${fillXml(st.bg || el.fill || '#ffffff')}</a:tcPr></a:tc>`;
+    };
+    const tr = Array.from({ length: rows }, (_, r) => `<a:tr h="${emu((ys[r + 1] - ys[r]) * s)}">${Array.from({ length: cols }, (__, c) => cellXml(r, c)).join('')}</a:tr>`).join('');
     this.xml.push(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="${x(T('Tabelle'))} ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${emu(b.x)}" y="${emu(b.y)}"/><a:ext cx="${emu(b.w)}" cy="${emu(b.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid>${grid}</a:tblGrid>${tr}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
   }
   render() {
@@ -197,16 +209,17 @@ async function addElement(slide, el, map, s, get, all, board) {
   const ink = (fill) => el.textColor || (board && open(fill) ? auto('#1a1a1a') : contrastText(alpha < 1 ? shownFill({ ...el, fill }, groundFor(el, all, board)) : fill));
   switch (el.type) {
     case 'sticky':
-      return slide.shape(nb, { alpha, fill: el.fill || '#fff9b1', text: el.text, size, color: ink(el.fill || '#fff9b1'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'center', runs: el.runs, font: fontOf(el), name: T('Notiz') });
+      return slide.shape(nb, { alpha, fill: el.fill || '#fff9b1', text: el.text, size, color: ink(el.fill || '#fff9b1'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'center', anchor: anchorOf(el.valign), runs: el.runs, font: fontOf(el), name: T('Notiz') });
     case 'text':
       return slide.shape(nb, { textAlpha: alpha, alpha, fill: el.fill, text: el.text, size, color: hex(el.fill) ? el.color || '#1a1a1a' : auto(el.color || '#1a1a1a'), italic: el.italic, underline: el.underline, strike: el.strike, bold: el.bold, align: el.align || 'left', anchor: 't', txBox: true, runs: el.runs, font: fontOf(el), name: headingLevel(el) ? T`Überschrift ${headingLevel(el)}` : T('Text') });
     case 'shape':
       if (Object.hasOwn(PRST, el.shape || 'rect')) {
-        return slide.shape(nb, { alpha, prst: PRST[el.shape || 'rect'], radius: typeof el.radius === 'number' && ROUNDABLE.has(el.shape || 'rect') ? cornerRadius(el) * s : null, fill: el.fill, stroke: auto(el.stroke), width: el.strokeWidth ?? 2, dash: el.dash, text: el.text, size, color: ink(el.fill), bold: el.bold, italic: el.italic, underline: el.underline, strike: el.strike, align: el.align || 'center', runs: el.runs, font: fontOf(el) });
+        return slide.shape(nb, { alpha, prst: PRST[el.shape || 'rect'], radius: typeof el.radius === 'number' && ROUNDABLE.has(el.shape || 'rect') ? cornerRadius(el) * s : null, fill: el.fill, stroke: auto(el.stroke), width: (el.strokeWidth ?? 2) * s, dash: el.dash, text: el.text, size, anchor: anchorOf(el.valign), color: ink(el.fill), bold: el.bold, italic: el.italic, underline: el.underline, strike: el.strike, align: el.align || 'center', runs: el.runs, font: fontOf(el) });
       }
       break;
     case 'frame':
-      slide.shape(b, { fill: el.fill || '#ffffff', stroke: '#c8ccd2', width: 1 });
+      slide.shape(b, { fill: el.fill || '#ffffff', stroke: '#c8ccd2', width: s });
+      slide.lanes(el, map, s);
       if (el.title) slide.shape({ x: b.x, y: b.y - size * 1.4, w: b.w, h: size * 1.4 }, { text: el.title, size: Math.min(size, 14), color: board ? titleInkOn(board) : '#5b6270', bold: true, align: 'left', anchor: 'b', txBox: true });
       return undefined;
     case 'image': {
@@ -217,7 +230,7 @@ async function addElement(slide, el, map, s, get, all, board) {
       break;
     }
     case 'table':
-      return slide.table(b, el, size);
+      return slide.table(b, el, s);
     case 'connector': {
       const g = connectorGeom(el, get);
       if (g && g.poly && g.poly.length > 1) {
@@ -225,7 +238,7 @@ async function addElement(slide, el, map, s, get, all, board) {
         const pts = (el.routing || 'curve') === 'curve' ? [g.p1, g.p2] : g.poly;
         for (let i = 1; i < pts.length; i++) {
           const last = i === pts.length - 1;
-          slide.line(map({ ...pts[i - 1], w: 0, h: 0 }), map({ ...pts[i], w: 0, h: 0 }), auto(el.stroke || '#1a1a1a'), el.strokeWidth || 2, { start: i === 1 ? headType(el.arrowStart, 'none') : 'none', end: last ? headType(el.arrowEnd, 'arrow') : 'none', dash: el.dash });
+          slide.line(map({ ...pts[i - 1], w: 0, h: 0 }), map({ ...pts[i], w: 0, h: 0 }), auto(el.stroke || '#1a1a1a'), (el.strokeWidth || 2) * s, { start: i === 1 ? headType(el.arrowStart, 'none') : 'none', end: last ? headType(el.arrowEnd, 'arrow') : 'none', dash: el.dash });
         }
         // Beschriftung auf eigenem Feld wie auf dem Board. Eine Kurve ist hier gerade, darum steht sie in deren Mitte.
         if (el.label) {
@@ -263,7 +276,8 @@ export async function elementPicture(el, get, all, board = null) {
   }
   // Symbole sind Linien und klein: Mit mehr Bildpunkten bleiben sie auch auf großen Folien scharf
   const icon = isIconKey(el.shape);
-  const url = await pngDataUrl([icon ? iconForExport(el, all, board) : board && el.type === 'pen' ? { ...el, stroke: exportInk(el, el.stroke, all, get, board) } : el], { whole: true, scale: icon ? 6 : 2, maxSize: 2000, padding: 0, background: 'transparent', bounds: area, redactPrivate: true }).catch(() => null);
+  // Automatische Farben (Beschriftungen unter Formen) richten sich nach dem, was unter dem Element liegt
+  const url = await pngDataUrl([icon ? iconForExport(el, all, board) : board && el.type === 'pen' ? { ...el, stroke: exportInk(el, el.stroke, all, get, board) } : el], { board: board && groundFor({ id: el.id, ...b0 }, all, board), whole: true, scale: icon ? 6 : 2, maxSize: 2000, padding: 0, background: 'transparent', bounds: area, redactPrivate: true }).catch(() => null);
   return url && { url, area };
 }
 
@@ -273,23 +287,31 @@ const TITLE_SHAPE = `<p:sp><p:nvSpPr><p:cNvPr id="2" name="${x(T('Titel'))}"/><p
 const TREE = `<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${TITLE_SHAPE}</p:spTree>`;
 const TITLE_STYLE = '<p:txStyles><p:titleStyle><a:lvl1pPr algn="l"><a:defRPr sz="2800" b="1"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mj-lt"/></a:defRPr></a:lvl1pPr></p:titleStyle></p:txStyles>';
 
+// Farbe, vor der der Inhalt eines Frames steht: seine Füllung, ist sie durchscheinend, gemischt mit dem Board
+function frameGround(frame, board) {
+  const [c, a] = tint(frame.fill || '#ffffff');
+  return hex(c) ? '#' + hex(blend(c, board || '#ffffff', a)).toLowerCase() : board;
+}
+
 /**
- * slides: [{ bounds, elements, title, off, board }]; board: Hintergrundfarbe der Folie; get: Nachschlagen von Elementen (Verbindungen).
+ * slides: [{ bounds, elements, title, off, board, frame }]; board: Hintergrundfarbe des Boards; frame: Frame, den die Folie zeigt; get: Nachschlagen von Elementen (Verbindungen).
  * Liefert die Datei als Blob.
  */
 export async function buildPptx(slides, get) {
   const media = [];
   const parts = [];
   for (let i = 0; i < slides.length; i++) {
-    const { bounds, elements, title, board = null } = slides[i];
+    const { bounds, elements, title, frame = null } = slides[i];
+    const board = frame ? frameGround(frame, slides[i].board || null) : slides[i].board || null;
     const top = title ? TITLE_BAND : 0;
     const s = Math.min(SLIDE_W / (bounds.w || 1), (SLIDE_H - top) / (bounds.h || 1));
     const ox = (SLIDE_W - bounds.w * s) / 2, oy = top + (SLIDE_H - top - bounds.h * s) / 2;
     const map = (b) => ({ x: ox + (b.x - bounds.x) * s, y: oy + (b.y - bounds.y) * s, w: (b.w || 0) * s, h: (b.h || 0) * s });
     const slide = new Slide(i + 1, media);
     slide.off = !!slides[i].off; // in PowerPoint „Folie ausblenden“
-    slide.background = board;
+    slide.background = frame && board === '#ffffff' ? null : board; // Weiß bringt das Design mit
     if (title) slide.title(title);
+    if (frame) slide.lanes(frame, map, s);
     await iconsFor(elements);
     for (const el of elements) await addElement(slide, el, map, s, get, elements, board);
     parts.push({ name: `ppt/slides/slide${i + 1}.xml`, data: slide.render() });

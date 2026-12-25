@@ -1321,8 +1321,85 @@ async function apiCases() {
   for (const e of [new TypeError('x of undefined'), Object.assign(new Error('10.0.0.7:5432'), { status: 503 })]) assert.deepStrictEqual((await ask(e)).slice(1), ['internal', 'Interner Serverfehler']);
 }
 
+// Tage, Namen und Zahlen: Frist einer Prüfung, Feed, Kennwort-Hinweis, Sortierung, Arbeitsspeicher des Containers
+async function figureCases() {
+  world({ ...near(), 'lib/db.js': loose() });
+  const { lastToday } = real('lib/reviews.js'), over = (due, at) => due < lastToday(Date.parse(at));
+  // Frist 25.12.: in New York um 19:30 Uhr und in Los Angeles kurz vor Mitternacht läuft sie noch, überall vorbei ist sie um 12 Uhr UTC
+  assert.deepStrictEqual(['2026-12-26T00:30:00Z', '2026-12-26T07:59:00Z', '2026-12-26T11:59:00Z', '2026-12-26T12:00:00Z'].map((t) => over('2026-12-25', t)), [false, false, false, true]);
+
+  const { dayIn } = real('lib/feed.js'), at = '2026-12-25T23:30:00Z';
+  assert.deepStrictEqual(['Europe/Berlin', 'America/New_York', 'UTC', '', null, 'Mond/Krater', 'x'.repeat(5000)].map((z) => dayIn(z)(at)), ['2026-12-26', ...Array(6).fill('2026-12-25')]);
+
+  // Kennwort: So oft kommt es vor, nicht in so vielen Datenlecks
+  const { checkPassword } = real('lib/password.js'), { run, tr } = real('lib/i18n.js'), pw = 'Zwölf-Laternen-am-Hafen', web = globalThis.fetch;
+  const hash = crypto.createHash('sha1').update(pw).digest('hex').toUpperCase().slice(5);
+  const told = async (n, lang) => {
+    globalThis.fetch = async () => ({ ok: true, text: async () => `${hash}:${n}\r\n` });
+    return run(lang, () => checkPassword(pw, { hibp: true }).then(() => null, (e) => tr(e.message)));
+  };
+  try {
+    assert.ok((await told(1234, 'de')).includes('ist 1.234-mal in') && (await told(1234, 'en')).includes('1,234 times') && (await told(1, 'en')).includes('once'));
+    assert.strictEqual(await told(0, 'de'), null);
+  } finally {
+    globalThis.fetch = web;
+  }
+
+  // Ohne ICU-Regeln bleibt die bisherige Reihenfolge, statt dass jede Liste scheitert
+  const { detect, byName, compareNames } = real('lib/collate.js');
+  assert.strictEqual(byName('t.name'), 'lower(t.name)');
+  await detect(async () => ({ rows: [{ ok: true }] }));
+  assert.strictEqual(byName('t.name'), 'lower(t.name) COLLATE "und-x-icu"');
+  await detect(async () => { throw Object.assign(new Error('collation does not exist'), { code: '42704' }); });
+  assert.strictEqual(byName('t.name'), 'lower(t.name)');
+  // Eine Störung beim Start ist kein Nein: Es wird erneut gefragt
+  let asked = 0;
+  await detect(async () => {
+    if (++asked === 1) throw Object.assign(new Error('timeout'), { code: '57014' });
+    return { rows: [{ ok: true }] };
+  }, 5);
+  assert.strictEqual(byName('t.name'), 'lower(t.name)');
+  for (let i = 0; i < 200 && asked < 2; i++) await new Promise((done) => setTimeout(done, 10));
+  assert.strictEqual(byName('t.name'), 'lower(t.name) COLLATE "und-x-icu"');
+  await detect(async () => { throw Object.assign(new Error('collation does not exist'), { code: '42704' }); });
+  assert.deepStrictEqual(real('lib/i18n.js').run('de', () => ['Zoo', 'Ärzte', 'Amt'].sort(compareNames)), ['Amt', 'Ärzte', 'Zoo']);
+
+  // Verborgenes verdrängt nichts Sichtbares: weiterlesen, bis genug da ist, aber nicht mehr als nötig und nicht endlos
+  const { takeVisible, PASSES } = real('lib/take-visible.js');
+  let passes = 0;
+  const visible = (from) => async (part) => { passes++; return part.filter((n) => n >= from); };
+  const all = Array.from({ length: 500 }, (_, i) => i);
+  assert.deepStrictEqual(await takeVisible(all, 10, visible(35)), [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
+  assert.strictEqual(passes, 5);
+  passes = 0;
+  assert.deepStrictEqual([(await takeVisible(all, 10, visible(0))).length, passes], [10, 1]);
+  passes = 0;
+  assert.deepStrictEqual([await takeVisible(all, 10, visible(500)), passes], [[], PASSES]);
+  assert.deepStrictEqual(await takeVisible([1, 2, 3], 10, visible(2)), [2, 3]);
+  assert.deepStrictEqual(await takeVisible([], 10, visible(0)), []);
+
+  const read = fs.readFileSync;
+  const used = (files) => {
+    fs.readFileSync = (f, ...a) => {
+      if (!String(f).startsWith('/sys/fs/cgroup/')) return read(f, ...a);
+      if (files[String(f).slice(15)] === undefined) throw new Error('ENOENT');
+      return files[String(f).slice(15)];
+    };
+    try {
+      const m = real('lib/metrics.js').snapshot().memory;
+      return [m.containerLimit, m.containerUsed];
+    } finally {
+      fs.readFileSync = read;
+    }
+  };
+  const stat = 'anon 30\nfile 400\nactive_file 20\ninactive_file 380\n';
+  assert.deepStrictEqual(used({ 'memory.max': '512\n', 'memory.current': '452\n', 'memory.stat': stat }), [512, 72]);
+  assert.deepStrictEqual(used({ 'memory.max': '512', 'memory.current': '452' }), [512, 452], 'ohne Aufschlüsselung wie bisher');
+  assert.deepStrictEqual(used({ 'memory/memory.limit_in_bytes': '512', 'memory/memory.usage_in_bytes': '452', 'memory/memory.stat': stat + 'total_inactive_file 400\n' }), [512, 52]);
+}
+
 (async () => {
-  for (const [name, run] of Object.entries({ backups, signIn, linkCases, directoryCases, providerCases, identityCases, provisioning, settingsCases, boardCases, limitCases, webhookCases, guestCases, legacyCases, replayCases, pageCases, apiCases })) {
+  for (const [name, run] of Object.entries({ figureCases, backups, signIn, linkCases, directoryCases, providerCases, identityCases, provisioning, settingsCases, boardCases, limitCases, webhookCases, guestCases, legacyCases, replayCases, pageCases, apiCases })) {
     if (process.argv[2] && process.argv[2] !== name) continue; // einzeln: node scripts/data-cases.js signIn
     await (async () => run())().catch((e) => {
       e.message = `${name}: ${e.message}`;

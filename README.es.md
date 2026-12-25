@@ -421,7 +421,7 @@ Comandos útiles:
 ```bash
 docker compose logs -f app                                        # registro
 docker compose down                                               # detener (los datos se conservan)
-docker compose exec db pg_dump -U vibeboard vibeboard > backup.sql  # copia de seguridad de la base de datos
+docker compose exec -T db pg_dump -U vibeboard vibeboard > backup.sql  # copia de seguridad de la base de datos
 docker compose --profile mailtest up -d                           # además, servidor de correo de prueba (Mailpit)
 ```
 
@@ -675,9 +675,21 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
 - **Protección contra la reversión:** Una versión anterior no arranca sobre una base de datos que ya ha usado una más reciente.
 - **Los tableros abiertos** reciben tras una actualización el aviso «Recargar».
 - **Actualización en la configuración con Docker:** `git pull && docker compose up -d --build`.
-- **Restaurar una copia de seguridad:**
-  `docker compose exec -T db pg_restore -U vibeboard -d vibeboard --clean < sicherung.dump`
-  (antes, `docker compose stop app`).
+- **Restaurar una copia de seguridad** sustituye todo lo que hay ahora en la base de datos. Haz antes una copia del estado actual si
+  aún lo necesitas.
+
+  ```bash
+  docker compose stop app
+  docker compose run --rm app node lib/restore.js                            # ver las copias previas a actualizaciones
+  docker compose run --rm app node lib/restore.js FILE.dump                  # restaurar una de ellas
+  docker compose run --rm -T app node lib/restore.js - < backup.sql          # o una copia propia
+  docker compose up -d                                                       # iniciar de nuevo, salvo para volver a una versión anterior
+  ```
+
+  Sirven los dos formatos de `pg_dump`. Si el archivo está incompleto o falla un paso, la base de datos queda como estaba.
+  El estado antiguo y el nuevo ocupan espacio en disco a la vez. Para volver a una versión anterior, restaura primero la copia con la
+  nueva y después inicia en su lugar la anterior
+  (`git checkout` y luego `docker compose up -d --build`). Kubernetes: véase [deploy/](deploy/).
   Las versiones anteriores a la 4.50.0 no pueden leer credenciales cifradas: para volver atrás, restaura la copia anterior a la
   actualización. Esa copia contiene las credenciales sin cifrar.
 

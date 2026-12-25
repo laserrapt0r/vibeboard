@@ -8,14 +8,8 @@ import { FRAME_STYLES, STYLABLE, styleFrame } from './frame-styles.js';
 const MAX_ELEMENTS = 3000; // je Frame
 const MAX_PREVIEW = 400; // Elemente in der Vorschau
 
-// Inhalt eines Frames ohne ausgeblendete Ebenen und eingeklappte Äste, samt der Linien, deren Enden beide darin liegen
-function contentOf(frame) {
-  const els = frameChildren(frame).filter((e) => e.type !== 'comment' && !isFolded(e.id));
-  const ids = new Set(els.map((e) => e.id));
-  const inside = (e) => (e.id ? ids.has(e.id) : e.x >= frame.x && e.x <= frame.x + frame.w && e.y >= frame.y && e.y <= frame.y + frame.h);
-  for (const e of app.els.values()) if (e.type === 'connector' && !e.hidden && !isFolded(e.id) && !ids.has(e.id) && inside(e.from) && inside(e.to)) els.push(e);
-  return els;
-}
+// Inhalt eines Frames samt Linien, ohne ausgeblendete Ebenen und eingeklappte Äste
+const contentOf = (frame) => frameChildren(frame).filter((e) => e.type !== 'comment' && !isFolded(e.id));
 
 // Was diese Person gerade nicht sieht, bleibt unberührt: Privates anderer, Verborgenes, ausgeblendete Ebenen, eingeklappte Äste
 const unseen = (frame) => [...app.els.values()].filter((e) => {

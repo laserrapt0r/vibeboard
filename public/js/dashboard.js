@@ -2,7 +2,7 @@
 import { openFolderDialog } from './board-folder.js';
 import { archiveBoard, countTags, openBoardTags, setFavorite, unarchiveBoard } from './board-organize.js';
 import { T, LOCALE } from './i18n.js';
-import { h, api, ICONS, toast, modal, promptDialog, confirmDialog, initials, relTime, loadPref, savePref, readableOn, design, designReady } from './util.js';
+import { h, api, ICONS, toast, modal, promptDialog, confirmDialog, initials, relTime, loadPref, savePref, readableOn, design, designReady, localDate } from './util.js';
 import { TEMPLATES } from './templates.js';
 import { templateGallery, loadCustom, byRecent, loadTemplate, markTemplateUsed, fillPreview } from './gallery.js';
 import { menu } from './menu.js';
@@ -21,7 +21,10 @@ import { askName, newWorkspace, renderWorkspace } from './workspaces.js';
 import { showGaps } from './json-file.js';
 import { keepFocus } from './keep-focus.js';
 import './open-link.js';
+import './card-status.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
+
+const { DONE: DONE_RE } = globalThis.CardStatus;
 
 let data = { owned: [], shared: [], teams: [], workspaces: [], folderList: [] };
 let loaded = false; // vorher ist nicht bekannt, welche Teams und Ordner es gibt
@@ -62,14 +65,14 @@ async function load(quiet) {
 }
 
 /* Meine Aufgaben: Karten aller zugänglichen Boards, die mir zugewiesen sind */
-const DONE_RE = /^(fertig|erledigt|done|geschlossen|closed|abgeschlossen|resolved|gelöst|übernommen|completed|finished|hecho|terminado|completado|cerrado|resuelto|transferido|terminé|fait|fermé|résolu|reporté|carried over|terminée|terminada|hecha|fermée|cerrada|completada|resuelta|résolue|reportée|transferida)$/i;
 const PRIO = { critical: ['⏫', T('Kritisch'), '#e03131'], high: ['▲', T('Hoch'), '#f08c00'], medium: ['■', T('Mittel'), '#1971c2'], low: ['▼', T('Niedrig'), '#868e96'] };
 let tasks = [], tasksKnown = false;
+let tasksCut = {}; // welche Liste der Server gekürzt hat: { open, done }
 let reviews = []; // Prüfungen, die auf mich warten
 
 async function loadTasks(quiet) {
   try {
-    ({ tasks, reviews } = await api('/api/tasks', { quiet }));
+    ({ tasks, reviews, cut: tasksCut = {} } = await api('/api/tasks', { quiet }));
     tasksKnown = true;
   } catch (e) {
     trouble.tasks = e.message;
@@ -77,12 +80,11 @@ async function loadTasks(quiet) {
   render();
 }
 
-const todayStr = () => {
-  const n = new Date();
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-};
+const todayStr = () => localDate();
 const openTasks = () => tasks.filter((t) => !DONE_RE.test(t.status));
-const overdueTasks = () => openTasks().filter((t) => t.due && t.due < todayStr());
+const isOverdue = (t) => t.due && t.due < todayStr();
+const overdueTasks = () => openTasks().filter(isOverdue);
+const countOpen = (fits = () => true) => globalThis.CardStatus.countOf(openTasks(), fits, tasksCut.open);
 let taskFilter = loadPref('dashTaskFilter', 'open');
 
 function taskItem(t) {
@@ -119,7 +121,7 @@ let taskLimit = TASK_STEP;
 const renderTasks = () => keepFocus(document.getElementById('dash-tasks-view'), drawTasks);
 function drawTasks() {
   const open = openTasks(), overdue = overdueTasks();
-  document.getElementById('dash-tasks-count').textContent = !tasksKnown ? '' : T`${open.length} offen${overdue.length ? T` · ${overdue.length} überfällig` : ''}`;
+  document.getElementById('dash-tasks-count').textContent = !tasksKnown ? '' : T`${countOpen()} offen${overdue.length ? T` · ${countOpen(isOverdue)} überfällig` : ''}`;
   const seg = document.getElementById('dash-tasks-filter');
   seg.innerHTML = '';
   for (const [k, l] of [['open', T('Offen')], ['overdue', T('Überfällig')], ['done', T('Erledigt')], ['all', T('Alle')]]) {
@@ -143,6 +145,8 @@ function drawTasks() {
       ? T('Dir ist noch nichts zugewiesen. Hier erscheinen Karten mit deinem Namen als Zuständigkeit und Kommentare, die dir zugewiesen wurden – aus allen Boards.')
       : taskFilter === 'open' ? T('Keine offenen Aufgaben – alles erledigt. 🎉') : T('Keine Aufgaben für diesen Filter.')));
   }
+  if (tasksCut.open && (['open', 'all'].includes(taskFilter) || (taskFilter === 'overdue' && overdue.length === open.length))) box.append(h('p', { class: 'muted' }, T('Dir sind mehr als 500 offene Aufgaben zugewiesen. Hier stehen die 500, die zuerst fällig sind.')));
+  if (tasksCut.done && ['done', 'all'].includes(taskFilter)) box.append(h('p', { class: 'muted' }, T('Von den erledigten Aufgaben stehen hier nur die 500 mit der spätesten Fälligkeit.')));
   for (const t of list.slice(0, taskLimit)) box.append(taskItem(t));
   const from = taskLimit;
   if (list.length > from) {
@@ -565,13 +569,14 @@ function drawStart() {
   const due = document.getElementById('dash-due');
   due.innerHTML = '';
   const overdue = overdueTasks().length;
-  const week = new Date(Date.now() + 7 * 86400000);
-  const weekStr = `${week.getFullYear()}-${String(week.getMonth() + 1).padStart(2, '0')}-${String(week.getDate()).padStart(2, '0')}`;
-  const soon = openTasks().filter((t) => t.due && t.due >= todayStr() && t.due <= weekStr).length;
+  const weekStr = localDate(new Date(Date.now() + 7 * 86400000));
+  // Die Liste ist nach Fälligkeit gekürzt: Reicht sie nicht über die Woche hinaus, können weitere folgen
+  const week = openTasks().filter((t) => t.due && t.due <= weekStr), near = week.filter((t) => !isOverdue(t)).length;
+  const soon = tasksCut.open && near && week.length === openTasks().length ? `${near}+` : near;
   if (overdue || soon) {
     due.append(h('button', { class: 'due-hint' + (overdue ? ' overdue' : ''), 'data-focus': 'due', onclick: () => setView({ kind: 'tasks' }) },
       h('span', { class: 'nav-icon', html: ICONS.tasks }),
-      h('span', {}, [overdue === 1 ? T('1 überfällige Aufgabe') : overdue ? T`${overdue} überfällige Aufgaben` : '', soon ? T`${soon} in den nächsten 7 Tagen fällig` : ''].filter(Boolean).join(' · ')),
+      h('span', {}, [overdue === 1 ? T('1 überfällige Aufgabe') : overdue ? T`${countOpen(isOverdue)} überfällige Aufgaben` : '', soon ? T`${soon} in den nächsten 7 Tagen fällig` : ''].filter(Boolean).join(' · ')),
       h('span', { class: 'muted' }, T('Meine Aufgaben →'))));
   }
   const recent = document.getElementById('dash-recent');
@@ -600,7 +605,7 @@ function drawNav() {
   nav.append(
     add,
     item(T('Startseite'), { kind: 'start' }, null, 'home'),
-    item(T('Meine Aufgaben'), { kind: 'tasks' }, overdue || openTasks().length + reviews.length || null, 'tasks', overdue ? 'alert' : ''),
+    item(T('Meine Aufgaben'), { kind: 'tasks' }, overdue ? countOpen(isOverdue) : tasksCut.open ? `${openTasks().length + reviews.length}+` : openTasks().length + reviews.length || null, 'tasks', overdue ? 'alert' : ''),
     h('div', { class: 'dash-nav-head' }, h('span', {}, T('Boards'))),
     item(T('Alle Boards'), { kind: 'all' }, n(allBoards().length), 'template'),
     item(T('Favoriten'), { kind: 'favorites' }, favoriteBoards().length || null, 'star'),
@@ -1187,7 +1192,7 @@ importInput.addEventListener('change', async () => {
     if (foreign && !foreign.elements.length) return toast(T('Keine Elemente gefunden'));
     const d = foreign ? { name: f.name.replace(/\.[a-z]+$/i, ''), elements: foreign.elements } : JSON.parse(await f.text());
     const elements = Array.isArray(d) ? d : Array.isArray(d.elements) ? d.elements : Object.values(d.elements || {});
-    const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, description: d.description, icon: d.icon, cardFields: d.cardFields, layers: d.layers, commentLabels: d.commentLabels, background: d.background } });
+    const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, description: d.description, icon: d.icon, cardFields: d.cardFields, layers: d.layers, commentLabels: d.commentLabels, background: d.background, startView: d.startView, boardNotes: d.boardNotes } });
     // Vor dem Öffnen zeigen, was der Datei fehlt oder nicht übernommen wurde
     const images = b.rejected?.length || 0;
     if (foreign && images) toast(images === 1 ? T`1 Bild wurde nicht übernommen: ${b.rejected[0].reason}` : T`${images} Bilder wurden nicht übernommen: ${b.rejected[0].reason}`, 6000);

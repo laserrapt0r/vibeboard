@@ -624,6 +624,9 @@ export function fmtDate(ts) {
   return d.toLocaleDateString(LOCALE) + ' ' + d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 }
 
+// Datum in lokaler Zeit (nicht UTC), damit „überfällig“ um Mitternacht stimmt
+export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export function relTime(ts) {
   const s = (Date.now() - ts) / 1000;
   if (s < 60) return T('gerade eben');

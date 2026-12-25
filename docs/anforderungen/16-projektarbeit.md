@@ -8,6 +8,7 @@
   - Als erledigt gelten die Status Fertig, Erledigt, Done, Geschlossen, Closed, Abgeschlossen, Resolved und Gelöst (Groß-/Kleinschreibung egal).
   - Je Aufgabe: Farbe, Schlüssel, Titel, Priorität, Fälligkeit (überfällig rot), Story Points, Labels, Zuständigkeit. Ein Klick wählt die Karte aus und zeigt sie.
   - Die Liste aktualisiert sich bei Änderungen anderer; verdeckte private Karten anderer erscheinen nicht.
+  - Geändert in 4.56.1: Story Points mit Komma („0,5“) zählen in der Summe mit. Als Aufgabe markierte Kommentare aktualisieren die Liste ebenfalls sofort. Die Fälligkeit erledigter Karten ist auch auf dem Board nicht rot.
 
 ### REQ-PROJ-002 Meine Aufgaben über alle Boards
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -20,6 +21,7 @@
   - Geändert in 4.16.0: Der Bereich „Zu prüfen“ zeigt offene Prüfungen, die auf die Person warten, mit Direktsprung ins Panel ([REQ-COLLAB-018](04-zusammenarbeit.md)). Es erscheint nur, was sie sehen und entscheiden darf: keine privaten Elemente, keine verborgenen Bereiche, keine Boards im Papierkorb, keine Boards, auf denen sie nur ansehen darf. Nach einer Ablehnung wartet die Runde nicht mehr auf die übrigen Prüfenden.
   - Geändert in 4.22.0: Aufgaben und Prüfungen archivierter Boards erscheinen nicht, auch nicht im Hinweis auf fällige Aufgaben ([REQ-BOARD-016](08-boards-teilen.md)).
   - Geändert in 4.46.0: Was die Person auf dem Board nicht sieht, fehlt auch in der Liste, unabhängig davon, ob das Board gerade geöffnet ist. Das gilt auch für Elemente, die nur über andere an einem verborgenen Bereich hängen.
+  - Geändert in 4.56.1: Gezeigt werden höchstens 500 offene Aufgaben, die mit der nächsten Fälligkeit zuerst, und getrennt davon höchstens 500 erledigte. Ist eine Liste gekürzt, steht das dabei, auch unter „Überfällig“ und an den Zahlen der Startseite. Verborgenes verdrängt nichts Sichtbares: Der Server liest weiter, bis genug da ist, höchstens rund 10.000 Aufgaben je Liste.
 
 ### REQ-PROJ-003 Versionsverlauf
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -145,6 +147,8 @@
   - Eine wiederhergestellte Version bringt keine Werte inzwischen gelöschter Felder zurück.
   - Wird ein Auswahlwert umbenannt oder entfernt, behalten Karten den bisherigen Wert, bis jemand sie ändert. Wird ein Feld gelöscht, verschwinden seine Werte von allen Karten; das lässt sich nicht rückgängig machen, der Dialog sagt das vorher.
   - Kopien des Boards, „Version als neues Board“, „Nächste Retro“ und JSON-Dateien nehmen die Felder mit. In andere Boards eingefügte Karten und eigene Vorlagen verlieren Werte, deren Feld es dort nicht gibt.
+  - Geändert in 4.56.1: Zahlen werden wie in Tabellen gelesen: „1.000“ ist tausend, „1.234,50“ bleibt erhalten.
+  - Geändert in 4.56.1: Der CSV-Import erkennt den eigenen Export und übernimmt Titel, Beschreibung und Beginn. Bei Daten wie „03/04/2026“ entscheidet die ganze Spalte über die Reihenfolge. Was mehrdeutig oder unpassend bleibt (auch Story Points über fünf Zeichen und unbekannte Prioritäten), fehlt, und Dialog und Meldung nennen Spalte und Anzahl.
 
 ### REQ-PROJ-012 Karten gruppieren und filtern
 - **Seit:** 4.43.0 · **Priorität:** Soll · **Status:** umgesetzt

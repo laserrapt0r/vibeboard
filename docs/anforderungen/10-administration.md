@@ -19,6 +19,7 @@
   - Hinweise bei wartenden Freigaben, fehlendem Mailserver, fehlender öffentlicher Adresse, vielen Fehlanmeldungen, fehlendem, nicht erreichbarem oder veraltetem Virenscanner.
   - Versionshistorie der letzten Upgrades ([REQ-OPS-003](14-betrieb-versionierung.md)).
   - Geändert in 3.3.0 – Abschnitt „System“ mit Live-Metriken (alle 5 Sekunden, Verlauf der letzten 10 Minuten als Diagramm):
+  - Geändert in 4.56.1: Beim Arbeitsspeicher des Containers zählt Zwischenspeicher für Dateien, den das System jederzeit freigibt, nicht mit.
     - CPU-Auslastung von vibeboard (bezogen auf die verfügbaren Kerne bzw. das Container-Limit), CPU des Hosts, Systemlast
     - Arbeitsspeicher von vibeboard (gesamt und JavaScript-Heap) sowie Belegung des Containers (cgroup-Limit) bzw. des Hosts
     - Reaktionszeit der Ereignisschleife (Mittelwert und 99-%-Wert)
@@ -50,6 +51,7 @@
   - Geändert in 4.55.3: Die Liste lädt seitenweise. Suche und Filter arbeiten auf dem Server und finden auch Konten, die noch nicht geladen sind.
   - Geändert in 4.55.5: Nach einer Änderung bleiben Suche, Filter und nachgeladene Zeilen der Liste erhalten. „Kennwort jetzt festlegen“ verlangt ein Kennwort.
   - Geändert in 4.55.7: Konten mit einer Adresse ohne Punkt in der Domain (aus einem internen Verzeichnis) lassen sich bearbeiten. Geprüft wird nur eine neue Adresse.
+  - Geändert in 4.56.1: Umlaute stehen in Namenslisten bei ihrem Grundbuchstaben (Voraussetzung: ICU-Sortierung der Datenbank, im mitgelieferten Container vorhanden). Springt beim Blättern ein Eintrag nach vorn oder fällt einer weg, laden die Listen der Administration neu, statt einen auszulassen. Treffen mehrere Änderungen zusammen, kann ein Eintrag bis zum nächsten Laden fehlen.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -326,11 +328,12 @@
   - **Stand zu Beginn:** Zu jedem erfassten Board hält der Server den Stand der Elemente, der Notizen zum Board und der Sprechernotizen fest, auch bei später dazukommenden Boards. Wer etwas überschreibt statt es zu löschen, lässt damit den Stand von vorher nicht verschwinden. Er erscheint nicht unter den Versionen. Bei einem einzelnen Board geschieht das sofort, bei einer Person im Hintergrund, Board für Board; die Liste zeigt, bei wie vielen er noch fehlt. Unterbricht ein Neustart, holt der Server es nach. Was bis dahin überschrieben wird, fehlt im Stand.
   - **Notizen** zum Board und Sprechernotizen stehen in keiner Version. Wird eine Notiz mit einer Speicherung geleert oder auf weniger als die Hälfte gekürzt, bleibt die Fassung davor, sonst höchstens alle zehn Minuten eine.
   - Geändert in 4.51.0: Dieselbe Regel gilt für den Text von Dokumenten (REQ-ELEM-050).
+  - Geändert in 4.56.2: Ersetzt jemand in einer Prüfung die eigene Entscheidung oder ein neuer Hinweis den bisherigen, bleibt der Stand davor ebenso zurück.
   - Geändert in 4.52.0: Boards, die eine Person nur über einen Arbeitsbereich benutzt, sind wie bei Teams nicht erfasst; der Dialog sagt das. Sonst hielte eine einzige Person den Bestand ganzer Abteilungen fest, und welche Boards es sind, änderte sich mit jeder Umordnung. Sollen sie erfasst sein, wird das einzelne Board unter Aufbewahrung gestellt.
   - Liste und Übersicht der Administration zeigen, wie viel Speicher Zurückgehaltenes je Aufbewahrung und insgesamt braucht. Ab 5 GB weisen beide und das Anwendungsprotokoll (höchstens einmal am Tag) darauf hin. Von selbst wird nichts verworfen.
   - Wer am Board arbeitet, wird nicht benachrichtigt. Damit niemand einer falschen Angabe glaubt, steht im Papierkorb statt der Restlaufzeit „bleibt bis auf Weiteres im Papierkorb“, und das endgültige Löschen verweist an die Administration, ohne den Grund zu nennen.
   - Nach dem Aufheben können Besitzer ihr Board sofort endgültig löschen, samt allem Zurückgehaltenen. Die Nachfrist von 7 Tagen schützt nur vor den automatischen Aufräumläufen. Die aufgehobene Aufbewahrung steht noch ein Jahr in der Liste.
-  - **Nicht gesichert** sind: was vor dem Beginn gelöscht war; Zwischenstände geänderter Elemente, die weder im Stand zu Beginn noch in einer Version stehen; Zwischenstände von Notizen über die Regel oben hinaus; was weniger als etwa eine Sekunde bestand; nie gesendete Anhänge; der Aktivitätsverlauf, für den seine eigene Frist gilt; Einträge anderer, inzwischen gelöschter Konten in laufenden Prüfungen. Wer direkten Zugang zur Datenbank hat, kann alles ändern: Die Funktion ersetzt kein revisionssicheres Archiv.
+  - **Nicht gesichert** sind: was vor dem Beginn gelöscht war; Zwischenstände geänderter Elemente, die weder im Stand zu Beginn noch in einer Version stehen; Zwischenstände von Notizen über die Regel oben hinaus; was weniger als etwa eine Sekunde bestand; nie gesendete Anhänge; der Aktivitätsverlauf, für den seine eigene Frist gilt; noch offene Einträge anderer, inzwischen gelöschter Konten in laufenden Prüfungen. Wer direkten Zugang zur Datenbank hat, kann alles ändern: Die Funktion ersetzt kein revisionssicheres Archiv.
 
 ### REQ-ADMIN-031 Export eines Boards unter Aufbewahrung
 - **Seit:** 4.50.0 · **Priorität:** Kann · **Status:** umgesetzt

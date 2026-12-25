@@ -1,0 +1,53 @@
+# Restores a database backup. Stop the app first, see "Restore a backup" in ../README.md.
+# Set the image to the one in ../kustomization.yaml and the file name to your backup.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vibeboard-restore
+  labels:
+    app.kubernetes.io/name: vibeboard
+spec:
+  # If anything fails, the database stays as it was
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        # The network policy lets only this name reach PostgreSQL
+        app.kubernetes.io/name: vibeboard
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: restore
+          image: registry.example.org/vibeboard:VERSION
+          command: ["node", "lib/restore.js", "FILE-NAME.dump"]
+          envFrom:
+            - configMapRef:
+                name: vibeboard-config
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: { name: vibeboard-secrets, key: postgres-password }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: backups
+              mountPath: /backups
+              readOnly: true
+      volumes:
+        - name: backups
+          persistentVolumeClaim:
+            claimName: vibeboard-backups

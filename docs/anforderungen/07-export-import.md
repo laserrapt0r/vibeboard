@@ -29,6 +29,7 @@
   - Geändert in 4.55.3: Elemente über den Grenzen aus REQ-CANVAS-001 und REQ-EDIT-003 kommen beim Import nicht mit und werden mit ihrer Zahl genannt. Das gilt auch für ein neues Board aus einer Vorlage.
   - Geändert in 4.55.5: Lehnt die Prüfung beim Import auf der Startseite Bilder ab, erscheinen auch die übrigen Hinweise zum Import, und das Board öffnet sich erst danach.
   - Geändert in 4.55.5: Export und eigene Vorlagen nennen auch Dokumente, deren Inhalt sich nicht laden ließ.
+  - Geändert in 4.56.2: Die Datei enthält auch die Notizen zum Board und die Startansicht. Ein neues Board übernimmt beide; Verweise der Notizen auf mitgekommene Elemente führen auf das neue Board. Beim Import in ein bestehendes Board bleiben sie weg und werden genannt.
 
 ### REQ-IO-004 Vorschaubilder
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -53,6 +54,7 @@
   - `.drawio`-Dateien, auch komprimiert und mit mehreren Seiten, werden zu bearbeitbaren Formen, Texten, Frames und angedockten Verbindungen. Beschriftungen kommen als reiner Text.
   - Geändert in 4.20.0: Die Drehung von Formen, Texten und Bildern (Stil `rotation`) wird übernommen (REQ-EDIT-026).
   - Geändert in 4.55.5: Knicke und freie Enden von Linien in Rahmen und Gruppen liegen an ihrer Stelle. Bei Farbpaaren für helles und dunkles Design gilt die helle Farbe. Ein Dialog nennt, was fehlt oder vereinfacht ist: Bilder, die nur als Adresse oder SVG vorliegen, weitere Beschriftungen einer Linie, Beschriftungen von Gruppen und Farben in anderer Schreibweise.
+  - Geändert in 4.56.1: Zeilen aus HTML-Beschriftungen bleiben getrennt, auch wenn die erste ohne eigenen Block dasteht. Mehrere Seiten liegen auch bei negativen Koordinaten nebeneinander. Relative Lagen (etwa Anschlüsse am Rand) gelten als Anteil der Form darunter. Richtung und Spiegelung von Formen kommen an, soweit das Board sie kennt; der Dialog nennt die übrigen. Inhalte ausgeblendeter Ebenen fehlen wie beim Visio-Import und werden genannt.
 
 ### REQ-IO-007 Import aus PowerPoint
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -62,6 +64,7 @@
   - Geändert in 4.20.0: Die Drehung von Formen, Texten und Bildern (`rot`) wird übernommen; in ungleich gestreckten Gruppen bleiben sie gerade.
   - Geändert in 4.55.3: Tabellen werden bis 200 Zeilen und 50 Spalten übernommen, größere zählen als nicht vollständig übernommen. Bilder zählen je Verwendung, zusammen bis 100 MB; weitere werden als nicht übernommen gezählt.
   - Geändert in 4.55.5: Ein Dialog nennt getrennt, was fehlt: Folien, Bilder, Sprechernotizen und andere Inhalte. Leere Platzhalter zählen nicht mit. Ausgeblendete Folien bleiben ausgeblendet; Linien behalten ihre Enden und ihre Strichart.
+  - Geändert in 4.56.1: Der Frame erhält die Hintergrundfarbe der Folie, ihres Layouts oder Masters. Textfelder behalten ihre Füllung, mit Rahmen oder nur durchscheinender Fläche werden sie zu Formen. Bilder behalten Zuschnitt und Deckkraft, Formen Umriss, Strichstärke, Strichart, Deckkraft, Eckenradius und Ausrichtung des Textes. Gedrehte und gespiegelte Gruppen und Linien liegen an ihrer Stelle, gewinkelte Verbinder behalten ihre Knicke. Schriftgrößen ohne eigene Angabe kommen aus Layout, Master oder Vorgabe (18 Punkt). Bilder behalten runde Ecken. Der Dialog nennt zusätzlich unbekannte Formen und Bildumrisse, Verläufe und Muster, vereinfachte Hintergründe und Inhalte, deren Drehung oder Spiegelung sich nicht abbilden ließ.
 
 ### REQ-IO-008 Export nach PowerPoint
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -77,6 +80,7 @@
   - Geändert in 4.21.0: Ausgeblendete Folien sind enthalten und in PowerPoint als ausgeblendet gekennzeichnet (`show="0"`). Die Deckkraft kommt als Alphawert mit (REQ-MOD-013, REQ-ELEM-027).
   - Geändert in 4.34.0: Die Schriftart kommt mit (REQ-EDIT-032).
   - Geändert in 4.55.5: Linien behalten ihre Enden und Linien wie Formen ihre Strichart (gestrichelt, gepunktet). Querstrich und Krähenfuß gibt es in PowerPoint nicht, sie werden zum Pfeil. Sprache der Texte und Namen der Objekte folgen der Sprache der Oberfläche.
+  - Geändert in 4.56.1: Die Folie trägt die Farbe ihres Frames, Titel und automatische Schriftfarben richten sich danach. Swimlanes kommen als Linien und Textfelder mit. Tabellen behalten Zellfarben, Schriftfarbe, -größe und -schnitt, Ausrichtung und Zeilenhöhen. Linienstärken wachsen mit dem Maßstab der Folie, Text in Notizen und Formen behält seine senkrechte Ausrichtung.
 
 ### REQ-IO-009 PDF-Datei
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -152,6 +156,9 @@
   - CSV: Trennzeichen Semikolon, Komma oder Tabulator, auch über eine Zeile `sep=`; Zeichensatz UTF-8, UTF-16 oder Windows-1252.
   - Alte Excel-Dateien (.xls), Dateien mit Kennwort und beschädigte Dateien nennt eine verständliche Meldung.
   - Geändert in 4.55.5: Eine Zelle fasst wie auf dem Board 10.000 Zeichen. Wird Text gekürzt, nennt es die Meldung.
+  - Geändert in 4.56.1: Zahlen behalten beim Einlesen und im CSV-Export ihren Wert. Wäre die Schreibweise mit genau drei Nachkommastellen als Tausender lesbar, folgt eine Null („1,0850“). Gerundet wird kaufmännisch wie in Tabellenprogrammen.
+  - Geändert in 4.56.1: Ein Datum erscheint als `JJJJ-MM-TT`, wo die Sprache Schrägstriche schreibt.
+  - Geändert in 4.56.1: Das Trennzeichen einer CSV-Datei wird aus mehreren Zeilen bestimmt, Dezimalkommas in der ersten Zeile stören nicht.
 
 ### REQ-IO-014 Export als Visio-Zeichnung
 - **Seit:** 4.34.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -164,6 +171,7 @@
   - Was sich nicht übernehmen ließ, zählt die Meldung.
   - Die Datei entsteht im Browser. `npm run test:vsdx` prüft Aufbau und Maskierung in der CI.
   - Geändert in 4.55.5: Die Namen der Formen folgen der Sprache der Oberfläche.
+  - Geändert in 4.56.1: Swimlanes eines Frames kommen als Linien und Textfelder mit.
 
 ### REQ-IO-015 Einzelne Frames exportieren
 - **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -207,3 +215,4 @@
   - HTML, Bilder und Tabellen aus Markdown bleiben als Text stehen. Links gelten nur mit `http`, `https` und `mailto`. Dateien dürfen höchstens 1 MB groß sein, zu langer Text wird abgelehnt.
   - Der JSON-Export und eigene Vorlagen enthalten den ganzen Text, Bilder, PDF, PowerPoint und Visio die Karte, wie sie auf dem Board steht, CSV und „Als Text kopieren“ Titel und Anfang.
   - Was als Markdown ausgegeben und wieder eingelesen wird, behält Aufbau und Formatierung (`npm run test:docs`).
+  - Geändert in 4.56.1: Das gilt auch für leere Listenpunkte und für Zeilen, die nur aus einem Listenzeichen bestehen.

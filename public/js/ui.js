@@ -2054,8 +2054,6 @@ function fillOutline(ul, list) {
     const { f, no, level, kids } = row;
     const prev = h('div', { class: 'frame-thumb' });
     const inside = frameChildren(f);
-    const ids = new Set(inside.map((k) => k.id));
-    for (const c of app.els.values()) if (c.type === 'connector' && c.from.id && c.to.id && ids.has(c.from.id) && ids.has(c.to.id)) inside.push(c);
     prev.innerHTML = renderSvgDocument([f, ...inside.filter((k) => !isFolded(k.id))], { bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, padding: 0, board: boardBackground(app.session) }).svg;
     // Nach oben und unten geht es unter Geschwistern: Ein Unterabschnitt bleibt in seinem Abschnitt
     const [k, count] = placeOf.get(no);
@@ -2287,14 +2285,16 @@ async function exportJson() {
     const elements = [...app.els.values()].filter((e) => !e.hidden).sort(renderOrder).map(globalThis.ElementForm.tidy);
     if (!elements.length) return toast(T('Nichts zu exportieren'));
     let docs = 0; // Dokumente, deren Inhalt sich nicht holen ließ
+    const boardNotes = await api(`/api/boards/${encodeURIComponent(app.boardId)}/board-notes`, { quiet: true }).catch(() => null);
     const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(),
       ...(app.boardMeta?.description ? { description: app.boardMeta.description } : {}), ...(app.boardMeta?.icon ? { icon: app.boardMeta.icon } : {}), elements: await bringDocs(elements, null, (n) => (docs = n)),
       ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}),
       ...(app.session.commentLabels?.length ? { commentLabels: app.session.commentLabels } : {}),
-      ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}) };
+      ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}),
+      ...(app.session.startView ? { startView: app.session.startView } : {}), ...(boardNotes?.text ? { boardNotes: { text: boardNotes.text, runs: boardNotes.runs } } : {}) };
     download(safeName(app.name) + '.vibeboard.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
     // Sprechernotizen liest nur, wer bearbeitet; allen anderen verrät der Server nicht, ob es welche gibt
-    const gaps = { ...gapsOf(elements), docs }, ids = new Set(elements.map((e) => e.id));
+    const gaps = { ...gapsOf(elements), docs, boardNotes: !boardNotes }, ids = new Set(elements.map((e) => e.id));
     if (mayReadNotes()) {
       await api(`/api/boards/${encodeURIComponent(app.boardId)}/slide-notes`, { quiet: true }).then(({ notes }) => {
         gaps.speakerNotes = notes.filter((n) => n.text && ids.has(n.id)).length;
@@ -2579,12 +2579,8 @@ async function exportPptx() {
   try {
     const { buildPptx } = await import('./pptx-export.js');
     const { usable, all, slides: list } = exportable();
-    const withLines = (els) => {
-      const ids = new Set(els.map((e) => e.id));
-      return sortForRender([...els.filter(usable), ...all.filter((e) => e.type === 'connector' && e.from.id && e.to.id && ids.has(e.from.id) && ids.has(e.to.id) && !ids.has(e.id))]);
-    };
     const slides = list.length
-      ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: withLines(frameChildren(f)), title: f.title, off: !!f.slideOff }))
+      ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: sortForRender(frameChildren(f).filter(usable)), title: f.title, off: !!f.slideOff, frame: f, board: boardBackground(app.session) }))
       : [{ bounds: unionRect(all.map(bounds)), elements: sortForRender(all), board: boardBackground(app.session) }];
     if (!all.length) return toast(T('Nichts zu exportieren'));
     download(safeName(app.name) + '.pptx', await buildPptx(slides, getEl));
@@ -2657,7 +2653,7 @@ async function importFile(file) {
     const wanted = list.filter((e) => e.type !== 'comment');
     if (!wanted.length) return toast(T('Keine Elemente gefunden (Kommentare werden nicht importiert)'));
     importAbout(data);
-    const gaps = { config: importConfig(data), comments: list.length - wanted.length };
+    const gaps = { config: importConfig(data), comments: list.length - wanted.length, boardNotes: !!data.boardNotes?.text, startView: !!data.startView };
     const made = pasteElements(wanted, viewCenter());
     const count = new Set(made.map((e) => e.id)).size; // gleiche Kennungen in der Datei ergeben ein Element
     gaps.tooLarge = made.left;

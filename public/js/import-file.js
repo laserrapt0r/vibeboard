@@ -15,8 +15,10 @@ export async function readForeign(file) {
     if (/\.pptx$/i.test(file.name)) {
       const { parsePptx } = await import('./pptx-import.js');
       const r = await parsePptx(await file.arrayBuffer());
-      const { slides, images, speakerNotes, other } = r.skipped;
-      const notes = [[T('Folien, die in der Datei fehlen'), slides], [T('Bilder'), images], [T('Folien mit Sprechernotizen (ohne die Notizen übernommen)'), speakerNotes], [T('Andere Inhalte, z. B. Diagramme oder SmartArt'), other]];
+      const { slides, images, speakerNotes, backgrounds, shapes, outlines, turns, fills, other } = r.skipped;
+      const notes = [[T('Folien, die in der Datei fehlen'), slides], [T('Bilder'), images], [T('Folien mit Sprechernotizen (ohne die Notizen übernommen)'), speakerNotes],
+        [T('Folienhintergründe mit Bild, Verlauf oder Muster (einfarbig übernommen)'), backgrounds], [T('Unbekannte Formen (als Rechteck mit Text)'), shapes], [T('Bilder mit besonderem Umriss (als Rechteck übernommen)'), outlines], [T('Gespiegelte oder gedrehte Inhalte (Ausrichtung vereinfacht)'), turns], [T('Farbverläufe und Muster (einfarbig übernommen)'), fills],
+        [T('Andere Inhalte, z. B. Diagramme oder SmartArt'), other]];
       return { elements: r.elements, skipped: 0, notes: notes.filter(([, n]) => n).map(([text, n]) => ({ text, n })) };
     }
     if (/\.vsdx$/i.test(file.name)) {

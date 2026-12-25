@@ -417,7 +417,7 @@ Nützliche Befehle:
 ```bash
 docker compose logs -f app                                        # Protokoll
 docker compose down                                               # stoppen (Daten bleiben erhalten)
-docker compose exec db pg_dump -U vibeboard vibeboard > backup.sql  # Datenbank sichern
+docker compose exec -T db pg_dump -U vibeboard vibeboard > backup.sql  # Datenbank sichern
 docker compose --profile mailtest up -d                           # zusätzlich Test-Mailserver (Mailpit)
 ```
 
@@ -669,9 +669,21 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
   wurde.
 - **Offene Boards** erhalten nach einem Update den Hinweis „Neu laden“.
 - **Update im Docker-Setup:** `git pull && docker compose up -d --build`.
-- **Sicherung zurückspielen:**
-  `docker compose exec -T db pg_restore -U vibeboard -d vibeboard --clean < sicherung.dump`
-  (vorher `docker compose stop app`).
+- **Sicherung zurückspielen** ersetzt alles, was jetzt in der Datenbank steht. Sichere den heutigen Stand vorher, falls du ihn noch
+  brauchst.
+
+  ```bash
+  docker compose stop app
+  docker compose run --rm app node lib/restore.js                            # Sicherungen vor Upgrades auflisten
+  docker compose run --rm app node lib/restore.js FILE.dump                  # eine davon zurückspielen
+  docker compose run --rm -T app node lib/restore.js - < backup.sql          # oder eine eigene Sicherung
+  docker compose up -d                                                       # wieder starten, außer es geht zurück zu einer älteren Version
+  ```
+
+  Beide Formate von `pg_dump` gehen. Ist die Datei unvollständig oder scheitert ein Schritt, bleibt die Datenbank, wie sie war.
+  Alter und neuer Stand brauchen gleichzeitig Platz auf der Platte. Willst du zu einer älteren Version zurück, spiele die Sicherung
+  zuerst mit der neuen zurück und starte dann stattdessen die ältere
+  (`git checkout`, dann `docker compose up -d --build`). Kubernetes: siehe [deploy/](deploy/).
   Versionen vor 4.50.0 können verschlüsselte Zugangsdaten nicht lesen: Zurück geht es nur mit der Sicherung von vor dem Upgrade. Sie
   enthält die Zugangsdaten im Klartext.
 

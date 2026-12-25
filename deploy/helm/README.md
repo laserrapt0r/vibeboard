@@ -15,8 +15,8 @@ test namespace first.
 ## Install
 
 ```bash
-docker build -t registry.example.org/vibeboard:4.56.0 .
-docker push registry.example.org/vibeboard:4.56.0
+docker build -t registry.example.org/vibeboard:4.56.2 .
+docker push registry.example.org/vibeboard:4.56.2
 
 kubectl create namespace vibeboard
 kubectl -n vibeboard create secret generic vibeboard-secrets \
@@ -86,6 +86,29 @@ afterwards. `helm rollback` to an older app version fails at startup, because th
 written before the upgrade instead. `helm uninstall` removes the app but keeps the Secret, the database volume and the backup volume,
 so delete those yourself if you really want to. Schedule regular database backups: the dump written before an
 upgrade doesn't replace them.
+
+### Restore a backup
+
+Restoring replaces everything in the database, so back up the current state first if it still matters. Backups written before an
+upgrade are on the backup volume; copy others there while the app is running:
+
+```bash
+kubectl -n vibeboard exec deploy/board-vibeboard -- ls /backups
+kubectl -n vibeboard cp backup.sql <pod>:/backups/backup.sql          # only for a backup from elsewhere
+
+# Stops the app and restores the file
+helm upgrade board deploy/helm/vibeboard -n vibeboard --reuse-values --set restore.file=backup.sql
+kubectl -n vibeboard get jobs                                         # board-vibeboard-restore-…, complete or failed
+kubectl -n vibeboard logs job/<job>                                   # says whether it worked and why not
+
+# Starts the app again. To return to an older version, use its chart and image here.
+helm upgrade board deploy/helm/vibeboard -n vibeboard --reuse-values --set restore.file=
+```
+
+Both `pg_dump` formats work (custom and plain SQL). Everything happens in one transaction: if the file is incomplete or a step
+fails, the database stays as it was. The database volume needs room for the old and the new state at the same time. Don't use
+`helm rollback` to return to the revision that restored: the Job refuses to run again after one hour, but not before. Keep `credentials-key` with your backups: without it, stored passwords for other services
+can't be read.
 
 Don't change the major version of `postgres.image.tag` on an existing database: PostgreSQL can't read a data directory of an older
 major version.

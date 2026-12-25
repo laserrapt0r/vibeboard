@@ -24,6 +24,23 @@ eq('Prozent', one('=50%*200'), '100');
 eq('Rundungsrauschen', one('=0.1+0.2'), '0,3');
 eq('Englische Anzeige', calc([['=1/4']], 0, 0, 'en'), '0.25');
 eq('Dezimalkomma außerhalb von Klammern', one('=1,5*2'), '3');
+// Leere Zellen gelten je nach Gegenseite als Null oder leerer Text, auch wenn dort eine Zelle steht
+for (const [other, order] of [['5', -1], ['0', 0], ['-1', 1], ['x', -1]]) {
+  for (const [op, want] of Object.entries({ '=': order === 0, '<>': order !== 0, '<': order < 0, '>': order > 0, '<=': order <= 0, '>=': order >= 0 })) {
+    eq(`leer ${op} ${other}`, one(`=A2${op}B2`, [['', other]]), want ? '1' : '0');
+    eq(`${other} ${({ '<': '>', '>': '<', '<=': '>=', '>=': '<=' })[op] || op} leer`, one(`=B2${({ '<': '>', '>': '<', '<=': '>=', '>=': '<=' })[op] || op}A2`, [['', other]]), want ? '1' : '0');
+  }
+}
+eq('Vergleich sieht, was angezeigt wird', one('=WENN(0,1+0,2=0,3;"gleich";"ungleich")'), 'gleich');
+eq('kein Rest beim Abziehen', one('=0,3-0,1-0,2'), '0');
+eq('Cent-Beträge', one('=WENN(1234,56-1234=0,56;1;0)'), '1');
+eq('Lange Summe ohne Rest', one('=SUMME(A2:AX200)=995', Array.from({ length: 199 }, () => Array(50).fill('0,1'))), '1');
+eq('Lange Kennungen bleiben verschieden', one('=A2=B2', [['4111111111111111', '4111111111111112']]), '0');
+eq('Summe hebt sich auf', one('=SUMME(0,1;0,2;-0,3)=0'), '1');
+eq('sehr Kleines bleibt', one('=(1/10^20-1/10^21)*10^20'), '0,9');
+eq('große Zahlen bleiben', one('=900000000000000+1-900000000000000'), '1');
+eq('Bereich ragt nach dem Kopieren hinaus', F.move('=SUMME(A1:B2)', 0, -1), '=SUMME(#REF!)');
+eq('und bleibt eine Formel', F.valid(F.move('=SUMME(A1:B2)', -1, 0)), true);
 eq('Dezimalkomma mit Semikolon', one('=SUMME(1,5;2)'), '3,5');
 eq('Komma trennt ohne Semikolon', one('=SUM(1,5)'), '6');
 eq('Dezimalkomma mit deutscher Funktion', one('=SUMME(1,5+2,5)'), '4');

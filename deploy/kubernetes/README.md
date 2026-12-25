@@ -17,8 +17,8 @@ Kubernetes 1.33. They haven't been run on a live cluster yet, so try them in a t
 
 ```bash
 # 1. Build and push the image
-docker build -t registry.example.org/vibeboard:4.56.0 .
-docker push registry.example.org/vibeboard:4.56.0
+docker build -t registry.example.org/vibeboard:4.56.2 .
+docker push registry.example.org/vibeboard:4.56.2
 
 # 2. Adapt: image in kustomization.yaml, PUBLIC_URL in configmap.yaml, host names in ingress.yaml
 
@@ -56,7 +56,28 @@ the policies in `networkpolicy.yaml` don't restrict the app's outgoing traffic.
 ## Backups
 
 The app writes a database dump to the `vibeboard-backups` volume before each upgrade. That doesn't replace regular
-backups: schedule `pg_dump` or use your platform's volume snapshots.
+backups: schedule `pg_dump` or use your platform's volume snapshots. Keep `credentials-key` from the Secret with them: without
+it, stored passwords for other services can't be read.
+
+### Restore a backup
+
+Restoring replaces everything in the database, so back up the current state first if it still matters.
+
+```bash
+kubectl -n vibeboard exec deploy/vibeboard -- ls /backups
+kubectl -n vibeboard cp backup.sql <pod>:/backups/backup.sql       # only for a backup from elsewhere
+
+kubectl -n vibeboard scale deployment/vibeboard --replicas=0       # stop the app
+kubectl -n vibeboard wait --for=delete pod -l app.kubernetes.io/name=vibeboard --timeout=60s
+# Set image and file name in optional/restore-job.yaml, then:
+kubectl -n vibeboard apply -f deploy/kubernetes/optional/restore-job.yaml
+kubectl -n vibeboard logs -f job/vibeboard-restore --pod-running-timeout=5m   # says whether it worked and why not
+kubectl -n vibeboard delete job vibeboard-restore
+kubectl -n vibeboard scale deployment/vibeboard --replicas=1       # start the app
+```
+
+Both `pg_dump` formats work (custom and plain SQL). Everything happens in one transaction: if the file is incomplete or a step
+fails, the database stays as it was. The database volume needs room for the old and the new state at the same time. To return to an older version, apply its manifests instead of the last command.
 
 ## Upgrade
 

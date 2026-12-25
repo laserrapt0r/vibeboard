@@ -43,8 +43,8 @@ metadata:
     {{- include "vibeboard.labels" . | nindent 4 }}
     app.kubernetes.io/name: {{ $selector.name | quote }}
 spec:
-  # Fixed: see the note at the top of values.yaml
-  replicas: 1
+  # Fixed: see the note at the top of values.yaml. While a backup is restored, the app stays off.
+  replicas: {{ if (.Values.restore).file }}0{{ else }}1{{ end }}
   # Never run two instances side by side, not even during a rollout
   strategy:
     type: Recreate

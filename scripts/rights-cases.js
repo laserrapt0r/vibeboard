@@ -276,6 +276,28 @@ async function inMemory({ board, person, send, card, frame }) {
     Object.assign(db, { query: real.query, one: real.one });
   }
 
+  /* ---- Erwähnungen: je „@“ der längste Name ---- */
+  {
+    const { mentionedIds } = require('../lib/notify');
+    const people = ['Anna', 'Anna Müller', 'Anna-Lena', 'Max', 'Max Mustermann', 'Kim Lee', 'Kim Lee', 'Kim'].map((displayName, i) => ({ id: String(i + 1), displayName }));
+    const told = (text, picked) => [...mentionedIds(text, people, picked)].sort().join();
+    for (const [text, picked, want] of [
+      ['Hallo @Anna Müller', ['2'], '2'], ['Hallo @Anna Müller', [], '2'], ['@AnnaMüller', [], '2'], ['@Anna-Lena, bitte', [], '3'], ['@Max Mustermann', ['5'], '5'],
+      ['@Anna Müller und @Anna', [], '1,2'], ['@anna, @Anna Müller', ['2', '1'], '1,2'], ['@Anna Schmidt', [], '1'], ['@Annabelle', [], ''],
+      // Gleiche Namen: Es gilt die Auswahl, ohne sie niemand, auch nicht die Person mit dem kürzeren Namen
+      ['@Kim Lee', ['7'], '7'], ['@Kim Lee', ['6', '7'], '6,7'], ['@Kim Lee', [], ''], ['@Kim', [], '8'],
+      // Ausgewählt ist Anna, da steht aber ein längerer Name: Niemand fällt still aus. Eine Auswahl gilt auch mit angehängtem Buchstaben.
+      ['@Anna Müller', ['1'], '1,2'], ['@Annas Idee', ['1'], '1'], ['@Kim Lee', ['8'], '8'], ['ohne', ['1'], ''], ['@', ['1'], ''],
+    ]) assert.strictEqual(told(text, picked), want, `${text} [${picked}]`);
+    // Ausgewählte stehen vorn, auch wenn sie zuletzt im Text kommen: Beim Begrenzen fallen sie nicht weg
+    const crowd = [...Array.from({ length: 60 }, (_, i) => ({ id: `t${i}`, displayName: `Gast ${i}x` })), { id: 'k1', displayName: 'Kim' }, { id: 'k2', displayName: 'Kim' }];
+    const order = [...mentionedIds(`${crowd.slice(0, 60).map((c) => '@' + c.displayName).join(' ')} @Kim`, crowd, ['k2'])];
+    assert.ok(order.length === 61 && order[0] === 'k2', 'Ausgewählte zuerst');
+    const many = Array.from({ length: 500 }, (_, i) => ({ id: String(i), displayName: `Person ${i} ${'x'.repeat(i % 60)}` })), since = performance.now();
+    mentionedIds('@person '.repeat(3000), many);
+    assert.ok(performance.now() - since < 1500, 'viele „@“ und viele Personen');
+  }
+
   /* ---- Meldungen zu Kommentaren ---- */
   {
     const notify = require('../lib/notify');
@@ -289,6 +311,12 @@ async function inMemory({ board, person, send, card, frame }) {
     const got = await notify.list('7');
     assert.deepStrictEqual(got.items.map((n) => n.id), kinds.map((k) => `${k}-offen`), 'Auszüge verborgener und gelöschter Kommentare');
     assert.strictEqual(got.unread, kinds.length, 'und die Zahl daran');
+    // Auch hinter der Liste zählt Verborgenes nicht
+    const listed = Array.from({ length: 50 }, (_, i) => ({ id: 'g' + i, kind: 'board_shared', board_id: b.id, created_at: new Date(), read_at: new Date() })), plain = db.query;
+    db.query = async (sql, args) => (/SELECT n\.\*, b\.name/.test(sql) ? { rows: listed } : plain(sql, args));
+    const bell = await notify.list('7');
+    assert.ok(bell.unread === kinds.length && bell.items.length === 50, `Zahl hinter der Liste: ${bell.unread}`);
+    db.query = plain;
     role = 'owner';
     assert.strictEqual((await notify.list('7')).items.length, kinds.length * 2, 'wer Verborgenes sieht, behält die Meldungen');
     Object.assign(db, { query: real.query, one: real.one });

@@ -29,6 +29,7 @@
     - Mit eingeschaltetem Raster bewegen die Pfeiltasten um eine Rasterweite.
   - Geändert in 3.4.0 – Exakte Werte: Über „B×H“ in der Kontextleiste lassen sich X, Y, Breite und Höhe eingeben, optional mit festem Seitenverhältnis. Bei Mehrfachauswahl verschieben X/Y die Auswahl, Breite/Höhe gelten für jedes Element.
   - Geändert in 4.16.0: Die exakten Werte stehen im Menü „Mehr“ der Kontextleiste unter „Position und Größe …“ statt hinter „B×H“.
+  - Geändert in 4.56.1: Flache Elemente wie ein waagerechter Strich behalten beim Ziehen an den Griffen ihr Maß, statt auf die Mindestgröße zu springen. Mit festem Seitenverhältnis lassen sie sich auch verkleinern. Aufgezogene Notizen und Quadrate liegen bei eingeschaltetem Raster auf dem Raster.
 
 ### REQ-EDIT-003 Texteingabe direkt auf dem Board
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -57,6 +58,10 @@
     - Größe kopieren und auf andere Elemente übernehmen (auch nur Breite oder Höhe).
     - Strg+D wiederholt den Versatz, um den die letzte Kopie verschoben wurde (z. B. für Reihen gleicher Balken).
   - Geändert in 4.11.3: Gruppen werden als Einheit behandelt, Frames nehmen ihren Inhalt mit, Kommentare und Linien bleiben unberührt.
+  - Geändert in 4.56.1:
+    - Gruppen und Frames gelten auch beim Aneinanderreihen und beim Ausrichten am Raster als Einheit. Freie Linien einer Gruppe gehen mit, gesperrte nicht. Am Raster rückt eine Gruppe als Ganzes, die Größe ihrer Teile bleibt. Ist nur eine Gruppe ausgewählt, reiht „Lückenlos“ ihre Teile aneinander. Gedrehtes zählt beim Aneinanderreihen mit seiner sichtbaren Hülle.
+    - Knickpunkte und freie Enden von Linien wandern mit, wenn beide Enden der Linie denselben Weg gehen, auch innerhalb eines bewegten Frames.
+    - Werden X oder Y zusammen mit Breite oder Höhe eingegeben, gilt die Lage für die neue Größe, auch bei Gedrehtem. Ausgewählte Linien gehen dabei mit wie beim Ziehen.
 
 ### REQ-EDIT-005 Gruppieren, Sperren, Ebenen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt

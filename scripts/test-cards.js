@@ -5,6 +5,7 @@ const assert = require('assert');
 require('./dom-stub');
 
 (async () => {
+  globalThis.TableFormula = require('../public/js/table-formula.js');
   const g = await import('../public/js/card-groups.js');
   const o = await import('../public/js/org-parse.js');
   const { safeEl, renderSvgDocument } = await import('../public/js/render.js');
@@ -21,6 +22,48 @@ require('./dom-stub');
   ];
   const who = g.peopleOf(cards);
   const keys = (id, opts) => g.groupsOf(cards, dim(id), who, { done, ...opts }).list.map((x) => x.key);
+
+  /* ---- Karten aus CSV (public/js/card-import.js) ---- */
+  {
+    const { cardsFromRows, normDate, dateOrder, fieldInput, typedNumber } = await import('../public/js/card-import.js');
+    const { pointsSum, countOf } = globalThis.CardStatus;
+    // Gekürzte Liste: „+“ nur, wenn hinter der Grenze weitere passende stehen können
+    const late = (t) => t < 3;
+    same([countOf([1, 2], late, true), countOf([1, 2], late, false), countOf([1, 5], late, true), countOf([5], late, true), countOf([], late, true)], ['2+', 2, 1, 0, 0]);
+    const months = { de: 'Januar Februar März April Mai Juni Juli August September Oktober November Dezember', en: 'January February March April May June July August September October November December',
+      es: 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre', fr: 'janvier février mars avril mai juin juillet août septembre octobre novembre décembre' };
+    for (const [l, names] of Object.entries(months)) names.split(' ').forEach((n, i) => same(normDate(`12 ${n} 2026`), `2026-${String(i + 1).padStart(2, '0')}-12`, `${l}: ${n}`));
+    same([normDate('12/Jun/26'), normDate('12. Juni 2026'), normDate('3 juil. 2026'), normDate('12 foo 2026')], ['2026-06-12', '2026-06-12', '2026-07-03', undefined].map((x) => x ?? null).map((x) => x ?? undefined));
+    same([dateOrder(['03/04/2026', '25/04/2026'], 'de'), dateOrder(['03/04/2026', '04/25/2026'], 'de'), dateOrder(['03/04/2026'], 'en'), dateOrder(['03/04/2026'], 'fr'), dateOrder(['13/04/2026', '04/25/2026'], 'fr')], ['dmy', 'mdy', null, 'dmy', null]);
+    const us = cardsFromRows([['Title', 'Due date'], ['a', '03/04/2026'], ['b', '04/25/2026']]);
+    same([us.cards.map((c) => c.due), us.missed], [['2026-03-04', '2026-04-25'], []]);
+    const open = cardsFromRows([['Title', 'Due date'], ['a', '03/04/2026'], ['b', '05/05/2026']]);
+    same([open.cards[0].due ?? null, open.cards[1].due, open.missed], [null, '2026-05-05', [['Due date', 1]]], 'mehrdeutig: weggelassen und genannt');
+    const number = { id: 'cf_n', name: 'Menge', type: 'number' };
+    for (const [raw, want] of [['1.000', '1000'], ['1.234,50', '1234.5'], ['1,234.50', '1234.5'], ['0,5', '0.5'], ['-3', '-3'], ['12 000', '12000'], ['5 %', ''], ['viel', ''], ['1,5k', '']]) same(fieldInput(number, raw), want, raw);
+    for (const v of ['1.234', '1000', '0.125', '-12.5', '1234567.891']) same(fieldInput(number, typedNumber(v)), v, `Eingabefeld ${v}`);
+    same(fieldInput(number, '1.234', { stored: true }), '1.234');
+    same(cardsFromRows([['Start'], ['Planung'], ['Ende']]).cards.map((c) => c.title), ['Start', 'Planung', 'Ende'], 'eine Liste ohne Kopfzeile');
+    const sp = cardsFromRows([['Titel', 'Story Points', 'Priorität'], ['a', '1,5', 'hoch'], ['b', 'XL', ''], ['c', '13 Punkte', 'irgendwie'], ['d', '1.234,50', '']]);
+    same([sp.cards.map((c) => [c.points ?? null, c.priority ?? null]), sp.missed], [[['1.5', 'high'], ['XL', null], [null, null], [null, null]], [['Story Points', 2], ['Priorität', 1]]], 'Unpassendes fehlt und wird genannt');
+    same(cardsFromRows([['Titel', 'Menge'], ['a', 'viel'], ['b', '']], [number]).missed, [['Menge', 1]]);
+    // Der eigene Export kommt in jeder Sprache unverändert zurück
+    for (const h of ['Art;Frame;Text;Beschreibung;Status;Zuständig;Beginn;Fällig am;Priorität;Story Points;Schlüssel;Schlagwörter;Link', 'Type;Frame;Text;Description;Status;Assignee;Start;Due on;Priority;Story points;Key;Tags;Link',
+      'Tipo;Marco;Texto;Descripción;Estado;Responsable;Inicio;Vence el;Prioridad;Puntos de historia;Clave;Etiquetas;Enlace', 'Type;Cadre;Texte;Description;Statut;Responsable;Début;Échéance;Priorité;Story points;Clé;Étiquettes;Lien']) {
+      const { cards: [c], missed } = cardsFromRows([[...h.split(';'), 'Menge'], ['Karte', 'F1', "'-Login bauen", 'Mit SSO', 'Offen', 'Kim; Lee', '2026-03-04', '2026-04-05', '', '3', 'K-1', 'a, b', '', '1.234']], [number]);
+      same([c.title, c.description, c.status, c.assignee, c.coAssignees.length, c.start, c.due, c.points, c.key, c.tags, c.cf_n, missed], ['-Login bauen', 'Mit SSO', 'Offen', 'Kim', 1, '2026-03-04', '2026-04-05', '3', 'K-1', ['a', 'b'], '1.234', []], h);
+    }
+    same(cardsFromRows([['Titel', 'Text'], ['a', 'b']]).cards[0].description, 'b');
+    same([pointsSum([{ points: '0,5' }, { points: '1.5' }, { points: 'M' }]), pointsSum([{ points: '0.1' }, { points: '0.2' }]), pointsSum([{ points: '?' }])], [2, 0.3, null]);
+    // Diagramme: Daten sind keine Zahlen, Fehlendes ist nicht null
+    const { chartData, pieSlices } = await import('../public/js/render.js');
+    const grid = (cells, more) => ({ type: 'table', rows: cells.length, cols: cells[0].length, cells, ...more });
+    same(chartData(grid([['Aufgabe', 'Datum', 'Kosten'], ['a', '15.03.2026', '500'], ['b', '16.03.2026', ''], ['c', '', '45 %']])), { labels: ['a', 'b', 'c'], series: [{ name: 'Kosten', values: [500, null, 45] }] });
+    const pie = (values) => pieSlices({ labels: values.map((_, i) => 's' + i), series: [{ values }] });
+    const many = pie(Array.from({ length: 20 }, (_, i) => i + 1));
+    same([many.slices.length, new Set(many.slices.map((p) => p.color)).size, many.slices.reduce((t, p) => t + p.v, 0), many.slices.at(-1).v], [14, 14, 210, 28]);
+    same([pie([10, -10, null, 10]).slices.map((p) => p.label), pie([10, -10, null, 10]).negative], [['s0', 's3'], 1]);
+  }
 
   /* ---- Gliederung der Frames (public/js/outline.js) ---- */
   const { frameTree, moveSection, visibleRows } = await import('../public/js/outline.js');
@@ -181,6 +224,8 @@ require('./dom-stub');
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;A'), /Kreis/);
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;Fehlt'), /Fehlt/);
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;\nA;\nB;A'), /mehrfach/);
+  assert.throws(() => o.csvToOutline('ID;Name;Vorgesetzte\n1;Anna;\n1;Berta;\n2;Carl;1'), /ID „1“ steht bei mehreren/, 'doppelte ID');
+  same(o.csvToOutline('ID;Name;Vorgesetzte\n1;Anna;\n1;Berta;\n2;Carl;Anna'), 'Anna\n  Carl\nBerta', 'doppelte ID, auf die niemand verweist');
   assert.throws(() => o.csvToOutline('Vorname;Ort\nA;B'), /erste Zeile/);
   let nameless = 0;
   same([o.csvToOutline('ID;Name;Rolle;Vorgesetzte\n1;Kim;;\n2;;Technik;1\n;;;', (n) => (nameless = n)), nameless], ['Kim', 1], 'Zeilen ohne Namen werden genannt, leere nicht');
@@ -231,6 +276,112 @@ require('./dom-stub');
     // Elemente aus älteren Beständen: Objekte entfallen, wo ein einfacher Wert steht, alles andere bleibt
     same(plainFields({ id: 'x', type: 'emoji', char: { toString: 1 }, groupId: [], cells: [[]], w: 5, link: null }), { id: 'x', type: 'emoji', cells: [[]], w: 5, link: null });
     same([plainFields({ type: 'card', points: ['5'] }), plainFields({ type: 'pen', points: [[1, 2]] })], [{ type: 'card' }, { type: 'pen', points: [[1, 2]] }]);
+  }
+
+  /* ---- Aktivitätsverlauf: Seiten ohne Lücken (public/js/activity-pages.js) ---- */
+  {
+    const { activityPages } = await import('../public/js/activity-pages.js');
+    let all = [], seen = 0, calls = 0, broken = false;
+    const add = (n) => { for (let i = 0; i < n; i++) all.unshift({ id: String(all.length + 1), at: 1000 + all.length }); };
+    const ask = async (before, limit) => {
+      calls++;
+      if (broken) throw new Error('weg');
+      const [at, id] = before.split(':').map(Number);
+      return all.filter((i) => !before || i.at < at || (i.at === at && Number(i.id) < id)).slice(0, limit).map((i) => ({ ...i }));
+    };
+    const p = activityPages(ask, () => seen), rest = async () => { while (!p.complete) await p.older(); };
+    const whole = (m) => same(p.items.map((i) => i.id), all.map((i) => i.id), m);
+    add(100);
+    await p.refresh();
+    add(200);
+    await p.refresh();
+    await rest();
+    whole('mehr als eine Seite dazugekommen: keine Lücke');
+    add(3);
+    calls = 0;
+    await p.refresh();
+    whole('Überschneidung: Nachgeladenes bleibt');
+    assert.strictEqual(calls, 1);
+    // Ein alter Eintrag rückt nach oben. Er allein ist keine Überschneidung.
+    add(59);
+    all.unshift({ ...all.splice(200, 1)[0], at: 5000 });
+    await p.refresh();
+    await rest();
+    whole('aufgefrischter Eintrag');
+    // Bis zum letzten Besuch lädt es von selbst, aber nicht jedes Mal
+    all = [];
+    add(400);
+    seen = 1249;
+    const q = activityPages(ask, () => seen);
+    calls = 0;
+    await q.refresh();
+    assert.ok(q.items.filter((i) => i.at > seen).length === 150 && !q.partial() && calls === 2, `seit dem Besuch: ${q.items.length} in ${calls}`);
+    await q.refresh();
+    assert.strictEqual(calls, 3);
+    all = [];
+    add(2600);
+    seen = 1;
+    const r = activityPages(ask, () => seen);
+    await r.refresh();
+    assert.ok(r.partial() && r.items.length <= 2200, 'Grenze: als unvollständig gemeldet');
+    // Genau so viele, wie der Server hält, oder ein Besuch vor seiner Frist: Älteres kann schon gelöscht sein
+    for (const [n, days, want] of [[2000, 1, true], [1999, 1, false], [5, 91, true], [5, 89, false]]) {
+      seen = Date.now() - days * 86400000;
+      all = Array.from({ length: n }, (_, i) => ({ id: String(n - i), at: seen + n - i }));
+      const t = activityPages(ask, () => seen);
+      await t.refresh();
+      assert.ok(t.complete && t.items.length === n && t.partial() === want, `${n} Einträge, letzter Besuch vor ${days} Tagen`);
+    }
+    broken = true;
+    const s = activityPages(ask);
+    await assert.rejects(s.refresh());
+    assert.ok(!s.complete, 'gescheitert ist nicht leer');
+  }
+
+  /* ---- Lange Listen der Administration: Reihenfolge ändert sich beim Blättern (public/js/admin-list.js) ---- */
+  {
+    const { collectRows } = await import('../public/js/admin-list.js');
+    let boards = Array.from({ length: 250 }, (_, i) => ({ id: i })), calls = 0, busy = false;
+    const page = async (limit, offset) => {
+      calls++;
+      if (busy) boards.unshift(boards.pop());
+      return { items: boards.slice(offset, offset + limit), total: boards.length };
+    };
+    const ids = (r) => r.rows.map((x) => x.id).sort((a, b) => a - b), every = (r) => same(ids(r), boards.map((x) => x.id).sort((a, b) => a - b));
+    const first = await collectRows(page, [], 100);
+    assert.ok(first.rows.length === 100 && first.total === 250 && calls === 1);
+    every(await collectRows(page, first.rows, 300));
+    boards.unshift(...boards.splice(180, 1)); // gespeichert: springt nach vorn
+    every(await collectRows(page, first.rows, 300));
+    const again = await collectRows(page, [], 100);
+    boards.splice(5, 1); // gelöscht: die folgenden rücken auf
+    every(await collectRows(page, again.rows, 300));
+    calls = 0;
+    busy = true;
+    const got = await collectRows(page, first.rows, 300);
+    assert.ok(calls < 10 && new Set(ids(got)).size === got.rows.length, 'dauernder Betrieb: endet, nichts doppelt');
+    assert.strictEqual(await collectRows(page, [], 100, () => false), null);
+    busy = false;
+    boards = [];
+    same(await collectRows(page, [], 100), { rows: [], total: 0 });
+  }
+
+  /* ---- Tag in Ortszeit, erledigte Zustände, Tag der Retro ---- */
+  {
+    const { localDate } = await import('../public/js/util.js'), { retroDate } = await import('../public/js/poll-results.js');
+    const zone = process.env.TZ;
+    const day = (tz, at) => {
+      process.env.TZ = tz;
+      return localDate(new Date(at));
+    };
+    // 25.12., 19:30 in New York; 26.12., 00:30 in Berlin; 26.12., 00:30 in Auckland
+    same([day('America/New_York', '2026-12-26T00:30:00Z'), day('Europe/Berlin', '2026-12-25T23:30:00Z'), day('Pacific/Auckland', '2026-12-25T11:30:00Z')], ['2026-12-25', '2026-12-26', '2026-12-26']);
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+    const { WORDS, DONE } = globalThis.CardStatus;
+    assert.ok(WORDS.every((w) => w === w.toLowerCase() && DONE.test(w) && DONE.test(w.toUpperCase())) && !DONE.test('nicht fertig') && !DONE.test(''));
+    same([retroDate({ active: false, startedAt: 5 }, [{ createdAt: 9 }]), retroDate(null, [{ createdAt: 7 }, { createdAt: 9 }])], [5, 9]);
+    assert.ok(Math.abs(retroDate(null, []) - Date.now()) < 5000);
   }
 
   console.log('Karten ordnen und Organigramm: bestanden');

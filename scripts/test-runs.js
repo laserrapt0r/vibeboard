@@ -205,7 +205,8 @@ function random(seed) {
   console.log('Linienbrücken: bestanden');
 
   // Zahlenformate aus Tabellendateien
-  const { formatKind, showNumber, csvRows } = await import('../public/js/table-file.js');
+  globalThis.TableFormula = require('../public/js/table-formula.js');
+  const { formatKind, showNumber, csvRows, odsCell } = await import('../public/js/table-file.js');
   const de = { dec: ',', locale: 'de-DE' };
   for (const [raw, code, want, more] of [
     ['0.30000000000000004', '', '0,3'], ['1234.5', '#,##0.00', '1234,50'], ['1.25', '0.0#', '1,25'], ['1.2', '0.0#', '1,2'], ['0.155', '0%', '16 %'], ['0.155', '0.0%', '15,5 %'],
@@ -213,12 +214,32 @@ function random(seed) {
     ['46378', 'yyyy-mm-dd', '22.12.2026'], ['46378.75', 'dd.mm.yyyy hh:mm', '22.12.2026 18:00'], ['0.75', 'h:mm', '18:00'], ['1.5', '[h]:mm:ss', '36:00:00'], ['1', 'd.m.yy', '01.01.1900'], ['61', 'd.m.yy', '01.03.1900'],
     ['0', 'd.m.yy', '01.01.1904', { base1904: true }], ['46378', 'mmmm', '22.12.2026'], ['abc', '0', 'abc'], ['1067', '00000', '01067'], ['7', '000.0', '007,0'], ['0.5', '[mm]:ss', '720:00'], ['0.001', '[s]', '86'], ['-5', 'd.m.yy', '-5'],
   ]) assert.strictEqual(showNumber(raw, code, { ...de, ...more }), want, `${raw} mit ${code}`);
+  for (const [raw, code, want, locale] of [['1.005', '0.00', '1,01'], ['2.675', '0.00', '2,68'], ['-8.325', '0.00', '-8,33'], ['1.085', '', '1,0850'], ['-12.345', '', '-12,3450'], ['0.12345', '0.000%', '12,3450 %'], ['1.0854', '', '1,0854'],
+    ['0.125', '', '0,125'], ['1234.567', '', '1234,567'], ['46117', 'dd/mm/yyyy', '2026-04-05', 'fr-FR'], ['46117', 'dd/mm/yyyy', '2026-04-05', 'es-ES'], ['1e-7', '0.00', '0,00'], ['1e22', '0', '1e+22']]) {
+    assert.strictEqual(showNumber(raw, code, { ...de, ...(locale ? { locale } : {}) }), want, `${raw} mit ${code}`);
+  }
+  // Jede Zahl aus einer Datei liest die Tabelle wieder als dieselbe
+  for (let i = 0; i < 5000; i++) {
+    const v = Number(((roll(2) ? 1 : -1) * (roll(1e7) / 10 ** roll(7))).toPrecision(12)), text = showNumber(String(v), '', roll(2) ? de : { dec: '.', locale: 'en-US' });
+    assert.strictEqual(globalThis.TableFormula.numberOf(text), v, `${v} als ${text}`);
+  }
+  // OpenDocument: Der angezeigte Text gilt, außer er läse sich als anderer Wert
+  const ods = (text, at) => odsCell({ children: text ? [{ localName: 'p', childNodes: [{ nodeType: 3, data: text }] }] : [], getAttribute: (n) => at[n.slice(7)] ?? null });
+  for (const [text, at, want] of [['1,234', { value: '1.234' }, '1,2340'], ['1.234', { value: '1234' }, '1.234'], ['12,345 %', { value: '0.12345' }, '12,3450 %'], ['1,23', { value: '1.234' }, '1,23'], ['1,234', {}, '1,234'],
+    ['05/04/2026', { 'date-value': '2026-04-05' }, '2026-04-05'], ['05.04.2026', { 'date-value': '2026-04-05' }, '05.04.2026'], ['05/04/2026 10:30', { 'date-value': '2026-04-05T10:30:00' }, '2026-04-05 10:30:00']]) {
+    assert.strictEqual(ods(text, at), want, `ODS ${text}`);
+  }
   assert.deepStrictEqual(formatKind('General'), {});
   assert.deepStrictEqual(csvRows('\ufeffa;"b;c"\r\n;\r\n"x\ny";=1+1\r\n').rows, [['a', 'b;c'], ['', ''], ['x\ny', "'=1+1"]]);
   assert.deepStrictEqual(csvRows("sep=,\n'-abc,'=x\n-5,'n").rows, [['-abc', "'=x"], ['-5', "'n"]]);
   assert.deepStrictEqual(csvRows('Regal 5" breit,Preis\nx,1').rows[0], ['Regal 5" breit', 'Preis']);
   assert.deepStrictEqual(csvRows('"a,b,c";d\n1;2').rows, [['a,b,c', 'd'], ['1', '2']]);
   assert.deepStrictEqual(csvRows('x;\u0000=1+1').rows, [['x', "'=1+1"]]);
+  // Trennzeichen: nicht das häufigste, sondern das regelmäßige
+  for (const [text, want] of [['1,5;2,5;3,5\n4,5;5,5;6,5', ['1,5', '2,5', '3,5']], ['1,5;2,5;3,5', ['1,5', '2,5', '3,5']], ['Ort, PLZ;Menge, kg;Preis, EUR\nHof;3;4,50', ['Ort, PLZ', 'Menge, kg', 'Preis, EUR']],
+    ['Artikel;Menge;Preis\nA;1,5\nB;2,5;3\nC;1,5\nD;1,5;2', ['Artikel', 'Menge', 'Preis']], ['Name,Note\nA,x; y; z\nB,ohne', ['Name', 'Note']], ['Bericht 2026\na;b\n1,5;2', ['Bericht 2026']], ['a\tb,c;d\n1\t2', ['a', 'b,c;d']], ['nur Text', ['nur Text']]]) {
+    assert.deepStrictEqual(csvRows(text).rows[0].filter(Boolean), want, text);
+  }
   const big = csvRows(Array.from({ length: 300 }, (_, r) => Array.from({ length: 60 }, (_, c) => `${r}.${c}`).join('\t')).join('\n'));
   assert(big.cut && big.rows.length === 200 && big.rows[0].length === 50 && big.rows[199][49] === '199.49');
   const long = (n, start = '') => csvRows(`${start}${'x'.repeat(n - start.length)};b`);

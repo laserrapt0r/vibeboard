@@ -183,6 +183,8 @@ const CUSTOM = {
   octagon: { name: T('Achteck'), poly: [[-0.42, -1], [0.42, -1], [1, -0.42], [1, 0.42], [0.42, 1], [-0.42, 1], [-1, 0.42], [-1, -0.42]], text: [0.1, 0.1, 0.8, 0.8] },
   bubble: {
     name: T('Runde Sprechblase'), size: [200, 150], text: [0.16, 0.1, 0.68, 0.6],
+    // Ellipse in den oberen 82 %, offen zwischen 95° und 120° für die Spitze
+    outline: [...Array.from({ length: 68 }, (_, i) => ((120 + i * 5) * Math.PI) / 180).map((a) => [Math.cos(a), Math.sin(a) * 0.82 - 0.18]), [-0.6, 1]],
     draw(x, y, w, h) {
       const rx = w / 2, ry = h * 0.41, cx = x + rx, cy = y + ry;
       const pt = (deg) => [cx + Math.cos((deg * Math.PI) / 180) * rx, cy + Math.sin((deg * Math.PI) / 180) * ry];
@@ -530,6 +532,40 @@ export function catalogTextBox(kind, x, y, w, h, pad) {
   if (typeof s.text === 'function') return s.text(x, y, w, h);
   const [ix, iy, iw, ih, p = pad] = s.text || [0, 0, 1, 1];
   return { x: x + w * ix + p, y: y + h * iy + p, w: Math.max(4, w * iw - p * 2), h: Math.max(4, h * ih - p * 2) };
+}
+
+/* ---------------- Spiegeln und Drehen (Importe) ---------------- */
+
+const words = (s) => new Set(s.split(' '));
+// Sieht gespiegelt gleich aus: links/rechts bzw. oben/unten
+const EVEN_X = words('rect roundrect ellipse diamond hexagon pill cross octagon doublearrow subprocess fcconnector fcsort fcor fcsum collate preparation triangle trapezoid star cylinder pentagon fcmerge fcextract manualop offpage fcloop');
+const EVEN_Y = words('rect roundrect ellipse diamond hexagon pill cross octagon doublearrow subprocess fcconnector fcsort fcor fcsum collate preparation arrow leftarrow chevron arrowflag braceleft braceright delay directstorage');
+const SQUARE = words('rect roundrect ellipse diamond pill cross octagon fcconnector fcor fcsum'); // auch nach einer Vierteldrehung gleich
+const SIDEWAYS = { arrow: 'leftarrow', leftarrow: 'arrow', braceleft: 'braceright', braceright: 'braceleft' };
+const UPSIDE = { triangle: 'fcmerge', fcextract: 'fcmerge', fcmerge: 'triangle', trapezoid: 'manualop', manualop: 'trapezoid' };
+
+/**
+ * Das Board dreht Formen samt Text, spiegeln kann es sie nicht. Liefert { shape, rotation, ok } für eine Form, die gespiegelt und dann gedreht ist:
+ * um angle Grad, dazu um inner Grad ohne ihren Text. text: Winkel, in dem der Text steht, null ohne Text. ok: false, wenn die Ausrichtung nicht
+ * stimmt; der Text bleibt dann lesbar.
+ */
+export function orient(shape, angle, { inner = 0, flipH = false, flipV = false, text = null } = {}) {
+  let turn = angle + inner;
+  const side = Object.hasOwn(SIDEWAYS, shape) ? SIDEWAYS[shape] : null;
+  let ok = true;
+  // Oben/unten gespiegelt ist links/rechts gespiegelt und halb gedreht
+  if (flipV) [turn, flipH] = [turn + 180, !flipH];
+  if (flipH && !EVEN_X.has(shape)) {
+    if (side) shape = side;
+    else if (EVEN_Y.has(shape)) turn += 180;
+    else ok = false;
+  }
+  const want = text ?? angle, off = (((turn - want) % 360) + 360) % 360;
+  if (off === 0) return { shape, rotation: want, ok };
+  if (off === 180 ? shape === 'parallelogram' || (EVEN_X.has(shape) && EVEN_Y.has(shape)) : off % 90 === 0 && SQUARE.has(shape)) return { shape, rotation: want, ok };
+  if (off === 180 && Object.hasOwn(UPSIDE, shape)) return { shape: UPSIDE[shape], rotation: want, ok };
+  if (off === 180 && Object.hasOwn(SIDEWAYS, shape)) return { shape: SIDEWAYS[shape], rotation: want, ok };
+  return text === null ? { shape, rotation: turn, ok } : { shape, rotation: want, ok: false };
 }
 
 /* ---------------- Pakete ---------------- */

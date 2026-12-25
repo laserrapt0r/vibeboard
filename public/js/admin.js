@@ -68,7 +68,7 @@ function fmtBytes(n) {
     n /= 1024;
     i++;
   }
-  return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
+  return `${n.toFixed(i ? 1 : 0).replace('.', DEC)} ${u[i]}`;
 }
 
 function fmtUptime(s) {
