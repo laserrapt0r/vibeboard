@@ -16,7 +16,7 @@ Ergebnis einer Prüfung aller Eingaben: Texte, Dateien, Anmeldedaten und Antwort
 
 ### Sicherheit
 - Links in E-Mails entstehen nur noch aus einer vollständig geprüften Adresse des Servers. Wer keine öffentliche Adresse eingetragen hat, sollte bald aktualisieren.
-- Dateityp- und Virenprüfung für Bilder sowie Sperren und verborgene Bereiche gelten immer für genau das, was gespeichert wird.
+- Dateityp- und Virenprüfung für Bilder sowie Sperren und verborgene Bereiche gelten immer für genau das, was gespeichert wird. Kommen in einer Anfrage mehrere Bilder zu einem Element vor, wird jedes einzeln beurteilt.
 - Eine neue E-Mail-Adresse bestätigt nur, wer mit dem Konto angemeldet ist oder dessen Kennwort kennt.
 - Konten ohne lokales Kennwort bestätigen heikle Änderungen beim Anmeldedienst.
 - Einladungskennungen und Tickets für den zweiten Faktor stehen nicht mehr in Adressen, die Server protokollieren.
@@ -27,14 +27,17 @@ Ergebnis einer Prüfung aller Eingaben: Texte, Dateien, Anmeldedaten und Antwort
 
 ### Geändert
 - **Retro-Zusammenfassung:** geht an Mitglieder, beachtet abgeschaltete E-Mails und nennt die absendende Person. Zu lange werden mit Meldung abgelehnt statt gekürzt. Je Person höchstens zehnmal je Stunde.
-- Hinweise wie „schreibt …“ erscheinen nur noch von Personen, die bearbeiten dürfen. Titel und Stimmen in der Besprechung stammen vom Server.
+- Hinweise wie „schreibt …“ erscheinen nur noch von Personen, die das Element bearbeiten dürfen. Titel und Stimmen in der Besprechung stammen vom Server.
 - Namen von Konten, Boards, Teams und Ordnern enthalten keine unsichtbaren Zeichen mehr. Vorhandene bleiben, bis sie jemand ändert.
-- Eigene Vorlagen enthalten keine Verweise auf das Herkunfts-Board mehr. Vorlagenlinks beachten einen Inkognito-Modus, der während des Kopierens beginnt.
+- Ein Boardname ohne lesbares Zeichen wird mit Meldung abgelehnt.
+- Eigene Vorlagen, auch bestehende, geben keine Verweise auf das Herkunfts-Board mehr weiter. Vorlagenlinks beachten einen Inkognito-Modus, der während des Kopierens beginnt.
 - Die Anmeldung bei Nextcloud nennt dort den Namen des vibeboard-Kontos.
 
 ### Behoben
 - Bestimmte Zeichen im Boardnamen verhinderten das vollständige Speichern eines Boards.
-- Eine unbrauchbare Änderung brach die übrigen derselben Anfrage ab, ohne dass andere davon erfuhren. Ein fehlerhaftes Element verhindert Export und Einbettung nicht mehr.
+- Eine unbrauchbare Änderung brach die übrigen derselben Anfrage ab, ohne dass andere davon erfuhren. Jetzt gilt der Rest, und ein Hinweis erscheint.
+- Ein fehlerhaftes Element verhindert Export und Einbettung nicht mehr. Der Export nennt, wie viele Elemente fehlen.
+- Beim Import entfällt bei doppelten Kennungen nur das abgelehnte Bild.
 - Ungültige Zeichen und Zahlen führten zu „Interner Serverfehler“.
 - Mehrere gleichzeitige externe Anmeldungen stören sich nicht mehr.
 - Private Nebenadressen aus SCIM ändern die Anmeldeadresse nicht mehr. Ein Tippfehler beim neuen Kennwort verlängert den Link nicht mehr.

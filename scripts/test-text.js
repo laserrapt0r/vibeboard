@@ -555,7 +555,7 @@ class Server {
   assert.strictEqual(R.validFmt([{ p: 0, n: 1, set: { b: null } }]), true);
   // Umgewandelt: Sitzungen ohne passendes Textfeld enden, Getipptes kommt heraus; passende bleiben
   {
-    const { TextSessions: Sessions, fitsText } = await import('../public/js/text-sync.js');
+    const { TextSessions: Sessions, fitsText, worthKeeping } = await import('../public/js/text-sync.js');
     const sent = [], all = new Sessions((m) => sent.push(m), () => 5);
     const s = all.open({ id: 'n', field: 'text' }, 'abc', []);
     s.sync({ seq: 5, text: 'abc', runs: [] });
@@ -566,6 +566,16 @@ class Server {
     assert.strictEqual(all.map.size, 0);
     all.open({ id: 'n', field: 'title' }, 'abc', []);
     assert.strictEqual(all.leave({ id: 'n', type: 'sticky' }), null, 'nichts getippt, nichts mitzunehmen');
+    // Abgelehnte Eingabe: Was dabei verloren geht, bietet der Browser zum Kopieren an, ohne die unbrauchbaren Zeichen
+    const lost = [], typed = all.open({ id: 'm', field: 'text' }, 'abc', []);
+    typed.sync({ seq: 6, text: 'abc', runs: [] });
+    all.onLost = (target, ...rest) => lost.push(worthKeeping(...rest, 20));
+    for (const next of ['abc gut\ud800', 'abc\u0000', 'abc'.repeat(10), 'abcd']) {
+      typed.type(next);
+      typed.sync({ seq: 7, refused: true, text: 'abc', runs: [] });
+      assert.strictEqual(typed.value, 'abc');
+    }
+    assert.deepStrictEqual(lost, [{ text: ' gut', odd: true }, null, { text: 'abc'.repeat(9), odd: false }, null]);
   }
   if (PART === 1) await notes(R, T);
   if (PART === 1) longLists();

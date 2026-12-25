@@ -7063,5 +7063,10 @@
 "Das Token enthält ungültige Zeichen. Bitte trage es neu ein.": "Le jeton contient des caractères non valides. Veuillez le saisir de nouveau.",
 "Die E-Mail geht an alle mit eigenem Zugang zum Board, auch über Team oder Arbeitsbereich. Wer nur über den Link dabei ist, bekommt keine.": "L’e-mail est envoyé à toutes les personnes ayant leur propre accès au tableau, y compris via une équipe ou un espace de travail. Les personnes venues uniquement par le lien ne le reçoivent pas.",
 "Die Zusammenfassung ist zu lang zum Verschicken (höchstens 500 Zeilen und 100.000 Zeichen). Lade sie herunter und verschicke sie als Datei.": "Le résumé est trop long pour être envoyé (500 lignes et 100 000 caractères au maximum). Téléchargez-le et envoyez-le sous forme de fichier.",
-"Server, Port, Benutzer oder Verschlüsselung haben sich geändert. Trage das Kennwort neu ein oder entferne das gespeicherte.": "Le serveur, le port, l'utilisateur ou le chiffrement a changé. Saisissez de nouveau le mot de passe ou supprimez celui qui est enregistré."
+"Server, Port, Benutzer oder Verschlüsselung haben sich geändert. Trage das Kennwort neu ein oder entferne das gespeicherte.": "Le serveur, le port, l'utilisateur ou le chiffrement a changé. Saisissez de nouveau le mot de passe ou supprimez celui qui est enregistré.",
+"Der Inhalt ist zu tief verschachtelt.": "Le contenu est trop profondément imbriqué.",
+"Bitte gib dem Board einen Namen.": "Donne un nom au tableau, s’il te plaît.",
+"Eine Änderung konnte nicht übernommen werden. Du siehst wieder den gültigen Stand.": "Une modification n’a pas pu être appliquée. Tu vois de nouveau l’état valable.",
+"Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.": "Le texte contenait des caractères impossibles à enregistrer. Copie ici ce que tu veux garder.",
+" · Nicht darstellbar und darum ausgelassen: {0}": " · Impossible à afficher, donc omis : {0}"
 }

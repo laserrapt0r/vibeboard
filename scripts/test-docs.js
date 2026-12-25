@@ -3,6 +3,7 @@
 // die Board-Operationen (lib/doc-body.js), im Speicher und ohne Datenbank. Aufruf: npm run test:docs
 process.env.LOG_LEVEL = process.env.LOG_LEVEL || 'silent';
 const assert = require('assert');
+require('./failed-ops');
 const TextOps = require('../public/js/text-ops.js');
 const TextRuns = require('../public/js/text-runs.js');
 const Doc = require('../public/js/doc-format.js');

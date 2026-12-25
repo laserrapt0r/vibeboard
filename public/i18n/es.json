@@ -7063,5 +7063,10 @@
 "Das Token enthält ungültige Zeichen. Bitte trage es neu ein.": "El token contiene caracteres no válidos. Introdúcelo de nuevo.",
 "Die E-Mail geht an alle mit eigenem Zugang zum Board, auch über Team oder Arbeitsbereich. Wer nur über den Link dabei ist, bekommt keine.": "El correo llega a todas las personas con acceso propio al tablero, también a través de un equipo o espacio de trabajo. Quien solo participa mediante el enlace no lo recibe.",
 "Die Zusammenfassung ist zu lang zum Verschicken (höchstens 500 Zeilen und 100.000 Zeichen). Lade sie herunter und verschicke sie als Datei.": "El resumen es demasiado largo para enviarlo (máximo 500 líneas y 100.000 caracteres). Descárgalo y envíalo como archivo.",
-"Server, Port, Benutzer oder Verschlüsselung haben sich geändert. Trage das Kennwort neu ein oder entferne das gespeicherte.": "Han cambiado el servidor, el puerto, el usuario o el cifrado. Vuelve a introducir la contraseña o elimina la guardada."
+"Server, Port, Benutzer oder Verschlüsselung haben sich geändert. Trage das Kennwort neu ein oder entferne das gespeicherte.": "Han cambiado el servidor, el puerto, el usuario o el cifrado. Vuelve a introducir la contraseña o elimina la guardada.",
+"Der Inhalt ist zu tief verschachtelt.": "El contenido está anidado demasiado profundamente.",
+"Bitte gib dem Board einen Namen.": "Pon un nombre al tablero, por favor.",
+"Eine Änderung konnte nicht übernommen werden. Du siehst wieder den gültigen Stand.": "No se pudo aplicar un cambio. Vuelves a ver el estado válido.",
+"Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.": "El texto contenía caracteres que no se pueden guardar. Copia aquí lo que quieras conservar.",
+" · Nicht darstellbar und darum ausgelassen: {0}": " · No se pudo representar y se omitió: {0}"
 }

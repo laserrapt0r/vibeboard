@@ -834,6 +834,7 @@ async function sending(Sync, posts, tick, assert) {
 // am Ende steht dasselbe da, wie wenn jede Änderung sofort und einzeln angekommen wäre.
 async function inOrder(fresh, good, posts, tick, assert) {
   process.env.LOG_LEVEL = 'silent';
+  require('./failed-ops');
   const db = require('../lib/db');
   db.query = async () => ({ rows: [], rowCount: 0 });
   const boards = require('../lib/boards'), TableOps = globalThis.TableOps = require('../public/js/table-ops.js');

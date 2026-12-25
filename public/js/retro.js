@@ -239,9 +239,9 @@ function renderDiscussion() {
   append(dpanel,
     h('div', { class: 'disc-head' }, h('span', { class: 'muted small' }, T`Besprechung · Thema ${d.index + 1} von ${d.topics.length}`),
       h('span', { class: 'spacer' }), steer ? h('button', { class: 'icon-btn small', title: T('Besprechung beenden'), html: ICONS.close, onclick: () => op({ op: 'discussion', action: 'stop' }) }) : null),
-    h('div', { class: 'disc-title' }, h('b', {}, t ? t.title : ''), t && t.votes ? h('span', { class: 'disc-votes' }, T`Stimmen: ${t.votes}`) : null),
+    h('div', { class: 'disc-title' }, h('b', {}, t ? t.title || T('Thema') : ''), t && t.votes ? h('span', { class: 'disc-votes' }, T`Stimmen: ${t.votes}`) : null),
     h('ol', { class: 'disc-list' }, d.topics.map((x, i) => h('li', { class: (i === d.index ? 'current ' : '') + (d.done.includes(x.id) ? 'done' : '') },
-      steer ? h('button', { type: 'button', onclick: () => gotoTopic(i, false) }, x.title) : x.title))),
+      steer ? h('button', { type: 'button', onclick: () => gotoTopic(i, false) }, x.title || T('Thema')) : x.title || T('Thema')))),
     roman && (roman.open || Object.keys(roman.votes || {}).length) ? h('div', { class: 'disc-roman' },
       h('span', {}, roman.open ? T('Weiter über dieses Thema sprechen?') : T('Ergebnis:')),
       [['up', '👍', T('Weiter')], ['side', '✋', T('Egal')], ['down', '👎', T('Nächstes Thema')]].map(([k, e, l]) => h('button', {
