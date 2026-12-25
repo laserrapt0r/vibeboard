@@ -35,7 +35,7 @@ const openBoard = async (p, url) => {
   await p.goto(url, { waitUntil: 'load' });
   await loaded(p);
 };
-const waitText = (p, text, timeout = 10000) => p.waitForFunction((t) => document.body.innerText.includes(t), { timeout }, text);
+const waitText = (p, text, timeout = 10000) => p.waitForFunction((t) => document.body?.innerText.includes(t), { timeout }, text);
 const text = (p) => p.evaluate(() => document.body.innerText);
 const app = (p, key) => p.evaluate(async (key) => (await import('/js/core.js')).app[key], key);
 const waitApp = (p, key, value) => p.waitForFunction((key, value) => import('/js/core.js').then((m) => m.app[key] === value, () => false), { timeout: 10000 }, key, value);

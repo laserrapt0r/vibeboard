@@ -32,7 +32,7 @@ const openBoard = async (p, url) => {
   await p.goto(url, { waitUntil: 'load' });
   await p.waitForFunction(async () => (await import('/js/core.js')).app.loaded === true, { timeout: 15000 });
 };
-const waitText = (p, text, timeout = 8000) => p.waitForFunction((t) => document.body.innerText.includes(t), { timeout }, text);
+const waitText = (p, text, timeout = 8000) => p.waitForFunction((t) => document.body?.innerText.includes(t), { timeout }, text);
 
 (async () => {
   const b = await launch();
@@ -128,12 +128,12 @@ const waitText = (p, text, timeout = 8000) => p.waitForFunction((t) => document.
     })(),
   ]);
   popup.on('pageerror', (e) => errs.push('Vortragsfenster: ' + e.message));
-  await popup.waitForFunction(() => document.body.innerText.includes('ergänzt'), { timeout: 8000 });
+  await popup.waitForFunction(() => document.body?.innerText.includes('ergänzt'), { timeout: 8000 });
   const first = await popup.evaluate(() => ({ text: document.body.innerText, bold: !!document.querySelector('.speaker-notes-text b'), padding: getComputedStyle(document.querySelector('.speaker-view')).paddingLeft }));
   ok(first.text.includes('1 / 2') && first.text.includes('Einstieg') && first.text.includes('Als Nächstes: Ausblick'), 'Vortragsfenster: Folie, Nummer und nächste Folie', first);
   ok(!first.bold && first.text.includes('<b>Ziel</b>') && first.padding === '28px', 'Vortragsfenster: Text bleibt Text, Gestaltung geladen', first);
   await popup.keyboard.press('ArrowRight');
-  await popup.waitForFunction(() => document.body.innerText.includes('2 / 2'), { timeout: 5000 });
+  await popup.waitForFunction(() => document.body?.innerText.includes('2 / 2'), { timeout: 5000 });
   ok(await A.evaluate(() => document.getElementById('present-bar').innerText.includes('2 / 2')), 'Pfeiltaste im Vortragsfenster blättert auf dem Board');
   // Cleo sieht zu: keine Notizen, kein Knopf, der Server lehnt ab
   await openBoard(C, url);
@@ -142,7 +142,7 @@ const waitText = (p, text, timeout = 8000) => p.waitForFunction((t) => document.
   const closed = new Promise((r) => popup.once('close', () => r(true)));
   // Neu geladen füllt sich das Fenster wieder, von Hand geschlossen läuft die Präsentation weiter
   await popup.reload();
-  await popup.waitForFunction(() => document.body.innerText.includes('2 / 2'), { timeout: 5000 });
+  await popup.waitForFunction(() => document.body?.innerText.includes('2 / 2'), { timeout: 5000 });
   ok(true, 'Vortragsfenster nach dem Neuladen wieder gefüllt');
   // Das Fenster schließt sich schon beim Drücken, das Loslassen der Taste kommt nicht mehr an
   await popup.keyboard.press('Escape').catch(() => {});
