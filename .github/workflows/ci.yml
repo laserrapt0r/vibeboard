@@ -145,7 +145,13 @@ jobs:
           grep -q 'port: 3128, protocol: TCP' out/voll.yaml
           $helm template vb /deploy/helm/vibeboard --set publicUrl=https://board.example.org --set postgres.enabled=false --set postgres.external.host=db --set clamav.enabled=false --set auth.existingSecret=s > out/extern.yaml
           $helm template vb /deploy/helm/vibeboard --set publicUrl=https://board.example.org --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gw' > out/gateway.yaml
-          docker run --rm -v $PWD/out:/in:ro ghcr.io/yannh/kubeconform:v0.6.7@sha256:0925177fb05b44ce18574076141b5c3d83235e1904d3f952182ac99ddc45762c -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0 /in
+          # Die Schemata kommen aus dem Netz: Was schon da ist, bleibt liegen, der Rest folgt im nächsten Versuch. Echte Fehler scheitern auch dann.
+          mkdir -m 777 schemas
+          for i in 1 2 3 4; do
+            docker run --rm -v $PWD/out:/in:ro -v $PWD/schemas:/schemas ghcr.io/yannh/kubeconform:v0.6.7@sha256:0925177fb05b44ce18574076141b5c3d83235e1904d3f952182ac99ddc45762c -cache /schemas -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0 /in && break
+            [ $i = 4 ] && exit 1
+            sleep $((i * 15))
+          done
 
   docker:
     name: Docker-Image
