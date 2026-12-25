@@ -1858,8 +1858,8 @@ async function documents(people) {
   check(quiet.status === 200 && !/editor/.test((await get(viewer)).text), `Dokumente: im Inkognito-Modus → ${quiet.status} ${quiet.text.slice(0, 200)}`);
   await ops(owner, { op: 'incognito', active: false });
   check((await put(editor, `${body.text} zu spät`, await cur(), { incognito: true })).text.includes('"incognito_over"') && !(await get(viewer)).text.includes('zu spät'), 'Dokumente: nach dem Inkognito-Modus ohne Namen geändert');
-  const bad = await editor.call('PUT', `${url}/docs/d1`, { text: body.text, runs: [{ s: 0, e: 4, l: 'https://a.example/x\u0000y' }], rev: await cur() });
-  check(bad.status === 400, `Dokumente: Link mit ungültigem Zeichen → ${bad.status}`);
+  const odd = await editor.call('PUT', `${url}/docs/d1`, { text: `${body.text} im Modus`, runs: [{ s: 0, e: 4, l: 'https://a.example/x\u0000y' }], rev: await cur() });
+  check(odd.status === 200 && JSON.stringify((await editor.json('GET', `${url}/docs/d1`)).runs) === '[{"s":0,"e":4,"l":"https://a.example/xy"}]', `Dokumente: Link mit ungültigem Zeichen → ${odd.status} ${odd.text.slice(0, 200)}`);
   // Suche findet den Text, aber nur für die, die ihn sehen
   let found = '';
   for (let i = 0; i < 40 && !found.includes(id); i++) {
@@ -4925,7 +4925,7 @@ async function cameraRecordings(people) {
   const { id: rid } = (await send(commenter, film, { title: ' Rund\u0000gang\u202e ' })).body;
   const rec = `${url}/recordings/${rid}`, media = `${rec}/audio`, entry = async () => (await owner.json('GET', `${url}/recordings`)).recordings.find((x) => x.id === rid);
   const listed = await entry();
-  check(listed && listed.title === 'Rund gang' && listed.hasCamera && listed.hasAudio && listed.canCut && !listed.shortened && listed.durationMs === 6000, `Kamerabild: Liste → ${JSON.stringify(listed)}`);
+  check(listed && listed.title === 'Rundgang' && listed.hasCamera && listed.hasAudio && listed.canCut && !listed.shortened && listed.durationMs === 6000, `Kamerabild: Liste → ${JSON.stringify(listed)}`);
   for (const p of [owner, editor, commenter, viewer, guest]) {
     const got = await range(p, media, 'bytes=0-99');
     check(got.status === 206 && got.body.length === 100 && /^video\/webm/.test(got.head.get('content-type')) && got.head.get('content-disposition') === 'attachment' && /sandbox/.test(got.head.get('content-security-policy')), `Kamerabild: ${p.name} sieht es nicht → ${got.status}`);
