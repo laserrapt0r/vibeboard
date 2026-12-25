@@ -16,7 +16,13 @@
     return nums.length ? Math.round(nums.reduce((s, n) => s + n, 0) * 100) / 100 : null;
   }
 
-  const api = { WORDS, DONE, pointsSum };
+  // Zahl aus einer nach Fälligkeit gekürzten Liste offener Aufgaben: „+“, wenn alle gelieferten dazugehören, denn dann können weitere folgen
+  const countOf = (open, fits, cut) => {
+    const n = open.filter(fits).length;
+    return cut && n && n === open.length ? `${n}+` : n;
+  };
+
+  const api = { WORDS, DONE, pointsSum, countOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.CardStatus = api; // auch in Node: Module des Browsers laufen dort in den Tests
 })(typeof globalThis !== 'undefined' ? globalThis : this);

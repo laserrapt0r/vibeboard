@@ -1346,12 +1346,37 @@ async function figureCases() {
   }
 
   // Ohne ICU-Regeln bleibt die bisherige Reihenfolge, statt dass jede Liste scheitert
-  const { detect, byName } = real('lib/collate.js');
+  const { detect, byName, compareNames } = real('lib/collate.js');
   assert.strictEqual(byName('t.name'), 'lower(t.name)');
   await detect(async () => ({ rows: [{ ok: true }] }));
   assert.strictEqual(byName('t.name'), 'lower(t.name) COLLATE "und-x-icu"');
   await detect(async () => { throw Object.assign(new Error('collation does not exist'), { code: '42704' }); });
   assert.strictEqual(byName('t.name'), 'lower(t.name)');
+  // Eine Störung beim Start ist kein Nein: Es wird erneut gefragt
+  let asked = 0;
+  await detect(async () => {
+    if (++asked === 1) throw Object.assign(new Error('timeout'), { code: '57014' });
+    return { rows: [{ ok: true }] };
+  }, 5);
+  assert.strictEqual(byName('t.name'), 'lower(t.name)');
+  for (let i = 0; i < 200 && asked < 2; i++) await new Promise((done) => setTimeout(done, 10));
+  assert.strictEqual(byName('t.name'), 'lower(t.name) COLLATE "und-x-icu"');
+  await detect(async () => { throw Object.assign(new Error('collation does not exist'), { code: '42704' }); });
+  assert.deepStrictEqual(real('lib/i18n.js').run('de', () => ['Zoo', 'Ärzte', 'Amt'].sort(compareNames)), ['Amt', 'Ärzte', 'Zoo']);
+
+  // Verborgenes verdrängt nichts Sichtbares: weiterlesen, bis genug da ist, aber nicht mehr als nötig und nicht endlos
+  const { takeVisible, PASSES } = real('lib/take-visible.js');
+  let passes = 0;
+  const visible = (from) => async (part) => { passes++; return part.filter((n) => n >= from); };
+  const all = Array.from({ length: 500 }, (_, i) => i);
+  assert.deepStrictEqual(await takeVisible(all, 10, visible(35)), [35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
+  assert.strictEqual(passes, 5);
+  passes = 0;
+  assert.deepStrictEqual([(await takeVisible(all, 10, visible(0))).length, passes], [10, 1]);
+  passes = 0;
+  assert.deepStrictEqual([await takeVisible(all, 10, visible(500)), passes], [[], PASSES]);
+  assert.deepStrictEqual(await takeVisible([1, 2, 3], 10, visible(2)), [2, 3]);
+  assert.deepStrictEqual(await takeVisible([], 10, visible(0)), []);
 
   const read = fs.readFileSync;
   const used = (files) => {

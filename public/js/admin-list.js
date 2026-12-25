@@ -18,6 +18,7 @@ const query = (params) => new URLSearchParams(Object.entries(params).filter(([, 
 /**
  * Zeilen bis goal laden, an have anschließend. Verschiebt sich dazwischen die Reihenfolge (ein Board wird gespeichert und springt nach vorn), fiele sonst
  * eine Zeile zwischen zwei Seiten hindurch: Jede Seite beginnt darum mit der letzten bekannten Zeile. Steht dort eine andere, geht es von vorn los.
+ * Heben sich zwei Änderungen auf (eine geladene Zeile fällt weg, eine ungeladene springt nach vorn), fällt das erst beim nächsten Laden auf.
  * page(limit, offset): { items, total }, current(): gilt die Suche noch? Ergebnis { rows, total } oder null
  */
 export async function collectRows(page, have, goal, current = () => true) {

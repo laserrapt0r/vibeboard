@@ -434,9 +434,9 @@ async function cutLists({ check, make, db, ownBoard, admin, PASSWORD }) {
   let mine = await p.json('GET', '/api/tasks');
   const open = mine.tasks.filter((t) => !t.title.startsWith('fertig')).map((t) => t.title).join();
   check(open === 'faellig,spaeter,ohne' && mine.tasks.length === 503 && mine.cut.done && !mine.cut.open, `Aufgaben: ${open} von ${mine.tasks.length}, ${JSON.stringify(mine.cut)}`);
-  // Verborgene Karten zählen für den Hinweis nicht, auch wenn es viele sind
+  // Verborgene Karten zählen für den Hinweis nicht und verdrängen nichts, auch wenn es viele sind und sie früher fällig wären
   const { id, url } = await ownBoard(mate, 'Verdeckt', [{ id: 'zu', type: 'frame', x: 0, y: 0, w: 900, h: 900, title: 'Zu', concealed: true, z: 1 },
-    ...Array.from({ length: 510 }, (_, i) => card('GEHEIM' + i, { x: 100, y: 100, due: '2019-01-01' })), card('sichtbar', { x: 3000 })]);
+    ...Array.from({ length: 1100 }, (_, i) => card('GEHEIM' + i, { x: 100, y: 100, due: '2019-01-01' })), card('sichtbar', { x: 3000 })]);
   await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'viewer')`, [id, p.uid]);
   mine = await p.json('GET', '/api/tasks');
   check(!mine.cut.open && mine.tasks.some((t) => t.title === 'sichtbar') && mine.tasks.some((t) => t.title === 'faellig') && !JSON.stringify(mine).includes('GEHEIM'), `Aufgaben: Verborgenes → ${JSON.stringify(mine.cut)}`);

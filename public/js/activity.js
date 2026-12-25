@@ -192,7 +192,8 @@ app.on('loaded', async () => {
   if (!n) return;
   const bar = h('div', { class: 'panel since-banner' },
     h('span', { html: ICONS.activity }),
-    h('span', {}, n === 1 ? T('1 Element wurde seit deinem letzten Besuch von anderen geändert.') : pages.partial() ? T`Mehr als ${n} Elemente wurden seit deinem letzten Besuch von anderen geändert.` : T`${n} Elemente wurden seit deinem letzten Besuch von anderen geändert.`),
+    h('span', {}, pages.partial() ? (n === 1 ? T('Mindestens 1 Element wurde seit deinem letzten Besuch von anderen geändert.') : T`Mindestens ${n} Elemente wurden seit deinem letzten Besuch von anderen geändert.`)
+      : n === 1 ? T('1 Element wurde seit deinem letzten Besuch von anderen geändert.') : T`${n} Elemente wurden seit deinem letzten Besuch von anderen geändert.`),
     h('button', { class: 'btn small primary', onclick: () => {
       highlight = true;
       showSidePanel('activity');

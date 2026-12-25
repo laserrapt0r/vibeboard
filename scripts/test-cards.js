@@ -26,7 +26,10 @@ require('./dom-stub');
   /* ---- Karten aus CSV (public/js/card-import.js) ---- */
   {
     const { cardsFromRows, normDate, dateOrder, fieldInput, typedNumber } = await import('../public/js/card-import.js');
-    const { pointsSum } = globalThis.CardStatus;
+    const { pointsSum, countOf } = globalThis.CardStatus;
+    // Gekürzte Liste: „+“ nur, wenn hinter der Grenze weitere passende stehen können
+    const late = (t) => t < 3;
+    same([countOf([1, 2], late, true), countOf([1, 2], late, false), countOf([1, 5], late, true), countOf([5], late, true), countOf([], late, true)], ['2+', 2, 1, 0, 0]);
     const months = { de: 'Januar Februar März April Mai Juni Juli August September Oktober November Dezember', en: 'January February March April May June July August September October November December',
       es: 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre', fr: 'janvier février mars avril mai juin juillet août septembre octobre novembre décembre' };
     for (const [l, names] of Object.entries(months)) names.split(' ').forEach((n, i) => same(normDate(`12 ${n} 2026`), `2026-${String(i + 1).padStart(2, '0')}-12`, `${l}: ${n}`));
@@ -321,6 +324,14 @@ require('./dom-stub');
     const r = activityPages(ask, () => seen);
     await r.refresh();
     assert.ok(r.partial() && r.items.length <= 2200, 'Grenze: als unvollständig gemeldet');
+    // Genau so viele, wie der Server hält, oder ein Besuch vor seiner Frist: Älteres kann schon gelöscht sein
+    for (const [n, days, want] of [[2000, 1, true], [1999, 1, false], [5, 91, true], [5, 89, false]]) {
+      seen = Date.now() - days * 86400000;
+      all = Array.from({ length: n }, (_, i) => ({ id: String(n - i), at: seen + n - i }));
+      const t = activityPages(ask, () => seen);
+      await t.refresh();
+      assert.ok(t.complete && t.items.length === n && t.partial() === want, `${n} Einträge, letzter Besuch vor ${days} Tagen`);
+    }
     broken = true;
     const s = activityPages(ask);
     await assert.rejects(s.refresh());

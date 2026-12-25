@@ -289,6 +289,10 @@ async function inMemory({ board, person, send, card, frame }) {
       // Ausgewählt ist Anna, da steht aber ein längerer Name: Niemand fällt still aus. Eine Auswahl gilt auch mit angehängtem Buchstaben.
       ['@Anna Müller', ['1'], '1,2'], ['@Annas Idee', ['1'], '1'], ['@Kim Lee', ['8'], '8'], ['ohne', ['1'], ''], ['@', ['1'], ''],
     ]) assert.strictEqual(told(text, picked), want, `${text} [${picked}]`);
+    // Ausgewählte stehen vorn, auch wenn sie zuletzt im Text kommen: Beim Begrenzen fallen sie nicht weg
+    const crowd = [...Array.from({ length: 60 }, (_, i) => ({ id: `t${i}`, displayName: `Gast ${i}x` })), { id: 'k1', displayName: 'Kim' }, { id: 'k2', displayName: 'Kim' }];
+    const order = [...mentionedIds(`${crowd.slice(0, 60).map((c) => '@' + c.displayName).join(' ')} @Kim`, crowd, ['k2'])];
+    assert.ok(order.length === 61 && order[0] === 'k2', 'Ausgewählte zuerst');
     const many = Array.from({ length: 500 }, (_, i) => ({ id: String(i), displayName: `Person ${i} ${'x'.repeat(i % 60)}` })), since = performance.now();
     mentionedIds('@person '.repeat(3000), many);
     assert.ok(performance.now() - since < 1500, 'viele „@“ und viele Personen');

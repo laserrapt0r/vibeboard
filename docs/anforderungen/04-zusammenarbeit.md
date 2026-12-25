@@ -135,7 +135,7 @@
   - Geändert in 4.55.3: E-Mails und Webhook-Aufrufe laufen über eine begrenzte Warteschlange. E-Mails zum eigenen Konto, etwa zum Zurücksetzen des Kennworts, gehen vor. Löst eine Person in einer Stunde Meldungen an mehr als 2000 Empfänger aus, stehen weitere nur in der Glocke. Die Warteschlange liegt im Arbeitsspeicher und übersteht keinen Neustart ([REQ-OPS-009](14-betrieb-versionierung.md)).
   - Geändert in 4.55.7: Für E-Mails zum eigenen Konto bleibt auch dann Platz, wenn die Warteschlange mit Meldungen voll ist.
   - Geändert in 4.55.3: Für die Meldungen in der Glocke lädt der Server keine Boards mehr. Was jemand sehen darf, entscheidet dieselbe Regel wie bei geöffneten Boards.
-  - Geändert in 4.56.1: Je „@“ zählt der längste passende Name: „@Anna Müller“ benachrichtigt nicht auch Anna. Bei gleichen Namen gilt die Auswahl. Die Zahl an der Glocke lässt auch ältere ungelesene Hinweise weg, deren Element die Person nicht sehen darf.
+  - Geändert in 4.56.1: Je „@“ zählt der längste passende Name: „@Anna Müller“ benachrichtigt nicht auch Anna. Bei gleichen Namen gilt die Auswahl; Ausgewählte zählen zuerst, wenn die Grenze der Empfänger greift. Die Zahl an der Glocke lässt auch ältere ungelesene Hinweise weg, deren Element die Person nicht sehen darf.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -151,7 +151,7 @@
   - Geändert in 4.55.1: Was später verborgen wird, verliert seinen Auszug im Verlauf, auch in schon gespeicherten Einträgen. Gäste erhalten keine Kennungen anderer Personen.
   - Geändert in 4.55.2: Einträge, die sich wegen einer Störung der Datenbank nicht speichern lassen, versucht der Server weiter zu speichern.
   - Geändert in 4.55.3: Einträge werden je Board und in Stapeln gespeichert. Viele Änderungen auf einem Board verzögern andere Boards nicht.
-  - Geändert in 4.56.1: Der Hinweis zählt alle Änderungen seit dem letzten Besuch, nicht nur die der neuesten 60 Einträge; reicht der Verlauf nicht so weit, nennt er „mehr als“. Kommen viele Einträge dazu, bleibt im Verlauf keine Lücke.
+  - Geändert in 4.56.1: Der Hinweis zählt alle Änderungen seit dem letzten Besuch, nicht nur die der neuesten 60 Einträge; reicht der Verlauf nicht so weit, auch weil er gekürzt wurde, nennt er „mindestens“. Kommen viele Einträge dazu, bleibt im Verlauf keine Lücke.
 
 ### REQ-COLLAB-012 Geführte Aufzeichnungen (Rundgänge)
 - **Seit:** 3.7.0 · **Priorität:** Kann · **Status:** umgesetzt
