@@ -17,7 +17,7 @@ async function main() {
   try {
     info = await api('/api/guest/' + encodeURIComponent(token));
   } catch (e) {
-    info = { valid: false, error: e.message };
+    info = { valid: false, error: e.message, retry: true };
   }
   card.innerHTML = '';
   card.append(brand());
@@ -26,8 +26,13 @@ async function main() {
     card.append(h('h1', {}, T('Gastzugang beendet')), h('p', { class: 'muted' }, T('Du wurdest abgemeldet, weil länger nichts geschehen ist. Deine Beiträge bleiben auf dem Board. Zum Weitermachen öffne den Gastlink erneut.')));
     return;
   }
+  // Der Server hat den Link nicht geprüft: Er kann noch gültig sein
+  if (info.retry) {
+    card.append(h('h1', {}, T('Der Link ließ sich nicht prüfen')), h('p', { class: 'muted' }, info.error), h('button', { type: 'button', class: 'btn primary', onclick: () => location.reload() }, T('Erneut versuchen')));
+    return;
+  }
   if (!info.valid) {
-    card.append(h('h1', {}, T('Link nicht gültig')), h('p', { class: 'muted' }, info.error || T('Dieser Gastlink ist abgelaufen, wurde gesperrt oder der Gastzugang ist abgeschaltet. Bitte frage die Person, die dir den Link geschickt hat, nach einem neuen.')));
+    card.append(h('h1', {}, T('Link nicht gültig')), h('p', { class: 'muted' }, T('Dieser Gastlink ist abgelaufen, wurde gesperrt oder der Gastzugang ist abgeschaltet. Bitte frage die Person, die dir den Link geschickt hat, nach einem neuen.')));
     return;
   }
   // Schon über diesen Link beigetreten: direkt zum Board

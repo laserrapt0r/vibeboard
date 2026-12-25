@@ -16,6 +16,7 @@
   - Geändert in 4.27.0: Das Suchfeld findet auch Inhalte der Boards ([REQ-BOARD-020](#req-board-020-suche-in-board-inhalten)).
   - Geändert in 4.40.0: Mehrere Boards lassen sich gemeinsam ordnen ([REQ-BOARD-024](#req-board-024-mehrere-boards-gemeinsam-ordnen)). Dazu kommen eine Listenansicht und die Sortierung nach dem letzten Besuch ([REQ-BOARD-025](#req-board-025-liste-und-sortierung)) sowie Beschreibung, Symbol und Status ([REQ-BOARD-026](#req-board-026-beschreibung-symbol-und-status)).
   - Geändert in 4.55.3: Gewöhnliche Boards lassen sich weiter sofort duplizieren. Ab 5000 Elementen oder 20 MB samt Dateien wartet die Kopie, bis einer von zwei Plätzen frei ist.
+  - Geändert in 4.55.5: Scheitert ein Abruf, bleiben Boards, Aufgaben, Einladungen und Papierkorb stehen, wie sie waren. War noch nichts geladen, steht die Meldung mit „Erneut versuchen“ an der Stelle der Liste. „Meine Aufgaben“ zeigt mehr als 200 Einträge über „Weitere anzeigen“. Der Wechsel zu Start, Aufgaben, Papierkorb oder einem Arbeitsbereich leert das Suchfeld.
 
 ### REQ-BOARD-002 Besitz und Rollen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -313,6 +314,7 @@
   - Verwaltet die erstellende Person das Team nicht mehr (herabgestuft, entfernt, gesperrt, Admin-Rolle verloren, auch über SCIM oder eine Gruppe des Anmeldedienstes), ist der Link endgültig widerrufen. Bekommt sie das Recht zurück, lebt er nicht wieder auf. Abschalten durch die Administration widerruft nach einer Rückfrage alle Links; Einschalten belebt sie nicht wieder.
   - Ungültige, abgelaufene, verbrauchte und widerrufene Links erhalten dieselbe Antwort.
   - Anlegen, Widerrufen und Beitreten stehen im Sicherheitsprotokoll.
+  - Geändert in 4.55.5: Kann der Server den Link gerade nicht prüfen, bleibt er im Tab bekannt und die Seite bietet einen neuen Versuch an.
 
 ### REQ-BOARD-024 Mehrere Boards gemeinsam ordnen
 - **Seit:** 4.40.0 · **Priorität:** Soll · **Status:** umgesetzt

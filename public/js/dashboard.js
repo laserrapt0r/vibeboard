@@ -17,13 +17,17 @@ import { openBoardInfo, statusTag } from './board-info.js';
 import { STATUS } from './board-status.js';
 import { classTag } from './board-class.js';
 import { loadFeed } from './feed.js';
-import { newWorkspace, renderWorkspace } from './workspaces.js';
+import { askName, newWorkspace, renderWorkspace } from './workspaces.js';
 import { showGaps } from './json-file.js';
+import { keepFocus } from './keep-focus.js';
 import './open-link.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
 let data = { owned: [], shared: [], teams: [], workspaces: [], folderList: [] };
 let loaded = false; // vorher ist nicht bekannt, welche Teams und Ordner es gibt
+const trouble = {}; // warum Boards, Aufgaben oder Papierkorb noch nie ankamen. Danach gilt bei Fehlern der letzte Stand weiter.
+const pending = (what, retry) => h('div', { class: 'dash-empty', 'data-pending': what }, trouble[what]
+  ? [h('p', {}, trouble[what]), h('button', { class: 'btn', 'data-focus': 'retry:' + what, onclick: () => retry() }, T('Erneut versuchen'))] : T('Wird geladen …'));
 // Ansicht: start | tasks | all | favorites | mine | shared | archive | trash | folder (id) | team (id, optional mit Ordner im Team) | workspace (id)
 const linkedWorkspace = () => location.hash.match(/^#arbeitsbereich-(\d{1,18})$/)?.[1];
 let view = linkedWorkspace() ? { kind: 'workspace', id: linkedWorkspace() } : location.hash === '#aufgaben' ? { kind: 'tasks' } : location.hash === '#einladungen' ? { kind: 'start' } : loadPref('dashView', { kind: 'start' });
@@ -46,30 +50,31 @@ async function load(quiet) {
     if (mine < shown) return;
     shown = mine;
     data = got;
+    loaded = true;
     // Nur beim ersten Laden: Eine gerade getroffene Wahl überschreibt das regelmäßige Neuladen sonst mit dem alten Stand
     if (!prefs) {
       prefs = data.prefs;
       document.getElementById('dash-sort').value = prefs.sort;
     }
   } catch (e) {
-    toast(T('Boards konnten nicht geladen werden: ') + e.message);
+    trouble.boards = T('Boards konnten nicht geladen werden: ') + e.message;
+    toast(trouble.boards);
   }
-  loaded = true;
   render();
 }
 
 /* Meine Aufgaben: Karten aller zugänglichen Boards, die mir zugewiesen sind */
 const DONE_RE = /^(fertig|erledigt|done|geschlossen|closed|abgeschlossen|resolved|gelöst|übernommen|completed|finished|hecho|terminado|completado|cerrado|resuelto|transferido|terminé|fait|fermé|résolu|reporté|carried over|terminée|terminada|hecha|fermée|cerrada|completada|resuelta|résolue|reportée|transferida)$/i;
 const PRIO = { critical: ['⏫', T('Kritisch'), '#e03131'], high: ['▲', T('Hoch'), '#f08c00'], medium: ['■', T('Mittel'), '#1971c2'], low: ['▼', T('Niedrig'), '#868e96'] };
-let tasks = [];
+let tasks = [], tasksKnown = false;
 let reviews = []; // Prüfungen, die auf mich warten
 
 async function loadTasks(quiet) {
   try {
     ({ tasks, reviews } = await api('/api/tasks', { quiet }));
-  } catch {
-    tasks = [];
-    reviews = [];
+    tasksKnown = true;
+  } catch (e) {
+    trouble.tasks = e.message;
   }
   render();
 }
@@ -85,7 +90,7 @@ let taskFilter = loadPref('dashTaskFilter', 'open');
 function taskItem(t) {
   const overdue = t.due && t.due < todayStr() && !DONE_RE.test(t.status);
   const p = PRIO[t.priority];
-  return h('a', { class: 'my-task', href: `/board/${encodeURIComponent(t.boardId)}#el=${encodeURIComponent(t.id)}` },
+  return h('a', { class: 'my-task', 'data-focus': `task:${t.boardId}:${t.id}`, href: `/board/${encodeURIComponent(t.boardId)}#el=${encodeURIComponent(t.id)}` },
     h('span', { class: 'task-color', style: { background: t.color } }),
     h('span', { class: 'task-main' },
       h('span', { class: 'task-title' }, t.comment ? '💬 ' : '', t.key ? h('span', { class: 'muted' }, t.key + ' ') : null, t.title || T('Ohne Titel')),
@@ -100,7 +105,7 @@ function taskItem(t) {
 
 function reviewItem(r) {
   const overdue = r.due && r.due < todayStr();
-  return h('a', { class: 'my-task', href: `/board/${encodeURIComponent(r.boardId)}#review=${encodeURIComponent(r.elementId)}` },
+  return h('a', { class: 'my-task', 'data-focus': `review:${r.boardId}:${r.elementId}`, href: `/board/${encodeURIComponent(r.boardId)}#review=${encodeURIComponent(r.elementId)}` },
     h('span', { class: 'task-color', style: { background: '#f59f00' } }),
     h('span', { class: 'task-main' },
       h('span', { class: 'task-title' }, r.title || T('Ohne Titel')),
@@ -110,14 +115,19 @@ function reviewItem(r) {
         r.due ? h('span', { class: overdue ? 'overdue' : '' }, '📅 ' + new Date(r.due + 'T00:00').toLocaleDateString(LOCALE)) : null)));
 }
 
-function renderTasks() {
+const TASK_STEP = 200;
+let taskLimit = TASK_STEP;
+
+const renderTasks = () => keepFocus(document.getElementById('dash-tasks-view'), drawTasks);
+function drawTasks() {
   const open = openTasks(), overdue = overdueTasks();
-  document.getElementById('dash-tasks-count').textContent = T`${open.length} offen${overdue.length ? T` · ${overdue.length} überfällig` : ''}`;
+  document.getElementById('dash-tasks-count').textContent = !tasksKnown ? '' : T`${open.length} offen${overdue.length ? T` · ${overdue.length} überfällig` : ''}`;
   const seg = document.getElementById('dash-tasks-filter');
   seg.innerHTML = '';
   for (const [k, l] of [['open', T('Offen')], ['overdue', T('Überfällig')], ['done', T('Erledigt')], ['all', T('Alle')]]) {
-    seg.append(h('button', { class: 'btn small' + (taskFilter === k ? ' active' : ''), onclick: () => {
+    seg.append(h('button', { class: 'btn small' + (taskFilter === k ? ' active' : ''), 'data-focus': 'filter:' + k, 'aria-pressed': String(taskFilter === k), onclick: () => {
       taskFilter = k;
+      taskLimit = TASK_STEP;
       savePref('dashTaskFilter', k);
       renderTasks();
     } }, l));
@@ -126,6 +136,7 @@ function renderTasks() {
   const list = [...pick].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.title.localeCompare(b.title));
   const box = document.getElementById('dash-tasks');
   box.innerHTML = '';
+  if (!tasksKnown) return box.append(pending('tasks', loadTasks));
   if (reviews.length) {
     box.append(h('section', { id: 'dash-reviews', class: 'my-task-group' }, h('h3', {}, T('Zu prüfen')), reviews.map(reviewItem)));
   }
@@ -134,7 +145,15 @@ function renderTasks() {
       ? T('Dir ist noch nichts zugewiesen. Hier erscheinen Karten mit deinem Namen als Zuständigkeit und Kommentare, die dir zugewiesen wurden – aus allen Boards.')
       : taskFilter === 'open' ? T('Keine offenen Aufgaben – alles erledigt. 🎉') : T('Keine Aufgaben für diesen Filter.')));
   }
-  for (const t of list.slice(0, 200)) box.append(taskItem(t));
+  for (const t of list.slice(0, taskLimit)) box.append(taskItem(t));
+  const from = taskLimit;
+  if (list.length > from) {
+    box.append(h('button', { class: 'btn', id: 'dash-tasks-more', 'data-focus': 'more-tasks', onclick: () => {
+      taskLimit += TASK_STEP;
+      renderTasks();
+      box.querySelectorAll(':scope > .my-task')[from]?.focus({ preventScroll: true });
+    } }, T`Weitere anzeigen (${list.length - from})`));
+  }
 }
 
 // Vorschaubild gleich beim Anlegen erzeugen – sonst entstünde es erst im Board (und nicht, wenn man sofort zurückgeht).
@@ -218,13 +237,14 @@ async function loadInvitations(quiet) {
   try {
     invitations = (await api('/api/team-invitations', { quiet })).invitations;
   } catch {
-    invitations = [];
+    /* der letzte Stand gilt weiter, die nächste Auffrischung folgt von selbst */
   }
   renderInvitations();
   renderNav();
 }
 
-function renderInvitations() {
+const renderInvitations = () => keepFocus(document.getElementById('dash-invites'), drawInvitations);
+function drawInvitations() {
   const box = document.getElementById('dash-invites');
   box.innerHTML = '';
   for (const i of invitations) {
@@ -232,6 +252,7 @@ function renderInvitations() {
       try {
         await api(`/api/team-invitations/${i.teamId}/${accept ? 'accept' : 'decline'}`, { method: 'POST' });
         toast(accept ? T`Du bist jetzt im Team „${i.teamName}“` : T('Einladung abgelehnt'));
+        invitations = invitations.filter((x) => x.teamId !== i.teamId); // erledigt, auch wenn der Abruf danach scheitert
         await loadInvitations();
         await load();
         refreshBell();
@@ -244,12 +265,13 @@ function renderInvitations() {
     box.append(h('div', { class: 'invite-card', role: 'group', 'aria-label': T`Einladung in ${i.teamName}` },
       h('span', { class: 'nav-icon', html: ICONS.team }),
       h('span', { class: 'invite-text' }, h('b', {}, i.by || T('Jemand')), T` lädt dich in das Team „${i.teamName}“ ein`, h('span', { class: 'muted small' }, T` · als ${TEAM_ROLE[i.role] || TEAM_ROLE.member} · ${relTime(i.createdAt)}`)),
-      h('button', { class: 'btn small primary', onclick: () => answer(true) }, T('Annehmen')),
-      h('button', { class: 'btn small', onclick: () => answer(false) }, T('Ablehnen'))));
+      h('button', { class: 'btn small primary', 'data-focus': 'accept:' + i.teamId, onclick: () => answer(true) }, T('Annehmen')),
+      h('button', { class: 'btn small', 'data-focus': 'decline:' + i.teamId, onclick: () => answer(false) }, T('Ablehnen'))));
   }
 }
 
-function renderTemplates() {
+const renderTemplates = () => keepFocus(document.getElementById('dash-templates'), drawTemplates);
+function drawTemplates() {
   const box = document.getElementById('dash-templates');
   const toggle = document.getElementById('dash-tpl-toggle');
   toggle.textContent = tplCollapsed ? T('Ausklappen') : T('Einklappen');
@@ -259,7 +281,7 @@ function renderTemplates() {
   for (const t of quickTemplates()) {
     const prev = h('div', { class: 'tpl-prev' });
     fillPreview(prev, t);
-    box.append(h('button', { class: 'tpl-card', title: t.description, onclick: () => createFromTemplate(t) }, prev, h('div', { class: 'tpl-info' }, h('div', { class: 'tpl-name' }, `${t.icon}  ${t.name}`))));
+    box.append(h('button', { class: 'tpl-card', 'data-focus': 'tpl:' + t.id, title: t.description, onclick: () => createFromTemplate(t) }, prev, h('div', { class: 'tpl-info' }, h('div', { class: 'tpl-name' }, `${t.icon}  ${t.name}`))));
   }
 }
 
@@ -290,7 +312,7 @@ function sortList(list) {
 
 // Stern an der Karte: Zustand auch über die Beschriftung und die gefüllte Form, nicht nur über die Farbe
 function favoriteButton(b) {
-  const star = h('button', { class: 'icon-btn small board-star', 'data-star': b.id, 'aria-pressed': String(b.favorite), 'aria-label': T`„${b.name}“ als Favorit`, title: b.favorite ? T('Aus Favoriten entfernen') : T('Zu Favoriten hinzufügen'), html: ICONS.star });
+  const star = h('button', { class: 'icon-btn small board-star', 'data-star': b.id, 'data-focus': 'star:' + b.id, 'aria-pressed': String(b.favorite), 'aria-label': T`„${b.name}“ als Favorit`, title: b.favorite ? T('Aus Favoriten entfernen') : T('Zu Favoriten hinzufügen'), html: ICONS.star });
   star.onclick = async (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -304,12 +326,14 @@ function favoriteButton(b) {
   return star;
 }
 
+const elementsText = (n) => (n === 1 ? T('1 Element') : T`${n} Elemente`);
+
 function card(b, { pick = false } = {}) {
   const shared = !b.mainOwner;
   const thumb = h('div', { class: 'board-thumb' });
   if (b.hasThumb) thumb.append(h('img', { src: `/api/boards/${b.id}/thumb?t=${b.updatedAt}`, alt: '', loading: 'lazy' }));
   else thumb.append(h('div', { class: 'board-thumb-empty' }, '🗒️'));
-  const more = h('button', { class: 'icon-btn small', title: T('Aktionen'), html: ICONS.more });
+  const more = h('button', { class: 'icon-btn small', 'data-focus': 'more:' + b.id, title: T('Aktionen'), html: ICONS.more });
   more.onclick = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -324,7 +348,7 @@ function card(b, { pick = false } = {}) {
   if (b.team && (b.team.member || b.role === 'owner')) badges.push(h('span', { class: 'tag', title: T`Team „${b.team.name}“ (${ROLE_LABEL[b.team.role]})` }, '👥 ' + b.team.name));
   if (b.workspace && view.kind !== 'workspace') badges.push(h('span', { class: 'tag', title: T`Arbeitsbereich „${b.workspace.name}“` }, '🗂 ' + b.workspace.name));
   if (b.linkAccess !== 'private') badges.push(h('span', { class: 'tag', title: T('Per Link freigegeben') }, '🔗'));
-  if (b.memberCount) badges.push(h('span', { class: 'tag', title: T`${b.memberCount} Mitglied(er)` }, '👤 ' + b.memberCount));
+  if (b.memberCount) badges.push(h('span', { class: 'tag', title: b.memberCount === 1 ? T('1 Mitglied') : T`${b.memberCount} Mitglieder` }, '👤 ' + b.memberCount));
   for (const fid of b.folders || []) {
     const f = folderById(fid);
     if (f && !(view.kind === 'folder' && view.id === fid)) badges.push(h('span', { class: 'tag', title: T('Ordner') }, '📁 ' + f.name));
@@ -337,7 +361,7 @@ function card(b, { pick = false } = {}) {
   };
   const box = pick ? h('input', { type: 'checkbox', class: 'trash-pick', checked: picked, 'data-pick': b.id, 'aria-label': T`„${b.name}“ auswählen`, onclick: (e) => e.stopPropagation(), onchange: (e) => toggle(e.target.checked) }) : null;
   const times = `${T('erstellt')} ${relTime(b.createdAt)}${b.visitedAt ? ` · ${T('besucht')} ${relTime(b.visitedAt)}` : ''}`;
-  return h('a', { class: 'board-card' + (b.archived ? ' archived' : '') + (picked ? ' picked' : ''), href: '/board/' + b.id, onclick: pick ? (e) => {
+  return h('a', { class: 'board-card' + (b.archived ? ' archived' : '') + (picked ? ' picked' : ''), 'data-focus': 'card:' + b.id, href: '/board/' + b.id, onclick: pick ? (e) => {
     e.preventDefault();
     toggle();
   } : null }, box, thumb,
@@ -346,7 +370,7 @@ function card(b, { pick = false } = {}) {
       b.description ? h('div', { class: 'board-desc', title: b.description }, b.description) : null,
       h('div', { class: 'board-meta' },
         shared && b.owner ? T`von ${b.owner.displayName} · ${b.role === 'owner' ? T('Mitbesitzer') : ROLE_LABEL[b.role]} · ` : '',
-        T`${relTime(b.updatedAt)} · ${b.elementCount} Elemente`,
+        `${relTime(b.updatedAt)} · ${elementsText(b.elementCount)}`,
         b.online ? h('span', { class: 'online' }, T` · ${b.online} online`) : null,
         h('span', { class: 'board-times' }, ' · ' + times)),
       badges.length ? h('div', { class: 'board-tags' }, badges) : null),
@@ -357,6 +381,12 @@ function card(b, { pick = false } = {}) {
 
 function setView(v) {
   view = v;
+  // Sonst stünden unter der neuen Auswahl weiter die Suchergebnisse
+  const search = document.getElementById('dash-search');
+  if (search.value && !BOARD_VIEWS.has(v.kind)) {
+    search.value = '';
+    searchContents();
+  }
   selection.ids.clear();
   savePref('dashView', v);
   history.replaceState(null, '', v.kind === 'tasks' ? '/#aufgaben' : v.kind === 'workspace' ? '/#arbeitsbereich-' + v.id : '/');
@@ -377,7 +407,11 @@ function render() {
   if (kind === 'start') renderStart();
   if (kind === 'tasks') renderTasks();
   if (kind === 'trash') renderTrash();
-  if (kind === 'workspace' && loaded) showWorkspace(view.id);
+  if (kind === 'workspace') {
+    const box = document.getElementById('dash-workspace-view');
+    if (loaded) showWorkspace(view.id);
+    else keepFocus(box, () => box.replaceChildren(pending('boards', load)));
+  }
   renderBoards();
 }
 
@@ -394,7 +428,8 @@ function showWorkspace(id) {
 
 /* ---------------- Papierkorb ---------------- */
 
-let trash = { days: 30, boards: [] };
+let trash = { days: 30, boards: [] }, trashKnown = false;
+const dropTrash = (ids) => (trash = { ...trash, boards: trash.boards.filter((b) => !ids.includes(b.id)) }); // erledigt, auch wenn der Abruf danach scheitert
 const trashSel = new Set();
 let trashBusy = false;
 // Liegt es in einem Arbeitsbereich, haben dessen Mitglieder wieder Zugriff
@@ -403,8 +438,9 @@ const restoredText = (name, r) => (r?.workspace ? T`„${name}“ wiederhergeste
 async function loadTrash(quiet) {
   try {
     trash = await api('/api/trash', { quiet });
-  } catch {
-    trash = { days: 30, boards: [] };
+    trashKnown = true;
+  } catch (e) {
+    trouble.trash = e.message;
   }
   renderNav();
   if (view.kind === 'trash') renderTrash();
@@ -413,7 +449,7 @@ async function loadTrash(quiet) {
 // Auswahl im Papierkorb: Aktionen laufen je Board über dieselben Routen wie einzeln (Rechte, Protokoll)
 function trashBar() {
   const n = trashSel.size, total = trash.boards.length;
-  const all = h('input', { type: 'checkbox', checked: n === total, 'aria-label': T('Alle auswählen'), onchange: (e) => {
+  const all = h('input', { type: 'checkbox', checked: n === total, 'data-focus': 'trash-all', 'aria-label': T('Alle auswählen'), onchange: (e) => {
     trashSel.clear();
     if (e.target.checked) trash.boards.forEach((b) => trashSel.add(b.id));
     renderTrash();
@@ -423,8 +459,8 @@ function trashBar() {
     h('label', { class: 'trash-all' }, all, T('Alle auswählen')),
     h('span', { class: 'muted', role: 'status' }, n ? T`${n} von ${total} ausgewählt` : ''),
     h('span', { class: 'spacer' }),
-    h('button', { class: 'btn small', disabled: !n || trashBusy, onclick: () => trashBulk('restore') }, h('span', { html: ICONS.restore }), T('Wiederherstellen')),
-    h('button', { class: 'btn small danger', disabled: !n || trashBusy, onclick: () => trashBulk('delete') }, T('Endgültig löschen')));
+    h('button', { class: 'btn small', disabled: !n || trashBusy, 'data-focus': 'trash-restore', onclick: () => trashBulk('restore') }, h('span', { html: ICONS.restore }), T('Wiederherstellen')),
+    h('button', { class: 'btn small danger', disabled: !n || trashBusy, 'data-focus': 'trash-delete', onclick: () => trashBulk('delete') }, T('Endgültig löschen')));
 }
 
 async function trashBulk(action) {
@@ -439,6 +475,7 @@ async function trashBulk(action) {
   }
   trashBusy = true;
   renderTrash();
+  const gone = [];
   let done = 0, kept = '', back = null, shared = 0;
   // Nacheinander: Endgültiges Löschen räumt Dateien auf, das soll den Server nicht auf einmal treffen
   for (const b of list) {
@@ -449,6 +486,7 @@ async function trashBulk(action) {
         if (back.workspace) shared++;
       }
       trashSel.delete(b.id);
+      gone.push(b.id);
       done++;
     } catch (e) {
       // Zählt unten als nicht erledigt und bleibt ausgewählt
@@ -460,17 +498,22 @@ async function trashBulk(action) {
   else if (done < list.length) toast(T`${done} von ${list.length} erledigt, bei den übrigen gab es einen Fehler`, 6000);
   else if (done === 1) toast(remove ? T('Endgültig gelöscht') : restoredText(list[0].name, back), shared ? 8000 : undefined);
   else toast(remove ? T`${done} Boards endgültig gelöscht` : T`${done} Boards wiederhergestellt` + (shared ? ' ' + T('Wer über einen Arbeitsbereich Zugriff darauf hatte, hat ihn wieder.') : ''), shared ? 8000 : undefined);
+  dropTrash(gone);
   await loadTrash();
+  // Der Knopf ist mit der Auswahl gesperrt und verliert den Fokus
+  if (document.activeElement === document.body) document.getElementById('dash-main').focus({ preventScroll: true });
   if (!remove) load();
 }
 
-function renderTrash() {
+const renderTrash = () => keepFocus(document.getElementById('dash-trash-view'), drawTrash);
+function drawTrash() {
   const box = document.getElementById('dash-trash');
   const known = new Set(trash.boards.map((b) => b.id));
   for (const id of [...trashSel]) if (!known.has(id)) trashSel.delete(id);
   document.getElementById('trash-bar')?.remove();
-  document.getElementById('dash-trash-info').textContent = T`Gelöschte Boards bleiben ${trash.days} Tage im Papierkorb und werden danach endgültig entfernt. Nur du siehst deine gelöschten Boards.`;
+  document.getElementById('dash-trash-info').textContent = !trashKnown ? '' : T`Gelöschte Boards bleiben ${trash.days} Tage im Papierkorb und werden danach endgültig entfernt. Nur du siehst deine gelöschten Boards.`;
   box.innerHTML = '';
+  if (!trashKnown) return box.append(pending('trash', loadTrash));
   if (!trash.boards.length) {
     box.append(h('div', { class: 'dash-empty' }, T('Der Papierkorb ist leer.')));
     return;
@@ -483,7 +526,7 @@ function renderTrash() {
     if (b.hasThumb) thumb.append(h('img', { src: `/api/trash/${b.id}/thumb?t=${b.deletedAt}`, alt: '', loading: 'lazy' }));
     else thumb.append(h('div', { class: 'board-thumb-empty' }, '🗑️'));
     const picked = trashSel.has(b.id);
-    const pick = h('input', { type: 'checkbox', class: 'trash-pick', checked: picked, 'aria-label': T`„${b.name}“ auswählen`, onchange: (e) => {
+    const pick = h('input', { type: 'checkbox', class: 'trash-pick', checked: picked, 'data-focus': 'trash:' + b.id, 'aria-label': T`„${b.name}“ auswählen`, onchange: (e) => {
       if (e.target.checked) trashSel.add(b.id);
       else trashSel.delete(b.id);
       renderTrash();
@@ -491,24 +534,25 @@ function renderTrash() {
     box.append(h('div', { class: 'board-card trashed' + (picked ? ' picked' : '') }, pick, thumb,
       h('div', { class: 'board-info' },
         h('div', { class: 'board-name' }, b.name),
-        h('div', { class: 'board-meta' }, days === null ? T`gelöscht ${relTime(b.deletedAt)} · ${b.elementCount} Elemente · bleibt bis auf Weiteres im Papierkorb`
-          : T`gelöscht ${relTime(b.deletedAt)} · ${b.elementCount} Elemente · Tage übrig: ${days}`),
+        h('div', { class: 'board-meta' }, [T`gelöscht ${relTime(b.deletedAt)}`, elementsText(b.elementCount), days === null ? T('bleibt bis auf Weiteres im Papierkorb') : T`Tage übrig: ${days}`].join(' · ')),
         h('div', { class: 'row', style: { marginTop: '8px' } },
-          h('button', { class: 'btn small primary', onclick: async () => {
+          h('button', { class: 'btn small primary', 'data-focus': 'restore:' + b.id, onclick: async () => {
             try {
               const r = await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
               toast(restoredText(b.name, r), r.workspace ? 8000 : undefined);
+              dropTrash([b.id]);
               await loadTrash();
               load();
             } catch (e) {
               toast(e.message);
             }
           } }, h('span', { html: ICONS.restore }), T('Wiederherstellen')),
-          h('button', { class: 'btn small danger', onclick: async () => {
+          h('button', { class: 'btn small danger', 'data-focus': 'purge:' + b.id, onclick: async () => {
             if (!(await confirmDialog(T('Endgültig löschen'), T`„${b.name}“ wird mit allen Inhalten, Versionen, Dateien und Aufzeichnungen endgültig gelöscht. Das lässt sich nicht rückgängig machen.`, T('Endgültig löschen'), true))) return;
             try {
               await api(`/api/trash/${b.id}`, { method: 'DELETE' });
               toast(T('Endgültig gelöscht'));
+              dropTrash([b.id]);
               loadTrash();
             } catch (e) {
               toast(e.message);
@@ -518,7 +562,8 @@ function renderTrash() {
 }
 
 // Start: einklappbare Vorlagenleiste, Hinweis auf fällige Aufgaben, zuletzt bearbeitete Boards
-function renderStart() {
+const renderStart = () => keepFocus(document.getElementById('dash-start'), drawStart);
+function drawStart() {
   const due = document.getElementById('dash-due');
   due.innerHTML = '';
   const overdue = overdueTasks().length;
@@ -526,7 +571,7 @@ function renderStart() {
   const weekStr = `${week.getFullYear()}-${String(week.getMonth() + 1).padStart(2, '0')}-${String(week.getDate()).padStart(2, '0')}`;
   const soon = openTasks().filter((t) => t.due && t.due >= todayStr() && t.due <= weekStr).length;
   if (overdue || soon) {
-    due.append(h('button', { class: 'due-hint' + (overdue ? ' overdue' : ''), onclick: () => setView({ kind: 'tasks' }) },
+    due.append(h('button', { class: 'due-hint' + (overdue ? ' overdue' : ''), 'data-focus': 'due', onclick: () => setView({ kind: 'tasks' }) },
       h('span', { class: 'nav-icon', html: ICONS.tasks }),
       h('span', {}, [overdue === 1 ? T('1 überfällige Aufgabe') : overdue ? T`${overdue} überfällige Aufgaben` : '', soon ? T`${soon} in den nächsten 7 Tagen fällig` : ''].filter(Boolean).join(' · ')),
       h('span', { class: 'muted' }, T('Meine Aufgaben →'))));
@@ -534,18 +579,24 @@ function renderStart() {
   const recent = document.getElementById('dash-recent');
   recent.innerHTML = '';
   const list = [...allBoards()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
-  if (list.length) list.forEach((b) => recent.append(card(b)));
+  if (!loaded) recent.append(pending('boards', load));
+  else if (list.length) list.forEach((b) => recent.append(card(b)));
   else recent.append(h('div', { class: 'dash-empty' }, T('Noch keine Boards – wähle oben eine Vorlage oder links „Neues Board“.')));
 }
 
 
-function renderNav() {
+const renderNav = () => keepFocus(document.getElementById('dash-nav'), drawNav);
+function drawNav() {
   const nav = document.getElementById('dash-nav');
   nav.innerHTML = '';
-  const item = (label, v, count, icon, cls = '') => h('button', {
-    class: 'dash-nav-item' + (view.kind === v.kind && view.id === v.id ? ' active' : ''), onclick: () => setView(v),
-  }, icon ? h('span', { class: 'nav-icon', html: ICONS[icon] }) : null, h('span', { class: 'nav-label' }, label), count != null ? h('span', { class: 'nav-count ' + cls }, count) : null);
-  const add = h('button', { class: 'btn primary dash-new' }, h('span', { html: ICONS.plus }), T('Neues Board'));
+  const item = (label, v, count, icon, cls = '') => {
+    const on = view.kind === v.kind && view.id === v.id;
+    return h('button', {
+      class: 'dash-nav-item' + (on ? ' active' : ''), 'data-focus': `nav:${v.kind}:${v.id || ''}`, 'aria-current': on ? 'page' : null, onclick: () => setView(v),
+    }, icon ? h('span', { class: 'nav-icon', html: ICONS[icon] }) : null, h('span', { class: 'nav-label' }, label), count != null ? h('span', { class: 'nav-count ' + cls }, count) : null);
+  };
+  const n = (count) => (loaded ? count : null); // vorher unbekannt, nicht 0
+  const add = h('button', { class: 'btn primary dash-new', 'data-focus': 'new' }, h('span', { html: ICONS.plus }), T('Neues Board'));
   add.onclick = () => newBoardMenu(add);
   const overdue = overdueTasks().length;
   nav.append(
@@ -553,19 +604,19 @@ function renderNav() {
     item(T('Startseite'), { kind: 'start' }, null, 'home'),
     item(T('Meine Aufgaben'), { kind: 'tasks' }, overdue || openTasks().length + reviews.length || null, 'tasks', overdue ? 'alert' : ''),
     h('div', { class: 'dash-nav-head' }, h('span', {}, T('Boards'))),
-    item(T('Alle Boards'), { kind: 'all' }, allBoards().length, 'template'),
+    item(T('Alle Boards'), { kind: 'all' }, n(allBoards().length), 'template'),
     item(T('Favoriten'), { kind: 'favorites' }, favoriteBoards().length || null, 'star'),
-    item(T('Meine Boards'), { kind: 'mine' }, active(data.owned).length, 'users'),
-    item(T('Mit mir geteilt'), { kind: 'shared' }, active(data.shared).length, 'share'));
+    item(T('Meine Boards'), { kind: 'mine' }, n(active(data.owned).length), 'users'),
+    item(T('Mit mir geteilt'), { kind: 'shared' }, n(active(data.shared).length), 'share'));
   const personal = data.folderList.filter((f) => !f.teamId);
-  nav.append(h('div', { class: 'dash-nav-head' }, h('span', {}, T('Ordner')), h('button', { class: 'icon-btn small', title: T('Neuer Ordner'), html: ICONS.plus, onclick: () => newFolder(null) })));
+  nav.append(h('div', { class: 'dash-nav-head' }, h('span', {}, T('Ordner')), h('button', { class: 'icon-btn small', 'data-focus': 'new-folder', title: T('Neuer Ordner'), html: ICONS.plus, onclick: () => newFolder(null) })));
   if (!personal.length) nav.append(h('div', { class: 'dash-nav-hint' }, T('Eigene Ordner – nur für dich sichtbar.')));
   for (const f of personal) nav.append(item(f.name, { kind: 'folder', id: f.id }, allBoards().filter((b) => b.folders.includes(f.id)).length, 'folder'));
-  nav.append(h('div', { class: 'dash-nav-head' }, h('span', {}, T('Teams')), canCreateTeam ? h('button', { class: 'icon-btn small', title: T('Team erstellen'), html: ICONS.plus, onclick: newTeam }) : null));
-  if (invitations.length) nav.append(h('button', { class: 'dash-nav-item invite-link', onclick: () => setView({ kind: 'start' }) }, h('span', { class: 'nav-icon', html: ICONS.bell }), h('span', { class: 'nav-label' }, T('Einladungen')), h('span', { class: 'nav-count alert' }, invitations.length)));
+  nav.append(h('div', { class: 'dash-nav-head' }, h('span', {}, T('Teams')), canCreateTeam ? h('button', { class: 'icon-btn small', 'data-focus': 'new-team', title: T('Team erstellen'), html: ICONS.plus, onclick: newTeam }) : null));
+  if (invitations.length) nav.append(h('button', { class: 'dash-nav-item invite-link', 'data-focus': 'nav-invites', onclick: () => setView({ kind: 'start' }) }, h('span', { class: 'nav-icon', html: ICONS.bell }), h('span', { class: 'nav-label' }, T('Einladungen')), h('span', { class: 'nav-count alert' }, invitations.length)));
   if (!data.teams.length) nav.append(h('div', { class: 'dash-nav-hint' }, T('Teams teilen Boards mit allen Mitgliedern auf einmal.')));
   for (const t of data.teams) nav.append(item(t.name, { kind: 'team', id: t.id }, allBoards().filter((b) => inTeam(b, t.id)).length, 'team'));
-  nav.append(h('div', { class: 'dash-nav-head' }, h('span', {}, T('Arbeitsbereiche')), canCreateTeam ? h('button', { class: 'icon-btn small', title: T('Arbeitsbereich anlegen'), html: ICONS.plus, onclick: async () => {
+  nav.append(h('div', { class: 'dash-nav-head' }, h('span', {}, T('Arbeitsbereiche')), canCreateTeam ? h('button', { class: 'icon-btn small', 'data-focus': 'new-workspace', title: T('Arbeitsbereich anlegen'), html: ICONS.plus, onclick: async () => {
     const id = await newWorkspace();
     if (!id) return;
     await load();
@@ -576,10 +627,15 @@ function renderNav() {
   nav.append(h('div', { class: 'dash-nav-sep' }), item(T('Archiv'), { kind: 'archive' }, archivedBoards().length || null, 'archive'), item(T('Papierkorb'), { kind: 'trash' }, trash.boards.length || null, 'trash'));
 }
 
-function renderBoards() {
+const renderBoards = () => keepFocus(document.getElementById('dash-boards-view'), drawBoards);
+function drawBoards() {
+  if (!loaded) {
+    renderNav();
+    document.getElementById('dash-boards').replaceChildren(pending('boards', load));
+    return;
+  }
   // Ansicht existiert nicht mehr (Ordner gelöscht, Team verlassen)
   if ((view.kind === 'folder' && !folderById(view.id)) || (view.kind === 'team' && !teamById(view.id))) {
-    if (!loaded) return; // Aufgaben oder Papierkorb waren schneller da als die Boards
     view = { kind: 'all' };
     return render();
   }
@@ -621,13 +677,13 @@ function renderBoards() {
     list = list.filter((b) => inTeam(b, t.id));
     empty = T('Noch keine Boards in diesem Team. Ordne ein Board über „Teilen“ → „Team“ zu.');
     actions.append(
-      h('button', { class: 'btn small', onclick: () => openTeamDialog(t.id) }, h('span', { html: ICONS.team }), T('Mitglieder')),
-      ...(mayOrder(t.id) ? [h('button', { class: 'btn small', onclick: () => newFolder(t.id) }, h('span', { html: ICONS.folder }), T('Ordner anlegen'))] : []));
+      h('button', { class: 'btn small', 'data-focus': 'team-members', onclick: () => openTeamDialog(t.id) }, h('span', { html: ICONS.team }), T('Mitglieder')),
+      ...(mayOrder(t.id) ? [h('button', { class: 'btn small', 'data-focus': 'team-folder', onclick: () => newFolder(t.id) }, h('span', { html: ICONS.folder }), T('Ordner anlegen'))] : []));
     // Ordner im Team als Filter
     const tf = data.folderList.filter((f) => f.teamId === t.id);
     if (tf.length) {
       fbar.classList.remove('hidden');
-      const chip = (label, fid, n) => h('button', { class: 'chip' + ((view.folder || null) === fid ? ' active' : ''), onclick: () => setView({ ...view, folder: fid }) }, label, h('span', { class: 'muted' }, ` ${n}`));
+      const chip = (label, fid, n) => h('button', { class: 'chip' + ((view.folder || null) === fid ? ' active' : ''), 'data-focus': 'folder:' + (fid || ''), 'aria-pressed': String((view.folder || null) === fid), onclick: () => setView({ ...view, folder: fid }) }, label, h('span', { class: 'muted' }, ` ${n}`));
       fbar.append(chip(T('Alle'), null, list.length));
       for (const f of tf) {
         const c = chip('📁 ' + f.name, f.id, list.filter((b) => b.folders.includes(f.id)).length);
@@ -799,8 +855,7 @@ function folderMenuItems(f) {
   return [
     { header: f.name },
     !mine ? null : { label: T('Umbenennen'), icon: 'edit', onClick: async () => {
-      const n = await promptDialog(T('Ordner umbenennen'), T('Name'), f.name);
-      if (n && n.trim()) await api(`/api/folders/${f.id}`, { method: 'PATCH', body: { name: n.trim() } }).catch((e) => toast(e.message));
+      await askName(T('Ordner umbenennen'), T('Name'), f.name, (name) => api(`/api/folders/${f.id}`, { method: 'PATCH', body: { name } }));
       load();
     } },
     { label: T('Ordner mit Boards duplizieren'), icon: 'copy', onClick: () => duplicateFolder(f) },
@@ -814,34 +869,25 @@ function folderMenuItems(f) {
 }
 
 function folderActions(f) {
-  const b = h('button', { class: 'btn small', title: T('Ordner bearbeiten') }, h('span', { html: ICONS.more }), T('Ordner'));
+  const b = h('button', { class: 'btn small', 'data-focus': 'folder-actions', title: T('Ordner bearbeiten') }, h('span', { html: ICONS.more }), T('Ordner'));
   b.onclick = () => menu(b, folderMenuItems(f), { placement: 'bottom' });
   return b;
 }
 
 async function newFolder(teamId) {
-  const n = await promptDialog(teamId ? T('Ordner im Team anlegen') : T('Neuer Ordner'), teamId ? T('Name (für alle im Team sichtbar)') : T('Name (nur für dich sichtbar)'), '');
-  if (!n || !n.trim()) return;
-  try {
-    const r = await api('/api/folders', { method: 'POST', body: { name: n.trim(), teamId } });
-    await load();
-    setView(teamId ? { kind: 'team', id: teamId, folder: r.id } : { kind: 'folder', id: r.id });
-  } catch (e) {
-    toast(e.message);
-  }
+  const r = await askName(teamId ? T('Ordner im Team anlegen') : T('Neuer Ordner'), teamId ? T('Name (für alle im Team sichtbar)') : T('Name (nur für dich sichtbar)'), '',
+    (name) => api('/api/folders', { method: 'POST', body: { name, teamId } }));
+  if (!r) return;
+  await load();
+  setView(teamId ? { kind: 'team', id: teamId, folder: r.id } : { kind: 'folder', id: r.id });
 }
 
 async function newTeam() {
-  const n = await promptDialog(T('Team erstellen'), T('Name des Teams'), '');
-  if (!n || !n.trim()) return;
-  try {
-    const r = await api('/api/teams', { method: 'POST', body: { name: n.trim() } });
-    await load();
-    setView({ kind: 'team', id: r.id });
-    openTeamDialog(r.id);
-  } catch (e) {
-    toast(e.message);
-  }
+  const r = await askName(T('Team erstellen'), T('Name des Teams'), '', (name) => api('/api/teams', { method: 'POST', body: { name } }));
+  if (!r) return;
+  await load();
+  setView({ kind: 'team', id: r.id });
+  openTeamDialog(r.id);
 }
 
 const moveToFolder = (b) => openFolderDialog(b, myFolders(), load);
@@ -859,13 +905,17 @@ async function openTeamDialog(id) {
       body.textContent = e.message;
       return;
     }
-    body.closest('.modal')?.querySelector('h2')?.replaceChildren(T`Team „${t.name}“`);
+    const heading = () => body.closest('.modal')?.querySelector('h2')?.replaceChildren(T`Team „${t.name}“`);
+    heading();
     const admin = t.myRole === 'admin';
     body.innerHTML = '';
     if (admin) {
       const name = h('input', { type: 'text', value: t.name, maxlength: 80 });
       body.append(h('label', {}, T('Name'), h('div', { class: 'copy-row' }, name, h('button', { class: 'btn', onclick: async () => {
-        await api('/api/teams/' + id, { method: 'PATCH', body: { name: name.value } }).then(() => toast(T('Gespeichert'))).catch((e) => toast(e.message));
+        await api('/api/teams/' + id, { method: 'PATCH', body: { name: name.value } });
+        toast(T('Gespeichert'));
+        t.name = name.value.trim();
+        heading();
         load();
       } }, T('Speichern')))));
       // Einladen über die E-Mail-Adresse – Mitglied wird die Person erst, wenn sie annimmt
@@ -881,13 +931,13 @@ async function openTeamDialog(id) {
             render();
           } catch (ex) {
             if (ex.code === 'not_registered' && !inviteUnregistered) {
-              if (await confirmDialog(T('Keine registrierte Adresse'), T`${email} ist nicht registriert. Soll eine Einladung per E-Mail verschickt werden? Nach der Registrierung gehört die Person zum Team.`, T('Einladung verschicken'))) send(true);
+              if (await confirmDialog(T('Keine registrierte Adresse'), T`${email} ist nicht registriert. Soll eine Einladung per E-Mail verschickt werden? Nach der Registrierung gehört die Person zum Team.`, T('Einladung verschicken'))) await send(true);
               return;
             }
             toast(ex.message, 5000);
           }
         };
-        send(false);
+        return send(false);
       } }, h('div', { class: 'label' }, T('Person einladen')), h('div', { class: 'invite-row' }, input, role, h('button', { type: 'submit', class: 'btn primary' }, T('Einladen'))),
       h('p', { class: 'muted small' }, T('Die Person bekommt eine Benachrichtigung und tritt dem Team erst bei, wenn sie die Einladung annimmt.')),
       h('p', { class: 'muted small', id: 'team-external-hint' }, T('Externe öffnen die Boards des Teams wie Mitglieder, sehen aber andere Externe weder in Mitgliederlisten noch in Vorschlägen und laden auf Teamboards niemanden ein. Wer gleichzeitig auf einem Board arbeitet oder dort etwas beiträgt, bleibt für alle sichtbar.'))));
@@ -920,7 +970,7 @@ async function openTeamDialog(id) {
     for (const u of t.members) {
       const self = me && u.id === me.id;
       const controls = h('div', { class: 'row' },
-        admin ? h('select', { onchange: async (e) => {
+        admin ? h('select', { 'aria-label': T`Rolle von ${u.displayName}`, onchange: async (e) => {
           try {
             await api(`/api/teams/${id}/members/${u.id}`, { method: 'PATCH', body: { role: e.target.value } });
             toast(T('Rolle geändert'));
@@ -983,11 +1033,7 @@ function boardMenu(anchor, b) {
     { label: owner ? T('Teilen & Team …') : T('Teilen …'), icon: 'share', onClick: () => openShareDialog(b.id, { me, onLeave: load, onClose: load }) },
     { label: T('In Ordner verschieben …'), icon: 'folder', onClick: () => moveToFolder(b) },
     edit ? { label: T('Umbenennen'), icon: 'edit', onClick: async () => {
-      const n = await promptDialog(T('Board umbenennen'), T('Name'), b.name);
-      if (n && n.trim()) {
-        await api('/api/boards/' + b.id, { method: 'PATCH', body: { name: n.trim() } }).catch((e) => toast(e.message));
-        load();
-      }
+      if (await askName(T('Board umbenennen'), T('Name'), b.name, (name) => api('/api/boards/' + b.id, { method: 'PATCH', body: { name } }))) load();
     } } : null,
     edit ? { label: T('Schlagwörter des Boards …'), icon: 'tag', onClick: () => openBoardTags(b, { onSaved: () => load() }) } : null,
     edit ? { label: T('Beschreibung und Status …'), icon: 'edit', onClick: () => openBoardInfo(b, { onSaved: () => load() }) } : null,
@@ -1152,18 +1198,15 @@ importInput.addEventListener('change', async () => {
     const d = foreign ? { name: f.name.replace(/\.[a-z]+$/i, ''), elements: foreign.elements } : JSON.parse(await f.text());
     const elements = Array.isArray(d) ? d : Array.isArray(d.elements) ? d.elements : Object.values(d.elements || {});
     const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, description: d.description, icon: d.icon, cardFields: d.cardFields, layers: d.layers, commentLabels: d.commentLabels, background: d.background } });
-    if (foreign && b.rejected?.length) {
-      toast(T`${b.rejected.length} Bild(er) wurden nicht übernommen: ${b.rejected[0].reason}`, 6000);
-      setTimeout(() => (location.href = '/board/' + b.id), 4000);
-      return;
-    }
     // Vor dem Öffnen zeigen, was der Datei fehlt oder nicht übernommen wurde
-    if (!foreign) await showGaps(T('Import abgeschlossen'), T('Das Board ist angelegt. Das fehlt darin:'), { ...b.skipped, images: b.rejected?.length || 0 });
-    else if (b.skipped?.tooLarge) await showGaps(T('Import abgeschlossen'), T('Das Board ist angelegt. Das fehlt darin:'), { tooLarge: b.skipped.tooLarge });
+    const images = b.rejected?.length || 0;
+    if (foreign && images) toast(images === 1 ? T`1 Bild wurde nicht übernommen: ${b.rejected[0].reason}` : T`${images} Bilder wurden nicht übernommen: ${b.rejected[0].reason}`, 6000);
+    await showGaps(T('Import abgeschlossen'), T('Das Board ist angelegt. Das fehlt darin:'), { ...(foreign ? { tooLarge: b.skipped?.tooLarge } : b.skipped), images });
     if (foreign?.notes?.length) await (await import('./import-file.js')).showNotes(foreign.elements.length, foreign.notes);
     // Lange genug zu lesen, bevor das Board öffnet
     if (foreign?.skipped) {
-      toast(T`${foreign.elements.length} Elemente importiert, ${foreign.skipped} nicht übernommen (z. B. Diagramme oder SmartArt)`, 4000);
+      const n = foreign.elements.length;
+      toast(n === 1 ? T`1 Element importiert, ${foreign.skipped} nicht übernommen (z. B. Diagramme oder SmartArt)` : T`${n} Elemente importiert, ${foreign.skipped} nicht übernommen (z. B. Diagramme oder SmartArt)`, 4000);
       await new Promise((r) => setTimeout(r, 3500));
     }
     location.href = '/board/' + b.id;
@@ -1202,7 +1245,7 @@ importInput.addEventListener('change', async () => {
   setInterval(() => {
     if (since && Date.now() - since < 120000) return;
     const mine = since = Date.now();
-    Promise.allSettled([load(true), loadTasks(true), loadInvitations(true), refreshBell()]).then(() => {
+    Promise.allSettled([load(true), loadTasks(true), loadInvitations(true), refreshBell(), trashKnown || loadTrash(true)]).then(() => {
       if (since === mine) since = 0;
     });
   }, 30000);

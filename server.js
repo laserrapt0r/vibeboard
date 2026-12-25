@@ -24,6 +24,7 @@ const embeds = require('./lib/embeds');
 const recordings = require('./lib/recordings');
 const EmbedHosts = require('./public/js/embed-hosts.js');
 const i18n = require('./lib/i18n');
+const smallPage = require('./lib/small-page');
 
 const httpLog = log.child('http');
 const SLOW_MS = 2000;
@@ -204,7 +205,11 @@ const server = http.createServer({ maxHeaderSize: 64 * 1024 }, (req, res) => {
   const reqId = requestId(req);
   res.setHeader('X-Request-Id', reqId);
   // Sprache der Antwort folgt dem Browser (ohne unterstützte Sprache: Englisch)
-  i18n.run(i18n.negotiate(req.headers['accept-language']), () => log.withContext({ reqId }, () => shutdown.guard(req, res, () => handle(req, res, reqId), () => json(res, 503, { error: i18n.tr('Der Server startet gerade neu. Bitte versuche es gleich noch einmal.'), code: 'restarting' }))));
+  i18n.run(i18n.negotiate(req.headers['accept-language']), () => log.withContext({ reqId }, () => shutdown.guard(req, res, () => handle(req, res, reqId), () => {
+    const error = i18n.tr('Der Server startet gerade neu. Bitte versuche es gleich noch einmal.');
+    if (smallPage.wanted(req)) smallPage.sendError(res, 503, error, { 'Retry-After': '5' });
+    else json(res, 503, { error, code: 'restarting' });
+  })));
 });
 
 async function handle(req, res, reqId) {
@@ -251,6 +256,7 @@ async function handle(req, res, reqId) {
     // Erwartete Fehler (4xx) nur auf Stufe debug; unerwartete mit Stacktrace als error
     if (e.status && e.status < 500) httpLog.debug('Anfrage abgelehnt', { method: req.method, path: pathname, status: e.status, reason: e.message });
     else httpLog.error('Unerwarteter Fehler bei der Anfrage', { method: req.method, path: pathname, err: e });
+    if (!res.headersSent && smallPage.wanted(req)) return smallPage.sendError(res, e.status || 500, i18n.tr(e.status && e.status < 500 ? e.message : 'Interner Serverfehler'));
     // Die Request-ID hilft, eine Fehlermeldung im Protokoll wiederzufinden
     if (!res.headersSent) json(res, e.status || 500, e.status && e.status < 500 ? { error: i18n.tr(e.message), ...(e.code ? { code: e.code } : {}) } : { error: i18n.tr('Interner Serverfehler'), requestId: reqId }, { ...([408, 413].includes(e.status) ? { Connection: 'close' } : {}), ...(e.status === 429 && e.retryAfter ? { 'Retry-After': String(e.retryAfter) } : {}) });
     else res.end();

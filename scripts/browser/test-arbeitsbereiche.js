@@ -1,5 +1,5 @@
 // Arbeitsbereiche: anlegen, Mitglieder, Board mit Vorschau hineinlegen, mit der Tastatur ordnen, Teilen-Dialog, Entzug im offenen Fenster
-const { launch, login, BASE } = require('./lib');
+const { launch, login, pickMenu, BASE } = require('./lib');
 const PASSWORD = 'Gewitter-Laterne-83';
 let f = 0;
 const ok = (c, m, x) => {
@@ -193,6 +193,39 @@ const waitSections = (p, want) => until(p, (w) => JSON.stringify([...document.qu
   await D.waitForSelector(`#admin-workspaces [data-workspace="${wid}"]`);
   const line = await D.$eval(`#admin-workspaces [data-workspace="${wid}"]`, (x) => x.innerText);
   ok(line.includes(N('Raum')) && line.includes('Anna') && (await D.$eval(`#admin-workspaces [data-workspace="${wid}"] a`, (x) => x.getAttribute('href'))) === '/#arbeitsbereich-' + wid, 'Liste der Administration mit Verwaltenden', line);
+
+  // Eine langsame Antwort ersetzt nicht den Bereich, der inzwischen offen ist
+  await D.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = (url, o) => (String(url) === '/api/admin/overview' && !window.vbLate ? new Promise((done) => (window.vbLate = done)).then(() => real(url, o)) : real(url, o));
+    location.hash = 'overview';
+  });
+  await until(D, () => !!window.vbLate);
+  await D.evaluate(() => (location.hash = 'boards'));
+  await until(D, () => document.querySelector('#admin-main h1')?.textContent === 'Boards');
+  await D.evaluate(async () => {
+    window.vbLate();
+    await (await import('/js/util.js')).api('/api/admin/overview').catch(() => {});
+  }).catch(() => {});
+  ok(await D.evaluate(() => document.querySelector('#admin-main h1').textContent === 'Boards' && document.querySelector('#admin-nav [aria-current=page]').hash === '#boards'), 'Die Administration bleibt beim gewählten Bereich');
+
+  // Löschen legt das Board in den Papierkorb, und das steht auch da
+  const waste = N('Ablage');
+  await api(A, 'POST', '/api/boards', { name: waste });
+  const search = (p) => p.evaluate((q) => {
+    const i = document.querySelector('.admin-search');
+    i.value = q;
+    i.dispatchEvent(new Event('input'));
+  }, waste);
+  await search(D);
+  await until(D, (t) => document.querySelectorAll('.admin-table tbody tr').length === 1 && document.querySelector('.admin-table tbody tr').textContent.includes(t), waste);
+  await D.click('.admin-table tbody .actions button');
+  await pickMenu(D, 'In den Papierkorb');
+  await until(D, () => /Anna kann es dort wiederherstellen/.test(document.querySelector('.modal')?.textContent || ''));
+  await topButton(D, 'In den Papierkorb');
+  await until(D, () => /im Papierkorb/.test(document.querySelector('.admin-table tbody tr')?.textContent || ''));
+  ok(await D.evaluate((q) => document.querySelector('.admin-search').value === q && document.querySelectorAll('.admin-table tbody tr').length === 1, waste), 'Die Zeile ist gekennzeichnet, die Suche bleibt');
+  ok((await api(A, 'GET', '/api/trash')).body.boards.some((x) => x.name === waste), 'Anna findet das Board in ihrem Papierkorb');
 
   // Löschen: Boards bleiben, die Ansicht kehrt zur Startseite zurück
   await A.goto(`${BASE}/#arbeitsbereich-${wid}`, { waitUntil: 'load' });

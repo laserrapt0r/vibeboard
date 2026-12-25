@@ -689,7 +689,10 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
       opts.body = JSON.stringify(body);
     }
   }
-  const r = await patientFetch(url, opts);
+  // Ohne Antwort meldet der Browser nur einen Rohtext in seiner eigenen Sprache. Ein Abbruch durch den Aufrufer bleibt, was er ist.
+  const r = await patientFetch(url, opts).catch((e) => {
+    throw signal?.aborted ? e : Object.assign(new Error(T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.')), { cause: e });
+  });
   noteIdle(r);
   if (r.status === 401 && !url.startsWith('/api/auth/')) {
     if (idleOver || idle?.signedOut()) throw Object.assign(new Error(T('Nicht angemeldet')), { code: 'auth' });
@@ -702,7 +705,7 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
   if (raw) return r;
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const err = new Error(data.error || r.statusText);
+    const err = new Error(data.error || T`Der Server hat nicht wie erwartet geantwortet (${r.status}).`);
     err.status = r.status;
     err.code = data.code;
     err.data = data;

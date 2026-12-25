@@ -58,8 +58,10 @@ async function main() {
   try {
     info = await api('/api/team-links/info', { method: 'POST', body: { token } });
   } catch (e) {
-    forget();
-    return show(T('Beitritt nicht möglich'), h('p', { class: 'muted' }, e.message), home());
+    // Nur ein ungültiger Link wird vergessen. Nach einer Störung hilft Neuladen.
+    if (e.status === 404) forget();
+    return show(T('Beitritt nicht möglich'), h('p', { class: 'muted' }, e.message),
+      e.status === 404 ? null : h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, T('Erneut versuchen')), home());
   }
   if (info.member) {
     forget();

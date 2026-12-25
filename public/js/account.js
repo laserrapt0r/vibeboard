@@ -24,10 +24,13 @@ export const webhooksEnabled = () => webhooks;
 
 function colorPicker(current, onPick) {
   const sw = h('div', { class: 'swatches' }, USER_COLORS.map((c) => h('button', {
-    type: 'button', class: 'swatch' + (c === current ? ' active' : ''), style: { background: c }, title: colorName(c), 'aria-label': colorName(c), 'data-color': c,
+    type: 'button', class: 'swatch' + (c === current ? ' active' : ''), style: { background: c }, title: colorName(c), 'aria-label': colorName(c), 'aria-pressed': String(c === current), 'data-color': c,
     onclick: () => {
       onPick(c);
-      sw.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('active', s.dataset.color === c));
+      sw.querySelectorAll('.swatch').forEach((s) => {
+        s.classList.toggle('active', s.dataset.color === c);
+        s.setAttribute('aria-pressed', String(s.dataset.color === c));
+      });
     },
   })));
   return sw;
@@ -45,15 +48,17 @@ function errorBox() {
   };
 }
 
-// Änderungen am Konto bestätigen: Eine offen gelassene Sitzung reicht dafür nicht
-function askPassword(title, text, fn) {
+// Änderungen am Konto bestätigen: Eine offen gelassene Sitzung reicht dafür nicht. after(Ergebnis) läuft, wenn die Abfrage schon zu ist: Schließt es
+// den Dialog darunter, kehrt der Fokus dorthin zurück, wo dieser geöffnet wurde.
+function askPassword(title, text, fn, after) {
   const err = errorBox();
   const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true });
   const f = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     try {
-      await fn(pw.value);
+      const done = await fn(pw.value);
       mm.close();
+      after?.(done);
     } catch (ex) {
       err.show(ex.message);
     }
@@ -128,7 +133,7 @@ function avatarPicker(me, err) {
       if (next === null) await api('/api/auth/me/avatar', { method: 'DELETE' });
       else {
         const r = await fetch('/api/auth/me/avatar', { method: 'PUT', credentials: 'same-origin', body: next, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream' } });
-        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || T('Aktion fehlgeschlagen'));
       }
       next = undefined;
     },
@@ -146,8 +151,28 @@ export function openProfileDialog(me, onSaved) {
   const status = me.external
     ? h('span', { class: 'field-hint' }, T('Wird vom Anmeldedienst deiner Organisation verwaltet.'))
     : me.pendingEmail
-    ? h('span', { class: 'field-hint warn' }, T`Änderung auf ${me.pendingEmail} wartet auf Bestätigung – bitte den Link in der E-Mail öffnen.`)
+    ? h('span', { class: 'field-hint warn', id: 'pending-email' }, T`Änderung auf ${me.pendingEmail} wartet auf Bestätigung – bitte den Link in der E-Mail öffnen.`)
     : h('span', { class: 'field-hint' }, me.emailVerified && me.email ? T('✓ bestätigt. Eine neue Adresse wird erst nach Bestätigung übernommen.') : T('Für Einladungen und „Kennwort vergessen“.'));
+  // Eigener Schritt: Speichern allein lässt die offene Änderung stehen
+  const withdraw = me.external || !me.pendingEmail ? null : h('button', { type: 'button', class: 'btn small', id: 'withdraw-email', onclick: async () => {
+    err.hide();
+    try {
+      const r = await api('/api/auth/me', { method: 'PATCH', body: { cancelEmailChange: true } });
+      // In einem anderen Fenster kann sie inzwischen bestätigt worden sein
+      const now = r.user.email || '';
+      if (now === (me.email || '')) status.textContent = T('Die Änderung ist zurückgezogen. Es bleibt bei der bisherigen Adresse.');
+      else {
+        status.textContent = T`Die Änderung war schon bestätigt. Es gilt ${now}.`;
+        email.value = now;
+      }
+      status.setAttribute('role', 'status');
+      withdraw.remove();
+      email.focus();
+      onSaved && onSaved(r.user);
+    } catch (ex) {
+      err.show(ex.message);
+    }
+  } }, T('Änderung zurückziehen'));
   const notifyEmail = h('input', { type: 'checkbox', checked: me.notifyEmail !== false });
   const changeMail = h('select', {}, [['hour', T('höchstens stündlich je Board')], ['day', T('höchstens täglich je Board')], ['off', T('nie, nur in der Glocke')]].map(([k, l]) => h('option', { value: k, selected: (me.changeMail || 'day') === k }, l)));
   notifyEmail.addEventListener('change', () => (changeMail.disabled = !notifyEmail.checked));
@@ -164,15 +189,18 @@ export function openProfileDialog(me, onSaved) {
     const save = async (password) => {
       // Zuerst das Bild: Wird es abgelehnt, bleibt der Dialog mit allen Angaben offen
       await face.save();
-      const r = await api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, email: email.value, color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, feedPresence: feedPresence.checked, password } });
+      // Die Adresse nur mitschicken, wenn sie jemand geändert hat
+      return api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, ...(email.value === (me.email || '') ? {} : { email: email.value }), color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, feedPresence: feedPresence.checked, password } });
+    };
+    const saved = (r) => {
       m.close();
       toast(r.mailed ? T`Gespeichert – bitte bestätige die neue Adresse über den Link an ${email.value}` : T('Profil gespeichert'), r.mailed ? 6000 : 2200);
       onSaved && onSaved(r.user);
     };
     try {
-      await save();
+      saved(await save());
     } catch (ex) {
-      if (ex.code === 'password_required') return askPassword(T('E-Mail-Adresse ändern'), T`Die neue Adresse ${email.value} gilt, sobald du sie über den Link in der E-Mail bestätigt hast.`, save);
+      if (ex.code === 'password_required') return askPassword(T('E-Mail-Adresse ändern'), T`Die neue Adresse ${email.value} gilt, sobald du sie über den Link in der E-Mail bestätigt hast.`, save, saved);
       if (ex.code === 'reauth_sso') return confirmAtProvider();
       err.show(ex.message);
     }
@@ -181,7 +209,7 @@ export function openProfileDialog(me, onSaved) {
     h('div', {}, h('b', {}, me.email || T('Keine E-Mail-Adresse hinterlegt')), h('div', { class: 'muted small' }, me.role === 'admin' ? T('Administrator') : T('Benutzer')), face.buttons)),
   h('label', {}, T('Name'), display, h('span', { class: 'field-hint' }, T('So sehen dich andere. Er muss nicht eindeutig sein.'))),
   h('label', {}, T('Kurzbeschreibung (optional)'), bio, h('span', { class: 'field-hint' }, T('Zum Beispiel deine Aufgabe oder Abteilung. Bild und Beschreibung sehen Konten, die ein Board mit dir teilen und dort mindestens kommentieren dürfen.'))),
-  h('label', {}, T('E-Mail-Adresse'), email, status),
+  h('label', {}, T('E-Mail-Adresse'), email, status), withdraw,
   h('div', {}, h('div', { class: 'label' }, T('Farbe (Cursor & Avatar)')), colorPicker(color, (c) => (color = c))),
   h('label', { class: 'check' }, notifyEmail, T('E-Mail bei Erwähnungen, Antworten, zugewiesenen Kommentaren und Retro-Zusammenfassungen')),
   h('span', { class: 'field-hint' }, T('Höchstens eine E-Mail je Board alle zehn Minuten – und nur, wenn du gerade nicht im Board bist. In der Glocke erscheinen die Hinweise immer.')),
@@ -265,7 +293,7 @@ export async function openSecurityDialog(me, onSaved) {
       mfaBox.append(h('p', {}, h('span', { class: 'pill ok' }, T('Aktiv')), T(' Dein Kennwort wird beim Anmeldedienst deiner Organisation verwaltet. Zurücksetzen kann den zweiten Faktor die Administration.')));
     } else if (user.mfa) {
       mfaBox.append(
-        h('p', {}, h('span', { class: 'pill ok' }, T('Aktiv')), T` Bei der Anmeldung wird zusätzlich ein Code aus deiner Authenticator-App abgefragt. Noch ${recoveryCodesLeft} Wiederherstellungscodes übrig.`),
+        h('p', {}, h('span', { class: 'pill ok' }, T('Aktiv')), recoveryCodesLeft === 1 ? T(' Bei der Anmeldung wird zusätzlich ein Code aus deiner Authenticator-App abgefragt. Noch 1 Wiederherstellungscode übrig.') : T` Bei der Anmeldung wird zusätzlich ein Code aus deiner Authenticator-App abgefragt. Noch ${recoveryCodesLeft} Wiederherstellungscodes übrig.`),
         h('div', { class: 'row wrap' },
           h('button', { type: 'button', class: 'btn small', onclick: () => askPassword(T('Neue Wiederherstellungscodes'), T('Die bisherigen Codes werden ungültig.'), async (password) => {
             const r = await api('/api/auth/2fa/recovery-codes', { method: 'POST', body: { password } });

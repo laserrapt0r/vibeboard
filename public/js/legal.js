@@ -22,7 +22,9 @@ const box = document.getElementById('legal');
       box.append(h('p', { class: 'muted' }, T('Dieser Text wurde noch nicht hinterlegt.')));
     }
   } catch (e) {
-    box.append(h('h1', {}, T('Nicht gefunden')), h('p', {}, e.message));
+    const gone = e.status === 404;
+    box.replaceChildren(h('h1', {}, gone ? T('Nicht gefunden') : T('Die Seite ließ sich nicht laden')), h('p', {}, e.message),
+      gone ? '' : h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, T('Erneut versuchen')));
   }
   document.getElementById('footer').append(await legalFooter({ back: true }));
 })();
