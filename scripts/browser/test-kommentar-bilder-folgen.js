@@ -157,8 +157,12 @@ const give = (p, kind, at = '.comment-pop textarea') => ev(p, async (kind, at) =
   console.log('=== Panel mit der Tastatur');
   await ev(A, () => document.querySelector('.comment-pop .icon-btn[aria-label="Schließen"]')?.click());
   await ev(A, async () => (await import('/js/ui.js')).toggleSidePanel('comments'));
-  await until(() => has(A, '.comment-card button.comment-text'));
-  await A.focus('.comment-card button.comment-text');
+  // Suchen und Fokus setzen in einem Schritt: Dazwischen kann sich das Panel neu aufbauen
+  ok(await until(() => ev(A, () => {
+    const text = document.querySelector('.comment-card button.comment-text');
+    text?.focus();
+    return !!text && document.activeElement === text;
+  })), 'Ein Kommentar im Panel nimmt den Fokus an');
   await ev(A, async () => (await import('/js/ui.js')).renderSidePanel());
   ok(await ev(A, () => document.activeElement.matches('.comment-card button.comment-text')), 'Ein Neuaufbau nimmt den Fokus nicht weg');
   await A.keyboard.press('Enter');
