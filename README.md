@@ -67,7 +67,7 @@ All content in the screenshots is sample data.
 - Pan with the right or middle mouse button, space bar, hand tool or trackpad; the mouse wheel zooms; pinch zoom on touch devices
 - Minimap, “Show all”, fixed zoom levels
 - Dot grid, snap to grid, smart guides when moving
-- Light and dark theme; the view is remembered per board
+- Light, dark or automatic (follows the system) appearance, stored in the user profile; the view is remembered per board
 - **Start view:** Editors set where the board opens for people visiting it for the first time – the current section or a frame.
 - **Layers:** Sort content into named layers, order and lock them for everyone. Hiding a layer only affects your own view and isn't access protection; use hidden areas for that.
 
@@ -832,7 +832,7 @@ All data is stored in your own PostgreSQL database:
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
   to the webhooks set up by users and to pasted web addresses (link previews and inserting files, public addresses only) and to Pixabay for the image search, plus to the Nextcloud and WebDAV servers and the AI service added by the administration. If hosts for
   embedded content are allowed, the browser connects to them directly, but only after a click.
-- In the browser, vibeboard stores only view settings (zoom, dark theme, tool options) in `localStorage`;
+- In the browser, vibeboard stores only view settings (zoom, a copy of the chosen appearance, tool options) in `localStorage`;
   the service worker of the installable app keeps the interface and scripts for offline use (no board data).
 - The repository contains no user data: `data/`, `.env` and database files are excluded in `.gitignore`.
 

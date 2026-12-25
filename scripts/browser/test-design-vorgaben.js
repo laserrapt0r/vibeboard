@@ -246,6 +246,12 @@ const COMP = `<mxfile><diagram name="Komprimiert">${zlib.deflateRawSync(Buffer.f
     };
   });
   console.log('   ', css);
+  const text = (dark) => B.evaluate((d) => {
+    document.documentElement.classList.toggle('dark', d);
+    return getComputedStyle(document.documentElement).getPropertyValue('--accent-text').trim();
+  }, dark);
+  const tones = { dark: await text(true), light: await text(false) };
+  ok(tones.dark === '#a5b4ff' && tones.light.startsWith('rgb('), 'Die für hellen Grund abgedunkelte Farbe gilt nicht im dunklen Design', tones);
   ok(css.a === '#ffcc00' && css.on === '#000000', 'Akzent und lesbare Schrift', css);
   await B.click('#dash-all-templates');
   await sleep(700);

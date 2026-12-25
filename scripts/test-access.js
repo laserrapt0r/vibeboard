@@ -2495,6 +2495,8 @@ async function boardFollows(people) {
   await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
   check((await viewer.json('GET', `${url}/follow`)).follow === false, 'Abo überlebt das Ende der Mitgliedschaft');
   // Häufigkeit der E-Mails im Profil
+  const scheme = async (body) => (await viewer.json('PATCH', '/api/auth/me', body)).user.colorScheme;
+  check((await scheme({})) === null && (await scheme({ colorScheme: 'dark' })) === 'dark' && (await scheme({ colorScheme: 'neon' })) === 'dark' && (await scheme({ bio: '' })) === 'dark' && (await viewer.json('GET', '/api/auth/me')).user.colorScheme === 'dark', 'Profil: Design nicht gespeichert');
   const me = async (body) => (await viewer.json('PATCH', '/api/auth/me', body)).user.changeMail;
   check((await me({})) === 'day' && (await me({ changeMail: 'hour' })) === 'hour' && (await me({ changeMail: 'ständig' })) === 'hour' && (await me({ changeMail: 'day' })) === 'day', 'Abo: E-Mail-Häufigkeit');
   await owner.json('DELETE', url);
@@ -3801,7 +3803,12 @@ async function conferences(people) {
   const one = await owner.json('PUT', `${url}/conference`, { generate: true }), two = await owner.json('PUT', `${url}/conference`, { generate: true });
   check(/^https:\/\/meet\.example\.org\/board-[0-9a-f]{40}$/.test(one.url) && one.url !== two.url, `Konferenz: Raum → ${one.url}`);
   check(await auditEntry(admin, 'conference_changed', (e) => e.details?.board === id && e.details.set === true && e.details.generated === true), 'Konferenz: Sicherheitsprotokoll');
-  const logged = (await admin.json('GET', '/api/admin/audit?event=conference_changed')).entries.filter((e) => e.details?.board === id);
+  // Das Protokoll wird nach der Antwort geschrieben: warten, bis alle drei Änderungen darin stehen
+  let logged = [];
+  for (let i = 0; i < 40 && logged.length < 3; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 50));
+    logged = (await admin.json('GET', '/api/admin/audit?event=conference_changed')).entries.filter((e) => e.details?.board === id);
+  }
   check(logged.length === 3 && !/meet\.example|board-[0-9a-f]{40}/.test(JSON.stringify(logged)) && !JSON.stringify(logged).includes(SECRET.concealed), `Konferenz: ${logged.length} Einträge, oder einer nennt die Adresse`);
   await owner.json('POST', `${url}/archive`);
   check((await put(owner, { url: null })).status === 403 && (await viewer.json('GET', `${url}/conference`)).url === two.url, 'Konferenz: archiviert');

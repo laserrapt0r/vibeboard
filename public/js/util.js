@@ -113,8 +113,8 @@ function applyDesign(d) {
   if (accent) {
     const root = document.documentElement.style;
     root.setProperty('--accent', accent);
-    root.setProperty('--accent-soft', `rgba(${shades(accent).join(', ')}, 0.12)`);
-    root.setProperty('--accent-text', readableAccent(accent));
+    root.setProperty('--accent-soft-light', `rgba(${shades(accent).join(', ')}, 0.12)`);
+    root.setProperty('--accent-text-light', readableAccent(accent));
     root.setProperty('--on-accent', readableOn(accent));
   }
   replaceList(PALETTE, designState.palette && ['transparent', ...designState.palette]);

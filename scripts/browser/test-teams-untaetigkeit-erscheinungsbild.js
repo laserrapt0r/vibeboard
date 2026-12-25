@@ -159,12 +159,13 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
   const saved = await settings({ branding: { logo: PNG, headerColor: '#ffe066', banner: 'Willkommen!\n<b>Zweite</b> Zeile', helpUrl: 'https://hilfe.example.org/', helpLabel: 'Hausregeln' }, design: { accent: '#fff3bf' } });
   ok(saved.status === 200, 'Einstellungen gespeichert', saved);
   for (const dark of [false, true]) {
-    await B.evaluate((d) => localStorage.setItem('vibeboard.settings', JSON.stringify({ dark: d })), dark);
+    await api(B, 'PATCH', '/api/auth/me', { colorScheme: dark ? 'dark' : 'auto' });
     await B.goto(BASE + '/', { waitUntil: 'networkidle0' });
     const now = await B.evaluate(look);
     ok(now.bg === 'rgb(255, 224, 102)' && now.brand === 'rgb(0, 0, 0)' && !!now.logo, `Kopfzeile ${dark ? 'dunkel' : 'hell'}: Farbe, lesbare Schrift, Logo`, now);
     ok(dark ? now.edge === 'rgb(255, 243, 191)' : now.edge !== 'rgb(255, 243, 191)', `heller Akzent ${dark ? 'dunkel' : 'hell'}: Rand nur, wo er nötig ist`, now);
   }
+  await api(B, 'PATCH', '/api/auth/me', { colorScheme: 'auto' });
   ok(await B.evaluate(() => document.querySelector('.dash-welcome p').textContent === 'Willkommen!\n<b>Zweite</b> Zeile' && !document.querySelector('.dash-welcome b')), 'Willkommenstext ist reiner Text');
   await click(B, '.dash-welcome button');
   await B.reload({ waitUntil: 'networkidle0' });

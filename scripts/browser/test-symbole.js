@@ -567,8 +567,7 @@ const screenOf = (p, id) => ev(p, (id) => {
     await A.evaluate(async () => {
       const c = await import('/js/core.js');
       const u = await import('/js/ui.js');
-      document.body.classList.add('dark');
-      c.app.settings.dark = true;
+      globalThis.ColorScheme.set('dark');
       c.rerenderAll();
       u.toggleSidePanel('shapes');
       c.fitAll(false);

@@ -5,6 +5,7 @@ import { h, modal, loadPref, savePref, ICONS } from './util.js';
 import {
   app, getEl, bounds, fitTo, frames, setSelection, saveSettings, applyView, revealFolded,
 } from './core.js';
+import { chooseScheme, schemeNames } from './account.js';
 import { TEMPLATES } from './templates.js';
 import { hideBuiltin } from './gallery.js';
 import { insertTemplate, elementText, openShortcuts, exportItems, importItems, headerCommands, selectionCommands } from './ui.js';
@@ -85,11 +86,12 @@ function fromSettings() {
     applyView(true);
   } });
   return [
-    toggle('grid', T('Raster anzeigen')), toggle('dark', T('Dunkles Design')), toggle('snap', T('Am Raster einrasten')),
+    toggle('grid', T('Raster anzeigen')), toggle('snap', T('Am Raster einrasten')),
     toggle('smartGuides', T('Intelligente Hilfslinien')), toggle('showAuthor', T('Autor auf Notizen')),
     toggle('colorSigns', T('Farbzeichen auf Notizen (Unterscheiden ohne Farbe)')), toggle('lineJumps', T('Linienbrücken an Kreuzungen')),
     toggle('penOnly', T('Nur mit Stift zeichnen (Finger verschiebt und wählt)')), toggle('collabSounds', T('Töne, wenn andere etwas anlegen oder löschen')),
     toggle('hideCursors', T('Mauszeiger anderer ausblenden')),
+    ...Object.entries(schemeNames()).map(([kind, label]) => ({ id: 'scheme:' + kind, label: T`Erscheinungsbild: ${label}`, group: T('Einstellung'), also: T('design dunkel hell'), run: () => chooseScheme(kind, app.me) })),
     { id: 'help', label: T('Tastenkürzel'), group: T('Hilfe'), also: T('tasten übersicht'), run: openShortcuts },
   ];
 }
