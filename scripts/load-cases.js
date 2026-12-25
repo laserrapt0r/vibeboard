@@ -318,7 +318,7 @@ async function reviewed() {
   const big = board([...Array.from({ length: 200 }, (_, i) => ({ id: 'r' + i, type: 'frame', x: i * 100, y: 0, w: 90, h: 90, title: 'R' + i, z: 0 })), ...notes]);
   answers((sql) => {
     if (/^SELECT r\.\*, COALESCE/.test(sql)) return Array.from({ length: 200 }, (_, i) => ({ id: String(i), board_id: big.id, element_id: 'r' + i, created_by: '1', created_at: new Date(), round: 1 }));
-    if (/FROM review_people p JOIN/.test(sql)) return Array.from({ length: 200 }, (_, i) => ({ review_id: String(i), user_id: '1', name: 'P1', decision: 'approved', decided_at: new Date(), content_hash: 'alt' }));
+    if (/FROM review_people p LEFT JOIN/.test(sql)) return Array.from({ length: 200 }, (_, i) => ({ review_id: String(i), user_id: '1', name: 'P1', decision: 'approved', decided_at: new Date(), content_hash: 'alt' }));
     return null;
   });
   let turnsBetween = 0, listing = true;

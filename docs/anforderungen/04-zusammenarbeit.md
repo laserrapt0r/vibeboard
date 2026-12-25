@@ -134,6 +134,7 @@
   - Geändert in 4.55.3: Aus einem Beitrag werden höchstens 50 namentlich Erwähnte benachrichtigt, je schreibender Person höchstens 600 in der Stunde. Kommentare bleiben darüber hinaus gespeichert, und die Person erfährt, dass niemand benachrichtigt wurde. Im Board-Chat lehnt der Server solche Nachrichten ab.
   - Geändert in 4.55.3: E-Mails und Webhook-Aufrufe laufen über eine begrenzte Warteschlange. E-Mails zum eigenen Konto, etwa zum Zurücksetzen des Kennworts, gehen vor. Löst eine Person in einer Stunde Meldungen an mehr als 2000 Empfänger aus, stehen weitere nur in der Glocke. Die Warteschlange liegt im Arbeitsspeicher und übersteht keinen Neustart ([REQ-OPS-009](14-betrieb-versionierung.md)).
   - Geändert in 4.55.7: Für E-Mails zum eigenen Konto bleibt auch dann Platz, wenn die Warteschlange mit Meldungen voll ist.
+  - Geändert in 4.56.2: Die Frist von 90 Tagen gilt auch auf einem Server, der täglich neu startet.
   - Geändert in 4.55.3: Für die Meldungen in der Glocke lädt der Server keine Boards mehr. Was jemand sehen darf, entscheidet dieselbe Regel wie bei geöffneten Boards.
   - Geändert in 4.56.1: Je „@“ zählt der längste passende Name: „@Anna Müller“ benachrichtigt nicht auch Anna. Bei gleichen Namen gilt die Auswahl. Die Zahl an der Glocke lässt auch ältere ungelesene Hinweise weg, deren Element die Person nicht sehen darf.
 
@@ -241,6 +242,7 @@
   - Geändert in 4.55.3: Je Board sind höchstens 200 Prüfungen möglich. Die Liste rechnet den Vergleich mit dem geprüften Stand nur neu, wenn sich am Inhalt etwas geändert hat. Gespeicherte Entscheidungen bleiben gültig.
   - Geändert in 4.55.5: Scheitert eine Entscheidung oder das erneute Vorlegen, bleibt der Dialog mit der Begründung offen und nennt den Grund. Mehr als 30 Prüfende lehnt der Server ab. Eine Frist an einem Tag, den es nicht gibt, gilt als keine Frist.
   - Geändert in 4.56.1: Eine Frist läuft bis zum Ende ihres Tages, in jeder Zeitzone: Der Server erinnert erst, wenn der Tag überall vorbei ist, also ab 12 Uhr UTC am Tag danach. Beim erneuten Vorlegen im Browser zählt der Tag der Person.
+  - Geändert in 4.56.2: Wird das Konto einer prüfenden Person gelöscht, bleiben ihre Entscheidung, die Begründung und die früheren Runden mit ihrem Namen stehen und zählen weiter: Eine Ablehnung wird dadurch nicht zur Genehmigung. Nur ein noch offener Eintrag entfällt, auf ihn wartet niemand mehr. Beim erneuten Vorlegen entscheiden die übrigen Prüfenden. Gibt es keine mehr, sagt das eine Meldung.
 
 ### REQ-COLLAB-019 Gleichzeitige Änderungen am selben Element
 - **Seit:** 4.6.0 · **Priorität:** Muss · **Status:** umgesetzt

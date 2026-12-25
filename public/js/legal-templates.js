@@ -95,7 +95,7 @@ Boards können mit [Jira/Azure DevOps] verbunden sein. Dann gleichen wir Titel, 
 
 # Prüfungen
 
-Legst du Inhalte zur Prüfung vor oder entscheidest darüber, speichern wir die beteiligten Personen, ihre Entscheidungen, Begründungen und den Zeitpunkt, bis die Prüfung entfernt oder das Board gelöscht wird.
+Legst du Inhalte zur Prüfung vor oder entscheidest darüber, speichern wir die beteiligten Personen, ihre Entscheidungen, Begründungen und den Zeitpunkt, bis die Prüfung entfernt oder das Board gelöscht wird. Wird dein Konto gelöscht, bleiben getroffene Entscheidungen mit deinem Namen stehen, damit das Ergebnis nachvollziehbar bleibt; offene Einträge entfallen.
 
 [Nur aufnehmen, wenn Keycloak, SAML, LDAP, Kerberos oder SCIM in der Administration eingeschaltet sind:] # Anmeldung über den Anmeldedienst der Organisation
 
