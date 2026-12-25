@@ -28,7 +28,7 @@ Ergebnis einer Suche nach falschen Ergebnissen: Rechnen, Zählen, Umwandeln und 
 - **Visio-Export:** Swimlanes kommen mit. **draw.io-Import:** Zeilen kleben nicht mehr zusammen; negative Koordinaten, ausgeblendete Ebenen und Ausrichtung werden beachtet.
 - **Dokumente und Rechtstexte:** Nummern am Absatzanfang bleiben, wie sie geschrieben sind, leere Listenpunkte bleiben erhalten.
 - **Diagramm aus Text:** Verbindungen zu einer Gruppe enden an ihrem Rahmen.
-- **Meine Aufgaben:** Bei sehr vielen Karten fehlen keine offenen mehr zugunsten erledigter, eine Kürzung wird genannt.
+- **Meine Aufgaben:** Bei sehr vielen Karten fehlen keine offenen mehr zugunsten erledigter oder verborgener. Eine Kürzung wird genannt, gekürzte Zahlen tragen ein „+“.
 - **Aktivität:** keine Lücke mehr nach vielen neuen Einträgen; der Hinweis zählt alle Änderungen seit dem letzten Besuch.
 - **Erwähnungen:** „@Anna Müller“ benachrichtigt nicht mehr auch Anna. Die Zahl an der Glocke enthält keine Hinweise mehr, die sich nicht anzeigen lassen.
 - **Retro:** Die Zusammenfassung nennt den Tag der Retro, der Verlauf die neuesten Umfragen.
