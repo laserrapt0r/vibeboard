@@ -177,10 +177,20 @@ async function placePages(el) {
   } catch (e) {
     return toast(e.name === 'InvalidPDFException' ? T('Die PDF-Datei konnte nicht gelesen werden.') : e.message, 6000);
   }
+  let n = 1;
+  try {
+    await layPages(el, doc, (page) => (n = page));
+  } catch (e) {
+    console.error(e);
+    toast(T`Seite ${n} ließ sich nicht darstellen, vielleicht reicht der Arbeitsspeicher nicht. Es liegt nichts davon auf dem Board.`, 7000);
+  }
+}
+async function layPages(el, doc, onPage) {
   const pages = Math.min(doc.numPages, MAX_PAGES);
   const images = [];
   let rowH = 0, x = 0, y = 0, width = 0, height = 0;
   for (let n = 1; n <= pages; n++) {
+    onPage(n);
     const page = await doc.getPage(n);
     const vp = page.getViewport({ scale: 1 });
     const c = await renderPage(doc, n, PAGE_WIDTH);
@@ -193,6 +203,7 @@ async function placePages(el) {
     // Seiten mit vielen Bildern sparsamer speichern
     let src = c.toDataURL('image/jpeg', 0.85);
     if (src.length > MAX_PAGE_BYTES) src = c.toDataURL('image/jpeg', 0.6);
+    if (!src.startsWith('data:image/')) throw new Error('canvas'); // zu große Leinwand: Der Browser liefert „data:,“
     images.push({ ...makeElement('image', 0, 0, { src, name: T`Seite ${n}`, fileRef: el.fileId, locked: true }), x, y, w: PAGE_WIDTH, h: dispH });
     x += PAGE_WIDTH + PAGE_GAP;
     rowH = Math.max(rowH, dispH);
@@ -230,6 +241,14 @@ app.on('fileStored', async (info, at) => {
 
 /* ---------------- Betrachter ---------------- */
 
+// Nur 404 heißt, dass es die Datei nicht gibt. Bei anderem sagt der Server, woran es liegt.
+async function viewBytes(el) {
+  const r = await patientFetch(viewUrl(el), { credentials: 'same-origin' });
+  if (r.ok) return r.arrayBuffer();
+  const { error } = await r.json().catch(() => ({}));
+  throw Object.assign(new Error('view'), { told: r.status === 404 ? T('Die Datei ist auf diesem Board nicht vorhanden.') : error });
+}
+
 // Ton oder Video mit den Bedienelementen des Browsers. Nichts spielt von selbst; den Inhalt holt der Browser stückweise.
 function player(el, kind, fallback) {
   const media = h(kind, { class: 'file-media', controls: true, preload: 'metadata', playsInline: true, 'aria-label': el.alt || el.name || T('Aufnahme') });
@@ -263,9 +282,7 @@ app.on('openFile', async (id) => {
   try {
     if (/\.pdf$/i.test(el.name || '')) {
       body.append(h('p', { class: 'muted small' }, T('Vorschau wird geladen …')));
-      const r = await patientFetch(viewUrl(el), { credentials: 'same-origin' });
-      if (!r.ok) throw Object.assign(new Error('missing'), { code: 'missing' });
-      const doc = await openPdf(new Uint8Array(await r.arrayBuffer()));
+      const doc = await openPdf(new Uint8Array(await viewBytes(el)));
       body.innerHTML = '';
       const width = Math.min(860, body.clientWidth || 760);
       const max = Math.min(doc.numPages, 50);
@@ -279,9 +296,7 @@ app.on('openFile', async (id) => {
       }
       if (doc.numPages > max) body.append(h('p', { class: 'muted pad' }, app.canCopy ? T`Vorschau zeigt die ersten ${max} von ${doc.numPages} Seiten – die vollständige Datei gibt es per Download.` : T`Vorschau zeigt die ersten ${max} von ${doc.numPages} Seiten.`));
     } else if (TEXT.test(el.name || '')) {
-      const r = await patientFetch(viewUrl(el), { credentials: 'same-origin' });
-      if (!r.ok) throw Object.assign(new Error('missing'), { code: 'missing' });
-      const txt = decodeText(await r.arrayBuffer());
+      const txt = decodeText(await viewBytes(el));
       body.append(h('pre', { class: 'file-text' }, txt.slice(0, 200000) + (txt.length > 200000 ? '\n…' : '')));
     } else {
       body.append(h('div', { class: 'file-noprev' }, h('span', { class: 'file-kind big', style: { background: color } }, label),
@@ -289,7 +304,7 @@ app.on('openFile', async (id) => {
     }
   } catch (e) {
     body.innerHTML = '';
-    body.append(h('p', { class: 'muted pad' }, e.code === 'missing' ? T('Die Datei ist auf diesem Board nicht vorhanden.') : !app.canCopy ? T('Die Vorschau konnte nicht angezeigt werden.') : T('Die Vorschau konnte nicht angezeigt werden. Die Datei lässt sich aber herunterladen.')));
+    body.append(h('p', { class: 'muted pad' }, e.told ? e.told : !app.canCopy ? T('Die Vorschau konnte nicht angezeigt werden.') : T('Die Vorschau konnte nicht angezeigt werden. Die Datei lässt sich aber herunterladen.')));
   }
   void m;
 });

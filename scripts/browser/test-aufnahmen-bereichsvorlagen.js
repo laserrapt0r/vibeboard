@@ -177,8 +177,21 @@ const webm = (p) => ev(p, async () => {
   await click(A, '#voice-start');
   ok(await until(() => ev(A, () => window.micAsked === 1 && !document.querySelector('#voice-stop').classList.contains('hidden'))), 'Aufnahme läuft erst nach dem Klick');
   ok(await until(() => ev(A, () => /^0:0[1-9]/.test(document.querySelector('.rec-time').textContent))), 'Die Dauer zählt');
+  // Der erste Versuch scheitert: Die Aufnahme bleibt am Entwurf und lässt sich noch einmal senden
+  await ev(A, () => {
+    const real = window.fetch;
+    window.fetch = (u, o) => {
+      if (o?.method !== 'POST' || !/\?ms=/.test(String(u))) return real(u, o);
+      window.fetch = real;
+      return Promise.resolve(new Response('{"error":"gestört"}', { status: 500 }));
+    };
+  });
   await click(A, '#voice-stop');
-  ok(await until(() => has(A, '.comment-attach-voice:not(.busy)')), 'Aufnahme hängt am Entwurf', await ev(A, () => document.getElementById('toast')?.textContent));
+  ok(await until(() => has(A, '.comment-attach-voice.failed audio')), 'Gescheitert hochgeladen: Die Aufnahme bleibt');
+  await ev(A, () => document.querySelector('.comment-pop .btn.primary').click());
+  ok(await has(A, '.comment-attach-voice.failed') && !(await els(B, 'comment')).length, 'und geht so nicht verloren');
+  await ev(A, () => [...document.querySelectorAll('.comment-attach-voice button')].find((x) => x.textContent === 'Erneut versuchen').click());
+  ok(await until(() => has(A, '.comment-attach-voice:not(.busy):not(.failed)')), 'Aufnahme hängt am Entwurf', await ev(A, () => document.getElementById('toast')?.textContent));
   ok(await ev(A, () => window.mic.getTracks().every((t) => t.readyState === 'ended')), 'Das Mikrofon ist wieder aus');
   await ev(A, () => document.querySelector('.comment-pop .btn.primary').click());
   ok(await until(async () => !!(await els(B, 'comment'))[0]?.thread?.[0]?.voice), 'Beitrag nur mit Stimme kommt bei anderen an', await els(B, 'comment'));
@@ -203,8 +216,13 @@ const webm = (p) => ev(p, async () => {
   await until(() => has(A, '#voice-start'));
   await click(A, '#voice-start');
   await until(() => ev(A, () => window.micAsked === 2 && !document.querySelector('#voice-stop').classList.contains('hidden')));
-  await topButton(A, 'Abbrechen');
-  ok(await until(() => ev(A, () => window.mic.getTracks().every((t) => t.readyState === 'ended'))) && !(await has(A, '.comment-attach-voice')), 'Abbrechen schaltet das Mikrofon aus und verwirft');
+  await A.keyboard.press('Escape');
+  ok(await until(() => ev(A, () => document.querySelectorAll('.modal-back').length === 2)) && await ev(A, () => window.mic.getTracks().some((t) => t.readyState === 'live')), 'Esc verwirft eine laufende Aufnahme nicht ohne Rückfrage');
+  await A.keyboard.press('Escape');
+  ok(await until(() => ev(A, () => document.querySelectorAll('.modal-back').length === 1 && document.activeElement.id === 'voice-stop')), 'Nach der Rückfrage ist der Fokus wieder im Dialog darunter');
+  await A.keyboard.press('Escape');
+  await topButton(A, 'Verwerfen');
+  ok(await until(() => ev(A, () => window.mic.getTracks().every((t) => t.readyState === 'ended'))) && !(await has(A, '.comment-attach-voice')), 'Verwerfen schaltet das Mikrofon aus');
 
   console.log('=== Bereich als Vorlage');
   const folder = (await api(A, 'POST', '/api/folders', { name: 'Projektbereich' })).body.id;

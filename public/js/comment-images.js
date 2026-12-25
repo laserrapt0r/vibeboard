@@ -49,6 +49,7 @@ async function prepare(file) {
   return { blob, w, h: hgt };
 }
 
+/** Fehler mit sent: Das Bild selbst ist in Ordnung, nur das Hochladen ist gescheitert */
 export async function uploadImage(file) {
   const { blob, w, h: height } = await prepare(file);
   if (blob.size > MAX_BYTES) throw new Error(T('Bilder in Kommentaren dürfen höchstens 5 MB groß sein.'));
@@ -56,10 +57,10 @@ export async function uploadImage(file) {
   try {
     r = await patientFetch(`${base()}?w=${w}&h=${height}`, { method: 'POST', credentials: 'same-origin', body: blob, headers: { 'X-Vibeboard': '1', ...personHeader(), 'Content-Type': 'application/octet-stream' } });
   } catch {
-    throw new Error(T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.'));
+    throw Object.assign(new Error(T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.')), { sent: true });
   }
   const info = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(info.error || r.statusText);
+  if (!r.ok) throw Object.assign(new Error(info.error || r.statusText), { sent: true });
   return info;
 }
 

@@ -15,6 +15,7 @@
     text: 100000, description: 100000, title: 5000, label: 5000, status: 5000, assignee: 1000, name: 1000, key: 200, char: 64,
     storyPoints: 200, tag: 500,
     cell: 10000, // Zeichen einer Tabellenzelle
+    comment: 5000, // Zeichen eines Beitrags in einem Kommentar, geprüft in lib/comments.js
     penPoints: 50000,
   };
   const TEXTS = ['text', 'description', 'title', 'label', 'status', 'assignee', 'name', 'key', 'char'];

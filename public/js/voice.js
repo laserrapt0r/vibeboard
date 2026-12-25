@@ -1,7 +1,7 @@
 // Mikrofon und Sprachnachrichten in Kommentaren: aufnehmen, hochladen, abspielen. Der Beitrag trägt nur Kennung und Dauer, siehe lib/comment-images.js.
 // Das Mikrofon geht erst mit „Aufnahme starten“ an und mit dem Ende der Aufnahme oder dem Schließen des Dialogs wieder aus.
 import { T } from './i18n.js';
-import { h, api, ICONS, modal, toast, personHeader, patientFetch } from './util.js';
+import { h, api, ICONS, confirmDialog, modal, toast, personHeader, patientFetch } from './util.js';
 import { app } from './core.js';
 
 export const clock = (ms) => {
@@ -49,9 +49,11 @@ export const canSpeak = () => app.canComment && !app.guest && !app.contributor &
 export function recordVoice() {
   return new Promise((resolve) => {
     const max = app.features.voiceMaxSeconds * 1000;
-    let mic = null, since = 0, tick = 0, closed = false, busy = false, result = null;
+    let mic = null, since = 0, tick = 0, closed = false, busy = false, ending = false, result = null;
     const time = h('span', { class: 'rec-time' }, `0:00 / ${clock(max)}`);
-    const status = h('div', { class: 'voice-status hidden', role: 'status' }, h('span', { class: 'rec-dot' }), h('b', {}, T('Aufnahme')), time);
+    // Angesagt wird nur der Beginn, nicht jede Sekunde
+    const said = h('b', { role: 'status' });
+    const status = h('div', { class: 'voice-status hidden' }, h('span', { class: 'rec-dot' }), said, time);
     const start = h('button', { type: 'button', class: 'btn primary', id: 'voice-start', onclick: async () => {
       if (busy) return;
       busy = true;
@@ -67,6 +69,7 @@ export function recordVoice() {
       }
       since = performance.now();
       status.classList.remove('hidden');
+      said.textContent = T('Aufnahme');
       start.classList.add('hidden');
       stop.classList.remove('hidden');
       stop.focus();
@@ -82,16 +85,26 @@ export function recordVoice() {
       if (!mic) return;
       const m = mic, ms = Math.min(max, performance.now() - since);
       mic = null;
+      ending = true; // bis die Aufnahme fertig ist, schließt nichts anderes
       clearInterval(tick);
       const blob = await m.stop();
       if (ms < 700 || !blob) toast(T('Die Aufnahme war zu kurz und wurde nicht gespeichert'));
       else result = { blob, ms: Math.round(ms) };
       dialog.close();
     }
+    // Eine laufende Aufnahme gibt es nur hier: nicht ohne Rückfrage verwerfen
+    const leave = async () => {
+      if (!closed && !ending && (!mic || await confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true)) && !closed && !ending) dialog.close();
+    };
+    const mayClose = () => {
+      if (!mic) return !ending;
+      leave();
+      return false;
+    };
     const dialog = modal(T('Sprachnachricht aufnehmen'), h('div', { class: 'form' },
       h('p', {}, T`Höchstens ${clock(max)} Minuten. Vor dem Senden kannst du die Aufnahme anhören und verwerfen.`),
       h('p', { class: 'muted small' }, T('Deine Stimme ist ein personenbezogenes Datum. Sie wird mit dem Kommentar gespeichert, und alle mit Zugriff auf das Board können sie abspielen. Nimm andere nur mit ihrem Einverständnis auf. Löschst du den Kommentar, kann sie niemand mehr abrufen, und nach Ablauf der Fristen zum Wiederherstellen wird sie entfernt.')),
-      status, h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => dialog.close() }, T('Abbrechen')), start, stop)), { onClose: () => {
+      status, h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: leave }, T('Abbrechen')), start, stop)), { mayClose, onClose: () => {
       closed = true;
       clearInterval(tick);
       mic?.stop();

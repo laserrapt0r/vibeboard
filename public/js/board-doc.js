@@ -596,6 +596,9 @@ class DocView {
     const dialog = modal(T('Markdown einfügen'), h('form', { class: 'form', onsubmit: (e) => {
       e.preventDefault();
       const { text, runs } = DocFormat.fromMarkdown(area.value);
+      // Vor dem Schließen prüfen: Im Feld Bearbeitetes gäbe es sonst nicht mehr. 1: Umbruch davor
+      const marked = this.field ? this.field.selectionEnd - this.field.selectionStart : 0;
+      if (this.s.note.cur.text.length - marked + 1 + text.length > MAX) return void toast(T`Das wäre zu lang: Ein Dokument fasst ${MAX.toLocaleString(LOCALE)} Zeichen.`, 5000);
       dialog.close();
       if (!text || !mayWrite(this.s.id)) return;
       if (!this.field) {

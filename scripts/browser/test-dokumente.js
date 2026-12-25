@@ -1,5 +1,5 @@
 // Dokumente auf dem Board: anlegen, schreiben, formatieren, gleichzeitig ändern, abhaken, Markdown, Kopieren und Rückgängig, Lesen ohne Schreibrecht
-const { launch, BASE, roleArrived } = require('./lib');
+const { launch, BASE, roleArrived, boardMenu } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x).slice(0, 260)));
@@ -242,6 +242,15 @@ const ADMIN = ['admin@test.example', 'Rotkehlchen-Wolke-47'], BEN = ['ben@exampl
   await load(A);
   await openDoc(A, doc);
   await until(A, 'nach dem Neuladen alles da', () => (document.querySelector('#doc-read')?.textContent || '').includes('und mehr'));
+
+  /* ---- Export ohne den Inhalt eines Dokuments nennt es ---- */
+  await closeDoc(A);
+  await A.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = (u, o) => (/\/docs\//.test(String(u)) ? Promise.resolve(new Response('{"error":"gestört"}', { status: 500 })) : real(u, o));
+  });
+  await boardMenu(A, 'Exportieren', 'Als JSON-Datei');
+  await until(A, 'Export nennt Dokumente ohne Inhalt', () => /Dokumente?: (Sein|Ihr) Inhalt ließ sich nicht laden/.test(document.querySelector('.import-notes')?.textContent || ''));
 
   ok(!errs.length, 'keine Skriptfehler', errs);
   await b.close();

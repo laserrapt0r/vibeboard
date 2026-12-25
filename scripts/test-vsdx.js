@@ -5,7 +5,7 @@ const assert = require('assert');
 
 require('./dom-stub');
 
-const { parse, all } = require('./xml-read');
+const { parse, all, DOMParser } = require('./xml-read');
 const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.attrs.N === name)?.attrs.V;
 
 (async () => {
@@ -172,6 +172,56 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   const off = all(labels[1], 'a:off')[0].attrs, ext = all(labels[1], 'a:ext')[0].attrs, unit = 9525 * 1280 / 640;
   near((Number(off.x) + ext.cx / 2) / unit / 100, 2, 'Mitte der Kurve, quer');
   near((Number(off.y) + ext.cy / 2) / unit / 100, 2.5, 'Mitte der Kurve, hoch');
+  // Linien: Enden und Strichart kommen in PowerPoint an und von dort zurück
+  const kinds = [[undefined, undefined, '', ''], [true, 'none', '', 'triangle'], ['open', 'diamond', 'diamond', 'arrow'], ['bar', 'circle', 'oval', 'triangle']];
+  const styled = kinds.map(([arrowEnd, arrowStart], i) => ({ id: 'l' + i, type: 'connector', from: { x: 0, y: i * 20 }, to: { x: 100, y: i * 20 + 10 }, routing: i ? 'straight' : 'elbow', stroke: '#1971c2', strokeWidth: 2, arrowEnd: i ? arrowEnd : false, arrowStart, dash: [undefined, 'dashed', 'dotted', true][i] }));
+  const lineDeck = await (await buildPptx([{ bounds: { x: 0, y: 0, w: 640, h: 360 }, title: '', elements: styled }], () => null)).arrayBuffer();
+  const lineXml = all(parse(await (await readZip(lineDeck)).text('ppt/slides/slide1.xml')), 'a:ln').slice(-3);
+  const endOf = (ln, tag) => all(ln, tag)[0]?.attrs.type || '';
+  assert.deepStrictEqual(lineXml.map((ln) => [endOf(ln, 'a:headEnd'), endOf(ln, 'a:tailEnd')]), kinds.slice(1).map((k) => k.slice(2)), 'Linienenden');
+  assert.deepStrictEqual(lineXml.map((ln) => ln.kids.map((k) => k.name).join()), ['a:solidFill,a:prstDash,a:tailEnd', 'a:solidFill,a:prstDash,a:headEnd,a:tailEnd', 'a:solidFill,a:prstDash,a:headEnd,a:tailEnd'], 'Reihenfolge, die PowerPoint verlangt');
+  globalThis.DOMParser = DOMParser;
+  const { parsePptx } = await import('../public/js/pptx-import.js');
+  const lines = (await parsePptx(lineDeck)).elements.filter((e) => e.type === 'connector').slice(-3);
+  assert.deepStrictEqual(lines.map((e) => [e.arrowStart, e.arrowEnd, e.dash]), [[undefined, true, 'dashed'], ['diamondFilled', 'open', 'dotted'], ['circle', true, 'dashed']], 'und zurück');
+
+  /* ---- PowerPoint-Import: Was fehlt, wird genannt ---- */
+  const { writeZip } = await import('../public/js/zip.js');
+  const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const relsXml = (list) => `<Relationships>${list.map(([id, type, to]) => `<Relationship Id="${id}" Type="${REL}/${type}" Target="${to}"/>`).join('')}</Relationships>`;
+  const slide = (body, show = '') => `<p:sld${show}><p:cSld><p:spTree>${body}</p:spTree></p:cSld></p:sld>`;
+  const ph = (type, text) => `<p:sp><p:nvSpPr><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:p>${text ? `<a:r><a:t>${text}</a:t></a:r>` : ''}</a:p></p:txBody></p:sp>`;
+  const deckFiles = {
+    'ppt/presentation.xml': '<p:presentation><p:sldIdLst><p:sldId r:id="a"/><p:sldId r:id="b"/><p:sldId r:id="weg"/></p:sldIdLst></p:presentation>',
+    'ppt/_rels/presentation.xml.rels': relsXml([['a', 'slide', 'slides/slide1.xml'], ['b', 'slide', 'slides/slide2.xml'], ['weg', 'slide', 'slides/slide3.xml']]),
+    'ppt/slides/slide1.xml': slide(ph('body', '') + ph('body', 'ohne Lage') + '<p:pic><p:spPr/></p:pic><p:contentPart/><p:extLst/>', ' show="0"'),
+    'ppt/slides/_rels/slide1.xml.rels': relsXml([['n', 'notesSlide', '../notesSlides/n1.xml']]),
+    'ppt/notesSlides/n1.xml': `<p:notes><p:cSld><p:spTree>${ph('sldNum', '1')}${ph('body', 'Notiz')}</p:spTree></p:cSld></p:notes>`,
+    'ppt/slides/slide2.xml': slide(''),
+    'ppt/slides/_rels/slide2.xml.rels': relsXml([['n', 'notesSlide', '../notesSlides/n2.xml']]),
+    'ppt/notesSlides/n2.xml': `<p:notes><p:cSld><p:spTree>${ph('sldNum', '2')}${ph('body', '')}</p:spTree></p:cSld></p:notes>`,
+  };
+  const zipped = await (await writeZip(Object.entries(deckFiles).map(([name, data]) => ({ name, data })))).arrayBuffer();
+  const deckIn = await parsePptx(zipped);
+  assert.deepStrictEqual(deckIn.skipped, { slides: 1, images: 1, speakerNotes: 1, other: 2 }, 'leere Platzhalter und Folien ohne Notiztext zählen nicht');
+  assert.deepStrictEqual(deckIn.elements.map((e) => [e.type, e.slideOff]), [['frame', true], ['frame', undefined]], 'ausgeblendete Folie bleibt ausgeblendet');
+
+  /* ---- draw.io: Punkte von Linien in Rahmen, Hinweise ---- */
+  const { parseDrawio } = await import('../public/js/import-drawio.js');
+  const flow = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+    <mxCell id="s" value="Bahn" style="swimlane;" vertex="1" parent="1"><mxGeometry x="400" y="300" width="300" height="200" as="geometry"/></mxCell>
+    <mxCell id="e" value="eins" edge="1" parent="s"><mxGeometry relative="1" as="geometry"><mxPoint x="10" y="20" as="sourcePoint"/><mxPoint x="90" y="20" as="targetPoint"/><Array as="points"><mxPoint x="50" y="50"/></Array></mxGeometry></mxCell>
+    <mxCell id="l" value="zwei" style="edgeLabel;" vertex="1" connectable="0" parent="e"/>
+    <mxCell id="o" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="1" y="2" as="sourcePoint"/><mxPoint x="3" y="4" as="targetPoint"/></mxGeometry></mxCell>
+    <mxCell id="g" value="Gruppe" style="group;" vertex="1" parent="1"/>
+    <mxCell id="b" value="" style="shape=image;image=https://example.org/a.png;fillColor=light-dark(#FFCC00, #112233);strokeColor=rgb(1, 2, 3);" vertex="1" parent="1"><mxGeometry x="0" y="0" width="50" height="50" as="geometry"/></mxCell></root></mxGraphModel>`;
+  const told = [], drawnIn = await parseDrawio(flow, (text, n = 1) => told.push([text.split(' ')[0], n]));
+  const [inLane, outside] = drawnIn.filter((e) => e.type === 'connector');
+  assert.deepStrictEqual([inLane.from, inLane.waypoints, inLane.to, inLane.label], [{ x: 410, y: 320 }, [{ x: 450, y: 350 }], { x: 490, y: 320 }, 'eins'], 'Knicke liegen im Rahmen');
+  assert.deepStrictEqual([outside.from, outside.to], [{ x: 1, y: 2 }, { x: 3, y: 4 }], 'außerhalb unverändert');
+  assert.deepStrictEqual(told.sort(), [['Beschriftungen', 1], ['Bilder,', 1], ['Farben', 1], ['Weitere', 1]]);
+  assert.strictEqual(drawnIn.find((e) => e.shape).fill, '#FFCC00', 'helle Farbe des Paars');
+  console.log('Importe aus PowerPoint und draw.io: bestanden');
   console.log('Visio-Export: bestanden');
   await require('./vsdx-import-cases')();
   process.exit(0);

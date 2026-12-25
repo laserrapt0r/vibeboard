@@ -72,7 +72,9 @@ async function renderCanvas(elements, { whole = false, quiet = false, scale = 2,
 }
 
 export async function pngDataUrl(elements, opts) {
-  return (await renderCanvas(elements, opts)).canvas.toDataURL('image/png');
+  const url = (await renderCanvas(elements, opts)).canvas.toDataURL('image/png');
+  if (!url.startsWith('data:image/')) throw new Error(T('Das Bild ist zu groß für diesen Browser.'));
+  return url;
 }
 
 export async function pngBlob(elements, opts) {

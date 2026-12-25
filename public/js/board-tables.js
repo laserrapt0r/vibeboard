@@ -46,7 +46,7 @@ document.body.append(input);
 
 const place = (sheet) => {
   if (app.viewOnly) return toast(T('Du darfst dieses Board nur ansehen.'));
-  const short = placeTable(sheet.rows);
+  const short = placeTable(sheet.rows) || sheet.short;
   const text = sheet.cut ? T`Tabelle eingefügt, gekürzt auf ${sheet.rows.length} Zeilen und ${sheet.rows[0].length} Spalten` : T('Tabelle eingefügt');
   toast(text + (short ? T('. Lange Texte wurden gekürzt.') : ''), sheet.cut || short ? 6000 : undefined);
 };

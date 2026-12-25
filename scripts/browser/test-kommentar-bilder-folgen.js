@@ -112,6 +112,37 @@ const give = (p, kind, at = '.comment-pop textarea') => ev(p, async (kind, at) =
   await A.keyboard.press('Enter');
   ok(await until(() => ev(B, () => /hat einen Kommentar geschrieben.*Ganz neu/.test(document.getElementById('toast')?.textContent || ''))), 'Neuer Kommentar wird gemeldet');
 
+  console.log('=== Abgelehnter Beitrag');
+  // Unterwegs verlängert: Der Server lehnt den Beitrag ab, wie er es bei jedem zu langen tut
+  await ev(A, () => {
+    const real = window.fetch;
+    window.fetch = (u, o) => {
+      if (!String(u).endsWith('/ops') || !/"text":"Bleibt da"/.test(o?.body)) return real(u, o);
+      window.fetch = real;
+      return real(u, { ...o, body: o.body.replace('"text":"Bleibt da"', `"text":"${'x'.repeat(5001)}"`) });
+    };
+  });
+  await openPop(A, c1.id);
+  const thread = async () => (await comments(A)).find((x) => x.id === c1.id).thread.length, before = await thread();
+  await A.click('.comment-pop textarea');
+  await A.keyboard.type('Bleibt da');
+  await A.keyboard.press('Enter');
+  ok(await until(() => ev(A, () => document.querySelector('.comment-pop textarea')?.value === 'Bleibt da')), 'Der Text steht wieder im Feld');
+  ok(await until(async () => (await thread()) === before), 'und nicht im Verlauf');
+  await A.click('.comment-pop textarea');
+  await A.keyboard.press('Enter');
+  ok(await until(async () => (await comments(B)).find((x) => x.id === c1.id).thread.at(-1).text === 'Bleibt da'), 'Noch einmal gesendet kommt er an');
+
+  console.log('=== Panel mit der Tastatur');
+  await ev(A, () => document.querySelector('.comment-pop .icon-btn[aria-label="Schließen"]')?.click());
+  await ev(A, async () => (await import('/js/ui.js')).toggleSidePanel('comments'));
+  await until(() => has(A, '.comment-card button.comment-text'));
+  await A.focus('.comment-card button.comment-text');
+  await ev(A, async () => (await import('/js/ui.js')).renderSidePanel());
+  ok(await ev(A, () => document.activeElement.matches('.comment-card button.comment-text')), 'Ein Neuaufbau nimmt den Fokus nicht weg');
+  await A.keyboard.press('Enter');
+  ok(await until(() => ev(A, () => !!document.activeElement?.closest('.comment-pop'))), 'Enter öffnet den Kommentar und führt hinein');
+
   ok(errs.length === 0, 'keine Skriptfehler', errs);
   await b.close();
   console.log(f ? `${f} fehlgeschlagen` : 'alles ok');

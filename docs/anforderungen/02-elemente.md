@@ -579,6 +579,7 @@
   - Eine CSV-Datei mit den Spalten Name, Rolle und Vorgesetzte füllt den Text. Eine Spalte ID macht gleiche Namen eindeutig. Die Datei bleibt im Browser. Fehlende Vorgesetzte, Kreise und mehrdeutige Namen nennt eine Meldung, statt geraten zu werden.
   - Mehrere Spitzen stehen nebeneinander. Höchstens 300 Personen und 20 Ebenen auf einmal.
   - Es entstehen Formen und Verbindungen einer Mindmap, die nach unten wächst und sich laufend ordnet (REQ-ELEM-033). Anlegen, Umhängen, Einklappen, Exporte und Rechte gelten daher wie dort. Die Personen sind keine Karten und erscheinen nicht unter den Aufgaben.
+  - Geändert in 4.55.5: Der Dialog nennt gekürzte Namen und Rollen (über 120 Zeichen) und Zeilen der CSV-Datei ohne Namen.
 
 ### REQ-ELEM-046 Bausteine für Wireframes
 - **Seit:** 4.44.0 · **Priorität:** Kann · **Status:** umgesetzt

@@ -80,10 +80,18 @@ app.on('openCloudFiles', async (at = null) => {
       area.replaceChildren(h('p', {}, T('Melde dich auf der Seite deiner Nextcloud an und erlaube dort den Zugriff. Dieses Fenster geht danach von selbst weiter.')),
         h('div', { class: 'form-actions start' }, h('button', { type: 'button', class: 'btn primary', id: 'cloud-open', onclick: () => openLink(page) }, T('Anmeldeseite öffnen')), h('button', { type: 'button', class: 'btn', onclick: () => show() }, T('Abbrechen'))));
       area.querySelector('#cloud-open').focus();
+      let failed = 0;
       while (mine === run && open()) {
         await new Promise((r) => setTimeout(r, CHECK_MS));
         if (mine !== run || !open()) return;
-        const { connected } = await api(url(server, '/login/check'), { method: 'POST', body: {}, quiet: true });
+        const { connected } = await api(url(server, '/login/check'), { method: 'POST', body: {}, quiet: true }).then((r) => {
+          failed = 0;
+          return r;
+        }, (e) => {
+          // Kurze Störung: Die Anmeldung läuft bei der Nextcloud weiter, also noch einmal fragen
+          if (e.code === 'auth' || (e.status && e.status !== 429 && e.status < 500) || ++failed > 5) throw e;
+          return {};
+        });
         if (connected && mine === run) return void await load();
       }
     } catch (e) {

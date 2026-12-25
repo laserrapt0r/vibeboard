@@ -10,7 +10,7 @@ export const MAX_COLS = 50;
 const MAX_FILE = 20 * 1024 * 1024;
 const MAX_XML = 60 * 1024 * 1024;
 const MAX_UNZIPPED = 150 * 1024 * 1024;
-const MAX_CELL = 5000;
+const MAX_CELL = 10000; // wie cell in element-limits.js
 
 // Meldung, die so gezeigt werden darf (alles andere heißt: Datei nicht lesbar)
 const refuse = (text) => Object.assign(new Error(text), { shown: true });
@@ -216,13 +216,18 @@ async function readOds(zip) {
 class Grid {
   constructor() {
     this.cells = [];
+    this.short = false; // Wurde Text gekürzt?
     this.top = this.left = Infinity;
     this.bottom = this.right = -1;
   }
 
   set(r, c, v) {
-    let text = String(v ?? '').replace(/\u0000/g, '').slice(0, MAX_CELL);
+    let text = String(v ?? '').replace(/\u0000/g, '');
     if (!text.trim()) return;
+    if (text.length >= MAX_CELL) {
+      this.short ||= text.length > MAX_CELL;
+      text = text.slice(0, MAX_CELL - (text[0] === '=' ? 1 : 0));
+    }
     // Text, der wie eine Formel beginnt, bleibt Text: Das Board rechnet, was mit = anfängt
     if (text[0] === '=') text = "'" + text;
     this.top = Math.min(this.top, r);
@@ -242,7 +247,7 @@ class Grid {
     const h = this.bottom - this.top + 1, w = this.right - this.left + 1;
     const rows = Array.from({ length: Math.min(h, MAX_ROWS) }, () => Array(Math.min(w, MAX_COLS)).fill(''));
     for (const [r, c, v] of this.cells) if (rows[r - this.top]?.[c - this.left] !== undefined) rows[r - this.top][c - this.left] = v;
-    return { rows, cut: h > MAX_ROWS || w > MAX_COLS };
+    return { rows, cut: h > MAX_ROWS || w > MAX_COLS, ...(this.short ? { short: true } : {}) };
   }
 }
 

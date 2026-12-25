@@ -208,6 +208,17 @@ function turned(box, tx) {
   return r && Math.abs(tx.sx - tx.sy) < 1e-6 ? { rotation: r } : {};
 }
 
+// Linienende und Strichart, wie der Export sie schreibt (HEADS und dashXml in pptx-export.js)
+const HEADS = { none: null, arrow: 'open', diamond: 'diamondFilled', oval: 'circle' };
+const headOf = (ln, tag) => {
+  const type = child(ln, tag)?.getAttribute('type') || 'none';
+  return type in HEADS ? HEADS[type] : true;
+};
+const dashOf = (ln) => {
+  const v = child(ln, 'prstDash')?.getAttribute('val') || 'solid';
+  return v === 'solid' ? {} : { dash: /dot$/i.test(v) && !/dash/i.test(v) ? 'dotted' : 'dashed' };
+};
+
 async function readShapes(zip, tree, map, ctx, tx) {
   const out = [];
   if (!tree) return out;
@@ -217,8 +228,13 @@ async function readShapes(zip, tree, map, ctx, tx) {
     if (kind === 'sp') {
       const spPr = child(node, 'spPr');
       const box = xfrmOf(spPr) || inherited(node, ctx.layout, ctx.master);
-      if (!box) continue;
       const t = textOf(child(node, 'txBody'), map);
+      // Platzhalter, die niemand ausgefüllt hat, zeigt auch PowerPoint nicht
+      const blank = !t.text && !!q(node, 'p', 'ph');
+      if (!box) {
+        if (!blank) ctx.skipped.other++;
+        continue;
+      }
       const geom = child(spPr, 'prstGeom')?.getAttribute('prst');
       const noFill = !!child(spPr, 'noFill');
       const fill = solid(spPr) || (noFill ? undefined : styled(node, 'fillRef'));
@@ -226,7 +242,7 @@ async function readShapes(zip, tree, map, ctx, tx) {
       const line = (ln && solid(ln)) || (ln && child(ln, 'noFill') ? undefined : styled(node, 'lnRef'));
       const isText = node.getElementsByTagNameNS(NS.p, 'cNvSpPr')[0]?.getAttribute('txBox') === '1' || (!geom && !fill) || (geom === 'rect' && !fill && !solid(ln || spPr) && t.text);
       if (!t.text && !fill && !line) {
-        ctx.skipped.other++;
+        if (!blank) ctx.skipped.other++;
         continue;
       }
       const fontSize = Math.round(t.size || 18);
@@ -234,20 +250,26 @@ async function readShapes(zip, tree, map, ctx, tx) {
       if (isText) out.push({ id: uid(), type: 'text', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, color: t.color, align: t.align || 'left', autoHeight: false, ...t.extra, ...turn });
       else out.push({ id: uid(), type: 'shape', shape: GEOM[geom] || 'rect', ...place(box), text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, fill: fill || 'transparent', stroke: line || (fill ? 'transparent' : '#1a1a1a'), strokeWidth: 2, ...t.extra, ...turn });
     } else if (kind === 'pic') {
-      const box = xfrmOf(child(node, 'spPr'));
-      if (!box) continue;
+      const box = xfrmOf(child(node, 'spPr')) || inherited(node, ctx.layout, ctx.master);
+      if (!box) {
+        ctx.skipped.images++;
+        continue;
+      }
       const id = q(node, 'a', 'blip')?.getAttributeNS(NS.r, 'embed');
       const src = id && map.has(id) ? await picture(zip, map.get(id).path, ctx) : null;
       if (src) out.push({ id: uid(), type: 'image', ...place(box), src, ...turned(box, tx) });
       else ctx.skipped.images++;
     } else if (kind === 'cxnSp') {
       const box = xfrmOf(child(node, 'spPr'));
-      if (!box) continue;
+      if (!box) {
+        ctx.skipped.other++;
+        continue;
+      }
       const b = place(box);
       const ln = child(child(node, 'spPr'), 'ln');
       const [x1, x2] = box.flipH ? [b.x + b.w, b.x] : [b.x, b.x + b.w];
       const [y1, y2] = box.flipV ? [b.y + b.h, b.y] : [b.y, b.y + b.h];
-      out.push({ id: uid(), type: 'connector', from: { x: x1, y: y1 }, to: { x: x2, y: y2 }, routing: 'straight', stroke: (ln && solid(ln)) || '#1a1a1a', strokeWidth: 2, arrowEnd: !!ln && !!child(ln, 'tailEnd') && (child(ln, 'tailEnd').getAttribute('type') || 'none') !== 'none' });
+      out.push({ id: uid(), type: 'connector', from: { x: x1, y: y1 }, to: { x: x2, y: y2 }, routing: 'straight', stroke: (ln && solid(ln)) || '#1a1a1a', strokeWidth: 2, arrowEnd: headOf(ln, 'tailEnd') || false, ...(headOf(ln, 'headEnd') ? { arrowStart: headOf(ln, 'headEnd') } : {}), ...dashOf(ln) });
     } else if (kind === 'graphicFrame') {
       const tbl = q(node, 'a', 'tbl');
       const x = child(node, 'xfrm');
@@ -281,7 +303,7 @@ async function readShapes(zip, tree, map, ctx, tx) {
       out.push(...await readShapes(zip, node, map, ctx, {
         sx: tx.sx * sx, sy: tx.sy * sy, ox: tx.ox + (n(off, 'x') - n(chOff, 'x') * sx) * tx.sx, oy: tx.oy + (n(off, 'y') - n(chOff, 'y') * sy) * tx.sy,
       }));
-    } else if (!['nvGrpSpPr', 'grpSpPr'].includes(kind)) ctx.skipped.other++;
+    } else if (!['nvGrpSpPr', 'grpSpPr', 'extLst'].includes(kind)) ctx.skipped.other++;
   }
   return out;
 }
@@ -315,25 +337,30 @@ async function readSlides(zip) {
   const size = q(pres, 'p', 'sldSz');
   const w = (+size?.getAttribute('cx') || 9144000) / EMU, h = (+size?.getAttribute('cy') || 6858000) / EMU;
   const presRels = await rels(zip, presPath);
-  const skipped = { images: 0, other: 0 };
+  const skipped = { slides: 0, images: 0, speakerNotes: 0, other: 0 };
   const out = [];
   const pictures = new Map(), room = { left: MAX_PICTURES }, layouts = new Map();
   let index = 0;
   for (const s of all(pres, 'p', 'sldId')) {
     const rel = presRels.get(s.getAttributeNS(NS.r, 'id'));
-    if (!rel) continue;
     // Fehlt eine Folie im Archiv, geht der Rest trotzdem
-    const slideText = await zip.text(rel.path);
-    if (!slideText) continue;
+    const slideText = rel && await zip.text(rel.path);
+    if (!slideText) {
+      skipped.slides++;
+      continue;
+    }
     const doc = xml(slideText);
     const map = await rels(zip, rel.path);
+    const notesRel = [...map.values()].find((r) => r.type.endsWith('/notesSlide'));
+    const notes = notesRel && await zip.text(notesRel.path);
+    if (notes && all(xml(notes), 'p', 'sp').some((sp) => q(sp, 'p', 'ph')?.getAttribute('type') === 'body' && textOf(child(sp, 'txBody')).text)) skipped.speakerNotes++;
     const layoutRel = [...map.values()].find((r) => r.type.endsWith('/slideLayout'));
     if (layoutRel && !layouts.has(layoutRel.path)) layouts.set(layoutRel.path, await readLayout(zip, layoutRel.path, layouts));
     const { layout, master } = layouts.get(layoutRel?.path) || { layout: new Map(), master: new Map() };
     const x = index * (w + SLIDE_GAP);
     const title = all(doc, 'p', 'sp').map((sp) => (q(sp, 'p', 'ph')?.getAttribute('type') || '').toLowerCase().includes('title') ? textOf(child(sp, 'txBody')).text : '').find(Boolean);
     index++;
-    out.push({ id: uid(), type: 'frame', x, y: 0, w, h, title: title || T`Folie ${index}`, order: index, fill: '#ffffff' });
+    out.push({ id: uid(), type: 'frame', x, y: 0, w, h, title: title || T`Folie ${index}`, order: index, fill: '#ffffff', ...(['0', 'false'].includes(doc.documentElement.getAttribute('show')) ? { slideOff: true } : {}) });
     out.push(...await readShapes(zip, shapeTree(doc), map, { x, y: 0, layout, master, skipped, pictures, room }, { sx: 1, sy: 1, ox: 0, oy: 0 }));
   }
   return { elements: out.map((e, i) => ({ ...e, z: i + 1 })), skipped };

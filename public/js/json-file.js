@@ -3,6 +3,7 @@ import { T } from './i18n.js';
 import { h, modal } from './util.js';
 
 const lines = {
+  docs: (n) => (n === 1 ? T('1 Dokument: Sein Inhalt ließ sich nicht laden') : T`${n} Dokumente: Ihr Inhalt ließ sich nicht laden`),
   files: (n) => (n === 1 ? T('Inhalt von 1 Dateianhang') : T`Inhalt von ${n} Dateianhängen`),
   attachments: (n) => (n === 1 ? T('1 Bild oder Sprachnachricht in Kommentaren') : T`${n} Bilder oder Sprachnachrichten in Kommentaren`),
   speakerNotes: (n) => (n === 1 ? T('Sprechernotizen zu 1 Frame') : T`Sprechernotizen zu ${n} Frames`),
