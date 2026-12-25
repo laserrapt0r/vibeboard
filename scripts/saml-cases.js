@@ -83,7 +83,7 @@ module.exports = async function samlCases() {
   const key = pair(), other = pair();
   const cfg = {
     entryPoint: `${ISSUER}/sso`, issuer: 'vibeboard', idpCert: key.publicKey.export({ type: 'spki', format: 'pem' }),
-    attrEmail: 'mail', attrName: 'name', attrGroups: 'groups', requiredGroup: 'gruppe-199', adminGroup: '/leitung',
+    attrEmail: 'mail', attrName: 'name', attrGroups: 'groups', requiredGroup: 'gruppe-199', adminGroup: '/leitung', trustEmail: true,
   };
   const sign = (xml, what, { privateKey }) => {
     const s = new SignedXml({ privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), signatureAlgorithm: 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256', canonicalizationAlgorithm: 'http://www.w3.org/2001/10/xml-exc-c14n#' });
@@ -117,11 +117,16 @@ module.exports = async function samlCases() {
       await assert.rejects(finish(reply(request.id, o), { request }), /zu vielen Elementen/);
       continue;
     }
-    const t = Date.now(), r = await finish(reply(request.id, o), { request });
+    const t = Date.now(), { authTime, ...r } = await finish(reply(request.id, o), { request });
+    assert.ok(Math.abs(authTime - t) < 60000, `Zeitpunkt der Eingabe: ${authTime}`);
     assert.deepStrictEqual(r, { provider: 'saml', externalId: 'person-7', email: 'erika@example.org', emailVerified: true, name: 'Erika Müller & Söhne', allowed: true, isAdmin: false }, JSON.stringify(o));
     assert.ok(Date.now() - t < 8000, `Prüfung mit ${JSON.stringify(o)} dauert zu lange: ${Date.now() - t} ms`);
   }
   assert.strictEqual((await finish(reply(request.id, { groups: 3 }), { request })).allowed, false, 'ohne die verlangte Gruppe');
+  // Adressen gelten nur als bestätigt, wenn die Administration das so eingestellt hat
+  assert.strictEqual((await finish(reply(request.id), { request, wrong: { trustEmail: false } })).emailVerified, false);
+  const asked = async (o) => require('zlib').inflateRawSync(Buffer.from(new URL((await saml.start(cfg, BASE, 'r', o)).url).searchParams.get('SAMLRequest'), 'base64')).toString();
+  assert.ok(/ForceAuthn="true"/.test(await asked({ confirm: true })) && !/ForceAuthn/.test(await asked()), 'Bestätigen verlangt eine neue Eingabe');
 
   // Alles, was die Bibliothek prüft, gilt weiter
   const foreign = await begin();

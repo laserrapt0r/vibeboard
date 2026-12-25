@@ -3,7 +3,7 @@ import { T, LOCALE } from './i18n.js';
 import { h, api, modal, toast, initials, USER_COLORS, logout, relTime, fmtDate, confirmDialog, colorName, personHeader } from './util.js';
 import { passwordMeter } from './pwmeter.js';
 import { openLink } from './open-link.js';
-import { apiTokensSection } from './api-tokens-ui.js';
+import { apiTokensSection, confirmAtProvider } from './api-tokens-ui.js';
 
 let minLength = 12;
 let webhooks = true;
@@ -173,6 +173,7 @@ export function openProfileDialog(me, onSaved) {
       await save();
     } catch (ex) {
       if (ex.code === 'password_required') return askPassword(T('E-Mail-Adresse ändern'), T`Die neue Adresse ${email.value} gilt, sobald du sie über den Link in der E-Mail bestätigt hast.`, save);
+      if (ex.code === 'reauth_sso') return confirmAtProvider();
       err.show(ex.message);
     }
   } },
@@ -313,6 +314,7 @@ export async function openSecurityDialog(me, onSaved) {
     try {
       data = await api('/api/auth/2fa/setup', { method: 'POST', body: { password } });
     } catch (ex) {
+      if (ex.code === 'reauth_sso') return confirmAtProvider();
       if (password !== undefined) throw ex; // zeigt die Kennwortabfrage selbst an
       return toast(ex.message);
     }

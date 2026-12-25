@@ -92,10 +92,10 @@ function makeDb(delay = 2) {
   return db;
 }
 
-function request(handler, { method = 'POST', headers = {}, body, wait = 0, rest = [] }) {
+function request(handler, { method = 'POST', headers = {}, body, wait = 0, rest = [], secure = false }) {
   return new Promise((resolve) => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body)), got = {};
-    const req = Object.assign(new Readable({ read() {} }), { method, url: '/', headers: { host: 'localhost', ...(data ? { 'content-length': String(data.length) } : {}), ...headers }, socket: { remoteAddress: '127.0.0.1' } });
+    const req = Object.assign(new Readable({ read() {} }), { method, url: '/', headers: { host: 'localhost', ...(data ? { 'content-length': String(data.length) } : {}), ...headers }, socket: { remoteAddress: '127.0.0.1', encrypted: secure } });
     setTimeout(() => {
       if (data) req.push(data);
       req.push(null);
@@ -187,9 +187,11 @@ async function backups() {
 
 /* ---------------- Anmeldung, Kennwort, zweiter Faktor, Registrierung ---------------- */
 
-function signInWorld() {
-  const db = makeDb(), sessions = new Map();
-  world({ ...near(), 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => SETTINGS, mailConfigured: async () => true }) });
+// without: Module, die echt bleiben
+function signInWorld({ settings = SETTINGS, without = [] } = {}) {
+  const db = makeDb(), sessions = new Map(), methods = new Map(), stubs = near();
+  for (const n of without) delete stubs[n];
+  world({ ...stubs, 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => settings, mailConfigured: async () => true }) });
   const auth = real('lib/auth.js'), routes = routesOf('lib/routes/auth.js');
   const seen = (u) => ({ ...u, password_stand: String(u.password_changed_at) });
   db.on(/^SELECT u\.\*, COALESCE.* WHERE lower\(u\.email\)/, (p, v) => v.all().filter((u) => u.email === p[0]).map(seen));
@@ -203,8 +205,10 @@ function signInWorld() {
     const u = v.get(p[1]);
     if (!u || u.status !== 'active' || (p[6] !== null && p[6] !== String(u.password_changed_at)) || (p[7] !== null && p[7] !== u.role)) return [];
     sessions.set(p[0], u.id);
+    methods.set(p[0], p[5]);
     return [{}];
   });
+  db.on(/^SELECT login_method/, (p) => (sessions.has(p[0]) ? [{ login_method: methods.get(p[0]), young: true }] : []));
   db.on(/^DELETE FROM sessions WHERE user_id = \$1/, (p) => {
     for (const [k, id] of sessions) if (id === +p[0] && k !== p[1]) sessions.delete(k);
     return [];
@@ -288,6 +292,301 @@ async function signIn() {
   }
 }
 
+/* ---------------- Links aus E-Mails ---------------- */
+
+async function linkCases() {
+  const { db, sessions, auth, routes } = signInWorld(), tokens = new Map(), sent = [], mail = real('lib/mail.js');
+  mail.sendQuietly = (...a) => sent.push(a);
+  mail.send = async (...a) => sent.push(a);
+  const row = (text, p, v) => {
+    const t = tokens.get(p[0]);
+    return t && text.includes(`'${t.purpose}'`) && t.expires_at > new Date() ? [{ ...v.get(t.user_id), purpose: t.purpose, token_email: t.data }] : [];
+  };
+  db.on(/^SELECT u\.\*.* FROM tokens t JOIN users u/, (p, v, text) => row(text, p, v));
+  db.on(/^SELECT \* FROM users WHERE lower\(email\) = lower\(\$1\) AND status/, (p, v) => v.all().filter((u) => u.email === p[0]));
+  db.on(/^SELECT \* FROM users WHERE id = \$1$/, (p, v) => [v.get(p[0])]);
+  db.on(/^INSERT INTO tokens/, (p) => void tokens.set(p[0], { user_id: p[1], purpose: p[2], expires_at: new Date(Date.now() + (p[3] ?? 1) * 3600000), data: p[4] }));
+  db.on(/^DELETE FROM tokens WHERE token_hash = \$1/, (p) => {
+    const t = tokens.get(p[0]);
+    return tokens.delete(p[0]) ? [t] : [];
+  });
+  db.on(/^UPDATE users SET email = \$2, pending_email = NULL/, (p, v) => {
+    v.set(p[0], { ...v.get(p[0]), email: p[1] });
+    return [v.get(p[0])];
+  });
+  db.rows.set(1, { ...PERSON, id: 1, display_name: 'Konto prüfen: https://falsch.example', password_hash: await auth.hashPassword('Richtiges-Kennwort-26') });
+  db.rows.set(2, { ...PERSON, id: 2, email: 'andere@example.org', password_hash: 'x' });
+  sessions.set(auth.sha256('eins'), 1).set(auth.sha256('zwei'), 2);
+  const post = (path, body, headers = {}) => request(routes.get(`POST ${path}`), { body, headers });
+
+  // Links zeigen nur auf diesen Rechner, auch wenn der Host-Kopf so beginnt
+  const from = async (host) => {
+    sent.length = 0;
+    const r = await post('/api/auth/forgot', { login: 'p@example.org' }, { host });
+    auth.rateRefund('forgot:127.0.0.1');
+    return [r.status, sent[0]?.[4].url.replace(/token=.*/, 'token=')];
+  };
+  for (const host of ['[::1]@falsch.example', '[::1]:80@falsch.example', '[::1].falsch.example', 'localhost@falsch.example', 'localhost:80@falsch.example', 'localhost/falsch', 'localhost:99999', '[::1', 'falsch.example', '']) assert.deepStrictEqual(await from(host), [400, undefined], host);
+  for (const host of ['localhost', 'LOCALHOST:3000', '127.0.0.1:3000', '[::1]', '[::1]:3000', os.hostname()]) assert.deepStrictEqual(await from(host), [200, `http://${host.toLowerCase()}/reset?token=`], host);
+
+  // Die Bestätigung an eine unbestätigte Adresse trägt keinen frei gewählten Text
+  sent.length = 0;
+  await real('lib/routes/auth.js').sendVerification({ headers: { host: 'localhost' }, socket: {} }, db.rows.get(1));
+  assert.ok(sent.length === 1 && !JSON.stringify(sent).includes('falsch.example'), 'Name in der Bestätigungsmail');
+
+  // Neue Adresse: nur mit der Sitzung desselben Kontos oder dessen Kennwort, und Fehlversuche verbrauchen den Link nicht
+  const fresh = async () => {
+    db.rows.set(1, { ...db.rows.get(1), email: 'p@example.org' });
+    return auth.createToken(1, 'email-change', 24, 'neu@example.org');
+  };
+  const verify = async (token, password, cookie) => {
+    const r = await post('/api/auth/verify', { token, password }, cookie ? { cookie: `vb_sid=${cookie}` } : {});
+    return [r.status, r.code, db.rows.get(1).email];
+  };
+  let token = await fresh();
+  assert.deepStrictEqual(await verify(token), [403, 'password_required', 'p@example.org'], 'ein Klick genügt nicht');
+  assert.deepStrictEqual(await verify(token, undefined, 'zwei'), [403, 'password_required', 'p@example.org'], 'fremde Sitzung');
+  assert.deepStrictEqual(await verify(token, 'falsch'), [400, undefined, 'p@example.org']);
+  const info = await post('/api/auth/verify/info', { token });
+  assert.deepStrictEqual(info.body, { change: true, account: db.rows.get(1).display_name, email: 'neu@example.org', confirm: 'password' });
+  assert.deepStrictEqual(await verify(token, 'Richtiges-Kennwort-26'), [200, undefined, 'neu@example.org']);
+  assert.strictEqual((await post('/api/auth/verify/info', { token })).status, 404, 'einmal');
+  token = await fresh();
+  sessions.set(auth.sha256('eins'), 1);
+  assert.deepStrictEqual(await verify(token, undefined, 'eins'), [200, undefined, 'neu@example.org'], 'mit eigener Sitzung');
+  // Ohne nutzbares lokales Kennwort zählt nur die Sitzung
+  real('lib/api-tokens.js').isExternal = async () => true;
+  token = await fresh();
+  assert.deepStrictEqual(await verify(token, 'Richtiges-Kennwort-26'), [403, 'login_required', 'p@example.org']);
+  sessions.set(auth.sha256('eins'), 1);
+  assert.strictEqual((await verify(token, undefined, 'eins'))[0], 200);
+  for (let i = 0; i < 12; i++) await verify(await fresh(), 'falsch').catch(() => {});
+  real('lib/api-tokens.js').isExternal = async () => false;
+  let last;
+  for (let i = 0; i < 12; i++) last = await verify(await fresh(), 'falsch');
+  assert.strictEqual(last[0], 429, 'Raten ist begrenzt');
+
+  // Unzulässiges neues Kennwort: Der Link gilt weiter, aber keine Minute länger
+  for (const [purpose, hours] of [['reset', 0.5], ['invite', 72]]) {
+    const link = await auth.createToken(1, purpose, hours), { expires_at: end } = tokens.get(auth.sha256(link));
+    assert.strictEqual((await post('/api/auth/reset', { token: link, password: 'kurz' })).status, 400);
+    assert.strictEqual(+tokens.get(auth.sha256(link)).expires_at, +end, `${purpose}: Frist`);
+    const both = await Promise.all([1, 2].map(() => post('/api/auth/reset', { token: link, password: 'Ganz-neues-Kennwort-2026' })));
+    assert.deepStrictEqual(both.map((r) => r.status).sort(), [200, 400], `${purpose}: einmal`);
+  }
+
+  // Einladung: Die Kennung steht hinter # und erreicht so kein Protokoll
+  world({ ...near(), 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => SETTINGS, mailConfigured: async () => true }), 'lib/mail.js': mail });
+  delete require.cache[file('lib/invites.js')];
+  sent.length = 0;
+  await real('lib/invites.js').create({ email: 'gast@example.org', target: { teamId: 1 }, role: 'member', inviter: { id: 1 }, baseUrl: 'https://board.example', mailText: { paragraphs: [] } });
+  assert.match(sent[0][4].url, /^https:\/\/board\.example\/register#invite=[\w-]{43}$/);
+}
+
+/* ---------------- Verzeichnis: LDAP und Kerberos ---------------- */
+
+// Wertet LDAP-Filter aus, soweit sie hier vorkommen
+function matches(filter, entry) {
+  let i = 0;
+  const node = () => {
+    const c = filter[++i];
+    let r;
+    if ('&|!'.includes(c)) {
+      const parts = [];
+      for (i++; filter[i] === '(';) parts.push(node());
+      r = c === '&' ? parts.every(Boolean) : c === '|' ? parts.some(Boolean) : !parts[0];
+    } else {
+      const end = filter.indexOf(')', i), [key, ...rest] = filter.slice(i, end).split('=');
+      const want = rest.join('=').replace(/\\([0-9a-f]{2})/g, (_, x) => String.fromCharCode(parseInt(x, 16))).toLowerCase();
+      r = !key.includes(':') && [].concat(entry[key] ?? []).some((v) => String(v).toLowerCase() === want);
+      i = end;
+    }
+    i++;
+    return r;
+  };
+  return node();
+}
+
+async function directoryCases() {
+  const ldapts = require('ldapts'), { Client } = ldapts, SLOW = 200, binds = [];
+  const base = { objectCategory: 'person', objectClass: ['user'] };
+  const people = [
+    { ...base, dn: 'cn=anna', objectGUID: 'anna', sAMAccountName: 'Schmidt', userPrincipalName: 'anna.schmidt@firma.de', mail: 'anna@firma.de' },
+    { ...base, dn: 'cn=bernd', objectGUID: 'bernd', sAMAccountName: 'bernd', userPrincipalName: 'bernd@firma.de', mail: 'schmidt@firma.de' },
+    { ...base, dn: 'cn=carla', objectGUID: 'carla', sAMAccountName: 'carla', userPrincipalName: 'carla@firma.de', mail: 'dora@firma.de', ou: 'extern' },
+  ];
+  ldapts.Client = class {
+    async bind(dn, pw) {
+      binds.push(dn);
+      await sleep(SLOW);
+      if (pw !== 'richtig') throw new ldapts.InvalidCredentialsError();
+    }
+
+    async search(_base, { filter }) {
+      return { searchEntries: people.filter((e) => matches(filter, e)) };
+    }
+
+    async unbind() {}
+  };
+  try {
+    const { ldap: _, ...others } = Object.fromEntries(Object.entries(near()).map(([k, v]) => [k === 'lib/ldap.js' ? 'ldap' : k, v]));
+    const cfg = { enabled: true, url: 'ldaps://x', baseDn: 'dc=x', bindDn: 'cn=dienst', bindPassword: 'richtig', attrId: 'objectGUID', attrLogin: 'sAMAccountName', attrEmail: 'mail', attrName: 'displayName', attrGroups: 'memberOf',
+      userFilter: '(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(|(sAMAccountName={login})(userPrincipalName={login})(mail={login})))' };
+    const settings = { ...SETTINGS, general: { baseUrl: 'https://board.example' }, ldap: cfg, kerberos: { enabled: true, realm: 'FIRMA.DE' } };
+    world({ ...others, 'lib/db.js': makeDb(0), 'lib/settings.js': loose({ get: async () => settings }) });
+    const kerberos = real('lib/kerberos.js'), identity = real('lib/identity.js'), sso = routesOf('lib/routes/sso.js');
+    let principal, who;
+    kerberos.accept = async () => ({ principal, response: '' });
+    identity.needsMfa = () => null;
+    identity.resolve = async (_req, id) => void (who = id.externalId);
+    const enter = async (name, change = {}) => {
+      Object.assign(settings.ldap, cfg, { userFilter: FILTER, attrLogin: 'sAMAccountName' }, change);
+      principal = `${name}@FIRMA.DE`;
+      who = null;
+      await request(sso.get('GET /api/auth/kerberos'), { method: 'GET', headers: { authorization: 'Negotiate YWJj' }, rest: [{ url: new URL('http://x/api/auth/kerberos') }] });
+      return who;
+    };
+    const FILTER = cfg.userFilter;
+    assert.strictEqual(await enter('schmidt'), 'anna', 'gefunden wird das Konto, nicht die gleich lautende E-Mail-Adresse');
+    assert.strictEqual(await enter('bernd'), 'bernd');
+    assert.strictEqual(await enter('dora'), null, 'nur die Adresse passt');
+    // Eigene Filter gelten weiter: nur nach UPN, ohne äußere Klammern, mit Ausschluss, und mit dem UPN als Anmeldename
+    assert.strictEqual(await enter('carla', { userFilter: '(userPrincipalName={login})' }), 'carla');
+    assert.strictEqual(await enter('carla', { userFilter: 'sAMAccountName={login}' }), 'carla');
+    assert.strictEqual(await enter('carla', { userFilter: '(&(sAMAccountName={login})(!(ou=extern)))' }), null);
+    assert.strictEqual(await enter('carla', { attrLogin: 'userPrincipalName' }), 'carla');
+
+    // Falsches Kennwort dauert gleich lange, ob es den Eintrag gibt oder nicht, und ohne Eintrag kommt keine Anfrage an das Verzeichnis dazu
+    Object.assign(settings.ldap, cfg, { userFilter: FILTER });
+    const ldap = real('lib/ldap.js'), time = async (login) => {
+      binds.length = 0;
+      const t = performance.now();
+      assert.strictEqual(await ldap.authenticate(cfg, login, 'falsch'), null);
+      return [performance.now() - t, binds.length];
+    };
+    const [known, a] = await time('bernd'), [unknown, b] = await time('niemand');
+    assert.ok(Math.abs(known - unknown) < SLOW * 0.7 && a === 2 && b === 1, `Antwortzeit: ${Math.round(known)} und ${Math.round(unknown)} ms, ${a} und ${b} Anmeldungen`);
+    assert.strictEqual((await ldap.authenticate(cfg, 'bernd', 'richtig')).externalId, 'bernd');
+  } finally {
+    ldapts.Client = Client;
+  }
+}
+
+/* ---------------- Keycloak: Cookies, zweiter Faktor, Bestätigen ---------------- */
+
+async function providerCases() {
+  const ISSUER = 'https://sso.example', key = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), fetchReal = globalThis.fetch;
+  const settings = { ...SETTINGS, auth: { localLogin: 'all', sessionHours: 1 }, general: { baseUrl: 'https://board.example' }, oidc: { enabled: true, issuer: ISSUER, clientId: 'vb', scopes: 'openid' } };
+  const { db, sessions, auth, routes } = signInWorld({ settings, without: ['lib/identity.js'] }), sso = routesOf('lib/routes/sso.js'), identity = real('lib/identity.js');
+  const code = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.endsWith('/openid-configuration')) return Response.json({ issuer: ISSUER, jwks_uri: `${ISSUER}/keys`, authorization_endpoint: `${ISSUER}/auth`, token_endpoint: `${ISSUER}/token` });
+    if (u.endsWith('/keys')) return Response.json({ keys: [{ ...key.publicKey.export({ format: 'jwk' }), kid: 'k' }] });
+    const now = Math.floor(Date.now() / 1000), claims = JSON.parse(Buffer.from(init.body.get('code'), 'base64url'));
+    const body = `${code({ alg: 'RS256', kid: 'k' })}.${code({ iss: ISSUER, aud: 'vb', iat: now, exp: now + 60, ...claims })}`;
+    return Response.json({ id_token: `${body}.${crypto.sign('sha256', Buffer.from(body), key.privateKey).toString('base64url')}` });
+  };
+  identity.resolve = async (_req, id) => db.rows.get(Number(id.externalId));
+  identity.ownerOf = async (id) => id.externalId;
+  const cookies = (r) => [].concat(r.headers['set-cookie'] || []), jar = (list) => list.map((c) => c.split(';')[0]).join('; ');
+  const get = (path, cookie) => request(sso.get(`GET ${path.split('?')[0]}`), { method: 'GET', secure: true, headers: { cookie: cookie || '' }, rest: [{ url: new URL(path, 'https://board.example') }] });
+  const back = (began, cookie, claims) => {
+    const to = new URL(began.headers.location).searchParams;
+    return get(`/api/auth/oidc/callback?${new URLSearchParams({ state: to.get('state'), code: code({ nonce: to.get('nonce'), ...claims }) })}`, cookie);
+  };
+  const session = (r) => cookies(r).find((c) => c.startsWith('__Host-vb_sid='))?.split(';')[0];
+  const stale = (cookie) => auth.staleSession({ headers: { cookie }, socket: { encrypted: true } });
+  try {
+    db.rows.set(1, { ...PERSON, id: 1, password_hash: auth.EXTERNAL_HASH });
+    db.rows.set(2, { ...PERSON, id: 2, password_hash: auth.EXTERNAL_HASH, totp_enabled: true, totp_secret: 'JBSWY3DPEHPK3PXP' });
+    // Zwei Tabs beginnen zugleich: beide gelingen, jeder mit seinem Cookie, das keine Nachbar-Domain setzen kann
+    const two = [await get('/api/auth/oidc/start'), await get('/api/auth/oidc/start')], all = jar(two.flatMap(cookies));
+    assert.ok(two.every((r) => /^__Host-vb_sso_\w+=.*Path=\/; HttpOnly; SameSite=Lax.*Secure$/.test(cookies(r)[0])), cookies(two[0])[0]);
+    assert.ok(!session(await back(two[0], all.replaceAll('__Host-', ''), { sub: '1' })), 'ungeschütztes Cookie');
+    const third = await get('/api/auth/oidc/start', all), both = jar([...two, third].flatMap(cookies));
+    for (const began of [third, two[1]]) assert.ok(session(await back(began, both, { sub: '1' })), 'jede begonnene Anmeldung gelingt');
+    // Abgebrochene häufen sich nicht an
+    const many = Array.from({ length: 9 }, (_, i) => `__Host-vb_sso_alt${i}=x`), next = cookies(await get('/api/auth/oidc/start', `${many.join('; ')}; andere=1`));
+    assert.deepStrictEqual(next.filter((c) => /Max-Age=0/.test(c)).map((c) => c.split('=')[0].slice(-4)), ['alt0', 'alt1', 'alt2', 'alt3', 'alt4']);
+
+    // Zweiter Faktor: Das Ticket steht nur im Cookie
+    const b = await get('/api/auth/oidc/start?next=/board/abc'), half = await back(b, jar(cookies(b)), { sub: '2' }), ticket = cookies(half).find((c) => c.startsWith('__Host-vb_mfa='));
+    assert.strictEqual(half.headers.location, '/login?mfa=1&next=%2Fboard%2Fabc');
+    assert.ok(/^__Host-vb_mfa=[\w-]{32}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=300; Secure$/.test(ticket) && !session(half), ticket);
+    db.on(/^UPDATE users SET totp_last_counter/, () => [{ id: 2 }]);
+    const enter = (cookie) => request(routes.get('POST /api/auth/login/mfa'), { secure: true, headers: { cookie }, body: { code: real('lib/totp.js').hotp('JBSWY3DPEHPK3PXP', Math.floor(Date.now() / 30000)) } });
+    assert.strictEqual((await enter('')).code, 'mfa_expired');
+    const done = await enter(jar([ticket]));
+    assert.ok(done.status === 200 && cookies(done).some((c) => /^__Host-vb_mfa=;/.test(c)) && (await stale(session(done))) === null, 'Code eingelöst, das zählt als eigene Eingabe');
+    assert.strictEqual((await enter(jar([ticket]))).code, 'mfa_expired', 'nur einmal');
+
+    // Neue Sitzung ohne Eingabe beim Dienst: reicht nicht. Nennt er eine frische Eingabe, muss niemand noch einmal bestätigen.
+    const seconds = () => Math.floor(Date.now() / 1000), enterWith = async (claims) => {
+      const s = await get('/api/auth/oidc/start');
+      return session(await back(s, jar(cookies(s)), { sub: '1', ...claims }));
+    };
+    assert.strictEqual(await stale(await enterWith({ auth_time: seconds() })), null, 'frisch eingegeben');
+    assert.strictEqual(await stale(await enterWith({ auth_time: seconds() - 7200 })), 'sso');
+    const mine = await enterWith({});
+    assert.strictEqual(await stale(mine), 'sso');
+    await assert.rejects(auth.requireFresh({ headers: { cookie: mine }, socket: { encrypted: true } }), (e) => e.status === 403 && e.code === 'reauth_sso');
+    const confirm = async (claims) => {
+      const s = await get('/api/auth/confirm', mine), to = new URL(s.headers.location).searchParams;
+      assert.deepStrictEqual([to.get('prompt'), to.get('max_age')], ['login', '0']);
+      const r = await back(s, jar(cookies(s)), claims);
+      assert.ok(!session(r), 'keine neue Sitzung');
+      return r.headers.location;
+    };
+    assert.strictEqual(await confirm({ sub: '1' }), '/?confirm=stale', 'ohne auth_time');
+    assert.strictEqual(await confirm({ sub: '1', auth_time: seconds() - 600 }), '/?confirm=stale');
+    assert.strictEqual(await confirm({ sub: '2', auth_time: seconds() }), '/?confirm=other');
+    assert.strictEqual(await stale(mine), 'sso');
+    assert.strictEqual(await confirm({ sub: '1', auth_time: seconds() }), '/?confirm=ok');
+    assert.strictEqual(await stale(mine), null);
+    assert.strictEqual((await get('/api/auth/confirm')).headers.location, '/login', 'ohne Sitzung');
+    assert.ok(sessions.size > 0);
+  } finally {
+    globalThis.fetch = fetchReal;
+  }
+}
+
+/* ---------------- Angaben des Anmeldedienstes ---------------- */
+
+async function identityCases() {
+  const db = makeDb(0), saved = [], { identity: _, ...others } = Object.fromEntries(Object.entries(near()).map(([k, v]) => [k === 'lib/identity.js' ? 'identity' : k, v]));
+  world({ ...others, 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => ({ ...SETTINGS, auth: { provision: 'active' }, smtp: { host: 'x', from: 'board@example.org' } }) }) });
+  db.on(/^SELECT u\.\* FROM user_identities/, (p) => (p[1] === 'da' ? [{ ...PERSON, id: 1, password_hash: '!extern' }] : []));
+  db.on(/^UPDATE users SET display_name = \$2, username = \$2/, (p) => {
+    saved.push([p[1], p[2]]);
+    return [{ ...PERSON, id: 1, display_name: p[1], email: p[2] }];
+  });
+  const { resolve } = real('lib/identity.js'), id = (o) => ({ provider: 'saml', emailVerified: true, name: 'Erika', ...o });
+  for (const email of ['a@x.example, b@y.example', 'a@x.example;b@y.example', 'Erika <a@x.example>', 'a@x.example\r\nBcc: b@y.example', 'a b@x.example']) {
+    await assert.rejects(resolve({}, id({ externalId: 'neu', email })), (e) => e.code === 'no_email', email);
+    assert.strictEqual((await resolve({}, id({ externalId: 'da', email }))).email, PERSON.email, 'verknüpft: meldet sich weiter an, die Adresse bleibt');
+  }
+  saved.length = 0;
+  await resolve({}, id({ externalId: 'da', email: 'erika@intern', name: '\u202eErika\u200b' })); // Domains ohne Punkt gibt es in internen Netzen
+  await resolve({}, id({ externalId: 'da', email: 'erika@example.org', name: '\u200b\u3164' }));
+  await resolve({}, id({ externalId: 'da', email: '', name: '😀'.repeat(80) }));
+  assert.deepStrictEqual(saved, [['Erika', 'erika@intern'], ['erika', 'erika@example.org'], ['😀'.repeat(60), PERSON.email]]);
+
+  // Beim Versand ist eine Adresse genau eine, auch wenn eine alte Zeile etwas anderes enthält
+  const nodemailer = require('nodemailer'), create = nodemailer.createTransport, mails = [];
+  nodemailer.createTransport = () => ({ sendMail: async (m) => (mails.push(m), {}) });
+  try {
+    delete require.cache[file('lib/mail.js')];
+    await real('lib/mail.js').send('a@x.example, b@y.example', 'Betreff', 'Titel', []);
+    await real('lib/mail.js').send('a@x.example', 'Betreff', 'Titel', []);
+    const to = mails.map((m) => new (require('nodemailer/lib/mail-composer'))(m).compile().getEnvelope().to);
+    assert.ok(to[0].length <= 1, `${to[0]}`);
+    assert.deepStrictEqual(to[1], ['a@x.example']);
+  } finally {
+    nodemailer.createTransport = create;
+  }
+}
+
 /* ---------------- Benutzerabgleich ---------------- */
 
 async function provisioning() {
@@ -328,6 +627,20 @@ async function provisioning() {
   db.rows.set(3, { ...db.rows.get(3), display_name: 'Neuer Name', email: 'neu@example.org' });
   assert.strictEqual((await slow).status, 200);
   assert.deepStrictEqual([db.rows.get(3).display_name, db.rows.get(3).email], ['Neuer Name', 'neu@example.org']);
+  // Anmeldeadresse: userName, sonst die Haupt- oder dienstliche Adresse. Private und andere Nebenadressen ändern sie nie.
+  const patch = async (...ops) => {
+    fill('scrypt$1$1$1$x$y');
+    const r = await call('PATCH', 3, { Operations: ops.map(([path, value]) => ({ op: 'replace', ...(path ? { path } : {}), value })) });
+    return `${r.status} ${db.rows.get(3).email} ${db.rows.get(3).display_name}`;
+  };
+  for (const [want, ...ops] of [
+    ['alt', ['emails[type eq "home"].value', 'privat@example.org']], ['alt', ['emails', [{ type: 'home', value: 'privat@example.org' }]]], ['alt', ['emails', []]],
+    ['neu', ['emails[type eq "work"].value', 'Neu@example.org']], ['neu', ['emails', [{ type: 'home', value: 'privat@example.org' }, { type: 'work', value: 'neu@example.org' }]]],
+    ['neu', ['emails', [{ value: 'x@example.org' }, { value: 'neu@example.org', primary: true }]]], ['neu', ['emails', [{ value: 'neu@example.org' }]]], ['neu', ['emails.value', 'neu@example.org']], ['neu', ['emails[primary eq true].value', 'neu@example.org']],
+    ['neu', ['userName', 'neu@example.org'], ['emails[type eq "work"].value', 'dienst@example.org']], ['neu', ['emails[type eq "work"].value', 'dienst@example.org'], ['userName', 'neu@example.org']],
+    ['neu', [null, { userName: 'neu@example.org', emails: [{ value: 'x@example.org', primary: true }] }]], ['neu', ['userName', 'neu@example.org'], ['displayName', '\u200b']],
+  ]) assert.strictEqual(await patch(...ops), `200 ${want}@example.org Alter Name`, JSON.stringify(ops));
+  assert.match(await patch(['userName', 'a@x.example,b@y.example']), /^400 alt@/);
   // Inzwischen gelöscht: nicht gefunden statt eines Serverfehlers
   const late = call('PATCH', 3, { schemas: [scim.PATCH], Operations: [{ op: 'replace', path: 'active', value: true }] }, 60);
   await sleep(30);
@@ -374,6 +687,21 @@ async function settingsCases() {
   const before = (await settings.forAdmin()).stands.smtp;
   await settings.update('smtp', { pass: 'streng-geheim' });
   assert.strictEqual((await settings.forAdmin()).stands.smtp, before);
+  // SAML: Adressen gelten nur nach ausdrücklicher Entscheidung als bestätigt. War die Anmeldung beim Update schon an, bleibt es beim Bisherigen, sichtbar für die Administration.
+  const trust = async (saml) => {
+    if (saml) stored.set('saml', saml); else stored.delete('saml');
+    const kept = require.cache[file('lib/settings.js')];
+    delete require.cache[kept.id]; // neu gestartet
+    const s = (await real('lib/settings.js').get()).saml;
+    require.cache[kept.id] = kept;
+    return [s.trustEmail, !!s.assumed];
+  };
+  assert.deepStrictEqual(await trust(null), [false, false]);
+  assert.deepStrictEqual(await trust({ enabled: false }), [false, false]);
+  assert.deepStrictEqual(await trust({ enabled: true, trustEmail: false }), [false, false]);
+  assert.deepStrictEqual(await trust({ enabled: true, buttonLabel: 'Alt' }), [true, true]);
+  await settings.update('saml', { enabled: false, trustEmail: true });
+  assert.deepStrictEqual([stored.get('saml').trustEmail, 'assumed' in stored.get('saml'), (await settings.get()).saml.assumed], [true, false, undefined], 'entschieden');
   // Während gespeichert wird, liest jede Transaktion den bisherigen Stand, ohne eine zweite Verbindung zu brauchen
   db.outside.length = 0;
   await Promise.all([settings.update('general', { siteName: 'Neu' }), ...[1, 2, 3, 4, 5].map((n) => sleep(n).then(() => db.tx(async () => settings.get())))]);
@@ -646,6 +974,7 @@ async function guestCases() {
   });
   const join = () => real('lib/guests.js').join('x'.repeat(32), 'Gast', null, {}, {});
   assert.deepStrictEqual([(await join()).boardId, tries, sessions], ['b1', 3, [9]], 'nach einer Verklemmung noch einmal, mit einer Sitzung');
+  await assert.rejects(real('lib/guests.js').join('x'.repeat(32), '\u200b\u3164\u202e', null, {}, {}), { status: 400 }, 'unsichtbarer Name');
   clash = 9;
   await assert.rejects(join(), (e) => e.code === '40P01');
   assert.strictEqual(tries, 6, 'aber nicht endlos');
@@ -738,7 +1067,7 @@ async function replayCases() {
 }
 
 (async () => {
-  for (const [name, run] of Object.entries({ backups, signIn, provisioning, settingsCases, boardCases, limitCases, guestCases, legacyCases, replayCases })) {
+  for (const [name, run] of Object.entries({ backups, signIn, linkCases, directoryCases, providerCases, identityCases, provisioning, settingsCases, boardCases, limitCases, guestCases, legacyCases, replayCases })) {
     if (process.argv[2] && process.argv[2] !== name) continue; // einzeln: node scripts/data-cases.js signIn
     await run().catch((e) => {
       e.message = `${name}: ${e.message}`;

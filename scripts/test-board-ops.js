@@ -1922,7 +1922,12 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const samples = [every, '각'.normalize('NFD').repeat(5000), ...['한국어', 'Nguyễn ưỡn ẹo', 'שָׁלוֹם בְּרֵאשִׁ֖ית', 'العَرَبِيَّةُ', 'क्षत्रिय र्‍य', 'བསྒྲུབས་ཧཱུྃ', 'ｶﾞｷﾞ ﬁ ①', 'a' + '\u0316\u0301'.repeat(15)].flatMap((s) => [s, s.normalize('NFD'), s.normalize('NFD').repeat(500)])];
     for (const s of samples) for (const form of ['NFC', 'NFD', 'NFKC', 'NFKD']) assert.ok(normal(s, form) === s.normalize(form), `${form}: ${s.slice(0, 20)}`);
     const MIB = 1024 * 1024, long = ['\u0301\u0316', '\uff9e\u0301', '\u0f73\u0f71', '\u{1d165}\u0301', 'a\u0301\u0316', '\u200c\u0301\u0316'].map((s) => s.repeat(MIB / 4));
-    const auth = require('../lib/auth'), swift = (what, fn) => {
+    const auth = require('../lib/auth');
+    // Namen von Personen: dieselbe Bereinigung. Wer seinen bisherigen Namen nur mitschickt, behält ihn.
+    for (const s of [...blank, 'x'.repeat(61), '']) assert.throws(() => auth.validateName(s), { status: 400 }, JSON.stringify(s));
+    for (const [given, want] of [['Erika\u202e Muster\u200b', 'Erika Muster'], ['  Ｊürgen\tvon  der Heide ', 'Jürgen von der Heide'], ['👨‍👩‍👧 Müller', '👨‍👩‍👧 Müller'], ['한국어', '한국어']]) assert.strictEqual(auth.validateName(given), want);
+    assert.deepStrictEqual([auth.changedName({ displayName: '\u200b' }, '\u200b'), auth.changedName({}, 'Alt'), auth.changedName({ name: 'Neu\u200b' }, 'Alt')], ['\u200b', 'Alt', 'Neu']);
+    const swift = (what, fn) => {
       const since = performance.now();
       try {
         fn();

@@ -9,6 +9,8 @@
   - Registrierungsmodus *offen*, *mit Freigabe* oder *geschlossen* ([REQ-ADMIN-004](10-administration.md)).
   - Bei bereits verwendeter E-Mail-Adresse sieht die Antwort aus wie bei einer erfolgreichen Registrierung; die Inhaberin bzw. der Inhaber der Adresse erhält stattdessen einen Hinweis per E-Mail.
   - Geändert in 4.0.0: Pflichtangaben sind Name, E-Mail-Adresse und Kennwort. Der Name ist ein Anzeigename (1–60 Zeichen, Leerzeichen erlaubt, Steuerzeichen werden entfernt) und muss nicht eindeutig sein; einen eigenen Benutzernamen gibt es nicht mehr.
+  - Geändert in 4.55.4: Namen enthalten keine unsichtbaren Zeichen und keine Steuerzeichen für die Schreibrichtung. Das gilt auch für Gäste und für Namen aus einem Anmeldedienst. Vorhandene Namen bleiben, bis jemand sie ändert.
+  - Geändert in 4.55.4: Die Kennung einer Einladung steht im Link hinter `#` und verschwindet sofort aus der Adresszeile. Früher verschickte Links gelten weiter.
 
 ### REQ-AUTH-002 E-Mail-Bestätigung
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -18,6 +20,7 @@
   - Nie bestätigte Konten ohne Boards werden nach 14 Tagen gelöscht.
   - Der Token wird nach dem Öffnen aus der Adresszeile entfernt.
   - Geändert in 4.28.1: Die Bestätigung verlangt das Kennwort der Registrierung und gilt nur für die Adresse, an die der Link ging.
+  - Geändert in 4.55.4: Die Bestätigungsmail nennt den gewählten Namen nicht, denn die Adresse kann jemand anderem gehören.
 
 ### REQ-AUTH-003 Keine Wegwerf-E-Mail-Adressen
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -59,6 +62,8 @@
   - Geändert in 4.28.1: Die Einrichtung verlangt das Kennwort, ohne nutzbares lokales Kennwort eine frische Anmeldung.
   - Geändert in 4.55.1: Ist der zweite Faktor für die Administration vorgeschrieben, ruhen ohne ihn alle Vorrechte ([REQ-ADMIN-005](10-administration.md)). Wer ihn ausschaltet oder zurückgesetzt bekommt, verbindet sich auf offenen Boards mit den verbleibenden Rechten neu.
   - Geändert in 4.55.2: Nach einem Kennwortwechsel gilt eine begonnene Anmeldung mit zweitem Faktor nicht mehr. Wird die Einrichtung doppelt abgeschickt, gilt nur die erste.
+  - Geändert in 4.55.4: Nach einer Anmeldung über einen anderen Dienst liegt die begonnene Anmeldung bis zum Code in einem `HttpOnly`-Cookie und nicht mehr in der Adresse.
+  - Geändert in 4.55.4: Die frische Anmeldung bei Konten ohne nutzbares lokales Kennwort regelt REQ-AUTH-016.
 
 ### REQ-AUTH-007 Kennwort vergessen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -68,6 +73,7 @@
   - Bei ungültigem neuem Kennwort bleibt der Link gültig.
   - Geändert in 4.21.0: Das Zurücksetzen widerruft auch alle Zugriffstokens (REQ-AUTH-016).
   - Geändert in 4.28.1: Nach dem Zurücksetzen geht ein Hinweis per E-Mail an das Konto. Neues Kennwort und neue Adresse entwerten alle offenen Links.
+  - Geändert in 4.55.4: Nach einem ungültigen neuen Kennwort gilt der Link weiter, aber nicht länger als zuvor. Er lässt sich auch bei gleichzeitigen Anfragen nur einmal einlösen.
 
 ### REQ-AUTH-008 Profil
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -79,6 +85,7 @@
   - Geändert in 4.21.0: Der Kennwortwechsel widerruft auch alle Zugriffstokens (REQ-AUTH-016).
   - Geändert in 4.28.1: Eine neue E-Mail-Adresse verlangt das Kennwort, ohne nutzbares lokales Kennwort eine frische Anmeldung. Der Hinweis an die bisherige Adresse geht schon beim Antrag hinaus, nach dem Wechsel enden die anderen Sitzungen. Ob eine Adresse bereits vergeben ist, verrät die Oberfläche nicht.
   - Geändert in 4.41.0: Profilbild und Kurzbeschreibung (bis 160 Zeichen) lassen sich freiwillig angeben (REQ-AUTH-019).
+  - Geändert in 4.55.4: Der Link an die neue Adresse genügt nicht mehr allein. Die Seite zeigt das Konto und die neue Adresse; bestätigen kann nur, wer dort mit diesem Konto angemeldet ist oder dessen Kennwort eingibt. Ohne nutzbares lokales Kennwort geht es nur angemeldet. Ein falsches Kennwort verbraucht den Link nicht, Versuche sind begrenzt.
 
 ### REQ-AUTH-009 Sitzungen und Geräte
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -99,6 +106,7 @@
   - Unbestätigte Adressen werden abgelehnt, außer die Administration vertraut ihnen ausdrücklich.
   - Eine nötige Rolle oder Gruppe begrenzt den Zugang; eine Rolle oder Gruppe kann Adminrechte vergeben.
   - Abmelden führt zur Abmeldung beim Dienst. Das Ziel nach der Anmeldung bleibt erhalten und muss innerhalb der Anwendung liegen.
+  - Geändert in 4.55.4: Mehrere Anmeldungen in verschiedenen Tabs stören sich nicht mehr. Höchstens fünf begonnene bleiben je Browser offen, ältere verfallen. Das Cookie dafür trägt unter HTTPS das Präfix `__Host-`.
 
 ### REQ-AUTH-011 Anmeldung über LDAP und Active Directory
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -110,6 +118,7 @@
   - Fehlversuche sind auch je Verzeichniseintrag begrenzt, damit keine Kontosperre im AD entsteht.
   - Gruppen begrenzen den Zugang und vergeben Adminrechte, auf Wunsch mit verschachtelten Gruppen.
   - Fällt das Verzeichnis aus, erscheint eine klare Meldung; lokale Konten melden sich weiter an.
+  - Geändert in 4.55.4: Eine abgelehnte Anmeldung dauert ungefähr gleich lange, ob es den Namen im Verzeichnis gibt oder nicht. Das Verzeichnis bekommt dadurch keine zusätzlichen Anfragen.
 
 ### REQ-AUTH-012 Einmalanmeldung per Kerberos
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -118,6 +127,7 @@
   - Nur Prinzipale des eingetragenen Realms; Dienstprinzipale werden abgelehnt.
   - Mit LDAP kommen Adresse, Name und Gruppen aus dem Verzeichnis und es entsteht dieselbe Identität wie bei LDAP; ohne LDAP ist die E-Mail-Domain Pflicht und es gilt Kurzname@Domain.
   - Browser ohne Kerberos landen ohne Fehlerseite wieder bei der Anmeldung; NTLM wird nicht akzeptiert.
+  - Geändert in 4.55.4: Mit LDAP zählt nur der Eintrag, dessen Feld „Anmeldename“ dem Kontonamen des Kerberos-Prinzipals gleicht. Eine gleich lautende E-Mail-Adresse genügt nicht. Eigene Suchfilter gelten zusätzlich weiter. Enthält das Feld den UPN (Attributname endet auf `PrincipalName`), wird mit dem ganzen Prinzipal verglichen.
 
 ### REQ-AUTH-013 Mehrere Anmeldemethoden und Verknüpfung
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -133,6 +143,7 @@
   - Solange eine externe Methode aktiv ist, lässt sich das letzte aktive Admin-Konto mit lokalem Kennwort weder deaktivieren noch herabstufen oder löschen.
   - Extern angemeldete Sitzungen gelten einstellbar kürzer (Standard: 7 Tage), damit im Verzeichnis gesperrte Personen herausfallen.
   - Geändert in 4.55.1: Ändert sich die Rolle durch eine Gruppe des Anmeldedienstes oder wird ein unbestätigtes Konto übernommen, enden offene Verbindungen zu Boards sofort.
+  - Geändert in 4.55.4: Eine E-Mail-Adresse des Anmeldedienstes zählt nur, wenn sie genau eine Adresse ist. Sonst gilt sie als nicht angegeben: Verknüpfte Konten melden sich weiter an und behalten ihre bisherige Adresse, neue entstehen nicht.
 
 ### REQ-AUTH-014 Anmeldung über SAML
 - **Seit:** 4.4.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -142,6 +153,7 @@
   - Für Verknüpfung und Notzugang gilt REQ-AUTH-013.
   - Geändert in 4.55.3: Antworten des Anmeldedienstes sind in Größe und Umfang begrenzt und werden in einem eigenen Prozess mit Grenzen für Zeit und Speicher geprüft. An den Prüfungen selbst (Signatur, Zuordnung zur Anfrage, Frist, Wiederholung) ändert das nichts. Eine Antwort gilt nur in dem Browser, der die Anmeldung begonnen hat.
   - Geändert in 4.55.3: Antworten prüft ein eigener Prozess, eine nach der anderen; er bleibt für die nächsten bereit und wird bei Zeitüberschreitung ersetzt. Melden sich zu viele zugleich an, zeigt der Server das an, ohne einen Fehlversuch zu vermerken. Die begonnene Anmeldung bleibt dabei gültig, Neuladen genügt.
+  - Geändert in 4.55.4: Die Einstellung „Adressen dieses Anbieters sind bestätigt“ entscheidet, ob über eine Adresse aus SAML Konten verknüpft oder angelegt und Einladungen eingelöst werden. Neu eingerichtet ist sie aus. War SAML beim Aktualisieren schon eingeschaltet, bleibt es beim bisherigen Verhalten; die Administration sieht einen Hinweis, bis sie die Einstellung gespeichert hat.
 
 ### REQ-AUTH-015 Konten über SCIM verwalten
 - **Seit:** 4.4.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -152,6 +164,7 @@
   - Geändert in 4.28.1: Übernimmt SCIM ein noch unbestätigtes Konto, verliert es Kennwort, Sitzungen und offene Links.
   - Geändert in 4.55.1: SCIM hebt nur Sperren auf, die über SCIM entstanden sind, nie eine der Administration. Schon vorher gesperrte Konten gelten als von der Administration gesperrt, soweit das Sicherheitsprotokoll nichts anderes belegt. Das Entsperren steht im Sicherheitsprotokoll.
   - Geändert in 4.55.2: Das letzte lokale und das letzte aktive Administrator-Konto bleiben auch bei gleichzeitigen Änderungen aktiv. Angaben, die eine Anfrage nicht nennt, bleiben unverändert.
+  - Geändert in 4.55.4: Nur `userName` und die Haupt- oder dienstliche Adresse ändern die Anmeldeadresse; `userName` hat Vorrang. Private und andere Nebenadressen werden ignoriert.
 
 ### REQ-AUTH-016 Persönliche Zugriffstokens
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -167,6 +180,7 @@
   - Abgelaufene Tokens werden 30 Tage nach Ablauf gelöscht.
   - Geändert in 4.55.1: Wird ein Konto extern verwaltet oder die lokale Anmeldung auf die Administration beschränkt, gelten vorhandene Tokens höchstens noch 30 Tage.
   - Geändert in 4.55.1: Zugriffstokens von Administratoren ohne vorgeschriebenen zweiten Faktor haben nur die Rechte eines gewöhnlichen Kontos.
+  - Geändert in 4.55.4: Bei Konten ohne nutzbares lokales Kennwort zählt nicht mehr, wann die Sitzung entstand, sondern wann die Person sich zuletzt selbst ausgewiesen hat. Wer über Keycloak oder SAML angemeldet ist, bestätigt das beim Anmeldedienst; nennt Keycloak schon bei der Anmeldung eine frische Eingabe, entfällt das. Bei Kerberos mit LDAP meldet man sich dafür mit Kennwort an, ohne LDAP zählt weiter die neue Anmeldung. Dasselbe gilt für neue E-Mail-Adresse und Zwei-Faktor-Anmeldung.
 
 ### REQ-AUTH-017 Abmeldung nach Untätigkeit
 - **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt

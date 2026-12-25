@@ -16,7 +16,7 @@ const setup = require('./lib/setup');
 const versions = require('./lib/version');
 const createShutdown = require('./lib/shutdown');
 const { Router } = require('./lib/router');
-const { isConnectionError, HttpError, bodyDeadline, releaseBody, watchReceiver, BODY_LIMITS, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps } = require('./lib/http');
+const { isConnectionError, HttpError, bodyDeadline, releaseBody, watchReceiver, BODY_LIMITS, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps, requestHost } = require('./lib/http');
 const pkg = require('./package.json');
 const settings = require('./lib/settings');
 const legalHold = require('./lib/legal-hold');
@@ -97,7 +97,7 @@ function securityHeaders(req, res) {
 }
 
 // Hostname der Anfrage ohne Port
-const hostOf = (req) => String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+const hostOf = (req) => requestHost(req)?.name || '';
 
 // Eingebettetes Board: die einzige Seite, die andere in einen Rahmen setzen dürfen, und nur die Seiten auf der Liste der Administration.
 // Sie lädt nur eigene Skripte und liest ihren Inhalt über /api/embed. Hier wird bewusst nie nach einer Sitzung gefragt.
@@ -140,7 +140,8 @@ async function handlePage(req, res, url) {
   // Impressum und Datenschutzerklärung müssen ohne Anmeldung erreichbar sein
   if (p === '/impressum' || p === '/datenschutz') return serveFile(res, page('legal.html'));
   if (AUTH_PAGES.includes(p)) {
-    if (user && ['/login', '/register'].includes(p)) return redirect(res, '/');
+    // „/#“: Sonst übernähme der Browser die Kennung einer Einladung hinter # auf die Startseite
+    if (user && ['/login', '/register'].includes(p)) return redirect(res, p === '/register' ? '/#' : '/');
     if (p === '/login' && req._idleEnded && !['idle', 'sso_error', 'loggedout'].some((k) => url.searchParams.has(k))) {
       url.searchParams.set('idle', '1');
       return redirect(res, p + url.search);
