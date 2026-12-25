@@ -144,7 +144,7 @@
   - Geändert in 4.55.1: Eine Einladung gilt nur, solange die einladende Person das Board oder Team verwalten darf und ihr Konto aktiv ist. Das Token steht beim Abrufen der Einladung nicht mehr in der Adresse der Anfrage.
   - Geändert in 4.55.5: Scheitert das Verschicken einer erneuten Einladung, gilt die frühere mit ihrem Link weiter.
   - Geändert in 4.56.2: Mit dem Konto der einladenden Person verschwinden auch ihre Einladungen an Adressen ohne Konto. Frühere räumt der Server auf.
-  - Geändert in 4.56.3: Entstehen Konten nur über einen Anmeldedienst, führt die Einladung zur Anmeldung statt zur geschlossenen Registrierung. Legt auch der Dienst keine Konten an, geht keine Einladung hinaus.
+  - Geändert in 4.56.3: Entstehen Konten nur über einen Anmeldedienst, führt die Einladung zur Anmeldung statt zur geschlossenen Registrierung. Legt auch der Dienst keine Konten an, geht keine Einladung hinaus. Das gilt auch, wenn nur SCIM Konten anlegt, und ebenso für Teams; dort nimmt die Person die Einladung nach der Anmeldung an.
 
 ### REQ-BOARD-011 Gaststufe „Beiträge“
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt

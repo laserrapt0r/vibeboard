@@ -354,7 +354,7 @@ components:
     Color:
       type: string
       maxLength: 60
-      pattern: "^(#[0-9a-fA-F]{3,8}|transparent|none|rgba?\\([0-9.,% ]+\\))$"
+      pattern: "^(#[0-9a-fA-F]{3,8}|transparent|none|rgba?\\( *[0-9.]+%? *, *[0-9.]+%? *, *[0-9.]+%? *(, *[0-9.]+%? *)?\\))$"
       description: "Hex such as `#fff9b1`, `rgb(…)` or `rgba(…)` with commas, `transparent` or `none`. Color names and other notations are refused."
     Coordinate: { type: number, minimum: -10000000, maximum: 10000000 }
     Length: { type: number, minimum: 1, maximum: 100000 }

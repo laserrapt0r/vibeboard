@@ -128,7 +128,7 @@
   - Geändert in 4.37.0: Dazu kommt „Bilder und Dateien über eine Webadresse einfügen“ (Standard: aus), siehe [REQ-ADMIN-023](#req-admin-023-einfügen-über-webadressen-freigeben).
   - Geändert in 4.40.0: Dazu kommen „Vorlagenlinks“ (Standard: aus), siehe [REQ-TPL-013](06-vorlagen.md).
   - Geändert in 4.47.0: Dazu kommen Ton und Video (Standard: an, bis 25 MB), siehe [REQ-ELEM-049](02-elemente.md), und Sprachnachrichten in Kommentaren (Standard: aus), siehe [REQ-COLLAB-034](04-zusammenarbeit.md).
-  - Geändert in 4.56.3: Der Schalter für E-Mails sagt, dass er für alle Benachrichtigungen gilt, und zählt sie auf.
+  - Geändert in 4.56.3: Der Schalter für E-Mails sagt, dass er für alle Benachrichtigungen gilt, und zählt sie auf. Die E-Mail beim Teilen eines Boards nimmt er aus.
 
 ### REQ-ADMIN-011 Anmeldung
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt

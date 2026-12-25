@@ -60,8 +60,9 @@ encrypted on startup, new ones when saved. Then:
   have switched, change the affected passwords, tokens and webhook addresses at the respective services, and delete old backups you no longer need.
 
 **Change the key:** Set `CREDENTIALS_KEY` to the new key and `CREDENTIALS_KEY_OLD` to the previous one, and restart. Everything is
-re-encrypted on startup, and the server log says `Zugangsdaten verschlüsselt` with the number of entries. Only remove `CREDENTIALS_KEY_OLD` after you have
-seen that line and the overview in the administration shows no notice about credentials. Without the line, the app is still running with the old key.
+re-encrypted on the first startup with the new key, and the server log then says `Zugangsdaten verschlüsselt` once, with the number of entries (from log level
+`info`; not if no credentials are stored). Only remove `CREDENTIALS_KEY_OLD` after you have seen that line and the overview in the administration shows no
+notice about credentials. If the line is missing although credentials are stored, check that the app was restarted with the new key.
 
 **Restart so that the key takes effect:** with Docker Compose `docker compose up -d` (`docker compose restart` doesn't read the `.env` again), on Kubernetes
 `kubectl rollout restart` on the deployment. With Helm, changing `auth.credentialsKey` restarts the app by itself.

@@ -47,6 +47,7 @@ require('./dom-stub');
     const sp = cardsFromRows([['Titel', 'Story Points', 'Priorität'], ['a', '1,5', 'hoch'], ['b', 'XL', ''], ['c', '13 Punkte', 'irgendwie'], ['d', '1.234,50', '']]);
     same([sp.cards.map((c) => [c.points ?? null, c.priority ?? null]), sp.missed], [[['1.5', 'high'], ['XL', null], [null, null], [null, null]], [['Story Points', 2], ['Priorität', 1]]], 'Unpassendes fehlt und wird genannt');
     same(cardsFromRows([['Titel', 'Menge'], ['a', 'viel'], ['b', '']], [number]).missed, [['Menge', 1]]);
+    same(cardsFromRows([['Titel', 'Beschreibung', 'Labels'], ['a'.repeat(301), 'b'.repeat(2001), '1,2,3,4,5,6,7,8,9'], ['a', 'b', '1,2']]).missed, [['Titel', 1], ['Beschreibung', 1], ['Labels', 1]], 'Gekürztes wird genannt');
     // Der eigene Export kommt in jeder Sprache unverändert zurück
     for (const h of ['Art;Frame;Text;Beschreibung;Status;Zuständig;Beginn;Fällig am;Priorität;Story Points;Schlüssel;Schlagwörter;Link', 'Type;Frame;Text;Description;Status;Assignee;Start;Due on;Priority;Story points;Key;Tags;Link',
       'Tipo;Marco;Texto;Descripción;Estado;Responsable;Inicio;Vence el;Prioridad;Puntos de historia;Clave;Etiquetas;Enlace', 'Type;Cadre;Texte;Description;Statut;Responsable;Début;Échéance;Priorité;Story points;Clé;Étiquettes;Lien']) {

@@ -82,7 +82,7 @@ The namespace isn't part of the chart. To enforce Pod Security Standards, label 
 ## Upgrades and removal
 
 `helm upgrade` restarts the app if the version, its configuration or `auth.credentialsKey` changed, and migrations run automatically.
-After changing a Secret of your own (`auth.existingSecret`), restart the app yourself: `kubectl -n vibeboard rollout restart deployment`. `postgres.size` and `postgres.storageClass` can't be changed
+After changing a Secret of your own (`auth.existingSecret`) or `auth.postgresPassword` of an external database, restart the app yourself: `kubectl -n vibeboard rollout restart deployment`. `postgres.size` and `postgres.storageClass` can't be changed
 afterwards. `helm rollback` to an older app version fails at startup, because the database is already newer: restore the backup
 written before the upgrade instead. `helm uninstall` removes the app but keeps the Secret, the database volume and the backup volume,
 so delete those yourself if you really want to. Schedule regular database backups: the dump written before an

@@ -183,7 +183,7 @@
   - Geändert in 4.20.0: Bilder und Dateien haben eine Bildbeschreibung (Alternativtext), siehe REQ-ELEM-026.
   - Geändert in 4.37.0: BMP, AVIF, HEIC und TIFF wandelt der Browser beim Einfügen in PNG oder JPEG um, soweit er sie lesen kann. Sonst nennt eine Meldung den Ausweg. Dateien über 60 MB lehnt er ab, ebenso Bilder über 100 Megapixel, die er dafür umwandeln oder verkleinern müsste. Das betrifft alle Formate außer GIF und SVG: Sie bleiben unverändert, für sie zählt nur die Dateigröße. Photoshop-Dateien werden nicht unterstützt.
   - Geändert in 4.37.0: „@2x“ und „@3x“ am Ende des Dateinamens stehen für hohe Auflösung: Das Bild erscheint entsprechend kleiner.
-  - Geändert in 4.56.3: GIF- und SVG-Dateien bleiben unverändert und dürfen höchstens 5,5 MB haben. Größere lehnt der Browser mit einer Meldung ab. Ist ein Element insgesamt zu groß, nennt auch der Server den Grund. Bisher verschwand es ohne Meldung.
+  - Geändert in 4.56.3: GIF- und SVG-Dateien bleiben unverändert und dürfen höchstens 5,5 MB haben. Größere lehnt der Browser mit einer Meldung ab. Ist ein Element insgesamt zu groß, nennt auch der Server den Grund. Bisher verschwand es ohne Meldung. Das gilt auch für Tabellen, die durch eine Änderung zu groß würden.
 
 ### REQ-ELEM-012 Sticker
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt

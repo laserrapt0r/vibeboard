@@ -456,16 +456,26 @@ async function linkCases() {
   assert.ok(invites.includes('INSERT'));
 
   // Geschlossene Registrierung: Der Link führt zur Anmeldung, wenn dort Konten entstehen. Sonst geht keine Einladung hinaus.
-  const lead = async (auth, sso, registration = 'closed') => {
-    const s = { ...SETTINGS, auth: { localLogin: 'all', provision: 'active', ...auth }, general: { ...SETTINGS.general, registration } };
+  const lead = async (auth, sso, registration = 'closed', more = {}) => {
+    const s = { ...SETTINGS, scim: { enabled: false }, ...more, auth: { localLogin: 'all', provision: 'active', ...auth }, general: { ...SETTINGS.general, registration } };
     world({ ...near(), 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => s, mailConfigured: async () => true, ssoConfigured: async () => sso }), 'lib/mail.js': mail });
     delete require.cache[file('lib/invites.js')];
     let to = null;
     mail.send = async (...a) => (to = [new URL(a[4].url).pathname, a[3][0]].join());
     return real('lib/invites.js').create({ email: 'gast@example.org', target: { boardId: 'b' }, role: 'editor', inviter: { id: 1 }, baseUrl: 'https://board.example', mailText: { paragraphs: ['neu'], signIn: ['da'] } }).then(() => to, (e) => e.status);
   };
-  assert.deepStrictEqual([await lead({}, true), await lead({}, false), await lead({ provision: 'off' }, true), await lead({ localLogin: 'admins' }, true, 'open'), await lead({}, true, 'open')],
-    ['/login,da', 403, 403, '/login,da', '/register,neu']);
+  assert.deepStrictEqual([await lead({}, true), await lead({}, false), await lead({ provision: 'off' }, true), await lead({ localLogin: 'admins' }, true, 'open'), await lead({}, true, 'open'), await lead({ provision: 'off' }, true, 'closed', { scim: { enabled: true } })],
+    ['/login,da', 403, 403, '/login,da', '/register,neu', '/login,da']);
+  // Ein Team lädt über denselben Weg ein, mit eigenem Text
+  {
+    const s = { ...SETTINGS, auth: { localLogin: 'all', provision: 'active' }, general: { ...SETTINGS.general, registration: 'closed' } }, asked = [];
+    world({ ...near(), 'lib/db.js': loose({ one: async (sql) => (/FROM teams/.test(sql) ? { id: 1, name: 'Team' } : /FROM team_members/.test(sql) ? { role: 'admin' } : null), query: async () => ({ rows: [] }) }), 'lib/auth.js': { rateLimit() {} },
+      'lib/settings.js': loose({ get: async () => s, mailConfigured: async () => true, ssoConfigured: async () => true }), 'lib/mail.js': mail });
+    for (const f of ['lib/invites.js', 'lib/teams.js']) delete require.cache[file(f)];
+    mail.send = async (...a) => void asked.push([new URL(a[4].url).pathname, a[3].length, /nimm die Einladung/.test(a[3][1])]);
+    assert.deepStrictEqual(await real('lib/teams.js').invite('1', { id: 1, username: 'Kim', role: 'user' }, 'gast@example.org', 'member', 'https://board.example', true), { invited: true });
+    assert.deepStrictEqual(asked, [['/login', 3, true]]);
+  }
 }
 
 /* ---------------- Verzeichnis: LDAP und Kerberos ---------------- */
