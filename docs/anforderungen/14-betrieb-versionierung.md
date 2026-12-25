@@ -27,6 +27,7 @@
   - Schlägt die Sicherung fehl, wird das Upgrade nicht durchgeführt (bewusst abschaltbar mit `BACKUP_BEFORE_UPGRADE=0`).
   - Jeder Start mit einer neuen Version wird in `app_versions` festgehalten (Version, Vorgänger, Schemaversion, Sicherungsdatei) und im Sicherheitsprotokoll vermerkt.
   - Geändert in 4.55.2: Welche Sicherungen älter sind, entscheidet ihr Zeitpunkt, nicht der Name. Die eben erstellte bleibt immer erhalten, ebenso Dateien, die nicht von vibeboard stammen. Eine abgebrochene Sicherung zählt nicht mit. Die Versionshistorie nennt die Sicherung auch, wenn der erste Start nach der Migration abbricht.
+  - Geändert in 4.55.5: `BACKUP_KEEP` zählt Upgrades, nicht Dateien. Sichern mehrere Starts vor demselben Upgrade, weil eine Migration scheitert, bleiben davon die erste, die letzte vor der ersten gelungenen Migration und die neueste. Der Stand vor dem Upgrade geht so nie durch Wiederholungen verloren, und die Versionshistorie nennt ihn.
 
 ### REQ-OPS-004 Regeln für Migrationen
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -56,6 +57,7 @@
   - Konfiguration über `.env` (Vorlage `.env.example`).
   - Geändert in 4.55.1: Gotenberg läuft in einem eigenen Netz ohne Zugang nach außen, der Test-Mailserver ist nur auf dem Rechner selbst erreichbar. Vorhandene Installationen laufen nach dem Aktualisieren ohne Zutun weiter.
   - Geändert in 4.55.3: Die mitgelieferte `docker-compose.yml` begrenzt die Prozesse aller Dienste und den Arbeitsspeicher von ClamAV (4 GB) und Gotenberg (3 GB). Alle Grenzen sind einstellbar, für den Arbeitsspeicher der Datenbank gilt ohne Angabe keine. Für Protokolle gibt sie nichts vor: Was für Docker eingestellt ist, bleibt in Kraft; ein Beispiel zum Begrenzen steht in der Datei.
+  - Geändert in 4.55.5: `BACKUP_BEFORE_UPGRADE`, `ALLOW_DOWNGRADE` und `CLAMAV_PORT` wirken auch in der `.env` mit Docker Compose. Die Dateien für Kubernetes und das Helm-Chart nennen die aktuelle Version. `npm run check:names` prüft beides.
 
 ### REQ-OPS-008 Betrieb ohne Docker
 - **Seit:** 2.0.0 · **Priorität:** Kann · **Status:** umgesetzt

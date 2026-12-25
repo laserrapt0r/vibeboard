@@ -37,6 +37,22 @@ async function tickets({ board, person, send, card, frame }) {
       await t.sync();
       assert.deepStrictEqual(t.calls.slice(before), ['list'], 'danach ist nichts mehr offen');
     }
+    // Viele Hinweise: gespeichert deutsch und nur ganze, übersetzt wird erst beim Anzeigen
+    {
+      const i18n = require('../lib/i18n'), list = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`T-${i + 1}`, { summary: 'alt' }]));
+      const t = setup(Object.keys(list).map((k, i) => on(`k${i}`, k)), list, { before: (kind) => (kind === 'put' ? 500 : 0) });
+      Object.keys(list).forEach((_, i) => t.set(`k${i}`, { title: 'neu' }));
+      const { query } = db;
+      let note = '';
+      db.query = async (sql, p) => (/SET last_sync/.test(sql) && (note = p[1]), { rows: [], rowCount: 0 });
+      const r = await i18n.run('en', () => t.sync());
+      db.query = query;
+      const kept = note.split('; ');
+      assert.ok(note.length <= 300 && kept.length > 1 && kept.length < r.warnings.length && kept.every((x, i) => x === r.warnings[i]), note);
+      const shown = kept.map((x) => i18n.run('en', () => trackers.spoken(x)));
+      assert.ok(shown.every((x, i) => x !== kept[i] && x.startsWith(kept[i].split(':')[0])), shown.join(' | '));
+      assert.deepStrictEqual(kept.map((x) => i18n.run('de', () => trackers.spoken(x))), kept);
+    }
     // Während der Dienst antwortet, arbeitet jemand weiter: Text, Lage und Farbe bleiben, auch auf Karten, die eben geholt werden
     {
       const list = { 'T-0': { summary: 'fern', updated: 2 }, 'T-1': { summary: 'alt' } };
@@ -241,6 +257,12 @@ async function threeWay({ board, person, send, card }) {
       t.set({ description: '*fett*' });
       const first = await t.sync(), second = await t.sync();
       assert.deepStrictEqual([list['T-1'].description, t.el().description, first.conflicts + second.conflicts], ['fett und weiter', 'fett und weiter', 0], 'weitergetippt');
+    }
+    // Der Dienst nimmt das Ticket an, nennt aber keine Kennung: Die Karte bleibt unverbunden, und die Meldung sagt, was zu tun ist
+    for (const out of [{ status: 201, ok: true, json: async () => ({}), text: async () => '' }, { status: 204, ok: true, json: async () => null, text: async () => '' }]) {
+      const t = jira({}, { after: (k) => (k === 'create' ? out : null) }, card('k', { ...base, title: 'Neu' }));
+      await assert.rejects(trackers.createIssue(t.b.id, 'k', { id: '2' }, 'editor', async () => {}), (e) => e.status === 424 && /keine Kennung/.test(e.message));
+      assert.strictEqual(t.el().ext, undefined);
     }
     // Aus einer Karte angelegt: Schlagwörter, Termin und Priorität kommen nach, Vorgaben des Dienstes gelten nicht als Änderung. Auch wenn sich das neue
     // Ticket nicht gleich lesen lässt

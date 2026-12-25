@@ -210,6 +210,7 @@
   - Geändert in 4.55.1: Der Webhook eines Teams ruht, sobald die Person, die ihn eingerichtet hat, das Team nicht mehr verwaltet oder ihr Konto endet. Die Liste zeigt, wer ihn eingerichtet hat und ob er ruht; „Testen“ übernimmt ihn. Das Ruhen steht im Sicherheitsprotokoll.
   - Geändert in 4.55.3: Je Empfänger läuft ein Aufruf nach dem anderen, insgesamt höchstens acht zugleich. Warten mehr als 200 Aufrufe für einen Empfänger, entfallen weitere; die Meldung in der Glocke bleibt.
   - Geändert in 4.55.4: Texte von Personen wirken in Slack, Mattermost, Rocket.Chat, Teams und Matrix nicht als Auszeichnung: keine Links hinter anderem Text, keine Rundrufe an den Kanal. Lesbar bleiben sie unverändert. Das allgemeine JSON enthält sie wie eingegeben.
+  - Geändert in 4.55.5: Aufrufe kommen in der Sprache der empfangenden Person an, bei einem Team in der Sprache der Person, die für den Webhook einsteht. Texte von Personen bleiben, wie sie sind. Testnachricht und Fehlergrund folgen der Sprache der testenden Person.
 
 ### REQ-COLLAB-018 Prüfungen
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt

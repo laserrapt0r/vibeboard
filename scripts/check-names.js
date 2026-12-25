@@ -2,6 +2,7 @@
 /*
  * Findet Namen, die ein Skript benutzt, aber an dieser Stelle weder festgelegt noch importiert hat, und Importe,
  * die das Zielmodul gar nicht anbietet. node --check sieht beides nicht: Der Fehler käme erst beim Benutzen im Browser.
+ * Ohne Datei prüft es auch, was sonst beim Einrichten auseinanderläuft: Version in deploy/ und Umgebungsvariablen in docker-compose.yml.
  * Aufruf: npm run check:names [Datei …]
  */
 const fs = require('fs');
@@ -126,6 +127,22 @@ for (const f of files) {
       if (offered && want && !offered.has(want)) report(f, s.loc.start.line, `${want} wird von ${n.source.value} nicht exportiert`);
     }
   }
+}
+if (process.argv.length <= 2) {
+  const text = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), { version } = JSON.parse(text('package.json'));
+  for (const [f, re] of [['deploy/kubernetes/kustomization.yaml', /newTag: "?([\w.-]+)/g], ['deploy/helm/vibeboard/Chart.yaml', /appVersion: "?([\w.-]+)/g], ['deploy/kubernetes/README.md', /vibeboard:(\d[\w.-]*)/g], ['deploy/helm/README.md', /vibeboard:(\d[\w.-]*)/g]]) {
+    const all = [...text(f).matchAll(re)];
+    if (!all.length) report(f, 1, 'nennt keine Version');
+    for (const m of all) if (m[1] !== version) report(f, text(f).slice(0, m.index).split('\n').length, `Version ${m[1]}, in package.json steht ${version}`);
+  }
+  // Dokumentierte Variablen, die der Server liest: Compose reicht nur weiter, was dort steht. Ausgenommen ist, was im Container feststeht.
+  const FIXED = new Set(['HOST', 'DATABASE_URL', 'DATA_DIR', 'BACKUP_DIR', 'KRB5_KTNAME']);
+  const compose = text('docker-compose.yml'), code = ['server.js', ...list('lib')].map(text).join('\n');
+  text('README.md').split('\n').forEach((row, i) => {
+    for (const [, name] of (/^\| `[A-Z]/.test(row) ? row.split(' | ')[0] : '').matchAll(/`([A-Z][A-Z0-9_]+)`/g)) {
+      if (!FIXED.has(name) && code.includes(`process.env.${name}`) && !compose.includes(`\${${name}`)) report('README.md', i + 1, `${name} fehlt in docker-compose.yml`);
+    }
+  });
 }
 if (bad) process.exit(1);
 console.log(`Namensprüfung: ${files.length} Dateien, alle Namen festgelegt oder importiert`);

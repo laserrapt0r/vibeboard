@@ -137,6 +137,7 @@
   - Die Regeln der Registrierung gelten: Keine Einladung, wenn sie geschlossen ist oder der Mailversand fehlt; gesperrte und Wegwerf-Adressen werden abgelehnt; bei „mit Freigabe“ muss ein Admin das Konto danach freischalten.
   - Besitzer bzw. Team-Verwaltende sehen offene Einladungen und können sie zurückziehen. Erneutes Einladen erzeugt einen neuen Link. Grenzen: 20 Einladungen je Stunde und Person, 5 je Tag und Adresse.
   - Geändert in 4.55.1: Eine Einladung gilt nur, solange die einladende Person das Board oder Team verwalten darf und ihr Konto aktiv ist. Das Token steht beim Abrufen der Einladung nicht mehr in der Adresse der Anfrage.
+  - Geändert in 4.55.5: Scheitert das Verschicken einer erneuten Einladung, gilt die frühere mit ihrem Link weiter.
 
 ### REQ-BOARD-011 Gaststufe „Beiträge“
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -369,6 +370,7 @@
   - Scheitert eine Kopie, werden die schon angelegten wieder entfernt. Gelingt das nicht, sagt es die Meldung.
   - Auf dem ganzen Server laufen höchstens zwei solcher Vorgänge zugleich, je Person einer.
   - Geändert in 4.55.2: Endet der Server während des Kopierens, legt der nächste Start die Kopien des unfertigen Ordners in den Papierkorb. Kopien, an denen inzwischen jemand etwas geändert hat, auch Notizen, Teilnehmende oder Dateien, oder die offen sind, bleiben in jedem Fall erhalten.
+  - Geändert in 4.55.5: Der Zusatz „(Kopie)“ richtet sich bei Boards und Ordnern nach der Sprache der kopierenden Person und bleibt auch bei langen Namen erhalten. Der Zusatz „(Stand …)“ einer Kopie aus einer Version nennt die Zeitzone. Vorhandene Namen bleiben.
 
 ### REQ-BOARD-030 Vertraulichkeitsstufe eines Boards
 - **Seit:** 4.46.0 · **Priorität:** Soll · **Status:** umgesetzt

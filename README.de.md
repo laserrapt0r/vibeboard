@@ -465,7 +465,7 @@ Umgebungsvariablen (bei Docker in der `.env`):
 | `CREDENTIALS_KEY` | – | Verschlüsselt die Zugangsdaten zu anderen Diensten in der Datenbank (Mailserver, LDAP, Keycloak, Bildsuche, KI-Dienst, Jira und Azure DevOps, Webhooks, Nextcloud und WebDAV); mindestens 32 zufällige Zeichen (`openssl rand -hex 32`). Ohne ihn liegen sie im Klartext, und Dateien aus Nextcloud und WebDAV bleiben aus. Er steht weder in der Datenbank noch in ihren Sicherungen: getrennt aufbewahren. Siehe [Encrypted credentials](docs/integrations.md#encrypted-credentials) (englisch) |
 | `CREDENTIALS_KEY_OLD` | – | Nur beim Wechsel des Schlüssels: der bisherige `CREDENTIALS_KEY` |
 | `BACKUP_DIR` | `/backups` (Docker) | Verzeichnis für Sicherungen vor Datenbank-Upgrades; leer = keine Sicherung |
-| `BACKUP_KEEP` | `10` | Anzahl aufbewahrter Sicherungen |
+| `BACKUP_KEEP` | `10` | Für wie viele Upgrades die Sicherungen aufbewahrt werden |
 | `APP_MEMORY_LIMIT` | `0` | Obergrenze für den Arbeitsspeicher des App-Containers, z. B. `2g` (`0` = keine, nur Docker Compose). Danach richten sich auch die Grenzen für gleichzeitige große Anfragen. 1 GB genügt für Dateien bis 100 MB, für größere besser 2 GB |
 | `DB_MEMORY_LIMIT`, `CLAMAV_MEMORY_LIMIT`, `GOTENBERG_MEMORY_LIMIT` | `0`, `4g`, `3g` | Dasselbe für Datenbank, Virenscanner und Umwandlungsdienst (nur Docker Compose) |
 | `APP_NODE_OPTIONS` | – | Schalter für Node.js, z. B. `--max-old-space-size=3072` (nur Docker Compose, sonst `NODE_OPTIONS`) |
@@ -661,7 +661,7 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
   auch über mehrere Versionen hinweg:
   1. Eine Datenbanksperre verhindert parallele Upgrades mehrerer Instanzen.
   2. Stehen Migrationen an, wird zuerst eine **Sicherung** mit `pg_dump` erstellt (Docker: Volume `backups`, die
-     letzten 10 bleiben erhalten). Scheitert sie, bleibt die Datenbank unverändert und der Start bricht ab.
+     der letzten 10 Upgrades bleiben erhalten). Scheitert sie, bleibt die Datenbank unverändert und der Start bricht ab.
   3. Die Migrationen laufen nacheinander, jede in einer eigenen Transaktion; ein Fehler wird vollständig
      zurückgerollt.
   4. Version, Vorgänger und Sicherung werden in der Versionshistorie festgehalten (Administration → Übersicht).

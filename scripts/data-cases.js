@@ -177,6 +177,21 @@ async function backups() {
     written.length = 0;
     await start('4.12.0');
     assert.ok(/^vibeboard-4\.11\.0-schema\d+-vor-4\.12\.0-/.test(written[0]), `Historie nennt die Sicherung: ${written[0]}`);
+
+    // Die erste Migration gelingt, eine spätere nie, und der Container startet immer wieder: Der Stand vor dem Upgrade bleibt, und die früheren Upgrades
+    // (hier 4.10.0 → 4.11.0) auch. Gewartet wird auf keinen Zeitstempel, die Wiederholungen liegen schon da.
+    const name = (n, at, to = '4.13.0') => `vibeboard-4.12.0-schema${n}-vor-${to}-2026-0${at}T00-00-00.dump`;
+    for (const f of mine()) fs.rmSync(path.join(dir, f));
+    const old = 'vibeboard-4.10.0-schema40-vor-4.11.0-2026-01-01T00-00-00.dump', loop = Array.from({ length: 11 }, (_, i) => name(47, `3-${String(i + 10)}`));
+    for (const f of [old, name(46, '2-01'), name(46, '2-02'), name(46, '2-03'), ...loop]) fs.writeFileSync(path.join(dir, f), 'x');
+    from = '4.12.0';
+    schema = 47;
+    pending = true;
+    const late = await start('4.13.0');
+    assert.match(late.backup, /-schema46-/, 'die Versionshistorie nennt den Stand, zu dem man zurück kann');
+    const left = mine(), fresh = left.filter((f) => /-schema47-/.test(f));
+    assert.deepStrictEqual([left.length, fresh.length, loop.includes(fresh[0])], [4, 1, false], left.join());
+    assert.ok([old, name(46, '2-01'), name(46, '2-03')].every((f) => left.includes(f)), `erste, letzte vor dem Upgrade und das frühere Upgrade: ${left}`);
   } finally {
     cp.execFile = dump;
     delete process.env.BACKUP_DIR;
@@ -381,6 +396,16 @@ async function linkCases() {
   sent.length = 0;
   await real('lib/invites.js').create({ email: 'gast@example.org', target: { teamId: 1 }, role: 'member', inviter: { id: 1 }, baseUrl: 'https://board.example', mailText: { paragraphs: [] } });
   assert.match(sent[0][4].url, /^https:\/\/board\.example\/register#invite=[\w-]{43}$/);
+  // Scheitert der Versand, bleibt eine frühere Einladung an dieselbe Adresse, wie sie war
+  const invites = [];
+  db.on(/pending_invites/, (p, v, text) => void invites.push(text.split(' ')[0]));
+  mail.send = async () => { throw new Error('voll'); };
+  const invite = () => real('lib/invites.js').create({ email: 'gast@example.org', target: { teamId: 1 }, role: 'member', inviter: { id: 1 }, baseUrl: 'https://board.example', mailText: { paragraphs: [] } });
+  await assert.rejects(invite(), (e) => e.status === 422);
+  assert.ok(!invites.some((x) => x !== 'SELECT'), `Einladung nach gescheitertem Versand: ${invites}`);
+  mail.send = async () => {};
+  await invite();
+  assert.ok(invites.includes('INSERT'));
 }
 
 /* ---------------- Verzeichnis: LDAP und Kerberos ---------------- */
@@ -409,6 +434,7 @@ function matches(filter, entry) {
 
 async function directoryCases() {
   const ldapts = require('ldapts'), { Client } = ldapts, SLOW = 200, binds = [];
+  let slow = SLOW;
   const base = { objectCategory: 'person', objectClass: ['user'] };
   const people = [
     { ...base, dn: 'cn=anna', objectGUID: 'anna', sAMAccountName: 'Schmidt', userPrincipalName: 'anna.schmidt@firma.de', mail: 'anna@firma.de' },
@@ -418,7 +444,7 @@ async function directoryCases() {
   ldapts.Client = class {
     async bind(dn, pw) {
       binds.push(dn);
-      await sleep(SLOW);
+      await sleep(slow);
       if (pw !== 'richtig') throw new ldapts.InvalidCredentialsError();
     }
 
@@ -467,6 +493,11 @@ async function directoryCases() {
     const [known, a] = await time('bernd'), [unknown, b] = await time('niemand');
     assert.ok(Math.abs(known - unknown) < SLOW * 0.7 && a === 2 && b === 1, `Antwortzeit: ${Math.round(known)} und ${Math.round(unknown)} ms, ${a} und ${b} Anmeldungen`);
     assert.strictEqual((await ldap.authenticate(cfg, 'bernd', 'richtig')).externalId, 'bernd');
+    // Gelungene Anmeldungen zählen nicht, Fehlversuche weiter
+    slow = 0;
+    for (let i = 0; i < 12; i++) assert.ok(await ldap.authenticate(cfg, 'anna.schmidt@firma.de', 'richtig'), `Anmeldung ${i + 1}`);
+    for (let i = 0; i < 10; i++) assert.strictEqual(await ldap.authenticate(cfg, 'anna.schmidt@firma.de', 'falsch'), null);
+    await assert.rejects(ldap.authenticate(cfg, 'anna.schmidt@firma.de', 'richtig'), { status: 429 });
   } finally {
     ldapts.Client = Client;
   }
@@ -595,6 +626,26 @@ async function identityCases() {
   } finally {
     nodemailer.createTransport = create;
   }
+
+  // Bei jeder Anmeldung eine neue Kennung, und der Anbieter sagt es dazu: eine Verknüpfung je Konto, und eine Freigabe für die Administration gilt weiter
+  const links = new Map(), boss = { ...PERSON, id: 5, role: 'admin', email: 'chefin@example.org', external_link_ok: true, password_hash: '!extern' };
+  const again = makeDb(0);
+  world({ ...others, 'lib/db.js': again, 'lib/settings.js': loose({ get: async () => ({ ...SETTINGS, auth: { provision: 'active' } }) }) });
+  again.on(/^SELECT u\.\* FROM user_identities/, (p) => (links.has(p[1]) ? [{ ...boss }] : []));
+  again.on(/^SELECT \* FROM users WHERE lower\(email\)/, (p) => (p[0].toLowerCase() === boss.email ? [{ ...boss }] : []));
+  again.on(/^INSERT INTO user_identities/, (p) => void links.set(p[1], p[2]));
+  again.on(/^UPDATE users SET .*external_link_ok = false/, () => {
+    boss.external_link_ok = false;
+    return [{ ...boss }];
+  });
+  again.on(/^UPDATE users/, () => [{ ...boss }]);
+  const enter = (o) => real('lib/identity.js').resolve({}, { provider: 'saml', byAddress: true, emailVerified: true, name: 'Chefin', email: 'Chefin@example.org', ...o });
+  for (const externalId of ['_a1', '_b2', '_c3']) assert.strictEqual((await enter({ externalId })).id, 5, externalId);
+  assert.deepStrictEqual([[...links.keys()], boss.external_link_ok], [['email:chefin@example.org'], false], 'eine Verknüpfung, die Freigabe ist verbraucht');
+  boss.email = 'andere@example.org';
+  await assert.rejects(enter({ externalId: '_d4', emailVerified: false }), (e) => e.status === 403, 'unbestätigt beweist die Adresse nichts');
+  boss.email = 'chefin@example.org';
+  await assert.rejects(enter({ externalId: '_d5', emailVerified: false }), (e) => e.status === 403);
 }
 
 /* ---------------- Benutzerabgleich ---------------- */
@@ -651,6 +702,14 @@ async function provisioning() {
     ['neu', [null, { userName: 'neu@example.org', emails: [{ value: 'x@example.org', primary: true }] }]], ['neu', ['userName', 'neu@example.org'], ['displayName', '\u200b']],
   ]) assert.strictEqual(await patch(...ops), `200 ${want}@example.org Alter Name`, JSON.stringify(ops));
   assert.match(await patch(['userName', 'a@x.example,b@y.example']), /^400 alt@/);
+  // Ein Namensteil allein ergibt keinen Anzeigenamen, null heißt nicht angegeben, und name kommt auch als Ganzes
+  for (const [want, ...ops] of [
+    ['Alter Name', ['name.familyName', 'Neu']], ['Alter Name', [null, { name: { givenName: 'Erika' } }]], ['Alter Name', ['displayName', null]], ['Alter Name', ['name', null]], ['Alter Name', ['name.formatted', null]],
+    ['Erika Neu', ['name.givenName', 'Erika'], ['name.familyName', 'Neu']], ['Erika Neu', ['name', { givenName: 'Erika', familyName: 'Neu' }]], ['E. Neu', [null, { name: { formatted: 'E. Neu', familyName: 'Neu' } }]],
+    ['Anzeige', ['name', { formatted: 'E. Neu' }], ['displayName', 'Anzeige']],
+  ]) assert.strictEqual(await patch(...ops), `200 alt@example.org ${want}`, JSON.stringify(ops));
+  await patch(['active', null]);
+  assert.strictEqual(db.rows.get(3).status, 'active', 'active: null sperrt niemanden');
   // Inzwischen gelöscht: nicht gefunden statt eines Serverfehlers
   const late = call('PATCH', 3, { schemas: [scim.PATCH], Operations: [{ op: 'replace', path: 'active', value: true }] }, 60);
   await sleep(30);
@@ -794,7 +853,7 @@ async function boardCases() {
   }
   // Der Server endet mitten in der Kopie eines Ordners: Der nächste Start räumt die losen Kopien weg
   {
-    const there = new Set(['q1', 'q2', 'q3']), marked = new Set(), trashed = new Set(), touched = new Set(), stuck = new Set();
+    const there = new Set(['q1', 'q2', 'q3']), marked = new Set(), trashed = new Set(), touched = new Set(), stuck = new Set(), named = [];
     let ended = false, n = 0;
     const closed = () => {
       if (ended) throw new Error('Verbindung beendet');
@@ -804,7 +863,7 @@ async function boardCases() {
       if (/FROM folder_boards/.test(sql)) return { rows: ['q1', 'q2', 'q3'].map((id) => ({ id })) };
       if (/FROM unfinished_copies u/.test(sql)) return { rows: [...marked].filter((id) => !p[0] || p[0].includes(id)).map((id) => ({ id, owner: 1, touched: touched.has(id), gone: trashed.has(id) })) };
       if (/^DELETE FROM unfinished_copies/.test(sql)) p[0].forEach((id) => marked.delete(id));
-      if (/INSERT INTO folders/.test(sql)) return { rows: [{ id: 7 }] };
+      if (/INSERT INTO folders/.test(sql)) return named.push(p[0]), { rows: [{ id: 7 }] };
       return { rows: [] };
     };
     world({
@@ -871,6 +930,13 @@ async function boardCases() {
     boards.duplicate = next;
     boards.cache.clear();
     ['kopie21', 'kopie22', 'k-neu', 'k-fest', 'kopie1', 'kopie2'].forEach((id) => there.delete(id));
+    // Lange Namen: Gekürzt wird vor dem Zusatz, in der Sprache der Person
+    n = 10;
+    real('lib/teams.js').requireFolder = async () => ({ id: 5, name: 'n'.repeat(80), team_id: null });
+    await real('lib/i18n.js').run('de', () => copy.start(5, { id: 1 }));
+    await real('lib/i18n.js').run('en', () => copy.start(6, { id: 1 }));
+    assert.deepStrictEqual(named, ['n'.repeat(72) + ' (Kopie)', 'n'.repeat(73) + ' (copy)']);
+    for (let i = 11; i <= 16; i++) there.delete(`kopie${i}`);
     n = 10;
     assert.strictEqual((await copy.start(5, { id: 1 })).copied, 3);
     await copy.tidy();
@@ -956,6 +1022,10 @@ async function limitCases() {
   };
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   await race(6, () => real('lib/files.js').store('b1', user, 'plan.pdf', Buffer.from('%PDF-1.7 x'), {}), 'board_files', 200);
+  // Lange Namen verlieren beim Kürzen ihre Endung nicht
+  count.board_files = 0;
+  const long = await real('lib/files.js').store('b1', user, 'n'.repeat(240) + '.pdf', Buffer.from('%PDF-1.7 x'), {});
+  assert.strictEqual(long.name, 'n'.repeat(196) + '.pdf');
   await race(6, () => real('lib/comment-images.js').store('b1', user, png, { w: 1, h: 1 }, {}), 'comment_images', 500);
   const templates = real('lib/templates.js'), source = fs.readFileSync(file('lib/templates.js'), 'utf8');
   const max = Number(/MAX_PER_OWNER = (\d+)/.exec(source)[1]);
@@ -984,6 +1054,52 @@ async function limitCases() {
   });
   await Promise.all([templates.markUsed(user, 'retro'), templates.markUsed(user, 'kanban')]);
   assert.deepStrictEqual([...recent].sort(), ['kanban', 'retro']);
+}
+
+/* ---------------- Webhooks: Sprache ---------------- */
+
+async function webhookCases() {
+  const https = require('https'), { request: ask } = https, db = makeDb(0), sent = [], noted = [];
+  let status = 200;
+  world({ ...near(), 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => ({ collab: { webhooks: true } }) }) });
+  https.request = (o, fn) => {
+    const req = Object.assign(new (require('events'))(), { destroy() {}, end: (d) => {
+      sent.push(JSON.parse(d));
+      setImmediate(fn, Object.assign(new (require('events'))(), { statusCode: status }));
+    } });
+    return req;
+  };
+  try {
+    const hooks = real('lib/webhooks.js'), i18n = real('lib/i18n.js'), { settle } = real('lib/outbox.js'), { tr } = i18n;
+    const hook = (id, locale) => ({ id, user_id: 1, url: 'https://9.9.9.9/x', format: 'generic', events: ['mention'], failures: 0, created_at: new Date(), locale, last_status: 'Verbindung fehlgeschlagen' });
+    let locale = 'de';
+    db.on(/^SELECT l\.\*, \(SELECT s\.locale/, () => [hook(1, locale)]);
+    db.on(/^SELECT \* FROM webhooks/, () => [hook(1)]);
+    db.on(/^UPDATE webhooks SET last_at/, (p) => void noted.push(p[1]));
+    const say = () => ({ title: tr('Einladung in ein Team'), text: 'Papierkorb', url: 'https://board.example/', linkText: tr('Öffnen') });
+    // Es zählt die Sprache der empfangenden Person, nicht die der handelnden, und Texte von Personen bleiben, wie sie sind
+    for (const l of ['de', 'en']) {
+      locale = l;
+      i18n.run('fr', () => hooks.forUser(1, 'mention', say));
+      await settle(2000);
+    }
+    assert.deepStrictEqual(sent.map((m) => [m.title, m.text]), [['Einladung in ein Team', 'Papierkorb'], [i18n.run('en', () => tr('Einladung in ein Team')), 'Papierkorb']]);
+    assert.notStrictEqual(sent[1].title, sent[0].title);
+    // Gespeichert wird deutsch, gezeigt in der Sprache der Person, auch der Grund einer gescheiterten Testnachricht
+    status = 500;
+    i18n.run('en', () => hooks.forUser(1, 'mention', say));
+    await settle(2000);
+    assert.strictEqual(noted.at(-1), 'Antwort 500');
+    const shown = await i18n.run('en', () => hooks.list({ userId: 1 }));
+    assert.strictEqual(shown[0].lastStatus, i18n.run('en', () => tr('Verbindung fehlgeschlagen')));
+    assert.notStrictEqual(shown[0].lastStatus, 'Verbindung fehlgeschlagen');
+    sent.length = 0;
+    const err = await i18n.run('en', () => hooks.test({ userId: 1 }, '1', null, 1)).then(() => null, (e) => e);
+    assert.ok(err.status === 422 && !/Antwort/.test(err.message), err.message);
+    assert.ok(!/Testnachricht/.test(sent[0].text), sent[0].text);
+  } finally {
+    https.request = ask;
+  }
 }
 
 /* ---------------- Gast tritt bei, während sich zwei Vorgänge gegenseitig blockieren ---------------- */
@@ -1096,7 +1212,7 @@ async function replayCases() {
 }
 
 (async () => {
-  for (const [name, run] of Object.entries({ backups, signIn, linkCases, directoryCases, providerCases, identityCases, provisioning, settingsCases, boardCases, limitCases, guestCases, legacyCases, replayCases })) {
+  for (const [name, run] of Object.entries({ backups, signIn, linkCases, directoryCases, providerCases, identityCases, provisioning, settingsCases, boardCases, limitCases, webhookCases, guestCases, legacyCases, replayCases })) {
     if (process.argv[2] && process.argv[2] !== name) continue; // einzeln: node scripts/data-cases.js signIn
     await run().catch((e) => {
       e.message = `${name}: ${e.message}`;

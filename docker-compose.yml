@@ -60,15 +60,18 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-0}
       # Virenscan hochgeladener Dateien über den ClamAV-Dienst
       CLAMAV_HOST: ${CLAMAV_HOST:-clamav}
-      CLAMAV_PORT: 3310
+      CLAMAV_PORT: ${CLAMAV_PORT:-3310}
       BLOCKED_NETWORKS: ${BLOCKED_NETWORKS:-}
       # Schlüssel für Zugangsdaten zu anderen Diensten (empfohlen, siehe .env.example)
       CREDENTIALS_KEY: ${CREDENTIALS_KEY:-}
       CREDENTIALS_KEY_OLD: ${CREDENTIALS_KEY_OLD:-}
       # Office-Dateien auf dem Board prüfen (optional, siehe Dienst gotenberg)
       OFFICE_CONVERTER_URL: ${OFFICE_CONVERTER_URL:-}
-      # Vor jedem Datenbank-Upgrade wird eine Sicherung nach /backups geschrieben (die letzten 10 bleiben erhalten)
+      # Vor jedem Datenbank-Upgrade wird eine Sicherung nach /backups geschrieben (die der letzten 10 Upgrades bleiben erhalten)
       BACKUP_KEEP: ${BACKUP_KEEP:-10}
+      # Notschalter, siehe .env.example
+      BACKUP_BEFORE_UPGRADE: ${BACKUP_BEFORE_UPGRADE:-1}
+      ALLOW_DOWNGRADE: ${ALLOW_DOWNGRADE:-0}
       # Protokollierung (siehe .env.example); ansehen mit: docker compose logs -f app
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}

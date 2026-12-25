@@ -93,6 +93,7 @@ BSI IT-Grundschutz.
   - Geändert in 4.55.0: Aufnahmen von Rundgängen liest, prüft und verpackt beim Speichern und Kürzen ein eigener Prozess, immer nur einer zugleich, mit Grenzen für Speicher und Zeit (30 s). Pakete, Abschnitte und Angaben je Spur sind an die Dauer gebunden (Ton höchstens eines je 2,5 ms, Bild höchstens 120 je Sekunde, dazu ein fester Sockel). Scheitert er, wird nichts gespeichert, und der Server läuft weiter.
   - Geändert in 4.55.4: Scheitert eine von mehreren Änderungen einer Anfrage an einem Board, gelten die übrigen trotzdem, werden verteilt und gespeichert. Wer sie gesendet hat, bekommt den gültigen Stand zurück und einen Hinweis.
   - Geändert in 4.55.4: Werte, die die Datenbank nicht annimmt, und zu tief verschachtelte Inhalte führen zu einer Ablehnung (400 oder 413) statt zu einem Serverfehler. Das Protokoll nennt sie als Warnung ohne den Wert.
+  - Geändert in 4.55.5: Kann der Server etwas vorübergehend nicht (etwa speichern oder viele Kopien zugleich), nennt die Antwort den Grund samt der Kennung der Anfrage. Bei unerwarteten Fehlern bleibt es bei „Interner Serverfehler“ mit Kennung.
 
 ### REQ-SEC-010 Prüfung von Board-Inhalten
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt

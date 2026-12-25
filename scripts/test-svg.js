@@ -276,6 +276,24 @@ async function scans() {
     r = await send(path, [rect('sauber')]);
     check(r.added?.length === 1, `${path}: ohne Scanner bewusst erlaubt`);
   }
+  // Die Nummer eines gelöschten Symbols kommt nicht wieder: Boards nennen Symbole mit ihr und zeigten sonst ein anderes
+  {
+    const admins = { ...pack, next_n: 0 }, nums = [], { query: q, tx } = db;
+    db.query = async (sql, args) => {
+      if (/^SELECT \* FROM shape_packs/.test(sql)) return { rows: [{ ...admins }], rowCount: 1 };
+      if (/FROM shape_pack_icons/.test(sql) && /last/.test(sql)) return { rows: [{ last: /max\(n\)/.test(sql) ? Math.max(-1, ...nums) : args[1] - 1, count: nums.length, bytes: 0 }], rowCount: 1 };
+      if (/INSERT INTO shape_pack_icons/.test(sql)) nums.push(args[1]);
+      if (/next_n = next_n \+ \$3/.test(sql)) admins.next_n += args[2];
+      return { rows: [], rowCount: 1 };
+    };
+    db.tx = (fn) => fn({ query: db.query });
+    const add = async () => (await send('/api/admin/shape-packs/0123456789ab/icons', [rect('sauber'), rect('auch')])).added.map((x) => x.key);
+    const first = await add();
+    nums.pop();
+    const second = await add();
+    check(new Set([...first, ...second]).size === 4, `Kennungen nach dem Löschen: ${first} ${second}`);
+    Object.assign(db, { query: q, tx });
+  }
   auth.addToLimit('own-shapes-ms:1', 10 * 60000, 31000);
   const spent = await send('/api/own-shapes/0123456789ab/icons', [rect('sauber')]);
   check(spent.status === 429 && scanned.length === 0, `Rechenzeit verbraucht: ${JSON.stringify(spent)}`);

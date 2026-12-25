@@ -87,10 +87,11 @@ async function confirming(cfg, reply) {
   const owners = { 'person-7': 7, fremd: 8 }, mail = { 7: 'Erika@example.org', 8: 'andere@example.org' };
   settings.get = async () => ({ saml: { ...cfg, enabled: true, trustEmail: now.trustEmail }, ldap: {}, general: { baseUrl: BASE }, security: {} });
   db.one = async (text, p) => {
+    if (/FROM user_identities/.test(text) && String(p[1]).startsWith('email:')) return now.admin === 'verknüpft' ? { user_id: 7 } : null;
     if (/FROM user_identities/.test(text)) return owners[p[1]] ? { user_id: owners[p[1]] } : null;
     if (/FROM sessions/.test(text)) return { login_method: 'saml', young: true };
     assert.match(text, /^SELECT 1 AS own FROM users .*external_link_ok/);
-    return mail[p[0]].toLowerCase() === p[1].toLowerCase() && !now.admin ? { own: 1 } : null;
+    return mail[p[0]].toLowerCase() === p[1].toLowerCase() && (!now.admin || p[2]) ? { own: 1 } : null;
   };
   const answer = () => Object.assign(new EventEmitter(), {
     head: {}, setHeader(k, v) { this.head[k] = v; }, getHeader(k) { return this.head[k]; }, writeHead(status, head) { Object.assign(this.head, head); return this; }, end() {},
@@ -120,6 +121,9 @@ async function confirming(cfg, reply) {
     assert.strictEqual(await confirm({ person: 'einmalig-3', groups: 3 }), 'other', 'ohne die verlangte Gruppe');
     now.admin = true;
     assert.strictEqual(await confirm({ person: 'einmalig-4' }), 'other', 'Administration ohne Freigabe');
+    assert.strictEqual(await confirm({ person: 'einmalig-6', format: 'transient' }), 'other', 'ebenso mit ausgewiesen wechselnder Kennung');
+    now.admin = 'verknüpft';
+    assert.strictEqual(await confirm({ person: 'einmalig-7', format: 'transient' }), 'ok', 'einmal freigegeben und verknüpft: gilt auch für die nächste Kennung');
     Object.assign(now, { admin: false, trustEmail: false });
     assert.strictEqual(await confirm({ person: 'einmalig-5' }), 'other', 'Adressen nicht bestätigt');
     assert.strictEqual(await confirm({}), 'ok', 'verknüpft');
@@ -145,12 +149,12 @@ module.exports = async function samlCases() {
     return s.getSignedXml();
   };
   // separate: jede Gruppe als eigenes Attribut (Keycloak), sonst ein Attribut mit vielen Werten
-  const reply = (id, { groups = 200, separate = false, by = key, audience = 'vibeboard', until = 300000, extra = '', whole = false, person = 'person-7', slow = 0, age = 0, mute = false } = {}) => {
+  const reply = (id, { groups = 200, separate = false, by = key, audience = 'vibeboard', until = 300000, extra = '', whole = false, person = 'person-7', slow = 0, age = 0, mute = false, format = '' } = {}) => {
     const names = Array.from({ length: groups }, (_, i) => `gruppe-${i}`), value = (g) => `<saml:AttributeValue>${g}</saml:AttributeValue>`;
     const attr = (name, inner) => `<saml:Attribute Name="${name}" NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:basic">${inner}</saml:Attribute>`;
     let xml = `<samlp:Response ${NS} ID="_r" Version="2.0" IssueInstant="${at(0)}" Destination="${BASE}/api/auth/saml/acs" InResponseTo="${id}"><saml:Issuer>${ISSUER}</saml:Issuer>`
       + `<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>${extra}<saml:Assertion ID="_a" Version="2.0" IssueInstant="${at(-slow)}"><saml:Issuer>${ISSUER}</saml:Issuer>`
-      + `<saml:Subject><saml:NameID>${person}</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData InResponseTo="${id}" NotOnOrAfter="${at(until)}" Recipient="${BASE}/api/auth/saml/acs"/></saml:SubjectConfirmation></saml:Subject>`
+      + `<saml:Subject><saml:NameID${format && ` Format="urn:oasis:names:tc:SAML:2.0:nameid-format:${format}"`}>${person}</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData InResponseTo="${id}" NotOnOrAfter="${at(until)}" Recipient="${BASE}/api/auth/saml/acs"/></saml:SubjectConfirmation></saml:Subject>`
       + `<saml:Conditions NotBefore="${at(-600000)}" NotOnOrAfter="${at(until)}"><saml:AudienceRestriction><saml:Audience>${audience}</saml:Audience></saml:AudienceRestriction></saml:Conditions>`
       + `<saml:AuthnStatement${mute ? '' : ` AuthnInstant="${at(-slow - age)}"`}><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>`
       + `<saml:AttributeStatement>${attr('mail', value('erika@example.org'))}${attr('name', value('Erika Müller &amp; Söhne'))}${separate ? names.map((g) => attr('groups', value(g))).join('') : attr('groups', names.map(value).join(''))}</saml:AttributeStatement></saml:Assertion></samlp:Response>`;
@@ -174,6 +178,9 @@ module.exports = async function samlCases() {
     assert.deepStrictEqual(r, { provider: 'saml', externalId: 'person-7', email: 'erika@example.org', emailVerified: true, name: 'Erika Müller & Söhne', allowed: true, isAdmin: false }, JSON.stringify(o));
     assert.ok(Date.now() - t < 8000, `Prüfung mit ${JSON.stringify(o)} dauert zu lange: ${Date.now() - t} ms`);
   }
+  // Kennungen, die laut Anbieter nur für diese Anmeldung gelten, stehen nicht für das Konto
+  assert.strictEqual((await finish(reply(request.id, { format: 'transient' }), { request })).byAddress, true);
+  assert.strictEqual((await finish(reply(request.id, { format: 'persistent' }), { request })).byAddress, undefined);
   assert.strictEqual((await finish(reply(request.id, { groups: 3 }), { request })).allowed, false, 'ohne die verlangte Gruppe');
   // Adressen gelten nur als bestätigt, wenn die Administration das so eingestellt hat
   assert.strictEqual((await finish(reply(request.id), { request, wrong: { trustEmail: false } })).emailVerified, false);
