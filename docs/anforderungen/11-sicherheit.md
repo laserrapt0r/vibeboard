@@ -103,6 +103,7 @@ BSI IT-Grundschutz.
   - Beim Darstellen wird jedes Element erneut geprüft (Schutz auch für Altdaten); Benutzertexte werden immer maskiert.
   - Rechtstexte werden ohne HTML dargestellt; Links nur http(s), mailto, tel.
   - Geändert in 4.28.1: Der Browser prüft auch Elemente aus Dateien und Zwischenablage, bevor er sie zeichnet.
+  - Geändert in 4.55.4: „Bild herunterladen“ bildet die Dateiendung aus dem Typ des Bildes, nicht aus seinem Namen, und bereinigt den Namen.
 
 ### REQ-SEC-011 Betrieb im Container
 - **Seit:** 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -121,6 +122,7 @@ BSI IT-Grundschutz.
   - Geändert in 4.28.1: Höchstens zehn Sekunden je Zustellung, der Inhalt der Antwort wird nicht gelesen. Fehlertexte nennen keine Einzelheiten zum Netz des Servers.
   - Geändert in 4.32.0: Die Prüfung der Adressen steht in `lib/net-guard.js` und gilt auch für die Linkvorschau, dort strenger (REQ-SEC-017).
   - Geändert in 4.55.3: Wie viele Aufrufe zugleich laufen und warten, ist begrenzt ([REQ-COLLAB-017](04-zusammenarbeit.md)).
+  - Geändert in 4.55.4: Ohne Freigabe sind nur öffentliche Adressen erreichbar, `BLOCKED_NETWORKS` gilt auch hier. Die Freigabe interner Ziele öffnet private Netze, auch die eigenen Adressen des Servers darin, aber nie Loopback, Link-Local, Metadaten-Dienste, Multicast und Reserviertes. Adressen über NAT64 (`64:ff9b::/96`) gelten hier und beim Abruf von Webadressen wie die IPv4-Adresse, zu der sie führen. Bestehende Webhooks dorthin scheitern mit einer Meldung, die den Grund nennt.
 
 ### REQ-SEC-013 Auslieferung von Dateianhängen
 - **Seit:** 4.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -257,6 +259,7 @@ BSI IT-Grundschutz.
   - Antworten sind begrenzt: Ordner auf 4 MB und 15 Sekunden, Dateien auf die Größe für Uploads und 60 Sekunden. XML wird ohne DTD und Entitäten gelesen, der Aufwand wächst nur mit der Länge. Eine Ordnerliste hält den Server auch bei feindlicher Antwort nicht länger als etwa 50 ms am Stück auf (`npm run test:link` misst es).
   - Verbindungsversuche sind auf 10 in zehn Minuten je Person begrenzt, Fehlversuche zusätzlich auf 10 in 15 Minuten je Server und Anmeldename. Abgelehnte Versuche stehen im Sicherheitsprotokoll, ohne Anmeldenamen. Gleichzeitige Abrufe sind je Person und insgesamt begrenzt.
   - Geändert in 4.55.2: Der Widerruf wird wiederholt, wenn die Nextcloud nicht antwortet oder der Server neu startet: etwa stündlich, höchstens sieben Tage lang. So lange bleibt das App-Kennwort verschlüsselt gespeichert, ohne Bezug zur Person. Danach oder ohne passenden Schlüssel bleibt es in der Nextcloud bestehen.
+  - Geändert in 4.55.4: Die Anmeldung im Browser nennt der Nextcloud den Namen des Kontos in vibeboard (im User-Agent, nur ASCII), damit sichtbar ist, für wen sie gilt.
 
 ### REQ-SEC-024 Zugangsdaten zu anderen Diensten verschlüsseln
 - **Seit:** 4.50.0 · **Priorität:** Muss · **Status:** umgesetzt

@@ -49,7 +49,7 @@ import { holdContextMenu, dropGesture,
 } from './core.js';
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
-import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
+import { download, safeName, imageName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
 import { noteFormat } from './convert.js';
 import { editNotes, mayReadNotes } from './speaker-notes.js';
 import { gapsOf, showGaps } from './json-file.js';
@@ -821,7 +821,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   if (free && only === 'code' && one && app.canCopy) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => navigator.clipboard.writeText(one.text || '').then(() => toast(T('Code kopiert')), () => toast(T('Kopieren nicht möglich'))) });
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
   if (free && only === 'connector' && one) typed.push(connectorItem(one));
-  if (free && only === 'image' && one && app.canCopy) typed.push({ label: T('Bild herunterladen'), icon: 'download', onClick: () => download(one.name || T('bild') + '.png', one.src) });
+  if (free && only === 'image' && one && app.canCopy) typed.push({ label: T('Bild herunterladen'), icon: 'download', onClick: () => download(imageName(one.name, one.src), one.src) });
   if (free && one && (only === 'image' || only === 'file')) typed.push({ label: one.alt ? T('Bildbeschreibung ändern …') : T('Bildbeschreibung hinzufügen …'), icon: 'edit', onClick: () => editAltText(one.id) });
   const grouped = sel.some((e) => e.groupId);
   const fmt = sel.some(canCopyFormat);

@@ -719,6 +719,18 @@ async function settingsCases() {
   assert.deepStrictEqual(await trust({ enabled: true, entryPoint: 'https://idp.example', idpCert: 'BEGIN CERTIFICATE' }), [true, true]);
   assert.deepStrictEqual(await saved({ trustEmail: false }), [false, false], 'ausgeschaltet');
   assert.deepStrictEqual(await saved({ trustEmail: true }), [true, false]);
+  // Neue Angaben zum Mailserver brauchen das Kennwort erneut, alles andere nicht
+  const mailForm = { ...(await settings.get()).smtp, host: 'mail.test', port: 587, user: 'v', security: 'starttls', rejectUnauthorized: true, pass: 'erstes' };
+  await settings.update('smtp', mailForm);
+  delete mailForm.pass;
+  for (const o of [{ host: 'x.test' }, { port: 25 }, { user: 'w' }, { security: 'none' }, { rejectUnauthorized: false }]) await assert.rejects(settings.update('smtp', { ...mailForm, ...o }), /Kennwort neu/, JSON.stringify(o));
+  await settings.update('smtp', { ...mailForm, port: '587', from: 'neu@mail.test' });
+  await settings.update('general', { siteName: 'Neu' });
+  assert.deepStrictEqual([(await settings.get()).smtp.pass, (await settings.get()).smtp.from], ['erstes', 'neu@mail.test']);
+  await settings.update('smtp', { ...mailForm, host: 'x.test', pass: 'zweites' });
+  await settings.update('smtp', { ...mailForm, host: 'y.test', pass: '' });
+  await settings.update('smtp', { ...mailForm, host: 'z.test' });
+  assert.deepStrictEqual([(await settings.get()).smtp.host, (await settings.get()).smtp.pass], ['z.test', '']);
   // Während gespeichert wird, liest jede Transaktion den bisherigen Stand, ohne eine zweite Verbindung zu brauchen
   db.outside.length = 0;
   await Promise.all([settings.update('general', { siteName: 'Neu' }), ...[1, 2, 3, 4, 5].map((n) => sleep(n).then(() => db.tx(async () => settings.get())))]);
@@ -955,7 +967,7 @@ async function limitCases() {
   for (const [name, most] of Object.entries(some)) table(name, most - 2);
   await race(6, () => real('lib/recordings.js').create('b1', { id: 1, role: 'user', username: 'anna' }, { durationMs: 2000, track: [{ t: 0, k: 'c', x: 1, y: 1 }] }, {}), 'board_recordings', some.board_recordings);
   db.on(/^SELECT nextval/, () => [{ id: 7 }]);
-  await race(6, () => real('lib/webhooks.js').create({ userId: 1 }, { url: 'https://192.0.2.1/x', events: ['mention'] }, 1), 'webhooks', some.webhooks);
+  await race(6, () => real('lib/webhooks.js').create({ userId: 1 }, { url: 'https://9.9.9.9/x', events: ['mention'] }, 1), 'webhooks', some.webhooks);
   stub('lib/auth.js', loose({ requireAdmin: async () => ({ id: 1, role: 'admin' }), rateLimit() {} }));
   stub('lib/audit.js', loose({ log() {} }));
   const pack = routesOf('lib/routes/shape-packs.js').get('POST /api/admin/shape-packs');

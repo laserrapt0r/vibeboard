@@ -457,7 +457,7 @@ Environment variables (with Docker in the `.env`):
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Creates this administrator during initial setup – only if there is no active administrator yet and no account with that address (`ADMIN_USERNAME` is still accepted as the name) |
 | `TRUST_PROXY` | `0` | Reverse proxy in front: `1` (one proxy), `2` … (several in a row) or a list of proxy addresses/networks, e.g. `127.0.0.1, 172.16.0.0/12`. Then evaluates `X-Forwarded-For` and `X-Forwarded-Proto` – see “Real IP addresses” |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | clamd service for the virus scan; empty = no scanner |
-| `BLOCKED_NETWORKS` | – | Your own networks with public addresses that link previews and inserting from a web address must never reach, comma-separated; private networks are always blocked |
+| `BLOCKED_NETWORKS` | – | Your own networks with public addresses that link previews, inserting from a web address and webhooks must never reach, comma-separated; private networks are always blocked, for webhooks only while the administration does not allow internal targets (doing so also lifts this list for webhooks) |
 | `CREDENTIALS_KEY` | – | Encrypts the credentials for other services in the database (mail server, LDAP, Keycloak, image search, AI service, Jira and Azure DevOps, webhooks, Nextcloud and WebDAV); at least 32 random characters (`openssl rand -hex 32`). Without it, they are stored in plain text and files from Nextcloud and WebDAV stay off. It isn’t in the database or its backups: keep it separately. See [Encrypted credentials](docs/integrations.md#encrypted-credentials) |
 | `CREDENTIALS_KEY_OLD` | – | Only while changing the key: the previous `CREDENTIALS_KEY` |
 | `OFFICE_CONVERTER_URL` | – | Gotenberg service for Office files, see [integrations](docs/integrations.md) |
@@ -840,7 +840,7 @@ All data is stored in your own PostgreSQL database:
 
 ## Dependency updates
 
-Dependabot watches npm packages, GitHub Actions and the Docker base image. Security updates arrive at once; other updates wait seven days, so that a compromised release can be discovered first. Patch and minor updates are merged automatically once all checks pass; major updates need a review. Updates reach your server only with your next `git pull` and rebuild. Pull the other images with `docker compose pull`.
+Dependabot watches npm packages, GitHub Actions and the Docker base image. Security updates arrive at once; other updates wait seven days, so that a compromised release can be discovered first. Patch and minor updates are merged automatically once all checks pass; major updates need a review. Updates reach your server only with your next `git pull` and rebuild. Pull the other images with `docker compose pull`. They follow moving tags; to pin a version, enter its digest (`name@sha256:…`).
 
 ## Requirements and contributing
 

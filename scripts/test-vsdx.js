@@ -115,7 +115,12 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
     parse(slide);
     const { svg } = renderSvgDocument(titles, {});
     assert.deepStrictEqual([...svg.matchAll(/role="heading" aria-level="(\d)"/g)].map((m) => m[1]).sort(), ['1', '1', '2', '4']);
-    const { buildPdf } = await import('../public/js/exporter.js');
+    const { buildPdf, imageName } = await import('../public/js/exporter.js');
+    // Die Endung folgt dem Bild, nicht dem Namen, den jede bearbeitende Person setzen kann
+    const src = (t) => `data:image/${t};base64,AAAA`;
+    assert.deepStrictEqual([['x.html', 'svg+xml'], ['Rechnung.exe', 'png'], ['Foto.JPG', 'jpeg'], ['Version 1.2', 'webp'], ['a/..\\b\u202egnp.bat', 'gif'], ['x.html', 'PNG'], [{ a: 1 }, 'png']].map(([n, t]) => imageName(n, src(t))),
+      ['x.svg', 'Rechnung.png', 'Foto.jpg', 'Version_1.2.webp', 'a_.._b_gnp.gif', 'x.png', '_object_Object_.png']);
+    assert.ok(/^\p{L}+\.png$/u.test(imageName('', src('png'))) && /^\p{L}+\.png$/u.test(imageName(undefined, undefined)));
     const page0 = { jpeg: new Uint8Array([255, 216, 255, 217]), px: { w: 1, h: 1 }, pt: { w: 100, h: 100 } };
     const pdf = Buffer.from(await buildPdf([{ ...page0, title: 'S1', headings: [['A', 2, 90], ['B', 4, 80], ['C', 3, 70], ['D', 1, 60]].map(([title, level, y]) => ({ title, level, y })) }, { ...page0, title: 'S2' }, { ...page0, title: 'S3', headings: [{ title: 'E', level: 5, y: 1 }] }], 'x').arrayBuffer()).toString('latin1');
     const objects = new Map([...pdf.matchAll(/(\d+) 0 obj\n([\s\S]*?)\nendobj/g)].map((m) => [m[1], m[2]]));

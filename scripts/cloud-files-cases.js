@@ -273,6 +273,13 @@ module.exports = async () => {
     /* Anmeldung im Browser */
     const { url: page } = await cloud.startFlow(bert, '1');
     assert.ok(page.startsWith(nc.url + '/index.php/login/v2/flow/') && ![...nc.pending.keys()].some((t) => page.includes(t)), 'das Token bleibt auf dem Server');
+    // Nextcloud zeigt den User-Agent beim Bestätigen: Er nennt das Konto, ohne dass der Name die Kopfzeile verlassen kann
+    const agentOf = async (name) => {
+      await cloud.startFlow({ ...bert, display_name: name }, '1');
+      return nc.seen.findLast((r) => r.url.endsWith('/index.php/login/v2')).headers['user-agent'];
+    };
+    assert.strictEqual(await agentOf('Bért Müller\r\nX-Fremd: 1\u202e'), 'vibeboard (Bert MullerX-Fremd: 1)');
+    assert.strictEqual(await agentOf('李'), 'vibeboard');
     assert.strictEqual(await cloud.checkFlow(bert, '1'), false);
     await assert.rejects(cloud.checkFlow(anna, '1'), status(410), 'die Anmeldung gehört der Person');
     nc.users.bert.password = 'app-neu';

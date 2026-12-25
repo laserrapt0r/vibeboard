@@ -19,6 +19,13 @@ export function safeName(s) {
   return String(s || 'board').replace(/[^\p{L}\p{N}_.-]+/gu, '_').slice(0, 80);
 }
 
+/** Dateiname zu einem Bild auf dem Board. Den Namen kann jede bearbeitende Person setzen: Die Endung folgt darum immer dem Bild selbst. */
+export function imageName(name, src) {
+  const type = /^data:image\/([a-z]+)/i.exec(src)?.[1].toLowerCase();
+  const base = String(name || '').replace(/\.[a-z][a-z0-9]{0,4}$/i, '');
+  return `${safeName(base || T('bild'))}.${{ jpeg: 'jpg', jpg: 'jpg', gif: 'gif', webp: 'webp', svg: 'svg' }[type] || 'png'}`;
+}
+
 export function svgString(elements, opts) {
   return renderSvgDocument(elements, opts).svg;
 }

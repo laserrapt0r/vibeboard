@@ -69,6 +69,7 @@
   - SMTP-Host, Port, Verschlüsselung (STARTTLS, SSL/TLS, keine), Benutzer, Kennwort, Absender, Zertifikatsprüfung.
   - Testmail mit den Formularwerten auch vor dem Speichern; das gespeicherte Kennwort wird nur an den gespeicherten Server gesendet.
   - Das gespeicherte Kennwort wird nie an den Browser zurückgegeben.
+  - Geändert in 4.55.4: Auch eine geänderte Verschlüsselung oder Zertifikatsprüfung verlangt für die Testmail das Kennwort erneut. Dasselbe gilt beim Speichern: Neue Angaben zu Server, Port, Benutzer, Verschlüsselung oder Zertifikatsprüfung brauchen das Kennwort neu, oder das gespeicherte wird entfernt.
 
 ### REQ-ADMIN-007 Boards
 - **Seit:** 2.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -141,6 +142,7 @@
 - **Akzeptanzkriterien:**
   - Die Administration verwaltet Verbindungen zu Jira und Azure DevOps mit Test. Tokens werden nie ausgeliefert.
   - Geändert in 4.28.1: Die Seite listet alle verknüpften Boards mit Abfrage und Projekt. Ruhende Verknüpfungen lassen sich freigeben, alle lösen.
+  - Geändert in 4.55.4: Tokens mit Steuerzeichen lehnt der Server ab, ohne Benutzername auch solche mit Zeichen außerhalb von ASCII. Scheitert ein Aufruf, nennt das Protokoll nur die Art des Fehlers.
 
 ### REQ-ADMIN-014 Eigene Formenpakete
 - **Seit:** 4.19.0 · **Priorität:** Soll · **Status:** umgesetzt
