@@ -69,7 +69,7 @@
   - SMTP-Host, Port, Verschlüsselung (STARTTLS, SSL/TLS, keine), Benutzer, Kennwort, Absender, Zertifikatsprüfung.
   - Testmail mit den Formularwerten auch vor dem Speichern; das gespeicherte Kennwort wird nur an den gespeicherten Server gesendet.
   - Das gespeicherte Kennwort wird nie an den Browser zurückgegeben.
-  - Geändert in 4.55.4: Auch eine geänderte Verschlüsselung oder Zertifikatsprüfung verlangt für die Testmail das Kennwort erneut.
+  - Geändert in 4.55.4: Auch eine geänderte Verschlüsselung oder Zertifikatsprüfung verlangt für die Testmail das Kennwort erneut. Dasselbe gilt beim Speichern: Neue Angaben zu Server, Port, Benutzer, Verschlüsselung oder Zertifikatsprüfung brauchen das Kennwort neu, oder das gespeicherte wird entfernt.
 
 ### REQ-ADMIN-007 Boards
 - **Seit:** 2.0.0 · **Priorität:** Soll · **Status:** umgesetzt

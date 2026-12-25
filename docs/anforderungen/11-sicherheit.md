@@ -118,7 +118,7 @@ BSI IT-Grundschutz.
   - Geändert in 4.28.1: Höchstens zehn Sekunden je Zustellung, der Inhalt der Antwort wird nicht gelesen. Fehlertexte nennen keine Einzelheiten zum Netz des Servers.
   - Geändert in 4.32.0: Die Prüfung der Adressen steht in `lib/net-guard.js` und gilt auch für die Linkvorschau, dort strenger (REQ-SEC-017).
   - Geändert in 4.55.3: Wie viele Aufrufe zugleich laufen und warten, ist begrenzt ([REQ-COLLAB-017](04-zusammenarbeit.md)).
-  - Geändert in 4.55.4: Ohne Freigabe sind nur öffentliche Adressen erreichbar, `BLOCKED_NETWORKS` gilt auch hier. Die Freigabe interner Ziele öffnet private Netze, aber nie diesen Server selbst (Loopback und eigene Adressen), Link-Local, Metadaten-Dienste, Multicast und Reserviertes. Bestehende Webhooks dorthin scheitern mit einer Meldung, die den Grund nennt.
+  - Geändert in 4.55.4: Ohne Freigabe sind nur öffentliche Adressen erreichbar, `BLOCKED_NETWORKS` gilt auch hier. Die Freigabe interner Ziele öffnet private Netze, auch die eigenen Adressen des Servers darin, aber nie Loopback, Link-Local, Metadaten-Dienste, Multicast und Reserviertes. Adressen über NAT64 (`64:ff9b::/96`) gelten hier und beim Abruf von Webadressen wie die IPv4-Adresse, zu der sie führen. Bestehende Webhooks dorthin scheitern mit einer Meldung, die den Grund nennt.
 
 ### REQ-SEC-013 Auslieferung von Dateianhängen
 - **Seit:** 4.1.0 · **Priorität:** Muss · **Status:** umgesetzt

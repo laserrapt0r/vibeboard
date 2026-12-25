@@ -62,7 +62,8 @@ module.exports = async function credentialCases() {
   assert.strictEqual((await m.credentials.protect()).sealed, 0, 'wiederholter Start verschlüsselt noch einmal');
   await intact('nach dem Verschlüsseln');
   // Neue Werte sofort; andere Felder ändern rührt das Geheimnis nicht an; Geheimnisse gehen nie an die Oberfläche
-  await m.settings.update('smtp', { host: 'neu.example.org' });
+  await m.settings.update('smtp', { from: 'neu@example.org' });
+  await assert.rejects(m.settings.update('smtp', { host: 'neu.example.org' }), /Kennwort neu/);
   await m.settings.update('oidc', { clientSecret: MARK });
   await intact('nach dem Ändern');
   assert.ok(!JSON.stringify(await m.settings.forAdmin()).includes(MARK), 'Geheimnis an die Oberfläche');

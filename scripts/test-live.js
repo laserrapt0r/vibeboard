@@ -570,26 +570,37 @@ async function open(port, b, user, raw) {
     assert.ok(sent.every((m) => m.text.includes('Chefin Clara') && m.html.includes('Chefin Clara')), 'die Mail nennt, wer sie verschickt');
     const english = sent.find((m) => m.to === 'english@mail.test').text;
     assert.ok(english.includes('sent this summary') && english.includes('\n  - Board öffnen Zeile\nAbbrechen\n') && !english.includes('[object'), `Texte des Boards bleiben, wie sie sind: ${english}`);
-    // Umfang insgesamt begrenzt
+    // Große Retros gehen ganz hinaus, auch lange Beiträge. Was darüber liegt, wird mit Meldung abgelehnt statt gekürzt.
     sent.length = 0;
-    await post(chef, b, Array.from({ length: 300 }, () => 'x'.repeat(900)));
+    const big = [...Array.from({ length: 400 }, () => '  - ' + 'x'.repeat(140)), '- ' + 'y'.repeat(5000), '## Maßnahmen', '- [ ] Letzte Maßnahme'];
+    assert.strictEqual((await post(chef, b, big)).status, 200);
     await settle(2000);
-    assert.ok(sent.length === 2 && sent[0].text.length < 21000 && sent[0].text.includes('x'.repeat(500)), `Umfang ${sent[0]?.text.length}`);
+    assert.ok(sent.length === 2 && sent.every((m) => m.text.includes('- [ ] Letzte Maßnahme') && m.text.includes('y'.repeat(5000)) && m.text.split('x'.repeat(140)).length === 401), 'nichts fehlt');
+    sent.length = 0;
+    const other = board();
+    for (const [at, long] of [[b, Array.from({ length: 501 }, () => 'x')], [other, ['x'.repeat(100001)]]]) {
+      r = await post(chef, at, long);
+      assert.ok(r.status === 413 && /zu lang/.test(r.body.error), JSON.stringify(r));
+    }
+    assert.strictEqual((await post(chef, other, ['x'.repeat(100001)], { webhook: true })).status, 413);
+    await settle(2000);
+    assert.deepStrictEqual([sent.length, hooked.length], [0, 0]);
     assert.strictEqual((await post(chef, b, ['\u200b', ' '])).status, 400, 'nur Unsichtbares');
     // Von der Administration abgeschaltet: keine E-Mail, der Kanal des Teams bleibt
     values.collab.mentionEmails = false;
     sent.length = 0;
-    assert.strictEqual((await post(chef, b, ['x'])).status, 403);
+    const quietBoard = board();
+    assert.strictEqual((await post(chef, quietBoard, ['x'])).status, 403);
     const access = boards.access;
     boards.access = async (...a) => { const got = await access(...a); return { ...got, board: { ...got.board, team_id: 5, team_member: true } }; };
-    r = await post(chef, b, ['x'], { webhook: true });
+    r = await post(chef, quietBoard, ['x'], { webhook: true });
     boards.access = access;
     assert.ok(r.status === 200 && !sent.length && hooked.length === 1 && hooked[0].text === 'Verschickt von Chefin Clara:\nx', JSON.stringify(hooked));
     values.collab.mentionEmails = true;
     // Je Person begrenzt, auch über viele Boards. Andere betrifft das nicht.
-    const codes = [];
-    for (let i = 0; i < 6; i++) codes.push((await post(chef, board(), ['x'])).status);
-    assert.deepStrictEqual(codes, [200, 200, 200, 200, 200, 429]);
+    const codes = [], viel = person(76, 'Emil', 'owner');
+    for (let i = 0; i < 11; i++) codes.push((await post(viel, board(), ['x'])).status);
+    assert.deepStrictEqual(codes, [...Array(10).fill(200), 429]);
     assert.strictEqual((await post(person(75, 'Dora', 'owner'), board(), ['x'])).status, 200);
 
     /* Test-Mail: Das gespeicherte Kennwort geht nur mit unverändertem Schutz hinaus */

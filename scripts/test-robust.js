@@ -179,6 +179,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       late.message = 'anders';
       assert.ok(lines(() => log.error('Fehler', { err: late })).slice(1).every((l) => l.startsWith('    ')));
       assert.ok(lines(() => log.error('Fehler', { err: new Error('') })).slice(1).every((l) => /^ {4}at /.test(l)), 'ohne Meldung');
+      const broken = Object.assign(new SyntaxError('kaputt'), { stack: '/app/x.js:3\nconst = 1;\n      ^\n\nSyntaxError: kaputt\n    at x (/app/x.js:3:7)' });
+      assert.deepStrictEqual(lines(() => log.error('Fehler', { err: broken })).slice(1), ['    const = 1;', '    ^', '    SyntaxError:', '    at x (/app/x.js:3:7)'], 'Ausschnitt des Quelltexts');
       assert.ok(/ zahl=5 text="zwei Worte" umlaut=ä$/.test(lines(() => log.warn('Gewöhnlich', { zahl: 5, text: 'zwei Worte', umlaut: 'ä' }))[0]), out);
     } finally {
       process.stderr.write = write;

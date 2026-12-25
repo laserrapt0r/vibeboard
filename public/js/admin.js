@@ -821,7 +821,7 @@ async function collab() {
     }
   } },
   h('fieldset', {}, h('legend', {}, T('Benachrichtigungen')),
-    h('label', { class: 'check' }, mentionEmails, T('E-Mails bei @Erwähnungen, Antworten und zugewiesenen Kommentaren verschicken')),
+    h('label', { class: 'check' }, mentionEmails, T('E-Mails bei @Erwähnungen, Antworten, zugewiesenen Kommentaren und Retro-Zusammenfassungen verschicken')),
     h('p', { class: 'muted small' }, T('In der Glocke erscheinen Benachrichtigungen immer. E-Mails gehen nur an Personen, die gerade nicht im Board sind – höchstens eine je Board alle zehn Minuten. Jede Person kann sie im Profil abschalten. Voraussetzung ist ein eingerichteter Mailserver.'))),
   h('fieldset', {}, h('legend', {}, T('Aktivitätsfeed auf der Startseite')),
     h('label', { class: 'check' }, activityFeed, T('Neue Boards, Statusmeldungen und laufende Sitzungen auf der Startseite zeigen')),
@@ -888,7 +888,7 @@ async function collab() {
     h('p', { class: 'muted small' }, T('Bis dahin können Besitzer gelöschte Boards wiederherstellen; danach werden sie endgültig entfernt.'))),
   h('fieldset', {}, h('legend', {}, T('Chat-Anbindung (Webhooks)')),
     h('label', { class: 'check' }, webhooks, T('Webhooks erlauben (Microsoft Teams, Slack, Matrix oder JSON)')),
-    h('label', { class: 'check' }, webhookPrivate, T('Auch interne Adressen zulassen (Intranet, nicht dieser Server selbst) und http ohne Verschlüsselung')),
+    h('label', { class: 'check' }, webhookPrivate, T('Auch interne Adressen zulassen (Intranet, nicht localhost) und http ohne Verschlüsselung')),
     h('p', { class: 'muted small' }, T('Personen können Benachrichtigungen an einen eigenen Kanal schicken lassen, Team-Verwaltende neue Team-Boards und Retro-Zusammenfassungen. Der Server ruft dabei fremde Adressen auf; interne Netze sind gesperrt, solange die zweite Option aus ist. Die Weitergabe an den Chat-Dienst gehört in die Datenschutzerklärung.'))),
   h('fieldset', {}, h('legend', {}, T('Links und eingebettete Inhalte')),
     h('label', { class: 'check' }, linkPreviews, T('Vorschaukarten für eingefügte Webadressen (Titel, Beschreibung, Bild)')),

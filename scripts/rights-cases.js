@@ -1019,7 +1019,7 @@ async function live({ BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PN
     const { id, url } = await ownBoard(boss, 'Mit Team');
     await boss.json('PATCH', url, { teamId: team, teamRole: 'editor' });
     for (const p of [other, x1, x2]) await boss.json('POST', `${url}/members`, { email: p.email, role: 'editor', notify: false });
-    await admin.json('PUT', '/api/admin/settings', { collab: { activityFeed: true }, smtp: { host: '127.0.0.1', port: 9, from: 'probe@example.org' } });
+    await admin.json('PUT', '/api/admin/settings', { collab: { activityFeed: true }, smtp: { host: '127.0.0.1', port: 9, from: 'probe@example.org', pass: SECRET.token } });
     await boss.json('POST', `${url}/news`, { text: 'Neues im Teamboard' });
     const named = async (p) => {
       const out = [];
@@ -1042,7 +1042,7 @@ async function live({ BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PN
     for (let i = 0; i < 50 && (await known()) === members; i++) await new Promise((r) => setTimeout(r, 50));
     const visited = await known(), after = await sum(boss);
     check(visited === members + 1 && after === told.split(' ')[0], `Zusammenfassung geht an Besuch über den Link → ${members}, ${visited}; ${told}, dann ${after}`);
-    await admin.json('PUT', '/api/admin/settings', { collab: { activityFeed: false }, smtp: { host: '', from: '' } });
+    await admin.json('PUT', '/api/admin/settings', { collab: { activityFeed: false }, smtp: { host: '', from: '', pass: SECRET.token } });
 
     /* Mitgliedschaft entzogen, der Link erlaubt weiter das Bearbeiten: Was nur Mitglieder dürfen, geht nicht mehr */
     await boss.json('PATCH', url, { linkAccess: 'edit', teamId: null });
