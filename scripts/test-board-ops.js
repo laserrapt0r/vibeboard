@@ -1986,6 +1986,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     db.one = async (sql) => (/FROM users/.test(sql) && ++accounts <= limit ? { id: 1, status: 'active' } : null);
     teams.requireMember = async () => ({});
     teams.assignBoard = async (id) => {
+      if (id === 'voll') throw new (require('../lib/http').HttpError)(503, 'Gerade nicht möglich.');
       if (id === 'klemmt') throw Object.assign(new Error('deadlock detected'), { code: '40P01' });
       return id === 'neu';
     };
@@ -1997,6 +1998,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(told.length, 1, 'nichts Neues, keine Nachricht');
     const stuck = await run(['klemmt', 'alt']);
     assert.ok(stuck.done.join() === 'alt' && stuck.refused.length === 1 && !/Interner/.test(stuck.refused[0].error), 'Verklemmung: noch einmal versuchen');
+    assert.strictEqual((await run(['voll', 'alt'])).refused[0].error, 'Gerade nicht möglich.', 'Texte für Menschen kommen an');
     // Das Konto wird nach dem ersten Board gesperrt: Die Antwort nennt, was geschehen ist, und alles Übrige
     accounts = 0;
     limit = 1;

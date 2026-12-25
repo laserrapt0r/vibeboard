@@ -341,7 +341,7 @@
   - Beiträge aus anonymem Sammeln und aus dem Inkognito-Modus bleiben ohne Namen, auch in Versionen, im Stand zu Beginn und im Zurückgehaltenen, wenn sie erst später anonym wurden. Gibt es auf dem Board solche Beiträge, nennt auch keine private Kopie eine Person: Was vor dem Umstellen gelöscht wurde, lässt sich nicht mehr zuordnen. Wird während des Exports etwas anonym, das schon mit Namen im Archiv steht, bricht er ab. Einzelne Stimmen aus Abstimmungen und die löschende Person nennt der Export nicht.
   - Das Archiv nennt zu jeder Datei den SHA-256-Wert (`SHA256SUMS`, `manifest.json`). Der Eintrag zum Beginn steht im Sicherheitsprotokoll, bevor das erste Byte hinausgeht; lässt er sich nicht schreiben, gibt es keinen Export. Beginn und Ende, Vollständigkeit und der SHA-256-Wert des ganzen Archivs stehen im Sicherheitsprotokoll.
   - Der Abruf gilt einmal, zwei Minuten lang und nur für die Person, die ihn bestätigt hat. Bricht er ab, meldet der Browser einen Fehler, und das Protokoll vermerkt den Export als unvollständig. Es läuft immer nur ein Export zugleich.
-  - Geändert in 4.55.7: Lassen sich offene Änderungen gerade nicht speichern, beginnt der Export nicht, statt sie wegzulassen.
+  - Geändert in 4.55.7: Lassen sich offene Änderungen gerade nicht speichern, beginnt der Export nicht, statt sie wegzulassen. Was die Datenbank endgültig ablehnt, nennt das Manifest (`notSaved`).
 
 ### REQ-ADMIN-032 KI-Dienst eintragen
 - **Seit:** 4.54.0 · **Priorität:** Kann · **Status:** umgesetzt

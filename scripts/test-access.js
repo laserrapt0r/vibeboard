@@ -4363,6 +4363,9 @@ async function teamLinks(people) {
   // Aus einem Verzeichnis kommen auch Adressen ohne Punkt in der Domain: unverändert kein Hindernis, neu eingetragen schon
   await db.query('UPDATE users SET email = $2 WHERE id = $1', [maker.id, 'linkgeber@intranet']);
   check((await admin.call('PATCH', `/api/admin/users/${maker.id}`, { name: 'Linkgeber 3', email: 'linkgeber@intranet' })).status === 200 && (await admin.call('PATCH', `/api/admin/users/${maker.id}`, { email: 'andere@intranet' })).status === 400, 'Verwaltung: interne Adresse');
+  await db.query('UPDATE users SET email = $2, email_verified_at = NULL WHERE id = $1', [maker.id, 'Linkgeber@intranet']);
+  const same = await admin.call('PATCH', `/api/admin/users/${maker.id}`, { name: 'Linkgeber 3', email: 'Linkgeber@intranet' }), kept = await db.one('SELECT email, email_verified_at AS at FROM users WHERE id = $1', [maker.id]);
+  check(same.status === 200 && kept.email === 'Linkgeber@intranet' && kept.at === null, `Verwaltung: Großschreibung zählt als neue Adresse → ${same.status} ${JSON.stringify(kept)}`);
   await patch({ status: 'disabled' });
   await patch({ status: 'active' });
   check(!(await open()), 'Teamlink: lebt nach Sperren und Entsperren auf');

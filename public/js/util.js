@@ -210,7 +210,8 @@ export function endIdle(guest) {
   if (/^\/(login|g)(\/|$)/.test(location.pathname)) return;
   if (idle?.signedOut(true)) return;
   forgetBoards();
-  location.href = guest ? '/g/beendet?idle=1' : '/login?idle=1&next=' + encodeURIComponent(location.pathname + location.search);
+  // Einladungs- und Vorlagenlinks brauchen ohnehin ein Konto
+  location.href = guest && !/^\/(join|use)$/.test(location.pathname) ? '/g/beendet?idle=1' : '/login?idle=1&next=' + encodeURIComponent(location.pathname + location.search);
 }
 
 /* Ein offenes Board gehört der Person, für die es geladen wurde. Meldet sich im selben Browser jemand anderes an, lehnt der Server Anfragen

@@ -9,7 +9,7 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 Ergebnis einer Nachprüfung der letzten fünf Versionen.
 
 ### Beim Aktualisieren beachten
-- **Anmeldung über Keycloak oder LDAP:** Wer Aussteller-Adresse, Client-ID, LDAP-Server, Dienstkonto, Verschlüsselung oder Zertifikat ändert, trägt das Client-Geheimnis bzw. das Kennwort des Dienstkontos neu ein. Bestehende Einrichtungen laufen unverändert weiter.
+- **Anmeldung über Keycloak oder LDAP:** Wer Aussteller-Adresse, Client-ID, LDAP-Server, Dienstkonto, Verschlüsselung oder Zertifikat ändert, trägt das Client-Geheimnis bzw. das Kennwort des Dienstkontos neu ein oder entfernt das gespeicherte im Formular. Bestehende Einrichtungen laufen unverändert weiter.
 
 ### Sicherheit
 - Ein gespeichertes Client-Geheimnis oder LDAP-Kennwort geht nie an einen anderen Server als den, für den es eingetragen wurde.
@@ -23,6 +23,7 @@ Ergebnis einer Nachprüfung der letzten fünf Versionen.
 - **E-Mails** zum eigenen Konto kommen auch dann an, wenn sehr viele Meldungen warten.
 - **Papierkorb und Export unter Aufbewahrung:** Lassen sich die letzten Änderungen gerade nicht speichern, bricht der Vorgang mit Meldung ab, statt sie wegzulassen.
 - Unzulässige Kartenfelder und Datumswerte werden auch genannt, wenn zugleich etwas anderes abgelehnt wurde.
+- **Sammelaktionen** nennen bei einem überlasteten Server den Grund statt „Interner Fehler“.
 - **Administration:** Konten mit Adressen wie `name@intranet` lassen sich bearbeiten. Ist die Zwei-Faktor-Pflicht eingeschaltet, können auch über einen Anmeldedienst angemeldete Personen die Sicherheitseinstellungen ändern.
 
 ## [4.55.6] – 2026-12-25

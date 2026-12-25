@@ -73,6 +73,11 @@ module.exports = async function credentialCases() {
   }
   await m.settings.update('ldap', { baseDn: 'dc=example', url: 'ldap://127.0.0.1:9' });
   await intact('nach dem Ändern');
+  // Ohne Adresse entfällt es, statt später an die nächste zu gehen
+  await m.settings.update('oidc', { issuer: '' });
+  await m.settings.update('oidc', { issuer: 'https://neu.example.org' });
+  assert.strictEqual((await m.settings.get()).oidc.clientSecret, '', 'Geheimnis überlebt das Leeren der Adresse');
+  await m.settings.update('oidc', { issuer: '', clientSecret: MARK });
   assert.ok(!JSON.stringify(await m.settings.forAdmin()).includes(MARK), 'Geheimnis an die Oberfläche');
   // An eine andere Stelle kopiert, lässt es sich nicht öffnen
   const other = await hook(m.credentials, 'https://andere.example.org/');
