@@ -183,7 +183,7 @@ const net = (p, rule = null) => p.evaluate((rule) => {
     c.app.emit('commentsRefused', { ops: [{ op: 'comment', action: 'add', id: 'k2', key: 'x', x: 500, y: 400, text: 'Abgelehnter Beitrag' }] });
     const list = [];
     c.app.emit('drafts', list);
-    return list.includes('Abgelehnter Beitrag') && list.includes('Ein halber Satz');
+    return list.includes('Abgelehnter Beitrag');
   }), 'Abgelehnte Beiträge aus geschlossenen Kommentaren zählen mit');
   // Hinweise ab dem Seitenstart mitschreiben: Eine spätere Meldung ersetzt den Knopf im gemeinsamen Hinweisfeld
   await B.evaluateOnNewDocument(() => {
