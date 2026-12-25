@@ -2988,6 +2988,34 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       send(b, lead, { op: 'retro', action: 'start', steps: ['checkin', 'collect'], opts: {} });
       assert.strictEqual(b.session.privateMode, null);
     }
+    // „Anonym“ gewählt, aber es läuft ein privater Modus mit Namen, den nur andere umstellen dürfen: Das Sammeln beginnt nicht, auch nicht als späterer Schritt
+    {
+      const named = { active: true, by: 'P3', byId: '3', startedAt: 1, anonymous: false }, old = { duration: 1000, running: false, remaining: 5 };
+      const more = [{ op: 'privateMode', active: true, anonymous: true }, { op: 'timer', timer: { duration: 420000, running: true, endsAt: Date.now() + 420000 } }];
+      const start = (steps, opts = {}) => ({ op: 'retro', action: 'start', steps, opts });
+      const b = board([], { privateMode: named, timer: old }), lead = person(b, 2, 'editor'), owner = person(b, 1, 'owner');
+      person(b, 3, 'editor');
+      const res = send(b, lead, start(['collect', 'reveal']), ...more);
+      assert.ok(res.blocked === 'notAnonymous' && !b.session.retro && b.session.privateMode === named && b.session.timer === old, 'Start: ' + JSON.stringify([res.blocked, b.session]));
+      send(b, lead, start(['checkin', 'collect']));
+      assert.ok(send(b, lead, { op: 'retro', action: 'step', step: 1 }, ...more).blocked === 'notAnonymous' && b.session.retro.step === 0 && b.session.timer === old, 'späterer Schritt');
+      send(b, lead, { op: 'retro', action: 'stop' });
+      // Mit Namen gewollt: geht. Wer das Board leitet, stellt den Modus um.
+      assert.ok(!send(b, lead, start(['collect'], { anonymous: false })).blocked && b.session.retro.active && b.session.privateMode === named);
+      send(b, lead, { op: 'retro', action: 'stop' });
+      assert.ok(!send(b, owner, start(['collect'])).blocked && b.session.privateMode.anonymous === true);
+    }
+    // Abgelehnter Start: Was der Browser im selben Paket dazu schickt, gilt auch nicht. In einem eigenen Paket bleibt es erlaubt.
+    for (const incognito of [true, false]) {
+      const old = { duration: 1000, running: false, remaining: 5 }, retro = { active: true, steps: ['collect', 'vote'], step: 0, opts: {}, byId: '3', by: 'P3', startedAt: 1 };
+      const b = board([card('c1')], { timer: old, ...(incognito ? { incognito: { active: true, byId: '3', by: 'P3', startedAt: Date.now(), endsAt: Date.now() + 3600000 } } : { retro }) }), who = person(b, 2, 'editor');
+      person(b, 3, 'editor');
+      const timer = { op: 'timer', timer: { duration: 420000, running: true, endsAt: Date.now() + 420000, remaining: 420000 } };
+      const res = send(b, who, { op: 'retro', action: 'start', steps: ['vote'], opts: {} }, { op: 'voting', voting: { active: true, votesPerUser: 3, votes: {}, startedAt: 7 } }, timer);
+      assert.ok(res.blocked === (incognito ? 'incognito' : 'retroLead') && !b.session.voting && b.session.timer === old, 'Folgeschritte: ' + JSON.stringify([res.blocked, b.session]));
+      assert.ok(['retro', 'voting', 'timer'].every((k) => res.session.some((o) => o.op === k)), 'der Browser bekommt den gültigen Stand zurück');
+      assert.ok(!send(b, who, timer).blocked && b.session.timer.running, 'unabhängig davon geht es');
+    }
     // Start und erster Schritt in einem Paket: Die Leitung darf eine fremde Abstimmung beenden, wie bei jedem Wechsel
     {
       const vote = { active: true, startedAt: 5, byId: '3', by: 'P3', votesPerUser: 3, votes: {} }, b = board([card('c1')], { voting: vote }), lead = person(b, 2, 'editor');

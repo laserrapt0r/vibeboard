@@ -15,13 +15,13 @@ const api = (p, m, u, b) => p.evaluate(async (m, u, b) => {
 const core = (p, fn, ...a) => p.evaluate(`import('/js/core.js').then((c) => (${fn.toString()})(c, ...${JSON.stringify(a)}))`);
 const until = async (p, m, fn, ...a) => {
   const end = Date.now() + 15000;
-  let v;
+  let last = 'Bedingung nicht erfüllt';
   do {
-    v = await core(p, fn, ...a).catch((e) => void (v = e.message)); // mitten im Neuladen
-    if (v) return ok(true, m);
+    // Mitten im Neuladen scheitert der Aufruf: weiter versuchen und den letzten Fehler nennen
+    if (await core(p, fn, ...a).catch((e) => ((last = e.message), false))) return ok(true, m);
     await wait(100);
   } while (Date.now() < end);
-  ok(false, m, v);
+  ok(false, m, last);
 };
 const click = (p, sel, text = '') => core(p, (c, sel, text) => {
   const n = [...document.querySelectorAll(sel)].filter((x) => x.textContent.includes(text)).pop();
@@ -178,8 +178,15 @@ const net = (p, rule = null) => p.evaluate((rule) => {
   await core(B, (c) => c.app.emit('openComment', 'k1'));
   await B.waitForSelector('.comment-pop textarea');
   await B.type('.comment-pop textarea', 'Ein halber Satz');
+  // Hinweise ab dem Seitenstart mitschreiben: Eine spätere Meldung ersetzt den Knopf im gemeinsamen Hinweisfeld
+  await B.evaluateOnNewDocument(() => {
+    window.seenButtons = [];
+    new MutationObserver(() => {
+      for (const x of document.querySelectorAll('#toast button')) if (!window.seenButtons.includes(x.textContent)) window.seenButtons.push(x.textContent);
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
   await Promise.all([B.waitForNavigation({ waitUntil: 'load' }), api(A, 'PATCH', `${url}/members/${ben}`, { role: 'commenter' })]);
-  await until(B, 'Nach dem Neuladen lässt sich der Entwurf kopieren', (c) => c.app.realRole === 'commenter' && [...document.querySelectorAll('#toast button')].some((x) => x.textContent === 'Eingabe kopieren'));
+  await until(B, 'Nach dem Neuladen lässt sich der Entwurf kopieren', (c) => c.app.realRole === 'commenter' && window.seenButtons.includes('Eingabe kopieren'));
   ok(await B.evaluate(() => sessionStorage.getItem('vibeboard.note') === null), 'Im Browser bleibt davon nichts liegen');
 
   ok(!errs.length, 'Keine Seitenfehler', errs);

@@ -296,6 +296,7 @@ app.on('boardNotes', (n) => {
   else wanted = true;
 });
 // Während einer Sperre getippt oder nicht mehr losgeworden: Mit ihrem Ende geht es hinaus
+app.on('drafts', (list) => note.dirty && list.push(note.cur.text)); // bleibt nach einem erzwungenen Neuladen kopierbar
 app.on('moderation', () => note.dirty && mayWrite() && save(0));
 let greeted = false;
 app.on('loaded', () => {

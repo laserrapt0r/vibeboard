@@ -8,6 +8,7 @@ import { assigneeNames } from './render.js';
 import { isFacilitator, leads } from './moderation.js';
 import { foldable } from './banners.js';
 import { keepFocus } from './keep-focus.js';
+import { incognito } from './incognito.js';
 import { setTimer, setVoting } from './collab.js';
 import { download, safeName } from './exporter.js';
 import { headline } from './poll-results.js';
@@ -62,6 +63,9 @@ function voteTotals() {
 
 const bar = h('div', { id: 'retro-bar', class: 'panel chrome hidden', role: 'region', 'aria-label': T('Retro-Ablauf') });
 document.body.append(bar);
+// Der Fokus bleibt nach jedem Wechsel auf „Weiter“: Eine gehaltene Eingabetaste liefe sonst durch alle Schritte
+const pressOnce = (e) => e.repeat && e.key === 'Enter' && e.preventDefault();
+bar.addEventListener('keydown', pressOnce);
 let lastStep = null;
 
 // Alles, was hier hinausgeht, folgt dem Schritt in derselben Reihenfolge. Auf Antworten wartet es nicht, darum zählt nur, was schon feststeht.
@@ -156,7 +160,11 @@ function drawBar(r, cur, steer) {
 
 app.on('touchPick', () => app.session.retro?.active && renderBar());
 
+// Im Inkognito-Modus lehnt der Server den Start ab
+const refusedIncognito = () => incognito() && (toast(T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'), 4000), true);
+
 function openStart() {
+  if (refusedIncognito()) return;
   const hasPrev = !!app.prevRetro;
   const checks = Object.entries(STEPS).map(([id, s]) => {
     const cb = h('input', { type: 'checkbox', value: id, checked: id !== 'review' || hasPrev });
@@ -169,6 +177,7 @@ function openStart() {
     e.preventDefault();
     const steps = checks.filter((c) => c.cb.checked).map((c) => c.id);
     if (!steps.length) return toast(T('Bitte mindestens einen Schritt wählen'));
+    if (refusedIncognito()) return;
     // Inzwischen hat jemand anderes eine Retro begonnen
     if (!canSteer()) return toast(T('Die Retro steuert, wer sie gestartet hat.'), 4000);
     const opts = { anonymous: anon.checked, collectMin: +collect.value, groupMin: +group.value, votes: +votes.value, discussMin: +discuss.value };
@@ -193,6 +202,7 @@ function openStart() {
 
 const dpanel = h('div', { id: 'discussion-panel', class: 'panel hidden', role: 'region', 'aria-label': T('Besprechung') });
 document.body.append(dpanel);
+dpanel.addEventListener('keydown', pressOnce);
 let lastTopic = null;
 
 function gotoTopic(i, markDone) {
@@ -249,7 +259,7 @@ function drawDiscussion(d, t, steer) {
       h('button', { class: 'btn small', 'data-focus': 'roman', onclick: () => op({ op: 'discussion', action: 'roman', open: !(roman && roman.open) }) }, roman && roman.open ? T('Daumen-Abfrage beenden') : T('Weiter diskutieren? 👍👎')),
       h('span', { class: 'spacer' }),
       d.index < d.topics.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: () => gotoTopic(d.index + 1, true) }, T('Erledigt · nächstes ▶'))
-        : h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: () => op({ op: 'discussion', action: 'stop' }) }, T('Besprechung abschließen'))) : null);
+        : h('button', { class: 'btn small primary', 'data-focus': 'finish', onclick: () => op({ op: 'discussion', action: 'stop' }) }, T('Besprechung abschließen'))) : null);
 }
 
 /* ================================================================== */

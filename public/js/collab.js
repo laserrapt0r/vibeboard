@@ -391,7 +391,7 @@ const NOTE_KEY = 'vibeboard.note';
 
 const archiveNote = (archived) => (archived ? T('Das Board wurde archiviert. Du kannst es weiter ansehen, aber nicht mehr ändern.') : T('Das Board wurde aus dem Archiv zurückgeholt.'));
 
-// Was gerade angefangen ist: Text am Element, Kommentar, Chat. Im Inkognito-Modus nichts, davon bleibt im Browser keine Spur.
+// Was gerade angefangen ist: Text am Element, Kommentar, Chat, Board-Notizen. Im Inkognito-Modus nichts, davon bleibt im Browser keine Spur.
 function typedNow() {
   if (app.sync.incognito) return '';
   const list = [app.editing?.dirty ? currentEditor().value : '', document.querySelector('.comment-pop textarea')?.value];

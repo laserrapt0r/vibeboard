@@ -1978,6 +1978,7 @@
 "Delegieren": "Delegate",
 "Den 6-stelligen Code aus deiner Authenticator-App – oder einen Wiederherstellungscode.": "The 6-digit code from your authenticator app – or a recovery code.",
 "Den privaten Modus beendet, wer ihn gestartet hat, der Besitzer oder die Moderation.": "Only the person who started private mode, the owner or a facilitator can end it.",
+"Es läuft schon ein privater Modus mit Namen. Anonym sammeln geht erst, wenn er beendet ist.": "A private mode with names is already running. Collecting anonymously only works once it has ended.",
 "Deployment": "Deployment",
 "Deployment / ReplicaSet": "Deployment / ReplicaSet",
 "Der Abgleich läuft alle fünf Minuten: Treffer werden zu Karten, Änderungen gehen in beide Richtungen. Zuständige Personen kommen nur aus dem Ticket. Ändern sich Karte und Ticket gleichzeitig, gewinnt das Ticket.": "The sync runs every five minutes: matches become cards and changes go both ways. Assignees come only from the ticket. If card and ticket change at the same time, the ticket wins.",

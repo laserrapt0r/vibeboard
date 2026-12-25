@@ -148,6 +148,7 @@ const REASONS = {
   modLock: T('Dieses Element hat die Moderation für Teilnehmende gesperrt.'),
   reserved: T('Das ist während der Moderation den Moderierenden vorbehalten.'),
   retroLead: T('Die Retro steuert, wer sie gestartet hat.'),
+  notAnonymous: T('Es läuft schon ein privater Modus mit Namen. Anonym sammeln geht erst, wenn er beendet ist.'),
   noTopics: T('Keine Themen zum Besprechen – bildet Themengruppen oder stimmt ab.'),
   incognito: T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'),
   incognitoLate: T('Nach dem Ende des Inkognito-Modus geht das nicht mehr ohne Namen. Die Änderung wurde nicht übernommen.'),
