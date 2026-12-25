@@ -63,6 +63,7 @@
     - Linienenden sind getrennt für Anfang und Ende wählbar: ohne, Pfeil, Pfeil offen, Dreieck hohl, Raute, Raute gefüllt, Kreis, Querstrich, Krähenfuß (z. B. für ER-Diagramme).
     - Das Menü „Verlauf & Andocken“ bietet: Knickpunkte entfernen, Beschriftung mittig, Richtung umkehren, beide Enden automatisch andocken.
   - Geändert in 4.44.0: Ist die Linienfarbe auf dem Feld der Beschriftung nicht lesbar (unter 3 : 1), erscheint die Beschriftung schwarz oder weiß, auch in Exporten.
+  - Geändert in 4.55.8: Auch an Sprechblasen, Wolke, Paket und Dokument enden Linien auf der gezeichneten Form statt auf ihrem Rahmen.
 
 ### REQ-ELEM-005 Quick Connect
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -91,6 +92,7 @@
   - Reihenfolge und Navigation über das Frames-Panel.
   - Geändert in 4.15.0: Jeder neue Frame steht in der Reihenfolge hinten, auch in Vorlagen-Boards, deren Frames vorher nach ihrer Lage durchnummeriert werden. Liste, Präsentation und Export verwenden dieselbe Reihenfolge. Titel-Nummern sind eindeutig, eine Kopie steht direkt hinter dem Original. „+ Frame“ im Panel setzt den Frame mit Abstand rechts neben den letzten.
   - Geändert in 4.38.0: Weitere Formate sind Letter und Tablet (hoch und quer), Desktop und eine freie Größe. Das aktuelle Format ist markiert.
+  - Geändert in 4.55.8: Zum Inhalt eines Frames gehören Linien, deren Enden jeweils an seinem Inhalt hängen oder frei im Frame liegen. Das gilt gleich für Verschieben, Kopieren, Vorschau, Farbschema und PowerPoint. Führt eine Linie aus dem Frame hinaus, gehört sie nicht dazu.
 
 ### REQ-ELEM-008 Karten (Aufgaben)
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -245,6 +247,7 @@
   - Geändert in 4.44.0: Ein Text hat höchstens 200.000 Zeichen, ein Sequenzdiagramm höchstens 2000 Schritte und 100 Teilnehmende.
   - Ergebnis sind normale, frei bearbeitbare Formen, Verbindungen und Texte; sie werden ohne Überlappung mit bestehenden Inhalten eingefügt und ausgewählt.
   - Eigene Umsetzung ohne fremde Bibliothek.
+  - Geändert in 4.55.8: Eine Verbindung zu einer Gruppe (`subgraph S[Titel]`, `S --> C`) endet an ihrem Rahmen. `autonumber` gilt ab seiner Zeile und nimmt Startwert, Schrittweite (`autonumber 10 5`) und `off` an.
 
 ### REQ-ELEM-017 Dateianhänge
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -585,6 +588,7 @@
   - Mehrere Spitzen stehen nebeneinander. Höchstens 300 Personen und 20 Ebenen auf einmal.
   - Es entstehen Formen und Verbindungen einer Mindmap, die nach unten wächst und sich laufend ordnet (REQ-ELEM-033). Anlegen, Umhängen, Einklappen, Exporte und Rechte gelten daher wie dort. Die Personen sind keine Karten und erscheinen nicht unter den Aufgaben.
   - Geändert in 4.55.5: Der Dialog nennt gekürzte Namen und Rollen (über 120 Zeichen) und Zeilen der CSV-Datei ohne Namen.
+  - Geändert in 4.55.8: Tragen mehrere Personen einer CSV-Datei dieselbe ID und berichtet jemand an diese ID, wird das gemeldet, statt eine der Personen zu wählen.
 
 ### REQ-ELEM-046 Bausteine für Wireframes
 - **Seit:** 4.44.0 · **Priorität:** Kann · **Status:** umgesetzt

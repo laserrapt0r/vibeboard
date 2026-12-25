@@ -51,6 +51,8 @@ const BRACKETS = [
 export const MAX_NODES = 400;
 export const MAX_EDGES = 1000;
 const tooManyEdges = () => new Error(T`Höchstens ${MAX_EDGES} Verbindungen je Diagramm`);
+// Zwischen großen Gruppen entstünden sonst Millionen Paare; weitere fehlen nur bei der Wahl der Ebene
+const MAX_LINKS = 20000;
 const MAX_TEXT = 200000, MAX_STEPS = 2000, MAX_PARTS = 100;
 
 const SHAPE_STYLE = {
@@ -72,9 +74,12 @@ function findClose(s, from, close) {
   return s.indexOf(close, from);
 }
 
+// IDs dürfen Bindestriche enthalten (user-service), aber nicht direkt vor einer Kante
+const ID = '[A-Za-z0-9_\\u00C0-\\u024F]+(?:-(?![-.>=])[A-Za-z0-9_\\u00C0-\\u024F]+)*';
+const NODE_ID = new RegExp(`^${ID}`), GROUP_HEAD = new RegExp(`^(${ID}|[\\w-]+)(?:\\s*\\[(.+)\\])?$`);
+
 function parseNode(s, i, nodes, order) {
-  // IDs dürfen Bindestriche enthalten (user-service), aber nicht direkt vor einer Kante
-  const m = /^[A-Za-z0-9_\u00C0-\u024F]+(?:-(?![-.>=])[A-Za-z0-9_\u00C0-\u024F]+)*/.exec(s.slice(i));
+  const m = NODE_ID.exec(s.slice(i));
   if (!m) throw new Error(T`Knoten erwartet bei „${s.slice(i, i + 20)}“`);
   const id = m[0];
   i += id.length;
@@ -159,8 +164,8 @@ export function parseFlowchart(text) {
     if (!line) continue;
     let m;
     if ((m = /^subgraph\s+(.+)$/i.exec(line))) {
-      const t = /^([\w-]+)\s*\[(.+)\]$/.exec(m[1].trim());
-      const g = { title: cleanLabel(t ? t[2] : m[1]), ids: new Set(), parent: stack.at(-1) };
+      const t = GROUP_HEAD.exec(m[1].trim());
+      const g = { id: t?.[1], title: cleanLabel(t?.[2] || m[1]), ids: new Set(), parent: stack.at(-1) };
       groups.push(g);
       stack.push(g);
       continue;
@@ -187,7 +192,24 @@ export function parseFlowchart(text) {
     if (line.slice(i).trim()) throw new Error(T`Unverständlich: „${line.slice(i).trim().slice(0, 40)}“`);
   }
   if (!nodes.size) throw new Error(T('Keine Knoten gefunden'));
-  return { dir, nodes, order, edges, groups };
+  const named = linkedGroups(groups, nodes);
+  for (const id of named.keys()) {
+    nodes.delete(id);
+    for (const g of groups) g.ids.delete(id);
+  }
+  return { dir, nodes, order: order.filter((id) => !named.has(id)), edges, groups, named };
+}
+
+// Die Kennung einer Gruppe in einer Verbindung meint ihren Rahmen, keinen eigenen Kasten. Ein Knoten bleibt, was selbst eine Beschriftung
+// trägt, in der gleichnamigen Gruppe steht oder zu einer Gruppe ohne Inhalt gehört (die bekommt keinen Rahmen).
+function linkedGroups(groups, nodes) {
+  const named = new Map();
+  for (const g of groups) {
+    const n = nodes.get(g.id);
+    if (n && n.label === g.id && n.shape === 'rect' && !named.has(g.id) && !g.ids.has(g.id)) named.set(g.id, g);
+  }
+  for (const [id, g] of named) if (![...g.ids].some((k) => !named.has(k))) named.delete(id);
+  return named;
 }
 
 function nodeSize(n) {
@@ -209,10 +231,24 @@ function nodeSize(n) {
 }
 
 export function layoutFlowchart(g) {
-  const { dir, nodes, order, edges, groups } = g;
+  const { dir, nodes, order, edges, groups, named = new Map() } = g;
+  // Für die Ebenen steht eine Gruppe für alle ihre Knoten. Zwischen einer Gruppe und ihrem eigenen Inhalt gibt es keine Reihenfolge.
+  const members = (id) => (named.has(id) ? [...named.get(id).ids] : [id]);
+  const links = [], linked = new Set();
+  for (const e of edges) {
+    if (!named.has(e.from) && !named.has(e.to)) {
+      links.push(e);
+      continue;
+    }
+    if (linked.has(`${e.from} ${e.to}`)) continue;
+    linked.add(`${e.from} ${e.to}`);
+    const from = members(e.from), to = members(e.to), inside = new Set(to);
+    if (from.some((id) => inside.has(id))) continue;
+    for (const a of from) for (const b of to) if (links.length < MAX_LINKS) links.push({ from: a, to: b });
+  }
   // Rückkanten (Zyklen) erkennen, damit die Ebenenbildung terminiert
   const out = new Map(order.map((id) => [id, []]));
-  edges.forEach((e, k) => out.get(e.from).push([e.to, k]));
+  links.forEach((e, k) => out.get(e.from).push([e.to, k]));
   // Tiefensuche ohne Rekursion (lange Ketten würden sonst den Stack sprengen)
   const state = new Map(), back = new Set();
   for (const start of order) {
@@ -238,7 +274,7 @@ export function layoutFlowchart(g) {
   const rank = new Map(order.map((id) => [id, 0]));
   for (let it = 0; it < order.length; it++) {
     let changed = false;
-    edges.forEach((e, k) => {
+    links.forEach((e, k) => {
       if (back.has(k) || e.from === e.to) return;
       if (rank.get(e.to) < rank.get(e.from) + 1) {
         rank.set(e.to, rank.get(e.from) + 1);
@@ -253,7 +289,7 @@ export function layoutFlowchart(g) {
   const pos = new Map();
   layers.forEach((l) => l.forEach((id, i) => pos.set(id, i)));
   const preds = new Map(order.map((id) => [id, []]));
-  edges.forEach((e) => preds.get(e.to).push(e.from));
+  links.forEach((e) => preds.get(e.to).push(e.from));
   for (let r = 1; r < layers.length; r++) {
     const bary = new Map(layers[r].map((id) => {
       const ps = preds.get(id).filter((f) => rank.get(f) < r).map((f) => pos.get(f));
@@ -298,7 +334,9 @@ export function layoutFlowchart(g) {
     if (!bs.length) continue;
     const x1 = Math.min(...bs.map((b) => b.x)) - 40 - more, y1 = Math.min(...bs.map((b) => b.y)) - 50 - more;
     const x2 = Math.max(...bs.map((b) => b.x + b.w)) + 40 + more, y2 = Math.max(...bs.map((b) => b.y + b.h)) + 40 + more;
-    els.push({ id: uid(), type: 'shape', shape: 'roundrect', x: x1, y: y1, w: x2 - x1, h: y2 - y1, fill: '#f8f9fa', stroke: '#adb5bd', strokeWidth: 1.5, dash: true, text: grp.title, fontSize: 16, bold: true, align: 'left', valign: 'top', textColor: '#495057' });
+    const id = uid();
+    if (named.get(grp.id) === grp) idMap.set(grp.id, id);
+    els.push({ id, type: 'shape', shape: 'roundrect', x: x1, y: y1, w: x2 - x1, h: y2 - y1, fill: '#f8f9fa', stroke: '#adb5bd', strokeWidth: 1.5, dash: true, text: grp.title, fontSize: 16, bold: true, align: 'left', valign: 'top', textColor: '#495057' });
   }
   for (const id of order) {
     const n = nodes.get(id), b = box.get(id);
@@ -311,7 +349,7 @@ export function layoutFlowchart(g) {
   const SIDES = { TB: ['bottom', 'top', 'right'], TD: ['bottom', 'top', 'right'], BT: ['top', 'bottom', 'right'], LR: ['right', 'left', 'bottom'], RL: ['left', 'right', 'bottom'] };
   const [fwdFrom, fwdTo, around] = SIDES[dir] || SIDES.TD;
   for (const e of edges) {
-    const backwards = rank.get(e.to) <= rank.get(e.from);
+    const backwards = Math.min(...members(e.to).map((id) => rank.get(id))) <= Math.max(...members(e.from).map((id) => rank.get(id)));
     els.push({
       id: uid(), type: 'connector',
       from: { id: idMap.get(e.from), side: backwards ? around : fwdFrom },
@@ -330,7 +368,6 @@ export function layoutFlowchart(g) {
 export function parseSequence(text) {
   const parts = new Map();
   const steps = [];
-  let auto = false;
   const part = (id, label, actor) => {
     id = id.trim();
     if (!parts.has(id)) parts.set(id, { id, label: label ? cleanLabel(label) : id, actor: !!actor });
@@ -341,7 +378,7 @@ export function parseSequence(text) {
     const line = raw.replace(/%%.*$/, '').trim();
     if (!line) continue;
     let m;
-    if (/^autonumber\b/i.test(line)) auto = true;
+    if ((m = /^autonumber(?:\s+(off)|\s+(\d+(?:\.\d+)?)(?:\s+(\d+(?:\.\d+)?))?)?\s*;?$/i.exec(line))) steps.push({ kind: 'number', on: !m[1], next: m[2] && Number(m[2]), by: m[3] && Number(m[3]) });
     else if ((m = /^(participant|actor)\s+(.+?)(?:\s+as\s+(.+))?$/i.exec(line))) part(m[2], m[3], m[1].toLowerCase() === 'actor');
     else if ((m = /^(loop|alt|opt|par|critical|break|rect|box)\b\s*(.*)$/i.exec(line))) steps.push({ kind: 'open', label: `${m[1].toLowerCase()}${m[2] && !/^rgba?\(/.test(m[2]) ? ' ' + cleanLabel(m[2]) : ''}` });
     else if ((m = /^(else|and|option)\b\s*(.*)$/i.exec(line))) steps.push({ kind: 'else', label: cleanLabel(m[2] || '') });
@@ -355,7 +392,7 @@ export function parseSequence(text) {
     } else throw new Error(T`Unverständlich: „${line.slice(0, 40)}“`);
   }
   if (!parts.size) throw new Error(T('Keine Teilnehmer gefunden'));
-  return { parts: [...parts.values()], steps, auto };
+  return { parts: [...parts.values()], steps };
 }
 
 export function layoutSequence({ parts, steps, auto }) {
@@ -366,14 +403,18 @@ export function layoutSequence({ parts, steps, auto }) {
     ? { id: uid(), type: 'shape', shape: 'actor', x: cx.get(p.id) - 40, y: y - 30, w: 80, h: boxH + 40, fill: '#ffffff', stroke: '#1a1a1a', strokeWidth: 2, text: p.label, fontSize: 15, bold: true }
     : { id: uid(), type: 'shape', shape: 'rect', x: cx.get(p.id) - boxW / 2, y, w: boxW, h: boxH, fill: '#eef1ff', stroke: '#4262ff', strokeWidth: 2, text: p.label, fontSize: 16, bold: true });
   parts.forEach((p) => head(p, 0));
-  let y = boxH + 70, n = 0;
+  let y = boxH + 70;
+  // Nummern ab der Stelle, an der sie verlangt werden; ohne neue Angaben zählen sie nach „off“ weiter
+  let count = { on: !!auto, next: 1, by: 1 };
   const blocks = [];
   const minX = -boxW / 2 + boxW / 2 - 20, maxX = (parts.length - 1) * colW + boxW + 20;
   const line = (x1, y1, x2, y2, o = {}) => els.push({ id: uid(), type: 'connector', from: { x: x1, y: y1 }, to: { x: x2, y: y2 }, routing: 'straight', stroke: '#1a1a1a', strokeWidth: 2, arrowEnd: false, ...o });
   for (const s of steps) {
-    if (s.kind === 'msg') {
+    if (s.kind === 'number') count = { on: s.on, next: s.next ?? count.next, by: s.by ?? count.by };
+    else if (s.kind === 'msg') {
       const x1 = cx.get(s.from), x2 = cx.get(s.to);
-      const label = (auto ? `${++n}. ` : '') + s.text + (s.cross ? ' ✕' : '');
+      const label = (count.on ? `${count.next}. ` : '') + s.text + (s.cross ? ' ✕' : '');
+      if (count.on) count.next = Number((count.next + count.by).toFixed(6));
       // Pfeil und Beschriftung gehören zusammen (gemeinsam verschieben; Doppelklick auf den Pfeil bearbeitet den Text)
       const groupId = uid();
       const o = { dash: s.dashed || undefined, arrowStart: s.both, groupId };

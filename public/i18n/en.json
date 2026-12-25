@@ -6206,6 +6206,7 @@
 "Höchstens {0} Personen auf einmal.": "At most {0} people at a time.",
 "Höchstens {0} Ebenen.": "At most {0} levels.",
 "Die erste Zeile muss die Spalten „Name“ und „Vorgesetzte“ nennen, dazu gern „Rolle“.": "The first row must name the columns “Name” and “Manager”, optionally also “Role”.",
+"Die ID „{0}“ steht bei mehreren Personen. Jede Person braucht eine eigene ID.": "The ID “{0}” is used by more than one person. Each person needs their own ID.",
 "„{0}“ kommt mehrfach vor. Eine Spalte „ID“ macht die Angabe eindeutig.": "“{0}” appears more than once. An “ID” column makes it unambiguous.",
 "„{0}“ steht bei „{1}“ als Vorgesetzte, kommt in der Datei aber nicht vor.": "“{0}” is listed as the manager of “{1}” but does not appear in the file.",
 "„{0}“ steht bei „{1}“ als Vorgesetzte, in der Zeile mit dieser ID fehlt aber der Name.": "“{0}” is listed as the manager of “{1}”, but the row with this ID has no name.",

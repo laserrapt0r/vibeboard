@@ -52,13 +52,15 @@ export function csvToOutline(csv, onNameless = () => {}) {
   const people = listed.filter((p) => p.name), nameless = listed.filter((p) => !p.name && (p.id || p.role || p.boss));
   const byId = new Map(), byName = new Map();
   for (const p of people) {
-    if (p.id) byId.set(p.id.toLowerCase(), p);
+    const id = p.id.toLowerCase();
+    if (id) byId.set(id, byId.has(id) ? null : p);
     const n = p.name.toLowerCase();
     byName.set(n, byName.has(n) ? null : p);
   }
   const top = [];
   for (const p of people) {
     const ref = p.boss.toLowerCase();
+    if (ref && byId.get(ref) === null) throw new Error(T`Die ID „${p.boss}“ steht bei mehreren Personen. Jede Person braucht eine eigene ID.`);
     const boss = byId.get(ref) ?? byName.get(ref);
     if (ref && boss === null) throw new Error(T`„${p.boss}“ kommt mehrfach vor. Eine Spalte „ID“ macht die Angabe eindeutig.`);
     if (ref && !boss && nameless.some((x) => x.id.toLowerCase() === ref)) throw new Error(T`„${p.boss}“ steht bei „${p.name}“ als Vorgesetzte, in der Zeile mit dieser ID fehlt aber der Name.`);

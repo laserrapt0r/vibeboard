@@ -6206,6 +6206,7 @@
 "Höchstens {0} Personen auf einmal.": "{0} personnes au maximum à la fois.",
 "Höchstens {0} Ebenen.": "{0} niveaux au maximum.",
 "Die erste Zeile muss die Spalten „Name“ und „Vorgesetzte“ nennen, dazu gern „Rolle“.": "La première ligne doit nommer les colonnes « Nom » et « Responsable », et si possible « Rôle ».",
+"Die ID „{0}“ steht bei mehreren Personen. Jede Person braucht eine eigene ID.": "L'ID « {0} » est attribué à plusieurs personnes. Chaque personne a besoin de son propre ID.",
 "„{0}“ kommt mehrfach vor. Eine Spalte „ID“ macht die Angabe eindeutig.": "« {0} » apparaît plusieurs fois. Une colonne « ID » lève l'ambiguïté.",
 "„{0}“ steht bei „{1}“ als Vorgesetzte, kommt in der Datei aber nicht vor.": "« {0} » est indiqué comme responsable de « {1} » mais n'apparaît pas dans le fichier.",
 "„{0}“ steht bei „{1}“ als Vorgesetzte, in der Zeile mit dieser ID fehlt aber der Name.": "« {0} » est indiqué comme responsable de « {1} », mais la ligne portant cet ID n’a pas de nom.",

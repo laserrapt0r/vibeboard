@@ -1,5 +1,6 @@
 'use strict';
-// Arbeiten auf der Fläche: Striche teilweise radieren (ink.js), Mindmaps ordnen (layout.js), Nachbarn finden (spatial.js).
+// Arbeiten auf der Fläche: Striche teilweise radieren (ink.js), Mindmaps ordnen (layout.js), Nachbarn finden (spatial.js),
+// Frames mit ihren Linien bewegen, Anordnen und Größe ändern (core.js), Linienenden auf dem Umriss (render.js).
 // Aufruf: npm run test:surface
 const { sanitizeElement } = require('../lib/sanitize');
 
@@ -43,6 +44,150 @@ async function desk() {
   });
   const put = (...list) => list.forEach((el) => app.els.set(el.id, { type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: '', ...el }));
   return { ...core, app, editor, said, offered, put, get: (id) => app.els.get(id), other: (id) => core.applyRemoteOp({ op: 'delete', id }), last: () => said.at(-1)?.text || '' };
+}
+
+// Lage und Größe mit den echten Funktionen aus core.js: bewegen, anordnen, kopieren, Größe ziehen
+async function geometry() {
+  require('./dom-stub');
+  const { elBounds, waypointsOf, connectorGeom, rotOf, centerOfBox, rotatePoint, sideAnchor, shapeGeom } = await import('../public/js/render.js');
+  const { unionRect, rectContains } = await import('../public/js/util.js');
+  const spatial = await import('../public/js/spatial.js');
+  const board = (els, sel) => {
+    const app = { els: new Map(els.map((e) => [e.id, { type: 'shape', shape: 'rect', w: 100, h: 100, ...e }])), sel: new Set(sel), view: { z: 1 }, settings: {} };
+    const getEl = (id) => app.els.get(id), none = () => {}, drag = {};
+    const core = require('./limit-cases').fromCore([
+      'frameChildren', 'withGroups', 'selectedEls', 'sizable', 'translated', 'resized', 'scaleEl', 'localResize', 'pageOfMovedFrame', 'insideMovedFrames', 'hasOwnPlace', 'carryLines', 'movingWithSel', 'nudge', 'collectForCopy', 'freeLooseEnds',
+      'arrangeUnits', 'moveUnits', 'along', 'lineUp', 'alignSel', 'distributeSel', 'packSel', 'snapSelToGrid', 'setGeometry',
+    ], {
+      app, drag, guides: [], getEl, setEl: (el) => app.els.set(el.id, el), act: (fn) => fn(), bounds: (e) => elBounds(e, getEl), elBounds, waypointsOf, connectorGeom, rotOf, centerOfBox, unionRect, rectContains, rotatePoint, ...spatial,
+      clone: (o) => JSON.parse(JSON.stringify(o)), isLocked: (e) => !!(e?.locked || e?.modLock), layerLocked: () => false, reviewLocked: () => false, followersOf: () => new Set(), reanchorMoved: none, foldedBelow: () => [], autoHeight: (e) => e,
+      gridSize: () => 20, toast: none, T: String, applyGeom: (o, n) => app.els.set(o.id, n),
+    });
+    return { ...core, app, drag, get: getEl, at: (id) => [getEl(id).x, getEl(id).y] };
+  };
+  const eq = (got, want, msg) => check(JSON.stringify(got) === JSON.stringify(want), `${msg}: ${JSON.stringify(got)}`);
+  const line = (id, from, to, waypoints) => ({ id, type: 'connector', from, to, ...(waypoints ? { waypoints } : {}) });
+  const F = { id: 'f', type: 'frame', x: 0, y: 0, w: 600, h: 400 };
+  const A = { id: 'a', x: 50, y: 50 }, B = { id: 'b', x: 400, y: 50 }, out = { id: 'o', x: 900, y: 50 };
+
+  // Pfeil mit einem angedockten und einem freien Ende
+  const free = line('p', { id: 'a' }, { x: 300, y: 300 });
+  const ways = { Pfeiltasten: (b) => b.nudge(100, 0), 'X-Eingabe': (b) => b.setGeometry({ x: 100 }) };
+  for (const [name, go] of Object.entries(ways)) {
+    let b = board([F, A, free], ['f']);
+    go(b);
+    eq([b.at('a'), b.get('p').to], [[150, 50], { x: 400, y: 300 }], `freies Ende im Frame wandert mit (${name})`);
+    // Das freie Ende liegt außerhalb: Es bleibt stehen, wie ein Element dort
+    b = board([F, A, line('p', { id: 'a' }, { x: 700, y: 300 })], ['f']);
+    go(b);
+    eq([b.at('a'), b.get('p').to], [[150, 50], { x: 700, y: 300 }], `freies Ende außerhalb bleibt (${name})`);
+    // Knickpunkte zwischen Inhalten, auch gesperrte Linien; zu einem Element außerhalb bleiben sie
+    b = board([F, A, B, out, line('ab', { id: 'a' }, { id: 'b' }, [{ x: 200, y: 300 }]), line('ao', { id: 'a' }, { id: 'o' }, [{ x: 200, y: 300 }]), { ...line('l', { id: 'a' }, { id: 'b' }, [{ x: 200, y: 200 }]), locked: true }], ['f']);
+    go(b);
+    eq([b.get('ab').waypoints, b.get('ao').waypoints, b.get('l').waypoints], [[{ x: 300, y: 300 }], [{ x: 200, y: 300 }], [{ x: 300, y: 200 }]], `Knickpunkte (${name})`);
+    // Was die Moderation sperrt, bleibt liegen, und mit ihm der Pfeil daran
+    b = board([F, { ...A, modLock: true }, B, free, { ...line('m', { id: 'b' }, { x: 300, y: 300 }), modLock: true }], ['f']);
+    go(b);
+    eq([b.at('a'), b.at('b'), b.get('p').to, b.get('m').to], [[50, 50], [500, 50], { x: 300, y: 300 }, { x: 300, y: 300 }], `Gesperrtes bleibt (${name})`);
+  }
+  let b = board([F, A, B, out, free, line('q', { id: 'a' }, { x: 700, y: 300 }), line('ao', { id: 'a' }, { id: 'o' }), line('ab', { id: 'a' }, { id: 'b' })], ['f']);
+  eq(b.frameChildren(b.get('f')).map((e) => e.id), ['a', 'b', 'p', 'ab'], 'Inhalt des Frames');
+  eq(b.collectForCopy(['f']).map((e) => e.id).sort(), ['a', 'ab', 'b', 'f', 'p'], 'Kopie des Frames');
+  eq(b.collectForCopy(['a']).map((e) => e.id), ['a'], 'ohne Frame bleibt der Pfeil zurück');
+  eq([b.movingWithSel().ids, b.movingWithSel(true).ids], [['f', 'a', 'b', 'p'], ['f', 'a', 'b', 'p', 'ab']], 'gezogen wird nur, was eine eigene Lage hat, kopiert alles');
+  // Ausrichten: gleicher Weg nimmt den Knick mit, verschiedene Wege nicht
+  const bent = line('ab', { id: 'a' }, { id: 'b' }, [{ x: 200, y: 300 }]);
+  b = board([A, { ...B, x: 50, y: 300 }, { id: 'c', x: 0, y: 600 }, bent], ['a', 'b', 'c']);
+  b.alignSel('left');
+  eq([b.at('a'), b.at('b'), b.get('ab').waypoints], [[0, 50], [0, 300], [{ x: 150, y: 300 }]], 'Ausrichten mit gleichem Weg');
+  b = board([A, { ...B, x: 80 }, { id: 'c', x: 0, y: 600 }, bent], ['a', 'b', 'c']);
+  b.alignSel('left');
+  eq(b.get('ab').waypoints, [{ x: 200, y: 300 }], 'Ausrichten mit verschiedenen Wegen');
+
+  // Aneinanderreihen: Gruppen als Einheit, Gedrehtes nach seiner Hülle
+  b = board([{ id: 's', x: 0, y: 0, w: 200, groupId: 'g' }, { id: 't', x: 50, y: 20, groupId: 'g' }, { id: 'c', x: 300, y: 0 }], ['s', 't', 'c']);
+  b.packSel('h', 0);
+  eq(['s', 't', 'c'].map(b.at), [[0, 0], [50, 20], [200, 0]], 'Lückenlos mit Gruppe');
+  b = board([{ id: 'r', x: 0, y: 0, w: 200, rotation: 90 }, { id: 'c', x: 300, y: 0 }], ['r', 'c']);
+  b.packSel('h', 10);
+  eq(Math.round(b.get('c').x), 160, 'fester Abstand neben Gedrehtem');
+
+  // Raster: Frame mit Inhalt, Gruppe als Ganzes; selbst Ausgewähltes im Frame rückt für sich
+  const near = [{ ...F, x: 9, y: 9, w: 605 }, { id: 'a', x: 50, y: 53 }];
+  b = board(near, ['f']);
+  b.snapSelToGrid();
+  eq([b.at('f'), b.get('f').w, b.at('a')], [[0, 0], 600, [41, 44]], 'Raster mit Frame-Inhalt');
+  b = board(near, ['f', 'a']);
+  b.snapSelToGrid();
+  eq([b.at('f'), b.at('a')], [[0, 0], [40, 40]], 'Raster mit ausgewähltem Inhalt');
+  b = board([{ id: 's', x: 9, y: 9, w: 195, groupId: 'g' }, { id: 't', x: 58, y: 20, groupId: 'g' }, { id: 'c', x: 311, y: 0, w: 95 }], ['s', 't', 'c']);
+  b.snapSelToGrid();
+  eq([b.at('s'), b.at('t'), b.get('s').w, b.at('c'), b.get('c').w], [[0, 0], [49, 11], 195, [320, 0], 100], 'Raster mit Gruppe');
+
+  // X und Größe zugleich bei Gedrehtem; nur eine Angabe wie bisher
+  b = board([{ id: 'r', x: 30, y: 0, rotation: 90 }], ['r']);
+  b.setGeometry({ x: 0, h: 200 });
+  const hull = elBounds(b.get('r'), b.get);
+  eq([Math.round(hull.x), Math.round(hull.w), b.get('r').h], [0, 200, 200], 'X und Höhe bei Gedrehtem');
+  b = board([{ ...F, w: 200, h: 200 }, A, out], ['f']);
+  b.setGeometry({ x: 100, w: 1000 });
+  eq([b.at('f'), b.at('a'), b.at('o'), b.get('f').w], [[100, 0], [150, 50], [900, 50], 1000], 'Frame nimmt mit, was vor dem Vergrößern darin lag');
+
+  // Flache Striche am Seitengriff
+  const pull = (w, h, handle, dx, dy, shiftKey) => {
+    const pen = { id: 'p', type: 'pen', x: 0, y: 0, w, h, points: [[0, 0], [w, h]] }, bd = board([pen], ['p']);
+    Object.assign(bd.drag, { origs: [pen], handle });
+    bd.localResize({ shiftKey }, { x: dx, y: dy }, { w: { x: 0, y: 0 } });
+    return bd.get('p');
+  };
+  let p = pull(200, 1, 'e', 20, 0, true);
+  eq([Math.round(p.w), p.h < 2], [220, true], 'waagerechter Strich mit Umschalt');
+  p = pull(200, 3, 'e', 20, 0, false);
+  eq([p.w, p.h, ...p.points[1]].map(Math.round), [220, 3, 220, 3], 'flacher Strich wird nur breiter');
+  p = pull(200, 100, 'se', -500, -500, false);
+  eq([p.w, p.h], [10, 10], 'Mindestmaß bleibt');
+  p = pull(200, 100, 'e', -500, 0, true);
+  eq([p.w, p.h], [20, 10], 'Mindestmaß mit Seitenverhältnis');
+  eq(board([], []).resized({ id: 'p', type: 'pen', x: 0, y: 0, w: 200, h: 1, points: [[0, 0], [200, 1]] }, 300, 1).points[1], [300, 1], 'Breite eingeben streckt die Höhe nicht');
+
+  // Notizen und Quadrate aufziehen
+  const { boxFrom } = spatial;
+  eq(boxFrom({ x: 20, y: 40 }, { x: 100, y: 200 }, true), { x: 20, y: 40, w: 160, h: 160 }, 'Quadrat nach rechts unten');
+  eq(boxFrom({ x: 200, y: 200 }, { x: 100, y: 160 }, true), { x: 100, y: 100, w: 100, h: 100 }, 'Quadrat nach links oben');
+  eq(boxFrom({ x: 200, y: 200 }, { x: 100, y: 160 }), { x: 100, y: 160, w: 100, h: 40 }, 'Rechteck');
+  check(/draftRect = boxFrom\(\{ x: snapV\(s\.w\.x\), y: snapV\(s\.w\.y\) \}/.test(require('fs').readFileSync(require('path').join(__dirname, '../public/js/core.js'), 'utf8')), 'Aufziehen beginnt am Raster');
+
+  // Linienenden liegen auf der gezeichneten Form: Abstand jeder Seitenmitte zum Pfad
+  const trace = (d) => {
+    const pts = [], n = (s) => s.match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number) || [];
+    let x = 0, y = 0, sx = 0, sy = 0;
+    const to = (fn, steps = 200) => { for (let i = 1; i <= steps; i++) pts.push(fn(i / steps)); [x, y] = pts.at(-1); };
+    const straight = (ex, ey, ox = x, oy = y) => to((t) => [ox + (ex - ox) * t, oy + (ey - oy) * t]);
+    for (const [, c, args] of d.matchAll(/([MHVLCQAZ])([^MHVLCQAZ]*)/g)) {
+      const a = n(args), ox = x, oy = y;
+      if (c === 'M') { [x, y] = [sx, sy] = a; pts.push([x, y]); }
+      else if (c === 'H') straight(a[0], y);
+      else if (c === 'V') straight(x, a[0]);
+      else if (c === 'L') straight(a[0], a[1]);
+      else if (c === 'Z') straight(sx, sy);
+      else if (c === 'Q') to((t) => [0, 1].map((k) => (1 - t) ** 2 * [ox, oy][k] + 2 * t * (1 - t) * a[k] + t * t * a[2 + k]));
+      else if (c === 'C') for (let i = 0; i < a.length; i += 6) { const [px, py] = [x, y]; to((t) => [0, 1].map((k) => (1 - t) ** 3 * [px, py][k] + 3 * t * (1 - t) ** 2 * a[i + k] + 3 * t * t * (1 - t) * a[i + 2 + k] + t ** 3 * a[i + 4 + k])); }
+      else if (c === 'A') {
+        // Nur der große Bogen der runden Sprechblase: Mittelpunkt aus ihren Maßen
+        const [rx, ry] = a, cx = 100, cy = ry, from = Math.atan2((oy - cy) / ry, (ox - cx) / rx), span = 2 * Math.PI - (25 * Math.PI) / 180;
+        to((t) => [cx + Math.cos(from + span * t) * rx, cy + Math.sin(from + span * t) * ry], 800);
+      }
+    }
+    return pts;
+  };
+  for (const kind of ['callout', 'bubble', 'cloud', 'package', 'document']) {
+    const pts = trace(/ d="([^"]+)"/.exec(shapeGeom(kind, 0, 0, 200, 200))[1]);
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      const q = sideAnchor({ x: 0, y: 0, w: 200, h: 200, shape: kind }, side);
+      const gap = Math.min(...pts.map(([x, y]) => Math.hypot(x - q.x, y - q.y)));
+      check(gap < 2, `${kind} ${side}: Linie endet ${gap.toFixed(1)} neben der Form`);
+    }
+  }
 }
 
 async function history() {
@@ -355,6 +500,7 @@ async function inserting() {
   }
 
   /* ---------------- Rückgängig zu mehreren (core.js) ---------------- */
+  await geometry();
   await history();
   await inserting();
 

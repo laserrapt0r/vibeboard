@@ -183,6 +183,8 @@ const CUSTOM = {
   octagon: { name: T('Achteck'), poly: [[-0.42, -1], [0.42, -1], [1, -0.42], [1, 0.42], [0.42, 1], [-0.42, 1], [-1, 0.42], [-1, -0.42]], text: [0.1, 0.1, 0.8, 0.8] },
   bubble: {
     name: T('Runde Sprechblase'), size: [200, 150], text: [0.16, 0.1, 0.68, 0.6],
+    // Ellipse in den oberen 82 %, offen zwischen 95° und 120° für die Spitze
+    outline: [...Array.from({ length: 68 }, (_, i) => ((120 + i * 5) * Math.PI) / 180).map((a) => [Math.cos(a), Math.sin(a) * 0.82 - 0.18]), [-0.6, 1]],
     draw(x, y, w, h) {
       const rx = w / 2, ry = h * 0.41, cx = x + rx, cy = y + ry;
       const pt = (deg) => [cx + Math.cos((deg * Math.PI) / 180) * rx, cy + Math.sin((deg * Math.PI) / 180) * ry];
