@@ -3,12 +3,28 @@
 import { T } from './i18n.js';
 import { h, api, ICONS, toast, modal, confirmDialog, promptDialog, initials } from './util.js';
 import { menu } from './menu.js';
+import { keepFocus } from './keep-focus.js';
 
 const ROLE = { viewer: T('Ansehen'), commenter: T('Kommentieren'), editor: T('Bearbeiten'), manager: T('Verwalten') };
 const AT_BOARD = { viewer: T('darf ansehen'), commenter: T('darf kommentieren'), editor: T('darf bearbeiten') };
 const roleOptions = (cur) => Object.entries(ROLE).map(([v, l]) => h('option', { value: v, selected: v === cur }, l));
 export const mayArrange = (w) => ['editor', 'manager'].includes(w.role);
 const badge = (m) => (m.team ? h('span', { class: 'nav-icon', html: ICONS.team }) : h('span', { class: 'avatar sm', style: { background: m.color } }, initials(m.name)));
+
+// Fragt nach einem Namen und speichert ihn. Fehlt er oder scheitert save, kommt die Frage mit der Eingabe wieder.
+// Ergebnis: Antwort von save (oder true), beim Abbrechen null
+export async function askName(title, label, value, save) {
+  for (;;) {
+    value = await promptDialog(title, label, value);
+    if (value === null) return null;
+    try {
+      if (value.trim()) return (await save(value.trim())) || true;
+      toast(T('Bitte gib einen Namen an.'));
+    } catch (e) {
+      toast(e.message, 5000);
+    }
+  }
+}
 
 /* ---------------- Board hineinlegen ---------------- */
 
@@ -275,8 +291,7 @@ export async function renderWorkspace(box, wid, ctx) {
         icon('up-' + g.id, T`Abschnitt „${g.name}“ nach oben`, '↑', () => save(swapped(groups, i, i - 1), 'up-' + g.id, T('Reihenfolge geändert')), i <= 1),
         icon('down-' + g.id, T`Abschnitt „${g.name}“ nach unten`, '↓', () => save(swapped(groups, i, i + 1), 'down-' + g.id, T('Reihenfolge geändert')), i >= last),
         icon('name-' + g.id, T`Abschnitt „${g.name}“ umbenennen`, 'edit', async () => {
-          const n = await promptDialog(T('Abschnitt umbenennen'), T('Name'), g.name);
-          if (n?.trim()) run(() => api(`${url}/sections/${g.id}`, { method: 'PATCH', body: { name: n } }), 'name-' + g.id);
+          if (await askName(T('Abschnitt umbenennen'), T('Name'), g.name, (name) => api(`${url}/sections/${g.id}`, { method: 'PATCH', body: { name } }))) await again('name-' + g.id);
         }),
         icon('drop-' + g.id, T`Abschnitt „${g.name}“ löschen`, 'trash', async () => {
           if (await confirmDialog(T('Abschnitt löschen'), T`Der Abschnitt „${g.name}“ entfällt. Seine Boards bleiben im Arbeitsbereich.`, T('Löschen'), true)) run(() => api(`${url}/sections/${g.id}`, { method: 'DELETE' }), 'title');
@@ -302,8 +317,7 @@ export async function renderWorkspace(box, wid, ctx) {
   const actions = [
     arrange ? button('add-board', T('Board hinzufügen'), 'plus', addBoard, 'primary') : null,
     arrange ? button('add-section', T('Abschnitt anlegen'), 'frame', async () => {
-      const n = await promptDialog(T('Abschnitt anlegen'), T('Name'), '');
-      if (n?.trim()) run(() => api(url + '/sections', { method: 'POST', body: { name: n } }), 'add-section');
+      if (await askName(T('Abschnitt anlegen'), T('Name'), '', (name) => api(url + '/sections', { method: 'POST', body: { name } }))) await again('add-section');
     }) : null,
     button('members', T('Mitglieder'), 'users', () => membersDialog(w.id, { left: () => ctx.reload().then(ctx.leave), changed: () => ctx.current() && again('members') })),
     arrange ? button('edit', T('Bearbeiten'), 'edit', async () => {
@@ -322,9 +336,9 @@ export async function renderWorkspace(box, wid, ctx) {
     }) : null,
   ];
   const parts = groups.map(section).filter(Boolean);
-  box.replaceChildren(
+  keepFocus(box, () => box.replaceChildren(
     h('div', { class: 'dash-section-head ws-head' }, h('h2', { id: 'ws-title', tabindex: -1, 'data-key': 'title' }, w.name), h('div', { class: 'row wrap' }, actions)),
     w.description ? h('p', { class: 'ws-description' }, w.description) : '',
-    ...(w.boards.length || w.sections.length ? parts : [h('div', { class: 'dash-empty' }, arrange ? T('Noch keine Boards. Lege eigene Boards hinein und ordne sie in Abschnitten.') : T('Noch keine Boards in diesem Arbeitsbereich.'))]));
+    ...(w.boards.length || w.sections.length ? parts : [h('div', { class: 'dash-empty' }, arrange ? T('Noch keine Boards. Lege eigene Boards hinein und ordne sie in Abschnitten.') : T('Noch keine Boards in diesem Arbeitsbereich.'))])));
   if (focused) box.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
 }

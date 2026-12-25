@@ -9,6 +9,7 @@ import { accountMenuItems, openSecurityDialog } from './account.js';
 import { renderMarkdown } from './markdown.js';
 import { IMPRINT_TEMPLATE, PRIVACY_TEMPLATE } from './legal-templates.js';
 import { legalFooter } from './footer.js';
+import { copyLink } from './team-links.js';
 import { teamDomainsSection } from './admin-teams.js';
 import { boardClassesSection } from './admin-classes.js';
 import { classTag } from './board-class.js';
@@ -82,18 +83,43 @@ function section(title, ...content) {
   append(main, h('h1', {}, title), ...content);
 }
 
+const shownId = () => {
+  const id = location.hash.slice(1).split('/')[0];
+  return SECTIONS.some(([x]) => x === id) ? id : 'overview';
+};
+let run = 0;
+// Jeder Bereich holt sich das zu Beginn, vor dem ersten await. Schreiben darf nur der gewählte Bereich und darin nur der letzte Aufruf:
+// Eine langsame Antwort ersetzt so nie, was inzwischen offen ist. Ergebnis: ob geschrieben wurde
+function page(id) {
+  const mine = id === shownId() ? ++run : 0;
+  return (...args) => {
+    if (mine !== run) return false;
+    section(...args);
+    return true;
+  };
+}
+
+let shownList = null; // { id, list } von Benutzer oder Boards
+// Nach einer Änderung: Suche, Filter und Nachgeladenes bleiben. Ist der Bereich nicht mehr offen, lädt er beim nächsten Öffnen ohnehin neu.
+const relist = (id) => shownId() === id && shownList?.id === id && shownList.list.reload().catch((e) => toast(e.message));
+
 function errorBox() {
   const el = h('div', { class: 'form-error hidden', role: 'alert' });
   return { el, show: (m) => { el.textContent = m; el.classList.remove('hidden'); }, hide: () => el.classList.add('hidden') };
 }
 
 function route() {
-  const cur = (location.hash.slice(1) || 'overview').split('/')[0];
-  nav.innerHTML = '';
-  for (const [id, label, icon] of SECTIONS) {
-    nav.append(h('a', { href: '#' + id, class: 'admin-nav-item' + (id === cur ? ' active' : '') }, h('span', { html: ICONS[icon] }), label));
+  const cur = shownId();
+  if (!nav.childElementCount) nav.append(...SECTIONS.map(([id, label, icon]) => h('a', { href: '#' + id, class: 'admin-nav-item' }, h('span', { html: ICONS[icon] }), label)));
+  for (const a of nav.querySelectorAll('.admin-nav-item')) {
+    const on = a.hash === '#' + cur;
+    a.classList.toggle('active', on);
+    if (on) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   }
-  ({ overview, users, boards, workspaces, classes, holds, settings, security, signin, integrations, brand, collab, mail, legal, audit }[cur] || overview)().catch((e) => {
+  const opened = { overview, users, boards, workspaces, classes, holds, settings, security, signin, integrations, brand, collab, mail, legal, audit }[cur](), mine = run;
+  opened.catch((e) => {
+    if (mine !== run) return;
     if (e.code === 'mfa_required') {
       section(T('Zwei-Faktor-Anmeldung erforderlich'),
         h('p', {}, e.message),
@@ -143,6 +169,7 @@ function renderSystem(box, m) {
 let metricsTimer = null;
 
 async function overview() {
+  const show = page('overview');
   const o = await api('/api/admin/overview');
   const systemBox = h('div', {}, h('p', { class: 'muted' }, T('Wird geladen …')));
   const refresh = async () => {
@@ -155,13 +182,10 @@ async function overview() {
       renderSystem(systemBox, await api('/api/admin/metrics'));
     } catch {}
   };
-  clearInterval(metricsTimer);
-  metricsTimer = setInterval(refresh, 5000);
-  setTimeout(refresh, 0);
   const tile = (label, value, sub) => h('div', { class: 'stat-tile' }, h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value), sub ? h('div', { class: 'stat-sub' }, sub) : null);
   const pending = o.users.pending || 0;
   const total = (o.users.active || 0) + pending + (o.users.disabled || 0);
-  section(T('Übersicht'), ...credentialNotes(o.credentials),
+  const shown = show(T('Übersicht'), ...credentialNotes(o.credentials),
     o.samlEmailsAssumed ? h('a', { class: 'notice warn', href: '#signin' }, T('🔐 SAML: Bitte prüfe, ob die Adressen deines Anbieters bestätigt sind. Bis dahin gelten sie wie bisher als bestätigt →')) : null,
     o.silentProviders.length ? h('a', { class: 'notice warn', href: '#signin' }, T`🔐 ${o.silentProviders.map((k) => ({ oidc: 'Keycloak (OpenID Connect)', saml: 'SAML' })[k]).join(', ')}: Der Anmeldedienst nennt nicht, wann sich jemand zuletzt ausgewiesen hat (auth_time). Konten ohne lokales Kennwort können deshalb keine Zugriffstokens anlegen und keine Zwei-Faktor-Anmeldung einrichten →`) : null,
     o.legalHolds.large ? h('div', { class: 'notice warn', id: 'holds-large' }, T('Unter Aufbewahrung zurückgehaltene Inhalte brauchen viel Speicherplatz.'), ' ', h('a', { href: '#holds' }, T('Aufbewahrung'))) : null,
@@ -195,11 +219,16 @@ async function overview() {
       h('table', { class: 'admin-table' }, h('thead', {}, h('tr', {}, [T('Version'), T('vorher'), T('Schema'), T('Sicherung vor dem Upgrade'), T('gestartet')].map((t) => h('th', {}, t)))),
         h('tbody', {}, o.versionHistory.map((v) => h('tr', {}, h('td', {}, h('b', {}, v.version)), h('td', {}, v.previous || '–'), h('td', {}, v.schema),
           h('td', { class: 'small' }, v.backup || h('span', { class: 'muted' }, '–')), h('td', {}, fmtDate(v.started_at))))))) : null);
+  if (!shown) return;
+  clearInterval(metricsTimer);
+  metricsTimer = setInterval(refresh, 5000);
+  setTimeout(refresh, 0);
 }
 
 /* ---------------- Benutzerverwaltung ---------------- */
 
 async function users() {
+  const show = page('users');
   const search = h('input', { type: 'search', placeholder: T('Name, Benutzername oder E-Mail …'), 'aria-label': T('Suchen'), class: 'admin-search' });
   const filter = h('select', { class: 'admin-filter', 'aria-label': T('Filter') },
     [['', T('Alle')], ['pending', T('Wartet auf Freigabe')], ['unverified', T('E-Mail unbestätigt')], ['disabled', T('Deaktiviert')], ['admin', T('Administratoren')], ['nomfa', T('Ohne Zwei-Faktor')]].map(([v, l]) => h('option', { value: v }, l)));
@@ -207,7 +236,7 @@ async function users() {
       h('thead', {}, h('tr', {}, [T('Benutzer'), T('E-Mail'), T('Rolle'), T('Status'), '2FA', T('Boards'), T('Letzte Anmeldung')].map((t) => h('th', {}, t)), h('th', {}, h('span', { class: 'sr-only' }, T('Aktionen'))))),
       h('tbody', {}, rows.map((u) => {
         const [sl, sc] = STATUS[u.status];
-        const actions = h('button', { class: 'icon-btn small', title: T('Aktionen'), html: ICONS.more });
+        const actions = h('button', { class: 'icon-btn small', 'data-focus': 'user:' + u.id, title: T('Aktionen'), html: ICONS.more });
         actions.onclick = () => userMenu(actions, u);
         return h('tr', { class: u.status === 'pending' ? 'row-warn' : '' },
           h('td', {}, h('div', { class: 'user-cell' }, h('span', { class: 'avatar sm', style: { background: u.color } }, initials(u.displayName)),
@@ -217,16 +246,17 @@ async function users() {
             u.pendingEmail ? h('div', { class: 'muted small' }, '→ ' + u.pendingEmail + T(' (wartet)')) : null),
           h('td', {}, u.role === 'admin' ? h('span', { class: 'pill accent' }, T('Admin')) : T('Benutzer')),
           h('td', {}, h('span', { class: 'pill ' + sc }, sl), u.status === 'pending' && u.emailVerified ? h('button', { class: 'btn small primary', style: { marginLeft: '8px' }, onclick: () => patchUser(u, { status: 'active' }, T('Freigeschaltet')) }, T('Freischalten')) : null),
-          h('td', {}, u.mfa ? h('span', { class: 'pill ok', title: T`${u.recoveryCodesLeft} Wiederherstellungscodes übrig` }, 'an') : h('span', { class: 'muted' }, 'aus')),
+          h('td', {}, u.mfa ? h('span', { class: 'pill ok', title: u.recoveryCodesLeft === 1 ? T('1 Wiederherstellungscode übrig') : T`${u.recoveryCodesLeft} Wiederherstellungscodes übrig` }, T('an')) : h('span', { class: 'muted' }, T('aus'))),
           h('td', {}, u.boardCount),
           h('td', { title: u.lastLoginAt ? fmtDate(u.lastLoginAt) : '' }, u.lastLoginAt ? relTime(new Date(u.lastLoginAt).getTime()) : h('span', { class: 'muted' }, T('nie'))),
           h('td', { class: 'actions' }, actions));
       }))));
   search.addEventListener('input', list.search);
   filter.addEventListener('change', list.search);
-  section(T('Benutzerverwaltung'),
+  if (!show(T('Benutzerverwaltung'),
     h('div', { class: 'admin-toolbar' }, search, filter, list.count, h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => createUser() }, h('span', { html: ICONS.plus }), T('Benutzer anlegen'))),
-    list.el);
+    list.el)) return;
+  shownList = { id: 'users', list };
   await list.load();
 }
 
@@ -234,7 +264,7 @@ async function patchUser(u, patch, msg) {
   try {
     await api('/api/admin/users/' + u.id, { method: 'PATCH', body: patch });
     toast(msg || T('Gespeichert'));
-    users();
+    relist('users');
   } catch (e) {
     toast(e.message);
   }
@@ -261,7 +291,7 @@ function userMenu(anchor, u) {
     u.mfa && !self ? { label: T('Zwei-Faktor-Anmeldung zurücksetzen'), icon: 'unlock', onClick: async () => {
       if (await confirmDialog(T('Zwei-Faktor zurücksetzen'), T`${u.displayName} kann sich danach wieder nur mit Kennwort anmelden und die Zwei-Faktor-Anmeldung neu einrichten. Nur nach sicherer Identitätsprüfung verwenden.`, T('Zurücksetzen'), true)) patchUser(u, { resetMfa: true }, T('Zwei-Faktor-Anmeldung zurückgesetzt'));
     } } : null,
-    u.sessionCount && !self ? { label: T`Alle Sitzungen beenden (${u.sessionCount})`, icon: 'close', onClick: () => post(`/api/admin/users/${u.id}/revoke-sessions`, T('Sitzungen beendet')).then(users) } : null,
+    u.sessionCount && !self ? { label: T`Alle Sitzungen beenden (${u.sessionCount})`, icon: 'close', onClick: () => post(`/api/admin/users/${u.id}/revoke-sessions`, T('Sitzungen beendet')).then(() => relist('users')) } : null,
     u.status === 'active' && !self ? { label: T('Deaktivieren'), icon: 'lock', onClick: () => patchUser(u, { status: 'disabled' }, T('Deaktiviert')) } : null,
     u.status === 'disabled' ? { label: T('Aktivieren'), icon: 'unlock', onClick: () => patchUser(u, { status: 'active' }, T('Aktiviert')) } : null,
     u.disabledBy === 'scim' ? { label: T('Sperre übernehmen'), icon: 'lock', onClick: () => patchUser(u, { status: 'disabled' }, T('Nur die Administration kann dieses Konto jetzt wieder aktivieren')) } : null,
@@ -294,6 +324,7 @@ async function createUser() {
   const pw = h('input', { type: 'password', autocomplete: 'new-password', disabled: true, maxlength: 256 });
   const sync = () => {
     pw.disabled = inviteRadio.checked;
+    pw.required = !inviteRadio.checked; // leer hieße für den Server: per E-Mail einladen
   };
   inviteRadio.addEventListener('change', sync);
   pwRadio.addEventListener('change', sync);
@@ -305,7 +336,7 @@ async function createUser() {
       const r = await api('/api/admin/users', { method: 'POST', body: { name: username.value, email: email.value, role: role.value, password: pwRadio.checked ? pw.value : '' } });
       m.close();
       toast(r.invited ? T`Einladung an ${r.email} verschickt` : r.inviteError ? T`Benutzer angelegt, Einladung fehlgeschlagen: ${r.inviteError}` : T('Benutzer angelegt'), 5000);
-      users();
+      relist('users');
     } catch (ex) {
       err.show(ex.message);
     }
@@ -338,7 +369,7 @@ function editUser(u) {
       await api('/api/admin/users/' + u.id, { method: 'PATCH', body: { displayName: display.value, email: email.value, ...(self ? {} : { role: role.value, ...(status.value !== u.status ? { status: status.value } : {}) }), ...(pw.value ? { password: pw.value } : {}) } });
       m.close();
       toast(T('Gespeichert'));
-      users();
+      relist('users');
     } catch (ex) {
       err.show(ex.message);
     }
@@ -359,10 +390,7 @@ async function resetLink(u) {
     const input = h('input', { type: 'text', value: r.link, readonly: true, onclick: (e) => e.target.select() });
     modal(T('Link zum Kennwort-Zurücksetzen'), h('div', { class: 'form' },
       h('p', {}, r.error ? T`Die E-Mail konnte nicht verschickt werden (${r.error}). Gib den Link bitte selbst weiter:` : T`Für ${u.displayName} ist keine E-Mail-Adresse oder kein Mailserver hinterlegt. Gib diesen Link auf sicherem Weg weiter – er ist 24 Stunden gültig:`),
-      h('div', { class: 'copy-row' }, input, h('button', { class: 'btn', onclick: async () => {
-        await navigator.clipboard.writeText(r.link).catch(() => input.select());
-        toast(T('Link kopiert'));
-      } }, T('Kopieren')))));
+      h('div', { class: 'copy-row' }, input, h('button', { class: 'btn', onclick: () => copyLink(input) }, T('Kopieren')))));
   } catch (e) {
     toast(e.message);
   }
@@ -384,7 +412,7 @@ function deleteUser(u) {
           m.close();
           if (r.boardsLeft) toast(r.boardsLeft === 1 ? T('Benutzer gelöscht. 1 Board ließ sich nicht löschen und liegt in deinem Papierkorb.') : T`Benutzer gelöscht. ${r.boardsLeft} Boards ließen sich nicht löschen und liegen in deinem Papierkorb.`, 8000);
           else toast(T('Benutzer gelöscht'));
-          users();
+          relist('users');
         } catch (e) {
           toast(e.message);
         }
@@ -410,11 +438,13 @@ function credentialNotes(c) {
 /* ---------------- Boards ---------------- */
 
 async function holds() {
-  section(T('Aufbewahrung'), await holdsSection());
+  const show = page('holds');
+  show(T('Aufbewahrung'), await holdsSection());
 }
 
 // Alle Arbeitsbereiche, auch solche, die niemand mehr verwaltet. Verwaltet werden sie auf ihrer Übersichtsseite.
 async function workspaces() {
+  const show = page('workspaces');
   const search = h('input', { type: 'search', placeholder: T('Suchen …'), 'aria-label': T('Suchen'), class: 'admin-search' });
   const list = pagedList('/api/admin/workspaces', () => ({ q: search.value.trim() }), (rows) => (rows.length ? h('table', { class: 'admin-table', id: 'admin-workspaces' },
     h('thead', {}, h('tr', {}, [T('Name'), T('Verwaltet von'), T('Mitglieder'), T('Boards'), ''].map((t) => h('th', {}, t)))),
@@ -422,17 +452,19 @@ async function workspaces() {
       h('td', {}, w.managers.length ? w.managers.join(', ') : h('span', { class: 'pill warn' }, T('niemand'))), h('td', {}, String(w.members)), h('td', {}, String(w.boards)),
       h('td', {}, h('a', { class: 'btn small', href: '/#arbeitsbereich-' + w.id, 'aria-label': T`Arbeitsbereich „${w.name}“ öffnen` }, T('Öffnen'))))))) : h('p', { class: 'muted pad' }, search.value.trim() ? T('Keine Einträge.') : T('Noch keine Arbeitsbereiche.'))));
   search.addEventListener('input', list.search);
-  section(T('Arbeitsbereiche'), h('p', { class: 'muted' }, T('Als Administration kannst du jeden Arbeitsbereich öffnen und dort Mitglieder ändern, etwa wenn ihn niemand mehr verwaltet.')),
+  const shown = show(T('Arbeitsbereiche'), h('p', { class: 'muted' }, T('Als Administration kannst du jeden Arbeitsbereich öffnen und dort Mitglieder ändern, etwa wenn ihn niemand mehr verwaltet.')),
     h('div', { class: 'admin-toolbar' }, search, list.count), list.el);
-  await list.load();
+  if (shown) await list.load();
 }
 
 async function classes() {
+  const show = page('classes');
   const { collab: c } = await api('/api/admin/settings');
-  section(T('Vertraulichkeitsstufen'), await boardClassesSection(c));
+  show(T('Vertraulichkeitsstufen'), await boardClassesSection(c));
 }
 
 async function boards() {
+  const show = page('boards');
   const { classes: levels } = await api('/api/admin/board-classes');
   const wanted = location.hash.split('/')[1] || '';
   const level = h('select', { class: 'admin-filter', id: 'admin-board-class', 'aria-label': T('Vertraulichkeitsstufe'), hidden: !levels.length }, [['', T('Jede Vertraulichkeitsstufe')], ...levels.map((k) => [k.id, k.name]), ['none', T('Keine Stufe')]].map(([v, l]) => h('option', { value: v, selected: v === wanted }, l)));
@@ -440,24 +472,25 @@ async function boards() {
   const list = pagedList('/api/admin/boards', () => ({ q: search.value.trim(), class: level.value }), (rows) => h('table', { class: 'admin-table' },
       h('thead', {}, h('tr', {}, [T('Board'), T('Besitzer'), T('Elemente'), T('Mitglieder'), T('Zugriff'), T('Geändert'), ''].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows.map((b) => {
-        const actions = h('button', { class: 'icon-btn small', title: T('Aktionen'), html: ICONS.more });
+        const actions = h('button', { class: 'icon-btn small', 'data-focus': 'board:' + b.id, title: T('Aktionen'), html: ICONS.more });
         actions.onclick = () => menu(actions, [
           { label: T('Öffnen'), icon: 'fit', onClick: () => window.open('/board/' + b.id, '_blank', 'noopener') },
           { label: T('Besitzer ändern …'), icon: 'users', onClick: () => changeOwner(b).catch((e) => toast(e.message)) },
-          '-',
-          { label: T('Löschen'), icon: 'trash', danger: true, onClick: async () => {
-            if (!(await confirmDialog(T('Board löschen'), T`„${b.name}“ wird unwiderruflich gelöscht.`, T('Löschen'), true))) return;
+          ...(b.deletedAt ? [] : ['-', { label: T('In den Papierkorb'), icon: 'trash', danger: true, onClick: async () => {
+            if (!(await confirmDialog(T('Board löschen'), b.owner
+              ? T`„${b.name}“ kommt in den Papierkorb und ist für alle Mitglieder nicht mehr erreichbar. ${b.owner} kann es dort wiederherstellen, bis es nach Ablauf der Frist endgültig gelöscht wird.`
+              : T`„${b.name}“ kommt in den Papierkorb und wird nach Ablauf der Frist endgültig gelöscht.`, T('In den Papierkorb'), true))) return;
             try {
               await api('/api/boards/' + b.id, { method: 'DELETE' });
-              toast(T('Board gelöscht'));
-              boards();
+              toast(T('Board liegt im Papierkorb'));
+              relist('boards');
             } catch (e) {
               toast(e.message);
             }
-          } },
+          } }]),
         ], { placement: 'left' });
         return h('tr', {},
-          h('td', {}, h('a', { href: '/board/' + b.id, target: '_blank', rel: 'noopener' }, b.name), b.online ? h('span', { class: 'pill ok', style: { marginLeft: '8px' } }, b.online + T(' online')) : null, b.class ? [' ', classTag(b.class)] : null),
+          h('td', {}, h('a', { href: '/board/' + b.id, target: '_blank', rel: 'noopener' }, b.name), b.online ? h('span', { class: 'pill ok', style: { marginLeft: '8px' } }, b.online + T(' online')) : null, b.class ? [' ', classTag(b.class)] : null, b.deletedAt ? [' ', h('span', { class: 'pill off' }, T('im Papierkorb'))] : null),
           h('td', {}, b.owner || h('span', { class: 'muted' }, T('ohne'))),
           h('td', {}, b.elements),
           h('td', {}, b.members),
@@ -467,7 +500,8 @@ async function boards() {
       }))));
   search.addEventListener('input', list.search);
   level.addEventListener('change', list.search);
-  section(T('Boards'), h('div', { class: 'admin-toolbar' }, search, level, list.count), list.el);
+  if (!show(T('Boards'), h('div', { class: 'admin-toolbar' }, search, level, list.count), list.el)) return;
+  shownList = { id: 'boards', list };
   await list.load();
 }
 
@@ -481,7 +515,7 @@ async function changeOwner(b) {
       await api('/api/admin/boards/' + b.id, { method: 'PATCH', body: { ownerId: person.value() } });
       m.close();
       toast(T('Besitzer geändert'));
-      boards();
+      relist('boards');
     } catch (ex) {
       toast(ex.message);
     }
@@ -503,6 +537,7 @@ const LOG_LEVELS = [
 ];
 
 async function settings() {
+  const show = page('settings');
   const all = await api('/api/admin/settings');
   const s = all.general;
   const logLevel = h('select', {}, h('option', { value: '' }, T`Vorgabe aus LOG_LEVEL (${all.logInfo.envLevel})`),
@@ -539,12 +574,13 @@ async function settings() {
     h('p', { class: 'muted small' }, T('Sicherheitsrelevante Ereignisse (Anmeldungen, Änderungen) stehen unabhängig davon im „Protokoll“ der Administration.'))),
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
-  section(T('Allgemeine Einstellungen'), form);
+  show(T('Allgemeine Einstellungen'), form);
 }
 
 /* ---------------- Sicherheit ---------------- */
 
 async function security() {
+  const show = page('security');
   const all = await api('/api/admin/settings');
   const s = all.security;
   const vs = all.virusScanner;
@@ -604,7 +640,7 @@ async function security() {
     me.mfa ? null : h('p', { class: 'notice warn' }, T('Dein eigenes Konto hat noch keine Zwei-Faktor-Anmeldung.'), ' ', h('button', { type: 'button', class: 'btn small', onclick: () => openSecurityDialog(me, (u) => (me = u)) }, T('Jetzt einrichten')))),
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
-  section(T('Sicherheit'), form);
+  show(T('Sicherheit'), form);
 }
 
 /* ---------------- Zusammenarbeit ---------------- */
@@ -650,6 +686,7 @@ function assumedNote() {
 }
 
 async function signin() {
+  const show = page('signin');
   const all = await api('/api/admin/settings');
   const { auth, oidc, ldap, kerberos, saml, scim } = all;
   const err = errorBox();
@@ -742,11 +779,14 @@ async function signin() {
   h('fieldset', {}, h('legend', {}, 'SCIM 2.0'),
     h('label', { class: 'check' }, scimOn, T('Konten automatisch über SCIM anlegen und sperren')),
     h('p', { class: 'muted small' }, T`Der Identitätsanbieter verwaltet die Konten über ${location.origin}/scim/v2. Gesperrt wird statt gelöscht, Boards bleiben erhalten. Gruppen werden nicht übertragen.`),
-    h('div', {}, h('button', { type: 'button', class: 'btn', onclick: async () => {
+    h('div', {}, h('button', { type: 'button', class: 'btn', onclick: async (e) => {
+      const button = e.currentTarget;
       if (scim.hasToken && !(await confirmDialog(T('Neues Token erzeugen'), T('Das bisherige Token verliert sofort seine Gültigkeit.'), T('Erzeugen'), true))) return;
       try {
         const r = await api('/api/admin/scim/token', { method: 'POST' });
         scimOut.textContent = '';
+        scim.hasToken = true; // das nächste ersetzt dieses
+        button.textContent = T('Neues Token erzeugen');
         scimOut.append(h('p', {}, T('Das Token wird nur jetzt angezeigt:')), h('pre', { class: 'codes' }, r.token));
       } catch (ex) {
         toast(ex.message);
@@ -760,10 +800,11 @@ async function signin() {
     testButton('kerberos')),
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
-  section(T('Anmeldung'), form);
+  show(T('Anmeldung'), form);
 }
 
 async function collab() {
+  const show = page('collab');
   const all = await api('/api/admin/settings');
   const c = all.collab;
   const err = errorBox();
@@ -930,12 +971,13 @@ async function collab() {
     h('p', { class: 'muted small' }, T('Zum Beispiel eine eigene Jitsi-Instanz: Boards erzeugen dort einen Raum mit zufälligem Namen. Die Konferenz öffnet sich immer in einem neuen Tab. vibeboard lädt nichts von dort und übergibt keine Namen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
-  section(T('Zusammenarbeit'), form, h('h2', {}, T('Teams nach E-Mail-Domain')), await teamDomainsSection());
+  show(T('Zusammenarbeit'), form, h('h2', {}, T('Teams nach E-Mail-Domain')), await teamDomainsSection());
 }
 
 /* ---------------- Anbindungen ---------------- */
 
 async function integrations() {
+  const show = page('integrations');
   const { connections, links } = await api('/api/admin/trackers');
   const apiSection = await adminApiSection(integrations);
   const list = h('div', { class: 'form' });
@@ -1012,7 +1054,7 @@ async function integrations() {
     h('p', { class: 'muted small' }, T('Welche Tickets auf ein Board kommen, legst nur du fest. Alle, die ein verbundenes Board bearbeiten dürfen, können diese Tickets lesen und ändern. Gib dem Token daher nur Zugriff auf die nötigen Projekte.')),
     err.el,
     h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
-  section(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')),
+  show(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')),
     ...(links.length ? [h('h3', {}, T('Verknüpfte Boards')), h('p', { class: 'muted small' }, T('Ruhende Verknüpfungen stammen nicht von der Administration. Sie gleichen erst nach der Freigabe wieder ab.')), h('div', { class: 'form' }, linked)] : []), form, ...cloudSection, ...ai, ...apiSection);
 }
 
@@ -1077,6 +1119,7 @@ async function cloudServersSection() {
 /* ---------------- Design und zentrale Vorlagen ---------------- */
 
 async function brand() {
+  const show = page('brand');
   const all = await api('/api/admin/settings');
   const d = all.design;
   const err = errorBox();
@@ -1120,7 +1163,7 @@ async function brand() {
   const { templates } = await api('/api/templates');
   const org = templates.filter((t) => t.scope === 'org');
   const packs = await customPacksSection();
-  section(T('Design & Vorlagen'), form, h('h2', {}, T('Eigene Formenpakete')), packs, h('h2', {}, T('Zentrale Vorlagen')),
+  show(T('Design & Vorlagen'), form, h('h2', {}, T('Eigene Formenpakete')), packs, h('h2', {}, T('Zentrale Vorlagen')),
     org.length ? h('table', { class: 'admin-table' }, h('tbody', {}, org.map((t) => h('tr', {}, h('td', {}, `${t.icon} ${t.name}`), h('td', { class: 'muted' }, t.description), h('td', { class: 'actions' },
       h('button', { class: 'btn small danger', onclick: async () => {
         if (!(await confirmDialog(T('Vorlage löschen'), T`Die Vorlage „${t.name}“ wird gelöscht. Boards, die daraus entstanden sind, bleiben erhalten.`, T('Löschen'), true))) return;
@@ -1132,6 +1175,7 @@ async function brand() {
 /* ---------------- Mailserver ---------------- */
 
 async function mail() {
+  const show = page('mail');
   const all = await api('/api/admin/settings'), s = all.smtp;
   const err = errorBox();
   const host = h('input', { type: 'text', value: s.host, placeholder: 'smtp.example.de' });
@@ -1190,13 +1234,14 @@ async function mail() {
         testResult.textContent = '❌ ' + ex.message;
       }
     } }, T('Testmail senden'))),
-    testResult));
-  section(T('Mailserver'), form);
+    h('div', { role: 'status' }, testResult)));
+  show(T('Mailserver'), form);
 }
 
 /* ---------------- Rechtliches: Impressum & Datenschutz ---------------- */
 
 async function legal() {
+  const show = page('legal');
   const all = await api('/api/admin/settings'), l = all.legal;
   const docs = {
     imprint: { label: T('Impressum'), path: '/impressum', template: IMPRINT_TEMPLATE },
@@ -1262,7 +1307,7 @@ async function legal() {
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern & veröffentlichen')),
     h('span', { class: 'muted small' }, T('Leere Texte werden nicht veröffentlicht; die Links verschwinden dann automatisch.'))));
-  section(T('Impressum & Datenschutz'), form);
+  show(T('Impressum & Datenschutz'), form);
   // Gespeicherten Text zuerst in den Editor laden – select() übernimmt sonst den leeren Editor als Text
   editor.value = texts[current] || '';
   select(current);
@@ -1271,20 +1316,23 @@ async function legal() {
 /* ---------------- Sicherheitsprotokoll ---------------- */
 
 async function audit() {
+  const show = page('audit');
   const preset = decodeURIComponent(location.hash.split('/')[1] || '');
   const search = h('input', { type: 'search', placeholder: T('Benutzer oder IP …'), 'aria-label': T('Suchen'), class: 'admin-search', value: preset });
   const filter = h('select', { class: 'admin-filter', 'aria-label': T('Ereignis') }, h('option', { value: '' }, T('Alle Ereignisse')));
   const table = h('div', { class: 'table-wrap' });
   const more = h('button', { class: 'btn small hidden' }, T('Ältere laden'));
   let entries = [];
-  let labelsLoaded = false;
+  let labelsLoaded = false, round = 0;
 
   async function load(append = false) {
     const p = new URLSearchParams({ limit: 200 });
     if (search.value.trim()) p.set('q', search.value.trim());
     if (filter.value) p.set('event', filter.value);
     if (append && entries.length) p.set('before', entries[entries.length - 1].id);
+    const mine = ++round;
     const r = await api('/api/admin/audit?' + p);
+    if (mine !== round) return; // Inzwischen läuft eine neuere Suche
     if (!labelsLoaded) {
       labelsLoaded = true;
       for (const [k, l] of Object.entries(r.events)) filter.append(h('option', { value: k }, T(l)));
@@ -1310,9 +1358,9 @@ async function audit() {
   });
   filter.addEventListener('change', () => load().catch((e) => toast(e.message)));
   more.addEventListener('click', () => load(true).catch((e) => toast(e.message)));
-  section(T('Sicherheitsprotokoll'),
+  if (!show(T('Sicherheitsprotokoll'),
     h('p', { class: 'muted' }, T('Anmeldungen, Kontoänderungen und Administrationsaktionen der letzten 12 Monate.')),
-    h('div', { class: 'admin-toolbar' }, search, filter), table, more);
+    h('div', { class: 'admin-toolbar' }, search, filter), table, more)) return;
   await load();
 }
 

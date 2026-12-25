@@ -48,6 +48,7 @@
   - Geändert in 4.55.1: „Sperre übernehmen“ macht aus einer Sperre der Benutzerverwaltung (SCIM) eine der Administration; dann hebt SCIM sie nicht mehr auf. Beim Herabstufen enden lokale Sitzungen, wenn sich nur die Administration lokal anmelden darf.
   - Geändert in 4.55.2: Lässt sich beim Löschen eines Kontos samt Boards ein Board nicht löschen, liegt es im Papierkorb der löschenden Person. Die übrigen werden gelöscht, das Sicherheitsprotokoll nennt die Zahl.
   - Geändert in 4.55.3: Die Liste lädt seitenweise. Suche und Filter arbeiten auf dem Server und finden auch Konten, die noch nicht geladen sind.
+  - Geändert in 4.55.5: Nach einer Änderung bleiben Suche, Filter und nachgeladene Zeilen der Liste erhalten. „Kennwort jetzt festlegen“ verlangt ein Kennwort.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -62,6 +63,7 @@
   - Zwei-Faktor-Pflicht für Administratoren (nur aktivierbar, wenn das eigene Konto sie nutzt).
   - Virenscan: Status, „Uploads ohne Virenscanner sperren“, „bei nicht erreichbarem Scanner trotzdem annehmen“.
   - Geändert in 4.55.1: Die Zwei-Faktor-Pflicht gilt nicht nur für die Verwaltung, sondern für alle Vorrechte: fremde Boards, Teams, Arbeitsbereiche und Zugriffstokens. Bis zum Einrichten arbeitet die Person mit dem, was ihr gehört oder freigegeben ist, und wird im Konto darauf hingewiesen. Das Einrichten ist immer möglich, auch mit dem Notzugang. Offene Verbindungen betroffener Konten bauen sich beim Einschalten neu auf. Was sie nur kraft dieser Vorrechte für fremde Boards und Teams angelegt haben (Displays, Einladungen, Einladungslinks, Webhooks), endet oder ruht, auch beim Upgrade einer Installation mit schon eingeschalteter Pflicht. Ein rein externes Konto braucht den Faktor nur dann nicht, wenn es ausschließlich mit Keycloak, SAML oder Kerberos verknüpft ist; bei Zugriffstokens zählt dafür jede Verknüpfung, auch LDAP.
+  - Geändert in 4.55.5: Ungültige Einträge in den Domainlisten (etwa mit Platzhalter) werden beim Speichern mit Meldung abgelehnt statt weggelassen. Domains mit Umlauten werden in die Schreibweise der Mailadressen umgesetzt.
 
 ### REQ-ADMIN-006 Mailserver
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -78,6 +80,7 @@
   - Besitzer ändern (offene Verbindungen erhalten sofort die neuen Rechte) und löschen.
   - Geändert in 4.20.0: Beim Ändern des Besitzers bleibt die bisherige Person mit der Rolle „Bearbeiten“ Mitglied, die neue wird benachrichtigt, und der Wechsel steht im Aktivitätsverlauf (wie [REQ-BOARD-012](08-boards-teilen.md)).
   - Geändert in 4.55.3: Die Listen der Boards und Arbeitsbereiche laden seitenweise, die Suche arbeitet auf dem Server.
+  - Geändert in 4.55.5: Löschen legt das Board in den Papierkorb der besitzenden Person; Rückfrage und Liste sagen das. Gelöschte Boards sind als „im Papierkorb“ gekennzeichnet.
 
 ### REQ-ADMIN-008 Sicherheitsprotokoll
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -157,6 +160,7 @@
   - Eigene Pakete erscheinen im Panel nach den eingebauten, mit Suche, Gruppen und Herkunft. Jede Person kann sie unter „Formen verwalten“ abwählen. Die Symbole behalten ihre Farben.
   - Ein gelöschtes Paket hinterlässt auf Boards Platzhalter mit „Symbol fehlt“, ohne Fehler. Eine Änderung am Paket gilt nach dem nächsten Laden.
   - Ein Element trägt nur den Namen `cu-<Paket>-<Nummer>`. Der Server entfernt mitgeschickte Zeichnungen.
+  - Geändert in 4.55.5: Scheitert das Hochladen, füllt „Importieren“ dasselbe Paket weiter, statt ein zweites anzulegen. Das gilt auch für eigene Formen.
 
 ### REQ-ADMIN-015 Öffentliche API verwalten
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

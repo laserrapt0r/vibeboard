@@ -139,6 +139,14 @@ const ARCHIVE = [
     const i = document.querySelector('.modal input[type=text]');
     i.value = 'Test Cloud';
   });
+  // Der erste Versuch scheitert nach dem Anlegen, der zweite füllt dasselbe Paket
+  await A.setRequestInterception(true);
+  const broken = (r) => (/\/api\/admin\/shape-packs\/[^/]+\/icons$/.test(r.url()) ? r.respond({ status: 503, contentType: 'application/json', body: '{"error":"Gerade nicht erreichbar"}' }) : r.continue());
+  A.on('request', broken);
+  await ev(A, () => document.querySelector('.modal button[type=submit]').click());
+  await A.waitForFunction(() => /Gerade nicht erreichbar/.test(document.querySelector('.modal [role=status]')?.textContent || '') && !document.querySelector('.modal button[type=submit]').disabled, { timeout: 15000 });
+  A.off('request', broken);
+  await A.setRequestInterception(false);
   await ev(A, () => document.querySelector('.modal button[type=submit]').click());
   await A.waitForFunction(() => /Import abgeschlossen/.test(document.querySelector('.modal')?.textContent || ''), { timeout: 15000 });
   const result = await ev(A, () => document.querySelector('.modal').textContent);
@@ -146,6 +154,7 @@ const ARCHIVE = [
   await A.keyboard.press('Escape');
   const packs = (await api(A, 'GET', '/api/shape-packs')).body;
   const pack = packs.find((p) => p.name === 'Test Cloud');
+  ok(packs.filter((p) => p.name === 'Test Cloud').length === 1, 'Nach einem zweiten Versuch gibt es genau ein Paket', packs);
   ok(pack && pack.count === 3 && pack.source === 'Amazon Web Services, AWS Architecture Icons', 'Paket mit Herkunft angelegt', packs);
   const data = (await api(A, 'GET', '/api/shape-packs/' + pack.id)).body;
   ok(data.groups.map((g) => g[1]).join() === 'Compute,Storage' && data.icons.map((i) => i[2]).sort().join() === 'Test Falle,Test Rechner,Test Speicher', 'Gruppen und Namen aus dem Archiv', data.groups);

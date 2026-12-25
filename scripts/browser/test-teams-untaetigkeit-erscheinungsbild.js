@@ -73,9 +73,34 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
   await C.keyboard.press('Enter');
   await until(C, 'nach der Anmeldung fragt die Seite nach dem Beitritt', () => document.body.textContent.includes('Team „Werkstatt“ beitreten?'));
   ok((await api(A, 'GET', `/api/teams/${team}`)).body.members.length === 1, 'vor der Bestätigung kein Mitglied');
+  // Eine Störung macht den Link nicht ungültig: Er bleibt in diesem Tab bekannt
+  await C.setRequestInterception(true);
+  const broken = (r) => (r.url().endsWith('/api/team-links/info') ? r.respond({ status: 503, contentType: 'application/json', body: '{"error":"Gerade nicht erreichbar"}' }) : r.continue());
+  C.on('request', broken);
+  await C.reload({ waitUntil: 'load' });
+  await until(C, 'eine Störung bietet einen neuen Versuch an', () => /Gerade nicht erreichbar/.test(document.body.textContent) && [...document.querySelectorAll('button')].some((x) => x.textContent === 'Erneut versuchen'));
+  C.off('request', broken);
+  await C.setRequestInterception(false);
+  await C.reload({ waitUntil: 'load' });
+  await until(C, 'danach geht der Beitritt weiter', () => !!document.getElementById('join-ok'));
   await click(C, '#join-ok');
   await until(C, 'nach dem Beitritt öffnet sich das Team', () => location.pathname === '/' && document.querySelector('#dash-title')?.textContent.includes('Werkstatt'));
   ok((await api(A, 'GET', `/api/teams/${team}`)).body.members.some((m) => m.displayName === 'Cleo' && m.role === 'member'), 'als einfaches Mitglied');
+
+  /* ---- Offene Adressänderung im Profil ---- */
+  const pendingMail = async () => (await db.query('SELECT pending_email FROM users WHERE id = $1', [ben])).rows[0].pending_email;
+  await db.query('UPDATE users SET pending_email = $2 WHERE id = $1', [ben, 'ben.neu@example.org']);
+  const profile = () => B.evaluate(async () => (await import('/js/account.js')).openProfileDialog((await (await fetch('/api/auth/me')).json()).user));
+  await profile();
+  await until(B, 'Profil nennt die offene Änderung', () => /ben\.neu@example\.org/.test(document.getElementById('pending-email')?.textContent || ''));
+  await click(B, '.modal .form-actions .btn.primary');
+  await until(B, 'Profil gespeichert', () => !document.querySelector('.modal'));
+  ok((await pendingMail()) === 'ben.neu@example.org', 'Speichern ohne neue Adresse lässt sie stehen', await pendingMail());
+  await profile();
+  await until(B, 'Zurückziehen ist ein eigener Schritt', () => !!document.getElementById('withdraw-email'));
+  await click(B, '#withdraw-email');
+  await until(B, 'Der Dialog bestätigt es', () => /zurückgezogen/.test(document.getElementById('pending-email').textContent) && !document.getElementById('withdraw-email'));
+  ok((await pendingMail()) === null, 'Danach ist nichts mehr offen', await pendingMail());
 
   /* ---- Domain in der Administration ---- */
   await A.goto(BASE + '/admin#collab', { waitUntil: 'load' });

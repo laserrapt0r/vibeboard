@@ -151,17 +151,22 @@ export function selectBar(shown, { folders, teams, archive, refresh, redraw }) {
         refused.push({ id: b.id, error: e.message });
       }
     }
-    if (files.length) {
+    try {
+      if (!files.length) return toast(T('Es ließ sich kein Board herunterladen.'), 5000);
       const a = h('a', { href: URL.createObjectURL(await (await import('./zip.js')).writeZip(files)), download: 'vibeboard.zip' });
       document.body.append(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      toast(files.length === 1 ? T('1 Board heruntergeladen') : T`${files.length} Boards heruntergeladen`);
+    } catch {
+      toast(T('Das Archiv ließ sich nicht zusammenstellen. Bitte versuche es noch einmal.'), 5000);
+    } finally {
+      busy = false;
+      redraw();
+      if (refused.length) askRest(refused, new Map(picked.map((b) => [b.id, b.name])), 0);
     }
-    toast(files.length === 1 ? T('1 Board heruntergeladen') : T`${files.length} Boards heruntergeladen`);
-    busy = false;
-    redraw();
-    if (refused.length) askRest(refused, new Map(picked.map((b) => [b.id, b.name])), 0);
+    return undefined;
   };
 
   const all = h('input', { type: 'checkbox', checked: n > 0 && n === shown.length, 'aria-label': T('Alle auswählen'), 'data-pick': '*', onchange: (e) => {
@@ -172,7 +177,7 @@ export function selectBar(shown, { folders, teams, archive, refresh, redraw }) {
   } });
   all.indeterminate = n > 0 && n < shown.length;
   const off = !n || busy;
-  const button = (key, icon, label, onclick, cls = '') => h('button', { type: 'button', class: 'btn small' + cls, 'data-bulk': key, disabled: off, onclick }, h('span', { html: ICONS[icon] }), label);
+  const button = (key, icon, label, onclick, cls = '') => h('button', { type: 'button', class: 'btn small' + cls, 'data-bulk': key, 'data-focus': 'bulk-' + key, disabled: off, onclick }, h('span', { html: ICONS[icon] }), label);
   const favorite = !picked.length || picked.some((b) => !b.favorite);
   return h('div', { class: 'trash-bar', id: 'select-bar', role: 'group', 'aria-label': T('Ausgewählte Boards') },
     h('label', { class: 'trash-all' }, all, T('Alle auswählen')),

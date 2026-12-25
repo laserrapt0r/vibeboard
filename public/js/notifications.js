@@ -30,8 +30,9 @@ export async function refresh() {
   try {
     state = await api('/api/notifications', { quiet: true });
     paint();
+    return true;
   } catch {
-    /* z. B. abgemeldet */
+    return false; // z. B. abgemeldet
   }
 }
 
@@ -60,9 +61,10 @@ export function bellButton({ open } = {}) {
     h('span', { html: ICONS.bell }), h('span', { class: 'bell-badge hidden' }, '0'));
   buttons.add(b);
   b.onclick = async () => {
-    await refresh();
+    const fresh = await refresh();
     const list = h('div', { class: 'notif-list' });
-    if (!state.items.length) list.append(h('p', { class: 'muted pad' }, T('Keine Benachrichtigungen. Hier erscheint, wenn jemand ein Board mit dir teilt, dich in einem Kommentar oder im Board-Chat @erwähnt, dir antwortet, dir einen Kommentar zuweist, in einem Thread schreibt, dem du folgst, dich um eine Prüfung bittet, über deine Prüfung entscheidet oder in ein Team einlädt, und wenn sich ein abonniertes Board ändert.')));
+    if (!fresh) list.append(h('p', { class: 'muted pad' }, T('Die Benachrichtigungen ließen sich gerade nicht abrufen. Bitte versuche es gleich noch einmal.')));
+    else if (!state.items.length) list.append(h('p', { class: 'muted pad' }, T('Keine Benachrichtigungen. Hier erscheint, wenn jemand ein Board mit dir teilt, dich in einem Kommentar oder im Board-Chat @erwähnt, dir antwortet, dir einen Kommentar zuweist, in einem Thread schreibt, dem du folgst, dich um eine Prüfung bittet, über deine Prüfung entscheidet oder in ein Team einlädt, und wenn sich ein abonniertes Board ändert.')));
     for (const n of state.items) {
       list.append(h('button', { class: 'notif-item' + (n.read ? '' : ' unread'), onclick: () => {
         closePop();
@@ -75,11 +77,12 @@ export function bellButton({ open } = {}) {
         excerptOf(n) ? h('span', { class: 'notif-excerpt' }, excerptOf(n)) : null,
         h('span', { class: 'muted small' }, `${n.workspace ? T`Arbeitsbereich „${n.workspace.name}“` : n.teamId ? T('Team') : n.boardName || T('Board')} · ${relTime(n.createdAt)}`))));
     }
-    popover(b, h('div', { class: 'notif-pop' },
+    const pop = popover(b, h('div', { class: 'notif-pop', role: 'group', 'aria-label': T('Benachrichtigungen'), tabindex: '-1' },
       h('div', { class: 'notif-head' }, h('b', {}, T('Benachrichtigungen')), h('span', { class: 'spacer' }),
         state.unread ? h('button', { class: 'btn small', onclick: async () => { await markRead({ all: true }); closePop(); } }, T('Alle als gelesen markieren')) : null),
       list,
       h('div', { class: 'muted small pad' }, T('E-Mail-Benachrichtigungen lassen sich im Profil abschalten.'))), { placement: 'bottom' });
+    (pop.querySelector('.notif-item') || pop.querySelector('.notif-pop')).focus({ preventScroll: true });
   };
   paint();
   return b;

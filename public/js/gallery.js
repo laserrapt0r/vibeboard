@@ -4,6 +4,7 @@ import { h, api, toast, confirmDialog, design, esc, modal, ICONS } from './util.
 import { renderSvgDocument } from './render.js';
 import { TEMPLATES, CATEGORIES } from './templates.js';
 import { isIconKey, iconReady } from './icons.js';
+import { keepFocus } from './keep-focus.js';
 
 const previewCache = new Map();
 export const hideBuiltin = () => !!design().hideBuiltin;
@@ -94,7 +95,8 @@ export function templateGallery(onPick, { showBlank = true } = {}) {
       toast(e.message);
     }
   };
-  const render = () => {
+  const render = () => keepFocus(cats, draw);
+  const draw = () => {
     cats.innerHTML = '';
     const count = (c) => custom.filter((t) => t.category === c).length;
     const special = [ORG, OWN].filter(count), starred = custom.some((t) => t.featured);
@@ -105,7 +107,7 @@ export function templateGallery(onPick, { showBlank = true } = {}) {
     langs.classList.toggle('hidden', langs.options.length < 3);
     const builtin = hideBuiltin() ? [] : CATEGORIES.slice(1);
     const list = [CATEGORIES[0], ...(starred ? [FEATURED] : []), ...special, ...builtin];
-    list.forEach((c) => cats.append(h('button', { class: 'tpl-cat' + (c === cat ? ' active' : ''), onclick: () => { cat = c; render(); } }, special.includes(c) ? `⭐ ${T(c)} (${count(c)})` : T(c))));
+    list.forEach((c) => cats.append(h('button', { class: 'tpl-cat' + (c === cat ? ' active' : ''), 'data-focus': 'cat:' + c, 'aria-pressed': String(c === cat), onclick: () => { cat = c; render(); } }, special.includes(c) ? `⭐ ${T(c)} (${count(c)})` : T(c))));
     grid.innerHTML = '';
     const all = byRecent([...custom, ...(hideBuiltin() ? TEMPLATES.filter((t) => t.id === 'blank') : TEMPLATES)], recent);
     // Hervorgehobene gleich nach dem leeren Board, sonst bleibt die Reihenfolge

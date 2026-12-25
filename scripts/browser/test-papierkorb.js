@@ -80,6 +80,43 @@ const toast = (p) =>
   for (const x of before) await api(A, 'DELETE', '/api/trash/' + x.id);
   const ids = [];
   for (const n of ['Eins', 'Zwei', 'Drei', 'Vier']) ids.push(await mk(n));
+  console.log('=== Abruf scheitert');
+  await mk('Retter');
+  const D = await A.browserContext().newPage();
+  D.on('pageerror', (e) => errs.push('D ' + e.message));
+  await D.evaluateOnNewDocument(() => {
+    const real = window.fetch;
+    window.vbDown = ['/api/boards', '/api/tasks', '/api/trash'];
+    window.fetch = (url, o) => (!o?.method || o.method === 'GET') && window.vbDown.includes(String(url))
+      ? Promise.resolve(new Response('{"error":"Gerade nicht erreichbar"}', { status: 503, headers: { 'Content-Type': 'application/json' } })) : real(url, o);
+  });
+  await D.goto(BASE + '/', { waitUntil: 'load' });
+  const view = (label) => ev(D, (l) => [...document.querySelectorAll('.dash-nav-item')].find((x) => x.querySelector('.nav-label').textContent === l).click(), label);
+  const failed = (box) => D.waitForFunction((box) => document.querySelector(box + ' [data-pending] button') && /nicht erreichbar/.test(document.querySelector(box).textContent), { timeout: 10000 }, box);
+  await D.waitForSelector('.dash-nav-item');
+  await view('Meine Aufgaben');
+  await failed('#dash-tasks');
+  ok(!/nichts zugewiesen/.test(await ev(D, () => document.getElementById('dash-tasks').textContent)), 'Aufgaben: Fehler statt „nichts zugewiesen“');
+  await view('Startseite');
+  await failed('#dash-recent');
+  ok(!/Noch keine Boards/.test(await ev(D, () => document.getElementById('dash-recent').textContent)), 'Start: Fehler statt „Noch keine Boards“');
+  await view('Papierkorb');
+  await failed('#dash-trash');
+  ok(!/leer/.test(await ev(D, () => document.getElementById('dash-trash').textContent)), 'Papierkorb: Fehler statt „leer“');
+  await ev(D, () => {
+    window.vbDown = [];
+    document.querySelector('#dash-trash [data-pending] button').click();
+  });
+  await D.waitForFunction(() => document.querySelectorAll('.board-card.trashed').length === 5, { timeout: 10000 });
+  ok(true, 'Ein neuer Versuch zeigt die Boards');
+  await ev(D, () => {
+    window.vbDown = ['/api/trash'];
+    [...document.querySelectorAll('.board-card.trashed')].find((x) => /Retter/.test(x.textContent)).querySelector('.btn.primary').click();
+  });
+  await D.waitForFunction(() => document.querySelectorAll('.board-card.trashed').length === 4, { timeout: 10000 });
+  ok(true, 'Scheitert die Auffrischung, bleiben die übrigen stehen');
+  await D.close();
+  await A.bringToFront();
   await A.goto(BASE + '/#papierkorb', { waitUntil: 'networkidle0' });
   await ev(A, () => [...document.querySelectorAll('button,a')].find((b) => /^Papierkorb/.test(b.textContent.trim()))?.click());
   await wait(700);
@@ -96,8 +133,14 @@ const toast = (p) =>
   let s = await st();
   ok(s.n === 4 && s.bar === 1, 'Vier Boards, eine Leiste', s);
   ok(s.dis.every(Boolean), 'Ohne Auswahl sind die Aktionen aus', s.dis);
-  await ev(A, () => document.querySelectorAll('.trash-pick')[1].click());
-  await wait(150);
+  // Mit der Tastatur: Die Liste wird neu gezeichnet, der Fokus bleibt am selben Kästchen
+  const focused = () => ev(A, () => document.activeElement.dataset.focus);
+  await ev(A, () => document.querySelectorAll('.trash-pick')[1].focus());
+  const at = await focused();
+  await A.keyboard.press('Space');
+  await A.waitForFunction(() => document.querySelectorAll('.board-card.picked').length === 1, { timeout: 5000 });
+  ok(/^trash:/.test(at) && (await focused()) === at, 'Leertaste: Der Fokus bleibt am Kästchen', [at, await focused()]);
+  ok(await ev(A, () => document.querySelector('.dash-nav-item[aria-current=page] .nav-label')?.textContent === 'Papierkorb'), 'Die Navigation nennt die gewählte Ansicht');
   s = await st();
   ok(s.picked === 1 && s.ind && !s.all && /1 von 4/.test(s.txt), 'Einzeln markieren', s);
   ok(

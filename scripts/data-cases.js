@@ -366,6 +366,28 @@ async function linkCases() {
   for (let i = 0; i < 12; i++) last = await verify(await fresh(), 'falsch');
   assert.strictEqual(last[0], 429, 'Raten ist begrenzt');
 
+  // Profil speichern lässt eine offene Adressänderung stehen, auch aus Fenstern, die die bisherige Adresse mitschicken. Zurückgezogen wird nur ausdrücklich.
+  db.on(/^UPDATE users SET display_name = \$2/, (p, v) => {
+    const u = v.get(p[0]);
+    v.set(p[0], { ...u, display_name: p[1], color: p[2], pending_email: p[4] ? null : u.pending_email });
+    return [v.get(p[0])];
+  });
+  const profile = async (body) => {
+    const r = await request(routes.get('PATCH /api/auth/me'), { method: 'PATCH', body, headers: { cookie: 'vb_sid=eins' } });
+    return [r.status, r.body?.user.pendingEmail];
+  };
+  sessions.set(auth.sha256('eins'), 1);
+  db.rows.set(1, { ...db.rows.get(1), email: 'p@example.org', display_name: 'Person', pending_email: 'neu@example.org' });
+  assert.deepStrictEqual(await profile({ color: '#123456' }), [200, 'neu@example.org']);
+  assert.deepStrictEqual(await profile({ color: '#123456', email: ' P@example.org' }), [200, 'neu@example.org'], 'unveränderte Adresse');
+  assert.strictEqual((await profile({ email: 'andere@neu.example' }))[0], 403, 'eine andere Adresse verlangt weiter das Kennwort');
+  assert.deepStrictEqual(await profile({ cancelEmailChange: true }), [200, '']);
+
+  // Mails zum eigenen Konto gehen an die Person, nicht nur an die Adresse: Nur so kommen sie in ihrer Sprache
+  sent.length = 0;
+  assert.strictEqual((await post('/api/auth/forgot', { login: 'p@example.org' })).status, 200);
+  assert.strictEqual(sent[0][0].locale, 'de');
+
   // Unzulässiges neues Kennwort: Der Link gilt weiter, aber keine Minute länger
   for (const [purpose, hours] of [['reset', 0.5], ['invite', 72]]) {
     const link = await auth.createToken(1, purpose, hours), { expires_at: end } = tokens.get(auth.sha256(link));
@@ -697,6 +719,20 @@ async function settingsCases() {
   const before = (await settings.forAdmin()).stands.smtp;
   await settings.update('smtp', { pass: 'streng-geheim' });
   assert.strictEqual((await settings.forAdmin()).stands.smtp, before);
+  // E-Mail-Domains: Unbrauchbares wird genannt statt weggelassen, sonst stünde die Registrierung plötzlich allen offen
+  const domains = async () => (({ allowedDomains, blockedDomains }) => [allowedDomains, blockedDomains])((await settings.get()).security);
+  await settings.update('security', { allowedDomains: '@Firma.example, zweite.example\n', blockedDomains: 'müller.example' });
+  assert.deepStrictEqual(await domains(), ['firma.example\nzweite.example', 'xn--mller-kva.example']);
+  for (const key of ['allowedDomains', 'blockedDomains']) for (const bad of ['*.firma.example', 'gut.example localhost', 'max@firma.example', '10.0.0.1']) {
+    await assert.rejects(settings.update('security', { [key]: bad }), (e) => /^Keine gültige E-Mail-Domain: /.test(e.message) && e.message.includes(bad.split(' ').at(-1)), `${key}: ${bad}`);
+  }
+  assert.deepStrictEqual(await domains(), ['firma.example\nzweite.example', 'xn--mller-kva.example'], 'nach einer Ablehnung bleibt die Liste');
+  await settings.update('security', { allowedDomains: ' ' });
+  assert.strictEqual((await domains())[0], '', 'leeren geht weiter');
+  // Ein älterer Eintrag, den es heute nicht mehr gäbe, wird geladen und stört andere Schalter nicht
+  stored.set('security', { ...stored.get('security'), allowedDomains: '*.alt.example' });
+  await settings.update('security', { hibpCheck: false });
+  assert.deepStrictEqual([(await domains())[0], (await settings.get()).security.hibpCheck], ['*.alt.example', false]);
   // SAML: Adressen gelten nur nach ausdrücklicher Entscheidung als bestätigt. War die Anmeldung beim Update schon an, bleibt es beim Bisherigen, sichtbar für die Administration.
   const trust = async (saml) => {
     if (saml) stored.set('saml', saml); else stored.delete('saml');
@@ -1095,10 +1131,22 @@ async function replayCases() {
   assert.ok(![...kept.keys(), ...[...kept.values()].map((r) => r.print)].some((x) => /name|\bk\b/.test(x)), 'gespeichert werden weder Schlüssel noch Inhalte');
 }
 
+// Aufrufe im Browser bekommen bei Fehlern eine Seite, Schnittstellen weiter JSON
+function pageCases() {
+  world({});
+  const i18n = real('lib/i18n.js'), small = real('lib/small-page.js');
+  const req = (url, accept = 'text/html,*/*', method = 'GET') => ({ url, method, headers: { accept } });
+  assert.deepStrictEqual([req('/'), req('/board/abc'), req('/', undefined, 'HEAD')].map(small.wanted), [true, true, true]);
+  assert.deepStrictEqual([req('/api/boards'), req('/scim/v2/Users'), req('/healthz'), req('/', '*/*'), req('/', undefined, 'POST'), { url: '/', method: 'GET', headers: {} }].map(small.wanted), Array(6).fill(false));
+  const html = i18n.run('fr', () => small.page({ text: '<b>', label: i18n.tr('Anmelden'), href: '/login?a=1&b="2"', forward: true }));
+  assert.ok(html.includes('<html lang="fr">') && html.includes('&lt;b&gt;') && html.includes('content="0;url=/login?a=1&amp;b=&quot;2&quot;"') && html.includes('>Se connecter</a>'), html);
+  for (const word of ['constructor', 'toString', '__proto__']) assert.strictEqual(i18n.tr(word, 'en'), word, 'kein Eintrag im Wörterbuch');
+}
+
 (async () => {
-  for (const [name, run] of Object.entries({ backups, signIn, linkCases, directoryCases, providerCases, identityCases, provisioning, settingsCases, boardCases, limitCases, guestCases, legacyCases, replayCases })) {
+  for (const [name, run] of Object.entries({ backups, signIn, linkCases, directoryCases, providerCases, identityCases, provisioning, settingsCases, boardCases, limitCases, guestCases, legacyCases, replayCases, pageCases })) {
     if (process.argv[2] && process.argv[2] !== name) continue; // einzeln: node scripts/data-cases.js signIn
-    await run().catch((e) => {
+    await (async () => run())().catch((e) => {
       e.message = `${name}: ${e.message}`;
       throw e;
     });
