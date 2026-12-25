@@ -1904,6 +1904,7 @@
 "Das Board ist zu groß, um den aktuellen Stand vorher zu sichern. Wiederherstellen abgebrochen.": "The board is too large to back up the current state first. Restore canceled.",
 "Das Board wird für alle auf den Stand vom {0} zurückgesetzt. Der aktuelle Stand wird vorher als Version gesichert.": "The board will be reset for everyone to the state as of {0}. The current state is saved as a version first.",
 "Das Board wurde auf einen früheren Stand zurückgesetzt. Der vorige Stand liegt im Versionsverlauf.": "The board was restored to an earlier version. The previous state is in the version history.",
+"Das Board wurde neu geladen. Was du angefangen hattest, kannst du noch kopieren.": "The board was reloaded. You can still copy what you had started writing.",
 "Das Element existiert nicht mehr.": "The element no longer exists.",
 "Das Element gibt es nicht mehr": "The item no longer exists",
 "Das Kennwort darf höchstens {0} Zeichen lang sein.": "The password may be at most {0} characters long.",

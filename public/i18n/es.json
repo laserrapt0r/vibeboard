@@ -1904,6 +1904,7 @@
 "Das Board ist zu groß, um den aktuellen Stand vorher zu sichern. Wiederherstellen abgebrochen.": "El tablero es demasiado grande para guardar antes el estado actual. Restauración cancelada.",
 "Das Board wird für alle auf den Stand vom {0} zurückgesetzt. Der aktuelle Stand wird vorher als Version gesichert.": "El tablero volverá para todos al estado del {0}. El estado actual se guardará antes como versión.",
 "Das Board wurde auf einen früheren Stand zurückgesetzt. Der vorige Stand liegt im Versionsverlauf.": "El tablero se restauró a una versión anterior. El estado previo está en el historial de versiones.",
+"Das Board wurde neu geladen. Was du angefangen hattest, kannst du noch kopieren.": "El tablero se ha recargado. Todavía puedes copiar lo que habías empezado a escribir.",
 "Das Element existiert nicht mehr.": "El elemento ya no existe.",
 "Das Element gibt es nicht mehr": "El elemento ya no existe",
 "Das Kennwort darf höchstens {0} Zeichen lang sein.": "La contraseña puede tener como máximo {0} caracteres.",

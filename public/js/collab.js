@@ -1746,7 +1746,9 @@ export function initCollab() {
       location.href = app.guest ? '/g/beendet' : '/login';
     } else {
       if (msg.reason === 'restored') noteForNextLoad(T('Das Board wurde auf einen früheren Stand zurückgesetzt. Der vorige Stand liegt im Versionsverlauf.'));
-      if (['archived', 'unarchived'].includes(msg.reason)) noteForNextLoad(archiveNote(msg.reason === 'archived'));
+      else if (['archived', 'unarchived'].includes(msg.reason)) noteForNextLoad(archiveNote(msg.reason === 'archived'));
+      // Rechte geändert oder zu viel verpasst: ohne angefangenen Text gibt es nichts zu sagen
+      else if (typedNow()) noteForNextLoad(T('Das Board wurde neu geladen. Was du angefangen hattest, kannst du noch kopieren.'));
       location.reload();
       // Wer die Rückfrage des Browsers mit „Bleiben“ beantwortet, soll nicht in einem toten Tab sitzen
       setTimeout(() => s.connect(), 1500);

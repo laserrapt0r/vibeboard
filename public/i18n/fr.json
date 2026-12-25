@@ -1904,6 +1904,7 @@
 "Das Board ist zu groß, um den aktuellen Stand vorher zu sichern. Wiederherstellen abgebrochen.": "Le tableau est trop volumineux pour sauvegarder d'abord l'état actuel. Restauration annulée.",
 "Das Board wird für alle auf den Stand vom {0} zurückgesetzt. Der aktuelle Stand wird vorher als Version gesichert.": "Le tableau sera rétabli pour tous à l'état du {0}. L'état actuel est d'abord sauvegardé comme version.",
 "Das Board wurde auf einen früheren Stand zurückgesetzt. Der vorige Stand liegt im Versionsverlauf.": "Le tableau a été restauré à une version antérieure. L'état précédent se trouve dans l'historique des versions.",
+"Das Board wurde neu geladen. Was du angefangen hattest, kannst du noch kopieren.": "Le tableau a été rechargé. Vous pouvez encore copier ce que vous aviez commencé à écrire.",
 "Das Element existiert nicht mehr.": "L'élément n'existe plus.",
 "Das Element gibt es nicht mehr": "Cet élément n'existe plus",
 "Das Kennwort darf höchstens {0} Zeichen lang sein.": "Le mot de passe ne doit pas dépasser {0} caractères.",
