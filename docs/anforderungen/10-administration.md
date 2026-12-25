@@ -49,6 +49,7 @@
   - Geändert in 4.55.2: Lässt sich beim Löschen eines Kontos samt Boards ein Board nicht löschen, liegt es im Papierkorb der löschenden Person. Die übrigen werden gelöscht, das Sicherheitsprotokoll nennt die Zahl.
   - Geändert in 4.55.3: Die Liste lädt seitenweise. Suche und Filter arbeiten auf dem Server und finden auch Konten, die noch nicht geladen sind.
   - Geändert in 4.55.5: Nach einer Änderung bleiben Suche, Filter und nachgeladene Zeilen der Liste erhalten. „Kennwort jetzt festlegen“ verlangt ein Kennwort.
+  - Geändert in 4.55.7: Konten mit einer Adresse ohne Punkt in der Domain (aus einem internen Verzeichnis) lassen sich bearbeiten. Geprüft wird nur eine neue Adresse.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -64,6 +65,7 @@
   - Virenscan: Status, „Uploads ohne Virenscanner sperren“, „bei nicht erreichbarem Scanner trotzdem annehmen“.
   - Geändert in 4.55.1: Die Zwei-Faktor-Pflicht gilt nicht nur für die Verwaltung, sondern für alle Vorrechte: fremde Boards, Teams, Arbeitsbereiche und Zugriffstokens. Bis zum Einrichten arbeitet die Person mit dem, was ihr gehört oder freigegeben ist, und wird im Konto darauf hingewiesen. Das Einrichten ist immer möglich, auch mit dem Notzugang. Offene Verbindungen betroffener Konten bauen sich beim Einschalten neu auf. Was sie nur kraft dieser Vorrechte für fremde Boards und Teams angelegt haben (Displays, Einladungen, Einladungslinks, Webhooks), endet oder ruht, auch beim Upgrade einer Installation mit schon eingeschalteter Pflicht. Ein rein externes Konto braucht den Faktor nur dann nicht, wenn es ausschließlich mit Keycloak, SAML oder Kerberos verknüpft ist; bei Zugriffstokens zählt dafür jede Verknüpfung, auch LDAP.
   - Geändert in 4.55.5: Ungültige Einträge in den Domainlisten (etwa mit Platzhalter) werden beim Speichern mit Meldung abgelehnt statt weggelassen. Domains mit Umlauten werden in die Schreibweise der Mailadressen umgesetzt.
+  - Geändert in 4.55.7: Die eigene Zwei-Faktor-Anmeldung ist nur beim Einschalten der Pflicht nötig, nicht für jede spätere Änderung an den Sicherheitseinstellungen.
 
 ### REQ-ADMIN-006 Mailserver
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -339,6 +341,7 @@
   - Beiträge aus anonymem Sammeln und aus dem Inkognito-Modus bleiben ohne Namen, auch in Versionen, im Stand zu Beginn und im Zurückgehaltenen, wenn sie erst später anonym wurden. Gibt es auf dem Board solche Beiträge, nennt auch keine private Kopie eine Person: Was vor dem Umstellen gelöscht wurde, lässt sich nicht mehr zuordnen. Wird während des Exports etwas anonym, das schon mit Namen im Archiv steht, bricht er ab. Einzelne Stimmen aus Abstimmungen und die löschende Person nennt der Export nicht.
   - Das Archiv nennt zu jeder Datei den SHA-256-Wert (`SHA256SUMS`, `manifest.json`). Der Eintrag zum Beginn steht im Sicherheitsprotokoll, bevor das erste Byte hinausgeht; lässt er sich nicht schreiben, gibt es keinen Export. Beginn und Ende, Vollständigkeit und der SHA-256-Wert des ganzen Archivs stehen im Sicherheitsprotokoll.
   - Der Abruf gilt einmal, zwei Minuten lang und nur für die Person, die ihn bestätigt hat. Bricht er ab, meldet der Browser einen Fehler, und das Protokoll vermerkt den Export als unvollständig. Es läuft immer nur ein Export zugleich.
+  - Geändert in 4.55.7: Lassen sich offene Änderungen gerade nicht speichern, beginnt der Export nicht, statt sie wegzulassen. Was die Datenbank endgültig ablehnt, nennt das Manifest (`notSaved`).
 
 ### REQ-ADMIN-032 KI-Dienst eintragen
 - **Seit:** 4.54.0 · **Priorität:** Kann · **Status:** umgesetzt

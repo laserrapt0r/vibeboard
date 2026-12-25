@@ -75,6 +75,7 @@
   - Geändert in 4.21.0: Das Zurücksetzen widerruft auch alle Zugriffstokens (REQ-AUTH-016).
   - Geändert in 4.28.1: Nach dem Zurücksetzen geht ein Hinweis per E-Mail an das Konto. Neues Kennwort und neue Adresse entwerten alle offenen Links.
   - Geändert in 4.55.4: Nach einem ungültigen neuen Kennwort gilt der Link weiter, aber nicht länger als zuvor. Er lässt sich auch bei gleichzeitigen Anfragen nur einmal einlösen.
+  - Geändert in 4.55.7: Der Link gilt erst als eingelöst, wenn das neue Kennwort gespeichert ist. Ist der Server gerade ausgelastet, lässt er sich noch einmal verwenden.
 
 ### REQ-AUTH-008 Profil
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -109,6 +110,7 @@
   - Eine nötige Rolle oder Gruppe begrenzt den Zugang; eine Rolle oder Gruppe kann Adminrechte vergeben.
   - Abmelden führt zur Abmeldung beim Dienst. Das Ziel nach der Anmeldung bleibt erhalten und muss innerhalb der Anwendung liegen.
   - Geändert in 4.55.4: Mehrere Anmeldungen in verschiedenen Tabs stören sich nicht mehr. Höchstens fünf begonnene bleiben je Browser offen, ältere verfallen. Das Cookie dafür trägt unter HTTPS das Präfix `__Host-`.
+  - Geändert in 4.55.7: Eine andere Aussteller-Adresse oder Client-ID verlangt das Client-Geheimnis neu, oder das gespeicherte wird entfernt.
 
 ### REQ-AUTH-011 Anmeldung über LDAP und Active Directory
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -122,6 +124,7 @@
   - Fällt das Verzeichnis aus, erscheint eine klare Meldung; lokale Konten melden sich weiter an.
   - Geändert in 4.55.4: Eine abgelehnte Anmeldung dauert ungefähr gleich lange, ob es den Namen im Verzeichnis gibt oder nicht. Das Verzeichnis bekommt dadurch keine zusätzlichen Anfragen.
   - Geändert in 4.55.5: Gelungene Anmeldungen zählen nicht mehr zur Grenze je Verzeichniseintrag.
+  - Geändert in 4.55.7: Ein anderer Server, ein anderes Dienstkonto und eine geänderte Verschlüsselung, Zertifikatsprüfung oder Zertifizierungsstelle verlangen das Kennwort des Dienstkontos neu, oder das gespeicherte wird entfernt.
 
 ### REQ-AUTH-012 Einmalanmeldung per Kerberos
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -201,6 +204,7 @@
   - Zugriffstokens der API und SCIM sind nicht betroffen, sie haben eigene Fristen. „Angemeldet bleiben“ als dauerhafte Ausnahme gibt es nicht.
   - Nach der Abmeldung wird nicht automatisch zum SSO-Anbieter weitergeleitet. Dazu kennzeichnet der Server das Ende wegen Untätigkeit, bis zu eine Stunde lang und nur gegenüber der beendeten Sitzung selbst; das gilt auch im Long-Polling. Dessen eigene Sitzung beendet vibeboard nicht.
   - Eingaben in eingebetteten fremden Inhalten erkennt der Browser nicht; sie zählen nicht als Tätigkeit. Die Regel schützt verlassene Geräte, nicht vor einem veränderten Programm, das Tätigkeit vortäuscht.
+  - Geändert in 4.55.7: Wer einen Einladungs- oder Vorlagenlink öffnet, nachdem die Sitzung endete, kommt nach der Anmeldung dorthin zurück.
 
 ### REQ-AUTH-018 Wechsel der Person im selben Browser
 - **Seit:** 4.36.0 · **Priorität:** Muss · **Status:** umgesetzt

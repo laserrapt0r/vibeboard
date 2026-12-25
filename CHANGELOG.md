@@ -4,6 +4,28 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.55.7] – 2026-12-25
+
+Ergebnis einer Nachprüfung der letzten fünf Versionen.
+
+### Beim Aktualisieren beachten
+- **Anmeldung über Keycloak oder LDAP:** Wer Aussteller-Adresse, Client-ID, LDAP-Server, Dienstkonto, Verschlüsselung oder Zertifikat ändert, trägt das Client-Geheimnis bzw. das Kennwort des Dienstkontos neu ein oder entfernt das gespeicherte im Formular. Bestehende Einrichtungen laufen unverändert weiter.
+
+### Sicherheit
+- Ein gespeichertes Client-Geheimnis oder LDAP-Kennwort geht nie an einen anderen Server als den, für den es eingetragen wurde.
+- Abgebrochene Abrufe von Dateien der Oberfläche belegen auf dem Server keine offenen Dateien mehr.
+- Beim Löschen und bei Tabellen nennt der Server für private Elemente anderer keinen Grund der Ablehnung mehr.
+
+### Behoben
+- **Kommentare:** In längeren Verläufen erscheint die eigene Antwort nicht mehr doppelt. Abgelehnte Texte aus geschlossenen Kommentaren lassen sich nach einem erzwungenen Neuladen kopieren.
+- **Kennwort zurücksetzen:** Ist der Server beim Speichern ausgelastet, bleibt der Link gültig.
+- **Einladungs- und Vorlagenlinks** überstehen die Anmeldung auch, wenn die vorige Sitzung wegen Untätigkeit endete. Nach einer Störung bietet der Vorlagenlink „Erneut versuchen“ an.
+- **E-Mails** zum eigenen Konto kommen auch dann an, wenn sehr viele Meldungen warten.
+- **Papierkorb und Export unter Aufbewahrung:** Lassen sich die letzten Änderungen gerade nicht speichern, bricht der Vorgang mit Meldung ab, statt sie wegzulassen.
+- Unzulässige Kartenfelder und Datumswerte werden auch genannt, wenn zugleich etwas anderes abgelehnt wurde.
+- **Sammelaktionen** nennen bei einem überlasteten Server den Grund statt „Interner Fehler“.
+- **Administration:** Konten mit Adressen wie `name@intranet` lassen sich bearbeiten. Ist die Zwei-Faktor-Pflicht eingeschaltet, können auch über einen Anmeldedienst angemeldete Personen die Sicherheitseinstellungen ändern.
+
 ## [4.55.6] – 2026-12-25
 
 ### Beim Aktualisieren beachten

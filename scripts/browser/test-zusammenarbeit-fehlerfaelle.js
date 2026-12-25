@@ -178,6 +178,13 @@ const net = (p, rule = null) => p.evaluate((rule) => {
   await core(B, (c) => c.app.emit('openComment', 'k1'));
   await B.waitForSelector('.comment-pop textarea');
   await B.type('.comment-pop textarea', 'Ein halber Satz');
+  // Auch ein abgelehnter Beitrag an einem anderen Kommentar gehört zu dem, was nach dem Neuladen kopierbar bleibt
+  ok(await core(B, (c) => {
+    c.app.emit('commentsRefused', { ops: [{ op: 'comment', action: 'add', id: 'k2', key: 'x', x: 500, y: 400, text: 'Abgelehnter Beitrag' }] });
+    const list = [];
+    c.app.emit('drafts', list);
+    return list.includes('Abgelehnter Beitrag');
+  }), 'Abgelehnte Beiträge aus geschlossenen Kommentaren zählen mit');
   // Hinweise ab dem Seitenstart mitschreiben: Eine spätere Meldung ersetzt den Knopf im gemeinsamen Hinweisfeld
   await B.evaluateOnNewDocument(() => {
     window.seenButtons = [];

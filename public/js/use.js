@@ -35,12 +35,14 @@ function show(title, ...content) {
 }
 const home = () => h('a', { class: 'btn block', href: '/', onclick: forget }, T('Zur Übersicht'));
 
+const again = () => h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, T('Erneut versuchen'));
+
 async function main() {
   let me;
   try {
     me = (await api('/api/auth/me')).user;
   } catch (e) {
-    if (e.status !== 401) return show(T('Vorlage übernehmen'), h('p', { class: 'form-error', role: 'alert' }, e.message));
+    if (e.status !== 401) return show(T('Vorlage übernehmen'), h('p', { class: 'form-error', role: 'alert' }, e.message), again());
     show(T('Vorlage übernehmen'), h('p', { class: 'muted' }, T('Melde dich mit deinem Konto an. Danach siehst du, um welches Board es geht, und entscheidest, ob du eine Kopie anlegst.')),
       h('a', { class: 'btn primary block', href: '/login?next=%2Fuse' }, T('Anmelden')));
     return card.append(await legalFooter({ newTab: true }));
@@ -50,8 +52,10 @@ async function main() {
   try {
     info = await api('/api/template-links/info', { method: 'POST', body: { token } });
   } catch (e) {
+    // Nur ein ungültiger Link wird vergessen. Nach einer Störung hilft Neuladen.
     if (e.status === 404) forget();
-    return show(T('Vorlage nicht verfügbar'), h('p', { class: 'muted' }, e.message), home());
+    return show(T('Vorlage nicht verfügbar'), h('p', { class: 'muted' }, e.message),
+      e.status === 404 ? null : again(), home());
   }
   const err = h('div', { class: 'form-error hidden', role: 'alert' });
   show(T('Eigene Kopie anlegen?'),

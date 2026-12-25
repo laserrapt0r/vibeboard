@@ -1,5 +1,6 @@
 // Team per Einladungslink und Domain, eigenes Erscheinungsbild und Abmeldung nach Untätigkeit: zwei Personen, Live-Stream und Rückfall-Transport
 const { Client } = require('pg');
+const crypto = require('crypto');
 const { launch, BASE } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
@@ -330,6 +331,20 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
     await until(B, 'abgemeldet zur Anmeldeseite', (id) => location.pathname === '/login' && new URLSearchParams(location.search).get('next')?.startsWith('/board/' + id) && document.body.textContent.includes('weil länger nichts geschehen ist'), id);
     ok((await traces()) === 0, 'danach verrät der Browser nicht mehr, auf welchen Boards die Person war');
   }
+
+  // Einladungslink nach beendeter Sitzung: Die Kennung übersteht die Anmeldung
+  const token = 'einladung-nach-untaetigkeit-0001';
+  await db.query(`INSERT INTO team_links (team_id, token_hash, created_by, expires_at, max_uses) SELECT $1, $2, user_id, now() + interval '1 day', 5 FROM team_members WHERE team_id = $1 AND role IN ('owner', 'admin') LIMIT 1`, [team, crypto.createHash('sha256').update(token).digest('hex')]);
+  await login(B, ...BEN);
+  await B.goto('about:blank');
+  await age(ben, 6);
+  ok(await swept(), 'Sitzung wegen Untätigkeit beendet');
+  await B.goto(BASE + '/join#' + token, { waitUntil: 'load' });
+  await until(B, 'zur Anmeldung mit Rückweg', () => location.pathname === '/login' && new URLSearchParams(location.search).get('next') === '/join' && !!document.querySelector('input[type=password]'));
+  await B.type('input[autocomplete=username]', BEN[0]);
+  await B.type('input[type=password]', BEN[1]);
+  await B.keyboard.press('Enter');
+  await until(B, 'danach erscheint die Einladung', () => document.body.textContent.includes('Team „Werkstatt“ beitreten?'));
 
   // Dasselbe ohne Leerlaufregel: Ben ist einfach nicht mehr angemeldet
   await settings({ security: { idleMinutes: 0 }, collab: { teamLinks: false } });

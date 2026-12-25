@@ -1657,6 +1657,8 @@ app.on('commentsRefused', ({ ops, error }) => {
     openComment(other.id);
   } });
 });
+// Falls die Seite neu laden muss (collab.js)
+app.on('drafts', (list) => list.push(...[...refusedDrafts.values()].flat().map((d) => d.text)));
 // Angefangenes im offenen Kommentar aufheben, bis er wieder geöffnet wird
 function setAside() {
   const pop = commentPop;

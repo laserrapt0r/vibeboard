@@ -27,6 +27,22 @@ const get = (port, headers) => new Promise((resolve, reject) => http.get({ port,
 }).on('error', reject));
 
 (async () => {
+  /* ---- Statische Dateien: Ein abgebrochener Abruf lässt keine Datei offen ---- */
+  {
+    const fs = require('fs'), path = require('path'), { serveStatic } = require('../lib/http');
+    const root = path.join(__dirname, '..', 'public'), name = 'js/core.js', size = fs.statSync(path.join(root, name)).size;
+    const server = http.createServer((req, res) => serveStatic(res, root, req.url));
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const { port } = server.address();
+    const open = () => fs.readdirSync('/proc/self/fd').filter((n) => { try { return fs.readlinkSync('/proc/self/fd/' + n).endsWith(name); } catch { return false; } }).length;
+    await Promise.all(Array.from({ length: 20 }, () => new Promise((done) => http.get({ port, path: '/' + name, agent: false }, (res) => res.once('data', () => { res.destroy(); done(); })).on('error', done))));
+    for (const end = Date.now() + 5000; open() && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(open(), 0, 'Dateien nach Abbruch noch offen');
+    const whole = await new Promise((ok, no) => http.get({ port, path: '/' + name, agent: false }, (res) => { let n = 0; res.on('data', (d) => (n += d.length)); res.on('end', () => ok(n)); }).on('error', no));
+    assert.strictEqual(whole, size, 'ganze Datei kommt weiter an');
+    server.close();
+  }
+
   /* ---- Teilbereiche ---- */
   {
     const cases = [['bytes=0-', { from: 0, to: 99 }], ['bytes=10-19', { from: 10, to: 19 }], ['bytes=90-500', { from: 90, to: 99 }], ['bytes=-10', { from: 90, to: 99 }], ['bytes=-500', { from: 0, to: 99 }], ['bytes=100-', 'bad'], ['bytes=-0', 'bad'],

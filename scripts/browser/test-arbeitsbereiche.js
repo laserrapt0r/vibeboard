@@ -72,7 +72,11 @@ const waitSections = (p, want) => until(p, (w) => JSON.stringify([...document.qu
 
   // Hineinlegen: Vorher steht da, wer Zugriff bekommt
   const putIn = async (id) => {
-    await press(A, 'add-board');
+    // Zeichnet die Seite zwischen Fokus und Eingabetaste neu, geht der Druck ins Leere: dann noch einmal
+    for (let i = 0; i < 5 && !(await A.$('#ws-pick')); i++) {
+      await press(A, 'add-board');
+      await A.waitForSelector('#ws-pick', { timeout: 5000 }).catch(() => {});
+    }
     await A.waitForSelector('#ws-pick');
     await A.select('#ws-pick', id);
     await topButton(A, 'Weiter');

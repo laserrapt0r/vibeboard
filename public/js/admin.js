@@ -705,13 +705,13 @@ async function signin() {
   const o = {
     enabled: box(oidc.enabled), label: text(oidc.label, { maxlength: 40 }), issuer: text(oidc.issuer, { placeholder: 'https://sso.example.org/realms/firma' }), clientId: text(oidc.clientId),
     clientSecret: h('input', { type: 'password', autocomplete: 'new-password', placeholder: secretHint(oidc, oidc.hasSecret) }),
-    scopes: text(oidc.scopes), requiredRole: text(oidc.requiredRole), adminRole: text(oidc.adminRole), trustUnverifiedEmail: box(oidc.trustUnverifiedEmail),
+    clearSecret: box(false), scopes: text(oidc.scopes), requiredRole: text(oidc.requiredRole), adminRole: text(oidc.adminRole), trustUnverifiedEmail: box(oidc.trustUnverifiedEmail),
   };
   const l = {
     enabled: box(ldap.enabled), url: text(ldap.url, { placeholder: 'ldaps://dc.example.org:636' }), startTls: box(ldap.startTls), rejectUnauthorized: box(ldap.rejectUnauthorized),
     caCert: h('textarea', { rows: 3, spellcheck: 'false', placeholder: '-----BEGIN CERTIFICATE-----' }, ldap.caCert),
     bindDn: text(ldap.bindDn, { placeholder: 'CN=vibeboard,OU=Dienste,DC=example,DC=org' }),
-    bindPassword: h('input', { type: 'password', autocomplete: 'new-password', placeholder: secretHint(ldap, ldap.hasPassword) }),
+    bindPassword: h('input', { type: 'password', autocomplete: 'new-password', placeholder: secretHint(ldap, ldap.hasPassword) }), clearPassword: box(false),
     baseDn: text(ldap.baseDn, { placeholder: 'DC=example,DC=org' }), userFilter: h('textarea', { rows: 3, spellcheck: 'false' }, ldap.userFilter),
     attrId: text(ldap.attrId), attrLogin: text(ldap.attrLogin), attrEmail: text(ldap.attrEmail), attrName: text(ldap.attrName), attrGroups: text(ldap.attrGroups),
     nestedGroups: box(ldap.nestedGroups), requiredGroup: text(ldap.requiredGroup), adminGroup: text(ldap.adminGroup),
@@ -748,6 +748,7 @@ async function signin() {
     h('label', { class: 'check' }, o.enabled, T('Anmeldung über Keycloak einschalten')),
     h('p', { class: 'muted small' }, T`Client in Keycloak mit Standard Flow anlegen. Gültige Weiterleitung: ${(location.origin)}/api/auth/oidc/callback · nach der Abmeldung: ${location.origin}/login`),
     adField(T('Aussteller-Adresse (Issuer)'), o.issuer), h('div', { class: 'form-row' }, adField(T('Client-ID'), o.clientId), adField(T('Client-Geheimnis'), o.clientSecret)),
+    oidc.hasSecret || oidc.lost ? h('label', { class: 'check' }, o.clearSecret, T('Gespeichertes Client-Geheimnis entfernen')) : null,
     h('div', { class: 'form-row' }, adField(T('Text auf der Schaltfläche'), o.label), adField(T('Scopes'), o.scopes)),
     h('div', { class: 'form-row' }, adField(T('Nötige Rolle oder Gruppe (optional)'), o.requiredRole), adField(T('Rolle oder Gruppe für Adminrechte (optional)'), o.adminRole)),
     h('label', { class: 'check' }, o.trustUnverifiedEmail, T('E-Mail-Adressen auch ohne Bestätigungsvermerk vertrauen')),
@@ -760,6 +761,7 @@ async function signin() {
     h('label', { class: 'check' }, l.startTls, T('StartTLS verwenden')), h('label', { class: 'check' }, l.rejectUnauthorized, T('Serverzertifikat prüfen')),
     adField(T('Eigene Zertifizierungsstelle (PEM, optional)'), l.caCert),
     h('div', { class: 'form-row' }, adField(T('Dienstkonto (Bind-DN)'), l.bindDn), adField(T('Kennwort des Dienstkontos'), l.bindPassword)),
+    ldap.hasPassword || ldap.lost ? h('label', { class: 'check' }, l.clearPassword, T('Gespeichertes Kennwort entfernen')) : null,
     adField(T('Suchbasis (Base-DN)'), l.baseDn), adField(T('Suchfilter'), l.userFilter, T('{login} wird durch die Eingabe ersetzt. Vorbelegt: Personen, keine deaktivierten Konten.')),
     h('div', { class: 'form-row' }, adField(T('Dauerhafte Kennung'), l.attrId), adField(T('Anmeldename'), l.attrLogin)),
     h('div', { class: 'form-row' }, adField(T('E-Mail-Adresse'), l.attrEmail), adField(T('Anzeigename'), l.attrName)),

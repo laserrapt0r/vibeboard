@@ -65,7 +65,19 @@ module.exports = async function credentialCases() {
   await m.settings.update('smtp', { from: 'neu@example.org' });
   await assert.rejects(m.settings.update('smtp', { host: 'neu.example.org' }), /Kennwort neu/);
   await m.settings.update('oidc', { clientSecret: MARK });
+  // Gespeichertes gilt nur für die Stelle, für die es eingetragen wurde. Bis dahin war beim Anmeldedienst keine eingetragen.
+  await m.settings.update('oidc', { issuer: 'https://sso.example.org' });
+  for (const [section, patch, why] of [['oidc', { issuer: 'https://neu.example.org' }, /Client-Geheimnis neu/], ['oidc', { clientId: 'neu' }, /Client-Geheimnis neu/],
+    ['ldap', { url: 'ldap://127.0.0.1:10' }, /Kennwort neu/], ['ldap', { bindDn: 'cn=neu' }, /Kennwort neu/], ['ldap', { rejectUnauthorized: false }, /Kennwort neu/]]) {
+    await assert.rejects(m.settings.update(section, patch), why, JSON.stringify(patch));
+  }
+  await m.settings.update('ldap', { baseDn: 'dc=example', url: 'ldap://127.0.0.1:9' });
   await intact('nach dem Ändern');
+  // Ohne Adresse entfällt es, statt später an die nächste zu gehen
+  await m.settings.update('oidc', { issuer: '' });
+  await m.settings.update('oidc', { issuer: 'https://neu.example.org' });
+  assert.strictEqual((await m.settings.get()).oidc.clientSecret, '', 'Geheimnis überlebt das Leeren der Adresse');
+  await m.settings.update('oidc', { issuer: '', clientSecret: MARK });
   assert.ok(!JSON.stringify(await m.settings.forAdmin()).includes(MARK), 'Geheimnis an die Oberfläche');
   // An eine andere Stelle kopiert, lässt es sich nicht öffnen
   const other = await hook(m.credentials, 'https://andere.example.org/');

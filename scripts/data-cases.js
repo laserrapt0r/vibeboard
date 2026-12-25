@@ -428,6 +428,12 @@ async function linkCases() {
     const link = await auth.createToken(1, purpose, hours), { expires_at: end } = tokens.get(auth.sha256(link));
     assert.strictEqual((await post('/api/auth/reset', { token: link, password: 'kurz' })).status, 400);
     assert.strictEqual(+tokens.get(auth.sha256(link)).expires_at, +end, `${purpose}: Frist`);
+    // Ist der Server gerade ausgelastet, gilt der Link ebenso weiter
+    const compute = auth.hashPassword;
+    auth.hashPassword = async () => { throw Object.assign(new Error('Andrang'), { status: 429 }); };
+    assert.strictEqual((await post('/api/auth/reset', { token: link, password: 'Ganz-neues-Kennwort-2026' })).status, 429);
+    auth.hashPassword = compute;
+    assert.ok(tokens.has(auth.sha256(link)), `${purpose}: Link nach Andrang`);
     const both = await Promise.all([1, 2].map(() => post('/api/auth/reset', { token: link, password: 'Ganz-neues-Kennwort-2026' })));
     assert.deepStrictEqual(both.map((r) => r.status).sort(), [200, 400], `${purpose}: einmal`);
   }

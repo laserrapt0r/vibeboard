@@ -564,11 +564,38 @@ async function open(port, b, user, raw) {
     }
   }
 
+  /* ---- Export unter Aufbewahrung: nur mit gespeichertem Stand; was die Datenbank endgültig ablehnt, wird genannt ---- */
+  {
+    const { saved } = require('../lib/legal-export'), b = board([sticky('neu')]), was = [db.tx, db.query];
+    const failing = (e) => {
+      b.dirty.add('neu');
+      db.tx = async () => {
+        throw e;
+      };
+      db.query = async (sql, ...a) => {
+        if (/INTO elements/.test(sql)) throw e;
+        return was[1](sql, ...a);
+      };
+    };
+    try {
+      failing(new Error('Verbindung weg'));
+      await assert.rejects(saved(b.id), (e) => e.status === 503);
+      failing(Object.assign(new Error('ungültig'), { code: '22P05' }));
+      assert.deepStrictEqual(await saved(b.id), ['neu'], 'endgültig abgelehnt');
+    } finally {
+      [db.tx, db.query] = was;
+      b.removed = true;
+      boards.cache.delete(b.id);
+    }
+    assert.deepStrictEqual(await saved(b.id), [], 'nicht geladen');
+  }
+
   /* ---- Gedächtnis der Pakete: begrenzt ---- */
   {
     for (let i = 0; i < 500; i++) opsSeen.begin('brettX', '1', 'p' + i).done(opsSeen.noteOf({ seq: i, gone: ['a'] }));
     assert.ok(!opsSeen.find('brettX', '1', 'p0') && opsSeen.find('brettX', '1', 'p499').note.seq === 499, 'die neuesten bleiben');
     assert.ok(opsSeen.size().entries <= opsSeen.PER_PERSON + 20);
+    assert.deepStrictEqual([{ refused: 2 }, { blocked: 'x' }, {}].map((x) => opsSeen.noteOf({ seq: 1, ...x }).refused), [true, true, false], 'Ablehnung bleibt gemerkt');
     const open2 = Array.from({ length: 300 }, (_, i) => opsSeen.begin('brettY', '1', 'q' + i));
     assert.ok(open2.includes(null) && open2[0], 'laufende sind je Person begrenzt');
     open2.forEach((x) => x?.failed());

@@ -43,12 +43,14 @@ const openTeam = (id) => {
   location.href = '/';
 };
 
+const again = () => h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, T('Erneut versuchen'));
+
 async function main() {
   let me;
   try {
     me = (await api('/api/auth/me')).user;
   } catch (e) {
-    if (e.status !== 401) return show(T('Team beitreten'), h('p', { class: 'form-error', role: 'alert' }, e.message));
+    if (e.status !== 401) return show(T('Team beitreten'), h('p', { class: 'form-error', role: 'alert' }, e.message), again());
     show(T('Einladung in ein Team'), h('p', { class: 'muted' }, T('Melde dich mit deinem Konto an. Danach siehst du, um welches Team es geht, und entscheidest, ob du beitrittst.')),
       h('a', { class: 'btn primary block', href: '/login?next=%2Fjoin' }, T('Anmelden')));
     return card.append(await legalFooter({ newTab: true }));
@@ -61,7 +63,7 @@ async function main() {
     // Nur ein ungültiger Link wird vergessen. Nach einer Störung hilft Neuladen.
     if (e.status === 404) forget();
     return show(T('Beitritt nicht möglich'), h('p', { class: 'muted' }, e.message),
-      e.status === 404 ? null : h('button', { type: 'button', class: 'btn primary block', onclick: () => location.reload() }, T('Erneut versuchen')), home());
+      e.status === 404 ? null : again(), home());
   }
   if (info.member) {
     forget();

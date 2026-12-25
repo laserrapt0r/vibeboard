@@ -115,6 +115,7 @@
   - Höchstens 50.000 Elemente und 300 MB, wie beim Duplizieren von Ordnern ([REQ-BOARD-029](08-boards-teilen.md)). Ein größeres Board wird abgelehnt, ohne eine Kopie zu zählen.
   - Höchstens 20 Kopien je Stunde und Person. Ungültige, abgelaufene, aufgebrauchte und widerrufene Links erhalten dieselbe Antwort.
   - Erstellen, Widerrufen und Kopieren stehen im Sicherheitsprotokoll. Wer eine Kopie anlegt, erfährt die Person, die den Link erstellt hat, nicht; sie sieht nur die Anzahl.
+  - Geändert in 4.55.7: Nach einer Störung bietet die Seite „Erneut versuchen“ an, statt den Link zu verwerfen.
 
 ### REQ-TPL-014 Layout-Bausteine
 - **Seit:** 4.42.0 · **Priorität:** Kann · **Status:** umgesetzt
