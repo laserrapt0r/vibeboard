@@ -49,8 +49,12 @@ confirm their identity instead, which is valid for 15 minutes:
 
 - **Keycloak / OpenID Connect:** vibeboard sends them to the provider with `prompt=login` and `max_age=0`, and the ID token
   must contain a recent `auth_time`. Keycloak does this by default. A provider that leaves out `auth_time` can't be used to
-  confirm; people then see a message and the server log says so. Signing in still works.
+  confirm; people then see a message, and the server log and the
+  administration overview say so (until the next restart). They can't create access tokens or set up two-factor sign-in, and
+  signing in again doesn't help: configure the provider to send `auth_time`. Signing in still works.
 - **SAML:** vibeboard sends `ForceAuthn="true"` and checks `AuthnInstant`. This relies on the provider actually asking again.
+  If the provider sends a new name ID every time, the account is recognised by its address, provided addresses from this
+  provider are trusted as verified.
 - **Kerberos:** a ticket doesn't show that anyone is at the keyboard. With LDAP enabled, people sign out and sign in with
   username and password. Without LDAP a new sign-in is enough.
 
@@ -116,8 +120,8 @@ attribute, or remove the default `role_list` scope from the client before adding
 **Addresses from this provider are verified** decides whether an address from SAML may link an existing account, create a new
 one or redeem invitations. Turn it on only if nobody can enter an unverified address of their own at the provider. While it
 is off, only people whose account is already linked to SAML can sign in. It is off for new setups. If SAML was already
-enabled when you upgraded to 4.55.4, addresses stay trusted as before and the administration shows a notice until you have
-checked the setting and saved it.
+enabled when you upgraded to 4.55.4, addresses stay trusted as before and the administration shows a notice until you
+confirm it there or turn the setting off.
 
 Responses may be up to 768 KB (Base64). That is enough for about 2,500 groups; if your provider sends more, limit the groups it includes.
 Encrypted assertions are not supported.
@@ -171,7 +175,8 @@ With LDAP enabled, address, name and groups come from the directory and Kerberos
 The entry must match your search filter, and its *Username* attribute must equal the account name in the ticket
 (`anna` for `anna@EXAMPLE.ORG`). A matching e-mail address alone is not enough. If you changed that attribute to one that
 holds something else, such as the e-mail address, set it back to `sAMAccountName` or `uid`. If the attribute's name ends in
-`PrincipalName`, for example `userPrincipalName`, it is compared with the whole principal. If nobody can sign in with
+`PrincipalName`, for example `userPrincipalName`, it is compared with the whole principal. If the suffix of your UPNs differs
+from the realm (`anna@example.org` with realm `AD.EXAMPLE.LOCAL`), use `sAMAccountName` instead. If nobody can sign in with
 Kerberos after upgrading to 4.55.4, check this field; the server log names it.
 Without LDAP you must enter an e-mail domain. The address is then `<user>@<domain>` and must really be that person's
 mailbox, because accounts and invitations are matched by it. Groups are not available.

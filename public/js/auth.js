@@ -204,7 +204,13 @@ async function renderRegister() {
 async function renderVerify() {
   if (!linkToken) return shell(T('Link unvollständig'), T('Bitte öffne den Link aus der E-Mail vollständig.'), toLogin());
   shell(T('E-Mail wird bestätigt …'), null);
-  const info = await api('/api/auth/verify/info', { method: 'POST', body: { token: linkToken } }).catch(() => null);
+  let info;
+  try {
+    info = await api('/api/auth/verify/info', { method: 'POST', body: { token: linkToken } });
+  } catch (ex) {
+    // Ungültiger Link: weiter, das Bestätigen nennt den Grund. Sonst ist offen, worum es geht, und abgeschickt wird nichts.
+    if (ex.status !== 404) return shell(T('Bestätigung nicht möglich'), ex.message, h('button', { type: 'button', class: 'btn primary block', onclick: renderVerify }, T('Erneut versuchen')));
+  }
   if (info?.change) return askChange(info);
   sendVerify();
 }

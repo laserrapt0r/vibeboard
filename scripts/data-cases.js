@@ -488,7 +488,7 @@ async function providerCases() {
     return Response.json({ id_token: `${body}.${crypto.sign('sha256', Buffer.from(body), key.privateKey).toString('base64url')}` });
   };
   identity.resolve = async (_req, id) => db.rows.get(Number(id.externalId));
-  identity.ownerOf = async (id) => id.externalId;
+  db.on(/^SELECT user_id FROM user_identities/, (p) => [{ user_id: Number(p[1]) }]);
   const cookies = (r) => [].concat(r.headers['set-cookie'] || []), jar = (list) => list.map((c) => c.split(';')[0]).join('; ');
   const get = (path, cookie) => request(sso.get(`GET ${path.split('?')[0]}`), { method: 'GET', secure: true, headers: { cookie: cookie || '' }, rest: [{ url: new URL(path, 'https://board.example') }] });
   const back = (began, cookie, claims) => {
@@ -538,10 +538,20 @@ async function providerCases() {
       assert.ok(!session(r), 'keine neue Sitzung');
       return r.headers.location;
     };
+    const { silentProviders } = real('lib/routes/sso.js');
+    assert.deepStrictEqual(silentProviders(), []);
     assert.strictEqual(await confirm({ sub: '1' }), '/?confirm=stale', 'ohne auth_time');
+    assert.deepStrictEqual(silentProviders(), ['oidc'], 'die Administration erfährt davon');
     assert.strictEqual(await confirm({ sub: '1', auth_time: seconds() - 600 }), '/?confirm=stale');
+    assert.deepStrictEqual(silentProviders(), []);
+    // Die Uhr des Anbieters geht nach: Verglichen wird innerhalb des Tokens
+    assert.strictEqual(await confirm({ sub: '1', iat: seconds() - 200, auth_time: seconds() - 800 }), '/?confirm=stale');
+    assert.strictEqual(await stale(mine), 'sso');
+    assert.strictEqual(await stale(await enterWith({ iat: seconds() - 200, auth_time: seconds() - 201 })), null);
+    assert.strictEqual(await confirm({ sub: '1', iat: seconds() + 50, auth_time: seconds() - 60 }), '/?confirm=stale', 'die Uhr geht vor');
     assert.strictEqual(await confirm({ sub: '2', auth_time: seconds() }), '/?confirm=other');
     assert.strictEqual(await stale(mine), 'sso');
+    assert.strictEqual(await confirm({ sub: '1', iat: seconds() - 200, auth_time: seconds() - 201 }), '/?confirm=ok');
     assert.strictEqual(await confirm({ sub: '1', auth_time: seconds() }), '/?confirm=ok');
     assert.strictEqual(await stale(mine), null);
     assert.strictEqual((await get('/api/auth/confirm')).headers.location, '/login', 'ohne Sitzung');
@@ -700,8 +710,15 @@ async function settingsCases() {
   assert.deepStrictEqual(await trust({ enabled: false }), [false, false]);
   assert.deepStrictEqual(await trust({ enabled: true, trustEmail: false }), [false, false]);
   assert.deepStrictEqual(await trust({ enabled: true, buttonLabel: 'Alt' }), [true, true]);
-  await settings.update('saml', { enabled: false, trustEmail: true });
-  assert.deepStrictEqual([stored.get('saml').trustEmail, 'assumed' in stored.get('saml'), (await settings.get()).saml.assumed], [true, false, undefined], 'entschieden');
+  const saved = async (patch) => {
+    await settings.update('saml', patch);
+    return trust(stored.get('saml'));
+  };
+  assert.deepStrictEqual(await saved({ enabled: false, label: 'Neu', trustEmail: true }), [true, true], 'nur mitgespeichert');
+  assert.deepStrictEqual(await saved({ trustChecked: true }), [true, false], 'ausdrücklich bestätigt');
+  assert.deepStrictEqual(await trust({ enabled: true, entryPoint: 'https://idp.example', idpCert: 'BEGIN CERTIFICATE' }), [true, true]);
+  assert.deepStrictEqual(await saved({ trustEmail: false }), [false, false], 'ausgeschaltet');
+  assert.deepStrictEqual(await saved({ trustEmail: true }), [true, false]);
   // Während gespeichert wird, liest jede Transaktion den bisherigen Stand, ohne eine zweite Verbindung zu brauchen
   db.outside.length = 0;
   await Promise.all([settings.update('general', { siteName: 'Neu' }), ...[1, 2, 3, 4, 5].map((n) => sleep(n).then(() => db.tx(async () => settings.get())))]);

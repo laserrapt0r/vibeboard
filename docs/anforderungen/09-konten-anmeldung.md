@@ -153,7 +153,7 @@
   - Für Verknüpfung und Notzugang gilt REQ-AUTH-013.
   - Geändert in 4.55.3: Antworten des Anmeldedienstes sind in Größe und Umfang begrenzt und werden in einem eigenen Prozess mit Grenzen für Zeit und Speicher geprüft. An den Prüfungen selbst (Signatur, Zuordnung zur Anfrage, Frist, Wiederholung) ändert das nichts. Eine Antwort gilt nur in dem Browser, der die Anmeldung begonnen hat.
   - Geändert in 4.55.3: Antworten prüft ein eigener Prozess, eine nach der anderen; er bleibt für die nächsten bereit und wird bei Zeitüberschreitung ersetzt. Melden sich zu viele zugleich an, zeigt der Server das an, ohne einen Fehlversuch zu vermerken. Die begonnene Anmeldung bleibt dabei gültig, Neuladen genügt.
-  - Geändert in 4.55.4: Die Einstellung „Adressen dieses Anbieters sind bestätigt“ entscheidet, ob über eine Adresse aus SAML Konten verknüpft oder angelegt und Einladungen eingelöst werden. Neu eingerichtet ist sie aus. War SAML beim Aktualisieren schon eingeschaltet, bleibt es beim bisherigen Verhalten; die Administration sieht einen Hinweis, bis sie die Einstellung gespeichert hat.
+  - Geändert in 4.55.4: Die Einstellung „Adressen dieses Anbieters sind bestätigt“ entscheidet, ob über eine Adresse aus SAML Konten verknüpft oder angelegt und Einladungen eingelöst werden. Neu eingerichtet ist sie aus. War SAML beim Aktualisieren schon eingeschaltet, bleibt es beim bisherigen Verhalten; die Administration sieht einen Hinweis, bis sie die Einstellung ausschaltet oder ausdrücklich bestätigt.
 
 ### REQ-AUTH-015 Konten über SCIM verwalten
 - **Seit:** 4.4.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -180,7 +180,7 @@
   - Abgelaufene Tokens werden 30 Tage nach Ablauf gelöscht.
   - Geändert in 4.55.1: Wird ein Konto extern verwaltet oder die lokale Anmeldung auf die Administration beschränkt, gelten vorhandene Tokens höchstens noch 30 Tage.
   - Geändert in 4.55.1: Zugriffstokens von Administratoren ohne vorgeschriebenen zweiten Faktor haben nur die Rechte eines gewöhnlichen Kontos.
-  - Geändert in 4.55.4: Bei Konten ohne nutzbares lokales Kennwort zählt nicht mehr, wann die Sitzung entstand, sondern wann die Person sich zuletzt selbst ausgewiesen hat. Wer über Keycloak oder SAML angemeldet ist, bestätigt das beim Anmeldedienst; nennt Keycloak schon bei der Anmeldung eine frische Eingabe, entfällt das. Bei Kerberos mit LDAP meldet man sich dafür mit Kennwort an, ohne LDAP zählt weiter die neue Anmeldung. Dasselbe gilt für neue E-Mail-Adresse und Zwei-Faktor-Anmeldung.
+  - Geändert in 4.55.4: Bei Konten ohne nutzbares lokales Kennwort zählt nicht mehr, wann die Sitzung entstand, sondern wann die Person sich zuletzt selbst ausgewiesen hat. Wer über Keycloak oder SAML angemeldet ist, bestätigt das beim Anmeldedienst; nennt Keycloak schon bei der Anmeldung eine frische Eingabe, entfällt das. Nennt ein Anbieter nie, wann sich jemand ausgewiesen hat, ist das Bestätigen nicht möglich; die Administration sieht dann einen Hinweis. Bei Kerberos mit LDAP meldet man sich dafür mit Kennwort an, ohne LDAP zählt weiter die neue Anmeldung. Dasselbe gilt für neue E-Mail-Adresse und Zwei-Faktor-Anmeldung.
 
 ### REQ-AUTH-017 Abmeldung nach Untätigkeit
 - **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt

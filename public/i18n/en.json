@@ -7050,8 +7050,10 @@
 "Beim Anmeldedienst ist ein anderes Konto angemeldet als hier.": "A different account is signed in at the sign-in service than here.",
 "Die Bestätigung beim Anmeldedienst ist fehlgeschlagen. Bitte versuche es noch einmal.": "Confirming with the sign-in service failed. Please try again.",
 "Adressen dieses Anbieters sind bestätigt": "Addresses from this provider are verified",
-"Adressen gelten als bestätigt": "Addresses count as verified",
 "Einschalten, wenn beim Anbieter niemand eine ungeprüfte Adresse eintragen kann: Darüber werden Konten verknüpft und Einladungen eingelöst. Ist es aus, kann sich nur anmelden, wessen Konto schon mit SAML verknüpft ist.": "Turn this on if nobody can enter an unverified address at the provider: accounts are linked and invitations redeemed by address. While it is off, only people whose account is already linked to SAML can sign in.",
-"Dieser Schalter ist neu. Weil SAML hier schon eingeschaltet war, gelten Adressen wie bisher als bestätigt. Bitte prüfe, ob das stimmt, und speichere.": "This switch is new. Because SAML was already on here, addresses count as verified as before. Please check that this is true, then save.",
-"🔐 SAML: Bitte prüfe, ob die Adressen deines Anbieters bestätigt sind. Bis dahin gelten sie wie bisher als bestätigt →": "🔐 SAML: please check whether your provider’s addresses are verified. Until then they count as verified, as before →"
+"🔐 SAML: Bitte prüfe, ob die Adressen deines Anbieters bestätigt sind. Bis dahin gelten sie wie bisher als bestätigt →": "🔐 SAML: please check whether your provider’s addresses are verified. Until then they count as verified, as before →",
+"Dieser Schalter ist neu. Weil SAML hier schon eingeschaltet war, gelten Adressen wie bisher als bestätigt. Bitte prüfe, ob das stimmt. Wenn nicht, schalte ihn aus und speichere.": "This switch is new. Because SAML was already on here, addresses count as verified as before. Please check that this is true. If not, turn it off and save.",
+"Geprüft: Die Adressen sind bestätigt": "Checked: the addresses are verified",
+"🔐 {0}: Der Anmeldedienst nennt nicht, wann sich jemand zuletzt ausgewiesen hat (auth_time). Konten ohne lokales Kennwort können deshalb keine Zugriffstokens anlegen und keine Zwei-Faktor-Anmeldung einrichten →": "🔐 {0}: the sign-in service doesn’t report when someone last signed in there (auth_time). Accounts without a local password therefore can’t create access tokens or set up two-factor sign-in →",
+"Bestätigung nicht möglich": "Confirmation not possible"
 }

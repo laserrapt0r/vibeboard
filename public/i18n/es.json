@@ -7050,8 +7050,10 @@
 "Beim Anmeldedienst ist ein anderes Konto angemeldet als hier.": "En el servicio de inicio de sesión hay una cuenta distinta a la de aquí.",
 "Die Bestätigung beim Anmeldedienst ist fehlgeschlagen. Bitte versuche es noch einmal.": "La confirmación en el servicio de inicio de sesión ha fallado. Inténtalo de nuevo.",
 "Adressen dieses Anbieters sind bestätigt": "Las direcciones de este proveedor están verificadas",
-"Adressen gelten als bestätigt": "Las direcciones se consideran verificadas",
 "Einschalten, wenn beim Anbieter niemand eine ungeprüfte Adresse eintragen kann: Darüber werden Konten verknüpft und Einladungen eingelöst. Ist es aus, kann sich nur anmelden, wessen Konto schon mit SAML verknüpft ist.": "Actívalo si en el proveedor nadie puede introducir una dirección sin verificar: a través de ella se vinculan cuentas y se canjean invitaciones. Si está desactivado, solo pueden iniciar sesión las personas cuya cuenta ya está vinculada a SAML.",
-"Dieser Schalter ist neu. Weil SAML hier schon eingeschaltet war, gelten Adressen wie bisher als bestätigt. Bitte prüfe, ob das stimmt, und speichere.": "Esta opción es nueva. Como SAML ya estaba activado aquí, las direcciones se consideran verificadas como hasta ahora. Comprueba que sea correcto y guarda.",
-"🔐 SAML: Bitte prüfe, ob die Adressen deines Anbieters bestätigt sind. Bis dahin gelten sie wie bisher als bestätigt →": "🔐 SAML: comprueba si las direcciones de tu proveedor están verificadas. Hasta entonces se consideran verificadas, como antes →"
+"🔐 SAML: Bitte prüfe, ob die Adressen deines Anbieters bestätigt sind. Bis dahin gelten sie wie bisher als bestätigt →": "🔐 SAML: comprueba si las direcciones de tu proveedor están verificadas. Hasta entonces se consideran verificadas, como antes →",
+"Dieser Schalter ist neu. Weil SAML hier schon eingeschaltet war, gelten Adressen wie bisher als bestätigt. Bitte prüfe, ob das stimmt. Wenn nicht, schalte ihn aus und speichere.": "Esta opción es nueva. Como SAML ya estaba activado aquí, las direcciones se consideran verificadas como hasta ahora. Comprueba que sea correcto. Si no lo es, desactívala y guarda.",
+"Geprüft: Die Adressen sind bestätigt": "Comprobado: las direcciones están verificadas",
+"🔐 {0}: Der Anmeldedienst nennt nicht, wann sich jemand zuletzt ausgewiesen hat (auth_time). Konten ohne lokales Kennwort können deshalb keine Zugriffstokens anlegen und keine Zwei-Faktor-Anmeldung einrichten →": "🔐 {0}: el servicio de inicio de sesión no indica cuándo se identificó alguien por última vez (auth_time). Por eso, las cuentas sin contraseña local no pueden crear tokens de acceso ni configurar el inicio de sesión en dos pasos →",
+"Bestätigung nicht möglich": "No se puede confirmar"
 }
