@@ -1,6 +1,6 @@
 // Anmelden (inkl. Zwei-Faktor), Registrieren, E-Mail bestätigen, Kennwort vergessen / zurücksetzen
 import { T } from './i18n.js';
-import { h, append, api, loadPref, applyBrand } from './util.js';
+import { h, append, api, applyBrand } from './util.js';
 import { passwordMeter } from './pwmeter.js';
 import { legalFooter } from './footer.js';
 
@@ -9,7 +9,6 @@ const params = new URLSearchParams(location.search);
 const mode = location.pathname.slice(1) || 'login';
 let config = { siteName: 'vibeboard', registration: 'open', registrationReason: '', passwordMinLength: 12, mailEnabled: false, needsSetup: false, auth: { local: 'all', ldap: false, sso: [], auto: '' } };
 
-if (loadPref('settings', {}).dark) document.body.classList.add('dark');
 
 // Kennungen aus Links gleich aus der Adresse nehmen, damit sie nicht in Verlauf und Referrer stehen bleiben. Die einer Einladung steht hinter #
 // (in Mails bis 4.55.3 noch in der Query) und übersteht im Zustand dieses Eintrags auch das Neuladen.

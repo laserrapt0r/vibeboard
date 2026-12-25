@@ -2495,6 +2495,8 @@ async function boardFollows(people) {
   await owner.json('POST', `${url}/members`, { email: 'viewer@example.org', role: 'viewer', notify: false });
   check((await viewer.json('GET', `${url}/follow`)).follow === false, 'Abo überlebt das Ende der Mitgliedschaft');
   // Häufigkeit der E-Mails im Profil
+  const scheme = async (body) => (await viewer.json('PATCH', '/api/auth/me', body)).user.colorScheme;
+  check((await scheme({})) === null && (await scheme({ colorScheme: 'dark' })) === 'dark' && (await scheme({ colorScheme: 'neon' })) === 'dark' && (await scheme({ bio: '' })) === 'dark' && (await viewer.json('GET', '/api/auth/me')).user.colorScheme === 'dark', 'Profil: Design nicht gespeichert');
   const me = async (body) => (await viewer.json('PATCH', '/api/auth/me', body)).user.changeMail;
   check((await me({})) === 'day' && (await me({ changeMail: 'hour' })) === 'hour' && (await me({ changeMail: 'ständig' })) === 'hour' && (await me({ changeMail: 'day' })) === 'day', 'Abo: E-Mail-Häufigkeit');
   await owner.json('DELETE', url);

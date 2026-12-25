@@ -638,7 +638,7 @@ const template = (p, id) =>
 
   console.log('=== Automatikfarbe im hellen Design');
   await open('Hell');
-  await core(A, (c) => { c.app.settings.dark = false; c.saveSettings(); });
+  await core(A, (c) => { globalThis.ColorScheme.set('light'); c.saveSettings(); });
   await wait(150);
   const dunkel = await mk(A, 'shape', { shape: 'rect', x: 0, y: 0, w: 400, h: 300, fill: '#1a2b4c' });
   await mk(A, 'shape', { shape: 'rect', x: 600, y: 0, w: 400, h: 300, fill: '#ffffff' });

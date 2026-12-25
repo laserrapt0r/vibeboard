@@ -6,7 +6,6 @@ import { legalFooter } from './footer.js';
 
 const KEY = 'vibeboard.use';
 const card = document.getElementById('use');
-if (loadPref('settings', {}).dark) document.body.classList.add('dark');
 
 function takeToken() {
   const fresh = location.hash.slice(1);

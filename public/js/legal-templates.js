@@ -52,7 +52,7 @@ Für die Nutzung ist ein Benutzerkonto erforderlich. Dabei verarbeiten wir:
 - Kennwort (ausschließlich als nicht umkehrbarer Hashwert gespeichert)
 - optional: Schlüssel für die Zwei-Faktor-Anmeldung und gehashte Wiederherstellungscodes
 - Zeitpunkte der Registrierung, der Bestätigung der E-Mail-Adresse und der letzten Anmeldung
-- die gewählte Farbe für Mauszeiger und Avatar sowie Darstellung und Sortierung deiner Board-Übersicht
+- die gewählte Farbe für Mauszeiger und Avatar, das Erscheinungsbild (hell, dunkel oder automatisch) sowie Darstellung und Sortierung deiner Board-Übersicht
 - optional: ein Profilbild und eine Kurzbeschreibung. Beides sehen Personen mit Konto, die ein Board mit dir teilen und dort mindestens kommentieren dürfen. Du kannst es jederzeit im Profil entfernen; mit dem Konto wird es gelöscht.
 
 Zweck ist die Bereitstellung des Kontos und der Funktionen der Anwendung. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Nutzungsverhältnis). Die Daten werden gespeichert, bis das Konto gelöscht wird. Registrierungen, deren E-Mail-Adresse nicht bestätigt wurde, werden nach 14 Tagen automatisch gelöscht.
