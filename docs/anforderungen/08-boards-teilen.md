@@ -98,6 +98,7 @@
   - Geändert in 4.40.0: Ordner lassen sich samt Boards duplizieren ([REQ-BOARD-029](#req-board-029-ordner-samt-boards-duplizieren)).
   - Geändert in 4.46.0: Dazu kommt die Rolle „Extern“ ([REQ-BOARD-031](#req-board-031-externe-teammitglieder)).
   - Geändert in 4.52.0: Teams können Mitglied eines Arbeitsbereichs sein ([REQ-BOARD-036](#req-board-036-arbeitsbereiche)). Mit dem Austritt aus dem Team endet auch dieser Zugriff.
+  - Geändert in 4.55.5: Lehnt der Server eine Team-Freigabe ab, zeigt der Teilen-Dialog wieder die gültige.
 
 ### REQ-BOARD-008 Einladungen in Teams
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -450,6 +451,7 @@
   - Gedruckt oder als PDF gespeichert wird über den Druckdialog, nur wenn die Person Inhalte kopieren darf.
   - Kopien des Boards übernehmen den Text, Verweise zeigen auf die neuen Elemente. In Einbettungen, auf Displays, in Vorlagenlinks und über die API erscheint er nicht.
   - Gespeichert wird nicht, wer etwas geschrieben hat. Kommentare im Notizfeld, Schreibmarken anderer Personen und ein eigener Versionsverlauf sind nicht vorgesehen. Das Wiederherstellen einer Board-Version ändert es nicht.
+  - Geändert in 4.55.5: Was wegen einer Bearbeitungssperre nicht gespeichert werden konnte, geht mit ihrem Ende von selbst hinaus. Vor dem Schließen der Seite fragt der Browser auch während der Sperre nach.
 
 ### REQ-BOARD-036 Arbeitsbereiche
 - **Seit:** 4.52.0 · **Priorität:** Soll · **Status:** umgesetzt

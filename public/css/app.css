@@ -565,7 +565,7 @@ body.dark :is(.own-shape, .own-shape-list, .shape-ghost) img { background: #e9ec
 .comment-card:hover { border-color: var(--accent); }
 .comment-card.resolved { opacity: 0.6; }
 
-.vote-row { display: grid; grid-template-columns: 20px 14px 1fr 70px 26px; gap: 8px; align-items: center; padding: 8px 16px; cursor: pointer; }
+.vote-row { width: 100%; border: 0; background: none; text-align: left; display: grid; grid-template-columns: 20px 14px 1fr 70px 26px; gap: 8px; align-items: center; padding: 8px 16px; cursor: pointer; }
 .vote-row:hover { background: var(--panel-2); }
 .vote-rank { color: var(--muted); font-size: 12px; }
 .vote-swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.1); }

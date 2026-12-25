@@ -9,6 +9,7 @@
   - Bei Ablauf ertönt ein Signal und die Anzeige pulsiert; die letzten 10 Sekunden sind hervorgehoben.
   - Betrachter sehen den Timer, können ihn aber nicht steuern.
   - Geändert in 4.39.0: Der Server übernimmt nur Dauer, Restzeit, Ende, Lauf und Musik, keinen Namen. Musik siehe [REQ-MOD-024](#req-mod-024-musik-zum-timer).
+  - Geändert in 4.55.5: Die Knöpfe am Timer folgen der Moderation ohne Neuladen; sind Werkzeuge vorbehalten, sehen sie nur Moderierende. Signal und Hinweis beim Ablauf bekommen auch Betrachter.
 
 ### REQ-MOD-002 Abstimmungen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -22,6 +23,7 @@
   - Geändert in 4.15.0: Eine eigene Stimme nimmt das Minus neben ihr zurück, ohne Alt oder Umschalt, also auch auf Touch. Mit dem Finger zählt eine Stimme erst beim kurzen Antippen: Langes Drücken und Wischen sind keine Stimme.
   - Geändert in 4.39.0: Fremde Stimmen verlassen den Server während der Abstimmung nicht mehr, auch nicht an Besitzer und Moderation. Nach dem Ende stehen sie im Ergebnis ohne Kennung und je Element nach Größe sortiert. Bereich, Arten, Fertigmeldung und Zustimmung siehe [REQ-MOD-018](#req-mod-018-abstimmung-eingrenzen-und-beenden) und [REQ-MOD-019](#req-mod-019-zustimmen-oder-ablehnen).
   - Geändert in 4.39.0: Mit der Tastatur vergeben + und − am ausgewählten Element eine Stimme oder nehmen sie zurück, auch beim bloßen Ansehen.
+  - Geändert in 4.55.5: „Für mich pausieren“ gilt nur für die laufende Abstimmung. Die Zeilen der Ergebnisliste sind mit der Tastatur erreichbar.
 
 ### REQ-MOD-003 Präsentationsmodus
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -47,6 +49,7 @@
   - Geändert in 4.16.0: Eine Runde kann mehrere Karten nacheinander behandeln: ausgewählte Karten, „Alle ohne Schätzung“ oder „Mehrere Karten wählen …“. Alle sehen den Fortschritt („Karte 2 von 5“). Nach dem Übernehmen geht es von selbst weiter, „Nächste Karte“ überspringt ohne Wert. Der Server prüft die Warteschlange beim Start: nur sichtbare Karten, keine doppelten. Gelöschte Karten verlassen sie. Ist die laufende Karte gelöscht, folgt die nächste.
   - Geändert in 4.16.0: Karten stehen im Menü und in der Warteschlange in Leserichtung (von oben nach unten, dann von links nach rechts).
   - Geändert in 4.16.0: Die Meldung „… hat eine Schätzrunde gestartet“ erscheint nur beim Start, nicht beim Weitergehen zur nächsten Karte, auch wenn die erste Karte gelöscht wurde.
+  - Geändert in 4.55.5: Schätzen andere, bleibt der Tastaturfokus, wo er ist.
 
 ### REQ-MOD-005 Moderationsrechte im Workshop
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -71,6 +74,7 @@
   - Die Leiste zeigt Schritt, Fortschritt und einen Hinweis, was zu tun ist.
   - Geändert in 4.15.0: Eine laufende Retro leitet, wer sie gestartet hat. Andere sehen keine Steuerknöpfe, nur wer leitet; der Server lehnt Schritte, Besprechung, Umfragen und Zufallsauswahl von ihnen ab, außer von Besitzer und Moderierenden. Sind diese alle weg, dürfen Bearbeitende übernehmen.
   - Geändert in 4.15.0: Die Zusammenfassung bietet „Per E-Mail an Beteiligte“ nur mit Mailserver und „An Team-Kanal“ nur auf Team-Boards.
+  - Geändert in 4.55.5: Beginnt eine Retro mit „Sammeln“, startet der Server den privaten Modus (anonym, falls gewählt) zusammen mit dem Ablauf. Beim Besprechen bestimmt er die Themen, ihre Reihenfolge nach allen Stimmen und startet den Timer. Beides hängt nicht mehr an der Geschwindigkeit der Leitung.
 
 ### REQ-MOD-007 Themengruppen und Besprechungsmodus
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -89,6 +93,7 @@
   - Nach dem Auflösen gibt es nur das Ergebnis (Anzahl je Wert, Mittelwert); die Einzelstimmen verwirft der Server. Das Ergebnis wird je Board gespeichert.
   - Der Verlauf zeigt die Ergebnisse dieses Boards und der vorherigen Retros einer Serie (auf die die Person Zugriff hat).
   - Geändert in 4.34.0: Weitere Arten und „Aufs Board“, siehe REQ-MOD-017.
+  - Geändert in 4.55.5: Stimmen andere ab, bleibt der Tastaturfokus im Umfrage-Panel, wo er ist.
 
 ### REQ-MOD-009 Zufallsauswahl und Redereihenfolge
 - **Seit:** 4.1.0 · **Priorität:** Kann · **Status:** umgesetzt

@@ -1341,10 +1341,10 @@ export async function boardPeople({ hint = true } = {}) {
         if (hint) toast(T('Im Inkognito-Modus gibt es keine Personenauswahl, denn sie zeigte, wer neu dazukam.'), 4000);
         return [];
       }
-      peopleCache = { t: Date.now(), list: [] };
+      // Ein Ladefehler heißt nicht, dass es niemanden gibt: Der letzte Stand gilt weiter, und der nächste Aufruf fragt wieder
     }
   }
-  return peopleCache.list;
+  return peopleCache?.list || [];
 }
 app.on('session', (kind) => ['all', 'incognito', 'voting'].includes(kind) && (peopleCache = null));
 app.on('incognito', () => (peopleCache = null));

@@ -39,15 +39,23 @@ export async function loadReviews() {
   }
 }
 
-async function send(run, message) {
+// Liefert, ob es geklappt hat. err: Fehlerzeile eines Dialogs, sonst erscheint die Meldung als Hinweis
+async function send(run, message, err = null) {
   try {
     await run();
-    if (message) toast(message);
-    await loadReviews();
   } catch (e) {
-    toast(e.message, 6000);
+    if (!err) toast(e.message, 6000);
+    else {
+      err.textContent = e.message;
+      err.classList.remove('hidden');
+    }
+    return false;
   }
+  if (message) toast(message);
+  await loadReviews();
+  return true;
 }
+const errorLine = () => h('div', { class: 'form-error hidden', role: 'alert' });
 
 const ROLE_NAME = { owner: T('Besitzer'), editor: T('Bearbeiten'), commenter: T('Kommentieren'), viewer: T('Ansehen') };
 
@@ -58,7 +66,7 @@ export async function requestReview(el) {
   const note = h('textarea', { rows: 3, maxlength: 2000 });
   const due = h('input', { type: 'date' });
   const locked = h('input', { type: 'checkbox' });
-  const err = h('div', { class: 'form-error hidden', role: 'alert' });
+  const err = errorLine();
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     const reviewers = boxes.filter((b) => b.cb.checked).map((b) => b.p.id);
@@ -91,12 +99,14 @@ export async function requestReview(el) {
 
 function decide(r, decision) {
   const comment = h('textarea', { rows: 3, maxlength: 2000, required: !!DECIDED[decision].needsNote });
+  const err = errorLine();
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
-    await send(() => api(`${base()}/${r.id}/decision`, { method: 'POST', body: { decision, comment: comment.value } }), DECIDED[decision].toast);
-    m.close();
+    // Nach einem Fehler bleibt der Dialog offen, damit die Begründung nicht verloren geht
+    if (await send(() => api(`${base()}/${r.id}/decision`, { method: 'POST', body: { decision, comment: comment.value } }), DECIDED[decision].toast, err)) m.close();
   } },
   h('label', {}, DECIDED[decision].label, comment),
+  err,
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')),
     h('button', { type: 'submit', class: 'btn ' + (decision === 'rejected' ? 'danger' : 'primary') }, DECIDED[decision].button)));
   const m = modal(DECIDED[decision].title(r), form);
@@ -107,14 +117,15 @@ function restart(r) {
   const note = h('textarea', { rows: 3, maxlength: 2000 });
   // Eine laufende Frist gilt weiter, solange sie niemand ändert; eine verstrichene entfällt
   const due = h('input', { type: 'date', value: r.due && r.due >= new Date().toISOString().slice(0, 10) ? r.due : '' });
+  const err = errorLine();
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
-    await send(() => api(`${base()}/${r.id}/restart`, { method: 'POST', body: { note: note.value, due: due.value } }), T('Erneut vorgelegt'));
-    m.close();
+    if (await send(() => api(`${base()}/${r.id}/restart`, { method: 'POST', body: { note: note.value, due: due.value } }), T('Erneut vorgelegt'), err)) m.close();
   } },
   h('p', { class: 'muted small' }, T('Die bisherigen Entscheidungen bleiben als frühere Runde sichtbar. Die Prüfenden entscheiden neu.')),
   h('label', {}, T('Hinweis an die Prüfenden (optional)'), note),
   h('label', {}, T('Bis wann (optional)'), due),
+  err,
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Erneut vorlegen'))));
   const m = modal(T`„${r.title || T('Ohne Titel')}“ erneut vorlegen`, form);
   note.focus();

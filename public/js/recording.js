@@ -213,14 +213,16 @@ async function keep(info, blob, filmed, why) {
 /* ================================================================== */
 
 let list = null;
+let listError = ''; // Grund, warum die Liste fehlt; steht einmal im Panel, danach lädt es wieder
 
 async function loadList() {
+  listError = '';
   try {
     list = (await api(`/api/boards/${app.boardId}/recordings`)).recordings;
     return true;
   } catch (e) {
-    list = [];
-    toast(e.message);
+    list = null;
+    listError = e.message;
     return false;
   }
 }
@@ -228,6 +230,11 @@ async function loadList() {
 async function renderPanel(side, close) {
   side.append(h('div', { class: 'side-head' }, h('h3', {}, T('Aufzeichnungen')), h('span', { class: 'spacer' }), close));
   if (canRecord()) side.append(h('div', { class: 'side-actions' }, h('button', { class: 'btn small primary', onclick: openRecordDialog }, h('span', { html: ICONS.record }), T('Rundgang aufzeichnen'))));
+  if (!list && listError) {
+    side.append(h('p', { class: 'muted pad', role: 'alert' }, listError), h('div', { class: 'side-actions' }, h('button', { class: 'btn small', onclick: () => renderSidePanel() }, T('Erneut versuchen'))));
+    listError = '';
+    return;
+  }
   if (!list) {
     await loadList();
     if (currentSidePanel() === 'recordings') renderSidePanel();
@@ -264,7 +271,7 @@ app.on('recordingsChanged', async () => {
   if (player) {
     // Wird gelöscht oder gekürzt, was hier gerade läuft, endet die Wiedergabe: Das Weggeschnittene soll niemand weiter abspielen
     const mine = player;
-    if (!(await loadList())) return void (list = null);
+    if (!(await loadList())) return;
     const now = list.find((r) => r.id === mine.data.id);
     if (player === mine && now?.durationMs !== mine.data.durationMs) {
       stopPlayer();

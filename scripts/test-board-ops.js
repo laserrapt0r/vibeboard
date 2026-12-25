@@ -2903,7 +2903,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       console.log(`${tried} Felder mit falschem Typ`);
       // Dasselbe für alle übrigen Operationen
       const STATE = { rename: ['name'], timer: ['timer'], voting: ['voting'], privateMode: ['active', 'anonymous'], estimation: ['action', 'elId', 'deck', 'queue'], moderation: ['active', 'addFacilitator', 'removeFacilitator', 'editLock'],
-        retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'minutes', 'index'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
+        retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
         startView: ['startView'], background: ['background'], cardFields: ['action', 'id', 'name', 'item', 'field'], layers: ['action', 'id', 'name', 'item'], commentLabels: ['action', 'id', 'name'], breakout: ['action', 'groups', 'minutes'], spotlight: ['spotlight'],
         incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'] };
       const good = { action: 'start', elId: 'k', id: 't', topics: [{ id: 'k' }], names: ['A', 'B'], kind: 'custom', options: ['A', 'B'], active: true, field: 'text', opId: 'o', base: 1, cells: [[0, 0, 'x']] };
@@ -2961,6 +2961,56 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual([b.session.poll.items[0].label, b.session.poll.votes['3']], ['Tempo', { [id]: '2' }]);
     send(b, ed, { op: 'picker', action: 'spin', names: ['An\u202ena', 'Anna', 'Ben'] });
     assert.deepStrictEqual(b.session.picker.names, ['Anna', 'Ben']);
+  }
+
+  /* ---- Retro: Der Server beginnt das verdeckte Sammeln und ordnet die Themen ---- */
+  {
+    const note = (id) => ({ id, type: 'sticky', x: 0, y: 0, w: 100, h: 100, z: 1, text: id });
+    // Auch ein Browser, der nur den Start schickt: Schon der erste fremde Beitrag danach ist verdeckt und ohne Namen
+    for (const [opts, anonymous] of [[{}, true], [{ anonymous: false }, false]]) {
+      const b = board([]), lead = person(b, 2, 'editor'), mate = person(b, 3, 'editor');
+      send(b, lead, { op: 'retro', action: 'start', steps: ['collect', 'reveal'], opts });
+      assert.ok(b.session.privateMode?.active && b.session.privateMode.anonymous === anonymous && b.session.privateMode.byId === '2', 'privater Modus läuft mit dem Start');
+      assert.deepStrictEqual(mate.res.got.map((o) => o.op).sort(), ['privateMode', 'retro'], 'beides kommt zusammen an');
+      send(b, mate, { op: 'upsert', el: note('n') });
+      const n = b.elements.get('n');
+      assert.ok(n.priv === '3' && !!n.anon === anonymous && (!anonymous || !n.author), JSON.stringify(n));
+      // Ältere Browser schicken den Modus danach selbst
+      assert.ok(!send(b, lead, { op: 'privateMode', active: true, anonymous }).blocked && b.session.privateMode.active && b.elements.get('n').priv === '3');
+    }
+    // Läuft er schon, bleibt er; mit anderem erstem Schritt oder abgelehntem Start beginnt nichts
+    {
+      const running = { active: true, by: 'P2', byId: '2', startedAt: 1, anonymous: true }, b = board([], { privateMode: running }), lead = person(b, 2, 'editor'), other = person(b, 3, 'editor');
+      send(b, lead, { op: 'retro', action: 'start', steps: ['collect'], opts: {} });
+      assert.strictEqual(b.session.privateMode, running);
+      b.session.privateMode = null;
+      assert.strictEqual(send(b, other, { op: 'retro', action: 'start', steps: ['collect'], opts: {} }).blocked, 'retroLead');
+      send(b, lead, { op: 'retro', action: 'start', steps: ['checkin', 'collect'], opts: {} });
+      assert.strictEqual(b.session.privateMode, null);
+    }
+    // Start und erster Schritt in einem Paket: Die Leitung darf eine fremde Abstimmung beenden, wie bei jedem Wechsel
+    {
+      const vote = { active: true, startedAt: 5, byId: '3', by: 'P3', votesPerUser: 3, votes: {} }, b = board([card('c1')], { voting: vote }), lead = person(b, 2, 'editor');
+      person(b, 3, 'editor');
+      assert.ok(!send(b, lead, { op: 'retro', action: 'start', steps: ['checkin'], opts: {} }, { op: 'voting', voting: { ...vote, active: false } }).blocked && !b.session.voting.active);
+    }
+    // Besprechen: Der Browser der Leitung kennt nur eigene Stimmen und ordnet darum nichts
+    const vote = { active: true, startedAt: 5, byId: '2', by: 'P2', votesPerUser: 3, target: 'topics', votes: { t2: { 3: 2 }, t1: { 2: 1 } } };
+    const topic = (id, o = {}) => ({ ...frame(id, 0), kind: 'topic', title: id, ...o });
+    const b = board([topic('t1'), topic('t2'), topic('t3'), { ...frame('huelle', 5000), concealed: true }, topic('zu', { x: 5000 }), frame('kein', 0), card('c1')], { voting: vote, timer: { duration: 1000, running: false, remaining: 5, music: true } }), lead = person(b, 2, 'editor');
+    const start = { op: 'discussion', action: 'start', byVotes: true, minutes: 5 };
+    send(b, lead, { op: 'voting', voting: { ...vote, votes: { t1: { 2: 1 } }, active: false } }, start);
+    assert.deepStrictEqual(b.session.discussion.topics.map((t) => [t.id, t.votes]), [['t2', 2], ['t1', 1], ['t3', 0]], 'nach allen Stimmen, auch Themen ohne');
+    const { timer } = b.session;
+    assert.ok(timer.duration === 300000 && timer.running && timer.music && timer.endsAt > Date.now(), 'der Timer läuft mit');
+    // Ohne Themengruppen: die bewerteten Beiträge, Verborgenes und fremde private nie
+    const c = board([card('c1'), card('c2'), card('c3', { priv: '3' }), { ...frame('f', 5000), concealed: true }, card('c4', { x: 5010, y: 10 })],
+      { voting: { ...vote, target: undefined, active: false, votes: { c1: { 3: 1 }, c2: { 3: 1, 2: 1 }, c3: { 3: 3 }, c4: { 3: 3 }, weg: { 3: 3 } } } }), ed = person(c, 2, 'editor');
+    send(c, ed, start);
+    assert.deepStrictEqual(c.session.discussion.topics.map((t) => t.id), ['c2', 'c1']);
+    // Nichts zu besprechen: Die Person erfährt es, und kein Timer läuft
+    const d = board([card('c1')]), who = person(d, 2, 'editor');
+    assert.ok(send(d, who, start).blocked === 'noTopics' && !d.session.discussion && !d.session.timer);
   }
 
   /* ---- Vorlagen: ohne Angaben zu Personen und Verweise auf das Herkunfts-Board, Dokumente mit Inhalt ---- */
