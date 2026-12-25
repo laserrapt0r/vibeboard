@@ -216,7 +216,7 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
     const inks = (n) => all(n, 'a:srgbClr').map((c) => c.attrs.val);
 
     // Farbe und Lanes des Frames
-    const night = { id: 'nf', type: 'frame', ...box, title: 'Nacht', fill: '#161c28', lanes: [{ title: 'Vertrieb' }, { title: 'Lager' }] };
+    const night = { id: 'nf', type: 'frame', ...box, title: 'Nacht', fill: '#161c28', lanes: [{ title: 'Vertrieb' }, { title: 'Lager' }] }, unnamed = { ...night, lanes: [{ title: 'Vertrieb' }, { title: ' ' }] };
     const content = [{ id: 'a', type: 'text', x: 100, y: 0, w: 200, h: 30, text: 'fest', fontSize: 20, color: '#eef2f8' }, { id: 'b', type: 'text', x: 100, y: 60, w: 200, h: 30, text: 'automatisch', fontSize: 20 }];
     const dark = await xmlOf([{ bounds: box, title: 'Nacht', frame: night, elements: content }]);
     assert.deepStrictEqual(all(dark, 'p:bg').flatMap(inks), ['161C28'], 'Folie trägt die Farbe des Frames');
@@ -230,6 +230,9 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
     const drawn = renderElement(safeEl(night)), sheet = await buildVsdx([night], none, 'x');
     const parts = all(parse(await (await readZip(await sheet.blob.arrayBuffer())).text('visio/pages/page1.xml')), 'Shape');
     assert.ok(['Vertrieb', 'Lager'].every((t) => drawn.includes(`>${t}</text>`) && parts.some((s) => all(s, 'Text')[0]?.text === t && Number(value(s, 'Angle')) > 1.5)) && parts.filter((s) => s.attrs.Name.startsWith('Linie')).length === 2, 'Lanes in Visio');
+
+    const oneXml = await xmlOf([{ bounds: box, title: '', frame: unnamed, elements: [] }]), oneSheet = await (await readZip(await (await buildVsdx([{ ...unnamed, title: '' }], none, 'x')).blob.arrayBuffer())).text('visio/pages/page1.xml');
+    assert.deepStrictEqual([all(oneXml, 'p:sp').length, all(parse(oneSheet), 'Shape').filter((s) => s.attrs.Name.startsWith('Titel')).length], [1, 1], 'Lanes ohne Titel ergeben kein leeres Textfeld');
 
     // Strichstärke im Maßstab der Folie, senkrechte Ausrichtung
     const half = { x: 0, y: 0, w: 2560, h: 1440 };
@@ -272,7 +275,7 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
       'ppt/theme/theme1.xml': '<a:theme><a:themeElements><a:clrScheme><a:dk1><a:srgbClr val="101010"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1></a:clrScheme></a:themeElements></a:theme>',
       'ppt/slides/slide1.xml': `<p:sld><p:cSld>${o.bg || ''}<p:spTree>${body}</p:spTree></p:cSld></p:sld>`, 'ppt/slides/_rels/slide1.xml.rels': relsXml([['l', 'slideLayout', '../slideLayouts/l.xml'], ['p', 'image', '../media/p.png']]),
       'ppt/slideLayouts/l.xml': `<p:sldLayout><p:cSld><p:spTree>${o.layout || ''}</p:spTree></p:cSld></p:sldLayout>`, 'ppt/slideLayouts/_rels/l.xml.rels': relsXml([['m', 'slideMaster', '../slideMasters/m.xml']]),
-      'ppt/slideMasters/m.xml': `<p:sldMaster><p:cSld>${o.masterBg || ''}<p:spTree/></p:cSld>${o.master || ''}</p:sldMaster>`, 'ppt/media/p.png': 'x',
+      'ppt/slideMasters/m.xml': `<p:sldMaster><p:cSld>${o.masterBg || ''}<p:spTree>${o.masterTree || ''}</p:spTree></p:cSld>${o.master || ''}</p:sldMaster>`, 'ppt/media/p.png': 'x',
     }).map(([name, data]) => ({ name, data })))).arrayBuffer());
     const spot = (e) => [e.x, e.y, e.w, e.h, e.rotation || 0];
     const ends = (e) => [e.from, ...(e.waypoints || []), e.to].map((p) => [p.x, p.y]);
@@ -313,6 +316,20 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
     assert.deepStrictEqual(spot(sizes.elements[3]).slice(0, 2), [7, 8]);
     assert.strictEqual((await read(sp(at0, '', { text: 'x', fill: '' }), { defaults: `<p:defaultTextStyle>${lvl(1, 1500)}</p:defaultTextStyle>` })).elements[1].fontSize, 20);
 
+    // Die Nummer eines Platzhalters gilt nur zwischen Folie und Layout: Im Master trägt das Datum die 2
+    const slot = (type, idx, sz) => `<p:sp><p:nvSpPr><p:nvPr><p:ph${type ? ` type="${type}"` : ''}${idx ? ` idx="${idx}"` : ''}/></p:nvPr></p:nvSpPr><p:spPr>${xf(idx * 10, 0, 90, 60)}</p:spPr><p:txBody><a:lstStyle>${sz ? lvl(1, sz) : ''}</a:lstStyle></p:txBody></p:sp>`;
+    const both = await read(['<p:ph idx="1"/>', '<p:ph idx="2"/>', '<p:ph type="body" idx="4"/>', '<p:ph type="dt" idx="10"/>', '<p:ph type="ctrTitle"/>'].map((ph) => sp('', '', { text: 'x', fill: '', ph })).join(''), {
+      layout: slot('', 1) + slot('', 2) + slot('body', 4) + slot('dt', 10) + slot('ctrTitle', 0),
+      masterTree: slot('title', 0) + slot('body', 1) + slot('dt', 2, 1200) + slot('ftr', 3, 1200) + slot('sldNum', 4, 1200), master: `<p:txStyles><p:titleStyle>${lvl(1, 4500)}</p:titleStyle><p:bodyStyle>${lvl(1, 2400)}</p:bodyStyle><p:otherStyle>${lvl(1, 1800)}</p:otherStyle></p:txStyles>`,
+    });
+    assert.deepStrictEqual(both.elements.slice(1).map((e) => [e.fontSize, e.x]), [[32, 10], [32, 20], [32, 40], [16, 100], [60, 0]], 'beide Inhalte gleich groß');
+
+    // Linien: unsichtbare fehlen, Verläufe behalten ihre erste Farbe. Bilder: runde Ecken bleiben, andere Umrisse werden genannt.
+    const inked = (ln) => line(at0).replace('</p:spPr>', `<a:ln>${ln}</a:ln></p:spPr>`), pic = (geom, gd = '') => `<p:pic><p:blipFill><a:blip r:embed="p"/></p:blipFill><p:spPr>${at0}<a:prstGeom prst="${geom}"><a:avLst>${gd}</a:avLst></a:prstGeom></p:spPr></p:pic>`;
+    const mixedIn = await read(inked('<a:noFill/>') + inked(grad) + line(at0) + pic('roundRect', '<a:gd name="adj" fmla="val 20000"/>') + pic('roundRect') + pic('star5'));
+    assert.deepStrictEqual(mixedIn.elements.slice(1).map((e) => e.stroke || e.radius), ['#AA0000', '#1a1a1a', 10, 8.3, undefined]);
+    assert.deepStrictEqual(Object.entries(mixedIn.skipped).filter(([, n]) => n), [['outlines', 1], ['fills', 1], ['other', 1]]);
+
     const bgRef = '<p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>', bgPr = (f) => `<p:bg><p:bgPr>${f}</p:bgPr></p:bg>`;
     const grounds = await Promise.all([{}, { masterBg: bgRef }, { masterBg: bgRef, master: '<p:clrMap bg1="dk1" tx1="lt1"/>' }, { masterBg: bgRef, bg: bgPr('<a:solidFill><a:prstClr val="black"/></a:solidFill>') }, { bg: bgPr(grad) }, { bg: bgPr('<a:blipFill/>') }].map((o) => read('', o)));
     assert.deepStrictEqual(grounds.map((g) => [g.elements[0].fill, g.skipped.backgrounds]), [['#ffffff', 0], ['#ffffff', 0], ['#101010', 0], ['#000000', 0], ['#aa0000', 1], ['#ffffff', 1]], 'Hintergrund von Folie, Layout und Master');
@@ -342,16 +359,16 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
       const notes = [];
       return { els: await parseDrawio(`<mxfile>${pages.join('')}</mxfile>`, (t, n = 1) => notes.push([t.split(' ')[0], n])), notes };
     };
-    const texts = ['Kunde<div>anlegen</div>', '<div>a</div><div><br></div><div>b</div>', '<p>a</p>\n<p>b</p>', 'a<br>b<br><div>c</div>', '<ul><li>a</li><li>b</li></ul>', '<b>a</b> b &amp; c', 'ohne HTML'];
-    assert.deepStrictEqual((await read(page(texts.map((value, i) => v('t' + i, '', [0, 0, 9, 9], { value })).join('')))).els.map((e) => e.text), ['Kunde\nanlegen', 'a\n\nb', 'a\nb', 'a\nb\nc', 'a\nb', 'a b & c', 'ohne HTML']);
+    const texts = ['Kunde<div>anlegen</div>', '<div>a</div><div><br></div><div>b</div>', '<p>a</p>\n<p>b</p>', 'a<br>b<br><div>c</div>', '<ul><li>a</li><li>b</li></ul>', '<b>a</b> b &amp; c', 'ohne HTML', '<div title="a>b">x</div>y'];
+    assert.deepStrictEqual((await read(page(texts.map((value, i) => v('t' + i, '', [0, 0, 9, 9], { value })).join('')))).els.map((e) => e.text), ['Kunde\nanlegen', 'a\n\nb', 'a\nb', 'a\nb\nc', 'a\nb', 'a b & c', 'ohne HTML', 'x\ny']);
 
     const loose = '<mxCell id="e" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="-500" y="0" as="sourcePoint"/><mxPoint x="0" y="0" as="targetPoint"/></mxGeometry></mxCell>';
     const { els: two } = await read(page(v('a', '', [-50, 0, 100, 50])), page(v('b', '', [-500, 0, 100, 50]) + v('c', '', [0, 0, 100, 50]) + loose), page(v('d', '', [30, 0, 100, 50])));
     const [a, b, c, e, d] = two;
     assert.ok(a.x === -50 && b.x > a.x + a.w && c.x === b.x + 500 && e.from.x === b.x && e.to.x === c.x && d.x > c.x + c.w, 'Seiten liegen nebeneinander');
 
-    const { els: seen, notes: hidden } = await read(page(`<mxCell id="aus" parent="0" visible="0"/>${v('a', '', [0, 0, 50, 50])}${v('g', 'group;', [0, 0, 50, 50], { parent: 'aus' })}${v('b', '', [0, 0, 50, 50], { parent: 'g' })}<mxCell id="k" edge="1" parent="1" source="a" target="b"/>`));
-    assert.deepStrictEqual([seen.length, hidden], [1, [['Formen', 2]]], 'ausgeblendete Ebenen fehlen und werden genannt');
+    const { els: seen, notes: hidden } = await read(page(`<mxCell id="aus" parent="0" visible="0"/>${v('a', '', [0, 0, 50, 50])}${v('g', 'group;', [0, 0, 50, 50], { parent: 'aus' })}${v('b', '', [0, 0, 50, 50], { parent: 'g' })}<mxCell id="k" edge="1" parent="1" source="a" target="b"/>${v('kl', 'edgeLabel;', [0, 0, 0, 0], { parent: 'k2', value: 'ja' })}<mxCell id="k2" edge="1" parent="aus"/>`));
+    assert.deepStrictEqual([seen.length, hidden], [1, [['Formen', 3]]], 'ausgeblendete Ebenen fehlen und werden genannt');
 
     const { els: rel } = await read(page(v('a', '', [100, 100, 200, 80]) + v('p', 'ellipse;', [1, 0.5, 10, 10], { parent: 'a', geo: 'relative="1"', more: '<mxPoint x="-5" y="-5" as="offset"/>' }) + v('q', '', [2, 3, 10, 10], { parent: 'p' })));
     assert.deepStrictEqual(rel.map((o) => [o.x, o.y]), [[100, 100], [295, 135], [297, 138]], 'Anschluss am rechten Rand');

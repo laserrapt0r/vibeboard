@@ -87,10 +87,10 @@ export function renderMarkdown(src) {
     if (points.every(Boolean)) {
       const ordered = points[0][1] !== undefined;
       const list = document.createElement(ordered ? 'ol' : 'ul');
-      // Es gilt die geschriebene Nummer: Absätze einer Gliederung zählen weiter, und „25. Dezember“ bleibt der 25. Nur lauter gleiche Nummern
-      // („1. 1. 1.“) heißen: durchzählen.
+      // Es gilt die geschriebene Nummer: Absätze einer Gliederung zählen weiter, und „25. Dezember“ bleibt der 25. Nur lauter Einsen (oder Nullen)
+      // heißen: durchzählen.
       if (ordered) list.start = Number(points[0][1]);
-      const count = points.every((m) => m[1] === points[0][1]);
+      const count = Number(points[0][1]) <= 1 && points.every((m) => m[1] === points[0][1]);
       for (const [i, l] of lines.entries()) {
         const li = document.createElement('li');
         if (ordered && !count && points[i][1] !== undefined) li.value = Number(points[i][1]);

@@ -1720,7 +1720,7 @@ export function laneLayout(el) {
     titles: list.map((l, i) => {
       const text = String(l?.title ?? '');
       return { text, size: Math.min(15, Math.max(11, lh / Math.max(8, text.length))), x: x + (head - lh) / 2, y: y + lh * i + (lh - head) / 2, w: lh, h: head };
-    }),
+    }).filter((t) => t.text.trim()),
   };
 }
 
