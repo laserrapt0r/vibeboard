@@ -100,6 +100,7 @@
   - Geändert in 4.36.0: Zusätzlich lässt sich eine kurze Leerlaufzeit einstellen (REQ-AUTH-017). Die Fristen von 30 und 14 Tagen gelten daneben weiter.
   - Geändert in 4.55.1: Mit dem Ablauf einer Sitzung enden auch ihre offenen Verbindungen zu Boards.
   - Geändert in 4.55.3: Je Konto bleiben die 200 neuesten Sitzungen bestehen, ältere enden.
+  - Geändert in 4.56.3: Sitzungen ohne Aktivität seit 14 Tagen werden stündlich gelöscht und erscheinen weder in der Geräteliste noch in den Zahlen der Administration. Ein offenes Board zählt als Aktivität.
 
 ### REQ-AUTH-010 Anmeldung über Keycloak
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -174,6 +175,7 @@
   - Geändert in 4.55.2: Das letzte lokale und das letzte aktive Administrator-Konto bleiben auch bei gleichzeitigen Änderungen aktiv. Angaben, die eine Anfrage nicht nennt, bleiben unverändert.
   - Geändert in 4.55.4: Nur `userName` und die Haupt- oder dienstliche Adresse ändern die Anmeldeadresse; `userName` hat Vorrang. Private und andere Nebenadressen werden ignoriert.
   - Geändert in 4.55.5: Ein einzelner geänderter Namensteil ändert den Anzeigenamen nicht, dazu braucht es Vor- und Nachnamen oder einen vollständigen Namen. `null` gilt als nicht angegeben, und `name` darf verschachtelt sein.
+  - Geändert in 4.56.3: Startet der Server neu, erhält der Anbieter eine Antwort im Format von SCIM (503 mit `Retry-After`).
 
 ### REQ-AUTH-016 Persönliche Zugriffstokens
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

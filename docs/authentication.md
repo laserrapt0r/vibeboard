@@ -71,6 +71,22 @@ Create a client in your realm:
 In vibeboard enter the issuer (`https://sso.example.org/realms/company`), client ID and secret. The server must be able
 to reach the issuer's public address. If Keycloak uses a private CA, set `NODE_EXTRA_CA_CERTS` for the app.
 
+### Certificates from your own CA
+
+The variable names a file with the CA certificate (PEM). An entry in the `.env` isn't enough with Docker Compose, because the container needs the file too. Use
+a `docker-compose.override.yml`, then run `docker compose up -d`:
+
+```yaml
+services:
+  app:
+    environment:
+      NODE_EXTRA_CA_CERTS: /etc/vibeboard/ca.pem
+    volumes:
+      - ./ca.pem:/etc/vibeboard/ca.pem:ro
+```
+
+### Roles and groups
+
 Roles are read from the ID token and from Keycloak's access token (`realm_access`, `resource_access`), plus the `roles`
 and `groups` claims. Groups appear only if you add a group membership mapper in Keycloak.
 

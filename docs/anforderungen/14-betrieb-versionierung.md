@@ -66,6 +66,8 @@
   - Node.js ≥ 20.15 und PostgreSQL ≥ 13; Verbindung über `DATABASE_URL` oder `PG*`-Variablen; Virenscanner über `CLAMAV_HOST`/`CLAMAV_PORT`; Sicherungen über `BACKUP_DIR`.
   - Geändert in 4.55.3: Eine Anweisung an die Datenbank darf höchstens 10 Minuten dauern (`DB_STATEMENT_TIMEOUT`, 0 = ohne Grenze). Migrationen, Sicherungen und Aufräumläufe sind ausgenommen. Beendet die Datenbank eine Verbindung, scheitert nur der Vorgang, der sie gerade nutzt.
   - Geändert in 4.55.3: Dauert ein Schritt beim Aufräumen länger als 30 Minuten, laufen die übrigen ohne ihn weiter, und das Protokoll nennt ihn.
+  - Geändert in 4.56.3: Ist `DB_STATEMENT_TIMEOUT` keine Zahl, gilt der Standardwert, und das Protokoll weist darauf hin. Bisher entfiel die Grenze still.
+  - Geändert in 4.56.3: `CLAMAV_TIMEOUT` ist beschrieben und wirkt auch mit Docker Compose. Die README kennzeichnet Variablen, die im Container fest vorgegeben sind.
 
 ### REQ-OPS-009 Geordnetes Beenden
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -97,13 +99,14 @@
 - **Akzeptanzkriterien:**
   - Jede neue oder geänderte Funktion wird in diesen Anforderungsdokumenten ergänzt (Vorgehen siehe [README](README.md#pflege-bei-neuen-funktionen)), zusammen mit Versionsnummer, CHANGELOG und README.
 
-### REQ-OPS-011 Betrieb auf Kubernetes
+### REQ-OPS-015 Betrieb auf Kubernetes
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - `deploy/kubernetes/` enthält mit Kustomize anwendbare Manifeste für Anwendung, PostgreSQL, ClamAV, Ingress und NetworkPolicies, optional HTTPRoute und Kerberos.
   - Genau eine Instanz der Anwendung (Strategie `Recreate`), weil der Live-Zustand im Speicher liegt.
   - Anwendung und Datenbank laufen ohne Root-Rechte mit schreibgeschütztem Dateisystem; Kennwörter liegen nicht im Repository.
   - Die Manifeste bestehen `kustomize build` und die Schemaprüfung mit `kubeconform`.
+  - Geändert in 4.56.3: Diese Anforderung hieß bis 4.56.2 ebenfalls REQ-OPS-011 (so auch im CHANGELOG zu 4.3.0). Jede Kennung gibt es jetzt nur einmal, `npm run check:names` prüft es.
 
 ### REQ-OPS-012 Automatische Updates der Abhängigkeiten
 - **Seit:** 4.3.2 · **Priorität:** Muss · **Status:** umgesetzt
@@ -124,6 +127,7 @@
   - Datenbank- und Sicherungsvolumes sowie das Secret überstehen das Entfernen des Release.
   - Chart und Kustomize-Manifeste bestehen in der automatischen Prüfung `helm lint` und die Schemaprüfung; die Variante mit HTTPRoute wird mit gerendert, ihr Schema aber nicht geprüft.
   - Geändert in 4.55.1: Die Netzregeln geben Gotenberg keinen Zugang nach außen und ClamAV nur den für Namen und Signaturen. Mit `networkPolicy.appFrom` lässt sich einschränken, wer die Anwendung erreicht, mit `networkPolicy.clamavPorts`, über welche Ports ClamAV Signaturen holt (z. B. ein Proxy).
+  - Geändert in 4.56.3: Ein geänderter Schlüssel für Zugangsdaten (`auth.credentialsKey`, `auth.credentialsKeyOld`) startet die Anwendung neu, vorher wirkte er erst beim nächsten Neustart. Für ein eigenes Secret nennt die Anleitung den Befehl.
 
 ### REQ-OPS-014 Fehler treffen nur die Verbindung
 - **Seit:** 4.17.0 · **Priorität:** Muss · **Status:** umgesetzt

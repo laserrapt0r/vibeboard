@@ -290,6 +290,9 @@ function server({ boards, board, person, send }) {
     assert.strictEqual(put(note('zuviel', o)).blocked, 'tooLarge');
     assert.strictEqual(at('zuviel'), undefined);
   }
+  // Zu groß für ein Element überhaupt: Auch das wird gemeldet, statt dass ein Bild wortlos fehlt
+  assert.strictEqual(put(note('bild', { type: 'image', src: 'data:image/gif;base64,' + 'A'.repeat(8.5e6) })).blocked, 'tooLarge');
+  assert.ok(!at('bild') && !put(note('unbekannt', { type: 'gibtsnicht' })).blocked, 'nur die Größe nennt diesen Grund');
   assert.ok(!put(note('passt', { text: 'x'.repeat(100000) })).blocked && at('passt').text.length === 100000, 'bis zur Grenze');
   const grown = put({ ...at('neu'), text: long });
   assert.ok(grown.blocked === 'tooLarge' && grown.revert[0].el.text === 'a' && at('neu').text === 'a', 'Vergrößern: der bisherige Stand bleibt');
@@ -331,6 +334,9 @@ function server({ boards, board, person, send }) {
     assert.deepStrictEqual(says('p3', ...tries), says('p1', ...tries));
     assert.strictEqual(says('p2', tries[0])[0][0], says('gibtesnicht', tries[0])[0][0]);
     assert.strictEqual(p.elements.get('p2').text, long);
+    // Auch jenseits der Grenze für das ganze Element derselbe Grund
+    const vast = (id) => ({ op: 'upsert', el: { id, type: 'image', x: 0, y: 0, w: 10, h: 10, src: 'data:image/svg+xml;base64,' + 'A'.repeat(8.5 * 1024 * 1024) } });
+    assert.deepStrictEqual([says('p2', vast)[0][0], says('p1', vast)[0][0]], [says('gibtesnicht', vast)[0][0], says('gibtesnicht', vast)[0][0]]);
     send(p, own, { op: 'delete', id: 'p2' });
     assert.strictEqual(send(p, other, tries[0]('p2')).blocked, 'tooLarge', 'Gelöschtes verrät seine Länge nicht');
     assert.ok(!send(p, own, tries[0]('p2')).blocked, 'die Person selbst holt es zurück');

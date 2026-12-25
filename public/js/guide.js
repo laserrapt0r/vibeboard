@@ -6,7 +6,6 @@ import { app, frames, fitTo, makeElement, setEl, act, startEdit, setSelection, v
 import { openTemplates, renderSidePanel, currentSidePanel } from './ui.js';
 
 const HEADING_SIZE = 28;
-const MAX_HEADINGS = 60;
 const MAX_VIEWS = 30;
 // In der Präsentation führt die Folge: Ein Sprung ließe das Publikum vor einer leeren Fläche stehen
 const PRESENTING = () => document.body.classList.contains('presenting');
@@ -63,7 +62,6 @@ export function headings() {
       // Mit Textart zählt die Angabe, sonst wie bisher die Schriftgröße
       && (headingLevel(e) || (typeof e.fontSize === 'number' && e.fontSize >= HEADING_SIZE && !titles.has(String(e.text).trim()))))
     .sort((a, b) => a.y - b.y || a.x - b.x)
-    .slice(0, MAX_HEADINGS)
     .map((e) => ({ id: e.id, level: headingLevel(e), text: String(e.text).replace(/\s+/g, ' ').trim().slice(0, 80) }));
 }
 

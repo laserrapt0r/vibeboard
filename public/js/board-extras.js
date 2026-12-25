@@ -2,7 +2,7 @@
 // Speichern als eigene Vorlage
 import { TEMPLATE_LANGS } from './gallery.js';
 import { T, LOCALE } from './i18n.js';
-import { h, api, ICONS, toast, modal, colorName } from './util.js';
+import { h, api, ICONS, toast, modal, colorName, listFits } from './util.js';
 import { app, getEl, act, updateEl, rerenderAll, collectForCopy, $ } from './core.js';
 import { signIcon, popover, closePop, showSidePanel, toggleSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
 import { REACTIONS, REACT_TYPES, cardTags } from './render.js';
@@ -58,14 +58,22 @@ function tagEditor(anchor, sel) {
   const common = cardTags(sel[0]).filter((t) => sel.every((e) => cardTags(e).includes(t)));
   const input = h('input', { type: 'text', value: common.join(', '), placeholder: T('z. B. Bug, Idee, Prozess'), 'aria-label': T('Schlagwörter, durch Komma getrennt') });
   const save = (list) => {
-    const tags = [...new Set(list.map((t) => t.trim()).filter(Boolean))].slice(0, 8);
-    act(() => sel.forEach((e) => updateEl(e.id, { tags: [...new Set([...cardTags(e).filter((t) => !common.includes(t)), ...tags])].slice(0, 8) })));
+    const tags = [...new Set(list.map((t) => t.trim()).filter(Boolean))];
+    const next = sel.map((e) => [e.id, [...new Set([...cardTags(e).filter((t) => !common.includes(t)), ...tags])]]);
+    // Bei mehreren gewählten Elementen zählen auch die Schlagwörter, die nur eines davon trägt
+    const most = Math.max(...next.map(([, list]) => list.length));
+    if (sel.length > 1 && tags.length <= 8 && most > 8) {
+      toast(T`Ein gewähltes Element hätte dann ${most} Schlagwörter, möglich sind 8.`, 6000);
+      return false;
+    }
+    if (!next.every(([, list]) => listFits(list, 8, Infinity))) return false;
+    act(() => next.forEach(([id, list]) => updateEl(id, { tags: list })));
+    return true;
   };
   const known = allTags().filter((t) => !common.includes(t)).slice(0, 20);
   popover(anchor, h('form', { class: 'tag-pop', onsubmit: (e) => {
     e.preventDefault();
-    save(input.value.split(','));
-    closePop();
+    if (save(input.value.split(','))) closePop();
   } },
   h('div', { class: 'pop-title' }, T('Schlagwörter')),
   input,

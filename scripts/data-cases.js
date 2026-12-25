@@ -454,6 +454,28 @@ async function linkCases() {
   mail.send = async () => {};
   await invite();
   assert.ok(invites.includes('INSERT'));
+
+  // Geschlossene Registrierung: Der Link führt zur Anmeldung, wenn dort Konten entstehen. Sonst geht keine Einladung hinaus.
+  const lead = async (auth, sso, registration = 'closed', more = {}) => {
+    const s = { ...SETTINGS, scim: { enabled: false }, ...more, auth: { localLogin: 'all', provision: 'active', ...auth }, general: { ...SETTINGS.general, registration } };
+    world({ ...near(), 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => s, mailConfigured: async () => true, ssoConfigured: async () => sso }), 'lib/mail.js': mail });
+    delete require.cache[file('lib/invites.js')];
+    let to = null;
+    mail.send = async (...a) => (to = [new URL(a[4].url).pathname, a[3][0]].join());
+    return real('lib/invites.js').create({ email: 'gast@example.org', target: { boardId: 'b' }, role: 'editor', inviter: { id: 1 }, baseUrl: 'https://board.example', mailText: { paragraphs: ['neu'], signIn: ['da'] } }).then(() => to, (e) => e.status);
+  };
+  assert.deepStrictEqual([await lead({}, true), await lead({}, false), await lead({ provision: 'off' }, true), await lead({ localLogin: 'admins' }, true, 'open'), await lead({}, true, 'open'), await lead({ provision: 'off' }, true, 'closed', { scim: { enabled: true } })],
+    ['/login,da', 403, 403, '/login,da', '/register,neu', '/login,da']);
+  // Ein Team lädt über denselben Weg ein, mit eigenem Text
+  {
+    const s = { ...SETTINGS, auth: { localLogin: 'all', provision: 'active' }, general: { ...SETTINGS.general, registration: 'closed' } }, asked = [];
+    world({ ...near(), 'lib/db.js': loose({ one: async (sql) => (/FROM teams/.test(sql) ? { id: 1, name: 'Team' } : /FROM team_members/.test(sql) ? { role: 'admin' } : null), query: async () => ({ rows: [] }) }), 'lib/auth.js': { rateLimit() {} },
+      'lib/settings.js': loose({ get: async () => s, mailConfigured: async () => true, ssoConfigured: async () => true }), 'lib/mail.js': mail });
+    for (const f of ['lib/invites.js', 'lib/teams.js']) delete require.cache[file(f)];
+    mail.send = async (...a) => void asked.push([new URL(a[4].url).pathname, a[3].length, /nimm die Einladung/.test(a[3][1])]);
+    assert.deepStrictEqual(await real('lib/teams.js').invite('1', { id: 1, username: 'Kim', role: 'user' }, 'gast@example.org', 'member', 'https://board.example', true), { invited: true });
+    assert.deepStrictEqual(asked, [['/login', 3, true]]);
+  }
 }
 
 /* ---------------- Verzeichnis: LDAP und Kerberos ---------------- */
@@ -1310,7 +1332,7 @@ function pageCases() {
 
 async function apiCases() {
   let thrown;
-  world({ ...near(), 'lib/db.js': loose({ isBadValue: () => false }), 'lib/settings.js': loose({ get: async () => SETTINGS }), 'lib/api-tokens.js': loose({ authenticate: async () => { throw thrown; } }) });
+  world({ ...near(), 'lib/db.js': loose({ isBadValue: () => false, isConflict: () => false }), 'lib/settings.js': loose({ get: async () => SETTINGS }), 'lib/api-tokens.js': loose({ authenticate: async () => { throw thrown; } }) });
   const { HttpError } = real('lib/http.js'), { run } = real('lib/i18n.js'), told = 'Board wird gerade wiederhergestellt.';
   const ask = async (e) => {
     thrown = e;
@@ -1318,6 +1340,7 @@ async function apiCases() {
     return [r.status, r.body.error.code, r.body.error.message];
   };
   assert.deepStrictEqual(await ask(new HttpError(503, told)), [503, 'internal', told], 'der Grund, der Code bleibt');
+  assert.deepStrictEqual(await ask(new HttpError(503, told, 'restarting')), [503, 'restarting', told], 'Neustart im zugesagten Format');
   for (const e of [new TypeError('x of undefined'), Object.assign(new Error('10.0.0.7:5432'), { status: 503 })]) assert.deepStrictEqual((await ask(e)).slice(1), ['internal', 'Interner Serverfehler']);
 }
 

@@ -624,7 +624,7 @@ async function security() {
   h('fieldset', {}, h('legend', {}, T('E-Mail-Domains')),
     h('label', { class: 'check' }, disposable, T('Wegwerf-E-Mail-Adressen sperren (mehrere Tausend bekannte Anbieter)')),
     h('label', {}, T('Zusätzlich gesperrte Domains'), blocked),
-    h('label', {}, T('Nur diese Domains zulassen'), allowed, h('span', { class: 'field-hint' }, T('Z. B. die Firmendomain. Ist hier etwas eingetragen, sind alle anderen Domains gesperrt. Subdomains sind eingeschlossen.')))),
+    h('label', {}, T('Nur diese Domains zulassen'), allowed, h('span', { class: 'field-hint' }, T('Z. B. die Firmendomain. Ist hier etwas eingetragen, sind alle anderen Domains für Registrierung, Einladungen und Änderungen der Adresse gesperrt. Subdomains sind eingeschlossen. Nicht betroffen sind Konten, die ein Anmeldedienst, SCIM oder die Administration anlegt.')))),
   h('fieldset', {}, h('legend', {}, T('Virenscan für hochgeladene Dateien')),
     h('p', {}, vs.configured
       ? (vs.reachable
@@ -885,8 +885,8 @@ async function collab() {
     }
   } },
   h('fieldset', {}, h('legend', {}, T('Benachrichtigungen')),
-    h('label', { class: 'check' }, mentionEmails, T('E-Mails bei @Erwähnungen, Antworten, zugewiesenen Kommentaren und Retro-Zusammenfassungen verschicken')),
-    h('p', { class: 'muted small' }, T('In der Glocke erscheinen Benachrichtigungen immer. E-Mails gehen nur an Personen, die gerade nicht im Board sind – höchstens eine je Board alle zehn Minuten. Jede Person kann sie im Profil abschalten. Voraussetzung ist ein eingerichteter Mailserver.'))),
+    h('label', { class: 'check' }, mentionEmails, T('Benachrichtigungen auch per E-Mail verschicken')),
+    h('p', { class: 'muted small' }, T('Gilt für Erwähnungen, Antworten, Zuweisungen, Prüfungen, Board-Chat, Statusmeldungen, Zugriffsanfragen, Team-Einladungen, Besitzwechsel, abonnierte Boards und Retro-Zusammenfassungen. In der Glocke erscheinen Benachrichtigungen immer. Zu Beiträgen auf einem Board gehen E-Mails nur an Personen, die gerade nicht dort sind – höchstens eine alle zehn Minuten. Jede Person kann sie im Profil abschalten. Nicht betroffen ist die E-Mail, die jemand beim Teilen eines Boards verschickt. Voraussetzung ist ein eingerichteter Mailserver.'))),
   h('fieldset', {}, h('legend', {}, T('Aktivitätsfeed auf der Startseite')),
     h('label', { class: 'check' }, activityFeed, T('Neue Boards, Statusmeldungen und laufende Sitzungen auf der Startseite zeigen')),
     h('label', { class: 'check' }, feedNames, T('Bei laufenden Sitzungen auch die Namen nennen')),

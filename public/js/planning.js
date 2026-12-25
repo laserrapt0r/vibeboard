@@ -233,7 +233,7 @@ app.on('openCsvImport', () => {
   const byStatus = h('input', { type: 'checkbox', checked: true });
   const info = h('p', { class: 'muted small' }), left = h('p', { class: 'small', role: 'status' });
   // Mehrdeutige Daten und Unpassendes in eigenen Feldern bleiben leer. Welche Spalten das trifft, steht schon vor dem Anlegen da.
-  const leftOut = (missed) => T`Nicht übernommen, weil mehrdeutig oder unpassend: ${missed.map(([name, n]) => `${name} (${n})`).join(', ')}`;
+  const leftOut = (missed) => T`Nicht oder nur gekürzt übernommen, weil mehrdeutig, unpassend oder zu lang: ${missed.map(([name, n]) => `${name} (${n})`).join(', ')}`;
   const update = () => {
     const rows = parseCsv(ta.value);
     const { cards, missed } = cardsFromRows(rows, app.session.cardFields);

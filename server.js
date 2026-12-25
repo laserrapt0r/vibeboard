@@ -207,7 +207,10 @@ const server = http.createServer({ maxHeaderSize: 64 * 1024 }, (req, res) => {
   // Sprache der Antwort folgt dem Browser (ohne unterstützte Sprache: Englisch)
   i18n.run(i18n.negotiate(req.headers['accept-language']), () => log.withContext({ reqId }, () => shutdown.guard(req, res, () => handle(req, res, reqId), () => {
     const error = i18n.tr('Der Server startet gerade neu. Bitte versuche es gleich noch einmal.');
-    if (smallPage.wanted(req)) smallPage.sendError(res, 503, error, { 'Retry-After': '5' });
+    // Programme erwarten auch jetzt das zugesagte Format ihrer Schnittstelle
+    if (/^\/api\/v1(?:[/?]|$)/.test(req.url)) apiV1.sendError(req, res, new HttpError(503, error, 'restarting'));
+    else if (/^\/scim\/v2(?:[/?]|$)/.test(req.url)) scim.sendBusy(res);
+    else if (smallPage.wanted(req)) smallPage.sendError(res, 503, error, { 'Retry-After': '5' });
     else json(res, 503, { error, code: 'restarting' });
   })));
 });

@@ -117,13 +117,13 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       const add = async (body) => {
         try {
           const r = await api(`/api/boards/${boardId}/members`, { method: 'POST', body: { ...body, role: role.value, notify: notify.checked } });
-          toast(r.already ? T('Diese Person ist bereits Mitglied mit dieser Rolle') : r.roleChanged ? T('Bereits Mitglied – die Rolle wurde geändert') : r.invited ? T('Einladung verschickt – nach der Registrierung ist das Board geteilt') : r.mailed ? T('Eingeladen – E-Mail wurde verschickt') : mailEnabled ? T('Eingeladen – die Person sieht es in ihrer Glocke') : T('Eingeladen – die Person sieht es in ihrer Glocke. Eine E-Mail gibt es ohne Mailserver nicht: Gib den Link selbst weiter.'), mailEnabled ? 4000 : 8000);
+          toast(r.already ? T('Diese Person ist bereits Mitglied mit dieser Rolle') : r.roleChanged ? T('Bereits Mitglied – die Rolle wurde geändert') : r.invited ? T('Einladung verschickt – sobald die Person ein Konto hat, ist das Board geteilt') : r.mailed ? T('Eingeladen – E-Mail wurde verschickt') : mailEnabled ? T('Eingeladen – die Person sieht es in ihrer Glocke') : T('Eingeladen – die Person sieht es in ihrer Glocke. Eine E-Mail gibt es ohne Mailserver nicht: Gib den Link selbst weiter.'), mailEnabled ? 4000 : 8000);
           render();
         } catch (ex) {
           // Adresse ohne Konto: erst nachfragen, dann zur Registrierung einladen
           if (ex.code === 'not_registered' && !body.inviteUnregistered) {
             if (!mailEnabled) return toast(T('Zu dieser E-Mail-Adresse gibt es noch kein Konto. Ohne Mailserver geht keine Einladung hinaus: Gib den Link selbst weiter.'), 8000);
-            if (await confirmDialog(T('Keine registrierte Adresse'), T`${body.email} ist nicht registriert. Soll eine Einladung per E-Mail verschickt werden? Nach der Registrierung ist das Board automatisch mit der Person geteilt.`, T('Einladung verschicken'))) add({ ...body, inviteUnregistered: true });
+            if (await confirmDialog(T('Keine registrierte Adresse'), T`${body.email} ist nicht registriert. Soll eine Einladung per E-Mail verschickt werden? Sobald die Person ein Konto hat, ist das Board automatisch mit ihr geteilt.`, T('Einladung verschicken'))) add({ ...body, inviteUnregistered: true });
             return;
           }
           toast(ex.message, 5000);

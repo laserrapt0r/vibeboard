@@ -88,7 +88,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 | **Blocs de code** | Code source avec coloration syntaxique pour 13 langages, numéros de ligne, thème clair ou sombre, bouton de copie |
 | **Diagramme à partir d'un texte** | Saisir des organigrammes et des diagrammes de séquence, d'états, de classes et entité-association en syntaxe Mermaid, ou des diagrammes de séquence, de classes, d'activités, d'états, de composants et de cas d'utilisation dans une partie de la syntaxe PlantUML, les lignes ignorées étant indiquées, avec aperçu en direct ; il en résulte des formes et des connecteurs normaux et modifiables |
 | **Tableaux** | Sélectionner des cellules et des plages ; copier et coller des cellules, aussi avec les tableurs ; par cellule gras, italique, souligné, barré, alignement, taille de police, couleur du texte et de la cellule ; insérer et supprimer des lignes/colonnes à n'importe quel endroit ; faire glisser les largeurs de colonne et les hauteurs de ligne ; utilisation au clavier comme dans un tableur ; colonnes en nombre, devise, pourcentage, barre de progression, date, sélection ou personne, avec totaux et cellules mises en évidence |
-| **Cartes mentales** | Sélectionner un nœud, puis **Tab** pour un nœud enfant et **Entrée** pour un nœud frère |
+| **Cartes mentales** | Sélectionner un nœud, puis **Tab** pour un nœud enfant et **Maj+Entrée** pour un nœud frère ; pendant la saisie, **Entrée** suffit |
 | **Images** | par téléversement, glisser-déposer ou depuis le presse-papiers ; les grandes images sont réduites automatiquement |
 | **Stickers** | Emojis comme éléments librement positionnables, et gommettes de couleur qui adhèrent à un élément et se comptent |
 | **Cartes recto verso** | Notes avec un recto et un verso ; la carte se retourne pour tout le monde |
@@ -455,12 +455,13 @@ Il existe un [chart Helm](deploy/helm/README.md) et des manifestes dans [deploy/
 
 ## Configuration
 
-Variables d'environnement (avec Docker, dans le `.env`) :
+Variables d'environnement (avec Docker, dans le `.env`). ¹ Fixé dans le conteneur : avec Docker, une entrée dans le `.env` est sans effet, utilisez un
+`docker-compose.override.yml` ([exemple](docs/authentication.md#certificates-from-your-own-ca)) :
 
 | Variable | Valeur par défaut | Signification |
 |----------|----------|-----------|
 | `PORT` | `3000` | Port HTTP |
-| `HOST` | `0.0.0.0` | Adresse de liaison |
+| `HOST` ¹ | `0.0.0.0` | Adresse de liaison |
 | `POSTGRES_PASSWORD` | – (obligatoire) | Mot de passe de la base de données dans la configuration Docker |
 | `POSTGRES_DB`, `POSTGRES_USER` | `vibeboard` | Nom et utilisateur de la base de données dans la configuration Docker |
 | `DATABASE_URL` | `postgres://vibeboard:vibeboard@localhost:5432/vibeboard` | Connexion à la base de données sans Docker (ou bien `PGHOST`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGPORT`) |
@@ -468,10 +469,13 @@ Variables d'environnement (avec Docker, dans le `.env`) :
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Crée cet administrateur lors de la configuration initiale – uniquement s'il n'existe pas encore d'administrateur actif ni de compte avec cette adresse (`ADMIN_USERNAME` reste accepté comme nom) |
 | `TRUST_PROXY` | `0` | Reverse proxy en amont : `1` (un proxy), `2` … (plusieurs à la suite) ou une liste d'adresses/réseaux de proxy, p. ex. `127.0.0.1, 172.16.0.0/12`. Évalue alors `X-Forwarded-For` et `X-Forwarded-Proto` – voir « Adresses IP réelles » |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Service clamd pour l'analyse antivirus ; vide = pas d'analyseur |
+| `CLAMAV_TIMEOUT` | `30000` | Attente maximale de l’analyseur par fichier, en millisecondes |
 | `BLOCKED_NETWORKS` | – | Vos réseaux à adresses publiques que l’aperçu des liens, l’insertion depuis une adresse web et les webhooks ne doivent jamais consulter, séparés par des virgules ; les réseaux privés sont toujours bloqués, pour les webhooks seulement tant que l’administration n’autorise pas les cibles internes (les autoriser lève aussi cette liste pour les webhooks) |
 | `CREDENTIALS_KEY` | – | Chiffre dans la base de données les identifiants d’autres services (serveur de messagerie, LDAP, Keycloak, recherche d’images, service d’IA, Jira et Azure DevOps, webhooks, Nextcloud et WebDAV) ; au moins 32 caractères aléatoires (`openssl rand -hex 32`). Sans elle, ils sont stockés en clair et les fichiers de Nextcloud et WebDAV restent désactivés. Elle ne figure ni dans la base de données ni dans ses sauvegardes : conservez-la séparément. Voir [Encrypted credentials](docs/integrations.md#encrypted-credentials) (en anglais) |
 | `CREDENTIALS_KEY_OLD` | – | Uniquement lors du changement de clé : l’ancienne `CREDENTIALS_KEY` |
-| `BACKUP_DIR` | `/backups` (Docker) | Répertoire des sauvegardes avant les mises à jour de la base de données ; vide = pas de sauvegarde |
+| `OFFICE_CONVERTER_URL` | – | Service Gotenberg pour les fichiers Office, voir [intégrations](docs/integrations.md) |
+| `KRB5_KTNAME` ¹ | `/etc/krb5.keytab` | Keytab pour Kerberos, voir [connexion](docs/authentication.md) |
+| `BACKUP_DIR` ¹ | `/backups` (Docker) | Répertoire des sauvegardes avant les mises à jour de la base de données ; vide = pas de sauvegarde |
 | `BACKUP_KEEP` | `10` | Nombre de mises à niveau dont les sauvegardes sont conservées |
 | `APP_MEMORY_LIMIT` | `0` | Limite de mémoire du conteneur de l’application, p. ex. `2g` (`0` = aucune, Docker Compose uniquement). Les limites pour les grandes requêtes simultanées en dépendent aussi. 1 Go suffit pour des fichiers jusqu’à 100 Mo ; au-delà, 2 Go sont préférables |
 | `DB_MEMORY_LIMIT`, `CLAMAV_MEMORY_LIMIT`, `GOTENBERG_MEMORY_LIMIT` | `0`, `4g`, `3g` | De même pour la base de données, l’antivirus et le service de conversion (Docker Compose uniquement) |
@@ -483,7 +487,7 @@ Variables d'environnement (avec Docker, dans le `.env`) :
 | `ALLOW_DOWNGRADE` | `0` | `1` autorise le démarrage d'une version plus ancienne sur une base de données plus récente (déconseillé) |
 | `LOG_LEVEL` | `info` | Niveau de journalisation : `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent` ; modifiable à l'exécution dans l'administration |
 | `LOG_FORMAT` | `text` | `text` (lisible) ou `json` (une ligne JSON par entrée, p. ex. pour Loki, Elasticsearch, Graylog) |
-| `DATA_DIR` | `./data` | Dossier contenant des tableaux JSON d'une version antérieure basée sur des fichiers, pour un import unique |
+| `DATA_DIR` ¹ | `./data` | Dossier contenant des tableaux JSON d'une version antérieure basée sur des fichiers, pour un import unique |
 
 Sans réglage, Docker ne limite pas les journaux des conteneurs. Une limite se définit pour tous les conteneurs dans `/etc/docker/daemon.json`, ou par service dans ton propre `docker-compose.override.yml` (exemple au début de `docker-compose.yml`). vibeboard n'impose rien ici : un pilote de journalisation déjà configuré reste donc en place.
 
@@ -770,7 +774,7 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
 - Sans mot de passe de base de données défini, docker-compose ne démarre pas.
 - Pour une exploitation sur internet, un reverse proxy avec HTTPS doit être placé en amont (p. ex. Caddy, nginx, Traefik). Définissez alors
   `TRUST_PROXY=1` et `PUBLIC_URL`.
-- Si vous augmentez la limite pour l'audio et la vidéo (25 Mo par défaut) ou les pièces jointes, le proxy inverse doit aussi accepter cette taille, par exemple nginx avec `client_max_body_size 40m;`, de même que ClamAV (`StreamMaxLength`, `MaxFileSize`). Les visites avec image de la caméra occupent environ 2,5 Mo par minute et jusqu'à 88 Mo par requête : autorisez pour elles `client_max_body_size 100m;` ou réduisez la durée maximale des enregistrements. L'envoi demande une connexion d'au moins 1,3 Mbit/s.
+- Le proxy inverse doit accepter les envois volumineux. **Sans indication, nginx refuse tout ce qui dépasse 1 Mo** : définissez-y toujours `client_max_body_size 40m;`. Si vous augmentez la limite pour l'audio et la vidéo (25 Mo par défaut) ou les pièces jointes, augmentez aussi cette valeur et les limites de ClamAV (`StreamMaxLength`, `MaxFileSize`). Les visites avec image de la caméra occupent environ 2,5 Mo par minute et jusqu'à 88 Mo par requête : autorisez pour elles `client_max_body_size 100m;` ou réduisez la durée maximale des enregistrements. L'envoi demande une connexion d'au moins 1,3 Mbit/s.
 
 ### Adresses IP réelles dans le journal
 
@@ -957,12 +961,12 @@ public/
 **Temps réel :**
 - Chaque client reçoit les modifications via Server-Sent Events (`/api/boards/:id/events`) et envoie les siennes
   regroupées par POST.
-- Si aucun message d'accueil n'arrive via le flux en 8 secondes, le client utilise le long polling
+- Si aucun message d'accueil n'arrive via le flux en 4 secondes, le client utilise le long polling
   (`/api/boards/:id/poll`). Pour les tests, cela peut être imposé avec `?transport=poll`.
 - Le serveur garde les tableaux actifs en mémoire, distribue immédiatement les modifications et les écrit de façon groupée dans la
   base de données.
-- Si deux personnes modifient le même élément en même temps, la dernière modification l'emporte. Les tableaux sont
-  rapprochés cellule par cellule, les commentaires via des opérations propres (le serveur ajoute l'auteur et l'heure).
+- Si deux personnes modifient en même temps des propriétés différentes du même élément, les deux modifications sont conservées.
+  Pour la même propriété, la dernière l'emporte. Le texte saisi à plusieurs est fusionné, les tableaux sont rapprochés cellule par cellule, les commentaires via des opérations propres (le serveur ajoute l'auteur et l'heure).
 
 ---
 

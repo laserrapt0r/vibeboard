@@ -15,15 +15,15 @@ test namespace first.
 ## Install
 
 ```bash
-docker build -t registry.example.org/vibeboard:4.56.2 .
-docker push registry.example.org/vibeboard:4.56.2
+docker build -t registry.example.org/vibeboard:4.56.3 .
+docker push registry.example.org/vibeboard:4.56.3
 
 kubectl create namespace vibeboard
 kubectl -n vibeboard create secret generic vibeboard-secrets \
   --from-literal=postgres-password="$(openssl rand -base64 32)" \
   --from-literal=admin-email=admin@example.org \
   --from-literal=admin-password="$(openssl rand -base64 24)" \
-  --from-literal=credentials-key="$(openssl rand -hex 32)"  # only for files from Nextcloud and WebDAV
+  --from-literal=credentials-key="$(openssl rand -hex 32)"  # encrypts credentials for other services
 
 helm install board deploy/helm/vibeboard -n vibeboard --wait --timeout 15m \
   --set image.repository=registry.example.org/vibeboard \
@@ -81,7 +81,8 @@ The namespace isn't part of the chart. To enforce Pod Security Standards, label 
 
 ## Upgrades and removal
 
-`helm upgrade` restarts the app, and migrations run automatically. `postgres.size` and `postgres.storageClass` can't be changed
+`helm upgrade` restarts the app if the version, its configuration or `auth.credentialsKey` changed, and migrations run automatically.
+After changing a Secret of your own (`auth.existingSecret`) or `auth.postgresPassword` of an external database, restart the app yourself: `kubectl -n vibeboard rollout restart deployment`. `postgres.size` and `postgres.storageClass` can't be changed
 afterwards. `helm rollback` to an older app version fails at startup, because the database is already newer: restore the backup
 written before the upgrade instead. `helm uninstall` removes the app but keeps the Secret, the database volume and the backup volume,
 so delete those yourself if you really want to. Schedule regular database backups: the dump written before an

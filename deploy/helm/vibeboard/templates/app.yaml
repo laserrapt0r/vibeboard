@@ -59,6 +59,12 @@ spec:
       annotations:
         # Restart when the configuration changes
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.auth }}
+        {{- if and (not .existingSecret) (or .credentialsKey .credentialsKeyOld) }}
+        # A new key only takes effect in a new pod. Not the whole Secret: a generated password could change with every rendering
+        checksum/credentials-key: {{ printf "%s\n%s" .credentialsKey .credentialsKeyOld | sha256sum }}
+        {{- end }}
+        {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

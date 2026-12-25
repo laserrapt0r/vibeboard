@@ -72,6 +72,7 @@
   - Klick auf einen Punkt erzeugt eine Kopie in dieser Richtung inklusive Verbindung und startet die Texteingabe.
   - Ziehen auf ein anderes Element verbindet die beiden; Ziehen auf eine freie Fläche erzeugt dort ein neues verbundenes Element.
   - Geändert in 4.15.0: Eine per Griffpunkt angelegte Notiz, die leer bleibt, verschwindet samt Linie ohne Eintrag im Verlauf. Die Ansicht folgt, wenn sie nicht ganz im Fenster liegt.
+  - Geändert in 4.56.3: Reaktionen und die Rückseite einer Wendekarte gehen nicht auf die Kopie über.
 
 ### REQ-ELEM-006 Freihandzeichnen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -182,6 +183,7 @@
   - Geändert in 4.20.0: Bilder und Dateien haben eine Bildbeschreibung (Alternativtext), siehe REQ-ELEM-026.
   - Geändert in 4.37.0: BMP, AVIF, HEIC und TIFF wandelt der Browser beim Einfügen in PNG oder JPEG um, soweit er sie lesen kann. Sonst nennt eine Meldung den Ausweg. Dateien über 60 MB lehnt er ab, ebenso Bilder über 100 Megapixel, die er dafür umwandeln oder verkleinern müsste. Das betrifft alle Formate außer GIF und SVG: Sie bleiben unverändert, für sie zählt nur die Dateigröße. Photoshop-Dateien werden nicht unterstützt.
   - Geändert in 4.37.0: „@2x“ und „@3x“ am Ende des Dateinamens stehen für hohe Auflösung: Das Bild erscheint entsprechend kleiner.
+  - Geändert in 4.56.3: GIF- und SVG-Dateien bleiben unverändert und dürfen höchstens 5,5 MB haben. Größere lehnt der Browser mit einer Meldung ab. Ist ein Element insgesamt zu groß, nennt auch der Server den Grund. Bisher verschwand es ohne Meldung. Das gilt auch für Tabellen, die durch eine Änderung zu groß würden.
 
 ### REQ-ELEM-012 Sticker
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -556,6 +558,7 @@
   - Elementliste und Ansage der Auswahl sprechen von „Überschrift 1“ bis „Überschrift 5“. SVG-Dateien tragen `role="heading"` mit `aria-level`, PDF-Dateien Lesezeichen unter der Seite (REQ-IO-009), PowerPoint-Dateien nennen die Textfelder so.
   - Der Server nimmt die Ebene nur an Textfeldern und nur als ganze Zahl von 1 bis 5 an. Vorhandene Texte bleiben unverändert, erteilte Genehmigungen gültig.
   - Die öffentliche API liest und schreibt die Ebene als `headingLevel`.
+  - Geändert in 4.56.3: Gliederung und Befehlssuche nennen alle Überschriften, bisher nur die ersten 60.
 
 ### REQ-ELEM-043 Rahmen je Tabellenzelle
 - **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt

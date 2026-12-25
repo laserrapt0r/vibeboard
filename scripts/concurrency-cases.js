@@ -735,9 +735,11 @@ async function leaving({ board, frame }) {
       trash.delete(back.id); // „Wiederherstellen“, während das erste gelöscht wird
       return [{ id }];
     };
-    db.query = async (sql, args) => ({ rows: /^DELETE FROM boards/.test(sql) ? drop(sql, args) : /^SELECT id FROM boards WHERE deleted_at/.test(sql) ? [{ id: 'faellig' }, { id: back.id }] : [], rowCount: 0 });
+    const noted = [];
+    db.query = async (sql, args) => (/INTO audit_log/.test(sql) && noted.push(args), { rows: /^DELETE FROM boards/.test(sql) ? drop(sql, args) : /^SELECT id FROM boards WHERE deleted_at/.test(sql) ? [{ id: 'faellig' }, { id: back.id }] : [], rowCount: 0 });
     db.one = async (sql, args) => (/^DELETE FROM boards/.test(sql) ? drop(sql, args)[0] || null : null);
     assert.deepStrictEqual([await boards.purgeTrash(30), [...left].join(), !!back.removed, boards.cache.get(back.id) === back], [1, back.id, false, true], 'zurückgeholtes Board');
+    assert.deepStrictEqual(noted.map((a) => [a[0], a[5]]), [['board_deleted', { board: 'faellig', reason: 'expired' }]], 'endgültig Gelöschtes steht im Sicherheitsprotokoll');
     assert.strictEqual(await boards.remove(back.id, { trashed: 0 }), false, 'endgültig löschen im zweiten Fenster');
     await boards.discard(back.id, '1'); // halb angelegt, nie im Papierkorb
     assert.strictEqual(left.size, 0, 'halb angelegtes Board');

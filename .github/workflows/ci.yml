@@ -146,6 +146,10 @@ jobs:
           $helm template vb /deploy/helm/vibeboard --set publicUrl=https://board.example.org --set postgres.enabled=false --set postgres.external.host=db --set clamav.enabled=false --set auth.existingSecret=s > out/extern.yaml
           $helm template vb /deploy/helm/vibeboard --set publicUrl=https://board.example.org --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gw' > out/gateway.yaml
           $helm template vb /deploy/helm/vibeboard --set publicUrl=https://board.example.org --set restore.file=a.dump > out/restore.yaml
+          # Ein neuer Schlüssel für Zugangsdaten startet die Anwendung neu
+          pruefsumme() { $helm template vb /deploy/helm/vibeboard --set publicUrl=https://board.example.org --set auth.credentialsKey=$1 | grep checksum/credentials-key; }
+          eins=$(pruefsumme eins); zwei=$(pruefsumme zwei)
+          test "$eins" != "$zwei"
           grep -q 'replicas: 0' out/restore.yaml && grep -q '"a.dump"' out/restore.yaml
           cp deploy/kubernetes/optional/restore-job.yaml out/
           # Die Schemata kommen aus dem Netz: Was schon da ist, bleibt liegen, der Rest folgt im nächsten Versuch. Echte Fehler scheitern auch dann.

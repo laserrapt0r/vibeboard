@@ -201,6 +201,7 @@
   - Der Filter (Trichter-Symbol) blendet nicht passende Elemente ab – nur in der eigenen Ansicht: nach Schlagwort, Farbe, Person (nicht bei anonymen Beiträgen), „nur mit Reaktionen“, „nur Maßnahmen“. Innerhalb einer Gruppe genügt ein Treffer, zwischen Gruppen müssen alle passen.
   - Ein Hinweis zeigt, wie viele Elemente passen, und hebt den Filter mit einem Klick auf.
   - Geändert in 4.10.0: Der Filter kennt auch den Status von Karten.
+  - Geändert in 4.56.3: Mehr als acht Schlagwörter lehnt der Dialog mit einer Meldung ab, statt die überzähligen wegzulassen. Bei mehreren gewählten Elementen zählt jedes für sich.
 
 ### REQ-COLLAB-017 Chat-Anbindung per Webhook
 - **Seit:** 4.1.0 · **Priorität:** Kann · **Status:** umgesetzt

@@ -52,7 +52,7 @@ It runs in its own network without internet access and is reachable only from vi
 vibeboard stores credentials for other services: the mail server, LDAP and Keycloak, image search, the AI service, Jira and Azure DevOps, webhook addresses,
 and people's Nextcloud and WebDAV accounts. With `CREDENTIALS_KEY` set, they are encrypted in the database (AES-256-GCM).
 
-**Turn it on:** Set `CREDENTIALS_KEY` to at least 32 random characters (`openssl rand -hex 32`) and restart. Existing credentials are
+**Turn it on:** Set `CREDENTIALS_KEY` to at least 32 random characters (`openssl rand -hex 32`) and restart (see below). Existing credentials are
 encrypted on startup, new ones when saved. Then:
 
 - Keep the key separate from database backups. A backup without the key doesn't reveal the credentials, and doesn't restore them either.
@@ -60,7 +60,12 @@ encrypted on startup, new ones when saved. Then:
   have switched, change the affected passwords, tokens and webhook addresses at the respective services, and delete old backups you no longer need.
 
 **Change the key:** Set `CREDENTIALS_KEY` to the new key and `CREDENTIALS_KEY_OLD` to the previous one, and restart. Everything is
-re-encrypted on startup. If the overview in the administration shows no notice about credentials, remove `CREDENTIALS_KEY_OLD`.
+re-encrypted on the first startup with the new key, and the server log then says `Zugangsdaten verschlüsselt` once, with the number of entries (from log level
+`info`; not if no credentials are stored). Only remove `CREDENTIALS_KEY_OLD` after you have seen that line and the overview in the administration shows no
+notice about credentials. If the line is missing although credentials are stored, check that the app was restarted with the new key.
+
+**Restart so that the key takes effect:** with Docker Compose `docker compose up -d` (`docker compose restart` doesn't read the `.env` again), on Kubernetes
+`kubectl rollout restart` on the deployment. With Helm, changing `auth.credentialsKey` restarts the app by itself.
 
 **Lost key:** The server starts, and signing in with a password keeps working. Mail, LDAP and Keycloak sign-in, image search, AI features, trackers and webhooks
 report that their credentials have to be entered again, and *Administration → Overview* lists what is affected. Nothing is overwritten or
@@ -84,7 +89,7 @@ arrive on the board.
    and vibeboard receives an app password. Alternatively, and with other WebDAV servers, they enter a username and password.
 
 - Tick *internal network* for servers with private addresses or without HTTPS. The machine vibeboard runs on (loopback and its own addresses) and cloud
-  metadata addresses stay blocked: a Nextcloud on the same host is reachable only if it has an address of its own, such as a container's. For a certificate from your own CA, point Node.js to it with `NODE_EXTRA_CA_CERTS`.
+  metadata addresses stay blocked: a Nextcloud on the same host is reachable only if it has an address of its own, such as a container's. For a certificate from your own CA, point Node.js to it with `NODE_EXTRA_CA_CERTS` ([example for Docker Compose](authentication.md#certificates-from-your-own-ca)).
 - vibeboard doesn't follow redirects, so enter the final address. The address of a server can't be changed later; remove the server
   and add it again.
 - Size limits, virus scan and storage quota are the same as for uploads. A folder shows up to 2000 entries. SVG files can't be inserted.

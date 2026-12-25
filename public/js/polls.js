@@ -2,7 +2,7 @@
 // dazu Aktivitäten: Wortwolke, Skala, gemeinsame Rangfolge, Quiz und Matrix.
 // Stimmen sind anonym – der Server schickt vor dem Auflösen nur die Zahl der Teilnehmenden und die eigene Stimme.
 import { T, LOCALE } from './i18n.js';
-import { h, append, api, ICONS, toast, modal } from './util.js';
+import { h, append, api, ICONS, toast, modal, listFits } from './util.js';
 import { app, pasteElements, viewCenter } from './core.js';
 import { canSteer } from './retro.js';
 import { keepFocus } from './keep-focus.js';
@@ -67,6 +67,8 @@ app.on('openPollDialog', () => {
     e.preventDefault();
     const need = kind.value === 'matrix' ? 1 : 2;
     if (LISTS[kind.value] && lines(options).length < need) return toast(need === 1 ? T('Bitte mindestens einen Eintrag angeben') : kind.value === 'rank' ? T('Bitte mindestens zwei Einträge angeben') : T('Bitte mindestens zwei Antworten angeben'));
+    if (LISTS[kind.value] && !listFits(lines(options), 8, 80)) return;
+    if (kind.value === 'health' && !listFits(lines(items), 12, 80)) return;
     const more = {
       words: () => ({ perPerson: Number(perPerson.value) }),
       scale: () => ({ min: Number(from.value), max: Number(to.value), low: low.input.value.trim(), high: high.input.value.trim() }),

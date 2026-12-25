@@ -72,6 +72,7 @@
   - Geändert in 4.28.1: Verschicken dürfen nur der Besitzer und moderierende Mitglieder des Boards mit Bearbeiten-Recht, nicht wer nur über einen Link bearbeitet.
   - Geändert in 4.55.1: Wie viele Personen die E-Mail erhalten, erfährt nur der Besitzer. In den Kanal des Teams schicken sie nur der Besitzer und interne Teammitglieder.
   - Geändert in 4.55.4: Die E-Mail beachtet die Einstellungen der Person und der Administration zu E-Mail-Benachrichtigungen und geht nicht an Personen, die das Board nur über seinen Link besucht haben. Sie nennt, wer sie verschickt, und kennzeichnet den Text als von dieser Person. Der Knopf heißt darum „Per E-Mail an Mitglieder“. Texte sind bereinigt und werden nicht übersetzt. Über 500 Zeilen oder 100 000 Zeichen lehnt der Server mit einer Meldung ab, gekürzt wird nichts. Je Person höchstens zehnmal je Stunde. Der Besitzer erfährt, wie viele Personen höchstens angeschrieben wurden, nicht aber, dass jemand E-Mails abgeschaltet hat.
+  - Geändert in 4.56.3: Die E-Mail erreicht alle Beteiligten, bisher höchstens 200.
 
 ### REQ-PROJ-007 Kanban, Zeitleiste und Matrix
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt

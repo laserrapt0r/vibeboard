@@ -145,6 +145,22 @@ if (process.argv.length <= 2) {
       if (!FIXED.has(name) && code.includes(`process.env.${name}`) && !compose.includes(`\${${name}`)) report('README.md', i + 1, `${name} fehlt in docker-compose.yml`);
     }
   });
+  // Die Tabellen der Umgebungsvariablen nennen in allen vier Sprachen dieselben
+  const vars = (f) => new Set(text(f).split('\n').filter((row) => /^\| `[A-Z]/.test(row)).flatMap((row) => [...row.split(' | ')[0].matchAll(/`([A-Z][A-Z0-9_]+)`/g)].map((m) => m[1])));
+  const wanted = vars('README.md');
+  for (const f of ['README.de.md', 'README.es.md', 'README.fr.md']) {
+    const got = vars(f);
+    for (const v of wanted) if (!got.has(v)) report(f, 1, `Umgebungsvariable ${v} fehlt`);
+    for (const v of got) if (!wanted.has(v)) report(f, 1, `Umgebungsvariable ${v} fehlt in README.md`);
+  }
+  // Kennungen von Anforderungen gibt es nur einmal
+  const ids = new Map(), dir = 'docs/anforderungen';
+  for (const f of fs.readdirSync(path.join(ROOT, dir)).filter((x) => x.endsWith('.md'))) {
+    for (const [, id] of text(`${dir}/${f}`).matchAll(/^### (REQ-[A-Z]+-\d+)/gm)) {
+      if (ids.has(id)) report(`${dir}/${f}`, 1, `${id} steht schon in ${ids.get(id)}`);
+      ids.set(id, f);
+    }
+  }
 }
 if (bad) process.exit(1);
 console.log(`Namensprüfung: ${files.length} Dateien, alle Namen festgelegt oder importiert`);
