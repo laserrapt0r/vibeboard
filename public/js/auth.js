@@ -315,9 +315,18 @@ async function start() {
   } catch {
     failed = true;
   }
+  // Nach „Erneut versuchen“: Was schon im Formular steht, geht mit
+  const old = [...box.querySelectorAll('input')];
   const pages = { register: renderRegister, verify: renderVerify, forgot: renderForgot, reset: renderReset };
   if (Object.hasOwn(pages, mode)) await pages[mode]();
   else renderLogin();
+  for (const input of box.querySelectorAll('input')) {
+    const i = old.findIndex((x) => x !== input && x.autocomplete === input.autocomplete);
+    const typed = i < 0 ? '' : old.splice(i, 1)[0].value;
+    if (!typed) continue;
+    input.value = typed;
+    input.dispatchEvent(new Event('input')); // Anzeige der Kennwortstärke
+  }
   // Dann gelten die Vorgaben von oben, und Anmeldedienste fehlen. Nur wo es darauf ankommt und noch nichts abgeschickt ist.
   if (failed && !['verify', 'forgot', 'reset'].includes(mode)) {
     box.querySelector('h1')?.after(h('div', { class: 'notice warn', id: 'config-failed', role: 'status' }, T('Die Seite ließ sich nicht vollständig laden. Vielleicht fehlen Anmeldemöglichkeiten.'), ' ',

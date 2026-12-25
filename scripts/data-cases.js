@@ -367,9 +367,10 @@ async function linkCases() {
   assert.strictEqual(last[0], 429, 'Raten ist begrenzt');
 
   // Profil speichern lässt eine offene Adressänderung stehen, auch aus Fenstern, die die bisherige Adresse mitschicken. Zurückgezogen wird nur ausdrücklich.
-  db.on(/^UPDATE users SET display_name = \$2/, (p, v) => {
-    const u = v.get(p[0]);
-    v.set(p[0], { ...u, display_name: p[1], color: p[2], pending_email: p[4] ? null : u.pending_email });
+  const pendingLinks = () => [...tokens.values()].filter((t) => t.user_id === 1 && t.purpose === 'email-change');
+  db.on(/^UPDATE users SET display_name = \$2/, (p, v, text) => {
+    const u = v.get(p[0]), over = /NOT EXISTS \(SELECT 1 FROM tokens/.test(text) && !pendingLinks().some((t) => t.expires_at > new Date());
+    v.set(p[0], { ...u, display_name: p[1], color: p[2], pending_email: p[4] || over ? null : u.pending_email });
     return [v.get(p[0])];
   });
   const profile = async (body) => {
@@ -382,6 +383,21 @@ async function linkCases() {
   assert.deepStrictEqual(await profile({ color: '#123456', email: ' P@example.org' }), [200, 'neu@example.org'], 'unveränderte Adresse');
   assert.strictEqual((await profile({ email: 'andere@neu.example' }))[0], 403, 'eine andere Adresse verlangt weiter das Kennwort');
   assert.deepStrictEqual(await profile({ cancelEmailChange: true }), [200, '']);
+  // Mit dem Link endet auch die Änderung
+  db.rows.set(1, { ...db.rows.get(1), pending_email: 'neu@example.org' });
+  for (const t of pendingLinks()) t.expires_at = new Date(0);
+  assert.deepStrictEqual(await profile({ color: '#123456' }), [200, ''], 'abgelaufener Link');
+  // Scheitert die Mail einer zweiten Änderung, gilt auch der Link der ersten nicht mehr
+  db.on(/^DELETE FROM tokens WHERE user_id = \$1 AND purpose = 'email-change'/, () => void tokens.clear());
+  db.on(/^UPDATE users SET pending_email = NULL WHERE id = \$1$/, (p, v) => void v.set(p[0], { ...v.get(p[0]), pending_email: null }));
+  db.on(/^SELECT \* FROM users WHERE lower\(email\) = \$1 AND id/, () => []);
+  await fresh();
+  db.rows.set(1, { ...db.rows.get(1), pending_email: 'neu@example.org' });
+  const send = mail.send;
+  mail.send = async () => { throw new Error('Mailserver weg'); };
+  assert.strictEqual((await profile({ email: 'zweite@neu.example', password: 'Richtiges-Kennwort-26' }))[0], 502);
+  assert.strictEqual(db.rows.get(1).pending_email, null, 'nach gescheiterter Mail');
+  mail.send = send;
 
   // Mails zum eigenen Konto gehen an die Person, nicht nur an die Adresse: Nur so kommen sie in ihrer Sprache
   sent.length = 0;
@@ -1140,6 +1156,11 @@ function pageCases() {
   assert.deepStrictEqual([req('/api/boards'), req('/scim/v2/Users'), req('/healthz'), req('/', '*/*'), req('/', undefined, 'POST'), { url: '/', method: 'GET', headers: {} }].map(small.wanted), Array(6).fill(false));
   const html = i18n.run('fr', () => small.page({ text: '<b>', label: i18n.tr('Anmelden'), href: '/login?a=1&b="2"', forward: true }));
   assert.ok(html.includes('<html lang="fr">') && html.includes('&lt;b&gt;') && html.includes('content="0;url=/login?a=1&amp;b=&quot;2&quot;"') && html.includes('>Se connecter</a>'), html);
+  // Fehlerseite: Kein Ziel darin darf den Teil hinter # verlieren, dort steht die Kennung einer Einladung
+  let sent = '';
+  i18n.run('de', () => small.sendError({ writeHead() {}, end: (x) => (sent = x) }, 503, 'Neustart'));
+  const from = 'http://localhost/join#kennung', targets = [...sent.matchAll(/(?:href="|url=)([^"]*)/g)].map((m) => new URL(m[1], from).href);
+  assert.ok(sent.includes('Neustart') && sent.includes('Lade die Seite neu') && targets.every((t) => t === from), sent);
   for (const word of ['constructor', 'toString', '__proto__']) assert.strictEqual(i18n.tr(word, 'en'), word, 'kein Eintrag im Wörterbuch');
 }
 

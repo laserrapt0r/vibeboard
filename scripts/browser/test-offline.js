@@ -142,7 +142,7 @@ const RESCUE = process.argv[2] === 'rescue';
   const s3 = await st(p);
   console.log('    angemeldet', JSON.stringify(s3));
   ok(s3.state === 'saved' || s3.state === 'saving', 'nach erneuter Anmeldung geht es weiter', s3);
-  // Offline-Seite unter einer Adresse mit #: Automatik und Knopf laden die Seite neu
+  // Offline-Seite unter einer Adresse mit #: Ist der Server zurück, lädt sie sich neu
   console.log('=== Offline-Seite');
   const o = await b.newPage();
   await o.goto(BASE + '/', { waitUntil: 'load' });

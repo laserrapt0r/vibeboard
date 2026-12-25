@@ -245,7 +245,10 @@ async function users() {
           h('td', {}, u.email ? h('div', {}, u.email, ' ', u.emailVerified ? h('span', { class: 'pill ok', title: T('bestätigt') }, '✓') : h('span', { class: 'pill warn' }, T('unbestätigt'))) : h('span', { class: 'muted' }, '–'),
             u.pendingEmail ? h('div', { class: 'muted small' }, '→ ' + u.pendingEmail + T(' (wartet)')) : null),
           h('td', {}, u.role === 'admin' ? h('span', { class: 'pill accent' }, T('Admin')) : T('Benutzer')),
-          h('td', {}, h('span', { class: 'pill ' + sc }, sl), u.status === 'pending' && u.emailVerified ? h('button', { class: 'btn small primary', style: { marginLeft: '8px' }, onclick: () => patchUser(u, { status: 'active' }, T('Freigeschaltet')) }, T('Freischalten')) : null),
+          h('td', {}, h('span', { class: 'pill ' + sc }, sl), u.status === 'pending' && u.emailVerified ? h('button', { class: 'btn small primary', style: { marginLeft: '8px' }, onclick: () => {
+            actions.focus(); // dieser Knopf verschwindet gleich
+            return patchUser(u, { status: 'active' }, T('Freigeschaltet'));
+          } }, T('Freischalten')) : null),
           h('td', {}, u.mfa ? h('span', { class: 'pill ok', title: u.recoveryCodesLeft === 1 ? T('1 Wiederherstellungscode übrig') : T`${u.recoveryCodesLeft} Wiederherstellungscodes übrig` }, T('an')) : h('span', { class: 'muted' }, T('aus'))),
           h('td', {}, u.boardCount),
           h('td', { title: u.lastLoginAt ? fmtDate(u.lastLoginAt) : '' }, u.lastLoginAt ? relTime(new Date(u.lastLoginAt).getTime()) : h('span', { class: 'muted' }, T('nie'))),

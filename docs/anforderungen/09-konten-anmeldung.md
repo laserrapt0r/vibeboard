@@ -87,7 +87,7 @@
   - Geändert in 4.28.1: Eine neue E-Mail-Adresse verlangt das Kennwort, ohne nutzbares lokales Kennwort eine frische Anmeldung. Der Hinweis an die bisherige Adresse geht schon beim Antrag hinaus, nach dem Wechsel enden die anderen Sitzungen. Ob eine Adresse bereits vergeben ist, verrät die Oberfläche nicht.
   - Geändert in 4.41.0: Profilbild und Kurzbeschreibung (bis 160 Zeichen) lassen sich freiwillig angeben (REQ-AUTH-019).
   - Geändert in 4.55.4: Der Link an die neue Adresse genügt nicht mehr allein. Die Seite zeigt das Konto und die neue Adresse; bestätigen kann nur, wer dort mit diesem Konto angemeldet ist oder dessen Kennwort eingibt. Ohne nutzbares lokales Kennwort geht es nur angemeldet. Ein falsches Kennwort verbraucht den Link nicht, Versuche sind begrenzt.
-  - Geändert in 4.55.5: Eine offene Änderung der Adresse bleibt beim Speichern des Profils stehen. Zurückgezogen wird sie nur mit „Änderung zurückziehen“, in der Schnittstelle mit `cancelEmailChange: true`.
+  - Geändert in 4.55.5: Eine offene Änderung der Adresse bleibt beim Speichern des Profils stehen. Zurückgezogen wird sie nur mit „Änderung zurückziehen“, in der Schnittstelle mit `cancelEmailChange: true`. Ist ihr Link abgelaufen, räumt das nächste Speichern sie auf.
 
 ### REQ-AUTH-009 Sitzungen und Geräte
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt

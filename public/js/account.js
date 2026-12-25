@@ -158,7 +158,13 @@ export function openProfileDialog(me, onSaved) {
     err.hide();
     try {
       const r = await api('/api/auth/me', { method: 'PATCH', body: { cancelEmailChange: true } });
-      status.textContent = T('Die Änderung ist zurückgezogen. Es bleibt bei der bisherigen Adresse.');
+      // In einem anderen Fenster kann sie inzwischen bestätigt worden sein
+      const now = r.user.email || '';
+      if (now === (me.email || '')) status.textContent = T('Die Änderung ist zurückgezogen. Es bleibt bei der bisherigen Adresse.');
+      else {
+        status.textContent = T`Die Änderung war schon bestätigt. Es gilt ${now}.`;
+        email.value = now;
+      }
       status.setAttribute('role', 'status');
       withdraw.remove();
       email.focus();

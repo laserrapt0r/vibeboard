@@ -36,7 +36,13 @@ export function pagedList(url, params, draw) {
       want -= page.items.length;
     } while (want > 0 && page.items.length && at < page.total);
     items = rows;
+    const line = table.contains(document.activeElement) ? document.activeElement.closest('tr')?.rowIndex : 0;
     keepFocus(table, () => table.replaceChildren(draw(items)));
+    // Die Zeile ist weg (gelöscht, passt nicht mehr zum Filter): weiter bei der, die an ihre Stelle rückt
+    if (line && document.activeElement === document.body) {
+      const lines = table.querySelectorAll('tr');
+      lines[Math.min(line, lines.length - 1)]?.querySelector('[data-focus]')?.focus({ preventScroll: true });
+    }
     count.textContent = T`${items.length} von ${page.total}`;
     const left = page.items.length ? Math.max(0, page.total - items.length) : 0;
     more.textContent = T`Weitere anzeigen (${left})`;

@@ -90,6 +90,8 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
   /* ---- Offene Adressänderung im Profil ---- */
   const pendingMail = async () => (await db.query('SELECT pending_email FROM users WHERE id = $1', [ben])).rows[0].pending_email;
   await db.query('UPDATE users SET pending_email = $2 WHERE id = $1', [ben, 'ben.neu@example.org']);
+  await db.query(`INSERT INTO tokens (token_hash, user_id, purpose, expires_at, data) VALUES ($1, $2, 'email-change', now() + interval '1 hour', $3)`, ['profil-' + ben, ben, 'ben.neu@example.org']);
+  await api(B, 'PATCH', '/api/auth/me', { feedPresence: true }); // Der Server merkt sich Personen kurz, das liest neu
   const profile = () => B.evaluate(async () => (await import('/js/account.js')).openProfileDialog((await (await fetch('/api/auth/me')).json()).user));
   await profile();
   await until(B, 'Profil nennt die offene Änderung', () => /ben\.neu@example\.org/.test(document.getElementById('pending-email')?.textContent || ''));
@@ -101,6 +103,37 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
   await click(B, '#withdraw-email');
   await until(B, 'Der Dialog bestätigt es', () => /zurückgezogen/.test(document.getElementById('pending-email').textContent) && !document.getElementById('withdraw-email'));
   ok((await pendingMail()) === null, 'Danach ist nichts mehr offen', await pendingMail());
+
+  /* ---- Anmeldeseite: neuer Versuch behält Eingaben ---- */
+  const L = await (await b.createBrowserContext()).newPage();
+  L.on('pageerror', (e) => errs.push('L ' + e.message));
+  await L.setRequestInterception(true);
+  const noConfig = (r) => (r.url().endsWith('/api/config') ? r.respond({ status: 503, contentType: 'application/json', body: '{"error":"Gerade nicht erreichbar"}' }) : r.continue());
+  L.on('request', noConfig);
+  await L.goto(BASE + '/login', { waitUntil: 'load' });
+  await until(L, 'Hinweis: nicht vollständig geladen', () => !!document.querySelector('#config-failed button'));
+  await L.type('input[autocomplete=username]', 'getippt@example.org');
+  L.off('request', noConfig);
+  await L.setRequestInterception(false);
+  await click(L, '#config-failed button');
+  await until(L, 'Ein neuer Versuch behält die Eingabe', () => !document.getElementById('config-failed') && document.querySelector('input[autocomplete=username]')?.value === 'getippt@example.org');
+  await L.close();
+
+  /* ---- Mehrere Wartende mit der Tastatur freischalten ---- */
+  for (const n of [1, 2]) await api(A, 'POST', '/api/admin/users', { name: 'Wartend ' + n, email: `wartend${n}@example.org`, password: BEN[1], role: 'user' });
+  await db.query(`UPDATE users SET status = 'pending' WHERE email LIKE 'wartend_@example.org'`);
+  await A.goto(BASE + '/admin#users', { waitUntil: 'load' });
+  await until(A, 'Benutzerliste geladen', () => !!document.querySelector('.admin-table tbody tr'));
+  await A.evaluate(() => {
+    document.querySelector('.admin-search').value = 'Wartend';
+    document.querySelector('.admin-filter').value = 'pending';
+    document.querySelector('.admin-filter').dispatchEvent(new Event('change'));
+  });
+  await until(A, 'Zwei warten', () => document.querySelectorAll('.admin-table tbody tr').length === 2);
+  await A.bringToFront();
+  await A.focus('.admin-table tbody .btn.primary');
+  await A.keyboard.press('Enter');
+  await until(A, 'Der Fokus rückt zur nächsten Zeile', () => document.querySelectorAll('.admin-table tbody tr').length === 1 && !!document.activeElement.closest('.admin-table tbody tr'));
 
   /* ---- Domain in der Administration ---- */
   await A.goto(BASE + '/admin#collab', { waitUntil: 'load' });

@@ -107,7 +107,7 @@
   - Die Offline-Seite bemerkt selbst, wenn der Server zurück ist, und führt an die ursprüngliche Adresse zurück.
   - Sind Dateianhänge abgeschaltet, bietet die Oberfläche sie nicht an (seit 4.12.0).
   - Langes Drücken öffnet auf Touch-Geräten das Kontextmenü, auch auf iOS (seit 4.12.0).
-  - Geändert in 4.55.5: Startet der Server gerade neu oder scheitert ein Seitenaufruf, erscheint eine kleine Seite mit der Meldung und „Erneut versuchen“ statt rohem JSON. Schnittstellen antworten unverändert. Die Offline-Seite führt auch zu Adressen mit einem Teil hinter `#` zurück.
+  - Geändert in 4.55.5: Startet der Server gerade neu oder scheitert ein Seitenaufruf, erscheint eine kleine Seite mit der Meldung und der Bitte, neu zu laden, statt rohem JSON. Schnittstellen antworten unverändert. Die Offline-Seite führt auch zu Adressen mit einem Teil hinter `#` zurück.
 
 ### REQ-NFR-013 Teilnehmeransicht auf dem Handy
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
