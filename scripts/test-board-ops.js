@@ -1478,7 +1478,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     await boards.load('gibtesnicht'); // lädt nur das Geheimnis für die Kennungen
     // Zeitpunkte des Servers und die Kennungen der Verbindungen unterscheiden sich von Lauf zu Lauf; Kennungen neuer Elemente sind Zufall
     const plain = (b, v, names) => {
-      let text = JSON.stringify(v, (k, x) => (['at', 'startedAt', 'endsAt', 'createdAt', 'updatedAt'].includes(k) && x ? (k === 'endsAt' ? x % 1000 && x < 1.89e12 ? 'Zeit' : x % 1000 : 'Zeit') : k === 'id' && x === b.id ? 'Board' : x));
+      let text = JSON.stringify(v, (k, x) => (['at', 'startedAt', 'endsAt', 'createdAt', 'updatedAt'].includes(k) && x ? (k === 'endsAt' ? x < 1.89e12 ? 'Zeit' : x % 1000 : 'Zeit') : k === 'id' && x === b.id ? 'Board' : x));
       for (const [from, to] of names) text = text.replaceAll(from, to);
       return text;
     };
@@ -2668,7 +2668,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const call = async (method, path, body) => {
       const { Readable } = require('stream'), { EventEmitter } = require('events');
       const req = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), { method, url: path, headers: { 'content-type': 'application/json' }, socket: {} });
-      const res = Object.assign(new EventEmitter(), { statusCode: 200, text: '', ended: false, headers: {}, setHeader() {}, getHeader() {}, writeHead(code) {
+      const res = Object.assign(new EventEmitter(), { statusCode: 200, text: '', ended: false, headers: {}, setHeader() {}, getHeader() {}, destroy() {}, writeHead(code) {
         this.statusCode = code;
         this.headersSent = true;
         return this;
