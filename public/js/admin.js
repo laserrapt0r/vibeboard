@@ -888,7 +888,7 @@ async function collab() {
     h('p', { class: 'muted small' }, T('Bis dahin können Besitzer gelöschte Boards wiederherstellen; danach werden sie endgültig entfernt.'))),
   h('fieldset', {}, h('legend', {}, T('Chat-Anbindung (Webhooks)')),
     h('label', { class: 'check' }, webhooks, T('Webhooks erlauben (Microsoft Teams, Slack, Matrix oder JSON)')),
-    h('label', { class: 'check' }, webhookPrivate, T('Auch interne Adressen zulassen (Intranet, localhost) und http ohne Verschlüsselung')),
+    h('label', { class: 'check' }, webhookPrivate, T('Auch interne Adressen zulassen (Intranet, nicht dieser Server selbst) und http ohne Verschlüsselung')),
     h('p', { class: 'muted small' }, T('Personen können Benachrichtigungen an einen eigenen Kanal schicken lassen, Team-Verwaltende neue Team-Boards und Retro-Zusammenfassungen. Der Server ruft dabei fremde Adressen auf; interne Netze sind gesperrt, solange die zweite Option aus ist. Die Weitergabe an den Chat-Dienst gehört in die Datenschutzerklärung.'))),
   h('fieldset', {}, h('legend', {}, T('Links und eingebettete Inhalte')),
     h('label', { class: 'check' }, linkPreviews, T('Vorschaukarten für eingefügte Webadressen (Titel, Beschreibung, Bild)')),

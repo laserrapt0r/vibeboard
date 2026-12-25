@@ -610,7 +610,7 @@ async function limitCases() {
   for (const [name, most] of Object.entries(some)) table(name, most - 2);
   await race(6, () => real('lib/recordings.js').create('b1', { id: 1, role: 'user', username: 'anna' }, { durationMs: 2000, track: [{ t: 0, k: 'c', x: 1, y: 1 }] }, {}), 'board_recordings', some.board_recordings);
   db.on(/^SELECT nextval/, () => [{ id: 7 }]);
-  await race(6, () => real('lib/webhooks.js').create({ userId: 1 }, { url: 'https://192.0.2.1/x', events: ['mention'] }, 1), 'webhooks', some.webhooks);
+  await race(6, () => real('lib/webhooks.js').create({ userId: 1 }, { url: 'https://9.9.9.9/x', events: ['mention'] }, 1), 'webhooks', some.webhooks);
   stub('lib/auth.js', loose({ requireAdmin: async () => ({ id: 1, role: 'admin' }), rateLimit() {} }));
   stub('lib/audit.js', loose({ log() {} }));
   const pack = routesOf('lib/routes/shape-packs.js').get('POST /api/admin/shape-packs');

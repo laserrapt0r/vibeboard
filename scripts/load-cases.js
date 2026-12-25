@@ -542,6 +542,29 @@ async function converting() {
   }
 }
 
+/* ---- Tickets: Form des Tokens, und kein Token im Protokoll ---- */
+async function trackerTokens() {
+  const trackers = require('../lib/trackers'), real = global.fetch, write = process.stderr.write, user = { id: '1' };
+  const seen = answers((sql) => (/nextval/.test(sql) ? [{ id: '4' }] : /^SELECT id, name, base_url/.test(sql) ? [{ id: '4', name: 'J', base_url: 'https://jira.test', kind: 'jira', username: '' }]
+    : /^SELECT \* FROM tracker_connections/.test(sql) ? [{ id: '4', kind: 'jira', name: 'J', base_url: 'https://jira.test', username: '', secret: 'alt\nMARKE', sealed: false }] : /^UPDATE/.test(sql) ? [{ id: '4' }] : null));
+  const add = (o) => status(trackers.createConnection(user, { kind: 'jira', name: 'J', baseUrl: 'https://jira.test', ...o }));
+  assert.deepStrictEqual([await add({ secret: 'ab\ncd' }), await add({ secret: 'ab\ncd', username: 'x' }), await add({ secret: 'ab\u0000cd', kind: 'azure' }), await add({ secret: 'täg' }), await add({ secret: 'a b' })], [400, 400, 400, 400, 400]);
+  assert.ok(!seen.some((s) => /INSERT/.test(s)));
+  assert.deepStrictEqual([await add({ secret: 'ATATT3x_-=.' }), await add({ secret: 'pässwört mit Leer', username: 'x' }), await add({ secret: 'abc', kind: 'azure' })], [200, 200, 200]);
+  assert.deepStrictEqual([await status(trackers.replaceToken('4', { secret: 'ab\rcd' })), await status(trackers.replaceToken('4', { secret: 'abcd' }))], [400, 200]);
+  let out = '';
+  process.stderr.write = (s) => ((out += s), true);
+  try {
+    // Vor der Prüfung gespeichert: scheitert weiterhin mit Meldung, das Protokoll nennt nur den Grund
+    global.fetch = async (url, o) => { throw new TypeError(`Headers.append: "${o.headers.Authorization}" is an invalid header value.`); };
+    assert.strictEqual((await trackers.testConnection('4')).ok, false);
+  } finally {
+    process.stderr.write = write;
+    global.fetch = real;
+  }
+  assert.ok(/Dienst nicht erreichbar/.test(out) && !/MARKE|Bearer/.test(out), out);
+}
+
 /* ---- Bereichsvorlagen: Verweise wachsen beim Verwenden um die Adresse ---- */
 async function areas() {
   const areaTemplates = require('../lib/area-templates');
@@ -562,7 +585,7 @@ async function areas() {
   answers(() => [{ value: 'x' }]);
   await boards.loadIdSecret();
   const only = process.argv.slice(2); // einzelne Fälle: node scripts/load-cases.js memory cold
-  for (const run of [background, mentions, threads, activities, tickets, memory, reviewed, embedding, handedOver, hungUp, cold, copying, places, signIn, cleaning, strangers, converting, areas].filter((f) => !only.length || only.includes(f.name))) {
+  for (const run of [background, mentions, threads, activities, tickets, memory, reviewed, embedding, handedOver, hungUp, cold, copying, places, signIn, cleaning, strangers, converting, trackerTokens, areas].filter((f) => !only.length || only.includes(f.name))) {
     try {
       answers();
       // Wartet ein Fall auf etwas, das nie kommt, soll der Lauf scheitern statt still zu enden

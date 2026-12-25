@@ -1546,7 +1546,7 @@
 "Attribut für Gruppen": "Attribut des groupes",
 "Attribut für den Namen": "Attribut du nom",
 "Attribut für die E-Mail-Adresse": "Attribut de l'adresse e-mail",
-"Auch interne Adressen zulassen (Intranet, localhost) und http ohne Verschlüsselung": "Autoriser aussi les adresses internes (intranet, localhost) et http sans chiffrement",
+"Auch interne Adressen zulassen (Intranet, nicht dieser Server selbst) und http ohne Verschlüsselung": "Autoriser aussi les adresses internes (intranet, pas ce serveur lui-même) et http sans chiffrement",
 "Auf 100 %": "À 100 %",
 "Auf dem Board": "Sur le tableau",
 "Auf dem Board suchen …": "Rechercher sur le tableau …",
@@ -3587,7 +3587,7 @@
 "Senden bei": "Envoyer pour",
 "Sequenzdiagramm": "Diagramme de séquence",
 "Server": "Serveur",
-"Server oder Benutzer wurden geändert – bitte das Kennwort für den Test erneut eingeben.": "Le serveur ou l'utilisateur a été modifié – veuillez saisir de nouveau le mot de passe pour le test.",
+"Server, Benutzer oder Verschlüsselung wurden geändert – bitte das Kennwort für den Test erneut eingeben.": "Le serveur, l'utilisateur ou le chiffrement a été modifié – veuillez saisir de nouveau le mot de passe pour le test.",
 "Server-Adresse": "Adresse du serveur",
 "Server-Switch": "Switch serveurs",
 "Server: {0}:{1} ({2})": "Serveur : {0}:{1} ({2})",
@@ -4314,7 +4314,7 @@
 "Zurückziehen": "Retirer",
 "Zusammenarbeit": "Collaboration",
 "Zusammenfassung": "Résumé",
-"Zusammenfassung verschickt, Empfänger: {0}": "Résumé envoyé, destinataires : {0}",
+"Zusammenfassung verschickt, angeschrieben: höchstens {0}. Wer E-Mail-Benachrichtigungen abgeschaltet hat, bekommt keine.": "Résumé envoyé, adressé à {0} au maximum. Les personnes ayant désactivé les notifications par e-mail ne le reçoivent pas.",
 "Zusammenfassung „{0}“": "Résumé « {0} »",
 "Zusammenfassung: {0}": "Résumé : {0}",
 "Zuschneiden": "Recadrer",
@@ -7034,5 +7034,10 @@
 "Nicht ersetzt: Der Text würde zu lang.": "Non remplacé : le texte deviendrait trop long.",
 " · 1 Stelle nicht: Der Text würde zu lang": " · 1 occurrence non remplacée : le texte deviendrait trop long",
 " · {0} Stellen nicht: Die Texte würden zu lang": " · {0} occurrences non remplacées : les textes deviendraient trop longs",
-"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "Le lien est conservé : un texte de l’original est trop long, ou un élément est trop grand ou trop éloigné."
+"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "Le lien est conservé : un texte de l’original est trop long, ou un élément est trop grand ou trop éloigné.",
+"{0} hat diese Zusammenfassung verschickt. Der folgende Text stammt von dieser Person:": "{0} a envoyé ce résumé. Le texte suivant provient de cette personne :",
+"E-Mail-Benachrichtigungen kannst du in deinem Profil abschalten.": "Vous pouvez désactiver les notifications par e-mail dans votre profil.",
+"E-Mail-Benachrichtigungen sind in dieser Installation abgeschaltet.": "Les notifications par e-mail sont désactivées sur cette installation.",
+"Webhooks an diesen Server selbst oder an reservierte Adressen sind nicht erlaubt.": "Les webhooks vers ce serveur lui-même ou vers des adresses réservées ne sont pas autorisés.",
+"Das Token enthält ungültige Zeichen. Bitte trage es neu ein.": "Le jeton contient des caractères non valides. Veuillez le saisir de nouveau."
 }

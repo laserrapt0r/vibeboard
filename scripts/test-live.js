@@ -546,6 +546,71 @@ async function open(port, b, user, raw) {
     await x.shutdown.stop();
     assert.ok(Date.now() - from >= 190 && Date.now() - from < 1500 && x.codes[0] === 0, 'hängende Kopie');
   }
+
+  /* ---------------- E-Mails im Namen von Personen ---------------- */
+  {
+    const settings = require('../lib/settings'), webhooks = require('../lib/webhooks'), nodemailer = require('nodemailer'), { settle } = require('../lib/outbox');
+    const smtp = { host: 'mail.test', port: 587, security: 'starttls', user: 'versand', pass: 'gespeichert', from: 'board@mail.test', rejectUnauthorized: true };
+    const values = { general: { siteName: 'Tafel', baseUrl: 'https://tafel.test' }, collab: { mentionEmails: true }, smtp }, sent = [], hooked = [];
+    settings.get = async () => values;
+    settings.mailConfigured = async () => true;
+    nodemailer.createTransport = (o) => ({ sendMail: async (m) => (sent.push({ ...m, transport: o }), { messageId: 'x' }) });
+    webhooks.forTeam = (team, event, msg) => hooked.push(msg);
+    const x = await serve(), b = board();
+    const chef = person(71, 'Chefin Clara', 'owner');
+    const all = [{ id: 71, email: 'clara@mail.test', locale: 'de', notify_email: true }, { id: 72, email: 'ohne@mail.test', locale: 'de', notify_email: false },
+      { id: 73, email: 'english@mail.test', locale: 'en', notify_email: true }, { id: 74, email: 'besuch@mail.test', locale: 'de', notify_email: true }];
+    fake.rows = (sql, p) => (/^SELECT DISTINCT u\.id, u\.username/.test(sql) ? all.filter((u) => u.id !== 74 || p[2] !== false).map((u) => ({ ...u, username: 'p' + u.id, role: 'user' }))
+      : /^SELECT email, locale.* FROM users/.test(sql) ? all.filter((u) => p[0].map(String).includes(String(u.id))) : null);
+    const post = (who, at, lines, o = { email: true }) => request(x.port, 'POST', `/api/boards/${at.id}/summary`, who, { lines, ...o }).done;
+    let r = await post(chef, b, ['## Themen', '  - Board öffnen\u202e\n\u0000Zeile', 'Abbrechen', '\u200b', { a: 1 }]);
+    await settle(2000);
+    assert.deepStrictEqual([r.status, sent.map((m) => m.to).sort()], [200, ['clara@mail.test', 'english@mail.test']], 'weder wer E-Mails abgeschaltet hat noch wer nur zu Besuch war');
+    assert.strictEqual(r.body.mailed, 3, 'die Zahl verrät nicht, dass jemand abgeschaltet hat');
+    assert.ok(sent.every((m) => m.text.includes('Chefin Clara') && m.html.includes('Chefin Clara')), 'die Mail nennt, wer sie verschickt');
+    const english = sent.find((m) => m.to === 'english@mail.test').text;
+    assert.ok(english.includes('sent this summary') && english.includes('\n  - Board öffnen Zeile\nAbbrechen\n') && !english.includes('[object'), `Texte des Boards bleiben, wie sie sind: ${english}`);
+    // Umfang insgesamt begrenzt
+    sent.length = 0;
+    await post(chef, b, Array.from({ length: 300 }, () => 'x'.repeat(900)));
+    await settle(2000);
+    assert.ok(sent.length === 2 && sent[0].text.length < 21000 && sent[0].text.includes('x'.repeat(500)), `Umfang ${sent[0]?.text.length}`);
+    assert.strictEqual((await post(chef, b, ['\u200b', ' '])).status, 400, 'nur Unsichtbares');
+    // Von der Administration abgeschaltet: keine E-Mail, der Kanal des Teams bleibt
+    values.collab.mentionEmails = false;
+    sent.length = 0;
+    assert.strictEqual((await post(chef, b, ['x'])).status, 403);
+    const access = boards.access;
+    boards.access = async (...a) => { const got = await access(...a); return { ...got, board: { ...got.board, team_id: 5, team_member: true } }; };
+    r = await post(chef, b, ['x'], { webhook: true });
+    boards.access = access;
+    assert.ok(r.status === 200 && !sent.length && hooked.length === 1 && hooked[0].text === 'Verschickt von Chefin Clara:\nx', JSON.stringify(hooked));
+    values.collab.mentionEmails = true;
+    // Je Person begrenzt, auch über viele Boards. Andere betrifft das nicht.
+    const codes = [];
+    for (let i = 0; i < 6; i++) codes.push((await post(chef, board(), ['x'])).status);
+    assert.deepStrictEqual(codes, [200, 200, 200, 200, 200, 429]);
+    assert.strictEqual((await post(person(75, 'Dora', 'owner'), board(), ['x'])).status, 200);
+
+    /* Test-Mail: Das gespeicherte Kennwort geht nur mit unverändertem Schutz hinaus */
+    const admin = new Router();
+    auth.requireAdmin = async () => ({ id: '1', email: 'admin@mail.test' });
+    require('../lib/routes/admin').register(admin);
+    const handler = admin.match('POST', '/api/admin/test-mail').handler;
+    const server = http.createServer((req, res) => handler(req, res, {}).catch((e) => json(res, e.status || 500, { error: e.message })));
+    await new Promise((go) => server.listen(0, '127.0.0.1', go));
+    const probe = (o) => request(server.address().port, 'POST', '/', chef, { to: 'admin@mail.test', smtp: { ...smtp, pass: '', ...o } }).done;
+    await settle(2000);
+    sent.length = 0;
+    assert.strictEqual((await probe({})).status, 200);
+    assert.strictEqual(sent[0].transport.auth.pass, 'gespeichert');
+    for (const o of [{ security: 'none' }, { rejectUnauthorized: false }, { host: 'anders.test' }]) assert.strictEqual((await probe(o)).status, 400, JSON.stringify(o));
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual((await probe({ security: 'none', pass: 'neu' })).status, 200, 'mit eingegebenem Kennwort geht alles');
+    server.close();
+    fake.rows = NONE;
+    x.server.close();
+  }
   console.log('Echtzeit und Beenden: bestanden');
   process.exit(0);
 })().catch((e) => {

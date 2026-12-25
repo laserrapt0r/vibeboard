@@ -468,7 +468,7 @@ Variables d'environnement (avec Docker, dans le `.env`) :
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Crée cet administrateur lors de la configuration initiale – uniquement s'il n'existe pas encore d'administrateur actif ni de compte avec cette adresse (`ADMIN_USERNAME` reste accepté comme nom) |
 | `TRUST_PROXY` | `0` | Reverse proxy en amont : `1` (un proxy), `2` … (plusieurs à la suite) ou une liste d'adresses/réseaux de proxy, p. ex. `127.0.0.1, 172.16.0.0/12`. Évalue alors `X-Forwarded-For` et `X-Forwarded-Proto` – voir « Adresses IP réelles » |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | Service clamd pour l'analyse antivirus ; vide = pas d'analyseur |
-| `BLOCKED_NETWORKS` | – | Vos réseaux à adresses publiques que l’aperçu des liens et l’insertion depuis une adresse web ne doivent jamais consulter, séparés par des virgules ; les réseaux privés sont toujours bloqués |
+| `BLOCKED_NETWORKS` | – | Vos réseaux à adresses publiques que l’aperçu des liens, l’insertion depuis une adresse web et les webhooks ne doivent jamais consulter, séparés par des virgules ; les réseaux privés sont toujours bloqués, pour les webhooks seulement tant que l’administration n’autorise pas les cibles internes (les autoriser lève aussi cette liste pour les webhooks) |
 | `CREDENTIALS_KEY` | – | Chiffre dans la base de données les identifiants d’autres services (serveur de messagerie, LDAP, Keycloak, recherche d’images, service d’IA, Jira et Azure DevOps, webhooks, Nextcloud et WebDAV) ; au moins 32 caractères aléatoires (`openssl rand -hex 32`). Sans elle, ils sont stockés en clair et les fichiers de Nextcloud et WebDAV restent désactivés. Elle ne figure ni dans la base de données ni dans ses sauvegardes : conservez-la séparément. Voir [Encrypted credentials](docs/integrations.md#encrypted-credentials) (en anglais) |
 | `CREDENTIALS_KEY_OLD` | – | Uniquement lors du changement de clé : l’ancienne `CREDENTIALS_KEY` |
 | `BACKUP_DIR` | `/backups` (Docker) | Répertoire des sauvegardes avant les mises à jour de la base de données ; vide = pas de sauvegarde |
@@ -853,7 +853,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 
 ## Mise à jour des dépendances
 
-Dependabot surveille les paquets npm, GitHub Actions et l'image de base Docker. Les mises à jour de sécurité arrivent immédiatement ; les autres attendent sept jours, afin qu'une version compromise puisse être découverte avant. Les mises à jour patch et minor sont intégrées automatiquement si tous les contrôles réussissent ; les majeures nécessitent une relecture. Elles n'atteignent votre serveur qu'au prochain `git pull` suivi d'une reconstruction. Les autres images s'obtiennent avec `docker compose pull`.
+Dependabot surveille les paquets npm, GitHub Actions et l'image de base Docker. Les mises à jour de sécurité arrivent immédiatement ; les autres attendent sept jours, afin qu'une version compromise puisse être découverte avant. Les mises à jour patch et minor sont intégrées automatiquement si tous les contrôles réussissent ; les majeures nécessitent une relecture. Elles n'atteignent votre serveur qu'au prochain `git pull` suivi d'une reconstruction. Les autres images s'obtiennent avec `docker compose pull`. Elles suivent des étiquettes mobiles ; pour figer une version, indiquez son digest (`nom@sha256:…`).
 
 ## Exigences et contribution
 

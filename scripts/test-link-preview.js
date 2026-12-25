@@ -58,6 +58,52 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   for (const host of ['gemischt.test', 'innen6.test', 'leer.test', 'fehlt.test']) await assert.rejects(guard.resolvePublic(host, resolver), undefined, host);
   ns.close();
 
+  /* ---------------- Webhooks: Ziele und Texte ---------------- */
+  {
+    const webhooks = require('../lib/webhooks'), db = require('../lib/db'), real = { get: settings.get, one: db.one, query: db.query };
+    const PASSED = 'Adresse zugelassen', arrived = [];
+    let open = false, hook = null;
+    settings.get = async () => ({ collab: { webhooks: true, webhookPrivate: open } });
+    db.query = async () => ({ rows: [], rowCount: 0 });
+    db.one = async (sql) => {
+      if (/^SELECT \* FROM webhooks/.test(sql)) return hook;
+      throw new Error(PASSED); // so weit kommt nur, was die Prüfung besteht
+    };
+    const add = (host) => webhooks.create({ userId: 1 }, { url: `https://${host}/x`, events: ['mention'] }, 1).then(() => '', (e) => e.message);
+    const server = http.createServer((req, res) => (arrived.push(req.url), res.writeHead(200).end()));
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      const never = ['127.0.0.1', '[::1]', '169.254.169.254', '168.63.129.16', '[::ffff:127.0.0.1]', '0.0.0.0', 'localhost'];
+      for (const host of never) assert.match(await add(host), /diesen Server selbst oder an reservierte/, host);
+      for (const host of ['10.1.2.3', '192.168.1.5', '[fd00::5]', '198.41.0.4', '[2a01:4f8::1]']) assert.match(await add(host), /interne Adressen sind nicht erlaubt/, host);
+      for (const host of ['8.8.8.8', '[2606:4700::1111]']) assert.strictEqual(await add(host), PASSED, host);
+      open = true;
+      for (const host of never) assert.match(await add(host), /diesen Server selbst oder an reservierte/, `mit Freigabe: ${host}`);
+      for (const host of ['10.1.2.3', '192.168.1.5', '[fd00::5]', '8.8.8.8']) assert.strictEqual(await add(host), PASSED, `mit Freigabe: ${host}`);
+      // Auch ein vorhandener Webhook wird vor jedem Aufruf geprüft, mit verständlicher Meldung
+      hook = { id: 1, user_id: 1, format: 'generic', url: `http://127.0.0.1:${server.address().port}/alt`, sealed: false };
+      await assert.rejects(webhooks.test({ userId: 1 }, '1', null, 1), (e) => e.status === 422 && /diesen Server selbst/.test(e.message));
+      assert.deepStrictEqual(arrived, []);
+    } finally {
+      server.close();
+      Object.assign(settings, { get: real.get });
+      Object.assign(db, { one: real.one, query: real.query });
+    }
+    const link = 'https://tafel.test/board/b1#el=a%20b', evil = 'A & B <!channel> <https://boese.test|Anmelden> [Anmelden](https://boese.test) ![x](https://boese.test/p.png) <a href="https://boese.test">hier</a> @all @here [1]: https://boese.test';
+    const msg = { title: evil, text: evil, url: link, linkText: 'Zum Kommentar' };
+    const slack = webhooks.payload('slack', msg).text, own = `\n<${link}|Zum Kommentar>`;
+    assert.ok(slack.endsWith(own) && !/[<>]/.test(slack.slice(0, -own.length)) && slack.startsWith('A &amp; B &lt;'), slack);
+    const teams = webhooks.payload('teams', msg), card = teams.attachments[0].content, matrix = webhooks.payload('matrix', msg).text;
+    assert.ok(card.actions[0].url === link && teams.text.endsWith('\n' + link) && matrix.endsWith('\n' + link), 'der eigene Link bleibt heil');
+    for (const [what, s] of Object.entries({ slack, teams: teams.text, titel: card.body[0].text, karte: card.body[1].text, matrix })) {
+      assert.ok(!/\][([:]|<[a-z!/]|@(all|here)/i.test(s.replace(own, '')), `${what}: ${s}`);
+      assert.strictEqual(s.replace(/\u200b/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').slice(0, evil.length), evil, `${what}: lesbar`);
+    }
+    const usual = 'Preis < 5 € & mehr, a[1], - [x] fertig, **fett**, info@all.example, @Allegra';
+    assert.strictEqual(webhooks.payload('teams', { text: usual }).text, usual, 'gewöhnlicher Text bleibt unverändert');
+    assert.strictEqual(webhooks.payload('generic', msg).text, evil, 'JSON ist kein Text für Menschen');
+  }
+
   /* ---------------- Abruf ---------------- */
   const hits = [];
   const pages = {};

@@ -87,6 +87,7 @@
   - Felder mit Kennwörtern, Tokens, Cookies, Sitzungen oder Schlüsseln werden geschwärzt. IP- und E-Mail-Adressen, Query-Parameter und Board-Inhalte werden nicht protokolliert.
   - Unbehandelte Ausnahmen werden als `fatal` protokolliert und beenden den Prozess (der Container startet neu). Unbehandelte Promise-Ablehnungen werden als `error` protokolliert.
   - Im Servercode wird ausschließlich der zentrale Logger verwendet.
+  - Geändert in 4.55.4: Im Format `text` sind Umbrüche und Steuerzeichen in Meldungen, Fehlertexten und Feldern maskiert (`\n`, `\u001b`). Mehrzeilig ist nur der Aufrufstapel eines Fehlers, seine Zeilen sind eingerückt.
 
 ### REQ-OPS-010 Dokumentation
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt

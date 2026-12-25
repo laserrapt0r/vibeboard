@@ -1546,7 +1546,7 @@
 "Attribut für Gruppen": "Atributo de los grupos",
 "Attribut für den Namen": "Atributo del nombre",
 "Attribut für die E-Mail-Adresse": "Atributo de la dirección de correo",
-"Auch interne Adressen zulassen (Intranet, localhost) und http ohne Verschlüsselung": "Permitir también direcciones internas (intranet, localhost) y http sin cifrado",
+"Auch interne Adressen zulassen (Intranet, nicht dieser Server selbst) und http ohne Verschlüsselung": "Permitir también direcciones internas (intranet, no este mismo servidor) y http sin cifrado",
 "Auf 100 %": "Al 100 %",
 "Auf dem Board": "En el tablero",
 "Auf dem Board suchen …": "Buscar en el tablero …",
@@ -3587,7 +3587,7 @@
 "Senden bei": "Enviar en",
 "Sequenzdiagramm": "Diagrama de secuencia",
 "Server": "Servidor",
-"Server oder Benutzer wurden geändert – bitte das Kennwort für den Test erneut eingeben.": "Se cambió el servidor o el usuario: vuelve a introducir la contraseña para la prueba.",
+"Server, Benutzer oder Verschlüsselung wurden geändert – bitte das Kennwort für den Test erneut eingeben.": "Se cambió el servidor, el usuario o el cifrado: vuelve a introducir la contraseña para la prueba.",
 "Server-Adresse": "Dirección del servidor",
 "Server-Switch": "Switch de servidores",
 "Server: {0}:{1} ({2})": "Servidor: {0}:{1} ({2})",
@@ -4314,7 +4314,7 @@
 "Zurückziehen": "Retirar",
 "Zusammenarbeit": "Colaboración",
 "Zusammenfassung": "Resumen",
-"Zusammenfassung verschickt, Empfänger: {0}": "Resumen enviado. Destinatarios: {0}",
+"Zusammenfassung verschickt, angeschrieben: höchstens {0}. Wer E-Mail-Benachrichtigungen abgeschaltet hat, bekommt keine.": "Resumen enviado, dirigido como máximo a {0}. Quien haya desactivado las notificaciones por correo no lo recibe.",
 "Zusammenfassung „{0}“": "Resumen «{0}»",
 "Zusammenfassung: {0}": "Resumen: {0}",
 "Zuschneiden": "Recortar",
@@ -7034,5 +7034,10 @@
 "Nicht ersetzt: Der Text würde zu lang.": "No reemplazado: el texto sería demasiado largo.",
 " · 1 Stelle nicht: Der Text würde zu lang": " · 1 coincidencia no: el texto sería demasiado largo",
 " · {0} Stellen nicht: Die Texte würden zu lang": " · {0} coincidencias no: los textos serían demasiado largos",
-"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "El vínculo se mantiene: un texto del original es demasiado largo, o un elemento es demasiado grande o está demasiado lejos."
+"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "El vínculo se mantiene: un texto del original es demasiado largo, o un elemento es demasiado grande o está demasiado lejos.",
+"{0} hat diese Zusammenfassung verschickt. Der folgende Text stammt von dieser Person:": "{0} ha enviado este resumen. El siguiente texto es de esta persona:",
+"E-Mail-Benachrichtigungen kannst du in deinem Profil abschalten.": "Puedes desactivar las notificaciones por correo en tu perfil.",
+"E-Mail-Benachrichtigungen sind in dieser Installation abgeschaltet.": "Las notificaciones por correo están desactivadas en esta instalación.",
+"Webhooks an diesen Server selbst oder an reservierte Adressen sind nicht erlaubt.": "No se permiten webhooks a este mismo servidor ni a direcciones reservadas.",
+"Das Token enthält ungültige Zeichen. Bitte trage es neu ein.": "El token contiene caracteres no válidos. Introdúcelo de nuevo."
 }

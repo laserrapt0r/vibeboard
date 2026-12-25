@@ -161,5 +161,5 @@ nodeSelector: {}
 tolerations: []
 affinity: {}
 
-# Eigene Netze mit öffentlichen Adressen, die die Linkvorschau nie aufrufen darf, z. B. "203.0.113.0/24, 2001:db8:1::/48"
+# Eigene Netze mit öffentlichen Adressen, die Linkvorschau, Einfügen über Webadressen und Webhooks nie aufrufen dürfen, z. B. "203.0.113.0/24, 2001:db8:1::/48"
 blockedNetworks: ""
