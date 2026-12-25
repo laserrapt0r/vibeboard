@@ -225,6 +225,7 @@ function random(seed) {
   assert(long(10000).rows[0][0].length === 10000 && !long(10000).short, 'was eine Zelle fasst, bleibt ganz');
   assert(long(10001).short && long(10001).rows[0][0].length === 10000, 'Gekürztes wird gemeldet');
   assert(long(10001, '=').rows[0][0].length === 10000, 'auch mit vorangestelltem Hochkomma nicht zu lang für das Board');
+  assert(long(10000, '=').short && !long(9999, '=').short, 'auch das eine Zeichen wird gemeldet');
   console.log('Tabellendateien: bestanden');
   process.exit(0);
 })().catch((e) => {

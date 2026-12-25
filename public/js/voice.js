@@ -49,7 +49,7 @@ export const canSpeak = () => app.canComment && !app.guest && !app.contributor &
 export function recordVoice() {
   return new Promise((resolve) => {
     const max = app.features.voiceMaxSeconds * 1000;
-    let mic = null, since = 0, tick = 0, closed = false, busy = false, ending = false, result = null;
+    let mic = null, since = 0, tick = 0, closed = false, busy = false, ending = false, asking = null, result = null;
     const time = h('span', { class: 'rec-time' }, `0:00 / ${clock(max)}`);
     // Angesagt wird nur der Beginn, nicht jede Sekunde
     const said = h('b', { role: 'status' });
@@ -89,12 +89,13 @@ export function recordVoice() {
       clearInterval(tick);
       const blob = await m.stop();
       if (ms < 700 || !blob) toast(T('Die Aufnahme war zu kurz und wurde nicht gespeichert'));
-      else result = { blob, ms: Math.round(ms) };
+      // Höchstdauer erreicht, während die Rückfrage offen ist: Ihre Antwort gilt
+      else if (!await asking) result = { blob, ms: Math.round(ms) };
       dialog.close();
     }
     // Eine laufende Aufnahme gibt es nur hier: nicht ohne Rückfrage verwerfen
     const leave = async () => {
-      if (!closed && !ending && (!mic || await confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true)) && !closed && !ending) dialog.close();
+      if (!closed && !ending && (!mic || await (asking = confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true))) && !closed && !ending) dialog.close();
     };
     const mayClose = () => {
       if (!mic) return !ending;

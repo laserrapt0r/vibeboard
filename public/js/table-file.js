@@ -224,9 +224,10 @@ class Grid {
   set(r, c, v) {
     let text = String(v ?? '').replace(/\u0000/g, '');
     if (!text.trim()) return;
-    if (text.length >= MAX_CELL) {
-      this.short ||= text.length > MAX_CELL;
-      text = text.slice(0, MAX_CELL - (text[0] === '=' ? 1 : 0));
+    const room = MAX_CELL - (text[0] === '=' ? 1 : 0); // Platz für das Hochkomma
+    if (text.length > room) {
+      this.short = true;
+      text = text.slice(0, room);
     }
     // Text, der wie eine Formel beginnt, bleibt Text: Das Board rechnet, was mit = anfängt
     if (text[0] === '=') text = "'" + text;

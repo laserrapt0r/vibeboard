@@ -1627,7 +1627,7 @@ const dropAttached = (pop, sent) => {
   dropVoice(pop, sent);
 };
 
-// Vom Server abgelehnte Beiträge, die in ihrem Kommentar wieder im Eingabefeld stehen sollen: Kennung des Kommentars → [{ text, picked, images, voice }]
+// Vom Server abgelehnte oder beiseitegelegte Beiträge, die in ihrem Kommentar wieder im Eingabefeld stehen sollen: Kennung des Kommentars → [{ text, picked, images, voice }]
 const SENT = Symbol('sent'); // an der Operation: der Entwurf, aus dem sie entstand. JSON lässt das Feld weg, und mit der Bestätigung ist es fort.
 const refusedDrafts = new Map();
 app.on('commentsRefused', ({ ops, error }) => {
@@ -1652,16 +1652,37 @@ app.on('commentsRefused', ({ ops, error }) => {
   }
   // Ein anderer Kommentar ist offen: nichts wegnehmen, aber den Weg zum Text zeigen
   const other = ops.find((o) => refusedDrafts.has(o.id));
-  if (other) toast(error || T('Dein Kommentar wurde nicht gesendet.'), 15000, { label: T('Kommentar öffnen'), onClick: () => openComment(other.id) });
+  if (other) toast(error || T('Dein Kommentar wurde nicht gesendet.'), 15000, { label: T('Kommentar öffnen'), onClick: () => {
+    setAside();
+    openComment(other.id);
+  } });
 });
+// Angefangenes im offenen Kommentar aufheben, bis er wieder geöffnet wird
+function setAside() {
+  const pop = commentPop;
+  if (!pop || pop.gone) return;
+  const text = pop.box.querySelector('textarea')?.value || '';
+  if (text.trim() || pop.images.length || pop.voice) refusedDrafts.set(pop.id, [{ text, picked: pop.picked, images: pop.images, voice: pop.voice }]);
+}
 function giveBack(pop) {
   for (const d of refusedDrafts.get(pop.id) || []) {
     pop.back = [pop.back, d.text].filter(Boolean).join('\n\n');
     pop.picked = new Map([...(pop.picked || []), ...(d.picked || [])]);
-    pop.images.push(...(d.images || []).map((x) => ({ ...x, url: URL.createObjectURL(x.file) })));
+    // Anhänge neu hochladen: Der Server kann die alten schon weggeräumt haben. Scheitert es, bleiben sie mit „Erneut versuchen“ stehen.
+    for (const x of d.images || []) {
+      if (x.info) discardImage(x.info);
+      const again = { file: x.file, url: URL.createObjectURL(x.file), info: null, failed: false };
+      pop.images.push(again);
+      sendImage(pop, again);
+    }
     if (!d.voice) continue;
-    if (pop.voice) rescueVoice(d.voice); // Je Beitrag eine
-    else pop.voice = { ...d.voice, url: URL.createObjectURL(d.voice.blob) };
+    if (d.voice.info) discardVoice(d.voice.info);
+    if (pop.voice) {
+      rescueVoice(d.voice); // Je Beitrag eine
+      continue;
+    }
+    pop.voice = { ...d.voice, url: URL.createObjectURL(d.voice.blob), info: null };
+    sendVoice(pop);
   }
   refusedDrafts.delete(pop.id);
 }
@@ -1735,7 +1756,7 @@ function renderCommentPop() {
   const old = box.querySelector('textarea');
   const draft = [commentPop.back, old?.value].filter(Boolean).join('\n\n');
   commentPop.back = '';
-  const focused = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
+  const focused = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd].map((at) => at + draft.length - old.value.length) : null; // Zurückgelegtes steht davor
   const actKey = box.contains(document.activeElement) ? document.activeElement.dataset.act : null;
   // Zu Neuem ans Ende rollen, sonst (Reaktion, Kennzeichen) dort bleiben, wo gelesen wird
   const oldList = box.querySelector('.comment-list');
@@ -1927,8 +1948,8 @@ function closeComment() {
   const id = commentPop.id;
   commentPop = null;
   app.emit('commentOpen', null);
-  // Nie abgeschickter Entwurf: lokalen Platzhalter entfernen
-  if (el && el.draft && !(el.thread || []).length) applyRemoteOp({ op: 'delete', id });
+  // Nie abgeschickter Entwurf: lokalen Platzhalter entfernen, außer sein Text ist aufgehoben
+  if (el && el.draft && !refusedDrafts.has(id) && !(el.thread || []).length) applyRemoteOp({ op: 'delete', id });
 }
 
 app.on('render', () => {
