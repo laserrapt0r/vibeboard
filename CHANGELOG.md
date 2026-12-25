@@ -19,7 +19,7 @@ Ergebnis einer Suche nach Fehlern im Lebensweg der Daten: Sichern, Zurückspiele
 - Die JSON-Datei eines Boards enthält auch die Notizen zum Board und die Startansicht. Ein neues Board übernimmt sie.
 
 ### Behoben
-- **Prüfungen:** Wird das Konto einer prüfenden Person gelöscht, bleiben ihre Entscheidung, Begründung und die früheren Runden erhalten. Bisher konnte aus einer Ablehnung eine Genehmigung werden.
+- **Prüfungen:** Wird das Konto einer prüfenden Person gelöscht, bleiben ihre Entscheidung, Begründung und die früheren Runden erhalten. Bisher konnte aus einer Ablehnung eine Genehmigung werden. Eine Entscheidung geht auch nicht mehr verloren, wenn im selben Moment jemand neu vorlegt.
 - **Papierkorb:** Ein Board, das jemand zurückholt, während der Papierkorb geleert wird, bleibt erhalten.
 - **Fristen:** Benachrichtigungen (90 Tage) und Zugriffsanfragen (30 Tage) werden auch auf Servern pünktlich gelöscht, die täglich neu starten.
 - **Teams:** Beim Löschen eines Kontos rücken nur aktive Mitglieder in die Verwaltung nach. Gibt es keine, übernimmt die löschende Administration.
