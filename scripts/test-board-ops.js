@@ -2217,7 +2217,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const none = await time(() => follow.next(b.id, { id: '2', role: 'user' }, 'x'));
     const gone = person(b, 3, 'editor');
     boards.leave(b.id, 'c3', gone.res);
-    person(board([]), 3, 'editor');
+    person(board([]), 3, 'editor').at = Date.now();
     const real = boards.access;
     let asked = 0;
     boards.access = async () => {

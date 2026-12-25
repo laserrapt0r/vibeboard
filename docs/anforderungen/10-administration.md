@@ -104,6 +104,7 @@
   - Aufbewahrung 12 Monate.
   - Geändert in 4.36.0: Dazu kommen Abmeldungen wegen Untätigkeit, Zuordnungen von Domains zu Teams, Einladungslinks für Teams und Beitritte darüber.
   - Geändert in 4.56.3: Dazu kommt das erneute Verschicken der Bestätigungsmail durch die Administration.
+  - Geändert in 4.56.4: Auch Adress- und Rollenwechsel durch Anmeldedienste und SCIM sowie neue Wiederherstellungscodes stehen im Protokoll. Konten mit lokalem Kennwort erhalten bei neuer Adresse eine E-Mail an die bisherige, bei neuen Codes geht eine E-Mail an die Person.
 
 ### REQ-ADMIN-009 Rechtstexte
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt

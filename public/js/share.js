@@ -199,6 +199,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
             }
           }, info.mainOwner),
           h('button', { type: 'button', class: 'btn small', title: T('Entfernen'), onclick: async () => {
+            if (mem.role === 'owner' && !(await confirmDialog(T('Mitbesitzer entfernen'), T`${mem.displayName} verliert den Zugriff. Gastlinks, Einbettungen und Vorlagenlinks, die diese Person erstellt hat, gelten danach nicht mehr.`, T('Entfernen'), true))) return;
             try {
               await api(`/api/boards/${boardId}/members/${mem.id}`, { method: 'DELETE' });
               render();

@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.4] – 2026-12-25
+
+Ergebnis einer Prüfung aus Sicht einer Person, die sich mehr Zugriff verschaffen will: Konten und Anmeldung, Teilen und Sichtbarkeit, Dienste und Dateien.
+
+### Beim Aktualisieren beachten
+- **Gastlinks und Einbettungen** enden, wenn die Person, die sie erstellt hat, das Board nicht mehr besitzt oder mitbesitzt. Das gilt auch für vorhandene: Zeigt eine eingebettete Seite danach nichts mehr, lege die Einbettung neu an. Wurde das Board übertragen, bleiben sie gültig, soweit das Sicherheitsprotokoll die Übergabe noch enthält.
+- **Umzug eines Anmeldedienstes:** Nennt Keycloak oder LDAP für bekannte Adressen neue Kennungen, lehnt vibeboard die Anmeldung ab, bis die Administration sie zulässt (Administration → Anmeldung).
+
+### Sicherheit
+- **Gastlinks und Einbettungen** früherer Mitbesitzer gelten nicht weiter, Gäste darüber werden sofort abgemeldet.
+- **Anonyme Beiträge:** Wiederhergestellte und kopierte Versionen nennen keine Namen von Beiträgen, die nachträglich anonym wurden.
+- **Neu vergebene Adressen:** Meldet sich über Keycloak oder LDAP eine andere Person mit der Adresse eines verknüpften Kontos an, erhält sie dieses Konto nicht mehr.
+- **Administrator-Konten mit lokalem Kennwort** übernehmen keine geänderte Adresse aus dem Verzeichnis. Beim Ernennen eines verknüpften Kontos entscheidet die Administration, ob die Verknüpfung bleibt.
+- **Externe Verknüpfung lösen** meldet die Person überall ab und widerruft ihre Zugriffstokens.
+- **Zurückspielen einer Sicherung:** Alle Konten melden sich danach neu an, zugeschickte Links entfallen. Meldung und Anleitungen nennen, was sonst zu prüfen ist.
+- „Kennwort vergessen“ antwortet gleich schnell, ob es das Konto gibt oder nicht.
+
+### Geändert
+- Das Sicherheitsprotokoll nennt Adress- und Rollenwechsel durch Anmeldedienste und SCIM sowie neue Wiederherstellungscodes. Betroffene Personen erhalten dazu eine E-Mail, bei neuer Adresse an die bisherige (Konten mit lokalem Kennwort).
+
 ## [4.56.3] – 2026-12-25
 
 Ergebnis einer Suche nach Stellen, an denen Anleitung, Anforderung oder Oberfläche etwas anderes sagen, als die Anwendung tut.

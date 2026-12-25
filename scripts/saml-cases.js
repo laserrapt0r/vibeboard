@@ -87,7 +87,7 @@ async function confirming(cfg, reply) {
   const owners = { 'person-7': 7, fremd: 8 }, mail = { 7: 'Erika@example.org', 8: 'andere@example.org' };
   settings.get = async () => ({ saml: { ...cfg, enabled: true, trustEmail: now.trustEmail }, ldap: {}, general: { baseUrl: BASE }, security: {} });
   db.one = async (text, p) => {
-    if (/FROM user_identities/.test(text)) return owners[p[1]] ? { user_id: owners[p[1]] } : null;
+    if (/^SELECT (user_id|u\.\*) FROM user_identities/.test(text)) return owners[p[1]] ? { user_id: owners[p[1]] } : null;
     if (/FROM sessions/.test(text)) return { login_method: 'saml', young: true };
     assert.match(text, /^SELECT 1 AS own FROM users .*external_link_ok/);
     return mail[p[0]].toLowerCase() === p[1].toLowerCase() && (!now.admin || (now.admin === 'freigegeben' && !p[2])) ? { own: 1 } : null;
