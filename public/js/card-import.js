@@ -94,6 +94,13 @@ export function fieldInput(field, raw, { toDate = (s) => s, stored = false } = {
 }
 export const MAX_VALUE = 500;
 
+// Story Points fassen fünf Zeichen: Zahlen oder Größen wie „XL“. Längeres wird nicht abgeschnitten, sondern fehlt und wird genannt.
+function pointsOf(raw, stored) {
+  const s = raw.trim(), n = fieldInput({ type: 'number' }, s, { stored });
+  const out = n ? String(Math.round(Number(n) * 100) / 100) : s;
+  return out.length <= 5 ? out : undefined;
+}
+
 /** fields: eigene Kartenfelder des Boards. Ergebnis: { cards, missed: [[Spalte, Anzahl]] } mit dem, was sich nicht übernehmen ließ */
 export function cardsFromRows(rows, fields = []) {
   if (!rows.length) return { cards: [], missed: [] };
@@ -110,7 +117,9 @@ export function cardsFromRows(rows, fields = []) {
   const taken = new Set(Object.values(idx));
   const own = (fields || []).map((field) => [field, head.findIndex((x, i) => !taken.has(i) && x === field.name.toLowerCase())]).filter(([, i]) => i >= 0);
   // Kopfzeile, sobald mindestens eine Spalte erkannt wird
-  const hasHeader = Object.keys(idx).length + own.length > 0;
+  // „Start“ allein ist eher die erste Karte einer Liste als eine Überschrift
+  const hasHeader = Object.keys(idx).some((f) => f !== 'start') || own.length > 0;
+  if (!hasHeader) delete idx.start;
   // Das Hochkomma vor +, -, = oder @ ist der Formelschutz des Exports
   const body = (hasHeader ? rows.slice(1) : rows).slice(0, 500).map((r) => (exported ? r.map((x) => x.replace(/^'(?=\s*[=+\-@])/, '')) : r));
   const get = (r, f) => (idx[f] !== undefined ? r[idx[f]] || '' : '');
@@ -128,6 +137,7 @@ export function cardsFromRows(rows, fields = []) {
     return normDate(raw, orders.get(i));
   };
   const date = (r, f) => (idx[f] === undefined ? undefined : taking(idx[f], get(r, f), dateAt(idx[f], get(r, f))));
+  const read = (r, f, fn) => (get(r, f).trim() ? taking(idx[f], get(r, f), fn(get(r, f))) : undefined);
   const cards = body.map((r) => {
     const tags = tagCols.flatMap((i) => String(r[i] || '').split(/[,;]/)).map((t) => t.trim()).filter(Boolean);
     const start = date(r, 'start');
@@ -139,8 +149,8 @@ export function cardsFromRows(rows, fields = []) {
       status: get(r, 'status'),
       ...(start ? { start } : {}),
       due: date(r, 'due'),
-      points: get(r, 'points') ? (Number.isFinite(Number(get(r, 'points').replace(',', '.'))) ? String(Number(get(r, 'points').replace(',', '.'))) : get(r, 'points')).slice(0, 5) : undefined,
-      priority: normPriority(get(r, 'priority')),
+      points: read(r, 'points', (s) => pointsOf(s, exported)),
+      priority: read(r, 'priority', normPriority),
       key: get(r, 'key') || undefined,
       tags: [...new Set(tags)].slice(0, 8),
       ...Object.fromEntries(own.map(([field, i]) => [field.id, taking(i, r[i], fieldInput(field, r[i] || '', { toDate: (s) => dateAt(i, s), stored: exported }))]).filter(([, v]) => v)),

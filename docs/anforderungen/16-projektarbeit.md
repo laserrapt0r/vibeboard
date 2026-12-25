@@ -147,7 +147,7 @@
   - Wird ein Auswahlwert umbenannt oder entfernt, behalten Karten den bisherigen Wert, bis jemand sie ändert. Wird ein Feld gelöscht, verschwinden seine Werte von allen Karten; das lässt sich nicht rückgängig machen, der Dialog sagt das vorher.
   - Kopien des Boards, „Version als neues Board“, „Nächste Retro“ und JSON-Dateien nehmen die Felder mit. In andere Boards eingefügte Karten und eigene Vorlagen verlieren Werte, deren Feld es dort nicht gibt.
   - Geändert in 4.56.1: Zahlen werden wie in Tabellen gelesen: „1.000“ ist tausend, „1.234,50“ bleibt erhalten.
-  - Geändert in 4.56.1: Der CSV-Import erkennt den eigenen Export und übernimmt Titel, Beschreibung und Beginn. Bei Daten wie „03/04/2026“ entscheidet die ganze Spalte über die Reihenfolge. Was mehrdeutig oder unpassend bleibt, fehlt, und Dialog und Meldung nennen Spalte und Anzahl.
+  - Geändert in 4.56.1: Der CSV-Import erkennt den eigenen Export und übernimmt Titel, Beschreibung und Beginn. Bei Daten wie „03/04/2026“ entscheidet die ganze Spalte über die Reihenfolge. Was mehrdeutig oder unpassend bleibt (auch Story Points über fünf Zeichen und unbekannte Prioritäten), fehlt, und Dialog und Meldung nennen Spalte und Anzahl.
 
 ### REQ-PROJ-012 Karten gruppieren und filtern
 - **Seit:** 4.43.0 · **Priorität:** Soll · **Status:** umgesetzt

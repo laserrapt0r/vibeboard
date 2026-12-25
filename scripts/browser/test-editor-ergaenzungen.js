@@ -252,6 +252,8 @@ const inView = (p, x, y) =>
   await wait(400);
   csv = await lastFile();
   ok(csv.text.replace(/^\ufeff/, '') === 'Name;Wert\r\na;6\r\n', 'Tabelle mit Struktur und Formelergebnis', csv.text);
+  const passed = await ev(A, async () => (await import('/js/text-export.js')).tableCsv({ type: 'table', rows: 1, cols: 3, cells: [['1.000', '=A1', '=2,17/2']] }));
+  ok(passed.replace(/^\ufeff/, '') === '1.000;1.000;1,0850\r\n', 'Weitergegebener Text bleibt, Berechnetes liest sich wieder als dieselbe Zahl', passed);
 
   console.log('=== Als Bild und Text kopieren');
   await ev(A, () => {

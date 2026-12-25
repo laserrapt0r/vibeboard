@@ -40,6 +40,9 @@ require('./dom-stub');
     for (const [raw, want] of [['1.000', '1000'], ['1.234,50', '1234.5'], ['1,234.50', '1234.5'], ['0,5', '0.5'], ['-3', '-3'], ['12 000', '12000'], ['5 %', ''], ['viel', ''], ['1,5k', '']]) same(fieldInput(number, raw), want, raw);
     for (const v of ['1.234', '1000', '0.125', '-12.5', '1234567.891']) same(fieldInput(number, typedNumber(v)), v, `Eingabefeld ${v}`);
     same(fieldInput(number, '1.234', { stored: true }), '1.234');
+    same(cardsFromRows([['Start'], ['Planung'], ['Ende']]).cards.map((c) => c.title), ['Start', 'Planung', 'Ende'], 'eine Liste ohne Kopfzeile');
+    const sp = cardsFromRows([['Titel', 'Story Points', 'Priorität'], ['a', '1,5', 'hoch'], ['b', 'XL', ''], ['c', '13 Punkte', 'irgendwie'], ['d', '1.234,50', '']]);
+    same([sp.cards.map((c) => [c.points ?? null, c.priority ?? null]), sp.missed], [[['1.5', 'high'], ['XL', null], [null, null], [null, null]], [['Story Points', 2], ['Priorität', 1]]], 'Unpassendes fehlt und wird genannt');
     same(cardsFromRows([['Titel', 'Menge'], ['a', 'viel'], ['b', '']], [number]).missed, [['Menge', 1]]);
     // Der eigene Export kommt in jeder Sprache unverändert zurück
     for (const h of ['Art;Frame;Text;Beschreibung;Status;Zuständig;Beginn;Fällig am;Priorität;Story Points;Schlüssel;Schlagwörter;Link', 'Type;Frame;Text;Description;Status;Assignee;Start;Due on;Priority;Story points;Key;Tags;Link',

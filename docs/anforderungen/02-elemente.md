@@ -302,7 +302,7 @@
   - Formeln werden nie als Code ausgeführt. Berechnungen sind begrenzt, damit gegenseitige Bezüge ein Board nicht einfrieren. Eine zu tiefe oder zu große Berechnung zeigt `#NUM!`, die Tabelle bleibt sichtbar.
   - Grenze: Schreibt jemand eine Zelle, während eine andere Person im selben Moment davor eine Zeile einfügt, bezieht sich die Zelle auf die alte Position. Alle sehen denselben Stand; er lässt sich rückgängig machen oder korrigieren.
   - Geändert in 4.55.3: Die Obergrenze an Rechenschritten gilt für die ganze Tabelle und alle Funktionen. Ist sie erreicht, zeigen die übrigen Formeln einen Fehler, alle anderen Zellen ihren Inhalt.
-  - Geändert in 4.56.1: Eine leere Zelle gilt im Vergleich mit einer Zahl aus einer anderen Zelle als Null. Vergleiche, Summen und Differenzen rechnen auf 15 Stellen, `=0,1+0,2=0,3` ist wahr.
+  - Geändert in 4.56.1: Eine leere Zelle gilt im Vergleich mit einer Zahl aus einer anderen Zelle als Null. Vergleiche, Summen und Differenzen rechnen auf 15 Stellen, ganze Zahlen bis 9 Billiarden vergleichen genau. `=0,1+0,2=0,3` ist wahr.
   - Geändert in 4.56.1: Σ lässt eine Kopfzeile aus, auch wenn dort eine Zahl wie „2025“ steht.
   - Geändert in 4.56.1: Führt das Kopieren einen Bereich über den Rand der Tabelle hinaus, wird der ganze Bereich zu `#REF!`.
 

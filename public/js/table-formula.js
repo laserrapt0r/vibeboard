@@ -241,16 +241,19 @@
     return Number.isFinite(sum) && digits >= 0 && digits <= 100 ? Number(sum.toFixed(digits)) + 0 : sum;
   }
   function total(list) {
-    let sum = 0, most = 0;
+    // rest sammelt, was beim Addieren hinten wegfällt: Bei Tausenden Zellen reichte es sonst bis in die sichtbaren Stellen
+    let sum = 0, rest = 0, most = 0;
     for (const n of list) {
-      sum += n;
+      const next = sum + n;
+      rest += Math.abs(sum) >= Math.abs(n) ? sum - next + n : n - next + sum;
+      sum = next;
       most = Math.max(most, Math.abs(n), Math.abs(sum));
     }
-    return tidy(sum, most);
+    return tidy(Number.isFinite(rest) ? sum + rest : sum, most);
   }
 
   // Zahl als Zelltext, der sich wieder als dieselbe Zahl liest: Genau drei Stellen nach dem Komma gälten als Tausender, „1,085“ wird „1,0850“
-  const exact = (text) => String(text).replace(/^(-?[1-9]\d{0,2}[.,]\d{3})(?=$|\s?%$)/, '$10');
+  const exact = (text) => String(text).replace(/^(-?[1-9]\d{0,2}[.,]\d{3})(?=$|\s?[%€$£]$)/, '$10');
 
   function compute(table) {
     const cells = Array.isArray(table && table.cells) ? table.cells : [];
@@ -403,11 +406,11 @@
       return list.length ? list.reduce((a, b) => Math.max(a, b)) : 0;
     }
 
-    // Verglichen wird, was zu sehen ist: ohne den Rest hinter der 15. Stelle
+    // Verglichen wird, was zu sehen ist: ohne den Rest hinter der 15. Stelle. Lange ganze Zahlen (Kennungen) haben keinen.
     function comparable(v) {
       if (v === null) return null;
       const n = readNumber(v);
-      return n === null ? String(v).toLowerCase() : Number(n.toPrecision(15));
+      return n === null ? String(v).toLowerCase() : Number.isSafeInteger(n) ? n : Number(n.toPrecision(15));
     }
 
     function binaryOp(op, a, b) {
