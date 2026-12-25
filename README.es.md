@@ -690,6 +690,8 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
   docker compose up -d                                                       # iniciar de nuevo, salvo para volver a una versión anterior
   ```
 
+  Después, todas las personas vuelven a iniciar sesión. Lo demás queda como en la copia: revisa las cuentas bloqueadas, las contraseñas y roles
+  cambiados y los accesos compartidos, tokens y enlaces de invitados revocados desde entonces.
   Sirven los dos formatos de `pg_dump`. Si el archivo está incompleto o falla un paso, la base de datos queda como estaba.
   El estado antiguo y el nuevo ocupan espacio en disco a la vez. Para volver a una versión anterior, restaura primero la copia con la
   nueva y después inicia en su lugar la anterior

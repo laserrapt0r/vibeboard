@@ -56,7 +56,11 @@ const quiet = { log: () => {} };
     if (n) throw new Error('Die Test-Datenbank ist nicht leer.');
     await migrateWith(p, { upTo: OLD, ...quiet });
     await p.query(`INSERT INTO users (username, email, password_hash, role) VALUES ('alt', 'alt@example.org', 'x', 'admin')`);
-    await p.query(`INSERT INTO boards (id, name, owner_id) SELECT 'b1', 'Älteres Board', id FROM users`);
+    await p.query(`INSERT INTO boards (id, name, owner_id) SELECT 'b1', 'Älteres Board', id FROM users WHERE username = 'alt'`);
+    // Eine Anmeldung, ein Gast und ein zugeschickter Link von damals
+    await p.query(`INSERT INTO users (username, password_hash, role) VALUES ('gast', 'x', 'guest')`);
+    await p.query(`INSERT INTO sessions (token_hash, user_id, expires_at) SELECT 's-' || username, id, now() + interval '20 days' FROM users`);
+    await p.query(`INSERT INTO tokens (token_hash, user_id, purpose, expires_at) SELECT 't-1', id, 'reset', now() + interval '1 day' FROM users WHERE username = 'alt'`);
     // Auch Text, der wie der Vorspann oder das Ende einer Sicherung aussieht, kommt unverändert zurück
     await p.query(`INSERT INTO elements (board_id, id, data) VALUES ('b1', 'e1', $1)`, [{ id: 'e1', type: 'sticky', text: 'Grüße\nSET transaction_timeout = 0;\n-- PostgreSQL database dump complete\n\\.\n' }]);
   });
@@ -67,7 +71,7 @@ const quiet = { log: () => {} };
   // Der heutige Stand hat neuere Tabellen und andere Inhalte
   const upgrade = () => withDb(async (p) => {
     await migrateWith(p, quiet);
-    await p.query(`INSERT INTO boards (id, name, owner_id) SELECT 'b2', 'Neueres Board', id FROM users`);
+    await p.query(`INSERT INTO boards (id, name, owner_id) SELECT 'b2', 'Neueres Board', id FROM users WHERE username = 'alt'`);
     await p.query(`UPDATE boards SET name = 'geändert' WHERE id = 'b1'`);
     await p.query(`INSERT INTO unfinished_copies (board_id) VALUES ('b2')`);
   });
@@ -98,6 +102,8 @@ const quiet = { log: () => {} };
     const r = run();
     check(r.status === 0 && /kann wieder starten/.test(r.stdout), `${text}: eingespielt${/kann wieder starten/.test(r.stdout) ? '' : ' (ohne Meldung)'}${r.status === 0 ? '' : `, Ende mit ${r.status}\n${r.stdout}${r.stderr}`}`);
     check((await state()) === before, `${text}: Inhalt wie beim Sichern`);
+    const open = await withDb(async (p) => [...(await p.query('SELECT token_hash FROM sessions UNION ALL SELECT token_hash FROM tokens')).rows.map((x) => x.token_hash), (await p.query('SELECT count(*)::int AS n FROM users')).rows[0].n]);
+    check(open.join() === 's-gast,2' && /Alle melden sich neu an/.test(r.stdout + r.stderr), `${text}: Anmeldungen und Links von damals gelten nicht mehr → ${open}`);
     check(structure() === shape, `${text}: Aufbau wie beim Sichern, nichts Neueres übrig`);
     await upgrade(); // Das nächste Upgrade gelingt wieder
     check((await state()) === now, `${text}: danach wieder auf Schema ${SCHEMA_VERSION}`);

@@ -677,6 +677,8 @@ The interface, templates, error messages and emails are available in English, Ge
   docker compose up -d                                                       # start again, unless you go back to an older version
   ```
 
+  Afterwards everybody signs in again. Everything else is as it was at the time of the backup: check accounts disabled, passwords and roles changed,
+  and shares, access tokens and guest links revoked since then.
   Both `pg_dump` formats work. If the file is incomplete or a step fails, the database stays as it was.
   The old and the new state need disk space at the same time. To go back to an older version, restore the backup with the new version
   first, then start the older one instead

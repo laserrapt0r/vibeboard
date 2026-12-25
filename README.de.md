@@ -683,6 +683,8 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
   docker compose up -d                                                       # wieder starten, außer es geht zurück zu einer älteren Version
   ```
 
+  Danach melden sich alle neu an. Sonst gilt der Stand der Sicherung: Prüfe seither gesperrte Konten, geänderte Kennwörter und Rollen sowie
+  beendete Freigaben, Zugriffstokens und Gastlinks.
   Beide Formate von `pg_dump` gehen. Ist die Datei unvollständig oder scheitert ein Schritt, bleibt die Datenbank, wie sie war.
   Alter und neuer Stand brauchen gleichzeitig Platz auf der Platte. Willst du zu einer älteren Version zurück, spiele die Sicherung
   zuerst mit der neuen zurück und starte dann stattdessen die ältere
