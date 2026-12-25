@@ -18,7 +18,7 @@ import { THEMES } from './highlight.js';
 import { openLink } from './open-link.js';
 import { bringDocs, foreignDocs } from './doc-copy.js';
 import { Sync } from './sync.js';
-import { withRuns, fitsText, worthKeeping } from './text-sync.js';
+import { withRuns, fitsText, worthKeeping, KEEP_MIN } from './text-sync.js';
 import { runsFromClipboard } from './paste-format.js';
 import { setupRichField, runSpans, EditHistory, RUN_TYPES, lineSteps } from './rich-field.js';
 
@@ -794,12 +794,12 @@ function renderNode(id, env) {
     nodes.set(id, g);
     orderDirty = true;
   }
-  let cls = T('el el-') + el.type;
-  if (isLocked(el)) cls += T(' locked');
+  let cls = 'el el-' + el.type;
+  if (isLocked(el)) cls += ' locked';
   // Filter (Schlagwörter, Farbe, Person …): nicht passende Elemente werden abgeblendet
-  if (app.filter && el.type !== 'frame' && el.type !== 'connector' && !app.filter(el)) cls += T(' dimmed');
-  if (app.discussFocus && app.discussFocus === id) cls += T(' discuss-current');
-  if (app.editing && app.editing.id === id && !app.editing.cell) cls += T(' editing');
+  if (app.filter && el.type !== 'frame' && el.type !== 'connector' && !app.filter(el)) cls += ' dimmed';
+  if (app.discussFocus && app.discussFocus === id) cls += ' discuss-current';
+  if (app.editing && app.editing.id === id && !app.editing.cell) cls += ' editing';
   g.setAttribute('class', cls);
   if (cullBox) g.style.display = inCullBox(el) ? '' : 'none';
   try {
@@ -807,8 +807,13 @@ function renderNode(id, env) {
   } catch (e) {
     // Ein fehlerhaftes Element darf die Darstellung des übrigen Boards nicht blockieren
     console.error('Element konnte nicht dargestellt werden:', id, e);
-    g.innerHTML = '';
+    g.innerHTML = placeholder(el);
   }
+}
+
+function placeholder(el) {
+  const { x, y, w, h } = ownBox(el);
+  return `<rect x="${x}" y="${y}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" fill="#f1f3f5" stroke="#868e96" stroke-dasharray="6 4"><title>${escXml(T('Dieses Element lässt sich nicht darstellen.'))}</title></rect>`;
 }
 
 function reorder() {
@@ -834,7 +839,7 @@ let maxZ = 0;
 export const nextZ = () => ++maxZ;
 
 export function begin() {
-  if (!tx) tx = { before: new Map(), depth: 0 };
+  if (!tx) tx = { before: new Map(), deleted: new Set(), depth: 0 };
   tx.depth++;
 }
 
@@ -854,6 +859,11 @@ export function commit() {
   let changed = false;
   for (const [id, b] of t.before) {
     const a = app.els.has(id) ? clone(app.els.get(id)) : null;
+    // Während dieses Schritts von anderen gelöscht: Das war nicht der eigene Schritt
+    if (!a && b && !t.deleted.has(id)) {
+      t.before.delete(id);
+      continue;
+    }
     after.set(id, a);
     if (JSON.stringify(a) !== JSON.stringify(b)) changed = true;
   }
@@ -909,6 +919,7 @@ export function updateEl(id, patch) {
 export function deleteEl(id) {
   if ((app.viewOnly && !ownNote(app.els.get(id))) || !app.els.has(id) || app.els.get(id).hidden) return;
   record(id);
+  tx?.deleted.add(id);
   const prev = app.els.get(id);
   app.els.delete(id);
   app.sel.delete(id);
@@ -1038,14 +1049,28 @@ function withOwnChanges(target, other, cur) {
   return out;
 }
 
-function applySnapshot(map, opposite = new Map()) {
+// Linien, die ein Schritt zurückbringen sollte, denen dabei aber ein Ende fehlte. Fehlen sie, dann nicht, weil jemand sie gelöscht hat.
+const skippedLines = new Set();
+
+function applySnapshot(map, opposite) {
   const removed = new Set();
   const kept = new Set();
-  let blocked = false;
-  for (const [id, el] of map) {
+  let blocked = false, gone = 0;
+  const attached = (e) => !e?.id || app.els.has(e.id);
+  // Verbinder zuletzt: Dann steht fest, welche ihrer Enden es wieder gibt
+  const line = ([, el]) => el?.type === 'connector';
+  for (const [id, el] of [...map].sort((a, b) => line(a) - line(b))) {
     const cur = app.els.get(id), other = opposite.get(id);
-    // Kommentar nur mitgewandert und inzwischen gelöscht: Das Löschen macht dieser Schritt nicht rückgängig
-    if (el && el.type === 'comment' && other && !cur) continue;
+    // Zwischendurch fort und nicht vorgemerkt (noteCurrent): Der Schritt hat damit nichts mehr zu tun, auch wenn es wieder da ist
+    if (!el && !other) continue;
+    // In diesem Schritt nur geändert und inzwischen von anderen gelöscht: Es bleibt gelöscht. Selbst Gelöschtes hat kein other und kommt zurück,
+    // ein Verbinder aber nur, wenn es seine Enden noch gibt.
+    if (el && !cur && (other || (line([id, el]) && !(attached(el.from) && attached(el.to))))) {
+      if (el.type !== 'comment') gone++;
+      if (!other) skippedLines.add(id);
+      continue;
+    }
+    if (el) skippedLines.delete(id);
     const tp = el && tableUndoPatch(el, other, cur);
     if (tp === BLOCKED) {
       blocked = true;
@@ -1059,6 +1084,8 @@ function applySnapshot(map, opposite = new Map()) {
     if (el) {
       if (cur && other) {
         const next = withOwnChanges(el, other, cur);
+        // Hing die Linie vorher an etwas, das es nicht mehr gibt, bleibt sie, wo sie ist: Sonst wäre sie unsichtbar
+        if (line([id, next])) for (const end of ['from', 'to']) if (!attached(next[end])) next[end] = cur[end];
         if (next.text === cur.text && !TextRuns.equal(next.runs, cur.runs)) {
           setEl(withRuns({ ...next }, 'text', cur.runs || []));
           formatClosed(getEl(id), (runs, length) => TextRuns.diff(runs, next.runs || [], length));
@@ -1076,11 +1103,19 @@ function applySnapshot(map, opposite = new Map()) {
       removed.add(id);
     }
   }
-  if (blocked) toast(T('Die Tabelle wurde inzwischen von anderen geändert: Ihre Struktur bleibt, damit nichts verloren geht'), 5000);
-  // Verbindungen, die inzwischen an gelöschte Elemente gehängt wurden, ebenfalls entfernen
+  const notes = [
+    blocked && T('Die Tabelle wurde inzwischen von anderen geändert: Ihre Struktur bleibt, damit nichts verloren geht'),
+    gone && (gone === 1 ? T('1 Element gibt es nicht mehr: Jemand hat es inzwischen gelöscht oder verborgen.') : T`${gone} Elemente gibt es nicht mehr: Jemand hat sie inzwischen gelöscht oder verborgen.`),
+  ].filter(Boolean);
+  if (notes.length) toast(notes.join(' '), 5000);
+  // Verbindungen, die inzwischen an gelöschte Elemente gehängt wurden, ebenfalls entfernen. Die Gegenrichtung bringt sie wieder.
   if (removed.size) {
     for (const el of [...app.els.values()]) {
-      if (el.type === 'connector' && ((el.from?.id && removed.has(el.from.id)) || (el.to?.id && removed.has(el.to.id)))) deleteEl(el.id);
+      if (el.type === 'connector' && ((el.from?.id && removed.has(el.from.id)) || (el.to?.id && removed.has(el.to.id)))) {
+        opposite.set(el.id, clone(el));
+        map.set(el.id, null);
+        deleteEl(el.id);
+      }
     }
   }
   // Auch Kommentare, die erst nach diesem Schritt angehängt wurden, gehen mit
@@ -1090,29 +1125,49 @@ function applySnapshot(map, opposite = new Map()) {
   scheduleSaveThumb();
 }
 
-export function undo() {
-  if (app.viewOnly && !app.notesOpen) return app.baseViewOnly && !app.contributor ? undefined : toast(T('Das Bearbeiten ist gerade gesperrt'));
+// Rückgängig und Wiederholen: nicht unter einer Sperre und nicht mitten in einer Geste
+function maySteps() {
+  if (app.viewOnly && !app.notesOpen) {
+    if (!app.baseViewOnly || app.contributor) toast(T('Das Bearbeiten ist gerade gesperrt'));
+    return false;
+  }
   if (app.editing) finishEdit();
-  if (drag || tx) return;
-  const e = undoStack.pop();
-  if (!e) return;
-  app.sync.texts.dropBuffered(new Set(e.before.keys()));
-  // Wird ein Element wieder entfernt, merkt sich Wiederholen dessen aktuellen Stand: auch Änderungen anderer daran
-  for (const [id, b] of e.before) if (!b && app.els.has(id)) e.after.set(id, clone(app.els.get(id)));
-  applySnapshot(e.before, e.after);
-  autoMind(e.after);
-  redoStack.push(e);
+  return !drag && !tx;
+}
+
+// Was from entfernt, merkt sich die Gegenrichtung im heutigen Stand, mit den Änderungen anderer. Haben andere es inzwischen gelöscht, bringt sie
+// es nicht zurück. Übersprungene Linien fehlen nur, weil ihnen ein Ende fehlte: Ihr Stand bleibt.
+function noteCurrent(from, back) {
+  for (const [id, v] of from) {
+    if (v || !back.get(id)) continue;
+    if (app.els.has(id)) back.set(id, clone(app.els.get(id)));
+    else if (!skippedLines.has(id)) back.set(id, null);
+  }
+}
+
+export function undo() {
+  if (maySteps()) takeBack(undoStack.at(-1));
+}
+
+// step: Eintrag aus undoStack, nicht unbedingt der letzte (Knopf in einer Meldung). Schon Zurückgenommenes bleibt, wie es ist.
+function takeBack(step) {
+  const at = undoStack.indexOf(step);
+  if (at < 0) return;
+  undoStack.splice(at, 1);
+  app.sync.texts.dropBuffered(new Set(step.before.keys()));
+  noteCurrent(step.before, step.after);
+  applySnapshot(step.before, step.after);
+  autoMind(step.after);
+  redoStack.push(step);
   app.emit('history');
 }
 
 export function redo() {
-  if (app.viewOnly && !app.notesOpen) return app.baseViewOnly && !app.contributor ? undefined : toast(T('Das Bearbeiten ist gerade gesperrt'));
-  if (app.editing) finishEdit();
-  if (drag || tx) return;
+  if (!maySteps()) return;
   const e = redoStack.pop();
   if (!e) return;
   app.sync.texts.dropBuffered(new Set(e.after.keys()));
-  for (const [id, a] of e.after) if (!a && app.els.has(id)) e.before.set(id, clone(app.els.get(id)));
+  noteCurrent(e.after, e.before);
   applySnapshot(e.after, e.before);
   autoMind(e.before);
   undoStack.push(e);
@@ -1164,10 +1219,10 @@ export function applyRemoteOp(op) {
       } else requestAnimationFrame(layoutEditor);
     }
   } else if (op.op === 'delete') {
-    app.els.delete(op.id);
+    if (app.els.delete(op.id)) skippedLines.delete(op.id);
     if (app.sel.delete(op.id)) selectionChanged();
     markDirty(op.id);
-    if (app.editing && app.editing.id === op.id) closeLostEdit(T('Dieses Element ist nicht mehr verfügbar: Jemand hat es gelöscht oder verborgen'));
+    if (app.editing && app.editing.id === op.id) closeLostEdit();
   }
 }
 
@@ -1177,22 +1232,28 @@ export function moveTyped(id, { field, value, server }) {
   if (!el) return;
   pauseKeys();
   const to = el.type === 'frame' ? 'title' : field === 'title' && fitsText(el, { field: 'text' }) ? 'text' : null;
-  if (!to || !mayWrite(el) || isLocked(el)) return toast(T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.'), 5000);
+  if (!to || !mayWrite(el) || isLocked(el)) {
+    if (typedInto(server, value).length > KEEP_MIN) offerLost(value, 'refused');
+    return toast(T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.'), 5000);
+  }
   // Ein Frame nennt den ganzen Text. Umgekehrt kommt nur die offene Eingabe dazu, sonst gingen Zeilenumbrüche verloren.
   const next = to === 'title' ? frameTitle(value) : TextOps.merge3(server, value, el.text ?? '');
   if (next && next !== el[to]) act(() => updateEl(id, { [to]: next }));
   toast(to === 'title' ? T('Jemand hat dieses Element gerade in einen Frame umgewandelt. Dein Text ist jetzt sein Name.') : T('Jemand hat dieses Element gerade umgewandelt. Deine Eingabe steht jetzt im Text.'), 5000);
 }
 
-function closeLostEdit(why) {
-  const typed = app.editing.dirty;
+export function closeLostEdit(why = T('Dieses Element ist nicht mehr verfügbar: Jemand hat es gelöscht oder verborgen')) {
+  const { dirty, plain } = app.editing, text = editor.value;
   abortEdit();
+  if (!dirty) return;
   // Weiter Getipptes darf nicht als Kürzel Werkzeuge umschalten
-  if (typed) {
-    pauseKeys();
-    toast(why, 5000);
-  }
+  pauseKeys();
+  toast(why, 5000);
+  // Mit dem Element ist auch der übrige Text fort: den ganzen anbieten. Gespeichert ist er womöglich, etwa in einem verborgenen Bereich.
+  if (typedInto(plain, text).length > KEEP_MIN) offerLost(text, 'gone');
 }
+
+const typedInto = (from, to) => TextOps.diff(from, to).map((o) => o.i || '').join('');
 
 // Neuer Kommentar: zunächst nur ein lokaler Platzhalter; angelegt wird er erst mit dem ersten Beitrag (Server)
 /* ---------------- Kommentare hängen am Element ---------------- */
@@ -1337,7 +1398,7 @@ export function followStruct(op) {
   if (ed && ed.id === op.id && ed.cell) {
     const m = TableOps.mapCell(op, ed.cell[0], ed.cell[1]);
     if (m) ed.cell = m;
-    else abortEdit();
+    else closeLostEdit(T('Diese Zelle gibt es nicht mehr: Jemand hat ihre Zeile oder Spalte gelöscht'));
   }
   const cs = app.cellSel;
   if (cs && cs.id === op.id) {
@@ -1482,6 +1543,7 @@ export function addElements(list, { select = true } = {}) {
     return { ...rest, ...onActiveLayer() };
   };
   act(() => list.forEach((e) => setEl(settle(e))));
+  list = Object.assign(list.filter((e) => app.els.has(e.id)), { left: list.left }); // ohne Schreibrecht entsteht nichts
   if (select) setSelection(list.filter((e) => e.type !== 'connector' || list.length === 1).map((e) => e.id));
   return list;
 }
@@ -1861,7 +1923,7 @@ function renderOverlay() {
     const b = r ? ownBox(el) : bounds(el);
     const c = centerOfBox(b);
     if (hem) out += `<rect class="sel-hem" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="${hem}" stroke-width="${sw * 3}"${r ? ` transform="rotate(${r} ${c.x} ${c.y})"` : ''}/>`;
-    out += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="${isLocked(el) ? '#868e96' : '#4262ff'}" stroke-width="${sw}"${isLocked(el) ? T` stroke-dasharray="${4 / z} ${3 / z}"` : ''}${r ? ` transform="rotate(${r} ${c.x} ${c.y})"` : ''}/>`;
+    out += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="${isLocked(el) ? '#868e96' : '#4262ff'}" stroke-width="${sw}"${isLocked(el) ? ` stroke-dasharray="${4 / z} ${3 / z}"` : ''}${r ? ` transform="rotate(${r} ${c.x} ${c.y})"` : ''}/>`;
   }
   const dragging = drag && (drag.mode === 'move' || drag.mode === 'marquee');
   if ((!app.viewOnly || (app.notesOpen && sel.every(ownNote))) && sel.length && !app.editing && !dragging) {
@@ -2277,24 +2339,29 @@ onEditor('compositionend', () => endComposition(app.editing));
 function tooLong(now, next) {
   const max = editorMax();
   if (next.length <= max || next.length <= now.length) return false;
-  const lost = TextOps.diff(now, next).map((o) => o.i || '').join('');
-  if (lost.length > 40) offerLost(lost);
+  const lost = typedInto(now, next);
+  if (lost.length > KEEP_MIN) offerLost(lost);
   else tellMax(max);
   return true;
 }
 
 // Mehr als ein paar Zeichen tippt niemand gern noch einmal: zum Kopieren zeigen
-function offerLost(lost, odd = false) {
-  const area = h('textarea', { rows: 8, readonly: true, class: 'lost-text', 'aria-label': T('Nicht übernommener Text'), onfocus: () => area.select() }, lost);
-  const m = modal(T('Nicht übernommener Text'), h('div', { class: 'form' },
-    h('p', {}, odd ? T('Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.') : T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.')), area,
+function offerLost(lost, why = 'long') {
+  const title = why === 'gone' ? T('Dein Text zum Kopieren') : T('Nicht übernommener Text');
+  const area = h('textarea', { rows: 8, readonly: true, class: 'lost-text', 'aria-label': title, onfocus: () => area.select() }, lost);
+  const m = modal(title, h('div', { class: 'form' },
+    h('p', {}, why === 'odd' ? T('Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.')
+      : why === 'refused' ? T('Dein Text ließ sich nicht vollständig übernehmen, etwa weil jemand das Element gelöscht, verborgen oder gesperrt hat. Kopiere hier, was du behalten möchtest.')
+        : why === 'gone' ? T('Die Stelle, an der du geschrieben hast, ist nicht mehr zu sehen. Kopiere hier, was du behalten möchtest.')
+          : T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.')), area,
     h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))));
 }
 
-// Der Server lehnt ab, wenn andere gleichzeitig geschrieben haben und es zusammen zu viel wird, und wenn sich ein Zeichen nicht speichern lässt
+// Der Server lehnt ab, wenn andere gleichzeitig geschrieben haben und es zusammen zu viel wird, wenn sich ein Zeichen nicht speichern lässt und wenn das Element
+// inzwischen gesperrt ist
 app.on('textLost', (target, lost, value, server) => {
   const keep = worthKeeping(lost, value, server, maxOf(target));
-  if (keep) offerLost(keep.text, keep.odd);
+  if (keep) offerLost(keep.text, keep.why);
 });
 
 function endComposition(ed) {
@@ -2770,8 +2837,14 @@ onEditor('keydown', (e) => {
     e.preventDefault();
     const el = getEl(ed.id);
     if (el && el.type === 'code') {
-      // Einrückung statt Fokuswechsel
-      document.execCommand('insertText', false, '  ');
+      // Einrückung statt Fokuswechsel; Umschalt nimmt in der Zeile der Einfügemarke eine Stufe zurück
+      if (!e.shiftKey) return void document.execCommand('insertText', false, '  ');
+      const { selectionStart: s0, selectionEnd: s1 } = editor, ls = lineStartAt(editor.value, s0);
+      const n = /^ {0,2}/.exec(editor.value.slice(ls))[0].length;
+      if (!n) return;
+      editor.setSelectionRange(ls, ls + n);
+      document.execCommand('delete');
+      editor.setSelectionRange(Math.max(ls, s0 - n), Math.max(ls, s1 - n));
     } else if (el && el.type === 'table') {
       finishEdit();
       let [r, c] = ed.cell;
@@ -2846,6 +2919,14 @@ function createAndEdit(id, make, drop = true) {
   startEdit(id, { isNew: true, drop });
   if (app.editing?.id === id) Object.assign(app.editing, { created: clone(getEl(id)), pushed });
   else commit();
+}
+
+/** Neues Element, dessen Eingabe gleich beginnt. Bleibt sie leer, behält es seinen Platz. */
+export function addAndType(el) {
+  createAndEdit(el.id, () => {
+    setEl(el);
+    setSelection([el.id]);
+  }, false);
 }
 
 function cancelEditUI() {
@@ -3403,12 +3484,12 @@ function createAtCenter() {
     afterCreate();
     return createCard(el);
   }
-  act(() => setEl(el));
   if (app.tool === 'shape') rememberShape(el.shape);
   afterCreate();
+  if (typesFirst(el)) return addAndType(el);
+  act(() => setEl(el));
   setSelection([el.id]);
-  if (typesFirst(el)) startEdit(el.id, { isNew: true });
-  else if (el.type === 'frame' || el.type === 'doc') startEdit(el.id);
+  if (el.type === 'frame' || el.type === 'doc') startEdit(el.id);
 }
 
 // Form aus dem Panel: ohne Punkt in die Mitte der Ansicht (Tastatur), sonst an die Stelle, an der sie abgelegt wurde
@@ -3429,10 +3510,7 @@ export function placeShape(kind, at) {
     setSelection([el.id]);
     return;
   }
-  createAndEdit(el.id, () => {
-    setEl(el);
-    setSelection([el.id]);
-  }, false);
+  addAndType(el);
 }
 
 // Der Titel entsteht direkt auf der Karte wie der Text einer Notiz. Bleibt er leer, verschwindet die Karte wieder.
@@ -3442,6 +3520,14 @@ function createCard(el) {
     setEl(el);
     setSelection([el.id]);
   });
+}
+
+/** Vor dem Übernehmen aus einem Dialog: true und eine Meldung, wenn das Element fehlt oder gesperrt ist. Der Dialog bleibt dann mit der Eingabe offen. */
+export function refuseEdit(el) {
+  if (!el || el.hidden) toast(T('Dieses Element gibt es nicht mehr. Kopiere aus dem Dialog, was du behalten möchtest.'), 6000);
+  else if (app.viewOnly || isLocked(el)) toast(T('Dieses Element ist gerade gesperrt. Deine Eingabe bleibt im Dialog stehen.'), 6000);
+  else return false;
+  return true;
 }
 
 // Liegt Neues genau auf etwas Gleichgroßem, sähe man es nicht: Versatz in Rastermaßen, der das vermeidet
@@ -4743,11 +4829,12 @@ export function takeNote(id) {
   const taken = () => [...app.els.values()].some((e) => e.type === 'sticky' && Math.abs(e.x + e.w / 2 - x) < 4 && Math.abs(e.y + e.h / 2 - y) < 4);
   for (let i = 0; i < 200 && taken(); i++) [x, y] = [x + 24, y + 24];
   const note = peeled(stack, x, y);
-  act(() => setEl(note));
-  if (!getEl(note.id)) return;
-  setSelection([note.id]);
-  reveal(bounds(getEl(note.id)));
-  startEdit(note.id, { isNew: true });
+  createAndEdit(note.id, () => {
+    setEl(note);
+    if (!getEl(note.id)) return;
+    setSelection([note.id]);
+    reveal(bounds(getEl(note.id)));
+  }, false);
 }
 
 function onUp(e) {
@@ -4855,6 +4942,7 @@ function onUp(e) {
     case 'create': {
       const r = draftRect;
       draftRect = null;
+      if (e.type === 'pointercancel') break;
       let el;
       if (d.line && !(r && far) && getEl(d.line)) {
         afterCreate();
@@ -4876,10 +4964,7 @@ function onUp(e) {
         break;
       }
       if (typesFirst(el)) {
-        createAndEdit(el.id, () => {
-          setEl(el);
-          setSelection([el.id]);
-        }, false);
+        addAndType(el);
         break;
       }
       act(() => setEl(el));
@@ -4889,7 +4974,7 @@ function onUp(e) {
     }
     case 'connect': {
       layerDraft.innerHTML = '';
-      if (!d.to || (!far && !hadHover)) break;
+      if (e.type === 'pointercancel' || !d.to || (!far && !hadHover)) break;
       if (!d.from.id && !d.to.id && Math.hypot(d.to.x - d.from.x, d.to.y - d.from.y) < 10) break;
       const c = makeElement('connector', 0, 0, { from: d.from, to: d.to });
       act(() => setEl(c));
@@ -4898,7 +4983,7 @@ function onUp(e) {
     }
     case 'qc': {
       layerDraft.innerHTML = '';
-      quickConnect(d, w, hadHover);
+      if (e.type !== 'pointercancel') quickConnect(d, w, hadHover);
       break;
     }
     case 'bend':
@@ -5172,9 +5257,7 @@ stage.addEventListener('dblclick', (e) => {
     }
   }
   if (app.tool !== 'select') return;
-  const el = makeElement('sticky', snapV(w.x), snapV(w.y));
-  act(() => setEl(el));
-  startEdit(el.id, { isNew: true });
+  addAndType(makeElement('sticky', snapV(w.x), snapV(w.y)));
 });
 
 /* Mausrad: Zoom (Strg/Pinch) bzw. Verschieben */
@@ -5675,7 +5758,7 @@ export function tableAggregate(name) {
       table = byRow
         ? tableStruct(t, { action: 'insertCols', at, count: 1, size: avg(px(t.colW, t.cols, t.w)) })
         : tableStruct(t, { action: 'insertRows', at, count: 1, size: avg(px(t.rowH, t.rows, t.h)) });
-      if (!table) return;
+      if (!table) return tableFull(byRow);
     }
     const cells = [];
     if (byRow) cells.push([rg.r0, at, fx([rg.r0, rg.c0], [rg.r0, rg.c1])]);
@@ -5684,6 +5767,9 @@ export function tableAggregate(name) {
     tablePatch(table, { cells });
   });
 }
+
+// tableStruct lehnt über den Grenzen ab
+export const tableFull = (cols) => toast(cols ? T('Die Tabelle hat schon die größte Zahl an Spalten.') : T('Die Tabelle hat schon die größte Zahl an Zeilen.'));
 
 export function tableAction(action) {
   const rg = tableRange();
@@ -5697,11 +5783,13 @@ export function tableAction(action) {
       case 'rowAbove': case 'rowBelow': {
         const at = action === 'rowAbove' ? rg.r0 : rg.r1 + 1;
         if (tableStruct(t, { action: 'insertRows', at, count: 1, size: avg(px(t.rowH, t.rows, t.h)) })) sel = [at, rg.c0];
+        else tableFull();
         break;
       }
       case 'colLeft': case 'colRight': {
         const at = action === 'colLeft' ? rg.c0 : rg.c1 + 1;
         if (tableStruct(t, { action: 'insertCols', at, count: 1, size: avg(px(t.colW, t.cols, t.w)) })) sel = [rg.r0, at];
+        else tableFull(true);
         break;
       }
       case 'deleteRows': {
@@ -6041,8 +6129,12 @@ export async function deleteFramesWithContent() {
   // Was gerade nicht zu sehen ist, nicht ungefragt mitnehmen
   const unseen = gone.filter((id) => offLayer(getEl(id))).length;
   if (unseen && !(await confirmDialog(T('Frame samt Inhalt löschen'), unseen === 1 ? T('Dabei wird auch 1 Element auf einer Ebene gelöscht, die du ausgeblendet hast.') : T`Dabei werden auch ${unseen} Elemente auf Ebenen gelöscht, die du ausgeblendet hast.`, T('Löschen'), true))) return;
+  const before = undoStack.at(-1);
   deleteEls(gone.filter((id) => getEl(id) && !fixed(getEl(id))));
-  toast(gone.length === 1 ? T('1 Element gelöscht') : T`${gone.length} Elemente gelöscht`, 8000, { label: T('Rückgängig'), onClick: undo });
+  const step = undoStack.at(-1);
+  if (step === before) return; // inzwischen gesperrt oder schon weg
+  // Der Knopf nimmt genau dieses Löschen zurück, auch wenn inzwischen etwas anderes geschah
+  toast(gone.length === 1 ? T('1 Element gelöscht') : T`${gone.length} Elemente gelöscht`, 8000, { label: T('Rückgängig'), onClick: () => maySteps() && takeBack(step) });
 }
 
 export function toggleLock() {
@@ -6538,8 +6630,14 @@ document.addEventListener('cut', (e) => {
   const copied = collectForCopy([...app.sel]);
   writeClip(e, CLIP_PREFIX + JSON.stringify({ from: boardId, els: copied }));
   // Mitkopierter Inhalt von Frames zieht mit um, sonst läge er nach dem Einfügen doppelt da. Gesperrtes bleibt.
-  const gone = copied.filter((c) => getEl(c.id) && !isLocked(getEl(c.id))).map((c) => c.id);
-  if (gone.length < copied.length) toast(T('Gesperrte Elemente bleiben unverändert'));
+  // Kommentare auch: Einfügen lässt sie weg (duplicateEls), sie wären verloren.
+  const comments = copied.filter((c) => c.type === 'comment').length;
+  const gone = copied.filter((c) => c.type !== 'comment' && getEl(c.id) && !isLocked(getEl(c.id))).map((c) => c.id);
+  const notes = [
+    gone.length + comments < copied.length && T('Gesperrte Elemente bleiben unverändert'),
+    comments && (comments === 1 ? T('1 Kommentar bleibt an seiner Stelle') : T`${comments} Kommentare bleiben an ihrer Stelle`),
+  ].filter(Boolean);
+  if (notes.length) toast(notes.join(' · '), 4000);
   if (gone.length) deleteEls(gone);
 });
 
@@ -6617,6 +6715,8 @@ export function placePasted(el) {
 
 export const pasteUrlText = (text, at) => placePasted(autoHeight(makeElement('text', at.x, at.y, { text, color: '#4262ff', fontSize: 18, w: 420 })));
 
+const MAX_PASTE_LINES = 400;
+
 export function pasteText(text, at) {
   if (/^https?:\/\/\S+$/.test(text.trim())) {
     const url = text.trim();
@@ -6624,6 +6724,7 @@ export function pasteText(text, at) {
     return app.features?.linkPreviews || embedUrl(url) ? app.emit('pasteLink', url, at) : pasteUrlText(url, at);
   }
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length > MAX_PASTE_LINES) return toast(T`Nicht eingefügt: Der Text hat ${lines.length} Zeilen, möglich sind höchstens ${MAX_PASTE_LINES} Notizen auf einmal.`, 7000);
   if (lines.length <= 1) {
     const el = makeElement('sticky', at.x, at.y, { text: text.trim() });
     const off = twinShift([el]);
@@ -6634,7 +6735,7 @@ export function pasteText(text, at) {
   const cols = Math.ceil(Math.sqrt(lines.length));
   const size = 200, gap = 20;
   const ox = at.x - (cols * (size + gap)) / 2, oy = at.y - (Math.ceil(lines.length / cols) * (size + gap)) / 2;
-  const list = lines.slice(0, 400).map((l, i) => makeElement('sticky', 0, 0, { x: ox + (i % cols) * (size + gap), y: oy + Math.floor(i / cols) * (size + gap), text: l }));
+  const list = lines.map((l, i) => makeElement('sticky', 0, 0, { x: ox + (i % cols) * (size + gap), y: oy + Math.floor(i / cols) * (size + gap), text: l }));
   const off = twinShift(list);
   // Fehlt etwas, sagt das schon addElements
   if (addElements(list.map((e) => translated(e, off, off))).length === list.length) toast(T`${list.length} Notizen erstellt`);
@@ -6671,6 +6772,8 @@ stage.addEventListener('drop', (e) => {
   stage.classList.remove('dropping');
   const w = toWorld(e.clientX, e.clientY);
   const files = [...(e.dataTransfer.files || [])];
+  // Beitragende legen Notizen an, aber keine Dateien
+  if (app.viewOnly && (files.length || !app.notesOpen)) return toast(T('Hier kannst du gerade nichts einfügen'));
   files.forEach((f, i) => {
     if (isImageFile(f)) insertImageFile(f, { x: w.x + i * 40, y: w.y + i * 40 });
     else if (/\.(json|vsdx)$/i.test(f.name)) app.emit('importFile', f);

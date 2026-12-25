@@ -373,6 +373,9 @@ function buildComposer() {
   return form;
 }
 
+// Angefangenes, falls die Seite neu laden muss (collab.js)
+app.on('drafts', (list) => composer && list.push(shelved, mode?.kind === 'edit' && composer.input.value === mode.msg.text ? '' : composer.input.value));
+
 function paintMode() {
   const { bar, button } = composer;
   bar.classList.toggle('hidden', !mode);

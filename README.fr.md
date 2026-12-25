@@ -472,7 +472,7 @@ Variables d'environnement (avec Docker, dans le `.env`) :
 | `CREDENTIALS_KEY` | – | Chiffre dans la base de données les identifiants d’autres services (serveur de messagerie, LDAP, Keycloak, recherche d’images, service d’IA, Jira et Azure DevOps, webhooks, Nextcloud et WebDAV) ; au moins 32 caractères aléatoires (`openssl rand -hex 32`). Sans elle, ils sont stockés en clair et les fichiers de Nextcloud et WebDAV restent désactivés. Elle ne figure ni dans la base de données ni dans ses sauvegardes : conservez-la séparément. Voir [Encrypted credentials](docs/integrations.md#encrypted-credentials) (en anglais) |
 | `CREDENTIALS_KEY_OLD` | – | Uniquement lors du changement de clé : l’ancienne `CREDENTIALS_KEY` |
 | `BACKUP_DIR` | `/backups` (Docker) | Répertoire des sauvegardes avant les mises à jour de la base de données ; vide = pas de sauvegarde |
-| `BACKUP_KEEP` | `10` | Nombre de sauvegardes conservées |
+| `BACKUP_KEEP` | `10` | Nombre de mises à niveau dont les sauvegardes sont conservées |
 | `APP_MEMORY_LIMIT` | `0` | Limite de mémoire du conteneur de l’application, p. ex. `2g` (`0` = aucune, Docker Compose uniquement). Les limites pour les grandes requêtes simultanées en dépendent aussi. 1 Go suffit pour des fichiers jusqu’à 100 Mo ; au-delà, 2 Go sont préférables |
 | `DB_MEMORY_LIMIT`, `CLAMAV_MEMORY_LIMIT`, `GOTENBERG_MEMORY_LIMIT` | `0`, `4g`, `3g` | De même pour la base de données, l’antivirus et le service de conversion (Docker Compose uniquement) |
 | `APP_NODE_OPTIONS` | – | Options de Node.js, p. ex. `--max-old-space-size=3072` (Docker Compose uniquement, sinon `NODE_OPTIONS`) |
@@ -671,7 +671,7 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
   même sur plusieurs versions :
   1. Un verrou de base de données empêche les mises à jour parallèles de plusieurs instances.
   2. Si des migrations sont en attente, une **sauvegarde** avec `pg_dump` est d'abord créée (Docker : volume `backups`,
-     les 10 dernières sont conservées). Si elle échoue, la base de données reste inchangée et le démarrage est interrompu.
+     celles des 10 dernières mises à niveau sont conservées). Si elle échoue, la base de données reste inchangée et le démarrage est interrompu.
   3. Les migrations s'exécutent l'une après l'autre, chacune dans sa propre transaction ; une erreur est
      entièrement annulée.
   4. La version, la précédente et la sauvegarde sont consignées dans l'historique des versions (Administration → Aperçu).

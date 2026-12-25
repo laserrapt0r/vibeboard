@@ -2,6 +2,7 @@
 // bearbeitbar, alles andere (Karten, Symbole, Diagramme, Code, Zeichnungen) kommt wie beim PowerPoint-Export als Bild.
 // Maße in Zoll, der Ursprung liegt unten links. Verbindungen werden Linien mit fester Lage, sie kleben nicht an den Formen.
 import { connectorGeom, textLayout, elBounds, shownCells, shapeGeom, shapeDecor, shapeTextBox, labelBelow, sectionedText, tableLayout, tableLines, cellStyle, rectOf, exportInk, groundFor, alphaOf, shownFill, labelInk, faceOf, rotOf, safeLink, headType, imageFrame } from './render.js';
+import { T } from './i18n.js';
 import { isIconKey, iconsFor } from './icons.js';
 import { CATALOG_VERTICAL } from './shape-catalog.js';
 import { contrastText, titleInkOn, unionRect, fontOf, officeFont, fontPx, measure } from './util.js';
@@ -236,10 +237,10 @@ class Page {
     const urls = [...new Set(list.filter(Boolean))].slice(0, 20);
     return urls.length ? `<Section N="Hyperlink">${urls.map((u, i) => `<Row N="Row_${i + 1}">${cells({ Description: '', Address: u })}</Row>`).join('')}</Section>` : '';
   }
-  // kind: Kennung für den Wiederimport (vsdx-import.js), Visio zeigt nur Name
+  // kind: Kennung für den Wiederimport (vsdx-import.js), Visio zeigt nur Name. NameU bleibt in jeder Sprache gleich.
   open(name, kind = '') {
     const id = this.next++;
-    return `<Shape ID="${id}" NameU="${x(kind ? 'vb-' + kind : name)}.${id}" Name="${x(name)}.${id}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0">`;
+    return `<Shape ID="${id}" NameU="${x(kind ? 'vb-' + kind : 'vb')}.${id}" Name="${x(name)}.${id}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0">`;
   }
   shape(name, b, { rot, paths, links = [], text = {}, kind, ...look }) {
     const t = this.text(text, b);
@@ -283,7 +284,7 @@ function addTable(page, el) {
       const [r0, c0, r1, c1] = rectOf(el, r, c);
       if (r0 !== r || c0 !== c) continue;
       const st = cellStyle(el, r, c), b = { x: xs[c], y: ys[r], w: xs[c1 + 1] - xs[c], h: ys[r1 + 1] - ys[r] };
-      page.shape('Zelle', b, {
+      page.shape(T('Zelle'), b, {
         fill: st.bg || el.fill || '#ffffff', stroke: el.stroke || '#d0d0d0', width: custom ? 0 : 1,
         text: { text: shown[r]?.[c] || '', size: st.size, ink: st.color, bold: st.bold, italic: st.italic, underline: st.underline, strike: st.strike, align: st.align, valign: st.valign, box: { x: 8, y: 6, w: Math.max(1, b.w - 16), h: Math.max(1, b.h - 12) } },
       });
@@ -292,7 +293,7 @@ function addTable(page, el) {
   if (!custom) return;
   for (const l of tableLines(el)) {
     const p1 = { x: l.x1, y: l.y1 }, p2 = { x: l.x2, y: l.y2 };
-    page.line('Rahmen', { d: `M${l.x1},${l.y1} L${l.x2},${l.y2}`, p1, p2 }, { strokeWidth: l.own ? 1.5 : 1, dash: l.dash, arrowStart: 'none', arrowEnd: 'none' }, l.color);
+    page.line(T('Rahmen'), { d: `M${l.x1},${l.y1} L${l.x2},${l.y2}`, p1, p2 }, { strokeWidth: l.own ? 1.5 : 1, dash: l.dash, arrowStart: 'none', arrowEnd: 'none' }, l.color);
   }
 }
 
@@ -311,22 +312,22 @@ async function addElement(page, el, get, all, board) {
   switch (el.type) {
     case 'sticky': {
       const pad = Math.max(8, Math.min(el.w, el.h) * 0.08), fill = el.fill || '#fff9b1';
-      page.shape('Notiz', b, { kind: 'sticky', rot, alpha, fill, links, text: text({ x: el.x + pad, y: el.y + pad, w: el.w - pad * 2, h: el.h - pad * 2 }, { ink: ink(fill) }) });
+      page.shape(T('Notiz'), b, { kind: 'sticky', rot, alpha, fill, links, text: text({ x: el.x + pad, y: el.y + pad, w: el.w - pad * 2, h: el.h - pad * 2 }, { ink: ink(fill) }) });
       return true;
     }
     case 'text':
-      page.shape('Text', b, { kind: 'text', rot, alpha, fill: el.fill, links, text: text({ x: el.x + 4, y: el.y + 4, w: el.w - 8, h: el.h - 8 }, { ink: open(el.fill) ? auto(el.color || '#1a1a1a') : el.color || '#1a1a1a', align: el.align || 'left', valign: 'top', alpha }) });
+      page.shape(T('Text'), b, { kind: 'text', rot, alpha, fill: el.fill, links, text: text({ x: el.x + 4, y: el.y + 4, w: el.w - 8, h: el.h - 8 }, { ink: open(el.fill) ? auto(el.color || '#1a1a1a') : el.color || '#1a1a1a', align: el.align || 'left', valign: 'top', alpha }) });
       return true;
     case 'shape': {
       const kind = el.shape || 'rect', paths = el.w > 0 && el.h > 0 ? outlineOf(kind, el.w, el.h, el.radius) : null;
       if (!paths) break;
-      page.shape('Form', b, { kind: 'shape-' + kind, rot, alpha, paths, links, fill: el.fill, stroke: auto(el.stroke), width: el.strokeWidth ?? 2, dash: el.dash, text: text(shapeTextBox(kind, el.x, el.y, el.w, el.h), { ink: labelBelow(kind) ? el.textColor || auto('#1a1a1a') : ink(el.fill), ...(labelBelow(kind) ? { valign: 'top' } : {}) }) });
+      page.shape(T('Form'), b, { kind: 'shape-' + kind, rot, alpha, paths, links, fill: el.fill, stroke: auto(el.stroke), width: el.strokeWidth ?? 2, dash: el.dash, text: text(shapeTextBox(kind, el.x, el.y, el.w, el.h), { ink: labelBelow(kind) ? el.textColor || auto('#1a1a1a') : ink(el.fill), ...(labelBelow(kind) ? { valign: 'top' } : {}) }) });
       return true;
     }
     case 'frame': {
       page.shape('Frame', b, { kind: 'frame', fill: el.fill || '#ffffff', stroke: '#c8ccd2', width: 1 });
       const ts = Math.max(14, Math.min(48, Math.min(el.w, el.h) / 45));
-      if (el.title) page.shape('Titel', { x: el.x, y: el.y - ts * 1.6, w: el.w, h: ts * 1.5 }, { kind: 'title', text: { text: el.title, size: ts, bold: true, ink: board ? titleInkOn(board) : '#5b6270', align: 'left' } });
+      if (el.title) page.shape(T('Titel'), { x: el.x, y: el.y - ts * 1.6, w: el.w, h: ts * 1.5 }, { kind: 'title', text: { text: el.title, size: ts, bold: true, ink: board ? titleInkOn(board) : '#5b6270', align: 'left' } });
       return true;
     }
     case 'image':
@@ -340,12 +341,12 @@ async function addElement(page, el, get, all, board) {
       const g = connectorGeom(el, get);
       if (!g) return true; // hängt an nichts mehr, auf dem Board ist es auch nicht zu sehen
       const stroke = auto(hex(el.stroke) ? el.stroke : '#1a1a1a');
-      page.line('Linie', g, el, stroke);
+      page.line(T('Linie'), g, el, stroke);
       if (el.label) {
         const size = fontPx(el.fontSize, 14), lines = String(el.label).split('\n');
         const w = Math.max(...lines.map((l) => measure(l, size))) + 12, h = lines.length * size * 1.25 + 6;
         const fill = board ? groundFor({ id: el.id, x: g.mid.x, y: g.mid.y, w: 0, h: 0 }, all, board) : contrastText(stroke) === '#ffffff' ? '#ffffff' : '#1a1a1a';
-        page.shape('Beschriftung', { x: g.mid.x - w / 2, y: g.mid.y - h / 2, w, h }, { kind: 'label', fill, text: { text: el.label, size, ink: labelInk(stroke, fill) } });
+        page.shape(T('Beschriftung'), { x: g.mid.x - w / 2, y: g.mid.y - h / 2, w, h }, { kind: 'label', fill, text: { text: el.label, size, ink: labelInk(stroke, fill) } });
       }
       return true;
     }
@@ -383,7 +384,7 @@ export async function buildVsdx(elements, get, title, board = null) {
   const page = new Page(area, Math.min(1 / DPI, MAX_PAGE / Math.max(area.w, area.h)));
   let missing = 0;
   await iconsFor(elements);
-  if (board) page.shape('Hintergrund', area, { fill: board });
+  if (board) page.shape(T('Hintergrund'), area, { fill: board });
   for (const el of elements) if (!(await addElement(page, el, get, elements, board))) missing++;
   const rels = (items) => `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items}</Relationships>`;
   const rel = (id, type, target) => `<Relationship Id="${id}" Type="${type}" Target="${target}"/>`;

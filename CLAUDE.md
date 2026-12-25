@@ -103,3 +103,8 @@ aktualisieren → testen.
 - `compute` in `lib/review-content.js` nie ändern: Gespeicherte Entscheidungen tragen das Ergebnis.
 - Neue Fremdschlüssel brauchen einen Index (`test:upgrade` meldet fehlende). Lange Hintergrundanweisungen über `db.patient`, die Tabelle der Konten nur über `db.lockUsers` sperren. Dateien einer Version stehen in `board_versions.file_ids` (Trigger, `NULL` = noch nicht erfasst).
 - Verwaltungslisten: `pageOf` in `lib/routes/admin.js`, im Browser `public/js/admin-list.js`. Weitere Überlastfälle: `scripts/load-cases.js` (einzeln mit Namen), `scripts/saml-cases.js`.
+- Eingaben: `parseJson` in `lib/http.js` entfernt NUL und halbe Zeichenpaare vor allen Prüfungen. Bilder in Operationen beurteilt `checkPending` in `lib/uploads.js` nach Inhalt, nie nach Angaben im Element. Scheitert eine Operation, gilt der Rest (`blocked: 'failed'`), Fälle in `scripts/failed-ops.js`.
+- Links in E-Mails nur über `baseUrl` (prüft mit `requestHost`). Konten ohne lokales Kennwort bestätigen Heikles über `/api/auth/confirm`. Wechselnde NameIDs (`transient`) legen nie eine Verknüpfung an.
+- Fehler ab 500: Antworten nur über `failure` in `lib/http.js`; Texte in `HttpError` sind für Menschen, nie Angaben fremder Dienste einsetzen.
+- Nach einem Fehler bleibt die Eingabe stehen: Dialoge erst nach Erfolg schließen, abgelehnte Kommentare über `refusedComments`, verlorener Text über `offerLost`. Fehlgeschlagene Abrufe nie als leere Liste zeigen.
+- Neuaufbau von Listen und Leisten mit `keepFocus` aus `public/js/keep-focus.js` (Schlüssel `data-focus`). Die Versionen in `deploy/` prüft `check:names`.

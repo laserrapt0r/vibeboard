@@ -4,6 +4,63 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.55.5] – 2026-12-25
+
+Ergebnis einer Prüfung von Bedienung und Fehlerfällen: Eingaben sollen nach einem Fehler nicht verschwinden, und die Anwendung soll sagen, was nicht geklappt hat.
+
+### Beim Aktualisieren beachten
+- **Docker Compose:** `BACKUP_BEFORE_UPGRADE`, `ALLOW_DOWNGRADE` und `CLAMAV_PORT` aus der `.env` wirken erst jetzt. Bitte vorher prüfen, ob dort noch alte Werte stehen. Ein vergessenes `BACKUP_BEFORE_UPGRADE=0` überspringt schon bei diesem Upgrade die Sicherung, ein falscher Port kann Uploads sperren.
+- **SAML mit wechselnder Kennung (NameID-Format `transient`):** Administrator-Konten ohne bestehende Verknüpfung können sich so nicht mehr anmelden, auch nicht einmalig nach einer Freigabe, und neue Konten erhalten die Rolle nicht mehr über die Admin-Gruppe. Auswege sind eine gleichbleibende NameID beim Anbieter oder das lokale Kennwort, siehe `docs/authentication.md`.
+- **Webhooks** erscheinen jetzt in der Sprache der empfangenden Person. Automatische Auswertungen deutscher Texte bitte prüfen.
+- **Datenschutzerklärung:** Die Vorlage nennt jetzt auch angefangene Kommentare, Chatnachrichten und Notizen, die der Browser für ein erzwungenes Neuladen kurz merkt. Eigene Texte bitte bei Bedarf ergänzen.
+- Datenbank: Migration 47 merkt sich die höchste Nummer je Formenpaket.
+
+### Behoben: Eingaben gehen nicht mehr verloren
+- **Kommentare:** Scheitert das Hochladen eines Bildes oder einer Sprachnachricht oder lehnt der Server den Beitrag ab, bleiben Text und Anhänge erhalten. Texte über 5.000 Zeichen werden nicht mehr still gekürzt. Eine laufende Aufnahme wird nur nach Rückfrage verworfen.
+- **Prüfungen:** Scheitert eine Entscheidung, bleibt die Begründung stehen. Mehr als 30 Prüfende werden abgelehnt statt still gekürzt.
+- **Tippen auf dem Board:** Wird ein Element dabei gelöscht oder gesperrt, lässt sich längerer Text noch kopieren. Die Dialoge für Rückseite, Skala und Spalte behalten die Eingabe.
+- **Notizen zum Board** werden nach einer Bearbeitungssperre von selbst gespeichert.
+- Muss ein Board neu laden, lassen sich angefangene Kommentare und Chatnachrichten danach kopieren. Im Inkognito-Modus bleibt nichts zurück.
+- **Maßnahmen:** Beim Bearbeiten geht die Zuständigkeit nicht mehr verloren.
+- **Profil:** Speichern verwirft eine offene Änderung der E-Mail-Adresse nicht mehr. Zurückziehen ist ein eigener Schritt.
+
+### Behoben: Board
+- Rückgängig und Wiederholen bringen nicht mehr zurück, was andere inzwischen gelöscht haben. Selbst Gelöschtes kommt weiterhin zurück. „Rückgängig“ in einer Meldung nimmt genau die gemeldete Aktion zurück, Anlegen und Tippen sind immer ein Schritt.
+- Ausschneiden lässt Kommentare stehen. Mehr als 400 Zeilen auf einmal werden abgelehnt statt gekürzt.
+- Meldungen nennen jeden Ablehnungsgrund und sagen, wenn eine Tabelle voll ist.
+- Diagrammachsen zeigen kleine Werte richtig und in der Schreibweise der Sprache. Die Datumsauswahl löscht keinen unpassenden Text mehr.
+- **Retro:** Verdecktes und anonymes Sammeln beginnt sicher mit dem Start, auch bei langsamer Leitung. Läuft schon ein privater Modus mit Namen, den man nicht umstellen darf, wird ein anonymer Start mit Meldung abgelehnt. Ein abgelehnter Start verändert Timer und Abstimmung nicht. Die Besprechung zählt alle Stimmen.
+- Timer-Knöpfe folgen der Moderation ohne Neuladen.
+- **Formenpakete:** Nach dem Löschen eines Symbols zeigen Boards nie ein anderes. Ein wiederholter Import legt kein zweites Paket an.
+
+### Behoben: Import und Export
+- Der JSON-Export und eigene Vorlagen nennen Dokumente, deren Inhalt sich nicht laden ließ.
+- draw.io: Knicke und freie Linienenden in Rahmen liegen richtig, und der Import nennt, was fehlt.
+- PowerPoint: Linienenden und Strichart bleiben erhalten, ausgeblendete Folien bleiben ausgeblendet, der Import zählt Fehlendes richtig.
+- Tabellen aus Dateien behalten bis 10.000 Zeichen je Zelle. Kürzungen dort und im Organigramm werden genannt.
+- „Seiten auf das Board legen“ meldet, wenn eine Seite scheitert.
+- PowerPoint- und Visio-Export verwenden die Sprache der Oberfläche.
+
+### Behoben: Startseite, Konto und Administration
+- Scheitert ein Abruf, erscheinen Boards, Aufgaben, Einladungen und Papierkorb nicht mehr als leer.
+- Eine langsame Antwort ersetzt nicht mehr den inzwischen gewählten Bereich der Administration. Listen behalten Suche und Filter.
+- Löscht die Administration ein Board, nennt die Rückfrage den Papierkorb. Gelöschte Boards sind gekennzeichnet.
+- Ungültige E-Mail-Domains in den Sicherheitseinstellungen werden mit Meldung abgelehnt statt still entfernt.
+- Team-Links und Einladungen überstehen Störungen. Die Offline-Seite kehrt auch zu Adressen mit `#` zurück.
+
+### Behoben: Server und Dienste
+- **Sicherungen:** Der Stand vor dem Upgrade bleibt erhalten, auch wenn der Server nach einer gescheiterten Migration immer wieder startet oder erst eine spätere Version gelingt. `BACKUP_KEEP` zählt jetzt Upgrades.
+- Vorübergehende Serverfehler, gescheiterte Testmails und die öffentliche API nennen ihren Grund.
+- **SAML:** Als wechselnd gekennzeichnete Kennungen sammeln keine Verknüpfungen mehr an.
+- **SCIM:** Ein einzelner geänderter Namensteil überschreibt den Anzeigenamen nicht mehr.
+- „(Kopie)“ und Hinweise des Ticketabgleichs erscheinen in der Sprache der Person.
+- Neue Tickets ohne Kennung werden gemeldet statt falsch verbunden. Fristen an Tagen, die es nicht gibt, werden abgelehnt.
+- Viele gelungene LDAP-Anmeldungen sperren nicht mehr. Lange Dateinamen behalten ihre Endung. Scheitert der Versand einer erneuten Einladung, gilt die frühere weiter.
+
+### Barrierefreiheit
+- Startseite, Administration, Umfragen, Schätzen, Retro und gestapelte Dialoge behalten den Tastaturfokus.
+- Kommentare und Frames im Seitenpanel sowie Abstimmungsergebnisse sind per Tastatur erreichbar.
+
 ## [4.55.4] – 2026-12-25
 
 Ergebnis einer Prüfung aller Eingaben: Texte, Dateien, Anmeldedaten und Antworten fremder Dienste sollen nie mehr bewirken, als sie dürfen.

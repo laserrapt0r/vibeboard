@@ -90,7 +90,7 @@ const panel = (p) => p.evaluate(() => document.getElementById('poll-panel').inne
     await start({ kind: 'words', question: 'Woran denkst du?', perPerson: 3 });
     await started('words');
     await B.bringToFront();
-    await B.focus('#poll-panel [data-f=w0]');
+    await B.focus('#poll-panel [data-focus=w0]');
     await B.keyboard.type('Son');
     await B.evaluate(() => (window.__feld = document.activeElement));
     await core(A, (c) => c.app.sync.op({ op: 'pollVote', value: ['sonne', 'Meer'] }));
@@ -108,9 +108,9 @@ const panel = (p) => p.evaluate(() => document.getElementById('poll-panel').inne
     // Rangfolge
     await start({ kind: 'rank', question: 'Reihenfolge', options: ['Eins', 'Zwei', 'Drei'] });
     await started('rank');
-    await click(B, '#poll-panel [data-f=up2]');
-    await click(B, '#poll-panel [data-f=up2]');
-    await click(B, '#poll-panel [data-f=send]');
+    await click(B, '#poll-panel [data-focus=up2]');
+    await click(B, '#poll-panel [data-focus=up2]');
+    await click(B, '#poll-panel [data-focus=send]');
     await until(B, 'Reihenfolge abgegeben', (c) => JSON.stringify(c.app.session.poll.mine) === '[2,0,1]');
     await close();
     ok(await B.evaluate(() => document.querySelector('#poll-panel .poll-rank li').textContent.startsWith('Drei')), 'Erster Platz stimmt', await panel(B));
@@ -125,11 +125,11 @@ const panel = (p) => p.evaluate(() => document.getElementById('poll-panel').inne
     });
     await B.mouse.click(pad.x + pad.w * 0.94, pad.y + pad.h * 0.06);
     await until(B, 'Klick ordnet ein', (c) => JSON.stringify(c.app.session.poll.mine) === '[[10,10],null]');
-    await click(B, '#poll-panel [data-f=item1]');
-    await B.focus('#poll-panel [data-f=axis0]');
+    await click(B, '#poll-panel [data-focus=item1]');
+    await B.focus('#poll-panel [data-focus=axis0]');
     await B.keyboard.press('ArrowLeft');
     await until(B, 'Regler ordnet ein', (c) => JSON.stringify(c.app.session.poll.mine) === '[[10,10],[4,5]]');
-    ok(await B.evaluate(() => document.activeElement?.dataset.f === 'axis0'), 'Regler behält den Fokus');
+    ok(await B.evaluate(() => document.activeElement?.dataset.focus === 'axis0'), 'Regler behält den Fokus');
     await close();
     ok(await B.evaluate(() => document.querySelectorAll('#poll-panel .poll-dot').length === 2), 'Ergebnis zeigt beide Einträge');
 

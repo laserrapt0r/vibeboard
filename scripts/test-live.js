@@ -336,6 +336,18 @@ async function open(port, b, user, raw) {
     fails = 1;
     const old = await send(b, anna, 'annaFenster4', [{ op: 'comment', action: 'add', id: 'komm2', x: 1, y: 1, text: 'Hallo' }]);
     assert.ok(old.status === 200 && old.body.error && old.body.revert[0].id === 'komm2', 'altes Fenster');
+    notify.boardPeople = async () => [];
+    // Abgelehntes wird mit seiner Kennung genannt, auch wenn das Paket noch einmal kommt
+    const long = { op: 'comment', action: 'add', id: 'komm3', x: 1, y: 1, text: 'x'.repeat(5001), key: 'beitrag00003', whole: true };
+    for (const round of [1, 2]) {
+      const r = await send(b, anna, 'annaFenster4', [{ ...comment, text: 'Danach', key: 'beitrag00002' }, long], { packet: 'paketAnna0007' });
+      assert.deepStrictEqual([r.status, r.body.refusedComments, r.body.again, !!r.body.error], [200, ['beitrag00003'], undefined, true], `abgelehnter Beitrag, Durchgang ${round}`);
+    }
+    assert.ok(!b.elements.has('komm3') && b.elements.get('komm1').thread.length === 2);
+    // Fenster von vor dieser Fassung verlören den ganzen Text: Für sie wird gekürzt, aber mit Hinweis
+    const { whole, ...older } = long;
+    const r = await send(b, anna, 'annaFenster4', [{ ...older, key: 'beitrag00004' }]);
+    assert.ok(!r.body.refusedComments && r.body.error && b.elements.get('komm3').thread[0].text.length === 5000, 'altes Fenster: gekürzt mit Hinweis');
     notify.boardPeople = real;
   }
 
@@ -662,7 +674,7 @@ async function open(port, b, user, raw) {
     settings.get = async () => values;
     settings.mailConfigured = async () => true;
     nodemailer.createTransport = (o) => ({ sendMail: async (m) => (sent.push({ ...m, transport: o }), { messageId: 'x' }) });
-    webhooks.forTeam = (team, event, msg) => hooked.push(msg);
+    webhooks.forTeam = (team, event, say) => hooked.push(require('../lib/i18n').run('de', say));
     const x = await serve(), b = board();
     const chef = person(71, 'Chefin Clara', 'owner');
     const all = [{ id: 71, email: 'clara@mail.test', locale: 'de', notify_email: true }, { id: 72, email: 'ohne@mail.test', locale: 'de', notify_email: false },
@@ -725,7 +737,22 @@ async function open(port, b, user, raw) {
     for (const o of [{ security: 'none' }, { rejectUnauthorized: false }, { host: 'anders.test' }]) assert.strictEqual((await probe(o)).status, 400, JSON.stringify(o));
     assert.strictEqual(sent.length, 1);
     assert.strictEqual((await probe({ security: 'none', pass: 'neu' })).status, 200, 'mit eingegebenem Kennwort geht alles');
+    // Scheitert der Versand, steht der Grund in der Antwort, und kein Proxy ersetzt sie
+    nodemailer.createTransport = () => ({ sendMail: async () => { throw new Error('535 Anmeldung abgelehnt'); } });
+    const refused = await probe({});
+    assert.ok(refused.status === 424 && /^Versand fehlgeschlagen: .*535 Anmeldung abgelehnt/.test(refused.body.error), JSON.stringify(refused));
     server.close();
+
+    // Fehler ab 500: Nur Text, den jemand für Menschen geschrieben hat, geht hinaus
+    const { failure, HttpError } = require('../lib/http'), { run } = require('../lib/i18n');
+    const told = 'Das Board ließ sich gerade nicht speichern und darum nicht kopieren. Bitte versuche es gleich noch einmal.';
+    run('de', () => {
+      assert.deepStrictEqual(failure(new HttpError(503, told, 'busy'), 'r1'), { error: told, code: 'busy', requestId: 'r1' });
+      for (const e of [new TypeError('x of undefined'), Object.assign(new Error('SELECT geheim'), { code: '42P01' }), Object.assign(new Error('10.0.0.7:5432'), { status: 503 })]) assert.deepStrictEqual(failure(e, 'r1'), { error: 'Interner Serverfehler', requestId: 'r1' });
+      assert.deepStrictEqual(failure(Object.assign(new Error('Nicht gefunden'), { status: 404 }), 'r1'), { error: 'Nicht gefunden' });
+    });
+    assert.notStrictEqual(run('en', () => failure(new HttpError(503, told), 'r1')).error, told, 'übersetzt');
+    assert.ok(require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8').includes('failure(e, reqId)'));
     fake.rows = NONE;
     x.server.close();
   }

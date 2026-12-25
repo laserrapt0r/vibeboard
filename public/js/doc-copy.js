@@ -10,8 +10,10 @@ const source = (el) => (el.type === 'doc' && !el.body ? REF.exec(el.docRef || ''
 /** Gibt es Dokumente, deren Inhalt auf einem anderen Board liegt? */
 export const foreignDocs = (els, boardId) => els.some((el) => source(el) && source(el)[1] !== boardId);
 
-/** Elemente mit den Inhalten ihrer Dokumente. Was sich nicht holen lässt, fehlt danach, mit Hinweis. here: Board, dessen Dokumente so bleiben. */
-export async function bringDocs(els, here = null) {
+const tell = (lost) => toast(lost === 1 ? T('Der Inhalt eines Dokuments ließ sich nicht laden. Es fehlt deshalb.') : T`Der Inhalt von ${lost} Dokumenten ließ sich nicht laden. Sie fehlen deshalb.`, 7000);
+
+/** Elemente mit den Inhalten ihrer Dokumente. Was sich nicht holen lässt, fehlt danach. here: Board, dessen Dokumente so bleiben. onLost(Anzahl): meldet es selbst */
+export async function bringDocs(els, here = null, onLost = tell) {
   const out = [...els];
   const jobs = els.map((el, i) => ({ i, ref: source(el) })).filter((x) => x.ref && x.ref[1] !== here);
   let lost = 0;
@@ -28,6 +30,6 @@ export async function bringDocs(els, here = null) {
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, work));
-  if (lost) toast(lost === 1 ? T('Der Inhalt eines Dokuments ließ sich nicht laden. Es fehlt deshalb.') : T`Der Inhalt von ${lost} Dokumenten ließ sich nicht laden. Sie fehlen deshalb.`, 7000);
+  if (lost) onLost(lost);
   return out.filter(Boolean);
 }

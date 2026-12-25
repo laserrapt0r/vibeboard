@@ -182,6 +182,10 @@ require('./dom-stub');
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;Fehlt'), /Fehlt/);
   assert.throws(() => o.csvToOutline('Name;Vorgesetzte\nA;\nA;\nB;A'), /mehrfach/);
   assert.throws(() => o.csvToOutline('Vorname;Ort\nA;B'), /erste Zeile/);
+  let nameless = 0;
+  same([o.csvToOutline('ID;Name;Rolle;Vorgesetzte\n1;Kim;;\n2;;Technik;1\n;;;', (n) => (nameless = n)), nameless], ['Kim', 1], 'Zeilen ohne Namen werden genannt, leere nicht');
+  assert.throws(() => o.csvToOutline('ID;Name;Vorgesetzte\n1;Kim;\n2;;1\n3;Max;2'), /fehlt aber der Name/);
+  same(['x'.repeat(120), 'x'.repeat(121), 'Kim – ' + 'x'.repeat(121)].map((t) => !!o.parseOutline(t)[0].short), [false, true, true], 'Kürzung wird gemeldet');
 
   const els = o.orgElements('Kim – Leitung\n  Lee – Technik\n    Max\n    Mia\n  Sam – Vertrieb\nZweite Spitze\n  Uli');
   const nodes = els.filter((e) => e.type === 'shape'), lines = els.filter((e) => e.type === 'connector');

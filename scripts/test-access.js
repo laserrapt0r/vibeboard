@@ -4779,7 +4779,7 @@ async function folderCopies(people) {
   const ask = await copy(editor), told = JSON.parse(ask.text);
   check(told.copied === 0 && told.refused.length === 1 && told.refused[0].name === 'Gesperrt' && !ask.text.includes(SECRET.concealed) && (await count()) === before, `Ordner kopieren: Meldung ohne Wirkung → ${ask.text.slice(0, 200)}`);
   const done = JSON.parse((await copy(editor, { skip: true })).text), mine = (await myBoards(editor)).filter((b) => b.folders.includes(done.folderId));
-  check(done.copied === 1 && mine.length === 1 && mine[0].mainOwner && mine[0].name === 'Frei (Kopie)' && (await count()) === before + 1, `Ordner kopieren: Ergebnis ${JSON.stringify(done)}`);
+  check(done.copied === 1 && mine.length === 1 && mine[0].mainOwner && mine[0].name === 'Frei (copy)' && (await count()) === before + 1, `Ordner kopieren: Ergebnis ${JSON.stringify(done)}`);
   // Zwei zugleich oder ein neuer Versuch, während die Kopie läuft: derselbe Vorgang, kein zweiter Ordner
   const rush = await Promise.all([copy(editor, { skip: true }), copy(editor, { skip: true })]), ids = rush.map((r) => JSON.parse(r.text));
   check(rush.every((r) => r.status === 201) && ids[0].folderId === ids[1].folderId && (await count()) === before + 2, `Ordner kopieren: gleichzeitig ${rush.map((r) => r.status)}`);

@@ -16,6 +16,7 @@
   - Geändert in 4.27.0: Das Suchfeld findet auch Inhalte der Boards ([REQ-BOARD-020](#req-board-020-suche-in-board-inhalten)).
   - Geändert in 4.40.0: Mehrere Boards lassen sich gemeinsam ordnen ([REQ-BOARD-024](#req-board-024-mehrere-boards-gemeinsam-ordnen)). Dazu kommen eine Listenansicht und die Sortierung nach dem letzten Besuch ([REQ-BOARD-025](#req-board-025-liste-und-sortierung)) sowie Beschreibung, Symbol und Status ([REQ-BOARD-026](#req-board-026-beschreibung-symbol-und-status)).
   - Geändert in 4.55.3: Gewöhnliche Boards lassen sich weiter sofort duplizieren. Ab 5000 Elementen oder 20 MB samt Dateien wartet die Kopie, bis einer von zwei Plätzen frei ist.
+  - Geändert in 4.55.5: Scheitert ein Abruf, bleiben Boards, Aufgaben, Einladungen und Papierkorb stehen, wie sie waren. War noch nichts geladen, steht die Meldung mit „Erneut versuchen“ an der Stelle der Liste. „Meine Aufgaben“ zeigt mehr als 200 Einträge über „Weitere anzeigen“. Der Wechsel zu Start, Aufgaben, Papierkorb oder einem Arbeitsbereich leert das Suchfeld.
 
 ### REQ-BOARD-002 Besitz und Rollen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -98,6 +99,7 @@
   - Geändert in 4.40.0: Ordner lassen sich samt Boards duplizieren ([REQ-BOARD-029](#req-board-029-ordner-samt-boards-duplizieren)).
   - Geändert in 4.46.0: Dazu kommt die Rolle „Extern“ ([REQ-BOARD-031](#req-board-031-externe-teammitglieder)).
   - Geändert in 4.52.0: Teams können Mitglied eines Arbeitsbereichs sein ([REQ-BOARD-036](#req-board-036-arbeitsbereiche)). Mit dem Austritt aus dem Team endet auch dieser Zugriff.
+  - Geändert in 4.55.5: Lehnt der Server eine Team-Freigabe ab, zeigt der Teilen-Dialog wieder die gültige.
 
 ### REQ-BOARD-008 Einladungen in Teams
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -137,6 +139,7 @@
   - Die Regeln der Registrierung gelten: Keine Einladung, wenn sie geschlossen ist oder der Mailversand fehlt; gesperrte und Wegwerf-Adressen werden abgelehnt; bei „mit Freigabe“ muss ein Admin das Konto danach freischalten.
   - Besitzer bzw. Team-Verwaltende sehen offene Einladungen und können sie zurückziehen. Erneutes Einladen erzeugt einen neuen Link. Grenzen: 20 Einladungen je Stunde und Person, 5 je Tag und Adresse.
   - Geändert in 4.55.1: Eine Einladung gilt nur, solange die einladende Person das Board oder Team verwalten darf und ihr Konto aktiv ist. Das Token steht beim Abrufen der Einladung nicht mehr in der Adresse der Anfrage.
+  - Geändert in 4.55.5: Scheitert das Verschicken einer erneuten Einladung, gilt die frühere mit ihrem Link weiter.
 
 ### REQ-BOARD-011 Gaststufe „Beiträge“
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -313,6 +316,7 @@
   - Verwaltet die erstellende Person das Team nicht mehr (herabgestuft, entfernt, gesperrt, Admin-Rolle verloren, auch über SCIM oder eine Gruppe des Anmeldedienstes), ist der Link endgültig widerrufen. Bekommt sie das Recht zurück, lebt er nicht wieder auf. Abschalten durch die Administration widerruft nach einer Rückfrage alle Links; Einschalten belebt sie nicht wieder.
   - Ungültige, abgelaufene, verbrauchte und widerrufene Links erhalten dieselbe Antwort.
   - Anlegen, Widerrufen und Beitreten stehen im Sicherheitsprotokoll.
+  - Geändert in 4.55.5: Kann der Server den Link gerade nicht prüfen, bleibt er im Tab bekannt und die Seite bietet einen neuen Versuch an.
 
 ### REQ-BOARD-024 Mehrere Boards gemeinsam ordnen
 - **Seit:** 4.40.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -369,6 +373,7 @@
   - Scheitert eine Kopie, werden die schon angelegten wieder entfernt. Gelingt das nicht, sagt es die Meldung.
   - Auf dem ganzen Server laufen höchstens zwei solcher Vorgänge zugleich, je Person einer.
   - Geändert in 4.55.2: Endet der Server während des Kopierens, legt der nächste Start die Kopien des unfertigen Ordners in den Papierkorb. Kopien, an denen inzwischen jemand etwas geändert hat, auch Notizen, Teilnehmende oder Dateien, oder die offen sind, bleiben in jedem Fall erhalten.
+  - Geändert in 4.55.5: Der Zusatz „(Kopie)“ richtet sich bei Boards und Ordnern nach der Sprache der kopierenden Person und bleibt auch bei langen Namen erhalten. Der Zusatz „(Stand …)“ einer Kopie aus einer Version nennt die Zeitzone. Vorhandene Namen bleiben.
 
 ### REQ-BOARD-030 Vertraulichkeitsstufe eines Boards
 - **Seit:** 4.46.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -450,6 +455,7 @@
   - Gedruckt oder als PDF gespeichert wird über den Druckdialog, nur wenn die Person Inhalte kopieren darf.
   - Kopien des Boards übernehmen den Text, Verweise zeigen auf die neuen Elemente. In Einbettungen, auf Displays, in Vorlagenlinks und über die API erscheint er nicht.
   - Gespeichert wird nicht, wer etwas geschrieben hat. Kommentare im Notizfeld, Schreibmarken anderer Personen und ein eigener Versionsverlauf sind nicht vorgesehen. Das Wiederherstellen einer Board-Version ändert es nicht.
+  - Geändert in 4.55.5: Was wegen einer Bearbeitungssperre nicht gespeichert werden konnte, geht mit ihrem Ende von selbst hinaus. Vor dem Schließen der Seite fragt der Browser auch während der Sperre nach.
 
 ### REQ-BOARD-036 Arbeitsbereiche
 - **Seit:** 4.52.0 · **Priorität:** Soll · **Status:** umgesetzt

@@ -564,8 +564,10 @@ body.dark :is(.own-shape, .own-shape-list, .shape-ghost) img { background: #e9ec
 .comment-card { margin: 6px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
 .comment-card:hover { border-color: var(--accent); }
 .comment-card.resolved { opacity: 0.6; }
+.text-btn { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+.frame-name .text-btn { display: inline; }
 
-.vote-row { display: grid; grid-template-columns: 20px 14px 1fr 70px 26px; gap: 8px; align-items: center; padding: 8px 16px; cursor: pointer; }
+.vote-row { width: 100%; border: 0; background: none; text-align: left; display: grid; grid-template-columns: 20px 14px 1fr 70px 26px; gap: 8px; align-items: center; padding: 8px 16px; cursor: pointer; }
 .vote-row:hover { background: var(--panel-2); }
 .vote-rank { color: var(--muted); font-size: 12px; }
 .vote-swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.1); }
@@ -604,6 +606,9 @@ body.dark :is(.own-shape, .own-shape-list, .shape-ghost) img { background: #e9ec
 .comment-voice, .comment-attach-voice { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; }
 .comment-voice audio, .comment-attach-voice audio { flex: 1; min-width: 0; height: 36px; }
 .comment-attach-voice.busy { opacity: 0.6; }
+.comment-attach-item.failed img { border-color: var(--danger); }
+.comment-attach-voice.failed { flex-wrap: wrap; }
+.comment-attach-voice.failed audio { flex-basis: 160px; }
 .voice-status { display: flex; align-items: center; gap: 8px; }
 .comment-follow-all { padding: 0 14px 8px; font-size: 13px; }
 .comment-input { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); align-items: flex-end; }

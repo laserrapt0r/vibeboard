@@ -463,7 +463,7 @@ Environment variables (with Docker in the `.env`):
 | `OFFICE_CONVERTER_URL` | – | Gotenberg service for Office files, see [integrations](docs/integrations.md) |
 | `KRB5_KTNAME` | `/etc/krb5.keytab` | Keytab for Kerberos, see [sign-in](docs/authentication.md) |
 | `BACKUP_DIR` | `/backups` (Docker) | Directory for backups before database upgrades; empty = no backup |
-| `BACKUP_KEEP` | `10` | Number of backups kept |
+| `BACKUP_KEEP` | `10` | Number of upgrades whose backups are kept |
 | `APP_MEMORY_LIMIT` | `0` | Memory limit for the app container, e.g. `2g` (`0` = none, Docker Compose only). The limits for large requests at the same time follow it. 1 GB is enough for files up to 100 MB, for larger ones 2 GB is better |
 | `DB_MEMORY_LIMIT`, `CLAMAV_MEMORY_LIMIT`, `GOTENBERG_MEMORY_LIMIT` | `0`, `4g`, `3g` | The same for the database, virus scanner and conversion service (Docker Compose only) |
 | `APP_NODE_OPTIONS` | – | Switches for Node.js, e.g. `--max-old-space-size=3072` (Docker Compose only, otherwise `NODE_OPTIONS`) |
@@ -657,8 +657,8 @@ The interface, templates, error messages and emails are available in English, Ge
 - **Automatic upgrade on startup:** When a new version is started, it updates the database itself –
   even across several versions:
   1. A database lock prevents parallel upgrades by several instances.
-  2. If migrations are pending, a **backup** with `pg_dump` is created first (Docker: volume `backups`, the
-     last 10 are kept). If it fails, the database stays unchanged and startup is aborted.
+  2. If migrations are pending, a **backup** with `pg_dump` is created first (Docker: volume `backups`, those of
+     the last 10 upgrades are kept). If it fails, the database stays unchanged and startup is aborted.
   3. The migrations run one after the other, each in its own transaction; an error is rolled back
      completely.
   4. Version, predecessor and backup are recorded in the version history (Administration → Overview).

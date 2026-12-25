@@ -11,6 +11,7 @@
   - Geändert in 4.0.0: Pflichtangaben sind Name, E-Mail-Adresse und Kennwort. Der Name ist ein Anzeigename (1–60 Zeichen, Leerzeichen erlaubt, Steuerzeichen werden entfernt) und muss nicht eindeutig sein; einen eigenen Benutzernamen gibt es nicht mehr.
   - Geändert in 4.55.4: Namen enthalten keine unsichtbaren Zeichen und keine Steuerzeichen für die Schreibrichtung. Das gilt auch für Gäste und für Namen aus einem Anmeldedienst. Vorhandene Namen bleiben, bis jemand sie ändert.
   - Geändert in 4.55.4: Die Kennung einer Einladung steht im Link hinter `#` und verschwindet sofort aus der Adresszeile. Früher verschickte Links gelten weiter.
+  - Geändert in 4.55.5: Lässt sich eine Einladung gerade nicht prüfen, sagt die Seite das. Die Kennung geht trotzdem mit, und der Server entscheidet bei der Registrierung.
 
 ### REQ-AUTH-002 E-Mail-Bestätigung
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -86,6 +87,7 @@
   - Geändert in 4.28.1: Eine neue E-Mail-Adresse verlangt das Kennwort, ohne nutzbares lokales Kennwort eine frische Anmeldung. Der Hinweis an die bisherige Adresse geht schon beim Antrag hinaus, nach dem Wechsel enden die anderen Sitzungen. Ob eine Adresse bereits vergeben ist, verrät die Oberfläche nicht.
   - Geändert in 4.41.0: Profilbild und Kurzbeschreibung (bis 160 Zeichen) lassen sich freiwillig angeben (REQ-AUTH-019).
   - Geändert in 4.55.4: Der Link an die neue Adresse genügt nicht mehr allein. Die Seite zeigt das Konto und die neue Adresse; bestätigen kann nur, wer dort mit diesem Konto angemeldet ist oder dessen Kennwort eingibt. Ohne nutzbares lokales Kennwort geht es nur angemeldet. Ein falsches Kennwort verbraucht den Link nicht, Versuche sind begrenzt.
+  - Geändert in 4.55.5: Eine offene Änderung der Adresse bleibt beim Speichern des Profils stehen. Zurückgezogen wird sie nur mit „Änderung zurückziehen“, in der Schnittstelle mit `cancelEmailChange: true`. Ist ihr Link abgelaufen, räumt das nächste Speichern sie auf.
 
 ### REQ-AUTH-009 Sitzungen und Geräte
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -119,6 +121,7 @@
   - Gruppen begrenzen den Zugang und vergeben Adminrechte, auf Wunsch mit verschachtelten Gruppen.
   - Fällt das Verzeichnis aus, erscheint eine klare Meldung; lokale Konten melden sich weiter an.
   - Geändert in 4.55.4: Eine abgelehnte Anmeldung dauert ungefähr gleich lange, ob es den Namen im Verzeichnis gibt oder nicht. Das Verzeichnis bekommt dadurch keine zusätzlichen Anfragen.
+  - Geändert in 4.55.5: Gelungene Anmeldungen zählen nicht mehr zur Grenze je Verzeichniseintrag.
 
 ### REQ-AUTH-012 Einmalanmeldung per Kerberos
 - **Seit:** 4.3.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -154,6 +157,8 @@
   - Geändert in 4.55.3: Antworten des Anmeldedienstes sind in Größe und Umfang begrenzt und werden in einem eigenen Prozess mit Grenzen für Zeit und Speicher geprüft. An den Prüfungen selbst (Signatur, Zuordnung zur Anfrage, Frist, Wiederholung) ändert das nichts. Eine Antwort gilt nur in dem Browser, der die Anmeldung begonnen hat.
   - Geändert in 4.55.3: Antworten prüft ein eigener Prozess, eine nach der anderen; er bleibt für die nächsten bereit und wird bei Zeitüberschreitung ersetzt. Melden sich zu viele zugleich an, zeigt der Server das an, ohne einen Fehlversuch zu vermerken. Die begonnene Anmeldung bleibt dabei gültig, Neuladen genügt.
   - Geändert in 4.55.4: Die Einstellung „Adressen dieses Anbieters sind bestätigt“ entscheidet, ob über eine Adresse aus SAML Konten verknüpft oder angelegt und Einladungen eingelöst werden. Neu eingerichtet ist sie aus. War SAML beim Aktualisieren schon eingeschaltet, bleibt es beim bisherigen Verhalten; die Administration sieht einen Hinweis, bis sie die Einstellung ausschaltet oder ausdrücklich bestätigt.
+  - Geändert in 4.55.5: Kennzeichnet der Anbieter seine Kennung als nur für eine Anmeldung gültig (NameID-Format `transient`), gilt zuerst eine schon bestehende Verknüpfung mit genau dieser Kennung. Sonst erkennt vibeboard das Konto jedes Mal an der bestätigten Adresse und legt keine Verknüpfung an. Administrator-Konten werden dann mit einer Meldung abgelehnt, die den Weg über das lokale Kennwort nennt; die Freigabe bleibt erhalten, und die Administratorgruppe vergibt die Rolle nicht. Wechselnde Kennungen ohne diese Kennzeichnung verdrängen je Konto und Anbieter alle bis auf die zehn zuletzt benutzten.
+  - Geändert in 4.55.5: Auch zum Bestätigen verlangt vibeboard die für die Anmeldung nötige Gruppe.
 
 ### REQ-AUTH-015 Konten über SCIM verwalten
 - **Seit:** 4.4.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -165,6 +170,7 @@
   - Geändert in 4.55.1: SCIM hebt nur Sperren auf, die über SCIM entstanden sind, nie eine der Administration. Schon vorher gesperrte Konten gelten als von der Administration gesperrt, soweit das Sicherheitsprotokoll nichts anderes belegt. Das Entsperren steht im Sicherheitsprotokoll.
   - Geändert in 4.55.2: Das letzte lokale und das letzte aktive Administrator-Konto bleiben auch bei gleichzeitigen Änderungen aktiv. Angaben, die eine Anfrage nicht nennt, bleiben unverändert.
   - Geändert in 4.55.4: Nur `userName` und die Haupt- oder dienstliche Adresse ändern die Anmeldeadresse; `userName` hat Vorrang. Private und andere Nebenadressen werden ignoriert.
+  - Geändert in 4.55.5: Ein einzelner geänderter Namensteil ändert den Anzeigenamen nicht, dazu braucht es Vor- und Nachnamen oder einen vollständigen Namen. `null` gilt als nicht angegeben, und `name` darf verschachtelt sein.
 
 ### REQ-AUTH-016 Persönliche Zugriffstokens
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

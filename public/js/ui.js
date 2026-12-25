@@ -2,7 +2,7 @@
 import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
@@ -16,6 +16,7 @@ import { openBoardInfo, statusTag } from './board-info.js';
 import { STATUS } from './board-status.js';
 import { classTag } from './board-class.js';
 import { frameTree, moveSection, visibleRows } from './outline.js';
+import { keepFocus } from './keep-focus.js';
 import { openLink } from './open-link.js';
 import { bringDocs } from './doc-copy.js';
 import { openShareDialog, openAccessRequestDialog, openLinkPasswordDialog } from './share.js';
@@ -45,7 +46,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook,
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType,
 } from './core.js';
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
@@ -909,7 +910,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
 export async function editAltText(id) {
   const el = getEl(id);
   if (!el) return;
-  const v = await promptDialog(T('Bildbeschreibung'), T('Was zeigt das Bild? Bildschirmleser lesen die Beschreibung vor, Exporte nehmen sie mit. Leer lassen zum Entfernen.'), el.alt || '');
+  const v = await promptDialog(T('Bildbeschreibung'), T('Was zeigt das Bild? Bildschirmleser lesen die Beschreibung vor, Exporte nehmen sie mit. Leer lassen zum Entfernen.'), el.alt || '', { max: MAX_ALT });
   const cur = getEl(id);
   if (v === null || !cur || app.viewOnly || isLocked(cur) || cur.hidden) return;
   const alt = v.replace(/\s+/g, ' ').trim().slice(0, MAX_ALT);
@@ -1010,12 +1011,12 @@ function openGeometry(anchor) {
     return inp;
   };
   const ix = num(b.x), iy = num(b.y);
-  const iw = num(multi ? (sameW ? sel[0].w : '') : sel[0].w, multi ? 'gemischt' : '');
-  const ih = num(multi ? (sameH ? sel[0].h : '') : sel[0].h, multi ? 'gemischt' : '');
+  const iw = num(multi ? (sameW ? sel[0].w : '') : sel[0].w, multi ? T('verschieden') : '');
+  const ih = num(multi ? (sameH ? sel[0].h : '') : sel[0].h, multi ? T('verschieden') : '');
   // Drehung in Grad, nur wenn sich etwas in der Auswahl drehen lässt
   const turnable = sel.filter((e) => ROTATABLE.has(e.type) && !isLocked(e));
   const sameR = turnable.every((e) => rotOf(e) === rotOf(turnable[0]));
-  const ir = turnable.length ? num(sameR ? rotOf(turnable[0]) : '', sameR ? '' : T('gemischt')) : null;
+  const ir = turnable.length ? num(sameR ? rotOf(turnable[0]) : '', sameR ? '' : T('verschieden')) : null;
   const ratio = h('input', { type: 'checkbox' });
   const MAX = 1e6;
   const apply = () => {
@@ -1262,6 +1263,7 @@ app.on('editCard', (id) => {
     if (!own.valid()) return;
     // Nur Geändertes schreiben: Sonst überschriebe der offene Dialog, was andere inzwischen an der Karte geändert haben
     const patch = changes(el);
+    if (tags.value !== tags.defaultValue && tags.value.split(',').filter((t) => t.trim()).length > 8) return toast(T('Eine Karte fasst höchstens 8 Labels.'), 5000);
     if (patch.tags && over({ tags: patch.tags })?.tag > (over({ tags: el.tags })?.tag || 0)) return toast(T`Ein Label darf höchstens ${MAX.tag} Zeichen lang sein.`, 5000);
     // Hat jemand währenddessen am selben Text geschrieben, bleibt beides erhalten
     const now = getEl(id);
@@ -1341,10 +1343,11 @@ export async function boardPeople({ hint = true } = {}) {
         if (hint) toast(T('Im Inkognito-Modus gibt es keine Personenauswahl, denn sie zeigte, wer neu dazukam.'), 4000);
         return [];
       }
-      peopleCache = { t: Date.now(), list: [] };
+      // Gescheitert: bisherige Liste behalten und nach fünf Sekunden wieder fragen, nicht bei jedem Tastendruck
+      peopleCache = { t: Date.now() - 55000, list: peopleCache?.list || [] };
     }
   }
-  return peopleCache.list;
+  return peopleCache?.list || [];
 }
 app.on('session', (kind) => ['all', 'incognito', 'voting'].includes(kind) && (peopleCache = null));
 app.on('incognito', () => (peopleCache = null));
@@ -1412,6 +1415,7 @@ function openComment(id, isNew) {
   });
   document.body.append(box);
   commentPop = { id, box, sig: null, taskForm: false, images: [], voice: null, players: new Map() };
+  giveBack(commentPop);
   // Bilder einfügen oder auf das Fenster ziehen
   box.addEventListener('paste', (e) => {
     const files = imageFiles(e.clipboardData?.files);
@@ -1539,26 +1543,31 @@ function commentHtml(m) {
   return out + esc(m.text.slice(last));
 }
 
-// Bilder am Entwurf: { file, url, info } – info fehlt, solange hochgeladen wird
+// Bilder am Entwurf: { file, url, info, failed } – info fehlt, solange hochgeladen wird; failed: Das ist gescheitert, die Datei bleibt für einen neuen Versuch
 async function attachImages(files) {
   const pop = commentPop;
   if (!pop || pop.gone || !files.length) return;
   const free = MAX_IMAGES - pop.images.length;
   if (files.length > free) toast(T('Ein Beitrag kann höchstens 4 Bilder enthalten.'), 4000);
-  const added = files.slice(0, Math.max(0, free)).map((file) => ({ file, url: URL.createObjectURL(file), info: null }));
+  const added = files.slice(0, Math.max(0, free)).map((file) => ({ file, url: URL.createObjectURL(file), info: null, failed: false }));
   pop.images.push(...added);
   pop.paintImages?.();
-  await Promise.all(added.map(async (x) => {
-    try {
-      const info = await uploadImage(x.file);
-      // Inzwischen entfernt oder Fenster geschlossen
-      if (!pop.images.includes(x)) return discardImage(info);
-      x.info = info;
-    } catch (e) {
-      dropImage(pop, x);
-      toast(e.message, 5000);
-    }
-  }));
+  await Promise.all(added.map((x) => sendImage(pop, x)));
+}
+async function sendImage(pop, x) {
+  x.failed = false;
+  pop.paintImages?.();
+  try {
+    const info = await uploadImage(x.file);
+    // Inzwischen entfernt oder Fenster geschlossen
+    if (!pop.images.includes(x)) return void discardImage(info);
+    x.info = info;
+  } catch (e) {
+    if (!pop.images.includes(x)) return;
+    toast(e.message, 5000);
+    if (!e.sent) return dropImage(pop, x);
+    x.failed = true;
+  }
   pop.paintImages?.();
 }
 function dropImage(pop, x, sent = false) {
@@ -1569,25 +1578,40 @@ function dropImage(pop, x, sent = false) {
 }
 const dropImages = (pop, sent) => pop.images.slice().forEach((x) => dropImage(pop, x, sent));
 
-// Sprachnachricht am Entwurf: { url, ms, info } – info fehlt, solange hochgeladen wird. Je Beitrag eine.
+// Sprachnachricht am Entwurf: { blob, url, ms, info, failed } wie bei den Bildern. Je Beitrag eine. Die Aufnahme gibt es nur hier, bis sie gesendet ist.
 async function attachVoice() {
   const pop = commentPop;
   if (!pop || pop.gone || pop.voice) return;
   if (app.sync.incognito) return toast(T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'), 4000);
   const got = await recordVoice();
-  if (!got || commentPop !== pop || pop.gone) return;
-  const v = { url: URL.createObjectURL(got.blob), ms: got.ms, info: null };
-  pop.voice = v;
+  if (!got) return;
+  if (commentPop !== pop || pop.gone) return rescueVoice(got); // Kommentar inzwischen gelöscht
+  pop.voice = { ...got, url: URL.createObjectURL(got.blob), info: null, failed: false };
+  await sendVoice(pop);
+}
+async function sendVoice(pop) {
+  const v = pop.voice;
+  v.failed = false;
   pop.paintImages?.();
   try {
-    const info = await uploadVoice(got);
-    if (pop.voice !== v) return discardVoice(info); // Inzwischen entfernt oder Fenster geschlossen
+    const info = await uploadVoice(v);
+    if (pop.voice !== v) return void discardVoice(info); // Inzwischen entfernt oder Fenster geschlossen
     v.info = info;
   } catch (e) {
-    if (pop.voice === v) dropVoice(pop);
+    if (pop.voice !== v) return;
     toast(e.message, 5000);
+    v.failed = true;
   }
   pop.paintImages?.();
+}
+const saveVoice = (v) => download(`${T('Sprachnachricht')}.${/(ogg|mp4)/.exec(v.blob.type)?.[1] || 'webm'}`, v.blob);
+// Aufnahme, zu der es keinen Kommentar mehr gibt: anhören und herunterladen
+function rescueVoice(v) {
+  const url = URL.createObjectURL(v.blob);
+  modal(T('Sprachnachricht'), h('div', { class: 'form' },
+    h('p', {}, T('Der Kommentar ist nicht mehr offen, deine Aufnahme wurde nicht gesendet. Du kannst sie herunterladen.')),
+    h('div', { class: 'comment-voice' }, h('audio', { controls: true, src: url, 'aria-label': T('Deine Sprachnachricht') }), h('span', { class: 'muted small' }, clock(v.ms))),
+    h('div', { class: 'form-actions' }, h('button', { class: 'btn primary', onclick: () => saveVoice(v) }, T('Als Datei herunterladen')))), { onClose: () => URL.revokeObjectURL(url) });
 }
 function dropVoice(pop, sent = false) {
   const v = pop.voice;
@@ -1602,6 +1626,66 @@ const dropAttached = (pop, sent) => {
   dropImages(pop, sent);
   dropVoice(pop, sent);
 };
+
+// Vom Server abgelehnte oder beiseitegelegte Beiträge, die in ihrem Kommentar wieder im Eingabefeld stehen sollen: Kennung des Kommentars → [{ text, picked, images, voice }]
+const SENT = Symbol('sent'); // an der Operation: der Entwurf, aus dem sie entstand. JSON lässt das Feld weg, und mit der Bestätigung ist es fort.
+const refusedDrafts = new Map();
+app.on('commentsRefused', ({ ops, error }) => {
+  for (const op of ops) {
+    const cur = getEl(op.id);
+    refusedDrafts.set(op.id, [...(refusedDrafts.get(op.id) || []), { text: op.text || '', ...op[SENT] }]);
+    // Ein neuer Kommentar ist mit der Ablehnung verschwunden: Er wird wieder zum Entwurf an seiner Stelle
+    applyRemoteOp({ op: 'upsert', el: cur ? { ...cur, thread: (cur.thread || []).filter((m) => m.key !== op.key) } : { ...makeElement('comment', op.x, op.y, { ...(op.anchor ? { anchor: op.anchor } : {}), ...(op.labelId ? { labelId: op.labelId } : {}) }), id: op.id, draft: true } });
+  }
+  const { id } = ops.at(-1);
+  // Das Fenster zeigt noch, dass der Kommentar gelöscht wurde: Er ist wieder ein Entwurf, der Text daraus kommt mit
+  if (commentPop?.gone && refusedDrafts.has(commentPop.id)) {
+    refusedDrafts.get(commentPop.id).push({ text: commentPop.box.querySelector('textarea')?.value || '' });
+    commentPop.box.remove();
+    commentPop = null;
+  }
+  if (!commentPop) openComment(id);
+  else if (refusedDrafts.has(commentPop.id)) {
+    giveBack(commentPop);
+    commentPop.sig = null;
+    renderCommentPop();
+  }
+  // Ein anderer Kommentar ist offen: nichts wegnehmen, aber den Weg zum Text zeigen
+  const other = ops.find((o) => refusedDrafts.has(o.id));
+  if (other) toast(error || T('Dein Kommentar wurde nicht gesendet.'), 15000, { label: T('Kommentar öffnen'), onClick: () => {
+    setAside();
+    openComment(other.id);
+  } });
+});
+// Angefangenes im offenen Kommentar aufheben, bis er wieder geöffnet wird
+function setAside() {
+  const pop = commentPop;
+  if (!pop || pop.gone) return;
+  const text = pop.box.querySelector('textarea')?.value || '';
+  if (text.trim() || pop.images.length || pop.voice) refusedDrafts.set(pop.id, [{ text, picked: pop.picked, images: pop.images, voice: pop.voice }]);
+}
+function giveBack(pop) {
+  for (const d of refusedDrafts.get(pop.id) || []) {
+    pop.back = [pop.back, d.text].filter(Boolean).join('\n\n');
+    pop.picked = new Map([...(pop.picked || []), ...(d.picked || [])]);
+    // Anhänge neu hochladen: Der Server kann die alten schon weggeräumt haben. Scheitert es, bleiben sie mit „Erneut versuchen“ stehen.
+    for (const x of d.images || []) {
+      if (x.info) discardImage(x.info);
+      const again = { file: x.file, url: URL.createObjectURL(x.file), info: null, failed: false };
+      pop.images.push(again);
+      sendImage(pop, again);
+    }
+    if (!d.voice) continue;
+    if (d.voice.info) discardVoice(d.voice.info);
+    if (pop.voice) {
+      rescueVoice(d.voice); // Je Beitrag eine
+      continue;
+    }
+    pop.voice = { ...d.voice, url: URL.createObjectURL(d.voice.blob), info: null };
+    sendVoice(pop);
+  }
+  refusedDrafts.delete(pop.id);
+}
 
 // Mit jedem Beitrag wächst ein Thread. Eingeklappt bleiben der Anfang und die letzte Entscheidung stehen, ohne Entscheidung der letzte Beitrag.
 const foldable = (thread) => thread.length > 2;
@@ -1670,8 +1754,9 @@ function renderCommentPop() {
   const box = commentPop.box;
   // Entwurf, Fokus und Cursorposition über den Neuaufbau retten (z. B. wenn jemand anderes antwortet)
   const old = box.querySelector('textarea');
-  const draft = old?.value || '';
-  const focused = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
+  const draft = [commentPop.back, old?.value].filter(Boolean).join('\n\n');
+  commentPop.back = '';
+  const focused = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd].map((at) => at + draft.length - old.value.length) : null; // Zurückgelegtes steht davor
   const actKey = box.contains(document.activeElement) ? document.activeElement.dataset.act : null;
   // Zu Neuem ans Ende rollen, sonst (Reaktion, Kennzeichen) dort bleiben, wo gelesen wird
   const oldList = box.querySelector('.comment-list');
@@ -1679,23 +1764,28 @@ function renderCommentPop() {
   commentPop.count = thread.length;
   commentPop.wasFolded = folded;
   box.innerHTML = '';
+  const max = globalThis.ElementLimits.MAX.comment;
   const input = h('textarea', { rows: 2, placeholder: thread.length ? T('Antworten … (@ erwähnt jemanden)') : T('Kommentar schreiben … (@ erwähnt jemanden)') }, draft);
+  limitField(input, max);
   const mention = mentionInput(input, (commentPop.picked ||= new Map()), { all: !app.viewOnly && !app.guest });
   const send = () => {
     const t = input.value.trim();
     const images = commentPop.images;
     const voice = commentPop.voice;
     if (!t && !images.length && !voice) return;
+    if (t.length > max) return tellMax(max);
+    if (images.length > MAX_IMAGES) return toast(T('Ein Beitrag kann höchstens 4 Bilder enthalten.'), 4000);
+    if (images.some((x) => x.failed) || voice?.failed) return toast(T('Ein Anhang ist noch nicht hochgeladen. Versuche es erneut oder entferne ihn.'), 5000);
     if (images.some((x) => !x.info)) return toast(T('Das Bild wird noch hochgeladen …'));
     if (voice && !voice.info) return toast(T('Die Sprachnachricht wird noch hochgeladen …'));
     // Angefangenes bleibt stehen und lässt sich nach dem Modus absenden
     if (app.sync.incognito) return toast(T('Kommentare tragen einen Namen. Dein Text bleibt hier stehen, bis der Inkognito-Modus endet.'), 5000);
     const cur = getEl(commentPop.id);
-    const sent = images.map((x) => x.info);
+    const sent = images.map((x) => x.info), key = uid();
     commentPop.folded = false;
     // Sofort anzeigen; der Server ergänzt Autor und Zeitpunkt und schickt den gültigen Stand
-    applyRemoteOp({ op: 'upsert', el: { ...cur, thread: [...(cur.thread || []), { author: app.user.name, uid: myId(), color: app.user.color, text: t, ts: Date.now(), pending: true, ...(sent.length ? { images: sent } : {}), ...(voice ? { voice: voice.info } : {}) }] } });
-    commentOp('add', cur.id, { x: cur.x, y: cur.y, anchor: cur.anchor, text: t, mentions: mention.mentions(), ...(cur.draft && cur.labelId ? { labelId: cur.labelId } : {}), ...(sent.length ? { images: sent.map((x) => x.id) } : {}), ...(voice ? { voice: voice.info.id } : {}) });
+    applyRemoteOp({ op: 'upsert', el: { ...cur, thread: [...(cur.thread || []), { author: app.user.name, uid: myId(), color: app.user.color, text: t, ts: Date.now(), pending: true, key, ...(sent.length ? { images: sent } : {}), ...(voice ? { voice: voice.info } : {}) }] } });
+    commentOp('add', cur.id, { key, whole: true, [SENT]: { picked: new Map(commentPop.picked), images: images.slice(), voice }, x: cur.x, y: cur.y, anchor: cur.anchor, text: t, mentions: mention.mentions(), ...(cur.draft && cur.labelId ? { labelId: cur.labelId } : {}), ...(sent.length ? { images: sent.map((x) => x.id) } : {}), ...(voice ? { voice: voice.info.id } : {}) });
     dropAttached(commentPop, true);
     mention.reset();
     input.value = '';
@@ -1718,11 +1808,14 @@ function renderCommentPop() {
   const pop = commentPop;
   const strip = h('div', { class: 'comment-attach' });
   pop.paintImages = () => {
-    strip.replaceChildren(...pop.images.map((x) => h('span', { class: 'comment-attach-item' + (x.info ? '' : ' busy') },
-      h('img', { src: x.url, alt: x.info ? T('Angehängtes Bild') : T('Das Bild wird noch hochgeladen …') }),
-      iconBtn('close', T('Bild entfernen'), () => { dropImage(pop, x); input.focus(); }))), ...(pop.voice ? [h('span', { class: 'comment-attach-voice' + (pop.voice.info ? '' : ' busy') },
+    strip.replaceChildren(...pop.images.map((x) => h('span', { class: 'comment-attach-item' + (x.info ? '' : x.failed ? ' failed' : ' busy') },
+      h('img', { src: x.url, alt: x.info ? T('Angehängtes Bild') : x.failed ? T('Dieses Bild ist nicht hochgeladen') : T('Das Bild wird noch hochgeladen …') }),
+      x.failed ? h('button', { class: 'btn small', onclick: () => { sendImage(pop, x); input.focus(); } }, T('Erneut versuchen')) : null,
+      iconBtn('close', T('Bild entfernen'), () => { dropImage(pop, x); input.focus(); }))), ...(pop.voice ? [h('span', { class: 'comment-attach-voice' + (pop.voice.info ? '' : pop.voice.failed ? ' failed' : ' busy') },
       h('audio', { controls: true, src: pop.voice.url, 'aria-label': T('Deine Sprachnachricht') }), h('span', { class: 'muted small' }, clock(pop.voice.ms)),
-      iconBtn('trash', T('Sprachnachricht verwerfen'), () => { dropVoice(pop); input.focus(); }))] : []));
+      iconBtn('trash', T('Sprachnachricht verwerfen'), () => { dropVoice(pop); input.focus(); }),
+      ...(pop.voice.failed ? [h('span', { class: 'small' }, T('Nicht hochgeladen')), h('button', { class: 'btn small', onclick: () => { sendVoice(pop); input.focus(); } }, T('Erneut versuchen')),
+        h('button', { class: 'btn small', onclick: () => saveVoice(pop.voice) }, T('Als Datei herunterladen'))] : []))] : []));
     if (commentPop === pop) positionComment();
   };
   const picker = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'hidden', onchange: () => {
@@ -1772,6 +1865,7 @@ function taskRow(el) {
   if (el.draft) return null;
   const t = el.task;
   if (!commentPop.taskForm) {
+    commentPop.taskDraft = null;
     if (!t) return app.canComment && !app.contributor && (el.thread || []).length ? h('div', { class: 'comment-task-row' }, h('button', { class: 'btn small', onclick: () => { commentPop.taskForm = true; renderCommentPop(); } }, h('span', { html: ICONS.tasks }), T('Als Aufgabe zuweisen'))) : null;
     // Heute in lokaler Zeit (wie in der Aufgabenliste): Das UTC-Datum ist kurz vor oder nach Mitternacht ein anderes
     const now = new Date();
@@ -1783,9 +1877,12 @@ function taskRow(el) {
       h('span', { class: 'spacer' }),
       app.canComment && !app.contributor ? h('button', { class: 'btn small', onclick: () => { commentPop.taskForm = true; renderCommentPop(); } }, T('Ändern')) : null);
   }
-  const who = h('select', { 'aria-label': T('Zuständige Person') }, h('option', { value: '' }, T('Person wählen …')));
-  const due = h('input', { 'aria-label': T('Fällig am'), type: 'date', value: t?.due || '' });
-  assignablePeople().then((people) => people.forEach((p) => who.append(h('option', { value: p.id, selected: t && t.assigneeId === p.id }, p.displayName + (p.id === myId() ? T(' (du)') : '') + (p.guest ? T(' (Gast)') : '')))));
+  const who = h('select', { 'aria-label': T('Zuständige Person'), 'data-act': 'task-who' }, h('option', { value: '' }, T('Person wählen …')));
+  // Eine fremde Antwort oder Reaktion baut das Fenster neu auf: Schon Gewähltes bleibt
+  const pop = commentPop, chosen = (pop.taskDraft ||= { who: t?.assigneeId || '', due: t?.due || '' });
+  who.addEventListener('change', () => (chosen.who = who.value));
+  const due = h('input', { 'aria-label': T('Fällig am'), type: 'date', value: chosen.due, 'data-act': 'task-due', onchange: () => (chosen.due = due.value) });
+  assignablePeople().then((people) => people.forEach((p) => who.append(h('option', { value: p.id, selected: chosen.who === p.id }, p.displayName + (p.id === myId() ? T(' (du)') : '') + (p.guest ? T(' (Gast)') : '')))));
   return h('form', { class: 'comment-task-form', onsubmit: (e) => {
     e.preventDefault();
     if (!who.value) return toast(T('Bitte eine Person wählen'));
@@ -1817,6 +1914,7 @@ function positionComment() {
 // Der Kommentar wurde gelöscht. Ein Entwurf bleibt lesbar, bis man ihn selbst wegklickt; sonst ginge er ohne Hinweis verloren.
 function commentGone() {
   if (commentPop.gone) return;
+  if (commentPop.voice) rescueVoice(commentPop.voice);
   const draft = commentPop.box.querySelector('textarea')?.value.trim();
   if (!draft) {
     if (commentPop.images.length || commentPop.voice) toast(T('Dieser Kommentar wurde gelöscht. Deine Antwort wurde nicht gesendet.'), 5000);
@@ -1850,8 +1948,8 @@ function closeComment() {
   const id = commentPop.id;
   commentPop = null;
   app.emit('commentOpen', null);
-  // Nie abgeschickter Entwurf: lokalen Platzhalter entfernen
-  if (el && el.draft && !(el.thread || []).length) applyRemoteOp({ op: 'delete', id });
+  // Nie abgeschickter Entwurf: lokalen Platzhalter entfernen, außer sein Text ist aufgehoben
+  if (el && el.draft && !refusedDrafts.has(id) && !(el.thread || []).length) applyRemoteOp({ op: 'delete', id });
 }
 
 app.on('render', () => {
@@ -1970,7 +2068,8 @@ function fillOutline(ul, list) {
       }, { class: 'outline-fold', 'aria-expanded': String(!shut), 'data-key': 'fold' + f.id }) : null,
       h('span', { class: 'frame-no' }, no),
       app.viewOnly ? null : h('input', { type: 'checkbox', class: 'outline-pick', checked: app.sel.has(f.id), 'aria-label': T`Auswählen: ${title}`, 'data-key': 'pick' + f.id, onclick: (e) => e.stopPropagation(), onchange: () => { outline.last = f.id; toggleSection(f); } })), prev,
-    h('span', { class: 'frame-name' }, title, frameNotes(f), statusTag(f.stage)),
+    // Der Klick gilt der ganzen Zeile; der Name macht sie mit der Tastatur erreichbar
+    h('span', { class: 'frame-name' }, h('button', { type: 'button', class: 'text-btn', 'data-key': 'name' + f.id }, title), frameNotes(f), statusTag(f.stage)),
     app.viewOnly ? null : h('span', { class: 'frame-tools' },
       iconBtn('eyeOff', f.slideOff ? T('Folie einblenden') : T('Folie ausblenden'), (e) => { e.stopPropagation(); setSlideOff([f], !f.slideOff); }, { class: 'frame-off' + (f.slideOff ? ' active' : ''), disabled: !canHideSlide(f) }),
       h('span', { class: 'frame-ord' },
@@ -1980,7 +2079,8 @@ function fillOutline(ul, list) {
   if (focus) ul.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
 }
 
-export function renderSidePanel() {
+export const renderSidePanel = () => keepFocus(side, drawSidePanel);
+function drawSidePanel() {
   side.classList.toggle('hidden', !sidePanel);
   side.classList.toggle('left', sidePanel === 'shapes');
   document.querySelectorAll('[data-panel]').forEach((b) => {
@@ -2022,7 +2122,7 @@ export function renderSidePanel() {
     const filters = [['open', T('Offen')], ['mine', T`Mir zugewiesen${mine.length ? ` (${mine.length})` : ''}`], ...(marksReady() ? [['unread', T`Ungelesen${unread.length ? ` (${unread.length})` : ''}`]] : []), ['all', T('Alle')]];
     const chosen = app.settings.commentFilter || (app.settings.hideResolved ? 'open' : 'all');
     const f = filters.some(([k]) => k === chosen) ? chosen : 'open';
-    side.append(h('div', { class: 'side-actions' }, h('div', { class: 'seg' }, filters.map(([k, l]) => h('button', { class: 'btn small' + (f === k ? ' active' : ''), onclick: () => {
+    side.append(h('div', { class: 'side-actions' }, h('div', { class: 'seg' }, filters.map(([k, l]) => h('button', { class: 'btn small' + (f === k ? ' active' : ''), 'data-focus': 'filter:' + k, onclick: () => {
       app.settings.commentFilter = k;
       if (k !== 'unread') app.settings.hideResolved = k !== 'all';
       saveSettings();
@@ -2045,13 +2145,17 @@ export function renderSidePanel() {
     if (!list.length) side.append(h('p', { class: 'muted pad' }, labelFilter ? T('Keine Kommentare mit diesem Label.') : f === 'unread' ? T('Du hast keinen Kommentar als ungelesen gemerkt.') : f === 'mine' ? T('Dir sind keine offenen Kommentare zugewiesen.') : (app.canComment ? T('Keine Kommentare. Mit dem Kommentar-Werkzeug (C) kannst du überall auf dem Board Feedback hinterlassen und mit @Name jemanden erwähnen.') : T('Noch keine Kommentare.'))));
     for (const c of list) {
       const first = c.thread[0], last = c.thread.at(-1);
-      side.append(h('div', { class: 'comment-card' + (c.resolved ? ' resolved' : '') + (isUnread(c.id) ? ' unread' : ''), onclick: () => {
+      side.append(h('div', { class: 'comment-card' + (c.resolved ? ' resolved' : '') + (isUnread(c.id) ? ' unread' : ''), onclick: (e) => {
         revealFolded(c.id);
         fitTo({ x: c.x - 200, y: c.y - 200, w: 400, h: 400 }, { maxZ: 1.5 });
-        setTimeout(() => openComment(c.id), 320);
+        setTimeout(() => {
+          openComment(c.id);
+          // Mit der Tastatur geöffnet (detail 0): dort weiterschreiben oder lesen
+          if (!e.detail) commentPop?.box.querySelector('textarea, button')?.focus();
+        }, 320);
       } },
       h('div', { class: 'comment-meta' }, avatar(first.uid, first.author, first.color), h('b', {}, guestName(first.author)), h('span', { class: 'muted' }, relTime(last.ts)), labelOf(c) ? [h('span', { class: 'spacer' }), labelTag(labelOf(c))] : null),
-      h('div', { class: 'comment-text' }, messageLabel(first)),
+      h('button', { type: 'button', class: 'comment-text text-btn', 'data-focus': 'comment:' + c.id }, messageLabel(first)),
       c.task ? h('div', { class: 'comment-task small' }, h('span', { html: ICONS.tasks }), h('span', {}, c.task.assignee + (c.task.due ? T` · fällig ${fmtDate(c.task.due)}` : ''))) : null,
       c.thread.length > 1 ? h('div', { class: 'muted small' }, T`Antworten: ${c.thread.length - 1}`) : null));
     }
@@ -2180,14 +2284,15 @@ async function exportJson() {
     // Einheitliche Form und Reihenfolge: Sonst zeigte die Datei, welche Elemente hier entstanden
     const elements = [...app.els.values()].filter((e) => !e.hidden).sort(renderOrder).map(globalThis.ElementForm.tidy);
     if (!elements.length) return toast(T('Nichts zu exportieren'));
+    let docs = 0; // Dokumente, deren Inhalt sich nicht holen ließ
     const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(),
-      ...(app.boardMeta?.description ? { description: app.boardMeta.description } : {}), ...(app.boardMeta?.icon ? { icon: app.boardMeta.icon } : {}), elements: await bringDocs(elements),
+      ...(app.boardMeta?.description ? { description: app.boardMeta.description } : {}), ...(app.boardMeta?.icon ? { icon: app.boardMeta.icon } : {}), elements: await bringDocs(elements, null, (n) => (docs = n)),
       ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}),
       ...(app.session.commentLabels?.length ? { commentLabels: app.session.commentLabels } : {}),
       ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}) };
     download(safeName(app.name) + '.vibeboard.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
     // Sprechernotizen liest nur, wer bearbeitet; allen anderen verrät der Server nicht, ob es welche gibt
-    const gaps = gapsOf(elements), ids = new Set(elements.map((e) => e.id));
+    const gaps = { ...gapsOf(elements), docs }, ids = new Set(elements.map((e) => e.id));
     if (mayReadNotes()) {
       await api(`/api/boards/${encodeURIComponent(app.boardId)}/slide-notes`, { quiet: true }).then(({ notes }) => {
         gaps.speakerNotes = notes.filter((n) => n.text && ids.has(n.id)).length;
@@ -2459,9 +2564,9 @@ async function importForeign(file) {
     if (!elements.length) return toast(T('Keine Elemente gefunden'));
     const made = pasteElements(elements, viewCenter()), n = made.length;
     if (n) fitTo(selectionBounds(), { maxZ: 1 });
-    if (notes?.length) return await showNotes(n, notes);
+    if (notes?.length) return await showNotes(n, made.left ? [...notes, { text: T('Elemente mit zu langem Text, zu vielen Punkten oder einer Lage weit außerhalb'), n: made.left }] : notes);
     const missing = (skipped || 0) + made.left;
-    toast(missing ? T`${n} Elemente importiert, ${missing} nicht übernommen (z. B. Diagramme oder SmartArt)` : T`${n} Elemente importiert`, 5000);
+    toast(missing ? T`${n} Elemente importiert, ${missing} nicht übernommen (z. B. Diagramme oder SmartArt)` : n === 1 ? T('1 Element importiert') : T`${n} Elemente importiert`, 5000);
   } catch (e) {
     toast(e.message, 6000);
   }
@@ -3211,8 +3316,8 @@ stage.addEventListener('contextmenu', (e) => {
   const place = uploadLabel();
   const anchor = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 }), contains: () => false };
   const items = has ? selectionMenu(anchor, { at: w }) : tidyMenu([
-    { label: T('Notiz hier'), icon: 'sticky', onClick: () => { const s = makeElement('sticky', w.x, w.y); addElements([s]); startEdit(s.id, { isNew: true }); } },
-    { label: T('Text hier'), icon: 'text', onClick: () => { const s = makeElement('text', w.x, w.y, toolLook('text')); act(() => setEl(s)); startEdit(s.id, { isNew: true }); } },
+    { label: T('Notiz hier'), icon: 'sticky', onClick: () => addAndType(makeElement('sticky', w.x, w.y)) },
+    { label: T('Text hier'), icon: 'text', onClick: () => addAndType(makeElement('text', w.x, w.y, toolLook('text'))) },
     { label: T('Kommentar hier'), icon: 'comment', onClick: () => newComment(w) },
     { label: place, icon: 'image', onClick: () => pickFile(w) },
     app.features?.urlImports ? { label: T('Über Webadresse einfügen …'), icon: 'link', onClick: () => app.emit('insertFromUrl', w) } : null,
@@ -3364,6 +3469,7 @@ function buildZoom() {
 function buildTopbar() {
   const top = $('#topbar');
   const nameInput = h('input', { 'aria-label': T('Name des Boards'), id: 'board-name', type: 'text', value: app.name, title: T('Board umbenennen'), readonly: app.viewOnly });
+  limitField(nameInput, 200); // wie boardName in lib/boards.js
   nameInput.addEventListener('change', () => {
     // Sperre kam, während getippt wurde: Der Server lehnt das ab, also gar nicht erst so tun
     if (app.viewOnly) {

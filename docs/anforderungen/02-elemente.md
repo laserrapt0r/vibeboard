@@ -132,6 +132,7 @@
     - Rückgängig nimmt nur die eigenen Zelländerungen zurück, nicht die anderer Personen.
   - Geändert in 4.12.0: Strg+C, Strg+X und Strg+V gelten bei ausgewählten Zellen für diese Zellen. Andere Programme erhalten die sichtbaren Werte als Tabellentext; Tabellentext aus Excel lässt sich einfügen; ein einzelner Wert füllt eine größere Auswahl. Innerhalb von vibeboard bleiben Formeln erhalten, und ihre Bezüge wandern mit (mit $ festgehaltene bleiben). Ohne Zellauswahl gilt Kopieren weiter für die ganze Tabelle.
   - Geändert in 4.28.0: Zellen lassen sich verbinden, siehe [REQ-ELEM-031](#req-elem-031-tabellenzellen-verbinden).
+  - Geändert in 4.55.5: Hat die Tabelle schon 200 Zeilen oder 50 Spalten, sagt eine Meldung das, statt dass Einfügen und Auswerten nichts tun.
 
 ### REQ-ELEM-010 Mindmaps
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -228,6 +229,7 @@
   - Dunkles oder helles Farbschema, Schriftgröße, Zeilennummern ein/aus, optionaler Titel; „Code kopieren“ legt den Text in die Zwischenablage.
   - Die Höhe passt sich der Zeilenzahl an; zu lange Zeilen werden am Rand des Blocks abgeschnitten.
   - Code-Blöcke werden mit exportiert und sind über die Suche auffindbar.
+  - Geändert in 4.55.5: Umschalt+Tab rückt die Zeile um eine Stufe aus.
 
 ### REQ-ELEM-016 Diagramm aus Text
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -256,6 +258,7 @@
   - Geändert in 4.37.0: Eine Liste zeigt alle Dateien des Boards und löscht sie auf Wunsch, siehe [REQ-UPL-008](12-uploads-virenschutz.md).
   - Geändert in 4.47.0: Auch Ton und Video sind erlaubt, siehe REQ-ELEM-049.
   - Geändert in 4.55.2: Die sieben Tage zählen ab dem Wegfall des letzten Verweises, nicht ab dem Hochladen. Die Höchstzahl je Board gilt auch bei gleichzeitigem Hochladen.
+  - Geändert in 4.55.5: Namen über 200 Zeichen werden vor der Endung gekürzt.
 
 ### REQ-ELEM-018 Diagramme aus Tabellen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -264,6 +267,7 @@
   - Das Diagramm folgt Änderungen der Tabelle sofort. Zahlen dürfen Tausendertrenner, Dezimalkomma, Prozent- und Währungszeichen enthalten.
   - Diagrammart und Titel sind änderbar; Kopien behalten die Verbindung zur mitkopierten Tabelle. Ohne Zahlen erscheint ein Hinweis.
   - Geändert in 4.9.0: Zellen mit Formeln fließen mit ihrem Ergebnis ein.
+  - Geändert in 4.55.5: Die Marken der Achsen haben so viele Nachkommastellen, wie ihr Abstand braucht, in der Schreibweise der Sprache.
 
 ### REQ-ELEM-019 Bilder zuschneiden
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -485,6 +489,7 @@
   - PNG, SVG, PDF, PowerPoint und Visio zeigen die Werte wie auf dem Board, CSV enthält den getippten Text. Die API nennt die Typen nur zum Lesen.
   - Rückgängig nimmt einen Typ auch dann von der richtigen Spalte, wenn andere inzwischen Spalten eingefügt oder gelöscht haben. Lässt sie sich nicht eindeutig zuordnen, bleibt der Typ.
   - Tabellen ohne Feldtypen verhalten sich wie vorher.
+  - Geändert in 4.55.5: Steht in einer Datumsspalte etwas anderes als ein Datum, löscht „Übernehmen“ ohne gewähltes Datum es nicht. Dafür gibt es den Knopf „Leeren“.
 
 ### REQ-ELEM-037 Bilder gestalten
 - **Seit:** 4.37.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -579,6 +584,7 @@
   - Eine CSV-Datei mit den Spalten Name, Rolle und Vorgesetzte füllt den Text. Eine Spalte ID macht gleiche Namen eindeutig. Die Datei bleibt im Browser. Fehlende Vorgesetzte, Kreise und mehrdeutige Namen nennt eine Meldung, statt geraten zu werden.
   - Mehrere Spitzen stehen nebeneinander. Höchstens 300 Personen und 20 Ebenen auf einmal.
   - Es entstehen Formen und Verbindungen einer Mindmap, die nach unten wächst und sich laufend ordnet (REQ-ELEM-033). Anlegen, Umhängen, Einklappen, Exporte und Rechte gelten daher wie dort. Die Personen sind keine Karten und erscheinen nicht unter den Aufgaben.
+  - Geändert in 4.55.5: Der Dialog nennt gekürzte Namen und Rollen (über 120 Zeichen) und Zeilen der CSV-Datei ohne Namen.
 
 ### REQ-ELEM-046 Bausteine für Wireframes
 - **Seit:** 4.44.0 · **Priorität:** Kann · **Status:** umgesetzt

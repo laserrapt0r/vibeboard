@@ -1,7 +1,7 @@
 // Wendekarten, Punkte zum Aufkleben und Zustimmungsskalen. Umdrehen, Abstimmen und Schließen prüft der Server (lib/boards.js, lib/scales.js).
 import { T } from './i18n.js';
 import { h, modal, toast, uid, confirmDialog, savePref } from './util.js';
-import { app, getEl, act, updateEl, isLocked, makeElement, setSelection, fitTo, revealFolded, isFolded, setTool, bounds } from './core.js';
+import { app, getEl, act, updateEl, isLocked, makeElement, setSelection, fitTo, revealFolded, isFolded, setTool, bounds, refuseEdit } from './core.js';
 import { closePop, describeEl, placeElements } from './ui.js';
 import { isFlipCard, scaleSteps, scaleState, scaleNote } from './render.js';
 import { mayTap } from './stickers.js';
@@ -42,8 +42,9 @@ function editBack(id) {
   const m = modal(T('Rückseite der Karte'), h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
     const cur = getEl(id);
+    if (refuseEdit(cur?.type === 'sticky' ? cur : null)) return;
     m.close();
-    if (usable(cur)) act(() => updateEl(id, { back: text.value, tapAll: all.checked || undefined }));
+    act(() => updateEl(id, { back: text.value, tapAll: all.checked || undefined }));
   } },
   h('label', {}, T('Text auf der Rückseite'), text),
   h('p', { class: 'muted small' }, OPEN_BACK),
@@ -141,9 +142,10 @@ function editScale(id) {
   const m = modal(id ? T('Zustimmungsskala bearbeiten') : T('Zustimmungsskala einfügen'), h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
     const next = { title: title.value.trim(), low: low.value.trim(), high: high.value.trim(), min: Number(min.value), max: Number(max.value) };
+    if (refuseEdit(id ? scaleOf(id) : {})) return;
     m.close();
     if (!id) return void placeElements([{ ...makeElement('scale', 0, 0, { w: 440, h: 180, color: '#4262ff', ...next }), id: uid() }], { select: true });
-    if (usable(scaleOf(id))) act(() => updateEl(id, next));
+    act(() => updateEl(id, next));
   } },
   h('label', {}, T('Frage oder Aussage'), title),
   h('div', { class: 'row wrap' }, h('label', {}, T('Von'), min), h('label', {}, T('Bis'), max)),

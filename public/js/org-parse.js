@@ -6,7 +6,8 @@ import { mindTree } from './layout.js';
 import { parseCsv } from './csv.js';
 
 export const MAX_PEOPLE = 300, MAX_DEPTH = 20;
-const MAX_TEXT = 120, WIDTH = 220, SIZE = 16, TREE_GAP = 80;
+export const MAX_TEXT = 120;
+const WIDTH = 220, SIZE = 16, TREE_GAP = 80;
 // Genau ein Leerzeichen auf jeder Seite, den Rest entfernt trim: Mit \s+ wüchse die Zeit bei langen Lücken im Quadrat
 const SEPARATOR = /\s[–—|-]\s/;
 
@@ -23,7 +24,8 @@ export function parseOutline(text) {
     if (open.length >= MAX_DEPTH) throw new Error(T`Höchstens ${MAX_DEPTH} Ebenen.`);
     const clean = line.trim().replace(/^[-*•]\s+/, '');
     const at = SEPARATOR.exec(clean);
-    out.push({ name: (at ? clean.slice(0, at.index) : clean).trim().slice(0, MAX_TEXT), role: at ? clean.slice(at.index + at[0].length).trim().slice(0, MAX_TEXT) : '', parent: open.length ? open[open.length - 1].at : -1 });
+    const name = (at ? clean.slice(0, at.index) : clean).trim(), role = at ? clean.slice(at.index + at[0].length).trim() : '';
+    out.push({ name: name.slice(0, MAX_TEXT), role: role.slice(0, MAX_TEXT), ...(Math.max(name.length, role.length) > MAX_TEXT ? { short: true } : {}), parent: open.length ? open[open.length - 1].at : -1 });
     open.push({ indent, at: out.length - 1 });
   }
   return out;
@@ -39,14 +41,15 @@ const HEADS = {
 // Ein Trenner im Namen läse sich sonst als Beginn der Rolle. Einen Strich am Anfang schützt ein zweiter, den parseOutline als Aufzählung entfernt.
 const safeName = (s) => (/^[-*•]\s/.test(s) ? '- ' : '') + `${s} `.replace(new RegExp(SEPARATOR, 'g'), '-').trim();
 
-/** CSV mit Kopfzeile (Name, Rolle, Vorgesetzte) in den eingerückten Text des Dialogs übersetzen */
-export function csvToOutline(csv) {
+/** CSV mit Kopfzeile (Name, Rolle, Vorgesetzte) in den eingerückten Text des Dialogs übersetzen. onNameless(Anzahl): Zeilen mit Angaben, aber ohne Namen, fehlen darin */
+export function csvToOutline(csv, onNameless = () => {}) {
   const rows = parseCsv(csv);
   const col = Object.fromEntries(Object.entries(HEADS).map(([k, re]) => [k, (rows[0] || []).findIndex((x) => re.test(x))]));
   if (col.name < 0 || col.boss < 0) throw new Error(T('Die erste Zeile muss die Spalten „Name“ und „Vorgesetzte“ nennen, dazu gern „Rolle“.'));
   if (rows.length - 1 > MAX_PEOPLE) throw tooMany();
   const cell = (r, k) => (col[k] < 0 ? '' : String(r[col[k]] ?? '').replace(/\s+/g, ' ').trim());
-  const people = rows.slice(1).map((r) => ({ id: cell(r, 'id'), name: cell(r, 'name'), role: cell(r, 'role'), boss: cell(r, 'boss'), kids: [] })).filter((p) => p.name);
+  const listed = rows.slice(1).map((r) => ({ id: cell(r, 'id'), name: cell(r, 'name'), role: cell(r, 'role'), boss: cell(r, 'boss'), kids: [] }));
+  const people = listed.filter((p) => p.name), nameless = listed.filter((p) => !p.name && (p.id || p.role || p.boss));
   const byId = new Map(), byName = new Map();
   for (const p of people) {
     if (p.id) byId.set(p.id.toLowerCase(), p);
@@ -58,6 +61,7 @@ export function csvToOutline(csv) {
     const ref = p.boss.toLowerCase();
     const boss = byId.get(ref) ?? byName.get(ref);
     if (ref && boss === null) throw new Error(T`„${p.boss}“ kommt mehrfach vor. Eine Spalte „ID“ macht die Angabe eindeutig.`);
+    if (ref && !boss && nameless.some((x) => x.id.toLowerCase() === ref)) throw new Error(T`„${p.boss}“ steht bei „${p.name}“ als Vorgesetzte, in der Zeile mit dieser ID fehlt aber der Name.`);
     if (ref && !boss) throw new Error(T`„${p.boss}“ steht bei „${p.name}“ als Vorgesetzte, kommt in der Datei aber nicht vor.`);
     (boss ? boss.kids : top).push(p);
   }
@@ -70,6 +74,7 @@ export function csvToOutline(csv) {
   }
   // Wer im Kreis berichtet, hängt an keiner Spitze
   if (lines.length < people.length) throw new Error(T('In der Datei berichten Personen im Kreis aneinander.'));
+  if (nameless.length) onNameless(nameless.length);
   return lines.join('\n');
 }
 

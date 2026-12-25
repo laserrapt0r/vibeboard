@@ -575,12 +575,12 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'five-whys', name: '5-Why-Methode', category: 'Diagramme', icon: '❓',
+    id: 'five-whys', name: T('5-Why-Methode'), category: 'Diagramme', icon: '❓',
     description: T('Ursachen durch fünfmaliges Nachfragen ergründen.'),
     build: () => {
       const b = new B();
-      b.frame(0, 0, 1900, 620, '5-Why-Methode');
-      b.heading(60, 40, '5-Why-Methode', T('Problem beschreiben und fünfmal „Warum?“ fragen'), 1200);
+      b.frame(0, 0, 1900, 620, T('5-Why-Methode'));
+      b.heading(60, 40, T('5-Why-Methode'), T('Problem beschreiben und fünfmal „Warum?“ fragen'), 1200);
       let prev = b.shape(60, 260, 230, 180, { shape: 'roundrect', fill: '#ffc9c9', stroke: '#e03131', strokeWidth: 2, text: T('Problem:\n…'), fontSize: 18, bold: true });
       for (let i = 1; i <= 5; i++) {
         const n = b.sticky(340 + (i - 1) * 250, 275, T`Warum ${i}?\n…`, i === 5 ? C.orange : C.yellow, 150, 150);
@@ -732,7 +732,7 @@ export const TEMPLATES = [
       b.text(960, 450, 400, T('Farbpalette'), 22, { bold: true });
       ['#264653', '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51'].forEach((c, i) => b.shape(960 + i * 115, 500, 100, 100, { shape: 'ellipse', fill: c, stroke: 'none', strokeWidth: 0 }));
       b.text(960, 640, 560, T('Schlüsselwörter'), 22, { bold: true });
-      ['modern', 'warm', T('natürlich'), 'verspielt'].forEach((k, i) => b.shape(960 + (i % 2) * 290, 690 + Math.floor(i / 2) * 90, 270, 70, { shape: 'pill', fill: '#ffffff', stroke: '#1a1a1a', strokeWidth: 2, text: k, fontSize: 20 }));
+      ['modern', 'warm', T('natürlich'), T('verspielt')].forEach((k, i) => b.shape(960 + (i % 2) * 290, 690 + Math.floor(i / 2) * 90, 270, 70, { shape: 'pill', fill: '#ffffff', stroke: '#1a1a1a', strokeWidth: 2, text: k, fontSize: 20 }));
       return b.els;
     },
   },

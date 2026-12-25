@@ -21,7 +21,7 @@ function within(name, limit, fn) {
 function fromCore(names, env) {
   const src = fs.readFileSync(path.join(__dirname, '../public/js/core.js'), 'utf8');
   const cut = (name) => {
-    let at = src.search(new RegExp(`^(export )?function ${name}\\(`, 'm'));
+    let at = src.search(new RegExp(`^(export )?(async )?function ${name}\\(`, 'm'));
     const end = at >= 0 ? '\n}\n' : ';\n';
     if (at < 0) at = src.search(new RegExp(`^(export )?const ${name} =`, 'm'));
     assert.ok(at >= 0, `${name} fehlt in core.js`);
@@ -338,4 +338,4 @@ function server({ boards, board, person, send }) {
   console.log('Grenzen für Elemente auf dem Server: alles in Ordnung');
 }
 
-module.exports = { browser, server };
+module.exports = { browser, server, fromCore };

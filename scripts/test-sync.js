@@ -618,6 +618,18 @@ async function incognitoEnd() {
   await y.post(empty);
   assert.ok(over === 1 && !y.incognitoTail, 'leeres Paket beendet die Nachfrist');
   console.log('Ende des Inkognito-Modus: bestanden');
+  // Mehrere Gründe in einer Antwort: jeder einmal, ein älterer Server nennt nur einen
+  for (const [reply, want] of [[{ blocked: 'modLock', reasons: ['layerLock', 'modLock'] }, 'layerLock modLock'], [{ blocked: 'modLock' }, 'modLock'], [{ blocked: 'incognito', reasons: ['a', 'b'] }, 'a b incognito'], [{}, '']]) {
+    const s = new Sync('b', { id: '1' }), heard = [];
+    s.on('blocked', (why) => heard.push(why));
+    posts.length = 0;
+    s.connected = true;
+    s.op({ op: 'layers', layers: [] });
+    await tick();
+    posts[0].answer(200, { ok: true, seq: 1, save, ...reply });
+    await tick();
+    assert.strictEqual(heard.join(' '), want);
+  }
   await sending(Sync, posts, tick, assert);
   console.log('Senden bei Störungen: bestanden');
 }
@@ -827,6 +839,33 @@ async function sending(Sync, posts, tick, assert) {
   await new Promise((r) => setTimeout(r, 2100));
   assert.ok(posts.length === 2 && posts[1].body.ops.length === 1 && posts[1].body.ops[0].key === key, 'nur der Kommentar');
   posts[1].answer(200, good(7));
+  await tick();
+
+  // Endgültig abgelehnte Beiträge kommen mit Text zurück, die übrigen nicht; bei einem ganz abgelehnten Paket alle
+  const refused = [];
+  s = fresh();
+  s.on('commentsRefused', (x) => refused.push([x.ops.map((o) => o.text), x.error]));
+  for (const text of ['eins', 'zwei']) s.op({ op: 'comment', action: 'add', id: 'k', text });
+  s.op({ op: 'comment', action: 'resolve', id: 'k', on: true });
+  await tick();
+  posts.at(-1).answer(200, good(8, { refusedComments: [posts.at(-1).body.ops[1].key], error: 'zu lang' }));
+  await tick();
+  assert.deepStrictEqual(refused, [[['zwei'], 'zu lang']]);
+  s.op({ op: 'comment', action: 'add', id: 'k', text: 'drei' });
+  await tick();
+  posts.at(-1).answer(403, { error: 'nein' });
+  await tick();
+  assert.deepStrictEqual(refused[1], [['drei'], 'nein']);
+
+  // Mehr als 50 Kommentare nimmt der Server je Paket nicht an: Der Rest geht im nächsten
+  s = fresh();
+  for (let i = 0; i < 60; i++) s.op({ op: 'comment', action: 'add', id: 'k', text: String(i) });
+  await tick();
+  const before = posts.length, first = posts.at(-1).body.ops.length;
+  posts.at(-1).answer(200, good(9));
+  await tick();
+  assert.deepStrictEqual([first, posts.length - before, posts.at(-1).body.ops.length], [50, 1, 10]);
+  posts.at(-1).answer(200, good(10));
   await tick();
 }
 

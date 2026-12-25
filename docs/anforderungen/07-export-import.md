@@ -27,6 +27,8 @@
   - Geändert in 4.55.2: Export und Import nennen, was fehlt: Inhalte von Dateianhängen, Bilder und Sprachnachrichten in Kommentaren, Sprechernotizen, beim Import außerdem Kommentare (in ein bestehendes Board), ungültige oder doppelte Elemente, abgewiesene Bilder sowie Kartenfelder, Ebenen und Labels über der Höchstzahl. Fehlt nichts, erscheint kein Dialog. Die Zahl der Sprechernotizen erfährt nur, wer das Board bearbeiten darf.
   - Geändert in 4.55.3: Ein Board darf beim Anlegen höchstens 100.000 Elemente enthalten. Große Importe dürfen über langsame Leitungen länger als eine Minute dauern, solange stetig etwas ankommt.
   - Geändert in 4.55.3: Elemente über den Grenzen aus REQ-CANVAS-001 und REQ-EDIT-003 kommen beim Import nicht mit und werden mit ihrer Zahl genannt. Das gilt auch für ein neues Board aus einer Vorlage.
+  - Geändert in 4.55.5: Lehnt die Prüfung beim Import auf der Startseite Bilder ab, erscheinen auch die übrigen Hinweise zum Import, und das Board öffnet sich erst danach.
+  - Geändert in 4.55.5: Export und eigene Vorlagen nennen auch Dokumente, deren Inhalt sich nicht laden ließ.
 
 ### REQ-IO-004 Vorschaubilder
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -50,6 +52,7 @@
   - Geändert in 4.18.0: Der draw.io-Import bildet auch die Flussdiagramm-Formen und weitere Formen auf den neuen Katalog ab, Unbekanntes wird zum Rechteck.
   - `.drawio`-Dateien, auch komprimiert und mit mehreren Seiten, werden zu bearbeitbaren Formen, Texten, Frames und angedockten Verbindungen. Beschriftungen kommen als reiner Text.
   - Geändert in 4.20.0: Die Drehung von Formen, Texten und Bildern (Stil `rotation`) wird übernommen (REQ-EDIT-026).
+  - Geändert in 4.55.5: Knicke und freie Enden von Linien in Rahmen und Gruppen liegen an ihrer Stelle. Bei Farbpaaren für helles und dunkles Design gilt die helle Farbe. Ein Dialog nennt, was fehlt oder vereinfacht ist: Bilder, die nur als Adresse oder SVG vorliegen, weitere Beschriftungen einer Linie, Beschriftungen von Gruppen und Farben in anderer Schreibweise.
 
 ### REQ-IO-007 Import aus PowerPoint
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -58,6 +61,7 @@
   - Möglich im Board und auf der Startseite (neues Board). Die Datei wird im Browser gelesen, beschädigte Dateien ergeben eine klare Meldung.
   - Geändert in 4.20.0: Die Drehung von Formen, Texten und Bildern (`rot`) wird übernommen; in ungleich gestreckten Gruppen bleiben sie gerade.
   - Geändert in 4.55.3: Tabellen werden bis 200 Zeilen und 50 Spalten übernommen, größere zählen als nicht vollständig übernommen. Bilder zählen je Verwendung, zusammen bis 100 MB; weitere werden als nicht übernommen gezählt.
+  - Geändert in 4.55.5: Ein Dialog nennt getrennt, was fehlt: Folien, Bilder, Sprechernotizen und andere Inhalte. Leere Platzhalter zählen nicht mit. Ausgeblendete Folien bleiben ausgeblendet; Linien behalten ihre Enden und ihre Strichart.
 
 ### REQ-IO-008 Export nach PowerPoint
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -72,6 +76,7 @@
   - Geändert in 4.45.0: Beschriftungen von Linien werden als bearbeitbare Textfelder ausgegeben, in lesbarer Farbe auf dem Untergrund der Linie. Bei Kurven, die hier gerade sind, stehen sie auf der geraden Linie.
   - Geändert in 4.21.0: Ausgeblendete Folien sind enthalten und in PowerPoint als ausgeblendet gekennzeichnet (`show="0"`). Die Deckkraft kommt als Alphawert mit (REQ-MOD-013, REQ-ELEM-027).
   - Geändert in 4.34.0: Die Schriftart kommt mit (REQ-EDIT-032).
+  - Geändert in 4.55.5: Linien behalten ihre Enden und Linien wie Formen ihre Strichart (gestrichelt, gepunktet). Querstrich und Krähenfuß gibt es in PowerPoint nicht, sie werden zum Pfeil. Sprache der Texte und Namen der Objekte folgen der Sprache der Oberfläche.
 
 ### REQ-IO-009 PDF-Datei
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -146,6 +151,7 @@
     setzt, entfällt beim Einlesen.
   - CSV: Trennzeichen Semikolon, Komma oder Tabulator, auch über eine Zeile `sep=`; Zeichensatz UTF-8, UTF-16 oder Windows-1252.
   - Alte Excel-Dateien (.xls), Dateien mit Kennwort und beschädigte Dateien nennt eine verständliche Meldung.
+  - Geändert in 4.55.5: Eine Zelle fasst wie auf dem Board 10.000 Zeichen. Wird Text gekürzt, nennt es die Meldung.
 
 ### REQ-IO-014 Export als Visio-Zeichnung
 - **Seit:** 4.34.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -157,6 +163,7 @@
   - Private Inhalte, verborgene Bereiche und Kommentare fehlen. Ist das Kopieren eingeschränkt, fehlt der Menüpunkt wie bei allen Exporten.
   - Was sich nicht übernehmen ließ, zählt die Meldung.
   - Die Datei entsteht im Browser. `npm run test:vsdx` prüft Aufbau und Maskierung in der CI.
+  - Geändert in 4.55.5: Die Namen der Formen folgen der Sprache der Oberfläche.
 
 ### REQ-IO-015 Einzelne Frames exportieren
 - **Seit:** 4.42.0 · **Priorität:** Soll · **Status:** umgesetzt

@@ -375,9 +375,9 @@ const toast = (p) =>
   });
   await wait(600);
   ok(
-    (await ev(V, () => document.querySelectorAll('#timer-widget button').length)) === 0,
+    (await ev(V, () => document.querySelectorAll('#timer-widget button:not(.hidden)').length)) === 0,
     'Betrachter sehen keine Timer-Knöpfe',
-    await ev(V, () => document.querySelectorAll('#timer-widget button').length),
+    await ev(V, () => document.querySelectorAll('#timer-widget button:not(.hidden)').length),
   );
   ok(await ev(V, () => !document.getElementById('timer-widget').classList.contains('hidden')), 'Timer aber sichtbar');
   console.log('=== Ausfall');

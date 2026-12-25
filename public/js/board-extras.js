@@ -7,6 +7,7 @@ import { app, getEl, act, updateEl, rerenderAll, collectForCopy, $ } from './cor
 import { signIcon, popover, closePop, showSidePanel, toggleSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
 import { REACTIONS, REACT_TYPES, cardTags } from './render.js';
 import { bringDocs } from './doc-copy.js';
+import { showGaps } from './json-file.js';
 
 /* ================================================================== */
 /* Reaktionen                                                          */
@@ -207,10 +208,12 @@ app.on('saveTemplate', async (selectionOnly) => {
     try {
       // Inhalte ohne Autorschaft, Reaktionen und Zuweisungen speichern
       const clean = usable.map(({ reactions, author, anon, task, modLock, concealed, ...rest }) => rest);
-      const elements = await bringDocs(clean);
+      const gaps = {};
+      const elements = await bringDocs(clean, null, (n) => (gaps.docs = n));
       await api('/api/templates', { method: 'POST', body: { boardId: app.boardId, name: name.value.trim(), description: desc.value.trim(), lang: lang.value, tags: tags.value.split(',').map((t) => t.trim()).filter(Boolean), icon: icon.value.trim(), teamId: scope.value === 'org' ? null : scope.value || null, org: scope.value === 'org', elements } });
       m.close();
       toast(scope.value === 'org' ? T`Vorlage „${name.value.trim()}“ gespeichert – sie erscheint in der Vorlagengalerie unter „Unsere Vorlagen“` : T`Vorlage „${name.value.trim()}“ gespeichert – sie erscheint in der Vorlagengalerie unter „Eigene Vorlagen“`, 4500);
+      await showGaps(T('Vorlage gespeichert'), T('Das fehlt darin:'), gaps);
     } catch (ex) {
       toast(ex.message, 5000);
     }

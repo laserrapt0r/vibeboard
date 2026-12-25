@@ -68,6 +68,7 @@ const SSO_ERRORS = {
   no_email: T('Dein Verzeichniseintrag enthält keine E-Mail-Adresse. Bitte wende dich an deine IT.'),
   unverified_email: T('Deine E-Mail-Adresse ist beim Anmeldedienst nicht bestätigt.'),
   admin_link: T('Dieses Administrator-Konto ist nicht für die externe Anmeldung freigegeben.'),
+  admin_nameid: T('Für Administrator-Konten muss der Anmeldedienst eine gleichbleibende NameID senden. Melde dich bis dahin mit deinem lokalen Kennwort an. Hast du keines, kann eine andere Administration es festlegen.'),
   no_account: T('Für dich gibt es hier noch kein Konto. Bitte wende dich an einen Administrator.'),
   disabled: T('Dein Konto wurde deaktiviert.'),
   pending: T('Dein Konto wartet noch auf die Freigabe durch einen Administrator.'),
@@ -79,7 +80,8 @@ function ssoButtons() {
   return config.auth.sso.map((p) => h('a', { class: 'btn primary block', href: `${p.url}?next=${next}` }, T`Anmelden mit ${p.label}`));
 }
 
-function renderLogin() {
+// message: warum die vorige Anmeldung nicht weiterging
+function renderLogin(message) {
   if (config.needsSetup) return location.replace('/register');
   if (mfaOpen && !renderLogin.done) {
     renderLogin.done = true;
@@ -89,9 +91,9 @@ function renderLogin() {
   const ssoError = params.get('sso_error');
   // Direkt weiterleiten – außer nach einer Abmeldung oder einem Fehler, sonst gäbe es eine Schleife
   const auto = auth.sso.find((p) => p.id === auth.auto);
-  if (auto && !ssoError && !params.has('loggedout') && !params.has('idle') && !params.has('local')) return location.replace(`${auto.url}?next=${encodeURIComponent(nextUrl())}`);
+  if (auto && !message && !ssoError && !params.has('loggedout') && !params.has('idle') && !params.has('local')) return location.replace(`${auto.url}?next=${encodeURIComponent(nextUrl())}`);
   const err = errorBox();
-  const ssoAlert = ssoError ? h('div', { class: 'form-error', role: 'alert' }, SSO_ERRORS[ssoError] || SSO_ERRORS.failed) : null;
+  const ssoAlert = message ? h('div', { class: 'form-error', role: 'alert' }, message) : ssoError ? h('div', { class: 'form-error', role: 'alert' }, Object.hasOwn(SSO_ERRORS, ssoError) ? SSO_ERRORS[ssoError] : SSO_ERRORS.failed) : null;
   // Ohne Verzeichnis gibt es für die meisten kein Formular mehr: Es bleibt als Notzugang der Administration erreichbar
   const idleNote = params.has('idle') ? h('p', { class: 'notice', role: 'status' }, T('Du wurdest abgemeldet, weil länger nichts geschehen ist.')) : null;
   const formFirst = auth.local === 'all' || auth.ldap;
@@ -139,7 +141,7 @@ function renderMfa(ticket) {
       await api('/api/auth/login/mfa', { method: 'POST', body: { ticket, code: code.input.value } });
       location.href = nextUrl();
     } catch (ex) {
-      if (ex.code === 'mfa_expired') return renderLogin();
+      if (ex.code === 'mfa_expired') return renderLogin(ex.message);
       err.show(ex.message);
       code.input.select();
     }
@@ -153,7 +155,8 @@ function renderMfa(ticket) {
 async function renderRegister() {
   // Einladungslink: Adresse und Hinweis, wer was teilen möchte
   let invite = null;
-  if (inviteToken) invite = await api('/api/invites/info', { method: 'POST', body: { token: inviteToken } }).catch(() => null);
+  let gone = false; // vom Server verneint; bei jedem anderen Fehler ist offen, ob die Einladung gilt
+  if (inviteToken) invite = await api('/api/invites/info', { method: 'POST', body: { token: inviteToken } }).catch((e) => void (gone = e.status === 404));
   if (config.registration === 'closed') {
     shell(T('Registrierung nicht möglich'), config.registrationReason || T('Neue Konten können derzeit nur von einem Administrator angelegt werden.'), toLogin());
     return;
@@ -170,7 +173,7 @@ async function renderRegister() {
     err.hide();
     if (pw.input.value !== pw2.input.value) return err.show(T('Die Kennwörter stimmen nicht überein.'));
     try {
-      const r = await api('/api/auth/register', { method: 'POST', body: { name: user.input.value, email: email.input.value, password: pw.input.value, inviteToken: invite ? inviteToken : undefined } });
+      const r = await api('/api/auth/register', { method: 'POST', body: { name: user.input.value, email: email.input.value, password: pw.input.value, inviteToken: gone ? undefined : inviteToken || undefined } });
       if (r.status === 'pending') {
         shell(T('Fast geschafft'), T('Dein Konto wartet noch auf die Freigabe durch einen Administrator. Danach kannst du dich anmelden; das Geteilte steht dann bereit.'), toLogin());
         return;
@@ -187,7 +190,8 @@ async function renderRegister() {
     }
   } },
   invite ? h('div', { class: 'hint' }, h('b', {}, invite.kind === 'team' ? T`${invite.inviter} lädt dich in das Team „${invite.name}“ ein` : T`${invite.inviter} möchte das Board „${invite.name}“ mit dir teilen`), T('Registriere dich mit dieser E-Mail-Adresse – danach steht es direkt bereit.')) : null,
-  inviteToken && !invite ? h('div', { class: 'hint' }, T('Diese Einladung ist ungültig oder abgelaufen. Du kannst dich trotzdem registrieren.')) : null,
+  gone ? h('div', { class: 'hint' }, T('Diese Einladung ist ungültig oder abgelaufen. Du kannst dich trotzdem registrieren.')) : null,
+  inviteToken && !invite && !gone ? h('div', { class: 'hint', id: 'invite-open' }, T('Die Einladung ließ sich gerade nicht prüfen. Registriere dich mit der Adresse, an die sie ging, dann gilt sie, solange sie nicht abgelaufen ist.')) : null,
   config.needsSetup ? h('div', { class: 'hint' }, h('b', {}, T('Ersteinrichtung')), T('Das erste Konto erhält automatisch Administratorrechte. Richte danach in der Administration den Mailserver ein, damit sich weitere Personen registrieren können.')) : null,
   config.registration === 'approval' && !config.needsSetup ? h('div', { class: 'hint' }, T('Nach der Bestätigung deiner E-Mail-Adresse schaltet ein Administrator dein Konto frei.')) : null,
   user.el, email.el, pw.el, passwordMeter(pw.input, min), pw2.el,
@@ -305,10 +309,33 @@ function renderReset() {
   shell(T('Neues Kennwort festlegen'), null, form);
 }
 
-(async () => {
+async function start() {
+  let failed = false;
   try {
     config = { ...config, ...(await api('/api/config')) };
-  } catch {}
-  ({ login: renderLogin, register: renderRegister, verify: renderVerify, forgot: renderForgot, reset: renderReset }[mode] || renderLogin)();
+  } catch {
+    failed = true;
+  }
+  // Nach „Erneut versuchen“: Was schon im Formular steht, geht mit
+  const old = [...box.querySelectorAll('input')];
+  const pages = { register: renderRegister, verify: renderVerify, forgot: renderForgot, reset: renderReset };
+  if (Object.hasOwn(pages, mode)) await pages[mode]();
+  else renderLogin();
+  for (const input of box.querySelectorAll('input')) {
+    const i = old.findIndex((x) => x !== input && x.autocomplete === input.autocomplete);
+    const typed = i < 0 ? '' : old.splice(i, 1)[0].value;
+    if (!typed) continue;
+    input.value = typed;
+    input.dispatchEvent(new Event('input')); // Anzeige der Kennwortstärke
+  }
+  // Dann gelten die Vorgaben von oben, und Anmeldedienste fehlen. Nur wo es darauf ankommt und noch nichts abgeschickt ist.
+  if (failed && !['verify', 'forgot', 'reset'].includes(mode)) {
+    box.querySelector('h1')?.after(h('div', { class: 'notice warn', id: 'config-failed', role: 'status' }, T('Die Seite ließ sich nicht vollständig laden. Vielleicht fehlen Anmeldemöglichkeiten.'), ' ',
+      h('button', { type: 'button', class: 'btn small', onclick: start }, T('Erneut versuchen'))));
+  }
+}
+
+(async () => {
+  await start();
   document.querySelector('.auth-wrap').append(await legalFooter());
 })();

@@ -29,4 +29,45 @@ function parse(xml) {
 }
 const all = (n, name) => n.kids.flatMap((k) => [...(k.name === name ? [k] : []), ...all(k, name)]);
 
-module.exports = { parse, all };
+// So viel vom DOM, wie die Importe von PowerPoint und draw.io brauchen (statt DOMParser). Namensräume stehen nur als Kürzel davor.
+const plain = (s) => s.replace(/&(amp|lt|gt|quot|#10|#9);/g, (_, k) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#10': '\n', '#9': '\t' })[k]);
+class Dom {
+  constructor(n, parentNode) {
+    Object.assign(this, { n, parentNode, nodeName: n.name, localName: n.name.split(':').at(-1) });
+    this.children = n.kids.map((k) => new Dom(k, this));
+  }
+  get textContent() {
+    return plain(this.n.text) + this.children.map((k) => k.textContent).join('');
+  }
+  getAttribute(k) {
+    return Object.hasOwn(this.n.attrs || {}, k) ? plain(this.n.attrs[k]) : null;
+  }
+  getAttributeNS(ns, k) {
+    return this.getAttribute('r:' + k);
+  }
+  below(test) {
+    return this.children.flatMap((k) => [...(test(k) ? [k] : []), ...k.below(test)]);
+  }
+  getElementsByTagNameNS(ns, name) {
+    const short = ns.includes('presentationml') ? 'p:' : 'a:';
+    return this.below((k) => k.nodeName === short + name);
+  }
+  // Nur „name“ und „:scope > name[as="wert"]“
+  querySelectorAll(sel) {
+    const [, own, name, as] = /^(:scope > )?(\w+)(?:\[as="(\w+)"\])?$/.exec(sel);
+    const test = (k) => k.nodeName === name && (!as || k.getAttribute('as') === as);
+    return own ? this.children.filter(test) : this.below(test);
+  }
+  querySelector(sel) {
+    return this.querySelectorAll(sel)[0] || null;
+  }
+}
+class DOMParser {
+  parseFromString(xml) {
+    const doc = new Dom({ name: '#document', kids: [parse(xml)], text: '' }, null);
+    doc.documentElement = doc.children[0];
+    return doc;
+  }
+}
+
+module.exports = { parse, all, DOMParser };

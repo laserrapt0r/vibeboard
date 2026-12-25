@@ -5,7 +5,7 @@ import { renderSvgDocument } from './render.js';
 import { app } from './core.js';
 import { placeElements } from './ui.js';
 import { decodeText } from './csv.js';
-import { orgElements, csvToOutline } from './org-parse.js';
+import { orgElements, csvToOutline, parseOutline, MAX_TEXT } from './org-parse.js';
 
 const MAX_FILE = 1024 * 1024;
 
@@ -17,6 +17,8 @@ app.on('openOrgChart', () => {
   let known = example;
   const preview = h('div', { class: 'diagram-preview' });
   const err = h('div', { class: 'form-error hidden', role: 'alert' });
+  const hint = h('p', { class: 'muted small', role: 'status' });
+  let nameless = 0; // Zeilen der gelesenen Datei ohne Namen
   let els = [];
   const fail = (message) => {
     err.textContent = message;
@@ -28,6 +30,11 @@ app.on('openOrgChart', () => {
     try {
       els = orgElements(ta.value);
       if (els.length) preview.innerHTML = renderSvgDocument(els, { padding: 30 }).svg;
+      const short = parseOutline(ta.value).filter((p) => p.short).length;
+      hint.textContent = [
+        nameless === 1 ? T('1 Zeile der Datei hat keinen Namen und fehlt.') : nameless ? T`${nameless} Zeilen der Datei haben keinen Namen und fehlen.` : '',
+        short === 1 ? T`Bei 1 Person ist der Name oder die Rolle länger als ${MAX_TEXT} Zeichen und wird gekürzt.` : short ? T`Bei ${short} Personen ist der Name oder die Rolle länger als ${MAX_TEXT} Zeichen und wird gekürzt.` : '',
+      ].filter(Boolean).join(' ');
       fail('');
     } catch (e) {
       fail(e.message);
@@ -40,9 +47,11 @@ app.on('openOrgChart', () => {
     if (!f) return;
     if (f.size > MAX_FILE) return fail(T('Die Datei ist zu groß (höchstens 1 MB).'));
     try {
-      const text = csvToOutline(decodeText(new Uint8Array(await f.arrayBuffer())));
+      let left = 0;
+      const text = csvToOutline(decodeText(new Uint8Array(await f.arrayBuffer())), (n) => (left = n));
       if (ta.value.trim() && ta.value !== known && !(await confirmDialog(T('Text ersetzen?'), T('Die Datei ersetzt den Text, den du eingegeben hast.'), T('Ersetzen')))) return;
       ta.value = known = text;
+      nameless = left;
     } catch (e) {
       return fail(e.message);
     }
@@ -59,7 +68,7 @@ app.on('openOrgChart', () => {
   h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn small', onclick: () => file.click() }, T('Aus CSV-Datei …')), file,
     h('span', { class: 'muted small' }, T('Spalten: Name, Rolle, Vorgesetzte; bei gleichen Namen dazu ID'))),
   h('div', { class: 'diagram-split' }, ta, preview),
-  err,
+  hint, err,
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Einfügen'))));
   const m = modal(T('Organigramm'), form, { wide: true });
   update();

@@ -221,6 +221,11 @@ function random(seed) {
   assert.deepStrictEqual(csvRows('x;\u0000=1+1').rows, [['x', "'=1+1"]]);
   const big = csvRows(Array.from({ length: 300 }, (_, r) => Array.from({ length: 60 }, (_, c) => `${r}.${c}`).join('\t')).join('\n'));
   assert(big.cut && big.rows.length === 200 && big.rows[0].length === 50 && big.rows[199][49] === '199.49');
+  const long = (n, start = '') => csvRows(`${start}${'x'.repeat(n - start.length)};b`);
+  assert(long(10000).rows[0][0].length === 10000 && !long(10000).short, 'was eine Zelle fasst, bleibt ganz');
+  assert(long(10001).short && long(10001).rows[0][0].length === 10000, 'Gekürztes wird gemeldet');
+  assert(long(10001, '=').rows[0][0].length === 10000, 'auch mit vorangestelltem Hochkomma nicht zu lang für das Board');
+  assert(long(10000, '=').short && !long(9999, '=').short, 'auch das eine Zeichen wird gemeldet');
   console.log('Tabellendateien: bestanden');
   process.exit(0);
 })().catch((e) => {

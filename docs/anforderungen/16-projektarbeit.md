@@ -47,6 +47,7 @@
   - Die zuständige Person wird benachrichtigt ([REQ-COLLAB-010](04-zusammenarbeit.md)).
   - Erledigt ist die Aufgabe, wenn der Kommentar erledigt ist.
   - Zugewiesene Kommentare tragen am Kommentar-Symbol einen orangefarbenen Punkt, erscheinen im Aufgaben-Panel des Boards und unter „Meine Aufgaben“ auf der Startseite (mit Board, Fälligkeit und Person, die zugewiesen hat). Ein Klick öffnet den Kommentar.
+  - Geändert in 4.55.5: Eine Fälligkeit an einem Tag, den es nicht gibt, gilt als keine Fälligkeit.
 
 ### REQ-PROJ-005 Maßnahmen und Retro-Serien
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -58,6 +59,7 @@
   - Im Rückblick zeigt das Panel die Maßnahmen der vorherigen Retro: abhaken (mit Bearbeitungsrecht dort) oder als offene Maßnahme übernehmen.
   - Geändert in 4.22.0: „Nächste Retro anlegen“ richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.55.1: Den Verweis auf die vorherige Retro erfährt nur, wer Zugriff auf sie hat.
+  - Geändert in 4.55.5: Beim Bearbeiten einer Maßnahme bleibt die Zuständigkeit, solange niemand sie ändert, auch wenn die Person das Board verlassen hat oder die Personenliste fehlt. Lassen sich frühere Maßnahmen nicht laden, steht das im Panel, mit „Erneut versuchen“.
 
 ### REQ-PROJ-006 Retro-Zusammenfassung
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -103,6 +105,7 @@
     - Der gemeinsame Stand liegt an der Karte nur als Marken, aus denen sich kein Inhalt ablesen lässt.
     - Grenze: Ändert jemand in Jira dasselbe Feld genau zwischen dem Lesen und dem Schreiben des Abgleichs, überschreibt die Karte es ohne Meldung. Azure DevOps lehnt das Schreiben in diesem Fall ab.
   - Geändert in 4.55.3: Antworten des Dienstes über 16 MB werden abgelehnt, die Meldung nennt den Grund. Die regelmäßigen Abgleiche überschneiden sich nicht.
+  - Geändert in 4.55.5: Hinweise des Abgleichs erscheinen in der Sprache der Person, die sie liest, und sind nur zwischen zwei Hinweisen gekürzt. Nennt der Dienst zu einem neuen Ticket keine Kennung, bleibt die Karte unverbunden, und eine Meldung rät, dort nachzusehen.
 
 ### REQ-PROJ-009 Abhängigkeiten zwischen Karten
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt

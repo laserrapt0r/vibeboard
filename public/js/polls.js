@@ -5,6 +5,7 @@ import { T, LOCALE } from './i18n.js';
 import { h, append, api, ICONS, toast, modal } from './util.js';
 import { app, pasteElements, viewCenter } from './core.js';
 import { canSteer } from './retro.js';
+import { keepFocus } from './keep-focus.js';
 import { average, decimal, scaleValues, optionValues, rankOrder, headline, resultElements, MATRIX_STEPS } from './poll-results.js';
 
 const op = (o) => app.sync.op(o);
@@ -106,17 +107,17 @@ function bars(counts, values) {
 /* ---------------- Aktivitäten: Eingabe ---------------- */
 
 const send = (value) => op({ op: 'pollVote', value });
-const withdraw = (p) => (p.mine === null || p.mine === undefined ? null : h('button', { type: 'button', class: 'btn small', 'data-f': 'back', onclick: () => send(null) }, T('Zurücknehmen')));
+const withdraw = (p) => (p.mine === null || p.mine === undefined ? null : h('button', { type: 'button', class: 'btn small', 'data-focus': 'back', onclick: () => send(null) }, T('Zurücknehmen')));
 
 function wordForm(p) {
-  const inputs = Array.from({ length: p.perPerson }, (_, i) => h('input', { type: 'text', maxlength: MAX_WORD, value: draft[i] || '', 'aria-label': T`Begriff ${i + 1}`, placeholder: T`Begriff ${i + 1}`, 'data-f': 'w' + i, oninput: (e) => {
+  const inputs = Array.from({ length: p.perPerson }, (_, i) => h('input', { type: 'text', maxlength: MAX_WORD, value: draft[i] || '', 'aria-label': T`Begriff ${i + 1}`, placeholder: T`Begriff ${i + 1}`, 'data-focus': 'w' + i, oninput: (e) => {
     draft[i] = e.target.value;
   } }));
   return h('form', { class: 'poll-words', onsubmit: (e) => {
     e.preventDefault();
     const words = inputs.map((i) => i.value.trim()).filter(Boolean);
     if (words.length || p.mine) send(words.length ? words : null);
-  } }, inputs, h('div', { class: 'est-actions' }, h('button', { class: 'btn small primary', 'data-f': 'send' }, p.mine ? T('Ändern') : T('Absenden')), withdraw(p), p.mine ? h('span', { class: 'muted small' }, T('Abgegeben ✓')) : null));
+  } }, inputs, h('div', { class: 'est-actions' }, h('button', { class: 'btn small primary', 'data-focus': 'send' }, p.mine ? T('Ändern') : T('Absenden')), withdraw(p), p.mine ? h('span', { class: 'muted small' }, T('Abgegeben ✓')) : null));
 }
 
 function rankForm(p) {
@@ -126,9 +127,9 @@ function rankForm(p) {
   };
   const same = JSON.stringify(draft) === JSON.stringify(p.mine);
   return h('div', {}, h('ol', { class: 'poll-rank' }, draft.map((o, i) => h('li', {}, h('span', {}, p.options[o]),
-    h('button', { type: 'button', class: 'icon-btn small', 'data-f': 'up' + o, disabled: i === 0, title: T`„${p.options[o]}“ nach oben`, 'aria-label': T`„${p.options[o]}“ nach oben`, onclick: () => swap(i, i - 1) }, '↑'),
-    h('button', { type: 'button', class: 'icon-btn small', 'data-f': 'down' + o, disabled: i === draft.length - 1, title: T`„${p.options[o]}“ nach unten`, 'aria-label': T`„${p.options[o]}“ nach unten`, onclick: () => swap(i, i + 1) }, '↓')))),
-  h('div', { class: 'est-actions' }, h('button', { type: 'button', class: 'btn small primary', 'data-f': 'send', disabled: same, onclick: () => send([...draft]) }, p.mine ? T('Ändern') : T('Reihenfolge abgeben')), withdraw(p),
+    h('button', { type: 'button', class: 'icon-btn small', 'data-focus': 'up' + o, disabled: i === 0, title: T`„${p.options[o]}“ nach oben`, 'aria-label': T`„${p.options[o]}“ nach oben`, onclick: () => swap(i, i - 1) }, '↑'),
+    h('button', { type: 'button', class: 'icon-btn small', 'data-focus': 'down' + o, disabled: i === draft.length - 1, title: T`„${p.options[o]}“ nach unten`, 'aria-label': T`„${p.options[o]}“ nach unten`, onclick: () => swap(i, i + 1) }, '↓')))),
+  h('div', { class: 'est-actions' }, h('button', { type: 'button', class: 'btn small primary', 'data-focus': 'send', disabled: same, onclick: () => send([...draft]) }, p.mine ? T('Ändern') : T('Reihenfolge abgeben')), withdraw(p),
     same ? h('span', { class: 'muted small' }, T('Abgegeben ✓')) : null));
 }
 
@@ -152,10 +153,10 @@ function matrixForm(p) {
     render();
   };
   const at = draft[chosen] || [MATRIX_STEPS / 2, MATRIX_STEPS / 2];
-  const slider = (axis, label) => h('label', { class: 'poll-slider' }, label, h('input', { type: 'range', min: 0, max: MATRIX_STEPS, step: 1, value: at[axis], 'data-f': 'axis' + axis, onchange: (e) => place(axis ? [at[0], Number(e.target.value)] : [Number(e.target.value), at[1]]) }));
+  const slider = (axis, label) => h('label', { class: 'poll-slider' }, label, h('input', { type: 'range', min: 0, max: MATRIX_STEPS, step: 1, value: at[axis], 'data-focus': 'axis' + axis, onchange: (e) => place(axis ? [at[0], Number(e.target.value)] : [Number(e.target.value), at[1]]) }));
   const [xl, xh] = p.x || [], [yl, yh] = p.y || [];
   return h('div', { class: 'poll-matrix-form' },
-    h('div', { class: 'poll-options wide' }, p.options.map((o, i) => h('button', { type: 'button', class: 'poll-option' + (i === chosen ? ' active' : ''), 'aria-pressed': String(i === chosen), 'data-f': 'item' + i, onclick: () => {
+    h('div', { class: 'poll-options wide' }, p.options.map((o, i) => h('button', { type: 'button', class: 'poll-option' + (i === chosen ? ' active' : ''), 'aria-pressed': String(i === chosen), 'data-focus': 'item' + i, onclick: () => {
       chosen = i;
       render();
     } }, `${i + 1}  ${o}${draft[i] ? ' ✓' : ''}`))),
@@ -207,7 +208,7 @@ function render() {
   if (form && (!draft || (JSON.stringify(p.mine) !== lastMine && (p.kind !== 'matrix' || !p.mine)))) draft = draftOf(p);
   lastMine = JSON.stringify(p.mine);
   // Stimmen anderer ändern nur die Zahl: Wer gerade tippt, behält Feld, Cursor und offene Silbenkomposition
-  const key = form ? JSON.stringify([p.id, steer, p.mine, p.kind === 'words' ? null : [draft, chosen]]) : '';
+  const key = p.closed ? '' : JSON.stringify([p.id, steer, p.mine, p.kind === 'words' ? null : [draft, chosen], p.kind === 'health' ? healthDraft : null]);
   if (key && key === shownKey) {
     panel.querySelector('.poll-count').textContent = T`Abgestimmt: ${p.participants || 0}`;
     const close = panel.querySelector('.poll-close');
@@ -215,33 +216,37 @@ function render() {
     return;
   }
   shownKey = key;
-  const focus = form && panel.contains(document.activeElement) ? document.activeElement.dataset.f : null;
+  const within = panel.contains(document.activeElement);
+  keepFocus(panel, () => draw(p, form, steer, d));
+  // Der bediente Knopf ist jetzt gesperrt (oben angekommen, abgegeben): weiter in der Liste
+  if (within && document.activeElement === document.body) panel.querySelector('.poll-rank button:not(:disabled)')?.focus();
+}
+
+function draw(p, form, steer, d) {
   panel.innerHTML = '';
   append(panel, h('div', { class: 'disc-head' }, h('span', { class: 'muted small' }, `${d.label}${p.closed ? T(' · Ergebnis') : ''}`), h('span', { class: 'spacer' }),
-    h('button', { class: 'icon-btn small', title: steer ? T('Umfrage für alle schließen') : T('Ausblenden'), html: ICONS.close, onclick: () => (steer ? op({ op: 'poll', action: 'clear' }) : (hiddenFor = p.id, render())) })),
+    h('button', { class: 'icon-btn small', 'data-focus': 'close', title: steer ? T('Umfrage für alle schließen') : T('Ausblenden'), html: ICONS.close, onclick: () => (steer ? op({ op: 'poll', action: 'clear' }) : (hiddenFor = p.id, render())) })),
   h('div', { class: 'poll-question' }, p.question || d.question));
   const values = valuesOf(p);
   if (!p.closed) {
     if (p.kind === 'health') {
       panel.append(h('div', { class: 'health-grid' }, (p.items || []).map((it) => h('div', { class: 'health-row' }, h('span', {}, it.label),
-        h('span', { class: 'health-lights' }, LIGHTS.map(([v, e, l]) => h('button', { class: 'emoji-btn' + (healthDraft[it.id] === v ? ' active' : ''), title: l, 'aria-pressed': String(healthDraft[it.id] === v), onclick: () => {
+        h('span', { class: 'health-lights' }, LIGHTS.map(([v, e, l]) => h('button', { class: 'emoji-btn' + (healthDraft[it.id] === v ? ' active' : ''), 'data-focus': `${it.id}:${v}`, title: l, 'aria-pressed': String(healthDraft[it.id] === v), onclick: () => {
           healthDraft = { ...healthDraft, [it.id]: v };
           op({ op: 'pollVote', value: healthDraft });
           render();
         } }, e)))))));
     } else if (form) {
       panel.append(form(p));
-      const back = focus && panel.querySelector(`[data-f="${focus}"]`);
-      if (back) (back.disabled ? panel.querySelector('.poll-rank button:not(:disabled)') : back)?.focus();
     } else {
       panel.append(h('div', { class: 'poll-options' + (['roti', 'custom', 'quiz'].includes(p.kind) ? ' wide' : '') }, values.map(([v, label]) => h('button', {
-        class: 'poll-option' + (p.mine === v ? ' active' : ''), 'aria-pressed': String(p.mine === v),
+        class: 'poll-option' + (p.mine === v ? ' active' : ''), 'data-focus': 'v' + v, 'aria-pressed': String(p.mine === v),
         onclick: () => op({ op: 'pollVote', value: p.mine === v ? null : v }),
       }, label))));
       if (p.kind === 'scale' && (p.low || p.high)) panel.append(h('div', { class: 'poll-ends muted small' }, h('span', {}, p.low), h('span', {}, p.high)));
     }
     panel.append(h('div', { class: 'est-actions' }, h('span', { class: 'muted small poll-count' }, T`Abgestimmt: ${p.participants || 0}`), h('span', { class: 'spacer' }),
-      steer ? h('button', { class: 'btn small primary poll-close', disabled: !p.participants, onclick: () => op({ op: 'poll', action: 'close' }) }, T('Ergebnis zeigen')) : null));
+      steer ? h('button', { class: 'btn small primary poll-close', 'data-focus': 'result', disabled: !p.participants, onclick: () => op({ op: 'poll', action: 'close' }) }, T('Ergebnis zeigen')) : null));
     return;
   }
   const res = p.results || {};

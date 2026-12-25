@@ -66,7 +66,7 @@ export function foldable(banner, key, folded, host = banner) {
     button.setAttribute('aria-label', label(f));
     button.textContent = f ? '▾' : '▴';
   };
-  const button = h('button', { type: 'button', class: 'icon-btn small banner-fold', onclick: () => {
+  const button = h('button', { type: 'button', class: 'icon-btn small banner-fold', 'data-focus': 'fold', onclick: () => {
     const f = !banner.classList.contains('banner-folded');
     chosen.set(key, f);
     set(f);

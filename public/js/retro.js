@@ -7,6 +7,8 @@ import { showSidePanel, currentSidePanel, renderSidePanel, boardPeople } from '.
 import { assigneeNames } from './render.js';
 import { isFacilitator, leads } from './moderation.js';
 import { foldable } from './banners.js';
+import { keepFocus } from './keep-focus.js';
+import { incognito } from './incognito.js';
 import { setTimer, setVoting } from './collab.js';
 import { download, safeName } from './exporter.js';
 import { headline } from './poll-results.js';
@@ -55,24 +57,19 @@ function voteTotals() {
   return out;
 }
 
-// Themen für die Besprechung: Themengruppen (sonst bewertete Elemente) nach Stimmen
-function rankedTopics() {
-  const totals = voteTotals();
-  const list = topics().length ? topics() : [...totals.keys()].map(getEl).filter(Boolean);
-  return list.map((t) => ({ id: t.id, title: textOf(t) || T('Thema'), votes: totals.get(t.id) || 0 }))
-    .sort((a, b) => b.votes - a.votes || a.title.localeCompare(b.title));
-}
-
 /* ================================================================== */
 /* Ablauf                                                              */
 /* ================================================================== */
 
 const bar = h('div', { id: 'retro-bar', class: 'panel chrome hidden', role: 'region', 'aria-label': T('Retro-Ablauf') });
 document.body.append(bar);
+// Der Fokus bleibt nach jedem Wechsel auf „Weiter“: Eine gehaltene Eingabetaste liefe sonst durch alle Schritte
+const pressOnce = (e) => e.repeat && e.key === 'Enter' && e.preventDefault();
+bar.addEventListener('keydown', pressOnce);
 let lastStep = null;
 
-function enterStep(id) {
-  const o = (app.session.retro && app.session.retro.opts) || {};
+// Alles, was hier hinausgeht, folgt dem Schritt in derselben Reihenfolge. Auf Antworten wartet es nicht, darum zählt nur, was schon feststeht.
+function enterStep(id, o = app.session.retro?.opts || {}) {
   const pm = app.session.privateMode;
   const v = app.session.voting;
   // Umfrage des vorigen Schritts auflösen; bereits angezeigte Ergebnisse räumen den Bildschirm wieder frei
@@ -106,13 +103,8 @@ function enterStep(id) {
     }
     case 'discuss': {
       if (v && v.active) setVoting({ ...v, active: false, endedAt: Date.now() });
-      // Kurz warten, damit letzte Stimmen noch ankommen
-      setTimeout(() => {
-        const list = rankedTopics();
-        if (!list.length) return toast(T('Keine Themen zum Besprechen – bildet Themengruppen oder stimmt ab.'), 4000);
-        op({ op: 'discussion', action: 'start', topics: list, minutes: o.discussMin ?? 5 });
-        startTimer(o.discussMin ?? 5);
-      }, 300);
+      // Die Stimmen der anderen kennt hier noch niemand: Themen, Reihenfolge und Timer setzt der Server
+      op({ op: 'discussion', action: 'start', byVotes: true, minutes: o.discussMin ?? 5 });
       break;
     }
     case 'actions':
@@ -141,20 +133,7 @@ function renderBar() {
   }
   const cur = r.steps[r.step];
   const steer = canSteer();
-  bar.innerHTML = '';
-  const chips = h('ol', { class: 'retro-steps' }, r.steps.map((s, i) => h('li', { class: 'retro-step' + (i === r.step ? ' current' : i < r.step ? ' done' : '') },
-    steer ? h('button', { type: 'button', title: T`Zu „${STEPS[s].label}“ springen`, onclick: () => goStep(i) }, `${STEPS[s].icon} ${STEPS[s].label}`) : h('span', {}, `${STEPS[s].icon} ${STEPS[s].label}`))));
-  append(bar,
-    h('div', { class: 'retro-head' }, h('b', {}, T('Retro')), h('span', { class: 'muted small' }, T` · Schritt ${r.step + 1} von ${r.steps.length}`, steer || !r.by ? '' : h('span', { class: 'banner-detail' }, T` · geleitet von ${r.by}`)), chips),
-    h('div', { class: 'retro-hint' }, h('span', { class: 'banner-detail' }, STEPS[cur].hint),
-      cur === 'group' && !app.viewOnly && matchMedia('(pointer: coarse)').matches ? h('button', { class: 'btn small' + (app.touchPick ? ' active' : ''), 'aria-pressed': String(!!app.touchPick), onclick: () => setTouchPick(!app.touchPick) }, T('Mehrere auswählen')) : null,
-      cur === 'review' || cur === 'actions' ? h('button', { class: 'btn small', onclick: () => showSidePanel('actions') }, T('Maßnahmen anzeigen')) : null,
-      cur === 'close' ? h('button', { class: 'btn small', onclick: openSummary }, T('Zusammenfassung')) : null,
-      h('span', { class: 'spacer' }),
-      steer ? h('button', { class: 'btn small', disabled: r.step === 0, onclick: () => goStep(r.step - 1) }, T('◀ Zurück')) : null,
-      steer && r.step < r.steps.length - 1 ? h('button', { class: 'btn small primary', onclick: () => goStep(r.step + 1) }, T`Weiter: ${STEPS[r.steps[r.step + 1]].label} ▶`) : null,
-      steer && r.step === r.steps.length - 1 ? h('button', { class: 'btn small primary', onclick: () => op({ op: 'retro', action: 'stop' }) }, T('Retro beenden')) : null));
-  foldable(bar, 'retro', !steer, bar.querySelector('.retro-head'));
+  keepFocus(bar, () => drawBar(r, cur, steer));
   if (lastStep !== null && lastStep !== cur) {
     toast(T`Retro: ${STEPS[cur].icon} ${STEPS[cur].label}`, 3000);
     if ((cur === 'review' || cur === 'actions') && currentSidePanel() !== 'actions') showSidePanel('actions');
@@ -162,9 +141,30 @@ function renderBar() {
   lastStep = cur;
 }
 
+function drawBar(r, cur, steer) {
+  bar.innerHTML = '';
+  const chips = h('ol', { class: 'retro-steps' }, r.steps.map((s, i) => h('li', { class: 'retro-step' + (i === r.step ? ' current' : i < r.step ? ' done' : '') },
+    steer ? h('button', { type: 'button', 'data-focus': 'step:' + s, title: T`Zu „${STEPS[s].label}“ springen`, onclick: () => goStep(i) }, `${STEPS[s].icon} ${STEPS[s].label}`) : h('span', {}, `${STEPS[s].icon} ${STEPS[s].label}`))));
+  append(bar,
+    h('div', { class: 'retro-head' }, h('b', {}, T('Retro')), h('span', { class: 'muted small' }, T` · Schritt ${r.step + 1} von ${r.steps.length}`, steer || !r.by ? '' : h('span', { class: 'banner-detail' }, T` · geleitet von ${r.by}`)), chips),
+    h('div', { class: 'retro-hint' }, h('span', { class: 'banner-detail' }, STEPS[cur].hint),
+      cur === 'group' && !app.viewOnly && matchMedia('(pointer: coarse)').matches ? h('button', { class: 'btn small' + (app.touchPick ? ' active' : ''), 'data-focus': 'pick', 'aria-pressed': String(!!app.touchPick), onclick: () => setTouchPick(!app.touchPick) }, T('Mehrere auswählen')) : null,
+      cur === 'review' || cur === 'actions' ? h('button', { class: 'btn small', 'data-focus': 'actions', onclick: () => showSidePanel('actions') }, T('Maßnahmen anzeigen')) : null,
+      cur === 'close' ? h('button', { class: 'btn small', 'data-focus': 'summary', onclick: openSummary }, T('Zusammenfassung')) : null,
+      h('span', { class: 'spacer' }),
+      steer ? h('button', { class: 'btn small', 'data-focus': 'prev', disabled: r.step === 0, onclick: () => goStep(r.step - 1) }, T('◀ Zurück')) : null,
+      steer && r.step < r.steps.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: () => goStep(r.step + 1) }, T`Weiter: ${STEPS[r.steps[r.step + 1]].label} ▶`) : null,
+      steer && r.step === r.steps.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'stop', onclick: () => op({ op: 'retro', action: 'stop' }) }, T('Retro beenden')) : null));
+  foldable(bar, 'retro', !steer, bar.querySelector('.retro-head'));
+}
+
 app.on('touchPick', () => app.session.retro?.active && renderBar());
 
+// Im Inkognito-Modus lehnt der Server den Start ab
+const refusedIncognito = () => incognito() && (toast(T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'), 4000), true);
+
 function openStart() {
+  if (refusedIncognito()) return;
   const hasPrev = !!app.prevRetro;
   const checks = Object.entries(STEPS).map(([id, s]) => {
     const cb = h('input', { type: 'checkbox', value: id, checked: id !== 'review' || hasPrev });
@@ -177,13 +177,14 @@ function openStart() {
     e.preventDefault();
     const steps = checks.filter((c) => c.cb.checked).map((c) => c.id);
     if (!steps.length) return toast(T('Bitte mindestens einen Schritt wählen'));
-    op({ op: 'retro', action: 'start', steps, opts: { anonymous: anon.checked, collectMin: +collect.value, groupMin: +group.value, votes: +votes.value, discussMin: +discuss.value } });
+    if (refusedIncognito()) return;
+    // Inzwischen hat jemand anderes eine Retro begonnen
+    if (!canSteer()) return toast(T('Die Retro steuert, wer sie gestartet hat.'), 4000);
+    const opts = { anonymous: anon.checked, collectMin: +collect.value, groupMin: +group.value, votes: +votes.value, discussMin: +discuss.value };
+    op({ op: 'retro', action: 'start', steps, opts });
+    // Den ersten Schritt gleich mitschicken. Verdecktes Sammeln beginnt der Server schon mit dem Start.
+    enterStep(steps[0], opts);
     m.close();
-    // Den ersten Schritt gleich vorbereiten
-    setTimeout(() => {
-      const r = app.session.retro;
-      if (r && r.active) enterStep(r.steps[0]);
-    }, 300);
   } },
   h('p', { class: 'muted' }, T('Die Leiste führt alle durch die Retro. Beim Wechsel stellt vibeboard die passenden Werkzeuge ein: verdecktes Sammeln, Timer, Abstimmung über Themen, Besprechung und Umfragen.')),
   h('div', { class: 'label' }, T('Schritte')),
@@ -201,6 +202,7 @@ function openStart() {
 
 const dpanel = h('div', { id: 'discussion-panel', class: 'panel hidden', role: 'region', 'aria-label': T('Besprechung') });
 document.body.append(dpanel);
+dpanel.addEventListener('keydown', pressOnce);
 let lastTopic = null;
 
 function gotoTopic(i, markDone) {
@@ -231,6 +233,10 @@ function renderDiscussion() {
     const el = getEl(t.id);
     if (el && !app.following) fitTo(bounds(el), { pad: 80, maxZ: 1.4 });
   }
+  keepFocus(dpanel, () => drawDiscussion(d, t, steer));
+}
+
+function drawDiscussion(d, t, steer) {
   dpanel.innerHTML = '';
   const roman = d.roman;
   const counts = { up: 0, side: 0, down: 0 };
@@ -238,22 +244,22 @@ function renderDiscussion() {
   const mine = roman && roman.votes ? roman.votes[myId()] : null;
   append(dpanel,
     h('div', { class: 'disc-head' }, h('span', { class: 'muted small' }, T`Besprechung · Thema ${d.index + 1} von ${d.topics.length}`),
-      h('span', { class: 'spacer' }), steer ? h('button', { class: 'icon-btn small', title: T('Besprechung beenden'), html: ICONS.close, onclick: () => op({ op: 'discussion', action: 'stop' }) }) : null),
+      h('span', { class: 'spacer' }), steer ? h('button', { class: 'icon-btn small', 'data-focus': 'close', title: T('Besprechung beenden'), html: ICONS.close, onclick: () => op({ op: 'discussion', action: 'stop' }) }) : null),
     h('div', { class: 'disc-title' }, h('b', {}, t ? t.title || T('Thema') : ''), t && t.votes ? h('span', { class: 'disc-votes' }, T`Stimmen: ${t.votes}`) : null),
     h('ol', { class: 'disc-list' }, d.topics.map((x, i) => h('li', { class: (i === d.index ? 'current ' : '') + (d.done.includes(x.id) ? 'done' : '') },
-      steer ? h('button', { type: 'button', onclick: () => gotoTopic(i, false) }, x.title || T('Thema')) : x.title || T('Thema')))),
+      steer ? h('button', { type: 'button', 'data-focus': 'topic:' + x.id, onclick: () => gotoTopic(i, false) }, x.title || T('Thema')) : x.title || T('Thema')))),
     roman && (roman.open || Object.keys(roman.votes || {}).length) ? h('div', { class: 'disc-roman' },
       h('span', {}, roman.open ? T('Weiter über dieses Thema sprechen?') : T('Ergebnis:')),
       [['up', '👍', T('Weiter')], ['side', '✋', T('Egal')], ['down', '👎', T('Nächstes Thema')]].map(([k, e, l]) => h('button', {
-        class: 'btn small' + (mine === k ? ' active' : ''), disabled: !roman.open, title: l,
+        class: 'btn small' + (mine === k ? ' active' : ''), 'data-focus': 'roman:' + k, disabled: !roman.open, title: l,
         onclick: () => op({ op: 'romanVote', value: mine === k ? null : k }),
       }, `${e} ${counts[k] || 0}`))) : null,
     steer ? h('div', { class: 'disc-actions' },
-      h('button', { class: 'btn small', disabled: d.index === 0, onclick: () => gotoTopic(d.index - 1, false) }, '◀'),
-      h('button', { class: 'btn small', onclick: () => op({ op: 'discussion', action: 'roman', open: !(roman && roman.open) }) }, roman && roman.open ? T('Daumen-Abfrage beenden') : T('Weiter diskutieren? 👍👎')),
+      h('button', { class: 'btn small', 'data-focus': 'prev', disabled: d.index === 0, onclick: () => gotoTopic(d.index - 1, false) }, '◀'),
+      h('button', { class: 'btn small', 'data-focus': 'roman', onclick: () => op({ op: 'discussion', action: 'roman', open: !(roman && roman.open) }) }, roman && roman.open ? T('Daumen-Abfrage beenden') : T('Weiter diskutieren? 👍👎')),
       h('span', { class: 'spacer' }),
-      d.index < d.topics.length - 1 ? h('button', { class: 'btn small primary', onclick: () => gotoTopic(d.index + 1, true) }, T('Erledigt · nächstes ▶'))
-        : h('button', { class: 'btn small primary', onclick: () => op({ op: 'discussion', action: 'stop' }) }, T('Besprechung abschließen'))) : null);
+      d.index < d.topics.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: () => gotoTopic(d.index + 1, true) }, T('Erledigt · nächstes ▶'))
+        : h('button', { class: 'btn small primary', 'data-focus': 'finish', onclick: () => op({ op: 'discussion', action: 'stop' }) }, T('Besprechung abschließen'))) : null);
 }
 
 /* ================================================================== */
@@ -273,19 +279,24 @@ async function makeTopic(sel) {
 }
 
 export async function openActionDialog({ title = '', near = null, el = null } = {}) {
-  const people = await boardPeople();
+  const people = (await boardPeople()).filter((p) => !p.guest);
+  // Die bisher zuständige Person steht immer zur Wahl, auch wenn sie das Board verlassen hat oder die Liste gerade fehlt
+  if (el?.assigneeId && !people.some((p) => p.id === el.assigneeId)) people.push({ id: el.assigneeId, displayName: el.assignee || T('Unbekannte Person') });
   const t = h('input', { type: 'text', value: title, required: true, maxlength: 200 });
-  const who = h('select', {}, h('option', { value: '' }, T('– niemand / Name eingeben –')), people.filter((p) => !p.guest).map((p) => h('option', { value: p.id, selected: el && el.assigneeId === p.id }, p.displayName + (p.id === myId() ? T(' (du)') : ''))));
+  const who = h('select', {}, h('option', { value: '' }, T('– niemand / Name eingeben –')), people.map((p) => h('option', { value: p.id, selected: el && el.assigneeId === p.id }, p.displayName + (p.id === myId() ? T(' (du)') : ''))));
   const name = h('input', { type: 'text', value: el && !el.assigneeId ? el.assignee || '' : '', placeholder: T('Name (falls nicht in der Liste)') });
   const due = h('input', { type: 'date', value: (el && el.due) || '' });
   who.addEventListener('change', () => (name.disabled = !!who.value));
   name.disabled = !!who.value;
+  const before = [who.value, name.value.trim()];
   const form = h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
     const p = people.find((x) => x.id === who.value);
-    const patch = { title: t.value.trim(), assignee: p ? p.displayName : name.value.trim(), assigneeId: p ? p.id : undefined, due: due.value };
+    // Eine unveränderte Zuständigkeit geht nicht mit hinaus: Sonst überschriebe sie, was jemand anderes inzwischen eingetragen hat
+    const same = el && who.value === before[0] && (p || name.value.trim() === before[1]);
+    const patch = { title: t.value.trim(), due: due.value, ...(same ? {} : { assignee: p ? p.displayName : name.value.trim(), assigneeId: p ? p.id : undefined }) };
     // Weitere Zuständige aus dem Kartendialog bleiben, außer es soll niemand mehr zuständig sein
-    if (el) act(() => updateEl(el.id, patch.assignee ? patch : { ...patch, coAssignees: undefined }));
+    if (el) act(() => updateEl(el.id, same || patch.assignee ? patch : { ...patch, coAssignees: undefined }));
     else {
       // unter dem Beitrag, sonst in der Bildmitte
       const nb = near ? bounds(near) : null;
@@ -316,7 +327,7 @@ async function previousActions(force) {
   try {
     prevCache = { t: Date.now(), data: await api(`/api/boards/${app.boardId}/previous-actions`) };
   } catch {
-    prevCache = { t: Date.now(), data: { previous: null, actions: [] } };
+    prevCache = { t: Date.now(), data: { previous: null, actions: [], failed: true } };
   }
   return prevCache.data;
 }
@@ -341,6 +352,13 @@ app.on('renderPanel', (kind, side, close) => {
   side.append(prevBox);
   previousActions().then((d) => {
     prevBox.innerHTML = '';
+    if (d.failed) {
+      prevBox.append(h('p', { class: 'muted pad small', role: 'alert' }, T('Die früheren Maßnahmen ließen sich nicht laden.')), h('div', { class: 'side-actions' }, h('button', { class: 'btn small', onclick: () => {
+        prevCache = null;
+        renderSidePanel();
+      } }, T('Erneut versuchen'))));
+      return;
+    }
     if (!d.previous) {
       prevBox.append(h('p', { class: 'muted pad small' }, T('Diese Retro ist mit keiner früheren verknüpft. Am Ende über „Retro“ → „Nächste Retro anlegen“ entsteht eine Serie – dann erscheinen hier die offenen Maßnahmen.')));
       return;

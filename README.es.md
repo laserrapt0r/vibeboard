@@ -469,7 +469,7 @@ Variables de entorno (con Docker, en el `.env`):
 | `CREDENTIALS_KEY` | – | Cifra en la base de datos las credenciales de otros servicios (servidor de correo, LDAP, Keycloak, búsqueda de imágenes, servicio de IA, Jira y Azure DevOps, webhooks, Nextcloud y WebDAV); al menos 32 caracteres aleatorios (`openssl rand -hex 32`). Sin ella, se guardan sin cifrar y los archivos de Nextcloud y WebDAV quedan desactivados. No está en la base de datos ni en sus copias: guárdala por separado. Véase [Encrypted credentials](docs/integrations.md#encrypted-credentials) (en inglés) |
 | `CREDENTIALS_KEY_OLD` | – | Solo al cambiar la clave: la `CREDENTIALS_KEY` anterior |
 | `BACKUP_DIR` | `/backups` (Docker) | Directorio para las copias de seguridad previas a las actualizaciones de la base de datos; vacío = sin copia |
-| `BACKUP_KEEP` | `10` | Número de copias de seguridad que se conservan |
+| `BACKUP_KEEP` | `10` | Número de actualizaciones cuyas copias de seguridad se conservan |
 | `APP_MEMORY_LIMIT` | `0` | Límite de memoria del contenedor de la aplicación, p. ej., `2g` (`0` = ninguno, solo Docker Compose). De él dependen también los límites para solicitudes grandes simultáneas. 1 GB basta para archivos de hasta 100 MB; para archivos mayores es mejor 2 GB |
 | `DB_MEMORY_LIMIT`, `CLAMAV_MEMORY_LIMIT`, `GOTENBERG_MEMORY_LIMIT` | `0`, `4g`, `3g` | Lo mismo para la base de datos, el antivirus y el servicio de conversión (solo Docker Compose) |
 | `APP_NODE_OPTIONS` | – | Opciones de Node.js, p. ej. `--max-old-space-size=3072` (solo Docker Compose; en otro caso `NODE_OPTIONS`) |
@@ -668,7 +668,7 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
   misma, incluso a lo largo de varias versiones:
   1. Un bloqueo de la base de datos impide actualizaciones paralelas de varias instancias.
   2. Si hay migraciones pendientes, primero se crea una **copia de seguridad** con `pg_dump` (Docker: volumen `backups`,
-     se conservan las últimas 10). Si falla, la base de datos permanece sin cambios y el arranque se interrumpe.
+     se conservan las de las últimas 10 actualizaciones). Si falla, la base de datos permanece sin cambios y el arranque se interrumpe.
   3. Las migraciones se ejecutan una tras otra, cada una en su propia transacción; un error se revierte por
      completo.
   4. La versión, la anterior y la copia de seguridad se registran en el historial de versiones (Administración → Resumen).

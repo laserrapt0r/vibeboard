@@ -689,7 +689,10 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
       opts.body = JSON.stringify(body);
     }
   }
-  const r = await patientFetch(url, opts);
+  // Ohne Antwort meldet der Browser nur einen Rohtext in seiner eigenen Sprache. Ein Abbruch durch den Aufrufer bleibt, was er ist.
+  const r = await patientFetch(url, opts).catch((e) => {
+    throw signal?.aborted ? e : Object.assign(new Error(T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.')), { cause: e });
+  });
   noteIdle(r);
   if (r.status === 401 && !url.startsWith('/api/auth/')) {
     if (idleOver || idle?.signedOut()) throw Object.assign(new Error(T('Nicht angemeldet')), { code: 'auth' });
@@ -702,7 +705,7 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
   if (raw) return r;
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const err = new Error(data.error || r.statusText);
+    const err = new Error(data.error || T`Der Server hat nicht wie erwartet geantwortet (${r.status}).`);
     err.status = r.status;
     err.code = data.code;
     err.data = data;
@@ -751,6 +754,13 @@ export function savePref(key, val) {
 
 /* ---------------- UI-Helfer ---------------- */
 
+const focusLost = () => !document.activeElement || document.activeElement === document.body;
+// Darf dieses Element den Fokus haben, oder liegt ein Dialog darüber?
+const reachable = (el) => {
+  const top = [...document.querySelectorAll('.modal-back')].pop();
+  return el?.isConnected && (!top || top.contains(el));
+};
+
 // Läuft ein asynchroner Handler noch, werden weitere Klicks bzw. Absendungen ignoriert
 // und die Schaltflächen gesperrt – verhindert doppelte Anfragen
 function guardAsync(el, fn) {
@@ -762,6 +772,7 @@ function guardAsync(el, fn) {
     // Zustand vor dem Aufruf merken: Sperrt der Handler seinen Knopf selbst, bliebe er sonst nach einem Fehler für immer gesperrt
     const btns = el.tagName === 'FORM' ? [...el.querySelectorAll('button')] : [el];
     const prev = btns.map((b) => b.disabled);
+    const from = btns.includes(document.activeElement) ? document.activeElement : null;
     const r = fn(e);
     if (!r || typeof r.then !== 'function') return;
     el._busy = true;
@@ -769,6 +780,8 @@ function guardAsync(el, fn) {
     r.finally(() => {
       el._busy = false;
       btns.forEach((b, i) => (b.disabled = prev[i]));
+      // Beim Sperren verliert der Knopf den Fokus, und ein Dialog kann ihn an einen gesperrten nicht zurückgeben
+      if (from && focusLost() && reachable(from)) from.focus({ preventScroll: true });
     }).catch((err) => {
       console.error(err);
       toast(err.message || T('Aktion fehlgeschlagen'));
@@ -898,7 +911,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([t
 const visibleIn = (root) => [...root.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length);
 let dialogCount = 0;
 
-export function modal(title, content, { wide = false, onClose } = {}) {
+// mayClose: gefragt, bevor Esc, Kreuz oder ein Klick daneben schließen; false hält den Dialog offen
+export function modal(title, content, { wide = false, onClose, mayClose = () => true } = {}) {
   const opener = document.activeElement;
   const titleId = 'dialog-title-' + ++dialogCount;
   const close = () => {
@@ -906,8 +920,9 @@ export function modal(title, content, { wide = false, onClose } = {}) {
     document.removeEventListener('keydown', onKey, true);
     onClose && onClose();
     // Tastatur und Bildschirmleser dorthin zurückführen, wo der Dialog geöffnet wurde
-    if (opener && opener.isConnected && !document.querySelector('.modal-back')) opener.focus();
+    if (reachable(opener)) opener.focus();
   };
+  const ask = () => mayClose() && close();
   const onKey = (e) => {
     // Bei gestapelten Dialogen reagiert nur der oberste
     if ([...document.querySelectorAll('.modal-back')].pop() !== back) return;
@@ -915,7 +930,7 @@ export function modal(title, content, { wide = false, onClose } = {}) {
       // Felder mit eigener Bedeutung für Esc schließen nur sich selbst
       if (e.target.closest?.('[data-own-esc]')) return;
       e.stopPropagation();
-      close();
+      ask();
     } else if (e.key === 'Tab') {
       const items = visibleIn(box);
       if (!items.length) return e.preventDefault();
@@ -931,9 +946,9 @@ export function modal(title, content, { wide = false, onClose } = {}) {
     }
   };
   const box = h('div', { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
-    h('div', { class: 'modal-head' }, h('h2', { id: titleId }, title), h('button', { class: 'icon-btn', title: T('Schließen'), onclick: close, html: ICONS.close })),
+    h('div', { class: 'modal-head' }, h('h2', { id: titleId }, title), h('button', { class: 'icon-btn', title: T('Schließen'), onclick: () => void ask(), html: ICONS.close })),
     h('div', { class: 'modal-body' }, content));
-  const back = h('div', { class: 'modal-back', onpointerdown: (e) => e.target === back && !edited && close() }, box);
+  const back = h('div', { class: 'modal-back', onpointerdown: (e) => e.target === back && !edited && ask() }, box);
   // Ein Klick neben den Dialog verwirft keine Eingaben: Dafür gibt es Abbrechen, Esc und das Kreuz
   let edited = false;
   box.addEventListener('input', () => (edited = true));
@@ -944,10 +959,12 @@ export function modal(title, content, { wide = false, onClose } = {}) {
   return { close, box };
 }
 
-export function promptDialog(title, label, value = '') {
+/** max: höchste Länge in Zeichen */
+export function promptDialog(title, label, value = '', { max } = {}) {
   return new Promise((resolve) => {
     let done = false;
     const input = h('input', { type: 'text', value });
+    if (max) limitField(input, max);
     const finish = (v) => {
       if (done) return;
       done = true;

@@ -42,37 +42,34 @@ async function collect(files) {
   return { plan: planImport([...byName.keys()], ''), read: (p) => byName.get(p).text(), sizes: new Map([...byName].map(([k, f]) => [k, f.size])) };
 }
 
-async function upload(target, packId, data, progress) {
+// so: { at, added, rejected }, der bestätigte Stand. Scheitert eine Portion, macht der nächste Versuch bei ihr weiter.
+async function upload(target, packId, data, so, progress) {
   const { items } = data.plan;
-  let added = 0;
-  const rejected = [];
-  let icons = [], size = 0;
-  const send = async () => {
-    if (!icons.length) return;
-    const res = await api(`${target.url}/${packId}/icons`, { method: 'POST', body: { icons } });
-    added += res.added.length;
-    rejected.push(...res.rejected);
+  let icons = [], size = 0, bad = [];
+  const send = async (next) => {
+    const res = icons.length ? await api(`${target.url}/${packId}/icons`, { method: 'POST', body: { icons } }) : { added: [], rejected: [] };
+    so.added += res.added.length;
+    so.rejected.push(...bad, ...res.rejected);
+    so.at = next;
     icons = [];
+    bad = [];
     size = 0;
   };
-  for (let i = 0; i < items.length; i += BATCH) {
-    const part = items.slice(i, i + BATCH);
-    for (const it of part) {
-      const svg = await data.read(it.path).catch(() => null);
-      if (svg == null) rejected.push({ name: it.name, reason: T('Die Datei konnte nicht gelesen werden.') });
-      else if (svg.length > MAX_FILE) rejected.push({ name: it.name, reason: 'zu groß' });
-      else {
-        // In der Übertragung zählen Bytes, nicht Zeichen, und Anführungszeichen doppelt
-        const bytes = new Blob([JSON.stringify(svg)]).size + 300;
-        if (size + bytes > target.bytes) await send();
-        icons.push({ name: it.name, group: it.group, svg });
-        size += bytes;
-      }
+  for (let i = so.at; i < items.length; i++) {
+    const it = items[i], svg = await data.read(it.path).catch(() => null);
+    if (svg == null) bad.push({ name: it.name, reason: T('Die Datei konnte nicht gelesen werden.') });
+    else if (svg.length > MAX_FILE) bad.push({ name: it.name, reason: 'zu groß' });
+    else {
+      // In der Übertragung zählen Bytes, nicht Zeichen, und Anführungszeichen doppelt
+      const bytes = new Blob([JSON.stringify(svg)]).size + 300;
+      if (size + bytes > target.bytes) await send(i);
+      icons.push({ name: it.name, group: it.group, svg });
+      size += bytes;
     }
-    await send();
-    progress(Math.min(items.length, i + BATCH), items.length);
+    if ((i + 1) % BATCH && i + 1 < items.length) continue;
+    await send(i + 1);
+    progress(i + 1, items.length);
   }
-  return { added, rejected };
 }
 
 function resultDialog(added, rejected) {
@@ -103,20 +100,28 @@ export async function importFiles(files, pack, done, target = ADMIN) {
   const go = h('button', { type: 'submit', class: 'btn primary' }, T('Importieren'));
   const vendor = { aws: 'AWS', azure: 'Azure', gcp: 'Google Cloud' }[plan.vendor];
   const summary = plan.items.length === 1 ? T('1 Symbol erkannt.') : T`${plan.items.length} Symbole erkannt.`;
+  let known = pack; // Paket auf dem Server, auch nach einem gescheiterten Versuch: Der nächste füllt es weiter, statt ein zweites anzulegen
+  const so = { at: 0, added: 0, rejected: [] };
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
     go.disabled = true;
+    const now = { name: name.value, source: source.value };
     try {
-      let id = pack?.id;
-      if (!id) id = (await api(target.url, { method: 'POST', body: { name: name.value, source: source.value, ...target.owner?.value() } })).id;
-      else if (name.value !== pack.name || source.value !== pack.source) await api(`${target.url}/${id}`, { method: 'PATCH', body: { name: name.value, source: source.value } });
-      const res = await upload(target, id, data, (n, total) => (status.textContent = T`${n} von ${total} Dateien verarbeitet …`));
+      if (!known) {
+        known = { ...now, id: (await api(target.url, { method: 'POST', body: { ...now, ...target.owner?.value() } })).id };
+        target.owner?.el.querySelector('select')?.setAttribute('disabled', ''); // Wem es gehört, steht jetzt fest
+      } else if (now.name !== known.name || now.source !== known.source) {
+        await api(`${target.url}/${known.id}`, { method: 'PATCH', body: now });
+        known = { ...known, ...now };
+      }
+      await upload(target, known.id, data, so, (n, total) => (status.textContent = T`${n} von ${total} Dateien verarbeitet …`));
       m.close();
-      resultDialog(res.added, res.rejected);
+      resultDialog(so.added, so.rejected);
       done();
     } catch (ex) {
       status.textContent = ex.message;
       go.disabled = false;
+      if (known) done(); // Die Liste zeigt, was schon da ist
     }
   } },
   h('p', {}, summary, ' ', vendor ? T`Aufbau erkannt: ${vendor}.` : '', ' ', plan.skipped ? T`${plan.skipped} andere Dateien werden übersprungen.` : ''),

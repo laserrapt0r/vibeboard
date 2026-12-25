@@ -4,6 +4,17 @@ import { h, append, api, toast, confirmDialog } from './util.js';
 
 const when = (ts) => new Date(ts).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' });
 
+/** Link aus einem Feld kopieren. Geht das nicht (ohne HTTPS fehlt die Zwischenablage ganz), bleibt er markiert. */
+export async function copyLink(field) {
+  try {
+    await navigator.clipboard.writeText(field.value);
+    toast(T('Link kopiert'));
+  } catch {
+    field.select();
+    toast(T('Kopieren nicht möglich – bitte manuell markieren'), 4000);
+  }
+}
+
 export function teamLinksSection(teamId, teamName) {
   const box = h('div', { class: 'team-links' });
   let fresh = null; // gerade erzeugter Link, nur jetzt im Klartext bekannt
@@ -19,7 +30,7 @@ export function teamLinksSection(teamId, teamName) {
       h('p', { class: 'muted small' }, T`Wer ein Konto hat und den Link kennt, kann „${teamName}“ als Mitglied beitreten. Gib ihn nur an Personen weiter, die die Boards des Teams sehen dürfen.`),
       field ? h('div', { class: 'copy-row' }, field, h('button', { type: 'button', class: 'btn', onclick: async () => {
         field.select();
-        await navigator.clipboard.writeText(field.value).then(() => toast(T('Link kopiert')), () => toast(T('Kopieren nicht möglich')));
+        await copyLink(field);
       } }, T('Kopieren'))) : null,
       field ? h('p', { class: 'muted small' }, T('Der Link wird nur jetzt angezeigt.')) : null,
       h('form', { class: 'invite-row', onsubmit: async (e) => {

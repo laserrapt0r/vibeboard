@@ -142,6 +142,17 @@ const RESCUE = process.argv[2] === 'rescue';
   const s3 = await st(p);
   console.log('    angemeldet', JSON.stringify(s3));
   ok(s3.state === 'saved' || s3.state === 'saving', 'nach erneuter Anmeldung geht es weiter', s3);
+  // Offline-Seite unter einer Adresse mit #: Ist der Server zurück, lädt sie sich neu
+  console.log('=== Offline-Seite');
+  const o = await b.newPage();
+  await o.goto(BASE + '/', { waitUntil: 'load' });
+  await o.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 15000 });
+  server('stop');
+  await o.goto(BASE + '/#aufgaben', { waitUntil: 'load' }).catch(() => {});
+  await o.reload({ waitUntil: 'load' }).catch(() => {});
+  ok(!!(await o.$('#retry')), 'Ohne Server erscheint die Offline-Seite', o.url());
+  server('start');
+  await o.waitForSelector('#dash-tasks-view:not(.hidden)', { timeout: 40000 }).then(() => ok(true, 'Ist der Server zurück, öffnet sich die Ansicht'), (e) => ok(false, 'Ist der Server zurück, öffnet sich die Ansicht', e.message));
   await b.close();
   console.log('Fehlschläge:', f);
   process.exit(f ? 1 : 0);
