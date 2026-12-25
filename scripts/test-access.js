@@ -3803,7 +3803,12 @@ async function conferences(people) {
   const one = await owner.json('PUT', `${url}/conference`, { generate: true }), two = await owner.json('PUT', `${url}/conference`, { generate: true });
   check(/^https:\/\/meet\.example\.org\/board-[0-9a-f]{40}$/.test(one.url) && one.url !== two.url, `Konferenz: Raum → ${one.url}`);
   check(await auditEntry(admin, 'conference_changed', (e) => e.details?.board === id && e.details.set === true && e.details.generated === true), 'Konferenz: Sicherheitsprotokoll');
-  const logged = (await admin.json('GET', '/api/admin/audit?event=conference_changed')).entries.filter((e) => e.details?.board === id);
+  // Das Protokoll wird nach der Antwort geschrieben: warten, bis alle drei Änderungen darin stehen
+  let logged = [];
+  for (let i = 0; i < 40 && logged.length < 3; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 50));
+    logged = (await admin.json('GET', '/api/admin/audit?event=conference_changed')).entries.filter((e) => e.details?.board === id);
+  }
   check(logged.length === 3 && !/meet\.example|board-[0-9a-f]{40}/.test(JSON.stringify(logged)) && !JSON.stringify(logged).includes(SECRET.concealed), `Konferenz: ${logged.length} Einträge, oder einer nennt die Adresse`);
   await owner.json('POST', `${url}/archive`);
   check((await put(owner, { url: null })).status === 403 && (await viewer.json('GET', `${url}/conference`)).url === two.url, 'Konferenz: archiviert');
