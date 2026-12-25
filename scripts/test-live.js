@@ -565,10 +565,10 @@ async function open(port, b, user, raw) {
     const post = (who, at, lines, o = { email: true }) => request(x.port, 'POST', `/api/boards/${at.id}/summary`, who, { lines, ...o }).done;
     let r = await post(chef, b, ['## Themen', '  - Board öffnen\u202e\n\u0000Zeile', 'Abbrechen', '\u200b', { a: 1 }]);
     await settle(2000);
-    assert.deepStrictEqual([r.status, sent.map((m) => m.to).sort()], [200, ['clara@mail.test', 'english@mail.test']], 'weder wer E-Mails abgeschaltet hat noch wer nur zu Besuch war');
+    assert.deepStrictEqual([r.status, sent.map((m) => m.to.address).sort()], [200, ['clara@mail.test', 'english@mail.test']], 'weder wer E-Mails abgeschaltet hat noch wer nur zu Besuch war');
     assert.strictEqual(r.body.mailed, 3, 'die Zahl verrät nicht, dass jemand abgeschaltet hat');
     assert.ok(sent.every((m) => m.text.includes('Chefin Clara') && m.html.includes('Chefin Clara')), 'die Mail nennt, wer sie verschickt');
-    const english = sent.find((m) => m.to === 'english@mail.test').text;
+    const english = sent.find((m) => m.to.address === 'english@mail.test').text;
     assert.ok(english.includes('sent this summary') && english.includes('\n  - Board öffnen Zeile\nAbbrechen\n') && !english.includes('[object'), `Texte des Boards bleiben, wie sie sind: ${english}`);
     // Große Retros gehen ganz hinaus, auch lange Beiträge. Was darüber liegt, wird mit Meldung abgelehnt statt gekürzt.
     sent.length = 0;
