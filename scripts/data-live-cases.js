@@ -498,7 +498,7 @@ async function cutLists({ check, make, db, ownBoard, admin, PASSWORD }) {
   const card = (id, set) => ({ id, type: 'card', x: 0, y: 0, w: 300, h: 140, z: 1, title: id, assignee: 'x', assigneeId: me, ...set });
   // Mehr als 500 erledigte Karten verdrängen keine offene, und ein Hinweis nennt die Kürzung
   const done = Array.from({ length: 600 }, (_, i) => card('fertig' + i, { status: i % 2 ? 'Erledigt' : ' DONE ' }));
-  await ownBoard(p, 'Viele Karten', [...done, card('spaeter', { due: '2999-01-01' }), card('ohne'), card('faellig', { due: '2020-01-01' })]);
+  await ownBoard(p, 'Viele Karten', [...done, card('spaeter', { due: '2150-01-01' }), card('ohne'), card('faellig', { due: '2020-01-01' })]);
   let mine = await p.json('GET', '/api/tasks');
   const open = mine.tasks.filter((t) => !t.title.startsWith('fertig')).map((t) => t.title).join();
   check(open === 'faellig,spaeter,ohne' && mine.tasks.length === 503 && mine.cut.done && !mine.cut.open, `Aufgaben: ${open} von ${mine.tasks.length}, ${JSON.stringify(mine.cut)}`);
