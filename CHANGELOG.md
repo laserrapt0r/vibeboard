@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.55.6] – 2026-12-25
+
+### Beim Aktualisieren beachten
+- **Docker Compose:** Steht in der `.env` eine leere Zeile `CLAMAV_HOST=`, blieb der Virenscanner bisher trotzdem an. Ab jetzt ist er damit aus, und Uploads sind gesperrt, solange „Uploads ohne Virenscanner sperren“ in der Administration aktiv ist. Wer den Scanner behalten möchte, entfernt die Zeile. Ohne diese Zeile ändert sich nichts.
+
+### Behoben
+- Ein leeres `CLAMAV_HOST=` schaltet den Virenscanner auch mit Docker Compose ab, wie es die Beispieldatei und das README beschreiben. Der ClamAV-Container startet weiterhin mit.
+
 ## [4.55.5] – 2026-12-25
 
 Ergebnis einer Prüfung von Bedienung und Fehlerfällen: Eingaben sollen nach einem Fehler nicht verschwinden, und die Anwendung soll sagen, was nicht geklappt hat.

@@ -30,6 +30,7 @@
 - **Akzeptanzkriterien:**
   - Ist kein Scanner eingerichtet, werden Uploads standardmäßig abgelehnt (abschaltbar: „Uploads ohne Virenscanner sperren“).
   - Ist der Scanner vorübergehend nicht erreichbar, werden Uploads standardmäßig abgelehnt (fail-closed), mit der Bitte, es später erneut zu versuchen; optional abschaltbar.
+  - Geändert in 4.55.6: Auch mit Docker Compose schaltet ein leeres `CLAMAV_HOST=` in der `.env` den Scanner ab. Fehlt die Zeile, gilt der mitgelieferte Dienst.
   - Beim einmaligen Import alter Daten beim Start werden Bilder nur bei nachgewiesener Schadsoftware verworfen.
 
 ### REQ-UPL-004 Prüfung des Dateityps

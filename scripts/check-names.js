@@ -138,6 +138,8 @@ if (process.argv.length <= 2) {
   // Dokumentierte Variablen, die der Server liest: Compose reicht nur weiter, was dort steht. Ausgenommen ist, was im Container feststeht.
   const FIXED = new Set(['HOST', 'DATABASE_URL', 'DATA_DIR', 'BACKUP_DIR', 'KRB5_KTNAME']);
   const compose = text('docker-compose.yml'), code = ['server.js', ...list('lib')].map(text).join('\n');
+  // Leer heißt hier „kein Scanner“. Mit `:-` setzte Compose auch dann den Standardwert ein.
+  if (!compose.includes('${CLAMAV_HOST-')) report('docker-compose.yml', 1, 'CLAMAV_HOST muss sich leer setzen lassen (${CLAMAV_HOST-…} ohne Doppelpunkt)');
   text('README.md').split('\n').forEach((row, i) => {
     for (const [, name] of (/^\| `[A-Z]/.test(row) ? row.split(' | ')[0] : '').matchAll(/`([A-Z][A-Z0-9_]+)`/g)) {
       if (!FIXED.has(name) && code.includes(`process.env.${name}`) && !compose.includes(`\${${name}`)) report('README.md', i + 1, `${name} fehlt in docker-compose.yml`);
