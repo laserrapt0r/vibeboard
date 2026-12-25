@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.0] – 2026-12-25
+
+### Hinzugefügt
+- **Erscheinungsbild „Automatisch“:** vibeboard folgt hell oder dunkel der Einstellung des Systems und wechselt mit ihr. Das ist jetzt der Standard. Hell und Dunkel lassen sich weiter fest wählen, auf der Startseite, in den Board-Einstellungen, über die Befehlssuche und im Profil.
+- Die Wahl steht im Benutzerprofil und gilt auf allen Geräten. Gäste haben kein Profil, für sie gilt sie im jeweiligen Browser.
+
+### Geändert
+- Wer das dunkle Design eingeschaltet hatte, behält es. Alle anderen folgen ab jetzt dem System: Ob jemand Hell bewusst gewählt hatte, war bisher nicht gespeichert.
+
+### Behoben
+- Im dunklen Design erscheint die Seite beim Laden nicht mehr kurz hell.
+
 ## [4.55.7] – 2026-12-25
 
 Ergebnis einer Nachprüfung der letzten fünf Versionen.

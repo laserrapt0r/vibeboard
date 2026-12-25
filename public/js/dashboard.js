@@ -8,7 +8,7 @@ import { templateGallery, loadCustom, byRecent, loadTemplate, markTemplateUsed, 
 import { menu } from './menu.js';
 import { followJob, refusedNames, saveAreaDialog, openAreaTemplates, openPackageExport, pickPackage } from './area-templates.js';
 import { openShareDialog } from './share.js';
-import { openProfileDialog, accountMenuItems, webhooksEnabled, brandingReady } from './account.js';
+import { openProfileDialog, schemeItems, schemeFrom, accountMenuItems, webhooksEnabled, brandingReady } from './account.js';
 import { teamLinksSection } from './team-links.js';
 import { sha256 } from './sha256.js';
 import { legalFooter } from './footer.js';
@@ -41,8 +41,6 @@ let classFilter = ''; // '' alle, 'none' ohne Stufe, sonst die Kennung der Vertr
 let prefs = null; // Darstellung und Sortierung, am Konto gespeichert
 let me = null;
 let canCreateTeam = true;
-// „neon“: Einstellung aus 3.5.0, wird als dunkles Design übernommen
-let dark = loadPref('settings', {}).dark || loadPref('settings', {}).neon;
 
 // Mehrere Abrufe können sich überholen: Ein älterer ersetzt nie, was ein neuerer schon brachte
 let asked = 0, shown = 0;
@@ -1118,11 +1116,6 @@ function renderBanner(text) {
     } })));
 }
 
-function applyDark() {
-  document.body.classList.toggle('dark', !!dark);
-  document.getElementById('dash-dark').innerHTML = ICONS.moon;
-}
-
 document.getElementById('dash-search').addEventListener('input', () => {
   render();
   searchContents();
@@ -1157,11 +1150,8 @@ document.getElementById('dash-user').addEventListener('click', (e) => menu(e.cur
   renderUser();
 }), { placement: 'bottom' }));
 document.getElementById('dash-admin').innerHTML = ICONS.settings;
-document.getElementById('dash-dark').addEventListener('click', () => {
-  dark = !dark;
-  savePref('settings', { ...loadPref('settings', {}), dark, neon: undefined });
-  applyDark();
-});
+document.getElementById('dash-dark').innerHTML = ICONS.moon;
+document.getElementById('dash-dark').addEventListener('click', (e) => menu(e.currentTarget, schemeItems(me), { placement: 'bottom' }));
 document.getElementById('dash-all-templates').addEventListener('click', openAllTemplates);
 window.addEventListener('hashchange', () => {
   if (location.hash === '#aufgaben') setView({ kind: 'tasks' });
@@ -1217,10 +1207,10 @@ importInput.addEventListener('change', async () => {
 });
 
 (async () => {
-  applyDark();
   try {
     const account = await api('/api/auth/me');
     me = account.user;
+    schemeFrom(me);
     canCreateTeam = account.canCreateTeam !== false;
   } catch {
     location.href = '/login';

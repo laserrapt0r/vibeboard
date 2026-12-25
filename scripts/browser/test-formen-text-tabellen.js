@@ -262,12 +262,12 @@ const CATCH_DOWNLOADS = `(() => {
   await ev(A, () => document.querySelector('.own-pack .shape-group-head').click());
   await A.waitForSelector('.own-shape');
   const backs = await ev(A, () => {
-    const back = () => getComputedStyle(document.querySelector('.own-shape img')).backgroundColor, was = document.body.classList.contains('dark');
-    document.body.classList.remove('dark');
+    const back = () => getComputedStyle(document.querySelector('.own-shape img')).backgroundColor, was = document.documentElement.classList.contains('dark');
+    document.documentElement.classList.remove('dark');
     const light = back();
-    document.body.classList.add('dark');
+    document.documentElement.classList.add('dark');
     const dark = back();
-    document.body.classList.toggle('dark', was);
+    document.documentElement.classList.toggle('dark', was);
     return [light, dark];
   });
   ok(backs[0] === 'rgba(0, 0, 0, 0)' && backs[1] === 'rgb(233, 236, 239)', 'Im dunklen Design liegen eigene Formen auf hellem Grund', backs);

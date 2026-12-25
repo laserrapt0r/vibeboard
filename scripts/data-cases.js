@@ -1297,6 +1297,7 @@ function pageCases() {
   assert.deepStrictEqual([req('/api/boards'), req('/scim/v2/Users'), req('/healthz'), req('/', '*/*'), req('/', undefined, 'POST'), { url: '/', method: 'GET', headers: {} }].map(small.wanted), Array(6).fill(false));
   const html = i18n.run('fr', () => small.page({ text: '<b>', label: i18n.tr('Anmelden'), href: '/login?a=1&b="2"', forward: true }));
   assert.ok(html.includes('<html lang="fr">') && html.includes('&lt;b&gt;') && html.includes('content="0;url=/login?a=1&amp;b=&quot;2&quot;"') && html.includes('>Se connecter</a>'), html);
+  assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), 'folgt dem System');
   // Fehlerseite: Kein Ziel darin darf den Teil hinter # verlieren, dort steht die Kennung einer Einladung
   let sent = '';
   i18n.run('de', () => small.sendError({ writeHead() {}, end: (x) => (sent = x) }, 503, 'Neustart'));

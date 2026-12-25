@@ -79,7 +79,6 @@ function ready() {
     if (!doc.documentElement.dataset.ready) {
       doc.documentElement.dataset.ready = '1';
       doc.documentElement.lang = document.documentElement.lang;
-      doc.documentElement.className = document.documentElement.className;
       doc.addEventListener('keydown', onKey);
       shown = '';
     }

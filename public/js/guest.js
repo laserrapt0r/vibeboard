@@ -1,12 +1,11 @@
 // Beitritt per Gastlink: Name angeben, Datenschutzhinweis bestätigen, Board öffnen
 import { T, LOCALE } from './i18n.js';
-import { existing, h, api, loadPref, applyBrand } from './util.js';
+import { existing, h, api, applyBrand } from './util.js';
 import { legalFooter, legalLinks } from './footer.js';
 
 const card = document.getElementById('guest');
 const token = location.pathname.split('/').pop();
 const ROLE = { viewer: T('anzusehen'), commenter: T('anzusehen und zu kommentieren'), contributor: T('anzusehen und eigene Beiträge zu ergänzen') };
-if (loadPref('settings', {}).dark) document.body.classList.add('dark');
 
 function brand() {
   return h('div', { class: 'auth-brand', html: '<svg viewBox="0 0 32 32" width="34" height="34"><rect x="2" y="2" width="28" height="28" rx="7" fill="#4262ff"/><rect x="8" y="8" width="9" height="9" rx="1.5" fill="#fff9b1"/><rect x="15" y="15" width="9" height="9" rx="1.5" fill="#ffcee0"/></svg><span>vibeboard</span>' });

@@ -2,12 +2,11 @@
 // nicht mit, er gelangt also in kein Zugriffsprotokoll. Aus der Adresszeile verschwindet er gleich; ob der Browser die geöffnete Adresse schon im
 // Verlauf vermerkt hat, liegt nicht in unserer Hand. Den Umweg über die Anmeldung übersteht die Kennung im Speicher dieses Tabs.
 import { T } from './i18n.js';
-import { h, append, api, loadPref, savePref, applyBrand } from './util.js';
+import { h, append, api, savePref, applyBrand } from './util.js';
 import { legalFooter } from './footer.js';
 
 const KEY = 'vibeboard.join';
 const card = document.getElementById('join');
-if (loadPref('settings', {}).dark) document.body.classList.add('dark');
 
 function takeToken() {
   const fresh = location.hash.slice(1);
@@ -49,6 +48,7 @@ async function main() {
   let me;
   try {
     me = (await api('/api/auth/me')).user;
+    globalThis.ColorScheme.adopt(me);
   } catch (e) {
     if (e.status !== 401) return show(T('Team beitreten'), h('p', { class: 'form-error', role: 'alert' }, e.message), again());
     show(T('Einladung in ein Team'), h('p', { class: 'muted' }, T('Melde dich mit deinem Konto an. Danach siehst du, um welches Team es geht, und entscheidest, ob du beitrittst.')),

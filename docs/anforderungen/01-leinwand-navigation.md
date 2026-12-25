@@ -56,6 +56,12 @@
   - Geändert in 4.15.0: Automatische Farben richten sich im dunklen Design nach der obersten Fläche unter dem Inhalt (Frame, Notiz, Form, Karte, Tabelle), auch bei Formen ohne Füllung. Frame-Titel erreichen 4,5:1. Exporte bleiben schwarz auf weiß.
   - Geändert in 4.15.0: Einpassen und das Anspringen von Elementen lassen die festen Leisten frei.
   - Geändert in 4.15.0: Im hellen Design folgen automatische Farben und Frame-Titel ebenfalls der obersten Fläche: Auf dunklen Formen ist der Text hell.
+  - Geändert in 4.56.0:
+    - Zur Wahl stehen „Automatisch“ (Standard), „Hell“ und „Dunkel“. „Automatisch“ folgt der Einstellung des Systems, auch wenn sie sich bei offener Seite ändert.
+    - Die Wahl steht im Benutzerprofil und gilt auf allen Geräten, der Browser merkt sich eine Kopie für den Seitenstart. Für Gäste und vor der Anmeldung gilt, was im Browser steht.
+    - Das Design steht vor dem ersten Zeichnen fest: Mit dem in diesem Browser gemerkten Erscheinungsbild lädt keine Seite zuerst hell, auch nicht das Vortragsfenster. Wurde die Wahl auf einem anderen Gerät geändert, gilt sie, sobald das Profil geladen ist; nach der Anmeldung mit Kennwort schon auf der ersten Seite.
+    - Kleine Hinweisseiten des Servers (etwa während eines Neustarts) folgen dem System.
+    - Wer vorher das dunkle Design eingeschaltet hatte, behält es. Einbettungen und Displays bleiben hell.
 
 ### REQ-CANVAS-007 Ansicht merken
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt

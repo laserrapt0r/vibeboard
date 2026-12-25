@@ -48,7 +48,7 @@ export const app = {
   view: { x: 0, y: 0, z: 1 },
   session: { timer: null, voting: null },
   peers: new Map(),
-  settings: loadPref('settings', { grid: true, snap: false, showAuthor: false, dark: false, hideResolved: false, smartGuides: true, wheelZoom: true }),
+  settings: loadPref('settings', { grid: true, snap: false, showAuthor: false, hideResolved: false, smartGuides: true, wheelZoom: true }),
   serverOffset: 0,
   editing: null,
   voteMode: true,
@@ -572,7 +572,7 @@ function trackSurfaces() {
 }
 
 // Entspricht --canvas in app.css
-const boardColor = () => boardBackground(app.session) || (app.settings.dark ? '#1e1f24' : '#f5f6f8');
+const boardColor = () => boardBackground(app.session) || (globalThis.ColorScheme.dark ? '#1e1f24' : '#f5f6f8');
 
 // Farbe der Flächen, die bei (x, y) unter el liegen; durch durchscheinende wirkt mit, was unter ihnen liegt. null auf dem leeren Board.
 export function fillBelow(el, x, y, base = boardColor()) {
@@ -603,7 +603,7 @@ function inkFor(el, color) {
   const fill = fillBelow(el, b.x + b.w / 2, b.y + b.h / 2);
   if (fill) return contrastText(fill);
   const own = boardBackground(app.session);
-  return own ? inkOn(own) : app.settings.dark ? '#f1f1f1' : '#1a1a1a';
+  return own ? inkOn(own) : globalThis.ColorScheme.dark ? '#f1f1f1' : '#1a1a1a';
 }
 
 // Frame-Titel stehen über dem Frame, also meist auf dem Board
@@ -612,7 +612,7 @@ const FRAME_TITLE = '#6b6b6b', FRAME_TITLE_DARK = '#a9adb5';
 function frameTitleInk(el, x, y) {
   const fill = fillBelow(el, x, y);
   const own = boardBackground(app.session);
-  if (!fill) return own ? titleInkOn(own) : app.settings.dark ? FRAME_TITLE_DARK : FRAME_TITLE;
+  if (!fill) return own ? titleInkOn(own) : globalThis.ColorScheme.dark ? FRAME_TITLE_DARK : FRAME_TITLE;
   return contrastText(fill) === '#ffffff' ? FRAME_TITLE_DARK : FRAME_TITLE;
 }
 
@@ -638,7 +638,7 @@ function renderEnv() {
     canEmbed: (url) => !!embedUrl(url),
     synced: app.syncedView,
     editingCell: app.editing && app.editing.cell,
-    labelBg: boardBackground(app.session) ? groundBelow : app.settings.dark ? '#2a2b31' : '#ffffff',
+    labelBg: boardBackground(app.session) ? groundBelow : globalThis.ColorScheme.dark ? '#2a2b31' : '#ffffff',
     colorSigns: !!app.settings.colorSigns,
     jumps: jumpBook ? (id) => jumpBook.jumps.get(id) : null,
   };
@@ -2284,7 +2284,7 @@ function editorStyle(el, ed = app.editing, text = editor.value) {
     fontFamily: el.type === 'code' ? MONO : fontOf(el) ? fontStack(fontOf(el)) : '',
     whiteSpace: el.type === 'code' ? 'pre' : '',
     tabSize: '2',
-    background: el.type === 'connector' || el.type === 'frame' ? (app.settings.dark ? '#2a2b31' : '#ffffff') : 'transparent',
+    background: el.type === 'connector' || el.type === 'frame' ? (globalThis.ColorScheme.dark ? '#2a2b31' : '#ffffff') : 'transparent',
     ...editorTransform(el, box, Math.max(box.h, textH) * z, z),
   };
 }
@@ -6800,13 +6800,7 @@ export function initCore() {
   const saved = loadPref('view.' + boardId, null);
   if (saved) app.view = saved;
   stage.dataset.tool = app.tool;
-  // Das Neon-Design aus 3.5.0 gibt es nicht mehr; wer es gewählt hatte, erhält das dunkle Design
-  if (app.settings.neon) {
-    app.settings.dark = true;
-    delete app.settings.neon;
-    savePref('settings', app.settings);
-  }
-  document.body.classList.toggle('dark', !!app.settings.dark);
+  globalThis.ColorScheme.onChange(() => rerenderAll()); // Automatische Farben hängen vom Design ab
   stage.classList.toggle('nogrid', !app.settings.grid);
   $('#cursors').classList.toggle('off', !!app.settings.hideCursors);
   applyView(true);
@@ -6831,7 +6825,6 @@ export function initCore() {
 
 export function saveSettings() {
   savePref('settings', app.settings);
-  document.body.classList.toggle('dark', !!app.settings.dark);
   stage.classList.toggle('nogrid', !app.settings.grid);
   $('#cursors').classList.toggle('off', !!app.settings.hideCursors);
   rerenderAll();

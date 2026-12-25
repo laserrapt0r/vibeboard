@@ -70,7 +70,7 @@ Tous les contenus des captures d'écran sont des données d'exemple.
 - Déplacement avec le bouton droit ou central de la souris, la barre d'espace, l'outil main ou le pavé tactile ; la molette zoome ; zoom par pincement sur les appareils tactiles
 - Mini-carte, « Tout afficher », niveaux de zoom fixes
 - Grille de points, magnétisme de la grille, repères intelligents lors du déplacement
-- Thème clair et sombre ; l'affichage est mémorisé par tableau
+- Apparence claire, sombre ou automatique (selon le système), enregistrée dans le profil ; l'affichage est mémorisé par tableau
 - **Vue de départ :** Les personnes qui modifient le tableau définissent où il s’ouvre la première fois : sur la section actuelle ou sur un cadre.
 - **Calques :** Classez le contenu dans des calques nommés, ordonnez-les et verrouillez-les pour tout le monde. Masquer un calque ne concerne que votre vue et ne protège pas l'accès ; les zones masquées sont là pour ça.
 
@@ -845,7 +845,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
   vers les webhooks configurés par les utilisateurs et vers les adresses web collées (aperçus de liens et insertion de fichiers, adresses publiques
   uniquement) et vers Pixabay pour la recherche d'images, ainsi que vers les serveurs Nextcloud et WebDAV et le service d’IA enregistrés par l’administration. Si des hôtes sont autorisés pour les contenus intégrés, le navigateur s'y connecte directement, mais seulement après un clic.
-- Dans le navigateur, vibeboard ne stocke que des paramètres d'affichage (zoom, thème sombre, options d'outils) dans le `localStorage` ;
+- Dans le navigateur, vibeboard ne stocke que des paramètres d'affichage (zoom, une copie de l'apparence choisie, options d'outils) dans le `localStorage` ;
   le service worker de l'application installable conserve l'interface et les scripts pour le mode hors ligne (pas de données de tableaux).
 - Le dépôt ne contient aucune donnée d'utilisateurs : `data/`, `.env` et les fichiers de base de données sont exclus dans `.gitignore`.
 

@@ -1,10 +1,9 @@
 // Öffentliche Seite für Impressum bzw. Datenschutzerklärung
 import { T, LOCALE } from './i18n.js';
-import { h, api, loadPref } from './util.js';
+import { h, api } from './util.js';
 import { renderMarkdown } from './markdown.js';
 import { legalFooter } from './footer.js';
 
-if (loadPref('settings', {}).dark) document.body.classList.add('dark');
 
 const kind = location.pathname.slice(1); // impressum | datenschutz
 const box = document.getElementById('legal');
