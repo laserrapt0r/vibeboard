@@ -4,6 +4,37 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.1] – 2026-12-25
+
+Ergebnis einer Suche nach falschen Ergebnissen: Rechnen, Zählen, Umwandeln und Zeichnen im ganzen Code.
+
+### Geändert
+- **Kartenfelder „Zahl“** lesen Eingaben wie Tabellen: „1.234“ und „1,234“ sind tausendzweihundertvierunddreißig, „1.234,50“ bleibt erhalten.
+- **Prüfungen:** Die Erinnerung an eine Frist kommt erst, wenn der Tag in jeder Zeitzone vorbei ist.
+- Linien an Sprechblasen, Wolke, Paket und Dokument enden an der Form statt an ihrem Rahmen.
+- Diagramm aus Text: `autonumber` gilt ab seiner Zeile und beachtet Startwert, Schritt und `off`.
+- Organigramm aus CSV: Eine doppelte ID wird abgelehnt, sobald jemand an sie berichtet.
+
+### Behoben
+- **Formeln:** Leere Zellen gelten im Vergleich mit Zahlen als Null. `=0,1+0,2=0,3` ist wahr, lange Summen haben keinen Rest. Σ rechnet eine Jahreszahl in der Kopfzeile nicht mit.
+- **Tabellen aus Dateien:** Werte mit genau drei Nachkommastellen (1,085) werden nicht mehr tausendfach gelesen, auch nicht nach dem CSV-Export. Halbe Werte werden kaufmännisch gerundet, das Trennzeichen von CSV-Dateien wird sicherer erkannt.
+- **Diagramme:** Fehlende Werte sind Lücken statt Null, Datumsspalten zählen nicht als Zahlen. Torten haben unterscheidbare Farben und nennen, was fehlt.
+- **Kartenimport:** Der eigene CSV-Export lässt sich wieder einlesen, „juin“ ist Juni, und bei mehrdeutigen Daten wird nicht mehr geraten: Was fehlt, nennt der Dialog.
+- **Karten:** Story Points mit Komma zählen in jeder Summe mit, die Fälligkeit erledigter Karten ist auf dem Board nicht mehr rot.
+- **Frames** nehmen beim Verschieben, Kopieren und im PowerPoint-Export auch Pfeile mit, die nur an einem Ende angedockt sind und im Frame enden.
+- **Anordnen:** Ausrichten, Verteilen, Lückenlos und Raster halten Gruppen und Frames zusammen und nehmen Linien samt Knickpunkten mit. Gedrehtes zählt mit seiner sichtbaren Größe, flache Striche springen beim Ändern der Größe nicht mehr.
+- **PowerPoint-Export:** Folien tragen die Farbe ihres Frames; Swimlanes, Zellformate und Zeilenhöhen kommen mit, Linienstärken folgen dem Maßstab.
+- **PowerPoint-Import:** Folienhintergrund, Füllung von Textfeldern, Bildzuschnitt, Formen, Strichstärke, Deckkraft und geerbte Schriftgrößen werden übernommen; gedrehte Gruppen und Linien liegen richtig. Der Dialog nennt Vereinfachtes.
+- **Visio-Export:** Swimlanes kommen mit. **draw.io-Import:** Zeilen kleben nicht mehr zusammen; negative Koordinaten, ausgeblendete Ebenen und Ausrichtung werden beachtet.
+- **Dokumente und Rechtstexte:** Nummern am Absatzanfang bleiben, wie sie geschrieben sind, leere Listenpunkte bleiben erhalten.
+- **Diagramm aus Text:** Verbindungen zu einer Gruppe enden an ihrem Rahmen.
+- **Meine Aufgaben:** Bei sehr vielen Karten fehlen keine offenen mehr zugunsten erledigter, eine Kürzung wird genannt.
+- **Aktivität:** keine Lücke mehr nach vielen neuen Einträgen; der Hinweis zählt alle Änderungen seit dem letzten Besuch.
+- **Erwähnungen:** „@Anna Müller“ benachrichtigt nicht mehr auch Anna. Die Zahl an der Glocke enthält keine Hinweise mehr, die sich nicht anzeigen lassen.
+- **Retro:** Die Zusammenfassung nennt den Tag der Retro, der Verlauf die neuesten Umfragen.
+- **Administration:** Beim Blättern geht kein Eintrag verloren, der Arbeitsspeicher des Containers zählt freigebbaren Dateipuffer nicht mit.
+- Umlaute stehen in Namenslisten nicht mehr hinter Z, die Startseite rechnet Tage in der eigenen Zeitzone.
+
 ## [4.56.0] – 2026-12-25
 
 ### Hinzugefügt
