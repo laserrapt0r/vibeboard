@@ -677,11 +677,12 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
   docker compose run --rm app node lib/restore.js                            # Sicherungen vor Upgrades auflisten
   docker compose run --rm app node lib/restore.js FILE.dump                  # eine davon zurückspielen
   docker compose run --rm -T app node lib/restore.js - < backup.sql          # oder eine eigene Sicherung
-  docker compose up -d
+  docker compose up -d                                                       # wieder starten, außer es geht zurück zu einer älteren Version
   ```
 
   Beide Formate von `pg_dump` gehen. Ist die Datei unvollständig oder scheitert ein Schritt, bleibt die Datenbank, wie sie war.
-  Willst du zu einer älteren Version zurück, spiele die Sicherung zuerst mit der neuen zurück und starte danach die ältere
+  Alter und neuer Stand brauchen gleichzeitig Platz auf der Platte. Willst du zu einer älteren Version zurück, spiele die Sicherung
+  zuerst mit der neuen zurück und starte dann stattdessen die ältere
   (`git checkout`, dann `docker compose up -d --build`). Kubernetes: siehe [deploy/](deploy/).
   Versionen vor 4.50.0 können verschlüsselte Zugangsdaten nicht lesen: Zurück geht es nur mit der Sicherung von vor dem Upgrade. Sie
   enthält die Zugangsdaten im Klartext.

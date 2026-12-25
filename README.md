@@ -672,11 +672,12 @@ The interface, templates, error messages and emails are available in English, Ge
   docker compose run --rm app node lib/restore.js                            # list backups made before upgrades
   docker compose run --rm app node lib/restore.js FILE.dump                  # restore one of them
   docker compose run --rm -T app node lib/restore.js - < backup.sql          # or a backup of your own
-  docker compose up -d
+  docker compose up -d                                                       # start again, unless you go back to an older version
   ```
 
   Both `pg_dump` formats work. If the file is incomplete or a step fails, the database stays as it was.
-  To go back to an older version, restore the backup with the new version first, then start the older one
+  The old and the new state need disk space at the same time. To go back to an older version, restore the backup with the new version
+  first, then start the older one instead
   (`git checkout`, then `docker compose up -d --build`). Kubernetes: see [deploy/](deploy/).
   Versions before 4.50.0 can’t read encrypted credentials: to go back, restore the backup made before the upgrade. That backup contains
   the credentials in plain text.

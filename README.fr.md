@@ -686,11 +686,12 @@ L'interface, les modèles, les messages d'erreur et les e-mails existent en angl
   docker compose run --rm app node lib/restore.js                            # lister les sauvegardes avant mise à jour
   docker compose run --rm app node lib/restore.js FILE.dump                  # restaurer l'une d'elles
   docker compose run --rm -T app node lib/restore.js - < backup.sql          # ou votre propre sauvegarde
-  docker compose up -d
+  docker compose up -d                                                       # redémarrer, sauf pour revenir à une version antérieure
   ```
 
   Les deux formats de `pg_dump` conviennent. Si le fichier est incomplet ou si une étape échoue, la base de données reste inchangée.
-  Pour revenir à une version antérieure, restaurez d'abord la sauvegarde avec la nouvelle version, puis démarrez l'ancienne
+  L'ancien et le nouvel état occupent le disque en même temps. Pour revenir à une version antérieure, restaurez d'abord la sauvegarde
+  avec la nouvelle version, puis démarrez à la place l'ancienne
   (`git checkout`, puis `docker compose up -d --build`). Kubernetes : voir [deploy/](deploy/).
   Les versions antérieures à 4.50.0 ne peuvent pas lire les identifiants chiffrés : pour revenir en arrière, restaurez la sauvegarde faite
   avant la mise à jour. Elle contient les identifiants en clair.

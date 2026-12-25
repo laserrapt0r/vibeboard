@@ -39,6 +39,12 @@ spec:
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef: { name: {{ include "vibeboard.secretName" . }}, key: postgres-password }
+            # "helm rollback" can bring this Job back: by then it must not replace anything
+            - name: RESTORE_UNTIL
+              value: {{ add (now | unixEpoch) 3600 | quote }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           securityContext:

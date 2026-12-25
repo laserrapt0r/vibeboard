@@ -98,15 +98,16 @@ kubectl -n vibeboard cp backup.sql <pod>:/backups/backup.sql          # only for
 
 # Stops the app and restores the file
 helm upgrade board deploy/helm/vibeboard -n vibeboard --reuse-values --set restore.file=backup.sql
-kubectl -n vibeboard get jobs                                         # wait until board-vibeboard-restore-… is complete
-kubectl -n vibeboard logs -l job-name=<job>
+kubectl -n vibeboard get jobs                                         # board-vibeboard-restore-…, complete or failed
+kubectl -n vibeboard logs job/<job>                                   # says whether it worked and why not
 
 # Starts the app again. To return to an older version, use its chart and image here.
 helm upgrade board deploy/helm/vibeboard -n vibeboard --reuse-values --set restore.file=
 ```
 
 Both `pg_dump` formats work (custom and plain SQL). Everything happens in one transaction: if the file is incomplete or a step
-fails, the database stays as it was. Keep `credentials-key` with your backups: without it, stored passwords for other services
+fails, the database stays as it was. The database volume needs room for the old and the new state at the same time. Don't use
+`helm rollback` to return to the revision that restored: the Job refuses to run again after one hour, but not before. Keep `credentials-key` with your backups: without it, stored passwords for other services
 can't be read.
 
 Don't change the major version of `postgres.image.tag` on an existing database: PostgreSQL can't read a data directory of an older

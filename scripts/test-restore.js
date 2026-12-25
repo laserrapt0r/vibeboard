@@ -30,7 +30,9 @@ const check = (ok, text) => {
 const dump = (...args) => execFileSync('pg_dump', [...args, `--dbname=${url}`], { maxBuffer: 1 << 28 });
 // Aufbau ohne die Zeilen, die bei jedem Lauf anders sind
 const structure = () => dump('--schema-only', '--no-owner').toString().split('\n').filter((l) => !/^\\(un)?restrict /.test(l)).join('\n');
-const restore = (name, input) => spawnSync(process.execPath, ['lib/restore.js', name], { cwd: root, input, encoding: 'utf8', env: { ...process.env, BACKUP_DIR: dir }, timeout: 60000 });
+const start = (args, input, env) => spawnSync(process.execPath, args, { cwd: root, input, encoding: 'utf8', env: { ...process.env, BACKUP_DIR: dir, ...env }, timeout: 90000 });
+// Ohne die lange Wartezeit, ob die Anwendung wirklich ruht. Der erste erfolgreiche Lauf geht über den Befehl der Anleitung.
+const restore = (name, input, env) => start(['-e', `require('./lib/restore').run(process.argv[1], { quietMs: 1500 })`, name], input, env);
 
 // Eigener Pool je Abfrage: Beim Zurückspielen darf keine Verbindung offen sein
 async function withDb(fn) {
@@ -80,6 +82,8 @@ const quiet = { log: () => {} };
   await refused(restore('-', plain.subarray(0, Math.floor(plain.length * 0.7))), 'Halbe Klartext-Sicherung: abgelehnt, Datenbank unverändert');
   await refused(restore('-', Buffer.from('-- Notiz\nSELECT 1;\n')), 'Keine Sicherung: abgelehnt, Datenbank unverändert');
   await refused(restore('-', Buffer.from('CREATE TABLE fremd (id int);\n\n-- PostgreSQL database dump complete\n\n')), 'Sicherung von etwas anderem: abgelehnt, Datenbank unverändert');
+  await refused(restore('-', dump('--schema-only')), 'Sicherung ohne Daten: abgelehnt, Datenbank unverändert');
+  await refused(restore('alt.dump', undefined, { RESTORE_UNTIL: '1' }), 'Abgelaufener Auftrag: abgelehnt, Datenbank unverändert');
   const busy = await withDb(async (p) => {
     await p.query('SELECT 1');
     return restore('alt.dump');
@@ -87,12 +91,12 @@ const quiet = { log: () => {} };
   await refused(busy, 'Laufende Anwendung: abgelehnt, Datenbank unverändert');
 
   for (const [text, run] of [
-    ['Sicherung vor dem Upgrade', () => restore('alt.dump')],
+    ['Sicherung vor dem Upgrade', () => start(['lib/restore.js', 'alt.dump'], undefined, { LOG_LEVEL: 'error' })],
     ['Dieselbe über die Standardeingabe', () => restore('-', whole)],
     ['Klartext-Sicherung', () => restore('-', plain)],
   ]) {
     const r = run();
-    check(r.status === 0, `${text}: eingespielt${r.status === 0 ? '' : `, Ende mit ${r.status}\n${r.stdout}${r.stderr}`}`);
+    check(r.status === 0 && /kann wieder starten/.test(r.stdout), `${text}: eingespielt${/kann wieder starten/.test(r.stdout) ? '' : ' (ohne Meldung)'}${r.status === 0 ? '' : `, Ende mit ${r.status}\n${r.stdout}${r.stderr}`}`);
     check((await state()) === before, `${text}: Inhalt wie beim Sichern`);
     check(structure() === shape, `${text}: Aufbau wie beim Sichern, nichts Neueres übrig`);
     await upgrade(); // Das nächste Upgrade gelingt wieder

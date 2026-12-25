@@ -683,11 +683,12 @@ La interfaz, las plantillas, los mensajes de error y los correos electrónicos e
   docker compose run --rm app node lib/restore.js                            # ver las copias previas a actualizaciones
   docker compose run --rm app node lib/restore.js FILE.dump                  # restaurar una de ellas
   docker compose run --rm -T app node lib/restore.js - < backup.sql          # o una copia propia
-  docker compose up -d
+  docker compose up -d                                                       # iniciar de nuevo, salvo para volver a una versión anterior
   ```
 
   Sirven los dos formatos de `pg_dump`. Si el archivo está incompleto o falla un paso, la base de datos queda como estaba.
-  Para volver a una versión anterior, restaura primero la copia con la nueva y después inicia la anterior
+  El estado antiguo y el nuevo ocupan espacio en disco a la vez. Para volver a una versión anterior, restaura primero la copia con la
+  nueva y después inicia en su lugar la anterior
   (`git checkout` y luego `docker compose up -d --build`). Kubernetes: véase [deploy/](deploy/).
   Las versiones anteriores a la 4.50.0 no pueden leer credenciales cifradas: para volver atrás, restaura la copia anterior a la
   actualización. Esa copia contiene las credenciales sin cifrar.
