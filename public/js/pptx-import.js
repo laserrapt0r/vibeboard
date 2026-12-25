@@ -201,21 +201,22 @@ function placeholders(doc) {
   return map;
 }
 
-// Was Layout und Master zum Platzhalter einer Folie sagen, das Nähere zuerst
+// Was Layout und Master zum Platzhalter einer Folie sagen: { from (das Nähere zuerst), type (Art) }. Die Nummer (idx) verbindet nur Folie und Layout, im
+// Master zählt die Art: Dort trägt etwa das Datum die Nummer, die im Layout der zweite Inhalt hat.
+const PARENT = { ctrTitle: 'title', title: 'title', dt: 'dt', ftr: 'ftr', sldNum: 'sldNum' };
 function inherited(sp, { layout, master }) {
   const ph = q(sp, 'p', 'ph');
-  if (!ph) return [];
-  const type = ph.getAttribute('type');
-  const idx = ph.getAttribute('idx');
-  const keys = [type && idx === null ? '' : 'idx:' + idx, 'type:' + type, type === 'ctrTitle' ? 'type:title' : '', type === 'subTitle' ? 'type:body' : ''];
-  return [layout, master].flatMap((m) => keys.filter((k) => m.has(k)).map((k) => m.get(k)));
+  if (!ph) return { from: [], type: null };
+  const own = ph.getAttribute('type'), idx = ph.getAttribute('idx');
+  const near = (own && idx === null ? null : layout.get('idx:' + idx)) || layout.get('type:' + own) || layout.get('type:' + { ctrTitle: 'title', subTitle: 'body' }[own]);
+  const type = PARENT[own || near?.type] || 'body';
+  return { from: [near, master.get('type:' + type)].filter(Boolean), type };
 }
 
 // Schriftgröße in Punkten für Text ohne eigene Angabe, wie PowerPoint sie sucht: Form, Layout, Master, Vorgabe der Datei
-function sizesOf(node, from, ctx) {
-  const ph = q(node, 'p', 'ph'), type = ph && (ph.getAttribute('type') || from.find((e) => e.type)?.type || 'body');
-  const kind = !ph ? '' : /title$/i.test(type) && type !== 'subTitle' ? 'titleStyle' : ['dt', 'ftr', 'sldNum'].includes(type) ? 'otherStyle' : 'bodyStyle';
-  const chain = [child(child(node, 'txBody'), 'lstStyle'), ...from.map((e) => e.style), kind ? child(ctx.txStyles, kind) : ctx.defaults];
+function sizesOf(node, { from, type }, ctx) {
+  const styles = type === 'title' ? 'titleStyle' : type === 'body' ? 'bodyStyle' : 'otherStyle';
+  const chain = [child(child(node, 'txBody'), 'lstStyle'), ...from.map((e) => e.style), type ? child(ctx.txStyles, styles) : ctx.defaults];
   return (level) => {
     for (const list of chain) {
       const sz = +child(child(list, `lvl${level + 1}pPr`), 'defRPr')?.getAttribute('sz');
@@ -290,20 +291,33 @@ const dashOf = (ln) => {
 const widthOf = (ln) => (ln?.getAttribute('w') ? Math.max(0.5, Math.round(+ln.getAttribute('w') / EMU * 10) / 10) || 2 : 2);
 const opacity = (alpha) => (alpha < 1 ? { opacity: Math.round(alpha * 100) / 100 } : {});
 
-// Füllung und Linie einer Form. Was das Board nicht kennt, wird einfarbig und gezählt.
-function lookOf(node, spPr, ctx) {
-  const read = (from, ref) => {
-    if (from && child(from, 'noFill')) return { alpha: 1 };
-    const flat = solid(from), alpha = from ? alphaIn(from) : 1;
-    if (flat) return alpha < 0.01 ? { alpha: 1 } : { color: flat, alpha };
-    const odd = from && ['gradFill', 'pattFill', 'blipFill', 'grpFill'].some((k) => child(from, k));
-    if (odd) ctx.skipped.fills++;
-    return { color: (from && mixed(from)) || styled(node, ref), alpha: 1 };
-  };
-  const ln = child(spPr, 'ln'), fill = read(spPr, 'fillRef'), line = read(ln, 'lnRef');
+// Farbe und Deckkraft aus einer Fläche oder Linie, sonst aus dem Stil der Form. Was das Board nicht kennt, wird einfarbig und gezählt.
+function paint(from, node, ref, ctx) {
+  if (from && child(from, 'noFill')) return { alpha: 1, none: true };
+  const flat = solid(from), alpha = from ? alphaIn(from) : 1;
+  if (flat) return alpha < 0.01 ? { alpha: 1, none: true } : { color: flat, alpha };
+  const odd = from && ['gradFill', 'pattFill', 'blipFill', 'grpFill'].some((k) => child(from, k));
+  if (odd) ctx.skipped.fills++;
+  return { color: (from && mixed(from)) || styled(node, ref), alpha: 1 };
+}
+
+function lineOf(node, spPr, ctx) {
+  const ln = child(spPr, 'ln'), line = paint(ln, node, 'lnRef', ctx);
   // Eine Linie in unlesbarer Farbe bleibt eine Linie
-  if (!line.color && ln && kids(ln).some((c) => c.localName.endsWith('Fill') && c.localName !== 'noFill')) line.color = '#1a1a1a';
-  return { ln, fill: fill.color, line: line.color, alpha: fill.color ? fill.alpha : line.alpha };
+  if (!line.color && !line.none && ln && kids(ln).some((c) => c.localName.endsWith('Fill'))) line.color = '#1a1a1a';
+  return { ...line, ln };
+}
+
+function lookOf(node, spPr, ctx) {
+  const fill = paint(spPr, node, 'fillRef', ctx), line = lineOf(node, spPr, ctx);
+  return { ln: line.ln, fill: fill.color, line: line.color, alpha: fill.color ? fill.alpha : line.alpha };
+}
+
+// Eckenradius der Vorlage „roundRect“ in einem Kasten; fallback: Anteil ohne eigene Angabe
+function radiusOf(prst, b, fallback = null) {
+  if (prst?.getAttribute('prst') !== 'roundRect') return {};
+  const own = +/^val (\d+)$/.exec(q(prst, 'a', 'gd')?.getAttribute('fmla'))?.[1] / 1e5, share = own >= 0 ? own : fallback;
+  return share === null ? {} : { radius: Math.round(Math.min(0.5, share) * Math.min(b.w, b.h) * 10) / 10 };
 }
 
 // Zuschnitt eines Bildes. Negative Werte heißen: Das Bild ist kleiner als sein Rahmen, dann schrumpft der Kasten.
@@ -341,7 +355,7 @@ async function readShapes(zip, tree, map, ctx, tx) {
     const kind = bare ? 'cxnSp' : node.localName; // Linien gibt es auch als Form
     if (kind === 'sp') {
       const spPr = child(node, 'spPr'), from = inherited(node, ctx);
-      const box = xfrmOf(spPr) || from.find((e) => e.box)?.box;
+      const box = xfrmOf(spPr) || from.from.find((e) => e.box)?.box;
       const t = textOf(child(node, 'txBody'), map, sizesOf(node, from, ctx));
       // Platzhalter, die niemand ausgefüllt hat, zeigt auch PowerPoint nicht
       const blank = !t.text && !!q(node, 'p', 'ph');
@@ -367,14 +381,14 @@ async function readShapes(zip, tree, map, ctx, tx) {
       // Auf den Kopf gestellte Formen stellen in PowerPoint auch ihren Text auf den Kopf
       const { shape, rotation: deg, ok } = orient(GEOM.get(geom) || 'rect', turn, { flipH, flipV: box.flipV, text: t.text ? own : null });
       if (!ok) ctx.skipped.turns++;
-      const at = place(box, tx), round = geom === 'roundRect' ? +/^val (\d+)$/.exec(q(prst, 'a', 'gd')?.getAttribute('fmla'))?.[1] : NaN;
+      const at = place(box, tx);
       const valign = { t: 'top', b: 'bottom', ctr: undefined }[child(child(node, 'txBody'), 'bodyPr')?.getAttribute('anchor') || (field ? 't' : 'ctr')];
       out.push({
         id: uid(), type: 'shape', shape, ...at, text: t.text, fontSize, bold: t.bold || undefined, textColor: t.color, align: t.align || (field ? 'left' : undefined), valign,
-        fill: fill || 'transparent', stroke: line || 'transparent', strokeWidth: widthOf(line && ln), ...(round >= 0 ? { radius: Math.round((round / 1e5) * Math.min(at.w, at.h) * 10) / 10 } : {}), ...dashOf(ln), ...opacity(alpha), ...t.extra, ...rotation(deg),
+        fill: fill || 'transparent', stroke: line || 'transparent', strokeWidth: widthOf(line && ln), ...radiusOf(prst, at), ...dashOf(ln), ...opacity(alpha), ...t.extra, ...rotation(deg),
       });
     } else if (kind === 'pic') {
-      const spPr = child(node, 'spPr'), whole = xfrmOf(spPr) || inherited(node, ctx).find((e) => e.box)?.box;
+      const spPr = child(node, 'spPr'), whole = xfrmOf(spPr) || inherited(node, ctx).from.find((e) => e.box)?.box;
       if (!whole) {
         ctx.skipped.images++;
         continue;
@@ -385,18 +399,23 @@ async function readShapes(zip, tree, map, ctx, tx) {
         ctx.skipped.images++;
         continue;
       }
-      const { box, crop } = cropped(node, whole), geom = child(spPr, 'prstGeom')?.getAttribute('prst') || 'rect';
+      const { box, crop } = cropped(node, whole), prst = child(spPr, 'prstGeom'), geom = prst?.getAttribute('prst') || (child(spPr, 'custGeom') ? 'custom' : 'rect'), at = place(box, tx);
       if (box.flipH !== (tx.flip !== box.flipV)) ctx.skipped.turns++; // Bilder spiegelt das Board nicht
-      if (geom !== 'rect' && geom !== 'ellipse') ctx.skipped.shapes++;
-      out.push({ id: uid(), type: 'image', ...place(box, tx), src, crop, ...(geom === 'ellipse' ? { mask: 'circle' } : {}), ...opacity(+child(blip, 'alphaModFix')?.getAttribute('amt') / 1e5 || 1), ...rotation(turnOf(box, tx, ctx) + (box.flipV ? 180 : 0)) });
+      if (!['rect', 'roundRect', 'ellipse'].includes(geom)) ctx.skipped.outlines++;
+      out.push({ id: uid(), type: 'image', ...at, src, crop, ...radiusOf(prst, at, 0.16667), ...(geom === 'ellipse' ? { mask: 'circle' } : {}), ...opacity(+child(blip, 'alphaModFix')?.getAttribute('amt') / 1e5 || 1), ...rotation(turnOf(box, tx, ctx) + (box.flipV ? 180 : 0)) });
     } else if (kind === 'cxnSp') {
       const spPr = child(node, 'spPr'), box = xfrmOf(spPr);
       if (!box) {
         ctx.skipped.other++;
         continue;
       }
-      const ln = child(spPr, 'ln'), { points, curved } = pathOf(child(spPr, 'prstGeom'), box, tx);
-      out.push({ id: uid(), type: 'connector', from: points[0], to: points.at(-1), ...(points.length > 2 ? { waypoints: points.slice(1, -1) } : {}), routing: curved ? 'curve' : 'straight', stroke: solid(ln) || styled(node, 'lnRef') || '#1a1a1a', strokeWidth: widthOf(ln), arrowEnd: headOf(ln, 'tailEnd') || false, ...(headOf(ln, 'headEnd') ? { arrowStart: headOf(ln, 'headEnd') } : {}), ...dashOf(ln) });
+      const { ln, color, none } = lineOf(node, spPr, ctx);
+      if (none) {
+        ctx.skipped.other++;
+        continue;
+      }
+      const { points, curved } = pathOf(child(spPr, 'prstGeom'), box, tx);
+      out.push({ id: uid(), type: 'connector', from: points[0], to: points.at(-1), ...(points.length > 2 ? { waypoints: points.slice(1, -1) } : {}), routing: curved ? 'curve' : 'straight', stroke: color || '#1a1a1a', strokeWidth: widthOf(ln), arrowEnd: headOf(ln, 'tailEnd') || false, ...(headOf(ln, 'headEnd') ? { arrowStart: headOf(ln, 'headEnd') } : {}), ...dashOf(ln) });
     } else if (kind === 'graphicFrame') {
       const tbl = q(node, 'a', 'tbl');
       const x = child(node, 'xfrm');
@@ -475,7 +494,7 @@ async function readSlides(zip) {
   const size = q(pres, 'p', 'sldSz');
   const w = (+size?.getAttribute('cx') || 9144000) / EMU, h = (+size?.getAttribute('cy') || 6858000) / EMU;
   const presRels = await rels(zip, presPath);
-  const skipped = { slides: 0, images: 0, speakerNotes: 0, backgrounds: 0, shapes: 0, turns: 0, fills: 0, other: 0 };
+  const skipped = { slides: 0, images: 0, speakerNotes: 0, backgrounds: 0, shapes: 0, outlines: 0, turns: 0, fills: 0, other: 0 };
   const defaults = child(pres.documentElement, 'defaultTextStyle');
   const out = [];
   const pictures = new Map(), room = { left: MAX_PICTURES }, layouts = new Map();
