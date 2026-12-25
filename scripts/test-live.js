@@ -662,7 +662,7 @@ async function open(port, b, user, raw) {
     settings.get = async () => values;
     settings.mailConfigured = async () => true;
     nodemailer.createTransport = (o) => ({ sendMail: async (m) => (sent.push({ ...m, transport: o }), { messageId: 'x' }) });
-    webhooks.forTeam = (team, event, msg) => hooked.push(msg);
+    webhooks.forTeam = (team, event, say) => hooked.push(require('../lib/i18n').run('de', say));
     const x = await serve(), b = board();
     const chef = person(71, 'Chefin Clara', 'owner');
     const all = [{ id: 71, email: 'clara@mail.test', locale: 'de', notify_email: true }, { id: 72, email: 'ohne@mail.test', locale: 'de', notify_email: false },
@@ -725,7 +725,22 @@ async function open(port, b, user, raw) {
     for (const o of [{ security: 'none' }, { rejectUnauthorized: false }, { host: 'anders.test' }]) assert.strictEqual((await probe(o)).status, 400, JSON.stringify(o));
     assert.strictEqual(sent.length, 1);
     assert.strictEqual((await probe({ security: 'none', pass: 'neu' })).status, 200, 'mit eingegebenem Kennwort geht alles');
+    // Scheitert der Versand, steht der Grund in der Antwort, und kein Proxy ersetzt sie
+    nodemailer.createTransport = () => ({ sendMail: async () => { throw new Error('535 Anmeldung abgelehnt'); } });
+    const refused = await probe({});
+    assert.ok(refused.status === 424 && /^Versand fehlgeschlagen: .*535 Anmeldung abgelehnt/.test(refused.body.error), JSON.stringify(refused));
     server.close();
+
+    // Fehler ab 500: Nur Text, den jemand für Menschen geschrieben hat, geht hinaus
+    const { failure, HttpError } = require('../lib/http'), { run } = require('../lib/i18n');
+    const told = 'Das Board ließ sich gerade nicht speichern und darum nicht kopieren. Bitte versuche es gleich noch einmal.';
+    run('de', () => {
+      assert.deepStrictEqual(failure(new HttpError(503, told, 'busy'), 'r1'), { error: told, code: 'busy', requestId: 'r1' });
+      for (const e of [new TypeError('x of undefined'), Object.assign(new Error('SELECT geheim'), { code: '42P01' }), Object.assign(new Error('10.0.0.7:5432'), { status: 503 })]) assert.deepStrictEqual(failure(e, 'r1'), { error: 'Interner Serverfehler', requestId: 'r1' });
+      assert.deepStrictEqual(failure(Object.assign(new Error('Nicht gefunden'), { status: 404 }), 'r1'), { error: 'Nicht gefunden' });
+    });
+    assert.notStrictEqual(run('en', () => failure(new HttpError(503, told), 'r1')).error, told, 'übersetzt');
+    assert.ok(require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8').includes('failure(e, reqId)'));
     fake.rows = NONE;
     x.server.close();
   }

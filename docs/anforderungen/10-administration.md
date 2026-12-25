@@ -72,6 +72,7 @@
   - Testmail mit den Formularwerten auch vor dem Speichern; das gespeicherte Kennwort wird nur an den gespeicherten Server gesendet.
   - Das gespeicherte Kennwort wird nie an den Browser zurückgegeben.
   - Geändert in 4.55.4: Auch eine geänderte Verschlüsselung oder Zertifikatsprüfung verlangt für die Testmail das Kennwort erneut. Dasselbe gilt beim Speichern: Neue Angaben zu Server, Port, Benutzer, Verschlüsselung oder Zertifikatsprüfung brauchen das Kennwort neu, oder das gespeicherte wird entfernt.
+  - Geändert in 4.55.5: Scheitert die Testmail, nennt die Meldung den Grund des Mailservers.
 
 ### REQ-ADMIN-007 Boards
 - **Seit:** 2.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -161,6 +162,7 @@
   - Ein gelöschtes Paket hinterlässt auf Boards Platzhalter mit „Symbol fehlt“, ohne Fehler. Eine Änderung am Paket gilt nach dem nächsten Laden.
   - Ein Element trägt nur den Namen `cu-<Paket>-<Nummer>`. Der Server entfernt mitgeschickte Zeichnungen.
   - Geändert in 4.55.5: Scheitert das Hochladen, füllt „Importieren“ dasselbe Paket weiter, statt ein zweites anzulegen. Das gilt auch für eigene Formen.
+  - Geändert in 4.55.5: Die Nummer eines gelöschten Symbols wird nicht wieder vergeben. Boards zeigen dafür „Symbol fehlt“, nie ein anderes Symbol.
 
 ### REQ-ADMIN-015 Öffentliche API verwalten
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

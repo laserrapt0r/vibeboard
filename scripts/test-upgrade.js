@@ -539,6 +539,14 @@ const SEEDS = {
     is((await one(`INSERT INTO board_versions (board_id, name, data) VALUES ('b1', 'Neu 46', '[{"id":"x","fileId":"n1"},{"id":"y","fileId":"n1"},{"id":"z","fileId":"n2"},{"id":"q","fileId":7}]') RETURNING file_ids`)).file_ids.sort().join() === 'n1,n2', 'Dateien einer neuen Version');
     is((await one(`INSERT INTO board_versions (board_id, name, data) VALUES ('b1', 'Neu 46', '[]') RETURNING file_ids`)).file_ids.length === 0, 'Version ohne Dateien');
     await c.query(`DELETE FROM board_versions WHERE name IN ('Mit Datei', 'Neu 46')`);
+    // Bestand für 47: Paket mit Lücke und leeres Paket
+    await c.query(`INSERT INTO shape_packs (id, name) VALUES ('p47luecke', 'Mit Lücke'), ('p47leer', 'Leer')`);
+    await c.query(`INSERT INTO shape_pack_icons (pack_id, n, name, drawing) VALUES ('p47luecke', 1, 'Eins', '{}'), ('p47luecke', 40, 'Vierzig', '{}')`);
+  },
+  47: async (c) => {
+    const next = Object.fromEntries((await c.query('SELECT id, next_n FROM shape_packs')).rows.map((r) => [r.id, r.next_n]));
+    if (next.p47luecke !== 41 || next.p47leer !== 0 || next.abc123 !== 1) throw new Error(`Formenpakete: nächste Nummer ${JSON.stringify(next)}`);
+    await c.query(`DELETE FROM shape_packs WHERE id LIKE 'p47%'`);
   },
 };
 

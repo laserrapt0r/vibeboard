@@ -16,7 +16,7 @@ const setup = require('./lib/setup');
 const versions = require('./lib/version');
 const createShutdown = require('./lib/shutdown');
 const { Router } = require('./lib/router');
-const { isConnectionError, HttpError, bodyDeadline, releaseBody, watchReceiver, BODY_LIMITS, json, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps, requestHost } = require('./lib/http');
+const { isConnectionError, HttpError, bodyDeadline, releaseBody, watchReceiver, BODY_LIMITS, json, failure, redirect, serveFile, pipeFile, serveStatic, serveVersioned, isHttps, requestHost } = require('./lib/http');
 const pkg = require('./package.json');
 const settings = require('./lib/settings');
 const legalHold = require('./lib/legal-hold');
@@ -258,7 +258,7 @@ async function handle(req, res, reqId) {
     else httpLog.error('Unerwarteter Fehler bei der Anfrage', { method: req.method, path: pathname, err: e });
     if (!res.headersSent && smallPage.wanted(req)) return smallPage.sendError(res, e.status || 500, i18n.tr(e.status && e.status < 500 ? e.message : 'Interner Serverfehler'));
     // Die Request-ID hilft, eine Fehlermeldung im Protokoll wiederzufinden
-    if (!res.headersSent) json(res, e.status || 500, e.status && e.status < 500 ? { error: i18n.tr(e.message), ...(e.code ? { code: e.code } : {}) } : { error: i18n.tr('Interner Serverfehler'), requestId: reqId }, { ...([408, 413].includes(e.status) ? { Connection: 'close' } : {}), ...(e.status === 429 && e.retryAfter ? { 'Retry-After': String(e.retryAfter) } : {}) });
+    if (!res.headersSent) json(res, e.status || 500, failure(e, reqId), { ...([408, 413].includes(e.status) ? { Connection: 'close' } : {}), ...(e.status === 429 && e.retryAfter ? { 'Retry-After': String(e.retryAfter) } : {}) });
     else res.end();
   } finally {
     releaseBody(req); // Erst jetzt arbeitet niemand mehr mit dem Inhalt
