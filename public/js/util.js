@@ -113,8 +113,8 @@ function applyDesign(d) {
   if (accent) {
     const root = document.documentElement.style;
     root.setProperty('--accent', accent);
-    root.setProperty('--accent-soft', `rgba(${shades(accent).join(', ')}, 0.12)`);
-    root.setProperty('--accent-text', readableAccent(accent));
+    root.setProperty('--accent-soft-light', `rgba(${shades(accent).join(', ')}, 0.12)`);
+    root.setProperty('--accent-text-light', readableAccent(accent));
     root.setProperty('--on-accent', readableOn(accent));
   }
   replaceList(PALETTE, designState.palette && ['transparent', ...designState.palette]);
@@ -623,6 +623,9 @@ export function fmtDate(ts) {
   const d = new Date(ts);
   return d.toLocaleDateString(LOCALE) + ' ' + d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 }
+
+// Datum in lokaler Zeit (nicht UTC), damit „überfällig“ um Mitternacht stimmt
+export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function relTime(ts) {
   const s = (Date.now() - ts) / 1000;

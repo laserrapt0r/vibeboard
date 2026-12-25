@@ -69,7 +69,7 @@ Todo el contenido de las capturas de pantalla son datos de ejemplo.
 - Desplazamiento con el botón derecho o central del ratón, la barra espaciadora, la herramienta mano o el trackpad; la rueda hace zoom; zoom de pellizco en dispositivos táctiles
 - Minimapa, «Mostrar todo», niveles de zoom fijos
 - Cuadrícula de puntos, ajuste a la cuadrícula, guías inteligentes al mover
-- Tema claro y oscuro; la vista se recuerda por tablero
+- Apariencia clara, oscura o automática (según el sistema), guardada en el perfil; la vista se recuerda por tablero
 - **Vista inicial:** Quienes editan fijan dónde empieza el tablero al abrirlo por primera vez: en la sección actual o en un marco.
 - **Capas:** Organiza el contenido en capas con nombre, ordénalas y bloquéalas para todos. Ocultar una capa solo afecta a tu vista y no protege el acceso; para eso existen las áreas ocultas.
 
@@ -842,7 +842,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
   hacia los webhooks configurados por los usuarios y hacia las direcciones web pegadas (vistas previas e inserción de archivos, solo direcciones
   públicas) y a Pixabay para la búsqueda de imágenes, además de a los servidores Nextcloud y WebDAV y al servicio de IA registrados por la administración. Si se permiten hosts para contenido incrustado, el navegador se conecta directamente con ellos, pero solo tras un clic.
-- En el navegador, vibeboard solo guarda ajustes de vista (zoom, tema oscuro, opciones de herramientas) en el `localStorage`;
+- En el navegador, vibeboard solo guarda ajustes de vista (zoom, una copia de la apariencia elegida, opciones de herramientas) en el `localStorage`;
   el service worker de la aplicación instalable conserva la interfaz y los scripts para el caso sin conexión (sin datos de los tableros).
 - El repositorio no contiene datos de usuarios: `data/`, `.env` y los archivos de base de datos están excluidos en `.gitignore`.
 

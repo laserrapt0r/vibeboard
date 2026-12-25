@@ -1,6 +1,6 @@
 // Prüfungen: Frames und Dateien Prüfenden vorlegen, Entscheidungen sammeln und den Stand sichtbar machen
 import { T, LOCALE } from './i18n.js';
-import { h, api, toast, modal, confirmDialog, ICONS } from './util.js';
+import { h, api, toast, modal, confirmDialog, ICONS, localDate } from './util.js';
 import { app, getEl, fitTo, setSelection, scheduleRender, markDirty } from './core.js';
 import { currentSidePanel, renderSidePanel, toggleSidePanel, exportable, exportReviewedPdf } from './ui.js';
 import { avatar } from './avatars.js';
@@ -116,7 +116,7 @@ function decide(r, decision) {
 function restart(r) {
   const note = h('textarea', { rows: 3, maxlength: 2000 });
   // Eine laufende Frist gilt weiter, solange sie niemand ändert; eine verstrichene entfällt
-  const due = h('input', { type: 'date', value: r.due && r.due >= new Date().toISOString().slice(0, 10) ? r.due : '' });
+  const due = h('input', { type: 'date', value: r.due && r.due >= localDate() ? r.due : '' });
   const err = errorLine();
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();

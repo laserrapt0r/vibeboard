@@ -69,7 +69,7 @@ Alle Inhalte in den Screenshots sind Beispieldaten.
 - Verschieben mit rechter oder mittlerer Maustaste, Leertaste, Hand-Werkzeug oder Trackpad; das Mausrad zoomt; Pinch-Zoom auf Touch-Geräten
 - Minimap, „Alles anzeigen“, feste Zoomstufen
 - Punktraster, Einrasten am Raster, intelligente Hilfslinien beim Verschieben
-- Helles und dunkles Design; die Ansicht wird pro Board gemerkt
+- Helles, dunkles oder automatisches Erscheinungsbild (folgt dem System), gespeichert im Profil; die Ansicht wird pro Board gemerkt
 - **Startansicht:** Bearbeitende legen fest, wo das Board beim ersten Öffnen beginnt – beim aktuellen Ausschnitt oder bei einem Frame.
 - **Ebenen:** Inhalte in benannte Ebenen sortieren, für alle ordnen und sperren. Ausblenden gilt nur für die eigene Ansicht und ist kein Zugriffsschutz; dafür gibt es verborgene Bereiche.
 
@@ -836,7 +836,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
   zu den von Nutzenden eingerichteten Webhooks und zu eingefügten Webadressen (Linkvorschau und Einfügen von Dateien, nur öffentliche Adressen) sowie zu Pixabay für die Bildsuche und zu den von der Administration eingetragenen Nextcloud- und WebDAV-Servern und dem dort eingetragenen KI-Dienst.
   Sind Hosts für eingebettete Inhalte erlaubt, verbindet sich der Browser direkt mit ihnen, aber erst nach einem Klick.
-- Im Browser speichert vibeboard nur Ansichtseinstellungen (Zoom, dunkles Design, Werkzeugoptionen) im `localStorage`;
+- Im Browser speichert vibeboard nur Ansichtseinstellungen (Zoom, eine Kopie des gewählten Erscheinungsbilds, Werkzeugoptionen) im `localStorage`;
   der Service Worker der installierbaren App hält Oberfläche und Skripte für den Offline-Fall vor (keine Board-Daten).
 - Das Repository enthält keine Nutzerdaten: `data/`, `.env` und Datenbankdateien sind in `.gitignore` ausgeschlossen.
 

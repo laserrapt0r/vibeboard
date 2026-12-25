@@ -126,6 +126,8 @@
 
   const MARKS = { b: ['**', '**'], i: ['*', '*'], x: ['~~', '~~'], u: ['<u>', '</u>'] };
   const ORDER = ['l', 'b', 'i', 'x', 'u'];
+  // Text, den das Einlesen für den Anfang eines Punktes hielte: „+ x“, ein einzelnes „-“ oder „25.“
+  const noPoint = (s) => s.replace(/^( *)([-+])(?= |$)/, '$1\\$2').replace(/^( *\d{1,4})([.)])$/, '$1\\$2');
   const escape = (s) => s.replace(/[\\`*_[\]<~]/g, '\\$&');
   const linkTo = (l) => l.replace(/[()\\]/g, (c) => ({ '(': '%28', ')': '%29', '\\': '%5C' })[c]);
 
@@ -164,7 +166,7 @@
     return list.map((l, i) => {
       if (l.kind === 'code' || l.kind === 'fence' || l.kind === 'rule') return text.slice(l.s, l.e);
       // Hinter dem Zeichen eines leeren Punktes bleibt das Leerzeichen stehen, sonst wäre er beim Einlesen Text
-      const own = inlineOut(text, runs, l).trimEnd(), line = text.slice(l.s, l.from).replace(/^( *)[*•] /, '$1- ') + own, next = list[i + 1];
+      const inner = inlineOut(text, runs, l).trimEnd(), own = l.kind === 'text' ? noPoint(inner) : inner, line = text.slice(l.s, l.from).replace(/^( *)[*•] /, '$1- ') + own, next = list[i + 1];
       // Jede Zeile ist ein Absatz für sich: Ohne die beiden Leerzeichen zöge Markdown sie zusammen
       const joins = l.kind !== 'heading' && own && next && (next.kind === 'text' || (next.kind === 'quote' && l.kind === 'quote')) && text.slice(next.from, next.e).trim();
       return joins ? `${line}  ` : line;
@@ -298,7 +300,7 @@
         rows.push({ raw: '---' });
         joins = false;
         continue;
-      } else if ((m = /^( *)[-*+•](?: +|$)(?:\[([ xX])\](?: +|$))?/.exec(line)) && starts(m)) [pre, own] = [`${m[1].slice(0, 12)}- ${m[2] ? `[${m[2].toLowerCase()}] ` : ''}`, line.slice(m[0].length)];
+      } else if ((m = /^( *)(?:[-*+•] +|[-*+]$)(?:\[([ xX])\](?: +|$))?/.exec(line)) && starts(m)) [pre, own] = [`${m[1].slice(0, 12)}- ${m[2] ? `[${m[2].toLowerCase()}] ` : ''}`, line.slice(m[0].length)];
       else if ((m = /^( *)(\d{1,4})[.)](?: +|$)/.exec(line)) && starts(m)) [pre, own] = [`${m[1].slice(0, 12)}${m[2]}. `, line.slice(m[0].length)];
       else if ((m = /^ {0,3}> ?/.exec(line))) [pre, own] = ['> ', line.slice(m[0].length)];
       else {

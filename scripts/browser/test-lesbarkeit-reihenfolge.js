@@ -36,7 +36,7 @@ const ratio = (a, b) => {
 const dark = (p, on) =>
   p.evaluate(async (on) => {
     const c = await import('/js/core.js');
-    c.app.settings.dark = on;
+    globalThis.ColorScheme.set(on ? 'dark' : 'light');
     c.saveSettings();
     await new Promise((r) => setTimeout(r, 120));
   }, on);
@@ -149,7 +149,7 @@ const clickBtn = (p, rx) =>
   console.log('=== Viele Elemente');
   await A.evaluate(async () => {
     const c = await import('/js/core.js');
-    c.app.settings.dark = true;
+    globalThis.ColorScheme.set('dark');
     c.saveSettings();
     const list = [];
     for (let i = 0; i < 3000; i++) list.push({ id: 'n' + i, type: i % 2 ? 'sticky' : 'text', x: (i % 60) * 220, y: 2000 + Math.floor(i / 60) * 220, w: 200, h: 200, z: 100 + i, fill: '#fff9b1', text: 't', color: '#1a1a1a', fontSize: 16 });

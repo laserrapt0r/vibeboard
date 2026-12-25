@@ -140,6 +140,42 @@ function avatarPicker(me, err) {
   };
 }
 
+/* ---------------- Hell, dunkel, wie das System (scheme.js) ---------------- */
+
+export const schemeNames = () => ({ auto: T('Automatisch (wie das System)'), light: T('Hell'), dark: T('Dunkel') });
+
+let schemeTurn = Promise.resolve();
+
+/** Wahl der Person: sofort anwenden und im Profil speichern. Gäste haben kein Profil, für sie gilt sie in diesem Browser. */
+export function chooseScheme(kind, me) {
+  globalThis.ColorScheme.set(kind);
+  if (!me || me.guest) return Promise.resolve();
+  // Nacheinander: Bei schnellem Wechsel steht am Ende die letzte Wahl im Profil
+  schemeTurn = schemeTurn.then(async () => {
+    try {
+      me.colorScheme = (await api('/api/auth/me', { method: 'PATCH', body: { colorScheme: kind } })).user.colorScheme;
+    } catch (e) {
+      if (globalThis.ColorScheme.kind === kind) globalThis.ColorScheme.set(me.colorScheme || 'auto');
+      toast(e.message);
+    }
+  });
+  return schemeTurn;
+}
+
+export const schemeItems = (me, done) => Object.entries(schemeNames()).map(([kind, label]) => ({ label, checked: globalThis.ColorScheme.kind === kind, onClick: async () => {
+  await chooseScheme(kind, me);
+  done?.();
+} }));
+
+/** Beim Laden einer Seite: Es gilt, was im Profil steht, auch wenn dieser Browser etwas anderes gemerkt hat. */
+export function schemeFrom(me) {
+  if (!me || me.guest) return;
+  globalThis.ColorScheme.adopt(me);
+  if (!me.colorScheme && globalThis.ColorScheme.old) api('/api/auth/me', { method: 'PATCH', quiet: true, body: { colorScheme: 'dark' } }).then(() => globalThis.ColorScheme.set('dark')).catch(() => {}); // Schalter aus der Zeit vor dem Profil
+}
+
+/* ---------------- Profil bearbeiten ---------------- */
+
 export function openProfileDialog(me, onSaved) {
   let color = me.color;
   const err = errorBox();
@@ -178,6 +214,8 @@ export function openProfileDialog(me, onSaved) {
   notifyEmail.addEventListener('change', () => (changeMail.disabled = !notifyEmail.checked));
   changeMail.disabled = !notifyEmail.checked;
   const feedPresence = h('input', { type: 'checkbox', id: 'feed-presence', checked: me.feedPresence !== false });
+  const shownScheme = globalThis.ColorScheme.kind;
+  const scheme = h('select', { id: 'profile-scheme' }, Object.entries(schemeNames()).map(([k, l]) => h('option', { value: k, selected: k === shownScheme }, l)));
   const storage = h('p', { class: 'muted small' });
   const size = (n) => T`${(n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} MB`;
   api('/api/auth/me/storage').then((s) => {
@@ -189,11 +227,12 @@ export function openProfileDialog(me, onSaved) {
     const save = async (password) => {
       // Zuerst das Bild: Wird es abgelehnt, bleibt der Dialog mit allen Angaben offen
       await face.save();
-      // Die Adresse nur mitschicken, wenn sie jemand geändert hat
-      return api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, ...(email.value === (me.email || '') ? {} : { email: email.value }), color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, feedPresence: feedPresence.checked, password } });
+      // Adresse und Erscheinungsbild nur mitschicken, wenn sie jemand geändert hat
+      return api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, ...(email.value === (me.email || '') ? {} : { email: email.value }), color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, feedPresence: feedPresence.checked, ...(scheme.value === shownScheme ? {} : { colorScheme: scheme.value }), password } });
     };
     const saved = (r) => {
       m.close();
+      schemeFrom(r.user);
       toast(r.mailed ? T`Gespeichert – bitte bestätige die neue Adresse über den Link an ${email.value}` : T('Profil gespeichert'), r.mailed ? 6000 : 2200);
       onSaved && onSaved(r.user);
     };
@@ -211,6 +250,7 @@ export function openProfileDialog(me, onSaved) {
   h('label', {}, T('Kurzbeschreibung (optional)'), bio, h('span', { class: 'field-hint' }, T('Zum Beispiel deine Aufgabe oder Abteilung. Bild und Beschreibung sehen Konten, die ein Board mit dir teilen und dort mindestens kommentieren dürfen.'))),
   h('label', {}, T('E-Mail-Adresse'), email, status), withdraw,
   h('div', {}, h('div', { class: 'label' }, T('Farbe (Cursor & Avatar)')), colorPicker(color, (c) => (color = c))),
+  h('label', {}, T('Erscheinungsbild'), scheme, h('span', { class: 'field-hint' }, T('Gilt auf allen Geräten, auf denen du angemeldet bist.'))),
   h('label', { class: 'check' }, notifyEmail, T('E-Mail bei Erwähnungen, Antworten, zugewiesenen Kommentaren und Retro-Zusammenfassungen')),
   h('span', { class: 'field-hint' }, T('Höchstens eine E-Mail je Board alle zehn Minuten – und nur, wenn du gerade nicht im Board bist. In der Glocke erscheinen die Hinweise immer.')),
   h('label', {}, T('E-Mail zu Änderungen an abonnierten Boards'), changeMail, h('span', { class: 'field-hint' }, T('Ein Board abonnierst du dort unter „Aktivität“ oder „Neuigkeiten“.'))),

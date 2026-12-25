@@ -20,7 +20,7 @@ import { keepFocus } from './keep-focus.js';
 import { openLink } from './open-link.js';
 import { bringDocs } from './doc-copy.js';
 import { openShareDialog, openAccessRequestDialog, openLinkPasswordDialog } from './share.js';
-import { accountMenuItems } from './account.js';
+import { accountMenuItems, schemeItems, schemeNames } from './account.js';
 import { legalLinks } from './footer.js';
 import { openHelp } from './help.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
@@ -2855,7 +2855,7 @@ function settingsItems(reopen) {
   return [
     { header: T('Ansicht') },
     t('grid', T('Raster anzeigen')),
-    t('dark', T('Dunkles Design')),
+    { label: T`Erscheinungsbild: ${schemeNames()[globalThis.ColorScheme.kind]}`, icon: 'moon', items: () => schemeItems(app.me) },
     t('showAuthor', T('Autor auf Notizen')),
     t('colorSigns', T('Farbzeichen auf Notizen (Unterscheiden ohne Farbe)')),
     t('lineJumps', T('Linienbrücken an Kreuzungen')),
@@ -3370,7 +3370,7 @@ const drawMinimap = throttle(() => {
     const r = rotOf(el);
     const b = r ? { x: el.x, y: el.y, w: el.w, h: el.h } : bounds(el);
     let fill = el.fill;
-    if (el.type === 'frame') fill = app.settings.dark ? '#3a3b42' : '#ffffff';
+    if (el.type === 'frame') fill = globalThis.ColorScheme.dark ? '#3a3b42' : '#ffffff';
     else if (el.type === 'pen') fill = el.stroke;
     else if (el.type === 'card' || el.type === 'table' || el.type === 'image' || el.type === 'link' || el.type === 'doc') fill = el.type === 'image' ? '#adb5bd' : '#ffffff';
     else if (!fill || fill === 'transparent') fill = '#ced4da';

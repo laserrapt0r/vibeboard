@@ -3,7 +3,7 @@ name: vibeboard
 description: Self-hosted collaborative whiteboard with PostgreSQL and optional virus scanning
 type: application
 version: 0.1.0
-appVersion: "4.55.7"
+appVersion: "4.56.1"
 kubeVersion: ">=1.27.0-0"
 keywords:
   - whiteboard

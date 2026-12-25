@@ -21,6 +21,7 @@
   - Geändert in 4.16.0: Der Bereich „Zu prüfen“ zeigt offene Prüfungen, die auf die Person warten, mit Direktsprung ins Panel ([REQ-COLLAB-018](04-zusammenarbeit.md)). Es erscheint nur, was sie sehen und entscheiden darf: keine privaten Elemente, keine verborgenen Bereiche, keine Boards im Papierkorb, keine Boards, auf denen sie nur ansehen darf. Nach einer Ablehnung wartet die Runde nicht mehr auf die übrigen Prüfenden.
   - Geändert in 4.22.0: Aufgaben und Prüfungen archivierter Boards erscheinen nicht, auch nicht im Hinweis auf fällige Aufgaben ([REQ-BOARD-016](08-boards-teilen.md)).
   - Geändert in 4.46.0: Was die Person auf dem Board nicht sieht, fehlt auch in der Liste, unabhängig davon, ob das Board gerade geöffnet ist. Das gilt auch für Elemente, die nur über andere an einem verborgenen Bereich hängen.
+  - Geändert in 4.56.1: Gezeigt werden höchstens 500 offene Aufgaben, die mit der nächsten Fälligkeit zuerst, und getrennt davon höchstens 500 erledigte. Ist eine Liste gekürzt, steht das dabei.
 
 ### REQ-PROJ-003 Versionsverlauf
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -147,7 +148,7 @@
   - Wird ein Auswahlwert umbenannt oder entfernt, behalten Karten den bisherigen Wert, bis jemand sie ändert. Wird ein Feld gelöscht, verschwinden seine Werte von allen Karten; das lässt sich nicht rückgängig machen, der Dialog sagt das vorher.
   - Kopien des Boards, „Version als neues Board“, „Nächste Retro“ und JSON-Dateien nehmen die Felder mit. In andere Boards eingefügte Karten und eigene Vorlagen verlieren Werte, deren Feld es dort nicht gibt.
   - Geändert in 4.56.1: Zahlen werden wie in Tabellen gelesen: „1.000“ ist tausend, „1.234,50“ bleibt erhalten.
-  - Geändert in 4.56.1: Der CSV-Import erkennt den eigenen Export und übernimmt Titel, Beschreibung und Beginn. Bei Daten wie „03/04/2026“ entscheidet die ganze Spalte über die Reihenfolge. Was mehrdeutig oder unpassend bleibt, fehlt, und Dialog und Meldung nennen Spalte und Anzahl.
+  - Geändert in 4.56.1: Der CSV-Import erkennt den eigenen Export und übernimmt Titel, Beschreibung und Beginn. Bei Daten wie „03/04/2026“ entscheidet die ganze Spalte über die Reihenfolge. Was mehrdeutig oder unpassend bleibt (auch Story Points über fünf Zeichen und unbekannte Prioritäten), fehlt, und Dialog und Meldung nennen Spalte und Anzahl.
 
 ### REQ-PROJ-012 Karten gruppieren und filtern
 - **Seit:** 4.43.0 · **Priorität:** Soll · **Status:** umgesetzt

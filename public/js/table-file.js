@@ -180,6 +180,16 @@ function odsValue(cell) {
   return at('string-value') || (at('date-value') || '').replace('T', ' ') || '';
 }
 
+// Der angezeigte Text, solange er sich eindeutig liest: „1,234“ gälte als Tausender, „05/04/2026“ ließe Tag und Monat offen
+export function odsCell(cell) {
+  const text = kids(cell, 'p').map(odsText).join('\n'), F = globalThis.TableFormula;
+  if (!text) return odsValue(cell);
+  const day = cell.getAttribute('office:date-value'), value = Number(cell.getAttribute('office:value') || NaN), exact = F.exact(text);
+  if (day && /\d\/\d/.test(text)) return day.replace('T', ' ').replace(/ 00:00:00.*$/, '');
+  const off = (s) => Math.abs((F.numberOf(s) ?? Infinity) - value);
+  return exact !== text && off(exact) < off(text) ? exact : text;
+}
+
 async function readOds(zip) {
   const doc = xml(await zip.text('content.xml'));
   const times = (el, name) => Math.max(1, Number(el.getAttribute(name)) || 1);
@@ -196,7 +206,7 @@ async function readOds(zip) {
         for (const cell of kids(el)) {
           if (!['table-cell', 'covered-table-cell'].includes(cell.localName)) continue;
           const n = times(cell, 'table:number-columns-repeated');
-          const v = kids(cell, 'p').map(odsText).join('\n') || odsValue(cell);
+          const v = odsCell(cell);
           // Leere Zellen bis zum Blattrand stehen als eine einzige mit Wiederholung in der Datei
           if (v) for (let i = 0; i < Math.min(n, MAX_COLS + 1); i++) line.push([c + i, v]);
           c += n;

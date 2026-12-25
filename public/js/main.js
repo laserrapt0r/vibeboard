@@ -2,6 +2,7 @@
 import { T } from './i18n.js';
 import { api, h, setPerson } from './util.js';
 import { app, ensureThumb } from './core.js';
+import { schemeFrom } from './account.js';
 import { initUI } from './ui.js';
 import { initCollab } from './collab.js';
 import './hands.js';
@@ -96,6 +97,7 @@ async function boot() {
   let me, meta;
   try {
     me = (await api('/api/auth/me')).user;
+    schemeFrom(me);
     meta = await api(`/api/boards/${app.boardId}`);
   } catch (e) {
     if (e.status === 404) return showError(T('Board nicht gefunden'), T('Dieses Board existiert nicht (mehr).'));

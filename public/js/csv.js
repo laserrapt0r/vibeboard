@@ -46,7 +46,10 @@ function delimiterOf(text) {
   }
   next();
   // Wie viele Zeilen haben die häufigste Anzahl? Ohne ein einziges Vorkommen scheidet das Zeichen aus.
+  // Steht in der ersten Zeile eines der drei, kommen nur die dortigen in Frage: Zeilen mit weggelassenen letzten Zellen sind ungleich lang.
+  const first = lines[0]?.some(Boolean) ? lines[0] : [1, 1, 1];
   const even = kinds.map((_, i) => {
+    if (!first[i]) return 0;
     const seen = new Map();
     for (const l of lines) if (l[i]) seen.set(l[i], (seen.get(l[i]) || 0) + 1);
     return Math.max(0, ...seen.values());

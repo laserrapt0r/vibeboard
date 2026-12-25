@@ -15,12 +15,12 @@ function tableText(el, sep) {
 
 // Formeln als Ergebnis, jede Zeile gleich lang. Zellen jenseits der Tabellengröße (aus großen Importen) gehen mit, werden aber nicht aufgefüllt.
 export function tableRows(el) {
-  const cells = shownCells(el);
+  const cells = shownCells(el), values = shownCells(el, { numbers: true });
   const { cols } = tableSize(el), F = globalThis.TableFormula;
-  // Ergebnisse von Formeln so, dass sie sich beim Einlesen als dieselbe Zahl lesen; Getipptes bleibt, wie es ist
+  // Berechnete Zahlen so, dass sie sich beim Einlesen als dieselbe Zahl lesen. Getipptes bleibt, auch wenn es eine Formel nur weitergibt (=A1).
   return cells.map((r, i) => Array.from({ length: Math.max(cols, Array.isArray(r) ? r.length : 0) }, (_, c) => {
     const text = String(r?.[c] ?? '');
-    return F?.isFormula(el.cells?.[i]?.[c]) ? F.exact(text) : text;
+    return F?.isFormula(el.cells?.[i]?.[c]) && typeof values[i]?.[c] === 'number' ? F.exact(text) : text;
   }));
 }
 

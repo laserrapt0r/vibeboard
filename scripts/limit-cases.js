@@ -91,6 +91,7 @@ async function browser() {
   for (const [lang, text] of [['js', ('1'.repeat(1999) + 'a\n').repeat(500)], ['js', ('a-'.repeat(1000) + '\n').repeat(1000)]]) {
     within(`Hervorhebung ${lang}`, 500, () => H.tokenize(text, lang));
   }
+  globalThis.TableFormula = require('../public/js/table-formula.js'); // auf dem Board ein eigenes Skript
   within('Zahlenformat', 1000, () => {
     for (let i = 0; i < 50; i++) T.showNumber('1', '['.repeat(32000 + i));
   });

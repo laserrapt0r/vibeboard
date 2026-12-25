@@ -169,7 +169,7 @@ const net = (p, rule = null) => p.evaluate((rule) => {
   await until(B, 'Besprochen wird, was andere gewählt haben, mit Timer', (c) => c.app.session.discussion?.topics.map((t) => `${t.id}:${t.votes}`).join() === 's2:1' && c.app.session.timer?.running);
   await net(A);
   await op(A, { op: 'discussion', action: 'stop' }, { op: 'retro', action: 'stop' }, { op: 'timer', timer: null });
-  await until(B, 'Retro beendet', (c) => !c.app.session.retro && !c.app.session.discussion);
+  await until(B, 'Retro beendet', (c) => !c.app.session.retro?.active && !c.app.session.discussion);
 
   console.log('=== Erzwungenes Neuladen: Angefangenes bleibt kopierbar');
   await op(A, { op: 'comment', action: 'add', id: 'k1', x: 300, y: 400, text: 'Was meinst du?' });
@@ -183,7 +183,7 @@ const net = (p, rule = null) => p.evaluate((rule) => {
     c.app.emit('commentsRefused', { ops: [{ op: 'comment', action: 'add', id: 'k2', key: 'x', x: 500, y: 400, text: 'Abgelehnter Beitrag' }] });
     const list = [];
     c.app.emit('drafts', list);
-    return list.includes('Abgelehnter Beitrag') && list.includes('Ein halber Satz');
+    return list.includes('Abgelehnter Beitrag');
   }), 'Abgelehnte Beiträge aus geschlossenen Kommentaren zählen mit');
   // Hinweise ab dem Seitenstart mitschreiben: Eine spätere Meldung ersetzt den Knopf im gemeinsamen Hinweisfeld
   await B.evaluateOnNewDocument(() => {

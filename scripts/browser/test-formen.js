@@ -164,13 +164,13 @@ const search = async (p, q) => {
     const e = c.makeElement('shape', 0, 0, { id: 'annA', shape: 'annotleft', text: 'InkTest', x: 300, y: 450 });
     const life = c.makeElement('shape', 0, 0, { id: 'lifeA', shape: 'lifeline', text: 'x', x: 500, y: 450 });
     c.addElements([e, life]);
-    c.app.settings.dark = true;
+    globalThis.ColorScheme.set('dark');
     c.saveSettings();
     c.scheduleRender(true);
     await new Promise((r) => setTimeout(r, 300));
     const t = [...document.querySelectorAll('#stage text')].find((n) => n.textContent === 'InkTest');
     const out = { text: t?.getAttribute('fill'), dash: [...document.querySelectorAll('#stage path[stroke-dasharray]')].map((n) => n.getAttribute('stroke')) };
-    c.app.settings.dark = false;
+    globalThis.ColorScheme.set('light');
     c.saveSettings();
     c.deleteEls?.(['annA', 'lifeA']);
     return out;

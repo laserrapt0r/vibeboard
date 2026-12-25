@@ -233,10 +233,9 @@ const toast = (p) =>
   await wait(400);
   await ev(B, async () => {
     const c = await import('/js/core.js');
-    c.app.settings.dark = true;
+    globalThis.ColorScheme.set('dark');
     c.saveSettings();
     c.rerenderAll();
-    document.body.classList.add('dark');
   });
   await wait(500);
   const dk = await ev(B, () => ({
@@ -252,9 +251,8 @@ const toast = (p) =>
   ok((await get(B, 'tx')).color === '#1a1a1a', 'gespeicherte Farbe bleibt neutral');
   await ev(B, async () => {
     const c = await import('/js/core.js');
-    c.app.settings.dark = false;
+    globalThis.ColorScheme.set('light');
     c.saveSettings();
-    document.body.classList.remove('dark');
     c.rerenderAll();
   });
   console.log('=== Entwürfe');

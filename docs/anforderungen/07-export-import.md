@@ -63,7 +63,7 @@
   - Geändert in 4.20.0: Die Drehung von Formen, Texten und Bildern (`rot`) wird übernommen; in ungleich gestreckten Gruppen bleiben sie gerade.
   - Geändert in 4.55.3: Tabellen werden bis 200 Zeilen und 50 Spalten übernommen, größere zählen als nicht vollständig übernommen. Bilder zählen je Verwendung, zusammen bis 100 MB; weitere werden als nicht übernommen gezählt.
   - Geändert in 4.55.5: Ein Dialog nennt getrennt, was fehlt: Folien, Bilder, Sprechernotizen und andere Inhalte. Leere Platzhalter zählen nicht mit. Ausgeblendete Folien bleiben ausgeblendet; Linien behalten ihre Enden und ihre Strichart.
-  - Geändert in 4.56.1: Der Frame erhält die Hintergrundfarbe der Folie, ihres Layouts oder Masters. Textfelder behalten ihre Füllung, mit Rahmen oder nur durchscheinender Fläche werden sie zu Formen. Bilder behalten Zuschnitt und Deckkraft, Formen Umriss, Strichstärke, Strichart, Deckkraft, Eckenradius und Ausrichtung des Textes. Gedrehte und gespiegelte Gruppen und Linien liegen an ihrer Stelle, gewinkelte Verbinder behalten ihre Knicke. Schriftgrößen ohne eigene Angabe kommen aus Layout, Master oder Vorgabe (18 Punkt). Der Dialog nennt zusätzlich unbekannte Formen, Verläufe und Muster, vereinfachte Hintergründe und Inhalte, deren Drehung oder Spiegelung sich nicht abbilden ließ.
+  - Geändert in 4.56.1: Der Frame erhält die Hintergrundfarbe der Folie, ihres Layouts oder Masters. Textfelder behalten ihre Füllung, mit Rahmen oder nur durchscheinender Fläche werden sie zu Formen. Bilder behalten Zuschnitt und Deckkraft, Formen Umriss, Strichstärke, Strichart, Deckkraft, Eckenradius und Ausrichtung des Textes. Gedrehte und gespiegelte Gruppen und Linien liegen an ihrer Stelle, gewinkelte Verbinder behalten ihre Knicke. Schriftgrößen ohne eigene Angabe kommen aus Layout, Master oder Vorgabe (18 Punkt). Bilder behalten runde Ecken. Der Dialog nennt zusätzlich unbekannte Formen und Bildumrisse, Verläufe und Muster, vereinfachte Hintergründe und Inhalte, deren Drehung oder Spiegelung sich nicht abbilden ließ.
 
 ### REQ-IO-008 Export nach PowerPoint
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -214,4 +214,4 @@
   - HTML, Bilder und Tabellen aus Markdown bleiben als Text stehen. Links gelten nur mit `http`, `https` und `mailto`. Dateien dürfen höchstens 1 MB groß sein, zu langer Text wird abgelehnt.
   - Der JSON-Export und eigene Vorlagen enthalten den ganzen Text, Bilder, PDF, PowerPoint und Visio die Karte, wie sie auf dem Board steht, CSV und „Als Text kopieren“ Titel und Anfang.
   - Was als Markdown ausgegeben und wieder eingelesen wird, behält Aufbau und Formatierung (`npm run test:docs`).
-  - Geändert in 4.56.1: Das gilt auch für leere Listenpunkte.
+  - Geändert in 4.56.1: Das gilt auch für leere Listenpunkte und für Zeilen, die nur aus einem Listenzeichen bestehen.

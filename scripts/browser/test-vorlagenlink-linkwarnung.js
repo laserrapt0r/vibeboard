@@ -117,14 +117,15 @@ const noModal = (p) => p.waitForFunction(() => !document.querySelector('.modal-b
     const fail = (r) => (r.url().endsWith(down) ? r.respond({ status: 503, contentType: 'application/json', body: '{"error":"gestört"}' }) : r.continue());
     B.on('request', fail);
     const again = () => B.waitForFunction(() => [...document.querySelectorAll('button')].some((x) => x.textContent === 'Erneut versuchen') && document.body.innerText.includes('gestört'), { timeout: 15000 });
+    const retry = () => B.evaluate(() => [...document.querySelectorAll('button')].find((x) => x.textContent === 'Erneut versuchen').click());
     await B.goto(link, { waitUntil: 'load' });
     await again();
     down = '/api/template-links/info';
-    await Promise.all([B.waitForNavigation({ waitUntil: 'load' }), topButton(B, 'Erneut versuchen')]);
+    await Promise.all([B.waitForNavigation({ waitUntil: 'load' }), retry()]);
     await again();
     B.off('request', fail);
     await B.setRequestInterception(false);
-    await Promise.all([B.waitForNavigation({ waitUntil: 'load' }), topButton(B, 'Erneut versuchen')]);
+    await Promise.all([B.waitForNavigation({ waitUntil: 'load' }), retry()]);
     await B.waitForSelector('#use-ok');
     const page = await B.evaluate(() => document.body.innerText);
     ok(page.includes(name) && page.includes('Anna') && !B.url().includes('#'), 'Ben sieht, worum es geht; die Kennung verschwindet aus der Adresse', B.url());

@@ -1,5 +1,5 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
-import { DONE_RE } from './card-status.js';
+import './card-status.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { STATUS, statusOf } from './board-status.js';
 import { esc, FONT, fontOf, fontStack, wrap, fitText, neverFits, measure, shorten, shortenStart, drawn, contrastRatio, contrastText, inkOn, luminance, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
@@ -8,6 +8,8 @@ import { CATALOG_SHAPES, CATALOG_DRAW, CATALOG_DEFAULTS, CATALOG_BELOW, CATALOG_
   circleD, ellipseD, rectD, rrectD, lineD, diamondD } from './shape-catalog.js';
 import { jumpPath, JumpBook } from './line-jumps.js';
 import { isIconKey, iconReady, iconBody, iconMissing, iconBox as iconViewBox, iconMode, loadFor } from './icons.js';
+
+const { DONE: DONE_RE } = globalThis.CardStatus;
 
 const own = (map, key) => (Object.hasOwn(map, key) ? map[key] : undefined);
 
@@ -1580,7 +1582,7 @@ export function setElementLookup(fn) {
   lookup = fn;
 }
 
-const CHART_COLORS = ['#4262ff', '#12b886', '#f59f00', '#e64980', '#7048e8', '#1098ad', '#f03e3e', '#5c940d', '#a61e4d', '#364fc7', '#74b816', '#fd7e14', '#3bc9db', '#845ef7'];
+const CHART_COLORS = ['#4262ff', '#12b886', '#f59f00', '#e64980', '#7048e8', '#1098ad', '#f03e3e', '#5c940d', '#7f5539', '#2b2d6e', '#e599f7', '#ffa8a8', '#343a40', '#862e9c'];
 const MAX_SLICES = CHART_COLORS.length;
 const chartColor = (i) => CHART_COLORS[i % CHART_COLORS.length];
 const chartText = (x, y, text, { size = 12, anchor = 'start', color = '#495057', bold = false } = {}) => `<text x="${r1(x)}" y="${r1(y)}" font-family="${esc(FONT)}" font-size="${size}"${bold ? ' font-weight="bold"' : ''} text-anchor="${anchor}" fill="${color}">${esc(String(text))}</text>`;
@@ -1618,7 +1620,7 @@ export function pieSlices(data) {
   const list = all.filter((p) => p.v !== null && p.v >= 0), negative = all.filter((p) => p.v < 0).length;
   if (list.length <= MAX_SLICES) return { slices: list.length === all.length ? list : list.map((p, n) => ({ ...p, color: chartColor(n) })), negative };
   const big = [...list].sort((p, q) => q.v - p.v || p.i - q.i).slice(0, MAX_SLICES - 1), rest = list.filter((p) => !big.includes(p));
-  return { slices: [...big.sort((p, q) => p.i - q.i).map((p, n) => ({ ...p, color: chartColor(n) })), { v: rest.reduce((t, p) => t + p.v, 0), label: T`Weitere (${rest.length})`, color: '#adb5bd' }], negative };
+  return { slices: [...big.sort((p, q) => p.i - q.i).map((p, n) => ({ ...p, color: chartColor(n) })), { v: rest.reduce((t, p) => t + p.v, 0), more: rest.length, label: T`Weitere (${rest.length})`, color: '#adb5bd' }], negative };
 }
 
 function pieSvg(data, x, y, w, h) {
@@ -1641,7 +1643,7 @@ function pieSvg(data, x, y, w, h) {
     out += `<rect x="${r1(lx)}" y="${r1(row(n) - 10)}" width="11" height="11" rx="2" fill="${p.color}"/>` + chartText(lx + 16, row(n), `${p.label} (${Math.round((p.v / sum) * 100)} %)`);
   });
   let n = named.length;
-  if (named.length < slices.length) out += chartText(lx + 16, row(n++), T`… und ${slices.length - named.length} weitere`, { color: '#868e96' });
+  if (named.length < slices.length) out += chartText(lx + 16, row(n++), T`… und ${slices.slice(named.length).reduce((t, p) => t + (p.more || 1), 0)} weitere`, { color: '#868e96' });
   if (negative) out += chartText(lx + 16, row(n), T`ohne negative Werte (${negative})`, { color: '#868e96' });
   return out;
 }
@@ -1718,7 +1720,7 @@ export function laneLayout(el) {
     titles: list.map((l, i) => {
       const text = String(l?.title ?? '');
       return { text, size: Math.min(15, Math.max(11, lh / Math.max(8, text.length))), x: x + (head - lh) / 2, y: y + lh * i + (lh - head) / 2, w: lh, h: head };
-    }),
+    }).filter((t) => t.text.trim()),
   };
 }
 

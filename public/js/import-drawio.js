@@ -47,7 +47,8 @@ const oddColor = (v) => !!v && !color(v) && !['none', 'default', 'inherit'].incl
 
 // Beschriftungen sind oft HTML: nur der Text interessiert, niemals das Markup. Jeder Block beginnt und endet mit einer neuen Zeile, auch wenn davor
 // loser Text steht; ein <br> am Ende eines Blocks zählt nicht extra.
-const BLOCK = /<\/?(?:div|p|ul|ol|li|h[1-6]|blockquote|pre|table|tr|td|th|hr)\b[^<>]*>/gi;
+// Ein „>“ in einem Attributwert beendet das Tag nicht.
+const BLOCK = /<\/?(?:div|p|ul|ol|li|h[1-6]|blockquote|pre|table|tr|td|th|hr)\b(?:"[^"<]*"|'[^'<]*'|[^<>"'])*>/gi;
 const EDGE = '\u0001';
 function plain(value) {
   const s = String(value || '');
@@ -164,7 +165,7 @@ async function readPage(model, note) {
   // Linien an einer ausgeblendeten Form zeigt auch draw.io nicht
   const hidden = hiddenIn(info), gone = (c) => hidden(c) || ['source', 'target'].some((k) => info.has(c.getAttribute(k)) && hidden(info.get(c.getAttribute(k))));
   const cells = every.filter((c) => !gone(c));
-  const missing = every.filter((c) => (c.getAttribute('vertex') === '1' && !parseStyle(c.getAttribute('style')).group) || c.getAttribute('edge') === '1').filter(gone).length;
+  const missing = every.filter((c) => (c.getAttribute('vertex') === '1' && !['group', 'edgeLabel'].some((k) => parseStyle(c.getAttribute('style'))[k])) || c.getAttribute('edge') === '1').filter(gone).length;
   if (missing) note(T('Formen auf ausgeblendeten Ebenen'), missing);
   const out = [];
   const ids = new Map();

@@ -431,6 +431,7 @@
   - Im Profil nimmt sich jede Person aus laufenden Sitzungen heraus. Sie wird dann auch nicht mitgezählt.
   - Geändert in 4.52.0: Boards aus Arbeitsbereichen der Person zählen dazu.
   - Geändert in 4.55.1: Boards im Inkognito-Modus erscheinen auch mit Neuigkeiten und als neue Boards nicht im Feed.
+  - Geändert in 4.56.1: Die Tage gelten in der Zeitzone der Person, Namen stehen in alphabetischer Reihenfolge.
 
 ### REQ-BOARD-034 Board auf einem Display zeigen
 - **Seit:** 4.48.0 · **Priorität:** Kann · **Status:** umgesetzt

@@ -3,9 +3,9 @@ import './open-link.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { customPacksSection } from './admin-shapes.js';
-import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, loadPref, readableOn } from './util.js';
+import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, readableOn } from './util.js';
 import { menu } from './menu.js';
-import { accountMenuItems, openSecurityDialog } from './account.js';
+import { accountMenuItems, openSecurityDialog, schemeFrom } from './account.js';
 import { renderMarkdown } from './markdown.js';
 import { IMPRINT_TEMPLATE, PRIVACY_TEMPLATE } from './legal-templates.js';
 import { legalFooter } from './footer.js';
@@ -23,8 +23,6 @@ const main = document.getElementById('admin-main');
 const nav = document.getElementById('admin-nav');
 let me = null;
 
-// „neon“: Einstellung aus 3.5.0, wird als dunkles Design übernommen
-if (loadPref('settings', {}).dark || loadPref('settings', {}).neon) document.body.classList.add('dark');
 
 const SECTIONS = [
   ['overview', T('Übersicht'), 'grid'],
@@ -70,7 +68,7 @@ function fmtBytes(n) {
     n /= 1024;
     i++;
   }
-  return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
+  return `${n.toFixed(i ? 1 : 0).replace('.', DEC)} ${u[i]}`;
 }
 
 function fmtUptime(s) {
@@ -1374,6 +1372,7 @@ async function audit() {
 (async () => {
   try {
     me = (await api('/api/auth/me')).user;
+    schemeFrom(me);
   } catch {
     location.href = '/login?next=/admin';
     return;

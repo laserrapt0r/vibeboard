@@ -1,6 +1,6 @@
 {
   "name": "vibeboard",
-  "version": "4.55.7",
+  "version": "4.56.1",
   "description": "Kollaboratives Online-Whiteboard mit Echtzeit-Zusammenarbeit, Vorlagen, Benutzerverwaltung und PostgreSQL",
   "main": "server.js",
   "scripts": {

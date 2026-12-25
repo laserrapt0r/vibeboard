@@ -1,15 +1,14 @@
 // Board-Übersicht (Startseite)
-import { DONE_RE } from './card-status.js';
 import { openFolderDialog } from './board-folder.js';
 import { archiveBoard, countTags, openBoardTags, setFavorite, unarchiveBoard } from './board-organize.js';
 import { T, LOCALE } from './i18n.js';
-import { h, api, ICONS, toast, modal, promptDialog, confirmDialog, initials, relTime, loadPref, savePref, readableOn, design, designReady } from './util.js';
+import { h, api, ICONS, toast, modal, promptDialog, confirmDialog, initials, relTime, loadPref, savePref, readableOn, design, designReady, localDate } from './util.js';
 import { TEMPLATES } from './templates.js';
 import { templateGallery, loadCustom, byRecent, loadTemplate, markTemplateUsed, fillPreview } from './gallery.js';
 import { menu } from './menu.js';
 import { followJob, refusedNames, saveAreaDialog, openAreaTemplates, openPackageExport, pickPackage } from './area-templates.js';
 import { openShareDialog } from './share.js';
-import { openProfileDialog, accountMenuItems, webhooksEnabled, brandingReady } from './account.js';
+import { openProfileDialog, schemeItems, schemeFrom, accountMenuItems, webhooksEnabled, brandingReady } from './account.js';
 import { teamLinksSection } from './team-links.js';
 import { sha256 } from './sha256.js';
 import { legalFooter } from './footer.js';
@@ -22,7 +21,10 @@ import { askName, newWorkspace, renderWorkspace } from './workspaces.js';
 import { showGaps } from './json-file.js';
 import { keepFocus } from './keep-focus.js';
 import './open-link.js';
+import './card-status.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
+
+const { DONE: DONE_RE } = globalThis.CardStatus;
 
 let data = { owned: [], shared: [], teams: [], workspaces: [], folderList: [] };
 let loaded = false; // vorher ist nicht bekannt, welche Teams und Ordner es gibt
@@ -39,8 +41,6 @@ let classFilter = ''; // '' alle, 'none' ohne Stufe, sonst die Kennung der Vertr
 let prefs = null; // Darstellung und Sortierung, am Konto gespeichert
 let me = null;
 let canCreateTeam = true;
-// „neon“: Einstellung aus 3.5.0, wird als dunkles Design übernommen
-let dark = loadPref('settings', {}).dark || loadPref('settings', {}).neon;
 
 // Mehrere Abrufe können sich überholen: Ein älterer ersetzt nie, was ein neuerer schon brachte
 let asked = 0, shown = 0;
@@ -67,11 +67,12 @@ async function load(quiet) {
 /* Meine Aufgaben: Karten aller zugänglichen Boards, die mir zugewiesen sind */
 const PRIO = { critical: ['⏫', T('Kritisch'), '#e03131'], high: ['▲', T('Hoch'), '#f08c00'], medium: ['■', T('Mittel'), '#1971c2'], low: ['▼', T('Niedrig'), '#868e96'] };
 let tasks = [], tasksKnown = false;
+let tasksCut = {}; // welche Liste der Server gekürzt hat: { open, done }
 let reviews = []; // Prüfungen, die auf mich warten
 
 async function loadTasks(quiet) {
   try {
-    ({ tasks, reviews } = await api('/api/tasks', { quiet }));
+    ({ tasks, reviews, cut: tasksCut = {} } = await api('/api/tasks', { quiet }));
     tasksKnown = true;
   } catch (e) {
     trouble.tasks = e.message;
@@ -79,10 +80,7 @@ async function loadTasks(quiet) {
   render();
 }
 
-const todayStr = () => {
-  const n = new Date();
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-};
+const todayStr = () => localDate();
 const openTasks = () => tasks.filter((t) => !DONE_RE.test(t.status));
 const overdueTasks = () => openTasks().filter((t) => t.due && t.due < todayStr());
 let taskFilter = loadPref('dashTaskFilter', 'open');
@@ -121,7 +119,7 @@ let taskLimit = TASK_STEP;
 const renderTasks = () => keepFocus(document.getElementById('dash-tasks-view'), drawTasks);
 function drawTasks() {
   const open = openTasks(), overdue = overdueTasks();
-  document.getElementById('dash-tasks-count').textContent = !tasksKnown ? '' : T`${open.length} offen${overdue.length ? T` · ${overdue.length} überfällig` : ''}`;
+  document.getElementById('dash-tasks-count').textContent = !tasksKnown ? '' : T`${open.length + (tasksCut.open ? '+' : '')} offen${overdue.length ? T` · ${overdue.length} überfällig` : ''}`;
   const seg = document.getElementById('dash-tasks-filter');
   seg.innerHTML = '';
   for (const [k, l] of [['open', T('Offen')], ['overdue', T('Überfällig')], ['done', T('Erledigt')], ['all', T('Alle')]]) {
@@ -145,6 +143,8 @@ function drawTasks() {
       ? T('Dir ist noch nichts zugewiesen. Hier erscheinen Karten mit deinem Namen als Zuständigkeit und Kommentare, die dir zugewiesen wurden – aus allen Boards.')
       : taskFilter === 'open' ? T('Keine offenen Aufgaben – alles erledigt. 🎉') : T('Keine Aufgaben für diesen Filter.')));
   }
+  if (tasksCut.open && ['open', 'all'].includes(taskFilter)) box.append(h('p', { class: 'muted' }, T('Dir sind mehr als 500 offene Aufgaben zugewiesen. Hier stehen die 500, die zuerst fällig sind.')));
+  if (tasksCut.done && ['done', 'all'].includes(taskFilter)) box.append(h('p', { class: 'muted' }, T('Von den erledigten Aufgaben stehen hier nur die 500 mit der spätesten Fälligkeit.')));
   for (const t of list.slice(0, taskLimit)) box.append(taskItem(t));
   const from = taskLimit;
   if (list.length > from) {
@@ -567,8 +567,7 @@ function drawStart() {
   const due = document.getElementById('dash-due');
   due.innerHTML = '';
   const overdue = overdueTasks().length;
-  const week = new Date(Date.now() + 7 * 86400000);
-  const weekStr = `${week.getFullYear()}-${String(week.getMonth() + 1).padStart(2, '0')}-${String(week.getDate()).padStart(2, '0')}`;
+  const weekStr = localDate(new Date(Date.now() + 7 * 86400000));
   const soon = openTasks().filter((t) => t.due && t.due >= todayStr() && t.due <= weekStr).length;
   if (overdue || soon) {
     due.append(h('button', { class: 'due-hint' + (overdue ? ' overdue' : ''), 'data-focus': 'due', onclick: () => setView({ kind: 'tasks' }) },
@@ -1117,11 +1116,6 @@ function renderBanner(text) {
     } })));
 }
 
-function applyDark() {
-  document.body.classList.toggle('dark', !!dark);
-  document.getElementById('dash-dark').innerHTML = ICONS.moon;
-}
-
 document.getElementById('dash-search').addEventListener('input', () => {
   render();
   searchContents();
@@ -1156,11 +1150,8 @@ document.getElementById('dash-user').addEventListener('click', (e) => menu(e.cur
   renderUser();
 }), { placement: 'bottom' }));
 document.getElementById('dash-admin').innerHTML = ICONS.settings;
-document.getElementById('dash-dark').addEventListener('click', () => {
-  dark = !dark;
-  savePref('settings', { ...loadPref('settings', {}), dark, neon: undefined });
-  applyDark();
-});
+document.getElementById('dash-dark').innerHTML = ICONS.moon;
+document.getElementById('dash-dark').addEventListener('click', (e) => menu(e.currentTarget, schemeItems(me), { placement: 'bottom' }));
 document.getElementById('dash-all-templates').addEventListener('click', openAllTemplates);
 window.addEventListener('hashchange', () => {
   if (location.hash === '#aufgaben') setView({ kind: 'tasks' });
@@ -1216,10 +1207,10 @@ importInput.addEventListener('change', async () => {
 });
 
 (async () => {
-  applyDark();
   try {
     const account = await api('/api/auth/me');
     me = account.user;
+    schemeFrom(me);
     canCreateTeam = account.canCreateTeam !== false;
   } catch {
     location.href = '/login';

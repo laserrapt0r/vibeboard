@@ -548,6 +548,11 @@ const SEEDS = {
     if (next.p47luecke !== 41 || next.p47leer !== 0 || next.abc123 !== 1) throw new Error(`Formenpakete: nächste Nummer ${JSON.stringify(next)}`);
     await c.query(`DELETE FROM shape_packs WHERE id LIKE 'p47%'`);
   },
+  48: async (c) => {
+    // Bestehende Konten haben nichts gewählt; neue Werte nimmt die Spalte an, andere nicht
+    if ((await c.query('SELECT count(*)::int AS n FROM users WHERE color_scheme IS NOT NULL')).rows[0].n) throw new Error('Design: Vorgabe ist nicht leer');
+    await c.query(`UPDATE users SET color_scheme = 'dark' WHERE id = 1`);
+  },
 };
 
 // Fremdschlüssel, deren Spalten kein Index anführt: Beim Löschen der Zeile, auf die sie zeigen, läse die Datenbank sonst die ganze Tabelle.

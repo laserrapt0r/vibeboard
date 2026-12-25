@@ -1,18 +1,18 @@
 // Projektarbeit: Aufgaben-Übersicht, Versionsverlauf, Import von Karten aus CSV, Direktlinks auf Elemente
 import { T, LOCALE } from './i18n.js';
-import { h, ICONS, toast, modal, api, initials, relTime, confirmDialog, promptDialog, throttle, uid, messageLabel } from './util.js';
+import { h, ICONS, toast, modal, api, initials, relTime, confirmDialog, promptDialog, throttle, uid, messageLabel, localDate } from './util.js';
+import './card-status.js';
 import { parseCsv, decodeText } from './csv.js';
 import { cardsFromRows } from './card-import.js';
-import { DONE_RE, pointsSum } from './card-status.js';
 import { app, getEl, bounds, fitTo, setSelection } from './core.js';
 import { currentSidePanel, renderSidePanel, toggleSidePanel, placeElements } from './ui.js';
 
 const renderSidePanelClose = () => toggleSidePanel(currentSidePanel());
 import { PRIORITIES, cardTags, assigneesOf, assigneeFields, cardValues } from './render.js';
 
+export { localDate };
+const { DONE: DONE_RE, pointsSum } = globalThis.CardStatus;
 
-// Datum in lokaler Zeit (nicht UTC), damit „überfällig“ um Mitternacht stimmt
-export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const today = () => localDate();
 const statusOf = (c) => String(c.status || '').trim();
 const isDone = (c) => DONE_RE.test(statusOf(c));

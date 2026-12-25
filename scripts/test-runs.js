@@ -206,7 +206,7 @@ function random(seed) {
 
   // Zahlenformate aus Tabellendateien
   globalThis.TableFormula = require('../public/js/table-formula.js');
-  const { formatKind, showNumber, csvRows } = await import('../public/js/table-file.js');
+  const { formatKind, showNumber, csvRows, odsCell } = await import('../public/js/table-file.js');
   const de = { dec: ',', locale: 'de-DE' };
   for (const [raw, code, want, more] of [
     ['0.30000000000000004', '', '0,3'], ['1234.5', '#,##0.00', '1234,50'], ['1.25', '0.0#', '1,25'], ['1.2', '0.0#', '1,2'], ['0.155', '0%', '16 %'], ['0.155', '0.0%', '15,5 %'],
@@ -223,6 +223,12 @@ function random(seed) {
     const v = Number(((roll(2) ? 1 : -1) * (roll(1e7) / 10 ** roll(7))).toPrecision(12)), text = showNumber(String(v), '', roll(2) ? de : { dec: '.', locale: 'en-US' });
     assert.strictEqual(globalThis.TableFormula.numberOf(text), v, `${v} als ${text}`);
   }
+  // OpenDocument: Der angezeigte Text gilt, außer er läse sich als anderer Wert
+  const ods = (text, at) => odsCell({ children: text ? [{ localName: 'p', childNodes: [{ nodeType: 3, data: text }] }] : [], getAttribute: (n) => at[n.slice(7)] ?? null });
+  for (const [text, at, want] of [['1,234', { value: '1.234' }, '1,2340'], ['1.234', { value: '1234' }, '1.234'], ['12,345 %', { value: '0.12345' }, '12,3450 %'], ['1,23', { value: '1.234' }, '1,23'], ['1,234', {}, '1,234'],
+    ['05/04/2026', { 'date-value': '2026-04-05' }, '2026-04-05'], ['05.04.2026', { 'date-value': '2026-04-05' }, '05.04.2026'], ['05/04/2026 10:30', { 'date-value': '2026-04-05T10:30:00' }, '2026-04-05 10:30:00']]) {
+    assert.strictEqual(ods(text, at), want, `ODS ${text}`);
+  }
   assert.deepStrictEqual(formatKind('General'), {});
   assert.deepStrictEqual(csvRows('\ufeffa;"b;c"\r\n;\r\n"x\ny";=1+1\r\n').rows, [['a', 'b;c'], ['', ''], ['x\ny', "'=1+1"]]);
   assert.deepStrictEqual(csvRows("sep=,\n'-abc,'=x\n-5,'n").rows, [['-abc', "'=x"], ['-5', "'n"]]);
@@ -231,7 +237,7 @@ function random(seed) {
   assert.deepStrictEqual(csvRows('x;\u0000=1+1').rows, [['x', "'=1+1"]]);
   // Trennzeichen: nicht das häufigste, sondern das regelmäßige
   for (const [text, want] of [['1,5;2,5;3,5\n4,5;5,5;6,5', ['1,5', '2,5', '3,5']], ['1,5;2,5;3,5', ['1,5', '2,5', '3,5']], ['Ort, PLZ;Menge, kg;Preis, EUR\nHof;3;4,50', ['Ort, PLZ', 'Menge, kg', 'Preis, EUR']],
-    ['Name,Note\nA,x; y; z\nB,ohne', ['Name', 'Note']], ['Bericht 2026\na;b\n1,5;2', ['Bericht 2026']], ['a\tb,c;d\n1\t2', ['a', 'b,c;d']], ['nur Text', ['nur Text']]]) {
+    ['Artikel;Menge;Preis\nA;1,5\nB;2,5;3\nC;1,5\nD;1,5;2', ['Artikel', 'Menge', 'Preis']], ['Name,Note\nA,x; y; z\nB,ohne', ['Name', 'Note']], ['Bericht 2026\na;b\n1,5;2', ['Bericht 2026']], ['a\tb,c;d\n1\t2', ['a', 'b,c;d']], ['nur Text', ['nur Text']]]) {
     assert.deepStrictEqual(csvRows(text).rows[0].filter(Boolean), want, text);
   }
   const big = csvRows(Array.from({ length: 300 }, (_, r) => Array.from({ length: 60 }, (_, c) => `${r}.${c}`).join('\t')).join('\n'));

@@ -90,6 +90,8 @@ const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
 
   // Leere Punkte bleiben Punkte, auch wenn ein Editor das Leerzeichen am Zeilenende entfernt hat; mitten im Absatz ist ein Zeichen Text
   for (const s of ['- ', '- a\n- \n- b', '1. \nText', '- \nText', '  - ', '# \nText', 'Text\n- \nText', '> \n> a', '- [ ] \nText', 'Text\n- [ ] ', '- [x] \n1. ']) assert.strictEqual(md(Doc.toMarkdown(s, [])).text, s, JSON.stringify(s));
+  // Umgekehrt wird Text, der nur aus so einem Zeichen besteht, kein Punkt
+  for (const s of ['-', '+', '•', '*', '25.', '3)', 'a\n\n-\n\nb', 'a\n25.\nb', '+ x', '- a\n-\n- b']) assert.strictEqual(md(Doc.toMarkdown(s, [])).text, s, JSON.stringify(s));
   assert.strictEqual(md('- a\n-\n1.\n- [ ]').text, '- a\n- \n1. \n- [ ] ');
   assert.strictEqual(md('am\n25.\n-\nDezember').text, 'am 25. - Dezember');
 
@@ -386,7 +388,7 @@ const code = (c) => (e) => e.code === c;
       return n.tag === 'ol' ? n.kids.map((li) => `${no = li.value ?? no + 1}. ${li.text}`) : n.tag === 'ul' ? n.kids.map((li) => `- ${li.text}`) : n.text;
     });
     assert.deepStrictEqual(shown('1. Geltung\n\nText\n\n2. Haftung\n\n25. Dezember 2026 tritt dies in Kraft.'), [['1. Geltung'], 'Text', ['2. Haftung'], ['25. Dezember 2026 tritt dies in Kraft.']]);
-    assert.deepStrictEqual(shown('3. c\n5) e\n6. f\n\n1. a\n1. b\n\n- x\n* y\n\n12345678901. Nummer'), [['3. c', '5. e', '6. f'], ['1. a', '2. b'], ['- x', '- y'], '12345678901. Nummer']);
+    assert.deepStrictEqual(shown('3. c\n5) e\n6. f\n\n1. a\n1. b\n\n- x\n* y\n\n12345678901. Nummer\n\n25. Mai\n25. Juni'), [['3. c', '5. e', '6. f'], ['1. a', '2. b'], ['- x', '- y'], '12345678901. Nummer', ['25. Mai', '25. Juni']]);
   }
   console.log('Dokumente: bestanden');
   process.exit(0);

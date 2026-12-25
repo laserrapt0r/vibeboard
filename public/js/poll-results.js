@@ -148,3 +148,6 @@ export function resultElements(raw, { title, values = [], lights = [] }) {
   f.h = Math.ceil(y + 28);
   return b.els;
 }
+
+// Beginn der Retro. Lief sie ohne Ablauf oder vor 4.56.1, zählt ihre letzte Umfrage, sonst heute.
+export const retroDate = (retro, polls) => retro?.startedAt || polls.at(-1)?.createdAt || Date.now();
