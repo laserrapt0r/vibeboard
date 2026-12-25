@@ -414,7 +414,7 @@ Useful commands:
 ```bash
 docker compose logs -f app                                        # log
 docker compose down                                               # stop (data is kept)
-docker compose exec db pg_dump -U vibeboard vibeboard > backup.sql  # back up the database
+docker compose exec -T db pg_dump -U vibeboard vibeboard > backup.sql  # back up the database
 docker compose --profile mailtest up -d                           # additionally a test mail server (Mailpit)
 ```
 
@@ -665,9 +665,19 @@ The interface, templates, error messages and emails are available in English, Ge
 - **Downgrade protection:** An older version does not start on a database that has already been used by a newer one.
 - **Open boards** receive the notice “Reload” after an update.
 - **Update in the Docker setup:** `git pull && docker compose up -d --build`.
-- **Restoring a backup:**
-  `docker compose exec -T db pg_restore -U vibeboard -d vibeboard --clean < sicherung.dump`
-  (beforehand `docker compose stop app`).
+- **Restoring a backup** replaces everything currently in the database. Back up the current state first if you still need it.
+
+  ```bash
+  docker compose stop app
+  docker compose run --rm app node lib/restore.js                            # list backups made before upgrades
+  docker compose run --rm app node lib/restore.js FILE.dump                  # restore one of them
+  docker compose run --rm -T app node lib/restore.js - < backup.sql          # or a backup of your own
+  docker compose up -d
+  ```
+
+  Both `pg_dump` formats work. If the file is incomplete or a step fails, the database stays as it was.
+  To go back to an older version, restore the backup with the new version first, then start the older one
+  (`git checkout`, then `docker compose up -d --build`). Kubernetes: see [deploy/](deploy/).
   Versions before 4.50.0 can’t read encrypted credentials: to go back, restore the backup made before the upgrade. That backup contains
   the credentials in plain text.
 

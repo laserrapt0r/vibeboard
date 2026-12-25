@@ -79,11 +79,19 @@ async function replays({ BASE, admin, check, make, db, ownBoard }) {
 }
 
 /* ---- Import: Was nicht mitkommt, steht in der Antwort ---- */
-async function imports({ check, make }) {
+async function imports({ check, make, db }) {
   const p = await make('daten-import'), note = (id) => ({ id, type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: id });
   const made = await p.json('POST', '/api/boards', { name: 'Import', elements: [note('a'), note('a'), null, { id: 'f', type: 'file', x: 0, y: 0, w: 200, h: 80, name: 'a.pdf', fileId: 'AbCdEfGhIjKl' },
     { id: 'k', type: 'comment', x: 0, y: 0, thread: [{ id: 'm', name: 'Anna', text: 'ja', at: 1, images: [{ id: 'AbCdEfGhIjKl', w: 1, h: 1 }] }] }] });
   check(JSON.stringify(made.skipped) === '{"files":1,"attachments":1,"invalid":2,"tooLarge":0,"config":0}', `Import: Verlust falsch gezählt → ${JSON.stringify(made.skipped)}`);
+  // Notizen und Startansicht kommen mit, Verweise auf Mitgekommenes führen auf das neue Board
+  const file = (startView, runs, text = 'Ziel') => p.json('POST', '/api/boards', { name: 'Datei', elements: [{ id: 'f1', type: 'frame', x: 0, y: 0, w: 100, h: 100 }, { id: 'f2', type: 'frame', x: 200, y: 0, w: 100, h: 100, concealed: true }], startView, boardNotes: { text, runs } });
+  const own = await file({ frame: 'f1' }, [{ s: 0, e: 2, l: 'https://alt.example/board/von-dort#el=f1' }, { s: 2, e: 4, l: 'https://alt.example/board/von-dort#el=fehlt' }]), start = async (id) => (await db.one(`SELECT session->'startView' AS v FROM boards WHERE id = $1`, [id])).v;
+  check(JSON.stringify(await start(own.id)) === '{"frame":"f1"}' && (await p.json('GET', `/api/boards/${own.id}/board-notes`)).text === 'Ziel' && !own.skipped.startView && !own.skipped.boardNotes, `Import: Notizen oder Startansicht fehlen → ${JSON.stringify(own.skipped)}`);
+  const none = await file({ frame: 'f2' }, 'x', 'x'.repeat(20001));
+  check((await start(none.id)) === null && none.skipped.startView === 1 && none.skipped.boardNotes === 1, `Import: Ungültiges nicht genannt → ${JSON.stringify(none.skipped)}`);
+  const { runs } = await p.json('GET', `/api/boards/${own.id}/board-notes`);
+  check(runs[0].l.endsWith(`/board/${own.id}#el=f1`) && !runs[0].l.includes('alt.example') && runs[1].l === 'https://alt.example/board/von-dort#el=fehlt', `Import: Verweise der Notizen → ${JSON.stringify(runs)}`);
 }
 
 /* ---- Dateien: Die Frist beginnt mit dem Wegfall des letzten Verweises ---- */
@@ -250,6 +258,12 @@ async function copies({ check, make, db, ownBoard }) {
   const vid = (await p.json('POST', `${src.url}/versions`, { label: 'Stand' })).id, next = (await p.json('POST', `${src.url}/versions/${vid}/copy`, {})).id;
   const row = await db.one('SELECT tags, (SELECT count(*)::int FROM elements e WHERE e.board_id = b.id) AS n FROM boards b WHERE id = $1', [next]);
   check(row?.n === 1 && row.tags.join() === 'Wichtig', `Version als neues Board → ${JSON.stringify(row)}`);
+  const rich = await p.json('POST', '/api/boards', { name: 'Reich', elements: [{ id: 'f1', type: 'frame', x: 0, y: 0, w: 100, h: 100 }], startView: { frame: 'f1' }, boardNotes: { text: 'Ablauf' } });
+  await db.query(`INSERT INTO board_versions (board_id, name, data) VALUES ($1, 'Stand', $2)`, [rich.id, JSON.stringify([{ id: 'f1', type: 'frame', x: 0, y: 0, w: 100, h: 100, stage: 'done', reactions: { '👍': { [p.uid]: 'Anna' } } },
+    { id: 'k1', type: 'comment', x: 0, y: 0, thread: [{ id: 'm1', name: 'Anna', text: 'ja', ts: 1, reactions: { '👍': { [p.uid]: 'Anna' } } }] }])]);
+  const rv = (await db.one('SELECT id FROM board_versions WHERE board_id = $1 ORDER BY id DESC LIMIT 1', [rich.id])).id, copy = (await p.json('POST', `/api/boards/${rich.id}/versions/${rv}/copy`, {})).id;
+  const got = await db.one(`SELECT session->'startView' AS start, (SELECT text FROM board_notes n WHERE n.board_id = b.id) AS notes, (SELECT string_agg(data::text, ' ') FROM elements e WHERE e.board_id = b.id) AS els FROM boards b WHERE id = $1`, [copy]);
+  check(got.start?.frame === 'f1' && got.notes === 'Ablauf' && /"k1"/.test(got.els) && !/reactions|stage/.test(got.els), `Version als neues Board: Inhalt → ${JSON.stringify(got)}`);
 }
 
 /* ---- Schlagwörter gleichzeitig ergänzt ---- */
@@ -394,6 +408,9 @@ async function savedTemplates({ check, make, db }) {
   const got = t && await p.json('GET', `/api/templates/${t.id}`);
   check(t?.elementCount === 7 && got?.elementCount === 7 && got.name === t.name && got.elements.map((e) => e.text).join('|') === els.map((e) => e.text).join('|'), `Vorlagen → ${JSON.stringify(got)?.slice(0, 300)}`);
   check((await (await make('daten-vorlage-2')).call('GET', `/api/templates/${t?.id}`)).status === 404, 'Vorlagen: fremde lesbar');
+  const many = (n) => Array.from({ length: n }, (_, i) => box('g' + i)), big = await p.call('POST', '/api/templates', { name: 'Zu groß', elements: many(5001) });
+  const full = await p.call('POST', '/api/templates', { name: 'Voll', elements: [...many(4999), { type: 'gibt es nicht' }] });
+  check(big.status === 413 && full.status === 201 && full.data.skipped.invalid === 1 && (await p.json('GET', `/api/templates/${full.data.id}`)).elementCount === 4999, `Vorlagen: Grenze → ${big.status}, ${full.status} ${JSON.stringify(full.data)?.slice(0, 200)}`);
 }
 
 /* ---- Prüfungen: Obergrenze je Board ---- */

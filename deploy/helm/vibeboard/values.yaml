@@ -70,6 +70,10 @@ backups:
   # Use a volume you manage yourself
   existingClaim: ""
 
+# Restores this file from the backup volume and keeps the app stopped while it is set. See "Restore a backup" in the README.
+restore:
+  file: ""
+
 postgres:
   # false: use your own PostgreSQL server (see external)
   enabled: true

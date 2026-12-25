@@ -145,7 +145,16 @@ jobs:
           grep -q 'port: 3128, protocol: TCP' out/voll.yaml
           $helm template vb /deploy/helm/vibeboard --set publicUrl=https://board.example.org --set postgres.enabled=false --set postgres.external.host=db --set clamav.enabled=false --set auth.existingSecret=s > out/extern.yaml
           $helm template vb /deploy/helm/vibeboard --set publicUrl=https://board.example.org --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gw' > out/gateway.yaml
-          docker run --rm -v $PWD/out:/in:ro ghcr.io/yannh/kubeconform:v0.6.7@sha256:0925177fb05b44ce18574076141b5c3d83235e1904d3f952182ac99ddc45762c -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0 /in
+          $helm template vb /deploy/helm/vibeboard --set publicUrl=https://board.example.org --set restore.file=a.dump > out/restore.yaml
+          grep -q 'replicas: 0' out/restore.yaml && grep -q '"a.dump"' out/restore.yaml
+          cp deploy/kubernetes/optional/restore-job.yaml out/
+          # Die Schemata kommen aus dem Netz: Was schon da ist, bleibt liegen, der Rest folgt im nächsten Versuch. Echte Fehler scheitern auch dann.
+          mkdir -m 777 schemas
+          for i in 1 2 3 4; do
+            docker run --rm -v $PWD/out:/in:ro -v $PWD/schemas:/schemas ghcr.io/yannh/kubeconform:v0.6.7@sha256:0925177fb05b44ce18574076141b5c3d83235e1904d3f952182ac99ddc45762c -cache /schemas -strict -summary -ignore-missing-schemas -kubernetes-version 1.33.0 /in && break
+            [ $i = 4 ] && exit 1
+            sleep $((i * 15))
+          done
 
   docker:
     name: Docker-Image
@@ -158,3 +167,10 @@ jobs:
       - run: docker build -t vibeboard:ci .
       - name: Bibliotheken im Image laden
         run: docker run --rm vibeboard:ci node -e "require('kerberos'); require('ldapts'); require('pg'); console.log(require('./package.json').version)"
+      # Mit denselben Werkzeugen und demselben Server wie im Docker-Setup
+      - name: Sicherung zurückspielen
+        run: |
+          docker network create restore
+          docker run -d --name restore-db --network restore -e POSTGRES_USER=vb -e POSTGRES_PASSWORD=vb -e POSTGRES_DB=vb postgres:16-alpine
+          for i in $(seq 1 60); do docker run --rm --network restore vibeboard:ci pg_isready -q -h restore-db -U vb && break; sleep 1; done
+          docker run --rm --network restore -v "$PWD/scripts:/app/scripts:ro" -e DATABASE_URL=postgres://vb:vb@restore-db:5432/vb vibeboard:ci node scripts/test-restore.js

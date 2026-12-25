@@ -7084,6 +7084,7 @@
 "Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "La synchronisation automatique a rencontré {0} conflits. Le ticket l'a emporté.",
 "Der Server ist gerade stark ausgelastet. Bitte versuche es gleich noch einmal.": "Le serveur est très sollicité en ce moment. Réessaie dans un instant.",
 "Der Inhalt besteht aus zu vielen einzelnen Teilen. Bitte teile ihn auf.": "Le contenu se compose de trop d’éléments distincts. Répartis-le en plusieurs fois.",
+"Eine Vorlage darf höchstens 5.000 Elemente enthalten.": "Un modèle peut contenir au maximum 5 000 éléments.",
 "Ein Board darf beim Anlegen höchstens 100.000 Elemente enthalten.": "Un nouveau tableau peut contenir au maximum 100 000 éléments.",
 "Es wurden zu viele Dateien mit Schadsoftware gefunden. Der Rest wurde nicht mehr geprüft.": "Trop de fichiers contenant un logiciel malveillant ont été trouvés. Le reste n’a pas été vérifié.",
 "Bitte wähle eine Person.": "Choisis une personne.",

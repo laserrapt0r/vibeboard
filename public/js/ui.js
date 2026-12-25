@@ -2285,14 +2285,16 @@ async function exportJson() {
     const elements = [...app.els.values()].filter((e) => !e.hidden).sort(renderOrder).map(globalThis.ElementForm.tidy);
     if (!elements.length) return toast(T('Nichts zu exportieren'));
     let docs = 0; // Dokumente, deren Inhalt sich nicht holen ließ
+    const boardNotes = await api(`/api/boards/${encodeURIComponent(app.boardId)}/board-notes`, { quiet: true }).catch(() => null);
     const data = { format: 'vibeboard', version: 1, name: app.name, exportedAt: new Date().toISOString(),
       ...(app.boardMeta?.description ? { description: app.boardMeta.description } : {}), ...(app.boardMeta?.icon ? { icon: app.boardMeta.icon } : {}), elements: await bringDocs(elements, null, (n) => (docs = n)),
       ...(app.session.cardFields?.length ? { cardFields: app.session.cardFields } : {}), ...(app.session.layers?.length ? { layers: app.session.layers } : {}),
       ...(app.session.commentLabels?.length ? { commentLabels: app.session.commentLabels } : {}),
-      ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}) };
+      ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}),
+      ...(app.session.startView ? { startView: app.session.startView } : {}), ...(boardNotes?.text ? { boardNotes: { text: boardNotes.text, runs: boardNotes.runs } } : {}) };
     download(safeName(app.name) + '.vibeboard.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
     // Sprechernotizen liest nur, wer bearbeitet; allen anderen verrät der Server nicht, ob es welche gibt
-    const gaps = { ...gapsOf(elements), docs }, ids = new Set(elements.map((e) => e.id));
+    const gaps = { ...gapsOf(elements), docs, boardNotes: !boardNotes }, ids = new Set(elements.map((e) => e.id));
     if (mayReadNotes()) {
       await api(`/api/boards/${encodeURIComponent(app.boardId)}/slide-notes`, { quiet: true }).then(({ notes }) => {
         gaps.speakerNotes = notes.filter((n) => n.text && ids.has(n.id)).length;
@@ -2651,7 +2653,7 @@ async function importFile(file) {
     const wanted = list.filter((e) => e.type !== 'comment');
     if (!wanted.length) return toast(T('Keine Elemente gefunden (Kommentare werden nicht importiert)'));
     importAbout(data);
-    const gaps = { config: importConfig(data), comments: list.length - wanted.length };
+    const gaps = { config: importConfig(data), comments: list.length - wanted.length, boardNotes: !!data.boardNotes?.text, startView: !!data.startView };
     const made = pasteElements(wanted, viewCenter());
     const count = new Set(made.map((e) => e.id)).size; // gleiche Kennungen in der Datei ergeben ein Element
     gaps.tooLarge = made.left;

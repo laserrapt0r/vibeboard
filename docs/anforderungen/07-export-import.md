@@ -29,6 +29,7 @@
   - Geändert in 4.55.3: Elemente über den Grenzen aus REQ-CANVAS-001 und REQ-EDIT-003 kommen beim Import nicht mit und werden mit ihrer Zahl genannt. Das gilt auch für ein neues Board aus einer Vorlage.
   - Geändert in 4.55.5: Lehnt die Prüfung beim Import auf der Startseite Bilder ab, erscheinen auch die übrigen Hinweise zum Import, und das Board öffnet sich erst danach.
   - Geändert in 4.55.5: Export und eigene Vorlagen nennen auch Dokumente, deren Inhalt sich nicht laden ließ.
+  - Geändert in 4.56.2: Die Datei enthält auch die Notizen zum Board und die Startansicht. Ein neues Board übernimmt beide; Verweise der Notizen auf mitgekommene Elemente führen auf das neue Board. Beim Import in ein bestehendes Board bleiben sie weg und werden genannt.
 
 ### REQ-IO-004 Vorschaubilder
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt

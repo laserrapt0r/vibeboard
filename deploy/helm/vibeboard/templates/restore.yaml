@@ -1,0 +1,57 @@
+{{- if (.Values.restore).file }}
+{{- $name := include "vibeboard.fullname" . -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # A new one per revision: Jobs can't be changed
+  name: {{ $name }}-restore-{{ .Release.Revision }}
+  labels:
+    {{- include "vibeboard.labels" . | nindent 4 }}
+spec:
+  # Until the app has stopped, an attempt ends without changing anything
+  backoffLimit: 4
+  template:
+    metadata:
+      labels:
+        {{- include "vibeboard.podLabels" . | nindent 8 }}
+        # The network policy lets only this name reach PostgreSQL
+        app.kubernetes.io/name: vibeboard
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- include "vibeboard.scheduling" . | nindent 6 }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: restore
+          image: {{ include "vibeboard.image" (dict "repository" .Values.image.repository "tag" (.Values.image.tag | default .Chart.AppVersion) "digest" .Values.image.digest) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "lib/restore.js", {{ .Values.restore.file | quote }}]
+          envFrom:
+            - configMapRef:
+                name: {{ $name }}-config
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ include "vibeboard.secretName" . }}, key: postgres-password }
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: backups
+              mountPath: /backups
+              readOnly: true
+      volumes:
+        - name: backups
+          persistentVolumeClaim:
+            claimName: {{ .Values.backups.existingClaim | default (printf "%s-backups" $name) }}
+{{- end }}

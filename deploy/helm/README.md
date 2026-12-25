@@ -87,5 +87,27 @@ written before the upgrade instead. `helm uninstall` removes the app but keeps t
 so delete those yourself if you really want to. Schedule regular database backups: the dump written before an
 upgrade doesn't replace them.
 
+### Restore a backup
+
+Restoring replaces everything in the database, so back up the current state first if it still matters. Backups written before an
+upgrade are on the backup volume; copy others there while the app is running:
+
+```bash
+kubectl -n vibeboard exec deploy/board-vibeboard -- ls /backups
+kubectl -n vibeboard cp backup.sql <pod>:/backups/backup.sql          # only for a backup from elsewhere
+
+# Stops the app and restores the file
+helm upgrade board deploy/helm/vibeboard -n vibeboard --reuse-values --set restore.file=backup.sql
+kubectl -n vibeboard get jobs                                         # wait until board-vibeboard-restore-… is complete
+kubectl -n vibeboard logs -l job-name=<job>
+
+# Starts the app again. To return to an older version, use its chart and image here.
+helm upgrade board deploy/helm/vibeboard -n vibeboard --reuse-values --set restore.file=
+```
+
+Both `pg_dump` formats work (custom and plain SQL). Everything happens in one transaction: if the file is incomplete or a step
+fails, the database stays as it was. Keep `credentials-key` with your backups: without it, stored passwords for other services
+can't be read.
+
 Don't change the major version of `postgres.image.tag` on an existing database: PostgreSQL can't read a data directory of an older
 major version.

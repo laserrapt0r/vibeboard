@@ -8,6 +8,8 @@ const lines = {
   attachments: (n) => (n === 1 ? T('1 Bild oder Sprachnachricht in Kommentaren') : T`${n} Bilder oder Sprachnachrichten in Kommentaren`),
   speakerNotes: (n) => (n === 1 ? T('Sprechernotizen zu 1 Frame') : T`Sprechernotizen zu ${n} Frames`),
   notesUnknown: () => T('Sprechernotizen (ihre Zahl ließ sich gerade nicht abrufen)'),
+  boardNotes: () => T('Notizen zum Board'),
+  startView: () => T('Startansicht'),
   comments: (n) => (n === 1 ? T('1 Kommentar') : T`${n} Kommentare`),
   images: (n) => (n === 1 ? T('1 Bild, das die Prüfung nicht bestanden hat') : T`${n} Bilder, die die Prüfung nicht bestanden haben`),
   invalid: (n) => (n === 1 ? T('1 ungültiges Element oder eines mit doppelter Kennung') : T`${n} ungültige Elemente oder solche mit doppelter Kennung`),

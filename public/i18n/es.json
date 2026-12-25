@@ -7084,6 +7084,7 @@
 "Beim automatischen Abgleich gab es {0} Konflikte. Das Ticket hat gewonnen.": "La sincronización automática encontró {0} conflictos. Ganó el ticket.",
 "Der Server ist gerade stark ausgelastet. Bitte versuche es gleich noch einmal.": "El servidor está muy cargado en este momento. Vuelve a intentarlo enseguida.",
 "Der Inhalt besteht aus zu vielen einzelnen Teilen. Bitte teile ihn auf.": "El contenido se compone de demasiadas partes. Divídelo, por favor.",
+"Eine Vorlage darf höchstens 5.000 Elemente enthalten.": "Una plantilla puede contener como máximo 5.000 elementos.",
 "Ein Board darf beim Anlegen höchstens 100.000 Elemente enthalten.": "Un tablero nuevo puede contener como máximo 100.000 elementos.",
 "Es wurden zu viele Dateien mit Schadsoftware gefunden. Der Rest wurde nicht mehr geprüft.": "Se han encontrado demasiados archivos con malware. El resto no se ha comprobado.",
 "Bitte wähle eine Person.": "Elige una persona.",
