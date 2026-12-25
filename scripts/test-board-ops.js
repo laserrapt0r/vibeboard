@@ -3,6 +3,7 @@
 // Ticket-Abgleich und Gruppenarbeit. Aufruf: npm run test:ops
 process.env.LOG_LEVEL = process.env.LOG_LEVEL || 'silent';
 const assert = require('assert');
+const failedOps = require('./failed-ops');
 const db = require('../lib/db');
 db.query = async () => ({ rows: [], rowCount: 0 });
 db.one = async () => null;
@@ -1922,7 +1923,12 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const samples = [every, '각'.normalize('NFD').repeat(5000), ...['한국어', 'Nguyễn ưỡn ẹo', 'שָׁלוֹם בְּרֵאשִׁ֖ית', 'العَرَبِيَّةُ', 'क्षत्रिय र्‍य', 'བསྒྲུབས་ཧཱུྃ', 'ｶﾞｷﾞ ﬁ ①', 'a' + '\u0316\u0301'.repeat(15)].flatMap((s) => [s, s.normalize('NFD'), s.normalize('NFD').repeat(500)])];
     for (const s of samples) for (const form of ['NFC', 'NFD', 'NFKC', 'NFKD']) assert.ok(normal(s, form) === s.normalize(form), `${form}: ${s.slice(0, 20)}`);
     const MIB = 1024 * 1024, long = ['\u0301\u0316', '\uff9e\u0301', '\u0f73\u0f71', '\u{1d165}\u0301', 'a\u0301\u0316', '\u200c\u0301\u0316'].map((s) => s.repeat(MIB / 4));
-    const auth = require('../lib/auth'), swift = (what, fn) => {
+    const auth = require('../lib/auth');
+    // Namen von Personen: dieselbe Bereinigung. Wer seinen bisherigen Namen nur mitschickt, behält ihn.
+    for (const s of [...blank, 'x'.repeat(61), '']) assert.throws(() => auth.validateName(s), { status: 400 }, JSON.stringify(s));
+    for (const [given, want] of [['Erika\u202e Muster\u200b', 'Erika Muster'], ['  Ｊürgen\tvon  der Heide ', 'Jürgen von der Heide'], ['👨‍👩‍👧 Müller', '👨‍👩‍👧 Müller'], ['한국어', '한국어']]) assert.strictEqual(auth.validateName(given), want);
+    assert.deepStrictEqual([auth.changedName({ displayName: '\u200b' }, '\u200b'), auth.changedName({}, 'Alt'), auth.changedName({ name: 'Neu\u200b' }, 'Alt')], ['\u200b', 'Alt', 'Neu']);
+    const swift = (what, fn) => {
       const since = performance.now();
       try {
         fn();
@@ -2750,6 +2756,263 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     boards.access = real.access;
     files.existing = real.existing;
     Object.assign(auth, { requireUser: real.requireUser, freshUser: real.freshUser });
+  }
+  /* ---- Eingaben: Geprüft wird, was gespeichert wird, und kein Wert bricht ein Paket ab ---- */
+  {
+    const { parseJson } = require('../lib/http'), { sanitizeElement } = require('../lib/sanitize');
+    const come = (v) => parseJson(Buffer.from(JSON.stringify(v)));
+    const NUL = '\u0000', HALF = '\ud800', TURN = '\u202e';
+    // Steuerzeichen und halbe Zeichen entfallen beim Eingang, in Feldnamen führen sie zur Ablehnung; Kennwörter bleiben, wie sie sind
+    assert.deepStrictEqual(come({ a: `x${NUL}y${HALF}😀`, b: [`${HALF}`, { c: NUL }], n: 1, z: null }), { a: 'xy😀', n: 1, z: null, b: ['', { c: '' }] });
+    for (const k of ['password', 'current', 'linkPassword', 'clientSecret', 'pass', 'aiKey']) assert.strictEqual(come({ s: { [k]: `x${HALF}` } }).s[k], `x${HALF}`, k);
+    assert.deepStrictEqual(parseJson(Buffer.from('{"a":"\\ud83d\\ude00","b":"\\\\u0000","__proto__":"x\\u0000"}')), JSON.parse('{"a":"😀","b":"\\\\u0000","__proto__":"x"}'));
+    for (const name of [`b${NUL}`, `b${HALF}`]) for (const v of [{ [name]: 1 }, { a: [{ [name]: 'x' }] }]) assert.throws(() => come(v), { status: 400 });
+    assert.throws(() => parseJson(Buffer.from(`${'['.repeat(5000)}${']'.repeat(5000)}`)), { status: 413, message: /verschachtelt/ });
+    // Sehr viele Felder: Die Prüfung legt je Feld nichts an
+    {
+      const real = Object.entries;
+      Object.entries = (o) => assert.fail(`Paare für ${Object.keys(o).length} Felder`);
+      try {
+        const n = 200000, v = parseJson(Buffer.from(`{"x":"a\\u0000",${Array.from({ length: n }, (_, i) => `"k${i}":1`).join(',')}}`));
+        assert.ok(v.x === 'a' && Object.keys(v).length === n + 1);
+      } finally {
+        Object.entries = real;
+      }
+    }
+    const large = Buffer.from(JSON.stringify({ els: Array.from({ length: 60000 }, (_, i) => ({ id: 'e' + i, text: 'Ein gewöhnlicher Satz 😀' })) })), at = [performance.now()];
+    JSON.parse(large.toString('utf8'));
+    at.push(performance.now());
+    parseJson(large);
+    at.push(performance.now());
+    console.log(`${Math.round(large.length / 1024)} KB lesen: ${Math.round(at[1] - at[0])} ms, mit Prüfung ${Math.round(at[2] - at[1])} ms`);
+    // Bilder: Was als Bild gespeichert würde, geht vorher durch die Prüfung
+    const src = 'data:image/png;base64,AAAA', pic = (o) => ({ id: 'p', type: 'image', x: 0, y: 0, w: 10, h: 10, z: 1, src, ...o });
+    for (const el of [pic({ type: `image${NUL}` }), pic({ type: `im${HALF}age` })]) {
+      const ops = come([{ op: 'upsert', el }]);
+      assert.strictEqual(boards.uncheckedImages(board([]), ops, new Set()).length, 1, 'neues Bild');
+    }
+    assert.strictEqual(boards.uncheckedImages(board([pic({ src: `${src}BBBB` })]), come([{ op: 'patch', id: 'p', set: { type: `image${NUL}`, src } }]), new Set()).length, 1, 'geändertes Bild');
+    // Gesperrte Ebenen und verborgene Bereiche gelten für das bereinigte Element, auch bei Werten, die erst dabei zu Zahlen werden
+    {
+      const b = board([frame('zu', 0, { concealed: true })], structuredClone(LOCKED)), ed = person(b, 2, 'editor');
+      assert.strictEqual(send(b, ed, ...come([{ op: 'upsert', el: card('k1', { x: 5000, layer: `l_fest${NUL}` }) }])).blocked, 'layerLock');
+      assert.strictEqual(send(b, ed, { op: 'upsert', el: card('k2', { x: 5000, layer: `l_fest${NUL}` }) }).blocked, 'layerLock', 'auch ohne Bereinigung beim Eingang');
+      assert.strictEqual(send(b, ed, ...come([{ op: 'upsert', el: card('k3', { x: `50${NUL}` }) }])).blocked, 'concealed');
+      assert.deepStrictEqual([...b.elements.keys()], ['zu']);
+    }
+    // Gemeinsames Tippen: Ein unbrauchbares Zeichen wird abgelehnt statt still entfernt, ein ganzes Emoji aus zwei Schritten nicht
+    {
+      const b = board([{ id: 'n', type: 'sticky', x: 0, y: 0, w: 10, h: 10, z: 1, text: 'ab' }]), ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer'), type = (opId, ops) => ({ op: 'ttext', id: 'n', field: 'text', base: b.opSeq, opId, ops });
+      for (const [i, bad] of [NUL, HALF].entries()) send(b, ed, ...come([type(`s${i}`, [{ p: 1, i: bad }])]));
+      assert.ok(b.elements.get('n').text === 'ab' && !viewer.res.got.length, 'die übrigen erfahren keinen Schritt, der nicht zum gespeicherten Text passt');
+      send(b, ed, ...come([type('s9', [{ p: 1, i: '\ud83d' }, { p: 2, i: '\ude00' }])]));
+      assert.strictEqual(b.elements.get('n').text, 'a😀b');
+    }
+    // Namen von Boards: ein Weg für alle, und was dort steht, lässt sich speichern
+    {
+      const b = board([]), ed = person(b, 2, 'editor'), odd = ` Plan${NUL}\n${TURN}A${HALF} `;
+      send(b, ed, { op: 'rename', name: odd });
+      assert.strictEqual(b.name, 'Plan A');
+      for (const bad of [`${TURN}\u200b`, NUL, '', 5, null, { toString: 1 }, ['x']]) send(b, ed, { op: 'rename', name: bad });
+      assert.strictEqual(b.name, 'Plan A', 'unlesbar: der bisherige bleibt');
+      const { record } = activity, noted = [];
+      activity.record = (id, actor, kind, el, more) => noted.push([kind, more?.label]);
+      try {
+        const viewer = person(b, 3, 'viewer');
+        for (const same of [TURN, '', 'Plan A', ' Plan A\u200b']) send(b, ed, { op: 'rename', name: same });
+        assert.ok(!noted.length && viewer.res.got.every((o) => o.name === 'Plan A') && viewer.res.got.length === 4, 'unverändert: kein Eintrag im Verlauf, der Browser erfährt den gültigen Namen');
+        send(b, ed, { op: 'rename', name: 'Plan B' });
+        assert.deepStrictEqual(noted, [['renamed', 'Plan B']]);
+      } finally {
+        activity.record = record;
+      }
+      for (const bad of ['', TURN, NUL]) await assert.rejects(boards.rename(b.id, bad), { status: 400 });
+      await boards.rename(b.id, `${TURN}Neu${NUL}`);
+      assert.strictEqual(b.name, 'Neu');
+      send(b, ed, { op: 'rename', name: '😀'.repeat(300) });
+      assert.strictEqual(b.name, '😀'.repeat(200), 'kein Zeichen zerteilt');
+      const names = [];
+      await boards.insert({ query: async (sql, args) => (/INTO boards/.test(sql) && names.push(args[1]), { rows: [], rowCount: 0 }) }, { name: odd, ownerId: 1 });
+      await boards.insert({ query: async (sql, args) => (/INTO boards/.test(sql) && names.push(args[1]), { rows: [], rowCount: 0 }) }, { name: TURN, ownerId: 1 });
+      assert.deepStrictEqual(names, ['Plan A', require('../lib/i18n').tr('Unbenanntes Board')]);
+      // Namen aus älteren Ständen: Die Datenbank nimmt sie an, gesammelt wie einzeln
+      const real = { tx: db.tx, query: db.query }, query = async (sql, args) => {
+        if ((args || []).some((a) => typeof a === 'string' && a.includes(NUL))) throw Object.assign(new Error('invalid byte sequence'), { code: '22021' });
+        return { rows: [], rowCount: 0 };
+      };
+      for (const together of [true, false]) {
+        Object.assign(db, { query, tx: async (fn) => (together ? fn({ query }) : Promise.reject(Object.assign(new Error('nein'), { code: '22021' }))) });
+        Object.assign(b, { name: `Alt${NUL}`, metaDirty: true, seq: b.seq + 1 });
+        await boards.flushBoard(b.id);
+        assert.ok(b.savedSeq === b.seq && !b.saveFailed && !b.metaDirty, together ? 'gesammelt' : 'einzeln');
+      }
+      Object.assign(db, real);
+      b.timer = 1;
+    }
+    // Teams und Ordner
+    {
+      const teams = require('../lib/teams'), sqls = [], real = db.one;
+      db.one = async () => ({ role: 'admin' }); // Team und Mitgliedschaft
+      const query = db.query;
+      db.query = async (sql, args) => (/UPDATE teams SET name/.test(sql) && sqls.push(args), { rows: [], rowCount: 1 });
+      await teams.rename('5', { id: '2', role: 'user' }, `Ver\n${TURN}trieb${NUL}`);
+      assert.strictEqual(sqls.at(-1)[1], 'Ver trieb');
+      for (const bad of [TURN, { toString: 1 }, ['x']]) await assert.rejects(teams.rename('5', { id: '2', role: 'user' }, bad), { status: 400 });
+      Object.assign(db, { one: real, query });
+    }
+    // Nimmt die Datenbank einen Wert nicht an, liegt es an der Anfrage und nicht am Server
+    {
+      const settings = require('../lib/settings'), api = require('../lib/routes/api-v1'), real = { one: db.one, get: settings.get };
+      const server = require('http').createServer((req, res) => api.handle(req, res, new URL(req.url, 'http://localhost')));
+      await new Promise((r) => server.listen(0, '127.0.0.1', r));
+      settings.get = async () => ({ ...settings.DEFAULTS, api: { ...settings.DEFAULTS.api, enabled: true } });
+      const status = async (code) => {
+        db.one = async () => Promise.reject(Object.assign(new Error('Versuch'), { code }));
+        const r = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/boards`, { headers: { Authorization: `Bearer vbp_${'x'.repeat(43)}` } });
+        return [r.status, (await r.json()).error.code];
+      };
+      for (const code of ['22021', '22P02', '22003', '22P05']) assert.deepStrictEqual(await status(code), [400, 'invalid_request'], code);
+      assert.deepStrictEqual(await status('42601'), [500, 'internal'], 'andere Fehler bleiben Fehler');
+      Object.assign(settings, { get: real.get });
+      db.one = real.one;
+      server.close();
+    }
+    // Jedes Feld mit jedem falschen Typ: nichts wirft, und was davor im Paket stand, ist verteilt und gespeichert
+    {
+      const { COPIED, WITHHELD } = require('../lib/public-content');
+      const wrong = [{ toString: 1, valueOf: 1 }, ['x', { toString: 1 }], 7, null, true, { a: { b: [{ toString: 1 }] } }, [[{ toString: 1, valueOf: 1 }]]];
+      const whole = { from: { x: 0, y: 0 }, to: { x: 50, y: 50 }, char: '👍', cells: [['a', 'b']], text: 'T', title: 'T', thread: [{ text: 'T' }] };
+      const b = board([]), ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer');
+      let tried = 0;
+      for (const type of [...Object.keys(COPIED), 'comment']) {
+        for (const k of new Set([...(COPIED[type] || []), ...WITHHELD, 'neuesFeld', 'cf_abcd'])) {
+          for (const v of wrong) {
+            const el = { id: `x${++tried}`, type, x: 0, y: 0, w: 100, h: 100, z: 1, ...whole, [k]: v };
+            const clean = sanitizeElement(el);
+            assert.ok(clean, `${type}.${k}`);
+            activity.labelOf(clean);
+            b.elements.set('weg', card('weg'));
+            viewer.res.got = [];
+            send(b, ed, { op: 'delete', id: 'weg' }, { op: 'upsert', el }, { op: 'patch', id: el.id, set: { [k]: v } });
+            assert.ok(viewer.res.got.some((o) => o.op === 'delete' && o.id === 'weg'), `${type}.${k}: das Löschen davor kommt an`);
+            b.elements.delete(el.id);
+            b.dirty.clear();
+          }
+        }
+      }
+      console.log(`${tried} Felder mit falschem Typ`);
+      // Dasselbe für alle übrigen Operationen
+      const STATE = { rename: ['name'], timer: ['timer'], voting: ['voting'], privateMode: ['active', 'anonymous'], estimation: ['action', 'elId', 'deck', 'queue'], moderation: ['active', 'addFacilitator', 'removeFacilitator', 'editLock'],
+        retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'minutes', 'index'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
+        startView: ['startView'], background: ['background'], cardFields: ['action', 'id', 'name', 'item', 'field'], layers: ['action', 'id', 'name', 'item'], commentLabels: ['action', 'id', 'name'], breakout: ['action', 'groups', 'minutes'], spotlight: ['spotlight'],
+        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'] };
+      const good = { action: 'start', elId: 'k', id: 't', topics: [{ id: 'k' }], names: ['A', 'B'], kind: 'custom', options: ['A', 'B'], active: true, field: 'text', opId: 'o', base: 1, cells: [[0, 0, 'x']] };
+      for (const [op, keys] of Object.entries(STATE)) {
+        for (const k of keys) {
+          for (const v of [...wrong, ...wrong.map((x) => ({ duration: x, x, y: x, w: x, h: x, id: x, title: x, name: x, active: x, votesPerUser: x, rowH: x, colW: x })), ...wrong.map((x) => [x])]) {
+            const c = board([card('k'), card('weg'), { id: 't', type: 'table', x: 0, y: 0, w: 100, h: 100, z: 1, rows: 2, cols: 2, cells: [['a', 'b'], ['c', 'd']] }]), boss = person(c, 1, 'owner'), other = person(c, 3, 'viewer');
+            send(c, boss, { op: 'delete', id: 'weg' }, { ...good, op, [k]: v }, { op: 'patch', id: 'k', set: { title: 'danach' } });
+            assert.ok(other.res.got.some((o) => o.op === 'delete' && o.id === 'weg') && c.elements.get('k').title === 'danach', `${op}.${k}`);
+            for (const t of [c.session, c.name]) JSON.stringify(t);
+            boards.cache.delete(c.id);
+            boards.rooms.delete(c.id);
+          }
+        }
+      }
+    }
+    assert.deepStrictEqual(failedOps.take(), [], 'kein falscher Typ bringt eine Operation zum Scheitern');
+    // Scheitert eine Operation trotzdem mittendrin: Das übrige Paket gilt, alle haben denselben Stand
+    {
+      const b = board([card('a'), card('weg'), card('k')]), ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer'), record = activity.record;
+      b.owners.set('k', '9');
+      activity.record = (id, actor, kind, el) => {
+        if (el?.id === 'a' || (el?.id === 'k' && kind === 'deleted') || kind === 'renamed') throw new TypeError('Versuch');
+      };
+      let reply;
+      try {
+        reply = send(b, ed, { op: 'delete', id: 'weg' }, { op: 'patch', id: 'a', set: { title: 'neu' } }, { op: 'delete', id: 'k' }, { op: 'rename', name: 'Anders' }, { op: 'upsert', el: card('z') });
+      } finally {
+        activity.record = record;
+      }
+      assert.ok(failedOps.take().length === 1 && reply.blocked === 'failed', 'ein Eintrag im Protokoll, und die Person erfährt davon');
+      assert.deepStrictEqual([...b.elements.keys()], ['a', 'z']);
+      const got = viewer.res.got, last = (id) => got.filter((o) => (o.el?.id || o.id) === id).at(-1);
+      assert.ok(last('weg').op === 'delete' && last('k').op === 'delete' && last('z').op === 'upsert' && last('a').el.title === 'neu', JSON.stringify(got));
+      assert.ok(got.some((o) => o.op === 'rename' && o.name === 'Anders'), 'Name');
+      assert.ok(b.dirty.has('a') && b.dirty.has('z') && b.deleted.has('k') && b.metaDirty && reply.seq === b.opSeq);
+      assert.ok(reply.revert.some((o) => o.el?.id === 'a' && o.el.title === 'neu') && reply.revert.some((o) => o.op === 'delete' && o.id === 'k'), 'der Absender erfährt den gültigen Stand');
+    }
+  }
+
+  /* ---- Besprechung: Titel und Stimmen stammen vom Board; Texte ohne unsichtbare Zeichen ---- */
+  {
+    const votes = { c1: { 2: 2, 3: 1 }, c2: { 2: 1 } }, b = board([card('c1', { title: 'Eins\u202e' }), card('c2', { priv: '9' }), card('c3')], { voting: { active: false, startedAt: 1, votes } }), ed = person(b, 2, 'editor');
+    const start = () => (send(b, ed, { op: 'discussion', action: 'start', topics: [{ id: 'c2', title: 'Falsch', votes: 999 }, { id: 'c1', title: 'Falsch', votes: 999 }, { id: 'c3', votes: 5 }, { id: 'fehlt', title: 'x' }] }), b.session.discussion.topics);
+    assert.deepStrictEqual(start(), [{ id: 'c2', title: '', votes: 1 }, { id: 'c1', title: 'Eins', votes: 3 }, { id: 'c3', title: 'c3', votes: 0 }]);
+    Object.assign(b.session.voting, { kind: 'approval', votes: { c1: { 2: -1, 3: -1 }, c2: { 2: 1, 3: 1 } } });
+    assert.deepStrictEqual(start().map((t) => t.votes), [2, 0, 0], 'überwiegend abgelehnt: nie unter null');
+    b.session.voting.active = true;
+    assert.deepStrictEqual(start().map((t) => t.votes), [0, 0, 0], 'laufende Abstimmung bleibt geheim');
+    send(b, ed, { op: 'poll', action: 'start', kind: 'custom', question: 'Wa\u202es\n?', options: ['A\u200b', 7, '\u202e', { toString: 1 }] });
+    assert.deepStrictEqual([b.session.poll.question, b.session.poll.options], ['Was ?', ['A', '7']]);
+    send(b, ed, { op: 'poll', action: 'start', kind: 'health', items: ['Tempo\u202e'] });
+    const { id } = b.session.poll.items[0];
+    require('../lib/retro').vote(b, { value: { [id]: 2 } }, { id: 3 }, () => {});
+    assert.deepStrictEqual([b.session.poll.items[0].label, b.session.poll.votes['3']], ['Tempo', { [id]: '2' }]);
+    send(b, ed, { op: 'picker', action: 'spin', names: ['An\u202ena', 'Anna', 'Ben'] });
+    assert.deepStrictEqual(b.session.picker.names, ['Anna', 'Ben']);
+  }
+
+  /* ---- Vorlagen: ohne Angaben zu Personen und Verweise auf das Herkunfts-Board, Dokumente mit Inhalt ---- */
+  {
+    const templates = require('../lib/templates'), { WITHHELD } = require('../lib/public-content'), real = { tx: db.tx }, saved = [];
+    db.tx = async (fn) => fn({ query: async (sql, args) => (/INSERT INTO user_templates/.test(sql) && saved.push(JSON.parse(args[5])), { rows: [{ id: 1, n: 0 }] }) });
+    const REF = 'r'.repeat(24), more = { author: 'Anna', assignee: 'Bea', assigneeId: '5', stage: 'review', modLock: true, fileRef: 'dateikennung', syncRef: REF };
+    await templates.create({ id: '2', role: 'user' }, { name: 'V', elements: [
+      { ...card('a'), ...more }, { ...frame('f', 0), ...more }, { id: 's', type: 'synced', x: 0, y: 0, w: 10, h: 10, z: 1, syncRef: REF },
+      { id: 'e', type: 'emoji', x: 0, y: 0, w: 10, h: 10, z: 1, char: '🔴', glue: true, anchor: { id: 'a', rx: 0, ry: 0 } },
+      { id: 'd', type: 'doc', x: 0, y: 0, w: 10, h: 10, z: 1, title: 'D', docRef: 'brett/dok', body: { text: 'Ganzer Text', runs: [] } },
+    ] });
+    Object.assign(db, real);
+    assert.deepStrictEqual(saved[0].map((e) => e.id), ['a', 'f', 's', 'e', 'd']);
+    for (const e of saved[0]) assert.deepStrictEqual(Object.keys(e).filter((k) => WITHHELD.includes(k)), e.id === 'e' ? ['anchor'] : [], e.id);
+    assert.strictEqual(saved[0][3].anchor.id, 'a', 'der Punkt haftet weiter');
+    // Vorlagen aus der Zeit davor: beim Lesen ebenso, alles andere geht unverändert hinaus
+    {
+      const { one, query } = db, row = (data) => (db.one = async () => ({ id: 1, name: 'V', created_at: new Date(), n: 1, data })), read = () => templates.getText({ id: '2', role: 'user' }, '1');
+      row(`[{"id": "s", "type": "synced", "syncRef": "${REF}"}, {"id": "d", "type": "doc", "docRef": "brett/dok", "body": {"text": "Ganz"}}, {"id": "n", "text": "\\"docRef\\": 1"}]`);
+      assert.deepStrictEqual(JSON.parse(await read()).elements, [{ id: 's', type: 'synced' }, { id: 'd', type: 'doc', body: { text: 'Ganz' } }, { id: 'n', text: '"docRef": 1' }]);
+      const plain = '[{"id": "n",  "text": "\\"docRef\\": 1", "z": 1}]';
+      row(plain);
+      assert.ok((await read()).endsWith(`"elements":${plain}}`));
+      Object.assign(db, { one, query });
+    }
+    assert.strictEqual(saved[0][4].body.text, 'Ganzer Text');
+  }
+
+  /* ---- Vorlagenlink: Beginnt der Inkognito-Modus während des Wartens, entsteht keine Kopie ---- */
+  {
+    const links = require('../lib/template-links'), settings = require('../lib/settings'), real = { one: db.one, tx: db.tx, get: settings.get }, b = board([card('a')]), sqls = [], user = { id: '77', role: 'user' }, token = 'x'.repeat(32);
+    db.one = async (sql) => (/FROM template_links/.test(sql) ? { id: 1, board_id: b.id, name: 'V' } : /count\(\*\)/.test(sql) ? { n: 1, bytes: 10 } : /description, icon/.test(sql) ? { description: '', icon: '' } : null);
+    const collab = { ...settings.DEFAULTS.collab, templateLinks: true };
+    settings.get = async () => ({ ...settings.DEFAULTS, collab });
+    let meanwhile = () => {};
+    db.tx = async (fn) => fn({ query: async (sql) => {
+      sqls.push(sql);
+      if (/FROM settings/.test(sql)) meanwhile();
+      return { rows: /RETURNING/.test(sql) ? [{ id: 1 }] : /FROM settings/.test(sql) ? [{ value: collab }] : / AS n\b/.test(sql) ? [{ n: 0 }] : [], rowCount: 1 };
+    } });
+    assert.ok((await links.use(user, token)).id, 'gewöhnlich');
+    sqls.length = 0;
+    for (const change of [() => (b.session.incognito = { active: true, by: 'P', byId: '2', startedAt: Date.now(), endsAt: Date.now() + 60000 }), () => (b.restoring = true)]) {
+      meanwhile = change;
+      await assert.rejects(links.use(user, token), { status: 409, code: 'template_busy' });
+      delete b.session.incognito;
+      delete b.restoring;
+    }
+    assert.ok(!sqls.some((s) => /INSERT/.test(s)), 'nichts angelegt');
+    Object.assign(db, { one: real.one, tx: real.tx });
+    settings.get = real.get;
   }
   await require('./concurrency-cases')({ board, person, send, card, frame });
   await require('./rights-cases').inMemory({ board, person, send, card, frame });

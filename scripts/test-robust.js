@@ -156,6 +156,36 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   tl.reset('n1', 7);
   assert.ok(tl.since('n1|f|text', 4) === null && !tl.since('n1|f|text', 7).length && tl.seen('n1|f|text', 'o1'), 'Tippverlauf vergessen');
   assert.strictEqual(tl.since('n2|f|text', 4).length, 1, 'anderer Text behält seinen Verlauf');
+
+  // Protokoll: Texte von außen beginnen keine eigene Zeile und steuern kein Terminal, der Aufrufstapel bleibt lesbar
+  {
+    const log = require('../lib/log').child('probe'), write = process.stderr.write, tricky = 'a\n2026-01-01T00:00:00.000Z INFO  [auth] erfunden\r\u001b[2J\u2028\u2029\u0085\u202eb';
+    let out = '';
+    process.stderr.write = (s) => ((out += s), true);
+    const lines = (fn) => {
+      out = '';
+      fn();
+      assert.ok(!/[\r\u001b\u0085\u2028\u2029\u202e]/.test(out), JSON.stringify(out));
+      return out.trimEnd().split('\n');
+    };
+    try {
+      const bare = Object.assign(new Error(tricky), { code: tricky });
+      const one = lines(() => log.warn(tricky, { feld: tricky, liste: [tricky], [tricky]: 1, kurz: 'x\u001by', err: bare }));
+      assert.ok(one.length === 1 && one[0].includes('a\\n2026') && one[0].includes('\\u001b[2J'), JSON.stringify(one));
+      const stack = lines(() => log.error('Fehler', { err: bare }));
+      assert.ok(stack.length > 1 && /^\S+ ERROR \[probe\] Fehler – Error: a\\n2026/.test(stack[0]) && stack.slice(1).every((l) => /^ {4}at /.test(l)), JSON.stringify(stack));
+      // Meldung nachträglich geändert: Der Stapel trägt noch die alte
+      const late = new Error(tricky);
+      late.message = 'anders';
+      assert.ok(lines(() => log.error('Fehler', { err: late })).slice(1).every((l) => l.startsWith('    ')));
+      assert.ok(lines(() => log.error('Fehler', { err: new Error('') })).slice(1).every((l) => /^ {4}at /.test(l)), 'ohne Meldung');
+      const broken = Object.assign(new SyntaxError('kaputt'), { stack: '/app/x.js:3\nconst = 1;\n      ^\n\nSyntaxError: kaputt\n    at x (/app/x.js:3:7)' });
+      assert.deepStrictEqual(lines(() => log.error('Fehler', { err: broken })).slice(1), ['    const = 1;', '    ^', '    SyntaxError:', '    at x (/app/x.js:3:7)'], 'Ausschnitt des Quelltexts');
+      assert.ok(/ zahl=5 text="zwei Worte" umlaut=ä$/.test(lines(() => log.warn('Gewöhnlich', { zahl: 5, text: 'zwei Worte', umlaut: 'ä' }))[0]), out);
+    } finally {
+      process.stderr.write = write;
+    }
+  }
   await require('./overload-cases').http();
   console.log('Robustheit: bestanden');
   process.exit(0);

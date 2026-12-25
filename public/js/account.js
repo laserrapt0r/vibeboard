@@ -3,7 +3,7 @@ import { T, LOCALE } from './i18n.js';
 import { h, api, modal, toast, initials, USER_COLORS, logout, relTime, fmtDate, confirmDialog, colorName, personHeader } from './util.js';
 import { passwordMeter } from './pwmeter.js';
 import { openLink } from './open-link.js';
-import { apiTokensSection } from './api-tokens-ui.js';
+import { apiTokensSection, confirmAtProvider } from './api-tokens-ui.js';
 
 let minLength = 12;
 let webhooks = true;
@@ -173,6 +173,7 @@ export function openProfileDialog(me, onSaved) {
       await save();
     } catch (ex) {
       if (ex.code === 'password_required') return askPassword(T('E-Mail-Adresse ändern'), T`Die neue Adresse ${email.value} gilt, sobald du sie über den Link in der E-Mail bestätigt hast.`, save);
+      if (ex.code === 'reauth_sso') return confirmAtProvider();
       err.show(ex.message);
     }
   } },
@@ -182,7 +183,7 @@ export function openProfileDialog(me, onSaved) {
   h('label', {}, T('Kurzbeschreibung (optional)'), bio, h('span', { class: 'field-hint' }, T('Zum Beispiel deine Aufgabe oder Abteilung. Bild und Beschreibung sehen Konten, die ein Board mit dir teilen und dort mindestens kommentieren dürfen.'))),
   h('label', {}, T('E-Mail-Adresse'), email, status),
   h('div', {}, h('div', { class: 'label' }, T('Farbe (Cursor & Avatar)')), colorPicker(color, (c) => (color = c))),
-  h('label', { class: 'check' }, notifyEmail, T('E-Mail bei Erwähnungen, Antworten und zugewiesenen Kommentaren')),
+  h('label', { class: 'check' }, notifyEmail, T('E-Mail bei Erwähnungen, Antworten, zugewiesenen Kommentaren und Retro-Zusammenfassungen')),
   h('span', { class: 'field-hint' }, T('Höchstens eine E-Mail je Board alle zehn Minuten – und nur, wenn du gerade nicht im Board bist. In der Glocke erscheinen die Hinweise immer.')),
   h('label', {}, T('E-Mail zu Änderungen an abonnierten Boards'), changeMail, h('span', { class: 'field-hint' }, T('Ein Board abonnierst du dort unter „Aktivität“ oder „Neuigkeiten“.'))),
   h('label', { class: 'check' }, feedPresence, T('Im Aktivitätsfeed mitzählen, wenn ich gerade auf einem Board bin')),
@@ -313,6 +314,7 @@ export async function openSecurityDialog(me, onSaved) {
     try {
       data = await api('/api/auth/2fa/setup', { method: 'POST', body: { password } });
     } catch (ex) {
+      if (ex.code === 'reauth_sso') return confirmAtProvider();
       if (password !== undefined) throw ex; // zeigt die Kennwortabfrage selbst an
       return toast(ex.message);
     }

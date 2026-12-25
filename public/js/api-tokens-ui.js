@@ -37,9 +37,17 @@ export async function apiTokensSection(rerender) {
     info.enabled ? h('button', { type: 'button', class: 'btn small', onclick: () => createToken(info, rerender) }, T('Neues Zugriffstoken …')) : null);
 }
 
+// Konten ohne lokales Kennwort, angemeldet über Keycloak oder SAML: Dort noch einmal ausweisen, danach geht es auf der Startseite weiter
+export function confirmAtProvider() {
+  modal(T('Bitte bestätigen'), h('div', { class: 'form' },
+    h('p', {}, T('Bestätige beim Anmeldedienst deiner Organisation, dass du es bist. Danach hast du 15 Minuten Zeit für diese Änderung.')),
+    h('div', { class: 'form-actions' }, h('a', { class: 'btn primary', href: '/api/auth/confirm' }, T('Beim Anmeldedienst bestätigen')))));
+}
+
 function createToken(info, done) {
+  if (info.reauth === 'sso') return confirmAtProvider();
   if (!info.freshLogin) {
-    modal(T('Neues Zugriffstoken'), h('p', {}, T('Bitte melde dich ab und neu an. Danach kannst du 15 Minuten lang ein Zugriffstoken anlegen.')));
+    modal(T('Neues Zugriffstoken'), h('p', {}, info.reauth === 'password' ? T('Bitte melde dich dafür ab und mit Anmeldename und Kennwort neu an. Danach hast du 15 Minuten Zeit.') : T('Bitte melde dich ab und neu an. Danach kannst du 15 Minuten lang ein Zugriffstoken anlegen.')));
     return;
   }
   const err = h('div', { class: 'form-error hidden', role: 'alert' });

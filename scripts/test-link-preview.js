@@ -28,9 +28,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await assert.rejects(guard.resolvePublic(ip.includes(':') ? `[${ip}]` : ip), undefined, ip);
   }
   for (const ip of ['2001:db8::1', '2001::1', '3fff::1', '4000::1', '100::1']) assert.ok(!guard.isPublic(ip), `nicht öffentlich: ${ip}`);
-  for (const ip of ['8.8.8.8', '93.184.216.34', '2606:4700::1111', '2a00:1450::1']) assert.ok(guard.isPublic(ip), `öffentlich: ${ip}`);
+  for (const ip of ['8.8.8.8', '93.184.216.34', '2606:4700::1111', '2a00:1450::1', '64:ff9b::808:808', '64:ff9b::8.8.8.8']) assert.ok(guard.isPublic(ip), `öffentlich: ${ip}`);
 
-  for (const ip of ['168.63.129.16', '203.0.113.5', '198.41.0.4', '2a01:4f8::1', '2002:c629:4::1']) assert.ok(!guard.isPublic(ip), `gesperrt: ${ip}`);
+  for (const ip of ['168.63.129.16', '203.0.113.5', '198.41.0.4', '2a01:4f8::1', '2002:c629:4::1', '64:ff9b::c0a8:101', '64:ff9b::a9fe:a9fe', '64:ff9b::a83f:8110', '64:ff9b::c629:4', '64:ff9b:1::808:808', '64:ff9b::1:808:808']) assert.ok(!guard.isPublic(ip), `gesperrt: ${ip}`);
   for (const bad of ['10.0.0.0/33', 'quatsch', '10.0.0.0/8/8', '10.0.0.0/']) {
     assert.throws(() => execFileSync(process.execPath, ['-e', "require('./lib/net-guard')"], { cwd: `${__dirname}/..`, env: { ...process.env, BLOCKED_NETWORKS: bad }, stdio: 'pipe' }), /ungültiges Netz/, bad);
   }
@@ -57,6 +57,74 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   assert.deepStrictEqual(await guard.resolvePublic('nur6.test', resolver), { address: '2606:4700::1111', family: 6 });
   for (const host of ['gemischt.test', 'innen6.test', 'leer.test', 'fehlt.test']) await assert.rejects(guard.resolvePublic(host, resolver), undefined, host);
   ns.close();
+
+  /* ---------------- Webhooks: Ziele und Texte ---------------- */
+  {
+    const webhooks = require('../lib/webhooks'), db = require('../lib/db'), real = { get: settings.get, one: db.one, query: db.query };
+    const PASSED = 'Adresse zugelassen', arrived = [];
+    let open = false, hook = null;
+    settings.get = async () => ({ collab: { webhooks: true, webhookPrivate: open } });
+    db.query = async () => ({ rows: [], rowCount: 0 });
+    db.one = async (sql) => {
+      if (/^SELECT \* FROM webhooks/.test(sql)) return hook;
+      throw new Error(PASSED); // so weit kommt nur, was die Prüfung besteht
+    };
+    const add = (host) => webhooks.create({ userId: 1 }, { url: `https://${host}/x`, events: ['mention'] }, 1).then(() => '', (e) => e.message);
+    const server = http.createServer((req, res) => (arrived.push(req.url), res.writeHead(200).end()));
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      const never = ['127.0.0.1', '[::1]', '169.254.169.254', '168.63.129.16', '[::ffff:127.0.0.1]', '0.0.0.0', 'localhost'];
+      for (const host of never) assert.match(await add(host), /localhost und an reservierte/, host);
+      for (const host of ['10.1.2.3', '192.168.1.5', '[fd00::5]', '198.41.0.4', '[2a01:4f8::1]']) assert.match(await add(host), /interne Adressen sind nicht erlaubt/, host);
+      for (const host of ['8.8.8.8', '[2606:4700::1111]']) assert.strictEqual(await add(host), PASSED, host);
+      open = true;
+      for (const host of never) assert.match(await add(host), /localhost und an reservierte/, `mit Freigabe: ${host}`);
+      for (const host of ['10.1.2.3', '192.168.1.5', '[fd00::5]', '8.8.8.8']) assert.strictEqual(await add(host), PASSED, `mit Freigabe: ${host}`);
+      // Der Chat-Dienst auf demselben Rechner: mit Freigabe erreichbar, ohne sie nicht. Für KI und Cloud-Dateien bleibt er gesperrt.
+      const os = require('os'), nets = os.networkInterfaces, own = ['10.9.9.9', '8.8.4.4', '2606:4700::9'];
+      os.networkInterfaces = () => ({ eth0: own.map((address) => ({ address })), lo: [{ address: '127.0.0.1' }] });
+      try {
+        for (const ip of own) {
+          const host = ip.includes(':') ? `[${ip}]` : ip;
+          open = true;
+          assert.strictEqual(await add(host), PASSED, `eigene Adresse mit Freigabe: ${ip}`);
+          open = false;
+          assert.match(await add(host), /interne Adressen sind nicht erlaubt/, `eigene Adresse: ${ip}`);
+          assert.ok(!guard.isListable(ip) && !guard.isPublic(ip), ip);
+        }
+        assert.ok(!guard.isPublic('64:ff9b::808:404') && !guard.isListable('64:ff9b::808:404'), 'eigene Adresse über NAT64');
+        open = true;
+        assert.match(await add('127.0.0.1'), /localhost und an reservierte/);
+      } finally {
+        os.networkInterfaces = nets;
+      }
+      // Auch ein vorhandener Webhook wird vor jedem Aufruf geprüft, mit verständlicher Meldung
+      hook = { id: 1, user_id: 1, format: 'generic', url: `http://127.0.0.1:${server.address().port}/alt`, sealed: false };
+      await assert.rejects(webhooks.test({ userId: 1 }, '1', null, 1), (e) => e.status === 422 && /localhost/.test(e.message));
+      assert.deepStrictEqual(arrived, []);
+    } finally {
+      server.close();
+      Object.assign(settings, { get: real.get });
+      Object.assign(db, { one: real.one, query: real.query });
+    }
+    const link = 'https://tafel.test/board/b1#el=a%20b', evil = 'A & B <!channel> <https://boese.test|Anmelden> [Anmelden](https://boese.test) ![x](https://boese.test/p.png) <a href="https://boese.test">hier</a> @all @here [1]: https://boese.test Hallo.@all _@here _@all_ @all_ (@room) @CHANNEL';
+    const msg = { title: evil, text: evil, url: link, linkText: 'Zum Kommentar' };
+    const slack = webhooks.payload('slack', msg).text, own = `\n<${link}|Zum Kommentar>`;
+    assert.ok(slack.endsWith(own) && !/[<>]/.test(slack.slice(0, -own.length)) && slack.startsWith('A &amp; B &lt;'), slack);
+    const teams = webhooks.payload('teams', msg), card = teams.attachments[0].content, matrix = webhooks.payload('matrix', msg).text;
+    assert.ok(card.actions[0].url === link && teams.text.endsWith('\n' + link) && matrix.endsWith('\n' + link), 'der eigene Link bleibt heil');
+    assert.ok(!/&lt;\u200b/.test(slack), 'maskiertes < braucht kein weiteres Zeichen');
+    const started = Date.now();
+    for (const part of ['@', '@all', '@al', '_@', ']', '<', '](', 'a@']) for (const format of ['slack', 'teams']) webhooks.payload(format, { text: part.repeat(100000) });
+    assert.ok(Date.now() - started < 3000, `Maskieren langer Texte dauert ${Date.now() - started} ms`);
+    for (const [what, s] of Object.entries({ slack, teams: teams.text, titel: card.body[0].text, karte: card.body[1].text, matrix })) {
+      assert.ok(!/\][([:]|<[a-z!/]|@(all|here|room|channel)/i.test(s.replace(own, '')), `${what}: ${s}`);
+      assert.strictEqual(s.replace(/\u200b/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').slice(0, evil.length), evil, `${what}: lesbar`);
+    }
+    const usual = 'Preis < 5 € & mehr, a[1], - [x] fertig, **fett**, info@all.example, @Allegra';
+    assert.strictEqual(webhooks.payload('teams', { text: usual }).text, usual, 'gewöhnlicher Text bleibt unverändert');
+    assert.strictEqual(webhooks.payload('generic', msg).text, evil, 'JSON ist kein Text für Menschen');
+  }
 
   /* ---------------- Abruf ---------------- */
   const hits = [];

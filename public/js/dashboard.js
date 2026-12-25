@@ -1125,6 +1125,19 @@ window.addEventListener('hashchange', () => {
   }
 });
 
+// Zurück vom Bestätigen beim Anmeldedienst (GET /api/auth/confirm)
+const CONFIRMED = {
+  ok: T('Bestätigt. Du hast jetzt 15 Minuten Zeit, zum Beispiel unter „Sicherheit & Geräte“.'),
+  stale: T('Der Anmeldedienst teilt nicht mit, dass du dich gerade neu ausgewiesen hast. Bitte versuche es noch einmal oder wende dich an deine IT.'),
+  other: T('Beim Anmeldedienst ist ein anderes Konto angemeldet als hier.'),
+  failed: T('Die Bestätigung beim Anmeldedienst ist fehlgeschlagen. Bitte versuche es noch einmal.'),
+};
+const confirmResult = new URLSearchParams(location.search).get('confirm');
+if (confirmResult !== null) {
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (Object.hasOwn(CONFIRMED, confirmResult)) toast(CONFIRMED[confirmResult], 9000);
+}
+
 const importInput = h('input', { type: 'file', accept: '.json,application/json,.drawio,.pptx,.vsdx', style: { display: 'none' } });
 document.body.append(importInput);
 document.getElementById('dash-import').addEventListener('click', () => importInput.click());

@@ -18,7 +18,7 @@ import { THEMES } from './highlight.js';
 import { openLink } from './open-link.js';
 import { bringDocs, foreignDocs } from './doc-copy.js';
 import { Sync } from './sync.js';
-import { withRuns, fitsText } from './text-sync.js';
+import { withRuns, fitsText, worthKeeping } from './text-sync.js';
 import { runsFromClipboard } from './paste-format.js';
 import { setupRichField, runSpans, EditHistory, RUN_TYPES, lineSteps } from './rich-field.js';
 
@@ -2284,16 +2284,17 @@ function tooLong(now, next) {
 }
 
 // Mehr als ein paar Zeichen tippt niemand gern noch einmal: zum Kopieren zeigen
-function offerLost(lost) {
+function offerLost(lost, odd = false) {
   const area = h('textarea', { rows: 8, readonly: true, class: 'lost-text', 'aria-label': T('Nicht übernommener Text'), onfocus: () => area.select() }, lost);
   const m = modal(T('Nicht übernommener Text'), h('div', { class: 'form' },
-    h('p', {}, T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.')), area,
+    h('p', {}, odd ? T('Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.') : T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.')), area,
     h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))));
 }
 
-// Der Server lehnt ab, wenn andere gleichzeitig geschrieben haben und es zusammen zu viel wird
+// Der Server lehnt ab, wenn andere gleichzeitig geschrieben haben und es zusammen zu viel wird, und wenn sich ein Zeichen nicht speichern lässt
 app.on('textLost', (target, lost, value, server) => {
-  if (lost && value.length > Math.max(maxOf(target), server.length)) offerLost(lost);
+  const keep = worthKeeping(lost, value, server, maxOf(target));
+  if (keep) offerLost(keep.text, keep.odd);
 });
 
 function endComposition(ed) {

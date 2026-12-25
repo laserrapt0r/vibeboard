@@ -239,9 +239,9 @@ function renderDiscussion() {
   append(dpanel,
     h('div', { class: 'disc-head' }, h('span', { class: 'muted small' }, T`Besprechung · Thema ${d.index + 1} von ${d.topics.length}`),
       h('span', { class: 'spacer' }), steer ? h('button', { class: 'icon-btn small', title: T('Besprechung beenden'), html: ICONS.close, onclick: () => op({ op: 'discussion', action: 'stop' }) }) : null),
-    h('div', { class: 'disc-title' }, h('b', {}, t ? t.title : ''), t && t.votes ? h('span', { class: 'disc-votes' }, T`Stimmen: ${t.votes}`) : null),
+    h('div', { class: 'disc-title' }, h('b', {}, t ? t.title || T('Thema') : ''), t && t.votes ? h('span', { class: 'disc-votes' }, T`Stimmen: ${t.votes}`) : null),
     h('ol', { class: 'disc-list' }, d.topics.map((x, i) => h('li', { class: (i === d.index ? 'current ' : '') + (d.done.includes(x.id) ? 'done' : '') },
-      steer ? h('button', { type: 'button', onclick: () => gotoTopic(i, false) }, x.title) : x.title))),
+      steer ? h('button', { type: 'button', onclick: () => gotoTopic(i, false) }, x.title || T('Thema')) : x.title || T('Thema')))),
     roman && (roman.open || Object.keys(roman.votes || {}).length) ? h('div', { class: 'disc-roman' },
       h('span', {}, roman.open ? T('Weiter über dieses Thema sprechen?') : T('Ergebnis:')),
       [['up', '👍', T('Weiter')], ['side', '✋', T('Egal')], ['down', '👎', T('Nächstes Thema')]].map(([k, e, l]) => h('button', {
@@ -471,8 +471,9 @@ export async function openSummary() {
       h('button', { class: 'btn small', onclick: () => navigator.clipboard.writeText(md).then(() => toast(T('Kopiert')), () => toast(T('Kopieren nicht möglich'))) }, T('Kopieren')),
       h('button', { class: 'btn small', onclick: () => download(safeName(app.name) + '-' + T('zusammenfassung') + '.md', new Blob([md], { type: 'text/markdown' })) }, T('Als Markdown herunterladen')),
       h('button', { class: 'btn small', onclick: () => printSummary(md) }, T('Drucken / PDF')),
-      isFacilitator() && app.boardMeta?.mailEnabled ? h('button', { class: 'btn small', onclick: () => send({ email: true }, (r) => (typeof r.mailed === 'number' ? T`Zusammenfassung verschickt, Empfänger: ${r.mailed}` : T('Zusammenfassung verschickt'))) }, T('Per E-Mail an Beteiligte')) : null,
+      isFacilitator() && app.boardMeta?.mailEnabled ? h('button', { class: 'btn small', onclick: () => send({ email: true }, (r) => (typeof r.mailed === 'number' ? T`Zusammenfassung verschickt, angeschrieben: höchstens ${r.mailed}. Wer E-Mail-Benachrichtigungen abgeschaltet hat, bekommt keine.` : T('Zusammenfassung verschickt'))) }, T('Per E-Mail an Mitglieder')) : null,
       isFacilitator() && app.boardMeta?.team ? h('button', { class: 'btn small', onclick: () => send({ webhook: true }, () => T('An den Team-Kanal geschickt (sofern ein Team-Webhook eingerichtet ist)')) }, T('An Team-Kanal')) : null),
+    app.canCopy && isFacilitator() && app.boardMeta?.mailEnabled ? h('p', { class: 'muted small' }, T('Die E-Mail geht an alle mit eigenem Zugang zum Board, auch über Team oder Arbeitsbereich. Wer nur über den Link dabei ist, bekommt keine.')) : null,
     app.viewOnly || !app.canCopy ? null : h('div', { class: 'form-actions' }, h('button', { class: 'btn primary', onclick: () => {
       m.close();
       nextRetro();

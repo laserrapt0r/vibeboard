@@ -129,6 +129,7 @@
   - Private Elemente, verborgene Bereiche, eingeklappte Äste und Kommentare fehlen wie im PDF.
   - Kann oder erlaubt der Browser das Kopieren von Bildern nicht, sagt das eine Meldung und bietet die PNG-Datei an. Text wird
     ohne sichere Verbindung über den alten Kopierbefehl versucht; scheitert auch er, sagt das eine Meldung.
+  - Bewusst angenommenes Restrisiko: Anders als beim CSV-Export steht vor Zellen, die ein Tabellenprogramm als Formel lesen könnte, kein Hochkomma. Das gilt auch für Strg+C in Tabellen. Derselbe Text geht an Textprogramme und zurück aufs Board und bliebe dort nicht unverändert.
 
 ### REQ-IO-013 Tabelle aus Datei
 - **Seit:** 4.25.0 · **Priorität:** Soll · **Status:** umgesetzt

@@ -57,6 +57,7 @@
   - Geändert in 4.21.0: Avatare von Personen mit gehobener Hand stehen vorn (REQ-COLLAB-022).
   - Geändert in 4.55.1: Rolle und Bearbeitungsstand anderer Anwesender erfahren nur Personen, die das Board bearbeiten dürfen.
   - Geändert in 4.55.2: Auch wenn die Verbindung im Long-Polling zwischen zwei Abfragen endet, verschwindet die Person nach etwa 10 Sekunden, bei sehr großen Antworten etwas später.
+  - Geändert in 4.55.4: Hinweise auf eine laufende Bearbeitung („schreibt …“, „bearbeitet …“, Textcursor) gibt der Server nur von Personen weiter, die das Element bearbeiten dürfen, bei Gästen mit Beiträgen also von eigenen Notizen, und nicht zu gesperrten Elementen. Mauszeiger und Auswahl sind weiter von allen zu sehen.
 
 ### REQ-COLLAB-005 Folgen und Zusammenholen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -208,6 +209,7 @@
   - Geändert in 4.21.0: Erwähnungen und Antworten im Board-Chat gehen an dieselben Webhooks wie die in Kommentaren.
   - Geändert in 4.55.1: Der Webhook eines Teams ruht, sobald die Person, die ihn eingerichtet hat, das Team nicht mehr verwaltet oder ihr Konto endet. Die Liste zeigt, wer ihn eingerichtet hat und ob er ruht; „Testen“ übernimmt ihn. Das Ruhen steht im Sicherheitsprotokoll.
   - Geändert in 4.55.3: Je Empfänger läuft ein Aufruf nach dem anderen, insgesamt höchstens acht zugleich. Warten mehr als 200 Aufrufe für einen Empfänger, entfallen weitere; die Meldung in der Glocke bleibt.
+  - Geändert in 4.55.4: Texte von Personen wirken in Slack, Mattermost, Rocket.Chat, Teams und Matrix nicht als Auszeichnung: keine Links hinter anderem Text, keine Rundrufe an den Kanal. Lesbar bleiben sie unverändert. Das allgemeine JSON enthält sie wie eingegeben.
 
 ### REQ-COLLAB-018 Prüfungen
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt

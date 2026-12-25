@@ -34,10 +34,11 @@ const PUBLIC = new Map(Object.entries({
   'DELETE /api/display': 'das Gerät trennt sich selbst, nur mit seinem Geheimnis; ohne Wirkung ohne Kopplung',
   'POST /api/invites/info': 'Einladung, geschützt durch das Token im Körper',
   'POST /api/auth/login': 'Anmeldung', 'POST /api/auth/login/mfa': 'Anmeldung', 'POST /api/auth/logout': 'Abmeldung ohne Wirkung ohne Sitzung',
-  'POST /api/auth/register': 'Registrierung', 'POST /api/auth/verify': 'Token', 'POST /api/auth/resend-verification': 'antwortet immer gleich',
+  'POST /api/auth/register': 'Registrierung', 'POST /api/auth/verify': 'Token', 'POST /api/auth/verify/info': 'Token', 'POST /api/auth/resend-verification': 'antwortet immer gleich',
   'POST /api/auth/forgot': 'antwortet immer gleich', 'POST /api/auth/reset': 'Token',
   'GET /api/auth/oidc/start': 'Anmeldung', 'GET /api/auth/oidc/callback': 'Anmeldung', 'GET /api/auth/kerberos': 'Anmeldung',
   'GET /api/auth/saml/start': 'Anmeldung', 'POST /api/auth/saml/acs': 'Anmeldung', 'GET /api/auth/saml/metadata': 'Anmeldung',
+  'GET /api/auth/confirm': 'führt ohne Sitzung zur Anmeldeseite',
 }));
 // Für alle Angemeldeten lesbar, auch für Fremde: gilt für die ganze Instanz, nicht für ein Board
 const INSTANCE_READ = new Map(Object.entries({
@@ -1857,8 +1858,8 @@ async function documents(people) {
   check(quiet.status === 200 && !/editor/.test((await get(viewer)).text), `Dokumente: im Inkognito-Modus → ${quiet.status} ${quiet.text.slice(0, 200)}`);
   await ops(owner, { op: 'incognito', active: false });
   check((await put(editor, `${body.text} zu spät`, await cur(), { incognito: true })).text.includes('"incognito_over"') && !(await get(viewer)).text.includes('zu spät'), 'Dokumente: nach dem Inkognito-Modus ohne Namen geändert');
-  const bad = await editor.call('PUT', `${url}/docs/d1`, { text: body.text, runs: [{ s: 0, e: 4, l: 'https://a.example/x\u0000y' }], rev: await cur() });
-  check(bad.status === 400, `Dokumente: Link mit ungültigem Zeichen → ${bad.status}`);
+  const odd = await editor.call('PUT', `${url}/docs/d1`, { text: `${body.text} im Modus`, runs: [{ s: 0, e: 4, l: 'https://a.example/x\u0000y' }], rev: await cur() });
+  check(odd.status === 200 && JSON.stringify((await editor.json('GET', `${url}/docs/d1`)).runs) === '[{"s":0,"e":4,"l":"https://a.example/xy"}]', `Dokumente: Link mit ungültigem Zeichen → ${odd.status} ${odd.text.slice(0, 200)}`);
   // Suche findet den Text, aber nur für die, die ihn sehen
   let found = '';
   for (let i = 0; i < 40 && !found.includes(id); i++) {
@@ -2344,6 +2345,7 @@ async function contentSearch(people, ids) {
   check(!(await find(viewer, 'z')).boards.length, 'Suche: ein Zeichen genügt');
   for (const p of [stranger, editor, admin]) check(!(await seen(p, 'zwergspitzmaus')), `Suche: ${p.name} findet Inhalte ohne Zugriff`);
   check((await anon.call('GET', '/api/search?q=zwerg')).status === 401, 'Suche ohne Anmeldung');
+  check((await viewer.call('GET', '/api/search?q=%00zwerg')).status === 400, 'Suche: ein Zeichen, das die Datenbank ablehnt, ergibt keinen Serverfehler');
   const { token } = await owner.json('POST', `${url}/guest-links`, { role: 'viewer', days: 7 });
   const guest = new Person('gast-suche');
   await guest.json('POST', '/api/guest/join', { token, name: 'Suchgast', consent: true });
@@ -3390,6 +3392,12 @@ async function accountSecurity(admin, scimToken) {
   const moved = await add('umzug', false);
   const stale = await auth.createToken(moved.id, 'verify', 48, 'frueher@example.org');
   check((await verify(stale, PASSWORD)).status === 400 && !(await user(moved.id)).email_verified_at, 'Bestätigung gilt für eine andere Adresse');
+  // Geänderte Adresse: Der Link allein genügt nicht, er gehört der Person mit diesem Konto
+  await db.query('UPDATE users SET pending_email = $2 WHERE id = $1', [fresh.id, 'neu2@example.org']);
+  const change = await auth.createToken(fresh.id, 'email-change', 24, 'neu2@example.org');
+  check((await verify(change)).status === 403 && (await admin.call('POST', '/api/auth/verify', { token: change })).status === 403 && (await verify(change, 'falsch-falsch')).status === 400 && (await user(fresh.id)).email === 'neu@example.org', 'Neue Adresse: Link allein genügt');
+  check((await verify(change, PASSWORD)).status === 200 && (await user(fresh.id)).email === 'neu2@example.org', 'Neue Adresse: Gegenprobe');
+  await db.query('UPDATE users SET email = $2 WHERE id = $1', [fresh.id, 'neu@example.org']);
 
   // Neues Kennwort und neue Adresse entwerten alle offenen Links
   const invite = await auth.createToken(known.id, 'invite', 72), reset = await auth.createToken(known.id, 'reset', 1);
@@ -4917,7 +4925,7 @@ async function cameraRecordings(people) {
   const { id: rid } = (await send(commenter, film, { title: ' Rund\u0000gang\u202e ' })).body;
   const rec = `${url}/recordings/${rid}`, media = `${rec}/audio`, entry = async () => (await owner.json('GET', `${url}/recordings`)).recordings.find((x) => x.id === rid);
   const listed = await entry();
-  check(listed && listed.title === 'Rund gang' && listed.hasCamera && listed.hasAudio && listed.canCut && !listed.shortened && listed.durationMs === 6000, `Kamerabild: Liste → ${JSON.stringify(listed)}`);
+  check(listed && listed.title === 'Rundgang' && listed.hasCamera && listed.hasAudio && listed.canCut && !listed.shortened && listed.durationMs === 6000, `Kamerabild: Liste → ${JSON.stringify(listed)}`);
   for (const p of [owner, editor, commenter, viewer, guest]) {
     const got = await range(p, media, 'bytes=0-99');
     check(got.status === 206 && got.body.length === 100 && /^video\/webm/.test(got.head.get('content-type')) && got.head.get('content-disposition') === 'attachment' && /sandbox/.test(got.head.get('content-security-policy')), `Kamerabild: ${p.name} sieht es nicht → ${got.status}`);

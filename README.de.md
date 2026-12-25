@@ -461,7 +461,7 @@ Umgebungsvariablen (bei Docker in der `.env`):
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Legt bei der Ersteinrichtung diesen Administrator an – nur, wenn es noch keinen aktiven Administrator und kein Konto mit der Adresse gibt (`ADMIN_USERNAME` wird als Name weiter akzeptiert) |
 | `TRUST_PROXY` | `0` | Reverse-Proxy davor: `1` (ein Proxy), `2` … (mehrere hintereinander) oder eine Liste der Proxy-Adressen/Netze, z. B. `127.0.0.1, 172.16.0.0/12`. Wertet dann `X-Forwarded-For` und `X-Forwarded-Proto` aus – siehe „Echte IP-Adressen“ |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | clamd-Dienst für den Virenscan; leer = kein Scanner |
-| `BLOCKED_NETWORKS` | – | Eigene Netze mit öffentlichen Adressen, die Linkvorschau und Einfügen über Webadressen nie aufrufen dürfen, durch Komma getrennt; private Netze sind immer gesperrt |
+| `BLOCKED_NETWORKS` | – | Eigene Netze mit öffentlichen Adressen, die Linkvorschau, Einfügen über Webadressen und Webhooks nie aufrufen dürfen, durch Komma getrennt; private Netze sind immer gesperrt, für Webhooks nur, solange die Administration interne Ziele nicht erlaubt (damit gilt auch diese Liste für Webhooks nicht) |
 | `CREDENTIALS_KEY` | – | Verschlüsselt die Zugangsdaten zu anderen Diensten in der Datenbank (Mailserver, LDAP, Keycloak, Bildsuche, KI-Dienst, Jira und Azure DevOps, Webhooks, Nextcloud und WebDAV); mindestens 32 zufällige Zeichen (`openssl rand -hex 32`). Ohne ihn liegen sie im Klartext, und Dateien aus Nextcloud und WebDAV bleiben aus. Er steht weder in der Datenbank noch in ihren Sicherungen: getrennt aufbewahren. Siehe [Encrypted credentials](docs/integrations.md#encrypted-credentials) (englisch) |
 | `CREDENTIALS_KEY_OLD` | – | Nur beim Wechsel des Schlüssels: der bisherige `CREDENTIALS_KEY` |
 | `BACKUP_DIR` | `/backups` (Docker) | Verzeichnis für Sicherungen vor Datenbank-Upgrades; leer = keine Sicherung |
@@ -844,7 +844,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 
 ## Aktualisierung der Abhängigkeiten
 
-Dependabot überwacht npm-Pakete, GitHub Actions und das Docker-Basis-Image. Sicherheitsupdates kommen sofort; andere Updates warten sieben Tage, damit manipulierte Veröffentlichungen vorher auffallen können. Patch- und Minor-Updates werden nach bestandener Prüfung automatisch übernommen, Major-Updates brauchen eine Durchsicht. Auf deinen Server gelangen Updates erst mit dem nächsten `git pull` und Neubau. Die übrigen Images holt `docker compose pull`.
+Dependabot überwacht npm-Pakete, GitHub Actions und das Docker-Basis-Image. Sicherheitsupdates kommen sofort; andere Updates warten sieben Tage, damit manipulierte Veröffentlichungen vorher auffallen können. Patch- und Minor-Updates werden nach bestandener Prüfung automatisch übernommen, Major-Updates brauchen eine Durchsicht. Auf deinen Server gelangen Updates erst mit dem nächsten `git pull` und Neubau. Die übrigen Images holt `docker compose pull`. Sie folgen beweglichen Tags; wer einen Stand festhalten will, trägt den Digest ein (`name@sha256:…`).
 
 ## Anforderungen und Mitarbeit
 

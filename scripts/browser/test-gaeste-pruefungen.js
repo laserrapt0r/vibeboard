@@ -343,7 +343,7 @@ const joinGuest = async (b, token, name) => {
   await r.ops([{ op: 'patch', id: E1, set: { type: 'image', src: 'data:image/png;base64,iVBORw0KGgo=' } }]);
   await r.ops([{ op: 'patch', id: E1, set: { locked: true, link: 'https://example.org', author: 'Admin', bold: { a: 'x'.repeat(100) }, align: 'x' } }]);
   now = await snap();
-  ok(now.elements[E1].type === 'sticky' && !now.elements[E1].src && !now.elements[E1].locked && !now.elements[E1].link && /Gerda/.test(now.elements[E1].author) && now.elements[E1].bold === true && !now.elements[E1].align, 'Auch eigene Notizen bleiben Notizen', now.elements[E1]);
+  ok(now.elements[E1].type === 'sticky' && !now.elements[E1].src && !now.elements[E1].locked && !now.elements[E1].link && /Gerda/.test(now.elements[E1].author) && !now.elements[E1].bold && !now.elements[E1].align, 'Auch eigene Notizen bleiben Notizen', now.elements[E1]);
   await r.ops([{ op: 'patch', id: E1, set: { text: 'y'.repeat(5001) } }]);
   ok((await snap()).elements[E1].text === 'gut', 'Textgrenze', (await snap()).elements[E1].text.length);
   r = await r.ops([{ op: 'patch', id: E1, set: { w: 1e7 } }]);

@@ -162,6 +162,8 @@ async function overview() {
   const pending = o.users.pending || 0;
   const total = (o.users.active || 0) + pending + (o.users.disabled || 0);
   section(T('Übersicht'), ...credentialNotes(o.credentials),
+    o.samlEmailsAssumed ? h('a', { class: 'notice warn', href: '#signin' }, T('🔐 SAML: Bitte prüfe, ob die Adressen deines Anbieters bestätigt sind. Bis dahin gelten sie wie bisher als bestätigt →')) : null,
+    o.silentProviders.length ? h('a', { class: 'notice warn', href: '#signin' }, T`🔐 ${o.silentProviders.map((k) => ({ oidc: 'Keycloak (OpenID Connect)', saml: 'SAML' })[k]).join(', ')}: Der Anmeldedienst nennt nicht, wann sich jemand zuletzt ausgewiesen hat (auth_time). Konten ohne lokales Kennwort können deshalb keine Zugriffstokens anlegen und keine Zwei-Faktor-Anmeldung einrichten →`) : null,
     o.legalHolds.large ? h('div', { class: 'notice warn', id: 'holds-large' }, T('Unter Aufbewahrung zurückgehaltene Inhalte brauchen viel Speicherplatz.'), ' ', h('a', { href: '#holds' }, T('Aufbewahrung'))) : null,
     pending ? h('a', { class: 'notice warn', href: '#users' }, pending > 1 ? T`⏳ ${pending} Registrierungen warten auf Freigabe →` : T('⏳ 1 Registrierung wartet auf Freigabe →')) : null,
     !o.mailConfigured ? h('a', { class: 'notice warn', href: '#mail' }, T('✉️ Es ist noch kein Mailserver eingerichtet. Ohne Mailserver ist keine Registrierung möglich (E-Mail-Bestätigung), und „Kennwort vergessen“ funktioniert nicht →')) : null,
@@ -632,6 +634,21 @@ function testButton(provider, loginInput) {
   return h('div', { class: 'auth-test-row' }, loginInput ? adField(T('Beispiel-Anmeldename (optional)'), loginInput) : null, btn, out);
 }
 
+// Bleibt, bis jemand den Schalter ausschaltet oder hier zustimmt. Das übrige Formular bleibt dabei, wie es ist.
+function assumedNote() {
+  const note = h('div', { class: 'notice warn', role: 'note' }, h('p', {}, T('Dieser Schalter ist neu. Weil SAML hier schon eingeschaltet war, gelten Adressen wie bisher als bestätigt. Bitte prüfe, ob das stimmt. Wenn nicht, schalte ihn aus und speichere.')),
+    h('button', { type: 'button', class: 'btn small', onclick: async () => {
+      try {
+        await api('/api/admin/settings', { method: 'PUT', body: { saml: { trustChecked: true } } });
+        note.remove();
+        toast(T('Einstellungen gespeichert'));
+      } catch (ex) {
+        toast(ex.message);
+      }
+    } }, T('Geprüft: Die Adressen sind bestätigt')));
+  return note;
+}
+
 async function signin() {
   const all = await api('/api/admin/settings');
   const { auth, oidc, ldap, kerberos, saml, scim } = all;
@@ -663,7 +680,7 @@ async function signin() {
   const sa = {
     enabled: box(saml.enabled), label: text(saml.label, { maxlength: 40 }), entryPoint: text(saml.entryPoint, { placeholder: 'https://idp.example.org/saml/sso' }), issuer: text(saml.issuer),
     idpCert: h('textarea', { rows: 4, spellcheck: 'false', placeholder: '-----BEGIN CERTIFICATE-----' }, saml.idpCert),
-    attrEmail: text(saml.attrEmail), attrName: text(saml.attrName), attrGroups: text(saml.attrGroups), requiredGroup: text(saml.requiredGroup), adminGroup: text(saml.adminGroup),
+    attrEmail: text(saml.attrEmail), attrName: text(saml.attrName), attrGroups: text(saml.attrGroups), requiredGroup: text(saml.requiredGroup), adminGroup: text(saml.adminGroup), trustEmail: box(saml.trustEmail),
   };
   const scimOn = box(scim.enabled);
   const scimOut = h('div', { role: 'status' });
@@ -718,6 +735,9 @@ async function signin() {
     h('div', { class: 'form-row' }, adField(T('Attribut für die E-Mail-Adresse'), sa.attrEmail), adField(T('Attribut für den Namen'), sa.attrName)),
     h('div', { class: 'form-row' }, adField(T('Attribut für Gruppen'), sa.attrGroups), adField(T('Nötige Gruppe (optional)'), sa.requiredGroup)),
     adField(T('Gruppe für Adminrechte (optional)'), sa.adminGroup),
+    h('label', { class: 'check' }, sa.trustEmail, T('Adressen dieses Anbieters sind bestätigt')),
+    h('p', { class: 'muted small' }, T('Einschalten, wenn beim Anbieter niemand eine ungeprüfte Adresse eintragen kann: Darüber werden Konten verknüpft und Einladungen eingelöst. Ist es aus, kann sich nur anmelden, wessen Konto schon mit SAML verknüpft ist.')),
+    saml.assumed ? assumedNote() : null,
     testButton('saml')),
   h('fieldset', {}, h('legend', {}, 'SCIM 2.0'),
     h('label', { class: 'check' }, scimOn, T('Konten automatisch über SCIM anlegen und sperren')),
@@ -821,7 +841,7 @@ async function collab() {
     }
   } },
   h('fieldset', {}, h('legend', {}, T('Benachrichtigungen')),
-    h('label', { class: 'check' }, mentionEmails, T('E-Mails bei @Erwähnungen, Antworten und zugewiesenen Kommentaren verschicken')),
+    h('label', { class: 'check' }, mentionEmails, T('E-Mails bei @Erwähnungen, Antworten, zugewiesenen Kommentaren und Retro-Zusammenfassungen verschicken')),
     h('p', { class: 'muted small' }, T('In der Glocke erscheinen Benachrichtigungen immer. E-Mails gehen nur an Personen, die gerade nicht im Board sind – höchstens eine je Board alle zehn Minuten. Jede Person kann sie im Profil abschalten. Voraussetzung ist ein eingerichteter Mailserver.'))),
   h('fieldset', {}, h('legend', {}, T('Aktivitätsfeed auf der Startseite')),
     h('label', { class: 'check' }, activityFeed, T('Neue Boards, Statusmeldungen und laufende Sitzungen auf der Startseite zeigen')),
@@ -888,7 +908,7 @@ async function collab() {
     h('p', { class: 'muted small' }, T('Bis dahin können Besitzer gelöschte Boards wiederherstellen; danach werden sie endgültig entfernt.'))),
   h('fieldset', {}, h('legend', {}, T('Chat-Anbindung (Webhooks)')),
     h('label', { class: 'check' }, webhooks, T('Webhooks erlauben (Microsoft Teams, Slack, Matrix oder JSON)')),
-    h('label', { class: 'check' }, webhookPrivate, T('Auch interne Adressen zulassen (Intranet, localhost) und http ohne Verschlüsselung')),
+    h('label', { class: 'check' }, webhookPrivate, T('Auch interne Adressen zulassen (Intranet, nicht localhost) und http ohne Verschlüsselung')),
     h('p', { class: 'muted small' }, T('Personen können Benachrichtigungen an einen eigenen Kanal schicken lassen, Team-Verwaltende neue Team-Boards und Retro-Zusammenfassungen. Der Server ruft dabei fremde Adressen auf; interne Netze sind gesperrt, solange die zweite Option aus ist. Die Weitergabe an den Chat-Dienst gehört in die Datenschutzerklärung.'))),
   h('fieldset', {}, h('legend', {}, T('Links und eingebettete Inhalte')),
     h('label', { class: 'check' }, linkPreviews, T('Vorschaukarten für eingefügte Webadressen (Titel, Beschreibung, Bild)')),

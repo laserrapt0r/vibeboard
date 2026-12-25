@@ -16,12 +16,15 @@ BSI IT-Grundschutz.
 - **Akzeptanzkriterien:**
   - Zufälliges 256-Bit-Token im Cookie mit `HttpOnly`, `SameSite=Lax`, unter HTTPS `Secure` und `__Host-`-Präfix.
   - In der Datenbank wird nur der SHA-256-Hash gespeichert; bei jeder Anmeldung entsteht ein neues Token.
+  - Geändert in 4.55.4: Auch die Cookies einer begonnenen externen Anmeldung und des zweiten Faktors tragen unter HTTPS das Präfix `__Host-`.
 
 ### REQ-SEC-003 Einmal-Links
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Bestätigungs-, Reset- und Einladungslinks: 256-Bit-Zufall, nur als Hash gespeichert, zeitlich begrenzt, einmal verwendbar.
   - Links in E-Mails werden nur aus der konfigurierten öffentlichen Adresse oder aus Adressen dieses Servers gebildet; ein gefälschter `Host`-Header kann sie nicht umlenken.
+  - Geändert in 4.55.4: Der `Host`-Header wird als Ganzes geprüft und jede Adresse nur aus den geprüften Teilen gebildet. Unzulässige Werte lehnt der Server mit 400 ab.
+  - Geändert in 4.55.4: Eine Mail geht immer an genau eine Adresse, auch wenn ein gespeicherter Wert mehrere enthält.
 
 ### REQ-SEC-004 Schutz vor Ausforschung und Brute Force
 - **Seit:** 2.0.0, erweitert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -34,6 +37,7 @@ BSI IT-Grundschutz.
   - Kennwort vergessen, Bestätigungsmail erneut senden und Registrierung mit vorhandener E-Mail-Adresse geben keine Auskunft über bestehende Konten.
   - Geändert in 4.15.0: Die Meldung bei zu vielen Versuchen nennt die Wartezeit in Minuten. Anmeldung und Gastbeitritt zählen nur noch Fehlversuche, gleichzeitige Rateversuche werden trotzdem vorab gezählt.
   - Geändert in 4.55.3: Anmeldeversuche zählen zusätzlich je Netz, bei IPv6 also nicht nur je einzelner Adresse. Die Zahl begonnener Anmeldungen über andere Dienste ist begrenzt.
+  - Geändert in 4.55.4: Das Bestätigen einer neuen E-Mail-Adresse mit Kennwort ist auf 10 Versuche je Konto in 15 Minuten begrenzt. Bei LDAP verrät auch die Dauer einer abgelehnten Anmeldung nicht, ob es den Namen gibt.
 
 ### REQ-SEC-005 CSRF-Schutz
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -87,6 +91,8 @@ BSI IT-Grundschutz.
   - Fehlermeldungen an den Client enthalten keine internen Details.
   - Geändert in 4.28.1: Anfragen dürfen höchstens 1 MB groß sein, nur Board-Inhalte, Vorlagen, Bilder und Dateien mehr; angekündigte Übergröße wird vor dem Lesen abgelehnt. Wer empfangene Daten nicht abholt, wird getrennt. Stimmen, Schätzwerte und Signale sind je Person bzw. Verbindung begrenzt, mehrere Stimmen einer Anfrage gehen als ein Stand an alle.
   - Geändert in 4.55.0: Aufnahmen von Rundgängen liest, prüft und verpackt beim Speichern und Kürzen ein eigener Prozess, immer nur einer zugleich, mit Grenzen für Speicher und Zeit (30 s). Pakete, Abschnitte und Angaben je Spur sind an die Dauer gebunden (Ton höchstens eines je 2,5 ms, Bild höchstens 120 je Sekunde, dazu ein fester Sockel). Scheitert er, wird nichts gespeichert, und der Server läuft weiter.
+  - Geändert in 4.55.4: Scheitert eine von mehreren Änderungen einer Anfrage an einem Board, gelten die übrigen trotzdem, werden verteilt und gespeichert. Wer sie gesendet hat, bekommt den gültigen Stand zurück und einen Hinweis.
+  - Geändert in 4.55.4: Werte, die die Datenbank nicht annimmt, und zu tief verschachtelte Inhalte führen zu einer Ablehnung (400 oder 413) statt zu einem Serverfehler. Das Protokoll nennt sie als Warnung ohne den Wert.
 
 ### REQ-SEC-010 Prüfung von Board-Inhalten
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -99,6 +105,9 @@ BSI IT-Grundschutz.
   - Beim Darstellen wird jedes Element erneut geprüft (Schutz auch für Altdaten); Benutzertexte werden immer maskiert.
   - Rechtstexte werden ohne HTML dargestellt; Links nur http(s), mailto, tel.
   - Geändert in 4.28.1: Der Browser prüft auch Elemente aus Dateien und Zwischenablage, bevor er sie zeichnet.
+  - Geändert in 4.55.4: „Bild herunterladen“ bildet die Dateiendung aus dem Typ des Bildes, nicht aus seinem Namen, und bereinigt den Namen.
+  - Geändert in 4.55.4: Zeichen, die die Datenbank ablehnt, entfallen schon beim Lesen einer Anfrage. Stehen sie in einem Feldnamen, lehnt der Server die Anfrage mit 400 ab. Bildprüfung, Virenscan, Sperren und verborgene Bereiche beurteilen damit genau das, was gespeichert wird. Kennwörter und Zugangsdaten bleiben unverändert. Beim gemeinsamen Tippen wird eine solche Eingabe abgelehnt, statt den Text der Beteiligten auseinanderlaufen zu lassen; der Browser bietet das Getippte zum Kopieren an.
+  - Geändert in 4.55.4: Listen und Objekte stehen nur in den Feldern, die dafür vorgesehen sind. An anderer Stelle entfallen sie, auch beim Laden bestehender Boards. Lässt sich ein Element nicht zeichnen, fehlt es in Export und Einbettung, das Übrige erscheint. Der Export nennt die Zahl der fehlenden Elemente.
 
 ### REQ-SEC-011 Betrieb im Container
 - **Seit:** 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -117,6 +126,7 @@ BSI IT-Grundschutz.
   - Geändert in 4.28.1: Höchstens zehn Sekunden je Zustellung, der Inhalt der Antwort wird nicht gelesen. Fehlertexte nennen keine Einzelheiten zum Netz des Servers.
   - Geändert in 4.32.0: Die Prüfung der Adressen steht in `lib/net-guard.js` und gilt auch für die Linkvorschau, dort strenger (REQ-SEC-017).
   - Geändert in 4.55.3: Wie viele Aufrufe zugleich laufen und warten, ist begrenzt ([REQ-COLLAB-017](04-zusammenarbeit.md)).
+  - Geändert in 4.55.4: Ohne Freigabe sind nur öffentliche Adressen erreichbar, `BLOCKED_NETWORKS` gilt auch hier. Die Freigabe interner Ziele öffnet private Netze, auch die eigenen Adressen des Servers darin, aber nie Loopback, Link-Local, Metadaten-Dienste, Multicast und Reserviertes. Adressen über NAT64 (`64:ff9b::/96`) gelten hier und beim Abruf von Webadressen wie die IPv4-Adresse, zu der sie führen. Bestehende Webhooks dorthin scheitern mit einer Meldung, die den Grund nennt.
 
 ### REQ-SEC-013 Auslieferung von Dateianhängen
 - **Seit:** 4.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -253,6 +263,7 @@ BSI IT-Grundschutz.
   - Antworten sind begrenzt: Ordner auf 4 MB und 15 Sekunden, Dateien auf die Größe für Uploads und 60 Sekunden. XML wird ohne DTD und Entitäten gelesen, der Aufwand wächst nur mit der Länge. Eine Ordnerliste hält den Server auch bei feindlicher Antwort nicht länger als etwa 50 ms am Stück auf (`npm run test:link` misst es).
   - Verbindungsversuche sind auf 10 in zehn Minuten je Person begrenzt, Fehlversuche zusätzlich auf 10 in 15 Minuten je Server und Anmeldename. Abgelehnte Versuche stehen im Sicherheitsprotokoll, ohne Anmeldenamen. Gleichzeitige Abrufe sind je Person und insgesamt begrenzt.
   - Geändert in 4.55.2: Der Widerruf wird wiederholt, wenn die Nextcloud nicht antwortet oder der Server neu startet: etwa stündlich, höchstens sieben Tage lang. So lange bleibt das App-Kennwort verschlüsselt gespeichert, ohne Bezug zur Person. Danach oder ohne passenden Schlüssel bleibt es in der Nextcloud bestehen.
+  - Geändert in 4.55.4: Die Anmeldung im Browser nennt der Nextcloud den Namen des Kontos in vibeboard (im User-Agent, nur ASCII), damit sichtbar ist, für wen sie gilt.
 
 ### REQ-SEC-024 Zugangsdaten zu anderen Diensten verschlüsseln
 - **Seit:** 4.50.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -297,5 +308,6 @@ BSI IT-Grundschutz.
 - **Akzeptanzkriterien:**
   - Routen, die ohne Anmeldung Angaben wie Name, Adresse, Kennwort oder Token annehmen, lesen höchstens 16 KB. Ausgenommen ist die Antwort des SAML-Dienstes, die größer sein darf.
   - Namen, Adressen, Dateinamen und einzeiliger Freitext werden auf eine einheitliche Unicode-Schreibweise gebracht. Für gewöhnliche Texte aller Sprachen ist das Ergebnis dasselbe wie ohne Grenze.
+    - Geändert in 4.55.4: Das gilt auch für Namen von Boards, Teams und Ordnern sowie für Texte in Umfragen und Zufallsauswahl. Unsichtbare und die Schreibrichtung ändernde Zeichen entfallen. Bestehende Namen bleiben, bis sie jemand ändert. Einen Boardnamen ohne lesbares Zeichen lehnt der Server mit 400 ab.
   - Kennwörter werden weder gekürzt noch verändert. Jedes gültige Kennwort gilt weiter, auch wenn ein Gerät Umlaute anders zusammensetzt. Ein zu langes Kennwort wird wie ein falsches behandelt, mit derselben Meldung.
   - Geändert in 4.55.3: Aufwendige Abrufe laufen nur begrenzt oft und begrenzt viele zugleich. Weitere warten kurz, danach antwortet der Server mit 429 und nennt, wann es wieder geht. Warten sie, halten sie keine Verbindung zur Datenbank belegt.

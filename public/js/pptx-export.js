@@ -2,7 +2,7 @@
 // bearbeitbar, alles andere (Karten, Diagramme, Code, Zeichnungen) kommt als Bild.
 import { headingLevel, connectorGeom, textLayout, elBounds, visibleCells, tableSize, labelBelow, labelInk, faceOf, shapeTextBox, iconForExport, exportInk, ROUNDABLE, cornerRadius, groundFor, alphaOf, shownFill, rotOf, rotatePoint, rectOf, imageFrame } from './render.js';
 import { isIconKey, iconsFor } from './icons.js';
-import { pngDataUrl } from './exporter.js';
+import { pngDataUrl, noteMissing } from './exporter.js';
 import { contrastText, titleInkOn, unionRect, listItem, measure, fontOf, fontPx, officeFont } from './util.js';
 import { writeZip } from './zip.js';
 
@@ -236,6 +236,7 @@ async function addElement(slide, el, map, s, get, all, board) {
   if (el.type === 'comment' || el.hidden) return undefined;
   const pic = await elementPicture(el, get, all, board);
   if (pic) slide.image(map(pic.area), pic.url, null, el.alt);
+  else noteMissing(el.id);
   return undefined;
 }
 
@@ -254,7 +255,7 @@ export async function elementPicture(el, get, all, board = null) {
   }
   // Symbole sind Linien und klein: Mit mehr Bildpunkten bleiben sie auch auf großen Folien scharf
   const icon = isIconKey(el.shape);
-  const url = await pngDataUrl([icon ? iconForExport(el, all, board) : board && el.type === 'pen' ? { ...el, stroke: exportInk(el, el.stroke, all, get, board) } : el], { scale: icon ? 6 : 2, maxSize: 2000, padding: 0, background: 'transparent', bounds: area, redactPrivate: true }).catch(() => null);
+  const url = await pngDataUrl([icon ? iconForExport(el, all, board) : board && el.type === 'pen' ? { ...el, stroke: exportInk(el, el.stroke, all, get, board) } : el], { whole: true, scale: icon ? 6 : 2, maxSize: 2000, padding: 0, background: 'transparent', bounds: area, redactPrivate: true }).catch(() => null);
   return url && { url, area };
 }
 

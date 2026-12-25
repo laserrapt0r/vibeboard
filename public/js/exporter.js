@@ -19,13 +19,36 @@ export function safeName(s) {
   return String(s || 'board').replace(/[^\p{L}\p{N}_.-]+/gu, '_').slice(0, 80);
 }
 
-export function svgString(elements, opts) {
-  return renderSvgDocument(elements, opts).svg;
+/** Dateiname zu einem Bild auf dem Board. Den Namen kann jede bearbeitende Person setzen: Die Endung folgt darum immer dem Bild selbst. */
+export function imageName(name, src) {
+  const type = /^data:image\/([a-z]+)/i.exec(src)?.[1].toLowerCase();
+  const base = String(name || '').replace(/\.[a-z][a-z0-9]{0,4}$/i, '');
+  return `${safeName(base || T('bild'))}.${{ jpeg: 'jpg', jpg: 'jpg', gif: 'gif', webp: 'webp', svg: 'svg' }[type] || 'png'}`;
 }
 
-async function renderCanvas(elements, { scale = 2, maxSize = 8000, background, board, bounds, padding, redactPrivate, seesConcealed = true, look } = {}) {
+// Elemente, die sich in der laufenden Ausgabe nicht zeichnen ließen. Wer sie abschließt, nennt ihre Zahl (takeMissing).
+const gaps = new Set();
+export function takeMissing() {
+  const n = gaps.size;
+  gaps.clear();
+  return n;
+}
+export const noteMissing = (id) => gaps.add(id);
+function draw(elements, opts) {
+  const r = renderSvgDocument(elements, opts);
+  r.missing.forEach((id) => gaps.add(id));
+  return r;
+}
+
+export function svgString(elements, opts) {
+  return draw(elements, opts).svg;
+}
+
+// whole: Was sich nicht zeichnen lässt, ist ein Fehler. quiet: Es fehlt ohne Hinweis (Vorschaubild).
+async function renderCanvas(elements, { whole = false, quiet = false, scale = 2, maxSize = 8000, background, board, bounds, padding, redactPrivate, seesConcealed = true, look } = {}) {
   await iconsFor(elements);
-  const { svg, viewBox } = renderSvgDocument(elements, { board, ...(background ? { background } : {}), bounds, padding, redactPrivate, seesConcealed, look });
+  const { svg, viewBox, missing } = (whole || quiet ? renderSvgDocument : draw)(elements, { board, ...(background ? { background } : {}), bounds, padding, redactPrivate, seesConcealed, look });
+  if (whole && missing.length) throw new Error(T('SVG konnte nicht gerendert werden'));
   let s = scale;
   if (viewBox.w * s > maxSize || viewBox.h * s > maxSize) s = Math.min(maxSize / viewBox.w, maxSize / viewBox.h);
   const w = Math.max(1, Math.round(viewBox.w * s)), h = Math.max(1, Math.round(viewBox.h * s));
@@ -63,7 +86,7 @@ export async function thumbnail(elements, { board } = {}) {
   if (!elements.length) return null;
   // Vorschaubilder sehen alle Mitglieder – private Inhalte und verborgene Bereiche bleiben verdeckt
   const hidden = globalThis.ConcealOps ? globalThis.ConcealOps.concealedIds(elements) : new Set();
-  return pngDataUrl(elements.filter((e) => !hidden.has(e.id)), { scale: 1, maxSize: 480, padding: 20, board, redactPrivate: true, seesConcealed: false });
+  return pngDataUrl(elements.filter((e) => !hidden.has(e.id)), { quiet: true, scale: 1, maxSize: 480, padding: 20, board, redactPrivate: true, seesConcealed: false });
 }
 
 /* ------------------------------ PDF-Datei ------------------------------ */
@@ -202,7 +225,7 @@ export async function printFrames(list, rawTitle) {
     throw e;
   }
   // Der viewBox schneidet auf die Seite zu
-  const pages = list.map(({ elements, bounds, padding, look, board }) => renderSvgDocument(elements, { bounds, padding, look, board }).svg);
+  const pages = list.map(({ elements, bounds, padding, look, board }) => svgString(elements, { bounds, padding, look, board }));
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>
     @page { size: landscape; margin: 10mm; }
     body { margin: 0; }

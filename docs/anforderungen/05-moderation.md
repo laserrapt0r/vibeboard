@@ -79,6 +79,7 @@
   - Abstimmung über Themen: Ein Klick irgendwo in die Gruppe zählt für das Thema; der Server nimmt Stimmen nur für Themengruppen an.
   - Besprechung: Panel mit allen Themen (nach Stimmen), aktuelles Thema wird bei allen hervorgehoben und angezeigt, Timer je Thema, „Erledigt · nächstes“, zurück, beenden.
   - Abfrage „Weiter diskutieren?“ mit 👍 ✋ 👎 für alle (auch Betrachter), Ergebnis für alle sichtbar.
+  - Geändert in 4.55.4: Titel und Stimmenzahl der Themen bestimmt der Server aus dem Board und der beendeten Abstimmung. Private Beiträge erscheinen als „Thema“, Stimmen einer laufenden Abstimmung nicht.
 
 ### REQ-MOD-008 Schnellumfragen
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt

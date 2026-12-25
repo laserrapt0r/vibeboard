@@ -11,14 +11,18 @@ let config = { siteName: 'vibeboard', registration: 'open', registrationReason: 
 
 if (loadPref('settings', {}).dark) document.body.classList.add('dark');
 
-// Token nicht im Verlauf/Referrer stehen lassen
-if (params.get('token')) history.replaceState(null, '', location.pathname);
-// Ticket für den zweiten Faktor nach externer Anmeldung
-const mfaTicket = params.get('mfa');
-if (mfaTicket) {
-  params.delete('mfa');
-  history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
-}
+// Kennungen aus Links gleich aus der Adresse nehmen, damit sie nicht in Verlauf und Referrer stehen bleiben. Die einer Einladung steht hinter #
+// (in Mails bis 4.55.3 noch in der Query) und übersteht im Zustand dieses Eintrags auch das Neuladen.
+const linkToken = params.get('token') || '';
+const inviteToken = /^#invite=([\w-]+)$/.exec(location.hash)?.[1] || params.get('invite') || history.state?.invite || '';
+// Nach externer Anmeldung fehlt noch der zweite Faktor; das Ticket dafür liegt in einem Cookie
+const mfaOpen = params.has('mfa');
+for (const k of ['token', 'invite', 'mfa']) params.delete(k);
+history.replaceState(inviteToken ? { invite: inviteToken } : null, '', location.pathname + (params.size ? '?' + params : ''));
+// Derselbe Tab, eine andere Einladung: Das ändert nur den Teil hinter # und lädt die Seite nicht neu
+window.addEventListener('hashchange', () => location.hash.startsWith('#invite=') && location.reload());
+// Wechsel zwischen Anmelden und Registrieren: Ziel und Einladung gehen mit
+const carried = () => location.search + (inviteToken ? '#invite=' + inviteToken : '');
 
 // Nur relative Ziele innerhalb der Anwendung zulassen
 function nextUrl() {
@@ -77,9 +81,9 @@ function ssoButtons() {
 
 function renderLogin() {
   if (config.needsSetup) return location.replace('/register');
-  if (mfaTicket && !renderLogin.done) {
+  if (mfaOpen && !renderLogin.done) {
     renderLogin.done = true;
-    return renderMfa(mfaTicket);
+    return renderMfa();
   }
   const { auth } = config;
   const ssoError = params.get('sso_error');
@@ -116,7 +120,7 @@ function renderLogin() {
   } }, login.el, pw.el, err.el, extra, h('button', { type: 'submit', class: 'btn primary block' }, T('Anmelden')));
   const links = h('div', { class: 'auth-links' },
     auth.local !== 'all' ? null : config.mailEnabled ? h('a', { href: '/forgot' }, T('Kennwort vergessen?')) : h('span', { class: 'muted small' }, T('Kennwort vergessen? Wende dich an einen Administrator.')),
-    config.registration !== 'closed' ? h('span', {}, T('Noch kein Konto? '), h('a', { href: '/register' + location.search }, T('Registrieren'))) : null);
+    config.registration !== 'closed' ? h('span', {}, T('Noch kein Konto? '), h('a', { href: '/register' + carried() }, T('Registrieren'))) : null);
   const sso = ssoButtons();
   const ssoBox = sso.length ? h('div', { class: 'auth-sso' }, sso) : null;
   if (formFirst) return shell(T('Anmelden'), null, idleNote, ssoAlert, ssoBox, sso.length ? h('p', { class: 'auth-or' }, T('oder')) : null, form, links);
@@ -148,7 +152,6 @@ function renderMfa(ticket) {
 
 async function renderRegister() {
   // Einladungslink: Adresse und Hinweis, wer was teilen möchte
-  const inviteToken = new URLSearchParams(location.search).get('invite') || '';
   let invite = null;
   if (inviteToken) invite = await api('/api/invites/info', { method: 'POST', body: { token: inviteToken } }).catch(() => null);
   if (config.registration === 'closed') {
@@ -193,18 +196,50 @@ async function renderRegister() {
   err.el,
   h('button', { type: 'submit', class: 'btn primary block' }, config.needsSetup ? T('Administrator-Konto anlegen') : T('Konto erstellen')));
   shell(config.needsSetup ? T('Willkommen!') : T('Konto erstellen'), null, form,
-    config.needsSetup ? null : h('div', { class: 'auth-links' }, h('span', {}, T('Schon registriert? '), h('a', { href: '/login' + location.search }, T('Anmelden')))));
+    config.needsSetup ? null : h('div', { class: 'auth-links' }, h('span', {}, T('Schon registriert? '), h('a', { href: '/login' + carried() }, T('Anmelden')))));
 }
 
 /* ---------------- E-Mail bestätigen ---------------- */
 
-async function renderVerify(password) {
-  const token = params.get('token');
-  if (!token) return shell(T('Link unvollständig'), T('Bitte öffne den Link aus der E-Mail vollständig.'), toLogin());
+async function renderVerify() {
+  if (!linkToken) return shell(T('Link unvollständig'), T('Bitte öffne den Link aus der E-Mail vollständig.'), toLogin());
   shell(T('E-Mail wird bestätigt …'), null);
+  let info;
   try {
-    const r = await api('/api/auth/verify', { method: 'POST', body: { token, password } });
-    if (r.changed) return shell(T('Neue Adresse bestätigt'), T('Deine E-Mail-Adresse wurde geändert.'), h('a', { class: 'btn primary block', href: '/' }, T('Weiter')));
+    info = await api('/api/auth/verify/info', { method: 'POST', body: { token: linkToken } });
+  } catch (ex) {
+    // Ungültiger Link: weiter, das Bestätigen nennt den Grund. Sonst ist offen, worum es geht, und abgeschickt wird nichts.
+    if (ex.status !== 404) return shell(T('Bestätigung nicht möglich'), ex.message, h('button', { type: 'button', class: 'btn primary block', onclick: renderVerify }, T('Erneut versuchen')));
+  }
+  if (info?.change) return askChange(info);
+  sendVerify();
+}
+
+// Eine geänderte Adresse gilt erst nach einem Klick: Wer den Link bekommt, muss sehen, an welches Konto er seine Adresse bindet
+function askChange({ account, email, confirm }) {
+  const text = T`Für das Konto „${account}“ soll künftig die Adresse ${email} gelten. Bestätige das nur, wenn es dein eigenes Konto ist.`;
+  if (confirm === 'login') return shell(T('Neue E-Mail-Adresse bestätigen'), text, h('p', {}, T('Melde dich zuerst in diesem Browser mit dem Konto an, dessen Adresse du ändern möchtest. Öffne danach den Link aus der E-Mail noch einmal.')), toLogin());
+  const err = errorBox();
+  const pw = confirm === 'password' ? field(T('Kennwort dieses Kontos'), { type: 'password', autocomplete: 'current-password', required: true }) : null;
+  const form = h('form', { class: 'form', onsubmit: async (e) => {
+    e.preventDefault();
+    err.hide();
+    try {
+      await api('/api/auth/verify', { method: 'POST', body: { token: linkToken, password: pw?.input.value } });
+      shell(T('Neue Adresse bestätigt'), T('Deine E-Mail-Adresse wurde geändert.'), h('a', { class: 'btn primary block', href: '/' }, T('Weiter')));
+    } catch (ex) {
+      // Inzwischen abgemeldet
+      if (!pw && ex.code === 'password_required') return askChange({ account, email, confirm: 'password' });
+      err.show(ex.message);
+      pw?.input.select();
+    }
+  } }, pw?.el, err.el, h('button', { type: 'submit', class: 'btn primary block' }, T('Neue Adresse bestätigen')));
+  shell(T('Neue E-Mail-Adresse bestätigen'), text, form, h('div', { class: 'auth-links' }, h('a', { href: '/' }, T('Abbrechen'))));
+}
+
+async function sendVerify(password) {
+  try {
+    const r = await api('/api/auth/verify', { method: 'POST', body: { token: linkToken, password } });
     if (r.status === 'pending') return shell(T('E-Mail bestätigt'), T('Danke! Ein Administrator schaltet dein Konto in Kürze frei. Du bekommst dann eine E-Mail.'), toLogin());
     shell(T('E-Mail bestätigt'), T('Dein Konto ist aktiv. Du kannst dich jetzt anmelden.'), toLogin(T('Jetzt anmelden')));
   } catch (ex) {
@@ -220,7 +255,7 @@ function askVerifyPassword(message) {
   const pw = field(T('Kennwort'), { type: 'password', autocomplete: 'current-password', required: true });
   const form = h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
-    renderVerify(pw.input.value);
+    sendVerify(pw.input.value);
   } }, pw.el, err.el, h('button', { type: 'submit', class: 'btn primary block' }, T('E-Mail-Adresse bestätigen')));
   shell(T('E-Mail-Adresse bestätigen'), T('Bitte gib das Kennwort ein, das du bei der Registrierung gewählt hast. Hast du dich nicht selbst registriert, setze über „Kennwort vergessen“ ein eigenes.'), form,
     h('div', { class: 'auth-links' }, h('a', { href: '/forgot' }, T('Kennwort vergessen?'))));
@@ -249,10 +284,8 @@ function renderForgot() {
     h('div', { class: 'auth-links' }, h('a', { href: '/login' }, T('Zurück zur Anmeldung'))));
 }
 
-const resetToken = params.get('token');
-
 function renderReset() {
-  if (!resetToken) return shell(T('Link unvollständig'), T('Bitte öffne den Link aus der E-Mail vollständig.'), h('a', { class: 'btn primary block', href: '/forgot' }, T('Neuen Link anfordern')));
+  if (!linkToken) return shell(T('Link unvollständig'), T('Bitte öffne den Link aus der E-Mail vollständig.'), h('a', { class: 'btn primary block', href: '/forgot' }, T('Neuen Link anfordern')));
   const err = errorBox();
   const min = config.passwordMinLength;
   const pw = field(T('Neues Kennwort'), { type: 'password', autocomplete: 'new-password', required: true, minlength: min, maxlength: 256 });
@@ -262,7 +295,7 @@ function renderReset() {
     err.hide();
     if (pw.input.value !== pw2.input.value) return err.show(T('Die Kennwörter stimmen nicht überein.'));
     try {
-      await api('/api/auth/reset', { method: 'POST', body: { token: resetToken, password: pw.input.value } });
+      await api('/api/auth/reset', { method: 'POST', body: { token: linkToken, password: pw.input.value } });
       shell(T('Kennwort gespeichert'), T('Du kannst dich jetzt mit deinem neuen Kennwort anmelden.'), toLogin());
     } catch (ex) {
       err.show(ex.message);
