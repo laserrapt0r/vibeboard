@@ -123,11 +123,17 @@ is off, only people whose account is already linked to SAML can sign in. It is o
 enabled when you upgraded to 4.55.4, addresses stay trusted as before and the administration shows a notice until you
 confirm it there or turn the setting off.
 
-Configure a **persistent NameID** at the provider if you can. If it marks its NameIDs as `transient`, meaning a new one for every
-sign-in, vibeboard identifies people by their address instead. This requires the setting above. An administrator account you have released
-for external sign-in then belongs to whoever has this address at the provider. Accounts released before 4.55.5 need to be released once
-more. If the provider sends changing NameIDs without marking them, everyone else can still sign in through their address, but administrator
-accounts need a new release every time.
+**Configure a NameID that stays the same** for each person, for example the format `persistent`. If the provider marks its NameIDs as
+`transient`, meaning a new one for every sign-in, vibeboard recognizes people by their verified address each time (this requires the setting
+above) and does not link the account. That is not enough for administrator accounts: they are refused unless this very NameID is already
+linked, and the administrator group grants nobody the role. Releasing the account does not change that, and the release is not used up.
+
+Administrators can still get in: sign in with the address and the local password. vibeboard always keeps at least one administrator account
+with a local password while an external method is on. For an administrator without one, another administrator sets it under
+*Administration → Users → Edit*. Once the provider sends a NameID that stays the same, remove an old link with *Remove external link* if
+there is one, choose *Approve for external sign-in*, and sign in through SAML.
+
+If the provider sends changing NameIDs without marking them, administrator accounts need a new release for every sign-in.
 
 Responses may be up to 768 KB (Base64). That is enough for about 2,500 groups; if your provider sends more, limit the groups it includes.
 Encrypted assertions are not supported.

@@ -68,6 +68,7 @@ const SSO_ERRORS = {
   no_email: T('Dein Verzeichniseintrag enthält keine E-Mail-Adresse. Bitte wende dich an deine IT.'),
   unverified_email: T('Deine E-Mail-Adresse ist beim Anmeldedienst nicht bestätigt.'),
   admin_link: T('Dieses Administrator-Konto ist nicht für die externe Anmeldung freigegeben.'),
+  admin_nameid: T('Für Administrator-Konten muss der Anmeldedienst eine gleichbleibende NameID senden. Melde dich bis dahin mit deinem lokalen Kennwort an. Hast du keines, kann eine andere Administration es festlegen.'),
   no_account: T('Für dich gibt es hier noch kein Konto. Bitte wende dich an einen Administrator.'),
   disabled: T('Dein Konto wurde deaktiviert.'),
   pending: T('Dein Konto wartet noch auf die Freigabe durch einen Administrator.'),

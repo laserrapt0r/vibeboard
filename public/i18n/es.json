@@ -2483,6 +2483,7 @@
 "Füllfarbe": "Color de relleno",
 "Für Administratoren verpflichtend": "Obligatorio para administradores",
 "Für Administratoren vorgeschrieben. ": "Obligatorio para administradores. ",
+"Für Administrator-Konten muss der Anmeldedienst eine gleichbleibende NameID senden. Melde dich bis dahin mit deinem lokalen Kennwort an. Hast du keines, kann eine andere Administration es festlegen.": "Para las cuentas de administrador, el proveedor de identidad debe enviar un NameID que no cambie. Hasta entonces, inicia sesión con tu contraseña local. Si no tienes, otro administrador puede establecerla.",
 "Für Azure DevOps ist das Projekt nötig.": "Azure DevOps necesita un proyecto.",
 "Für E-Mail-Links fehlt die öffentliche Adresse. Bitte in der Administration unter „Allgemein“ eintragen.": "Falta la dirección pública para los enlaces de correo. Introdúcela en la administración, en «General».",
 "Für Einladungen und „Kennwort vergessen“.": "Para invitaciones y «Olvidé mi contraseña».",

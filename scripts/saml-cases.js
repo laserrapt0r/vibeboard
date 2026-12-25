@@ -87,11 +87,10 @@ async function confirming(cfg, reply) {
   const owners = { 'person-7': 7, fremd: 8 }, mail = { 7: 'Erika@example.org', 8: 'andere@example.org' };
   settings.get = async () => ({ saml: { ...cfg, enabled: true, trustEmail: now.trustEmail }, ldap: {}, general: { baseUrl: BASE }, security: {} });
   db.one = async (text, p) => {
-    if (/FROM user_identities/.test(text) && String(p[1]).startsWith('email:')) return now.admin === 'verknüpft' ? { user_id: 7 } : null;
     if (/FROM user_identities/.test(text)) return owners[p[1]] ? { user_id: owners[p[1]] } : null;
     if (/FROM sessions/.test(text)) return { login_method: 'saml', young: true };
     assert.match(text, /^SELECT 1 AS own FROM users .*external_link_ok/);
-    return mail[p[0]].toLowerCase() === p[1].toLowerCase() && (!now.admin || p[2]) ? { own: 1 } : null;
+    return mail[p[0]].toLowerCase() === p[1].toLowerCase() && (!now.admin || (now.admin === 'freigegeben' && !p[2])) ? { own: 1 } : null;
   };
   const answer = () => Object.assign(new EventEmitter(), {
     head: {}, setHeader(k, v) { this.head[k] = v; }, getHeader(k) { return this.head[k]; }, writeHead(status, head) { Object.assign(this.head, head); return this; }, end() {},
@@ -122,8 +121,11 @@ async function confirming(cfg, reply) {
     now.admin = true;
     assert.strictEqual(await confirm({ person: 'einmalig-4' }), 'other', 'Administration ohne Freigabe');
     assert.strictEqual(await confirm({ person: 'einmalig-6', format: 'transient' }), 'other', 'ebenso mit ausgewiesen wechselnder Kennung');
-    now.admin = 'verknüpft';
-    assert.strictEqual(await confirm({ person: 'einmalig-7', format: 'transient' }), 'ok', 'einmal freigegeben und verknüpft: gilt auch für die nächste Kennung');
+    now.admin = 'freigegeben';
+    assert.strictEqual(await confirm({ person: 'einmalig-7' }), 'ok', 'mit Freigabe');
+    assert.strictEqual(await confirm({ person: 'einmalig-8', format: 'transient' }), 'other', 'ausgewiesen wechselnd: auch mit Freigabe nicht, wie beim Anmelden');
+    assert.strictEqual(await confirm({ format: 'transient' }), 'ok', 'schon verknüpft: gilt weiter');
+    assert.strictEqual(await confirm({ groups: 3 }), 'other', 'verknüpft, aber ohne die verlangte Gruppe');
     Object.assign(now, { admin: false, trustEmail: false });
     assert.strictEqual(await confirm({ person: 'einmalig-5' }), 'other', 'Adressen nicht bestätigt');
     assert.strictEqual(await confirm({}), 'ok', 'verknüpft');
@@ -179,8 +181,8 @@ module.exports = async function samlCases() {
     assert.ok(Date.now() - t < 8000, `Prüfung mit ${JSON.stringify(o)} dauert zu lange: ${Date.now() - t} ms`);
   }
   // Kennungen, die laut Anbieter nur für diese Anmeldung gelten, stehen nicht für das Konto
-  assert.strictEqual((await finish(reply(request.id, { format: 'transient' }), { request })).byAddress, true);
-  assert.strictEqual((await finish(reply(request.id, { format: 'persistent' }), { request })).byAddress, undefined);
+  assert.strictEqual((await finish(reply(request.id, { format: 'transient' }), { request })).transient, true);
+  assert.strictEqual((await finish(reply(request.id, { format: 'persistent' }), { request })).transient, undefined);
   assert.strictEqual((await finish(reply(request.id, { groups: 3 }), { request })).allowed, false, 'ohne die verlangte Gruppe');
   // Adressen gelten nur als bestätigt, wenn die Administration das so eingestellt hat
   assert.strictEqual((await finish(reply(request.id), { request, wrong: { trustEmail: false } })).emailVerified, false);

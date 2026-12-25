@@ -27,7 +27,7 @@
   - Schlägt die Sicherung fehl, wird das Upgrade nicht durchgeführt (bewusst abschaltbar mit `BACKUP_BEFORE_UPGRADE=0`).
   - Jeder Start mit einer neuen Version wird in `app_versions` festgehalten (Version, Vorgänger, Schemaversion, Sicherungsdatei) und im Sicherheitsprotokoll vermerkt.
   - Geändert in 4.55.2: Welche Sicherungen älter sind, entscheidet ihr Zeitpunkt, nicht der Name. Die eben erstellte bleibt immer erhalten, ebenso Dateien, die nicht von vibeboard stammen. Eine abgebrochene Sicherung zählt nicht mit. Die Versionshistorie nennt die Sicherung auch, wenn der erste Start nach der Migration abbricht.
-  - Geändert in 4.55.5: `BACKUP_KEEP` zählt Upgrades, nicht Dateien. Sichern mehrere Starts vor demselben Upgrade, weil eine Migration scheitert, bleiben davon die erste, die letzte vor der ersten gelungenen Migration und die neueste. Der Stand vor dem Upgrade geht so nie durch Wiederholungen verloren, und die Versionshistorie nennt ihn.
+  - Geändert in 4.55.5: `BACKUP_KEEP` zählt Upgrades, nicht Dateien. Sichern mehrere Starts vor demselben Upgrade, weil eine Migration scheitert, auch mit verschiedenen neuen Versionen, bleiben davon die erste, die letzte vor der ersten gelungenen Migration und die neueste. Der Stand vor dem Upgrade geht so nie durch Wiederholungen verloren, und die Versionshistorie nennt ihn.
 
 ### REQ-OPS-004 Regeln für Migrationen
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt

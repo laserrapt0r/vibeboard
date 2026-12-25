@@ -2483,6 +2483,7 @@
 "Füllfarbe": "Fill color",
 "Für Administratoren verpflichtend": "Mandatory for administrators",
 "Für Administratoren vorgeschrieben. ": "Required for administrators. ",
+"Für Administrator-Konten muss der Anmeldedienst eine gleichbleibende NameID senden. Melde dich bis dahin mit deinem lokalen Kennwort an. Hast du keines, kann eine andere Administration es festlegen.": "For administrator accounts, the identity provider must send a NameID that stays the same. Until then, sign in with your local password. If you don’t have one, another administrator can set it.",
 "Für Azure DevOps ist das Projekt nötig.": "Azure DevOps needs a project.",
 "Für E-Mail-Links fehlt die öffentliche Adresse. Bitte in der Administration unter „Allgemein“ eintragen.": "The public address needed for email links is missing. Please enter it in the administration under “General”.",
 "Für Einladungen und „Kennwort vergessen“.": "For invitations and “Forgot password”.",

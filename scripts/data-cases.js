@@ -192,6 +192,10 @@ async function backups() {
     const left = mine(), fresh = left.filter((f) => /-schema47-/.test(f));
     assert.deepStrictEqual([left.length, fresh.length, loop.includes(fresh[0])], [4, 1, false], left.join());
     assert.ok([old, name(46, '2-01'), name(46, '2-03')].every((f) => left.includes(f)), `erste, letzte vor dem Upgrade und das frühere Upgrade: ${left}`);
+    // Erst eine nachgelieferte Version gelingt: Es ist weiter dasselbe Upgrade
+    const fixed = await start('4.13.1');
+    assert.strictEqual(fixed.backup, name(46, '2-03'), 'auch dann nennt die Historie den Stand davor');
+    assert.ok([old, name(46, '2-01'), name(46, '2-03')].every((f) => mine().includes(f)), `nach der korrigierten Version: ${mine()}`);
   } finally {
     cp.execFile = dump;
     delete process.env.BACKUP_DIR;
@@ -627,25 +631,40 @@ async function identityCases() {
     nodemailer.createTransport = create;
   }
 
-  // Bei jeder Anmeldung eine neue Kennung, und der Anbieter sagt es dazu: eine Verknüpfung je Konto, und eine Freigabe für die Administration gilt weiter
-  const links = new Map(), boss = { ...PERSON, id: 5, role: 'admin', email: 'chefin@example.org', external_link_ok: true, password_hash: '!extern' };
-  const again = makeDb(0);
+  // Als wechselnd ausgewiesene Kennungen: Eine bestehende Verknüpfung gilt, sonst jedes Mal die bestätigte Adresse, ohne etwas zu verknüpfen und nie für
+  // die Administration
+  const people = [
+    { ...PERSON, id: 5, role: 'admin', email: 'chefin@example.org', external_link_ok: true, password_hash: '!external' }, { ...PERSON, id: 6, role: 'admin', email: 'fest@example.org', password_hash: '!external' },
+    { ...PERSON, id: 7, email: 'erika@example.org', password_hash: '!external' }];
+  const links = new Map([['fest-6', 6]]), again = makeDb(0), one = (test) => people.filter(test).map((u) => ({ ...u }));
   world({ ...others, 'lib/db.js': again, 'lib/settings.js': loose({ get: async () => ({ ...SETTINGS, auth: { provision: 'active' } }) }) });
-  again.on(/^SELECT u\.\* FROM user_identities/, (p) => (links.has(p[1]) ? [{ ...boss }] : []));
-  again.on(/^SELECT \* FROM users WHERE lower\(email\)/, (p) => (p[0].toLowerCase() === boss.email ? [{ ...boss }] : []));
+  again.on(/^SELECT u\.\* FROM user_identities/, (p) => one((u) => u.id === links.get(p[1])));
+  again.on(/^SELECT \* FROM users WHERE lower\(email\)/, (p) => one((u) => u.email === p[0].toLowerCase()));
   again.on(/^INSERT INTO user_identities/, (p) => void links.set(p[1], p[2]));
-  again.on(/^UPDATE users SET .*external_link_ok = false/, () => {
-    boss.external_link_ok = false;
-    return [{ ...boss }];
+  again.on(/^INSERT INTO users/, (p) => {
+    people.push({ ...PERSON, id: 9, email: p[1], password_hash: p[2] });
+    return one((u) => u.id === 9);
   });
-  again.on(/^UPDATE users/, () => [{ ...boss }]);
-  const enter = (o) => real('lib/identity.js').resolve({}, { provider: 'saml', byAddress: true, emailVerified: true, name: 'Chefin', email: 'Chefin@example.org', ...o });
-  for (const externalId of ['_a1', '_b2', '_c3']) assert.strictEqual((await enter({ externalId })).id, 5, externalId);
-  assert.deepStrictEqual([[...links.keys()], boss.external_link_ok], [['email:chefin@example.org'], false], 'eine Verknüpfung, die Freigabe ist verbraucht');
-  boss.email = 'andere@example.org';
-  await assert.rejects(enter({ externalId: '_d4', emailVerified: false }), (e) => e.status === 403, 'unbestätigt beweist die Adresse nichts');
-  boss.email = 'chefin@example.org';
-  await assert.rejects(enter({ externalId: '_d5', emailVerified: false }), (e) => e.status === 403);
+  again.on(/^UPDATE users SET external_link_ok = false/, (p) => {
+    people.find((u) => u.id === p[0]).external_link_ok = false;
+    return one((u) => u.id === p[0]);
+  });
+  again.on(/^UPDATE users SET display_name/, (p) => {
+    people.find((u) => u.id === p[0]).role = p[3];
+    return one((u) => u.id === p[0]);
+  });
+  const enter = (externalId, email, o) => real('lib/identity.js').resolve({}, { provider: 'saml', transient: true, externalId, email, emailVerified: true, name: 'Name', ...o }).then((u) => u.id, (e) => e.code);
+  assert.deepStrictEqual([await enter('_a1', 'Erika@example.org'), await enter('_b2', 'erika@example.org', { isAdmin: true }), people[2].role], [7, 7, 'user'], 'gewöhnliche Person, die Gruppe allein macht sie nicht zur Administration');
+  assert.deepStrictEqual([await enter('_c3', 'neu@example.org', { isAdmin: true }), await enter('_d4', 'neu@example.org', { isAdmin: true })], [9, 9], 'neues Konto, auch beim zweiten Mal');
+  assert.deepStrictEqual([await enter('_e5', 'chefin@example.org'), await enter('_f6', 'chefin@example.org'), people[0].external_link_ok], ['admin_nameid', 'admin_nameid', true], 'Administration: abgelehnt, die Freigabe bleibt');
+  assert.deepStrictEqual([await enter('fest-6', 'fest@example.org'), await enter('fest-6', '', { emailVerified: false })], [6, 6], 'bestehende Verknüpfung, auch ohne bestätigte Adressen');
+  assert.strictEqual(await enter('_g7', 'erika@example.org', { emailVerified: false }), 'unverified_email');
+  assert.deepStrictEqual([...links.keys()], ['fest-6'], 'nichts verknüpft');
+  // Eine gewöhnliche Kennung, die wie eine Adresse aussieht, führt nur zum eigenen Konto
+  assert.strictEqual(await enter('email:chefin@example.org', 'erika@example.org', { transient: false }), 7);
+  assert.strictEqual(await enter('email:fest@example.org', '', { transient: false, emailVerified: false }), 'no_email');
+  // Sendet der Anbieter danach gleichbleibende Kennungen, gilt die Freigabe noch
+  assert.deepStrictEqual([await enter('fest-5', 'chefin@example.org', { transient: false }), people[0].external_link_ok, links.get('fest-5')], [5, false, 5]);
 }
 
 /* ---------------- Benutzerabgleich ---------------- */
@@ -1211,8 +1230,23 @@ async function replayCases() {
   assert.ok(![...kept.keys(), ...[...kept.values()].map((r) => r.print)].some((x) => /name|\bk\b/.test(x)), 'gespeichert werden weder Schlüssel noch Inhalte');
 }
 
+/* ---------------- Öffentliche API: Fehler des Servers ---------------- */
+
+async function apiCases() {
+  let thrown;
+  world({ ...near(), 'lib/db.js': loose({ isBadValue: () => false }), 'lib/settings.js': loose({ get: async () => SETTINGS }), 'lib/api-tokens.js': loose({ authenticate: async () => { throw thrown; } }) });
+  const { HttpError } = real('lib/http.js'), { run } = real('lib/i18n.js'), told = 'Board wird gerade wiederhergestellt.';
+  const ask = async (e) => {
+    thrown = e;
+    const r = await run('de', () => request((req, res) => real('lib/routes/api-v1.js').handle(req, res, new URL('http://localhost/api/v1/boards')), { method: 'GET', headers: { authorization: 'Bearer x' } }));
+    return [r.status, r.body.error.code, r.body.error.message];
+  };
+  assert.deepStrictEqual(await ask(new HttpError(503, told)), [503, 'internal', told], 'der Grund, der Code bleibt');
+  for (const e of [new TypeError('x of undefined'), Object.assign(new Error('10.0.0.7:5432'), { status: 503 })]) assert.deepStrictEqual((await ask(e)).slice(1), ['internal', 'Interner Serverfehler']);
+}
+
 (async () => {
-  for (const [name, run] of Object.entries({ backups, signIn, linkCases, directoryCases, providerCases, identityCases, provisioning, settingsCases, boardCases, limitCases, webhookCases, guestCases, legacyCases, replayCases })) {
+  for (const [name, run] of Object.entries({ backups, signIn, linkCases, directoryCases, providerCases, identityCases, provisioning, settingsCases, boardCases, limitCases, webhookCases, guestCases, legacyCases, replayCases, apiCases })) {
     if (process.argv[2] && process.argv[2] !== name) continue; // einzeln: node scripts/data-cases.js signIn
     await run().catch((e) => {
       e.message = `${name}: ${e.message}`;
