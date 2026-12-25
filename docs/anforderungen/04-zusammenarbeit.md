@@ -310,6 +310,7 @@
   - Anhängen darf, wer kommentieren darf, und nur selbst hochgeladene Bilder desselben Boards. Gäste nur, wenn die Administration es erlaubt (Standard: aus, REQ-ADMIN-010).
   - Ansehen darf ein Bild, wer den Kommentar sehen darf; vor dem Absenden nur die hochladende Person. In verborgenen Bereichen bleibt es verborgen.
   - Kopien eines Boards und Versionen enthalten die Bilder. Ein Import übernimmt sie nicht; Beiträge nur mit Bild entfallen dabei. Gesendete Bilder werden gelöscht, wenn seit sieben Tagen weder ein Kommentar noch eine Version darauf verweist. Nicht gesendete verschwinden beim Entfernen oder Schließen, spätestens nach einem Tag; je Person sind höchstens 20 zugleich möglich.
+  - Geändert in 4.55.5: Scheitert das Hochladen, bleibt das Bild am Entwurf und lässt sich erneut senden. Lehnt der Server einen Beitrag ab, steht er mit Text und Anhängen wieder im Eingabefeld. Ein Beitrag fasst 5.000 Zeichen; längere werden abgelehnt statt still gekürzt. Fenster von vor dieser Version kürzen weiter, nennen es aber.
 
 ### REQ-COLLAB-024 Kommentar-Threads folgen
 - **Seit:** 4.26.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -416,6 +417,7 @@
   - Der Server erkennt das Format am Inhalt, begrenzt die Größe passend zur Höchstdauer und prüft auf Schadsoftware. Am Beitrag stehen nur Kennung und Dauer.
   - Ist der Kommentar gelöscht, kann niemand mehr die Aufnahme abrufen. Für Kopien, Versionen, Speicherkontingent und endgültiges Löschen gelten die Regeln für Bilder in Kommentaren (REQ-COLLAB-023).
   - Eine Umschrift in Text gibt es nicht. Die API meldet nur, dass ein Beitrag eine Sprachnachricht hat.
+  - Geändert in 4.55.5: Scheitert das Hochladen, bleibt die Aufnahme am Entwurf und lässt sich erneut senden oder als Datei herunterladen. Eine laufende Aufnahme verwirft der Dialog nur nach Rückfrage. Wird der Kommentar inzwischen gelöscht, lässt sich die Aufnahme noch herunterladen.
 
 ### REQ-COLLAB-035 Kamerabild im Rundgang
 - **Seit:** 4.55.0 · **Priorität:** Kann · **Status:** umgesetzt

@@ -112,6 +112,58 @@ const give = (p, kind, at = '.comment-pop textarea') => ev(p, async (kind, at) =
   await A.keyboard.press('Enter');
   ok(await until(() => ev(B, () => /hat einen Kommentar geschrieben.*Ganz neu/.test(document.getElementById('toast')?.textContent || ''))), 'Neuer Kommentar wird gemeldet');
 
+  console.log('=== Abgelehnter Beitrag');
+  // Unterwegs verlängert: Der Server lehnt den Beitrag ab, wie er es bei jedem zu langen tut. Das Paket geht erst mit letGo() hinaus.
+  const refuse = async (t) => {
+    await ev(A, (t) => {
+      const real = window.fetch, mark = `"text":"${t}"`;
+      const gate = new Promise((r) => (window.letGo = r));
+      window.fetch = async (u, o) => {
+        if (!String(u).endsWith('/ops') || !String(o?.body).includes(mark)) return real(u, o);
+        window.fetch = real;
+        await gate;
+        return real(u, { ...o, body: o.body.replace(mark, `"text":"${'x'.repeat(5001)}"`) });
+      };
+    }, t);
+    await A.click('.comment-pop textarea');
+    await A.keyboard.type(t);
+    await A.keyboard.press('Enter');
+  };
+  const field = (want) => until(() => ev(A, (want) => document.querySelector('.comment-pop textarea')?.value === want, want));
+  await openPop(A, c1.id);
+  const thread = async () => (await comments(A)).find((x) => x.id === c1.id).thread.length, before = await thread();
+  await refuse('Bleibt da');
+  await A.keyboard.type('Neu');
+  await ev(A, () => window.letGo());
+  ok(await field('Bleibt da\n\nNeu'), 'Der Text steht wieder im Feld, vor dem inzwischen Getippten');
+  ok(await until(async () => (await thread()) === before), 'und nicht im Verlauf');
+  await A.keyboard.type('es');
+  ok(await field('Bleibt da\n\nNeues'), 'Der Cursor bleibt, wo getippt wurde');
+  await A.keyboard.press('Enter');
+  ok(await until(async () => (await comments(B)).find((x) => x.id === c1.id).thread.at(-1).text === 'Bleibt da\n\nNeues'), 'Noch einmal gesendet kommt er an');
+  // Inzwischen ist ein anderer Kommentar offen und darin etwas angefangen
+  const c2 = (await comments(A)).find((x) => x.id !== c1.id);
+  await refuse('Zweiter Versuch');
+  await openPop(A, c2.id);
+  await A.click('.comment-pop textarea');
+  await A.keyboard.type('Angefangen');
+  await ev(A, () => window.letGo());
+  ok(await until(() => ev(A, () => [...document.querySelectorAll('#toast button')].some((x) => x.textContent === 'Kommentar öffnen'))) && await field('Angefangen'), 'Die Meldung bietet den Weg an, das Angefangene bleibt');
+  await ev(A, () => [...document.querySelectorAll('#toast button')].find((x) => x.textContent === 'Kommentar öffnen').click());
+  ok(await field('Zweiter Versuch'), 'Der abgelehnte Text ist da');
+  await openPop(A, c2.id);
+  ok(await field('Angefangen'), 'und das Angefangene im anderen Kommentar auch');
+
+  console.log('=== Panel mit der Tastatur');
+  await ev(A, () => document.querySelector('.comment-pop .icon-btn[aria-label="Schließen"]')?.click());
+  await ev(A, async () => (await import('/js/ui.js')).toggleSidePanel('comments'));
+  await until(() => has(A, '.comment-card button.comment-text'));
+  await A.focus('.comment-card button.comment-text');
+  await ev(A, async () => (await import('/js/ui.js')).renderSidePanel());
+  ok(await ev(A, () => document.activeElement.matches('.comment-card button.comment-text')), 'Ein Neuaufbau nimmt den Fokus nicht weg');
+  await A.keyboard.press('Enter');
+  ok(await until(() => ev(A, () => !!document.activeElement?.closest('.comment-pop'))), 'Enter öffnet den Kommentar und führt hinein');
+
   ok(errs.length === 0, 'keine Skriptfehler', errs);
   await b.close();
   console.log(f ? `${f} fehlgeschlagen` : 'alles ok');

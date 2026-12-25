@@ -79,6 +79,7 @@
     eingeklappte Äste werden übersprungen.
   - Geändert in 4.31.0: „Barrierefreiheit prüfen“ untersucht die Inhalte eines Boards, siehe REQ-NFR-014.
   - Geändert in 4.55.5: Startseite, Vorlagengalerie und die Listen der Administration behalten beim Neuzeichnen den Tastaturfokus. Die gewählte Ansicht ist mit `aria-current` gekennzeichnet, gewählte Filter mit `aria-pressed`.
+  - Geändert in 4.55.5: Abschnitte im Panel „Frames“ und Einträge im Panel „Kommentare“ lassen sich mit der Tastatur öffnen. Nach dem Schließen eines Dialogs über einem anderen kehrt der Fokus in den unteren zurück, nach einer länger dauernden Aktion auf ihren Knopf.
 
 ### REQ-NFR-010 Große Boards
 - **Seit:** 4.10.0 · **Priorität:** Soll · **Status:** umgesetzt

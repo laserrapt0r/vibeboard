@@ -1,4 +1,5 @@
 // Import von draw.io-Dateien (.drawio, .xml): Formen, Text, Verbindungen und Seiten werden zu normalen Board-Elementen
+import { T } from './i18n.js';
 import { uid } from './util.js';
 import { inflateRaw } from './zip.js';
 import { normAngle } from './render.js';
@@ -19,6 +20,7 @@ const SHAPES = {
   'mxgraph.flowchart.paper_tape': 'punchtape', 'mxgraph.flowchart.start_1': 'ellipse', 'mxgraph.flowchart.start_2': 'pill',
 };
 const PAGE_GAP = 200;
+const ODD_COLORS = T('Farben in einer anderen Schreibweise (durch die übliche ersetzt)');
 
 function parseStyle(s) {
   const out = {};
@@ -36,7 +38,9 @@ function parseStyle(s) {
   return out;
 }
 
-const color = (v) => (/^#[0-9a-f]{3,8}$/i.test(v || '') ? v : undefined);
+// Neuere Dateien nennen je eine Farbe für helles und dunkles Design: Es gilt die helle
+const color = (v) => /^(?:light-dark\(\s*)?(#[0-9a-f]{3,8})(?![\w])/i.exec(v || '')?.[1];
+const oddColor = (v) => !!v && !color(v) && !['none', 'default', 'inherit'].includes(v);
 
 // Beschriftungen sind oft HTML: nur der Text interessiert, niemals das Markup
 function plain(value) {
@@ -69,7 +73,7 @@ function geometry(cell) {
   return { x: n('x'), y: n('y'), w: n('width'), h: n('height'), points, source: pt('sourcePoint'), target: pt('targetPoint') };
 }
 
-function vertex(st, value, g) {
+function vertex(st, value, g, note) {
   // draw.io dreht wie vibeboard im Uhrzeigersinn um die Mitte (Stil „rotation“); Rahmen (swimlane) bleiben gerade
   const turn = !st.swimlane && normAngle(st.rotation);
   const base = { x: g.x, y: g.y, w: Math.max(10, g.w), h: Math.max(10, g.h), ...(turn ? { rotation: turn } : {}) };
@@ -78,6 +82,7 @@ function vertex(st, value, g) {
   if (st.text) return { ...base, type: 'text', text, fontSize: fs, color: color(st.fontColor), align: st.align || 'left' };
   if (st.swimlane) return { ...base, type: 'frame', title: text };
   if (st.imageData) return { ...base, type: 'image', src: st.imageData };
+  if (st.image) note(T('Bilder, die nur als Adresse oder als SVG in der Datei stehen (als leere Fläche übernommen)'));
   const key = st.shape || Object.keys(st).find((k) => SHAPES[k]);
   const shape = SHAPES[key] || (st.rounded === '1' ? 'roundrect' : 'rect');
   return {
@@ -113,7 +118,7 @@ export function originsOf(cells, place = geometry) {
   };
 }
 
-async function readPage(model, offsetX) {
+async function readPage(model, offsetX, note) {
   const cells = [...model.querySelectorAll('mxCell')];
   const info = new Map(cells.map((c) => [cellId(c), c]));
   const out = [];
@@ -125,38 +130,49 @@ async function readPage(model, offsetX) {
   for (const c of vertices) {
     const st = parseStyle(c.getAttribute('style'));
     if (st.edgeLabel) {
-      labels.set(c.getAttribute('parent'), plain(cellValue(c)));
+      const text = plain(cellValue(c)), line = c.getAttribute('parent');
+      if (text) labels.set(line, [...(labels.get(line) || []), text]);
       continue;
     }
-    if (st.group) continue; // Gruppen sind nur Klammern um ihre Kinder
+    if (st.group) { // Gruppen sind nur Klammern um ihre Kinder
+      if (plain(cellValue(c)).trim()) note(T('Beschriftungen von Gruppen'));
+      continue;
+    }
+    if (['fillColor', 'strokeColor', 'fontColor'].some((k) => oddColor(st[k]))) note(ODD_COLORS);
     const pos = origin(cellId(c));
-    const el = vertex(st, cellValue(c), { ...geometry(c), x: pos.x + offsetX, y: pos.y });
+    const el = vertex(st, cellValue(c), { ...geometry(c), x: pos.x + offsetX, y: pos.y }, note);
     el.id = uid();
     ids.set(cellId(c), el.id);
     out.push(el);
   }
   for (const c of cells.filter((x) => x.getAttribute('edge') === '1')) {
     const st = parseStyle(c.getAttribute('style'));
-    const g = geometry(c);
+    // Knicke und lose Enden stehen in der Datei wie Formen relativ zum Elternteil
+    const g = geometry(c), base = origin(c.getAttribute('parent'));
+    const at = (p) => ({ x: p.x + base.x + offsetX, y: p.y + base.y });
+    const texts = [plain(cellValue(c)), ...(labels.get(cellId(c)) || [])].filter(Boolean);
+    if (texts.length > 1) note(T('Weitere Beschriftungen derselben Linie'), texts.length - 1);
+    if (oddColor(st.strokeColor)) note(ODD_COLORS);
     const end = (attr, p) => {
       const id = ids.get(c.getAttribute(attr));
       if (id) return { id };
-      return p ? { x: p.x + offsetX, y: p.y } : { x: offsetX, y: 0 };
+      return p ? at(p) : { x: offsetX, y: 0 };
     };
     out.push({
       id: uid(), type: 'connector', from: end('source', g.source), to: end('target', g.target),
       routing: st.edgeStyle ? (st.curved === '1' ? 'curve' : 'elbow') : 'straight',
-      waypoints: g.points.map((p) => ({ x: p.x + offsetX, y: p.y })),
+      waypoints: g.points.map(at),
       stroke: color(st.strokeColor) || '#1a1a1a', strokeWidth: Number(st.strokeWidth) || 2,
       arrowEnd: st.endArrow === 'none' ? false : true, arrowStart: st.startArrow && st.startArrow !== 'none' ? true : undefined,
       dash: st.dashed === '1' ? 'dashed' : undefined,
-      label: plain(cellValue(c)) || labels.get(cellId(c)) || undefined,
+      label: texts[0],
     });
   }
   return out;
 }
 
-export async function parseDrawio(text) {
+/** note(text, Anzahl): wird für alles aufgerufen, was fehlt oder vereinfacht ist */
+export async function parseDrawio(text, note = () => {}) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   if (doc.querySelector('parsererror')) throw new Error('xml');
   const root = doc.documentElement;
@@ -165,7 +181,7 @@ export async function parseDrawio(text) {
   const out = [];
   let x = 0;
   for (const m of models.filter(Boolean)) {
-    const page = await readPage(m, x);
+    const page = await readPage(m, x, note);
     const right = page.filter((e) => e.type !== 'connector').map((e) => e.x + e.w);
     if (right.length) x = Math.max(...right) + PAGE_GAP;
     out.push(...page);

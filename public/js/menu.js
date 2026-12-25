@@ -133,7 +133,7 @@ export function menu(anchor, items, opts) {
           return menu(anchor, sub, { ...opts, back: () => menu(anchor, items, opts) });
         }
         if (!it.keep) closePop();
-        it.onClick && it.onClick();
+        return it.onClick && it.onClick(); // Scheitert es, meldet das guardAsync in util.js
       },
     }, h('span', { class: 'mi-icon', html: it.icon ? ICONS[it.icon] || it.icon : it.checked !== undefined ? (it.checked ? ICONS.check : '') : '' }),
     h('span', { class: 'mi-label' }, it.label), it.hint ? h('span', { class: 'mi-hint' }, it.hint) : null,

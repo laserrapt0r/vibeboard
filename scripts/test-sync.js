@@ -828,6 +828,33 @@ async function sending(Sync, posts, tick, assert) {
   assert.ok(posts.length === 2 && posts[1].body.ops.length === 1 && posts[1].body.ops[0].key === key, 'nur der Kommentar');
   posts[1].answer(200, good(7));
   await tick();
+
+  // Endgültig abgelehnte Beiträge kommen mit Text zurück, die übrigen nicht; bei einem ganz abgelehnten Paket alle
+  const refused = [];
+  s = fresh();
+  s.on('commentsRefused', (x) => refused.push([x.ops.map((o) => o.text), x.error]));
+  for (const text of ['eins', 'zwei']) s.op({ op: 'comment', action: 'add', id: 'k', text });
+  s.op({ op: 'comment', action: 'resolve', id: 'k', on: true });
+  await tick();
+  posts.at(-1).answer(200, good(8, { refusedComments: [posts.at(-1).body.ops[1].key], error: 'zu lang' }));
+  await tick();
+  assert.deepStrictEqual(refused, [[['zwei'], 'zu lang']]);
+  s.op({ op: 'comment', action: 'add', id: 'k', text: 'drei' });
+  await tick();
+  posts.at(-1).answer(403, { error: 'nein' });
+  await tick();
+  assert.deepStrictEqual(refused[1], [['drei'], 'nein']);
+
+  // Mehr als 50 Kommentare nimmt der Server je Paket nicht an: Der Rest geht im nächsten
+  s = fresh();
+  for (let i = 0; i < 60; i++) s.op({ op: 'comment', action: 'add', id: 'k', text: String(i) });
+  await tick();
+  const before = posts.length, first = posts.at(-1).body.ops.length;
+  posts.at(-1).answer(200, good(9));
+  await tick();
+  assert.deepStrictEqual([first, posts.length - before, posts.at(-1).body.ops.length], [50, 1, 10]);
+  posts.at(-1).answer(200, good(10));
+  await tick();
 }
 
 // Reihenfolge zwischen den beiden Schlangen des Browsers. Der echte Server rechnet: Egal wie lange Antworten dauern und welche Pakete dabei entstehen,

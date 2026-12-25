@@ -40,6 +40,7 @@ function rememberTransport(mode) {
 // Der Server nimmt je Anfrage höchstens 40 MB an: Große Änderungen (viele Bilder) gehen in mehreren Paketen.
 // Und was darin nicht aus Bildern besteht, begrenzt er noch einmal eigens (WEIGHT.ops in lib/http.js): Es braucht nach dem Auspacken ein Vielfaches.
 const MAX_PACKET = 20 * 1024 * 1024, MAX_LOOSE = 6 * 1024 * 1024, MAX_OPS = 5000, MAX_TABLE_WORK = 1.5e6;
+const MAX_COMMENTS = 50; // Mehr Kommentare je Paket nimmt der Server nicht an
 const LARGEST = 10000; // Zellen einer Tabelle, wenn ihre Größe nicht bekannt ist
 const WORK = Symbol('work'); // Aufwand einer Tabellenänderung, siehe work in table-ops.js
 
@@ -51,7 +52,7 @@ const targetOf = (o) => (o.op === 'upsert' ? o.el.id : o.id ?? o.elId);
 
 function packets(ops) {
   const out = [];
-  let part = [], size = 0, loose = 0, tables = 0, general = false;
+  let part = [], size = 0, loose = 0, tables = 0, comments = 0, general = false;
   const touched = new Set();
   for (const op of ops) {
     const n = JSON.stringify(op).length, src = (op.el || op.set)?.src, own = n - (typeof src === 'string' ? src.length : 0);
@@ -59,10 +60,10 @@ function packets(ops) {
     const table = op.op === 'tpatch' || op.op === 'tstruct' || (op.op === 'ttext' && !!op.cell) ? op[WORK] || LARGEST : 0;
     // Je Paket wendet der Server nur eine Änderung am selben Element an. Was auf neuen Feldern, Ebenen oder Einstellungen aufbaut, folgt im nächsten.
     const next = WHOLE.has(op.op) && (general || touched.has(targetOf(op)));
-    if (part.length && (next || size + n > MAX_PACKET || loose + own > MAX_LOOSE || part.length >= MAX_OPS || (table && tables + table > MAX_TABLE_WORK))) {
+    if (part.length && (next || size + n > MAX_PACKET || loose + own > MAX_LOOSE || part.length >= MAX_OPS || (op.op === 'comment' && comments >= MAX_COMMENTS) || (table && tables + table > MAX_TABLE_WORK))) {
       out.push(part);
       part = [];
-      size = loose = tables = 0;
+      size = loose = tables = comments = 0;
       general = false;
       touched.clear();
     }
@@ -72,6 +73,7 @@ function packets(ops) {
     size += n;
     loose += own;
     tables += table;
+    if (op.op === 'comment') comments++;
   }
   if (part.length) out.push(part);
   return out;
@@ -796,6 +798,9 @@ export class Sync {
         if (res.heldComments) this.later.push(...ops.filter((o) => o.op === 'comment' && res.heldComments.includes(o.id)));
         if (res.blocked || res.refused) this.emit('blocked', res.blocked || res.refused);
         if (res.error) this.emit('error', res.error);
+        // Endgültig abgelehnte Beiträge, bei einem ganz abgelehnten Paket alle darin: Was jemand geschrieben hat, geht zurück ins Eingabefeld
+        const refusedComments = ops.filter((o) => o.op === 'comment' && o.action === 'add' && (!r.ok || res.refusedComments?.includes(o.key)));
+        if (refusedComments.length) this.emit('commentsRefused', { ops: refusedComments, error: res.error });
         this.retrying = false;
         if (r.ok) this.noteSave(res.save, { own: true });
         // Schon beim ersten Mal ausgeführt, und die verlorene Antwort trug mehr als eine Bestätigung: den gültigen Stand holen

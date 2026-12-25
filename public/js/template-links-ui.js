@@ -14,7 +14,14 @@ export async function templateLinksSection(body, boardId) {
   let info;
   try {
     info = await api(base);
-  } catch {
+  } catch (e) {
+    const failed = h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Vorlagenlink')), h('p', { class: 'muted small' }, e.message),
+      h('button', { type: 'button', class: 'btn small', onclick: async () => {
+        const place = h('div');
+        failed.replaceWith(place);
+        await templateLinksSection(place, boardId);
+      } }, T('Erneut versuchen')));
+    body.append(failed);
     return;
   }
   // Abgeschaltet ist der Regelfall: Dann fehlt der Abschnitt einfach
