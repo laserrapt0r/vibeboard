@@ -88,6 +88,11 @@ const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
     assert.deepStrictEqual(back.runs, clean, JSON.stringify([text, Doc.toMarkdown(text, clean)]));
   }
 
+  // Leere Punkte bleiben Punkte, auch wenn ein Editor das Leerzeichen am Zeilenende entfernt hat; mitten im Absatz ist ein Zeichen Text
+  for (const s of ['- ', '- a\n- \n- b', '1. \nText', '- \nText', '  - ', '# \nText', 'Text\n- \nText', '> \n> a', '- [ ] \nText', 'Text\n- [ ] ', '- [x] \n1. ']) assert.strictEqual(md(Doc.toMarkdown(s, [])).text, s, JSON.stringify(s));
+  assert.strictEqual(md('- a\n-\n1.\n- [ ]').text, '- a\n- \n1. \n- [ ] ');
+  assert.strictEqual(md('am\n25.\n-\nDezember').text, 'am 25. - Dezember');
+
   // Aufwand wächst gerade: ungünstige Eingaben in voller Länge
   for (const s of ['*', '**a ', '[', '](', '`', '_a', '<u>', '~~', '![', '- [ ] ', '> ', '[a](https://x ', '\\', '#', '|\n', '1. *\n']) {
     const long = s.repeat(Math.ceil(80000 / s.length)).slice(0, 80000), t0 = performance.now();
@@ -359,6 +364,30 @@ const code = (c) => (e) => e.code === c;
     assert.ok(ms < 4000 && b.elements.get('g1').x === 1999 && textOf(b, 'g1').length === 80000, `${ms} ms, ${b.elements.get('g1').x}`);
   }
   assert.ok(TextRuns.MAX_RUNS === undefined || Doc.MAX_RUNS >= TextRuns.MAX_RUNS);
+  /* Rechtstexte (public/js/markdown.js): Nummern bleiben, wie sie geschrieben sind */
+  {
+    require('./dom-stub');
+    class Node {
+      constructor(tag) {
+        Object.assign(this, { tag, kids: [] });
+      }
+      append(...list) {
+        this.kids.push(...list);
+      }
+      get text() {
+        return this.textContent ?? this.kids.map((k) => k.text).join('');
+      }
+    }
+    Object.assign(document, { createElement: (t) => new Node(t), createDocumentFragment: () => new Node('#'), createTextNode: (t) => Object.assign(new Node('#text'), { textContent: t }) });
+    const { renderMarkdown } = await import('../public/js/markdown.js');
+    // Nummern, wie der Browser sie zeigt
+    const shown = (src) => renderMarkdown(src).kids.map((n) => {
+      let no = (n.start ?? 1) - 1;
+      return n.tag === 'ol' ? n.kids.map((li) => `${no = li.value ?? no + 1}. ${li.text}`) : n.tag === 'ul' ? n.kids.map((li) => `- ${li.text}`) : n.text;
+    });
+    assert.deepStrictEqual(shown('1. Geltung\n\nText\n\n2. Haftung\n\n25. Dezember 2026 tritt dies in Kraft.'), [['1. Geltung'], 'Text', ['2. Haftung'], ['25. Dezember 2026 tritt dies in Kraft.']]);
+    assert.deepStrictEqual(shown('3. c\n5) e\n6. f\n\n1. a\n1. b\n\n- x\n* y\n\n12345678901. Nummer'), [['3. c', '5. e', '6. f'], ['1. a', '2. b'], ['- x', '- y'], '12345678901. Nummer']);
+  }
   console.log('Dokumente: bestanden');
   process.exit(0);
 })().catch((e) => {

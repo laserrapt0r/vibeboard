@@ -63,7 +63,9 @@ class Dom {
   }
 }
 class DOMParser {
-  parseFromString(xml) {
+  parseFromString(xml, type) {
+    // HTML: nur der Text ohne Markup
+    if (type === 'text/html') return { body: { textContent: plain(xml.replace(/<[^<>]*>/g, '')) } };
     const doc = new Dom({ name: '#document', kids: [parse(xml)], text: '' }, null);
     doc.documentElement = doc.children[0];
     return doc;

@@ -2584,7 +2584,7 @@ async function exportPptx() {
       return sortForRender([...els.filter(usable), ...all.filter((e) => e.type === 'connector' && e.from.id && e.to.id && ids.has(e.from.id) && ids.has(e.to.id) && !ids.has(e.id))]);
     };
     const slides = list.length
-      ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: withLines(frameChildren(f)), title: f.title, off: !!f.slideOff }))
+      ? list.map((f) => ({ bounds: { x: f.x, y: f.y, w: f.w, h: f.h }, elements: withLines(frameChildren(f)), title: f.title, off: !!f.slideOff, frame: f, board: boardBackground(app.session) }))
       : [{ bounds: unionRect(all.map(bounds)), elements: sortForRender(all), board: boardBackground(app.session) }];
     if (!all.length) return toast(T('Nichts zu exportieren'));
     download(safeName(app.name) + '.pptx', await buildPptx(slides, getEl));

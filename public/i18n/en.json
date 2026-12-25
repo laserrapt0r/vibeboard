@@ -6561,6 +6561,8 @@
 "Weitere Beschriftungen derselben Linie": "Further labels on the same line",
 "Folien, die in der Datei fehlen": "Slides missing from the file",
 "Folien mit Sprechernotizen (ohne die Notizen übernommen)": "Slides with speaker notes (carried over without the notes)",
+"Folienhintergründe mit Bild, Verlauf oder Muster (einfarbig übernommen)": "Slide backgrounds with a picture, gradient or pattern (carried over in one color)",
+"Gespiegelte oder gedrehte Inhalte (Ausrichtung vereinfacht)": "Mirrored or rotated content (orientation simplified)",
 "Andere Inhalte, z. B. Diagramme oder SmartArt": "Other content, e.g. charts or SmartArt",
 "Datei aus Nextcloud oder WebDAV …": "File from Nextcloud or WebDAV …",
 "Inhalte aus Datei importieren (JSON, draw.io, PowerPoint, Visio) …": "Import content from file (JSON, draw.io, PowerPoint, Visio) …",

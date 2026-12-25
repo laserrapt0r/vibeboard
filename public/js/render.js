@@ -1691,18 +1691,28 @@ function chartSvg(el, get) {
 
 /* ---------------- Swimlanes und Status der Prüfung ---------------- */
 
+export const LANE_LOOK = { line: '#adb5bd', ink: '#495057' };
+
+/** Bahnen eines Frames für Darstellung und Exporte: Linien { x1, y1, x2, y2 } und Titel { text, size, x, y, w, h }, die um −90° um ihre Mitte gedreht sind */
+export function laneLayout(el) {
+  const list = el.type === 'frame' && el.kind !== 'topic' && Array.isArray(el.lanes) ? el.lanes : [];
+  if (!list.length) return { lines: [], titles: [] };
+  const { x, y, w, h } = el, lh = h / list.length, head = 44;
+  return {
+    lines: [{ x1: x + head, y1: y, x2: x + head, y2: y + h }, ...list.slice(1).map((_, i) => ({ x1: x, y1: y + lh * (i + 1), x2: x + w, y2: y + lh * (i + 1) }))],
+    titles: list.map((l, i) => {
+      const text = String(l?.title ?? '');
+      return { text, size: Math.min(15, Math.max(11, lh / Math.max(8, text.length))), x: x + (head - lh) / 2, y: y + lh * i + (lh - head) / 2, w: lh, h: head };
+    }),
+  };
+}
+
 function lanesSvg(el) {
-  const { x, y, w, h } = el;
-  const n = el.lanes.length;
-  const lh = h / n, head = 44;
-  let out = `<line x1="${x + head}" y1="${y}" x2="${x + head}" y2="${y + h}" stroke="#adb5bd"/>`;
-  el.lanes.forEach((l, i) => {
-    const ly = y + lh * i, cx = x + head / 2, cy = ly + lh / 2;
-    if (i) out += `<line x1="${x}" y1="${r1(ly)}" x2="${x + w}" y2="${r1(ly)}" stroke="#adb5bd"/>`;
-    const fs = Math.min(15, Math.max(11, lh / Math.max(8, String(l.title).length)));
-    out += `<text transform="rotate(-90 ${r1(cx)} ${r1(cy)})" x="${r1(cx)}" y="${r1(cy + fs / 3)}" text-anchor="middle" font-family="${esc(FONT)}" font-size="${r1(fs)}" font-weight="bold" fill="#495057">${esc(l.title)}</text>`;
-  });
-  return out;
+  const { lines, titles } = laneLayout(el);
+  return lines.map((l) => `<line x1="${r1(l.x1)}" y1="${r1(l.y1)}" x2="${r1(l.x2)}" y2="${r1(l.y2)}" stroke="${LANE_LOOK.line}"/>`).join('') + titles.map((t) => {
+    const cx = t.x + t.w / 2, cy = t.y + t.h / 2;
+    return `<text transform="rotate(-90 ${r1(cx)} ${r1(cy)})" x="${r1(cx)}" y="${r1(cy + t.size / 3)}" text-anchor="middle" font-family="${esc(FONT)}" font-size="${r1(t.size)}" font-weight="bold" fill="${LANE_LOOK.ink}">${esc(t.text)}</text>`;
+  }).join('');
 }
 
 const REVIEW_LOOK = {

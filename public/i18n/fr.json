@@ -6561,6 +6561,8 @@
 "Weitere Beschriftungen derselben Linie": "Autres libellés de la même ligne",
 "Folien, die in der Datei fehlen": "Diapositives absentes du fichier",
 "Folien mit Sprechernotizen (ohne die Notizen übernommen)": "Diapositives avec commentaires du présentateur (reprises sans ces commentaires)",
+"Folienhintergründe mit Bild, Verlauf oder Muster (einfarbig übernommen)": "Arrière-plans de diapositive avec image, dégradé ou motif (repris en une seule couleur)",
+"Gespiegelte oder gedrehte Inhalte (Ausrichtung vereinfacht)": "Contenus inversés ou pivotés (orientation simplifiée)",
 "Andere Inhalte, z. B. Diagramme oder SmartArt": "Autres contenus, p. ex. graphiques ou SmartArt",
 "Datei aus Nextcloud oder WebDAV …": "Fichier de Nextcloud ou WebDAV …",
 "Inhalte aus Datei importieren (JSON, draw.io, PowerPoint, Visio) …": "Importer du contenu depuis un fichier (JSON, draw.io, PowerPoint, Visio) …",
