@@ -4,6 +4,41 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.55.4] – 2026-12-25
+
+Ergebnis einer Prüfung aller Eingaben: Texte, Dateien, Anmeldedaten und Antworten fremder Dienste sollen nie mehr bewirken, als sie dürfen.
+
+### Beim Aktualisieren beachten
+- **Webhooks an `localhost`** funktionieren nicht mehr. Bitte die Adresse des Dienstes im internen Netz eintragen und interne Ziele freigeben. Die Freigabe ist auch nötig, wenn vibeboard ohne Container läuft und der Chat-Dienst auf demselben Rechner liegt. `BLOCKED_NETWORKS` gilt jetzt auch für Webhooks, solange interne Ziele nicht freigegeben sind.
+- **Kerberos mit LDAP** ordnet nur noch über den Kontonamen zu. Bitte das Feld „Anmeldename“ prüfen.
+- **SAML:** Neue Einstellung „Adressen dieses Anbieters sind bestätigt“. Bestehende Einrichtungen bleiben unverändert, die Administration sieht einen Hinweis.
+- **OpenID Connect ohne `auth_time`:** Konten ohne lokales Kennwort können keine Zugriffstokens mehr anlegen, keine Zwei-Faktor-Anmeldung einrichten und nichts anderes bestätigen, was sonst das Kennwort verlangt. Anmelden geht weiter. Bitte beim Anbieter einschalten; die Administration sieht einen Hinweis, sobald es auffällt.
+
+### Sicherheit
+- Links in E-Mails entstehen nur noch aus einer vollständig geprüften Adresse des Servers. Wer keine öffentliche Adresse eingetragen hat, sollte bald aktualisieren.
+- Dateityp- und Virenprüfung für Bilder sowie Sperren und verborgene Bereiche gelten immer für genau das, was gespeichert wird.
+- Eine neue E-Mail-Adresse bestätigt nur, wer mit dem Konto angemeldet ist oder dessen Kennwort kennt.
+- Konten ohne lokales Kennwort bestätigen heikle Änderungen beim Anmeldedienst.
+- Einladungskennungen und Tickets für den zweiten Faktor stehen nicht mehr in Adressen, die Server protokollieren.
+- Webhooks erreichen ohne Freigabe nur öffentliche Adressen. Mit Freigabe bleiben der Server selbst über Loopback, Link-Local und Metadaten-Dienste gesperrt. Texte von Personen wirken in Chat-Diensten nicht mehr als Links oder Rundrufe.
+- Neue Angaben zu Mailserver, Port, Benutzer, Verschlüsselung oder Zertifikatsprüfung verlangen das Kennwort erneut, beim Speichern und bei der Testmail.
+- Protokoll im Textformat: Umbrüche und Steuerzeichen sind maskiert. Tokens für Jira und Azure DevOps werden beim Speichern geprüft und erscheinen nicht in Fehlertexten.
+- „Bild herunterladen“ bildet die Dateiendung aus dem Bildtyp.
+
+### Geändert
+- **Retro-Zusammenfassung:** geht an Mitglieder, beachtet abgeschaltete E-Mails und nennt die absendende Person. Zu lange werden mit Meldung abgelehnt statt gekürzt. Je Person höchstens zehnmal je Stunde.
+- Hinweise wie „schreibt …“ erscheinen nur noch von Personen, die bearbeiten dürfen. Titel und Stimmen in der Besprechung stammen vom Server.
+- Namen von Konten, Boards, Teams und Ordnern enthalten keine unsichtbaren Zeichen mehr. Vorhandene bleiben, bis sie jemand ändert.
+- Eigene Vorlagen enthalten keine Verweise auf das Herkunfts-Board mehr. Vorlagenlinks beachten einen Inkognito-Modus, der während des Kopierens beginnt.
+- Die Anmeldung bei Nextcloud nennt dort den Namen des vibeboard-Kontos.
+
+### Behoben
+- Bestimmte Zeichen im Boardnamen verhinderten das vollständige Speichern eines Boards.
+- Eine unbrauchbare Änderung brach die übrigen derselben Anfrage ab, ohne dass andere davon erfuhren. Ein fehlerhaftes Element verhindert Export und Einbettung nicht mehr.
+- Ungültige Zeichen und Zahlen führten zu „Interner Serverfehler“.
+- Mehrere gleichzeitige externe Anmeldungen stören sich nicht mehr.
+- Private Nebenadressen aus SCIM ändern die Anmeldeadresse nicht mehr. Ein Tippfehler beim neuen Kennwort verlängert den Link nicht mehr.
+
 ## [4.55.3] – 2026-12-24
 
 Ergebnis einer Prüfung auf Überlast: Einzelne Anfragen, Dateien und Inhalte sollen weder den Server noch das Fenster aufhalten.
