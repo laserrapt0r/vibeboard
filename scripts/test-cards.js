@@ -218,6 +218,9 @@ require('./dom-stub');
           }
         }
       }
+      // Bild, PDF und Druck nennen die Zahl der ausgelassenen Elemente
+      assert.deepStrictEqual(renderSvgDocument([{ id: 'x', type: 'sticky', x: 0, y: 0, w: 9, h: 9, z: 2, text: { toString: 1 } }, good], {}).missing, ['x']);
+      assert.deepStrictEqual(renderSvgDocument([good], {}).missing, []);
     } finally {
       console.error = error;
     }

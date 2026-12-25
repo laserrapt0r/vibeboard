@@ -3,6 +3,7 @@
 // Läuft in einem eigenen Prozess (npm run test:packages). Was eine Datenbank braucht, steht in data-live-cases.js.
 process.env.OFFICE_CONVERTER_URL = 'http://umwandler.test';
 const assert = require('assert');
+require('./failed-ops');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const db = require('../lib/db');

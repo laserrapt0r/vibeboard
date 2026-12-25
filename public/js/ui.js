@@ -49,7 +49,7 @@ import { holdContextMenu, dropGesture,
 } from './core.js';
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
-import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile } from './exporter.js';
+import { download, safeName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile, takeMissing } from './exporter.js';
 import { noteFormat } from './convert.js';
 import { editNotes, mayReadNotes } from './speaker-notes.js';
 import { gapsOf, showGaps } from './json-file.js';
@@ -2157,7 +2157,7 @@ async function exportPng(selection = false) {
     toast(T('PNG wird erstellt …'));
     const url = await pngDataUrl(els, { scale: 2, board: boardBackground(app.session), look: exportLook() });
     download(safeName(app.name) + '.png', url);
-    toast(T('PNG exportiert'));
+    toast(T('PNG exportiert') + gapNote());
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
   }
@@ -2169,7 +2169,7 @@ async function exportSvg() {
     if (!els.length) return toast(T('Nichts zu exportieren'));
     await iconsFor(els);
     download(safeName(app.name) + '.svg', new Blob([svgString(els, { look: exportLook(), board: boardBackground(app.session) })], { type: 'image/svg+xml' }));
-    toast(T('SVG exportiert'));
+    toast(T('SVG exportiert') + gapNote());
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
   }
@@ -2224,6 +2224,10 @@ function shownPages() {
   const slides = open.slides.filter((f) => !f.slideOff);
   return { ...open, slides, off: open.slides.length - slides.length };
 }
+const gapNote = () => {
+  const n = takeMissing();
+  return n ? T` · Nicht darstellbar und darum ausgelassen: ${n}` : '';
+};
 const offNote = (n) => (!n ? '' : n === 1 ? T(' (1 ausgeblendete Folie ausgelassen)') : T` (${n} ausgeblendete Folien ausgelassen)`);
 const ALL_OFF = T('Alle Folien sind ausgeblendet. Einblenden lassen sie sich im Panel „Frames“ und im Kontextmenü.');
 
@@ -2247,7 +2251,7 @@ async function exportPdf() {
     const pages = pdfPages(open);
     const file = await pdfFile(pages, app.name, (n, total) => toast(T`PDF wird erstellt: Seite ${n} von ${total}`, 60000));
     download(safeName(app.name) + '.pdf', file);
-    toast((pages.length === 1 ? T('PDF mit 1 Seite exportiert') : T`PDF mit ${pages.length} Seiten exportiert`) + offNote(open.off));
+    toast((pages.length === 1 ? T('PDF mit 1 Seite exportiert') : T`PDF mit ${pages.length} Seiten exportiert`) + offNote(open.off) + gapNote());
   } catch (e) {
     toast(T('Export fehlgeschlagen: ') + e.message);
   }
@@ -2271,7 +2275,7 @@ async function exportFrames(kind) {
       const name = pages.length === 1 ? pages[0].title : app.name;
       const file = await pdfFile(pages, name, (n, total) => toast(T`PDF wird erstellt: Seite ${n} von ${total}`, 60000));
       download((pages.length === 1 ? fileName(name) : safeName(app.name)) + '.pdf', file);
-      return toast(pages.length === 1 ? T('PDF mit 1 Seite exportiert') : T`PDF mit ${pages.length} Seiten exportiert`);
+      return toast((pages.length === 1 ? T('PDF mit 1 Seite exportiert') : T`PDF mit ${pages.length} Seiten exportiert`) + gapNote());
     }
     for (const [i, p] of pages.entries()) {
       toast(T`PNG wird erstellt: Bild ${i + 1} von ${pages.length}`, 60000);
@@ -2279,7 +2283,7 @@ async function exportFrames(kind) {
       // Mehrere Dateien kurz nacheinander verschlucken manche Browser
       if (i < pages.length - 1) await new Promise((done) => setTimeout(done, 300));
     }
-    return toast(pages.length === 1 ? T('PNG exportiert') : T`${pages.length} PNG-Dateien exportiert`);
+    return toast((pages.length === 1 ? T('PNG exportiert') : T`${pages.length} PNG-Dateien exportiert`) + gapNote());
   } catch (e) {
     return toast(T('Export fehlgeschlagen: ') + e.message);
   }
@@ -2293,7 +2297,7 @@ export async function exportReviewedPdf(id, name) {
   if (!slides.length || !app.canCopy) return false;
   toast(T('PDF wird vorbereitet …'), 60000);
   download(safeName(name) + '.pdf', await pdfFile(pdfPages({ all: globalThis.ReviewArea.content(slides[0], open.all, getEl), slides }), name));
-  toast(T('PDF mit 1 Seite exportiert'));
+  toast(T('PDF mit 1 Seite exportiert') + gapNote());
   return true;
 }
 
@@ -2342,7 +2346,7 @@ async function copyAsImage() {
   image.catch(() => {});
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
-    toast(T('Als Bild kopiert'));
+    toast(T('Als Bild kopiert') + gapNote());
   } catch {
     if (failed) toast(T('Kopieren nicht möglich: ') + failed.message, 5000);
     else toast(T('Der Browser hat das Kopieren nicht erlaubt.'), 7000, asFile);
@@ -2431,6 +2435,8 @@ async function printPdf() {
     if (open.off && !open.slides.length) return toast(ALL_OFF, 5000);
     if (open.off) toast(T('PDF drucken') + offNote(open.off), 5000);
     await printFrames(pdfPages(open), app.name);
+    const gap = gapNote();
+    if (gap) toast(T('PDF drucken') + gap, 5000);
   } catch (e) {
     toast(e.message);
   }

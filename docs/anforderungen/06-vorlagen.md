@@ -60,7 +60,7 @@
   - Geändert in 4.22.0: Aus einem Board mit eingeschränktem Kopieren speichern nur Berechtigte eine Vorlage ([REQ-BOARD-019](08-boards-teilen.md)).
   - Geändert in 4.40.0: Sprache und Schlagwörter lassen sich angeben, alle Angaben später ändern ([REQ-TPL-012](#req-tpl-012-angaben-zu-eigenen-vorlagen)).
   - Geändert in 4.55.3: Die Übersicht liest nur Angaben zu den Vorlagen, nicht ihren Inhalt.
-  - Geändert in 4.55.4: Verweise auf das Herkunfts-Board bleiben ebenfalls weg, etwa die Kennungen synchronisierter Kopien, von Dokumenten und Dateien. Der Text von Dokumenten kommt weiterhin mit.
+  - Geändert in 4.55.4: Verweise auf das Herkunfts-Board bleiben ebenfalls weg, etwa die Kennungen synchronisierter Kopien, von Dokumenten und Dateien. Der Text von Dokumenten kommt weiterhin mit. Aus bestehenden Vorlagen entfallen sie beim Lesen.
 
 ### REQ-TPL-008 Zentrale Vorlagen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

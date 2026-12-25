@@ -4,6 +4,7 @@
 // Aufruf: node scripts/test-live.js (läuft mit npm run test:ops)
 process.env.LOG_LEVEL = process.env.LOG_LEVEL || 'silent';
 const assert = require('assert');
+require('./failed-ops');
 const http = require('http');
 const db = require('../lib/db');
 
@@ -151,13 +152,66 @@ async function open(port, b, user, raw) {
   {
     const b = board([]), src = `data:image/png;base64,${Buffer.from('kein Bild').toString('base64')}`, pic = (o) => ({ id: 'bild', type: 'image', x: 0, y: 0, w: 10, h: 10, z: 1, src, ...o });
     await open(port, b, anna, 'annaFenster1');
-    for (const el of [pic(), pic({ type: 'image\u0000' }), pic({ type: 'im\ud800age' }), { ...pic({ src: undefined }), 'src\u0000': src }]) {
+    for (const el of [pic(), pic({ type: 'image\u0000' }), pic({ type: 'im\ud800age' })]) {
       const r = await send(b, anna, 'annaFenster1', [{ op: 'upsert', el }, { op: 'upsert', el: sticky('zettel', { text: 'x\u0000y' }) }]);
       assert.ok(!b.elements.has('bild') && r.body.rejected?.[0]?.id === 'bild', JSON.stringify(r));
       assert.strictEqual(b.elements.get('zettel').text, 'xy');
     }
+    assert.strictEqual((await send(b, anna, 'annaFenster1', [{ op: 'upsert', el: { ...pic({ src: undefined }), 'src\u0000': src } }])).status, 400, 'im Feldnamen');
     const made = await request(port, 'POST', '/api/boards', anna, { name: 'Import', elements: [pic({ type: 'image\u0000' })] }).done;
     assert.ok(made.status >= 400 || made.body.rejected?.length, `Import: ${JSON.stringify(made)}`);
+  }
+
+  /* ---- Bilder: Das Ergebnis gehört zum Inhalt, nicht zur Kennung. Falscher Dateityp und Fund des Virenscanners, in jeder Reihenfolge ---- */
+  {
+    const scanner = require('../lib/virusscan'), real = { configured: scanner.configured, scanBuffer: scanner.scanBuffer };
+    const png = (text) => `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(text)]).toString('base64')}`;
+    const pic = (id, src) => ({ id, type: 'image', x: 0, y: 0, w: 10, h: 10, z: 1, src }), up = (id, src) => ({ op: 'upsert', el: pic(id, src) }), patch = (id, src) => ({ op: 'patch', id, set: { src } });
+    const orders = (list) => (list.length < 2 ? [list] : list.flatMap((x, i) => orders(list.filter((_, k) => k !== i)).map((rest) => [x, ...rest])));
+    let scans = 0;
+    Object.assign(scanner, { configured: () => true, scanBuffer: async (buf) => (scans++, buf.includes('BEFALLEN') ? { clean: false, virus: 'Test' } : { clean: true }) });
+    try {
+      let round = 0;
+      for (const kind of ['Dateityp', 'Fund']) {
+        const bad = () => (kind === 'Fund' ? png(`BEFALLEN${++round}`) : `data:image/png;base64,${Buffer.from(`kein Bild ${++round}`).toString('base64')}`);
+        const sets = [(x, ok) => [up('B', x), up('A', x), up('A', ok)], (x, ok) => [up('B', x), patch('alt', x), up('alt', ok), up('C', ok)], (x, ok) => [up('A', ok), up('A', x), up('B', ok), up('B', x)]];
+        for (const make of sets) {
+          for (const order of orders([...make('', '').keys()])) {
+            const b = board([pic('alt', png('von früher'))]), x = bad(), ok = png(`gut${round}`), ops = make(x, ok);
+            const live = await open(port, b, anna, 'annaFenster1'), n = scans;
+            const r = await send(b, anna, 'annaFenster1', order.map((i) => ops[i]));
+            assert.ok(r.status === 200 && r.body.rejected.length && ![...b.elements.values()].some((e) => e.src === x), `${kind}, ${order}: ${JSON.stringify(r.body)}`);
+            assert.ok(r.body.rejected.every((e) => ops.some((o) => (o.el?.id || o.id) === e.id && (o.el || o.set).src === x)), `${kind}, ${order}: abgelehnt ist nur, wozu ein schlechtes Bild kam`);
+            assert.ok(scans - n <= 2, 'gleicher Inhalt nur einmal');
+            live.close();
+          }
+        }
+        // Import: auch mit doppelten, fehlenden und ungültigen Kennungen
+        const ok = png(`Import ${kind}`), stored = async (elements) => {
+          fake.saved.clear();
+          const r = await request(port, 'POST', '/api/boards', anna, { name: 'Import', elements }).done;
+          assert.strictEqual(r.status, 201, JSON.stringify(r));
+          return { r, all: [...fake.saved.values()] };
+        };
+        const x = bad(), list = [pic('B', x), pic('A', x), pic('A', ok), { ...pic('weg', x), id: undefined }, pic('C', ok), { ...pic('weg', ok), id: undefined }, pic('un gültig', x), { id: 'n', type: 'sticky', x: 0, y: 0, w: 10, h: 10, z: 1, text: 'x' }];
+        for (let i = 0; i < list.length; i++) {
+          const { r, all } = await stored([...list.slice(i), ...list.slice(0, i)]);
+          assert.deepStrictEqual(all.map((e) => e.id).sort(), ['A', 'C', 'n'], 'was angenommen ist, bleibt');
+          assert.ok(all.every((e) => e.src !== x) && r.body.rejected.length === 4 && r.body.skipped.invalid === 1, JSON.stringify(r.body));
+        }
+        // Eigene Vorlage: ganz oder gar nicht
+        await assert.rejects(require('../lib/templates').create(anna, { name: 'V', elements: [pic('A', ok), pic('A', x), pic('A', ok)] }), { status: 422 });
+      }
+    } finally {
+      Object.assign(scanner, real);
+    }
+  }
+
+  /* ---- Boardname: Unlesbares wird abgelehnt statt still verworfen ---- */
+  {
+    const b = board([]), owner = person(1, 'Olga', 'owner');
+    for (const name of ['', ' ', '\u200b', '\u0000']) assert.strictEqual((await request(port, 'PATCH', `/api/boards/${b.id}`, owner, { name }).done).status, 400, JSON.stringify(name));
+    assert.ok(b.name === 'V' && (await request(port, 'PATCH', `/api/boards/${b.id}`, owner, { name: 'Neu\u200b' }).done).status === 200 && b.name === 'Neu');
   }
 
   /* ---- „Bearbeitet gerade …“ zeigt nur, wer es auch darf ---- */
@@ -186,6 +240,18 @@ async function open(port, b, user, raw) {
     assert.deepStrictEqual(await signal(guest, 'gastFenster01', 'busy', { what: 'card', ids: ['eigen', 'fremd'] }), [], 'gemischt');
     for (const odd of [5, 'x', { ids: 'eigen' }, { ids: [{}] }]) assert.deepStrictEqual(await signal(guest, 'gastFenster01', 'busy', odd), [], 'unbrauchbar');
     assert.deepStrictEqual(await signal(look, 'blickFenster1', 'sel', ['fremd']), [['fremd']], 'die Auswahl bleibt sichtbar');
+    // Gesperrtes bearbeitet auch mit der Rolle „Bearbeiten“ niemand
+    b.elements.set('zu', sticky('zu', { modLock: true }));
+    b.elements.set('ebene', sticky('ebene', { layer: 'l_fest' }));
+    b.session.layers = [{ id: 'l_fest', name: 'Fest', locked: true }];
+    for (const [kind, of] of Object.entries(about)) {
+      for (const id of ['zu', 'ebene']) assert.deepStrictEqual(await signal(ben, 'benFenster1', kind, of(id)), [], `gesperrt: ${kind}, ${id}`);
+      b.session.moderation = { active: true, by: 'O', byId: '1', facilitators: ['1'], editLock: true };
+      assert.deepStrictEqual(await signal(ben, 'benFenster1', kind, of('fremd')), [], `Bearbeiten gesperrt: ${kind}`);
+      assert.deepStrictEqual(await signal(ben, 'benFenster1', kind, null), [null], `Ende: ${kind}`);
+      b.session.moderation = null;
+      assert.deepStrictEqual(await signal(ben, 'benFenster1', kind, of('fremd')), [of('fremd')], `wieder frei: ${kind}`);
+    }
   }
 
   /* ---- Dasselbe Paket noch einmal: einmal ausgeführt ---- */

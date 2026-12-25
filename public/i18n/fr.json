@@ -7034,5 +7034,10 @@
 "Nicht ersetzt: Der Text würde zu lang.": "Non remplacé : le texte deviendrait trop long.",
 " · 1 Stelle nicht: Der Text würde zu lang": " · 1 occurrence non remplacée : le texte deviendrait trop long",
 " · {0} Stellen nicht: Die Texte würden zu lang": " · {0} occurrences non remplacées : les textes deviendraient trop longs",
-"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "Le lien est conservé : un texte de l’original est trop long, ou un élément est trop grand ou trop éloigné."
+"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "Le lien est conservé : un texte de l’original est trop long, ou un élément est trop grand ou trop éloigné.",
+"Der Inhalt ist zu tief verschachtelt.": "Le contenu est trop profondément imbriqué.",
+"Bitte gib dem Board einen Namen.": "Donne un nom au tableau, s’il te plaît.",
+"Eine Änderung konnte nicht übernommen werden. Du siehst wieder den gültigen Stand.": "Une modification n’a pas pu être appliquée. Tu vois de nouveau l’état valable.",
+"Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.": "Le texte contenait des caractères impossibles à enregistrer. Copie ici ce que tu veux garder.",
+" · Nicht darstellbar und darum ausgelassen: {0}": " · Impossible à afficher, donc omis : {0}"
 }

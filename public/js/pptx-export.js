@@ -254,7 +254,7 @@ export async function elementPicture(el, get, all, board = null) {
   }
   // Symbole sind Linien und klein: Mit mehr Bildpunkten bleiben sie auch auf großen Folien scharf
   const icon = isIconKey(el.shape);
-  const url = await pngDataUrl([icon ? iconForExport(el, all, board) : board && el.type === 'pen' ? { ...el, stroke: exportInk(el, el.stroke, all, get, board) } : el], { scale: icon ? 6 : 2, maxSize: 2000, padding: 0, background: 'transparent', bounds: area, redactPrivate: true }).catch(() => null);
+  const url = await pngDataUrl([icon ? iconForExport(el, all, board) : board && el.type === 'pen' ? { ...el, stroke: exportInk(el, el.stroke, all, get, board) } : el], { whole: true, scale: icon ? 6 : 2, maxSize: 2000, padding: 0, background: 'transparent', bounds: area, redactPrivate: true }).catch(() => null);
   return url && { url, area };
 }
 

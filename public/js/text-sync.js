@@ -29,6 +29,13 @@ export function withRuns(el, field, runs) {
   return el;
 }
 
+// Vom Server abgelehnte Eingabe (onLost): Was davon zum Kopieren angeboten wird und ob es an unbrauchbaren Zeichen lag. Sonst null.
+const ODD = /\0|\p{Cs}/gu;
+export function worthKeeping(lost, value, server, max) {
+  const text = lost.replace(ODD, ''), odd = value.search(ODD) >= 0;
+  return text && (odd || value.length > Math.max(max, server.length)) ? { text, odd } : null;
+}
+
 export class TextSession {
   constructor(target, text, seq, send, runs = []) {
     Object.assign(this, { target, server: String(text ?? ''), serverRuns: runs || [], seq, send, flying: null, buffer: [], fmt: [], attached: false, listener: null, asked: 0, fresh: false, typed: false });

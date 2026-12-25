@@ -7034,5 +7034,10 @@
 "Nicht ersetzt: Der Text würde zu lang.": "No reemplazado: el texto sería demasiado largo.",
 " · 1 Stelle nicht: Der Text würde zu lang": " · 1 coincidencia no: el texto sería demasiado largo",
 " · {0} Stellen nicht: Die Texte würden zu lang": " · {0} coincidencias no: los textos serían demasiado largos",
-"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "El vínculo se mantiene: un texto del original es demasiado largo, o un elemento es demasiado grande o está demasiado lejos."
+"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "El vínculo se mantiene: un texto del original es demasiado largo, o un elemento es demasiado grande o está demasiado lejos.",
+"Der Inhalt ist zu tief verschachtelt.": "El contenido está anidado demasiado profundamente.",
+"Bitte gib dem Board einen Namen.": "Pon un nombre al tablero, por favor.",
+"Eine Änderung konnte nicht übernommen werden. Du siehst wieder den gültigen Stand.": "No se pudo aplicar un cambio. Vuelves a ver el estado válido.",
+"Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.": "El texto contenía caracteres que no se pueden guardar. Copia aquí lo que quieras conservar.",
+" · Nicht darstellbar und darum ausgelassen: {0}": " · No se pudo representar y se omitió: {0}"
 }

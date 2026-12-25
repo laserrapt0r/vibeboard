@@ -87,7 +87,7 @@ BSI IT-Grundschutz.
   - Fehlermeldungen an den Client enthalten keine internen Details.
   - Geändert in 4.28.1: Anfragen dürfen höchstens 1 MB groß sein, nur Board-Inhalte, Vorlagen, Bilder und Dateien mehr; angekündigte Übergröße wird vor dem Lesen abgelehnt. Wer empfangene Daten nicht abholt, wird getrennt. Stimmen, Schätzwerte und Signale sind je Person bzw. Verbindung begrenzt, mehrere Stimmen einer Anfrage gehen als ein Stand an alle.
   - Geändert in 4.55.0: Aufnahmen von Rundgängen liest, prüft und verpackt beim Speichern und Kürzen ein eigener Prozess, immer nur einer zugleich, mit Grenzen für Speicher und Zeit (30 s). Pakete, Abschnitte und Angaben je Spur sind an die Dauer gebunden (Ton höchstens eines je 2,5 ms, Bild höchstens 120 je Sekunde, dazu ein fester Sockel). Scheitert er, wird nichts gespeichert, und der Server läuft weiter.
-  - Geändert in 4.55.4: Scheitert eine von mehreren Änderungen einer Anfrage an einem Board, gelten die übrigen trotzdem, werden verteilt und gespeichert. Wer sie gesendet hat, bekommt den gültigen Stand zurück.
+  - Geändert in 4.55.4: Scheitert eine von mehreren Änderungen einer Anfrage an einem Board, gelten die übrigen trotzdem, werden verteilt und gespeichert. Wer sie gesendet hat, bekommt den gültigen Stand zurück und einen Hinweis.
   - Geändert in 4.55.4: Werte, die die Datenbank nicht annimmt, und zu tief verschachtelte Inhalte führen zu einer Ablehnung (400 oder 413) statt zu einem Serverfehler. Das Protokoll nennt sie als Warnung ohne den Wert.
 
 ### REQ-SEC-010 Prüfung von Board-Inhalten
@@ -101,8 +101,8 @@ BSI IT-Grundschutz.
   - Beim Darstellen wird jedes Element erneut geprüft (Schutz auch für Altdaten); Benutzertexte werden immer maskiert.
   - Rechtstexte werden ohne HTML dargestellt; Links nur http(s), mailto, tel.
   - Geändert in 4.28.1: Der Browser prüft auch Elemente aus Dateien und Zwischenablage, bevor er sie zeichnet.
-  - Geändert in 4.55.4: Zeichen, die die Datenbank ablehnt, entfallen schon beim Lesen einer Anfrage, auch in Feldnamen. Bildprüfung, Virenscan, Sperren und verborgene Bereiche beurteilen damit genau das, was gespeichert wird. Kennwörter und Zugangsdaten bleiben unverändert. Beim gemeinsamen Tippen wird eine solche Eingabe abgelehnt, statt den Text der Beteiligten auseinanderlaufen zu lassen.
-  - Geändert in 4.55.4: Listen und Objekte stehen nur in den Feldern, die dafür vorgesehen sind. An anderer Stelle entfallen sie, auch beim Laden bestehender Boards. Lässt sich ein Element nicht zeichnen, fehlt es in Export und Einbettung, das Übrige erscheint.
+  - Geändert in 4.55.4: Zeichen, die die Datenbank ablehnt, entfallen schon beim Lesen einer Anfrage. Stehen sie in einem Feldnamen, lehnt der Server die Anfrage mit 400 ab. Bildprüfung, Virenscan, Sperren und verborgene Bereiche beurteilen damit genau das, was gespeichert wird. Kennwörter und Zugangsdaten bleiben unverändert. Beim gemeinsamen Tippen wird eine solche Eingabe abgelehnt, statt den Text der Beteiligten auseinanderlaufen zu lassen; der Browser bietet das Getippte zum Kopieren an.
+  - Geändert in 4.55.4: Listen und Objekte stehen nur in den Feldern, die dafür vorgesehen sind. An anderer Stelle entfallen sie, auch beim Laden bestehender Boards. Lässt sich ein Element nicht zeichnen, fehlt es in Export und Einbettung, das Übrige erscheint. Der Export nennt die Zahl der fehlenden Elemente.
 
 ### REQ-SEC-011 Betrieb im Container
 - **Seit:** 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -301,6 +301,6 @@ BSI IT-Grundschutz.
 - **Akzeptanzkriterien:**
   - Routen, die ohne Anmeldung Angaben wie Name, Adresse, Kennwort oder Token annehmen, lesen höchstens 16 KB. Ausgenommen ist die Antwort des SAML-Dienstes, die größer sein darf.
   - Namen, Adressen, Dateinamen und einzeiliger Freitext werden auf eine einheitliche Unicode-Schreibweise gebracht. Für gewöhnliche Texte aller Sprachen ist das Ergebnis dasselbe wie ohne Grenze.
-    - Geändert in 4.55.4: Das gilt auch für Namen von Boards, Teams und Ordnern sowie für Texte in Umfragen und Zufallsauswahl. Unsichtbare und die Schreibrichtung ändernde Zeichen entfallen. Bestehende Namen bleiben, bis sie jemand ändert.
+    - Geändert in 4.55.4: Das gilt auch für Namen von Boards, Teams und Ordnern sowie für Texte in Umfragen und Zufallsauswahl. Unsichtbare und die Schreibrichtung ändernde Zeichen entfallen. Bestehende Namen bleiben, bis sie jemand ändert. Einen Boardnamen ohne lesbares Zeichen lehnt der Server mit 400 ab.
   - Kennwörter werden weder gekürzt noch verändert. Jedes gültige Kennwort gilt weiter, auch wenn ein Gerät Umlaute anders zusammensetzt. Ein zu langes Kennwort wird wie ein falsches behandelt, mit derselben Meldung.
   - Geändert in 4.55.3: Aufwendige Abrufe laufen nur begrenzt oft und begrenzt viele zugleich. Weitere warten kurz, danach antwortet der Server mit 429 und nennt, wann es wieder geht. Warten sie, halten sie keine Verbindung zur Datenbank belegt.

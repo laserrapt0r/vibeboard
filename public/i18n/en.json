@@ -7034,5 +7034,10 @@
 "Nicht ersetzt: Der Text würde zu lang.": "Not replaced: the text would become too long.",
 " · 1 Stelle nicht: Der Text würde zu lang": " · 1 match not: the text would become too long",
 " · {0} Stellen nicht: Die Texte würden zu lang": " · {0} matches not: the texts would become too long",
-"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "The link stays in place: a text in the original is too long, or an element is too large or too far out."
+"Die Verbindung bleibt bestehen: Ein Text im Original ist zu lang, oder ein Element ist zu groß oder liegt zu weit außen.": "The link stays in place: a text in the original is too long, or an element is too large or too far out.",
+"Der Inhalt ist zu tief verschachtelt.": "The content is nested too deeply.",
+"Bitte gib dem Board einen Namen.": "Please give the board a name.",
+"Eine Änderung konnte nicht übernommen werden. Du siehst wieder den gültigen Stand.": "A change could not be applied. You are seeing the valid state again.",
+"Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.": "The text contained characters that cannot be saved. Copy what you want to keep from here.",
+" · Nicht darstellbar und darum ausgelassen: {0}": " · Could not be drawn and was left out: {0}"
 }

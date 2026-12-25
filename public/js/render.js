@@ -2355,12 +2355,14 @@ export function renderSvgDocument(elements, { padding = 40, board = null, backgr
   const get = (id) => map.get(id);
   // Eingeklappte Mindmap-Äste fehlen wie auf dem Board
   const folded = mindFold(elements).hidden;
-  // Was sich nicht zeichnen lässt, fehlt wie auf dem Board, statt die ganze Ausgabe zu verhindern
+  // Was sich nicht zeichnen lässt, fehlt wie auf dem Board, statt die ganze Ausgabe zu verhindern. missing nennt die Kennungen.
+  const missing = [];
   const attempt = (e, fn) => {
     try {
       return fn();
     } catch (err) {
       console.error('Element konnte nicht dargestellt werden:', e.id, err);
+      missing.push(e.id);
       return null;
     }
   };
@@ -2393,6 +2395,7 @@ export function renderSvgDocument(elements, { padding = 40, board = null, backgr
     svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${width || vb.w}" height="${height || vb.h}"><defs>${defsMarkup()}</defs>` +
       (background ? `<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="${esc(background)}"/>` : '') + body + '</svg>',
     viewBox: vb,
+    missing,
   };
 }
 

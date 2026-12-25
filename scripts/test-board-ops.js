@@ -3,6 +3,7 @@
 // Ticket-Abgleich und Gruppenarbeit. Aufruf: npm run test:ops
 process.env.LOG_LEVEL = process.env.LOG_LEVEL || 'silent';
 const assert = require('assert');
+const failedOps = require('./failed-ops');
 const db = require('../lib/db');
 db.query = async () => ({ rows: [], rowCount: 0 });
 db.one = async () => null;
@@ -2756,11 +2757,23 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const { parseJson } = require('../lib/http'), { sanitizeElement } = require('../lib/sanitize');
     const come = (v) => parseJson(Buffer.from(JSON.stringify(v)));
     const NUL = '\u0000', HALF = '\ud800', TURN = '\u202e';
-    // Steuerzeichen und halbe Zeichen entfallen beim Eingang, auch in Schlüsseln; Kennwörter bleiben, wie sie sind
-    assert.deepStrictEqual(come({ a: `x${NUL}y${HALF}😀`, [`b${NUL}`]: [`${HALF}`, { c: NUL }], n: 1, z: null }), { a: 'xy😀', n: 1, z: null, b: ['', { c: '' }] });
+    // Steuerzeichen und halbe Zeichen entfallen beim Eingang, in Feldnamen führen sie zur Ablehnung; Kennwörter bleiben, wie sie sind
+    assert.deepStrictEqual(come({ a: `x${NUL}y${HALF}😀`, b: [`${HALF}`, { c: NUL }], n: 1, z: null }), { a: 'xy😀', n: 1, z: null, b: ['', { c: '' }] });
     for (const k of ['password', 'current', 'linkPassword', 'clientSecret', 'pass', 'aiKey']) assert.strictEqual(come({ s: { [k]: `x${HALF}` } }).s[k], `x${HALF}`, k);
     assert.deepStrictEqual(parseJson(Buffer.from('{"a":"\\ud83d\\ude00","b":"\\\\u0000","__proto__":"x\\u0000"}')), JSON.parse('{"a":"😀","b":"\\\\u0000","__proto__":"x"}'));
-    assert.throws(() => parseJson(Buffer.from(`${'['.repeat(5000)}${']'.repeat(5000)}`)), { status: 413 });
+    for (const name of [`b${NUL}`, `b${HALF}`]) for (const v of [{ [name]: 1 }, { a: [{ [name]: 'x' }] }]) assert.throws(() => come(v), { status: 400 });
+    assert.throws(() => parseJson(Buffer.from(`${'['.repeat(5000)}${']'.repeat(5000)}`)), { status: 413, message: /verschachtelt/ });
+    // Sehr viele Felder: Die Prüfung legt je Feld nichts an
+    {
+      const real = Object.entries;
+      Object.entries = (o) => assert.fail(`Paare für ${Object.keys(o).length} Felder`);
+      try {
+        const n = 200000, v = parseJson(Buffer.from(`{"x":"a\\u0000",${Array.from({ length: n }, (_, i) => `"k${i}":1`).join(',')}}`));
+        assert.ok(v.x === 'a' && Object.keys(v).length === n + 1);
+      } finally {
+        Object.entries = real;
+      }
+    }
     const large = Buffer.from(JSON.stringify({ els: Array.from({ length: 60000 }, (_, i) => ({ id: 'e' + i, text: 'Ein gewöhnlicher Satz 😀' })) })), at = [performance.now()];
     JSON.parse(large.toString('utf8'));
     at.push(performance.now());
@@ -2769,17 +2782,17 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     console.log(`${Math.round(large.length / 1024)} KB lesen: ${Math.round(at[1] - at[0])} ms, mit Prüfung ${Math.round(at[2] - at[1])} ms`);
     // Bilder: Was als Bild gespeichert würde, geht vorher durch die Prüfung
     const src = 'data:image/png;base64,AAAA', pic = (o) => ({ id: 'p', type: 'image', x: 0, y: 0, w: 10, h: 10, z: 1, src, ...o });
-    for (const el of [pic({ type: `image${NUL}` }), pic({ type: `im${HALF}age` }), { ...pic(), src: undefined, [`src${NUL}`]: src }]) {
+    for (const el of [pic({ type: `image${NUL}` }), pic({ type: `im${HALF}age` })]) {
       const ops = come([{ op: 'upsert', el }]);
       assert.strictEqual(boards.uncheckedImages(board([]), ops, new Set()).length, 1, 'neues Bild');
     }
-    assert.strictEqual(boards.uncheckedImages(board([pic({ src: `${src}BBBB` })]), come([{ op: 'patch', id: 'p', set: { [`src${NUL}`]: src } }]), new Set()).length, 1, 'geändertes Bild');
+    assert.strictEqual(boards.uncheckedImages(board([pic({ src: `${src}BBBB` })]), come([{ op: 'patch', id: 'p', set: { type: `image${NUL}`, src } }]), new Set()).length, 1, 'geändertes Bild');
     // Gesperrte Ebenen und verborgene Bereiche gelten für das bereinigte Element, auch bei Werten, die erst dabei zu Zahlen werden
     {
       const b = board([frame('zu', 0, { concealed: true })], structuredClone(LOCKED)), ed = person(b, 2, 'editor');
       assert.strictEqual(send(b, ed, ...come([{ op: 'upsert', el: card('k1', { x: 5000, layer: `l_fest${NUL}` }) }])).blocked, 'layerLock');
       assert.strictEqual(send(b, ed, { op: 'upsert', el: card('k2', { x: 5000, layer: `l_fest${NUL}` }) }).blocked, 'layerLock', 'auch ohne Bereinigung beim Eingang');
-      assert.strictEqual(send(b, ed, ...come([{ op: 'upsert', el: { ...card('k3', { x: -9000 }), [`x${NUL}`]: 50 } }])).blocked, 'concealed');
+      assert.strictEqual(send(b, ed, ...come([{ op: 'upsert', el: card('k3', { x: `50${NUL}` }) }])).blocked, 'concealed');
       assert.deepStrictEqual([...b.elements.keys()], ['zu']);
     }
     // Gemeinsames Tippen: Ein unbrauchbares Zeichen wird abgelehnt statt still entfernt, ein ganzes Emoji aus zwei Schritten nicht
@@ -2797,6 +2810,18 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       assert.strictEqual(b.name, 'Plan A');
       for (const bad of [`${TURN}\u200b`, NUL, '', 5, null, { toString: 1 }, ['x']]) send(b, ed, { op: 'rename', name: bad });
       assert.strictEqual(b.name, 'Plan A', 'unlesbar: der bisherige bleibt');
+      const { record } = activity, noted = [];
+      activity.record = (id, actor, kind, el, more) => noted.push([kind, more?.label]);
+      try {
+        const viewer = person(b, 3, 'viewer');
+        for (const same of [TURN, '', 'Plan A', ' Plan A\u200b']) send(b, ed, { op: 'rename', name: same });
+        assert.ok(!noted.length && viewer.res.got.every((o) => o.name === 'Plan A') && viewer.res.got.length === 4, 'unverändert: kein Eintrag im Verlauf, der Browser erfährt den gültigen Namen');
+        send(b, ed, { op: 'rename', name: 'Plan B' });
+        assert.deepStrictEqual(noted, [['renamed', 'Plan B']]);
+      } finally {
+        activity.record = record;
+      }
+      for (const bad of ['', TURN, NUL]) await assert.rejects(boards.rename(b.id, bad), { status: 400 });
       await boards.rename(b.id, `${TURN}Neu${NUL}`);
       assert.strictEqual(b.name, 'Neu');
       send(b, ed, { op: 'rename', name: '😀'.repeat(300) });
@@ -2890,6 +2915,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
         }
       }
     }
+    assert.deepStrictEqual(failedOps.take(), [], 'kein falscher Typ bringt eine Operation zum Scheitern');
     // Scheitert eine Operation trotzdem mittendrin: Das übrige Paket gilt, alle haben denselben Stand
     {
       const b = board([card('a'), card('weg'), card('k')]), ed = person(b, 2, 'editor'), viewer = person(b, 3, 'viewer'), record = activity.record;
@@ -2903,6 +2929,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       } finally {
         activity.record = record;
       }
+      assert.ok(failedOps.take().length === 1 && reply.blocked === 'failed', 'ein Eintrag im Protokoll, und die Person erfährt davon');
       assert.deepStrictEqual([...b.elements.keys()], ['a', 'z']);
       const got = viewer.res.got, last = (id) => got.filter((o) => (o.el?.id || o.id) === id).at(-1);
       assert.ok(last('weg').op === 'delete' && last('k').op === 'delete' && last('z').op === 'upsert' && last('a').el.title === 'neu', JSON.stringify(got));
@@ -2917,6 +2944,8 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const votes = { c1: { 2: 2, 3: 1 }, c2: { 2: 1 } }, b = board([card('c1', { title: 'Eins\u202e' }), card('c2', { priv: '9' }), card('c3')], { voting: { active: false, startedAt: 1, votes } }), ed = person(b, 2, 'editor');
     const start = () => (send(b, ed, { op: 'discussion', action: 'start', topics: [{ id: 'c2', title: 'Falsch', votes: 999 }, { id: 'c1', title: 'Falsch', votes: 999 }, { id: 'c3', votes: 5 }, { id: 'fehlt', title: 'x' }] }), b.session.discussion.topics);
     assert.deepStrictEqual(start(), [{ id: 'c2', title: '', votes: 1 }, { id: 'c1', title: 'Eins', votes: 3 }, { id: 'c3', title: 'c3', votes: 0 }]);
+    Object.assign(b.session.voting, { kind: 'approval', votes: { c1: { 2: -1, 3: -1 }, c2: { 2: 1, 3: 1 } } });
+    assert.deepStrictEqual(start().map((t) => t.votes), [2, 0, 0], 'überwiegend abgelehnt: nie unter null');
     b.session.voting.active = true;
     assert.deepStrictEqual(start().map((t) => t.votes), [0, 0, 0], 'laufende Abstimmung bleibt geheim');
     send(b, ed, { op: 'poll', action: 'start', kind: 'custom', question: 'Wa\u202es\n?', options: ['A\u200b', 7, '\u202e', { toString: 1 }] });
@@ -2941,7 +2970,18 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     ] });
     Object.assign(db, real);
     assert.deepStrictEqual(saved[0].map((e) => e.id), ['a', 'f', 's', 'e', 'd']);
-    for (const e of saved[0]) assert.deepStrictEqual(Object.keys(e).filter((k) => WITHHELD.includes(k)), [], e.id);
+    for (const e of saved[0]) assert.deepStrictEqual(Object.keys(e).filter((k) => WITHHELD.includes(k)), e.id === 'e' ? ['anchor'] : [], e.id);
+    assert.strictEqual(saved[0][3].anchor.id, 'a', 'der Punkt haftet weiter');
+    // Vorlagen aus der Zeit davor: beim Lesen ebenso, alles andere geht unverändert hinaus
+    {
+      const { one, query } = db, row = (data) => (db.one = async () => ({ id: 1, name: 'V', created_at: new Date(), n: 1, data })), read = () => templates.getText({ id: '2', role: 'user' }, '1');
+      row(`[{"id": "s", "type": "synced", "syncRef": "${REF}"}, {"id": "d", "type": "doc", "docRef": "brett/dok", "body": {"text": "Ganz"}}, {"id": "n", "text": "\\"docRef\\": 1"}]`);
+      assert.deepStrictEqual(JSON.parse(await read()).elements, [{ id: 's', type: 'synced' }, { id: 'd', type: 'doc', body: { text: 'Ganz' } }, { id: 'n', text: '"docRef": 1' }]);
+      const plain = '[{"id": "n",  "text": "\\"docRef\\": 1", "z": 1}]';
+      row(plain);
+      assert.ok((await read()).endsWith(`"elements":${plain}}`));
+      Object.assign(db, { one, query });
+    }
     assert.strictEqual(saved[0][4].body.text, 'Ganzer Text');
   }
 
