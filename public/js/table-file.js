@@ -2,6 +2,7 @@
 // Bezüge auf andere Blätter und Zellen außerhalb des Ausschnitts gingen sonst ins Leere.
 import { T, DEC, LOCALE } from './i18n.js';
 import { parseCsv, decodeText } from './csv.js';
+import { fixed } from './decimal.js';
 import { readZip, TOO_BIG } from './zip.js';
 
 // Zellformate speichert der Server für höchstens 200 Zeilen und 50 Spalten; darüber wäre eine Tabelle auf dem Board auch nicht lesbar
@@ -80,20 +81,21 @@ export function showNumber(raw, code, { base1904 = false, dec = DEC, locale = LO
     // Excel kennt den 29.02.1900, den es nicht gab: Davor liegen alle Tage um einen verschoben
     const days = base1904 ? 24107 : v < 60 ? 25568 : 25569;
     const d = new Date(secs * 1000 - days * 86400000);
-    const day = d.toLocaleDateString(locale, { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+    // Mit Schrägstrichen wäre offen, was Tag und was Monat ist (table-fields.js)
+    const local = d.toLocaleDateString(locale, { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }), day = local.includes('/') ? d.toISOString().slice(0, 10) : local;
     return k.time ? `${day} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` : day;
   }
   // 15 Stellen wie Excel: Aus 0.30000000000000004 wird wieder 0.3
   const n = Number((k.percent ? v * 100 : v).toPrecision(15));
   let s = String(n);
   if (k.max !== undefined && Math.abs(n) < 1e21) {
-    s = n.toFixed(Math.min(k.max, 20));
+    s = fixed(n, Math.min(k.max, 20));
     for (let i = k.max; i > k.min && s.endsWith('0'); i--) s = s.slice(0, -1);
     s = s.replace(/\.$/, '');
   }
   if (/^-0(\.0*)?$/.test(s)) s = s.slice(1);
   if (k.lead > 1) s = s.replace(/\d+/, (whole) => whole.padStart(Math.min(k.lead, 30), '0'));
-  return s.replace('.', dec) + (k.percent ? ' %' : '');
+  return globalThis.TableFormula.exact(s.replace('.', dec)) + (k.percent ? ' %' : '');
 }
 
 /* ---------------- Excel ---------------- */

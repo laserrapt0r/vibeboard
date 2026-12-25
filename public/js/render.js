@@ -1,4 +1,5 @@
 // Darstellung der Board-Elemente als SVG-Markup (für Board, Vorschau & Export)
+import { DONE_RE } from './card-status.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { STATUS, statusOf } from './board-status.js';
 import { esc, FONT, fontOf, fontStack, wrap, fitText, neverFits, measure, shorten, shortenStart, drawn, contrastRatio, contrastText, inkOn, luminance, titleInkOn, blend, initials, unionRect, fontPx, MAX_ALT, colorSign } from './util.js';
@@ -1538,14 +1539,22 @@ export function visibleCells(table, options) {
   return shownCells(table, options).slice(0, rows).map((r) => (Array.isArray(r) ? r.slice(0, cols) : []));
 }
 
+// Zahl für ein Diagramm: gedeutet wie in Formeln (ein Datum ist keine), „45 %“ bleibt aber 45
+function chartNumber(v) {
+  const F = Formula();
+  return typeof v !== 'number' && F && F.numberOf(v) === null ? null : cellNumber(v);
+}
+
+/** { labels, series: [{ name, values }] } oder null. Ein fehlender Wert ist null, nicht 0. */
 export function chartData(table) {
   const rows = visibleCells(table, { numbers: true }).filter((r) => r.some((c) => String(c).trim()));
   if (rows.length < 2) return null;
   const head = rows[0], body = rows.slice(1);
   const series = [];
   for (let c = 1; c < head.length; c++) {
-    const values = body.map((r) => cellNumber(r[c]));
-    if (values.some((v) => v !== null)) series.push({ name: String(head[c] || ''), values: values.map((v) => v ?? 0) });
+    if (table.colDefs?.[c]?.t === 'date') continue;
+    const values = body.map((r) => chartNumber(r[c]));
+    if (values.some((v) => v !== null)) series.push({ name: String(head[c] || ''), values });
   }
   return series.length ? { labels: body.map((r) => String(r[0] ?? '')), series } : null;
 }
@@ -1556,7 +1565,8 @@ export function setElementLookup(fn) {
   lookup = fn;
 }
 
-const CHART_COLORS = ['#4262ff', '#12b886', '#f59f00', '#e64980', '#7048e8', '#1098ad', '#f03e3e', '#5c940d'];
+const CHART_COLORS = ['#4262ff', '#12b886', '#f59f00', '#e64980', '#7048e8', '#1098ad', '#f03e3e', '#5c940d', '#a61e4d', '#364fc7', '#74b816', '#fd7e14', '#3bc9db', '#845ef7'];
+const MAX_SLICES = CHART_COLORS.length;
 const chartColor = (i) => CHART_COLORS[i % CHART_COLORS.length];
 const chartText = (x, y, text, { size = 12, anchor = 'start', color = '#495057', bold = false } = {}) => `<text x="${r1(x)}" y="${r1(y)}" font-family="${esc(FONT)}" font-size="${size}"${bold ? ' font-weight="bold"' : ''} text-anchor="${anchor}" fill="${color}">${esc(String(text))}</text>`;
 // Marke einer Achse: so viele Nachkommastellen, wie der Abstand der Marken braucht
@@ -1587,25 +1597,37 @@ function chartLegend(names, x, y, w) {
   return out;
 }
 
+// Stücke einer Torte: höchstens so viele wie Farben, die kleinsten fasst eines zusammen. Negatives lässt sich nicht zeigen und wird gezählt.
+export function pieSlices(data) {
+  const all = data.series[0].values.map((v, i) => ({ v, i, label: data.labels[i], color: chartColor(i) }));
+  const list = all.filter((p) => p.v !== null && p.v >= 0), negative = all.filter((p) => p.v < 0).length;
+  if (list.length <= MAX_SLICES) return { slices: list.length === all.length ? list : list.map((p, n) => ({ ...p, color: chartColor(n) })), negative };
+  const big = [...list].sort((p, q) => q.v - p.v || p.i - q.i).slice(0, MAX_SLICES - 1), rest = list.filter((p) => !big.includes(p));
+  return { slices: [...big.sort((p, q) => p.i - q.i).map((p, n) => ({ ...p, color: chartColor(n) })), { v: rest.reduce((t, p) => t + p.v, 0), label: T`Weitere (${rest.length})`, color: '#adb5bd' }], negative };
+}
+
 function pieSvg(data, x, y, w, h) {
-  const s = data.series[0];
-  const values = s.values.map((v) => Math.max(0, v));
-  const sum = values.reduce((a, v) => a + v, 0);
+  const { slices, negative } = pieSlices(data);
+  const sum = slices.reduce((t, p) => t + p.v, 0);
   if (!sum) return chartText(x + w / 2, y + h / 2, T('Torten brauchen positive Werte'), { size: 14, anchor: 'middle', color: '#868e96' });
   const r = Math.max(10, Math.min(w * 0.55, h) / 2 - 6);
   const cx = x + r + 6, cy = y + h / 2;
   let out = '', a = -Math.PI / 2;
-  values.forEach((v, i) => {
+  for (const { v, color } of slices) {
     const b = a + (v / sum) * Math.PI * 2;
-    if (v >= sum) out += `<circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r)}" fill="${chartColor(i)}"/>`;
-    else if (v > 0) out += `<path d="M${r1(cx)},${r1(cy)} L${r1(cx + r * Math.cos(a))},${r1(cy + r * Math.sin(a))} A${r1(r)},${r1(r)} 0 ${b - a > Math.PI ? 1 : 0} 1 ${r1(cx + r * Math.cos(b))},${r1(cy + r * Math.sin(b))} Z" fill="${chartColor(i)}" stroke="#ffffff" stroke-width="1.5"/>`;
+    if (v >= sum) out += `<circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r)}" fill="${color}"/>`;
+    else if (v > 0) out += `<path d="M${r1(cx)},${r1(cy)} L${r1(cx + r * Math.cos(a))},${r1(cy + r * Math.sin(a))} A${r1(r)},${r1(r)} 0 ${b - a > Math.PI ? 1 : 0} 1 ${r1(cx + r * Math.cos(b))},${r1(cy + r * Math.sin(b))} Z" fill="${color}" stroke="#ffffff" stroke-width="1.5"/>`;
     a = b;
+  }
+  const lx = cx + r + 16, room = Math.max(1, Math.floor((h + 2) / 20) - (negative ? 1 : 0));
+  const named = slices.length > room ? slices.slice(0, room - 1) : slices;
+  const row = (n) => y + 14 + n * 20;
+  named.forEach((p, n) => {
+    out += `<rect x="${r1(lx)}" y="${r1(row(n) - 10)}" width="11" height="11" rx="2" fill="${p.color}"/>` + chartText(lx + 16, row(n), `${p.label} (${Math.round((p.v / sum) * 100)} %)`);
   });
-  const lx = cx + r + 16;
-  data.labels.slice(0, 14).forEach((l, i) => {
-    const ly = y + 14 + i * 20;
-    out += `<rect x="${r1(lx)}" y="${r1(ly - 10)}" width="11" height="11" rx="2" fill="${chartColor(i)}"/>` + chartText(lx + 16, ly, `${l} (${Math.round((values[i] / sum) * 100)} %)`);
-  });
+  let n = named.length;
+  if (named.length < slices.length) out += chartText(lx + 16, row(n++), T`… und ${slices.length - named.length} weitere`, { color: '#868e96' });
+  if (negative) out += chartText(lx + 16, row(n), T`ohne negative Werte (${negative})`, { color: '#868e96' });
   return out;
 }
 
@@ -1613,7 +1635,7 @@ function axisChart(el, data, x, y, w, h) {
   const legend = data.series.length > 1 ? 24 : 0;
   const left = 46, bottom = 24, top = 8;
   const px = x + left, pw = Math.max(10, w - left - 8), py = y + top, ph = Math.max(10, h - top - bottom - legend);
-  const all = data.series.flatMap((s) => s.values);
+  const all = data.series.flatMap((s) => s.values).filter((v) => v !== null);
   const low = Math.min(0, ...all);
   const max = niceMax(Math.max(...all, 0));
   const range = max - low || 1;
@@ -1630,15 +1652,19 @@ function axisChart(el, data, x, y, w, h) {
   });
   if (el.chartKind === 'line') {
     data.series.forEach((s, si) => {
-      const pts = s.values.map((v, i) => [px + band * (i + 0.5), yOf(v)]);
-      out += `<polyline points="${pts.map((p) => `${r1(p[0])},${r1(p[1])}`).join(' ')}" fill="none" stroke="${chartColor(si)}" stroke-width="2.5" stroke-linejoin="round"/>`;
-      out += pts.map((p) => `<circle cx="${r1(p[0])}" cy="${r1(p[1])}" r="3.5" fill="${chartColor(si)}"/>`).join('');
+      const pts = s.values.map((v, i) => (v === null ? null : [px + band * (i + 0.5), yOf(v)]));
+      // Wo ein Wert fehlt, bricht die Linie ab
+      const runs = [[]];
+      for (const p of pts) p ? runs.at(-1).push(p) : runs.push([]);
+      for (const run of runs) if (run.length > 1) out += `<polyline points="${run.map((p) => `${r1(p[0])},${r1(p[1])}`).join(' ')}" fill="none" stroke="${chartColor(si)}" stroke-width="2.5" stroke-linejoin="round"/>`;
+      out += pts.filter(Boolean).map((p) => `<circle cx="${r1(p[0])}" cy="${r1(p[1])}" r="3.5" fill="${chartColor(si)}"/>`).join('');
     });
   } else {
     const barW = Math.max(1, (band * 0.72) / data.series.length);
     const zero = yOf(0);
     data.series.forEach((s, si) => {
       s.values.forEach((v, i) => {
+        if (v === null) return;
         const bx = px + band * 0.14 + band * i + barW * si, by = yOf(Math.max(v, 0)), bh = Math.abs(yOf(v) - zero);
         out += `<rect x="${r1(bx)}" y="${r1(by)}" width="${r1(Math.max(1, barW - 1))}" height="${r1(Math.max(0.5, bh))}" rx="2" fill="${chartColor(si)}"/>`;
       });
@@ -2232,7 +2258,7 @@ function renderBody(el, env) {
       }
       if (el.due) {
         const ds = new Date(el.due + 'T00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit' });
-        const overdue = new Date(el.due + 'T23:59') < new Date();
+        const overdue = new Date(el.due + 'T23:59') < new Date() && !DONE_RE.test(String(el.status || '').trim());
         out += `<text x="${x + w - pad - (peopleW ? peopleW + 2 : 0)}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="12" text-anchor="end" fill="${overdue ? '#e03131' : '#888888'}">📅 ${ds}</text>`;
       }
       // Mehrere Zuständige überlappen sich, die erste Person steht links vorn

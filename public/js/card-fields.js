@@ -3,40 +3,29 @@
 import { T } from './i18n.js';
 import { h, modal, toast, confirmDialog, ICONS } from './util.js';
 import { app } from './core.js';
+import { fieldInput, typedNumber, MAX_VALUE } from './card-import.js';
 
 const TYPES = { text: T('Text'), number: T('Zahl'), date: T('Datum'), select: T('Auswahl') };
-const MAX_FIELDS = 20, MAX_OPTIONS = 50, MAX_NAME = 60, MAX_VALUE = 500;
+const MAX_FIELDS = 20, MAX_OPTIONS = 50, MAX_NAME = 60;
 
 export const cardFields = () => app.session.cardFields || [];
 export const selectFields = () => cardFields().filter((x) => x.type === 'select');
 
 export const newKey = (prefix) => prefix + [...crypto.getRandomValues(new Uint8Array(10))].map((n) => (n % 36).toString(36)).join('');
 
-/** Eingabe oder CSV-Zelle in die gespeicherte Form bringen, '' wenn sie nicht passt. toDate wandelt Datumsangaben anderer Schreibweisen um. */
-export function fieldInput(field, raw, toDate = (s) => s) {
-  const s = String(raw ?? '').trim();
-  if (!s) return '';
-  if (field.type === 'number') {
-    const n = s.replace(/\s/g, '').replace(',', '.');
-    return /^-?\d{1,15}(\.\d{1,10})?$/.test(n) ? n : '';
-  }
-  if (field.type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(toDate(s) || '') ? toDate(s) : '';
-  if (field.type === 'select') return field.options.find((o) => o.toLowerCase() === s.toLowerCase()) || '';
-  return s.slice(0, MAX_VALUE).trim();
-}
-
 /** Eingaben für die Felder einer Karte: { box, valid(), values() }. Ohne Felder ist box null. */
 export function fieldForm(el) {
   const rows = cardFields().map((field) => {
     const cur = typeof el[field.id] === 'string' ? el[field.id] : '';
+    const shown = field.type === 'number' && cur ? typedNumber(cur) : cur;
     let input;
     if (field.type === 'select') {
       // Ein Wert, den es in der Auswahl nicht mehr gibt, bleibt stehen, bis jemand einen anderen wählt
       const list = cur && !field.options.includes(cur) ? [cur, ...field.options] : field.options;
       input = h('select', {}, h('option', { value: '' }, T('Ohne')), list.map((o) => h('option', { value: o, selected: o === cur }, o)));
-    } else input = h('input', { type: field.type === 'date' ? 'date' : 'text', value: cur, maxlength: MAX_VALUE, ...(field.type === 'number' ? { inputmode: 'decimal' } : {}) });
+    } else input = h('input', { type: field.type === 'date' ? 'date' : 'text', value: shown, maxlength: MAX_VALUE, ...(field.type === 'number' ? { inputmode: 'decimal' } : {}) });
     input.dataset.field = field.id;
-    const value = () => (input.value === cur ? cur : field.type === 'select' ? input.value : fieldInput(field, input.value));
+    const value = () => (input.value === shown ? cur : field.type === 'select' ? input.value : fieldInput(field, input.value));
     return { field, input, value };
   });
   const pairs = [];

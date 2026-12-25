@@ -5,6 +5,7 @@ const assert = require('assert');
 require('./dom-stub');
 
 (async () => {
+  globalThis.TableFormula = require('../public/js/table-formula.js');
   const g = await import('../public/js/card-groups.js');
   const o = await import('../public/js/org-parse.js');
   const { safeEl, renderSvgDocument } = await import('../public/js/render.js');
@@ -21,6 +22,42 @@ require('./dom-stub');
   ];
   const who = g.peopleOf(cards);
   const keys = (id, opts) => g.groupsOf(cards, dim(id), who, { done, ...opts }).list.map((x) => x.key);
+
+  /* ---- Karten aus CSV (public/js/card-import.js) ---- */
+  {
+    const { cardsFromRows, normDate, dateOrder, fieldInput, typedNumber } = await import('../public/js/card-import.js');
+    const { pointsSum } = await import('../public/js/card-status.js');
+    const months = { de: 'Januar Februar März April Mai Juni Juli August September Oktober November Dezember', en: 'January February March April May June July August September October November December',
+      es: 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre', fr: 'janvier février mars avril mai juin juillet août septembre octobre novembre décembre' };
+    for (const [l, names] of Object.entries(months)) names.split(' ').forEach((n, i) => same(normDate(`12 ${n} 2026`), `2026-${String(i + 1).padStart(2, '0')}-12`, `${l}: ${n}`));
+    same([normDate('12/Jun/26'), normDate('12. Juni 2026'), normDate('3 juil. 2026'), normDate('12 foo 2026')], ['2026-06-12', '2026-06-12', '2026-07-03', undefined].map((x) => x ?? null).map((x) => x ?? undefined));
+    same([dateOrder(['03/04/2026', '25/04/2026'], 'de'), dateOrder(['03/04/2026', '04/25/2026'], 'de'), dateOrder(['03/04/2026'], 'en'), dateOrder(['03/04/2026'], 'fr'), dateOrder(['13/04/2026', '04/25/2026'], 'fr')], ['dmy', 'mdy', null, 'dmy', null]);
+    const us = cardsFromRows([['Title', 'Due date'], ['a', '03/04/2026'], ['b', '04/25/2026']]);
+    same([us.cards.map((c) => c.due), us.missed], [['2026-03-04', '2026-04-25'], []]);
+    const open = cardsFromRows([['Title', 'Due date'], ['a', '03/04/2026'], ['b', '05/05/2026']]);
+    same([open.cards[0].due ?? null, open.cards[1].due, open.missed], [null, '2026-05-05', [['Due date', 1]]], 'mehrdeutig: weggelassen und genannt');
+    const number = { id: 'cf_n', name: 'Menge', type: 'number' };
+    for (const [raw, want] of [['1.000', '1000'], ['1.234,50', '1234.5'], ['1,234.50', '1234.5'], ['0,5', '0.5'], ['-3', '-3'], ['12 000', '12000'], ['5 %', ''], ['viel', ''], ['1,5k', '']]) same(fieldInput(number, raw), want, raw);
+    for (const v of ['1.234', '1000', '0.125', '-12.5', '1234567.891']) same(fieldInput(number, typedNumber(v)), v, `Eingabefeld ${v}`);
+    same(fieldInput(number, '1.234', { stored: true }), '1.234');
+    same(cardsFromRows([['Titel', 'Menge'], ['a', 'viel'], ['b', '']], [number]).missed, [['Menge', 1]]);
+    // Der eigene Export kommt in jeder Sprache unverändert zurück
+    for (const h of ['Art;Frame;Text;Beschreibung;Status;Zuständig;Beginn;Fällig am;Priorität;Story Points;Schlüssel;Schlagwörter;Link', 'Type;Frame;Text;Description;Status;Assignee;Start;Due on;Priority;Story points;Key;Tags;Link',
+      'Tipo;Marco;Texto;Descripción;Estado;Responsable;Inicio;Vence el;Prioridad;Puntos de historia;Clave;Etiquetas;Enlace', 'Type;Cadre;Texte;Description;Statut;Responsable;Début;Échéance;Priorité;Story points;Clé;Étiquettes;Lien']) {
+      const { cards: [c], missed } = cardsFromRows([[...h.split(';'), 'Menge'], ['Karte', 'F1', "'-Login bauen", 'Mit SSO', 'Offen', 'Kim; Lee', '2026-03-04', '2026-04-05', '', '3', 'K-1', 'a, b', '', '1.234']], [number]);
+      same([c.title, c.description, c.status, c.assignee, c.coAssignees.length, c.start, c.due, c.points, c.key, c.tags, c.cf_n, missed], ['-Login bauen', 'Mit SSO', 'Offen', 'Kim', 1, '2026-03-04', '2026-04-05', '3', 'K-1', ['a', 'b'], '1.234', []], h);
+    }
+    same(cardsFromRows([['Titel', 'Text'], ['a', 'b']]).cards[0].description, 'b');
+    same([pointsSum([{ points: '0,5' }, { points: '1.5' }, { points: 'M' }]), pointsSum([{ points: '0.1' }, { points: '0.2' }]), pointsSum([{ points: '?' }])], [2, 0.3, null]);
+    // Diagramme: Daten sind keine Zahlen, Fehlendes ist nicht null
+    const { chartData, pieSlices } = await import('../public/js/render.js');
+    const grid = (cells, more) => ({ type: 'table', rows: cells.length, cols: cells[0].length, cells, ...more });
+    same(chartData(grid([['Aufgabe', 'Datum', 'Kosten'], ['a', '15.03.2026', '500'], ['b', '16.03.2026', ''], ['c', '', '45 %']])), { labels: ['a', 'b', 'c'], series: [{ name: 'Kosten', values: [500, null, 45] }] });
+    const pie = (values) => pieSlices({ labels: values.map((_, i) => 's' + i), series: [{ values }] });
+    const many = pie(Array.from({ length: 20 }, (_, i) => i + 1));
+    same([many.slices.length, new Set(many.slices.map((p) => p.color)).size, many.slices.reduce((t, p) => t + p.v, 0), many.slices.at(-1).v], [14, 14, 210, 28]);
+    same([pie([10, -10, null, 10]).slices.map((p) => p.label), pie([10, -10, null, 10]).negative], [['s0', 's3'], 1]);
+  }
 
   /* ---- Gliederung der Frames (public/js/outline.js) ---- */
   const { frameTree, moveSection, visibleRows } = await import('../public/js/outline.js');

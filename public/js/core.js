@@ -5741,7 +5741,8 @@ export function tableAggregate(name) {
     const { r0: r, c0: c } = rg;
     if (!empty(r, c)) return toast(T('Zuerst Zellen auswählen'));
     let top = r, left = c;
-    while (top > 0 && isNum(top - 1, c)) top--;
+    const first = t.header !== false ? 1 : 0; // Eine Jahreszahl in der Kopfzeile ist keine Zahl zum Rechnen
+    while (top > first && isNum(top - 1, c)) top--;
     while (left > 0 && isNum(r, left - 1)) left--;
     if (top === r && left === c) return toast(T('Keine Zahlen in der Nähe dieser Zelle'));
     const formula = top < r ? fx([top, c], [r - 1, c]) : fx([r, left], [r, c - 1]);

@@ -2,14 +2,14 @@
 import { T, LOCALE } from './i18n.js';
 import { h, ICONS, toast, modal, api, initials, relTime, confirmDialog, promptDialog, throttle, uid, messageLabel } from './util.js';
 import { parseCsv, decodeText } from './csv.js';
+import { cardsFromRows } from './card-import.js';
+import { DONE_RE, pointsSum } from './card-status.js';
 import { app, getEl, bounds, fitTo, setSelection } from './core.js';
 import { currentSidePanel, renderSidePanel, toggleSidePanel, placeElements } from './ui.js';
 
 const renderSidePanelClose = () => toggleSidePanel(currentSidePanel());
 import { PRIORITIES, cardTags, assigneesOf, assigneeFields, cardValues } from './render.js';
-import { fieldInput } from './card-fields.js';
 
-export const DONE_RE = /^(fertig|erledigt|done|geschlossen|closed|abgeschlossen|resolved|gelöst|übernommen|completed|finished|hecho|terminado|completado|cerrado|resuelto|transferido|terminé|fait|fermé|résolu|reporté|carried over|terminée|terminada|hecha|fermée|cerrada|completada|resuelta|résolue|reportée|transferida)$/i;
 
 // Datum in lokaler Zeit (nicht UTC), damit „überfällig“ um Mitternacht stimmt
 export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -85,8 +85,8 @@ function renderTasks(side, close) {
   }
   if (!list.length) side.append(h('p', { class: 'muted pad' }, T('Keine Aufgaben für diesen Filter.')));
   for (const [status, items] of groups) {
-    const pts = items.reduce((s, c) => s + (Number(c.points) || 0), 0);
-    side.append(h('div', { class: 'task-group' }, h('span', {}, status), h('span', { class: 'muted small' }, `${items.length}${pts ? T` · ${pts} SP` : ''}`)));
+    const pts = pointsSum(items);
+    side.append(h('div', { class: 'task-group' }, h('span', {}, status), h('span', { class: 'muted small' }, `${items.length}${pts ? T` · ${pts.toLocaleString(LOCALE)} SP` : ''}`)));
     for (const c of items) {
       const prio = Object.hasOwn(PRIORITIES, c.priority) ? PRIORITIES[c.priority] : null;
       side.append(h('button', { class: 'task-row', onclick: () => jumpTo(getEl(c.id)) },
@@ -179,7 +179,7 @@ app.on('renderPanel', (kind, side, close) => {
 let taskSig = '';
 app.on('render', throttle(() => {
   if (currentSidePanel() !== 'tasks') return (taskSig = '');
-  const sig = JSON.stringify([...app.els.values()].filter((e) => e.type === 'card').map((c) => [c.id, c.title, c.status, c.assignee, c.coAssignees, c.due, c.priority, c.points, c.key, c.tags, c.color, c.hidden]));
+  const sig = JSON.stringify([...app.els.values()].filter((e) => e.type === 'card').map((c) => [c.id, c.title, c.status, c.assignee, c.coAssignees, c.due, c.priority, c.points, c.key, c.tags, c.color, c.hidden]).concat(commentTasks()));
   if (sig === taskSig) return;
   taskSig = sig;
   const side = document.getElementById('sidepanel');
@@ -191,88 +191,6 @@ app.on('render', throttle(() => {
 /* ================================================================== */
 /* Karten aus CSV / Tabellen importieren (z. B. Jira-, Azure-DevOps- oder Excel-Export)  */
 /* ================================================================== */
-
-const FIELDS = {
-  title: ['titel', 'title', 'titre', 'título', 'titulo', 'tâche', 'tarea', 'résumé', 'resumen', 'summary', 'zusammenfassung', 'name', 'aufgabe', 'task', 'thema'],
-  description: ['beschreibung', 'description', 'descripción', 'descripcion', 'details', 'text'],
-  assignee: ['zuständig', 'zustaendig', 'assignee', 'responsable', 'assigné', 'assigné à', 'asignado', 'asignado a', 'assigned to', 'bearbeiter', 'verantwortlich', 'owner', 'zugewiesen an', 'zugewiesen'],
-  status: ['status', 'state', 'statut', 'état', 'estado', 'spalte', 'column'],
-  due: ['fällig', 'faellig', 'échéance', "date d'échéance", 'vencimiento', 'fecha de vencimiento', 'fecha límite', 'fällig am', 'due', 'due date', 'fälligkeitsdatum', 'termin', 'deadline', 'enddatum'],
-  points: ['story points', 'punkte', 'points', 'puntos', 'story point estimate', 'sp', 'estimate', 'schätzung', 'aufwand', 'effort', 'custom field (story points)', 'custom field (story point estimate)', 'storypoints'],
-  priority: ['priorität', 'prioritaet', 'priorité', 'prioridad', 'priority', 'prio'],
-  key: ['schlüssel', 'key', 'clé', 'clave', 'issue key', 'id', 'ticket', 'vorgangsschlüssel', 'work item id'],
-  tags: ['labels', 'label', 'étiquettes', 'etiquetas', 'tags', 'schlagwörter', 'stichwörter'],
-};
-
-export function normPriority(v) {
-  const s = String(v || '').toLowerCase().trim();
-  // Wörter zuerst, Ziffern nur als eigenständige Stufe (P1, Prio 2 …)
-  if (/highest|blocker|kritisch|critical|sehr hoch|höchste|dringend|urgent|critique|crítica|crítico|urgente/.test(s)) return 'critical';
-  if (/lowest|niedrigste/.test(s)) return 'low';
-  if (/high|hoch|major|wichtig|haute?|élevée?|alta|alto/.test(s)) return 'high';
-  if (/medium|mittel|normal|moyenne?|media|medio/.test(s)) return 'medium';
-  if (/low|niedrig|minor|trivial|gering|basse?|baja|bajo|faible/.test(s)) return 'low';
-  const n = /^(?:p|prio(?:rität)?\s*)?([1-5])$/.exec(s.replace(/\s+/g, ' '));
-  if (n) return ['critical', 'high', 'medium', 'low', 'low'][Number(n[1]) - 1];
-  return undefined;
-}
-
-const MONTHS = {
-  jan: 1, ene: 1, fév: 2, feb: 2, mar: 3, mär: 3, avr: 4, abr: 4, apr: 4, may: 5, mai: 5, jun: 6, jui: 7, juil: 7, jul: 7, aug: 8, aoû: 8, ago: 8, sep: 9, oct: 10, okt: 10, nov: 11, dec: 12, déc: 12, dic: 12, dez: 12,
-};
-
-// Nur eindeutige Datumsformate; ungültige Tage (31.02.) werden verworfen
-export function normDate(v) {
-  const s = String(v || '').trim();
-  let y, mo, d, m;
-  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ]|$)/.exec(s))) [y, mo, d] = [m[1], m[2], m[3]];
-  else if ((m = /^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})(?:\s|$)/.exec(s))) [d, mo, y] = [m[1], m[2], m[3]];
-  else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s|$)/.exec(s))) [d, mo, y] = [m[1], m[2], m[3]];
-  else if ((m = /^(\d{1,2})[/ .-]([a-zäéûA-ZÄÉ]{3})[a-zéûç]*[/ .-](\d{2}|\d{4})(?:\s|$)/.exec(s)) && MONTHS[m[2].toLowerCase()]) [d, mo, y] = [m[1], MONTHS[m[2].toLowerCase()], m[3]];
-  else return undefined;
-  y = String(y).length === 2 ? 2000 + Number(y) : Number(y);
-  mo = Number(mo);
-  d = Number(d);
-  const date = new Date(y, mo - 1, d);
-  if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return undefined;
-  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-}
-
-export function cardsFromRows(rows) {
-  if (!rows.length) return [];
-  const head = rows[0].map((x) => x.toLowerCase().replace(/^﻿/, '').trim());
-  const idx = {};
-  for (const [f, names] of Object.entries(FIELDS)) {
-    const i = head.findIndex((x) => names.includes(x));
-    if (i >= 0) idx[f] = i;
-  }
-  // Eigene Kartenfelder des Boards: Spalten mit deren Namen, soweit sie nicht schon etwas anderes bedeuten
-  const taken = new Set(Object.values(idx));
-  const own = (app.session.cardFields || []).map((field) => [field, head.findIndex((x, i) => !taken.has(i) && x === field.name.toLowerCase())]).filter(([, i]) => i >= 0);
-  // Kopfzeile, sobald mindestens eine Spalte erkannt wird
-  const hasHeader = Object.keys(idx).length + own.length > 0;
-  const body = hasHeader ? rows.slice(1) : rows;
-  const get = (r, f) => (idx[f] !== undefined ? r[idx[f]] || '' : '');
-  const titleOf = (r) => (idx.title !== undefined ? get(r, 'title') : get(r, 'key') || r.find((x, i) => x && !Object.values(idx).includes(i)) || r.find(Boolean) || '');
-  // Jira exportiert Labels oft in mehreren Spalten mit gleichem Namen
-  const tagCols = head.map((x, i) => (FIELDS.tags.includes(x) ? i : -1)).filter((i) => i >= 0);
-  return body.slice(0, 500).map((r) => {
-    const tags = tagCols.flatMap((i) => String(r[i] || '').split(/[,;]/)).map((t) => t.trim()).filter(Boolean);
-    return {
-      title: (hasHeader ? titleOf(r) : r.filter(Boolean).join(' – ')).slice(0, 300) || T('Ohne Titel'),
-      description: get(r, 'description').slice(0, 2000),
-      // Mehrere Zuständige stehen beim Export mit Semikolon getrennt
-      ...assigneeFields(assigneesOf({ coAssignees: get(r, 'assignee').split(';').map((n) => ({ name: n.trim() })) })),
-      status: get(r, 'status'),
-      due: normDate(get(r, 'due')),
-      points: get(r, 'points') ? (Number.isFinite(Number(get(r, 'points').replace(',', '.'))) ? String(Number(get(r, 'points').replace(',', '.'))) : get(r, 'points')).slice(0, 5) : undefined,
-      priority: normPriority(get(r, 'priority')),
-      key: get(r, 'key') || undefined,
-      tags: [...new Set(tags)].slice(0, 8),
-      ...Object.fromEntries(own.map(([field, i]) => [field.id, fieldInput(field, r[i] || '', normDate)]).filter(([, v]) => v)),
-    };
-  });
-}
 
 const STATUS_COLORS = ['#4262ff', '#f59f00', '#7048e8', '#e64980', '#12b886', '#1098ad', '#868e96'];
 
@@ -313,12 +231,15 @@ app.on('openCsvImport', () => {
   const ta = h('textarea', { rows: 10, class: 'mono', placeholder: T('Titel;Status;Zuständig;Fällig;Story Points;Priorität\nLogin-Seite bauen;In Arbeit;Alex;2026-11-20;5;Hoch') });
   const file = h('input', { type: 'file', accept: '.csv,.tsv,.txt,text/csv' });
   const byStatus = h('input', { type: 'checkbox', checked: true });
-  const info = h('p', { class: 'muted small' });
+  const info = h('p', { class: 'muted small' }), left = h('p', { class: 'small', role: 'status' });
+  // Mehrdeutige Daten und Unpassendes in eigenen Feldern bleiben leer. Welche Spalten das trifft, steht schon vor dem Anlegen da.
+  const leftOut = (missed) => T`Nicht übernommen, weil mehrdeutig oder unpassend: ${missed.map(([name, n]) => `${name} (${n})`).join(', ')}`;
   const update = () => {
     const rows = parseCsv(ta.value);
-    const cards = cardsFromRows(rows);
+    const { cards, missed } = cardsFromRows(rows, app.session.cardFields);
     const more = rows.length - 1 > 500 ? T` (Datei enthält ${rows.length - 1} Zeilen – höchstens 500 werden übernommen)` : '';
     info.textContent = cards.length ? T`Karten erkannt: ${cards.length}${more}${cards.some((c) => c.status) ? ' · ' + new Set(cards.map((c) => c.status || T('Ohne Status'))).size + T(' Status-Spalten') : ''}` : T('Noch keine Daten.');
+    left.textContent = missed.length ? leftOut(missed) : '';
   };
   ta.addEventListener('input', update);
   file.addEventListener('change', async () => {
@@ -327,14 +248,14 @@ app.on('openCsvImport', () => {
   });
   const form = h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
-    const cards = cardsFromRows(parseCsv(ta.value));
+    const { cards, missed } = cardsFromRows(parseCsv(ta.value), app.session.cardFields);
     if (!cards.length) return toast(T('Keine Karten erkannt'));
     const placed = placeElements(layoutCards(cards, byStatus.checked), { select: true });
-    if (placed) toast(T`${placed.filter((e) => e.type === 'card').length} Karten importiert`);
+    if (placed) toast(T`${placed.filter((e) => e.type === 'card').length} Karten importiert` + (missed.length ? '. ' + leftOut(missed) : ''), missed.length ? 10000 : undefined);
     m.close();
   } },
   h('p', { class: 'muted' }, T('CSV-Datei wählen oder Tabelle einfügen (z. B. aus Excel, Jira oder Azure DevOps). Erkannte Spalten: Titel/Summary, Beschreibung, Zuständig/Assignee, Status, Fällig/Due Date, Story Points, Priorität, Schlüssel/Issue Key, Labels. Ohne Kopfzeile wird jede Zeile zu einer Karte.')),
-  file, ta, info,
+  file, ta, info, left,
   h('label', { class: 'check' }, byStatus, T('Nach Status in Spalten anordnen (Kanban)')),
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('Karten anlegen'))));
   const m = modal(T('Karten importieren'), form, { wide: true });

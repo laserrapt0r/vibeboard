@@ -1,4 +1,5 @@
 // Board-Übersicht (Startseite)
+import { DONE_RE } from './card-status.js';
 import { openFolderDialog } from './board-folder.js';
 import { archiveBoard, countTags, openBoardTags, setFavorite, unarchiveBoard } from './board-organize.js';
 import { T, LOCALE } from './i18n.js';
@@ -64,7 +65,6 @@ async function load(quiet) {
 }
 
 /* Meine Aufgaben: Karten aller zugänglichen Boards, die mir zugewiesen sind */
-const DONE_RE = /^(fertig|erledigt|done|geschlossen|closed|abgeschlossen|resolved|gelöst|übernommen|completed|finished|hecho|terminado|completado|cerrado|resuelto|transferido|terminé|fait|fermé|résolu|reporté|carried over|terminée|terminada|hecha|fermée|cerrada|completada|resuelta|résolue|reportée|transferida)$/i;
 const PRIO = { critical: ['⏫', T('Kritisch'), '#e03131'], high: ['▲', T('Hoch'), '#f08c00'], medium: ['■', T('Mittel'), '#1971c2'], low: ['▼', T('Niedrig'), '#868e96'] };
 let tasks = [], tasksKnown = false;
 let reviews = []; // Prüfungen, die auf mich warten

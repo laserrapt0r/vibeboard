@@ -14,19 +14,45 @@ export function csvCell(value, delim = ',') {
 /** Ganze Datei: mit BOM, sonst liest Excel Umlaute falsch */
 export const toCsv = (rows, delim = ',') => '\ufeff' + rows.map((r) => r.map((c) => csvCell(c, delim)).join(delim) + '\r\n').join('');
 
-// Trennzeichen der ersten Zeile, das am häufigsten außerhalb von Anführungszeichen steht
+// Trennzeichen: Das richtige steht in jeder Zeile gleich oft. In „1,5;2,5“ tun das auch Dezimalkommas, darum die Reihenfolge.
+// Geprüft werden die ersten Zeilen, gezählt wird nur außerhalb von Anführungszeichen.
+const SAMPLE = 30;
 function delimiterOf(text) {
-  const count = { '\t': 0, ';': 0, ',': 0 };
+  const kinds = ['\t', ';', ','], lines = [];
   // Wie beim Lesen beginnt ein Anführungszeichen nur am Anfang einer Zelle: „Regal 5" breit“ ist gewöhnlicher Text
-  let q = false, start = true;
+  let q = false, start = true, filled = false, count = [0, 0, 0];
+  const next = () => {
+    if (filled) lines.push(count);
+    count = [0, 0, 0];
+    filled = false;
+    start = true;
+  };
   for (const c of text) {
-    if (q) q = c !== '"';
-    else if (c === '\n' || c === '\r') break;
-    else if (c === '"' && start) q = true;
-    else if (c in count) count[c]++;
-    start = !q && c in count;
+    if (q) {
+      q = c !== '"';
+      start = false;
+      continue;
+    }
+    if (c === '\n' || c === '\r') {
+      next();
+      if (lines.length >= SAMPLE) break;
+      continue;
+    }
+    filled = true;
+    const i = kinds.indexOf(c);
+    if (i >= 0) count[i]++;
+    q = c === '"' && start;
+    start = i >= 0;
   }
-  return Object.entries(count).sort((a, b) => b[1] - a[1])[0][0];
+  next();
+  // Wie viele Zeilen haben die häufigste Anzahl? Ohne ein einziges Vorkommen scheidet das Zeichen aus.
+  const even = kinds.map((_, i) => {
+    const seen = new Map();
+    for (const l of lines) if (l[i]) seen.set(l[i], (seen.get(l[i]) || 0) + 1);
+    return Math.max(0, ...seen.values());
+  });
+  const best = Math.max(...even);
+  return best ? kinds[even.indexOf(best)] : ',';
 }
 
 /** Zeilen und Zellen einer CSV-Datei. raw: Leerzeilen und Leerraum bleiben, wie sie sind. */

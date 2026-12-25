@@ -234,6 +234,24 @@
     return n === null ? new Failure(ERR.value) : n;
   }
 
+  // Reste der Gleitkommazahlen: Eine Summe ist nicht genauer als die 15 Stellen ihres größten Teils, 0,3-0,1-0,2 ist 0.
+  function tidy(sum, ...parts) {
+    const most = Math.max(...parts.map(Math.abs));
+    const digits = 14 - Math.floor(Math.log10(most || 1));
+    return Number.isFinite(sum) && digits >= 0 && digits <= 100 ? Number(sum.toFixed(digits)) + 0 : sum;
+  }
+  function total(list) {
+    let sum = 0, most = 0;
+    for (const n of list) {
+      sum += n;
+      most = Math.max(most, Math.abs(n), Math.abs(sum));
+    }
+    return tidy(sum, most);
+  }
+
+  // Zahl als Zelltext, der sich wieder als dieselbe Zahl liest: Genau drei Stellen nach dem Komma gälten als Tausender, „1,085“ wird „1,0850“
+  const exact = (text) => String(text).replace(/^(-?[1-9]\d{0,2}[.,]\d{3})(?=$|\s?%$)/, '$10');
+
   function compute(table) {
     const cells = Array.isArray(table && table.cells) ? table.cells : [];
     const memo = new Map(), numeric = new Map();
@@ -379,16 +397,17 @@
       }
       const list = numbers(args);
       if (failed(list)) return list;
-      if (fn === 'sum') return list.reduce((a, b) => a + b, 0);
-      if (fn === 'average') return list.length ? list.reduce((a, b) => a + b, 0) / list.length : new Failure(ERR.div);
+      if (fn === 'sum') return total(list);
+      if (fn === 'average') return list.length ? total(list) / list.length : new Failure(ERR.div);
       if (fn === 'min') return list.length ? list.reduce((a, b) => Math.min(a, b)) : 0;
       return list.length ? list.reduce((a, b) => Math.max(a, b)) : 0;
     }
 
+    // Verglichen wird, was zu sehen ist: ohne den Rest hinter der 15. Stelle
     function comparable(v) {
-      if (v === null) return 0;
+      if (v === null) return null;
       const n = readNumber(v);
-      return n === null ? String(v).toLowerCase() : n;
+      return n === null ? String(v).toLowerCase() : Number(n.toPrecision(15));
     }
 
     function binaryOp(op, a, b) {
@@ -396,7 +415,11 @@
       if (failed(b)) return b;
       if (['=', '<>', '<', '>', '<=', '>='].includes(op)) {
         // Leere Zellen gleichen je nach Gegenseite der Null oder dem leeren Text: =WENN(B1="";…)
-        const x = comparable(a === null && typeof b === 'string' ? '' : a), y = comparable(b === null && typeof a === 'string' ? '' : b);
+        // Zellinhalte sind immer Text, darum entscheidet die gedeutete Gegenseite.
+        let x = comparable(a), y = comparable(b);
+        const blank = (other) => (typeof other === 'string' ? '' : 0);
+        if (x === null) x = blank(y);
+        if (y === null) y = blank(x);
         const same = typeof x === typeof y;
         const lt = same ? x < y : typeof x === 'number';
         const eq = same && x === y;
@@ -406,8 +429,8 @@
       if (failed(x)) return x;
       if (failed(y)) return y;
       switch (op) {
-        case '+': return x + y;
-        case '-': return x - y;
+        case '+': return tidy(x + y, x, y);
+        case '-': return tidy(x - y, x, y);
         case '*': return x * y;
         case '/': return y === 0 ? new Failure(ERR.div) : x / y;
         default: return x ** y;
@@ -470,7 +493,7 @@
         const v = safe(r, c);
         if (failed(v)) return v.code;
         if (v === null) return '';
-        return typeof v === 'number' ? v.toLocaleString(locale, { maximumFractionDigits: 10, useGrouping: false }) : String(v);
+        return typeof v === 'number' ? (Math.abs(v) < 5e-11 ? 0 : v).toLocaleString(locale, { maximumFractionDigits: 10, useGrouping: false }) : String(v);
       },
     };
   }
@@ -497,6 +520,9 @@
   // Über den darstellbaren Bereich hinaus gibt es keinen gültigen Bezug mehr
   const refText = (ref, r, c) => (r > 998 || c > 701 ? '#REF!' : `${ref.absCol}${colName(c)}${ref.absRow}${r + 1}`);
 
+  // Ragt eine Ecke hinaus, gilt der ganze Bereich nicht mehr: „#REF!:B2“ wäre keine Formel
+  const rangeText = (a, b) => ([a, b].includes('#REF!') ? '#REF!' : `${a}:${b}`);
+
   /** Bezüge einer Formel nach „Zeilen/Spalten einfügen oder löschen“ anpassen. Texte in Anführungszeichen bleiben unberührt. */
   function adjust(formula, action, at, count) {
     // Nur echte Formeln: „== Kapitel B2 ==“ bleibt, wie es ist
@@ -515,8 +541,8 @@
       const pair = rowsMove ? shiftRange(a.r, b.r, at, count, insert) : shiftRange(a.c, b.c, at, count, insert);
       if (!pair) return '#REF!';
       return rowsMove
-        ? `${refText(a, pair[0], a.c)}:${refText(b, pair[1], b.c)}`
-        : `${refText(a, a.r, pair[0])}:${refText(b, b.r, pair[1])}`;
+        ? rangeText(refText(a, pair[0], a.c), refText(b, pair[1], b.c))
+        : rangeText(refText(a, a.r, pair[0]), refText(b, b.r, pair[1]));
     });
   }
 
@@ -531,7 +557,7 @@
       if (!first || /[A-Za-z0-9_.$ÄÖÜäöüß]/.test(str[pos - 1] || '')) return whole;
       const a = parseRef(first), b = second ? parseRef(second) : null;
       if (!a || (second && !b)) return whole;
-      return b ? `${one(a)}:${one(b)}` : one(a);
+      return b ? rangeText(one(a), one(b)) : one(a);
     });
   }
 
@@ -547,7 +573,7 @@
     return !!tree && tree.k === 'call' && ['sum', 'average', 'min', 'max', 'count', 'counta'].includes(ALIASES.get(tree.name));
   }
 
-  const api = { numberOf, counts, aggregates, isFormula, compute, adjust, move, refName, parseRef, cellNumber, valid: (s) => isFormula(s) && !!parse(s), ERR };
+  const api = { numberOf, exact, counts, aggregates, isFormula, compute, adjust, move, refName, parseRef, cellNumber, valid: (s) => isFormula(s) && !!parse(s), ERR };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableFormula = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

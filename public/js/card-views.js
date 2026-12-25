@@ -5,7 +5,8 @@ import { h, loadPref, savePref, modal, toast, readableOn, throttle, debounce, co
 import { app, getEl, act, updateEl, bounds, fitTo, setSelection, isLocked, boardColumns, cardToColumn, addBoardColumn, addCardToColumn, cardBlockers } from './core.js';
 import { cardFields } from './card-fields.js';
 import { cardValues } from './render.js';
-import { DONE_RE, assigneeAvatars, localDate } from './planning.js';
+import { assigneeAvatars, localDate } from './planning.js';
+import { DONE_RE, pointsSum } from './card-status.js';
 import { NONE, REST, dimensions, peopleOf, groupsOf, place, shares, matcher, followPeople, toDay, fromDay, daySpan, canTake, changesFor } from './card-groups.js';
 
 const DAY = 86400000;
@@ -50,11 +51,6 @@ function move(id, targets, who) {
   });
 }
 
-// Nur Zahlen zählen: T-Shirt-Größen und „?“ lassen sich nicht addieren. Ohne Zahlen gibt es keine Summe.
-function pointsSum(list) {
-  const nums = list.map((c) => Number(String(c.points ?? '').trim().replace(',', '.'))).filter((n, i) => String(list[i].points ?? '').trim() && Number.isFinite(n));
-  return nums.length ? Math.round(nums.reduce((s, n) => s + n, 0) * 100) / 100 : null;
-}
 const pointsBadge = (list) => {
   const sum = pointsSum(list);
   return sum === null ? null : h('span', { class: 'kanban-points', title: T`Summe der Story Points: ${sum.toLocaleString(LOCALE)}` }, `Σ ${sum.toLocaleString(LOCALE)}`);
