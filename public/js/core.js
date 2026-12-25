@@ -3383,7 +3383,8 @@ export function revealFolded(id) {
 // rutschen ergäbe eine falsche Kategorie.
 const NEXT_GAP = 20, NEXT_COLS = 5, NEXT_ROWS = 40;
 const NEXT_CARD_DROP = ['text', 'description', 'key', 'points', 'start', 'due', 'assignee', 'assigneeId', 'coAssignees', 'blockedBy', 'action', 'priority'];
-const NEXT_DROP = ['id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'reactions', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed', 'mindDir', 'mindAuto', 'stack', 'states', 'tapAll', 'back', 'flipped', 'glue', 'anchor'];
+const ONLY_ORIGINAL = ['reactions', 'back', 'flipped']; // galt dem Original, auch bei einer Kopie mit Verbindung
+const NEXT_DROP = [...ONLY_ORIGINAL, 'id', 'text', 'runs', 'locked', 'modLock', 'groupId', 'priv', 'privName', 'anon', 'votes', 'mind', 'link', 'linkTo', 'order', 'kind', 'backdrop', 'statusCol', 'tags', 'ext', 'fileRef', 'approval', 'rotation', 'collapsed', 'mindDir', 'mindAuto', 'stack', 'states', 'tapAll', 'glue', 'anchor'];
 
 function freeSpotNextTo(el) {
   const c = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
@@ -5164,8 +5165,7 @@ function quickConnect(d, w, target) {
   }
   // neues Element in Pfeilrichtung (Klick) oder am Ablagepunkt (Ziehen)
   let copy = { ...clone(src), id: uid(), z: nextZ(), text: '', title: src.type === 'card' ? T('Neue Karte') : src.title, description: '', groupId: undefined, author: app.user.name || '' };
-  delete copy.src;
-  delete copy.collapsed;
+  for (const k of ['src', 'collapsed', ...ONLY_ORIGINAL]) delete copy[k];
   // Gedrehte Quelle: Die neue Form steht gerade neben ihrer Hülle, die Linie sucht sich die Seiten selbst
   const turned = !!rotOf(src);
   delete copy.rotation;

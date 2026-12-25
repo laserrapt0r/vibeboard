@@ -17,8 +17,8 @@ Kubernetes 1.33. They haven't been run on a live cluster yet, so try them in a t
 
 ```bash
 # 1. Build and push the image
-docker build -t registry.example.org/vibeboard:4.56.2 .
-docker push registry.example.org/vibeboard:4.56.2
+docker build -t registry.example.org/vibeboard:4.56.3 .
+docker push registry.example.org/vibeboard:4.56.3
 
 # 2. Adapt: image in kustomization.yaml, PUBLIC_URL in configmap.yaml, host names in ingress.yaml
 
@@ -57,7 +57,8 @@ the policies in `networkpolicy.yaml` don't restrict the app's outgoing traffic.
 
 The app writes a database dump to the `vibeboard-backups` volume before each upgrade. That doesn't replace regular
 backups: schedule `pg_dump` or use your platform's volume snapshots. Keep `credentials-key` from the Secret with them: without
-it, stored passwords for other services can't be read.
+it, stored passwords for other services can't be read. After changing the Secret, restart the app:
+`kubectl -n vibeboard rollout restart deployment/vibeboard`.
 
 ### Restore a backup
 

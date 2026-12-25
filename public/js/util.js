@@ -867,6 +867,14 @@ export function hasRoom(field, added, max) {
 }
 export const tellMax = (max) => toast(T`Zu lang: Hier sind höchstens ${max.toLocaleString(LOCALE)} Zeichen möglich.`, 5000);
 
+/** Passt eine Liste aus einem Eingabefeld? Sonst nennt eine Meldung den Grund, und der Dialog bleibt offen: Gekürzt wird nie still. */
+export function listFits(list, count, chars) {
+  const long = list.find((t) => t.length > chars);
+  if (list.length <= count && !long) return true;
+  toast(long ? T`„${long.slice(0, 40)}…“ ist zu lang: Je Eintrag sind höchstens ${chars} Zeichen möglich.` : T`Zu viele Einträge: ${list.length} statt höchstens ${count}.`, 6000);
+  return false;
+}
+
 /** Länge eines Eingabefelds begrenzen. Anders als mit maxlength wird Eingefügtes nicht still abgeschnitten, sondern mit Hinweis abgelehnt. */
 export function limitField(field, max) {
   // Ein längerer Text aus einem älteren Board darf so lang bleiben, wie er war: Sonst ginge beim Verschieben eines Absatzes der Absatz verloren

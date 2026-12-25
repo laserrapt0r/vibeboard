@@ -67,9 +67,9 @@ async function refresh(id) {
 }
 
 async function rename(id) {
-  const v = await promptDialog(T('Titel der Karte'), T('Titel'), getEl(id)?.title || '');
+  const v = await promptDialog(T('Titel der Karte'), T('Titel'), getEl(id)?.title || '', { max: 300 });
   const el = getEl(id);
-  if (v !== null && el && !isLocked(el) && !app.viewOnly) act(() => updateEl(id, { title: v.trim().slice(0, 300) }));
+  if (v !== null && el && !isLocked(el) && !app.viewOnly) act(() => updateEl(id, { title: v.trim() }));
 }
 
 const openPage = (el) => {

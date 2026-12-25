@@ -252,9 +252,9 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Element" }
     Error:
-      description: Any error. 401 comes with `WWW-Authenticate`, 429 with `Retry-After`.
+      description: Any error. 401 comes with `WWW-Authenticate`, 429 and 503 `restarting` with `Retry-After`.
       headers:
-        Retry-After: { description: "Seconds to wait, only with 429", schema: { type: integer } }
+        Retry-After: { description: "Seconds to wait, only with 429 and 503", schema: { type: integer } }
         WWW-Authenticate: { description: "`Bearer`, only with 401", schema: { type: string } }
       content:
         application/json:
@@ -274,9 +274,9 @@ components:
             code:
               type: string
               description: |
-                400 invalid_request, invalid_field, unknown_field; 401 unauthorized; 403 forbidden, insufficient_scope, api_disabled,
-                moderation_locked, concealed, archived, copy_restricted; 404 not_found; 405 method_not_allowed; 409 conflict, locked (also while a locked review is running), doc_space; 413 too_large (request, or element beyond the limits of a board), too_many_parts;
-                422 upload_rejected; 429 rate_limited, busy; 500 internal
+                400 invalid_request, invalid_field, unknown_field, invalid_idempotency_key; 401 unauthorized; 403 forbidden, insufficient_scope, api_disabled,
+                moderation_locked, concealed, archived, copy_restricted; 404 not_found; 405 method_not_allowed; 408 timeout; 409 conflict, locked (also while a locked review is running), doc_space; 413 too_large (request, or element beyond the limits of a board), too_many_parts;
+                422 upload_rejected, idempotency_key_reused; 429 rate_limited, busy; 500 internal; 503 restarting, internal
               examples: [insufficient_scope]
             message: { type: string, description: For people. Follows Accept-Language. }
             requestId: { type: string, description: Also in the server log }
@@ -354,7 +354,8 @@ components:
     Color:
       type: string
       maxLength: 60
-      description: CSS color such as `#fff9b1`
+      pattern: "^(#[0-9a-fA-F]{3,8}|transparent|none|rgba?\\([0-9.,% ]+\\))$"
+      description: "Hex such as `#fff9b1`, `rgb(…)` or `rgba(…)` with commas, `transparent` or `none`. Color names and other notations are refused."
     Coordinate: { type: number, minimum: -10000000, maximum: 10000000 }
     Length: { type: number, minimum: 1, maximum: 100000 }
     Tags: { type: array, maxItems: 8, items: { type: string, minLength: 1, maxLength: 60 } }
@@ -381,7 +382,7 @@ components:
     Layer:
       type: object
       properties:
-        z: { type: number, description: Higher is in front. New elements go on top. }
+        z: { type: number, minimum: -1000000000, maximum: 1000000000, description: Higher is in front. New elements go on top. }
         locked: { enum: [true, false, text], description: "`text` keeps texts editable" }
         layerId: { type: string, description: "Layer of the board, see `layers` of the board. Missing on the base layer. `null` moves the element there." }
     Box:
@@ -393,7 +394,10 @@ components:
             y: { $ref: "#/components/schemas/Coordinate" }
             width: { $ref: "#/components/schemas/Length" }
             height: { $ref: "#/components/schemas/Length" }
-            link: { type: string, maxLength: 2000, description: "http, https or mailto. Not on table, pen, file and chart. Setting it replaces a link to another element of the board made in the browser." }
+    Linked:
+      type: object
+      properties:
+        link: { type: string, maxLength: 2000, description: "http, https or mailto. Setting it replaces a link to another element of the board made in the browser." }
     TextFormat:
       type: object
       properties:
@@ -432,6 +436,7 @@ components:
     Sticky:
       allOf:
         - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/Linked"
         - $ref: "#/components/schemas/TextFormat"
         - type: object
           properties:
@@ -447,6 +452,7 @@ components:
     Text:
       allOf:
         - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/Linked"
         - $ref: "#/components/schemas/TextFormat"
         - type: object
           properties:
@@ -458,6 +464,7 @@ components:
     Shape:
       allOf:
         - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/Linked"
         - $ref: "#/components/schemas/TextFormat"
         - $ref: "#/components/schemas/Line"
         - type: object
@@ -479,17 +486,19 @@ components:
     Frame:
       allOf:
         - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/Linked"
         - type: object
           properties:
             type: { const: frame }
             title: { type: string, maxLength: 1000 }
             fill: { $ref: "#/components/schemas/Color" }
-            order: { type: number, description: Position when presenting. New frames go last. }
+            order: { type: number, minimum: -1000000, maximum: 1000000, description: Position when presenting. New frames go last. }
             status: { type: string, enum: [draft, review, approved, done, outdated], description: "A label next to the title, without any effect on permissions. `null` removes it." }
             concealed: { type: boolean, readOnly: true, description: Hidden area. Its content is only returned to the owner and facilitators. }
     Card:
       allOf:
         - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/Linked"
         - type: object
           properties:
             type: { const: card }
@@ -514,6 +523,7 @@ components:
     Code:
       allOf:
         - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/Linked"
         - type: object
           properties:
             type: { const: code }
@@ -560,6 +570,7 @@ components:
     Emoji:
       allOf:
         - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/Linked"
         - type: object
           properties:
             type: { const: emoji }
@@ -571,12 +582,13 @@ components:
     Image:
       allOf:
         - $ref: "#/components/schemas/Box"
+        - $ref: "#/components/schemas/Linked"
         - type: object
           properties:
             type: { const: image }
             src: { type: string, description: "Data URL (PNG, JPEG, GIF, WebP or SVG, base64). Only when creating; returned only when reading a single element." }
             name: { type: string, maxLength: 200 }
-            alt: { type: string, description: Alternative text }
+            alt: { type: string, maxLength: 1000, description: Alternative text }
             rotation: { $ref: "#/components/schemas/Rotation" }
             opacity: { $ref: "#/components/schemas/Opacity" }
             borderColor: { $ref: "#/components/schemas/Color" }
@@ -633,7 +645,7 @@ components:
         - type: object
           properties:
             type: { const: file }
-            alt: { type: string, description: Alternative text }
+            alt: { type: string, maxLength: 1000, description: Alternative text }
             name: { type: string, readOnly: true }
             mime: { type: string, readOnly: true }
             size: { type: integer, readOnly: true, description: Bytes }

@@ -85,7 +85,7 @@ All content in the screenshots is sample data.
 | **Code blocks** | Source code with syntax highlighting for 13 languages, line numbers, light or dark scheme, copy button |
 | **Diagram from text** | Enter flowcharts, sequence, state, class and ER diagrams in Mermaid syntax, or sequence, class, activity, state, component and use case diagrams in a subset of PlantUML, with live preview; skipped lines are listed; the result is normal, editable shapes and connectors |
 | **Tables** | Select cells and ranges; copy and paste cells, also with spreadsheet programs; per cell bold, italic, underline, strikethrough, alignment, font size, text and cell color; insert and delete rows/columns anywhere; drag column widths and row heights; keyboard control like a spreadsheet; columns as number, currency, percent, progress bar, date, selection or person, with totals and highlighted cells |
-| **Mind maps** | Select a node, then **Tab** for a child node and **Enter** for a sibling node |
+| **Mind maps** | Select a node, then **Tab** for a child node and **Shift+Enter** for a sibling node; while typing, **Enter** is enough |
 | **Images** | by upload, drag & drop or from the clipboard; large images are scaled down automatically |
 | **Stickers** | Emojis as freely placeable elements, plus colored dots that stick to an element and can be counted |
 | **Flip cards** | Notes with a front and a back; flipping applies to everyone |
@@ -119,7 +119,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **IT and engineering symbols:** Kubernetes (the official icon set, Apache-2.0), about 1,700 IT symbols from IBM Carbon (Apache-2.0) for AI and machine learning, cloud, data, security, development, devices, files, finance and UI controls, plus self-drawn electrical symbols after IEC 60617 and process engineering symbols after ISO 10628 (pumps, vessels, heat exchangers, valves, instruments). Electrical and process symbols keep their drawn size and connectors dock at their terminals.
 - **Custom shape packs:** Admins import SVG files or a ZIP archive, for example the official icon downloads from AWS, Azure or Google Cloud. vibeboard recognises their layout, keeps groups and names, cleans every file on the server and offers the pack to everyone. vibeboard does not ship these vendor icons; their use is subject to the vendor's terms.
 - Working quickly: Tab while typing adds the next note or shape alongside, double-clicking a tool keeps it active, and the shape menu shows recently used shapes. In templates, labels can be edited directly while backgrounds stay locked; retro and brainstorming templates offer their matching flow or timer. Dragging a card into a Kanban column on the board sets its status, and a frame can be deleted together with its content.
-- Command palette (Ctrl+K) for commands, settings, frames, templates and board content; format painter (brush in the context bar, Ctrl+Alt+C/V).
+- Command palette (Ctrl+K) for commands, settings, frames, templates and board content; format painter (brush under *More* in the context bar, Ctrl+Alt+C/V).
 - Formulas in tables: `=SUM(B2:B5)`, `=B2*C2`, and more; click a cell to insert its reference, or use Σ on selected cells.
 - **Pin to the edge of the screen:** chosen elements stay visible as thumbnails while you move around; a click jumps to the original. Only for you, in this browser
 - **Outline:** frames inside frames appear as subsections in the frames panel, with search, filter and multiple selection
@@ -444,12 +444,13 @@ Use the [Helm chart](deploy/helm/README.md) or the manifests in [deploy/kubernet
 
 ## Configuration
 
-Environment variables (with Docker in the `.env`):
+Environment variables (with Docker in the `.env`). ¹ Fixed in the container: with Docker, an entry in the `.env` has no effect, use a
+`docker-compose.override.yml` instead ([example](docs/authentication.md#certificates-from-your-own-ca)):
 
 | Variable | Default | Meaning |
 |----------|----------|-----------|
 | `PORT` | `3000` | HTTP port |
-| `HOST` | `0.0.0.0` | Bind address |
+| `HOST` ¹ | `0.0.0.0` | Bind address |
 | `POSTGRES_PASSWORD` | – (required) | Database password in the Docker setup |
 | `POSTGRES_DB`, `POSTGRES_USER` | `vibeboard` | Database name and user in the Docker setup |
 | `DATABASE_URL` | `postgres://vibeboard:vibeboard@localhost:5432/vibeboard` | Database connection without Docker (alternatively `PGHOST`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGPORT`) |
@@ -457,12 +458,13 @@ Environment variables (with Docker in the `.env`):
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Creates this administrator during initial setup – only if there is no active administrator yet and no account with that address (`ADMIN_USERNAME` is still accepted as the name) |
 | `TRUST_PROXY` | `0` | Reverse proxy in front: `1` (one proxy), `2` … (several in a row) or a list of proxy addresses/networks, e.g. `127.0.0.1, 172.16.0.0/12`. Then evaluates `X-Forwarded-For` and `X-Forwarded-Proto` – see “Real IP addresses” |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | clamd service for the virus scan; empty = no scanner |
+| `CLAMAV_TIMEOUT` | `30000` | Longest wait for the scanner per file in milliseconds |
 | `BLOCKED_NETWORKS` | – | Your own networks with public addresses that link previews, inserting from a web address and webhooks must never reach, comma-separated; private networks are always blocked, for webhooks only while the administration does not allow internal targets (doing so also lifts this list for webhooks) |
 | `CREDENTIALS_KEY` | – | Encrypts the credentials for other services in the database (mail server, LDAP, Keycloak, image search, AI service, Jira and Azure DevOps, webhooks, Nextcloud and WebDAV); at least 32 random characters (`openssl rand -hex 32`). Without it, they are stored in plain text and files from Nextcloud and WebDAV stay off. It isn’t in the database or its backups: keep it separately. See [Encrypted credentials](docs/integrations.md#encrypted-credentials) |
 | `CREDENTIALS_KEY_OLD` | – | Only while changing the key: the previous `CREDENTIALS_KEY` |
 | `OFFICE_CONVERTER_URL` | – | Gotenberg service for Office files, see [integrations](docs/integrations.md) |
-| `KRB5_KTNAME` | `/etc/krb5.keytab` | Keytab for Kerberos, see [sign-in](docs/authentication.md) |
-| `BACKUP_DIR` | `/backups` (Docker) | Directory for backups before database upgrades; empty = no backup |
+| `KRB5_KTNAME` ¹ | `/etc/krb5.keytab` | Keytab for Kerberos, see [sign-in](docs/authentication.md) |
+| `BACKUP_DIR` ¹ | `/backups` (Docker) | Directory for backups before database upgrades; empty = no backup |
 | `BACKUP_KEEP` | `10` | Number of upgrades whose backups are kept |
 | `APP_MEMORY_LIMIT` | `0` | Memory limit for the app container, e.g. `2g` (`0` = none, Docker Compose only). The limits for large requests at the same time follow it. 1 GB is enough for files up to 100 MB, for larger ones 2 GB is better |
 | `DB_MEMORY_LIMIT`, `CLAMAV_MEMORY_LIMIT`, `GOTENBERG_MEMORY_LIMIT` | `0`, `4g`, `3g` | The same for the database, virus scanner and conversion service (Docker Compose only) |
@@ -474,7 +476,7 @@ Environment variables (with Docker in the `.env`):
 | `ALLOW_DOWNGRADE` | `0` | `1` allows an older version to start on a newer database (not recommended) |
 | `LOG_LEVEL` | `info` | Log level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; can be changed at runtime in the administration |
 | `LOG_FORMAT` | `text` | `text` (readable) or `json` (one JSON line per entry, e.g. for Loki, Elasticsearch, Graylog) |
-| `DATA_DIR` | `./data` | Folder with JSON boards of an earlier file-based version for a one-time import |
+| `DATA_DIR` ¹ | `./data` | Folder with JSON boards of an earlier file-based version for a one-time import |
 
 Docker keeps container logs without a size limit unless told otherwise. Set a limit for all containers in `/etc/docker/daemon.json`, or per service in your own `docker-compose.override.yml` (example at the top of `docker-compose.yml`). vibeboard sets nothing here, so a log driver you have already configured stays in place.
 
@@ -756,7 +758,7 @@ The interface, templates, error messages and emails are available in English, Ge
 - Without a database password set, docker-compose does not start.
 - For operation on the internet, a reverse proxy with HTTPS belongs in front (e.g. Caddy, nginx, Traefik). Then set
   `TRUST_PROXY=1` and `PUBLIC_URL`.
-- If you raise the limit for audio and video (25 MB by default) or attachments, the reverse proxy must accept the size too, e.g. nginx with `client_max_body_size 40m;`, as must ClamAV (`StreamMaxLength`, `MaxFileSize`). Walkthroughs with camera picture take about 2.5 MB per minute and up to 88 MB per request: allow `client_max_body_size 100m;` for them, or shorten the longest recording. Uploading them needs a connection of at least 1.3 Mbit/s.
+- The reverse proxy must accept large uploads. **nginx refuses everything over 1 MB unless told otherwise**, so always set `client_max_body_size 40m;` there. If you raise the limit for audio and video (25 MB by default) or attachments, raise this value too, and the limits of ClamAV (`StreamMaxLength`, `MaxFileSize`). Walkthroughs with camera picture take about 2.5 MB per minute and up to 88 MB per request: allow `client_max_body_size 100m;` for them, or shorten the longest recording. Uploading them needs a connection of at least 1.3 Mbit/s.
 
 ### Real IP addresses in the log
 
@@ -943,11 +945,12 @@ public/
 **Real-time:**
 - Each client receives changes via Server-Sent Events (`/api/boards/:id/events`) and sends its own changes
   bundled via POST.
-- If no greeting arrives over the stream within 8 seconds, the client uses long polling
+- If no greeting arrives over the stream within 4 seconds, the client uses long polling
   (`/api/boards/:id/poll`). For testing this can be forced with `?transport=poll`.
 - The server keeps active boards in memory, distributes changes immediately and writes them to the
   database in batches.
-- If two people change the same element at the same time, the last change wins. Tables are reconciled
+- If two people change different properties of the same element at the same time, both changes stay. For the same property, the
+  last change wins. Text typed together is merged, tables are reconciled
   cell by cell, comments via their own operations (the server adds author and time).
 
 ---

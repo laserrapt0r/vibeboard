@@ -936,6 +936,15 @@ async function live({ BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PN
     await db.query(`UPDATE sessions SET expires_at = now() - interval '1 second' WHERE token_hash = $1`, [old]);
     await auth.sweepExpired();
     check(a.ended && !b.ended, 'Verbindung überlebt die abgelaufene Sitzung');
+    // 14 Tage ohne Anfrage: Mit offenem Board gilt die Sitzung als benutzt, sonst verschwindet sie samt Adresse und Browser
+    const unused = hash();
+    await db.query(`INSERT INTO sessions (token_hash, user_id, expires_at, last_seen_at) VALUES ($1, $2, now() + interval '10 days', now() - interval '15 days')`, [unused, uid]);
+    await db.query(`UPDATE sessions SET last_seen_at = now() - interval '15 days' WHERE token_hash = $1`, [good]);
+    const listed = async () => (await auth.listSessions(uid, { headers: {} })).filter((s) => [unused, good].some((h) => h.startsWith(s.id))).length;
+    check((await listed()) === 0, 'Unbenutzte Sitzung steht in der Geräteliste');
+    await auth.sweepExpired();
+    const rest = (await db.query('SELECT token_hash FROM sessions WHERE token_hash = ANY($1)', [[unused, good]])).rows.map((r) => r.token_hash);
+    check(rest.join() === good && !b.ended && (await listed()) === 1, `Unbenutzte Sitzungen: ${rest.length} übrig, Verbindung beendet: ${!!b.ended}`);
     await db.query('DELETE FROM sessions WHERE token_hash = $1', [good]);
     boards.kickUser(id, uid);
     // Rolle aus dem Verzeichnis

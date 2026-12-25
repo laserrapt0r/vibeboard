@@ -129,6 +129,7 @@
   - Geändert in 4.50.0: Unter Aufbewahrung ([REQ-ADMIN-030](10-administration.md)) endet die Frist nicht, und endgültiges Löschen ist nicht möglich. Der Papierkorb zeigt dann keine Restlaufzeit.
   - Geändert in 4.55.7: Lassen sich die letzten Änderungen gerade nicht speichern, bleibt das Board offen, und eine Meldung sagt es. Sonst fehlten sie nach dem Wiederherstellen.
   - Geändert in 4.56.2: Wer ein Board zurückholt, während abgelaufene Boards gelöscht werden oder ein anderes Fenster es endgültig löscht, behält es. War es schon gelöscht, sagt das eine Meldung.
+  - Geändert in 4.56.3: Auch das endgültige Löschen nach Ablauf der Frist und mit dem Konto steht je Board im Sicherheitsprotokoll, mit dem Grund.
 
 ### REQ-BOARD-010 Einladung an Adressen ohne Konto
 - **Seit:** 4.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -143,6 +144,7 @@
   - Geändert in 4.55.1: Eine Einladung gilt nur, solange die einladende Person das Board oder Team verwalten darf und ihr Konto aktiv ist. Das Token steht beim Abrufen der Einladung nicht mehr in der Adresse der Anfrage.
   - Geändert in 4.55.5: Scheitert das Verschicken einer erneuten Einladung, gilt die frühere mit ihrem Link weiter.
   - Geändert in 4.56.2: Mit dem Konto der einladenden Person verschwinden auch ihre Einladungen an Adressen ohne Konto. Frühere räumt der Server auf.
+  - Geändert in 4.56.3: Entstehen Konten nur über einen Anmeldedienst, führt die Einladung zur Anmeldung statt zur geschlossenen Registrierung. Legt auch der Dienst keine Konten an, geht keine Einladung hinaus.
 
 ### REQ-BOARD-011 Gaststufe „Beiträge“
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt

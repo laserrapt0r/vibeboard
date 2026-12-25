@@ -58,6 +58,11 @@ async function replays({ BASE, admin, check, make, db, ownBoard }) {
   const [n1, n2] = [await api(B, 'POST', at, note, 'e-1'), await api(B, 'POST', at, note, 'e-1')];
   check(n1.status === 201 && n2.status === 201 && n1.data.id === n2.data.id && n2.again && (await count()) === 1, `Wiederholung: Element doppelt → ${n1.text} ${n2.text}`);
   check((await api(B, 'POST', at, { ...note, text: 'anders' }, 'e-1')).status === 422, 'Wiederholung: Element mit anderem Inhalt');
+  // Eingeschränktes Kopieren: Lesen geht nicht, die Antwort auf das eigene Anlegen schon, auch bei der Wiederholung
+  await anna.json('PATCH', url, { copyPolicy: 'owner' });
+  const closed = await api(B, 'POST', at, note, 'e-1');
+  check(closed.status === 201 && closed.again && closed.data.id === n1.data.id && (await api(B, 'GET', `${at}/${n1.data.id}`)).status === 403, `Wiederholung: eingeschränktes Kopieren → ${closed.text}`);
+  await anna.json('PATCH', url, { copyPolicy: 'all' });
   await anna.json('PATCH', `${url}/members/${bert.uid}`, { role: 'viewer' });
   check((await api(B, 'POST', at, note, 'e-1')).status === 403, 'Wiederholung: Element trotz entzogenem Schreibrecht');
   await anna.json('DELETE', `${url}/members/${bert.uid}`);

@@ -214,7 +214,8 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 | 403 | `archived` | the board is archived and read-only for everyone. Reading still works |
 | 404 | `not_found` | doesn't exist, or you have no access |
 | 405 | `method_not_allowed` | this address doesn't support the method |
-| 409 | `locked`, `conflict` | the element is locked, or the change wasn't applied |
+| 408 | `timeout` | the request arrived too slowly, see [Limits](#limits) |
+| 409 | `locked`, `conflict` | the element is locked, or the change wasn't applied. `conflict` can also mean that someone changed the same thing at the same moment: try again |
 | 409 | `doc_space` | the documents of this board would exceed 2 million characters together |
 | 413 | `too_large` | more than 1 MB, or 12 MB when creating an element. Also when an element would become larger than a board accepts |
 | 422 | `idempotency_key_reused` | this `Idempotency-Key` belongs to a different request |
@@ -222,6 +223,7 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 | 413 | `too_many_parts` | the JSON consists of too many single values or is nested too deeply |
 | 429 | `rate_limited` | too many requests |
 | 429 | `busy` | the server has no memory to spare right now, nothing was carried out. Try again after `Retry-After` seconds |
+| 503 | `restarting` | the server is restarting, nothing was carried out. Try again after `Retry-After` seconds |
 | 500, 503 | `internal` | an error on the server. If it is temporary, `message` gives the reason |
 
 ## Archived boards
@@ -235,6 +237,8 @@ read-only in the API. `classification` is the name of the confidentiality level 
 - 120 requests per minute and token. Then the API answers `429` with a `Retry-After` header in seconds.
 - 360 requests per minute and person, across all of that person's tokens.
 - 60 requests per minute and IP address with an invalid token. Valid tokens aren't affected.
+- A request has to arrive within 60 seconds. Creating an element may take longer, as long as at least 64 KB per second keep coming. Otherwise the
+  server closes the connection with status `408`, possibly without a JSON body.
 
 ## Use from web pages
 

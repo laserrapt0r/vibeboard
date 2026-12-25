@@ -1,10 +1,11 @@
 // Bilddateien einlesen: verkleinern, und was auf Boards nicht gespeichert wird (BMP, AVIF, HEIC, TIFF), in PNG oder JPEG umrechnen.
 // Das Umrechnen übernimmt der Browser. Kennt er ein Format nicht, gibt es eine Meldung statt eines leeren Bildes.
-import { T } from './i18n.js';
+import { T, LOCALE } from './i18n.js';
 
 const MAX_SIDE = 1800; // größte Kante gespeicherter Bilder in Pixeln
 const MAX_KEEP = 1.5e6; // Kleinere Dateien bleiben, wie sie sind
 const MAX_FILE = 60 * 1024 * 1024;
+const MAX_PLAIN = 5.5 * 1024 * 1024; // GIF und SVG bleiben unverändert. Als Text eingebettet passen sie so noch in ein Element (MAX_ELEMENT_BYTES in lib/sanitize.js)
 const MAX_PIXELS = 100e6; // Entpackt braucht jeder Bildpunkt vier Bytes
 const EXTRA = '.bmp,.avif,.heic,.heif,.tif,.tiff';
 export const IMAGE_ACCEPT = 'image/*,' + EXTRA;
@@ -81,6 +82,8 @@ export function redraw(img, type, box = { x: 0, y: 0, w: 1, h: 1 }) {
 async function read(file) {
   if (file.size > MAX_FILE) throw new Error(T`„${file.name}“ ist zu groß. Bilder dürfen höchstens ${MAX_FILE / 1024 / 1024} MB haben.`);
   const type = storedType(new Uint8Array(await file.slice(0, 12).arrayBuffer()), file);
+  const fixed = type === 'image/gif' || type === 'image/svg+xml';
+  if (fixed && file.size > MAX_PLAIN) throw new Error(T`„${file.name}“ ist zu groß. GIF- und SVG-Dateien dürfen höchstens ${(MAX_PLAIN / 1024 / 1024).toLocaleString(LOCALE)} MB haben.`);
   const url = URL.createObjectURL(type ? new Blob([file], { type }) : file);
   try {
     let img;
@@ -92,7 +95,6 @@ async function read(file) {
     // SVG ohne eigene Größe
     const nw = img.naturalWidth || 300, nh = img.naturalHeight || 150;
     let src, stored = nw;
-    const fixed = type === 'image/gif' || type === 'image/svg+xml';
     if (!type || (!fixed && (nw > MAX_SIDE || nh > MAX_SIDE || file.size > MAX_KEEP))) {
       const kind = type || (/\.(bmp|tiff?)$/i.test(file.name || '') ? 'image/bmp' : file.type || 'image/heic');
       ({ src, width: stored } = redraw(img, kind));

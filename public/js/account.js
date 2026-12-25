@@ -251,7 +251,7 @@ export function openProfileDialog(me, onSaved) {
   h('label', {}, T('E-Mail-Adresse'), email, status), withdraw,
   h('div', {}, h('div', { class: 'label' }, T('Farbe (Cursor & Avatar)')), colorPicker(color, (c) => (color = c))),
   h('label', {}, T('Erscheinungsbild'), scheme, h('span', { class: 'field-hint' }, T('Gilt auf allen Geräten, auf denen du angemeldet bist.'))),
-  h('label', { class: 'check' }, notifyEmail, T('E-Mail bei Erwähnungen, Antworten, zugewiesenen Kommentaren und Retro-Zusammenfassungen')),
+  h('label', { class: 'check' }, notifyEmail, T('Benachrichtigungen auch per E-Mail erhalten')),
   h('span', { class: 'field-hint' }, T('Höchstens eine E-Mail je Board alle zehn Minuten – und nur, wenn du gerade nicht im Board bist. In der Glocke erscheinen die Hinweise immer.')),
   h('label', {}, T('E-Mail zu Änderungen an abonnierten Boards'), changeMail, h('span', { class: 'field-hint' }, T('Ein Board abonnierst du dort unter „Aktivität“ oder „Neuigkeiten“.'))),
   h('label', { class: 'check' }, feedPresence, T('Im Aktivitätsfeed mitzählen, wenn ich gerade auf einem Board bin')),

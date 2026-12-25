@@ -109,6 +109,8 @@
   - Geändert in 4.22.0: Elemente und Kommentare zu lesen gilt als Export. Darf die Person auf dem Board nicht kopieren, antwortet die API mit 403 `copy_restricted`; Board lesen und Ändern bleiben möglich.
   - Geändert in 4.32.0: Der Typ `link` (Karte zu einer Webadresse) lässt sich lesen, anlegen und ändern. Die API ruft die Adresse nicht auf.
   - Geändert in 4.55.2: Beim Anlegen von Boards und Elementen verhindert die Kopfzeile `Idempotency-Key` doppelte Einträge: Eine Wiederholung innerhalb von 24 Stunden liefert das schon Angelegte in seinem heutigen Stand (Kopfzeile `Idempotency-Replayed`) und prüft die Rechte neu. Inzwischen Gelöschtes entsteht nicht neu (404), derselbe Schlüssel mit anderem Inhalt wird abgelehnt (422). Gespeichert werden je Token höchstens 10.000 Schlüssel, nur als Hash und ohne Inhalte.
+  - Geändert in 4.56.3: Eine Wiederholung mit `Idempotency-Key` antwortet auch bei eingeschränktem Kopieren mit 201 und dem angelegten Element, wie die erste Anfrage.
+  - Geändert in 4.56.3: Startet der Server neu, hat auch diese Antwort die zugesagte Form (Code `restarting`, `Retry-After`). Zugleich Geändertes ergibt 409 statt 500. Elemente mit großen Bildern dürfen länger als 60 Sekunden brauchen, solange ein Mindesttempo ankommt. Die Beschreibung nennt alle Codes und Grenzen und sagt `link` und Farben nur so zu, wie der Server sie annimmt.
 
 ### REQ-IO-011 CSV-Export
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

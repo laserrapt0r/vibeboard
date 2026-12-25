@@ -122,6 +122,7 @@
 - **Akzeptanzkriterien:**
   - Verbundene oder ausgewählte Elemente lassen sich von links nach rechts, von oben nach unten oder als Mindmap anordnen. Zyklen stören nicht, gesperrte Elemente bleiben stehen.
   - Frames lassen sich in benannte Bahnen teilen. „In den Bahnen anordnen“ ordnet Spalten nach der Abfolge, jedes Element bleibt in seiner Bahn, der Frame wächst bei Bedarf.
+  - Geändert in 4.56.3: Mehr als 12 Bahnen oder Titel über 80 Zeichen lehnt der Dialog mit einer Meldung ab, statt zu kürzen.
 
 ### REQ-EDIT-010 Position fixieren
 - **Seit:** 4.8.0 · **Priorität:** Soll · **Status:** umgesetzt

@@ -1,6 +1,6 @@
 // Werkzeuge am ausgewählten Element: automatisch anordnen, Swimlanes, Diagramme aus Tabellen, Bilder zuschneiden, Skizzen zu Formen
 import { T } from './i18n.js';
-import { h, toast, modal } from './util.js';
+import { h, toast, modal, listFits } from './util.js';
 import { app, getEl, act, updateEl, setEl, deleteEls, addElements, makeElement, bounds, selectedEls, frameChildren, setSelection, isFolded, isLocked, foldedBelow, translated, mindState, mindArrange } from './core.js';
 import { menu } from './menu.js';
 import { buildCtx } from './ui.js';
@@ -101,7 +101,8 @@ function editLanes(frame) {
   const text = h('textarea', { rows: 5 }, (frame.lanes || []).map((l) => l.title).join('\n'));
   const form = h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
-    const titles = text.value.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 12);
+    const titles = text.value.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (!listFits(titles, 12, 80)) return;
     act(() => updateEl(frame.id, { lanes: titles.length ? titles.map((title) => ({ title })) : undefined }));
     m.close();
     buildCtx();

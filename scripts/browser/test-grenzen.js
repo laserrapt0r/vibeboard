@@ -173,9 +173,12 @@ const core = (p, fn, ...a) => p.evaluate(`import('/js/core.js').then((c) => (${f
   await core(p, (c) => c.app.emit('editBack', 'weg2'));
   await until(p, 'Dialog der Rückseite', () => document.activeElement?.dataset.key === 'back');
   await p.keyboard.sendCharacter(typed);
-  await core(p, (c) => c.applyRemoteOp({ op: 'delete', id: 'weg2' }));
   await forget();
-  await p.evaluate(() => document.querySelector('.modal button[type=submit]').click());
+  // In einem Schritt: Auf dem Server gibt es das Element noch, ein Abgleich dazwischen brächte es zurück
+  await core(p, (c) => {
+    c.applyRemoteOp({ op: 'delete', id: 'weg2' });
+    document.querySelector('.modal button[type=submit]').click();
+  });
   await said('Übernehmen nennt den Grund', 'Dieses Element gibt es nicht mehr');
   ok(await p.evaluate((typed) => document.querySelector('.modal [data-key=back]')?.value === typed, typed), 'und der Dialog behält den Text');
   await p.keyboard.press('Escape');

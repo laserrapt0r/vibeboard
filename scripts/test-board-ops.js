@@ -747,6 +747,18 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.ok(b.elements.get('p1').borderWidth === 40 && !('radius' in b.elements.get('p1')) && b.elements.get('p1').src === pic.src, 'Feldänderung wird ebenso geprüft');
 
     const E = require('../lib/api-elements');
+    // Die Beschreibung sagt „link“ nur dort zu, wo der Server es annimmt
+    const yaml = require('fs').readFileSync(require('path').join(__dirname, '../docs/openapi.yaml'), 'utf8').split(/^(?=    [A-Z]\w+:$)/m);
+    for (const type of E.TYPES) {
+      const block = yaml.find((x) => x.includes(`type: { const: ${type} }`));
+      let takes = true;
+      try {
+        E.forPatch({ id: 'a', type }, { link: 'https://example.org' });
+      } catch {
+        takes = false;
+      }
+      assert.strictEqual(!!block?.includes('schemas/Linked"'), takes, `openapi.yaml: link bei ${type}`);
+    }
     const made = E.forCreate({ type: 'image', x: 0, y: 0, src: pic.src, borderColor: '#00ff00', borderWidth: 3, borderOpacity: 0.4, cornerRadius: 9, mask: 'circle' });
     assert.ok(made.radius === 9 && made.mask === 'circle' && made.borderWidth === 3);
     const out = E.toApi({ ...made, id: 'p1', origW: 900 });

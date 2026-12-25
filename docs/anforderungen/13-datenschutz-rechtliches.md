@@ -17,13 +17,15 @@
   - Geändert in 3.7.0: Die Vorlage der Datenschutzerklärung enthält Abschnitte zu Aktivitätsverlauf, Kommentaren und Benachrichtigungen, Teams und Ordnern, Aufzeichnungen (mit Einwilligung für Tonaufnahmen) und Gastzugang.
   - Geändert in 4.55.0: Der Abschnitt zu Aufzeichnungen beschreibt auch Kamerabild und Kürzen.
   - Geändert in 4.56.1: Nummerierte Punkte zeigen ihre geschriebene Nummer, auch wenn Text dazwischen steht. Ein Absatz, der mit einem Datum beginnt, behält dessen Tag.
+  - Geändert in 4.56.3: Die Vorlage der Datenschutzerklärung nennt auch die kurzlebigen Cookies während der Anmeldung sowie Sprache, zuletzt benutzte Vorlagen und Einstellungen im Profil.
 
 ### REQ-LEGAL-002 Datensparsamkeit
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
 - **Akzeptanzkriterien:**
   - Keine Tracking- oder Analysedienste, keine Ressourcen von Drittanbietern (Schriften, Skripte, CDNs).
-  - Ausgehende Verbindungen nur zum konfigurierten Mailserver, zum Virenscanner und – falls aktiviert – zur Pwned-Passwords-API (nur 5 Zeichen eines Hashs).
-  - Im Browser werden nur Ansichtseinstellungen im `localStorage` gespeichert; einziges Cookie ist das technisch notwendige Sitzungs-Cookie.
+  - Ausgehende Verbindungen nur zu Diensten, die die Administration einrichtet oder einschaltet: Mailserver, Virenscanner, Pwned-Passwords-API (nur 5 Zeichen eines Hashs), Anmeldedienste, Webhooks, Linkvorschau und Einfügen über Webadressen, Bildsuche, KI-Dienst, Nextcloud und WebDAV, Ticketsysteme, Office-Umwandlung.
+  - Im Browser werden nur Ansichtseinstellungen im `localStorage` gespeichert. Cookies sind ausschließlich technisch notwendig: das der Sitzung und während der Anmeldung kurzlebige für den zweiten Faktor und den Anmeldedienst.
+  - Geändert in 4.56.3: Verbindungen und Cookies sind vollständig aufgezählt.
 
 ### REQ-LEGAL-003 Speicherfristen
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt

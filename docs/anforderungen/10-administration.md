@@ -68,6 +68,7 @@
   - Geändert in 4.55.1: Die Zwei-Faktor-Pflicht gilt nicht nur für die Verwaltung, sondern für alle Vorrechte: fremde Boards, Teams, Arbeitsbereiche und Zugriffstokens. Bis zum Einrichten arbeitet die Person mit dem, was ihr gehört oder freigegeben ist, und wird im Konto darauf hingewiesen. Das Einrichten ist immer möglich, auch mit dem Notzugang. Offene Verbindungen betroffener Konten bauen sich beim Einschalten neu auf. Was sie nur kraft dieser Vorrechte für fremde Boards und Teams angelegt haben (Displays, Einladungen, Einladungslinks, Webhooks), endet oder ruht, auch beim Upgrade einer Installation mit schon eingeschalteter Pflicht. Ein rein externes Konto braucht den Faktor nur dann nicht, wenn es ausschließlich mit Keycloak, SAML oder Kerberos verknüpft ist; bei Zugriffstokens zählt dafür jede Verknüpfung, auch LDAP.
   - Geändert in 4.55.5: Ungültige Einträge in den Domainlisten (etwa mit Platzhalter) werden beim Speichern mit Meldung abgelehnt statt weggelassen. Domains mit Umlauten werden in die Schreibweise der Mailadressen umgesetzt.
   - Geändert in 4.55.7: Die eigene Zwei-Faktor-Anmeldung ist nur beim Einschalten der Pflicht nötig, nicht für jede spätere Änderung an den Sicherheitseinstellungen.
+  - Geändert in 4.56.3: Der Text zur Liste erlaubter Domains nennt, wofür sie gilt: Registrierung, Einladungen und Änderungen der Adresse, nicht für Konten aus Anmeldediensten, SCIM oder von der Administration.
 
 ### REQ-ADMIN-006 Mailserver
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -102,6 +103,7 @@
   - Suche nach Benutzer oder IP, Filter nach Ereignis, Nachladen älterer Einträge.
   - Aufbewahrung 12 Monate.
   - Geändert in 4.36.0: Dazu kommen Abmeldungen wegen Untätigkeit, Zuordnungen von Domains zu Teams, Einladungslinks für Teams und Beitritte darüber.
+  - Geändert in 4.56.3: Dazu kommt das erneute Verschicken der Bestätigungsmail durch die Administration.
 
 ### REQ-ADMIN-009 Rechtstexte
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -126,6 +128,7 @@
   - Geändert in 4.37.0: Dazu kommt „Bilder und Dateien über eine Webadresse einfügen“ (Standard: aus), siehe [REQ-ADMIN-023](#req-admin-023-einfügen-über-webadressen-freigeben).
   - Geändert in 4.40.0: Dazu kommen „Vorlagenlinks“ (Standard: aus), siehe [REQ-TPL-013](06-vorlagen.md).
   - Geändert in 4.47.0: Dazu kommen Ton und Video (Standard: an, bis 25 MB), siehe [REQ-ELEM-049](02-elemente.md), und Sprachnachrichten in Kommentaren (Standard: aus), siehe [REQ-COLLAB-034](04-zusammenarbeit.md).
+  - Geändert in 4.56.3: Der Schalter für E-Mails sagt, dass er für alle Benachrichtigungen gilt, und zählt sie auf.
 
 ### REQ-ADMIN-011 Anmeldung
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt

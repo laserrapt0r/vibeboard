@@ -97,6 +97,7 @@
   - Geändert in 4.55.5: Stimmen andere ab, bleibt der Tastaturfokus im Umfrage-Panel, wo er ist.
   - Geändert in 4.56.1: Der Mittelwert wird kaufmännisch gerundet (1,45 ergibt 1,5).
   - Geändert in 4.56.1: Der Verlauf enthält die neuesten 500 Umfragen einer Serie.
+  - Geändert in 4.56.3: Zu viele Antworten (mehr als 8), zu viele Themen (mehr als 12) und Zeilen über 80 Zeichen nennt eine Meldung, der Dialog bleibt offen. Bisher fehlte der Rest still.
 
 ### REQ-MOD-009 Zufallsauswahl und Redereihenfolge
 - **Seit:** 4.1.0 · **Priorität:** Kann · **Status:** umgesetzt

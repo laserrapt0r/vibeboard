@@ -4,6 +4,31 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.3] – 2026-12-25
+
+Ergebnis einer Suche nach Stellen, an denen Anleitung, Anforderung oder Oberfläche etwas anderes sagen, als die Anwendung tut.
+
+### Beim Aktualisieren beachten
+- **nginx als Reverse-Proxy:** Ohne `client_max_body_size` lehnt nginx alles über 1 MB ab. Die README nennt die Angabe jetzt als immer nötig.
+- **Datenschutzerklärung:** Die Vorlage nennt zusätzlich kurzlebige Cookies während der Anmeldung und Einstellungen im Profil. Einen schon gespeicherten Text ändert das Update nicht.
+
+### Geändert
+- GIF- und SVG-Dateien dürfen höchstens 5,5 MB haben. Größere nennt eine Meldung, bisher verschwanden sie still.
+- Zu viele oder zu lange Einträge bei Umfragen, Swimlanes und Schlagwörtern nennt eine Meldung, statt dass der Rest fehlt.
+- Helm: Ein geänderter Schlüssel für Zugangsdaten startet die Anwendung neu. Bisher wirkte er erst später, und wer den alten schon entfernt hatte, musste Zugangsdaten neu eintragen.
+- `CLAMAV_TIMEOUT` wirkt auch mit Docker Compose.
+
+### Behoben
+- **Sitzungen:** Nach 14 Tagen ohne Aktivität werden sie gelöscht, wie zugesagt. Bisher blieben sie unbenutzbar bis zum 30. Tag gespeichert und standen in der Geräteliste.
+- **Einladungen:** Entstehen Konten nur über einen Anmeldedienst, führt die E-Mail zur Anmeldung statt zur geschlossenen Registrierung.
+- **Sicherheitsprotokoll:** Es nennt auch Boards, die nach Ablauf der Frist oder mit einem Konto endgültig gelöscht wurden, und erneut verschickte Bestätigungsmails.
+- **Retro-Zusammenfassung:** Die E-Mail erreicht alle Beteiligten, bisher höchstens 200.
+- **Öffentliche API:** Eine Wiederholung mit `Idempotency-Key` gelingt auch bei eingeschränktem Kopieren. Beim Neustart des Servers stimmt die Form der Antwort, gleichzeitige Änderungen ergeben 409, und große Bilder dürfen über langsame Leitungen länger brauchen.
+- Gliederung und Befehlssuche nennen alle Überschriften, bisher höchstens 60.
+- Kopien mit Verbindung übernehmen weder Reaktionen noch die Rückseite einer Wendekarte.
+- Ein `DB_STATEMENT_TIMEOUT` mit Einheit (`10m`) schaltet die Grenze nicht mehr ab.
+- Texte in der Administration, Beschreibung der API und Anleitungen sagen, was tatsächlich gilt: erlaubte Domains, Schalter für E-Mails, Codes und Grenzen, eigene Zertifikate, Schlüsselwechsel.
+
 ## [4.56.2] – 2026-12-25
 
 Ergebnis einer Suche nach Fehlern im Lebensweg der Daten: Sichern, Zurückspielen, Kopieren, Löschen und Aufbewahren.

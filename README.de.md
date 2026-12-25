@@ -448,12 +448,13 @@ Es gibt ein [Helm-Chart](deploy/helm/README.md) und Manifeste unter [deploy/kube
 
 ## Konfiguration
 
-Umgebungsvariablen (bei Docker in der `.env`):
+Umgebungsvariablen (bei Docker in der `.env`). ¹ Im Container fest vorgegeben: Mit Docker wirkt ein Eintrag in der `.env` nicht, dafür gibt
+es die `docker-compose.override.yml` ([Beispiel](docs/authentication.md#certificates-from-your-own-ca)):
 
 | Variable | Standard | Bedeutung |
 |----------|----------|-----------|
 | `PORT` | `3000` | HTTP-Port |
-| `HOST` | `0.0.0.0` | Bind-Adresse |
+| `HOST` ¹ | `0.0.0.0` | Bind-Adresse |
 | `POSTGRES_PASSWORD` | – (Pflicht) | Kennwort der Datenbank im Docker-Setup |
 | `POSTGRES_DB`, `POSTGRES_USER` | `vibeboard` | Name und Benutzer der Datenbank im Docker-Setup |
 | `DATABASE_URL` | `postgres://vibeboard:vibeboard@localhost:5432/vibeboard` | Datenbankverbindung ohne Docker (alternativ `PGHOST`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`, `PGPORT`) |
@@ -461,10 +462,13 @@ Umgebungsvariablen (bei Docker in der `.env`):
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | – | Legt bei der Ersteinrichtung diesen Administrator an – nur, wenn es noch keinen aktiven Administrator und kein Konto mit der Adresse gibt (`ADMIN_USERNAME` wird als Name weiter akzeptiert) |
 | `TRUST_PROXY` | `0` | Reverse-Proxy davor: `1` (ein Proxy), `2` … (mehrere hintereinander) oder eine Liste der Proxy-Adressen/Netze, z. B. `127.0.0.1, 172.16.0.0/12`. Wertet dann `X-Forwarded-For` und `X-Forwarded-Proto` aus – siehe „Echte IP-Adressen“ |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | `clamav`, `3310` (Docker) | clamd-Dienst für den Virenscan; leer = kein Scanner |
+| `CLAMAV_TIMEOUT` | `30000` | Längste Wartezeit auf den Scanner je Datei in Millisekunden |
 | `BLOCKED_NETWORKS` | – | Eigene Netze mit öffentlichen Adressen, die Linkvorschau, Einfügen über Webadressen und Webhooks nie aufrufen dürfen, durch Komma getrennt; private Netze sind immer gesperrt, für Webhooks nur, solange die Administration interne Ziele nicht erlaubt (damit gilt auch diese Liste für Webhooks nicht) |
 | `CREDENTIALS_KEY` | – | Verschlüsselt die Zugangsdaten zu anderen Diensten in der Datenbank (Mailserver, LDAP, Keycloak, Bildsuche, KI-Dienst, Jira und Azure DevOps, Webhooks, Nextcloud und WebDAV); mindestens 32 zufällige Zeichen (`openssl rand -hex 32`). Ohne ihn liegen sie im Klartext, und Dateien aus Nextcloud und WebDAV bleiben aus. Er steht weder in der Datenbank noch in ihren Sicherungen: getrennt aufbewahren. Siehe [Encrypted credentials](docs/integrations.md#encrypted-credentials) (englisch) |
 | `CREDENTIALS_KEY_OLD` | – | Nur beim Wechsel des Schlüssels: der bisherige `CREDENTIALS_KEY` |
-| `BACKUP_DIR` | `/backups` (Docker) | Verzeichnis für Sicherungen vor Datenbank-Upgrades; leer = keine Sicherung |
+| `OFFICE_CONVERTER_URL` | – | Gotenberg-Dienst für Office-Dateien, siehe [Integrationen](docs/integrations.md) |
+| `KRB5_KTNAME` ¹ | `/etc/krb5.keytab` | Keytab für Kerberos, siehe [Anmeldung](docs/authentication.md) |
+| `BACKUP_DIR` ¹ | `/backups` (Docker) | Verzeichnis für Sicherungen vor Datenbank-Upgrades; leer = keine Sicherung |
 | `BACKUP_KEEP` | `10` | Für wie viele Upgrades die Sicherungen aufbewahrt werden |
 | `APP_MEMORY_LIMIT` | `0` | Obergrenze für den Arbeitsspeicher des App-Containers, z. B. `2g` (`0` = keine, nur Docker Compose). Danach richten sich auch die Grenzen für gleichzeitige große Anfragen. 1 GB genügt für Dateien bis 100 MB, für größere besser 2 GB |
 | `DB_MEMORY_LIMIT`, `CLAMAV_MEMORY_LIMIT`, `GOTENBERG_MEMORY_LIMIT` | `0`, `4g`, `3g` | Dasselbe für Datenbank, Virenscanner und Umwandlungsdienst (nur Docker Compose) |
@@ -476,7 +480,7 @@ Umgebungsvariablen (bei Docker in der `.env`):
 | `ALLOW_DOWNGRADE` | `0` | `1` erlaubt den Start einer älteren Version auf einer neueren Datenbank (nicht empfohlen) |
 | `LOG_LEVEL` | `info` | Protokollstufe: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `silent`; in der Administration zur Laufzeit änderbar |
 | `LOG_FORMAT` | `text` | `text` (lesbar) oder `json` (eine JSON-Zeile je Eintrag, z. B. für Loki, Elasticsearch, Graylog) |
-| `DATA_DIR` | `./data` | Ordner mit JSON-Boards einer früheren dateibasierten Version für einen einmaligen Import |
+| `DATA_DIR` ¹ | `./data` | Ordner mit JSON-Boards einer früheren dateibasierten Version für einen einmaligen Import |
 
 Docker begrenzt die Protokolle der Container ohne eigene Einstellung nicht. Eine Grenze lässt sich für alle Container in `/etc/docker/daemon.json` setzen oder je Dienst in einer eigenen `docker-compose.override.yml` (Beispiel am Anfang von `docker-compose.yml`). vibeboard gibt hier nichts vor, ein schon eingestellter Protokolltreiber bleibt also in Kraft.
 
@@ -541,10 +545,9 @@ Neben lokalen Konten kann vibeboard **Keycloak**, **SAML**, **LDAP/Active Direct
 - **Kommentierende** dürfen zusätzlich kommentieren, Kommentare zuweisen und erledigen sowie Rundgänge aufzeichnen.
 - Gilt eine Rolle aus mehreren Quellen (Mitgliedschaft, Team, Arbeitsbereich, Link), zählt die höchste. Rechteänderungen wirken sofort.
 - **Gäste** sehen ausschließlich das Board ihres Links – keine Startseite, keine anderen Boards, keine Profil- oder
-  Teamfunktionen. Mit Ablauf oder Sperre des Links werden ihre Zugänge gelöscht; ihre Beiträge bleiben mit Namen
+  Teamfunktionen. Mit Ablauf oder Sperre des Links werden ihre Zugänge gelöscht; ihre Beiträge bleiben mit Namen erhalten.
 - **Gäste mit „Beiträge“** (standardmäßig aus) dürfen zusätzlich Notizen anlegen und eigene Notizen bearbeiten, verschieben
   und löschen, bis zu einer festgelegten Zahl je Gast. Alles andere bleibt für sie unveränderlich. Was einem Gast gehört, entscheidet der Server.
-  erhalten.
 - **Administratoren** haben Zugriff auf alle Boards.
 
 ## Administration
@@ -761,7 +764,7 @@ Die Oberfläche, die Vorlagen, Fehlermeldungen und E-Mails gibt es auf Englisch,
 - Ohne gesetztes Datenbank-Kennwort startet docker-compose nicht.
 - Für den Betrieb im Internet gehört ein Reverse-Proxy mit HTTPS davor (z. B. Caddy, nginx, Traefik). Setze dann
   `TRUST_PROXY=1` und `PUBLIC_URL`.
-- Erhöhst du die Grenze für Ton und Video (Standard 25 MB) oder Dateianhänge, muss auch der Reverse-Proxy die Größe zulassen, etwa nginx mit `client_max_body_size 40m;`, und ebenso ClamAV (`StreamMaxLength`, `MaxFileSize`). Rundgänge mit Kamerabild brauchen etwa 2,5 MB je Minute und bis zu 88 MB je Anfrage: Erlaube dafür `client_max_body_size 100m;` oder verkürze die Höchstdauer der Aufzeichnungen. Zum Hochladen braucht es eine Verbindung mit mindestens 1,3 Mbit/s.
+- Der Reverse-Proxy muss große Uploads zulassen. **nginx lehnt ohne Angabe alles über 1 MB ab**, setze dort also immer `client_max_body_size 40m;`. Erhöhst du die Grenze für Ton und Video (Standard 25 MB) oder Dateianhänge, erhöhe auch diesen Wert und die Grenzen von ClamAV (`StreamMaxLength`, `MaxFileSize`). Rundgänge mit Kamerabild brauchen etwa 2,5 MB je Minute und bis zu 88 MB je Anfrage: Erlaube dafür `client_max_body_size 100m;` oder verkürze die Höchstdauer der Aufzeichnungen. Zum Hochladen braucht es eine Verbindung mit mindestens 1,3 Mbit/s.
 
 ### Echte IP-Adressen im Protokoll
 
@@ -948,11 +951,12 @@ public/
 **Echtzeit:**
 - Jeder Client empfängt Änderungen über Server-Sent Events (`/api/boards/:id/events`) und sendet eigene Änderungen
   gebündelt per POST.
-- Kommt über den Stream innerhalb von 8 Sekunden keine Begrüßung an, nutzt der Client Long-Polling
+- Kommt über den Stream innerhalb von 4 Sekunden keine Begrüßung an, nutzt der Client Long-Polling
   (`/api/boards/:id/poll`). Zum Testen lässt sich das mit `?transport=poll` erzwingen.
 - Der Server hält aktive Boards im Arbeitsspeicher, verteilt Änderungen sofort und schreibt sie gesammelt in die
   Datenbank.
-- Ändern zwei Personen gleichzeitig dasselbe Element, gewinnt die letzte Änderung. Tabellen werden zellgenau
+- Ändern zwei Personen gleichzeitig verschiedene Eigenschaften desselben Elements, bleiben beide Änderungen. Bei derselben
+  Eigenschaft gewinnt die letzte. Gemeinsam getippter Text wird zusammengeführt, Tabellen werden zellgenau
   abgeglichen, Kommentare über eigene Operationen (der Server ergänzt Autor und Zeitpunkt).
 
 ---
