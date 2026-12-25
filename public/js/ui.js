@@ -2159,7 +2159,7 @@ async function exportPng(selection = false) {
     download(safeName(app.name) + '.png', url);
     toast(T('PNG exportiert') + gapNote());
   } catch (e) {
-    toast(T('Export fehlgeschlagen: ') + e.message);
+    exportFailed(e);
   }
 }
 
@@ -2171,7 +2171,7 @@ async function exportSvg() {
     download(safeName(app.name) + '.svg', new Blob([svgString(els, { look: exportLook(), board: boardBackground(app.session) })], { type: 'image/svg+xml' }));
     toast(T('SVG exportiert') + gapNote());
   } catch (e) {
-    toast(T('Export fehlgeschlagen: ') + e.message);
+    exportFailed(e);
   }
 }
 
@@ -2195,7 +2195,7 @@ async function exportJson() {
     }
     if (!(await showGaps(T('JSON-Datei exportiert'), T('Die Datei enthält alle Elemente, die du siehst, aber nicht:'), gaps))) toast(T('JSON-Datei exportiert'));
   } catch (e) {
-    toast(T('Export fehlgeschlagen: ') + e.message);
+    exportFailed(e);
   }
 }
 
@@ -2228,6 +2228,11 @@ const gapNote = () => {
   const n = takeMissing();
   return n ? T` · Nicht darstellbar und darum ausgelassen: ${n}` : '';
 };
+// Was dabei fehlte, gehört nicht zur nächsten Ausgabe
+const exportFailed = (e) => {
+  takeMissing();
+  toast(T('Export fehlgeschlagen: ') + e.message);
+};
 const offNote = (n) => (!n ? '' : n === 1 ? T(' (1 ausgeblendete Folie ausgelassen)') : T` (${n} ausgeblendete Folien ausgelassen)`);
 const ALL_OFF = T('Alle Folien sind ausgeblendet. Einblenden lassen sie sich im Panel „Frames“ und im Kontextmenü.');
 
@@ -2253,7 +2258,7 @@ async function exportPdf() {
     download(safeName(app.name) + '.pdf', file);
     toast((pages.length === 1 ? T('PDF mit 1 Seite exportiert') : T`PDF mit ${pages.length} Seiten exportiert`) + offNote(open.off) + gapNote());
   } catch (e) {
-    toast(T('Export fehlgeschlagen: ') + e.message);
+    exportFailed(e);
   }
 }
 
@@ -2285,7 +2290,7 @@ async function exportFrames(kind) {
     }
     return toast((pages.length === 1 ? T('PNG exportiert') : T`${pages.length} PNG-Dateien exportiert`) + gapNote());
   } catch (e) {
-    return toast(T('Export fehlgeschlagen: ') + e.message);
+    return exportFailed(e);
   }
 }
 
@@ -2317,7 +2322,7 @@ function exportCsv(selection = false) {
     download(safeName(app.name) + '.csv', new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     toast(count === 1 ? T('CSV-Datei mit 1 Zeile exportiert') : T`CSV-Datei mit ${count} Zeilen exportiert`);
   } catch (e) {
-    toast(T('Export fehlgeschlagen: ') + e.message);
+    exportFailed(e);
   }
 }
 
@@ -2328,7 +2333,7 @@ function exportTableCsv(id) {
     download(safeName(`${app.name}_${T('Tabelle')}`) + '.csv', new Blob([tableCsv(el)], { type: 'text/csv;charset=utf-8' }));
     toast(T('Tabelle als CSV exportiert'));
   } catch (e) {
-    toast(T('Export fehlgeschlagen: ') + e.message);
+    exportFailed(e);
   }
 }
 
@@ -2348,6 +2353,7 @@ async function copyAsImage() {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
     toast(T('Als Bild kopiert') + gapNote());
   } catch {
+    takeMissing();
     if (failed) toast(T('Kopieren nicht möglich: ') + failed.message, 5000);
     else toast(T('Der Browser hat das Kopieren nicht erlaubt.'), 7000, asFile);
   }
@@ -2438,6 +2444,7 @@ async function printPdf() {
     const gap = gapNote();
     if (gap) toast(T('PDF drucken') + gap, 5000);
   } catch (e) {
+    takeMissing();
     toast(e.message);
   }
 }
@@ -2474,9 +2481,9 @@ async function exportPptx() {
       : [{ bounds: unionRect(all.map(bounds)), elements: sortForRender(all), board: boardBackground(app.session) }];
     if (!all.length) return toast(T('Nichts zu exportieren'));
     download(safeName(app.name) + '.pptx', await buildPptx(slides, getEl));
-    toast(slides.length === 1 ? T('1 Folie exportiert') : T`${slides.length} Folien exportiert`);
+    toast((slides.length === 1 ? T('1 Folie exportiert') : T`${slides.length} Folien exportiert`) + gapNote());
   } catch (e) {
-    toast(T('Export fehlgeschlagen: ') + e.message);
+    exportFailed(e);
   }
 }
 
@@ -2491,7 +2498,7 @@ async function exportVsdx() {
     download(safeName(app.name) + '.vsdx', blob);
     toast(!missing ? T('Visio-Datei erstellt') : missing === 1 ? T('Visio-Datei erstellt, 1 Element ließ sich nicht übernehmen') : T`Visio-Datei erstellt, ${missing} Elemente ließen sich nicht übernehmen`, 4000);
   } catch (e) {
-    toast(T('Export fehlgeschlagen: ') + e.message);
+    exportFailed(e);
   }
 }
 

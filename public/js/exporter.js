@@ -33,6 +33,7 @@ export function takeMissing() {
   gaps.clear();
   return n;
 }
+export const noteMissing = (id) => gaps.add(id);
 function draw(elements, opts) {
   const r = renderSvgDocument(elements, opts);
   r.missing.forEach((id) => gaps.add(id));
