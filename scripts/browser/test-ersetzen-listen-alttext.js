@@ -288,6 +288,17 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9A
   await idle(A, B);
   await wait(500);
   ok((await get(B, 't2')).text === edVal, 'Liste kommt als Klartext bei anderen an', (await get(B, 't2')).text);
+  // Rückgängig in der Liste markiert nichts: Sonst überschriebe der nächste Buchstabe die ganze Liste
+  await A.evaluate(async () => (await import('/js/core.js')).startEdit('t2', { selectAll: false }));
+  await A.keyboard.press('Tab');
+  await A.keyboard.down('Control');
+  await A.keyboard.press('KeyZ');
+  await A.keyboard.up('Control');
+  await A.keyboard.type('x');
+  const undone = await ev(A, () => document.getElementById('editor').value);
+  ok(undone.startsWith('• Eins\n  ◦ Zwei') && undone.includes('x'), 'Strg+Z nach dem Einrücken lässt die Liste stehen', undone);
+  await A.keyboard.press('Backspace');
+  await A.keyboard.press('Escape');
   // Mitten in der Liste: Enter fügt einen Punkt ein und nummeriert die folgenden neu
   await ev(A, async () => {
     const c = await import('/js/core.js');

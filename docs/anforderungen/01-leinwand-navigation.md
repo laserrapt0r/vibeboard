@@ -19,6 +19,7 @@
   - Geändert in 4.17.0: Das Mausrad zoomt immer, das Wischen auf dem Trackpad verschiebt weiter. In den Ansichtseinstellungen lässt sich das Rad aufs Verschieben umstellen.
   - Strg+0 setzt auf 100 %, Umschalt+1 zeigt alle Inhalte, Umschalt+2 die Auswahl.
   - Die Zoomstufe wird in der Zoomleiste angezeigt und ist dort über ein Menü wählbar.
+  - Geändert in 4.56.10: Strg + Mausrad zoomt auch über der Kontextleiste und der Minikarte das Board statt der ganzen Seite. Das Aufziehen auf dem Trackpad zoomt auch in Safari das Board, und ein Mausrad, das ganze Seiten meldet, bewegt eine Seite weit.
 
 ### REQ-CANVAS-003 Verschieben der Ansicht
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt

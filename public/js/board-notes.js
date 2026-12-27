@@ -85,6 +85,7 @@ field.addEventListener('keydown', (e) => {
 });
 // Formatierung aus der Zwischenablage kommt mit, den Text allein fügt das Feld selbst ein
 field.addEventListener('paste', (e) => {
+  if (document.activeElement !== field) return; // Firefox meldet es auch dem verlassenen Feld
   const text = e.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
   const runs = text ? runsFromClipboard(e.clipboardData, text) : [];
   if (!runs.length) return;
@@ -196,6 +197,7 @@ function linkWeb() {
   } },
   h('label', {}, T('Adresse (leer lassen zum Entfernen)'), address),
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => dialog.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('OK')))));
+  address.select();
   return undefined;
 }
 

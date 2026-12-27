@@ -15,6 +15,7 @@
   - Die Erzeugung läuft über den Druckdialog des Browsers und verletzt die Content-Security-Policy nicht.
   - Geändert in 4.16.0: Der Menüpunkt heißt „PDF drucken (Text markierbar)“. Die Seiten gehen als Vektorgrafik in den Druck, so bleibt der Text im Ergebnis markierbar. Die PDF-Datei ohne Druckdialog beschreibt [REQ-IO-009](#req-io-009-pdf-datei).
   - Geändert in 4.16.0: Eine Druckseite enthält nur die Bilder, die auf ihr liegen. Der Druckdialog öffnet sich, wenn die Bilder geladen sind, spätestens nach 30 Sekunden.
+  - Geändert in 4.56.10: Auch in Firefox gibt es je Folie genau eine Seite, ohne leere Seite dahinter.
 
 ### REQ-IO-003 JSON-Backup und Import
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt

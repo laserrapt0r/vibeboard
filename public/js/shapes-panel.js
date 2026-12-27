@@ -1,6 +1,6 @@
 // Seitenpanel „Alle Formen“: Suche, Pakete, Vorschau, Ablegen per Ziehen und die persönliche Paketauswahl
 import { T, LANG } from './i18n.js';
-import { h, api, toast, design, ICONS } from './util.js';
+import { h, composing, api, toast, design, ICONS } from './util.js';
 import { app, placeShape, setTool, saveToolOpts, toWorld } from './core.js';
 import { SHAPES, SHAPE_DEFAULTS, shapeGeom, shapeDecor } from './render.js';
 import { SHAPE_PACKS, ICON_GROUPS, visiblePacks, shapeSynonyms } from './shape-catalog.js';
@@ -533,6 +533,7 @@ function build(closeButton) {
     type: 'search', placeholder: T('Formen und Symbole suchen …'), 'aria-label': T('Formen und Symbole suchen …'), autocomplete: 'off', spellcheck: 'false',
     oninput: refreshBody,
     onkeydown: (e) => {
+      if (composing(e)) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         const b = body.querySelector('.shape-btn');

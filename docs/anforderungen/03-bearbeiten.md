@@ -91,6 +91,7 @@
   - Geändert in 4.55.3: Elemente über den Grenzen aus REQ-CANVAS-001 und REQ-EDIT-003 werden nicht eingefügt oder dupliziert. Eine Meldung nennt ihre Zahl, alles andere kommt an. Linien an einem solchen Element bleiben mit freiem Ende.
   - Geändert in 4.55.5: Strg+X lässt Kommentare stehen und sagt es: Einfügen übernimmt sie nicht. Mehr als 400 Zeilen auf einmal werden abgelehnt, die Meldung nennt die Zahl. Wer nicht bearbeiten darf, erfährt beim Ablegen von Text oder Dateien, dass nichts eingefügt wird.
   - Geändert in 4.56.5: Eingefügtes landet unter dem Mauszeiger, auch wenn sich die Ansicht seitdem bewegt hat, und sonst in der Mitte der Ansicht. „Einfügen“ im Kontextmenü sagt bei Bildern, dass Strg+V nötig ist. Ein Mittelklick auf Leisten und Panels fügt nichts ein.
+  - Geändert in 4.56.10: Kopieren, Ausschneiden und Einfügen gelten in Firefox auch dann den gewählten Elementen, wenn vorher in formatiertem Text geschrieben wurde.
 
 ### REQ-EDIT-007 Rückgängig und Wiederholen
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -125,6 +126,7 @@
   - Geändert in 4.20.0: Die Suche hat Optionen (Groß-/Kleinschreibung, ganze Wörter, Elementart), findet Bildbeschreibungen und ersetzt Text, siehe REQ-EDIT-023. Einzeltasten-Kürzel lassen sich abschalten, siehe REQ-EDIT-025.
   - Geändert in 4.56.5: Je Druck auf Esc endet eine Stufe: erst Präsentation, Folgen oder Wiedergabe, dann Werkzeug oder Auswahl, dann das Panel; steht der Fokus im Panel, zuerst dieses.
   - Geändert in 4.56.9: Umschalt+F10 und die Menütaste öffnen in Firefox nicht mehr zusätzlich das Menü des Browsers.
+  - Geändert in 4.56.10: Ein Rechtsklick in den Text, der gerade geschrieben wird, öffnet das Menü des Browsers. Alt während des Ziehens öffnet in Firefox nicht mehr dessen Menüleiste, und Werkzeugtasten öffnen nicht dessen Suche.
 
 ### REQ-EDIT-009 Automatisches Layout und Swimlanes
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -273,6 +275,7 @@
   - Außerhalb von Listen behalten Tab (nächste Notiz daneben) und Enter ihr Verhalten. In Mindmap-Knoten, Tabellenzellen, Code und Formen mit Abschnitten (UML-Klasse) gibt es keine Listen.
   - Linksbündige Listenpunkte werden mit hängendem Einzug umbrochen: Folgezeilen beginnen unter dem Text, nicht unter dem Zeichen. Das gilt auch für PNG, SVG, PDF und Druck; PowerPoint erhält den hängenden Einzug als Absatzformat. Auch „- “ und „* “ aus eingefügtem Text werden so dargestellt.
   - Bekannte Grenze: Beim Tippen zeigt das Textfeld Folgezeilen ohne hängenden Einzug; fremde Cursor in umbrochenen Listenpunkten können deshalb leicht versetzt stehen.
+  - Geändert in 4.56.10: Nach Strg+Z oder Strg+Y in einer Liste ist nichts markiert, die Schreibmarke steht am Ende des geänderten Teils.
 
 ### REQ-EDIT-025 Einzeltasten-Kürzel abschaltbar
 - **Seit:** 4.20.0 · **Priorität:** Muss · **Status:** umgesetzt

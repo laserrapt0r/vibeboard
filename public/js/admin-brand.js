@@ -21,7 +21,17 @@ async function readLogo(file) {
     c.height = Math.max(1, Math.round(height * k));
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     const png = c.toDataURL('image/png');
-    return png.length <= MAX_CHARS ? png : c.toDataURL('image/webp', 0.85);
+    if (png.length <= MAX_CHARS) return png;
+    // Safari schreibt kein WebP und liefert dann wieder PNG: So lange verkleinern, bis es passt
+    let out = c.toDataURL('image/webp', 0.85);
+    for (let f = 0.8; out.length > MAX_CHARS && f > 0.2; f *= 0.8) {
+      const s = document.createElement('canvas');
+      s.width = Math.max(1, Math.round(c.width * f));
+      s.height = Math.max(1, Math.round(c.height * f));
+      s.getContext('2d').drawImage(c, 0, 0, s.width, s.height);
+      out = s.toDataURL('image/png');
+    }
+    return out;
   } finally {
     URL.revokeObjectURL(url);
   }

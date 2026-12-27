@@ -1,6 +1,6 @@
 // Links an Elementen: Adressen im Netz und Verweise auf andere Elemente desselben Boards, mit Rückweg
 import { T } from './i18n.js';
-import { h, modal, toast, ICONS } from './util.js';
+import { h, composing, modal, toast, ICONS } from './util.js';
 import { openLink } from './open-link.js';
 import { app, act, bounds, frames, getEl, setEl, setSelection, fitTo, isLocked, isFolded, revealFolded, animateView, wordStyle, formatWords, currentEditor } from './core.js';
 import { safeLink, LINKABLE, MAX_LINK } from './render.js';
@@ -150,7 +150,7 @@ function editLink(id) {
   search.addEventListener('input', fill);
   // Enter im Suchfeld nimmt den ersten Treffer, statt die Adresse abzuschicken
   search.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
+    if (e.key !== 'Enter' || composing(e)) return;
     e.preventDefault();
     if (search.value.trim()) list.querySelector('button')?.click();
   });

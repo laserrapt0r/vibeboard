@@ -2,7 +2,7 @@
 // Verbinden wird die neueste Seite vollständig geladen, so fehlt nach einer Unterbrechung nichts, auch keine Änderung oder Löschung.
 // rev zählt die Stände einer Nachricht: Ein älterer Stand überschreibt nie einen neueren, egal in welcher Reihenfolge er eintrifft.
 import { T, LOCALE, guestName } from './i18n.js';
-import { h, api, ICONS, toast, confirmDialog, throttle, uid, limitField } from './util.js';
+import { h, composing, api, ICONS, toast, confirmDialog, throttle, uid, limitField } from './util.js';
 import { app } from './core.js';
 import { avatar } from './avatars.js';
 import { safeLink, REACTIONS } from './render.js';
@@ -358,7 +358,7 @@ function buildComposer() {
     h('div', { class: 'comment-input' }, h('div', { class: 'mention-wrap' }, input, mention.list), button));
   input.addEventListener('keydown', (e) => {
     // Enter bestätigt hier nur die Silbenkomposition (z. B. Japanisch), nicht die Nachricht
-    if (e.isComposing) return;
+    if (composing(e)) return;
     // Esc schließt erst die Vorschläge, dann Antwort oder Bearbeitung, erst danach das Panel
     if (mention.onKey(e)) return e.stopPropagation();
     if (e.key === 'Escape' && mode) {
