@@ -39,6 +39,7 @@
   - Geändert in 4.15.0: Ohne Frames fragt ein Dialog nach „Frame anlegen“ (Werkzeug) oder „Ganzes Board zeigen“ (eine Ansicht). Wer nur ansehen darf, sieht nur die Ansicht.
   - Geändert in 4.16.0: Beim Start fragt ein Dialog „Für alle präsentieren?“, siehe [REQ-MOD-012](#req-mod-012-präsentieren-für-alle). Wer die Rolle dafür nicht hat, präsentiert ohne Frage nur für sich.
   - Geändert in 4.56.7: Verschiebt oder vergrößert jemand den gezeigten Frame, zieht der Ausschnitt mit. Wird er gelöscht, folgt die nächste Folie; war es die einzige, endet die Präsentation mit einem Hinweis.
+  - Geändert in 4.56.12: Die Leiste der präsentierenden Person bleibt dabei bedienbar.
 
 ### REQ-MOD-004 Schätzrunde
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -85,6 +86,7 @@
   - Geändert in 4.56.1: Die Zusammenfassung nennt den Tag, an dem die Retro begann, auch wenn sie später geöffnet wird.
   - Geändert in 4.56.5: Ein Klick auf den laufenden Schritt ändert nichts. Wer zu einem Schritt zurückkehrt, findet dessen Abstimmung oder Umfrage mit allen Stimmen wieder vor. Die Retro-Leitung darf eine Abstimmung dafür auch dann wieder öffnen, wenn jemand anderes sie gestartet hat.
   - Geändert in 4.56.6: Eine geschlossene oder verlassene Besprechung geht beim selben Thema weiter, Erledigtes bleibt abgehakt; im Schritt „Besprechen“ gibt es dafür einen Knopf. „Retro beenden“ löst eine laufende Umfrage mit Stimmen auf. Das Maßnahmen-Panel öffnet sich auch, wenn die Retro mit dem Rückblick beginnt. Haben neue Stimmen die Reihenfolge geändert, beginnt sie beim ersten offenen Thema. Zwei fast gleichzeitige Klicks auf „Erledigt · nächstes“ haken nur ein Thema ab.
+  - Geändert in 4.56.12: Eine neue Retro übernimmt den Stand einer Besprechung nicht, die noch von vorher offen war.
 
 ### REQ-MOD-007 Themengruppen und Besprechungsmodus
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt

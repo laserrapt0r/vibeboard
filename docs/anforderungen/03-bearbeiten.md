@@ -66,6 +66,7 @@
     - Knickpunkte und freie Enden von Linien wandern mit, wenn beide Enden der Linie denselben Weg gehen, auch innerhalb eines bewegten Frames.
     - Werden X oder Y zusammen mit Breite oder Höhe eingegeben, gilt die Lage für die neue Größe, auch bei Gedrehtem. Ausgewählte Linien gehen dabei mit wie beim Ziehen.
   - Geändert in 4.56.6: „Automatisch anordnen“ behandelt Gruppen als Einheit. Formen, die andere umschließen, behalten ihren Inhalt: Er wird für sich angeordnet, der Rahmen passt sich an. Umschließt ein Rahmen alles Verbundene, entsteht die Mindmap darin. Eine Fläche mit viel freiem Platz wird nicht kleiner.
+  - Geändert in 4.56.12: Was in einem Rahmen nicht zur Mindmap gehört, liegt danach darüber oder darunter und ändert deren Form nicht. Aufgeklebte Punkte zählen nicht als eigene Elemente. Umschließt eine Form alles Gewählte und ist nichts verbunden, ordnet sich ihr Inhalt.
 
 ### REQ-EDIT-005 Gruppieren, Sperren, Ebenen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -95,6 +96,7 @@
   - Geändert in 4.56.11: Strg+X und Strg+V bringen auch ein Dokument samt Inhalt auf ein anderes Board, solange die Person das ursprüngliche Board bearbeiten darf. Aufgeklebte Punkte kommen bei jeder Art zu kopieren mit. Wer nur einen gesperrten Frame ausschneidet, lässt auch dessen Inhalt stehen. Sprechernotizen gehören zum Frame an seiner Stelle und ziehen beim Ausschneiden nicht mit um.
   - Geändert in 4.56.11: Eine verbundene Zelle wird als ein Wert eingefügt. Zellen, die in der Quelle von einer Verbindung verdeckt sind, lassen das Ziel unverändert.
   - Geändert in 4.56.11: Eine einzeln in eine Kanban-Spalte eingefügte Karte bekommt deren Status, außer sie ist gesperrt. Kommentare in der Auswahl verschieben die Einfügestelle nicht. Aus einem anderen Board Eingefügtes liegt auf der gewählten Ebene. Die Kopie gehört der kopierenden Person, und eine Sperre der Moderation gilt für sie nur, wenn diese Person selbst moderiert.
+  - Geändert in 4.56.12: Hat in den Board-Notizen ein Knopf den Fokus, gelten Kopieren, Ausschneiden und Einfügen weiter dem Text dort, nicht den gewählten Elementen.
 
 ### REQ-EDIT-007 Rückgängig und Wiederholen
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt

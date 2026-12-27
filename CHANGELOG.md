@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.12] – 2026-12-27
+
+Ergebnis einer Prüfung, was die Korrekturen seit 4.56.6 an anderer Stelle verändert haben.
+
+### Behoben
+- **Board-Notizen:** Strg+X, Strg+C und Strg+V gelten dem Text auch dann, wenn ein Knopf der Leiste den Fokus hat. Seit 4.56.10 löschte Strg+X stattdessen das gewählte Element auf dem Board.
+- **Administration:** Endet die Sitzung, bevor gespeichert wurde, bleibt die Eingabe auch beim Klick auf „Speichern“ erhalten. Schon Gespeichertes meldet sie nicht mehr als ungespeichert.
+- **Automatisch anordnen:** „Als Mindmap“ ergibt auch dann eine Mindmap, wenn in der umschließenden Fläche ein Titel oder etwas anderes Loses liegt. Aufgeklebte Punkte stören nicht mehr, und eine Fläche mit unverbundenem Inhalt lässt sich wieder anordnen.
+- **Klebepunkte:** Mehrere mit Enter gesetzte Punkte fallen beim Verschieben des Elements nicht mehr aufeinander.
+- **Retro:** Eine neue Retro beginnt die Besprechung von vorn, auch wenn die einer früheren noch offen war.
+- **Präsentation:** Zieht jemand am gezeigten Frame, bleiben die Knöpfe der Leiste bedienbar.
+
 ## [4.56.11] – 2026-12-27
 
 Ergebnis einer Prüfung, wie Kopieren, Rückgängig, Export, Vorlagen und gemeinsames Arbeiten zusammenspielen.

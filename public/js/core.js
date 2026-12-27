@@ -21,7 +21,7 @@ import { bringDocs, foreignDocs } from './doc-copy.js';
 import { Sync } from './sync.js';
 import { withRuns, fitsText, worthKeeping, KEEP_MIN } from './text-sync.js';
 import { runsFromClipboard } from './paste-format.js';
-import { setupRichField, runSpans, EditHistory, RUN_TYPES, lineSteps } from './rich-field.js';
+import { setupRichField, holdsClipboard, runSpans, EditHistory, RUN_TYPES, lineSteps } from './rich-field.js';
 
 const boardId = location.pathname.split('/').filter(Boolean).pop();
 
@@ -3683,7 +3683,8 @@ function createAtCenter() {
   if (app.tool === 'mindmap' || app.tool === 'emoji') {
     let el = app.tool === 'mindmap' ? newMindmap(c) : app.toolOpts.dot ? newDot(c) : makeElement('emoji', c.x, c.y);
     const off = twinShift([el]);
-    el = translated(el, off, off);
+    // Ein Punkt haftet an der Stelle, an der er liegt, sonst fielen mehrere beim nächsten Verschieben aufeinander
+    el = el.glue ? newDot({ x: c.x + off, y: c.y + off }) : translated(el, off, off);
     if (app.tool === 'emoji') return act(() => setEl(el));
     afterCreate();
     return createAndEdit(el.id, () => setEl(el));
@@ -6587,6 +6588,9 @@ const NO_TEXT = new Set(['checkbox', 'radio', 'range', 'color', 'button', 'submi
 function typingNow() {
   const t = document.activeElement;
   if (document.querySelector('.modal-back')) return true;
+  // Ein Knopf neben dem Feld hat den Fokus, etwa in der Leiste der Board-Notizen: Gemeint ist weiter die Markierung im Text
+  const at = getSelection()?.anchorNode, field = (at instanceof Element ? at : at?.parentElement)?.closest('[contenteditable="true"]');
+  if (field && field !== editor && holdsClipboard(field)) return true;
   return isTyping({ target: t }) && t.tagName !== 'SELECT' && !(t.tagName === 'INPUT' && NO_TEXT.has(t.type));
 }
 

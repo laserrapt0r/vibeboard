@@ -130,6 +130,49 @@ const dot = (id, on, x, y) => ({ id, type: 'emoji', char: '🔴', x, y, w: 30, h
   await wait(400);
   same([(await get(A, 'w')).text, (await get(B, 'w')).text], ['weitergeschrieben', 'weitergeschrieben'], 'Rückgängig überschreibt Zurückgeholtes nicht');
 
+  /* Board-Notizen: Ein Knopf der Leiste hat den Fokus, die Markierung im Text gilt weiter */
+  await run(A, (c) => {
+    c.setSelection(['t']);
+    c.app.emit('openBoardNotes');
+  });
+  await A.waitForSelector('#board-notes');
+  await wait(500);
+  await A.click('#board-notes');
+  await A.keyboard.type('hallo welt');
+  const word = await A.evaluate(() => {
+    const notes = document.getElementById('board-notes'), walk = document.createTreeWalker(notes, 4), data = new DataTransfer(), text = walk.nextNode(), r = document.createRange();
+    r.setStart(text, 0);
+    r.setEnd(text, 5);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+    document.querySelector('.board-notes-tools button').focus({ preventScroll: true });
+    const marked = getSelection().toString();
+    notes.dispatchEvent(Object.defineProperty(new ClipboardEvent('cut', { bubbles: true, cancelable: true }), 'clipboardData', { value: data }));
+    return [document.activeElement.tagName, marked, data.getData('text/plain'), notes.textContent.trim()];
+  });
+  same(word, ['BUTTON', 'hallo', 'hallo', 'welt'], 'das Wort ist ausgeschnitten');
+  ok(await get(A, 't'), 'das gewählte Element auf dem Board bleibt');
+
+  /* Mehrere Klebepunkte per Enter behalten ihren Abstand */
+  const dots = await make(A, 'Punkte', [note('n', 0, 0, { w: 300, h: 300 })]);
+  await open(A, dots);
+  await run(A, (c) => {
+    const v = c.viewCenter();
+    c.act(() => c.updateEl('n', { x: v.x - 100, y: v.y - 100 }));
+    c.app.toolOpts.dot = '🔴';
+    c.setTool('emoji');
+    document.activeElement?.blur();
+  });
+  for (let i = 0; i < 3; i++) await A.keyboard.press('Enter');
+  const spots = async () => (await all(A)).filter((e) => e.glue).map((e) => [Math.round(e.x), Math.round(e.y)]);
+  const before = await spots();
+  await run(A, (c) => {
+    c.setTool('select');
+    c.act(() => c.updateEl('n', { x: c.getEl('n').x + 50 }));
+  });
+  ok(before.length === 3 && new Set(before.map(String)).size === 3, 'drei Punkte nebeneinander', before);
+  same(await spots(), before.map(([x, y]) => [x + 50, y]), 'sie wandern gemeinsam mit');
+
   /* Links auf Elemente: Duplizieren, Datei, Vorlage */
   const link = (board, id) => ({ s: 0, e: 4, l: `${BASE}/board/${board}#el=${id}` });
   const five = await make(A, 'Links', [note('q', 0, 0, { text: 'Hier entlang' }), note('ziel', 300, 0), note('priv', 600, 0), { id: 'l', type: 'connector', from: { id: 'q' }, to: { id: 'ziel' }, z: 2 }]);

@@ -3,7 +3,7 @@ import './open-link.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { customPacksSection } from './admin-shapes.js';
-import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, readableOn, afterLogin, idleHooks, setPerson, sessionOver } from './util.js';
+import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, readableOn, afterLogin, idleHooks, setPerson, sessionOver, onAuthLost } from './util.js';
 import { menu } from './menu.js';
 import { accountMenuItems, openSecurityDialog, schemeFrom } from './account.js';
 import { renderMarkdown } from './markdown.js';
@@ -94,7 +94,9 @@ const unsaved = () => [...edited].some((f) => f.isConnected);
 for (const type of ['input', 'change']) {
   main.addEventListener(type, (e) => {
     const form = e.target.closest?.('.admin-form, .legal-form');
-    if (form) edited.add(form);
+    if (!form) return;
+    edited.add(form);
+    idleHooks.edited.delete(e.target); // Ob es gespeichert ist, weiß hier das Formular, nicht das einzelne Feld
   });
 }
 idleHooks.unsaved.push(unsaved); // Endet die Sitzung, bleibt die Seite damit verdeckt stehen
@@ -1484,6 +1486,11 @@ async function audit() {
     return;
   }
   // Diese Seite fragt von selbst nichts ab: So erfährt sie von einer Leerlaufzeit, die jemand anderes gerade einschaltet
+  // Auch wer gerade speichert, verliert die Eingabe nicht: sessionOver verdeckt die Seite, statt sie zu verlassen
+  onAuthLost(() => {
+    sessionOver();
+    return true;
+  });
   setInterval(() => api('/api/auth/idle', { quiet: true }).catch((e) => e.status === 401 && sessionOver()), 60000);
   const btn = document.getElementById('admin-user');
   btn.textContent = initials(me.displayName);
