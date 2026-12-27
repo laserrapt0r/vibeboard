@@ -177,12 +177,14 @@ function linkElement() {
 function linkWeb() {
   const m = marked();
   if (!m) return toast(T('Markiere zuerst die Wörter in den Notizen.'));
-  const now = TextRuns.slices(note.cur.runs, ...m).find((r) => r.l)?.l || '';
+  const before = note.cur.text, now = TextRuns.slices(note.cur.runs, ...m).find((r) => r.l)?.l || '';
   const address = h('input', { type: 'text', inputmode: 'url', value: now || 'https://' });
   const done = (l) => {
     dialog.close();
+    // Hat inzwischen jemand anderes geschrieben, stünden die Stellen woanders
+    if (note.cur.text !== before) return void toast(T('Der Text hat sich inzwischen geändert. Bitte noch einmal markieren.'), 5000);
     field.setSelectionRange(...m);
-    format({ l });
+    return void format({ l });
   };
   const dialog = modal(T('Link für markierte Wörter'), h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
@@ -222,7 +224,7 @@ function take(server) {
   if (first || !theirs || (!theirs.length && TextRuns.equal(runs, note.cur.runs))) return;
   history.others(theirs, note.cur);
   show();
-  if (theirs.length && document.activeElement === field) field.setSelectionRange(...caret.map((p) => TextOps.mapPos(p, theirs)));
+  if (theirs.length) field.setSelectionRange(...caret.map((p, i) => TextOps.mapPos(p, theirs, !i && caret[1] > caret[0])));
 }
 
 async function load() {

@@ -162,6 +162,8 @@ const bpmn = async (p, m) => {
     await fill(A, '.diagram-split textarea', '@startuml\nA -> B : x\nalt offen\n@enduml');
     await until(A, 'Fehler steht im Dialog', () => /end/.test(document.querySelector('.modal .form-error:not(.hidden)')?.textContent || '') && !document.querySelector('.diagram-preview svg'));
     await click(A, '.modal .btn.small', 'Beispiel: PlantUML');
+    await until(A, 'Eigener Text weicht nur nach Rückfrage', () => document.querySelectorAll('.modal-back').length === 2);
+    await click(A, '.modal .btn', 'Ersetzen');
     await until(A, 'Beispiel ohne Auslassungen', () => document.querySelector('.diagram-preview').textContent.includes('Web-App') && document.querySelector('.diagram-notes').classList.contains('hidden'));
     await click(A, '.modal .btn.primary', 'Einfügen');
     await until(B, 'Diagramm kommt bei der anderen Person an', (c) => ['Kunde', 'Web-App', 'Lager'].every((t) => [...c.app.els.values()].some((e) => e.text === t)));

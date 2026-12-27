@@ -34,8 +34,8 @@ app.on('openCloudFiles', async (at = null) => {
     try {
       const r = await api(`/api/boards/${encodeURIComponent(app.boardId)}/cloud-import`, { method: 'POST', body: { server: now.id, path } });
       if (open()) m.close();
-      if (app.viewOnly) return;
       if (r.kind === 'file') app.emit('fileStored', r, at);
+      else if (app.viewOnly) toast(T('Das Bild liegt nicht auf dem Board: Das Bearbeiten ist gerade gesperrt.'), 7000);
       else await insertImageFile(new File([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], r.name, { type: 'image/' + r.type }), at);
     } catch (e) {
       if (open()) failed(e);

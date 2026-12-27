@@ -61,7 +61,9 @@ app.on('openOrgChart', () => {
     e.preventDefault();
     update();
     if (!els.length) return;
-    if (placeElements(els.map((x) => (x.type === 'shape' ? { ...x, author: app.user.name || '' } : x)), { select: true })) toast(T('Organigramm eingefügt. Tab legt eine Person darunter an, Ziehen auf eine andere Person hängt um.'), 5000);
+    if (app.viewOnly) return toast(T('Das Bearbeiten ist gerade gesperrt. Deine Eingabe bleibt im Dialog stehen.'), 6000);
+    if (!placeElements(els.map((x) => (x.type === 'shape' ? { ...x, author: app.user.name || '' } : x)), { select: true })) return;
+    toast(T('Organigramm eingefügt. Tab legt eine Person darunter an, Ziehen auf eine andere Person hängt um.'), 5000);
     m.close();
   } },
   h('p', { class: 'muted' }, T('Eine Person je Zeile: „Name – Rolle“. Wer an jemanden berichtet, steht darunter und ist mit zwei Leerzeichen weiter eingerückt. Das Ergebnis ordnet sich von selbst und lässt sich wie eine Mindmap umbauen und einklappen.')),

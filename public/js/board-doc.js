@@ -4,7 +4,7 @@
 // Aufbau des Textes: doc-format.js. Beim Lesen entstehen nur eigene Knoten, fremdes HTML gibt es nirgends.
 import { T, LOCALE } from './i18n.js';
 import { h, api, modal, toast, confirmDialog, ICONS, idleHooks } from './util.js';
-import { app, getEl, act, updateEl, makeElement, isLocked, textOpen } from './core.js';
+import { app, getEl, act, updateEl, makeElement, isLocked, textOpen, offerLost } from './core.js';
 import { placeElements } from './ui.js';
 import { setupRichField, runStyle, EditHistory } from './rich-field.js';
 import { runsFromClipboard } from './paste-format.js';
@@ -131,13 +131,15 @@ class DocSession {
     try {
       const r = await api(this.url, { method: 'PUT', quiet: true, body: { text, runs, rev, tag, ...(this.nameless ? { incognito: true } : {}) } });
       this.failed = '';
+      this.misses = 0;
       this.take({ ...r, saved: tag }); // hat der Server etwas bereinigt, gilt sein Stand
       if (!this.note.dirty && !app.sync?.incognito) this.nameless = false;
     } catch (e) {
       if (e.status >= 400 && e.status < 500) this.note.refused(tag); // sicher nicht angekommen; sonst klärt es der nächste Abruf
       if (e.code === 'notes_changed') again = true;
       else if (e.code === 'incognito_over') this.askName();
-      else if (e.code === 'doc_gone') this.gone = true;
+      // Liegt es (wieder) auf dem Board, war der Server nur noch nicht so weit
+      else if (e.code === 'doc_gone') this.gone = !getEl(this.id) || ++this.misses >= 4;
       else {
         this.failed = e.message;
         // Die Eingabe bleibt stehen und geht mit der nächsten Änderung oder nach dem Ende der Sperre erneut hinaus
@@ -166,7 +168,10 @@ class DocSession {
     this.view?.tell();
     if (!this.view && (!this.note.dirty || this.gone)) {
       clearTimeout(this.timer);
+      if (open.get(this.id) !== this) return;
       open.delete(this.id);
+      // Auch nach dem Schließen der Ansicht. Privates anderer bietet es nicht noch einmal an
+      if (this.note.dirty && !getEl(this.id)?.hidden && this.note.cur.text.trim()) offerLost(this.note.cur.text, 'gone');
     }
   }
 }
@@ -328,8 +333,12 @@ class DocView {
     }
     const writes = mayWrite(s.id), el = getEl(s.id);
     if (this.canWrite === undefined) this.writing = writes && !s.note.cur.text;
+    // Nach einer Sperre geht es an derselben Stelle weiter
+    if (!writes && this.field) this.before = [this.field.selectionStart, this.field.selectionEnd];
+    const back = writes ? this.before : null;
+    if (back) this.before = null;
     this.canWrite = writes;
-    if (!writes) this.writing = false;
+    this.writing = writes && (this.writing || !!back);
     this.title = h('input', { type: 'text', id: 'doc-title', class: 'doc-title', maxlength: 300, value: el?.title || '', placeholder: T('Dokument ohne Titel'), 'aria-label': T('Titel des Dokuments'), readonly: !writes, oninput: () => (this.renaming = true), onchange: () => this.rename() });
     this.renaming = false;
     const mode = writes ? h('button', { type: 'button', class: 'btn small', id: 'doc-mode', onclick: () => this.turn() }) : null;
@@ -343,6 +352,9 @@ class DocView {
         app.canCopy ? [button('doc-export', 'download', T('Als Markdown'), () => saveMarkdown(s)), button('doc-print', 'present', T('Als PDF drucken'), () => print(s))] : null),
       this.tools, h('div', { class: 'doc-body' }, this.nav, this.main), h('div', { class: 'doc-foot' }, this.state));
     this.fill();
+    if (back) this.field.setSelectionRange(...back);
+    // Ein Dialog darüber, etwa „Markdown einfügen“, behält den Fokus
+    if (![...document.querySelectorAll('.modal-back')].pop()?.contains(this.root)) return;
     if (writes && !el?.title && !s.note.cur.text) this.title.focus();
     else (this.field || this.reading).focus({ preventScroll: true });
   }
@@ -379,8 +391,10 @@ class DocView {
     if (this.field) {
       const caret = theirs?.length ? [this.field.selectionStart, this.field.selectionEnd] : null;
       this.field.show(text, runs, {});
-      if (caret && document.activeElement === this.field) this.field.setSelectionRange(...caret.map((p) => TextOps.mapPos(p, theirs)));
+      // Auch ohne Fokus, etwa bei offenem Dialog: Das Markierte bleibt dasselbe
+      if (caret) this.field.setSelectionRange(...this.moved(caret, theirs));
     } else {
+      if (this.before && theirs?.length) this.before = this.moved(this.before, theirs);
       const top = this.main.scrollTop, box = document.activeElement?.dataset?.box;
       this.heads = [];
       const write = mayWrite(this.s.id);
@@ -390,6 +404,11 @@ class DocView {
     }
     this.outline();
     this.tell();
+  }
+
+  // Was jemand genau vor die Markierung schreibt, gehört nicht dazu
+  moved([a, b], theirs) {
+    return [TextOps.mapPos(a, theirs, b > a), TextOps.mapPos(b, theirs)];
   }
 
   outline() {
@@ -600,8 +619,9 @@ class DocView {
       // Vor dem Schließen prüfen: Im Feld Bearbeitetes gäbe es sonst nicht mehr. 1: Umbruch davor
       const marked = this.field ? this.field.selectionEnd - this.field.selectionStart : 0;
       if (this.s.note.cur.text.length - marked + 1 + text.length > MAX) return void toast(T`Das wäre zu lang: Ein Dokument fasst ${MAX.toLocaleString(LOCALE)} Zeichen.`, 5000);
+      if (text && !mayWrite(this.s.id)) return void toast(T('Das Bearbeiten ist gerade gesperrt. Deine Eingabe bleibt im Dialog stehen.'), 6000);
       dialog.close();
-      if (!text || !mayWrite(this.s.id)) return;
+      if (!text) return;
       if (!this.field) {
         this.writing = true;
         this.fill();
@@ -644,6 +664,7 @@ app.on('render', () => {
   for (const s of open.values()) {
     const el = getEl(s.id), { view } = s;
     if (!el || el.hidden) {
+      s.away = true;
       if (s.note.dirty && !el?.hidden) {
         s.gone = true;
         s.settle();
@@ -656,6 +677,12 @@ app.on('render', () => {
         } else s.settle();
       }
       continue;
+    }
+    // Zurückgeholt: Weiter geht es mit dem Stand des Servers und dem, was hier noch offen ist
+    if (s.away) {
+      Object.assign(s, { away: false, gone: false, misses: 0 });
+      s.load();
+      view?.tell();
     }
     if (s.stale && !s.busy && !s.misses && Date.now() >= s.pause) s.load();
     // Eine Sperre ist zu Ende: Getipptes geht hinaus, auch wenn die Ansicht schon geschlossen ist
@@ -670,6 +697,9 @@ app.on('render', () => {
 });
 app.on('loaded', () => {
   for (const s of open.values()) if (s.note.rev >= 0 && !s.gone) s.load(); // nach einer Unterbrechung kann etwas verpasst worden sein
+});
+app.on('drafts', (list) => {
+  for (const s of open.values()) if (s.note.dirty) list.push(s.note.cur.text); // bleibt nach einem erzwungenen Neuladen kopierbar
 });
 idleHooks.unsaved.push(() => [...open.values()].some((s) => s.note.dirty));
 addEventListener('beforeunload', (e) => {

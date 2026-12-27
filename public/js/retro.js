@@ -1,7 +1,7 @@
 // Retrospektiven: geführter Ablauf, Themengruppen, Besprechungsmodus, Maßnahmen mit Nachverfolgung,
 // Zusammenfassung und Zufallsauswahl. Den Zustand verwaltet der Server (Sitzung des Boards).
 import { T, LOCALE, DEC } from './i18n.js';
-import { h, append, api, ICONS, toast, modal, promptDialog, esc, throttle, listFits } from './util.js';
+import { copyText, h, append, api, ICONS, toast, modal, promptDialog, esc, throttle, listFits } from './util.js';
 import { app, getEl, bounds, fitTo, act, updateEl, addElements, makeElement, frameChildren, now, markDirty, viewCenter, setTouchPick, refuseEdit } from './core.js';
 import { showSidePanel, currentSidePanel, renderSidePanel, boardPeople } from './ui.js';
 import { assigneeNames } from './render.js';
@@ -529,7 +529,7 @@ export async function openSummary() {
     h('p', { class: 'muted' }, !app.canCopy ? T('Themen, Stimmung und Maßnahmen dieser Retro. Kopieren und Exportieren hat der Besitzer eingeschränkt.') : T('Themen, Stimmung und Maßnahmen dieser Retro – zum Kopieren, Herunterladen, Drucken oder Verschicken.')),
     waiting, pre,
     !app.canCopy ? null : h('div', { class: 'row wrap' },
-      h('button', { class: 'btn small', onclick: () => navigator.clipboard.writeText(md).then(() => toast(T('Kopiert')), () => toast(T('Kopieren nicht möglich'))) }, T('Kopieren')),
+      h('button', { class: 'btn small', onclick: () => copyText(md) }, T('Kopieren')),
       h('button', { class: 'btn small', onclick: () => download(safeName(app.name) + '-' + T('zusammenfassung') + '.md', new Blob([md], { type: 'text/markdown' })) }, T('Als Markdown herunterladen')),
       h('button', { class: 'btn small', onclick: () => printSummary(md) }, T('Drucken / PDF')),
       isFacilitator() && app.boardMeta?.mailEnabled ? h('button', { class: 'btn small', onclick: () => send({ email: true }, (r) => (typeof r.mailed === 'number' ? T`Zusammenfassung verschickt, angeschrieben: höchstens ${r.mailed}. Wer E-Mail-Benachrichtigungen abgeschaltet hat, bekommt keine.` : T('Zusammenfassung verschickt'))) }, T('Per E-Mail an Mitglieder')) : null,

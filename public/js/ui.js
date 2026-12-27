@@ -2,7 +2,7 @@
 import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks, dialogTexts } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks, dialogTexts, copyText, copyViaField } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
@@ -46,7 +46,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType, offerLost, refuseEdit
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType, offerLost, refuseEdit, createsAtCenter,
 } from './core.js';
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
@@ -148,12 +148,14 @@ function buildTools() {
     const [id, rawTitle, key] = t;
     const title = id === 'image' && !filesAllowed() ? T('Bild einfügen') : rawTitle;
     if (app.viewOnly && !['select', 'hand', 'laser', 'zoom'].includes(id) && !(id === 'comment' && app.canComment) && !(id === 'sticky' && app.notesOpen)) continue;
-    const b = iconBtn(id, key ? `${title} (${key})` : title, () => {
+    const b = iconBtn(id, key ? `${title} (${key})` : title, (e) => {
       if (id === 'image') return pickFile();
       if (id === 'template') return openTemplates();
       if (id === 'diagram') return app.emit('openDiagramText');
       if (app.tool === id && hasFlyout(id)) return showFlyout(id, toolAnchor(b));
       setTool(id);
+      // Mit der Tastatur gewählt: Das nächste Enter soll anlegen und nicht wieder den Knopf drücken. Wo ein weiterer Druck die Auswahl öffnet, bleibt der Fokus.
+      if (!e.detail && !hasFlyout(id) && createsAtCenter(id)) document.activeElement?.blur();
     });
     b.dataset.tool = id;
     b.dataset.tip = title;
@@ -331,9 +333,12 @@ const NOTE_SHAPES = [['square', T('Quadratisch')], ['wide', T('Rechteckig')]];
 function showFlyout(id, anchor) {
   const o = app.toolOpts;
   const done = () => {
+    // Mit der Tastatur gewählt: Der Fokus kehrte auf den Knopf zurück, und Enter öffnete die Auswahl wieder, statt das Element anzulegen
+    const byKey = createsAtCenter(id) && !!document.activeElement?.closest('.popover') && document.activeElement.matches(':focus-visible');
     saveToolOpts();
     closePop();
     syncToolButtons();
+    if (byKey) document.activeElement?.blur();
   };
   let content;
   switch (id) {
@@ -384,7 +389,11 @@ function showFlyout(id, anchor) {
       break;
     }
     case 'emoji':
-      content = h('div', {}, h('div', { class: 'pop-title' }, T('Sticker')), h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn' + (!o.dot && o.emoji === em ? ' active' : ''), onclick: () => { o.emoji = em; o.dot = null; done(); } }, em))));
+      content = h('div', {}, h('div', { class: 'pop-title' }, T('Sticker')), h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn' + (!o.dot && o.emoji === em ? ' active' : ''), onclick: () => {
+        o.emoji = em;
+        o.dot = null;
+        done();
+      } }, em))));
       break;
   }
   if (id === 'text') content = h('div', {}, h('div', { class: 'pop-title' }, T('Neue Texte')));
@@ -826,7 +835,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   if (only === 'frame' && sel.some(canHideSlide)) typed.push({ label: T('Status …'), icon: 'check', items: () => stageItems(sel) });
   if (one && isStartFrame(one) && mayStartView()) typed.push(startFrameItem(one));
   if (free && only === 'card') typed.push({ label: one ? T('Schätzrunde starten') : T`Schätzrunde für ${sel.length} Karten starten`, icon: 'poker', onClick: () => app.emit('startEstimation', sel.map((e) => e.id)) });
-  if (free && only === 'code' && one && app.canCopy) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => navigator.clipboard.writeText(one.text || '').then(() => toast(T('Code kopiert')), () => toast(T('Kopieren nicht möglich'))) });
+  if (free && only === 'code' && one && app.canCopy) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => copyText(one.text || '', T('Code kopiert')) });
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
   if (free && only === 'connector' && one) typed.push(connectorItem(one));
   if (free && only === 'image' && one && app.canCopy) typed.push({ label: T('Bild herunterladen'), icon: 'download', onClick: () => download(imageName(one.name, one.src), one.src) });
@@ -1184,14 +1193,20 @@ app.on('editCard', (id) => {
   }, onchange: () => addTyped() });
   const samePerson = (a, b) => (a.id || b.id ? a.id === b.id : a.name.toLowerCase() === b.name.toLowerCase());
   const addPerson = (p) => {
-    if (people.length < MAX_ASSIGNEES && !people.some((x) => samePerson(x, p))) people.push(p);
+    // Steht dieselbe Person schon ohne Konto da, etwa aus einer CSV-Datei, bekommt der Eintrag ihr Konto
+    const name = p.name.toLowerCase(), only = p.id && known.filter((x) => x.displayName.toLowerCase() === name).length === 1;
+    const plain = only && !people.some((x) => x.id === p.id) ? people.findIndex((x) => !x.id && x.name.toLowerCase() === name) : -1;
+    if (plain >= 0) people[plain] = p;
+    else if (people.length < MAX_ASSIGNEES && !people.some((x) => samePerson(x, p))) people.push(p);
     showPeople();
   };
   // Auch ein getippter, noch nicht übernommener Name zählt beim Speichern
   const addTyped = () => {
     const name = assignee.value.trim();
     assignee.value = '';
-    if (name) addPerson({ name });
+    // Heißt genau ein Konto des Boards so, ist es gemeint: Sonst stünde dieselbe Person zweimal da
+    const same = known.filter((p) => p.displayName.toLowerCase() === name.toLowerCase());
+    if (name) addPerson(same.length === 1 ? { name: same[0].displayName, id: same[0].id } : { name });
   };
   const showPeople = () => {
     peopleChips.replaceChildren(...people.map((p) => h('span', { class: 'blocker' }, p.name + (p.id === myId() ? T(' (du)') : ''),
@@ -1209,8 +1224,8 @@ app.on('editCard', (id) => {
     known = list.filter((x) => !x.guest);
     showPeople();
   });
-  const due = h('input', { type: 'date', value: el.due || '' });
-  const start = h('input', { type: 'date', value: el.start || '' });
+  const due = h('input', { type: 'date', min: '1900-01-01', max: '2199-12-31', value: el.due || '' });
+  const start = h('input', { type: 'date', min: '1900-01-01', max: '2199-12-31', value: el.start || '' });
   const choices = statusChoices();
   const knownStatus = (v) => choices.find((s) => s.toLowerCase() === v.trim().toLowerCase()) ?? v.trim();
   const status = limitField(h('input', { type: 'text', value: el.status || '', placeholder: T('z. B. In Arbeit'), list: 'status-list', onchange: () => (status.value = knownStatus(status.value)) }), MAX.status);
@@ -1248,16 +1263,20 @@ app.on('editCard', (id) => {
   const peopleChange = () => {
     const before = assigneesOf(el), now = assigneesOf(getEl(id) || el);
     const has = (list, p) => list.some((x) => samePerson(x, p));
-    if (before.length === people.length && before.every((p) => has(people, p))) return {};
+    // Auch die Reihenfolge zählt: Die Karte steht bei der ersten Person
+    if (before.length === people.length && before.every((p, i) => samePerson(people[i], p))) return {};
     const kept = people.filter((p) => !has(before, p) || has(now, p));
     return assigneeFields([...kept, ...now.filter((p) => !has(before, p) && !has(kept, p))].slice(0, MAX_ASSIGNEES));
   };
+  // Einzeilige Felder zeigen Umbrüche nicht an: Unberührtes behält seinen Stand, statt zusammengeklebt zurückzukommen
+  const first = new Map([title, desc, status, key, points, tags].map((f) => [f, f.value]));
+  const typedIn = (f, was, value = f.value) => (f.value === first.get(f) ? was : value);
   // Was im Dialog anders steht als in base
   const changes = (base) => {
     const next = {
-      title: title.value, description: desc.value, due: due.value, start: start.value || undefined, status: knownStatus(status.value), color,
-      key: key.value.trim() || undefined, priority: prio.value || undefined, points: points.value.trim() || undefined,
-      tags: tags.value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 8),
+      title: typedIn(title, el.title), description: typedIn(desc, el.description), due: due.value, start: start.value || undefined, status: typedIn(status, el.status, knownStatus(status.value)), color,
+      key: typedIn(key, el.key, key.value.trim() || undefined), priority: prio.value || undefined, points: typedIn(points, el.points, points.value.trim() || undefined),
+      tags: typedIn(tags, el.tags || [], tags.value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 8)),
       blockedBy: blockers, ...own.values(),
     };
     return Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v ?? '') !== JSON.stringify((k === 'tags' || k === 'blockedBy' ? base[k] || [] : base[k]) ?? '')).concat(Object.entries(peopleChange())));
@@ -2515,22 +2534,6 @@ async function copyAsImage() {
     if (failed) toast(T('Kopieren nicht möglich: ') + failed.message, 5000);
     else toast(T('Der Browser hat das Kopieren nicht erlaubt.'), 7000, asFile);
   }
-}
-
-// Ohne sichere Verbindung fehlt navigator.clipboard, der alte Weg über ein Textfeld geht dort noch
-export function copyViaField(text) {
-  const back = document.activeElement;
-  const field = h('textarea', { 'aria-hidden': 'true', style: { position: 'fixed', top: '0', left: '-9999px' } });
-  field.value = text;
-  document.body.append(field);
-  field.select();
-  let done = false;
-  try {
-    done = document.execCommand('copy');
-  } catch {}
-  field.remove();
-  back?.focus?.();
-  return done;
 }
 
 async function copyAsText() {

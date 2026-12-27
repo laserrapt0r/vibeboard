@@ -39,6 +39,7 @@
   - Geändert in 4.55.2: Eine Begrüßung, die älter ist als die letzte Bestätigung, verwirft der Browser und fordert den Stand neu an. Hört er im Stream 50 Sekunden nichts, verbindet er sich neu. Beim Schließen gehen auch Änderungen hinaus, die auf ein früheres Paket warten; antwortet der Server seit mehr als 3 Sekunden nicht, fragt der Browser vorher nach. Nach dem Ende eines Streams nimmt der Server 5 Sekunden lang noch Änderungen derselben Person an und prüft dabei die Rechte wie sonst.
   - Geändert in 4.55.5: Lädt die Seite nach einer geänderten Rolle, dem Archivieren oder einer Wiederherstellung neu, bleiben auch ein angefangener Kommentar, eine angefangene Chatnachricht und ungespeicherte Board-Notizen kopierbar. Im Inkognito-Modus und für andere Personen im selben Browser bleibt davon nichts liegen.
   - Geändert in 4.56.7: Endet die Sitzung (Abmeldung in einem anderen Tab, geändertes Kennwort, Höchstdauer), während etwas ungespeichert oder angefangen ist, wird das Board verdeckt statt verlassen. Meldet sich dieselbe Person wieder an, geht es weiter. Angefangener Text in offenen Dialogen zählt mit: Er bleibt beim Neuladen von selbst kopierbar, auch auf der Seite „Kein Zugriff“, und vor dem Verlassen fragt der Browser nach.
+  - Geändert in 4.56.8: Nach einem erzwungenen Neuladen steht der angefangene Text in einem Dialog, bis der Dialog geschlossen ist; ohne Kopieren fragt das Schließen nach. Auch ungespeicherter Text in Dokumenten gehört dazu.
 
 ### REQ-COLLAB-004 Präsenz
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -171,6 +172,7 @@
   - Geändert in 4.55.3: Höchstens vier Aufzeichnungen werden zugleich hochgeladen, je Person eine; weitere warten kurz, und der Browser versucht es von selbst noch einmal. Zeitspuren mit zu vielen Ereignissen lehnt der Server ab.
   - Geändert in 4.55.3: Einen Rundgang kann eine Person höchstens 120-mal je Minute abrufen.
   - Geändert in 4.55.5: Lässt sich die Liste nicht laden, steht der Grund im Panel, mit „Erneut versuchen“.
+  - Geändert in 4.56.8: Endet die Aufnahme oder der Inkognito-Modus, während die Rückfrage „Aufnahme verwerfen“ offen ist, entscheidet deren Antwort. Solange eine Aufnahme noch nicht gespeichert ist, beginnt keine weitere. Von mehreren schnell nacheinander gewählten Rundgängen läuft der letzte.
 
 ### REQ-COLLAB-013 Speicherstatus
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -372,6 +374,7 @@
   - Der Knopf erscheint für alle mit Zugriff, auch Gäste, sobald eine Konferenz hinterlegt ist. Der Dialog nennt den Host.
   - Die Konferenz öffnet sich in einem neuen Tab. vibeboard lädt keine fremden Skripte oder Rahmen, übergibt keine Namen und gibt Kamera und Mikrofon nicht frei.
   - Die Adresse steht nicht in Kopien, Vorlagen, Exporten, Versionen, Einbettungen, der API oder dem Protokoll. Archivierte Boards zeigen sie, ändern lässt sie sich dort nicht.
+  - Geändert in 4.56.8: Eine getippte Adresse bleibt stehen, wenn sich die Konferenz währenddessen ändert oder die Verbindung zurückkehrt.
 
 ### REQ-COLLAB-028 Töne bei Änderungen anderer
 - **Seit:** 4.39.0 · **Priorität:** Kann · **Status:** umgesetzt

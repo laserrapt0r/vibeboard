@@ -9,6 +9,7 @@ const url = () => `/api/boards/${app.boardId}/conference`;
 const mayChange = () => app.realRole === 'owner' && !app.archived;
 
 let state = { url: null, generated: false, canGenerate: false }, button = null, strip = null, repaint = null, asked = 0;
+let saved = false; // selbst geändert: Das Feld zeigt danach den neuen Stand, sonst bleibt Getipptes stehen
 
 const host = () => {
   try {
@@ -49,6 +50,7 @@ async function change(body, done) {
   try {
     const next = await api(url(), { method: 'PUT', body });
     asked++;
+    saved = true;
     show(next);
     toast(done);
   } catch (e) {
@@ -58,7 +60,11 @@ async function change(body, done) {
 
 function openDialog() {
   const box = h('div', { class: 'form conference' });
+  let old = null;
   const paint = () => {
+    const typed = !saved && old && old.value !== old.defaultValue ? old.value : null;
+    const at = document.activeElement === old && old ? [old.selectionStart, old.selectionEnd] : null;
+    saved = false;
     const input = h('input', { type: 'url', maxlength: 2000, placeholder: 'https://', autocomplete: 'off', spellcheck: 'false', value: state.generated ? '' : safe() });
     const parts = [safe()
       ? h('div', { class: 'share-block' },
@@ -79,6 +85,12 @@ function openDialog() {
       h('p', { class: 'muted small' }, T('Alle, die dieses Board öffnen dürfen, sehen die Adresse, auch Gäste. Wer sie kennt, kann der Konferenz beitreten, sofern der Anbieter nichts anderes verlangt.'))));
     }
     box.replaceChildren(...parts);
+    old = input;
+    if (typed !== null) input.value = typed;
+    if (at && input.isConnected) {
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(...at);
+    }
   };
   paint();
   repaint = paint;

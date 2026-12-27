@@ -84,11 +84,16 @@ async function replays({ BASE, admin, check, make, db, ownBoard }) {
 }
 
 /* ---- Import: Was nicht mitkommt, steht in der Antwort ---- */
-async function imports({ check, make, db }) {
+async function imports({ BASE, check, make, db }) {
   const p = await make('daten-import'), note = (id) => ({ id, type: 'sticky', x: 0, y: 0, w: 10, h: 10, text: id });
   const made = await p.json('POST', '/api/boards', { name: 'Import', elements: [note('a'), note('a'), null, { id: 'f', type: 'file', x: 0, y: 0, w: 200, h: 80, name: 'a.pdf', fileId: 'AbCdEfGhIjKl' },
     { id: 'k', type: 'comment', x: 0, y: 0, thread: [{ id: 'm', name: 'Anna', text: 'ja', at: 1, images: [{ id: 'AbCdEfGhIjKl', w: 1, h: 1 }] }] }] });
   check(JSON.stringify(made.skipped) === '{"files":1,"attachments":1,"invalid":2,"tooLarge":0,"config":0}', `Import: Verlust falsch gezählt → ${JSON.stringify(made.skipped)}`);
+  // Der Grund für ein abgelehntes Bild kommt in der Sprache der Person
+  const refused = async (lang) => (await (await fetch(`${BASE}/api/boards`, { method: 'POST', headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/json', Cookie: p.cookie, 'Accept-Language': lang },
+    body: JSON.stringify({ name: 'Bild', elements: [{ id: 'b', type: 'image', x: 0, y: 0, w: 10, h: 10, src: 'data:image/png;base64,AAAAAAAA' }] }) })).json()).rejected?.[0]?.reason;
+  const [de, en] = [await refused('de'), await refused('en')];
+  check(de && en && de !== en, `Import: Grund nicht übersetzt → ${de} / ${en}`);
   // Notizen und Startansicht kommen mit, Verweise auf Mitgekommenes führen auf das neue Board
   const file = (startView, runs, text = 'Ziel') => p.json('POST', '/api/boards', { name: 'Datei', elements: [{ id: 'f1', type: 'frame', x: 0, y: 0, w: 100, h: 100 }, { id: 'f2', type: 'frame', x: 200, y: 0, w: 100, h: 100, concealed: true }], startView, boardNotes: { text, runs } });
   const own = await file({ frame: 'f1' }, [{ s: 0, e: 2, l: 'https://alt.example/board/von-dort#el=f1' }, { s: 2, e: 4, l: 'https://alt.example/board/von-dort#el=fehlt' }]), start = async (id) => (await db.one(`SELECT session->'startView' AS v FROM boards WHERE id = $1`, [id])).v;

@@ -20,6 +20,8 @@ let rec = null;
 
 function openRecordDialog() {
   if (rec) return;
+  // Zwei Leisten lägen übereinander, und die erste fertige nähme der anderen den Schutz vor dem Schließen
+  if (unsavedRecording) return toast(T('Die vorige Aufnahme ist noch nicht gespeichert. Speichere oder verwirf sie zuerst.'), 5000);
   if (app.sync.incognito) return toast(T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'), 4000);
   const title = h('input', { type: 'text', maxlength: 120, placeholder: T('z. B. Rundgang durch die Architektur'), value: '' });
   const mic = h('input', { type: 'checkbox', checked: !!pickMime(), disabled: !pickMime() });
@@ -56,6 +58,7 @@ idleHooks.pause.push(() => rec && (rec.halt ? rec.halt('idle') : release(...rec.
 // Liefert false, wenn sie verworfen wird
 function pending(text, action, { ready = null, media = null } = {}) {
   return new Promise((resolve) => {
+    let asking = false, late = false; // late: ready kam, während die Rückfrage offen war; dann entscheidet deren Antwort
     const done = (keep) => {
       off?.();
       wait.remove();
@@ -64,11 +67,14 @@ function pending(text, action, { ready = null, media = null } = {}) {
     const wait = h('div', { id: 'rec-bar', class: 'panel', role: 'status' }, h('span', {}, text),
       action ? h('button', { class: 'btn small primary', onclick: () => done(true) }, action) : null,
       h('button', { class: 'btn small', onclick: async () => {
-        if (await confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true)) done(false);
+        asking = true;
+        const drop = await confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true);
+        asking = false;
+        if (drop || late) done(!drop);
       } }, T('Verwerfen')));
     if (media) wait.lastChild.before(h('button', { class: 'btn small', onclick: () => download(media.name, media.blob) }, T('Als Datei herunterladen')));
     document.body.append(wait);
-    const off = ready?.(() => done(true));
+    const off = ready?.(() => (asking ? (late = true) : done(true)));
   });
 }
 const afterIncognito = () => pending(T('Die Aufnahme wird gespeichert, sobald der Inkognito-Modus endet.'), null, { ready: (go) => {
@@ -89,7 +95,7 @@ const WHY = {
 
 async function start(title, withMic, camera = null) {
   // Belegt schon während der Mikrofon-Abfrage: Ein zweiter Start ergäbe zwei Aufnahmen nebeneinander
-  if (rec) return release(camera);
+  if (app.recordingWaits()) return release(camera);
   rec = { starting: true, devices: [camera] };
   let mic = null, sound = null, ended = null;
   if (withMic && pickMime()) {
@@ -131,13 +137,16 @@ async function start(title, withMic, camera = null) {
   app.on('laser', onLaser);
   stage.addEventListener('pointermove', onMove);
   stage.addEventListener('pointerleave', onLeave);
+  let asked = null; // offene Rückfrage zum Verwerfen: Endet die Aufnahme solange von selbst, entscheidet die Antwort
   const bar = h('div', { id: 'rec-bar', class: 'panel' },
     h('span', { class: 'rec-dot' }), h('b', {}, T('Aufnahme')), h('span', { class: 'rec-time' }, '0:00'), h('span', { class: 'muted small' }, `/ ${fmt(max)}`),
     mic && (!camera || sound) ? h('span', { class: 'rec-mic', html: ICONS.mic, title: T('Mit Ton') }) : null,
     camera ? h('span', { class: 'rec-camera-on' }, cameraIcon(), T('Kamera an')) : null,
     h('button', { class: 'btn small primary', onclick: () => stop(true) }, T('Beenden & speichern')),
     h('button', { class: 'btn small', onclick: async () => {
-      if (await confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true)) stop(false);
+      asked = confirmDialog(T('Aufnahme verwerfen'), T('Die bisherige Aufnahme wird nicht gespeichert.'), T('Verwerfen'), true);
+      if (await asked) stop(false);
+      asked = null;
     } }, T('Verwerfen')));
   document.body.append(bar);
   const view = camera ? cameraWindow(liveView(camera, T('Dein Kamerabild wird aufgenommen')), 'rec-view') : null;
@@ -151,7 +160,7 @@ async function start(title, withMic, camera = null) {
   // why: Die Aufnahme endete nicht auf Wunsch. Gespeichert, und damit für alle abspielbar, wird sie dann erst nach einem Klick
   async function stop(save, why = null) {
     if (!rec) return;
-    const duration = Math.min(t(), max);
+    const duration = Math.min(t(), max), question = asked;
     rec = null;
     clearInterval(tick);
     bar.remove();
@@ -163,7 +172,7 @@ async function start(title, withMic, camera = null) {
     if (save) unsavedRecording = true;
     try {
       const blob = mic ? await mic.stop().catch(() => null) : null;
-      if (!save) return toast(T('Aufnahme verworfen'));
+      if (!save || (await question)) return toast(T('Aufnahme verworfen'));
       if (duration < 1500) return toast(T('Die Aufnahme war zu kurz und wurde nicht gespeichert'));
       // Kennung: Kommt nur die Antwort nicht an, legt „Erneut versuchen“ keine zweite Aufnahme an
       const info = { title, durationMs: duration, track, key: Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('') };
@@ -191,7 +200,7 @@ async function keep(info, blob, filmed, why) {
   if (why && !(await pending(WHY[why], T('Speichern')))) return false;
   for (;;) {
     // Vor dem Inkognito-Modus begonnen: Die Aufnahme trägt einen Namen und wartet darum auf sein Ende
-    if (app.sync.incognito && !(await afterIncognito())) return false;
+    while (app.sync.incognito) if (!(await afterIncognito())) return false;
     const busy = h('div', { id: 'rec-bar', class: 'panel', role: 'status' }, h('span', { class: 'spinner sm', 'aria-hidden': 'true' }), h('span', {}, T('Die Aufnahme wird gespeichert …')));
     document.body.append(busy);
     let failed = null;
@@ -289,14 +298,17 @@ let player = null;
 
 const RATES = [0.75, 1, 1.25, 1.5, 2];
 
+let wanted = 0; // zuletzt gewählte Wiedergabe: Was davor noch lädt, beginnt nicht mehr
 async function play(id, cutting = false) {
+  const mine = ++wanted;
   stopPlayer();
   let data;
   try {
     data = await api(`/api/boards/${app.boardId}/recordings/${id}`);
   } catch (e) {
-    return toast(e.message);
+    return mine === wanted && toast(e.message);
   }
+  if (mine !== wanted) return undefined;
   // Ton oder Kamerabild samt Ton geben den Takt vor, Ansicht und Zeiger folgen. Das Kamerabild lädt der Browser in Teilen nach
   let audio = null;
   if (data.hasCamera) {
@@ -308,8 +320,12 @@ async function play(id, cutting = false) {
       if (!r.ok) throw new Error();
       audio = new Audio(URL.createObjectURL(await r.blob()));
     } catch {
-      toast(T('Die Tonspur konnte nicht geladen werden – Wiedergabe ohne Ton'), 4000);
+      if (mine === wanted) toast(T('Die Tonspur konnte nicht geladen werden – Wiedergabe ohne Ton'), 4000);
     }
+  }
+  if (mine !== wanted) {
+    if (audio?.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
+    return undefined;
   }
   // Während des Ladens kann eine andere Wiedergabe begonnen haben: Es läuft immer nur eine
   stopPlayer();

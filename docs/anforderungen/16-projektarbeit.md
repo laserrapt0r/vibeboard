@@ -88,6 +88,7 @@
   - Geändert in 4.16.0: Esc im Titelfeld schließt nur das Feld, nicht die Ansicht.
   - Geändert in 4.33.0: Die Spalten lassen sich wahlweise nach einem Auswahlfeld des Boards bilden (REQ-PROJ-011).
   - Geändert in 4.43.0: Alle Ansichten ordnen und filtern nach Status, Zuständigen, Priorität und Kartenfeldern (REQ-PROJ-012), dazu kommt die Matrix (REQ-PROJ-013). Die Linie für heute folgt der Ortszeit statt UTC. Während jemand zieht, wartet die Ansicht mit Änderungen anderer.
+  - Geändert in 4.56.8: Ein ungültiges Datum in der Zeitleiste wird mit einer Meldung abgelehnt, das bisherige bleibt stehen.
 
 ### REQ-PROJ-008 Abgleich mit Jira und Azure DevOps
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -112,6 +113,7 @@
     - Grenze: Ändert jemand in Jira dasselbe Feld genau zwischen dem Lesen und dem Schreiben des Abgleichs, überschreibt die Karte es ohne Meldung. Azure DevOps lehnt das Schreiben in diesem Fall ab.
   - Geändert in 4.55.3: Antworten des Dienstes über 16 MB werden abgelehnt, die Meldung nennt den Grund. Die regelmäßigen Abgleiche überschneiden sich nicht.
   - Geändert in 4.55.5: Hinweise des Abgleichs erscheinen in der Sprache der Person, die sie liest, und sind nur zwischen zwei Hinweisen gekürzt. Nennt der Dienst zu einem neuen Ticket keine Kennung, bleibt die Karte unverbunden, und eine Meldung rät, dort nachzusehen.
+  - Geändert in 4.56.8: „Jetzt abgleichen“ nennt sofort, was nicht übernommen wurde.
 
 ### REQ-PROJ-009 Abhängigkeiten zwischen Karten
 - **Seit:** 4.16.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -133,6 +135,7 @@
   - Karte, Aufgaben-Panel und Kartenansichten zeigen je Person einen Kreis mit Initialen. Suche und CSV-Export kennen alle Namen; mehrere trennt dort ein Semikolon, das der Karten-Import versteht.
   - Speichert jemand den Dialog, während eine andere Person ihn noch offen hat, bleibt beim späteren Speichern erhalten, wen die erste hinzugefügt hat, bis zur Grenze von drei. Speichern beide im selben Augenblick, gilt die Angabe, die zuletzt ankommt.
   - Vorhandene Karten, Ticket-Abgleich und das API-Feld `assignee` betreffen weiter die erste Person. Weitere Namen stehen im API-Feld `coAssignees`.
+  - Geändert in 4.56.8: Die Reihenfolge der Zuständigen lässt sich ändern, die erste Person zählt als Hauptzuständige. Ein getippter Name, den genau ein Konto des Boards trägt, meint dieses Konto; steht er schon ohne Konto auf der Karte, wird er damit verknüpft.
 
 ### REQ-PROJ-011 Eigene Kartenfelder
 - **Seit:** 4.33.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -153,6 +156,7 @@
   - Kopien des Boards, „Version als neues Board“, „Nächste Retro“ und JSON-Dateien nehmen die Felder mit. In andere Boards eingefügte Karten und eigene Vorlagen verlieren Werte, deren Feld es dort nicht gibt.
   - Geändert in 4.56.1: Zahlen werden wie in Tabellen gelesen: „1.000“ ist tausend, „1.234,50“ bleibt erhalten.
   - Geändert in 4.56.1: Der CSV-Import erkennt den eigenen Export und übernimmt Titel, Beschreibung und Beginn. Bei Daten wie „03/04/2026“ entscheidet die ganze Spalte über die Reihenfolge. Was mehrdeutig oder unpassend bleibt (auch Story Points über fünf Zeichen und unbekannte Prioritäten), fehlt, und Dialog und Meldung nennen Spalte und Anzahl.
+  - Geändert in 4.56.8: Beim CSV-Import gehen die Namen eigener Felder den üblichen Spaltennamen vor. Mehrzeiliger Text in einem Feld bleibt unverändert, solange ihn niemand bearbeitet. Datumsfelder nehmen 1900 bis 2199.
 
 ### REQ-PROJ-012 Karten gruppieren und filtern
 - **Seit:** 4.43.0 · **Priorität:** Soll · **Status:** umgesetzt

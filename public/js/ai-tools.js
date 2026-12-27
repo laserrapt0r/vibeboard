@@ -2,7 +2,7 @@
 // Der Browser nennt dem Server nur Kennungen (lib/ai.js). Ablauf immer gleich: zeigen, was an welchen Host geht, erst nach einem Klick senden, Ergebnis als
 // Vorschau zeigen, erst nach einem weiteren Klick einfügen, und das über die gewöhnlichen Operationen. Ergebnisse sind reiner Text, nie HTML.
 import { T, LANG, LOCALE } from './i18n.js';
-import { h, api, toast, modal, debounce, unionRect, loadPref, savePref } from './util.js';
+import { copyText, h, api, toast, modal, debounce, unionRect, loadPref, savePref } from './util.js';
 import { renderSvgDocument } from './render.js';
 import { app, getEl, bounds, act, setEl, setSelection, fitTo, freeCenter, isLocked, collectForCopy, duplicateEls, makeElement, autoHeight } from './core.js';
 import { aiOffered, placeElements, replaceWhole } from './ui.js';
@@ -112,7 +112,7 @@ function summarize(ids) {
   selectionDialog({ title: T('Zusammenfassen'), action: 'summary', ids, intro: T('Fasst die ausgewählten Inhalte nach Themen zusammen und nennt nächste Schritte.'), show: (out, m) => {
     const text = h('textarea', { rows: 16, class: 'ai-result', 'aria-label': T('Zusammenfassung') }, asText(out));
     return [HINT(), text, h('div', { class: 'form-actions' },
-      h('button', { type: 'button', class: 'btn', onclick: () => navigator.clipboard.writeText(text.value).then(() => toast(T('Kopiert')), () => toast(T('Kopieren nicht möglich'))) }, T('Kopieren')),
+      h('button', { type: 'button', class: 'btn', onclick: () => copyText(text.value) }, T('Kopieren')),
       h('button', { type: 'button', class: 'btn primary ai-apply', onclick: () => {
         if (!text.value.trim() || !editable()) return;
         placeElements([autoHeight(makeElement('text', 0, 0, { w: 520, fontSize: 18, text: text.value.trim() }))], { select: true });

@@ -1,6 +1,6 @@
 // Dialog „Diagramm aus Text“ (Mermaid- oder PlantUML-Schreibweise) mit Live-Vorschau
 import { T } from './i18n.js';
-import { h, toast, modal, debounce } from './util.js';
+import { h, toast, modal, debounce, confirmDialog } from './util.js';
 import { renderSvgDocument } from './render.js';
 import { app } from './core.js';
 import { placeElements } from './ui.js';
@@ -14,6 +14,7 @@ import { PLANTUML_EXAMPLE } from './plantuml-parse.js';
 
 app.on('openDiagramText', () => {
   if (app.viewOnly) return;
+  let known = EXAMPLES.flow; // zuletzt eingesetztes Beispiel: Eigener Text weicht nur nach Rückfrage
   const ta = h('textarea', { rows: 16, class: 'mono', spellcheck: false }, EXAMPLES.flow);
   const preview = h('div', { class: 'diagram-preview' });
   const err = h('div', { class: 'form-error hidden', role: 'alert' });
@@ -50,13 +51,19 @@ app.on('openDiagramText', () => {
     e.preventDefault();
     update();
     if (!els.length) return;
+    if (app.viewOnly) return toast(T('Das Bearbeiten ist gerade gesperrt. Deine Eingabe bleibt im Dialog stehen.'), 6000);
     const placed = placeElements(els.map((x) => (x.type === 'shape' ? { ...x, author: app.user.name || '' } : x)), { select: true });
-    if (placed) toast(T`Diagramm mit ${placed.filter((x) => x.type !== 'connector').length} Elementen eingefügt`);
+    if (!placed) return;
+    toast(T`Diagramm mit ${placed.filter((x) => x.type !== 'connector').length} Elementen eingefügt`);
     m.close();
   } },
   h('p', { class: 'muted' }, T('Beschreibe ein Fluss-, Sequenz-, Zustands-, Klassen- oder ER-Diagramm in Textform (Mermaid-Schreibweise). In PlantUML-Schreibweise, beginnend mit @startuml, gehen Sequenz-, Klassen-, Aktivitäts-, Zustands-, Komponenten- und Use-Case-Diagramme. Daraus entstehen normale Formen und Verbindungen, die du danach frei bearbeiten kannst.')),
   h('div', { class: 'row wrap' }, [[T('Beispiel: Flussdiagramm'), EXAMPLES.flow], [T('Beispiel: Sequenzdiagramm'), EXAMPLES.seq], [T('Beispiel: Zustände'), KIND_EXAMPLES.state], [T('Beispiel: Klassen'), KIND_EXAMPLES.class], [T('Beispiel: Datenmodell'), KIND_EXAMPLES.er], [T('Beispiel: PlantUML'), PLANTUML_EXAMPLE]].map(([label, text]) =>
-    h('button', { type: 'button', class: 'btn small', onclick: () => { ta.value = text; update(); } }, label))),
+    h('button', { type: 'button', class: 'btn small', onclick: async () => {
+      if (ta.value.trim() && ta.value !== known && !(await confirmDialog(T('Text ersetzen?'), T('Das Beispiel ersetzt den Text, den du eingegeben hast.'), T('Ersetzen')))) return;
+      ta.value = known = text;
+      update();
+    } }, label))),
   h('div', { class: 'diagram-split' }, ta, preview),
   err, skipped,
   h('details', { class: 'md-help' }, h('summary', {}, T('Kurzreferenz')), h('pre', {},
