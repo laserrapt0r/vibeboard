@@ -569,7 +569,7 @@ function openVotingMenu(anchor) {
       { header: T('Abstimmung läuft') },
       { label: T('Abstimmung beenden & Ergebnisse zeigen'), icon: 'check', onClick: endVoting },
       { label: T('Abstimmung abbrechen'), icon: 'close', danger: true, onClick: async () => {
-        if (await confirmDialog(T('Abstimmung abbrechen'), T('Alle abgegebenen Stimmen gehen verloren.'), T('Abstimmung abbrechen'), true) && app.session.voting?.startedAt === v.startedAt) setVoting(null);
+        if (await confirmDialog(T('Abstimmung abbrechen'), T('Alle abgegebenen Stimmen gehen verloren.'), T('Stimmen verwerfen'), true) && app.session.voting?.startedAt === v.startedAt) setVoting(null);
       } },
     ]);
     return;

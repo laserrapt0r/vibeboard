@@ -1916,7 +1916,6 @@
 "Das Rad wählt zufällig eine Person aus; alle sehen dasselbe Ergebnis.": "La roue choisit une personne au hasard ; tout le monde voit le même résultat.",
 "Das Team „{0}“ wird gelöscht. Die Boards bleiben bei ihren Besitzern erhalten, sind aber nicht mehr für das Team freigegeben.": "L'équipe « {0} » sera supprimée. Les tableaux restent chez leurs propriétaires, mais ne sont plus partagés avec l'équipe.",
 "Das Thema mit den meisten Stimmen. Timer z. B. 5 Minuten, danach Daumen: weiter oder nächstes Thema?": "Le sujet qui a le plus de voix. Minuteur par ex. 5 minutes, puis pouce : continuer ou sujet suivant ?",
-"Das Token wird nur jetzt angezeigt:": "Ce jeton n'est affiché que maintenant :",
 "Das aktuelle Kennwort ist falsch.": "Le mot de passe actuel est incorrect.",
 "Das bisherige Token verliert sofort seine Gültigkeit.": "Le jeton actuel cesse immédiatement d'être valide.",
 "Das darf nur, wer die Prüfung angefordert hat, oder der Besitzer.": "Seule la personne ayant demandé la vérification ou le propriétaire peut le faire.",
@@ -7214,5 +7213,6 @@
 "Umfrage schließen": "Fermer le sondage",
 "Die abgegebenen Stimmen gehen verloren, ohne dass jemand das Ergebnis sieht.": "Les votes exprimés seront perdus sans que personne ne voie le résultat.",
 "Umfrage wieder anzeigen": "Réafficher le sondage",
-"Dein angefangener Kommentar bleibt hier, bis du ihn sendest oder leerst.": "Votre commentaire inachevé reste ici jusqu’à ce que vous l’envoyiez ou le vidiez."
+"Dein angefangener Kommentar bleibt hier, bis du ihn sendest oder leerst.": "Votre commentaire inachevé reste ici jusqu’à ce que vous l’envoyiez ou le vidiez.",
+"Stimmen verwerfen": "Supprimer les votes"
 }

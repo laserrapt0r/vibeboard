@@ -225,7 +225,7 @@
   - Geändert in 4.12.0: Die Auswahl für Aufgaben enthält nur Personen, die den Kommentar auch erledigen dürfen.
   - Geändert in 4.15.0: Wird ein Kommentar gelöscht, während im Fenster eine Antwort steht, bleibt das Fenster mit Hinweis offen und der Entwurf lässt sich kopieren.
   - Geändert in 4.26.0: Beiträge können Bilder enthalten, siehe [REQ-COLLAB-023](04-zusammenarbeit.md). Ein Beitrag braucht Text oder mindestens ein Bild.
-  - Geändert in 4.56.5: Wer einen anderen Kommentar öffnet, Esc drückt oder das Fenster schließt, findet Angefangenes beim nächsten Öffnen wieder vor.
+  - Geändert in 4.56.5: Wer einen anderen Kommentar öffnet, Esc drückt oder das Fenster schließt, findet Angefangenes beim nächsten Öffnen wieder vor. Löscht jemand den Kommentar inzwischen, zeigt ein Dialog den Text zum Kopieren, und vor dem Verlassen der Seite fragt der Browser nach.
 
 ### REQ-ELEM-015 Code-Blöcke
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt

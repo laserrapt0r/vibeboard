@@ -80,7 +80,7 @@ function createToken(info, done) {
 }
 
 // Der Klartext kommt nur hier vor: Der Server kennt danach nur noch den Hash
-function showToken(token) {
+export function showToken(token) {
   const field = h('input', { type: 'text', readonly: true, value: token, class: 'api-token-value', spellcheck: 'false', autocomplete: 'off', 'aria-label': T('Zugriffstoken'), onclick: (e) => e.target.select() });
   const m = onceDialog(T('Dein neues Zugriffstoken'), h('div', { class: 'form' },
     h('p', { class: 'notice warn' }, T('Kopiere das Token jetzt und bewahre es wie ein Kennwort auf. Es wird nur dieses eine Mal angezeigt.')),

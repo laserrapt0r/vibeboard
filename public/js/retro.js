@@ -103,7 +103,9 @@ function enterStep(id, o = app.session.retro?.opts || {}, since = app.session.re
     case 'vote': {
       const t = topics().length ? 'topics' : undefined;
       // Zurück zu einer schon begonnenen Abstimmung: Sie geht weiter, die Stimmen bleiben
-      if (v && v.startedAt >= from && (v.target || undefined) === t) {
+      // Von Hand gestartete haben andere Regeln oder keinen Titel: Sie gehören nicht zu diesem Schritt
+      const own = v && v.title && !v.scope && !v.types && (v.kind || 'dots') === 'dots' && v.votesPerUser === (o.votes || 3);
+      if (own && v.startedAt >= from && (v.target || undefined) === t) {
         if (!v.active) setVoting({ ...v, active: true });
         setTimer(null);
         break;

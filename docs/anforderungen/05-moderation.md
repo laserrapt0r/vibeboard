@@ -79,7 +79,7 @@
   - Geändert in 4.15.0: Die Zusammenfassung bietet „Per E-Mail an Beteiligte“ nur mit Mailserver und „An Team-Kanal“ nur auf Team-Boards.
   - Geändert in 4.55.5: Beginnt eine Retro mit „Sammeln“, startet der Server den privaten Modus (anonym, falls gewählt) zusammen mit dem Ablauf. Beim Besprechen bestimmt er die Themen, ihre Reihenfolge nach allen Stimmen und startet den Timer. Beides hängt nicht mehr an der Geschwindigkeit der Leitung. Läuft schon ein privater Modus mit Namen, den die Person nicht umstellen darf, beginnt ein anonymes „Sammeln“ nicht, und sie erfährt den Grund. Lehnt der Server einen Start oder Schritt ab, ändern sich auch Timer, Abstimmung und Umfrage nicht. Gehaltene Eingabetaste schaltet nur einen Schritt weiter.
   - Geändert in 4.56.1: Die Zusammenfassung nennt den Tag, an dem die Retro begann, auch wenn sie später geöffnet wird.
-  - Geändert in 4.56.5: Ein Klick auf den laufenden Schritt ändert nichts. Wer zu einem Schritt zurückkehrt, findet dessen Abstimmung oder Umfrage mit allen Stimmen wieder vor.
+  - Geändert in 4.56.5: Ein Klick auf den laufenden Schritt ändert nichts. Wer zu einem Schritt zurückkehrt, findet dessen Abstimmung oder Umfrage mit allen Stimmen wieder vor. Die Retro-Leitung darf eine Abstimmung dafür auch dann wieder öffnen, wenn jemand anderes sie gestartet hat.
 
 ### REQ-MOD-007 Themengruppen und Besprechungsmodus
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt

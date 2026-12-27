@@ -31,7 +31,7 @@ export async function teamDomainsSection() {
         h('td', { class: 'actions' }, h('button', { type: 'button', class: 'btn small danger', 'aria-label': T`${d.domain} von „${d.team}“ lösen`, onclick: async () => {
           render(await api(`/api/admin/team-domains/${d.teamId}/${encodeURIComponent(d.domain)}`, { method: 'DELETE' }));
         } }, T('Entfernen'))))))) : h('p', { class: 'muted' }, T('Noch keine Domain zugeordnet.')),
-      teams.length ? h('form', { class: 'form admin-form', onsubmit: (e) => {
+      teams.length ? h('form', { class: 'form admin-form', id: 'team-domain-form', onsubmit: (e) => {
         e.preventDefault();
         return add(false);
       } }, h('label', {}, T('E-Mail-Domain'), domain), h('label', {}, T('Team'), team), err, h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn' }, T('Domain zuordnen')))) : h('p', { class: 'muted' }, T('Lege zuerst auf der Startseite ein Team an.')));

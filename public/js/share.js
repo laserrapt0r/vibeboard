@@ -203,6 +203,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
             }
             try {
               await api(`/api/boards/${boardId}/members/${mem.id}`, { method: 'PATCH', body: { role: e.target.value } });
+              if (mem.role === 'owner') extras = null; // Seine Links haben damit geendet
               mem.role = e.target.value;
               toast(T('Rolle geändert'));
             } catch (ex) {
@@ -278,6 +279,8 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     if (owner) {
       await teamSection(body, boardId);
       await workspaceSection(body, boardId, () => render());
+      if (mine !== round) return;
+      if (!keep) extras = null;
       const key = JSON.stringify([limits.noGuests, limits.noLinks, limits.noCopy, info.linkPasswordRequired]);
       if (keep && extras?.key === key) body.append(extras.box);
       else {

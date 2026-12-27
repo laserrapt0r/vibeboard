@@ -2360,7 +2360,7 @@ function tooLong(now, next) {
 }
 
 // Mehr als ein paar Zeichen tippt niemand gern noch einmal: zum Kopieren zeigen
-function offerLost(lost, why = 'long') {
+export function offerLost(lost, why = 'long') {
   const title = why === 'gone' ? T('Dein Text zum Kopieren') : T('Nicht übernommener Text');
   const area = h('textarea', { rows: 8, readonly: true, class: 'lost-text', 'aria-label': title, onfocus: () => area.select() }, lost);
   const m = onceDialog(title, h('div', { class: 'form' },
@@ -3768,7 +3768,10 @@ function onDown(e) {
   if (app.brushing && pointers.size === 0 && e.button === 0 && brushClick(e)) return;
   if (e.button === 0 && formulaClick(e)) return;
   if (e.target === editor || editor.contains(e.target)) return;
-  if (e.button === 0 && justMade(e)) return e.preventDefault();
+  if (e.button === 0 && justMade(e)) {
+    madeAt.at = Date.now(); // das dblclick kommt erst nach dem Loslassen
+    return e.preventDefault();
+  }
   // Verhindert, dass das folgende mousedown einem gerade geöffneten Editor den Fokus nimmt
   e.preventDefault();
   const active = document.activeElement;
@@ -4044,7 +4047,7 @@ function onDown(e) {
       return;
     }
     case 'lasso':
-      drag = { mode: 'lasso', start, base: e.shiftKey || picking ? [...app.sel] : [] };
+      drag = { mode: 'lasso', start, was: new Set(app.sel), base: e.shiftKey || picking ? [...app.sel] : [] };
       lasso = [w];
       if (!drag.base.length) setSelection([]);
       return;
@@ -4457,6 +4460,8 @@ function onMove(e) {
       return;
     }
     case 'conn-end': {
+      if (!far && !drag.moved) return;
+      drag.moved = true;
       const c = getEl(drag.id);
       if (!c) return;
       const other = drag.end === 'from' ? c.to : c.from;
@@ -4543,6 +4548,8 @@ function onMove(e) {
       return;
     }
     case 'label': {
+      if (!far && !drag.moved) return;
+      drag.moved = true;
       const c = getEl(drag.id);
       const g = c && connectorGeom(c, getEl);
       if (!g) return;
@@ -4973,7 +4980,10 @@ function onUp(e) {
       break;
     case 'marquee':
       marquee = null;
-      if (!far && d.pendingSelect) setSelection(!d.additive ? [d.pendingSelect] : d.base.has(d.pendingSelect) ? [...d.base].filter((id) => id !== d.pendingSelect) : [...d.base, d.pendingSelect]);
+      if (!far && d.pendingSelect) {
+        const unit = withGroups([d.pendingSelect]);
+        setSelection(!d.additive ? [d.pendingSelect] : d.base.has(d.pendingSelect) ? [...d.base].filter((id) => !unit.has(id)) : [...d.base, d.pendingSelect]);
+      }
       break;
     case 'zoom': {
       const r = draftRect;
@@ -5272,7 +5282,8 @@ function gripTarget(e, grip) {
   if (grip.dataset.qc || grip.dataset.handle === 'rotate') return null;
   const sel = selectedEls();
   if (sel.length === 1) return { el: sel[0], frameTitle: true };
-  return document.elementsFromPoint(e.clientX, e.clientY).map(hitInfo).find(Boolean) || null;
+  const under = document.elementsFromPoint(e.clientX, e.clientY).map(hitInfo).find(Boolean);
+  return under && !(under.el.type === 'frame' && !under.frameTitle) ? under : null; // eine Frame-Fläche zählt wie leere Fläche
 }
 
 stage.addEventListener('dblclick', (e) => {
@@ -6362,10 +6373,11 @@ function noteKey(e, key) {
   return true;
 }
 
-// Schaltfläche, die gerade mit der Maus bedient wurde und den Fokus noch hat
-let mouseClicked = null;
-document.addEventListener('click', (e) => (mouseClicked = e.detail > 0 ? e.target.closest?.('button, a, summary') || null : null), true);
-document.addEventListener('focusout', () => (mouseClicked = null), true);
+// Zuletzt mit der Maus geklickt und seitdem keine Taste gedrückt: Dann liegt der Fokus nur auf einem Knopf, weil er selbst, sein Menü oder
+// sein Dialog angeklickt wurde
+let byMouse = false;
+document.addEventListener('click', (e) => (byMouse = e.detail > 0), true);
+window.addEventListener('keydown', (e) => (byMouse &&= e.key === ' '), true);
 
 // Esc bricht eine laufende Geste ab, bevor irgendetwas anderes darauf hört
 window.addEventListener('keydown', (e) => {
@@ -6385,13 +6397,14 @@ window.addEventListener('keydown', (e) => {
   }
   // Ausgeschaltete Einzeltasten: Das Zeichen geht höchstens als Eingabe in die gewählte Tabellenzelle, nie an ein Kürzel (?, /, Umschalt+1)
   // Ist eine Zelle gewählt, gehört das Zeichen immer ihr, auch / und ?
-  const intoCell = charKey(e) && typingIntoCell();
+  const ballot = app.session.voting?.active && app.voteMode && ['+', '-'].includes(e.key); // stimmen auch an Tabellen ab
+  const intoCell = charKey(e) && !ballot && typingIntoCell();
   if (singleKeysOff() && charKey(e) && !intoCell) return;
   const cellOnly = intoCell;
   // Schaltflächen und Links reagieren selbst auf die Tastatur
   // Nur wer zuletzt mit der Maus geklickt hat und wieder über der Fläche steht, meint mit der Leertaste das Verschieben
   const button = e.target.closest?.('button, a, summary');
-  if ((e.key === 'Enter' || e.key === ' ') && button && !(e.key === ' ' && button === mouseClicked && stage.matches(':hover'))) return;
+  if ((e.key === 'Enter' || e.key === ' ') && button && !(e.key === ' ' && byMouse && stage.matches(':hover'))) return;
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   if (e.key === 'Escape' && app.brushing) {

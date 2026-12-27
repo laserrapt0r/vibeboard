@@ -16,7 +16,7 @@ import { classTag } from './board-class.js';
 import { holdsSection } from './admin-holds.js';
 import { pagedList, remotePicker } from './admin-list.js';
 import { brandingFields } from './admin-brand.js';
-import { adminApiSection } from './api-tokens-ui.js';
+import { adminApiSection, showToken } from './api-tokens-ui.js';
 import { aiSection } from './admin-ai.js';
 
 const main = document.getElementById('admin-main');
@@ -54,7 +54,7 @@ async function saveSettings(all, sections) {
   try {
     const r = await api('/api/admin/settings', { method: 'PUT', body: { ...sections, stands: Object.fromEntries(Object.keys(sections).map((k) => [k, all.stands[k]])) } });
     adopt(r.stands);
-    edited.clear(); // Ein Bereich speichert hier alles, was er zeigt
+    for (const f of edited) if (!f.id) edited.delete(f); // Formulare mit Kennung speichern sich selbst
     return r;
   } catch (e) {
     if (e.data?.stands) adopt(e.data.stands); // gespeichert, nur eine Folge davon scheiterte: Noch einmal speichern wiederholt sie
@@ -817,7 +817,6 @@ async function signin() {
     attrEmail: text(saml.attrEmail), attrName: text(saml.attrName), attrGroups: text(saml.attrGroups), requiredGroup: text(saml.requiredGroup), adminGroup: text(saml.adminGroup), trustEmail: box(saml.trustEmail),
   };
   const scimOn = box(scim.enabled);
-  const scimOut = h('div', { role: 'status' });
   const values = (fields) => Object.fromEntries(Object.entries(fields).map(([key, el]) => [key, el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value]));
   const form = h('form', { class: 'form admin-form', onsubmit: async (e) => {
     e.preventDefault();
@@ -887,14 +886,13 @@ async function signin() {
       if (scim.hasToken && !(await confirmDialog(T('Neues Token erzeugen'), T('Das bisherige Token verliert sofort seine Gültigkeit.'), T('Erzeugen'), true))) return;
       try {
         const r = await api('/api/admin/scim/token', { method: 'POST' });
-        scimOut.textContent = '';
         scim.hasToken = true; // das nächste ersetzt dieses
         button.textContent = T('Neues Token erzeugen');
-        scimOut.append(h('p', {}, T('Das Token wird nur jetzt angezeigt:')), h('pre', { class: 'codes' }, r.token));
+        showToken(r.token);
       } catch (ex) {
         toast(ex.message);
       }
-    } }, scim.hasToken ? T('Neues Token erzeugen') : T('Token erzeugen'))), scimOut),
+    } }, scim.hasToken ? T('Neues Token erzeugen') : T('Token erzeugen')))),
   h('fieldset', {}, h('legend', {}, 'Kerberos (SSO)'),
     h('label', { class: 'check' }, k.enabled, T('Einmalanmeldung per Kerberos einschalten')),
     h('p', { class: 'muted small' }, T('Braucht eine Keytab-Datei für den Dienst (KRB5_KTNAME) und im Browser die Freigabe dieser Adresse. Ist LDAP eingeschaltet, kommen Adresse, Name und Gruppen aus dem Verzeichnis.')),
@@ -1074,7 +1072,8 @@ async function collab() {
     h('p', { class: 'muted small' }, T('Zum Beispiel eine eigene Jitsi-Instanz: Boards erzeugen dort einen Raum mit zufälligem Namen. Die Konferenz öffnet sich immer in einem neuen Tab. vibeboard lädt nichts von dort und übergibt keine Namen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
-  show(T('Zusammenarbeit'), form, h('h2', {}, T('Teams nach E-Mail-Domain')), await teamDomainsSection());
+  const domains = await teamDomainsSection(), restore = keepEdits();
+  if (show(T('Zusammenarbeit'), form, h('h2', {}, T('Teams nach E-Mail-Domain')), domains)) restore();
 }
 
 /* ---------------- Anbindungen ---------------- */
@@ -1270,10 +1269,11 @@ async function brand() {
   const packs = await customPacksSection();
   show(T('Design & Vorlagen'), form, h('h2', {}, T('Eigene Formenpakete')), packs, h('h2', {}, T('Zentrale Vorlagen')),
     org.length ? h('table', { class: 'admin-table' }, h('tbody', {}, org.map((t) => h('tr', {}, h('td', {}, `${t.icon} ${t.name}`), h('td', { class: 'muted' }, t.description), h('td', { class: 'actions' },
-      h('button', { class: 'btn small danger', onclick: async () => {
+      h('button', { class: 'btn small danger', onclick: async (e) => {
+        const row = e.currentTarget.closest('tr');
         if (!(await confirmDialog(T('Vorlage löschen'), T`Die Vorlage „${t.name}“ wird gelöscht. Boards, die daraus entstanden sind, bleiben erhalten.`, T('Löschen'), true))) return;
-        await api('/api/templates/' + t.id, { method: 'DELETE' }).catch((ex) => toast(ex.message));
-        brand();
+        // Nur die Zeile: Darüber steht vielleicht Ungespeichertes
+        await api('/api/templates/' + t.id, { method: 'DELETE' }).then(() => row.remove(), (ex) => toast(ex.message));
       } }, T('Löschen'))))))) : h('p', { class: 'muted' }, T('Noch keine zentralen Vorlagen.')));
 }
 

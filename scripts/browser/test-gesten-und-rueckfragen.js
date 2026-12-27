@@ -13,7 +13,8 @@ const api = (p, m, u, b) => p.evaluate(async (m, u, b) => {
   const r = await fetch(u, { method: m, headers: { 'Content-Type': 'application/json', 'X-Vibeboard': '1' }, body: b ? JSON.stringify(b) : undefined });
   return { status: r.status, body: await r.json().catch(() => null) };
 }, m, u, b);
-const core = (p, fn, ...a) => p.evaluate(`(async()=>{const c=await import('/js/core.js');return (${fn.toString()})(c,...${JSON.stringify(a)})})()`);
+// core.js gibt es nur auf dem Board
+const core = (p, fn, ...a) => p.evaluate(`(location.pathname.startsWith('/board/') ? import('/js/core.js') : Promise.resolve(null)).then((c) => (${fn.toString()})(c, ...${JSON.stringify(a)}))`);
 const until = async (p, m, fn, ...a) => {
   let last;
   for (const end = Date.now() + 10000; Date.now() < end; await wait(80)) if ((last = await core(p, fn, ...a))) return ok(true, m);
@@ -113,6 +114,15 @@ const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...documen
   await core(A, (c) => c.undo());
   ok(moved === s0.x + 6 && (await get(A, 's')).x === s0.x, 'Die gehaltene Pfeiltaste ist ein einziger Schritt', moved);
 
+  // Doppelklick auf einen Griff: gemeint ist die Notiz darunter
+  await core(A, (c) => c.setSelection(['s']));
+  await A.waitForSelector('[data-handle="se"]');
+  const before = (await all(A)).length;
+  await A.mouse.click(...(await mid(A, '[data-handle="se"]')), { count: 2 });
+  await until(A, 'Doppelklick auf den Größengriff bearbeitet das Gewählte', (c) => c.app.editing?.id === 's');
+  await A.keyboard.press('Escape');
+  ok((await all(A)).length === before && (await get(A, 's')).w === s0.w, 'und legt nichts an');
+
   console.log('=== Einfügen und Ablegen');
   await core(A, (c) => c.setSelection([]));
   await A.evaluate(async () => {
@@ -149,6 +159,17 @@ const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...documen
     t.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('.comment-pop .icon-btn[aria-label="Schließen"]').click();
   });
+
+  await core(A, (c) => c.app.emit('openComment', 'k1'));
+  await A.click('.comment-pop textarea');
+  await A.keyboard.type('Noch nicht fertig');
+  await A.keyboard.press('Escape');
+  await core(A, (c) => c.applyRemoteOp({ op: 'delete', id: 'k1' }));
+  await until(A, 'Löscht jemand den Kommentar, steht der Text zum Kopieren da', () => document.querySelector('.modal .lost-text')?.value === 'Noch nicht fertig');
+  await A.keyboard.press('Escape');
+  await until(A, ...asked('Schon kopiert?'));
+  await answer(A, 'Schließen');
+  await until(A, 'und schließt erst nach der Rückfrage', () => !document.querySelector('.modal-back'));
 
   console.log('=== Moderieren');
   await core(A, (c) => c.app.sync.op({ op: 'poll', action: 'start', kind: 'mood', question: 'Wie geht es?' }));

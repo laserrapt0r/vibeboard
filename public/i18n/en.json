@@ -1916,7 +1916,6 @@
 "Das Rad wählt zufällig eine Person aus; alle sehen dasselbe Ergebnis.": "The wheel picks a person at random; everyone sees the same result.",
 "Das Team „{0}“ wird gelöscht. Die Boards bleiben bei ihren Besitzern erhalten, sind aber nicht mehr für das Team freigegeben.": "The team “{0}” will be deleted. The boards stay with their owners but are no longer shared with the team.",
 "Das Thema mit den meisten Stimmen. Timer z. B. 5 Minuten, danach Daumen: weiter oder nächstes Thema?": "The topic with the most votes. Timer e.g. 5 minutes, then thumbs: keep going or next topic?",
-"Das Token wird nur jetzt angezeigt:": "This token is shown only now:",
 "Das aktuelle Kennwort ist falsch.": "The current password is incorrect.",
 "Das bisherige Token verliert sofort seine Gültigkeit.": "The current token stops working immediately.",
 "Das darf nur, wer die Prüfung angefordert hat, oder der Besitzer.": "Only the person who requested the review or the owner can do this.",
@@ -7214,5 +7213,6 @@
 "Umfrage schließen": "Close poll",
 "Die abgegebenen Stimmen gehen verloren, ohne dass jemand das Ergebnis sieht.": "The votes cast will be lost without anyone seeing the result.",
 "Umfrage wieder anzeigen": "Show poll again",
-"Dein angefangener Kommentar bleibt hier, bis du ihn sendest oder leerst.": "Your unfinished comment stays here until you send or clear it."
+"Dein angefangener Kommentar bleibt hier, bis du ihn sendest oder leerst.": "Your unfinished comment stays here until you send or clear it.",
+"Stimmen verwerfen": "Discard votes"
 }

@@ -2,7 +2,7 @@
 import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
@@ -46,7 +46,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType,
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType, offerLost
 } from './core.js';
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
@@ -1416,6 +1416,8 @@ function leaveComment() {
 }
 
 function openComment(id, isNew) {
+  // Das offene Fenster zeigt noch den Text zu einem gelöschten Kommentar
+  if (commentPop?.gone) offerLost(commentPop.box.querySelector('textarea')?.value || '', 'gone');
   leaveComment();
   const el = getEl(id);
   if (!el) return;
@@ -1669,7 +1671,25 @@ app.on('commentsRefused', ({ ops, error }) => {
   } });
 });
 // Falls die Seite neu laden muss (collab.js)
-app.on('drafts', (list) => list.push(...[...refusedDrafts.values()].flat().map((d) => d.text)));
+let handedOver = 0;
+app.on('drafts', (list) => {
+  list.push(...[...refusedDrafts.values()].flat().map((d) => d.text));
+  handedOver = Date.now();
+});
+// Beiseitegelegtes hängt an diesem Tab. Lädt die Seite von selbst neu, ist der Text schon übergeben.
+idleHooks.unsaved.push(() => refusedDrafts.size > 0);
+addEventListener('beforeunload', (e) => refusedDrafts.size && Date.now() - handedOver > 5000 && e.preventDefault());
+// Verschwindet der Kommentar dazu, ließe es sich nie wieder öffnen
+app.on('render', throttle(() => {
+  for (const [id, list] of [...refusedDrafts]) {
+    if (getEl(id)) continue;
+    refusedDrafts.delete(id);
+    const text = list.map((d) => d.text).filter(Boolean).join('\n\n');
+    if (text.trim()) offerLost(text, 'gone');
+    else if (list.some((d) => d.images?.length)) toast(T('Dieser Kommentar wurde gelöscht. Deine Antwort wurde nicht gesendet.'), 5000);
+    for (const d of list) if (d.voice) rescueVoice(d.voice);
+  }
+}, 250));
 // Angefangenes im offenen Kommentar aufheben, bis er wieder geöffnet wird
 function setAside() {
   const pop = commentPop;

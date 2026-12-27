@@ -1916,7 +1916,6 @@
 "Das Rad wählt zufällig eine Person aus; alle sehen dasselbe Ergebnis.": "La ruleta elige a una persona al azar; todos ven el mismo resultado.",
 "Das Team „{0}“ wird gelöscht. Die Boards bleiben bei ihren Besitzern erhalten, sind aber nicht mehr für das Team freigegeben.": "Se eliminará el equipo «{0}». Los tableros se conservan con sus propietarios, pero ya no se comparten con el equipo.",
 "Das Thema mit den meisten Stimmen. Timer z. B. 5 Minuten, danach Daumen: weiter oder nächstes Thema?": "El tema con más votos. Temporizador, p. ej., de 5 minutos; después pulgares: ¿seguimos o pasamos al siguiente tema?",
-"Das Token wird nur jetzt angezeigt:": "El token solo se muestra ahora:",
 "Das aktuelle Kennwort ist falsch.": "La contraseña actual es incorrecta.",
 "Das bisherige Token verliert sofort seine Gültigkeit.": "El token actual deja de ser válido de inmediato.",
 "Das darf nur, wer die Prüfung angefordert hat, oder der Besitzer.": "Solo puede hacerlo quien solicitó la revisión o el propietario.",
@@ -7214,5 +7213,6 @@
 "Umfrage schließen": "Cerrar la encuesta",
 "Die abgegebenen Stimmen gehen verloren, ohne dass jemand das Ergebnis sieht.": "Los votos emitidos se perderán sin que nadie vea el resultado.",
 "Umfrage wieder anzeigen": "Volver a mostrar la encuesta",
-"Dein angefangener Kommentar bleibt hier, bis du ihn sendest oder leerst.": "Tu comentario sin terminar se queda aquí hasta que lo envíes o lo vacíes."
+"Dein angefangener Kommentar bleibt hier, bis du ihn sendest oder leerst.": "Tu comentario sin terminar se queda aquí hasta que lo envíes o lo vacíes.",
+"Stimmen verwerfen": "Descartar los votos"
 }

@@ -300,7 +300,14 @@ const toast = (p) =>
     const c = await import('/js/core.js');
     c.setTool('select');
   });
+  // Der angefangene Kommentar ist noch da: Der Browser fragt vor dem Verlassen
+  let left = false;
+  A.once('dialog', (d) => {
+    left = d.type() === 'beforeunload';
+    d.accept();
+  });
   await A.reload({ waitUntil: 'load' }).catch(() => {});
+  ok(left, 'Neuladen fragt nach, solange ein Kommentar angefangen ist');
   await wait(1200);
   await ev(A, async () => {
     const c = await import('/js/core.js');
