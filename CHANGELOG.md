@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.59.0] – 2026-12-27
+
+### Hinzugefügt
+- **Formen-Menü:** Oben steht ein Suchfeld, in dem der Cursor schon wartet: Knopf oder Taste S drücken und lostippen. Es findet Formen, Symbole und Kategorien. Beim nächsten Öffnen ist der letzte Suchbegriff samt Treffern wieder da, bis das Board neu geladen wird.
+
+### Behoben
+- **Maßnahmen der letzten Retro:** Wer eine Übernahme sofort rückgängig macht, kann die Maßnahme gleich wieder übernehmen. Bisher blieb sie in der Liste als „übernommen“ stehen.
+
 ## [4.58.0] – 2026-12-27
 
 ### Hinzugefügt

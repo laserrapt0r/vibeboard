@@ -1,7 +1,7 @@
 // Seitenpanel „Alle Formen“: Suche, Pakete, Vorschau, Ablegen per Ziehen und die persönliche Paketauswahl
 import { T, LANG } from './i18n.js';
 import { h, composing, api, toast, design, ICONS } from './util.js';
-import { app, placeShape, setTool, saveToolOpts, toWorld } from './core.js';
+import { app, createAtCenter, placeShape, setTool, saveToolOpts, toWorld } from './core.js';
 import { SHAPES, SHAPE_DEFAULTS, shapeGeom, shapeDecor } from './render.js';
 import { SHAPE_PACKS, ICON_GROUPS, visiblePacks, shapeSynonyms } from './shape-catalog.js';
 import { isIconKey, iconReady, iconBody, iconBox, iconMode, iconLabel, iconMotives, setOf, setLoaded, setItems, setGroups, loadSet, forgetSet, onIconsLoaded } from './icons.js';
@@ -274,12 +274,13 @@ function startDrag(e, html, drop) {
   addEventListener('keydown', esc, true);
 }
 
-function shapeButton(k, label) {
+// choose: eigene Folge eines Klicks (Formen-Menü), dort ohne Ziehen
+function shapeButton(k, label, choose = null) {
   const name = label || shapeName(k);
   const b = h('button', {
     class: 'shape-btn' + (app.tool === 'shape' && app.toolOpts.shape === k ? ' active' : ''), type: 'button', html: shapePreview(k), tabindex: '-1', 'aria-label': name,
-    onclick: () => !suppressClick && pick(k),
-    onpointerdown: (e) => startDrag(e, shapePreview(k), (at) => placeShape(k, at)),
+    onclick: () => (choose ? choose(k) : !suppressClick && pick(k)),
+    onpointerdown: choose ? null : (e) => startDrag(e, shapePreview(k), (at) => placeShape(k, at)),
   });
   b.dataset.shape = k;
   b.dataset.tip = name;
@@ -288,7 +289,7 @@ function shapeButton(k, label) {
 
 /* ---------------- Tastatur im Raster ---------------- */
 
-const gridButtons = () => [...panel.querySelectorAll('.shape-btn')].filter((b) => b.offsetParent !== null);
+const gridButtons = (root) => [...root.querySelectorAll('.shape-btn')].filter((b) => b.offsetParent !== null);
 
 function focusButton(b, list) {
   for (const x of list) x.tabIndex = x === b ? 0 : -1;
@@ -296,10 +297,10 @@ function focusButton(b, list) {
   b.scrollIntoView({ block: 'nearest' });
 }
 
-function gridKey(e) {
+function gridKey(e, root, input) {
   const b = e.target.closest?.('.shape-btn');
   if (!b) return;
-  if (e.key === 'Enter') {
+  if (e.key === 'Enter' && root === panel) {
     e.preventDefault();
     if (!b.dataset.shape) return b.click(); // eigene Form: legt sich selbst ab
     placeShape(b.dataset.shape);
@@ -309,7 +310,7 @@ function gridKey(e) {
   }
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
   e.preventDefault();
-  const list = gridButtons(), i = list.indexOf(b);
+  const list = gridButtons(root), i = list.indexOf(b);
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     const next = list[i + (e.key === 'ArrowRight' ? 1 : -1)];
     if (next) focusButton(next, list);
@@ -322,7 +323,7 @@ function gridKey(e) {
     return down ? t > r.top + 4 : t < r.top - 4;
   });
   if (!rows.length) {
-    if (!down) searchInput.focus();
+    if (!down) input.focus();
     return;
   }
   const rowTop = down ? Math.min(...rows.map((x) => x.getBoundingClientRect().top)) : Math.max(...rows.map((x) => x.getBoundingClientRect().top));
@@ -333,7 +334,7 @@ function gridKey(e) {
 
 /* ---------------- Aufbau ---------------- */
 
-let panel = null, body = null, searchInput = null, ownButton = null, builtFor = '', manage = false;
+let panel = null, body = null, searchInput = null, ownButton = null, builtFor = '', manage = false, manageToggle = null;
 
 const closedGroups = () => new Set(app.toolOpts.shapeGroupsClosed || []);
 const openedGroups = () => new Set(app.toolOpts.shapeGroupsOpen || []);
@@ -445,6 +446,11 @@ function iconSubgroup(id, name, keys, startOpen = false) {
   return h('section', { class: 'shape-sub', 'data-cat': id }, head, box);
 }
 
+const refreshAll = () => {
+  if (panel && !manage) refreshBody();
+  menuRefresh?.();
+};
+
 function iconStatus(sets) {
   const bad = sets.filter((s) => failed.has(s));
   if (!bad.length) return h('p', { class: 'muted small shape-status' }, T('Symbole werden geladen …'));
@@ -456,7 +462,7 @@ function fetchSet(set, force) {
   failed.delete(set);
   loadSet(set, force).catch(() => {
     failed.add(set);
-    if (panel && !manage) refreshBody();
+    refreshAll();
   });
 }
 
@@ -497,6 +503,10 @@ function fillGroups() {
 let jumpTo = null;
 
 function jump(cat) {
+  if (manage) {
+    manage = false;
+    renderView(manageToggle);
+  }
   searchInput.value = '';
   fillGroups();
   jumpTo = cat;
@@ -520,13 +530,14 @@ function reveal() {
   return undefined;
 }
 
-const categoryButton = (c) => h('button', { class: 'shape-group-head shape-cat', type: 'button', onclick: () => jump(c) },
+const categoryButton = (c, go) => h('button', { class: 'shape-group-head shape-cat', type: 'button', onclick: () => go(c) },
   h('span', { class: 'shape-chev', html: ICONS.chevDown || '' }),
   h('span', { class: 'shape-group-name' }, c.name, c.parent ? h('span', { class: 'muted small shape-cat-parent' }, c.parent) : null),
   h('span', { class: 'muted small' }, c.count));
 
 // Kategorien, Formen und Symbole stehen untereinander in einer Trefferliste. Die Symbole folgen, sobald ihre Daten da sind.
-function showResults(q) {
+// again: neu zeichnen, wenn eigene Formen nachgeladen sind. choose, own und go: siehe Formen-Menü
+function resultParts(q, { again, choose = null, own: ownButtonOf, go = jump }) {
   const keys = searchShapes(q);
   const sets = setPacks().map((p) => p.set);
   // Eine Suche braucht alle eingeschalteten Sätze
@@ -535,17 +546,123 @@ function showResults(q) {
   const waiting = sets.filter((s) => !setLoaded(s));
   const parts = [];
   const cats = searchCategories(q);
-  if (cats.length) parts.push(h('div', { class: 'shape-cats', role: 'group', 'aria-label': T('Kategorien') }, h('div', { class: 'pop-title shape-hits' }, T('Kategorien')), cats.map(categoryButton)));
-  const own = searchOwn(q, () => !manage && searchInput.value.trim() === q && refreshBody());
-  if (own.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Eigene Formen')), pagedGrid(own, T('Eigene Formen'), (s) => ownShapeButton(s, startDrag, wasDragged)));
+  if (cats.length) parts.push(h('div', { class: 'shape-cats', role: 'group', 'aria-label': T('Kategorien') }, h('div', { class: 'pop-title shape-hits' }, T('Kategorien')), cats.map((c) => categoryButton(c, go))));
+  const own = searchOwn(q, again);
+  if (own.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Eigene Formen')), pagedGrid(own, T('Eigene Formen'), ownButtonOf));
   if (keys.length && cats.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Formen')));
-  if (keys.length) parts.push(h('div', { class: 'shape-grid', role: 'group', 'aria-label': T('Suchergebnis') }, keys.map((k) => shapeButton(k))));
-  if (icons.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Symbole')), pagedGrid(icons, T('Symbole')));
+  if (keys.length) parts.push(h('div', { class: 'shape-grid', role: 'group', 'aria-label': T('Suchergebnis') }, keys.map((k) => shapeButton(k, undefined, choose))));
+  if (icons.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Symbole')), pagedGrid(icons, T('Symbole'), (k) => shapeButton(k, undefined, choose)));
   if (waiting.length) parts.push(iconStatus(waiting));
   if (!parts.length) parts.push(h('p', { class: 'muted pad' }, T('Keine passende Form gefunden.')));
-  body.replaceChildren(...parts);
-  const first = body.querySelector('.shape-btn');
+  return parts;
+}
+
+function putResults(box, parts) {
+  box.replaceChildren(...parts);
+  const first = box.querySelector('.shape-btn');
   if (first) first.tabIndex = 0;
+}
+
+const showResults = (q) => putResults(body, resultParts(q, {
+  again: () => !manage && searchInput.value.trim() === q && refreshBody(),
+  own: (s) => ownShapeButton(s, startDrag, wasDragged),
+}));
+
+/* ---------------- Formen-Menü der Werkzeugleiste ---------------- */
+
+// Letzter Suchbegriff auf diesem Board, aus Menü oder Panel. Er gilt nur, bis die Seite neu lädt.
+let lastQuery = '';
+let menuRefresh = null, menuInput = null, menuKeyed = false;
+
+/** Suchfeld über dem Schnellzugriff. quick: Zuletzt verwendet und Grundformen, choose(form): Form übernehmen */
+export function shapeMenu(quick, choose) {
+  const box = h('div', { class: 'shape-pop-body' }, quick);
+  let asked = false, held = true;
+  const draw = () => {
+    const q = input.value.trim();
+    // Die Höhe des Schnellzugriffs bleibt: Sonst spränge das Menü bei jedem Buchstaben
+    if (q && !box.style.height && box.offsetHeight) box.style.height = `${box.offsetHeight}px`;
+    if (!q) return box.replaceChildren(...quick);
+    if (!asked) {
+      asked = true;
+      fetchLists().then((changed) => changed && menuRefresh?.());
+    }
+    putResults(box, resultParts(q, {
+      again: () => input.value.trim() === q && menuRefresh?.(),
+      choose,
+      own: (s) => {
+        const b = ownShapeButton(s, () => {}, () => false);
+        // Eine eigene Form liegt sofort auf dem Board, das Werkzeug wird nicht mehr gebraucht
+        b.addEventListener('click', () => setTool('select'));
+        return b;
+      },
+      go: (c) => {
+        openShapesPanel();
+        jump(c);
+      },
+    }));
+    return undefined;
+  };
+  const input = h('input', {
+    type: 'search', value: lastQuery, placeholder: T('Formen und Symbole suchen …'), 'aria-label': T('Formen und Symbole suchen …'), autocomplete: 'off', spellcheck: 'false',
+    oninput: () => {
+      // Esc schließt das Menü, danach leert der Browser das Feld noch von selbst: Der Begriff bleibt trotzdem gemerkt
+      if (!input.isConnected) return;
+      lastQuery = input.value.trim();
+      draw();
+      box.scrollTop = 0;
+    },
+    onkeydown: (e) => {
+      if (composing(e)) return;
+      // Die noch gehaltene Taste S soll nichts ins Feld schreiben
+      if (e.repeat && held) return e.preventDefault();
+      held = false;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (input.value.trim()) return (box.querySelector('.shape-btn') || box.querySelector('.shape-cat'))?.click();
+        // Ohne Suche legt Enter die gewählte Form an, wie sonst auch
+        closePop();
+        document.activeElement?.blur();
+        return createAtCenter();
+      }
+      if (e.key === 'ArrowDown') {
+        const list = gridButtons(box);
+        e.preventDefault();
+        if (list.length) focusButton(list[0], list);
+      }
+      return undefined;
+    },
+  });
+  const all = h('button', { class: 'btn small shape-all', type: 'button', onclick: () => {
+    openShapesPanel();
+    if (manage) return;
+    searchInput.value = input.value;
+    refreshBody();
+  } }, T('Alle Formen'));
+  const root = h('div', { class: 'shape-pop', onkeydown: (e) => gridKey(e, box, input) }, h('div', { class: 'shape-search' }, input), box, all);
+  menuInput = input;
+  // Ein geschlossenes Menü zeichnet nicht mehr mit
+  menuRefresh = () => input.isConnected && input.value.trim() && draw();
+  // Erst im Dokument hat der Schnellzugriff seine Höhe
+  if (lastQuery) queueMicrotask(draw);
+  return root;
+}
+
+/** Nach Klick auf den Formen-Knopf oder Taste S: gleich lostippen. Auf Touch-Geräten ginge sonst die Bildschirmtastatur auf. */
+export function focusShapeSearch() {
+  if (!menuInput?.isConnected || narrow()) return;
+  const before = document.activeElement;
+  menuInput.focus();
+  // Der alte Begriff ist ausgewählt: Tippen ersetzt ihn
+  menuInput.select();
+  // Mit der Taste geöffnet, gehört der Fokus nach dem Schließen wieder dem Board und nicht dem Knopf
+  menuKeyed = !before?.closest?.('#tools');
+}
+
+export function shapeMenuClosed(anchor) {
+  if (menuKeyed) queueMicrotask(() => document.activeElement === anchor && anchor.blur());
+  menuKeyed = false;
 }
 
 function refreshBody() {
@@ -601,7 +718,10 @@ function renderView(toggle) {
 function build(closeButton) {
   searchInput = h('input', {
     type: 'search', placeholder: T('Formen und Symbole suchen …'), 'aria-label': T('Formen und Symbole suchen …'), autocomplete: 'off', spellcheck: 'false',
-    oninput: refreshBody,
+    oninput: () => {
+      lastQuery = searchInput.value.trim();
+      refreshBody();
+    },
     onkeydown: (e) => {
       if (composing(e)) return;
       if (e.key === 'Enter') {
@@ -609,7 +729,7 @@ function build(closeButton) {
         const b = body.querySelector('.shape-btn') || body.querySelector('.shape-cat');
         if (b && searchInput.value.trim()) b.click();
       } else if (e.key === 'ArrowDown') {
-        const list = gridButtons();
+        const list = gridButtons(panel);
         if (list.length) {
           e.preventDefault();
           focusButton(list[0], list);
@@ -627,7 +747,7 @@ function build(closeButton) {
     if (e.key === 'Escape') {
       e.stopPropagation();
       if (searchInput.value && !manage) {
-        searchInput.value = '';
+        searchInput.value = lastQuery = '';
         refreshBody();
         searchInput.focus();
       } else {
@@ -636,7 +756,7 @@ function build(closeButton) {
       }
       return;
     }
-    gridKey(e);
+    gridKey(e, panel, searchInput);
   } },
   h('div', { class: 'side-head' }, h('h3', {}, T('Alle Formen')), h('span', { class: 'spacer' }), closeButton),
   h('div', { class: 'shape-search' }, searchInput),
@@ -644,9 +764,16 @@ function build(closeButton) {
   h('div', { class: 'side-actions shape-foot' }, toggle, ownButton));
   // Wer selbst weitermacht, wird nicht mehr zurückgeholt
   for (const type of ['pointerdown', 'wheel', 'keydown']) panel.addEventListener(type, () => (jumpTo = null), { capture: true, passive: true });
+  manageToggle = toggle;
   renderView(toggle);
   return toggle;
 }
+
+// Eigene Pakete der Administration, der Person und ihrer Teams. true, wenn sich etwas geändert hat
+const fetchLists = () => Promise.all([fetchCustomPacks(), fetchOwn()]).then(([a, b]) => {
+  if (a || b) iconIndex.clear();
+  return a || b;
+});
 
 // Aufruf aus renderSidePanel. Der Aufbau bleibt erhalten, damit das erneute Öffnen und Neuzeichnen nichts kostet.
 export function mountShapesPanel(side, closeButton) {
@@ -656,11 +783,10 @@ export function mountShapesPanel(side, closeButton) {
   markActive();
   // Erst nach dem Aufbau: Die Formen stehen sofort, die Allgemeinen Symbole und eigene Pakete kommen dazu
   if (!failed.has('ti')) fetchSet('ti', false);
-  Promise.all([fetchCustomPacks(), fetchOwn()]).then(([a, b]) => {
+  fetchLists().then((changed) => {
     if (!panel) return;
     syncOwnButton();
-    if (!a && !b) return;
-    iconIndex.clear();
+    if (!changed) return;
     if (manage) body.replaceChildren(manageView());
     else refreshBody();
   });
@@ -689,6 +815,6 @@ app.on('shapeUsed', () => open() && refreshRecent());
 onIconsLoaded((set) => {
   iconIndex.delete(set);
   failed.delete(set);
-  if (panel && !manage) refreshBody();
-  else if (panel) body.replaceChildren(manageView());
+  if (panel && manage) body.replaceChildren(manageView());
+  refreshAll();
 });

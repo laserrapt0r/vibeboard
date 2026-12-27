@@ -3683,7 +3683,7 @@ export const createsAtCenter = (tool) => CREATE_AT_CENTER.has(tool);
 // Mittelpunkt einer neuen Mindmap
 const newMindmap = (w) => makeElement('shape', w.x, w.y, { x: w.x - 130, y: w.y - 45, w: 260, h: 90, shape: 'pill', fill: '#1a1a1a', stroke: 'none', strokeWidth: 0, bold: true, fontSize: 22, text: '', mind: true });
 
-function createAtCenter() {
+export function createAtCenter() {
   const c = viewCenter();
   if (app.tool === 'comment') {
     newComment(c);
@@ -6919,6 +6919,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (TOOL_KEYS[key] && e.shiftKey && !e.altKey && HOLDABLE.has(TOOL_KEYS[key])) holdTool(TOOL_KEYS[key]);
   else if (TOOL_KEYS[key] && !e.altKey) setTool(TOOL_KEYS[key]);
+  if (TOOL_KEYS[key] === 'shape' && !e.altKey) app.emit('shapeMenu');
 });
 
 // Alt erst während des Ziehens gedrückt (Größe von der Mitte aus): Firefox schaltet beim Loslassen sonst seine Menüleiste ein

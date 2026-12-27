@@ -334,6 +334,7 @@
   - Geändert in 4.19.0: Dazu kommen die Fachsymbole (REQ-ELEM-024) und eigene Pakete der Administration (REQ-ADMIN-014). Symbolpakete außer den Allgemeinen Symbolen starten zugeklappt und laden erst beim Aufklappen oder Suchen. Kleine Sätze zeigen ihre Untergruppen gleich offen. „Formen verwalten“ nennt bei jedem Symbolpaket Herkunft und Lizenz.
   - Geändert in 4.42.0: Oben im Panel stehen eigene Pakete der Person und ihrer Teams (REQ-ELEM-044).
   - Geändert in 4.57.0: Die Suche findet auch Kategorien, also Pakete und ihre Untergruppen, und zeigt sie über den Formen, höchstens acht. Untergruppen nennen ihr Paket. Ein Klick leert die Suche, klappt die Kategorie auf und springt zu ihr. Ausgeblendete Pakete erscheinen nicht. Enter im Suchfeld wählt weiter die erste Form und springt nur ohne passende Form zur ersten Kategorie.
+  - Geändert in 4.59.0: Das Formen-Menü hat oben ein Suchfeld mit derselben Suche wie das Panel. Nach einem Klick auf den Knopf oder der Taste S steht der Cursor darin, auf Touch-Geräten nicht. Beim nächsten Öffnen steht der letzte Suchbegriff samt Treffern wieder da und ist markiert, Tippen ersetzt ihn. Er gilt für das offene Board bis zum Neuladen und wird nicht gespeichert. Enter nimmt den ersten Treffer, bei leerem Feld legt es die gewählte Form in der Mitte an. Die Tasten R und O wählen Rechteck und Ellipse, ohne den Fokus ins Suchfeld zu setzen.
 
 ### REQ-ELEM-023 Allgemeine Symbole
 - **Seit:** 4.18.0 · **Priorität:** Soll · **Status:** umgesetzt
