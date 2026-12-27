@@ -131,10 +131,8 @@ const dot = (id, on, x, y) => ({ id, type: 'emoji', char: '🔴', x, y, w: 30, h
   same([(await get(A, 'w')).text, (await get(B, 'w')).text], ['weitergeschrieben', 'weitergeschrieben'], 'Rückgängig überschreibt Zurückgeholtes nicht');
 
   /* Board-Notizen: Ein Knopf der Leiste hat den Fokus, die Markierung im Text gilt weiter */
-  await run(A, (c) => {
-    c.setSelection(['t']);
-    c.app.emit('openBoardNotes');
-  });
+  await run(A, (c) => c.setSelection(['t']));
+  await A.evaluate(async () => void (await import('/js/ui.js')).showSidePanel('boardNotes'));
   await A.waitForSelector('#board-notes');
   await wait(500);
   await A.click('#board-notes');
@@ -146,12 +144,13 @@ const dot = (id, on, x, y) => ({ id, type: 'emoji', char: '🔴', x, y, w: 30, h
     getSelection().removeAllRanges();
     getSelection().addRange(r);
     document.querySelector('.board-notes-tools button').focus({ preventScroll: true });
-    const marked = getSelection().toString();
+    const marked = getSelection().toString(), on = document.activeElement.tagName;
     notes.dispatchEvent(Object.defineProperty(new ClipboardEvent('cut', { bubbles: true, cancelable: true }), 'clipboardData', { value: data }));
-    return [document.activeElement.tagName, marked, data.getData('text/plain'), notes.textContent.trim()];
+    return [on, marked, data.getData('text/plain'), notes.textContent.trim(), document.activeElement === notes];
   });
-  same(word, ['BUTTON', 'hallo', 'hallo', 'welt'], 'das Wort ist ausgeschnitten');
+  same(word, ['BUTTON', 'hallo', 'hallo', 'welt', true], 'das Wort ist ausgeschnitten');
   ok(await get(A, 't'), 'das gewählte Element auf dem Board bleibt');
+  await until(A, () => document.querySelector('#board-notes-state').textContent === 'Gespeichert'); // sonst fragt der Browser beim Verlassen nach
 
   /* Mehrere Klebepunkte per Enter behalten ihren Abstand */
   const dots = await make(A, 'Punkte', [note('n', 0, 0, { w: 300, h: 300 })]);

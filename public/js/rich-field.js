@@ -32,8 +32,9 @@ export function runSpans(text, runs, base, from = 0, to = text.length) {
 }
 
 /** Gilt die Zwischenablage diesem Feld? Firefox meldet Kopieren, Ausschneiden und Einfügen auch dem verlassenen Feld, solange die Schreibmarke darin
- *  steht. In einem Dialog oder im selben Panel bleibt es gemeint, auch wenn dort ein Knopf den Fokus hat. */
-export const holdsClipboard = (field) => document.activeElement === field || !!field.closest('.modal-back') || !!field.closest('.panel')?.contains(document.activeElement);
+ *  steht. In einem Dialog bleibt es gemeint, auch wenn dort ein Knopf den Fokus hat, im Panel der Notizen nur mit dem Fokus
+ *  in ihrer Leiste: Ein Klick auf einen Verweis darunter wählt etwas auf dem Board. */
+export const holdsClipboard = (field) => document.activeElement === field || !!field.closest('.modal-back') || (!!document.activeElement?.closest('.board-notes-tools') && !!field.closest('.panel')?.contains(document.activeElement) && field.getClientRects().length > 0);
 
 export function setupRichField(field) {
   let text = '', runs = [], base = {};
@@ -223,6 +224,7 @@ export function setupRichField(field) {
   field.addEventListener('copy', copy);
   field.addEventListener('cut', (e) => {
     if (!copy(e)) return;
+    field.focus({ preventScroll: true }); // von einem Knopf zurück ins Feld, sonst ginge die Schreibmarke verloren
     replace(sel[0], sel[1], '');
     typed();
   });

@@ -774,6 +774,8 @@ async function inserting() {
     const titled = nested([...inner, N('T', 100, 20)], star, 'tree');
     check(['b', 'c'].every((id) => titled.get(id).x - titled.get('a').x === map.get(id).x - map.get('a').x && titled.get(id).y - titled.get('a').y === map.get(id).y - map.get('a').y), 'Titel im Rahmen: andere Form');
     check(titled.get('T').y + 54 <= Math.min(...['a', 'b', 'c'].map((id) => titled.get(id).y)) && holds(titled.get('F'), titled.get('T')), 'Titel liegt nicht darüber');
+    const twins = nested([...inner, N('p', 100, 110), N('q', 110, 310)], [...star, { from: 'p', to: 'q' }], 'tree');
+    check(!['a', 'b', 'c', 'p', 'q'].some((x, i, l) => l.slice(i + 1).some((y) => overlap(twins.get(x), twins.get(y)))), 'zwei Mindmaps in einer Fläche überlappen');
     // Nur Unverbundenes in einer Fläche
     const plain = nested([N('F', 0, 0, 900, 900), N('a', 100, 100), N('b', 130, 120), N('c', 500, 600)], [], 'LR');
     check(!overlap(plain.get('a'), plain.get('b')) && !overlap(plain.get('b'), plain.get('c')) && ['a', 'b', 'c'].every((id) => holds(plain.get('F'), plain.get(id))), 'Fläche samt losem Inhalt');

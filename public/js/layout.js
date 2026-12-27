@@ -182,7 +182,10 @@ export function nested(nodes, edges, mode, preferred = () => false) {
     if (treeIn(scope) && links.length) {
       const heads = new Set(links.map((e) => e.to));
       to = tree(list, links, (list.find((n) => preferred(n.id) && !heads.has(n.id)) || list.find((n) => !heads.has(n.id)) || list[0]).id);
-      if (scope !== null && to.size < list.length) aside(list, to);
+      if (scope !== null && to.size < list.length) {
+        if (links.some((e) => !to.has(e.from))) to = null; // eine zweite Mindmap daneben: alles in Ebenen
+        else aside(list, to);
+      }
     }
     to ||= layered(list, links, mode === 'tree' ? 'LR' : mode);
     for (const [id, p] of to) shift(id, p.x - box.get(id).x, p.y - box.get(id).y);

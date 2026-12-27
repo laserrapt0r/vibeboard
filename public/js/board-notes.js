@@ -86,6 +86,7 @@ field.addEventListener('keydown', (e) => {
 // Formatierung aus der Zwischenablage kommt mit, den Text allein fügt das Feld selbst ein
 field.addEventListener('paste', (e) => {
   if (!holdsClipboard(field)) return;
+  field.focus({ preventScroll: true });
   const text = e.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
   const runs = text ? runsFromClipboard(e.clipboardData, text) : [];
   if (!runs.length) return;
