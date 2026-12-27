@@ -20,6 +20,8 @@ const launch = (extraArgs = []) => pp.launch({
 });
 
 const login = async (page, email, pw) => {
+  // Offene Eingaben fragen beim Verlassen nach. Beantwortet der Test das nicht selbst, geht es nach kurzer Zeit weiter, sonst hinge er
+  page.on('dialog', (d) => d.type() === 'beforeunload' && setTimeout(() => d.accept().catch(() => {}), 1500));
   await page.goto(BASE + '/login', { waitUntil: 'networkidle0' });
   await page.type('input[autocomplete=username]', email);
   await page.type('input[type=password]', pw);

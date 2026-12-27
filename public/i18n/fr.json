@@ -7222,5 +7222,16 @@
 "Die laufende Umfrage fehlt hier noch, weil ihr Ergebnis nicht aufgelöst ist.": "Le sondage en cours manque encore ici, car son résultat n’a pas été dévoilé.",
 "Auflösen und aufnehmen": "Dévoiler et inclure",
 "Welche Rolle dieses Team hat, können nur seine Mitglieder ändern, Externe nicht. Du kannst die Zuordnung aufheben.": "Seuls les membres de cette équipe peuvent changer son rôle, pas les personnes externes. Vous pouvez retirer l’attribution.",
-"Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "Le mode privé est encore actif : ce qui a été recueilli à couvert reste masqué dans les archives. Dévoilez-le avant si cela doit être lisible."
+"Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "Le mode privé est encore actif : ce qui a été recueilli à couvert reste masqué dans les archives. Dévoilez-le avant si cela doit être lisible.",
+"Als Tabelle eingefügt: die ersten 199 von {0} Einträgen. Der CSV-Export enthält alle.": "Inséré sous forme de tableau : les 199 premières entrées sur {0}. L’export CSV les contient toutes.",
+"Der gezeigte Frame wurde gelöscht.": "Le cadre affiché a été supprimé.",
+"Die gewählten Zellen gibt es nicht mehr: Jemand hat ihre Zeile oder Spalte gelöscht": "Les cellules sélectionnées n’existent plus : quelqu’un a supprimé leur ligne ou leur colonne",
+"{0} von {1} Dateien wurden nicht hochgeladen.": "{0} fichiers sur {1} n’ont pas été envoyés.",
+"Und {0} weitere.": "Et {0} de plus.",
+"„{0}“: Ton und Video dürfen höchstens {1} MB groß sein.": "« {0} » : l’audio et la vidéo ne doivent pas dépasser {1} Mo.",
+"Das hattest du angefangen. Du kannst es noch kopieren:": "Vous aviez commencé ceci. Vous pouvez encore le copier :",
+"Es gibt weitere Treffer. Alle Stellen auf dem Board zeigt die Suche mit Strg+F.": "Il y a d’autres résultats. La recherche avec Ctrl+F montre tous les endroits du tableau.",
+"… {0} weitere Zeilen": "… {0} lignes de plus",
+"Das Bearbeiten ist gerade gesperrt. Deine Eingabe bleibt im Dialog stehen.": "La modification est actuellement verrouillée. Votre saisie reste dans la boîte de dialogue.",
+"Ausgewählt sind {0}. Mehr als {1} fasst eine Runde nicht, die übrigen schätzt ihr in einer weiteren.": "{0} sont sélectionnées. Un tour en contient au plus {1} ; estimez les autres dans un tour suivant."
 }

@@ -5,10 +5,10 @@ import { h, append, api, toast, confirmDialog } from './util.js';
 const when = (ts) => new Date(ts).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' });
 
 /** Link aus einem Feld kopieren. Geht das nicht (ohne HTTPS fehlt die Zwischenablage ganz), bleibt er markiert. */
-export async function copyLink(field) {
+export async function copyLink(field, done = T('Link kopiert')) {
   try {
     await navigator.clipboard.writeText(field.value);
-    toast(T('Link kopiert'));
+    toast(done);
   } catch {
     field.select();
     toast(T('Kopieren nicht möglich – bitte manuell markieren'), 4000);

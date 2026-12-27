@@ -9,6 +9,9 @@ require('./dom-stub');
   const g = await import('../public/js/card-groups.js');
   const o = await import('../public/js/org-parse.js');
   const { safeEl, renderSvgDocument } = await import('../public/js/render.js');
+  // Lange Code-Blöcke nennen, was fehlt
+  const code = (n) => renderSvgDocument([{ id: 'c', type: 'code', x: 0, y: 0, w: 300, h: 9000, z: 1, text: Array.from({ length: n }, (_, i) => 'z' + i).join('\n') }], {}).svg;
+  assert.ok(code(1500).includes('… 500 weitere Zeilen') && !code(1000).includes('weitere Zeilen'));
   const same = (a, b, m) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m);
   const done = /erledigt/i;
   const fields = [{ id: 'fs', name: 'Sprint', type: 'select', options: ['S1', 'S2'] }, { id: 'fn', name: 'Aufwand', type: 'number' }, { id: 'fd', name: 'Abgabe', type: 'date' }, { id: 'ft', name: 'Kunde', type: 'text' }];

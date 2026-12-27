@@ -2,7 +2,7 @@
 import { T } from './i18n.js';
 import { applyPatch, equal, idOf } from './merge.js';
 import { textKey } from './text-sync.js';
-import { existing, h, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, otherUser, forgetBoards } from './util.js';
+import { existing, h, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, sessionOver, otherUser, forgetBoards } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
@@ -394,7 +394,7 @@ const NOTE_KEY = 'vibeboard.note';
 
 const archiveNote = (archived) => (archived ? T('Das Board wurde archiviert. Du kannst es weiter ansehen, aber nicht mehr ändern.') : T('Das Board wurde aus dem Archiv zurückgeholt.'));
 
-// Was gerade angefangen ist: Text am Element, Kommentar, Chat, Board-Notizen. Im Inkognito-Modus nichts, davon bleibt im Browser keine Spur.
+// Was gerade angefangen ist: Text am Element, Kommentar, Chat, Board-Notizen, offene Dialoge. Im Inkognito-Modus nichts, davon bleibt im Browser keine Spur.
 function typedNow() {
   if (app.sync.incognito) return '';
   const list = [app.editing?.dirty ? currentEditor().value : '', document.querySelector('.comment-pop textarea')?.value];
@@ -404,7 +404,7 @@ function typedNow() {
 
 function noteForNextLoad(text) {
   try {
-    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: typedNow(), by: String(app.user.id) }));
+    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: typedNow(), by: String(app.user.id), board: app.boardId }));
   } catch {
     /* Speicher gesperrt – dann eben ohne Hinweis */
   }
@@ -414,8 +414,9 @@ function showNoteFromLastLoad() {
   try {
     const raw = sessionStorage.getItem(NOTE_KEY);
     if (!raw) return;
+    const { text, typed, by, board } = JSON.parse(raw);
+    if (board && board !== app.boardId && by === String(app.user.id)) return; // gehört zu einem anderen Board
     sessionStorage.removeItem(NOTE_KEY);
-    const { text, typed, by } = JSON.parse(raw);
     if (by !== String(app.user.id)) return; // Im selben Tab hat sich jemand anderes angemeldet
     toast(text, typed ? 30000 : 8000, typed ? { label: T('Eingabe kopieren'), onClick: () => navigator.clipboard?.writeText(typed) } : undefined);
   } catch {
@@ -671,6 +672,7 @@ function votesToBoard() {
   // Eine Notiz, die mit = beginnt, ist hier Text und keine Formel
   const cells = rows.map((r) => r.map((v) => (String(v).startsWith('=') ? `'${v}` : String(v))));
   placeTable(cells.slice(0, 200), { outcome: true });
+  if (cells.length > 200) return toast(T`Als Tabelle eingefügt: die ersten 199 von ${cells.length - 1} Einträgen. Der CSV-Export enthält alle.`, 7000);
   toast(title ? T`Ergebnis von „${title}“ als Tabelle eingefügt` : T('Ergebnis als Tabelle eingefügt'));
 }
 
@@ -986,6 +988,31 @@ const slideRect = () => {
   return s ? (s.id && getEl(s.id)) || s : null;
 };
 
+// Verschiebt, vergrößert oder löscht jemand den gezeigten Frame, zieht der Ausschnitt mit bzw. geht es mit der nächsten Folie weiter
+let slideAt = '';
+app.on('render', () => {
+  if (!present && !audience?.following) return void (slideAt = '');
+  if (present && !present.focus) {
+    const s = present.list[present.i];
+    if (s.id && s.seen && !getEl(s.id)) {
+      if (present.list.length === 1) {
+        stopPresentation();
+        return toast(T('Der gezeigte Frame wurde gelöscht.'), 5000);
+      }
+      clearSlideSpot();
+      present.list = present.list.filter((x) => x !== s);
+      present.i = Math.min(present.i, present.list.length - 1);
+      present.sent = Infinity; // Die Nummer kann dieselbe sein, die Folie ist eine andere
+      return showSlide();
+    }
+  }
+  const f = slideRect();
+  if (!f) return;
+  const now = [f.id, f.x, f.y, f.w, f.h].join(), moved = slideAt && slideAt !== now && slideAt.split(',')[0] === String(f.id);
+  slideAt = now;
+  if (moved) present ? showSlide() : showAudienceSlide();
+});
+
 function positionMask() {
   const f = slideRect();
   if (!f) return;
@@ -999,6 +1026,7 @@ function showSlide() {
   if (!present) return;
   const f = present.list[present.i];
   const el = getEl(f.id) || f;
+  f.seen ||= !!getEl(f.id);
   mask.classList.remove('hidden');
   fitTo({ x: el.x, y: el.y, w: el.w, h: el.h }, { pad: 24, maxZ: 8 });
   pbar.innerHTML = '';
@@ -1497,7 +1525,7 @@ export function initCollab() {
         continue;
       }
       if (op.op === 'tpatch' || op.op === 'tstruct') {
-        applyRemoteTableOp(op);
+        applyRemoteTableOp(op, true);
         continue;
       }
       const srv = op.op === 'upsert' && getEl(op.el.id);
@@ -1755,8 +1783,10 @@ export function initCollab() {
     s.close();
     if (msg.reason === 'idle') return endIdle(app.guest);
     if (msg.reason === 'disabled') {
+      if (!app.guest) return sessionOver();
       forgetBoards();
-      location.href = app.guest ? '/g/beendet' : '/login';
+      s.pause(); // Wer die Rückfrage des Browsers mit „Bleiben“ beantwortet, sieht, dass nichts mehr gespeichert wird
+      location.href = '/g/beendet';
     } else {
       if (msg.reason === 'restored') noteForNextLoad(T('Das Board wurde auf einen früheren Stand zurückgesetzt. Der vorige Stand liegt im Versionsverlauf.'));
       else if (['archived', 'unarchived'].includes(msg.reason)) noteForNextLoad(archiveNote(msg.reason === 'archived'));
@@ -1828,11 +1858,7 @@ export function initCollab() {
       if (!app.recordingWaits?.()) location.href = '/g/beendet'; // Eine fertige Aufnahme lässt sich noch herunterladen
       return true;
     }
-    if (!s.unsaved && !app.recordingWaits?.()) return false;
-    toast(T('Du wurdest abgemeldet. Deine Änderungen warten hier: Melde dich in einem neuen Tab an, danach geht es von selbst weiter.'), 60000, {
-      label: T('Anmelden'),
-      onClick: () => window.open('/login', '_blank', 'noopener'),
-    });
+    sessionOver();
     return true;
   });
   idleHooks.unsaved.push(() => s.unsaved);

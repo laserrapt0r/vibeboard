@@ -3000,6 +3000,10 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual([b.session.poll.items[0].label, b.session.poll.votes['3']], ['Tempo', { [id]: '2' }]);
     send(b, ed, { op: 'picker', action: 'spin', names: ['An\u202ena', 'Anna', 'Ben'] });
     assert.deepStrictEqual(b.session.picker.names, ['Anna', 'Ben']);
+    for (const [count, kept] of [[60, 60], [501, 500]]) {
+      send(b, ed, { op: 'picker', action: 'order', names: Array.from({ length: count }, (_, i) => 'Person ' + i) });
+      assert.deepStrictEqual([b.session.picker.names.length, b.session.picker.order.length], [kept, kept]);
+    }
   }
 
   /* ---- Retro: Der Server beginnt das verdeckte Sammeln und ordnet die Themen ---- */

@@ -1,7 +1,7 @@
 // Sprechernotizen: Text je Frame, den nur Bearbeitende sehen, und das Vortragsfenster für einen zweiten Bildschirm.
 // Die Notizen stehen nicht im Board-Stand, sondern werden erst bei Bedarf geladen; wer sie lesen darf, entscheidet der Server.
 import { T } from './i18n.js';
-import { h, api, modal, toast, ICONS, watchActivity } from './util.js';
+import { h, api, modal, toast, ICONS, watchActivity, limitField } from './util.js';
 import { app, getEl } from './core.js';
 
 const MAX_LENGTH = 5000;
@@ -22,8 +22,9 @@ export async function editNotes(frameId) {
     return toast(e.message);
   }
   let rev = notes.get(frameId)?.rev || 0;
-  const text = h('textarea', { rows: 10, maxlength: MAX_LENGTH, class: 'speaker-notes-input' });
+  const text = h('textarea', { rows: 10, class: 'speaker-notes-input' });
   text.value = notes.get(frameId)?.text || '';
+  limitField(text, MAX_LENGTH);
   const conflict = h('div', { role: 'status' });
   const save = h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'));
   const m = modal(T('Sprechernotizen'), h('form', { class: 'form', onsubmit: async (e) => {

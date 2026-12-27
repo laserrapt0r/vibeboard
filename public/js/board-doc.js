@@ -3,7 +3,7 @@
 // Browser dessen Text und überträgt die eigenen Schritte darauf (note-state.js). Vom neuen Stand erfährt er über docRev am Element.
 // Aufbau des Textes: doc-format.js. Beim Lesen entstehen nur eigene Knoten, fremdes HTML gibt es nirgends.
 import { T, LOCALE } from './i18n.js';
-import { h, api, modal, toast, confirmDialog, ICONS } from './util.js';
+import { h, api, modal, toast, confirmDialog, ICONS, idleHooks } from './util.js';
 import { app, getEl, act, updateEl, makeElement, isLocked, textOpen } from './core.js';
 import { placeElements } from './ui.js';
 import { setupRichField, runStyle, EditHistory } from './rich-field.js';
@@ -670,6 +670,7 @@ app.on('render', () => {
 app.on('loaded', () => {
   for (const s of open.values()) if (s.note.rev >= 0 && !s.gone) s.load(); // nach einer Unterbrechung kann etwas verpasst worden sein
 });
+idleHooks.unsaved.push(() => [...open.values()].some((s) => s.note.dirty));
 addEventListener('beforeunload', (e) => {
   const late = [...open.values()].filter((s) => s.note.dirty); // auch, was sich gerade nicht speichern lässt
   if (!late.length) return;

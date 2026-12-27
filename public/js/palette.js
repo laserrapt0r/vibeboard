@@ -110,7 +110,7 @@ function boardTexts() {
   for (const el of app.els.values()) {
     if (el.hidden || el.type === 'frame') continue;
     const text = elementText(el).replace(/\s+/g, ' ').trim();
-    if (text) out.push({ id: 'e:' + el.id, label: text.slice(0, 80), search: text.slice(0, 2000), group: T('Auf dem Board'), low: true, run: () => jump(el.id) });
+    if (text) out.push({ id: 'e:' + el.id, label: text.slice(0, 80), hay: plain(text), group: T('Auf dem Board'), low: true, run: () => jump(el.id) });
   }
   return out;
 }
@@ -131,7 +131,7 @@ function fromBoard(q, texts) {
 
 // Alle Wörter müssen vorkommen; Treffer am Anfang eines Wortes zählen mehr, Gruppe und Suchwörter am wenigsten
 function score(words, cmd) {
-  const hay = plain(cmd.search || cmd.label);
+  const hay = cmd.hay ?? plain(cmd.label);
   const more = cmd.low ? '' : plain(`${cmd.group} ${cmd.also || ''}`);
   let total = 0;
   for (const w of words) {
@@ -163,7 +163,8 @@ function search(query, recent, texts) {
   };
   if (!q) return all.map((c, i) => ({ c, s: rank(c) * 10 - i / 1000 })).sort((a, b) => b.s - a.s).map((x) => x.c).slice(0, MAX_SHOWN);
   const words = q.split(/\s+/);
-  return all.map((c) => ({ c, s: score(words, c) + rank(c) })).filter((x) => x.s > 0 && score(words, x.c) > 0).sort((a, b) => b.s - a.s).map((x) => x.c).slice(0, MAX_SHOWN);
+  const found = all.map((c) => ({ c, n: score(words, c) })).filter((x) => x.n > 0).map((x) => ({ c: x.c, s: x.n + rank(x.c) })).sort((a, b) => b.s - a.s).map((x) => x.c);
+  return Object.assign(found.slice(0, MAX_SHOWN), { more: found.length > MAX_SHOWN });
 }
 
 function open() {
@@ -198,6 +199,7 @@ function open() {
       h('span', { class: 'palette-label' }, c.label),
       h('span', { class: 'muted small' }, c.hint || c.group))));
     if (!items.length) list.append(h('li', { class: 'muted pad' }, T('Nichts gefunden')));
+    if (items.more) list.append(h('li', { class: 'muted pad small', role: 'presentation' }, T('Es gibt weitere Treffer. Alle Stellen auf dem Board zeigt die Suche mit Strg+F.')));
     mark();
   };
   input.addEventListener('input', refresh);

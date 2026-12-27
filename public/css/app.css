@@ -497,6 +497,10 @@ html.dark .tooltip kbd { background: rgba(0, 0, 0, 0.12); }
   position: fixed; right: 12px; top: 72px; bottom: 210px; width: 320px; z-index: 55; overflow-y: auto;
   padding-bottom: 12px;
 }
+/* Ohne Minikarte (siehe oben) reicht das Panel bis über die Zoomleiste */
+@media (max-height: 500px) {
+  #sidepanel { bottom: 64px; }
+}
 .side-head { display: flex; align-items: center; padding: 10px 8px 6px 16px; position: sticky; top: 0; background: var(--panel); z-index: 1; }
 .side-head h3 { margin: 0; font-size: 15px; }
 .side-actions { display: flex; gap: 8px; padding: 6px 16px 10px; flex-wrap: wrap; }
@@ -1064,8 +1068,9 @@ body:has(#timer-widget:not(.hidden)) #private-banner { top: 124px; }
 
 #estimation {
   position: fixed; right: 12px; top: 72px; z-index: 74; width: min(380px, calc(100vw - 24px)); padding: 12px 14px;
-  display: flex; flex-direction: column; gap: 12px; border: 2px solid var(--accent);
+  display: flex; flex-direction: column; gap: 12px; border: 2px solid var(--accent); max-height: calc(100vh - 84px); overflow-y: auto;
 }
+#estimation > * { flex-shrink: 0; }
 body:has(#sidepanel:not(.hidden):not(.left)) #estimation { right: 344px; }
 .est-head { display: flex; align-items: center; gap: 10px; }
 .est-head > span:first-child { color: var(--accent-text); display: inline-flex; }
@@ -1080,7 +1085,7 @@ body:has(#sidepanel:not(.hidden):not(.left)) #estimation { right: 344px; }
 .est-card:hover { border-color: var(--accent); transform: translateY(-2px); }
 .est-card.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .est-card.small { height: 30px; min-width: 38px; font-size: 14px; padding: 0 6px; cursor: default; }
-.est-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.est-people { display: flex; flex-wrap: wrap; gap: 6px; max-height: 136px; overflow-y: auto; }
 .est-person { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; padding: 3px 8px 3px 3px; border-radius: 14px; background: var(--panel-2); }
 .est-person .avatar, .task-row .avatar { background: var(--accent); }
 .est-person.done { background: #d3f9d8; color: #1f6b30; }
@@ -1455,7 +1460,7 @@ body.retro-active #voting-banner { bottom: 118px; }
 #discussion-panel { left: 72px; top: 72px; border: 2px solid #0ca678; }
 #poll-panel { right: 12px; top: 72px; border: 2px solid #7048e8; }
 body:has(#sidepanel:not(.hidden):not(.left)) #poll-panel { right: 344px; }
-body:has(#estimation:not(.hidden)) #poll-panel { top: 360px; }
+body:has(#estimation:not(.hidden)) #poll-panel { top: min(360px, 45vh); max-height: calc(100vh - min(360px, 45vh) - 12px); }
 #picker-panel { left: 50%; top: 22%; transform: translateX(-50%); border: 2px solid #f08c00; text-align: center; }
 .disc-head { display: flex; align-items: center; gap: 6px; }
 .disc-title { display: flex; align-items: baseline; gap: 8px; font-size: 17px; flex-wrap: wrap; }
@@ -1699,7 +1704,7 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
   #toast { bottom: auto; top: var(--stack-top, 124px); transform: translate(-50%, -12px); }
   #link-back { bottom: auto; top: var(--stack-top, 124px); }
   #estimation, #discussion-panel, #poll-panel { top: var(--stack-top, 124px); max-height: calc(100vh - var(--stack-top, 124px) - 140px); overflow-y: auto; }
-  body:has(#estimation:not(.hidden)) #poll-panel { top: var(--stack-top, 124px); }
+  body:has(#estimation:not(.hidden)) #poll-panel { top: var(--stack-top, 124px); max-height: calc(100vh - var(--stack-top, 124px) - 140px); }
 }
 
 /* Karten: Abhängigkeiten, Kanban-Kopf, Zeitleiste */

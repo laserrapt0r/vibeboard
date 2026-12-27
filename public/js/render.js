@@ -1965,9 +1965,10 @@ function slideOffMark(x, y, s) {
 // Höhe eines Code-Blocks aus der Zeilenzahl
 export function codeMetrics(el) {
   const fs = fontPx(el.fontSize, 14);
-  const lines = Math.min(MAX_LINES, String(el.text || '').split('\n').length);
+  const all = String(el.text || '').split('\n').length, more = Math.max(0, all - MAX_LINES);
+  const lines = Math.min(MAX_LINES, all) + (more ? 1 : 0); // Die letzte Zeile nennt, wie viele fehlen
   const gutter = el.lineNumbers === false ? 0 : String(lines).length * fs * 0.62 + 18;
-  return { fs, lh: fs * LH, head: 30, pad: 12, gutter, lines };
+  return { fs, lh: fs * LH, head: 30, pad: 12, gutter, lines, more };
 }
 
 // Zustände eines interaktiven Stickers oder null. Gleiche Grenzen in lib/sanitize.js (MAX_STATES).
@@ -2210,6 +2211,7 @@ function renderBody(el, env) {
         txt += `<tspan x="${r1(x + m.gutter + m.pad)}" y="${ly}">` + toks.map((t) => `<tspan fill="${th[t.k] || th.text}">${esc(t.t)}</tspan>`).join('') + '</tspan>';
       });
       if (m.gutter) out += `<text font-family="${esc(MONO)}" font-size="${m.fs}" fill="${th.gutter}" text-anchor="end">${nums}</text>`;
+      if (m.more) txt += `<tspan x="${r1(x + m.gutter + m.pad)}" y="${r1(by + rows.length * m.lh + base)}" fill="${th.gutter}">${esc(T`… ${m.more} weitere Zeilen`)}</tspan>`;
       if (!el.text && env.placeholders) txt = `<tspan x="${x + m.gutter + m.pad}" y="${r1(by + base)}" fill="${th.gutter}">${esc(T('Code hier einfügen …'))}</tspan>`;
       out += `<text class="code-text" font-family="${esc(MONO)}" font-size="${m.fs}" fill="${th.text}" xml:space="preserve">${txt}</text></g>`;
       return out;

@@ -1,7 +1,7 @@
 // Abmeldung nach Untätigkeit: meldet echte Eingaben an den Server, warnt vorher und verdeckt nach dem Ende den Inhalt.
 // Wird erst geladen, wenn der Server eine Leerlaufgrenze nennt (siehe noteIdle in util.js). Maßgeblich ist immer die Frist des Servers.
 import { T } from './i18n.js';
-import { h, api, modal, afterLogin, idleHooks, trackEdits, forgetBoards } from './util.js';
+import { h, api, modal, afterLogin, idleHooks, trackEdits, forgetBoards, filled } from './util.js';
 
 const TICK = 5000;
 const SLACK = 20000; // so weit dürfen die Uhren von Browser und Server auseinanderliegen
@@ -14,6 +14,7 @@ let deadline = 0; // Ende der Frist nach der Uhr dieses Geräts
 let lastInput = 0, reported = 0, lastSent = 0, lastCheck = 0;
 let me = null; // { userId, guest }
 let warning = null, locked = null, leaving = false, busy = false, timer = null;
+let byIdle = true; // Grund des Endes, für den Text der Anmeldeseite
 let pointer = '';
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('vibeboard-idle') : null;
 
@@ -211,19 +212,24 @@ export function signedOut(certain = false) {
   return true;
 }
 
-const filled = (el) => el.isConnected && !['search', 'password', 'checkbox', 'radio'].includes(el.type)
-  && (el.isContentEditable ? !!el.textContent.trim() : 'defaultValue' in el && el.value !== el.defaultValue && !!el.value.trim());
 const unsaved = () => idleHooks.unsaved.some((fn) => fn()) || [...idleHooks.edited].some(filled);
 
 // idle = false: Die Sitzung endete aus einem anderen Grund, etwa durch Abmelden in einem anderen Tab
 function ended(idle = true) {
   if (locked || leaving) return;
   const keep = unsaved();
+  byIdle = idle;
   closeWarning();
   forgetBoards(); // auch vor dem Verdecken: Ungespeichertes liegt im Tab, nicht dort
   if (me?.guest) return leave('/g/beendet' + (idle ? '?idle=1' : ''));
   if (!keep) return leave(`/login?${idle ? 'idle=1&' : ''}next=${afterLogin()}`);
   lock();
+}
+
+/** Siehe sessionOver in util.js */
+export function over(who) {
+  me ??= who;
+  ended(false);
 }
 
 function leave(url) {
@@ -267,10 +273,11 @@ function cover(...content) {
 function lockText(other) {
   const discard = (url) => h('button', { type: 'button', class: 'btn block', onclick: () => (location.href = url) }, T('Änderungen verwerfen'));
   if (!other) {
+    const login = '/login' + (byIdle ? '?idle=1' : '');
     return [h('h1', { id: 'idle-title' }, T('Du wurdest abgemeldet')),
       h('p', {}, T('Deine letzten Änderungen in diesem Tab sind noch nicht gespeichert. Melde dich in einem neuen Tab wieder an, dann geht es hier weiter.')),
-      h('button', { type: 'button', class: 'btn primary block', onclick: () => window.open('/login?idle=1', '_blank', 'noopener') }, T('In neuem Tab anmelden')),
-      discard('/login?idle=1')];
+      h('button', { type: 'button', class: 'btn primary block', onclick: () => window.open(login, '_blank', 'noopener') }, T('In neuem Tab anmelden')),
+      discard(login)];
   }
   return [h('h1', { id: 'idle-title' }, T('Inzwischen ist eine andere Person angemeldet.')),
     h('p', {}, me?.guest

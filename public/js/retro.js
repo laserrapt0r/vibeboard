@@ -1,8 +1,8 @@
 // Retrospektiven: geführter Ablauf, Themengruppen, Besprechungsmodus, Maßnahmen mit Nachverfolgung,
 // Zusammenfassung und Zufallsauswahl. Den Zustand verwaltet der Server (Sitzung des Boards).
 import { T, LOCALE, DEC } from './i18n.js';
-import { h, append, api, ICONS, toast, modal, promptDialog, esc, throttle } from './util.js';
-import { app, getEl, bounds, fitTo, act, updateEl, addElements, makeElement, frameChildren, now, markDirty, viewCenter, setTouchPick } from './core.js';
+import { h, append, api, ICONS, toast, modal, promptDialog, esc, throttle, listFits } from './util.js';
+import { app, getEl, bounds, fitTo, act, updateEl, addElements, makeElement, frameChildren, now, markDirty, viewCenter, setTouchPick, refuseEdit } from './core.js';
 import { showSidePanel, currentSidePanel, renderSidePanel, boardPeople } from './ui.js';
 import { assigneeNames } from './render.js';
 import { isFacilitator, leads } from './moderation.js';
@@ -313,7 +313,11 @@ export async function openActionDialog({ title = '', near = null, el = null } = 
     const p = people.find((x) => x.id === who.value);
     // Eine unveränderte Zuständigkeit geht nicht mit hinaus: Sonst überschriebe sie, was jemand anderes inzwischen eingetragen hat
     const same = el && who.value === before[0] && (p || name.value.trim() === before[1]);
-    const patch = { title: t.value.trim(), due: due.value, ...(same ? {} : { assignee: p ? p.displayName : name.value.trim(), assigneeId: p ? p.id : undefined }) };
+    const now = el && getEl(el.id);
+    if (el ? refuseEdit(now) : app.viewOnly) return el || toast(T('Das Bearbeiten ist gerade gesperrt. Deine Eingabe bleibt im Dialog stehen.'), 6000);
+    // Nur Geändertes: Titel und Frist können andere inzwischen selbst geändert haben
+    const wrote = t.value.trim() !== title.trim(), text = now && wrote && (now.title ?? '') !== title ? globalThis.TextOps.merge3(title, t.value.trim(), now.title ?? '') : t.value.trim();
+    const patch = { ...(!el || wrote ? { title: text } : {}), ...(!el || due.value !== (el.due || '') ? { due: due.value } : {}), ...(same ? {} : { assignee: p ? p.displayName : name.value.trim(), assigneeId: p ? p.id : undefined }) };
     // Weitere Zuständige aus dem Kartendialog bleiben, außer es soll niemand mehr zuständig sein
     if (el) act(() => updateEl(el.id, same || patch.assignee ? patch : { ...patch, coAssignees: undefined }));
     else {
@@ -581,6 +585,7 @@ function openPicker(kind) {
     e.preventDefault();
     const list = names.value.split('\n').map((s) => s.trim()).filter(Boolean);
     if (!list.length) return toast(T('Bitte mindestens einen Namen eintragen'));
+    if (!listFits(list, 500, 60)) return; // wie in lib/retro.js
     op({ op: 'picker', action: kind === 'order' ? 'order' : 'spin', names: list });
     m.close();
   } },
@@ -613,12 +618,13 @@ function renderPicker() {
     return;
   }
   // kurz durch die Namen laufen, dann beim Ergebnis anhalten
-  let i = 0, steps = 18 + p.result;
+  // Immer gleich lang, auch bei vielen Namen: Der Lauf beginnt so, dass er beim Ergebnis endet
+  const count = p.names.length, steps = 24;
+  let left = steps;
   big.classList.add('spinning');
   spinTimer = setInterval(() => {
-    big.textContent = p.names[i % p.names.length];
-    i++;
-    if (i > steps && (i - 1) % p.names.length === p.result) {
+    big.textContent = p.names[(p.result + count * steps - left) % count];
+    if (--left < 0) {
       clearInterval(spinTimer);
       big.classList.remove('spinning');
       big.textContent = '🎯 ' + p.names[p.result];

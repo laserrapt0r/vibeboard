@@ -1391,20 +1391,20 @@ export function tableStruct(t, st) {
 }
 
 // Änderung einer anderen Person (bzw. Bestätigung der eigenen) anwenden
-export function applyRemoteTableOp(op) {
+export function applyRemoteTableOp(op, own = false) {
   const t = getEl(op.id);
   if (!t || t.type !== 'table') return;
   if (op.op === 'tstruct') {
     const n = TableOps.applyStruct(t, op);
     if (!n) return;
-    followStruct(op);
+    followStruct(op, own);
     applyRemoteOp({ op: 'upsert', el: n });
   } else applyRemoteOp({ op: 'upsert', el: TableOps.applyPatch(t, op) });
 }
 
 /** Bearbeitete Zelle, Zellauswahl und Cursor wandern mit einer Strukturänderung mit. Eigens, weil der Stand selbst schon da
  *  sein kann: Die Antwort auf eine eigene Änderung überholt den Live-Stream manchmal. */
-export function followStruct(op) {
+export function followStruct(op, own = false) {
   app.sync.texts.moveCell(op.id, (r, c) => TableOps.mapCell(op, r, c));
   app.emit('tablemoved', op);
   const ed = app.editing;
@@ -1416,9 +1416,22 @@ export function followStruct(op) {
   const cs = app.cellSel;
   if (cs && cs.id === op.id) {
     const a = TableOps.mapCell(op, cs.r0, cs.c0), b = TableOps.mapCell(op, cs.r1, cs.c1);
-    app.cellSel = a && b ? { id: cs.id, r0: a[0], c0: a[1], r1: b[0], c1: b[1] } : null;
+    app.cellSel = a && b ? { id: cs.id, r0: a[0], c0: a[1], r1: b[0], c1: b[1] } : shrunk(op, cs);
+    // Nichts davon übrig: Bliebe die Tabelle gewählt, träfe die nächste Taste oder ein offenes Menü sie als Ganzes
+    if (!app.cellSel && !own && app.sel.has(op.id)) {
+      setSelection([...app.sel].filter((id) => id !== op.id));
+      toast(T('Die gewählten Zellen gibt es nicht mehr: Jemand hat ihre Zeile oder Spalte gelöscht'), 5000);
+    }
     app.emit('selection');
   }
+}
+
+// Was von einer Zellauswahl bleibt, wenn an ihrem Rand Zeilen oder Spalten wegfallen; null: nichts
+function shrunk(op, cs) {
+  const line = (a, b) => Array.from({ length: Math.abs(b - a) + 1 }, (_, i) => a + (b < a ? -i : i));
+  const rows = line(cs.r0, cs.r1).map((r) => TableOps.mapCell(op, r, op.action === 'deleteRows' ? 0 : cs.c0)?.[0]).filter((r) => r !== undefined);
+  const cols = line(cs.c0, cs.c1).map((c) => TableOps.mapCell(op, op.action === 'deleteCols' ? 0 : cs.r0, c)?.[1]).filter((c) => c !== undefined);
+  return rows.length && cols.length ? { id: cs.id, r0: rows[0], c0: cols[0], r1: rows.at(-1), c1: cols.at(-1) } : null;
 }
 
 export function loadElements(obj) {

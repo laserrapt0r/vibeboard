@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.7] – 2026-12-27
+
+Ergebnis einer Suche nach Fehlern unter ungünstigen Umständen: Abmeldung mitten in der Arbeit, gleichzeitiges Löschen und Sperren, große Mengen, kleine Fenster.
+
+### Behoben
+- **Abmeldung in einem anderen Tab oder nach einer Kennwortänderung:** Angefangenes geht nicht mehr verloren. Das Board wird verdeckt und macht weiter, sobald dieselbe Person wieder angemeldet ist.
+- **Neu laden, schließen, Zugriff verloren:** Der Browser fragt bei angefangenen Kommentaren, Chatnachrichten und Dialogen nach. Lädt das Board von selbst neu, lässt sich der Text danach noch kopieren, auch ohne Zugriff.
+- **Tabellen:** Löscht jemand die gewählten Zellen, trifft die Entf-Taste nicht mehr die ganze Tabelle.
+- **Karten, Maßnahmen und Sticker:** Wird das Element gesperrt oder gelöscht, während der Dialog offen ist, bleibt er mit der Eingabe stehen. Maßnahmen überschreiben nichts mehr, was andere inzwischen geändert haben.
+- **Präsentation:** Verschiebt jemand den gezeigten Frame, zieht der Ausschnitt mit. Wird er gelöscht, folgt die nächste Folie.
+- **Dateien:** Scheitern mehrere, nennt eine Meldung alle und bietet einen neuen Versuch an. Endet dabei die Sitzung, geht es nach der Anmeldung weiter.
+- **Zufallsauswahl und Redereihenfolge** nehmen bis zu 500 Namen. Vorher fehlten ab dem 51. alle ohne Hinweis.
+- **Nichts wird mehr still gekürzt:** Sprechernotizen, Chat, Statusmeldungen, Prüfungen, lange Code-Blöcke, große Abstimmungsergebnisse und lange Schätzrunden nennen ihre Grenze.
+- **Niedrige Fenster:** Schätzrunde, Umfrage und Seitenpanel bleiben bedienbar.
+- **Administration:** Während des Speicherns lässt sich nichts eintippen, das danach verschwände.
+
 ## [4.56.6] – 2026-12-27
 
 Ergebnis einer Suche nach Fehlern in ganzen Arbeitsabläufen: Retro und Schätzrunde, Karten und Austausch, Konten und Teams.

@@ -64,7 +64,8 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     try {
       info = await api(`/api/boards/${boardId}/members`);
     } catch (e) {
-      if (mine === round) root.textContent = e.message;
+      // Nach einer gelungenen Einladung stehen noch Links da, die es nur einmal zu sehen gibt
+      if (mine === round) keep ? toast(e.message, 5000) : (root.textContent = e.message);
       return;
     }
     const owner = info.myRole === 'owner';

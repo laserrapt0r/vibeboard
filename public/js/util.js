@@ -229,6 +229,21 @@ export function otherUser() {
   import('./idle.js').then((mod) => mod.otherPerson({ userId: person.id, guest: person.guest })).catch(() => location.replace('/'));
 }
 
+/** Die Sitzung endete aus einem anderen Grund als Untätigkeit: abgemeldet in einem anderen Tab, Kennwort geändert, Höchstdauer erreicht.
+    Mit Ungespeichertem bleibt die Seite verdeckt stehen, bis dieselbe Person wieder da ist, sonst geht es zur Anmeldung. */
+export function sessionOver() {
+  if (idleOver) return;
+  const who = person && { userId: person.id, guest: person.guest };
+  import('./idle.js').then((mod) => mod.over(who)).catch(() => (location.href = '/login?next=' + afterLogin()));
+}
+
+/** Steht in diesem Feld etwas Eigenes, das noch nirgends gespeichert ist? */
+export const filled = (el) => el.isConnected && !['search', 'password', 'checkbox', 'radio'].includes(el.type)
+  && (el.isContentEditable ? !!el.textContent.trim() : 'defaultValue' in el && el.value !== el.defaultValue && !!el.value.trim());
+
+/** Angefangene Texte in offenen Dialogen */
+export const dialogTexts = () => [...idleHooks.edited].filter((el) => (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && ['text', 'url', 'email'].includes(el.type))) && filled(el) && el.closest('.modal-back')).map((el) => el.value);
+
 /** Eingaben in einem weiteren Fenster (Vortragsfenster) zählen ebenfalls als Tätigkeit */
 export function watchActivity(doc) {
   if (idleHooks.watched.includes(doc)) return;
@@ -779,13 +794,17 @@ function guardAsync(el, fn) {
     // Zustand vor dem Aufruf merken: Sperrt der Handler seinen Knopf selbst, bliebe er sonst nach einem Fehler für immer gesperrt
     const btns = el.tagName === 'FORM' ? [...el.querySelectorAll('button')] : [el];
     const prev = btns.map((b) => b.disabled);
-    const from = btns.includes(document.activeElement) ? document.activeElement : null;
+    // Formulare der Administration bauen sich nach dem Speichern oft neu auf: Was so lange getippt würde, ginge verloren
+    const hold = el.matches('.admin-form, .legal-form');
+    const from = btns.includes(document.activeElement) || (hold && el.contains(document.activeElement)) ? document.activeElement : null;
     const r = fn(e);
     if (!r || typeof r.then !== 'function') return;
     el._busy = true;
     btns.forEach((b) => (b.disabled = true));
+    if (hold) el.inert = true;
     r.finally(() => {
       el._busy = false;
+      if (hold) el.inert = false;
       btns.forEach((b, i) => (b.disabled = prev[i]));
       // Beim Sperren verliert der Knopf den Fokus, und ein Dialog kann ihn an einen gesperrten nicht zurückgeben
       if (from && focusLost() && reachable(from)) from.focus({ preventScroll: true });

@@ -58,12 +58,40 @@ let queue = Promise.resolve(), waiting = 0, done = 0;
 // Verlassen bräche das Hochladen ab, und die Datei fehlte
 addEventListener('beforeunload', (e) => waiting && e.preventDefault());
 idleHooks.unsaved.push(() => waiting > 0);
+// Was nicht ankam: gesammelt, weil die Meldung zur nächsten Datei die vorige sofort ersetzt
+let failed = [];
 function upload(file, at) {
   waiting++;
   queue = queue.then(() => uploadOne(file, at)).catch((e) => console.error(e)).then(() => {
     waiting--;
-    done = waiting ? done + 1 : 0;
+    done++;
+    if (waiting) return;
+    tellFailed(done);
+    done = 0;
   });
+}
+
+function tellFailed(total) {
+  const list = failed;
+  failed = [];
+  if (!list.length) return;
+  const again = list.filter((f) => f.again);
+  const text = total === 1 ? list[0].why : [T`${list.length} von ${total} Dateien wurden nicht hochgeladen.`, ...list.slice(0, 3).map((f) => f.why), ...(list.length > 3 ? [T`Und ${list.length - 3} weitere.`] : [])].join(' ');
+  toast(text, total === 1 ? 6000 : 30000, again.length ? { label: T('Erneut versuchen'), onClick: () => again.forEach((f) => upload(f.file, f.at)) } : undefined);
+}
+
+// Die Sitzung ist zu Ende: Die Ansicht ist verdeckt (idle.js). Meldet sich dieselbe Person wieder an, geht es mit dieser Datei weiter.
+async function signedInAgain() {
+  const e = await api(`/api/boards/${encodeURIComponent(app.boardId)}`, { quiet: true }).then(() => null, (x) => x);
+  if (e?.code !== 'auth') return false;
+  await new Promise((go) => {
+    const once = () => {
+      idleHooks.resume.splice(idleHooks.resume.indexOf(once), 1);
+      setTimeout(go, 0);
+    };
+    idleHooks.resume.push(once);
+  });
+  return true;
 }
 
 // fetch meldet beim Hochladen keinen Fortschritt, darum XMLHttpRequest. Liefert { status, retryAfter, body }
@@ -90,13 +118,14 @@ function send(file, progress) {
 }
 
 async function uploadOne(file, at) {
-  if (app.viewOnly) return toast(T('Du darfst auf diesem Board keine Dateien anhängen.'));
+  const fail = (why, again = false) => failed.push({ file, at, why, again });
+  if (app.viewOnly) return fail(T('Du darfst auf diesem Board keine Dateien anhängen.'));
   if (!/\.[a-z0-9]{1,5}$/i.test(file.name) || !accepted().split(',').some((x) => file.name.toLowerCase().endsWith(x))) {
-    return toast(app.features?.media ? T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON, MP4, WebM, MOV, MP3, M4A, OGG, WAV).` : T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON).`, 5000);
+    return fail(app.features?.media ? T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON, MP4, WebM, MOV, MP3, M4A, OGG, WAV).` : T`„${file.name}“: Dieser Dateityp wird nicht unterstützt (PDF, Office, OpenDocument, Text, CSV, JSON).`);
   }
   const media = mediaKind(file.name);
   // Erst hier: Der Server lehnte eine zu große Aufnahme ohnehin ab, aber die Verbindung bräche mitten im Hochladen ab
-  if (media && app.features.mediaMaxMb && file.size > app.features.mediaMaxMb * 1024 * 1024) return toast(T`Ton und Video dürfen höchstens ${app.features.mediaMaxMb} MB groß sein.`, 6000);
+  if (media && app.features.mediaMaxMb && file.size > app.features.mediaMaxMb * 1024 * 1024) return fail(T`„${file.name}“: Ton und Video dürfen höchstens ${app.features.mediaMaxMb} MB groß sein.`);
   const say = (text) => toast(waiting > 1 || done ? T`Datei ${done + 1} von ${done + waiting}: ${text}` : text, 60000);
   let info;
   try {
@@ -107,11 +136,17 @@ async function uploadOne(file, at) {
       shown = percent;
       say(percent >= 100 ? T`„${file.name}“ wird geprüft …` : T`„${file.name}“ wird hochgeladen … ${percent} %`);
     };
-    for (const end = Date.now() + WAIT_MAX_MS; ;) {
+    for (let end = Date.now() + WAIT_MAX_MS; ;) {
       progress(0);
       const r = await send(file, progress);
       info = r.body;
       if (r.status === 201) break;
+      if (r.status === 401 && Date.now() < end) {
+        if (await signedInAgain()) end = Date.now() + WAIT_MAX_MS;
+        shown = -1;
+        await new Promise((next) => setTimeout(next, 1000));
+        continue;
+      }
       // Kein Platz frei: gleich noch einmal. Eine lange Sperre (zu viele Dateien in einer Stunde) meldet der Server ebenso, darauf wartet niemand
       if (r.status !== 429 || !r.retryAfter || r.retryAfter * 1000 > 6 * WAIT_MS || Date.now() > end) throw new Error(info.error || r.text);
       say(T`„${file.name}“ wartet, bis der Server wieder Dateien annimmt …`);
@@ -119,7 +154,7 @@ async function uploadOne(file, at) {
       await new Promise((next) => setTimeout(next, Math.max(WAIT_MS, r.retryAfter * 1000)));
     }
   } catch (e) {
-    return toast(`„${file.name}“: ${e.message}`, 6000);
+    return fail(`„${file.name}“: ${e.message}`, true);
   }
   placeFile(info, at, file);
   toast(media ? T`„${file.name}“ liegt auf dem Board. Ein Doppelklick spielt die Aufnahme ab.` : T`„${file.name}“ liegt auf dem Board.`, media ? 4000 : 2500);
