@@ -7225,7 +7225,7 @@
 "Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "El modo privado sigue activo: lo recogido de forma oculta seguirá oculto en el archivo. Revélalo antes si debe poder leerse.",
 "Als Tabelle eingefügt: die ersten 199 von {0} Einträgen. Der CSV-Export enthält alle.": "Insertado como tabla: las primeras 199 de {0} entradas. La exportación CSV las contiene todas.",
 "Der gezeigte Frame wurde gelöscht.": "Se ha eliminado el marco que se mostraba.",
-"Die gewählten Zellen gibt es nicht mehr: Jemand hat ihre Zeile oder Spalte gelöscht": "Las celdas seleccionadas ya no existen: alguien ha eliminado su fila o columna",
+"Die gewählten Zellen gibt es nicht mehr, ihre Zeile oder Spalte ist weg.": "Las celdas seleccionadas ya no existen, su fila o columna ha desaparecido.",
 "{0} von {1} Dateien wurden nicht hochgeladen.": "No se han subido {0} de {1} archivos.",
 "Und {0} weitere.": "Y {0} más.",
 "„{0}“: Ton und Video dürfen höchstens {1} MB groß sein.": "«{0}»: el audio y el vídeo pueden ocupar como máximo {1} MB.",

@@ -430,6 +430,7 @@ class DocView {
     const title = this.title.value.replace(/\s+/g, ' ').trim(), el = getEl(this.s.id);
     if (!el || !mayWrite(this.s.id) || title === (el.title || '')) return;
     act(() => updateEl(this.s.id, { title }));
+    this.title.defaultValue = this.title.value; // steht jetzt am Element
   }
 
   check(p, on) {

@@ -131,7 +131,10 @@ function renderEstimation() {
     lastEstId = null;
     return;
   }
+  const at = panel.querySelector('.est-people')?.scrollTop || 0;
   keepFocus(panel, () => drawEstimation(est));
+  const people = panel.querySelector('.est-people');
+  if (at && people) people.scrollTop = at;
 }
 
 function drawEstimation(est) {

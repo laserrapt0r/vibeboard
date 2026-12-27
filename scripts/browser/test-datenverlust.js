@@ -475,7 +475,7 @@ const toast = (p) =>
   });
   await wait(500);
   ok(/board/.test(A.url()), 'Seite bleibt stehen', A.url());
-  ok(/abgemeldet/.test(await toast(A)), 'Hinweis zur Anmeldung', await toast(A));
+  ok(await A.evaluate(() => /abgemeldet/.test(document.querySelector('.idle-lock')?.textContent)), 'Verdeckt, mit Hinweis zur Anmeldung');
   await A.setCookie(...cookies);
   await wait(17000);
   ok(

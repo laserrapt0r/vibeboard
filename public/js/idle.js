@@ -1,5 +1,6 @@
 // Abmeldung nach Untätigkeit: meldet echte Eingaben an den Server, warnt vorher und verdeckt nach dem Ende den Inhalt.
-// Wird erst geladen, wenn der Server eine Leerlaufgrenze nennt (siehe noteIdle in util.js). Maßgeblich ist immer die Frist des Servers.
+// Geladen wird es, wenn der Server eine Leerlaufgrenze nennt (noteIdle in util.js), wenn die Sitzung anders endet (sessionOver) oder jemand anderes
+// angemeldet ist (otherUser). Maßgeblich ist immer die Frist des Servers.
 import { T } from './i18n.js';
 import { h, api, modal, afterLogin, idleHooks, trackEdits, forgetBoards, filled } from './util.js';
 

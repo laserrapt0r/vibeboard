@@ -38,9 +38,9 @@ const ANNA = ['anna@example.org', 'Gewitter-Laterne-83'], BEN = ['ben@example.or
   };
   const A = await person(ANNA), B = await person(BEN);
   const card = (id, y, o = {}) => ({ id, type: 'card', x: 0, y, w: 240, h: 120, title: id, z: 3, ...o });
-  const table = (id, y) => ({ id, type: 'table', x: 600, y, w: 300, h: 120, rows: 3, cols: 2, cells: [['a1', 'a2'], ['b1', 'b2'], ['c1', 'c2']], z: 2 });
+  const table = (id, y) => ({ id, type: 'table', x: 600, y, w: 300, h: 120, rows: 4, cols: 2, cells: [['k1', 'k2'], ['a1', 'a2'], ['b1', 'b2'], ['c1', 'c2']], z: 2 });
   const id = (await api(A, 'POST', '/api/boards', { name: 'Umstände', elements: [card('k1', 0), card('k2', 200), card('m1', 400, { action: true, status: 'Offen' }), table('t1', 0),
-    { id: 'f1', type: 'frame', x: 3000, y: 0, w: 400, h: 300, title: 'Eins', order: 1, z: 1 }, { id: 'f2', type: 'frame', x: 4000, y: 0, w: 400, h: 300, title: 'Zwei', order: 2, z: 1 }] })).body.id;
+    { id: 'f0', type: 'frame', x: 5000, y: 0, w: 400, h: 300, title: 'Null', order: 3, z: 1 }, { id: 'f1', type: 'frame', x: 3000, y: 0, w: 400, h: 300, title: 'Eins', order: 1, z: 1 }, { id: 'f2', type: 'frame', x: 4000, y: 0, w: 400, h: 300, title: 'Zwei', order: 2, z: 1 }] })).body.id;
   await api(A, 'POST', `/api/boards/${id}/members`, { email: BEN[0], role: 'editor', notify: false });
   const open = async (p) => {
     await p.goto(`${BASE}/board/${id}`, { waitUntil: 'load' });
@@ -97,7 +97,10 @@ const ANNA = ['anna@example.org', 'Gewitter-Laterne-83'], BEN = ['ben@example.or
     c.app.emit('selection');
   }, r0, r1);
   const dropRow = (at) => core(A, (c, at) => void c.act(() => c.tableStruct(c.getEl('t1'), { action: 'deleteRows', at, count: 1 })), at);
-  await cells(1, 2);
+  await cells(0, 1); // die obere fällt weg
+  await dropRow(0);
+  await until(B, 'Fällt der obere Rand weg, bleibt der Rest gewählt', (c) => c.getEl('t1').rows === 3 && c.app.cellSel?.r0 === 0 && c.app.cellSel.r1 === 0);
+  await cells(2, 1); // von unten nach oben gezogen
   await dropRow(2);
   await until(B, 'Die Auswahl schrumpft auf die übrige Zeile', (c) => c.getEl('t1').rows === 2 && c.app.cellSel?.r0 === 1 && c.app.cellSel.r1 === 1);
   await dropRow(1);
@@ -105,6 +108,11 @@ const ANNA = ['anna@example.org', 'Gewitter-Laterne-83'], BEN = ['ben@example.or
   await B.keyboard.press('Delete');
   await wait(300);
   ok(await core(B, (c) => !!c.getEl('t1')), 'Entf löscht nicht die ganze Tabelle');
+  await core(A, (c) => void c.act(() => c.tableStruct(c.getEl('t1'), { action: 'insertRows', at: 1, count: 1, size: 40 })));
+  await until(B, 'Neue Zeile kommt an', (c) => c.getEl('t1').rows === 2);
+  await cells(1, 1);
+  await core(A, (c) => c.undo());
+  await until(B, 'Auch zurückgenommene Zeilen heben die Wahl auf', (c) => c.getEl('t1').rows === 1 && !c.app.cellSel && !c.app.sel.size);
 
   console.log('=== Präsentation');
   await core(B, (c) => void c.app.emit('present', 'f1'));
@@ -117,6 +125,8 @@ const ANNA = ['anna@example.org', 'Gewitter-Laterne-83'], BEN = ['ben@example.or
   await shows('Erste Folie', 3200);
   await change(A, 'f1', { x: 2000 });
   await shows('Der Ausschnitt zieht mit', 2200);
+  await core(A, (c) => void c.act(() => c.deleteEls(['f0'])));
+  await until(B, 'Eine spätere Folie fällt weg', () => document.querySelector('#present-bar').textContent.includes('1 / 2'));
   await core(A, (c) => void c.act(() => c.deleteEls(['f1'])));
   await shows('Gelöscht: weiter mit der nächsten Folie', 4200);
   await core(A, (c) => void c.act(() => c.deleteEls(['f2'])));
@@ -174,6 +184,12 @@ const ANNA = ['anna@example.org', 'Gewitter-Laterne-83'], BEN = ['ben@example.or
   const ben = (await api(A, 'GET', `/api/boards/${id}/members`)).body.members.find((m) => m.displayName === 'Ben');
   await api(A, 'DELETE', `/api/boards/${id}/members/${ben.id}`);
   await until(B, 'Die Eingabe lässt sich noch kopieren', () => document.querySelector('#lost-text')?.value.includes('Mein letzter Satz'));
+
+  console.log('=== Selbst abgemeldet');
+  await core(A, async () => void (await import('/js/util.js')).logout());
+  await A.waitForFunction(() => location.pathname === '/login', { timeout: 15000 });
+  await wait(1500);
+  ok(await A.evaluate(() => location.search === '?loggedout=1'), 'Die Abmeldeseite erscheint, nicht der Weg zurück zum Board', A.url());
 
   ok(!errs.length, 'Keine Seitenfehler', errs);
   await b.close();

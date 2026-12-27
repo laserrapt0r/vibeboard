@@ -7225,7 +7225,7 @@
 "Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "Le mode privé est encore actif : ce qui a été recueilli à couvert reste masqué dans les archives. Dévoilez-le avant si cela doit être lisible.",
 "Als Tabelle eingefügt: die ersten 199 von {0} Einträgen. Der CSV-Export enthält alle.": "Inséré sous forme de tableau : les 199 premières entrées sur {0}. L’export CSV les contient toutes.",
 "Der gezeigte Frame wurde gelöscht.": "Le cadre affiché a été supprimé.",
-"Die gewählten Zellen gibt es nicht mehr: Jemand hat ihre Zeile oder Spalte gelöscht": "Les cellules sélectionnées n’existent plus : quelqu’un a supprimé leur ligne ou leur colonne",
+"Die gewählten Zellen gibt es nicht mehr, ihre Zeile oder Spalte ist weg.": "Les cellules sélectionnées n’existent plus, leur ligne ou leur colonne a disparu.",
 "{0} von {1} Dateien wurden nicht hochgeladen.": "{0} fichiers sur {1} n’ont pas été envoyés.",
 "Und {0} weitere.": "Et {0} de plus.",
 "„{0}“: Ton und Video dürfen höchstens {1} MB groß sein.": "« {0} » : l’audio et la vidéo ne doivent pas dépasser {1} Mo.",

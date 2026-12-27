@@ -1,7 +1,7 @@
 // Dateianhänge: hochladen (Werkzeug oder Ablegen auf dem Board), Vorschau der ersten PDF-Seite, Betrachter
 // (PDF über pdf.js, Text direkt, Ton und Video über den Player des Browsers) und Download. Geprüft wird alles auf dem Server (Typ, Größe, Virenscan).
 import { T } from './i18n.js';
-import { h, api, ICONS, toast, modal, personHeader, MEDIA_ACCEPT, patientFetch, idleHooks } from './util.js';
+import { h, api, ICONS, toast, modal, personHeader, otherUser, MEDIA_ACCEPT, patientFetch, idleHooks } from './util.js';
 import { app, getEl, act, updateEl, addElements, makeElement, freeCenter, reveal, fitTo, setSelection } from './core.js';
 import { fileKind, fileSize, mediaKind } from './render.js';
 
@@ -84,14 +84,18 @@ function tellFailed(total) {
 async function signedInAgain() {
   const e = await api(`/api/boards/${encodeURIComponent(app.boardId)}`, { quiet: true }).then(() => null, (x) => x);
   if (e?.code !== 'auth') return false;
-  await new Promise((go) => {
+  await resumed();
+  return true;
+}
+
+function resumed() {
+  return new Promise((go) => {
     const once = () => {
       idleHooks.resume.splice(idleHooks.resume.indexOf(once), 1);
       setTimeout(go, 0);
     };
     idleHooks.resume.push(once);
   });
-  return true;
 }
 
 // fetch meldet beim Hochladen keinen Fortschritt, darum XMLHttpRequest. Liefert { status, retryAfter, body }
@@ -141,8 +145,15 @@ async function uploadOne(file, at) {
       const r = await send(file, progress);
       info = r.body;
       if (r.status === 201) break;
-      if (r.status === 401 && Date.now() < end) {
-        if (await signedInAgain()) end = Date.now() + WAIT_MAX_MS;
+      // Jemand anderes hat sich im selben Browser angemeldet: warten, bis diese Person wieder da ist
+      const other = r.status === 409 && info.code === 'other_user';
+      if (other || (r.status === 401 && !app.guest && Date.now() < end)) {
+        if (other) {
+          const back = resumed();
+          otherUser();
+          await back;
+        }
+        if (other || (await signedInAgain())) end = Date.now() + WAIT_MAX_MS;
         shown = -1;
         await new Promise((next) => setTimeout(next, 1000));
         continue;

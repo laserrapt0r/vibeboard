@@ -665,6 +665,7 @@ function trackJumps() {
 
 function flushRender() {
   raf = 0;
+  checkCells();
   if (dirty.size) {
     // abhängige Verbindungen mitzeichnen
     for (const el of app.els.values()) {
@@ -1418,19 +1419,30 @@ export function followStruct(op, own = false) {
     const a = TableOps.mapCell(op, cs.r0, cs.c0), b = TableOps.mapCell(op, cs.r1, cs.c1);
     app.cellSel = a && b ? { id: cs.id, r0: a[0], c0: a[1], r1: b[0], c1: b[1] } : shrunk(op, cs);
     // Nichts davon übrig: Bliebe die Tabelle gewählt, träfe die nächste Taste oder ein offenes Menü sie als Ganzes
-    if (!app.cellSel && !own && app.sel.has(op.id)) {
-      setSelection([...app.sel].filter((id) => id !== op.id));
-      toast(T('Die gewählten Zellen gibt es nicht mehr: Jemand hat ihre Zeile oder Spalte gelöscht'), 5000);
-    }
+    if (!app.cellSel && !own) cellsGone(op.id);
     app.emit('selection');
   }
+}
+
+function cellsGone(id) {
+  app.cellSel = null;
+  if (!app.sel.has(id)) return;
+  setSelection([...app.sel].filter((x) => x !== id));
+  toast(T('Die gewählten Zellen gibt es nicht mehr, ihre Zeile oder Spalte ist weg.'), 5000);
+}
+
+// Beim Rückgängigmachen kommt die kleinere Tabelle als Ganzes, ohne Strukturänderung
+function checkCells() {
+  const cs = app.cellSel, t = cs && getEl(cs.id);
+  if (t?.type === 'table' && (Math.min(cs.r0, cs.r1) >= t.rows || Math.min(cs.c0, cs.c1) >= t.cols)) cellsGone(cs.id);
 }
 
 // Was von einer Zellauswahl bleibt, wenn an ihrem Rand Zeilen oder Spalten wegfallen; null: nichts
 function shrunk(op, cs) {
   const line = (a, b) => Array.from({ length: Math.abs(b - a) + 1 }, (_, i) => a + (b < a ? -i : i));
-  const rows = line(cs.r0, cs.r1).map((r) => TableOps.mapCell(op, r, op.action === 'deleteRows' ? 0 : cs.c0)?.[0]).filter((r) => r !== undefined);
-  const cols = line(cs.c0, cs.c1).map((c) => TableOps.mapCell(op, op.action === 'deleteCols' ? 0 : cs.r0, c)?.[1]).filter((c) => c !== undefined);
+  const left = (list, map) => list.map(map).filter((x) => x !== undefined);
+  const rows = op.action === 'deleteRows' ? left(line(cs.r0, cs.r1), (r) => TableOps.mapCell(op, r, 0)?.[0]) : [cs.r0, cs.r1];
+  const cols = op.action === 'deleteCols' ? left(line(cs.c0, cs.c1), (c) => TableOps.mapCell(op, 0, c)?.[1]) : [cs.c0, cs.c1];
   return rows.length && cols.length ? { id: cs.id, r0: rows[0], c0: cols[0], r1: rows.at(-1), c1: cols.at(-1) } : null;
 }
 

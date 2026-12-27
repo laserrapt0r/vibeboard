@@ -972,7 +972,7 @@ app.on('render', () => {
 });
 
 function openPresentation(state) {
-  present = state;
+  present = Object.assign(state, { all: state.list, had: new Set(state.list.filter((f) => f.id && getEl(f.id)).map((f) => f.id)) });
   document.body.classList.add('presenting');
   if (!state.focus) document.documentElement.requestFullscreen?.().catch(() => {});
   showSlide();
@@ -989,26 +989,34 @@ const slideRect = () => {
 };
 
 // Verschiebt, vergrößert oder löscht jemand den gezeigten Frame, zieht der Ausschnitt mit bzw. geht es mit der nächsten Folie weiter
-let slideAt = '';
+let slideAt = '', slideLate = false;
+for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => {
+  if (slideLate) scheduleRender();
+  slideLate = false;
+});
 app.on('render', () => {
   if (!present && !audience?.following) return void (slideAt = '');
   if (present && !present.focus) {
-    const s = present.list[present.i];
-    if (s.id && s.seen && !getEl(s.id)) {
-      if (present.list.length === 1) {
-        stopPresentation();
-        return toast(T('Der gezeigte Frame wurde gelöscht.'), 5000);
-      }
-      clearSlideSpot();
-      present.list = present.list.filter((x) => x !== s);
-      present.i = Math.min(present.i, present.list.length - 1);
-      present.sent = Infinity; // Die Nummer kann dieselbe sein, die Folie ist eine andere
+    // Gelöschte Frames fallen weg und kommen mit dem Rückgängigmachen wieder
+    const list = present.all.filter((s) => !present.had.has(s.id) || getEl(s.id));
+    if (!list.length) {
+      stopPresentation();
+      return toast(T('Der gezeigte Frame wurde gelöscht.'), 5000);
+    }
+    if (list.length !== present.list.length) {
+      const s = present.list[present.i], at = list.indexOf(s);
+      if (at < 0) clearSlideSpot();
+      present.i = at < 0 ? Math.min(present.list.slice(0, present.i).filter((x) => list.includes(x)).length, list.length - 1) : at;
+      present.list = list;
+      present.sent = Infinity; // Die Nummer kann dieselbe sein, die Folie oder ihre Zahl ist eine andere
       return showSlide();
     }
   }
   const f = slideRect();
   if (!f) return;
   const now = [f.id, f.x, f.y, f.w, f.h].join(), moved = slideAt && slideAt !== now && slideAt.split(',')[0] === String(f.id);
+  // Zieht man selbst daran, liefe die Ansicht unter dem Zeiger weg: erst nach dem Loslassen
+  if (moved && gestureActive()) return void (slideLate = true);
   slideAt = now;
   if (moved) present ? showSlide() : showAudienceSlide();
 });
@@ -1026,7 +1034,6 @@ function showSlide() {
   if (!present) return;
   const f = present.list[present.i];
   const el = getEl(f.id) || f;
-  f.seen ||= !!getEl(f.id);
   mask.classList.remove('hidden');
   fitTo({ x: el.x, y: el.y, w: el.w, h: el.h }, { pad: 24, maxZ: 8 });
   pbar.innerHTML = '';
@@ -1129,13 +1136,14 @@ export function presentElement(el) {
     return app.emit('followLink', el.id);
   }
   if (at < 0) return toast(T('Das Ziel liegt auf keiner Folie dieser Präsentation'));
-  const from = present.i;
-  if (at === from) return toast(T('Das Ziel liegt auf dieser Folie'));
+  const from = present.list[present.i];
+  if (at === present.i) return toast(T('Das Ziel liegt auf dieser Folie'));
   present.i = at;
   showSlide();
   toast(T`Folie ${at + 1}`, 6000, { label: T('Zurück'), onClick: () => {
-    if (!present) return;
-    present.i = from;
+    const back = present ? present.list.indexOf(from) : -1;
+    if (back < 0) return; // zu Ende oder inzwischen gelöscht
+    present.i = back;
     showSlide();
   } });
 }
@@ -1877,7 +1885,10 @@ export function initCollab() {
       await api(`/api/boards/${app.boardId}`);
     } catch (e) {
       // Wer selbst löscht, ist schon auf dem Weg zur Startseite: Neuladen bräche das ab
-      if ((e.status === 403 || e.status === 404) && !app.deleting) location.reload();
+      if ((e.status === 403 || e.status === 404) && !app.deleting) {
+        if (typedNow()) noteForNextLoad(T('Das Board wurde neu geladen. Was du angefangen hattest, kannst du noch kopieren.'));
+        location.reload();
+      }
     } finally {
       setTimeout(() => (checking = false), 5000);
     }

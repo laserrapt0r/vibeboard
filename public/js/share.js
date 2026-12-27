@@ -427,7 +427,7 @@ async function guestSection(body, boardId, passwordRequired) {
   const choices = [...new Set([1, 7, 14, 30, maxDays].filter((d) => d <= maxDays))].sort((a, b) => a - b);
   const days = h('select', { 'aria-label': T('Gültigkeit') }, choices.map((d) => h('option', { value: d, selected: d === Math.min(7, maxDays) }, d === 1 ? T('1 Tag') : T`${d} Tage`)));
   const label = h('input', { type: 'text', maxlength: 80, placeholder: T('Bezeichnung, z. B. „Workshop Kunde“') });
-  const password = h('input', { type: 'text', maxlength: 200, autocomplete: 'off', spellcheck: 'false', required: passwordRequired, placeholder: passwordRequired ? T('Kennwort (mindestens 8 Zeichen)') : T('Kennwort (optional, mindestens 8 Zeichen)'), 'aria-label': T('Kennwort für den Link') });
+  const password = h('input', { type: 'text', 'data-passing': '', maxlength: 200, autocomplete: 'off', spellcheck: 'false', required: passwordRequired, placeholder: passwordRequired ? T('Kennwort (mindestens 8 Zeichen)') : T('Kennwort (optional, mindestens 8 Zeichen)'), 'aria-label': T('Kennwort für den Link') });
   const result = h('div');
   const list = h('div', { class: 'guest-links' });
   const renderList = (links) => {

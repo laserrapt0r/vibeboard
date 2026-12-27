@@ -103,7 +103,7 @@ async function askPassword(me) {
   const request = me && !me.guest ? await accessRequestForm(app.boardId) : null;
   showError(T('Kennwort erforderlich'), T('Dieses Board ist mit einem Kennwort geschützt. Du bekommst es von der Person, die dir den Link geschickt hat.'), h('div', {},
     linkPasswordForm(app.boardId, () => location.reload()),
-    request && request.querySelector('form, button') ? h('details', {}, h('summary', {}, T('Kein Kennwort? Zugriff anfragen')), request) : null));
+    request && request.querySelector('form, button') ? h('details', {}, h('summary', {}, T('Kein Kennwort? Zugriff anfragen')), request) : null), me);
 }
 
 async function boot() {

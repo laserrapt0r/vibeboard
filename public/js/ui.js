@@ -3540,6 +3540,7 @@ function buildTopbar() {
       return;
     }
     const n = nameInput.value.trim() || T('Unbenanntes Board');
+    nameInput.defaultValue = nameInput.value; // ab hier wartet es im Abgleich
     app.name = n;
     document.title = n + T(' – vibeboard');
     app.sync.op({ op: 'rename', name: n });
@@ -3549,7 +3550,7 @@ function buildTopbar() {
     if (e.key === 'Enter' && !e.isComposing) nameInput.blur();
   });
   app.on('name', () => {
-    nameInput.value = app.name;
+    nameInput.value = nameInput.defaultValue = app.name;
     document.title = app.name + T(' – vibeboard');
   });
   const status = saveIndicator();

@@ -232,13 +232,13 @@ export function otherUser() {
 /** Die Sitzung endete aus einem anderen Grund als Untätigkeit: abgemeldet in einem anderen Tab, Kennwort geändert, Höchstdauer erreicht.
     Mit Ungespeichertem bleibt die Seite verdeckt stehen, bis dieselbe Person wieder da ist, sonst geht es zur Anmeldung. */
 export function sessionOver() {
-  if (idleOver) return;
+  if (idleOver || leaving) return;
   const who = person && { userId: person.id, guest: person.guest };
   import('./idle.js').then((mod) => mod.over(who)).catch(() => (location.href = '/login?next=' + afterLogin()));
 }
 
-/** Steht in diesem Feld etwas Eigenes, das noch nirgends gespeichert ist? */
-export const filled = (el) => el.isConnected && !['search', 'password', 'checkbox', 'radio'].includes(el.type)
+/** Steht in diesem Feld etwas Eigenes, das noch nirgends gespeichert ist? data-passing: Suchfelder und Kennwörter, sie zählen nie */
+export const filled = (el) => el.isConnected && !('passing' in el.dataset) && !['search', 'password', 'checkbox', 'radio'].includes(el.type)
   && (el.isContentEditable ? !!el.textContent.trim() : 'defaultValue' in el && el.value !== el.defaultValue && !!el.value.trim());
 
 /** Angefangene Texte in offenen Dialogen */
@@ -752,7 +752,9 @@ export function forgetBoards() {
   } catch {}
 }
 
+let leaving = false; // selbst abgemeldet: Der Server beendet auch diesen Tab, das darf den Weg zur Abmeldeseite nicht kreuzen
 export async function logout() {
+  leaving = true;
   const r = await api('/api/auth/logout', { method: 'POST' }).catch(() => null);
   forgetBoards();
   location.href = (r && r.redirect) || '/login?loggedout=1';

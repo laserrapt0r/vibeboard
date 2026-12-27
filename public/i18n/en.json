@@ -7225,7 +7225,7 @@
 "Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "Private mode is still on: what was collected privately stays hidden in the archive. Reveal it first if it should be readable.",
 "Als Tabelle eingefügt: die ersten 199 von {0} Einträgen. Der CSV-Export enthält alle.": "Inserted as a table: the first 199 of {0} entries. The CSV export contains all of them.",
 "Der gezeigte Frame wurde gelöscht.": "The frame being shown was deleted.",
-"Die gewählten Zellen gibt es nicht mehr: Jemand hat ihre Zeile oder Spalte gelöscht": "The selected cells no longer exist: someone deleted their row or column",
+"Die gewählten Zellen gibt es nicht mehr, ihre Zeile oder Spalte ist weg.": "The selected cells no longer exist, their row or column is gone.",
 "{0} von {1} Dateien wurden nicht hochgeladen.": "{0} of {1} files were not uploaded.",
 "Und {0} weitere.": "And {0} more.",
 "„{0}“: Ton und Video dürfen höchstens {1} MB groß sein.": "“{0}”: audio and video may be at most {1} MB.",

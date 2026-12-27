@@ -174,7 +174,7 @@ function open() {
   const texts = () => (cached = cached || boardTexts());
   const list = h('ul', { class: 'palette-list', id: 'palette-list', role: 'listbox', 'aria-label': T('Befehle') });
   const input = h('input', {
-    class: 'palette-input', type: 'text', placeholder: T('Befehl, Frame, Vorlage oder Inhalt suchen …'), autocomplete: 'off', spellcheck: 'false',
+    class: 'palette-input', 'data-passing': '', type: 'text', placeholder: T('Befehl, Frame, Vorlage oder Inhalt suchen …'), autocomplete: 'off', spellcheck: 'false',
     role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'palette-list', 'aria-autocomplete': 'list', 'aria-label': T('Befehl suchen'),
   });
   const run = (cmd) => {
