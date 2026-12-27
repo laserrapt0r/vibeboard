@@ -3,7 +3,7 @@ import './open-link.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { customPacksSection } from './admin-shapes.js';
-import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, readableOn, afterLogin, idleHooks, setPerson } from './util.js';
+import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, readableOn, afterLogin, idleHooks, setPerson, sessionOver } from './util.js';
 import { menu } from './menu.js';
 import { accountMenuItems, openSecurityDialog, schemeFrom } from './account.js';
 import { renderMarkdown } from './markdown.js';
@@ -1484,7 +1484,7 @@ async function audit() {
     return;
   }
   // Diese Seite fragt von selbst nichts ab: So erfährt sie von einer Leerlaufzeit, die jemand anderes gerade einschaltet
-  setInterval(() => api('/api/auth/idle', { quiet: true }).catch(() => {}), 60000);
+  setInterval(() => api('/api/auth/idle', { quiet: true }).catch((e) => e.status === 401 && sessionOver()), 60000);
   const btn = document.getElementById('admin-user');
   btn.textContent = initials(me.displayName);
   btn.style.background = me.color;

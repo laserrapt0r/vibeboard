@@ -170,7 +170,7 @@ class DocSession {
       clearTimeout(this.timer);
       if (open.get(this.id) !== this) return;
       open.delete(this.id);
-      // Auch nach dem Schließen der Ansicht. Verborgenes bietet es nicht noch einmal an
+      // Auch nach dem Schließen der Ansicht. Privates anderer bietet es nicht noch einmal an
       if (this.note.dirty && !getEl(this.id)?.hidden && this.note.cur.text.trim()) offerLost(this.note.cur.text, 'gone');
     }
   }

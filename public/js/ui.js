@@ -1276,7 +1276,7 @@ app.on('editCard', (id) => {
     const next = {
       title: typedIn(title, el.title), description: typedIn(desc, el.description), due: due.value, start: start.value || undefined, status: typedIn(status, el.status, knownStatus(status.value)), color,
       key: typedIn(key, el.key, key.value.trim() || undefined), priority: prio.value || undefined, points: typedIn(points, el.points, points.value.trim() || undefined),
-      tags: typedIn(tags, el.tags, tags.value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 8)),
+      tags: typedIn(tags, el.tags || [], tags.value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 8)),
       blockedBy: blockers, ...own.values(),
     };
     return Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v ?? '') !== JSON.stringify((k === 'tags' || k === 'blockedBy' ? base[k] || [] : base[k]) ?? '')).concat(Object.entries(peopleChange())));

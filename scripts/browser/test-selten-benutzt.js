@@ -76,6 +76,16 @@ const ANNA = ['anna@example.org', 'Gewitter-Laterne-83'], BEN = ['ben@example.or
   await until(A, 'Die neue Reihenfolge der Zuständigen gilt', (c) => c.getEl('k1').assignee === 'Kim' && c.getEl('k1').coAssignees?.[0]?.name === 'Alex');
   ok((await core(A, (c) => c.getEl('k1').title)) === 'Login bauen\nSchritt 1', 'Der mehrzeilige Titel bleibt, wie er war');
 
+  await until(B, 'Dialog zu', () => !document.querySelector('.modal-back'));
+  await core(B, (c) => void c.app.emit('editCard', 'k1'));
+  await B.waitForSelector('.modal select[aria-label="Priorität"]');
+  await core(A, (c) => void c.act(() => c.updateEl('k1', { tags: ['Bug'] })));
+  await until(B, 'Ein Label kommt bei offenem Dialog an', (c) => c.getEl('k1').tags?.[0] === 'Bug');
+  await B.select('.modal select[aria-label="Priorität"]', 'high');
+  await B.click('.modal button[type=submit]');
+  await until(A, 'Die Priorität ist gesetzt', (c) => c.getEl('k1').priority === 'high');
+  ok((await core(A, (c) => c.getEl('k1').tags?.[0])) === 'Bug', 'Das inzwischen vergebene Label bleibt');
+
   console.log('=== Tastatur');
   await core(B, (c) => {
     c.setTool('select');
