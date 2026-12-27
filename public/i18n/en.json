@@ -7221,6 +7221,6 @@
 " (übernommen)": " (carried over)",
 "Die laufende Umfrage fehlt hier noch, weil ihr Ergebnis nicht aufgelöst ist.": "The current poll is still missing here because its result has not been revealed.",
 "Auflösen und aufnehmen": "Reveal and include",
-"Welche Rolle dieses Team hat, können nur seine Mitglieder ändern. Du kannst die Zuordnung aufheben.": "Only members of this team can change its role. You can remove the assignment.",
+"Welche Rolle dieses Team hat, können nur seine Mitglieder ändern, Externe nicht. Du kannst die Zuordnung aufheben.": "Only members of this team can change its role, external people can’t. You can remove the assignment.",
 "Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "Private mode is still on: what was collected privately stays hidden in the archive. Reveal it first if it should be readable."
 }

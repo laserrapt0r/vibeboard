@@ -173,7 +173,7 @@ function drawBar(r, cur, steer) {
       h('span', { class: 'spacer' }),
       steer ? h('button', { class: 'btn small', 'data-focus': 'prev', disabled: r.step === 0, onclick: () => goStep(r.step - 1) }, T('◀ Zurück')) : null,
       steer && r.step < r.steps.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: (e) => e.detail > 1 || goStep(r.step + 1) }, T`Weiter: ${STEPS[r.steps[r.step + 1]].label} ▶`) : null,
-      steer && r.step === r.steps.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'stop', onclick: () => op({ op: 'retro', action: 'stop' }) }, T('Retro beenden')) : null));
+      steer && r.step === r.steps.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'stop', onclick: (e) => e.detail > 1 || op({ op: 'retro', action: 'stop' }) }, T('Retro beenden')) : null));
   foldable(bar, 'retro', !steer, bar.querySelector('.retro-head'));
 }
 
@@ -227,7 +227,7 @@ let lastTopic = null;
 function gotoTopic(i, markDone) {
   const d = app.session.discussion;
   if (!d) return;
-  op({ op: 'discussion', action: 'goto', index: i, markDone });
+  op({ op: 'discussion', action: 'goto', index: i, markDone, ...(markDone ? { from: d.topics[d.index]?.id } : {}) });
   if (d.perTopicMs) startTimer(d.perTopicMs / 60000);
 }
 
@@ -277,8 +277,8 @@ function drawDiscussion(d, t, steer) {
       h('button', { class: 'btn small', 'data-focus': 'prev', disabled: d.index === 0, onclick: () => gotoTopic(d.index - 1, false) }, '◀'),
       h('button', { class: 'btn small', 'data-focus': 'roman', onclick: () => op({ op: 'discussion', action: 'roman', open: !(roman && roman.open) }) }, roman && roman.open ? T('Daumen-Abfrage beenden') : T('Weiter diskutieren? 👍👎')),
       h('span', { class: 'spacer' }),
-      d.index < d.topics.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: () => gotoTopic(d.index + 1, true) }, T('Erledigt · nächstes ▶'))
-        : h('button', { class: 'btn small primary', 'data-focus': 'finish', onclick: () => op({ op: 'discussion', action: 'stop' }) }, T('Besprechung abschließen'))) : null);
+      d.index < d.topics.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: (e) => e.detail > 1 || gotoTopic(d.index + 1, true) }, T('Erledigt · nächstes ▶'))
+        : h('button', { class: 'btn small primary', 'data-focus': 'finish', onclick: (e) => e.detail > 1 || op({ op: 'discussion', action: 'stop' }) }, T('Besprechung abschließen'))) : null);
 }
 
 /* ================================================================== */
@@ -386,8 +386,8 @@ app.on('renderPanel', (kind, side, close) => {
     if (!d.actions.length) prevBox.append(h('p', { class: 'muted pad small' }, T('Dort wurden keine Maßnahmen festgehalten.')));
     for (const a of d.actions) {
       const here = list.some((c) => c.fromAction === a.id);
-      // Übernommen, aber die neue Karte fehlt (rückgängig gemacht oder gelöscht): Sonst stünde die Aufgabe nirgends mehr. Verdeckte Karten anderer sieht hier niemand.
-      const lost = a.carried && !here && !app.session.privateMode?.active;
+      // Übernommen, aber die neue Karte fehlt (rückgängig gemacht oder gelöscht): Sonst stünde die Aufgabe nirgends mehr. Verdeckte Karten anderer sieht hier niemand. unseen: Es gibt sie in einem verborgenen Bereich.
+      const lost = a.carried && !here && !a.unseen && !app.session.privateMode?.active;
       prevBox.append(h('div', { class: 'action-row' + (a.done || (a.carried && !lost) ? ' done' : '') },
         h('input', { type: 'checkbox', checked: a.done, disabled: !d.previous.canEdit, title: d.previous.canEdit ? T('Erledigt?') : T('Auf der vorherigen Retro fehlen dir die Rechte'), onchange: async (e) => {
           try {

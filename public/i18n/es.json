@@ -7221,6 +7221,6 @@
 " (übernommen)": " (transferido)",
 "Die laufende Umfrage fehlt hier noch, weil ihr Ergebnis nicht aufgelöst ist.": "La encuesta en curso todavía falta aquí porque su resultado no se ha revelado.",
 "Auflösen und aufnehmen": "Revelar e incluir",
-"Welche Rolle dieses Team hat, können nur seine Mitglieder ändern. Du kannst die Zuordnung aufheben.": "Solo los miembros de este equipo pueden cambiar su rol. Puedes quitar la asignación.",
+"Welche Rolle dieses Team hat, können nur seine Mitglieder ändern, Externe nicht. Du kannst die Zuordnung aufheben.": "Solo los miembros de este equipo pueden cambiar su rol, las personas externas no. Puedes quitar la asignación.",
 "Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "El modo privado sigue activo: lo recogido de forma oculta seguirá oculto en el archivo. Revélalo antes si debe poder leerse."
 }

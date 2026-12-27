@@ -103,7 +103,7 @@
   - Geändert in 4.46.0: Dazu kommt die Rolle „Extern“ ([REQ-BOARD-031](#req-board-031-externe-teammitglieder)).
   - Geändert in 4.52.0: Teams können Mitglied eines Arbeitsbereichs sein ([REQ-BOARD-036](#req-board-036-arbeitsbereiche)). Mit dem Austritt aus dem Team endet auch dieser Zugriff.
   - Geändert in 4.55.5: Lehnt der Server eine Team-Freigabe ab, zeigt der Teilen-Dialog wieder die gültige.
-  - Geändert in 4.56.6: Wer dem zugeordneten Team nicht angehört, kann dessen Rolle nicht ändern; die Auswahl ist gesperrt und nennt den Grund.
+  - Geändert in 4.56.6: Wer dem zugeordneten Team nicht angehört, kann dessen Rolle nicht ändern; die Auswahl ist gesperrt und nennt den Grund. Gleiches gilt für Personen, die dort extern sind. Die Administration kann sie immer ändern.
 
 ### REQ-BOARD-008 Einladungen in Teams
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt

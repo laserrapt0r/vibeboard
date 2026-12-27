@@ -224,8 +224,8 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       } else if (self) {
         controls = h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
           // Mitbesitzer erfahren Team und Arbeitsbereich auch, ohne dazuzugehören
-          const { team, workspace } = mem.role === 'owner' ? {} : await api(`/api/boards/${boardId}`);
-          if (!(await confirmDialog(T('Board verlassen'), [team || workspace ? T('Deine persönliche Einladung endet. Über Team oder Arbeitsbereich bleibt das Board für dich erreichbar, womöglich mit einer anderen Rolle.') : T('Du verlierst den Zugriff auf dieses Board, bis du erneut eingeladen wirst.'), ...(mem.role === 'owner' ? [ENDS] : [])].join(' '), T('Verlassen'), true))) return;
+          const { team, inWorkspace } = await api(`/api/boards/${boardId}`);
+          if (!(await confirmDialog(T('Board verlassen'), [team?.mine || inWorkspace ? T('Deine persönliche Einladung endet. Über Team oder Arbeitsbereich bleibt das Board für dich erreichbar, womöglich mit einer anderen Rolle.') : T('Du verlierst den Zugriff auf dieses Board, bis du erneut eingeladen wirst.'), ...(mem.role === 'owner' ? [ENDS] : [])].join(' '), T('Verlassen'), true))) return;
           try {
             await api(`/api/boards/${boardId}/members/${mem.id}`, { method: 'DELETE' });
             m.close();
@@ -342,10 +342,10 @@ async function teamSection(body, boardId) {
   const foreign = cur && !teams.some((t) => t.id === cur.id) ? [h('option', { value: cur.id, selected: true }, T`${cur.name} (du bist kein Mitglied)`)] : [];
   const team = h('select', {}, h('option', { value: '' }, T('– keinem Team zugeordnet –')), foreign, teams.map((t) => h('option', { value: t.id, selected: cur && cur.id === t.id }, t.name)));
   const role = roleSelect(cur ? cur.role : 'editor');
-  // Fremdes Team: Der Server nimmt nur das Lösen an oder ein eigenes Team
-  const note = foreign.length ? h('p', { class: 'muted small' }, T('Welche Rolle dieses Team hat, können nur seine Mitglieder ändern. Du kannst die Zuordnung aufheben.')) : null;
+  // Fremdes Team oder dort nur extern: Der Server nimmt nur das Lösen an oder ein eigenes Team
+  const note = cur && !cur.steers ? h('p', { class: 'muted small' }, T('Welche Rolle dieses Team hat, können nur seine Mitglieder ändern, Externe nicht. Du kannst die Zuordnung aufheben.')) : null;
   const paint = () => {
-    const theirs = !!foreign.length && team.value === cur.id;
+    const theirs = !!cur && !cur.steers && team.value === cur.id;
     role.disabled = theirs;
     note?.classList.toggle('hidden', !theirs);
   };

@@ -7221,6 +7221,6 @@
 " (übernommen)": " (reporté)",
 "Die laufende Umfrage fehlt hier noch, weil ihr Ergebnis nicht aufgelöst ist.": "Le sondage en cours manque encore ici, car son résultat n’a pas été dévoilé.",
 "Auflösen und aufnehmen": "Dévoiler et inclure",
-"Welche Rolle dieses Team hat, können nur seine Mitglieder ändern. Du kannst die Zuordnung aufheben.": "Seuls les membres de cette équipe peuvent changer son rôle. Vous pouvez retirer l’attribution.",
+"Welche Rolle dieses Team hat, können nur seine Mitglieder ändern, Externe nicht. Du kannst die Zuordnung aufheben.": "Seuls les membres de cette équipe peuvent changer son rôle, pas les personnes externes. Vous pouvez retirer l’attribution.",
 "Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "Le mode privé est encore actif : ce qui a été recueilli à couvert reste masqué dans les archives. Dévoilez-le avant si cela doit être lisible."
 }

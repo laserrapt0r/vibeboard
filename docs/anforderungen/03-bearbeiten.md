@@ -65,7 +65,7 @@
     - Gruppen und Frames gelten auch beim Aneinanderreihen und beim Ausrichten am Raster als Einheit. Freie Linien einer Gruppe gehen mit, gesperrte nicht. Am Raster rückt eine Gruppe als Ganzes, die Größe ihrer Teile bleibt. Ist nur eine Gruppe ausgewählt, reiht „Lückenlos“ ihre Teile aneinander. Gedrehtes zählt beim Aneinanderreihen mit seiner sichtbaren Hülle.
     - Knickpunkte und freie Enden von Linien wandern mit, wenn beide Enden der Linie denselben Weg gehen, auch innerhalb eines bewegten Frames.
     - Werden X oder Y zusammen mit Breite oder Höhe eingegeben, gilt die Lage für die neue Größe, auch bei Gedrehtem. Ausgewählte Linien gehen dabei mit wie beim Ziehen.
-  - Geändert in 4.56.6: „Automatisch anordnen“ behandelt Gruppen als Einheit. Formen, die andere umschließen, behalten ihren Inhalt: Er wird für sich angeordnet, der Rahmen passt sich an.
+  - Geändert in 4.56.6: „Automatisch anordnen“ behandelt Gruppen als Einheit. Formen, die andere umschließen, behalten ihren Inhalt: Er wird für sich angeordnet, der Rahmen passt sich an. Umschließt ein Rahmen alles Verbundene, entsteht die Mindmap darin. Eine Fläche mit viel freiem Platz wird nicht kleiner.
 
 ### REQ-EDIT-005 Gruppieren, Sperren, Ebenen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt

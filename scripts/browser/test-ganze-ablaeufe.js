@@ -26,6 +26,19 @@ const mid = (p, sel) => p.evaluate((sel) => {
 }, sel);
 // Knopf im obersten Dialog
 const answer = (p, label) => p.evaluate((label) => [...[...document.querySelectorAll('.modal-back')].pop().querySelectorAll('button')].find((x) => x.textContent === label).click(), label);
+// „Automatisch anordnen“ aus dem Kontextmenü
+const arrange = async (p, ids, label) => {
+  await core(p, (c, ids) => {
+    c.setSelection(ids);
+    const items = [];
+    c.app.emit('ctxItems', items, c.selectedEls(), { locked: false, one: ids.length === 1 ? c.getEl(ids[0]) : null });
+    items.find((i) => i.label.startsWith('Automatisch anordnen')).onClick(document.body);
+  }, ids);
+  await until(p, `Menü „${label}“`, (c, label) => [...document.querySelectorAll('.menu button')].some((x) => x.textContent.includes(label)), label);
+  await p.evaluate((label) => [...document.querySelectorAll('.menu button')].find((x) => x.textContent.includes(label)).click(), label);
+  await wait(200);
+  return Object.fromEntries((await all(p)).map((e) => [e.id, e]));
+};
 const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...document.querySelectorAll('.modal-back')].pop()?.textContent.includes(title), title];
 
 (async () => {
@@ -89,21 +102,30 @@ const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...documen
   await op(A, { op: 'retro', action: 'stop' }, { op: 'poll', action: 'clear' });
 
   console.log('=== Anordnen');
-  await core(A, (c) => c.setSelection(['E', 'L', 'e1', 'e2', 'l1', 'l2', 'schild']));
   const before = await all(A);
-  await core(A, async (c) => {
-    const items = [];
-    c.app.emit('ctxItems', items, c.selectedEls(), { locked: false, one: null });
-    items.find((i) => i.label.startsWith('Automatisch anordnen')).onClick(document.body);
-  });
-  await until(A, 'Menü', () => [...document.querySelectorAll('.menu button')].some((x) => x.textContent.includes('Von oben nach unten')));
-  await A.evaluate(() => [...document.querySelectorAll('.menu button')].find((x) => x.textContent.includes('Von oben nach unten')).click());
-  await wait(200);
-  const els = Object.fromEntries((await all(A)).map((e) => [e.id, e])), was = Object.fromEntries(before.map((e) => [e.id, e]));
+  const els = await arrange(A, ['E', 'L', 'e1', 'e2', 'l1', 'l2', 'schild'], 'Von oben nach unten'), was = Object.fromEntries(before.map((e) => [e.id, e]));
   const holds = (a, b) => a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h;
   ok(els.e2.y > els.e1.y && els.l1.y > els.e2.y, 'von oben nach unten', [els.e1, els.e2, els.l1]);
   ok(holds(els.E, els.e1) && holds(els.E, els.e2) && holds(els.L, els.l1) && holds(els.L, els.l2), 'Jeder Bereich behält seinen Inhalt', [els.E, els.L]);
   ok(els.schild.x - els.l2.x === was.schild.x - was.l2.x && els.schild.y - els.l2.y === was.schild.y - was.l2.y, 'Die Gruppe bleibt zusammen');
+
+  // Rahmen, der nur über eine Linie dazukommt; Frame in einer Gruppe, sein Inhalt mitgewählt; Linie der Gruppe mit freiem Ende; Fläche um alles
+  const more = (await api(A, 'POST', '/api/boards', { name: 'Anordnen', elements: [
+    box('x', 0, 600, 160, 54), box('R', 40, 0, 400, 200, { z: 1 }), box('r1', 80, 60, 160, 54), line('x', 'R'),
+    { id: 'gf', type: 'frame', x: 2000, y: 0, w: 400, h: 300, title: 'G', z: 1, groupId: 'g' }, box('gs', 2500, 0, 100, 60, { groupId: 'g' }), box('kind', 2100, 100, 160, 54), box('n', 2000, 800, 160, 54),
+    { ...line('n', 'gs') }, { id: 'frei', type: 'connector', from: { id: 'gs' }, to: { x: 2700, y: 200 }, groupId: 'g', z: 5 },
+    box('P', 5000, 0, 900, 600, { z: 1 }), box('p1', 5050, 60, 160, 54), box('p2', 5060, 200, 160, 54), box('p3', 5070, 400, 160, 54), line('p1', 'p2'), line('p1', 'p3'),
+  ] })).body.id;
+  await open(A, more);
+  const start = Object.fromEntries((await all(A)).map((e) => [e.id, e])), moved = (now, k) => [Math.round((now[k].x ?? now[k].to.x) - (start[k].x ?? start[k].to.x)), Math.round((now[k].y ?? now[k].to.y) - (start[k].y ?? start[k].to.y))].join();
+  let now = await arrange(A, ['x'], 'Von links nach rechts');
+  ok(holds(now.R, now.r1) && moved(now, 'R') !== '0,0' && moved(now, 'R') === moved(now, 'r1'), 'Ein verbundener Bereich nimmt seinen Inhalt mit', [now.R, now.r1]);
+  now = await arrange(A, ['gf', 'gs', 'kind', 'n'], 'Von links nach rechts');
+  ok(moved(now, 'gf') !== '0,0' && ['gs', 'kind', 'frei'].every((k) => moved(now, k) === moved(now, 'gf')), 'Gruppe mit Frame: Inhalt und freies Linienende wandern genau einmal mit', ['gf', 'gs', 'kind', 'frei'].map((k) => moved(now, k)));
+  now = await arrange(A, ['p1'], 'Als Mindmap');
+  ok(holds(now.P, now.p2) && holds(now.P, now.p3) && now.p2.x > now.p1.x + 160 && now.p3.x > now.p1.x + 160, 'Mindmap auf einer Fläche', [now.P, now.p1, now.p2, now.p3]);
+  await A.goto(BASE + '/', { waitUntil: 'load' });
+  await api(A, 'DELETE', `/api/boards/${more}`);
 
   console.log('=== Folien');
   const other = (await api(A, 'POST', '/api/boards', { name: 'Ziel', elements: [{ id: 'z', type: 'frame', x: 0, y: 0, w: 200, h: 150, title: 'Z', order: 1, z: 1 }] })).body.id;
@@ -114,6 +136,18 @@ const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...documen
   ok((await core(A, titles)) === 'ZAB', 'Eingefügt: hinter den vorhandenen, in ihrer Folge', await core(A, titles));
   await core(A, async (c, list) => (await import('/js/ui.js')).placeElements(list), slides.map((f) => ({ ...f, title: f.title.toLowerCase() })));
   ok((await core(A, titles)) === 'ZABab', 'Eigene Vorlage: ebenso', await core(A, titles));
+
+  // Zwischenablage aus einer anderen Installation: Die Nummer der Person gehört hier jemand anderem
+  const paste = (origin) => core(A, async (c, origin) => {
+    const el = c.makeElement('card', 0, 0, { title: 'Von ' + origin, assignee: 'Kim', assigneeId: String(c.app.me.id), coAssignees: [{ id: String(c.app.me.id), name: 'Lou' }] });
+    const dt = new DataTransfer();
+    dt.setData('text/plain', 'vibeboard-clipboard:' + JSON.stringify({ from: 'anderes', origin: origin || location.origin, els: [el] }));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    const got = [...c.app.els.values()].find((e) => e.title === 'Von ' + origin);
+    return got && [got.assignee, !!got.assigneeId, got.coAssignees[0].name, !!got.coAssignees[0].id].join();
+  }, origin);
+  const pasted = [await paste('https://woanders.example'), await paste('')];
+  ok(pasted.join(' ') === 'Kim,false,Lou,false Kim,true,Lou,true', 'Einfügen aus einer anderen Installation: ohne Nummer, mit Namen', pasted);
 
   console.log('=== Maßnahmen der letzten Retro');
   const next = (await api(A, 'POST', `/api/boards/${id}/next-retro`, { name: 'Nächste' })).body.id;
@@ -137,11 +171,16 @@ const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...documen
   await until(A, 'Teamansicht', () => document.querySelector('[data-focus=team-members]'));
   await press(A, '[data-focus=team-members]');
   await A.waitForSelector('.modal form.invite select');
+  await A.waitForSelector('.team-links form button');
+  await press(A, '.team-links form button');
+  await until(A, 'Einladungslink', () => document.querySelector('.team-link-url')?.value.includes('/'));
+  const link = await A.evaluate(() => document.querySelector('.team-link-url').value);
   await A.select('.modal form.invite select', 'external');
   await A.type('.modal form.invite input[type=email]', 'ben@example.org');
   await press(A, '.modal form.invite button[type=submit]');
   await until(A, 'Einladung verschickt', () => document.querySelector('.modal')?.textContent.includes('Offene Einladungen (1)'));
   ok(await A.evaluate(() => document.querySelector('.modal form.invite select').value === 'external' && !document.querySelector('.modal form.invite input[type=email]').value), 'Die gewählte Rolle bleibt, die Adresse ist leer');
+  ok(await A.evaluate((link) => document.querySelector('.team-link-url')?.value === link, link), 'Der Einladungslink bleibt stehen');
   await api(A, 'DELETE', `/api/teams/${team}`);
 
   ok(!errs.length, 'Keine Seitenfehler', errs);

@@ -5577,6 +5577,8 @@ async function externalMembers(people) {
   const { id, url } = await ownBoard(owner, 'Teamboard');
   await owner.json('PATCH', url, { teamId: team, teamRole: 'editor', editorsManage: true });
   check((await a.call('GET', url)).status === 200, 'Extern: Gegenprobe, Teamboard öffnet sich');
+  const steers = async (p) => (({ mine, steers }) => `${mine}/${steers}`)((await p.json('GET', url)).team);
+  check((await steers(editor)) === 'true/true' && (await steers(a)) === 'true/false', `Teamrolle: wer sie ändern darf → ${await steers(editor)} ${await steers(a)}`);
   const texts = async (p) => Object.fromEntries(await Promise.all([turl, '/api/teams', '/api/boards', `${url}/people`, `${url}/people?assignable=1`, `${url}/people?roles=1`, `${url}/members`, `${url}/profiles`, `${url}/news`, '/api/feed', '/api/notifications']
     .map(async (path) => [path, (await p.call('GET', path)).text])));
   // Eigenes Board: Vorschläge und Einladen kommen hier aus den Teams der Person

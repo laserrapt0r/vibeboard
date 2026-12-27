@@ -922,6 +922,7 @@ async function openTeamDialog(id) {
         t.name = name.value.trim();
         draft.name = null;
         heading();
+        draft.links?.refresh(t.name);
         load();
       } }, T('Speichern')))));
       // Einladen über die E-Mail-Adresse – Mitglied wird die Person erst, wenn sie annimmt
@@ -934,7 +935,7 @@ async function openTeamDialog(id) {
           try {
             const r = await api(`/api/teams/${id}/invitations`, { method: 'POST', body: { email, role: role.value, inviteUnregistered } });
             toast(r.invited ? T('Einladung verschickt – sobald die Person ein Konto hat, kann sie dem Team beitreten') : T('Einladung verschickt – die Person muss sie noch annehmen'), 4000);
-            draft.email = '';
+            if (draft.email.trim() === email) draft.email = ''; // sonst steht dort schon die nächste Adresse
             render();
           } catch (ex) {
             if (ex.code === 'not_registered' && !inviteUnregistered) {
@@ -973,7 +974,11 @@ async function openTeamDialog(id) {
         body.append(h('div', {}, h('div', { class: 'label' }, T`Offene Einladungen (${t.invitations.length + t.pending.length})`), inv));
       }
     }
-    if (admin && t.links) body.append((draft.links ||= teamLinksSection(id, t.name)));
+    if (admin && t.links) {
+      if (draft.links) draft.links.refresh(t.name);
+      else draft.links = teamLinksSection(id, t.name);
+      body.append(draft.links);
+    }
     if (admin && t.domains.length) body.append(h('p', { class: 'muted small' }, T`Personen mit einer bestätigten Adresse dieser Domains werden bei der Anmeldung von selbst Mitglied: ${t.domains.join(', ')}. Das legt die Administration fest.`));
     const list = h('div', { class: 'members' });
     for (const u of t.members) {

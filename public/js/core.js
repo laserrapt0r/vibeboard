@@ -5459,8 +5459,12 @@ export function duplicateEls(list, dx = 20, dy = 20, select = true) {
 
 // Dateien gehören zu ihrem Board, Diagramme zu ihrer Tabelle: In einem anderen Board wären sie kaputt, deshalb klar sagen, was fehlt
 function clipped(data) {
-  const list = Array.isArray(data) ? data : data.els || [];
+  let list = Array.isArray(data) ? data : data.els || [];
   if (Array.isArray(data) || data.from === boardId) return list;
+  // Aus einer anderen Installation: Die Nummer einer Person gehört hier jemand anderem, der Name bleibt
+  if (data.origin && data.origin !== location.origin) {
+    list = list.map((e) => (e.type !== 'card' ? e : { ...e, assigneeId: undefined, ...(Array.isArray(e.coAssignees) ? { coAssignees: e.coAssignees.map((p) => ({ ...p, id: undefined })) } : {}) }));
+  }
   const kept = list.filter((e) => e.type !== 'file');
   if (kept.length < list.length) toast(T('Dateien lassen sich nicht in andere Boards kopieren: bitte dort neu hochladen'), 5000);
   const ids = new Set(kept.map((e) => e.id));
@@ -6640,7 +6644,8 @@ window.addEventListener('keyup', (e) => {
 });
 
 /* Zwischenablage über System-Events (funktioniert auch boardübergreifend) */
-export const CLIP_PREFIX = 'vibeboard-clipboard:';
+const CLIP_PREFIX = 'vibeboard-clipboard:';
+export const clipText = (els) => CLIP_PREFIX + JSON.stringify({ from: boardId, origin: location.origin, els });
 
 // Ausgewählte Zellen einer Tabelle (nur dann gelten Kopieren und Einfügen für Zellen statt für die Tabelle)
 function cellClip() {
@@ -6748,7 +6753,7 @@ document.addEventListener('copy', (e) => {
   const cl = cellClip();
   if (cl) return writeCells(e, cl);
   e.preventDefault();
-  writeClip(e, CLIP_PREFIX + JSON.stringify({ from: boardId, els: collectForCopy([...app.sel]) }));
+  writeClip(e, clipText(collectForCopy([...app.sel])));
 });
 
 document.addEventListener('cut', (e) => {
@@ -6762,7 +6767,7 @@ document.addEventListener('cut', (e) => {
   }
   e.preventDefault();
   const copied = collectForCopy([...app.sel]);
-  writeClip(e, CLIP_PREFIX + JSON.stringify({ from: boardId, els: copied }));
+  writeClip(e, clipText(copied));
   // Mitkopierter Inhalt von Frames zieht mit um, sonst läge er nach dem Einfügen doppelt da. Gesperrtes bleibt.
   // Kommentare auch: Einfügen lässt sie weg (duplicateEls), sie wären verloren.
   const comments = copied.filter((c) => c.type === 'comment').length;

@@ -157,7 +157,9 @@ export function nested(nodes, edges, mode, preferred = () => false) {
     const scope = parent.get(a.at(-1));
     linksIn.set(scope, [...(linksIn.get(scope) || []), { from: a.at(-1), to: b.at(-1) }]);
   }
-  if (mode === 'tree' && !linksIn.has(null)) return null;
+  if (mode === 'tree' && !linksIn.size) return null;
+  // Umschließt ein Rahmen alles Verbundene, entsteht die Mindmap darin
+  const treeIn = (scope) => mode === 'tree' && (scope === null || !linksIn.has(null));
   const box = new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, w: n.w, h: n.h }]));
   const shift = (id, dx, dy) => {
     const b = box.get(id);
@@ -170,20 +172,24 @@ export function nested(nodes, edges, mode, preferred = () => false) {
     for (const k of kids.get(scope)) if (kids.has(k.id)) grown = solve(k.id) || grown;
     const links = linksIn.get(scope) || [];
     const list = kids.get(scope).map((n) => ({ id: n.id, ...box.get(n.id) }));
-    if (scope !== null && (list.length < 2 || (!links.length && !grown))) return false;
+    if ((scope !== null || mode === 'tree') && (list.length < 2 || (!links.length && !grown))) return false;
     const before = hull(kids.get(scope));
-    let to;
-    if (scope === null && mode === 'tree') {
+    let to = null;
+    if (treeIn(scope) && links.length) {
       const heads = new Set(links.map((e) => e.to));
       to = tree(list, links, (list.find((n) => preferred(n.id) && !heads.has(n.id)) || list.find((n) => !heads.has(n.id)) || list[0]).id);
-    } else to = layered(list, links, mode === 'tree' ? 'LR' : mode);
+      if (scope !== null && to.size < list.length) to = null; // Loses im Rahmen läge sonst unter den Ästen
+    }
+    to ||= layered(list, links, mode === 'tree' ? 'LR' : mode);
     for (const [id, p] of to) shift(id, p.x - box.get(id).x, p.y - box.get(id).y);
     if (scope === null) return true;
     // Der Rand bleibt, soweit er üblich ist: Oben steht oft ein Titel
     const f = nodes.find((n) => n.id === scope), c = hull(list.map((n) => box.get(n.id)));
     const pad = (v) => Math.max(20, Math.min(90, v));
-    const l = pad(before.x - f.x), t = pad(before.y - f.y);
-    Object.assign(box.get(scope), { x: c.x - l, y: c.y - t, w: c.w + l + pad(f.x + f.w - before.x - before.w), h: c.h + t + pad(f.y + f.h - before.y - before.h) });
+    const l = before.x - f.x, t = before.y - f.y, r = f.x + f.w - before.x - before.w, b = f.y + f.h - before.y - before.h;
+    // Viel freier Platz ist Absicht, etwa auf einer großen Fläche: Dann wird der Rahmen nicht kleiner
+    const size = (need, was, ...sides) => (Math.max(...sides) > 90 ? Math.max(need, was) : need);
+    Object.assign(box.get(scope), { x: c.x - pad(l), y: c.y - pad(t), w: size(c.w + pad(l) + pad(r), f.w, l, r), h: size(c.h + pad(t) + pad(b), f.h, t, b) });
     return true;
   };
   solve(null);

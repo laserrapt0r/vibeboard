@@ -569,6 +569,13 @@ async function inserting() {
       [{ from: 'b1', to: 'b2' }, { from: 'B', to: 'a1' }, { from: 'A', to: 'b1' }, { from: 'x', to: 'A' }], 'TB');
     check(holds(deep.get('A'), deep.get('B')) && holds(deep.get('B'), deep.get('b2')) && holds(deep.get('A'), deep.get('a1')) && deep.get('b2').y > deep.get('b1').y && deep.get('A').y > deep.get('x').y, 'verschachtelte Rahmen');
     check(nested(nodes, [], 'tree') === null && nested([N('a', 0, 0), N('b', 0, 0)], [], 'LR').size === 2, 'ohne Verbindungen');
+    // Ein Rahmen um alles: Die Mindmap entsteht darin, Loses fällt nicht unter die Äste, freier Platz bleibt
+    const inner = [N('F', 0, 0, 2000, 1200), N('a', 100, 100), N('b', 110, 300), N('c', 120, 500)], star = [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }];
+    const map = nested(inner, star, 'tree');
+    check(map && holds(map.get('F'), map.get('b')) && holds(map.get('F'), map.get('c')) && map.get('b').x > map.get('a').x + 160 && !overlap(map.get('b'), map.get('c')), 'Mindmap im Rahmen');
+    check(map.get('F').w === 2000 && map.get('F').h === 1200, 'große Fläche schrumpft: ' + JSON.stringify(map.get('F')));
+    const loose = nested([...inner, N('d', 400, 700)], star, 'tree');
+    check(['a', 'b', 'c'].every((id) => !overlap(loose.get('d'), loose.get(id))), 'Loses im Rahmen überlappt');
     // Ohne Rahmen wie bisher, gleich große übereinander halten sich nicht gegenseitig fest
     check(nested([N('a', 0, 0), N('b', 300, 80)], [{ from: 'b', to: 'a' }], 'LR').get('a').x === 260, 'ohne Rahmen');
   }

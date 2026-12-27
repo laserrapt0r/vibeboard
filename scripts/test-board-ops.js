@@ -2942,7 +2942,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       console.log(`${tried} Felder mit falschem Typ`);
       // Dasselbe für alle übrigen Operationen
       const STATE = { rename: ['name'], timer: ['timer'], voting: ['voting'], privateMode: ['active', 'anonymous'], estimation: ['action', 'elId', 'deck', 'queue'], moderation: ['active', 'addFacilitator', 'removeFacilitator', 'editLock'],
-        retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
+        retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index', 'from'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
         startView: ['startView'], background: ['background'], cardFields: ['action', 'id', 'name', 'item', 'field'], layers: ['action', 'id', 'name', 'item'], commentLabels: ['action', 'id', 'name'], breakout: ['action', 'groups', 'minutes'], spotlight: ['spotlight'],
         incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'] };
       const good = { action: 'start', elId: 'k', id: 't', topics: [{ id: 'k' }], names: ['A', 'B'], kind: 'custom', options: ['A', 'B'], active: true, field: 'text', opId: 'o', base: 1, cells: [[0, 0, 'x']] };
@@ -3097,6 +3097,25 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     send(b, lead, { op: 'delete', id: 't1' }, { op: 'retro', action: 'step', step: 1 }, start);
     assert.deepStrictEqual(at(), [1, 't2'], 'Thema gelöscht: das nächste offene');
     talk('stop');
+    // Nachzügler ändern die Reihenfolge: weiter beim offenen Thema mit den meisten Stimmen. Ein zweiter Klick hakt nicht auch das nächste ab.
+    {
+      const late = board(['a', 'b', 'c'].map((id, i) => frame(id, i * 1000)), { voting: { ...vote, active: false, votes: { a: { 3: 3 }, b: { 3: 2 }, c: { 3: 1 } } } }), who = person(late, 3, 'owner');
+      const go = (o) => send(late, who, { op: 'discussion', ...o }), now = () => [late.session.discussion.topics[late.session.discussion.index].id, late.session.discussion.done.join()];
+      send(late, who, { op: 'retro', action: 'start', steps: ['vote', 'discuss'] }, { op: 'retro', action: 'step', step: 1 }, start);
+      assert.deepStrictEqual(now(), ['a', '']);
+      go({ action: 'stop' });
+      late.session.voting.votes = { a: { 3: 1 }, b: { 3: 2 }, c: { 3: 3 } };
+      send(late, who, start);
+      assert.deepStrictEqual(now(), ['c', ''], 'neue Reihenfolge: von vorn');
+      const next = { action: 'goto', index: 1, markDone: true, from: 'c' }, timer = { op: 'timer', timer: { duration: 1000, running: true, remaining: 1000, endsAt: Date.now() + 1000 } };
+      go(next);
+      const kept = late.session.timer;
+      send(late, who, { op: 'discussion', ...next }, timer);
+      assert.deepStrictEqual(now(), ['b', 'c'], 'der zweite Klick gilt nicht');
+      assert.strictEqual(late.session.timer, kept, 'auch sein Timer nicht');
+      go({ action: 'goto', index: 2, markDone: true, from: 'b' });
+      assert.deepStrictEqual(now(), ['a', 'c,b']);
+    }
     send(b, lead, { op: 'retro', action: 'stop' }, { op: 'retro', action: 'start', steps: ['discuss'] }, start);
     assert.deepStrictEqual(at(), [0, ''], 'neue Retro');
     // Bewertung zum Abschluss: Wer die Retro beendet, löst sie auf. Ohne Stimmen bleibt sie offen.

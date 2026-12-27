@@ -15,44 +15,54 @@ const connectors = () => [...app.els.values()].filter((e) => e.type === 'connect
 
 const mayHold = (e) => e.type === 'shape' && !e.groupId && !e.rotation && !isLocked(e);
 
-// Alles, was über Verbindungen und Gruppen mit den Startelementen zusammenhängt, samt der Rahmen, die nur davon etwas enthalten
-function component(seed) {
+// Alles, was über Verbindungen und Gruppen mit den Startelementen zusammenhängt, samt der Rahmen, die nur davon etwas enthalten.
+// Der Inhalt eines Rahmens gehört immer dazu, sonst wanderte der Rahmen ohne ihn. only: allein diesen Inhalt ergänzen
+function component(seed, only = false) {
   const seen = new Set(seed);
   const queue = [...seed];
   const links = new Map(), groups = new Map(), nodes = [...app.els.values()].filter(isNode);
-  const link = (map, k, v) => map.set(k, [...(map.get(k) || []), v]);
+  const hulls = new Map(nodes.map((e) => [e.id, bounds(e)]));
+  const heldBy = (f) => nodes.filter((e) => e !== f && rectContains(hulls.get(f.id), hulls.get(e.id)));
+  const link = (map, k, v) => (map.has(k) ? map.get(k).push(v) : map.set(k, [v]));
   for (const c of connectors()) {
     link(links, c.from.id, c.to.id);
     link(links, c.to.id, c.from.id);
   }
   for (const e of nodes) if (e.groupId) link(groups, e.groupId, e.id);
   while (queue.length) {
-    const id = queue.pop();
-    for (const other of [...(links.get(id) || []), ...(groups.get(getEl(id)?.groupId) || [])]) {
+    const id = queue.pop(), at = getEl(id);
+    const near = only ? [] : [...(links.get(id) || []), ...(groups.get(at?.groupId) || [])];
+    for (const other of [...near, ...(at && hulls.has(id) && mayHold(at) ? heldBy(at).map((e) => e.id) : [])]) {
       const el = getEl(other);
       if (!el || !isNode(el) || seen.has(other)) continue;
       seen.add(other);
       queue.push(other);
     }
   }
-  for (const f of nodes.filter((e) => mayHold(e) && !seen.has(e.id)).sort((p, q) => p.w * p.h - q.w * q.h)) {
-    const box = bounds(f), held = nodes.filter((e) => e !== f && rectContains(box, bounds(e)));
+  if (!only) for (const f of nodes.filter((e) => mayHold(e) && !seen.has(e.id)).sort((p, q) => p.w * p.h - q.w * q.h)) {
+    const held = heldBy(f);
     if (held.length && held.every((e) => seen.has(e.id))) seen.add(f.id);
   }
   return [...seen].map(getEl).filter((e) => e && isNode(e));
 }
 
-// Was sich nur gemeinsam bewegt: eine Gruppe mit allem, was dazugehört, sonst das einzelne Element
-function unitsOf(list) {
-  const units = new Map();
-  for (const e of list) {
-    const id = e.groupId || e.id;
-    if (units.has(id)) continue;
-    const own = e.groupId ? [...app.els.values()].filter((x) => x.groupId === id && !['connector', 'comment'].includes(x.type) && !x.hidden) : [e];
-    const els = [...new Set(own.flatMap((x) => (x.type === 'frame' ? [x, ...frameChildren(x).filter((c) => c.type !== 'connector')] : [x])).map((x) => x.id))];
+// Was sich nur gemeinsam bewegt: eine Gruppe mit allem, was dazugehört, sonst das einzelne Element. apart: Diese Gruppe zählt nicht als Einheit.
+// Jedes Element gehört zu genau einer Einheit: Liegt es im Frame einer Gruppe, zieht es mit ihr um und nicht noch einmal für sich.
+function unitsOf(list, apart = null) {
+  const units = new Map(), taken = new Set();
+  const groupOf = (e) => (e.groupId && e.groupId !== apart ? e.groupId : null);
+  const framed = new Set([...app.els.values()].filter((e) => e.type === 'frame' && groupOf(e)).map((e) => e.groupId));
+  const rank = (e) => (framed.has(groupOf(e)) ? 0 : groupOf(e) ? 1 : 2);
+  for (const e of [...list].sort((a, b) => rank(a) - rank(b))) {
+    const id = groupOf(e) || e.id;
+    if (units.has(id) || taken.has(e.id)) continue;
+    const own = groupOf(e) ? [...app.els.values()].filter((x) => x.groupId === id && !['connector', 'comment'].includes(x.type) && !x.hidden) : [e];
+    const els = [...new Set(own.flatMap((x) => (x.type === 'frame' ? [x, ...frameChildren(x).filter((c) => c.type !== 'connector')] : [x])).map((x) => x.id))].filter((x) => !taken.has(x));
+    els.forEach((x) => taken.add(x));
     units.set(id, { id, els, ...unionRect(own.map(bounds)), frame: mayHold(e) });
   }
-  return [...units.values()];
+  // In der Reihenfolge der Liste, sie entscheidet bei Gleichstand
+  return [...new Set(list.map((e) => units.get(groupOf(e) || e.id)).filter(Boolean))];
 }
 
 // Verbindungen zwischen den Einheiten, id: die Linie selbst
@@ -80,7 +90,7 @@ function place(positions, units, edges) {
     // Linien innerhalb der Einheit behalten ihren Verlauf
     for (const c of app.els.values()) {
       if (c.type !== 'connector' || isLocked(c) || ![c.from, c.to].every((e) => (e.id ? own.has(e.id) : c.groupId === u.id))) continue;
-      if (!c.from.id || c.waypoints?.length) setEl(translated(c, dx, dy));
+      if (!c.from.id || !c.to.id || c.waypoints?.length) setEl(translated(c, dx, dy));
     }
   }
   // Von Hand gesetzte Zwischenpunkte passen nach dem Umordnen nicht mehr
@@ -100,7 +110,7 @@ function arrange(list, mode) {
 
 function arrangeMenu(anchor, sel) {
   const start = sel.filter(isNode);
-  const list = start.length === 1 ? component([start[0].id]) : start;
+  const list = component(start.map((e) => e.id), start.length > 1);
   menu(anchor, [
     { header: T('Automatisch anordnen') },
     { label: T('Von links nach rechts'), onClick: () => arrange(list, 'LR') },
@@ -145,7 +155,7 @@ const LANE_PAD = 30;
 
 // Spalten nach Abfolge der Verbindungen, die Bahn jedes Elements bleibt. Der Frame wächst bei Bedarf mit.
 function arrangeLanes(frame) {
-  const nodes = unitsOf(frameChildren(frame).filter(isNode));
+  const nodes = unitsOf(frameChildren(frame).filter(isNode), frame.groupId);
   if (nodes.length < 2) return toast(T('Für das Anordnen braucht es mindestens zwei Elemente.'));
   const n = frame.lanes.length;
   const laneOf = (el) => Math.max(0, Math.min(n - 1, Math.floor(((el.y + el.h / 2 - frame.y) / frame.h) * n)));
