@@ -117,8 +117,7 @@ function enterStep(id, o = app.session.retro?.opts || {}, since = app.session.re
     }
     case 'discuss': {
       if (v && v.active) setVoting({ ...v, active: false, endedAt: Date.now() });
-      // Die Stimmen der anderen kennt hier noch niemand: Themen, Reihenfolge und Timer setzt der Server
-      op({ op: 'discussion', action: 'start', byVotes: true, minutes: o.discussMin ?? 5 });
+      startTalk(o);
       break;
     }
     case 'actions':
@@ -131,6 +130,9 @@ function enterStep(id, o = app.session.retro?.opts || {}, since = app.session.re
   }
 }
 
+// Die Stimmen der anderen kennt hier noch niemand: Themen, Reihenfolge, Timer und wo es weitergeht, bestimmt der Server
+const startTalk = (o) => op({ op: 'discussion', action: 'start', byVotes: true, minutes: o.discussMin ?? 5 });
+
 function goStep(i) {
   const r = app.session.retro;
   if (!r || i < 0 || i >= r.steps.length || i === r.step) return; // Der laufende Schritt beginnt nicht von vorn
@@ -138,7 +140,8 @@ function goStep(i) {
   enterStep(r.steps[i]);
 }
 
-function renderBar() {
+// began: Die Retro hat eben begonnen, die Seite wurde nicht nur neu geladen
+function renderBar(began = false) {
   const r = app.session.retro;
   bar.classList.toggle('hidden', !(r && r.active));
   document.body.classList.toggle('retro-active', !!(r && r.active));
@@ -149,8 +152,8 @@ function renderBar() {
   const cur = r.steps[r.step];
   const steer = canSteer();
   keepFocus(bar, () => drawBar(r, cur, steer));
-  if (lastStep !== null && lastStep !== cur) {
-    toast(T`Retro: ${STEPS[cur].icon} ${STEPS[cur].label}`, 3000);
+  if (lastStep !== null && lastStep !== cur) toast(T`Retro: ${STEPS[cur].icon} ${STEPS[cur].label}`, 3000);
+  if (lastStep === null ? began : lastStep !== cur) {
     if ((cur === 'review' || cur === 'actions') && currentSidePanel() !== 'actions') showSidePanel('actions');
   }
   lastStep = cur;
@@ -165,11 +168,12 @@ function drawBar(r, cur, steer) {
     h('div', { class: 'retro-hint' }, h('span', { class: 'banner-detail' }, STEPS[cur].hint),
       cur === 'group' && !app.viewOnly && matchMedia('(pointer: coarse)').matches ? h('button', { class: 'btn small' + (app.touchPick ? ' active' : ''), 'data-focus': 'pick', 'aria-pressed': String(!!app.touchPick), onclick: () => setTouchPick(!app.touchPick) }, T('Mehrere auswählen')) : null,
       cur === 'review' || cur === 'actions' ? h('button', { class: 'btn small', 'data-focus': 'actions', onclick: () => showSidePanel('actions') }, T('Maßnahmen anzeigen')) : null,
+      steer && cur === 'discuss' && !app.session.discussion ? h('button', { class: 'btn small', 'data-focus': 'talk', onclick: () => startTalk(r.opts || {}) }, r.talk ? T('Besprechung fortsetzen') : T('Besprechung starten')) : null,
       cur === 'close' ? h('button', { class: 'btn small', 'data-focus': 'summary', onclick: openSummary }, T('Zusammenfassung')) : null,
       h('span', { class: 'spacer' }),
       steer ? h('button', { class: 'btn small', 'data-focus': 'prev', disabled: r.step === 0, onclick: () => goStep(r.step - 1) }, T('◀ Zurück')) : null,
-      steer && r.step < r.steps.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: () => goStep(r.step + 1) }, T`Weiter: ${STEPS[r.steps[r.step + 1]].label} ▶`) : null,
-      steer && r.step === r.steps.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'stop', onclick: () => op({ op: 'retro', action: 'stop' }) }, T('Retro beenden')) : null));
+      steer && r.step < r.steps.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: (e) => e.detail > 1 || goStep(r.step + 1) }, T`Weiter: ${STEPS[r.steps[r.step + 1]].label} ▶`) : null,
+      steer && r.step === r.steps.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'stop', onclick: (e) => e.detail > 1 || op({ op: 'retro', action: 'stop' }) }, T('Retro beenden')) : null));
   foldable(bar, 'retro', !steer, bar.querySelector('.retro-head'));
 }
 
@@ -223,7 +227,7 @@ let lastTopic = null;
 function gotoTopic(i, markDone) {
   const d = app.session.discussion;
   if (!d) return;
-  op({ op: 'discussion', action: 'goto', index: i, markDone });
+  op({ op: 'discussion', action: 'goto', index: i, markDone, ...(markDone ? { from: d.topics[d.index]?.id } : {}) });
   if (d.perTopicMs) startTimer(d.perTopicMs / 60000);
 }
 
@@ -273,8 +277,8 @@ function drawDiscussion(d, t, steer) {
       h('button', { class: 'btn small', 'data-focus': 'prev', disabled: d.index === 0, onclick: () => gotoTopic(d.index - 1, false) }, '◀'),
       h('button', { class: 'btn small', 'data-focus': 'roman', onclick: () => op({ op: 'discussion', action: 'roman', open: !(roman && roman.open) }) }, roman && roman.open ? T('Daumen-Abfrage beenden') : T('Weiter diskutieren? 👍👎')),
       h('span', { class: 'spacer' }),
-      d.index < d.topics.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: () => gotoTopic(d.index + 1, true) }, T('Erledigt · nächstes ▶'))
-        : h('button', { class: 'btn small primary', 'data-focus': 'finish', onclick: () => op({ op: 'discussion', action: 'stop' }) }, T('Besprechung abschließen'))) : null);
+      d.index < d.topics.length - 1 ? h('button', { class: 'btn small primary', 'data-focus': 'next', onclick: (e) => e.detail > 1 || gotoTopic(d.index + 1, true) }, T('Erledigt · nächstes ▶'))
+        : h('button', { class: 'btn small primary', 'data-focus': 'finish', onclick: (e) => e.detail > 1 || op({ op: 'discussion', action: 'stop' }) }, T('Besprechung abschließen'))) : null);
 }
 
 /* ================================================================== */
@@ -332,7 +336,7 @@ export async function openActionDialog({ title = '', near = null, el = null } = 
   setTimeout(() => t.focus(), 0);
 }
 
-const DONE = globalThis.CardStatus.DONE;
+const { DONE, CARRIED } = globalThis.CardStatus;
 const actionCards = () => [...app.els.values()].filter((e) => e.type === 'card' && e.action && !e.hidden);
 const fmtDate = (d) => (d ? new Date(d + 'T00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 
@@ -381,7 +385,10 @@ app.on('renderPanel', (kind, side, close) => {
     prevBox.append(h('div', { class: 'side-sub' }, h('b', {}, T('Aus der letzten Retro: ')), h('a', { href: '/board/' + encodeURIComponent(d.previous.id), target: '_blank', rel: 'noopener' }, d.previous.name)));
     if (!d.actions.length) prevBox.append(h('p', { class: 'muted pad small' }, T('Dort wurden keine Maßnahmen festgehalten.')));
     for (const a of d.actions) {
-      prevBox.append(h('div', { class: 'action-row' + (a.done ? ' done' : '') },
+      const here = list.some((c) => c.fromAction === a.id);
+      // Übernommen, aber die neue Karte fehlt (rückgängig gemacht oder gelöscht): Sonst stünde die Aufgabe nirgends mehr. Verdeckte Karten anderer sieht hier niemand. unseen: Es gibt sie in einem verborgenen Bereich.
+      const lost = a.carried && !here && !a.unseen && !app.session.privateMode?.active;
+      prevBox.append(h('div', { class: 'action-row' + (a.done || (a.carried && !lost) ? ' done' : '') },
         h('input', { type: 'checkbox', checked: a.done, disabled: !d.previous.canEdit, title: d.previous.canEdit ? T('Erledigt?') : T('Auf der vorherigen Retro fehlen dir die Rechte'), onchange: async (e) => {
           try {
             await api(`/api/boards/${app.boardId}/previous-actions/${encodeURIComponent(a.id)}`, { method: 'POST', body: { done: e.target.checked } });
@@ -393,7 +400,7 @@ app.on('renderPanel', (kind, side, close) => {
           }
         } }),
         h('span', { class: 'action-main' }, h('span', { class: 'action-title' }, a.title), h('span', { class: 'muted small' }, [assigneeNames(a), a.due ? T`fällig ${fmtDate(a.due)}` : '', a.status].filter(Boolean).join(' · '))),
-        app.viewOnly || a.done || list.some((c) => c.fromAction === a.id) ? null : h('button', { class: 'btn small', title: T('Als offene Maßnahme in diese Retro übernehmen'), onclick: async (e) => {
+        app.viewOnly || a.done || here || a.unseen || (a.carried && !lost) ? null : h('button', { class: 'btn small', title: T('Als offene Maßnahme in diese Retro übernehmen'), onclick: async (e) => {
           e.target.disabled = true;
           const c = viewCenter();
           const card = makeElement('card', c.x, c.y, { title: a.title, assignee: a.assignee, assigneeId: a.assigneeId || undefined, ...(a.coAssignees?.length ? { coAssignees: a.coAssignees } : {}), due: a.due, status: T('Offen'), action: true, fromAction: a.id, color: '#12b886', tags: [T('Maßnahme'), T('Übernommen')] });
@@ -450,8 +457,13 @@ async function summaryData() {
   const tlist = topics().map((t) => ({ t, votes: totals.get(t.id) || 0 })).sort((a, b) => b.votes - a.votes);
   let polls = [];
   try {
-    polls = (await api(`/api/boards/${app.boardId}/polls`)).polls.filter((p) => p.boardId === app.boardId);
+    // Nur aus dieser Retro, nicht aus einer Probe oder der vorigen auf demselben Board. Die Uhren gehen nie ganz gleich.
+    const since = (app.session.retro?.startedAt || 0) - 10000;
+    polls = (await api(`/api/boards/${app.boardId}/polls`)).polls.filter((p) => p.boardId === app.boardId && p.createdAt >= since);
   } catch {}
+  // Eben aufgelöst: Der Verlauf kennt sie vielleicht noch nicht
+  const p = app.session.poll;
+  if (p?.closed && p.participants && !polls.some((x) => x.kind === p.kind && x.question === p.question && Math.abs(x.createdAt - p.closedAt) < 10000)) polls.push({ ...p, results: { ...p, ...p.results, labels: p.items }, createdAt: p.closedAt });
   const prev = await previousActions(true);
   return { tlist, totals, polls, actions: actionCards(), prev };
 }
@@ -477,10 +489,13 @@ function summaryMarkdown(d) {
   }
   out.push(T('## Maßnahmen'));
   if (!d.actions.length) out.push(T('- keine'));
-  for (const c of d.actions) out.push(`- [${DONE.test(String(c.status || '').trim()) ? 'x' : ' '}] ${c.title || T('Maßnahme')}${assigneeNames(c) ? ` – ${assigneeNames(c)}` : ''}${c.due ? T` (bis ${fmtDate(c.due)})` : ''}`);
+  for (const c of d.actions) {
+    const status = String(c.status || '').trim(), carried = CARRIED.test(status);
+    out.push(`- [${DONE.test(status) && !carried ? 'x' : ' '}] ${c.title || T('Maßnahme')}${assigneeNames(c) ? ` – ${assigneeNames(c)}` : ''}${c.due ? T` (bis ${fmtDate(c.due)})` : ''}${carried ? T(' (übernommen)') : ''}`);
+  }
   if (d.prev.previous && d.prev.actions.length) {
     out.push('', T`## Maßnahmen der letzten Retro („${d.prev.previous.name}“)`);
-    for (const a of d.prev.actions) out.push(`- [${a.done ? 'x' : ' '}] ${a.title}${assigneeNames(a) ? ` – ${assigneeNames(a)}` : ''}`);
+    for (const a of d.prev.actions) out.push(`- [${a.done ? 'x' : ' '}] ${a.title}${assigneeNames(a) ? ` – ${assigneeNames(a)}` : ''}${a.carried && d.actions.some((c) => c.fromAction === a.id) ? T(' (übernommen)') : ''}`);
   }
   return out.join('\n');
 }
@@ -488,6 +503,15 @@ function summaryMarkdown(d) {
 export async function openSummary() {
   const d = await summaryData();
   const md = summaryMarkdown(d);
+  // Die Bewertung zum Abschluss zählt erst, wenn sie aufgelöst ist
+  const { poll } = app.session;
+  const waiting = poll && !poll.closed && poll.participants ? h('div', { class: 'notice warn row wrap', id: 'summary-poll' }, h('span', {}, T('Die laufende Umfrage fehlt hier noch, weil ihr Ergebnis nicht aufgelöst ist.')),
+    canSteer() ? h('button', { class: 'btn small', onclick: async () => {
+      op({ op: 'poll', action: 'close' });
+      for (let i = 0; i < 50 && app.session.poll?.id === poll.id && !app.session.poll.closed; i++) await new Promise((done) => setTimeout(done, 100));
+      m.close();
+      openSummary();
+    } }, T('Auflösen und aufnehmen')) : null) : null;
   const pre = h('textarea', { class: 'summary-text', rows: 16, readonly: true }, md);
   const send = async (body, ok) => {
     try {
@@ -499,7 +523,7 @@ export async function openSummary() {
   };
   const m = modal(T('Retro-Zusammenfassung'), h('div', { class: 'form' },
     h('p', { class: 'muted' }, !app.canCopy ? T('Themen, Stimmung und Maßnahmen dieser Retro. Kopieren und Exportieren hat der Besitzer eingeschränkt.') : T('Themen, Stimmung und Maßnahmen dieser Retro – zum Kopieren, Herunterladen, Drucken oder Verschicken.')),
-    pre,
+    waiting, pre,
     !app.canCopy ? null : h('div', { class: 'row wrap' },
       h('button', { class: 'btn small', onclick: () => navigator.clipboard.writeText(md).then(() => toast(T('Kopiert')), () => toast(T('Kopieren nicht möglich'))) }, T('Kopieren')),
       h('button', { class: 'btn small', onclick: () => download(safeName(app.name) + '-' + T('zusammenfassung') + '.md', new Blob([md], { type: 'text/markdown' })) }, T('Als Markdown herunterladen')),
@@ -678,7 +702,7 @@ app.on('ctxItems', (items, sel, { locked, one }) => {
 });
 
 app.on('session', (kind) => {
-  if (kind === 'all' || kind === 'retro') renderBar();
+  if (kind === 'all' || kind === 'retro' || kind === 'discussion') renderBar(kind === 'retro');
   if (kind === 'all' || kind === 'discussion') renderDiscussion();
   if (kind === 'all' || kind === 'picker') renderPicker();
   if (kind === 'moderation') {

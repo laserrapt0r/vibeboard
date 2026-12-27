@@ -95,6 +95,7 @@
   - Geändert in 4.15.0: Jeder neue Frame steht in der Reihenfolge hinten, auch in Vorlagen-Boards, deren Frames vorher nach ihrer Lage durchnummeriert werden. Liste, Präsentation und Export verwenden dieselbe Reihenfolge. Titel-Nummern sind eindeutig, eine Kopie steht direkt hinter dem Original. „+ Frame“ im Panel setzt den Frame mit Abstand rechts neben den letzten.
   - Geändert in 4.38.0: Weitere Formate sind Letter und Tablet (hoch und quer), Desktop und eine freie Größe. Das aktuelle Format ist markiert.
   - Geändert in 4.56.1: Zum Inhalt eines Frames gehören Linien, deren Enden jeweils an seinem Inhalt hängen oder frei im Frame liegen. Das gilt gleich für Verschieben, Kopieren, Vorschau, Farbschema und PowerPoint. Führt eine Linie aus dem Frame hinaus, gehört sie nicht dazu.
+  - Geändert in 4.56.6: Kopien von einem anderen Board, Importe und eigene Vorlagen behalten die Reihenfolge ihrer Folien und stehen hinter den vorhandenen.
 
 ### REQ-ELEM-008 Karten (Aufgaben)
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt

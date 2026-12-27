@@ -1265,6 +1265,15 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     };
     await boards.setArchived(b.id, true);
     assert.ok(b.archived && !v().active && !boards.isIncognito(b) && vi.res.ended?.on === false, 'Archivieren beendet Abstimmung und Modus');
+    // Auch Retro, Besprechung, Schätzrunde, Auswahl und Umfrage: Im Archiv könnte sie niemand mehr schließen
+    const real = db.query, saved = [];
+    db.query = async (sql, args) => (/INSERT INTO board_polls/.test(sql) && saved.push(args), { rows: [] });
+    const a = board([card('k1')], { retro: { active: true, steps: ['close'], step: 0, startedAt: 7 }, discussion: { active: true, topics: [{ id: 'k1' }], index: 0, done: [] }, estimation: { id: 1, elId: 'k1', votes: {} },
+      picker: { kind: 'wheel', names: ['A'], result: 0 }, poll: { id: 1, kind: 'roti', question: 'Wert?', closed: false, votes: { 3: '4' } } });
+    await boards.setArchived(a.id, true);
+    db.query = real;
+    const s = a.session;
+    assert.ok(a.archived && !s.discussion && !s.estimation && !s.picker && !s.poll && !s.retro.active && s.retro.startedAt === 7 && saved.length === 1, 'Archivieren beendet alle Abläufe');
   }
 
   /* ---- Präsentation übergeben ---- */
@@ -2933,7 +2942,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       console.log(`${tried} Felder mit falschem Typ`);
       // Dasselbe für alle übrigen Operationen
       const STATE = { rename: ['name'], timer: ['timer'], voting: ['voting'], privateMode: ['active', 'anonymous'], estimation: ['action', 'elId', 'deck', 'queue'], moderation: ['active', 'addFacilitator', 'removeFacilitator', 'editLock'],
-        retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
+        retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index', 'from'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
         startView: ['startView'], background: ['background'], cardFields: ['action', 'id', 'name', 'item', 'field'], layers: ['action', 'id', 'name', 'item'], commentLabels: ['action', 'id', 'name'], breakout: ['action', 'groups', 'minutes'], spotlight: ['spotlight'],
         incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'] };
       const good = { action: 'start', elId: 'k', id: 't', topics: [{ id: 'k' }], names: ['A', 'B'], kind: 'custom', options: ['A', 'B'], active: true, field: 'text', opId: 'o', base: 1, cells: [[0, 0, 'x']] };
@@ -3074,6 +3083,60 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       { voting: { ...vote, target: undefined, active: false, votes: { c1: { 3: 1 }, c2: { 3: 1, 2: 1 }, c3: { 3: 3 }, c4: { 3: 3 }, weg: { 3: 3 } } } }), ed = person(c, 2, 'editor');
     send(c, ed, start);
     assert.deepStrictEqual(c.session.discussion.topics.map((t) => t.id), ['c2', 'c1']);
+    // Geschlossen und wieder geöffnet: gleiche Stelle, Erledigtes bleibt abgehakt. Eine neue Retro beginnt von vorn.
+    const talk = (action, o) => send(b, lead, { op: 'discussion', action, ...o }), at = () => [b.session.discussion.index, b.session.discussion.done.join()];
+    talk('stop');
+    send(b, lead, { op: 'retro', action: 'start', steps: ['vote', 'discuss', 'actions'] }, { op: 'retro', action: 'step', step: 1 }, start);
+    assert.deepStrictEqual(at(), [0, '']);
+    talk('goto', { index: 1, markDone: true });
+    talk('stop');
+    assert.ok(!b.session.discussion && b.session.retro.talk.at === 't1');
+    send(b, lead, start);
+    assert.deepStrictEqual(at(), [1, 't2'], 'weiter beim zweiten Thema');
+    send(b, lead, { op: 'retro', action: 'step', step: 2 }, { op: 'discussion', action: 'stop' });
+    send(b, lead, { op: 'delete', id: 't1' }, { op: 'retro', action: 'step', step: 1 }, start);
+    assert.deepStrictEqual(at(), [1, 't2'], 'Thema gelöscht: das nächste offene');
+    talk('stop');
+    // Nachzügler ändern die Reihenfolge: weiter beim offenen Thema mit den meisten Stimmen. Ein zweiter Klick hakt nicht auch das nächste ab.
+    {
+      const late = board(['a', 'b', 'c'].map((id, i) => frame(id, i * 1000)), { voting: { ...vote, active: false, votes: { a: { 3: 3 }, b: { 3: 2 }, c: { 3: 1 } } } }), who = person(late, 3, 'owner');
+      const go = (o) => send(late, who, { op: 'discussion', ...o }), now = () => [late.session.discussion.topics[late.session.discussion.index].id, late.session.discussion.done.join()];
+      send(late, who, { op: 'retro', action: 'start', steps: ['vote', 'discuss'] }, { op: 'retro', action: 'step', step: 1 }, start);
+      assert.deepStrictEqual(now(), ['a', '']);
+      go({ action: 'stop' });
+      late.session.voting.votes = { a: { 3: 1 }, b: { 3: 2 }, c: { 3: 3 } };
+      send(late, who, start);
+      assert.deepStrictEqual(now(), ['c', ''], 'neue Reihenfolge: von vorn');
+      const next = { action: 'goto', index: 1, markDone: true, from: 'c' };
+      go(next);
+      go(next);
+      assert.deepStrictEqual(now(), ['b', 'c'], 'der zweite Klick gilt nicht');
+      go({ action: 'goto', index: 2, markDone: true, from: 'b' });
+      assert.deepStrictEqual(now(), ['a', 'c,b']);
+    }
+    send(b, lead, { op: 'retro', action: 'stop' }, { op: 'retro', action: 'start', steps: ['discuss'] }, start);
+    assert.deepStrictEqual(at(), [0, ''], 'neue Retro');
+    // Bewertung zum Abschluss: Wer die Retro beendet, löst sie auf. Ohne Stimmen bleibt sie offen.
+    const real = db.query, saved = [];
+    db.query = async (sql, args) => (/INSERT INTO board_polls/.test(sql) && saved.push(args), { rows: [] });
+    const roti = { op: 'poll', action: 'start', kind: 'roti', question: 'Wert?' };
+    send(b, lead, roti, { op: 'retro', action: 'stop' });
+    assert.ok(!b.session.poll.closed && !saved.length, 'ohne Stimmen');
+    send(b, lead, { op: 'retro', action: 'start', steps: ['close'] }, roti);
+    b.session.poll.votes = { 3: '4' };
+    send(b, lead, { op: 'retro', action: 'stop' });
+    assert.ok(b.session.poll.closed && b.session.poll.participants === 1 && saved.length === 1 && saved[0][1] === 'roti' && !b.session.retro.active, 'aufgelöst und gespeichert');
+    db.query = real;
+    // Schätzrunde: Ein zweiter Klick meint die Karte, die er vor sich hatte
+    const e = board(['k1', 'k2', 'k3'].map((id) => card(id))), one = person(e, 2, 'editor'), two = person(e, 3, 'editor'), est = () => e.session.estimation;
+    send(e, one, { op: 'estimation', action: 'start', elId: 'k1', queue: ['k2', 'k3'] });
+    const round = est().id;
+    send(e, one, { op: 'estimation', action: 'next', round });
+    for (const action of ['next', 'reveal', 'reset', 'close']) send(e, two, { op: 'estimation', action, round });
+    assert.ok(est().elId === 'k2' && est().queue.join() === 'k3' && !est().revealed && est().id > round, 'zweites „Nächste Karte“ zur alten Karte');
+    send(e, two, { op: 'estimation', action: 'next', round: est().id });
+    send(e, two, { op: 'estimation', action: 'reveal' }); // Browser vor 4.56.6 nennen keine Karte
+    assert.ok(est().elId === 'k3' && est().revealed);
     // Nichts zu besprechen: Die Person erfährt es, und kein Timer läuft
     const d = board([card('c1')]), who = person(d, 2, 'editor');
     assert.ok(send(d, who, start).blocked === 'noTopics' && !d.session.discussion && !d.session.timer);

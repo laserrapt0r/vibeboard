@@ -184,7 +184,8 @@ function activityResult(p) {
 
 function toBoard(p) {
   const title = p.question || (KINDS[p.kind] || KINDS.mood).question || T('Umfrage');
-  pasteElements(resultElements(p, { title, values: valuesOf(p), lights: LIGHTS }), viewCenter());
+  // outcome: gehört zu dieser Runde, die nächste Retro übernimmt es nicht
+  pasteElements(resultElements(p, { title, values: valuesOf(p), lights: LIGHTS }).map((e) => ({ ...e, outcome: true })), viewCenter());
   toast(T('Ergebnis liegt auf dem Board'));
 }
 

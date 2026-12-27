@@ -30,6 +30,7 @@
   - Geändert in 4.15.0: Wer nicht bearbeiten darf, bekommt beim Doppelklick oder einer Werkzeugtaste einmal je Seite einen Hinweis, was die eigene Rolle kann; Gäste einen eigenen Wortlaut.
   - Geändert in 4.20.0: Der Besitzer kann das Board an eine andere Person übertragen ([REQ-BOARD-012](#req-board-012-besitz-übertragen)); wer keinen oder zu wenig Zugriff hat, kann ihn anfragen ([REQ-BOARD-013](#req-board-013-zugriff-anfragen)).
   - Geändert in 4.29.0: Dazu kommt „Mitbesitzer“ ([REQ-BOARD-021](#req-board-021-mitbesitzer)).
+  - Geändert in 4.56.6: „Aus meiner Liste entfernen“ fehlt bei Boards aus einem Arbeitsbereich, dort bliebe es wirkungslos. Die Rückfrage beim Verlassen sagt, wenn das Board über Team oder Arbeitsbereich erreichbar bleibt.
 
 ### REQ-BOARD-003 Teilen mit Personen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -102,6 +103,7 @@
   - Geändert in 4.46.0: Dazu kommt die Rolle „Extern“ ([REQ-BOARD-031](#req-board-031-externe-teammitglieder)).
   - Geändert in 4.52.0: Teams können Mitglied eines Arbeitsbereichs sein ([REQ-BOARD-036](#req-board-036-arbeitsbereiche)). Mit dem Austritt aus dem Team endet auch dieser Zugriff.
   - Geändert in 4.55.5: Lehnt der Server eine Team-Freigabe ab, zeigt der Teilen-Dialog wieder die gültige.
+  - Geändert in 4.56.6: Wer dem zugeordneten Team nicht angehört, kann dessen Rolle nicht ändern; die Auswahl ist gesperrt und nennt den Grund. Gleiches gilt für Personen, die dort extern sind. Die Administration kann sie immer ändern.
 
 ### REQ-BOARD-008 Einladungen in Teams
 - **Seit:** 4.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -117,6 +119,7 @@
   - Geändert in 4.36.0: Daneben gibt es den Einladungslink, der ebenfalls eine ausdrückliche Bestätigung verlangt. Ausnahme ist die Zuordnung nach Domain durch die Administration: Sie wirkt ohne Zustimmung, austreten geht jederzeit. Wird eine Person entfernt, verfällt ihre offene Einladung. Eine angenommene Einladung hebt den Vermerk über das Ausscheiden auf.
   - Geändert in 4.55.1: Eine Einladung gilt nur, solange die einladende Person das Team verwaltet und ihr Konto aktiv ist.
   - Geändert in 4.56.5: Ohne Mailserver bietet der Dialog keine Einladung per E-Mail an.
+  - Geändert in 4.56.6: Rolle, angefangene Eingaben und ein gerade erstellter Einladungslink bleiben im Teamdialog stehen, wenn eine Einladung verschickt oder etwas geändert wird.
 
 ### REQ-BOARD-009 Papierkorb
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -229,6 +232,7 @@
   - Auf dem Board steht ein Hinweis mit Datum, für den Besitzer mit „Wiederherstellen“. Wer das Board offen hat, wechselt beim Archivieren sofort in den Lesemodus und beim Zurückholen zurück; eine laufende Präsentation und der Timer enden mit dem Archivieren.
   - Ohne Zugriff erfährt niemand, ob ein Board archiviert ist.
   - Papierkorb und Besitzwechsel durch die Administration ändern den Zustand nicht. Versionen und Vorlagen enthalten ihn nicht.
+  - Geändert in 4.56.6: Das Archivieren beendet auch Retro, Besprechung, Schätzrunde, Zufallsauswahl und Umfrage; eine Umfrage mit Stimmen kommt vorher in den Verlauf. Läuft auf dem offenen Board der private Modus, nennt die Rückfrage, dass Verdecktes verdeckt bleibt.
 
 ### REQ-BOARD-017 Kennwort für Links
 - **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt

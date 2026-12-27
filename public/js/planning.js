@@ -219,7 +219,12 @@ export function layoutCards(cards, byStatus = true) {
       x += cw + 60;
     } else {
       const cols = Math.ceil(Math.sqrt(list.length));
-      list.forEach((c, i) => els.push({ id: uid(), type: 'card', x: (i % cols) * (cw + gap), y: Math.floor(i / cols) * (200 + gap), w: cw, h: ch(c), color, ...c, author: app.user.name || '' }));
+      let rowY = 0;
+      for (let i = 0; i < list.length; i += cols) {
+        const row = list.slice(i, i + cols);
+        row.forEach((c, k) => els.push({ id: uid(), type: 'card', x: k * (cw + gap), y: rowY, w: cw, h: ch(c), color, ...c, author: app.user.name || '' }));
+        rowY += Math.max(...row.map(ch)) + gap;
+      }
     }
     gi++;
   }

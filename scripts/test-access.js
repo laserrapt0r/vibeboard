@@ -1510,6 +1510,14 @@ async function coOwners(people) {
   const next = `/api/boards/${(await editor.json('POST', `${url}/next-retro`, {})).id}`;
   check((await owner.json('GET', next)).mainOwner === true && (await editor.json('GET', next)).mainOwner === false && (await editor.json('GET', next)).role === 'owner', 'Mitbesitzer: nächste Retro wechselt den Besitzer');
   await owner.json('DELETE', next);
+  // Sie übernimmt die Struktur, keine Beiträge und Ergebnisse
+  const part = (k, type, o) => ({ id: k, type, x: 0, y: 0, w: 100, h: 100, z: 1, ...o });
+  const retro = await ownBoard(owner, 'Retro', [part('rahmen', 'frame', { title: 'Gut' }), part('form', 'shape', { shape: 'rect', author: 'x' }), part('ergebnis', 'frame', { title: 'Stimmung', outcome: true }), part('balken', 'shape', { shape: 'rect', outcome: true }),
+    part('tab', 'table', { rows: 1, cols: 1, cells: [['a']], author: 'x' }), part('stimmen', 'table', { rows: 1, cols: 1, cells: [['a']], outcome: true }), part('sticker', 'emoji', { char: '🎉', author: 'x' }), part('vorlage', 'emoji', { char: '🎯' }), part('geheim', 'shape', { shape: 'rect', anon: true })]);
+  const after = `/api/boards/${(await owner.json('POST', `${retro.url}/next-retro`, {})).id}`;
+  const left = Object.values((await pollClient(owner, after)).hello.board.elements).map((e) => e.char || e.title || e.type).sort().join();
+  check(left === 'Gut,shape,table,🎯', `Nächste Retro: übernommen → ${left}`);
+  for (const x of [retro.url, after]) await owner.json('DELETE', x);
   // Übersicht: geteilt, nicht als eigenes Board
   const list = await editor.json('GET', '/api/boards');
   check(!list.owned.some((b) => b.id === id) && list.shared.find((b) => b.id === id)?.role === 'owner' && list.shared.find((b) => b.id === id).mainOwner === false, 'Mitbesitzer: Übersicht');
@@ -2505,11 +2513,14 @@ async function boardFollows(people) {
 // Weitere Zuständige einer Karte: „Meine Aufgaben“, Suche und Prüfung der Eingaben
 async function severalAssignees(people) {
   const { owner, editor, viewer, stranger } = people;
-  const { id, url } = await ownBoard(owner, 'Zuständige', [
+  // Über die Fläche, nicht als Import: Dort zählen Nummern nur, wenn sie zum Namen passen
+  const { id, url } = await ownBoard(owner, 'Zuständige', []);
+  const { client } = await pollClient(owner, url);
+  await owner.json('POST', `${url}/ops`, { clientId: client, ops: [
     { id: 'z1', type: 'card', x: 0, y: 0, w: 300, h: 140, title: 'Gemeinsam', assignee: 'Erste', assigneeId: String(people.ids.owner), z: 1,
       coAssignees: [{ name: 'Mitarbeit', id: String(people.ids.editor), geheim: 1 }, { name: ' ' }, { name: 'viewer' }, { name: 'zu viel' }] },
     { id: 'z2', type: 'sticky', x: 400, y: 0, w: 100, h: 100, text: 'x', coAssignees: [{ name: 'falsch' }], z: 2 },
-  ]);
+  ].map((el) => ({ op: 'upsert', el })) });
   for (const role of ['editor', 'viewer']) await owner.json('POST', `${url}/members`, { email: `${role}@example.org`, role, notify: false });
   const { hello } = await pollClient(owner, url);
   const stored = hello.board.elements.z1.coAssignees;
@@ -2521,7 +2532,13 @@ async function severalAssignees(people) {
   check((await mine(viewer)) === [viewerNamed.displayName, viewerNamed.username].some((n) => String(n).toLowerCase() === 'viewer'), 'Zuständige: eingetragener Name');
   check(!(await mine(stranger)), 'Zuständige: Fremde sehen die Aufgabe');
   check((await viewer.json('GET', '/api/search?q=mitarbeit')).boards.some((b) => b.id === id), 'Zuständige: Suche findet weitere Namen nicht');
-  await owner.json('DELETE', url);
+  // Import: Die Nummer bleibt nur, wenn sie zu einer bekannten Person dieses Namens gehört
+  const named = (await owner.json('GET', `${url}/members`)).members.find((m) => String(m.id) === String(people.ids.editor)).displayName;
+  const file = (k, assignee, assigneeId, co) => ({ id: k, type: 'card', x: 0, y: 0, w: 300, h: 140, z: 1, title: k, assignee, assigneeId: String(assigneeId), ...(co ? { coAssignees: co } : {}) });
+  const brought = await ownBoard(owner, 'Aus einer Datei', [file('passt', named, people.ids.editor), file('fremd', 'Kim', people.ids.editor, [{ name: 'Kim', id: String(people.ids.viewer) }, { name: named, id: String(people.ids.editor) }]), file('weg', named, 999999999)]);
+  const { passt, fremd, weg } = (await pollClient(owner, brought.url)).hello.board.elements;
+  check(passt.assigneeId === String(people.ids.editor) && fremd.assignee === 'Kim' && !fremd.assigneeId && !fremd.coAssignees[0].id && fremd.coAssignees[1].id === String(people.ids.editor) && weg.assignee === named && !weg.assigneeId, 'Import: Nummern fremder Konten an Karten');
+  for (const x of [brought.url, url]) await owner.json('DELETE', x);
 }
 
 // Tabellenzellen verbinden, während jemand anderes darin schreibt: Der Server lehnt ab, statt Text zu verlieren
@@ -5560,6 +5577,8 @@ async function externalMembers(people) {
   const { id, url } = await ownBoard(owner, 'Teamboard');
   await owner.json('PATCH', url, { teamId: team, teamRole: 'editor', editorsManage: true });
   check((await a.call('GET', url)).status === 200, 'Extern: Gegenprobe, Teamboard öffnet sich');
+  const steers = async (p) => (({ mine, steers }) => `${mine}/${steers}`)((await p.json('GET', url)).team);
+  check((await steers(editor)) === 'true/true' && (await steers(a)) === 'true/false', `Teamrolle: wer sie ändern darf → ${await steers(editor)} ${await steers(a)}`);
   const texts = async (p) => Object.fromEntries(await Promise.all([turl, '/api/teams', '/api/boards', `${url}/people`, `${url}/people?assignable=1`, `${url}/people?roles=1`, `${url}/members`, `${url}/profiles`, `${url}/news`, '/api/feed', '/api/notifications']
     .map(async (path) => [path, (await p.call('GET', path)).text])));
   // Eigenes Board: Vorschläge und Einladen kommen hier aus den Teams der Person

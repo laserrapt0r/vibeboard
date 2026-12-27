@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.6] – 2026-12-27
+
+Ergebnis einer Suche nach Fehlern in ganzen Arbeitsabläufen: Retro und Schätzrunde, Karten und Austausch, Konten und Teams.
+
+### Behoben
+- **Schätzrunde:** Ein Doppelklick überspringt keine Karte mehr, und eine Auswahl wird in Leserichtung geschätzt.
+- **Retro:** Die Bewertung zum Abschluss fehlt nicht mehr in Zusammenfassung und Verlauf. Eine geschlossene Besprechung geht beim selben Thema weiter.
+- **Maßnahmen:** In die nächste Retro übernommene gelten in der Zusammenfassung nicht mehr als erledigt und gehen nach dem Rückgängigmachen nicht verloren.
+- **Nächste Retro:** Ergebnisse, Sticker und verdeckt gesammelte Beiträge bleiben im alten Board. Ergebnisse, die schon vor diesem Update auf dem Board lagen, kommen weiterhin mit.
+- **Archivieren** beendet laufende Retros, Schätzrunden, Besprechungen und Umfragen. Vorher blieben ihre Fenster für alle stehen.
+- **Automatisch anordnen** hält Gruppen und Bereiche mit ihrem Inhalt zusammen.
+- **Folien** behalten ihre Reihenfolge beim Kopieren in ein anderes Board, beim Import und in eigenen Vorlagen.
+- **Import:** Karten aus einer anderen Installation landen nicht mehr bei einem fremden Konto. Hohe Karten aus einer CSV-Datei überlappen sich nicht.
+- **Kennwort vergessen:** Wer damit zugleich die Adresse bestätigt, wartet nicht mehr unbemerkt auf die Freigabe.
+- **Teams:** Rolle und neuer Einladungslink bleiben nach einer Einladung stehen. Nicht angeboten wird, was wirkungslos bliebe oder der Server ablehnt.
+
 ## [4.56.5] – 2026-12-27
 
 Ergebnis einer Suche nach Fehlern in der Bedienung: allein auf dem Board, gemeinsam, in Dialogen und in der Administration.

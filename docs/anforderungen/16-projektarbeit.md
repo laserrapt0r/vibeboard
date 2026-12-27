@@ -62,6 +62,7 @@
   - Geändert in 4.22.0: „Nächste Retro anlegen“ richtet sich nach der Einschränkung aus [REQ-BOARD-019](08-boards-teilen.md).
   - Geändert in 4.55.1: Den Verweis auf die vorherige Retro erfährt nur, wer Zugriff auf sie hat.
   - Geändert in 4.55.5: Beim Bearbeiten einer Maßnahme bleibt die Zuständigkeit, solange niemand sie ändert, auch wenn die Person das Board verlassen hat oder die Personenliste fehlt. Lassen sich frühere Maßnahmen nicht laden, steht das im Panel, mit „Erneut versuchen“.
+  - Geändert in 4.56.6: Die nächste Retro übernimmt auch keine Umfrage- und Abstimmungsergebnisse, Sticker, Code-Blöcke und verdeckt gesammelten Formen und Tabellen. Selbst gezeichnete Formen und eigene Tabellen bleiben als Struktur. Ergebnisse, die vor 4.56.6 aufs Board gelegt wurden, erkennt vibeboard nicht. Fehlt die Karte einer übernommenen Maßnahme wieder, lässt sie sich erneut übernehmen.
 
 ### REQ-PROJ-006 Retro-Zusammenfassung
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -73,6 +74,7 @@
   - Geändert in 4.55.1: Wie viele Personen die E-Mail erhalten, erfährt nur der Besitzer. In den Kanal des Teams schicken sie nur der Besitzer und interne Teammitglieder.
   - Geändert in 4.55.4: Die E-Mail beachtet die Einstellungen der Person und der Administration zu E-Mail-Benachrichtigungen und geht nicht an Personen, die das Board nur über seinen Link besucht haben. Sie nennt, wer sie verschickt, und kennzeichnet den Text als von dieser Person. Der Knopf heißt darum „Per E-Mail an Mitglieder“. Texte sind bereinigt und werden nicht übersetzt. Über 500 Zeilen oder 100 000 Zeichen lehnt der Server mit einer Meldung ab, gekürzt wird nichts. Je Person höchstens zehnmal je Stunde. Der Besitzer erfährt, wie viele Personen höchstens angeschrieben wurden, nicht aber, dass jemand E-Mails abgeschaltet hat.
   - Geändert in 4.56.3: Die E-Mail erreicht alle Beteiligten, bisher höchstens 200.
+  - Geändert in 4.56.6: Übernommene Maßnahmen stehen als „übernommen“ da, nicht als erledigt. Umfragen aus der Zeit vor dieser Retro fehlen. Ist eine Umfrage mit Stimmen noch nicht aufgelöst, sagt es der Dialog und bietet das Auflösen an. Liegt eine übernommene Karte in einem verborgenen Bereich, wird sie nicht erneut angeboten.
 
 ### REQ-PROJ-007 Kanban, Zeitleiste und Matrix
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt

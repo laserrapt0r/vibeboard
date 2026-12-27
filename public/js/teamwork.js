@@ -74,6 +74,9 @@ const DECKS = {
 const panel = h('div', { id: 'estimation', class: 'panel hidden', role: 'dialog', 'aria-label': T('Schätzrunde') });
 document.body.append(panel);
 let lastEstId = null;
+// Der zweite Klick eines Doppelklicks oder eine gehaltene Taste träfe schon die nächste Karte oder das nächste Panel
+const once = (fn) => (e) => e.detail > 1 || fn();
+panel.addEventListener('keydown', (e) => e.repeat && e.key === 'Enter' && e.preventDefault());
 
 function estOp(action, extra = {}) {
   app.sync.op({ op: 'estimation', action, ...extra });
@@ -81,7 +84,7 @@ function estOp(action, extra = {}) {
 
 // Eine Karte oder mehrere nacheinander: Die weiteren stehen in der Warteschlange der Runde, der Server prüft sie beim Start
 app.on('startEstimation', (ids) => {
-  const list = [ids].flat().map(getEl).filter((e) => e && !e.hidden);
+  const list = [ids].flat().map(getEl).filter((e) => e && !e.hidden).sort(inReadingOrder);
   const el = list[0];
   if (!el || app.viewOnly) return;
   const id = el.id;
@@ -140,13 +143,14 @@ function drawEstimation(est) {
   const left = est.queue?.length || 0;
   const place = (est.done || 0) + 1, total = place + left;
   const canStep = !app.viewOnly && !toolsReserved();
-  const next = () => estOp('next');
+  const step = (action) => estOp(action, { round: est.id });
+  const next = once(() => step('next'));
   panel.innerHTML = '';
   const head = h('div', { class: 'est-head' },
     h('span', { html: ICONS.poker }),
     h('div', { class: 'est-title' }, h('div', { class: 'muted small' }, T`Schätzrunde · gestartet von ${est.by || T('jemandem')}`),
       h('button', { class: 'linkish', 'data-focus': 'jump', title: T('Zur Karte springen'), onclick: () => card && (setSelection([card.id]), fitTo(bounds(card), { maxZ: 1.5, pad: 200 })) }, (card && !card.hidden && card.title) || est.title || (card && card.hidden ? T('🔒 Verdeckte Karte') : T('Karte')))),
-    !canStep ? null : h('button', { class: 'icon-btn small', 'data-focus': 'close', title: T('Schätzrunde beenden'), html: ICONS.close, onclick: () => estOp('close') }));
+    !canStep ? null : h('button', { class: 'icon-btn small', 'data-focus': 'close', title: T('Schätzrunde beenden'), html: ICONS.close, onclick: once(() => step('close')) }));
   panel.append(head);
   if (total > 1) panel.append(h('div', { class: 'est-progress' }, h('span', { class: 'muted small' }, T`Karte ${place} von ${total}`), h('progress', { value: place, max: total, 'aria-label': T('Fortschritt der Schätzrunde') })));
   if (!est.revealed) {
@@ -160,7 +164,7 @@ function drawEstimation(est) {
       h('span', { class: 'muted small' }, T`${voted} von ${people.length} haben geschätzt`),
       h('span', { class: 'spacer' }),
       left && canStep ? h('button', { class: 'btn small', 'data-focus': 'next', onclick: next }, T('Nächste Karte')) : null,
-      !canStep ? null : h('button', { class: 'btn small primary', 'data-focus': 'reveal', disabled: !voted, onclick: () => estOp('reveal') }, T('Aufdecken'))));
+      !canStep ? null : h('button', { class: 'btn small primary', 'data-focus': 'reveal', disabled: !voted, onclick: once(() => step('reveal')) }, T('Aufdecken'))));
   } else {
     const votes = people.filter((p) => p.vote && p.vote.value);
     const values = votes.map((p) => p.vote.value);
@@ -182,13 +186,13 @@ function drawEstimation(est) {
         if (card) act(() => updateEl(card.id, { points: v }));
         // Mit Warteschlange geht es direkt weiter, die letzte Karte schließt die Runde
         toast(left ? T`Schätzung ${v} übernommen, weiter mit der nächsten Karte` : total > 1 ? T('Schätzung übernommen, alle Karten sind durch') : T`Schätzung ${v} auf die Karte übernommen`);
-        estOp(left ? 'next' : 'close');
+        step(left ? 'next' : 'close');
       };
       panel.append(h('div', { class: 'est-actions' },
-        h('button', { class: 'btn small', 'data-focus': 'reset', onclick: () => estOp('reset') }, T('Neu schätzen')),
+        h('button', { class: 'btn small', 'data-focus': 'reset', onclick: once(() => step('reset')) }, T('Neu schätzen')),
         h('span', { class: 'spacer' }),
         left ? h('button', { class: 'btn small', 'data-focus': 'next', onclick: next }, T('Nächste Karte')) : null,
-        !canApply ? null : top.filter(([v]) => v !== '?' && v !== '☕').slice(0, 3).map(([v]) => h('button', { class: 'btn small primary', 'data-focus': 'apply:' + v, onclick: () => apply(v), title: T('Als Story Points übernehmen') }, T`${v} übernehmen`))));
+        !canApply ? null : top.filter(([v]) => v !== '?' && v !== '☕').slice(0, 3).map(([v]) => h('button', { class: 'btn small primary', 'data-focus': 'apply:' + v, onclick: once(() => apply(v)), title: T('Als Story Points übernehmen') }, T`${v} übernehmen`))));
     }
   }
 }
@@ -210,7 +214,8 @@ app.on('moderation', () => app.session.estimation && renderEstimation());
 /* ================================================================== */
 
 // In Leserichtung: Die Reihenfolge der Elemente im Speicher hängt davon ab, wie die Datenbank sie liefert
-const cardsOnBoard = () => [...app.els.values()].filter((e) => e.type === 'card' && !e.hidden).sort((a, b) => a.y - b.y || a.x - b.x);
+const inReadingOrder = (a, b) => a.y - b.y || a.x - b.x;
+const cardsOnBoard = () => [...app.els.values()].filter((e) => e.type === 'card' && !e.hidden).sort(inReadingOrder);
 
 function privateItems() {
   const pm = app.session.privateMode;

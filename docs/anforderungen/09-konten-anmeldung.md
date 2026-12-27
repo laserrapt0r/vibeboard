@@ -78,6 +78,7 @@
   - Geändert in 4.28.1: Nach dem Zurücksetzen geht ein Hinweis per E-Mail an das Konto. Neues Kennwort und neue Adresse entwerten alle offenen Links.
   - Geändert in 4.55.4: Nach einem ungültigen neuen Kennwort gilt der Link weiter, aber nicht länger als zuvor. Er lässt sich auch bei gleichzeitigen Anfragen nur einmal einlösen.
   - Geändert in 4.55.7: Der Link gilt erst als eingelöst, wenn das neue Kennwort gespeichert ist. Ist der Server gerade ausgelastet, lässt er sich noch einmal verwenden.
+  - Geändert in 4.56.6: Bestätigt der Link zugleich die Adresse eines Kontos, das auf die Freigabe wartet, erfährt es die Administration, und die Seite sagt, dass die Freigabe noch fehlt. Offene Einladungen gelten dann sofort.
 
 ### REQ-AUTH-008 Profil
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt

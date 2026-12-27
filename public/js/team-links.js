@@ -18,11 +18,12 @@ export async function copyLink(field) {
 export function teamLinksSection(teamId, teamName) {
   const box = h('div', { class: 'team-links' });
   let fresh = null; // gerade erzeugter Link, nur jetzt im Klartext bekannt
+  const chosen = { days: 7, uses: 25 };
 
   const render = async () => {
     const { links } = await api(`/api/teams/${teamId}/links`);
-    const days = h('select', { 'aria-label': T('Gültigkeit') }, [[1, T('1 Tag')], [7, T('7 Tage')], [30, T('30 Tage')], [90, T('90 Tage')]].map(([v, l]) => h('option', { value: v, selected: v === 7 }, l)));
-    const uses = h('input', { type: 'number', min: 1, max: 500, value: 25, required: true, 'aria-label': T('Höchstzahl der Beitritte') });
+    const days = h('select', { 'aria-label': T('Gültigkeit'), onchange: (e) => (chosen.days = Number(e.target.value)) }, [[1, T('1 Tag')], [7, T('7 Tage')], [30, T('30 Tage')], [90, T('90 Tage')]].map(([v, l]) => h('option', { value: v, selected: v === chosen.days }, l)));
+    const uses = h('input', { type: 'number', min: 1, max: 500, value: chosen.uses, required: true, oninput: (e) => (chosen.uses = e.target.value), 'aria-label': T('Höchstzahl der Beitritte') });
     box.innerHTML = '';
     const field = fresh && h('input', { type: 'text', readonly: true, value: fresh, class: 'team-link-url', 'aria-label': T('Einladungslink'), onfocus: (e) => e.target.select() });
     append(box,
@@ -52,5 +53,10 @@ export function teamLinksSection(teamId, teamName) {
         } }, l.valid ? T('Sperren') : T('Entfernen'))))) : null);
   };
   render().catch((e) => (box.textContent = e.message));
+  // Nach Änderungen im Teamdialog: neuer Name, aktuelle Zahlen. Schlägt das fehl, bleibt der gerade gezeigte Link stehen.
+  box.refresh = (name) => {
+    teamName = name;
+    render().catch(() => {});
+  };
   return box;
 }

@@ -3,7 +3,7 @@
 // Er liegt nur hier im Speicher, nie am Element: So gerät er weder in Vorschaubilder noch in Versionen oder Kopien.
 import { T } from './i18n.js';
 import { api, boardBackground, confirmDialog, toast, unionRect } from './util.js';
-import { app, act, addElements, bounds, deleteEls, getEl, isLocked, makeElement, markDirty, setEl, setSelection, collectForCopy, translated, CLIP_PREFIX } from './core.js';
+import { app, act, addElements, bounds, deleteEls, getEl, isLocked, makeElement, markDirty, setEl, setSelection, collectForCopy, translated, clipText } from './core.js';
 import { copyViaField, placeElements, withNewIds } from './ui.js';
 import { elBounds, renderSvgDocument, safeEl } from './render.js';
 import { iconsFor } from './icons.js';
@@ -185,7 +185,7 @@ async function insertHere(ids) {
 async function copyForOther(ids) {
   try {
     const { layer, author, ...el } = await newCopy(ids);
-    const text = CLIP_PREFIX + JSON.stringify({ from: app.boardId, els: [el] });
+    const text = clipText([el]);
     let done = false;
     if (navigator.clipboard?.writeText) done = await navigator.clipboard.writeText(text).then(() => true, () => false);
     toast(done || copyViaField(text) ? T('Kopiert. Füge die synchronisierte Kopie auf dem anderen Board mit Strg+V ein.') : T('Der Browser hat das Kopieren nicht erlaubt.'), 6000);

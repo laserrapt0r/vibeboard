@@ -7214,5 +7214,13 @@
 "Die abgegebenen Stimmen gehen verloren, ohne dass jemand das Ergebnis sieht.": "The votes cast will be lost without anyone seeing the result.",
 "Umfrage wieder anzeigen": "Show poll again",
 "Dein angefangener Kommentar bleibt hier, bis du ihn sendest oder leerst.": "Your unfinished comment stays here until you send or clear it.",
-"Stimmen verwerfen": "Discard votes"
+"Stimmen verwerfen": "Discard votes",
+"Deine persönliche Einladung endet. Über Team oder Arbeitsbereich bleibt das Board für dich erreichbar, womöglich mit einer anderen Rolle.": "Your personal invitation ends. You can still open the board through a team or workspace, possibly with a different role.",
+"Besprechung fortsetzen": "Resume discussion",
+"Besprechung starten": "Start discussion",
+" (übernommen)": " (carried over)",
+"Die laufende Umfrage fehlt hier noch, weil ihr Ergebnis nicht aufgelöst ist.": "The current poll is still missing here because its result has not been revealed.",
+"Auflösen und aufnehmen": "Reveal and include",
+"Welche Rolle dieses Team hat, können nur seine Mitglieder ändern, Externe nicht. Du kannst die Zuordnung aufheben.": "Only members of this team can change its role, external people can’t. You can remove the assignment.",
+"Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "Private mode is still on: what was collected privately stays hidden in the archive. Reveal it first if it should be readable."
 }

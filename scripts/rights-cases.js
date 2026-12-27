@@ -1145,9 +1145,13 @@ async function live({ BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PN
     check((await noteSealed()) === false && (await editor.json('GET', `${url}/slide-notes`)).notes.some((n) => n.id === 'f1'), 'Sprechernotiz bleibt nach dem Wiederherstellen einer Version verborgen');
     check((await sealed()) === false && (await editor.json('GET', `${url}/reviews`)).reviews.some((r) => r.elementId === 'f1'), 'Prüfung bleibt nach dem Wiederherstellen einer Version verborgen');
 
-    const twin = await ownBoard(boss, 'Serie');
+    const twin = await ownBoard(boss, 'Serie', [{ id: 'zu', type: 'frame', x: 0, y: 0, w: 500, h: 500, title: 'Zu', concealed: true, z: 1 },
+      { id: 'neu', type: 'card', x: 50, y: 50, w: 200, h: 100, title: 'Offene Maßnahme', action: true, fromAction: 'k2', z: 2 }]);
     await db.query('UPDATE boards SET prev_retro_id = $2 WHERE id = $1', [twin.id, id]);
     await boss.json('POST', `${twin.url}/members`, { email: 'editor@example.org', role: 'editor', notify: false });
+    // Übernommen, aber verborgen: Der Browser erfährt, dass es die Karte gibt, sonst entstünde sie doppelt
+    const unseen = async (p) => (await p.json('GET', `${twin.url}/previous-actions`)).actions.filter((a) => a.unseen).map((a) => a.id).join();
+    check((await unseen(editor)) === 'k2' && (await unseen(boss)) === '', 'Vorherige Retro: verborgene übernommene Maßnahme');
     const mark = (p, el) => p.call('POST', `${twin.url}/previous-actions/${el}`, { done: true });
     const [shown, hidden, unknown, ofBoss] = [await mark(editor, 'k2'), await mark(editor, 'k1'), await mark(editor, 'gibtesnicht'), await mark(boss, 'k1')];
     check(shown.status === 200 && ofBoss.status === 200, `Vorherige Retro: Gegenprobe → ${shown.status} ${ofBoss.status}`);

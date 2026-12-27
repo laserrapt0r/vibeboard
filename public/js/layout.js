@@ -119,6 +119,85 @@ export function layered(nodes, edges, dir = 'LR', origin = null) {
   return result;
 }
 
+const hull = (list) => {
+  const x = Math.min(...list.map((n) => n.x)), y = Math.min(...list.map((n) => n.y));
+  return { x, y, w: Math.max(...list.map((n) => n.x + n.w)) - x, h: Math.max(...list.map((n) => n.y + n.h)) - y };
+};
+const encloses = (a, b) => a !== b && a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h && a.w * a.h > b.w * b.h;
+
+/**
+ * Wie layered und tree, aber Rahmen behalten ihren Inhalt: Er wird zuerst für sich angeordnet, der Rahmen darum gelegt und dann als Ganzes platziert.
+ * nodes: zusätzlich frame: true, wo ein Element andere umschließen darf. mode: 'LR', 'TB' oder 'tree', preferred(id): bevorzugte Wurzel des Baums.
+ * Ausgabe: Map id -> { x, y, w, h }, null, wenn für einen Baum die Verbindungen fehlen.
+ */
+export function nested(nodes, edges, mode, preferred = () => false) {
+  const parent = new Map(), kids = new Map([[null, []]]);
+  const frames = nodes.filter((n) => n.frame).sort((a, b) => a.w * a.h - b.w * b.h);
+  for (const n of nodes) {
+    const p = frames.find((f) => encloses(f, n))?.id ?? null;
+    parent.set(n.id, p);
+    if (!kids.has(p)) kids.set(p, []);
+    kids.get(p).push(n);
+  }
+  const chain = (id) => {
+    const out = [id];
+    while (parent.get(out.at(-1)) != null) out.push(parent.get(out.at(-1)));
+    return out;
+  };
+  // Jede Kante gilt dort, wo sich die Wege ihrer Enden trennen
+  const linksIn = new Map();
+  for (const e of edges) {
+    if (!parent.has(e.from) || !parent.has(e.to)) continue;
+    const a = chain(e.from), b = chain(e.to);
+    while (a.length && b.length && a.at(-1) === b.at(-1)) {
+      a.pop();
+      b.pop();
+    }
+    if (!a.length || !b.length) continue; // vom Rahmen zum eigenen Inhalt
+    const scope = parent.get(a.at(-1));
+    linksIn.set(scope, [...(linksIn.get(scope) || []), { from: a.at(-1), to: b.at(-1) }]);
+  }
+  if (mode === 'tree' && !linksIn.size) return null;
+  // Umschließt ein Rahmen alles Verbundene, entsteht die Mindmap darin
+  const treeIn = (scope) => mode === 'tree' && (scope === null || !linksIn.has(null));
+  const box = new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, w: n.w, h: n.h }]));
+  const shift = (id, dx, dy) => {
+    const b = box.get(id);
+    b.x += dx;
+    b.y += dy;
+    for (const k of kids.get(id) || []) shift(k.id, dx, dy);
+  };
+  const solve = (scope) => {
+    let grown = false;
+    for (const k of kids.get(scope)) if (kids.has(k.id)) grown = solve(k.id) || grown;
+    const links = linksIn.get(scope) || [];
+    const list = kids.get(scope).map((n) => ({ id: n.id, ...box.get(n.id) }));
+    if (scope !== null && (list.length < 2 || (!links.length && !grown))) return false;
+    if (scope === null && mode === 'tree' && !links.length) return true; // Die Mindmap liegt in einem Rahmen, Loses daneben bleibt liegen
+    const before = hull(kids.get(scope));
+    let to = null;
+    if (treeIn(scope) && links.length) {
+      const heads = new Set(links.map((e) => e.to));
+      to = tree(list, links, (list.find((n) => preferred(n.id) && !heads.has(n.id)) || list.find((n) => !heads.has(n.id)) || list[0]).id);
+      if (scope !== null && to.size < list.length) to = null; // Loses im Rahmen läge sonst unter den Ästen
+    }
+    to ||= layered(list, links, mode === 'tree' ? 'LR' : mode);
+    for (const [id, p] of to) shift(id, p.x - box.get(id).x, p.y - box.get(id).y);
+    if (scope === null) return true;
+    // Der Rand bleibt, soweit er üblich ist: Oben steht oft ein Titel
+    const f = nodes.find((n) => n.id === scope), c = hull(list.map((n) => box.get(n.id)));
+    const pad = (v) => Math.max(20, Math.min(90, v));
+    const l = before.x - f.x, t = before.y - f.y, r = f.x + f.w - before.x - before.w, b = f.y + f.h - before.y - before.h;
+    // Viel freier Platz ist Absicht, etwa auf einer großen Fläche: Solche Seiten bleiben, wo sie sind, und weichen nur nach außen
+    const low = (room, need, was) => (room > 90 ? Math.min(need, was) : need), high = (room, need, was) => (room > 90 ? Math.max(need, was) : need);
+    const x = low(l, c.x - pad(l), f.x), y = low(t, c.y - pad(t), f.y);
+    Object.assign(box.get(scope), { x, y, w: high(r, c.x + c.w + pad(r), f.x + f.w) - x, h: high(b, c.y + c.h + pad(b), f.y + f.h) - y });
+    return true;
+  };
+  solve(null);
+  return box;
+}
+
 /** Baum um eine Wurzel, die direkten Kinder bleiben auf ihrer Seite (Mindmap). */
 export function tree(nodes, edges, rootId) {
   const byId = new Map(nodes.map((n) => [n.id, n]));

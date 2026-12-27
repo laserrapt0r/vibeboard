@@ -27,12 +27,12 @@ function fitTexts(rows) {
 }
 
 /** Legt die Zeilen als Tabelle ab. Liefert true, wenn dafür lange Texte gekürzt wurden. */
-export function placeTable(all) {
+export function placeTable(all, extra = {}) {
   const { rows, short } = fitTexts(all);
   const { cols, ...size } = tableSize(rows);
   const cells = rows.map((r) => Array.from({ length: cols }, (_, c) => String(r[c] ?? '')));
   const at = freeCenter(size.w, size.h);
-  const el = makeElement('table', at.x, at.y, { x: at.x - size.w / 2, y: at.y - size.h / 2, ...size, rows: rows.length, cols, cells, header: true, fontSize: SIZE });
+  const el = makeElement('table', at.x, at.y, { x: at.x - size.w / 2, y: at.y - size.h / 2, ...size, rows: rows.length, cols, cells, header: true, fontSize: SIZE, ...extra });
   act(() => setEl(el));
   setSelection([el.id]);
   reveal(el);

@@ -223,7 +223,9 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
           } }, T('Entfernen')));
       } else if (self) {
         controls = h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
-          if (!(await confirmDialog(T('Board verlassen'), [T('Du verlierst den Zugriff auf dieses Board, bis du erneut eingeladen wirst.'), ...(mem.role === 'owner' ? [ENDS] : [])].join(' '), T('Verlassen'), true))) return;
+          // Mitbesitzer erfahren Team und Arbeitsbereich auch, ohne dazuzugehören
+          const { team, inWorkspace } = await api(`/api/boards/${boardId}`);
+          if (!(await confirmDialog(T('Board verlassen'), [team?.mine || inWorkspace ? T('Deine persönliche Einladung endet. Über Team oder Arbeitsbereich bleibt das Board für dich erreichbar, womöglich mit einer anderen Rolle.') : T('Du verlierst den Zugriff auf dieses Board, bis du erneut eingeladen wirst.'), ...(mem.role === 'owner' ? [ENDS] : [])].join(' '), T('Verlassen'), true))) return;
           try {
             await api(`/api/boards/${boardId}/members/${mem.id}`, { method: 'DELETE' });
             m.close();
@@ -340,6 +342,14 @@ async function teamSection(body, boardId) {
   const foreign = cur && !teams.some((t) => t.id === cur.id) ? [h('option', { value: cur.id, selected: true }, T`${cur.name} (du bist kein Mitglied)`)] : [];
   const team = h('select', {}, h('option', { value: '' }, T('– keinem Team zugeordnet –')), foreign, teams.map((t) => h('option', { value: t.id, selected: cur && cur.id === t.id }, t.name)));
   const role = roleSelect(cur ? cur.role : 'editor');
+  // Fremdes Team oder dort nur extern: Der Server nimmt nur das Lösen an oder ein eigenes Team
+  const note = cur && !cur.steers ? h('p', { class: 'muted small' }, T('Welche Rolle dieses Team hat, können nur seine Mitglieder ändern, Externe nicht. Du kannst die Zuordnung aufheben.')) : null;
+  const paint = () => {
+    const theirs = !!cur && !cur.steers && team.value === cur.id;
+    role.disabled = theirs;
+    note?.classList.toggle('hidden', !theirs);
+  };
+  paint();
   let saved = { team: team.value, role: role.value };
   const save = async () => {
     const sent = { team: team.value, role: role.value };
@@ -352,14 +362,18 @@ async function teamSection(body, boardId) {
       if (team.value === sent.team && role.value === sent.role) {
         team.value = saved.team;
         role.value = saved.role;
+        paint();
       }
       toast(ex.message);
     }
   };
-  team.onchange = save;
+  team.onchange = () => {
+    paint();
+    return save();
+  };
   role.onchange = () => team.value && save();
   body.append(h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Team')),
-    h('div', { class: 'row' }, team, h('span', { class: 'muted small' }, T('alle Mitglieder dürfen')), role)));
+    h('div', { class: 'row' }, team, h('span', { class: 'muted small' }, T('alle Mitglieder dürfen')), role), note));
 }
 
 // Was Bearbeitende verwalten dürfen und wer Inhalte aus dem Board mitnehmen darf
