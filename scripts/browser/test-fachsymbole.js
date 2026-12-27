@@ -180,10 +180,10 @@ const ARCHIVE = [
   await ev(A, async () => (await import('/js/shapes-panel.js')).openShapesPanel());
   await A.waitForFunction(() => [...document.querySelectorAll('#sidepanel .shape-group-name')].some((x) => x.textContent === 'Test Cloud'), { timeout: 8000 });
   const names = await groupNames(A);
-  for (const n of ['Kubernetes', 'IT und Technik', 'Elektrotechnik', 'Verfahrenstechnik', 'Test Cloud']) ok(names.includes(n), `Paket im Panel: ${n}`, names);
+  for (const n of ['Kubernetes', 'IT und Technik', 'Affinity', 'Red Hat', 'Elektrotechnik', 'Verfahrenstechnik', 'Test Cloud']) ok(names.includes(n), `Paket im Panel: ${n}`, names);
   // Fachpakete sind anfangs zu und laden erst beim Aufklappen
   const closed = await ev(A, () => [...document.querySelectorAll('#sidepanel .shape-group > .shape-group-head')].filter((x) => x.getAttribute('aria-expanded') === 'false').map((x) => x.querySelector('.shape-group-name').textContent));
-  ok(['Kubernetes', 'IT und Technik', 'Elektrotechnik', 'Verfahrenstechnik', 'Test Cloud'].every((n) => closed.includes(n)) && !closed.includes('Allgemeine Symbole'), 'Fachpakete starten zugeklappt', closed);
+  ok(['Kubernetes', 'IT und Technik', 'Affinity', 'Red Hat', 'Elektrotechnik', 'Verfahrenstechnik', 'Test Cloud'].every((n) => closed.includes(n)) && !closed.includes('Allgemeine Symbole'), 'Fachpakete starten zugeklappt', closed);
   ok(!(await ev(A, async () => (await import('/js/icons.js')).setLoaded('cb'))), 'IT-Symbole noch nicht geladen');
   await ev(A, () => [...document.querySelectorAll('#sidepanel .shape-group-head')].find((x) => x.textContent.includes('Kubernetes')).click());
   await A.waitForFunction(() => document.querySelectorAll('#sidepanel .shape-btn[data-shape^="kc-"]').length > 0, { timeout: 8000 }).catch(() => {});
@@ -201,14 +201,18 @@ const ARCHIVE = [
   ok(s3.some((k) => k.startsWith('cb-machine-learning')), 'Suche „machine learning“ findet IT-Symbole', s3.slice(0, 8));
   const s4 = await hits(A, 'Ingress');
   ok(s4.includes('kc-ingress'), 'Suche „Ingress“ findet Kubernetes', s4.slice(0, 8));
+  const s6 = await hits(A, 'Router rund blau');
+  ok(s6[0] === 'af-router-round-blue', 'Suche „Router rund blau“ findet den Stil von Affinity', s6.slice(0, 5));
+  const s7 = await hits(A, 'Rechenzentrum');
+  ok(s7.includes('rh-datacenter'), 'Suche „Rechenzentrum“ findet Red Hat auf Deutsch', s7.slice(0, 8));
   const s5 = await hits(A, 'Rechner');
   ok(s5.some((k) => k.startsWith(`cu-${pack.id}-`)), 'Suche findet Symbole aus eigenem Paket', s5.slice(0, 8));
 
   // Ablegen: je ein Symbol aus jedem Satz
   // Das Panel liegt links: Abgelegt wird rechts davon
-  const want = [['el-resistor', 560, 300], ['pi-pump-centrifugal', 760, 300], ['kc-pod', 960, 300], ['cb-machine-learning-model', 1160, 300]];
+  const want = [['el-resistor', 560, 300], ['pi-pump-centrifugal', 760, 300], ['kc-pod', 960, 300], ['cb-machine-learning-model', 1160, 300], ['af-router-round-blue', 560, 700], ['rh-datacenter', 960, 700]];
   for (const [k, x, y] of want) {
-    await hits(A, { 'el-resistor': 'Widerstand', 'pi-pump-centrifugal': 'Kreiselpumpe', 'kc-pod': 'Pod', 'cb-machine-learning-model': 'machine learning model' }[k]);
+    await hits(A, { 'el-resistor': 'Widerstand', 'pi-pump-centrifugal': 'Kreiselpumpe', 'kc-pod': 'Pod', 'cb-machine-learning-model': 'machine learning model', 'af-router-round-blue': 'Router rund blau', 'rh-datacenter': 'Rechenzentrum' }[k]);
     ok(await place(A, k, x, y), `Knopf für ${k} gefunden`);
   }
   await hits(A, 'Test Falle');
@@ -227,6 +231,9 @@ const ARCHIVE = [
   ok(c && c.fill && c.fill !== 'none' && c.stroke === 'none', 'IT-Symbol als Fläche in Linienfarbe', c);
   const k8 = await drawn(A, byShape['kc-pod']?.id);
   ok(k8 && k8.colors.some((x) => /326ce5/i.test(x)), 'Kubernetes behält seine Farben', k8?.colors);
+  const af = await drawn(A, byShape['af-router-round-blue']?.id), rh = await drawn(A, byShape['rh-datacenter']?.id);
+  ok(af && /45, ?103, ?185|2d67b9/i.test(af.html), 'Affinity behält seine Farben', af?.colors);
+  ok(rh && rh.fill && rh.fill !== 'none' && rh.stroke === 'none', 'Red-Hat-Symbol als Fläche in der Symbolfarbe', rh);
   const t = await drawn(A, byShape[trapKey]?.id);
   ok(t && /dd344c/.test(t.html) && !/script|onload|onclick|image/i.test(t.html), 'Eigenes Symbol ohne Skript gezeichnet', t?.html.slice(0, 200));
   ok(!(await ev(A, () => window.__pwned)), 'Nichts aus der Datei ausgeführt');

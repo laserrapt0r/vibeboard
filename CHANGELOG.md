@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.60.0] – 2026-12-27
+
+### Hinzugefügt
+- **Symbolpaket Affinity:** 555 Netzwerksymbole wie Router, Switch, Firewall, Load Balancer und WLAN-Controller, ohne Rahmen sowie rund und eckig in Blau, Grau, Grün und Rot. Die Symbole von ecceman sind gemeinfrei.
+- **Symbolpaket Red Hat:** 550 IT-Symbole in 15 Untergruppen, von Software und künstlicher Intelligenz über Hardware bis zu Personen und Gebäuden. Die Farbe ist frei wählbar, die Suche findet sie auf Deutsch und Englisch. Quelle sind die Red Hat Icons (CC BY 4.0).
+
+### Behoben
+- **Eigene Formen und Formenpakete:** Sehr lange Pfade in SVG-Dateien (über 20.000 Zeichen) fehlten nach dem Import ohne Hinweis. Sie bleiben jetzt erhalten. Auch stark verkleinernde Skalierungen werden nicht mehr zu grob gerundet. Ist eine Zeichnung zu groß, wird die Datei mit Grund abgelehnt. Bereits importierte Symbole mit fehlenden Teilen bitte neu importieren.
+
 ## [4.59.0] – 2026-12-27
 
 ### Hinzugefügt

@@ -3,6 +3,7 @@
 //   ti-…  Allgemeine Symbole (Tabler Icons, MIT, public/vendor/icons/)
 //   cb-…  IT und Technik (IBM Carbon, Apache-2.0)        kc-…  Kubernetes (Kubernetes Icons Set, Apache-2.0)
 //   el-…  Elektrotechnik (eigene Zeichnung, IEC 60617)    pi-…  Verfahrenstechnik (eigene Zeichnung, ISO 10628)
+//   af-…  Affinity (ecceman, gemeinfrei)                   rh-…  Red Hat (Red Hat Icons, CC BY 4.0)
 //   cu-<Paket>-<Nr>  Eigene Formenpakete der Administration (/api/shape-packs)
 import { T, LANG } from './i18n.js';
 import { SYMBOL_FILES } from './symbol-files.js';
@@ -12,13 +13,13 @@ const ICON_FILE = '/vendor/icons/tabler-outline-3.50.0.json';
 const RETRY_MS = 30000;
 
 // Gleiche Prüfung in lib/sanitize.js
-const ICON_RE = /^(?:(ti|cb|kc|el|pi)-[a-z0-9]+(?:-[a-z0-9]+)*|cu-[a-z0-9]{6,12}-[a-z0-9]{1,6})$/;
+const ICON_RE = /^(?:(ti|cb|kc|el|pi|af|rh)-[a-z0-9]+(?:-[a-z0-9]+)*|cu-[a-z0-9]{6,12}-[a-z0-9]{1,6})$/;
 export const isIconKey = (k) => typeof k === 'string' && k.length <= 40 && ICON_RE.test(k);
 export const hasIcons = (elements) => elements.some((e) => e.type === 'shape' && isIconKey(e.shape));
 
 // Satz eines Namens: „cu-abc123-4“ gehört zum Paket „cu-abc123“
 export const setOf = (k) => (k.startsWith('cu-') ? k.slice(0, k.lastIndexOf('-')) : k.slice(0, 2));
-const MODES = { ti: 'tabler', cb: 'fill', kc: 'color', el: 'stroke', pi: 'stroke' };
+const MODES = { ti: 'tabler', cb: 'fill', kc: 'color', el: 'stroke', pi: 'stroke', af: 'color', rh: 'fill' };
 export const iconMode = (k) => MODES[setOf(k)] || 'color';
 
 // Startwerte eines neuen Symbols: Ohne Füllung folgt die Linie dem Untergrund

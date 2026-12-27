@@ -321,6 +321,11 @@ function growth() {
   } finally {
     JSON.stringify = real;
   }
+  // Ein langer Pfad kommt vollständig an oder lehnt die Datei ab, er fehlt nie stillschweigend
+  const line = (n) => 'M0 0' + 'L1 2'.repeat(n);
+  check(JSON.stringify(clean(`${HEAD}<path d="${line(10000)}"/><rect width="1" height="1"/></svg>`)).length > 40000, 'Pfad mit 10000 Punkten bleibt erhalten');
+  check(JSON.stringify(clean('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><g transform="matrix(0.00412,0,0,0.00412,1,1)"><path d="M0 0L60000 60000"/></g></svg>')).includes('0.00412'), 'Kleine Skalierung bleibt genau');
+  rejects(`${HEAD}<path d="${line(80000)}"/><rect width="1" height="1"/></svg>`, 'Pfad über der Grenze');
   check(longest < 1024 * 1024, `Zwischenergebnis mit ${longest} Zeichen`);
 }
 
@@ -443,10 +448,10 @@ async function imports() {
 /* ---------- Mitgelieferte Sätze ---------- */
 
 function sets() {
-  const ICON_RE = /^(?:(ti|cb|kc|el|pi)-[a-z0-9]+(?:-[a-z0-9]+)*|cu-[a-z0-9]{6,12}-[a-z0-9]{1,6})$/; // wie lib/sanitize.js
+  const ICON_RE = /^(?:(ti|cb|kc|el|pi|af|rh)-[a-z0-9]+(?:-[a-z0-9]+)*|cu-[a-z0-9]{6,12}-[a-z0-9]{1,6})$/; // wie lib/sanitize.js
   const dir = path.join(__dirname, '..', 'public', 'vendor', 'symbols');
   const client = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'symbol-files.js'), 'utf8');
-  for (const set of ['cb', 'kc', 'el', 'pi']) {
+  for (const set of ['cb', 'kc', 'el', 'pi', 'af', 'rh']) {
     const m = new RegExp(`'${set}': '/vendor/symbols/([a-z]+-[0-9a-f]{8}\\.json)'`).exec(client);
     check(!!m, `Satz ${set} fehlt in public/js/symbol-files.js`);
     if (!m) continue;
@@ -460,6 +465,19 @@ function sets() {
       check(data.groups[group], `Satz ${set}: Gruppe fehlt bei ${name}`);
       check(vb.length === 4 && vb[2] > 0 && vb[3] > 0, `Satz ${set}: viewBox ${name}`);
       safe({ nodes }, `Satz ${set} ${name}`);
+    }
+    check(data.groups.every((g, i) => data.icons.some((ic) => ic[1] === i)), `Satz ${set}: leere Gruppe`);
+    if (set === 'af') {
+      // Jeder Stil enthält dieselben Motive, damit ein Netzplan bei einem Stil bleiben kann
+      const per = data.groups.map((g, i) => data.icons.filter((ic) => ic[1] === i).length);
+      check(per.length === 9 && per.slice(1).every((n) => n === 64), `Affinity: ${per}`);
+      const drawn = (n) => (Array.isArray(n) ? (typeof n[0] === 'string' && !['g', 'defs'].includes(n[0]) ? 1 : 0) + n.slice(typeof n[0] === 'string' ? 2 : 0).reduce((a, k) => a + drawn(k), 0) : 0);
+      check(data.icons.filter((ic) => ic[1] > 0).every((ic) => drawn(ic[5]) >= 2), 'Affinity: Rahmen fehlt');
+      check(names.has('router') && names.has('firewall-round-red') && names.has('switch-square-gray'), 'Affinity: Kennungen');
+    }
+    if (set === 'rh') {
+      check(data.icons.every((ic) => ic[2].de && ic[2].en), 'Red Hat: Name fehlt');
+      check(!/"fill":"#|"stroke"/.test(JSON.stringify(data)), 'Red Hat: feste Farbe im Symbol');
     }
     if (set !== 'kc') continue;
     // Der ganze offizielle Satz, jedes Symbol mit seinem Kürzel im Bild

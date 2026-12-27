@@ -13,7 +13,7 @@ const ATTRS = new Set([
 const SAFE_URL = /^url\(#[\w.:-]+\)$/;
 
 function attrOk(k, v) {
-  if (!ATTRS.has(k) || typeof v !== 'string' || v.length > 20000) return false;
+  if (!ATTRS.has(k) || typeof v !== 'string' || v.length > (k === 'd' || k === 'points' ? 262144 : 20000)) return false;
   if (k === 'href') return /^#[\w.:-]+$/.test(v);
   if (/url\s*\(/i.test(v)) return SAFE_URL.test(v);
   return !/[<>]/.test(v);
