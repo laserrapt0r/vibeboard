@@ -19,8 +19,8 @@ inhaltlich unverändert, nur als Baumstruktur gespeichert und mit gekürzten Zah
 
 - **Kubernetes** (`kubernetes-….json`): [Kubernetes Icons Set](https://github.com/kubernetes/community/tree/main/icons),
   Copyright The Kubernetes Authors. Lizenziert wahlweise unter Apache-2.0 oder CC-BY-4.0; vibeboard nutzt sie unter der
-  **Apache License 2.0** (Text: `public/vendor/symbols/LICENSE-APACHE-2.0`). Übernommen sind die unbeschrifteten Fassungen der
-  Ressourcen und der Infrastruktur sowie die Bausteine der Steuerungsebene. Das Kubernetes-Logo ist nicht enthalten: Es ist eine
+  **Apache License 2.0** (Text: `public/vendor/symbols/LICENSE-APACHE-2.0`). Übernommen sind alle Symbole in der beschrifteten
+  Fassung, ergänzt um Ersatzschriften für das Kürzel. Das Kubernetes-Logo ist nicht enthalten: Es ist eine
   eingetragene Marke der Linux Foundation und nicht Teil des Symbolsatzes.
 - **IT und Technik** (`carbon-….json`): [IBM Carbon Icons](https://github.com/carbon-design-system/carbon/tree/main/packages/icons),
   npm-Paket `@carbon/icons` 11.91.0, Copyright IBM Corp., **Apache License 2.0** (Text: `public/vendor/symbols/LICENSE-APACHE-2.0`).

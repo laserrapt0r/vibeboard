@@ -333,6 +333,7 @@
   - Geändert in 4.18.0: Das Panel enthält auch die Allgemeinen Symbole, die Suche findet Formen und Symbole zusammen. Siehe REQ-ELEM-023.
   - Geändert in 4.19.0: Dazu kommen die Fachsymbole (REQ-ELEM-024) und eigene Pakete der Administration (REQ-ADMIN-014). Symbolpakete außer den Allgemeinen Symbolen starten zugeklappt und laden erst beim Aufklappen oder Suchen. Kleine Sätze zeigen ihre Untergruppen gleich offen. „Formen verwalten“ nennt bei jedem Symbolpaket Herkunft und Lizenz.
   - Geändert in 4.42.0: Oben im Panel stehen eigene Pakete der Person und ihrer Teams (REQ-ELEM-044).
+  - Geändert in 4.57.0: Die Suche findet auch Kategorien, also Pakete und ihre Untergruppen, und zeigt sie über den Formen, höchstens acht. Untergruppen nennen ihr Paket. Ein Klick leert die Suche, klappt die Kategorie auf und springt zu ihr. Ausgeblendete Pakete erscheinen nicht. Enter im Suchfeld wählt weiter die erste Form und springt nur ohne passende Form zur ersten Kategorie.
 
 ### REQ-ELEM-023 Allgemeine Symbole
 - **Seit:** 4.18.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -354,7 +355,7 @@
 ### REQ-ELEM-024 Fachsymbole für IT und Technik
 - **Seit:** 4.19.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Für Architektur-, Schalt- und Anlagenbilder stehen vier weitere Symbolpakete bereit. Sie stammen aus frei lizenzierten Quellen oder sind selbst nach Norm gezeichnet. Logos und Marken gehören nicht dazu.
-  - **Kubernetes** (`kc-…`): die 39 Symbole des Kubernetes Icons Set (Apache-2.0), farbig, ohne das Kubernetes-Logo.
+  - **Kubernetes** (`kc-…`): die 41 Symbole des Kubernetes Icons Set (Apache-2.0), farbig, ohne das Kubernetes-Logo.
   - **IT und Technik** (`cb-…`): rund 1700 Flächensymbole aus IBM Carbon (Apache-2.0) in elf Gruppen, darunter KI und maschinelles Lernen, Cloud und Infrastruktur, Daten, Sicherheit, Entwicklung und Betrieb, Geräte, Dateien, Finanzen und Bedienelemente. Produkte von IBM und Marken Dritter fehlen mit Absicht.
   - **Elektrotechnik** (`el-…`): 81 selbst gezeichnete Schaltzeichen nach IEC 60617, europäische Darstellung.
   - **Verfahrenstechnik** (`pi-…`): 76 selbst gezeichnete Symbole für Fließbilder nach DIN EN ISO 10628-2 mit PLT-Stellen nach DIN EN 62424.
@@ -368,6 +369,7 @@
   - Die Pakete lassen sich wie die anderen persönlich und in der Administration abwählen. Vorhandene Elemente bleiben sichtbar.
   - SVG, PNG, PDF, Druck und PPTX zeigen die Fachsymbole wie die Allgemeinen Symbole.
   - Herkunft und Lizenz stehen in „Formen verwalten“ und in `THIRD_PARTY_NOTICES.md`.
+  - Geändert in 4.58.0: Alle Kubernetes-Symbole tragen ihr Kürzel im Bild („pod“, „svc“), wie in der beschrifteten Fassung des Originals. Das gilt auch für Symbole auf vorhandenen Boards. Neu sind Cluster Autoscaler und Vertical Pod Autoscaler, der Satz ist damit vollständig.
 
 ### REQ-ELEM-026 Bildbeschreibung (Alternativtext)
 - **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt

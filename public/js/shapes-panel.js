@@ -5,7 +5,7 @@ import { app, placeShape, setTool, saveToolOpts, toWorld } from './core.js';
 import { SHAPES, SHAPE_DEFAULTS, shapeGeom, shapeDecor } from './render.js';
 import { SHAPE_PACKS, ICON_GROUPS, visiblePacks, shapeSynonyms } from './shape-catalog.js';
 import { isIconKey, iconReady, iconBody, iconBox, iconMode, iconLabel, iconMotives, setOf, setLoaded, setItems, setGroups, loadSet, forgetSet, onIconsLoaded } from './icons.js';
-import { fetchOwn, manageOwn, ownEnabled, ownShapeButton, ownSections, ownStamp, searchOwn, uploadOwn } from './own-shapes.js';
+import { fetchOwn, manageOwn, ownCategories, ownEnabled, ownShapeButton, ownSections, ownStamp, searchOwn, uploadOwn } from './own-shapes.js';
 import { closePop, showSidePanel, toggleSidePanel, currentSidePanel } from './ui.js';
 
 const SHAPE_NAMES = new Map(SHAPES);
@@ -182,6 +182,31 @@ export function searchIcons(query, set = null) {
   return hits.sort((a, b) => b[0] - a[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1)).map((x) => x[2]);
 }
 
+// Pakete und ihre Untergruppen, deren Name zur Suche passt. Untergruppen kennt erst ein geladener Satz.
+const MAX_CATEGORIES = 8;
+export function searchCategories(query) {
+  const split = (s) => plain(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = split(query);
+  if (!words.length) return [];
+  const all = [...ownCategories(), ...availablePacks().flatMap((p) => [
+    { pack: p.id, name: p.name, count: packCount(p) },
+    ...(p.set ? subGroups(p.set).map((g) => ({ pack: p.id, sub: g.id, name: g.name, parent: p.name, count: String(g.keys.length) })) : []),
+  ])];
+  const hits = [];
+  for (const c of all) {
+    const own = split(c.name), parent = split(c.parent || '');
+    // Kurze Eingaben zählen nur am Wortanfang, sonst passt fast jede Kategorie
+    const score = (w, list) => wordScore(w, w.length < 3 ? list.filter((x) => x.startsWith(w)) : list);
+    const scores = words.map((w) => score(w, own));
+    // Der Name des Pakets darf mithelfen („IT Geräte“), allein genügt er für eine Untergruppe nicht
+    if (!scores.some(Boolean) || !words.every((w, i) => scores[i] || score(w, parent))) continue;
+    hits.push({ ...c, total: scores.reduce((a, b) => a + b, 0), exact: scores.every((s) => s !== 1) });
+  }
+  // Vertipper zählen nur, wenn nichts genau passt
+  const exact = hits.filter((c) => c.exact);
+  return (exact.length ? exact : hits).sort((a, b) => b.total - a.total).slice(0, MAX_CATEGORIES);
+}
+
 /* ---------------- Auswählen und Ablegen ---------------- */
 
 const narrow = () => innerWidth <= 760 || matchMedia('(pointer: coarse)').matches;
@@ -344,7 +369,7 @@ function group(pack) {
     h('span', { class: 'shape-chev', html: ICONS.chevDown || '' }), h('span', { class: 'shape-group-name' }, pack.name), h('span', { class: 'muted small' }, packCount(pack)));
   grid.hidden = closed;
   if (!closed) fill();
-  return h('section', { class: 'shape-group' }, head, grid);
+  return h('section', { class: 'shape-group', 'data-cat': pack.id }, head, grid);
 }
 
 /* ---------------- Symbolsätze und eigene Pakete ---------------- */
@@ -386,6 +411,14 @@ const SMALL_SET = 200;
 // Die Untergruppen der Allgemeinen Symbole behalten ihre bisherigen Kennungen, damit gespeicherte Auswahl gilt
 const subId = (set, id) => (set === 'ti' ? id : `${set}:${id}`);
 
+// Untergruppen eines geladenen Satzes. Leer, wenn er keine Unterteilung hat und seine Symbole direkt zeigt.
+function subGroups(set) {
+  if (!setLoaded(set)) return [];
+  const by = keysByGroup(set);
+  const used = (set === 'ti' ? ICON_GROUPS : setGroups(set)).filter(([id]) => by.has(id));
+  return used.length > 1 ? used.map(([id, name]) => ({ id: subId(set, id), name: name || T('Ohne Gruppe'), keys: by.get(id) })) : [];
+}
+
 function iconSubgroup(id, name, keys, startOpen = false) {
   let content = null;
   const box = h('div', { class: 'shape-sub-body' });
@@ -409,7 +442,7 @@ function iconSubgroup(id, name, keys, startOpen = false) {
     show(on);
   } }, h('span', { class: 'shape-chev', html: ICONS.chevDown || '' }), h('span', { class: 'shape-group-name' }, name), h('span', { class: 'muted small' }, String(keys.length)));
   show(opened);
-  return h('section', { class: 'shape-sub' }, head, box);
+  return h('section', { class: 'shape-sub', 'data-cat': id }, head, box);
 }
 
 function iconStatus(sets) {
@@ -433,13 +466,11 @@ function fillSet(box, set) {
     if (!failed.has(set)) fetchSet(set, false);
     return box.replaceChildren(iconStatus([set]));
   }
-  const by = keysByGroup(set);
-  const groups = set === 'ti' ? ICON_GROUPS : setGroups(set);
-  const used = groups.filter(([id]) => by.has(id));
+  const groups = subGroups(set);
   // Ein Paket ohne Unterteilung zeigt seine Symbole direkt
-  if (used.length <= 1) return box.replaceChildren(pagedGrid([...by.values()].flat(), set));
+  if (!groups.length) return box.replaceChildren(pagedGrid([...keysByGroup(set).values()].flat(), set));
   const small = set !== 'ti' && setItems(set).length <= SMALL_SET;
-  box.replaceChildren(...used.map(([id, name]) => iconSubgroup(subId(set, id), name || T('Ohne Gruppe'), by.get(id), small)));
+  box.replaceChildren(...groups.map((g) => iconSubgroup(g.id, g.name, g.keys, small)));
   return undefined;
 }
 
@@ -460,7 +491,41 @@ function fillGroups() {
   body.replaceChildren(...[recentSection(), ...ownSections(startDrag, wasDragged), ...availablePacks().map(group)].filter(Boolean));
 }
 
-// Formen und Symbole stehen untereinander in einer Trefferliste. Die Symbole folgen, sobald ihre Daten da sind.
+/* ---------------- Zu einer Kategorie springen ---------------- */
+
+// Ziel des letzten Sprungs. Es gilt, bis alle Sätze da sind oder jemand das Panel bedient: Jeder nachgeladene Satz baut die Liste neu auf.
+let jumpTo = null;
+
+function jump(cat) {
+  searchInput.value = '';
+  fillGroups();
+  jumpTo = cat;
+  reveal();
+}
+
+function reveal() {
+  const { pack, sub } = jumpTo;
+  const find = (root, sel, id) => [...root.querySelectorAll(sel)].find((s) => s.dataset.cat === id)?.querySelector('.shape-group-head');
+  const unfold = (head) => head.getAttribute('aria-expanded') === 'false' && head.click();
+  const top = find(body, '.shape-group', pack);
+  if (!top) return (jumpTo = null);
+  unfold(top);
+  const inner = sub && find(top.parentElement, '.shape-sub', sub);
+  if (inner) unfold(inner);
+  const head = inner || top;
+  body.scrollTop += head.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  head.focus({ preventScroll: true });
+  head.classList.add('shape-found');
+  if (setPacks().every((p) => setLoaded(p.set) || failed.has(p.set))) jumpTo = null;
+  return undefined;
+}
+
+const categoryButton = (c) => h('button', { class: 'shape-group-head shape-cat', type: 'button', onclick: () => jump(c) },
+  h('span', { class: 'shape-chev', html: ICONS.chevDown || '' }),
+  h('span', { class: 'shape-group-name' }, c.name, c.parent ? h('span', { class: 'muted small shape-cat-parent' }, c.parent) : null),
+  h('span', { class: 'muted small' }, c.count));
+
+// Kategorien, Formen und Symbole stehen untereinander in einer Trefferliste. Die Symbole folgen, sobald ihre Daten da sind.
 function showResults(q) {
   const keys = searchShapes(q);
   const sets = setPacks().map((p) => p.set);
@@ -469,8 +534,11 @@ function showResults(q) {
   const icons = searchIcons(q);
   const waiting = sets.filter((s) => !setLoaded(s));
   const parts = [];
+  const cats = searchCategories(q);
+  if (cats.length) parts.push(h('div', { class: 'shape-cats', role: 'group', 'aria-label': T('Kategorien') }, h('div', { class: 'pop-title shape-hits' }, T('Kategorien')), cats.map(categoryButton)));
   const own = searchOwn(q, () => !manage && searchInput.value.trim() === q && refreshBody());
   if (own.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Eigene Formen')), pagedGrid(own, T('Eigene Formen'), (s) => ownShapeButton(s, startDrag, wasDragged)));
+  if (keys.length && cats.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Formen')));
   if (keys.length) parts.push(h('div', { class: 'shape-grid', role: 'group', 'aria-label': T('Suchergebnis') }, keys.map((k) => shapeButton(k))));
   if (icons.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Symbole')), pagedGrid(icons, T('Symbole')));
   if (waiting.length) parts.push(iconStatus(waiting));
@@ -482,8 +550,10 @@ function showResults(q) {
 
 function refreshBody() {
   const q = searchInput.value.trim();
-  if (q) showResults(q);
-  else fillGroups();
+  if (q) return showResults(q);
+  fillGroups();
+  if (jumpTo) reveal();
+  return undefined;
 }
 
 // Nach dem Hochladen oder Ändern eigener Formen
@@ -536,7 +606,7 @@ function build(closeButton) {
       if (composing(e)) return;
       if (e.key === 'Enter') {
         e.preventDefault();
-        const b = body.querySelector('.shape-btn');
+        const b = body.querySelector('.shape-btn') || body.querySelector('.shape-cat');
         if (b && searchInput.value.trim()) b.click();
       } else if (e.key === 'ArrowDown') {
         const list = gridButtons();
@@ -572,6 +642,8 @@ function build(closeButton) {
   h('div', { class: 'shape-search' }, searchInput),
   body,
   h('div', { class: 'side-actions shape-foot' }, toggle, ownButton));
+  // Wer selbst weitermacht, wird nicht mehr zurückgeholt
+  for (const type of ['pointerdown', 'wheel', 'keydown']) panel.addEventListener(type, () => (jumpTo = null), { capture: true, passive: true });
   renderView(toggle);
   return toggle;
 }

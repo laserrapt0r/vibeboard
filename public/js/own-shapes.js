@@ -79,6 +79,9 @@ export function ownShapeButton(s, drag, dragged) {
 const nameOf = (p) => (p.team ? `${p.name} (${p.team})` : p.name);
 const opened = new Set();
 
+/** Pakete als Kategorien für die Suche */
+export const ownCategories = () => (ownEnabled() ? ownPacks().filter((p) => p.count).map((p) => ({ pack: 'own-' + p.id, name: nameOf(p), count: String(p.count) })) : []);
+
 /** Abschnitte für das Formen-Panel, je Paket einer. Geladen wird erst beim Aufklappen. */
 export function ownSections(drag, dragged) {
   if (!ownEnabled()) return [];
@@ -104,7 +107,7 @@ export function ownSections(drag, dragged) {
     } }, h('span', { class: 'shape-chev', html: ICONS.chevDown || '' }), h('span', { class: 'shape-group-name' }, nameOf(p)), h('span', { class: 'muted small' }, String(p.count)));
     grid.hidden = !opened.has(p.id);
     if (!grid.hidden) fill();
-    return h('section', { class: 'shape-group own-pack', 'data-pack': p.id }, head, grid);
+    return h('section', { class: 'shape-group own-pack', 'data-pack': p.id, 'data-cat': 'own-' + p.id }, head, grid);
   });
 }
 
