@@ -1,6 +1,6 @@
 // Neuigkeiten eines Boards: Zeitleiste mit eigenen Statusmeldungen und Ereignissen. Wer das Board abonniert, erfährt von Statusmeldungen sofort.
 import { T, LOCALE, guestName } from './i18n.js';
-import { h, api, esc, toast, confirmDialog, ICONS } from './util.js';
+import { h, api, esc, toast, confirmDialog, ICONS, limitField } from './util.js';
 import { app } from './core.js';
 import { currentSidePanel, renderSidePanel, showSidePanel } from './ui.js';
 
@@ -51,8 +51,9 @@ async function setFollow(box) {
 }
 
 function form() {
-  const text = h('textarea', { id: 'news-text', rows: 3, maxlength: 2000, placeholder: T('Was gibt es Neues auf diesem Board?'), 'aria-label': T('Neue Statusmeldung'), oninput: (e) => (draft = e.target.value) });
+  const text = h('textarea', { id: 'news-text', rows: 3, placeholder: T('Was gibt es Neues auf diesem Board?'), 'aria-label': T('Neue Statusmeldung'), oninput: (e) => (draft = e.target.value) });
   text.value = draft;
+  limitField(text, 2000);
   text.addEventListener('keydown', (e) => e.stopPropagation());
   const send = h('button', { type: 'submit', class: 'btn primary small' }, T('Veröffentlichen'));
   return h('form', { class: 'news-form', onsubmit: async (e) => {

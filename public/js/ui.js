@@ -2,7 +2,7 @@
 import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks, dialogTexts } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
@@ -46,7 +46,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType, offerLost
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType, offerLost, refuseEdit
 } from './core.js';
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
@@ -1282,6 +1282,8 @@ app.on('editCard', (id) => {
     // Neue Karte mit offener Schnelleingabe: Der Titel gehört dem Editor
     const typing = 'title' in patch ? typeIntoEdit(id, 'title', patch.title ?? '') : app.editing?.id === id;
     if (typing) delete patch.title;
+    // Inzwischen gelöscht, verborgen oder gesperrt: Der Dialog bleibt mit der Eingabe offen
+    if (Object.keys(patch).length && refuseEdit(now)) return;
     if (Object.keys(patch).length) {
       act(() => {
         updateEl(id, patch);
@@ -1676,13 +1678,17 @@ app.on('commentsRefused', ({ ops, error }) => {
 // Falls die Seite neu laden muss (collab.js)
 let handedOver = 0;
 app.on('drafts', (list) => {
-  list.push(...[...refusedDrafts.values()].flat().map((d) => d.text));
+  list.push(...[...refusedDrafts.values()].flat().map((d) => d.text), ...dialogTexts());
   handedOver = Date.now();
 });
 // Beiseitegelegtes hängt an diesem Tab. Lädt die Seite von selbst neu, ist der Text schon übergeben.
 const begun = () => refusedDrafts.size > 0 || !!commentPop && (!!commentPop.box.querySelector('textarea')?.value.trim() || commentPop.images.length > 0 || !!commentPop.voice);
 idleHooks.unsaved.push(begun);
-addEventListener('beforeunload', (e) => begun() && Date.now() - handedOver > 5000 && e.preventDefault());
+// Bilder und Aufnahmen lassen sich nicht übergeben: Danach wird auch dann gefragt
+const attached = () => [commentPop, ...[...refusedDrafts.values()].flat()].some((d) => d?.images?.length || d?.voice);
+addEventListener('beforeunload', (e) => {
+  if (attached() || ((begun() || dialogTexts().length || app.chatDraft?.()) && Date.now() - handedOver > 5000)) e.preventDefault();
+});
 // Verschwindet der Kommentar dazu, ließe es sich nie wieder öffnen
 app.on('render', throttle(() => {
   for (const [id, list] of [...refusedDrafts]) {
@@ -3534,6 +3540,7 @@ function buildTopbar() {
       return;
     }
     const n = nameInput.value.trim() || T('Unbenanntes Board');
+    nameInput.defaultValue = nameInput.value; // ab hier wartet es im Abgleich
     app.name = n;
     document.title = n + T(' – vibeboard');
     app.sync.op({ op: 'rename', name: n });
@@ -3543,7 +3550,7 @@ function buildTopbar() {
     if (e.key === 'Enter' && !e.isComposing) nameInput.blur();
   });
   app.on('name', () => {
-    nameInput.value = app.name;
+    nameInput.value = nameInput.defaultValue = app.name;
     document.title = app.name + T(' – vibeboard');
   });
   const status = saveIndicator();

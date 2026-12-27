@@ -38,6 +38,7 @@
   - Geändert in 4.55.2: Bleibt die Antwort auf Änderungen aus, sendet der Browser sie unverändert und mit derselben Kennung noch einmal; Neueres wartet. Der Server führt ein schon übernommenes Paket nicht erneut aus und nennt nur das Ergebnis, nach heutigen Rechten. Er merkt sich die Kennungen je Board und Person, begrenzt nach Zahl, Größe und Zeit (12 Stunden), und gibt sie an niemanden weiter. Eine einzelne Person kann die Einträge anderer nicht verdrängen, auch nicht mit vielen eigenen Boards. Nach dem Ende des Prozesses sind sie weg; Kommentare entstehen auch dann nur einmal. Fenster von vor 4.55.2 funktionieren weiter.
   - Geändert in 4.55.2: Eine Begrüßung, die älter ist als die letzte Bestätigung, verwirft der Browser und fordert den Stand neu an. Hört er im Stream 50 Sekunden nichts, verbindet er sich neu. Beim Schließen gehen auch Änderungen hinaus, die auf ein früheres Paket warten; antwortet der Server seit mehr als 3 Sekunden nicht, fragt der Browser vorher nach. Nach dem Ende eines Streams nimmt der Server 5 Sekunden lang noch Änderungen derselben Person an und prüft dabei die Rechte wie sonst.
   - Geändert in 4.55.5: Lädt die Seite nach einer geänderten Rolle, dem Archivieren oder einer Wiederherstellung neu, bleiben auch ein angefangener Kommentar, eine angefangene Chatnachricht und ungespeicherte Board-Notizen kopierbar. Im Inkognito-Modus und für andere Personen im selben Browser bleibt davon nichts liegen.
+  - Geändert in 4.56.7: Endet die Sitzung (Abmeldung in einem anderen Tab, geändertes Kennwort, Höchstdauer), während etwas ungespeichert oder angefangen ist, wird das Board verdeckt statt verlassen. Meldet sich dieselbe Person wieder an, geht es weiter. Angefangener Text in offenen Dialogen zählt mit: Er bleibt beim Neuladen von selbst kopierbar, auch auf der Seite „Kein Zugriff“, und vor dem Verlassen fragt der Browser nach.
 
 ### REQ-COLLAB-004 Präsenz
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -246,6 +247,7 @@
   - Geändert in 4.55.5: Scheitert eine Entscheidung oder das erneute Vorlegen, bleibt der Dialog mit der Begründung offen und nennt den Grund. Mehr als 30 Prüfende lehnt der Server ab. Eine Frist an einem Tag, den es nicht gibt, gilt als keine Frist.
   - Geändert in 4.56.1: Eine Frist läuft bis zum Ende ihres Tages, in jeder Zeitzone: Der Server erinnert erst, wenn der Tag überall vorbei ist, also ab 12 Uhr UTC am Tag danach. Beim erneuten Vorlegen im Browser zählt der Tag der Person.
   - Geändert in 4.56.2: Wird das Konto einer prüfenden Person gelöscht, bleiben ihre Entscheidung, die Begründung und die früheren Runden mit ihrem Namen stehen und zählen weiter: Eine Ablehnung wird dadurch nicht zur Genehmigung. Nur ein noch offener Eintrag entfällt, auf ihn wartet niemand mehr. Beim erneuten Vorlegen entscheiden die übrigen Prüfenden. Gibt es keine mehr, sagt das eine Meldung.
+  - Geändert in 4.56.7: Einen Hinweis oder eine Begründung über 2000 Zeichen lehnt der Server ab, statt sie zu kürzen; der Dialog nennt die Grenze.
 
 ### REQ-COLLAB-019 Gleichzeitige Änderungen am selben Element
 - **Seit:** 4.6.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -302,6 +304,7 @@
   - Wird ein Konto gelöscht oder läuft ein Gastzugang ab, bleiben Nachrichten mit Namen erhalten wie Kommentare; Reaktionen und Lesestand der Person werden gelöscht.
   - Die Administration kann den Chat für die ganze Installation abschalten (REQ-ADMIN-010).
   - Der Chat ist mit der Tastatur bedienbar: Enter sendet, Umschalt+Enter beginnt eine Zeile, Esc beendet zuerst Antwort oder Bearbeitung. Neue Nachrichten werden Bildschirmlesern gemeldet.
+  - Geändert in 4.56.7: Solange eine Nachricht gesendet wird, lassen sich Antwort und Bearbeitung weder wechseln noch beenden. Zu lange eingefügte Texte werden gemeldet.
 
 ### REQ-COLLAB-022 Hand heben
 - **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt

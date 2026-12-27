@@ -665,6 +665,7 @@ function trackJumps() {
 
 function flushRender() {
   raf = 0;
+  checkCells();
   if (dirty.size) {
     // abhängige Verbindungen mitzeichnen
     for (const el of app.els.values()) {
@@ -1172,6 +1173,7 @@ function takeBack(step) {
   applySnapshot(step.before, step.after);
   autoMind(step.after);
   redoStack.push(step);
+  clampCells();
   app.emit('history');
 }
 
@@ -1184,6 +1186,7 @@ export function redo() {
   applySnapshot(e.after, e.before);
   autoMind(e.before);
   undoStack.push(e);
+  clampCells();
   app.emit('history');
 }
 
@@ -1391,20 +1394,20 @@ export function tableStruct(t, st) {
 }
 
 // Änderung einer anderen Person (bzw. Bestätigung der eigenen) anwenden
-export function applyRemoteTableOp(op) {
+export function applyRemoteTableOp(op, own = false) {
   const t = getEl(op.id);
   if (!t || t.type !== 'table') return;
   if (op.op === 'tstruct') {
     const n = TableOps.applyStruct(t, op);
     if (!n) return;
-    followStruct(op);
+    followStruct(op, own);
     applyRemoteOp({ op: 'upsert', el: n });
   } else applyRemoteOp({ op: 'upsert', el: TableOps.applyPatch(t, op) });
 }
 
 /** Bearbeitete Zelle, Zellauswahl und Cursor wandern mit einer Strukturänderung mit. Eigens, weil der Stand selbst schon da
  *  sein kann: Die Antwort auf eine eigene Änderung überholt den Live-Stream manchmal. */
-export function followStruct(op) {
+export function followStruct(op, own = false) {
   app.sync.texts.moveCell(op.id, (r, c) => TableOps.mapCell(op, r, c));
   app.emit('tablemoved', op);
   const ed = app.editing;
@@ -1416,9 +1419,55 @@ export function followStruct(op) {
   const cs = app.cellSel;
   if (cs && cs.id === op.id) {
     const a = TableOps.mapCell(op, cs.r0, cs.c0), b = TableOps.mapCell(op, cs.r1, cs.c1);
-    app.cellSel = a && b ? { id: cs.id, r0: a[0], c0: a[1], r1: b[0], c1: b[1] } : null;
+    app.cellSel = a && b ? { id: cs.id, r0: a[0], c0: a[1], r1: b[0], c1: b[1] } : shrunk(op, cs);
+    // Nichts davon übrig: Bliebe die Tabelle gewählt, träfe die nächste Taste oder ein offenes Menü sie als Ganzes
+    if (!app.cellSel && !own) cellsGone(op.id);
     app.emit('selection');
   }
+}
+
+function cellsGone(id) {
+  app.cellSel = null;
+  if (!app.sel.has(id)) return;
+  setSelection([...app.sel].filter((x) => x !== id));
+  toast(T('Die gewählten Zellen gibt es nicht mehr, ihre Zeile oder Spalte ist weg.'), 5000);
+}
+
+// Liegt die Zellauswahl ganz (2) oder teilweise (1) außerhalb der Tabelle?
+function cellsOut() {
+  const cs = app.cellSel, t = cs && getEl(cs.id);
+  if (t?.type !== 'table') return 0;
+  if (Math.min(cs.r0, cs.r1) >= t.rows || Math.min(cs.c0, cs.c1) >= t.cols) return 2;
+  return Math.max(cs.r0, cs.r1) >= t.rows || Math.max(cs.c0, cs.c1) >= t.cols ? 1 : 0;
+}
+
+// Auf die letzte Zeile und Spalte zurücknehmen, etwa nach dem eigenen Rückgängigmachen
+function clampCells() {
+  if (!cellsOut()) return;
+  const cs = app.cellSel, t = getEl(cs.id), r = (v) => Math.min(v, t.rows - 1), c = (v) => Math.min(v, t.cols - 1);
+  app.cellSel = { id: cs.id, r0: r(cs.r0), c0: c(cs.c0), r1: r(cs.r1), c1: c(cs.c1) };
+  app.emit('selection');
+}
+
+// Macht jemand anderes etwas rückgängig, kommt die kleinere Tabelle als Ganzes, ohne Strukturänderung. Überholt der Stand die Strukturänderung nur,
+// zieht followStruct die Auswahl gleich um: darum erst nach kurzer Frist
+let cellCheck = null;
+function checkCells() {
+  if (cellCheck || !cellsOut()) return;
+  cellCheck = setTimeout(() => {
+    cellCheck = null;
+    if (cellsOut() === 2) cellsGone(app.cellSel.id);
+    else clampCells();
+  }, 400);
+}
+
+// Was von einer Zellauswahl bleibt, wenn an ihrem Rand Zeilen oder Spalten wegfallen; null: nichts
+function shrunk(op, cs) {
+  const line = (a, b) => Array.from({ length: Math.abs(b - a) + 1 }, (_, i) => a + (b < a ? -i : i));
+  const left = (list, map) => list.map(map).filter((x) => x !== undefined);
+  const rows = op.action === 'deleteRows' ? left(line(cs.r0, cs.r1), (r) => TableOps.mapCell(op, r, 0)?.[0]) : [cs.r0, cs.r1];
+  const cols = op.action === 'deleteCols' ? left(line(cs.c0, cs.c1), (c) => TableOps.mapCell(op, 0, c)?.[1]) : [cs.c0, cs.c1];
+  return rows.length && cols.length ? { id: cs.id, r0: rows[0], c0: cols[0], r1: rows.at(-1), c1: cols.at(-1) } : null;
 }
 
 export function loadElements(obj) {
@@ -5602,13 +5651,19 @@ export function arrangeGrid(list = selectedEls(), gap = 20) {
 export function tableRange() {
   const t = selectedEls().length === 1 && selectedEls()[0].type === 'table' ? selectedEls()[0] : null;
   if (!t) return null;
-  let cs = app.cellSel && app.cellSel.id === t.id ? app.cellSel : null;
-  // Zellauswahl außerhalb der Tabelle (z. B. nachdem jemand Zeilen gelöscht hat) verwerfen
-  if (cs && Math.min(cs.r0, cs.r1) >= t.rows || cs && Math.min(cs.c0, cs.c1) >= t.cols) cs = app.cellSel = null;
+  const cs = app.cellSel && app.cellSel.id === t.id ? app.cellSel : null;
+  // Jemand hat die gewählten Zeilen oder Spalten gelöscht, checkCells räumt gleich auf: Bis dahin ist die letzte Zelle zu sehen, ändern lässt sich nichts
+  if (cs && cellsOut() === 2) return { t, r0: t.rows - 1, c0: t.cols - 1, r1: t.rows - 1, c1: t.cols - 1, whole: false, one: true, gone: true };
   if (!cs) return { t, r0: 0, c0: 0, r1: t.rows - 1, c1: t.cols - 1, whole: true, one: false };
   const [r0, c0, r1, c1] = selRect(t, cs);
   // one: eine einzelne sichtbare Zelle, auch eine verbundene
   return { t, r0, c0, r1, c1, whole: false, one: rectOf(t, r0, c0).join() === [r0, c0, r1, c1].join() };
+}
+
+// Bereich, den eine Änderung treffen darf
+function targetRange() {
+  const rg = tableRange();
+  return rg?.gone ? null : rg;
 }
 
 // Zellauswahl als Bereich; verbundene Zellen sind immer ganz dabei
@@ -5624,7 +5679,7 @@ export async function mergeCells() {
   const typing = () => cs && app.sync?.texts.of(cs.id).some((s) => s.busy);
   for (let i = 0; i < 40 && typing(); i++) await new Promise((r) => setTimeout(r, 50));
   if (app.cellSel !== cs || app.editing) return;
-  const rg = tableRange();
+  const rg = targetRange();
   if (!rg || rg.whole || rg.one) return toast(T('Zuerst mehrere Zellen auswählen'));
   const { t, r0, c0, r1, c1 } = rg;
   const was = [];
@@ -5645,13 +5700,13 @@ export async function mergeCells() {
 
 // Verbundene Bereiche in der Auswahl; ohne Zellauswahl alle der Tabelle
 export function mergedInRange() {
-  const rg = tableRange();
+  const rg = targetRange();
   return rg ? mergesOf(rg.t).filter((m) => m[0] <= rg.r1 && m[2] >= rg.r0 && m[1] <= rg.c1 && m[3] >= rg.c0) : [];
 }
 
 export function splitCells() {
   if (app.editing) finishEdit();
-  const list = mergedInRange(), rg = tableRange();
+  const list = mergedInRange(), rg = targetRange();
   if (!list.length) return;
   act(() => tablePatch(rg.t, { styles: list.map(([r, c]) => [r, c, TableOps.withSpan(rg.t.styles[r][c], 1, 1)]) }));
   scheduleRender(true);
@@ -5660,7 +5715,7 @@ export function splitCells() {
 
 // Formatierung auf den Bereich anwenden: patch ist ein Objekt oder eine Funktion (bisheriges Format → neues)
 export function formatCells(patch) {
-  const rg = tableRange();
+  const rg = targetRange();
   if (!rg) return;
   const styles = [];
   for (let r = rg.r0; r <= rg.r1; r++) {
@@ -5690,7 +5745,7 @@ function styleKey(e) {
 export function toggleTextStyle(prop) {
   if (app.viewOnly && !app.notesOpen) return;
   const ed = app.editing;
-  const rg = tableRange();
+  const rg = targetRange();
   if (rg && (!ed || ed.cell)) {
     if (isLocked(rg.t)) return;
     formatCells({ [CELL_STYLE[prop]]: !cellStyle(rg.t, rg.r0, rg.c0)[prop] });
@@ -5853,7 +5908,7 @@ function formulaSetRef(pick, cell) {
 // Summe, Mittelwert … aus der Zellauswahl: unter jede Spalte oder, bei einer einzelnen Zeile, rechts daneben.
 // Ist dort nichts frei, kommt eine neue Zeile oder Spalte dazu. Eine einzelne leere Zelle nimmt die Zahlen darüber bzw. links daneben.
 export function tableAggregate(name) {
-  const rg = tableRange();
+  const rg = targetRange();
   if (!rg || rg.whole) return toast(T('Zuerst Zellen auswählen'));
   const t = rg.t;
   const px = (list, n, total) => TableOps.fractions(list, n).map((f) => f * total);
@@ -5898,7 +5953,7 @@ export function tableAggregate(name) {
 export const tableFull = (cols) => toast(cols ? T('Die Tabelle hat schon die größte Zahl an Spalten.') : T('Die Tabelle hat schon die größte Zahl an Zeilen.'));
 
 export function tableAction(action) {
-  const rg = tableRange();
+  const rg = targetRange();
   if (!rg) return;
   const t = rg.t;
   const px = (list, n, total) => TableOps.fractions(list, n).map((f) => f * total);
@@ -6543,6 +6598,7 @@ window.addEventListener('keydown', (e) => {
   const cs = app.cellSel && app.sel.size === 1 && app.sel.has(app.cellSel.id) ? app.cellSel : null;
   const tbl = cs && getEl(cs.id);
   if (tbl && tbl.type === 'table' && !isLocked(tbl)) {
+    if (cellsOut() && e.key !== 'Escape') return e.preventDefault();
     if (e.key.startsWith('Arrow')) {
       e.preventDefault();
       const dr = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, dc = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;

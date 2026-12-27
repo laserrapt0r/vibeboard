@@ -9,6 +9,7 @@ import './hands.js';
 import './chat.js';
 import './conference.js';
 import { accessRequestForm, linkPasswordForm } from './share.js';
+import { copyLink } from './team-links.js';
 import './teamwork.js';
 import './planning.js';
 import './diagram-text.js';
@@ -67,11 +68,23 @@ export function hideLoader() {
   setTimeout(() => l.remove(), 300);
 }
 
-function showError(title, text, extra = null) {
+// Angefangenes, das vor dem Verlust des Zugriffs hier stand (noteForNextLoad in collab.js): Auf das Board kommt es nicht mehr, kopieren lässt es sich noch
+function startedText(me) {
+  let note = null;
+  try {
+    note = JSON.parse(sessionStorage.getItem('vibeboard.note'));
+  } catch { /* unbrauchbar oder gesperrt */ }
+  if (!me || !note?.typed || note.board !== app.boardId || note.by !== String(me.id)) return null;
+  const field = h('textarea', { readonly: true, rows: 4, id: 'lost-text' }, note.typed);
+  return h('div', { class: 'form' }, h('label', {}, T('Das hattest du angefangen. Du kannst es noch kopieren:'), field),
+    h('button', { type: 'button', class: 'btn', onclick: () => copyLink(field, T('Kopiert')) }, T('Kopieren')));
+}
+
+function showError(title, text, extra = null, me = null) {
   document.body.innerHTML = '';
   document.body.className = 'dash-page';
   document.body.append(h('div', { class: 'auth-wrap' }, h('div', { class: 'auth-card' },
-    h('h1', {}, title), h('p', { class: 'muted' }, text), extra,
+    h('h1', {}, title), h('p', { class: 'muted' }, text), extra, startedText(me),
     h('a', { class: extra ? 'btn' : 'btn primary', href: '/' }, T('Zur Übersicht')))));
 }
 
@@ -80,9 +93,9 @@ async function noAccess(me) {
   const form = me && !me.guest ? await accessRequestForm(app.boardId) : null;
   // Nur mit Formular oder offener Anfrage; sind Anfragen abgeschaltet, bleibt es beim bisherigen Hinweis
   if (form && form.querySelector('form, button')) {
-    return showError(T('Kein Zugriff'), T('Du hast keine Berechtigung für dieses Board. Du kannst den Besitzer um Zugriff bitten.'), form);
+    return showError(T('Kein Zugriff'), T('Du hast keine Berechtigung für dieses Board. Du kannst den Besitzer um Zugriff bitten.'), form, me);
   }
-  showError(T('Kein Zugriff'), T('Du hast keine Berechtigung für dieses Board. Bitte die Besitzerin oder den Besitzer, es mit dir zu teilen.'));
+  showError(T('Kein Zugriff'), T('Du hast keine Berechtigung für dieses Board. Bitte die Besitzerin oder den Besitzer, es mit dir zu teilen.'), null, me);
 }
 
 // Geschützter Link: erst das Kennwort. Personen mit Konto können stattdessen um Zugriff bitten, dann brauchen sie es nicht.
@@ -90,7 +103,7 @@ async function askPassword(me) {
   const request = me && !me.guest ? await accessRequestForm(app.boardId) : null;
   showError(T('Kennwort erforderlich'), T('Dieses Board ist mit einem Kennwort geschützt. Du bekommst es von der Person, die dir den Link geschickt hat.'), h('div', {},
     linkPasswordForm(app.boardId, () => location.reload()),
-    request && request.querySelector('form, button') ? h('details', {}, h('summary', {}, T('Kein Kennwort? Zugriff anfragen')), request) : null));
+    request && request.querySelector('form, button') ? h('details', {}, h('summary', {}, T('Kein Kennwort? Zugriff anfragen')), request) : null), me);
 }
 
 async function boot() {
@@ -100,7 +113,7 @@ async function boot() {
     schemeFrom(me);
     meta = await api(`/api/boards/${app.boardId}`);
   } catch (e) {
-    if (e.status === 404) return showError(T('Board nicht gefunden'), T('Dieses Board existiert nicht (mehr).'));
+    if (e.status === 404) return showError(T('Board nicht gefunden'), T('Dieses Board existiert nicht (mehr).'), null, me);
     if (e.status === 403) return e.code === 'link_password' ? askPassword(me) : noAccess(me);
     if (e.code === 'auth') return;
     // „Failed to fetch“ des Browsers hilft niemandem; Meldungen des Servers bleiben, wie sie sind

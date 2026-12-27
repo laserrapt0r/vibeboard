@@ -110,6 +110,7 @@
   - Geändert in 4.16.0: Wer bei offener Schnelleingabe „Karte bearbeiten“ wählt, speichert den Titel aus dem Dialog wie Getipptes, Speichern beendet die Eingabe.
   - Geändert in 4.15.0: Beim Öffnen einer neuen Karte ist der Titel markiert. Bricht man sie unverändert ab (Esc, Abbrechen, Schließen), verschwindet sie ohne Eintrag im Verlauf. Das Statusfeld bietet die Spalten und vorhandenen Status an und gleicht die Schreibweise an eine vorhandene an; eine Änderung nimmt die Karte auf dem Board in die passende Spalte mit.
   - Geändert in 4.28.0: Eine Karte hat bis zu drei Zuständige, siehe [REQ-PROJ-010](16-projektarbeit.md).
+  - Geändert in 4.56.7: Wird die Karte gesperrt oder gelöscht, während ihr Dialog offen ist, sagt das eine Meldung beim Speichern, und der Dialog bleibt mit der Eingabe offen. Dasselbe gilt für Maßnahmen und interaktive Sticker.
 
 ### REQ-ELEM-009 Tabellen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -139,6 +140,7 @@
   - Geändert in 4.28.0: Zellen lassen sich verbinden, siehe [REQ-ELEM-031](#req-elem-031-tabellenzellen-verbinden).
   - Geändert in 4.55.5: Hat die Tabelle schon 200 Zeilen oder 50 Spalten, sagt eine Meldung das, statt dass Einfügen und Auswerten nichts tun.
   - Geändert in 4.56.5: Zellen aus Tabellenprogrammen kommen als Text an, auch wenn das Programm ein Bild davon mitliefert. In einer gewählten Zelle gehört jedes getippte Zeichen der Zelle, auch „/“ und „?“.
+  - Geändert in 4.56.7: Löscht jemand anderes Zeilen oder Spalten einer Zellauswahl, schrumpft sie auf den Rest. Bleibt nichts übrig, ist auch die Tabelle nicht mehr gewählt, und eine Meldung sagt warum.
 
 ### REQ-ELEM-010 Mindmaps
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -238,6 +240,7 @@
   - Die Höhe passt sich der Zeilenzahl an; zu lange Zeilen werden am Rand des Blocks abgeschnitten.
   - Code-Blöcke werden mit exportiert und sind über die Suche auffindbar.
   - Geändert in 4.55.5: Umschalt+Tab rückt die Zeile um eine Stufe aus.
+  - Geändert in 4.56.7: Gezeigt werden 1000 Zeilen. Eine Schlusszeile nennt, wie viele fehlen.
 
 ### REQ-ELEM-016 Diagramm aus Text
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -269,6 +272,7 @@
   - Geändert in 4.55.2: Die sieben Tage zählen ab dem Wegfall des letzten Verweises, nicht ab dem Hochladen. Die Höchstzahl je Board gilt auch bei gleichzeitigem Hochladen.
   - Geändert in 4.55.5: Namen über 200 Zeichen werden vor der Endung gekürzt.
   - Geändert in 4.56.5: Wer die Seite verlässt, während etwas hochgeladen wird, wird vorher gefragt. Eine Datei, die neben der Fläche abgelegt wird, ersetzt die Seite nicht mehr.
+  - Geändert in 4.56.7: Kommen von mehreren Dateien einige nicht an, nennt eine Meldung am Ende alle mit Grund und bietet einen neuen Versuch an. Endet die Sitzung während des Hochladens, geht es nach der Anmeldung mit derselben Datei weiter.
 
 ### REQ-ELEM-018 Diagramme aus Tabellen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

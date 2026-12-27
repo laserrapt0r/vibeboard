@@ -7222,5 +7222,16 @@
 "Die laufende Umfrage fehlt hier noch, weil ihr Ergebnis nicht aufgelöst ist.": "The current poll is still missing here because its result has not been revealed.",
 "Auflösen und aufnehmen": "Reveal and include",
 "Welche Rolle dieses Team hat, können nur seine Mitglieder ändern, Externe nicht. Du kannst die Zuordnung aufheben.": "Only members of this team can change its role, external people can’t. You can remove the assignment.",
-"Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "Private mode is still on: what was collected privately stays hidden in the archive. Reveal it first if it should be readable."
+"Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.": "Private mode is still on: what was collected privately stays hidden in the archive. Reveal it first if it should be readable.",
+"Als Tabelle eingefügt: die ersten 199 von {0} Einträgen. Der CSV-Export enthält alle.": "Inserted as a table: the first 199 of {0} entries. The CSV export contains all of them.",
+"Der gezeigte Frame wurde gelöscht.": "The frame being shown was deleted.",
+"Die gewählten Zellen gibt es nicht mehr, ihre Zeile oder Spalte ist weg.": "The selected cells no longer exist, their row or column is gone.",
+"{0} von {1} Dateien wurden nicht hochgeladen.": "{0} of {1} files were not uploaded.",
+"Und {0} weitere.": "And {0} more.",
+"„{0}“: Ton und Video dürfen höchstens {1} MB groß sein.": "“{0}”: audio and video may be at most {1} MB.",
+"Das hattest du angefangen. Du kannst es noch kopieren:": "You had started this. You can still copy it:",
+"Es gibt weitere Treffer. Alle Stellen auf dem Board zeigt die Suche mit Strg+F.": "There are more matches. Searching with Ctrl+F shows every place on the board.",
+"… {0} weitere Zeilen": "… {0} more lines",
+"Das Bearbeiten ist gerade gesperrt. Deine Eingabe bleibt im Dialog stehen.": "Editing is currently locked. Your input stays in the dialog.",
+"Ausgewählt sind {0}. Mehr als {1} fasst eine Runde nicht, die übrigen schätzt ihr in einer weiteren.": "{0} are selected. A round holds at most {1}; estimate the rest in another one."
 }

@@ -137,7 +137,8 @@ const give = (p, kind, at = '.comment-pop textarea') => ev(p, async (kind, at) =
         return real(u, { ...o, body: o.body.replace(mark, `"text":"${'x'.repeat(5001)}"`) });
       };
     }, t);
-    await A.click('.comment-pop textarea');
+    // Ohne Klick: Das Fenster kann sich gerade neu zeichnen, dann gäbe es das gefundene Feld nicht mehr
+    await ev(A, () => document.querySelector('.comment-pop textarea').focus());
     await A.keyboard.type(t);
     await A.keyboard.press('Enter');
   };

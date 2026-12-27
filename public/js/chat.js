@@ -2,7 +2,7 @@
 // Verbinden wird die neueste Seite vollständig geladen, so fehlt nach einer Unterbrechung nichts, auch keine Änderung oder Löschung.
 // rev zählt die Stände einer Nachricht: Ein älterer Stand überschreibt nie einen neueren, egal in welcher Reihenfolge er eintrifft.
 import { T, LOCALE, guestName } from './i18n.js';
-import { h, api, ICONS, toast, confirmDialog, throttle, uid } from './util.js';
+import { h, api, ICONS, toast, confirmDialog, throttle, uid, limitField } from './util.js';
 import { app } from './core.js';
 import { avatar } from './avatars.js';
 import { safeLink, REACTIONS } from './render.js';
@@ -350,7 +350,7 @@ let shelved = '';   // Entwurf, der beim Bearbeiten einer Nachricht wartet
 let composer = null;
 
 function buildComposer() {
-  const input = h('textarea', { rows: 2, maxlength: MAX_TEXT, placeholder: T('Nachricht schreiben … (@ erwähnt jemanden)'), 'aria-label': T('Nachricht an alle auf diesem Board') });
+  const input = limitField(h('textarea', { rows: 2, placeholder: T('Nachricht schreiben … (@ erwähnt jemanden)'), 'aria-label': T('Nachricht an alle auf diesem Board') }), MAX_TEXT);
   const mention = mentionInput(input);
   const bar = h('div', { class: 'chat-mode hidden' });
   const button = h('button', { type: 'submit', class: 'btn primary small' }, T('Senden'));
@@ -363,7 +363,7 @@ function buildComposer() {
     if (mention.onKey(e)) return e.stopPropagation();
     if (e.key === 'Escape' && mode) {
       e.stopPropagation();
-      endMode();
+      if (!input.readOnly) endMode();
     } else if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       form.requestSubmit();
@@ -375,6 +375,7 @@ function buildComposer() {
 
 // Angefangenes, falls die Seite neu laden muss (collab.js)
 app.on('drafts', (list) => composer && list.push(shelved, mode?.kind === 'edit' && composer.input.value === mode.msg.text ? '' : composer.input.value));
+app.chatDraft = () => !!composer && (!!shelved.trim() || (!!composer.input.value.trim() && !(mode?.kind === 'edit' && composer.input.value === mode.msg.text)));
 
 function paintMode() {
   const { bar, button } = composer;
@@ -384,7 +385,7 @@ function paintMode() {
   if (!mode) return;
   bar.append(
     h('span', { class: 'chat-mode-text' }, h('b', {}, mode.kind === 'edit' ? T('Nachricht bearbeiten') : T`Antwort an ${guestName(mode.msg.author)}`), ' ', h('span', { class: 'muted' }, mode.msg.text.replace(/\s+/g, ' ').slice(0, 120))),
-    h('button', { type: 'button', class: 'icon-btn small', title: T('Abbrechen'), html: ICONS.close, onclick: () => endMode() }));
+    h('button', { type: 'button', class: 'icon-btn small', title: T('Abbrechen'), html: ICONS.close, onclick: () => composer.input.readOnly || endMode() }));
 }
 
 // keep: Der Text im Feld bleibt stehen, auch wenn er aus einer Bearbeitung stammt
@@ -399,7 +400,9 @@ function endMode(keep = false) {
   composer.input.focus();
 }
 
+// Solange eine Nachricht unterwegs ist, bleibt der Modus: Sonst stünde sie danach noch einmal als Entwurf da
 function startReply(m) {
+  if (composer.input.readOnly) return;
   if (mode?.kind === 'edit') endMode();
   mode = { kind: 'reply', msg: m };
   paintMode();
@@ -407,6 +410,7 @@ function startReply(m) {
 }
 
 function startEdit(m) {
+  if (composer.input.readOnly) return;
   if (mode?.kind !== 'edit') shelved = composer.input.value;
   mode = { kind: 'edit', msg: m };
   composer.mention.reset();

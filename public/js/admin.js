@@ -700,7 +700,7 @@ async function security() {
         requireVirusScan: requireScan.checked, virusScanFailOpen: failOpen.checked,
       } });
       toast(T('Sicherheitseinstellungen gespeichert'));
-      security();
+      await security().catch((ex) => toast(ex.message)); // gespeichert ist schon
     } catch (ex) {
       err.show(ex.message);
     }
@@ -826,7 +826,7 @@ async function signin() {
     try {
       await saveSettings(all, { oidc: values(o), ldap: values(l), kerberos: values(k), saml: values(sa), scim: { enabled: scimOn.checked }, auth: values(a) });
       toast(T('Einstellungen gespeichert'));
-      signin();
+      await signin().catch((ex) => toast(ex.message)); // gespeichert ist schon
     } catch (ex) {
       err.show(ex.message);
     }
@@ -1308,7 +1308,7 @@ async function mail() {
     try {
       await saveSettings(all, { smtp: values() });
       toast(T('Mailserver gespeichert'));
-      mail();
+      await mail().catch((ex) => toast(ex.message)); // gespeichert ist schon
     } catch (ex) {
       err.show(ex.message);
     }

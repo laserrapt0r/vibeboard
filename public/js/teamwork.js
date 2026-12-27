@@ -82,9 +82,10 @@ function estOp(action, extra = {}) {
   app.sync.op({ op: 'estimation', action, ...extra });
 }
 
+const MAX_ROUND = 201; // die laufende Karte und die Warteschlange, siehe MAX_ESTIMATION_QUEUE in lib/boards.js
 // Eine Karte oder mehrere nacheinander: Die weiteren stehen in der Warteschlange der Runde, der Server prüft sie beim Start
 app.on('startEstimation', (ids) => {
-  const list = [ids].flat().map(getEl).filter((e) => e && !e.hidden).sort(inReadingOrder);
+  const all = [ids].flat().map(getEl).filter((e) => e && !e.hidden).sort(inReadingOrder), list = all.slice(0, MAX_ROUND);
   const el = list[0];
   if (!el || app.viewOnly) return;
   const id = el.id;
@@ -97,7 +98,7 @@ app.on('startEstimation', (ids) => {
     m.close();
   } },
   h('p', { class: 'muted' }, T('Alle Teilnehmenden wählen verdeckt eine Karte. Die Werte erscheinen erst beim Aufdecken – so beeinflusst niemand die anderen.')),
-  queue.length ? h('div', {}, h('p', {}, h('b', {}, T`${list.length} Karten nacheinander schätzen`)), h('ol', { class: 'est-queue' }, list.map((c) => h('li', {}, c.title || T('Karte'))))) : h('p', {}, h('b', {}, el.title || T('Karte'))),
+  queue.length ? h('div', {}, h('p', {}, h('b', {}, T`${list.length} Karten nacheinander schätzen`)), all.length > list.length ? h('p', { class: 'muted small' }, T`Ausgewählt sind ${all.length}. Mehr als ${MAX_ROUND} fasst eine Runde nicht, die übrigen schätzt ihr in einer weiteren.`) : null, h('ol', { class: 'est-queue' }, list.map((c) => h('li', {}, c.title || T('Karte'))))) : h('p', {}, h('b', {}, el.title || T('Karte'))),
   h('div', { class: 'label' }, T('Kartendeck')),
   h('div', { class: 'radio-list' }, Object.entries(DECKS).map(([k, d]) => h('label', { class: 'radio-card' },
     h('input', { type: 'radio', name: 'deck', value: k, checked: k === deck, onchange: () => (deck = k) }),
@@ -130,7 +131,10 @@ function renderEstimation() {
     lastEstId = null;
     return;
   }
+  const at = panel.querySelector('.est-people')?.scrollTop || 0;
   keepFocus(panel, () => drawEstimation(est));
+  const people = panel.querySelector('.est-people');
+  if (at && people) people.scrollTop = at;
 }
 
 function drawEstimation(est) {

@@ -1,6 +1,6 @@
 // Prüfungen: Frames und Dateien Prüfenden vorlegen, Entscheidungen sammeln und den Stand sichtbar machen
 import { T, LOCALE } from './i18n.js';
-import { h, api, toast, modal, confirmDialog, ICONS, localDate } from './util.js';
+import { h, api, toast, modal, confirmDialog, ICONS, localDate, limitField } from './util.js';
 import { app, getEl, fitTo, setSelection, scheduleRender, markDirty } from './core.js';
 import { currentSidePanel, renderSidePanel, toggleSidePanel, exportable, exportReviewedPdf } from './ui.js';
 import { avatar } from './avatars.js';
@@ -63,7 +63,7 @@ export async function requestReview(el) {
   // Entscheiden braucht mindestens das Recht zu kommentieren: Wer nur ansehen darf, ist sichtbar, aber nicht wählbar
   const people = (await api(`/api/boards/${app.boardId}/people?roles=1`)).people.filter((p) => !p.guest);
   const boxes = people.map((p) => ({ p, cb: h('input', { type: 'checkbox', value: p.id, disabled: p.role === 'viewer' }) }));
-  const note = h('textarea', { rows: 3, maxlength: 2000 });
+  const note = limitField(h('textarea', { rows: 3 }), 2000);
   const due = h('input', { type: 'date' });
   const locked = h('input', { type: 'checkbox' });
   const err = errorLine();
@@ -98,7 +98,7 @@ export async function requestReview(el) {
 }
 
 function decide(r, decision) {
-  const comment = h('textarea', { rows: 3, maxlength: 2000, required: !!DECIDED[decision].needsNote });
+  const comment = limitField(h('textarea', { rows: 3, required: !!DECIDED[decision].needsNote }), 2000);
   const err = errorLine();
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault();
@@ -114,7 +114,7 @@ function decide(r, decision) {
 }
 
 function restart(r) {
-  const note = h('textarea', { rows: 3, maxlength: 2000 });
+  const note = limitField(h('textarea', { rows: 3 }), 2000);
   // Eine laufende Frist gilt weiter, solange sie niemand ändert; eine verstrichene entfällt
   const due = h('input', { type: 'date', value: r.due && r.due >= localDate() ? r.due : '' });
   const err = errorLine();

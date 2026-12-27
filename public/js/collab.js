@@ -2,7 +2,7 @@
 import { T } from './i18n.js';
 import { applyPatch, equal, idOf } from './merge.js';
 import { textKey } from './text-sync.js';
-import { existing, h, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, otherUser, forgetBoards } from './util.js';
+import { existing, h, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, sessionOver, otherUser, forgetBoards } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
@@ -394,7 +394,7 @@ const NOTE_KEY = 'vibeboard.note';
 
 const archiveNote = (archived) => (archived ? T('Das Board wurde archiviert. Du kannst es weiter ansehen, aber nicht mehr ändern.') : T('Das Board wurde aus dem Archiv zurückgeholt.'));
 
-// Was gerade angefangen ist: Text am Element, Kommentar, Chat, Board-Notizen. Im Inkognito-Modus nichts, davon bleibt im Browser keine Spur.
+// Was gerade angefangen ist: Text am Element, Kommentar, Chat, Board-Notizen, offene Dialoge. Im Inkognito-Modus nichts, davon bleibt im Browser keine Spur.
 function typedNow() {
   if (app.sync.incognito) return '';
   const list = [app.editing?.dirty ? currentEditor().value : '', document.querySelector('.comment-pop textarea')?.value];
@@ -404,7 +404,7 @@ function typedNow() {
 
 function noteForNextLoad(text) {
   try {
-    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: typedNow(), by: String(app.user.id) }));
+    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: typedNow(), by: String(app.user.id), board: app.boardId }));
   } catch {
     /* Speicher gesperrt – dann eben ohne Hinweis */
   }
@@ -414,8 +414,9 @@ function showNoteFromLastLoad() {
   try {
     const raw = sessionStorage.getItem(NOTE_KEY);
     if (!raw) return;
+    const { text, typed, by, board } = JSON.parse(raw);
+    if (board && board !== app.boardId && by === String(app.user.id)) return; // gehört zu einem anderen Board
     sessionStorage.removeItem(NOTE_KEY);
-    const { text, typed, by } = JSON.parse(raw);
     if (by !== String(app.user.id)) return; // Im selben Tab hat sich jemand anderes angemeldet
     toast(text, typed ? 30000 : 8000, typed ? { label: T('Eingabe kopieren'), onClick: () => navigator.clipboard?.writeText(typed) } : undefined);
   } catch {
@@ -671,6 +672,7 @@ function votesToBoard() {
   // Eine Notiz, die mit = beginnt, ist hier Text und keine Formel
   const cells = rows.map((r) => r.map((v) => (String(v).startsWith('=') ? `'${v}` : String(v))));
   placeTable(cells.slice(0, 200), { outcome: true });
+  if (cells.length > 200) return toast(T`Als Tabelle eingefügt: die ersten 199 von ${cells.length - 1} Einträgen. Der CSV-Export enthält alle.`, 7000);
   toast(title ? T`Ergebnis von „${title}“ als Tabelle eingefügt` : T('Ergebnis als Tabelle eingefügt'));
 }
 
@@ -938,10 +940,11 @@ function startPresentation(startId, slides) {
   const from = all.findIndex((f) => f.id === startId);
   if (from >= 0 && all[from].slideOff) startId = (all.slice(from).find((f) => !f.slideOff) || list.at(-1)).id;
   // Dieselbe Regel wie „Alle folgen mir“. Läuft schon eine Präsentation für alle, bleibt nur die eigene.
-  if (app.viewOnly || toolsReserved() || audience) return beginPresentation(startId, list, false);
+  const had = here(list);
+  if (app.viewOnly || toolsReserved() || audience) return beginPresentation(startId, list, false, had);
   const pick = (shared) => {
     m.close();
-    beginPresentation(startId, list, shared);
+    beginPresentation(startId, list, shared, had);
   };
   const m = modal(T('Für alle präsentieren?'), h('div', { class: 'form' },
     h('p', {}, T('Bei „Für alle“ folgen alle Teilnehmenden automatisch deinen Folien. Sie können sich jederzeit selbst umsehen.')),
@@ -950,11 +953,17 @@ function startPresentation(startId, slides) {
       h('button', { type: 'button', class: 'btn primary', onclick: () => pick(true) }, T('Für alle')))));
 }
 
-function beginPresentation(startId, list, shared) {
+// Folien, deren Frame es auf dem Board gibt
+const here = (list) => new Set(list.filter((f) => f.id && getEl(f.id)).map((f) => f.id));
+
+function beginPresentation(startId, all, shared, had) {
+  // Während der Frage „Für alle präsentieren?“ kann ein Frame gelöscht worden sein
+  const list = all.filter((f) => !had.has(f.id) || getEl(f.id));
+  if (!list.length) return toast(T('Der gezeigte Frame wurde gelöscht.'), 5000);
   finishEdit();
   setSelection([]);
   setTool('select');
-  openPresentation({ list, i: Math.max(0, list.findIndex((f) => f.id === startId)), shared, live: false, sent: -1 });
+  openPresentation({ list, i: Math.max(0, list.findIndex((f) => f.id === startId)), shared, live: false, sent: -1, all, had });
 }
 
 // Standardansicht im Fokus (start-view.js): eine einzige Folie, nur für mich und ohne Vollbild. Sie endet, sobald es den Frame für mich nicht mehr gibt
@@ -970,7 +979,7 @@ app.on('render', () => {
 });
 
 function openPresentation(state) {
-  present = state;
+  present = { all: state.list, had: here(state.list), ...state };
   document.body.classList.add('presenting');
   if (!state.focus) document.documentElement.requestFullscreen?.().catch(() => {});
   showSlide();
@@ -986,6 +995,40 @@ const slideRect = () => {
   return s ? (s.id && getEl(s.id)) || s : null;
 };
 
+// Verschiebt, vergrößert oder löscht jemand den gezeigten Frame, zieht der Ausschnitt mit bzw. geht es mit der nächsten Folie weiter
+let slideAt = '', slideLate = false;
+for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => {
+  if (slideLate) scheduleRender();
+  slideLate = false;
+});
+app.on('render', () => {
+  if (!present && !audience?.following) return void (slideAt = '');
+  if (present && !present.focus) {
+    // Gelöschte Frames fallen weg und kommen mit dem Rückgängigmachen wieder
+    const list = present.all.filter((s) => !present.had.has(s.id) || getEl(s.id));
+    if (!list.length) {
+      stopPresentation();
+      return toast(T('Der gezeigte Frame wurde gelöscht.'), 5000);
+    }
+    if (list.length !== present.list.length || list.some((s, i) => s !== present.list[i])) {
+      if (gestureActive()) return void (slideLate = true);
+      const s = present.list[present.i], at = list.indexOf(s);
+      if (at < 0) clearSlideSpot();
+      present.i = at < 0 ? Math.min(present.list.slice(0, present.i).filter((x) => list.includes(x)).length, list.length - 1) : at;
+      present.list = list;
+      present.sent = Infinity; // Die Nummer kann dieselbe sein, die Folie oder ihre Zahl ist eine andere
+      return showSlide(at < 0);
+    }
+  }
+  const f = slideRect();
+  if (!f) return;
+  const now = [f.id, f.x, f.y, f.w, f.h].join(), moved = slideAt && slideAt !== now && slideAt.split(',')[0] === String(f.id);
+  // Zieht man selbst daran, liefe die Ansicht unter dem Zeiger weg: erst nach dem Loslassen
+  if (moved && gestureActive()) return void (slideLate = true);
+  slideAt = now;
+  if (moved) present ? showSlide() : showAudienceSlide();
+});
+
 function positionMask() {
   const f = slideRect();
   if (!f) return;
@@ -995,12 +1038,13 @@ function positionMask() {
 
 app.on('view', positionMask);
 
-function showSlide() {
+// fit: Ausschnitt einpassen. Fällt nur eine andere Folie weg, bleibt er, wie er ist
+function showSlide(fit = true) {
   if (!present) return;
   const f = present.list[present.i];
   const el = getEl(f.id) || f;
   mask.classList.remove('hidden');
-  fitTo({ x: el.x, y: el.y, w: el.w, h: el.h }, { pad: 24, maxZ: 8 });
+  if (fit) fitTo({ x: el.x, y: el.y, w: el.w, h: el.h }, { pad: 24, maxZ: 8 });
   pbar.innerHTML = '';
   append(pbar, present.focus ? [
     h('span', {}, el.title || T('Frame')),
@@ -1101,13 +1145,14 @@ export function presentElement(el) {
     return app.emit('followLink', el.id);
   }
   if (at < 0) return toast(T('Das Ziel liegt auf keiner Folie dieser Präsentation'));
-  const from = present.i;
-  if (at === from) return toast(T('Das Ziel liegt auf dieser Folie'));
+  const from = present.list[present.i];
+  if (at === present.i) return toast(T('Das Ziel liegt auf dieser Folie'));
   present.i = at;
   showSlide();
   toast(T`Folie ${at + 1}`, 6000, { label: T('Zurück'), onClick: () => {
-    if (!present) return;
-    present.i = from;
+    const back = present ? present.list.indexOf(from) : -1;
+    if (back < 0) return; // zu Ende oder inzwischen gelöscht
+    present.i = back;
     showSlide();
   } });
 }
@@ -1497,7 +1542,7 @@ export function initCollab() {
         continue;
       }
       if (op.op === 'tpatch' || op.op === 'tstruct') {
-        applyRemoteTableOp(op);
+        applyRemoteTableOp(op, true);
         continue;
       }
       const srv = op.op === 'upsert' && getEl(op.el.id);
@@ -1755,8 +1800,10 @@ export function initCollab() {
     s.close();
     if (msg.reason === 'idle') return endIdle(app.guest);
     if (msg.reason === 'disabled') {
+      if (!app.guest) return sessionOver();
       forgetBoards();
-      location.href = app.guest ? '/g/beendet' : '/login';
+      s.pause(); // Wer die Rückfrage des Browsers mit „Bleiben“ beantwortet, sieht, dass nichts mehr gespeichert wird
+      location.href = '/g/beendet';
     } else {
       if (msg.reason === 'restored') noteForNextLoad(T('Das Board wurde auf einen früheren Stand zurückgesetzt. Der vorige Stand liegt im Versionsverlauf.'));
       else if (['archived', 'unarchived'].includes(msg.reason)) noteForNextLoad(archiveNote(msg.reason === 'archived'));
@@ -1828,11 +1875,7 @@ export function initCollab() {
       if (!app.recordingWaits?.()) location.href = '/g/beendet'; // Eine fertige Aufnahme lässt sich noch herunterladen
       return true;
     }
-    if (!s.unsaved && !app.recordingWaits?.()) return false;
-    toast(T('Du wurdest abgemeldet. Deine Änderungen warten hier: Melde dich in einem neuen Tab an, danach geht es von selbst weiter.'), 60000, {
-      label: T('Anmelden'),
-      onClick: () => window.open('/login', '_blank', 'noopener'),
-    });
+    sessionOver();
     return true;
   });
   idleHooks.unsaved.push(() => s.unsaved);
@@ -1851,7 +1894,10 @@ export function initCollab() {
       await api(`/api/boards/${app.boardId}`);
     } catch (e) {
       // Wer selbst löscht, ist schon auf dem Weg zur Startseite: Neuladen bräche das ab
-      if ((e.status === 403 || e.status === 404) && !app.deleting) location.reload();
+      if ((e.status === 403 || e.status === 404) && !app.deleting) {
+        if (typedNow()) noteForNextLoad(T('Das Board wurde neu geladen. Was du angefangen hattest, kannst du noch kopieren.'));
+        location.reload();
+      }
     } finally {
       setTimeout(() => (checking = false), 5000);
     }

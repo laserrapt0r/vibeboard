@@ -37,6 +37,7 @@
   - Geändert in 4.15.0: Die Leiste ist beim Start und nach jeder Aktivität voll sichtbar und tritt erst nach 3 Sekunden Ruhe zurück, nicht bei Fokus und nicht auf Touch-Geräten. Auf der ersten Folie ist Zurück, auf der letzten Weiter deaktiviert.
   - Geändert in 4.15.0: Ohne Frames fragt ein Dialog nach „Frame anlegen“ (Werkzeug) oder „Ganzes Board zeigen“ (eine Ansicht). Wer nur ansehen darf, sieht nur die Ansicht.
   - Geändert in 4.16.0: Beim Start fragt ein Dialog „Für alle präsentieren?“, siehe [REQ-MOD-012](#req-mod-012-präsentieren-für-alle). Wer die Rolle dafür nicht hat, präsentiert ohne Frage nur für sich.
+  - Geändert in 4.56.7: Verschiebt oder vergrößert jemand den gezeigten Frame, zieht der Ausschnitt mit. Wird er gelöscht, folgt die nächste Folie; war es die einzige, endet die Präsentation mit einem Hinweis.
 
 ### REQ-MOD-004 Schätzrunde
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -54,6 +55,7 @@
   - Geändert in 4.55.5: Schätzen andere, bleibt der Tastaturfokus, wo er ist.
   - Geändert in 4.56.5: Sind die Werkzeuge der Moderation vorbehalten, sehen andere keine Knöpfe zum Aufdecken, Übernehmen und Schließen.
   - Geändert in 4.56.6: Ein Doppelklick oder zwei fast gleichzeitige Klicks auf „Nächste Karte“ oder „übernehmen“ überspringen keine Karte. Auch eine Auswahl wird in Leserichtung geschätzt, nicht in der Reihenfolge des Anklickens.
+  - Geändert in 4.56.7: Sind mehr als 201 Karten gewählt, nennt der Startdialog die Grenze. Das Panel lässt sich in niedrigen Fenstern und mit vielen Personen rollen.
 
 ### REQ-MOD-005 Moderationsrechte im Workshop
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -111,6 +113,7 @@
 - **Akzeptanzkriterien:**
   - Glücksrad (eine Person) und Redereihenfolge (alle gemischt) aus einer Namensliste (vorbelegt mit den Anwesenden). Der Zufall entsteht auf dem Server, alle sehen dasselbe Ergebnis.
   - Bei „Bewegung reduzieren“ entfällt die Animation.
+  - Geändert in 4.56.7: Bis zu 500 Namen, längere Listen lehnt der Dialog mit einer Meldung ab. Das Rad läuft unabhängig von der Zahl der Namen gleich lang.
 
 ### REQ-MOD-010 Verborgene Bereiche
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt

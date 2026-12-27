@@ -441,6 +441,9 @@ async function leaving({ admin, check, make, db, ownBoard }) {
   // Unter Aufbewahrung: Auch die ersetzte Entscheidung und der ersetzte Hinweis bleiben zurück, erneutes Vorlegen sichert nichts doppelt
   const hold = await admin.json('POST', '/api/admin/holds', { label: 'Prüfung', boardId: id });
   const kept = async () => (await db.query(`SELECT meta::text AS m FROM legal_archive WHERE board_id = $1 AND kind = 'review' ORDER BY id`, [id])).rows.map((r) => r.m);
+  // Zu Langes wird abgelehnt, nicht still gekürzt
+  const status = (who, path, body) => who.json('POST', `${url}/reviews${path}`, body).then(() => 200, (e) => e.message);
+  for (const [who, path, body] of [[goes, `/${ids.f}/decision`, { decision: 'rejected', comment: 'x'.repeat(2001) }], [p, `/${ids.g}/restart`, { note: 'x'.repeat(2001) }]]) check(/zu lang/.test(await status(who, path, body)), `Prüfung: zu langer Text angenommen (${path})`);
   await decide(goes, 'f', 'rejected', 'erster Grund');
   await decide(goes, 'f', 'approved');
   await decide(goes, 'f', 'rejected', 'zweiter Grund');

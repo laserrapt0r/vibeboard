@@ -2,7 +2,7 @@
 // wird kurz nach dem Tippen auf Grundlage des letzten bekannten Standes (rev). Hat inzwischen jemand anderes gespeichert, holt der Browser
 // dessen Text und überträgt die eigenen Schritte darauf (note-state.js).
 import { T, LOCALE } from './i18n.js';
-import { h, api, modal, toast, ICONS } from './util.js';
+import { h, api, modal, toast, ICONS, idleHooks } from './util.js';
 import { app, selectedEls } from './core.js';
 import { currentSidePanel, elementLabel, showSidePanel } from './ui.js';
 import { setupRichField, runStyle, EditHistory } from './rich-field.js';
@@ -311,6 +311,7 @@ app.on('loaded', () => {
   if (greeted && note.rev >= 0) (open() || note.dirty ? load() : (wanted = true));
   greeted = true;
 });
+idleHooks.unsaved.push(() => note.dirty);
 addEventListener('beforeunload', (e) => {
   if (!note.dirty) return;
   put(); // sendet nur, wenn gerade geschrieben werden darf

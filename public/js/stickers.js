@@ -1,7 +1,7 @@
 // Interaktive Sticker (wechseln beim Anklicken zwischen festen Zuständen) und Notizstapel
 import { T } from './i18n.js';
 import { h, modal, toast, confirmDialog } from './util.js';
-import { app, getEl, act, updateEl, takeNote, isLocked } from './core.js';
+import { app, getEl, act, updateEl, takeNote, isLocked, refuseEdit } from './core.js';
 import { closePop } from './ui.js';
 import { stickerStates } from './render.js';
 import { isFacilitator } from './moderation.js';
@@ -63,7 +63,7 @@ function openStates(el) {
     const list = [...new Set(states)];
     if (list.length < 2 || list.length > 6 || list.some((s) => s.length > 16)) return toast(T('Gib zwei bis sechs verschiedene Zeichen an, getrennt durch Leerzeichen'));
     const cur = getEl(el.id);
-    if (!cur) return m.close();
+    if (refuseEdit(cur)) return;
     act(() => updateEl(el.id, { states: list, char: list.includes(cur.char) ? cur.char : list[0], tapAll: all.checked || undefined }));
     m.close();
     toast(T('Ein Klick auf den Sticker schaltet jetzt weiter'), 3000);
