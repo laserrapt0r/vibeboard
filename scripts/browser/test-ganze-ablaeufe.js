@@ -165,6 +165,9 @@ const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...documen
 
   console.log('=== Team');
   const team = (await api(A, 'POST', '/api/teams', { name: 'Ablauf ' + Date.now() })).body.id;
+  // Einladungslinks sind ab Werk aus
+  const teamLinks = (on) => api(A, 'PUT', '/api/admin/settings', { collab: { teamLinks: on } });
+  await teamLinks(true);
   await A.goto(BASE + '/', { waitUntil: 'load' });
   await until(A, 'Team in der Seitenleiste', (c, team) => document.querySelector(`[data-focus="nav:team:${team}"]`), team);
   await press(A, `[data-focus="nav:team:${team}"]`);
@@ -182,6 +185,7 @@ const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...documen
   ok(await A.evaluate(() => document.querySelector('.modal form.invite select').value === 'external' && !document.querySelector('.modal form.invite input[type=email]').value), 'Die gewählte Rolle bleibt, die Adresse ist leer');
   ok(await A.evaluate((link) => document.querySelector('.team-link-url')?.value === link, link), 'Der Einladungslink bleibt stehen');
   await api(A, 'DELETE', `/api/teams/${team}`);
+  await teamLinks(false);
 
   ok(!errs.length, 'Keine Seitenfehler', errs);
   await b.close();
