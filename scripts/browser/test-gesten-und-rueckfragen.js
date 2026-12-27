@@ -144,10 +144,16 @@ const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...documen
   }), 'Eine neben der Fläche abgelegte Datei ersetzt die Seite nicht');
 
   console.log('=== Angefangener Kommentar');
+  // Das Fenster baut sich kurz nach dem Öffnen noch einmal auf (gefolgt oder nicht): erst dann klicken
+  const openComment = async () => {
+    await core(A, (c) => c.app.emit('openComment', 'k1'));
+    await until(A, 'Kommentarfenster offen', () => !!document.querySelector('.comment-pop textarea') && !!document.querySelector('.comment-follow'));
+    await wait(400);
+    await A.evaluate(() => document.querySelector('.comment-pop textarea').focus());
+  };
   await core(A, (c) => c.app.sync.op({ op: 'comment', action: 'add', id: 'k1', x: 500, y: 200, text: 'Frage' }));
   await until(A, 'Kommentar da', (c) => c.getEl('k1')?.thread?.length === 1);
-  await core(A, (c) => c.app.emit('openComment', 'k1'));
-  await A.click('.comment-pop textarea');
+  await openComment();
   await A.keyboard.type('Halber Satz');
   await A.keyboard.press('Escape');
   await until(A, 'Esc schließt und sagt, dass das Angefangene bleibt', () => !document.querySelector('.comment-pop') && document.getElementById('toast').textContent.includes('angefangener Kommentar'));
@@ -160,8 +166,7 @@ const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...documen
     document.querySelector('.comment-pop .icon-btn[aria-label="Schließen"]').click();
   });
 
-  await core(A, (c) => c.app.emit('openComment', 'k1'));
-  await A.click('.comment-pop textarea');
+  await openComment();
   await A.keyboard.type('Noch nicht fertig');
   await A.keyboard.press('Escape');
   await core(A, (c) => c.applyRemoteOp({ op: 'delete', id: 'k1' }));

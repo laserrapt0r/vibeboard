@@ -122,7 +122,7 @@
   - Geändert in 4.16.0: Strg+Umschalt+Pfeil hoch und runter legen die Auswahl ganz nach vorn und ganz nach hinten, auch auf deutscher Tastatur.
   - Geändert in 4.16.0: Die Kontextleiste bleibt beim Tippen sichtbar, siehe [REQ-EDIT-020](#req-edit-020-formatieren-beim-tippen).
   - Geändert in 4.20.0: Die Suche hat Optionen (Groß-/Kleinschreibung, ganze Wörter, Elementart), findet Bildbeschreibungen und ersetzt Text, siehe REQ-EDIT-023. Einzeltasten-Kürzel lassen sich abschalten, siehe REQ-EDIT-025.
-  - Geändert in 4.56.5: Je Druck auf Esc endet eine Stufe: erst Werkzeug oder Auswahl, dann das Panel; steht der Fokus im Panel, zuerst dieses.
+  - Geändert in 4.56.5: Je Druck auf Esc endet eine Stufe: erst Präsentation, Folgen oder Wiedergabe, dann Werkzeug oder Auswahl, dann das Panel; steht der Fokus im Panel, zuerst dieses.
 
 ### REQ-EDIT-009 Automatisches Layout und Swimlanes
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

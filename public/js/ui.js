@@ -63,7 +63,10 @@ import { IMAGE_ACCEPT, isImageFile } from './image-read.js';
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !sidePanel || document.querySelector('.modal-back') || app.editing) return;
   // Je Druck eine Stufe: zuerst, was auf der Fläche gerade gilt, danach das Panel. Steht der Fokus im Panel, ist das Panel gemeint.
-  const onBoard = app.brushing || app.sel.size || app.tool !== 'select' || document.body.classList.contains('presenting');
+  // Vor beidem kommt, was gerade abläuft: Präsentation, Folgen, Wiedergabe. In einem Eingabefeld gehört die Taste dem Feld.
+  if (!e.target.closest?.('input, textarea, select, [contenteditable]')) app.emit('key', e);
+  if (e.defaultPrevented) return e.stopPropagation();
+  const onBoard = app.brushing || app.sel.size || app.tool !== 'select';
   if (onBoard && !side.contains(document.activeElement)) return;
   e.stopPropagation();
   const kind = sidePanel;

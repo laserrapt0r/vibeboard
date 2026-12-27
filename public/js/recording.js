@@ -507,7 +507,9 @@ function stopPlayer() {
 }
 
 app.on('key', (e) => {
-  if (e.key === 'Escape' && player && !app.editing) stopPlayer();
+  if (e.key !== 'Escape' || !player || app.editing) return;
+  e.preventDefault();
+  stopPlayer();
 });
 
 /* ================================================================== */
