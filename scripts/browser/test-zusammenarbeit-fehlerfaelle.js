@@ -179,8 +179,13 @@ const net = (p, rule = null) => p.evaluate((rule) => {
   await until(B, 'Kommentar da', (c) => c.getEl('k1')?.thread?.length === 1);
   await B.bringToFront();
   await core(B, (c) => c.app.emit('openComment', 'k1'));
-  await B.waitForSelector('.comment-pop textarea');
-  await B.type('.comment-pop textarea', 'Ein halber Satz');
+  // Das Fenster zeichnet sich nach dem Öffnen noch einmal neu: Ein vorher gesuchtes Feld gäbe es dann nicht mehr. Hat es den Fokus, behält es ihn
+  await until(B, 'Eingabefeld bereit', () => {
+    const t = document.querySelector('.comment-pop textarea');
+    t?.focus();
+    return !!t && document.activeElement === t;
+  });
+  await B.keyboard.type('Ein halber Satz');
   ok((await B.$eval('.comment-pop textarea', (x) => x.value)) === 'Ein halber Satz', 'Entwurf steht im Feld');
   // Auch ein abgelehnter Beitrag an einem anderen Kommentar gehört zu dem, was nach dem Neuladen kopierbar bleibt
   ok(await core(B, (c) => {

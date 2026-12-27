@@ -610,7 +610,8 @@ const template = (p, id) =>
   await wait(800);
   const pop = () => A.evaluate(() => document.querySelector('.comment-pop')?.textContent || '');
   ok((await pop()).includes('Erster'), 'Kommentar offen', await pop());
-  await A.type('.comment-pop textarea', 'Mein Entwurf');
+  await A.evaluate(() => document.querySelector('.comment-pop textarea').focus());
+  await A.keyboard.type('Mein Entwurf');
   await B.bringToFront();
   await core(B, (c, id) => c.act(() => c.deleteEl(id)), cid);
   await wait(1000);

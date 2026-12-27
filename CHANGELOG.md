@@ -8,6 +8,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 ### Behoben
 - **Neuladen nach geänderter Rolle oder Archivierung:** Auch Text, der schon in einem Dialog zum Kopieren stand, ist danach noch da, solange er nicht kopiert ist.
+- **Firefox:** Umschalt+F10 und die Menütaste öffnen nicht mehr zusätzlich das Menü des Browsers.
+- **Tastenkürzel:** Die Übersicht nennt Strg+Bild↑ / Bild↓ nicht mehr, weil Browser damit den Tab wechseln. Ganz nach vorn und hinten geht es mit Strg+Umschalt+↑ / ↓.
 
 ## [4.56.8] – 2026-12-27
 

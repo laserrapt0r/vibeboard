@@ -124,6 +124,7 @@
   - Geändert in 4.16.0: Die Kontextleiste bleibt beim Tippen sichtbar, siehe [REQ-EDIT-020](#req-edit-020-formatieren-beim-tippen).
   - Geändert in 4.20.0: Die Suche hat Optionen (Groß-/Kleinschreibung, ganze Wörter, Elementart), findet Bildbeschreibungen und ersetzt Text, siehe REQ-EDIT-023. Einzeltasten-Kürzel lassen sich abschalten, siehe REQ-EDIT-025.
   - Geändert in 4.56.5: Je Druck auf Esc endet eine Stufe: erst Präsentation, Folgen oder Wiedergabe, dann Werkzeug oder Auswahl, dann das Panel; steht der Fokus im Panel, zuerst dieses.
+  - Geändert in 4.56.9: Umschalt+F10 und die Menütaste öffnen in Firefox nicht mehr zusätzlich das Menü des Browsers.
 
 ### REQ-EDIT-009 Automatisches Layout und Swimlanes
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -320,6 +321,7 @@
   - Mehrere gewählte Elemente behalten ihre Reihenfolge untereinander. Gesperrte Elemente bleiben, wo sie sind.
   - Geändert wird nur `z` der gewählten Elemente, als ein Schritt, der sich rückgängig machen lässt. Frames, Themengruppen und
     Inhalte bleiben in ihren Schichten; eine Vorlagenfläche, die vor einen Inhalt gelegt wird, zählt danach als Inhalt.
+  - Geändert in 4.56.9: Die Übersicht der Tastenkürzel nennt Strg+Bild↑ / Bild↓ nicht mehr, weil Browser damit den Tab wechseln.
 
 ### REQ-EDIT-028 Eigene Farben und Pipette
 - **Seit:** 4.21.0 · **Priorität:** Kann · **Status:** umgesetzt
