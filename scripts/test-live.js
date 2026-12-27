@@ -188,6 +188,7 @@ async function open(port, b, user, raw) {
         }
         // Import: auch mit doppelten, fehlenden und ungültigen Kennungen
         const ok = png(`Import ${kind}`), stored = async (elements) => {
+          await boards.flushAll(); // Frühere Boards speichern bis zu einer Sekunde später
           fake.saved.clear();
           const r = await request(port, 'POST', '/api/boards', anna, { name: 'Import', elements }).done;
           assert.strictEqual(r.status, 201, JSON.stringify(r));

@@ -3400,10 +3400,20 @@ stage.addEventListener('contextmenu', (e) => {
 });
 
 // Menütaste oder Umschalt+F10: dasselbe Menü an der Auswahl, sonst in der Mitte der Fläche
+let menuKey = 0; // Bis dahin gehört das Menü des Browsers zu dieser Taste. Firefox öffnet es sonst zusätzlich, auch nach preventDefault
+window.addEventListener('contextmenu', (e) => {
+  if (!e.isTrusted || e.button === 2 || performance.now() > menuKey) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+window.addEventListener('keyup', (e) => {
+  if (menuKey === Infinity && ['ContextMenu', 'F10'].includes(e.key)) menuKey = performance.now() + 300;
+}, true);
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
   if (app.editing || e.target.closest?.('input, textarea, select, .modal-back, .popover')) return;
   e.preventDefault();
+  menuKey = Infinity;
   const id = [...app.sel][0];
   const g = id && stage.querySelector(`g[data-id="${CSS.escape(id)}"]`);
   const r = (g || stage).getBoundingClientRect();

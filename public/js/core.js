@@ -2412,6 +2412,7 @@ function tooLong(now, next) {
 
 // Mehr als ein paar Zeichen tippt niemand gern noch einmal: zum Kopieren zeigen
 // why: 'long', 'odd', 'refused', 'gone' oder ein eigener Satz, warum der Text hier steht
+const offers = new Map(); // offene Dialoge → Text
 export function offerLost(lost, why = 'long', onClose) {
   const title = !['long', 'odd', 'refused'].includes(why) ? T('Dein Text zum Kopieren') : T('Nicht übernommener Text');
   const area = h('textarea', { rows: 8, readonly: true, class: 'lost-text', 'aria-label': title, onfocus: () => area.select() }, lost);
@@ -2421,8 +2422,16 @@ export function offerLost(lost, why = 'long', onClose) {
         : why === 'gone' ? T('Die Stelle, an der du geschrieben hast, ist nicht mehr zu sehen. Kopiere hier, was du behalten möchtest.')
           : why === 'long' ? T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.') : why), area,
     h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.leave() }, T('Schließen')),
-      h('button', { type: 'button', class: 'btn primary', onclick: async () => (await copyText(lost)) && m.keep() }, T('Kopieren')))), T('Den Text gibt es danach nicht mehr.'), onClose);
+      h('button', { type: 'button', class: 'btn primary', onclick: async () => (await copyText(lost)) && m.keep() }, T('Kopieren')))), T('Den Text gibt es danach nicht mehr.'), () => {
+    offers.delete(m);
+    onClose?.();
+  });
+  offers.set(m, lost);
 }
+// Lädt die Seite von selbst neu, steht nicht Kopiertes danach wieder da
+app.on('drafts', (list) => {
+  for (const [m, text] of offers) if (!m.kept()) list.push(text);
+});
 
 // Der Server lehnt ab, wenn andere gleichzeitig geschrieben haben und es zusammen zu viel wird, wenn sich ein Zeichen nicht speichern lässt und wenn das Element
 // inzwischen gesperrt ist

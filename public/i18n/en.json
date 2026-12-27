@@ -4877,7 +4877,7 @@
 "Frame {0}": "Frame {0}",
 "1 Folie exportiert": "1 slide exported",
 "{0}: Ø {1} (1 Stimme)": "{0}: avg. {1} (1 vote)",
-"Strg+] / [ oder Strg+Bild↑ / Bild↓": "Ctrl+] / [ or Ctrl+PgUp / PgDn",
+"Strg+] / [": "Ctrl+] / [",
 "Ganz nach vorn / ganz nach hinten": "Bring to front / send to back",
 "Dieses Element wurde gelöscht. Deine Eingabe hat es wiederhergestellt.": "This element was deleted. Your input restored it.",
 "Dieses Element ist nicht mehr verfügbar: Jemand hat es gelöscht oder verborgen": "This element is no longer available: someone deleted or hid it",

@@ -1019,7 +1019,7 @@ export function onceDialog(title, content, warning, onClose) {
   const keep = () => (kept = true);
   m.box.addEventListener('copy', keep);
   // leave: schließen wie über das Kreuz, also mit der Rückfrage
-  return { ...m, keep, leave: () => mayClose() && m.close() };
+  return { ...m, keep, kept: () => kept, leave: () => mayClose() && m.close() };
 }
 
 // Ohne sichere Verbindung fehlt navigator.clipboard, der alte Weg über ein Textfeld geht dort noch
