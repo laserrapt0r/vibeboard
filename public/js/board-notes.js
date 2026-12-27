@@ -5,7 +5,7 @@ import { T, LOCALE } from './i18n.js';
 import { h, api, modal, toast, ICONS, idleHooks } from './util.js';
 import { app, selectedEls } from './core.js';
 import { currentSidePanel, elementLabel, showSidePanel } from './ui.js';
-import { setupRichField, runStyle, EditHistory } from './rich-field.js';
+import { setupRichField, holdsClipboard, runStyle, EditHistory } from './rich-field.js';
 import { runsFromClipboard } from './paste-format.js';
 import { safeLink } from './render.js';
 import { NoteState } from './note-state.js';
@@ -85,7 +85,8 @@ field.addEventListener('keydown', (e) => {
 });
 // Formatierung aus der Zwischenablage kommt mit, den Text allein fügt das Feld selbst ein
 field.addEventListener('paste', (e) => {
-  if (document.activeElement !== field) return; // Firefox meldet es auch dem verlassenen Feld
+  if (!holdsClipboard(field)) return;
+  field.focus({ preventScroll: true });
   const text = e.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
   const runs = text ? runsFromClipboard(e.clipboardData, text) : [];
   if (!runs.length) return;

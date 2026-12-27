@@ -3137,6 +3137,12 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     send(b, lead, { op: 'retro', action: 'step', step: 2 }, { op: 'discussion', action: 'stop' });
     send(b, lead, { op: 'delete', id: 't1' }, { op: 'retro', action: 'step', step: 1 }, start);
     assert.deepStrictEqual(at(), [1, 't2'], 'Thema gelöscht: das nächste offene');
+    // Die Besprechung bleibt offen, eine neue Retro beginnt und schließt sie erst dann: Deren Stand gilt nicht
+    b.session.discussion.startedAt -= 1000;
+    send(b, lead, { op: 'retro', action: 'stop' }, { op: 'retro', action: 'start', steps: ['vote', 'discuss'] }, { op: 'discussion', action: 'stop' });
+    assert.ok(b.session.retro.active && !b.session.retro.talk);
+    send(b, lead, { op: 'retro', action: 'step', step: 1 }, start);
+    assert.deepStrictEqual(at(), [0, ''], 'neue Retro nach offener Besprechung');
     talk('stop');
     // Nachzügler ändern die Reihenfolge: weiter beim offenen Thema mit den meisten Stimmen. Ein zweiter Klick hakt nicht auch das nächste ab.
     {

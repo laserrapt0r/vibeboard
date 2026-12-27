@@ -1047,7 +1047,8 @@ app.on('render', () => {
   // Zieht man selbst daran, liefe die Ansicht unter dem Zeiger weg: erst nach dem Loslassen
   if (moved && gestureActive()) return void (slideLate = true);
   slideAt = now;
-  if (moved) present ? showSlide() : showAudienceSlide();
+  // Nur nachführen: Ein ersetzter Knopf der Leiste verlöre den Klick, während jemand am Frame zieht
+  if (moved) present ? fitSlide(f) : showAudienceSlide();
 });
 
 function positionMask() {
@@ -1059,13 +1060,15 @@ function positionMask() {
 
 app.on('view', positionMask);
 
+const fitSlide = ({ x, y, w, h }) => fitTo({ x, y, w, h }, { pad: 24, maxZ: 8 });
+
 // fit: Ausschnitt einpassen. Fällt nur eine andere Folie weg, bleibt er, wie er ist
 function showSlide(fit = true) {
   if (!present) return;
   const f = present.list[present.i];
   const el = getEl(f.id) || f;
   mask.classList.remove('hidden');
-  if (fit) fitTo({ x: el.x, y: el.y, w: el.w, h: el.h }, { pad: 24, maxZ: 8 });
+  if (fit) fitSlide(el);
   pbar.innerHTML = '';
   append(pbar, present.focus ? [
     h('span', {}, el.title || T('Frame')),

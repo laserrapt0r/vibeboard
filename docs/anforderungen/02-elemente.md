@@ -642,6 +642,7 @@
   - An etwas, das die Person nicht sehen darf, haftet kein Punkt. Der Server streicht den Bezug, ohne zu verraten, ob es das Ziel gibt.
   - Punkte sind nicht anonym, darauf weist ein Hinweis hin. Für verdeckte Stimmen gibt es Abstimmungen (REQ-MOD-002) und die Zustimmungsskala.
   - Geändert in 4.56.11: Punkte haften auch in Kopien über einen Vorlagenlink, in Bereichsvorlagen, Vorlagenpaketen und nach dem Lösen einer synchronisierten Kopie. Kam das Element nicht mit, liegen sie dort lose.
+  - Geändert in 4.56.12: Mehrere mit Enter gesetzte Punkte haften jeweils an ihrer eigenen Stelle und behalten ihren Abstand, wenn das Element bewegt wird.
 
 ### REQ-ELEM-049 Ton und Video auf dem Board
 - **Seit:** 4.47.0 · **Priorität:** Soll · **Status:** umgesetzt

@@ -10,7 +10,8 @@ import { cutOut, cropped, trimImage, canRedraw } from './images.js';
 /* ---------------- Automatisch anordnen ---------------- */
 
 // Knoten in eingeklappten Ästen ordnen sich nicht mit ein: Sie wandern mit ihrem eingeklappten Knoten
-const isNode = (e) => !['connector', 'frame', 'comment', 'pen'].includes(e.type) && !e.hidden && !isFolded(e.id);
+// und Klebepunkte mit dem Element, auf dem sie sitzen
+const isNode = (e) => !(e.glue && getEl(e.anchor?.id)) && !['connector', 'frame', 'comment', 'pen'].includes(e.type) && !e.hidden && !isFolded(e.id);
 const connectors = () => [...app.els.values()].filter((e) => e.type === 'connector' && e.from.id && e.to.id);
 
 const mayHold = (e) => e.type === 'shape' && !e.groupId && !e.rotation && !isLocked(e);

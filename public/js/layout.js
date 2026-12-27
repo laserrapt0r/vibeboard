@@ -167,19 +167,25 @@ export function nested(nodes, edges, mode, preferred = () => false) {
     b.y += dy;
     for (const k of kids.get(id) || []) shift(k.id, dx, dy);
   };
+  // Rahmen um alles Gewählte: Ist darin nichts verbunden, ordnet sich trotzdem sein Inhalt, sonst geschähe gar nichts
+  let sole = null;
+  while (mode !== 'tree' && kids.get(sole).length === 1 && kids.has(kids.get(sole)[0].id)) sole = kids.get(sole)[0].id;
   const solve = (scope) => {
     let grown = false;
     for (const k of kids.get(scope)) if (kids.has(k.id)) grown = solve(k.id) || grown;
     const links = linksIn.get(scope) || [];
     const list = kids.get(scope).map((n) => ({ id: n.id, ...box.get(n.id) }));
-    if (scope !== null && (list.length < 2 || (!links.length && !grown))) return false;
+    if (scope !== null && (list.length < 2 || (!links.length && !grown && scope !== sole))) return false;
     if (scope === null && mode === 'tree' && !links.length) return true; // Die Mindmap liegt in einem Rahmen, Loses daneben bleibt liegen
     const before = hull(kids.get(scope));
     let to = null;
     if (treeIn(scope) && links.length) {
       const heads = new Set(links.map((e) => e.to));
       to = tree(list, links, (list.find((n) => preferred(n.id) && !heads.has(n.id)) || list.find((n) => !heads.has(n.id)) || list[0]).id);
-      if (scope !== null && to.size < list.length) to = null; // Loses im Rahmen läge sonst unter den Ästen
+      if (scope !== null && to.size < list.length) {
+        if (links.some((e) => !to.has(e.from))) to = null; // eine zweite Mindmap daneben: alles in Ebenen
+        else aside(list, to);
+      }
     }
     to ||= layered(list, links, mode === 'tree' ? 'LR' : mode);
     for (const [id, p] of to) shift(id, p.x - box.get(id).x, p.y - box.get(id).y);
@@ -196,6 +202,18 @@ export function nested(nodes, edges, mode, preferred = () => false) {
   };
   solve(null);
   return box;
+}
+
+// Was nicht zur Mindmap gehört (Titel, Loses), liegt danach darüber oder darunter statt unter den Ästen. Untereinander behält es seine Lage.
+function aside(list, to) {
+  const was = hull(list.filter((n) => to.has(n.id))), now = hull(list.filter((n) => to.has(n.id)).map((n) => ({ ...n, ...to.get(n.id) })));
+  const rest = list.filter((n) => !to.has(n.id)), above = (n) => n.y + n.h / 2 < was.y + was.h / 2;
+  for (const part of [rest.filter(above), rest.filter((n) => !above(n))]) {
+    if (!part.length) continue;
+    const b = hull(part), dx = now.x + now.w / 2 - was.x - was.w / 2;
+    const dy = above(part[0]) ? Math.min(0, now.y - GAP_NODE - b.y - b.h) : Math.max(0, now.y + now.h + GAP_NODE - b.y);
+    for (const n of part) to.set(n.id, { x: n.x + dx, y: n.y + dy });
+  }
 }
 
 /** Baum um eine Wurzel, die direkten Kinder bleiben auf ihrer Seite (Mindmap). */
