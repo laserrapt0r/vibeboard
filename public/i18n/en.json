@@ -2069,7 +2069,7 @@
 "Die Registrierung ist derzeit geschlossen.": "Registration is currently closed.",
 "Die Registrierung ist erst möglich, wenn ein Administrator den E-Mail-Versand eingerichtet hat.": "Registration is only possible once an administrator has set up email delivery.",
 "Die Registrierung ist geschlossen. Neue Konten kann nur ein Administrator anlegen.": "Registration is closed. Only an administrator can create new accounts.",
-"Die Tabelle wurde inzwischen von anderen geändert: Ihre Struktur bleibt, damit nichts verloren geht": "The table has since been changed by others: its structure stays so that nothing is lost",
+"Die Tabelle wurde inzwischen von anderen geändert: Sie bleibt, wie sie ist, damit nichts verloren geht.": "The table has since been changed by others: it stays as it is so that nothing is lost.",
 "Die Themen werden in der Reihenfolge der Stimmen besprochen.": "The topics are discussed in order of votes.",
 "Die Tonspur hat ein unbekanntes Format.": "The audio track has an unknown format.",
 "Die Tonspur ist beschädigt oder hat ein falsches Format.": "The audio track is corrupted or has the wrong format.",
@@ -7247,5 +7247,7 @@
 "SCIM-Token erzeugt": "SCIM token created",
 "Konto durch externe Anmeldung angelegt": "Account created by external sign-in",
 "Bilder dürfen höchstens 10 MB groß sein.": "Images may be at most 10 MB.",
-"Das Bild liegt nicht auf dem Board: Das Bearbeiten ist gerade gesperrt.": "The image is not on the board: editing is currently locked."
+"Das Bild liegt nicht auf dem Board: Das Bearbeiten ist gerade gesperrt.": "The image is not on the board: editing is currently locked.",
+"Boards heruntergeladen": "Boards downloaded",
+"Die Dateien enthalten alle Elemente, die du siehst, aber nicht:": "The files contain all elements that you can see, but not:"
 }

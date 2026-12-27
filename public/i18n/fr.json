@@ -2069,7 +2069,7 @@
 "Die Registrierung ist derzeit geschlossen.": "L'inscription est actuellement fermée.",
 "Die Registrierung ist erst möglich, wenn ein Administrator den E-Mail-Versand eingerichtet hat.": "L'inscription n'est possible que lorsqu'un administrateur a configuré l'envoi d'e-mails.",
 "Die Registrierung ist geschlossen. Neue Konten kann nur ein Administrator anlegen.": "L'inscription est fermée. Seul un administrateur peut créer de nouveaux comptes.",
-"Die Tabelle wurde inzwischen von anderen geändert: Ihre Struktur bleibt, damit nichts verloren geht": "Le tableau a été modifié par d'autres personnes : sa structure reste en place pour ne rien perdre",
+"Die Tabelle wurde inzwischen von anderen geändert: Sie bleibt, wie sie ist, damit nichts verloren geht.": "Le tableau a été modifié par d'autres personnes : il reste tel quel pour ne rien perdre.",
 "Die Themen werden in der Reihenfolge der Stimmen besprochen.": "Les thèmes sont discutés dans l'ordre des voix.",
 "Die Tonspur hat ein unbekanntes Format.": "La piste audio a un format inconnu.",
 "Die Tonspur ist beschädigt oder hat ein falsches Format.": "La piste audio est endommagée ou a un format incorrect.",
@@ -7247,5 +7247,7 @@
 "SCIM-Token erzeugt": "Jeton SCIM créé",
 "Konto durch externe Anmeldung angelegt": "Compte créé par connexion externe",
 "Bilder dürfen höchstens 10 MB groß sein.": "Les images ne doivent pas dépasser 10 Mo.",
-"Das Bild liegt nicht auf dem Board: Das Bearbeiten ist gerade gesperrt.": "L’image n’est pas sur le tableau : la modification est actuellement verrouillée."
+"Das Bild liegt nicht auf dem Board: Das Bearbeiten ist gerade gesperrt.": "L’image n’est pas sur le tableau : la modification est actuellement verrouillée.",
+"Boards heruntergeladen": "Tableaux téléchargés",
+"Die Dateien enthalten alle Elemente, die du siehst, aber nicht:": "Les fichiers contiennent tous les éléments que vous voyez, mais pas :"
 }

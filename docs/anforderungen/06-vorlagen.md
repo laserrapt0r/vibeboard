@@ -62,6 +62,7 @@
   - Geändert in 4.55.3: Die Übersicht liest nur Angaben zu den Vorlagen, nicht ihren Inhalt.
   - Geändert in 4.55.4: Verweise auf das Herkunfts-Board bleiben ebenfalls weg, etwa die Kennungen synchronisierter Kopien, von Dokumenten und Dateien. Der Text von Dokumenten kommt weiterhin mit. Aus bestehenden Vorlagen entfallen sie beim Lesen.
   - Geändert in 4.56.2: Eine Vorlage enthält höchstens 5.000 Elemente. Größeres wird mit einer Meldung abgelehnt, nicht gekürzt. Elemente, die der Server nicht annimmt, nennt der Browser mit ihrer Zahl.
+  - Geändert in 4.56.11: Eine Linie zu einem Dateianhang behält dort ein freies Ende. Linien zu privaten Elementen kommen nicht mit, denn ihre Beschriftung gehört zu deren Inhalt.
 
 ### REQ-TPL-008 Zentrale Vorlagen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

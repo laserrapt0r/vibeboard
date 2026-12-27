@@ -3,7 +3,7 @@
 import { TEMPLATE_LANGS } from './gallery.js';
 import { T, LOCALE } from './i18n.js';
 import { h, api, ICONS, toast, modal, colorName, listFits } from './util.js';
-import { app, getEl, act, updateEl, rerenderAll, collectForCopy, $ } from './core.js';
+import { app, getEl, act, updateEl, rerenderAll, collectForCopy, freeLooseEnds, $ } from './core.js';
 import { signIcon, popover, closePop, showSidePanel, toggleSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
 import { REACTIONS, REACT_TYPES, cardTags } from './render.js';
 import { bringDocs } from './doc-copy.js';
@@ -199,7 +199,13 @@ app.on('ctxItems', (items, sel, { locked, one }) => {
 
 app.on('saveTemplate', async (selectionOnly) => {
   const els = selectionOnly ? collectForCopy([...app.sel]) : [...app.els.values()];
-  const usable = els.filter((e) => !e.hidden && !e.priv && !['comment', 'file'].includes(e.type));
+  const fit = els.filter((e) => !e.hidden && !e.priv && !['comment', 'file'].includes(e.type)), kept = new Set(fit.map((e) => e.id));
+  // Eine Linie zu einem Dateianhang behält dort ein freies Ende. Eine zu Privatem bleibt weg: Ihre Beschriftung gehört zu dessen Inhalt.
+  const there = (end) => {
+    const at = end?.id && !kept.has(end.id) && getEl(end.id);
+    return !end?.id || kept.has(end.id) || (!!at && at.type === 'file' && !at.hidden && !at.priv);
+  };
+  const usable = fit.filter((e) => e.type !== 'connector' || (there(e.from) && there(e.to))).map((e) => freeLooseEnds(e, kept));
   if (!usable.length) return toast(T('Nichts zum Speichern – Kommentare und Dateianhänge werden nicht in Vorlagen übernommen.'));
   let teams = [];
   try {

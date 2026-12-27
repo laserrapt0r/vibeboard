@@ -641,6 +641,7 @@
   - Ein Punkt ist ein Sticker (REQ-ELEM-012): Rechte, Sperren und Exporte gelten wie dort.
   - An etwas, das die Person nicht sehen darf, haftet kein Punkt. Der Server streicht den Bezug, ohne zu verraten, ob es das Ziel gibt.
   - Punkte sind nicht anonym, darauf weist ein Hinweis hin. Für verdeckte Stimmen gibt es Abstimmungen (REQ-MOD-002) und die Zustimmungsskala.
+  - Geändert in 4.56.11: Punkte haften auch in Kopien über einen Vorlagenlink, in Bereichsvorlagen, Vorlagenpaketen und nach dem Lösen einer synchronisierten Kopie. Kam das Element nicht mit, liegen sie dort lose.
 
 ### REQ-ELEM-049 Ton und Video auf dem Board
 - **Seit:** 4.47.0 · **Priorität:** Soll · **Status:** umgesetzt

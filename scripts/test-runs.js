@@ -59,6 +59,16 @@ function random(seed) {
   }
   console.log(`Umbruch: ${n} Texte, mit und ohne Bereiche gleich`);
 
+  // Links auf Elemente ziehen mit um, wenn ihr Ziel mitkam
+  {
+    const l = (board, id) => ({ s: 0, e: 1, l: `https://vb.example/board/${board}#el=${id}` }), T = globalThis.TextRuns;
+    const go = (how) => T.relink([l('ALT', 'a'), l('ANDERS', 'a'), l('ALT', 'fehlt'), { s: 0, e: 1, b: true }, { s: 0, e: 1, l: 'https://vb.example/board/ALT' }], { to: 'NEU', ...how }).map((x) => x.l?.slice(8) || 'x');
+    const rest = ['vb.example/board/ALT#el=fehlt', 'x', 'vb.example/board/ALT'];
+    assert.deepStrictEqual(go({ from: 'ALT', ids: new Set(['a']) }), ['vb.example/board/NEU#el=a', 'vb.example/board/ANDERS#el=a', ...rest]);
+    assert.deepStrictEqual(go({ ids: new Map([['a', 'b']]), origin: 'https://neu.example' }), ['neu.example/board/NEU#el=b', 'neu.example/board/NEU#el=b', ...rest], 'Herkunft unbekannt');
+    assert.strictEqual(go({ from: '', ids: new Set(['a']) })[0], 'vb.example/board/ALT#el=a', 'keine eigenen Links');
+  }
+
   // Listen umnummerieren: Schritte führen genau zum neuen Text, und Formatierung bleibt an ihren Wörtern
   const { lineSteps, EditHistory } = await import('../public/js/rich-field.js');
   const O = globalThis.TextOps, R = globalThis.TextRuns;

@@ -214,9 +214,21 @@
     return set.length > 0 && set.every(([k, v]) => KEYS.includes(k) && (v === null || validValue(k, v)));
   });
 
+  /** Links auf Elemente eines Boards umschreiben, wenn ihr Ziel mitkam. ids: Map oder Set der Kennungen, from: Herkunfts-Board (null: jedes),
+   *  to: neues Board, origin: Adresse dieser Installation (ohne: bleibt) */
+  const ELEMENT_LINK = /^(https?:\/\/[^/]+)\/board\/([\w-]+)#el=([\w-]+)$/;
+  function relink(runs, { from = null, to, ids, origin = null }) {
+    if (!Array.isArray(runs)) return runs;
+    return runs.map((x) => {
+      const m = typeof x?.l === 'string' && ELEMENT_LINK.exec(x.l);
+      if (!m || (from !== null && m[2] !== from) || !ids.has(m[3])) return x;
+      return { ...x, l: `${origin || m[1]}/board/${to}#el=${ids.get ? ids.get(m[3]) : m[3]}` };
+    });
+  }
+
   const equal = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
 
-  const api = { clean, slices, map, format, mapFmt, diff, revert, merge, advance, validFmt, validValue, equal, KEYS, MAX_RUNS, MAX_FMT, MAX_LINK };
+  const api = { clean, slices, map, format, mapFmt, diff, revert, merge, advance, validFmt, validValue, relink, equal, KEYS, MAX_RUNS, MAX_FMT, MAX_LINK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TextRuns = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

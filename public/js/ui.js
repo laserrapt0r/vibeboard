@@ -53,7 +53,7 @@ import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
 import { download, safeName, imageName, svgString, pngDataUrl, pngBlob, printFrames, pdfFile, takeMissing } from './exporter.js';
 import { noteFormat } from './convert.js';
 import { editNotes, mayReadNotes } from './speaker-notes.js';
-import { gapsOf, showGaps } from './json-file.js';
+import { gapsOf, showGaps, sourceOf } from './json-file.js';
 import { IMAGE_ACCEPT, isImageFile } from './image-read.js';
 
 /* ================================================================== */
@@ -2273,8 +2273,13 @@ export function withNewIds(els) {
   const ids = new Map(els.map((e) => [e.id, uid()]));
   const groups = new Map();
   const end = (e) => (e && e.id && ids.has(e.id) ? { ...e, id: ids.get(e.id) } : e);
-  return els.map((e) => {
+  // Eine Linie zu etwas, das nicht mitkam, hinge sonst am Original auf diesem Board oder bliebe unsichtbar
+  const whole = (e) => e.type !== 'connector' || [e.from, e.to].every((x) => !x?.id || ids.has(x.id));
+  const link = (runs) => globalThis.TextRuns.relink(runs, { to: app.boardId, ids, origin: location.origin });
+  return els.filter(whole).map((e) => {
     const n = { ...e, id: ids.get(e.id) };
+    if (n.runs) n.runs = link(n.runs);
+    if (n.body?.runs) n.body = { ...n.body, runs: link(n.body.runs) };
     if (n.groupId) {
       if (!groups.has(n.groupId)) groups.set(n.groupId, uid());
       n.groupId = groups.get(n.groupId);
@@ -2362,6 +2367,7 @@ async function exportJson() {
       ...(app.session.commentLabels?.length ? { commentLabels: app.session.commentLabels } : {}),
       ...(boardBackground(app.session) ? { background: boardBackground(app.session) } : {}),
       ...(app.session.startView ? { startView: app.session.startView } : {}), ...(boardNotes?.text ? { boardNotes: { text: boardNotes.text, runs: boardNotes.runs } } : {}) };
+    data.source = sourceOf(data, app.boardId);
     download(safeName(app.name) + '.vibeboard.json', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
     // Sprechernotizen liest nur, wer bearbeitet; allen anderen verrät der Server nicht, ob es welche gibt
     const gaps = { ...gapsOf(elements), docs, boardNotes: !boardNotes }, ids = new Set(elements.map((e) => e.id));
@@ -2720,7 +2726,7 @@ async function importFile(file) {
     if (!wanted.length) return toast(T('Keine Elemente gefunden (Kommentare werden nicht importiert)'));
     importAbout(data);
     const gaps = { config: importConfig(data), comments: list.length - wanted.length, boardNotes: !!data.boardNotes?.text, startView: !!data.startView };
-    const made = pasteElements(await withOwnPeople(wanted), viewCenter());
+    const made = pasteElements(await withOwnPeople(wanted), viewCenter(), { from: typeof data.source === 'string' ? data.source : null });
     const count = new Set(made.map((e) => e.id)).size; // gleiche Kennungen in der Datei ergeben ein Element
     gaps.tooLarge = made.left;
     gaps.invalid = wanted.length - made.left - count;

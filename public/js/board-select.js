@@ -2,6 +2,7 @@
 import { T } from './i18n.js';
 import { h, api, modal, toast, confirmDialog, ICONS } from './util.js';
 import { menu } from './menu.js';
+import { gapsOf, showGaps } from './json-file.js';
 
 const MAX = 100; // wie MAX in lib/board-bulk.js
 const MAX_DOWNLOAD = 500 * 1024 * 1024; // mehr hält der Browser beim Packen nicht sicher im Speicher
@@ -134,12 +135,13 @@ export function selectBar(shown, { folders, teams, archive, refresh, redraw }) {
     if (busy) return;
     busy = true;
     redraw();
-    const files = [], refused = [], used = new Set();
+    const files = [], refused = [], used = new Set(), gaps = {};
+    const miss = (more) => Object.entries(more).forEach(([k, v]) => (gaps[k] = (gaps[k] || 0) + v));
     let size = 0;
     for (const [i, b] of picked.entries()) {
       toast(T`Board ${i + 1} von ${n} wird geladen …`, 60000);
       try {
-        const data = JSON.stringify(await api(`/api/boards/${encodeURIComponent(b.id)}/export`));
+        const board = await api(`/api/boards/${encodeURIComponent(b.id)}/export`), data = JSON.stringify(board);
         if ((size += data.length) > MAX_DOWNLOAD) throw new Error(T('Zusammen ist die Auswahl zu groß, lade weniger Boards auf einmal herunter.'));
         // Namen für jedes Dateisystem, je Archiv einmal
         const base = [...b.name.replace(/[\\/:*?"<>|\p{Cc}\p{Cf}]/gu, '_').replace(/[. ]+$/, '')].slice(0, 80).join('') || 'board';
@@ -147,6 +149,13 @@ export function selectBar(shown, { folders, teams, archive, refresh, redraw }) {
         for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} (${k})`;
         used.add(name.toLowerCase());
         files.push({ name: name + '.vibeboard.json', data });
+        miss(gapsOf(board.elements));
+        // Sprechernotizen liest nur, wer bearbeitet
+        const frames = new Set(board.elements.filter((e) => e.type === 'frame').map((e) => e.id));
+        if (frames.size && ['owner', 'editor'].includes(b.role)) {
+          await api(`/api/boards/${encodeURIComponent(b.id)}/slide-notes`, { quiet: true })
+            .then(({ notes }) => miss({ speakerNotes: notes.filter((x) => x.text && frames.has(x.id)).length }), () => miss({ notesUnknown: 1 }));
+        }
       } catch (e) {
         refused.push({ id: b.id, error: e.message });
       }
@@ -164,6 +173,7 @@ export function selectBar(shown, { folders, teams, archive, refresh, redraw }) {
     } finally {
       busy = false;
       redraw();
+      if (files.length) await showGaps(T('Boards heruntergeladen'), T('Die Dateien enthalten alle Elemente, die du siehst, aber nicht:'), gaps);
       if (refused.length) askRest(refused, new Map(picked.map((b) => [b.id, b.name])), 0);
     }
     return undefined;
