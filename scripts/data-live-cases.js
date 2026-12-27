@@ -500,13 +500,20 @@ async function dueDates({ check, make, db, ownBoard }) {
 /* ---- Listen: Was bei einer Grenze bleibt, und in welcher Reihenfolge ---- */
 async function cutLists({ check, make, db, ownBoard, admin, PASSWORD }) {
   const p = await make('daten-listen'), mate = await make('daten-listen-2'), me = String(p.uid);
-  const card = (id, set) => ({ id, type: 'card', x: 0, y: 0, w: 300, h: 140, z: 1, title: id, assignee: 'x', assigneeId: me, ...set });
+  const { displayName } = (await p.json('GET', '/api/auth/me')).user, other = (await mate.json('GET', '/api/auth/me')).user.displayName;
+  const card = (id, set) => ({ id, type: 'card', x: 0, y: 0, w: 300, h: 140, z: 1, title: id, assignee: displayName, assigneeId: me, ...set });
   // Mehr als 500 erledigte Karten verdrängen keine offene, und ein Hinweis nennt die Kürzung
   const done = Array.from({ length: 600 }, (_, i) => card('fertig' + i, { status: i % 2 ? 'Erledigt' : ' DONE ' }));
   await ownBoard(p, 'Viele Karten', [...done, card('spaeter', { due: '2150-01-01' }), card('ohne'), card('faellig', { due: '2020-01-01' })]);
   let mine = await p.json('GET', '/api/tasks');
   const open = mine.tasks.filter((t) => !t.title.startsWith('fertig')).map((t) => t.title).join();
   check(open === 'faellig,spaeter,ohne' && mine.tasks.length === 503 && mine.cut.done && !mine.cut.open, `Aufgaben: ${open} von ${mine.tasks.length}, ${JSON.stringify(mine.cut)}`);
+  // Ein Import verrät nicht, welche Nummer zu welchem Namen gehört: Unbekannte verlieren sie, auch wenn beides passt
+  const { id: probe } = await ownBoard(p, 'Raten', [card('fremd', { assignee: other, assigneeId: String(mate.uid) }), card('selbst', { status: 'Erledigt' })]);
+  for (let i = 0; i < 40 && (await db.query('SELECT 1 FROM elements WHERE board_id = $1', [probe])).rows.length < 2; i++) await new Promise((r) => setTimeout(r, 100));
+  const known = (await db.query(`SELECT id FROM elements WHERE board_id = $1 AND data ? 'assigneeId'`, [probe])).rows.map((r) => r.id).join();
+  check(known === 'selbst', `Import: Nummern an ${known}`);
+  await p.json('DELETE', `/api/boards/${probe}`);
   // Verborgene Karten zählen für den Hinweis nicht und verdrängen nichts, auch wenn es viele sind und sie früher fällig wären
   const { id, url } = await ownBoard(mate, 'Verdeckt', [{ id: 'zu', type: 'frame', x: 0, y: 0, w: 900, h: 900, title: 'Zu', concealed: true, z: 1 },
     ...Array.from({ length: 1100 }, (_, i) => card('GEHEIM' + i, { x: 100, y: 100, due: '2019-01-01' })), card('sichtbar', { x: 3000 })]);

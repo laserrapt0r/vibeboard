@@ -40,7 +40,7 @@ import { holdContextMenu, dropGesture,
   app, $, stage, getEl, bounds, setTool, saveToolOpts, selectedEls, selectionBounds, act, begin, commit, setEl, updateEl, deleteEls,
   canEdit, undo, redo, canUndo, canRedo, zoomBy, zoomAt, fitAll, fitTo, toScreen, visibleRect, viewCenter, applyView, startEdit,
   duplicateEls, collectForCopy, bringToFront, sendToBack, stepLayer, groupSel, ungroupSel, toggleLock, alignSel, distributeSel, spotForNewFrame,
-  arrangeGrid, clusterNotes, ERASER_SIZES, syncEraserCursor, frames, makeElement, addElements, withinLimits, nextZ, insertImageFile, setSelection, pasteElements,
+  arrangeGrid, clusterNotes, ERASER_SIZES, syncEraserCursor, frames, bySlide, nextFrameOrder, makeElement, addElements, withinLimits, nextZ, insertImageFile, setSelection, pasteElements,
   saveSettings, toWorld, scheduleRender, autoHeight, animateView, lastPointer, frameChildren,
   matchSize, packSel, snapSelToGrid, copySize, pasteSize, hasCopiedSize, setGeometry, gridSize,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
@@ -2272,8 +2272,11 @@ export function placeElements(source, { select = false } = {}) {
   // Nicht über bestehende Inhalte legen
   const c = freeCenter(b.w, b.h);
   const tx = c.x - (b.x + b.w / 2), ty = c.y - (b.y + b.h / 2);
+  // Folien kommen hinter die vorhandenen, untereinander in ihrer bisherigen Folge
+  const pages = els.filter((e) => e.type === 'frame' && e.kind !== 'topic');
+  const slides = pages.some((f) => f.order != null) ? pages.sort(bySlide) : [], first = nextFrameOrder();
   const moved = els.map((e) => {
-    const n = { ...e, z: nextZ() };
+    const n = { ...e, z: nextZ(), ...(slides.includes(e) ? { order: first + slides.indexOf(e) } : {}) };
     if (n.type === 'connector') {
       if (!n.from.id) n.from = { x: n.from.x + tx, y: n.from.y + ty };
       if (!n.to.id) n.to = { x: n.to.x + tx, y: n.to.y + ty };
@@ -2684,6 +2687,18 @@ function importAbout(data) {
   if (Object.keys(body).length) api(`/api/boards/${encodeURIComponent(app.boardId)}`, { method: 'PATCH', body, quiet: true }).catch(() => {}); // Die Elemente zählen, nicht die Angaben
 }
 
+// Die Nummer einer Person an einer Karte gilt nur, wenn sie auf diesem Board zu demselben Namen gehört: Die Datei kann aus einer anderen Installation sein
+async function withOwnPeople(list) {
+  const co = (e) => (Array.isArray(e.coAssignees) ? e.coAssignees : []);
+  if (!list.some((e) => e.type === 'card' && (e.assigneeId || co(e).some((p) => p?.id)))) return list;
+  const people = new Map((await boardPeople({ hint: false })).map((p) => [String(p.id), p.displayName]));
+  const fits = (id, name) => people.has(String(id)) && people.get(String(id)) === name;
+  return list.map((e) => (e.type !== 'card' ? e : {
+    ...e, assigneeId: fits(e.assigneeId, e.assignee) ? e.assigneeId : undefined,
+    ...(co(e).length ? { coAssignees: co(e).map((p) => (p?.id && !fits(p.id, p.name) ? { ...p, id: undefined } : p)) } : {}),
+  }));
+}
+
 async function importFile(file) {
   if (app.viewOnly) return toast(T('Du darfst dieses Board nur ansehen.'));
   if (/\.(drawio|pptx|vsdx)$/i.test(file.name)) return importForeign(file);
@@ -2696,7 +2711,7 @@ async function importFile(file) {
     if (!wanted.length) return toast(T('Keine Elemente gefunden (Kommentare werden nicht importiert)'));
     importAbout(data);
     const gaps = { config: importConfig(data), comments: list.length - wanted.length, boardNotes: !!data.boardNotes?.text, startView: !!data.startView };
-    const made = pasteElements(wanted, viewCenter());
+    const made = pasteElements(await withOwnPeople(wanted), viewCenter());
     const count = new Set(made.map((e) => e.id)).size; // gleiche Kennungen in der Datei ergeben ein Element
     gaps.tooLarge = made.left;
     gaps.invalid = wanted.length - made.left - count;
@@ -2845,7 +2860,7 @@ export const boardMenuItems = () => {
     app.guest ? null : { label: T('In Ordner verschieben …'), icon: 'folder', onClick: moveBoard },
     !app.guest && !app.archived && ['viewer', 'commenter'].includes(app.role) ? { label: T('Mehr Rechte anfragen …'), icon: 'share', onClick: () => openAccessRequestDialog(app.boardId, app.role) } : null,
     !app.guest && app.boardMeta?.needsPassword ? { label: T('Kennwort für den Link eingeben …'), icon: 'unlock', onClick: () => openLinkPasswordDialog(app.boardId) } : null,
-    app.realRole === 'owner' ? (app.archived ? { label: T('Aus dem Archiv zurückholen'), icon: 'restore', onClick: () => unarchiveBoard(app.boardId) } : { label: T('Archivieren …'), icon: 'archive', onClick: () => archiveBoard(app.boardId, app.name) }) : null,
+    app.realRole === 'owner' ? (app.archived ? { label: T('Aus dem Archiv zurückholen'), icon: 'restore', onClick: () => unarchiveBoard(app.boardId) } : { label: T('Archivieren …'), icon: 'archive', onClick: () => archiveBoard(app.boardId, app.name, app.session.privateMode?.active ? T('Der private Modus läuft noch: Was verdeckt gesammelt wurde, bleibt im Archiv verdeckt. Decke es vorher auf, wenn es lesbar sein soll.') : '') }) : null,
     app.realRole === 'owner' && app.boardMeta?.mainOwner ? { label: T('Board löschen …'), icon: 'trash', danger: true, onClick: deleteBoard } : null,
   ];
 };

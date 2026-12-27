@@ -670,7 +670,7 @@ function votesToBoard() {
   const title = app.session.voting.title;
   // Eine Notiz, die mit = beginnt, ist hier Text und keine Formel
   const cells = rows.map((r) => r.map((v) => (String(v).startsWith('=') ? `'${v}` : String(v))));
-  placeTable(cells.slice(0, 200));
+  placeTable(cells.slice(0, 200), { outcome: true });
   toast(title ? T`Ergebnis von „${title}“ als Tabelle eingefügt` : T('Ergebnis als Tabelle eingefügt'));
 }
 

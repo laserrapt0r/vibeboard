@@ -66,6 +66,9 @@ const net = (p, rule = null) => p.evaluate((rule) => {
     await until(p, 'Board geladen', (c) => c.app.loaded && c.app.sync?.connected && c.app.els.size === 4);
   }
   await until(A, 'Ben ist da', (c) => c.app.peers.size === 1);
+  // Beim Anlegen aus einer Datei fiele die Nummer weg, hier ist die Person erst später gegangen
+  await op(A, { op: 'patch', id: 'm1', set: { assigneeId: '999999999' } });
+  await until(B, 'Zuständig ist ein Konto, das es nicht mehr gibt', (c) => c.getEl('m1').assigneeId === '999999999');
 
   console.log('=== Prüfung: Begründung überlebt einen Fehler');
   await B.bringToFront();

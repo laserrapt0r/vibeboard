@@ -1,10 +1,10 @@
 // Werkzeuge am ausgewählten Element: automatisch anordnen, Swimlanes, Diagramme aus Tabellen, Bilder zuschneiden, Skizzen zu Formen
 import { T } from './i18n.js';
-import { h, toast, modal, listFits } from './util.js';
+import { h, toast, modal, listFits, rectContains, unionRect } from './util.js';
 import { app, getEl, act, updateEl, setEl, deleteEls, addElements, makeElement, bounds, selectedEls, frameChildren, setSelection, isFolded, isLocked, foldedBelow, translated, mindState, mindArrange } from './core.js';
 import { menu } from './menu.js';
 import { buildCtx } from './ui.js';
-import { layered, tree, lanes } from './layout.js';
+import { nested, lanes } from './layout.js';
 import { cutOut, cropped, trimImage, canRedraw } from './images.js';
 
 /* ---------------- Automatisch anordnen ---------------- */
@@ -13,43 +13,74 @@ import { cutOut, cropped, trimImage, canRedraw } from './images.js';
 const isNode = (e) => !['connector', 'frame', 'comment', 'pen'].includes(e.type) && !e.hidden && !isFolded(e.id);
 const connectors = () => [...app.els.values()].filter((e) => e.type === 'connector' && e.from.id && e.to.id);
 
-// Alles, was über Verbindungen mit den Startelementen zusammenhängt
+const mayHold = (e) => e.type === 'shape' && !e.groupId && !e.rotation && !isLocked(e);
+
+// Alles, was über Verbindungen und Gruppen mit den Startelementen zusammenhängt, samt der Rahmen, die nur davon etwas enthalten
 function component(seed) {
   const seen = new Set(seed);
   const queue = [...seed];
-  const list = connectors();
+  const links = new Map(), groups = new Map(), nodes = [...app.els.values()].filter(isNode);
+  const link = (map, k, v) => map.set(k, [...(map.get(k) || []), v]);
+  for (const c of connectors()) {
+    link(links, c.from.id, c.to.id);
+    link(links, c.to.id, c.from.id);
+  }
+  for (const e of nodes) if (e.groupId) link(groups, e.groupId, e.id);
   while (queue.length) {
     const id = queue.pop();
-    for (const c of list) {
-      const other = c.from.id === id ? c.to.id : c.to.id === id ? c.from.id : null;
-      const el = other && getEl(other);
-      if (el && isNode(el) && !seen.has(other)) {
-        seen.add(other);
-        queue.push(other);
-      }
+    for (const other of [...(links.get(id) || []), ...(groups.get(getEl(id)?.groupId) || [])]) {
+      const el = getEl(other);
+      if (!el || !isNode(el) || seen.has(other)) continue;
+      seen.add(other);
+      queue.push(other);
     }
+  }
+  for (const f of nodes.filter((e) => mayHold(e) && !seen.has(e.id)).sort((p, q) => p.w * p.h - q.w * q.h)) {
+    const box = bounds(f), held = nodes.filter((e) => e !== f && rectContains(box, bounds(e)));
+    if (held.length && held.every((e) => seen.has(e.id))) seen.add(f.id);
   }
   return [...seen].map(getEl).filter((e) => e && isNode(e));
 }
 
-const nodeBox = (e) => ({ id: e.id, ...bounds(e) });
-const edgesOf = (list) => {
-  const ids = new Set(list.map((e) => e.id));
-  return connectors().filter((c) => ids.has(c.from.id) && ids.has(c.to.id)).map((c) => ({ from: c.from.id, to: c.to.id, id: c.id }));
-};
+// Was sich nur gemeinsam bewegt: eine Gruppe mit allem, was dazugehört, sonst das einzelne Element
+function unitsOf(list) {
+  const units = new Map();
+  for (const e of list) {
+    const id = e.groupId || e.id;
+    if (units.has(id)) continue;
+    const own = e.groupId ? [...app.els.values()].filter((x) => x.groupId === id && !['connector', 'comment'].includes(x.type) && !x.hidden) : [e];
+    const els = [...new Set(own.flatMap((x) => (x.type === 'frame' ? [x, ...frameChildren(x).filter((c) => c.type !== 'connector')] : [x])).map((x) => x.id))];
+    units.set(id, { id, els, ...unionRect(own.map(bounds)), frame: mayHold(e) });
+  }
+  return [...units.values()];
+}
 
-function place(positions, edges) {
-  for (const [id, p] of positions) {
-    const el = getEl(id);
-    if (!el || isLocked(el)) continue;
+// Verbindungen zwischen den Einheiten, id: die Linie selbst
+function edgesOf(units) {
+  const unit = new Map(units.flatMap((u) => u.els.map((id) => [id, u.id])));
+  return connectors().map((c) => ({ from: unit.get(c.from.id), to: unit.get(c.to.id), id: c.id })).filter((e) => e.from && e.to && e.from !== e.to);
+}
+
+function place(positions, units, edges) {
+  for (const u of units) {
+    const p = positions.get(u.id);
+    if (!p || u.els.some((id) => isLocked(getEl(id)))) continue;
     // Die Lage gilt für die Hülle (gedrehte Elemente sind dort breiter als ihr eigenes Maß)
-    const b = bounds(el);
-    const dx = Math.round(p.x + (el.x - b.x)) - el.x, dy = Math.round(p.y + (el.y - b.y)) - el.y;
+    const dx = Math.round(p.x - u.x), dy = Math.round(p.y - u.y);
+    if (p.w && (Math.round(p.w) !== Math.round(u.w) || Math.round(p.h) !== Math.round(u.h))) updateEl(u.id, { w: Math.round(p.w), h: Math.round(p.h) });
     if (!dx && !dy) continue;
-    updateEl(id, { x: el.x + dx, y: el.y + dy });
-    for (const k of foldedBelow(id)) {
-      const kid = getEl(k);
-      if (kid && !isLocked(kid)) setEl(translated(kid, dx, dy));
+    const own = new Set(u.els);
+    for (const id of u.els) {
+      setEl(translated(getEl(id), dx, dy));
+      for (const k of foldedBelow(id)) {
+        const kid = getEl(k);
+        if (kid && !own.has(k) && !isLocked(kid)) setEl(translated(kid, dx, dy));
+      }
+    }
+    // Linien innerhalb der Einheit behalten ihren Verlauf
+    for (const c of app.els.values()) {
+      if (c.type !== 'connector' || isLocked(c) || ![c.from, c.to].every((e) => (e.id ? own.has(e.id) : c.groupId === u.id))) continue;
+      if (!c.from.id || c.waypoints?.length) setEl(translated(c, dx, dy));
     }
   }
   // Von Hand gesetzte Zwischenpunkte passen nach dem Umordnen nicht mehr
@@ -57,18 +88,14 @@ function place(positions, edges) {
 }
 
 function arrange(list, mode) {
-  const nodes = list.map(nodeBox);
-  const edges = edgesOf(list);
-  if (nodes.length < 2) return toast(T('Für das Anordnen braucht es mindestens zwei Elemente.'));
-  let result;
-  if (mode === 'tree') {
-    if (!edges.length) return toast(T('Für eine Mindmap müssen die Elemente verbunden sein.'));
-    const heads = new Set(edges.map((e) => e.to));
-    const root = nodes.find((n) => app.sel.has(n.id) && !heads.has(n.id)) || nodes.find((n) => !heads.has(n.id)) || nodes[0];
-    result = tree(nodes, edges, root.id);
-  } else result = layered(nodes, edges, mode);
-  act(() => place(result, edges));
-  setSelection(list.map((e) => e.id));
+  const units = unitsOf(list);
+  const edges = edgesOf(units);
+  if (units.length < 2) return toast(T('Für das Anordnen braucht es mindestens zwei Elemente.'));
+  const chosen = new Set(selectedEls().map((e) => e.groupId || e.id));
+  const result = nested(units, edges, mode, (id) => chosen.has(id));
+  if (!result) return toast(T('Für eine Mindmap müssen die Elemente verbunden sein.'));
+  act(() => place(result, units, edges));
+  setSelection([...new Set([...list.map((e) => e.id), ...units.flatMap((u) => u.els)])]);
 }
 
 function arrangeMenu(anchor, sel) {
@@ -118,12 +145,11 @@ const LANE_PAD = 30;
 
 // Spalten nach Abfolge der Verbindungen, die Bahn jedes Elements bleibt. Der Frame wächst bei Bedarf mit.
 function arrangeLanes(frame) {
-  const kids = frameChildren(frame).filter(isNode);
-  if (kids.length < 2) return toast(T('Für das Anordnen braucht es mindestens zwei Elemente.'));
+  const nodes = unitsOf(frameChildren(frame).filter(isNode));
+  if (nodes.length < 2) return toast(T('Für das Anordnen braucht es mindestens zwei Elemente.'));
   const n = frame.lanes.length;
   const laneOf = (el) => Math.max(0, Math.min(n - 1, Math.floor(((el.y + el.h / 2 - frame.y) / frame.h) * n)));
-  const nodes = kids.map(nodeBox);
-  const edges = edgesOf(kids);
+  const edges = edgesOf(nodes);
   const g = lanes(nodes, edges, laneOf, n);
   const laneH = Math.max((frame.h / n), ...g.laneH.map((v) => v + LANE_PAD * 2));
   const width = LANE_HEAD + LANE_PAD * 2 + g.colW.reduce((s, v) => s + v, 0) + g.GAP_LAYER * (g.colCount - 1);
@@ -143,7 +169,7 @@ function arrangeLanes(frame) {
   }
   act(() => {
     updateEl(frame.id, { w: Math.max(frame.w, width), h: laneH * n });
-    place(positions, edges);
+    place(positions, nodes, edges);
   });
 }
 

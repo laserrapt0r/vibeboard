@@ -900,6 +900,8 @@ const moveToFolder = (b) => openFolderDialog(b, myFolders(), load);
 async function openTeamDialog(id) {
   const body = h('div', { class: 'form share' });
   const m = modal(T('Team'), body);
+  // Übersteht den Neuaufbau nach jeder Aktion: angefangene Eingaben, die gewählte Rolle und der nur einmal gezeigte Link
+  const draft = { name: null, email: '', role: 'member', links: null };
   const render = async () => {
     let t;
     try {
@@ -913,17 +915,18 @@ async function openTeamDialog(id) {
     const admin = t.myRole === 'admin';
     body.innerHTML = '';
     if (admin) {
-      const name = h('input', { type: 'text', value: t.name, maxlength: 80 });
+      const name = h('input', { type: 'text', value: draft.name ?? t.name, maxlength: 80, oninput: (e) => (draft.name = e.target.value) });
       body.append(h('label', {}, T('Name'), h('div', { class: 'copy-row' }, name, h('button', { class: 'btn', onclick: async () => {
         await api('/api/teams/' + id, { method: 'PATCH', body: { name: name.value } });
         toast(T('Gespeichert'));
         t.name = name.value.trim();
+        draft.name = null;
         heading();
         load();
       } }, T('Speichern')))));
       // Einladen über die E-Mail-Adresse – Mitglied wird die Person erst, wenn sie annimmt
-      const input = h('input', { type: 'email', placeholder: T('E-Mail-Adresse'), autocomplete: 'off', inputmode: 'email', required: true });
-      const role = h('select', { 'aria-label': T('Rolle') }, teamRoleOptions('member'));
+      const input = h('input', { type: 'email', placeholder: T('E-Mail-Adresse'), autocomplete: 'off', inputmode: 'email', required: true, value: draft.email, oninput: (e) => (draft.email = e.target.value) });
+      const role = h('select', { 'aria-label': T('Rolle'), onchange: (e) => (draft.role = e.target.value) }, teamRoleOptions(draft.role));
       body.append(h('form', { class: 'invite', onsubmit: async (e) => {
         e.preventDefault();
         const send = async (inviteUnregistered) => {
@@ -931,6 +934,7 @@ async function openTeamDialog(id) {
           try {
             const r = await api(`/api/teams/${id}/invitations`, { method: 'POST', body: { email, role: role.value, inviteUnregistered } });
             toast(r.invited ? T('Einladung verschickt – sobald die Person ein Konto hat, kann sie dem Team beitreten') : T('Einladung verschickt – die Person muss sie noch annehmen'), 4000);
+            draft.email = '';
             render();
           } catch (ex) {
             if (ex.code === 'not_registered' && !inviteUnregistered) {
@@ -969,7 +973,7 @@ async function openTeamDialog(id) {
         body.append(h('div', {}, h('div', { class: 'label' }, T`Offene Einladungen (${t.invitations.length + t.pending.length})`), inv));
       }
     }
-    if (admin && t.links) body.append(teamLinksSection(id, t.name));
+    if (admin && t.links) body.append((draft.links ||= teamLinksSection(id, t.name)));
     if (admin && t.domains.length) body.append(h('p', { class: 'muted small' }, T`Personen mit einer bestätigten Adresse dieser Domains werden bei der Anmeldung von selbst Mitglied: ${t.domains.join(', ')}. Das legt die Administration fest.`));
     const list = h('div', { class: 'members' });
     for (const u of t.members) {
@@ -1033,6 +1037,7 @@ const refresh = () => {
 function boardMenu(anchor, b) {
   const owner = b.role === 'owner';
   const edit = ['owner', 'editor'].includes(b.role) && !b.archived;
+  const stays = !!(b.team?.member || (b.workspace && !owner)); // auch ohne eigene Einladung
   menu(anchor, [
     { label: T('Öffnen'), icon: 'fit', onClick: () => (location.href = '/board/' + b.id) },
     { label: owner ? T('Teilen & Team …') : T('Teilen …'), icon: 'share', onClick: () => openShareDialog(b.id, { me, onLeave: load, onClose: load }) },
@@ -1078,9 +1083,9 @@ function boardMenu(anchor, b) {
           toast(e.message);
         }
       }
-    } } : b.member || !(b.team && b.team.member) ? { label: b.member ? T('Board verlassen …') : T('Aus meiner Liste entfernen'), icon: 'close', danger: true, onClick: async () => {
+    } } : b.member || !stays ? { label: b.member ? T('Board verlassen …') : T('Aus meiner Liste entfernen'), icon: 'close', danger: true, onClick: async () => {
       // Mitglieder verlieren dabei den Zugriff – nur nach Rückfrage
-      if (b.member && !(await confirmDialog(T('Board verlassen'), T`Du verlierst den Zugriff auf „${b.name}“, bis du erneut eingeladen wirst.`, T('Verlassen'), true))) return;
+      if (b.member && !(await confirmDialog(T('Board verlassen'), stays ? T('Deine persönliche Einladung endet. Über Team oder Arbeitsbereich bleibt das Board für dich erreichbar, womöglich mit einer anderen Rolle.') : T`Du verlierst den Zugriff auf „${b.name}“, bis du erneut eingeladen wirst.`, T('Verlassen'), true))) return;
       try {
         await api(`/api/boards/${b.id}/members/${me.id}`, { method: 'DELETE' });
         load();

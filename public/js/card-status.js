@@ -10,6 +10,9 @@
     + '|terminé|fait|fermé|résolu|reporté|carried over|terminée|terminada|hecha|fermée|cerrada|completada|resuelta|résolue|reportée|transferida').split('|');
   const DONE = new RegExp(`^(${WORDS.join('|')})$`, 'i');
 
+  // In die nächste Retro übernommen: hier nicht mehr offen, aber auch nicht erledigt
+  const CARRIED = /^(übernommen|transferid[oa]|carried over|reportée?)$/i;
+
   // Nur Zahlen zählen: T-Shirt-Größen und „?“ lassen sich nicht addieren. Ohne Zahlen gibt es keine Summe.
   function pointsSum(list) {
     const texts = list.map((c) => String(c.points ?? '').trim().replace(',', '.')), nums = texts.filter(Boolean).map(Number).filter(Number.isFinite);
@@ -22,7 +25,7 @@
     return cut && n && n === open.length ? `${n}+` : n;
   };
 
-  const api = { WORDS, DONE, pointsSum, countOf };
+  const api = { WORDS, DONE, CARRIED, pointsSum, countOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.CardStatus = api; // auch in Node: Module des Browsers laufen dort in den Tests
 })(typeof globalThis !== 'undefined' ? globalThis : this);

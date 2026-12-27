@@ -31,6 +31,7 @@
   - Geändert in 4.55.5: Export und eigene Vorlagen nennen auch Dokumente, deren Inhalt sich nicht laden ließ.
   - Geändert in 4.56.2: Die Datei enthält auch die Notizen zum Board und die Startansicht. Ein neues Board übernimmt beide; Verweise der Notizen auf mitgekommene Elemente führen auf das neue Board. Beim Import in ein bestehendes Board bleiben sie weg und werden genannt.
   - Geändert in 4.56.5: Eine Datei, die kein Board enthält, lehnt auch die Übersicht mit einer Meldung ab, statt ein leeres Board anzulegen.
+  - Geändert in 4.56.6: Die Verknüpfung einer Karte mit einem Konto bleibt beim Import nur, wenn die Person aus einem gemeinsamen Team oder Board bekannt ist und so heißt. Sonst bleibt der Name.
 
 ### REQ-IO-004 Vorschaubilder
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -47,6 +48,7 @@
   - Spalten werden über deutsche und englische Namen zugeordnet: Titel/Summary, Beschreibung, Zuständig/Assignee, Status, Fällig/Due Date, Story Points, Priorität, Schlüssel/Issue Key, Labels (auch mehrere Label-Spalten). Ohne erkennbare Kopfzeile wird jede Zeile zu einer Karte.
   - Datumsangaben im Format JJJJ-MM-TT, TT.MM.JJJJ und im Jira-Format werden übernommen; Prioritätsnamen (z. B. Highest, Blocker, Hoch, Low) werden auf die vier Prioritäten abgebildet.
   - Vorschau der erkannten Anzahl; optional Anordnung nach Status in Spalten (Kanban). Höchstens 500 Karten je Import.
+  - Geändert in 4.56.6: Ohne Anordnung nach Status überlappen sich auch hohe Karten nicht.
 
 ### REQ-IO-006 Import aus draw.io
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

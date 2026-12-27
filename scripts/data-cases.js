@@ -449,6 +449,22 @@ async function linkCases() {
     const both = await Promise.all([1, 2].map(() => post('/api/auth/reset', { token: link, password: 'Ganz-neues-Kennwort-2026' })));
     assert.deepStrictEqual(both.map((r) => r.status).sort(), [200, 400], `${purpose}: einmal`);
   }
+  // Bestätigt der Link zugleich die Adresse, erfährt die Administration von der wartenden Person, einmal
+  db.on(/^UPDATE users SET password_hash = \$2, .*RETURNING \*$/, (p, v) => {
+    v.set(p[0], { ...v.get(p[0]), password_hash: p[1], email_verified_at: v.get(p[0]).email_verified_at || new Date() });
+    return [v.get(p[0])];
+  });
+  db.on(/^SELECT email, locale FROM users WHERE role = 'admin'/, () => [{ email: 'leitung@example.org', locale: 'de' }]);
+  const config = await real('lib/settings.js').get(), before = config.general;
+  config.general = { ...before, notifyAdmins: true };
+  db.rows.set(1, { ...db.rows.get(1), status: 'pending', email_verified_at: null });
+  for (const told of [1, 0]) {
+    sent.length = 0;
+    const r = await post('/api/auth/reset', { token: await auth.createToken(1, 'reset', 1), password: 'Ganz-neues-Kennwort-2026' }, { host: 'localhost' });
+    await sleep(20);
+    assert.deepStrictEqual([r.status, r.body.status, sent.filter(([to]) => to.email === 'leitung@example.org').length], [200, 'pending', told], 'wartet auf Freigabe');
+  }
+  config.general = before;
 
   // Einladung: Die Kennung steht hinter # und erreicht so kein Protokoll
   world({ ...near(), 'lib/db.js': db, 'lib/settings.js': loose({ get: async () => SETTINGS, mailConfigured: async () => true }), 'lib/mail.js': mail });

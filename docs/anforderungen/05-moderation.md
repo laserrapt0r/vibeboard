@@ -53,6 +53,7 @@
   - Geändert in 4.16.0: Die Meldung „… hat eine Schätzrunde gestartet“ erscheint nur beim Start, nicht beim Weitergehen zur nächsten Karte, auch wenn die erste Karte gelöscht wurde.
   - Geändert in 4.55.5: Schätzen andere, bleibt der Tastaturfokus, wo er ist.
   - Geändert in 4.56.5: Sind die Werkzeuge der Moderation vorbehalten, sehen andere keine Knöpfe zum Aufdecken, Übernehmen und Schließen.
+  - Geändert in 4.56.6: Ein Doppelklick oder zwei fast gleichzeitige Klicks auf „Nächste Karte“ oder „übernehmen“ überspringen keine Karte. Auch eine Auswahl wird in Leserichtung geschätzt, nicht in der Reihenfolge des Anklickens.
 
 ### REQ-MOD-005 Moderationsrechte im Workshop
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -80,6 +81,7 @@
   - Geändert in 4.55.5: Beginnt eine Retro mit „Sammeln“, startet der Server den privaten Modus (anonym, falls gewählt) zusammen mit dem Ablauf. Beim Besprechen bestimmt er die Themen, ihre Reihenfolge nach allen Stimmen und startet den Timer. Beides hängt nicht mehr an der Geschwindigkeit der Leitung. Läuft schon ein privater Modus mit Namen, den die Person nicht umstellen darf, beginnt ein anonymes „Sammeln“ nicht, und sie erfährt den Grund. Lehnt der Server einen Start oder Schritt ab, ändern sich auch Timer, Abstimmung und Umfrage nicht. Gehaltene Eingabetaste schaltet nur einen Schritt weiter.
   - Geändert in 4.56.1: Die Zusammenfassung nennt den Tag, an dem die Retro begann, auch wenn sie später geöffnet wird.
   - Geändert in 4.56.5: Ein Klick auf den laufenden Schritt ändert nichts. Wer zu einem Schritt zurückkehrt, findet dessen Abstimmung oder Umfrage mit allen Stimmen wieder vor. Die Retro-Leitung darf eine Abstimmung dafür auch dann wieder öffnen, wenn jemand anderes sie gestartet hat.
+  - Geändert in 4.56.6: Eine geschlossene oder verlassene Besprechung geht beim selben Thema weiter, Erledigtes bleibt abgehakt; im Schritt „Besprechen“ gibt es dafür einen Knopf. „Retro beenden“ löst eine laufende Umfrage mit Stimmen auf. Das Maßnahmen-Panel öffnet sich auch, wenn die Retro mit dem Rückblick beginnt.
 
 ### REQ-MOD-007 Themengruppen und Besprechungsmodus
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt

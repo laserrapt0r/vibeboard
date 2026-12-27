@@ -479,7 +479,7 @@ async function inserting() {
 
 (async () => {
   const { eraseStroke } = await import('../public/js/ink.js');
-  const { mindTree, MIND_GAP } = await import('../public/js/layout.js');
+  const { mindTree, nested, MIND_GAP } = await import('../public/js/layout.js');
   const { neighbour } = await import('../public/js/spatial.js');
 
   /* ---------------- Radierer ---------------- */
@@ -552,6 +552,27 @@ async function inserting() {
       check(list.every((b) => Math.abs(again.get(b.id).x - b.x) < 0.01 && Math.abs(again.get(b.id).y - b.y) < 0.01), `Mindmap ${n} ${dir}: zweites Ordnen verschiebt`);
     }
   }
+  /* ---------------- Anordnen mit Rahmen ---------------- */
+  {
+    const N = (id, x, y, w = 160, h = 54, frame = true) => ({ id, x, y, w, h, frame });
+    const holds = (a, b) => a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h;
+    const nodes = [N('E', -40, -82, 510, 154), N('L', 540, -82, 510, 154), N('e1', 0, -32), N('e2', 270, -32), N('l1', 580, -32), N('l2', 850, -32), N('frei', 1200, 0)];
+    const edges = [['e1', 'e2'], ['e2', 'l1'], ['l1', 'l2'], ['l2', 'frei']].map(([from, to]) => ({ from, to }));
+    for (const mode of ['LR', 'TB', 'tree']) {
+      const at = nested(nodes, edges, mode), g = (id) => at.get(id);
+      check(holds(g('E'), g('e1')) && holds(g('E'), g('e2')) && holds(g('L'), g('l1')) && holds(g('L'), g('l2')), `Anordnen ${mode}: Inhalt außerhalb des Rahmens`);
+      check(!overlap(g('E'), g('L')) && !overlap(g('L'), g('frei')) && !overlap(g('E'), g('frei')) && !overlap(g('e1'), g('e2')), `Anordnen ${mode}: überlappt`);
+      check(nodes.every((n, i) => n.x === [-40, 540, 0, 270, 580, 850, 1200][i]), 'Anordnen ändert die Eingabe');
+    }
+    // Rahmen im Rahmen, Kante zum Rahmen selbst und vom Rahmen zum eigenen Inhalt
+    const deep = nested([N('A', 0, 0, 900, 500), N('B', 50, 50, 500, 300), N('b1', 80, 100), N('b2', 300, 100), N('a1', 700, 100), N('x', 1000, 0)],
+      [{ from: 'b1', to: 'b2' }, { from: 'B', to: 'a1' }, { from: 'A', to: 'b1' }, { from: 'x', to: 'A' }], 'TB');
+    check(holds(deep.get('A'), deep.get('B')) && holds(deep.get('B'), deep.get('b2')) && holds(deep.get('A'), deep.get('a1')) && deep.get('b2').y > deep.get('b1').y && deep.get('A').y > deep.get('x').y, 'verschachtelte Rahmen');
+    check(nested(nodes, [], 'tree') === null && nested([N('a', 0, 0), N('b', 0, 0)], [], 'LR').size === 2, 'ohne Verbindungen');
+    // Ohne Rahmen wie bisher, gleich große übereinander halten sich nicht gegenseitig fest
+    check(nested([N('a', 0, 0), N('b', 300, 80)], [{ from: 'b', to: 'a' }], 'LR').get('a').x === 260, 'ohne Rahmen');
+  }
+
   const box = (x, y) => ({ x, y, w: 100, h: 40 });
   const kidsOf = new Map([['r', ['a', 'b', 'c']]]);
   let pos = mindTree(new Map([['r', box(0, 0)], ['a', box(200, 80)], ['b', box(200, 0)], ['c', box(200, 40)]]), kidsOf, 'r', { dir: 'down', was: 'both' });

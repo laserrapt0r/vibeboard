@@ -305,8 +305,8 @@ function renderReset() {
     err.hide();
     if (pw.input.value !== pw2.input.value) return err.show(T('Die Kennwörter stimmen nicht überein.'));
     try {
-      await api('/api/auth/reset', { method: 'POST', body: { token: linkToken, password: pw.input.value } });
-      shell(T('Kennwort gespeichert'), T('Du kannst dich jetzt mit deinem neuen Kennwort anmelden.'), toLogin());
+      const r = await api('/api/auth/reset', { method: 'POST', body: { token: linkToken, password: pw.input.value } });
+      shell(T('Kennwort gespeichert'), r.status === 'pending' ? T('Dein Konto wartet noch auf die Freigabe durch einen Administrator.') : T('Du kannst dich jetzt mit deinem neuen Kennwort anmelden.'), toLogin());
     } catch (ex) {
       err.show(ex.message);
     }

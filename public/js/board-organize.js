@@ -18,8 +18,9 @@ export async function setFavorite(id, on) {
   }
 }
 
-export async function archiveBoard(id, name) {
-  if (!(await confirmDialog(T('Board archivieren'), T`„${name}“ wird für alle schreibgeschützt, auch für dich, und verschwindet aus den normalen Ansichten. Unter „Archiv“ bleibt es für alle mit Zugriff lesbar. Du kannst es jederzeit zurückholen.`, T('Archivieren')))) return false;
+// note: was die Person vorher wissen sollte
+export async function archiveBoard(id, name, note = '') {
+  if (!(await confirmDialog(T('Board archivieren'), T`„${name}“ wird für alle schreibgeschützt, auch für dich, und verschwindet aus den normalen Ansichten. Unter „Archiv“ bleibt es für alle mit Zugriff lesbar. Du kannst es jederzeit zurückholen.` + (note && ` ${note}`), T('Archivieren')))) return false;
   try {
     await api(`${base(id)}/archive`, { method: 'POST' });
     toast(T('Board archiviert'));

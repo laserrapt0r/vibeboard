@@ -1688,8 +1688,9 @@ export function frameChildren(frame) {
 // Reihenfolge der Folien in Liste, Präsentation und Export. Ohne „order“ (Vorlagen) zählt die Lage.
 export function frames() {
   // Themengruppen (Retro) sind keine Folien
-  return [...app.els.values()].filter((e) => e.type === 'frame' && e.kind !== 'topic').sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : 1));
+  return [...app.els.values()].filter((e) => e.type === 'frame' && e.kind !== 'topic').sort(bySlide);
 }
+export const bySlide = (a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : 1);
 
 // Folien aus- und einblenden. Eine einfache Sperre hält Lage und Inhalt fest, nicht den Ablauf der Präsentation (wie das Umordnen).
 export const canHideSlide = (f) => !app.viewOnly && f.type === 'frame' && f.kind !== 'topic' && !f.hidden && !(f.modLock && !app.isFacilitator);
@@ -1727,7 +1728,8 @@ export function freeFrameTitle(start = frames().length + 1, used = new Set(frame
 function placeFrameCopies(copies) {
   const list = frames();
   const used = new Set(list.map((f) => f.title));
-  for (const c of copies) {
+  // Von einem anderen Board oder aus einer Datei: hinten, untereinander in ihrer bisherigen Folge
+  for (const c of [...copies].sort(bySlide)) {
     const src = list.findIndex((f) => f.id === c._src);
     list.splice(src < 0 ? list.length : src + 1, 0, c);
     const m = /\d+/.exec(String(c.title));
