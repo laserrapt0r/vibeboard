@@ -977,18 +977,29 @@ export function deleteEls(ids) {
 // sauber zurückrechnen: Dann lieber nichts tun, als fremde Inhalte zu löschen.
 const BLOCKED = Symbol('blocked');
 
-function tableUndoPatch(target, other, cur) {
+// stuck: Seit diesem Schritt haben sich Zeilen oder Spalten verschoben, ohne dass sich seine Zellen mitführen ließen (followSteps)
+const cellLook = (st) => (st && Object.keys(st).length ? JSON.stringify(Object.entries(st).sort(([a], [b]) => (a < b ? -1 : 1))) : '');
+function sameLooks(a, b) {
+  const { rows, cols } = TableOps.size(a);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (cellLook(a.styles?.[r]?.[c]) !== cellLook(b.styles?.[r]?.[c])) return false;
+  return true;
+}
+
+function tableUndoPatch(target, other, cur, stuck = false) {
   if (!other || !cur || cur.type !== 'table' || target.type !== 'table' || other.type !== 'table') return null;
   if (target.rows !== other.rows || target.cols !== other.cols) {
-    const untouched = JSON.stringify(cur.cells) === JSON.stringify(other.cells) && JSON.stringify(cur.colDefs) === JSON.stringify(other.colDefs) && cur.rows === other.rows && cur.cols === other.cols;
+    const untouched = JSON.stringify(cur.cells) === JSON.stringify(other.cells) && JSON.stringify(cur.colDefs) === JSON.stringify(other.colDefs) && cur.rows === other.rows && cur.cols === other.cols && sameLooks(cur, other);
     return untouched ? null : BLOCKED;
   }
   const p = { cells: [], styles: [], props: {} };
   const { rows, cols } = TableOps.size(target), now = TableOps.size(cur);
   const here = (r, c) => r < now.rows && c < now.cols;
+  // Ohne gemeinsame Zählung träfe der Schritt fremde Zellen
+  const moved = stuck || now.rows !== rows || now.cols !== cols;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const tv = target.cells?.[r]?.[c] ?? '', ov = other.cells?.[r]?.[c] ?? '';
+      if (moved && (tv !== ov || cellLook(target.styles?.[r]?.[c]) !== cellLook(other.styles?.[r]?.[c]))) return BLOCKED;
       if (tv !== ov && here(r, c)) {
         const cv = cur.cells?.[r]?.[c] ?? '';
         // Hat jemand weitergeschrieben, nimmt Rückgängig nur die eigene Eingabe heraus. Formeln bleiben: Halbe sind nichts wert.
@@ -1000,6 +1011,17 @@ function tableUndoPatch(target, other, cur) {
       // Nur das Format geändert: Hat jemand die Zelle inzwischen verbunden oder getrennt, bleibt es dabei
       const cs = cur.styles?.[r]?.[c] || {};
       p.styles.push([r, c, ts?.rs === os?.rs && ts?.cs === os?.cs ? TableOps.withSpan(ts, cs.rs, cs.cs) : ts]);
+    }
+  }
+  // Käme eine Verbindung zurück, verdeckte sie, was andere inzwischen in die frei gewordenen Zellen geschrieben haben
+  if (p.styles.some(([, , st]) => st?.rs > 1 || st?.cs > 1)) {
+    const next = TableOps.applyPatch(cur, p), before = new Set(TableOps.merges(cur).map(String));
+    for (const m of TableOps.merges(next)) {
+      if (before.has(String(m))) continue;
+      for (let r = m[0]; r <= m[2]; r++) for (let c = m[1]; c <= m[3]; c++) {
+        const text = next.cells?.[r]?.[c] ?? '';
+        if ((r !== m[0] || c !== m[1]) && text !== '' && text !== (target.cells?.[r]?.[c] ?? '')) return BLOCKED;
+      }
     }
   }
   // Feldtypen: nur die Spalten, die dieser Schritt geändert hat und die niemand inzwischen anders eingerichtet hat
@@ -1024,9 +1046,60 @@ function tableUndoPatch(target, other, cur) {
   return p;
 }
 
+/* Zeilen und Spalten, die andere einfügen oder löschen, verschieben auch die Zellen in den eigenen Schritten: Beide Stände jedes Schrittes gehen mit,
+   vom heutigen Stand aus rückwärts. Hinter einem eigenen Umbau gilt eine andere Zählung, dort ist Schluss: Solche Schritte lassen die Zellen in Ruhe. */
+// So viele Zellen rechnet der Browser je Umbau höchstens um, sonst stünde er spürbar
+const FOLLOW_CELLS = 2e6;
+const otherSize = (a, b) => a.rows !== b.rows || a.cols !== b.cols;
+const holdTable = (step, id) => (step.stuck = step.stuck || new Set()).add(id);
+
+function followSteps(op) {
+  let work = 0;
+  // Steckt noch ein eigener Umbau in der Leitung, zählt der Server anders als dieser Browser
+  const lost = app.sync.pendingOps().some((o) => o.op === 'tstruct' && o.id === op.id);
+  for (const stack of [undoStack, redoStack]) {
+    let held = lost;
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const step = stack[i], a = step.before.get(op.id), b = step.after.get(op.id);
+      if (a?.type !== 'table' || b?.type !== 'table') continue;
+      held ||= step.stuck?.has(op.id) || otherSize(a, b) || (work += 2 * a.rows * a.cols) > FOLLOW_CELLS;
+      const next = held ? [] : [a, b].map((t) => TableOps.applyStruct(t, op));
+      held ||= !next[0] || !next[1];
+      if (held) holdTable(step, op.id);
+      else {
+        step.before.set(op.id, next[0]);
+        step.after.set(op.id, next[1]);
+      }
+    }
+  }
+}
+
+function holdSteps(id, stacks = [undoStack, redoStack]) {
+  for (const stack of stacks) for (const step of stack) if (step.before.get(id)?.type === 'table' && step.after.get(id)?.type === 'table') holdTable(step, id);
+}
+
+/** Nach dem Wiederverbinden: Wie sich eine Tabelle inzwischen verschoben hat, weiß hier niemand. before: Elemente vorher */
+export function checkSteps(before) {
+  for (const [id, t] of before) {
+    const cur = t.type === 'table' && app.els.get(id);
+    if (cur && (otherSize(t, cur) || JSON.stringify(t.cells) !== JSON.stringify(cur.cells))) holdSteps(id);
+  }
+}
+
 // Nur die Felder zurücksetzen, die dieser Schritt geändert hat. Was andere inzwischen an anderen Feldern gemacht haben, bleibt.
 const TextOps = globalThis.TextOps;
 const TEXT_KEYS = ['text', 'title', 'label', 'description'];
+const LIST_KEYS = ['tags', 'blockedBy', 'coAssignees'];
+
+// Listen: nur die eigenen Einträge zurücknehmen. undefined: Es bleibt keiner
+function withOwnEntries(target, other, cur) {
+  const key = (v) => JSON.stringify(v), has = (list, v) => list.some((x) => key(x) === key(v));
+  const [t, o, c] = [target, other, cur].map((l) => l || []);
+  if (key(o) === key(c)) return target && clone(target);
+  const out = c.filter((v) => has(t, v) || !has(o, v));
+  for (const v of t) if (!has(o, v) && !has(out, v)) out.push(clone(v));
+  return out.length ? out : undefined;
+}
 
 function withOwnChanges(target, other, cur) {
   const out = { ...cur };
@@ -1045,7 +1118,10 @@ function withOwnChanges(target, other, cur) {
     if (k === 'char' && target.states && JSON.stringify(target.states) === JSON.stringify(other.states)) continue;
     // Texte: Nur die eigene Änderung zurücknehmen, was andere dazugeschrieben haben, bleibt
     if (TEXT_KEYS.includes(k) && [target[k] ?? '', other[k], cur[k]].every((v) => typeof v === 'string')) out[k] = TextOps.merge3(other[k], target[k] ?? '', cur[k]);
-    else if (k in target) out[k] = clone(target[k]);
+    else if (LIST_KEYS.includes(k) && [target[k], other[k], cur[k]].every((v) => v === undefined || Array.isArray(v))) {
+      out[k] = withOwnEntries(target[k], other[k], cur[k]);
+      if (out[k] === undefined) delete out[k];
+    } else if (k in target) out[k] = clone(target[k]);
     else delete out[k];
   }
   if (target.type === other.type) return out;
@@ -1066,10 +1142,14 @@ function withOwnChanges(target, other, cur) {
 // Linien, die ein Schritt zurückbringen sollte, denen dabei aber ein Ende fehlte. Fehlen sie, dann nicht, weil jemand sie gelöscht hat.
 const skippedLines = new Set();
 
-function applySnapshot(map, opposite) {
+// Inzwischen von anderen gesperrt: Wie beim Löschen und Bearbeiten bleibt es, wie es ist. Eigenes Sperren lässt sich zurücknehmen.
+const lockedSince = (cur, own) => !!cur?.locked && !!own && !own.locked;
+
+// step: der Schritt dazu, rest: der Stapel, aus dem er kommt
+function applySnapshot(map, opposite, step = null, rest = []) {
   const removed = new Set();
   const kept = new Set();
-  let blocked = false, gone = 0;
+  let blocked = false, gone = 0, locked = false;
   const attached = (e) => !e?.id || app.els.has(e.id);
   // Verbinder zuletzt: Dann steht fest, welche ihrer Enden es wieder gibt
   const line = ([, el]) => el?.type === 'connector';
@@ -1085,10 +1165,19 @@ function applySnapshot(map, opposite) {
       continue;
     }
     if (el) skippedLines.delete(id);
-    const tp = el && tableUndoPatch(el, other, cur);
+    // Schon wieder da: Jemand hat es zurückgeholt und womöglich weitergeschrieben
+    if (el && cur && !other) continue;
+    if (lockedSince(cur, other)) {
+      locked = true;
+      kept.add(id);
+      continue;
+    }
+    const tp = el && tableUndoPatch(el, other, cur, step?.stuck?.has(id));
     if (tp === BLOCKED) {
       blocked = true;
       kept.add(id);
+      // Der eigene Umbau bleibt stehen: Frühere Schritte zählen Zeilen und Spalten noch ohne ihn
+      if (otherSize(el, other)) holdSteps(id, [rest]);
       continue;
     }
     if (tp) {
@@ -1097,7 +1186,9 @@ function applySnapshot(map, opposite) {
     }
     if (el) {
       if (cur && other) {
-        const next = withOwnChanges(el, other, cur);
+        let next = withOwnChanges(el, other, cur);
+        // Mit fremden Zeilen darin passt die alte Höhe nicht
+        if (next.text !== el.text) next = autoHeight(next);
         // Hing die Linie vorher an etwas, das es nicht mehr gibt, bleibt sie, wo sie ist: Sonst wäre sie unsichtbar
         if (line([id, next])) for (const end of ['from', 'to']) if (!attached(next[end])) next[end] = cur[end];
         if (next.text === cur.text && !TextRuns.equal(next.runs, cur.runs)) {
@@ -1106,11 +1197,10 @@ function applySnapshot(map, opposite) {
         } else setEl(next);
         continue;
       }
-      // Privat-Kennzeichen bestimmt der Server – den aktuellen Stand behalten statt den aus der Historie
+      // Das Privat-Kennzeichen bestimmt der Server
       const n = clone(el);
       delete n.priv;
       delete n.privName;
-      if (cur && cur.priv) Object.assign(n, { priv: cur.priv, privName: cur.privName });
       setEl(n);
     } else {
       deleteEl(id);
@@ -1118,14 +1208,15 @@ function applySnapshot(map, opposite) {
     }
   }
   const notes = [
-    blocked && T('Die Tabelle wurde inzwischen von anderen geändert: Ihre Struktur bleibt, damit nichts verloren geht'),
+    blocked && T('Die Tabelle wurde inzwischen von anderen geändert: Sie bleibt, wie sie ist, damit nichts verloren geht.'),
+    locked && T('Gesperrte Elemente bleiben unverändert'),
     gone && (gone === 1 ? T('1 Element gibt es nicht mehr: Jemand hat es inzwischen gelöscht oder verborgen.') : T`${gone} Elemente gibt es nicht mehr: Jemand hat sie inzwischen gelöscht oder verborgen.`),
   ].filter(Boolean);
   if (notes.length) toast(notes.join(' '), 5000);
-  // Verbindungen, die inzwischen an gelöschte Elemente gehängt wurden, ebenfalls entfernen. Die Gegenrichtung bringt sie wieder.
+  // Verbindungen und Klebepunkte, die inzwischen an gelöschte Elemente kamen, ebenfalls entfernen. Die Gegenrichtung bringt sie wieder.
   if (removed.size) {
     for (const el of [...app.els.values()]) {
-      if (el.type === 'connector' && ((el.from?.id && removed.has(el.from.id)) || (el.to?.id && removed.has(el.to.id)))) {
+      if ((el.type === 'connector' && ((el.from?.id && removed.has(el.from.id)) || (el.to?.id && removed.has(el.to.id)))) || (el.glue && el.anchor && removed.has(el.anchor.id) && !isLocked(el))) {
         opposite.set(el.id, clone(el));
         map.set(el.id, null);
         deleteEl(el.id);
@@ -1153,7 +1244,7 @@ function maySteps() {
 // es nicht zurück. Übersprungene Linien fehlen nur, weil ihnen ein Ende fehlte: Ihr Stand bleibt.
 function noteCurrent(from, back) {
   for (const [id, v] of from) {
-    if (v || !back.get(id)) continue;
+    if (v || !back.get(id) || lockedSince(app.els.get(id), back.get(id))) continue;
     if (app.els.has(id)) back.set(id, clone(app.els.get(id)));
     else if (!skippedLines.has(id)) back.set(id, null);
   }
@@ -1170,7 +1261,7 @@ function takeBack(step) {
   undoStack.splice(at, 1);
   app.sync.texts.dropBuffered(new Set(step.before.keys()));
   noteCurrent(step.before, step.after);
-  applySnapshot(step.before, step.after);
+  applySnapshot(step.before, step.after, step, undoStack);
   autoMind(step.after);
   redoStack.push(step);
   clampCells();
@@ -1183,7 +1274,7 @@ export function redo() {
   if (!e) return;
   app.sync.texts.dropBuffered(new Set(e.after.keys()));
   noteCurrent(e.after, e.before);
-  applySnapshot(e.after, e.before);
+  applySnapshot(e.after, e.before, e, redoStack);
   autoMind(e.before);
   undoStack.push(e);
   clampCells();
@@ -1217,6 +1308,8 @@ export function applyRemoteOp(op) {
     if (op.el.type === 'code') op = { ...op, el: autoHeight(op.el) };
     const prev = app.els.get(op.el.id);
     absorbForeign(prev, op.el);
+    // Als ganzer Stand gekommen, etwa weil jemand etwas rückgängig machte: Welche Zeilen oder Spalten es waren, steht nicht dabei
+    if (!op.followed && prev?.type === 'table' && op.el.type === 'table' && otherSize(prev, op.el)) holdSteps(op.el.id);
     app.els.set(op.el.id, op.el);
     if (typed && prev && prev.type !== op.el.type) setTimeout(() => moveTyped(op.el.id, typed));
     if (!prev || renderOrder(prev, op.el)) orderDirty = true;
@@ -1401,7 +1494,8 @@ export function applyRemoteTableOp(op, own = false) {
     const n = TableOps.applyStruct(t, op);
     if (!n) return;
     followStruct(op, own);
-    applyRemoteOp({ op: 'upsert', el: n });
+    if (!own) followSteps(op);
+    applyRemoteOp({ op: 'upsert', el: n, followed: true });
   } else applyRemoteOp({ op: 'upsert', el: TableOps.applyPatch(t, op) });
 }
 
@@ -4198,6 +4292,8 @@ function movingWithSel(copy = false) {
   // Frames nehmen ihren Inhalt mit – Gruppen darin bleiben vollständig zusammen
   const inside = insideMovedFrames();
   const ids = [...new Set([...app.sel, ...withGroups([...inside])])].filter((id) => getEl(id) && (!isLocked(getEl(id)) || pageOfMovedFrame(getEl(id), inside)));
+  // Klebepunkte gehen mit in die Kopie, wie beim Kopieren über die Zwischenablage
+  if (copy) for (const id of dotsOn(new Set(ids))) if (!isLocked(getEl(id))) ids.push(id);
   const followers = copy ? new Set() : followersOf(ids);
   const shifts = new Map([...ids, ...followers].map((id) => [id, STAY]));
   carryLines(shifts, ids.map(getEl).filter((e) => e.type === 'frame').map(({ x, y, w, h }) => ({ x, y, w, h, ...STAY })));
@@ -5479,6 +5575,9 @@ app.on('view', () => app.editing && layoutEditor());
 /* Kopieren, Einfügen, Duplizieren                                     */
 /* ================================================================== */
 
+// Klebepunkte an diesen Elementen, die noch nicht dabei sind
+const dotsOn = (set) => [...app.els.values()].filter((e) => e.glue && e.anchor && set.has(e.anchor.id) && !set.has(e.id) && !e.hidden).map((e) => e.id);
+
 export function collectForCopy(ids) {
   const set = new Set(ids);
   for (const id of ids) {
@@ -5487,25 +5586,29 @@ export function collectForCopy(ids) {
   }
   // Eingeklappte Äste gehören zu ihrem Knoten und kommen ganz mit
   for (const id of [...set]) for (const k of foldedBelow(id)) set.add(k);
+  for (const id of dotsOn(set)) set.add(id);
   const lines = [...app.els.values()].filter((e) => e.type === 'connector');
   for (const c of linesWithin(lines, set, [...set].map(getEl).filter((e) => e?.type === 'frame' && !e.hidden))) set.add(c.id);
   return [...set].map(getEl).filter((e) => e && !e.hidden).map(clone).map((e) => freeLooseEnds(e, set));
 }
 
 // Ein Verbinder, dessen Ziel nicht mitkommt, behält die Stelle als freies Ende. Das geht nur hier: Im anderen Board fehlt die Lage.
-function freeLooseEnds(el, kept) {
+export function freeLooseEnds(el, kept) {
   if (el.type !== 'connector') return el;
   const poly = connectorGeom(el, getEl)?.poly;
   const end = (e, p) => (e.id && !kept.has(e.id) && p ? { x: p.x, y: p.y } : e);
   return { ...el, from: end(el.from, poly?.[0]), to: end(el.to, poly?.at(-1)) };
 }
 
-export function duplicateEls(list, dx = 20, dy = 20, select = true) {
+const tellComments = (n) => n && toast(T`Nicht mitkopierte Kommentare: ${n}`, 3500);
+
+// from: Board, von dem die Elemente stammen
+export function duplicateEls(list, dx = 20, dy = 20, select = true, from = boardId) {
   // Kommentare gehören zu ihrem Ort und ihren Personen – sie werden nicht kopiert (wie beim Export)
   const comments = list.filter((e) => e.type === 'comment').length;
   list = withinLimits(list.filter((e) => !e.hidden && e.type !== 'comment'));
   const { left } = list;
-  if (comments) toast(T`Nicht mitkopierte Kommentare: ${comments}`, 3500);
+  tellComments(comments);
   if (!list.length) return Object.assign([], { left });
   const idMap = new Map(list.map((e) => [e.id, uid()]));
   const groupMap = new Map();
@@ -5517,6 +5620,11 @@ export function duplicateEls(list, dx = 20, dy = 20, select = true) {
       delete n.privName;
       delete n.ext; // Die Kopie ist nicht mit demselben Ticket verbunden
       delete n.reactions; // Reaktionen galten dem Original
+      if (!app.isFacilitator) delete n.modLock; // Der Server übernimmt die Sperre der Moderation dann nicht
+      if (n.author !== undefined && app.user.name) n.author = app.user.name;
+      // Links im Text auf Mitkopiertes führen zur Kopie
+      if (n.runs) n.runs = TextRuns.relink(n.runs, { from, to: boardId, ids: idMap, origin: location.origin });
+      if (n.body?.runs) n.body = { ...n.body, runs: TextRuns.relink(n.body.runs, { from, to: boardId, ids: idMap, origin: location.origin }) };
       if (n.type === 'chart' && idMap.has(n.sourceId)) n.sourceId = idMap.get(n.sourceId);
       // Verweise zeigen innerhalb der Kopie auf die Kopie, sonst auf dasselbe Ziel. Auf fremden Boards gibt es das nicht.
       if (n.anchor) n.anchor = idMap.has(n.anchor.id) ? { ...n.anchor, id: idMap.get(n.anchor.id) } : undefined;
@@ -5576,8 +5684,13 @@ function clipped(data) {
   return kept;
 }
 
-export function pasteElements(list, at) {
-  if (!list.length) return [];
+// from: Board, von dem die Elemente stammen (null: unbekannt), settle: Ebenen von dort gibt es hier nicht, Eingefügtes kommt auf die gewählte
+export function pasteElements(list, at, { from = boardId, settle = false } = {}) {
+  // Kommentare kommen nicht mit (duplicateEls), also bestimmen sie auch die Lage nicht mit
+  const all = list.length;
+  list = list.filter((e) => e.type !== 'comment');
+  tellComments(all - list.length);
+  if (!list.length) return Object.assign([], { left: 0 });
   // Dateien und Zwischenablage können von anderen stammen: Hier entstehen die Elemente ungeprüft im Browser
   // Was nicht mitkommt, bestimmt auch die Lage nicht mit
   list = withinLimits(list.map(safeEl));
@@ -5590,9 +5703,24 @@ export function pasteElements(list, at) {
     dy = at.y - (b.y + b.h / 2);
   }
   const off = twinShift(list.map((e) => translated(e, dx, dy)));
-  const out = duplicateEls(list, dx + off, dy + off, true);
-  out.left += left;
-  return out;
+  if (settle) list = list.map(({ layer, ...e }) => ({ ...e, ...onActiveLayer() }));
+  return act(() => {
+    const out = duplicateEls(list, dx + off, dy + off, true, from);
+    out.left += left;
+    takeColumnStatus(out);
+    return out;
+  });
+}
+
+// Eine Karte, die einzeln in eine Kanban-Spalte eingefügt wurde, bekommt deren Status. Kam ihre Spalte mit, behält sie ihren.
+function takeColumnStatus(made) {
+  const ids = new Set(made.map((e) => e.id)), zones = statusZones(), own = zones.filter((z) => ids.has(z.id));
+  for (const { id } of made) {
+    const el = getEl(id);
+    if (el?.type !== 'card' || isLocked(el) || columnAt(el, own)) continue;
+    const status = columnAt(el, zones);
+    if (status && status !== el.status) updateEl(id, { status });
+  }
 }
 
 /* ================================================================== */
@@ -6820,9 +6948,10 @@ const tsvCell = (v) => (/[\t\n\r"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 // Für andere Programme die sichtbaren Werte, für die eigene Tabelle zusätzlich die Formeln
 function writeCells(e, cl) {
   const shown = shownCells(cl.t);
-  const pick = (m) => m.slice(cl.r0, cl.r1 + 1).map((row, r) => row.slice(cl.c0, cl.c1 + 1).map((v, c) => (isCovered(cl.t, cl.r0 + r, cl.c0 + c) ? '' : String(v ?? ''))));
+  // null: verdeckt von einer verbundenen Zelle. Beim Einfügen bleibt dort stehen, was steht.
+  const pick = (m) => m.slice(cl.r0, cl.r1 + 1).map((row, r) => row.slice(cl.c0, cl.c1 + 1).map((v, c) => (isCovered(cl.t, cl.r0 + r, cl.c0 + c) ? null : String(v ?? ''))));
   e.preventDefault();
-  const plain = pick(shown).map((row) => row.map(tsvCell).join('\t')).join('\n');
+  const plain = pick(shown).map((row) => row.map((v) => tsvCell(v ?? '')).join('\t')).join('\n');
   const raw = JSON.stringify({ r0: cl.r0, c0: cl.c0, cells: pick(cl.t.cells || []) });
   writeClip(e, plain, raw);
   // Das Einfügen übers Kontextmenü liest nur Text: So bleiben Formeln auch dort erhalten
@@ -6867,19 +6996,21 @@ function pasteCells(cl, raw, text) {
   try {
     data = raw ? JSON.parse(raw) : null;
   } catch {}
-  const src = data && Array.isArray(data.cells) ? data.cells.map((r) => r.map(String)) : parseTsv(text);
+  const src = data && Array.isArray(data.cells) ? data.cells.map((r) => r.map((v) => (v === null ? null : String(v)))) : parseTsv(text);
   const value = (r, c, tr, tc) => {
     const v = src[r][c] ?? '';
     return data ? globalThis.TableFormula.move(v, tr - data.r0 - r, tc - data.c0 - c) : v;
   };
   const cells = [];
-  const single = src.length === 1 && src[0].length === 1;
+  // Auch eine verbundene Zelle ist ein einzelner Wert
+  const single = src.flat().filter((v) => v !== null).length === 1 && src[0][0] !== null;
   // Ein einzelner Wert füllt eine größere Auswahl
   if (single) {
     for (let r = cl.r0; r <= cl.r1; r++) for (let c = cl.c0; c <= cl.c1; c++) if (!isCovered(cl.t, r, c)) cells.push([r, c, value(0, 0, r, c)]);
   } else {
     let lost = false;
     src.forEach((row, r) => row.forEach((text, c) => {
+      if (text === null) return;
       if (isCovered(cl.t, cl.r0 + r, cl.c0 + c)) lost ||= !!String(text ?? '').trim();
       else if (cl.r0 + r < cl.t.rows && cl.c0 + c < cl.t.cols) cells.push([cl.r0 + r, cl.c0 + c, value(r, c, cl.r0 + r, cl.c0 + c)]);
     }));
@@ -6912,7 +7043,9 @@ document.addEventListener('cut', (e) => {
   // Mitkopierter Inhalt von Frames zieht mit um, sonst läge er nach dem Einfügen doppelt da. Gesperrtes bleibt.
   // Kommentare auch: Einfügen lässt sie weg (duplicateEls), sie wären verloren.
   const comments = copied.filter((c) => c.type === 'comment').length;
-  const gone = copied.filter((c) => c.type !== 'comment' && getEl(c.id) && !isLocked(getEl(c.id))).map((c) => c.id);
+  // Was nur über einen gesperrten Frame dazukam, bleibt mit ihm stehen
+  const free = new Set(collectForCopy([...app.sel].filter((id) => !isLocked(getEl(id)))).map((c) => c.id));
+  const gone = copied.filter((c) => c.type !== 'comment' && free.has(c.id) && getEl(c.id) && !isLocked(getEl(c.id))).map((c) => c.id);
   const notes = [
     gone.length + comments < copied.length && T('Gesperrte Elemente bleiben unverändert'),
     comments && (comments === 1 ? T('1 Kommentar bleibt an seiner Stelle') : T`${comments} Kommentare bleiben an ihrer Stelle`),
@@ -6974,10 +7107,10 @@ function pasteClipboardText(text, at, cellData = '') {
         if (heldClip?.key === data.held) return pasteClipboardText(heldClip.text, at, heldClip.cells);
         return toast(T('Der Besitzer hat das Kopieren eingeschränkt: Einfügen geht nur im selben Board und im selben Tab.'), 6000);
       }
-      const list = clipped(data);
+      const list = clipped(data), from = Array.isArray(data) ? boardId : data.from, how = { from, settle: from !== boardId };
       // Dokumente aus einem anderen Board: Der Browser kennt nur die Vorschau, der Inhalt kommt vom Server
-      if (foreignDocs(list, boardId)) bringDocs(list, boardId).then((els) => pasteElements(els, at));
-      else pasteElements(list, at);
+      if (foreignDocs(list, boardId)) bringDocs(list, boardId).then((els) => pasteElements(els, at, how));
+      else pasteElements(list, at, how);
     } catch {
       toast(T('Einfügen fehlgeschlagen'));
     }

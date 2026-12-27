@@ -20,30 +20,31 @@ async function desk() {
   require('./dom-stub');
   globalThis.TextOps ||= require('../public/js/text-ops.js');
   const { withRuns, fitsText, KEEP_MIN } = await import('../public/js/text-sync.js');
-  const said = [], offered = [];
+  const said = [], offered = [], pending = [];
   const T = (s, ...v) => (Array.isArray(s) ? s.reduce((a, part, i) => a + part + (v[i] ?? ''), '') : s);
-  const texts = { leave: () => null, overlay: (el) => el, dropBuffered() {}, close() {} };
-  const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert() {}, remove() {}, texts }, emit() {}, viewOnly: false, editing: null };
+  const texts = { leave: () => null, overlay: (el) => el, dropBuffered() {}, close() {}, moveCell() {} };
+  const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert() {}, remove() {}, texts, op() {}, tableSeq: () => 0, pendingOps: () => pending }, emit() {}, viewOnly: false, editing: null };
   const editor = { value: '', style: {}, blur() {} };
   const none = () => {}, same = (x) => x;
   const core = require('./limit-cases').fromCore([
     'begin', 'commit', 'joinStep', 'joinTo', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
     'applyRemoteOp', 'closeLostEdit', 'typedInto', 'abortEdit', 'cancelEditUI', 'createAndEdit', 'addAndType', 'finishEdit', 'deleteFramesWithContent', 'addElements', 'MAX_PASTE_LINES', 'pasteText', 'refuseEdit', 'ownBox', 'placeholder', 'cellsOut', 'clampCells',
+    'cellLook', 'sameLooks', 'tableUndoPatch', 'FOLLOW_CELLS', 'otherSize', 'holdTable', 'followSteps', 'holdSteps', 'checkSteps', 'LIST_KEYS', 'withOwnEntries', 'lockedSince', 'applyRemoteTableOp', 'tablePatch', 'tableStruct',
   ], {
     app, T, tx: null, drag: null, maxZ: 0, orderDirty: false, undoStack: [], redoStack: [], editor, plainEditor: editor, clone: (o) => JSON.parse(JSON.stringify(o)), getEl: (id) => app.els.get(id),
     toast: (text, ms, action) => said.push({ text, action }), offerLost: (text, why) => offered.push([text, why]), fitsText, withRuns, KEEP_MIN, TextOps: globalThis.TextOps, TextRuns: globalThis.TextRuns, TEXT_KEYS: ['text', 'title', 'label', 'description'],
-    BLOCKED: Symbol('blocked'), tableUndoPatch: () => null, isLocked: (e) => !!e?.locked, layerLocked: () => false, reviewLocked: () => false, offLayer: () => false, confirmDialog: async () => true,
+    BLOCKED: Symbol('blocked'), TableOps: require('../public/js/table-ops.js'), uid: () => 'o' + Math.random(), followStruct() {}, isLocked: (e) => !!e?.locked, layerLocked: () => false, reviewLocked: () => false, offLayer: () => false, confirmDialog: async () => true,
     selectedEls: () => [...app.sel].map((id) => app.els.get(id)), frameChildren: (f) => [...app.els.values()].filter((e) => e.in === f.id), setSelection: (ids) => (app.sel = new Set(ids)),
     startEdit(id, opts) {
       core.begin();
       app.editing = { id, field: 'text', plain: '', plainRuns: [], drop: !!opts.drop };
     },
     withinLimits: (l) => Object.assign([...l], { left: 0 }), layerOf: none, getActiveLayer: none, onActiveLayer: () => ({}), translated: same, twinShift: () => 0, makeElement: (type, x, y, o) => ({ id: 'neu' + app.els.size + Math.random(), type, x, y, ...o }), embedUrl: none, pasteUrlText: none,
-    autoMind: none, followAnchors: none, scheduleSaveThumb: none, selectionChanged: none, markDirty: none, scheduleRender: none, renderOrder: () => false, placeOnLayer: same, fillFrameOrder: none, autoHeight: same, endComposition: none, newCardInUse: none, pauseKeys: none, layoutEditor: none, moveTyped: none,
+    autoMind: none, followAnchors: none, scheduleSaveThumb: none, selectionChanged: none, markDirty: none, scheduleRender: none, renderOrder: () => false, placeOnLayer: same, fillFrameOrder: none, autoHeight: (el) => (el.type === 'text' ? { ...el, h: 8 + 20 * String(el.text).split('\n').length } : el), endComposition: none, newCardInUse: none, pauseKeys: none, layoutEditor: none, moveTyped: none,
     formatClosed: none, escXml: String,
   });
   const put = (...list) => list.forEach((el) => app.els.set(el.id, { type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: '', ...el }));
-  return { ...core, app, editor, said, offered, put, get: (id) => app.els.get(id), other: (id) => core.applyRemoteOp({ op: 'delete', id }), last: () => said.at(-1)?.text || '' };
+  return { ...core, app, editor, said, pending, offered, put, get: (id) => app.els.get(id), other: (id) => core.applyRemoteOp({ op: 'delete', id }), last: () => said.at(-1)?.text || '' };
 }
 
 // Lage und Größe mit den echten Funktionen aus core.js: bewegen, anordnen, kopieren, Größe ziehen
@@ -65,7 +66,7 @@ async function geometry() {
       if (changed.length && !core.joinStep(was, new Map(changed))) undoStack.push({ before: was, after: new Map(changed) });
     };
     const core = require('./limit-cases').fromCore([
-      'frameChildren', 'withGroups', 'selectedEls', 'sizable', 'translated', 'resized', 'scaleEl', 'localResize', 'pageOfMovedFrame', 'insideMovedFrames', 'hasOwnPlace', 'carryLines', 'movingWithSel', 'nudge', 'joinStep', 'nudged', 'joinTo', 'collectForCopy', 'freeLooseEnds',
+      'frameChildren', 'withGroups', 'selectedEls', 'sizable', 'translated', 'resized', 'scaleEl', 'localResize', 'pageOfMovedFrame', 'insideMovedFrames', 'hasOwnPlace', 'carryLines', 'dotsOn', 'movingWithSel', 'nudge', 'joinStep', 'nudged', 'joinTo', 'collectForCopy', 'freeLooseEnds',
       'isLocked', 'layerLocked', 'reviewLocked', 'arrangeUnits', 'unitBox', 'moveUnits', 'along', 'lineUp', 'alignSel', 'distributeSel', 'packSel', 'snapSelToGrid', 'setGeometry',
     ], {
       app, drag, undoStack, guides: [], getEl, setEl: (el) => app.els.set(el.id, el), act, bounds: (e) => elBounds(e, getEl), elBounds, waypointsOf, connectorGeom, rotOf, centerOfBox, unionRect, rectContains, rotatePoint, ...spatial,
@@ -470,6 +471,154 @@ async function history() {
   }
 }
 
+// Rückgängig, während andere am selben Board arbeiten
+async function together() {
+  const eq = (got, want, msg) => check(JSON.stringify(got) === JSON.stringify(want), `${msg}: ${JSON.stringify(got)}`);
+  const table = async () => {
+    const d = await desk(), cells = [['Kopf', 'Wert'], ['Miete', '100'], ['Strom', '50'], ['Gas', '70']];
+    d.put({ id: 't', type: 'table', rows: 4, cols: 2, cells, styles: cells.map(() => [null, null]), w: 300, h: 200 });
+    const patch = (p) => d.act(() => d.tablePatch(d.get('t'), p)), struct = (s) => d.act(() => d.tableStruct(d.get('t'), s));
+    const they = (o) => d.applyRemoteTableOp({ id: 't', ...o });
+    return { ...d, patch, struct, they, insert: (at) => they({ op: 'tstruct', action: 'insertRows', at, count: 1 }), cells: () => d.get('t').cells.map((r) => r.join(':')).join(' ') };
+  };
+  let d = await table();
+  d.patch({ cells: [[2, 1, '55']] });
+  d.they({ op: 'tstruct', action: 'deleteRows', at: 1, count: 1 });
+  d.undo();
+  eq(d.cells(), 'Kopf:Wert Strom:50 Gas:70', 'fremd gelöschte Zeile darüber');
+  d.redo();
+  eq(d.cells(), 'Kopf:Wert Strom:55 Gas:70', 'und wiederholt');
+
+  d = await table();
+  d.patch({ cells: [[1, 1, '']], styles: [[1, 1, { bold: true }]] });
+  d.insert(1);
+  d.they({ op: 'tpatch', cells: [[1, 0, 'Wasser'], [1, 1, '30']], styles: [[1, 1, { fill: '#f00' }]] });
+  d.undo();
+  eq([d.cells(), d.get('t').styles[1][1], d.get('t').styles[2][1]], ['Kopf:Wert Wasser:30 Miete:100 Strom:50 Gas:70', { fill: '#f00' }, null], 'fremd eingefügte Zeile darüber');
+  d.insert(0);
+  d.redo();
+  eq(d.cells(), ': Kopf:Wert Wasser:30 Miete: Strom:50 Gas:70', 'auch der Stapel zum Wiederholen geht mit');
+
+  d = await table();
+  d.patch({ cells: [[2, 1, '55']] });
+  d.they({ op: 'tstruct', action: 'deleteRows', at: 2, count: 1 });
+  d.undo();
+  eq(d.cells(), 'Kopf:Wert Miete:100 Gas:70', 'die eigene Zeile ist fort');
+
+  // Hinter einem eigenen Umbau, der stehen bleibt, zählen frühere Schritte anders
+  d = await table();
+  d.patch({ cells: [[2, 1, '']] });
+  d.struct({ action: 'insertRows', at: 1, count: 1 });
+  d.they({ op: 'tpatch', cells: [[4, 0, 'Gas!']] });
+  const stays = d.cells();
+  d.undo();
+  d.undo();
+  eq([d.cells(), d.said.length], [stays, 2], 'eigener Umbau bleibt, der Schritt davor lässt die Zellen in Ruhe');
+  check(/bleibt, wie sie ist/.test(d.last()), 'mit Hinweis: ' + d.last());
+  d.redo();
+  d.redo();
+  eq(d.cells(), stays, 'auch beim Wiederholen');
+  // Allein geht beides
+  d = await table();
+  d.patch({ cells: [[2, 1, '']] });
+  d.struct({ action: 'insertRows', at: 1, count: 1 });
+  d.undo();
+  d.undo();
+  eq([d.cells(), d.said.length], ['Kopf:Wert Miete:100 Strom:50 Gas:70', 0], 'ohne andere geht beides zurück');
+  d.redo();
+  d.redo();
+  eq(d.cells(), 'Kopf:Wert : Miete:100 Strom: Gas:70', 'und wieder vor');
+
+  // Als ganzer Stand, und nach dem Wiederverbinden
+  for (const change of ['upsert', 'neu verbunden', 'unterwegs']) {
+    d = await table();
+    d.patch({ cells: [[2, 1, '55']] });
+    const next = globalThis.TableOps.applyStruct(d.get('t'), { action: 'deleteRows', at: 1, count: 1 });
+    if (change === 'upsert') d.applyRemoteOp({ op: 'upsert', el: next });
+    else if (change === 'unterwegs') {
+      d.pending.push({ op: 'tstruct', id: 't' });
+      d.they({ op: 'tstruct', action: 'deleteRows', at: 1, count: 1 });
+    } else {
+      const before = new Map(d.app.els);
+      d.app.els.set('t', next);
+      d.checkSteps(before);
+    }
+    d.undo();
+    eq([d.cells(), d.said.length], ['Kopf:Wert Strom:55 Gas:70', 1], change);
+  }
+
+  // Zellen trennen, jemand schreibt in die frei gewordene
+  d = await table();
+  d.patch({ styles: [[1, 0, { cs: 2 }]], cells: [[1, 1, '']] });
+  d.patch({ styles: [[1, 0, null]] });
+  d.undo();
+  eq(d.get('t').styles[1][0], { cs: 2 }, 'getrennt und zurück');
+  d.redo();
+  d.they({ op: 'tpatch', cells: [[1, 1, 'fremd']] });
+  d.undo();
+  eq([d.get('t').styles[1][0], d.get('t').cells[1][1], d.said.length], [null, 'fremd', 1], 'fremder Text wird nicht verdeckt');
+
+  // Eigene Zeile, fremde Farbe
+  d = await table();
+  d.struct({ action: 'insertRows', at: 1, count: 1 });
+  d.they({ op: 'tpatch', styles: [[3, 0, { fill: '#f00' }]] });
+  d.undo();
+  eq([d.get('t').rows, d.get('t').styles[3][0]], [5, { fill: '#f00' }], 'fremde Zellfarbe bleibt');
+
+  // Gelöschtes, das jemand zurückholte
+  d = await desk();
+  d.put({ id: 'a', text: 'alt' });
+  d.deleteEls(['a']);
+  d.applyRemoteOp({ op: 'upsert', el: { id: 'a', type: 'sticky', text: 'alt, weitergeschrieben' } });
+  d.undo();
+  eq(d.get('a').text, 'alt, weitergeschrieben', 'schon zurückgeholt');
+  d = await desk();
+  d.act(() => d.setEl({ id: 'a', type: 'sticky', text: 'neu' }));
+  d.undo();
+  d.applyRemoteOp({ op: 'upsert', el: { id: 'a', type: 'sticky', text: 'neu und mehr' } });
+  d.redo();
+  eq(d.get('a').text, 'neu und mehr', 'ebenso beim Wiederholen');
+
+  // Inzwischen gesperrt
+  d = await desk();
+  d.put({ id: 'b', x: 0 });
+  d.act(() => {
+    d.setEl({ id: 'a', type: 'sticky', text: 'neu' });
+    d.updateEl('b', { x: 9 });
+  });
+  d.applyRemoteOp({ op: 'upsert', el: { ...d.get('a'), text: 'neu, ergänzt', locked: true } });
+  d.undo();
+  eq([d.get('a')?.text, d.get('b').x, /Gesperrte/.test(d.last())], ['neu, ergänzt', 0, true], 'Gesperrtes bleibt, der Rest geht zurück');
+  d.redo();
+  eq([d.get('a').text, d.get('b').x], ['neu, ergänzt', 9], 'und beim Wiederholen');
+  d.act(() => d.updateEl('b', { locked: true }));
+  d.undo();
+  check(!d.get('b').locked, 'eigenes Sperren lässt sich zurücknehmen');
+
+  // Klebepunkte anderer an einer Notiz, deren Anlegen zurückgenommen wird
+  d = await desk();
+  d.act(() => d.setEl({ id: 'n', type: 'sticky', text: '' }));
+  d.put({ id: 'p', type: 'emoji', glue: true, anchor: { id: 'n' } }, { id: 'q', type: 'emoji', glue: true, anchor: { id: 'x' } });
+  d.undo();
+  eq([...d.app.els.keys()], ['q'], 'der Punkt geht mit');
+  d.redo();
+  check(!!d.get('p') && !!d.get('n'), 'und kommt mit zurück');
+
+  // Text mit fremden Zeilen, Listen mit fremden Einträgen
+  d = await desk();
+  d.put({ id: 'x', type: 'text', text: 'a', h: 28 }, { id: 'k', type: 'card', tags: ['x', 'weg'] });
+  d.act(() => {
+    d.updateEl('x', { text: 'a\nb', h: 48 });
+    d.updateEl('k', { tags: ['x', 'eigen'] });
+  });
+  d.applyRemoteOp({ op: 'upsert', el: { ...d.get('x'), text: 'a\nb\nc\nd', h: 88 } });
+  d.applyRemoteOp({ op: 'upsert', el: { ...d.get('k'), tags: ['x', 'eigen', 'fremd'] } });
+  d.undo();
+  eq([d.get('x').text, d.get('x').h, d.get('k').tags], ['a\nc\nd', 68, ['x', 'fremd', 'weg']], 'Höhe und Schlagwörter');
+  d.redo();
+  eq(d.get('k').tags, ['x', 'fremd', 'eigen'], 'Schlagwörter wieder vor');
+}
+
 async function inserting() {
   let d = await desk();
   const lines = (n) => Array.from({ length: n }, (_, i) => 'Zeile ' + i).join('\n');
@@ -628,6 +777,7 @@ async function inserting() {
   /* ---------------- Rückgängig zu mehreren (core.js) ---------------- */
   await geometry();
   await history();
+  await together();
   await inserting();
 
   /* ---------------- Achsen von Diagrammen ---------------- */

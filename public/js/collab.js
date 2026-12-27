@@ -5,7 +5,7 @@ import { textKey } from './text-sync.js';
 import { existing, h, composing, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, sessionOver, otherUser, forgetBoards } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
-  loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
+  loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, checkSteps, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
   BUSY_TTL, resendBusy, stageRect, isFolded, offerLost,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
@@ -1590,6 +1590,7 @@ export function initCollab() {
       if (typed && before.get(id)?.type !== el.type) setTimeout(() => moveTyped(id, typed));
     }
     app.sync.texts.reconnected();
+    checkSteps(before);
     app.name = msg.board.name;
     app.prevRetro = !!msg.board.prevRetro; // gehört zu einer Serie, und die vorherige Retro darf diese Person öffnen
     app.session = msg.board.session || { timer: null, voting: null };

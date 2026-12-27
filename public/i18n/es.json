@@ -2069,7 +2069,7 @@
 "Die Registrierung ist derzeit geschlossen.": "El registro está cerrado por ahora.",
 "Die Registrierung ist erst möglich, wenn ein Administrator den E-Mail-Versand eingerichtet hat.": "El registro solo es posible cuando un administrador ha configurado el envío de correo.",
 "Die Registrierung ist geschlossen. Neue Konten kann nur ein Administrator anlegen.": "El registro está cerrado. Solo un administrador puede crear cuentas nuevas.",
-"Die Tabelle wurde inzwischen von anderen geändert: Ihre Struktur bleibt, damit nichts verloren geht": "Otras personas han cambiado la tabla: su estructura se mantiene para no perder nada",
+"Die Tabelle wurde inzwischen von anderen geändert: Sie bleibt, wie sie ist, damit nichts verloren geht.": "Otras personas han cambiado la tabla: se queda como está para no perder nada.",
 "Die Themen werden in der Reihenfolge der Stimmen besprochen.": "Los temas se tratan en el orden de los votos.",
 "Die Tonspur hat ein unbekanntes Format.": "La pista de audio tiene un formato desconocido.",
 "Die Tonspur ist beschädigt oder hat ein falsches Format.": "La pista de audio está dañada o tiene un formato incorrecto.",
@@ -7247,5 +7247,7 @@
 "SCIM-Token erzeugt": "Token SCIM creado",
 "Konto durch externe Anmeldung angelegt": "Cuenta creada mediante inicio de sesión externo",
 "Bilder dürfen höchstens 10 MB groß sein.": "Las imágenes pueden ocupar como máximo 10 MB.",
-"Das Bild liegt nicht auf dem Board: Das Bearbeiten ist gerade gesperrt.": "La imagen no está en el tablero: la edición está bloqueada en este momento."
+"Das Bild liegt nicht auf dem Board: Das Bearbeiten ist gerade gesperrt.": "La imagen no está en el tablero: la edición está bloqueada en este momento.",
+"Boards heruntergeladen": "Tableros descargados",
+"Die Dateien enthalten alle Elemente, die du siehst, aber nicht:": "Los archivos contienen todos los elementos que ves, pero no:"
 }

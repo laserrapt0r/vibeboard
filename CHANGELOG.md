@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.11] – 2026-12-27
+
+Ergebnis einer Prüfung, wie Kopieren, Rückgängig, Export, Vorlagen und gemeinsames Arbeiten zusammenspielen.
+
+### Behoben
+- **Rückgängig in Tabellen:** Haben andere inzwischen Zeilen oder Spalten eingefügt oder gelöscht, trifft Rückgängig weiter die eigenen Zellen. Bisher änderte es fremde.
+- **Rückgängig nach dem Löschen:** Hat jemand das Element schon zurückgeholt und weitergeschrieben, bleibt dessen Text erhalten.
+- **Rückgängig neben anderen:** Inzwischen Gesperrtes bleibt stehen, fremde Zellfarben, Schlagwörter und Texte in getrennten Zellen gehen nicht verloren, und aufgeklebte Punkte bleiben nicht allein zurück.
+- **Abstimmungen:** Wird ein gelöschtes Element zurückgeholt, sind seine Stimmen wieder da.
+- **Dokumente ausschneiden:** Beim Einfügen auf einem anderen Board kommt der Text mit. Bisher fehlte das Dokument dort und war auf dem ersten Board schon gelöscht.
+- **Verbundene Zellen kopieren:** Einfügen leert die Zellen daneben nicht mehr.
+- **Aufgeklebte Punkte** kommen beim Kopieren, Ausschneiden und Duplizieren mit und haften auch in Kopien aus Vorlagen.
+- **Einfügen:** Eine Karte übernimmt den Status der Kanban-Spalte, ein gesperrter Frame verliert beim Ausschneiden seinen Inhalt nicht, und die gewählte Ebene gilt auch für Inhalte aus anderen Boards.
+- **Links im Text** auf Elemente desselben Boards führen nach dem Kopieren, Duplizieren und Importieren zur Kopie.
+- **Mehrere Boards herunterladen:** Die Dateien enthalten auch die Notizen zum Board und die Startansicht, und ein Hinweis nennt, was fehlt.
+- **Import:** Reaktionen aus einer Datei erscheinen nicht mehr unter fremden Konten. Eigene Kartenfelder namens „Art“, „Frame“ oder „Link“ behalten in CSV-Dateien ihren Wert.
+- **Vorlagen:** Linien zu Dateien und privaten Elementen hängen nach dem Einfügen nicht mehr am Original.
+- **Nächste Retro:** Der Status von Frames wird nicht mehr übernommen.
+
 ## [4.56.10] – 2026-12-27
 
 Ergebnis einer Prüfung mit echter Bedienung in Firefox. Die Korrekturen für Safari sind nach dessen Dokumentation umgesetzt, dort aber nicht ausprobiert.

@@ -92,6 +92,9 @@
   - Geändert in 4.55.5: Strg+X lässt Kommentare stehen und sagt es: Einfügen übernimmt sie nicht. Mehr als 400 Zeilen auf einmal werden abgelehnt, die Meldung nennt die Zahl. Wer nicht bearbeiten darf, erfährt beim Ablegen von Text oder Dateien, dass nichts eingefügt wird.
   - Geändert in 4.56.5: Eingefügtes landet unter dem Mauszeiger, auch wenn sich die Ansicht seitdem bewegt hat, und sonst in der Mitte der Ansicht. „Einfügen“ im Kontextmenü sagt bei Bildern, dass Strg+V nötig ist. Ein Mittelklick auf Leisten und Panels fügt nichts ein.
   - Geändert in 4.56.10: Kopieren, Ausschneiden und Einfügen gelten in Firefox auch dann den gewählten Elementen, wenn vorher in formatiertem Text geschrieben wurde.
+  - Geändert in 4.56.11: Strg+X und Strg+V bringen auch ein Dokument samt Inhalt auf ein anderes Board, solange die Person das ursprüngliche Board bearbeiten darf. Aufgeklebte Punkte kommen bei jeder Art zu kopieren mit. Wer nur einen gesperrten Frame ausschneidet, lässt auch dessen Inhalt stehen. Sprechernotizen gehören zum Frame an seiner Stelle und ziehen beim Ausschneiden nicht mit um.
+  - Geändert in 4.56.11: Eine verbundene Zelle wird als ein Wert eingefügt. Zellen, die in der Quelle von einer Verbindung verdeckt sind, lassen das Ziel unverändert.
+  - Geändert in 4.56.11: Eine einzeln in eine Kanban-Spalte eingefügte Karte bekommt deren Status, außer sie ist gesperrt. Kommentare in der Auswahl verschieben die Einfügestelle nicht. Aus einem anderen Board Eingefügtes liegt auf der gewählten Ebene. Die Kopie gehört der kopierenden Person, und eine Sperre der Moderation gilt für sie nur, wenn diese Person selbst moderiert.
 
 ### REQ-EDIT-007 Rückgängig und Wiederholen
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -104,6 +107,8 @@
   - Geändert in 4.55.5: Was andere inzwischen gelöscht oder verborgen haben, bringen Rückgängig und Wiederholen nicht zurück, wenn der Schritt es nur geändert hat. Eine Meldung nennt die Zahl. Selbst Gelöschtes kommt zurück; eine Verbindung nur, wenn es ihre beiden Enden noch gibt. War etwas nur vorübergehend fort, etwa in einem verborgenen Bereich, löscht der Schritt es nicht.
   - Geändert in 4.55.5: Anlegen und erste Eingabe sind auf jedem Weg ein Schritt, auch per Doppelklick, Enter mit Werkzeug, Kontextmenü und vom Notizstapel. Der Knopf „Rückgängig“ in einer Meldung nimmt genau die gemeldete Aktion zurück, auch wenn danach etwas anderes geschah.
   - Geändert in 4.56.5: Eine gehaltene Pfeiltaste ist ein einziger Schritt.
+  - Geändert in 4.56.11: Fügen andere Zeilen oder Spalten ein oder löschen sie welche, wandern die Zellen in den eigenen Schritten mit. Lässt sich das nicht nachvollziehen, etwa nach einer Unterbrechung oder hinter einem eigenen Umbau, der stehen bleibt, ändert der Schritt keine Zellen, und ein Hinweis erklärt es. Eine Verbindung von Zellen kommt nicht zurück, wenn sie inzwischen Geschriebenes verdecken würde.
+  - Geändert in 4.56.11: Hat jemand ein gelöschtes Element schon zurückgeholt, bleibt es, wie es jetzt ist. Was andere inzwischen gesperrt haben, bleibt mit einem Hinweis stehen. Punkte, die andere auf ein neues Element geklebt haben, verschwinden mit ihm und kommen mit ihm wieder. Bei Schlagwörtern, Mitzuständigen und Abhängigkeiten nimmt ein Schritt nur die eigenen Einträge zurück.
 
 ### REQ-EDIT-008 Kontextleiste, Kontextmenü, Suche, Tastenkürzel
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -370,6 +375,7 @@
     Die Adresse eines Elements desselben Boards springt dorthin.
   - Gäste mit der Stufe „Beiträge“ setzen keine Links, wie am ganzen Element.
   - Hinter einem verlinkten Wort weitergeschriebener Text gehört nicht zum Link.
+  - Geändert in 4.56.11: Kopien von Elementen und Boards, der JSON-Import und Vorlagen schreiben Links auf mitgekommene Elemente um, auch in Dokumenten. Sie führen zur Kopie, alle anderen bleiben, wie sie sind.
 
 ### REQ-EDIT-031 Formatiert einfügen
 - **Seit:** 4.24.0 · **Priorität:** Kann · **Status:** umgesetzt

@@ -262,8 +262,17 @@ const code = (c) => (e) => e.code === c;
     assert.strictEqual((await boardDocs.get(b.id, 'v', user(1), 'owner')).text, 'VERBORGEN');
     assert.strictEqual((await boardDocs.get(b.id, 'p', user(7), 'editor')).text, 'PRIVAT');
     await assert.rejects(boardDocs.get(b.id, 'p', user(1), 'owner').then((r) => assert.ok(r.text !== 'PRIVAT')), () => true);
+    // Ausschneiden: Der Inhalt eben gelöschter Dokumente lässt sich ausdrücklich noch abrufen, nach derselben Regel
+    const gone1 = (id, n, role) => boardDocs.get(b.id, id, user(n), role, '', true);
+    assert.strictEqual((await gone1('v', 1, 'owner')).text, 'VERBORGEN', 'gibt es das Dokument noch, gilt der gewöhnliche Weg');
+    send(b, person(b, 7, 'editor'), { op: 'delete', id: 'p' });
+    assert.strictEqual((await gone1('p', 7, 'editor')).text, 'PRIVAT');
+    for (const [n, role] of [[2, 'editor'], [1, 'owner'], [7, 'viewer']]) await assert.rejects(gone1('p', n, role), code('doc_gone'), `${n} ${role}`);
+    await assert.rejects(boardDocs.get(b.id, 'p', user(7), 'editor'), code('doc_gone'), 'ohne ausdrückliche Bitte bleibt es fort');
     // Gelöscht: dieselbe Regel
     send(b, lead, { op: 'delete', id: 'v' });
+    await assert.rejects(gone1('v', 2, 'editor'), code('doc_gone'));
+    assert.strictEqual((await gone1('v', 1, 'owner')).text, 'VERBORGEN');
     send(b, ed, { op: 'upsert', el: { id: 'v', type: 'doc', x: 0, y: 0, w: 9, h: 9, z: 1 } });
     assert.notStrictEqual(textOf(b, 'v'), 'VERBORGEN');
     send(b, ed, { op: 'upsert', el: { id: 'v2', type: 'doc', x: 0, y: 0, w: 9, h: 9, z: 1, docRef: `${b.id}/v` } });
