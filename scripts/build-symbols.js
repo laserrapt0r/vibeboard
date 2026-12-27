@@ -112,39 +112,41 @@ const K8S = [
   ['control_plane_components/labeled/k-proxy', 'kube-proxy', 'kube-proxy', 'kube-proxy', 'control', 'proxy netzwerk network'],
   ['control_plane_components/labeled/kubelet', 'kubelet', 'Kubelet', 'Kubelet', 'control', 'agent knoten node'],
   ['control_plane_components/labeled/sched', 'scheduler', 'Scheduler', 'Scheduler', 'control', 'planer kube'],
-  ['infrastructure_components/unlabeled/control-plane', 'control-plane', 'Control Plane', 'Control plane', 'infra', 'master steuerungsebene'],
-  ['infrastructure_components/unlabeled/node', 'node', 'Node', 'Node', 'infra', 'knoten worker'],
-  ['infrastructure_components/unlabeled/etcd', 'etcd', 'etcd', 'etcd', 'infra', 'schlüssel wert speicher key value store'],
-  ['resources/unlabeled/pod', 'pod', 'Pod', 'Pod', 'workload', 'container'],
-  ['resources/unlabeled/deploy', 'deployment', 'Deployment', 'Deployment', 'workload', 'deploy bereitstellung'],
-  ['resources/unlabeled/rs', 'replicaset', 'ReplicaSet', 'ReplicaSet', 'workload', 'rs replikat'],
-  ['resources/unlabeled/sts', 'statefulset', 'StatefulSet', 'StatefulSet', 'workload', 'sts zustand'],
-  ['resources/unlabeled/ds', 'daemonset', 'DaemonSet', 'DaemonSet', 'workload', 'ds dienst jeder knoten'],
-  ['resources/unlabeled/job', 'job', 'Job', 'Job', 'workload', 'auftrag'],
-  ['resources/unlabeled/cronjob', 'cronjob', 'CronJob', 'CronJob', 'workload', 'zeitplan cron'],
-  ['resources/unlabeled/hpa', 'hpa', 'Horizontal Pod Autoscaler', 'Horizontal pod autoscaler', 'workload', 'hpa skalierung autoscaling'],
-  ['resources/unlabeled/svc', 'service', 'Service', 'Service', 'network', 'svc dienst'],
-  ['resources/unlabeled/ing', 'ingress', 'Ingress', 'Ingress', 'network', 'ing eingang'],
-  ['resources/unlabeled/ep', 'endpoints', 'Endpoints', 'Endpoints', 'network', 'ep endpunkte'],
-  ['resources/unlabeled/netpol', 'network-policy', 'Network Policy', 'Network policy', 'network', 'netpol netzwerkrichtlinie'],
-  ['resources/unlabeled/vol', 'volume', 'Volume', 'Volume', 'storage', 'vol speicher'],
-  ['resources/unlabeled/pv', 'persistent-volume', 'Persistent Volume', 'Persistent volume', 'storage', 'pv speicher'],
-  ['resources/unlabeled/pvc', 'persistent-volume-claim', 'Persistent Volume Claim', 'Persistent volume claim', 'storage', 'pvc speicher'],
-  ['resources/unlabeled/sc', 'storage-class', 'Storage Class', 'Storage class', 'storage', 'sc speicherklasse'],
-  ['resources/unlabeled/cm', 'configmap', 'ConfigMap', 'ConfigMap', 'config', 'cm konfiguration'],
-  ['resources/unlabeled/secret', 'secret', 'Secret', 'Secret', 'config', 'geheimnis kennwort'],
-  ['resources/unlabeled/ns', 'namespace', 'Namespace', 'Namespace', 'config', 'ns namensraum'],
-  ['resources/unlabeled/quota', 'resource-quota', 'Resource Quota', 'Resource quota', 'config', 'quota kontingent'],
-  ['resources/unlabeled/limits', 'limit-range', 'Limit Range', 'Limit range', 'config', 'limits grenzen'],
-  ['resources/unlabeled/crd', 'custom-resource-definition', 'Custom Resource Definition', 'Custom resource definition', 'config', 'crd erweiterung'],
-  ['resources/unlabeled/user', 'user', 'User', 'User', 'access', 'benutzer person'],
-  ['resources/unlabeled/group', 'group', 'Group', 'Group', 'access', 'gruppe'],
-  ['resources/unlabeled/sa', 'service-account', 'Service Account', 'Service account', 'access', 'sa dienstkonto'],
-  ['resources/unlabeled/role', 'role', 'Role', 'Role', 'access', 'rolle rbac'],
-  ['resources/unlabeled/c-role', 'cluster-role', 'ClusterRole', 'ClusterRole', 'access', 'clusterrolle rbac'],
-  ['resources/unlabeled/rb', 'role-binding', 'RoleBinding', 'RoleBinding', 'access', 'rb rollenbindung rbac'],
-  ['resources/unlabeled/crb', 'cluster-role-binding', 'ClusterRoleBinding', 'ClusterRoleBinding', 'access', 'crb rbac'],
-  ['resources/unlabeled/psp', 'pod-security-policy', 'Pod Security Policy', 'Pod security policy', 'access', 'psp sicherheit'],
+  ['infrastructure_components/labeled/control-plane', 'control-plane', 'Control Plane', 'Control plane', 'infra', 'master steuerungsebene'],
+  ['infrastructure_components/labeled/node', 'node', 'Node', 'Node', 'infra', 'knoten worker'],
+  ['infrastructure_components/labeled/etcd', 'etcd', 'etcd', 'etcd', 'infra', 'schlüssel wert speicher key value store'],
+  ['infrastructure_components/labeled/ca', 'cluster-autoscaler', 'Cluster Autoscaler', 'Cluster autoscaler', 'infra', 'ca skalierung autoscaling'],
+  ['resources/labeled/pod', 'pod', 'Pod', 'Pod', 'workload', 'container'],
+  ['resources/labeled/deploy', 'deployment', 'Deployment', 'Deployment', 'workload', 'deploy bereitstellung'],
+  ['resources/labeled/rs', 'replicaset', 'ReplicaSet', 'ReplicaSet', 'workload', 'rs replikat'],
+  ['resources/labeled/sts', 'statefulset', 'StatefulSet', 'StatefulSet', 'workload', 'sts zustand'],
+  ['resources/labeled/ds', 'daemonset', 'DaemonSet', 'DaemonSet', 'workload', 'ds dienst jeder knoten'],
+  ['resources/labeled/job', 'job', 'Job', 'Job', 'workload', 'auftrag'],
+  ['resources/labeled/cronjob', 'cronjob', 'CronJob', 'CronJob', 'workload', 'zeitplan cron'],
+  ['resources/labeled/hpa', 'hpa', 'Horizontal Pod Autoscaler', 'Horizontal pod autoscaler', 'workload', 'hpa skalierung autoscaling'],
+  ['resources/labeled/vpa', 'vpa', 'Vertical Pod Autoscaler', 'Vertical pod autoscaler', 'workload', 'vpa skalierung autoscaling'],
+  ['resources/labeled/svc', 'service', 'Service', 'Service', 'network', 'svc dienst'],
+  ['resources/labeled/ing', 'ingress', 'Ingress', 'Ingress', 'network', 'ing eingang'],
+  ['resources/labeled/ep', 'endpoints', 'Endpoints', 'Endpoints', 'network', 'ep endpunkte'],
+  ['resources/labeled/netpol', 'network-policy', 'Network Policy', 'Network policy', 'network', 'netpol netzwerkrichtlinie'],
+  ['resources/labeled/vol', 'volume', 'Volume', 'Volume', 'storage', 'vol speicher'],
+  ['resources/labeled/pv', 'persistent-volume', 'Persistent Volume', 'Persistent volume', 'storage', 'pv speicher'],
+  ['resources/labeled/pvc', 'persistent-volume-claim', 'Persistent Volume Claim', 'Persistent volume claim', 'storage', 'pvc speicher'],
+  ['resources/labeled/sc', 'storage-class', 'Storage Class', 'Storage class', 'storage', 'sc speicherklasse'],
+  ['resources/labeled/cm', 'configmap', 'ConfigMap', 'ConfigMap', 'config', 'cm konfiguration'],
+  ['resources/labeled/secret', 'secret', 'Secret', 'Secret', 'config', 'geheimnis kennwort'],
+  ['resources/labeled/ns', 'namespace', 'Namespace', 'Namespace', 'config', 'ns namensraum'],
+  ['resources/labeled/quota', 'resource-quota', 'Resource Quota', 'Resource quota', 'config', 'quota kontingent'],
+  ['resources/labeled/limits', 'limit-range', 'Limit Range', 'Limit range', 'config', 'limits grenzen'],
+  ['resources/labeled/crd', 'custom-resource-definition', 'Custom Resource Definition', 'Custom resource definition', 'config', 'crd erweiterung'],
+  ['resources/labeled/user', 'user', 'User', 'User', 'access', 'benutzer person'],
+  ['resources/labeled/group', 'group', 'Group', 'Group', 'access', 'gruppe'],
+  ['resources/labeled/sa', 'service-account', 'Service Account', 'Service account', 'access', 'sa dienstkonto'],
+  ['resources/labeled/role', 'role', 'Role', 'Role', 'access', 'rolle rbac'],
+  ['resources/labeled/c-role', 'cluster-role', 'ClusterRole', 'ClusterRole', 'access', 'clusterrolle rbac'],
+  ['resources/labeled/rb', 'role-binding', 'RoleBinding', 'RoleBinding', 'access', 'rb rollenbindung rbac'],
+  ['resources/labeled/crb', 'cluster-role-binding', 'ClusterRoleBinding', 'ClusterRoleBinding', 'access', 'crb rbac'],
+  ['resources/labeled/psp', 'pod-security-policy', 'Pod Security Policy', 'Pod security policy', 'access', 'psp sicherheit'],
 ];
 const K8S_GROUPS = [
   ['control', L('Steuerungsebene', 'Control plane', 'Plano de control', 'Plan de contrôle')],
@@ -156,13 +158,20 @@ const K8S_GROUPS = [
   ['access', L('Zugriff und Rechte', 'Access control', 'Control de acceso', 'Contrôle d’accès')],
 ];
 
+// Das Original nennt nur Arial. Fehlt sie auf dem Rechner, erschiene das Kürzel sonst mit Serifen.
+const withFallback = (n) => {
+  if (Array.isArray(n)) return n.map(withFallback);
+  if (!n || typeof n !== 'object') return n;
+  return 'font-family' in n ? { ...n, 'font-family': 'Arial, Helvetica, sans-serif' } : n;
+};
+
 function buildKubernetes(dir) {
   const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
   if (!/licensed under a choice of either Apache-2\.0\s+or CC-BY-4\.0/.test(readme)) throw new Error('Kubernetes: Lizenzhinweis im README nicht gefunden');
   const ids = K8S_GROUPS.map(([id]) => id);
   const icons = K8S.map(([file, name, de, en, group, words]) => {
     const svg = cleanSvg(fs.readFileSync(path.join(dir, 'svg', file + '.svg'), 'utf8'), 'kc-' + name);
-    return [name, ids.indexOf(group), L(de, en, en, en), words, svg.vb, stripIds(svg.nodes)];
+    return [name, ids.indexOf(group), L(de, en, en, en), words, svg.vb, withFallback(stripIds(svg.nodes))];
   });
   return { set: 'kc', version: '', mode: 'color', groups: K8S_GROUPS, icons };
 }

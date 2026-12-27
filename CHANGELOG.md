@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.58.0] – 2026-12-27
+
+### Hinzugefügt
+- **Kubernetes-Symbole:** Cluster Autoscaler und Vertical Pod Autoscaler ergänzen den Satz. Er entspricht jetzt vollständig dem offiziellen Kubernetes Icons Set.
+
+### Geändert
+- **Kubernetes-Symbole:** Alle Symbole tragen ihr Kürzel im Bild, etwa „pod“, „svc“ oder „deploy“. Bisher hatten es nur die sechs Bausteine der Steuerungsebene. Das gilt auch für Symbole auf vorhandenen Boards.
+
 ## [4.57.0] – 2026-12-27
 
 ### Hinzugefügt

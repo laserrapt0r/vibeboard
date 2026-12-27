@@ -461,6 +461,12 @@ function sets() {
       check(vb.length === 4 && vb[2] > 0 && vb[3] > 0, `Satz ${set}: viewBox ${name}`);
       safe({ nodes }, `Satz ${set} ${name}`);
     }
+    if (set !== 'kc') continue;
+    // Der ganze offizielle Satz, jedes Symbol mit seinem Kürzel im Bild
+    check(names.size === 41 && names.has('vpa') && names.has('cluster-autoscaler'), `Kubernetes: ${names.size} Symbole`);
+    const written = (n) => (typeof n === 'string' ? n : Array.isArray(n) ? n.slice(typeof n[0] === 'string' ? 1 : 0).map(written).join('') : '');
+    for (const [name, , , , , nodes] of data.icons) check(/[a-z]/.test(written(nodes)), `Kubernetes: Kürzel fehlt bei ${name}`);
+    check(!/"font-family":"(?!Arial, Helvetica, sans-serif")/.test(JSON.stringify(data)), 'Kubernetes: Schrift ohne Ersatz');
   }
 }
 
