@@ -1551,7 +1551,8 @@ export function initCollab() {
     // Der vollständige Stand ist die neue Grundlage; offene eigene Änderungen liegen darauf auf
     app.sync.rebase(msg.seq, getEl);
     for (const d of drafts) if (!getEl(d.id)) applyRemoteOp({ op: 'upsert', el: d });
-    // Eigene, noch nicht bestätigte Änderungen wieder anwenden – sie werden gleich (erneut) gesendet
+    // Eigene, noch nicht bestätigte Änderungen wieder anwenden – sie werden gleich (erneut) gesendet.
+    // followed: Es sind keine fremden Umbauten. Ob sich eine Tabelle verschoben hat, vergleicht danach checkSteps.
     for (const op of app.sync.pendingOps()) {
       if (op.op === 'patch') {
         const base = getEl(op.id);
@@ -1559,7 +1560,7 @@ export function initCollab() {
         // Inzwischen gelöscht: Wer offline daran gearbeitet hat, verliert die Arbeit nicht
         const lost = !base && before.get(op.id);
         if (lost) app.sync.promote(op.id, lost);
-        if (base || lost) applyRemoteOp({ op: 'upsert', el: base ? applyPatch(base, op) : lost });
+        if (base || lost) applyRemoteOp({ op: 'upsert', el: base ? applyPatch(base, op) : lost, followed: true });
         continue;
       }
       if (op.op === 'tpatch' || op.op === 'tstruct') {
@@ -1568,7 +1569,7 @@ export function initCollab() {
       }
       const srv = op.op === 'upsert' && getEl(op.el.id);
       if (srv && srv.hidden) continue;
-      applyRemoteOp(srv && srv.priv ? { ...op, el: { ...op.el, priv: srv.priv, privName: srv.privName } } : op);
+      applyRemoteOp({ ...(srv && srv.priv ? { ...op, el: { ...op.el, priv: srv.priv, privName: srv.privName } } : op), followed: true });
     }
     // Offline getippt, inzwischen gelöscht: Wer daran gearbeitet hat, verliert die Arbeit nicht (wie bei anderen Änderungen)
     for (const t of app.sync.texts.map.values()) {
@@ -1658,7 +1659,7 @@ export function initCollab() {
           if (op.op === 'tstruct') followStruct(op);
           continue;
         }
-        applyRemoteTableOp(op);
+        applyRemoteTableOp(op, false, app.sync.merge.structAfter(op.id, msg.seq));
         const next = app.sync.merge.has(op.id) && app.sync.resolved(op.id);
         if (next) show(next);
       }

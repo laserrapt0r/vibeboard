@@ -126,7 +126,8 @@ export function cardsFromRows(rows, fields = []) {
   }
   if (exported) {
     idx.title = 2;
-    for (let i = 0; i < EXPORT_COLUMNS; i++) taken.add(i);
+    // Nur solange sie vollständig sind: Hat jemand in der Tabellenkalkulation welche gelöscht, stehen dort schon eigene Felder
+    if (FIELDS.tags.includes(head[EXPORT_COLUMNS - 2]) && ['link', 'enlace', 'lien'].includes(head[EXPORT_COLUMNS - 1])) for (let i = 0; i < EXPORT_COLUMNS; i++) taken.add(i);
   }
   else if (idx.description === undefined && head.includes('text') && !taken.has(head.indexOf('text'))) idx.description = head.indexOf('text');
   for (const i of Object.values(idx)) taken.add(i);

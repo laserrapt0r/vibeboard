@@ -1139,6 +1139,16 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     b.session.voting = { active: true, votesPerUser: 3, startedAt: 4, votes: {} };
     back('n1');
     assert.deepStrictEqual({ ...votes() }, {}, 'eine andere Abstimmung');
+    // Denselben Beginn nennt der Browser: Trotzdem ist es eine neue
+    b.session.voting = null;
+    const poll = (o) => send(b, ed, { op: 'voting', voting: o });
+    poll({ startedAt: 100, active: true });
+    votes().n1 = { 5: 3 };
+    send(b, ed, { op: 'delete', id: 'n1' });
+    poll(null);
+    poll({ startedAt: 100, active: true, kind: 'approval' });
+    back('n1');
+    assert.deepStrictEqual({ ...votes() }, {}, 'gleicher Beginn, andere Abstimmung');
     b.session.voting = { active: false, kind: 'approval', votesPerUser: 1, startedAt: 5, votes: { n1: { 5: -1, 6: 1 } } };
     send(b, ed, { op: 'delete', id: 'n1' });
     back('n1');
@@ -1781,6 +1791,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const dot = (id, to) => copied({ id, type: 'emoji', char: '🔴', glue: true, anchor: { id: to, rx: 0.5, ry: 0.5 } });
     const out = closed([{ id: 'n', type: 'sticky', linkTo: 'geheim', blockedBy: ['geheim', 'n'] }, dot('p', 'n'), dot('q', 'geheim'), { id: 'm', type: 'sticky', linkTo: 'n' }, { id: 'l', type: 'connector', label: 'x', from: { id: 'n' }, to: { id: 'geheim' } }]);
     assert.ok(out.length === 4 && out[3].linkTo === 'n' && out[1].anchor.id === 'n' && !out[2].anchor && out[2].glue && !JSON.stringify(out).includes('geheim'), JSON.stringify(out));
+    assert.deepStrictEqual(closed([{ id: 'n', type: 'sticky', linkTo: 'l' }, { id: 'c', type: 'chart', sourceId: 'geheim' }, { id: 'l', type: 'connector', from: { id: 'n' }, to: { id: 'geheim' } }]), [{ id: 'n', type: 'sticky' }, { id: 'c', type: 'chart' }]);
     assert.ok(!copied({ id: 'x', type: 'emoji', char: 'a', anchor: { id: 'n' } }).anchor, 'nur Klebepunkte');
     assert.ok(shown({ id: 'x', type: 'comment' }) === null && copied({ id: 'x', type: 'constructor' }) === null);
     assert.deepStrictEqual(copied({ id: 'x', type: 'card', title: 'K', cf_abcd: '1', cf_: '2' }), { id: 'x', type: 'card', title: 'K', cf_abcd: '1' });

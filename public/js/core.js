@@ -1053,10 +1053,10 @@ const FOLLOW_CELLS = 2e6;
 const otherSize = (a, b) => a.rows !== b.rows || a.cols !== b.cols;
 const holdTable = (step, id) => (step.stuck = step.stuck || new Set()).add(id);
 
-function followSteps(op) {
+function followSteps(op, overtaken = false) {
   let work = 0;
   // Steckt noch ein eigener Umbau in der Leitung, zählt der Server anders als dieser Browser
-  const lost = app.sync.pendingOps().some((o) => o.op === 'tstruct' && o.id === op.id);
+  const lost = overtaken || app.sync.pendingOps().some((o) => o.op === 'tstruct' && o.id === op.id);
   for (const stack of [undoStack, redoStack]) {
     let held = lost;
     for (let i = stack.length - 1; i >= 0; i--) {
@@ -1076,6 +1076,18 @@ function followSteps(op) {
 
 function holdSteps(id, stacks = [undoStack, redoStack]) {
   for (const stack of stacks) for (const step of stack) if (step.before.get(id)?.type === 'table' && step.after.get(id)?.type === 'table') holdTable(step, id);
+}
+
+// Der letzte eigene Umbau ist wieder fort, weil der Server ihn abgelehnt oder jemand ihn zurückgenommen hat: Er entfällt, die Schritte davor zählen richtig
+function dropUndone(el) {
+  const i = undoStack.findLastIndex((s) => s.before.get(el.id)?.type === 'table' && s.after.get(el.id)?.type === 'table');
+  const step = undoStack[i], a = step?.before.get(el.id);
+  if (!a || !otherSize(a, step.after.get(el.id)) || otherSize(a, el) || JSON.stringify(a.cells) !== JSON.stringify(el.cells)) return false;
+  step.before.delete(el.id);
+  step.after.delete(el.id);
+  if (!step.before.size) undoStack.splice(i, 1);
+  app.emit('history');
+  return true;
 }
 
 /** Nach dem Wiederverbinden: Wie sich eine Tabelle inzwischen verschoben hat, weiß hier niemand. before: Elemente vorher */
@@ -1173,11 +1185,20 @@ function applySnapshot(map, opposite, step = null, rest = []) {
       continue;
     }
     const tp = el && tableUndoPatch(el, other, cur, step?.stuck?.has(id));
+    // In der Gegenrichtung steht der Umbau, der vorhin stehen blieb, schon da: nichts zu tun, die Schritte dahinter zählen richtig
+    const stood = step?.stands?.delete(id);
+    if (tp === BLOCKED && stood) {
+      kept.add(id);
+      continue;
+    }
     if (tp === BLOCKED) {
       blocked = true;
       kept.add(id);
       // Der eigene Umbau bleibt stehen: Frühere Schritte zählen Zeilen und Spalten noch ohne ihn
-      if (otherSize(el, other)) holdSteps(id, [rest]);
+      if (otherSize(el, other)) {
+        holdSteps(id, [rest]);
+        if (step) (step.stands = step.stands || new Set()).add(id);
+      }
       continue;
     }
     if (tp) {
@@ -1309,7 +1330,7 @@ export function applyRemoteOp(op) {
     const prev = app.els.get(op.el.id);
     absorbForeign(prev, op.el);
     // Als ganzer Stand gekommen, etwa weil jemand etwas rückgängig machte: Welche Zeilen oder Spalten es waren, steht nicht dabei
-    if (!op.followed && prev?.type === 'table' && op.el.type === 'table' && otherSize(prev, op.el)) holdSteps(op.el.id);
+    if (!op.followed && prev?.type === 'table' && op.el.type === 'table' && otherSize(prev, op.el)) holdSteps(op.el.id, dropUndone(op.el) ? [redoStack] : undefined);
     app.els.set(op.el.id, op.el);
     if (typed && prev && prev.type !== op.el.type) setTimeout(() => moveTyped(op.el.id, typed));
     if (!prev || renderOrder(prev, op.el)) orderDirty = true;
@@ -1487,14 +1508,15 @@ export function tableStruct(t, st) {
 }
 
 // Änderung einer anderen Person (bzw. Bestätigung der eigenen) anwenden
-export function applyRemoteTableOp(op, own = false) {
+// overtaken: Die Bestätigung eines eigenen, späteren Umbaus kam vor dieser Änderung an
+export function applyRemoteTableOp(op, own = false, overtaken = false) {
   const t = getEl(op.id);
   if (!t || t.type !== 'table') return;
   if (op.op === 'tstruct') {
     const n = TableOps.applyStruct(t, op);
     if (!n) return;
     followStruct(op, own);
-    if (!own) followSteps(op);
+    if (!own) followSteps(op, overtaken);
     applyRemoteOp({ op: 'upsert', el: n, followed: true });
   } else applyRemoteOp({ op: 'upsert', el: TableOps.applyPatch(t, op) });
 }
@@ -4319,8 +4341,8 @@ function moveState(start, alt, copy) {
   }
   const origs = ids.map((id) => clone(getEl(id)));
   const moving = new Set(ids);
-  // Einrasten und Hilfslinien richten sich nach dem Gezogenen, nicht nach dem, was mitwandert
-  const led = origs.filter((o) => !followers.has(o.id));
+  // Einrasten und Hilfslinien richten sich nach dem Gezogenen, nicht nach dem, was mitwandert. In einer Kopie sind das die Punkte auf den Elementen.
+  const led = origs.filter((o) => !followers.has(o.id) && !(o.glue && moving.has(o.anchor?.id)));
   const ob = unionRect((led.length ? led : origs).map((o) => elBounds(o, getEl)));
   // Kandidaten für Hilfslinien
   const cand = app.settings.smartGuides ? snapCandidates(moving) : { x: [], y: [], w: [], h: [], boxes: [] };
@@ -7011,10 +7033,11 @@ function pasteCells(cl, raw, text) {
     let lost = false;
     src.forEach((row, r) => row.forEach((text, c) => {
       if (text === null) return;
-      if (isCovered(cl.t, cl.r0 + r, cl.c0 + c)) lost ||= !!String(text ?? '').trim();
-      else if (cl.r0 + r < cl.t.rows && cl.c0 + c < cl.t.cols) cells.push([cl.r0 + r, cl.c0 + c, value(r, c, cl.r0 + r, cl.c0 + c)]);
+      if (cl.r0 + r >= cl.t.rows || cl.c0 + c >= cl.t.cols) lost = true;
+      else if (isCovered(cl.t, cl.r0 + r, cl.c0 + c)) lost ||= !!String(text ?? '').trim();
+      else cells.push([cl.r0 + r, cl.c0 + c, value(r, c, cl.r0 + r, cl.c0 + c)]);
     }));
-    if (lost || src.length > cl.t.rows - cl.r0 || Math.max(...src.map((r) => r.length)) > cl.t.cols - cl.c0) toast(T('Nicht alles passte in die Tabelle'), 3500);
+    if (lost) toast(T('Nicht alles passte in die Tabelle'), 3500);
   }
   if (cells.length) act(() => tablePatch(cl.t, { cells }));
   scheduleRender(true);

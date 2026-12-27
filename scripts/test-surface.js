@@ -29,7 +29,7 @@ async function desk() {
   const core = require('./limit-cases').fromCore([
     'begin', 'commit', 'joinStep', 'joinTo', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
     'applyRemoteOp', 'closeLostEdit', 'typedInto', 'abortEdit', 'cancelEditUI', 'createAndEdit', 'addAndType', 'finishEdit', 'deleteFramesWithContent', 'addElements', 'MAX_PASTE_LINES', 'pasteText', 'refuseEdit', 'ownBox', 'placeholder', 'cellsOut', 'clampCells',
-    'cellLook', 'sameLooks', 'tableUndoPatch', 'FOLLOW_CELLS', 'otherSize', 'holdTable', 'followSteps', 'holdSteps', 'checkSteps', 'LIST_KEYS', 'withOwnEntries', 'lockedSince', 'applyRemoteTableOp', 'tablePatch', 'tableStruct',
+    'cellLook', 'sameLooks', 'tableUndoPatch', 'FOLLOW_CELLS', 'otherSize', 'holdTable', 'followSteps', 'holdSteps', 'dropUndone', 'checkSteps', 'LIST_KEYS', 'withOwnEntries', 'lockedSince', 'applyRemoteTableOp', 'tablePatch', 'tableStruct',
   ], {
     app, T, tx: null, drag: null, maxZ: 0, orderDirty: false, undoStack: [], redoStack: [], editor, plainEditor: editor, clone: (o) => JSON.parse(JSON.stringify(o)), getEl: (id) => app.els.get(id),
     toast: (text, ms, action) => said.push({ text, action }), offerLost: (text, why) => offered.push([text, why]), fitsText, withRuns, KEEP_MIN, TextOps: globalThis.TextOps, TextRuns: globalThis.TextRuns, TEXT_KEYS: ['text', 'title', 'label', 'description'],
@@ -546,6 +546,34 @@ async function together() {
     d.undo();
     eq([d.cells(), d.said.length], ['Kopf:Wert Strom:55 Gas:70', 1], change);
   }
+
+  // Bleibt der eigene Umbau stehen, kommt danach Geschriebenes beim Wiederholen zurück
+  d = await table();
+  d.struct({ action: 'insertRows', at: 1, count: 1 });
+  d.patch({ cells: [[1, 0, 'Wasser']] });
+  d.they({ op: 'tpatch', cells: [[4, 1, '71']] });
+  const full = d.cells();
+  d.undo();
+  d.undo();
+  d.redo();
+  d.redo();
+  eq([d.cells(), d.said.length], [full, 1], 'Eingabe in der stehen gebliebenen Zeile');
+  // Der Server lehnt den Umbau ab: Der Schritt davor geht noch zurück
+  d = await table();
+  d.patch({ cells: [[2, 1, '55']] });
+  const kept = JSON.parse(JSON.stringify(d.get('t')));
+  d.struct({ action: 'insertRows', at: 1, count: 1 });
+  d.applyRemoteOp({ op: 'upsert', el: kept });
+  d.undo();
+  eq([d.cells(), d.said.length], ['Kopf:Wert Miete:100 Strom:50 Gas:70', 0], 'abgelehnter Umbau');
+  // Eine fremde Zeile, die der Server vor dem schon bestätigten eigenen Umbau einordnete
+  d = await table();
+  d.struct({ action: 'insertRows', at: 1, count: 1 });
+  d.patch({ cells: [[4, 1, '']] });
+  d.applyRemoteTableOp({ op: 'tstruct', id: 't', action: 'insertRows', at: 4, count: 1 }, false, true);
+  const before = d.cells();
+  d.undo();
+  eq([d.cells(), d.said.length], [before, 1], 'überholt: keine Zelle geändert');
 
   // Zellen trennen, jemand schreibt in die frei gewordene
   d = await table();

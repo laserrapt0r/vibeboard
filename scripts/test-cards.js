@@ -61,6 +61,9 @@ require('./dom-stub');
     const alike = ['Art', 'Frame', 'Link'].map((name) => ({ id: 'cf_' + name.toLowerCase(), name, type: 'text' }));
     const [twin] = cardsFromRows([[...'Art;Frame;Text;Beschreibung;Status;Zuständig;Beginn;Fällig am;Priorität;Story Points;Schlüssel;Schlagwörter;Link;Art;Frame;Link'.split(';')], ['Karte', 'Rahmen 1', 'T', '', '', '', '', '', '', '', '', '', 'https://a.example', 'A', 'F', 'L']], alike).cards;
     same([twin.title, twin.cf_art, twin.cf_frame, twin.cf_link], ['T', 'A', 'F', 'L']);
+    // In der Tabellenkalkulation gelöschte Spalten: Das eigene Feld rückt vor und behält seinen Wert
+    const [fewer] = cardsFromRows([[...'Art;Frame;Text;Beschreibung;Status;Zuständig;Fällig am;Priorität;Story Points;Schlüssel;Schlagwörter;Link;Kunde'.split(';')], ['Karte', '', 'T', '', '', '', '', '', '', '', '', '', 'Meier']], [{ id: 'cf_k', name: 'Kunde', type: 'text' }]).cards;
+    same([fewer.title, fewer.cf_k], ['T', 'Meier']);
     same(cardsFromRows([['Titel', 'Text'], ['a', 'b']]).cards[0].description, 'b');
     // Eigene Felder gehen üblichen Spaltennamen vor, der Titel bleibt Titel, und eine zweite passende Spalte zählt weiter
     const named = (name, type = 'text') => ({ id: `cf_${name}`, name, type });
