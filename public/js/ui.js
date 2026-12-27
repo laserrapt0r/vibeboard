@@ -25,7 +25,7 @@ import { legalLinks } from './footer.js';
 import { openHelp } from './help.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { isIconKey, iconsFor, iconMode } from './icons.js';
-import { shapePreview, shapeName, mountShapesPanel, openShapesPanel, availablePacks, shapeUsable } from './shapes-panel.js';
+import { shapePreview, shapeName, mountShapesPanel, shapeMenu, shapeMenuClosed, focusShapeSearch, availablePacks, shapeUsable } from './shapes-panel.js';
 import { MAX_IMAGES, canAttach, imageFiles, uploadImage, discardImage, messageImages } from './comment-images.js';
 import { canSpeak, clock, discardVoice, messageVoice, recordVoice, uploadVoice } from './voice.js';
 import { avatar, withAvatar, bioOf } from './avatars.js';
@@ -152,15 +152,19 @@ function buildTools() {
       if (id === 'image') return pickFile();
       if (id === 'template') return openTemplates();
       if (id === 'diagram') return app.emit('openDiagramText');
-      if (app.tool === id && hasFlyout(id)) return showFlyout(id, toolAnchor(b));
-      setTool(id);
+      if (app.tool === id && hasFlyout(id)) showFlyout(id, toolAnchor(b));
+      else setTool(id);
+      if (id === 'shape') focusShapeSearch();
       // Mit der Tastatur gewählt: Das nächste Enter soll anlegen und nicht wieder den Knopf drücken. Wo ein weiterer Druck die Auswahl öffnet, bleibt der Fokus.
       if (!e.detail && !hasFlyout(id) && createsAtCenter(id)) document.activeElement?.blur();
     });
     b.dataset.tool = id;
     b.dataset.tip = title;
     if (key) b.dataset.key = key;
-    b.addEventListener('dblclick', () => holdTool(id));
+    b.addEventListener('dblclick', () => {
+      holdTool(id);
+      if (id === 'shape') focusShapeSearch();
+    });
     nav.append(b);
     if (id === 'hand' && !app.viewOnly && matchMedia('(pointer: coarse)').matches) nav.append(touchPickButton());
   }
@@ -318,14 +322,14 @@ export function colorPanel(color, title, palette, onPick, extra) {
 // Schnellzugriff: zuletzt verwendet und Grundformen, alles andere liegt im Panel
 function shapePopover(o, done) {
   const groups = [[T('Zuletzt verwendet'), (o.recentShapes || []).filter(shapeUsable)], [SHAPE_PACKS[0].name, SHAPE_PACKS[0].keys]].filter(([, keys]) => keys.length);
-  return h('div', { class: 'shape-pop' }, groups.flatMap(([group, keys]) => [
+  return shapeMenu(groups.flatMap(([group, keys]) => [
     h('div', { class: 'pop-title' }, group),
     h('div', { class: 'shape-grid' }, keys.map((k) => h('button', {
       class: 'shape-btn' + (o.shape === k ? ' active' : ''), title: shapeName(k),
       html: shapePreview(k),
       onclick: () => { o.shape = k; done(); },
     }))),
-  ]), h('button', { class: 'btn small shape-all', type: 'button', onclick: openShapesPanel }, T('Alle Formen')));
+  ]), (k) => { o.shape = k; done(); });
 }
 
 const NOTE_SHAPES = [['square', T('Quadratisch')], ['wide', T('Rechteckig')]];
@@ -402,7 +406,7 @@ function showFlyout(id, anchor) {
     syncEraserCursor();
     done();
   });
-  popover(anchor, content, { placement: 'right' });
+  popover(anchor, content, { placement: 'right', onClose: id === 'shape' ? () => shapeMenuClosed(anchor) : undefined });
 }
 
 function syncToolButtons() {
@@ -418,6 +422,9 @@ function syncToolButtons() {
 }
 
 syncEraserCursor();
+
+// Taste S: Wie beim Klick auf den Knopf geht es im Suchfeld weiter. R und O wählen ihre Form schon selbst.
+app.on('shapeMenu', focusShapeSearch);
 
 app.on('tool', (t) => {
   syncToolButtons();

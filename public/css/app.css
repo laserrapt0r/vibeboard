@@ -256,8 +256,10 @@ html.dark .menu-item.danger { color: #ff8f8f; }
 
 .shape-grid { display: grid; grid-template-columns: repeat(4, 48px); gap: 4px; }
 .shape-pop { max-height: min(70vh, 560px); overflow-y: auto; }
-.shape-pop .shape-grid { grid-template-columns: repeat(6, 44px); margin-bottom: 8px; }
+.shape-pop .shape-grid { grid-template-columns: repeat(auto-fill, 44px); justify-content: space-between; margin-bottom: 8px; }
 .shape-pop .shape-btn { width: 44px; }
+.shape-pop .shape-search { position: sticky; top: 0; z-index: 1; padding: 0 0 8px; background: var(--panel); }
+.shape-pop-body { width: 300px; max-width: 100%; overflow-y: auto; margin-bottom: 8px; }
 .lang-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 320px; }
 .shape-btn { width: 48px; height: 40px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); display: flex; align-items: center; justify-content: center; }
 .shape-btn:hover { background: var(--panel-2); }
