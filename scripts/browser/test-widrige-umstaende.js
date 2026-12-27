@@ -62,7 +62,7 @@ const ANNA = ['anna@example.org', 'Gewitter-Laterne-83'], BEN = ['ben@example.or
   await B.click('.modal button[type=submit]');
   await toastSays(B, 'Meldung zur Sperre', 'gesperrt');
   ok(await B.evaluate((s) => document.querySelector(s)?.value === 'Bens Titel', field), 'Die Eingabe steht noch da');
-  await change(A, 'k1', { locked: undefined });
+  await change(A, 'k1', { locked: false });
   await until(B, 'Sperre aufgehoben', (c) => !c.getEl('k1').locked);
   await B.click('.modal button[type=submit]');
   await until(B, 'Danach lässt sie sich speichern', (c) => c.getEl('k1').title === 'Bens Titel' && !document.querySelector('.modal'));
