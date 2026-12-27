@@ -10,6 +10,7 @@
   - Betrachter sehen den Timer, können ihn aber nicht steuern.
   - Geändert in 4.39.0: Der Server übernimmt nur Dauer, Restzeit, Ende, Lauf und Musik, keinen Namen. Musik siehe [REQ-MOD-024](#req-mod-024-musik-zum-timer).
   - Geändert in 4.55.5: Die Knöpfe am Timer folgen der Moderation ohne Neuladen; sind Werkzeuge vorbehalten, sehen sie nur Moderierende. Signal und Hinweis beim Ablauf bekommen auch Betrachter.
+  - Geändert in 4.56.5: Nach Ablauf heißt der Knopf „Neu starten“. Ton und Meldung zum Ende gibt es nur, wo der Timer vorher lief, nicht beim späteren Öffnen des Boards.
 
 ### REQ-MOD-002 Abstimmungen
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -24,6 +25,7 @@
   - Geändert in 4.39.0: Fremde Stimmen verlassen den Server während der Abstimmung nicht mehr, auch nicht an Besitzer und Moderation. Nach dem Ende stehen sie im Ergebnis ohne Kennung und je Element nach Größe sortiert. Bereich, Arten, Fertigmeldung und Zustimmung siehe [REQ-MOD-018](#req-mod-018-abstimmung-eingrenzen-und-beenden) und [REQ-MOD-019](#req-mod-019-zustimmen-oder-ablehnen).
   - Geändert in 4.39.0: Mit der Tastatur vergeben + und − am ausgewählten Element eine Stimme oder nehmen sie zurück, auch beim bloßen Ansehen.
   - Geändert in 4.55.5: „Für mich pausieren“ gilt nur für die laufende Abstimmung. Die Zeilen der Ergebnisliste sind mit der Tastatur erreichbar.
+  - Geändert in 4.56.5: „Abstimmung abbrechen“ und „Ergebnisse löschen“ fragen vorher nach.
 
 ### REQ-MOD-003 Präsentationsmodus
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -50,6 +52,7 @@
   - Geändert in 4.16.0: Karten stehen im Menü und in der Warteschlange in Leserichtung (von oben nach unten, dann von links nach rechts).
   - Geändert in 4.16.0: Die Meldung „… hat eine Schätzrunde gestartet“ erscheint nur beim Start, nicht beim Weitergehen zur nächsten Karte, auch wenn die erste Karte gelöscht wurde.
   - Geändert in 4.55.5: Schätzen andere, bleibt der Tastaturfokus, wo er ist.
+  - Geändert in 4.56.5: Sind die Werkzeuge der Moderation vorbehalten, sehen andere keine Knöpfe zum Aufdecken, Übernehmen und Schließen.
 
 ### REQ-MOD-005 Moderationsrechte im Workshop
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -76,6 +79,7 @@
   - Geändert in 4.15.0: Die Zusammenfassung bietet „Per E-Mail an Beteiligte“ nur mit Mailserver und „An Team-Kanal“ nur auf Team-Boards.
   - Geändert in 4.55.5: Beginnt eine Retro mit „Sammeln“, startet der Server den privaten Modus (anonym, falls gewählt) zusammen mit dem Ablauf. Beim Besprechen bestimmt er die Themen, ihre Reihenfolge nach allen Stimmen und startet den Timer. Beides hängt nicht mehr an der Geschwindigkeit der Leitung. Läuft schon ein privater Modus mit Namen, den die Person nicht umstellen darf, beginnt ein anonymes „Sammeln“ nicht, und sie erfährt den Grund. Lehnt der Server einen Start oder Schritt ab, ändern sich auch Timer, Abstimmung und Umfrage nicht. Gehaltene Eingabetaste schaltet nur einen Schritt weiter.
   - Geändert in 4.56.1: Die Zusammenfassung nennt den Tag, an dem die Retro begann, auch wenn sie später geöffnet wird.
+  - Geändert in 4.56.5: Ein Klick auf den laufenden Schritt ändert nichts. Wer zu einem Schritt zurückkehrt, findet dessen Abstimmung oder Umfrage mit allen Stimmen wieder vor.
 
 ### REQ-MOD-007 Themengruppen und Besprechungsmodus
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -98,6 +102,7 @@
   - Geändert in 4.56.1: Der Mittelwert wird kaufmännisch gerundet (1,45 ergibt 1,5).
   - Geändert in 4.56.1: Der Verlauf enthält die neuesten 500 Umfragen einer Serie.
   - Geändert in 4.56.3: Zu viele Antworten (mehr als 8), zu viele Themen (mehr als 12) und Zeilen über 80 Zeichen nennt eine Meldung, der Dialog bleibt offen. Bisher fehlte der Rest still.
+  - Geändert in 4.56.5: Wer eine Umfrage für sich ausgeblendet hat, holt sie über „Moderieren“ zurück und sieht das Ergebnis in jedem Fall. Eine Umfrage mit Stimmen zu schließen, bevor sie aufgelöst ist, fragt vorher nach.
 
 ### REQ-MOD-009 Zufallsauswahl und Redereihenfolge
 - **Seit:** 4.1.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -283,6 +288,7 @@
   - Vor dem Modus Begonnenes geht nicht verloren: Ein halber Kommentar bleibt stehen, ein schon abgeschickter und eine laufende Rundgang-Aufnahme werden nach dem Ende gespeichert.
   - **Nicht verborgen** und so benannt: Namen an allem von vorher; wer den Modus, eine Abstimmung oder die Moderation gestartet hat; wer das Board freigibt oder um Zugriff bittet; bei Abstimmungen die Zahl der Anwesenden; Teilnehmende einer schon laufenden Konferenz; nach dem Ende, wer dann noch da ist oder das Board inzwischen erstmals geöffnet hat; Rückschlüsse aus Inhalt, Schreibweise und Zeitpunkt, auch aus der Sprache voreingestellter Texte und Angaben in Bildern; manchmal der Weg, auf dem etwas entstand (Notizen von Gästen liegen auf keiner Ebene, über die API oder aus einer Datei Eingefügtes kann an Größe, Farbe oder Lage zu erkennen sein). Die Administration des Servers kann aus Protokollen, Datenbank und Netzwerkdaten unter Umständen zuordnen; der Modus ist keine Anonymität gegenüber dem Betrieb. Das Sicherheitsprotokoll hält Verwaltung wie Einladungen weiter mit Namen fest.
   - Kommentare sind bewusst gesperrt statt anonym: Antworten, Erwähnungen, Zuständige und Benachrichtigungen brauchen die Person.
+  - Geändert in 4.56.5: Cursor-Chat und Reaktionen nennen den Grund, statt eine Eingabe anzunehmen, die niemand sieht.
 
 ### REQ-MOD-026 Zustimmungsskala
 - **Seit:** 4.45.0 · **Priorität:** Kann · **Status:** umgesetzt

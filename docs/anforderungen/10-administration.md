@@ -5,6 +5,7 @@
 - **Akzeptanzkriterien:**
   - Die Administration unter `/admin` und alle Admin-Schnittstellen sind nur für Administratoren zugänglich (Prüfung auf dem Server).
   - Ist die Zwei-Faktor-Pflicht aktiv, ist sie für Administratoren ohne Zwei-Faktor-Anmeldung gesperrt; die Seite bietet die Einrichtung an.
+  - Geändert in 4.56.5: Nicht gespeicherte Änderungen gehen nicht mehr still verloren: Ein Wechsel des Bereichs und das Schließen der Seite fragen nach. Nach dem Einrichten der verpflichtenden Zwei-Faktor-Anmeldung öffnet sich der Bereich von selbst.
 
 ### REQ-ADMIN-002 Übersicht
 - **Seit:** 2.0.0, erweitert in 3.0.0 und 3.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -52,6 +53,7 @@
   - Geändert in 4.55.5: Nach einer Änderung bleiben Suche, Filter und nachgeladene Zeilen der Liste erhalten. „Kennwort jetzt festlegen“ verlangt ein Kennwort.
   - Geändert in 4.55.7: Konten mit einer Adresse ohne Punkt in der Domain (aus einem internen Verzeichnis) lassen sich bearbeiten. Geprüft wird nur eine neue Adresse.
   - Geändert in 4.56.1: Umlaute stehen in Namenslisten bei ihrem Grundbuchstaben (Voraussetzung: ICU-Sortierung der Datenbank, im mitgelieferten Container vorhanden). Springt beim Blättern ein Eintrag nach vorn oder fällt einer weg, laden die Listen der Administration neu, statt einen auszulassen. Treffen mehrere Änderungen zusammen, kann ein Eintrag bis zum nächsten Laden fehlen.
+  - Geändert in 4.56.5: „Freischalten“ sagt bei unbestätigter Adresse, dass die Bestätigung noch fehlt; beides geht auch in einem Schritt.
 
 ### REQ-ADMIN-004 Allgemeine Einstellungen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -87,6 +89,7 @@
   - Geändert in 4.20.0: Beim Ändern des Besitzers bleibt die bisherige Person mit der Rolle „Bearbeiten“ Mitglied, die neue wird benachrichtigt, und der Wechsel steht im Aktivitätsverlauf (wie [REQ-BOARD-012](08-boards-teilen.md)).
   - Geändert in 4.55.3: Die Listen der Boards und Arbeitsbereiche laden seitenweise, die Suche arbeitet auf dem Server.
   - Geändert in 4.55.5: Löschen legt das Board in den Papierkorb der besitzenden Person; Rückfrage und Liste sagen das. Gelöschte Boards sind als „im Papierkorb“ gekennzeichnet.
+  - Geändert in 4.56.5: Boards im Papierkorb haben keinen Link zum Öffnen mehr.
 
 ### REQ-ADMIN-008 Sicherheitsprotokoll
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt

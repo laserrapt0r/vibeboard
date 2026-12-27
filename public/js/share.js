@@ -54,7 +54,11 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
   // Die Abschnitte laden nacheinander. Kommt währenddessen eine Änderung dazu, beginnt ein neuer Aufbau; der ältere schreibt dann nur noch in seinen
   // eigenen, schon ausgehängten Teil und bringt keine Abschnitte mit altem Stand in den Dialog.
   let round = 0;
-  async function render() {
+  // Was zwischen zwei Einladungen gewählt ist, und die Abschnitte mit Links, die nur einmal zu sehen sind, überstehen den Neuaufbau
+  const chosen = { role: null, notify: mailEnabled };
+  let extras = null;
+  // keep: Freigaben und Links sind unberührt geblieben, etwa nach einer Einladung
+  async function render(keep = false) {
     const mine = ++round;
     let info;
     try {
@@ -109,18 +113,20 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     body.append(h('label', {}, T('Wer hat über den Link Zugriff?'), access),
       info.linkExpireDays ? h('p', { class: 'muted small' }, info.linkExpireDays === 1 ? T('Eine Link-Freigabe endet, wenn sie einen Tag lang niemand nutzt.') : T`Eine Link-Freigabe endet, wenn sie ${info.linkExpireDays} Tage lang niemand nutzt.`) : '',
       limits.noLinks ? h('p', { class: 'muted small' }, T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt keine Link-Freigabe.`) : '', passwordBox);
-    if (cls) body.append(classSection(boardId, cls, render));
+    if (cls) body.append(classSection(boardId, cls, () => render()));
 
     // Einladen: über die genaue E-Mail-Adresse oder aus den eigenen Teams – eine Suche über alle Nutzenden gibt es nicht
     if (manage) {
       const input = h('input', { type: 'email', placeholder: T('E-Mail-Adresse'), autocomplete: 'off', inputmode: 'email' });
-      const role = h('select', { 'aria-label': T('Rolle') }, ROLE_OPTIONS.map(([v]) => h('option', { value: v, selected: v === info.defaultRole }, ROLE_TEXT[v])));
-      const notify = h('input', { type: 'checkbox', checked: mailEnabled });
+      const role = h('select', { 'aria-label': T('Rolle') }, ROLE_OPTIONS.map(([v]) => h('option', { value: v, selected: v === (chosen.role || info.defaultRole) }, ROLE_TEXT[v])));
+      const notify = h('input', { type: 'checkbox', checked: chosen.notify });
+      role.addEventListener('change', () => (chosen.role = role.value));
+      notify.addEventListener('change', () => (chosen.notify = notify.checked));
       const add = async (body) => {
         try {
           const r = await api(`/api/boards/${boardId}/members`, { method: 'POST', body: { ...body, role: role.value, notify: notify.checked } });
           toast(r.already ? T('Diese Person ist bereits Mitglied mit dieser Rolle') : r.roleChanged ? T('Bereits Mitglied – die Rolle wurde geändert') : r.invited ? T('Einladung verschickt – sobald die Person ein Konto hat, ist das Board geteilt') : r.mailed ? T('Eingeladen – E-Mail wurde verschickt') : mailEnabled ? T('Eingeladen – die Person sieht es in ihrer Glocke') : T('Eingeladen – die Person sieht es in ihrer Glocke. Eine E-Mail gibt es ohne Mailserver nicht: Gib den Link selbst weiter.'), mailEnabled ? 4000 : 8000);
-          render();
+          render(true);
         } catch (ex) {
           // Adresse ohne Konto: erst nachfragen, dann zur Registrierung einladen
           if (ex.code === 'not_registered' && !body.inviteUnregistered) {
@@ -159,7 +165,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
     if (manage) {
       const requestBox = h('div');
       body.append(requestBox);
-      await requestSection(requestBox, boardId, render);
+      await requestSection(requestBox, boardId, () => render(true));
     }
 
     // Mitglieder
@@ -176,7 +182,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
         h('div', { class: 'member-name' }, h('b', {}, p.email), h('span', { class: 'muted small' }, T`Einladung verschickt · noch nicht registriert · ${relTime(p.createdAt)}`)),
         h('button', { class: 'btn small', onclick: async () => {
           await api(`/api/boards/${boardId}/pending/${p.id}`, { method: 'DELETE' }).catch((e) => toast(e.message));
-          render();
+          render(true);
         } }, T('Zurückziehen'))));
     }
     const picked = new Set(), others = info.members.filter((x) => (!me || x.id !== me.id) && (info.mainOwner || (manage && x.role !== 'owner')));
@@ -208,7 +214,7 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
             if (mem.role === 'owner' && !(await confirmDialog(T('Mitbesitzer entfernen'), T`${mem.displayName} verliert den Zugriff. Gastlinks, Einbettungen und Vorlagenlinks, die diese Person erstellt hat, gelten danach nicht mehr.`, T('Entfernen'), true))) return;
             try {
               await api(`/api/boards/${boardId}/members/${mem.id}`, { method: 'DELETE' });
-              render();
+              render(mem.role !== 'owner'); // Die Links von Mitbesitzern enden mit ihnen
             } catch (ex) {
               toast(ex.message);
             }
@@ -238,13 +244,14 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       const n = picked.size;
       const ends = () => (info.members.some((x) => picked.has(x.id) && x.role === 'owner') ? [ENDS] : []);
       const change = async (change, text) => {
+        const keep = !ends().length;
         try {
           await api(`/api/boards/${boardId}/members/bulk`, { method: 'POST', body: { userIds: [...picked], ...change } });
           toast(text);
         } catch (ex) {
           toast(ex.message, 5000);
         }
-        render();
+        render(keep);
       };
       const role = h('select', { disabled: !n, 'aria-label': T('Rolle der ausgewählten Mitglieder') }, h('option', { value: '' }, T('Rolle ändern …')), ROLE_OPTIONS.map(([v, l]) => h('option', { value: v }, l)));
       role.onchange = async () => {
@@ -270,14 +277,15 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
 
     if (owner) {
       await teamSection(body, boardId);
-      await workspaceSection(body, boardId, render);
-      if (limits.noGuests) body.append(h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Gastlinks (ohne Konto)')), h('p', { class: 'muted small' }, T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt keine Gäste.`)));
-      else await guestSection(body, boardId, info.linkPasswordRequired);
-      if (!limits.noLinks && !limits.noCopy) await templateLinksSection(body, boardId);
-      if (!limits.noLinks && !limits.noGuests) {
-    await embedSection(body, boardId);
-    await displaySection(body, boardId);
-  }
+      await workspaceSection(body, boardId, () => render());
+      const key = JSON.stringify([limits.noGuests, limits.noLinks, limits.noCopy, info.linkPasswordRequired]);
+      if (keep && extras?.key === key) body.append(extras.box);
+      else {
+        const box = h('div', { style: { display: 'contents' } });
+        body.append(box);
+        await linkSections(box, info, limits);
+        if (mine === round) extras = { key, box };
+      }
       rightsSection(body, boardId, info, limits);
       if (info.mainOwner) ownerSection(body, boardId, info, me, m);
     } else if (['viewer', 'commenter'].includes(info.myRole)) {
@@ -292,6 +300,17 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
       const lan = (await api('/api/info').catch(() => ({}))).addresses || [];
       if (lan.length) body.append(h('div', { class: 'hint' }, h('b', {}, T('Im lokalen Netzwerk erreichbar unter:')),
         ...lan.map((a) => h('code', {}, `http://${a}:${location.port || 80}/board/${boardId}`))));
+    }
+  }
+
+  // Gastlinks, Vorlagenlinks, Einbettungen und Anzeigen
+  async function linkSections(box, info, limits) {
+    if (limits.noGuests) box.append(h('div', { class: 'share-block' }, h('div', { class: 'label' }, T('Gastlinks (ohne Konto)')), h('p', { class: 'muted small' }, T`Die Vertraulichkeitsstufe „${limits.name}“ erlaubt keine Gäste.`)));
+    else await guestSection(box, boardId, info.linkPasswordRequired);
+    if (!limits.noLinks && !limits.noCopy) await templateLinksSection(box, boardId);
+    if (!limits.noLinks && !limits.noGuests) {
+      await embedSection(box, boardId);
+      await displaySection(box, boardId);
     }
   }
 

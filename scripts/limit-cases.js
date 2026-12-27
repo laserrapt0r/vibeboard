@@ -23,7 +23,7 @@ function fromCore(names, env) {
   const cut = (name) => {
     let at = src.search(new RegExp(`^(export )?(async )?function ${name}\\(`, 'm'));
     const end = at >= 0 ? '\n}\n' : ';\n';
-    if (at < 0) at = src.search(new RegExp(`^(export )?const ${name} =`, 'm'));
+    if (at < 0) at = src.search(new RegExp(`^(export )?(const|let) ${name} =`, 'm'));
     assert.ok(at >= 0, `${name} fehlt in core.js`);
     return src.slice(at, src.indexOf(end, at) + 2).replace(/^export /, '');
   };
@@ -132,8 +132,8 @@ async function browser() {
     const getEl = (id) => els.get(id);
     const frameChildren = (f) => (calls++, [...els.values()].filter((e) => e.id.startsWith(`k${f.id.slice(1)}_`)));
     const setEl = (e) => els.set(e.id, e);
-    const { nudge } = fromCore(['pageOfMovedFrame', 'insideMovedFrames', 'hasOwnPlace', 'carryLines', 'movingWithSel', 'nudge'], {
-      STAY: S.STAY, lineShift: S.lineShift,
+    const { nudge } = fromCore(['pageOfMovedFrame', 'insideMovedFrames', 'hasOwnPlace', 'carryLines', 'movingWithSel', 'nudge', 'nudged', 'joinTo'], {
+      undoStack: [], STAY: S.STAY, lineShift: S.lineShift,
       app: { els, sel }, getEl, setEl, frameChildren, selectedEls: () => [...sel].map(getEl), isLocked: (e) => !!(e.locked || e.modLock), layerLocked: () => false, reviewLocked: () => false,
       withGroups: (ids) => new Set(ids), followersOf: () => new Set(), waypointsOf: () => [], act: (fn) => fn(), translated: (e, dx, dy) => ({ ...e, x: e.x + dx, y: e.y + dy }), reanchorMoved() {},
     });

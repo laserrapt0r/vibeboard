@@ -1,6 +1,6 @@
 // Persönliche Zugriffstokens für die öffentliche API: Abschnitt unter „Sicherheit & Geräte“ und Liste in der Administration
 import { T, LOCALE } from './i18n.js';
-import { h, api, modal, toast, confirmDialog, relTime, fmtDate } from './util.js';
+import { h, api, modal, onceDialog, toast, confirmDialog, relTime, fmtDate } from './util.js';
 
 const SCOPE = { read: T('nur lesen'), write: T('lesen und schreiben') };
 const DAYS = [7, 30, 90, 180, 365];
@@ -82,31 +82,33 @@ function createToken(info, done) {
 // Der Klartext kommt nur hier vor: Der Server kennt danach nur noch den Hash
 function showToken(token) {
   const field = h('input', { type: 'text', readonly: true, value: token, class: 'api-token-value', spellcheck: 'false', autocomplete: 'off', 'aria-label': T('Zugriffstoken'), onclick: (e) => e.target.select() });
-  modal(T('Dein neues Zugriffstoken'), h('div', { class: 'form' },
+  const m = onceDialog(T('Dein neues Zugriffstoken'), h('div', { class: 'form' },
     h('p', { class: 'notice warn' }, T('Kopiere das Token jetzt und bewahre es wie ein Kennwort auf. Es wird nur dieses eine Mal angezeigt.')),
     field,
     h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: async () => {
       try {
         await navigator.clipboard.writeText(token);
+        m.keep();
         toast(T('Zugriffstoken kopiert'));
       } catch {
         field.select();
         toast(T('Kopieren nicht möglich – bitte manuell markieren'));
       }
-    } }, T('Kopieren')))));
+    } }, T('Kopieren')))), T('Das Token wird nur dieses eine Mal angezeigt.'));
 }
 
 /* ---------------- Administration ---------------- */
 
+// rerender(Kennung des gespeicherten Formulars): Was in den anderen steht, bleibt
 export async function adminApiSection(rerender) {
   const { enabled, tokens } = await api('/api/admin/api-tokens');
   const on = h('input', { type: 'checkbox', checked: enabled, id: 'api-enabled' });
-  const form = h('form', { class: 'form admin-form', onsubmit: async (e) => {
+  const form = h('form', { class: 'form admin-form', id: 'api-form', onsubmit: async (e) => {
     e.preventDefault();
     try {
       await api('/api/admin/settings', { method: 'PUT', body: { api: { enabled: on.checked } } });
       toast(T('Einstellungen gespeichert'));
-      rerender();
+      rerender('api-form');
     } catch (ex) {
       toast(ex.message);
     }

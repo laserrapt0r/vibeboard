@@ -934,6 +934,8 @@ async function openTeamDialog(id) {
             render();
           } catch (ex) {
             if (ex.code === 'not_registered' && !inviteUnregistered) {
+              const { mailEnabled = true } = await api('/api/config', { quiet: true }).catch(() => ({}));
+              if (!mailEnabled) return toast(T('Zu dieser E-Mail-Adresse gibt es noch kein Konto. Ohne Mailserver geht keine Einladung hinaus: Die Person braucht zuerst ein Konto.'), 8000);
               if (await confirmDialog(T('Keine registrierte Adresse'), T`${email} ist nicht registriert. Soll eine Einladung per E-Mail verschickt werden? Sobald die Person ein Konto hat, kann sie dem Team beitreten.`, T('Einladung verschicken'))) await send(true);
               return;
             }
@@ -1089,6 +1091,13 @@ function boardMenu(anchor, b) {
   ], { placement: 'bottom' });
 }
 
+// Ohne Mailserver ließe sich eine neue Adresse nicht bestätigen: Dann trägt sie nur die Administration ein
+let mailOff = false;
+api('/api/config', { quiet: true }).then((c) => {
+  mailOff = c.mailEnabled === false;
+  if (mailOff && me) renderUser();
+}).catch(() => {});
+
 function renderUser() {
   const b = document.getElementById('dash-user');
   b.textContent = initials(me.displayName);
@@ -1101,8 +1110,8 @@ function renderUser() {
   hint.innerHTML = '';
   if (!me.email && !me.pendingEmail) {
     hint.append(h('div', { class: 'invite-card warn', role: 'status' },
-      h('span', { class: 'invite-text' }, h('b', {}, T('Bitte hinterlege eine E-Mail-Adresse. ')), T('Die Anmeldung ist künftig nur noch mit E-Mail-Adresse möglich; ohne Adresse kannst du außerdem nicht zu Teams oder Boards eingeladen werden.')),
-      h('button', { class: 'btn small primary', onclick: () => openProfileDialog(me, (u) => {
+      h('span', { class: 'invite-text' }, h('b', {}, mailOff ? T('Dein Konto hat keine E-Mail-Adresse. ') : T('Bitte hinterlege eine E-Mail-Adresse. ')), T('Die Anmeldung ist künftig nur noch mit E-Mail-Adresse möglich; ohne Adresse kannst du außerdem nicht zu Teams oder Boards eingeladen werden.'), mailOff ? ' ' + T('Ohne Mailserver kann sie nur ein Administrator eintragen.') : ''),
+      mailOff ? null : h('button', { class: 'btn small primary', onclick: () => openProfileDialog(me, (u) => {
         me = u;
         renderUser();
       }) }, T('Jetzt ergänzen'))));
@@ -1182,6 +1191,14 @@ if (confirmResult !== null) {
 const importInput = h('input', { type: 'file', accept: '.json,application/json,.drawio,.pptx,.vsdx', style: { display: 'none' } });
 document.body.append(importInput);
 document.getElementById('dash-import').addEventListener('click', () => importInput.click());
+// Die Meldung des Browsers zu kaputtem JSON ist englisch und nennt nur Zeichenpositionen
+function parseBoard(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(T('Die Datei ist beschädigt oder keine JSON-Datei.'));
+  }
+}
 importInput.addEventListener('change', async () => {
   const f = importInput.files[0];
   importInput.value = '';
@@ -1190,8 +1207,10 @@ importInput.addEventListener('change', async () => {
     // draw.io, PowerPoint und Visio: Der Dateiname wird zum Namen des Boards
     const foreign = /\.(drawio|pptx|vsdx)$/i.test(f.name) ? await (await import('./import-file.js')).readForeign(f) : null;
     if (foreign && !foreign.elements.length) return toast(T('Keine Elemente gefunden'));
-    const d = foreign ? { name: f.name.replace(/\.[a-z]+$/i, ''), elements: foreign.elements } : JSON.parse(await f.text());
-    const elements = Array.isArray(d) ? d : Array.isArray(d.elements) ? d.elements : Object.values(d.elements || {});
+    const d = foreign ? { name: f.name.replace(/\.[a-z]+$/i, ''), elements: foreign.elements } : parseBoard(await f.text());
+    const elements = Array.isArray(d) ? d : Array.isArray(d?.elements) ? d.elements : Object.values(d?.elements || {});
+    // Auch ein leeres Board ist ein Export. Alles andere ohne Elemente ist eine fremde Datei.
+    if (!foreign && !(d && (Array.isArray(d) || d.elements) && elements.every((e) => e && typeof e === 'object' && typeof e.type === 'string') && (elements.length || typeof d.name === 'string'))) return toast(T('Das ist keine Board-Datei: Darin sind keine Elemente eines Boards.'), 5000);
     const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, description: d.description, icon: d.icon, cardFields: d.cardFields, layers: d.layers, commentLabels: d.commentLabels, background: d.background, startView: d.startView, boardNotes: d.boardNotes } });
     // Vor dem Öffnen zeigen, was der Datei fehlt oder nicht übernommen wurde
     const images = b.rejected?.length || 0;

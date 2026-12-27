@@ -3,7 +3,7 @@ import './open-link.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { customPacksSection } from './admin-shapes.js';
-import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, readableOn } from './util.js';
+import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, readableOn, afterLogin } from './util.js';
 import { menu } from './menu.js';
 import { accountMenuItems, openSecurityDialog, schemeFrom } from './account.js';
 import { renderMarkdown } from './markdown.js';
@@ -54,6 +54,7 @@ async function saveSettings(all, sections) {
   try {
     const r = await api('/api/admin/settings', { method: 'PUT', body: { ...sections, stands: Object.fromEntries(Object.keys(sections).map((k) => [k, all.stands[k]])) } });
     adopt(r.stands);
+    edited.clear(); // Ein Bereich speichert hier alles, was er zeigt
     return r;
   } catch (e) {
     if (e.data?.stands) adopt(e.data.stands); // gespeichert, nur eine Folge davon scheiterte: Noch einmal speichern wiederholt sie
@@ -85,6 +86,54 @@ const shownId = () => {
   const id = location.hash.slice(1).split('/')[0];
   return SECTIONS.some(([x]) => x === id) ? id : 'overview';
 };
+
+/* ---------------- Ungespeichertes ---------------- */
+
+const edited = new Set(); // Formulare, in denen seit dem Öffnen oder Speichern etwas geändert wurde
+const unsaved = () => [...edited].some((f) => f.isConnected);
+for (const type of ['input', 'change']) {
+  main.addEventListener(type, (e) => {
+    const form = e.target.closest?.('.admin-form, .legal-form');
+    if (form) edited.add(form);
+  });
+}
+window.addEventListener('beforeunload', (e) => unsaved() && e.preventDefault());
+
+let at = location.hash, asking = false;
+// Anderer Bereich, auch über „Zurück“ im Browser: erst fragen. So lange zeigt die Adresse wieder den offenen Bereich.
+async function moved() {
+  const to = location.hash;
+  if (to === at) return;
+  if (!unsaved()) return route();
+  history.replaceState(null, '', at || location.pathname);
+  if (asking) return;
+  asking = true;
+  const leave = await confirmDialog(T('Änderungen verwerfen?'), T('In diesem Bereich steht noch etwas, das nicht gespeichert ist.'), T('Verwerfen'), true);
+  asking = false;
+  if (!leave) return;
+  edited.clear();
+  history.pushState(null, '', to || location.pathname);
+  route();
+}
+
+// Eingaben der übrigen Formulare über einen Neuaufbau des Bereichs hinweg; saved: Kennung des gerade gespeicherten
+function keepEdits(saved) {
+  const held = [...edited].filter((f) => f.isConnected && f.id && f.id !== saved)
+    .map((f) => ({ id: f.id, stand: f.dataset.stand, fields: [...f.elements].map((x) => [x.type, x.value, x.checked]) }));
+  return () => {
+    for (const { id, stand, fields } of held) {
+      const f = document.getElementById(id);
+      // Hat inzwischen jemand anderes gespeichert, gilt dessen Stand
+      if (!f || f.dataset.stand !== stand || f.elements.length !== fields.length || [...f.elements].some((x, i) => x.type !== fields[i][0])) continue;
+      [...f.elements].forEach((x, i) => {
+        if (['checkbox', 'radio'].includes(x.type)) x.checked = fields[i][2];
+        else if ('value' in x && !['button', 'submit', 'fieldset'].includes(x.type)) x.value = fields[i][1];
+      });
+      edited.add(f);
+    }
+  };
+}
+
 let run = 0;
 // Jeder Bereich holt sich das zu Beginn, vor dem ersten await. Schreiben darf nur der gewählte Bereich und darin nur der letzte Aufruf:
 // Eine langsame Antwort ersetzt so nie, was inzwischen offen ist. Ergebnis: ob geschrieben wurde
@@ -107,6 +156,7 @@ function errorBox() {
 }
 
 function route() {
+  at = location.hash;
   const cur = shownId();
   if (!nav.childElementCount) nav.append(...SECTIONS.map(([id, label, icon]) => h('a', { href: '#' + id, class: 'admin-nav-item' }, h('span', { html: ICONS[icon] }), label)));
   for (const a of nav.querySelectorAll('.admin-nav-item')) {
@@ -121,7 +171,10 @@ function route() {
     if (e.code === 'mfa_required') {
       section(T('Zwei-Faktor-Anmeldung erforderlich'),
         h('p', {}, e.message),
-        h('button', { class: 'btn primary', onclick: () => openSecurityDialog(me, (u) => (me = u)) }, T('Jetzt einrichten')));
+        h('button', { class: 'btn primary', onclick: () => openSecurityDialog(me, (u) => {
+          me = u;
+          if (u.mfa) route();
+        }) }, T('Jetzt einrichten')));
     } else section(T('Fehler'), h('p', {}, e.message));
   });
 }
@@ -306,7 +359,8 @@ function userMenu(anchor, u) {
   const self = u.id === me.id;
   menu(anchor, [
     { label: T('Bearbeiten …'), icon: 'edit', onClick: () => editUser(u) },
-    u.status === 'pending' ? { label: T('Freischalten'), icon: 'check', onClick: () => patchUser(u, { status: 'active' }, T('Freigeschaltet')) } : null,
+    u.status === 'pending' ? { label: T('Freischalten'), icon: 'check', onClick: () => patchUser(u, { status: 'active' }, u.emailVerified || !u.email ? T('Freigeschaltet') : T('Freigeschaltet. Anmelden geht erst, wenn die E-Mail-Adresse bestätigt ist.')) } : null,
+    u.status === 'pending' && !u.emailVerified && u.email ? { label: T('Freischalten und E-Mail bestätigen'), icon: 'check', onClick: () => patchUser(u, { status: 'active', emailVerified: true }, T('Freigeschaltet')) } : null,
     !u.emailVerified && u.email ? { label: T('Bestätigungsmail erneut senden'), icon: 'comment', onClick: () => post(`/api/admin/users/${u.id}/resend-verification`, (r) => T`Bestätigungsmail an ${r.email} gesendet`) } : null,
     !u.emailVerified && u.email ? { label: T('E-Mail manuell bestätigen'), icon: 'check', onClick: () => patchUser(u, { emailVerified: true }, T('E-Mail-Adresse als bestätigt markiert')) } : null,
     u.external ? null : { label: T('Link zum Kennwort-Zurücksetzen'), icon: 'link', onClick: () => resetLink(u) },
@@ -514,7 +568,7 @@ async function boards() {
       h('tbody', {}, rows.map((b) => {
         const actions = h('button', { class: 'icon-btn small', 'data-focus': 'board:' + b.id, title: T('Aktionen'), html: ICONS.more });
         actions.onclick = () => menu(actions, [
-          { label: T('Öffnen'), icon: 'fit', onClick: () => window.open('/board/' + b.id, '_blank', 'noopener') },
+          b.deletedAt ? null : { label: T('Öffnen'), icon: 'fit', onClick: () => window.open('/board/' + b.id, '_blank', 'noopener') },
           { label: T('Besitzer ändern …'), icon: 'users', onClick: () => changeOwner(b).catch((e) => toast(e.message)) },
           ...(b.deletedAt ? [] : ['-', { label: T('In den Papierkorb'), icon: 'trash', danger: true, onClick: async () => {
             if (!(await confirmDialog(T('Board löschen'), b.owner
@@ -530,7 +584,7 @@ async function boards() {
           } }]),
         ], { placement: 'left' });
         return h('tr', {},
-          h('td', {}, h('a', { href: '/board/' + b.id, target: '_blank', rel: 'noopener' }, b.name), b.online ? h('span', { class: 'pill ok', style: { marginLeft: '8px' } }, b.online + T(' online')) : null, b.class ? [' ', classTag(b.class)] : null, b.deletedAt ? [' ', h('span', { class: 'pill off' }, T('im Papierkorb'))] : null),
+          h('td', {}, b.deletedAt ? b.name : h('a', { href: '/board/' + b.id, target: '_blank', rel: 'noopener' }, b.name), b.online ? h('span', { class: 'pill ok', style: { marginLeft: '8px' } }, b.online + T(' online')) : null, b.class ? [' ', classTag(b.class)] : null, b.deletedAt ? [' ', h('span', { class: 'pill off' }, T('im Papierkorb'))] : null),
           h('td', {}, b.owner || h('span', { class: 'muted' }, T('ohne'))),
           h('td', {}, b.elements),
           h('td', {}, b.members),
@@ -677,7 +731,10 @@ async function security() {
     h('label', { class: 'check' }, requireMfa, T('Für Administratoren verpflichtend')),
     h('span', { class: 'field-hint' }, T('Ohne zweiten Faktor ruhen alle Administratorrechte, auch auf fremden Boards, in Teams und bei Zugriffstokens. Eigene Boards und das Einrichten bleiben möglich.')),
     h('p', { class: 'muted small' }, T('Administratoren ohne Zwei-Faktor-Anmeldung haben dann keinen Zugriff auf die Administration, bis sie sie im Profil unter „Sicherheit & Geräte“ eingerichtet haben. Jeder Benutzer kann sie freiwillig nutzen.')),
-    me.mfa ? null : h('p', { class: 'notice warn' }, T('Dein eigenes Konto hat noch keine Zwei-Faktor-Anmeldung.'), ' ', h('button', { type: 'button', class: 'btn small', onclick: () => openSecurityDialog(me, (u) => (me = u)) }, T('Jetzt einrichten')))),
+    me.mfa ? null : h('p', { class: 'notice warn', id: 'own-mfa' }, T('Dein eigenes Konto hat noch keine Zwei-Faktor-Anmeldung.'), ' ', h('button', { type: 'button', class: 'btn small', onclick: () => openSecurityDialog(me, (u) => {
+      me = u;
+      if (u.mfa) document.getElementById('own-mfa')?.remove();
+    }) }, T('Jetzt einrichten')))),
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
   show(T('Sicherheit'), form);
@@ -1022,7 +1079,8 @@ async function collab() {
 
 /* ---------------- Anbindungen ---------------- */
 
-async function integrations() {
+// saved: Kennung des gerade gespeicherten Formulars. Was in den anderen steht, bleibt.
+async function integrations(saved) {
   const show = page('integrations');
   const { connections, links } = await api('/api/admin/trackers');
   const apiSection = await adminApiSection(integrations);
@@ -1065,7 +1123,7 @@ async function integrations() {
         integrations();
       } }, T('Löschen'))));
   }
-  const cloudSection = await cloudServersSection(), ai = aiSection(await api('/api/admin/settings'), integrations);
+  const cloudSection = await cloudServersSection(), ai = aiSection(await api('/api/admin/settings'), () => integrations('ai-form'));
   const linkAct = async (l, method, path = '') => {
     await api(`/api/admin/tracker-links/${encodeURIComponent(l.boardId)}${path}`, { method }).catch((e) => toast(e.message));
     integrations();
@@ -1082,13 +1140,13 @@ async function integrations() {
   const baseUrl = h('input', { type: 'url', required: true, placeholder: 'https://firma.atlassian.net' });
   const username = h('input', { type: 'text', autocomplete: 'off' });
   const secret = h('input', { type: 'password', required: true, autocomplete: 'new-password' });
-  const form = h('form', { class: 'form admin-form', onsubmit: async (e) => {
+  const form = h('form', { class: 'form admin-form', id: 'tracker-form', onsubmit: async (e) => {
     e.preventDefault();
     err.hide();
     try {
       await api('/api/admin/trackers', { method: 'POST', body: { kind: kind.value, name: name.value, baseUrl: baseUrl.value, username: username.value, secret: secret.value } });
       toast(T('Verbindung gespeichert'));
-      integrations();
+      integrations('tracker-form');
     } catch (ex) {
       err.show(ex.message);
     }
@@ -1100,8 +1158,9 @@ async function integrations() {
     h('p', { class: 'muted small' }, T('Welche Tickets auf ein Board kommen, legst nur du fest. Alle, die ein verbundenes Board bearbeiten dürfen, können diese Tickets lesen und ändern. Gib dem Token daher nur Zugriff auf die nötigen Projekte.')),
     err.el,
     h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern')))));
-  show(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')),
-    ...(links.length ? [h('h3', {}, T('Verknüpfte Boards')), h('p', { class: 'muted small' }, T('Ruhende Verknüpfungen stammen nicht von der Administration. Sie gleichen erst nach der Freigabe wieder ab.')), h('div', { class: 'form' }, linked)] : []), form, ...cloudSection, ...ai, ...apiSection);
+  const restore = keepEdits(saved);
+  if (show(T('Anbindungen'), h('h2', {}, T('Jira und Azure DevOps')), connections.length ? list : h('p', { class: 'muted' }, T('Noch keine Verbindung eingerichtet.')),
+    ...(links.length ? [h('h3', {}, T('Verknüpfte Boards')), h('p', { class: 'muted small' }, T('Ruhende Verknüpfungen stammen nicht von der Administration. Sie gleichen erst nach der Freigabe wieder ab.')), h('div', { class: 'form' }, linked)] : []), form, ...cloudSection, ...ai, ...apiSection)) restore();
 }
 
 // Nextcloud und WebDAV: Server eintragen und die Funktion einschalten. Zugangsdaten gibt hier niemand ein, jede Person verbindet ihr eigenes Konto.
@@ -1144,7 +1203,7 @@ async function cloudServersSection() {
     try {
       await api('/api/admin/cloud-servers', { method: 'POST', body: { kind: kind.value, name: name.value, baseUrl: baseUrl.value, internal: internal.checked } });
       toast(T('Server eingetragen'));
-      integrations();
+      integrations('cloud-server-form');
     } catch (ex) {
       err.show(ex.message);
     }
@@ -1240,6 +1299,7 @@ async function mail() {
   const from = h('input', { type: 'text', value: s.from, placeholder: 'vibeboard <noreply@example.de>' });
   const verify = h('input', { type: 'checkbox', checked: s.rejectUnauthorized !== false });
   const testTo = h('input', { type: 'email', value: me.email || '', placeholder: 'empfaenger@example.de' });
+  for (const type of ['input', 'change']) testTo.addEventListener(type, (e) => e.stopPropagation()); // wird nicht gespeichert
   const values = () => ({ host: host.value, port: Number(port.value), security: security.value, user: user.value, pass: pass.value, from: from.value, rejectUnauthorized: verify.checked, clearPassword: clearPw.checked });
   const testResult = h('div', { class: 'test-result hidden' });
   const form = h('form', { class: 'form admin-form', onsubmit: async (e) => {
@@ -1342,6 +1402,7 @@ async function legal() {
     h('button', { type: 'button', class: 'btn small', onclick: async () => {
       if (editor.value.trim() && !(await confirmDialog(T('Vorlage einfügen'), T('Der aktuelle Text wird durch die Vorlage ersetzt.'), T('Ersetzen'), true))) return;
       editor.value = docs[current].template;
+      edited.add(form);
       renderPreview();
     } }, T('Vorlage einfügen'))),
   status,
@@ -1417,7 +1478,7 @@ async function audit() {
     me = (await api('/api/auth/me')).user;
     schemeFrom(me);
   } catch {
-    location.href = '/login?next=/admin';
+    location.href = '/login?next=' + afterLogin();
     return;
   }
   // Diese Seite fragt von selbst nichts ab: So erfährt sie von einer Leerlaufzeit, die jemand anderes gerade einschaltet
@@ -1427,7 +1488,7 @@ async function audit() {
   btn.style.background = me.color;
   btn.style.color = readableOn(me.color);
   btn.onclick = () => menu(btn, accountMenuItems(me, (u) => (me = u)), { placement: 'bottom' });
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', moved);
   route();
   legalFooter().then((f) => nav.append(f));
 })();

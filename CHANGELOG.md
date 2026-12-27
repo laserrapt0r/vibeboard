@@ -4,6 +4,31 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.5] – 2026-12-27
+
+Ergebnis einer Suche nach Fehlern in der Bedienung: allein auf dem Board, gemeinsam, in Dialogen und in der Administration.
+
+### Behoben
+- **Kommentare:** Angefangener Text, Bilder und Sprachnachrichten bleiben erhalten, wenn jemand einen anderen Kommentar öffnet oder Esc drückt.
+- **Retro:** Ein Klick auf den laufenden Schritt oder der Weg zurück löscht keine Stimmen mehr.
+- **Administration:** Nicht gespeicherte Änderungen gehen beim Wechsel des Bereichs und beim Schließen nicht mehr still verloren.
+- **Einfügen:** Zellen aus Tabellenprogrammen kommen als Text an, nicht als Bild. Bilder landen dort, wo gerade hingesehen wird.
+- **Doppelklick** auf Griffe, Verbindungspunkte und beim Anlegen erzeugt keine überzähligen Notizen und verwirft keine Eingabe.
+- **Auswahl:** Umschalt oder Strg und Klick knapp daneben lässt sie stehen. Alt und Klick hinterlässt keine unsichtbare Kopie.
+- **Dateien,** die neben der Fläche abgelegt werden, ersetzen die Seite nicht mehr. Wer während des Hochladens schließt, wird gefragt. Eine fremde JSON-Datei legt kein leeres Board mehr an.
+- **Einmal gezeigte Codes und Tokens** verschwinden nicht mehr durch einen Klick daneben.
+- **Anmeldung:** Ein Link aus einer E-Mail führt danach zum gemeinten Kommentar oder Bereich, nicht nur zum Board.
+- **Teilen:** Rolle und E-Mail-Haken bleiben für die nächste Einladung gewählt, gerade erstellte Links bleiben sichtbar.
+- **Umfrage und Timer:** Ausgeblendete Umfragen lassen sich zurückholen. Ein abgelaufener Timer startet mit einem Klick neu und meldet sich nicht beim späteren Öffnen des Boards.
+- **Moderation:** Wer nicht moderiert, sieht keine Knöpfe mehr, die der Server ablehnt. Wer präsentiert, wird nicht mehr von der eigenen Folie weggeholt.
+- **Darstellung:** Hohe Werkzeugfenster lassen sich in niedrigen Fenstern rollen, Warnungen und Erfolgsmeldungen sind im dunklen Design gut lesbar.
+- Ohne Mailserver bieten Team- und Profildialog nichts mehr an, was der Server ablehnt.
+
+### Geändert
+- **Esc** bricht eine laufende Geste ab und beendet je Druck nur eine Stufe, zum Beispiel erst die Auswahl, dann das Panel.
+- **Gehaltene Pfeiltaste:** Der ganze Weg ist ein einziger Schritt beim Rückgängigmachen.
+- „Abstimmung abbrechen“, „Ergebnisse löschen“ und das Schließen einer Umfrage mit Stimmen fragen vorher nach.
+
 ## [4.56.4] – 2026-12-25
 
 Ergebnis einer Prüfung aus Sicht einer Person, die sich mehr Zugriff verschaffen will: Konten und Anmeldung, Teilen und Sichtbarkeit, Dienste und Dateien.

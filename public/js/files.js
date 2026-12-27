@@ -1,7 +1,7 @@
 // Dateianhänge: hochladen (Werkzeug oder Ablegen auf dem Board), Vorschau der ersten PDF-Seite, Betrachter
 // (PDF über pdf.js, Text direkt, Ton und Video über den Player des Browsers) und Download. Geprüft wird alles auf dem Server (Typ, Größe, Virenscan).
 import { T } from './i18n.js';
-import { h, api, ICONS, toast, modal, personHeader, MEDIA_ACCEPT, patientFetch } from './util.js';
+import { h, api, ICONS, toast, modal, personHeader, MEDIA_ACCEPT, patientFetch, idleHooks } from './util.js';
 import { app, getEl, act, updateEl, addElements, makeElement, freeCenter, reveal, fitTo, setSelection } from './core.js';
 import { fileKind, fileSize, mediaKind } from './render.js';
 
@@ -55,6 +55,9 @@ function decodeText(buf) {
 // Eine Datei nach der anderen: Der Server nimmt je Person nur eine Aufnahme zugleich an, und so läuft jede mit der vollen Leitung
 const WAIT_MS = 5000, WAIT_MAX_MS = 10 * 60000;
 let queue = Promise.resolve(), waiting = 0, done = 0;
+// Verlassen bräche das Hochladen ab, und die Datei fehlte
+addEventListener('beforeunload', (e) => waiting && e.preventDefault());
+idleHooks.unsaved.push(() => waiting > 0);
 function upload(file, at) {
   waiting++;
   queue = queue.then(() => uploadOne(file, at)).catch((e) => console.error(e)).then(() => {

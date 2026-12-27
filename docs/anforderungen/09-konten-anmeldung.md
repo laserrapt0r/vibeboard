@@ -51,6 +51,7 @@
   - Geändert in 4.28.1: Fehlversuche zählen je Konto und Adresse (10 in 15 Minuten) und je Konto insgesamt (60 in 15 Minuten). IPv6-Adressen eines /64-Netzes zählen als eine. Fremde Fehlversuche sperren damit niemanden sofort aus.
   - Geändert in 4.55.2: Ändern sich Kennwort, Rolle oder Status während einer Anmeldung mit Kennwort, entsteht keine Sitzung. Die Person meldet sich neu an.
   - Geändert in 4.55.3: Viele Personen hinter einer gemeinsamen Adresse können sich nacheinander anmelden: Kennwörter werden höchstens zwei zugleich geprüft, weitere Anmeldungen warten bis zu 40 Sekunden. Kämen auf einem langsamen Server nicht alle in dieser Zeit an die Reihe, erfahren die Überzähligen es sofort und können es gleich noch einmal versuchen. Fehlversuche zählen je Konto und je Adresse, erfolgreiche Anmeldungen verbrauchen davon nichts.
+  - Geändert in 4.56.5: Zur aufgerufenen Seite gehört auch der Teil hinter „#“, zum Beispiel der Kommentar aus einer E-Mail. Bei Einladungs- und Vorlagenlinks steht dort die Kennung, sie wird nicht übernommen.
 
 ### REQ-AUTH-006 Zwei-Faktor-Anmeldung (TOTP)
 - **Seit:** 3.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -65,6 +66,7 @@
   - Geändert in 4.55.2: Nach einem Kennwortwechsel gilt eine begonnene Anmeldung mit zweitem Faktor nicht mehr. Wird die Einrichtung doppelt abgeschickt, gilt nur die erste.
   - Geändert in 4.55.4: Nach einer Anmeldung über einen anderen Dienst liegt die begonnene Anmeldung bis zum Code in einem `HttpOnly`-Cookie und nicht mehr in der Adresse.
   - Geändert in 4.55.4: Die frische Anmeldung bei Konten ohne nutzbares lokales Kennwort regelt REQ-AUTH-016.
+  - Geändert in 4.56.5: Der Dialog mit den Wiederherstellungscodes schließt nicht durch einen Klick daneben und fragt nach, wenn die Codes nicht kopiert wurden.
 
 ### REQ-AUTH-007 Kennwort vergessen
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -89,6 +91,7 @@
   - Geändert in 4.41.0: Profilbild und Kurzbeschreibung (bis 160 Zeichen) lassen sich freiwillig angeben (REQ-AUTH-019).
   - Geändert in 4.55.4: Der Link an die neue Adresse genügt nicht mehr allein. Die Seite zeigt das Konto und die neue Adresse; bestätigen kann nur, wer dort mit diesem Konto angemeldet ist oder dessen Kennwort eingibt. Ohne nutzbares lokales Kennwort geht es nur angemeldet. Ein falsches Kennwort verbraucht den Link nicht, Versuche sind begrenzt.
   - Geändert in 4.55.5: Eine offene Änderung der Adresse bleibt beim Speichern des Profils stehen. Zurückgezogen wird sie nur mit „Änderung zurückziehen“, in der Schnittstelle mit `cancelEmailChange: true`. Ist ihr Link abgelaufen, räumt das nächste Speichern sie auf.
+  - Geändert in 4.56.5: Ohne Mailserver ist das Feld für die E-Mail-Adresse gesperrt und nennt den Grund.
 
 ### REQ-AUTH-009 Sitzungen und Geräte
 - **Seit:** 2.0.0, geändert in 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -196,6 +199,7 @@
   - Geändert in 4.55.1: Wird ein Konto extern verwaltet oder die lokale Anmeldung auf die Administration beschränkt, gelten vorhandene Tokens höchstens noch 30 Tage.
   - Geändert in 4.55.1: Zugriffstokens von Administratoren ohne vorgeschriebenen zweiten Faktor haben nur die Rechte eines gewöhnlichen Kontos.
   - Geändert in 4.55.4: Bei Konten ohne nutzbares lokales Kennwort zählt nicht mehr, wann die Sitzung entstand, sondern wann die Person sich zuletzt selbst ausgewiesen hat. Wer über Keycloak oder SAML angemeldet ist, bestätigt das beim Anmeldedienst; nennt Keycloak schon bei der Anmeldung eine frische Eingabe, entfällt das. Nennt ein Anbieter nie, wann sich jemand ausgewiesen hat, ist das Bestätigen nicht möglich; die Administration sieht dann einen Hinweis. Bei Kerberos mit LDAP meldet man sich dafür mit Kennwort an, ohne LDAP zählt weiter die neue Anmeldung. Dasselbe gilt für neue E-Mail-Adresse und Zwei-Faktor-Anmeldung.
+  - Geändert in 4.56.5: Das neue Token bleibt bei einem Klick daneben stehen; wer schließt, ohne es kopiert zu haben, wird gefragt.
 
 ### REQ-AUTH-017 Abmeldung nach Untätigkeit
 - **Seit:** 4.36.0 · **Priorität:** Soll · **Status:** umgesetzt

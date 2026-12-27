@@ -64,6 +64,7 @@
     - Das Menü „Verlauf & Andocken“ bietet: Knickpunkte entfernen, Beschriftung mittig, Richtung umkehren, beide Enden automatisch andocken.
   - Geändert in 4.44.0: Ist die Linienfarbe auf dem Feld der Beschriftung nicht lesbar (unter 3 : 1), erscheint die Beschriftung schwarz oder weiß, auch in Exporten.
   - Geändert in 4.56.1: Auch an Sprechblasen, Wolke, Paket und Dokument enden Linien auf der gezeichneten Form statt auf ihrem Rahmen.
+  - Geändert in 4.56.5: Ein Klick auf „+“ knickt die Linie nicht, der Knickpunkt entsteht erst beim Ziehen.
 
 ### REQ-ELEM-005 Quick Connect
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -136,6 +137,7 @@
   - Geändert in 4.12.0: Strg+C, Strg+X und Strg+V gelten bei ausgewählten Zellen für diese Zellen. Andere Programme erhalten die sichtbaren Werte als Tabellentext; Tabellentext aus Excel lässt sich einfügen; ein einzelner Wert füllt eine größere Auswahl. Innerhalb von vibeboard bleiben Formeln erhalten, und ihre Bezüge wandern mit (mit $ festgehaltene bleiben). Ohne Zellauswahl gilt Kopieren weiter für die ganze Tabelle.
   - Geändert in 4.28.0: Zellen lassen sich verbinden, siehe [REQ-ELEM-031](#req-elem-031-tabellenzellen-verbinden).
   - Geändert in 4.55.5: Hat die Tabelle schon 200 Zeilen oder 50 Spalten, sagt eine Meldung das, statt dass Einfügen und Auswerten nichts tun.
+  - Geändert in 4.56.5: Zellen aus Tabellenprogrammen kommen als Text an, auch wenn das Programm ein Bild davon mitliefert. In einer gewählten Zelle gehört jedes getippte Zeichen der Zelle, auch „/“ und „?“.
 
 ### REQ-ELEM-010 Mindmaps
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -223,6 +225,7 @@
   - Geändert in 4.12.0: Die Auswahl für Aufgaben enthält nur Personen, die den Kommentar auch erledigen dürfen.
   - Geändert in 4.15.0: Wird ein Kommentar gelöscht, während im Fenster eine Antwort steht, bleibt das Fenster mit Hinweis offen und der Entwurf lässt sich kopieren.
   - Geändert in 4.26.0: Beiträge können Bilder enthalten, siehe [REQ-COLLAB-023](04-zusammenarbeit.md). Ein Beitrag braucht Text oder mindestens ein Bild.
+  - Geändert in 4.56.5: Wer einen anderen Kommentar öffnet, Esc drückt oder das Fenster schließt, findet Angefangenes beim nächsten Öffnen wieder vor.
 
 ### REQ-ELEM-015 Code-Blöcke
 - **Seit:** 3.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -264,6 +267,7 @@
   - Geändert in 4.47.0: Auch Ton und Video sind erlaubt, siehe REQ-ELEM-049.
   - Geändert in 4.55.2: Die sieben Tage zählen ab dem Wegfall des letzten Verweises, nicht ab dem Hochladen. Die Höchstzahl je Board gilt auch bei gleichzeitigem Hochladen.
   - Geändert in 4.55.5: Namen über 200 Zeichen werden vor der Endung gekürzt.
+  - Geändert in 4.56.5: Wer die Seite verlässt, während etwas hochgeladen wird, wird vorher gefragt. Eine Datei, die neben der Fläche abgelegt wird, ersetzt die Seite nicht mehr.
 
 ### REQ-ELEM-018 Diagramme aus Tabellen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

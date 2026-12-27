@@ -19,7 +19,7 @@ export function aiSection(all, done) {
   const clear = h('input', { type: 'checkbox', 'data-ai': 'clearKey' });
   const limits = { timeoutSeconds: number('timeoutSeconds', 10, 300), hourPerson: number('hourPerson', 1, 1000), hourTotal: number('hourTotal', 1, 100000), parallel: number('parallel', 1, 50), dayPerson: number('dayPerson', 1000, 100000000), dayTotal: number('dayTotal', 1000, 1000000000) };
   const out = h('span', { class: 'small', role: 'status', id: 'ai-test-result' });
-  const form = h('form', { class: 'form admin-form', id: 'ai-form', onsubmit: async (e) => {
+  const form = h('form', { class: 'form admin-form', id: 'ai-form', 'data-stand': all.stands.ai, onsubmit: async (e) => {
     e.preventDefault();
     err.classList.add('hidden');
     try {

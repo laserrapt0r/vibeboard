@@ -1,7 +1,7 @@
 // Abmeldung nach Untätigkeit: meldet echte Eingaben an den Server, warnt vorher und verdeckt nach dem Ende den Inhalt.
 // Wird erst geladen, wenn der Server eine Leerlaufgrenze nennt (siehe noteIdle in util.js). Maßgeblich ist immer die Frist des Servers.
 import { T } from './i18n.js';
-import { h, api, modal, idleHooks, trackEdits, forgetBoards } from './util.js';
+import { h, api, modal, afterLogin, idleHooks, trackEdits, forgetBoards } from './util.js';
 
 const TICK = 5000;
 const SLACK = 20000; // so weit dürfen die Uhren von Browser und Server auseinanderliegen
@@ -222,7 +222,7 @@ function ended(idle = true) {
   closeWarning();
   forgetBoards(); // auch vor dem Verdecken: Ungespeichertes liegt im Tab, nicht dort
   if (me?.guest) return leave('/g/beendet' + (idle ? '?idle=1' : ''));
-  if (!keep) return leave(`/login?${idle ? 'idle=1&' : ''}next=${encodeURIComponent(location.pathname + location.search)}`);
+  if (!keep) return leave(`/login?${idle ? 'idle=1&' : ''}next=${afterLogin()}`);
   lock();
 }
 

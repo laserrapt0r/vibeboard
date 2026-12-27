@@ -70,7 +70,11 @@ bar.addEventListener('keydown', pressOnce);
 let lastStep = null;
 
 // Alles, was hier hinausgeht, folgt dem Schritt in derselben Reihenfolge. Auf Antworten wartet es nicht, darum zählt nur, was schon feststeht.
-function enterStep(id, o = app.session.retro?.opts || {}) {
+// since: Beginn dieser Retro. Was davor liegt, etwa aus der vorigen, zählt nicht.
+function enterStep(id, o = app.session.retro?.opts || {}, since = app.session.retro?.startedAt) {
+  // Umfrage dieses Schritts: Wer zurückkommt, findet sie wieder vor
+  const from = since - 10000; // Die Uhren von Browser und Server gehen nie ganz gleich
+  const sameStep = (p, kind) => p?.kind === kind && p.startedAt >= from;
   const pm = app.session.privateMode;
   const v = app.session.voting;
   // Umfrage des vorigen Schritts auflösen; bereits angezeigte Ergebnisse räumen den Bildschirm wieder frei
@@ -82,6 +86,7 @@ function enterStep(id, o = app.session.retro?.opts || {}) {
   if (v && v.active && id !== 'vote' && id !== 'discuss') setVoting({ ...v, active: false, endedAt: Date.now() });
   switch (id) {
     case 'checkin':
+      if (sameStep(poll, 'mood')) break;
       op({ op: 'poll', action: 'start', kind: 'mood', question: T('Wie geht es dir heute?') });
       break;
     case 'collect':
@@ -97,7 +102,13 @@ function enterStep(id, o = app.session.retro?.opts || {}) {
       break;
     case 'vote': {
       const t = topics().length ? 'topics' : undefined;
-      setVoting({ active: true, votesPerUser: o.votes || 3, votes: {}, title: t ? T('Welche Themen wollen wir besprechen?') : T('Was wollen wir besprechen?'), target: t, by: app.user.name, startedAt: Date.now() });
+      // Zurück zu einer schon begonnenen Abstimmung: Sie geht weiter, die Stimmen bleiben
+      if (v && v.startedAt >= from && (v.target || undefined) === t) {
+        if (!v.active) setVoting({ ...v, active: true });
+        setTimer(null);
+        break;
+      }
+      setVoting({ active: true, votesPerUser: o.votes || 3, votes: {}, title: t ? T('Welche Themen wollen wir besprechen?') : T('Was wollen wir besprechen?'), target: t, by: app.user.name, startedAt: Math.round(now()) });
       setTimer(null);
       if (!t) toast(T('Tipp: Ohne Themengruppen wird über einzelne Beiträge abgestimmt.'), 4000);
       break;
@@ -112,6 +123,7 @@ function enterStep(id, o = app.session.retro?.opts || {}) {
       setTimer(null);
       break;
     case 'close':
+      if (sameStep(poll, 'roti')) break;
       op({ op: 'poll', action: 'start', kind: 'roti', question: T('Wie wertvoll war diese Retro für dich? (Return on Time Invested)') });
       break;
   }
@@ -119,7 +131,7 @@ function enterStep(id, o = app.session.retro?.opts || {}) {
 
 function goStep(i) {
   const r = app.session.retro;
-  if (!r || i < 0 || i >= r.steps.length) return;
+  if (!r || i < 0 || i >= r.steps.length || i === r.step) return; // Der laufende Schritt beginnt nicht von vorn
   op({ op: 'retro', action: 'step', step: i });
   enterStep(r.steps[i]);
 }
@@ -184,7 +196,7 @@ function openStart() {
     const opts = { anonymous: anon.checked, collectMin: +collect.value, groupMin: +group.value, votes: +votes.value, discussMin: +discuss.value };
     op({ op: 'retro', action: 'start', steps, opts });
     // Den ersten Schritt gleich mitschicken. Verdecktes Sammeln beginnt der Server schon mit dem Start.
-    enterStep(steps[0], opts);
+    enterStep(steps[0], opts, Infinity);
     m.close();
   } },
   h('p', { class: 'muted' }, T('Die Leiste führt alle durch die Retro. Beim Wechsel stellt vibeboard die passenden Werkzeuge ein: verdecktes Sammeln, Timer, Abstimmung über Themen, Besprechung und Umfragen.')),

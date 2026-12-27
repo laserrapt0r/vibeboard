@@ -211,7 +211,7 @@ export function endIdle(guest) {
   if (idle?.signedOut(true)) return;
   forgetBoards();
   // Einladungs- und Vorlagenlinks brauchen ohnehin ein Konto
-  location.href = guest && !/^\/(join|use)$/.test(location.pathname) ? '/g/beendet?idle=1' : '/login?idle=1&next=' + encodeURIComponent(location.pathname + location.search);
+  location.href = guest && !/^\/(join|use)$/.test(location.pathname) ? '/g/beendet?idle=1' : '/login?idle=1&next=' + afterLogin();
 }
 
 /* Ein offenes Board gehört der Person, für die es geladen wurde. Meldet sich im selben Browser jemand anderes an, lehnt der Server Anfragen
@@ -703,7 +703,7 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
     // Ungespeicherte Arbeit im Tab: nicht wegnavigieren, sondern zur Anmeldung in einem neuen Tab bitten
     if (authLost && authLost()) throw Object.assign(new Error(T('Nicht angemeldet')), { code: 'auth' });
     forgetBoards();
-    location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
+    location.href = '/login?next=' + afterLogin();
     throw Object.assign(new Error(T('Nicht angemeldet')), { code: 'auth' });
   }
   if (raw) return r;
@@ -927,7 +927,8 @@ const visibleIn = (root) => [...root.querySelectorAll(FOCUSABLE)].filter((el) =>
 let dialogCount = 0;
 
 // mayClose: gefragt, bevor Esc, Kreuz oder ein Klick daneben schließen; false hält den Dialog offen
-export function modal(title, content, { wide = false, onClose, mayClose = () => true } = {}) {
+// stay: Ein Klick daneben schließt nie, auch wenn nichts eingegeben wurde
+export function modal(title, content, { wide = false, stay = false, onClose, mayClose = () => true } = {}) {
   const opener = document.activeElement;
   const titleId = 'dialog-title-' + ++dialogCount;
   const close = () => {
@@ -963,7 +964,7 @@ export function modal(title, content, { wide = false, onClose, mayClose = () => 
   const box = h('div', { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
     h('div', { class: 'modal-head' }, h('h2', { id: titleId }, title), h('button', { class: 'icon-btn', title: T('Schließen'), onclick: () => void ask(), html: ICONS.close })),
     h('div', { class: 'modal-body' }, content));
-  const back = h('div', { class: 'modal-back', onpointerdown: (e) => e.target === back && !edited && ask() }, box);
+  const back = h('div', { class: 'modal-back', onpointerdown: (e) => e.target === back && !stay && !edited && ask() }, box);
   // Ein Klick neben den Dialog verwirft keine Eingaben: Dafür gibt es Abbrechen, Esc und das Kreuz
   let edited = false;
   box.addEventListener('input', () => (edited = true));
@@ -972,6 +973,43 @@ export function modal(title, content, { wide = false, onClose, mayClose = () => 
   // Erstes Feld des Inhalts, sonst der Dialog selbst; Aufrufer dürfen danach ein bestimmtes Feld fokussieren
   (visibleIn(box.querySelector('.modal-body'))[0] || box).focus({ preventScroll: true });
   return { close, box };
+}
+
+/** Dialog mit etwas, das es nur dieses eine Mal zu sehen gibt. Schließt erst nach dem Kopieren oder einer Rückfrage; warning: was dann verloren ist */
+export function onceDialog(title, content, warning) {
+  let kept = false, asking = false;
+  const m = modal(title, content, { stay: true, mayClose: () => {
+    if (kept) return true;
+    if (!asking) {
+      asking = true;
+      confirmDialog(T('Schon kopiert?'), warning, T('Schließen'), true).then((ok) => {
+        asking = false;
+        if (ok) m.close();
+      });
+    }
+    return false;
+  } });
+  const keep = () => (kept = true);
+  m.box.addEventListener('copy', keep);
+  return { ...m, keep };
+}
+
+/** Tabellenprogramme legen neben den Zellen auch ein Bild davon ab. true: Gemeint ist der Text. cell: Eine Tabellenzelle ist gewählt */
+export function textBeforeImage(data, cell = false) {
+  const text = data?.getData('text/plain') || '';
+  return !!text.trim() && (cell || text.includes('\t') || /<table[\s>]/i.test(data.getData('text/html')));
+}
+
+/** Diese Seite als Ziel nach der Anmeldung. Der Teil hinter # nennt auf diesen Seiten nur eine Ansicht; bei Einladungen und Vorlagenlinks wäre er geheim. */
+export const afterLogin = () => encodeURIComponent(location.pathname + location.search + (/^\/($|admin$|board\/)/.test(location.pathname) ? location.hash : ''));
+
+// Eine Datei, die neben ihrem Ziel fallen gelassen wird, öffnete der Browser sonst anstelle dieser Seite
+for (const type of ['dragover', 'drop']) {
+  window.addEventListener(type, (e) => {
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files') || e.target.closest?.('input[type=file]')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'none';
+  });
 }
 
 /** max: höchste Länge in Zeichen */

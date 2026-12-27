@@ -17,6 +17,10 @@ const inviteToken = /^#invite=([\w-]+)$/.exec(location.hash)?.[1] || params.get(
 // Nach externer Anmeldung fehlt noch der zweite Faktor; das Ticket dafür liegt in einem Cookie
 const mfaOpen = params.has('mfa');
 for (const k of ['token', 'invite', 'mfa']) params.delete(k);
+// Das Ziel nach der Anmeldung kennt der Server nur ohne den Teil hinter #; der Browser hat ihn bis hierher mitgenommen. Nur für Seiten, auf denen
+// er eine Ansicht nennt: Bei Einladungen und Vorlagenlinks steht dort die geheime Kennung.
+const target = params.get('next') || '';
+if (location.hash.length > 1 && !location.hash.startsWith('#invite=') && !target.includes('#') && /^\/($|\?|admin$|board\/)/.test(target)) params.set('next', target + location.hash);
 history.replaceState(inviteToken ? { invite: inviteToken } : null, '', location.pathname + (params.size ? '?' + params : ''));
 // Derselbe Tab, eine andere Einladung: Das ändert nur den Teil hinter # und lädt die Seite nicht neu
 window.addEventListener('hashchange', () => location.hash.startsWith('#invite=') && location.reload());

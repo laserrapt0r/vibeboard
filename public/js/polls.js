@@ -2,7 +2,7 @@
 // dazu Aktivitäten: Wortwolke, Skala, gemeinsame Rangfolge, Quiz und Matrix.
 // Stimmen sind anonym – der Server schickt vor dem Auflösen nur die Zahl der Teilnehmenden und die eigene Stimme.
 import { T, LOCALE } from './i18n.js';
-import { h, append, api, ICONS, toast, modal, listFits } from './util.js';
+import { h, append, api, ICONS, toast, modal, confirmDialog, listFits } from './util.js';
 import { app, pasteElements, viewCenter } from './core.js';
 import { canSteer } from './retro.js';
 import { keepFocus } from './keep-focus.js';
@@ -188,6 +188,7 @@ function toBoard(p) {
   toast(T('Ergebnis liegt auf dem Board'));
 }
 
+let wasClosed = false;
 function render() {
   const p = app.session.poll;
   if (p && p.id !== lastPollId) {
@@ -200,6 +201,9 @@ function render() {
     shownKey = '';
     if (!p.closed && !canSteer()) toast(T`${p.by || T('Jemand')} hat eine Umfrage gestartet`);
   }
+  // Das Ergebnis sehen alle, auch wer die Frage ausgeblendet hatte
+  if (p?.closed && !wasClosed) hiddenFor = null;
+  wasClosed = !!p?.closed;
   panel.classList.toggle('hidden', !p || hiddenFor === p.id);
   if (!p) return;
   const steer = canSteer();
@@ -224,10 +228,26 @@ function render() {
   if (within && document.activeElement === document.body) panel.querySelector('.poll-rank button:not(:disabled)')?.focus();
 }
 
+// Aufgelöst steht das Ergebnis im Verlauf. Vorher wären die Stimmen aller weg.
+async function clear() {
+  const p = app.session.poll; // der Stand von jetzt: Kommen Stimmen dazu, zeichnet das Panel nur die Zahl neu
+  if (!p) return;
+  if (!p.closed && p.participants && !(await confirmDialog(T('Umfrage schließen'), T('Die abgegebenen Stimmen gehen verloren, ohne dass jemand das Ergebnis sieht.'), T('Umfrage schließen'), true))) return;
+  if (app.session.poll?.id === p.id) op({ op: 'poll', action: 'clear' });
+}
+
+app.on('moderateItems', (list) => {
+  const p = app.session.poll;
+  if (p && hiddenFor === p.id) list.push({ key: 'poll-show', order: 69, label: T('Umfrage wieder anzeigen'), icon: 'vote', onClick: () => {
+    hiddenFor = null;
+    render();
+  } });
+});
+
 function draw(p, form, steer, d) {
   panel.innerHTML = '';
   append(panel, h('div', { class: 'disc-head' }, h('span', { class: 'muted small' }, `${d.label}${p.closed ? T(' · Ergebnis') : ''}`), h('span', { class: 'spacer' }),
-    h('button', { class: 'icon-btn small', 'data-focus': 'close', title: steer ? T('Umfrage für alle schließen') : T('Ausblenden'), html: ICONS.close, onclick: () => (steer ? op({ op: 'poll', action: 'clear' }) : (hiddenFor = p.id, render())) })),
+    h('button', { class: 'icon-btn small', 'data-focus': 'close', title: steer ? T('Umfrage für alle schließen') : T('Ausblenden'), html: ICONS.close, onclick: () => (steer ? clear() : (hiddenFor = p.id, render())) })),
   h('div', { class: 'poll-question' }, p.question || d.question));
   const values = valuesOf(p);
   if (!p.closed) {

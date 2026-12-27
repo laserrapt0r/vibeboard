@@ -2,7 +2,7 @@
 import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
@@ -62,6 +62,10 @@ import { IMAGE_ACCEPT, isImageFile } from './image-read.js';
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !sidePanel || document.querySelector('.modal-back') || app.editing) return;
+  // Je Druck eine Stufe: zuerst, was auf der Fläche gerade gilt, danach das Panel. Steht der Fokus im Panel, ist das Panel gemeint.
+  const onBoard = app.brushing || app.sel.size || app.tool !== 'select' || document.body.classList.contains('presenting');
+  if (onBoard && !side.contains(document.activeElement)) return;
+  e.stopPropagation();
   const kind = sidePanel;
   toggleSidePanel(kind);
   (document.querySelector(`[data-panel="${kind}"]:not(.folded)`) || $('#btn-board-menu'))?.focus();
@@ -1403,22 +1407,30 @@ async function setFollow(elementId, follow) {
   if (document.activeElement === document.body) (elementId === null ? document.querySelector('.comment-follow-all input') : commentPop?.box.querySelector('.comment-follow'))?.focus();
 }
 
-function openComment(id, isNew) {
+// Angefangenes geht mit dem Fenster nicht verloren: Es steht beim nächsten Öffnen wieder da
+function leaveComment() {
+  setAside();
+  const kept = commentPop && refusedDrafts.has(commentPop.id);
   closeComment();
+  if (kept) toast(T('Dein angefangener Kommentar bleibt hier, bis du ihn sendest oder leerst.'), 4000);
+}
+
+function openComment(id, isNew) {
+  leaveComment();
   const el = getEl(id);
   if (!el) return;
   const box = h('div', { class: 'comment-pop panel' });
   // Tasten im Kommentarfenster (auch in Auswahllisten und Datumsfeldern) nie als Board-Kürzel auswerten
   box.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.key === 'Escape') closeComment();
+    if (e.key === 'Escape') leaveComment();
   });
   document.body.append(box);
   commentPop = { id, box, sig: null, taskForm: false, images: [], voice: null, players: new Map() };
   giveBack(commentPop);
   // Bilder einfügen oder auf das Fenster ziehen
   box.addEventListener('paste', (e) => {
-    const files = imageFiles(e.clipboardData?.files);
+    const files = textBeforeImage(e.clipboardData) ? [] : imageFiles(e.clipboardData?.files);
     if (!files.length || !canAttach()) return;
     e.preventDefault();
     e.stopPropagation(); // sonst landete es neben dem Textfeld zusätzlich auf dem Board
@@ -1653,7 +1665,6 @@ app.on('commentsRefused', ({ ops, error }) => {
   // Ein anderer Kommentar ist offen: nichts wegnehmen, aber den Weg zum Text zeigen
   const other = ops.find((o) => refusedDrafts.has(o.id));
   if (other) toast(error || T('Dein Kommentar wurde nicht gesendet.'), 15000, { label: T('Kommentar öffnen'), onClick: () => {
-    setAside();
     openComment(other.id);
   } });
 });
@@ -1802,7 +1813,7 @@ function renderCommentPop() {
       e.preventDefault();
       send();
     }
-    if (e.key === 'Escape') closeComment();
+    if (e.key === 'Escape') leaveComment();
   });
   const own = thread.length && thread.every((m) => m.uid === myId());
   const canDelete = !el.draft && (!app.viewOnly || (app.canComment && own));
@@ -1845,7 +1856,7 @@ function renderCommentPop() {
         applyRemoteOp({ op: 'delete', id: el.id });
         closeComment();
       }) : null,
-      iconBtn('close', T('Schließen'), closeComment)),
+      iconBtn('close', T('Schließen'), leaveComment)),
     taskRow(el),
     commentTools(el, folded),
     h('div', { class: 'comment-list' }, shownMessages(thread, folded).map((m) => commentMessage(el, m))),
@@ -1954,9 +1965,14 @@ function closeComment() {
   if (el && el.draft && !refusedDrafts.has(id) && !(el.thread || []).length) applyRemoteOp({ op: 'delete', id });
 }
 
+// Gezeichnet wird bei jeder Bewegung auf dem Board. Neu gebaut wird die Liste nur, wenn sich an den Kommentaren etwas geändert hat: Ein Knopf,
+// der zwischen Drücken und Loslassen ersetzt wird, reagiert nicht.
+let shownComments = '';
+const commentsNow = () => JSON.stringify([...app.els.values()].filter((e) => e.type === 'comment').map((e) => [e.id, e.thread, e.resolved, e.task, e.labelId]));
+const refreshCommentList = throttle(() => sidePanel === 'comments' && commentsNow() !== shownComments && renderSidePanel(), 250);
 app.on('render', () => {
   renderCommentPop();
-  if (sidePanel === 'comments') renderSidePanel();
+  if (sidePanel === 'comments') refreshCommentList();
 });
 app.on('commentMarks', () => {
   renderCommentPop();
@@ -2114,6 +2130,7 @@ function drawSidePanel() {
     app.emit('framesPanel', side);
     if (focused) side.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
   } else if (sidePanel === 'comments') {
+    shownComments = commentsNow();
     const all = [...app.els.values()].filter((e) => e.type === 'comment' && (e.thread || []).length);
     const open = all.filter((e) => !e.resolved);
     const mine = all.filter((e) => e.task && e.task.assigneeId === String(app.user.id) && !e.resolved);
@@ -2147,7 +2164,8 @@ function drawSidePanel() {
       const first = c.thread[0], last = c.thread.at(-1);
       side.append(h('div', { class: 'comment-card' + (c.resolved ? ' resolved' : '') + (isUnread(c.id) ? ' unread' : ''), onclick: (e) => {
         revealFolded(c.id);
-        fitTo({ x: c.x - 200, y: c.y - 200, w: 400, h: 400 }, { maxZ: 1.5 });
+        const { x, y } = getEl(c.id) || c; // inzwischen vielleicht verschoben
+        fitTo({ x: x - 200, y: y - 200, w: 400, h: 400 }, { maxZ: 1.5 });
         setTimeout(() => {
           openComment(c.id);
           // Mit der Tastatur geöffnet (detail 0): dort weiterschreiben oder lesen
@@ -3299,7 +3317,9 @@ stage.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   if (holdContextMenu(e)) return;
   const g = e.target.closest && e.target.closest('g[data-id]');
-  const el = g && getEl(g.dataset.id);
+  // Griffe gehören zum Gewählten
+  const grip = !g && e.target.closest?.('[data-handle], [data-qc]');
+  const el = g ? getEl(g.dataset.id) : grip ? selectedEls()[0] : null;
   // Betrachter: nur Reaktionen auf Elemente
   if (app.viewOnly) {
     if (el && !el.hidden) app.emit('reactMenu', el, e);

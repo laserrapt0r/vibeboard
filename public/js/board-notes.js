@@ -212,7 +212,7 @@ function paintRefs() {
 function say(text) {
   if (state.textContent !== text) state.textContent = text;
 }
-const tell = () => say(failed || (note.cur.text.length > MAX ? T`Zu lang: ${note.cur.text.length.toLocaleString(LOCALE)} von ${MAX.toLocaleString(LOCALE)} Zeichen. Nicht gespeichert.` : busy || note.dirty ? T('Wird gespeichert …') : note.rev > 0 ? T('Gespeichert') : ''));
+const tell = () => say(failed || (note.cur.text.length > MAX ? T`Zu lang: ${note.cur.text.length.toLocaleString(LOCALE)} von ${MAX.toLocaleString(LOCALE)} Zeichen. Nicht gespeichert.` : busy || note.dirty ? (busy || mayWrite() ? T('Wird gespeichert …') : T('Das Bearbeiten ist gerade gesperrt')) : note.rev > 0 ? T('Gespeichert') : ''));
 
 // Stand des Servers übernehmen; die Schreibmarke bleibt an ihrer Stelle im Text
 function take(server) {
@@ -297,7 +297,14 @@ app.on('boardNotes', (n) => {
 });
 app.on('drafts', (list) => note.dirty && list.push(note.cur.text)); // bleibt nach einem erzwungenen Neuladen kopierbar
 // Während einer Sperre getippt oder nicht mehr losgeworden: Mit ihrem Ende geht es hinaus
-app.on('moderation', () => note.dirty && mayWrite() && save(0));
+let couldWrite = mayWrite();
+app.on('moderation', () => {
+  if (note.dirty && mayWrite()) save(0);
+  if (mayWrite() === couldWrite) return;
+  couldWrite = mayWrite();
+  if (open()) app.emit('renderBoardNotes');
+  tell();
+});
 let greeted = false;
 app.on('loaded', () => {
   // Nach einer Unterbrechung kann etwas verpasst worden sein

@@ -143,6 +143,7 @@ function membersDialog(wid, { left, changed }) {
     }
     await paint();
   };
+  let role0 = 'viewer'; // zuletzt gewählte Rolle, auch für die nächste Person
   const paint = async () => {
     let w, c = { people: [], teams: [] };
     try {
@@ -159,15 +160,17 @@ function membersDialog(wid, { left, changed }) {
         c.teams.length ? h('optgroup', { label: T('Deine Teams') }, c.teams.map((t) => h('option', { value: 't' + t.id }, t.name))) : null,
         c.people.length ? h('optgroup', { label: T('Aus deinen Teams') }, c.people.map((p) => h('option', { value: 'u' + p.id }, `${p.name} (${p.teams.join(', ')})`))) : null);
       const mail = h('input', { type: 'email', placeholder: T('E-Mail-Adresse'), 'aria-label': T('E-Mail-Adresse'), autocomplete: 'off', id: 'ws-mail' });
-      const role = h('select', { 'aria-label': T('Rolle'), id: 'ws-role' }, roleOptions('viewer'));
+      const role = h('select', { 'aria-label': T('Rolle'), id: 'ws-role' }, roleOptions(role0));
+      role.onchange = () => (role0 = role.value);
       who.onchange = () => mail.classList.toggle('hidden', !!who.value);
       parts.push(h('form', { class: 'invite', onsubmit: (e) => {
         e.preventDefault();
         const id = who.value.slice(1), target = !who.value ? { email: mail.value.trim() } : who.value[0] === 't' ? { teamId: id } : { userId: id };
-        act(async () => {
-          await api(url, { method: 'POST', body: { ...target, role: role.value } });
+        // Abgelehnt, etwa wegen eines Tippfehlers: Die Eingabe bleibt stehen
+        api(url, { method: 'POST', body: { ...target, role: role.value } }).then(() => {
           toast(T('Hinzugefügt'));
-        });
+          return paint();
+        }).catch((ex) => toast(ex.message, 5000));
       } }, h('div', { class: 'label' }, T('Person oder Team hinzufügen')), h('div', { class: 'invite-row' }, who, mail, role, h('button', { type: 'submit', class: 'btn primary' }, T('Hinzufügen'))),
       h('p', { class: 'muted small' }, w.boards.length === 1 ? T('Die Rolle gilt sofort für 1 Board in diesem Arbeitsbereich und für alle, die noch dazukommen.') : T`Die Rolle gilt sofort für ${w.boards.length} Boards in diesem Arbeitsbereich und für alle, die noch dazukommen.`),
       h('p', { class: 'muted small' }, T('„Verwalten“ erlaubt, Mitglieder zu ändern und den Arbeitsbereich zu löschen. An den Boards ergibt es „Bearbeiten“, nie die Rechte eines Besitzers. Hat jemand am Board schon mehr Rechte, bleiben sie. Externe Mitglieder eines Teams bekommen über das Team keinen Zugriff.'))));
