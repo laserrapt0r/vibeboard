@@ -88,6 +88,7 @@
   - Geändert in 4.16.0: Esc im Titelfeld schließt nur das Feld, nicht die Ansicht.
   - Geändert in 4.33.0: Die Spalten lassen sich wahlweise nach einem Auswahlfeld des Boards bilden (REQ-PROJ-011).
   - Geändert in 4.43.0: Alle Ansichten ordnen und filtern nach Status, Zuständigen, Priorität und Kartenfeldern (REQ-PROJ-012), dazu kommt die Matrix (REQ-PROJ-013). Die Linie für heute folgt der Ortszeit statt UTC. Während jemand zieht, wartet die Ansicht mit Änderungen anderer.
+  - Geändert in 4.56.8: Ein ungültiges Datum in der Zeitleiste wird mit einer Meldung abgelehnt, das bisherige bleibt stehen.
 
 ### REQ-PROJ-008 Abgleich mit Jira und Azure DevOps
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -134,7 +135,7 @@
   - Karte, Aufgaben-Panel und Kartenansichten zeigen je Person einen Kreis mit Initialen. Suche und CSV-Export kennen alle Namen; mehrere trennt dort ein Semikolon, das der Karten-Import versteht.
   - Speichert jemand den Dialog, während eine andere Person ihn noch offen hat, bleibt beim späteren Speichern erhalten, wen die erste hinzugefügt hat, bis zur Grenze von drei. Speichern beide im selben Augenblick, gilt die Angabe, die zuletzt ankommt.
   - Vorhandene Karten, Ticket-Abgleich und das API-Feld `assignee` betreffen weiter die erste Person. Weitere Namen stehen im API-Feld `coAssignees`.
-  - Geändert in 4.56.8: Die Reihenfolge der Zuständigen lässt sich ändern, die erste Person zählt als Hauptzuständige. Ein getippter Name, den genau ein Konto des Boards trägt, meint dieses Konto.
+  - Geändert in 4.56.8: Die Reihenfolge der Zuständigen lässt sich ändern, die erste Person zählt als Hauptzuständige. Ein getippter Name, den genau ein Konto des Boards trägt, meint dieses Konto; steht er schon ohne Konto auf der Karte, wird er damit verknüpft.
 
 ### REQ-PROJ-011 Eigene Kartenfelder
 - **Seit:** 4.33.0 · **Priorität:** Soll · **Status:** umgesetzt

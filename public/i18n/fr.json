@@ -7246,5 +7246,6 @@
 "Verbindung zu Ticketsystem angelegt": "Connexion au système de tickets créée",
 "SCIM-Token erzeugt": "Jeton SCIM créé",
 "Konto durch externe Anmeldung angelegt": "Compte créé par connexion externe",
-"Bilder dürfen höchstens 10 MB groß sein.": "Les images ne doivent pas dépasser 10 Mo."
+"Bilder dürfen höchstens 10 MB groß sein.": "Les images ne doivent pas dépasser 10 Mo.",
+"Das Bild liegt nicht auf dem Board: Das Bearbeiten ist gerade gesperrt.": "L’image n’est pas sur le tableau : la modification est actuellement verrouillée."
 }

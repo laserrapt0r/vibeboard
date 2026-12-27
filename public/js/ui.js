@@ -2,7 +2,7 @@
 import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks, dialogTexts } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks, dialogTexts, copyText, copyViaField } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
@@ -333,9 +333,12 @@ const NOTE_SHAPES = [['square', T('Quadratisch')], ['wide', T('Rechteckig')]];
 function showFlyout(id, anchor) {
   const o = app.toolOpts;
   const done = () => {
+    // Mit der Tastatur gewählt: Der Fokus kehrte auf den Knopf zurück, und Enter öffnete die Auswahl wieder, statt das Element anzulegen
+    const byKey = createsAtCenter(id) && !!document.activeElement?.closest('.popover') && document.activeElement.matches(':focus-visible');
     saveToolOpts();
     closePop();
     syncToolButtons();
+    if (byKey) document.activeElement?.blur();
   };
   let content;
   switch (id) {
@@ -386,11 +389,10 @@ function showFlyout(id, anchor) {
       break;
     }
     case 'emoji':
-      content = h('div', {}, h('div', { class: 'pop-title' }, T('Sticker')), h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn' + (!o.dot && o.emoji === em ? ' active' : ''), onclick: (e) => {
+      content = h('div', {}, h('div', { class: 'pop-title' }, T('Sticker')), h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn' + (!o.dot && o.emoji === em ? ' active' : ''), onclick: () => {
         o.emoji = em;
         o.dot = null;
         done();
-        if (!e.detail) document.activeElement?.blur(); // Enter legt den Sticker jetzt an
       } }, em))));
       break;
   }
@@ -1191,7 +1193,11 @@ app.on('editCard', (id) => {
   }, onchange: () => addTyped() });
   const samePerson = (a, b) => (a.id || b.id ? a.id === b.id : a.name.toLowerCase() === b.name.toLowerCase());
   const addPerson = (p) => {
-    if (people.length < MAX_ASSIGNEES && !people.some((x) => samePerson(x, p))) people.push(p);
+    // Steht dieselbe Person schon ohne Konto da, etwa aus einer CSV-Datei, bekommt der Eintrag ihr Konto
+    const name = p.name.toLowerCase(), only = p.id && known.filter((x) => x.displayName.toLowerCase() === name).length === 1;
+    const plain = only && !people.some((x) => x.id === p.id) ? people.findIndex((x) => !x.id && x.name.toLowerCase() === name) : -1;
+    if (plain >= 0) people[plain] = p;
+    else if (people.length < MAX_ASSIGNEES && !people.some((x) => samePerson(x, p))) people.push(p);
     showPeople();
   };
   // Auch ein getippter, noch nicht übernommener Name zählt beim Speichern
@@ -1263,14 +1269,14 @@ app.on('editCard', (id) => {
     return assigneeFields([...kept, ...now.filter((p) => !has(before, p) && !has(kept, p))].slice(0, MAX_ASSIGNEES));
   };
   // Einzeilige Felder zeigen Umbrüche nicht an: Unberührtes behält seinen Stand, statt zusammengeklebt zurückzukommen
-  const first = new Map([title, desc, status, key, points].map((f) => [f, f.value]));
+  const first = new Map([title, desc, status, key, points, tags].map((f) => [f, f.value]));
   const typedIn = (f, was, value = f.value) => (f.value === first.get(f) ? was : value);
   // Was im Dialog anders steht als in base
   const changes = (base) => {
     const next = {
       title: typedIn(title, el.title), description: typedIn(desc, el.description), due: due.value, start: start.value || undefined, status: typedIn(status, el.status, knownStatus(status.value)), color,
       key: typedIn(key, el.key, key.value.trim() || undefined), priority: prio.value || undefined, points: typedIn(points, el.points, points.value.trim() || undefined),
-      tags: tags.value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 8),
+      tags: typedIn(tags, el.tags, tags.value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 8)),
       blockedBy: blockers, ...own.values(),
     };
     return Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v ?? '') !== JSON.stringify((k === 'tags' || k === 'blockedBy' ? base[k] || [] : base[k]) ?? '')).concat(Object.entries(peopleChange())));
@@ -2528,29 +2534,6 @@ async function copyAsImage() {
     if (failed) toast(T('Kopieren nicht möglich: ') + failed.message, 5000);
     else toast(T('Der Browser hat das Kopieren nicht erlaubt.'), 7000, asFile);
   }
-}
-
-// Ohne sichere Verbindung fehlt navigator.clipboard, der alte Weg über ein Textfeld geht dort noch
-export function copyViaField(text) {
-  const back = document.activeElement;
-  const field = h('textarea', { 'aria-hidden': 'true', style: { position: 'fixed', top: '0', left: '-9999px' } });
-  field.value = text;
-  document.body.append(field);
-  field.select();
-  let done = false;
-  try {
-    done = document.execCommand('copy');
-  } catch {}
-  field.remove();
-  back?.focus?.();
-  return done;
-}
-
-/** Text kopieren, notfalls auf dem alten Weg, und das Ergebnis melden */
-export async function copyText(text, done = T('Kopiert')) {
-  let ok = false;
-  if (navigator.clipboard?.writeText) ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
-  toast(ok || copyViaField(text) ? done : T('Kopieren nicht möglich'));
 }
 
 async function copyAsText() {

@@ -39,7 +39,7 @@
   - Geändert in 4.55.2: Eine Begrüßung, die älter ist als die letzte Bestätigung, verwirft der Browser und fordert den Stand neu an. Hört er im Stream 50 Sekunden nichts, verbindet er sich neu. Beim Schließen gehen auch Änderungen hinaus, die auf ein früheres Paket warten; antwortet der Server seit mehr als 3 Sekunden nicht, fragt der Browser vorher nach. Nach dem Ende eines Streams nimmt der Server 5 Sekunden lang noch Änderungen derselben Person an und prüft dabei die Rechte wie sonst.
   - Geändert in 4.55.5: Lädt die Seite nach einer geänderten Rolle, dem Archivieren oder einer Wiederherstellung neu, bleiben auch ein angefangener Kommentar, eine angefangene Chatnachricht und ungespeicherte Board-Notizen kopierbar. Im Inkognito-Modus und für andere Personen im selben Browser bleibt davon nichts liegen.
   - Geändert in 4.56.7: Endet die Sitzung (Abmeldung in einem anderen Tab, geändertes Kennwort, Höchstdauer), während etwas ungespeichert oder angefangen ist, wird das Board verdeckt statt verlassen. Meldet sich dieselbe Person wieder an, geht es weiter. Angefangener Text in offenen Dialogen zählt mit: Er bleibt beim Neuladen von selbst kopierbar, auch auf der Seite „Kein Zugriff“, und vor dem Verlassen fragt der Browser nach.
-  - Geändert in 4.56.8: Nach einem erzwungenen Neuladen steht der angefangene Text in einem Dialog, bis er kopiert oder der Dialog geschlossen ist. Auch ungespeicherter Text in Dokumenten gehört dazu.
+  - Geändert in 4.56.8: Nach einem erzwungenen Neuladen steht der angefangene Text in einem Dialog, bis der Dialog geschlossen ist; ohne Kopieren fragt das Schließen nach. Auch ungespeicherter Text in Dokumenten gehört dazu.
 
 ### REQ-COLLAB-004 Präsenz
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt

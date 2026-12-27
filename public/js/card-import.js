@@ -134,7 +134,7 @@ export function cardsFromRows(rows, fields = []) {
   // Das Hochkomma vor +, -, = oder @ ist der Formelschutz des Exports
   const body = (hasHeader ? rows.slice(1) : rows).slice(0, 500).map((r) => (exported ? r.map((x) => x.replace(/^'(?=\s*[=+\-@])/, '')) : r));
   const get = (r, f) => (idx[f] !== undefined ? r[idx[f]] || '' : '');
-  const titleOf = (r) => (idx.title !== undefined ? get(r, 'title') : get(r, 'key') || r.find((x, i) => x && !Object.values(idx).includes(i)) || r.find(Boolean) || '');
+  const titleOf = (r) => (idx.title !== undefined ? get(r, 'title') : get(r, 'key') || r.find((x, i) => x && !Object.values(idx).includes(i) && !own.some(([, n]) => n === i)) || r.find(Boolean) || '');
   // Jira exportiert Labels oft in mehreren Spalten mit gleichem Namen
   const tagCols = head.map((x, i) => (FIELDS.tags.includes(x) && !own.some(([, n]) => n === i) ? i : -1)).filter((i) => i >= 0);
   // Diese Angaben stehen auf der Karte und im Dialog in einer Zeile
@@ -156,7 +156,7 @@ export function cardsFromRows(rows, fields = []) {
     if (!fits && i !== undefined) missed.set(i, (missed.get(i) || 0) + 1);
   };
   const cards = body.map((r) => {
-    const tags = tagCols.flatMap((i) => String(r[i] || '').split(/[,;]/)).map((t) => t.trim()).filter(Boolean);
+    const tags = tagCols.flatMap((i) => String(r[i] || '').split(/[,;\r\n]/)).map((t) => t.trim()).filter(Boolean);
     const labels = [...new Set(tags)], title = line(hasHeader ? titleOf(r) : r.filter(Boolean).join(' – '));
     whole(tagCols[0], labels.length <= 8);
     whole(idx.title ?? 0, title.length <= 300);

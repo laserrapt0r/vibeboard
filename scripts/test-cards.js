@@ -62,6 +62,9 @@ require('./dom-stub');
     const named = (name, type = 'text') => ({ id: `cf_${name}`, name, type });
     const mine = cardsFromRows([['Name', 'Aufwand', 'Punkte', 'Labels'], ['a', '123456', '3', 'x']], [named('Aufwand', 'number'), named('Name'), named('Labels')]);
     same([mine.cards[0].title, mine.cards[0].cf_Aufwand, mine.cards[0].points, mine.cards[0].cf_Name ?? null, mine.cards[0].cf_Labels, mine.cards[0].tags, mine.missed], ['a', '123456', '3', null, 'x', [], []]);
+    // Ohne Titelspalte ist der Wert eines eigenen Feldes nicht der Titel; Umbrüche trennen Labels
+    const plain = cardsFromRows([['Aufwand', 'Vorgang', 'Tags'], ['12', 'Login', 'Backend\nBug']], [named('Aufwand', 'number')]).cards[0];
+    same([plain.title, plain.cf_Aufwand, plain.tags], ['Login', '12', ['Backend', 'Bug']]);
     const broken = cardsFromRows([['Titel', 'Beschreibung', 'Kunde'], ['Login bauen\nSchritt 1', 'a\nb', 'C\r\nD']], [named('Kunde')]).cards[0];
     same([broken.title, broken.description, broken.cf_Kunde], ['Login bauen Schritt 1', 'a\nb', 'C D'], 'Umbrüche nur, wo ein Feld sie zeigt');
     same([pointsSum([{ points: '0,5' }, { points: '1.5' }, { points: 'M' }]), pointsSum([{ points: '0.1' }, { points: '0.2' }]), pointsSum([{ points: '?' }])], [2, 0.3, null]);

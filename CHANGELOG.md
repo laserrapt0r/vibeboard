@@ -13,13 +13,14 @@ Ergebnis einer Suche nach Fehlern in selten benutzten Bereichen, bei der Bedienu
 
 ### Behoben
 - **Diagramm aus Text, Organigramm, Karten importieren:** Wird das Bearbeiten währenddessen gesperrt, bleibt der Dialog mit dem Text offen. Beispiele und Dateien ersetzen eigenen Text nur nach Rückfrage.
-- **Neuladen nach geänderter Rolle oder Archivierung:** Angefangener Text steht in einem Dialog zum Kopieren und verschwindet nicht mehr mit der nächsten Meldung. Auch ungespeicherter Text in Dokumenten bleibt so erhalten.
+- **Neuladen nach geänderter Rolle oder Archivierung:** Angefangener Text steht in einem Dialog zum Kopieren und verschwindet nicht mehr mit der nächsten Meldung. Auch ungespeicherter Text in Dokumenten bleibt so erhalten. „Kopieren“ ist ein eigener Knopf, und Schließen ohne Kopieren fragt nach.
 - **Dokumente und Board-Notizen:** Wird ein Dokument gelöscht und zurückgeholt, geht das Schreiben weiter. Eingefügtes und Links treffen die markierte Stelle auch dann, wenn andere davor schreiben.
-- **Karten:** Mehrzeilige Titel und Felder werden beim Speichern nicht mehr zusammengeklebt, die Reihenfolge der Zuständigen lässt sich ändern, und dieselbe Person steht nicht mehr doppelt da.
+- **Karten:** Mehrzeilige Titel und Felder werden beim Speichern nicht mehr zusammengeklebt, die Reihenfolge der Zuständigen lässt sich ändern, und dieselbe Person steht nicht mehr doppelt da. Ein ungültiges Datum in der Zeitleiste löscht das bisherige nicht mehr.
 - **Rundgänge:** „Verwerfen“ gilt auch, wenn die Aufnahme während der Rückfrage endet. Eine neue beginnt erst, wenn die vorige gespeichert ist.
 - **Tastatur:** Pfeile, Entf und Buchstaben wirken in offenen Menüs nicht mehr auf das Board, und Tab auf einem Knopf legt keinen Mindmap-Knoten an. Kommentar, Mindmap und Sticker lassen sich mit Enter anlegen.
 - **Dateien:** Wird das Bearbeiten beim Hochladen gesperrt, sagt das eine Meldung, und die Datei lässt sich danach ablegen.
 - **Abgleich mit Tickets:** „Jetzt abgleichen“ nennt, was nicht übernommen wurde.
+- **Administration:** Endet die Sitzung in einem anderen Tab, bleiben nicht gespeicherte Änderungen stehen, bis dieselbe Person wieder angemeldet ist.
 - **Kopieren ohne HTTPS** geht auch bei KI-Texten, der Retro-Zusammenfassung und Code.
 - **Kleineres:** Die Suche in eigenen Formen endet nicht mehr nach 60 Treffern, eine getippte Konferenzadresse bleibt stehen, und fehlende Übersetzungen sind ergänzt.
 

@@ -2,10 +2,10 @@
 // Der Browser nennt dem Server nur Kennungen (lib/ai.js). Ablauf immer gleich: zeigen, was an welchen Host geht, erst nach einem Klick senden, Ergebnis als
 // Vorschau zeigen, erst nach einem weiteren Klick einfügen, und das über die gewöhnlichen Operationen. Ergebnisse sind reiner Text, nie HTML.
 import { T, LANG, LOCALE } from './i18n.js';
-import { h, api, toast, modal, debounce, unionRect, loadPref, savePref } from './util.js';
+import { copyText, h, api, toast, modal, debounce, unionRect, loadPref, savePref } from './util.js';
 import { renderSvgDocument } from './render.js';
 import { app, getEl, bounds, act, setEl, setSelection, fitTo, freeCenter, isLocked, collectForCopy, duplicateEls, makeElement, autoHeight } from './core.js';
-import { aiOffered, copyText, placeElements, replaceWhole } from './ui.js';
+import { aiOffered, placeElements, replaceWhole } from './ui.js';
 import { readDiagram } from './diagram-parse.js';
 import { orgElements } from './org-parse.js';
 

@@ -2,9 +2,9 @@
 // eine zufällige Kennung. Den Inhalt holt jeder Browser für sich, und der Server gibt ihn nur heraus, solange die Person das Original öffnen darf.
 // Er liegt nur hier im Speicher, nie am Element: So gerät er weder in Vorschaubilder noch in Versionen oder Kopien.
 import { T } from './i18n.js';
-import { api, boardBackground, confirmDialog, toast, unionRect } from './util.js';
+import { api, boardBackground, confirmDialog, copyViaField, toast, unionRect } from './util.js';
 import { app, act, addElements, bounds, deleteEls, getEl, isLocked, makeElement, markDirty, setEl, setSelection, collectForCopy, translated, clipText } from './core.js';
-import { copyViaField, placeElements, withNewIds } from './ui.js';
+import { placeElements, withNewIds } from './ui.js';
 import { elBounds, renderSvgDocument, safeEl } from './render.js';
 import { iconsFor } from './icons.js';
 import { openLink } from './open-link.js';

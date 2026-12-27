@@ -1004,7 +1004,7 @@ export function modal(title, content, { wide = false, stay = false, onClose, may
 /** Dialog mit etwas, das es nur dieses eine Mal zu sehen gibt. Schließt erst nach dem Kopieren oder einer Rückfrage; warning: was dann verloren ist */
 export function onceDialog(title, content, warning, onClose) {
   let kept = false, asking = false;
-  const m = modal(title, content, { stay: true, onClose, mayClose: () => {
+  const mayClose = () => {
     if (kept) return true;
     if (!asking) {
       asking = true;
@@ -1014,10 +1014,37 @@ export function onceDialog(title, content, warning, onClose) {
       });
     }
     return false;
-  } });
+  };
+  const m = modal(title, content, { stay: true, onClose, mayClose });
   const keep = () => (kept = true);
   m.box.addEventListener('copy', keep);
-  return { ...m, keep };
+  // leave: schließen wie über das Kreuz, also mit der Rückfrage
+  return { ...m, keep, leave: () => mayClose() && m.close() };
+}
+
+// Ohne sichere Verbindung fehlt navigator.clipboard, der alte Weg über ein Textfeld geht dort noch
+export function copyViaField(text) {
+  const back = document.activeElement;
+  const field = h('textarea', { 'aria-hidden': 'true', style: { position: 'fixed', top: '0', left: '-9999px' } });
+  field.value = text;
+  document.body.append(field);
+  field.select();
+  let done = false;
+  try {
+    done = document.execCommand('copy');
+  } catch {}
+  field.remove();
+  back?.focus?.();
+  return done;
+}
+
+/** Text kopieren, notfalls auf dem alten Weg, und das Ergebnis melden. Ergebnis: ob es geklappt hat */
+export async function copyText(text, done = T('Kopiert')) {
+  let ok = false;
+  if (navigator.clipboard?.writeText) ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
+  ok = ok || copyViaField(text);
+  toast(ok ? done : T('Kopieren nicht möglich'));
+  return ok;
 }
 
 /** Tabellenprogramme legen neben den Zellen auch ein Bild davon ab. true: Gemeint ist der Text. cell: Eine Tabellenzelle ist gewählt */

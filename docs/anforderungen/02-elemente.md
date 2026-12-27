@@ -672,7 +672,7 @@
   - Kopien von Elementen, Boards und Ordnern, Vorlagen, Bereichsvorlagen, Vorlagenpakete, Versionen, Rückgängig und Wiederherstellen übernehmen den ganzen Text. Ist der Text nicht mehr zugänglich, wird das abgelehnt und gemeldet, statt ein leeres Dokument anzulegen. Das gilt auch für eigene private Dokumente, die gelöscht wurden, bevor der Server neu gestartet oder das Board entladen hat: Private Inhalte hebt er nach dem Löschen nicht auf. Einbettungen, Displays und die Vorschau eines Vorlagenlinks zeigen nur die Karte.
   - Die Suche über alle Boards findet den ganzen Text, die Suche im geöffneten Board Titel und Anfang.
   - Nicht vorgesehen sind Tabellen, Bilder und Farben im Dokument, Schreibmarken anderer Personen, Kommentare an Textstellen und Benachrichtigungen durch @Name.
-  - Geändert in 4.56.8: Wird ein Dokument gelöscht und zurückgeholt, während jemand schreibt, geht das Schreiben weiter. Bleibt es gelöscht, bietet das Schließen den ungespeicherten Text zum Kopieren an. Schreiben andere davor, bleibt die Markierung auch bei offenem Dialog auf denselben Wörtern.
+  - Geändert in 4.56.8: Wird ein Dokument gelöscht und zurückgeholt, während jemand schreibt, geht das Schreiben weiter. Bleibt es gelöscht, wird der ungespeicherte Text zum Kopieren angeboten, auch wenn das Dokument schon geschlossen war. Schreiben andere davor, bleibt die Markierung auch bei offenem Dialog auf denselben Wörtern. Nach einer Sperre geht das Schreiben an derselben Stelle weiter.
 
 ### REQ-ELEM-051 Synchronisierte Kopien
 - **Seit:** 4.53.0 · **Priorität:** Soll · **Status:** umgesetzt

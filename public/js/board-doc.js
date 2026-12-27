@@ -168,7 +168,10 @@ class DocSession {
     this.view?.tell();
     if (!this.view && (!this.note.dirty || this.gone)) {
       clearTimeout(this.timer);
+      if (open.get(this.id) !== this) return;
       open.delete(this.id);
+      // Auch nach dem Schließen der Ansicht. Verborgenes bietet es nicht noch einmal an
+      if (this.note.dirty && !getEl(this.id)?.hidden && this.note.cur.text.trim()) offerLost(this.note.cur.text, 'gone');
     }
   }
 }
@@ -317,8 +320,6 @@ class DocView {
     if (shown === this.s) shown = null;
     if (this.s.note.dirty) {
       this.s.put();
-      // Verborgenes bietet es nicht noch einmal an
-      if (this.s.gone && !getEl(this.s.id)?.hidden && this.s.note.cur.text.trim()) offerLost(this.s.note.cur.text, 'gone');
       if (!this.s.gone && (this.s.failed || !mayWrite(this.s.id) || this.s.note.cur.text.length > MAX)) toast(T('Dein Text in diesem Dokument ist noch nicht gespeichert. Öffne es noch einmal, um ihn zu sehen oder zu kopieren.'), 7000);
     }
     this.s.settle();
@@ -332,8 +333,12 @@ class DocView {
     }
     const writes = mayWrite(s.id), el = getEl(s.id);
     if (this.canWrite === undefined) this.writing = writes && !s.note.cur.text;
+    // Nach einer Sperre geht es an derselben Stelle weiter
+    if (!writes && this.field) this.before = [this.field.selectionStart, this.field.selectionEnd];
+    const back = writes ? this.before : null;
+    if (back) this.before = null;
     this.canWrite = writes;
-    if (!writes) this.writing = false;
+    this.writing = writes && (this.writing || !!back);
     this.title = h('input', { type: 'text', id: 'doc-title', class: 'doc-title', maxlength: 300, value: el?.title || '', placeholder: T('Dokument ohne Titel'), 'aria-label': T('Titel des Dokuments'), readonly: !writes, oninput: () => (this.renaming = true), onchange: () => this.rename() });
     this.renaming = false;
     const mode = writes ? h('button', { type: 'button', class: 'btn small', id: 'doc-mode', onclick: () => this.turn() }) : null;
@@ -347,6 +352,9 @@ class DocView {
         app.canCopy ? [button('doc-export', 'download', T('Als Markdown'), () => saveMarkdown(s)), button('doc-print', 'present', T('Als PDF drucken'), () => print(s))] : null),
       this.tools, h('div', { class: 'doc-body' }, this.nav, this.main), h('div', { class: 'doc-foot' }, this.state));
     this.fill();
+    if (back) this.field.setSelectionRange(...back);
+    // Ein Dialog darüber, etwa „Markdown einfügen“, behält den Fokus
+    if (![...document.querySelectorAll('.modal-back')].pop()?.contains(this.root)) return;
     if (writes && !el?.title && !s.note.cur.text) this.title.focus();
     else (this.field || this.reading).focus({ preventScroll: true });
   }
@@ -384,8 +392,9 @@ class DocView {
       const caret = theirs?.length ? [this.field.selectionStart, this.field.selectionEnd] : null;
       this.field.show(text, runs, {});
       // Auch ohne Fokus, etwa bei offenem Dialog: Das Markierte bleibt dasselbe
-      if (caret) this.field.setSelectionRange(...caret.map((p) => TextOps.mapPos(p, theirs)));
+      if (caret) this.field.setSelectionRange(...this.moved(caret, theirs));
     } else {
+      if (this.before && theirs?.length) this.before = this.moved(this.before, theirs);
       const top = this.main.scrollTop, box = document.activeElement?.dataset?.box;
       this.heads = [];
       const write = mayWrite(this.s.id);
@@ -395,6 +404,11 @@ class DocView {
     }
     this.outline();
     this.tell();
+  }
+
+  // Was jemand genau vor die Markierung schreibt, gehört nicht dazu
+  moved([a, b], theirs) {
+    return [TextOps.mapPos(a, theirs, b > a), TextOps.mapPos(b, theirs)];
   }
 
   outline() {

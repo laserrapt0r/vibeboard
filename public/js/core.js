@@ -3,7 +3,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT, hasRoom, limitField, tellMax, modal, h, textBeforeImage, onceDialog,
+  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT, hasRoom, limitField, tellMax, modal, h, textBeforeImage, onceDialog, copyText,
 } from './util.js';
 import { readImage, isImageFile } from './image-read.js';
 import { JumpBook } from './line-jumps.js';
@@ -2420,7 +2420,8 @@ export function offerLost(lost, why = 'long', onClose) {
       : why === 'refused' ? T('Dein Text ließ sich nicht vollständig übernehmen, etwa weil jemand das Element gelöscht, verborgen oder gesperrt hat. Kopiere hier, was du behalten möchtest.')
         : why === 'gone' ? T('Die Stelle, an der du geschrieben hast, ist nicht mehr zu sehen. Kopiere hier, was du behalten möchtest.')
           : why === 'long' ? T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.') : why), area,
-    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))), T('Den Text gibt es danach nicht mehr.'), onClose);
+    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => m.leave() }, T('Schließen')),
+      h('button', { type: 'button', class: 'btn primary', onclick: async () => (await copyText(lost)) && m.keep() }, T('Kopieren')))), T('Den Text gibt es danach nicht mehr.'), onClose);
 }
 
 // Der Server lehnt ab, wenn andere gleichzeitig geschrieben haben und es zusammen zu viel wird, wenn sich ein Zeichen nicht speichern lässt und wenn das Element
@@ -6485,8 +6486,8 @@ window.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && button && !(e.key === ' ' && byMouse && stage.matches(':hover'))) return;
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
-  // In einem offenen Menü oder Auswahlfenster gehören die Tasten diesem, nur Rückgängig wirkt auch dort. Wer dort mit der Maus klickt, meint weiter das Board.
-  if (e.target.closest?.('.popover') && !(mod && (key === 'z' || key === 'y')) && (e.target.closest('[role=menu]') || keyFocus(e.target))) return;
+  // In einem offenen Menü oder Auswahlfenster gehören die Tasten diesem, nur Kürzel mit Strg wirken auch dort. Wer dort mit der Maus klickt, meint weiter das Board.
+  if (e.target.closest?.('.popover') && !mod && (e.target.closest('[role=menu]') || keyFocus(e.target))) return;
   if (e.key === 'Escape' && app.brushing) {
     stopBrush();
     return;
@@ -6604,7 +6605,7 @@ window.addEventListener('keydown', (e) => {
   // Auch wer nur kommentiert, legt ohne Maus an
   if (e.key === 'Enter' && app.tool === 'comment' && app.canComment) {
     e.preventDefault();
-    createAtCenter();
+    if (!e.repeat) createAtCenter();
     return;
   }
   if (app.notesOpen && noteKey(e, key)) return;
@@ -6692,7 +6693,7 @@ window.addEventListener('keydown', (e) => {
   // Ohne Maus anlegen: Enter setzt das gewählte Werkzeug in die Mitte der Ansicht
   if (e.key === 'Enter' && !mod && createsAtCenter(app.tool)) {
     e.preventDefault();
-    createAtCenter();
+    if (!e.repeat) createAtCenter();
     return;
   }
   if (e.key === 'Enter' && one) {

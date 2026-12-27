@@ -7246,5 +7246,6 @@
 "Verbindung zu Ticketsystem angelegt": "Ticket system connection created",
 "SCIM-Token erzeugt": "SCIM token created",
 "Konto durch externe Anmeldung angelegt": "Account created by external sign-in",
-"Bilder dürfen höchstens 10 MB groß sein.": "Images may be at most 10 MB."
+"Bilder dürfen höchstens 10 MB groß sein.": "Images may be at most 10 MB.",
+"Das Bild liegt nicht auf dem Board: Das Bearbeiten ist gerade gesperrt.": "The image is not on the board: editing is currently locked."
 }

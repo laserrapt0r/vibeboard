@@ -224,7 +224,7 @@ function take(server) {
   if (first || !theirs || (!theirs.length && TextRuns.equal(runs, note.cur.runs))) return;
   history.others(theirs, note.cur);
   show();
-  if (theirs.length) field.setSelectionRange(...caret.map((p) => TextOps.mapPos(p, theirs)));
+  if (theirs.length) field.setSelectionRange(...caret.map((p, i) => TextOps.mapPos(p, theirs, !i && caret[1] > caret[0])));
 }
 
 async function load() {

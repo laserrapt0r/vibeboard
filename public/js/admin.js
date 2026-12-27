@@ -3,7 +3,7 @@ import './open-link.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { customPacksSection } from './admin-shapes.js';
-import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, readableOn, afterLogin } from './util.js';
+import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, readableOn, afterLogin, idleHooks, setPerson } from './util.js';
 import { menu } from './menu.js';
 import { accountMenuItems, openSecurityDialog, schemeFrom } from './account.js';
 import { renderMarkdown } from './markdown.js';
@@ -97,6 +97,7 @@ for (const type of ['input', 'change']) {
     if (form) edited.add(form);
   });
 }
+idleHooks.unsaved.push(unsaved); // Endet die Sitzung, bleibt die Seite damit verdeckt stehen
 window.addEventListener('beforeunload', (e) => unsaved() && e.preventDefault());
 
 let at = location.hash, asking = false;
@@ -1477,6 +1478,7 @@ async function audit() {
   try {
     me = (await api('/api/auth/me')).user;
     schemeFrom(me);
+    setPerson({ id: me.id, guest: false });
   } catch {
     location.href = '/login?next=' + afterLogin();
     return;

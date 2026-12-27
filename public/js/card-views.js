@@ -294,6 +294,11 @@ function timeline(dim, ctx) {
   const row = (c) => {
     drawn++;
     const dates = (patch, input) => {
+      if (!input.validity.valid) {
+        toast(T('Das Datum wurde nicht übernommen. Möglich sind Tage von 1900 bis 2199.'), 5000);
+        input.value = input === start ? c.start || '' : c.due || '';
+        return;
+      }
       const s = 'start' in patch ? patch.start : c.start, d = 'due' in patch ? patch.due : c.due;
       if (s && d && s > d) {
         toast(T('Der Beginn muss vor der Fälligkeit liegen.'));
@@ -302,8 +307,8 @@ function timeline(dim, ctx) {
       }
       act(() => updateEl(c.id, patch));
     };
-    const start = h('input', { 'data-focus': c.id + ':start', type: 'date', value: c.start || '', disabled: readOnly(c), 'aria-label': T`Beginn von „${titleOf(c)}“`, onblur: (e) => e.target.value !== (c.start || '') && dates({ start: e.target.value || undefined }, start) });
-    const due = h('input', { 'data-focus': c.id + ':due', type: 'date', value: c.due || '', disabled: readOnly(c), 'aria-label': T`Fälligkeit von „${titleOf(c)}“`, onblur: (e) => e.target.value !== (c.due || '') && dates({ due: e.target.value }, due) });
+    const start = h('input', { 'data-focus': c.id + ':start', type: 'date', min: '1900-01-01', max: '2199-12-31', value: c.start || '', disabled: readOnly(c), 'aria-label': T`Beginn von „${titleOf(c)}“`, onblur: (e) => e.target.value !== (c.start || '') && dates({ start: e.target.value || undefined }, start) });
+    const due = h('input', { 'data-focus': c.id + ':due', type: 'date', min: '1900-01-01', max: '2199-12-31', value: c.due || '', disabled: readOnly(c), 'aria-label': T`Fälligkeit von „${titleOf(c)}“`, onblur: (e) => e.target.value !== (c.due || '') && dates({ due: e.target.value }, due) });
     const track = h('div', { class: 'tl-track', style: { width: width + 'px' } }, today >= first && today <= last ? h('span', { class: 'tl-today', style: { left: (today - first) * dayW + 'px' } }) : null);
     const a = c.start || c.due, b = c.due || c.start, range = rangeOf(c);
     if (range && !fits(range)) track.append(h('span', { class: 'muted small tl-beyond' }, Number.isNaN(range[0] + range[1]) ? T('Ungültiges Datum') : T('Außerhalb des gezeigten Zeitraums')));

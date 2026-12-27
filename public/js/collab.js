@@ -402,11 +402,12 @@ function typedNow() {
   return list.map((t) => (t || '').trim()).filter(Boolean).join('\n\n');
 }
 
+let carried = null; // vom vorigen Laden übernommener Text, noch nicht kopiert oder verworfen; null: noch nicht nachgesehen
 function noteForNextLoad(text) {
   try {
     // Noch nicht abgeholt, und schon lädt die Seite wieder: beides behalten
     const by = String(app.user.id), last = JSON.parse(sessionStorage.getItem(NOTE_KEY) || 'null');
-    const kept = last?.by === by && last.board === app.boardId ? last.typed : '';
+    const kept = carried ?? (last?.by === by && last.board === app.boardId ? last.typed : '');
     sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: [...new Set([kept, typedNow()])].filter(Boolean).join('\n\n'), by, board: app.boardId }));
   } catch {
     /* Speicher gesperrt – dann eben ohne Hinweis */
@@ -414,18 +415,23 @@ function noteForNextLoad(text) {
 }
 
 function showNoteFromLastLoad() {
+  carried = '';
   try {
     const raw = sessionStorage.getItem(NOTE_KEY);
     if (!raw) return;
     const { text, typed, by, board } = JSON.parse(raw);
     if (board && board !== app.boardId && by === String(app.user.id)) return; // gehört zu einem anderen Board
-    const forget = () => sessionStorage.removeItem(NOTE_KEY);
+    const forget = () => {
+      carried = '';
+      sessionStorage.removeItem(NOTE_KEY);
+    };
     if (by !== String(app.user.id)) return forget(); // Im selben Tab hat sich jemand anderes angemeldet
     if (!typed) {
       forget();
       return void toast(text, 8000);
     }
     // Eigener Text bleibt, bis er kopiert oder bewusst verworfen ist
+    carried = typed;
     return void offerLost(typed, text, forget);
   } catch {
     /* unbrauchbarer Eintrag */

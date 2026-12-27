@@ -162,6 +162,8 @@ const ANNA = ['anna@example.org', 'Gewitter-Laterne-83'], BEN = ['ben@example.or
   await Promise.all([B.waitForNavigation({ waitUntil: 'load', timeout: 30000 }), api(A, 'PATCH', `${members}/${ben.id}`, { role: 'commenter' })]);
   await until(B, 'Der Text steht zum Kopieren da', () => document.querySelector('.lost-text')?.value.includes('Nur hier.'));
   await answer(B, 'Schließen');
+  await until(B, 'Ohne Kopieren fragt auch „Schließen“ nach', () => document.querySelectorAll('.modal-back').length === 2);
+  await answer(B, 'Schließen');
 
   console.log('=== Kommentieren ohne Maus');
   await until(B, 'Rolle Kommentieren', (c) => c.app.loaded && c.app.realRole === 'commenter' && !document.querySelector('.modal-back'));

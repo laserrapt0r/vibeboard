@@ -1,9 +1,9 @@
 // Retrospektiven: geführter Ablauf, Themengruppen, Besprechungsmodus, Maßnahmen mit Nachverfolgung,
 // Zusammenfassung und Zufallsauswahl. Den Zustand verwaltet der Server (Sitzung des Boards).
 import { T, LOCALE, DEC } from './i18n.js';
-import { h, append, api, ICONS, toast, modal, promptDialog, esc, throttle, listFits } from './util.js';
+import { copyText, h, append, api, ICONS, toast, modal, promptDialog, esc, throttle, listFits } from './util.js';
 import { app, getEl, bounds, fitTo, act, updateEl, addElements, makeElement, frameChildren, now, markDirty, viewCenter, setTouchPick, refuseEdit } from './core.js';
-import { showSidePanel, currentSidePanel, renderSidePanel, boardPeople, copyText } from './ui.js';
+import { showSidePanel, currentSidePanel, renderSidePanel, boardPeople } from './ui.js';
 import { assigneeNames } from './render.js';
 import { isFacilitator, leads } from './moderation.js';
 import { foldable } from './banners.js';

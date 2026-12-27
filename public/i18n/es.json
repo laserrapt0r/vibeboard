@@ -7246,5 +7246,6 @@
 "Verbindung zu Ticketsystem angelegt": "Conexión con el sistema de tickets creada",
 "SCIM-Token erzeugt": "Token SCIM creado",
 "Konto durch externe Anmeldung angelegt": "Cuenta creada mediante inicio de sesión externo",
-"Bilder dürfen höchstens 10 MB groß sein.": "Las imágenes pueden ocupar como máximo 10 MB."
+"Bilder dürfen höchstens 10 MB groß sein.": "Las imágenes pueden ocupar como máximo 10 MB.",
+"Das Bild liegt nicht auf dem Board: Das Bearbeiten ist gerade gesperrt.": "La imagen no está en el tablero: la edición está bloqueada en este momento."
 }
