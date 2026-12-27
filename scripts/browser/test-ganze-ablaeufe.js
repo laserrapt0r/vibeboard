@@ -166,8 +166,10 @@ const asked = (title) => [`Rückfrage „${title}“`, (c, title) => [...documen
   console.log('=== Team');
   const team = (await api(A, 'POST', '/api/teams', { name: 'Ablauf ' + Date.now() })).body.id;
   // Einladungslinks sind ab Werk aus
-  const teamLinks = (on) => api(A, 'PUT', '/api/admin/settings', { collab: { teamLinks: on } });
+  const admin = await person('admin@test.example', 'Rotkehlchen-Wolke-47');
+  const teamLinks = async (on) => ok((await api(admin, 'PUT', '/api/admin/settings', { collab: { teamLinks: on } })).status === 200, `Einladungslinks ${on ? 'ein' : 'aus'}`);
   await teamLinks(true);
+  await A.bringToFront();
   await A.goto(BASE + '/', { waitUntil: 'load' });
   await until(A, 'Team in der Seitenleiste', (c, team) => document.querySelector(`[data-focus="nav:team:${team}"]`), team);
   await press(A, `[data-focus="nav:team:${team}"]`);
