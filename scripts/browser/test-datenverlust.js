@@ -184,7 +184,7 @@ const toast = (p) =>
     'eigene Zeile: Rückgängig verweigert statt fremde Zelle zu löschen',
     { r: t.rows, c: t.cells.length },
   );
-  ok(/Struktur/.test(await toast(A)), 'Hinweis erklärt das', await toast(A));
+  ok(/inzwischen von anderen geändert/.test(await toast(A)), 'Hinweis erklärt das', await toast(A));
   console.log('=== Ausrichten');
   await open();
   await ev(A, async () => {

@@ -1521,6 +1521,15 @@ export function applyRemoteTableOp(op, own = false, overtaken = false) {
   } else applyRemoteOp({ op: 'upsert', el: TableOps.applyPatch(t, op) });
 }
 
+/** Ganzer Stand einer Tabelle, zu dem der Server die Umbauten nennt (Zeile eingefügt und gleich beschrieben). next: was anzuzeigen ist */
+export function applyRemoteStructs(op, next, overtaken) {
+  let n = getEl(op.el.id);
+  if (n?.type === 'table') for (const st of op.structs) n = n && TableOps.applyStruct(n, st);
+  const known = n?.type === 'table' && next.op === 'upsert' && !otherSize(n, next.el);
+  if (known) for (const st of op.structs) followSteps({ op: 'tstruct', id: op.el.id, ...st }, overtaken);
+  applyRemoteOp(known ? { ...next, followed: true } : next);
+}
+
 /** Bearbeitete Zelle, Zellauswahl und Cursor wandern mit einer Strukturänderung mit. Eigens, weil der Stand selbst schon da
  *  sein kann: Die Antwort auf eine eigene Änderung überholt den Live-Stream manchmal. */
 export function followStruct(op, own = false) {

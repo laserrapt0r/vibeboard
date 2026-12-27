@@ -5,7 +5,7 @@ import { textKey } from './text-sync.js';
 import { existing, h, composing, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, sessionOver, otherUser, forgetBoards } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
-  loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, checkSteps, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
+  loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, applyRemoteStructs, checkSteps, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
   BUSY_TTL, resendBusy, stageRect, isFolded, offerLost,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
@@ -1647,8 +1647,10 @@ export function initCollab() {
       }
       if (op.op === 'upsert' ? !getEl(op.el.id) && !op.el.hidden : op.op === 'delete' && getEl(op.id)) boardSound(op.op === 'delete' ? 'delete' : 'create');
       if (op.op === 'upsert' || op.op === 'delete') {
+        const overtaken = op.structs && app.sync.merge.structAfter(op.el.id, msg.seq);
         const next = app.sync.incoming(op, msg.seq);
-        if (next) show(next);
+        if (next && op.structs && getEl(op.el.id)) applyRemoteStructs(op, next, overtaken);
+        else if (next) show(next);
       } else if (op.op === 'patch') {
         // Nur die geänderten Felder eines großen Elements (partial in lib/boards.js). Der Abgleich ordnet sie wie Tabellenänderungen ein.
         if (!app.sync.incomingPartial(op, msg.seq)) continue;

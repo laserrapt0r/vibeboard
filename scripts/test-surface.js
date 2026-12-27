@@ -29,7 +29,7 @@ async function desk() {
   const core = require('./limit-cases').fromCore([
     'begin', 'commit', 'joinStep', 'joinTo', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
     'applyRemoteOp', 'closeLostEdit', 'typedInto', 'abortEdit', 'cancelEditUI', 'createAndEdit', 'addAndType', 'finishEdit', 'deleteFramesWithContent', 'addElements', 'MAX_PASTE_LINES', 'pasteText', 'refuseEdit', 'ownBox', 'placeholder', 'cellsOut', 'clampCells',
-    'cellLook', 'sameLooks', 'tableUndoPatch', 'FOLLOW_CELLS', 'otherSize', 'holdTable', 'followSteps', 'holdSteps', 'dropUndone', 'checkSteps', 'LIST_KEYS', 'withOwnEntries', 'lockedSince', 'applyRemoteTableOp', 'tablePatch', 'tableStruct',
+    'cellLook', 'sameLooks', 'tableUndoPatch', 'FOLLOW_CELLS', 'otherSize', 'holdTable', 'followSteps', 'holdSteps', 'dropUndone', 'checkSteps', 'LIST_KEYS', 'withOwnEntries', 'lockedSince', 'applyRemoteTableOp', 'applyRemoteStructs', 'tablePatch', 'tableStruct',
   ], {
     app, T, tx: null, drag: null, maxZ: 0, orderDirty: false, undoStack: [], redoStack: [], editor, plainEditor: editor, clone: (o) => JSON.parse(JSON.stringify(o)), getEl: (id) => app.els.get(id),
     toast: (text, ms, action) => said.push({ text, action }), offerLost: (text, why) => offered.push([text, why]), fitsText, withRuns, KEEP_MIN, TextOps: globalThis.TextOps, TextRuns: globalThis.TextRuns, TEXT_KEYS: ['text', 'title', 'label', 'description'],
@@ -574,6 +574,14 @@ async function together() {
   const before = d.cells();
   d.undo();
   eq([d.cells(), d.said.length], [before, 1], 'überholt: keine Zelle geändert');
+
+  // Zeile eingefügt und gleich beschrieben: Der Server schickt den ganzen Stand und nennt den Umbau
+  d = await table();
+  d.patch({ cells: [[2, 1, '55']] });
+  const st = { action: 'insertRows', at: 1, count: 1 }, TO = globalThis.TableOps, el = TO.applyPatch(TO.applyStruct(d.get('t'), st), { cells: [[1, 0, 'Wasser']] });
+  d.applyRemoteStructs({ op: 'upsert', el, structs: [st] }, { op: 'upsert', el }, false);
+  d.undo();
+  eq([d.cells(), d.said.length], ['Kopf:Wert Wasser: Miete:100 Strom:50 Gas:70', 0], 'Umbau samt Eingabe');
 
   // Zellen trennen, jemand schreibt in die frei gewordene
   d = await table();
