@@ -96,7 +96,7 @@
   - Geändert in 4.56.11: Strg+X und Strg+V bringen auch ein Dokument samt Inhalt auf ein anderes Board, solange die Person das ursprüngliche Board bearbeiten darf. Aufgeklebte Punkte kommen bei jeder Art zu kopieren mit. Wer nur einen gesperrten Frame ausschneidet, lässt auch dessen Inhalt stehen. Sprechernotizen gehören zum Frame an seiner Stelle und ziehen beim Ausschneiden nicht mit um.
   - Geändert in 4.56.11: Eine verbundene Zelle wird als ein Wert eingefügt. Zellen, die in der Quelle von einer Verbindung verdeckt sind, lassen das Ziel unverändert.
   - Geändert in 4.56.11: Eine einzeln in eine Kanban-Spalte eingefügte Karte bekommt deren Status, außer sie ist gesperrt. Kommentare in der Auswahl verschieben die Einfügestelle nicht. Aus einem anderen Board Eingefügtes liegt auf der gewählten Ebene. Die Kopie gehört der kopierenden Person, und eine Sperre der Moderation gilt für sie nur, wenn diese Person selbst moderiert.
-  - Geändert in 4.56.12: Hat in den Board-Notizen ein Knopf den Fokus, gelten Kopieren, Ausschneiden und Einfügen weiter dem Text dort, nicht den gewählten Elementen.
+  - Geändert in 4.56.12: Hat in den Board-Notizen ein Knopf der Leiste den Fokus, gelten Kopieren, Ausschneiden und Einfügen weiter dem Text dort, nicht den gewählten Elementen.
 
 ### REQ-EDIT-007 Rückgängig und Wiederholen
 - **Seit:** 1.0.0 · **Priorität:** Muss · **Status:** umgesetzt
