@@ -45,6 +45,7 @@
   - Geändert in 4.15.0: Einladungen legen immer eine Benachrichtigung an. Ohne Mailserver entfällt das Häkchen „Per E-Mail benachrichtigen“, Dialog und Meldung sagen, dass der Link selbst weitergegeben werden muss. Die Grenze liegt bei 150 Versuchen je Stunde.
   - Geändert in 4.22.0: Erlaubt es der Besitzer, laden auch Bearbeitende ein und ändern Rollen ([REQ-BOARD-018](#req-board-018-bearbeitende-verwalten-teilnehmende)).
   - Geändert in 4.29.0: Die Administration legt die vorgeschlagene Rolle fest ([REQ-ADMIN-017](10-administration.md)); sie gilt auch, wenn eine Anfrage keine oder eine unbekannte Rolle nennt.
+  - Geändert in 4.56.5: Rolle und Haken für die E-Mail bleiben für die nächste Einladung gewählt. Gerade erstellte Gast-, Vorlagen- und Einbettungslinks bleiben dabei sichtbar.
 
 ### REQ-BOARD-004 Freigabe per Link
 - **Seit:** 2.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -115,6 +116,7 @@
   - Wird ein Team oder ein Konto gelöscht, verschwinden auch die Einladungen.
   - Geändert in 4.36.0: Daneben gibt es den Einladungslink, der ebenfalls eine ausdrückliche Bestätigung verlangt. Ausnahme ist die Zuordnung nach Domain durch die Administration: Sie wirkt ohne Zustimmung, austreten geht jederzeit. Wird eine Person entfernt, verfällt ihre offene Einladung. Eine angenommene Einladung hebt den Vermerk über das Ausscheiden auf.
   - Geändert in 4.55.1: Eine Einladung gilt nur, solange die einladende Person das Team verwaltet und ihr Konto aktiv ist.
+  - Geändert in 4.56.5: Ohne Mailserver bietet der Dialog keine Einladung per E-Mail an.
 
 ### REQ-BOARD-009 Papierkorb
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -466,6 +468,7 @@
   - Kopien des Boards übernehmen den Text, Verweise zeigen auf die neuen Elemente. In Einbettungen, auf Displays, in Vorlagenlinks und über die API erscheint er nicht.
   - Gespeichert wird nicht, wer etwas geschrieben hat. Kommentare im Notizfeld, Schreibmarken anderer Personen und ein eigener Versionsverlauf sind nicht vorgesehen. Das Wiederherstellen einer Board-Version ändert es nicht.
   - Geändert in 4.55.5: Was wegen einer Bearbeitungssperre nicht gespeichert werden konnte, geht mit ihrem Ende von selbst hinaus. Vor dem Schließen der Seite fragt der Browser auch während der Sperre nach.
+  - Geändert in 4.56.5: Endet eine Bearbeitungssperre, lässt sich ein offenes Panel ohne Neuöffnen wieder bearbeiten.
 
 ### REQ-BOARD-036 Arbeitsbereiche
 - **Seit:** 4.52.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -488,3 +491,4 @@
   - Duplizierte Boards und Folge-Retros liegen nicht im Arbeitsbereich der Vorlage. Boards im Papierkorb erscheinen dort nicht, behalten aber ihren Platz. Beim Wiederherstellen weist ein Hinweis darauf hin, dass die Mitglieder wieder Zugriff haben.
   - Änderungen an Mitgliedern und Boards sowie das Löschen stehen im Sicherheitsprotokoll, auch wenn sie die Folge eines gelöschten Teams oder Kontos sind.
   - Lässt sich die Übersichtsseite nicht laden, steht das dort, mit einem Knopf für einen neuen Versuch.
+  - Geändert in 4.56.5: Eine unbekannte Adresse bleibt beim Hinzufügen stehen, ebenso die gewählte Rolle.

@@ -136,7 +136,7 @@ function drawEstimation(est) {
   const people = participants(est);
   const mine = est.votes?.[myId()]?.value;
   const voted = people.filter((p) => p.vote).length;
-  // Warteschlange: Fortschritt für alle, Weiterschalten für alle, die auch beenden dürfen
+  // Warteschlange: Fortschritt für alle. Weiterschalten, aufdecken und beenden dürfen in der Moderation nur Moderierende (prüft auch der Server).
   const left = est.queue?.length || 0;
   const place = (est.done || 0) + 1, total = place + left;
   const canStep = !app.viewOnly && !toolsReserved();
@@ -146,7 +146,7 @@ function drawEstimation(est) {
     h('span', { html: ICONS.poker }),
     h('div', { class: 'est-title' }, h('div', { class: 'muted small' }, T`Schätzrunde · gestartet von ${est.by || T('jemandem')}`),
       h('button', { class: 'linkish', 'data-focus': 'jump', title: T('Zur Karte springen'), onclick: () => card && (setSelection([card.id]), fitTo(bounds(card), { maxZ: 1.5, pad: 200 })) }, (card && !card.hidden && card.title) || est.title || (card && card.hidden ? T('🔒 Verdeckte Karte') : T('Karte')))),
-    app.viewOnly ? null : h('button', { class: 'icon-btn small', 'data-focus': 'close', title: T('Schätzrunde beenden'), html: ICONS.close, onclick: () => estOp('close') }));
+    !canStep ? null : h('button', { class: 'icon-btn small', 'data-focus': 'close', title: T('Schätzrunde beenden'), html: ICONS.close, onclick: () => estOp('close') }));
   panel.append(head);
   if (total > 1) panel.append(h('div', { class: 'est-progress' }, h('span', { class: 'muted small' }, T`Karte ${place} von ${total}`), h('progress', { value: place, max: total, 'aria-label': T('Fortschritt der Schätzrunde') })));
   if (!est.revealed) {
@@ -160,7 +160,7 @@ function drawEstimation(est) {
       h('span', { class: 'muted small' }, T`${voted} von ${people.length} haben geschätzt`),
       h('span', { class: 'spacer' }),
       left && canStep ? h('button', { class: 'btn small', 'data-focus': 'next', onclick: next }, T('Nächste Karte')) : null,
-      app.viewOnly ? null : h('button', { class: 'btn small primary', 'data-focus': 'reveal', disabled: !voted, onclick: () => estOp('reveal') }, T('Aufdecken'))));
+      !canStep ? null : h('button', { class: 'btn small primary', 'data-focus': 'reveal', disabled: !voted, onclick: () => estOp('reveal') }, T('Aufdecken'))));
   } else {
     const votes = people.filter((p) => p.vote && p.vote.value);
     const values = votes.map((p) => p.vote.value);
@@ -176,7 +176,7 @@ function drawEstimation(est) {
       consensus ? h('b', { class: 'ok-text' }, T('🎉 Einigkeit!')) : null,
       st ? h('span', {}, T`Ø ${String(st.avg).replace('.', DEC)} · Median ${String(st.median).replace('.', DEC)} · Spanne ${st.min}–${st.max}`) : null,
       !values.length ? h('span', { class: 'muted' }, T('Niemand hat geschätzt.')) : null));
-    if (!app.viewOnly) {
+    if (canStep) {
       const canApply = card && !card.hidden;
       const apply = (v) => {
         if (card) act(() => updateEl(card.id, { points: v }));
@@ -187,7 +187,7 @@ function drawEstimation(est) {
       panel.append(h('div', { class: 'est-actions' },
         h('button', { class: 'btn small', 'data-focus': 'reset', onclick: () => estOp('reset') }, T('Neu schätzen')),
         h('span', { class: 'spacer' }),
-        left && canStep ? h('button', { class: 'btn small', 'data-focus': 'next', onclick: next }, T('Nächste Karte')) : null,
+        left ? h('button', { class: 'btn small', 'data-focus': 'next', onclick: next }, T('Nächste Karte')) : null,
         !canApply ? null : top.filter(([v]) => v !== '?' && v !== '☕').slice(0, 3).map(([v]) => h('button', { class: 'btn small primary', 'data-focus': 'apply:' + v, onclick: () => apply(v), title: T('Als Story Points übernehmen') }, T`${v} übernehmen`))));
     }
   }
@@ -203,6 +203,7 @@ app.on('session', (kind) => {
   renderEstimation();
 });
 app.on('peers', () => app.session.estimation && renderEstimation());
+app.on('moderation', () => app.session.estimation && renderEstimation());
 
 /* ================================================================== */
 /* Schaltflächen in der Kopfzeile                                      */
@@ -218,7 +219,7 @@ function privateItems() {
     canReveal(pm) ? { label: T('Aufdecken & beenden'), icon: 'check', onClick: () => setPrivateMode(false) } : { label: T`Aufdecken kann ${pm.by || T('die startende Person')}`, disabled: true },
   ] : [
     { header: T('Privater Modus') },
-    { label: T('Für alle starten'), icon: 'eyeOff', onClick: () => setPrivateMode(true) },
+    toolsReserved() ? { label: T('Das ist während der Moderation den Moderierenden vorbehalten'), disabled: true } : { label: T('Für alle starten'), icon: 'eyeOff', onClick: () => setPrivateMode(true) },
   ];
 }
 

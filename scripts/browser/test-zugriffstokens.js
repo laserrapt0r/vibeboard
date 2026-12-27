@@ -77,6 +77,9 @@ const setApi = (p, enabled) => p.evaluate(async (enabled) => (await fetch('/api/
     const token = await A.$eval('.api-token-value', (x) => x.value);
     ok(/^vbp_[\w-]{43}$/.test(token), 'Token wird angezeigt');
     await A.keyboard.press('Escape');
+    await A.waitForFunction(() => /Schon kopiert/.test([...document.querySelectorAll('.modal-back')].pop()?.innerText || ''), { timeout: 8000 });
+    ok(await A.$('.api-token-value'), 'Nicht kopiert: Erst fragt ein Dialog nach');
+    await A.evaluate(() => [...[...document.querySelectorAll('.modal-back')].pop().querySelectorAll('button')].find((x) => x.textContent === 'Schließen').click());
     await A.waitForFunction((n) => !document.querySelector('.api-token-value') && document.querySelector('#api-tokens')?.innerText.includes(n), { timeout: 8000 }, name);
     ok(!(await A.evaluate((t) => document.documentElement.innerHTML.includes(t), token)), 'Danach steht das Token nirgends mehr');
     ok(await A.$eval('#api-tokens', (s, p) => s.innerText.includes(p) && s.innerText.includes('nur lesen') && s.innerText.includes('noch nie benutzt'), token.slice(0, 10)), 'Liste zeigt Anfang, Umfang und Verwendung');

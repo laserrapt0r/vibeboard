@@ -69,6 +69,7 @@
   - Geändert in 4.16.0: Eine Präsentation für alle ([REQ-MOD-012](05-moderation.md#req-mod-012-präsentieren-für-alle)) hat Vorrang: Wer ihr zusieht, wird von „Alle zu mir holen“ und „Alle folgen mir“ nicht weggeholt.
   - Geändert in 4.41.0: „Zu mir holen“ im Menü einer Person holt nur sie. Bearbeiten-Recht nötig, während reservierter Werkzeuge nur für Moderierende.
   - Geändert in 4.41.0: Verlässt die Person, der man folgt, das Board und öffnet ein anderes, geht das Folgen dort weiter. Der Server nennt das andere Board nur, wenn die folgende Person es öffnen darf und schon kennt (Besitz, Mitgliedschaft, Team oder früherer Besuch). Sonst erfährt sie nichts, auch nicht, dass es ein anderes Board gibt; auch die Antwortzeit verrät es nicht. Gäste folgen nur auf ihrem Board, im Inkognito-Modus geht es nicht. Wer gerade etwas eingibt, wird gefragt statt weggeholt.
+  - Geändert in 4.56.5: Wer gerade präsentiert, bleibt bei der eigenen Folie, wenn jemand alle zu sich holt.
 
 ### REQ-COLLAB-006 Reaktionen und Laserpointer
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt

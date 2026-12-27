@@ -3051,8 +3051,14 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Start und erster Schritt in einem Paket: Die Leitung darf eine fremde Abstimmung beenden, wie bei jedem Wechsel
     {
       const vote = { active: true, startedAt: 5, byId: '3', by: 'P3', votesPerUser: 3, votes: {} }, b = board([card('c1')], { voting: vote }), lead = person(b, 2, 'editor');
-      person(b, 3, 'editor');
+      const other = person(b, 3, 'editor'), third = person(b, 4, 'editor');
       assert.ok(!send(b, lead, { op: 'retro', action: 'start', steps: ['checkin'], opts: {} }, { op: 'voting', voting: { ...vote, active: false } }).blocked && !b.session.voting.active);
+      // Zurück zum Abstimmen: Die Leitung öffnet sie auch wieder, sonst niemand; nach der Retro auch sie nicht mehr
+      assert.strictEqual(send(b, third, { op: 'voting', voting: { ...vote, active: true } }).blocked, 'voting');
+      assert.ok(!send(b, lead, { op: 'voting', voting: { ...vote, active: true } }).blocked && b.session.voting.active && b.session.voting.byId === '3');
+      send(b, other, { op: 'voting', voting: { ...vote, active: false } });
+      send(b, lead, { op: 'retro', action: 'stop' });
+      assert.strictEqual(send(b, lead, { op: 'voting', voting: { ...vote, active: true } }).blocked, 'voting');
     }
     // Besprechen: Der Browser der Leitung kennt nur eigene Stimmen und ordnet darum nichts
     const vote = { active: true, startedAt: 5, byId: '2', by: 'P2', votesPerUser: 3, target: 'topics', votes: { t2: { 3: 2 }, t1: { 2: 1 } } };

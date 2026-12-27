@@ -30,6 +30,7 @@
   - Geändert in 4.55.5: Lehnt die Prüfung beim Import auf der Startseite Bilder ab, erscheinen auch die übrigen Hinweise zum Import, und das Board öffnet sich erst danach.
   - Geändert in 4.55.5: Export und eigene Vorlagen nennen auch Dokumente, deren Inhalt sich nicht laden ließ.
   - Geändert in 4.56.2: Die Datei enthält auch die Notizen zum Board und die Startansicht. Ein neues Board übernimmt beide; Verweise der Notizen auf mitgekommene Elemente führen auf das neue Board. Beim Import in ein bestehendes Board bleiben sie weg und werden genannt.
+  - Geändert in 4.56.5: Eine Datei, die kein Board enthält, lehnt auch die Übersicht mit einer Meldung ab, statt ein leeres Board anzulegen.
 
 ### REQ-IO-004 Vorschaubilder
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -55,6 +56,7 @@
   - Geändert in 4.20.0: Die Drehung von Formen, Texten und Bildern (Stil `rotation`) wird übernommen (REQ-EDIT-026).
   - Geändert in 4.55.5: Knicke und freie Enden von Linien in Rahmen und Gruppen liegen an ihrer Stelle. Bei Farbpaaren für helles und dunkles Design gilt die helle Farbe. Ein Dialog nennt, was fehlt oder vereinfacht ist: Bilder, die nur als Adresse oder SVG vorliegen, weitere Beschriftungen einer Linie, Beschriftungen von Gruppen und Farben in anderer Schreibweise.
   - Geändert in 4.56.1: Zeilen aus HTML-Beschriftungen bleiben getrennt, auch wenn die erste ohne eigenen Block dasteht. Mehrere Seiten liegen auch bei negativen Koordinaten nebeneinander. Relative Lagen (etwa Anschlüsse am Rand) gelten als Anteil der Form darunter. Richtung und Spiegelung von Formen kommen an, soweit das Board sie kennt; der Dialog nennt die übrigen. Inhalte ausgeblendeter Ebenen fehlen wie beim Visio-Import und werden genannt.
+  - Geändert in 4.56.5: Eine draw.io-Datei lässt sich auch auf das Board ziehen.
 
 ### REQ-IO-007 Import aus PowerPoint
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

@@ -3,7 +3,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT, hasRoom, limitField, tellMax, modal, h,
+  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT, hasRoom, limitField, tellMax, modal, h, textBeforeImage, onceDialog,
 } from './util.js';
 import { readImage, isImageFile } from './image-read.js';
 import { JumpBook } from './line-jumps.js';
@@ -869,12 +869,24 @@ export function commit() {
     if (JSON.stringify(a) !== JSON.stringify(b)) changed = true;
   }
   if (changed) {
-    undoStack.push({ before: t.before, after });
+    if (!joinStep(t.before, after)) undoStack.push({ before: t.before, after });
     if (undoStack.length > 300) undoStack.shift();
     redoStack.length = 0;
     app.emit('history');
   }
   scheduleSaveThumb();
+}
+
+// Gehaltene Pfeiltaste: Alle Wiederholungen sind zusammen ein Schritt, sonst verdrängten sie den ganzen Verlauf. Hat inzwischen jemand
+// anderes etwas an den Elementen geändert, beginnt ein neuer Schritt: Rückgängig nähme sonst auch das zurück.
+let joinTo = null;
+function joinStep(before, after) {
+  const last = undoStack.at(-1);
+  if (!joinTo || last !== joinTo) return false;
+  for (const [id, b] of before) if (last.after.has(id) && JSON.stringify(last.after.get(id)) !== JSON.stringify(b)) return false;
+  for (const [id, b] of before) if (!last.before.has(id)) last.before.set(id, b);
+  for (const [id, a] of after) last.after.set(id, a);
+  return true;
 }
 
 export function act(fn) {
@@ -2348,15 +2360,15 @@ function tooLong(now, next) {
 }
 
 // Mehr als ein paar Zeichen tippt niemand gern noch einmal: zum Kopieren zeigen
-function offerLost(lost, why = 'long') {
+export function offerLost(lost, why = 'long') {
   const title = why === 'gone' ? T('Dein Text zum Kopieren') : T('Nicht übernommener Text');
   const area = h('textarea', { rows: 8, readonly: true, class: 'lost-text', 'aria-label': title, onfocus: () => area.select() }, lost);
-  const m = modal(title, h('div', { class: 'form' },
+  const m = onceDialog(title, h('div', { class: 'form' },
     h('p', {}, why === 'odd' ? T('Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.')
       : why === 'refused' ? T('Dein Text ließ sich nicht vollständig übernehmen, etwa weil jemand das Element gelöscht, verborgen oder gesperrt hat. Kopiere hier, was du behalten möchtest.')
         : why === 'gone' ? T('Die Stelle, an der du geschrieben hast, ist nicht mehr zu sehen. Kopiere hier, was du behalten möchtest.')
           : T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.')), area,
-    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))));
+    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))), T('Den Text gibt es danach nicht mehr.'));
 }
 
 // Der Server lehnt ab, wenn andere gleichzeitig geschrieben haben und es zusammen zu viel wird, wenn sich ein Zeichen nicht speichern lässt und wenn das Element
@@ -3622,8 +3634,11 @@ window.addEventListener('blur', penGone);
 document.addEventListener('visibilitychange', () => document.hidden && penGone());
 let spaceDown = false;
 const pointers = new Map();
-let lastCursorWorld = { x: 0, y: 0 };
-export const lastPointer = () => lastCursorWorld;
+// Als Stelle im Fenster gemerkt: Bewegt sich die Ansicht ohne die Maus (Suche, Zoomen, Rollen), zeigt sie danach auf etwas anderes
+let lastCursorAt = null;
+export const lastPointer = () => (lastCursorAt ? toWorld(lastCursorAt.x, lastCursorAt.y) : viewCenter());
+// Wohin Eingefügtes kommt: unter den Zeiger, solange die Stelle zu sehen ist
+const pastePoint = () => (rectContainsPoint(visibleRect(), lastPointer()) ? lastPointer() : viewCenter());
 
 // Über einer offenen Skala und kurz danach geht kein Zeiger hinaus: Andere sähen sonst, auf welche Stufe jemand tippt oder von wo er wegfährt.
 // Er verschwindet bei ihnen (null), statt am Rand stehen zu bleiben.
@@ -3709,6 +3724,36 @@ window.addEventListener('pointermove', onMove);
 window.addEventListener('pointerup', onUp);
 window.addEventListener('pointercancel', onUp);
 
+// Der zweite Klick eines Doppelklicks gehört noch zum ersten, der gerade etwas angelegt hat: Er beendete sonst die Eingabe und verwürfe es
+let madeAt = null;
+const justMade = (e) => !!madeAt && Date.now() - madeAt.at < 500 && Math.hypot(e.clientX - madeAt.x, e.clientY - madeAt.y) < 8;
+window.addEventListener('keydown', () => (madeAt = null), true);
+
+const CANCELS = new Set(['move', 'resize', 'rotate', 'marquee', 'create', 'connect', 'qc', 'conn-end', 'bend', 'wp', 'label', 'tabsize', 'draw', 'erase', 'lasso', 'zoom']);
+/** Esc während einer Geste: Alles ist wieder wie vor dem Drücken. false, wenn gerade nichts abzubrechen ist. */
+function cancelGesture() {
+  const d = drag;
+  if (!d || !CANCELS.has(d.mode)) return false;
+  drag = null;
+  draftRect = marquee = lasso = mindDrop = hoverTarget = hoverAnchor = null;
+  guides = [];
+  layerDraft.innerHTML = '';
+  if (d.tx) {
+    const last = undoStack.at(-1), later = [...redoStack];
+    commit();
+    if (undoStack.at(-1) !== last) {
+      takeBack(undoStack.at(-1));
+      redoStack.splice(0, Infinity, ...later); // Abgebrochenes ist nie geschehen, auch nicht zum Wiederholen
+      app.emit('history');
+    }
+    app.emit('dragging', false);
+  }
+  if (d.was) setSelection([...d.was]);
+  for (const kind of ['move', 'resize', 'rotate']) clearBusy(kind);
+  scheduleRender(true);
+  return true;
+}
+
 function onDown(e) {
   if (palm(e)) return e.preventDefault();
   if (app.settings.penOnly && e.pointerType === 'pen' && INK_TOOLS.has(app.tool)) {
@@ -3723,6 +3768,10 @@ function onDown(e) {
   if (app.brushing && pointers.size === 0 && e.button === 0 && brushClick(e)) return;
   if (e.button === 0 && formulaClick(e)) return;
   if (e.target === editor || editor.contains(e.target)) return;
+  if (e.button === 0 && justMade(e)) {
+    madeAt.at = Date.now(); // das dblclick kommt erst nach dem Loslassen
+    return e.preventDefault();
+  }
   // Verhindert, dass das folgende mousedown einem gerade geöffneten Editor den Fokus nimmt
   e.preventDefault();
   const active = document.activeElement;
@@ -3874,14 +3923,8 @@ function onDown(e) {
           drag = { mode: 'tabsize', start, id: [...app.sel][0], axis: k.slice(0, 3), index: Number(k.slice(4)), tx: true };
         } else if (k.startsWith('wp-') || k.startsWith('add-')) {
           const id = [...app.sel][0];
-          const c = getEl(id);
-          let index = Number(k.split('-')[1]);
-          if (k.startsWith('add-')) {
-            const wps = waypointsOf(c);
-            wps.splice(index, 0, { x: w.x, y: w.y });
-            setEl({ ...c, waypoints: wps });
-          }
-          drag = { mode: 'wp', start, id, index, tx: true };
+          // „+“: Der Knickpunkt entsteht erst beim Ziehen, ein Klick knickt nichts
+          drag = { mode: 'wp', start, id, index: Number(k.split('-')[1]), add: k.startsWith('add-'), tx: true };
         } else if (k === 'rotate') {
           const sel = selectedEls().filter((x) => !isLocked(x) && !x.hidden && x.type !== 'comment');
           const b = unionRect(sel.map(bounds));
@@ -3910,7 +3953,8 @@ function onDown(e) {
         }
         // Flächen und Gesperrtes tragen Beiträge: Im Auswahlmodus zählen sie als leere Fläche, sonst wählte ein Tipp daneben die ganze Spalte
         if (el.type === 'frame' && !hit.frameTitle && (picking || !(app.sel.has(el.id) && app.sel.size === 1))) {
-          startMarquee(e, start, picking ? null : el.id, picking);
+          // Mit Zusatztaste knapp verfehlt: Die Auswahl bleibt, wie sie ist
+          startMarquee(e, start, picking || (adding && app.sel.size) ? null : el.id, picking);
           return;
         }
         if (isLocked(el)) {
@@ -4003,7 +4047,7 @@ function onDown(e) {
       return;
     }
     case 'lasso':
-      drag = { mode: 'lasso', start, base: e.shiftKey || picking ? [...app.sel] : [] };
+      drag = { mode: 'lasso', start, was: new Set(app.sel), base: e.shiftKey || picking ? [...app.sel] : [] };
       lasso = [w];
       if (!drag.base.length) setSelection([]);
       return;
@@ -4038,8 +4082,8 @@ function overlappingConnector(hitEl, w) {
 }
 
 function startMarquee(e, start, pendingSelect, picking = false) {
-  const additive = e.shiftKey || picking;
-  drag = { mode: 'marquee', start, additive, picking, base: new Set(additive ? app.sel : []), pendingSelect };
+  const additive = e.shiftKey || e.ctrlKey || e.metaKey || picking;
+  drag = { mode: 'marquee', start, additive, picking, was: new Set(app.sel), base: new Set(additive ? app.sel : []), pendingSelect };
   if (!additive && !pendingSelect) {
     app.sel = new Set();
     selectionChanged();
@@ -4083,8 +4127,13 @@ function movingWithSel(copy = false) {
 
 function startMove(e, start) {
   begin();
-  let { ids, followers } = movingWithSel(e.altKey);
-  if (e.altKey) {
+  // Alt-Ziehen kopiert, aber erst, wenn wirklich gezogen wird: Ein Klick hinterließe sonst eine unsichtbare Kopie genau über dem Original
+  drag = { ...moveState(start, e.altKey, false), copy: e.altKey };
+}
+
+function moveState(start, alt, copy) {
+  let { ids, followers } = movingWithSel(alt);
+  if (copy) {
     // Alt-Ziehen = Kopie
     const copies = duplicateEls(ids.map(getEl), 0, 0, false);
     ids = copies.map((c) => c.id);
@@ -4099,7 +4148,7 @@ function startMove(e, start) {
   const ob = unionRect((led.length ? led : origs).map((o) => elBounds(o, getEl)));
   // Kandidaten für Hilfslinien
   const cand = app.settings.smartGuides ? snapCandidates(moving) : { x: [], y: [], w: [], h: [], boxes: [] };
-  drag = { mode: 'move', start, origs, ob, cand, moved: false, tx: true, mind: e.altKey ? null : mindDragOf() };
+  return { mode: 'move', start, origs, ob, cand, moved: false, tx: true, mind: alt ? null : mindDragOf() };
 }
 
 function onMove(e) {
@@ -4107,7 +4156,7 @@ function onMove(e) {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   const w = toWorld(e.clientX, e.clientY);
   if (e.target === svg || stage.contains(e.target)) {
-    lastCursorWorld = w;
+    lastCursorAt = { x: e.clientX, y: e.clientY };
     sendCursor({ x: Math.round(w.x), y: Math.round(w.y) });
   }
   if (!drag) {
@@ -4188,6 +4237,7 @@ function onMove(e) {
     case 'move': {
       if (!drag.moved && !far) return;
       if (!drag.moved) {
+        if (drag.copy) drag = { ...drag, was: new Set(app.sel), ...moveState(s, true, true) };
         setBusy('move', [...app.sel]);
         drag.fromColumns = columnsOfSelection();
       }
@@ -4258,7 +4308,8 @@ function onMove(e) {
     }
     case 'resize': {
       const ob = drag.ob;
-      if (!ob) return;
+      if (!ob || (!far && !drag.moved)) return;
+      drag.moved = true;
       if (!drag.announced) setBusy('resize', [...app.sel]);
       drag.announced = true;
       if (drag.local) {
@@ -4409,6 +4460,8 @@ function onMove(e) {
       return;
     }
     case 'conn-end': {
+      if (!far && !drag.moved) return;
+      drag.moved = true;
       const c = getEl(drag.id);
       if (!c) return;
       const other = drag.end === 'from' ? c.to : c.from;
@@ -4432,14 +4485,22 @@ function onMove(e) {
       const wps = waypointsOf(c);
       wps.splice(index, 0, { x: w.x, y: w.y });
       setEl({ ...c, waypoints: wps });
-      drag = { ...drag, mode: 'wp', index };
+      drag = { ...drag, mode: 'wp', index, moved: true };
       app.emit('dragging', true);
       return;
     }
     case 'wp': {
+      if (!far && !drag.moved) return;
+      drag.moved = true;
       const c = getEl(drag.id);
       if (!c) return;
       const wps = waypointsOf(c);
+      if (drag.add) {
+        wps.splice(drag.index, 0, { x: w.x, y: w.y });
+        setEl({ ...c, waypoints: wps });
+        drag.add = false;
+        return;
+      }
       if (!wps[drag.index]) return;
       const g = connectorGeom(c, getEl);
       // An Nachbarpunkten waagerecht/senkrecht einrasten (gerade Linien)
@@ -4466,6 +4527,8 @@ function onMove(e) {
     }
     case 'tabsize': {
       // Grenze zwischen zwei Spalten/Zeilen verschieben; die übrigen bleiben gleich
+      if (!far && !drag.moved) return;
+      drag.moved = true;
       const t = getEl(drag.id);
       if (!t) return;
       const { xs, ys } = tableLayout(t);
@@ -4485,6 +4548,8 @@ function onMove(e) {
       return;
     }
     case 'label': {
+      if (!far && !drag.moved) return;
+      drag.moved = true;
       const c = getEl(drag.id);
       const g = c && connectorGeom(c, getEl);
       if (!g) return;
@@ -4915,7 +4980,10 @@ function onUp(e) {
       break;
     case 'marquee':
       marquee = null;
-      if (!far && d.pendingSelect) setSelection([d.pendingSelect]);
+      if (!far && d.pendingSelect) {
+        const unit = withGroups([d.pendingSelect]);
+        setSelection(!d.additive ? [d.pendingSelect] : d.base.has(d.pendingSelect) ? [...d.base].filter((id) => !unit.has(id)) : [...d.base, d.pendingSelect]);
+      }
       break;
     case 'zoom': {
       const r = draftRect;
@@ -4943,13 +5011,16 @@ function onUp(e) {
       const r = draftRect;
       draftRect = null;
       if (e.type === 'pointercancel') break;
+      // Ein verwackelter Klick ist kein Aufziehen
+      const sized = r && far && Math.max(r.w, r.h) * app.view.z >= 12;
+      if (!far || !sized) madeAt = { x: e.clientX, y: e.clientY, at: Date.now() };
       let el;
-      if (d.line && !(r && far) && getEl(d.line)) {
+      if (d.line && !sized && getEl(d.line)) {
         afterCreate();
         insertIntoLine(d.line, app.toolOpts.shape, d.start.w);
         break;
       }
-      if (r && far) {
+      if (sized) {
         el = makeElement(d.type, 0, 0, toolLook(d.type));
         Object.assign(el, { x: r.x, y: r.y, w: Math.max(r.w, 20), h: Math.max(r.h, 20) });
         if (d.type === 'text' || d.type === 'code') el = autoHeight(el);
@@ -4983,7 +5054,9 @@ function onUp(e) {
     }
     case 'qc': {
       layerDraft.innerHTML = '';
-      if (e.type !== 'pointercancel') quickConnect(d, w, hadHover);
+      if (e.type === 'pointercancel') break;
+      if (!d.moved) madeAt = { x: e.clientX, y: e.clientY, at: Date.now() };
+      quickConnect(d, w, hadHover);
       break;
     }
     case 'bend':
@@ -5204,13 +5277,25 @@ function quickConnect(d, w, target) {
 }
 
 /* Doppelklick: bearbeiten bzw. neue Notiz */
+// Griffe liegen über dem Gewählten. Ein Doppelklick darauf meint, was darunter liegt; Drehgriff und Verbindungspunkte haben nichts darunter.
+function gripTarget(e, grip) {
+  if (grip.dataset.qc || grip.dataset.handle === 'rotate') return null;
+  const sel = selectedEls();
+  if (sel.length === 1) return { el: sel[0], frameTitle: true };
+  const under = document.elementsFromPoint(e.clientX, e.clientY).map(hitInfo).find(Boolean);
+  return under && !(under.el.type === 'frame' && !under.frameTitle) ? under : null; // eine Frame-Fläche zählt wie leere Fläche
+}
+
 stage.addEventListener('dblclick', (e) => {
+  if (justMade(e)) return;
   // Zwei schnelle Tipps im Auswahlmodus heißen an und wieder ab, nicht bearbeiten
   if (app.touchPick) return;
   // Diese Werkzeuge haben jeden der beiden Klicks schon verarbeitet
   if (['zoom', 'laser', 'lasso'].includes(app.tool)) return;
   // Dateianhänge öffnen auch Betrachter (Vorschau bzw. Download)
-  const fh = hitInfo(e.target);
+  const grip = e.target.closest?.('[data-handle]:not([data-handle^="wp-"]), [data-qc]');
+  const fh = grip ? gripTarget(e, grip) : hitInfo(e.target);
+  if (grip && !fh) return;
   if (fh && fh.el.type === 'file') return app.emit('openFile', fh.el.id);
   if (fh && fh.el.type === 'doc' && !stage.classList.contains('voting')) return app.emit('openDoc', fh.el.id);
   if (fh && fh.el.type === 'synced' && !stage.classList.contains('voting')) return app.emit('openSynced', fh.el.id);
@@ -5235,7 +5320,7 @@ stage.addEventListener('dblclick', (e) => {
     }
     return;
   }
-  const hit = hitInfo(e.target);
+  const hit = fh;
   if (hit && isLocked(hit.el) && !textOpen(hit.el)) {
     setSelection([hit.el.id]);
     toast(reviewLocked(hit.el) ? T('Dieser Inhalt wird gerade geprüft und ist bis zur Entscheidung gesperrt. Kommentieren geht weiter.') : layerLocked(hit.el) ? T`Die Ebene „${layerOf(hit.el).name}“ ist gesperrt. Entsperren lässt sie sich im Panel „Ebenen“.` : hit.el.locked && !(hit.el.modLock && !app.isFacilitator) ? T('Dieses Element ist gesperrt – zum Bearbeiten entsperren (Strg+L oder Schloss-Symbol)') : T('Dieses Element hat die Moderation für Teilnehmende gesperrt'), 3500);
@@ -6126,7 +6211,9 @@ export function groupSel() {
 
 export function ungroupSel() {
   if (app.viewOnly) return;
-  act(() => selectedEls().forEach((el) => el.groupId && setEl({ ...el, groupId: undefined })));
+  const grouped = selectedEls().filter((el) => el.groupId);
+  if (!grouped.length) return;
+  act(() => grouped.forEach((el) => setEl({ ...el, groupId: undefined })));
   toast(T('Gruppierung aufgehoben'));
 }
 
@@ -6214,12 +6301,17 @@ export function dropGesture() {
   return true;
 }
 
-export function nudge(dx, dy) {
-  const list = movingWithSel().ids.map(getEl);
+let nudged = null;
+export function nudge(dx, dy, repeat = false) {
+  const list = movingWithSel().ids.map(getEl), last = undoStack.at(-1);
+  joinTo = repeat ? nudged : null;
   act(() => {
     list.forEach((el) => setEl(translated(el, dx, dy)));
     reanchorMoved(list);
   });
+  const step = undoStack.at(-1);
+  nudged = step !== last || step === joinTo ? step : null;
+  joinTo = null;
 }
 
 /* ================================================================== */
@@ -6273,13 +6365,26 @@ function noteKey(e, key) {
     else setSelection([]);
   } else if (e.key.startsWith('Arrow') && app.sel.size) {
     const s = app.settings.snap ? gridSize() : e.shiftKey ? 10 : 1;
-    nudge(e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0, e.key === 'ArrowUp' ? -s : e.key === 'ArrowDown' ? s : 0);
+    nudge(e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0, e.key === 'ArrowUp' ? -s : e.key === 'ArrowDown' ? s : 0, e.repeat);
   } else if (e.key === 'Enter' && app.tool === 'sticky') createAtCenter();
   else if (e.key === 'Enter' && one) startEdit(one.id, { selectAll: false });
   else return false;
   e.preventDefault();
   return true;
 }
+
+// Zuletzt mit der Maus geklickt und seitdem keine Taste gedrückt: Dann liegt der Fokus nur auf einem Knopf, weil er selbst, sein Menü oder
+// sein Dialog angeklickt wurde
+let byMouse = false;
+document.addEventListener('click', (e) => (byMouse = e.detail > 0), true);
+window.addEventListener('keydown', (e) => (byMouse &&= e.key === ' '), true);
+
+// Esc bricht eine laufende Geste ab, bevor irgendetwas anderes darauf hört
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || app.editing || document.querySelector('.modal-back') || !cancelGesture()) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
 
 window.addEventListener('keydown', (e) => {
   if (isTyping(e) || app.editing) return;
@@ -6291,10 +6396,15 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   // Ausgeschaltete Einzeltasten: Das Zeichen geht höchstens als Eingabe in die gewählte Tabellenzelle, nie an ein Kürzel (?, /, Umschalt+1)
-  const cellOnly = singleKeysOff() && charKey(e);
-  if (cellOnly && !typingIntoCell()) return;
+  // Ist eine Zelle gewählt, gehört das Zeichen immer ihr, auch / und ?
+  const ballot = !singleKeysOff() && app.session.voting?.active && app.voteMode && ['+', '-'].includes(e.key); // stimmen auch an Tabellen ab
+  const intoCell = charKey(e) && !ballot && typingIntoCell();
+  if (singleKeysOff() && charKey(e) && !intoCell) return;
+  const cellOnly = intoCell;
   // Schaltflächen und Links reagieren selbst auf die Tastatur
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('button, a, summary')) return;
+  // Nur wer zuletzt mit der Maus geklickt hat und wieder über der Fläche steht, meint mit der Leertaste das Verschieben
+  const button = e.target.closest?.('button, a, summary');
+  if ((e.key === 'Enter' || e.key === ' ') && button && !(e.key === ' ' && byMouse && stage.matches(':hover'))) return;
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   if (e.key === 'Escape' && app.brushing) {
@@ -6482,7 +6592,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     // Mit eingeschaltetem Raster um eine Rasterweite, sonst 1 px bzw. 10 px (Umschalt)
     const s = app.settings.snap ? gridSize() : e.shiftKey ? 10 : 1;
-    nudge(e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0, e.key === 'ArrowUp' ? -s : e.key === 'ArrowDown' ? s : 0);
+    nudge(e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0, e.key === 'ArrowUp' ? -s : e.key === 'ArrowDown' ? s : 0, e.repeat);
     return;
   }
   const one = app.sel.size === 1 ? selectedEls()[0] : null;
@@ -6521,6 +6631,7 @@ window.addEventListener('blur', () => {
 
 window.addEventListener('keyup', (e) => {
   if (e.key === ' ') {
+    if (spaceDown) e.preventDefault(); // Firefox löste sonst beim Loslassen den Knopf mit dem Fokus aus
     spaceDown = false;
     stage.classList.remove('space');
   }
@@ -6664,32 +6775,34 @@ document.addEventListener('cut', (e) => {
 
 // Mittlere Maustaste = Verschieben. Unter Linux fügt sie sonst zusätzlich die markierte Auswahl ein
 // („Primary Selection“), was eine ungewollte Notiz erzeugen würde.
-let lastMiddleClick = 0;
+// Firefox meldet das Einfügen auch nach einem Klick auf Leisten, Panels oder die Minikarte. In Textfeldern bleibt es, wie man es dort kennt.
+let lastMiddleClick = 0, middleOnStage = false;
 for (const type of ['mousedown', 'mouseup', 'auxclick']) {
-  stage.addEventListener(type, (e) => {
+  document.addEventListener(type, (e) => {
     if (e.button !== 1) return;
     lastMiddleClick = Date.now();
-    e.preventDefault();
-  });
+    middleOnStage = e.target instanceof Node && stage.contains(e.target);
+    if (middleOnStage) e.preventDefault();
+  }, true);
 }
 
 document.addEventListener('paste', (e) => {
-  if (Date.now() - lastMiddleClick < 1000) {
+  if (Date.now() - lastMiddleClick < 1000 && (middleOnStage || !isTyping(e))) {
     e.preventDefault();
     return;
   }
   if (isTyping(e) || app.editing || app.viewOnly) return;
-  const files = [...(e.clipboardData.files || [])].filter(isImageFile);
+  const files = textBeforeImage(e.clipboardData, !!cellClip()) ? [] : [...(e.clipboardData.files || [])].filter(isImageFile);
   if (files.length) {
     e.preventDefault();
-    files.forEach((f, i) => insertImageFile(f, { x: lastCursorWorld.x + i * 30, y: lastCursorWorld.y + i * 30 }));
+    const at = pastePoint();
+    files.forEach((f, i) => insertImageFile(f, { x: at.x + i * 30, y: at.y + i * 30 }));
     return;
   }
   const text = e.clipboardData.getData('text/plain');
   if (!text) return;
   e.preventDefault();
-  const at = rectContainsPoint(visibleRect(), lastCursorWorld) ? lastCursorWorld : viewCenter();
-  pasteClipboardText(text, at, e.clipboardData.getData(CELL_MIME));
+  pasteClipboardText(text, pastePoint(), e.clipboardData.getData(CELL_MIME));
 });
 
 // Aus dem Kontextmenü: Der Browser fragt beim ersten Mal nach der Erlaubnis
@@ -6697,7 +6810,7 @@ export async function pasteFromClipboard(at) {
   try {
     const text = await navigator.clipboard.readText();
     if (text) pasteClipboardText(text, at, lastCells && lastCells.plain === text ? lastCells.raw : '');
-    else toast(T('Die Zwischenablage ist leer'));
+    else toast(T('In der Zwischenablage ist kein Text. Bilder bitte mit Strg+V einfügen.'), 4000);
   } catch {
     toast(T('Der Browser erlaubt das Einfügen hier nicht: Bitte Strg+V drücken'), 4000);
   }
@@ -6797,7 +6910,7 @@ stage.addEventListener('drop', (e) => {
   if (app.viewOnly && (files.length || !app.notesOpen)) return toast(T('Hier kannst du gerade nichts einfügen'));
   files.forEach((f, i) => {
     if (isImageFile(f)) insertImageFile(f, { x: w.x + i * 40, y: w.y + i * 40 });
-    else if (/\.(json|vsdx)$/i.test(f.name)) app.emit('importFile', f);
+    else if (/\.(json|vsdx|drawio)$/i.test(f.name)) app.emit('importFile', f);
     else app.emit('dropFile', f, { x: w.x + i * 240, y: w.y });
   });
   if (!files.length) {

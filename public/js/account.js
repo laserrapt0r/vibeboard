@@ -1,6 +1,6 @@
 // Konto-Dialoge (Profil, Kennwort, Zwei-Faktor, Geräte) und Benutzermenü – genutzt von Übersicht, Board und Administration
 import { T, LOCALE } from './i18n.js';
-import { h, api, modal, toast, initials, USER_COLORS, logout, relTime, fmtDate, confirmDialog, colorName, personHeader } from './util.js';
+import { h, api, modal, onceDialog, toast, initials, USER_COLORS, logout, relTime, fmtDate, confirmDialog, colorName, personHeader } from './util.js';
 import { passwordMeter } from './pwmeter.js';
 import { openLink } from './open-link.js';
 import { apiTokensSection, confirmAtProvider } from './api-tokens-ui.js';
@@ -183,6 +183,12 @@ export function openProfileDialog(me, onSaved) {
   // Extern verwaltete Konten: Adresse und Name kommen aus dem Verzeichnis
   const email = h('input', { type: 'email', value: me.email || '', placeholder: 'name@beispiel.de', autocomplete: 'email', disabled: me.external });
   const face = avatarPicker(me, err);
+  // Ohne Mailserver lehnt der Server jede neue Adresse ab
+  if (!me.external) api('/api/config', { quiet: true }).then((c) => {
+    if (c.mailEnabled !== false || email.value !== (me.email || '')) return;
+    email.disabled = true;
+    if (!me.pendingEmail) status.textContent = T('Ohne Mailserver kann nur ein Administrator die E-Mail-Adresse ändern.');
+  }).catch(() => {});
   const bio = h('input', { type: 'text', value: me.bio || '', maxlength: 160 });
   const status = me.external
     ? h('span', { class: 'field-hint' }, T('Wird vom Anmeldedienst deiner Organisation verwaltet.'))
@@ -305,18 +311,20 @@ function shortAgent(ua) {
 
 function showRecoveryCodes(codes) {
   const text = codes.join('\n');
-  modal(T('Wiederherstellungscodes'), h('div', { class: 'form' },
+  const m = onceDialog(T('Wiederherstellungscodes'), h('div', { class: 'form' },
     h('p', {}, T('Bewahre diese Codes sicher auf (z. B. ausgedruckt oder im Passwortmanager). Jeder Code funktioniert genau einmal, falls du keinen Zugriff auf deine Authenticator-App hast.')),
     h('pre', { class: 'codes' }, text),
     h('div', { class: 'form-actions' },
       h('button', { type: 'button', class: 'btn', onclick: async () => {
         try {
           await navigator.clipboard.writeText(text);
+          m.keep();
           toast(T('Codes kopiert'));
         } catch {
           toast(T('Kopieren nicht möglich – bitte manuell markieren'));
         }
-      } }, T('Kopieren')))));
+      } }, T('Kopieren')),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Codes sind gesichert')))), T('Die Codes werden nur dieses eine Mal angezeigt.'));
 }
 
 export async function openSecurityDialog(me, onSaved) {

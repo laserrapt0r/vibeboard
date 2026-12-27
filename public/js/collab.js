@@ -2,7 +2,7 @@
 import { T } from './i18n.js';
 import { applyPatch, equal, idOf } from './merge.js';
 import { textKey } from './text-sync.js';
-import { existing, h, append, api, ICONS, esc, toast, modal, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, otherUser, forgetBoards } from './util.js';
+import { existing, h, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, otherUser, forgetBoards } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
@@ -162,8 +162,11 @@ function updateCursor(p) {
 let chatBox = null;
 const sendChat = throttle((text) => app.sync.signal('chat', { text }), 120);
 
+// Der Server gibt in dieser Zeit nichts davon weiter: Lieber gleich sagen, als so zu tun
+const refusedIncognito = () => app.sync.incognito && (toast(T('Im Inkognito-Modus geht das nicht: Es würde zeigen, von wem es stammt.'), 4000), true);
+
 function openCursorChat() {
-  if (chatBox) return;
+  if (chatBox || refusedIncognito()) return;
   const p = toScreen(lastPointer().x, lastPointer().y);
   const sr = stageRect();
   const input = h('input', { type: 'text', maxlength: 120, placeholder: T('Nachricht an alle …'), 'aria-label': T('Cursor-Chat') });
@@ -375,7 +378,7 @@ function showReaction(emoji, name) {
 /* ================================================================== */
 
 const timerWidget = $('#timer-widget');
-let beepedFor = null;
+let beepedFor = null, ticking = null; // Endzeiten: schon gemeldet, selbst laufen gesehen
 
 function timerRemaining(t) {
   if (!t) return 0;
@@ -491,22 +494,25 @@ function renderTimer() {
     }
   }
   const pp = timerWidget.querySelector('.timer-pp');
-  const label = t.running ? T('Pausieren') : rem > 0 ? T('Fortsetzen') : T('Neu starten');
+  const live = t.running && rem > 0; // Abgelaufen gibt es nichts mehr anzuhalten
+  const label = live ? T('Pausieren') : rem > 0 ? T('Fortsetzen') : T('Neu starten');
   // Nur bei einer Änderung: Tauscht das Symbol zwischen Drücken und Loslassen, ist es kein Klick mehr
   if (pp.title !== label) {
     pp.title = label;
-    pp.innerHTML = t.running ? ICONS.pause : ICONS.play;
+    pp.innerHTML = live ? ICONS.pause : ICONS.play;
   }
   pp.onclick = () => {
     const c = app.session.timer;
-    if (c.running) setTimer({ ...c, running: false, remaining: timerRemaining(c) });
-    else if (c.remaining > 0) setTimer({ ...c, running: true, endsAt: now() + c.remaining });
+    if (c.running && timerRemaining(c) > 0) setTimer({ ...c, running: false, remaining: timerRemaining(c) });
+    else if (!c.running && c.remaining > 0) setTimer({ ...c, running: true, endsAt: now() + c.remaining });
     else startTimer(c.duration);
   };
   const done = t.running && rem <= 0;
   timerWidget.classList.toggle('done', done || (!t.running && rem <= 0));
   timerWidget.classList.toggle('warn', t.running && rem > 0 && rem < 10000);
-  if (done && beepedFor !== t.endsAt) {
+  if (live) ticking = t.endsAt;
+  // Nur wer ihn hat laufen sehen, hört das Ende: Beim späteren Öffnen des Boards ist es keine Nachricht mehr
+  if (done && ticking === t.endsAt && beepedFor !== t.endsAt) {
     beepedFor = t.endsAt;
     beep();
     toast(T('⏰ Die Zeit ist abgelaufen!'), 4000);
@@ -562,7 +568,9 @@ function openVotingMenu(anchor) {
     menu(anchor, [
       { header: T('Abstimmung läuft') },
       { label: T('Abstimmung beenden & Ergebnisse zeigen'), icon: 'check', onClick: endVoting },
-      { label: T('Abstimmung abbrechen'), icon: 'close', danger: true, onClick: () => setVoting(null) },
+      { label: T('Abstimmung abbrechen'), icon: 'close', danger: true, onClick: async () => {
+        if (await confirmDialog(T('Abstimmung abbrechen'), T('Alle abgegebenen Stimmen gehen verloren.'), T('Stimmen verwerfen'), true) && app.session.voting?.startedAt === v.startedAt) setVoting(null);
+      } },
     ]);
     return;
   }
@@ -767,7 +775,11 @@ app.on('renderVotesPanel', (side, close) => {
   side.append(h('div', { class: 'side-actions' },
     h('button', { class: 'btn small', onclick: () => { hideResults = true; toggleSidePanel('votes'); renderVotes(); } }, T('Ausblenden')),
     mayEndVoting(v) && !toolsReserved() ? h('button', { class: 'btn small', onclick: () => { toggleSidePanel('votes'); reopenVoting(); } }, T('Wieder öffnen')) : null,
-    app.viewOnly ? null : h('button', { class: 'btn small danger', onclick: () => { setVoting(null); toggleSidePanel('votes'); } }, T('Ergebnisse löschen'))));
+    app.viewOnly || toolsReserved() ? null : h('button', { class: 'btn small danger', onclick: async () => {
+      if (!(await confirmDialog(T('Ergebnisse löschen'), T('Die Ergebnisse dieser Abstimmung verschwinden für alle.'), T('Löschen'), true)) || app.session.voting?.startedAt !== v.startedAt) return;
+      setVoting(null);
+      if (currentSidePanel() === 'votes') toggleSidePanel('votes');
+    } }, T('Ergebnisse löschen'))));
 });
 
 // Restzeit, solange die Abstimmung von selbst endet
@@ -1346,6 +1358,7 @@ app.on('key', (e) => {
 app.on('buildCollabTools', (box) => {
   const reactBtn = h('button', { class: 'icon-btn', 'aria-label': T('Reaktion senden'), 'data-tip': T('Reaktion senden'), html: ICONS.smile });
   reactBtn.onclick = () => popover(reactBtn, h('div', { class: 'react-row' }, REACTIONS.map((r) => h('button', { class: 'emoji-btn', onclick: () => {
+    if (refusedIncognito()) return;
     showReaction(r, app.user.name);
     app.sync.signal('reaction', { emoji: r, name: app.user.name });
   } }, r))));
@@ -1673,13 +1686,13 @@ export function initCollab() {
         if (d && typeof d.emoji === 'string') showReaction(d.emoji.slice(0, 8), p.name);
         break;
       case 'summon':
-        if (audience?.following || app.heldFrame) break;
+        if (audience?.following || app.heldFrame || present) break; // Wer vorträgt, bleibt bei der eigenen Folie
         fitTo(d.rect, { pad: 0, maxZ: 8 });
         toast(d.to ? T`${p.name} hat dich zu sich geholt` : T`${p.name} hat alle zu sich geholt`);
         break;
       case 'lead':
         p.view = d.rect;
-        if (audience?.following || app.heldFrame) break;
+        if (audience?.following || app.heldFrame || present) break;
         follow(msg.from);
         toast(T`${p.name} moderiert – du folgst der Ansicht. Eigenes Verschieben beendet das Folgen.`, 4000);
         break;

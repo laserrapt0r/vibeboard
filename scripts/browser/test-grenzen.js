@@ -169,6 +169,9 @@ const core = (p, fn, ...a) => p.evaluate(`import('/js/core.js').then((c) => (${f
   await core(p, (c) => c.applyRemoteOp({ op: 'delete', id: 'weg1' }));
   await until(p, 'Beim Tippen gelöscht: Der Text steht zum Kopieren da', (typed) => document.querySelector('.modal .lost-text')?.value === typed, typed);
   await p.keyboard.press('Escape');
+  await until(p, 'Nicht kopiert: Schließen fragt nach', () => document.querySelectorAll('.modal-back').length === 2);
+  await p.evaluate(() => [...[...document.querySelectorAll('.modal-back')].pop().querySelectorAll('button')].find((x) => x.textContent === 'Schließen').click());
+  await until(p, 'und schließt dann', () => !document.querySelector('.modal-back'));
 
   await core(p, (c) => c.app.emit('editBack', 'weg2'));
   await until(p, 'Dialog der Rückseite', () => document.activeElement?.dataset.key === 'back');

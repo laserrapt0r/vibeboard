@@ -27,7 +27,7 @@ async function desk() {
   const editor = { value: '', style: {}, blur() {} };
   const none = () => {}, same = (x) => x;
   const core = require('./limit-cases').fromCore([
-    'begin', 'commit', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
+    'begin', 'commit', 'joinStep', 'joinTo', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
     'applyRemoteOp', 'closeLostEdit', 'typedInto', 'abortEdit', 'cancelEditUI', 'createAndEdit', 'addAndType', 'finishEdit', 'deleteFramesWithContent', 'addElements', 'MAX_PASTE_LINES', 'pasteText', 'refuseEdit', 'ownBox', 'placeholder',
   ], {
     app, T, tx: null, drag: null, maxZ: 0, orderDirty: false, undoStack: [], redoStack: [], editor, plainEditor: editor, clone: (o) => JSON.parse(JSON.stringify(o)), getEl: (id) => app.els.get(id),
@@ -56,21 +56,44 @@ async function geometry() {
   // Gesperrt sind die Ebene „zu“ und was die Prüfungen in holds festhalten
   const board = (els, sel, holds = []) => {
     const said = [], app = { reviewHolds: holds, els: new Map(els.map((e) => [e.id, { type: 'shape', shape: 'rect', w: 100, h: 100, ...e }])), sel: new Set(sel), view: { z: 1 }, settings: {} };
-    const getEl = (id) => app.els.get(id), none = () => {}, drag = {};
+    const getEl = (id) => app.els.get(id), none = () => {}, drag = {}, undoStack = [];
+    // Wie begin und commit: was sich geändert hat, wird ein Schritt oder gehört noch zum letzten
+    const act = (fn) => {
+      const before = new Map(app.els);
+      fn();
+      const changed = [...app.els].filter(([id, e]) => before.get(id) !== e), was = new Map(changed.map(([id]) => [id, before.get(id) || null]));
+      if (changed.length && !core.joinStep(was, new Map(changed))) undoStack.push({ before: was, after: new Map(changed) });
+    };
     const core = require('./limit-cases').fromCore([
-      'frameChildren', 'withGroups', 'selectedEls', 'sizable', 'translated', 'resized', 'scaleEl', 'localResize', 'pageOfMovedFrame', 'insideMovedFrames', 'hasOwnPlace', 'carryLines', 'movingWithSel', 'nudge', 'collectForCopy', 'freeLooseEnds',
+      'frameChildren', 'withGroups', 'selectedEls', 'sizable', 'translated', 'resized', 'scaleEl', 'localResize', 'pageOfMovedFrame', 'insideMovedFrames', 'hasOwnPlace', 'carryLines', 'movingWithSel', 'nudge', 'joinStep', 'nudged', 'joinTo', 'collectForCopy', 'freeLooseEnds',
       'isLocked', 'layerLocked', 'reviewLocked', 'arrangeUnits', 'unitBox', 'moveUnits', 'along', 'lineUp', 'alignSel', 'distributeSel', 'packSel', 'snapSelToGrid', 'setGeometry',
     ], {
-      app, drag, guides: [], getEl, setEl: (el) => app.els.set(el.id, el), act: (fn) => fn(), bounds: (e) => elBounds(e, getEl), elBounds, waypointsOf, connectorGeom, rotOf, centerOfBox, unionRect, rectContains, rotatePoint, ...spatial,
+      app, drag, undoStack, guides: [], getEl, setEl: (el) => app.els.set(el.id, el), act, bounds: (e) => elBounds(e, getEl), elBounds, waypointsOf, connectorGeom, rotOf, centerOfBox, unionRect, rectContains, rotatePoint, ...spatial,
       clone: (o) => JSON.parse(JSON.stringify(o)), layerOf: (e) => (e.layer === 'zu' ? { locked: true } : null), followersOf: () => new Set(), reanchorMoved: none, foldedBelow: () => [], autoHeight: (e) => e,
       gridSize: () => 20, toast: (m) => said.push(m), T: String, applyGeom: (o, n) => app.els.set(o.id, n),
     });
-    return { ...core, app, drag, said, get: getEl, at: (id) => [getEl(id).x, getEl(id).y] };
+    return { ...core, app, drag, said, undoStack, get: getEl, at: (id) => [getEl(id).x, getEl(id).y] };
   };
   const eq = (got, want, msg) => check(JSON.stringify(got) === JSON.stringify(want), `${msg}: ${JSON.stringify(got)}`);
   const line = (id, from, to, waypoints) => ({ id, type: 'connector', from, to, ...(waypoints ? { waypoints } : {}) });
   const F = { id: 'f', type: 'frame', x: 0, y: 0, w: 600, h: 400 };
   const A = { id: 'a', x: 50, y: 50 }, B = { id: 'b', x: 400, y: 50 }, out = { id: 'o', x: 900, y: 50 };
+
+  // Gehaltene Pfeiltaste
+  {
+    const b = board([A, B], ['a']);
+    b.nudge(1, 0);
+    for (let i = 0; i < 400; i++) b.nudge(1, 0, true);
+    eq([b.undoStack.length, b.undoStack[0].before.get('a').x, b.undoStack[0].after.get('a').x], [1, 50, 451], 'gehaltene Pfeiltaste ist ein Schritt');
+    b.nudge(1, 0);
+    eq(b.undoStack.length, 2, 'ein neuer Druck ist ein neuer Schritt');
+    b.app.els.set('a', { ...b.get('a'), text: 'von jemand anderem' });
+    b.nudge(1, 0, true);
+    eq([b.undoStack.length, b.undoStack[2].before.get('a').text], [3, 'von jemand anderem'], 'fremde Änderung beendet den Schritt');
+    b.undoStack.push({ before: new Map(), after: new Map() });
+    b.nudge(1, 0, true);
+    eq(b.undoStack.length, 5, 'nach einem anderen Schritt beginnt ein neuer');
+  }
 
   // Pfeil mit einem angedockten und einem freien Ende
   const free = line('p', { id: 'a' }, { x: 300, y: 300 });

@@ -17,6 +17,8 @@ aktualisieren → testen.
 - Datenbank-Migrationen: `MIGRATIONS` in `lib/db.js` (nur anhängen). Upgrade-Ablauf: `lib/version.js`.
 - Echtzeit: Server-Sent Events mit Long-Polling-Rückfall (`lib/boards.js`, `public/js/sync.js`).
 - Ändernde API-Aufrufe brauchen den Header `X-Vibeboard: 1`; im Frontend immer `api()` aus `public/js/util.js` verwenden.
+- Was nur einmal zu sehen ist (Codes, Tokens, geretteter Text): `onceDialog` aus `util.js`, nie `modal`. Weiterleitungen zur Anmeldung mit `afterLogin()`, es lässt die geheime Kennung hinter `#` bei Einladungs- und Vorlagenlinks weg.
+- Formulare der Administration tragen die Klasse `admin-form`: Daran erkennt `admin.js` Ungespeichertes und fragt vor dem Wechsel. Felder, die niemand speichert, halten ihre Ereignisse an.
 - Formeln in Tabellen: `public/js/table-formula.js` (eigener Parser, nur beim Anzeigen gerechnet; `npm run test:formula`).
 - Feldtypen der Tabellenspalten: `public/js/table-fields.js` (gemeinsam für Browser und Server; der Zellinhalt bleibt immer Text).
 - Inhalte für Menschen ohne Zugriff (Einbettung `lib/embeds.js`, Vorlagenlink `lib/template-links.js`): Ob ein Element hinausgeht, entscheidet `boards.isPublic`, nie eine erfundene Kennung in `canSeeElement`. Welche Felder, steht in `lib/public-content.js`. Neue Elementfelder dort unter `SHOWN`, `EDITED` oder `WITHHELD` eintragen, `npm run test:ops` meldet vergessene.
