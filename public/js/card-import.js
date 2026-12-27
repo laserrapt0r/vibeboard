@@ -16,6 +16,7 @@ const FIELDS = {
   tags: ['labels', 'label', 'étiquettes', 'etiquetas', 'tags', 'schlagwörter', 'stichwörter'],
 };
 // Kopfzeile aus „Inhalte als CSV“ (boardCsv in text-export.js): Art, Frame, Text. Dort ist „Text“ der Titel, und Zahlen haben einen Dezimalpunkt.
+const EXPORT_COLUMNS = 13; // feste Spalten des eigenen Exports (cardRows in text-export.js), dahinter stehen die Kartenfelder
 const OWN = [['art', 'type', 'tipo'], ['frame', 'marco', 'cadre'], ['text', 'texto', 'texte']];
 
 export function normPriority(v) {
@@ -123,7 +124,11 @@ export function cardsFromRows(rows, fields = []) {
     const i = head.findIndex((x, n) => !taken.has(n) && names.includes(x));
     if (i >= 0) idx[f] = i;
   }
-  if (exported) idx.title = 2;
+  if (exported) {
+    idx.title = 2;
+    // Nur solange sie vollständig sind: Hat jemand in der Tabellenkalkulation welche gelöscht, stehen dort schon eigene Felder
+    if (FIELDS.tags.includes(head[EXPORT_COLUMNS - 2]) && ['link', 'enlace', 'lien'].includes(head[EXPORT_COLUMNS - 1])) for (let i = 0; i < EXPORT_COLUMNS; i++) taken.add(i);
+  }
   else if (idx.description === undefined && head.includes('text') && !taken.has(head.indexOf('text'))) idx.description = head.indexOf('text');
   for (const i of Object.values(idx)) taken.add(i);
   claim(() => true);

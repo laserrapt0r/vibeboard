@@ -1221,7 +1221,7 @@ importInput.addEventListener('change', async () => {
     const elements = Array.isArray(d) ? d : Array.isArray(d?.elements) ? d.elements : Object.values(d?.elements || {});
     // Auch ein leeres Board ist ein Export. Alles andere ohne Elemente ist eine fremde Datei.
     if (!foreign && !(d && (Array.isArray(d) || d.elements) && elements.every((e) => e && typeof e === 'object' && typeof e.type === 'string') && (elements.length || typeof d.name === 'string'))) return toast(T('Das ist keine Board-Datei: Darin sind keine Elemente eines Boards.'), 5000);
-    const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, description: d.description, icon: d.icon, cardFields: d.cardFields, layers: d.layers, commentLabels: d.commentLabels, background: d.background, startView: d.startView, boardNotes: d.boardNotes } });
+    const b = await api('/api/boards', { method: 'POST', body: { name: d.name || f.name.replace(/\.((dlz|vibe)board\.)?json$/, ''), elements, description: d.description, icon: d.icon, cardFields: d.cardFields, layers: d.layers, commentLabels: d.commentLabels, background: d.background, startView: d.startView, boardNotes: d.boardNotes, source: d.source } });
     // Vor dem Öffnen zeigen, was der Datei fehlt oder nicht übernommen wurde
     const images = b.rejected?.length || 0;
     if (foreign && images) toast(images === 1 ? T`1 Bild wurde nicht übernommen: ${b.rejected[0].reason}` : T`${images} Bilder wurden nicht übernommen: ${b.rejected[0].reason}`, 6000);

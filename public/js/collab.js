@@ -5,7 +5,7 @@ import { textKey } from './text-sync.js';
 import { existing, h, composing, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, sessionOver, otherUser, forgetBoards } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
-  loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
+  loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, applyRemoteStructs, checkSteps, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
   BUSY_TTL, resendBusy, stageRect, isFolded, offerLost,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
@@ -1551,7 +1551,8 @@ export function initCollab() {
     // Der vollständige Stand ist die neue Grundlage; offene eigene Änderungen liegen darauf auf
     app.sync.rebase(msg.seq, getEl);
     for (const d of drafts) if (!getEl(d.id)) applyRemoteOp({ op: 'upsert', el: d });
-    // Eigene, noch nicht bestätigte Änderungen wieder anwenden – sie werden gleich (erneut) gesendet
+    // Eigene, noch nicht bestätigte Änderungen wieder anwenden – sie werden gleich (erneut) gesendet.
+    // followed: Es sind keine fremden Umbauten. Ob sich eine Tabelle verschoben hat, vergleicht danach checkSteps.
     for (const op of app.sync.pendingOps()) {
       if (op.op === 'patch') {
         const base = getEl(op.id);
@@ -1559,7 +1560,7 @@ export function initCollab() {
         // Inzwischen gelöscht: Wer offline daran gearbeitet hat, verliert die Arbeit nicht
         const lost = !base && before.get(op.id);
         if (lost) app.sync.promote(op.id, lost);
-        if (base || lost) applyRemoteOp({ op: 'upsert', el: base ? applyPatch(base, op) : lost });
+        if (base || lost) applyRemoteOp({ op: 'upsert', el: base ? applyPatch(base, op) : lost, followed: true });
         continue;
       }
       if (op.op === 'tpatch' || op.op === 'tstruct') {
@@ -1568,7 +1569,7 @@ export function initCollab() {
       }
       const srv = op.op === 'upsert' && getEl(op.el.id);
       if (srv && srv.hidden) continue;
-      applyRemoteOp(srv && srv.priv ? { ...op, el: { ...op.el, priv: srv.priv, privName: srv.privName } } : op);
+      applyRemoteOp({ ...(srv && srv.priv ? { ...op, el: { ...op.el, priv: srv.priv, privName: srv.privName } } : op), followed: true });
     }
     // Offline getippt, inzwischen gelöscht: Wer daran gearbeitet hat, verliert die Arbeit nicht (wie bei anderen Änderungen)
     for (const t of app.sync.texts.map.values()) {
@@ -1590,6 +1591,7 @@ export function initCollab() {
       if (typed && before.get(id)?.type !== el.type) setTimeout(() => moveTyped(id, typed));
     }
     app.sync.texts.reconnected();
+    checkSteps(before);
     app.name = msg.board.name;
     app.prevRetro = !!msg.board.prevRetro; // gehört zu einer Serie, und die vorherige Retro darf diese Person öffnen
     app.session = msg.board.session || { timer: null, voting: null };
@@ -1642,8 +1644,10 @@ export function initCollab() {
       }
       if (op.op === 'upsert' ? !getEl(op.el.id) && !op.el.hidden : op.op === 'delete' && getEl(op.id)) boardSound(op.op === 'delete' ? 'delete' : 'create');
       if (op.op === 'upsert' || op.op === 'delete') {
+        const overtaken = op.structs && app.sync.merge.structAfter(op.el.id, msg.seq);
         const next = app.sync.incoming(op, msg.seq);
-        if (next) show(next);
+        if (next && op.structs && getEl(op.el.id)) applyRemoteStructs(op, next, overtaken);
+        else if (next) show(next);
       } else if (op.op === 'patch') {
         // Nur die geänderten Felder eines großen Elements (partial in lib/boards.js). Der Abgleich ordnet sie wie Tabellenänderungen ein.
         if (!app.sync.incomingPartial(op, msg.seq)) continue;
@@ -1657,7 +1661,7 @@ export function initCollab() {
           if (op.op === 'tstruct') followStruct(op);
           continue;
         }
-        applyRemoteTableOp(op);
+        applyRemoteTableOp(op, false, app.sync.merge.structAfter(op.id, msg.seq));
         const next = app.sync.merge.has(op.id) && app.sync.resolved(op.id);
         if (next) show(next);
       }

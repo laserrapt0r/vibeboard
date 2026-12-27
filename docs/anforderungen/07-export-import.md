@@ -33,6 +33,8 @@
   - Geändert in 4.56.2: Die Datei enthält auch die Notizen zum Board und die Startansicht. Ein neues Board übernimmt beide; Verweise der Notizen auf mitgekommene Elemente führen auf das neue Board. Beim Import in ein bestehendes Board bleiben sie weg und werden genannt.
   - Geändert in 4.56.5: Eine Datei, die kein Board enthält, lehnt auch die Übersicht mit einer Meldung ab, statt ein leeres Board anzulegen.
   - Geändert in 4.56.6: Die Verknüpfung einer Karte mit einem Konto bleibt beim Import nur, wenn die Person aus einem gemeinsamen Team oder Board bekannt ist und so heißt. Sonst bleibt der Name. Auch Personen, die einem gemeinsamen Arbeitsbereich direkt angehören, zählen. Beim Einfügen aus der Zwischenablage einer anderen Installation bleibt nur der Name.
+  - Geändert in 4.56.11: Auch das Herunterladen mehrerer Boards enthält Notizen zum Board und Startansicht und nennt zusammengefasst, was den Dateien fehlt. Enthält ein Board Links auf eigene Elemente, nennt die Datei seine Kennung; Links und Verweise der Notizen auf andere Boards bleiben beim Import unverändert.
+  - Geändert in 4.56.11: Reaktionen, die Nummern erwähnter Personen und der Status von Frames kommen beim Import nicht mit. Linien, deren Ziel fehlt, entfallen und zählen zu den ungültigen Elementen.
 
 ### REQ-IO-004 Vorschaubilder
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -51,6 +53,7 @@
   - Vorschau der erkannten Anzahl; optional Anordnung nach Status in Spalten (Kanban). Höchstens 500 Karten je Import.
   - Geändert in 4.56.6: Ohne Anordnung nach Status überlappen sich auch hohe Karten nicht.
   - Geändert in 4.56.8: Spalten mit dem Namen eines eigenen Kartenfelds füllen dieses Feld, auch wenn der Name sonst etwas anderes bedeutet (REQ-PROJ-011); nur der Titel bleibt Titel. Umbrüche in einzeiligen Angaben werden zu Leerzeichen. Eine Datei ersetzt eigenen Text nur nach Rückfrage. Wird das Bearbeiten gesperrt, während der Dialog offen ist, sagt das eine Meldung beim Einfügen, und der Dialog bleibt mit dem Text offen.
+  - Geändert in 4.56.11: Eigene Kartenfelder mit den Namen „Art“, „Frame“ oder „Link“ erhalten beim Einlesen des eigenen Exports ihren Wert und nicht den der gleichnamigen festen Spalte.
 
 ### REQ-IO-006 Import aus draw.io
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

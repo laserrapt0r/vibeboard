@@ -498,7 +498,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const told = JSON.stringify(copies).replaceAll(SECRET + '12345678', '').replaceAll(SECRET + 'eingeklappt', '').replaceAll(SECRET + 'feld', '').replaceAll('mailto:' + SECRET, ''); // Datei, Ast, Kartenfeld und Links kommen mit
     assert.ok(!told.includes(SECRET), told.slice(Math.max(0, told.indexOf(SECRET) - 80)).slice(0, 160));
     assert.deepStrictEqual(copies.map((e) => e.id).sort(), ['ast', 'blatt', 'c', 'd', 'draussen', 'eigenes', 'l1', 'l3', 'm', 'n1', 'offen', 't']);
-    assert.ok(copyOf('t').cells[1][0] === '' && copyOf('t').colDefs[0].t === 'person' && copyOf('n1').linkTo === 'n2' && copyOf('ast').collapsed && copyOf('d').fileId, 'Bearbeitbares bleibt');
+    assert.ok(copyOf('t').cells[1][0] === '' && copyOf('t').colDefs[0].t === 'person' && !copyOf('n1').linkTo && copyOf('ast').collapsed && copyOf('d').fileId, 'Bearbeitbares bleibt');
     // „Niemand“ hat keine Kennung: Auch eine Moderation, in der irgendetwas eingetragen ist, öffnet nichts
     const loose = { active: true, by: 'O', byId: '1', facilitators: ['0', '', 'null', 'undefined', '-1', '2'], editLock: false, reserveTools: true };
     b.session.moderation = loose;
@@ -1123,6 +1123,36 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.ok(boards.applyVote(b, { elId: 'n2', delta: -1 }, 5) && boards.applyVote(b, { elId: 'n1', delta: 1 }, 5), 'Stimme am Frame zurückgenommen und neu vergeben');
     b.session.voting = { active: true, target: 'topics', votesPerUser: 1, startedAt: 2, votes: { n1: { 5: 1 } } };
     assert.ok(boards.applyVote(b, { elId: 'n1', delta: -1 }, 5) && !boards.applyVote(b, { elId: 'n1', delta: 1 }, 5), 'auch bei Themen, neue nur für Themen');
+
+    // Gelöscht und zurückgeholt: Die Stimmen kommen wieder, aber nur so viele, wie noch frei sind, und nur in derselben Abstimmung
+    const back = (id) => send(b, ed, { op: 'upsert', el: note(id) }), votes = () => b.session.voting.votes;
+    b.session.voting = { active: true, votesPerUser: 3, startedAt: 3, votes: { n1: { 5: 2, 6: 1 }, n2: { 5: 1 } } };
+    send(b, ed, { op: 'delete', id: 'n1' });
+    assert.deepStrictEqual({ ...votes() }, { n2: { 5: 1 } });
+    assert.ok(back('n1').session.some((o) => o.op === 'voting'), 'der Absender erfährt es');
+    assert.deepStrictEqual(votes().n1, { 5: 2, 6: 1 });
+    send(b, ed, { op: 'delete', id: 'n1' });
+    votes().n2 = { 5: 2, 6: 3 };
+    back('n1');
+    assert.deepStrictEqual(votes().n1, { 5: 1 }, 'höchstens das Kontingent');
+    send(b, ed, { op: 'delete', id: 'n1' });
+    b.session.voting = { active: true, votesPerUser: 3, startedAt: 4, votes: {} };
+    back('n1');
+    assert.deepStrictEqual({ ...votes() }, {}, 'eine andere Abstimmung');
+    // Denselben Beginn nennt der Browser: Trotzdem ist es eine neue
+    b.session.voting = null;
+    const poll = (o) => send(b, ed, { op: 'voting', voting: o });
+    poll({ startedAt: 100, active: true });
+    votes().n1 = { 5: 3 };
+    send(b, ed, { op: 'delete', id: 'n1' });
+    poll(null);
+    poll({ startedAt: 100, active: true, kind: 'approval' });
+    back('n1');
+    assert.deepStrictEqual({ ...votes() }, {}, 'gleicher Beginn, andere Abstimmung');
+    b.session.voting = { active: false, kind: 'approval', votesPerUser: 1, startedAt: 5, votes: { n1: { 5: -1, 6: 1 } } };
+    send(b, ed, { op: 'delete', id: 'n1' });
+    back('n1');
+    assert.deepStrictEqual(votes().n1, { 5: -1, 6: 1 }, 'auch nach dem Ende und bei Ablehnung');
 
     // Gäste: Umgewandeltes belegt kein Kontingent, bleibt aber nach Rückgängig die eigene Notiz
     b = board([note('g1'), note('g2', { x: 300 })]);
@@ -1756,6 +1786,13 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const el = { id: 'x', type, cells: [['a']], neuesFeld: 'NEU', ...Object.fromEntries(WITHHELD.map((k) => [k, 'GEHEIM'])) };
       for (const out of [shown(el), copied(el)]) assert.ok(!/NEU|GEHEIM/.test(JSON.stringify(out)), `${type}: ${JSON.stringify(out)}`);
     }
+    // Klebepunkte behalten ihren Halt; was auf Fehlendes zeigt, geht nicht hinaus
+    const { closed } = require('../lib/public-content');
+    const dot = (id, to) => copied({ id, type: 'emoji', char: '🔴', glue: true, anchor: { id: to, rx: 0.5, ry: 0.5 } });
+    const out = closed([{ id: 'n', type: 'sticky', linkTo: 'geheim', blockedBy: ['geheim', 'n'] }, dot('p', 'n'), dot('q', 'geheim'), { id: 'm', type: 'sticky', linkTo: 'n' }, { id: 'l', type: 'connector', label: 'x', from: { id: 'n' }, to: { id: 'geheim' } }]);
+    assert.ok(out.length === 4 && out[3].linkTo === 'n' && out[1].anchor.id === 'n' && !out[2].anchor && out[2].glue && !JSON.stringify(out).includes('geheim'), JSON.stringify(out));
+    assert.deepStrictEqual(closed([{ id: 'n', type: 'sticky', linkTo: 'l' }, { id: 'c', type: 'chart', sourceId: 'geheim' }, { id: 'l', type: 'connector', from: { id: 'n' }, to: { id: 'geheim' } }]), [{ id: 'n', type: 'sticky' }, { id: 'c', type: 'chart' }]);
+    assert.ok(!copied({ id: 'x', type: 'emoji', char: 'a', anchor: { id: 'n' } }).anchor, 'nur Klebepunkte');
     assert.ok(shown({ id: 'x', type: 'comment' }) === null && copied({ id: 'x', type: 'constructor' }) === null);
     assert.deepStrictEqual(copied({ id: 'x', type: 'card', title: 'K', cf_abcd: '1', cf_: '2' }), { id: 'x', type: 'card', title: 'K', cf_abcd: '1' });
     // Gesperrtes mit Autor ist kein Hintergrund und wird es durch die Kopie nicht

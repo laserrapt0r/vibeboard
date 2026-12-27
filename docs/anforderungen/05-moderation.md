@@ -26,6 +26,7 @@
   - Geändert in 4.39.0: Mit der Tastatur vergeben + und − am ausgewählten Element eine Stimme oder nehmen sie zurück, auch beim bloßen Ansehen.
   - Geändert in 4.55.5: „Für mich pausieren“ gilt nur für die laufende Abstimmung. Die Zeilen der Ergebnisliste sind mit der Tastatur erreichbar.
   - Geändert in 4.56.5: „Abstimmung abbrechen“ und „Ergebnisse löschen“ fragen vorher nach.
+  - Geändert in 4.56.11: Kommt ein gelöschtes Element zurück, gehören seine Stimmen wieder dazu, solange dieselbe Abstimmung besteht und das Board durchgehend im Speicher des Servers liegt, also in der Regel, solange jemand darauf arbeitet. Wer seine Punkte inzwischen anders vergeben hat, bekommt nur so viele zurück, wie noch frei sind.
 
 ### REQ-MOD-003 Präsentationsmodus
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt

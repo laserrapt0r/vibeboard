@@ -19,9 +19,10 @@ export async function bringDocs(els, here = null, onLost = tell) {
   let lost = 0;
   const work = async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
+      // gone: Beim Ausschneiden ist das Original schon gelöscht
       const { docRef, docRev, ...rest } = els[job.i];
       try {
-        const { text, runs } = await api(`/api/boards/${job.ref[1]}/docs/${job.ref[2]}`, { quiet: true });
+        const { text, runs } = await api(`/api/boards/${job.ref[1]}/docs/${job.ref[2]}?gone=1`, { quiet: true });
         out[job.i] = { ...rest, body: { text, runs } };
       } catch {
         out[job.i] = null;

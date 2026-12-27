@@ -23,6 +23,10 @@ export const gapsOf = (elements) => ({
   attachments: elements.reduce((n, e) => n + (e.type === 'comment' && Array.isArray(e.thread) ? e.thread.reduce((m, x) => m + (x.images?.length || 0) + (x.voice ? 1 : 0), 0) : 0), 0),
 });
 
+/** Herkunft einer Datei, damit Links auf Elemente nach dem Import dorthin zeigen, wo sie liegen. Die Kennung des Boards steht nur darin, wenn ein
+ *  solcher Link sie ohnehin nennt: Bei einem Board mit Link-Freigabe ist sie der Zugang. Leer: Es gibt keinen. */
+export const sourceOf = (data, boardId) => (JSON.stringify(data).includes(`/board/${boardId}#el=`) ? boardId : '');
+
 /** Zahlen je Art → vollständige Zeilen, ohne die leeren */
 export const gapLines = (gaps) => Object.keys(lines).filter((k) => gaps[k]).map((k) => lines[k](gaps[k]));
 
