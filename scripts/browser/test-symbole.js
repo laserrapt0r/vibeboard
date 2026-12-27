@@ -522,7 +522,7 @@ const screenOf = (p, id) => ev(p, (id) => {
   await ev(A, () => [...document.querySelectorAll('.shape-status button')][0].click());
   await iconsReady(A);
   await wait(300);
-  ok((await ev(A, () => document.querySelectorAll('.shape-sub-head').length)) === 14 && (await painted(A, 'neu2'))?.paths > 0, 'Neuer Versuch klappt, das Board zeichnet nach');
+  ok((await ev(A, () => document.querySelectorAll('[data-cat="icons"] .shape-sub-head').length)) === 14 && (await painted(A, 'neu2'))?.paths > 0, 'Neuer Versuch klappt, das Board zeichnet nach');
   await ev(A, async () => (await import('/js/ui.js')).toggleSidePanel('shapes'));
 
   console.log('=== Gäste');
