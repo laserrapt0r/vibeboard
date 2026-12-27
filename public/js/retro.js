@@ -344,6 +344,9 @@ const { DONE, CARRIED } = globalThis.CardStatus;
 const actionCards = () => [...app.els.values()].filter((e) => e.type === 'card' && e.action && !e.hidden);
 const fmtDate = (d) => (d ? new Date(d + 'T00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 
+let actionSig = '';
+const actionsNow = () => JSON.stringify(actionCards().map((c) => [c.id, c.title, c.status, c.assignee, c.coAssignees, c.due]));
+
 let prevCache = null;
 async function previousActions(force) {
   if (!force && prevCache && Date.now() - prevCache.t < 30000) return prevCache.data;
@@ -357,6 +360,8 @@ async function previousActions(force) {
 
 app.on('renderPanel', (kind, side, close) => {
   if (kind !== 'actions') return;
+  // Jedes Zeichnen merkt sich den gezeigten Stand: Sonst bliebe eine gleich wieder rückgängig gemachte Übernahme stehen
+  actionSig = actionsNow();
   const list = actionCards();
   side.append(h('div', { class: 'side-head' }, h('h3', {}, T`Maßnahmen (${list.filter((c) => !DONE.test(String(c.status || '').trim())).length} offen)`), h('span', { class: 'spacer' }), close));
   if (!app.viewOnly) side.append(h('div', { class: 'side-actions' }, h('button', { class: 'btn small primary', onclick: () => openActionDialog() }, h('span', { html: ICONS.plus }), T('Maßnahme'))));
@@ -726,14 +731,9 @@ app.on('actionsChanged', () => {
 });
 
 // Maßnahmen-Panel aktuell halten, wenn sich Karten ändern
-let actionSig = '';
 app.on('render', throttle(() => {
   if (currentSidePanel() !== 'actions') return;
-  const sig = JSON.stringify(actionCards().map((c) => [c.id, c.title, c.status, c.assignee, c.coAssignees, c.due]));
-  if (sig !== actionSig) {
-    actionSig = sig;
-    renderSidePanel();
-  }
+  if (actionsNow() !== actionSig) renderSidePanel();
 }, 600));
 app.on('loaded', () => {
   if (app.prevRetro && !sessionStorage.getItem('seriesHint:' + app.boardId)) {
