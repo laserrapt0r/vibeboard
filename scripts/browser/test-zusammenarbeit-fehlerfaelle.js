@@ -188,16 +188,14 @@ const net = (p, rule = null) => p.evaluate((rule) => {
     c.app.emit('drafts', list);
     return list.includes('Abgelehnter Beitrag');
   }), 'Abgelehnte Beiträge aus geschlossenen Kommentaren zählen mit');
-  // Hinweise ab dem Seitenstart mitschreiben: Eine spätere Meldung ersetzt den Knopf im gemeinsamen Hinweisfeld
-  await B.evaluateOnNewDocument(() => {
-    window.seenButtons = [];
-    new MutationObserver(() => {
-      for (const x of document.querySelectorAll('#toast button')) if (!window.seenButtons.includes(x.textContent)) window.seenButtons.push(x.textContent);
-    }).observe(document, { childList: true, subtree: true, characterData: true });
-  });
   await Promise.all([B.waitForNavigation({ waitUntil: 'load' }), api(A, 'PATCH', `${url}/members/${ben}`, { role: 'commenter' })]);
-  await until(B, 'Nach dem Neuladen lässt sich der Entwurf kopieren', (c) => c.app.realRole === 'commenter' && window.seenButtons.includes('Eingabe kopieren'));
-  ok(await B.evaluate(() => sessionStorage.getItem('vibeboard.note') === null), 'Im Browser bleibt davon nichts liegen');
+  await until(B, 'Nach dem Neuladen lässt sich der Entwurf kopieren', (c) => c.app.realRole === 'commenter' && ['Ein halber Satz', 'Abgelehnter Beitrag'].every((t) => document.querySelector('.lost-text')?.value.includes(t)));
+  await core(B, async () => (await import('/js/util.js')).toast('Etwas anderes'));
+  ok(await B.evaluate(() => !!document.querySelector('.lost-text') && sessionStorage.getItem('vibeboard.note') !== null), 'Eine andere Meldung verdrängt ihn nicht');
+  await B.evaluate(() => document.querySelector('.lost-text').closest('.modal').querySelector('.modal-head button').click());
+  await until(B, 'Schließen fragt nach', () => document.querySelectorAll('.modal-back').length === 2);
+  await B.evaluate(() => [...[...document.querySelectorAll('.modal-back')].pop().querySelectorAll('button')].find((x) => x.textContent === 'Schließen').click());
+  await until(B, 'Danach bleibt im Browser nichts liegen', () => !document.querySelector('.lost-text') && sessionStorage.getItem('vibeboard.note') === null);
 
   ok(!errs.length, 'Keine Seitenfehler', errs);
   await b.close();

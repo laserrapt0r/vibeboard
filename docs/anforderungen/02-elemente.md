@@ -155,6 +155,7 @@
   - Geändert in 4.20.0: Äste lassen sich einklappen, siehe REQ-ELEM-025.
   - Geändert in 4.27.0: Knoten lassen sich durch Ziehen umhängen, siehe REQ-ELEM-030.
   - Geändert in 4.30.0: Mindmaps lassen sich in einer gewählten Richtung ordnen, auch laufend, siehe REQ-ELEM-033.
+  - Geändert in 4.56.8: Tab legt nur dann einen Knoten an, wenn der Fokus nicht mit der Tastatur auf einem Knopf steht; Umschalt+Tab legt nie einen an. Enter mit dem Werkzeug Mindmap beginnt eine in der Mitte der Ansicht.
 
 ### REQ-ELEM-025 Mindmap: Äste einklappen
 - **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -257,6 +258,7 @@
   - Ergebnis sind normale, frei bearbeitbare Formen, Verbindungen und Texte; sie werden ohne Überlappung mit bestehenden Inhalten eingefügt und ausgewählt.
   - Eigene Umsetzung ohne fremde Bibliothek.
   - Geändert in 4.56.1: Eine Verbindung zu einer Gruppe (`subgraph S[Titel]`, `S --> C`) endet an ihrem Rahmen. `autonumber` gilt ab seiner Zeile und nimmt Startwert, Schrittweite (`autonumber 10 5`) und `off` an.
+  - Geändert in 4.56.8: Wird das Bearbeiten gesperrt, während der Dialog offen ist, sagt das eine Meldung beim Einfügen, und der Dialog bleibt mit dem Text offen. Ein Beispiel ersetzt eigenen Text nur nach Rückfrage.
 
 ### REQ-ELEM-017 Dateianhänge
 - **Seit:** 4.1.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -273,6 +275,7 @@
   - Geändert in 4.55.5: Namen über 200 Zeichen werden vor der Endung gekürzt.
   - Geändert in 4.56.5: Wer die Seite verlässt, während etwas hochgeladen wird, wird vorher gefragt. Eine Datei, die neben der Fläche abgelegt wird, ersetzt die Seite nicht mehr.
   - Geändert in 4.56.7: Kommen von mehreren Dateien einige nicht an, nennt eine Meldung am Ende alle mit Grund und bietet einen neuen Versuch an. Endet die Sitzung während des Hochladens, geht es nach der Anmeldung mit derselben Datei weiter.
+  - Geändert in 4.56.8: Wird das Bearbeiten gesperrt, während eine Datei hochgeladen oder in Seiten zerlegt wird, sagt das eine Meldung. Die Datei bleibt gespeichert und lässt sich über „Erneut versuchen“ ablegen, ohne sie noch einmal hochzuladen.
 
 ### REQ-ELEM-018 Diagramme aus Tabellen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -595,6 +598,7 @@
   - Auf dem Board liegt eine Kopie als Bild mit dem Namen der Form als Beschreibung. Wer das Paket ändert oder löscht, verändert kein Board, und kein Board verrät ein Paket: Die Kopie enthält Zeichnung und Namen der Form, aber keine Kennung des Pakets.
   - Mit dem Konto bzw. dem Team werden auch seine Pakete gelöscht. Anlegen, Hochladen und Löschen stehen im Sicherheitsprotokoll.
   - Geändert in 4.46.1: Der Server begrenzt das Ergebnis schon beim Umwandeln einer SVG-Datei, nicht erst danach.
+  - Geändert in 4.56.8: Die Suche zeigt alle passenden eigenen Formen und lädt sie seitenweise nach. Vorher endete sie nach 60.
 
 ### REQ-ELEM-045 Organigramm aus Text oder CSV
 - **Seit:** 4.43.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -606,6 +610,7 @@
   - Es entstehen Formen und Verbindungen einer Mindmap, die nach unten wächst und sich laufend ordnet (REQ-ELEM-033). Anlegen, Umhängen, Einklappen, Exporte und Rechte gelten daher wie dort. Die Personen sind keine Karten und erscheinen nicht unter den Aufgaben.
   - Geändert in 4.55.5: Der Dialog nennt gekürzte Namen und Rollen (über 120 Zeichen) und Zeilen der CSV-Datei ohne Namen.
   - Geändert in 4.56.1: Tragen mehrere Personen einer CSV-Datei dieselbe ID und berichtet jemand an diese ID, wird das gemeldet, statt eine der Personen zu wählen.
+  - Geändert in 4.56.8: Wird das Bearbeiten gesperrt, während der Dialog offen ist, sagt das eine Meldung beim Einfügen, und der Dialog bleibt mit dem Text offen.
 
 ### REQ-ELEM-046 Bausteine für Wireframes
 - **Seit:** 4.44.0 · **Priorität:** Kann · **Status:** umgesetzt
@@ -667,6 +672,7 @@
   - Kopien von Elementen, Boards und Ordnern, Vorlagen, Bereichsvorlagen, Vorlagenpakete, Versionen, Rückgängig und Wiederherstellen übernehmen den ganzen Text. Ist der Text nicht mehr zugänglich, wird das abgelehnt und gemeldet, statt ein leeres Dokument anzulegen. Das gilt auch für eigene private Dokumente, die gelöscht wurden, bevor der Server neu gestartet oder das Board entladen hat: Private Inhalte hebt er nach dem Löschen nicht auf. Einbettungen, Displays und die Vorschau eines Vorlagenlinks zeigen nur die Karte.
   - Die Suche über alle Boards findet den ganzen Text, die Suche im geöffneten Board Titel und Anfang.
   - Nicht vorgesehen sind Tabellen, Bilder und Farben im Dokument, Schreibmarken anderer Personen, Kommentare an Textstellen und Benachrichtigungen durch @Name.
+  - Geändert in 4.56.8: Wird ein Dokument gelöscht und zurückgeholt, während jemand schreibt, geht das Schreiben weiter. Bleibt es gelöscht, bietet das Schließen den ungespeicherten Text zum Kopieren an. Schreiben andere davor, bleibt die Markierung auch bei offenem Dialog auf denselben Wörtern.
 
 ### REQ-ELEM-051 Synchronisierte Kopien
 - **Seit:** 4.53.0 · **Priorität:** Soll · **Status:** umgesetzt

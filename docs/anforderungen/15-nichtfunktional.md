@@ -55,6 +55,7 @@
   - Inhalte der Boards werden nicht übersetzt; Vorlagen entstehen in der Sprache der Person, die sie einfügt.
   - Die Vorlagen für Impressum und Datenschutzerklärung bleiben deutsch: Sie beziehen sich auf deutsches Recht und werden vom Betreiber verantwortet.
   - Wörterbücher: `public/i18n/*.json`, Quellsprache Deutsch; `npm run check:i18n` prüft Vollständigkeit und Platzhalter.
+  - Geändert in 4.56.8: Auch der Grund eines abgelehnten Bildes und die Ergebnisse der Verbindungstests kommen in der Sprache der Person.
 
 ### REQ-NFR-009 Barrierefreiheit
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt

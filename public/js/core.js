@@ -2411,15 +2411,16 @@ function tooLong(now, next) {
 }
 
 // Mehr als ein paar Zeichen tippt niemand gern noch einmal: zum Kopieren zeigen
-export function offerLost(lost, why = 'long') {
-  const title = why === 'gone' ? T('Dein Text zum Kopieren') : T('Nicht übernommener Text');
+// why: 'long', 'odd', 'refused', 'gone' oder ein eigener Satz, warum der Text hier steht
+export function offerLost(lost, why = 'long', onClose) {
+  const title = !['long', 'odd', 'refused'].includes(why) ? T('Dein Text zum Kopieren') : T('Nicht übernommener Text');
   const area = h('textarea', { rows: 8, readonly: true, class: 'lost-text', 'aria-label': title, onfocus: () => area.select() }, lost);
   const m = onceDialog(title, h('div', { class: 'form' },
     h('p', {}, why === 'odd' ? T('Der Text enthielt Zeichen, die sich nicht speichern lassen. Kopiere hier, was du behalten möchtest.')
       : why === 'refused' ? T('Dein Text ließ sich nicht vollständig übernehmen, etwa weil jemand das Element gelöscht, verborgen oder gesperrt hat. Kopiere hier, was du behalten möchtest.')
         : why === 'gone' ? T('Die Stelle, an der du geschrieben hast, ist nicht mehr zu sehen. Kopiere hier, was du behalten möchtest.')
-          : T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.')), area,
-    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))), T('Den Text gibt es danach nicht mehr.'));
+          : why === 'long' ? T('Damit wäre der Text zu lang geworden. Kopiere hier, was du behalten möchtest.') : why), area,
+    h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))), T('Den Text gibt es danach nicht mehr.'), onClose);
 }
 
 // Der Server lehnt ab, wenn andere gleichzeitig geschrieben haben und es zusammen zu viel wird, wenn sich ein Zeichen nicht speichern lässt und wenn das Element
@@ -3535,13 +3536,26 @@ export function holdTool(t) {
 // Neue Elemente beginnen mit der Eingabe. Ein Symbol ist sofort fertig, die Beschriftung kommt bei Bedarf mit Enter oder Doppelklick.
 const typesFirst = (el) => ['sticky', 'shape', 'text', 'code'].includes(el.type) && !isIconKey(el.shape);
 
-const CREATE_AT_CENTER = new Set(['sticky', 'shape', 'frame', 'text', 'card', 'table', 'code', 'doc']);
+const CREATE_AT_CENTER = new Set(['sticky', 'shape', 'frame', 'text', 'card', 'table', 'code', 'doc', 'mindmap', 'emoji', 'comment']);
+/** Legt Enter mit diesem Werkzeug etwas in der Mitte der Ansicht an? */
+export const createsAtCenter = (tool) => CREATE_AT_CENTER.has(tool);
+
+// Mittelpunkt einer neuen Mindmap
+const newMindmap = (w) => makeElement('shape', w.x, w.y, { x: w.x - 130, y: w.y - 45, w: 260, h: 90, shape: 'pill', fill: '#1a1a1a', stroke: 'none', strokeWidth: 0, bold: true, fontSize: 22, text: '', mind: true });
 
 function createAtCenter() {
   const c = viewCenter();
   if (app.tool === 'comment') {
     newComment(c);
     return;
+  }
+  if (app.tool === 'mindmap' || app.tool === 'emoji') {
+    let el = app.tool === 'mindmap' ? newMindmap(c) : app.toolOpts.dot ? newDot(c) : makeElement('emoji', c.x, c.y);
+    const off = twinShift([el]);
+    el = translated(el, off, off);
+    if (app.tool === 'emoji') return act(() => setEl(el));
+    afterCreate();
+    return createAndEdit(el.id, () => setEl(el));
   }
   let el = makeElement(app.tool, snapV(c.x), snapV(c.y), toolLook(app.tool));
   const off = twinShift([el]);
@@ -4087,7 +4101,7 @@ function onDown(e) {
       drag = { mode: 'create', start, type: app.tool, line: app.tool === 'shape' && hit?.el.type === 'connector' && !isLocked(hit.el) && !hit.el.hidden ? hit.el.id : null };
       return;
     case 'mindmap': {
-      const el = makeElement('shape', w.x, w.y, { x: w.x - 130, y: w.y - 45, w: 260, h: 90, shape: 'pill', fill: '#1a1a1a', stroke: 'none', strokeWidth: 0, bold: true, fontSize: 22, text: '', mind: true });
+      const el = newMindmap(w);
       afterCreate();
       createAndEdit(el.id, () => setEl(el));
       return;
@@ -6447,6 +6461,9 @@ window.addEventListener('keydown', (e) => {
   e.stopImmediatePropagation();
 }, true);
 
+// Steht der Fokus mit der Tastatur auf etwas außerhalb der Fläche?
+const keyFocus = (t) => t instanceof Element && t !== document.body && t !== editor && !stage.contains(t) && t.matches(':focus-visible');
+
 window.addEventListener('keydown', (e) => {
   if (isTyping(e) || app.editing) return;
   if (document.querySelector('.modal-back')) return;
@@ -6468,6 +6485,8 @@ window.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && button && !(e.key === ' ' && byMouse && stage.matches(':hover'))) return;
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
+  // In einem offenen Menü oder Auswahlfenster gehören die Tasten diesem, nur Rückgängig wirkt auch dort. Wer dort mit der Maus klickt, meint weiter das Board.
+  if (e.target.closest?.('.popover') && !(mod && (key === 'z' || key === 'y')) && (e.target.closest('[role=menu]') || keyFocus(e.target))) return;
   if (e.key === 'Escape' && app.brushing) {
     stopBrush();
     return;
@@ -6582,6 +6601,12 @@ window.addEventListener('keydown', (e) => {
     zoomBy(e.shiftKey ? 1 / 1.5 : 1.5);
     return;
   }
+  // Auch wer nur kommentiert, legt ohne Maus an
+  if (e.key === 'Enter' && app.tool === 'comment' && app.canComment) {
+    e.preventDefault();
+    createAtCenter();
+    return;
+  }
   if (app.notesOpen && noteKey(e, key)) return;
   if (app.viewOnly) {
     if (e.key === 'Escape') {
@@ -6658,13 +6683,14 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   const one = app.sel.size === 1 ? selectedEls()[0] : null;
-  if (e.key === 'Tab' && one && one.mind) {
+  // Auf einem Knopf bewegt Tab den Fokus, Umschalt+Tab immer
+  if (e.key === 'Tab' && one && one.mind && !e.shiftKey && !keyFocus(e.target)) {
     e.preventDefault();
     mindAddChild(one);
     return;
   }
   // Ohne Maus anlegen: Enter setzt das gewählte Werkzeug in die Mitte der Ansicht
-  if (e.key === 'Enter' && !mod && (CREATE_AT_CENTER.has(app.tool) || app.tool === 'comment')) {
+  if (e.key === 'Enter' && !mod && createsAtCenter(app.tool)) {
     e.preventDefault();
     createAtCenter();
     return;

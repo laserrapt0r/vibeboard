@@ -6,7 +6,7 @@ import { existing, h, append, api, ICONS, esc, toast, modal, confirmDialog, init
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
-  BUSY_TTL, resendBusy, stageRect, isFolded,
+  BUSY_TTL, resendBusy, stageRect, isFolded, offerLost,
 } from './core.js';
 import { throttle, unionRect } from './util.js';
 import { exportable, goToStart, elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
@@ -404,7 +404,10 @@ function typedNow() {
 
 function noteForNextLoad(text) {
   try {
-    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: typedNow(), by: String(app.user.id), board: app.boardId }));
+    // Noch nicht abgeholt, und schon lädt die Seite wieder: beides behalten
+    const by = String(app.user.id), last = JSON.parse(sessionStorage.getItem(NOTE_KEY) || 'null');
+    const kept = last?.by === by && last.board === app.boardId ? last.typed : '';
+    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: [...new Set([kept, typedNow()])].filter(Boolean).join('\n\n'), by, board: app.boardId }));
   } catch {
     /* Speicher gesperrt – dann eben ohne Hinweis */
   }
@@ -416,9 +419,14 @@ function showNoteFromLastLoad() {
     if (!raw) return;
     const { text, typed, by, board } = JSON.parse(raw);
     if (board && board !== app.boardId && by === String(app.user.id)) return; // gehört zu einem anderen Board
-    sessionStorage.removeItem(NOTE_KEY);
-    if (by !== String(app.user.id)) return; // Im selben Tab hat sich jemand anderes angemeldet
-    toast(text, typed ? 30000 : 8000, typed ? { label: T('Eingabe kopieren'), onClick: () => navigator.clipboard?.writeText(typed) } : undefined);
+    const forget = () => sessionStorage.removeItem(NOTE_KEY);
+    if (by !== String(app.user.id)) return forget(); // Im selben Tab hat sich jemand anderes angemeldet
+    if (!typed) {
+      forget();
+      return void toast(text, 8000);
+    }
+    // Eigener Text bleibt, bis er kopiert oder bewusst verworfen ist
+    return void offerLost(typed, text, forget);
   } catch {
     /* unbrauchbarer Eintrag */
   }

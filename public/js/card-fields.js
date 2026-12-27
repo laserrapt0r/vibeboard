@@ -24,8 +24,10 @@ export function fieldForm(el) {
       const list = cur && !field.options.includes(cur) ? [cur, ...field.options] : field.options;
       input = h('select', {}, h('option', { value: '' }, T('Ohne')), list.map((o) => h('option', { value: o, selected: o === cur }, o)));
     } else input = h('input', { type: field.type === 'date' ? 'date' : 'text', value: shown, maxlength: MAX_VALUE, ...(field.type === 'number' ? { inputmode: 'decimal' } : {}) });
+    if (field.type === 'date') Object.assign(input, { min: '1900-01-01', max: '2199-12-31' });
     input.dataset.field = field.id;
-    const value = () => (input.value === shown ? cur : field.type === 'select' ? input.value : fieldInput(field, input.value));
+    const first = input.value; // ohne Umbrüche, die ein einzeiliges Feld nicht zeigt
+    const value = () => (input.value === first ? cur : field.type === 'select' ? input.value : fieldInput(field, input.value));
     return { field, input, value };
   });
   const pairs = [];
@@ -35,7 +37,7 @@ export function fieldForm(el) {
     valid() {
       const bad = rows.find((r) => r.input.value.trim() && !r.value());
       if (!bad) return true;
-      toast(T`„${bad.field.name}“ braucht eine Zahl.`);
+      toast(bad.field.type === 'date' ? T`„${bad.field.name}“ braucht ein Datum zwischen 1900 und 2199.` : T`„${bad.field.name}“ braucht eine Zahl.`);
       bad.input.focus();
       return false;
     },

@@ -76,8 +76,13 @@ function tellFailed(total) {
   failed = [];
   if (!list.length) return;
   const again = list.filter((f) => f.again);
-  const text = total === 1 ? list[0].why : [T`${list.length} von ${total} Dateien wurden nicht hochgeladen.`, ...list.slice(0, 3).map((f) => f.why), ...(list.length > 3 ? [T`Und ${list.length - 3} weitere.`] : [])].join(' ');
-  toast(text, total === 1 ? 6000 : 30000, again.length ? { label: T('Erneut versuchen'), onClick: () => again.forEach((f) => upload(f.file, f.at)) } : undefined);
+  const text = total === 1 ? list[0].why : [list.some((f) => f.place) ? T`${list.length} von ${total} Dateien liegen nicht auf dem Board.` : T`${list.length} von ${total} Dateien wurden nicht hochgeladen.`, ...list.slice(0, 3).map((f) => f.why), ...(list.length > 3 ? [T`Und ${list.length - 3} weitere.`] : [])].join(' ');
+  toast(text, total === 1 && !list[0].place ? 6000 : 30000, again.length ? { label: T('Erneut versuchen'), onClick: () => {
+    const parked = again.filter((f) => f.place);
+    for (const f of parked) f.place();
+    for (const f of again) if (!f.place) upload(f.file, f.at);
+    if (failed.length) tellFailed(parked.length);
+  } } : undefined);
 }
 
 // Die Sitzung ist zu Ende: Die Ansicht ist verdeckt (idle.js). Meldet sich dieselbe Person wieder an, geht es mit dieser Datei weiter.
@@ -167,8 +172,14 @@ async function uploadOne(file, at) {
   } catch (e) {
     return fail(`„${file.name}“: ${e.message}`, true);
   }
-  placeFile(info, at, file);
-  toast(media ? T`„${file.name}“ liegt auf dem Board. Ein Doppelklick spielt die Aufnahme ab.` : T`„${file.name}“ liegt auf dem Board.`, media ? 4000 : 2500);
+  place(info, at, file);
+}
+
+// Während des Hochladens kann das Bearbeiten gesperrt worden sein: Die Datei ist dann schon gespeichert und lässt sich danach ablegen
+function place(info, at, file) {
+  if (app.viewOnly || !placeFile(info, at, file)) return void failed.push({ why: T`„${info.name}“ ist hochgeladen, liegt aber nicht auf dem Board. Vielleicht ist das Bearbeiten gerade gesperrt.`, again: true, place: () => place(info, at, file) });
+  const media = mediaKind(info.name);
+  toast(media ? T`„${info.name}“ liegt auf dem Board. Ein Doppelklick spielt die Aufnahme ab.` : T`„${info.name}“ liegt auf dem Board.`, media ? 4000 : 2500);
 }
 
 // Kachel zur gespeicherten Datei anlegen
@@ -176,9 +187,10 @@ function placeFile(info, at, file) {
   const [w, hgt] = { video: [320, 224], audio: [260, 140] }[mediaKind(info.name)] || [220, 260];
   const p = at || freeCenter(w, hgt);
   const el = makeElement('file', p.x - w / 2, p.y - hgt / 2, { w, h: hgt, fileId: info.id, name: info.name, mime: info.mime, size: info.size });
-  addElements([el]);
+  if (!addElements([el]).length) return false;
   if (!at) reveal(el);
   if (file && /\.pdf$/i.test(info.name)) makePreview(el, file).catch(() => {});
+  return true;
 }
 
 // Vorschau der ersten Seite (PNG) – wird auf dem Server wie jedes Bild geprüft
@@ -266,10 +278,18 @@ async function layPages(el, doc, onPage) {
     img.x += at.x + pad;
     img.y += at.y + pad;
   }
-  addElements([frame, ...images]);
+  layDown(frame, images, doc.numPages);
+}
+
+function layDown(frame, images, total) {
+  const pages = images.length;
+  if (app.viewOnly || !addElements([frame, ...images]).length) {
+    toast(T('Die Seiten liegen nicht auf dem Board. Vielleicht ist das Bearbeiten gerade gesperrt.'), 30000, { label: T('Erneut versuchen'), onClick: () => layDown(frame, images, total) });
+    return;
+  }
   setSelection([frame.id]);
   fitTo({ x: frame.x, y: frame.y, w: frame.w, h: frame.h }, { maxZ: 1 });
-  toast(doc.numPages > pages ? T`Die ersten ${pages} von ${doc.numPages} Seiten liegen auf dem Board.` : pages === 1 ? T('1 Seite liegt auf dem Board.') : T`${pages} Seiten liegen auf dem Board.`, 5000);
+  toast(total > pages ? T`Die ersten ${pages} von ${total} Seiten liegen auf dem Board.` : pages === 1 ? T('1 Seite liegt auf dem Board.') : T`${pages} Seiten liegen auf dem Board.`, 5000);
 }
 
 app.on('pickFile', () => {
@@ -284,8 +304,8 @@ app.on('fileStored', async (info, at) => {
     const r = await patientFetch(viewUrl({ fileId: info.id }), { credentials: 'same-origin' }).catch(() => null);
     if (r?.ok) blob = await r.blob();
   }
-  if (app.viewOnly) return;
-  placeFile(info, at, blob);
+  place(info, at, blob);
+  if (failed.length && !waiting) tellFailed(1);
 });
 
 /* ---------------- Betrachter ---------------- */

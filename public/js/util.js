@@ -1002,9 +1002,9 @@ export function modal(title, content, { wide = false, stay = false, onClose, may
 }
 
 /** Dialog mit etwas, das es nur dieses eine Mal zu sehen gibt. Schließt erst nach dem Kopieren oder einer Rückfrage; warning: was dann verloren ist */
-export function onceDialog(title, content, warning) {
+export function onceDialog(title, content, warning, onClose) {
   let kept = false, asking = false;
-  const m = modal(title, content, { stay: true, mayClose: () => {
+  const m = modal(title, content, { stay: true, onClose, mayClose: () => {
     if (kept) return true;
     if (!asking) {
       asking = true;

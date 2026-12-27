@@ -2,6 +2,7 @@
 /*
  * Prüft die Wörterbücher (public/i18n/*.json) gegen den Code:
  *   – jeder mit T markierte Text der Oberfläche hat in jeder Sprache eine Übersetzung
+ *   – ebenso die Einträge des Sicherheitsprotokolls (LABELS in lib/audit.js)
  *   – Platzhalter {0}, {1} … stimmen überein
  * Fehlende Server-Meldungen lassen sich so nicht erkennen: Sie stehen unmarkiert im Code und werden beim Ausgeben
  * übersetzt (lib/i18n.js) – neue Meldungen also bitte von Hand in die Wörterbücher aufnehmen.
@@ -27,6 +28,12 @@ for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith('.js'))) {
     },
   });
 }
+
+walk.simple(acorn.parse(fs.readFileSync(path.join(ROOT, 'lib', 'audit.js'), 'utf8'), { ecmaVersion: 'latest', sourceType: 'commonjs' }), {
+  VariableDeclarator(n) {
+    if (n.id.name === 'LABELS') for (const p of n.init.properties) keys.add(p.value.value);
+  },
+});
 
 const slots = (s) => [...new Set(String(s).match(/\{\d+\}/g) || [])].sort().join();
 let bad = 0;

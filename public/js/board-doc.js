@@ -4,7 +4,7 @@
 // Aufbau des Textes: doc-format.js. Beim Lesen entstehen nur eigene Knoten, fremdes HTML gibt es nirgends.
 import { T, LOCALE } from './i18n.js';
 import { h, api, modal, toast, confirmDialog, ICONS, idleHooks } from './util.js';
-import { app, getEl, act, updateEl, makeElement, isLocked, textOpen } from './core.js';
+import { app, getEl, act, updateEl, makeElement, isLocked, textOpen, offerLost } from './core.js';
 import { placeElements } from './ui.js';
 import { setupRichField, runStyle, EditHistory } from './rich-field.js';
 import { runsFromClipboard } from './paste-format.js';
@@ -131,13 +131,15 @@ class DocSession {
     try {
       const r = await api(this.url, { method: 'PUT', quiet: true, body: { text, runs, rev, tag, ...(this.nameless ? { incognito: true } : {}) } });
       this.failed = '';
+      this.misses = 0;
       this.take({ ...r, saved: tag }); // hat der Server etwas bereinigt, gilt sein Stand
       if (!this.note.dirty && !app.sync?.incognito) this.nameless = false;
     } catch (e) {
       if (e.status >= 400 && e.status < 500) this.note.refused(tag); // sicher nicht angekommen; sonst klärt es der nächste Abruf
       if (e.code === 'notes_changed') again = true;
       else if (e.code === 'incognito_over') this.askName();
-      else if (e.code === 'doc_gone') this.gone = true;
+      // Liegt es (wieder) auf dem Board, war der Server nur noch nicht so weit
+      else if (e.code === 'doc_gone') this.gone = !getEl(this.id) || ++this.misses >= 4;
       else {
         this.failed = e.message;
         // Die Eingabe bleibt stehen und geht mit der nächsten Änderung oder nach dem Ende der Sperre erneut hinaus
@@ -315,6 +317,8 @@ class DocView {
     if (shown === this.s) shown = null;
     if (this.s.note.dirty) {
       this.s.put();
+      // Verborgenes bietet es nicht noch einmal an
+      if (this.s.gone && !getEl(this.s.id)?.hidden && this.s.note.cur.text.trim()) offerLost(this.s.note.cur.text, 'gone');
       if (!this.s.gone && (this.s.failed || !mayWrite(this.s.id) || this.s.note.cur.text.length > MAX)) toast(T('Dein Text in diesem Dokument ist noch nicht gespeichert. Öffne es noch einmal, um ihn zu sehen oder zu kopieren.'), 7000);
     }
     this.s.settle();
@@ -379,7 +383,8 @@ class DocView {
     if (this.field) {
       const caret = theirs?.length ? [this.field.selectionStart, this.field.selectionEnd] : null;
       this.field.show(text, runs, {});
-      if (caret && document.activeElement === this.field) this.field.setSelectionRange(...caret.map((p) => TextOps.mapPos(p, theirs)));
+      // Auch ohne Fokus, etwa bei offenem Dialog: Das Markierte bleibt dasselbe
+      if (caret) this.field.setSelectionRange(...caret.map((p) => TextOps.mapPos(p, theirs)));
     } else {
       const top = this.main.scrollTop, box = document.activeElement?.dataset?.box;
       this.heads = [];
@@ -600,8 +605,9 @@ class DocView {
       // Vor dem Schließen prüfen: Im Feld Bearbeitetes gäbe es sonst nicht mehr. 1: Umbruch davor
       const marked = this.field ? this.field.selectionEnd - this.field.selectionStart : 0;
       if (this.s.note.cur.text.length - marked + 1 + text.length > MAX) return void toast(T`Das wäre zu lang: Ein Dokument fasst ${MAX.toLocaleString(LOCALE)} Zeichen.`, 5000);
+      if (text && !mayWrite(this.s.id)) return void toast(T('Das Bearbeiten ist gerade gesperrt. Deine Eingabe bleibt im Dialog stehen.'), 6000);
       dialog.close();
-      if (!text || !mayWrite(this.s.id)) return;
+      if (!text) return;
       if (!this.field) {
         this.writing = true;
         this.fill();
@@ -644,6 +650,7 @@ app.on('render', () => {
   for (const s of open.values()) {
     const el = getEl(s.id), { view } = s;
     if (!el || el.hidden) {
+      s.away = true;
       if (s.note.dirty && !el?.hidden) {
         s.gone = true;
         s.settle();
@@ -656,6 +663,12 @@ app.on('render', () => {
         } else s.settle();
       }
       continue;
+    }
+    // Zurückgeholt: Weiter geht es mit dem Stand des Servers und dem, was hier noch offen ist
+    if (s.away) {
+      Object.assign(s, { away: false, gone: false, misses: 0 });
+      s.load();
+      view?.tell();
     }
     if (s.stale && !s.busy && !s.misses && Date.now() >= s.pause) s.load();
     // Eine Sperre ist zu Ende: Getipptes geht hinaus, auch wenn die Ansicht schon geschlossen ist
@@ -670,6 +683,9 @@ app.on('render', () => {
 });
 app.on('loaded', () => {
   for (const s of open.values()) if (s.note.rev >= 0 && !s.gone) s.load(); // nach einer Unterbrechung kann etwas verpasst worden sein
+});
+app.on('drafts', (list) => {
+  for (const s of open.values()) if (s.note.dirty) list.push(s.note.cur.text); // bleibt nach einem erzwungenen Neuladen kopierbar
 });
 idleHooks.unsaved.push(() => [...open.values()].some((s) => s.note.dirty));
 addEventListener('beforeunload', (e) => {

@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.8] – 2026-12-27
+
+Ergebnis einer Suche nach Fehlern in selten benutzten Bereichen, bei der Bedienung mit der Tastatur und in den Meldungen.
+
+### Beim Aktualisieren beachten
+- **Karten aus CSV:** Heißt eine Spalte wie ein eigenes Kartenfeld des Boards, füllt sie jetzt dieses Feld, auch bei Namen wie „Aufwand“ oder „Termin“. Bisher landete der Wert in Story Points oder Fälligkeit.
+
+### Behoben
+- **Diagramm aus Text, Organigramm, Karten importieren:** Wird das Bearbeiten währenddessen gesperrt, bleibt der Dialog mit dem Text offen. Beispiele und Dateien ersetzen eigenen Text nur nach Rückfrage.
+- **Neuladen nach geänderter Rolle oder Archivierung:** Angefangener Text steht in einem Dialog zum Kopieren und verschwindet nicht mehr mit der nächsten Meldung. Auch ungespeicherter Text in Dokumenten bleibt so erhalten.
+- **Dokumente und Board-Notizen:** Wird ein Dokument gelöscht und zurückgeholt, geht das Schreiben weiter. Eingefügtes und Links treffen die markierte Stelle auch dann, wenn andere davor schreiben.
+- **Karten:** Mehrzeilige Titel und Felder werden beim Speichern nicht mehr zusammengeklebt, die Reihenfolge der Zuständigen lässt sich ändern, und dieselbe Person steht nicht mehr doppelt da.
+- **Rundgänge:** „Verwerfen“ gilt auch, wenn die Aufnahme während der Rückfrage endet. Eine neue beginnt erst, wenn die vorige gespeichert ist.
+- **Tastatur:** Pfeile, Entf und Buchstaben wirken in offenen Menüs nicht mehr auf das Board, und Tab auf einem Knopf legt keinen Mindmap-Knoten an. Kommentar, Mindmap und Sticker lassen sich mit Enter anlegen.
+- **Dateien:** Wird das Bearbeiten beim Hochladen gesperrt, sagt das eine Meldung, und die Datei lässt sich danach ablegen.
+- **Abgleich mit Tickets:** „Jetzt abgleichen“ nennt, was nicht übernommen wurde.
+- **Kopieren ohne HTTPS** geht auch bei KI-Texten, der Retro-Zusammenfassung und Code.
+- **Kleineres:** Die Suche in eigenen Formen endet nicht mehr nach 60 Treffern, eine getippte Konferenzadresse bleibt stehen, und fehlende Übersetzungen sind ergänzt.
+
 ## [4.56.7] – 2026-12-27
 
 Ergebnis einer Suche nach Fehlern unter ungünstigen Umständen: Abmeldung mitten in der Arbeit, gleichzeitiges Löschen und Sperren, große Mengen, kleine Fenster.

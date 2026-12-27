@@ -49,6 +49,7 @@
   - Datumsangaben im Format JJJJ-MM-TT, TT.MM.JJJJ und im Jira-Format werden übernommen; Prioritätsnamen (z. B. Highest, Blocker, Hoch, Low) werden auf die vier Prioritäten abgebildet.
   - Vorschau der erkannten Anzahl; optional Anordnung nach Status in Spalten (Kanban). Höchstens 500 Karten je Import.
   - Geändert in 4.56.6: Ohne Anordnung nach Status überlappen sich auch hohe Karten nicht.
+  - Geändert in 4.56.8: Spalten mit dem Namen eines eigenen Kartenfelds füllen dieses Feld, auch wenn der Name sonst etwas anderes bedeutet (REQ-PROJ-011); nur der Titel bleibt Titel. Umbrüche in einzeiligen Angaben werden zu Leerzeichen. Eine Datei ersetzt eigenen Text nur nach Rückfrage. Wird das Bearbeiten gesperrt, während der Dialog offen ist, sagt das eine Meldung beim Einfügen, und der Dialog bleibt mit dem Text offen.
 
 ### REQ-IO-006 Import aus draw.io
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

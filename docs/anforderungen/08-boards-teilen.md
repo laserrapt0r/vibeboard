@@ -473,6 +473,7 @@
   - Gespeichert wird nicht, wer etwas geschrieben hat. Kommentare im Notizfeld, Schreibmarken anderer Personen und ein eigener Versionsverlauf sind nicht vorgesehen. Das Wiederherstellen einer Board-Version ändert es nicht.
   - Geändert in 4.55.5: Was wegen einer Bearbeitungssperre nicht gespeichert werden konnte, geht mit ihrem Ende von selbst hinaus. Vor dem Schließen der Seite fragt der Browser auch während der Sperre nach.
   - Geändert in 4.56.5: Endet eine Bearbeitungssperre, lässt sich ein offenes Panel ohne Neuöffnen wieder bearbeiten.
+  - Geändert in 4.56.8: Schreiben andere davor, bleibt die Markierung auch ohne Fokus auf denselben Wörtern. Hat sich der Text geändert, während der Link-Dialog offen war, bittet eine Meldung um eine neue Markierung.
 
 ### REQ-BOARD-036 Arbeitsbereiche
 - **Seit:** 4.52.0 · **Priorität:** Soll · **Status:** umgesetzt

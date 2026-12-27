@@ -69,7 +69,7 @@ function insert(s, at = viewCenter()) {
 }
 
 // drag(ereignis, vorschau, ablegen) kommt aus dem Panel: Ziehen soll sich überall gleich anfühlen
-function button(s, drag, dragged) {
+export function ownShapeButton(s, drag, dragged) {
   const b = h('button', { type: 'button', class: 'shape-btn own-shape', html: preview(s), tabindex: '-1', 'aria-label': s.name,
     onclick: () => !dragged() && insert(s), onpointerdown: (e) => drag(e, preview(s), (at) => insert(s, at)) });
   b.dataset.tip = s.name;
@@ -91,7 +91,7 @@ export function ownSections(drag, dragged) {
       const got = shapes.get(p.id);
       if (!got) return grid.replaceChildren(h('p', { class: 'muted small shape-status' }, T('Die Symbole konnten nicht geladen werden.')));
       grid.dataset.done = '1';
-      grid.replaceChildren(...got.list.map((s) => button(s, drag, dragged)));
+      grid.replaceChildren(...got.list.map((s) => ownShapeButton(s, drag, dragged)));
       if (grid.firstChild) grid.firstChild.tabIndex = 0;
       return undefined;
     };
@@ -109,12 +109,12 @@ export function ownSections(drag, dragged) {
 }
 
 const plain = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-/** Knöpfe der Treffer. later() meldet sich, wenn noch Pakete nachgeladen wurden. */
-export function searchOwn(query, drag, dragged, later) {
+/** Treffer der Suche. later() meldet sich, wenn noch Pakete nachgeladen wurden. */
+export function searchOwn(query, later) {
   if (!ownEnabled()) return [];
   const words = plain(query).split(/\s+/).filter(Boolean), missing = ownPacks().filter((p) => p.count && !shapes.has(p.id) && !failed.has(p.id));
   if (missing.length) Promise.all(missing.map(loadPack)).then(later);
-  return ownPacks().flatMap((p) => (shapes.get(p.id)?.list || []).filter((s) => words.every((w) => plain(`${s.name} ${p.name}`).includes(w)))).slice(0, 60).map((s) => button(s, drag, dragged));
+  return ownPacks().flatMap((p) => (shapes.get(p.id)?.list || []).filter((s) => words.every((w) => plain(`${s.name} ${p.name}`).includes(w))));
 }
 
 /* ---------------- Hochladen und verwalten ---------------- */

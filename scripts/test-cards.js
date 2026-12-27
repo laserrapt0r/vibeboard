@@ -58,6 +58,12 @@ require('./dom-stub');
       same([c.title, c.description, c.status, c.assignee, c.coAssignees.length, c.start, c.due, c.points, c.key, c.tags, c.cf_n, missed], ['-Login bauen', 'Mit SSO', 'Offen', 'Kim', 1, '2026-03-04', '2026-04-05', '3', 'K-1', ['a', 'b'], '1.234', []], h);
     }
     same(cardsFromRows([['Titel', 'Text'], ['a', 'b']]).cards[0].description, 'b');
+    // Eigene Felder gehen üblichen Spaltennamen vor, der Titel bleibt Titel, und eine zweite passende Spalte zählt weiter
+    const named = (name, type = 'text') => ({ id: `cf_${name}`, name, type });
+    const mine = cardsFromRows([['Name', 'Aufwand', 'Punkte', 'Labels'], ['a', '123456', '3', 'x']], [named('Aufwand', 'number'), named('Name'), named('Labels')]);
+    same([mine.cards[0].title, mine.cards[0].cf_Aufwand, mine.cards[0].points, mine.cards[0].cf_Name ?? null, mine.cards[0].cf_Labels, mine.cards[0].tags, mine.missed], ['a', '123456', '3', null, 'x', [], []]);
+    const broken = cardsFromRows([['Titel', 'Beschreibung', 'Kunde'], ['Login bauen\nSchritt 1', 'a\nb', 'C\r\nD']], [named('Kunde')]).cards[0];
+    same([broken.title, broken.description, broken.cf_Kunde], ['Login bauen Schritt 1', 'a\nb', 'C D'], 'Umbrüche nur, wo ein Feld sie zeigt');
     same([pointsSum([{ points: '0,5' }, { points: '1.5' }, { points: 'M' }]), pointsSum([{ points: '0.1' }, { points: '0.2' }]), pointsSum([{ points: '?' }])], [2, 0.3, null]);
     // Diagramme: Daten sind keine Zahlen, Fehlendes ist nicht null
     const { chartData, pieSlices } = await import('../public/js/render.js');

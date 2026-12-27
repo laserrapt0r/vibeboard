@@ -10,8 +10,11 @@ async function syncNow() {
   try {
     const r = await api(`${base()}/sync`, { method: 'POST' });
     if (!r.result) return toast(T('Der Abgleich läuft bereits.'));
-    const { created, updated, pushed, conflicts } = r.result;
-    toast(T`Abgeglichen: ${created} neu, ${updated} aktualisiert, ${pushed} gesendet${conflicts ? T`, ${conflicts} Konflikte (Ticket gewinnt)` : ''}`, 6000);
+    const { created, updated, pushed, conflicts, warnings = [] } = r.result;
+    const text = T`Abgeglichen: ${created} neu, ${updated} aktualisiert, ${pushed} gesendet${conflicts ? T`, ${conflicts} Konflikte (Ticket gewinnt)` : ''}`;
+    if (!warnings.length) return toast(text, 6000);
+    const m = modal(T('Hinweise zum Abgleich'), h('div', { class: 'form' }, h('p', {}, text), h('ul', {}, warnings.slice(0, 100).map((w) => h('li', {}, w))),
+      h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => m.close() }, T('Schließen')))));
   } catch (e) {
     toast(e.message, 6000);
   }

@@ -106,16 +106,27 @@ export function cardsFromRows(rows, fields = []) {
   if (!rows.length) return { cards: [], missed: [] };
   const head = rows[0].map((x) => x.toLowerCase().replace(/^\ufeff/, '').trim());
   const exported = OWN.every((names, i) => names.includes(head[i]));
+  // Eigene Kartenfelder des Boards gehen den üblichen Spaltennamen vor: Wer ein Feld „Aufwand“ anlegt, meint nicht die Story Points. Nur Titel bleibt
+  // Titel. Beim eigenen Export stehen die festen Spalten vorn und behalten ihre Bedeutung.
+  const own = [], taken = new Set();
+  const claim = (free) => {
+    for (const field of fields || []) {
+      const i = own.some(([f]) => f === field) ? -1 : head.findIndex((x, n) => !taken.has(n) && x === field.name.toLowerCase() && free(x));
+      if (i < 0) continue;
+      own.push([field, i]);
+      taken.add(i);
+    }
+  };
+  if (!exported) claim((x) => !FIELDS.title.includes(x));
   const idx = {};
   for (const [f, names] of Object.entries(FIELDS)) {
-    const i = head.findIndex((x) => names.includes(x));
+    const i = head.findIndex((x, n) => !taken.has(n) && names.includes(x));
     if (i >= 0) idx[f] = i;
   }
   if (exported) idx.title = 2;
-  else if (idx.description === undefined && head.includes('text')) idx.description = head.indexOf('text');
-  // Eigene Kartenfelder des Boards: Spalten mit deren Namen, soweit sie nicht schon etwas anderes bedeuten
-  const taken = new Set(Object.values(idx));
-  const own = (fields || []).map((field) => [field, head.findIndex((x, i) => !taken.has(i) && x === field.name.toLowerCase())]).filter(([, i]) => i >= 0);
+  else if (idx.description === undefined && head.includes('text') && !taken.has(head.indexOf('text'))) idx.description = head.indexOf('text');
+  for (const i of Object.values(idx)) taken.add(i);
+  claim(() => true);
   // Kopfzeile, sobald mindestens eine Spalte erkannt wird
   // „Start“ allein ist eher die erste Karte einer Liste als eine Überschrift
   const hasHeader = Object.keys(idx).some((f) => f !== 'start') || own.length > 0;
@@ -125,7 +136,9 @@ export function cardsFromRows(rows, fields = []) {
   const get = (r, f) => (idx[f] !== undefined ? r[idx[f]] || '' : '');
   const titleOf = (r) => (idx.title !== undefined ? get(r, 'title') : get(r, 'key') || r.find((x, i) => x && !Object.values(idx).includes(i)) || r.find(Boolean) || '');
   // Jira exportiert Labels oft in mehreren Spalten mit gleichem Namen
-  const tagCols = head.map((x, i) => (FIELDS.tags.includes(x) ? i : -1)).filter((i) => i >= 0);
+  const tagCols = head.map((x, i) => (FIELDS.tags.includes(x) && !own.some(([, n]) => n === i) ? i : -1)).filter((i) => i >= 0);
+  // Diese Angaben stehen auf der Karte und im Dialog in einer Zeile
+  const line = (s) => String(s || '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
   const missed = new Map();
   const taking = (i, raw, value) => {
     if (String(raw || '').trim() && !value) missed.set(i, (missed.get(i) || 0) + 1);
@@ -144,7 +157,7 @@ export function cardsFromRows(rows, fields = []) {
   };
   const cards = body.map((r) => {
     const tags = tagCols.flatMap((i) => String(r[i] || '').split(/[,;]/)).map((t) => t.trim()).filter(Boolean);
-    const labels = [...new Set(tags)], title = hasHeader ? titleOf(r) : r.filter(Boolean).join(' – ');
+    const labels = [...new Set(tags)], title = line(hasHeader ? titleOf(r) : r.filter(Boolean).join(' – '));
     whole(tagCols[0], labels.length <= 8);
     whole(idx.title ?? 0, title.length <= 300);
     whole(idx.description, get(r, 'description').length <= 2000);
@@ -153,15 +166,15 @@ export function cardsFromRows(rows, fields = []) {
       title: title.slice(0, 300) || T('Ohne Titel'),
       description: get(r, 'description').slice(0, 2000),
       // Mehrere Zuständige stehen beim Export mit Semikolon getrennt
-      ...assigneeFields(assigneesOf({ coAssignees: get(r, 'assignee').split(';').map((n) => ({ name: n.trim() })) })),
-      status: get(r, 'status'),
+      ...assigneeFields(assigneesOf({ coAssignees: line(get(r, 'assignee')).split(';').map((n) => ({ name: n.trim() })) })),
+      status: line(get(r, 'status')),
       ...(start ? { start } : {}),
       due: date(r, 'due'),
       points: read(r, 'points', (s) => pointsOf(s, exported)),
       priority: read(r, 'priority', normPriority),
-      key: get(r, 'key') || undefined,
+      key: line(get(r, 'key')) || undefined,
       tags: labels.slice(0, 8),
-      ...Object.fromEntries(own.map(([field, i]) => [field.id, taking(i, r[i], fieldInput(field, r[i] || '', { toDate: (s) => dateAt(i, s), stored: exported }))]).filter(([, v]) => v)),
+      ...Object.fromEntries(own.map(([field, i]) => [field.id, taking(i, r[i], fieldInput(field, line(r[i]), { toDate: (s) => dateAt(i, s), stored: exported }))]).filter(([, v]) => v)),
     };
   });
   return { cards, missed: [...missed].sort((a, b) => a[0] - b[0]).map(([i, n]) => [rows[0][i].replace(/^\ufeff/, '').trim(), n]) };

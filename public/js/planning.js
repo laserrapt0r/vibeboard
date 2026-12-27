@@ -235,6 +235,7 @@ app.on('openCsvImport', () => {
   if (app.viewOnly) return;
   const ta = h('textarea', { rows: 10, class: 'mono', placeholder: T('Titel;Status;Zuständig;Fällig;Story Points;Priorität\nLogin-Seite bauen;In Arbeit;Alex;2026-11-20;5;Hoch') });
   const file = h('input', { type: 'file', accept: '.csv,.tsv,.txt,text/csv' });
+  let known = ''; // zuletzt aus einer Datei übernommen
   const byStatus = h('input', { type: 'checkbox', checked: true });
   const info = h('p', { class: 'muted small' }), left = h('p', { class: 'small', role: 'status' });
   // Mehrdeutige Daten und Unpassendes in eigenen Feldern bleiben leer. Welche Spalten das trifft, steht schon vor dem Anlegen da.
@@ -248,15 +249,21 @@ app.on('openCsvImport', () => {
   };
   ta.addEventListener('input', update);
   file.addEventListener('change', async () => {
-    if (file.files[0]) ta.value = decodeText(new Uint8Array(await file.files[0].arrayBuffer()));
+    const f = file.files[0], text = f && decodeText(new Uint8Array(await f.arrayBuffer()));
+    if (text === undefined) return;
+    if (ta.value.trim() && ta.value !== known && !(await confirmDialog(T('Text ersetzen?'), T('Die Datei ersetzt den Text, den du eingegeben hast.'), T('Ersetzen')))) return void (file.value = '');
+    ta.value = text;
+    known = ta.value;
     update();
   });
   const form = h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
     const { cards, missed } = cardsFromRows(parseCsv(ta.value), app.session.cardFields);
     if (!cards.length) return toast(T('Keine Karten erkannt'));
+    if (app.viewOnly) return toast(T('Das Bearbeiten ist gerade gesperrt. Deine Eingabe bleibt im Dialog stehen.'), 6000);
     const placed = placeElements(layoutCards(cards, byStatus.checked), { select: true });
-    if (placed) toast(T`${placed.filter((e) => e.type === 'card').length} Karten importiert` + (missed.length ? '. ' + leftOut(missed) : ''), missed.length ? 10000 : undefined);
+    if (!placed) return;
+    toast(T`${placed.filter((e) => e.type === 'card').length} Karten importiert` + (missed.length ? '. ' + leftOut(missed) : ''), missed.length ? 10000 : undefined);
     m.close();
   } },
   h('p', { class: 'muted' }, T('CSV-Datei wählen oder Tabelle einfügen (z. B. aus Excel, Jira oder Azure DevOps). Erkannte Spalten: Titel/Summary, Beschreibung, Zuständig/Assignee, Status, Fällig/Due Date, Story Points, Priorität, Schlüssel/Issue Key, Labels. Ohne Kopfzeile wird jede Zeile zu einer Karte.')),

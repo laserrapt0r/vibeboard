@@ -141,14 +141,18 @@ function quickAdd(id, focus, name, targets, ctx) {
     e.preventDefault();
     const title = input.value.trim();
     // Zurückgekommene Titel stehen nacheinander im Feld
-    if (ctx.drafts.get(id)?.length > 1) ctx.drafts.get(id).shift();
-    else ctx.drafts.delete(id);
+    const taken = () => (ctx.drafts.get(id)?.length > 1 ? ctx.drafts.get(id).shift() : ctx.drafts.delete(id));
     if (title) {
       const { status, ...values } = Object.assign({}, ...targets.map(([dim, key]) => changesFor({}, dim, key, ctx.who)));
       const made = getEl(addCardToColumn(title, status || '', values));
-      if (made) ctx.sent(made.id, id, title);
-      if (made && !ctx.fits(made)) toast(T('Karte angelegt. Der Filter blendet sie gerade aus.'));
-    } else ctx.adding.delete(id);
+      if (!made) return toast(T('Das Bearbeiten ist gerade gesperrt'));
+      taken();
+      ctx.sent(made.id, id, title);
+      if (!ctx.fits(made)) toast(T('Karte angelegt. Der Filter blendet sie gerade aus.'));
+    } else {
+      taken();
+      ctx.adding.delete(id);
+    }
     // Der Fokus bleibt im Feld, so entstehen mehrere Karten hintereinander
     ctx.render();
   } }, input, h('button', { class: 'btn small', type: 'submit' }, T('Anlegen'))) };

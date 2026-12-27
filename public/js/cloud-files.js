@@ -34,9 +34,8 @@ app.on('openCloudFiles', async (at = null) => {
     try {
       const r = await api(`/api/boards/${encodeURIComponent(app.boardId)}/cloud-import`, { method: 'POST', body: { server: now.id, path } });
       if (open()) m.close();
-      if (app.viewOnly) return;
       if (r.kind === 'file') app.emit('fileStored', r, at);
-      else await insertImageFile(new File([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], r.name, { type: 'image/' + r.type }), at);
+      else if (!app.viewOnly) await insertImageFile(new File([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], r.name, { type: 'image/' + r.type }), at);
     } catch (e) {
       if (open()) failed(e);
       else toast(e.message, 6000);

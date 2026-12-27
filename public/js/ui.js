@@ -46,7 +46,7 @@ import { holdContextMenu, dropGesture,
   tableRange, formatCells, tableAction, mergeCells, splitCells, mergedInRange, applyRemoteOp, isLocked, ownNote, stepText, currentEditor, wordStyle, formatWords, markWhole, restyle, toggleModLock, newComment, togglePin, deleteFramesWithContent, holdTool,
   deleteSelection, pasteFromClipboard, canCopyFormat, copyFormat, pasteFormat, hasCopiedFormat, startBrush, stopBrush, tableAggregate,
   setBusy, clearBusy, stageRect, boardColumns, cardToColumn, freeCenter, cardBlockers, closesCycle, setTouchPick,
-  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType, offerLost, refuseEdit
+  rotatableSel, rotateSel, setRotation, toggleFold, hasMindKids, isFolded, revealFolded, importConfig, layerLocked, reviewLocked, canHideSlide, setSlideOff, toolLook, addAndType, offerLost, refuseEdit, createsAtCenter,
 } from './core.js';
 import { columnItems, columnTitle, columnType } from './table-columns.js';
 import { boardCsv, tableCsv, plainText, inOrder } from './text-export.js';
@@ -148,12 +148,14 @@ function buildTools() {
     const [id, rawTitle, key] = t;
     const title = id === 'image' && !filesAllowed() ? T('Bild einfügen') : rawTitle;
     if (app.viewOnly && !['select', 'hand', 'laser', 'zoom'].includes(id) && !(id === 'comment' && app.canComment) && !(id === 'sticky' && app.notesOpen)) continue;
-    const b = iconBtn(id, key ? `${title} (${key})` : title, () => {
+    const b = iconBtn(id, key ? `${title} (${key})` : title, (e) => {
       if (id === 'image') return pickFile();
       if (id === 'template') return openTemplates();
       if (id === 'diagram') return app.emit('openDiagramText');
       if (app.tool === id && hasFlyout(id)) return showFlyout(id, toolAnchor(b));
       setTool(id);
+      // Mit der Tastatur gewählt: Das nächste Enter soll anlegen und nicht wieder den Knopf drücken. Wo ein weiterer Druck die Auswahl öffnet, bleibt der Fokus.
+      if (!e.detail && !hasFlyout(id) && createsAtCenter(id)) document.activeElement?.blur();
     });
     b.dataset.tool = id;
     b.dataset.tip = title;
@@ -384,7 +386,12 @@ function showFlyout(id, anchor) {
       break;
     }
     case 'emoji':
-      content = h('div', {}, h('div', { class: 'pop-title' }, T('Sticker')), h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn' + (!o.dot && o.emoji === em ? ' active' : ''), onclick: () => { o.emoji = em; o.dot = null; done(); } }, em))));
+      content = h('div', {}, h('div', { class: 'pop-title' }, T('Sticker')), h('div', { class: 'emoji-grid' }, EMOJIS.map((em) => h('button', { class: 'emoji-btn' + (!o.dot && o.emoji === em ? ' active' : ''), onclick: (e) => {
+        o.emoji = em;
+        o.dot = null;
+        done();
+        if (!e.detail) document.activeElement?.blur(); // Enter legt den Sticker jetzt an
+      } }, em))));
       break;
   }
   if (id === 'text') content = h('div', {}, h('div', { class: 'pop-title' }, T('Neue Texte')));
@@ -826,7 +833,7 @@ function selectionMenu(anchor, { bar = false, at = null } = {}) {
   if (only === 'frame' && sel.some(canHideSlide)) typed.push({ label: T('Status …'), icon: 'check', items: () => stageItems(sel) });
   if (one && isStartFrame(one) && mayStartView()) typed.push(startFrameItem(one));
   if (free && only === 'card') typed.push({ label: one ? T('Schätzrunde starten') : T`Schätzrunde für ${sel.length} Karten starten`, icon: 'poker', onClick: () => app.emit('startEstimation', sel.map((e) => e.id)) });
-  if (free && only === 'code' && one && app.canCopy) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => navigator.clipboard.writeText(one.text || '').then(() => toast(T('Code kopiert')), () => toast(T('Kopieren nicht möglich'))) });
+  if (free && only === 'code' && one && app.canCopy) typed.push({ label: T('Code kopieren'), icon: 'copy', onClick: () => copyText(one.text || '', T('Code kopiert')) });
   if (free && only === 'table' && one) typed.push(...tableItems(one, anchor));
   if (free && only === 'connector' && one) typed.push(connectorItem(one));
   if (free && only === 'image' && one && app.canCopy) typed.push({ label: T('Bild herunterladen'), icon: 'download', onClick: () => download(imageName(one.name, one.src), one.src) });
@@ -1191,7 +1198,9 @@ app.on('editCard', (id) => {
   const addTyped = () => {
     const name = assignee.value.trim();
     assignee.value = '';
-    if (name) addPerson({ name });
+    // Heißt genau ein Konto des Boards so, ist es gemeint: Sonst stünde dieselbe Person zweimal da
+    const same = known.filter((p) => p.displayName.toLowerCase() === name.toLowerCase());
+    if (name) addPerson(same.length === 1 ? { name: same[0].displayName, id: same[0].id } : { name });
   };
   const showPeople = () => {
     peopleChips.replaceChildren(...people.map((p) => h('span', { class: 'blocker' }, p.name + (p.id === myId() ? T(' (du)') : ''),
@@ -1209,8 +1218,8 @@ app.on('editCard', (id) => {
     known = list.filter((x) => !x.guest);
     showPeople();
   });
-  const due = h('input', { type: 'date', value: el.due || '' });
-  const start = h('input', { type: 'date', value: el.start || '' });
+  const due = h('input', { type: 'date', min: '1900-01-01', max: '2199-12-31', value: el.due || '' });
+  const start = h('input', { type: 'date', min: '1900-01-01', max: '2199-12-31', value: el.start || '' });
   const choices = statusChoices();
   const knownStatus = (v) => choices.find((s) => s.toLowerCase() === v.trim().toLowerCase()) ?? v.trim();
   const status = limitField(h('input', { type: 'text', value: el.status || '', placeholder: T('z. B. In Arbeit'), list: 'status-list', onchange: () => (status.value = knownStatus(status.value)) }), MAX.status);
@@ -1248,15 +1257,19 @@ app.on('editCard', (id) => {
   const peopleChange = () => {
     const before = assigneesOf(el), now = assigneesOf(getEl(id) || el);
     const has = (list, p) => list.some((x) => samePerson(x, p));
-    if (before.length === people.length && before.every((p) => has(people, p))) return {};
+    // Auch die Reihenfolge zählt: Die Karte steht bei der ersten Person
+    if (before.length === people.length && before.every((p, i) => samePerson(people[i], p))) return {};
     const kept = people.filter((p) => !has(before, p) || has(now, p));
     return assigneeFields([...kept, ...now.filter((p) => !has(before, p) && !has(kept, p))].slice(0, MAX_ASSIGNEES));
   };
+  // Einzeilige Felder zeigen Umbrüche nicht an: Unberührtes behält seinen Stand, statt zusammengeklebt zurückzukommen
+  const first = new Map([title, desc, status, key, points].map((f) => [f, f.value]));
+  const typedIn = (f, was, value = f.value) => (f.value === first.get(f) ? was : value);
   // Was im Dialog anders steht als in base
   const changes = (base) => {
     const next = {
-      title: title.value, description: desc.value, due: due.value, start: start.value || undefined, status: knownStatus(status.value), color,
-      key: key.value.trim() || undefined, priority: prio.value || undefined, points: points.value.trim() || undefined,
+      title: typedIn(title, el.title), description: typedIn(desc, el.description), due: due.value, start: start.value || undefined, status: typedIn(status, el.status, knownStatus(status.value)), color,
+      key: typedIn(key, el.key, key.value.trim() || undefined), priority: prio.value || undefined, points: typedIn(points, el.points, points.value.trim() || undefined),
       tags: tags.value.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 8),
       blockedBy: blockers, ...own.values(),
     };
@@ -2531,6 +2544,13 @@ export function copyViaField(text) {
   field.remove();
   back?.focus?.();
   return done;
+}
+
+/** Text kopieren, notfalls auf dem alten Weg, und das Ergebnis melden */
+export async function copyText(text, done = T('Kopiert')) {
+  let ok = false;
+  if (navigator.clipboard?.writeText) ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
+  toast(ok || copyViaField(text) ? done : T('Kopieren nicht möglich'));
 }
 
 async function copyAsText() {

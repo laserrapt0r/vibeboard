@@ -5,7 +5,7 @@ import { app, placeShape, setTool, saveToolOpts, toWorld } from './core.js';
 import { SHAPES, SHAPE_DEFAULTS, shapeGeom, shapeDecor } from './render.js';
 import { SHAPE_PACKS, ICON_GROUPS, visiblePacks, shapeSynonyms } from './shape-catalog.js';
 import { isIconKey, iconReady, iconBody, iconBox, iconMode, iconLabel, iconMotives, setOf, setLoaded, setItems, setGroups, loadSet, forgetSet, onIconsLoaded } from './icons.js';
-import { fetchOwn, manageOwn, ownEnabled, ownSections, ownStamp, searchOwn, uploadOwn } from './own-shapes.js';
+import { fetchOwn, manageOwn, ownEnabled, ownShapeButton, ownSections, ownStamp, searchOwn, uploadOwn } from './own-shapes.js';
 import { closePop, showSidePanel, toggleSidePanel, currentSidePanel } from './ui.js';
 
 const SHAPE_NAMES = new Map(SHAPES);
@@ -357,12 +357,12 @@ const moreWatch = 'IntersectionObserver' in globalThis ? new IntersectionObserve
   for (const s of seen) if (s.isIntersecting) s.target.click();
 }, { rootMargin: '160px' }) : null;
 
-function pagedGrid(keys, label) {
+function pagedGrid(keys, label, make = shapeButton) {
   const grid = h('div', { class: 'shape-grid', role: 'group', 'aria-label': label });
   let shown = 0;
   const more = h('button', { class: 'btn small shape-more', type: 'button', onclick: () => page() }, T('Mehr anzeigen'));
   const page = () => {
-    grid.append(...keys.slice(shown, shown + PAGE).map((k) => shapeButton(k)));
+    grid.append(...keys.slice(shown, shown + PAGE).map((k) => make(k)));
     if (!shown && grid.firstChild) grid.firstChild.tabIndex = 0;
     shown += PAGE;
     moreWatch?.unobserve(more);
@@ -469,8 +469,8 @@ function showResults(q) {
   const icons = searchIcons(q);
   const waiting = sets.filter((s) => !setLoaded(s));
   const parts = [];
-  const own = searchOwn(q, startDrag, wasDragged, () => !manage && searchInput.value.trim() === q && refreshBody());
-  if (own.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Eigene Formen')), h('div', { class: 'shape-grid', role: 'group', 'aria-label': T('Eigene Formen') }, own));
+  const own = searchOwn(q, () => !manage && searchInput.value.trim() === q && refreshBody());
+  if (own.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Eigene Formen')), pagedGrid(own, T('Eigene Formen'), (s) => ownShapeButton(s, startDrag, wasDragged)));
   if (keys.length) parts.push(h('div', { class: 'shape-grid', role: 'group', 'aria-label': T('Suchergebnis') }, keys.map((k) => shapeButton(k))));
   if (icons.length) parts.push(h('div', { class: 'pop-title shape-hits' }, T('Symbole')), pagedGrid(icons, T('Symbole')));
   if (waiting.length) parts.push(iconStatus(waiting));
