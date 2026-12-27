@@ -170,6 +170,52 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const s2 = await view();
   ok(s2.z === s1.z && s2.y !== s1.y, 'Lässt sich auf Verschieben umstellen', s2);
 
+  console.log('=== Rad in Seiten, Leiste und Minikarte');
+  await wheel({ deltaY: 1, deltaMode: 2 });
+  await wait(100);
+  const s3 = await view();
+  ok(s2.y - s3.y > 300, 'Meldet das Rad ganze Seiten, geht es um eine Seite weiter', [s2.y, s3.y]);
+  for (const id of ['ctxbar', 'minimap']) {
+    const before = await view();
+    const stopped = await p.evaluate((id) => {
+      const send = (ctrlKey) => !document.getElementById(id).dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: 640, clientY: 450, deltaY: -100, ctrlKey }));
+      return [send(false), send(true)];
+    }, id);
+    await wait(100);
+    const after = await view();
+    ok(!stopped[0] && stopped[1] && after.z > before.z, `Strg + Rad über #${id} zoomt das Board, nicht die Seite`, [stopped, before.z, after.z]);
+  }
+
+  console.log('=== Kopieren nach dem Schreiben in formatiertem Text');
+  // Firefox meldet Kopieren an das Feld, in dem zuletzt die Schreibmarke stand. Hier nachgestellt: Das Ziel ist das ausgeblendete Feld.
+  const copied = await run((c) => {
+    c.setEl({ id: 'kopie', type: 'sticky', x: 0, y: 0, w: 160, h: 160, text: 'Kopie', fill: '#fff9b1', z: 9 });
+    c.setSelection(['kopie']);
+    const data = new DataTransfer();
+    document.getElementById('rich-editor').dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data }));
+    return data.getData('text/plain');
+  });
+  ok(/Kopie/.test(copied), 'Das gewählte Element wird kopiert', String(copied).slice(0, 80));
+  const focused = await run((c) => {
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
+    const cut = () => {
+      const data = new DataTransfer();
+      document.body.dispatchEvent(new ClipboardEvent('cut', { bubbles: true, cancelable: true, clipboardData: data }));
+      return [data.getData('text/plain').includes('Kopie'), !!c.getEl('kopie')];
+    };
+    const back = Object.assign(document.createElement('div'), { className: 'modal-back' });
+    document.body.append(back);
+    const dialog = cut();
+    back.remove();
+    document.body.append(box);
+    box.focus();
+    const checkbox = cut();
+    box.remove();
+    return { dialog, checkbox };
+  });
+  ok(JSON.stringify(focused.dialog) === '[false,true]', 'Hinter einem offenen Dialog bleibt das Board unberührt', focused);
+  ok(JSON.stringify(focused.checkbox) === '[true,false]', 'Ein Kästchen mit Fokus hält Ausschneiden nicht auf', focused);
+
   console.log('Fehler:', errs.length ? errs.slice(0, 4) : 'keine');
   ok(errs.length === 0, 'keine Browserfehler', errs.slice(0, 3));
   await b.close();

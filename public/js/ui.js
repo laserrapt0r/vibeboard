@@ -2,7 +2,7 @@
 import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks, dialogTexts, copyText, copyViaField } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks, dialogTexts, copyText, copyViaField, composing } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
@@ -1187,7 +1187,7 @@ app.on('editCard', (id) => {
     if (p) addPerson({ name: p.displayName, id: p.id });
   } });
   const assignee = h('input', { type: 'text', placeholder: T('Name eintragen'), maxlength: 200, 'aria-label': T('Name eintragen'), list: 'assignee-list', onkeydown: (e) => {
-    if (e.key !== 'Enter' || !assignee.value.trim()) return;
+    if (e.key !== 'Enter' || composing(e) || !assignee.value.trim()) return;
     e.preventDefault();
     addTyped();
   }, onchange: () => addTyped() });
@@ -1856,7 +1856,7 @@ function renderCommentPop() {
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();
     // Enter bestätigt hier nur die Silbenkomposition (z. B. Japanisch), nicht den Kommentar
-    if (e.isComposing) return;
+    if (composing(e)) return;
     if (mention.onKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -3237,6 +3237,7 @@ export function openSearch() {
   app.on('render', searchWatch);
   const keys = (field, onEnter) => field.addEventListener('keydown', (e) => {
     e.stopPropagation();
+    if (composing(e)) return;
     if (e.key === 'Enter') onEnter(e);
     if (e.key === 'Escape') closeSearch();
   });
@@ -3362,6 +3363,8 @@ window.addEventListener('pointermove', (e) => press && Math.hypot(e.clientX - pr
 window.addEventListener('pointerdown', (e) => e.pointerType === 'touch' && !e.isPrimary && endPress(), true);
 
 stage.addEventListener('contextmenu', (e) => {
+  // Im Text, der gerade geschrieben wird, gilt das Menü des Browsers: Einfügen an der Schreibmarke, Rechtschreibung
+  if (app.editing && !e.released && currentEditor().contains(e.target)) return;
   e.preventDefault();
   if (holdContextMenu(e)) return;
   const g = e.target.closest && e.target.closest('g[data-id]');
@@ -3560,7 +3563,7 @@ function buildTopbar() {
   });
   nameInput.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.key === 'Enter' && !e.isComposing) nameInput.blur();
+    if (e.key === 'Enter' && !composing(e)) nameInput.blur();
   });
   app.on('name', () => {
     nameInput.value = nameInput.defaultValue = app.name;

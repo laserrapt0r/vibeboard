@@ -143,6 +143,16 @@ stage.addEventListener('wheel', (e) => {
   const p = local(e);
   zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.01), p.x, p.y);
 }, { passive: false });
+// Safari am Mac: Aufziehen auf dem Trackpad kommt als eigenes Ereignis, nicht als Rad mit Strg
+let gestureScale = 1;
+for (const type of ['gesturestart', 'gesturechange']) {
+  stage.addEventListener(type, (e) => {
+    e.preventDefault();
+    const p = local(e), f = type === 'gesturestart' ? 1 : e.scale / gestureScale;
+    gestureScale = type === 'gesturestart' ? 1 : e.scale;
+    if (!pointers.size && f !== 1) zoom(f, p.x, p.y);
+  }, { passive: false });
+}
 stage.addEventListener('keydown', (e) => {
   const step = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
   if (step) pan(...step);

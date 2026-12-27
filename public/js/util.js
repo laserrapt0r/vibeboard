@@ -34,6 +34,12 @@ export function uid() {
   return `g${id}${tail}`;
 }
 
+/**
+ * Gehört der Tastendruck zu einer laufenden Silbenkomposition (etwa Japanisch)? Safari beendet sie schon vor dem Enter, das sie bestätigt;
+ * dort verrät es nur noch der Tastencode 229.
+ */
+export const composing = (e) => e.isComposing || e.keyCode === 229;
+
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // Schriftgröße in Pixeln. Ältere Boards können größere Werte enthalten, der Server lässt keine mehr durch (MAX_FONT_SIZE in lib/sanitize.js).
@@ -948,7 +954,7 @@ export function toast(msg, ms = 2200, action) {
   toastTimer = setTimeout(() => t.classList.remove('show', 'with-action'), ms);
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 const visibleIn = (root) => [...root.querySelectorAll(FOCUSABLE)].filter((el) => el.getClientRects().length);
 let dialogCount = 0;
 

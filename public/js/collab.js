@@ -2,7 +2,7 @@
 import { T } from './i18n.js';
 import { applyPatch, equal, idOf } from './merge.js';
 import { textKey } from './text-sync.js';
-import { existing, h, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, sessionOver, otherUser, forgetBoards } from './util.js';
+import { existing, h, composing, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, sessionOver, otherUser, forgetBoards } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
   loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
@@ -18,7 +18,7 @@ import { voteTable, DELIM } from './text-export.js';
 import { toCsv } from './csv.js';
 import { download, safeName } from './exporter.js';
 import { mayReadNotes, openPresenter, presenterOpen, showNotes, closePresenter } from './speaker-notes.js';
-import { playMusic, muteMusic, musicMuted, boardSound } from './sounds.js';
+import { audio, playMusic, muteMusic, musicMuted, boardSound } from './sounds.js';
 import { incognito, setIncognito } from './incognito.js';
 import { pickArea, setSpotlight, localSpotlight } from './spotlight.js';
 import { nextApproval, tally, votable } from './vote-rules.js';
@@ -182,7 +182,7 @@ function openCursorChat() {
   input.addEventListener('input', () => sendChat(input.value.slice(0, 120)));
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();
-    if (e.isComposing) return;
+    if (composing(e)) return;
     if (e.key === 'Escape') close(true);
     else if (e.key === 'Enter') {
       app.sync.signal('chat', { text: input.value.slice(0, 120) });
@@ -457,7 +457,13 @@ function fmt(ms) {
 
 function beep() {
   try {
-    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const ac = audio();
+    if (!ac) return;
+    // Vor der ersten Eingabe auf der Seite schweigt der Browser: Dann entfällt der Ton, statt erst beim nächsten Klick zu kommen
+    if (ac.state !== 'running') {
+      const late = Date.now() + 2000;
+      return void ac.resume().then(() => Date.now() < late && ac.state === 'running' && beep(), () => {});
+    }
     [0, 0.25, 0.5].forEach((d) => {
       const o = ac.createOscillator(), g = ac.createGain();
       o.frequency.value = 880;

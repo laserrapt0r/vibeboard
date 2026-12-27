@@ -11,6 +11,7 @@
 - **Akzeptanzkriterien:**
   - Aktuelle Versionen von Chrome/Edge, Firefox und Safari.
   - Bedienbar mit Maus, Trackpad und Touch; auf Smartphones ohne waagerechtes Scrollen der Seiten (Werkzeugleiste unten, angepasste Panels).
+  - Geändert in 4.56.10: Enter, das eine Silbenkomposition bestätigt (zum Beispiel Japanisch), schickt auch in Safari nichts ab.
 
 ### REQ-NFR-003 Leistung
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt

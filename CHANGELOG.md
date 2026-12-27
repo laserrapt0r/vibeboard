@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.10] – 2026-12-27
+
+Ergebnis einer Prüfung mit echter Bedienung in Firefox. Die Korrekturen für Safari sind nach dessen Dokumentation umgesetzt, dort aber nicht ausprobiert.
+
+### Behoben
+- **Firefox:** Kopieren, Ausschneiden und Einfügen auf dem Board gehen auch, nachdem in formatiertem Text oder in den Board-Notizen geschrieben wurde.
+- **Firefox:** „PDF drucken (Text markierbar)“ druckt nach jeder Folie keine leere Seite mehr.
+- **Firefox:** Alt während des Ziehens öffnet nicht mehr die Menüleiste. Strg + Klick auf einen Link in Dokumenten und Notizen trifft auch dann, wenn vorher etwas markiert war.
+- **Schreiben:** Ein Rechtsklick in den Text, der gerade geschrieben wird, öffnet das Menü des Browsers. Bisher kam das Menü der leeren Fläche, danach nahm das Feld keine Eingaben mehr an.
+- **Listen:** Nach Strg+Z ist nicht mehr die ganze Liste markiert; der nächste Buchstabe hätte sie überschrieben.
+- **Zoomen:** Strg + Mausrad vergrößert nicht mehr die ganze Seite, wenn dabei die Leiste am Element oder die Minikarte unter den Zeiger gerät.
+- **Dokumente und Board-Notizen:** Tab im Dokument bleibt im Dialog, und im Link-Dialog ist die vorgeschlagene Adresse markiert.
+- **Übersicht:** „Neues Board“ wird in niedrigen Fenstern nicht mehr zusammengedrückt.
+- **Safari:** Aufziehen auf dem Trackpad zoomt das Board. Enter zum Bestätigen einer Silbenkomposition schickt nichts mehr ab. Töne spielen auch nach einer Unterbrechung, und große Logos werden verkleinert statt abgelehnt.
+- **Handys und Tablets:** Dialoge ragen nicht mehr hinter die Adressleiste des Browsers.
+
 ## [4.56.9] – 2026-12-27
 
 ### Behoben

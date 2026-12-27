@@ -3,7 +3,7 @@
 // Browser dessen Text und überträgt die eigenen Schritte darauf (note-state.js). Vom neuen Stand erfährt er über docRev am Element.
 // Aufbau des Textes: doc-format.js. Beim Lesen entstehen nur eigene Knoten, fremdes HTML gibt es nirgends.
 import { T, LOCALE } from './i18n.js';
-import { h, api, modal, toast, confirmDialog, ICONS, idleHooks } from './util.js';
+import { h, composing, api, modal, toast, confirmDialog, ICONS, idleHooks } from './util.js';
 import { app, getEl, act, updateEl, makeElement, isLocked, textOpen, offerLost } from './core.js';
 import { placeElements } from './ui.js';
 import { setupRichField, runStyle, EditHistory } from './rich-field.js';
@@ -490,7 +490,7 @@ class DocView {
     field.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' || e.key === 'Tab') return; // Schließen und Weitergehen wie in jedem Dialog
       e.stopPropagation();
-      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && field.selectionStart === field.selectionEnd) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !composing(e) && field.selectionStart === field.selectionEnd) {
         const ops = DocFormat.enter(this.s.note.cur.text, field.selectionStart);
         if (!ops) return;
         e.preventDefault();
@@ -604,6 +604,7 @@ class DocView {
     } },
     h('label', {}, T('Adresse (leer lassen zum Entfernen)'), address),
     h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => dialog.close() }, T('Abbrechen')), h('button', { type: 'submit', class: 'btn primary' }, T('OK')))), { onClose: () => this.field?.focus({ preventScroll: true }) });
+    address.select();
   }
 
   askMarkdown() {

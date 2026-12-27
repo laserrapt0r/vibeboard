@@ -59,9 +59,9 @@ export function setupRichField(field) {
   const readSelection = () => {
     const s = document.getSelection();
     if (!s.rangeCount) return;
-    const r = s.getRangeAt(0);
-    if (!field.contains(r.startContainer) || !field.contains(r.endContainer)) return;
-    sel = [offsetOf(r.startContainer, r.startOffset), offsetOf(r.endContainer, r.endOffset)];
+    // Anker und Fokus statt des ersten Bereichs: Firefox hält mit Strg mehrere Bereiche, es gilt der zuletzt gesetzte
+    if (!field.contains(s.anchorNode) || !field.contains(s.focusNode)) return;
+    sel = [offsetOf(s.anchorNode, s.anchorOffset), offsetOf(s.focusNode, s.focusOffset)].sort((a, b) => a - b);
   };
 
   const showSelection = () => {
@@ -204,6 +204,9 @@ export function setupRichField(field) {
   });
 
   const copy = (e) => {
+    // Firefox meldet Kopieren und Ausschneiden auch dem verlassenen Feld, solange die Schreibmarke darin steht. In einem Dialog
+    // bleibt die Markierung gemeint, auch wenn ein Knopf den Fokus hat.
+    if (document.activeElement !== field && !field.closest('.modal-back')) return false;
     readSelection();
     if (sel[0] === sel[1]) return false;
     e.preventDefault();

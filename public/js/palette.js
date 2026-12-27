@@ -1,7 +1,7 @@
 // Befehlspalette (Strg+K): alles Erreichbare per Suche. Sichtbare Schaltflächen werden zur Laufzeit eingesammelt, statt eine zweite
 // Liste zu pflegen: So gelten Rechte, Sprache und aktive Auswahl von selbst, und neue Funktionen erscheinen ohne Zutun.
 import { T } from './i18n.js';
-import { h, modal, loadPref, savePref, ICONS } from './util.js';
+import { h, composing, modal, loadPref, savePref, ICONS } from './util.js';
 import {
   app, getEl, bounds, fitTo, frames, setSelection, saveSettings, applyView, revealFolded,
 } from './core.js';
@@ -204,6 +204,7 @@ function open() {
   };
   input.addEventListener('input', refresh);
   input.addEventListener('keydown', (e) => {
+    if (composing(e)) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!items.length) return;

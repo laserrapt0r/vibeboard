@@ -160,6 +160,14 @@ const els = (p) =>
     'Format einfügen erscheint nach dem Kopieren',
   );
   await p.keyboard.press('Escape');
+
+  console.log('=== Rechtsklick in den Text, der gerade geschrieben wird');
+  await p.evaluate(async () => (await import('/js/core.js')).startEdit('n1', { selectAll: false }));
+  await p.mouse.click(q.x, q.y, { button: 'right' });
+  await wait(250);
+  const writing = await p.evaluate(async () => [!!(await import('/js/core.js')).app.editing, document.querySelectorAll('.context-menu').length, document.activeElement.id]);
+  ok(writing[0] && writing[1] === 0 && /editor/.test(writing[2]), 'Es gilt das Menü des Browsers, die Eingabe geht weiter', writing);
+  await p.keyboard.press('Escape');
   ok(errs.length === 0, 'keine Browserfehler', errs.slice(0, 4));
   await b.close();
   console.log('Fehlschläge:', f);

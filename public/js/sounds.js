@@ -4,16 +4,17 @@ import { loadPref, savePref } from './util.js';
 import { app } from './core.js';
 
 let ctx = null;
-function audio() {
+export function audio() {
   try {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
     return ctx;
   } catch {
     return null; // Kein Ton auf diesem Gerät: Alles andere läuft weiter
   }
 }
-for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => ctx?.state === 'suspended' && ctx.resume().catch(() => {}), { passive: true, capture: true });
+// pointerup: Beim Antippen zählt erst das Loslassen als Eingabe. Safari kennt außer „suspended“ auch „interrupted“, etwa nach einem Anruf.
+for (const ev of ['pointerdown', 'pointerup', 'keydown']) document.addEventListener(ev, () => ctx && ctx.state !== 'running' && ctx.resume().catch(() => {}), { passive: true, capture: true });
 
 /* ---------------- Musik zum Timer ---------------- */
 

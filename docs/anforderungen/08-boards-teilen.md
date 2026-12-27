@@ -474,6 +474,7 @@
   - Geändert in 4.55.5: Was wegen einer Bearbeitungssperre nicht gespeichert werden konnte, geht mit ihrem Ende von selbst hinaus. Vor dem Schließen der Seite fragt der Browser auch während der Sperre nach.
   - Geändert in 4.56.5: Endet eine Bearbeitungssperre, lässt sich ein offenes Panel ohne Neuöffnen wieder bearbeiten.
   - Geändert in 4.56.8: Schreiben andere davor, bleibt die Markierung auch ohne Fokus auf denselben Wörtern. Hat sich der Text geändert, während der Link-Dialog offen war, bittet eine Meldung um eine neue Markierung.
+  - Geändert in 4.56.10: Im Link-Dialog ist die vorgeschlagene Adresse markiert. Strg + Klick öffnet den angeklickten Link auch dann, wenn vorher etwas anderes markiert war.
 
 ### REQ-BOARD-036 Arbeitsbereiche
 - **Seit:** 4.52.0 · **Priorität:** Soll · **Status:** umgesetzt

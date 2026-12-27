@@ -3,7 +3,7 @@ import { T, LOCALE, guestName } from './i18n.js';
 import { isIconKey, iconDefaults, onIconsLoaded, setOf } from './icons.js';
 import {
   SVGNS, uid, clamp, clone, wrap, rectsIntersect, rectContains, unionRect, loadPref, savePref,
-  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT, hasRoom, limitField, tellMax, modal, h, textBeforeImage, onceDialog, copyText,
+  debounce, throttle, toast, confirmDialog, contrastText, contrastRatio, luminance, inkOn, titleInkOn, gridOn, boardBackground, blend, STICKY_COLORS, api, columnName, fontPx, MAX_FONT_SIZE, listItem, BULLETS, LIST_INDENT, MAX_LIST_LEVEL, colorName, fontOf, fontStack, MAX_ALT, hasRoom, composing, limitField, tellMax, modal, h, textBeforeImage, onceDialog, copyText,
 } from './util.js';
 import { readImage, isImageFile } from './image-read.js';
 import { JumpBook } from './line-jumps.js';
@@ -2371,9 +2371,11 @@ function showEditedText(ed, el, value) {
   setEl(autoHeight(withRuns({ ...el, [ed.field]: value }, ed.field, ed.session.runs)));
 }
 
-onEditor('input', () => {
+onEditor('input', (e) => {
   const ed = app.editing;
   if (!ed) return;
+  // Rückgängig markiert, was replaceLines ersetzt hat, also die ganze Liste. Der nächste Buchstabe würde sie überschreiben.
+  if (ed.replaced && /^history/.test(e.inputType) && editor === plainEditor) editor.setSelectionRange(editor.selectionEnd, editor.selectionEnd);
   const el = getEl(ed.id);
   if (!el || !cellValid(el, ed.cell)) return abortEdit();
   ed.dirty = true;
@@ -2784,7 +2786,10 @@ function replaceLines(a, b, lines, sel) {
     return;
   }
   if (before.slice(a, b) !== text) {
-    if (editor === plainEditor) document.execCommand('insertText', false, text);
+    if (editor === plainEditor) {
+      ed.replaced = true;
+      document.execCommand('insertText', false, text);
+    }
     // Fällt execCommand aus (ältere Browser; manche tun bei leerem Text nichts), geht es ohne Rückgängig im Textfeld.
     // Maßgeblich ist der Inhalt, nicht der Rückgabewert: Sonst würde im Zweifel zweimal ersetzt.
     if (editor.value === before) {
@@ -2868,7 +2873,7 @@ function listKey(e, ed) {
 onEditor('keydown', (e) => {
   e.stopPropagation();
   // Enter und Esc bestätigen hier nur die Silbenkomposition, nicht die Eingabe
-  if (e.isComposing) return;
+  if (composing(e)) return;
   const ed = app.editing;
   if (!ed) return;
   // Neue Mindmap-Knoten und Tab-Notizen: Leer weiterzugehen ergäbe nur eine Kette leerer Objekte
@@ -5430,25 +5435,43 @@ function fromTrackpad(e) {
   return now < trackpadUntil;
 }
 
-stage.addEventListener('wheel', (e) => {
+// Safari am Mac meldet das Aufziehen auf dem Trackpad mit eigenen Ereignissen und vergrößert sonst die ganze Seite. Auf Touchgeräten
+// kommen sie zusätzlich zu den Fingern, dort gilt die Geste mit zwei Fingern.
+let gestureZoom = 1;
+for (const type of ['gesturestart', 'gesturechange']) {
+  stage.addEventListener(type, (e) => {
+    e.preventDefault();
+    if (type === 'gesturestart') gestureZoom = app.view.z;
+    else if (!pointers.size) zoomAt(e.clientX, e.clientY, gestureZoom * e.scale);
+    if (app.editing) layoutEditor();
+  }, { passive: false });
+}
+
+function onWheel(e) {
   e.preventDefault();
   if (app.editing) layoutEditor();
+  // Das Rad meldet Pixel, Zeilen oder, je nach Einstellung des Systems, ganze Seiten
+  const unit = [1, 20, stage.clientHeight][e.deltaMode] || 1;
   if (e.ctrlKey || e.metaKey || (!e.shiftKey && !fromTrackpad(e) && !app.settings.wheelPan)) {
     navigationHint();
-    const f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0022));
+    const f = Math.exp(-(e.deltaMode === 2 ? Math.sign(e.deltaY) * 0.3 : e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0022)));
     zoomAt(e.clientX, e.clientY, app.view.z * f);
   } else {
-    app.view.x -= e.deltaX * (e.deltaMode === 1 ? 20 : 1);
-    app.view.y -= e.deltaY * (e.deltaMode === 1 ? 20 : 1);
+    app.view.x -= e.deltaX * unit;
+    app.view.y -= e.deltaY * unit;
     if (e.shiftKey && !e.deltaX) {
       // Umschalt + Mausrad = horizontal verschieben
-      app.view.y += e.deltaY * (e.deltaMode === 1 ? 20 : 1);
-      app.view.x -= e.deltaY * (e.deltaMode === 1 ? 20 : 1);
+      app.view.y += e.deltaY * unit;
+      app.view.x -= e.deltaY * unit;
     }
     applyView();
   }
   if (app.editing) layoutEditor();
-}, { passive: false });
+}
+stage.addEventListener('wheel', onWheel, { passive: false });
+// Beim Vergrößern gerät die Leiste am Element unter den Zeiger, die Minikarte liegt ohnehin auf der Fläche: Auch dort zoomt Strg + Mausrad
+// das Board. Sonst vergrößerte der Browser mittendrin die ganze Seite.
+for (const id of ['#ctxbar', '#minimap']) $(id).addEventListener('wheel', (e) => (e.ctrlKey || e.metaKey) && onWheel(e), { passive: false });
 
 app.on('view', () => app.editing && layoutEditor());
 
@@ -6407,6 +6430,15 @@ function isTyping(e) {
   const t = e.target;
   return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) && t !== editor;
 }
+// Bei Kopieren, Ausschneiden und Einfügen zählt der Fokus, nicht das Ziel: Firefox meldet sie an das Feld, in dem zuletzt die
+// Schreibmarke stand, auch wenn es längst verlassen oder ausgeblendet ist.
+// Kästchen, Regler und Farbfelder nehmen keinen Text. In einem Dialog gehört die Zwischenablage immer ihm, nie dem Board dahinter.
+const NO_TEXT = new Set(['checkbox', 'radio', 'range', 'color', 'button', 'submit', 'file']);
+function typingNow() {
+  const t = document.activeElement;
+  if (document.querySelector('.modal-back')) return true;
+  return isTyping({ target: t }) && t.tagName !== 'SELECT' && !(t.tagName === 'INPUT' && NO_TEXT.has(t.type));
+}
 
 // Steht der Fokus in einem Bereich mit eigenem Bildlauf (Chatverlauf, Listen in Panels und Menüs)? Dort blättern Bild↑ und Bild↓.
 function inScroller(t) {
@@ -6625,7 +6657,10 @@ window.addEventListener('keydown', (e) => {
     } else if (e.key === 'Enter' && app.sel.size === 1 && ['doc', 'synced'].includes(selectedEls()[0]?.type)) {
       e.preventDefault();
       startEdit(selectedEls()[0].id);
-    } else if (key === 'v' || key === 'h' || key === 'x' || key === 'z' || (key === 'c' && app.canComment)) setTool(TOOL_KEYS[key]);
+    } else if (key === 'v' || key === 'h' || key === 'x' || key === 'z' || (key === 'c' && app.canComment)) {
+      e.preventDefault();
+      setTool(TOOL_KEYS[key]);
+    }
     else if (TOOL_KEYS[key] || key === 'r' || key === 'o') explainReadOnly();
     return;
   }
@@ -6711,6 +6746,8 @@ window.addEventListener('keydown', (e) => {
     else startEdit(one.id, { selectAll: false });
     return;
   }
+  // Sonst öffnet Firefox zusätzlich seine Suche, wenn sie auf „beim Tippen suchen“ steht
+  if (key === 'r' || key === 'o' || (TOOL_KEYS[key] && !e.altKey)) e.preventDefault();
   if (key === 'r' || key === 'o') {
     app.toolOpts.shape = key === 'r' ? 'rect' : 'ellipse';
     if (e.shiftKey) holdTool('shape');
@@ -6720,6 +6757,18 @@ window.addEventListener('keydown', (e) => {
   if (TOOL_KEYS[key] && e.shiftKey && !e.altKey && HOLDABLE.has(TOOL_KEYS[key])) holdTool(TOOL_KEYS[key]);
   else if (TOOL_KEYS[key] && !e.altKey) setTool(TOOL_KEYS[key]);
 });
+
+// Alt erst während des Ziehens gedrückt (Größe von der Mitte aus): Firefox schaltet beim Loslassen sonst seine Menüleiste ein
+let altWhileDragging = false;
+for (const type of ['keydown', 'keyup']) {
+  window.addEventListener(type, (e) => {
+    if (e.key !== 'Alt') return;
+    if (type === 'keydown' && drag) altWhileDragging = true;
+    if (altWhileDragging) e.preventDefault();
+    if (type === 'keyup') altWhileDragging = false;
+  }, true);
+}
+window.addEventListener('blur', () => (altWhileDragging = false)); // Alt+Tab: Das Loslassen kommt hier nicht an
 
 // Leertaste losgelassen, während ein anderes Fenster aktiv war
 window.addEventListener('blur', () => {
@@ -6841,7 +6890,7 @@ function pasteCells(cl, raw, text) {
 }
 
 document.addEventListener('copy', (e) => {
-  if (isTyping(e) || app.editing || !app.sel.size) return;
+  if (typingNow() || app.editing || !app.sel.size) return;
   const cl = cellClip();
   if (cl) return writeCells(e, cl);
   e.preventDefault();
@@ -6849,7 +6898,7 @@ document.addEventListener('copy', (e) => {
 });
 
 document.addEventListener('cut', (e) => {
-  if (isTyping(e) || app.editing || !app.sel.size || app.viewOnly) return;
+  if (typingNow() || app.editing || !app.sel.size || app.viewOnly) return;
   const cl = cellClip();
   if (cl) {
     writeCells(e, cl);
@@ -6886,11 +6935,11 @@ for (const type of ['mousedown', 'mouseup', 'auxclick']) {
 }
 
 document.addEventListener('paste', (e) => {
-  if (Date.now() - lastMiddleClick < 1000 && (middleOnStage || !isTyping(e))) {
+  if (Date.now() - lastMiddleClick < 1000 && (middleOnStage || !isTyping(e) || !typingNow())) {
     e.preventDefault();
     return;
   }
-  if (isTyping(e) || app.editing || app.viewOnly) return;
+  if (typingNow() || app.editing || app.viewOnly) return;
   const files = textBeforeImage(e.clipboardData, !!cellClip()) ? [] : [...(e.clipboardData.files || [])].filter(isImageFile);
   if (files.length) {
     e.preventDefault();

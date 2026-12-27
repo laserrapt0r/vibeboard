@@ -230,8 +230,8 @@ export async function printFrames(list, rawTitle) {
   const pages = list.map(({ elements, bounds, padding, look, board }) => svgString(elements, { bounds, padding, look, board }));
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><style>
     @page { size: landscape; margin: 10mm; }
-    body { margin: 0; }
-    .p { page-break-after: always; display: flex; align-items: center; justify-content: center; height: 95vh; }
+    html, body { height: 100%; margin: 0; }
+    .p { page-break-after: always; display: flex; align-items: center; justify-content: center; height: 100%; }
     .p:last-child { page-break-after: auto; }
     svg { max-width: 100%; max-height: 100%; width: auto; height: auto; }
   </style></head><body>${pages.map((p) => `<div class="p">${p}</div>`).join('')}</body></html>`;

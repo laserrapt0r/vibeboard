@@ -673,6 +673,7 @@
   - Die Suche über alle Boards findet den ganzen Text, die Suche im geöffneten Board Titel und Anfang.
   - Nicht vorgesehen sind Tabellen, Bilder und Farben im Dokument, Schreibmarken anderer Personen, Kommentare an Textstellen und Benachrichtigungen durch @Name.
   - Geändert in 4.56.8: Wird ein Dokument gelöscht und zurückgeholt, während jemand schreibt, geht das Schreiben weiter. Bleibt es gelöscht, wird der ungespeicherte Text zum Kopieren angeboten, auch wenn das Dokument schon geschlossen war. Schreiben andere davor, bleibt die Markierung auch bei offenem Dialog auf denselben Wörtern. Nach einer Sperre geht das Schreiben an derselben Stelle weiter.
+  - Geändert in 4.56.10: Tab im Text führt zum nächsten Knopf und verlässt den Dialog nicht. Im Link-Dialog ist die vorgeschlagene Adresse markiert.
 
 ### REQ-ELEM-051 Synchronisierte Kopien
 - **Seit:** 4.53.0 · **Priorität:** Soll · **Status:** umgesetzt
