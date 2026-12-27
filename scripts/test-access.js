@@ -2333,6 +2333,43 @@ async function copyPolicy(people) {
   await owner.json('DELETE', url);
 }
 
+// Import in Formenpakete: Prüfen und Vorschau nur für die Administration, sie speichern nichts. Ersetzen behält die Nummer.
+async function packImport(people) {
+  const { admin, owner, anon } = people, API = '/api/admin/shape-packs';
+  const svg = (fill, id = 'a') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="${id}"><stop offset="0" stop-color="${fill}"/></linearGradient></defs><rect width="10" height="10" fill="url(#${id})"/></svg>`;
+  const pack = (await admin.json('POST', API, { name: 'Mit Vorschau' })).id, url = `${API}/${pack}/icons`;
+  const icons = async () => (await admin.json('GET', `/api/shape-packs/${pack}`)).icons;
+  const { added } = await admin.json('POST', url, { icons: [{ name: 'Rot', group: 'Eins', svg: svg('#ff0000') }, { name: 'Blau', svg: svg('#0000ff') }] });
+  check(added.length === 2, 'Formenpaket: Gegenprobe, Symbole nicht angelegt');
+  const look = await admin.json('POST', `${API}/preview`, { icons: [{ name: 'x', svg: svg('#ff0000', 'anders') }, { name: 'y', svg: svg('#00ff00') }, { name: 'z', svg: 'nichts' }] });
+  check(look.items.length === 3 && look.items[0].same.some((s) => s.pack === pack && s.n === added[0].key.split('-')[2]), `Vorschau: gleiche Zeichnung nicht erkannt → ${JSON.stringify(look.items[0].same)}`);
+  check(look.items[1].drawing && look.items[1].same.length === 0 && look.items[1].print !== look.items[0].print && look.items[2].reason, 'Vorschau: neue Zeichnung oder Ablehnung falsch');
+  check((await icons()).length === 2, 'Vorschau speichert Symbole');
+  const done = await admin.json('POST', url, { icons: [{ name: 'Grün', group: 'Zwei', tags: 'farbe', svg: svg('#00ff00'), replace: added[0].key.split('-')[2] }, { name: 'Weg', svg: svg('#111111'), replace: 'zzz' }, { name: 'Unsinn', svg: svg('#222222'), replace: { n: 1 } }, { name: 'Neu', svg: svg('#333333') }] });
+  const now = await icons(), green = now.find((i) => i[2] === 'Grün');
+  check(done.replaced.length === 1 && done.added.length === 1 && done.rejected.length === 2 && now.length === 3, `Ersetzen: ${JSON.stringify(done)}`);
+  check(green && `cu-${pack}-${green[0]}` === added[0].key && JSON.stringify(green).includes('#00ff00') && green[3] === 'farbe' && !now.some((i) => i[2] === 'Rot'), `Ersetzen ändert die Nummer oder das Falsche: ${JSON.stringify(green)}`);
+  const other = (await admin.json('POST', API, { name: 'Anderes' })).id;
+  check((await admin.json('POST', `${API}/${other}/icons`, { icons: [{ name: 'Fremd', svg: svg('#444444'), replace: green[0] }] })).rejected.length === 1 && JSON.stringify(await icons()) === JSON.stringify(now), 'Ersetzen greift in ein anderes Paket');
+  // Dieselbe Portion noch einmal, nacheinander und zugleich: gespeichert wird sie einmal
+  const again = { once: 'ab'.repeat(12), icons: [{ name: 'Einmal', svg: svg('#555555') }] };
+  const runs = [await admin.json('POST', `${API}/${other}/icons`, again), ...(await Promise.all([1, 2].map(() => admin.json('POST', `${API}/${other}/icons`, again))))];
+  const fresh = await Promise.all([1, 2].map(() => admin.json('POST', `${API}/${other}/icons`, { once: 'cd'.repeat(12), icons: [{ name: 'Zugleich', svg: svg('#666666') }] })));
+  check(fresh[0].added[0].key === fresh[1].added[0].key, 'Zwei gleichzeitige Aufrufe mit derselben Kennung speichern doppelt');
+  check(runs.every((r) => r.added[0]?.key === runs[0].added[0].key) && (await admin.json('GET', `/api/shape-packs/${other}`)).icons.length === 2, 'Wiederholte Portion wird doppelt gespeichert');
+  // Zeichen, die JSON in der Datenbank nicht kennt, dürfen eine Portion nicht aufhalten
+  const odd = [['Null', 'a&#0;b'], ['Halb', 'a&#xD83D;b'], ['Lang', 'a'.repeat(199) + '😀']].map(([name, t]) => ({ name, group: 'g'.repeat(59) + '😀', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><text x="1" y="5">${t}</text></svg>` }));
+  check((await admin.json('POST', `${API}/preview`, { icons: odd })).items.every((i) => i.drawing) && (await admin.json('POST', `${API}/${other}/icons`, { icons: odd })).added.length === 3, 'Zeichnung mit ungültigen Zeichen hält die Portion auf');
+  const zip = Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), Buffer.alloc(60)]);
+  check((await sendRaw(admin, `${API}/scan`, zip)).status === 200 && (await sendRaw(admin, `${API}/scan`, Buffer.from('MZ' + 'x'.repeat(60)))).status === 422, 'Prüfen einer Schablone: Dateityp');
+  for (const [p, code] of [[owner, 403], [anon, 401]]) {
+    check((await sendRaw(p, `${API}/scan`, zip)).status === code, 'Prüfen einer Schablone ohne Administration');
+    check((await p.call('POST', `${API}/preview`, { icons: [{ name: 'x', svg: svg('#ff0000') }] })).status === code, 'Vorschau ohne Administration');
+    check((await p.call('POST', url, { icons: [{ name: 'x', svg: svg('#ff0000'), replace: green[0] }] })).status === code, 'Ersetzen ohne Administration');
+  }
+  for (const id of [pack, other]) await admin.json('DELETE', `${API}/${id}`);
+}
+
 // Suche in Board-Inhalten: nur Boards mit Zugriff, nichts Privates und nichts aus verborgenen Bereichen, auch nicht in der Trefferzahl
 async function contentSearch(people, ids) {
   const { admin, owner, editor, viewer, stranger, anon } = people;
@@ -5999,6 +6036,7 @@ async function main() {
     await hands(people, ids);
     await organize(people, ids);
     await commentExtras(people);
+    await packImport(people);
     await contentSearch(people, ids);
     await restoreDeleted(people);
     await boardFollows(people);

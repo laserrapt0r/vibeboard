@@ -63,15 +63,17 @@ function gcpEntry(dirs, base) {
   return { name: pretty(name), group: { Unique: 'Products', Product: 'Products', Category: 'Categories' }[kind] || kind };
 }
 
+// Größe am Ende eines Namens. Andere Zahlen gehören zum Namen: „Switch 2960“ und „Switch 3750“ sind zwei Geräte.
+const SIZE_END = /[-_ ]?@\dx$|[-_ ]?\d{2,4}px$|[-_ ](16|20|24|32|40|48|64|72|80|96|128|256|512|1024)$/i;
 function genericEntry(dirs, base) {
-  const name = pretty(base.replace(/[-_ ]?(@\dx|\d{2,4}(px)?)$/i, '').replace(/[-_](color|colour|rgb|light|dark|mono)$/i, '').replace(/[-_ ]?(@\dx|\d{2,4}(px)?)$/i, '')) || pretty(base);
+  const name = pretty(base.replace(SIZE_END, '').replace(/[-_](color|colour|rgb|light|dark|mono)$/i, '').replace(SIZE_END, '')) || pretty(base);
   const named = dirs.filter((d) => !SIZE_DIR.test(d));
   return { name, group: named.length ? pretty(named[named.length - 1]) : '' };
 }
 
 /**
  * paths: Pfade im Archiv (oder Dateinamen bei einzeln gewählten Dateien). archive: Dateiname für den Vorschlag.
- * Liefert { vendor, name, source, items: [{ path, name, group }], skipped }.
+ * Liefert { vendor, name, source, items: [{ path, name, group }], skipped, variants }. variants: weitere Größen und Farben derselben Symbole, die entfallen.
  */
 export function planImport(paths, archive = '') {
   const svgs = paths.filter((p) => /\.svg$/i.test(p) && !/(^|\/)__MACOSX\//.test(p) && !/(^|\/)\./.test(p));
@@ -96,5 +98,5 @@ export function planImport(paths, archive = '') {
   const items = [...best.values()].sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name)).map(({ path, name, group }) => ({ path, name, group }));
   const v = VENDORS[vendor];
   const fallback = pretty(String(archive).replace(/\.zip$/i, '').replace(/[_-]?\d{6,}.*$/, '')).slice(0, 80);
-  return { vendor, name: v?.name || fallback, source: v?.source || '', items, skipped: paths.length - svgs.length };
+  return { vendor, name: v?.name || fallback, source: v?.source || '', items, skipped: paths.length - svgs.length, variants: svgs.length - items.length };
 }

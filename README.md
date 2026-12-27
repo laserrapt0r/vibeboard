@@ -117,7 +117,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **All shapes panel:** Search shapes by name or synonym, even with a typo, jump straight to a category from the search, drag them onto the board, and choose your packs under "Manage shapes". Admins set which packs are available.
 - **General icons:** About 4,800 line icons from [Tabler Icons](https://tabler.io/icons) (MIT) as a pack in the panel, sorted into groups such as arrows and navigation, communication, people, files and weather. Search finds shapes and icons together, in German and English, and for common motifs also in Spanish and French. Icons have a line color, a line width and a label, and connectors dock to them. The data loads only when needed, so normal boards do not start slower.
 - **IT and engineering symbols:** Kubernetes (the official icon set, Apache-2.0), Affinity (more than 550 network symbols by ecceman, public domain, in nine styles), Red Hat (550 IT symbols, CC BY 4.0), Cisco (289 network icons, free to use unmodified), about 1,700 IT symbols from IBM Carbon (Apache-2.0) for AI and machine learning, cloud, data, security, development, devices, files, finance and UI controls, plus self-drawn electrical symbols after IEC 60617 and process engineering symbols after ISO 10628 (pumps, vessels, heat exchangers, valves, instruments). Electrical and process symbols keep their drawn size and connectors dock at their terminals.
-- **Custom shape packs:** Admins import SVG files or a ZIP archive, for example the official icon downloads from AWS, Azure or Google Cloud. vibeboard recognises their layout, keeps groups and names, cleans every file on the server and offers the pack to everyone. vibeboard does not ship these vendor icons; their use is subject to the vendor's terms.
+- **Custom shape packs:** Admins import Visio stencils (`.vssx`), SVG files or a ZIP archive, for example the official icon downloads from AWS, Azure or Google Cloud. vibeboard recognises their layout, keeps groups and names, cleans every file on the server and offers the pack to everyone. A preview shows every symbol before saving, for selecting and adjusting, and detects duplicates. vibeboard does not ship these vendor icons; their use is subject to the vendor's terms.
 - Working quickly: Tab while typing adds the next note or shape alongside, double-clicking a tool keeps it active, and the shape menu shows recently used shapes. In templates, labels can be edited directly while backgrounds stay locked; retro and brainstorming templates offer their matching flow or timer. Dragging a card into a Kanban column on the board sets its status, and a frame can be deleted together with its content.
 - Command palette (Ctrl+K) for commands, settings, frames, templates and board content; format painter (brush under *More* in the context bar, Ctrl+Alt+C/V).
 - Formulas in tables: `=SUM(B2:B5)`, `=B2*C2`, and more; click a cell to insert its reference, or use Σ on selected cells.
@@ -583,7 +583,7 @@ At `/admin`, for administrators only:
 - **Legal hold:** Put boards or people on hold, lift the hold, and export a board for an investigation. The export also contains private and hidden content that the administration can’t see otherwise, and is recorded in the security log. Every administrator can read any board in full this way; the security log is the control. Once a hold is lifted, owners can permanently delete the board right away: the 7-day grace period only stops automatic cleanup
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
   certificate check; test email also before saving
-- **Design & templates:** logo, header color, welcome text and own help link, accent and palette colors, central templates, available shape packs, and custom shape packs (import SVG or ZIP, rename, add, delete)
+- **Design & templates:** logo, header color, welcome text and own help link, accent and palette colors, central templates, available shape packs, and custom shape packs (import Visio stencils, SVG or ZIP with a preview, rename, add, delete)
 - **Legal:** Edit and publish the legal notice and privacy policy (see below)
 - **Log:** Security log of the last 12 months with search and filter. It contains
   - sign-ins and failed attempts,
@@ -634,7 +634,7 @@ The interface, templates, error messages and emails are available in English, Ge
   - Images in imported boards
   - Thumbnails
   - File attachments, images and voice messages in comments, profile pictures, audio tracks, and images in template packages
-  - SVG files for the administration’s shape packs and for custom shapes
+  - SVG files for the administration’s shape packs and for custom shapes, Visio stencils in their original form
 - **How it is checked:**
   - With ClamAV via the clamd protocol. In the Docker setup ClamAV runs as its own service and updates its
     signatures on its own several times a day (`freshclam`).

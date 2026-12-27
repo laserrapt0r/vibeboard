@@ -48,7 +48,7 @@ const HEADS = { 0: 'none', 1: 'open', 2: 'open', 3: 'open', 7: 'open', 14: 'tria
 const MIME = [['image/png', [0x89, 0x50, 0x4e, 0x47]], ['image/jpeg', [0xff, 0xd8, 0xff]], ['image/gif', [0x47, 0x49, 0x46, 0x38]]];
 const STYLE_OF = (name) => (/^(Fill|Shdw)/.test(name) ? 'FillStyle' : /^(Line|Begin|End|Rounding)/.test(name) ? 'LineStyle' : 'TextStyle');
 
-const finite = (v, or) => {
+export const finite = (v, or) => {
   const n = v === undefined || v === '' || v.length > 100 ? NaN : Number(v);
   return Number.isFinite(n) ? Math.max(-MAX_NUMBER, Math.min(MAX_NUMBER, n)) : or;
 };
@@ -57,7 +57,7 @@ const plainName = (s) => String(s || '').slice(0, 200).replace(/\.\d+$/, '').tri
 /* ---------------- Lage ---------------- */
 
 // Matrix [a, b, c, d, e, f]: x' = a·x + c·y + e, y' = b·x + d·y + f
-const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+export const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 const clip = (v) => Math.max(-MAX_AT, Math.min(MAX_AT, Math.round(v * 100) / 100));
 const raw = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 const put = (m, at) => {
@@ -69,8 +69,8 @@ const isFar = (m, at) => raw(m, at).some((v) => !(Math.abs(v) <= FAR));
 /* ---------------- Grenzen ---------------- */
 
 // Das Budget der Datei ist verbraucht
-class Enough extends Error {}
-const tooLarge = () => Object.assign(new Error('Zeichnung zu groß'), { tooLarge: true });
+export class Enough extends Error {}
+export const tooLarge = () => Object.assign(new Error('Zeichnung zu groß'), { tooLarge: true });
 
 /* ---------------- Blätter: Form, Schablonenform, Formatvorlage ---------------- */
 
@@ -166,7 +166,7 @@ function kindOfOutline(parts, w, h) {
 
 /* ---------------- Datei ---------------- */
 
-class Drawing {
+export class Drawing {
   constructor(zip) {
     Object.assign(this, { zip, left: { n: LIMITS.nodes }, shapes: LIMITS.shapes, work: LIMITS.work, chars: LIMITS.chars, pictures: LIMITS.pictures, notes: new Map(), styles: new Map(), colors: [...PALETTE], fonts: new Map(), theme: null, masters: new Map(), stencils: new Map(), images: new Map(), rough: new WeakSet() });
     Object.assign(this, { names: new Set(zip.names), sheets: new WeakMap(), loans: new WeakMap() });
@@ -237,9 +237,11 @@ class Drawing {
     return out;
   }
 
-  async open() {
-    const find = (rels, type) => [...rels.values()].find((r) => r.type === type)?.path;
-    const main = find(await this.rels(''), 'document') || 'visio/document.xml';
+  // Farben, Schriften, Formatvorlagen und die Liste der Schablonen: gemeinsam für Zeichnungen und Schablonendateien (stencil-svg.js)
+  async basics() {
+    const find = (type) => [...rels.values()].find((r) => r.type === type)?.path;
+    let rels = await this.rels('');
+    const main = find('document') || 'visio/document.xml';
     const doc = await this.xml(main);
     if (doc?.name !== 'VisioDocument') throw new Error('keine Visio-Zeichnung');
     for (const c of children(child(doc, 'Colors'), 'ColorEntry')) {
@@ -248,28 +250,34 @@ class Drawing {
     }
     children(child(doc, 'FaceNames'), 'FaceName').forEach((f, i) => this.fonts.set(f.attrs.get('ID') ?? String(i), f.attrs.get('NameU') || f.attrs.get('Name') || ''));
     for (const s of children(child(doc, 'StyleSheets'), 'StyleSheet')) this.styles.set(s.attrs.get('ID'), this.sheet(s));
-    const rels = await this.rels(main);
-    const scheme = child(child(await this.xml(find(rels, 'theme')), 'themeElements'), 'clrScheme');
+    rels = await this.rels(main);
+    const scheme = child(child(await this.xml(find('theme')), 'themeElements'), 'clrScheme');
     if (scheme) {
       this.theme = new Map(children(scheme).map((c) => {
         const v = children(c)[0]?.attrs, hex = v?.get('lastClr') || v?.get('val');
         return [c.name, /^[0-9a-f]{6}$/i.test(hex || '') ? '#' + hex.toLowerCase() : null];
       }));
     }
-    const at = find(rels, 'masters');
+    const at = find('masters');
     if (at) {
       const list = await this.rels(at);
-      for (const m of children(await this.xml(at), 'Master')) this.masters.set(m.attrs.get('ID'), { name: plainName(m.attrs.get('NameU') || m.attrs.get('Name')), path: list.get(child(m, 'Rel')?.attrs.get('id'))?.path, top: null, byId: null });
+      for (const m of children(await this.xml(at), 'Master')) this.masters.set(m.attrs.get('ID'), { name: plainName(m.attrs.get('NameU') || m.attrs.get('Name')), path: list.get(child(m, 'Rel')?.attrs.get('id'))?.path, node: m, top: null, byId: null });
     }
-    const pages = find(rels, 'pages');
+    return find;
+  }
+
+  async open() {
+    const find = await this.basics();
+    const pages = find('pages');
     if (!pages) throw new Error('keine Seiten');
-    if (find(rels, 'comments')) this.note(T('Kommentare'));
+    if (find('comments')) this.note(T('Kommentare'));
     const list = await this.rels(pages);
     return children(await this.xml(pages), 'Page').map((p) => ({ node: p, path: list.get(child(p, 'Rel')?.attrs.get('id'))?.path }));
   }
 
   // Schablonen erst laden, wenn eine Form sie braucht
-  async useMasters(nodes) {
+  // lenient: Was nicht zu lesen ist, bekommt broken und hält den Rest nicht auf
+  async useMasters(nodes, lenient = false) {
     const todo = [...nodes];
     while (todo.length) {
       const n = todo.pop();
@@ -282,9 +290,19 @@ class Drawing {
         Object.assign(m, this.stencils.get(m.path));
         continue;
       }
-      const root = await this.xml(m.path);
-      if (!root) continue;
-      const rels = await this.rels(m.path), inside = children(child(root, 'Shapes'), 'Shape');
+      let root, rels;
+      try {
+        root = await this.xml(m.path);
+        rels = root && await this.rels(m.path);
+      } catch (e) {
+        if (!lenient || e instanceof Enough) throw e;
+        root = null;
+      }
+      if (!root) {
+        m.broken = true;
+        continue;
+      }
+      const inside = children(child(root, 'Shapes'), 'Shape');
       m.top = inside.map((s) => this.sheet(s, rels));
       const stack = [...m.top];
       while (stack.length) {
@@ -413,7 +431,7 @@ class Drawing {
     const font = /georgia|times|garamond|cambria|serif|book|palatino/i.test(face || '') && !/sans/i.test(face) ? 'serif' : /courier|consolas|mono|menlo/i.test(face || '') ? 'mono' : null;
     const clean = globalThis.TextRuns.clean(runs, trimmed.length);
     return {
-      text: trimmed, color: first.c,
+      text: trimmed, color: first.c, mixed: shown.some((p) => look(p.cp).size !== first.size || look(p.cp).font !== first.font), // Größe und Schriftart stehen nicht in runs
       look: {
         fontSize: Math.max(1, Math.min(128, Math.round(first.size * DPI * 10) / 10)), align: ['left', 'center', 'right', 'left', 'left'][finite(this.row(o, 'Paragraph', '0', 'HorzAlign'), 1)] || 'center', valign: ['top', 'middle', 'bottom'][this.num(o, 'VerticalAlign', 1)] || 'middle',
         ...(first.b ? { bold: true } : {}), ...(first.i ? { italic: true } : {}), ...(first.u ? { underline: true } : {}), ...(first.x ? { strike: true } : {}), ...(font ? { font } : {}), ...(clean.length ? { runs: clean } : {}),
@@ -432,24 +450,35 @@ class Drawing {
 
   /* ---- Umriss ---- */
 
-  outline(o, w, h) {
+  // Abschnitte des Umrisses mit ihren Zeilen; die der Form gehen denen der Schablone vor
+  * geometry(o) {
     const keys = new Set([...(o.m?.sections.keys() || []), ...o.s.sections.keys()].filter((k) => String(k).startsWith('Geometry:')));
-    const parts = [];
     this.spend((o.m?.sections.size || 0) + o.s.sections.size);
     for (const key of keys) {
       const own = o.s.sections.get(key), base = o.m?.sections.get(key);
       if (own?.del || (!own && base?.del)) continue;
       const flag = (n) => (own?.cells.get(n) ?? base?.cells.get(n)) === '1';
-      if (flag('NoShow')) continue;
-      const fill = !flag('NoFill'), line = !flag('NoLine');
+      if (!flag('NoShow')) yield { fill: !flag('NoFill'), line: !flag('NoLine'), rows: this.rowsOf(own, base) };
+    }
+  }
+
+  // Zeilen [Art, Zellen] in ihrer Reihenfolge
+  * rowsOf(own, base) {
+    this.spend((base?.rows.size || 0) + (own?.rows.size || 0));
+    for (const ix of [...new Set([...(base?.rows.keys() || []), ...(own?.rows.keys() || [])])].sort((a, b) => a - b)) {
+      const r = own?.rows.get(ix), b = base?.rows.get(ix), type = r?.type ?? b?.type;
+      if (r?.del || !type) continue;
+      if (b && r) this.spend(b.cells.size + r.cells.size);
+      yield [type, b && r ? new Map([...b.cells, ...r.cells]) : (r || b).cells];
+    }
+  }
+
+  outline(o, w, h) {
+    const parts = [];
+    for (const { fill, line, rows } of this.geometry(o)) {
       let cur = null;
       const begin = (at) => parts.push(cur = { fill, line, pts: [at], curved: false, ellipse: false, closed: false });
-      this.spend((base?.rows.size || 0) + (own?.rows.size || 0));
-      for (const ix of [...new Set([...(base?.rows.keys() || []), ...(own?.rows.keys() || [])])].sort((a, b) => a - b)) {
-        const r = own?.rows.get(ix), b = base?.rows.get(ix), type = r?.type ?? b?.type;
-        if (r?.del || !type) continue;
-        if (b && r) this.spend(b.cells.size + r.cells.size);
-        const c = b && r ? new Map([...b.cells, ...r.cells]) : (r || b).cells;
+      for (const [type, c] of rows) {
         if (type === 'MoveTo' || type === 'RelMoveTo') {
           const by = REL.test(type) ? [w, h] : [1, 1];
           begin([finite(c.get('X'), 0) * by[0], finite(c.get('Y'), 0) * by[1]]);

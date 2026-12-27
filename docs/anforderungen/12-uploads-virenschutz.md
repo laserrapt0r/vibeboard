@@ -10,6 +10,7 @@
     - Vorschaubilder
     - Geändert in 4.1.0: Dateianhänge (PDF, Office, Text), deren PDF-Vorschauen und Bilder in eigenen Vorlagen
     - Geändert in 4.26.0: Bilder in Kommentaren
+    - Geändert in 4.62.0: Visio-Schablonen für Formenpakete der Administration ([REQ-ADMIN-014](10-administration.md)), im Original vor dem Umwandeln
     - Geändert in 4.42.0: SVG-Dateien für Formenpakete, für die der Administration ([REQ-ADMIN-014](10-administration.md)) und für eigene Formen
       ([REQ-ELEM-044](02-elemente.md)). Geprüft wird jede Originaldatei vor dem Bereinigen, eine nach der anderen. Ist der Scanner nicht erreichbar, endet der Aufruf sofort.
   - Die Prüfung erfolgt mit ClamAV über das clamd-Protokoll (INSTREAM).

@@ -1,13 +1,14 @@
 // Eigene Formenpakete: aus SVG-Dateien oder ZIP-Archiven füllen, umbenennen und löschen. Für die Administration (Pakete für alle) und über
-// own-shapes.js für Personen und Teams.
+// own-shapes.js für Personen und Teams. Pakete der Administration importiert ein eigener Dialog mit Vorschau (stencil-import.js).
 import { T } from './i18n.js';
 import { h, api, toast, modal, confirmDialog } from './util.js';
 import { readZip } from './zip.js';
 import { planImport } from './shape-import.js';
+import { vendorLinks } from './stencil-sources.js';
 
 const BATCH = 50;
 // Pakete der Administration. bytes: Umfang der Zeichnungen je Aufruf
-const ADMIN = { url: '/api/admin/shape-packs', bytes: 20e6 };
+export const ADMIN = { url: '/api/admin/shape-packs', bytes: 20e6 };
 const MAX_FILE = 512 * 1024; // Gleiche Grenze in lib/svg-clean.js
 
 // Gründe des Servers (lib/svg-clean.js, lib/routes/shape-packs.js) in der Sprache der Oberfläche
@@ -24,8 +25,9 @@ const REASONS = {
   'keine Zeichnung enthalten': T('Die Datei enthält nichts Darstellbares.'),
   'Zeichnung zu umfangreich': T('Die Zeichnung ist zu umfangreich.'),
   'Das Paket ist voll.': T('Das Paket ist voll.'),
+  'Symbol nicht gefunden.': T('Das Symbol, das ersetzt werden sollte, gibt es nicht mehr.'),
 };
-const reason = (r) => REASONS[r] || r;
+export const reason = (r) => REASONS[r] || r;
 
 const kb = (n) => `${Math.max(1, Math.round(n / 1024)).toLocaleString()} KB`;
 
@@ -42,40 +44,51 @@ async function collect(files) {
   return { plan: planImport([...byName.keys()], ''), read: (p) => byName.get(p).text(), sizes: new Map([...byName].map(([k, f]) => [k, f.size])) };
 }
 
-// so: { at, added, rejected }, der bestätigte Stand. Scheitert eine Portion, macht der nächste Versuch bei ihr weiter.
-async function upload(target, packId, data, so, progress) {
-  const { items } = data.plan;
-  let icons = [], size = 0, bad = [];
-  const send = async (next) => {
-    const res = icons.length ? await api(`${target.url}/${packId}/icons`, { method: 'POST', body: { icons } }) : { added: [], rejected: [] };
-    so.added += res.added.length;
-    so.rejected.push(...bad, ...res.rejected);
-    so.at = next;
-    icons = [];
-    bad = [];
-    size = 0;
+// Dateien in Portionen, die in einen Aufruf passen: { icons, sent: Einträge dazu, bad: nicht lesbare mit Grund, next: Stelle danach }
+export async function* portions(items, read, bytes, from = 0) {
+  let icons = [], sent = [], bad = [], size = 0;
+  const pack = (next) => {
+    const out = { icons, sent, bad, next };
+    [icons, sent, bad, size] = [[], [], [], 0];
+    return out;
   };
-  for (let i = so.at; i < items.length; i++) {
-    const it = items[i], svg = await data.read(it.path).catch(() => null);
-    if (svg == null) bad.push({ name: it.name, reason: T('Die Datei konnte nicht gelesen werden.') });
-    else if (svg.length > MAX_FILE) bad.push({ name: it.name, reason: 'zu groß' });
+  for (let i = from; i < items.length; i++) {
+    const it = items[i], svg = await read(it.path).catch(() => null);
+    if (svg == null) bad.push({ item: it, name: it.name, reason: T('Die Datei konnte nicht gelesen werden.') });
+    else if (svg.length > MAX_FILE) bad.push({ item: it, name: it.name, reason: 'zu groß' });
     else {
       // In der Übertragung zählen Bytes, nicht Zeichen, und Anführungszeichen doppelt
-      const bytes = new Blob([JSON.stringify(svg)]).size + 300;
-      if (size + bytes > target.bytes) await send(i);
-      icons.push({ name: it.name, group: it.group, svg });
-      size += bytes;
+      const more = new Blob([JSON.stringify(svg)]).size + 600;
+      if (size + more > bytes && icons.length) yield pack(i);
+      icons.push({ name: it.name, group: it.group, svg, ...(it.tags ? { tags: it.tags } : {}), ...(it.replace !== undefined ? { replace: it.replace } : {}) });
+      sent.push(it);
+      size += more;
     }
-    if ((i + 1) % BATCH && i + 1 < items.length) continue;
-    await send(i + 1);
-    progress(i + 1, items.length);
+    if ((i + 1) % BATCH === 0 || i + 1 === items.length) yield pack(i + 1);
   }
 }
 
-function resultDialog(added, rejected) {
+// so: { at, added, replaced, rejected, once }, der bestätigte Stand. Scheitert eine Portion, macht der nächste Versuch bei ihr weiter, mit derselben Kennung
+// (once): Hat der Server sie schon gespeichert und nur die Antwort ging verloren, antwortet er wie beim ersten Mal. progress() === false hält danach an.
+export async function upload(target, packId, data, so, progress) {
+  const { items } = data.plan;
+  for await (const { icons, bad, next } of portions(items, data.read, target.bytes, so.at)) {
+    so.once ||= Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const res = icons.length ? await api(`${target.url}/${packId}/icons`, { method: 'POST', body: { icons, once: so.once } }) : { added: [], rejected: [] };
+    so.added += res.added.length;
+    so.replaced = (so.replaced || 0) + (res.replaced?.length || 0);
+    so.rejected.push(...bad, ...res.rejected);
+    so.at = next;
+    delete so.once;
+    if (progress(next, items.length) === false) return;
+  }
+}
+
+export function resultDialog(added, rejected, replaced = 0) {
   const lines = rejected.slice(0, 30).map((r) => h('li', {}, h('strong', {}, r.name), ': ', reason(r.reason)));
   modal(T('Import abgeschlossen'), h('div', { class: 'form' },
     h('p', {}, added === 1 ? T('1 Symbol wurde übernommen.') : T`${added} Symbole wurden übernommen.`),
+    replaced ? h('p', {}, replaced === 1 ? T('1 Symbol wurde ersetzt.') : T`${replaced} Symbole wurden ersetzt.`) : null,
     rejected.length ? h('p', {}, rejected.length === 1 ? T('1 Datei wurde abgelehnt:') : T`${rejected.length} Dateien wurden abgelehnt:`) : null,
     lines.length ? h('ul', { class: 'small' }, lines) : null,
     rejected.length > 30 ? h('p', { class: 'muted small' }, T`… und ${rejected.length - 30} weitere.`) : null));
@@ -83,7 +96,7 @@ function resultDialog(added, rejected) {
 
 // Import: erkennen, Namen und Herkunft bestätigen, hochladen. pack: vorhandenes Paket oder null für ein neues.
 // target: { url, bytes, owner?: { el: Auswahl, wem das Paket gehört, value(): Angabe dazu } }
-export async function importFiles(files, pack, done, target = ADMIN) {
+export async function importFiles(files, pack, done, target) {
   let data;
   try {
     data = await collect(files);
@@ -136,8 +149,8 @@ export async function importFiles(files, pack, done, target = ADMIN) {
   return undefined;
 }
 
-export function pickFiles(onPick) {
-  const input = h('input', { type: 'file', accept: '.zip,.svg,image/svg+xml,application/zip', multiple: true, hidden: true, onchange: () => {
+export function pickFiles(onPick, accept = '.zip,.svg,image/svg+xml,application/zip') {
+  const input = h('input', { type: 'file', accept, multiple: true, hidden: true, onchange: () => {
     if (input.files.length) onPick(input.files);
     input.remove();
   } });
@@ -165,6 +178,11 @@ export function editPack(p, done, target = ADMIN) {
 // Abschnitt für „Design & Vorlagen“
 export async function customPacksSection() {
   const box = h('div', { class: 'custom-packs' });
+  const start = (pack = null) => pickFiles(async (files) => {
+    const mod = await import('./stencil-import.js').catch(() => null);
+    if (!mod) return toast(T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.'));
+    return mod.importStencils(files, pack, render);
+  }, '.vssx,.zip,.svg,image/svg+xml,application/zip,application/vnd.ms-visio.stencil');
   const render = async () => {
     const packs = await api('/api/shape-packs').catch((e) => {
       toast(e.message);
@@ -174,7 +192,7 @@ export async function customPacksSection() {
       h('td', {}, h('strong', {}, p.name), p.source ? h('div', { class: 'muted small' }, p.source) : null),
       h('td', { class: 'muted' }, p.count === 1 ? T('1 Symbol') : T`${p.count} Symbole`, ' · ', kb(p.bytes)),
       h('td', { class: 'actions' },
-        h('button', { class: 'btn small', type: 'button', onclick: () => pickFiles((f) => importFiles(f, p, render)) }, T('Symbole hinzufügen')),
+        h('button', { class: 'btn small', type: 'button', onclick: () => start(p) }, T('Symbole hinzufügen')),
         h('button', { class: 'btn small', type: 'button', onclick: () => editPack(p, render) }, T('Bearbeiten')),
         h('button', { class: 'btn small danger', type: 'button', onclick: async () => {
           if (!(await confirmDialog(T('Formenpaket löschen'), T`Das Paket „${p.name}“ wird gelöscht. Symbole daraus erscheinen auf Boards danach als Platzhalter.`, T('Löschen'), true))) return;
@@ -182,9 +200,10 @@ export async function customPacksSection() {
           render();
         } }, T('Löschen')))));
     box.replaceChildren(
-      h('p', { class: 'muted' }, T('Lade SVG-Dateien oder ein ZIP-Archiv hoch, zum Beispiel die offiziellen Symbolpakete von AWS, Azure oder Google Cloud. vibeboard erkennt deren Aufbau, bereinigt jede Datei und legt daraus ein Paket für alle an. Für die Symbole gelten die Nutzungsbedingungen ihres Herstellers.')),
+      h('p', { class: 'muted' }, T('Importiere Visio-Schablonen (.vssx), SVG-Dateien oder ein ZIP-Archiv damit, zum Beispiel die offiziellen Symbolpakete von AWS, Azure oder Google Cloud. Vor dem Speichern siehst du jedes Symbol und wählst aus, was in das Paket kommt. Für die Symbole gelten die Nutzungsbedingungen ihres Herstellers.')),
+      vendorLinks(),
       packs.length ? h('table', { class: 'admin-table' }, h('tbody', {}, rows)) : h('p', { class: 'muted' }, T('Noch keine eigenen Formenpakete.')),
-      h('div', { class: 'form-actions start' }, h('button', { class: 'btn primary', type: 'button', onclick: () => pickFiles((f) => importFiles(f, null, render)) }, T('Formenpaket importieren'))));
+      h('div', { class: 'form-actions start' }, h('button', { class: 'btn primary', type: 'button', onclick: () => start() }, T('Formenpaket importieren'))));
   };
   await render();
   return box;

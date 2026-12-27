@@ -74,6 +74,12 @@ for (const [what, svg] of Object.entries(attacks)) {
 // Text bleibt Text: Der Browser maskiert ihn beim Einsetzen (public/js/svg-nodes.js)
 check(flat(clean(attacks['Text mit Markup']).nodes).includes('<img src=x onerror=alert(1)>'), 'Text wird nicht als Text übernommen');
 
+// NUL und halbe Zeichenpaare lehnt die Datenbank ab, mitsamt der ganzen Portion
+for (const [what, t, want] of [['NUL', 'a&#0;b', 'ab'], ['halbes Zeichenpaar', 'a&#xD83D;b', 'ab'], ['Kürzen im Zeichenpaar', 'a'.repeat(199) + '😀', 'a'.repeat(199)], ['ganzes Emoji', 'a😀b', 'a😀b']]) {
+  const r = clean(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><text x="1" y="5">${t}</text></svg>`);
+  check(r.nodes[0][2] === want, `Text mit ${what}: ${JSON.stringify(r.nodes).slice(0, 80)}`);
+}
+
 // Verschachtelte Verweise würden die Arbeit des Browsers vervielfachen
 const laughs = clean(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><path id="a" d="M0 0h1"/>${Array.from({ length: 6 }, (_, i) => `<g id="l${i + 1}">${`<use href="#${i ? 'l' + i : 'a'}"/>`.repeat(10)}</g>`).join('')}</defs><use href="#l6"/><g id="self"><use href="#self"/></g></svg>`);
 let uses = 0;
@@ -442,6 +448,8 @@ async function imports() {
   check(gcp.vendor === 'gcp' && gcp.items.some((i) => i.name === 'Cloud Run' && i.group === 'Products') && gcp.items.some((i) => i.name === 'AI Machine Learning' && i.group === 'Categories'), `Google Cloud: ${JSON.stringify(gcp.items)}`);
   const own = planImport(['meine-symbole/netz/router_64.svg', 'meine-symbole/netz/router_32.svg', 'meine-symbole/netz/switch-dark.svg', 'meine-symbole/.DS_Store'], 'meine-symbole.zip');
   check(own.vendor === 'generic' && own.items.length === 2 && own.items[0].group === 'netz' && own.items.find((i) => i.name === 'router').path.endsWith('_64.svg'), `Eigenes Archiv: ${JSON.stringify(own.items)}`);
+  const models = planImport(['Switch 2960.svg', 'Switch 3750.svg', 'Hub_24.svg', 'Hub_48.svg', 'Hub_100px.svg', 'R2D2 4000.svg']);
+  check(models.items.map((i) => i.name).join() === 'Hub,R2D2 4000,Switch 2960,Switch 3750' && models.variants === 2, `Modellnummern sind keine Größen: ${JSON.stringify(models)}`);
   check(own.name === 'meine symbole', `Name aus dem Archiv: ${own.name}`);
 }
 
