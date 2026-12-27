@@ -168,7 +168,7 @@ const ANNA = ['anna@example.org', 'Gewitter-Laterne-83'], BEN = ['ben@example.or
 
   console.log('=== Abmeldung in einem anderen Tab');
   const other = await B.browserContext().newPage();
-  await other.goto(BASE + '/login', { waitUntil: 'load' });
+  await other.goto(BASE + '/impressum', { waitUntil: 'load' });
   await api(other, 'POST', '/api/auth/logout');
   await B.bringToFront();
   await until(B, 'Die Eingabe wartet verdeckt', () => !!document.querySelector('.idle-lock') && document.querySelector('.modal-back').closest('[inert]') !== null);

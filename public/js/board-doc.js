@@ -663,7 +663,7 @@ app.on('render', () => {
     if (can && !s.could && s.note.dirty) s.save();
     s.could = can;
     if (!view?.title) continue;
-    if (!view.renaming && view.title.value !== (el.title || '')) view.title.value = el.title || '';
+    if (!view.renaming && view.title.value !== (el.title || '')) view.title.value = view.title.defaultValue = el.title || '';
     // Sperren, Moderation und Rollen gelten sofort; Getipptes bleibt und geht danach hinaus
     if (view.canWrite !== can) view.build();
   }

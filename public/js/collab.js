@@ -940,10 +940,11 @@ function startPresentation(startId, slides) {
   const from = all.findIndex((f) => f.id === startId);
   if (from >= 0 && all[from].slideOff) startId = (all.slice(from).find((f) => !f.slideOff) || list.at(-1)).id;
   // Dieselbe Regel wie „Alle folgen mir“. Läuft schon eine Präsentation für alle, bleibt nur die eigene.
-  if (app.viewOnly || toolsReserved() || audience) return beginPresentation(startId, list, false);
+  const had = here(list);
+  if (app.viewOnly || toolsReserved() || audience) return beginPresentation(startId, list, false, had);
   const pick = (shared) => {
     m.close();
-    beginPresentation(startId, list, shared);
+    beginPresentation(startId, list, shared, had);
   };
   const m = modal(T('Für alle präsentieren?'), h('div', { class: 'form' },
     h('p', {}, T('Bei „Für alle“ folgen alle Teilnehmenden automatisch deinen Folien. Sie können sich jederzeit selbst umsehen.')),
@@ -952,11 +953,17 @@ function startPresentation(startId, slides) {
       h('button', { type: 'button', class: 'btn primary', onclick: () => pick(true) }, T('Für alle')))));
 }
 
-function beginPresentation(startId, list, shared) {
+// Folien, deren Frame es auf dem Board gibt
+const here = (list) => new Set(list.filter((f) => f.id && getEl(f.id)).map((f) => f.id));
+
+function beginPresentation(startId, all, shared, had) {
+  // Während der Frage „Für alle präsentieren?“ kann ein Frame gelöscht worden sein
+  const list = all.filter((f) => !had.has(f.id) || getEl(f.id));
+  if (!list.length) return toast(T('Der gezeigte Frame wurde gelöscht.'), 5000);
   finishEdit();
   setSelection([]);
   setTool('select');
-  openPresentation({ list, i: Math.max(0, list.findIndex((f) => f.id === startId)), shared, live: false, sent: -1 });
+  openPresentation({ list, i: Math.max(0, list.findIndex((f) => f.id === startId)), shared, live: false, sent: -1, all, had });
 }
 
 // Standardansicht im Fokus (start-view.js): eine einzige Folie, nur für mich und ohne Vollbild. Sie endet, sobald es den Frame für mich nicht mehr gibt
@@ -972,7 +979,7 @@ app.on('render', () => {
 });
 
 function openPresentation(state) {
-  present = Object.assign(state, { all: state.list, had: new Set(state.list.filter((f) => f.id && getEl(f.id)).map((f) => f.id)) });
+  present = { all: state.list, had: here(state.list), ...state };
   document.body.classList.add('presenting');
   if (!state.focus) document.documentElement.requestFullscreen?.().catch(() => {});
   showSlide();
@@ -1003,13 +1010,14 @@ app.on('render', () => {
       stopPresentation();
       return toast(T('Der gezeigte Frame wurde gelöscht.'), 5000);
     }
-    if (list.length !== present.list.length) {
+    if (list.length !== present.list.length || list.some((s, i) => s !== present.list[i])) {
+      if (gestureActive()) return void (slideLate = true);
       const s = present.list[present.i], at = list.indexOf(s);
       if (at < 0) clearSlideSpot();
       present.i = at < 0 ? Math.min(present.list.slice(0, present.i).filter((x) => list.includes(x)).length, list.length - 1) : at;
       present.list = list;
       present.sent = Infinity; // Die Nummer kann dieselbe sein, die Folie oder ihre Zahl ist eine andere
-      return showSlide();
+      return showSlide(at < 0);
     }
   }
   const f = slideRect();
@@ -1030,12 +1038,13 @@ function positionMask() {
 
 app.on('view', positionMask);
 
-function showSlide() {
+// fit: Ausschnitt einpassen. Fällt nur eine andere Folie weg, bleibt er, wie er ist
+function showSlide(fit = true) {
   if (!present) return;
   const f = present.list[present.i];
   const el = getEl(f.id) || f;
   mask.classList.remove('hidden');
-  fitTo({ x: el.x, y: el.y, w: el.w, h: el.h }, { pad: 24, maxZ: 8 });
+  if (fit) fitTo({ x: el.x, y: el.y, w: el.w, h: el.h }, { pad: 24, maxZ: 8 });
   pbar.innerHTML = '';
   append(pbar, present.focus ? [
     h('span', {}, el.title || T('Frame')),

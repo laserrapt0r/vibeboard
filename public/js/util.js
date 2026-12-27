@@ -758,6 +758,11 @@ export async function logout() {
   const r = await api('/api/auth/logout', { method: 'POST' }).catch(() => null);
   forgetBoards();
   location.href = (r && r.redirect) || '/login?loggedout=1';
+  // Wer bei der Rückfrage des Browsers bleibt, sieht nur noch die verdeckte Seite
+  setTimeout(() => {
+    leaving = false;
+    import('./idle.js').then((mod) => mod.stayed(person && { userId: person.id, guest: person.guest })).catch(() => {});
+  }, 3000);
 }
 
 export function loadPref(key, def) {

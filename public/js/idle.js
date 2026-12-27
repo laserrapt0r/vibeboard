@@ -233,6 +233,15 @@ export function over(who) {
   ended(false);
 }
 
+/** Selbst abgemeldet, aber wegen Ungespeichertem auf der Seite geblieben. Ist die Sitzung doch noch da, geht es gleich weiter. */
+export function stayed(who) {
+  me ??= who;
+  if (locked || leaving || !unsaved()) return;
+  byIdle = false;
+  lock();
+  tick();
+}
+
 function leave(url) {
   leaving = true;
   location.href = url;

@@ -28,7 +28,7 @@ async function desk() {
   const none = () => {}, same = (x) => x;
   const core = require('./limit-cases').fromCore([
     'begin', 'commit', 'joinStep', 'joinTo', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
-    'applyRemoteOp', 'closeLostEdit', 'typedInto', 'abortEdit', 'cancelEditUI', 'createAndEdit', 'addAndType', 'finishEdit', 'deleteFramesWithContent', 'addElements', 'MAX_PASTE_LINES', 'pasteText', 'refuseEdit', 'ownBox', 'placeholder',
+    'applyRemoteOp', 'closeLostEdit', 'typedInto', 'abortEdit', 'cancelEditUI', 'createAndEdit', 'addAndType', 'finishEdit', 'deleteFramesWithContent', 'addElements', 'MAX_PASTE_LINES', 'pasteText', 'refuseEdit', 'ownBox', 'placeholder', 'cellsOut', 'clampCells',
   ], {
     app, T, tx: null, drag: null, maxZ: 0, orderDirty: false, undoStack: [], redoStack: [], editor, plainEditor: editor, clone: (o) => JSON.parse(JSON.stringify(o)), getEl: (id) => app.els.get(id),
     toast: (text, ms, action) => said.push({ text, action }), offerLost: (text, why) => offered.push([text, why]), fitsText, withRuns, KEEP_MIN, TextOps: globalThis.TextOps, TextRuns: globalThis.TextRuns, TEXT_KEYS: ['text', 'title', 'label', 'description'],
@@ -93,6 +93,19 @@ async function geometry() {
     b.undoStack.push({ before: new Map(), after: new Map() });
     b.nudge(1, 0, true);
     eq(b.undoStack.length, 5, 'nach einem anderen Schritt beginnt ein neuer');
+  }
+
+  // Zellauswahl, nachdem das eigene Rückgängigmachen Zeilen oder Spalten weggenommen hat
+  {
+    const cellSel = { id: 't', r0: 3, c0: 1, r1: 5, c1: 4 }, app = { cellSel, emit() {} };
+    const cells = require('./limit-cases').fromCore(['cellsOut', 'clampCells'], { app, getEl: () => ({ type: 'table', rows: 4, cols: 3 }) });
+    eq(cells.cellsOut(), 1, 'Auswahl ragt hinaus');
+    cells.clampCells();
+    eq([app.cellSel, cells.cellsOut()], [{ id: 't', r0: 3, c0: 1, r1: 3, c1: 2 }, 0], 'Auswahl endet am Rand');
+    app.cellSel = { ...cellSel, r0: 4 };
+    eq(cells.cellsOut(), 2, 'nichts davon übrig');
+    cells.clampCells();
+    eq(app.cellSel, { id: 't', r0: 3, c0: 1, r1: 3, c1: 2 }, 'letzte Zeile');
   }
 
   // Pfeil mit einem angedockten und einem freien Ende
