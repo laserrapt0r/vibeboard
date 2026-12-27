@@ -573,7 +573,11 @@ async function inserting() {
     const inner = [N('F', 0, 0, 2000, 1200), N('a', 100, 100), N('b', 110, 300), N('c', 120, 500)], star = [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }];
     const map = nested(inner, star, 'tree');
     check(map && holds(map.get('F'), map.get('b')) && holds(map.get('F'), map.get('c')) && map.get('b').x > map.get('a').x + 160 && !overlap(map.get('b'), map.get('c')), 'Mindmap im Rahmen');
-    check(map.get('F').w === 2000 && map.get('F').h === 1200, 'große Fläche schrumpft: ' + JSON.stringify(map.get('F')));
+    check(map.get('F').x === 0 && map.get('F').w === 2000 && map.get('F').y + map.get('F').h === 1200, 'große Fläche schrumpft oder wandert: ' + JSON.stringify(map.get('F')));
+    const wide = nested([N('F', 0, 0, 2000, 1200), N('a', 900, 500), N('b', 910, 700)], [{ from: 'a', to: 'b' }], 'LR').get('F');
+    check([wide.x, wide.y, wide.w, wide.h].join() === '0,0,2000,1200', 'große Fläche wandert: ' + JSON.stringify(wide));
+    const beside = nested([...inner, N('p', 3000, 0), N('q', 4000, 300)], star, 'tree');
+    check(beside.get('p').x === 3000 && beside.get('q').x === 4000 && beside.get('q').y === 300, 'Loses neben der Fläche bleibt liegen');
     const loose = nested([...inner, N('d', 400, 700)], star, 'tree');
     check(['a', 'b', 'c'].every((id) => !overlap(loose.get('d'), loose.get(id))), 'Loses im Rahmen überlappt');
     // Ohne Rahmen wie bisher, gleich große übereinander halten sich nicht gegenseitig fest

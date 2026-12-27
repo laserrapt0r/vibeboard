@@ -31,7 +31,7 @@
   - Geändert in 4.55.5: Export und eigene Vorlagen nennen auch Dokumente, deren Inhalt sich nicht laden ließ.
   - Geändert in 4.56.2: Die Datei enthält auch die Notizen zum Board und die Startansicht. Ein neues Board übernimmt beide; Verweise der Notizen auf mitgekommene Elemente führen auf das neue Board. Beim Import in ein bestehendes Board bleiben sie weg und werden genannt.
   - Geändert in 4.56.5: Eine Datei, die kein Board enthält, lehnt auch die Übersicht mit einer Meldung ab, statt ein leeres Board anzulegen.
-  - Geändert in 4.56.6: Die Verknüpfung einer Karte mit einem Konto bleibt beim Import nur, wenn die Person aus einem gemeinsamen Team oder Board bekannt ist und so heißt. Sonst bleibt der Name. Auch ein gemeinsamer Arbeitsbereich zählt. Beim Einfügen aus der Zwischenablage einer anderen Installation bleibt nur der Name.
+  - Geändert in 4.56.6: Die Verknüpfung einer Karte mit einem Konto bleibt beim Import nur, wenn die Person aus einem gemeinsamen Team oder Board bekannt ist und so heißt. Sonst bleibt der Name. Auch Personen, die einem gemeinsamen Arbeitsbereich direkt angehören, zählen. Beim Einfügen aus der Zwischenablage einer anderen Installation bleibt nur der Name.
 
 ### REQ-IO-004 Vorschaubilder
 - **Seit:** 1.0.0 · **Priorität:** Kann · **Status:** umgesetzt

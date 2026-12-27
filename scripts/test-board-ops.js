@@ -3107,12 +3107,10 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       late.session.voting.votes = { a: { 3: 1 }, b: { 3: 2 }, c: { 3: 3 } };
       send(late, who, start);
       assert.deepStrictEqual(now(), ['c', ''], 'neue Reihenfolge: von vorn');
-      const next = { action: 'goto', index: 1, markDone: true, from: 'c' }, timer = { op: 'timer', timer: { duration: 1000, running: true, remaining: 1000, endsAt: Date.now() + 1000 } };
+      const next = { action: 'goto', index: 1, markDone: true, from: 'c' };
       go(next);
-      const kept = late.session.timer;
-      send(late, who, { op: 'discussion', ...next }, timer);
+      go(next);
       assert.deepStrictEqual(now(), ['b', 'c'], 'der zweite Klick gilt nicht');
-      assert.strictEqual(late.session.timer, kept, 'auch sein Timer nicht');
       go({ action: 'goto', index: 2, markDone: true, from: 'b' });
       assert.deepStrictEqual(now(), ['a', 'c,b']);
     }

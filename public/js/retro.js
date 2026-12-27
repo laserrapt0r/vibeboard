@@ -400,7 +400,7 @@ app.on('renderPanel', (kind, side, close) => {
           }
         } }),
         h('span', { class: 'action-main' }, h('span', { class: 'action-title' }, a.title), h('span', { class: 'muted small' }, [assigneeNames(a), a.due ? T`fällig ${fmtDate(a.due)}` : '', a.status].filter(Boolean).join(' · '))),
-        app.viewOnly || a.done || here || (a.carried && !lost) ? null : h('button', { class: 'btn small', title: T('Als offene Maßnahme in diese Retro übernehmen'), onclick: async (e) => {
+        app.viewOnly || a.done || here || a.unseen || (a.carried && !lost) ? null : h('button', { class: 'btn small', title: T('Als offene Maßnahme in diese Retro übernehmen'), onclick: async (e) => {
           e.target.disabled = true;
           const c = viewCenter();
           const card = makeElement('card', c.x, c.y, { title: a.title, assignee: a.assignee, assigneeId: a.assigneeId || undefined, ...(a.coAssignees?.length ? { coAssignees: a.coAssignees } : {}), due: a.due, status: T('Offen'), action: true, fromAction: a.id, color: '#12b886', tags: [T('Maßnahme'), T('Übernommen')] });

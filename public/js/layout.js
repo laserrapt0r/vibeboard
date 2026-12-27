@@ -172,7 +172,8 @@ export function nested(nodes, edges, mode, preferred = () => false) {
     for (const k of kids.get(scope)) if (kids.has(k.id)) grown = solve(k.id) || grown;
     const links = linksIn.get(scope) || [];
     const list = kids.get(scope).map((n) => ({ id: n.id, ...box.get(n.id) }));
-    if ((scope !== null || mode === 'tree') && (list.length < 2 || (!links.length && !grown))) return false;
+    if (scope !== null && (list.length < 2 || (!links.length && !grown))) return false;
+    if (scope === null && mode === 'tree' && !links.length) return true; // Die Mindmap liegt in einem Rahmen, Loses daneben bleibt liegen
     const before = hull(kids.get(scope));
     let to = null;
     if (treeIn(scope) && links.length) {
@@ -187,9 +188,10 @@ export function nested(nodes, edges, mode, preferred = () => false) {
     const f = nodes.find((n) => n.id === scope), c = hull(list.map((n) => box.get(n.id)));
     const pad = (v) => Math.max(20, Math.min(90, v));
     const l = before.x - f.x, t = before.y - f.y, r = f.x + f.w - before.x - before.w, b = f.y + f.h - before.y - before.h;
-    // Viel freier Platz ist Absicht, etwa auf einer großen Fläche: Dann wird der Rahmen nicht kleiner
-    const size = (need, was, ...sides) => (Math.max(...sides) > 90 ? Math.max(need, was) : need);
-    Object.assign(box.get(scope), { x: c.x - pad(l), y: c.y - pad(t), w: size(c.w + pad(l) + pad(r), f.w, l, r), h: size(c.h + pad(t) + pad(b), f.h, t, b) });
+    // Viel freier Platz ist Absicht, etwa auf einer großen Fläche: Solche Seiten bleiben, wo sie sind, und weichen nur nach außen
+    const low = (room, need, was) => (room > 90 ? Math.min(need, was) : need), high = (room, need, was) => (room > 90 ? Math.max(need, was) : need);
+    const x = low(l, c.x - pad(l), f.x), y = low(t, c.y - pad(t), f.y);
+    Object.assign(box.get(scope), { x, y, w: high(r, c.x + c.w + pad(r), f.x + f.w) - x, h: high(b, c.y + c.h + pad(b), f.y + f.h) - y });
     return true;
   };
   solve(null);
