@@ -6432,7 +6432,13 @@ function isTyping(e) {
 }
 // Bei Kopieren, Ausschneiden und Einfügen zählt der Fokus, nicht das Ziel: Firefox meldet sie an das Feld, in dem zuletzt die
 // Schreibmarke stand, auch wenn es längst verlassen oder ausgeblendet ist.
-const typingNow = () => isTyping({ target: document.activeElement });
+// Kästchen, Regler und Farbfelder nehmen keinen Text. In einem Dialog gehört die Zwischenablage immer ihm, nie dem Board dahinter.
+const NO_TEXT = new Set(['checkbox', 'radio', 'range', 'color', 'button', 'submit', 'file']);
+function typingNow() {
+  const t = document.activeElement;
+  if (document.querySelector('.modal-back')) return true;
+  return isTyping({ target: t }) && t.tagName !== 'SELECT' && !(t.tagName === 'INPUT' && NO_TEXT.has(t.type));
+}
 
 // Steht der Fokus in einem Bereich mit eigenem Bildlauf (Chatverlauf, Listen in Panels und Menüs)? Dort blättern Bild↑ und Bild↓.
 function inScroller(t) {
@@ -6762,6 +6768,7 @@ for (const type of ['keydown', 'keyup']) {
     if (type === 'keyup') altWhileDragging = false;
   }, true);
 }
+window.addEventListener('blur', () => (altWhileDragging = false)); // Alt+Tab: Das Loslassen kommt hier nicht an
 
 // Leertaste losgelassen, während ein anderes Fenster aktiv war
 window.addEventListener('blur', () => {

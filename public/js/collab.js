@@ -458,6 +458,12 @@ function fmt(ms) {
 function beep() {
   try {
     const ac = audio();
+    if (!ac) return;
+    // Vor der ersten Eingabe auf der Seite schweigt der Browser: Dann entfällt der Ton, statt erst beim nächsten Klick zu kommen
+    if (ac.state !== 'running') {
+      const late = Date.now() + 2000;
+      return void ac.resume().then(() => Date.now() < late && ac.state === 'running' && beep(), () => {});
+    }
     [0, 0.25, 0.5].forEach((d) => {
       const o = ac.createOscillator(), g = ac.createGain();
       o.frequency.value = 880;

@@ -507,7 +507,6 @@ class DocView {
     });
     // Formatierung aus der Zwischenablage kommt mit, den Text allein fügt das Feld selbst ein
     field.addEventListener('paste', (e) => {
-      if (document.activeElement !== field) return; // Firefox meldet es auch dem verlassenen Feld
       const text = e.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
       const runs = text ? DocFormat.cleanRuns(runsFromClipboard(e.clipboardData, text), text.length, Infinity) : [];
       if (!runs.length) return;

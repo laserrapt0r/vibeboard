@@ -196,6 +196,25 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     return data.getData('text/plain');
   });
   ok(/Kopie/.test(copied), 'Das gewählte Element wird kopiert', String(copied).slice(0, 80));
+  const focused = await run((c) => {
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox' });
+    const cut = () => {
+      const data = new DataTransfer();
+      document.body.dispatchEvent(new ClipboardEvent('cut', { bubbles: true, cancelable: true, clipboardData: data }));
+      return [data.getData('text/plain').includes('Kopie'), !!c.getEl('kopie')];
+    };
+    const back = Object.assign(document.createElement('div'), { className: 'modal-back' });
+    document.body.append(back);
+    const dialog = cut();
+    back.remove();
+    document.body.append(box);
+    box.focus();
+    const checkbox = cut();
+    box.remove();
+    return { dialog, checkbox };
+  });
+  ok(JSON.stringify(focused.dialog) === '[false,true]', 'Hinter einem offenen Dialog bleibt das Board unberührt', focused);
+  ok(JSON.stringify(focused.checkbox) === '[true,false]', 'Ein Kästchen mit Fokus hält Ausschneiden nicht auf', focused);
 
   console.log('Fehler:', errs.length ? errs.slice(0, 4) : 'keine');
   ok(errs.length === 0, 'keine Browserfehler', errs.slice(0, 3));

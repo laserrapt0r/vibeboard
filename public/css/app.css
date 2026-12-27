@@ -1617,7 +1617,7 @@ fieldset.plain legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-we
 /* Kanban, Zeitleiste und Matrix */
 .modal.views { width: min(1400px, calc(100vw - 32px)); height: calc(100vh - 32px); height: calc(100dvh - 32px); }
 .modal-back.focus { background: var(--canvas); padding: 0; }
-.modal-back.focus .modal.views { width: 100vw; max-width: none; height: 100vh; max-height: none; border-radius: 0; }
+.modal-back.focus .modal.views { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
 .view-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .card-views { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; }
 .kanban { display: flex; gap: 12px; flex: 1; min-height: 0; overflow: auto; align-items: flex-start; padding-bottom: 8px; }

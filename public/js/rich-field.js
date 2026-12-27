@@ -204,8 +204,9 @@ export function setupRichField(field) {
   });
 
   const copy = (e) => {
-    // Firefox meldet Kopieren und Ausschneiden auch dem verlassenen Feld, solange die Schreibmarke darin steht
-    if (document.activeElement !== field) return false;
+    // Firefox meldet Kopieren und Ausschneiden auch dem verlassenen Feld, solange die Schreibmarke darin steht. In einem Dialog
+    // bleibt die Markierung gemeint, auch wenn ein Knopf den Fokus hat.
+    if (document.activeElement !== field && !field.closest('.modal-back')) return false;
     readSelection();
     if (sel[0] === sel[1]) return false;
     e.preventDefault();
