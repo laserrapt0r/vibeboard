@@ -286,9 +286,14 @@ const card = (id, x, y, title, o = {}) => ({ id, type: 'card', x, y, w: 300, h: 
   await wait(1500);
   ok(/Sichtbar/.test(await win.evaluate(() => [...document.querySelectorAll('svg text')].map((x) => x.textContent).join(' '))), 'Die Druckvariante enthält echten Text');
   ok(await win.evaluate(() => document.querySelectorAll('.p').length === 2 && !document.images.length), 'Je Frame eine Druckseite ohne Bild der Seite');
-  const sheets = Buffer.from(await win.pdf({ preferCSSPageSize: true })).toString('latin1').match(/\/Type\s*\/Page\b/g)?.length;
+  // Der Druckdialog ist dort schon offen, darum entsteht das PDF aus einer Kopie der Seite
+  const twin = await A.browser().newPage();
+  await twin.setContent(await win.content());
+  const sheets = Buffer.from(await twin.pdf({ preferCSSPageSize: true })).toString('latin1').match(/\/Type\s*\/Page\b/g)?.length;
   ok(sheets === 2, 'Gedruckt sind es zwei Seiten, keine leere dazwischen', sheets);
+  await twin.close();
   await win.close();
+  await A.bringToFront();
   // Bilder: nur auf ihrer Seite, und gedruckt wird erst, wenn sie geladen sind
   await api(A, 'PUT', '/api/admin/settings', { security: { requireVirusScan: false } });
   const iid = await newBoard(A, 'Bilddruck', [{ id: 'if1', type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Eins', z: 1 }, { id: 'if2', type: 'frame', x: 600, y: 0, w: 400, h: 300, title: 'Zwei', z: 2 }]);
