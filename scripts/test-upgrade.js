@@ -636,6 +636,14 @@ const SEEDS = {
     await c.query('DELETE FROM users WHERE id = 503');
     await c.query(`DELETE FROM audit_log WHERE details->>'board' = 'b50'`);
   },
+  51: async (c) => {
+    // Der Fingerabdruck einer Zeichnung gilt ohne ihre Kennungen, auch für den Bestand
+    const drawing = (pre, fill) => JSON.stringify({ vb: [0, 0, 1, 1], nodes: [['defs', {}, ['linearGradient', { id: `${pre}-0` }]], ['rect', { width: '1', fill: `url(#${pre}-0)`, stroke: fill }]] });
+    await c.query(`INSERT INTO shape_pack_icons (pack_id, n, name, drawing) VALUES ('abc123', 510, 'A', $1), ('abc123', 511, 'B', $2), ('abc123', 512, 'C', $3)`, [drawing('cu-abc123-0a1b2c3d4e', 'red'), drawing('cu-abc123-ffffffffff', 'red'), drawing('cu-abc123-0a1b2c3d4e', 'blue')]);
+    const { old, same, all } = (await c.query(`SELECT bool_and(print IS NOT NULL) FILTER (WHERE n < 510) AS old, count(DISTINCT print) FILTER (WHERE n IN (510, 511))::int AS same, count(DISTINCT print) FILTER (WHERE n >= 510)::int AS all FROM shape_pack_icons WHERE pack_id = 'abc123'`)).rows[0];
+    if (!old || same !== 1 || all !== 2) throw new Error(`Fingerabdruck der Zeichnungen: ${JSON.stringify({ old, same, all })}`);
+    await c.query(`DELETE FROM shape_pack_icons WHERE pack_id = 'abc123' AND n >= 510`);
+  },
 };
 
 // Fremdschlüssel, deren Spalten kein Index anführt: Beim Löschen der Zeile, auf die sie zeigen, läse die Datenbank sonst die ganze Tabelle.

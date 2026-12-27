@@ -99,6 +99,7 @@ function zip(files) {
 }
 void zlib;
 
+const { sample, shape, cells, poly, RECT } = require('../vsdx-samples');
 const SVG = (body, vb = '0 0 64 64') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${body}</svg>`;
 const ARCHIVE = [
   ['Architecture-Service-Icons_01012026/Arch_Compute/64/Arch_Test-Rechner_64.svg', SVG('<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9900"/><stop offset="1" stop-color="#c45500"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><path d="M16 16h32v32H16z" fill="#ffffff"/>')],
@@ -129,9 +130,20 @@ const ARCHIVE = [
   await A.waitForFunction(() => [...document.querySelectorAll('h2')].some((h) => /Eigene Formenpakete/.test(h.textContent)), { timeout: 8000 });
   const file = path.join(tmp, 'Test-Paket_01012026.zip');
   fs.writeFileSync(file, zip(ARCHIVE));
-  const [chooser] = await Promise.all([A.waitForFileChooser(), ev(A, () => [...document.querySelectorAll('.custom-packs button')].find((x) => /Formenpaket importieren/.test(x.textContent)).click())]);
-  await chooser.accept([file]);
-  await A.waitForSelector('.modal input[type=text]', { timeout: 8000 });
+  const choose = async (path) => {
+    const [chooser] = await Promise.all([A.waitForFileChooser(), ev(A, () => [...document.querySelectorAll('.custom-packs button')].find((x) => /Formenpaket importieren/.test(x.textContent)).click())]);
+    await chooser.accept([path]);
+    // Bereit, sobald der Server alle Zeichnungen geprüft hat
+    await A.waitForFunction(() => document.querySelector('.stencil-import [role=status]')?.textContent === '', { timeout: 20000 });
+  };
+  const tiles = () => ev(A, () => [...document.querySelectorAll('.stencil-tile')].map((t) => ({ name: t.querySelector('.stencil-name').textContent, on: t.querySelector('input').checked, off: t.querySelector('input').disabled, note: t.querySelector('.stencil-note').textContent, pic: !!t.querySelector('img')?.src })));
+  const pickSelect = (label, value) => ev(A, (label, value) => {
+    const s = [...document.querySelectorAll('.stencil-import label')].find((l) => l.textContent.startsWith(label)).querySelector('select');
+    s.value = [...s.options].find((o) => o.value === value || o.textContent === value).value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  }, label, value);
+  ok(await ev(A, () => [...document.querySelectorAll('.vendor-links a')].every((a) => a.target === '_blank' && /noopener/.test(a.rel) && /^https?:/.test(a.href)) && document.querySelectorAll('.vendor-links a').length > 5), 'Seiten der Hersteller sind verlinkt');
+  await choose(file);
   const dlg = await ev(A, () => ({ text: document.querySelector('.modal').textContent, name: document.querySelector('.modal input[type=text]').value }));
   ok(/4 Symbole erkannt/.test(dlg.text) && /Aufbau erkannt: AWS/.test(dlg.text), 'Import erkennt den Aufbau und wählt je Symbol eine Größe', dlg.text.slice(0, 200));
   ok(/1 andere Dateien|andere Dateien werden übersprungen/.test(dlg.text), 'Andere Dateien werden übersprungen');
@@ -139,6 +151,10 @@ const ARCHIVE = [
     const i = document.querySelector('.modal input[type=text]');
     i.value = 'Test Cloud';
   });
+  const first = await tiles();
+  ok(first.length === 4 && first.filter((t) => t.on && t.pic).length === 3, 'Vorschau zeigt jedes Symbol, Brauchbares ist ausgewählt', first);
+  ok(first.some((t) => t.name === 'Test Kaputt' && t.off && /keine Größenangabe/.test(t.note)), 'Vorschau nennt Abgelehntes mit Grund', first);
+  ok((await api(A, 'GET', '/api/shape-packs')).body.every((p) => p.name !== 'Test Cloud'), 'Die Vorschau speichert nichts');
   // Der erste Versuch scheitert nach dem Anlegen, der zweite füllt dasselbe Paket
   await A.setRequestInterception(true);
   const broken = (r) => (/\/api\/admin\/shape-packs\/[^/]+\/icons$/.test(r.url()) ? r.respond({ status: 503, contentType: 'application/json', body: '{"error":"Gerade nicht erreichbar"}' }) : r.continue());
@@ -150,7 +166,7 @@ const ARCHIVE = [
   await ev(A, () => document.querySelector('.modal button[type=submit]').click());
   await A.waitForFunction(() => /Import abgeschlossen/.test(document.querySelector('.modal')?.textContent || ''), { timeout: 15000 });
   const result = await ev(A, () => document.querySelector('.modal').textContent);
-  ok(/3 Symbole wurden übernommen/.test(result) && /1 Datei wurde abgelehnt/.test(result) && /Kaputt/.test(result) && /keine Größenangabe/.test(result), 'Ergebnis nennt Übernommene und Abgelehnte mit Grund', result.slice(0, 300));
+  ok(/3 Symbole wurden übernommen/.test(result) && !/abgelehnt/.test(result), 'Ergebnis nennt die Übernommenen', result.slice(0, 300));
   await A.keyboard.press('Escape');
   const packs = (await api(A, 'GET', '/api/shape-packs')).body;
   const pack = packs.find((p) => p.name === 'Test Cloud');
@@ -162,6 +178,82 @@ const ARCHIVE = [
   ok(!/pwned|script|onload|onclick|image|example\.invalid/.test(trap) && /dd344c/.test(trap), 'Böswillige Teile entfernt, Zeichnung erhalten', trap);
   const rechner = data.icons.find((i) => i[2] === 'Test Rechner');
   ok(rechner[4].join() === '0,0,64,64', 'Größe 64 statt 16 übernommen', rechner[4]);
+  // Dasselbe noch einmal, dazu ein geändertes Bild: Gleiches ist abgewählt, der vergebene Name fragt nach
+  fs.writeFileSync(file, zip([ARCHIVE[0], [ARCHIVE[2][0], SVG('<rect width="64" height="64" fill="#123456"/>')]]));
+  await choose(file);
+  await pickSelect('Importieren in', 'Test Cloud');
+  await A.waitForFunction(() => /Name schon vergeben/.test(document.querySelector('.stencil-import').textContent), { timeout: 8000 });
+  const twice = await tiles();
+  ok(twice.every((t) => !t.on) && /Schon in „Test Cloud“/.test(twice.find((t) => t.name === 'Test Rechner').note), 'Gleiche Zeichnung und vergebener Name sind abgewählt', twice);
+  await pickSelect('Bei gleichem Namen', 'replace');
+  ok((await tiles()).filter((t) => t.on).map((t) => t.name).join() === 'Test Speicher', 'Ersetzen wählt nur das geänderte Symbol', await tiles());
+  await A.focus('.stencil-bar input[type=search]');
+  await A.keyboard.press('Enter');
+  ok(await ev(A, () => !document.querySelector('.stencil-bar').inert && !document.querySelector('.stencil-import button[type=submit]').disabled), 'Die Eingabetaste in der Suche importiert nicht');
+  await ev(A, () => document.querySelector('.stencil-import button[type=submit]').click());
+  await A.waitForFunction(() => /1 Symbol wurde ersetzt/.test(document.querySelector('.modal')?.textContent || ''), { timeout: 15000 });
+  await A.keyboard.press('Escape');
+  const after = (await api(A, 'GET', '/api/shape-packs/' + pack.id)).body, before = data.icons.find((i) => i[2] === 'Test Speicher');
+  ok(after.icons.length === 3 && JSON.stringify(after.icons.find((i) => i[0] === before[0])).includes('#123456'), 'Ersetztes Symbol behält seine Nummer', after.icons);
+
+  // Derselbe Name in zwei Gruppen: Ersetzt wird nur das Symbol aus derselben Gruppe, auch wenn das andere in der Datei zuerst kommt
+  const box = (fill) => SVG(`<rect width="64" height="64" fill="${fill}"/>`), twin = path.join(tmp, 'Test-Gruppen.zip');
+  const groupsPack = (await api(A, 'POST', '/api/admin/shape-packs', { name: 'Test Gruppen' })).body.id;
+  await api(A, 'POST', `/api/admin/shape-packs/${groupsPack}/icons`, { icons: [{ name: 'Weiche', group: 'Zwei', svg: box('#aa0001') }, { name: 'Zaun', svg: box('#bb0001') }] });
+  fs.writeFileSync(twin, zip([['Eins/Weiche.svg', box('#aa0002')], ['Zwei/Weiche.svg', box('#aa0003')],
+    // Schon vorhanden, aber ohne Gruppe: Das gleichnamige andere darf diese Zeichnung nicht verdrängen
+    ['Eins/Zaun.svg', box('#bb0001')], ['Zwei/Zaun.svg', box('#bb0002')]]));
+  await choose(twin);
+  await pickSelect('Importieren in', 'Test Gruppen');
+  await A.waitForFunction(() => /Name schon vergeben/.test(document.querySelector('.stencil-import').textContent), { timeout: 8000 });
+  await pickSelect('Bei gleichem Namen', 'replace');
+  ok((await tiles()).filter((t) => /Ersetzt/.test(t.note)).length === 1, 'Nur ein Symbol ersetzt das vorhandene', await tiles());
+  await ev(A, () => document.querySelector('.stencil-import button[type=submit]').click());
+  await A.waitForFunction(() => /1 Symbol wurde ersetzt/.test(document.querySelector('.modal')?.textContent || ''), { timeout: 15000 });
+  await A.keyboard.press('Escape');
+  const grouped = (await api(A, 'GET', '/api/shape-packs/' + groupsPack)).body;
+  ok(grouped.icons.length === 4 && ['#bb0001', '#bb0002'].every((c) => JSON.stringify(grouped.icons).includes(c)) && JSON.stringify(grouped.icons.find((i) => i[0] === '0')).includes('#aa0003'), 'Ersetzt wird das Symbol derselben Gruppe', grouped);
+  await api(A, 'DELETE', '/api/admin/shape-packs/' + groupsPack);
+
+  // Visio-Schablone: umwandeln, umbenennen, in ein neues Paket
+  const at = (more) => cells({ PinX: 1, PinY: 1, Width: 2, Height: 2, LocPinX: 1, LocPinY: 1, LinePattern: 0, ...more });
+  const stencil = sample({ pages: [], masters: {
+    2: { name: 'Kasten', shapes: shape(5, {}, at({ FillForegnd: '#ff8800' }) + poly(RECT)) },
+    4: { name: 'Nur Foto', shapes: `<Shape ID='5' Type='Foreign'>${at({})}<ForeignData ForeignType='Bitmap'><Rel r:id='rId1'/></ForeignData></Shape>` },
+  } });
+  const vssx = path.join(tmp, 'Test-Schablone.vssx');
+  fs.writeFileSync(vssx, zip(stencil.map((f) => [f.name, f.data])));
+  await choose(vssx);
+  const visio = await tiles();
+  ok(visio.length === 2 && visio.find((t) => t.name === 'Kasten')?.on && visio.find((t) => t.name === 'Nur Foto')?.off, 'Visio-Schablone: Vektorform übernehmbar, Bild nicht', visio);
+  await ev(A, () => [...document.querySelectorAll('.stencil-tile')].find((t) => /Kasten/.test(t.textContent)).querySelector('button').focus());
+  await A.keyboard.press('Enter');
+  await ev(A, () => {
+    const dlg = [...document.querySelectorAll('.modal')].pop(), [name, group] = dlg.querySelectorAll('input[type=text]');
+    name.value = 'Test Kasten';
+    group.value = 'Geräte';
+    dlg.querySelector('button[type=submit]').click();
+  });
+  ok(await ev(A, () => /Test Kasten/.test(document.activeElement?.getAttribute('aria-label') || '')), 'Nach dem Anpassen bleibt der Fokus beim Symbol');
+  // Der Server speichert, nur seine Antwort geht verloren: Der zweite Versuch legt nichts doppelt an
+  await ev(A, () => {
+    const real = window.fetch;
+    window.fetch = async (url, opts) => {
+      const r = await real(url, opts);
+      if (!/shape-packs\/[^/]+\/icons$/.test(String(url))) return r;
+      window.fetch = real;
+      throw new TypeError('Antwort verloren');
+    };
+    document.querySelector('.stencil-import button[type=submit]').click();
+  });
+  await A.waitForFunction(() => /Keine Verbindung/.test(document.querySelector('.stencil-import [role=status]')?.textContent || ''), { timeout: 15000 });
+  await ev(A, () => document.querySelector('.stencil-import button[type=submit]').click());
+  await A.waitForFunction(() => /1 Symbol wurde übernommen/.test(document.querySelector('.modal')?.textContent || ''), { timeout: 15000 });
+  await A.keyboard.press('Escape');
+  const made = (await api(A, 'GET', '/api/shape-packs')).body.find((p) => p.name === 'Test Schablone'), content = made && (await api(A, 'GET', '/api/shape-packs/' + made.id)).body;
+  ok(content?.icons.length === 1 && content.icons[0][2] === 'Test Kasten' && content.groups.some((g) => g[1] === 'Geräte') && JSON.stringify(content.icons).includes('#ff8800'), 'Visio-Symbol mit angepasstem Namen und Gruppe gespeichert', content?.icons);
+  if (made) await api(A, 'DELETE', '/api/admin/shape-packs/' + made.id);
+
   // Nicht-Admins dürfen nichts anlegen
   // Eigener Kontext: Sonst teilen sich beide Seiten die Anmeldung
   const Bp = await (await b.createBrowserContext()).newPage();
@@ -169,6 +261,7 @@ const ARCHIVE = [
   await Bp.setViewport({ width: 1300, height: 900 });
   await login(Bp, 'anna@example.org', 'Gewitter-Laterne-83');
   ok((await api(Bp, 'POST', '/api/admin/shape-packs', { name: 'X' })).status === 403, 'Anlegen nur für die Administration');
+  ok((await api(Bp, 'POST', '/api/admin/shape-packs/preview', { icons: [] })).status === 403, 'Vorschau nur für die Administration');
   ok((await api(Bp, 'GET', '/api/shape-packs/' + pack.id)).status === 200, 'Lesen für alle Angemeldeten');
 
   /* ---------- Panel ---------- */

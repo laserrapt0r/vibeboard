@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.62.0] – 2026-12-27
+
+### Hinzugefügt
+- **Formenpakete der Administration:** Der Import liest jetzt auch Visio-Schablonen (`.vssx`), einzeln oder aus einem ZIP-Archiv, und wandelt sie in Vektorsymbole um. Enthält eine Schablone nur ein eingebettetes Bild, ist sie als nicht übernehmbar gekennzeichnet.
+- **Vorschau beim Import:** Vor dem Speichern sind alle Symbole zu sehen, durchsuchbar und einzeln, je Gruppe oder gefiltert auswählbar. Name, Gruppe und Stichwörter lassen sich ändern, und das Ziel ist ein neues oder ein vorhandenes Paket.
+- **Keine Dopplungen:** Gleiche Zeichnungen erkennt der Import und wählt sie ab. Gibt es einen Namen schon mit anderem Bild, lässt sich das Symbol überspringen, ersetzen oder zusätzlich aufnehmen. Ersetzte Symbole erscheinen auch auf bestehenden Boards neu.
+- **Herstellerseiten:** Die Administration verlinkt Seiten, auf denen Hersteller Symbole und Schablonen anbieten, mit Hinweisen zu Format und Bedingungen.
+
+### Behoben
+- **Formenpakete und eigene Formen:** Eine SVG-Datei, deren Text ungültige Zeichen enthielt oder mitten in einem Emoji gekürzt wurde, ließ den ganzen Import scheitern.
+- **Formenpakete:** Ging beim Import nur die Antwort des Servers verloren, lagen Symbole nach dem zweiten Versuch doppelt im Paket.
+- **Formenpakete und eigene Formen:** SVG-Dateien, die sich nur in einer Zahl am Ende unterscheiden, etwa „Switch 2960“ und „Switch 3750“, fielen zu einem Symbol zusammen. Als Größe zählen jetzt nur noch übliche Maße wie 32 oder 64.
+
+### Sicherheit
+- Visio-Schablonen gehen im Original durch den Virenscan, bevor der Browser sie umwandelt. Danach prüft und bereinigt der Server jede Zeichnung wie eine SVG-Datei.
+
 ## [4.61.0] – 2026-12-27
 
 ### Hinzugefügt

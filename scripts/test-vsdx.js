@@ -381,6 +381,7 @@ const value = (shape, name) => shape.kids.find((k) => k.name === 'Cell' && k.att
   console.log('Importe aus PowerPoint und draw.io: bestanden');
   console.log('Visio-Export: bestanden');
   await require('./vsdx-import-cases')();
+  await require('./stencil-cases')();
   process.exit(0);
 })().catch((e) => {
   console.error(e);
