@@ -26,11 +26,31 @@ inhaltlich unverändert, nur als Baumstruktur gespeichert und mit gekürzten Zah
   npm-Paket `@carbon/icons` 11.91.0, Copyright IBM Corp., **Apache License 2.0** (Text: `public/vendor/symbols/LICENSE-APACHE-2.0`).
   Nur ausgewählte Kategorien. Logos, Symbole für IBM-Produkte und Symbole mit Namen fremder Marken fehlen mit Absicht
   (`CARBON_OUT` im Skript): Die Lizenz räumt keine Markenrechte ein.
+- **Affinity** (`affinity-….json`): [Affinity-Netzwerksymbole](https://github.com/ecceman/affinity) von ecceman, Stand 48d4a4f,
+  gemeinfrei unter der **Unlicense** (Text: `public/vendor/symbols/LICENSE-UNLICENSE`). Übernommen sind alle Motive in allen neun
+  Stilen, ohne eine doppelte Datei. Überzählige Punkte der Umrisse sind entfernt, Bezeichnungen und Suchwörter
+  stammen von vibeboard.
+- **Red Hat** (`redhat-….json`): [Red Hat Icons](https://github.com/RedHat-UX/red-hat-icons) 2.3.1 (Satz „standard“, Stand d4f3eaa),
+  Copyright Red Hat, Inc., Zeichnungen unter **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)** (Text:
+  `public/vendor/symbols/LICENSE-CC-BY-4.0`). Änderungen: Auswahl ohne veraltete und doppelte Symbole, neu gruppiert, deutsche Namen und
+  Suchwörter ergänzt, technisch umgewandelt wie oben beschrieben. Das Red-Hat-Logo und die Marken-Symbole der Quelle („social“) sind
+  nicht enthalten. Red Hat ist eine Marke von Red Hat, Inc.; der Name nennt nur die Herkunft. vibeboard steht in keiner Verbindung
+  zu Red Hat und wird von Red Hat weder unterstützt noch empfohlen.
+- **Cisco** (`cisco-….json`): [Cisco Network Topology Icons](https://www.cisco.com/c/en/us/about/brand-center/network-topology-icons.html),
+  Copyright Cisco Systems, Inc. **Nicht unter einer freien Lizenz und nicht unter der MIT-Lizenz von vibeboard.** Cisco erlaubt die
+  Nutzung der Netzwerksymbole durch die Allgemeinheit in unverändertem Format ohne weitere Genehmigung
+  ([Copyright Use and Policies](https://www.cisco.com/c/en/us/about/brand-center/copyright-use.html), Abschnitt „Networking Element
+  Icons“, abgerufen am 27.12.2026) und nur in Netzwerkplänen, nicht als Schmuck. Von 296 Dateien (PMS 3015, EPS) sind 289 enthalten,
+  ohne defekte, doppelte und solche mit eingedruckten Notizen. Form und Farbe sind unverändert, nur das Dateiformat ist umgewandelt und
+  leerer Rand entfernt (`scripts/convert-cisco.sh`). Das Cisco-Logo ist nicht enthalten. Cisco ist eine Marke von Cisco Systems, Inc.;
+  der Name nennt nur die Herkunft. vibeboard steht in keiner Verbindung zu Cisco. Wer vibeboard ohne diese Symbole weitergeben will,
+  löscht die Datei und die Einträge des Pakets in `public/js/symbol-files.js` und `public/js/shape-catalog.js`. Symbole auf vorhandenen
+  Boards erscheinen dann als leerer Rahmen.
 - **Elektrotechnik** (`electrical-….json`) und **Verfahrenstechnik** (`process-….json`): für vibeboard selbst gezeichnet nach
   IEC 60617 und DIN EN ISO 10628-2 (PLT-Stellen nach DIN EN 62424), ohne Vorlagen aus anderen Symbolbibliotheken. Quelle in
   `scripts/symbols/`, Lizenz wie vibeboard (MIT).
 
-Symbole von Herstellern wie AWS, Microsoft Azure, Google Cloud, Cisco oder VMware liefert vibeboard **nicht** mit. Die
+Symbole von Herstellern wie AWS, Microsoft Azure, Google Cloud oder VMware sowie Produktbilder von Cisco liefert vibeboard **nicht** mit. Die
 Administration kann sie als eigene Formenpakete importieren. Für ihre Nutzung gelten dann die Bedingungen des jeweiligen
 Herstellers, die der Betrieb selbst prüft.
 
@@ -205,5 +225,5 @@ Browsers dargestellt.
   verdeckten Karten, RACI, SIPOC, Event Storming, C4-Kontextdiagramm, Service Blueprint, Ist/Ist-nicht-Analyse). Inhalte, Texte und
   Gestaltung sind eigene Werke. Die Begriffe der Prozesse (z. B. Incident-, Problem- und Change-Management) folgen dem
   allgemeinen Sprachgebrauch; es werden keine Inhalte aus lizenzpflichtigen Rahmenwerken übernommen.
-- Die Formen (Server, Container, Firewall usw.) und Programm-Symbole sind eigene Zeichnungen. Es werden keine
-  geschützten Hersteller-Symbole (z. B. von Cloud-Anbietern) verwendet.
+- Die Formen (Server, Container, Firewall usw.) und Programm-Symbole sind eigene Zeichnungen. Symbole von Herstellern
+  sind nur enthalten, wenn deren Lizenz die Weitergabe erlaubt (siehe Fachsymbole oben).

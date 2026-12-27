@@ -355,9 +355,12 @@
 
 ### REQ-ELEM-024 Fachsymbole für IT und Technik
 - **Seit:** 4.19.0 · **Priorität:** Soll · **Status:** umgesetzt
-- **Beschreibung:** Für Architektur-, Schalt- und Anlagenbilder stehen vier weitere Symbolpakete bereit. Sie stammen aus frei lizenzierten Quellen oder sind selbst nach Norm gezeichnet. Logos und Marken gehören nicht dazu.
+- **Beschreibung:** Für Architektur-, Schalt- und Anlagenbilder stehen sieben weitere Symbolpakete bereit. Sie stammen aus frei lizenzierten Quellen oder sind selbst nach Norm gezeichnet. Logos gehören nicht dazu.
   - **Kubernetes** (`kc-…`): die 41 Symbole des Kubernetes Icons Set (Apache-2.0), farbig, ohne das Kubernetes-Logo.
   - **IT und Technik** (`cb-…`): rund 1700 Flächensymbole aus IBM Carbon (Apache-2.0) in elf Gruppen, darunter KI und maschinelles Lernen, Cloud und Infrastruktur, Daten, Sicherheit, Entwicklung und Betrieb, Geräte, Dateien, Finanzen und Bedienelemente. Produkte von IBM und Marken Dritter fehlen mit Absicht.
+  - **Affinity** (`af-…`): 555 Netzwerksymbole von ecceman (Unlicense, gemeinfrei), etwa Router, Switch, Firewall, Load Balancer und WLAN-Controller. Untergruppen sind die neun Stile der Quelle: ohne Rahmen sowie rund und eckig in Blau, Grau, Grün und Rot.
+  - **Red Hat** (`rh-…`): 550 Flächensymbole aus den Red Hat Icons (CC BY 4.0) in 15 Untergruppen, darunter Software und Technologien, Künstliche Intelligenz, Hardware, Diagramme, Personen und Gebäude. Ohne Red-Hat-Logo und ohne Marken Dritter.
+  - **Cisco** (`cs-…`): 289 Netzwerksymbole aus den Cisco Network Topology Icons in zehn Untergruppen, darunter Router, Switches, Sicherheit, WLAN, Telefonie und Server. Form und Farbe bleiben unverändert, das verlangt Cisco. Produktbilder und Logo fehlen.
   - **Elektrotechnik** (`el-…`): 81 selbst gezeichnete Schaltzeichen nach IEC 60617, europäische Darstellung.
   - **Verfahrenstechnik** (`pi-…`): 76 selbst gezeichnete Symbole für Fließbilder nach DIN EN ISO 10628-2 mit PLT-Stellen nach DIN EN 62424.
 - **Akzeptanzkriterien:**
@@ -365,12 +368,15 @@
   - Jede Zeichnung läuft beim Erzeugen durch dieselbe Bereinigung wie hochgeladene Dateien (REQ-ADMIN-014). Der Browser baut das SVG aus einer Liste erlaubter Elemente und maskiert jeden Wert.
   - Ein Satz lädt erst, wenn ein Symbol daraus auf dem Board steht, sein Paket aufgeklappt oder im Panel gesucht wird.
   - Elektro- und Verfahrenstechnik sind Linien in Linienfarbe und -stärke und werden in ihrer gezeichneten Größe abgelegt, etwa ein Widerstand mit 96 × 32. Anschlüsse liegen auf dem Rand des Rahmens, Verbinder docken dort an.
-  - IT und Technik sind Flächen in der Symbolfarbe, ohne Linienstärke. Kubernetes behält seine Farben und bietet keine Farbwahl.
+  - IT und Technik sowie Red Hat sind Flächen in der Symbolfarbe, ohne Linienstärke. Kubernetes, Affinity und Cisco behalten ihre Farben und bieten keine Farbwahl.
   - Die Suche findet die Fachsymbole über deutsche, englische, spanische und französische Namen und Stichwörter, etwa „Widerstand“, „Kreiselpumpe“, „machine learning“ oder „Ingress“.
   - Die Pakete lassen sich wie die anderen persönlich und in der Administration abwählen. Vorhandene Elemente bleiben sichtbar.
   - SVG, PNG, PDF, Druck und PPTX zeigen die Fachsymbole wie die Allgemeinen Symbole.
   - Herkunft und Lizenz stehen in „Formen verwalten“ und in `THIRD_PARTY_NOTICES.md`.
   - Geändert in 4.58.0: Alle Kubernetes-Symbole tragen ihr Kürzel im Bild („pod“, „svc“), wie in der beschrifteten Fassung des Originals. Das gilt auch für Symbole auf vorhandenen Boards. Neu sind Cluster Autoscaler und Vertical Pod Autoscaler, der Satz ist damit vollständig.
+  - Geändert in 4.60.0: Die Pakete Affinity und Red Hat kommen dazu. Affinity-Namen gibt es in allen vier Sprachen, Red-Hat-Namen auf Deutsch und Englisch.
+  - Geändert in 4.61.0: Das Paket Cisco kommt dazu. Aufgeklappt und in „Formen verwalten“ steht, wofür die Symbole genutzt werden dürfen, mit Link zu den Bedingungen von Cisco.
+  - Geändert in 4.61.0: Die Suche trennt Begriffe an Bindestrichen wie die Namen. Der Name des Pakets darf mithelfen („Cisco Router“).
 
 ### REQ-ELEM-026 Bildbeschreibung (Alternativtext)
 - **Seit:** 4.20.0 · **Priorität:** Soll · **Status:** umgesetzt

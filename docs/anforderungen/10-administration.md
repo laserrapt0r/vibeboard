@@ -174,6 +174,7 @@
   - Ein gelöschtes Paket hinterlässt auf Boards Platzhalter mit „Symbol fehlt“, ohne Fehler. Eine Änderung am Paket gilt nach dem nächsten Laden.
   - Ein Element trägt nur den Namen `cu-<Paket>-<Nummer>`. Der Server entfernt mitgeschickte Zeichnungen.
   - Geändert in 4.55.5: Scheitert das Hochladen, füllt „Importieren“ dasselbe Paket weiter, statt ein zweites anzulegen. Das gilt auch für eigene Formen.
+  - Geändert in 4.60.0: Lange Pfade und Punktlisten bleiben erhalten. Eine Zeichnung über 256 KB lehnt der Server mit Grund ab, kein Teil fehlt stillschweigend.
   - Geändert in 4.55.5: Die Nummer eines gelöschten Symbols wird nicht wieder vergeben. Boards zeigen dafür „Symbol fehlt“, nie ein anderes Symbol.
 
 ### REQ-ADMIN-015 Öffentliche API verwalten

@@ -4,11 +4,14 @@
  * Erzeugt die mitgelieferten Fachsymbolsätze unter public/vendor/symbols/ und die Liste der Dateien in public/js/symbol-files.js.
  * Das Ergebnis liegt im Repo, im Betrieb läuft dieses Skript nicht.
  *
- *   node scripts/build-symbols.js --carbon <Ordner> --kubernetes <Ordner>
+ *   node scripts/build-symbols.js --carbon <Ordner> --kubernetes <Ordner> --affinity <Ordner> --redhat <Ordner> --cisco <Ordner>
  *
  * Quellen (nur zum Bauen, nicht im Repo):
  *   --carbon      entpacktes npm-Paket @carbon/icons (npm pack @carbon/icons; tar xzf …), Apache-2.0
  *   --kubernetes  Ordner icons/ aus https://github.com/kubernetes/community, Apache-2.0 oder CC-BY-4.0
+ *   --affinity    https://github.com/ecceman/affinity, Unlicense (gemeinfrei)
+ *   --redhat      https://github.com/RedHat-UX/red-hat-icons, Zeichnungen CC-BY-4.0
+ *   --cisco       Zielordner von scripts/convert-cisco.sh (Cisco Network Topology Icons, unverändert frei nutzbar)
  * Ohne Angabe bleibt die vorhandene Datei des Satzes stehen. Elektro- und Verfahrenstechnik (scripts/symbols/) sind selbst gezeichnet.
  *
  * Aufbau einer Datei: { set, version, mode, groups: [[Kennung, {de, en, es, fr}] …], icons: [[Name, Gruppe, Bezeichnung, Stichwörter, viewBox, Knoten] …] }
@@ -176,6 +179,184 @@ function buildKubernetes(dir) {
   return { set: 'kc', version: '', mode: 'color', groups: K8S_GROUPS, icons };
 }
 
+/* ---------------- Affinity ---------------- */
+
+// Untergruppen sind die Stile der Quelle: In einem Netzplan bleibt man bei einem Stil. Kennung, Ordner, Bezeichnung.
+const COLORS = [
+  ['blue', L('blau', 'blue', 'azul', 'bleu')], ['gray', L('grau', 'gray', 'gris', 'gris')], ['green', L('grün', 'green', 'verde', 'vert')], ['red', L('rot', 'red', 'rojo', 'rouge')],
+];
+const FRAMES = [['round', 'circle', L('Rund', 'Round', 'Redondo', 'Rond')], ['square', 'square', L('Eckig', 'Square', 'Cuadrado', 'Carré')]];
+const LANGS = ['de', 'en', 'es', 'fr'];
+const each = (fn) => Object.fromEntries(LANGS.map((l) => [l, fn(l)]));
+const AFFINITY_STYLES = [
+  ['plain', 'naked', L('Ohne Rahmen', 'Without frame', 'Sin marco', 'Sans cadre')],
+  ...FRAMES.flatMap(([shape, dir, sn]) => COLORS.map(([color, cn]) => [`${shape}-${color}`, `${dir}/${color}`, each((l) => `${sn[l]}, ${cn[l]}`)])),
+];
+
+// Die Quelle zeichnet Kreise und runde Ecken mit tausenden Punkten. Was keine 0,04 von 300 Einheiten abweicht (auf dem Board
+// ein Hundertstel Pixel), braucht keinen eigenen Punkt: Ramer-Douglas-Peucker über zusammenhängende gerade Stücke.
+const TOLERANCE = 0.04;
+function thinLine(pts) {
+  const keep = new Set([0, pts.length - 1]), todo = [[0, pts.length - 1]];
+  while (todo.length) {
+    const [a, b] = todo.pop(), [ax, ay] = pts[a], dx = pts[b][0] - ax, dy = pts[b][1] - ay, len2 = dx * dx + dy * dy;
+    let far = -1, max = TOLERANCE;
+    for (let i = a + 1; i < b; i++) {
+      const px = pts[i][0] - ax, py = pts[i][1] - ay, t = len2 ? Math.max(0, Math.min(1, (px * dx + py * dy) / len2)) : 0;
+      const d = Math.hypot(px - t * dx, py - t * dy);
+      if (d > max) [far, max] = [i, d];
+    }
+    if (far > 0) {
+      keep.add(far);
+      todo.push([a, far], [far, b]);
+    }
+  }
+  return pts.filter((_, i) => keep.has(i));
+}
+function thinPath(d) {
+  const cmds = d.match(/[A-Za-z][^A-Za-z]*/g) || [];
+  if (cmds.some((c) => !/^[MLCZ]/.test(c))) return d; // nur absolute Befehle, alles andere bleibt, wie es ist
+  let out = '', at = null, run = [];
+  const flush = () => {
+    if (run.length > 1) out += thinLine(run).slice(1).map((p) => 'L' + p.join(',')).join('');
+    run = [];
+  };
+  for (const c of cmds) {
+    const n = (c.slice(1).match(/-?[\d.]+/g) || []).map(Number);
+    if (c[0] === 'L') {
+      if (!run.length) run = [at];
+      for (let i = 0; i < n.length; i += 2) run.push([n[i], n[i + 1]]);
+    } else {
+      flush();
+      out += c.trim();
+    }
+    if (n.length) at = n.slice(-2);
+  }
+  flush();
+  return out;
+}
+const thin = (nodes) => nodes.map((n) => (typeof n === 'string' ? n : [n[0], n[1].d ? { ...n[1], d: thinPath(n[1].d) } : n[1], ...thin(n.slice(2))]));
+
+function buildAffinity(dir) {
+  if (!/free and unencumbered software released into the public domain/.test(fs.readFileSync(path.join(dir, 'LICENSE'), 'utf8'))) throw new Error('Affinity: Unlicense nicht gefunden');
+  const { MOTIFS, ALIAS } = require('./symbols/affinity-names');
+  const icons = [];
+  AFFINITY_STYLES.forEach(([style, folder, styleName], group) => {
+    const seen = new Set();
+    for (const f of fs.readdirSync(path.join(dir, 'svg', folder)).sort()) {
+      // c_shield.svg ohne Farbe im Namen liegt doppelt im blauen Ordner
+      if (!f.endsWith('.svg') || (folder === 'circle/blue' && f === 'c_shield.svg')) continue;
+      const raw = f.slice(0, -4).replace(/^(c|sq)_/, '').replace(/_(blue|gray|green|red)$/, '');
+      const motif = MOTIFS[ALIAS[raw] || raw];
+      if (!motif) throw new Error(`Affinity: Motiv ohne Namen: ${folder}/${f}`);
+      const [id, de, en, es, fr, words] = motif;
+      const name = style === 'plain' ? id : `${id}-${style}`;
+      if (seen.has(id) || !NAME_RE.test(name) || name.length > 37) throw new Error(`Affinity: Kennung ${name}`);
+      seen.add(id);
+      const label = L(de, en, es, fr);
+      const svg = cleanSvg(fs.readFileSync(path.join(dir, 'svg', folder, f), 'utf8'), 'af-' + name);
+      icons.push([name, group, style === 'plain' ? label : each((l) => `${label[l]} (${styleName[l].toLowerCase()})`), words, svg.vb, stripIds(thin(dropInvisible(svg.nodes)))]);
+    }
+  });
+  return { set: 'af', version: '', mode: 'color', groups: AFFINITY_STYLES.map(([id, , names]) => [id, names]), icons };
+}
+
+/* ---------------- Red Hat ---------------- */
+
+// Gruppen nach den Abschnitten der Quelle (metadata/standard.yaml)
+const REDHAT_GROUPS = [
+  ['software', L('Software und Technologien', 'Software and technologies', 'Software y tecnologías', 'Logiciels et technologies'), 'Software and technologies'],
+  ['ai', L('Künstliche Intelligenz', 'Artificial intelligence', 'Inteligencia artificial', 'Intelligence artificielle'), ''],
+  ['hardware', L('Hardware', 'Hardware', 'Hardware', 'Matériel'), 'Hardware'],
+  ['diagrams', L('Diagramme und Kennzahlen', 'Diagrams, graphs and metrics', 'Diagramas, gráficos y métricas', 'Diagrammes, graphiques et indicateurs'), 'Diagrams, graphs, and metrics'],
+  ['people', L('Personen und Zielgruppen', 'People and audiences', 'Personas y públicos', 'Personnes et publics'), 'People and audiences'],
+  ['buildings', L('Gebäude und Branchen', 'Buildings and industries', 'Edificios y sectores', 'Bâtiments et secteurs'), 'Buildings and industries'],
+  ['office', L('Büro und Arbeit', 'Office and work', 'Oficina y trabajo', 'Bureau et travail'), 'Office and work'],
+  ['media', L('Medien und Dokumente', 'Media and documents', 'Medios y documentos', 'Médias et documents'), 'Media and documents'],
+  ['finance', L('Währung und Finanzen', 'Currency and finance', 'Moneda y finanzas', 'Monnaie et finance'), 'Currency and finance'],
+  ['objects', L('Gegenstände', 'Objects', 'Objetos', 'Objets'), 'Objects'],
+  ['signs', L('Formen und Schilder', 'Shapes and signage', 'Formas y señales', 'Formes et signalétique'), 'Shapes and signage'],
+  ['transport', L('Verkehr', 'Transportation', 'Transporte', 'Transport'), 'Transportation'],
+  ['science', L('Wissenschaft und Natur', 'Science and nature', 'Ciencia y naturaleza', 'Science et nature'), 'Science and nature'],
+  ['food', L('Essen und Trinken', 'Food and drink', 'Comida y bebida', 'Aliments et boissons'), 'Food and drink'],
+  ['harvey', L('Harvey Balls (Füllstände)', 'Harvey balls', 'Harvey balls (niveles)', 'Harvey balls (niveaux)'), 'Harvey Balls'],
+];
+// Der Abschnitt „Miscellaneous“ der Quelle mischt alles Neue. Hier steht, wohin es inhaltlich gehört, der Rest sind Gegenstände.
+const REDHAT_MOVED = {
+  'assurance-sovereignty': 'software', 'operational-sovereignty': 'software', 'technical-sovereignty': 'software', 'sovereign-cloud': 'software', 'backup-recovery': 'software', 'call-to-action': 'software', hub: 'software',
+  'mcp-server': 'ai', 'model-context-protocol': 'ai', 'develop-and-train': 'ai', agentic: 'ai', bat: 'science', 'palm-tree': 'science',
+  atm: 'finance', 'stock-market-up': 'finance', 'stock-market-down': 'finance', 'blood-drive': 'science',
+};
+// Zeichnungsgleich oder nur eine andere Schreibweise eines übernommenen Symbols
+const REDHAT_SAME = new Set(['ai-ml', 'deployed-model', 'cio-itdm']);
+const REDHAT_CAPS = /\b(api|ai|mcp|gpu|ddr|usb|it|cio|ceo|atm|aed|rv|5g|devops|wifi)\b/g;
+const REDHAT_CAPS_START = /^(api|ai|mcp|gpu|ddr|usb|it|cio|ceo|atm|rv|5g|devops|wifi)\b/i;
+const capital = (w) => ({ devops: 'DevOps', wifi: 'Wi-Fi' })[w] || w.toUpperCase();
+
+function buildRedhat(dir) {
+  if (!/^Creative Commons Attribution 4\.0 International/.test(fs.readFileSync(path.join(dir, 'LICENSE_ICONS.md'), 'utf8'))) throw new Error('Red Hat: Lizenz CC-BY-4.0 der Zeichnungen nicht gefunden');
+  const names = require('./symbols/redhat-names');
+  const ids = REDHAT_GROUPS.map(([id]) => id);
+  const icons = [];
+  let section = '', cur = null, meta = false;
+  const all = [];
+  for (const line of fs.readFileSync(path.join(dir, 'metadata', 'standard.yaml'), 'utf8').split('\n')) {
+    const head = /^\s*# ── (.*?) ─/.exec(line), icon = /^\s*icon: (\S+)/.exec(line), word = /^\s*- (.+)$/.exec(line);
+    if (head) section = head[1];
+    else if (icon) all.push((cur = { name: icon[1], section, words: [], old: false }));
+    else if (/^\s*deprecated: true/.test(line)) cur.old = true;
+    else if (/^\s*[a-z_]+:/.test(line)) meta = /accepted_metaphors:/.test(line);
+    else if (word && meta && cur && !/^name:/.test(word[1])) cur.words.push(word[1]);
+    if (/^\s*- name:/.test(line)) meta = false;
+  }
+  for (const { name, section: from, words, old } of all) {
+    if (old || REDHAT_SAME.has(name)) continue;
+    const de = names[name];
+    if (!de) throw new Error(`Red Hat: deutscher Name fehlt für ${name}`);
+    if (!NAME_RE.test(name) || name.length > 37) throw new Error(`Red Hat: ungültige Kennung ${name}`);
+    const group = REDHAT_MOVED[name] || (name.startsWith('ai-') ? 'ai' : REDHAT_GROUPS.find(([, , s]) => s === from)?.[0]) || (/^Miscellaneous/.test(from) ? 'objects' : null);
+    if (!group) throw new Error(`Red Hat: Abschnitt „${from}“ hat keine Gruppe`);
+    const plain = name.replace(/^objects-/, '').replace(/-a$/, '').replace(/-/g, ' ').replace(/^(harvey ball \d+)$/, '$1 %');
+    const en = (plain[0].toUpperCase() + plain.slice(1)).replace(REDHAT_CAPS_START, (w) => capital(w.toLowerCase())).replace(REDHAT_CAPS, capital);
+    // Der Firmenname in den Stichwörtern beschreibt deren Schulungen, nicht das Bild
+    const tags = [...new Set(`${de[1]} ${words.join(' ')}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !['red', 'hat', 'openshift', 'and', 'or', 'of', 'the', 'for', 'to', 'in', 'on', 'with'].includes(w)))].join(' ');
+    const svg = cleanSvg(fs.readFileSync(path.join(dir, 'src', 'standard', name + '.svg'), 'utf8'), 'rh-' + name);
+    icons.push([name, ids.indexOf(group), { de: de[0], en }, tags, svg.vb, stripIds(svg.nodes)]);
+  }
+  for (const name of Object.keys(names)) if (!icons.some((i) => i[0] === name)) throw new Error(`Red Hat: Name ohne Symbol: ${name}`);
+  return { set: 'rh', version: JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version, mode: 'fill', groups: REDHAT_GROUPS.map(([id, n]) => [id, n]), icons };
+}
+
+/* ---------------- Cisco ---------------- */
+
+const CISCO_GROUPS = [
+  ['routers', L('Router', 'Routers', 'Routers', 'Routeurs')],
+  ['switches', L('Switches und Hubs', 'Switches and hubs', 'Conmutadores y concentradores', 'Commutateurs et concentrateurs')],
+  ['security', L('Sicherheit', 'Security', 'Seguridad', 'Sécurité')],
+  ['wireless', L('WLAN und Funk', 'Wireless', 'Redes inalámbricas', 'Sans fil')],
+  ['voice', L('Telefonie und Zusammenarbeit', 'Voice and collaboration', 'Telefonía y colaboración', 'Téléphonie et collaboration')],
+  ['servers', L('Server und Speicher', 'Servers and storage', 'Servidores y almacenamiento', 'Serveurs et stockage')],
+  ['content', L('Lastverteilung und Dienste', 'Load balancing and services', 'Balanceo de carga y servicios', 'Répartition de charge et services')],
+  ['transport', L('WAN und Übertragung', 'WAN and transport', 'WAN y transporte', 'WAN et transport')],
+  ['endpoints', L('Endgeräte', 'Endpoints', 'Dispositivos finales', 'Terminaux')],
+  ['places', L('Gebäude, Personen und Fahrzeuge', 'Buildings, people and vehicles', 'Edificios, personas y vehículos', 'Bâtiments, personnes et véhicules')],
+];
+
+function buildCisco(dir) {
+  const { SYMBOLS, SKIP } = require('./symbols/cisco-names');
+  const ids = CISCO_GROUPS.map(([id]) => id);
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.svg')).map((f) => f.slice(0, -4)).filter((f) => !SKIP.has(f));
+  for (const f of files) if (!SYMBOLS[f]) throw new Error(`Cisco: Name fehlt für ${f}`);
+  const seen = new Set();
+  const icons = Object.entries(SYMBOLS).map(([file, { id, group, de, en, words }]) => {
+    if (!NAME_RE.test(id) || id.length > 37 || seen.has(id) || !ids.includes(group)) throw new Error(`Cisco: Kennung oder Gruppe bei ${file}`);
+    seen.add(id);
+    const svg = cleanSvg(fs.readFileSync(path.join(dir, file + '.svg'), 'utf8'), 'cs-' + id);
+    return [id, ids.indexOf(group), { de, en }, words, svg.vb, stripIds(svg.nodes)];
+  });
+  return { set: 'cs', version: '', mode: 'color', groups: CISCO_GROUPS, icons };
+}
+
 /* ---------------- Eigene Sätze ---------------- */
 
 function buildOwn(set, file) {
@@ -201,10 +382,13 @@ function toSvg(vb, body) {
 
 /* ---------------- Schreiben ---------------- */
 
+// Dateiname → Kürzel des Satzes
+const FILES = { carbon: 'cb', kubernetes: 'kc', electrical: 'el', process: 'pi', affinity: 'af', redhat: 'rh', cisco: 'cs' };
+
 function write(data) {
   const body = JSON.stringify(data);
   const hash = crypto.createHash('sha256').update(body).digest('hex').slice(0, 8);
-  const base = { cb: 'carbon', kc: 'kubernetes', el: 'electrical', pi: 'process' }[data.set];
+  const base = Object.keys(FILES).find((name) => FILES[name] === data.set);
   for (const f of fs.readdirSync(OUT_DIR)) if (f.startsWith(base + '-') && f.endsWith('.json')) fs.unlinkSync(path.join(OUT_DIR, f));
   const file = `${base}-${hash}.json`;
   fs.writeFileSync(path.join(OUT_DIR, file), body);
@@ -214,12 +398,21 @@ function write(data) {
 
 function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const carbon = arg('carbon'), k8s = arg('kubernetes');
+  const carbon = arg('carbon'), k8s = arg('kubernetes'), affinity = arg('affinity'), redhat = arg('redhat'), cisco = arg('cisco');
   if (carbon) {
     write(buildCarbon(carbon));
     fs.copyFileSync(path.join(carbon, 'LICENSE'), path.join(OUT_DIR, 'LICENSE-APACHE-2.0'));
   }
   if (k8s) write(buildKubernetes(k8s));
+  if (affinity) {
+    write(buildAffinity(affinity));
+    fs.copyFileSync(path.join(affinity, 'LICENSE'), path.join(OUT_DIR, 'LICENSE-UNLICENSE'));
+  }
+  if (redhat) {
+    write(buildRedhat(redhat));
+    fs.copyFileSync(path.join(redhat, 'LICENSE_ICONS.md'), path.join(OUT_DIR, 'LICENSE-CC-BY-4.0'));
+  }
+  if (cisco) write(buildCisco(cisco));
   for (const [set, name] of [['el', 'electrical'], ['pi', 'process']]) {
     const file = path.join(__dirname, 'symbols', name + '.js');
     if (fs.existsSync(file)) write(buildOwn(set, file));
@@ -227,8 +420,8 @@ function main() {
   // Dateinamen für den Browser. Sie enthalten einen Prüfwert, damit Browser die Dateien dauerhaft behalten dürfen.
   const files = {};
   for (const f of fs.readdirSync(OUT_DIR).sort()) {
-    const m = /^(carbon|kubernetes|electrical|process)-[0-9a-f]{8}\.json$/.exec(f);
-    if (m) files[{ carbon: 'cb', kubernetes: 'kc', electrical: 'el', process: 'pi' }[m[1]]] = '/vendor/symbols/' + f;
+    const m = /^([a-z]+)-[0-9a-f]{8}\.json$/.exec(f);
+    if (m && FILES[m[1]]) files[FILES[m[1]]] = '/vendor/symbols/' + f;
   }
   fs.writeFileSync(CLIENT, `// Erzeugt von scripts/build-symbols.js – nicht von Hand ändern\nexport const SYMBOL_FILES = ${JSON.stringify(files, null, 2).replace(/"/g, "'")};\n`);
 }
