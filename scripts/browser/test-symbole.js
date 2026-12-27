@@ -163,7 +163,46 @@ const screenOf = (p, id) => ev(p, (id) => {
   const tip = await ev(A, () => document.querySelector('#sidepanel .shape-btn[data-shape="ti-bell"]').dataset.tip);
   ok(tip === 'Glocke', 'Tooltip nennt den Namen', tip);
 
+  console.log('=== Kategorien');
+  const cats = () => ev(A, () => [...document.querySelectorAll('.shape-cat')].map((x) => [x.querySelector('.shape-group-name').firstChild.textContent, x.querySelector('.shape-cat-parent')?.textContent || '']));
+  const clickCat = async (i = 0) => {
+    const at = await ev(A, (i) => {
+      const r = document.querySelectorAll('.shape-cat')[i].getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }, i);
+    await A.mouse.click(at.x, at.y);
+    await wait(400);
+    return ev(A, () => {
+      const h = document.activeElement, box = document.querySelector('.shape-body');
+      return { name: h.querySelector('.shape-group-name')?.textContent, open: h.getAttribute('aria-expanded'), off: Math.round(h.getBoundingClientRect().top - box.getBoundingClientRect().top), q: document.querySelector('.shape-search input').value, shapes: h.parentElement.querySelectorAll('.shape-btn').length };
+    });
+  };
+  await hits(A, 'wetter');
+  let cat = await cats();
+  ok(cat[0]?.[0] === 'Wetter' && cat[0][1] === 'Allgemeine Symbole', 'Suche findet eine Untergruppe und nennt ihr Paket', cat);
+  let at = await clickCat();
+  ok(at.name === 'Wetter' && at.open === 'true' && at.off >= 0 && at.off < 8 && at.q === '' && at.shapes > 5, 'Klick klappt sie auf und springt hin', at);
+  await hits(A, 'elektrotechnik');
+  cat = await cats();
+  ok(cat[0]?.[0] === 'Elektrotechnik', 'Suche findet ein Paket', cat);
+  at = await clickCat();
+  ok(at.name === 'Elektrotechnik' && at.open === 'true' && at.shapes > 5, 'Klick springt zum Paket', at);
+  await hits(A, 'elektrotehcnik');
+  ok((await cats())[0]?.[0] === 'Elektrotechnik', 'Auch mit Vertipper', await cats());
+  await hits(A, 'e');
+  ok((await cats()).length <= 8, 'Höchstens acht Kategorien', await cats());
+  ok(await ev(A, async () => {
+    const { app } = await import('/js/core.js');
+    const s = await import('/js/shapes-panel.js');
+    const pack = s.allPacks().find((x) => x.name === 'Elektrotechnik').id, before = app.me.shapePacksOff;
+    app.me.shapePacksOff = [pack];
+    const gone = !s.searchCategories('elektrotechnik').some((c) => c.pack === pack);
+    app.me.shapePacksOff = before;
+    return gone;
+  }), 'Ausgeblendete Pakete werden nicht gefunden');
+
   console.log('=== Einfügen');
+  await hits(A, 'glocke');
   let p = await button(A, 'ti-bell');
   await A.mouse.click(p.x, p.y);
   await wait(100);

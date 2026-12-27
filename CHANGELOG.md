@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.57.0] – 2026-12-27
+
+### Hinzugefügt
+- **Alle Formen:** Die Suche findet auch Kategorien wie „Wetter“ oder „Elektrotechnik“. Ein Klick darauf klappt die Kategorie auf und springt direkt zu ihr.
+
 ## [4.56.12] – 2026-12-27
 
 Ergebnis einer Prüfung, was die Korrekturen seit 4.56.6 an anderer Stelle verändert haben.
