@@ -36,11 +36,21 @@ inhaltlich unverändert, nur als Baumstruktur gespeichert und mit gekürzten Zah
   Suchwörter ergänzt, technisch umgewandelt wie oben beschrieben. Das Red-Hat-Logo und die Marken-Symbole der Quelle („social“) sind
   nicht enthalten. Red Hat ist eine Marke von Red Hat, Inc.; der Name nennt nur die Herkunft. vibeboard steht in keiner Verbindung
   zu Red Hat und wird von Red Hat weder unterstützt noch empfohlen.
+- **Cisco** (`cisco-….json`): [Cisco Network Topology Icons](https://www.cisco.com/c/en/us/about/brand-center/network-topology-icons.html),
+  Copyright Cisco Systems, Inc. **Nicht unter einer freien Lizenz und nicht unter der MIT-Lizenz von vibeboard.** Cisco erlaubt die
+  Nutzung der Netzwerksymbole durch die Allgemeinheit in unverändertem Format ohne weitere Genehmigung
+  ([Copyright Use and Policies](https://www.cisco.com/c/en/us/about/brand-center/copyright-use.html), Abschnitt „Networking Element
+  Icons“, abgerufen am 27.12.2026) und nur in Netzwerkplänen, nicht als Schmuck. Von 296 Dateien (PMS 3015, EPS) sind 289 enthalten,
+  ohne defekte, doppelte und solche mit eingedruckten Notizen. Form und Farbe sind unverändert, nur das Dateiformat ist umgewandelt und
+  leerer Rand entfernt (`scripts/convert-cisco.sh`). Das Cisco-Logo ist nicht enthalten. Cisco ist eine Marke von Cisco Systems, Inc.;
+  der Name nennt nur die Herkunft. vibeboard steht in keiner Verbindung zu Cisco. Wer vibeboard ohne diese Symbole weitergeben will,
+  löscht die Datei und die Einträge des Pakets in `public/js/symbol-files.js` und `public/js/shape-catalog.js`. Symbole auf vorhandenen
+  Boards erscheinen dann als leerer Rahmen.
 - **Elektrotechnik** (`electrical-….json`) und **Verfahrenstechnik** (`process-….json`): für vibeboard selbst gezeichnet nach
   IEC 60617 und DIN EN ISO 10628-2 (PLT-Stellen nach DIN EN 62424), ohne Vorlagen aus anderen Symbolbibliotheken. Quelle in
   `scripts/symbols/`, Lizenz wie vibeboard (MIT).
 
-Symbole von Herstellern wie AWS, Microsoft Azure, Google Cloud, Cisco oder VMware liefert vibeboard **nicht** mit. Die
+Symbole von Herstellern wie AWS, Microsoft Azure, Google Cloud oder VMware sowie Produktbilder von Cisco liefert vibeboard **nicht** mit. Die
 Administration kann sie als eigene Formenpakete importieren. Für ihre Nutzung gelten dann die Bedingungen des jeweiligen
 Herstellers, die der Betrieb selbst prüft.
 

@@ -74,6 +74,9 @@ const open = () => currentSidePanel() === 'shapes';
 
 const plain = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
+// Gleiche Trennung wie bei den Namen: „PIX-Firewall“ sind zwei Wörter
+const queryWords = (s) => plain(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
 // Abstand mit Buchstabendrehern, oberhalb von max genügt die Aussage „zu weit“
 function distance(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -129,7 +132,7 @@ function searchIndex() {
 }
 
 export function searchShapes(query, allowed = availableShapes()) {
-  const words = plain(query).split(/\s+/).filter(Boolean);
+  const words = queryWords(query);
   if (!words.length) return [];
   const hits = [];
   for (const it of searchIndex()) {
@@ -156,28 +159,25 @@ function iconSearchIndex(set) {
     const label = (it) => (typeof it.label === 'string' ? it.label : '');
     // Eigene Pakete heißen nach Nummern: Dort zählt nur die Bezeichnung
     const named = (it) => (set.startsWith('cu-') ? '' : it.name);
-    iconIndex.set(set, setItems(set).map((it) => ({ k: it.k, size: (label(it) || it.name).length, nameWords: split(`${named(it)} ${label(it)} ${iconMotives(it)}`), tagWords: split(`${it.tags} ${groups.get(it.group) || ''}`) })));
+    iconIndex.set(set, setItems(set).map((it) => ({ k: it.k, size: (label(it) || (it.label ? iconLabel(it.k) : it.name)).length, nameWords: split(`${named(it)} ${label(it)} ${iconMotives(it)}`), tagWords: split(`${it.tags} ${groups.get(it.group) || ''}`) })));
   }
   return iconIndex.get(set);
 }
 
 // Bei gleicher Wertung zuerst der kürzeste Name: „bell“ vor „bell-school-off“. Ohne set: alle eingeschalteten und geladenen Sätze.
 export function searchIcons(query, set = null) {
-  const words = plain(query).split(/\s+/).filter(Boolean);
-  const list = (set ? [set] : setPacks().map((p) => p.set)).filter(setLoaded);
-  if (!words.length || !list.length) return [];
+  const words = queryWords(query);
+  const packs = setPacks().filter((p) => (!set || p.set === set) && setLoaded(p.set));
+  if (!words.length || !packs.length) return [];
   const hits = [];
-  for (const it of list.flatMap(iconSearchIndex)) {
-    let total = 0;
-    for (const w of words) {
-      const s = Math.max(wordScore(w, it.nameWords) * 2, wordScore(w, it.tagWords, false));
-      if (!s) {
-        total = 0;
-        break;
-      }
-      total += s;
+  for (const p of packs) {
+    // Der Name des Pakets darf mithelfen („Cisco Router“), allein genügt er nicht
+    const packWords = queryWords(p.name), inPack = words.map((w) => packWords.includes(w));
+    for (const it of iconSearchIndex(p.set)) {
+      const scores = words.map((w) => Math.max(wordScore(w, it.nameWords) * 2, wordScore(w, it.tagWords, false)));
+      if (!scores.some(Boolean) || !scores.every((s, i) => s || inPack[i])) continue;
+      hits.push([scores.reduce((a, s, i) => a + (inPack[i] ? 4 : s), 0), it.size, it.k]);
     }
-    if (total) hits.push([total, it.size, it.k]);
   }
   return hits.sort((a, b) => b[0] - a[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1)).map((x) => x[2]);
 }
@@ -466,6 +466,9 @@ function fetchSet(set, force) {
   });
 }
 
+// Bedingungen des Herstellers mit Link zur Quelle
+const termsNote = (p) => (p?.terms ? h('p', { class: 'muted small shape-terms' }, p.terms.note, ' ', h('a', { href: p.terms.url, target: '_blank', rel: 'noopener noreferrer' }, p.terms.link)) : null);
+
 function fillSet(box, set) {
   if (!setLoaded(set)) {
     // Erst nach dem Öffnen angehakt: Dann hat noch niemand geladen
@@ -476,7 +479,8 @@ function fillSet(box, set) {
   // Ein Paket ohne Unterteilung zeigt seine Symbole direkt
   if (!groups.length) return box.replaceChildren(pagedGrid([...keysByGroup(set).values()].flat(), set));
   const small = set !== 'ti' && setItems(set).length <= SMALL_SET;
-  box.replaceChildren(...groups.map((g) => iconSubgroup(g.id, g.name, g.keys, small)));
+  const terms = termsNote(availablePacks().find((p) => p.set === set));
+  box.replaceChildren(...(terms ? [terms] : []), ...groups.map((g) => iconSubgroup(g.id, g.name, g.keys, small)));
   return undefined;
 }
 
@@ -699,12 +703,14 @@ function manageView() {
   const off = adminOff();
   return h('div', { class: 'shape-manage' }, manageOwn(reloadOwn),
     h('p', { class: 'muted small' }, T('Wähle, welche Pakete im Panel erscheinen. Vorhandene Elemente bleiben davon unberührt. Die Grundformen sind immer dabei.')),
-    allPacks().filter((p) => p.id !== 'basic' && !off.includes(p.id)).map((p) => {
+    allPacks().filter((p) => p.id !== 'basic' && !off.includes(p.id)).flatMap((p) => {
       const box = h('input', { type: 'checkbox', checked: !userOff().includes(p.id), onchange: () => setPack(p.id, box.checked, box) });
       box.dataset.pack = p.id;
       // Herkunft und Lizenz stehen unter dem Namen (Namensnennung der Symbolsätze)
       const source = p.source ? h('span', { class: 'muted small shape-source' }, p.source) : null;
-      return h('label', { class: 'check shape-pack-row' }, box, h('span', { class: 'shape-pack-text' }, h('span', { class: 'shape-group-name' }, p.name), source), h('span', { class: 'muted small' }, packCount(p)));
+      const row = h('label', { class: 'check shape-pack-row' }, box, h('span', { class: 'shape-pack-text' }, h('span', { class: 'shape-group-name' }, p.name), source), h('span', { class: 'muted small' }, packCount(p)));
+      // Der Link steht neben dem Kästchen, nicht in dessen Beschriftung
+      return p.terms ? [row, termsNote(p)] : [row];
     }));
 }
 

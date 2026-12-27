@@ -4,13 +4,14 @@
  * Erzeugt die mitgelieferten Fachsymbolsätze unter public/vendor/symbols/ und die Liste der Dateien in public/js/symbol-files.js.
  * Das Ergebnis liegt im Repo, im Betrieb läuft dieses Skript nicht.
  *
- *   node scripts/build-symbols.js --carbon <Ordner> --kubernetes <Ordner> --affinity <Ordner> --redhat <Ordner>
+ *   node scripts/build-symbols.js --carbon <Ordner> --kubernetes <Ordner> --affinity <Ordner> --redhat <Ordner> --cisco <Ordner>
  *
  * Quellen (nur zum Bauen, nicht im Repo):
  *   --carbon      entpacktes npm-Paket @carbon/icons (npm pack @carbon/icons; tar xzf …), Apache-2.0
  *   --kubernetes  Ordner icons/ aus https://github.com/kubernetes/community, Apache-2.0 oder CC-BY-4.0
  *   --affinity    https://github.com/ecceman/affinity, Unlicense (gemeinfrei)
  *   --redhat      https://github.com/RedHat-UX/red-hat-icons, Zeichnungen CC-BY-4.0
+ *   --cisco       Zielordner von scripts/convert-cisco.sh (Cisco Network Topology Icons, unverändert frei nutzbar)
  * Ohne Angabe bleibt die vorhandene Datei des Satzes stehen. Elektro- und Verfahrenstechnik (scripts/symbols/) sind selbst gezeichnet.
  *
  * Aufbau einer Datei: { set, version, mode, groups: [[Kennung, {de, en, es, fr}] …], icons: [[Name, Gruppe, Bezeichnung, Stichwörter, viewBox, Knoten] …] }
@@ -326,6 +327,36 @@ function buildRedhat(dir) {
   return { set: 'rh', version: JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version, mode: 'fill', groups: REDHAT_GROUPS.map(([id, n]) => [id, n]), icons };
 }
 
+/* ---------------- Cisco ---------------- */
+
+const CISCO_GROUPS = [
+  ['routers', L('Router', 'Routers', 'Routers', 'Routeurs')],
+  ['switches', L('Switches und Hubs', 'Switches and hubs', 'Conmutadores y concentradores', 'Commutateurs et concentrateurs')],
+  ['security', L('Sicherheit', 'Security', 'Seguridad', 'Sécurité')],
+  ['wireless', L('WLAN und Funk', 'Wireless', 'Redes inalámbricas', 'Sans fil')],
+  ['voice', L('Telefonie und Zusammenarbeit', 'Voice and collaboration', 'Telefonía y colaboración', 'Téléphonie et collaboration')],
+  ['servers', L('Server und Speicher', 'Servers and storage', 'Servidores y almacenamiento', 'Serveurs et stockage')],
+  ['content', L('Lastverteilung und Dienste', 'Load balancing and services', 'Balanceo de carga y servicios', 'Répartition de charge et services')],
+  ['transport', L('WAN und Übertragung', 'WAN and transport', 'WAN y transporte', 'WAN et transport')],
+  ['endpoints', L('Endgeräte', 'Endpoints', 'Dispositivos finales', 'Terminaux')],
+  ['places', L('Gebäude, Personen und Fahrzeuge', 'Buildings, people and vehicles', 'Edificios, personas y vehículos', 'Bâtiments, personnes et véhicules')],
+];
+
+function buildCisco(dir) {
+  const { SYMBOLS, SKIP } = require('./symbols/cisco-names');
+  const ids = CISCO_GROUPS.map(([id]) => id);
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.svg')).map((f) => f.slice(0, -4)).filter((f) => !SKIP.has(f));
+  for (const f of files) if (!SYMBOLS[f]) throw new Error(`Cisco: Name fehlt für ${f}`);
+  const seen = new Set();
+  const icons = Object.entries(SYMBOLS).map(([file, { id, group, de, en, words }]) => {
+    if (!NAME_RE.test(id) || id.length > 37 || seen.has(id) || !ids.includes(group)) throw new Error(`Cisco: Kennung oder Gruppe bei ${file}`);
+    seen.add(id);
+    const svg = cleanSvg(fs.readFileSync(path.join(dir, file + '.svg'), 'utf8'), 'cs-' + id);
+    return [id, ids.indexOf(group), { de, en }, words, svg.vb, stripIds(svg.nodes)];
+  });
+  return { set: 'cs', version: '', mode: 'color', groups: CISCO_GROUPS, icons };
+}
+
 /* ---------------- Eigene Sätze ---------------- */
 
 function buildOwn(set, file) {
@@ -352,7 +383,7 @@ function toSvg(vb, body) {
 /* ---------------- Schreiben ---------------- */
 
 // Dateiname → Kürzel des Satzes
-const FILES = { carbon: 'cb', kubernetes: 'kc', electrical: 'el', process: 'pi', affinity: 'af', redhat: 'rh' };
+const FILES = { carbon: 'cb', kubernetes: 'kc', electrical: 'el', process: 'pi', affinity: 'af', redhat: 'rh', cisco: 'cs' };
 
 function write(data) {
   const body = JSON.stringify(data);
@@ -367,7 +398,7 @@ function write(data) {
 
 function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const carbon = arg('carbon'), k8s = arg('kubernetes'), affinity = arg('affinity'), redhat = arg('redhat');
+  const carbon = arg('carbon'), k8s = arg('kubernetes'), affinity = arg('affinity'), redhat = arg('redhat'), cisco = arg('cisco');
   if (carbon) {
     write(buildCarbon(carbon));
     fs.copyFileSync(path.join(carbon, 'LICENSE'), path.join(OUT_DIR, 'LICENSE-APACHE-2.0'));
@@ -381,6 +412,7 @@ function main() {
     write(buildRedhat(redhat));
     fs.copyFileSync(path.join(redhat, 'LICENSE_ICONS.md'), path.join(OUT_DIR, 'LICENSE-CC-BY-4.0'));
   }
+  if (cisco) write(buildCisco(cisco));
   for (const [set, name] of [['el', 'electrical'], ['pi', 'process']]) {
     const file = path.join(__dirname, 'symbols', name + '.js');
     if (fs.existsSync(file)) write(buildOwn(set, file));

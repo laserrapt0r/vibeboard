@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.61.0] – 2026-12-27
+
+### Hinzugefügt
+- **Symbolpaket Cisco:** 289 Netzwerksymbole aus den Cisco Network Topology Icons in zehn Untergruppen, etwa Router, Switches, Firewalls, Access Points, Telefonie und Server. Die Symbole dürfen nur unverändert und in Netzwerkplänen verwendet werden. Am Paket führt ein Link zu den Nutzungsbedingungen von Cisco.
+
+### Behoben
+- **Formensuche:** Begriffe mit Bindestrich wie „WLAN-Controller“ finden jetzt Treffer. Auch der Name des Pakets darf dabeistehen, etwa „Cisco Router“.
+
 ## [4.60.0] – 2026-12-27
 
 ### Hinzugefügt

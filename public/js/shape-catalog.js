@@ -603,6 +603,9 @@ export const SHAPE_PACKS = [
   { id: 'carbon', name: T('IT und Technik'), keys: [], set: 'cb', source: 'IBM Carbon Design System · Apache-2.0' },
   { id: 'affinity', name: 'Affinity', keys: [], set: 'af', source: T('Affinity-Netzwerksymbole von ecceman · gemeinfrei (Unlicense)') },
   { id: 'redhat', name: 'Red Hat', keys: [], set: 'rh', source: T('Red Hat Icons · Red Hat, Inc. · CC BY 4.0 · Auswahl') },
+  // terms: Bedingungen des Herstellers, das Panel verlinkt sie direkt am Paket
+  { id: 'cisco', name: 'Cisco', keys: [], set: 'cs', source: 'Cisco Network Topology Icons · © Cisco Systems, Inc.',
+    terms: { note: T('Nur unverändert und nur für Netzwerkpläne verwenden.'), link: T('Nutzungsbedingungen von Cisco'), url: 'https://www.cisco.com/c/en/us/about/brand-center/copyright-use.html' } },
   { id: 'electrical', name: T('Elektrotechnik'), keys: [], set: 'el', source: T('Eigene Zeichnung nach IEC 60617') },
   { id: 'process', name: T('Verfahrenstechnik'), keys: [], set: 'pi', source: T('Eigene Zeichnung nach DIN EN ISO 10628-2') },
 ];

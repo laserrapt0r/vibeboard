@@ -448,10 +448,10 @@ async function imports() {
 /* ---------- Mitgelieferte Sätze ---------- */
 
 function sets() {
-  const ICON_RE = /^(?:(ti|cb|kc|el|pi|af|rh)-[a-z0-9]+(?:-[a-z0-9]+)*|cu-[a-z0-9]{6,12}-[a-z0-9]{1,6})$/; // wie lib/sanitize.js
+  const ICON_RE = /^(?:(ti|cb|kc|el|pi|af|rh|cs)-[a-z0-9]+(?:-[a-z0-9]+)*|cu-[a-z0-9]{6,12}-[a-z0-9]{1,6})$/; // wie lib/sanitize.js
   const dir = path.join(__dirname, '..', 'public', 'vendor', 'symbols');
   const client = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'symbol-files.js'), 'utf8');
-  for (const set of ['cb', 'kc', 'el', 'pi', 'af', 'rh']) {
+  for (const set of ['cb', 'kc', 'el', 'pi', 'af', 'rh', 'cs']) {
     const m = new RegExp(`'${set}': '/vendor/symbols/([a-z]+-[0-9a-f]{8}\\.json)'`).exec(client);
     check(!!m, `Satz ${set} fehlt in public/js/symbol-files.js`);
     if (!m) continue;
@@ -479,6 +479,7 @@ function sets() {
       check(data.icons.every((ic) => ic[2].de && ic[2].en), 'Red Hat: Name fehlt');
       check(!/"fill":"#|"stroke"/.test(JSON.stringify(data)), 'Red Hat: feste Farbe im Symbol');
     }
+    if (set === 'cs') check(data.icons.length === 289 && names.has('router') && names.has('firewall') && data.icons.every((ic) => ic[2].de && ic[2].en), `Cisco: ${data.icons.length} Symbole`);
     if (set !== 'kc') continue;
     // Der ganze offizielle Satz, jedes Symbol mit seinem Kürzel im Bild
     check(names.size === 41 && names.has('vpa') && names.has('cluster-autoscaler'), `Kubernetes: ${names.size} Symbole`);
