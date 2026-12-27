@@ -1447,7 +1447,7 @@ function openComment(id, isNew) {
   renderCommentPop();
   loadFollows();
   positionComment();
-  if (isNew) box.querySelector('textarea')?.focus();
+  if (isNew && !document.querySelector('.modal-back')) box.querySelector('textarea')?.focus();
   if (isUnread(id)) setMark(id, { unread: false });
   app.emit('commentOpen', id);
   // Benachrichtigungen zu diesem Kommentar gelten als gelesen
@@ -1677,8 +1677,9 @@ app.on('drafts', (list) => {
   handedOver = Date.now();
 });
 // Beiseitegelegtes hängt an diesem Tab. Lädt die Seite von selbst neu, ist der Text schon übergeben.
-idleHooks.unsaved.push(() => refusedDrafts.size > 0);
-addEventListener('beforeunload', (e) => refusedDrafts.size && Date.now() - handedOver > 5000 && e.preventDefault());
+const begun = () => refusedDrafts.size > 0 || !!commentPop && (!!commentPop.box.querySelector('textarea')?.value.trim() || commentPop.images.length > 0 || !!commentPop.voice);
+idleHooks.unsaved.push(begun);
+addEventListener('beforeunload', (e) => begun() && Date.now() - handedOver > 5000 && e.preventDefault());
 // Verschwindet der Kommentar dazu, ließe es sich nie wieder öffnen
 app.on('render', throttle(() => {
   for (const [id, list] of [...refusedDrafts]) {

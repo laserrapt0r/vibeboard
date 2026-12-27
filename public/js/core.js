@@ -6397,7 +6397,7 @@ window.addEventListener('keydown', (e) => {
   }
   // Ausgeschaltete Einzeltasten: Das Zeichen geht höchstens als Eingabe in die gewählte Tabellenzelle, nie an ein Kürzel (?, /, Umschalt+1)
   // Ist eine Zelle gewählt, gehört das Zeichen immer ihr, auch / und ?
-  const ballot = app.session.voting?.active && app.voteMode && ['+', '-'].includes(e.key); // stimmen auch an Tabellen ab
+  const ballot = !singleKeysOff() && app.session.voting?.active && app.voteMode && ['+', '-'].includes(e.key); // stimmen auch an Tabellen ab
   const intoCell = charKey(e) && !ballot && typingIntoCell();
   if (singleKeysOff() && charKey(e) && !intoCell) return;
   const cellOnly = intoCell;

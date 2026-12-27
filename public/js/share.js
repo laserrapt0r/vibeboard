@@ -203,9 +203,10 @@ export async function openShareDialog(boardId, { me, onLeave, onClose } = {}) {
             }
             try {
               await api(`/api/boards/${boardId}/members/${mem.id}`, { method: 'PATCH', body: { role: e.target.value } });
-              if (mem.role === 'owner') extras = null; // Seine Links haben damit geendet
+              const was = mem.role;
               mem.role = e.target.value;
               toast(T('Rolle geändert'));
+              if (was === 'owner') render(); // Die Links dieser Person haben damit geendet
             } catch (ex) {
               e.target.value = mem.role;
               toast(ex.message);
