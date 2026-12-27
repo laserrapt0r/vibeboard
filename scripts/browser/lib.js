@@ -10,7 +10,7 @@ const BASE = process.env.BASE || 'http://127.0.0.1:3310';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-browser-'));
 const FIXTURES = path.join(__dirname, 'fixtures') + path.sep;
 
-const launch = (extraArgs = []) => pp.launch({
+const start = (extraArgs = []) => pp.launch({
   executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome',
   headless: 'new',
   // Die Prüfungen erwarten die deutsche Oberfläche, unabhängig vom Rechner
@@ -18,10 +18,17 @@ const launch = (extraArgs = []) => pp.launch({
   args: ['--no-sandbox', '--disable-gpu', '--window-size=1280,900', '--js-flags=--max-old-space-size=512', '--lang=de-DE', '--accept-lang=de-DE,de', ...extraArgs],
   defaultViewport: { width: 1280, height: 900 },
 });
+const launch = async (extraArgs) => {
+  const browser = await start(extraArgs);
+  // Angefangenes fragt beim Verlassen nach. Beantwortet der Test das nicht selbst, geht es nach kurzer Zeit weiter, sonst hinge er
+  browser.on('targetcreated', async (t) => {
+    const page = t.type() === 'page' && (await t.page().catch(() => null));
+    if (page) page.on('dialog', (d) => d.type() === 'beforeunload' && setTimeout(() => d.accept().catch(() => {}), 1500));
+  });
+  return browser;
+};
 
 const login = async (page, email, pw) => {
-  // Offene Eingaben fragen beim Verlassen nach. Beantwortet der Test das nicht selbst, geht es nach kurzer Zeit weiter, sonst hinge er
-  page.on('dialog', (d) => d.type() === 'beforeunload' && setTimeout(() => d.accept().catch(() => {}), 1500));
   await page.goto(BASE + '/login', { waitUntil: 'networkidle0' });
   await page.type('input[autocomplete=username]', email);
   await page.type('input[type=password]', pw);
