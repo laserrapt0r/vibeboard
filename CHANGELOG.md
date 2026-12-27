@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.56.9] – 2026-12-27
+
+### Behoben
+- **Neuladen nach geänderter Rolle oder Archivierung:** Auch Text, der schon in einem Dialog zum Kopieren stand, ist danach noch da, solange er nicht kopiert ist.
+
 ## [4.56.8] – 2026-12-27
 
 Ergebnis einer Suche nach Fehlern in selten benutzten Bereichen, bei der Bedienung mit der Tastatur und in den Meldungen.

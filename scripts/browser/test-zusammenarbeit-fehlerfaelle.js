@@ -181,6 +181,7 @@ const net = (p, rule = null) => p.evaluate((rule) => {
   await core(B, (c) => c.app.emit('openComment', 'k1'));
   await B.waitForSelector('.comment-pop textarea');
   await B.type('.comment-pop textarea', 'Ein halber Satz');
+  ok((await B.$eval('.comment-pop textarea', (x) => x.value)) === 'Ein halber Satz', 'Entwurf steht im Feld');
   // Auch ein abgelehnter Beitrag an einem anderen Kommentar gehört zu dem, was nach dem Neuladen kopierbar bleibt
   ok(await core(B, (c) => {
     c.app.emit('commentsRefused', { ops: [{ op: 'comment', action: 'add', id: 'k2', key: 'x', x: 500, y: 400, text: 'Abgelehnter Beitrag' }] });
@@ -188,8 +189,14 @@ const net = (p, rule = null) => p.evaluate((rule) => {
     c.app.emit('drafts', list);
     return list.includes('Abgelehnter Beitrag');
   }), 'Abgelehnte Beiträge aus geschlossenen Kommentaren zählen mit');
+  // Auch was schon in einem Dialog zum Kopieren steht
+  await core(B, (c) => void c.offerLost('Schon angeboten', 'gone'));
   await Promise.all([B.waitForNavigation({ waitUntil: 'load' }), api(A, 'PATCH', `${url}/members/${ben}`, { role: 'commenter' })]);
-  await until(B, 'Nach dem Neuladen lässt sich der Entwurf kopieren', (c) => c.app.realRole === 'commenter' && ['Ein halber Satz', 'Abgelehnter Beitrag'].every((t) => document.querySelector('.lost-text')?.value.includes(t)));
+  await until(B, 'Nach dem Neuladen lässt sich der Entwurf kopieren', (c) => {
+    const texts = [...document.querySelectorAll('.lost-text')].map((x) => x.value);
+    if (c.app.realRole === 'commenter' && ['Ein halber Satz', 'Abgelehnter Beitrag', 'Schon angeboten'].every((t) => texts[0]?.includes(t))) return true;
+    throw new Error(JSON.stringify([c.app.realRole, texts, sessionStorage.getItem('vibeboard.note')])); // steht im Protokoll, wenn es scheitert
+  });
   await core(B, async () => (await import('/js/util.js')).toast('Etwas anderes'));
   ok(await B.evaluate(() => !!document.querySelector('.lost-text') && sessionStorage.getItem('vibeboard.note') !== null), 'Eine andere Meldung verdrängt ihn nicht');
   await B.evaluate(() => document.querySelector('.lost-text').closest('.modal').querySelector('.modal-head button').click());

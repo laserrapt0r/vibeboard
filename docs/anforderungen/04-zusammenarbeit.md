@@ -40,6 +40,7 @@
   - Geändert in 4.55.5: Lädt die Seite nach einer geänderten Rolle, dem Archivieren oder einer Wiederherstellung neu, bleiben auch ein angefangener Kommentar, eine angefangene Chatnachricht und ungespeicherte Board-Notizen kopierbar. Im Inkognito-Modus und für andere Personen im selben Browser bleibt davon nichts liegen.
   - Geändert in 4.56.7: Endet die Sitzung (Abmeldung in einem anderen Tab, geändertes Kennwort, Höchstdauer), während etwas ungespeichert oder angefangen ist, wird das Board verdeckt statt verlassen. Meldet sich dieselbe Person wieder an, geht es weiter. Angefangener Text in offenen Dialogen zählt mit: Er bleibt beim Neuladen von selbst kopierbar, auch auf der Seite „Kein Zugriff“, und vor dem Verlassen fragt der Browser nach.
   - Geändert in 4.56.8: Nach einem erzwungenen Neuladen steht der angefangene Text in einem Dialog, bis der Dialog geschlossen ist; ohne Kopieren fragt das Schließen nach. Auch ungespeicherter Text in Dokumenten gehört dazu.
+  - Geändert in 4.56.9: Dazu gehört auch Text, der beim Neuladen schon zum Kopieren angeboten und noch nicht kopiert war.
 
 ### REQ-COLLAB-004 Präsenz
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt

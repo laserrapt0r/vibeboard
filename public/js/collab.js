@@ -395,12 +395,13 @@ const NOTE_KEY = 'vibeboard.note';
 const archiveNote = (archived) => (archived ? T('Das Board wurde archiviert. Du kannst es weiter ansehen, aber nicht mehr ändern.') : T('Das Board wurde aus dem Archiv zurückgeholt.'));
 
 // Was gerade angefangen ist: Text am Element, Kommentar, Chat, Board-Notizen, offene Dialoge. Im Inkognito-Modus nichts, davon bleibt im Browser keine Spur.
-function typedNow() {
-  if (app.sync.incognito) return '';
+function typedParts() {
+  if (app.sync.incognito) return [];
   const list = [app.editing?.dirty ? currentEditor().value : '', document.querySelector('.comment-pop textarea')?.value];
   app.emit('drafts', list);
-  return list.map((t) => (t || '').trim()).filter(Boolean).join('\n\n');
+  return list.map((t) => (t || '').trim()).filter(Boolean);
 }
+const typedNow = () => typedParts().join('\n\n');
 
 let carried = null; // vom vorigen Laden übernommener Text, noch nicht kopiert oder verworfen; null: noch nicht nachgesehen
 function noteForNextLoad(text) {
@@ -408,7 +409,7 @@ function noteForNextLoad(text) {
     // Noch nicht abgeholt, und schon lädt die Seite wieder: beides behalten
     const by = String(app.user.id), last = JSON.parse(sessionStorage.getItem(NOTE_KEY) || 'null');
     const kept = carried ?? (last?.by === by && last.board === app.boardId ? last.typed : '');
-    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: [...new Set([kept, typedNow()])].filter(Boolean).join('\n\n'), by, board: app.boardId }));
+    sessionStorage.setItem(NOTE_KEY, JSON.stringify({ text, typed: [...new Set([kept, ...typedParts()])].filter(Boolean).join('\n\n'), by, board: app.boardId }));
   } catch {
     /* Speicher gesperrt – dann eben ohne Hinweis */
   }
