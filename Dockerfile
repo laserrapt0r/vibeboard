@@ -4,14 +4,14 @@
 
 # Abhängigkeiten in einer eigenen Stufe bauen: Die Kerberos-Anbindung wird für Alpine kompiliert,
 # die Werkzeuge dafür landen nicht im fertigen Image
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS deps
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS deps
 RUN apk add --no-cache python3 make g++ krb5-dev
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Die Canvas-Anbindung von pdf.js für Node wird im Server nicht gebraucht
 RUN npm ci --omit=dev --build-from-source=kerberos && rm -rf node_modules/@napi-rs
 
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 
 # pg_dump für die automatische Sicherung vor Datenbank-Upgrades
 # (Version 17 kann auch ältere PostgreSQL-Server sichern)
