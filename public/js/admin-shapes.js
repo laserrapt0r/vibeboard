@@ -182,7 +182,7 @@ export async function customPacksSection() {
     const mod = await import('./stencil-import.js').catch(() => null);
     if (!mod) return toast(T('Keine Verbindung zum Server. Bitte versuche es gleich noch einmal.'));
     return mod.importStencils(files, pack, render);
-  }, '.vssx,.zip,.svg,image/svg+xml,application/zip,application/vnd.ms-visio.stencil');
+  }, '.vssx,.vss,.zip,.svg,image/svg+xml,application/zip,application/vnd.ms-visio.stencil');
   const render = async () => {
     const packs = await api('/api/shape-packs').catch((e) => {
       toast(e.message);
@@ -200,7 +200,7 @@ export async function customPacksSection() {
           render();
         } }, T('Löschen')))));
     box.replaceChildren(
-      h('p', { class: 'muted' }, T('Importiere Visio-Schablonen (.vssx), SVG-Dateien oder ein ZIP-Archiv damit, zum Beispiel die offiziellen Symbolpakete von AWS, Azure oder Google Cloud. Vor dem Speichern siehst du jedes Symbol und wählst aus, was in das Paket kommt. Für die Symbole gelten die Nutzungsbedingungen ihres Herstellers.')),
+      h('p', { class: 'muted' }, T('Importiere Visio-Schablonen (.vssx, .vss), SVG-Dateien oder ein ZIP-Archiv damit, zum Beispiel die offiziellen Symbolpakete von AWS, Azure oder Google Cloud. Vor dem Speichern siehst du jedes Symbol und wählst aus, was in das Paket kommt. Für die Symbole gelten die Nutzungsbedingungen ihres Herstellers.')),
       vendorLinks(),
       packs.length ? h('table', { class: 'admin-table' }, h('tbody', {}, rows)) : h('p', { class: 'muted' }, T('Noch keine eigenen Formenpakete.')),
       h('div', { class: 'form-actions start' }, h('button', { class: 'btn primary', type: 'button', onclick: () => start() }, T('Formenpaket importieren'))));

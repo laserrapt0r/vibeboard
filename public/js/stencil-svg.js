@@ -1,12 +1,15 @@
-// Visio-Schablonen (.vssx) als SVG: je Schablone (Master) eine Zeichnung, für den Import von Formenpaketen in der Administration (stencil-import.js).
+// Visio-Schablonen (.vssx, .vss) als SVG: je Schablone (Master) eine Zeichnung, für den Import von Formenpaketen in der Administration (stencil-import.js).
 // Gelesen wird mit demselben Leser und denselben Grenzen wie Visio-Zeichnungen (vsdx-import.js): Die Datei gilt als feindlich. Ins SVG kommen nur
 // Zahlen, geprüfte Farben und maskierter Text; der Server bereinigt es danach wie jede andere Datei (lib/svg-clean.js).
 //
-// Anders als beim Import auf ein Board zählt hier der genaue Umriss: Bögen und Splines werden zu Bézierkurven. Eingebettete Bilder (Bitmap, EMF)
-// lassen sich nicht übernehmen, denn Formenpakete enthalten nur Vektorgrafik. Was fehlt oder vereinfacht ist, steht je Zeichnung in lacks.
+// Anders als beim Import auf ein Board zählt hier der genaue Umriss: Bögen und Splines werden zu Bézierkurven. Eingebettete Metadateien (EMF) zeichnet
+// emf-svg.js nach. Pixelbilder lassen sich nicht übernehmen, denn Formenpakete enthalten nur Vektorgrafik. Was fehlt oder vereinfacht ist, steht je
+// Zeichnung in lacks.
 import { T } from './i18n.js';
 import { readZip, TOO_BIG } from './zip.js';
 import { Drawing, Enough, LIMITS, finite, mul, tooLarge } from './vsdx-import.js';
+import { drawEmf, isEmf } from './emf-svg.js';
+import { OldDrawing, isOld } from './vss-read.js';
 import './text-runs.js'; // für Texte in vsdx-import.js; die Administration lädt es sonst nicht
 
 const { children, child } = globalThis.XmlTree;
@@ -16,15 +19,18 @@ const WORK = 12000000; // Rechenschritte je Datei: Jede Schablone wird einmal ge
 const SIDE = 100; // längere Seite der fertigen Zeichnung
 const MAX_SVG = 512 * 1024; // Gleiche Grenze in lib/svg-clean.js
 const MAX_PARTS = 50000; // Linien- und Kurvenstücke je Zeichnung; mehr passt nicht in MAX_SVG
+const PICTURE = 6000000, PICTURES = 150000000; // Rechenschritte je eingebetteter Metadatei und für alle einer Datei: Sie sind weit größer als gezeichnete Formen
+const MAX_PICTURE_PARTS = 250000; // Linien- und Kurvenstücke einer Metadatei vor dem Vereinfachen
 const MAX_ALL = 64 * 1024 * 1024; // alle Zeichnungen einer Datei zusammen
 const MAX_CURVE = 1000; // Stützpunkte eines Splines
 const MAX_LIST = 400000; // Zeichen einer Punktliste
+const MAX_KEEP = 240 * 1024, MAX_NODES = 3800; // Zeichen und Elemente, die der Server noch annimmt (MAX_OUTPUT und MAX_NODES in lib/svg-clean.js), mit etwas Luft
 const MAX_LINES = 50, MAX_LINE = 200; // Beschriftung; Zeichen je Zeile wie in lib/svg-clean.js
 const KAPPA = 0.5522847498307936;
 
 const at = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 const near = (a, b, d) => Math.abs(a[0] - b[0]) <= d && Math.abs(a[1] - b[1]) <= d;
-const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const esc = (s) => s.replace(/[\p{Cs}\ufffd]/gu, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /* ---------------- Kurven. Ein Stück ist [Ende] (gerade) oder [Griff, Griff, Ende] ---------------- */
 
@@ -96,6 +102,10 @@ const curve = (d, points, knots, last, degree) => {
 
 // Zahlen aus „NURBS(…)“ und „POLYLINE(…)“
 const numbers = (v, d, lacks) => {
+  if (Array.isArray(v)) { // aus .vss schon als Zahlen
+    d.spend(v.length);
+    return v.map((x) => finite(x, 0));
+  }
   const all = String(v || ''), s = all.slice(0, MAX_LIST);
   if (s.length < all.length) lacks.add('curve');
   d.spend(s.length / 8);
@@ -172,6 +182,7 @@ function subpaths(d, o, w, h, lacks, pic) {
         add([[third(from), third(to), to]]);
       } else if (type === 'PolylineTo') {
         const v = numbers(c.get('A'), d, lacks), list = [];
+        if (v.length < 4) lacks.add('curve');
         for (let i = 2; i + 1 < v.length; i += 2) list.push([[v[i] * (v[0] ? 1 : w), v[i + 1] * (v[1] ? 1 : h)]]);
         add([...list, [to]]);
       } else if (type === 'NURBSTo') {
@@ -252,6 +263,17 @@ function mix(a, b) {
   return '#' + [1, 3, 5].map((i) => Math.round((c(a, i) + c(b, i)) / 2).toString(16).padStart(2, '0')).join('');
 }
 
+// Verläufe älterer Fassungen sind Füllmuster: Wo liegt die Vordergrundfarbe, als Anteil von Breite und Höhe ab unten links? Die Hintergrundfarbe liegt
+// gegenüber. Bei 26 und 29 liegt sie auf beiden Seiten, ab 35 ringsum.
+const SHADED = { 25: [0, 0.5], 26: [0.5, 0], 27: [1, 0.5], 28: [0.5, 1], 29: [0, 0.5], 30: [0.5, 0], 31: [0, 1], 32: [1, 1], 33: [0, 0], 34: [1, 0], 35: [0.5, 0.5], 36: [0, 1], 37: [1, 1], 38: [0, 0], 39: [1, 0], 40: [0.5, 0.5] };
+
+function shaded(pattern, front, back, w, h) {
+  const [x, y] = SHADED[pattern], from = [x * w, y * h], stops = [{ at: 0, ...front }, { at: 1, ...back }];
+  if (pattern >= 35) return { stops, clear: 0, ring: [from, [from[0] + Math.hypot(w, h) / (x === 0.5 ? 2 : 1), from[1]]] };
+  if (pattern === 26 || pattern === 29) return { stops: [{ at: 0, ...back }, { at: 0.5, ...front }, { at: 1, ...back }], clear: 0, line: pattern === 26 ? [[0, h / 2], [w, h / 2]] : [[w / 2, 0], [w / 2, h]] };
+  return { stops, clear: 0, line: [from, [w - from[0], h - from[1]]] };
+}
+
 // lacks: „fill“ und „line“ stehen für Vereinfachtes an Fläche und Linie, „arrow“ für Pfeilspitzen
 function paintOf(d, o, w, h, lacks) {
   const color = (name, or) => d.color(d.get(o, name), o, () => d.accent(o, name === 'LineColor' ? 'QuickStyleLineColor' : 'QuickStyleFillColor')) || or;
@@ -275,8 +297,11 @@ function paintOf(d, o, w, h, lacks) {
       fill = { stops, clear: 0, ...(dir === 0 ? { line: [[mid[0] - v[0], mid[1] - v[1]], [mid[0] + v[0], mid[1] + v[1]]] } : { ring: [mid, [mid[0] + Math.hypot(w, h) / 2, mid[1]]] }) };
       if (dir !== 0) lacks.add('fill');
     } else lacks.add('fill');
+  } else if (fill && SHADED[pattern]) {
+    fill = shaded(pattern, fill, { color: color('FillBkgnd', '#ffffff'), clear: share(d.num(o, 'FillBkgndTrans')) }, w, h);
+    if (pattern === 35) lacks.add('fill');
   } else if (fill && pattern > 1) {
-    fill = { color: mix(base, color('FillBkgnd', '#ffffff')), clear: fill.clear }; // Muster und Verläufe älterer Fassungen: der mittlere Ton
+    fill = { color: mix(base, color('FillBkgnd', '#ffffff')), clear: fill.clear }; // Muster: der mittlere Ton
     lacks.add('fill');
   }
   if (line !== 0 && d.num(o, 'LineGradientEnabled') === 1) lacks.add('line');
@@ -330,13 +355,78 @@ function wrapped(text, width, size, lacks) {
   return out;
 }
 
+// Eingebettetes Bild einer Form: Eine Metadatei wird nachgezeichnet, alles andere entfällt. Lage im Rahmen der Form wie in Visio (ImgOffset, ImgWidth).
+async function embedded(d, src, o, w, h, pic, here) {
+  const path = src.rels?.get(child(src.foreign, 'Rel')?.attrs.get('id'))?.path, before = pic.items.length;
+  let bytes = null;
+  // Was am Bild scheitert, betrifft nur das Bild. Pixelbilder bleiben ungelesen, jedes andere wird höchstens einmal vergeblich geöffnet.
+  try {
+    if (src.picture) bytes = src.picture();
+    else if (path && d.names.has(path) && !/\.(png|jpe?g|gif|bmp|dib|tiff?)$/i.test(path) && !d.pixels.has(path)) {
+      d.pixels.add(path);
+      bytes = await d.bytes(path);
+      if (isEmf(bytes)) d.pixels.delete(path);
+    }
+  } catch (e) {
+    return void pic.lacks.add(e instanceof Enough ? 'deep' : 'broken');
+  }
+  if (!isEmf(bytes) || !(w > 0 && h > 0)) return void pic.lacks.add('picture');
+  const iw = d.num(o, 'ImgWidth', w) || w, ih = d.num(o, 'ImgHeight', h) || h, x = d.num(o, 'ImgOffsetX'), y = d.num(o, 'ImgOffsetY');
+  const frame = [[0, 0], [w, 0], [w, h], [0, h]].map((p) => at(here, p)), whole = x > -w * 0.002 && y > -h * 0.002 && x + iw < w * 1.002 && y + ih < h * 1.002;
+  let left = Math.min(PICTURE, d.pictureWork), parts = MAX_PICTURE_PARTS;
+  const spend = (n) => {
+    d.pictureWork -= n;
+    if ((left -= n) < 0) throw new Enough();
+  };
+  try {
+    drawEmf(bytes, {
+      box: mul(here, [iw, 0, 0, -ih, x, y + ih]),
+      clip: whole ? null : { paths: [{ from: frame[0], segs: frame.slice(1).map((p) => [p]), closed: true }], rule: 'nonzero', box: spanOf(frame), up: null },
+      out: (it) => {
+        if (pic.items.length > 40000) throw new Enough();
+        pic.items.push(it.glyphs ? lettering(it) : { ...it, fine: true });
+      },
+      lacks: pic.lacks, spend, part: (n) => {
+        spend(n * 4);
+        if ((parts -= n) < 0) throw new Enough();
+      },
+    });
+  } catch (e) {
+    if (!(e instanceof Enough)) throw e;
+    pic.items.length = before;
+    pic.lacks.add('deep');
+  }
+  return undefined;
+}
+
+// Beschriftung aus einer Metadatei: eine Zeile an ihrer Grundlinie
+function lettering({ glyphs, at: mid, dir, flipped, size, color, clear, clip, bold, italic, face, align }) {
+  const font = /courier|consolas|mono/i.test(face) ? 'mono' : /times|georgia|garamond|serif(?<!sans.?serif)/i.test(face) ? 'serif' : 'sans';
+  // Gespiegeltes bleibt lesbar wie bei Formen und nimmt denselben Platz ein
+  let deg = (-Math.atan2(dir[1], dir[0]) * 180) / Math.PI;
+  const turned = flipped && Math.abs(deg) > 90;
+  if (turned) deg -= Math.sign(deg) * 180;
+  return { text: [glyphs], mid, deg, size, x: 0, y: (flipped && !turned ? -0.25 : -0.95) * size, color, clear, clip, look: { align: turned ? { left: 'right', right: 'left' }[align] || align : align, bold, italic, font } };
+}
+
+const spanOf = (pts) => {
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of pts) {
+    if (x < b[0]) b[0] = x;
+    if (y < b[1]) b[1] = y;
+    if (x > b[2]) b[2] = x;
+    if (y > b[3]) b[3] = y;
+  }
+  return b;
+};
+
 // Sammelt die Teile einer Form und alles darin. up: Matrix der umgebenden Gruppe (Zoll, Ursprung unten links)
-function draw(d, node, pic, up, master = null, trail = [], depth = 0) {
+async function draw(d, node, pic, up, master = null, trail = [], depth = 0) {
   d.spend(50);
   if (depth > LIMITS.nested || pic.items.length > 20000) return void pic.lacks.add('deep');
   const s = node.cells ? node : d.sheet(node, pic.rels);
   if (s.attrs.get('Del') === '1') return undefined;
-  const own = d.masters.get(s.attrs.get('Master')), from = own || master, m = own ? own.top?.[0] : master?.byId?.get(s.attrs.get('MasterShape'));
+  const own = d.masters.get(s.attrs.get('Master')), from = own || master, m = own ? own.byId?.get(s.attrs.get('MasterShape')) || own.top?.[0] : master?.byId?.get(s.attrs.get('MasterShape'));
   const o = { s, m: m === s ? null : m || null };
   if (own?.broken) pic.lacks.add('broken'); // eine andere Schablone, die nicht zu lesen war
   const on = String(d.get(o, 'LayerMember') || '').slice(0, 4000), layers = on.split(';').filter(Boolean);
@@ -347,9 +437,10 @@ function draw(d, node, pic, up, master = null, trail = [], depth = 0) {
   const here = mul(up, mul([cos, sin, -sin, cos, d.num(o, 'PinX'), d.num(o, 'PinY')], [fx, 0, 0, fy, -fx * lx, -fy * ly]));
   const place = (p) => at(here, p);
 
-  if (s.foreign || o.m?.foreign) pic.lacks.add('picture');
+  if (s.foreign || o.m?.foreign) await embedded(d, s.foreign ? s : o.m, o, w, h, pic, here);
   else {
     const look = paintOf(d, o, w, h, new Set()), round = d.num(o, 'Rounding'), lacks = new Set();
+    if (s.bent || o.m?.bent) lacks.add('curve');
     const paths = subpaths(d, o, w, h, lacks, pic).map((p) => (round > 0 ? rounded(p, round, lacks, (n) => tally(d, pic, n)) : p)).map((p) => ({ ...p, from: place(p.from), segs: p.segs.map((g) => g.map(place)) }));
     const filled = look.fill ? paths.filter((p) => p.fill && p.closed) : [], drawn = look.stroke ? paths.filter((p) => p.line) : [];
     if (filled.length || drawn.length) {
@@ -367,9 +458,10 @@ function draw(d, node, pic, up, master = null, trail = [], depth = 0) {
   }
 
   const lent = !s.kids && o.m?.kids ? o.m : null, loop = !!lent && trail.includes(lent);
-  if (!loop) for (const k of lent ? d.borrowed(lent, lent.rels) : s.loan && s.kids ? d.borrowed(s, s.loan) : s.kids || []) draw(d, k, pic, here, from, lent ? [...trail, lent] : trail, depth + 1);
+  if (!loop) for (const k of lent ? d.borrowed(lent, lent.rels) : s.loan && s.kids ? d.borrowed(s, s.loan) : s.kids || []) await draw(d, k, pic, here, from, lent ? [...trail, lent] : trail, depth + 1);
 
   const t = d.text(o);
+  if ((s.text ? s : o.m)?.lost && d.num(o, 'HideText') !== 1) pic.lacks.add('text');
   if (!t) return undefined;
   const tw = d.num(o, 'TxtWidth', w), th = d.num(o, 'TxtHeight', h), a = d.num(o, 'TxtAngle'), dx = tw / 2 - d.num(o, 'TxtLocPinX', tw / 2), dy = th / 2 - d.num(o, 'TxtLocPinY', th / 2);
   const mid = place([d.num(o, 'TxtPinX', w / 2) + dx * Math.cos(a) - dy * Math.sin(a), d.num(o, 'TxtPinY', h / 2) + dx * Math.sin(a) + dy * Math.cos(a)]);
@@ -390,6 +482,11 @@ function boundsOf(items) {
     if (y + by > y2) y2 = y + by;
   };
   for (const it of items) {
+    if (it.box) {
+      take([it.box[0], it.box[1]]);
+      take([it.box[2], it.box[3]]);
+      continue;
+    }
     if (it.text) {
       const wide = Math.max(...it.text.map(unitsOf)) * it.size * 0.55, x = it.x - (it.look.align === 'left' ? 0 : it.look.align === 'right' ? wide : wide / 2), r = (-it.deg * Math.PI) / 180;
       for (const [px, py] of [[x, it.y], [x + wide, it.y], [x, it.y + it.text.length * it.size * 1.2], [x + wide, it.y + it.text.length * it.size * 1.2]]) take([it.mid[0] + px * Math.cos(r) + py * Math.sin(r), it.mid[1] + px * Math.sin(r) - py * Math.cos(r)]);
@@ -421,45 +518,253 @@ function withoutCaptions(items) {
   });
 }
 
-const num = (v) => String(Math.round(v * 1000) / 1000 + 0);
+// Teile mit Ausschnitt: was ganz außerhalb liegt, entfällt, und Ausschnitte, die nichts abschneiden, auch
+function trimmed(items) {
+  const cut = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])], known = new Map();
+  // Ein Rechteck längs der Achsen schneidet nichts ab, was in ihm liegt
+  const upright = (c) => {
+    if (!known.has(c)) known.set(c, c.paths.length === 1 && c.paths[0].segs.length >= 3 && c.paths[0].segs.length <= 4 && [c.paths[0].from, ...c.paths[0].segs.map((g) => g.at(-1))].every((p, i, all) => c.paths[0].segs.every((g) => g.length === 1) && (!i || Math.min(Math.abs(p[0] - all[i - 1][0]), Math.abs(p[1] - all[i - 1][1])) < 1e-6)));
+    return known.get(c);
+  };
+  const out = [];
+  for (const it of items) {
+    if (!it.clip && !it.fine) {
+      out.push(it);
+      continue;
+    }
+    const all = boundsOf([it]), eps = 0.002 * Math.max(all[2] - all[0], all[3] - all[1]);
+    let box = all;
+    const keep = [];
+    for (let c = it.clip; c; c = c.up) {
+      if (!c.paths.length) box = [1, 1, 0, 0];
+      if (c.box) box = cut(box, c.box);
+      if (!(c.box && upright(c) && c.box[0] <= all[0] + eps && c.box[1] <= all[1] + eps && c.box[2] >= all[2] - eps && c.box[3] >= all[3] - eps)) keep.push(c);
+    }
+    if (box[2] < box[0] || box[3] < box[1]) continue;
+    out.push({ ...it, box, clips: keep });
+  }
+  return out;
+}
 
-function svgOf(items, d) {
+const same = (a, b) => a === b || (a.length === b.length && a.every((v, i) => v === b[i]));
+const samePaths = (a, b) => a.length === b.length && a.every((p, i) => p.closed === b[i].closed && same(p.from, b[i].from) && p.segs.length === b[i].segs.length && p.segs.every((g, j) => g.length === b[i].segs[j].length && g.every((q, k) => same(q, b[i].segs[j][k]))));
+
+// Metadateien zeichnen Fläche und Linie nacheinander und Gleiches in vielen kleinen Stücken. Zusammengefasst passt die Zeichnung in weniger Elemente.
+function joined(items) {
+  const out = [];
+  for (const it of items) {
+    const old = out.at(-1);
+    if (it.fine && old?.fine && it.paths && old.paths && same(it.clips, old.clips)) {
+      if (old.fill && !old.stroke && it.stroke && !it.fill && !old.many && samePaths(old.paths, it.paths)) {
+        out[out.length - 1] = { ...old, stroke: it.stroke, box: spanOf([it.box.slice(0, 2), it.box.slice(2), old.box.slice(0, 2), old.box.slice(2)]) };
+        continue;
+      }
+      const alike = it.rule === old.rule && it.fill?.color === old.fill?.color && it.fill?.clear === old.fill?.clear && !it.fill?.stops && !old.fill?.stops && JSON.stringify(it.stroke) === JSON.stringify(old.stroke);
+      const parts = old.many || [old.box];
+      if (alike && parts.length < 300 && parts.every((b) => b[2] <= it.box[0] || b[0] >= it.box[2] || b[3] <= it.box[1] || b[1] >= it.box[3])) {
+        out[out.length - 1] = { ...old, paths: old.paths.length > 1 && old.many ? old.paths : [...old.paths], many: [...parts, it.box], box: spanOf([it.box.slice(0, 2), it.box.slice(2), old.box.slice(0, 2), old.box.slice(2)]) };
+        for (const p of it.paths) out.at(-1).paths.push(p);
+        continue;
+      }
+    }
+    out.push(it);
+  }
+  return out;
+}
+
+const num = (v) => String(Math.round(v * 1000) / 1000 + 0);
+const TIGHT = Symbol('zu groß für diese Stufe');
+
+// Genauigkeit in Stufen: Passt die Zeichnung so nicht, wird gröber gerundet, und Teile unter small (Anteil der Seite in Prozent) entfallen
+const LEVELS = [{ digits: 3, small: 0, shades: 3 }, { digits: 2, small: 0.08, shades: 5 }, { digits: 2, small: 0.3, shades: 8, loss: true }, { digits: 1, small: 0.8, shades: 16, loss: true }];
+
+function svgOf(items, d, lacks) {
   if (!items.length) return null;
+  const fine = items.some((it) => it.fine);
+  if (fine) {
+    items = joined(trimmed(items));
+  }
+  for (const level of fine ? LEVELS : LEVELS.slice(0, 1)) {
+    const got = written(items, d, fine ? level : null);
+    if (got === TIGHT) continue;
+    if (level.loss) lacks.add('detail');
+    return got;
+  }
+  throw new Enough();
+}
+
+// Verläufe in Metadateien haben oft Dutzende Zwischenfarben auf einer Geraden. Es bleiben die, ohne die sich eine Farbe um mehr als off Stufen änderte.
+const spared = new WeakMap(); // Viele Flächen teilen sich einen Verlauf
+function sparse(stops, off) {
+  if (stops.length < 3) return stops;
+  if (!spared.has(stops)) spared.set(stops, new Map());
+  const known = spared.get(stops);
+  if (known.has(off)) return known.get(off);
+  const list = stops.map((s) => [s.at, ...[1, 3, 5].map((i) => parseInt(s.color.slice(i, i + 2), 16)), s.clear * 255]), keep = new Set([0, list.length - 1]), todo = [[0, list.length - 1]];
+  while (todo.length) {
+    const [a, b] = todo.pop(), span = list[b][0] - list[a][0];
+    let worst = off, at = 0;
+    for (let i = a + 1; i < b; i++) {
+      const t = span > 0 ? (list[i][0] - list[a][0]) / span : 0;
+      for (let c = 1; c < 5; c++) {
+        const by = Math.abs(list[i][c] - list[a][c] - (list[b][c] - list[a][c]) * t);
+        if (by > worst) [worst, at] = [by, i];
+      }
+    }
+    if (at) {
+      keep.add(at);
+      todo.push([a, at], [at, b]);
+    }
+  }
+  known.set(off, stops.filter((_, i) => keep.has(i)));
+  return known.get(off);
+}
+
+// Kürzt einen Umriss an Ort und Stelle: Fast gerade Kurven werden Strecken, Stützpunkte, die um weniger als off abweichen, entfallen
+function thinned(from, segs, off) {
+  const away = (p, a, b) => {
+    const x = b[0] - a[0], y = b[1] - a[1], len = Math.hypot(x, y);
+    return len < 1e-9 ? Math.hypot(p[0] - a[0], p[1] - a[1]) : Math.abs((p[0] - a[0]) * y - (p[1] - a[1]) * x) / len;
+  };
+  let a = from, kept = 0, skipped = [];
+  for (let i = 0; i < segs.length; i++) {
+    let g = segs[i];
+    if (g.length === 3 && away(g[0], a, g[2]) < off && away(g[1], a, g[2]) < off && Math.hypot(g[2][0] - a[0], g[2][1] - a[1]) > off) g = [g[2]];
+    const next = segs[i + 1];
+    // Ein Punkt zwischen zwei Strecken entfällt, wenn er und die vor ihm entfallenen nahe an der neuen Strecke liegen
+    if (g.length === 1 && next?.length === 1 && skipped.length < 20 && [...skipped, g[0]].every((p) => away(p, a, next[0]) < off && (p[0] - a[0]) * (next[0][0] - a[0]) + (p[1] - a[1]) * (next[0][1] - a[1]) >= 0 && Math.hypot(p[0] - a[0], p[1] - a[1]) <= Math.hypot(next[0][0] - a[0], next[0][1] - a[1]) + off)) {
+      skipped.push(g[0]);
+      continue;
+    }
+    segs[kept++] = g;
+    a = g.at(-1);
+    skipped = [];
+  }
+  segs.length = kept;
+}
+
+// Umriss mit Abständen statt Koordinaten: kürzer, und Rundungsfehler summieren sich nicht, weil jeder Abstand vom gerundeten Punkt zählt
+function traced(paths, map, { digits, small }) {
+  const f = 10 ** digits, r = (v) => Math.round(v * f), out = [];
+  const say = (list) => {
+    let s = '';
+    for (const v of list) {
+      const t = String(v / f + 0);
+      s += s && !t.startsWith('-') ? ' ' + t : t;
+    }
+    return s;
+  };
+  for (const p of paths) {
+    const from = map(p.from), segs = p.segs.map((g) => g.map(map));
+    if (small) {
+      thinned(from, segs, small / 4);
+      const b = spanOf([from, ...segs.map((g) => g.at(-1))]);
+      if (b[2] - b[0] < small && b[3] - b[1] < small) continue;
+    }
+    let now = [r(from[0]), r(from[1])], last = '';
+    out.push(`M${say(now)}`);
+    for (const g of segs) {
+      const q = g.map((x) => [r(x[0]) - now[0], r(x[1]) - now[1]]), end = q.at(-1);
+      if (q.every((x) => !x[0] && !x[1])) continue;
+      const c = g.length === 3 ? 'c' : 'l', t = say(q.flat());
+      out.push(c === last ? (t.startsWith('-') ? t : ' ' + t) : c + t);
+      last = c;
+      now = [now[0] + end[0], now[1] + end[1]];
+    }
+    if (p.closed) out.push('Z');
+  }
+  return out.join('');
+}
+
+function written(items, d, level) {
   const [x1, y1, x2, y2] = boundsOf(items), w = x2 - x1, h = y2 - y1, side = Math.max(w, h);
   if (!(side > 1e-6 && side < 1e6)) return null;
   const k = SIDE / side, W = Math.max(2, w * k), H = Math.max(2, h * k), left = (W - w * k) / 2, top = (H - h * k) / 2;
-  const p = ([x, y]) => `${num((x - x1) * k + left)} ${num((y2 - y) * k + top)}`, pair = (q, x, y) => p(q).split(' ').map((v, i) => `${[x, y][i]}="${v}"`).join(' ');
-  const defs = [], body = [], op = (name, clear) => (clear > 0 ? ` ${name}="${num(1 - clear)}"` : '');
-  let size = 0;
-  const say = (s, to = body) => {
+  const map = ([x, y]) => [(x - x1) * k + left, (y2 - y) * k + top], p = (q) => map(q).map(num).join(' '), pair = (q, x, y) => map(q).map((v, i) => `${[x, y][i]}="${num(v)}"`).join(' ');
+  const defs = [], body = [], ids = new Map(), op = (name, clear) => (clear > 0 ? ` ${name}="${num(1 - clear)}"` : '');
+  let size = 0, nodes = 3, group = [];
+  const say = (s, to = body, n = 1) => {
     size += s.length;
+    nodes += n;
+    if (level && (size > MAX_KEEP || nodes > MAX_NODES)) throw TIGHT;
     if (size > MAX_SVG || (d.written += s.length) > MAX_ALL) throw new Enough();
     to.push(s);
   };
-  for (const it of items) {
-    if (it.text) {
-      const { look } = it, px = it.size * k, font = look.font === 'serif' ? 'serif' : look.font === 'mono' ? 'monospace' : 'sans-serif';
-      say(`<text transform="translate(${p(it.mid)}) rotate(${num(it.deg)})" font-family="${font}" font-size="${num(px)}" fill="${it.color}" text-anchor="${{ left: 'start', right: 'end' }[look.align] || 'middle'}"${look.bold ? ' font-weight="bold"' : ''}${look.italic ? ' font-style="italic"' : ''}>${it.text.map((l, i) => (l.trim() ? `<tspan x="${num(it.x * k)}" y="${num(it.y * k + (i * 1.2 + 0.95) * px)}">${esc(l)}</tspan>` : '')).join('')}</text>`);
-      continue;
+  // Gleiche Verläufe und Ausschnitte nur einmal
+  const define = (tag, attrs, inner, n) => {
+    const key = tag + attrs + inner;
+    if (!ids.has(key)) {
+      const id = 'g' + ids.size;
+      ids.set(key, id);
+      say(`<${tag} id="${id}"${attrs}>${inner}</${tag}>`, defs, n);
     }
-    let fill = 'none', more = '';
-    if (it.fill?.stops) {
-      const id = 'g' + defs.length, stops = it.fill.stops.map((s) => `<stop offset="${num(s.at)}" stop-color="${s.color}"${op('stop-opacity', s.clear)}/>`).join('');
-      if (it.fill.line) say(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" ${pair(it.fill.line[0], 'x1', 'y1')} ${pair(it.fill.line[1], 'x2', 'y2')}>${stops}</linearGradient>`, defs);
-      else say(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" ${pair(it.fill.ring[0], 'cx', 'cy')} r="${num(Math.hypot(it.fill.ring[1][0] - it.fill.ring[0][0], it.fill.ring[1][1] - it.fill.ring[0][1]) * k)}">${stops}</radialGradient>`, defs);
-      fill = `url(#${id})`;
-    } else if (it.fill) {
-      fill = it.fill.color;
-      more += op('fill-opacity', it.fill.clear);
+    return ids.get(key);
+  };
+  const outline = (paths) => (level ? traced(paths, map, level) : paths.map((q) => `M${p(q.from)}${q.segs.map((g) => (g.length === 3 ? 'C' : 'L') + g.map(p).join(' ')).join('')}${q.closed ? 'Z' : ''}`).join(''));
+  // Ausschnitte gelten für alle folgenden Teile mit denselben. Jeder wird je Stufe nur einmal umgerechnet, auch wenn sie sich abwechseln.
+  const refs = new Map(), cuts = new Map(), cut = (c) => {
+    if (!cuts.has(c)) cuts.set(c, traced(c.paths, map, { digits: Math.max(2, level.digits), small: 0 }) || 'M0 0Z');
+    return cuts.get(c);
+  };
+  const enter = (clips) => {
+    if (same(clips, group)) return;
+    if (group.length) say('</g>', body, 0);
+    group = clips;
+    if (!clips.length) return;
+    let ref = '';
+    for (const c of [...clips].reverse()) {
+      const known = refs.get(c) || refs.set(c, new Map()).get(c);
+      if (!known.has(ref)) known.set(ref, ` clip-path="url(#${define('clipPath', ref, `<path d="${cut(c)}"${c.rule === 'evenodd' ? ' clip-rule="evenodd"' : ''}/>`, 2)})"`);
+      ref = known.get(ref);
     }
-    if (it.stroke) {
-      const wide = Math.max(0.15, it.stroke.width * k); // Haarlinien bleiben sichtbar
-      more += ` stroke="${it.stroke.color}" stroke-width="${num(wide)}" stroke-linejoin="round" stroke-linecap="round"${op('stroke-opacity', it.stroke.clear)}${it.stroke.dash ? ` stroke-dasharray="${it.stroke.dash.map((v) => num(v * wide)).join(' ')}"` : ''}`;
+    say(`<g${ref}>`);
+  };
+  const before = d.written;
+  try {
+    for (const it of items) {
+      if (level) enter(it.clips || []);
+      if (it.text) {
+        const { look } = it, px = it.size * k, font = look.font === 'serif' ? 'serif' : look.font === 'mono' ? 'monospace' : 'sans-serif';
+        if (it.clear !== undefined && px < (level?.small || 0) * 2) continue;
+        say(`<text transform="translate(${p(it.mid)}) rotate(${num(it.deg)})" font-family="${font}" font-size="${num(px)}" fill="${it.color}"${op('fill-opacity', it.clear)} text-anchor="${{ left: 'start', right: 'end' }[look.align] || 'middle'}"${look.bold ? ' font-weight="bold"' : ''}${look.italic ? ' font-style="italic"' : ''}>${it.text.map((l, i) => (l.trim() ? `<tspan x="${num(it.x * k)}" y="${num(it.y * k + (i * 1.2 + 0.95) * px)}">${esc(l)}</tspan>` : '')).join('')}</text>`, body, 1 + it.text.length);
+        continue;
+      }
+      const path = outline(it.paths);
+      if (!path) continue;
+      let fill = 'none', more = '';
+      if (it.fill?.stops) {
+        const list = level ? sparse(it.fill.stops, level.shades) : it.fill.stops, stops = list.map((s) => `<stop offset="${num(s.at)}" stop-color="${s.color}"${op('stop-opacity', s.clear)}/>`).join(''), n = 1 + list.length, unit = ' gradientUnits="userSpaceOnUse"';
+        if (it.fill.disc) fill = define('radialGradient', `${unit} cx="0" cy="0" r="1" gradientTransform="matrix(${mul([k, 0, 0, -k, left - x1 * k, top + y2 * k], it.fill.disc).map((v) => String(Math.round(v * 1e5) / 1e5 + 0)).join(' ')})"`, stops, n);
+        else if (it.fill.line) fill = define('linearGradient', `${unit} ${pair(it.fill.line[0], 'x1', 'y1')} ${pair(it.fill.line[1], 'x2', 'y2')}${beyond(it) ? ` spreadMethod="${it.fill.spread}"` : ''}`, stops, n);
+        else fill = define('radialGradient', `${unit} ${pair(it.fill.ring[0], 'cx', 'cy')} r="${num(Math.hypot(it.fill.ring[1][0] - it.fill.ring[0][0], it.fill.ring[1][1] - it.fill.ring[0][1]) * k)}"`, stops, n);
+        fill = `url(#${fill})`;
+      } else if (it.fill) {
+        fill = it.fill.color;
+        more += op('fill-opacity', it.fill.clear);
+      }
+      if (it.stroke) {
+        const wide = Math.max(it.fine ? 0.04 : 0.15, it.stroke.width * k); // Haarlinien bleiben sichtbar
+        more += ` stroke="${it.stroke.color}" stroke-width="${num(wide)}" stroke-linejoin="${it.stroke.join || 'round'}" stroke-linecap="${it.stroke.cap || 'round'}"${op('stroke-opacity', it.stroke.clear)}${it.stroke.dash ? ` stroke-dasharray="${it.stroke.dash.map((v) => num(v * wide)).join(' ')}"` : ''}`;
+      }
+      say(`<path d="${path}" fill="${fill}"${fill === 'none' || it.rule === 'nonzero' ? '' : ' fill-rule="evenodd"'}${more}/>`);
     }
-    const path = it.paths.map((q) => `M${p(q.from)}${q.segs.map((g) => (g.length === 3 ? 'C' : 'L') + g.map(p).join(' ')).join('')}${q.closed ? 'Z' : ''}`).join('');
-    say(`<path d="${path}" fill="${fill}"${fill === 'none' ? '' : ' fill-rule="evenodd"'}${more}/>`);
+    if (level) enter([]);
+  } catch (e) {
+    if (e !== TIGHT) throw e;
+    d.written = before;
+    return TIGHT;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(W)} ${num(H)}">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${body.join('')}</svg>`;
+  return body.length ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${num(W)} ${num(H)}">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${body.join('')}</svg>` : null;
+}
+
+// Reicht die Fläche merklich über ihren Verlauf hinaus? Nur dann wiederholt er sich, sonst zeigte der Rand durch Rundung die falsche Farbe.
+function beyond({ paths, fill: { line: [a, b], spread } }) {
+  if (!spread) return false;
+  const v = [b[0] - a[0], b[1] - a[1]], q = v[0] ** 2 + v[1] ** 2, off = (p) => {
+    const t = ((p[0] - a[0]) * v[0] + (p[1] - a[1]) * v[1]) / q;
+    return t < -0.03 || t > 1.03;
+  };
+  return paths.some((p) => off(p.from) || p.segs.some((g) => off(g.at(-1))));
 }
 
 const LACKS = {
@@ -470,6 +775,10 @@ const LACKS = {
   deep: () => T('Zu umfangreich, Teile fehlen.'),
   font: () => T('Schrift vereinfacht.'),
   broken: () => T('Der Inhalt ist beschädigt.'),
+  detail: () => T('Sehr feine Einzelheiten fehlen.'),
+  clip: () => T('Ausschnitte vereinfacht.'),
+  text: () => T('Einzelne Beschriftungen fehlen.'),
+  part: () => T('Einzelne Teile fehlen.'),
 };
 export const lackText = (l) => LACKS[l]?.() || l;
 
@@ -484,8 +793,8 @@ export async function readStencil(buffer, tick = async () => {}) {
   if (buffer.byteLength > LIMITS.file) throw tooLarge();
   let d;
   try {
-    d = new Drawing(await readZip(buffer, LIMITS.zip));
-    Object.assign(d, { work: WORK, written: 0 });
+    d = isOld(buffer) ? new OldDrawing(buffer) : new Drawing(await readZip(buffer, LIMITS.zip));
+    Object.assign(d, { work: WORK, written: 0, pictureWork: PICTURES, pixels: new Set() });
     await d.basics();
   } catch (e) {
     throw e instanceof Enough || e.message === TOO_BIG ? tooLarge() : e;
@@ -497,22 +806,22 @@ export async function readStencil(buffer, tick = async () => {}) {
       await tick(i, all.length);
       rest = Date.now();
     }
-    const sheet = child(m.node, 'PageSheet'), o = { s: sheet ? d.sheet(sheet) : { attrs: new Map(), cells: new Map(), sections: new Map() }, m: null };
-    const layers = o.s.sections.get('Layer')?.rows || new Map();
-    const pic = { items: [], parts: 0, lacks: new Set(), rels: null, hidden: new Set([...layers].filter(([, r]) => r.cells.get('Visible') === '0').map(([k]) => k)) };
-    const item = { name: nameOf(m.node.attrs) || 'Symbol', tags: String(o.s.cells.get('ShapeKeywords') || '').replace(/[,;]+/g, ' ').slice(0, 300).trim(), svg: null, lacks: [] };
+    const pic = { items: [], parts: 0, lacks: new Set(), rels: null, hidden: new Set() }, item = { name: nameOf(m.node.attrs) || 'Symbol', tags: '', svg: null, lacks: [] };
     items.push(item);
     try {
       await d.useMasters([{ name: 'Shape', attrs: new Map([['Master', m.node.attrs.get('ID')]]), kids: [] }], true);
-      if (m.broken) pic.lacks.add('broken');
-      for (const s of m.top || []) draw(d, s, pic, [1, 0, 0, 1, 0, 0]);
+      const node = child(m.node, 'PageSheet'), page = m.page || (node && d.sheet(node));
+      item.tags = String(page?.cells.get('ShapeKeywords') || '').replace(/[,;\s]+/g, ' ').slice(0, 300).trim();
+      pic.hidden = new Set([...(page?.sections.get('Layer')?.rows || [])].filter(([, r]) => r.cells.get('Visible') === '0').map(([k]) => k));
+      if (m.broken || m.partial) pic.lacks.add('broken');
+      if (d.flawed) pic.lacks.add('part');
+      for (const s of m.top || []) await draw(d, s, pic, [1, 0, 0, 1, 0, 0]);
       const kept = withoutCaptions(pic.items);
       for (const it of kept) for (const l of it.lacks || []) pic.lacks.add(l);
-      item.svg = svgOf(kept, d);
+      item.svg = svgOf(kept, d, pic.lacks);
     } catch (e) {
       // Eine Schablone ohne lesbaren Inhalt hält die übrigen nicht auf; ist das Budget der Datei verbraucht, bleiben die restlichen leer
-      if (!(e instanceof Enough)) throw e;
-      pic.lacks.add('deep');
+      pic.lacks.add(e instanceof Enough ? 'deep' : 'broken');
     }
     item.lacks = [...pic.lacks];
   }

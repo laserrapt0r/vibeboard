@@ -134,7 +134,7 @@ module.exports = async function cases() {
   await quick('Grad', { 2: { name: 'Grad', shapes: knots(1e9, 3) } }, ([it]) => assert.deepStrictEqual(it.lacks, ['curve']));
   await quick('Splines', { 2: { name: 'Spline', shapes: knots(9, 200) }, 3: { name: 'Viele', shapes: uses(5000) } }, ([a, b]) => assert.ok(a.svg && !b.svg && b.lacks.includes('deep')));
   const stops = `<Section N='FillGradient'>${Array.from({ length: 20 }, (_, i) => stop(i, '#ff0000', i / 20)).join('')}</Section>`;
-  await quick('Verläufe', { 2: { name: 'Verlauf', shapes: shape(5, {}, at(1, 1, 2, 2, { FillGradientEnabled: 1 }) + stops + poly(RECT)) }, 3: { name: 'Viele', shapes: uses(3400) } }, ([a, b]) => assert.ok(a.svg && !b.svg && b.lacks.includes('deep')));
+  await quick('Verläufe', { 2: { name: 'Verlauf', shapes: shape(5, {}, at(1, 1, 2, 2, { FillGradientEnabled: 1 }) + stops + poly(RECT)) }, 3: { name: 'Viele', shapes: uses(9000) } }, ([a, b]) => assert.ok(a.svg && !b.svg && b.lacks.includes('deep')));
   await quick('Linienzüge', { 2: { name: 'Zacken', shapes: shape(5, {}, at(1, 1, 2, 2, { Rounding: 0.01, LinePattern: 1 }) + geo([['MoveTo', { X: 0, Y: 0 }], ['PolylineTo', { X: 2, Y: 0, A: `POLYLINE(0,0,${Array.from({ length: 3000 }, (_, i) => `${i / 3000},${i % 2}`).join(',')})` }]])) }, ...Object.fromEntries(Array.from({ length: 90 }, (_, i) => [i + 3, { name: 'V' + i, shapes: uses(8) }])) },
     (items) => assert.ok(items[0].svg && items.at(-1).lacks.includes('deep')));
   await quick('Ellipsen', { 2: { name: 'Ellipsen', shapes: shape(5, {}, at(1, 1, 2, 2) + geo(Array.from({ length: 5000 }, () => ['Ellipse', { X: 1, Y: 1, A: 2, B: 1, C: 1, D: 2 }]))) }, 3: { name: 'Viele', shapes: uses(2000) }, 4: { name: 'Danach', shapes: label('x') } },
@@ -161,5 +161,6 @@ module.exports = async function cases() {
   assert.ok(huge.items.length === 120 && huge.items[0].svg && Date.now() - started < 30000, `große Datei in ${Date.now() - started} ms`);
   const { items: far } = await read({ 2: { name: 'Weit', shapes: shape(5, {}, at(1e300, 1, 1e308, 2) + poly(RECT)) } });
   assert.ok(!far[0].svg || !/NaN|Infinity/.test(far[0].svg));
+  await require('./stencil-old-cases')();
   console.log('Visio-Schablonen: bestanden');
 };

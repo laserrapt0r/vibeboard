@@ -182,6 +182,9 @@
   - Geändert in 4.62.0: Zahlen am Ende eines Dateinamens gelten nur als Größe, wenn sie ein übliches Maß sind (16 bis 1024). „Switch 2960“ und „Switch 3750“ bleiben zwei Symbole. Der Dialog nennt, wie viele weitere Größen und Farben entfallen.
   - Geändert in 4.62.0: Eine Liste verlinkt Seiten der Hersteller mit Format und Hinweis zu den Bedingungen. vibeboard lädt von dort nichts selbst.
   - Geändert in 4.63.0: Die Liste nennt 15 weitere Quellen, alphabetisch sortiert, Sammlungen am Ende. Lassen sich Schablonen eines Herstellers nicht übernehmen (eingebettete Bilder, Format `.vss`), steht es dabei. Inoffizielle Quellen sind als solche gekennzeichnet.
+  - Geändert in 4.64.0: Der Import liest auch das ältere Format `.vss` (Visio 2000 bis 2010) mit denselben Grenzen und demselben Virenscan. Dieselbe Schablone ergibt aus `.vss` und `.vssx` dieselbe Zeichnung. Noch ältere Fassungen und Schablonen mit Makros (`.vssm`) lehnt der Dialog mit Grund ab.
+  - Geändert in 4.64.0: Eingebettete Metadateien (EMF, EMF+) werden als Vektorgrafik nachgezeichnet: Umrisse, Farben, Verläufe, Ausschnitte und Schrift. Pixelbilder entfallen, das Symbol ist dann gekennzeichnet und abgewählt. Kleine Pixelflächen, die nur einen gleichmäßigen Verlauf zeigen, werden zum Verlauf. Passt eine Zeichnung nicht in die Größengrenze, entfallen zuerst die feinsten Einzelheiten, mit Vermerk am Symbol. Verlaufsmuster älterer Schablonen erscheinen als Verlauf.
+  - Geändert in 4.64.0: Beschädigte oder feindliche Dateien enden mit einem Fehler oder einem Vermerk. Ein beschädigter Teil hält die übrigen Schablonen der Datei nicht auf. Symbole, denen dadurch oder wegen ihres Umfangs Teile fehlen, sind abgewählt. Entpackte Menge, Tiefe, Zahl der Datensätze und Rechenschritte sind je Datei begrenzt.
 
 ### REQ-ADMIN-015 Öffentliche API verwalten
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

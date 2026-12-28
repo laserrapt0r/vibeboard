@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.64.0] – 2026-12-28
+
+### Hinzugefügt
+- **Formenpakete der Administration:** Der Import liest jetzt auch Visio-Schablonen im älteren Format `.vss` (Visio 2000 bis 2010), einzeln oder aus einem ZIP-Archiv. Der Umweg über Visio und `.vssx` entfällt.
+- **Eingebettete Vektorbilder:** Viele Hersteller legen ihre Geräte in Schablonen als Metadatei (EMF, EMF+) ab. Der Import zeichnet sie jetzt als Vektorgrafik nach, in `.vss` und `.vssx`. Pixelbilder entfallen weiterhin, das Symbol ist dann gekennzeichnet.
+
+### Geändert
+- **Visio-Schablonen:** Die Verlaufsmuster älterer Schablonen erscheinen als Verlauf statt als Mischfarbe.
+- **Visio-Schablonen:** Sehr große Zeichnungen aus Metadateien werden vereinfacht, bis sie in die Größengrenze passen. Fehlen dadurch feine Einzelheiten, steht es am Symbol.
+- **Herstellerseiten:** Die Hinweise nennen, was sich jetzt übernehmen lässt, und bei NetApp die Einschränkungen der beiliegenden Lizenz.
+- **Import von Formenpaketen:** Symbole, bei denen wegen Umfang oder Beschädigung Teile fehlen, sind nicht mehr vorausgewählt.
+
+### Behoben
+- **Visio-Schablonen:** Scheiterte das Zeichnen einer einzelnen Schablone unerwartet, brach der Import der ganzen Datei ab.
+
 ## [4.63.0] – 2026-12-28
 
 ### Hinzugefügt

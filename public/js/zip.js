@@ -74,7 +74,10 @@ export async function readZip(buffer, { maxFiles = MAX_FILES, maxTotal = MAX_TOT
     if (!e) return null;
     const start = e.offset + 30 + view.getUint16(e.offset + 26, true) + view.getUint16(e.offset + 28, true);
     const raw = bytes.subarray(start, start + e.compSize);
-    if (e.method === 0 && everyRead && (budget.left -= raw.length) < 0) throw new Error(TOO_BIG);
+    if (e.method === 0 && everyRead) {
+      if (raw.length > budget.left) throw new Error(TOO_BIG); // Kleineres danach passt noch
+      budget.left -= raw.length;
+    }
     return e.method === 0 ? raw : inflateLimited(raw, budget, Math.max(RATIO_FREE, raw.length * maxRatio));
   };
   return { names: [...entries.keys()], read, text: async (name) => {
