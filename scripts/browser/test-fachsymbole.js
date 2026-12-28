@@ -254,6 +254,38 @@ const ARCHIVE = [
   ok(content?.icons.length === 1 && content.icons[0][2] === 'Test Kasten' && content.groups.some((g) => g[1] === 'Geräte') && JSON.stringify(content.icons).includes('#ff8800'), 'Visio-Symbol mit angepasstem Namen und Gruppe gespeichert', content?.icons);
   if (made) await api(A, 'DELETE', '/api/admin/shape-packs/' + made.id);
 
+  // Dieselben Wege mit dem älteren Format, einzeln und im Archiv. Das eingebettete Bild ist hier eine Vektorgrafik.
+  const O = require('../vss-samples');
+  const metafile = O.emf([O.emr(39, O.u32(1, 0, 0x0000ff, 0)), O.emr(37, O.u32(1)), O.emr(43, O.i32(0, 0, 1000, 500))]);
+  const old = O.vss({ version: 6, packed: true, masters: [
+    { name: 'Altes Gerät', tags: 'Schrank', shapes: [O.shape(3, [O.place(1, 1, 2, 2), O.fill('#118833'), O.line('#000000', 0.01, 0), O.box(2, 2)])] },
+    { name: 'Vektorbild', shapes: [O.shape(3, [O.place(1, 1, 2, 1), { type: 0x0c, raw: metafile, kids: [], id: 9 }], { type: 0x4e })] },
+    { name: 'Pixelbild', shapes: [O.shape(3, [O.place(1, 1, 2, 1), { type: 0x0c, raw: Buffer.alloc(300, 7), kids: [], id: 9 }], { type: 0x4e })] },
+  ] });
+  const vssFile = path.join(tmp, 'Alt.vss'), vssZip = path.join(tmp, 'Alt.zip');
+  fs.writeFileSync(vssFile, old);
+  fs.writeFileSync(vssZip, zip([['Ordner/Alt.vss', old]]));
+  for (const f of [vssFile, vssZip]) {
+    await choose(f);
+    const list = await tiles();
+    ok(list.length === 3 && list.find((t) => t.name === 'Altes Gerät')?.on && list.find((t) => t.name === 'Vektorbild')?.on && list.find((t) => t.name === 'Pixelbild')?.off, `Ältere Schablone aus ${path.basename(f)}`, list);
+    if (f === vssFile) await A.keyboard.press('Escape');
+  }
+  await ev(A, () => document.querySelector('.stencil-import button[type=submit]').click());
+  await A.waitForFunction(() => /2 Symbole wurden übernommen/.test(document.querySelector('.modal')?.textContent || ''), { timeout: 15000 });
+  await A.keyboard.press('Escape');
+  const oldPack = (await api(A, 'GET', '/api/shape-packs')).body.find((p) => p.name === 'Alt'), oldText = oldPack && JSON.stringify((await api(A, 'GET', '/api/shape-packs/' + oldPack.id)).body);
+  ok(/#118833/.test(oldText) && /#ff0000/.test(oldText) && /Schrank/.test(oldText), 'Symbole der älteren Schablone gespeichert', oldText?.slice(0, 400));
+  if (oldPack) await api(A, 'DELETE', '/api/admin/shape-packs/' + oldPack.id);
+  const tooOld = path.join(tmp, 'Zu alt.vss');
+  fs.writeFileSync(tooOld, O.vss({ version: 5, masters: [{ name: 'X', shapes: [] }] }));
+  await choose(tooOld).catch(() => {});
+  ok(await A.waitForFunction(() => /zu alten Fassung von Visio/.test(document.querySelector('.stencil-import, .modal')?.textContent || ''), { timeout: 8000 }).then(() => true, () => false), 'Zu alte Fassung wird erklärt');
+  await A.keyboard.press('Escape');
+  // Der Server nimmt nur Schablonen an, gleich wie die Datei heißt
+  const scanned = await ev(A, async (list) => Promise.all(list.map(async (b) => (await fetch('/api/admin/shape-packs/scan', { method: 'POST', headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream' }, body: Uint8Array.from(b) })).status)), [[...old.subarray(0, 4096)], [0x50, 0x4b, 3, 4, ...Array(40).fill(0)], [...Buffer.from('MZ'.padEnd(64, 'x'))], [0xd0, 0xcf, 0x11, 0xe0]]);
+  ok(scanned.join() === '200,200,422,422', 'Virenscan nimmt nur Schablonen an', scanned);
+
   // Nicht-Admins dürfen nichts anlegen
   // Eigener Kontext: Sonst teilen sich beide Seiten die Anmeldung
   const Bp = await (await b.createBrowserContext()).newPage();

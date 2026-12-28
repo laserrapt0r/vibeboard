@@ -1,4 +1,4 @@
-// Import in Formenpakete der Administration mit Vorschau: Visio-Schablonen (.vssx), SVG-Dateien und ZIP-Archive damit.
+// Import in Formenpakete der Administration mit Vorschau: Visio-Schablonen (.vssx, .vss), SVG-Dateien und ZIP-Archive damit.
 // Ablauf: Schablonen im Original vom Server auf Viren prüfen lassen, erst dann hier umwandeln (stencil-svg.js). Danach prüft und bereinigt der Server jede
 // Zeichnung und schickt sie zurück: Die Vorschau zeigt, was gespeichert würde. Beim Import prüft er alles noch einmal.
 import { T } from './i18n.js';
@@ -40,13 +40,11 @@ async function collect(files, say, alive) {
     all.source ||= plan.source;
     if (plan.vendor !== 'generic') all.vendor ||= plan.vendor;
   };
-  const old = (name) => problems.push({ name, reason: T('Das ältere Format .vss lässt sich nicht lesen. Speichere die Datei in Visio als .vssx.') });
   const macros = (name) => problems.push({ name, reason: T('Schablonen mit Makros (.vssm) lassen sich nicht lesen. Speichere die Datei in Visio als .vssx.') });
-  const refuse = (name) => (/m$/i.test(name) ? macros : old)(name);
   const loose = new Map();
   for (const [i, f] of [...files].entries()) {
-    if (/\.vssx$/i.test(f.name)) stencils.push({ name: f.name, read: () => f.arrayBuffer() });
-    else if (/\.vssm?$/i.test(f.name)) refuse(f.name);
+    if (/\.vssx?$/i.test(f.name)) stencils.push({ name: f.name, read: () => f.arrayBuffer() });
+    else if (/\.vssm$/i.test(f.name)) macros(f.name);
     else if (/\.svg$/i.test(f.name)) {
       if (loose.has(f.name)) problems.push({ name: f.name, reason: T('Eine Datei mit diesem Namen ist schon ausgewählt.') });
       else loose.set(f.name, f);
@@ -54,14 +52,14 @@ async function collect(files, say, alive) {
     else if (/\.zip$/i.test(f.name)) {
       const zip = await readZip(await f.arrayBuffer(), { maxFiles: 50000 }).catch(() => problems.push({ name: f.name, reason: T('Das ZIP-Archiv konnte nicht gelesen werden.') }) && null);
       if (!zip) continue;
-      const names = zip.names.filter((n) => !n.endsWith('/') && !hidden(n)), inside = names.filter((n) => /\.vssx$/i.test(n)), before = names.filter((n) => /\.vssm?$/i.test(n));
+      const names = zip.names.filter((n) => !n.endsWith('/') && !hidden(n)), inside = names.filter((n) => /\.vssx?$/i.test(n)), before = names.filter((n) => /\.vssm$/i.test(n));
       for (const n of inside) {
         stencils.push({ name: n, read: async () => {
           const b = await zip.read(n);
           return b.slice().buffer;
         } });
       }
-      for (const n of before) refuse(n.split('/').pop());
+      for (const n of before) macros(n.split('/').pop());
       const plan = planImport(names, f.name);
       all.skipped += plan.skipped - inside.length - before.length;
       if (plan.items.length) addPlan(plan, 'zip' + i, (p) => zip.text(p));
@@ -84,13 +82,13 @@ async function collect(files, say, alive) {
         if (!alive()) return all;
         say(T`„${name}“ wird umgewandelt …` + of);
         const got = await readStencil(bytes, () => new Promise((next) => setTimeout(next))).catch((e) => {
-          if (!e.tooLarge) console.warn('Schablone nicht lesbar', e);
-          throw new Error(e.tooLarge ? reason('zu groß') : T('Die Schablone konnte nicht gelesen werden.'));
+          if (!e.tooLarge && !e.oldVersion) console.warn('Schablone nicht lesbar', e);
+          throw new Error(e.tooLarge ? reason('zu groß') : e.oldVersion ? T('Die Datei stammt aus einer zu alten Fassung von Visio. Lesbar sind .vss-Dateien ab Visio 2000.') : T('Die Schablone konnte nicht gelesen werden.'));
         });
         for (const [k, it] of got.items.entries()) {
           const path = `vssx${i}/${k}`;
           sources.set(path, async () => it.svg);
-          items.push({ name: it.name, group: stencils.length > 1 ? name : '', tags: it.tags, path, lacks: it.lacks, ...(it.svg ? {} : { fault: it.lacks.includes('picture') ? T('Enthält nur ein eingebettetes Bild. Formenpakete können nur Vektorgrafik aufnehmen.') : it.lacks.includes('deep') ? reason('Zeichnung zu umfangreich') : it.lacks.includes('broken') ? T('Der Inhalt ist beschädigt.') : reason('keine Zeichnung enthalten') }) });
+          items.push({ name: it.name, group: stencils.length > 1 ? name : '', tags: it.tags, path, lacks: it.lacks, ...(it.svg ? {} : { fault: it.lacks.includes('deep') ? reason('Zeichnung zu umfangreich') : it.lacks.includes('broken') ? T('Der Inhalt ist beschädigt.') : it.lacks.includes('picture') ? T('Enthält nur ein eingebettetes Bild. Formenpakete können nur Vektorgrafik aufnehmen.') : reason('keine Zeichnung enthalten') }) });
         }
         if (got.skipped) problems.push({ name, reason: T`${got.skipped} weitere Schablonen: Ein Paket fasst höchstens 3000 Symbole.` });
         all.name ||= name;
@@ -135,7 +133,7 @@ export async function importStencils(files, pack, done) {
   if (!open) return undefined;
   const problems = data.problems.length ? h('div', { class: 'hint' }, data.problems.slice(0, 20).map((p) => h('div', {}, h('strong', {}, p.name), ': ', p.reason)), data.problems.length > 20 ? h('div', {}, T`… und ${data.problems.length - 20} weitere.`) : null) : null;
   if (!data.items.length) {
-    box.replaceChildren(...existing(h('p', {}, T('Keine Symbole gefunden. Möglich sind Visio-Schablonen (.vssx), SVG-Dateien und ZIP-Archive damit.')), problems));
+    box.replaceChildren(...existing(h('p', {}, T('Keine Symbole gefunden. Möglich sind Visio-Schablonen (.vssx, .vss), SVG-Dateien und ZIP-Archive damit.')), problems));
     return undefined;
   }
   state.items = data.items.map((it) => ({ ...it, on: false, touched: false, mode: '', same: [], twin: '', clash: false, over: null }));
@@ -169,7 +167,7 @@ export async function importStencils(files, pack, done) {
     for (const it of state.items) {
       const twin = it.same.find((s) => s.pack === state.target) || it.same[0], first = it.print && seen.get(it.print);
       it.twin = twin ? T`Schon in „${packName(twin.pack)}“` : first ? T`Gleiche Zeichnung wie „${first.name}“` : '';
-      if (!it.touched) it.on = !it.fault && !!it.checked && !it.twin && !it.lacks.includes('picture') && !(it.clash && state.how === 'skip');
+      if (!it.touched) it.on = !it.fault && !!it.checked && !it.twin && !['picture', 'deep', 'broken'].some((l) => it.lacks.includes(l)) && !(it.clash && state.how === 'skip');
       // Ein wegen seines Namens übersprungenes Exemplar vertritt die anderen nicht
       if (it.print && !first && (it.on || it.touched)) seen.set(it.print, it);
     }
