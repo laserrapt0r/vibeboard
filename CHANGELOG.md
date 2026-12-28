@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.63.0] – 2026-12-28
+
+### Hinzugefügt
+- **Herstellerseiten:** Die Liste in der Administration nennt 15 weitere Quellen: Check Point, Extreme Networks, F5, Hitachi Vantara, Microsoft Dynamics 365, Entra, Fabric und Power Platform, Palo Alto Networks, Panduit, SAP BTP, TP-Link, Veeam, VMware und WatchGuard. Ein Hinweis sagt jeweils, in welcher Form die Symbole vorliegen und ob sie sich derzeit übernehmen lassen.
+
+### Geändert
+- **Herstellerseiten:** Die Liste ist alphabetisch sortiert, die Sammlung VisioCafe steht am Ende.
+
 ## [4.62.0] – 2026-12-27
 
 ### Hinzugefügt
