@@ -181,6 +181,7 @@
   - Geändert in 4.62.0: Dieselbe Zeichnung erkennt der Server in allen Paketen der Administration, unabhängig vom Namen. Sie ist abgewählt und nennt das Paket. Bei gleichem Namen im Zielpaket und anderem Bild gilt eine Wahl für alle oder je Symbol: überspringen (Vorgabe), ersetzen oder beide behalten. Ersetzt wird zuerst das Symbol derselben Gruppe, jedes höchstens einmal. Ersetzen behält die Nummer, bestehende Boards zeigen nach dem nächsten Laden das neue Bild. Geht beim Import nur die Antwort des Servers verloren, legt der nächste Versuch nichts doppelt an (bis zu eine Stunde lang, solange der Server nicht neu startet).
   - Geändert in 4.62.0: Zahlen am Ende eines Dateinamens gelten nur als Größe, wenn sie ein übliches Maß sind (16 bis 1024). „Switch 2960“ und „Switch 3750“ bleiben zwei Symbole. Der Dialog nennt, wie viele weitere Größen und Farben entfallen.
   - Geändert in 4.62.0: Eine Liste verlinkt Seiten der Hersteller mit Format und Hinweis zu den Bedingungen. vibeboard lädt von dort nichts selbst.
+  - Geändert in 4.63.0: Die Liste nennt 15 weitere Quellen, alphabetisch sortiert, Sammlungen am Ende. Lassen sich Schablonen eines Herstellers nicht übernehmen (eingebettete Bilder, Format `.vss`), steht es dabei. Inoffizielle Quellen sind als solche gekennzeichnet.
 
 ### REQ-ADMIN-015 Öffentliche API verwalten
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt
