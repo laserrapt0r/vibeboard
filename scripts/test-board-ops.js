@@ -3224,6 +3224,24 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       assert.deepStrictEqual(turn('Einkauf', 'Einkauf', 'Einkauf neu', '', how), ['Einkauf neu', '', false], 'nichts Neues: wie gesendet');
       assert.deepStrictEqual(turn('Einkauf heute', 'Einkauf', 'Einkauf heute', '', how), ['Einkauf heute', '', false], 'schon enthalten');
     }
+    // Vor dem Senden zurückgenommen, oder von der Karte zur Notiz: Auch dann fehlt nichts
+    const back = (from, turned, text, runs) => {
+      send(b, two, { op: 'upsert', el: { id: 'w', x: 0, y: 0, w: 10, h: 10, z: 1, ...from } });
+      one.res.got = [];
+      send(b, one, { op: 'patch', id: 'w', set: { type: 'sticky', text, ...(runs ? { runs } : {}) }, unset: ['title', 'description'], turned });
+      const el = b.elements.get('w');
+      assert.ok(el.type === 'sticky' && !('title' in el) && !('turned' in el));
+      return [el.text, one.res.got.some((o) => o.op === 'upsert' && o.el.id === 'w'), ...(el.runs ? [el.runs] : [])];
+    };
+    const note = (text, runs) => ({ type: 'sticky', text, ...(runs ? { runs } : {}) }), bold = (s, e) => [{ s, e, b: true }];
+    assert.deepStrictEqual(back(note('Einkauf heute'), 'Einkauf', 'Einkauf'), ['Einkauf heute', true], 'zurückgenommen');
+    assert.deepStrictEqual(back(note('Einkauf heute'), 'Einkauf', 'Einkauf neu').slice(0, 1), ['Einkauf heute neu'], 'zurückgenommen und selbst geschrieben');
+    assert.deepStrictEqual(back(note('Einkauf'), 'Einkauf', 'Einkauf neu'), ['Einkauf neu', false], 'nichts Neues');
+    assert.deepStrictEqual(back(note('Einkauf neu'), 'Einkauf', 'Einkauf neu'), ['Einkauf neu', false], 'wiederholt gesendet');
+    assert.deepStrictEqual(back({ type: 'card', title: 'Einkauf heute', description: 'Milch' }, 'Einkauf', 'Einkauf'), ['Einkauf heute\nMilch', true], 'aus der Karte');
+    assert.deepStrictEqual(back({ type: 'card', title: 'Einkauf', description: '' }, ' Einkauf ', ' Einkauf '), [' Einkauf ', false], 'Leerraum am Rand ist nichts Neues');
+    const [said, , runs] = back(note('Der Einkauf heute', bold(4, 11)), 'Einkauf', 'Einkauf', bold(0, 7));
+    assert.ok(said === 'Der Einkauf heute' && runs.length === 1 && runs[0].s === 4 && runs[0].e === 11, 'die Formatierung bleibt am Wort');
     // Danach kommt bei beiden nur dazu, was der Server nicht kannte. Gleiche Anfänge und Enden bleiben ganz.
     for (const [i, [x, y]] of [['heute', 'haben'], ['Milch', 'auch'], ['und Brot', 'und Butter']].entries()) {
       turn('Einkauf für alle', 'Einkauf', 'Einkauf');

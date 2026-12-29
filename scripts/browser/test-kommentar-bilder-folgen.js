@@ -118,7 +118,8 @@ const give = (p, kind, at = '.comment-pop textarea') => ev(p, async (kind, at) =
   const shown = () => ev(A, async (id) => (await import('/js/core.js')).getEl(id).thread.map((m) => !!m.pending), c1.id);
   const many = (await shown()).length;
   for (const [i, t] of ['Lang '.repeat(300).trim(), 'Kurz dazu'].entries()) {
-    await A.click('.comment-pop textarea');
+    // Kein Mausklick: Die Bestätigung des vorigen Beitrags zeichnet das Fenster neu, womöglich genau dazwischen
+    await ev(A, () => document.querySelector('.comment-pop textarea').focus());
     await A.keyboard.sendCharacter(t);
     await A.keyboard.press('Enter');
     ok(await until(async () => (await shown()).length === many + i + 1 && !(await shown()).includes(true)), 'Eigener Beitrag steht genau einmal da, bestätigt', await shown());

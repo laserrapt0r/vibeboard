@@ -75,8 +75,9 @@ async function inMemory({ board, person, send, card, frame }) {
       assert.ok(plain > 0 && plain < 400000, `${role}: Es gibt eine Grenze`);
       for (const turned of ['', 'x', 'G', 'Gehalt', secret]) assert.strictEqual(limit(turned), plain, `${role}: Die Grenze verrät eine fremde private Notiz (${turned})`);
       for (const n of [1, 100, plain, plain + 1]) {
-        for (const op of [{ op: 'patch', id: 'p', set: { type: 'card', title: '~'.repeat(n) }, unset: ['text'] }, { op: 'cardText', id: 'p', from: 'x', to: 'y'.repeat(n), opId: 'o1' }]) {
-          const [first, ...rest] = ['x', 'Gehalt', secret].map((t) => ask(role, op.op === 'patch' ? { ...op, turned: t } : { ...op, from: t }));
+        for (const op of [{ op: 'patch', id: 'p', set: { type: 'card', title: '~'.repeat(n) }, unset: ['text'] }, { op: 'patch', id: 'p', set: { type: 'sticky', text: '~'.repeat(n) }, unset: [] },
+          { op: 'upsert', el: { id: 'p', type: 'sticky', x: 0, y: 0, w: 9, h: 9, z: 1, text: '~'.repeat(n) } }, { op: 'cardText', id: 'p', from: 'x', to: 'y'.repeat(n), opId: 'o1' }]) {
+          const [first, ...rest] = ['x', 'Gehalt', secret].map((t) => ask(role, op.op !== 'cardText' ? { ...op, turned: t } : { ...op, from: t }));
           assert.ok(rest.every((r) => r === first), `${role}: ${op.op} verrät eine fremde private Notiz`);
         }
       }

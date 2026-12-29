@@ -266,6 +266,50 @@ const login = async (p, login, password) => {
     }, stale);
     await until(async () => !(await get(B, stale)));
   }
+  // A sendet langsam und nimmt das Umwandeln vor dem Senden zurück. Was B inzwischen schrieb und was A selbst noch schreibt, bleibt
+  for (const [n, [name, before, after, want]] of [
+    ['Rückgängig', null, null, (e) => e.type === 'sticky' && e.text === 'Einkauf heute'],
+    ['Rückgängig, eigener Text', null, 'Einkauf neu', (e) => e.type === 'sticky' && [' heute', ' neu'].every((t) => e.text.split(t).length === 2)],
+    ['eigener Text, noch nicht gesendet, dann umgewandelt', 'Einkauf neu', 'card', (e) => e.type === 'card' && e.title.includes(' neu')],
+  ].entries()) {
+    const slow = `langsam${n}`;
+    await put(A, [{ id: slow, type: 'sticky', x: 900, y: 900, w: 200, h: 200, z: 1, fill: '#fff9b1', text: 'Einkauf', fontSize: 'auto' }]);
+    await until(() => get(B, slow));
+    const turn = (on) => ev(A, async (id, on) => {
+      const c = await import('/js/core.js');
+      const { convertEl } = await import('/js/convert.js');
+      if (on) c.act(() => c.setEl(convertEl(c.getEl(id), 'card').el));
+      else c.undo();
+    }, slow, on);
+    const say = (text) => ev(A, async (id, text) => {
+      const c = await import('/js/core.js');
+      c.act(() => c.updateEl(id, { text }));
+    }, slow, text);
+    await wait(500);
+    await ev(A, async () => ((await import('/js/core.js')).app.sync.paused = true));
+    if (before) await say(before);
+    await turn(true);
+    if (!before) {
+      await ev(B, async (id) => (await import('/js/core.js')).startEdit(id, { selectAll: false }), slow);
+      await B.keyboard.type(' heute');
+      await wait(700);
+      await turn(false);
+      if (after) await say(after);
+    }
+    await ev(A, async () => {
+      const { sync } = (await import('/js/core.js')).app;
+      sync.paused = false;
+      sync.connect();
+      sync.schedule();
+    });
+    ok(await until(() => both(slow, want)), `langsame Leitung, ${name}: nichts geht verloren`, [await get(A, slow), await get(B, slow)]);
+    await ev(B, async () => (await import('/js/core.js')).finishEdit());
+    await ev(A, async (id) => {
+      const c = await import('/js/core.js');
+      c.act(() => c.deleteEl(id));
+    }, slow);
+    await until(async () => !(await get(B, slow)));
+  }
   // Während der Dialog der Karte offen ist, wird sie umgewandelt: Er sagt es und speichert nichts
   await ev(B, async () => (await import('/js/core.js')).app.emit('editCard', 'notiz2'));
   await dialog(B);

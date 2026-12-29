@@ -331,10 +331,12 @@ export class TextSessions {
     }
   }
 
-  /** Text des Elements, wie ihn der Server nach allem schon Gesendeten kennt */
+  /** Text des Elements (bei Karten Titel und Beschreibung), wie ihn der Server nach allem schon Gesendeten kennt */
   sent(el) {
-    const s = this.of(el.id).find((x) => x.target.field === 'text' && !x.target.cell);
-    return s ? Ops().apply(s.server, s.flying ? s.flying.ops : []) : el.text ?? '';
+    const card = el.type === 'card';
+    const s = this.of(el.id).find((x) => x.target.field === (card ? 'title' : 'text') && !x.target.cell);
+    const own = s && Ops().apply(s.server, s.flying ? s.flying.ops : []);
+    return card ? Ops().wholeText(s ? { ...el, title: own } : el) : own ?? el.text ?? '';
   }
 
   /** Sicht auf das Element, wie sie der Server kennt: Der getippte Text geht nur als Schritte zu ihm. */
