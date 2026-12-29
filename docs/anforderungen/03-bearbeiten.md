@@ -182,6 +182,7 @@
   - Geändert in 4.15.0: Die Suche kennt Synonyme je Befehl und sucht in Gruppennamen. Export-Formate, Import, Retro-Einträge und „Personen einladen“ sind eigene Befehle, was die Rolle nicht darf, erscheint nicht. Filter und Retro sind auch in schmalen Fenstern zu finden.
   - Geändert in 4.16.0: Die Palette findet auch, was in Menüs oder hinter „Mehr“ liegt: Boardmenü, Moderieren, Importieren und die Einträge für die Auswahl. Untermenüs werden ab zwei Zeichen durchsucht, doppelte Einträge erscheinen einmal.
   - Geändert in 4.56.7: Passen mehr Einträge als gezeigt, sagt das eine Zeile am Ende. Durchsucht wird der ganze Text eines Elements.
+  - Geändert in 4.68.0: Ab zwei Zeichen findet die Palette auch andere Boards nach Namen und Inhalt ([REQ-BOARD-020](08-boards-teilen.md)). Strg+Klick oder Mittelklick öffnet sie in einem neuen Tab. Für Gäste gibt es das nicht.
 
 ### REQ-EDIT-014 Format übertragen
 - **Seit:** 4.9.0 · **Priorität:** Soll · **Status:** umgesetzt

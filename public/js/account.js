@@ -217,6 +217,8 @@ export function openProfileDialog(me, onSaved) {
   } }, T('Änderung zurückziehen'));
   const notifyEmail = h('input', { type: 'checkbox', checked: me.notifyEmail !== false });
   const changeMail = h('select', {}, [['hour', T('höchstens stündlich je Board')], ['day', T('höchstens täglich je Board')], ['off', T('nie, nur in der Glocke')]].map(([k, l]) => h('option', { value: k, selected: (me.changeMail || 'day') === k }, l)));
+  const notifyTasks = h('input', { type: 'checkbox', checked: me.notifyTasks !== false });
+  const dueDays = h('select', {}, [['0', T('am selben Tag')], ['1', T('einen Tag vorher')], ['3', T('drei Tage vorher')], ['7', T('eine Woche vorher')], ['', T('nie')]].map(([k, l]) => h('option', { value: k, selected: String(me.dueDays ?? '') === k }, l)));
   notifyEmail.addEventListener('change', () => (changeMail.disabled = !notifyEmail.checked));
   changeMail.disabled = !notifyEmail.checked;
   const feedPresence = h('input', { type: 'checkbox', id: 'feed-presence', checked: me.feedPresence !== false });
@@ -234,7 +236,7 @@ export function openProfileDialog(me, onSaved) {
       // Zuerst das Bild: Wird es abgelehnt, bleibt der Dialog mit allen Angaben offen
       await face.save();
       // Adresse und Erscheinungsbild nur mitschicken, wenn sie jemand geändert hat
-      return api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, ...(email.value === (me.email || '') ? {} : { email: email.value }), color, notifyEmail: notifyEmail.checked, changeMail: changeMail.value, feedPresence: feedPresence.checked, ...(scheme.value === shownScheme ? {} : { colorScheme: scheme.value }), password } });
+      return api('/api/auth/me', { method: 'PATCH', body: { displayName: display.value, bio: bio.value, ...(email.value === (me.email || '') ? {} : { email: email.value }), color, notifyEmail: notifyEmail.checked, notifyTasks: notifyTasks.checked, dueDays: dueDays.value === '' ? null : Number(dueDays.value), changeMail: changeMail.value, feedPresence: feedPresence.checked, ...(scheme.value === shownScheme ? {} : { colorScheme: scheme.value }), password } });
     };
     const saved = (r) => {
       m.close();
@@ -259,6 +261,8 @@ export function openProfileDialog(me, onSaved) {
   h('label', {}, T('Erscheinungsbild'), scheme, h('span', { class: 'field-hint' }, T('Gilt auf allen Geräten, auf denen du angemeldet bist.'))),
   h('label', { class: 'check' }, notifyEmail, T('Benachrichtigungen auch per E-Mail erhalten')),
   h('span', { class: 'field-hint' }, T('Zu Beiträgen auf einem Board höchstens eine E-Mail alle zehn Minuten, und nur, wenn du gerade nicht dort bist. In der Glocke erscheinen die Hinweise immer. Teilt jemand ein Board mit dir, kann die Person dir unabhängig davon eine E-Mail schicken.')),
+  h('label', { class: 'check' }, notifyTasks, T('Benachrichtigen, wenn mich jemand als zuständig einträgt')),
+  h('label', {}, T('An fällige Aufgaben erinnern'), dueDays, h('span', { class: 'field-hint' }, T('Gesammelt einmal am Tag, für Karten, zugewiesene Kommentare und Tabellen mit eingeschalteter Erinnerung.'))),
   h('label', {}, T('E-Mail zu Änderungen an abonnierten Boards'), changeMail, h('span', { class: 'field-hint' }, T('Ein Board abonnierst du dort unter „Aktivität“ oder „Neuigkeiten“.'))),
   h('label', { class: 'check' }, feedPresence, T('Im Aktivitätsfeed mitzählen, wenn ich gerade auf einem Board bin')),
   h('span', { class: 'field-hint' }, T('Der Feed auf der Startseite ist nur da, wenn die Administration ihn einschaltet. Er nennt laufende Sitzungen auf gemeinsamen Boards, aber nie, wann oder wie lange jemand gearbeitet hat.')),

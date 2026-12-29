@@ -119,7 +119,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **IT and engineering symbols:** Kubernetes (the official icon set, Apache-2.0), Affinity (more than 550 network symbols by ecceman, public domain, in nine styles), Red Hat (550 IT symbols, CC BY 4.0), Cisco (289 network icons, free to use unmodified), about 1,700 IT symbols from IBM Carbon (Apache-2.0) for AI and machine learning, cloud, data, security, development, devices, files, finance and UI controls, plus self-drawn electrical symbols after IEC 60617 and process engineering symbols after ISO 10628 (pumps, vessels, heat exchangers, valves, instruments). Electrical and process symbols keep their drawn size and connectors dock at their terminals.
 - **Custom shape packs:** Admins import Visio stencils (`.vssx`, `.vss`), SVG files or a ZIP archive, for example the official icon downloads from AWS, Azure or Google Cloud. vibeboard recognises their layout, keeps groups and names, cleans every file on the server and offers the pack to everyone. A preview shows every symbol before saving, for selecting and adjusting, and detects duplicates. vibeboard does not ship these vendor icons; their use is subject to the vendor's terms.
 - Working quickly: Tab while typing adds the next note or shape alongside, double-clicking a tool keeps it active, and the shape menu shows recently used shapes. In templates, labels can be edited directly while backgrounds stay locked; retro and brainstorming templates offer their matching flow or timer. Dragging a card into a Kanban column on the board sets its status, and a frame can be deleted together with its content.
-- Command palette (Ctrl+K) for commands, settings, frames, templates and board content; format painter (brush under *More* in the context bar, Ctrl+Alt+C/V).
+- Command palette (Ctrl+K) for commands, settings, frames, templates, board content and other boards by name or content; format painter (brush under *More* in the context bar, Ctrl+Alt+C/V).
 - Formulas in tables: `=SUM(B2:B5)`, `=B2*C2`, and more; click a cell to insert its reference, or use Σ on selected cells.
 - **Pin to the edge of the screen:** chosen elements stay visible as thumbnails while you move around; a click jumps to the original. Only for you, in this browser
 - **Outline:** frames inside frames appear as subsections in the frames panel, with search, filter and multiple selection
@@ -158,7 +158,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Cursor chat:** Press `/` to show a short message right at your own mouse pointer, without creating a comment
 - Participant list with “Follow” (follow a person's view), “Bring everyone to me” and “Everyone follows me”
 - **Private mode:** Everyone collects privately at first – new content is seen only by whoever created it, until it is
-  revealed together. The server does not hand out the content to anyone else beforehand.
+  revealed together. The server does not hand out the content to anyone else beforehand. Your own contributions can also be revealed one by one while the mode continues.
 - Flying reactions (emojis) and laser pointer
 - Automatic reconnection; unsent changes are not lost
 - **Save status** in the header: “Saved” only once all your own changes have arrived in the database; otherwise
@@ -301,6 +301,7 @@ Pasting multi-line text into the board automatically creates one note per line.
   - All cards as a list, grouped by status, with story point totals.
   - Filters “Open”, “Assigned to me”, “Overdue”; a click jumps to the card.
 - **My tasks** on the home page: all cards assigned to me from all my boards, sorted by due date.
+- **Assignment notices and reminders:** Anyone assigned on a card or in the person column of a table is told via the bell and by email. Once a day vibeboard reminds people of cards, assigned comments and table rows that are due soon; how far ahead is set in the profile.
 - **Several assignees:** Up to three people per card; it shows up under “My tasks” for each of them.
 - **Version history:**
   - Save snapshots, automatic versions every 30 minutes during editing.
@@ -844,6 +845,7 @@ All data is stored in your own PostgreSQL database:
 | `cloud_revokes` | App passwords still to be revoked in Nextcloud, encrypted; removed after 7 days at most |
 | `unfinished_copies` | Copies of a folder still in progress; the next start moves leftovers to the trash |
 | `announcements`, `announcement_teams`, `announcement_seen` | Announcements by the administration, the teams they are for, and who has hidden them |
+| `due_told` | Which due tasks someone has already been reminded of (no content) |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Legal holds, the boards they cover, and copies of what was deleted there meanwhile |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and

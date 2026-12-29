@@ -195,3 +195,27 @@
   - Es fehlt alles, was die Person heute nicht sehen darf: Verborgenes und Privates anderer nach heutigem und nach damaligem Stand. Kommentare, Reaktionen, Stimmen und Namen von Verfassenden sind nie enthalten.
   - Linien fehlen, sobald ein Ende, ein Knick oder ein Stück davon in einem heute verborgenen Bereich liegt.
   - Welche Felder hinausgehen, steht in einer Positivliste. Unbekannte Felder alter Stände bleiben auf dem Server.
+
+### REQ-PROJ-015 Hinweis bei Zuständigkeit
+- **Seit:** 4.68.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Wer eine Aufgabe bekommt, erfährt davon, ohne das Board zu öffnen.
+- **Akzeptanzkriterien:**
+  - Auslöser: Jemand trägt eine Person auf einer Karte (auch einer neuen) oder in einer Personenspalte einer Tabelle ein. Austragen, Rückgängig nach dem Löschen und Einträge für sich selbst melden nichts.
+  - Gemeldet wird gesammelt, sobald die eintragende Person auf dem Board 15 Sekunden ruht, spätestens nach zwei Minuten: je empfangender Person eine Meldung mit dem ersten Titel und der Zahl der weiteren. Was bis dahin wieder ausgetragen ist, zählt nicht.
+  - Die Meldung erscheint in der Glocke, nach den Regeln von [REQ-COLLAB-010](04-zusammenarbeit.md) per E-Mail und über den eigenen Webhook. Dieselbe Zuständigkeit meldet der Server binnen 24 Stunden nicht noch einmal.
+  - Abschaltbar im Profil und je Personenspalte im Dialog „Typ“.
+  - Ein Name ohne ausgewählte Person zählt nur, wenn ihn genau eine Person des Boards trägt.
+  - Nur wer das Board öffnen und das Element sehen darf, wird benachrichtigt. Private und verborgene Elemente, anonyme Beiträge, der Inkognito-Modus und Einträge von Gästen melden nichts. Wird das Element gelöscht oder verborgen, entfällt die Meldung.
+  - Höchstens 200 Meldungen je eintragender Person und Stunde.
+
+### REQ-PROJ-016 Erinnerung vor Fälligkeit
+- **Seit:** 4.68.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Zuständige werden rechtzeitig an offene Aufgaben erinnert.
+- **Akzeptanzkriterien:**
+  - Berücksichtigt werden Karten, zugewiesene Kommentare und Tabellenzeilen. In Tabellen zählen Datumsspalten, an denen die Erinnerung eingeschaltet ist, und die Personen derselben Zeile.
+  - Im Profil steht, wie lange vorher: am selben Tag, einen, drei oder sieben Tage vorher oder nie. Vorgabe ist ein Tag.
+  - Der Server erinnert einmal am Tag ab 7 Uhr seiner Ortszeit: je Board eine Meldung in der Glocke, über alle Boards höchstens eine E-Mail und ein Aufruf des eigenen Webhooks.
+  - An dieselbe Aufgabe mit demselben Datum wird jede Person nur einmal erinnert, auch nach einem Neustart. Ein neues Datum zählt neu.
+  - Erledigtes (Status der Karte, erledigter Kommentar, erledigter Wert in einer Auswahlspalte der Zeile), schon Überfälliges, archivierte und gelöschte Boards bleiben außen vor.
+  - Es gelten Zugriff und Sichtbarkeit zum Zeitpunkt der Erinnerung wie bei REQ-PROJ-015.
+  - Gespeichert wird je Erinnerung nur Person, Board, Element, Datum und bei Tabellen eine Prüfsumme der Zeile, höchstens bis 30 Tage nach der Fälligkeit.

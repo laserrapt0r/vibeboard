@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.68.0] – 2026-12-29
+
+### Hinzugefügt
+- **Hinweis bei Zuständigkeit:** Wer auf einer Karte oder in der Personenspalte einer Tabelle als zuständig eingetragen wird, erfährt es in der Glocke und per E-Mail, gesammelt je Board. Abschaltbar im Profil und je Spalte.
+- **Erinnerung vor Fälligkeit:** Einmal am Tag erinnert vibeboard an bald fällige Karten, zugewiesene Kommentare und Tabellenzeilen, mit höchstens einer E-Mail. Im Profil steht, wie lange vorher: am selben Tag, einen, drei oder sieben Tage vorher oder nie. Vorgabe ist ein Tag. In Tabellen wird die Erinnerung an der Datumsspalte eingeschaltet.
+- **Befehlspalette:** Strg+K findet auch andere Boards, nach Namen und nach Inhalt.
+- **Privater Modus:** Eigene Beiträge lassen sich einzeln für alle aufdecken, während der Modus weiterläuft.
+
+### Behoben
+- **Tabellen:** Fügt jemand Zeilen oder Spalten ein oder löscht sie, während andere tippen, geht keine Eingabe mehr verloren und keine landet in einer falschen Zelle.
+
 ## [4.67.0] – 2026-12-29
 
 ### Hinzugefügt

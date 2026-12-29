@@ -119,6 +119,7 @@
   - Geändert in 4.15.0: Aufdecken erscheint nur für die startende Person, Besitzer und Moderierende; sind sie alle weg, für Bearbeitende.
   - Geändert in 4.28.1: Mit dem Aufdecken vergisst der Server den Tippverlauf der Beiträge. Zwischendurch Gelöschtes bleibt verborgen, ebenso beim Freigeben verborgener Bereiche.
   - Geändert in 4.56.4: Wiederherstellen einer Version und „Version als neues Board“ geben nachträglich anonym gewordenen Beiträgen ihre Namen nicht zurück, auch wenn die Version davor entstand und die Beiträge inzwischen gelöscht sind. Gab es auf dem Board einmal anonyme Beiträge, kommen private Beiträge aus Versionen immer ohne Namen zurück.
+  - Geändert in 4.68.0: Eigene Beiträge lassen sich über das Menü der Auswahl einzeln für alle aufdecken, während der Modus weiterläuft. Der Server deckt nur Beiträge der handelnden Person auf; im anonymen Modus bleiben sie ohne Namen.
 
 ### REQ-COLLAB-010 Benachrichtigungen
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -143,6 +144,7 @@
   - Geändert in 4.56.2: Die Frist von 90 Tagen gilt auch auf einem Server, der täglich neu startet.
   - Geändert in 4.55.3: Für die Meldungen in der Glocke lädt der Server keine Boards mehr. Was jemand sehen darf, entscheidet dieselbe Regel wie bei geöffneten Boards.
   - Geändert in 4.56.1: Je „@“ zählt der längste passende Name: „@Anna Müller“ benachrichtigt nicht auch Anna. Bei gleichen Namen gilt die Auswahl; Ausgewählte zählen zuerst, wenn die Grenze der Empfänger greift. Die Zahl an der Glocke lässt auch ältere ungelesene Hinweise weg, deren Element die Person nicht sehen darf.
+  - Geändert in 4.68.0: Auch das Eintragen als zuständig ([REQ-PROJ-015](16-projektarbeit.md)) und bald Fälliges ([REQ-PROJ-016](16-projektarbeit.md)) benachrichtigen.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt

@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, formerOwners, linkedAccounts, laterAnonymous]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, assigned, reminded, formerOwners, linkedAccounts, laterAnonymous]) {
     try {
       await run(ctx);
     } catch (e) {
@@ -503,6 +503,82 @@ async function dueDates({ check, make, db, ownBoard }) {
   for (const [name, step] of HOURLY) if (['Benachrichtigungen', 'Zugriffsanfragen'].includes(name)) await step();
   const left = [...(await db.query(`SELECT element_id AS x FROM notifications WHERE element_id LIKE 'frist%'`)).rows, ...(await db.query('SELECT user_id::text AS x FROM access_requests WHERE board_id = $1', [back.id])).rows].map((r) => r.x).join();
   check(left === `frist89,${asks.uid}`, `Fristen: übrig → ${left}`);
+}
+
+/* ---- Wer als zuständig eingetragen wird, erfährt es; Verborgenes und Abgeschaltetes meldet nichts ---- */
+async function assigned({ check, make, db, ownBoard }) {
+  const lead = await make('daten-zust-chef'), [a, b, out] = [await make('daten-zust-a'), await make('daten-zust-b'), await make('daten-zust-fremd')];
+  const { id, url } = await ownBoard(lead, 'Zuständig', [{ id: 'zu', type: 'frame', x: 5000, y: 0, w: 900, h: 900, title: 'Zu', concealed: true, z: 1 }]);
+  for (const p of [a, b]) await lead.json('POST', `${url}/members`, { email: p.email, role: 'editor', notify: false });
+  // Je Schritt neu verbinden: Zwischen den Schritten wird länger gewartet, als eine Verbindung ohne Abruf besteht
+  const ops = async (...list) => {
+    const client = `daten${crypto.randomBytes(6).toString('hex')}`;
+    await lead.call('GET', `${url}/events?client=${client}&transport=poll`);
+    return lead.json('POST', `${url}/ops`, { clientId: client, ops: list });
+  };
+  const card = (cid, x, set) => ({ op: 'upsert', el: { id: cid, type: 'card', x, y: 10, w: 300, h: 140, z: 1, title: `Karte ${cid}`, ...set } });
+  const who = (p) => ({ assignee: p.name, assigneeId: p.uid });
+  const table = (cells, mute) => ({ op: 'upsert', el: { id: 't1', type: 'table', x: 0, y: 500, w: 400, h: 200, z: 1, rows: 3, cols: 2, header: true, cells, colDefs: [null, { t: 'person', ...(mute ? { mute: true } : {}) }] } });
+  await b.json('PATCH', '/api/auth/me', { notifyTasks: false });
+  await ops(card('k1', 0), card('k2', 400), card('k3', 800, who(out)), card('geheim', 5100), table([['Was', 'Wer'], ['Zeile eins', ''], ['Zeile zwei', '']]));
+  const set = (cid, s) => ({ op: 'patch', id: cid, set: s, unset: [] });
+  await ops(set('k1', who(a)), set('k2', who(a)), set('geheim', { ...who(a), title: 'GEHEIM' }), set('k3', { assignee: b.name, assigneeId: b.uid }));
+  const list = async (p) => (await db.query(`SELECT element_id, excerpt, actor_name FROM notifications WHERE user_id = $1 AND kind = 'assigned' ORDER BY id`, [p.uid])).rows;
+  const came = await until(async () => (await list(a)).length > 0, 30000), first = await list(a);
+  check(came && first.length === 1 && first[0].element_id === 'k1' && first[0].excerpt === 'Karte k1 +1' && first[0].actor_name === lead.name, `Zuständig: gesammelt gemeldet → ${JSON.stringify(first)}`);
+  check(!(await list(b)).length && !(await list(out)).length && !(await list(lead)).length, 'Zuständig: Abgeschaltet, ohne Zugriff und sich selbst');
+  // Eingetragen und wieder ausgetragen: keine Meldung; Tabelle: Name der Person, Zeile als Text
+  await ops(set('k3', { ...who(a) }), table([['Was', 'Wer'], ['Zeile eins', ''], ['Zeile zwei', a.name]]));
+  await ops(set('k3', { assignee: '', assigneeId: '' }));
+  check(await until(async () => (await list(a)).length > 1, 30000), 'Zuständig: Tabelle meldet nichts');
+  const second = (await list(a)).slice(1);
+  check(second.length === 1 && second[0].element_id === 't1' && second[0].excerpt === 'Zeile zwei', `Zuständig: Tabelle → ${JSON.stringify(second)}`);
+  // Glocke: Mit dem Element verschwindet die Meldung
+  await ops({ op: 'delete', id: 'k1' });
+  const bell = (await a.json('GET', '/api/notifications')).items.filter((n) => n.kind === 'assigned').map((n) => n.elementId).join();
+  check(bell === 't1', `Zuständig: Glocke nach dem Löschen → ${bell}`);
+}
+
+/* ---- Erinnerung vor Fälligkeit: gesammelt, einmal, nur Sichtbares und Offenes ---- */
+async function reminded({ check, make, db, ownBoard }) {
+  const due = require('../lib/due-reminders');
+  const lead = await make('daten-erin-chef'), [a, b, out] = [await make('daten-erin-a'), await make('daten-erin-b'), await make('daten-erin-fremd')];
+  const now = new Date();
+  now.setHours(9, 0, 0, 0);
+  const day = (n) => due.dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n, 12));
+  const who = (p) => ({ assignee: p.name, assigneeId: p.uid });
+  const card = (id, n, p, set) => ({ id, type: 'card', x: 0, y: 0, w: 300, h: 140, z: 1, title: `Karte ${id}`, due: day(n), ...who(p), ...set });
+  const table = { id: 't1', type: 'table', x: 0, y: 500, w: 400, h: 200, z: 1, rows: 4, cols: 4, header: true, colDefs: [null, { t: 'person' }, { t: 'date', due: true }, { t: 'select', opts: [{ v: 'Offen' }, { v: 'Erledigt' }] }],
+    cells: [['Was', 'Wer', 'Bis', 'Stand'], ['Zeile eins', a.name, day(1), 'Offen'], ['Zeile fertig', a.name, day(1), 'Erledigt'], ['Zeile spät', a.name, day(5), 'Offen']] };
+  const { id } = await ownBoard(lead, 'Erinnern');
+  const put = (el) => db.query('INSERT INTO elements (board_id, id, data) VALUES ($1, $2, $3)', [id, el.id, el]);
+  for (const p of [a, b]) await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'editor')`, [id, p.uid]);
+  for (const el of [{ id: 'zu', type: 'frame', x: 5000, y: 0, w: 900, h: 900, title: 'Zu', concealed: true, z: 1 }, card('heute', 0, a), card('morgen', 1, a), card('gestern', -1, a), card('spaeter', 3, a),
+    card('fertig', 1, a, { status: 'Erledigt' }), card('geheim', 1, a, { x: 5100, y: 100, title: 'GEHEIM' }), card('privat', 1, a, { priv: lead.uid, title: 'GEHEIM' }), card('fuer-b', 1, b), card('fremd', 1, out), table]) await put(el);
+  await b.json('PATCH', '/api/auth/me', { dueDays: null });
+  await db.query(`DELETE FROM settings WHERE key = 'due_reminders'`);
+  const list = async (p) => (await db.query(`SELECT element_id, excerpt FROM notifications WHERE user_id = $1 AND kind = 'due_soon' ORDER BY id`, [p.uid])).rows;
+  const early = new Date(now);
+  early.setHours(3);
+  await due.run(early);
+  check(!(await list(a)).length, 'Erinnerung: nachts');
+  await due.run(now);
+  const first = await list(a), told = (await db.query('SELECT item FROM due_told WHERE user_id = $1 ORDER BY item COLLATE "C"', [a.uid])).rows.map((r) => r.item);
+  check(first.length === 1 && first[0].element_id === 'heute' && first[0].excerpt === 'Karte heute +2', `Erinnerung: gesammelt → ${JSON.stringify(first)}`);
+  check(told.length === 3 && told[0] === 'heute' && told[1] === 'morgen' && /^t1\|[0-9a-f]{16}$/.test(told[2]), `Erinnerung: Vermerk → ${told}`);
+  check(!(await list(b)).length && !(await list(out)).length, 'Erinnerung: abgeschaltet oder ohne Zugriff');
+  await db.query(`DELETE FROM settings WHERE key = 'due_reminders'`);
+  await due.run(now);
+  check((await list(a)).length === 1, 'Erinnerung: doppelt');
+  // Anderes Datum und längere Frist: neu
+  await a.json('PATCH', '/api/auth/me', { dueDays: 3 });
+  check((await a.json('GET', '/api/auth/me')).user.dueDays === 3 && (await a.call('PATCH', '/api/auth/me', { dueDays: 5 })).status < 500 && (await a.json('GET', '/api/auth/me')).user.dueDays === 3, 'Erinnerung: Frist im Profil');
+  await db.query(`DELETE FROM settings WHERE key = 'due_reminders'`);
+  await due.run(now);
+  const later = (await list(a)).slice(1);
+  check(later.length === 1 && later[0].element_id === 'spaeter' && later[0].excerpt === 'Karte spaeter', `Erinnerung: längere Frist → ${JSON.stringify(later)}`);
+  await due.run(now);
+  check((await list(a)).length === 2, 'Erinnerung: zweimal am Tag');
 }
 
 /* ---- Listen: Was bei einer Grenze bleibt, und in welcher Reihenfolge ---- */

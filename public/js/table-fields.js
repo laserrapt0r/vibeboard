@@ -54,6 +54,8 @@
         out.opts.push({ n, c: hasOwn(COLORS, o.c) ? o.c : 'gray' });
       }
     }
+    if (def.t === 'person' && def.mute === true) out.mute = true; // Eingetragene erfahren nichts davon
+    if (def.t === 'date' && def.due === true) out.due = true; // Personen der Zeile vorher erinnern
     const rules = [];
     for (const r of Array.isArray(def.rules) ? def.rules.slice(0, MAX_RULES) : []) {
       if (!r || typeof r !== 'object' || !OPS.includes(r.op) || !hasOwn(COLORS, r.c)) continue;

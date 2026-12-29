@@ -2505,6 +2505,42 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     for (const e of [...tm.pending.values()]) tm.forget(e.boardId, e.id);
   }
 
+  /* ---- Zuständigkeit: gesammelt wird nur, was unterm Strich dazukam, nie ohne Namen ---- */
+  {
+    const as = require('../lib/assignments'), due = require('../lib/due-reminders');
+    const b = board([card('z1'), card('z2')]), ed = person(b, 2, 'editor');
+    const at = () => as.pending.get(`${b.id}|2`), net = () => [...(at()?.items || [])].flatMap(([el, m]) => [...m].filter(([, x]) => x.n > 0).map(([k]) => `${el}:${k}`)).join();
+    send(b, ed, { op: 'patch', id: 'z1', set: { x: 5, title: 'neu' } });
+    assert.ok(!at(), 'anderes meldet nichts');
+    send(b, ed, { op: 'patch', id: 'z1', set: { assignee: 'Bea', assigneeId: '7' } }, { op: 'patch', id: 'z2', set: { assignee: 'cem' } });
+    assert.strictEqual(net(), 'z1:i7,z2:ncem');
+    send(b, ed, { op: 'patch', id: 'z1', set: { assignee: '' }, unset: ['assigneeId'] });
+    assert.strictEqual(net(), 'z2:ncem', 'wieder ausgetragen');
+    // Neue Karte zählt, eine zurückgeholte nicht
+    send(b, ed, { op: 'upsert', el: { ...card('z3'), assignee: 'Dana' } });
+    assert.strictEqual(net(), 'z2:ncem,z3:ndana');
+    clearTimeout(at().timer);
+    as.pending.clear();
+    const back = b.elements.get('z3');
+    send(b, ed, { op: 'delete', id: 'z3' });
+    send(b, ed, { op: 'upsert', el: back });
+    assert.ok(b.elements.has('z3') && !at(), 'Rückgängig meldet nichts');
+    b.session.incognito = { active: true };
+    send(b, ed, { op: 'patch', id: 'z1', set: { assignee: 'Bea' } });
+    b.session.incognito = null;
+    assert.ok(!at(), 'ohne Namen keine Meldung');
+    // Tabellen: eigene Zeilen je Person, stumme Spalten und Kopfzeile zählen nicht
+    const t = { id: 't', type: 'table', rows: 3, cols: 3, header: true, colDefs: [null, { t: 'person' }, { t: 'person', mute: true }], cells: [['A', 'Kopf', 'x'], ['eins', 'Bea', 'Cem'], ['zwei', ' bea ', '']] };
+    assert.deepStrictEqual([...as.entries(t)], [['nbea', ['eins', 'zwei']]]);
+    assert.deepStrictEqual([...as.entries({ ...t, header: false })].length, 2);
+    // Gleicher Name bei zweien: Niemand ist gemeint
+    const find = as.resolver([{ id: '1', displayName: 'Bea' }, { id: '2', displayName: 'bea ' }, { id: '3', displayName: 'Cem' }]);
+    assert.deepStrictEqual([find('nbea'), find('ncem'), find('i2'), find('i9')], [null, '3', '2', null]);
+    const dt = { ...t, colDefs: [null, { t: 'person' }, { t: 'date', due: true }], cells: [['A', 'B', 'C'], ['eins', 'Bea', '2027-01-02'], ['zwei', 'Bea', 'irgendwann']] };
+    assert.deepStrictEqual(due.dueIn(dt, '2027-01-01', '2027-01-08').map((x) => [x.due, x.label, x.who]), [['2027-01-02', 'eins', ['nbea']]]);
+    assert.strictEqual(due.dueIn({ ...dt, colDefs: [null, { t: 'person' }, { t: 'date' }] }, '2027-01-01', '2027-01-08').length, 0, 'nur eingeschaltete Spalten');
+  }
+
   /* ---- Einzelne holen und Weggang merken ---- */
   {
     const b = board([]);

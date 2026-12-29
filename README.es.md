@@ -121,7 +121,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Símbolos de TI e ingeniería:** Kubernetes (el conjunto oficial, Apache-2.0), Affinity (más de 550 símbolos de red de ecceman, dominio público, en nueve estilos), Red Hat (550 símbolos de TI, CC BY 4.0), Cisco (289 iconos de red, de uso libre sin modificar), unos 1700 símbolos de TI de IBM Carbon (Apache-2.0) para IA y aprendizaje automático, nube, datos, seguridad, desarrollo, dispositivos, archivos, finanzas y controles de interfaz, además de símbolos eléctricos según IEC 60617 y de ingeniería de procesos según ISO 10628 dibujados para vibeboard (bombas, recipientes, intercambiadores de calor, válvulas, instrumentos). Los símbolos eléctricos y de procesos conservan su tamaño y los conectores se acoplan a sus terminales.
 - **Paquetes de formas propios:** la administración importa plantillas de Visio (`.vssx`, `.vss`), archivos SVG o un archivo ZIP, por ejemplo las descargas oficiales de iconos de AWS, Azure o Google Cloud. vibeboard reconoce su estructura, conserva grupos y nombres, limpia cada archivo en el servidor y ofrece el paquete a todos. Una vista previa muestra cada símbolo antes de guardar, para elegirlo y ajustarlo, y detecta duplicados. vibeboard no incluye estos iconos de fabricantes; su uso se rige por las condiciones del fabricante.
 - Trabajo rápido: Tab al escribir añade la siguiente nota o forma al lado, un doble clic mantiene activa una herramienta y el menú de formas muestra las usadas recientemente. En las plantillas, las etiquetas se editan directamente y los fondos siguen bloqueados; las plantillas de retro y brainstorming ofrecen su flujo o temporizador. Arrastrar una tarjeta a una columna Kanban fija su estado, y un marco se puede eliminar con su contenido.
-- Paleta de comandos (Ctrl+K) para comandos, ajustes, marcos, plantillas y contenido del tablero; copiar formato (menú «Más» de la barra contextual, Ctrl+Alt+C/V).
+- Paleta de comandos (Ctrl+K) para comandos, ajustes, marcos, plantillas, contenido del tablero y otros tableros por nombre o contenido; copiar formato (menú «Más» de la barra contextual, Ctrl+Alt+C/V).
 - Fórmulas en tablas: `=SUMA(B2:B5)`, `=B2*C2` y más; un clic en una celda inserta su referencia, y Σ calcula sobre las celdas seleccionadas.
 - **Fijar al borde de la pantalla:** los elementos elegidos siguen visibles como miniaturas al moverte; un clic salta al original. Solo para ti, en este navegador
 - **Esquema:** los marcos dentro de marcos aparecen como subsecciones en el panel de marcos, con búsqueda, filtro y selección múltiple
@@ -160,7 +160,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Chat del cursor:** Con `/` muestras un mensaje breve junto a tu propio puntero del ratón, sin crear un comentario
 - Lista de participantes con «Seguir» (seguir la vista de una persona), «Traer a todos a mi vista» y «Todos me siguen»
 - **Modo privado:** Al principio todos reúnen ideas de forma oculta: el contenido nuevo solo lo ve quien lo creó, hasta
-  que se revela en conjunto. Antes de eso el servidor no entrega el contenido a nadie más.
+  que se revela en conjunto. Antes de eso el servidor no entrega el contenido a nadie más. Las aportaciones propias también se pueden revelar una a una mientras el modo continúa.
 - Reacciones voladoras (emojis) y puntero láser
 - Reconexión automática; los cambios no enviados no se pierden
 - **Estado de guardado** en la cabecera: «Guardado» solo cuando todos tus cambios han llegado a la base de datos; si no,
@@ -308,6 +308,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
   - Todas las tarjetas como lista, agrupadas por estado, con sumas de story points.
   - Filtros «Abierto», «Asignado a mí», «Vencida»; un clic salta a la tarjeta.
 - **Mis tareas** en la página de inicio: todas las tarjetas que me están asignadas en todos mis tableros, ordenadas por vencimiento.
+- **Avisos de asignación y recordatorios:** Quien es asignado en una tarjeta o en la columna de personas de una tabla lo sabe por la campana y por correo. Una vez al día vibeboard recuerda las tarjetas, los comentarios asignados y las filas de tablas que vencen pronto; la antelación se elige en el perfil.
 - **Varios responsables:** Hasta tres personas por tarjeta; aparece en «Mis tareas» de todas ellas.
 - **Historial de versiones:**
   - Guardar versiones, versiones automáticas cada 30 minutos durante la edición.
@@ -857,6 +858,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `cloud_revokes` | Contraseñas de aplicación aún por revocar en Nextcloud, cifradas; se eliminan a los 7 días como máximo |
 | `unfinished_copies` | Copias de una carpeta en curso; lo que quede pasa a la papelera en el siguiente inicio |
 | `announcements`, `announcement_teams`, `announcement_seen` | Anuncios de la administración, los equipos a los que van dirigidos y quién los ha ocultado |
+| `due_told` | De qué tareas por vencer ya se ha avisado a alguien (sin contenido) |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Conservaciones legales, los tableros incluidos y copias de lo eliminado en ellos desde entonces |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
