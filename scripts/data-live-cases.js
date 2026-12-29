@@ -533,6 +533,12 @@ async function assigned({ check, make, db, ownBoard }) {
   check(await until(async () => (await list(a)).length > 1, 30000), 'Zuständig: Tabelle meldet nichts');
   const second = (await list(a)).slice(1);
   check(second.length === 1 && second[0].element_id === 't1' && second[0].excerpt === 'Zeile zwei', `Zuständig: Tabelle → ${JSON.stringify(second)}`);
+  // Gäste lösen auch beim Aufdecken nichts aus
+  const as = require('../lib/assignments');
+  await db.query(`UPDATE users SET role = 'guest' WHERE id = $1`, [out.uid]);
+  as.note(id, null, { id: 'k2', type: 'card', ...who(a) }, out.uid);
+  await as.flush();
+  check((await list(a)).length === 2, 'Zuständig: Gast meldet');
   // Glocke: Mit dem Element verschwindet die Meldung
   await ops({ op: 'delete', id: 'k1' });
   const bell = (await a.json('GET', '/api/notifications')).items.filter((n) => n.kind === 'assigned').map((n) => n.elementId).join();
@@ -579,6 +585,21 @@ async function reminded({ check, make, db, ownBoard }) {
   check(later.length === 1 && later[0].element_id === 'spaeter' && later[0].excerpt === 'Karte spaeter', `Erinnerung: längere Frist → ${JSON.stringify(later)}`);
   await due.run(now);
   check((await list(a)).length === 2, 'Erinnerung: zweimal am Tag');
+  // Sehr viele Zeilen: Der Lauf darf niemanden aufhalten, und nach drei Abbrüchen am selben Tag ist Schluss
+  const long = Array.from({ length: 199 }, (_, i) => [`Zeile ${i}`, a.name, day(0)]);
+  for (let i = 0; i < 60; i++) await put({ id: 'viel' + i, type: 'table', x: 0, y: 900, w: 400, h: 200, z: 1, rows: 200, cols: 3, header: true, colDefs: [null, { t: 'person' }, { t: 'date', due: true }], cells: [['Was', 'Wer', 'Bis'], ...long] });
+  await db.query(`UPDATE settings SET value = jsonb_build_object('day', $1::text, 'tries', 3) WHERE key = 'due_reminders'`, [day(0)]);
+  await due.run(now);
+  check((await list(a)).length === 2, 'Erinnerung: nach drei Abbrüchen');
+  await db.query(`UPDATE settings SET value = jsonb_build_object('day', $1::text, 'tries', 2) WHERE key = 'due_reminders'`, [day(0)]);
+  let last = Date.now(), stall = 0;
+  const watch = setInterval(() => {
+    stall = Math.max(stall, Date.now() - last);
+    last = Date.now();
+  }, 10);
+  await due.run(now);
+  clearInterval(watch);
+  check((await list(a)).length === 3 && stall < 1000, `Erinnerung: viele Zeilen → ${(await list(a)).length} Meldungen, Stillstand ${stall} ms`);
 }
 
 /* ---- Listen: Was bei einer Grenze bleibt, und in welcher Reihenfolge ---- */
