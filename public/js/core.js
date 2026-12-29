@@ -1374,7 +1374,8 @@ export function moveTyped(id, { field, value, server }) {
     // an ihr geschrieben: Das bleibt, dazu kommt nur, was der Server noch nicht kannte.
     const have = wholeText(el), text = wholeText({ type: 'card', ...cardParts(value) });
     const next = !TextOps.diff(have, text).some((o) => o.d) ? text : server === value ? have : TextOps.merge3(server, value, have);
-    if (next !== have) act(() => updateEl(id, cardParts(next, globalThis.ElementLimits.MAX.title)));
+    // Der Server führt zusammen: Gleichzeitig kann noch jemand in der Notiz geschrieben haben
+    if (next !== have) app.sync.op({ op: 'cardText', id, from: have, to: next, opId: uid() });
     const missing = typedInto(next, text);
     if (missing.length > KEEP_MIN) offerLost(value, T('Jemand hat dieses Element gerade in eine Karte umgewandelt und daran geschrieben. Kopiere hier, was du behalten möchtest.'));
     return toast(missing ? T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.') : T('Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.'), 5000);
@@ -1924,12 +1925,15 @@ export function frameAround() {
   if (!withinLimits([f]).length) return;
   // Unter die Frames, die er umschließt: Sonst verdeckte seine Fläche sie. Über alle, die darunter lagen.
   // Zuerst zählt die Ebene: Liegt der unterste auf einer tieferen als der aktiven, kommt der neue auf dieselbe, unter eine gesperrte auf die Grundebene.
-  const order = frames().filter((o) => o.kind !== 'topic').sort(renderOrder), low = order.find((o) => rectContains(f, bounds(o)));
+  const order = frames().filter((o) => o.kind !== 'topic' && !offLayer(o)).sort(renderOrder), low = order.find((o) => rectContains(f, bounds(o)));
   if (low && renderOrder(f, low) > 0) {
-    if (layerOf(low) && !layerLocked(low)) f.layer = low.layer;
-    else delete f.layer;
-    const under = order.filter((o) => layerOf(o) === layerOf(low) && (o.z || 0) < (low.z || 0)).at(-1);
-    f.z = under ? ((under.z || 0) + (low.z || 0)) / 2 : (low.z || 0) - 1;
+    if (layerLocked(low)) delete f.layer; // dort zuoberst, also über größeren Frames
+    else {
+      if (layerOf(low)) f.layer = low.layer;
+      else delete f.layer;
+      const under = order.filter((o) => layerOf(o) === layerOf(low) && (o.z || 0) < (low.z || 0)).at(-1);
+      f.z = under ? ((under.z || 0) + (low.z || 0)) / 2 : (low.z || 0) - 1;
+    }
   }
   createAndEdit(f.id, () => {
     setEl(f);

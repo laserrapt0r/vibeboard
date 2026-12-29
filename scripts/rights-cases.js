@@ -29,6 +29,7 @@ async function inMemory({ board, person, send, card, frame }) {
       tpatch: (id) => ({ op: 'tpatch', id, cells: [[0, 0, 'x']] }),
       tstruct: (id) => ({ op: 'tstruct', id, action: 'insertRows', at: 0 }),
       delete: (id) => ({ op: 'delete', id }),
+      cardText: (id) => ({ op: 'cardText', id, from: 'geheim', to: 'geheim und mehr', opId: 'o1' }),
     };
     for (const [name, op] of Object.entries(ops)) {
       for (const id of ['drin', 'tab']) {

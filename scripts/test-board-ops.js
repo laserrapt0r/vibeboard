@@ -2981,7 +2981,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const STATE = { rename: ['name'], timer: ['timer'], voting: ['voting'], privateMode: ['active', 'anonymous'], estimation: ['action', 'elId', 'deck', 'queue'], moderation: ['active', 'addFacilitator', 'removeFacilitator', 'editLock'],
         retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index', 'from'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
         startView: ['startView'], background: ['background'], cardFields: ['action', 'id', 'name', 'item', 'field'], layers: ['action', 'id', 'name', 'item'], commentLabels: ['action', 'id', 'name'], breakout: ['action', 'groups', 'minutes'], spotlight: ['spotlight'],
-        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'] };
+        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'], cardText: ['id', 'from', 'to', 'opId'] };
       const good = { action: 'start', elId: 'k', id: 't', topics: [{ id: 'k' }], names: ['A', 'B'], kind: 'custom', options: ['A', 'B'], active: true, field: 'text', opId: 'o', base: 1, cells: [[0, 0, 'x']] };
       for (const [op, keys] of Object.entries(STATE)) {
         for (const k of keys) {
@@ -3196,6 +3196,23 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Nichts zu besprechen: Die Person erfährt es, und kein Timer läuft
     const d = board([card('c1')]), who = person(d, 2, 'editor');
     assert.ok(send(d, who, start).blocked === 'noTopics' && !d.session.discussion && !d.session.timer);
+  }
+
+  /* ---- Eingaben ziehen in eine Karte um: gleichzeitige bleiben alle, wiederholte zählen einmal ---- */
+  {
+    const b = board([card('k', { title: 'Einkauf' }), card('zu', { title: 'fest', modLock: true }), { id: 'n', type: 'sticky', x: 0, y: 0, w: 10, h: 10, z: 1, text: 'Notiz' }]);
+    const one = person(b, 2, 'editor'), two = person(b, 3, 'editor'), guest = person(b, 4, 'contributor'), k = () => b.elements.get('k');
+    const move = (who, id, from, to, opId) => send(b, who, { op: 'cardText', id, from, to, opId });
+    move(one, 'k', 'Einkauf', 'Einkauf AAAA', 'a');
+    move(two, 'k', 'Einkauf', 'Einkauf BBBB\nZeile', 'b');
+    move(one, 'k', 'Einkauf', 'Einkauf AAAA', 'a');
+    const all = `${k().title}\n${k().description}`;
+    assert.ok(['AAAA', 'BBBB', 'Zeile'].every((t) => all.split(t).length === 2), all);
+    const before = JSON.stringify([...b.elements]);
+    for (const [who, id, from, why] of [[guest, 'k', 'Einkauf', 'nur eigene Notizen'], [one, 'zu', 'fest', 'gesperrt'], [one, 'n', 'Notiz', 'keine Karte'], [one, 'gibtesnicht', '', 'unbekannt']]) {
+      move(who, id, from, `${from}!`, 'x' + id);
+      assert.strictEqual(JSON.stringify([...b.elements]), before, why);
+    }
   }
 
   /* ---- Vorlagen: ohne Angaben zu Personen und Verweise auf das Herkunfts-Board, Dokumente mit Inhalt ---- */

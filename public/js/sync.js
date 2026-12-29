@@ -47,7 +47,7 @@ const WORK = Symbol('work'); // Aufwand einer Tabellenänderung, siehe work in t
 // Zwei Schlangen: queue fasst Änderungen je Element zusammen, extra (Zellen, Tippen, Felder, Ebenen …) behält jede einzeln. Aus beiden wird ein Paket, queue
 // zuerst. Hängt eine Änderung am Element von etwas in extra ab, muss sie dahinter bleiben: Diese hier betreffen nur ihr Element, alles andere womöglich jedes.
 const WHOLE = new Set(['upsert', 'patch', 'delete']);
-const BOUND = new Set(['tpatch', 'tstruct', 'ttext', 'tsync', 'comment', 'react', 'sticker', 'flip', 'vote', 'scaleVote']);
+const BOUND = new Set(['tpatch', 'tstruct', 'ttext', 'tsync', 'cardText', 'comment', 'react', 'sticker', 'flip', 'vote', 'scaleVote']);
 const targetOf = (o) => (o.op === 'upsert' ? o.el.id : o.id ?? o.elId);
 
 function packets(ops) {
