@@ -521,7 +521,7 @@ Tous les autres paramètres se règlent dans l'administration.
 - **Connexion à deux facteurs (TOTP) :**
   - Configuration par code QR avec n'importe quelle application d'authentification courante
   - 10 codes de récupération pour les urgences
-  - Obligatoire pour les administrateurs sur demande
+  - Obligatoire sur demande pour les administrateurs ou pour tous les comptes qui se connectent avec un mot de passe
 - **Mot de passe oublié** par lien envoyé par e-mail (valable une heure).
 - **Profil :**
   - Nom d'affichage et couleur
@@ -585,11 +585,11 @@ Sous `/admin`, réservé aux administrateurs :
   - Renvoyer l'e-mail de confirmation ou confirmer l'e-mail manuellement
   - Générer un lien de mot de passe, réinitialiser les deux facteurs, terminer toutes les sessions
   - supprimer, en transférant les tableaux ou en les supprimant aussi ; le dernier administrateur est protégé
-- **Tableaux :** tous les tableaux avec propriétaire, membres et partage ; changer le propriétaire, supprimer
+- **Tableaux :** tous les tableaux avec propriétaire, membres et partage ; changer le propriétaire, mettre à la corbeille, restaurer ou supprimer définitivement
 - **Espaces de travail :** tous les espaces de travail avec leurs gestionnaires et le nombre de membres et de tableaux ; ouvrir et gérer chacun d’eux
 - **Général :** Nom de l'instance, adresse publique, mode d'inscription
 - **Sécurité :** Longueur minimale du mot de passe, comparaison avec « Have I Been Pwned », adresses jetables, domaines
-  bloqués ou autorisés, deux facteurs obligatoires pour les administrateurs, déconnexion après inactivité (désactivée par défaut)
+  bloqués ou autorisés, deux facteurs obligatoires pour les administrateurs ou pour tous les comptes avec mot de passe, déconnexion après inactivité (désactivée par défaut)
 - **Collaboration :** E-mails pour les mentions, liens d’invitation d’équipe (désactivés par défaut), équipes par domaine d’e-mail, accès invité (désactivé par défaut) et sa durée de validité maximale, le niveau invité « Contributions » (désactivé par défaut) et sa limite de notes, qui peut
   créer des équipes et des espaces de travail, autoriser les enregistrements et leur durée maximale, image de la caméra dans les enregistrements (désactivée par défaut), pièces jointes et taille maximale de fichier, audio et vidéo (activés par défaut) et leur taille maximale, messages vocaux dans les commentaires (désactivés par défaut) et leur durée maximale, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
@@ -600,7 +600,8 @@ Sous `/admin`, réservé aux administrateurs :
   vérification du certificat ; e-mail de test également avant l'enregistrement
 - **Design et modèles :** logo, couleur de l’en-tête, texte d’accueil et lien d’aide propre, couleurs d’accent et de palette, modèles centraux, packs de formes disponibles et packs de formes personnalisés (importer des gabarits Visio, SVG ou ZIP avec aperçu, renommer, compléter, supprimer)
 - **Mentions légales :** Modifier et publier les mentions légales et la politique de confidentialité (voir ci-dessous)
-- **Journal :** Journal de sécurité des 12 derniers mois avec recherche et filtre. Il contient
+- **Annonces :** courts messages pour tout le monde ou pour certaines équipes, par exemple avant une maintenance, avec un début et une fin ; ils apparaissent sur l’accueil et sur les tableaux ouverts
+- **Journal :** Journal de sécurité des 12 derniers mois avec recherche, période et filtre sur plusieurs événements, aussi en fichier CSV. Il contient
   - les connexions et les tentatives échouées,
   - les modifications de mot de passe, d'e-mail et de deux facteurs,
   - les actions d'administration avec adresse IP.
@@ -858,6 +859,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `cloud_servers`, `cloud_accounts` | Serveurs Nextcloud et WebDAV enregistrés par l’administration et identifiants de chaque personne, chiffrés avec `CREDENTIALS_KEY` |
 | `cloud_revokes` | Mots de passe d’application encore à révoquer dans Nextcloud, chiffrés ; supprimés après 7 jours au plus |
 | `unfinished_copies` | Copies d’un dossier en cours ; le prochain démarrage met ce qui reste à la corbeille |
+| `announcements`, `announcement_teams`, `announcement_seen` | Annonces de l’administration, équipes concernées et personnes qui les ont masquées |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Conservations légales, tableaux concernés et copies de ce qui y a été supprimé entre-temps |
 
 - Il n'y a de connexions sortantes que vers le serveur de messagerie configuré et, si elle est activée, vers l'API Pwned Passwords et
@@ -896,6 +898,8 @@ lib/
   email.js             E-Mail-Prüfung, Wegwerf-Domains, Sperr-/Erlaubnislisten
   totp.js              Zeitbasierte Einmalcodes (RFC 6238), Wiederherstellungscodes
   audit.js             Sicherheitsprotokoll
+  audit-search.js      Sicherheitsprotokoll durchsuchen und als CSV-Datei ausgeben
+  announcements.js     Ankündigungen der Administration
   version.js           Versionsverwaltung, automatisches Upgrade, Sicherung, Downgrade-Schutz
   virusscan.js         ClamAV-Anbindung (clamd), Dateityp-Prüfung
   uploads.js           Prüfrichtlinie für hochgeladene Dateien

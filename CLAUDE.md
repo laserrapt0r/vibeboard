@@ -37,6 +37,7 @@ aktualisieren → testen.
 - Moderieren verlangt immer das Recht zu bearbeiten (`isFacilitator`). Bearbeitungssperre: in `applyOps` über `toolsReserved`, in eigenen Routen über `boards.assertEditable`. Anwesende gehen nur über `peerFor` hinaus.
 - Verweise auf Verborgenes: `/ops` antwortet wie bei einer unbekannten Kennung (`unknownTo`). Prüfungen, Kommentar-Meldungen und Verlauf zu Gelöschtem oder Verborgenem: `seal`, `dropCommentNews`, `blankConcealed` in `lib/deleted-elements.js`, `activity.conceal`, `unseen` in `lib/notify.js`. Dateien: `boards.mayOpenFile`.
 - `ext` (Ticket einer Karte) setzt nur der Server, siehe `keepTicket` in `lib/boards.js`.
+- Zwei-Faktor-Pflicht für alle Konten: `auth.requireUser` lehnt ab (`mfa_setup`), nur Routen mit `{ setup: true }` gelten vorher. Wer `currentUser` direkt nutzt, prüft `auth.owesMfa` selbst. Fälle in `scripts/admin-cases.js` (in `test:access`).
 - Fälle zu entzogenen Rechten und Verborgenem: `scripts/rights-cases.js` (`inMemory` in `test:ops`, `live` und `accounts` in `test:access`).
 - Board-Operationen (Rechte, Umfang der Verteilung) im Speicher prüfen: `npm run test:ops`.
 - Visio-Export: `public/js/vsdx-export.js` (`npm run test:vsdx -- datei.vsdx` schreibt eine Probedatei zum Ansehen).

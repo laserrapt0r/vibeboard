@@ -304,6 +304,7 @@
   /* ---- Karten: Text einer Notiz als Titel und Beschreibung ---- */
 
   const CARD_TITLE = 100; // So viel zeigt eine Karte vom Titel in ihren drei Zeilen
+  const FRAME_TITLE = 200; // Länge eines Frame-Namens, der aus Text entsteht
 
   /** Der ganze Text eines Elements, gleich in welchen Feldern er steht */
   const wholeText = (el) => (el.type === 'card' ? [el.title, el.description].filter(Boolean).join('\n') : (el.type === 'frame' ? el.title : el.text) ?? '');
@@ -320,7 +321,10 @@
     return { title: all.slice(0, cut).trim(), description: all.slice(cut).trim() };
   }
 
-  const api = { apply, diff, changes, transform, mapPos, merge3, compact, valid, wholeText, cardParts, MAX_STEPS };
+  /** Text als Name eines Frames. Kein halbes Zeichenpaar am Ende: Die Datenbank nähme es nicht an. */
+  const frameTitle = (text, max = FRAME_TITLE) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, max).replace(/[\ud800-\udbff]$/, '');
+
+  const api = { apply, diff, changes, transform, mapPos, merge3, compact, valid, wholeText, cardParts, frameTitle, FRAME_TITLE, MAX_STEPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TextOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

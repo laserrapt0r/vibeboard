@@ -71,6 +71,7 @@
   - Geändert in 4.55.5: Ungültige Einträge in den Domainlisten (etwa mit Platzhalter) werden beim Speichern mit Meldung abgelehnt statt weggelassen. Domains mit Umlauten werden in die Schreibweise der Mailadressen umgesetzt.
   - Geändert in 4.55.7: Die eigene Zwei-Faktor-Anmeldung ist nur beim Einschalten der Pflicht nötig, nicht für jede spätere Änderung an den Sicherheitseinstellungen.
   - Geändert in 4.56.3: Der Text zur Liste erlaubter Domains nennt, wofür sie gilt: Registrierung, Einladungen und Änderungen der Adresse, nicht für Konten aus Anmeldediensten, SCIM oder von der Administration.
+  - Geändert in 4.66.0: Die Zwei-Faktor-Pflicht lässt sich auf alle Konten ausdehnen, die sich mit einem Kennwort von vibeboard anmelden ([REQ-AUTH-020](09-konten-anmeldung.md)).
 
 ### REQ-ADMIN-006 Mailserver
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -90,6 +91,7 @@
   - Geändert in 4.55.3: Die Listen der Boards und Arbeitsbereiche laden seitenweise, die Suche arbeitet auf dem Server.
   - Geändert in 4.55.5: Löschen legt das Board in den Papierkorb der besitzenden Person; Rückfrage und Liste sagen das. Gelöschte Boards sind als „im Papierkorb“ gekennzeichnet.
   - Geändert in 4.56.5: Boards im Papierkorb haben keinen Link zum Öffnen mehr.
+  - Geändert in 4.66.0: Eine Auswahl zeigt nur die Boards im Papierkorb, zuletzt gelöschte zuerst, mit der Zahl der verbleibenden Tage oder dem Hinweis auf eine Aufbewahrung. Die Administration kann sie wiederherstellen oder nach einer Rückfrage endgültig löschen, auch von gelöschten Konten. Unter Aufbewahrung ist endgültiges Löschen nicht möglich. Das Sicherheitsprotokoll nennt die besitzende und die handelnde Person.
 
 ### REQ-ADMIN-008 Sicherheitsprotokoll
 - **Seit:** 3.0.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -109,6 +111,8 @@
   - Geändert in 4.56.3: Dazu kommt das erneute Verschicken der Bestätigungsmail durch die Administration.
   - Geändert in 4.56.4: Auch Adress- und Rollenwechsel durch Anmeldedienste und SCIM sowie neue Wiederherstellungscodes stehen im Protokoll. Konten mit lokalem Kennwort erhalten bei neuer Adresse eine E-Mail an die bisherige, bei neuen Codes geht eine E-Mail an die Person.
   - Geändert in 4.56.8: Alle Einträge sind übersetzt; `npm run check:i18n` prüft das.
+  - Geändert in 4.66.0: Mehrere Ereignisse lassen sich zugleich auswählen, dazu ein Zeitraum in Tagen (Zeitzone des Browsers, beide Tage eingeschlossen).
+  - Geändert in 4.66.0: Die Auswahl lässt sich als CSV-Datei herunterladen, höchstens 100.000 Einträge je Datei; bei mehr nennt eine Meldung den Grund. Die Zeiten stehen in UTC. Inhalte gelten in einer Tabellenkalkulation nie als Formel. Der Abruf steht mit Auswahl und Zahl der Einträge im Protokoll, bevor die Datei hinausgeht. Bricht er ab, speichert der Browser nichts.
 
 ### REQ-ADMIN-009 Rechtstexte
 - **Seit:** 3.1.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -376,3 +380,14 @@
   - Mit der Angabe „im internen Netz“ zeigt der Verbindungstest, ob unter einer privaten Adresse etwas antwortet, und nennt den HTTP-Status. Das ist hingenommen: Nur die Administration kann ihn auslösen, bei LDAP, SMTP und WebDAV gilt dasselbe, der eigene Rechner und Metadaten-Adressen bleiben gesperrt, und er ist auf 20 Versuche in zehn Minuten begrenzt.
   - Einstellbar sind Anfragen je Person und insgesamt je Stunde, Zeichen je Person und insgesamt je Tag, gleichzeitige Anfragen und die längste Wartezeit. Die Zähler beginnen nach einem Neustart von vorn; das steht dort.
   - Das Sicherheitsprotokoll vermerkt, dass die Einstellungen geändert wurden, ohne Adresse, Modell und Schlüssel. Einzelne Anfragen stehen nicht darin.
+
+### REQ-ADMIN-033 Ankündigungen
+- **Seit:** 4.66.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Die Administration informiert alle oder einzelne Teams direkt in der Anwendung, zum Beispiel über ein Wartungsfenster.
+- **Akzeptanzkriterien:**
+  - Eine Ankündigung hat einen Text (höchstens 1000 Zeichen und 10 Zeilen, ohne Formatierung), eine Wichtigkeit (Hinweis, Wichtig, Dringend), Beginn und Ende (höchstens ein Jahr) und auf Wunsch einen Knopf mit einer http- oder https-Adresse. Der Knopf öffnet sich wie jeder fremde Link, mit derselben Linkwarnung.
+  - Sie gilt für alle, auch Gäste, oder für ausgewählte Teams. Wird das letzte dieser Teams gelöscht, gilt sie für niemanden mehr. Nur wer sie sehen soll, erfährt von ihr; das prüft der Server.
+  - Sie erscheint auf der Übersicht und auf offenen Boards, ohne neu zu laden, höchstens fünf zugleich und die dringendsten zuerst. Geplante erscheinen spätestens fünf Minuten nach ihrem Beginn. Einbettungen und Displays zeigen keine.
+  - Jede Person kann sie ausblenden, das gilt auf allen Geräten. Ändern sich Text, Wichtigkeit oder Knopf, erscheint sie wieder; bei neuem Zeitraum nicht.
+  - Entwürfe sieht nur die Administration. Laufende lassen sich beenden, alle löschen. Die Liste nennt, wie viele Personen sie ausgeblendet haben, aber nicht wer. Beendete über die neuesten 200 Ankündigungen hinaus entfallen.
+  - Anlegen, Ändern, Beenden und Löschen stehen im Sicherheitsprotokoll, ohne den Text.

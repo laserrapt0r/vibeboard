@@ -111,10 +111,10 @@ export function convertEl(el, to, stickyColor = '#fff9b1') {
   return { el: { ...next, shape: 'rect', fill: fill || 'transparent', stroke: plain ? '#1a1a1a' : 'none', strokeWidth: plain ? 2 : 0 }, lost };
 }
 
-const FRAME_MIN = 100, MAX_TITLE = 200;
+const FRAME_MIN = 100, MAX_TITLE = globalThis.TextOps.FRAME_TITLE;
 
-/** Text als Name eines Frames. Kein halbes Zeichenpaar am Ende: Die Datenbank nähme es nicht an. */
-export const frameTitle = (text) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE).replace(/[\ud800-\udbff]$/, '');
+/** Text als Name eines Frames */
+export const frameTitle = (text) => globalThis.TextOps.frameTitle(text);
 
 /** Form, Notiz oder Text wird zum Frame, der Text zu seinem Namen: { el, lost } */
 export function frameFrom(el, { title, order }) {

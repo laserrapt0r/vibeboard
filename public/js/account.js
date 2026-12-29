@@ -332,7 +332,7 @@ export async function openSecurityDialog(me, onSaved) {
   const m = modal(T('Sicherheit'), body);
 
   async function render() {
-    const [{ user, recoveryCodesLeft, mfaRequired, adminResting }, sessions, tokens] = await Promise.all([api('/api/auth/me'), api('/api/auth/sessions'), apiTokensSection(render)]);
+    const [{ user, recoveryCodesLeft, mfaRequired, mfaForAll, adminResting }, sessions, tokens] = await Promise.all([api('/api/auth/me'), api('/api/auth/sessions'), apiTokensSection(render)]);
     body.innerHTML = '';
 
     // Zwei-Faktor
@@ -348,7 +348,7 @@ export async function openSecurityDialog(me, onSaved) {
             showRecoveryCodes(r.recoveryCodes);
             render();
           }) }, T('Neue Wiederherstellungscodes')),
-          h('button', { type: 'button', class: 'btn small danger', onclick: () => askPassword(T('Zwei-Faktor-Anmeldung ausschalten'), mfaRequired ? T('Achtung: Für Administratoren ist die Zwei-Faktor-Anmeldung vorgeschrieben – ohne sie ruhen deine Administratorrechte.') : T('Dein Konto ist danach nur noch durch das Kennwort geschützt.'), async (password) => {
+          h('button', { type: 'button', class: 'btn small danger', onclick: () => askPassword(T('Zwei-Faktor-Anmeldung ausschalten'), mfaForAll ? T('Achtung: Die Zwei-Faktor-Anmeldung ist vorgeschrieben. Ohne sie kannst du vibeboard erst weiter benutzen, wenn du sie neu eingerichtet hast.') : mfaRequired ? T('Achtung: Für Administratoren ist die Zwei-Faktor-Anmeldung vorgeschrieben – ohne sie ruhen deine Administratorrechte.') : T('Dein Konto ist danach nur noch durch das Kennwort geschützt.'), async (password) => {
             await api('/api/auth/2fa/disable', { method: 'POST', body: { password } });
             toast(T('Zwei-Faktor-Anmeldung ausgeschaltet'));
             render();

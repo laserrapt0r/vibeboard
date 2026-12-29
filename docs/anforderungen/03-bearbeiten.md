@@ -409,6 +409,7 @@
   - Schreibt gerade jemand anderes in dem Element, bleibt der Editor beim Wechsel zwischen Notiz, Form und Text offen. Wird es ein Frame, schließt er sich, und die Eingabe steht im Namen, nach Rückgängig wieder im Text. Eingaben auf einem alten Stand landen nie an falscher Stelle.
   - Ist eines der Elemente gesperrt oder inzwischen gelöscht, ändert sich nichts, und eine Meldung sagt das. Mindmap-Knoten lassen sich nicht umwandeln.
   - Der Server prüft die Rechte wie bei jeder Änderung. Private Beiträge bleiben beim Umwandeln privat und werden nie zu Frames. Gäste mit Beiträgen wandeln nichts um. Wandelt jemand ihre Notiz um, zählt sie nicht mehr für ihre Höchstzahl.
+  - Geändert in 4.66.0: Benennt jemand den neuen Frame um, während noch eine Eingabe in die frühere Notiz offen ist, bleibt der neue Name stehen, und nur bisher Ungesendetes kommt dazu. Umgekehrt fehlt im Namen nichts, was beim Umwandeln noch unterwegs war.
   - Geändert in 4.65.0: Notizen, Formen und Texte lassen sich auch in Karten umwandeln und Karten zurück.
     - Die erste Zeile wird der Titel, der Rest die Beschreibung. Ist die erste Zeile länger als 100 Zeichen, steht ihr Ende in der Beschreibung. Kein Text entfällt. Zurück entsteht aus beidem wieder ein Text.
     - Die Rückfrage nennt, was die Karte nicht zeigt (Schriftformat, Links im Text, Überschrift, Drehung, Deckkraft, besondere Form, Rahmen, Rolle als Statusspalte), und umgekehrt, was nur Karten haben: Status, Zuständige, Termine, Priorität, Story Points, Ticket, „Blockiert durch“, Maßnahme und eigene Felder.

@@ -3,7 +3,7 @@ import './open-link.js';
 import { T, LOCALE, DEC } from './i18n.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { customPacksSection } from './admin-shapes.js';
-import { h, append, api, ICONS, toast, modal, confirmDialog, initials, relTime, fmtDate, readableOn, afterLogin, idleHooks, setPerson, sessionOver, onAuthLost } from './util.js';
+import { h, append, api, ICONS, toast, modal, confirmDialog, patientFetch, initials, relTime, fmtDate, readableOn, afterLogin, idleHooks, setPerson, sessionOver, onAuthLost } from './util.js';
 import { menu } from './menu.js';
 import { accountMenuItems, openSecurityDialog, schemeFrom } from './account.js';
 import { renderMarkdown } from './markdown.js';
@@ -14,6 +14,7 @@ import { teamDomainsSection } from './admin-teams.js';
 import { boardClassesSection } from './admin-classes.js';
 import { classTag } from './board-class.js';
 import { holdsSection } from './admin-holds.js';
+import { announcementsSection } from './admin-announcements.js';
 import { pagedList, remotePicker } from './admin-list.js';
 import { brandingFields } from './admin-brand.js';
 import { adminApiSection, showToken } from './api-tokens-ui.js';
@@ -31,6 +32,7 @@ const SECTIONS = [
   ['workspaces', T('Arbeitsbereiche'), 'layers'],
   ['classes', T('Vertraulichkeit'), 'lock'],
   ['holds', T('Aufbewahrung'), 'lock'],
+  ['announcements', T('Ankündigungen'), 'bell'],
   ['settings', T('Allgemein'), 'settings'],
   ['security', T('Sicherheit'), 'lock'],
   ['signin', T('Anmeldung'), 'unlock'],
@@ -168,7 +170,7 @@ function route() {
     if (on) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  const opened = { overview, users, boards, workspaces, classes, holds, settings, security, signin, integrations, brand, collab, mail, legal, audit }[cur](), mine = run;
+  const opened = { overview, users, boards, workspaces, classes, holds, announcements, settings, security, signin, integrations, brand, collab, mail, legal, audit }[cur](), mine = run;
   opened.catch((e) => {
     if (mine !== run) return;
     if (e.code === 'mfa_required') {
@@ -286,7 +288,7 @@ async function users() {
   const show = page('users');
   const search = h('input', { type: 'search', placeholder: T('Name, Benutzername oder E-Mail …'), 'aria-label': T('Suchen'), class: 'admin-search' });
   const filter = h('select', { class: 'admin-filter', 'aria-label': T('Filter') },
-    [['', T('Alle')], ['pending', T('Wartet auf Freigabe')], ['unverified', T('E-Mail unbestätigt')], ['disabled', T('Deaktiviert')], ['admin', T('Administratoren')], ['nomfa', T('Ohne Zwei-Faktor')]].map(([v, l]) => h('option', { value: v }, l)));
+    [['', T('Alle')], ['pending', T('Wartet auf Freigabe')], ['unverified', T('E-Mail unbestätigt')], ['disabled', T('Deaktiviert')], ['admin', T('Administratoren')], ['nomfa', T('Ohne Zwei-Faktor')]].map(([v, l]) => h('option', { value: v, selected: v === (location.hash.split('/')[1] || '') }, l)));
   const list = pagedList('/api/admin/users', () => ({ q: search.value.trim(), filter: filter.value }), (rows) => h('table', { class: 'admin-table' },
       h('thead', {}, h('tr', {}, [T('Benutzer'), T('E-Mail'), T('Rolle'), T('Status'), '2FA', T('Boards'), T('Letzte Anmeldung')].map((t) => h('th', {}, t)), h('th', {}, h('span', { class: 'sr-only' }, T('Aktionen'))))),
       h('tbody', {}, rows.map((u) => {
@@ -560,20 +562,29 @@ async function classes() {
   show(T('Vertraulichkeitsstufen'), await boardClassesSection(c));
 }
 
+async function announcements() {
+  const show = page('announcements');
+  show(T('Ankündigungen'), await announcementsSection());
+}
+
 async function boards() {
   const show = page('boards');
   const { classes: levels } = await api('/api/admin/board-classes');
   const wanted = location.hash.split('/')[1] || '';
   const level = h('select', { class: 'admin-filter', id: 'admin-board-class', 'aria-label': T('Vertraulichkeitsstufe'), hidden: !levels.length }, [['', T('Jede Vertraulichkeitsstufe')], ...levels.map((k) => [k.id, k.name]), ['none', T('Keine Stufe')]].map(([v, l]) => h('option', { value: v, selected: v === wanted }, l)));
   const search = h('input', { type: 'search', placeholder: T('Suchen …'), 'aria-label': T('Suchen'), class: 'admin-search' });
-  const list = pagedList('/api/admin/boards', () => ({ q: search.value.trim(), class: level.value }), (rows) => h('table', { class: 'admin-table' },
+  const trash = h('select', { class: 'admin-filter', id: 'admin-board-trash', 'aria-label': T('Papierkorb') }, h('option', { value: '' }, T('Alle Boards')), h('option', { value: '1', selected: wanted === 'trash' }, T('Im Papierkorb')));
+  const list = pagedList('/api/admin/boards', () => ({ q: search.value.trim(), class: level.value, trash: trash.value }), (rows) => h('table', { class: 'admin-table' },
       h('thead', {}, h('tr', {}, [T('Board'), T('Besitzer'), T('Elemente'), T('Mitglieder'), T('Zugriff'), T('Geändert'), ''].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows.map((b) => {
         const actions = h('button', { class: 'icon-btn small', 'data-focus': 'board:' + b.id, title: T('Aktionen'), html: ICONS.more });
         actions.onclick = () => menu(actions, [
           b.deletedAt ? null : { label: T('Öffnen'), icon: 'fit', onClick: () => window.open('/board/' + b.id, '_blank', 'noopener') },
           { label: T('Besitzer ändern …'), icon: 'users', onClick: () => changeOwner(b).catch((e) => toast(e.message)) },
-          ...(b.deletedAt ? [] : ['-', { label: T('In den Papierkorb'), icon: 'trash', danger: true, onClick: async () => {
+          ...(b.deletedAt ? [
+            { label: T('Wiederherstellen'), icon: 'restore', onClick: () => restoreBoard(b) },
+            { label: T('Endgültig löschen'), icon: 'trash', danger: true, onClick: () => eraseBoard(b) },
+          ] : ['-', { label: T('In den Papierkorb'), icon: 'trash', danger: true, onClick: async () => {
             if (!(await confirmDialog(T('Board löschen'), b.owner
               ? T`„${b.name}“ kommt in den Papierkorb und ist für alle Mitglieder nicht mehr erreichbar. ${b.owner} kann es dort wiederherstellen, bis es nach Ablauf der Frist endgültig gelöscht wird.`
               : T`„${b.name}“ kommt in den Papierkorb und wird nach Ablauf der Frist endgültig gelöscht.`, T('In den Papierkorb'), true))) return;
@@ -587,7 +598,7 @@ async function boards() {
           } }]),
         ], { placement: 'left' });
         return h('tr', {},
-          h('td', {}, b.deletedAt ? b.name : h('a', { href: '/board/' + b.id, target: '_blank', rel: 'noopener' }, b.name), b.online ? h('span', { class: 'pill ok', style: { marginLeft: '8px' } }, b.online + T(' online')) : null, b.class ? [' ', classTag(b.class)] : null, b.deletedAt ? [' ', h('span', { class: 'pill off' }, T('im Papierkorb'))] : null),
+          h('td', {}, b.deletedAt ? b.name : h('a', { href: '/board/' + b.id, target: '_blank', rel: 'noopener' }, b.name), b.online ? h('span', { class: 'pill ok', style: { marginLeft: '8px' } }, b.online + T(' online')) : null, b.class ? [' ', classTag(b.class)] : null, b.deletedAt ? [' ', h('span', { class: 'pill off' }, T('im Papierkorb')), h('div', { class: 'muted small' }, trashNote(b))] : null),
           h('td', {}, b.owner || h('span', { class: 'muted' }, T('ohne'))),
           h('td', {}, b.elements),
           h('td', {}, b.members),
@@ -597,9 +608,37 @@ async function boards() {
       }))));
   search.addEventListener('input', list.search);
   level.addEventListener('change', list.search);
-  if (!show(T('Boards'), h('div', { class: 'admin-toolbar' }, search, level, list.count), list.el)) return;
+  trash.addEventListener('change', list.search);
+  if (!show(T('Boards'), h('div', { class: 'admin-toolbar' }, search, level, trash, list.count), list.el)) return;
   shownList = { id: 'boards', list };
   await list.load();
+}
+
+// purgeAt null: unter Aufbewahrung, siehe #holds
+function trashNote(b) {
+  if (b.kept) return T('Bleibt wegen einer Aufbewahrung erhalten');
+  return T`Tage übrig: ${Math.max(0, Math.ceil((new Date(b.purgeAt).getTime() - Date.now()) / 86400000))}`;
+}
+
+async function restoreBoard(b) {
+  try {
+    const r = await api(`/api/trash/${b.id}/restore`, { method: 'POST' });
+    toast(r.workspace ? T`„${b.name}“ wiederhergestellt. Es liegt im Arbeitsbereich „${r.workspace}“, dessen Mitglieder haben wieder Zugriff.` : T`„${b.name}“ wiederhergestellt`, r.workspace ? 8000 : undefined);
+  } catch (e) {
+    toast(e.message);
+  }
+  relist('boards'); // auch nach einem Fehler: Jemand anderes war womöglich schneller
+}
+
+async function eraseBoard(b) {
+  if (!(await confirmDialog(T('Endgültig löschen'), T`„${b.name}“ wird mit allen Inhalten, Versionen, Dateien und Aufzeichnungen endgültig gelöscht. Das lässt sich nicht rückgängig machen.`, T('Endgültig löschen'), true))) return;
+  try {
+    await api('/api/trash/' + b.id, { method: 'DELETE' });
+    toast(T('Endgültig gelöscht'));
+  } catch (e) {
+    toast(e.message, 8000);
+  }
+  relist('boards');
 }
 
 async function changeOwner(b) {
@@ -690,6 +729,7 @@ async function security() {
   const blocked = h('textarea', { rows: 4, placeholder: T('eine Domain pro Zeile, z. B. example.com') }, s.blockedDomains);
   const allowed = h('textarea', { rows: 3, placeholder: T('leer = alle Domains erlaubt') }, s.allowedDomains);
   const requireMfa = h('input', { type: 'checkbox', checked: s.requireMfaAdmins });
+  const requireMfaAll = h('input', { type: 'checkbox', checked: s.requireMfaAll, id: 'require-mfa-all' });
   const linkWarning = h('select', { id: 'link-warning-mode' }, [['off', T('nicht warnen')], ['ask', T('warnen, einzelne Seiten lassen sich ausnehmen')], ['always', T('immer warnen')]].map(([v, l]) => h('option', { value: v, selected: v === s.linkWarning }, l)));
   const idleMinutes = h('input', { type: 'number', min: 0, max: 1440, value: s.idleMinutes, id: 'idle-minutes' });
   const idleGuests = h('input', { type: 'checkbox', checked: s.idleGuests });
@@ -699,7 +739,7 @@ async function security() {
     try {
       await saveSettings(all, { security: {
         passwordMinLength: Number(minLen.value), hibpCheck: hibp.checked, blockDisposable: disposable.checked,
-        blockedDomains: blocked.value, allowedDomains: allowed.value, requireMfaAdmins: requireMfa.checked, linkWarning: linkWarning.value, idleMinutes: Number(idleMinutes.value) || 0, idleGuests: idleGuests.checked,
+        blockedDomains: blocked.value, allowedDomains: allowed.value, requireMfaAdmins: requireMfa.checked, requireMfaAll: requireMfaAll.checked, linkWarning: linkWarning.value, idleMinutes: Number(idleMinutes.value) || 0, idleGuests: idleGuests.checked,
         requireVirusScan: requireScan.checked, virusScanFailOpen: failOpen.checked,
       } });
       toast(T('Sicherheitseinstellungen gespeichert'));
@@ -734,6 +774,9 @@ async function security() {
     h('label', { class: 'check' }, requireMfa, T('Für Administratoren verpflichtend')),
     h('span', { class: 'field-hint' }, T('Ohne zweiten Faktor ruhen alle Administratorrechte, auch auf fremden Boards, in Teams und bei Zugriffstokens. Eigene Boards und das Einrichten bleiben möglich.')),
     h('p', { class: 'muted small' }, T('Administratoren ohne Zwei-Faktor-Anmeldung haben dann keinen Zugriff auf die Administration, bis sie sie im Profil unter „Sicherheit & Geräte“ eingerichtet haben. Jeder Benutzer kann sie freiwillig nutzen.')),
+    h('label', { class: 'check' }, requireMfaAll, T('Für alle Konten verpflichtend, die sich mit einem Kennwort von vibeboard anmelden')),
+    h('span', { class: 'field-hint' }, T('Wer sie noch nicht eingerichtet hat, wird sofort zum Einrichten geführt und kann vorher nichts anderes öffnen. Auch Zugriffstokens dieser Konten ruhen so lange. Anmeldungen über Keycloak, SAML, Kerberos oder LDAP und Gäste sind nicht betroffen.')),
+    h('p', { class: 'muted small' }, h('a', { href: '#users/nomfa' }, T('Konten ohne Zwei-Faktor-Anmeldung anzeigen'))),
     me.mfa ? null : h('p', { class: 'notice warn', id: 'own-mfa' }, T('Dein eigenes Konto hat noch keine Zwei-Faktor-Anmeldung.'), ' ', h('button', { type: 'button', class: 'btn small', onclick: () => openSecurityDialog(me, (u) => {
       me = u;
       if (u.mfa) document.getElementById('own-mfa')?.remove();
@@ -1425,27 +1468,84 @@ async function legal() {
 
 /* ---------------- Sicherheitsprotokoll ---------------- */
 
+// Auswahl mehrerer Ereignisse: aufklappbare Liste mit Suchfeld. Nichts gewählt heißt alle.
+function eventPicker(onChange) {
+  const picked = new Set(), label = h('span'), box = h('div', { class: 'audit-events-list', role: 'group', 'aria-label': T('Ereignisse') });
+  const find = h('input', { type: 'search', placeholder: T('Ereignis suchen …'), 'aria-label': T('Ereignis suchen …') });
+  const clear = h('button', { type: 'button', class: 'btn small' }, T('Auswahl aufheben'));
+  const tell = () => {
+    label.textContent = !picked.size ? T('Alle Ereignisse') : picked.size === 1 ? T('1 Ereignis') : T`${picked.size} Ereignisse`;
+    clear.disabled = !picked.size;
+  };
+  const el = h('details', { class: 'audit-events', id: 'audit-events' }, h('summary', { class: 'btn' }, label), h('div', { class: 'audit-events-pop' }, find, box, clear));
+  const changed = () => {
+    tell();
+    onChange();
+  };
+  find.addEventListener('input', () => {
+    const q = find.value.trim().toLowerCase();
+    for (const row of box.children) row.hidden = !row.textContent.toLowerCase().includes(q);
+  });
+  clear.addEventListener('click', () => {
+    picked.clear();
+    for (const x of box.querySelectorAll('input')) x.checked = false;
+    changed();
+    find.focus();
+  });
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !el.open) return;
+    el.open = false;
+    el.querySelector('summary').focus();
+  });
+  el.addEventListener('focusout', (e) => e.relatedTarget && !el.contains(e.relatedTarget) && (el.open = false));
+  tell();
+  const fill = (events) => box.append(...Object.entries(events).map(([key, text]) => [key, T(text)]).sort((a, b) => a[1].localeCompare(b[1], LOCALE)).map(([key, text]) =>
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', value: key, onchange: (e) => {
+      if (e.target.checked) picked.add(key);
+      else picked.delete(key);
+      changed();
+    } }), text)));
+  return { el, picked, fill };
+}
+
 async function audit() {
   const show = page('audit');
   const preset = decodeURIComponent(location.hash.split('/')[1] || '');
   const search = h('input', { type: 'search', placeholder: T('Benutzer oder IP …'), 'aria-label': T('Suchen'), class: 'admin-search', value: preset });
-  const filter = h('select', { class: 'admin-filter', 'aria-label': T('Ereignis') }, h('option', { value: '' }, T('Alle Ereignisse')));
+  const events = eventPicker(() => reload());
+  const from = h('input', { type: 'date', class: 'admin-filter', id: 'audit-from', onchange: () => reload() }), to = h('input', { type: 'date', class: 'admin-filter', id: 'audit-to', onchange: () => reload() });
+  const file = h('button', { type: 'button', class: 'btn', id: 'audit-csv' }, T('Als CSV herunterladen'));
   const table = h('div', { class: 'table-wrap' });
   const more = h('button', { class: 'btn small hidden' }, T('Ältere laden'));
   let entries = [];
   let labelsLoaded = false, round = 0;
+  const reload = () => load().catch((e) => toast(e.message));
+
+  // Tage gelten in der Zeitzone des Browsers, „bis“ einschließlich
+  const day = (value, plus) => {
+    const [y, m, d] = value.split('-').map(Number);
+    return new Date(y, m - 1, d + plus).toISOString();
+  };
+  function query() {
+    if (from.value && to.value && from.value > to.value) throw new Error(T('Der Zeitraum endet vor seinem Beginn.'));
+    const p = new URLSearchParams();
+    if (search.value.trim()) p.set('q', search.value.trim());
+    for (const e of events.picked) p.append('event', e);
+    if (from.value) p.set('from', day(from.value, 0));
+    if (to.value) p.set('to', day(to.value, 1));
+    return p;
+  }
 
   async function load(append = false) {
-    const p = new URLSearchParams({ limit: 200 });
-    if (search.value.trim()) p.set('q', search.value.trim());
-    if (filter.value) p.set('event', filter.value);
+    const p = query();
+    p.set('limit', 200);
     if (append && entries.length) p.set('before', entries[entries.length - 1].id);
     const mine = ++round;
     const r = await api('/api/admin/audit?' + p);
     if (mine !== round) return; // Inzwischen läuft eine neuere Suche
     if (!labelsLoaded) {
       labelsLoaded = true;
-      for (const [k, l] of Object.entries(r.events)) filter.append(h('option', { value: k }, T(l)));
+      events.fill(r.events);
     }
     entries = append ? entries.concat(r.entries) : r.entries;
     more.classList.toggle('hidden', r.entries.length < 200);
@@ -1464,13 +1564,28 @@ async function audit() {
   let t;
   search.addEventListener('input', () => {
     clearTimeout(t);
-    t = setTimeout(() => load().catch((e) => toast(e.message)), 300);
+    t = setTimeout(reload, 300);
   });
-  filter.addEventListener('change', () => load().catch((e) => toast(e.message)));
   more.addEventListener('click', () => load(true).catch((e) => toast(e.message)));
+  file.addEventListener('click', async () => {
+    file.disabled = true;
+    try {
+      const r = await patientFetch('/api/admin/audit.csv?' + query(), { credentials: 'same-origin', headers: { 'X-Vibeboard': '1' } });
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || T('Die Datei ließ sich nicht abrufen.'));
+      // Bricht der Abruf ab, scheitert blob(): Eine halbe Datei wird nie gespeichert
+      const data = await r.blob().catch(() => {
+        throw new Error(T('Die Datei ließ sich nicht abrufen.'));
+      });
+      (await import('./exporter.js')).download(`audit-${new Date().toLocaleDateString('sv')}.csv`, data);
+    } catch (e) {
+      toast(e.message, 6000);
+    } finally {
+      file.disabled = false;
+    }
+  });
   if (!show(T('Sicherheitsprotokoll'),
     h('p', { class: 'muted' }, T('Anmeldungen, Kontoänderungen und Administrationsaktionen der letzten 12 Monate.')),
-    h('div', { class: 'admin-toolbar' }, search, filter), table, more)) return;
+    h('div', { class: 'admin-toolbar wrap' }, search, events.el, h('label', { class: 'admin-range' }, T('Von'), from), h('label', { class: 'admin-range' }, T('Bis'), to), file), table, more)) return;
   await load();
 }
 

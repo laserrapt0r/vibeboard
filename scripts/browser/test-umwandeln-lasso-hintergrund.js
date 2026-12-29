@@ -167,7 +167,8 @@ const login = async (p, login, password) => {
   await ev(A, async () => {
     const c = await import('/js/core.js');
     const { frameFrom } = await import('/js/convert.js');
-    c.act(() => c.setEl(frameFrom({ ...c.getEl('notiz2'), text: 'Zweite' }, { title: '', order: 1 }).el));
+    c.app.els.set('notiz2', { ...c.getEl('notiz2'), text: 'Zweite' });
+    c.act(() => c.setEl(frameFrom(c.getEl('notiz2'), { title: '', order: 1 }).el));
   });
   ok(await until(async () => {
     const [x, y] = [await get(A, 'notiz2'), await get(B, 'notiz2')];
@@ -179,6 +180,21 @@ const login = async (p, login, password) => {
     const [x, y] = [await get(A, 'notiz2'), await get(B, 'notiz2')];
     return [x, y].every((e) => e.type === 'sticky' && e.text === 'Zweite und mehr' && !('title' in e));
   }), 'und nach Rückgängig wieder im Text', [await get(A, 'notiz2'), await get(B, 'notiz2')]);
+
+  // Eine verspätete Eingabe überschreibt nicht, wie jemand den Frame inzwischen nannte
+  await put(A, [{ id: 'umbenannt', type: 'frame', x: 1500, y: 0, w: 300, h: 200, z: 1, title: 'Planung Zweite', fill: '#ffffff' }]);
+  await until(() => get(B, 'umbenannt'));
+  const lateTitle = (value, server) => ev(B, async (value, server) => (await import('/js/core.js')).moveTyped('umbenannt', { field: 'text', value, server }), value, server);
+  await lateTitle('Zweite und mehr', 'Zweite und mehr');
+  await wait(400);
+  ok((await get(A, 'umbenannt')).title === 'Planung Zweite', 'Bekannte Eingabe: Der neue Name des Frames bleibt', await get(A, 'umbenannt'));
+  await lateTitle('Zweite und mehr', 'Zweite');
+  ok(await until(async () => (await get(A, 'umbenannt')).title === 'Planung Zweite und mehr'), 'Neue Eingabe kommt zum neuen Namen dazu', await get(A, 'umbenannt'));
+  await ev(A, async () => {
+    const c = await import('/js/core.js');
+    c.act(() => c.deleteEl('umbenannt'));
+  });
+  await until(async () => !(await get(B, 'umbenannt')));
 
   console.log('=== Karten');
   await ev(B, async () => (await import('/js/core.js')).startEdit('notiz2', { selectAll: false }));

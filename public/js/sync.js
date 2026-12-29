@@ -516,11 +516,11 @@ export class Sync {
     this.connect();
   }
 
-  // was: Inhalt vor einem Wechsel zwischen Karte und Notiz, Form oder Text, wie ihn der Server zuletzt kannte. Hat inzwischen jemand
+  // was: Inhalt vor einem Wechsel zwischen Karte und Notiz, Form oder Text oder zu einem Frame, wie ihn der Server zuletzt kannte. Hat inzwischen jemand
   // weitergeschrieben, ergänzt er es.
   upsert(el, prev, was) {
     if (this.viewOnly && !this.notes) return;
-    const turned = typeof was === 'string' && !!prev && (el.type === 'card') !== (prev.type === 'card') && ![el, prev].some((e) => e.type === 'frame');
+    const turned = typeof was === 'string' && !!prev && prev.type !== 'frame' && (el.type === 'frame' ? prev.type !== 'card' : (el.type === 'card') !== (prev.type === 'card'));
     // Der Text in Bearbeitung läuft über die Eingabeschritte, in diesem Weg zählt nur der Rest
     el = this.texts.mask(el);
     prev = this.texts.mask(prev);

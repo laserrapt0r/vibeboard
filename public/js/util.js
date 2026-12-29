@@ -735,6 +735,8 @@ async function request(url, { method = 'GET', body, raw, as, signal } = {}) {
     err.code = data.code;
     err.data = data;
     if (err.code === 'other_user') otherUser();
+    // Der vorgeschriebene zweite Faktor fehlt: Vorher geht nichts anderes
+    if (err.code === 'mfa_setup' && location.pathname !== '/login') location.href = '/login?setup=1&next=' + afterLogin();
     throw err;
   }
   return data;
