@@ -673,7 +673,7 @@ export class Sync {
       this.texts.abandon();
       return this.settleTail();
     }
-    if (this.viewOnly && !(this.notes && (o.op === 'ttext' || o.op === 'tsync')) && !['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'flip', 'scaleVote', 'moderation', 'presentation', 'breakout', 'incognito'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
+    if (this.viewOnly && !(this.notes && ['ttext', 'tsync', 'reveal'].includes(o.op)) && !['vote', 'voteDone', 'estimate', 'pollVote', 'romanVote', 'react', 'sticker', 'flip', 'scaleVote', 'moderation', 'presentation', 'breakout', 'incognito'].includes(o.op) && !(o.op === 'comment' && this.canComment)) return;
     if (o.op === 'vote') delete o.userId;
     if (o.op === 'tsync' && this.asking.has(o.id)) return; // fragt sonst alle paar Sekunden nach
     if (tracked(o) && o.prev !== undefined) {

@@ -618,6 +618,44 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual([t.rows, t.cells.length, t.cells.at(-1)[0]], [190, 190, 'z229'], 'Zeilen rücken nach');
   }
 
+  /* ---- Privater Modus: Aufdecken einzelner eigener Beiträge ---- */
+  {
+    const note = (id, o = {}) => ({ id, type: 'sticky', x: 0, y: 0, w: 100, h: 100, z: 1, text: 'geheim ' + id, ...o });
+    const make = (session = {}) => {
+      const b = board([note('meins', { priv: '2', privName: 'P2' }), note('noch', { priv: '2', privName: 'P2' }), note('fremd', { priv: '3', privName: 'P3' }), note('offen')], { privateMode: { active: true, by: 'P1', byId: '1', startedAt: 1, anonymous: false }, ...session });
+      return { b, owner: person(b, 1, 'owner'), two: person(b, 2, 'editor'), three: person(b, 3, 'editor'), v: person(b, 4, 'viewer') };
+    };
+    const { b, owner, two, three, v } = make();
+    send(b, two, { op: 'reveal', ids: ['meins', 'fremd', 'offen', 'fehlt', null, {}] });
+    assert.deepStrictEqual(['meins', 'noch', 'fremd'].map((id) => b.elements.get(id).priv ?? null), [null, '2', '3'], 'nur das eigene Genannte');
+    assert.ok(!('privName' in b.elements.get('meins')) && b.session.privateMode.active, 'der Modus läuft weiter');
+    for (const p of [owner, three, v]) assert.deepStrictEqual(p.res.got.filter((o) => o.op === 'upsert').map((o) => [o.el.id, o.el.text]), [['meins', 'geheim meins']], 'andere sehen genau diesen Beitrag');
+    assert.ok(![owner, three, v].some((p) => JSON.stringify(p.res.got).includes('noch')), 'vom Rest erfährt niemand');
+    send(b, owner, { op: 'reveal', ids: ['noch', 'fremd'] });
+    send(b, v, { op: 'reveal', ids: ['noch', 'fremd'] });
+    assert.deepStrictEqual(['noch', 'fremd'].map((id) => b.elements.get(id).priv), ['2', '3'], 'auch der Besitzer deckt Fremdes nicht einzeln auf');
+    send(b, two, { op: 'patch', id: 'meins', set: { text: 'weiter' } });
+    assert.ok(!b.elements.get('meins').priv, 'Aufgedecktes bleibt beim Weiterschreiben offen');
+    // Verborgenes Ende des Tippverlaufs: Zwischentext ist nicht mehr abrufbar
+    const again = make(), type = (i, opId) => ({ op: 'ttext', id: 'noch', field: 'text', ops: [{ p: 0, i }], base: again.b.opSeq, opId });
+    const start = again.b.opSeq;
+    send(again.b, again.two, type('Zwischentext', 'k1'));
+    send(again.b, again.two, { op: 'ttext', id: 'noch', field: 'text', ops: [{ p: 0, d: 12 }], base: again.b.opSeq, opId: 'k2' });
+    send(again.b, again.two, { op: 'reveal', ids: ['noch'] });
+    again.three.res.got = [];
+    const raw = [];
+    again.three.res.push = (msg) => raw.push(msg);
+    send(again.b, again.three, { op: 'tsync', id: 'noch', field: 'text', base: start });
+    assert.ok(raw.length && !JSON.stringify(raw).includes('Zwischentext'), 'der Tippverlauf bleibt verborgen');
+    const locked = make({ moderation: { active: true, facilitators: ['1'], editLock: true } });
+    send(locked.b, locked.two, { op: 'reveal', ids: ['meins'] });
+    assert.strictEqual(locked.b.elements.get('meins').priv, '2', 'nicht während einer Bearbeitungssperre');
+    const anon = make();
+    anon.b.elements.set('ohne', note('ohne', { priv: '2', privName: '', anon: true }));
+    send(anon.b, anon.two, { op: 'reveal', ids: ['ohne'] });
+    assert.ok(anon.b.elements.get('ohne').anon && !JSON.stringify(anon.three.res.got).includes('P2'), 'anonym bleibt anonym');
+  }
+
   /* ---- Tabelle: gleichzeitige Umbauten und Eingaben treffen die gemeinten Zeilen ---- */
   {
     const TableOps = require('../public/js/table-ops.js');
@@ -1491,7 +1529,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Jede Operation, die es im Code gibt, ist entweder bewusst erlaubt oder gesperrt. Unbekanntes ist gesperrt.
     const known = ['../lib/boards.js', '../lib/retro.js'].flatMap((f) => [...require('fs').readFileSync(require.resolve(f), 'utf8').matchAll(/^\s+case '(\w+)':/gm)].map((m) => m[1]));
     assert.ok(known.length > 20 && known.includes('picker') && known.includes('upsert'));
-    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout', 'commentLabels', 'scales'];
+    const named = ['privateMode', 'estimation', 'moderation', 'retro', 'discussion', 'poll', 'picker', 'presentation', 'breakout', 'commentLabels', 'scales', 'reveal'];
     const free = ['upsert', 'delete', 'tpatch', 'tstruct', 'rename', 'startView', 'background', 'clearReactions', 'cardFields', 'layers', 'timer', 'voting', 'spotlight', 'incognito'];
     assert.deepStrictEqual(known.filter((k) => !named.includes(k) && !free.includes(k)), [], 'neue Operation: hier einordnen, ob sie im Inkognito-Modus Namen zeigt');
     assert.ok(free.every((k) => boards.INCOGNITO_OPS.has(k)) && named.every((k) => k === 'moderation' || !boards.INCOGNITO_OPS.has(k)));
@@ -3043,7 +3081,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const STATE = { rename: ['name'], timer: ['timer'], voting: ['voting'], privateMode: ['active', 'anonymous'], estimation: ['action', 'elId', 'deck', 'queue'], moderation: ['active', 'addFacilitator', 'removeFacilitator', 'editLock'],
         retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index', 'from'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
         startView: ['startView'], background: ['background'], cardFields: ['action', 'id', 'name', 'item', 'field'], layers: ['action', 'id', 'name', 'item'], commentLabels: ['action', 'id', 'name'], breakout: ['action', 'groups', 'minutes'], spotlight: ['spotlight'],
-        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'], cardText: ['id', 'from', 'to', 'opId'] };
+        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], reveal: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'], cardText: ['id', 'from', 'to', 'opId'] };
       const good = { action: 'start', elId: 'k', id: 't', topics: [{ id: 'k' }], names: ['A', 'B'], kind: 'custom', options: ['A', 'B'], active: true, field: 'text', opId: 'o', base: 1, cells: [[0, 0, 'x']] };
       for (const [op, keys] of Object.entries(STATE)) {
         for (const k of keys) {

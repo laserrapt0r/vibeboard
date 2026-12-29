@@ -44,6 +44,17 @@ function renderPrivate() {
   });
 }
 
+// Eigene Beiträge schon zeigen, während der Modus für alle weiterläuft
+app.on('ctxItems', (items, sel) => {
+  if ((app.viewOnly && !app.notesOpen) || !app.session.privateMode?.active) return;
+  const mine = sel.filter((e) => e.priv && String(e.priv) === myId());
+  if (!mine.length) return;
+  items.push({ label: mine.length === 1 ? T('Für alle aufdecken') : T`${mine.length} eigene Beiträge für alle aufdecken`, icon: 'eye', group: 'actions', notes: true, onClick: () => {
+    app.sync.op({ op: 'reveal', ids: mine.map((e) => e.id) });
+    toast(app.session.privateMode?.anonymous ? T('Für alle sichtbar, ohne deinen Namen. Der private Modus läuft weiter.') : T('Für alle sichtbar. Der private Modus läuft weiter.'), 4000);
+  } });
+});
+
 // Aufdecken zeigt die Beiträge aller: Das entscheidet, wer den Modus gestartet hat oder das Board leitet (prüft auch der Server)
 const canReveal = (pm) => !app.viewOnly && leads(pm.byId);
 
