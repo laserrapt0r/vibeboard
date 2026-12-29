@@ -496,6 +496,21 @@ function rules(m) {
   m.enqueue(typedNew, { id: 'k', a: 1, b: 1 }, { id: 'k', a: 1 });
   m.supersede(typedNew, p4);
   check('Paket 2 angenommen: Der alte Wert geht nicht mehr raus, die Eingabe schon', !('a' in typedNew.get('k').set) && typedNew.get('k').set.b === 1);
+  // Eine Karte, die vor dem Senden nochmals geändert wird, muss ihren Ausgangstext behalten: Sonst ergänzt der Server nicht, was andere schrieben
+  const turnedPatch = (turned, set = { type: 'card', title: 'T' }) => Object.assign(patch(set), turned === undefined ? {} : { turned });
+  const kept = (first, change) => { const x = new Map([['a', first]]); change(x); return x.get('a'); };
+  const move = (x) => m.enqueue(x, { id: 'a', type: 'card', x: 5 }, { id: 'a', type: 'card', x: 1 });
+  check('Ausgangstext bleibt bei weiterer Änderung', kept(turnedPatch('alt'), move).turned === 'alt');
+  check('auch bei leerem Ausgangstext', kept(turnedPatch(''), move).turned === '');
+  const whole = () => Object.assign(m.stamped({ op: 'upsert', el: { id: 'a', type: 'card' } }), { turned: 'alt' });
+  check('auch am ganzen Element', kept(whole(), move).turned === 'alt');
+  check('auch bei Änderung an Ort und Stelle', kept(turnedPatch('alt'), (x) => { const el = { id: 'a', type: 'card' }; m.enqueue(x, el, el); }).turned === 'alt');
+  const early = turnedPatch('alt'), late = turnedPatch('neu'), plain = patch({ x: 9 });
+  check('zwei Umwandlungen: der ältere Text zählt', kept(late, (x) => m.requeue(x, early)).turned === 'alt');
+  check('gescheiterte Umwandlung nach neuerer Änderung', kept(plain, (x) => m.requeue(x, turnedPatch('alt'))).turned === 'alt');
+  check('auch hinter einem neueren ganzen Element', (() => { const o = turnedPatch('alt'), n = m.stamped({ op: 'upsert', el: { id: 'a', type: 'card' } }); return kept(n, (x) => m.requeue(x, o)).turned === 'alt'; })());
+  check('Löschen braucht ihn nicht', !('turned' in kept(turnedPatch('alt'), (x) => m.requeue(x, m.stamped({ op: 'delete', id: 'a' })))));
+  check('ohne Umwandlung kein Ausgangstext', !('turned' in kept(patch({ x: 1 }), move)));
   const stale = patch({ x: 'alt', y: 1 }), won = patch({ x: 'neu' });
   const waiting = new Map([['a', stale]]);
   m.supersede(waiting, won);

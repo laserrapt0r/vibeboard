@@ -232,6 +232,40 @@ const login = async (p, login, password) => {
   }
   await put(A, [{ ...(await get(A, 'notiz2')), title: 'Zweite und mehr heute', description: 'Von B' }]);
   await until(() => both('notiz2', (e) => e.description === 'Von B'));
+  // A bekommt nichts mit, wandelt um und ändert die Karte vor dem Senden nochmals: Was B inzwischen schrieb, bleibt
+  for (const [n, change] of [['verschoben', { x: 940 }], ['mit Datum', { due: '2027-01-05' }]].entries()) {
+    const stale = `veraltet${n}`;
+    await put(A, [{ id: stale, type: 'sticky', x: 900, y: 900, w: 200, h: 200, z: 1, fill: '#fff9b1', text: 'Einkauf', fontSize: 'auto' }]);
+    await until(() => get(B, stale));
+    await ev(A, async () => {
+      const { sync } = (await import('/js/core.js')).app;
+      sync.handle = () => {};
+      sync.paused = true;
+    });
+    await ev(B, async (id) => (await import('/js/core.js')).startEdit(id, { selectAll: false }), stale);
+    await B.keyboard.type(' heute');
+    await wait(700); // B hat gesendet, A darf davon nichts wissen
+    const before = await ev(A, async (id, change) => {
+      const c = await import('/js/core.js');
+      const { convertEl } = await import('/js/convert.js');
+      const { text } = c.getEl(id);
+      c.act(() => c.setEl(convertEl(c.getEl(id), 'card').el));
+      c.act(() => c.updateEl(id, change));
+      const { sync } = c.app;
+      delete sync.handle;
+      sync.paused = false;
+      sync.renew();
+      sync.schedule();
+      return text;
+    }, stale, change[1]);
+    ok(before === 'Einkauf' && await until(() => both(stale, (e) => e.type === 'card' && e.title === 'Einkauf heute' && Object.entries(change[1]).every(([k, v]) => e[k] === v))),
+      `umgewandelt und gleich ${change[0]}: Die Eingabe von B bleibt`, [before, await get(A, stale), await get(B, stale)]);
+    await ev(A, async (id) => {
+      const c = await import('/js/core.js');
+      c.act(() => c.deleteEl(id));
+    }, stale);
+    await until(async () => !(await get(B, stale)));
+  }
   // Während der Dialog der Karte offen ist, wird sie umgewandelt: Er sagt es und speichert nichts
   await ev(B, async () => (await import('/js/core.js')).app.emit('editCard', 'notiz2'));
   await dialog(B);
