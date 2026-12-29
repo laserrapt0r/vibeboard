@@ -49,7 +49,44 @@ require('./dom-stub');
   same([c.convertEl(free, 'sticky').el.textColor, c.convertEl(free, 'sticky').el.fontSize, c.convertEl(free, 'sticky', '#93d275').el.fill, c.convertEl(free, 'sticky').el.align], ['#e03131', 24, '#93d275', 'left']);
   assert.ok(!('textColor' in c.convertEl({ ...free, color: '#1a1a1a' }, 'sticky').el), 'automatische Farbe bleibt automatisch');
   same([c.convertEl(free, 'shape').el.fill, c.convertEl(free, 'shape').el.stroke], ['transparent', '#1a1a1a'], 'Text → Form ist zu erkennen');
-  assert.strictEqual(c.convertEl({ id: 'k', type: 'card' }, 'text').el.type, 'card', 'andere Arten bleiben');
+  assert.strictEqual(c.convertEl({ id: 'k', type: 'table' }, 'text').el.type, 'table', 'andere Arten bleiben');
+  assert.strictEqual(c.convertEl(note, 'image').el, note, 'nur in bekannte Arten');
+
+  /* ---- Karten ---- */
+  const plain = { ...note, runs: undefined, italic: undefined, text: '\n Titel \nZeile 2\n\nZeile 4 ' };
+  const task = c.convertEl(plain, 'card');
+  same([task.lost, task.el.type, task.el.title, task.el.description, task.el.color], [[], 'card', 'Titel', 'Zeile 2\n\nZeile 4', '#ffcee0'], 'Notiz → Karte');
+  for (const k of ['id', 'z', 'font', 'author', 'reactions', 'link', 'layer', 'groupId', 'tags', 'x', 'y', 'w', 'h']) assert.deepStrictEqual(task.el[k], plain[k], `Notiz → Karte: ${k}`);
+  assert.ok(!['text', 'runs', 'fill', 'fontSize', 'align'].some((k) => k in task.el), 'keine Reste der Notiz');
+  assert.ok(safeEl(task.el) && !/NaN|undefined/.test(renderElement(safeEl(task.el))));
+  const again = c.convertEl(task.el, 'sticky');
+  same([again.lost, again.el.text, again.el.fill, again.el.w, 'title' in again.el, 'color' in again.el], [[], 'Titel\nZeile 2\n\nZeile 4', '#ffcee0', 200, false, false], 'und zurück');
+  const styledNote = c.convertEl({ ...note, runs: [{ s: 0, e: 4, l: 'https://example.org' }], rotation: 10, opacity: 0.5, statusCol: true }, 'card');
+  same(styledNote.lost, ['Schriftformat', 'Links im Text', 'Drehung', 'Deckkraft'], 'Verluste genannt');
+  assert.ok(!['rotation', 'opacity', 'statusCol', 'italic'].some((k) => k in styledNote.el));
+  same(c.convertEl({ ...shared, runs: undefined, italic: undefined, type: 'shape', shape: 'star', fill: '#ffffff', stroke: 'none' }, 'card').el.color, '#4262ff', 'Weiß wäre als Kartenfarbe nicht zu sehen');
+  // Lange erste Zeile: nichts geht verloren, an der Wortgrenze oder ohne halbes Zeichenpaar
+  const words = 'Wort '.repeat(60).trim(), split = c.cardParts(words);
+  assert.ok(split.title.length <= 100 && split.title.endsWith('Wort') && `${split.title} ${split.description}` === words);
+  const solid = c.cardParts('x'.repeat(99) + '😀y');
+  same(solid, { title: 'x'.repeat(99), description: '😀y' });
+  same([c.cardParts('  '), c.cardParts(undefined)], [{ title: '', description: '' }, { title: '', description: '' }]);
+  const small = c.convertEl({ ...free, w: 2000 }, 'card').el;
+  same([small.w, small.h, mid(small)], [360, 140, mid({ ...free, w: 2000 })], 'Größe begrenzt, Mitte bleibt');
+  const full = { id: 'k', type: 'card', x: 0, y: 0, w: 300, h: 140, title: 'T', description: 'D', color: '#4262ff', tags: ['x'], status: 'Offen', assignee: 'Kim', assigneeId: '4', due: '2026-02-01', priority: 'high', points: '5', key: 'VB-1', ext: { c: '1' }, blockedBy: ['b'], action: true, cf_eins: 'Wert' };
+  const off = c.convertEl(full, 'sticky', '#93d275');
+  same(off.lost, ['Status', 'Zuständige', 'Termine', 'Priorität', 'Story Points', 'Ticket', 'Blockiert durch', 'Maßnahme', 'Eigene Felder']);
+  same(Object.keys(off.el).sort(), ['fill', 'fontSize', 'h', 'id', 'tags', 'text', 'type', 'w', 'x', 'y'], 'keine Reste der Karte');
+  same([off.el.fill, off.el.h], ['#93d275', 160]);
+  same(c.convertEl({ ...full, status: '', assignee: '', assigneeId: undefined, due: '', tags: [], blockedBy: [], action: false, priority: undefined, points: undefined, key: '', ext: undefined, cf_eins: '' }, 'text').lost, [], 'leere Felder sind kein Verlust');
+  for (const to of ['text', 'shape']) {
+    const { el, lost } = c.convertEl({ ...full, color: '#e03131' }, to);
+    same([el.type, el.text, el.fill, lost.includes('Schlagwörter')], [to, 'T\nD', '#e03131', to === 'text']);
+    assert.ok(!/NaN|undefined/.test(renderElement(safeEl(el))));
+  }
+  // Helle Kartenfarben: Status und Kürzel bleiben lesbar
+  const chips = (color) => renderElement(safeEl({ ...full, color }));
+  assert.ok(chips('#fff9b1').includes('fill="#495057">Offen') && chips('#4262ff').includes('fill="#4262ff">Offen'));
 
   /* ---- Zum Frame ---- */
   const f = c.frameFrom({ ...note, text: ' Ziele\n2027 ' }, { title: 'Frame 1', order: 3 });

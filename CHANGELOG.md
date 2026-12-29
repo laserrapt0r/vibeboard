@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.65.0] – 2026-12-29
+
+### Hinzugefügt
+- **In Karte umwandeln:** Notizen, Formen und Texte werden zu Karten und Karten wieder zu Notizen, Formen oder Texten. Die erste Zeile wird der Titel, der Rest die Beschreibung. Was dabei verloren ginge, nennt eine Rückfrage.
+- **Frame um die Auswahl:** Das Menü der Auswahl legt einen Frame um alles Ausgewählte. Den Namen tippt man gleich ein.
+- **Auswahl eingrenzen:** Eine gemischte Auswahl lässt sich auf eine Elementart beschränken, zum Beispiel nur die Notizen.
+
+### Geändert
+- **Übersetzung durch den Browser:** Boardfläche, Notizen zum Board und Dokumente im Editor sind davon ausgenommen. Bisher konnte übersetzter Text beim Bearbeiten in den Inhalt geraten.
+- **Karten in sehr hellen Farben:** Status und Kürzel der Zuständigen erscheinen dunkel und sind damit lesbar.
+
 ## [4.64.0] – 2026-12-28
 
 ### Hinzugefügt

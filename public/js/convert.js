@@ -5,7 +5,8 @@ import { contrastText } from './util.js';
 import { isIconKey } from './icons.js';
 import { SHAPES, textLayout, shapeTextBox, connectorGeom, projectOnPath, pointAlong, waypointsOf, elBounds, rotOf, rotatePoint, centerOfBox, cornerRadius, isFlipCard, faceOf } from './render.js';
 
-export const CONVERTIBLE = new Set(['sticky', 'shape', 'text']);
+export const CONVERTIBLE = new Set(['sticky', 'shape', 'text', 'card']);
+export const FRAMEABLE = new Set(['sticky', 'shape', 'text']);
 const AUTO_TEXT = new Set(['#1a1a1a', '#f1f1f1', '#e6e6e6']);
 const open = (c) => !c || c === 'none' || c === 'transparent';
 const without = (el, ...keys) => Object.fromEntries(Object.entries(el).filter(([k, v]) => v !== undefined && !keys.includes(k)));
@@ -30,14 +31,72 @@ function oneSide(el, lost) {
   return without(faceOf(el), 'back', 'flipped', 'tapAll');
 }
 
+const styled = (el) => !!(el.runs?.length || el.bold || el.italic || el.underline || el.strike);
+
+/* ---------------- Karten ---------------- */
+
+const CARD_COLOR = '#4262ff';
+const CARD_TITLE = 100; // So viel zeigt eine Karte vom Titel in ihren drei Zeilen
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** Der ganze Text eines Elements, gleich in welchen Feldern er steht */
+export const wholeText = (el) => (el.type === 'card' ? [el.title, el.description].filter(Boolean).join('\n') : (el.type === 'frame' ? el.title : el.text) ?? '');
+
+/** Text als Titel und Beschreibung einer Karte: die erste Zeile und der Rest. Von einer langen ersten Zeile steht das Ende in der Beschreibung. */
+export function cardParts(text, max = CARD_TITLE) {
+  const all = String(text || '').trim(), end = all.indexOf('\n');
+  let cut = end < 0 ? all.length : end;
+  if (cut > max) {
+    const space = all.lastIndexOf(' ', max);
+    cut = space > max / 2 ? space : max;
+    if (/[\ud800-\udbff]/.test(all[cut - 1])) cut--;
+  }
+  return { title: all.slice(0, cut).trim(), description: all.slice(cut).trim() };
+}
+
+function toCard(el, lost) {
+  if (styled(el) || (el.type !== 'text' && el.textColor && !AUTO_TEXT.has(el.textColor.toLowerCase()))) lost.push(T('Schriftformat'));
+  if (el.runs?.some((r) => r.l)) lost.push(T('Links im Text'));
+  if (rotOf(el)) lost.push(T('Drehung'));
+  if (el.opacity != null && el.opacity < 1) lost.push(T('Deckkraft'));
+  const fill = el.type === 'shape' && isIconKey(el.shape) || open(el.fill) || el.fill.toLowerCase() === '#ffffff' ? null : el.fill;
+  const kept = without(el, 'text', 'runs', 'bold', 'italic', 'underline', 'strike', 'fontSize', 'align', 'valign', 'textColor', 'shape', 'stroke', 'strokeWidth', 'dash', 'radius', 'level',
+    'fill', 'rotation', 'opacity', 'backdrop', 'statusCol');
+  return { ...resize(kept, clamp(el.w, 200, 360), clamp(el.h, 140, 240)), type: 'card', ...cardParts(el.text), color: fill || CARD_COLOR };
+}
+
+// Was nur Karten haben. key und ext: Kennung und Verbindung zu einem Ticket
+const CARD_FIELDS = () => [[['status'], T('Status')], [['assignee', 'assigneeId', 'coAssignees'], T('Zuständige')], [['start', 'due'], T('Termine')], [['priority'], T('Priorität')], [['points'], T('Story Points')],
+  [['key', 'ext'], T('Ticket')], [['blockedBy'], T('Blockiert durch')], [['action'], T('Maßnahme')]];
+
+function fromCard(el, lost) {
+  const own = Object.keys(el).filter((k) => k.startsWith('cf_'));
+  for (const [keys, label] of CARD_FIELDS()) if (keys.some((k) => filled(el[k]) || el[k] === 0)) lost.push(label);
+  if (own.some((k) => filled(el[k]))) lost.push(T('Eigene Felder'));
+  const color = el.color && el.color.toLowerCase() !== CARD_COLOR ? el.color : null;
+  return { ...without(el, 'title', 'description', 'color', ...CARD_FIELDS().flatMap(([keys]) => keys), ...own), text: wholeText(el), ...(color ? { fill: color } : {}) };
+}
+
 // Um die bisherige Mitte: So bleibt auch Gedrehtes, wo es war
 const resize = (el, w, h) => ({ ...el, x: el.x + (el.w - w) / 2, y: el.y + (el.h - h) / 2, w, h });
+
+// el: schon ohne die Felder der Karte. Text steht links oben, wie auf der Karte.
+function plainFromCard(el, to, stickyColor, lost) {
+  if (to === 'text') {
+    if (el.tags?.length) lost.push(T('Schlagwörter'));
+    return { ...without(el, 'tags'), type: 'text', fontSize: 16, align: 'left', color: el.fill ? contrastText(el.fill) : '#1a1a1a' };
+  }
+  if (to === 'sticky') return { ...resize(el, Math.max(160, el.w), Math.max(160, el.h)), type: 'sticky', fontSize: 'auto', fill: el.fill || stickyColor };
+  return { ...el, type: 'shape', shape: 'rect', fontSize: 'auto', fill: el.fill || '#ffffff', stroke: el.fill ? 'none' : '#1a1a1a', strokeWidth: el.fill ? 0 : 2 };
+}
 
 /** Element in eine andere Art umwandeln: { el, lost }. lost nennt, was dabei verloren geht. Texte brauchen danach noch autoHeight. */
 export function convertEl(el, to, stickyColor = '#fff9b1') {
   if (!CONVERTIBLE.has(el.type) || !CONVERTIBLE.has(to) || el.type === to) return { el, lost: [] };
   const lost = el.type === 'shape' ? shapeLoss(el) : [];
   el = oneSide(el, lost);
+  if (to === 'card') return { el: toCard(el, lost), lost };
+  if (el.type === 'card') return { el: plainFromCard(fromCard(el, lost), to, stickyColor, lost), lost };
   const icon = el.type === 'shape' && isIconKey(el.shape);
   const fill = icon || open(el.fill) ? null : el.fill;
   const ink = el.type === 'text' ? el.color : el.textColor;
@@ -71,7 +130,7 @@ export function frameFrom(el, { title, order }) {
   const lost = el.type === 'shape' ? shapeLoss(el) : [];
   el = oneSide(el, lost);
   const name = String(el.text || '').replace(/\s+/g, ' ').trim();
-  if (name && (el.runs?.length || el.bold || el.italic || el.underline || el.strike || el.font)) lost.push(T('Schriftformat'));
+  if (name && (styled(el) || el.font)) lost.push(T('Schriftformat'));
   if (name.length > MAX_TITLE) lost.push(T`Text nach dem ${MAX_TITLE}. Zeichen`);
   if (el.tags?.length) lost.push(T('Schlagwörter'));
   if (hasContent(el, 'reactions')) lost.push(T('Reaktionen'));

@@ -409,6 +409,12 @@
   - Schreibt gerade jemand anderes in dem Element, bleibt der Editor beim Wechsel zwischen Notiz, Form und Text offen. Wird es ein Frame, schließt er sich, und die Eingabe steht im Namen, nach Rückgängig wieder im Text. Eingaben auf einem alten Stand landen nie an falscher Stelle.
   - Ist eines der Elemente gesperrt oder inzwischen gelöscht, ändert sich nichts, und eine Meldung sagt das. Mindmap-Knoten lassen sich nicht umwandeln.
   - Der Server prüft die Rechte wie bei jeder Änderung. Private Beiträge bleiben beim Umwandeln privat und werden nie zu Frames. Gäste mit Beiträgen wandeln nichts um. Wandelt jemand ihre Notiz um, zählt sie nicht mehr für ihre Höchstzahl.
+  - Geändert in 4.65.0: Notizen, Formen und Texte lassen sich auch in Karten umwandeln und Karten zurück.
+    - Die erste Zeile wird der Titel, der Rest die Beschreibung. Ist die erste Zeile länger als 100 Zeichen, steht ihr Ende in der Beschreibung. Kein Text entfällt. Zurück entsteht aus beidem wieder ein Text.
+    - Die Rückfrage nennt, was die Karte nicht zeigt (Schriftformat, Links im Text, Drehung, Deckkraft, besondere Form, Rahmen), und umgekehrt, was nur Karten haben: Status, Zuständige, Termine, Priorität, Story Points, Ticket, „Blockiert durch“, Maßnahme und eigene Felder.
+    - Entsteht die Karte in einer Statusspalte, bekommt sie deren Status.
+    - Schreibt gerade jemand anderes in der Notiz, steht die Eingabe danach in der Karte. Ist der Dialog einer Karte offen, die jemand umwandelt, sagt er das und speichert nichts mehr.
+    - Eine Karte, die umgewandelt wird, verlässt eine laufende Schätzrunde wie eine gelöschte. Karten werden nicht zu Frames.
 
 ### REQ-EDIT-034 Form in eine Linie einfügen
 - **Seit:** 4.38.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -501,3 +507,18 @@
   - Eine laufende Anfrage lässt sich abbrechen. Auch das Schließen des Dialogs beendet sie.
   - Höchstens 500 Texte mit zusammen 60.000 Zeichen je Anfrage. Es wird nichts gekürzt, sondern abgelehnt.
   - Jede Vorschau weist darauf hin, dass das Ergebnis von einer KI stammt und Fehler enthalten kann.
+
+### REQ-EDIT-044 Frame um die Auswahl
+- **Seit:** 4.65.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Um ausgewählte Elemente lässt sich nachträglich ein Frame legen.
+- **Akzeptanzkriterien:**
+  - „Frame um die Auswahl legen“ steht im Menü der Auswahl unter „Anordnen“. Der Frame umschließt alles Ausgewählte mit 40 px Rand, der Name lässt sich gleich eintippen.
+  - Die Elemente selbst bleiben unverändert, auch gesperrte. Ausgewählte Frames liegen danach im neuen Frame und werden nicht verdeckt.
+  - Kommentare zählen nicht mit. Das Anlegen ist ein Schritt für „Rückgängig“. Wer nur ansehen oder kommentieren darf, hat den Eintrag nicht.
+
+### REQ-EDIT-045 Auswahl nach Elementart eingrenzen
+- **Seit:** 4.65.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Eine gemischte Auswahl lässt sich auf eine Elementart eingrenzen.
+- **Akzeptanzkriterien:**
+  - Enthält die Auswahl mehrere Arten, nennt „Auswahl eingrenzen“ im Menü der Auswahl jede Art mit ihrer Anzahl, die häufigste zuerst. Ein Klick lässt nur diese ausgewählt.
+  - Das gilt auch für Elemente einer Gruppe: Die übrigen der Gruppe kommen nicht wieder hinzu.

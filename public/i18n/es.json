@@ -7338,5 +7338,13 @@
 "Ausschnitte vereinfacht.": "Recortes simplificados.",
 "Einzelne Teile fehlen.": "Faltan algunas partes.",
 "Einzelne Beschriftungen fehlen.": "Faltan algunas etiquetas.",
-"Diese Datei ist keine Visio-Schablone (.vssx, .vss).": "Este archivo no es una plantilla de Visio (.vssx, .vss)."
+"Diese Datei ist keine Visio-Schablone (.vssx, .vss).": "Este archivo no es una plantilla de Visio (.vssx, .vss).",
+"Links im Text": "Enlaces en el texto",
+"Ticket": "Ticket",
+"Eigene Felder": "Campos propios",
+"Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.": "Alguien acaba de convertir este elemento en una tarjeta. Lo que has escrito está ahora en ella.",
+"In Karte umwandeln": "Convertir en tarjeta",
+"Auswahl eingrenzen": "Limitar la selección",
+"Frame um die Auswahl legen": "Rodear la selección con un marco",
+"Jemand hat diese Karte umgewandelt. Änderungen werden nicht mehr gespeichert.": "Alguien ha convertido esta tarjeta. Los cambios ya no se guardarán."
 }

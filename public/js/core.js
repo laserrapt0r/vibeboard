@@ -14,7 +14,7 @@ import { STAY, atLeast, boxFrom, leastScale, leastSide, lineShift, linesWithin }
 import { jumpLine, shownCells, renderElement, elBounds, isOrphan, connectorGeom, defsMarkup, sortForRender, renderOrder, isBackdrop, shapeTextColor, LH, textLayout, shapeTextBox, penPath, sidePoint, codeMetrics, MONO,
   outlinePoint, sideAnchor, waypointsOf, projectOnPath, pointAlong, tableLayout, cellAt, cellStyle, mergesOf, rectOf, fractions, SHAPE_DEFAULTS, labelBelow, labelOutside, textRotated, safeEl, setElementLookup, sectionedText,
   ROTATABLE, rotOf, normAngle, alphaOf, shownFill, rotatePoint, centerOfBox, toLocal, containsPoint, mindFold, cardTags, setBoardConfig, setScales, isOpenScale, rides, isFlipCard, ROUNDABLE } from './render.js';
-import { splitLine, inLasso, straightEnd, frameTitle } from './convert.js';
+import { splitLine, inLasso, straightEnd, frameTitle, cardParts, wholeText } from './convert.js';
 import { THEMES } from './highlight.js';
 import { openLink } from './open-link.js';
 import { bringDocs, foreignDocs } from './doc-copy.js';
@@ -1140,13 +1140,15 @@ function withOwnChanges(target, other, cur) {
   // Andere Elementart: Felder, die sie nicht kennt, entfallen ganz, statt leer stehen zu bleiben
   for (const k of Object.keys(other)) if (!(k in target) && k !== 'priv' && k !== 'privName') delete out[k];
   if (!fitsText(target, { field: 'text' })) delete out.runs;
-  // Text und Frame-Name sind derselbe Inhalt: Was andere inzwischen im einen geschrieben haben, kommt in den anderen mit
-  for (const [from, to] of [['title', 'text'], ['text', 'title']]) {
-    if (from in target || to in other || ![target[to], other[from], cur[from]].every((v) => typeof v === 'string') || cur[from] === other[from]) continue;
+  // Text, Frame-Name sowie Titel und Beschreibung einer Karte sind derselbe Inhalt: Was andere inzwischen im einen geschrieben haben, kommt
+  // in den anderen mit
+  const [mine, was, now] = [target, other, cur].map(wholeText);
+  if ([mine, was, now].every((v) => typeof v === 'string') && now !== was) {
     // Ein Frame ohne Text bekam einen freien Namen: Der gehört nicht in den Text
-    const next = (to === 'text' ? target.text : other.text).trim() ? TextOps.merge3(other[from], target[to], cur[from]) : cur[from];
-    if (to === 'title') out.title = frameTitle(next) || target.title;
-    else withRuns(Object.assign(out, { text: next }), 'text', TextRuns.map(target.runs || [], TextOps.diff(target.text, next), target.text));
+    const next = (target.type === 'frame' ? was : mine).trim() ? TextOps.merge3(was, mine, now) : now;
+    if (target.type === 'frame') out.title = frameTitle(next) || target.title;
+    else if (target.type === 'card') Object.assign(out, cardParts(next, globalThis.ElementLimits.MAX.title));
+    else if (typeof target.text === 'string') withRuns(Object.assign(out, { text: next }), 'text', TextRuns.map(target.runs || [], TextOps.diff(target.text, next), target.text));
   }
   return out;
 }
@@ -1361,10 +1363,17 @@ export function moveTyped(id, { field, value, server }) {
   const el = getEl(id);
   if (!el) return;
   pauseKeys();
-  const to = el.type === 'frame' ? 'title' : field === 'title' && fitsText(el, { field: 'text' }) ? 'text' : null;
+  const card = el.type === 'card' && field === 'text';
+  const to = el.type === 'frame' || card ? 'title' : field === 'title' && fitsText(el, { field: 'text' }) ? 'text' : null;
   if (!to || !mayWrite(el) || isLocked(el)) {
     if (typedInto(server, value).length > KEEP_MIN) offerLost(value, 'refused');
     return toast(T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.'), 5000);
+  }
+  if (card) {
+    // Wie beim Frame der ganze Text: Die Karte kann von einem Stand vor der Eingabe stammen
+    const parts = cardParts(value);
+    if (parts.title !== el.title || parts.description !== el.description) act(() => updateEl(id, parts));
+    return toast(T('Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.'), 5000);
   }
   // Ein Frame nennt den ganzen Text. Umgekehrt kommt nur die offene Eingabe dazu, sonst gingen Zeilenumbrüche verloren.
   const next = to === 'title' ? frameTitle(value) : TextOps.merge3(server, value, el.text ?? '');
@@ -1898,6 +1907,29 @@ export function freeFrameTitle(start = frames().length + 1, used = new Set(frame
   return T`Frame ${n}`;
 }
 
+const FRAME_PAD = 40;
+
+/** Neuer Frame um die Auswahl, mit Rand. Sein Name lässt sich gleich eintippen. */
+export function frameAround() {
+  if (app.viewOnly) return;
+  finishEdit();
+  const sel = selectedEls().filter((e) => e.type !== 'comment'), b = unionRect(sel.map(bounds));
+  if (!b) return;
+  const x = Math.floor(b.x - FRAME_PAD), y = Math.floor(b.y - FRAME_PAD);
+  const f = makeElement('frame', 0, 0, { x, y, w: Math.ceil(b.x + b.w + FRAME_PAD) - x, h: Math.ceil(b.y + b.h + FRAME_PAD) - y });
+  if (!withinLimits([f]).length) return;
+  // Unter die Frames, die er umschließt: Sonst verdeckte seine Fläche sie. Über alle, die darunter lagen.
+  const all = frames(), inner = all.filter((o) => rectContains(f, bounds(o))).map((o) => o.z || 0);
+  if (inner.length) {
+    const top = Math.min(...inner), below = all.map((o) => o.z || 0).filter((z) => z < top);
+    f.z = below.length ? (Math.max(...below) + top) / 2 : top - 1;
+  }
+  createAndEdit(f.id, () => {
+    setEl(f);
+    setSelection([f.id]);
+  }, false);
+}
+
 // Frame-Kopien stehen direkt hinter ihrem Original und tragen eine eigene Nummer, frei benannte Titel bleiben
 function placeFrameCopies(copies) {
   const list = frames();
@@ -1942,6 +1974,12 @@ function elementAt(wx, wy, exclude, pad = 0) {
 export function setSelection(ids) {
   // In eingeklappten Mindmap-Ästen ist nichts auswählbar
   app.sel = new Set([...withGroups(ids)].filter((id) => !fold.hidden.has(id)));
+  selectionChanged();
+}
+
+/** Auswahl auf einige ihrer Elemente eingrenzen, auch wenn sie zu einer Gruppe gehören */
+export function narrowSelection(ids) {
+  app.sel = new Set(ids.filter((id) => app.sel.has(id)));
   selectionChanged();
 }
 
@@ -4949,7 +4987,7 @@ function columnAt(el, zones = statusZones()) {
 }
 
 // Neue Karten übernehmen den Status der Spalte, in der sie entstehen
-function inColumn(el) {
+export function inColumn(el) {
   const status = el.type === 'card' ? columnAt(el) : '';
   return status ? { ...el, status } : el;
 }

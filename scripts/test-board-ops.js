@@ -3184,6 +3184,15 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     send(e, two, { op: 'estimation', action: 'next', round: est().id });
     send(e, two, { op: 'estimation', action: 'reveal' }); // Browser vor 4.56.6 nennen keine Karte
     assert.ok(est().elId === 'k3' && est().revealed);
+    // Aus einer Karte wird etwas anderes: Sie verlässt die Runde wie eine gelöschte
+    send(e, two, { op: 'estimation', action: 'start', elId: 'k1', queue: ['k2', 'k3'] });
+    const turn = (id) => send(e, two, { op: 'upsert', el: { id, type: 'sticky', x: 0, y: 0, w: 200, h: 200, z: 1, fill: '#fff9b1', text: id } });
+    turn('k2');
+    assert.ok(est().elId === 'k1' && est().queue.join() === 'k3', 'aus der Warteschlange');
+    turn('k1');
+    assert.ok(est().elId === 'k3' && !est().queue.length, 'weiter mit der nächsten');
+    turn('k3');
+    assert.strictEqual(est(), null, 'keine Karte mehr: Ende der Runde');
     // Nichts zu besprechen: Die Person erfährt es, und kein Timer läuft
     const d = board([card('c1')]), who = person(d, 2, 'editor');
     assert.ok(send(d, who, start).blocked === 'noTopics' && !d.session.discussion && !d.session.timer);

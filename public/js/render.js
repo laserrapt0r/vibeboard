@@ -2218,6 +2218,8 @@ function renderBody(el, env) {
     }
     case 'card': {
       const color = el.color || '#4262ff';
+      // Helle Farben, etwa die einer umgewandelten Notiz, sind auf der weißen Karte nicht zu lesen
+      const pale = contrastRatio(luminance(color), 1) < 2, ink = pale ? '#495057' : color;
       const pad = 14;
       // Titel, Felder und Beschreibung in der Schrift der Karte; Kennzeichen und Fußzeile bleiben in der Grundschrift
       const font = fontOf(el);
@@ -2272,7 +2274,7 @@ function renderBody(el, env) {
         const label = shorten(String(el.status), (v) => chip(v, true) <= maxW);
         if (chip(label, true) <= maxW) {
           const sw = chip(label, true);
-          out += `<rect x="${fx}" y="${fy}" width="${sw}" height="18" rx="9" fill="${color}" fill-opacity="0.15"/><text x="${fx + 7}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="11" font-weight="bold" fill="${color}">${esc(label)}</text><title>${esc(el.status)}</title>`;
+          out += `<rect x="${fx}" y="${fy}" width="${sw}" height="18" rx="9" fill="${color}" fill-opacity="0.15"/><text x="${fx + 7}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="11" font-weight="bold" fill="${ink}">${esc(label)}</text><title>${esc(el.status)}</title>`;
           fx += sw + 6;
         }
       }
@@ -2293,7 +2295,7 @@ function renderBody(el, env) {
       // Mehrere Zuständige überlappen sich, die erste Person steht links vorn
       for (let i = people.length - 1; i >= 0; i--) {
         const cx = x + w - pad - 10 - (people.length - 1 - i) * 16;
-        out += `<circle cx="${cx}" cy="${fy + 9}" r="11" fill="${color}"${people.length > 1 ? ' stroke="#ffffff" stroke-width="1.5"' : ''}/><text x="${cx}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="10" font-weight="bold" text-anchor="middle" fill="#fff">${esc(initials(people[i].name))}</text>`;
+        out += `<circle cx="${cx}" cy="${fy + 9}" r="11" fill="${color}"${people.length > 1 ? ' stroke="#ffffff" stroke-width="1.5"' : ''}/><text x="${cx}" y="${fy + 13}" font-family="${esc(FONT)}" font-size="10" font-weight="bold" text-anchor="middle" fill="${pale ? '#1a1a1a' : '#fff'}">${esc(initials(people[i].name))}</text>`;
       }
       return out;
     }

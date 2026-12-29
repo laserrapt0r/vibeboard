@@ -179,7 +179,98 @@ const login = async (p, login, password) => {
     const [x, y] = [await get(A, 'notiz2'), await get(B, 'notiz2')];
     return [x, y].every((e) => e.type === 'sticky' && e.text === 'Zweite und mehr' && !('title' in e));
   }), 'und nach Rückgängig wieder im Text', [await get(A, 'notiz2'), await get(B, 'notiz2')]);
+
+  console.log('=== Karten');
+  await ev(B, async () => (await import('/js/core.js')).startEdit('notiz2', { selectAll: false }));
+  await B.keyboard.type(' heute');
+  await until(async () => (await get(A, 'notiz2')).text === 'Zweite und mehr heute');
+  // Wieder ein Stand ohne die Eingabe, wie bei gleichzeitigem Umwandeln
+  await ev(A, async () => {
+    const c = await import('/js/core.js');
+    const { convertEl } = await import('/js/convert.js');
+    c.act(() => c.setEl(convertEl({ ...c.getEl('notiz2'), text: 'Zweite und mehr' }, 'card').el));
+  });
+  const both = async (id, fn) => [await get(A, id), await get(B, id)].every(fn);
+  ok(await until(() => both('notiz2', (e) => e.type === 'card' && e.title === 'Zweite und mehr heute' && !('text' in e))), 'die Eingabe steht in der Karte, bei beiden', [await get(A, 'notiz2'), await get(B, 'notiz2')]);
+  await undo(A);
+  ok(await until(() => both('notiz2', (e) => e.type === 'sticky' && e.text === 'Zweite und mehr heute' && !('title' in e))), 'und nach Rückgängig wieder im Text', await get(A, 'notiz2'));
   await A.bringToFront();
+  await select(A, 'notiz2');
+  await ctxMore(A, 'In Karte umwandeln');
+  await until(() => both('notiz2', (e) => e.type === 'card'));
+  await ev(B, async () => {
+    const c = await import('/js/core.js');
+    c.act(() => c.updateEl('notiz2', { description: 'Von B' }));
+  });
+  await until(async () => (await get(A, 'notiz2')).description === 'Von B');
+  await undo(A);
+  ok(await until(() => both('notiz2', (e) => e.type === 'sticky' && e.text === 'Zweite und mehr heute\nVon B' && !('title' in e) && !('description' in e))), 'nach Rückgängig steht auch die Beschreibung von B im Text', await get(A, 'notiz2'));
+  await ev(A, async () => (await import('/js/core.js')).redo());
+  ok(await until(() => both('notiz2', (e) => e.type === 'card' && !('text' in e))), 'Wiederholen macht wieder eine Karte', await get(A, 'notiz2'));
+  // Während der Dialog der Karte offen ist, wird sie umgewandelt: Er sagt es und speichert nichts
+  await ev(B, async () => (await import('/js/core.js')).app.emit('editCard', 'notiz2'));
+  await dialog(B);
+  await A.bringToFront();
+  await select(A, 'notiz2');
+  await ctxMore(A, 'In Notiz umwandeln');
+  ok(await until(() => both('notiz2', (e) => e.type === 'sticky' && e.text === 'Zweite und mehr heute\nVon B')), 'Karte wird Notiz, ohne Rückfrage', await get(A, 'notiz2'));
+  await B.bringToFront();
+  await ev(B, () => {
+    document.querySelector('.modal textarea').value = 'zu spät';
+    document.querySelector('.modal form').requestSubmit();
+  });
+  await wait(500);
+  ok(await ev(B, () => /umgewandelt/.test(document.querySelector('.modal').textContent)) && !(await both('notiz2', (e) => 'description' in e)) && await both('notiz2', (e) => e.type === 'sticky'), 'offener Kartendialog weist darauf hin', await get(B, 'notiz2'));
+  await ev(B, () => (document.querySelector('.modal textarea').value = document.querySelector('.modal textarea').defaultValue));
+  await B.keyboard.press('Escape');
+  await noDialog(B);
+  await A.bringToFront();
+  await put(A, [{ ...(await get(A, 'notiz2')), x: 300, y: 0, w: 160, h: 160 }]);
+  // In einer Statusspalte bekommt die neue Karte deren Status
+  await put(A, [
+    { id: 'spalte', type: 'shape', shape: 'rect', x: 2000, y: 2000, w: 400, h: 600, z: 1, statusCol: true, fill: '#eeeeee', stroke: 'none', text: '' },
+    { id: 'kopf', type: 'shape', shape: 'rect', x: 2010, y: 2010, w: 380, h: 40, z: 2, fill: '#ffffff', stroke: 'none', text: 'In Arbeit' },
+    { id: 'inspalte', type: 'sticky', x: 2100, y: 2200, w: 200, h: 200, z: 3, fill: '#fff9b1', text: 'Aufgabe\nmit Einzelheiten' },
+  ]);
+  await select(A, 'inspalte');
+  await ctxMore(A, 'In Karte umwandeln');
+  const task = await until(async () => {
+    const e = await get(B, 'inspalte');
+    return e?.type === 'card' && e;
+  });
+  ok(task && task.title === 'Aufgabe' && task.description === 'mit Einzelheiten' && task.status === 'In Arbeit', 'Status der Spalte', task);
+
+  console.log('=== Frame um die Auswahl, Auswahl eingrenzen');
+  await put(A, [
+    { id: 'innen', type: 'frame', x: 5000, y: 0, w: 300, h: 200, z: 1, title: 'Innen', fill: '#ffffff', order: 90 },
+    { id: 'g1', type: 'sticky', x: 5400, y: 0, w: 100, h: 100, z: 2, fill: '#fff9b1', text: 'eins', groupId: 'gruppe1' },
+    { id: 'g2', type: 'sticky', x: 5400, y: 200, w: 100, h: 100, z: 3, fill: '#fff9b1', text: 'zwei', groupId: 'gruppe1' },
+    { id: 'g3', type: 'shape', shape: 'rect', x: 5600, y: 0, w: 100, h: 100, z: 4, fill: '#ffffff', stroke: '#1a1a1a', text: 'drei', groupId: 'gruppe1', locked: true },
+  ]);
+  await select(A, 'innen', 'g1');
+  ok((await state(A)).sel.join() === 'g1,g2,g3,innen', 'Ausgangslage: Gruppe und Frame', (await state(A)).sel);
+  const stood = await all(A);
+  await ctxMore(A, 'Frame um die Auswahl legen');
+  await until(() => ev(A, async () => (await import('/js/core.js')).app.editing));
+  await A.keyboard.type('Mein Bereich');
+  await A.keyboard.press('Enter');
+  const area = await until(async () => (await all(B)).find((e) => e.type === 'frame' && e.title === 'Mein Bereich'));
+  ok(area && [area.x, area.y, area.w, area.h].join() === '4960,-40,780,380' && area.z < 1, 'Frame mit Rand, unter dem inneren Frame, Name gleich eingetippt', area);
+  ok(area && await ev(A, async (id) => {
+    const c = await import('/js/core.js');
+    return c.frameChildren(c.getEl(id)).map((e) => e.id).sort().join();
+  }, area.id) === 'g1,g2,g3,innen', 'alles Gewählte liegt darin');
+  ok(JSON.stringify((await all(A)).filter((e) => e.id !== area?.id)) === JSON.stringify(stood), 'sonst ändert sich nichts');
+  await undo(A);
+  ok(await until(async () => !(await get(B, area.id))), 'ein Schritt für Rückgängig');
+  await select(A, 'innen', 'g1');
+  await ctxMore(A, 'Auswahl eingrenzen', 'Notiz (2)');
+  ok(await until(async () => (await state(A)).sel.join() === 'g1,g2'), 'nur noch die Notizen, auch aus einer Gruppe', (await state(A)).sel);
+  ok(await ev(A, () => [document.getElementById('stage'), document.getElementById('editor')].every((e) => !e.translate)), 'Boardinhalt ist von der Übersetzung des Browsers ausgenommen');
+
+  // Die Hilfselemente wieder zurücknehmen: beide Einfügungen und das Umwandeln dazwischen
+  for (let i = 0; i < 3; i++) await undo(A);
+  ok(await until(async () => (await all(B)).length === 3), 'wieder nur Notizen und Linie', (await all(B)).map((e) => e.id));
 
   console.log('=== Form in Linie');
   await select(A);

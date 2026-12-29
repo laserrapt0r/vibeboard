@@ -323,7 +323,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Automatic layout and swimlanes:** Arrange connected elements or a mind map with one click.
 - **Charts from tables:** Bar, line and pie charts that follow the table.
 - **Merged table cells:** Headings across several columns or rows; no content is lost when merging.
-- **Convert and clean up:** Turn notes, shapes and texts into each other or into frames, insert a shape into a line, lasso selection, zoom to an area, clear the contents of several elements, corner radius for rectangles.
+- **Convert and clean up:** Turn notes, shapes, texts and cards into each other or into frames, put a frame around the selection, narrow a selection to one type of item, insert a shape into a line, lasso selection, zoom to an area, clear the contents of several elements, corner radius for rectangles.
 - **Board background:** One color for everyone, with matching grid and text colors, also in exports, presentations and embeds.
 - **Images and sketches:** Borders, rounded corners and circles, crop, extract a part as a copy, replace, scale to the original size; pen pressure, turn sketches into clean shapes.
 

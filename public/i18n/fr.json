@@ -7338,5 +7338,13 @@
 "Ausschnitte vereinfacht.": "Découpes simplifiées.",
 "Einzelne Teile fehlen.": "Certaines parties manquent.",
 "Einzelne Beschriftungen fehlen.": "Certains libellés manquent.",
-"Diese Datei ist keine Visio-Schablone (.vssx, .vss).": "Ce fichier n’est pas un gabarit Visio (.vssx, .vss)."
+"Diese Datei ist keine Visio-Schablone (.vssx, .vss).": "Ce fichier n’est pas un gabarit Visio (.vssx, .vss).",
+"Links im Text": "Liens dans le texte",
+"Ticket": "Ticket",
+"Eigene Felder": "Champs personnalisés",
+"Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.": "Quelqu’un vient de convertir cet élément en carte. Votre saisie s’y trouve maintenant.",
+"In Karte umwandeln": "Convertir en carte",
+"Auswahl eingrenzen": "Restreindre la sélection",
+"Frame um die Auswahl legen": "Entourer la sélection d’un cadre",
+"Jemand hat diese Karte umgewandelt. Änderungen werden nicht mehr gespeichert.": "Quelqu’un a converti cette carte. Les modifications ne seront plus enregistrées."
 }
