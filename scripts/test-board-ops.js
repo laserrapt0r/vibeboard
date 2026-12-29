@@ -670,18 +670,19 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const r = send(b, two, change('deleteRows', 1, 1, sb, 'z1'));
       assert.strictEqual(rows(), '|a|c|d', 'gelöscht wird die gemeinte Zeile, nicht die an ihre Stelle gerückte');
       assert.deepStrictEqual([r.revert[0].el.cells.length, r.revert[0].missed.map((s) => [s.action, s.at])], [4, [['insertRows', 0]]], 'die Antwort nennt den fremden Umbau');
-      assert.ok(one.res.got.at(-1).at === 2 && one.res.got.at(-1).known.includes('e1'), 'andere erfahren die wirkliche Stelle');
+      assert.strictEqual(one.res.got.at(-1).at, 2, 'andere erfahren die wirkliche Stelle');
     }
     {
       const { b, one, two, rows } = fresh(), sb = b.opSeq;
       send(b, one, change('insertRows', 2, 1, sb, 'e1'));
       send(b, two, change('deleteRows', 1, 2, sb, 'z1'));
-      assert.strictEqual(rows(), 'a|b||c|d', 'mitten darin steht Neues: nichts gelöscht');
-      send(b, one, change('deleteRows', 0, 1, b.opSeq, 'e2'));
-      send(b, two, change('deleteRows', 0, 1, sb, 'z2'));
-      assert.strictEqual(rows(), 'b||c|d', 'schon gelöscht: nicht noch die nächste Zeile');
+      assert.strictEqual(rows(), 'a||d', 'mitten darin steht Neues: Es bleibt');
+      const at = b.opSeq;
+      send(b, one, change('deleteRows', 0, 1, at, 'e2'));
+      const r = send(b, two, change('deleteRows', 0, 1, at, 'z2'), { op: 'tpatch', id: 't', cells: [[1, 0, 'D!']], sb: at, opId: 'z3' });
+      assert.deepStrictEqual([rows(), r.undone], ['|D!', undefined], 'schon gelöscht: nicht noch die nächste Zeile, und Folgendes trifft die richtige');
       send(b, one, change('deleteRows', 0, 1, undefined, 'e3'));
-      assert.strictEqual(rows(), '|c|d', 'ohne Angabe zum Stand wie bisher');
+      assert.strictEqual(rows(), 'D!', 'ohne Angabe zum Stand wie bisher');
     }
     {
       // Eigener Umbau und danach eine Zelle, dazwischen kam ein fremder
@@ -699,6 +700,46 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       assert.strictEqual(rows(), '|Xa|b|c|d', 'dieselbe Eingabe zählt auch nach dem Umzug nur einmal');
       send(b, two, { op: 'tpatch', id: 't', cells: [[1, 0, 'ganz neu']], sb: b.opSeq, opId: 'z1' });
       assert.strictEqual(rows(), '|ganz neu|b|c|d');
+    }
+    {
+      // Der Absender erfährt im Live-Stream, ab wo sein Paket enthalten ist, und nur er: Kennungen verrieten sonst, welche Beiträge zusammengehören
+      const { b, one, two } = fresh(), raw = { one: [], two: [] };
+      one.res.push = (m) => raw.one.push(m);
+      two.res.push = (m) => raw.two.push(m);
+      const r = send(b, { ...one, packet: 'paket-1' }, change('insertRows', 1, 1, b.opSeq, 'e1'));
+      assert.deepStrictEqual([raw.one.filter((m) => m.type === 'took'), raw.two.map((m) => m.type), JSON.stringify(raw.two).includes('paket-1')], [[{ type: 'took', seq: r.seq, packet: 'paket-1' }], ['ops'], false]);
+      assert.deepStrictEqual([boards.tookOf(b, one.user.clientId), boards.tookOf(b, two.user.clientId)], [['paket-1'], []], 'auch in der Begrüßung nur das Eigene');
+      for (let i = 0; i < 20; i++) send(b, { ...one, packet: `p${i}` }, { op: 'tpatch', id: 't', cells: [[0, 0, String(i)]], sb: b.opSeq, opId: `o${i}` });
+      assert.strictEqual(boards.tookOf(b, one.user.clientId).length, 5);
+      // Etwas abgelehnt: Bis zur Antwort bleibt es offen
+      raw.one = [];
+      send(b, { ...one, packet: 'paket-2' }, change('deleteRows', 0, 5, b.opSeq, 'e9'));
+      assert.ok(raw.one.some((m) => m.type === 'took' && !m.packet) && !boards.tookOf(b, one.user.clientId).includes('paket-2'));
+    }
+    {
+      // Ganzer Stand und danach ein Umbau in einem Paket: Andere erfahren beide
+      const { b, one, two, rows } = fresh(), t = b.elements.get('t'), next = TableOps.applyStruct(t, { action: 'deleteRows', at: 0, count: 1 });
+      const whole = (n, sb) => ({ op: 'patch', id: 't', set: { rows: n.rows, cells: n.cells, h: n.h, rowH: n.rowH, colW: n.colW, styles: n.styles }, unset: [], sb });
+      send(b, one, whole(next, b.opSeq), change('insertRows', 1, 1, b.opSeq, 'e1'), { op: 'tpatch', id: 't', cells: [[1, 0, 'neu']], sb: b.opSeq, opId: 'e2' });
+      assert.deepStrictEqual([rows(), two.res.got.at(-1).structs], ['b|neu|c|d', [{ action: 'deleteRows', at: 0, count: 1 }, { action: 'insertRows', at: 1, count: 1 }]]);
+      // Kein einzelner Umbau: Andere erfahren, dass sich die Stellen nicht umrechnen lassen
+      send(b, one, whole({ ...next, rows: 2, cells: [['x'], ['y']] }, b.opSeq));
+      assert.deepStrictEqual(two.res.got.at(-1).structs, [{ whole: true }]);
+      // Andere haben inzwischen umgebaut: Der ganze Stand gilt nicht, und was im selben Paket auf ihm aufbaut, ebenso wenig
+      const old = b.opSeq;
+      send(b, two, change('insertRows', 0, 1, old, 'z1'), { op: 'tpatch', id: 't', cells: [[0, 0, 'fremd']], sb: old, opId: 'z2' });
+      const r = send(b, one, whole(next, old), { op: 'tpatch', id: 't', cells: [[1, 0, 'falsch']], sb: old, opId: 'e3' });
+      assert.deepStrictEqual([rows(), r.blocked], ['fremd|x|y', 'tableChanged']);
+      send(b, one, { op: 'tpatch', id: 't', cells: [[1, 0, 'richtig']], sb: b.opSeq, opId: 'e4' });
+      assert.strictEqual(rows(), 'fremd|richtig|y', 'mit dem neuen Stand geht es weiter');
+    }
+    {
+      // Die alte Stelle einer Eingabe gibt es nach einem Umbau nicht mehr: Das ist keine Ablehnung, die Zelle ist gewandert
+      const { b, one, two } = fresh(), raw = [], base = b.opSeq;
+      two.res.push = (m) => raw.push(m);
+      send(b, one, change('deleteRows', 0, 2, base, 'e1'));
+      send(b, two, { op: 'ttext', id: 't', cell: [3, 0], ops: [{ p: 0, i: 'X' }], base, opId: 'k1' });
+      assert.ok(!raw.some((m) => m.refused), JSON.stringify(raw));
     }
     // Zwei Umbauten desselben Standes führen in jeder Reihenfolge zur selben Tabelle
     let seed = 7;
@@ -2509,7 +2550,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
   {
     const as = require('../lib/assignments'), due = require('../lib/due-reminders');
     const b = board([card('z1'), card('z2')]), ed = person(b, 2, 'editor');
-    const at = () => as.pending.get(`${b.id}|2`), net = () => [...(at()?.items || [])].flatMap(([el, m]) => [...m].filter(([, x]) => x.n > 0).map(([k]) => `${el}:${k}`)).join();
+    const at = () => as.pending.get(`${b.id}|2`), net = () => [...(at()?.items || [])].flatMap(([el, m]) => [...m].filter(([, x]) => x.add.length).map(([k]) => `${el}:${k}`)).join();
     send(b, ed, { op: 'patch', id: 'z1', set: { x: 5, title: 'neu' } });
     assert.ok(!at(), 'anderes meldet nichts');
     send(b, ed, { op: 'patch', id: 'z1', set: { assignee: 'Bea', assigneeId: '7' } }, { op: 'patch', id: 'z2', set: { assignee: 'cem' } });
@@ -2533,12 +2574,43 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const t = { id: 't', type: 'table', rows: 3, cols: 3, header: true, colDefs: [null, { t: 'person' }, { t: 'person', mute: true }], cells: [['A', 'Kopf', 'x'], ['eins', 'Bea', 'Cem'], ['zwei', ' bea ', '']] };
     assert.deepStrictEqual([...as.entries(t)], [['nbea', ['eins', 'zwei']]]);
     assert.deepStrictEqual([...as.entries({ ...t, header: false })].length, 2);
+    as.pending.clear();
+    as.removed.clear();
+    const news = (from, to) => {
+      as.note('bx', from, to, '9');
+      const g = [...(as.pending.get('bx|9')?.items.get('t') || [])].map(([k, x]) => [k, x]).find(([k]) => k === 'nbea')?.[1];
+      return g ? as.standing(g, as.entries(to).get('nbea') || []).join() : null;
+    };
+    const clear = () => {
+      clearTimeout(as.pending.get('bx|9')?.timer);
+      as.pending.clear();
+      as.removed.clear();
+    };
+    const people = (cells, defs = t.colDefs) => ({ ...t, rows: cells.length, cells, colDefs: defs }), head = ['A', 'Kopf', 'x'];
+    const none = people([head, ['', '', ''], ['zwei', '', '']]), first = people([head, ['', 'Bea', ''], ['zwei', '', '']]), titled = people([head, ['Angebot', 'Bea', ''], ['zwei', '', '']]);
+    news(none, first);
+    assert.strictEqual(news(first, titled), 'Angebot', 'erst die Person, dann der Text');
+    assert.strictEqual(news(titled, people([head, ['Angebot', '', ''], ['zwei', '', '']])), '', 'wieder ausgetragen, obwohl die Zeile umbenannt wurde');
+    clear();
+    assert.strictEqual(news(titled, people([head, ['Angebot 2', 'Bea', ''], ['zwei', '', '']])), null, 'Umbenennen ist keine neue Aufgabe');
+    assert.strictEqual(news(titled, people([head, ['Angebot', '', ''], ['zwei', 'Bea', '']])), 'zwei', 'in eine andere Zeile umgesetzt');
+    clear();
+    assert.strictEqual(news(titled, people([head, ['zwei', '', ''], ['Angebot', 'Bea', '']])), null, 'umsortiert');
+    const less = people([head, ['zwei', '', '']]);
+    assert.strictEqual(news(titled, less), null);
+    assert.strictEqual(news(less, titled), null, 'Zeile gelöscht und zurückgeholt');
+    clear();
+    assert.strictEqual(news(less, titled), 'Angebot', 'Gegenprobe: neue Zeile');
+    clear();
+    for (const defs of [[null, { t: 'person', mute: true }, { t: 'person', mute: true }], [null, null, { t: 'person', mute: true }]]) assert.strictEqual(news(people(titled.cells, defs), titled), null, 'Spalte umgestellt');
     // Gleicher Name bei zweien: Niemand ist gemeint
     const find = as.resolver([{ id: '1', displayName: 'Bea' }, { id: '2', displayName: 'bea ' }, { id: '3', displayName: 'Cem' }]);
     assert.deepStrictEqual([find('nbea'), find('ncem'), find('i2'), find('i9')], [null, '3', '2', null]);
     const dt = { ...t, colDefs: [null, { t: 'person' }, { t: 'date', due: true }], cells: [['A', 'B', 'C'], ['eins', 'Bea', '2027-01-02'], ['zwei', 'Bea', 'irgendwann']] };
     assert.deepStrictEqual(due.dueIn(dt, '2027-01-01', '2027-01-08').map((x) => [x.due, x.label, x.who]), [['2027-01-02', 'eins', ['nbea']]]);
     assert.strictEqual(due.dueIn({ ...dt, colDefs: [null, { t: 'person' }, { t: 'date' }] }, '2027-01-01', '2027-01-08').length, 0, 'nur eingeschaltete Spalten');
+    assert.strictEqual(due.dueIn({ ...dt, colDefs: [null, { t: 'person', mute: true }, { t: 'date', due: true }] }, '2027-01-01', '2027-01-08').length, 1, 'der Hinweis beim Eintragen ist davon unabhängig');
+    assert.strictEqual(due.dueIn({ ...card('k'), due: '2026-12-32', assignee: 'Bea' }, '2026-12-30', '2027-01-06').length, 0, 'kein Datum');
   }
 
   /* ---- Einzelne holen und Weggang merken ---- */
@@ -3117,7 +3189,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const STATE = { rename: ['name'], timer: ['timer'], voting: ['voting'], privateMode: ['active', 'anonymous'], estimation: ['action', 'elId', 'deck', 'queue'], moderation: ['active', 'addFacilitator', 'removeFacilitator', 'editLock'],
         retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index', 'from'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
         startView: ['startView'], background: ['background'], cardFields: ['action', 'id', 'name', 'item', 'field'], layers: ['action', 'id', 'name', 'item'], commentLabels: ['action', 'id', 'name'], breakout: ['action', 'groups', 'minutes'], spotlight: ['spotlight'],
-        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], reveal: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'], cardText: ['id', 'from', 'to', 'opId'] };
+        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], reveal: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size', 'gone'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'], cardText: ['id', 'from', 'to', 'opId'] };
       const good = { action: 'start', elId: 'k', id: 't', topics: [{ id: 'k' }], names: ['A', 'B'], kind: 'custom', options: ['A', 'B'], active: true, field: 'text', opId: 'o', base: 1, cells: [[0, 0, 'x']] };
       for (const [op, keys] of Object.entries(STATE)) {
         for (const k of keys) {

@@ -18,7 +18,8 @@
   // Diese Eigenschaften dürfen per Patch geändert werden (Zellinhalte und -formate laufen separat)
   const PROPS = ['x', 'y', 'w', 'h', 'z', 'colW', 'rowH', 'header', 'headerFill', 'stroke', 'fill', 'fontSize', 'textColor', 'locked', 'groupId', 'link'];
 
-  const MAX_ROWS = 200, MAX_COLS = 50;
+  const MAX_ROWS = 200, MAX_COLS = 50, MAX_COUNT = MAX_ROWS; // MAX_COUNT: Zeilen oder Spalten je Umbau, überall dieselbe Grenze
+  const countOf = (s) => Math.max(1, Math.min(MAX_COUNT, s.count | 0 || 1));
 
   /** Größe einer Tabelle in den erlaubten Grenzen. Überall statt t.rows und t.cols benutzen, wo die Zahl eine Länge bestimmt:
    *  Gespeicherte Tabellen können aus älteren Versionen oder Importen andere Werte tragen. */
@@ -270,8 +271,9 @@
   // Zeilen/Spalten einfügen oder löschen; liefert null, wenn die Änderung nicht passt
   function applyStruct(t, s) {
     if (!t || t.type !== 'table' || !s) return null;
+    if (Array.isArray(s.gone)) return structs(lines(s)).reduce((cur, one) => cur && applyStruct(cur, one), t);
     const g = grid(t);
-    const count = Math.max(1, Math.min(100, s.count | 0 || 1));
+    const count = countOf(s);
     const joined = merges(t);
     // Verschwindet nur der Anfang eines verbundenen Bereichs, behält der Rest Inhalt und Format
     if (s.action === 'deleteRows' || s.action === 'deleteCols') {
@@ -356,7 +358,8 @@
 
   // Wohin wandert Zelle (r, c), wenn eine Strukturänderung angewendet wird? null = Zelle wurde gelöscht
   function mapCell(s, r, c) {
-    const count = Math.max(1, s.count | 0 || 1), at = s.at | 0;
+    if (Array.isArray(s.gone)) return structs(lines(s)).reduce((pos, one) => pos && mapCell(one, pos[0], pos[1]), [r, c]);
+    const count = countOf(s), at = s.at | 0;
     switch (s.action) {
       case 'insertRows': return [r >= at ? r + count : r, c];
       case 'insertCols': return [r, c >= at ? c + count : c];
@@ -376,7 +379,7 @@
       let pos = [r, c];
       for (const s of structs) {
         pos = pos && mapCell(s, pos[0], pos[1]);
-        if (pos && text && Formula && typeof v === 'string') v = Formula.adjust(v, s.action, s.at | 0, Math.max(1, s.count | 0 || 1));
+        if (pos && text && Formula && typeof v === 'string') v = Formula.adjust(v, s.action, s.at | 0, countOf(s));
       }
       if (pos) out.push([pos[0], pos[1], v]);
     }
@@ -398,11 +401,11 @@
 
   /*
    * Gleichzeitige Umbauten. Ein Umbau als Linien: eingefügt { axis, at, count } oder gelöscht { axis, gone: [Nummern] }. So bleibt auch eine
-   * Löschung richtig, in deren Mitte jemand etwas eingefügt hat.
+   * Löschung richtig, in deren Mitte jemand etwas eingefügt hat. Auch ein Umbau selbst kann so lauten: gone statt at und count.
    */
-  const MAX_LINES = 250;
   function lines(s) {
-    const axis = String(s.action).endsWith('Rows') ? 0 : 1, at = Math.max(0, s.at | 0), count = Math.min(MAX_LINES, Math.max(1, s.count | 0 || 1));
+    const axis = String(s.action).endsWith('Rows') ? 0 : 1, at = Math.max(0, s.at | 0), count = countOf(s);
+    if (Array.isArray(s.gone)) return { axis, gone: [...new Set(s.gone.slice(0, MAX_COUNT).filter((n) => Number.isInteger(n) && n >= 0))].sort((a, b) => a - b) };
     return String(s.action).startsWith('delete') ? { axis, gone: Array.from({ length: count }, (_, i) => at + i) } : { axis, at, count };
   }
 
@@ -434,24 +437,112 @@
     return out;
   }
 
+  /** Dasselbe als ein einziger Umbau, { action, at, count } oder { action, gone } mit verstreuten (oder keinen) Zeilen */
+  function asOne(line) {
+    const runs = structs(line);
+    return runs.length === 1 ? { ...runs[0], gone: undefined } : { action: line.axis ? 'deleteCols' : 'deleteRows', at: 0, count: 1, gone: line.gone };
+  }
+
+  /** Was einen Umbau zurücknimmt, nacheinander auszuführen */
+  const inverse = ({ axis, gone, at, count }) => (gone ? gone.map((n) => ({ axis, at: n, count: 1 })) : [{ axis, gone: Array.from({ length: count }, (_, i) => at + i) }]);
+
+  /** Eine Zelländerung (tpatch) nach Umbauten, die vor ihr gelten. Zeilenhöhen und Spaltenbreiten zählen für die alte Einteilung und entfallen. */
+  function relocatePatch(op, moved) {
+    if (!moved.length) return op;
+    const out = { ...op };
+    for (const k of ['cells', 'was']) if (out[k]) out[k] = relocate(out[k], moved, true);
+    if (out.styles) out.styles = relocate(out.styles, moved, false);
+    if (out.defs) out.defs = relocateCols(out.defs, moved);
+    if (out.props && typeof out.props === 'object') {
+      const { rowH, colW, ...props } = out.props;
+      out.props = props;
+    }
+    return out;
+  }
+
   /**
-   * Umbauten anderer, die der Absender noch nicht kennt, so wie sie aus seiner Sicht lauten: Seine eigenen, schon ausgeführten hat er berücksichtigt.
-   * log: [{ seq, action, at, count, by, sent }], sent: wie der Absender den Umbau schickte und bis wohin er da Bescheid wusste (sb)
+   * Umbauten anderer, die der Absender noch nicht kennt, so wie sie aus seiner Sicht lauten: Seine eigenen hat er berücksichtigt, auch die, aus denen auf
+   * dem Server nichts wurde. null: Das lässt sich nicht mehr sagen, etwa weil zu viel geschehen ist.
+   * log: [{ seq, by, s, sent }]. s: was geschah, als Linien, null: abgelehnt. sent: wie der Absender den Umbau schickte und bis wohin er da Bescheid wusste (sb).
+   * whole statt s: Die Tabelle wurde als Ganzes ersetzt, mit lost: Das wurde abgelehnt. from: bis zu dieser Nummer reicht das Verzeichnis nicht zurück.
    */
-  function unknownTo(log, by, sb) {
+  function unknownTo(log, by, sb, from = 0) {
+    if (sb < from) return null;
     let open = [];
     for (const e of log) {
-      if (e.by !== by) open.push({ seq: e.seq, s: lines(e) });
-      else {
-        let own = lines(e.sent || e);
-        open = open.filter((f) => f.seq > (e.sent?.sb ?? e.seq));
+      if (e.whole) {
+        // Eigener ganzer Stand: Er galt, oder (lost) er wurde abgelehnt, und was danach kam, rechnet noch mit ihm
+        if (e.by === by && !e.lost) open = [];
+        else if (e.by === by ? e.seq > sb : !e.lost && e.seq > sb) return null;
+      } else if (e.by !== by) {
+        if (e.s) open.push({ seq: e.seq, s: e.s });
+      } else {
+        let own = lines(e.sent);
+        open = open.filter((f) => f.seq > (e.sent.sb ?? e.seq));
         for (const f of open) [f.s, own] = cross(f.s, own);
+        if (!e.s) for (const s of inverse(own)) open.push({ seq: e.seq, s });
       }
     }
     return open.filter((f) => f.seq > sb).map((f) => f.s);
   }
 
-  const api = { lines, cross, structs, unknownTo, size, cellText, formulaChars, work, CHARS_PER_CELL, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
+  /** Als Ganzes geänderte Tabelle (Rückgängig): Lässt sich das als ein Umbau verstehen? Liefert die Linien oder null. Bei gleichen Zeilen nebeneinander
+   *  passen mehrere Stellen: hint nennt die wirkliche. */
+  function between(prev, next, hint = null) {
+    const a = size(prev), b = size(next), axis = a.rows === b.rows ? 1 : 0;
+    if ((a.rows !== b.rows && a.cols !== b.cols) || (a.rows === b.rows && a.cols === b.cols)) return null;
+    // Formeln passen sich beim Umbau an: Es zählt nur, dass dort eine steht
+    const show = (v) => (typeof v === 'string' && v[0] === '=' ? '=' : cellText(v));
+    const text = (t, n) => {
+      const { rows, cols } = size(t);
+      return JSON.stringify(axis ? Array.from({ length: rows }, (_, r) => show(t.cells?.[r]?.[n])) : Array.from({ length: cols }, (_, c) => show(t.cells?.[n]?.[c])));
+    };
+    const n = axis ? a.cols : a.rows, m = axis ? b.cols : b.rows, all = (t, k) => Array.from({ length: k }, (_, i) => text(t, i));
+    const x = all(prev, n), y = all(next, m), short = Math.min(n, m);
+    let head = 0, tail = 0;
+    while (head < short && x[head] === y[head]) head++;
+    while (tail < short - head && x[n - 1 - tail] === y[m - 1 - tail]) tail++;
+    if (head + tail < short) return null;
+    const count = Math.abs(n - m);
+    if (hint !== null) {
+      let first = head;
+      while (first > hint && x[n - 1 - (short - first)] === y[m - 1 - (short - first)]) first--;
+      head = first;
+    }
+    return n > m ? { axis, gone: Array.from({ length: count }, (_, i) => head + i) } : { axis, at: head, count };
+  }
+
+  // Zwei Listen von Anteilen: gleich bis auf Rundung
+  const near = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(a)) : Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => near(v, b[i])));
+
+  /** Ganzer neuer Stand als Umbau und Zelländerung { struct, patch }, damit gleichzeitige Änderungen anderer bestehen bleiben. null: nicht möglich. */
+  function asSteps(prev, next, hint = null) {
+    const s = between(prev, next, hint), runs = s ? structs(s) : [], { action, at, count } = runs[0] || {};
+    if (runs.length !== 1) return null;
+    const px = action.endsWith('Rows') ? ['h', 'rowH', size(next).rows] : ['w', 'colW', size(next).cols];
+    const share = action.startsWith('insert') ? (fractions(next[px[1]], px[2]) || []).slice(at, at + count).reduce((a, b) => a + b, 0) / count : 0;
+    const struct = { action, at, count, ...(share > 0 && next[px[0]] > 0 ? { size: share * next[px[0]] } : {}) };
+    const mid = applyStruct(prev, struct);
+    if (!mid) return null;
+    const { rows, cols } = size(next), json = (v) => JSON.stringify(v || null), patch = { cells: [], styles: [], defs: [], props: {} };
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (cellText(mid.cells[r][c]) !== cellText(next.cells?.[r]?.[c])) patch.cells.push([r, c, cellText(next.cells?.[r]?.[c])]);
+        if (json(mid.styles?.[r]?.[c]) !== json(next.styles?.[r]?.[c])) patch.styles.push([r, c, next.styles?.[r]?.[c] || null]);
+      }
+    }
+    for (let c = 0; c < cols; c++) if (json(mid.colDefs?.[c]) !== json(next.colDefs?.[c])) patch.defs.push([c, next.colDefs?.[c] || null]);
+    for (const k of PROPS) if (json(mid[k]) !== json(next[k]) && !near(mid[k], next[k])) patch.props[k] = next[k] === undefined ? null : next[k];
+    // Felder außerhalb dessen, was ein tpatch ändern darf
+    const known = new Set([...PROPS, 'cells', 'styles', 'colDefs', 'rows', 'cols']);
+    if ([...new Set([...Object.keys(mid), ...Object.keys(next)])].some((k) => !known.has(k) && json(mid[k]) !== json(next[k]))) return null;
+    return { struct, patch: patch.cells.length || patch.styles.length || patch.defs.length || Object.keys(patch.props).length ? patch : null };
+  }
+
+  /** Niemand weiß, wohin eine Zelle gewandert ist: Alles gilt als fort */
+  const ALL_GONE = { action: 'deleteRows', at: 0, count: MAX_ROWS };
+
+  const api = { asSteps, ALL_GONE, asOne, inverse, relocatePatch, between, lines, cross, structs, unknownTo, size, cellText, formulaChars, work, CHARS_PER_CELL, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

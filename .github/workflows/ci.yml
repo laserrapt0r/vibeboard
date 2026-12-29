@@ -47,6 +47,8 @@ jobs:
       - run: npm run check:names
       - name: Gleichzeitige Änderungen prüfen
         run: npm run test:sync
+      - name: Tabellen gemeinsam umbauen und beschreiben
+        run: npm run test:table-together
       - name: Formeln prüfen
         run: npm run test:formula
       - name: Verbundene Tabellenzellen prüfen

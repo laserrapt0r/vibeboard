@@ -87,6 +87,8 @@ function mergePatches(a, b) {
   out[STAMP] = Math.max(stampOf(a), stampOf(b));
   out[FIELDS] = fields;
   out[RETRIED] = a[RETRIED] || b[RETRIED];
+  // Ab welchem Stand einer Tabelle er gilt (upsert in sync.js): der ältere
+  if (a.sb !== undefined || b.sb !== undefined) out.sb = Math.min(a.sb ?? Infinity, b.sb ?? Infinity);
   return stampOf(a) > stampOf(b) ? keepTurned(out, b, a) : keepTurned(out, a, b);
 }
 
@@ -250,8 +252,13 @@ export class Reconciler {
     // Verborgene Stände sind geschwärzt; eigene Änderungen daran lehnt der Server ab
     if (el?.hidden) return { el };
     for (const x of e.log) el = this.step(el, x.op);
-    for (const op of open) el = this.step(el, op);
-    return { el };
+    // stuck: eigene Umbauten, die auf diesen Stand nicht mehr passen, etwa weil die Tabelle inzwischen voll ist
+    const stuck = [];
+    for (const op of open) {
+      if (op.op === 'tstruct' && el && !this.applyOther(el, op)) stuck.push(op);
+      else el = this.step(el, op);
+    }
+    return stuck.length ? { el, stuck } : { el };
   }
 
   /** Vollständiger Stand vom Server. Liefert false, wenn es keinen Eintrag gibt und er direkt gilt. */

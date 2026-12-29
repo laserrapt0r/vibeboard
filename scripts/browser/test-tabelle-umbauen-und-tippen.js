@@ -21,7 +21,11 @@ const play = (p, id, steps, gap) => p.evaluate(async (id, steps, gap) => {
       const col = r < 0 ? -1 : t.cells[r].findIndex((x) => String(x).includes(a));
       if (r >= 0) c.act(() => c.stepText(id, { cell: [r, col] }, () => [{ p: 0, i: b }]));
     } else if (name === 'at') c.act(() => c.stepText(id, { cell: a }, () => [{ p: 0, i: b }]));
-    else if (name === 'wait') await new Promise((r) => setTimeout(r, a));
+    else if (name === 'undo' || name === 'redo') c[name]();
+    else if (name === 'patch') {
+      const r = t.cells.findIndex((row) => row.some((x) => String(x).includes(a)));
+      if (r >= 0) c.act(() => c.tablePatch(c.getEl(id), { cells: [[r, 1, b]] }));
+    } else if (name === 'wait') await new Promise((r) => setTimeout(r, a));
     else c.act(() => c.tableStruct(t, { action: name, at: a, count: 1 }));
     if (gap) await new Promise((r) => setTimeout(r, gap));
   }
@@ -96,6 +100,27 @@ const delay = (p, ms) => p.evaluate((ms) => (window.__req = ms), ms);
       const r = await check(name, sa, sb, want, gap, slow);
       ok(r.good && r.sent === r.kept, `${name} (Leitung ${slow} ms, Abstand ${gap} ms)`, [r.x, r.y]);
     }
+  }
+
+  // Zurücknehmen und Wiederholen eines Umbaus, während jemand anderes im selben Moment umbaut und schreibt: Beides bleibt
+  const rows = (g) => g?.map((r) => r.join(':')).join(' ');
+  for (const slow of [0, 150]) {
+    const id = `t${n++}`, both = async (sa, sb) => {
+      await Promise.all([A, B].map((p) => delay(p, slow)));
+      await Promise.all([play(A, id, sa, 0), play(B, id, sb, 0)]);
+      await settle(A, B);
+      await Promise.all([A, B].map((p) => delay(p, 0)));
+      return [rows(await cells(A, id)), rows(await cells(B, id))];
+    };
+    const is = (got, want, m) => ok(got.every((x) => x === want), `${m} (Leitung ${slow} ms)`, [got, want]);
+    await make(id);
+    await play(A, id, [['insertRows', 1]], 0);
+    await settle(A, B);
+    is(await both([['undo']], [['type', 'gamma', 'X'], ['insertRows', 4], ['type', 'eins', 'Y']]), 'alpha:beta Xgamma:delta Yeins:zwei :', 'Einfügen zurückgenommen');
+    await play(A, id, [['deleteRows', 0]], 0);
+    await settle(A, B);
+    is(await both([['undo']], [['type', 'zwei', 'Z'], ['insertCols', 2]]), 'alpha:beta: Xgamma:delta: Yeins:Zzwei: ::', 'Löschen zurückgenommen');
+    is(await both([['deleteRows', 3], ['patch', 'eins', 'A']], [['deleteRows', 3], ['patch', 'gamma', 'B']]), 'alpha:beta: Xgamma:B: Yeins:A:', 'dieselbe Zeile zugleich gelöscht');
   }
 
   // Zufällige Folgen beider zugleich. Gelöscht wird nur, was vorher eingefügt wurde und leer ist: So darf nie Text verloren gehen.

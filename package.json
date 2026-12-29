@@ -9,6 +9,7 @@
     "test:upgrade": "node scripts/test-upgrade.js",
     "test:restore": "node scripts/test-restore.js",
     "test:access": "node scripts/test-access.js",
+    "test:table-together": "node scripts/test-table-together.js",
     "test:sync": "node scripts/test-sync.js",
     "test:formula": "node scripts/test-formula.js",
     "test:table": "node scripts/test-table.js",

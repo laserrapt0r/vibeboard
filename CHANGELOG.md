@@ -13,7 +13,8 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 - **Privater Modus:** Eigene Beiträge lassen sich einzeln für alle aufdecken, während der Modus weiterläuft.
 
 ### Behoben
-- **Tabellen:** Fügt jemand Zeilen oder Spalten ein oder löscht sie, während andere tippen, geht keine Eingabe mehr verloren und keine landet in einer falschen Zelle.
+- **Tabellen:** Fügt jemand Zeilen oder Spalten ein oder löscht sie, während andere tippen, geht keine Eingabe mehr verloren und keine landet in einer falschen Zelle. Das gilt auch nach einer kurzen Unterbrechung der Verbindung.
+- **Rückgängig in Tabellen:** Wer eingefügte oder gelöschte Zeilen und Spalten zurücknimmt, überschreibt nicht mehr, was andere im selben Augenblick an der Tabelle ändern.
 
 ## [4.67.0] – 2026-12-29
 

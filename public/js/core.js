@@ -870,7 +870,7 @@ export function commit() {
     if (JSON.stringify(a) !== JSON.stringify(b)) changed = true;
   }
   if (changed) {
-    if (!joinStep(t.before, after)) undoStack.push({ before: t.before, after });
+    if (!joinStep(t.before, after)) undoStack.push({ before: t.before, after, ...(t.structs ? { structs: t.structs } : {}) });
     if (undoStack.length > 300) undoStack.shift();
     redoStack.length = 0;
     app.emit('history');
@@ -1242,7 +1242,7 @@ function applySnapshot(map, opposite, step = null, rest = []) {
         if (next.text !== el.text) next = autoHeight(next);
         // Hing die Linie vorher an etwas, das es nicht mehr gibt, bleibt sie, wo sie ist: Sonst wäre sie unsichtbar
         if (line([id, next])) for (const end of ['from', 'to']) if (!attached(next[end])) next[end] = cur[end];
-        setWithText(next);
+        if (!tableWhole(cur, next, step?.structs?.get(id))) setWithText(next);
         if (next.type === 'table') app.sync.texts.forgetClosed(id); // Zeilen oder Spalten: Die ganze Tabelle geht hinaus
         continue;
       }
@@ -1537,9 +1537,19 @@ export function tablePatch(t, p) {
   return n;
 }
 
+// Zeilen oder Spalten zurücknehmen oder wiederholen: als Umbau, nicht als ganze Tabelle. So bleibt, was andere im selben Moment daran ändern.
+// at: wo der Schritt sie eingefügt oder gelöscht hatte
+function tableWhole(cur, next, at = null) {
+  if (next.type !== 'table' || cur.type !== 'table' || !otherSize(cur, next)) return false;
+  const steps = TableOps.asSteps(cur, next, at), mid = steps && tableStruct(cur, steps.struct);
+  if (mid && steps.patch) tablePatch(mid, steps.patch);
+  return !!mid;
+}
+
 export function tableStruct(t, st) {
   const n = TableOps.applyStruct(t, st);
   if (!n) return null;
+  if (tx) (tx.structs = tx.structs || new Map()).set(t.id, st.at);
   setEl(n, false);
   app.sync.texts.moveCell(t.id, (r, c) => TableOps.mapCell({ op: 'tstruct', ...st }, r, c));
   app.emit('tablemoved', { op: 'tstruct', id: t.id, ...st });
@@ -1573,6 +1583,11 @@ export function applyRemoteStructs(op, next, overtaken) {
  *  sein kann: Die Antwort auf eine eigene Änderung überholt den Live-Stream manchmal. */
 export function followStruct(op, seq) {
   for (const st of app.sync.structBeside(op, seq)) followOne({ op: 'tstruct', id: op.id, ...st });
+}
+
+/** Der Server hat einen eigenen Umbau nicht übernommen: Was mit ihm umgezogen ist, zieht zurück */
+export function followBack(id, structs) {
+  for (const st of structs) followOne({ op: 'tstruct', id, ...st });
 }
 
 function followOne(op) {
