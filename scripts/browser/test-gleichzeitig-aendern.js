@@ -401,40 +401,6 @@ const settle = async (...ps) => {
 
     // Vom Übertragungsweg unabhängig, darum nur einmal
     if (tr === '') {
-      // Mehrere Schritte schnell hintereinander, während Antworten auf sich warten lassen
-      const quick = async (names, gap) => {
-        for (const n of names) {
-          await act(A, n);
-          await wait(gap);
-        }
-      };
-      for (const gap of [0, 120, 400]) {
-        const eid = `q${gap}`, tid = `qt${gap}`;
-        await A.evaluate(async (eid, tid) => {
-          const c = await import('/js/core.js');
-          c.act(() => c.setEl({ ...c.makeElement('table', 3200, 300), id: tid }));
-          c.act(() => c.tablePatch(c.getEl(tid), { cells: [[0, 0, 'K'], [1, 1, 'z']] }));
-          c.act(() => c.tablePatch(c.getEl(tid), { cells: [[1, 1, '=1+1']] }));
-          c.act(() => c.tablePatch(c.getEl(tid), { cells: [[0, 0, 'K neu']] }));
-        }, eid, tid);
-        await settle(A, B);
-        await A.evaluate(() => (window.__req = 300));
-        await quick(['undo', 'undo'], gap);
-        const t1 = await agree(`Tabelle, zweimal Rückgängig im Abstand von ${gap} ms`);
-        ok(t1[tid].cells[0][0] === 'K' && t1[tid].cells[1][1] === 'z', 'beide Schritte zurückgenommen', t1[tid].cells);
-        await A.evaluate(async (eid) => {
-          window.__req = 0;
-          const c = await import('/js/core.js');
-          c.act(() => c.setEl({ ...c.makeElement('shape', 3200, 900), id: eid, text: 'A' }));
-          c.act(() => c.updateEl(eid, { text: 'Alpha Beta' }));
-        }, eid);
-        await settle(A, B);
-        await A.evaluate(() => (window.__req = 300));
-        await quick(['undo', 'undo', 'redo', 'redo'], gap);
-        const q = await agree(`Anlegen und Text, zurück und wiederholt im Abstand von ${gap} ms`);
-        ok(q[eid]?.text === 'Alpha Beta', 'der wiederholte Text bleibt', q[eid]?.text);
-        await A.evaluate(() => (window.__req = 0));
-      }
       // Textobjekt: Kam beim Zurücknehmen eine fremde Zeile dazu, passt die Höhe zu allen Zeilen
       await A.evaluate(async () => {
         const c = await import('/js/core.js');

@@ -25,7 +25,7 @@ async function desk() {
   const said = [], offered = [], pending = [];
   const T = (s, ...v) => (Array.isArray(s) ? s.reduce((a, part, i) => a + part + (v[i] ?? ''), '') : s);
   const sent = [], texts = new TextSessions((o) => sent.push(o), () => 1);
-  const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert: (el) => sent.push({ op: 'upsert', el }), remove() {}, texts, op() {}, tableSeq: () => 0, pendingOps: () => pending }, emit() {}, viewOnly: false, editing: null };
+  const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert: (el) => sent.push({ op: 'upsert', el }), remove() {}, texts, textSettled: () => app.settled !== false, op() {}, tableSeq: () => 0, pendingOps: () => pending }, emit() {}, viewOnly: false, editing: null };
   const editor = { value: '', style: {}, blur() {} };
   const none = () => {}, same = (x) => x;
   const core = require('./limit-cases').fromCore([
@@ -393,15 +393,16 @@ async function history() {
   d.act(() => d.updateEl('a', { text: 'kurz' }));
   d.undo();
   check(d.get('a').text.length === 100001 && !d.texts.of('a').length, 'zu langer Text kommt im Ganzen zurück');
-  // Schnell hintereinander, ehe der Server antwortet: Der letzte Stand gilt, auch wenn das Anlegen dazugehört
+  // Eine eigene ganze Änderung ist noch offen: Auch die nächste geht im Ganzen, und keine Sitzung mit altem Stand bleibt zurück
   d = await desk();
-  d.act(() => d.setEl({ id: 'a', type: 'shape', text: 'A' }));
+  d.put({ id: 'a', type: 'shape', text: 'A' });
   d.act(() => d.updateEl('a', { text: 'Alpha Beta' }));
   d.undo();
-  d.undo();
+  check(d.texts.of('a').length === 1, 'als Schritt zurückgenommen');
+  d.app.settled = false;
+  d.sent.length = 0;
   d.redo();
-  d.redo();
-  check(d.get('a').text === 'Alpha Beta' && d.texts.of('a').every((s) => s.server === 'A' && s.value === 'Alpha Beta'), 'Anlegen und Text wiederholt: ' + JSON.stringify(d.texts.of('a').map((s) => [s.server, s.value])));
+  check(!d.texts.of('a').length && d.sent.some((o) => o.op === 'upsert' && o.el.text === 'Alpha Beta'), 'danach im Ganzen wiederholt: ' + JSON.stringify(d.sent));
   // Der zweite Schritt an einer Tabelle lässt den ersten in einer anderen Zelle stehen
   d = await desk();
   d.put({ id: 't', type: 'table', rows: 1, cols: 2, cells: [['K', 'b']] });

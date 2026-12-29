@@ -1,7 +1,7 @@
 // Echtzeit-Synchronisation: Server-Sent Events (Empfang) + gebündelte POSTs (Senden)
 import { T } from './i18n.js';
 import { noteIdle, personHeader, uid } from './util.js';
-import { TextSessions } from './text-sync.js';
+import { TextSessions, textKey } from './text-sync.js';
 import { Reconciler, enqueue, enqueueDelete, supersede, supersedeParts, stamped, wasRetried, markRetried, tracked, idOf } from './merge.js';
 
 // Hat sich gezeigt, dass Server-Sent Events hier nicht durchkommen (z. B. Pufferung durch einen Forward-Proxy),
@@ -546,6 +546,17 @@ export class Sync {
     this.before(id);
     enqueueDelete(this.queue, id);
     this.schedule();
+  }
+
+  /**
+   * Darf eine Textänderung als Eingabeschritt hinausgehen? Nur, wenn der Server den angezeigten Text bis auf die Schritte einer laufenden Sitzung schon
+   * kennt. Ist noch eine eigene Änderung offen, die den Text als Ganzes setzt, bezögen sich die Schritte auf einen Stand, den es dort noch nicht gibt.
+   */
+  textSettled(target) {
+    const whole = (o) => o.op !== 'patch' || [...Object.keys(o.set), ...o.unset].some((k) => k === 'type' || k === 'runs' || k === 'cells' || k === target.field);
+    if (this.openOps(target.id).some(whole)) return false;
+    if (this.texts.map.has(textKey(target))) return true;
+    return ![...this.sending.flat(), ...this.unsent()].some((o) => (o.op === 'ttext' && textKey(o) === textKey(target)) || (o.op === 'cardText' && o.id === target.id));
   }
 
   // Offene eigene Operationen an einem Element, älteste zuerst

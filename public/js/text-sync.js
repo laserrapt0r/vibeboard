@@ -41,7 +41,7 @@ export function worthKeeping(lost, value, server, max) {
 
 export class TextSession {
   constructor(target, text, seq, send, runs = []) {
-    Object.assign(this, { target, server: String(text ?? ''), serverRuns: runs || [], seq, send, flying: null, buffer: [], fmt: [], attached: false, listener: null, asked: 0, fresh: false, typed: false });
+    Object.assign(this, { target, server: String(text ?? ''), serverRuns: runs || [], seq, send, flying: null, buffer: [], fmt: [], attached: false, listener: null, asked: 0, fresh: false, typed: false, req: newId() });
   }
 
   get value() {
@@ -115,7 +115,7 @@ export class TextSession {
     this.asked = now;
     this.fresh = this.fresh || fresh;
     if (this.flying) this.flying.at = now;
-    this.send({ op: 'tsync', id, ...(cell ? { cell } : { field }), base: this.seq, ...(this.flying ? { opId: this.flying.opId } : {}) });
+    this.send({ op: 'tsync', id, ...(cell ? { cell } : { field }), base: this.seq, req: this.req, ...(this.flying ? { opId: this.flying.opId } : {}) });
   }
 
   /** Antwort bleibt aus (verlorene Bestätigung, abgelehnt): nachfragen. */
@@ -389,7 +389,8 @@ export class TextSessions {
   // Liefert das Ziel, damit das Element den neuen Stand zeigen kann
   onSync(msg) {
     const s = this.map.get(msg.key);
-    if (!s) return null;
+    // Antwort an eine frühere Sitzung desselben Textes, etwa vor dem Löschen und Zurückholen des Elements
+    if (!s || (msg.req !== undefined && msg.req !== s.req && msg.req !== s.flying?.opId)) return null;
     if (msg.gone) this.map.delete(msg.key);
     else s.sync(msg);
     this.sweep();
