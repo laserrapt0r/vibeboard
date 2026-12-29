@@ -1543,7 +1543,7 @@ export function tableStruct(t, st) {
   setEl(n, false);
   app.sync.texts.moveCell(t.id, (r, c) => TableOps.mapCell({ op: 'tstruct', ...st }, r, c));
   app.emit('tablemoved', { op: 'tstruct', id: t.id, ...st });
-  if (!app.viewOnly) app.sync.op({ op: 'tstruct', id: t.id, ...st, opId: uid(), prev: t });
+  if (!app.viewOnly) app.sync.op({ op: 'tstruct', id: t.id, ...st, opId: uid(), prev: t, sb: app.sync.tableSeq(t.id) });
   return n;
 }
 
@@ -1555,7 +1555,6 @@ export function applyRemoteTableOp(op, own = false, overtaken = false) {
   if (op.op === 'tstruct') {
     const n = TableOps.applyStruct(t, op);
     if (!n) return;
-    followStruct(op, own);
     if (!own) followSteps(op, overtaken);
     applyRemoteOp({ op: 'upsert', el: n, followed: true });
   } else applyRemoteOp({ op: 'upsert', el: TableOps.applyPatch(t, op) });
@@ -1572,7 +1571,11 @@ export function applyRemoteStructs(op, next, overtaken) {
 
 /** Bearbeitete Zelle, Zellauswahl und Cursor wandern mit einer Strukturänderung mit. Eigens, weil der Stand selbst schon da
  *  sein kann: Die Antwort auf eine eigene Änderung überholt den Live-Stream manchmal. */
-export function followStruct(op, own = false) {
+export function followStruct(op, seq) {
+  for (const st of app.sync.structBeside(op, seq)) followOne({ op: 'tstruct', id: op.id, ...st });
+}
+
+function followOne(op) {
   app.sync.texts.moveCell(op.id, (r, c) => TableOps.mapCell(op, r, c));
   app.emit('tablemoved', op);
   const ed = app.editing;
@@ -1586,7 +1589,7 @@ export function followStruct(op, own = false) {
     const a = TableOps.mapCell(op, cs.r0, cs.c0), b = TableOps.mapCell(op, cs.r1, cs.c1);
     app.cellSel = a && b ? { id: cs.id, r0: a[0], c0: a[1], r1: b[0], c1: b[1] } : shrunk(op, cs);
     // Nichts davon übrig: Bliebe die Tabelle gewählt, träfe die nächste Taste oder ein offenes Menü sie als Ganzes
-    if (!app.cellSel && !own) cellsGone(op.id);
+    if (!app.cellSel) cellsGone(op.id);
     app.emit('selection');
   }
 }

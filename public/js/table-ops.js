@@ -396,7 +396,62 @@
     return out;
   }
 
-  const api = { size, cellText, formulaChars, work, CHARS_PER_CELL, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
+  /*
+   * Gleichzeitige Umbauten. Ein Umbau als Linien: eingefügt { axis, at, count } oder gelöscht { axis, gone: [Nummern] }. So bleibt auch eine
+   * Löschung richtig, in deren Mitte jemand etwas eingefügt hat.
+   */
+  const MAX_LINES = 250;
+  function lines(s) {
+    const axis = String(s.action).endsWith('Rows') ? 0 : 1, at = Math.max(0, s.at | 0), count = Math.min(MAX_LINES, Math.max(1, s.count | 0 || 1));
+    return String(s.action).startsWith('delete') ? { axis, gone: Array.from({ length: count }, (_, i) => at + i) } : { axis, at, count };
+  }
+
+  const before = (gone, n) => gone.reduce((k, x) => k + (x < n ? 1 : 0), 0);
+
+  // x für den Stand nach y, y gilt zuerst. ahead: Fügen beide an derselben Stelle ein, steht x vor y
+  function past(x, y, ahead) {
+    if (x.axis !== y.axis) return x;
+    if (!x.gone) {
+      if (y.gone) return { ...x, at: x.at - before(y.gone, x.at) };
+      return x.at < y.at || (ahead && x.at === y.at) ? x : { ...x, at: x.at + y.count };
+    }
+    if (!y.gone) return { ...x, gone: x.gone.map((n) => (n >= y.at ? n + y.count : n)) };
+    return { ...x, gone: x.gone.filter((n) => !y.gone.includes(n)).map((n) => n - before(y.gone, n)) };
+  }
+
+  /** Zwei Umbauten desselben Standes: jeder so, wie er nach dem anderen lautet. first kam auf dem Server zuerst an. */
+  const cross = (first, own) => [past(first, own, true), past(own, first, false)];
+
+  /** Zurück in Umbauten für applyStruct, nacheinander auszuführen; leer, wenn nichts zu tun bleibt */
+  function structs({ axis, gone, at, count }) {
+    const what = axis ? 'Cols' : 'Rows';
+    if (!gone) return [{ action: `insert${what}`, at, count }];
+    const out = [];
+    for (const n of gone) {
+      if (out[0] && n === out[0].at + out[0].count) out[0].count++;
+      else out.unshift({ action: `delete${what}`, at: n, count: 1 }); // von hinten, damit die vorderen Nummern stimmen
+    }
+    return out;
+  }
+
+  /**
+   * Umbauten anderer, die der Absender noch nicht kennt, so wie sie aus seiner Sicht lauten: Seine eigenen, schon ausgeführten hat er berücksichtigt.
+   * log: [{ seq, action, at, count, by, sent }], sent: wie der Absender den Umbau schickte und bis wohin er da Bescheid wusste (sb)
+   */
+  function unknownTo(log, by, sb) {
+    let open = [];
+    for (const e of log) {
+      if (e.by !== by) open.push({ seq: e.seq, s: lines(e) });
+      else {
+        let own = lines(e.sent || e);
+        open = open.filter((f) => f.seq > (e.sent?.sb ?? e.seq));
+        for (const f of open) [f.s, own] = cross(f.s, own);
+      }
+    }
+    return open.filter((f) => f.seq > sb).map((f) => f.s);
+  }
+
+  const api = { lines, cross, structs, unknownTo, size, cellText, formulaChars, work, CHARS_PER_CELL, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

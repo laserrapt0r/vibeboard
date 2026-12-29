@@ -292,6 +292,7 @@
   - Geändert in 4.55.2: Auch Titel, die der Server ändert (etwa der Ticketabgleich), gehen als Eingabeschritt in den gemeinsamen Text ein.
   - Geändert in 4.55.5: Wird ein Element beim Tippen gelöscht, verborgen oder gesperrt oder lehnt der Server die Eingabe ab, zeigt ein Dialog Eingaben ab 41 Zeichen zum Kopieren. Das gilt auch für Zellen, deren Zeile oder Spalte jemand löscht. Die Dialoge für Rückseite, Zustimmungsskala und Tabellenspalte bleiben mit der Eingabe offen und nennen den Grund, wenn das Element inzwischen fehlt oder gesperrt ist.
   - Geändert in 4.67.0: Auch Rückgängig, Wiederholen und der Kartendialog senden Eingabeschritte statt des ganzen Textes, die Beschreibung von Karten eingeschlossen. Ersetzt ein Programm einen Text, behalten formatierte Wörter zwischen den geänderten Stellen ihre Formatierung.
+  - Geändert in 4.68.0: Wer Zeilen oder Spalten einfügt oder löscht und dazwischen schnell in Zellen schreibt, sieht den eigenen Text weiterhin, und wiederholte Eingaben zählen auch nach dem Umzug einer Zelle nur einmal. Ändern zwei Personen zugleich Zeilen oder Spalten, trifft jede Änderung die gemeinte Zeile oder Spalte. Hat inzwischen jemand etwas in die Mitte einer Löschung eingefügt oder dieselbe Zeile schon gelöscht, bleibt die Tabelle, wie sie ist.
 
 ### REQ-COLLAB-021 Board-Chat
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

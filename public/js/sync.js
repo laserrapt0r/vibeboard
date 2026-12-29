@@ -130,6 +130,7 @@ export class Sync {
     this.transport = null;
     this.streamSeq = 0;
     this.structSeen = new Map();
+    this.ownStructs = new Map(); // Tabelle -> eigene Umbauten { op, s, seq }, solange noch ältere Umbauten anderer eintreffen können
     this.texts = new TextSessions((o) => this.op(o), () => this.streamSeq, () => this.connected);
     this.pollLoop = 0;
     // Speicherstand des Servers (siehe lib/boards.js): eigene Änderungen gelten als gespeichert,
@@ -602,6 +603,31 @@ export class Sync {
     return Math.max(this.streamSeq, this.structSeen.get(id) || 0);
   }
 
+  keepStruct(op) {
+    this.ownStructs.set(op.id, [...(this.ownStructs.get(op.id) || []), { op, s: globalThis.TableOps.lines(op) }]);
+  }
+
+  /**
+   * Umbau einer anderen Person, wie er hier lautet: Hinter ihm liegen eigene, die der Server noch nicht hat oder erst danach bekam. Sie zählen ab jetzt
+   * auch selbst von dem neuen Stand aus.
+   */
+  structBeside(op, seq) {
+    // Schon über eine Antwort bekannt, die den Live-Stream überholt hat
+    if (seq <= (this.structSeen.get(op.id) || 0)) return [];
+    const list = (this.ownStructs.get(op.id) || []).filter((e) => (e.seq === undefined ? !op.known?.includes(e.op.opId) : e.seq > seq));
+    if (list.length) this.ownStructs.set(op.id, list);
+    else this.ownStructs.delete(op.id);
+    const Table = globalThis.TableOps;
+    let s = Table.lines(op);
+    for (const e of list) {
+      [s, e.s] = Table.cross(s, e.s);
+      const runs = Table.structs(e.s);
+      // Sonst weist der Server den Umbau zurück und schickt den gültigen Stand
+      if (runs.length === 1) Object.assign(e.op, { at: runs[0].at, count: runs[0].count, sb: seq });
+    }
+    return Table.structs(s);
+  }
+
   incomingPartial(op, seq) {
     return this.merge.partial(op, seq);
   }
@@ -616,8 +642,11 @@ export class Sync {
   // Nach dem Wiederverbinden: offene Änderungen liegen jetzt auf dem vollständigen Stand des Servers auf
   rebase(seq, current) {
     this.merge.reset();
+    this.ownStructs.clear();
+    this.structSeen.clear();
     for (const op of [...this.sending.flat(), ...this.unsent()]) {
       if (tracked(op)) this.merge.rebase(idOf(op), current(idOf(op)), seq);
+      if (op.op === 'tstruct') this.keepStruct(op);
     }
   }
 
@@ -654,6 +683,7 @@ export class Sync {
     }
     // Kennung des Beitrags: Kommt er zweimal an, entsteht trotzdem nur einer
     if (o.op === 'comment' && o.action === 'add' && !o.key) o.key = uid();
+    if (o.op === 'tstruct') this.keepStruct(o);
     this.extra.push(stamped(o));
     this.schedule();
   }
@@ -786,6 +816,12 @@ export class Sync {
         // Ab hier gilt die Reihenfolge des Servers
         this.sending = this.sending.filter((x) => x !== ops);
         const refused = new Set((res.rejected || []).map((x) => x.id));
+        for (const o of ops) {
+          if (o.op !== 'tstruct') continue;
+          const own = this.ownStructs.get(o.id) || [], e = own.find((x) => x.op === o);
+          if (e && r.ok && !refused.has(o.id)) e.seq = res.seq;
+          else this.ownStructs.set(o.id, own.filter((x) => x !== e));
+        }
         if (r.ok) {
           const taken = ops.filter((o) => !tracked(o) || !refused.has(idOf(o)));
           this.merge.acked(taken, res.seq);
@@ -807,7 +843,9 @@ export class Sync {
         for (const op of res.revert || []) {
           authoritative(op);
           // Ganzer Stand einer Tabelle: Ihre Struktur ist bekannt, auch wenn der Live-Stream noch nachkommt
-          if (op.op === 'upsert' && op.el.type === 'table') this.structSeen.set(op.el.id, res.seq);
+          if (op.op !== 'upsert' || op.el.type !== 'table') continue;
+          for (const { seq, ...st } of op.missed || []) if (seq > this.streamSeq) this.emit('struct', { op: { id: op.el.id, ...st }, seq });
+          this.structSeen.set(op.el.id, res.seq);
         }
         if (res.marks && res.marks.length) this.emit('marks', res.marks);
         // Zurückgenommenes auch dann anzeigen, wenn es einen Abgleich-Eintrag hat (z. B. mitgewanderte Kommentare)

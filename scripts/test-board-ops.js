@@ -618,6 +618,68 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual([t.rows, t.cells.length, t.cells.at(-1)[0]], [190, 190, 'z229'], 'Zeilen rücken nach');
   }
 
+  /* ---- Tabelle: gleichzeitige Umbauten und Eingaben treffen die gemeinten Zeilen ---- */
+  {
+    const TableOps = require('../public/js/table-ops.js');
+    const fresh = (rows = ['a', 'b', 'c', 'd']) => {
+      const b = board([{ id: 't', type: 'table', x: 0, y: 0, w: 100, h: 90, rows: rows.length, cols: 1, cells: rows.map((r) => [r]), z: 1 }]);
+      return { b, one: person(b, 2, 'editor'), two: person(b, 3, 'editor'), rows: () => b.elements.get('t').cells.map((r) => r[0]).join('|') };
+    };
+    const change = (action, at, count, sb, opId) => ({ op: 'tstruct', id: 't', action, at, count, sb, opId });
+    {
+      const { b, one, two, rows } = fresh(), sb = b.opSeq;
+      send(b, one, change('insertRows', 0, 1, sb, 'e1'));
+      const r = send(b, two, change('deleteRows', 1, 1, sb, 'z1'));
+      assert.strictEqual(rows(), '|a|c|d', 'gelöscht wird die gemeinte Zeile, nicht die an ihre Stelle gerückte');
+      assert.deepStrictEqual([r.revert[0].el.cells.length, r.revert[0].missed.map((s) => [s.action, s.at])], [4, [['insertRows', 0]]], 'die Antwort nennt den fremden Umbau');
+      assert.ok(one.res.got.at(-1).at === 2 && one.res.got.at(-1).known.includes('e1'), 'andere erfahren die wirkliche Stelle');
+    }
+    {
+      const { b, one, two, rows } = fresh(), sb = b.opSeq;
+      send(b, one, change('insertRows', 2, 1, sb, 'e1'));
+      send(b, two, change('deleteRows', 1, 2, sb, 'z1'));
+      assert.strictEqual(rows(), 'a|b||c|d', 'mitten darin steht Neues: nichts gelöscht');
+      send(b, one, change('deleteRows', 0, 1, b.opSeq, 'e2'));
+      send(b, two, change('deleteRows', 0, 1, sb, 'z2'));
+      assert.strictEqual(rows(), 'b||c|d', 'schon gelöscht: nicht noch die nächste Zeile');
+      send(b, one, change('deleteRows', 0, 1, undefined, 'e3'));
+      assert.strictEqual(rows(), '|c|d', 'ohne Angabe zum Stand wie bisher');
+    }
+    {
+      // Eigener Umbau und danach eine Zelle, dazwischen kam ein fremder
+      const { b, one, two, rows } = fresh(), sb = b.opSeq;
+      send(b, one, change('insertRows', 1, 1, sb, 'e1'));
+      send(b, two, change('insertRows', 0, 1, sb, 'z1'), { op: 'tpatch', id: 't', cells: [[1, 0, 'A']], sb, opId: 'z2' });
+      assert.strictEqual(rows(), '|A||b|c|d');
+    }
+    {
+      const { b, one, two, rows } = fresh();
+      const type = (who, base, i, opId, r = 0) => ({ op: 'ttext', id: 't', cell: [r, 0], ops: [{ p: 0, i }], base, opId });
+      const r = send(b, one, type(one, b.opSeq, 'X', 'k1'), change('insertRows', 0, 1, b.opSeq, 'e1'));
+      assert.deepStrictEqual([rows(), r.revert?.[0].el.cells[1][0]], ['|Xa|b|c|d', 'Xa'], 'Eingabe und Umbau in einem Paket: Auch der Absender erfährt den Stand');
+      send(b, one, type(one, b.opSeq, 'X', 'k1', 1));
+      assert.strictEqual(rows(), '|Xa|b|c|d', 'dieselbe Eingabe zählt auch nach dem Umzug nur einmal');
+      send(b, two, { op: 'tpatch', id: 't', cells: [[1, 0, 'ganz neu']], sb: b.opSeq, opId: 'z1' });
+      assert.strictEqual(rows(), '|ganz neu|b|c|d');
+    }
+    // Zwei Umbauten desselben Standes führen in jeder Reihenfolge zur selben Tabelle
+    let seed = 7;
+    const rnd = (k) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8) % k;
+    const some = () => {
+      const count = 1 + rnd(3), del = rnd(2);
+      return { action: (del ? 'delete' : 'insert') + (rnd(4) ? 'Rows' : 'Cols'), at: rnd(del ? 6 - count : 6), count };
+    };
+    const play = (g, list, mark) => list.reduce((at, s) => {
+      const out = at.map((l) => l.slice()), line = out[s.action.endsWith('Rows') ? 0 : 1];
+      line.splice(s.at, ...(s.action.startsWith('delete') ? [s.count] : [0, ...Array(s.count).fill(mark)]));
+      return out;
+    }, g);
+    for (let i = 0; i < 20000; i++) {
+      const f = some(), s = some(), [f2, s2] = TableOps.cross(TableOps.lines(f), TableOps.lines(s)), start = [[0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5]];
+      assert.deepStrictEqual(play(play(start, [f], 'f'), TableOps.structs(s2), 's'), play(play(start, [s], 's'), TableOps.structs(f2), 'f'), JSON.stringify([f, s]));
+    }
+  }
+
   /* ---- Einbettung: nur Sichtbares einer Tabelle, nur geprüfte Adressen und Bilder ---- */
   {
     const embeds = require('../lib/embeds');
@@ -3255,12 +3317,17 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const { TextLog, docKey } = require('../lib/text-log');
       const log = new TextLog(5), of = (id, cell) => (cell ? docKey(id, null, cell) : docKey(id, 'text'));
       log.drop('x', 10);
-      log.drop('t', 11, true);
+      log.moveCells('t', 11, () => null);
       assert.deepStrictEqual([['a'], ['x'], ['t', [0, 0]], ['t'], ['a', [0, 0]]].map((k) => log.known(of(...k), 7)), [true, false, false, true, true]);
       log.add(of('x'), [{ p: 0, i: 'neu' }], 12);
       assert.ok(!log.known(of('x'), 9) && log.known(of('x'), 10) && log.known(of('t', [0, 0]), 11));
       for (let i = 0; i < 2100; i++) log.drop(`g${i}`, 20 + i);
       assert.ok(log.gone.size === 2000 && !log.known(of('a'), 7) && log.known(of('a'), 1000), 'begrenzt, und nur sehr alte Stände entfallen');
+      // Umgezogene Zellen: Der alte Stand gilt nicht mehr, aber was schon ausgeführt ist, bleibt bekannt
+      log.add(of('t', [0, 0]), [{ p: 0, i: 'x' }], 3000, 'k1', '1');
+      log.add(of('t', [1, 0]), [{ p: 0, i: 'y' }], 3001, 'k2', '1');
+      log.moveCells('t', 3002, (r, c) => (r ? [r + 1, c] : null));
+      assert.deepStrictEqual([log.seen(of('t', [2, 0]), 'k2', '1'), log.seen(of('t', [1, 0]), 'k2', '1'), log.seen(of('t', [0, 0]), 'k1', '1'), log.known(of('t', [2, 0]), 3001), log.known(of('t', [2, 0]), 3002)], [true, false, false, false, true]);
     }
     const T = require('../public/js/text-ops.js');
     for (const [from, to, title, want] of [

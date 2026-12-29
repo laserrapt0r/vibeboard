@@ -1632,6 +1632,7 @@ export function initCollab() {
   };
   s.on('apply', (ops) => ops.forEach(show));
   // Antwort auf eine Nachfrage zum gemeinsamen Tippen: Das Element zeigt den Stand des Servers plus Offenes
+  s.on('struct', ({ op, seq }) => followStruct(op, seq));
   s.on('textchange', ({ target, text, runs }) => {
     const el = getEl(target.id);
     if (!el) return;
@@ -1642,6 +1643,9 @@ export function initCollab() {
   });
   s.on('ops', (msg) => {
     for (const op of msg.ops) {
+      // Zuerst ziehen Editor, Auswahl und offene Eingaben um, auch wenn der Stand selbst schon da ist (Antwort kam zuerst): Alles Weitere meint die neuen Stellen
+      if (op.op === 'tstruct') followStruct(op, msg.seq);
+      else if (op.op === 'upsert') for (const st of op.structs || []) followStruct({ id: op.el.id, ...st }, msg.seq);
       if (op.op === 'upsert' || op.op === 'delete' || op.op === 'tpatch') app.sync.texts.incoming(op, msg.seq);
       // Wer selbst im Text schreibt, rechnet das über die eigene Sitzung; sonst die Schritte des Servers
       for (const e of op.edits || []) {
@@ -1662,11 +1666,7 @@ export function initCollab() {
         if (next) show(next);
         if (!next || (op.msgs && next.el?.thread?.length < op.n)) app.sync.refresh(); // Es fehlt etwas
       } else if (op.op === 'tpatch' || op.op === 'tstruct') {
-        if (!app.sync.incomingPartial(op, msg.seq)) {
-          // Der Stand ist schon da (Antwort kam zuerst), Editor und Auswahl aber noch nicht umgezogen
-          if (op.op === 'tstruct') followStruct(op);
-          continue;
-        }
+        if (!app.sync.incomingPartial(op, msg.seq)) continue;
         applyRemoteTableOp(op, false, app.sync.merge.structAfter(op.id, msg.seq));
         const next = app.sync.merge.has(op.id) && app.sync.resolved(op.id);
         if (next) show(next);
