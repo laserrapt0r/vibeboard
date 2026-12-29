@@ -2981,7 +2981,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const STATE = { rename: ['name'], timer: ['timer'], voting: ['voting'], privateMode: ['active', 'anonymous'], estimation: ['action', 'elId', 'deck', 'queue'], moderation: ['active', 'addFacilitator', 'removeFacilitator', 'editLock'],
         retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index', 'from'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
         startView: ['startView'], background: ['background'], cardFields: ['action', 'id', 'name', 'item', 'field'], layers: ['action', 'id', 'name', 'item'], commentLabels: ['action', 'id', 'name'], breakout: ['action', 'groups', 'minutes'], spotlight: ['spotlight'],
-        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'], cardText: ['id', 'from', 'known', 'to', 'opId'] };
+        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'], cardText: ['id', 'from', 'to', 'opId'] };
       const good = { action: 'start', elId: 'k', id: 't', topics: [{ id: 'k' }], names: ['A', 'B'], kind: 'custom', options: ['A', 'B'], active: true, field: 'text', opId: 'o', base: 1, cells: [[0, 0, 'x']] };
       for (const [op, keys] of Object.entries(STATE)) {
         for (const k of keys) {
@@ -3202,26 +3202,39 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
   {
     const b = board([card('k', { title: 'Einkauf' }), card('zu', { title: 'fest', modLock: true }), { id: 'n', type: 'sticky', x: 0, y: 0, w: 10, h: 10, z: 1, text: 'Notiz' }]);
     const one = person(b, 2, 'editor'), two = person(b, 3, 'editor'), guest = person(b, 4, 'contributor'), k = () => b.elements.get('k');
-    const move = (who, id, from, to, opId, known = from) => send(b, who, { op: 'cardText', id, from, known, to, opId });
+    const move = (who, id, from, to, opId) => send(b, who, { op: 'cardText', id, from, to, opId });
     move(one, 'k', 'Einkauf', 'Einkauf AAAA', 'a');
     move(two, 'k', 'Einkauf', 'Einkauf BBBB\nZeile', 'b');
     move(one, 'k', 'Einkauf', 'Einkauf AAAA', 'a');
     const all = `${k().title}\n${k().description}`;
     assert.ok(['AAAA', 'BBBB', 'Zeile'].every((t) => all.split(t).length === 2), all);
-    // Beide bringen mit, was der Server schon kannte und der Karte fehlt: Es steht danach einmal da
-    const fresh = () => send(b, one, { op: 'patch', id: 'k', set: { title: 'Einkauf', description: '' } });
-    fresh();
-    move(one, 'k', 'Einkauf', 'Einkauf für alle B', 'g', 'Einkauf für alle');
-    move(two, 'k', 'Einkauf', 'Einkauf für alle heute V', 'h', 'Einkauf für alle heute');
-    assert.ok(k().title.length === 'Einkauf für alle heute B V'.length && ['für alle', 'heute', 'B', 'V'].every((t) => k().title.split(t).length === 2), k().title);
-    fresh();
-    move(two, 'k', 'Einkauf', 'Einkauf für alle heute V', 'i', 'Einkauf für alle heute');
-    move(one, 'k', 'Einkauf', 'Einkauf für alle B', 'j', 'Einkauf für alle');
-    assert.ok(['für alle', 'heute', 'B', 'V'].every((t) => k().title.split(t).length === 2), k().title);
-    fresh();
+    // Wer umwandelt, kannte die letzte Eingabe noch nicht: Der Server ergänzt sie aus der Notiz und sagt es auch der Person
+    const turn = (text, turned, title, description = '', how = 'patch') => {
+      send(b, two, { op: 'upsert', el: { id: 'w', type: 'sticky', x: 0, y: 0, w: 10, h: 10, z: 1, text } });
+      one.res.got = [];
+      const set = { type: 'card', title, description };
+      send(b, one, how === 'patch' ? { op: 'patch', id: 'w', set, unset: ['text'], turned } : { op: 'upsert', el: { id: 'w', x: 0, y: 0, w: 10, h: 10, z: 1, ...set }, turned });
+      const { title: t, description: d, turned: rest } = b.elements.get('w');
+      assert.strictEqual(rest, undefined);
+      return [t, d, one.res.got.some((o) => o.op === 'upsert' && o.el.id === 'w')];
+    };
+    for (const how of ['patch', 'upsert']) {
+      assert.deepStrictEqual(turn('Einkauf haben heute\nMilch', 'Einkauf', 'Einkauf', '', how), ['Einkauf haben heute', 'Milch', true], how);
+      assert.deepStrictEqual(turn('Einkauf heute', 'Einkauf', 'Einkauf', 'Schon ergänzt', how), ['Einkauf heute', 'Schon ergänzt', true], 'eigene Beschreibung bleibt');
+      assert.deepStrictEqual(turn('Einkauf', 'Einkauf', 'Einkauf neu', '', how), ['Einkauf neu', '', false], 'nichts Neues: wie gesendet');
+      assert.deepStrictEqual(turn('Einkauf heute', 'Einkauf', 'Einkauf heute', '', how), ['Einkauf heute', '', false], 'schon enthalten');
+    }
+    // Danach kommt bei beiden nur dazu, was der Server nicht kannte. Gleiche Anfänge und Enden bleiben ganz.
+    for (const [i, [x, y]] of [['heute', 'haben'], ['Milch', 'auch'], ['und Brot', 'und Butter']].entries()) {
+      turn('Einkauf für alle', 'Einkauf', 'Einkauf');
+      move(one, 'w', 'Einkauf für alle', `Einkauf für alle ${x}`, `x${i}`);
+      move(two, 'w', 'Einkauf für alle', `Einkauf für alle ${y}`, `y${i}`);
+      assert.strictEqual(b.elements.get('w').title, `Einkauf für alle ${y} ${x}`);
+    }
+    send(b, one, { op: 'patch', id: 'k', set: { title: 'Einkauf', description: '' } });
     move(one, 'k', 'Einkauf', 'Einkauf ' + 'x'.repeat(6000), 'l');
     assert.ok(k().title.length === 5000 && k().title.length + k().description.length === 6008, 'zu lange erste Zeile: Der Rest steht in der Beschreibung');
-    send(b, one, { op: 'patch', id: 'k', set: { title: { toString: 1 } } }, { op: 'cardText', id: 'k', from: '', known: '', to: 'x', opId: 'm' });
+    send(b, one, { op: 'patch', id: 'k', set: { title: { toString: 1 } } }, { op: 'cardText', id: 'k', from: '', to: 'x', opId: 'm' });
     const before = JSON.stringify([...b.elements]);
     for (const [who, id, from, why] of [[guest, 'k', 'Einkauf', 'nur eigene Notizen'], [one, 'zu', 'fest', 'gesperrt'], [one, 'n', 'Notiz', 'keine Karte'], [one, 'gibtesnicht', '', 'unbekannt']]) {
       move(who, id, from, `${from}!`, 'x' + id);

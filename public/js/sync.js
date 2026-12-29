@@ -516,14 +516,18 @@ export class Sync {
     this.connect();
   }
 
-  upsert(el, prev) {
+  // was: Text, aus dem diese Karte entstand, wie ihn der Server zuletzt kannte. Hat inzwischen jemand weitergeschrieben, ergänzt er es.
+  upsert(el, prev, was = prev?.text) {
     if (this.viewOnly && !this.notes) return;
+    const turned = el.type === 'card' && prev && prev.type !== 'card' && typeof was === 'string';
     // Der Text in Bearbeitung läuft über die Eingabeschritte, in diesem Weg zählt nur der Rest
     el = this.texts.mask(el);
     prev = this.texts.mask(prev);
     this.merge.touch(el.id, prev);
     this.before(el.id);
     if (enqueue(this.queue, el, prev)) this.schedule();
+    const op = turned && this.queue.get(el.id);
+    if (op) op.turned ??= was;
   }
 
   remove(id, prev) {

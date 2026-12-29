@@ -331,6 +331,12 @@ export class TextSessions {
     }
   }
 
+  /** Text des Elements, wie ihn der Server nach allem schon Gesendeten kennt */
+  sent(el) {
+    const s = this.of(el.id).find((x) => x.target.field === 'text' && !x.target.cell);
+    return s ? Ops().apply(s.server, s.flying ? s.flying.ops : []) : el.text ?? '';
+  }
+
   /** Sicht auf das Element, wie sie der Server kennt: Der getippte Text geht nur als Schritte zu ihm. */
   mask(el) {
     if (!el) return el;

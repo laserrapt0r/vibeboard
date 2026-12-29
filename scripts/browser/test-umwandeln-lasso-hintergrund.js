@@ -188,7 +188,8 @@ const login = async (p, login, password) => {
   await ev(A, async () => {
     const c = await import('/js/core.js');
     const { convertEl } = await import('/js/convert.js');
-    c.act(() => c.setEl(convertEl({ ...c.getEl('notiz2'), text: 'Zweite und mehr' }, 'card').el));
+    c.app.els.set('notiz2', { ...c.getEl('notiz2'), text: 'Zweite und mehr' });
+    c.act(() => c.setEl(convertEl(c.getEl('notiz2'), 'card').el));
   });
   const both = async (id, fn) => [await get(A, id), await get(B, id)].every(fn);
   ok(await until(() => both('notiz2', (e) => e.type === 'card' && e.title === 'Zweite und mehr heute' && !('text' in e))), 'die Eingabe steht in der Karte, bei beiden', [await get(A, 'notiz2'), await get(B, 'notiz2')]);
@@ -221,8 +222,8 @@ const login = async (p, login, password) => {
   // Zwei Eingaben ziehen gleichzeitig um: Beide bleiben
   const move = (p, extra) => ev(p, async (extra) => (await import('/js/core.js')).moveTyped('notiz2', { field: 'text', value: 'Einkauf wie immer' + extra, server: 'Einkauf wie immer' }), extra);
   for (const rest of ['', '\nZeile zwei']) for (let i = 0; i < 3; i++) {
-    await put(A, [{ ...(await get(A, 'notiz2')), title: 'Einkauf', description: '' }]);
-    await until(() => both('notiz2', (e) => e.title === 'Einkauf' && !e.description));
+    await put(A, [{ ...(await get(A, 'notiz2')), title: 'Einkauf wie immer', description: '' }]);
+    await until(() => both('notiz2', (e) => e.title === 'Einkauf wie immer' && !e.description));
     await Promise.all([move(A, `${rest} AAAA`), move(B, `${rest} BBBB`)]);
     const all4 = (e) => ['wie immer', 'AAAA', 'BBBB'].every((t) => `${e.title} ${e.description}`.split(t).length === 2);
     const kept = await until(() => both('notiz2', all4), 5000);

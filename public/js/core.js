@@ -916,12 +916,13 @@ export function setEl(el, send = true) {
   if (!prev && app.notesOpen) app.mine.add(el.id);
   app.els.set(el.id, el);
   // Selbst umgewandelt: Was noch unterwegs war, steckt schon in el
-  if (prev && prev.type !== el.type) app.sync.texts.leave(el);
+  const was = prev && prev.type !== el.type ? app.sync.texts.sent(prev) : undefined;
+  if (was !== undefined) app.sync.texts.leave(el);
   if (!prev || renderOrder(prev, el)) orderDirty = true;
   if (el.z > maxZ) maxZ = el.z;
   markDirty(el.id);
   if (!prev && el.type === 'frame' && el.order != null) fillFrameOrder(el.id);
-  if (send) app.sync.upsert(el, prev);
+  if (send) app.sync.upsert(el, prev, was);
 }
 
 export function updateEl(id, patch) {
@@ -1370,16 +1371,9 @@ export function moveTyped(id, { field, value, server }) {
     return toast(T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.'), 5000);
   }
   if (card) {
-    // Fehlt der Karte nur etwas vom eigenen Text, stammt sie von einem Stand vor der Eingabe. Steht anderes darin, hat inzwischen jemand
-    // an ihr geschrieben: Das bleibt, dazu kommt nur, was der Server noch nicht kannte.
-    const have = wholeText(el), [text, known] = [value, server].map((v) => wholeText({ type: 'card', ...cardParts(v) }));
-    const older = !TextOps.diff(have, text).some((o) => o.d);
-    const next = older ? text : server === value ? have : TextOps.merge3(server, value, have);
-    // Der Server führt zusammen: Gleichzeitig kann noch jemand in der Notiz geschrieben haben
-    if (next !== have) app.sync.op({ op: 'cardText', id, from: have, known: older ? known : have, to: next, opId: uid() });
-    const missing = typedInto(next, text);
-    if (missing.length > KEEP_MIN) offerLost(value, T('Jemand hat dieses Element gerade in eine Karte umgewandelt und daran geschrieben. Kopiere hier, was du behalten möchtest.'));
-    return toast(missing ? T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.') : T('Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.'), 5000);
+    // Was der Server schon kannte, hat er beim Umwandeln selbst in die Karte übernommen. Den Rest führt er mit dem zusammen, was jetzt darin steht.
+    if (value !== server) app.sync.op({ op: 'cardText', id, from: server, to: value, opId: uid() });
+    return toast(T('Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.'), 5000);
   }
   // Ein Frame nennt den ganzen Text. Umgekehrt kommt nur die offene Eingabe dazu, sonst gingen Zeilenumbrüche verloren.
   const next = to === 'title' ? frameTitle(value) : TextOps.merge3(server, value, el.text ?? '');

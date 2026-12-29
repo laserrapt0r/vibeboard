@@ -413,7 +413,7 @@
     - Die erste Zeile wird der Titel, der Rest die Beschreibung. Ist die erste Zeile länger als 100 Zeichen, steht ihr Ende in der Beschreibung. Kein Text entfällt. Zurück entsteht aus beidem wieder ein Text.
     - Die Rückfrage nennt, was die Karte nicht zeigt (Schriftformat, Links im Text, Überschrift, Drehung, Deckkraft, besondere Form, Rahmen, Rolle als Statusspalte), und umgekehrt, was nur Karten haben: Status, Zuständige, Termine, Priorität, Story Points, Ticket, „Blockiert durch“, Maßnahme und eigene Felder.
     - Entsteht die Karte in einer Statusspalte, bekommt sie deren Status.
-    - Schreibt gerade jemand anderes in der Notiz, steht die Eingabe danach in der Karte. Hat an der Karte inzwischen jemand geschrieben, bleibt das stehen, und was von der eigenen Eingabe fehlt, lässt sich kopieren. Schrieben mehrere gleichzeitig, führt der Server ihre Eingaben in der Karte zusammen. Ist der Dialog einer Karte offen, die jemand umwandelt, sagt er das und speichert nichts mehr.
+    - Schreibt gerade jemand anderes in der Notiz, steht die Eingabe danach in der Karte. Auch wenn mehrere gleichzeitig schreiben oder jemand die Karte schon ergänzt hat, führt der Server alles zusammen. Nichts entfällt. Ist der Dialog einer Karte offen, die jemand umwandelt, sagt er das und speichert nichts mehr.
     - Eine Karte, die umgewandelt wird, verlässt eine laufende Schätzrunde wie eine gelöschte. Karten werden nicht zu Frames.
 
 ### REQ-EDIT-034 Form in eine Linie einfügen
