@@ -107,6 +107,16 @@ module.exports = async function adminCases({ BASE, BODY, PUBLIC, PASSWORD, Perso
   // Wer noch den alten Text vor sich hat, blendet den neuen nicht mit aus
   await hide(owner, seen.mark);
   check((await mine(owner)).join() === 'MARKE-NEU', 'Ankündigungen: Ausblenden des alten Textes trifft den neuen');
+  // Gleichzeitig: Das Ausblenden wartet die laufende Änderung ab und trifft dann den neuen Text nicht mehr
+  const old = (await stranger.json('GET', '/api/announcements')).items[0];
+  let hiding;
+  await db.tx(async (c) => {
+    await c.query(`UPDATE announcements SET text = 'MARKE-GLEICHZEITIG' WHERE id = $1`, [id]);
+    hiding = hide(stranger, old.mark);
+    check(await until(async () => (await db.query(`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'INSERT INTO announcement_seen%'`)).rows.length > 0), 'Ankündigungen: Ausblenden wartet nicht auf die laufende Änderung');
+  });
+  await hiding;
+  check((await mine(stranger)).join() === 'MARKE-GLEICHZEITIG', 'Ankündigungen: gleichzeitiges Ausblenden trifft den neuen Text');
   // Entwurf, geplant, beendet
   const states = async () => (await admin.json('GET', A)).items.find((a) => a.id === id).state;
   await admin.json('PUT', `${A}/${id}`, { ...base, draft: true });
@@ -167,6 +177,17 @@ module.exports = async function adminCases({ BASE, BODY, PUBLIC, PASSWORD, Perso
   check(rule('all') && !rule('admins') && rule('admins', undefined, { ...user, role: 'admin' }) && rule('admins', 'local') && !rule('all', 'oidc') && !rule('all', 'ldap'), 'Zwei-Faktor-Pflicht: Regel ohne und mit Anmeldeart');
   await db.query(`INSERT INTO settings (key, value) VALUES ('auth', '{"localLogin": "admins"}') ON CONFLICT (key) DO UPDATE SET value = settings.value || EXCLUDED.value`);
   check(!(await rights.owing()).includes(late.uid), 'Zwei-Faktor-Pflicht: trennt Konten ohne lokale Anmeldung');
+  // Dasselbe am Token selbst: Der Server hält die Einstellungen im Speicher, darum hier mit eigener Antwort
+  const settings = require('../lib/settings'), real = settings.get, ask = async (localLogin) => {
+    settings.get = async () => ({ ...(await real()), security: { ...(await real()).security, requireMfaAll: true }, auth: { ...(await real()).auth, localLogin } });
+    try {
+      return await tokens.authenticate(keys.late).then((r) => String(r?.user.id), (e) => e.code || e.message);
+    } finally {
+      settings.get = real;
+    }
+  };
+  const asked = [await ask('admins'), await ask('all')];
+  check(asked[0] === late.uid && asked[1] === 'mfa_setup', `Zwei-Faktor-Pflicht: Token ohne lokale Anmeldung → ${asked}`);
   await db.query(`UPDATE settings SET value = value || '{"localLogin": "all"}' WHERE key = 'auth'`);
   check((await rights.owing()).includes(late.uid) && !(await rights.owing()).includes(outside.uid), 'Zwei-Faktor-Pflicht: Gegenprobe Betroffene');
   const page = async (p, path) => {

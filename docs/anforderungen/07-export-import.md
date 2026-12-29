@@ -120,6 +120,7 @@
   - Geändert in 4.55.2: Beim Anlegen von Boards und Elementen verhindert die Kopfzeile `Idempotency-Key` doppelte Einträge: Eine Wiederholung innerhalb von 24 Stunden liefert das schon Angelegte in seinem heutigen Stand (Kopfzeile `Idempotency-Replayed`) und prüft die Rechte neu. Inzwischen Gelöschtes entsteht nicht neu (404), derselbe Schlüssel mit anderem Inhalt wird abgelehnt (422). Gespeichert werden je Token höchstens 10.000 Schlüssel, nur als Hash und ohne Inhalte.
   - Geändert in 4.56.3: Eine Wiederholung mit `Idempotency-Key` antwortet auch bei eingeschränktem Kopieren mit 201 und dem angelegten Element, wie die erste Anfrage.
   - Geändert in 4.56.3: Startet der Server neu, hat auch diese Antwort die zugesagte Form (Code `restarting`, `Retry-After`). Zugleich Geändertes ergibt 409 statt 500. Elemente mit großen Bildern dürfen länger als 60 Sekunden brauchen, solange ein Mindesttempo ankommt. Die Beschreibung nennt alle Codes und Grenzen und sagt `link` und Farben nur so zu, wie der Server sie annimmt.
+  - Geändert in 4.67.0: `basedOn` nennt beim Ändern den Text, aus dem der neue entstand. Hat ihn inzwischen jemand geändert, führt der Server beides zusammen. Ohne die Angabe ersetzt der gesendete Text den bisherigen.
 
 ### REQ-IO-011 CSV-Export
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

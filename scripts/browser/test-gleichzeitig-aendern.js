@@ -348,6 +348,98 @@ const settle = async (...ps) => {
       ok(o2.s3?.color === '#555555', 'Ausfall, fremd gelöscht: Arbeit bleibt erhalten', o2.s3);
     }
 
+    // Rückgängig, während noch nicht angekommen ist, was die andere Person gerade dazuschrieb: Beides bleibt richtig
+    const hold = (p) => p.evaluate(async () => {
+      const { app } = await import('/js/core.js');
+      const real = app.sync.dispatch.bind(app.sync), kept = [];
+      app.sync.dispatch = (m) => void kept.push(m);
+      window.__release = () => {
+        app.sync.dispatch = real;
+        kept.forEach(real);
+      };
+    });
+    const release = (p) => p.evaluate(() => window.__release());
+    const act = (p, name, ...args) => p.evaluate(async (name, args) => {
+      const c = await import('/js/core.js');
+      if (name === 'undo' || name === 'redo') return c[name]();
+      if (name === 'cell') return void c.act(() => c.tablePatch(c.getEl(args[0]), { cells: [[0, 0, args[1]]] }));
+      if (name === 'type') return void c.act(() => c.stepText(args[0], args[1], (now) => globalThis.TextOps.diff(now, args[2])));
+      c.act(() => c.updateEl(...args));
+    }, name, args);
+    await A.evaluate(async () => {
+      const c = await import('/js/core.js');
+      const add = (id, type, more) => c.setEl({ ...c.makeElement(type, 2500, 300), ...more, id });
+      add('u1', 'sticky', { text: 'Einkauf' });
+      add('u2', 'card', { title: 'Einkauf', description: 'Milch' });
+      add('u3', 'frame', { title: 'Einkauf' });
+      add('u4', 'table', {});
+      c.tablePatch(c.getEl('u4'), { cells: [[0, 0, 'Einkauf']] });
+    });
+    await settle(A, B);
+    for (const [eid, target, own, both, back, again] of [
+      ['u1', { field: 'text' }, 'Einkauf neu', 'Einkauf neu heute', 'Einkauf heute', 'Einkauf heute neu'],
+      ['u2', { field: 'description' }, 'Milch neu', 'Milch neu heute', 'Milch heute', 'Milch heute neu'],
+      ['u3', { field: 'title' }, 'Einkauf neu', 'Einkauf neu heute', 'Einkauf heute', 'Einkauf heute neu'],
+      ['u4', { cell: [0, 0] }, 'Einkauf neu', 'Einkauf neu heute', 'Einkauf heute', 'Einkauf heute neu'],
+    ]) {
+      const value = (e) => (target.cell ? e[eid].cells[0][0] : e[eid][target.field]);
+      await (target.cell ? act(A, 'cell', eid, own) : act(A, 'update', eid, { [target.field]: own }));
+      await settle(A, B);
+      await hold(A);
+      await act(B, 'type', eid, target, both);
+      await settle(B);
+      await act(A, 'undo');
+      await wait(200);
+      ok(value(await els(A)) === own.replace(' neu', ''), `${eid}: Rückgängig wirkt sofort`, value(await els(A)));
+      await release(A);
+      const u = await agree(`${eid}: Rückgängig neben fremder Eingabe, gleicher Stand`);
+      ok(value(u) === back, `${eid}: fremde Eingabe bleibt beim Rückgängigmachen`, value(u));
+      await act(A, 'redo');
+      const v = await agree(`${eid}: Wiederholen`);
+      ok(value(v) === again, `${eid}: und beim Wiederholen`, value(v));
+    }
+
+    // Vom Übertragungsweg unabhängig, darum nur einmal
+    if (tr === '') {
+      // Textobjekt: Kam beim Zurücknehmen eine fremde Zeile dazu, passt die Höhe zu allen Zeilen
+      await A.evaluate(async () => {
+        const c = await import('/js/core.js');
+        c.setEl(c.autoHeight({ ...c.makeElement('text', 3200, 1200), id: 'th', text: 'eins' }));
+        c.act(() => c.updateEl('th', { text: 'eins\nzwei\ndrei' }));
+      });
+      await settle(A, B);
+      await hold(A);
+      await act(B, 'type', 'th', { field: 'text' }, 'eins\nzwei\ndrei\nvier');
+      await settle(B);
+      await act(A, 'undo');
+      await release(A);
+      const high = await agree('Textobjekt: Rückgängig neben fremder Zeile');
+      const fits = await A.evaluate(async () => {
+        const c = await import('/js/core.js'), el = c.getEl('th');
+        return c.autoHeight(el) === el;
+      });
+      ok(high.th.text === 'eins\nvier' && fits, 'Höhe passt zu beiden Zeilen', [high.th.text, high.th.h]);
+      // Karte mit eben beschriebener, bisher leerer Beschreibung wird Notiz: Titel und Beschreibung bleiben zwei Zeilen
+      await A.evaluate(async () => {
+        const c = await import('/js/core.js');
+        c.setEl({ ...c.makeElement('card', 3200, 1500), id: 'kb', title: 'Titel', description: '' });
+      });
+      await settle(A, B);
+      await hold(A);
+      await B.evaluate(async () => {
+        const c = await import('/js/core.js'), { title, description, ...rest } = c.getEl('kb');
+        c.act(() => c.setEl({ ...rest, type: 'sticky', text: title }));
+      });
+      await settle(B);
+      await A.evaluate(async () => {
+        const c = await import('/js/core.js');
+        c.act(() => c.writeEl('kb', { description: 'Beschreibung neu' }));
+      });
+      await release(A);
+      const kb = await agree('Karte wird Notiz, während jemand die Beschreibung schreibt');
+      ok(kb.kb.text === 'Titel\nBeschreibung neu', 'Beschreibung beginnt eine neue Zeile', kb.kb.text);
+    }
+
     // Felder leeren (Prüfbefund): erreicht Server und andere
     await set(A, 's1', { link: 'https://example.org', priority: 'high' });
     await settle(A, B);

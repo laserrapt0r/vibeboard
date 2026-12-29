@@ -770,6 +770,18 @@ components:
               row: { type: integer, minimum: 0 }
               column: { type: integer, minimum: 0 }
               text: { type: string, maxLength: 10000 }
+        basedOn:
+          type: object
+          description: |
+            The texts your new texts were made from, as you read them. If somebody changed a text since then, the server applies only
+            your change and keeps theirs. Each entry needs a new value for the same field in this request. Without it, your text replaces the current one.
+          additionalProperties: false
+          properties:
+            text: { type: string }
+            title: { type: string }
+            description: { type: string }
+            label: { type: string }
       additionalProperties: true
       examples:
         - { text: Hello again, link: null }
+        - { text: Hello team, basedOn: { text: Hello } }

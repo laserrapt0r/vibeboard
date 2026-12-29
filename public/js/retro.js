@@ -2,7 +2,7 @@
 // Zusammenfassung und Zufallsauswahl. Den Zustand verwaltet der Server (Sitzung des Boards).
 import { T, LOCALE, DEC } from './i18n.js';
 import { copyText, h, append, api, ICONS, toast, modal, promptDialog, esc, throttle, listFits } from './util.js';
-import { app, getEl, bounds, fitTo, act, updateEl, addElements, makeElement, frameChildren, now, markDirty, viewCenter, setTouchPick, refuseEdit } from './core.js';
+import { app, getEl, bounds, fitTo, act, updateEl, writeEl, addElements, makeElement, frameChildren, now, markDirty, viewCenter, setTouchPick, refuseEdit } from './core.js';
 import { showSidePanel, currentSidePanel, renderSidePanel, boardPeople } from './ui.js';
 import { assigneeNames } from './render.js';
 import { isFacilitator, leads } from './moderation.js';
@@ -319,7 +319,7 @@ export async function openActionDialog({ title = '', near = null, el = null } = 
     const wrote = t.value.trim() !== title.trim(), text = now && wrote && (now.title ?? '') !== title ? globalThis.TextOps.merge3(title, t.value.trim(), now.title ?? '') : t.value.trim();
     const patch = { ...(!el || wrote ? { title: text } : {}), ...(!el || due.value !== (el.due || '') ? { due: due.value } : {}), ...(same ? {} : { assignee: p ? p.displayName : name.value.trim(), assigneeId: p ? p.id : undefined }) };
     // Weitere Zuständige aus dem Kartendialog bleiben, außer es soll niemand mehr zuständig sein
-    if (el) act(() => updateEl(el.id, same || patch.assignee ? patch : { ...patch, coAssignees: undefined }));
+    if (el) act(() => writeEl(el.id, same || patch.assignee ? patch : { ...patch, coAssignees: undefined }));
     else {
       // unter dem Beitrag, sonst in der Bildmitte
       const nb = near ? bounds(near) : null;

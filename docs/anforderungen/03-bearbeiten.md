@@ -111,6 +111,7 @@
   - Geändert in 4.56.5: Eine gehaltene Pfeiltaste ist ein einziger Schritt.
   - Geändert in 4.56.11: Fügen andere Zeilen oder Spalten ein oder löschen sie welche, wandern die Zellen in den eigenen Schritten mit. Lässt sich das nicht nachvollziehen, etwa nach einer Unterbrechung oder hinter einem eigenen Umbau, der stehen bleibt, ändert der Schritt keine Zellen, und ein Hinweis erklärt es. Eine Verbindung von Zellen kommt nicht zurück, wenn sie inzwischen Geschriebenes verdecken würde.
   - Geändert in 4.56.11: Hat jemand ein gelöschtes Element schon zurückgeholt, bleibt es, wie es jetzt ist. Was andere inzwischen gesperrt haben, bleibt mit einem Hinweis stehen. Punkte, die andere auf ein neues Element geklebt haben, verschwinden mit ihm und kommen mit ihm wieder. Bei Schlagwörtern, Mitzuständigen und Abhängigkeiten nimmt ein Schritt nur die eigenen Einträge zurück.
+  - Geändert in 4.67.0: Rückgängig und Wiederholen ändern Texte schrittweise wie beim Tippen (Notizen, Formen, Texte, Code, Frame-Namen, Linienbeschriftungen, Titel und Beschreibung von Karten, bis zu 100 Tabellenzellen je Schritt). Was andere in diesem Augenblick dazuschreiben oder fett setzen, bleibt auch dann erhalten, wenn es hier noch nicht angekommen ist. Im Ganzen gehen weiter: Formeln, Zellen mit geändertem Format, mehr als 100 Zellen sowie Schritte, vor denen noch eine eigene ganze Änderung am selben Element unbestätigt ist (Anlegen, Umwandeln, Zeilen einfügen). In diesem kurzen Moment zählt der zuletzt gezeigte eigene Stand. `scripts/browser/test-schnelle-schritte.js` prüft schnelle Folgen, auch zufällige.
 
 ### REQ-EDIT-008 Kontextleiste, Kontextmenü, Suche, Tastenkürzel
 - **Seit:** 1.0.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -416,6 +417,7 @@
     - Entsteht die Karte in einer Statusspalte, bekommt sie deren Status.
     - Schreibt gerade jemand anderes in der Notiz, steht die Eingabe danach in der Karte. Auch wenn mehrere gleichzeitig schreiben oder jemand die Karte schon ergänzt hat, führt der Server alles zusammen. Nichts entfällt. Ist der Dialog einer Karte offen, die jemand umwandelt, sagt er das und speichert nichts mehr.
     - Eine Karte, die umgewandelt wird, verlässt eine laufende Schätzrunde wie eine gelöschte. Karten werden nicht zu Frames.
+  - Geändert in 4.67.0: Ein Frame-Name über 200 Zeichen wird nur noch gekürzt, wenn wirklich eine Eingabe dazukommt. Steht die Eingabe schon im Namen, kommt sie nicht ein zweites Mal hinein.
 
 ### REQ-EDIT-034 Form in eine Linie einfügen
 - **Seit:** 4.38.0 · **Priorität:** Soll · **Status:** umgesetzt

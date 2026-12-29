@@ -103,6 +103,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.deepStrictEqual(E.forPatch(note, { opacity: 0.25 }), [{ op: 'patch', id: 'e1', set: { opacity: 0.25 }, unset: [] }]);
   assert.deepStrictEqual(E.forPatch(note, { opacity: null }), [{ op: 'patch', id: 'e1', set: {}, unset: ['opacity'] }]);
   for (const v of [0, 0.05, 1.5, '0.5', true]) assert.throws(() => E.forPatch(note, { opacity: v }), /opacity/, `Deckkraft ${v} abgelehnt`);
+  // basedOn: Der neue Text entstand aus einem älteren, was inzwischen dazukam, bleibt
+  const told = { ...note, text: 'Einkauf heute' }, setOf = (el, body) => E.forPatch(el, body)[0].set;
+  assert.deepStrictEqual(setOf(told, { text: 'Mein Einkauf', basedOn: { text: 'Einkauf' } }), { text: 'Mein Einkauf heute' });
+  assert.deepStrictEqual(setOf(told, { text: 'Mein Einkauf' }), { text: 'Mein Einkauf' });
+  assert.deepStrictEqual(setOf(told, { text: 'Einkauf neu', textRuns: [{ start: 8, end: 11, bold: true }], basedOn: { text: 'Einkauf' } }).runs, [{ s: 14, e: 17, b: true }]);
+  // Ein fettes Wort zwischen zwei Einfügungen bleibt fett
+  const fat = { ...told, runs: [{ s: 0, e: 7, b: true }] };
+  assert.deepStrictEqual(setOf(fat, { text: 'Mein Einkauf heute noch' }).runs, [{ s: 5, e: 12, b: true }]);
+  assert.ok(!('runs' in setOf(fat, { text: 'Mein Einkauf', textRuns: null })) && E.forPatch(fat, { text: '' })[0].unset.includes('runs'));
+  for (const basedOn of [null, 'x', [], { text: 1 }, { title: 'x' }, { x: 'x' }, { toString: 'x' }]) assert.throws(() => E.forPatch(told, { text: 'a', basedOn }), /basedOn/, JSON.stringify(basedOn));
+  assert.throws(() => E.forPatch(told, { basedOn: {} }), /keine Änderung/);
+  assert.throws(() => E.forPatch({ ...note, text: 'x'.repeat(50000) }, { text: 'ab', basedOn: { text: 'a' } }), /text/, 'zusammen zu lang');
   assert.throws(() => E.forPatch({ id: 't1', type: 'table' }, { opacity: 0.5 }), /opacity/, 'Deckkraft nur an Elementen, die sie zeigen');
   assert.strictEqual(E.forCreate({ type: 'emoji', x: 0, y: 0, char: '⭐', opacity: 0.5 }).opacity, 0.5);
   assert.deepStrictEqual(E.forPatch(note, { link: 'https://a.de' }), [{ op: 'patch', id: 'e1', set: { link: 'https://a.de' }, unset: ['linkTo'] }]);

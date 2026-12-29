@@ -18,7 +18,7 @@ const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =
 export const textKey = (t) => (t.cell ? `${t.id}|c|${t.cell[0]},${t.cell[1]}` : `${t.id}|f|${t.field}`);
 
 // In welchen Elementarten es ein Textfeld gibt (wie TEXT_TYPES in lib/boards.js)
-const TEXT_TYPES = { text: ['sticky', 'shape', 'text', 'code'], title: ['frame', 'card'], label: ['connector'] };
+const TEXT_TYPES = { text: ['sticky', 'shape', 'text', 'code'], title: ['frame', 'card'], description: ['card'], label: ['connector'] };
 export const fitsText = (el, t) => (t.cell ? el.type === 'table' : !!TEXT_TYPES[t.field]?.includes(el.type));
 
 // Formatierung an einer eigenen Kopie des Elements setzen; ohne Bereiche fehlt das Feld
@@ -41,7 +41,7 @@ export function worthKeeping(lost, value, server, max) {
 
 export class TextSession {
   constructor(target, text, seq, send, runs = []) {
-    Object.assign(this, { target, server: String(text ?? ''), serverRuns: runs || [], seq, send, flying: null, buffer: [], fmt: [], attached: false, listener: null, asked: 0, fresh: false, typed: false });
+    Object.assign(this, { target, server: String(text ?? ''), serverRuns: runs || [], seq, send, flying: null, buffer: [], fmt: [], attached: false, listener: null, asked: 0, fresh: false, typed: false, req: newId() });
   }
 
   get value() {
@@ -115,7 +115,7 @@ export class TextSession {
     this.asked = now;
     this.fresh = this.fresh || fresh;
     if (this.flying) this.flying.at = now;
-    this.send({ op: 'tsync', id, ...(cell ? { cell } : { field }), base: this.seq, ...(this.flying ? { opId: this.flying.opId } : {}) });
+    this.send({ op: 'tsync', id, ...(cell ? { cell } : { field }), base: this.seq, req: this.req, ...(this.flying ? { opId: this.flying.opId } : {}) });
   }
 
   /** Antwort bleibt aus (verlorene Bestätigung, abgelehnt): nachfragen. */
@@ -303,7 +303,12 @@ export class TextSessions {
     let typed = null;
     for (const s of this.of(el.id)) {
       if (fitsText(el, s.target)) continue;
-      if (s.typed && !s.target.cell) typed = { field: s.target.field, value: s.value, server: s.server };
+      if (s.typed && !s.target.cell) {
+        const one = { field: s.target.field, value: s.value, server: s.server };
+        // Titel und Beschreibung einer Karte: zusammen, wie sie auch im neuen Text stehen
+        const [a, b] = one.field === 'title' ? [one, typed] : [typed, one];
+        typed = typed ? { field: 'title', value: `${a.value}\n${b.value}`, server: `${a.server}\n${b.server}` } : one;
+      }
       this.map.delete(textKey(s.target));
     }
     return typed;
@@ -323,20 +328,19 @@ export class TextSessions {
     }
   }
 
-  /** Rückgängig setzt den Text gerade als Ganzes: Ungesendetes aus beendeten Eingaben käme sonst danach wieder dazu. */
-  dropBuffered(ids) {
-    for (const s of this.map.values()) if (!s.attached && ids.has(s.target.id)) {
-      s.buffer = [];
-      s.fmt = [];
-    }
+  /**
+   * Ein Text wird gerade als Ganzes gesetzt oder gelöscht: Beendete Eingaben darin sind damit überholt. Die Sitzung endet ganz, denn auch ihr Stand
+   * des Servers gilt nicht mehr, und die nächste Änderung beginnt eine neue. which(target): nur diese Texte
+   */
+  forgetClosed(id, which = () => true) {
+    for (const s of this.of(id)) if (!s.attached && which(s.target)) this.map.delete(textKey(s.target));
   }
 
   /** Text des Elements (bei Karten Titel und Beschreibung), wie ihn der Server nach allem schon Gesendeten kennt */
   sent(el) {
-    const card = el.type === 'card';
-    const s = this.of(el.id).find((x) => x.target.field === (card ? 'title' : 'text') && !x.target.cell);
-    const own = s && Ops().apply(s.server, s.flying ? s.flying.ops : []);
-    return card ? Ops().wholeText(s ? { ...el, title: own } : el) : own ?? el.text ?? '';
+    const known = { ...el };
+    for (const s of this.of(el.id)) if (!s.target.cell && fitsText(el, s.target)) known[s.target.field] = Ops().apply(s.server, s.flying ? s.flying.ops : []);
+    return el.type === 'card' ? Ops().wholeText(known) : known.text ?? '';
   }
 
   /** Sicht auf das Element, wie sie der Server kennt: Der getippte Text geht nur als Schritte zu ihm. */
@@ -385,7 +389,8 @@ export class TextSessions {
   // Liefert das Ziel, damit das Element den neuen Stand zeigen kann
   onSync(msg) {
     const s = this.map.get(msg.key);
-    if (!s) return null;
+    // Antwort an eine frühere Sitzung desselben Textes, etwa vor dem Löschen und Zurückholen des Elements
+    if (!s || (msg.req !== undefined && msg.req !== s.req && msg.req !== s.flying?.opId)) return null;
     if (msg.gone) this.map.delete(msg.key);
     else s.sync(msg);
     this.sweep();

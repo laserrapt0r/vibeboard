@@ -19,15 +19,17 @@ function random(seed) {
 async function desk() {
   require('./dom-stub');
   globalThis.TextOps ||= require('../public/js/text-ops.js');
-  const { withRuns, fitsText, KEEP_MIN } = await import('../public/js/text-sync.js');
+  globalThis.TextRuns ||= require('../public/js/text-runs.js');
+  const { withRuns, fitsText, KEEP_MIN, TextSessions } = await import('../public/js/text-sync.js');
+  const limits = require('../public/js/element-limits.js');
   const said = [], offered = [], pending = [];
   const T = (s, ...v) => (Array.isArray(s) ? s.reduce((a, part, i) => a + part + (v[i] ?? ''), '') : s);
-  const texts = { leave: () => null, sent: (el) => el.text, overlay: (el) => el, dropBuffered() {}, close() {}, moveCell() {} };
-  const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert() {}, remove() {}, texts, op() {}, tableSeq: () => 0, pendingOps: () => pending }, emit() {}, viewOnly: false, editing: null };
+  const sent = [], texts = new TextSessions((o) => sent.push(o), () => 1);
+  const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert: (el) => sent.push({ op: 'upsert', el }), remove() {}, texts, textSettled: () => app.settled !== false, op() {}, tableSeq: () => 0, pendingOps: () => pending }, emit() {}, viewOnly: false, editing: null };
   const editor = { value: '', style: {}, blur() {} };
   const none = () => {}, same = (x) => x;
   const core = require('./limit-cases').fromCore([
-    'begin', 'commit', 'joinStep', 'joinTo', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
+    'begin', 'commit', 'joinStep', 'joinTo', 'act', 'record', 'mayWrite', 'ownNote', 'setEl', 'updateEl', 'deleteEl', 'deleteEls', 'withOwnChanges', 'setWithText', 'writeEl', 'stepText', 'showEditedText', 'runsOf', 'cellValid', 'MAX_TYPED_CELLS', 'onlyTyped', 'applySnapshot', 'maySteps', 'skippedLines', 'noteCurrent', 'undo', 'takeBack', 'redo', 'absorbForeign',
     'applyRemoteOp', 'closeLostEdit', 'typedInto', 'abortEdit', 'cancelEditUI', 'createAndEdit', 'addAndType', 'finishEdit', 'deleteFramesWithContent', 'addElements', 'MAX_PASTE_LINES', 'pasteText', 'refuseEdit', 'ownBox', 'placeholder', 'cellsOut', 'clampCells',
     'cellLook', 'sameLooks', 'tableUndoPatch', 'FOLLOW_CELLS', 'otherSize', 'holdTable', 'followSteps', 'holdSteps', 'dropUndone', 'checkSteps', 'LIST_KEYS', 'withOwnEntries', 'lockedSince', 'applyRemoteTableOp', 'applyRemoteStructs', 'tablePatch', 'tableStruct',
   ], {
@@ -37,14 +39,14 @@ async function desk() {
     selectedEls: () => [...app.sel].map((id) => app.els.get(id)), frameChildren: (f) => [...app.els.values()].filter((e) => e.in === f.id), setSelection: (ids) => (app.sel = new Set(ids)),
     startEdit(id, opts) {
       core.begin();
-      app.editing = { id, field: 'text', plain: '', plainRuns: [], drop: !!opts.drop };
+      app.editing = { id, field: 'text', plain: '', plainRuns: [], drop: !!opts.drop, session: {} };
     },
     withinLimits: (l) => Object.assign([...l], { left: 0 }), layerOf: none, getActiveLayer: none, onActiveLayer: () => ({}), translated: same, twinShift: () => 0, makeElement: (type, x, y, o) => ({ id: 'neu' + app.els.size + Math.random(), type, x, y, ...o }), embedUrl: none, pasteUrlText: none,
     autoMind: none, followAnchors: none, scheduleSaveThumb: none, selectionChanged: none, markDirty: none, scheduleRender: none, renderOrder: () => false, placeOnLayer: same, fillFrameOrder: none, autoHeight: (el) => (el.type === 'text' ? { ...el, h: 8 + 20 * String(el.text).split('\n').length } : el), endComposition: none, newCardInUse: none, pauseKeys: none, layoutEditor: none, moveTyped: none,
-    formatClosed: none, escXml: String,
+    formatClosed: none, escXml: String, maxOf: (t) => limits.MAX[t.cell ? 'cell' : t.field],
   });
   const put = (...list) => list.forEach((el) => app.els.set(el.id, { type: 'sticky', x: 0, y: 0, w: 100, h: 100, text: '', ...el }));
-  return { ...core, app, editor, said, pending, offered, put, get: (id) => app.els.get(id), other: (id) => core.applyRemoteOp({ op: 'delete', id }), last: () => said.at(-1)?.text || '' };
+  return { ...core, app, sent, texts, editor, said, pending, offered, put, get: (id) => app.els.get(id), other: (id) => core.applyRemoteOp({ op: 'delete', id }), last: () => said.at(-1)?.text || '' };
 }
 
 // Lage und Größe mit den echten Funktionen aus core.js: bewegen, anordnen, kopieren, Größe ziehen
@@ -355,6 +357,69 @@ async function history() {
   d.undo();
   check(!d.get('a') && d.get('b').x === 0, 'mitten in der Geste gelöscht');
 
+  // Texte gehen als Eingabeschritte hinaus: Was andere schrieben und hier noch fehlt, bleibt stehen, samt Formatierung
+  const bold = (s, e) => [{ s, e, b: true }];
+  const typed = (list) => list.filter((o) => o.op === 'ttext');
+  for (const [el, field, own, theirs, want] of [
+    [{ type: 'sticky', text: 'Einkauf' }, 'text', 'Einkauf Milch', 'Einkauf Milch heute', 'Einkauf heute'],
+    [{ type: 'frame', title: 'Woche' }, 'title', 'Woche 3', 'Meine Woche 3', 'Meine Woche'],
+    [{ type: 'card', title: 'T', description: 'Rest' }, 'description', 'Rest neu', 'Der Rest neu', 'Der Rest'],
+    [{ type: 'connector', label: 'ja', from: { x: 0 }, to: { x: 1 } }, 'label', 'ja klar', 'ja klar doch', 'ja doch'],
+  ]) {
+    d = await desk();
+    d.put({ id: 'a', ...el });
+    d.act(() => d.updateEl('a', { [field]: own }));
+    d.sent.length = 0;
+    d.undo();
+    check(d.get('a')[field] === el[field] && !d.sent.some((o) => o.op === 'upsert' && o.el[field] !== own && o.el[field] !== el[field]), `${field}: sofort zurückgenommen`);
+    check(d.sent.find((o) => o.op === 'upsert').el[field] === own && d.sent.some((o) => o.op === 'tsync'), `${field}: nicht als ganzes Feld gesendet`);
+    const [s] = d.texts.of('a');
+    d.texts.onSync({ key: `a|f|${field}`, seq: 5, text: theirs, ...(field === 'text' ? { runs: bold(14, 19) } : {}) });
+    const [step] = typed(d.sent);
+    check(s.value === want && globalThis.TextOps.apply(theirs, step.ops) === want, `${field}: Fremdes bleibt: ${s.value}`);
+    if (field === 'text') check(JSON.stringify(s.runs) === JSON.stringify(bold(8, 13)), 'auch fett: ' + JSON.stringify(s.runs));
+  }
+  // Nur die Formatierung zurückgenommen, und beides zugleich
+  d = await desk();
+  d.put({ id: 'a', text: 'eins zwei', runs: bold(0, 4) });
+  d.act(() => d.setEl({ ...d.get('a'), text: 'eins zwei drei', runs: bold(5, 9) }));
+  d.undo();
+  check(d.get('a').text === 'eins zwei' && JSON.stringify(d.get('a').runs) === JSON.stringify(bold(0, 4)), 'Text und Formatierung zurück: ' + JSON.stringify(d.get('a')));
+  d.redo();
+  check(d.get('a').text === 'eins zwei drei' && JSON.stringify(d.get('a').runs) === JSON.stringify(bold(5, 9)), 'und wiederholt: ' + JSON.stringify(d.get('a')));
+  // Text über der Grenze gibt es nur im Ganzen, gelöschte Elemente behalten keine offene Eingabe
+  d = await desk();
+  d.put({ id: 'a', text: 'x'.repeat(100001) });
+  d.act(() => d.updateEl('a', { text: 'kurz' }));
+  d.undo();
+  check(d.get('a').text.length === 100001 && !d.texts.of('a').length, 'zu langer Text kommt im Ganzen zurück');
+  // Eine eigene ganze Änderung ist noch offen: Auch die nächste geht im Ganzen, und keine Sitzung mit altem Stand bleibt zurück
+  d = await desk();
+  d.put({ id: 'a', type: 'shape', text: 'A' });
+  d.act(() => d.updateEl('a', { text: 'Alpha Beta' }));
+  d.undo();
+  check(d.texts.of('a').length === 1, 'als Schritt zurückgenommen');
+  d.app.settled = false;
+  d.sent.length = 0;
+  d.redo();
+  check(!d.texts.of('a').length && d.sent.some((o) => o.op === 'upsert' && o.el.text === 'Alpha Beta'), 'danach im Ganzen wiederholt: ' + JSON.stringify(d.sent));
+  // Der zweite Schritt an einer Tabelle lässt den ersten in einer anderen Zelle stehen
+  d = await desk();
+  d.put({ id: 't', type: 'table', rows: 1, cols: 2, cells: [['K', 'b']] });
+  d.act(() => d.tablePatch(d.get('t'), { cells: [[0, 1, '=1']] }));
+  d.act(() => d.tablePatch(d.get('t'), { cells: [[0, 0, 'K neu']] }));
+  d.undo();
+  d.undo();
+  check(d.get('t').cells[0].join() === 'K,b' && d.texts.of('t').length === 1 && d.texts.of('t')[0].value === 'K', 'zwei Tabellenschritte: ' + JSON.stringify(d.get('t').cells));
+  // Zellen: reiner Text als Schritte, Formeln im Ganzen
+  for (const [now, steps] of [['neu', 1], ['=1+1', 0]]) {
+    d = await desk();
+    d.put({ id: 't', type: 'table', rows: 1, cols: 2, cells: [['alt', 'b']] });
+    d.act(() => d.tablePatch(d.get('t'), { cells: [[0, 0, now]] }));
+    d.undo();
+    check(d.get('t').cells[0][0] === 'alt' && d.texts.of('t').length === steps, `Zelle zurück (${now})`);
+  }
+
   // Neu angelegt und von anderen gelöscht: Rückgängig und Wiederholen bringen es nicht wieder
   d = await desk();
   d.act(() => d.setEl({ id: 'n', type: 'sticky', text: 'neu' }));
@@ -460,7 +525,7 @@ async function history() {
   for (const [text, offer] of [['kurz', 0], ['Ein längerer Text, den niemand gern noch einmal schreibt.', 1]]) {
     d = await desk();
     d.put({ id: 'a' });
-    d.app.editing = { id: 'a', field: 'text', plain: '', plainRuns: [], dirty: true };
+    d.app.editing = { session: {}, id: 'a', field: 'text', plain: '', plainRuns: [], dirty: true };
     d.begin();
     d.updateEl('a', { text });
     d.editor.value = text;

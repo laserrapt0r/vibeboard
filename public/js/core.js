@@ -931,6 +931,22 @@ export function updateEl(id, patch) {
   setEl(autoHeight({ ...el, ...patch }));
 }
 
+/** Wie updateEl, aber geänderte Texte gehen als Eingabeschritte hinaus (setWithText). */
+export function writeEl(id, patch) {
+  const el = app.els.get(id);
+  if (el) setWithText(autoHeight({ ...el, ...patch }));
+}
+
+/** Nach dem Abgleich eines Textes, den hier kein Editor mehr zeigt: Mit fremden Zeilen darin passt die eben gesetzte Höhe nicht mehr. */
+export function refitText(id) {
+  const el = app.els.get(id);
+  // Nicht mitten in einem anderen Schritt: Die Höhe geriete in dessen Verlauf
+  if (tx) return void setTimeout(() => refitText(id), 500);
+  if (el?.type !== 'text' || app.editing?.id === id || app.viewOnly || isLocked(el)) return;
+  const next = autoHeight(el);
+  if (next !== el) setEl(next);
+}
+
 export function deleteEl(id) {
   if ((app.viewOnly && !ownNote(app.els.get(id))) || !app.els.has(id) || app.els.get(id).hidden) return;
   record(id);
@@ -1160,6 +1176,12 @@ const skippedLines = new Set();
 // Inzwischen von anderen gesperrt: Wie beim Löschen und Bearbeiten bleibt es, wie es ist. Eigenes Sperren lässt sich zurücknehmen.
 const lockedSince = (cur, own) => !!cur?.locked && !!own && !own.locked;
 
+// Nur Text in wenigen Zellen: Er geht wie Getipptes hinaus. Formeln und Verbundenes nur im Ganzen, bei sehr vielen Zellen dauerte es einzeln zu lang.
+const MAX_TYPED_CELLS = 100;
+const onlyTyped = (t, p) => p.cells.length <= MAX_TYPED_CELLS && !p.styles.length && !p.defs.length && !Object.keys(p.props).length
+  && p.cells.every(([r, c, text]) => cellValid(t, [r, c]) && text.length <= maxOf({ cell: [r, c] }) && ![text, t.cells[r][c] ?? ''].some((v) => v.startsWith('='))
+    && app.sync.textSettled({ id: t.id, field: 'text', cell: [r, c] }));
+
 // step: der Schritt dazu, rest: der Stapel, aus dem er kommt
 function applySnapshot(map, opposite, step = null, rest = []) {
   const removed = new Set();
@@ -1205,7 +1227,12 @@ function applySnapshot(map, opposite, step = null, rest = []) {
       continue;
     }
     if (tp) {
-      tablePatch(cur, tp);
+      if (onlyTyped(cur, tp)) for (const [r, c, text] of tp.cells) stepText(id, { cell: [r, c] }, (now) => TextOps.diff(now, text));
+      else {
+        tablePatch(cur, tp);
+        // Nur Zellen, deren Text hier im Ganzen hinausgeht: In anderen kann ein eben zurückgenommener Schritt noch unterwegs sein
+        app.sync.texts.forgetClosed(id, (t) => t.cell && tp.cells.some(([r, c]) => r === t.cell[0] && c === t.cell[1]));
+      }
       continue;
     }
     if (el) {
@@ -1215,18 +1242,18 @@ function applySnapshot(map, opposite, step = null, rest = []) {
         if (next.text !== el.text) next = autoHeight(next);
         // Hing die Linie vorher an etwas, das es nicht mehr gibt, bleibt sie, wo sie ist: Sonst wäre sie unsichtbar
         if (line([id, next])) for (const end of ['from', 'to']) if (!attached(next[end])) next[end] = cur[end];
-        if (next.text === cur.text && !TextRuns.equal(next.runs, cur.runs)) {
-          setEl(withRuns({ ...next }, 'text', cur.runs || []));
-          formatClosed(getEl(id), (runs, length) => TextRuns.diff(runs, next.runs || [], length));
-        } else setEl(next);
+        setWithText(next);
+        if (next.type === 'table') app.sync.texts.forgetClosed(id); // Zeilen oder Spalten: Die ganze Tabelle geht hinaus
         continue;
       }
       // Das Privat-Kennzeichen bestimmt der Server
       const n = clone(el);
       delete n.priv;
       delete n.privName;
+      app.sync.texts.forgetClosed(id);
       setEl(n);
     } else {
+      app.sync.texts.forgetClosed(id);
       deleteEl(id);
       removed.add(id);
     }
@@ -1283,7 +1310,6 @@ function takeBack(step) {
   const at = undoStack.indexOf(step);
   if (at < 0) return;
   undoStack.splice(at, 1);
-  app.sync.texts.dropBuffered(new Set(step.before.keys()));
   noteCurrent(step.before, step.after);
   applySnapshot(step.before, step.after, step, undoStack);
   autoMind(step.after);
@@ -1296,7 +1322,6 @@ export function redo() {
   if (!maySteps()) return;
   const e = redoStack.pop();
   if (!e) return;
-  app.sync.texts.dropBuffered(new Set(e.after.keys()));
   noteCurrent(e.after, e.before);
   applySnapshot(e.after, e.before, e, redoStack);
   autoMind(e.before);
@@ -1365,7 +1390,7 @@ export function moveTyped(id, { field, value, server }) {
   if (!el) return;
   pauseKeys();
   const card = el.type === 'card' && field === 'text';
-  const to = el.type === 'frame' || card ? 'title' : field === 'title' && fitsText(el, { field: 'text' }) ? 'text' : null;
+  const to = el.type === 'frame' || card ? 'title' : ['title', 'description'].includes(field) && fitsText(el, { field: 'text' }) ? 'text' : null;
   if (!to || !mayWrite(el) || isLocked(el)) {
     if (typedInto(server, value).length > KEEP_MIN) offerLost(value, 'refused');
     return toast(T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.'), 5000);
@@ -1377,9 +1402,13 @@ export function moveTyped(id, { field, value, server }) {
   }
   // Nur die offene Eingabe kommt dazu: Was der Server schon kannte, hat er beim Umwandeln selbst übernommen, und den Namen eines Frames kann inzwischen
   // jemand geändert haben.
-  const full = to === 'title' ? TextOps.typedTitle(server, value, el.title, Infinity) : TextOps.merge3(server, value, el.text ?? ''), next = to === 'title' ? frameTitle(full) : full;
-  if (next && next !== el[to]) act(() => updateEl(id, { [to]: next }));
-  if (next.length < full.length && value !== server) return typedInto(server, value).length > KEEP_MIN ? offerLost(value) : tellMax(TextOps.FRAME_TITLE);
+  // In eine leere Beschreibung geschrieben: Sie beginnt im Text eine neue Zeile
+  const below = field === 'description' && !server && value && el.text ? `${el.text}\n${value}` : null;
+  const full = to === 'title' ? TextOps.typedTitle(server, value, el.title, Infinity) : below ?? TextOps.merge3(server, value, el.text ?? ''), next = to === 'title' ? frameTitle(full) : full;
+  // Steht alles schon da, bleibt auch ein Name, der länger ist als aus Text entstandene
+  const changed = full !== (el[to] ?? '');
+  if (next && changed && next !== el[to]) act(() => writeEl(id, { [to]: next }));
+  if (next.length < full.length && changed) return typedInto(server, value).length > KEEP_MIN ? offerLost(value) : tellMax(TextOps.FRAME_TITLE);
   toast(to === 'title' ? T('Jemand hat dieses Element gerade in einen Frame umgewandelt. Dein Text ist jetzt sein Name.') : T('Jemand hat dieses Element gerade umgewandelt. Deine Eingabe steht jetzt im Text.'), 5000);
 }
 
@@ -2664,6 +2693,40 @@ export function stepText(id, target, steps) {
   }
   app.sync.texts.close(session);
   return ops.length > 0;
+}
+
+/**
+ * Neuen Stand eines Elements schreiben, seine Texte dabei als Eingabeschritte: Als ganzes Feld überschrieben sie, was andere kurz vorher dazuschrieben
+ * und hier noch nicht angekommen ist. Eine andere Elementart, Text über der Grenze und Änderungen, die auf einer noch unbestätigten ganzen Änderung
+ * beruhen, gehen im Ganzen. Kein Editor darf darauf offen sein.
+ */
+function setWithText(next) {
+  const cur = getEl(next.id), rest = { ...next }, steps = [], whole = [];
+  if (cur && !mayWrite(cur)) return;
+  for (const field of TEXT_KEYS) {
+    const [now, text] = [cur?.[field] ?? '', next[field] ?? ''];
+    if (now === text && (field !== 'text' || TextRuns.equal(cur?.runs, next.runs))) continue;
+    if (!cur || cur.hidden || cur.type !== next.type || !fitsText(cur, { field }) || !app.sync.textSettled({ id: next.id, field }) || typeof now !== 'string' || typeof text !== 'string' || text.length > Math.max(maxOf({ field }), now.length)) {
+      whole.push(field);
+      continue;
+    }
+    if (field in cur) rest[field] = cur[field];
+    else delete rest[field];
+    withRuns(rest, field, cur.runs || []);
+    steps.push([field, text]);
+  }
+  setEl(rest);
+  // Erst danach: Beim Umwandeln fragt setEl die Sitzung noch, welchen Text der Server kennt
+  if (whole.length) app.sync.texts.forgetClosed(next.id, (t) => cur?.type !== next.type || whole.includes(t.field));
+  for (const [field, text] of steps) {
+    const session = app.sync.texts.open({ id: next.id, field, cell: null }, String(getEl(next.id)[field] ?? ''), runsOf(getEl(next.id), field));
+    const ops = TextOps.diff(session.value, text);
+    if (ops.length) session.push(ops);
+    const fmt = field === 'text' ? TextRuns.diff(session.runs, next.runs || [], text.length) : [];
+    if (fmt.length) session.format(fmt);
+    showEditedText({ field, cell: null, session }, getEl(next.id), session.value);
+    app.sync.texts.close(session);
+  }
 }
 
 /* ---------------- Einzelne Wörter formatieren ---------------- */

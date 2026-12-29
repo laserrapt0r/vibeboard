@@ -920,6 +920,9 @@ async function publicApi(people, ids, list) {
   const styled = await add(T.editor, { type: 'text', x: 0, y: 5400, text: 'eins zwei', textRuns: [{ start: 5, end: 9, bold: true, link: 'https://example.org/' }] });
   const styledUrl = `${board}/elements/${styled.data?.id}`;
   check(styled.status === 201 && JSON.stringify(styled.data.textRuns) === '[{"start":5,"end":9,"bold":true,"link":"https://example.org/"}]', `API: textRuns → ${styled.text.slice(0, 200)}`);
+  const based = await raw('PATCH', styledUrl, T.editor, { text: 'null eins', basedOn: { text: 'eins' } });
+  check(based.data?.text === 'null eins zwei' && based.data.textRuns?.[0]?.start === 10, `API: basedOn → ${based.text.slice(0, 200)}`);
+  await raw('PATCH', styledUrl, T.editor, { text: 'eins zwei' });
   const movedRuns = (await raw('PATCH', styledUrl, T.editor, { text: 'Und eins zwei' })).data?.textRuns?.[0];
   check(movedRuns?.start === 9 && movedRuns?.end === 13, `API: Formatierung wandert nicht mit dem Text → ${JSON.stringify(movedRuns)}`);
   for (const run of [{ start: 0, end: 3, link: 'javascript:alert(1)' }, { start: 0, end: 3 }, { start: 3, end: 3, bold: true }, { start: 0, end: 3, b: true }, { start: 0, end: 3, color: 'red' }, null]) {
