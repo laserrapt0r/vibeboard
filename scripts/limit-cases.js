@@ -242,6 +242,16 @@ async function browser() {
     assert.deepStrictEqual([s.value, told], ['Anfang', [[{ id: 'a', field: 'text', cell: null }, ' und mehr', 'Anfang und mehr', 'Anfang']]]);
     s.sync({ seq: 3, refused: true, text: 'Anfang' });
     assert.strictEqual(told.length, 1, 'ohne offene Eingabe keine Meldung');
+    // Jemand löscht die Zeile, in der eine beendete Eingabe noch offen ist. Wer sie selbst löscht oder den Editor noch offen hat, wird hier nicht gefragt.
+    for (const [offer, attached, n] of [[true, false, 1], [false, false, 0], [true, true, 0]]) {
+      told.length = 0;
+      const cell = texts.open({ id: 't', field: 'text', cell: [1, 0] }, '', []);
+      cell.sync({ seq: 1, text: '' });
+      cell.type('getippt');
+      if (!attached) texts.close(cell);
+      texts.moveCell('t', () => null, offer);
+      assert.deepStrictEqual([told.map((x) => x[1]), texts.of('t').length], [n ? ['getippt'] : [], 0]);
+    }
     clearInterval(texts.timer);
   }
   {

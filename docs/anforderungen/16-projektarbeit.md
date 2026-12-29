@@ -202,7 +202,8 @@
 - **Akzeptanzkriterien:**
   - Auslöser: Jemand trägt eine Person auf einer Karte (auch einer neuen) oder in einer Personenspalte einer Tabelle ein. Austragen, Umbenennen, Umsortieren, Rückgängig nach dem Löschen, das Umstellen einer Spalte und Einträge für sich selbst melden nichts.
   - Gemeldet wird gesammelt, sobald die eintragende Person auf dem Board 15 Sekunden ruht, spätestens nach zwei Minuten: je empfangender Person eine Meldung mit dem ersten Titel und der Zahl der weiteren. Was bis dahin wieder ausgetragen ist, zählt nicht.
-  - Die Meldung erscheint in der Glocke, nach den Regeln von [REQ-COLLAB-010](04-zusammenarbeit.md) per E-Mail und über den eigenen Webhook. Dieselbe Zuständigkeit meldet der Server binnen 24 Stunden nicht noch einmal.
+  - Die Meldung erscheint in der Glocke, nach den Regeln von [REQ-COLLAB-010](04-zusammenarbeit.md) per E-Mail und über den eigenen Webhook. Kommt eine Zuständigkeit binnen 24 Stunden nach dem Austragen oder Löschen zurück, meldet der Server sie nicht noch einmal, auch wenn die Aufgabe inzwischen bei jemand anderem lag. Tabellenzeilen unterscheidet er dabei an ihrem Inhalt.
+  - Wird eine Spalte im selben Schritt zur Personenspalte und ausgefüllt, etwa bei Arbeit ohne Verbindung, meldet das nichts.
   - Abschaltbar im Profil und je Personenspalte im Dialog „Typ“.
   - Ein Name ohne ausgewählte Person zählt nur, wenn ihn genau eine Person des Boards trägt.
   - Nur wer das Board öffnen und das Element sehen darf, wird benachrichtigt. Private und verborgene Elemente, anonyme Beiträge, der Inkognito-Modus und Einträge von Gästen melden nichts. Wird das Element gelöscht oder verborgen, entfällt die Meldung.
@@ -213,7 +214,7 @@
 - **Beschreibung:** Zuständige werden rechtzeitig an offene Aufgaben erinnert.
 - **Akzeptanzkriterien:**
   - Berücksichtigt werden Karten, zugewiesene Kommentare und Tabellenzeilen. In Tabellen zählen Datumsspalten, an denen die Erinnerung eingeschaltet ist, und die Personen derselben Zeile. Ob das Eintragen gemeldet wird (REQ-PROJ-015), spielt dafür keine Rolle.
-  - Je Board zählen höchstens 5000 Elemente und rund 10.000 fällige Aufgaben. Endet der Server mitten im Lauf, versucht er es am selben Tag höchstens dreimal.
+  - Je Board zählen höchstens 5000 Elemente und rund 10.000 fällige Aufgaben; wie viel auf anderen Boards fällig ist, spielt keine Rolle. Die E-Mail nennt die 20 frühesten und die Zahl der übrigen. Endet der Server mitten im Lauf, versucht er es am selben Tag höchstens dreimal.
   - Im Profil steht, wie lange vorher: am selben Tag, einen, drei oder sieben Tage vorher oder nie. Vorgabe ist ein Tag.
   - Der Server erinnert einmal am Tag ab 7 Uhr seiner Ortszeit: je Board eine Meldung in der Glocke, über alle Boards höchstens eine E-Mail und ein Aufruf des eigenen Webhooks.
   - An dieselbe Aufgabe mit demselben Datum wird jede Person nur einmal erinnert, auch nach einem Neustart. Ein neues Datum zählt neu, bei Tabellen auch eine umbenannte Zeile, denn Zeilen haben keine eigene Kennung.

@@ -316,13 +316,16 @@ export class TextSessions {
     return typed;
   }
 
-  /** Zellen sind umgezogen; null: Die Zelle gibt es nicht mehr. */
-  moveCell(id, map) {
+  /** Zellen sind umgezogen; null: Die Zelle gibt es nicht mehr. offer: War das nicht die Person selbst, will sie ihre Eingabe vielleicht behalten. */
+  moveCell(id, map, offer = false) {
     const cells = this.of(id).filter((s) => s.target.cell);
     for (const s of cells) this.map.delete(textKey(s.target));
     for (const s of cells) {
       const m = map(s.target.cell[0], s.target.cell[1]);
-      if (!m) continue;
+      if (!m) {
+        if (offer && !s.attached) s.discard(); // Einen offenen Editor schließt closeLostEdit, und das bietet den Text selbst an
+        continue;
+      }
       s.target = { ...s.target, cell: m };
       s.req = newId(); // Eine Antwort von vor dem Umzug meint vielleicht eine andere Zelle
       this.map.set(textKey(s.target), s);

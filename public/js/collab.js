@@ -1552,7 +1552,8 @@ export function initCollab() {
     }
     const drafts = [...app.els.values()].filter((e) => e.draft);
     const before = new Map(app.els);
-    app.sync.catchUp(msg.structs, msg.took); // Editor und Offenes ziehen um, solange der alte Stand noch gilt
+    app.sync.shown = getEl;
+    app.sync.catchUp(msg); // Editor und Offenes ziehen um, solange der alte Stand noch gilt
     loadElements(msg.board.elements);
     // Der vollständige Stand ist die neue Grundlage; offene eigene Änderungen liegen darauf auf
     app.sync.rebase(msg.seq, getEl);

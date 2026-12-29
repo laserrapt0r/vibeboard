@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, assigned, reminded, formerOwners, linkedAccounts, laterAnonymous]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, rebuilt, assigned, reminded, formerOwners, linkedAccounts, laterAnonymous]) {
     try {
       await run(ctx);
     } catch (e) {
@@ -505,6 +505,40 @@ async function dueDates({ check, make, db, ownBoard }) {
   check(left === `frist89,${asks.uid}`, `Fristen: übrig → ${left}`);
 }
 
+/* ---- Tabellen gemeinsam umbauen, über die echten Aufrufe: Der Absender erfährt im Live-Stream sein Paket, nach dem Entladen gilt Altes nicht mehr ---- */
+async function rebuilt({ check, make, ownBoard }) {
+  const [a, b] = [await make('daten-umbau-a'), await make('daten-umbau-b')];
+  const { id, url } = await ownBoard(a, 'Umbauen', [{ id: 't', type: 'table', x: 0, y: 0, w: 300, h: 200, z: 1, rows: 3, cols: 2, cells: [['a', ''], ['b', ''], ['c', '']] }]);
+  await a.json('POST', `${url}/members`, { email: b.email, role: 'editor', notify: false });
+  const key = () => `umbau${crypto.randomBytes(6).toString('hex')}`;
+  const connect = async (p, client = key()) => {
+    const r = await p.json('GET', `${url}/events?client=${client}&transport=poll`);
+    return { p, client, channel: r.channel, hello: r.messages.find((m) => m.type === 'hello') };
+  };
+  const read = async (c) => (await c.p.json('GET', `${url}/poll?client=${c.client}&channel=${c.channel}`)).messages;
+  const post = (c, packet, ...ops) => c.p.json('POST', `${url}/ops`, { clientId: c.client, packet, ops });
+  const insert = (at, sb, opId) => ({ op: 'tstruct', id: 't', action: 'insertRows', at, count: 1, sb, opId });
+  const one = await connect(a), two = await connect(b), packet = key();
+  const r = await post(one, packet, insert(1, one.hello.seq, 'u1'));
+  const [mine, theirs] = [await read(one), await read(two)];
+  check(mine.some((m) => m.type === 'took' && m.packet === packet && m.seq === r.seq), `Umbau: Der Absender erfährt sein Paket nicht → ${JSON.stringify(mine)}`);
+  check(theirs.some((m) => m.ops?.some((o) => o.op === 'tstruct')) && !JSON.stringify(theirs).includes(packet), `Umbau: andere → ${JSON.stringify(theirs)}`);
+  const again = (await connect(a, one.client)).hello;
+  check(again.took.join() === packet && again.structs[0]?.id === 't' && again.structs[0].list[0].own === 'u1' && again.structFrom > 0, `Umbau: Begrüßung → ${JSON.stringify([again.took, again.structs, again.structFrom])}`);
+  // Fällt ein Teil des Pakets schon vor dem Übernehmen weg, gilt es nicht als übernommen
+  const part = key(), third = await connect(a);
+  await post(third, part, insert(1, third.hello.seq, 'u2'), { op: 'patch', id: 'gibtEsNicht', set: { x: 1 }, unset: [] });
+  const half = await read(third);
+  check(half.some((m) => m.type === 'took') && !JSON.stringify(half).includes(part), `Umbau: unvollständiges Paket → ${JSON.stringify(half)}`);
+  // Neu geladen (hier über den Papierkorb): Eine Zelländerung von davor trifft keine Zelle
+  const before = two.hello.seq;
+  await a.json('DELETE', url);
+  await a.json('POST', `/api/trash/${id}/restore`);
+  const late = await connect(b), no = await post(late, key(), { op: 'tpatch', id: 't', cells: [[1, 1, 'FALSCH']], sb: before, opId: 'u3' });
+  const text = JSON.stringify((await connect(a)).hello.board.elements);
+  check(no.blocked === 'tableChanged' && !text.includes('FALSCH') && late.hello.structFrom > before, `Umbau: nach dem Laden → ${JSON.stringify([no.blocked, late.hello.structFrom, before])}`);
+}
+
 /* ---- Wer als zuständig eingetragen wird, erfährt es; Verborgenes und Abgeschaltetes meldet nichts ---- */
 async function assigned({ check, make, db, ownBoard }) {
   const lead = await make('daten-zust-chef'), [a, b, out] = [await make('daten-zust-a'), await make('daten-zust-b'), await make('daten-zust-fremd')];
@@ -599,6 +633,21 @@ async function reminded({ check, make, db, ownBoard }) {
   }, 10);
   await due.run(now);
   clearInterval(watch);
+  const other = await ownBoard(b, 'Andere');
+  await db.query(`INSERT INTO board_members (board_id, user_id, role) VALUES ($1, $2, 'editor')`, [other.id, a.uid]);
+  await db.query('INSERT INTO elements (board_id, id, data) VALUES ($1, $2, $3)', [other.id, 'dort', card('dort', 0, a)]);
+  await db.query(`DELETE FROM settings WHERE key = 'due_reminders'`);
+  const notify = require('../lib/notify'), real = notify.dueSoon, mails = [];
+  notify.dueSoon = async (m) => void (String(m.user.id) === String(a.uid) && mails.push(m));
+  await db.query('DELETE FROM due_told WHERE user_id = $1', [a.uid]);
+  try {
+    await Promise.all([due.run(now), due.run(now)]);
+  } finally {
+    notify.dueSoon = real;
+  }
+  const names = [...new Set((await db.query(`SELECT board_id FROM notifications WHERE user_id = $1 AND kind = 'due_soon'`, [a.uid])).rows.map((r) => r.board_id))];
+  check(names.length === 2 && mails.length === 1 && mails[0].items.length === 20 && mails[0].total > 5000, `Erinnerung: E-Mail über alle Boards → ${names.length} Boards, ${mails.map((m) => `${m.items.length} von ${m.total}`)}`);
+  await db.query(`DELETE FROM notifications WHERE user_id = $1 AND kind = 'due_soon' AND id NOT IN (SELECT id FROM notifications WHERE user_id = $1 AND kind = 'due_soon' ORDER BY id LIMIT 3)`, [a.uid]);
   check((await list(a)).length === 3 && stall < 1000, `Erinnerung: viele Zeilen → ${(await list(a)).length} Meldungen, Stillstand ${stall} ms`);
 }
 

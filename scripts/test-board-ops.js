@@ -717,6 +717,47 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       assert.ok(raw.one.some((m) => m.type === 'took' && !m.packet) && !boards.tookOf(b, one.user.clientId).includes('paket-2'));
     }
     {
+      // Abgelehnte Umbauten in Mengen: Danach bleibt jede Änderung schnell, und vermerkt wird nur Geprüftes
+      const { b, one, two, rows } = fresh(), from = b.opSeq, junk = 'x'.repeat(5000);
+      for (let i = 0; i < 60; i++) send(b, one, { ...change(i % 2 ? 'deleteRows' : 'deleteCols', 0, 200, from, `v${i}`), at: i % 3 ? 0 : junk, gone: i % 5 ? undefined : Array.from({ length: 5000 }, (_, k) => (k % 2 ? 2 * k : junk)) });
+      assert.strictEqual(rows(), 'a|b|c|d');
+      const log = JSON.stringify([...b.structLog.values()]);
+      assert.ok(!log.includes('xxx') && log.length < 100000, `Verzeichnis: ${log.length} Zeichen`);
+      const t0 = performance.now();
+      for (let i = 0; i < 50; i++) send(b, one, { op: 'tpatch', id: 't', cells: [[0, 0, String(i)]], sb: b.opSeq, opId: `s${i}` });
+      const each = (performance.now() - t0) / 50;
+      assert.ok(each < 40, `${each} ms je Zelländerung nach abgelehnten Umbauten`);
+      // Sehr viele auf einmal: Ab der Grenze wird nicht mehr gerechnet
+      const t1 = performance.now(), r = send(b, two, ...Array.from({ length: 5000 }, (_, i) => change('deleteRows', 0, 200, from, `w${i}`)));
+      assert.ok(performance.now() - t1 < 4000 && r.undone.length === 5000, `${performance.now() - t1} ms für 5000 abgelehnte Umbauten`);
+    }
+    {
+      // Private Tabelle: Das andere Fenster derselben Person erfährt den Umbau, sonst niemand. Je Paket nur einmal, auch wenn mehreres geschieht.
+      const { b, one, two } = fresh(), raw = { mine: [], other: [] }, t = b.elements.get('t');
+      b.elements.set('t', { ...t, priv: one.uid, privName: 'x' });
+      const window2 = person(b, one.uid, 'editor');
+      boards.rooms.get(b.id).delete(window2.user.clientId);
+      window2.user = { ...window2.user, clientId: 'fenster2' };
+      boards.rooms.get(b.id).set('fenster2', window2).set(one.user.clientId, one);
+      window2.res.push = (m) => raw.mine.push(m);
+      two.res.push = (m) => raw.other.push(m);
+      send(b, one, change('insertRows', 1, 1, b.opSeq, 'e1'), { op: 'tpatch', id: 't', cells: [[1, 0, 'neu']], sb: b.opSeq, opId: 'e2' });
+      const got = raw.mine.flatMap((m) => m.ops || []).filter((o) => o.structs);
+      assert.deepStrictEqual(got.map((o) => o.structs), [[{ action: 'insertRows', at: 1, count: 1 }]]);
+      assert.ok(!/structs|neu/.test(JSON.stringify(raw.other)), JSON.stringify(raw.other));
+      assert.deepStrictEqual([boards.structsSince(b, one.uid, 'editor', 'fenster2').structs.length, boards.structsSince(b, two.uid, 'editor', two.user.clientId).structs.length], [1, 0]);
+    }
+    {
+      // Gelöscht und zurückgeholt: Was sich auf den alten Stand bezieht, trifft keine Zelle mehr. Wer es selbst tat, arbeitet weiter.
+      const { b, one, two, rows } = fresh(), back = b.elements.get('t'), sb = b.opSeq;
+      send(b, one, { op: 'delete', id: 't' });
+      send(b, one, { op: 'upsert', el: { ...back, cells: [...back.cells].reverse() } });
+      const cell = (text, opId) => ({ op: 'tpatch', id: 't', cells: [[0, 0, text]], sb, opId });
+      assert.strictEqual(send(b, two, cell('FALSCH', 'z1')).blocked, 'tableChanged');
+      assert.ok(!send(b, one, cell('richtig', 'e1')).blocked);
+      assert.strictEqual(rows(), 'richtig|c|b|a');
+    }
+    {
       // Ganzer Stand und danach ein Umbau in einem Paket: Andere erfahren beide
       const { b, one, two, rows } = fresh(), t = b.elements.get('t'), next = TableOps.applyStruct(t, { action: 'deleteRows', at: 0, count: 1 });
       const whole = (n, sb) => ({ op: 'patch', id: 't', set: { rows: n.rows, cells: n.cells, h: n.h, rowH: n.rowH, colW: n.colW, styles: n.styles }, unset: [], sb });
@@ -2560,8 +2601,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     // Neue Karte zählt, eine zurückgeholte nicht
     send(b, ed, { op: 'upsert', el: { ...card('z3'), assignee: 'Dana' } });
     assert.strictEqual(net(), 'z2:ncem,z3:ndana');
-    clearTimeout(at().timer);
-    as.pending.clear();
+    as.reset();
     const back = b.elements.get('z3');
     send(b, ed, { op: 'delete', id: 'z3' });
     send(b, ed, { op: 'upsert', el: back });
@@ -2574,18 +2614,13 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     const t = { id: 't', type: 'table', rows: 3, cols: 3, header: true, colDefs: [null, { t: 'person' }, { t: 'person', mute: true }], cells: [['A', 'Kopf', 'x'], ['eins', 'Bea', 'Cem'], ['zwei', ' bea ', '']] };
     assert.deepStrictEqual([...as.entries(t)], [['nbea', ['eins', 'zwei']]]);
     assert.deepStrictEqual([...as.entries({ ...t, header: false })].length, 2);
-    as.pending.clear();
-    as.removed.clear();
+    as.reset();
     const news = (from, to) => {
       as.note('bx', from, to, '9');
       const g = [...(as.pending.get('bx|9')?.items.get('t') || [])].map(([k, x]) => [k, x]).find(([k]) => k === 'nbea')?.[1];
       return g ? as.standing(g, as.entries(to).get('nbea') || []).join() : null;
     };
-    const clear = () => {
-      clearTimeout(as.pending.get('bx|9')?.timer);
-      as.pending.clear();
-      as.removed.clear();
-    };
+    const clear = as.reset;
     const people = (cells, defs = t.colDefs) => ({ ...t, rows: cells.length, cells, colDefs: defs }), head = ['A', 'Kopf', 'x'];
     const none = people([head, ['', '', ''], ['zwei', '', '']]), first = people([head, ['', 'Bea', ''], ['zwei', '', '']]), titled = people([head, ['Angebot', 'Bea', ''], ['zwei', '', '']]);
     news(none, first);
@@ -2603,6 +2638,59 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(news(less, titled), 'Angebot', 'Gegenprobe: neue Zeile');
     clear();
     for (const defs of [[null, { t: 'person', mute: true }, { t: 'person', mute: true }], [null, null, { t: 'person', mute: true }]]) assert.strictEqual(news(people(titled.cells, defs), titled), null, 'Spalte umgestellt');
+    clear();
+    // Gleich benannte und leere Zeilen sind verschiedene Aufgaben, auch nach dem Senden (hier: clear ohne das Vergessen der Austragungen)
+    const wide = (...rows) => ({ ...t, rows: rows.length + 1, cols: 4, colDefs: [null, { t: 'person' }, null, { t: 'date' }], cells: [['Projekt', 'Wer', 'Was', 'Bis'], ...rows] });
+    const sent = () => {
+      clearTimeout(as.pending.get('bx|9')?.timer);
+      as.pending.clear();
+    };
+    const [w0, w1, w2, w12] = [['', ''], ['Bea', ''], ['', 'Bea'], ['Bea', 'Bea']].map(([p, q]) => wide(['Umbau', p, 'Dach', ''], ['Umbau', q, 'Keller', '']));
+    assert.strictEqual(news(w0, w1), 'Umbau');
+    sent();
+    assert.strictEqual(news(w1, w12), 'Umbau', 'zweite Zeile gleichen Namens');
+    clear();
+    news(w1, w0);
+    assert.strictEqual(news(w0, w2), 'Umbau', 'in der einen aus-, in der anderen eingetragen');
+    clear();
+    news(w1, w12);
+    assert.strictEqual(news(w12, w2), 'Umbau', 'erst ein-, dann aus der anderen ausgetragen');
+    clear();
+    news(w1, w0);
+    assert.strictEqual(news(w0, w1), null, 'dieselbe Zeile zurück');
+    news(w1, w0);
+    assert.strictEqual(news(w0, w1), null, 'und noch einmal');
+    clear();
+    const [e0, e1, e2] = [['', ''], ['Bea', ''], ['Bea', 'Bea']].map(([p, q]) => wide(['', p, '', ''], ['', q, '', '']));
+    news(e0, e1);
+    sent();
+    assert.strictEqual(news(e1, e2), '', 'die nächste leere Zeile zählt wieder');
+    clear();
+    const old = (p, q, title) => wide(['alt', p, '', ''], [title, q, '', '']);
+    news(old('Bea', '', ''), old('Bea', 'Bea', ''));
+    news(old('Bea', 'Bea', ''), old('', 'Bea', ''));
+    assert.strictEqual(news(old('', 'Bea', ''), old('', 'Bea', 'Neue Aufgabe')), 'Neue Aufgabe', 'Austragen der alten Zeile lässt den wartenden Hinweis stehen');
+    clear();
+    // Was vermerkt bleibt, ist begrenzt und enthält keine Inhalte
+    const long = (n) => wide(...Array.from({ length: 200 }, (_, i) => [`Zeile ${i}`, n < 0 ? '' : `${n}-${i} ` + 'x'.repeat(n % 2 ? 9000 : 100), '', '']));
+    for (let n = 0; n < 60; n++) {
+      news(long(-1), long(n));
+      sent();
+      news(long(n), long(-1));
+    }
+    const kept = as.removed.get('bx');
+    assert.ok(kept.size === 5000 && [...kept.keys()].every((k) => k.length === 22), `Vermerke: ${kept.size}`);
+    for (const x of kept.values()) x.at -= 25 * 3600000;
+    news(w1, w0);
+    assert.strictEqual(as.removed.get('bx').size, 1, 'Abgelaufenes ist fort');
+    clear();
+    // Eine Karte ohne weitere Angaben: gelöscht, im privaten Modus zurückgeholt, aufgedeckt
+    b.elements.set('z4', { ...card('z4'), assignee: 'Bea' });
+    const plain = b.elements.get('z4');
+    send(b, ed, { op: 'delete', id: 'z4' });
+    as.note(b.id, { ...plain, priv: '2' }, plain, '2');
+    assert.ok(!at(), 'zurückgeholt und aufgedeckt');
+    clear();
     // Gleicher Name bei zweien: Niemand ist gemeint
     const find = as.resolver([{ id: '1', displayName: 'Bea' }, { id: '2', displayName: 'bea ' }, { id: '3', displayName: 'Cem' }]);
     assert.deepStrictEqual([find('nbea'), find('ncem'), find('i2'), find('i9')], [null, '3', '2', null]);

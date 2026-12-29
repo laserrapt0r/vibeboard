@@ -315,6 +315,10 @@ export class Sync {
     if (msg.type === 'took') return this.took(msg);
     // Umbauten aus dem eigenen Paket sind hier schon überall berücksichtigt
     if (msg.type === 'ops' && msg.seq === this.ownSeq) msg = { ...msg, ops: msg.ops.map(({ structs, ...op }) => op) };
+    // Gelöschte Tabelle: Kommt sie zurück, dann vielleicht in einem anderen Stand, und offene Zelländerungen träfen die falsche Zeile
+    if (msg.type === 'ops') {
+      for (const { op, id } of msg.ops) if (op === 'delete' && this.openOps(id).some((o) => o.sb !== undefined)) this.structBeside({ id, whole: true }, msg.seq);
+    }
     if (msg.type === 'tsync') {
       const target = this.texts.onSync(msg);
       if (target) this.emit('textchange', { target, text: msg.gone ? undefined : msg.text, runs: msg.runs });
@@ -585,6 +589,7 @@ export class Sync {
     m.took = true;
     this.decided(part, seq, () => true);
     this.noteStructs(part, seq);
+    this.noteTables(part, seq);
     this.merge.acked(part.filter((o) => !o[VOID]), seq);
   }
 
@@ -593,6 +598,11 @@ export class Sync {
       const e = o.op === 'tstruct' && (this.ownStructs.get(o.id) || []).find((x) => x.op === o);
       if (e) e.seq = seq;
     }
+  }
+
+  // Gelöscht oder als Ganzes angelegt: Umbauten von davor bringt der Live-Stream vielleicht noch, sie gelten aber für den alten Stand
+  noteTables(part, seq) {
+    for (const o of part) if (o.op === 'upsert' ? o.el.type === 'table' : o.op === 'delete' && this.structSeen.has(o.id)) this.structSeen.set(idOf(o), seq);
   }
 
   // Offene eigene Operationen an einem Element, älteste zuerst
@@ -653,6 +663,11 @@ export class Sync {
   structBeside(op, seq) {
     // Schon über eine Antwort bekannt, die den Live-Stream überholt hat
     if (seq <= (this.structSeen.get(op.id) || 0)) return [];
+    // Hier gelöscht und zurückgeholt, was der Server noch nicht hat: Alles Weitere zählt von diesem eigenen Stand aus
+    if (this.openOps(op.id).some((o) => o.op === 'upsert' || o.op === 'delete')) {
+      this.knows(op.id, seq);
+      return [];
+    }
     if (op.whole) return this.voidTable(op.id);
     const own = this.ownStructs.get(op.id) || [], done = own.filter((e) => e.seq <= seq);
     this.setStructs(op.id, own.filter((e) => !done.includes(e)));
@@ -748,14 +763,25 @@ export class Sync {
   }
 
   /** Begrüßung nach einer Unterbrechung: was an den Tabellen inzwischen umgebaut wurde. Vor rebase und solange der alte Stand noch gilt. */
-  catchUp(tables, took = []) {
+  catchUp({ structs = [], structFrom = 0, took = [], board }) {
     for (const part of this.sending) if (took.includes(this.sent.get(part)?.packet)) this.sent.get(part).took = true;
     if (!this.lastSeq) return;
-    for (const { id, list } of tables || []) {
+    const known = new Map(structs.map((x) => [x.id, x])), pending = [...this.pendingOps(), ...[...this.texts.map.values()].filter((s) => s.target.cell).map((s) => s.target)];
+    for (const id of new Set([...known.keys(), ...pending.filter((o) => o.cell || o.sb !== undefined).map((o) => o.id)])) {
+      const { list, from: reach } = known.get(id) || { list: [], from: structFrom };
       const from = Math.max(this.lastSeq, this.structSeen.get(id) || 0), failed = [];
+      if (from < reach || !board?.elements[id]) {
+        // Inzwischen gelöscht: Kommt sie wieder, dann vielleicht in einem anderen Stand.
+        // Was seitdem geschah, weiß auch der Server nicht mehr, etwa nach einem Neustart. Steht noch alles, wo es war, gilt das Offene weiter.
+        if (!this.unmoved(id, board?.elements[id])) {
+          this.emit('struct', { op: { id, whole: true }, seq: this.streamSeq });
+          continue;
+        }
+        this.knows(id, this.streamSeq);
+      }
       for (const { seq, own, done, ...st } of list) {
         if (own === undefined) {
-          if (seq > from) this.emit('struct', { op: { id, ...st }, seq });
+          if (seq > Math.max(from, reach)) this.emit('struct', { op: { id, ...st }, seq });
           continue;
         }
         const e = own && (this.ownStructs.get(id) || []).find((x) => x.seq === undefined && x.op.opId === own);
@@ -765,6 +791,18 @@ export class Sync {
       this.moveBack(id, failed, this.streamSeq);
       if (this.unsure.has(id)) this.knows(id, this.streamSeq);
     }
+  }
+
+  // Hat der Server die Tabelle noch so, wie sie hier zuletzt bekannt war, abgesehen von Zellen, die hier selbst geändert wurden?
+  unmoved(id, now) {
+    const was = this.merge.view(id, [])?.el || this.shown?.(id), open = this.openOps(id).filter((o) => o.sb !== undefined);
+    if (was?.type !== 'table' || now?.type !== 'table' || was.rows !== now.rows || was.cols !== now.cols) return false;
+    const own = new Set(this.texts.of(id).filter((s) => s.target.cell).map((s) => s.target.cell.join()));
+    if (open.every((o) => o.op === 'tpatch')) for (const o of open) for (const [r, c] of o.cells || []) own.add(`${r},${c}`);
+    else own.clear(); // Die Nummern zählen schon nach dem eigenen Umbau
+    const text = (t, r, c) => String(t.cells?.[r]?.[c] ?? '');
+    for (let r = 0; r < now.rows; r++) for (let c = 0; c < now.cols; c++) if (text(was, r, c) !== text(now, r, c) && !own.has(`${r},${c}`)) return false;
+    return true;
   }
 
   moveBack(id, failed, seq) {
@@ -975,6 +1013,7 @@ export class Sync {
         if (r.ok) {
           const taken = ops.filter((o) => !tracked(o) || !refused.has(idOf(o)));
           if (!m.took) this.merge.acked(taken.filter((o) => !o[VOID]), res.seq);
+          this.noteTables(taken, res.seq);
           // Auch aus Paketen mit unklarem Ausgang: Kamen sie nicht an, brächten sie sonst Älteres zurück
           const waiting = [...this.sending.filter((part) => !this.started.has(part) || this.sent.get(part)?.failed), ...this.older];
           taken.forEach((o) => supersede(this.queue, o));

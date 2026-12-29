@@ -444,7 +444,16 @@
   }
 
   /** Was einen Umbau zurücknimmt, nacheinander auszuführen */
-  const inverse = ({ axis, gone, at, count }) => (gone ? gone.map((n) => ({ axis, at: n, count: 1 })) : [{ axis, gone: Array.from({ length: count }, (_, i) => at + i) }]);
+  function inverse({ axis, gone, at, count }) {
+    if (!gone) return [{ axis, gone: Array.from({ length: count }, (_, i) => at + i) }];
+    const out = [];
+    for (const n of gone) {
+      const last = out.at(-1);
+      if (last && n === last.at + last.count) last.count++;
+      else out.push({ axis, at: n, count: 1 });
+    }
+    return out;
+  }
 
   /** Eine Zelländerung (tpatch) nach Umbauten, die vor ihr gelten. Zeilenhöhen und Spaltenbreiten zählen für die alte Einteilung und entfallen. */
   function relocatePatch(op, moved) {
@@ -463,10 +472,12 @@
   /**
    * Umbauten anderer, die der Absender noch nicht kennt, so wie sie aus seiner Sicht lauten: Seine eigenen hat er berücksichtigt, auch die, aus denen auf
    * dem Server nichts wurde. null: Das lässt sich nicht mehr sagen, etwa weil zu viel geschehen ist.
-   * log: [{ seq, by, s, sent }]. s: was geschah, als Linien, null: abgelehnt. sent: wie der Absender den Umbau schickte und bis wohin er da Bescheid wusste (sb).
+   * log: [{ seq, by, s, own, sb }]. s: was geschah, als Linien, null: abgelehnt. own: wie der Absender den Umbau schickte, sb: bis wohin er da Bescheid wusste.
    * whole statt s: Die Tabelle wurde als Ganzes ersetzt, mit lost: Das wurde abgelehnt. from: bis zu dieser Nummer reicht das Verzeichnis nicht zurück.
+   * spent.n zählt den Aufwand mit.
    */
-  function unknownTo(log, by, sb, from = 0) {
+  const MAX_OPEN = 400;
+  function unknownTo(log, by, sb, from = 0, spent = { n: 0 }) {
     if (sb < from) return null;
     let open = [];
     for (const e of log) {
@@ -477,10 +488,12 @@
       } else if (e.by !== by) {
         if (e.s) open.push({ seq: e.seq, s: e.s });
       } else {
-        let own = lines(e.sent);
-        open = open.filter((f) => f.seq > (e.sent.sb ?? e.seq));
+        let { own } = e;
+        open = open.filter((f) => f.seq > (e.sb ?? e.seq));
+        spent.n += open.length * (own.gone?.length || 1);
         for (const f of open) [f.s, own] = cross(f.s, own);
         if (!e.s) for (const s of inverse(own)) open.push({ seq: e.seq, s });
+        if (open.length > MAX_OPEN) return null; // nur Abgelehntes in Mengen kommt dahin
       }
     }
     return open.filter((f) => f.seq > sb).map((f) => f.s);

@@ -1591,7 +1591,7 @@ export function followBack(id, structs) {
 }
 
 function followOne(op) {
-  app.sync.texts.moveCell(op.id, (r, c) => TableOps.mapCell(op, r, c));
+  app.sync.texts.moveCell(op.id, (r, c) => TableOps.mapCell(op, r, c), true);
   app.emit('tablemoved', op);
   const ed = app.editing;
   if (ed && ed.id === op.id && ed.cell) {

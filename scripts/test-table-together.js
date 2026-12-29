@@ -46,8 +46,8 @@ const save = { epoch: 'a', seq: 0, savedSeq: 0 };
 const HEAD = ['NAME', 'MARKE', 'TEXT'];
 
 class World {
-  constructor(rows) {
-    this.b = { id: 'b', session: {}, elements: new Map([['t', { id: 't', type: 'table', x: 0, y: 0, w: 300, h: 300, z: 1, rows: rows.length + 1, cols: 3, cells: [[...HEAD], ...rows.map((n) => [n, '', ''])] }]]), owners: new Map(), dirty: new Set(), deleted: new Set(), trash: new Map(), timer: 1, opSeq: 100, tableSeen: new Set(), seq: 0 };
+  constructor(rows, priv) {
+    this.b = { id: 'b', session: {}, elements: new Map([['t', { id: 't', type: 'table', ...(priv ? { priv: '1', privName: 'A' } : {}), x: 0, y: 0, w: 300, h: 300, z: 1, rows: rows.length + 1, cols: 3, cells: [[...HEAD], ...rows.map((n) => [n, '', ''])] }]]), owners: new Map(), dirty: new Set(), deleted: new Set(), trash: new Map(), timer: 1, opSeq: 100, tableSeen: new Set(), seq: 0 };
     this.notes = new Map();
     this.people = [];
     posts = [];
@@ -65,7 +65,15 @@ class World {
     boards.rooms.get('b').set(p.conn, who);
     p.who = who;
     p.stream = [];
-    p.sync.dispatch({ type: 'hello', me: { userId: p.uid, clientId: p.conn }, seq: this.b.opSeq, save, structs: copy(boards.structsSince(this.b, p.uid, 'editor', p.conn)), took: copy(boards.tookOf(this.b, p.conn)), board: { elements: { t: copy(this.table) } } });
+    p.sync.dispatch({ type: 'hello', me: { userId: p.uid, clientId: p.conn }, seq: this.b.opSeq, save, ...copy(boards.structsSince(this.b, p.uid, 'editor', p.conn)), took: copy(boards.tookOf(this.b, p.conn)), board: { elements: this.table ? { t: copy(this.table) } : {} } });
+  }
+
+  // Der Server startet neu: Gespeichert ist die Tabelle, alles übrige Wissen ist fort
+  restart() {
+    for (const k of ['structLog', 'took', 'textLog', 'deletedMeta', 'recentlyDeleted']) delete this.b[k];
+    this.b.tableSeen.clear();
+    this.b.structFrom = this.b.opSeq += 1000;
+    this.notes.clear();
   }
 
   // Ein Paket ausführen; dieselbe Kennung ein zweites Mal ergibt nur die Bestätigung (wie repeated in lib/routes/boards.js)
@@ -81,8 +89,8 @@ class World {
 
 // Das Nötigste aus core.js und collab.js
 class Person {
-  constructor(world, Sync, name) {
-    Object.assign(this, { world, name, uid: String(world.people.length + 1), conn: `conn-${name}`, stream: [], replies: [], sessions: new Map(), blocked: [] });
+  constructor(world, Sync, name, uid = String(world.people.length + 1)) {
+    Object.assign(this, { world, name, uid, conn: `conn-${name}`, stream: [], replies: [], sessions: new Map(), blocked: [] });
     const s = (this.sync = new Sync('b', { id: this.uid }));
     s.renew = () => {
       s.greeting = true;
@@ -95,16 +103,19 @@ class Person {
     s.on('structBack', ({ structs }) => this.follow(structs));
     s.on('blocked', (why) => this.blocked.push(why));
     s.on('textchange', ({ target, text }) => text !== undefined && this.show({ op: 'upsert', el: this.withCell(target.cell, text) }));
+    s.shown = () => this.t;
     world.people.push(this);
     world.connect(this);
   }
 
   withCell([r, c], text) {
+    if (!this.t) return null;
     return { ...this.t, cells: this.t.cells.map((row, i) => (i === r ? row.map((x, k) => (k === c ? text : x)) : row)) };
   }
 
   show(op) {
-    if (op.op === 'upsert') this.t = this.sync.texts.overlay(op.el);
+    if (op.op === 'delete') this.t = null;
+    else if (op.el) this.t = this.sync.texts.overlay(op.el);
   }
 
   follow(structs) {
@@ -112,15 +123,17 @@ class Person {
   }
 
   hello(m) {
-    if (this.t) this.sync.catchUp(m.structs, m.took);
+    if (this.t) this.sync.catchUp(m);
     this.t = m.board.elements.t;
     this.sync.rebase(m.seq, () => this.t);
     for (const op of this.sync.pendingOps()) {
-      if (op.op === 'patch') this.t = { ...this.t, ...op.set };
+      if (op.op === 'upsert' || op.op === 'delete') this.t = op.el || null;
+      else if (!this.t) continue;
+      else if (op.op === 'patch') this.t = { ...this.t, ...op.set };
       else if (op.op === 'tpatch') this.t = TableOps.applyPatch(this.t, op);
       else if (op.op === 'tstruct') this.t = TableOps.applyStruct(this.t, op) || this.t;
     }
-    this.show({ op: 'upsert', el: this.t });
+    if (this.t) this.show({ op: 'upsert', el: this.t });
     this.sync.texts.reconnected();
   }
 
@@ -129,8 +142,8 @@ class Person {
     if (op.op === 'tstruct') this.follow(s.structBeside(op, seq));
     else if (op.op === 'upsert') for (const st of op.structs || []) this.follow(s.structBeside({ id: 't', ...st }, seq));
     s.texts.incoming(op, seq);
-    if (op.op === 'upsert') return this.show(s.incoming(op, seq));
-    if (!s.incomingPartial(op, seq)) return;
+    if (op.op !== 'tpatch' && op.op !== 'tstruct' && op.op !== 'patch') return this.show(s.incoming(op, seq));
+    if (!s.incomingPartial(op, seq) || !this.t) return;
     const next = s.merge.has('t') && s.resolved('t');
     this.show(next || { op: 'upsert', el: op.op === 'patch' ? { ...this.t, ...op.set } : op.op === 'tstruct' ? TableOps.applyStruct(this.t, op) : TableOps.applyPatch(this.t, op) });
   }
@@ -188,12 +201,23 @@ class Person {
 
 async function round(Sync, seed, opts) {
   const rnd = random(seed), trace = [], names = Array.from({ length: opts.rows || 4 }, (_, i) => `z${i}`);
-  const w = new World(names), A = new Person(w, Sync, 'A'), B = new Person(w, Sync, 'B'), people = [A, B];
+  const w = new World(names, opts.twin), A = new Person(w, Sync, 'A'), B = new Person(w, Sync, 'B', opts.twin ? '1' : '2'), people = [A, B];
   const wrote = [], deleted = new Set();
   let made = 0, whole = false;
   const say = (p, ...x) => trace.push(`${p.name} ${x.join(' ')}`);
   const act = (p) => {
+    if (!p.t) return;
     const k = rnd(12), c = p.column('NAME');
+    if (opts.remove && !rnd(8) && !p.busy) {
+      // Gelöscht und mit Rückgängig zurückgeholt: Es gilt der Stand dieser Person
+      say(p, 'löscht die Tabelle und holt sie zurück');
+      whole = true;
+      const t = p.t;
+      p.sync.texts.drop('t');
+      p.sync.remove('t', t);
+      if (rnd(2)) p.sync.flush();
+      return void p.sync.upsert(t);
+    }
     if (k < 3) {
       const at = 1 + rnd(p.t.rows), name = `n${p.name}${made++}`;
       say(p, 'Zeile', at, name);
@@ -257,16 +281,8 @@ async function round(Sync, seed, opts) {
       // Verbindung reißt ab: Unterwegs Befindliches ist verloren, der Live-Stream auch
       say(p, p.off ? 'verbindet' : 'getrennt');
       if (p.off) p.again = true;
-      p.off = !p.off;
-      if (p.off) {
-        p.sync.connected = false;
-        p.sync.greeting = true;
-        boards.rooms.get('b').delete(p.conn);
-        p.stream = [];
-        for (const post of posts.filter((x) => x.from === p.sync.clientId)) post.fail();
-        posts = posts.filter((x) => x.from !== p.sync.clientId);
-        for (const r of p.replies.splice(0)) r.fail();
-      }
+      if (p.off) p.off = false;
+      else cut(p);
     }
     for (const x of people) {
       if (!x.again || x.off) continue;
@@ -276,8 +292,32 @@ async function round(Sync, seed, opts) {
     }
     await turn();
   };
+  const cut = (p) => {
+    p.off = true;
+    p.sync.connected = false;
+    p.sync.greeting = true;
+    boards.rooms.get('b').delete(p.conn);
+    p.stream = [];
+    for (const post of posts.filter((x) => x.from === p.sync.clientId)) post.fail();
+    posts = posts.filter((x) => x.from !== p.sync.clientId);
+    for (const r of p.replies.splice(0)) r.fail();
+  };
   for (let i = 0; i < opts.steps; i++) {
     act(people[rnd(2)]);
+    if (opts.restart && !rnd(6)) {
+      trace.push('Neustart');
+      whole = true;
+      people.forEach(cut);
+      await turn();
+      w.restart();
+      // Wer zuerst zurück ist, ändert vielleicht schon etwas, bevor die andere Person kommt
+      const back = rnd(2) ? people : [...people].reverse();
+      for (const p of back) {
+        if (rnd(2)) act(p);
+        Object.assign(p, { off: false, again: true });
+        for (let k = rnd(8); k > 0; k--) await move(true);
+      }
+    }
     for (let k = rnd(5); k > 0; k--) await move(false);
   }
   people.forEach((p) => p.close());
@@ -321,7 +361,8 @@ async function round(Sync, seed, opts) {
 (async () => {
   const { Sync } = await import(path.join(__dirname, '../public/js/sync.js'));
   const RUNS = Number(process.env.RUNS) || 400, first = Number(process.env.SEED) || 1;
-  const kinds = [['gleichzeitig', { steps: 14 }], ['Störungen', { steps: 14, flaky: true }], ['Rückgängig als ganzer Stand', { steps: 12, undo: 'whole' }], ['Rückgängig als Umbau', { steps: 12, undo: 'steps', flaky: true }], ['volle Tabelle', { steps: 8, rows: 198 }, 0.1]];
+  const kinds = [['gleichzeitig', { steps: 14 }], ['Störungen', { steps: 14, flaky: true }], ['Rückgängig als ganzer Stand', { steps: 12, undo: 'whole' }], ['Rückgängig als Umbau', { steps: 12, undo: 'steps', flaky: true }], ['volle Tabelle', { steps: 8, rows: 198 }, 0.1],
+    ['Neustart des Servers', { steps: 14, flaky: true, restart: true }], ['gelöscht und zurückgeholt', { steps: 14, flaky: true, remove: true }], ['private Tabelle in zwei Fenstern', { steps: 14, twin: true, flaky: true }]];
   let bad = 0;
   for (const [name, opts, share = 1] of kinds) {
     const wrong = [], n = Math.ceil(RUNS * share);
