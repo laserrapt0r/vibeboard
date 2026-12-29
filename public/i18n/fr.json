@@ -7346,5 +7346,7 @@
 "In Karte umwandeln": "Convertir en carte",
 "Auswahl eingrenzen": "Restreindre la sélection",
 "Frame um die Auswahl legen": "Entourer la sélection d’un cadre",
-"Jemand hat diese Karte umgewandelt. Änderungen werden nicht mehr gespeichert.": "Quelqu’un a converti cette carte. Les modifications ne seront plus enregistrées."
+"Jemand hat diese Karte umgewandelt. Änderungen werden nicht mehr gespeichert.": "Quelqu’un a converti cette carte. Les modifications ne seront plus enregistrées.",
+"Jemand hat dieses Element gerade in eine Karte umgewandelt und daran geschrieben. Kopiere hier, was du behalten möchtest.": "Quelqu’un vient de convertir cet élément en carte et d’y écrire. Copiez ici ce que vous voulez conserver.",
+"Statusspalte": "Colonne de statut"
 }

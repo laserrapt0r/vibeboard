@@ -55,7 +55,10 @@ export function cardParts(text, max = CARD_TITLE) {
 }
 
 function toCard(el, lost) {
-  if (styled(el) || (el.type !== 'text' && el.textColor && !AUTO_TEXT.has(el.textColor.toLowerCase()))) lost.push(T('Schriftformat'));
+  const ink = el.type === 'text' ? el.color : el.textColor;
+  if (styled(el) || (ink && !AUTO_TEXT.has(ink.toLowerCase()))) lost.push(T('Schriftformat'));
+  if (el.type === 'text' && el.level) lost.push(T('Überschrift'));
+  if (el.statusCol) lost.push(T('Statusspalte'));
   if (el.runs?.some((r) => r.l)) lost.push(T('Links im Text'));
   if (rotOf(el)) lost.push(T('Drehung'));
   if (el.opacity != null && el.opacity < 1) lost.push(T('Deckkraft'));

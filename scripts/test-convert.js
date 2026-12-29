@@ -62,7 +62,8 @@ require('./dom-stub');
   const again = c.convertEl(task.el, 'sticky');
   same([again.lost, again.el.text, again.el.fill, again.el.w, 'title' in again.el, 'color' in again.el], [[], 'Titel\nZeile 2\n\nZeile 4', '#ffcee0', 200, false, false], 'und zurück');
   const styledNote = c.convertEl({ ...note, runs: [{ s: 0, e: 4, l: 'https://example.org' }], rotation: 10, opacity: 0.5, statusCol: true }, 'card');
-  same(styledNote.lost, ['Schriftformat', 'Links im Text', 'Drehung', 'Deckkraft'], 'Verluste genannt');
+  same(c.convertEl({ ...free, level: 1 }, 'card').lost, ['Schriftformat', 'Überschrift'], 'farbige Überschrift');
+  same(styledNote.lost, ['Schriftformat', 'Statusspalte', 'Links im Text', 'Drehung', 'Deckkraft'], 'Verluste genannt');
   assert.ok(!['rotation', 'opacity', 'statusCol', 'italic'].some((k) => k in styledNote.el));
   same(c.convertEl({ ...shared, runs: undefined, italic: undefined, type: 'shape', shape: 'star', fill: '#ffffff', stroke: 'none' }, 'card').el.color, '#4262ff', 'Weiß wäre als Kartenfarbe nicht zu sehen');
   // Lange erste Zeile: nichts geht verloren, an der Wortgrenze oder ohne halbes Zeichenpaar

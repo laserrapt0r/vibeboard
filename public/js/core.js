@@ -1370,10 +1370,14 @@ export function moveTyped(id, { field, value, server }) {
     return toast(T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.'), 5000);
   }
   if (card) {
-    // Wie beim Frame der ganze Text: Die Karte kann von einem Stand vor der Eingabe stammen
-    const parts = cardParts(value);
-    if (parts.title !== el.title || parts.description !== el.description) act(() => updateEl(id, parts));
-    return toast(T('Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.'), 5000);
+    // Fehlt der Karte nur etwas vom eigenen Text, stammt sie von einem Stand vor der Eingabe. Steht anderes darin, hat inzwischen jemand
+    // an ihr geschrieben: Das bleibt, dazu kommt nur, was der Server noch nicht kannte.
+    const have = wholeText(el), text = wholeText({ type: 'card', ...cardParts(value) });
+    const next = !TextOps.diff(have, text).some((o) => o.d) ? text : server === value ? have : TextOps.merge3(server, value, have);
+    if (next !== have) act(() => updateEl(id, cardParts(next, globalThis.ElementLimits.MAX.title)));
+    const missing = typedInto(next, text);
+    if (missing.length > KEEP_MIN) offerLost(value, T('Jemand hat dieses Element gerade in eine Karte umgewandelt und daran geschrieben. Kopiere hier, was du behalten möchtest.'));
+    return toast(missing ? T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.') : T('Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.'), 5000);
   }
   // Ein Frame nennt den ganzen Text. Umgekehrt kommt nur die offene Eingabe dazu, sonst gingen Zeilenumbrüche verloren.
   const next = to === 'title' ? frameTitle(value) : TextOps.merge3(server, value, el.text ?? '');
@@ -1919,10 +1923,13 @@ export function frameAround() {
   const f = makeElement('frame', 0, 0, { x, y, w: Math.ceil(b.x + b.w + FRAME_PAD) - x, h: Math.ceil(b.y + b.h + FRAME_PAD) - y });
   if (!withinLimits([f]).length) return;
   // Unter die Frames, die er umschließt: Sonst verdeckte seine Fläche sie. Über alle, die darunter lagen.
-  const all = frames(), inner = all.filter((o) => rectContains(f, bounds(o))).map((o) => o.z || 0);
-  if (inner.length) {
-    const top = Math.min(...inner), below = all.map((o) => o.z || 0).filter((z) => z < top);
-    f.z = below.length ? (Math.max(...below) + top) / 2 : top - 1;
+  // Zuerst zählt die Ebene: Liegt der unterste auf einer tieferen als der aktiven, kommt der neue auf dieselbe, unter eine gesperrte auf die Grundebene.
+  const order = frames().filter((o) => o.kind !== 'topic').sort(renderOrder), low = order.find((o) => rectContains(f, bounds(o)));
+  if (low && renderOrder(f, low) > 0) {
+    if (layerOf(low) && !layerLocked(low)) f.layer = low.layer;
+    else delete f.layer;
+    const under = order.filter((o) => layerOf(o) === layerOf(low) && (o.z || 0) < (low.z || 0)).at(-1);
+    f.z = under ? ((under.z || 0) + (low.z || 0)) / 2 : (low.z || 0) - 1;
   }
   createAndEdit(f.id, () => {
     setEl(f);

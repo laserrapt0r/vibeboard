@@ -411,9 +411,9 @@
   - Der Server prüft die Rechte wie bei jeder Änderung. Private Beiträge bleiben beim Umwandeln privat und werden nie zu Frames. Gäste mit Beiträgen wandeln nichts um. Wandelt jemand ihre Notiz um, zählt sie nicht mehr für ihre Höchstzahl.
   - Geändert in 4.65.0: Notizen, Formen und Texte lassen sich auch in Karten umwandeln und Karten zurück.
     - Die erste Zeile wird der Titel, der Rest die Beschreibung. Ist die erste Zeile länger als 100 Zeichen, steht ihr Ende in der Beschreibung. Kein Text entfällt. Zurück entsteht aus beidem wieder ein Text.
-    - Die Rückfrage nennt, was die Karte nicht zeigt (Schriftformat, Links im Text, Drehung, Deckkraft, besondere Form, Rahmen), und umgekehrt, was nur Karten haben: Status, Zuständige, Termine, Priorität, Story Points, Ticket, „Blockiert durch“, Maßnahme und eigene Felder.
+    - Die Rückfrage nennt, was die Karte nicht zeigt (Schriftformat, Links im Text, Überschrift, Drehung, Deckkraft, besondere Form, Rahmen, Rolle als Statusspalte), und umgekehrt, was nur Karten haben: Status, Zuständige, Termine, Priorität, Story Points, Ticket, „Blockiert durch“, Maßnahme und eigene Felder.
     - Entsteht die Karte in einer Statusspalte, bekommt sie deren Status.
-    - Schreibt gerade jemand anderes in der Notiz, steht die Eingabe danach in der Karte. Ist der Dialog einer Karte offen, die jemand umwandelt, sagt er das und speichert nichts mehr.
+    - Schreibt gerade jemand anderes in der Notiz, steht die Eingabe danach in der Karte. Hat an der Karte inzwischen jemand geschrieben, bleibt das stehen, und was von der eigenen Eingabe fehlt, lässt sich kopieren. Ist der Dialog einer Karte offen, die jemand umwandelt, sagt er das und speichert nichts mehr.
     - Eine Karte, die umgewandelt wird, verlässt eine laufende Schätzrunde wie eine gelöschte. Karten werden nicht zu Frames.
 
 ### REQ-EDIT-034 Form in eine Linie einfügen
@@ -513,7 +513,7 @@
 - **Beschreibung:** Um ausgewählte Elemente lässt sich nachträglich ein Frame legen.
 - **Akzeptanzkriterien:**
   - „Frame um die Auswahl legen“ steht im Menü der Auswahl unter „Anordnen“. Der Frame umschließt alles Ausgewählte mit 40 px Rand, der Name lässt sich gleich eintippen.
-  - Die Elemente selbst bleiben unverändert, auch gesperrte. Ausgewählte Frames liegen danach im neuen Frame und werden nicht verdeckt.
+  - Die Elemente selbst bleiben unverändert, auch gesperrte. Ausgewählte Frames liegen danach im neuen Frame und werden nicht verdeckt, auch wenn gerade eine höhere Ebene aktiv ist.
   - Kommentare zählen nicht mit. Das Anlegen ist ein Schritt für „Rückgängig“. Wer nur ansehen oder kommentieren darf, hat den Eintrag nicht.
 
 ### REQ-EDIT-045 Auswahl nach Elementart eingrenzen

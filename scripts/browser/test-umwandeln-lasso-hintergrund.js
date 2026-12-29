@@ -207,6 +207,19 @@ const login = async (p, login, password) => {
   ok(await until(() => both('notiz2', (e) => e.type === 'sticky' && e.text === 'Zweite und mehr heute\nVon B' && !('title' in e) && !('description' in e))), 'nach Rückgängig steht auch die Beschreibung von B im Text', await get(A, 'notiz2'));
   await ev(A, async () => (await import('/js/core.js')).redo());
   ok(await until(() => both('notiz2', (e) => e.type === 'card' && !('text' in e))), 'Wiederholen macht wieder eine Karte', await get(A, 'notiz2'));
+  // B war getrennt: Die Karte kam mit einer Beschreibung von A, die Eingabe von B kannte der Server schon. A verliert nichts.
+  const late = (typed) => ev(B, async (typed) => (await import('/js/core.js')).moveTyped('notiz2', typed), typed);
+  await put(A, [{ ...(await get(A, 'notiz2')), title: 'Einkauf', description: 'Lange Beschreibung von A' }]);
+  await until(() => both('notiz2', (e) => e.title === 'Einkauf'));
+  await late({ field: 'text', value: 'Einkauf heute', server: 'Einkauf heute' });
+  await wait(500);
+  ok(await both('notiz2', (e) => e.title === 'Einkauf' && e.description === 'Lange Beschreibung von A'), 'späte Eingabe überschreibt die Beschreibung nicht', await get(A, 'notiz2'));
+  // Was der Server noch nicht kannte, kommt dazu
+  await late({ field: 'text', value: 'Einkauf heute', server: 'Einkauf' });
+  ok(await until(() => both('notiz2', (e) => e.title.startsWith('Einkauf') && e.description.startsWith('Lange Beschreibung von A') && `${e.title} ${e.description}`.includes(' heute'))), 'Ungesendetes kommt dazu, nichts geht verloren', await get(A, 'notiz2'));
+  await ev(B, () => document.querySelector('.modal .lost-text')?.closest('.modal').querySelector('.form-actions .btn:not(.primary)').click());
+  await put(A, [{ ...(await get(A, 'notiz2')), title: 'Zweite und mehr heute', description: 'Von B' }]);
+  await until(() => both('notiz2', (e) => e.description === 'Von B'));
   // Während der Dialog der Karte offen ist, wird sie umgewandelt: Er sagt es und speichert nichts
   await ev(B, async () => (await import('/js/core.js')).app.emit('editCard', 'notiz2'));
   await dialog(B);
@@ -263,6 +276,22 @@ const login = async (p, login, password) => {
   ok(JSON.stringify((await all(A)).filter((e) => e.id !== area?.id)) === JSON.stringify(stood), 'sonst ändert sich nichts');
   await undo(A);
   ok(await until(async () => !(await get(B, area.id))), 'ein Schritt für Rückgängig');
+  // Eine höhere Ebene ist aktiv: Der neue Frame darf den inneren trotzdem nicht verdecken
+  await ev(A, async () => (await import('/js/core.js')).app.sync.op({ op: 'layers', action: 'add', item: { id: 'l_oben', name: 'Oben' } }));
+  await until(() => ev(A, async () => (await import('/js/core.js')).app.session.layers?.length === 1));
+  await ev(A, async () => (await import('/js/core.js')).setActiveLayer('l_oben'));
+  await select(A, 'innen');
+  await ctxMore(A, 'Frame um die Auswahl legen');
+  await until(() => ev(A, async () => (await import('/js/core.js')).app.editing));
+  await A.keyboard.press('Enter');
+  const pile = await ev(A, async () => {
+    const { app } = await import('/js/core.js');
+    return (await import('/js/render.js')).sortForRender([...app.els.values()].filter((e) => e.type === 'frame')).map((e) => e.id);
+  });
+  ok(pile.length === 2 && pile[1] === 'innen', 'auch mit aktiver höherer Ebene darunter', pile);
+  await undo(A);
+  await ev(A, async () => (await import('/js/core.js')).setActiveLayer(null));
+  await until(async () => (await all(B)).filter((e) => e.type === 'frame').length === 1);
   await select(A, 'innen', 'g1');
   await ctxMore(A, 'Auswahl eingrenzen', 'Notiz (2)');
   ok(await until(async () => (await state(A)).sel.join() === 'g1,g2'), 'nur noch die Notizen, auch aus einer Gruppe', (await state(A)).sel);
