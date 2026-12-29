@@ -8,6 +8,8 @@ import { currentEditor, followStruct, textCaretRects, gestureActive,
   loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, applyRemoteStructs, checkSteps, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
   BUSY_TTL, resendBusy, stageRect, isFolded, offerLost,
 } from './core.js';
+import { showAnnouncements } from './announcements.js';
+import { openLink } from './open-link.js';
 import { throttle, unionRect } from './util.js';
 import { exportable, goToStart, elementLabel, menu, popover, closePop, toggleSidePanel, showSidePanel, currentSidePanel, renderSidePanel } from './ui.js';
 import { facilitatorItems, toolsReserved, leads } from './moderation.js';
@@ -1818,6 +1820,9 @@ export function initCollab() {
   });
   s.on('rights', refreshRights);
   s.on('news', () => app.emit('newsChanged'));
+  const notices = showAnnouncements(document.getElementById('board-announcements'), openLink);
+  // Alle offenen Boards erfahren es zugleich: Die Abfragen verteilen sich
+  s.on('announcements', () => setTimeout(notices.refresh, Math.random() * 5000));
   s.on('boardNotes', (msg) => app.emit('boardNotes', msg.rev));
   s.on('synced', () => app.emit('synced'));
   s.on('otherUser', otherUser);

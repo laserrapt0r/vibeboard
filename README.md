@@ -508,7 +508,7 @@ You make all further settings in the administration.
 - **Two-factor sign-in (TOTP):**
   - Set up via QR code with any common authenticator app
   - 10 recovery codes for emergencies
-  - Can be made mandatory for administrators
+  - Can be made mandatory for administrators or for all accounts that sign in with a password
 - **Forgot password** via an email link (valid for one hour).
 - **Profile:**
   - Display name and color
@@ -570,11 +570,11 @@ At `/admin`, for administrators only:
   - Resend the confirmation email or confirm the email manually
   - Create a password link, reset two-factor, end all sessions
   - delete, either transferring or deleting the boards as well; the last administrator is protected
-- **Boards:** all boards with owner, members and sharing; change owner, delete
+- **Boards:** all boards with owner, members and sharing; change owner, move to the trash, restore from the trash or delete permanently
 - **Workspaces:** all workspaces with managers and the number of members and boards; open and manage any of them
 - **General:** Instance name, public address, registration mode
 - **Security:** Minimum password length, check against “Have I Been Pwned”, disposable addresses, blocked or
-  allowed domains, mandatory two-factor for admins, sign-out after inactivity (off by default)
+  allowed domains, mandatory two-factor for admins or for all accounts with a password, sign-out after inactivity (off by default)
 - **Collaboration:** Emails for mentions, team invitation links (off by default), teams by email domain, guest access (off by default) and its maximum validity, the “Contributions”
   guest level (off by default) and its note limit, who may create
   teams and workspaces, allow recordings and their maximum duration, camera picture in recordings (off by default), file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
@@ -585,7 +585,8 @@ At `/admin`, for administrators only:
   certificate check; test email also before saving
 - **Design & templates:** logo, header color, welcome text and own help link, accent and palette colors, central templates, available shape packs, and custom shape packs (import Visio stencils, SVG or ZIP with a preview, rename, add, delete)
 - **Legal:** Edit and publish the legal notice and privacy policy (see below)
-- **Log:** Security log of the last 12 months with search and filter. It contains
+- **Announcements:** Short notices for everyone or certain teams, for example before a maintenance window, with a start and an end; they appear on the home page and on open boards
+- **Log:** Security log of the last 12 months with search, period and a filter for several events, also as a CSV file. It contains
   - sign-ins and failed attempts,
   - password, email and two-factor changes,
   - admin actions with IP address.
@@ -842,6 +843,7 @@ All data is stored in your own PostgreSQL database:
 | `cloud_servers`, `cloud_accounts` | Nextcloud and WebDAV servers added by the administration, and each person’s credentials for them, encrypted with `CREDENTIALS_KEY` |
 | `cloud_revokes` | App passwords still to be revoked in Nextcloud, encrypted; removed after 7 days at most |
 | `unfinished_copies` | Copies of a folder still in progress; the next start moves leftovers to the trash |
+| `announcements`, `announcement_teams`, `announcement_seen` | Announcements by the administration, the teams they are for, and who has hidden them |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Legal holds, the boards they cover, and copies of what was deleted there meanwhile |
 
 - Outgoing connections exist only to the configured mail server and, if enabled, to the Pwned Passwords API and
@@ -880,6 +882,8 @@ lib/
   email.js             E-Mail-Prüfung, Wegwerf-Domains, Sperr-/Erlaubnislisten
   totp.js              Zeitbasierte Einmalcodes (RFC 6238), Wiederherstellungscodes
   audit.js             Sicherheitsprotokoll
+  audit-search.js      Sicherheitsprotokoll durchsuchen und als CSV-Datei ausgeben
+  announcements.js     Ankündigungen der Administration
   version.js           Versionsverwaltung, automatisches Upgrade, Sicherung, Downgrade-Schutz
   virusscan.js         ClamAV-Anbindung (clamd), Dateityp-Prüfung
   uploads.js           Prüfrichtlinie für hochgeladene Dateien

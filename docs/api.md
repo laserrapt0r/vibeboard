@@ -209,6 +209,7 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 | 403 | `forbidden` | your role on the board doesn't allow this |
 | 403 | `insufficient_scope` | the token can only read |
 | 403 | `api_disabled` | the API is turned off |
+| 403 | `mfa_setup` | two-factor sign-in is mandatory and the owner of the token hasn't set it up yet |
 | 403 | `copy_restricted` | the owner has restricted copying and exporting, so content can't be read |
 | 403 | `moderation_locked`, `concealed` | blocked by a facilitator, or the place is a hidden area |
 | 403 | `archived` | the board is archived and read-only for everyone. Reading still works |

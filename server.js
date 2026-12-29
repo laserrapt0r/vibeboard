@@ -53,6 +53,7 @@ require('./lib/routes/cloud').register(router);
 require('./lib/routes/ai').register(router);
 require('./lib/routes/admin').register(router);
 require('./lib/routes/legal-holds').register(router);
+require('./lib/routes/announcements').register(router);
 require('./lib/routes/shape-packs').register(router);
 require('./lib/routes/own-shapes').register(router);
 require('./lib/routes/legal').register(router);
@@ -137,12 +138,19 @@ async function handlePage(req, res, url) {
   // idle: Nach dem Ende wegen Untätigkeit leitet die Anmeldeseite nicht von selbst zum Anmeldedienst weiter
   const toLogin = () => redirect(res, `/login?${req._idleEnded ? 'idle=1&' : ''}next=` + encodeURIComponent(p + url.search));
   const noStore = { 'Cache-Control': 'no-store' };
+  // Vorgeschriebener zweiter Faktor fehlt: Bis er eingerichtet ist, führt jede Seite dorthin
+  const setup = !!user && (await auth.owesMfa(user));
+  if (setup && (p === '/' || p === '/index.html' || p === '/admin' || /^\/board\/[^/]+$/.test(p))) return redirect(res, '/login?setup=1&next=' + encodeURIComponent(p + url.search));
 
   // Impressum und Datenschutzerklärung müssen ohne Anmeldung erreichbar sein
   if (p === '/impressum' || p === '/datenschutz') return serveFile(res, page('legal.html'));
   if (AUTH_PAGES.includes(p)) {
     // „/#“: Sonst übernähme der Browser die Kennung einer Einladung hinter # auf die Startseite
-    if (user && ['/login', '/register'].includes(p)) return redirect(res, p === '/register' ? '/#' : '/');
+    if (user && !(setup && p === '/login') && ['/login', '/register'].includes(p)) {
+      const next = url.searchParams.get('next') || '';
+      if (p === '/login' && url.searchParams.has('setup') && /^\/board\/[\w-]+$/.test(next)) return redirect(res, next); // eben in einem anderen Tab eingerichtet
+      return redirect(res, p === '/register' ? '/#' : '/');
+    }
     if (p === '/login' && req._idleEnded && !['idle', 'sso_error', 'loggedout'].some((k) => url.searchParams.has(k))) {
       url.searchParams.set('idle', '1');
       return redirect(res, p + url.search);

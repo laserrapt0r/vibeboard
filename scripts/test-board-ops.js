@@ -3242,6 +3242,14 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.deepStrictEqual(back({ type: 'card', title: 'Einkauf', description: '' }, ' Einkauf ', ' Einkauf '), [' Einkauf ', false], 'Leerraum am Rand ist nichts Neues');
     const [said, , runs] = back(note('Der Einkauf heute', bold(4, 11)), 'Einkauf', 'Einkauf', bold(0, 7));
     assert.ok(said === 'Der Einkauf heute' && runs.length === 1 && runs[0].s === 4 && runs[0].e === 11, 'die Formatierung bleibt am Wort');
+    // Notiz wird Frame: Der Name nennt auch, was beim Umwandeln noch fehlte
+    const framed = (text, turned, title) => {
+      send(b, two, { op: 'upsert', el: { id: 'w', x: 0, y: 0, w: 10, h: 10, z: 1, type: 'sticky', text } });
+      send(b, one, { op: 'patch', id: 'w', set: { type: 'frame', title }, unset: ['text'], turned });
+      return b.elements.get('w').title;
+    };
+    assert.deepStrictEqual([framed('Einkauf\nheute', 'Einkauf', 'Einkauf'), framed('Einkauf heute', 'Einkauf', 'Mein Einkauf'), framed('Neu', '', 'Frame 3'), framed('Neu', '', 'Planung'), framed('Zweite und mehr', 'Zweite', 'Zweite und'), framed('Einkauf', 'Einkauf', 'Anders'), framed('', '', 'Frame 3')],
+      ['Einkauf heute', 'Mein Einkauf heute', 'Neu', 'Planung Neu', 'Zweite und mehr', 'Anders', 'Frame 3'], 'Name des Frames');
     // Danach kommt bei beiden nur dazu, was der Server nicht kannte. Gleiche Anfänge und Enden bleiben ganz.
     for (const [i, [x, y]] of [['heute', 'haben'], ['Milch', 'auch'], ['und Brot', 'und Butter']].entries()) {
       turn('Einkauf für alle', 'Einkauf', 'Einkauf');

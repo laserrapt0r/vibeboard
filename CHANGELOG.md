@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.66.0] – 2026-12-29
+
+### Hinzugefügt
+- **Ankündigungen:** Die Administration zeigt allen oder einzelnen Teams kurze Hinweise auf der Übersicht und auf offenen Boards, zum Beispiel vor einem Wartungsfenster, mit Beginn, Ende und Wichtigkeit. Jede Person kann sie ausblenden.
+- **Zwei-Faktor-Pflicht für alle Konten:** Auf Wunsch müssen alle, die sich mit einem Kennwort anmelden, den zweiten Faktor einrichten, bevor sie weiterarbeiten. Standardmäßig aus. Anmeldungen über Keycloak, SAML, Kerberos oder LDAP und Gäste sind nicht betroffen.
+- **Papierkorb in der Administration:** Gelöschte Boards lassen sich dort mit verbleibender Frist anzeigen, wiederherstellen und endgültig löschen.
+- **Sicherheitsprotokoll:** Mehrere Ereignisse und ein Zeitraum lassen sich auswählen und die Auswahl als CSV-Datei herunterladen.
+
+### Geändert
+- **Sicherheitsprotokoll:** Stellt die Administration ein fremdes Board wieder her oder löscht es endgültig, nennt der Eintrag jetzt auch die besitzende Person.
+
+### Behoben
+- **In Frame umwandeln:** Eine verspätete Eingabe überschreibt nicht mehr den Namen, den jemand dem neuen Frame inzwischen gegeben hat.
+
 ## [4.65.0] – 2026-12-29
 
 ### Hinzugefügt

@@ -518,7 +518,7 @@ Todos los demás ajustes los haces en la administración.
 - **Inicio de sesión en dos pasos (TOTP):**
   - Configuración mediante código QR con cualquier aplicación de autenticación habitual
   - 10 códigos de recuperación para emergencias
-  - Obligatorio para los administradores si se desea
+  - Obligatorio, si se desea, para los administradores o para todas las cuentas que inician sesión con contraseña
 - **Contraseña olvidada** mediante un enlace por correo electrónico (válido durante una hora).
 - **Perfil:**
   - Nombre para mostrar y color
@@ -582,11 +582,11 @@ En `/admin`, solo para administradores:
   - Reenviar el correo de confirmación o confirmar el correo electrónico manualmente
   - Generar un enlace de contraseña, restablecer los dos pasos, cerrar todas las sesiones
   - eliminar, transfiriendo los tableros o eliminándolos también; el último administrador está protegido
-- **Tableros:** todos los tableros con propietario, miembros y recurso compartido; cambiar el propietario, eliminar
+- **Tableros:** todos los tableros con propietario, miembros y recurso compartido; cambiar el propietario, mover a la papelera, restaurar desde ella o eliminar definitivamente
 - **Espacios de trabajo:** todos los espacios de trabajo con quienes los administran y el número de miembros y tableros; abrir y administrar cualquiera
 - **General:** Nombre de la instancia, dirección pública, modo de registro
 - **Seguridad:** Longitud mínima de la contraseña, comparación con «Have I Been Pwned», direcciones desechables,
-  dominios bloqueados o permitidos, obligatoriedad de los dos pasos para administradores, cierre de sesión por inactividad (desactivado por defecto)
+  dominios bloqueados o permitidos, obligatoriedad de los dos pasos para administradores o para todas las cuentas con contraseña, cierre de sesión por inactividad (desactivado por defecto)
 - **Colaboración:** Correos por menciones, enlaces de invitación a equipos (desactivados por defecto), equipos por dominio de correo, acceso de invitados (desactivado por defecto) y su validez máxima, el nivel de invitado «Aportaciones» (desactivado por defecto) y su límite de notas, quién puede
   crear equipos y espacios de trabajo, permitir grabaciones y su duración máxima, imagen de la cámara en las grabaciones (desactivada por defecto), archivos adjuntos y tamaño máximo de archivo, audio y vídeo (activados por defecto) y su tamaño máximo, mensajes de voz en comentarios (desactivados por defecto) y su duración máxima, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
@@ -597,7 +597,8 @@ En `/admin`, solo para administradores:
   comprobación del certificado; correo de prueba también antes de guardar
 - **Diseño y plantillas:** logotipo, color de la cabecera, texto de bienvenida y enlace de ayuda propio, colores de acento y de paleta, plantillas centrales, paquetes de formas disponibles y paquetes de formas propios (importar plantillas de Visio, SVG o ZIP con vista previa, renombrar, ampliar, eliminar)
 - **Aviso legal:** Editar y publicar el aviso legal y la política de privacidad (véase más abajo)
-- **Registro:** Registro de seguridad de los últimos 12 meses con búsqueda y filtro. Contiene
+- **Anuncios:** avisos breves para todos o para algunos equipos, por ejemplo antes de un mantenimiento, con inicio y fin; aparecen en la página de inicio y en los tableros abiertos
+- **Registro:** Registro de seguridad de los últimos 12 meses con búsqueda, periodo y filtro de varios eventos, también como archivo CSV. Contiene
   - inicios de sesión e intentos fallidos,
   - cambios de contraseña, de correo electrónico y de dos pasos,
   - acciones de administración con dirección IP.
@@ -855,6 +856,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `cloud_servers`, `cloud_accounts` | Servidores Nextcloud y WebDAV registrados por la administración y las credenciales de cada persona, cifradas con `CREDENTIALS_KEY` |
 | `cloud_revokes` | Contraseñas de aplicación aún por revocar en Nextcloud, cifradas; se eliminan a los 7 días como máximo |
 | `unfinished_copies` | Copias de una carpeta en curso; lo que quede pasa a la papelera en el siguiente inicio |
+| `announcements`, `announcement_teams`, `announcement_seen` | Anuncios de la administración, los equipos a los que van dirigidos y quién los ha ocultado |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Conservaciones legales, los tableros incluidos y copias de lo eliminado en ellos desde entonces |
 
 - Solo hay conexiones salientes hacia el servidor de correo configurado y, si está activada, hacia la API de Pwned Passwords y
@@ -893,6 +895,8 @@ lib/
   email.js             E-Mail-Prüfung, Wegwerf-Domains, Sperr-/Erlaubnislisten
   totp.js              Zeitbasierte Einmalcodes (RFC 6238), Wiederherstellungscodes
   audit.js             Sicherheitsprotokoll
+  audit-search.js      Sicherheitsprotokoll durchsuchen und als CSV-Datei ausgeben
+  announcements.js     Ankündigungen der Administration
   version.js           Versionsverwaltung, automatisches Upgrade, Sicherung, Downgrade-Schutz
   virusscan.js         ClamAV-Anbindung (clamd), Dateityp-Prüfung
   uploads.js           Prüfrichtlinie für hochgeladene Dateien

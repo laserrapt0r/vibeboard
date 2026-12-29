@@ -513,7 +513,7 @@ Alle weiteren Einstellungen nimmst du in der Administration vor.
 - **Zwei-Faktor-Anmeldung (TOTP):**
   - Einrichtung per QR-Code mit jeder gängigen Authenticator-App
   - 10 Wiederherstellungscodes für den Notfall
-  - Für Administratoren auf Wunsch verpflichtend
+  - Auf Wunsch verpflichtend für Administratoren oder für alle Konten, die sich mit einem Kennwort anmelden
 - **Kennwort vergessen** per E-Mail-Link (eine Stunde gültig).
 - **Profil:**
   - Anzeigename und Farbe
@@ -574,11 +574,11 @@ Unter `/admin`, nur für Administratoren:
   - Bestätigungsmail erneut senden oder E-Mail manuell bestätigen
   - Kennwort-Link erzeugen, Zwei-Faktor zurücksetzen, alle Sitzungen beenden
   - löschen, dabei die Boards übertragen oder mitlöschen; der letzte Administrator ist geschützt
-- **Boards:** alle Boards mit Besitzer, Mitgliedern und Freigabe; Besitzer ändern, löschen
+- **Boards:** alle Boards mit Besitzer, Mitgliedern und Freigabe; Besitzer ändern, in den Papierkorb legen, wiederherstellen oder endgültig löschen
 - **Arbeitsbereiche:** alle Arbeitsbereiche mit Verwaltenden und der Zahl der Mitglieder und Boards; jeden öffnen und verwalten
 - **Allgemein:** Name der Instanz, öffentliche Adresse, Registrierungsmodus
 - **Sicherheit:** Kennwort-Mindestlänge, Abgleich mit „Have I Been Pwned“, Wegwerf-Adressen, gesperrte bzw.
-  erlaubte Domains, Zwei-Faktor-Pflicht für Admins, Abmeldung nach Untätigkeit (standardmäßig aus)
+  erlaubte Domains, Zwei-Faktor-Pflicht für Admins oder für alle Konten mit Kennwort, Abmeldung nach Untätigkeit (standardmäßig aus)
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
   Teams und Arbeitsbereiche anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Kamerabild in Aufzeichnungen (standardmäßig aus), Dateianhänge und größte Datei, Ton und Video (standardmäßig an) und ihre größte Datei, Sprachnachrichten in Kommentaren (standardmäßig aus) und ihre Höchstdauer, Aufbewahrung im
   Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel), Dateien aus Nextcloud und WebDAV sowie KI-Funktionen (beides standardmäßig aus, unter „Anbindungen“) und
@@ -589,7 +589,8 @@ Unter `/admin`, nur für Administratoren:
   Zertifikatsprüfung; Testmail auch vor dem Speichern
 - **Design & Vorlagen:** Logo, Farbe der Kopfzeile, Willkommenstext und eigener Hilfe-Link, Akzent- und Palettenfarben, zentrale Vorlagen, verfügbare Formenpakete und eigene Formenpakete (Visio-Schablonen, SVG oder ZIP mit Vorschau importieren, umbenennen, ergänzen, löschen)
 - **Rechtliches:** Impressum und Datenschutzerklärung bearbeiten und veröffentlichen (siehe unten)
-- **Protokoll:** Sicherheitsprotokoll der letzten 12 Monate mit Suche und Filter. Es enthält
+- **Ankündigungen:** kurze Hinweise für alle oder einzelne Teams, zum Beispiel vor einem Wartungsfenster, mit Beginn und Ende; sie erscheinen auf der Übersicht und auf offenen Boards
+- **Protokoll:** Sicherheitsprotokoll der letzten 12 Monate mit Suche, Zeitraum und Filter für mehrere Ereignisse, auch als CSV-Datei. Es enthält
   - Anmeldungen und fehlgeschlagene Versuche,
   - Kennwort-, E-Mail- und Zwei-Faktor-Änderungen,
   - Admin-Aktionen mit IP-Adresse.
@@ -848,6 +849,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `cloud_servers`, `cloud_accounts` | Von der Administration eingetragene Nextcloud- und WebDAV-Server und die Zugangsdaten jeder Person dafür, verschlüsselt mit `CREDENTIALS_KEY` |
 | `cloud_revokes` | App-Kennwörter, die in der Nextcloud noch zu widerrufen sind, verschlüsselt; nach höchstens 7 Tagen entfernt |
 | `unfinished_copies` | Kopien eines Ordners, der gerade dupliziert wird; Übriges legt der nächste Start in den Papierkorb |
+| `announcements`, `announcement_teams`, `announcement_seen` | Ankündigungen der Administration, die Teams, für die sie gelten, und wer sie ausgeblendet hat |
 | `legal_holds`, `legal_hold_boards`, `legal_archive` | Aufbewahrungen, die erfassten Boards und Kopien dessen, was dort inzwischen gelöscht wurde |
 
 - Ausgehende Verbindungen gibt es nur zum konfigurierten Mailserver und, falls aktiviert, zur Pwned-Passwords-API und
@@ -886,6 +888,8 @@ lib/
   email.js             E-Mail-Prüfung, Wegwerf-Domains, Sperr-/Erlaubnislisten
   totp.js              Zeitbasierte Einmalcodes (RFC 6238), Wiederherstellungscodes
   audit.js             Sicherheitsprotokoll
+  audit-search.js      Sicherheitsprotokoll durchsuchen und als CSV-Datei ausgeben
+  announcements.js     Ankündigungen der Administration
   version.js           Versionsverwaltung, automatisches Upgrade, Sicherung, Downgrade-Schutz
   virusscan.js         ClamAV-Anbindung (clamd), Dateityp-Prüfung
   uploads.js           Prüfrichtlinie für hochgeladene Dateien

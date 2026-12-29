@@ -20,7 +20,8 @@ import { loadFeed } from './feed.js';
 import { askName, newWorkspace, renderWorkspace } from './workspaces.js';
 import { showGaps } from './json-file.js';
 import { keepFocus } from './keep-focus.js';
-import './open-link.js';
+import { openLink } from './open-link.js';
+import { showAnnouncements } from './announcements.js';
 import './card-status.js';
 import { bellButton, refresh as refreshBell } from './notifications.js';
 
@@ -1251,6 +1252,7 @@ importInput.addEventListener('change', async () => {
   }
   renderUser();
   brandingReady.then(({ banner }) => renderBanner(banner));
+  showAnnouncements(document.getElementById('dash-announcements'), openLink);
   renderTemplates();
   Promise.all([loadCustom(), designReady]).then(([r]) => {
     templateState = r;

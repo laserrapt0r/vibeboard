@@ -236,3 +236,14 @@
   - Zu sehen bekommen es nur angemeldete Konten, die auf einem gemeinsamen Board mindestens kommentieren dürfen, und nur von Personen, die zu diesem Board gehören oder gerade dort sind. Gäste, bloße Betrachter, Einbettungen und der Inkognito-Modus zeigen Initialen.
   - Ohne Bild und wenn es nicht lädt, bleiben die Initialen zu sehen.
   - Beides lässt sich jederzeit entfernen und wird mit dem Konto gelöscht. Die Administration kann Unpassendes entfernen; das steht im Protokoll.
+
+### REQ-AUTH-020 Zwei-Faktor-Anmeldung für alle Konten vorschreiben
+- **Seit:** 4.66.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Die Administration verlangt den zweiten Faktor ([REQ-AUTH-006](#req-auth-006-zwei-faktor-anmeldung-totp)) von allen, die sich mit einem Kennwort von vibeboard anmelden.
+- **Akzeptanzkriterien:**
+  - Standardmäßig aus. Einschalten lässt es sich nur, wenn das eigene Konto den zweiten Faktor nutzt oder über einen Dienst angemeldet ist.
+  - Wem er fehlt, der kommt nach der Anmeldung und beim Öffnen jeder Seite zum Einrichten und danach dorthin, wohin er wollte. Bis dahin lehnt der Server alles andere ab, auch Anfragen mit Zugriffstokens; möglich sind nur das Einrichten, die eigenen Angaben dafür und das Abmelden.
+  - Beim Einschalten enden offene Verbindungen betroffener Konten sofort. Wer den zweiten Faktor ausschaltet oder zurückgesetzt bekommt, richtet ihn wieder ein.
+  - Nicht betroffen sind Anmeldungen über Keycloak, SAML, Kerberos oder LDAP, denn dort gilt die Regel des Dienstes, sowie Gäste.
+  - Für Zugriffstokens zählt, ob sich das Konto hier mit einem Kennwort anmelden darf, auch wenn die Person sonst einen Dienst nutzt: Das Token könnte aus einer solchen Anmeldung stammen. Ist die lokale Anmeldung auf die Administration beschränkt, sind Tokens anderer Konten nicht betroffen.
+  - Die Benutzerliste zeigt mit einem Klick die betroffenen Konten, denen der zweite Faktor fehlt.

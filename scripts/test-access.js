@@ -49,6 +49,7 @@ const STRANGER_ALLOWED = new Map(Object.entries({
   'GET /api/boards/:id/access-request': 'eigene offene Anfrage, ohne Name und Inhalt des Boards',
   'POST /api/boards/:id/access-request': 'Zugriff anfragen ist gerade für Personen ohne Zugriff gedacht',
   'DELETE /api/boards/:id/access-request': 'eigene Anfrage zurückziehen',
+  'POST /api/announcements/:aid/dismiss': 'blendet nur für einen selbst aus und antwortet auch bei unbekannten gleich, siehe admin-cases.js',
 }));
 // Änderungen, die auch mit Ansehen- oder Gast-Rolle erlaubt sind, weil sie das Board nicht ändern
 const READ_ROLE_WRITES = new Map(Object.entries({
@@ -6098,6 +6099,7 @@ async function main() {
     // Rechte, die während der Anfrage enden, Kennungen anderer Boards und Einzelfälle
     const tools = { BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PNG, Person, people, ids, list, admin, login, fill, leaks, allowed, check, ownBoard, pollClient, auditEntry };
     await rights.live(tools);
+    await require('./admin-cases')(tools);
     // Administration: Geheimnisse werden auch ihr nicht ausgeliefert
     for (const r of list.filter((x) => x.method === 'GET' && x.pattern.startsWith('/api/admin'))) {
       const s = await admin.call('GET', fill(r, ids));

@@ -644,6 +644,18 @@ const SEEDS = {
     if (!old || same !== 1 || all !== 2) throw new Error(`Fingerabdruck der Zeichnungen: ${JSON.stringify({ old, same, all })}`);
     await c.query(`DELETE FROM shape_pack_icons WHERE pack_id = 'abc123' AND n >= 510`);
   },
+  52: async (c) => {
+    // Mit dem Team oder dem Konto verschwindet nur die Zuordnung: Die Ankündigung bleibt und gilt nicht plötzlich für alle
+    await c.query(`INSERT INTO users (id, username, email, password_hash, role) VALUES (952, 'sieht', 'sieht52@example.org', 'scrypt$16384$8$1$x$y', 'user')`);
+    await c.query(`INSERT INTO teams (id, name, created_by) VALUES (952, 'Team 52', 952)`);
+    await c.query(`INSERT INTO announcements (id, text, level, starts_at, ends_at, for_all, created_by) VALUES (52, 'Wartung', 'warn', now(), now() + interval '1 day', false, 952)`);
+    await c.query('INSERT INTO announcement_teams VALUES (52, 952)');
+    await c.query('INSERT INTO announcement_seen VALUES (52, 952)');
+    await c.query('DELETE FROM teams WHERE id = 952');
+    await c.query('DELETE FROM users WHERE id = 952');
+    const { rows: [a] } = await c.query(`SELECT for_all, created_by, (SELECT count(*)::int FROM announcement_teams) + (SELECT count(*)::int FROM announcement_seen) AS left FROM announcements WHERE id = 52`);
+    if (!a || a.for_all || a.created_by !== null || a.left) throw new Error(`Ankündigungen: ${JSON.stringify(a)}`);
+  },
 };
 
 // Fremdschlüssel, deren Spalten kein Index anführt: Beim Löschen der Zeile, auf die sie zeigen, läse die Datenbank sonst die ganze Tabelle.

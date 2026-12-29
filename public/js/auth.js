@@ -1,6 +1,6 @@
 // Anmelden (inkl. Zwei-Faktor), Registrieren, E-Mail bestätigen, Kennwort vergessen / zurücksetzen
 import { T } from './i18n.js';
-import { h, append, api, applyBrand } from './util.js';
+import { h, append, api, applyBrand, logout } from './util.js';
 import { passwordMeter } from './pwmeter.js';
 import { legalFooter } from './footer.js';
 
@@ -113,6 +113,7 @@ function renderLogin(message) {
       const r = await api('/api/auth/login', { method: 'POST', body: { login: login.input.value, password: pw.input.value } });
       if (r.mfa) return renderMfa(r.ticket);
       globalThis.ColorScheme.adopt(r.user); // schon die nächste Seite beginnt richtig
+      if (r.mfaSetup) return await renderSetup(pw.input.value);
       location.href = nextUrl();
     } catch (ex) {
       err.show(ex.message);
@@ -154,6 +155,65 @@ function renderMfa(ticket) {
   } }, code.el, err.el, h('button', { type: 'submit', class: 'btn primary block' }, T('Bestätigen')));
   shell(T('Zwei-Faktor-Anmeldung'), T('Bitte gib den aktuellen Code ein.'), form,
     h('div', { class: 'auth-links' }, h('a', { href: '/login' }, T('Abbrechen'))));
+}
+
+/* ---------------- Vorgeschriebenen zweiten Faktor einrichten ---------------- */
+
+const SETUP_WHY = T('Für dein Konto ist die Zwei-Faktor-Anmeldung vorgeschrieben. Du brauchst dafür eine Authenticator-App, zum Beispiel Aegis, FreeOTP, 2FAS, Google oder Microsoft Authenticator.');
+const signOut = () => h('div', { class: 'auth-links' }, h('button', { type: 'button', class: 'btn small', onclick: logout }, T('Abmelden')));
+
+// password: eben zur Anmeldung eingegeben, sonst fragt die Seite danach
+async function renderSetup(password) {
+  const err = errorBox();
+  if (password === undefined) {
+    const pw = field(T('Kennwort'), { type: 'password', autocomplete: 'current-password', required: true });
+    return shell(T('Zwei-Faktor-Anmeldung einrichten'), SETUP_WHY, h('form', { class: 'form', onsubmit: async (e) => {
+      e.preventDefault();
+      err.hide();
+      try {
+        await showCode(await api('/api/auth/2fa/setup', { method: 'POST', body: { password: pw.input.value } }));
+      } catch (ex) {
+        err.show(ex.message);
+        pw.input.select();
+      }
+    } }, pw.el, err.el, h('button', { type: 'submit', class: 'btn primary block' }, T('Weiter'))), signOut());
+  }
+  try {
+    return showCode(await api('/api/auth/2fa/setup', { method: 'POST', body: { password } }));
+  } catch {
+    return renderSetup();
+  }
+}
+
+function showCode(data) {
+  const err = errorBox(), qr = h('div', { class: 'qr' });
+  qr.innerHTML = data.qr; // vom Server erzeugtes SVG, enthält nur Rechtecke
+  const code = field(T('2. Code aus der App eingeben'), { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', required: true, maxlength: 6, pattern: '[0-9]{6}', placeholder: '123456' });
+  shell(T('Zwei-Faktor-Anmeldung einrichten'), SETUP_WHY, h('form', { class: 'form', onsubmit: async (e) => {
+    e.preventDefault();
+    err.hide();
+    try {
+      showCodes((await api('/api/auth/2fa/enable', { method: 'POST', body: { code: code.input.value } })).recoveryCodes);
+    } catch (ex) {
+      err.show(ex.message);
+      code.input.select();
+    }
+  } },
+  h('p', {}, T('1. Scanne den QR-Code mit deiner Authenticator-App.')), qr,
+  h('details', {}, h('summary', {}, T('QR-Code lässt sich nicht scannen?')),
+    h('p', { class: 'small' }, T('Gib diesen Schlüssel manuell ein (zeitbasiert, 6 Ziffern, 30 Sekunden):')),
+    h('code', { class: 'secret' }, data.secret.replace(/(.{4})/g, '$1 ').trim()),
+    h('p', { class: 'small' }, h('a', { href: data.otpauth }, T('Direkt in der App öffnen (auf dem Smartphone)')))),
+  code.el, err.el, h('button', { type: 'submit', class: 'btn primary block' }, T('Aktivieren'))), signOut());
+}
+
+function showCodes(codes) {
+  shell(T('Wiederherstellungscodes'), T('Mit diesen Codes meldest du dich an, wenn du dein Gerät verlierst. Jeder gilt einmal. Bewahre sie sicher auf, sie werden nur jetzt angezeigt.'),
+    h('pre', { class: 'codes', id: 'recovery-codes' }, codes.join('\n')),
+    h('button', { type: 'button', class: 'btn block', onclick: async (e) => {
+      await navigator.clipboard.writeText(codes.join('\n')).then(() => (e.target.textContent = T('Kopiert')), () => {});
+    } }, T('Kopieren')),
+    h('button', { type: 'button', class: 'btn primary block', onclick: () => (location.href = nextUrl()) }, T('Codes sind gesichert')));
 }
 
 /* ---------------- Registrieren ---------------- */
@@ -326,6 +386,7 @@ async function start() {
   const old = [...box.querySelectorAll('input')];
   const pages = { register: renderRegister, verify: renderVerify, forgot: renderForgot, reset: renderReset };
   if (Object.hasOwn(pages, mode)) await pages[mode]();
+  else if (params.has('setup') && (await api('/api/auth/me').catch(() => null))?.mfaSetup) await renderSetup();
   else renderLogin();
   for (const input of box.querySelectorAll('input')) {
     const i = old.findIndex((x) => x !== input && x.autocomplete === input.autocomplete);
