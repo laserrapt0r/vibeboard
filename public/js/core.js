@@ -1372,10 +1372,11 @@ export function moveTyped(id, { field, value, server }) {
   if (card) {
     // Fehlt der Karte nur etwas vom eigenen Text, stammt sie von einem Stand vor der Eingabe. Steht anderes darin, hat inzwischen jemand
     // an ihr geschrieben: Das bleibt, dazu kommt nur, was der Server noch nicht kannte.
-    const have = wholeText(el), text = wholeText({ type: 'card', ...cardParts(value) });
-    const next = !TextOps.diff(have, text).some((o) => o.d) ? text : server === value ? have : TextOps.merge3(server, value, have);
+    const have = wholeText(el), [text, known] = [value, server].map((v) => wholeText({ type: 'card', ...cardParts(v) }));
+    const older = !TextOps.diff(have, text).some((o) => o.d);
+    const next = older ? text : server === value ? have : TextOps.merge3(server, value, have);
     // Der Server führt zusammen: Gleichzeitig kann noch jemand in der Notiz geschrieben haben
-    if (next !== have) app.sync.op({ op: 'cardText', id, from: have, to: next, opId: uid() });
+    if (next !== have) app.sync.op({ op: 'cardText', id, from: have, known: older ? known : have, to: next, opId: uid() });
     const missing = typedInto(next, text);
     if (missing.length > KEEP_MIN) offerLost(value, T('Jemand hat dieses Element gerade in eine Karte umgewandelt und daran geschrieben. Kopiere hier, was du behalten möchtest.'));
     return toast(missing ? T('Jemand hat dieses Element gerade umgewandelt. Deine letzte Eingabe fehlt darin möglicherweise.') : T('Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.'), 5000);

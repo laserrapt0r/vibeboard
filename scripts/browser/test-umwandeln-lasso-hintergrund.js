@@ -219,12 +219,12 @@ const login = async (p, login, password) => {
   ok(await until(() => both('notiz2', (e) => e.title.startsWith('Einkauf') && e.description.startsWith('Lange Beschreibung von A') && `${e.title} ${e.description}`.includes(' heute'))), 'Ungesendetes kommt dazu, nichts geht verloren', await get(A, 'notiz2'));
   await ev(B, () => document.querySelector('.modal .lost-text')?.closest('.modal').querySelector('.form-actions .btn:not(.primary)').click());
   // Zwei Eingaben ziehen gleichzeitig um: Beide bleiben
-  const move = (p, extra) => ev(p, async (extra) => (await import('/js/core.js')).moveTyped('notiz2', { field: 'text', value: 'Einkauf' + extra, server: 'Einkauf' }), extra);
+  const move = (p, extra) => ev(p, async (extra) => (await import('/js/core.js')).moveTyped('notiz2', { field: 'text', value: 'Einkauf wie immer' + extra, server: 'Einkauf wie immer' }), extra);
   for (const rest of ['', '\nZeile zwei']) for (let i = 0; i < 3; i++) {
     await put(A, [{ ...(await get(A, 'notiz2')), title: 'Einkauf', description: '' }]);
     await until(() => both('notiz2', (e) => e.title === 'Einkauf' && !e.description));
     await Promise.all([move(A, `${rest} AAAA`), move(B, `${rest} BBBB`)]);
-    const all4 = (e) => ['AAAA', 'BBBB'].every((t) => `${e.title} ${e.description}`.split(t).length === 2);
+    const all4 = (e) => ['wie immer', 'AAAA', 'BBBB'].every((t) => `${e.title} ${e.description}`.split(t).length === 2);
     const kept = await until(() => both('notiz2', all4), 5000);
     await wait(400);
     ok(kept && await both('notiz2', all4), `zwei gleichzeitige Eingaben bleiben beide (${rest ? 'Beschreibung' : 'Titel'} ${i + 1})`, [await get(A, 'notiz2'), await get(B, 'notiz2')]);
