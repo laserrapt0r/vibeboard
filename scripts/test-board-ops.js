@@ -2981,7 +2981,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const STATE = { rename: ['name'], timer: ['timer'], voting: ['voting'], privateMode: ['active', 'anonymous'], estimation: ['action', 'elId', 'deck', 'queue'], moderation: ['active', 'addFacilitator', 'removeFacilitator', 'editLock'],
         retro: ['action', 'steps', 'opts', 'step'], discussion: ['action', 'topics', 'byVotes', 'minutes', 'index', 'from'], poll: ['action', 'kind', 'question', 'options', 'items', 'x', 'y', 'low', 'min'], picker: ['action', 'names'], presentation: ['action', 'slide', 'to'],
         startView: ['startView'], background: ['background'], cardFields: ['action', 'id', 'name', 'item', 'field'], layers: ['action', 'id', 'name', 'item'], commentLabels: ['action', 'id', 'name'], breakout: ['action', 'groups', 'minutes'], spotlight: ['spotlight'],
-        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'] };
+        incognito: ['active', 'minutes'], scales: ['action', 'id'], clearReactions: ['ids'], tpatch: ['id', 'cells', 'styles', 'defs', 'props', 'was', 'opId'], tstruct: ['id', 'action', 'at', 'count', 'size'], ttext: ['id', 'ops', 'base', 'fmt'], tsync: ['id', 'cell', 'base'], cardText: ['id', 'from', 'to', 'opId'] };
       const good = { action: 'start', elId: 'k', id: 't', topics: [{ id: 'k' }], names: ['A', 'B'], kind: 'custom', options: ['A', 'B'], active: true, field: 'text', opId: 'o', base: 1, cells: [[0, 0, 'x']] };
       for (const [op, keys] of Object.entries(STATE)) {
         for (const k of keys) {
@@ -3184,9 +3184,80 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     send(e, two, { op: 'estimation', action: 'next', round: est().id });
     send(e, two, { op: 'estimation', action: 'reveal' }); // Browser vor 4.56.6 nennen keine Karte
     assert.ok(est().elId === 'k3' && est().revealed);
+    // Aus einer Karte wird etwas anderes: Sie verlässt die Runde wie eine gelöschte
+    send(e, two, { op: 'estimation', action: 'start', elId: 'k1', queue: ['k2', 'k3'] });
+    const turn = (id) => send(e, two, { op: 'upsert', el: { id, type: 'sticky', x: 0, y: 0, w: 200, h: 200, z: 1, fill: '#fff9b1', text: id } });
+    turn('k2');
+    assert.ok(est().elId === 'k1' && est().queue.join() === 'k3', 'aus der Warteschlange');
+    turn('k1');
+    assert.ok(est().elId === 'k3' && !est().queue.length, 'weiter mit der nächsten');
+    turn('k3');
+    assert.strictEqual(est(), null, 'keine Karte mehr: Ende der Runde');
     // Nichts zu besprechen: Die Person erfährt es, und kein Timer läuft
     const d = board([card('c1')]), who = person(d, 2, 'editor');
     assert.ok(send(d, who, start).blocked === 'noTopics' && !d.session.discussion && !d.session.timer);
+  }
+
+  /* ---- Eingaben ziehen in eine Karte um: gleichzeitige bleiben alle, wiederholte zählen einmal ---- */
+  {
+    const b = board([card('k', { title: 'Einkauf' }), card('zu', { title: 'fest', modLock: true }), { id: 'n', type: 'sticky', x: 0, y: 0, w: 10, h: 10, z: 1, text: 'Notiz' }]);
+    const one = person(b, 2, 'editor'), two = person(b, 3, 'editor'), guest = person(b, 4, 'contributor'), k = () => b.elements.get('k');
+    const move = (who, id, from, to, opId) => send(b, who, { op: 'cardText', id, from, to, opId });
+    move(one, 'k', 'Einkauf', 'Einkauf AAAA', 'a');
+    move(two, 'k', 'Einkauf', 'Einkauf BBBB\nZeile', 'b');
+    move(one, 'k', 'Einkauf', 'Einkauf AAAA', 'a');
+    const all = `${k().title}\n${k().description}`;
+    assert.ok(['AAAA', 'BBBB', 'Zeile'].every((t) => all.split(t).length === 2), all);
+    // Wer umwandelt, kannte die letzte Eingabe noch nicht: Der Server ergänzt sie aus der Notiz und sagt es auch der Person
+    const turn = (text, turned, title, description = '', how = 'patch') => {
+      send(b, two, { op: 'upsert', el: { id: 'w', type: 'sticky', x: 0, y: 0, w: 10, h: 10, z: 1, text } });
+      one.res.got = [];
+      const set = { type: 'card', title, description };
+      send(b, one, how === 'patch' ? { op: 'patch', id: 'w', set, unset: ['text'], turned } : { op: 'upsert', el: { id: 'w', x: 0, y: 0, w: 10, h: 10, z: 1, ...set }, turned });
+      const { title: t, description: d, turned: rest } = b.elements.get('w');
+      assert.strictEqual(rest, undefined);
+      return [t, d, one.res.got.some((o) => o.op === 'upsert' && o.el.id === 'w')];
+    };
+    for (const how of ['patch', 'upsert']) {
+      assert.deepStrictEqual(turn('Einkauf haben heute\nMilch', 'Einkauf', 'Einkauf', '', how), ['Einkauf haben heute', 'Milch', true], how);
+      assert.deepStrictEqual(turn('Einkauf heute', 'Einkauf', 'Einkauf', 'Schon ergänzt', how), ['Einkauf heute', 'Schon ergänzt', true], 'eigene Beschreibung bleibt');
+      assert.deepStrictEqual(turn('Einkauf', 'Einkauf', 'Einkauf neu', '', how), ['Einkauf neu', '', false], 'nichts Neues: wie gesendet');
+      assert.deepStrictEqual(turn('Einkauf heute', 'Einkauf', 'Einkauf heute', '', how), ['Einkauf heute', '', false], 'schon enthalten');
+    }
+    // Vor dem Senden zurückgenommen, oder von der Karte zur Notiz: Auch dann fehlt nichts
+    const back = (from, turned, text, runs) => {
+      send(b, two, { op: 'upsert', el: { id: 'w', x: 0, y: 0, w: 10, h: 10, z: 1, ...from } });
+      one.res.got = [];
+      send(b, one, { op: 'patch', id: 'w', set: { type: 'sticky', text, ...(runs ? { runs } : {}) }, unset: ['title', 'description'], turned });
+      const el = b.elements.get('w');
+      assert.ok(el.type === 'sticky' && !('title' in el) && !('turned' in el));
+      return [el.text, one.res.got.some((o) => o.op === 'upsert' && o.el.id === 'w'), ...(el.runs ? [el.runs] : [])];
+    };
+    const note = (text, runs) => ({ type: 'sticky', text, ...(runs ? { runs } : {}) }), bold = (s, e) => [{ s, e, b: true }];
+    assert.deepStrictEqual(back(note('Einkauf heute'), 'Einkauf', 'Einkauf'), ['Einkauf heute', true], 'zurückgenommen');
+    assert.deepStrictEqual(back(note('Einkauf heute'), 'Einkauf', 'Einkauf neu').slice(0, 1), ['Einkauf heute neu'], 'zurückgenommen und selbst geschrieben');
+    assert.deepStrictEqual(back(note('Einkauf'), 'Einkauf', 'Einkauf neu'), ['Einkauf neu', false], 'nichts Neues');
+    assert.deepStrictEqual(back(note('Einkauf neu'), 'Einkauf', 'Einkauf neu'), ['Einkauf neu', false], 'wiederholt gesendet');
+    assert.deepStrictEqual(back({ type: 'card', title: 'Einkauf heute', description: 'Milch' }, 'Einkauf', 'Einkauf'), ['Einkauf heute\nMilch', true], 'aus der Karte');
+    assert.deepStrictEqual(back({ type: 'card', title: 'Einkauf', description: '' }, ' Einkauf ', ' Einkauf '), [' Einkauf ', false], 'Leerraum am Rand ist nichts Neues');
+    const [said, , runs] = back(note('Der Einkauf heute', bold(4, 11)), 'Einkauf', 'Einkauf', bold(0, 7));
+    assert.ok(said === 'Der Einkauf heute' && runs.length === 1 && runs[0].s === 4 && runs[0].e === 11, 'die Formatierung bleibt am Wort');
+    // Danach kommt bei beiden nur dazu, was der Server nicht kannte. Gleiche Anfänge und Enden bleiben ganz.
+    for (const [i, [x, y]] of [['heute', 'haben'], ['Milch', 'auch'], ['und Brot', 'und Butter']].entries()) {
+      turn('Einkauf für alle', 'Einkauf', 'Einkauf');
+      move(one, 'w', 'Einkauf für alle', `Einkauf für alle ${x}`, `x${i}`);
+      move(two, 'w', 'Einkauf für alle', `Einkauf für alle ${y}`, `y${i}`);
+      assert.strictEqual(b.elements.get('w').title, `Einkauf für alle ${y} ${x}`);
+    }
+    send(b, one, { op: 'patch', id: 'k', set: { title: 'Einkauf', description: '' } });
+    move(one, 'k', 'Einkauf', 'Einkauf ' + 'x'.repeat(6000), 'l');
+    assert.ok(k().title.length === 5000 && k().title.length + k().description.length === 6008, 'zu lange erste Zeile: Der Rest steht in der Beschreibung');
+    send(b, one, { op: 'patch', id: 'k', set: { title: { toString: 1 } } }, { op: 'cardText', id: 'k', from: '', to: 'x', opId: 'm' });
+    const before = JSON.stringify([...b.elements]);
+    for (const [who, id, from, why] of [[guest, 'k', 'Einkauf', 'nur eigene Notizen'], [one, 'zu', 'fest', 'gesperrt'], [one, 'n', 'Notiz', 'keine Karte'], [one, 'gibtesnicht', '', 'unbekannt']]) {
+      move(who, id, from, `${from}!`, 'x' + id);
+      assert.strictEqual(JSON.stringify([...b.elements]), before, why);
+    }
   }
 
   /* ---- Vorlagen: ohne Angaben zu Personen und Verweise auf das Herkunfts-Board, Dokumente mit Inhalt ---- */

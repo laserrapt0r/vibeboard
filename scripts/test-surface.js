@@ -22,7 +22,7 @@ async function desk() {
   const { withRuns, fitsText, KEEP_MIN } = await import('../public/js/text-sync.js');
   const said = [], offered = [], pending = [];
   const T = (s, ...v) => (Array.isArray(s) ? s.reduce((a, part, i) => a + part + (v[i] ?? ''), '') : s);
-  const texts = { leave: () => null, overlay: (el) => el, dropBuffered() {}, close() {}, moveCell() {} };
+  const texts = { leave: () => null, sent: (el) => el.text, overlay: (el) => el, dropBuffered() {}, close() {}, moveCell() {} };
   const app = { els: new Map(), sel: new Set(), mine: new Set(), sync: { upsert() {}, remove() {}, texts, op() {}, tableSeq: () => 0, pendingOps: () => pending }, emit() {}, viewOnly: false, editing: null };
   const editor = { value: '', style: {}, blur() {} };
   const none = () => {}, same = (x) => x;

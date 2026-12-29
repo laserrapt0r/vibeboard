@@ -57,6 +57,7 @@
   - Die Vorlagen für Impressum und Datenschutzerklärung bleiben deutsch: Sie beziehen sich auf deutsches Recht und werden vom Betreiber verantwortet.
   - Wörterbücher: `public/i18n/*.json`, Quellsprache Deutsch; `npm run check:i18n` prüft Vollständigkeit und Platzhalter.
   - Geändert in 4.56.8: Auch der Grund eines abgelehnten Bildes und die Ergebnisse der Verbindungstests kommen in der Sprache der Person.
+  - Geändert in 4.65.0: Übersetzt der Browser die Seite selbst, bleiben die Boardfläche (auch eingebettet und auf Displays), die Texteingabe darauf, die Notizen zum Board und der Editor für Dokumente davon ausgenommen. So gelangt keine Übersetzung unbemerkt in den Inhalt.
 
 ### REQ-NFR-009 Barrierefreiheit
 - **Seit:** 4.3.0 · **Priorität:** Muss · **Status:** umgesetzt

@@ -1300,6 +1300,7 @@ app.on('editCard', (id) => {
     if (patch.tags && over({ tags: patch.tags })?.tag > (over({ tags: el.tags })?.tag || 0)) return toast(T`Ein Label darf höchstens ${MAX.tag} Zeichen lang sein.`, 5000);
     // Hat jemand währenddessen am selben Text geschrieben, bleibt beides erhalten
     const now = getEl(id);
+    if (now && now.type !== 'card') return toast(T('Jemand hat diese Karte umgewandelt. Änderungen werden nicht mehr gespeichert.'), 6000);
     for (const k of ['title', 'description']) {
       if (now && k in patch && (now[k] ?? '') !== (el[k] ?? '')) patch[k] = globalThis.TextOps.merge3(el[k] ?? '', patch[k] ?? '', now[k] ?? '');
     }
@@ -1346,6 +1347,7 @@ app.on('editCard', (id) => {
   // Löscht jemand anderes die Karte, sagt der Dialog das, statt beim Speichern still nichts zu tun
   const gone = () => {
     if (!getEl(id)) others.textContent = T('Diese Karte wurde gelöscht. Änderungen werden nicht mehr gespeichert.');
+    else if (getEl(id).type !== 'card') others.textContent = T('Jemand hat diese Karte umgewandelt. Änderungen werden nicht mehr gespeichert.');
   };
   app.on('render', gone);
   const m = modal(T('Karte bearbeiten'), form, {
@@ -3012,7 +3014,8 @@ const TYPE_NAMES = {
   chart: T('Diagramm'), scale: T('Zustimmungsskala'), synced: T('Synchronisierte Kopie'), sticky: T('Notiz'), text: T('Text'), shape: T('Form'), connector: T('Verbindung'), image: T('Bild'), pen: T('Zeichnung'), highlighter: T('Markierung'),
   frame: T('Frame'), comment: T('Kommentar'), card: T('Karte'), table: T('Tabelle'), code: T('Code'), emoji: T('Emoji'), file: T('Datei'), link: T('Link'), doc: T('Dokument'), mindmap: T('Mindmap-Knoten'),
 };
-export const elementLabel = (el) => (headingLevel(el) ? T`Überschrift ${headingLevel(el)}` : null) || TYPE_NAMES[el.type] || T('Element');
+export const typeName = (type) => TYPE_NAMES[type] || T('Element');
+export const elementLabel = (el) => (headingLevel(el) ? T`Überschrift ${headingLevel(el)}` : null) || typeName(el.type);
 export const describeEl = (el, max = 120) => {
   const full = (el.title || textOf(el) || '').trim().replace(/\s+/g, ' ');
   const text = full.length > max ? full.slice(0, max) + '…' : full;

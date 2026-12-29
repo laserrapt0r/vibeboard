@@ -65,6 +65,14 @@ const FIELDS = Symbol('fields');
 const fieldStamp = (op, k) => op[FIELDS]?.[k] ?? stampOf(op);
 const patchKeys = (op) => [...Object.keys(op.set), ...op.unset];
 
+// turned: Text, aus dem eine Karte entstand (siehe upsert in sync.js). Der Server braucht ihn, solange die Umwandlung nicht angekommen ist, also
+// auch nach weiteren Änderungen an der Karte. Es zählt der ältere: Nur er stammt sicher noch vom Server.
+function keepTurned(out, older, newer) {
+  const turned = older?.turned ?? newer?.turned;
+  if (turned !== undefined && out.op !== 'delete') out.turned = turned;
+  return out;
+}
+
 /** Zwei Patches feldweise zusammenfassen; die Reihenfolge der Argumente spielt keine Rolle. */
 function mergePatches(a, b) {
   const set = {}, unset = [], fields = {};
@@ -79,7 +87,7 @@ function mergePatches(a, b) {
   out[STAMP] = Math.max(stampOf(a), stampOf(b));
   out[FIELDS] = fields;
   out[RETRIED] = a[RETRIED] || b[RETRIED];
-  return out;
+  return stampOf(a) > stampOf(b) ? keepTurned(out, b, a) : keepTurned(out, a, b);
 }
 
 /** Nur die Felder eines Patches, die jünger sind als die Marke; null, wenn keins bleibt. */
@@ -104,7 +112,7 @@ function combine(a, b) {
   }
   out[STAMP] = stampOf(newer);
   out[RETRIED] = a[RETRIED] || b[RETRIED];
-  return out;
+  return keepTurned(out, older, newer);
 }
 
 /**
@@ -116,7 +124,7 @@ function combine(a, b) {
 export function enqueue(queue, el, prev) {
   const queued = queue.get(el.id);
   if (!prev || prev === el || prev.draft || (queued && queued.op !== 'patch')) {
-    queue.set(el.id, stamped({ op: 'upsert', el: copy(el) }));
+    queue.set(el.id, keepTurned(stamped({ op: 'upsert', el: copy(el) }), queued));
     return true;
   }
   const change = diff(prev, el);

@@ -47,7 +47,7 @@ const WORK = Symbol('work'); // Aufwand einer Tabellenänderung, siehe work in t
 // Zwei Schlangen: queue fasst Änderungen je Element zusammen, extra (Zellen, Tippen, Felder, Ebenen …) behält jede einzeln. Aus beiden wird ein Paket, queue
 // zuerst. Hängt eine Änderung am Element von etwas in extra ab, muss sie dahinter bleiben: Diese hier betreffen nur ihr Element, alles andere womöglich jedes.
 const WHOLE = new Set(['upsert', 'patch', 'delete']);
-const BOUND = new Set(['tpatch', 'tstruct', 'ttext', 'tsync', 'comment', 'react', 'sticker', 'flip', 'vote', 'scaleVote']);
+const BOUND = new Set(['tpatch', 'tstruct', 'ttext', 'tsync', 'cardText', 'comment', 'react', 'sticker', 'flip', 'vote', 'scaleVote']);
 const targetOf = (o) => (o.op === 'upsert' ? o.el.id : o.id ?? o.elId);
 
 function packets(ops) {
@@ -516,14 +516,28 @@ export class Sync {
     this.connect();
   }
 
-  upsert(el, prev) {
+  // was: Inhalt vor einem Wechsel zwischen Karte und Notiz, Form oder Text, wie ihn der Server zuletzt kannte. Hat inzwischen jemand
+  // weitergeschrieben, ergänzt er es.
+  upsert(el, prev, was) {
     if (this.viewOnly && !this.notes) return;
+    const turned = typeof was === 'string' && !!prev && (el.type === 'card') !== (prev.type === 'card') && ![el, prev].some((e) => e.type === 'frame');
     // Der Text in Bearbeitung läuft über die Eingabeschritte, in diesem Weg zählt nur der Rest
     el = this.texts.mask(el);
     prev = this.texts.mask(prev);
     this.merge.touch(el.id, prev);
     this.before(el.id);
+    if (turned) was = this.sentBefore(el.id, was);
     if (enqueue(this.queue, el, prev)) this.schedule();
+    const op = turned && this.queue.get(el.id);
+    if (op && was !== undefined) op.turned ??= was;
+  }
+
+  // Wartet schon eine eigene Textänderung, kennt der Server sie noch nicht: Dann zählt der Stand ohne die Warteschlange, sonst hielte er sie für bekannt
+  sentBefore(id, was) {
+    const op = this.queue.get(id);
+    if (!op || (op.op === 'patch' && !['text', 'title', 'description'].some((k) => k in op.set || op.unset.includes(k)))) return was;
+    const known = this.merge.view(id, [...this.sending, ...this.older].flatMap((part) => this.indexOf(part).get(id) || []))?.el;
+    return known && !known.hidden ? globalThis.TextOps.wholeText(known) : undefined;
   }
 
   remove(id, prev) {

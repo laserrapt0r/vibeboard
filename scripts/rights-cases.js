@@ -29,6 +29,7 @@ async function inMemory({ board, person, send, card, frame }) {
       tpatch: (id) => ({ op: 'tpatch', id, cells: [[0, 0, 'x']] }),
       tstruct: (id) => ({ op: 'tstruct', id, action: 'insertRows', at: 0 }),
       delete: (id) => ({ op: 'delete', id }),
+      cardText: (id) => ({ op: 'cardText', id, from: 'geheim', to: 'geheim und mehr', opId: 'o1' }),
     };
     for (const [name, op] of Object.entries(ops)) {
       for (const id of ['drin', 'tab']) {
@@ -47,6 +48,47 @@ async function inMemory({ board, person, send, card, frame }) {
     // Ein ganzes Element unter dieser Kennung lässt sich nicht annehmen. Das sagt der Server, ohne den Inhalt zu nennen.
     const { b, ed } = make(), reply = send(b, ed, { op: 'upsert', el: card('drin', { x: 2000 }) });
     assert.ok(reply.blocked === 'concealed' && !JSON.stringify(reply).includes('geheim') && b.elements.get('drin').title === 'geheim', 'ganzes Element');
+  }
+
+  /* ---- Fremde private Notiz: Ob ein Element zu groß ist, darf nicht von ihrem Inhalt abhängen ---- */
+  {
+    const secret = 'Gehalt 4711 Kim', runs = Array.from({ length: 7 }, (_, i) => ({ s: i * 2, e: i * 2 + 1, b: 1 }));
+    const ask = (role, op, own) => {
+      const b = board([{ id: 'p', type: 'sticky', x: 0, y: 0, w: 9, h: 9, z: 1, text: secret, runs, priv: own ? '2' : '3', privName: 'P', author: 'P' }]);
+      const who = person(b, 2, role), { seq, ...reply } = send(b, who, op);
+      if (!own) assert.ok(seq > 0 && b.elements.get('p').text === secret, 'Fremde private Notiz geändert');
+      return JSON.stringify([reply, who.res.queue.length]);
+    };
+    const card = (n, turned) => ({ op: 'upsert', el: { id: 'p', type: 'card', x: 0, y: 0, w: 200, h: 140, z: 1, title: '~'.repeat(n), description: '' }, ...(turned === undefined ? {} : { turned }) });
+    for (const role of ['editor', 'contributor']) {
+      // Größte Länge, die noch nicht als zu groß gilt
+      const limit = (turned) => {
+        let lo = 0, hi = 400000;
+        while (lo < hi) {
+          const mid = (lo + hi + 1) >> 1;
+          if (/tooLarge|noteSize/.test(ask(role, card(mid, turned)))) hi = mid - 1;
+          else lo = mid;
+        }
+        return lo;
+      };
+      const plain = limit(undefined);
+      assert.ok(plain > 0 && plain < 400000, `${role}: Es gibt eine Grenze`);
+      for (const turned of ['', 'x', 'G', 'Gehalt', secret]) assert.strictEqual(limit(turned), plain, `${role}: Die Grenze verrät eine fremde private Notiz (${turned})`);
+      for (const n of [1, 100, plain, plain + 1]) {
+        for (const op of [{ op: 'patch', id: 'p', set: { type: 'card', title: '~'.repeat(n) }, unset: ['text'] }, { op: 'patch', id: 'p', set: { type: 'sticky', text: '~'.repeat(n) }, unset: [] },
+          { op: 'upsert', el: { id: 'p', type: 'sticky', x: 0, y: 0, w: 9, h: 9, z: 1, text: '~'.repeat(n) } }, { op: 'cardText', id: 'p', from: 'x', to: 'y'.repeat(n), opId: 'o1' }]) {
+          const [first, ...rest] = ['x', 'Gehalt', secret].map((t) => ask(role, op.op !== 'cardText' ? { ...op, turned: t } : { ...op, from: t }));
+          assert.ok(rest.every((r) => r === first), `${role}: ${op.op} verrät eine fremde private Notiz`);
+        }
+      }
+    }
+    // Die mitwandernde Formatierung gehört ebenso zum Inhalt
+    const [el] = boards.expandPatches(board([{ id: 'p', type: 'sticky', x: 0, y: 0, w: 9, h: 9, z: 1, text: secret, runs, priv: '3' }]), [{ op: 'upsert', el: { id: 'p', type: 'sticky', x: 0, y: 0, w: 9, h: 9, z: 1, text: secret + '!' } }], '2').map((o) => o.el);
+    assert.ok(!('runs' in el), 'Formatierung einer fremden privaten Notiz');
+    // Gegenprobe: An der eigenen privaten Notiz ergänzt der Server das Fehlende
+    const b = board([{ id: 'p', type: 'sticky', x: 0, y: 0, w: 9, h: 9, z: 1, text: secret, priv: '2', privName: 'P', author: 'P' }]);
+    const [own] = boards.expandPatches(b, [{ ...card(0, 'Gehalt'), el: { ...card(0).el, title: 'Gehalt' } }], '2');
+    assert.strictEqual(own.el.title, secret, 'eigene private Notiz');
   }
 
   /* ---- Schätzrunde und Kommentare: ebenso ---- */

@@ -179,7 +179,217 @@ const login = async (p, login, password) => {
     const [x, y] = [await get(A, 'notiz2'), await get(B, 'notiz2')];
     return [x, y].every((e) => e.type === 'sticky' && e.text === 'Zweite und mehr' && !('title' in e));
   }), 'und nach Rückgängig wieder im Text', [await get(A, 'notiz2'), await get(B, 'notiz2')]);
+
+  console.log('=== Karten');
+  await ev(B, async () => (await import('/js/core.js')).startEdit('notiz2', { selectAll: false }));
+  await B.keyboard.type(' heute');
+  await until(async () => (await get(A, 'notiz2')).text === 'Zweite und mehr heute');
+  // Wieder ein Stand ohne die Eingabe, wie bei gleichzeitigem Umwandeln
+  await ev(A, async () => {
+    const c = await import('/js/core.js');
+    const { convertEl } = await import('/js/convert.js');
+    c.app.els.set('notiz2', { ...c.getEl('notiz2'), text: 'Zweite und mehr' });
+    c.act(() => c.setEl(convertEl(c.getEl('notiz2'), 'card').el));
+  });
+  const both = async (id, fn) => [await get(A, id), await get(B, id)].every(fn);
+  ok(await until(() => both('notiz2', (e) => e.type === 'card' && e.title === 'Zweite und mehr heute' && !('text' in e))), 'die Eingabe steht in der Karte, bei beiden', [await get(A, 'notiz2'), await get(B, 'notiz2')]);
+  await undo(A);
+  ok(await until(() => both('notiz2', (e) => e.type === 'sticky' && e.text === 'Zweite und mehr heute' && !('title' in e))), 'und nach Rückgängig wieder im Text', await get(A, 'notiz2'));
   await A.bringToFront();
+  await select(A, 'notiz2');
+  await ctxMore(A, 'In Karte umwandeln');
+  await until(() => both('notiz2', (e) => e.type === 'card'));
+  await ev(B, async () => {
+    const c = await import('/js/core.js');
+    c.act(() => c.updateEl('notiz2', { description: 'Von B' }));
+  });
+  await until(async () => (await get(A, 'notiz2')).description === 'Von B');
+  await undo(A);
+  ok(await until(() => both('notiz2', (e) => e.type === 'sticky' && e.text === 'Zweite und mehr heute\nVon B' && !('title' in e) && !('description' in e))), 'nach Rückgängig steht auch die Beschreibung von B im Text', await get(A, 'notiz2'));
+  await ev(A, async () => (await import('/js/core.js')).redo());
+  ok(await until(() => both('notiz2', (e) => e.type === 'card' && !('text' in e))), 'Wiederholen macht wieder eine Karte', await get(A, 'notiz2'));
+  // B war getrennt: Die Karte kam mit einer Beschreibung von A, die Eingabe von B kannte der Server schon. A verliert nichts.
+  const late = (typed) => ev(B, async (typed) => (await import('/js/core.js')).moveTyped('notiz2', typed), typed);
+  await put(A, [{ ...(await get(A, 'notiz2')), title: 'Einkauf', description: 'Lange Beschreibung von A' }]);
+  await until(() => both('notiz2', (e) => e.title === 'Einkauf'));
+  await late({ field: 'text', value: 'Einkauf heute', server: 'Einkauf heute' });
+  await wait(500);
+  ok(await both('notiz2', (e) => e.title === 'Einkauf' && e.description === 'Lange Beschreibung von A'), 'späte Eingabe überschreibt die Beschreibung nicht', await get(A, 'notiz2'));
+  // Was der Server noch nicht kannte, kommt dazu
+  await late({ field: 'text', value: 'Einkauf heute', server: 'Einkauf' });
+  ok(await until(() => both('notiz2', (e) => e.title.startsWith('Einkauf') && e.description.startsWith('Lange Beschreibung von A') && `${e.title} ${e.description}`.includes(' heute'))), 'Ungesendetes kommt dazu, nichts geht verloren', await get(A, 'notiz2'));
+  await ev(B, () => document.querySelector('.modal .lost-text')?.closest('.modal').querySelector('.form-actions .btn:not(.primary)').click());
+  // Zwei Eingaben ziehen gleichzeitig um: Beide bleiben
+  const move = (p, extra) => ev(p, async (extra) => (await import('/js/core.js')).moveTyped('notiz2', { field: 'text', value: 'Einkauf wie immer' + extra, server: 'Einkauf wie immer' }), extra);
+  for (const rest of ['', '\nZeile zwei']) for (let i = 0; i < 3; i++) {
+    await put(A, [{ ...(await get(A, 'notiz2')), title: 'Einkauf wie immer', description: '' }]);
+    await until(() => both('notiz2', (e) => e.title === 'Einkauf wie immer' && !e.description));
+    await Promise.all([move(A, `${rest} AAAA`), move(B, `${rest} BBBB`)]);
+    const all4 = (e) => ['wie immer', 'AAAA', 'BBBB'].every((t) => `${e.title} ${e.description}`.split(t).length === 2);
+    const kept = await until(() => both('notiz2', all4), 5000);
+    await wait(400);
+    ok(kept && await both('notiz2', all4), `zwei gleichzeitige Eingaben bleiben beide (${rest ? 'Beschreibung' : 'Titel'} ${i + 1})`, [await get(A, 'notiz2'), await get(B, 'notiz2')]);
+  }
+  await put(A, [{ ...(await get(A, 'notiz2')), title: 'Zweite und mehr heute', description: 'Von B' }]);
+  await until(() => both('notiz2', (e) => e.description === 'Von B'));
+  // A bekommt nichts mit, wandelt um und ändert die Karte vor dem Senden nochmals: Was B inzwischen schrieb, bleibt
+  for (const [n, change] of [['verschoben', { x: 940 }], ['mit Datum', { due: '2027-01-05' }]].entries()) {
+    const stale = `veraltet${n}`;
+    await put(A, [{ id: stale, type: 'sticky', x: 900, y: 900, w: 200, h: 200, z: 1, fill: '#fff9b1', text: 'Einkauf', fontSize: 'auto' }]);
+    await until(() => get(B, stale));
+    await ev(A, async () => {
+      const { sync } = (await import('/js/core.js')).app;
+      sync.handle = () => {};
+      sync.paused = true;
+    });
+    await ev(B, async (id) => (await import('/js/core.js')).startEdit(id, { selectAll: false }), stale);
+    await B.keyboard.type(' heute');
+    await wait(700); // B hat gesendet, A darf davon nichts wissen
+    const before = await ev(A, async (id, change) => {
+      const c = await import('/js/core.js');
+      const { convertEl } = await import('/js/convert.js');
+      const { text } = c.getEl(id);
+      c.act(() => c.setEl(convertEl(c.getEl(id), 'card').el));
+      c.act(() => c.updateEl(id, change));
+      const { sync } = c.app;
+      delete sync.handle;
+      sync.paused = false;
+      sync.renew();
+      sync.schedule();
+      return text;
+    }, stale, change[1]);
+    ok(before === 'Einkauf' && await until(() => both(stale, (e) => e.type === 'card' && e.title === 'Einkauf heute' && Object.entries(change[1]).every(([k, v]) => e[k] === v))),
+      `umgewandelt und gleich ${change[0]}: Die Eingabe von B bleibt`, [before, await get(A, stale), await get(B, stale)]);
+    await ev(A, async (id) => {
+      const c = await import('/js/core.js');
+      c.act(() => c.deleteEl(id));
+    }, stale);
+    await until(async () => !(await get(B, stale)));
+  }
+  // A sendet langsam und nimmt das Umwandeln vor dem Senden zurück. Was B inzwischen schrieb und was A selbst noch schreibt, bleibt
+  for (const [n, [name, before, after, want]] of [
+    ['Rückgängig', null, null, (e) => e.type === 'sticky' && e.text === 'Einkauf heute'],
+    ['Rückgängig, eigener Text', null, 'Einkauf neu', (e) => e.type === 'sticky' && [' heute', ' neu'].every((t) => e.text.split(t).length === 2)],
+    ['eigener Text, noch nicht gesendet, dann umgewandelt', 'Einkauf neu', 'card', (e) => e.type === 'card' && e.title.includes(' neu')],
+  ].entries()) {
+    const slow = `langsam${n}`;
+    await put(A, [{ id: slow, type: 'sticky', x: 900, y: 900, w: 200, h: 200, z: 1, fill: '#fff9b1', text: 'Einkauf', fontSize: 'auto' }]);
+    await until(() => get(B, slow));
+    const turn = (on) => ev(A, async (id, on) => {
+      const c = await import('/js/core.js');
+      const { convertEl } = await import('/js/convert.js');
+      if (on) c.act(() => c.setEl(convertEl(c.getEl(id), 'card').el));
+      else c.undo();
+    }, slow, on);
+    const say = (text) => ev(A, async (id, text) => {
+      const c = await import('/js/core.js');
+      c.act(() => c.updateEl(id, { text }));
+    }, slow, text);
+    await wait(500);
+    await ev(A, async () => ((await import('/js/core.js')).app.sync.paused = true));
+    if (before) await say(before);
+    await turn(true);
+    if (!before) {
+      await ev(B, async (id) => (await import('/js/core.js')).startEdit(id, { selectAll: false }), slow);
+      await B.keyboard.type(' heute');
+      await wait(700);
+      await turn(false);
+      if (after) await say(after);
+    }
+    await ev(A, async () => {
+      const { sync } = (await import('/js/core.js')).app;
+      sync.paused = false;
+      sync.connect();
+      sync.schedule();
+    });
+    ok(await until(() => both(slow, want)), `langsame Leitung, ${name}: nichts geht verloren`, [await get(A, slow), await get(B, slow)]);
+    await ev(B, async () => (await import('/js/core.js')).finishEdit());
+    await ev(A, async (id) => {
+      const c = await import('/js/core.js');
+      c.act(() => c.deleteEl(id));
+    }, slow);
+    await until(async () => !(await get(B, slow)));
+  }
+  // Während der Dialog der Karte offen ist, wird sie umgewandelt: Er sagt es und speichert nichts
+  await ev(B, async () => (await import('/js/core.js')).app.emit('editCard', 'notiz2'));
+  await dialog(B);
+  await A.bringToFront();
+  await select(A, 'notiz2');
+  await ctxMore(A, 'In Notiz umwandeln');
+  ok(await until(() => both('notiz2', (e) => e.type === 'sticky' && e.text === 'Zweite und mehr heute\nVon B')), 'Karte wird Notiz, ohne Rückfrage', await get(A, 'notiz2'));
+  await B.bringToFront();
+  await ev(B, () => {
+    document.querySelector('.modal textarea').value = 'zu spät';
+    document.querySelector('.modal form').requestSubmit();
+  });
+  await wait(500);
+  ok(await ev(B, () => /umgewandelt/.test(document.querySelector('.modal').textContent)) && !(await both('notiz2', (e) => 'description' in e)) && await both('notiz2', (e) => e.type === 'sticky'), 'offener Kartendialog weist darauf hin', await get(B, 'notiz2'));
+  await ev(B, () => (document.querySelector('.modal textarea').value = document.querySelector('.modal textarea').defaultValue));
+  await B.keyboard.press('Escape');
+  await noDialog(B);
+  await A.bringToFront();
+  await put(A, [{ ...(await get(A, 'notiz2')), x: 300, y: 0, w: 160, h: 160 }]);
+  // In einer Statusspalte bekommt die neue Karte deren Status
+  await put(A, [
+    { id: 'spalte', type: 'shape', shape: 'rect', x: 2000, y: 2000, w: 400, h: 600, z: 1, statusCol: true, fill: '#eeeeee', stroke: 'none', text: '' },
+    { id: 'kopf', type: 'shape', shape: 'rect', x: 2010, y: 2010, w: 380, h: 40, z: 2, fill: '#ffffff', stroke: 'none', text: 'In Arbeit' },
+    { id: 'inspalte', type: 'sticky', x: 2100, y: 2200, w: 200, h: 200, z: 3, fill: '#fff9b1', text: 'Aufgabe\nmit Einzelheiten' },
+  ]);
+  await select(A, 'inspalte');
+  await ctxMore(A, 'In Karte umwandeln');
+  const task = await until(async () => {
+    const e = await get(B, 'inspalte');
+    return e?.type === 'card' && e;
+  });
+  ok(task && task.title === 'Aufgabe' && task.description === 'mit Einzelheiten' && task.status === 'In Arbeit', 'Status der Spalte', task);
+
+  console.log('=== Frame um die Auswahl, Auswahl eingrenzen');
+  await put(A, [
+    { id: 'innen', type: 'frame', x: 5000, y: 0, w: 300, h: 200, z: 1, title: 'Innen', fill: '#ffffff', order: 90 },
+    { id: 'g1', type: 'sticky', x: 5400, y: 0, w: 100, h: 100, z: 2, fill: '#fff9b1', text: 'eins', groupId: 'gruppe1' },
+    { id: 'g2', type: 'sticky', x: 5400, y: 200, w: 100, h: 100, z: 3, fill: '#fff9b1', text: 'zwei', groupId: 'gruppe1' },
+    { id: 'g3', type: 'shape', shape: 'rect', x: 5600, y: 0, w: 100, h: 100, z: 4, fill: '#ffffff', stroke: '#1a1a1a', text: 'drei', groupId: 'gruppe1', locked: true },
+  ]);
+  await select(A, 'innen', 'g1');
+  ok((await state(A)).sel.join() === 'g1,g2,g3,innen', 'Ausgangslage: Gruppe und Frame', (await state(A)).sel);
+  const stood = await all(A);
+  await ctxMore(A, 'Frame um die Auswahl legen');
+  await until(() => ev(A, async () => (await import('/js/core.js')).app.editing));
+  await A.keyboard.type('Mein Bereich');
+  await A.keyboard.press('Enter');
+  const area = await until(async () => (await all(B)).find((e) => e.type === 'frame' && e.title === 'Mein Bereich'));
+  ok(area && [area.x, area.y, area.w, area.h].join() === '4960,-40,780,380' && area.z < 1, 'Frame mit Rand, unter dem inneren Frame, Name gleich eingetippt', area);
+  ok(area && await ev(A, async (id) => {
+    const c = await import('/js/core.js');
+    return c.frameChildren(c.getEl(id)).map((e) => e.id).sort().join();
+  }, area.id) === 'g1,g2,g3,innen', 'alles Gewählte liegt darin');
+  ok(JSON.stringify((await all(A)).filter((e) => e.id !== area?.id)) === JSON.stringify(stood), 'sonst ändert sich nichts');
+  await undo(A);
+  ok(await until(async () => !(await get(B, area.id))), 'ein Schritt für Rückgängig');
+  // Eine höhere Ebene ist aktiv: Der neue Frame darf den inneren trotzdem nicht verdecken
+  await ev(A, async () => (await import('/js/core.js')).app.sync.op({ op: 'layers', action: 'add', item: { id: 'l_oben', name: 'Oben' } }));
+  await until(() => ev(A, async () => (await import('/js/core.js')).app.session.layers?.length === 1));
+  await ev(A, async () => (await import('/js/core.js')).setActiveLayer('l_oben'));
+  await select(A, 'innen');
+  await ctxMore(A, 'Frame um die Auswahl legen');
+  await until(() => ev(A, async () => (await import('/js/core.js')).app.editing));
+  await A.keyboard.press('Enter');
+  const pile = await ev(A, async () => {
+    const { app } = await import('/js/core.js');
+    return (await import('/js/render.js')).sortForRender([...app.els.values()].filter((e) => e.type === 'frame')).map((e) => e.id);
+  });
+  ok(pile.length === 2 && pile[1] === 'innen', 'auch mit aktiver höherer Ebene darunter', pile);
+  await undo(A);
+  await ev(A, async () => (await import('/js/core.js')).setActiveLayer(null));
+  await until(async () => (await all(B)).filter((e) => e.type === 'frame').length === 1);
+  await select(A, 'innen', 'g1');
+  await ctxMore(A, 'Auswahl eingrenzen', 'Notiz (2)');
+  ok(await until(async () => (await state(A)).sel.join() === 'g1,g2'), 'nur noch die Notizen, auch aus einer Gruppe', (await state(A)).sel);
+  ok(await ev(A, () => [document.getElementById('stage'), document.getElementById('editor')].every((e) => !e.translate)), 'Boardinhalt ist von der Übersetzung des Browsers ausgenommen');
+
+  // Die Hilfselemente wieder zurücknehmen: beide Einfügungen und das Umwandeln dazwischen
+  for (let i = 0; i < 3; i++) await undo(A);
+  ok(await until(async () => (await all(B)).length === 3), 'wieder nur Notizen und Linie', (await all(B)).map((e) => e.id));
 
   console.log('=== Form in Linie');
   await select(A);

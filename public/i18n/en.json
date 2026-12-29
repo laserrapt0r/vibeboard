@@ -7338,5 +7338,14 @@
 "Ausschnitte vereinfacht.": "Clipped areas simplified.",
 "Einzelne Teile fehlen.": "Some parts are missing.",
 "Einzelne Beschriftungen fehlen.": "Some labels are missing.",
-"Diese Datei ist keine Visio-Schablone (.vssx, .vss).": "This file is not a Visio stencil (.vssx, .vss)."
+"Diese Datei ist keine Visio-Schablone (.vssx, .vss).": "This file is not a Visio stencil (.vssx, .vss).",
+"Links im Text": "Links in the text",
+"Ticket": "Ticket",
+"Eigene Felder": "Custom fields",
+"Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.": "Someone has just converted this item to a card. Your input is now in it.",
+"In Karte umwandeln": "Convert to card",
+"Auswahl eingrenzen": "Narrow selection",
+"Frame um die Auswahl legen": "Put a frame around the selection",
+"Jemand hat diese Karte umgewandelt. Änderungen werden nicht mehr gespeichert.": "Someone converted this card. Changes will no longer be saved.",
+"Statusspalte": "Status column"
 }

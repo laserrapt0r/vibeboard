@@ -2,10 +2,10 @@
 // Gerechnet wird in convert.js. Sammelaktionen gelten für die ganze Auswahl oder gar nicht: Ist etwas gesperrt, ändert sich nichts.
 import { T } from './i18n.js';
 import { h, toast, modal, confirmDialog, PALETTE, boardBackground } from './util.js';
-import { app, $, getEl, act, setEl, finishEdit, autoHeight, isLocked, isMindNode, isFolded, insertIntoLine, freeFrameTitle, nextFrameOrder, setBackground, setSelection } from './core.js';
+import { app, $, getEl, act, setEl, finishEdit, autoHeight, isLocked, isMindNode, isFolded, insertIntoLine, freeFrameTitle, nextFrameOrder, setBackground, setSelection, narrowSelection, frameAround, inColumn } from './core.js';
 import { popover } from './menu.js';
-import { colorPanel, buildCtx } from './ui.js';
-import { CONVERTIBLE, convertEl, frameFrom, hasContent, cleared } from './convert.js';
+import { colorPanel, buildCtx, typeName } from './ui.js';
+import { CONVERTIBLE, FRAMEABLE, convertEl, frameFrom, hasContent, cleared } from './convert.js';
 import { SHAPE_PACKS } from './shape-catalog.js';
 import { shapeName } from './shapes-panel.js';
 
@@ -25,10 +25,12 @@ const agreed = (lost, title, ok) => (lost.length ? confirmDialog(title, T`Dabei 
 
 /* ---------------- Umwandeln ---------------- */
 
-const KINDS = () => [['sticky', T('In Notiz umwandeln')], ['shape', T('In Form umwandeln')], ['text', T('In Text umwandeln')]];
+const KINDS = () => [['sticky', T('In Notiz umwandeln')], ['shape', T('In Form umwandeln')], ['text', T('In Text umwandeln')], ['card', T('In Karte umwandeln')]];
 
 // Texte bestimmen ihre Höhe selbst. Ausgerichtet wird wie bisher: oben, unten oder um die Mitte.
+// Eine neue Karte in einer Statusspalte bekommt deren Status.
 function settled(from, el) {
+  if (el.type === 'card') return inColumn(el);
   if (el.type !== 'text') return el;
   const next = autoHeight(el), rest = el.h - next.h;
   return { ...next, y: el.y + (from.rotation ? rest / 2 : from.valign === 'top' ? 0 : from.valign === 'bottom' ? rest : rest / 2) };
@@ -56,10 +58,18 @@ async function toFrames(ids) {
     return current(ids).map((e) => frameFrom(e, { title: String(e.text || '').trim() ? '' : freeFrameTitle(used.size + 1, used), order: order++ }));
   };
   if (!(await agreed(change().flatMap((c) => c.lost), T('Zu Frame machen'), T('Zu Frame machen')))) return;
-  if (blocked(ids) || !current(ids).every((e) => CONVERTIBLE.has(e.type))) return;
+  if (blocked(ids) || !current(ids).every((e) => FRAMEABLE.has(e.type))) return;
   const list = change();
   act(() => list.forEach(({ el }) => setEl(el)));
   setSelection(ids);
+}
+
+/* ---------------- Auswahl eingrenzen ---------------- */
+
+function kindsOf(sel) {
+  const kinds = new Map();
+  for (const { id, type } of sel) kinds.set(type, [...(kinds.get(type) || []), id]);
+  return [...kinds].sort((a, b) => b[1].length - a[1].length);
 }
 
 /* ---------------- Inhalt leeren ---------------- */
@@ -100,11 +110,14 @@ function clearDialog(ids) {
 /* ---------------- Menüs ---------------- */
 
 app.on('ctxItems', (items, sel, { locked, one, only }) => {
+  const kinds = kindsOf(sel);
+  if (kinds.length > 1) items.push({ label: T('Auswahl eingrenzen'), icon: 'select', group: 'arrange', items: () => kinds.map(([type, list]) => ({ label: `${typeName(type)} (${list.length})`, icon: 'select', onClick: () => narrowSelection(list) })) });
+  if (!app.viewOnly && sel.some((e) => e.type !== 'comment')) items.push({ label: T('Frame um die Auswahl legen'), icon: 'frame', group: 'arrange', onClick: frameAround });
   if (app.viewOnly || locked || !sel.length) return;
   const ids = sel.map((e) => e.id);
   if (sel.every((e) => CONVERTIBLE.has(e.type) && !e.hidden && !isMindNode(e))) {
     for (const [to, label] of KINDS()) if (only !== to) items.push({ label, icon: to, group: 'format', onClick: () => convert(ids, to, label) });
-    if (!sel.some((e) => e.priv)) items.push({ label: one ? T('Zu Frame machen') : T('Zu Frames machen'), icon: 'frame', group: 'format', onClick: () => toFrames(ids) });
+    if (sel.every((e) => FRAMEABLE.has(e.type) && !e.priv)) items.push({ label: one ? T('Zu Frame machen') : T('Zu Frames machen'), icon: 'frame', group: 'format', onClick: () => toFrames(ids) });
   }
   if (CONTENTS().some(([key]) => sel.some((e) => !e.hidden && hasContent(e, key)))) items.push({ label: T('Inhalt leeren …'), icon: 'close', group: 'actions', onClick: () => clearDialog(ids) });
   if (one?.type === 'connector' && !one.hidden && !isFolded(one.id)) {

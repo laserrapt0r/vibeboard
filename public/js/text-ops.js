@@ -301,7 +301,26 @@
   const valid = (ops) => Array.isArray(ops) && ops.length <= MAX_STEPS && ops.every((o) => o && Number.isInteger(o.p) && o.p >= 0
     && (typeof o.i === 'string' ? o.d === undefined : Number.isInteger(o.d) && o.d > 0));
 
-  const api = { apply, diff, changes, transform, mapPos, merge3, compact, valid, MAX_STEPS };
+  /* ---- Karten: Text einer Notiz als Titel und Beschreibung ---- */
+
+  const CARD_TITLE = 100; // So viel zeigt eine Karte vom Titel in ihren drei Zeilen
+
+  /** Der ganze Text eines Elements, gleich in welchen Feldern er steht */
+  const wholeText = (el) => (el.type === 'card' ? [el.title, el.description].filter(Boolean).join('\n') : (el.type === 'frame' ? el.title : el.text) ?? '');
+
+  /** Text als Titel und Beschreibung einer Karte: die erste Zeile und der Rest. Von einer langen ersten Zeile steht das Ende in der Beschreibung. */
+  function cardParts(text, max = CARD_TITLE) {
+    const all = String(text || '').trim(), end = all.indexOf('\n');
+    let cut = end < 0 ? all.length : end;
+    if (cut > max) {
+      const space = all.lastIndexOf(' ', max);
+      cut = space > max / 2 ? space : max;
+      if (high(all.charCodeAt(cut - 1))) cut--;
+    }
+    return { title: all.slice(0, cut).trim(), description: all.slice(cut).trim() };
+  }
+
+  const api = { apply, diff, changes, transform, mapPos, merge3, compact, valid, wholeText, cardParts, MAX_STEPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TextOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

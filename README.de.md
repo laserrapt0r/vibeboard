@@ -325,7 +325,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Automatisches Layout und Swimlanes:** Verbundene Elemente oder Mindmaps mit einem Klick anordnen.
 - **Diagramme aus Tabellen:** Balken, Linien und Torte, die der Tabelle folgen.
 - **Verbundene Tabellenzellen:** Überschriften über mehrere Spalten oder Zeilen; beim Verbinden geht kein Inhalt verloren.
-- **Umwandeln und aufräumen:** Notizen, Formen und Texte ineinander oder in Frames umwandeln, Formen in Linien einfügen, Lasso-Auswahl, Bereich vergrößern, Inhalte mehrerer Elemente leeren, Eckenradius für Rechtecke.
+- **Umwandeln und aufräumen:** Notizen, Formen, Texte und Karten ineinander oder in Frames umwandeln, einen Frame um die Auswahl legen, die Auswahl auf eine Elementart eingrenzen, Formen in Linien einfügen, Lasso-Auswahl, Bereich vergrößern, Inhalte mehrerer Elemente leeren, Eckenradius für Rechtecke.
 - **Hintergrundfarbe des Boards:** Eine Farbe für alle, mit passendem Raster und passender Schrift, auch in Exporten, Präsentationen und Einbettungen.
 - **Bilder und Skizzen:** Rahmen, runde Ecken und Kreis, zuschneiden, Ausschnitt als Kopie, ersetzen, auf Originalgröße skalieren; Stiftdruck, Skizzen zu sauberen Formen umwandeln.
 

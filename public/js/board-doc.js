@@ -477,7 +477,7 @@ class DocView {
   }
 
   makeField() {
-    const field = h('div', { id: 'doc-field', class: 'doc-text doc-field', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': T('Text des Dokuments'), spellcheck: 'true' });
+    const field = h('div', { id: 'doc-field', translate: 'no', class: 'doc-text doc-field', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': T('Text des Dokuments'), spellcheck: 'true' });
     setupRichField(field);
     field.addEventListener('compositionstart', () => (this.composing = true));
     field.addEventListener('compositionend', () => {

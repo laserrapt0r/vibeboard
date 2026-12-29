@@ -26,7 +26,7 @@ const open = () => currentSidePanel() === 'boardNotes';
 
 /* ---------------- Feld ---------------- */
 
-const field = h('div', { id: 'board-notes', class: 'board-notes-text', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': T('Notizen zum Board'), spellcheck: 'true' });
+const field = h('div', { id: 'board-notes', translate: 'no', class: 'board-notes-text', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': T('Notizen zum Board'), spellcheck: 'true' });
 setupRichField(field);
 const state = h('span', { class: 'muted small', role: 'status', id: 'board-notes-state' });
 const refs = h('div', { class: 'board-notes-refs' });
