@@ -324,7 +324,18 @@
   /** Text als Name eines Frames. Kein halbes Zeichenpaar am Ende: Die Datenbank nähme es nicht an. */
   const frameTitle = (text, max = FRAME_TITLE) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, max).replace(/[\ud800-\udbff]$/, '');
 
-  const api = { apply, diff, changes, transform, mapPos, merge3, compact, valid, wholeText, cardParts, frameTitle, FRAME_TITLE, MAX_STEPS };
+  const FREE_TITLE = /^(Frame|Marco|Cadre) \d+$/; // von selbst vergebener Name, in jeder Sprache
+
+  /** Name eines Frames, der aus einem Text entstand: Der wurde inzwischen von from zu to. title: jetziger Name, den auch jemand geändert haben kann */
+  function typedTitle(from, to, title, max = FRAME_TITLE) {
+    const a = frameTitle(from, max), b = frameTitle(to, max), now = title || '';
+    if (!b || a === b) return now;
+    if (b.startsWith(now) && now.startsWith(a)) return b; // Ein Teil steht schon darin
+    if (!a) return FREE_TITLE.test(now) ? b : frameTitle(`${now} ${b}`, max);
+    return frameTitle(merge3(a, b, now), max);
+  }
+
+  const api = { apply, diff, changes, transform, mapPos, merge3, compact, valid, wholeText, cardParts, frameTitle, typedTitle, FRAME_TITLE, MAX_STEPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TextOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

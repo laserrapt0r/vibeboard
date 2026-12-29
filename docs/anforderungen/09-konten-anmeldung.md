@@ -245,4 +245,5 @@
   - Wem er fehlt, der kommt nach der Anmeldung und beim Öffnen jeder Seite zum Einrichten und danach dorthin, wohin er wollte. Bis dahin lehnt der Server alles andere ab, auch Anfragen mit Zugriffstokens; möglich sind nur das Einrichten, die eigenen Angaben dafür und das Abmelden.
   - Beim Einschalten enden offene Verbindungen betroffener Konten sofort. Wer den zweiten Faktor ausschaltet oder zurückgesetzt bekommt, richtet ihn wieder ein.
   - Nicht betroffen sind Anmeldungen über Keycloak, SAML, Kerberos oder LDAP, denn dort gilt die Regel des Dienstes, sowie Gäste.
-  - Die Benutzerliste zeigt mit einem Klick, wem der zweite Faktor fehlt.
+  - Für Zugriffstokens zählt, ob sich das Konto hier mit einem Kennwort anmelden darf, auch wenn die Person sonst einen Dienst nutzt: Das Token könnte aus einer solchen Anmeldung stammen. Ist die lokale Anmeldung auf die Administration beschränkt, sind Tokens anderer Konten nicht betroffen.
+  - Die Benutzerliste zeigt mit einem Klick die betroffenen Konten, denen der zweite Faktor fehlt.

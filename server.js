@@ -146,7 +146,11 @@ async function handlePage(req, res, url) {
   if (p === '/impressum' || p === '/datenschutz') return serveFile(res, page('legal.html'));
   if (AUTH_PAGES.includes(p)) {
     // „/#“: Sonst übernähme der Browser die Kennung einer Einladung hinter # auf die Startseite
-    if (user && !(setup && p === '/login') && ['/login', '/register'].includes(p)) return redirect(res, p === '/register' ? '/#' : '/');
+    if (user && !(setup && p === '/login') && ['/login', '/register'].includes(p)) {
+      const next = url.searchParams.get('next') || '';
+      if (p === '/login' && url.searchParams.has('setup') && /^\/board\/[\w-]+$/.test(next)) return redirect(res, next); // eben in einem anderen Tab eingerichtet
+      return redirect(res, p === '/register' ? '/#' : '/');
+    }
     if (p === '/login' && req._idleEnded && !['idle', 'sso_error', 'loggedout'].some((k) => url.searchParams.has(k))) {
       url.searchParams.set('idle', '1');
       return redirect(res, p + url.search);

@@ -1376,10 +1376,10 @@ export function moveTyped(id, { field, value, server }) {
     return toast(T('Jemand hat dieses Element gerade in eine Karte umgewandelt. Deine Eingabe steht jetzt darin.'), 5000);
   }
   // Nur die offene Eingabe kommt dazu: Was der Server schon kannte, hat er beim Umwandeln selbst übernommen, und den Namen eines Frames kann inzwischen
-  // jemand geändert haben. Ein Frame aus einer leeren Notiz hat einen freien Namen, den ersetzt die Eingabe.
-  const before = frameTitle(server);
-  const next = to !== 'title' ? TextOps.merge3(server, value, el.text ?? '') : value === server ? el.title : before ? frameTitle(TextOps.merge3(before, frameTitle(value), el.title ?? '')) : frameTitle(value);
+  // jemand geändert haben.
+  const full = to === 'title' ? TextOps.typedTitle(server, value, el.title, Infinity) : TextOps.merge3(server, value, el.text ?? ''), next = to === 'title' ? frameTitle(full) : full;
   if (next && next !== el[to]) act(() => updateEl(id, { [to]: next }));
+  if (next.length < full.length && value !== server) return typedInto(server, value).length > KEEP_MIN ? offerLost(value) : tellMax(TextOps.FRAME_TITLE);
   toast(to === 'title' ? T('Jemand hat dieses Element gerade in einen Frame umgewandelt. Dein Text ist jetzt sein Name.') : T('Jemand hat dieses Element gerade umgewandelt. Deine Eingabe steht jetzt im Text.'), 5000);
 }
 

@@ -5,7 +5,7 @@ import { h, api, ICONS, toast } from './util.js';
 const EVERY_MS = 5 * 60000; // Beginn und Ende fallen so auch ohne Hinweis vom Server auf
 const LABEL = { info: T('Hinweis'), warn: T('Wichtig'), urgent: T('Dringend') };
 
-const keyOf = (a) => JSON.stringify([a.id, a.text, a.level, a.link]);
+const keyOf = (a) => `${a.id} ${a.mark}`;
 
 /** box: Behälter für die Liste. openLink(url): öffnet den Knopf wie jeden fremden Link. Liefert { refresh }. */
 export function showAnnouncements(box, openLink) {
@@ -23,10 +23,11 @@ export function showAnnouncements(box, openLink) {
         hidden.add(keyOf(a));
         draw(items);
         try {
-          await api(`/api/announcements/${a.id}/dismiss`, { method: 'POST', quiet: true });
+          await api(`/api/announcements/${a.id}/dismiss`, { method: 'POST', quiet: true, body: { mark: a.mark } });
         } catch (e) {
           toast(e.message);
         }
+        refresh(); // Hat sich der Text inzwischen geändert, steht jetzt der neue da
       } }))));
   }
   async function refresh() {

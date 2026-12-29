@@ -288,7 +288,7 @@ async function users() {
   const show = page('users');
   const search = h('input', { type: 'search', placeholder: T('Name, Benutzername oder E-Mail …'), 'aria-label': T('Suchen'), class: 'admin-search' });
   const filter = h('select', { class: 'admin-filter', 'aria-label': T('Filter') },
-    [['', T('Alle')], ['pending', T('Wartet auf Freigabe')], ['unverified', T('E-Mail unbestätigt')], ['disabled', T('Deaktiviert')], ['admin', T('Administratoren')], ['nomfa', T('Ohne Zwei-Faktor')]].map(([v, l]) => h('option', { value: v, selected: v === (location.hash.split('/')[1] || '') }, l)));
+    [['', T('Alle')], ['pending', T('Wartet auf Freigabe')], ['unverified', T('E-Mail unbestätigt')], ['disabled', T('Deaktiviert')], ['admin', T('Administratoren')], ['nomfa', T('Ohne Zwei-Faktor')], ['owes', T('Mit Kennwort, ohne Zwei-Faktor')]].map(([v, l]) => h('option', { value: v, selected: v === (location.hash.split('/')[1] || '') }, l)));
   const list = pagedList('/api/admin/users', () => ({ q: search.value.trim(), filter: filter.value }), (rows) => h('table', { class: 'admin-table' },
       h('thead', {}, h('tr', {}, [T('Benutzer'), T('E-Mail'), T('Rolle'), T('Status'), '2FA', T('Boards'), T('Letzte Anmeldung')].map((t) => h('th', {}, t)), h('th', {}, h('span', { class: 'sr-only' }, T('Aktionen'))))),
       h('tbody', {}, rows.map((u) => {
@@ -776,7 +776,7 @@ async function security() {
     h('p', { class: 'muted small' }, T('Administratoren ohne Zwei-Faktor-Anmeldung haben dann keinen Zugriff auf die Administration, bis sie sie im Profil unter „Sicherheit & Geräte“ eingerichtet haben. Jeder Benutzer kann sie freiwillig nutzen.')),
     h('label', { class: 'check' }, requireMfaAll, T('Für alle Konten verpflichtend, die sich mit einem Kennwort von vibeboard anmelden')),
     h('span', { class: 'field-hint' }, T('Wer sie noch nicht eingerichtet hat, wird sofort zum Einrichten geführt und kann vorher nichts anderes öffnen. Auch Zugriffstokens dieser Konten ruhen so lange. Anmeldungen über Keycloak, SAML, Kerberos oder LDAP und Gäste sind nicht betroffen.')),
-    h('p', { class: 'muted small' }, h('a', { href: '#users/nomfa' }, T('Konten ohne Zwei-Faktor-Anmeldung anzeigen'))),
+    h('p', { class: 'muted small' }, h('a', { href: '#users/owes' }, T('Betroffene Konten ohne Zwei-Faktor-Anmeldung anzeigen'))),
     me.mfa ? null : h('p', { class: 'notice warn', id: 'own-mfa' }, T('Dein eigenes Konto hat noch keine Zwei-Faktor-Anmeldung.'), ' ', h('button', { type: 'button', class: 'btn small', onclick: () => openSecurityDialog(me, (u) => {
       me = u;
       if (u.mfa) document.getElementById('own-mfa')?.remove();

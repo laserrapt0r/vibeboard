@@ -388,6 +388,6 @@
   - Eine Ankündigung hat einen Text (höchstens 1000 Zeichen und 10 Zeilen, ohne Formatierung), eine Wichtigkeit (Hinweis, Wichtig, Dringend), Beginn und Ende (höchstens ein Jahr) und auf Wunsch einen Knopf mit einer http- oder https-Adresse. Der Knopf öffnet sich wie jeder fremde Link, mit derselben Linkwarnung.
   - Sie gilt für alle, auch Gäste, oder für ausgewählte Teams. Wird das letzte dieser Teams gelöscht, gilt sie für niemanden mehr. Nur wer sie sehen soll, erfährt von ihr; das prüft der Server.
   - Sie erscheint auf der Übersicht und auf offenen Boards, ohne neu zu laden, höchstens fünf zugleich und die dringendsten zuerst. Geplante erscheinen spätestens fünf Minuten nach ihrem Beginn. Einbettungen und Displays zeigen keine.
-  - Jede Person kann sie ausblenden, das gilt auf allen Geräten. Ändern sich Text, Wichtigkeit oder Knopf, erscheint sie wieder; bei neuem Zeitraum nicht.
+  - Jede Person kann sie ausblenden, das gilt auf allen Geräten. Ändern sich Text, Wichtigkeit oder Knopf, erscheint sie wieder; bei neuem Zeitraum nicht. Wer noch den alten Text vor sich hat, blendet nur diesen aus.
   - Entwürfe sieht nur die Administration. Laufende lassen sich beenden, alle löschen. Die Liste nennt, wie viele Personen sie ausgeblendet haben, aber nicht wer. Beendete über die neuesten 200 Ankündigungen hinaus entfallen.
   - Anlegen, Ändern, Beenden und Löschen stehen im Sicherheitsprotokoll, ohne den Text.

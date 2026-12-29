@@ -190,6 +190,11 @@ const login = async (p, login, password) => {
   ok((await get(A, 'umbenannt')).title === 'Planung Zweite', 'Bekannte Eingabe: Der neue Name des Frames bleibt', await get(A, 'umbenannt'));
   await lateTitle('Zweite und mehr', 'Zweite');
   ok(await until(async () => (await get(A, 'umbenannt')).title === 'Planung Zweite und mehr'), 'Neue Eingabe kommt zum neuen Namen dazu', await get(A, 'umbenannt'));
+  await lateTitle('Zweite ' + 'lang '.repeat(60), 'Zweite');
+  ok(await until(async () => (await get(A, 'umbenannt')).title.length > 190) && (await ev(B, () => document.querySelector('.modal .lost-text')?.value.length || 0)) > 290, 'Zu lange Eingabe steht zum Kopieren da');
+  await ev(B, () => [...document.querySelectorAll('.modal .btn')].find((x) => x.textContent === 'Kopieren').click());
+  await until(() => ev(B, () => !document.querySelector('.modal .lost-text')));
+  await ev(B, () => document.querySelectorAll('.modal').forEach((x) => x.querySelector('.icon-btn')?.click()));
   await ev(A, async () => {
     const c = await import('/js/core.js');
     c.act(() => c.deleteEl('umbenannt'));

@@ -93,15 +93,20 @@ module.exports = async function adminCases({ BASE, BODY, PUBLIC, PASSWORD, Perso
   check((await watch.next()).includes('"announcements"'), 'Ankündigungen: offene Boards erfahren nichts');
   for (const p of [owner, stranger, guest]) check((await mine(p)).includes('MARKE-WARTUNG'), `Ankündigungen: fehlt bei ${p.name}`);
   const seen = (await owner.json('GET', '/api/announcements')).items[0];
-  check(seen.link.url === 'https://example.org/status' && Object.keys(seen).sort().join() === 'endsAt,id,level,link,text', `Ankündigungen: Antwort verrät zu viel → ${Object.keys(seen)}`);
+  check(seen.link.url === 'https://example.org/status' && Object.keys(seen).sort().join() === 'endsAt,id,level,link,mark,text', `Ankündigungen: Antwort verrät zu viel → ${Object.keys(seen)}`);
   // Ausblenden gilt je Person und nur, bis sich der Inhalt ändert
-  await owner.json('POST', `/api/announcements/${id}/dismiss`);
-  await owner.json('POST', `/api/announcements/${id}/dismiss`);
+  const hide = (p, mark, x = id) => p.call('POST', `/api/announcements/${x}/dismiss`, { mark });
+  for (const mark of [undefined, 5, { a: 1 }]) check((await hide(owner, mark)).status === 400, 'Ankündigungen: Ausblenden ohne Stand');
+  await hide(owner, seen.mark);
+  await hide(owner, seen.mark);
   check(!(await mine(owner)).length && (await mine(stranger)).length === 1 && (await admin.json('GET', A)).items[0].seen === 1, 'Ankündigungen: Ausblenden');
   await admin.json('PUT', `${A}/${id}`, { ...base, linkUrl: 'https://example.org/status', linkLabel: 'Status', endsAt: at(9) });
   check(!(await mine(owner)).length, 'Ankündigungen: neues Ende bringt Ausgeblendetes zurück');
   await admin.json('PUT', `${A}/${id}`, { ...base, text: 'MARKE-NEU' });
   check((await mine(owner)).join() === 'MARKE-NEU', 'Ankündigungen: neuer Text bleibt ausgeblendet');
+  // Wer noch den alten Text vor sich hat, blendet den neuen nicht mit aus
+  await hide(owner, seen.mark);
+  check((await mine(owner)).join() === 'MARKE-NEU', 'Ankündigungen: Ausblenden des alten Textes trifft den neuen');
   // Entwurf, geplant, beendet
   const states = async () => (await admin.json('GET', A)).items.find((a) => a.id === id).state;
   await admin.json('PUT', `${A}/${id}`, { ...base, draft: true });
@@ -115,9 +120,9 @@ module.exports = async function adminCases({ BASE, BODY, PUBLIC, PASSWORD, Perso
   const team = (await owner.json('POST', '/api/teams', { name: 'Ankündigungsteam' })).id;
   await admin.json('PUT', `${A}/${id}`, { ...base, text: 'MARKE-TEAM', forAll: false, teamIds: [String(team)] });
   check((await mine(owner)).join() === 'MARKE-TEAM' && !(await mine(stranger)).length && !(await mine(guest)).length, 'Ankündigungen: Team');
-  const blind = [await stranger.call('POST', `/api/announcements/${id}/dismiss`), await stranger.call('POST', '/api/announcements/999999/dismiss')];
+  const blind = [await hide(stranger, (await owner.json('GET', '/api/announcements')).items[0].mark), await hide(stranger, 'x', 999999)];
   check(blind[0].status === blind[1].status && blind[0].text === blind[1].text && (await admin.json('GET', A)).items[0].seen === 0, 'Ankündigungen: Ausblenden verrät fremde');
-  for (const x of ['0x1', '1;2', '9'.repeat(19)]) check((await owner.call('POST', `/api/announcements/${encodeURIComponent(x)}/dismiss`)).status === 404, `Ankündigungen: Kennung ${x}`);
+  for (const x of ['0x1', '1;2', '9'.repeat(19)]) check((await hide(owner, 'x', encodeURIComponent(x))).status === 404, `Ankündigungen: Kennung ${x}`);
   await owner.json('DELETE', `/api/teams/${team}`);
   check(!(await mine(owner)).length && !(await mine(stranger)).length, 'Ankündigungen: gilt nach dem Löschen des Teams für andere');
   // Höchstens fünf auf einmal, das Dringende zuerst
@@ -155,6 +160,15 @@ module.exports = async function adminCases({ BASE, BODY, PUBLIC, PASSWORD, Perso
   check(!leaky.length, `Zwei-Faktor-Pflicht: offen ohne zweiten Faktor: ${leaky.join(' | ')}`);
   const key403 = await viaApi(keys.late);
   check(key403.status === 403 && key403.text.includes('mfa_setup') && (await viaApi(keys.done)).status === 200, `Zwei-Faktor-Pflicht: Zugriffstoken → ${key403.status}`);
+  // Alter Kennwort-Hash, aber lokale Anmeldung nur für die Administration: Token und Übersicht der Betroffenen lassen das Konto aus
+  const owes = async () => (await admin.json('GET', '/api/admin/users?filter=owes&q=pflicht-')).items.map((u) => u.email).join();
+  check((await owes()) === 'pflicht-offen@example.org', `Zwei-Faktor-Pflicht: Betroffene → ${await owes()}`);
+  const user = await db.one('SELECT * FROM users WHERE id = $1', [late.uid]), rule = (localLogin, method, u = user) => rights.owesMfa(u, { security: { requireMfaAll: true }, auth: { localLogin } }, method);
+  check(rule('all') && !rule('admins') && rule('admins', undefined, { ...user, role: 'admin' }) && rule('admins', 'local') && !rule('all', 'oidc') && !rule('all', 'ldap'), 'Zwei-Faktor-Pflicht: Regel ohne und mit Anmeldeart');
+  await db.query(`INSERT INTO settings (key, value) VALUES ('auth', '{"localLogin": "admins"}') ON CONFLICT (key) DO UPDATE SET value = settings.value || EXCLUDED.value`);
+  check(!(await rights.owing()).includes(late.uid), 'Zwei-Faktor-Pflicht: trennt Konten ohne lokale Anmeldung');
+  await db.query(`UPDATE settings SET value = value || '{"localLogin": "all"}' WHERE key = 'auth'`);
+  check((await rights.owing()).includes(late.uid) && !(await rights.owing()).includes(outside.uid), 'Zwei-Faktor-Pflicht: Gegenprobe Betroffene');
   const page = async (p, path) => {
     const r = await fetch(BASE + path, { redirect: 'manual', headers: { Cookie: p.cookie } });
     return `${r.status} ${r.headers.get('location') || ''}`.trim();
@@ -170,6 +184,7 @@ module.exports = async function adminCases({ BASE, BODY, PUBLIC, PASSWORD, Perso
   check((await late.call('POST', '/api/auth/2fa/setup', { password: 'falsch-falsch' })).status !== 200, 'Zwei-Faktor-Pflicht: Einrichten ohne Kennwort');
   await enrol(late);
   check((await late.call('GET', own.url)).status === 200 && (await viaApi(keys.late)).status === 200 && (await page(late, '/')) === '200', 'Zwei-Faktor-Pflicht: nach dem Einrichten gesperrt');
+  check((await page(late, `/login?setup=1&next=${encodeURIComponent(`/board/${own.id}`)}`)) === `302 /board/${own.id}` && (await page(late, '/login?setup=1&next=//boese.example')) === '302 /', 'Zwei-Faktor-Pflicht: Ziel nach dem Einrichten in einem anderen Tab');
   // Ausschalten geht, führt aber gleich zurück zum Einrichten
   const second = await pollClient(late, own.url);
   await late.json('POST', '/api/auth/2fa/disable', { password: PASSWORD });

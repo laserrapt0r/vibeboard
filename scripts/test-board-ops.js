@@ -3248,8 +3248,8 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       send(b, one, { op: 'patch', id: 'w', set: { type: 'frame', title }, unset: ['text'], turned });
       return b.elements.get('w').title;
     };
-    assert.deepStrictEqual([framed('Einkauf\nheute', 'Einkauf', 'Einkauf'), framed('Einkauf heute', 'Einkauf', 'Mein Einkauf'), framed('Neu', '', 'Frame 3'), framed('Einkauf', 'Einkauf', 'Anders'), framed('', '', 'Frame 3')],
-      ['Einkauf heute', 'Mein Einkauf heute', 'Neu', 'Anders', 'Frame 3'], 'Name des Frames');
+    assert.deepStrictEqual([framed('Einkauf\nheute', 'Einkauf', 'Einkauf'), framed('Einkauf heute', 'Einkauf', 'Mein Einkauf'), framed('Neu', '', 'Frame 3'), framed('Neu', '', 'Planung'), framed('Zweite und mehr', 'Zweite', 'Zweite und'), framed('Einkauf', 'Einkauf', 'Anders'), framed('', '', 'Frame 3')],
+      ['Einkauf heute', 'Mein Einkauf heute', 'Neu', 'Planung Neu', 'Zweite und mehr', 'Anders', 'Frame 3'], 'Name des Frames');
     // Danach kommt bei beiden nur dazu, was der Server nicht kannte. Gleiche Anfänge und Enden bleiben ganz.
     for (const [i, [x, y]] of [['heute', 'haben'], ['Milch', 'auch'], ['und Brot', 'und Butter']].entries()) {
       turn('Einkauf für alle', 'Einkauf', 'Einkauf');
