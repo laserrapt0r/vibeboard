@@ -3250,6 +3250,18 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     };
     assert.deepStrictEqual([framed('Einkauf\nheute', 'Einkauf', 'Einkauf'), framed('Einkauf heute', 'Einkauf', 'Mein Einkauf'), framed('Neu', '', 'Frame 3'), framed('Neu', '', 'Planung'), framed('Zweite und mehr', 'Zweite', 'Zweite und'), framed('Einkauf', 'Einkauf', 'Anders'), framed('', '', 'Frame 3')],
       ['Einkauf heute', 'Mein Einkauf heute', 'Neu', 'Planung Neu', 'Zweite und mehr', 'Anders', 'Frame 3'], 'Name des Frames');
+    const T = require('../public/js/text-ops.js');
+    for (const [from, to, title, want] of [
+      ['Zweite', 'Xabc Zweite', 'Xa Zweite', 'Xabc Zweite'], ['', 'Neu', 'Planung Neu', 'Planung Neu'], ['', 'Neu', 'Neuland', 'Neuland Neu'], ['Zweite', 'Neu Zweite', 'Neu Zweite Plan', 'Neu Zweite Plan'],
+      ['Zweite Plan', 'Zweite', 'Zweite Plan', 'Zweite'], ['Plan', 'Plan', 'x'.repeat(300), 'x'.repeat(300)], ['', 'Neu', '', 'Neu'], ['', 'Neues', 'Neu', 'Neues'],
+    ]) assert.strictEqual(T.typedTitle(from, to, title), want, `${from} → ${to} bei ${title}`);
+    // Eigener Text ohne Angabe zur Formatierung: Das fette Wort zwischen zwei Einfügungen bleibt fett
+    send(b, two, { op: 'upsert', el: { id: 'w', x: 0, y: 0, w: 10, h: 10, z: 1, type: 'sticky', text: 'Einkauf heute', runs: bold(0, 7) } });
+    send(b, one, { op: 'patch', id: 'w', set: { text: 'Mein Einkauf heute noch' } });
+    assert.deepStrictEqual(b.elements.get('w').runs, bold(5, 12), 'Einfügungen davor und dahinter');
+    send(b, two, { op: 'upsert', el: { id: 'w', x: 0, y: 0, w: 10, h: 10, z: 1, type: 'sticky', text: 'Einkauf heute', runs: bold(8, 13) } });
+    send(b, one, { op: 'patch', id: 'w', set: { text: 'Mein Einkauf' }, turned: 'Einkauf' });
+    assert.deepStrictEqual([b.elements.get('w').text, b.elements.get('w').runs], ['Mein Einkauf heute', bold(13, 18)], 'fremdes Fett, das der Absender nicht kannte');
     // Danach kommt bei beiden nur dazu, was der Server nicht kannte. Gleiche Anfänge und Enden bleiben ganz.
     for (const [i, [x, y]] of [['heute', 'haben'], ['Milch', 'auch'], ['und Brot', 'und Butter']].entries()) {
       turn('Einkauf für alle', 'Einkauf', 'Einkauf');

@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.67.0] – 2026-12-29
+
+### Hinzugefügt
+- **Öffentliche Schnittstelle:** Programme können beim Ändern eines Textes mit `basedOn` angeben, von welchem Text sie ausgingen. Was andere inzwischen geschrieben haben, bleibt dann erhalten.
+
+### Behoben
+- **Rückgängig und Wiederholen:** Beides überschreibt nicht mehr, was andere im selben Augenblick in denselben Text schreiben oder darin fett setzen. Dasselbe gilt beim Speichern im Kartendialog.
+- **Formatierte Wörter:** Ändert ein Programm einen Text an mehreren Stellen, behalten die Wörter dazwischen ihre Formatierung.
+- **In Frame umwandeln:** Ein langer Name, den jemand dem Frame gegeben hat, wird nicht mehr ohne eigene Eingabe gekürzt, und eine Eingabe steht nicht mehr doppelt darin.
+
 ## [4.66.0] – 2026-12-29
 
 ### Hinzugefügt

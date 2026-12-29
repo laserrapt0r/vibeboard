@@ -291,6 +291,7 @@
   - Geprüft durch `npm run test:text` (Simulation mit der echten Logik) in der CI.
   - Geändert in 4.55.2: Auch Titel, die der Server ändert (etwa der Ticketabgleich), gehen als Eingabeschritt in den gemeinsamen Text ein.
   - Geändert in 4.55.5: Wird ein Element beim Tippen gelöscht, verborgen oder gesperrt oder lehnt der Server die Eingabe ab, zeigt ein Dialog Eingaben ab 41 Zeichen zum Kopieren. Das gilt auch für Zellen, deren Zeile oder Spalte jemand löscht. Die Dialoge für Rückseite, Zustimmungsskala und Tabellenspalte bleiben mit der Eingabe offen und nennen den Grund, wenn das Element inzwischen fehlt oder gesperrt ist.
+  - Geändert in 4.67.0: Auch Rückgängig, Wiederholen und der Kartendialog senden Eingabeschritte statt des ganzen Textes, die Beschreibung von Karten eingeschlossen. Ersetzt ein Programm einen Text, behalten formatierte Wörter zwischen den geänderten Stellen ihre Formatierung.
 
 ### REQ-COLLAB-021 Board-Chat
 - **Seit:** 4.21.0 · **Priorität:** Soll · **Status:** umgesetzt

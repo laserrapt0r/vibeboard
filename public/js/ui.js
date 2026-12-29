@@ -37,7 +37,7 @@ import { bellButton, refresh as refreshBell, boardSeen } from './notifications.j
 export { popover, closePop, menu };
 import { holdContextMenu, dropGesture,
   finishEdit, typeIntoEdit, layoutEditor,
-  app, $, stage, getEl, bounds, setTool, saveToolOpts, selectedEls, selectionBounds, act, begin, commit, setEl, updateEl, deleteEls,
+  app, $, stage, getEl, bounds, setTool, saveToolOpts, selectedEls, selectionBounds, act, begin, commit, setEl, updateEl, writeEl, deleteEls,
   canEdit, undo, redo, canUndo, canRedo, zoomBy, zoomAt, fitAll, fitTo, toScreen, visibleRect, viewCenter, applyView, startEdit,
   duplicateEls, collectForCopy, bringToFront, sendToBack, stepLayer, groupSel, ungroupSel, toggleLock, alignSel, distributeSel, spotForNewFrame,
   arrangeGrid, clusterNotes, ERASER_SIZES, syncEraserCursor, frames, bySlide, nextFrameOrder, makeElement, addElements, withinLimits, nextZ, insertImageFile, setSelection, pasteElements,
@@ -1313,7 +1313,7 @@ app.on('editCard', (id) => {
     if (Object.keys(patch).length && refuseEdit(now)) return;
     if (Object.keys(patch).length) {
       act(() => {
-        updateEl(id, patch);
+        writeEl(id, patch);
         if (patch.status) cardToColumn(id, patch.status);
       });
     }

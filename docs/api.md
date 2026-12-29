@@ -53,6 +53,9 @@ curl -H "$AUTH" -H "$JSON" -d "{\"type\":\"connector\",\"from\":{\"elementId\":\
 curl -H "$AUTH" -H "$JSON" -d '{"type":"table","x":0,"y":400,"cells":[["Item","State"],["Server","ok"]]}' "$VB/api/v1/boards/$BOARD/elements"
 curl -X PATCH -H "$AUTH" -H "$JSON" -d '{"cellUpdates":[{"row":1,"column":1,"text":"down"}]}' "$VB/api/v1/boards/$BOARD/elements/$TABLE"
 
+# Change a text without losing what others added since you read it
+curl -X PATCH -H "$AUTH" -H "$JSON" -d '{"text":"Hello team","basedOn":{"text":"Hello"}}' "$VB/api/v1/boards/$BOARD/elements/$ELEMENT"
+
 # Change, remove a field, delete
 curl -X PATCH -H "$AUTH" -H "$JSON" -d '{"text":"Hello again","link":null}' "$VB/api/v1/boards/$BOARD/elements/$ELEMENT"
 curl -X DELETE -H "$AUTH" "$VB/api/v1/boards/$BOARD/elements/$ELEMENT"
@@ -125,6 +128,10 @@ This version can't delete boards, manage sharing or write comments. Do that in t
 | `doc` | yes, with `markdown` | position, size, `title` |
 
 - `PATCH` changes only the fields you send. `null` removes an optional field. Unknown fields are refused, not ignored.
+- A text you send replaces the current one. To keep what others wrote since you read the element, add `basedOn` with the text you started from,
+  for example `{"text": "Hello team", "basedOn": {"text": "Hello"}}`. The server then applies only your change; the response contains the merged
+  text. It works for `text`, `title`, `description` and `label`, each only together with a new value. If the merged text is too long, you get
+  `400 invalid_field` and nothing changes.
 - `opacity` (0.1 to 1) exists on `sticky`, `text`, `shape`, `emoji` and `image`; on `pen` it can only be read.
 - `stack: true` on `sticky` makes it a stack of notes from which participants take single notes; `null` turns it back into a note.
 - `backText` on `sticky` gives the note a back (up to 10,000 characters), `flipped: true` means the back is on top. `backText: null` removes the back together with `flipped`. The back is not hidden: everybody who sees the note can read it.

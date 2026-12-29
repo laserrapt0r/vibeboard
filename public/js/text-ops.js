@@ -330,7 +330,9 @@
   function typedTitle(from, to, title, max = FRAME_TITLE) {
     const a = frameTitle(from, max), b = frameTitle(to, max), now = title || '';
     if (!b || a === b) return now;
-    if (b.startsWith(now) && now.startsWith(a)) return b; // Ein Teil steht schon darin
+    const has = (all, part) => ` ${all} `.includes(` ${part} `), grown = (x, y) => diff(x, y).every((o) => o.i !== undefined);
+    if (has(now, b) && !has(a, b)) return now; // Alles steht schon darin
+    if (a ? grown(a, now) && grown(now, b) : b.startsWith(now)) return b; // Ein Teil steht schon darin
     if (!a) return FREE_TITLE.test(now) ? b : frameTitle(`${now} ${b}`, max);
     return frameTitle(merge3(a, b, now), max);
   }
