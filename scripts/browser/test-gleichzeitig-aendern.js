@@ -399,6 +399,81 @@ const settle = async (...ps) => {
       ok(value(v) === again, `${eid}: und beim Wiederholen`, value(v));
     }
 
+    // Vom Übertragungsweg unabhängig, darum nur einmal
+    if (tr === '') {
+      // Mehrere Schritte schnell hintereinander, während Antworten auf sich warten lassen
+      const quick = async (names, gap) => {
+        for (const n of names) {
+          await act(A, n);
+          await wait(gap);
+        }
+      };
+      for (const gap of [0, 120, 400]) {
+        const eid = `q${gap}`, tid = `qt${gap}`;
+        await A.evaluate(async (eid, tid) => {
+          const c = await import('/js/core.js');
+          c.act(() => c.setEl({ ...c.makeElement('table', 3200, 300), id: tid }));
+          c.act(() => c.tablePatch(c.getEl(tid), { cells: [[0, 0, 'K'], [1, 1, 'z']] }));
+          c.act(() => c.tablePatch(c.getEl(tid), { cells: [[1, 1, '=1+1']] }));
+          c.act(() => c.tablePatch(c.getEl(tid), { cells: [[0, 0, 'K neu']] }));
+        }, eid, tid);
+        await settle(A, B);
+        await A.evaluate(() => (window.__req = 300));
+        await quick(['undo', 'undo'], gap);
+        const t1 = await agree(`Tabelle, zweimal Rückgängig im Abstand von ${gap} ms`);
+        ok(t1[tid].cells[0][0] === 'K' && t1[tid].cells[1][1] === 'z', 'beide Schritte zurückgenommen', t1[tid].cells);
+        await A.evaluate(async (eid) => {
+          window.__req = 0;
+          const c = await import('/js/core.js');
+          c.act(() => c.setEl({ ...c.makeElement('shape', 3200, 900), id: eid, text: 'A' }));
+          c.act(() => c.updateEl(eid, { text: 'Alpha Beta' }));
+        }, eid);
+        await settle(A, B);
+        await A.evaluate(() => (window.__req = 300));
+        await quick(['undo', 'undo', 'redo', 'redo'], gap);
+        const q = await agree(`Anlegen und Text, zurück und wiederholt im Abstand von ${gap} ms`);
+        ok(q[eid]?.text === 'Alpha Beta', 'der wiederholte Text bleibt', q[eid]?.text);
+        await A.evaluate(() => (window.__req = 0));
+      }
+      // Textobjekt: Kam beim Zurücknehmen eine fremde Zeile dazu, passt die Höhe zu allen Zeilen
+      await A.evaluate(async () => {
+        const c = await import('/js/core.js');
+        c.setEl(c.autoHeight({ ...c.makeElement('text', 3200, 1200), id: 'th', text: 'eins' }));
+        c.act(() => c.updateEl('th', { text: 'eins\nzwei\ndrei' }));
+      });
+      await settle(A, B);
+      await hold(A);
+      await act(B, 'type', 'th', { field: 'text' }, 'eins\nzwei\ndrei\nvier');
+      await settle(B);
+      await act(A, 'undo');
+      await release(A);
+      const high = await agree('Textobjekt: Rückgängig neben fremder Zeile');
+      const fits = await A.evaluate(async () => {
+        const c = await import('/js/core.js'), el = c.getEl('th');
+        return c.autoHeight(el) === el;
+      });
+      ok(high.th.text === 'eins\nvier' && fits, 'Höhe passt zu beiden Zeilen', [high.th.text, high.th.h]);
+      // Karte mit eben beschriebener, bisher leerer Beschreibung wird Notiz: Titel und Beschreibung bleiben zwei Zeilen
+      await A.evaluate(async () => {
+        const c = await import('/js/core.js');
+        c.setEl({ ...c.makeElement('card', 3200, 1500), id: 'kb', title: 'Titel', description: '' });
+      });
+      await settle(A, B);
+      await hold(A);
+      await B.evaluate(async () => {
+        const c = await import('/js/core.js'), { title, description, ...rest } = c.getEl('kb');
+        c.act(() => c.setEl({ ...rest, type: 'sticky', text: title }));
+      });
+      await settle(B);
+      await A.evaluate(async () => {
+        const c = await import('/js/core.js');
+        c.act(() => c.writeEl('kb', { description: 'Beschreibung neu' }));
+      });
+      await release(A);
+      const kb = await agree('Karte wird Notiz, während jemand die Beschreibung schreibt');
+      ok(kb.kb.text === 'Titel\nBeschreibung neu', 'Beschreibung beginnt eine neue Zeile', kb.kb.text);
+    }
+
     // Felder leeren (Prüfbefund): erreicht Server und andere
     await set(A, 's1', { link: 'https://example.org', priority: 'high' });
     await settle(A, B);

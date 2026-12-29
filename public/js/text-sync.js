@@ -328,12 +328,12 @@ export class TextSessions {
     }
   }
 
-  /** Ein Text wird gerade als Ganzes gesetzt: Ungesendetes aus beendeten Eingaben käme sonst danach wieder dazu. field: nur dieses Textfeld */
-  dropBuffered(id, field) {
-    for (const s of this.of(id)) if (!s.attached && (!field || (s.target.field === field && !s.target.cell))) {
-      s.buffer = [];
-      s.fmt = [];
-    }
+  /**
+   * Ein Text wird gerade als Ganzes gesetzt oder gelöscht: Beendete Eingaben darin sind damit überholt. Die Sitzung endet ganz, denn auch ihr Stand
+   * des Servers gilt nicht mehr, und die nächste Änderung beginnt eine neue. which(target): nur diese Texte
+   */
+  forgetClosed(id, which = () => true) {
+    for (const s of this.of(id)) if (!s.attached && which(s.target)) this.map.delete(textKey(s.target));
   }
 
   /** Text des Elements (bei Karten Titel und Beschreibung), wie ihn der Server nach allem schon Gesendeten kennt */

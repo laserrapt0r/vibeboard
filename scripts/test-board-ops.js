@@ -3255,10 +3255,7 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       ['Zweite', 'Xabc Zweite', 'Xa Zweite', 'Xabc Zweite'], ['', 'Neu', 'Planung Neu', 'Planung Neu'], ['', 'Neu', 'Neuland', 'Neuland Neu'], ['Zweite', 'Neu Zweite', 'Neu Zweite Plan', 'Neu Zweite Plan'],
       ['Zweite Plan', 'Zweite', 'Zweite Plan', 'Zweite'], ['Plan', 'Plan', 'x'.repeat(300), 'x'.repeat(300)], ['', 'Neu', '', 'Neu'], ['', 'Neues', 'Neu', 'Neues'],
     ]) assert.strictEqual(T.typedTitle(from, to, title), want, `${from} → ${to} bei ${title}`);
-    // Eigener Text ohne Angabe zur Formatierung: Das fette Wort zwischen zwei Einfügungen bleibt fett
-    send(b, two, { op: 'upsert', el: { id: 'w', x: 0, y: 0, w: 10, h: 10, z: 1, type: 'sticky', text: 'Einkauf heute', runs: bold(0, 7) } });
-    send(b, one, { op: 'patch', id: 'w', set: { text: 'Mein Einkauf heute noch' } });
-    assert.deepStrictEqual(b.elements.get('w').runs, bold(5, 12), 'Einfügungen davor und dahinter');
+    // Eigener Text ohne Angabe zur Formatierung: Die gespeicherte bleibt
     send(b, two, { op: 'upsert', el: { id: 'w', x: 0, y: 0, w: 10, h: 10, z: 1, type: 'sticky', text: 'Einkauf heute', runs: bold(8, 13) } });
     send(b, one, { op: 'patch', id: 'w', set: { text: 'Mein Einkauf' }, turned: 'Einkauf' });
     assert.deepStrictEqual([b.elements.get('w').text, b.elements.get('w').runs], ['Mein Einkauf heute', bold(13, 18)], 'fremdes Fett, das der Absender nicht kannte');

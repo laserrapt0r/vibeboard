@@ -393,6 +393,23 @@ async function history() {
   d.act(() => d.updateEl('a', { text: 'kurz' }));
   d.undo();
   check(d.get('a').text.length === 100001 && !d.texts.of('a').length, 'zu langer Text kommt im Ganzen zurück');
+  // Schnell hintereinander, ehe der Server antwortet: Der letzte Stand gilt, auch wenn das Anlegen dazugehört
+  d = await desk();
+  d.act(() => d.setEl({ id: 'a', type: 'shape', text: 'A' }));
+  d.act(() => d.updateEl('a', { text: 'Alpha Beta' }));
+  d.undo();
+  d.undo();
+  d.redo();
+  d.redo();
+  check(d.get('a').text === 'Alpha Beta' && d.texts.of('a').every((s) => s.server === 'A' && s.value === 'Alpha Beta'), 'Anlegen und Text wiederholt: ' + JSON.stringify(d.texts.of('a').map((s) => [s.server, s.value])));
+  // Der zweite Schritt an einer Tabelle lässt den ersten in einer anderen Zelle stehen
+  d = await desk();
+  d.put({ id: 't', type: 'table', rows: 1, cols: 2, cells: [['K', 'b']] });
+  d.act(() => d.tablePatch(d.get('t'), { cells: [[0, 1, '=1']] }));
+  d.act(() => d.tablePatch(d.get('t'), { cells: [[0, 0, 'K neu']] }));
+  d.undo();
+  d.undo();
+  check(d.get('t').cells[0].join() === 'K,b' && d.texts.of('t').length === 1 && d.texts.of('t')[0].value === 'K', 'zwei Tabellenschritte: ' + JSON.stringify(d.get('t').cells));
   // Zellen: reiner Text als Schritte, Formeln im Ganzen
   for (const [now, steps] of [['neu', 1], ['=1+1', 0]]) {
     d = await desk();

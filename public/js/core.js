@@ -937,6 +937,14 @@ export function writeEl(id, patch) {
   if (el) setWithText(autoHeight({ ...el, ...patch }));
 }
 
+/** Nach dem Abgleich eines Textes, den hier kein Editor mehr zeigt: Mit fremden Zeilen darin passt die eben gesetzte Höhe nicht mehr. */
+export function refitText(id) {
+  const el = app.els.get(id);
+  if (el?.type !== 'text' || app.editing?.id === id || app.viewOnly || isLocked(el)) return;
+  const next = autoHeight(el);
+  if (next !== el) setEl(next);
+}
+
 export function deleteEl(id) {
   if ((app.viewOnly && !ownNote(app.els.get(id))) || !app.els.has(id) || app.els.get(id).hidden) return;
   record(id);
@@ -1218,7 +1226,8 @@ function applySnapshot(map, opposite, step = null, rest = []) {
     if (tp) {
       if (onlyTyped(cur, tp)) for (const [r, c, text] of tp.cells) stepText(id, { cell: [r, c] }, (now) => TextOps.diff(now, text));
       else {
-        app.sync.texts.dropBuffered(id);
+        // Nur Zellen, deren Text hier im Ganzen hinausgeht: In anderen kann ein eben zurückgenommener Schritt noch unterwegs sein
+        app.sync.texts.forgetClosed(id, (t) => t.cell && tp.cells.some(([r, c]) => r === t.cell[0] && c === t.cell[1]));
         tablePatch(cur, tp);
       }
       continue;
@@ -1230,6 +1239,7 @@ function applySnapshot(map, opposite, step = null, rest = []) {
         if (next.text !== el.text) next = autoHeight(next);
         // Hing die Linie vorher an etwas, das es nicht mehr gibt, bleibt sie, wo sie ist: Sonst wäre sie unsichtbar
         if (line([id, next])) for (const end of ['from', 'to']) if (!attached(next[end])) next[end] = cur[end];
+        if (next.type === 'table') app.sync.texts.forgetClosed(id); // Zeilen oder Spalten: Die ganze Tabelle geht hinaus
         setWithText(next);
         continue;
       }
@@ -1237,10 +1247,10 @@ function applySnapshot(map, opposite, step = null, rest = []) {
       const n = clone(el);
       delete n.priv;
       delete n.privName;
-      app.sync.texts.dropBuffered(id);
+      app.sync.texts.forgetClosed(id);
       setEl(n);
     } else {
-      app.sync.texts.dropBuffered(id);
+      app.sync.texts.forgetClosed(id);
       deleteEl(id);
       removed.add(id);
     }
@@ -1389,7 +1399,9 @@ export function moveTyped(id, { field, value, server }) {
   }
   // Nur die offene Eingabe kommt dazu: Was der Server schon kannte, hat er beim Umwandeln selbst übernommen, und den Namen eines Frames kann inzwischen
   // jemand geändert haben.
-  const full = to === 'title' ? TextOps.typedTitle(server, value, el.title, Infinity) : TextOps.merge3(server, value, el.text ?? ''), next = to === 'title' ? frameTitle(full) : full;
+  // In eine leere Beschreibung geschrieben: Sie beginnt im Text eine neue Zeile
+  const below = field === 'description' && !server && el.text ? `${el.text}\n${value}` : null;
+  const full = to === 'title' ? TextOps.typedTitle(server, value, el.title, Infinity) : below ?? TextOps.merge3(server, value, el.text ?? ''), next = to === 'title' ? frameTitle(full) : full;
   // Steht alles schon da, bleibt auch ein Name, der länger ist als aus Text entstandene
   const changed = full !== (el[to] ?? '');
   if (next && changed && next !== el[to]) act(() => writeEl(id, { [to]: next }));
@@ -2691,7 +2703,7 @@ function setWithText(next) {
     const [now, text] = [cur?.[field] ?? '', next[field] ?? ''];
     if (now === text && (field !== 'text' || TextRuns.equal(cur?.runs, next.runs))) continue;
     if (!cur || cur.hidden || cur.type !== next.type || !fitsText(cur, { field }) || typeof now !== 'string' || typeof text !== 'string' || text.length > Math.max(maxOf({ field }), now.length)) {
-      app.sync.texts.dropBuffered(next.id, cur?.type === next.type ? field : undefined);
+      app.sync.texts.forgetClosed(next.id, (t) => cur?.type !== next.type || t.field === field);
       continue;
     }
     if (field in cur) rest[field] = cur[field];

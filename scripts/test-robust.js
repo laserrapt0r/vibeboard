@@ -108,6 +108,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.deepStrictEqual(setOf(told, { text: 'Mein Einkauf', basedOn: { text: 'Einkauf' } }), { text: 'Mein Einkauf heute' });
   assert.deepStrictEqual(setOf(told, { text: 'Mein Einkauf' }), { text: 'Mein Einkauf' });
   assert.deepStrictEqual(setOf(told, { text: 'Einkauf neu', textRuns: [{ start: 8, end: 11, bold: true }], basedOn: { text: 'Einkauf' } }).runs, [{ s: 14, e: 17, b: true }]);
+  // Ein fettes Wort zwischen zwei Einfügungen bleibt fett
+  const fat = { ...told, runs: [{ s: 0, e: 7, b: true }] };
+  assert.deepStrictEqual(setOf(fat, { text: 'Mein Einkauf heute noch' }).runs, [{ s: 5, e: 12, b: true }]);
+  assert.ok(!('runs' in setOf(fat, { text: 'Mein Einkauf', textRuns: null })) && E.forPatch(fat, { text: '' })[0].unset.includes('runs'));
   for (const basedOn of [null, 'x', [], { text: 1 }, { title: 'x' }, { x: 'x' }, { toString: 'x' }]) assert.throws(() => E.forPatch(told, { text: 'a', basedOn }), /basedOn/, JSON.stringify(basedOn));
   assert.throws(() => E.forPatch(told, { basedOn: {} }), /keine Änderung/);
   assert.throws(() => E.forPatch({ ...note, text: 'x'.repeat(50000) }, { text: 'ab', basedOn: { text: 'a' } }), /text/, 'zusammen zu lang');

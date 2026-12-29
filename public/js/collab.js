@@ -5,7 +5,7 @@ import { textKey } from './text-sync.js';
 import { existing, h, composing, append, api, ICONS, esc, toast, modal, confirmDialog, initials, FONT, onAuthLost, readableOn, setIdKey, idleHooks, endIdle, sessionOver, otherUser, forgetBoards } from './util.js';
 import { currentEditor, followStruct, textCaretRects, gestureActive,
   app, $, stage, getEl, isAnonymous, shareableSel, bounds, toScreen, visibleRect, viewFor, applyView, fitTo, fitAll, now, frames, setTool,
-  loadElements, applyRemoteOp, moveTyped, applyRemoteTableOp, applyRemoteStructs, checkSteps, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
+  loadElements, applyRemoteOp, refitText, moveTyped, applyRemoteTableOp, applyRemoteStructs, checkSteps, scheduleRender, rerenderAll, setSelection, finishEdit, closeLostEdit, initCore, lastPointer,
   BUSY_TTL, resendBusy, stageRect, isFolded, offerLost,
 } from './core.js';
 import { showAnnouncements } from './announcements.js';
@@ -1638,6 +1638,7 @@ export function initCollab() {
     if (text === undefined) return applyRemoteOp({ op: 'upsert', el });
     const { cell, field } = target;
     applyRemoteOp({ op: 'upsert', el: cell ? { ...el, cells: el.cells.map((row, r) => (r === cell[0] ? row.map((x, c) => (c === cell[1] ? text : x)) : row)) } : { ...el, [field]: text, ...(runs ? { runs: runs.length ? runs : undefined } : {}) } });
+    if (!cell) refitText(target.id);
   });
   s.on('ops', (msg) => {
     for (const op of msg.ops) {
