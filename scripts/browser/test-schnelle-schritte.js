@@ -97,6 +97,33 @@ const delay = (p, ms) => p.evaluate((ms) => (window.__req = ms), ms);
     }
   }
 
+  // Wer in einem anderen Element schreibt, wartet nicht auf das Ende fortlaufender Löschungen
+  await B.evaluate(async () => {
+    const c = await import('/js/core.js');
+    c.setEl({ ...c.makeElement('sticky', 900, 900), id: 'tippen', text: '' });
+    for (let i = 0; i < 60; i++) c.setEl({ ...c.makeElement('sticky', 1200 + i, 900), id: `weg${i}` });
+  });
+  await settle(A, B);
+  await delay(A, 150);
+  const late = B.evaluate(async () => {
+    const c = await import('/js/core.js');
+    let at = null;
+    for (let i = 0; i < 60; i++) {
+      c.deleteEl(`weg${i}`);
+      await new Promise((r) => setTimeout(r, 60));
+      if (at === null && c.getEl('tippen').text === 'Hallo') at = i;
+    }
+    return at;
+  });
+  await wait(300);
+  await A.evaluate(async () => {
+    const c = await import('/js/core.js');
+    c.act(() => c.stepText('tippen', { field: 'text' }, () => [{ p: 0, i: 'Hallo' }]));
+  });
+  const seen = await late;
+  ok(seen !== null && seen < 40, 'Eingabe erscheint, während jemand fortlaufend löscht', seen);
+  await settle(A, B);
+
   // Zufällige Folgen: Der angezeigte Stand direkt nach dem letzten Schritt ist auch der, bei dem beide ankommen
   let seed = Number(process.env.SEED) || 4711;
   const rnd = (k) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % k;

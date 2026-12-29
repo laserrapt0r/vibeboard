@@ -3250,6 +3250,18 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     };
     assert.deepStrictEqual([framed('Einkauf\nheute', 'Einkauf', 'Einkauf'), framed('Einkauf heute', 'Einkauf', 'Mein Einkauf'), framed('Neu', '', 'Frame 3'), framed('Neu', '', 'Planung'), framed('Zweite und mehr', 'Zweite', 'Zweite und'), framed('Einkauf', 'Einkauf', 'Anders'), framed('', '', 'Frame 3')],
       ['Einkauf heute', 'Mein Einkauf heute', 'Neu', 'Planung Neu', 'Zweite und mehr', 'Anders', 'Frame 3'], 'Name des Frames');
+    // Löschen macht ältere Stände nur für die Texte dieses Elements unbekannt
+    {
+      const { TextLog, docKey } = require('../lib/text-log');
+      const log = new TextLog(5), of = (id, cell) => (cell ? docKey(id, null, cell) : docKey(id, 'text'));
+      log.drop('x', 10);
+      log.drop('t', 11, true);
+      assert.deepStrictEqual([['a'], ['x'], ['t', [0, 0]], ['t'], ['a', [0, 0]]].map((k) => log.known(of(...k), 7)), [true, false, false, true, true]);
+      log.add(of('x'), [{ p: 0, i: 'neu' }], 12);
+      assert.ok(!log.known(of('x'), 9) && log.known(of('x'), 10) && log.known(of('t', [0, 0]), 11));
+      for (let i = 0; i < 2100; i++) log.drop(`g${i}`, 20 + i);
+      assert.ok(log.gone.size === 2000 && !log.known(of('a'), 7) && log.known(of('a'), 1000), 'begrenzt, und nur sehr alte Stände entfallen');
+    }
     const T = require('../public/js/text-ops.js');
     for (const [from, to, title, want] of [
       ['Zweite', 'Xabc Zweite', 'Xa Zweite', 'Xabc Zweite'], ['', 'Neu', 'Planung Neu', 'Planung Neu'], ['', 'Neu', 'Neuland', 'Neuland Neu'], ['Zweite', 'Neu Zweite', 'Neu Zweite Plan', 'Neu Zweite Plan'],

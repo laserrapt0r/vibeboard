@@ -1178,8 +1178,9 @@ const lockedSince = (cur, own) => !!cur?.locked && !!own && !own.locked;
 
 // Nur Text in wenigen Zellen: Er geht wie Getipptes hinaus. Formeln und Verbundenes nur im Ganzen, bei sehr vielen Zellen dauerte es einzeln zu lang.
 const MAX_TYPED_CELLS = 100;
-const onlyTyped = (t, p) => p.cells.every(([r, c]) => app.sync.textSettled({ id: t.id, field: 'text', cell: [r, c] })) && p.cells.length <= MAX_TYPED_CELLS && !p.styles.length && !p.defs.length && !Object.keys(p.props).length
-  && p.cells.every(([r, c, text]) => cellValid(t, [r, c]) && text.length <= maxOf({ cell: [r, c] }) && ![text, t.cells[r][c] ?? ''].some((v) => v.startsWith('=')));
+const onlyTyped = (t, p) => p.cells.length <= MAX_TYPED_CELLS && !p.styles.length && !p.defs.length && !Object.keys(p.props).length
+  && p.cells.every(([r, c, text]) => cellValid(t, [r, c]) && text.length <= maxOf({ cell: [r, c] }) && ![text, t.cells[r][c] ?? ''].some((v) => v.startsWith('='))
+    && app.sync.textSettled({ id: t.id, field: 'text', cell: [r, c] }));
 
 // step: der Schritt dazu, rest: der Stapel, aus dem er kommt
 function applySnapshot(map, opposite, step = null, rest = []) {
