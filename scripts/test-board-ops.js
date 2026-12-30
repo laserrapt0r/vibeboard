@@ -786,7 +786,9 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       const { b, one, two, rows } = fresh(), t = b.elements.get('t'), next = TableOps.applyStruct(t, { action: 'deleteRows', at: 0, count: 1 });
       const whole = (n, sb) => ({ op: 'patch', id: 't', set: { rows: n.rows, cells: n.cells, h: n.h, rowH: n.rowH, colW: n.colW, styles: n.styles }, unset: [], sb });
       send(b, one, whole(next, b.opSeq), change('insertRows', 1, 1, b.opSeq, 'e1'), { op: 'tpatch', id: 't', cells: [[1, 0, 'neu']], sb: b.opSeq, opId: 'e2' });
-      assert.deepStrictEqual([rows(), two.res.got.at(-1).structs], ['b|neu|c|d', [{ action: 'deleteRows', at: 0, count: 1 }, { action: 'insertRows', at: 1, count: 1 }]]);
+      const { structs } = two.res.got.at(-1), { tags } = structs[0];
+      assert.ok(tags.length === 1 && Number.isSafeInteger(tags[0]), 'Gelöschtes nennt seine Nummer (lib/table-lines.js)');
+      assert.deepStrictEqual([rows(), structs], ['b|neu|c|d', [{ action: 'deleteRows', at: 0, count: 1, tags }, { action: 'insertRows', at: 1, count: 1 }]]);
       // Kein einzelner Umbau: Andere erfahren, dass sich die Stellen nicht umrechnen lassen
       send(b, one, whole({ ...next, rows: 2, cells: [['x'], ['y']] }, b.opSeq));
       assert.deepStrictEqual(two.res.got.at(-1).structs, [{ whole: true }]);

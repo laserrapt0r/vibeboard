@@ -671,7 +671,9 @@ export class Sync {
   }
 
   keepStruct(op) {
-    this.ownStructs.set(op.id, [...(this.ownStructs.get(op.id) || []), { op, s: globalThis.TableOps.lines(op) }]);
+    const s = globalThis.TableOps.lines(op);
+    if (s.gone) s.tags ||= s.gone.map((_, i) => i);
+    this.ownStructs.set(op.id, [...(this.ownStructs.get(op.id) || []), { op, s }]);
   }
 
   /**
@@ -750,7 +752,7 @@ export class Sync {
       settled.push(id);
       for (const e of mine.filter((x) => done(x.op))) {
         delete e.op[VOID];
-        this.emit('struct', { op: { id, ...globalThis.TableOps.asOne(e.s) }, seq });
+        this.emit('struct', { op: { id, ...globalThis.TableOps.asOne({ ...e.s, tags: undefined }) }, seq });
       }
     }
     return settled;
@@ -775,6 +777,9 @@ export class Sync {
     // Nie zurück: Überholt der Live-Stream die Antwort auf ein abgelehntes Paket, ist schon Späteres bekannt
     const since = (op) => (seq === undefined ? {} : { sb: Math.max(op.sb ?? 0, seq) });
     const step = (e) => {
+      // Was andere davon schon gelöscht haben, steht bald nicht mehr im eigenen Umbau. Der Server muss es wissen, falls die Zeilen zurückkommen.
+      const met = Table.met(e.s, s);
+      if (met.length) e.op.met = [...(e.op.met || []), ...met];
       [s, e.s] = Table.cross(s, e.s);
       Object.assign(e.op, Table.asOne(e.s), since(e.op));
     };
@@ -821,6 +826,7 @@ export class Sync {
     for (const id of new Set([...known.keys(), ...pending.filter((o) => o.cell || o.sb !== undefined).map((o) => o.id)])) {
       const { list, from: reach } = known.get(id) || { list: [], from: structFrom };
       const from = late.get(id) ?? Math.max(this.lastSeq, this.structSeen.get(id) || 0);
+      let stands = false; // Verglichen mit dem Stand von jetzt: Umbauten seit dem Neustart stecken schon darin, auch wenn sie sich aufheben
       if (from < reach || !board?.elements[id]) {
         // Inzwischen gelöscht: Kommt sie wieder, dann vielleicht in einem anderen Stand.
         // Was seitdem geschah, weiß auch der Server nicht mehr, etwa nach einem Neustart. Steht noch alles, wo es war, gilt das Offene weiter.
@@ -829,10 +835,11 @@ export class Sync {
           continue;
         }
         this.knows(id, this.streamSeq);
+        stands = true;
       }
       for (const { seq, own, done, ...st } of list) {
         if (own === undefined) {
-          if (seq > Math.max(from, reach)) this.emit('struct', { op: { id, ...st }, seq });
+          if (!stands && seq > Math.max(from, reach)) this.emit('struct', { op: { id, ...st }, seq });
           continue;
         }
         const e = own && (this.ownStructs.get(id) || []).find((x) => x.seq === undefined && x.op.opId === own);
@@ -1004,7 +1011,7 @@ export class Sync {
     if (!m) this.sent.set(ops, m = { packet: uid(), incognito: this.incognito || this.incognitoTail, since: Date.now(), tries: 0 });
     m.failed = false;
     this.started.add(ops);
-    const body = JSON.stringify({ clientId: this.clientId, packet: m.packet, ops, ...(m.incognito ? { incognito: true } : {}) });
+    const body = JSON.stringify({ clientId: this.clientId, packet: m.packet, ops, ...(m.took ? { done: true } : {}), ...(m.incognito ? { incognito: true } : {}) });
     const size = bytes(body);
     m.kept = size < room ? size : 0;
     if (!this.sending.includes(ops)) this.sending.push(ops);
@@ -1068,7 +1075,7 @@ export class Sync {
         if (r.ok) {
           const taken = ops.filter((o) => !tracked(o) || !refused.has(idOf(o)));
           this.merge.acked(taken.filter((o) => fresh(o) && !o[VOID]), res.seq);
-          this.noteTables(taken, res.seq);
+          this.noteTables(taken.filter(fresh), res.seq);
           // Auch aus Paketen mit unklarem Ausgang: Kamen sie nicht an, brächten sie sonst Älteres zurück
           const waiting = [...this.sending.filter((part) => !this.started.has(part) || this.sent.get(part)?.failed), ...this.older];
           taken.forEach((o) => supersede(this.queue, o));

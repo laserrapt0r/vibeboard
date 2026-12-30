@@ -814,6 +814,39 @@ async function sending(Sync, posts, tick, assert) {
 
   await inOrder(fresh, good, posts, tick, assert);
 
+  // Eigener ganzer Stand einer Tabelle, laut Live-Stream mit Nummer 6 ausgeführt. Die Antwort kommt erst nach einem Neustart und trägt eine spätere Nummer: Ein
+  // Umbau dazwischen gilt trotzdem noch als neu.
+  {
+    const table = { id: 't', type: 'table', x: 0, y: 0, w: 100, h: 90, rows: 2, cols: 1, cells: [['a'], ['b']] };
+    s = fresh();
+    s.upsert(table);
+    s.flush();
+    await tick();
+    s.dispatch({ type: 'took', seq: 6, packet: posts[0].body.packet });
+    posts[0].answer(200, good(1008, { known: true }));
+    await tick();
+    assert.strictEqual(s.structSeen.get('t'), 6, 'was schon feststand, bekommt keine spätere Nummer');
+    s.sending = [];
+    clearTimeout(s.retryTimer);
+  }
+
+  // Nach einem Neustart sieht die Tabelle aus wie zuletzt bekannt, weil sich zwei fremde Umbauten seither aufheben. Die Begrüßung nennt sie, sie stecken aber schon
+  // im verglichenen Stand: Die offene Zelle bleibt, wo sie ist.
+  {
+    const table = { id: 't', type: 'table', x: 0, y: 0, w: 100, h: 90, rows: 3, cols: 1, cells: [['a'], ['b'], ['c']] };
+    s = fresh();
+    s.lastSeq = s.streamSeq = 5;
+    s.merge.remote({ op: 'upsert', el: table }, 5);
+    s.op({ op: 'tpatch', id: 't', cells: [[1, 0, 'b!']], opId: 'e1', prev: table, sb: 5 });
+    s.streamSeq = 1007;
+    const swap = { action: 'orderRows', at: 0, order: [1, 0] };
+    s.on('struct', ({ op, seq }) => s.structBeside(op, seq));
+    s.catchUp({ structs: [{ id: 't', from: 1005, list: [{ seq: 1006, ...swap }, { seq: 1007, action: 'orderRows', at: 1, order: [1, 0] }] }], structFrom: 1005, board: { elements: { t: table } } });
+    assert.deepStrictEqual(s.pendingOps().find((o) => o.op === 'tpatch').cells, [[1, 0, 'b!']], 'nicht noch einmal umgezogen');
+    s.sending = [];
+    clearTimeout(s.flushTimer);
+  }
+
   // Aus einem Paket fiel etwas weg (hier ein inzwischen gelöschtes Element), und die Antwort bleibt aus: Der Umbau der Tabelle steht trotzdem fest und zählt im
   // nächsten ganzen Stand nicht doppelt. Das Übrige klärt die Wiederholung: Was gelöscht war, kommt mit der eigenen Änderung zurück.
   for (const undone of [[], ['e1']]) {
@@ -834,7 +867,7 @@ async function sending(Sync, posts, tick, assert) {
     await tick();
     s.retry();
     await tick();
-    assert.strictEqual(posts[1].body.packet, packet);
+    assert.deepStrictEqual([posts[1].body.packet, posts[0].body.done, posts[1].body.done], [packet, undefined, true], 'der Server erfährt, dass es ausgeführt ist: Nach einem Neustart weiß er es nicht mehr');
     posts[1].answer(200, good(6, { known: true, gone: ['n'], ...(undone.length ? { undone } : {}) }));
     await tick();
     assert.deepStrictEqual([rows(), posts[2]?.body.ops.map((o) => [o.op, o.el?.x])], ['a|neu|b!', [['upsert', 5]]], 'das gelöschte Element kommt zurück');

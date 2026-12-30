@@ -316,6 +316,22 @@ async function open(port, b, user, raw) {
     b.restoring = false;
   }
 
+  /* ---- Der Live-Stream meldete das Paket als ausgeführt, die Antwort kam nicht mehr, und ein Neustart hat das Gedächtnis geleert ---- */
+  {
+    const table = (...names) => ({ id: 'tab', type: 'table', x: 0, y: 0, w: 90, h: 90, z: 1, rows: names.length, cols: 1, cells: names.map((n) => [n]) });
+    const b = board([sticky('n1'), table('alt')]), names = () => b.elements.get('tab').cells.map((r) => r[0]).join();
+    await open(port, b, anna, 'annaFenster3');
+    const ops = [{ op: 'upsert', el: table('a', 'b') }, { op: 'patch', id: 'weg', set: { text: 'x' } }, { op: 'patch', id: 'n1', set: { text: 'alt' } }, { op: 'comment', action: 'add', id: 'komm9', x: 1, y: 1, text: 'Hallo', key: 'beitrag00009' }];
+    b.elements.set('tab', table('a', 'neu', 'b'));
+    for (const packet of ['paketAnna0091', 'paketAnna0092']) {
+      const seq = b.opSeq, r = await send(b, anna, 'annaFenster3', ops, { packet, done: true });
+      assert.deepStrictEqual([r.status, r.body.known, r.body.renew, r.body.gone, r.body.seq >= seq, names(), b.elements.get('n1').text === 'alt'], [200, true, true, ['weg'], true, 'a,neu,b', false], 'nicht noch einmal ausgeführt');
+    }
+    assert.strictEqual(b.elements.get('komm9').thread.length, 1, 'der Kommentar kommt an, einmal');
+    await send(b, anna, 'annaFenster3', ops, { packet: 'paketAnna0093' });
+    assert.strictEqual(names(), 'a,b', 'ohne Meldung wird es ausgeführt');
+  }
+
   /* ---- Kommentar scheitert, der Rest des Pakets ist übernommen ---- */
   {
     const real = notify.boardPeople;
