@@ -81,7 +81,7 @@ class World {
     const p = this.people.find((x) => x.sync.clientId === post.from), key = `${p.uid}|${post.body.packet}`;
     const { ops, known } = { ops: post.body.ops, known: this.notes.get(key) };
     if (known) return { ok: true, known: true, seq: known.seq, ...(known.undone.length ? { undone: known.undone } : {}), ...(known.renew ? { renew: true } : {}), save };
-    const reply = copy({ ok: true, ...boards.applyOps(this.b, boards.expandPatches(this.b, ops, p.uid), { ...p.who, packet: post.body.packet }), save });
+    const reply = copy({ ok: true, ...boards.applyOps(this.b, boards.expandPatches(this.b, ops, p.uid), { ...p.who, packet: post.body.packet, partial: !!this.partial?.(3) }), save });
     this.notes.set(key, opsSeen.noteOf(reply));
     return reply;
   }
@@ -202,6 +202,7 @@ class Person {
 async function round(Sync, seed, opts) {
   const rnd = random(seed), trace = [], names = Array.from({ length: opts.rows || 4 }, (_, i) => `z${i}`);
   const w = new World(names, opts.twin), A = new Person(w, Sync, 'A'), B = new Person(w, Sync, 'B', opts.twin ? '1' : '2'), people = [A, B];
+  if (opts.partial) w.partial = random(seed + 1); // eigener Zufall: Die übrigen Abläufe bleiben, wie sie sind
   const wrote = [], deleted = new Set();
   let made = 0, whole = false;
   const say = (p, ...x) => trace.push(`${p.name} ${x.join(' ')}`);
@@ -362,7 +363,7 @@ async function round(Sync, seed, opts) {
   const { Sync } = await import(path.join(__dirname, '../public/js/sync.js'));
   const RUNS = Number(process.env.RUNS) || 400, first = Number(process.env.SEED) || 1;
   const kinds = [['gleichzeitig', { steps: 14 }], ['Störungen', { steps: 14, flaky: true }], ['Rückgängig als ganzer Stand', { steps: 12, undo: 'whole' }], ['Rückgängig als Umbau', { steps: 12, undo: 'steps', flaky: true }], ['volle Tabelle', { steps: 8, rows: 198 }, 0.1],
-    ['Neustart des Servers', { steps: 14, flaky: true, restart: true }], ['gelöscht und zurückgeholt', { steps: 14, flaky: true, remove: true }], ['private Tabelle in zwei Fenstern', { steps: 14, twin: true, flaky: true }]];
+    ['Neustart des Servers', { steps: 14, flaky: true, restart: true }], ['gelöscht und zurückgeholt', { steps: 14, flaky: true, remove: true }], ['private Tabelle in zwei Fenstern', { steps: 14, twin: true, flaky: true }], ['gelöscht, Pakete teils unvollständig', { steps: 14, flaky: true, remove: true, partial: true }, 0]];
   let bad = 0;
   {
     // Zelle geleert, dann Neustart des Servers: Steht dort inzwischen etwas Drittes, ist es vielleicht eine andere Zeile
@@ -372,14 +373,14 @@ async function round(Sync, seed, opts) {
     assert.deepStrictEqual(['a', '', 'neu'].map((v) => p.sync.unmoved('t', now(v))), [true, true, false], 'unverändert ist nur, was bekannt oder das Eigene ist');
     clearTimeout(p.sync.flushTimer);
   }
-  const rare = { 'gelöscht und zurückgeholt': [500600, 501328, 1006062, 1008341], 'volle Tabelle': [7503063] };
+  const rare = { 'Rückgängig als ganzer Stand': [8200342], 'gelöscht und zurückgeholt': [500600, 501328, 1006062, 1008341], 'volle Tabelle': [7503063], 'gelöscht, Pakete teils unvollständig': [1000805, 1001764, 4000648] };
   for (const [name, opts, share = 1] of kinds) {
     const wrong = [], n = Math.ceil(RUNS * share);
     for (const seed of rare[name] || []) await round(Sync, seed, opts).catch((e) => wrong.push(e.message)); // seltene Fälle
     for (let i = 0; i < n; i++) {
       await round(Sync, first + i, opts).catch((e) => wrong.push(e.message));
     }
-    console.log(`${wrong.length ? 'FEHLER' : 'ok'}  ${name}: ${n} Abläufe${wrong.length ? `, ${wrong.length} falsch` : ''}`);
+    console.log(`${wrong.length ? 'FEHLER' : 'ok'}  ${name}: ${n + (rare[name] || []).length} Abläufe${wrong.length ? `, ${wrong.length} falsch` : ''}`);
     if (wrong.length) console.log(wrong.sort((a, b) => a.length - b.length)[0].slice(0, 3000), '\n', Object.entries(wrong.reduce((m, x) => ({ ...m, [x.slice(0, 14)]: (m[x.slice(0, 14)] || 0) + 1 }), {})));
     bad += wrong.length;
   }

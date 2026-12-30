@@ -2697,6 +2697,11 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(news(old('Bea', 'Bea', 'Neue Aufgabe'), other), 'Neue Aufgabe', 'nicht die alte, nur geänderte Zeile');
     assert.strictEqual(news(other, { ...other, cols: 5, colDefs: [null, ...other.colDefs], cells: other.cells.map((row) => ['', ...row]) }), 'Neue Aufgabe', 'auch mit einer Spalte mehr');
     clear();
+    news(old('Bea', '', ''), old('Bea', 'Bea', ''));
+    news(old('Bea', 'Bea', ''), old('Bea', 'Bea', 'Neue Aufgabe'));
+    news(old('Bea', 'Bea', 'Neue Aufgabe'), old('Bea', '', 'Neue Aufgabe'));
+    assert.strictEqual(news(old('Bea', '', 'Neue Aufgabe'), wide(['alt', 'Bea', 'erledigt', ''], ['Neue Aufgabe', '', '', ''])), '', 'wieder ausgetragen: kein Hinweis zur alten Zeile');
+    clear();
     // Viele Personen in langen Zeilen: Der Inhalt einer Zeile wird je Stand nur einmal gerechnet
     const crowd = (n) => ({ ...t, rows: 200, cols: 50, header: false, colDefs: [null, null, null, null, ...Array(46).fill({ t: 'person' })], cells: Array.from({ length: 200 }, (_, r) => [...Array.from({ length: 4 }, (_, c) => `${r}-${c}`.padEnd(9900, 'x')), ...Array.from({ length: 46 }, (_, c) => `P${n}-${c}`)]) });
     const [c1, c2] = [crowd(1), crowd(2)], t0 = performance.now();

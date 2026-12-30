@@ -690,7 +690,9 @@ export class Sync {
   // Befindliches lehnt der Server ab, der Rest geht gar nicht erst hinaus.
   voidTable(id) {
     const open = this.openOps(id).filter((o) => o.sb !== undefined);
-    for (const o of open) o[VOID] = true;
+    // Auch Getipptes, das nur noch auf den Versand wartet: Seine Zelle ist nach dem alten Stand gezählt
+    const typed = [...this.older.flat(), ...this.extra].filter((o) => o.op === 'ttext' && o.id === id && o.cell);
+    for (const o of [...open, ...typed]) o[VOID] = true;
     const before = this.unsentCount;
     this.keepOlder((o) => !o[VOID]);
     this.extra = this.extra.filter((o) => !o[VOID]);
@@ -859,7 +861,8 @@ export class Sync {
     this.merge.reset();
     this.ownStructs.clear();
     this.structSeen.clear();
-    this.skipped.clear();
+    // Ob ein eigener ganzer Stand früher ankam, zeigt vielleicht erst die Wiederholung
+    for (const id of [...this.skipped.keys()]) if (!this.openOps(id).some((o) => o.op === 'upsert' || o.op === 'delete')) this.skipped.delete(id);
     this.unsure.clear();
     for (const op of [...this.sending.flat(), ...this.unsent()]) if (tracked(op)) this.merge.rebase(idOf(op), current(idOf(op)), seq);
     for (const op of this.pendingOps()) if (op.op === 'tstruct') this.keepStruct(op);
