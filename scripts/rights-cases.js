@@ -975,10 +975,11 @@ async function inMemory({ board, person, send, card, frame }) {
   {
     const activity = require('../lib/activity'), clock = Date.now, S = 'Idee', anonym = { op: 'privateMode', active: true, anonymous: true }, offen = { ...anonym, anonymous: false };
     const note = (id, text, x = 0) => ({ op: 'upsert', el: { id, type: 'sticky', x, y: 0, w: 50, h: 50, text, z: 1, author: '' } });
-    let table, meldungen, wait, failing;
+    await activity.flush(); // Der Takt speichert die Puffer aller Boards: Was frühere Prüfungen hinterließen, soll nicht dazwischenkommen
+    let table, meldungen, wait, failing, disk = new Map(), asked = null, written = null;
     const answer = async (sql, args) => {
       if (/INSERT INTO board_activity/.test(sql)) {
-        const rows = args[1].map((uid, i) => ({ id: table.length + 1 + i, user_id: uid, user_name: args[2][i], user_color: args[3][i], kind: args[4][i], element_id: args[5][i], label: args[7][i], count: args[8][i], at: new Date() }));
+        const rows = args[1].map((uid, i) => ({ id: table.length + 1 + i, board_id: args[0], user_id: uid, user_name: args[2][i], user_color: args[3][i], kind: args[4][i], element_id: args[5][i], label: args[7][i], count: args[8][i], at: new Date() }));
         await wait;
         table.push(...rows);
         return { rows: rows.map((r, i) => ({ n: i + 1, id: r.id })) };
@@ -989,16 +990,38 @@ async function inMemory({ board, person, send, card, frame }) {
         for (const r of table) if (args[1].includes(r.element_id)) Object.assign(r, { user_id: null, user_name: args[2], user_color: args[3] });
       }
       if (/^UPDATE notifications SET actor_id = NULL/.test(sql)) for (const m of meldungen) if (args[1].includes(m.element_id)) Object.assign(m, { actor_id: null, actor_name: args[2] });
-      return { rows: /FROM board_activity/.test(sql) ? table : [], rowCount: 0 };
+      if (/INSERT INTO elements/.test(sql)) for (const el of args.length === 2 ? JSON.parse(args[1]) : [JSON.parse(args[2])]) disk.set(el.id, el);
+      const found = /FROM board_activity/.test(sql) ? table.filter((r) => r.board_id === args[0]).map((r) => ({ ...r })) : /FROM notifications n LEFT JOIN/.test(sql) ? meldungen.map((m) => ({ ...m })) : [];
+      if (found.length) await asked?.();
+      return { rows: found, rowCount: 0 };
     };
-    Object.assign(db, { one: async () => null, query: answer, tx: (fn) => fn({ query: answer }) });
+    // Fiele der Server jetzt aus: Steht ein Beitrag schon als anonym in der Datenbank, nennt sein Verlauf dort auch niemanden mehr
+    const leaks = []; // Ein Fehler von hier aus landete nur in der Rückfallebene des Speicherns, darum gesammelt
+    const crash = () => leaks.push(...table.filter((r) => disk.get(r.element_id)?.anon && r.user_name !== 'Anonym').map((r) => r.element_id));
+    const query = async (sql, args) => {
+      const res = await answer(sql, args);
+      crash();
+      if (/INSERT INTO elements/.test(sql)) written?.(args[1]);
+      return res;
+    };
+    const tx = async (fn) => {
+      const before = new Map(disk);
+      try {
+        await fn({ query: answer });
+      } catch (e) {
+        disk = before;
+        throw e;
+      }
+      crash();
+    };
+    Object.assign(db, { one: async () => null, query, tx });
     const world = () => {
-      [table, meldungen, wait, failing] = [[], [{ element_id: 'k', actor_id: '2', actor_name: 'P2' }, { element_id: 'fremd', actor_id: '2', actor_name: 'P2' }], null, 0];
+      [table, disk, asked, written, meldungen, wait, failing] = [[], new Map(), null, null, [{ element_id: 'k', actor_id: '2', actor_name: 'P2' }, { element_id: 'fremd', actor_id: '2', actor_name: 'P2' }], null, 0];
       const b = board([]);
       return { b, own: person(b, 1, 'owner'), ed: person(b, 2, 'editor'), three: person(b, 3, 'editor') };
     };
     const said = async (b, id) => (await activity.list(b.id)).filter((x) => x.elementId === id).map((x) => `${x.userId ?? '-'} ${x.user} ${x.kind} ${x.count}`).sort();
-    const stored = (id) => table.filter((r) => r.element_id === id).map((r) => `${r.user_id ?? '-'} ${r.user_name} ${r.user_color} ${r.kind} ${r.count}`).sort();
+    const stored = (b, id) => table.filter((r) => r.board_id === b.id && r.element_id === id).map((r) => `${r.user_id ?? '-'} ${r.user_name} ${r.user_color} ${r.kind} ${r.count}`).sort();
     const later = async (b) => { // Danach stehen die Einträge nur noch in der Datenbank
       await activity.flush(b.id);
       Date.now = () => clock() + 3600000;
@@ -1038,8 +1061,8 @@ async function inMemory({ board, person, send, card, frame }) {
       await saving;
       const want = ['- Anonym #868e96 changed 2', '- Anonym #868e96 created 1'];
       await activity.flush(b.id);
-      assert.deepStrictEqual(stored('k'), want, `${what}: gespeichert`);
-      assert.ok(stored('fremd').join() === '2 P2 #000 created 1' && stored('andere')[0].startsWith('2 P2 #000 created'), `${what}: Fremdes ${JSON.stringify(table)}`);
+      assert.deepStrictEqual(stored(b, 'k'), want, `${what}: gespeichert`);
+      assert.ok(stored(b, 'fremd').join() === '2 P2 #000 created 1' && stored(b, 'andere')[0].startsWith('2 P2 #000 created'), `${what}: Fremdes ${JSON.stringify(table)}`);
       assert.deepStrictEqual(meldungen.map((m) => [m.actor_id, m.actor_name]), [[null, 'Anonym'], ['2', 'P2']], `${what}: Meldungen`);
       assert.ok(!b.newAnon.size, `${what}: erledigt`);
       if (how.includes('gelöscht')) continue;
@@ -1060,17 +1083,75 @@ async function inMemory({ board, person, send, card, frame }) {
       send(b, ed, note('k', S));
       assert.deepStrictEqual(await said(b, 'k'), ['- Anonym created 1'], 'Verlauf vor dem Speichern');
       await boards.flushBoard(b.id);
-      assert.ok(stored('k')[0].startsWith('2 P2') && b.metaDirty && b.newAnon.has('k'), `Ausfall: vorgemerkt ${JSON.stringify([stored('k'), b.metaDirty])}`);
+      assert.ok(stored(b, 'k')[0].startsWith('2 P2') && b.metaDirty && b.newAnon.has('k'), `Ausfall: vorgemerkt ${JSON.stringify([stored(b, 'k'), b.metaDirty])}`);
       assert.deepStrictEqual([await said(b, 'k'), await said(b, 'fremd')], [['- Anonym created 1'], ['2 P2 created 1']], 'Verlauf während des Ausfalls');
       await boards.flushBoard(b.id);
-      assert.ok(stored('k').join() === '- Anonym #868e96 created 1' && !b.newAnon.size, `nach dem Ausfall ${stored('k')}`);
+      assert.ok(stored(b, 'k').join() === '- Anonym #868e96 created 1' && !b.newAnon.size, `nach dem Ausfall ${stored(b, 'k')}`);
+      assert.deepStrictEqual(leaks, [], 'Ausfall: nach einem Absturz anonym gespeichert, der Verlauf aber mit Namen');
+      b.removed = true;
+    }
+    // Wird das Speichern fertig, während der Verlauf oder die Meldungen abgefragt sind, tragen die Zeilen noch Namen. Hinaus gehen sie ohne.
+    for (const [what, look] of [['Verlauf', (b) => said(b, 'k')], ['Meldungen', async () => (await require('../lib/notify').list('7')).items.map((n) => `${n.elementId} ${n.actor}`)]]) for (const state of ['vorher anonym', 'währenddessen anonym']) {
+      const { b, own, ed } = world();
+      meldungen = ['k', 'fremd'].map((id, i) => ({ id: i + 1, board_id: b.id, kind: 'assigned', element_id: id, actor_id: '2', actor_name: 'P2', created_at: new Date(), read_at: new Date() }));
+      const access = boards.access;
+      boards.access = async () => ({ role: 'owner' });
+      db.one = async (sql) => (/count\(/.test(sql) ? { n: 0 } : { id: '7', role: 'user' });
+      send(b, ed, note('k', ''), note('fremd', 'x', 900));
+      await later(b);
+      const end = { op: 'privateMode', active: false }, change = () => (send(b, own, anonym), send(b, ed, note('k', S)), send(b, ed, end), send(b, own, end)); // danach für alle zu sehen
+      if (state === 'vorher anonym') change();
+      asked = async () => {
+        asked = null;
+        if (state === 'vorher anonym') await boards.flushBoard(b.id);
+        else change();
+      };
+      const got = await look(b);
+      assert.strictEqual(b.newAnon.size, state === 'vorher anonym' ? 0 : 1, `${what}, ${state}: Aufbau`);
+      assert.deepStrictEqual(got, what === 'Verlauf' ? ['- Anonym created 1'] : ['k Anonym', 'fremd P2'], `${what} während des Speicherns, ${state}`);
+      boards.access = access;
+      db.one = async () => null;
+      b.removed = true;
+    }
+    // Ein zweiter Beitrag wird anonym, während das Speichern schon läuft, gesammelt oder einzeln: Er wartet auf das nächste Mal, und nichts geht verloren
+    for (const how of ['wartet auf den Verlauf', 'einzeln', 'einzeln, Namen bleiben zuerst']) {
+      const { b, own, ed } = world();
+      send(b, ed, note('k', ''), note('k2', '', 300), note('fremd', 'x', 900));
+      await later(b);
+      await boards.flushBoard(b.id);
+      send(b, own, anonym);
+      let release = () => {}, running = null;
+      if (how === 'wartet auf den Verlauf') {
+        send(b, ed, { op: 'patch', id: 'fremd', set: { x: 901 } });
+        wait = new Promise((done) => { release = done; });
+        running = activity.flush(b.id);
+        await new Promise((done) => setImmediate(done));
+      } else failing = how === 'einzeln' ? 1 : 2;
+      send(b, ed, note('k', S), { op: 'patch', id: 'k2', set: { x: 301 } }, { op: 'patch', id: 'fremd', set: { x: 902 } });
+      const second = () => { written = null; send(b, ed, note('k2', S, 301), { op: 'patch', id: 'fremd', set: { x: 903 } }); };
+      if (!running) written = second;
+      const saving = boards.flushBoard(b.id);
+      if (running) {
+        second();
+        release();
+        wait = null;
+        await running;
+      }
+      await saving;
+      assert.deepStrictEqual(leaks, [], `${how}: nach einem Absturz anonym gespeichert, der Verlauf aber mit Namen`);
+      assert.ok(b.elements.get('k2').anon && b.newAnon.has('k2') && b.dirty.has('k2'), `${how}: vorgemerkt ${JSON.stringify([[...b.newAnon], [...b.dirty]])}`);
+      assert.ok(b.savedSeq < b.seq, `${how}: gilt noch nicht als gespeichert`);
+      await boards.flushBoard(b.id);
+      for (const id of ['k', 'k2', 'fremd']) assert.deepStrictEqual(disk.get(id), JSON.parse(JSON.stringify(b.elements.get(id))), `${how}: ${id} gespeichert`);
+      assert.ok(!b.newAnon.size && !b.dirty.size && !b.saveFailed && b.savedSeq === b.seq, `${how}: erledigt ${JSON.stringify([[...b.newAnon], [...b.dirty], b.saveFailed, b.savedSeq, b.seq])}`);
+      assert.ok(['k', 'k2'].every((id) => stored(b, id).every((x) => x.startsWith('- Anonym'))) && stored(b, 'fremd')[0].startsWith('2 P2'), `${how}: Verlauf ${JSON.stringify(table)}`);
       b.removed = true;
     }
     // Schon länger Anonymes bleibt, wie es ist. Zurückgeholt trägt es für die Person das Kennzeichen.
     {
       const { b, ed } = world();
       b.elements.set('k', { ...note('k', S).el, anon: true });
-      table.push({ id: 1, element_id: 'k', user_id: '2', user_name: 'P2', user_color: '#000', kind: 'created', count: 1, label: '', at: new Date() });
+      table.push({ id: 1, board_id: b.id, element_id: 'k', user_id: '2', user_name: 'P2', user_color: '#000', kind: 'created', count: 1, label: '', at: new Date() });
       send(b, ed, anonym, { op: 'patch', id: 'k', set: { text: 'neu' } });
       send(b, ed, { op: 'delete', id: 'k' });
       const back = send(b, ed, note('k', 'neu'));
