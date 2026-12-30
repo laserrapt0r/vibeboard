@@ -20,6 +20,7 @@ import { loadFeed } from './feed.js';
 import { askName, newWorkspace, renderWorkspace } from './workspaces.js';
 import { showGaps } from './json-file.js';
 import { keepFocus } from './keep-focus.js';
+import { loadUnused, drawUnused, unusedCount, unusedKnown } from './unused-boards.js';
 import { openLink } from './open-link.js';
 import { showAnnouncements } from './announcements.js';
 import './card-status.js';
@@ -32,9 +33,12 @@ let loaded = false; // vorher ist nicht bekannt, welche Teams und Ordner es gibt
 const trouble = {}; // warum Boards, Aufgaben oder Papierkorb noch nie ankamen. Danach gilt bei Fehlern der letzte Stand weiter.
 const pending = (what, retry) => h('div', { class: 'dash-empty', 'data-pending': what }, trouble[what]
   ? [h('p', {}, trouble[what]), h('button', { class: 'btn', 'data-focus': 'retry:' + what, onclick: () => retry() }, T('Erneut versuchen'))] : T('Wird geladen …'));
-// Ansicht: start | tasks | all | favorites | mine | shared | archive | trash | folder (id) | team (id, optional mit Ordner im Team) | workspace (id)
+// Ansicht: start | tasks | all | favorites | mine | shared | archive | trash | unused | folder (id) | team (id, optional mit Ordner im Team) | workspace (id)
 const linkedWorkspace = () => location.hash.match(/^#arbeitsbereich-(\d{1,18})$/)?.[1];
-let view = linkedWorkspace() ? { kind: 'workspace', id: linkedWorkspace() } : location.hash === '#aufgaben' ? { kind: 'tasks' } : location.hash === '#einladungen' ? { kind: 'start' } : loadPref('dashView', { kind: 'start' });
+// Adressen, die eine Ansicht öffnen. Die Meldungen zum Aufräumen verweisen darauf.
+const LINKED = { '#aufgaben': 'tasks', '#einladungen': 'start', '#archiv': 'archive', '#papierkorb': 'trash', '#unbenutzt': 'unused' };
+const HASH = { tasks: '/#aufgaben', unused: '/#unbenutzt' };
+let view = linkedWorkspace() ? { kind: 'workspace', id: linkedWorkspace() } : LINKED[location.hash] ? { kind: LINKED[location.hash] } : loadPref('dashView', { kind: 'start' });
 const BOARD_VIEWS = new Set(['all', 'favorites', 'mine', 'shared', 'archive', 'folder', 'team']);
 const tagFilter = new Set(); // gewählte Schlagwörter (klein geschrieben), gilt über alle Board-Ansichten hinweg
 let statusFilter = ''; // '' alle, 'none' ohne Status, sonst der Status
@@ -391,10 +395,11 @@ function setView(v) {
     searchContents();
   }
   selection.ids.clear();
-  savePref('dashView', v);
-  history.replaceState(null, '', v.kind === 'tasks' ? '/#aufgaben' : v.kind === 'workspace' ? '/#arbeitsbereich-' + v.id : '/');
+  if (v.kind !== 'unused') savePref('dashView', v); // nur vorübergehend da
+  history.replaceState(null, '', HASH[v.kind] || (v.kind === 'workspace' ? '/#arbeitsbereich-' + v.id : '/'));
   render();
   scrollTo({ top: 0 });
+  if (v.kind === 'unused') refreshUnused();
 }
 
 // Rechts erscheint nur, was links gewählt ist (beim Suchen immer die Board-Liste)
@@ -406,10 +411,12 @@ function render() {
   document.getElementById('dash-tasks-view').classList.toggle('hidden', kind !== 'tasks');
   document.getElementById('dash-boards-view').classList.toggle('hidden', !BOARD_VIEWS.has(kind));
   document.getElementById('dash-trash-view').classList.toggle('hidden', kind !== 'trash');
+  document.getElementById('dash-unused-view').classList.toggle('hidden', kind !== 'unused');
   document.getElementById('dash-workspace-view').classList.toggle('hidden', kind !== 'workspace');
   if (kind === 'start') renderStart();
   if (kind === 'tasks') renderTasks();
   if (kind === 'trash') renderTrash();
+  if (kind === 'unused') renderUnused();
   if (kind === 'workspace') {
     const box = document.getElementById('dash-workspace-view');
     if (loaded) showWorkspace(view.id);
@@ -448,6 +455,24 @@ async function loadTrash(quiet) {
   renderNav();
   if (view.kind === 'trash') renderTrash();
 }
+
+/* ---------------- Zum Aufräumen vorgemerkte Boards, siehe unused-boards.js ---------------- */
+
+async function refreshUnused(quiet) {
+  // Beim Suchen stehen die Treffer an ihrer Stelle
+  const opened = view.kind === 'unused' && !document.getElementById('dash-search').value.trim() && document.visibilityState === 'visible';
+  try {
+    await loadUnused(opened, quiet);
+  } catch (e) {
+    trouble.unused = e.message;
+  }
+  renderNav();
+  if (view.kind === 'unused') renderUnused();
+}
+const renderUnused = () => {
+  const box = document.getElementById('dash-unused');
+  keepFocus(box, () => (unusedKnown() ? drawUnused(box, { redraw: renderUnused, reload: refreshUnused }) : box.replaceChildren(pending('unused', refreshUnused))));
+};
 
 // Auswahl im Papierkorb: Aktionen laufen je Board über dieselben Routen wie einzeln (Rechte, Protokoll)
 function trashBar() {
@@ -628,7 +653,9 @@ function drawNav() {
   } }) : null));
   if (!data.workspaces.length) nav.append(h('div', { class: 'dash-nav-hint' }, T('Mehrere Boards mit eigener Übersicht und gemeinsamen Rechten.')));
   for (const w of data.workspaces) nav.append(item(w.name, { kind: 'workspace', id: w.id }, w.boards, 'layers'));
-  nav.append(h('div', { class: 'dash-nav-sep' }), item(T('Archiv'), { kind: 'archive' }, archivedBoards().length || null, 'archive'), item(T('Papierkorb'), { kind: 'trash' }, trash.boards.length || null, 'trash'));
+  nav.append(h('div', { class: 'dash-nav-sep' }));
+  if (unusedCount() || view.kind === 'unused') nav.append(item(T('Unbenutzte Boards'), { kind: 'unused' }, unusedCount() || null, 'timer', 'alert'));
+  nav.append(item(T('Archiv'), { kind: 'archive' }, archivedBoards().length || null, 'archive'), item(T('Papierkorb'), { kind: 'trash' }, trash.boards.length || null, 'trash'));
 }
 
 const renderBoards = () => keepFocus(document.getElementById('dash-boards-view'), drawBoards);
@@ -1178,12 +1205,10 @@ document.getElementById('dash-dark').innerHTML = ICONS.moon;
 document.getElementById('dash-dark').addEventListener('click', (e) => menu(e.currentTarget, schemeItems(me), { placement: 'bottom' }));
 document.getElementById('dash-all-templates').addEventListener('click', openAllTemplates);
 window.addEventListener('hashchange', () => {
-  if (location.hash === '#aufgaben') setView({ kind: 'tasks' });
+  const kind = LINKED[location.hash], invited = location.hash === '#einladungen';
+  if (kind) setView({ kind });
   if (linkedWorkspace()) setView({ kind: 'workspace', id: linkedWorkspace() });
-  if (location.hash === '#einladungen') {
-    setView({ kind: 'start' });
-    loadInvitations();
-  }
+  if (invited) loadInvitations();
 });
 
 // Zurück vom Bestätigen beim Anmeldedienst (GET /api/auth/confirm)
@@ -1265,13 +1290,14 @@ importInput.addEventListener('change', async () => {
   loadFeed();
   loadInvitations();
   loadTrash(true);
+  refreshUnused(true);
   legalFooter().then((f) => document.getElementById('footer').append(f));
   // Antwortet der Server langsam, folgt die nächste Auffrischung erst nach der laufenden, spätestens aber nach zwei Minuten
   let since = 0;
   setInterval(() => {
     if (since && Date.now() - since < 120000) return;
     const mine = since = Date.now();
-    Promise.allSettled([load(true), loadTasks(true), loadInvitations(true), refreshBell(), trashKnown || loadTrash(true)]).then(() => {
+    Promise.allSettled([load(true), loadTasks(true), loadInvitations(true), refreshBell(), refreshUnused(true), trashKnown || loadTrash(true)]).then(() => {
       if (since === mine) since = 0;
     });
   }, 30000);

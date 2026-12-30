@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.69.0] – 2026-12-30
+
+### Hinzugefügt
+- **Unbenutzte Boards aufräumen:** Auf Wunsch kommen Boards, die lange niemand geöffnet oder geändert hat, ins Archiv oder in den Papierkorb. Standardmäßig aus. Die Regel gilt für alle Boards, für einzelne Teams oder für einzelne Vertraulichkeitsstufen. Eine Vorschau zeigt vorher, welche Boards betroffen wären.
+- **Ankündigung vor dem Aufräumen:** Besitzer und Mitbesitzer erfahren mindestens sieben Tage vorher in der Glocke und per E-Mail davon. In der Übersicht stehen die Boards unter „Unbenutzte Boards“ und lassen sich dort einzeln oder alle zusammen behalten.
+
+### Geändert
+- **Letzte Nutzung:** vibeboard speichert je Board, wann es zuletzt benutzt wurde, nicht von wem. Für bestehende Boards beginnt die Zählung mit diesem Update.
+
 ## [4.68.0] – 2026-12-29
 
 ### Hinzugefügt

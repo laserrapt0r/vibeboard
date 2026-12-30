@@ -36,6 +36,7 @@
   - Geändert in 4.21.0: Nachrichten im Board-Chat bleiben, bis sie oder das Board endgültig gelöscht werden; die Vorlage der Datenschutzerklärung beschreibt Chat und Handzeichen.
   - Geändert in 4.21.0: Zugriffstokens: mit dem Widerruf, sonst 30 Tage nach Ablauf.
   - Geändert in 4.50.0: Solange eine Aufbewahrung gilt ([REQ-ADMIN-030](10-administration.md)), enden die Fristen für Papierkorb, gelöschte Elemente, Versionen und Aufzeichnungen auf den erfassten Boards nicht; Zurückgehaltenes wird 7 Tage nach dem Aufheben gelöscht. Einträge im Sicherheitsprotokoll zu einer Aufbewahrung bleiben, solange sie gilt. Die Vorlage der Datenschutzerklärung beschreibt Aufbewahrung und Export.
+  - Geändert in 4.69.0: Je Board steht der Zeitpunkt der letzten Nutzung, ohne Bezug auf eine Person. Welche Besitzer eine Ankündigung zum Aufräumen bekamen ([REQ-BOARD-037](08-boards-teilen.md)), bleibt gespeichert, bis sie endet. Die Vorlage der Datenschutzerklärung beschreibt beides.
 
 ### REQ-LEGAL-004 Rechte Dritter
 - **Seit:** 2.0.0 · **Priorität:** Muss · **Status:** umgesetzt

@@ -17,8 +17,8 @@ Kubernetes 1.33. They haven't been run on a live cluster yet, so try them in a t
 
 ```bash
 # 1. Build and push the image
-docker build -t registry.example.org/vibeboard:4.68.0 .
-docker push registry.example.org/vibeboard:4.68.0
+docker build -t registry.example.org/vibeboard:4.69.0 .
+docker push registry.example.org/vibeboard:4.69.0
 
 # 2. Adapt: image in kustomization.yaml, PUBLIC_URL in configmap.yaml, host names in ingress.yaml
 
