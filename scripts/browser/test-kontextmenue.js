@@ -1,5 +1,5 @@
 // Kontextmenü, Fotos und Dateien
-const { launch, BASE, FIXTURES } = require('./lib');
+const { fileChooser, launch, BASE, FIXTURES } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x).slice(0, 240)));
@@ -51,7 +51,7 @@ const els = (p) =>
     await p.mouse.click(x, y, { button: 'right' });
     await wait(300);
     console.log('    Menü', JSON.stringify((await menuItems(p)).slice(0, 12)).slice(0, 300));
-    const [fc] = await Promise.all([p.waitForFileChooser({ timeout: 5000 }), clickItem(p, 'Bild oder Datei hier einfügen')]);
+    const fc = await fileChooser(p, () => clickItem(p, 'Bild oder Datei hier einfügen'), { timeout: 5000 });
     await fc.accept([U + file]);
     await wait(1200);
   };

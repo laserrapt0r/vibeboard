@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.71.3] – 2026-12-30
+
+### Sicherheit
+- **Verborgene und private Inhalte:** Wurde ein verborgener oder privater Inhalt geändert, der Text danach ersetzt und dann aufgedeckt, und kam das alles zusammen beim Server an, etwa nach einer Unterbrechung der Verbindung, erhielten andere auch den ersetzten Text. Jetzt erhalten sie nur, was am Ende zu sehen ist. Das gilt auch, wenn etwas Sichtbares zwischendurch verborgen war, und für den Titel einer Schätzrunde oder eines Themas der Besprechung.
+
 ## [4.71.2] – 2026-12-30
 
 ### Behoben

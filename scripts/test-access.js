@@ -3203,6 +3203,26 @@ async function boardSecurity(people, ids) {
   await ops(editor, ec, [{ op: 'tsync', id: 'zp', field: 'text', base: before }]);
   const seen = await ec.next();
   check(seen.includes('Entwurf') && !seen.includes('heikler'), 'Aufdecken: Zwischentext lesbar');
+  // Ein Paket, das Verborgenes ändert, ersetzt und aufdeckt: Beide Transporte bringen nur den Endstand
+  const zone = (concealed) => ({ op: 'upsert', el: { id: 'zv', type: 'frame', x: 5000, y: 0, w: 900, h: 600, title: 'Bereich', z: 0, concealed } });
+  const note = (text) => ({ op: 'upsert', el: { id: 'zn', type: 'sticky', x: 5100, y: 100, w: 100, h: 100, text, z: 4 } }), table = (cell) => ({ op: 'tpatch', id: 'zt', cells: [[0, 0, cell]] });
+  await ops(owner, oc, [zone(true), note('Anfang'), { op: 'upsert', el: { id: 'zt', type: 'table', x: 5300, y: 100, w: 200, h: 100, rows: 1, cols: 1, cells: [['Anfang']], z: 5 } }]);
+  const stream = await fetch(`${BASE}${url}/events?client=zwischenstand1&fields=2`, { headers: { Cookie: editor.cookie } }), reader = stream.body.getReader(), polled = await pollClient(viewer, url);
+  const base = (await pollClient(owner, url)).hello.seq;
+  await ops(owner, oc, [{ op: 'ttext', id: 'zn', field: 'text', ops: [{ p: 0, i: 'heikel ' }], base, opId: 'zwischen1' }, table('heikel'), note('fertig'), table('fertig'), zone(false)]);
+  let streamed = '';
+  for (const end = setTimeout(() => reader.cancel(), 5000); ;) {
+    const { done, value } = await reader.read();
+    streamed += value ? Buffer.from(value).toString() : '';
+    if (done || (streamed.includes('"zt"') && (streamed.match(/fertig/g) || []).length > 1)) {
+      clearTimeout(end);
+      break;
+    }
+  }
+  reader.cancel().catch(() => {});
+  let waited = '';
+  for (let i = 0; i < 5 && (waited.match(/fertig/g) || []).length < 2; i++) waited += await polled.next();
+  for (const [how, got] of [['live', streamed], ['Rückfall', waited]]) check((got.match(/fertig/g) || []).length > 1 && !got.includes('heikel'), `Zwischenstand, ${how}: ${got.slice(-600)}`);
   const restore = await editor.call('POST', `${url}/versions/${vid}/restore`, {});
   check(restore.status === 403, `Version mit fremden privaten Beiträgen wiederhergestellt → ${restore.status}`);
 

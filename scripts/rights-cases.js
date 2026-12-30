@@ -287,6 +287,102 @@ async function inMemory({ board, person, send, card, frame }) {
     assert.ok(back.b.elements.has('k') && back.got.every((l) => l.at(-1).el?.text === S), 'Gegenprobe: zurückgeholt');
   }
 
+  /* ---- Zwischenstände: Wer etwas nicht durchgehend sehen durfte, erhält nur den Endstand. Beide Transporte, danach lässt sich weitertippen. ---- */
+  {
+    const activity = require('../lib/activity'), record = activity.record, conceal = activity.conceal, S = 'GEHEIM', at = { x: 20, y: 20, w: 60, h: 40, z: 2 };
+    const far = { op: 'upsert', el: card('andere', { x: 3000 }) }, put = (el) => ({ op: 'upsert', el });
+    const cover = put(frame('zu', 0, { concealed: true })), open = put(frame('zu', 0)); // je Element gilt nur ein Patch im Paket
+    const mod = { active: true, by: 'P1', byId: '1', startedAt: 1, facilitators: ['1', '5'], editLock: false, reserveTools: false }, pm = { active: true, by: 'P1', byId: '1', startedAt: 1, anonymous: false };
+    const live = (c) => {
+      const got = [];
+      c.res = { got, write: (line) => (String(line).startsWith('data: ') && got.push(JSON.parse(String(line).slice(6))), true), writableLength: 0, once() {}, on() {}, end() {} };
+      return c;
+    };
+    const poll = (c) => ((c.res.push = (msg) => c.res.got.push(JSON.parse(JSON.stringify(msg)))), c);
+    const kinds = {
+      Notiz: { el: { id: 'k', type: 'sticky', ...at, text: 'alt' }, field: 'text' }, Karte: { el: { id: 'k', type: 'card', ...at, title: 'alt', desc: '' }, field: 'title' },
+      Tabelle: { el: { id: 'k', type: 'table', ...at, rows: 2, cols: 1, cells: [['alt'], ['b']] }, cell: [0, 0] },
+    };
+    for (const [kind, { el, field, cell }] of Object.entries(kinds)) {
+      const with_ = (t) => (cell ? { ...el, cells: [[t], ['b']] } : { ...el, [field]: t }), where = cell ? { cell } : { field };
+      const type = (b, i, opId, base = b.opSeq) => ({ op: 'ttext', id: 'k', ...where, base, opId, ops: [{ p: 0, i }] });
+      const set = (t) => (cell ? { op: 'tpatch', id: 'k', cells: [[...cell, t]] } : { op: 'patch', id: 'k', set: { [field]: t } });
+      const changes = { getippt: (b) => [type(b, S, 'eins'), far, cell ? set('neu') : put(with_('neu'))], gesetzt: () => [set(S), far, put(with_('neu'))], ganz: () => [put(with_(S)), far, put(with_('neu'))] };
+      if (cell) changes.umgebaut = () => [{ op: 'tstruct', id: 'k', action: 'insertRows', at: 0, count: 1, opId: 'reihe' }, { op: 'tpatch', id: 'k', cells: [[0, 0, S]] }, { op: 'tstruct', id: 'k', action: 'deleteRows', at: 0, count: 1, opId: 'weg' }, set('neu')];
+      const cases = {
+        'verborgen, dann aufgedeckt': { concealed: true, wrap: (c) => [...c, open] },
+        'sichtbar, verborgen, wieder sichtbar': { concealed: false, wrap: (c) => [cover, ...c, open] },
+        'hineingeschoben, wieder heraus': { concealed: true, x: 2000, at: 20, wrap: (c) => [put({ ...el, x: 20 }), far, ...c, put({ ...with_('neu'), x: 2000 })] },
+        'sichtbar geändert, verborgen, ersetzt, aufgedeckt': { concealed: false, wrap: (c) => [c[0], cover, ...c.slice(1), open] },
+        'sichtbar geändert, verborgen, herausgeschoben und ersetzt': { concealed: false, wrap: (c) => [c[0], cover, put({ ...with_('neu'), x: 2000 }), open], moved: true },
+        'privat, einzeln aufgedeckt': { priv: '1', x: 2000, wrap: (c) => [...c, { op: 'reveal', ids: ['k'] }] },
+        'privat, Modus beendet': { priv: '1', x: 2000, wrap: (c) => [...c, { op: 'privateMode', active: false }] },
+        'privat, erst nach dem Aufdecken ersetzt': { priv: '1', x: 2000, wrap: (c) => [c[0], { op: 'privateMode', active: false }, ...c.slice(1)] },
+        'verborgen, Moderation im selben Paket vergeben': { concealed: true, wrap: (c) => [...c, { op: 'moderation', addFacilitator: '2' }, open] },
+      };
+      for (const [how, c] of Object.entries(cases)) for (const [change, make] of Object.entries(changes)) {
+        const what = `${kind} ${change}, ${how}`, first = { ...el, ...(c.x ? { x: c.x } : {}), ...(c.priv ? { priv: c.priv, privName: 'P1' } : {}) };
+        const b = board([frame('zu', 0, { concealed: !!c.concealed }), first], { moderation: mod, ...(c.priv ? { privateMode: pm } : {}) });
+        const own = poll(person(b, 1, 'owner')), ed = live(person(b, 2, 'editor')), viewer = poll(person(b, 3, 'viewer')), boss = poll(person(b, 5, 'editor')), labels = new Map(), base = b.opSeq;
+        own.res.got.length = 0;
+        // Verlauf: je Element und Art der letzte Auszug, wie activity.js zusammenfasst
+        activity.record = (id, actor, art, e, { label } = {}) => e && !e.priv && labels.set(e.id, label ?? JSON.stringify([e.title, e.text, e.cells]));
+        activity.conceal = (id, ids) => ids.forEach((x) => labels.has(x) && labels.set(x, ''));
+        // Die ganzen Elemente der Fälle tragen die Lage von el: an die Lage des Falls anpassen
+        const place = (o) => (o.op === 'upsert' && o.el.id === 'k' ? { ...o, el: { ...o.el, x: c.at ?? first.x } } : o);
+        send(b, own, ...c.wrap(make(b).map(place)));
+        Object.assign(activity, { record, conceal });
+        const now = b.elements.get('k'), clean = (e) => JSON.parse(JSON.stringify(e));
+        assert.ok(now && !now.priv && JSON.stringify(now).includes('neu') && !JSON.stringify(now).includes(S), `${what}: Endstand ${JSON.stringify(now)}`);
+        const readers = [ed, viewer, ...(c.priv ? [boss] : [])];
+        for (const r of readers) {
+          assert.ok(!JSON.stringify(r.res.got).includes(S), `${what}: ${r.user.name} erhält ${JSON.stringify(r.res.got)}`);
+          const last = r.res.got.flatMap((m) => m.ops || []).filter((o) => o.el?.id === 'k' || o.id === 'k').at(-1);
+          assert.deepStrictEqual(last?.el, clean(now), `${what}: ${r.user.name} hat den Endstand`);
+          // Schon mit der ersten Nachricht dieser Nummer: Was die Person danach ändert, rechnet mit ihr
+          assert.deepStrictEqual(r.res.got.find((m) => m.type === 'ops').ops.findLast((o) => o.el?.id === 'k')?.el, clean(now), `${what}: ${r.user.name}, erste Nachricht`);
+        }
+        assert.ok(!JSON.stringify([...labels]).includes(S), `${what}: Verlauf`);
+        // Wer durchgehend sehen darf, erhält weiter jeden Schritt, und die tippende Person ihre Bestätigung
+        if (change === 'getippt' && !(cell && (c.at || c.moved))) { // Eine Tabelle, die im selben Paket noch als Ganzes kommt, bestätigt die Antwort
+          assert.ok(own.res.got.some((m) => m.ops?.some((o) => o.edits?.some((e) => e.opId === 'eins'))), `${what}: Bestätigung`);
+          if (!c.priv) assert.ok(boss.res.got.some((m) => m.ops?.some((o) => o.edits?.length && !o.edits[0].opId)), `${what}: Die Moderation sieht die Schritte`);
+        }
+        // Danach weitertippen: vom alten Stand aus (er wird abgeglichen, ohne Zwischentext zu zeigen) und vom neuen
+        ed.res.got.length = 0;
+        const edit = (...ops) => send(b, ed, ...ops);
+        if (!c.priv && !c.concealed) edit(type(b, 'X', 'zwei', base));
+        edit({ op: 'tsync', id: 'k', ...where, base, req: 'r' });
+        assert.ok(ed.res.got.some((m) => m.type === 'tsync' && m.text !== undefined) && !JSON.stringify(ed.res.got).includes(S), `${what}: Nachfrage → ${JSON.stringify(ed.res.got)}`);
+        const text = () => (cell ? b.elements.get('k').cells[cell[0]][cell[1]] : b.elements.get('k')[field]), before = text();
+        edit(type(b, 'Y', 'drei'));
+        assert.ok(text() === `Y${before}` && ed.res.got.some((m) => m.ops?.some((o) => o.edits?.some((e) => e.opId === 'drei'))), `${what}: weitertippen → ${text()}`);
+      }
+      // Titel einer Schätzrunde und eines Themas: der vom Ende
+      if (kind === 'Karte') for (const go of [{ op: 'estimation', action: 'start', elId: 'k', deck: 'fib' }, { op: 'discussion', action: 'start', topics: [{ id: 'k' }] }]) {
+        const b = board([frame('zu', 0, { concealed: true }), el]), own = person(b, 1, 'owner'), ed = person(b, 2, 'editor');
+        send(b, own, set(S), ...(go.op === 'estimation' ? [go, put(with_('neu')), open] : [open, put(with_(S)), go, put(with_('neu'))]));
+        assert.ok(!JSON.stringify(ed.res.got).includes(S) && (b.session.estimation?.title || b.session.discussion?.topics[0].title) === 'neu', `${go.op}: Titel → ${JSON.stringify(b.session.estimation || b.session.discussion)}`);
+      }
+      // Moderation im selben Paket vergeben, das Element bleibt verborgen: Auch auf Nachfrage kein Zwischentext
+      {
+        const b = board([frame('zu', 0, { concealed: true }), el], { moderation: mod }), own = person(b, 1, 'owner'), ed = live(person(b, 2, 'editor')), base = b.opSeq;
+        send(b, own, type(b, S, 'eins'), far, cell ? set('neu') : put(with_('neu')), { op: 'moderation', addFacilitator: '2' });
+        assert.ok(b.session.moderation.facilitators.includes('2'));
+        send(b, ed, { op: 'tsync', id: 'k', ...where, base, req: 'r' });
+        assert.ok(ed.res.got.some((m) => m.type === 'tsync' && m.text === 'neu') && !JSON.stringify(ed.res.got).includes(S), `${kind}, neue Moderation: ${JSON.stringify(ed.res.got)}`);
+      }
+      // Eine Tabelle, die schon vorher zu sehen war: Offene Eingaben darin ziehen mit
+      if (cell) {
+        const b = board([frame('zu', 0), el]), own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), base = b.opSeq;
+        send(b, own, cover, { op: 'tstruct', id: 'k', action: 'insertRows', at: 0, count: 1, opId: 'reihe' }, open);
+        assert.ok(ed.res.got.some((o) => o.structs?.length === 1 && o.structs[0].action === 'insertRows' && o.el.rows === 3), `Umbau: ${JSON.stringify(ed.res.got)}`);
+        send(b, ed, { op: 'tpatch', id: 'k', cells: [[1, 0, 'später']], sb: base, opId: 'spaet' });
+        assert.deepStrictEqual(b.elements.get('k').cells.map((r) => r[0]), ['', 'alt', 'später'], 'Eine Zelle vom Stand davor landet in der richtigen Zeile');
+      }
+    }
+  }
+
   /* ---- Zurückgeholt durch die Moderation, auch lange danach: Prüfungen und Sprechernotizen gelten wieder ---- */
   {
     const sealed = new Set(), run = async (sql, args = []) => {

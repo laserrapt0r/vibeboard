@@ -463,6 +463,35 @@ async function round(Sync, seed, opts) {
     assert.deepStrictEqual(['a', '', 'neu'].map((v) => p.sync.unmoved('t', now(v))), [true, true, false], 'unverändert ist nur, was bekannt oder das Eigene ist');
     clearTimeout(p.sync.flushTimer);
   }
+  {
+    // Ein Paket verbirgt den Bereich, baut die Tabelle um und deckt auf. Zwischen je zwei Nachrichten daraus ändert jemand anders eine Zelle: Sie bleibt in ihrer Zeile.
+    const umbauten = { einfügen: [{ action: 'insertRows', at: 1, count: 1 }], ordnen: [{ action: 'orderRows', at: 1, order: [2, 0, 1] }], löschen: [{ action: 'deleteRows', at: 1, count: 1 }], beides: [{ action: 'orderRows', at: 1, order: [1, 2, 0] }, { action: 'insertRows', at: 2, count: 2 }] };
+    for (const [what, structs] of Object.entries(umbauten)) for (const typing of [false, true]) for (let after = 0; after < 3; after++) {
+      const w = new World(['z1', 'z2', 'z3']), p = new Person(w, Sync, 'B', '2'), { incoming } = p, zone = (concealed) => ({ op: 'upsert', el: { id: 'zu', type: 'frame', x: -50, y: -50, w: 900, h: 900, title: 'Bereich', z: 0, concealed } });
+      p.incoming = (op, seq) => (op.el?.id ?? op.id) === 't' && incoming.call(p, op, seq);
+      w.b.elements.set('zu', zone(false).el);
+      const owner = { res: { poll: true, queue: [], push() {}, end() {} }, user: { name: 'O', clientId: 'conn-O', userId: '1' }, role: 'owner', uid: '1', sid: 's', order: true };
+      boards.rooms.get('b').set('conn-O', owner);
+      const ops = [zone(true), ...structs.map((s, i) => ({ op: 'tstruct', id: 't', ...s, opId: `o${i}` })), { op: 'upsert', el: { id: 'neu', type: 'sticky', x: 5000, y: 0, w: 9, h: 9, text: 'x', z: 1 } }, zone(false)];
+      const { seq } = boards.applyOps(w.b, boards.expandPatches(w.b, ops, '1'), owner);
+      const first = p.stream.find((m) => m.type === 'ops' && m.seq === seq);
+      assert.ok(first?.ops.some((o) => o.el?.id === 't' && o.structs?.length === structs.length), `${what}: Endstand und Umbauten in der ersten Nachricht → ${JSON.stringify(first)}`);
+      for (let i = 0; i < after && p.stream.length; i++) p.sync.dispatch(p.stream.shift());
+      if (typing) p.type('z3');
+      else p.patch([[p.find('z3'), 1, 'getroffen']]);
+      for (let i = 0; i < 30; i++) {
+        p.sync.flush();
+        await turn(); // unterwegs, bevor die nächste Nachricht ankommt
+        for (const post of posts.splice(0)) post.answer(200, w.take(post));
+        while (p.stream.length) p.sync.dispatch(p.stream.shift());
+        await turn();
+      }
+      p.close();
+      clearTimeout(p.sync.flushTimer);
+      const want = (t) => t.cells.filter((r) => r[1] === 'getroffen' || r[2]).map((r) => r[0]).join();
+      assert.deepStrictEqual([want({ cells: w.table.cells.slice(1) }), p.t.cells], ['z3', w.table.cells], `${what}, ${typing ? 'getippt' : 'gesetzt'} nach ${after} Nachrichten: ${JSON.stringify(w.table.cells)}`);
+    }
+  }
   if ('mit Rückgängig'.includes(process.env.KIND || 'mit Rückgängig')) {
     // Der Schritt „dann“ in z3, während jemand anderes ordnet. first: was danach zuerst ankommt
     const run = async (label, go, want) => {

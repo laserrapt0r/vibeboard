@@ -1,5 +1,5 @@
 // Bilder gestalten, ersetzen, skalieren, ausschneiden, umwandeln und von einer Webadresse einfügen; Liste der Dateien. Zwei Personen, eine über den Rückfall-Transport.
-const { launch, BASE, pickMenu, boardMenu, ctxMore } = require('./lib');
+const { fileChooser, launch, BASE, pickMenu, boardMenu, ctxMore } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x).slice(0, 260)));
@@ -237,7 +237,7 @@ const near = (a, b, d = 1) => Math.abs(a - b) <= d;
     });
   }, p1.id);
   await select(A, [p1.id]);
-  const [chooser] = await Promise.all([A.waitForFileChooser(), ctxMore(A, 'Bild ersetzen')]);
+  const chooser = await fileChooser(A, () => ctxMore(A, 'Bild ersetzen'));
   await chooser.accept([require('path').join(__dirname, 'fixtures', 'foto.png')]);
   const swapped = await until(async () => {
     const e = await get(A, p1.id);

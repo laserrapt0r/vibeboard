@@ -78,4 +78,10 @@ const roleArrived = async (page, role) => {
   throw new Error(`Rolle ${role} kommt nicht an: ${JSON.stringify(last)}`);
 };
 
-module.exports = { BASE, TMP, FIXTURES, launch, login, server, pickMenu, boardMenu, ctxMore, roleArrived };
+// Dateiauswahl, die act öffnet. waitForFileChooser schaltet das Abfangen ein, ohne dass der Klick darauf wartet: War er schneller, blieb die Auswahl unbemerkt.
+async function fileChooser(p, act, opts) {
+  await p._client().send('Page.setInterceptFileChooserDialog', { enabled: true });
+  return (await Promise.all([p.waitForFileChooser(opts), act()]))[0];
+}
+
+module.exports = { fileChooser, BASE, TMP, FIXTURES, launch, login, server, pickMenu, boardMenu, ctxMore, roleArrived };

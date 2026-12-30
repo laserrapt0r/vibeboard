@@ -3,7 +3,7 @@
 // Zwei Personen, eine über den Rückfall-Transport, dazu eine nur zum Ansehen. Gewartet wird auf Zustände, nicht auf Zeiten.
 const fs = require('fs');
 const path = require('path');
-const { launch, BASE, TMP, pickMenu, ctxMore } = require('./lib');
+const { fileChooser, launch, BASE, TMP, pickMenu, ctxMore } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x).slice(0, 300)));
@@ -249,7 +249,7 @@ const CATCH_DOWNLOADS = `(() => {
   fs.writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 80" onload="window.pwned=1"><script>window.pwned=1</script><path d="M0 0h40v80z" fill="#e8590c"/></svg>');
   await ev(A, async () => (await import('/js/shapes-panel.js')).openShapesPanel());
   await A.waitForSelector('#own-shapes-upload:not([hidden])');
-  const [chooser] = await Promise.all([A.waitForFileChooser({ timeout: 10000 }), A.click('#own-shapes-upload')]);
+  const chooser = await fileChooser(A, () => A.click('#own-shapes-upload'), { timeout: 10000 });
   await chooser.accept([svg]);
   await A.waitForSelector('.modal input[type=text]');
   await ev(A, () => {
