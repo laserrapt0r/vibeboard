@@ -11,6 +11,7 @@ import { IMPRINT_TEMPLATE, PRIVACY_TEMPLATE } from './legal-templates.js';
 import { legalFooter } from './footer.js';
 import { copyLink } from './team-links.js';
 import { teamDomainsSection } from './admin-teams.js';
+import { cleanupSection } from './admin-cleanup.js';
 import { boardClassesSection } from './admin-classes.js';
 import { classTag } from './board-class.js';
 import { holdsSection } from './admin-holds.js';
@@ -134,6 +135,7 @@ function keepEdits(saved) {
         if (['checkbox', 'radio'].includes(x.type)) x.checked = fields[i][2];
         else if ('value' in x && !['button', 'submit', 'fieldset'].includes(x.type)) x.value = fields[i][1];
       });
+      f.dispatchEvent(new Event('restored')); // Was sich nach den Angaben richtet, zieht nach
       edited.add(f);
     }
   };
@@ -1030,7 +1032,7 @@ async function collab() {
   } },
   h('fieldset', {}, h('legend', {}, T('Benachrichtigungen')),
     h('label', { class: 'check' }, mentionEmails, T('Benachrichtigungen auch per E-Mail verschicken')),
-    h('p', { class: 'muted small' }, T('Gilt für Erwähnungen, Antworten, Zuweisungen, Prüfungen, Board-Chat, Statusmeldungen, Zugriffsanfragen, Team-Einladungen, Besitzwechsel, abonnierte Boards und Retro-Zusammenfassungen. In der Glocke erscheinen Benachrichtigungen immer. Zu Beiträgen auf einem Board gehen E-Mails nur an Personen, die gerade nicht dort sind – höchstens eine alle zehn Minuten. Jede Person kann sie im Profil abschalten. Nicht betroffen ist die E-Mail, die jemand beim Teilen eines Boards verschickt. Voraussetzung ist ein eingerichteter Mailserver.'))),
+    h('p', { class: 'muted small' }, T('Gilt für Erwähnungen, Antworten, Zuweisungen, Prüfungen, Board-Chat, Statusmeldungen, Zugriffsanfragen, Team-Einladungen, Besitzwechsel, abonnierte Boards, unbenutzte Boards und Retro-Zusammenfassungen. In der Glocke erscheinen Benachrichtigungen immer. Zu Beiträgen auf einem Board gehen E-Mails nur an Personen, die gerade nicht dort sind – höchstens eine alle zehn Minuten. Jede Person kann sie im Profil abschalten. Nicht betroffen ist die E-Mail, die jemand beim Teilen eines Boards verschickt. Voraussetzung ist ein eingerichteter Mailserver.'))),
   h('fieldset', {}, h('legend', {}, T('Aktivitätsfeed auf der Startseite')),
     h('label', { class: 'check' }, activityFeed, T('Neue Boards, Statusmeldungen und laufende Sitzungen auf der Startseite zeigen')),
     h('label', { class: 'check' }, feedNames, T('Bei laufenden Sitzungen auch die Namen nennen')),
@@ -1118,8 +1120,8 @@ async function collab() {
     h('p', { class: 'muted small' }, T('Zum Beispiel eine eigene Jitsi-Instanz: Boards erzeugen dort einen Raum mit zufälligem Namen. Die Konferenz öffnet sich immer in einem neuen Tab. vibeboard lädt nichts von dort und übergibt keine Namen. Bitte die Datenschutzerklärung ergänzen (Vorlage unter „Rechtliches“).'))),
   err.el,
   h('div', { class: 'form-actions start' }, h('button', { type: 'submit', class: 'btn primary' }, T('Speichern'))));
-  const domains = await teamDomainsSection(), restore = keepEdits();
-  if (show(T('Zusammenarbeit'), form, h('h2', {}, T('Teams nach E-Mail-Domain')), domains)) restore();
+  const domains = await teamDomainsSection(), cleanup = await cleanupSection(all), restore = keepEdits();
+  if (show(T('Zusammenarbeit'), form, cleanup, h('h2', {}, T('Teams nach E-Mail-Domain')), domains)) restore();
 }
 
 /* ---------------- Anbindungen ---------------- */

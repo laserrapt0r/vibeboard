@@ -244,6 +244,7 @@ Mehrzeiligen Text in das Board einfügen erzeugt automatisch eine Notiz pro Zeil
 - **Vorlagenpakete:** Eigene Vorlagen als Datei ausgeben und in einer anderen Installation einlesen. Dateien werden wie Uploads geprüft, ein Dienst ist nicht beteiligt.
 - **Warnung vor fremden Links:** Auf Wunsch steht vor dem Öffnen einer fremden Seite das echte Ziel; die Administration kann das erzwingen. Standardmäßig aus.
 - **Boards archivieren:** Archivierte Boards sind für alle schreibgeschützt und verschwinden aus den normalen Ansichten; sie bleiben lesbar, exportierbar und kopierbar, und der Besitzer holt sie jederzeit zurück.
+- **Unbenutzte Boards aufräumen:** Auf Wunsch legt vibeboard Boards, die lange niemand benutzt hat, ins Archiv oder in den Papierkorb. Besitzer und Mitbesitzer erfahren es vorher und können sie behalten. Standardmäßig aus.
 - **Kennwort für Links:** Link-Freigabe und Gastlinks zusätzlich mit einem Kennwort schützen; die Administration kann es für neue Links verlangen. Eine Änderung sperrt alle aus, die über den Link hineinkamen.
 - **Geteilte Verwaltung:** Besitzer können Bearbeitenden das Verwalten der Teilnehmenden erlauben und festlegen, wer Inhalte kopieren und exportieren darf (kein technischer Kopierschutz, weil der Browser die Inhalte zum Anzeigen erhält).
 - **Mitbesitzer:** Mehrere Personen verantworten ein Board; löschen, übertragen und Mitbesitzer ernennen kann nur der Besitzer.
@@ -583,8 +584,8 @@ Unter `/admin`, nur für Administratoren:
 - **Zusammenarbeit:** E-Mails bei Erwähnungen, Einladungslinks für Teams (standardmäßig aus), Teams nach E-Mail-Domain, Gastzugang (standardmäßig aus) und seine längste Gültigkeit, die Gaststufe „Beiträge“ (standardmäßig aus) und ihre Grenze, wer
   Teams und Arbeitsbereiche anlegen darf, Aufzeichnungen erlauben und ihre Höchstdauer, Kamerabild in Aufzeichnungen (standardmäßig aus), Dateianhänge und größte Datei, Ton und Video (standardmäßig an) und ihre größte Datei, Sprachnachrichten in Kommentaren (standardmäßig aus) und ihre Höchstdauer, Aufbewahrung im
   Papierkorb, Webhooks (standardmäßig aus) und ob interne Webhook-Ziele erlaubt sind, Linkvorschau und Einfügen über Webadressen (beides standardmäßig aus), eigene Formen von Personen und Teams (standardmäßig an), Bildsuche (standardmäßig aus, braucht einen eigenen Schlüssel), Dateien aus Nextcloud und WebDAV sowie KI-Funktionen (beides standardmäßig aus, unter „Anbindungen“) und
-  Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus), Boards auf Displays (standardmäßig aus) und
-  Konferenzen (standardmäßig aus)
+  Hosts, deren Inhalte eingebettet werden dürfen (standardmäßig keine), Einbetten von Boards in andere Seiten (standardmäßig aus), Boards auf Displays (standardmäßig aus),
+  Konferenzen (standardmäßig aus) und die Regel zum Aufräumen unbenutzter Boards mit Vorschau (standardmäßig aus)
 - **Aufbewahrung:** Boards oder Personen unter Aufbewahrung stellen, sie aufheben und ein Board für eine Prüfung exportieren. Der Export enthält auch private und verborgene Inhalte, die die Administration sonst nicht sieht, und steht im Sicherheitsprotokoll. Jede Person mit Administrationsrechten kann so jedes Board vollständig lesen, die Kontrolle ist das Sicherheitsprotokoll. Nach dem Aufheben können Besitzer das Board sofort endgültig löschen: Die Nachfrist von 7 Tagen hält nur automatische Aufräumläufe auf
 - **Mailserver:** SMTP-Host, Port, Verschlüsselung (STARTTLS, SSL/TLS, keine), Anmeldung, Absender,
   Zertifikatsprüfung; Testmail auch vor dem Speichern
@@ -806,6 +807,7 @@ Alle Daten liegen in der eigenen PostgreSQL-Datenbank:
 | `audit_log` | Sicherheitsprotokoll, 12 Monate aufbewahrt |
 | `settings` | Einstellungen der Instanz, inklusive SMTP-Zugang |
 | `boards`, `board_members`, `board_visits` | Boards, Freigaben, zuletzt geöffnete Boards (für „seit deinem letzten Besuch“) |
+| `board_cleanup` | Zum Aufräumen angekündigte Boards, seit wann und welche Besitzer die Ankündigung bekamen |
 | `elements` | Ein Datensatz pro Board-Element; Bilder werden verkleinert eingebettet |
 | `board_versions` | Gesicherte Stände von Boards |
 | `notifications` | Benachrichtigungen (Erwähnung, Antwort, Zuweisung), 90 Tage aufbewahrt |

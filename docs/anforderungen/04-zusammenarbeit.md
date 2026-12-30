@@ -145,6 +145,7 @@
   - Geändert in 4.55.3: Für die Meldungen in der Glocke lädt der Server keine Boards mehr. Was jemand sehen darf, entscheidet dieselbe Regel wie bei geöffneten Boards.
   - Geändert in 4.56.1: Je „@“ zählt der längste passende Name: „@Anna Müller“ benachrichtigt nicht auch Anna. Bei gleichen Namen gilt die Auswahl; Ausgewählte zählen zuerst, wenn die Grenze der Empfänger greift. Die Zahl an der Glocke lässt auch ältere ungelesene Hinweise weg, deren Element die Person nicht sehen darf.
   - Geändert in 4.68.0: Auch das Eintragen als zuständig ([REQ-PROJ-015](16-projektarbeit.md)) und bald Fälliges ([REQ-PROJ-016](16-projektarbeit.md)) benachrichtigen.
+  - Geändert in 4.69.0: Auch das Aufräumen unbenutzter Boards ([REQ-BOARD-037](08-boards-teilen.md)) benachrichtigt, vorher und danach mit je einer Meldung für alle Boards der Person.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -227,6 +228,7 @@
   - Geändert in 4.55.3: Je Empfänger läuft ein Aufruf nach dem anderen, insgesamt höchstens acht zugleich. Warten mehr als 200 Aufrufe für einen Empfänger, entfallen weitere; die Meldung in der Glocke bleibt.
   - Geändert in 4.55.4: Texte von Personen wirken in Slack, Mattermost, Rocket.Chat, Teams und Matrix nicht als Auszeichnung: keine Links hinter anderem Text, keine Rundrufe an den Kanal. Lesbar bleiben sie unverändert. Das allgemeine JSON enthält sie wie eingegeben.
   - Geändert in 4.55.5: Aufrufe kommen in der Sprache der empfangenden Person an, bei einem Team in der Sprache der Person, die für den Webhook einsteht. Texte von Personen bleiben, wie sie sind. Testnachricht und Fehlergrund folgen der Sprache der testenden Person.
+  - Geändert in 4.69.0: Eigene Webhooks lassen sich auch für das Aufräumen unbenutzter Boards ([REQ-BOARD-037](08-boards-teilen.md)) abonnieren.
 
 ### REQ-COLLAB-018 Prüfungen
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt

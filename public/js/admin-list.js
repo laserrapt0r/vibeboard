@@ -42,17 +42,20 @@ export async function collectRows(page, have, goal, current = () => true) {
 
 /**
  * url: Liste, die { items, total } liefert. params(): Suche und Filter. draw(items): Tabelle für alles bisher Geladene.
+ * got(antwort): was der Server neben den Zeilen mitschickt.
  * el: Tabelle mit „Weitere anzeigen“, count: „x von y“, load(): von vorn, reload(): dieselben Zeilen auf heutigem Stand, search(): dasselbe nach einer kurzen Pause beim Tippen
  */
-export function pagedList(url, params, draw) {
+export function pagedList(url, params, draw, got = () => {}) {
   const table = h('div', { class: 'table-wrap' }), count = h('span', { class: 'muted small', role: 'status' });
   const more = h('button', { type: 'button', class: 'btn small hidden', onclick: () => fetchRows(items.length, PAGE).catch((e) => toast(e.message)) });
   let items = [], run = 0;
   async function fetchRows(from, want) {
     const mine = ++run;
-    const got = await collectRows((limit, offset) => api(`${url}?${query({ ...params(), limit, offset })}`), items.slice(0, from), from + want, () => mine === run);
-    if (!got) return; // Inzwischen läuft eine neuere Suche
-    const { rows, total } = got;
+    let answer;
+    const all = await collectRows(async (limit, offset) => (answer = await api(`${url}?${query({ ...params(), limit, offset })}`)), items.slice(0, from), from + want, () => mine === run);
+    if (!all) return; // Inzwischen läuft eine neuere Suche
+    const { rows, total } = all;
+    got(answer);
     items = rows;
     const line = table.contains(document.activeElement) ? document.activeElement.closest('tr')?.rowIndex : 0;
     keepFocus(table, () => table.replaceChildren(draw(items)));

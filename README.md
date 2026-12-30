@@ -243,6 +243,7 @@ Pasting multi-line text into the board automatically creates one note per line.
 - **Template packages:** Export your own templates as a file and import them into another installation. Files are checked like uploads, no service is involved.
 - **Warning about external links:** On request, the real destination is shown before an external site opens; the administration can enforce it. Off by default.
 - **Archive boards:** Archived boards are read-only for everyone and leave the normal views; they can still be read, exported and copied, and the owner can bring them back at any time.
+- **Clean up unused boards:** On request, vibeboard moves boards nobody has used for a long time to the archive or the trash. Owners and co-owners are notified beforehand and can keep them. Off by default.
 - **Passwords for links:** Protect link sharing and guest links with an additional password; the administration can require one for new links. Changing it locks out everyone who came in through the link.
 - **Shared management:** Owners can let editors manage participants, and set who may copy and export a board's content (no technical copy protection, as the browser receives the content for display).
 - **Co-owners:** Several people can be responsible for a board; only the owner can delete it, transfer it or appoint co-owners.
@@ -580,7 +581,7 @@ At `/admin`, for administrators only:
   guest level (off by default) and its note limit, who may create
   teams and workspaces, allow recordings and their maximum duration, camera picture in recordings (off by default), file attachments and maximum file size, audio and video (on by default) and their maximum size, voice messages in comments (off by default) and their maximum length, retention in the trash,
   webhooks (off by default) and whether internal webhook targets are allowed, link previews and inserting from web addresses (both off by default), custom shapes of people and teams (on by default), image search (off by default, needs your own key), files from Nextcloud and WebDAV and AI features (both off by default, under “Integrations”) and the hosts whose
-  content may be embedded (none by default), embedding boards in other sites (off by default), showing boards on displays (off by default) and conferences (off by default)
+  content may be embedded (none by default), embedding boards in other sites (off by default), showing boards on displays (off by default), conferences (off by default) and the rule for cleaning up unused boards with a preview (off by default)
 - **Legal hold:** Put boards or people on hold, lift the hold, and export a board for an investigation. The export also contains private and hidden content that the administration can’t see otherwise, and is recorded in the security log. Every administrator can read any board in full this way; the security log is the control. Once a hold is lifted, owners can permanently delete the board right away: the 7-day grace period only stops automatic cleanup
 - **Mail server:** SMTP host, port, encryption (STARTTLS, SSL/TLS, none), sign-in, sender,
   certificate check; test email also before saving
@@ -800,6 +801,7 @@ All data is stored in your own PostgreSQL database:
 | `audit_log` | Security log, kept for 12 months |
 | `settings` | Instance settings, including SMTP access |
 | `boards`, `board_members`, `board_visits` | Boards, sharing, recently opened boards (for “since your last visit”) |
+| `board_cleanup` | Boards marked for cleanup, since when, and which owners were notified |
 | `elements` | One record per board element; images are embedded scaled down |
 | `board_versions` | Saved snapshots of boards |
 | `notifications` | Notifications (mention, reply, assignment), kept for 90 days |
