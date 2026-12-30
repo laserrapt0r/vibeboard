@@ -1,6 +1,7 @@
 'use strict';
 // Fälle zu Dateien an Karten gegen Server und Datenbank, aufgerufen aus test-access.js: Wer eine Datei öffnet, was mitkopiert wird und was der Virenscanner
 // zu sehen bekommt. Regeln beim Anhängen und Entfernen stehen in test-board-ops.js, das Aufräumen in data-live-cases.js.
+const http = require('http');
 const net = require('net');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -183,7 +184,18 @@ async function cardFiles(tools) {
     const only = await store(editor, 'nur-hochgeladen.pdf', '%PDF-1.4 nur');
     await send(editor, d2, card('nie-gesehen', 9000, before));
     await send(editor, d2, { op: 'delete', id: 'nie-gesehen' });
-    await send(owner, d1, { op: 'privateMode', active: false });
+    // Der Modus endet, während die Datei noch unterwegs ist
+    const slow = await new Promise((done, failed) => {
+      const body = '%PDF-1.4 langsam', req = http.request(`${BASE}${url}/files`, { method: 'POST', headers: { 'X-Vibeboard': '1', 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'X-File-Name': 'langsam.pdf', Cookie: editor.cookie } }, async (res) => {
+        const parts = [];
+        for await (const part of res) parts.push(part);
+        done(JSON.parse(Buffer.concat(parts)));
+      });
+      req.on('error', failed);
+      req.write(body.slice(0, 9));
+      setTimeout(() => send(owner, d1, { op: 'privateMode', active: false }).then(() => req.end(body.slice(9)), failed), 500);
+    });
+    check(slow.id && (await db.one('SELECT anon FROM board_files WHERE board_id = $1 AND id = $2', [id, slow.id])).anon === true, 'Anonyme Datei: Der Modus endet während der Übertragung');
     const saved = async () => (await db.query('SELECT id FROM board_files WHERE board_id = $1 AND anon AND id = ANY($2::text[])', [id, [before.id, plain.id, only.id]])).rows.map((r) => r.id).sort().join();
     for (let i = 0; i < 100 && (await saved()).split(',').length < 2; i++) await new Promise((r) => setTimeout(r, 50));
     check((await saved()) === [before.id, only.id].sort().join(), 'Anonyme Datei: nie Gesehenes ist nicht dauerhaft vermerkt');

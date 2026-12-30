@@ -406,7 +406,8 @@ module.exports = async () => {
     let role = 'editor', archived = false, scanned = 0, infected = false;
     auth.requireUser = async () => ({ id: 1, role: 'user' });
     boards.access = async () => ({ board: { id: 'b1', archived }, role });
-    boards.cache.set('b1', { id: 'b1', session: {}, anonFiles: new Set() });
+    const live = { id: 'b1', session: {}, anonFiles: new Set() };
+    boards.cache.set('b1', live);
     scanner.configured = () => true;
     scanner.scanBuffer = async () => {
       scanned++;
@@ -427,6 +428,18 @@ module.exports = async () => {
     };
     const file = await call(['Plan.pdf']);
     assert.ok(file.status === 201 && file.body.kind === 'file' && file.body.name === 'Plan.pdf' && stored.length === 1 && stored[0].mime === 'application/pdf' && stored[0].by === 1 && scanned === 1, JSON.stringify(file));
+    // Endet der anonyme Modus beim Abruf, bleibt die Datei trotzdem ohne Namen
+    const resolve = cloud.NET.resolve;
+    cloud.NET.resolve = (...args) => {
+      live.session = {};
+      return resolve(...args);
+    };
+    live.session = { privateMode: { active: true, anonymous: true } };
+    await call(['Plan.pdf']);
+    assert.ok(!live.session.privateMode && stored.length === 2 && live.anonFiles.size === 1, 'Datei ohne Namen: endet beim Abruf');
+    cloud.NET.resolve = resolve;
+    stored.pop();
+    scanned = 1;
     const image = await call(['Bilder', 'Logo ä.png']);
     assert.ok(image.status === 200 && image.body.type === 'png' && Buffer.from(image.body.data, 'base64').equals(PNG) && stored.length === 1 && scanned === 2, JSON.stringify(image));
     const before = nc.seen.length;

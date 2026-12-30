@@ -412,6 +412,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       assert.deepStrictEqual([status, last.anon, live.anonFiles.has(last.id)], [201, want, want], `Datei ohne Namen: ${what}`);
     }
     mods.scanner.scanBuffer = scan;
+    live.session = on;
+    during = () => (live.session = {});
+    await call('/r/plan.pdf');
+    assert.strictEqual(stored.pop().anon, true, 'Datei ohne Namen: endet beim Abruf');
+    during = () => {};
     live.session = {};
     scanned = 1;
     // Die Obergrenze gilt auch, wenn gleichzeitig andere hochladen: Gezählt wird noch einmal unmittelbar vor dem Speichern
