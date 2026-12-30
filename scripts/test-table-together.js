@@ -52,6 +52,8 @@ class World {
     this.b = { id: 'b', session: {}, elements: new Map([['t', { id: 't', type: 'table', ...(priv ? { priv: '1', privName: 'A' } : {}), x: 0, y: 0, w: 300, h: 300, z: 1, rows: rows.length + 1, cols: 3, cells: [[...HEAD], ...rows.map((n) => [n, '', ''])] }]]), owners: new Map(), dirty: new Set(), deleted: new Set(), trash: new Map(), timer: 1, opSeq: 100, tableSeen: new Set(), seq: 0, epoch: 'e0', saves: [] };
     this.store();
     this.notes = new Map();
+    this.refused = new Set(); // Pakete, aus denen etwas abgelehnt wurde, auch über einen Neustart hinweg
+    this.silent = []; // davon später ausgelassen, ohne dass es jemand erfährt
     this.people = [];
     posts = [];
     boards.rooms.delete('b');
@@ -95,13 +97,18 @@ class World {
     const p = this.people.find((x) => x.sync.clientId === post.from), key = `${p.uid}|${post.body.packet}`;
     const { ops, known } = { ops: post.body.ops, known: this.notes.get(key) };
     if (known) return { ok: true, known: true, seq: known.seq, ...(known.undone.length ? { undone: known.undone } : {}), ...(known.renew ? { renew: true } : {}), save };
-    if (boards.holdsStand(this.b, post.body.done)) return { ok: true, known: true, seq: this.b.opSeq, renew: true, save }; // siehe executed in lib/routes/boards.js
+    if (boards.holdsStand(this.b, post.body.done)) {
+      if (this.refused.has(key)) this.silent.push(post.body.packet);
+      return { ok: true, known: true, seq: this.b.opSeq, renew: true, save }; // siehe executed in lib/routes/boards.js
+    }
     // Abgelehntes Ordnen: Der Server kann es nicht ausführen
     const real = TableOps.applyStruct;
     if (this.spoil) TableOps.applyStruct = (t, s) => (s.action === 'orderRows' && !this.spoil(3) ? null : real(t, s));
     const reply = copy({ ok: true, ...boards.applyOps(this.b, boards.expandPatches(this.b, ops, p.uid), { ...p.who, packet: post.body.packet, partial: !!this.partial?.(3) }), save });
     TableOps.applyStruct = real;
-    this.notes.set(key, opsSeen.noteOf(reply));
+    const note = opsSeen.noteOf(reply);
+    this.notes.set(key, note);
+    this.refused[note.refused || note.undone.length ? 'add' : 'delete'](key);
     return reply;
   }
 }
@@ -431,6 +438,7 @@ async function round(Sync, seed, opts) {
     clearTimeout(p.sync.retryTimer);
     clearInterval(p.sync.texts.timer);
   }
+  assert.ok(!w.silent.length, `Ablehnung verschwiegen: Ablauf ${seed} ${JSON.stringify(opts)}\n${trace.join('\n')}`);
   if (opts.crash && !w.table) return; // Das Zurückholen war noch nicht gespeichert
   const t = w.table, at = HEAD.map((h) => t.cells[0].indexOf(h)), said = () => `Ablauf ${seed} ${JSON.stringify(opts)}\n${trace.join('\n')}\n${t.cells.slice(0, 30).map((r) => r.join(' | ')).join('\n')}`;
   assert.ok(!people.some((p) => p.busy), `kommt nicht zur Ruhe: ${said()}`);
@@ -659,7 +667,7 @@ async function round(Sync, seed, opts) {
     console.log('ok  mit Rückgängig, feste Fälle');
   }
   const rare = { 'Rückgängig als ganzer Stand': [8200342], 'gelöscht und zurückgeholt': [500600, 501328, 1006062, 1008341, 701352], 'volle Tabelle': [7503063], 'gelöscht, Pakete teils unvollständig': [1000805, 1001764, 4000648, 512497, 701352], 'Ordnen wird abgelehnt': [2243, 3979, 206922], 'Ordnen neben einer alten Seite': [560, 4030], 'mit Rückgängig': [418], 'mit Rückgängig, Ordnen abgelehnt': [659], 'mit Rückgängig und Neustart': [1526, 37006983],
-    'Neustart des Servers, gelöscht und zurückgeholt': [37000758, 37000777, 37000877, 37002980], 'zu dritt, Neustart, gelöscht und zurückgeholt': [37000545, 91001341] };
+    'Neustart des Servers, gelöscht und zurückgeholt, mit Ordnen': [720005268], 'Neustart des Servers, gelöscht und zurückgeholt': [37000758, 37000777, 37000877, 37002980], 'zu dritt, Neustart, gelöscht und zurückgeholt': [37000545, 91001341] };
   // Bekannte Grenze: Ein ganzer Stand galt laut Live-Stream als ausgeführt, ging beim Absturz verloren und wird erst wiederholt, nachdem andere Spalten eingefügt
   // haben. Was danach getippt wurde, zählte schon mit den Spalten. Etwa 1 von 2000 Abläufen dieser Art.
   const open = { 'Absturz des Servers, gelöscht und zurückgeholt': [342] };

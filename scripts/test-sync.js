@@ -847,19 +847,20 @@ async function sending(Sync, posts, tick, assert) {
     clearTimeout(s.flushTimer);
   }
 
-  // Dasselbe aus der Begrüßung, wenn die Meldung im Live-Stream verloren ging: Die Wiederholung nennt den Stand, eine andere Übertragung nicht
-  {
+  // Ganz übernommen, gemeldet im Live-Stream oder in der Begrüßung: Die Wiederholung nennt den Stand
+  for (const greeted of [false, true]) {
     s = fresh();
     s.upsert(note('n', { x: 5 }), note('n'));
     s.flush();
     await tick();
     const { packet } = posts[0].body, stand = { epoch: 'e1', seq: 3 };
-    s.catchUp({ took: [packet], stands: { [packet]: stand, anderes: { epoch: 'e1', seq: 9 } }, board: { elements: {} } });
+    if (!greeted) s.dispatch({ type: 'took', seq: 6, packet, stand });
+    else s.catchUp({ took: [packet], stands: { [packet]: stand, anderes: { epoch: 'e1', seq: 9 } }, board: { elements: {} } });
     posts[0].answer(502, {});
     await tick();
     s.retry();
     await tick();
-    assert.deepStrictEqual([posts[1].body.packet, posts[1].body.done], [packet, stand], 'auch aus der Begrüßung');
+    assert.deepStrictEqual([posts[1].body.packet, posts[1].body.done], [packet, stand], 'der Server erfährt, bis wohin es gespeichert sein muss');
     posts[1].answer(200, good(6, { known: true }));
     await tick();
   }
@@ -875,7 +876,7 @@ async function sending(Sync, posts, tick, assert) {
     await tick();
     const { packet } = posts[0].body, back = [];
     s.on('structBack', ({ structs }) => back.push(...structs));
-    s.dispatch({ type: 'took', seq: 6, part: packet, tables: ['t'], undone, stand: { epoch: 'e1', seq: 3 } });
+    s.dispatch({ type: 'took', seq: 6, part: packet, tables: ['t'], undone });
     const rows = () => s.resolved('t').el.cells.map((r) => r[0]).join('|');
     assert.deepStrictEqual([rows(), s.openOps('t').length, s.openOps('n').length, back.map((x) => x.action)], undone.length ? ['a|b!', 0, 1, ['deleteRows']] : ['a||b!', 0, 1, []]);
     s.incoming({ op: 'upsert', el: { ...table, rows: 3, cells: [['a'], ['neu'], ['b!']] } }, 7);
@@ -884,7 +885,7 @@ async function sending(Sync, posts, tick, assert) {
     await tick();
     s.retry();
     await tick();
-    assert.deepStrictEqual([posts[1].body.packet, posts[0].body.done, posts[1].body.done], [packet, undefined, { epoch: 'e1', seq: 3 }], 'der Server erfährt, bis wohin es gespeichert sein muss');
+    assert.deepStrictEqual([posts[1].body.packet, posts[0].body.done, posts[1].body.done], [packet, undefined, undefined], 'nur zum Teil übernommen: Der Server führt es nach einem Neustart noch einmal aus und nennt die Ablehnung');
     posts[1].answer(200, good(6, { known: true, gone: ['n'], ...(undone.length ? { undone } : {}) }));
     await tick();
     assert.deepStrictEqual([rows(), posts[2]?.body.ops.map((o) => [o.op, o.el?.x])], ['a|neu|b!', [['upsert', 5]]], 'das gelöschte Element kommt zurück');
