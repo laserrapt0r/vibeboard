@@ -847,6 +847,23 @@ async function sending(Sync, posts, tick, assert) {
     clearTimeout(s.flushTimer);
   }
 
+  // Dasselbe aus der Begrüßung, wenn die Meldung im Live-Stream verloren ging: Die Wiederholung nennt den Stand, eine andere Übertragung nicht
+  {
+    s = fresh();
+    s.upsert(note('n', { x: 5 }), note('n'));
+    s.flush();
+    await tick();
+    const { packet } = posts[0].body, stand = { epoch: 'e1', seq: 3 };
+    s.catchUp({ took: [packet], stands: { [packet]: stand, anderes: { epoch: 'e1', seq: 9 } }, board: { elements: {} } });
+    posts[0].answer(502, {});
+    await tick();
+    s.retry();
+    await tick();
+    assert.deepStrictEqual([posts[1].body.packet, posts[1].body.done], [packet, stand], 'auch aus der Begrüßung');
+    posts[1].answer(200, good(6, { known: true }));
+    await tick();
+  }
+
   // Aus einem Paket fiel etwas weg (hier ein inzwischen gelöschtes Element), und die Antwort bleibt aus: Der Umbau der Tabelle steht trotzdem fest und zählt im
   // nächsten ganzen Stand nicht doppelt. Das Übrige klärt die Wiederholung: Was gelöscht war, kommt mit der eigenen Änderung zurück.
   for (const undone of [[], ['e1']]) {
@@ -858,7 +875,7 @@ async function sending(Sync, posts, tick, assert) {
     await tick();
     const { packet } = posts[0].body, back = [];
     s.on('structBack', ({ structs }) => back.push(...structs));
-    s.dispatch({ type: 'took', seq: 6, part: packet, tables: ['t'], undone });
+    s.dispatch({ type: 'took', seq: 6, part: packet, tables: ['t'], undone, stand: { epoch: 'e1', seq: 3 } });
     const rows = () => s.resolved('t').el.cells.map((r) => r[0]).join('|');
     assert.deepStrictEqual([rows(), s.openOps('t').length, s.openOps('n').length, back.map((x) => x.action)], undone.length ? ['a|b!', 0, 1, ['deleteRows']] : ['a||b!', 0, 1, []]);
     s.incoming({ op: 'upsert', el: { ...table, rows: 3, cells: [['a'], ['neu'], ['b!']] } }, 7);
@@ -867,7 +884,7 @@ async function sending(Sync, posts, tick, assert) {
     await tick();
     s.retry();
     await tick();
-    assert.deepStrictEqual([posts[1].body.packet, posts[0].body.done, posts[1].body.done], [packet, undefined, true], 'der Server erfährt, dass es ausgeführt ist: Nach einem Neustart weiß er es nicht mehr');
+    assert.deepStrictEqual([posts[1].body.packet, posts[0].body.done, posts[1].body.done], [packet, undefined, { epoch: 'e1', seq: 3 }], 'der Server erfährt, bis wohin es gespeichert sein muss');
     posts[1].answer(200, good(6, { known: true, gone: ['n'], ...(undone.length ? { undone } : {}) }));
     await tick();
     assert.deepStrictEqual([rows(), posts[2]?.body.ops.map((o) => [o.op, o.el?.x])], ['a|neu|b!', [['upsert', 5]]], 'das gelöschte Element kommt zurück');

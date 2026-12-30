@@ -23,7 +23,7 @@ const run = async (text, params) => {
   if (fake.delay) await sleep(fake.delay);
   const sql = text.replace(/\s+/g, ' ').trim();
   if (fake.fail && /^(INSERT|UPDATE|DELETE)/.test(sql)) throw Object.assign(new Error('nicht erreichbar'), { code: 'ECONNREFUSED' });
-  if (/^INSERT INTO elements/.test(sql)) for (const e of JSON.parse(params[1])) fake.saved.set(e.id, e);
+  if (/^INSERT INTO elements/.test(sql)) for (const e of params.length > 2 ? [JSON.parse(params[2])] : JSON.parse(params[1])) fake.saved.set(e.id, e); // einzeln oder gesammelt
   if (/FROM server_secrets/.test(sql)) return { rows: [{ value: 'geheimnis-fuer-den-test' }], rowCount: 1 };
   const rows = fake.rows(sql, params) || [];
   return { rows, rowCount: rows.length };
@@ -316,20 +316,69 @@ async function open(port, b, user, raw) {
     b.restoring = false;
   }
 
-  /* ---- Der Live-Stream meldete das Paket als ausgeführt, die Antwort kam nicht mehr, und ein Neustart hat das Gedächtnis geleert ---- */
+  /* ---- Der Live-Stream meldete das Paket als ausgeführt, die Antwort kam nicht mehr, und der Server startete neu: Noch einmal ausgeführt wird genau, was nicht gespeichert war ---- */
   {
     const table = (...names) => ({ id: 'tab', type: 'table', x: 0, y: 0, w: 90, h: 90, z: 1, rows: names.length, cols: 1, cells: names.map((n) => [n]) });
-    const b = board([sticky('n1'), table('alt')]), names = () => b.elements.get('tab').cells.map((r) => r[0]).join();
-    await open(port, b, anna, 'annaFenster3');
-    const ops = [{ op: 'upsert', el: table('a', 'b') }, { op: 'patch', id: 'weg', set: { text: 'x' } }, { op: 'patch', id: 'n1', set: { text: 'alt' } }, { op: 'comment', action: 'add', id: 'komm9', x: 1, y: 1, text: 'Hallo', key: 'beitrag00009' }];
-    b.elements.set('tab', table('a', 'neu', 'b'));
-    for (const packet of ['paketAnna0091', 'paketAnna0092']) {
-      const seq = b.opSeq, r = await send(b, anna, 'annaFenster3', ops, { packet, done: true });
-      assert.deepStrictEqual([r.status, r.body.known, r.body.renew, r.body.gone, r.body.seq >= seq, names(), b.elements.get('n1').text === 'alt'], [200, true, true, ['weg'], true, 'a,neu,b', false], 'nicht noch einmal ausgeführt');
+    const names = (b) => b.elements.get('tab').cells.map((r) => r[0]).join(), before = [sticky('n1'), table('alt')];
+    const ops = [{ op: 'upsert', el: table('a', 'b') }, { op: 'upsert', el: sticky('neu', { text: 'neu' }) }, { op: 'patch', id: 'weg', set: { text: 'x' } }, { op: 'patch', id: 'n1', set: { text: 'alt' } }, { op: 'comment', action: 'add', id: 'komm9', x: 1, y: 1, text: 'Hallo', key: 'beitrag00009' }];
+    let saves = [], packets = 0;
+    fake.rows = (sql, params) => (/^UPDATE boards SET name/.test(sql) && params[4] && (saves = JSON.parse(params[4])), null);
+    // Das Board nach einem Neustart: was in der Datenbank steht, Kennung und Zähler neu
+    const loaded = (elements) => Object.assign(board(elements), { saves: structuredClone(saves) });
+    const sent = async (b) => {
+      const live = await open(port, b, anna, 'annaFenster3'), packet = `paketAnna01${String(++packets).padStart(2, '0')}`;
+      const r = await send(b, anna, 'annaFenster3', ops, { packet });
+      assert.ok(r.body.ok, JSON.stringify(r));
+      const find = () => live.got.find((m) => m.type === 'took' && (m.packet || m.part) === packet);
+      await until('Meldung im Live-Stream', find);
+      const took = find();
+      assert.ok(took?.stand, 'der Live-Stream nennt den Stand');
+      live.close();
+      return { packet, done: took.stand };
+    };
+    const again = async (b, more, runs, what) => {
+      await open(port, b, anna, 'annaFenster3');
+      const r = await send(b, anna, 'annaFenster3', ops, more);
+      assert.deepStrictEqual([r.status, !!r.body.known, b.elements.get('n1').text === 'alt', b.elements.has('neu'), names(b)], [200, !runs, runs, runs, runs ? 'a,b' : 'a,dazu,b'], what);
+      return r;
+    };
+    const later = () => [sticky('n1'), table('a', 'dazu', 'b')]; // Andere haben seither etwas geändert, und die neue Notiz ist schon wieder gelöscht
+    const one = board(before), first = await sent(one);
+    // Absturz vor dem Speichern: Die neue Notiz muss kommen
+    await again(loaded(before), first, true, 'nicht gespeichert');
+    // Danach laufen neue Änderungen über dieselbe Nummer hinaus und werden gespeichert: Mit dem Paket hat das nichts zu tun
+    const two = loaded(before);
+    Object.assign(two, { seq: 50, metaDirty: true });
+    await boards.flushBoard(two.id);
+    assert.deepStrictEqual(saves, [[two.epoch, 50]]);
+    await again(loaded(before), first, true, 'eine höhere Nummer eines späteren Laufs zählt nicht');
+    // Nur einzeln gespeichert: Etwas davon kann fehlen
+    const three = board(before), third = await sent(three), tx = db.tx;
+    saves = [];
+    db.tx = async () => { throw new Error('gesammelt nicht möglich'); };
+    await boards.flushBoard(three.id);
+    db.tx = tx;
+    assert.ok(three.savedSeq >= third.done.seq && !saves.length, 'einzeln gespeichert zählt nicht als sicher');
+    await again(loaded(before), third, true, 'einzeln gespeichert');
+    // Gespeichert: nicht noch einmal, auch wenn das Board seither oft neu geladen wurde
+    const four = board(before), fourth = await sent(four);
+    await boards.flushBoard(four.id);
+    assert.ok(saves.length === 1 && saves[0][0] === four.epoch && saves[0][1] >= fourth.done.seq, JSON.stringify(saves));
+    for (let i = 0; i < 3; i++) {
+      const next = loaded(later()), seq = next.opSeq;
+      const r = await again(next, fourth, false, 'gespeichert');
+      assert.deepStrictEqual([r.body.renew, r.body.gone, r.body.seq >= seq, next.elements.get('komm9').thread.length], [true, ['weg'], true, 1], 'der Browser holt sich den Stand, der Kommentar kommt an');
+      await again(next, fourth, false, 'und noch einmal');
+      assert.strictEqual(next.elements.get('komm9').thread.length, 1, 'der Kommentar nur einmal');
+      next.metaDirty = true;
+      await boards.flushBoard(next.id);
     }
-    assert.strictEqual(b.elements.get('komm9').thread.length, 1, 'der Kommentar kommt an, einmal');
-    await send(b, anna, 'annaFenster3', ops, { packet: 'paketAnna0093' });
-    assert.strictEqual(names(), 'a,b', 'ohne Meldung wird es ausgeführt');
+    assert.ok(saves.length === 4 && saves[0][0] === four.epoch, 'frühere Läufe bleiben bekannt');
+    // Zu weit, erfunden oder unbrauchbar: ausführen wie ohne Angabe
+    for (const done of [{ ...fourth.done, seq: saves[0][1] + 1 }, { epoch: 'fremd', seq: 1 }, { ...fourth.done, seq: 0 }, { epoch: fourth.done.epoch }, { epoch: [four.epoch], seq: 1 }, true, 'x', [], null, undefined]) await again(loaded(later()), { packet: fourth.packet, done }, true, JSON.stringify(done));
+    // Ohne Neustart weiß es der Server ohnehin, und ohne Kennung zählt die Angabe nicht
+    await again(loaded(later()), { done: fourth.done }, true, 'ohne Kennung');
+    fake.rows = NONE;
   }
 
   /* ---- Kommentar scheitert, der Rest des Pakets ist übernommen ---- */
@@ -609,9 +658,10 @@ async function open(port, b, user, raw) {
 
   /* ---- Gedächtnis der Pakete: begrenzt ---- */
   {
+    const others = opsSeen.size().entries;
     for (let i = 0; i < 500; i++) opsSeen.begin('brettX', '1', 'p' + i).done(opsSeen.noteOf({ seq: i, gone: ['a'] }));
     assert.ok(!opsSeen.find('brettX', '1', 'p0') && opsSeen.find('brettX', '1', 'p499').note.seq === 499, 'die neuesten bleiben');
-    assert.ok(opsSeen.size().entries <= opsSeen.PER_PERSON + 20);
+    assert.ok(opsSeen.size().entries <= opsSeen.PER_PERSON + others);
     assert.deepStrictEqual([{ refused: 2 }, { blocked: 'x' }, {}].map((x) => opsSeen.noteOf({ seq: 1, ...x }).refused), [true, true, false], 'Ablehnung bleibt gemerkt');
     const open2 = Array.from({ length: 300 }, (_, i) => opsSeen.begin('brettY', '1', 'q' + i));
     assert.ok(open2.includes(null) && open2[0], 'laufende sind je Person begrenzt');

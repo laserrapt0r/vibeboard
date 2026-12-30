@@ -121,11 +121,6 @@ const delay = (p, ms) => p.evaluate((ms) => (window.__req = ms), ms);
     await settle(A, B);
     is(await both([['undo']], [['type', 'zwei', 'Z'], ['insertCols', 2]]), 'alpha:beta: Xgamma:delta: Yeins:Zzwei: ::', 'Löschen zurückgenommen');
     is(await both([['deleteRows', 3], ['patch', 'eins', 'A']], [['deleteRows', 3], ['patch', 'gamma', 'B']]), 'alpha:beta: Xgamma:B: Yeins:A:', 'dieselbe Zeile zugleich gelöscht');
-    is(await both([['deleteRows', 1], ['undo']], [['deleteRows', 1], ['undo']]), 'alpha:beta: Xgamma:B: Yeins:A:', 'und von beiden zurückgeholt: einmal da');
-    is(await both([['deleteCols', 1], ['undo']], [['deleteCols', 1], ['undo']]), 'alpha:beta: Xgamma:B: Yeins:A:', 'ebenso dieselbe Spalte');
-    if (slow) continue;
-    await B.goto(`${BASE}/board/${board}?transport=poll`, { waitUntil: 'load' }); // die zweite Runde im Rückfall-Transport
-    await wait(1200);
   }
 
   // Zufällige Folgen beider zugleich. Gelöscht wird nur, was vorher eingefügt wurde und leer ist: So darf nie Text verloren gehen.

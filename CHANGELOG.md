@@ -7,7 +7,6 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 ## [4.71.7] – 2026-12-30
 
 ### Behoben
-- **Tabellen:** Löschten zwei Personen gleichzeitig dieselbe Zeile oder Spalte und nahmen es beide zurück, stand sie doppelt da. Jetzt kommt sie einmal zurück, mit dem zuletzt gültigen Inhalt. Haben beide inzwischen Verschiedenes hineingeschrieben, bleiben beide Zeilen, damit nichts verloren geht.
 - **Tabellen:** Startete der Server neu, während jemand eine Tabelle löschte und zurückholte oder Umbauten zurücknahm, landete ein Eintrag in seltenen Fällen in der falschen Zeile, oder eine neuere Änderung verschwand.
 
 ## [4.71.6] – 2026-12-30

@@ -436,9 +436,8 @@
   function lines(s) {
     const axis = String(s.action).endsWith('Rows') ? 0 : 1, at = Math.max(0, s.at | 0), count = countOf(s);
     if (s.action === 'orderRows') return ordered(at, orderOf(s.order));
-    const all = Array.isArray(s.gone) ? [...new Set(s.gone.slice(0, MAX_COUNT).filter((n) => Number.isInteger(n) && n >= 0))].sort((a, b) => a - b) : String(s.action).startsWith('delete') ? Array.from({ length: count }, (_, i) => at + i) : null;
-    // tags: je Zeile eine Nummer, siehe moveGone
-    return all ? { axis, gone: all, ...(s.tags?.length === all.length ? { tags: s.tags } : {}) } : { axis, at, count };
+    if (Array.isArray(s.gone)) return { axis, gone: [...new Set(s.gone.slice(0, MAX_COUNT).filter((n) => Number.isInteger(n) && n >= 0))].sort((a, b) => a - b) };
+    return String(s.action).startsWith('delete') ? { axis, gone: Array.from({ length: count }, (_, i) => at + i) } : { axis, at, count };
   }
 
   const ordered = (at, order) => ({ axis: 0, at: order.length ? at : 0, order });
@@ -474,43 +473,35 @@
 
   const before = (gone, n) => gone.reduce((k, x) => k + (x < n ? 1 : 0), 0);
 
-  // Gelöschte Zeilen an neuer Stelle, null: fällt weg. tags bleiben bei ihrer Zeile: In Umbauten, die der Server nennt, sind es seine Nummern
-  // (lib/table-lines.js), in eigenen die wievielte Zeile es beim Löschen war.
-  function moveGone(x, at) {
-    const list = x.gone.map((n, i) => [at(n), x.tags?.[i]]).filter(([n]) => n !== null).sort((a, b) => a[0] - b[0]);
-    return { ...x, gone: list.map(([n]) => n), ...(x.tags ? { tags: list.map(([, tag]) => tag) } : {}) };
-  }
-
   // x für den Stand nach y, y gilt zuerst. ahead: Fügen beide an derselben Stelle ein, steht x vor y
   function past(x, y, ahead) {
     if (x.axis !== y.axis) return x;
     if (x.order) return pastOrder(x, y, ahead);
     if (y.order) {
-      if (x.gone) return moveGone(x, (r) => mapLine(y, r));
+      if (x.gone) return { ...x, gone: x.gone.map((r) => mapLine(y, r)).sort((a, b) => a - b) };
       return x.at <= y.at || x.at >= y.at + y.order.length ? x : { ...x, at: mapLine(y, x.at - 1) + 1 };
     }
     if (!x.gone) {
       if (y.gone) return { ...x, at: x.at - before(y.gone, x.at) };
       return x.at < y.at || (ahead && x.at === y.at) ? x : { ...x, at: x.at + y.count };
     }
-    if (!y.gone) return moveGone(x, (n) => (n >= y.at ? n + y.count : n));
-    return moveGone(x, (n) => (y.gone.includes(n) ? null : n - before(y.gone, n)));
+    if (!y.gone) return { ...x, gone: x.gone.map((n) => (n >= y.at ? n + y.count : n)) };
+    return { ...x, gone: x.gone.filter((n) => !y.gone.includes(n)).map((n) => n - before(y.gone, n)) };
   }
 
   /** Zwei Umbauten desselben Standes: jeder so, wie er nach dem anderen lautet. first kam auf dem Server zuerst an. */
   const cross = (first, own) => [past(first, own, true), past(own, first, false)];
 
   /** Zurück in Umbauten für applyStruct, nacheinander auszuführen; leer, wenn nichts zu tun bleibt */
-  function structs({ axis, gone, at, count, order, tags }) {
+  function structs({ axis, gone, at, count, order }) {
     if (order) return order.length ? [{ action: 'orderRows', at, order }] : [];
     const what = axis ? 'Cols' : 'Rows';
     if (!gone) return [{ action: `insert${what}`, at, count }];
     const out = [];
-    gone.forEach((n, i) => {
+    for (const n of gone) {
       if (out[0] && n === out[0].at + out[0].count) out[0].count++;
-      else out.unshift({ action: `delete${what}`, at: n, count: 1, ...(tags ? { tags: [] } : {}) }); // von hinten, damit die vorderen Nummern stimmen
-      out[0].tags?.push(tags[i]);
-    });
+      else out.unshift({ action: `delete${what}`, at: n, count: 1 }); // von hinten, damit die vorderen Nummern stimmen
+    }
     return out;
   }
 
@@ -518,7 +509,7 @@
   function asOne(line) {
     if (line.order) return { action: 'orderRows', at: line.at, order: line.order };
     const runs = structs(line);
-    return runs.length === 1 ? { ...runs[0], gone: undefined } : { action: line.axis ? 'deleteCols' : 'deleteRows', at: 0, count: 1, gone: line.gone, ...(line.tags ? { tags: line.tags } : {}) };
+    return runs.length === 1 ? { ...runs[0], gone: undefined } : { action: line.axis ? 'deleteCols' : 'deleteRows', at: 0, count: 1, gone: line.gone };
   }
 
   /** Was einen Umbau zurücknimmt, nacheinander auszuführen */
@@ -663,13 +654,7 @@
   /** Niemand weiß, wohin eine Zelle gewandert ist: Alles gilt als fort */
   const ALL_GONE = { action: 'deleteRows', at: 0, count: MAX_ROWS };
 
-  /** Zeilen aus dem Löschen own, die s schon gelöscht hat: [[tag in own, tag in s]] */
-  function met(own, s) {
-    if (!own.tags || !s.tags || own.axis !== s.axis) return [];
-    return own.gone.flatMap((n, i) => (s.gone.includes(n) ? [[own.tags[i], s.tags[s.gone.indexOf(n)]]] : []));
-  }
-
-  const api = { met, MAX_ROWS, isOrder, orderBlocked, sortBlock, sortRows, asSteps, ALL_GONE, asOne, inverse, relocatePatch, between, lines, cross, structs, unknownTo, size, cellText, formulaChars, work, CHARS_PER_CELL, OP_COST, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
+  const api = { MAX_ROWS, isOrder, orderBlocked, sortBlock, sortRows, asSteps, ALL_GONE, asOne, inverse, relocatePatch, between, lines, cross, structs, unknownTo, size, cellText, formulaChars, work, CHARS_PER_CELL, OP_COST, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
