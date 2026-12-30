@@ -1402,6 +1402,31 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       freed.hide(false);
       send(freed.b, freed.own, { op: 'delete', id: 'v' });
       assert.deepStrictEqual(await look(freed), [null, 'P9'], 'Bereich aufgedeckt');
+      // Nie sichtbar gewesen: Privat und anonym angelegt, dann gelöscht oder gelöst. Hängt danach jemand die lose Datei an etwas mit Namen, nennt sie niemanden.
+      const anonymous = { active: true, by: 'P1', byId: '1', startedAt: 1, anonymous: true }, loose = { op: 'patch', id: 'p', set: {}, unset: [`af_${F}`] }, gone = { op: 'delete', id: 'p' };
+      const ways = {
+        'privat gelöscht': (s, who) => send(s.b, who, gone), 'privat gelöst': (s, who) => send(s.b, who, loose), 'angelegt und gelöst in einem Paket': (s, who) => send(s.b, who, { op: 'upsert', el: kinds.Karte('p') }, { op: 'upsert', el: card('p', { x: 2000 }) }),
+        'angelegt und gelöscht in einem Paket': (s, who) => send(s.b, who, { op: 'upsert', el: kinds.Karte('p') }, gone),
+        'aufgedeckt und gelöscht in einem Paket': (s) => send(s.b, s.own, { op: 'privateMode', active: false }, gone), 'aufgedeckt und gelöst in einem Paket': (s) => send(s.b, s.own, { op: 'privateMode', active: false }, loose),
+      };
+      for (const [how, go] of Object.entries(ways)) for (const mode of [anonymous, { ...anonymous, anonymous: false }]) {
+        const s = quiet();
+        s.b.session.privateMode = mode;
+        if (!how.startsWith('angelegt')) send(s.b, s.nine, { op: 'upsert', el: kinds.Karte('p') });
+        go(s, s.nine);
+        assert.ok(![...s.b.elements.values()].some((e) => e.id !== 'k' && JSON.stringify(e).includes(F)), `${how}: Datei ist los`);
+        s.b.session.privateMode = null;
+        send(s.b, s.own, { op: 'upsert', el: tile('b') });
+        assert.deepStrictEqual(await look(s), [mode.anonymous ? null : 'P9', 'P9'], `${how}, ${mode.anonymous ? 'anonym' : 'Gegenprobe mit Namen'}`);
+      }
+      // Dieselbe Datei steht offen mit Namen da: Sonst verriete der verschwindende Name den privaten Beitrag
+      for (const step of [gone, loose]) {
+        const s = quiet(tile('b'));
+        s.b.session.privateMode = anonymous;
+        send(s.b, s.nine, { op: 'upsert', el: kinds.Karte('p') });
+        send(s.b, s.nine, step);
+        assert.deepStrictEqual([await look(s), !!s.b.newAnonFiles?.size], [['P9', 'P9'], false], `offen mit Namen, privat ${step.op}`);
+      }
     }
     {
       // Privater Modus: Ein Anhang an einer leeren Karte ist ein Inhalt

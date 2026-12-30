@@ -1179,6 +1179,7 @@ async function limitCases() {
     assert.ok(count[name] === max && bad.length === n - 2 && bad.every((r) => r.reason.status === 400), `${name}: ${count[name]} von ${max}, ${bad.map((r) => r.reason.message)[0]}`);
   };
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  real('lib/boards.js').cache.set('b1', { id: 'b1', session: {}, anonFiles: new Set() }); // store fragt das Board, ob Beiträge ohne Namen entstehen
   await race(6, () => real('lib/files.js').store('b1', user, 'plan.pdf', Buffer.from('%PDF-1.7 x'), {}), 'board_files', 200);
   // Lange Namen verlieren beim Kürzen ihre Endung nicht
   count.board_files = 0;

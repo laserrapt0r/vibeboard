@@ -199,6 +199,94 @@ async function inMemory({ board, person, send, card, frame }) {
     }
   }
 
+  /* ---- Schätzrunde und Besprechung: Einen Titel, den in diesem Paket etwas verbirgt, erfährt niemand ---- */
+  {
+    const at = { w: 100, h: 50, title: 'GEHEIM' }, inside = card('k', { x: 10, y: 10, ...at }), outside = card('k', { x: 2000, y: 10, ...at }), put = (el) => ({ op: 'upsert', el });
+    const cover = { op: 'patch', id: 'zu', set: { concealed: true } }, open = { op: 'patch', id: 'zu', set: {}, unset: ['concealed'] };
+    const start = { op: 'estimation', action: 'start', elId: 'k', deck: 'fib' }, vor = { op: 'estimation', action: 'start', elId: 'vor', deck: 'fib', queue: ['k'] }, next = { op: 'estimation', action: 'next' };
+    const talk = { op: 'discussion', action: 'start', topics: [{ id: 'vor' }, { id: 'k' }] };
+    const heard = (concealed, there, ...packets) => {
+      const b = board([frame('zu', 0, { concealed }), card('vor', { x: 3000, title: 'Vorher' }), ...there]), own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), before = ed.res.got.length;
+      for (const p of packets) send(b, own, ...p);
+      return JSON.stringify([ed.res.got.slice(before), b.session.estimation, b.session.discussion]);
+    };
+    const secret = {
+      'verborgen anlegen': [true, [], [put(inside)]], 'verbergen': [false, [inside], [cover]], 'hineinschieben': [true, [outside], [{ op: 'patch', id: 'k', set: { x: 10 } }]],
+    };
+    const ways = {
+      'Schätzrunde': (pre) => [[...pre, start]], 'nächste Karte': (pre) => [[vor], [...pre, next]], 'nächste, weil gelöscht': (pre) => [[vor], [...pre, { op: 'delete', id: 'vor' }]],
+      'nächste, weil umgewandelt': (pre) => [[vor], [...pre, put({ id: 'vor', type: 'sticky', x: 3000, y: 0, w: 99, h: 99, z: 1, text: 'x' })]], 'Besprechung': (pre) => [[...pre, talk]],
+    };
+    for (const [how, [concealed, there, pre]] of Object.entries(secret)) for (const [what, packets] of Object.entries(ways)) {
+      // In der Warteschlange stehen nur Karten, die es beim Start schon gab
+      if (what.startsWith('nächste') && !there.length) continue;
+      const known = there.length ? /"title":"GEHEIM"[^{}]*"revealed"|"id":"k","title":"GEHEIM","votes"/ : /GEHEIM/;
+      assert.ok(!known.test(heard(concealed, there, ...packets(pre))), `${what}, ${how}`);
+    }
+    for (const [what, packets] of Object.entries(ways)) assert.ok(/"title":"GEHEIM"[^{}]*"revealed"|"id":"k","title":"GEHEIM","votes"/.test(heard(false, [inside], ...packets([]))), `Gegenprobe: ${what}, offen`);
+    for (const [how, [concealed, there, pre]] of Object.entries(secret)) assert.strictEqual(JSON.parse(heard(concealed, there, [...pre, talk]))[2].topics.map((t) => t.id).join(), 'vor', `Besprechung ohne das Verborgene, ${how}`);
+    // Reihenfolge nach Stimmen: Themen sind hier Frames
+    const topic = frame('k', 0, { x: 10, y: 10, w: 100, h: 50, kind: 'topic', title: 'GEHEIM' }), open2 = frame('vor', 3000, { kind: 'topic', title: 'Vorher' }), ranked = { op: 'discussion', action: 'start', byVotes: true };
+    for (const [pre, want] of [[[put(topic), put(open2), cover], 'vor'], [[put(topic), put(open2)], 'k,vor']]) assert.strictEqual(JSON.parse(heard(false, [], [...pre, ranked]))[2].topics.map((t) => t.id).sort().join(), want, 'Themengruppen');
+    // Erst nach dem Start verborgen: Bis dahin wurde nichts verteilt
+    for (const go of [start, { ...talk, topics: [{ id: 'k' }] }]) {
+      assert.ok(!heard(false, [], [put(inside), go, cover]).includes('GEHEIM'), `${go.op}, dann verbergen`);
+      assert.ok(!heard(true, [], [put(outside), go, put(inside)]).includes('GEHEIM'), `${go.op}, dann hineinschieben`);
+    }
+    // Zweimal gestartet, dazwischen verborgen: Der zweite Start kennt den neuen Stand
+    for (const go of [talk, ranked]) assert.strictEqual(JSON.parse(heard(false, [topic, open2], [go, cover, go]))[2].topics.map((t) => t.id).join(), 'vor', 'zweiter Start');
+    // Aufgedeckt, gestartet und gelöscht: Auch dann hat den Titel niemand gesehen
+    for (const go of [start, { ...talk, topics: [{ id: 'k' }] }]) assert.ok(!heard(true, [inside], [open, go, { op: 'delete', id: 'k' }]).includes('GEHEIM'), `${go.op}, dann löschen`);
+    // Aufgedeckt und dann gestartet gilt wie in getrennten Paketen
+    assert.strictEqual(JSON.parse(heard(true, [inside], [open, start]))[1].title, 'GEHEIM', 'aufdecken, dann schätzen');
+    // Eine laufende Runde behält ihren Titel, wenn die Karte später verborgen wird
+    assert.strictEqual(JSON.parse(heard(false, [inside], [start], [cover, { op: 'estimation', action: 'reset' }]))[1].title, 'GEHEIM', 'laufende Runde');
+  }
+
+  /* ---- Angelegt oder geändert und im selben Paket gelöscht: Andere erfahren nur vom Löschen ---- */
+  {
+    const at = { x: 20, y: 20, w: 60, h: 40, z: 2 }, S = 'GEHEIM', far = { op: 'upsert', el: card('andere', { x: 3000 }) }, del = { op: 'delete', id: 'k' }, open = { op: 'patch', id: 'zu', set: {}, unset: ['concealed'] };
+    const kinds = {
+      card: { id: 'k', type: 'card', ...at, title: S }, sticky: { id: 'k', type: 'sticky', ...at, text: S }, table: { id: 'k', type: 'table', ...at, rows: 2, cols: 1, cells: [[S], ['b']] },
+      comment: { id: 'k', type: 'comment', ...at, thread: [{ id: 'm', text: S, author: 'P1', uid: '1', at: 1 }] }, pen: { id: 'k', type: 'pen', ...at, color: '#123456', points: [[0, 0], [5, 5]], label: S }, connector: { id: 'k', type: 'connector', z: 2, from: { x: 20, y: 20 }, to: { x: 60, y: 60 }, label: S },
+    };
+    const plain = { card: { title: 'x' }, sticky: { text: 'x' }, table: { cells: [['x'], ['b']] } };
+    const told = (el, steps, { concealed = true, session = {} } = {}) => {
+      const b = board([frame('zu', 0, { concealed }), ...(el ? [el] : [])], session), own = person(b, 1, 'owner'), seen = [person(b, 2, 'editor'), person(b, 3, 'viewer'), person(b, 4, 'commenter')];
+      own.res.push = (msg) => own.res.got.push(msg.type === 'ops' ? msg.ops : msg);
+      const reply = send(b, own, ...(typeof steps === 'function' ? steps(b) : steps));
+      return { b, own, reply, got: seen.map((c) => c.res.got) };
+    };
+    const quiet = (what, { b, got }) => {
+      assert.ok(!b.elements.has('k'), `${what}: gelöscht`);
+      for (const list of got) {
+        assert.ok(!JSON.stringify(list).includes(S) && !list.some((o) => o.op !== 'delete' && (o.id === 'k' || o.el?.id === 'k')), `${what} → ${JSON.stringify(list)}`);
+        assert.ok(list.some((o) => o.op === 'delete' && o.id === 'k'), `${what}: Das Löschen kommt an`);
+      }
+    };
+    for (const [kind, el] of Object.entries(kinds)) {
+      quiet(`${kind} anlegen`, told(null, [{ op: 'upsert', el }, del]));
+      quiet(`${kind} anlegen, aufdecken`, told(null, [{ op: 'upsert', el }, open, del]));
+      quiet(`${kind} ganz ändern`, told({ ...el, ...plain[kind] }, [{ op: 'upsert', el: { ...el, y: 30 } }, far, del]));
+      quiet(`${kind} teilweise ändern`, told(el, [{ op: 'patch', id: 'k', set: { z: 9 } }, far, del]));
+      quiet(`offene ${kind}`, told({ ...el, ...plain[kind] }, [{ op: 'upsert', el: { ...el, y: 30 } }, far, del], { concealed: false }));
+    }
+    const type = (b, more) => ({ op: 'ttext', id: 'k', base: b.opSeq, opId: 'tippen', ops: [{ p: 0, i: S }], ...more });
+    quiet('Notiz tippen', told({ ...kinds.sticky, text: 'x' }, (b) => [type(b, { field: 'text' }), del]));
+    quiet('Zelle tippen', told({ ...kinds.table, cells: [['x'], ['b']] }, (b) => [type(b, { cell: [0, 0] }), del]));
+    quiet('Zelle ändern', told({ ...kinds.table, cells: [['x'], ['b']] }, [{ op: 'tpatch', id: 'k', cells: [[0, 0, S]] }, del]));
+    quiet('Zeile einfügen', told(kinds.table, [{ op: 'tstruct', id: 'k', action: 'insertRows', at: 1, count: 1, opId: 'zeile' }, { op: 'tpatch', id: 'k', cells: [[1, 0, S]] }, del]));
+    // Wer tippte, bekommt trotzdem eine Antwort: Sonst wartete die Eingabe für immer auf ihre Bestätigung
+    const typed = told({ ...kinds.sticky, text: 'x' }, (b) => [type(b, { field: 'text' }), del]);
+    assert.ok(typed.own.res.got.some((m) => m.type === 'tsync' && m.gone && m.req === 'tippen'), `Antwort an die tippende Person: ${JSON.stringify(typed.own.res.got)}`);
+    // Privates: aufgedeckt und gleich gelöscht
+    const session = { privateMode: { active: true, by: 'P1', byId: '1', startedAt: 1, anonymous: false } }, priv = { ...kinds.sticky, x: 2000, priv: '1', privName: 'x' };
+    for (const step of [{ op: 'reveal', ids: ['k'] }, { op: 'privateMode', active: false }, { op: 'patch', id: 'k', set: { y: 50 } }]) quiet(`privat, ${step.op}`, told(priv, [step, del], { session }));
+    // Gegenprobe: Gelöscht und im selben Paket zurückgeholt kommt an
+    const back = told({ ...kinds.sticky, x: 2000, text: 'x' }, [del, { op: 'upsert', el: { ...kinds.sticky, x: 2000 } }]);
+    assert.ok(back.b.elements.has('k') && back.got.every((l) => l.at(-1).el?.text === S), 'Gegenprobe: zurückgeholt');
+  }
+
   /* ---- Zurückgeholt durch die Moderation, auch lange danach: Prüfungen und Sprechernotizen gelten wieder ---- */
   {
     const sealed = new Set(), run = async (sql, args = []) => {

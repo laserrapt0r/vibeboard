@@ -361,6 +361,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     settings.get = async () => ({ collab: { ...collab }, security: { requireVirusScan: true, virusScanFailOpen: false } });
     mods.auth.requireUser = async () => ({ id: person, role: 'user' });
     mods.boards.access = async () => ({ board: { id: 'b1', archived }, role });
+    const live = { id: 'b1', session: {}, anonFiles: new Set() };
+    mods.boards.cache.set('b1', live);
     mods.scanner.configured = () => true;
     mods.scanner.scanBuffer = async () => {
       scanned++;
@@ -369,7 +371,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     mods.db.one = async (sql) => (/count\(\*\)/.test(sql) ? { n: 0 } : null);
     mods.db.query = async (sql) => ({ rows: /count\(\*\)/.test(sql) ? [{ n: lying[0] }] : [], rowCount: 0 });
     mods.db.tx = async (fn) => fn({ query: async (sql, args) => {
-      if (/INSERT INTO board_files/.test(sql)) stored.push({ name: args[2], mime: args[3], by: args[7] });
+      if (/INSERT INTO board_files/.test(sql)) stored.push({ id: args[1], name: args[2], mime: args[3], by: args[7], anon: args[9] });
       return { rows: /AS bytes/.test(sql) ? [{ bytes: usedBytes }] : /count\(\*\)/.test(sql) ? [{ n: lying[1] }] : [], rowCount: 1 };
     } });
     Object.assign(mods.preview.NET, net);
@@ -397,6 +399,26 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     };
     const file = await call('/r/plan.pdf');
     assert.ok(file.status === 201 && file.body.kind === 'file' && file.body.name === 'plan.pdf' && stored.length === 1 && stored[0].mime === 'application/pdf' && stored[0].by === person && scanned === 1, `Datei wird geprüft und abgelegt ${JSON.stringify(file)}`);
+    // Entstehen Beiträge gerade ohne Namen, ist das auch an der Datei vermerkt, selbst wenn der Modus erst während des Virenscans beginnt oder endet
+    const scan = mods.scanner.scanBuffer, on = { privateMode: { active: true, anonymous: true } };
+    for (const [what, before, after, want] of [['mit Namen', { privateMode: { active: true, anonymous: false } }, null, false], ['anonym', on, null, true], ['Inkognito', { incognito: { active: true } }, null, true], ['beginnt', {}, on, true], ['endet', on, {}, true]]) {
+      live.session = before;
+      live.anonFiles.clear();
+      mods.scanner.scanBuffer = async (...args) => {
+        live.session = after || before;
+        return scan(...args);
+      };
+      const { status } = await call('/r/plan.pdf'), last = stored.pop();
+      assert.deepStrictEqual([status, last.anon, live.anonFiles.has(last.id)], [201, want, want], `Datei ohne Namen: ${what}`);
+    }
+    mods.scanner.scanBuffer = scan;
+    live.session = on;
+    during = () => (live.session = {});
+    await call('/r/plan.pdf');
+    assert.strictEqual(stored.pop().anon, true, 'Datei ohne Namen: endet beim Abruf');
+    during = () => {};
+    live.session = {};
+    scanned = 1;
     // Die Obergrenze gilt auch, wenn gleichzeitig andere hochladen: Gezählt wird noch einmal unmittelbar vor dem Speichern
     lying = [199, 200];
     const full = await call('/r/plan.pdf');
@@ -429,6 +451,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     assert.strictEqual(stored.length, 1, 'Abgelehntes wird nie abgelegt');
     Object.assign(mods.auth, { requireUser: keep.requireUser });
     Object.assign(mods.boards, { access: keep.access });
+    mods.boards.cache.delete('b1');
     Object.assign(mods.db, { query: keep.query, one: keep.one, tx: keep.tx });
     Object.assign(mods.scanner, { configured: keep.configured, scanBuffer: keep.scanBuffer });
     Object.assign(mods.preview.NET, keep.NET);
