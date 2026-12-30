@@ -620,7 +620,7 @@ async function reminded({ check, make, db, ownBoard }) {
   await due.run(now);
   check((await list(a)).length === 2, 'Erinnerung: zweimal am Tag');
   // Sehr viele Zeilen: Der Lauf darf niemanden aufhalten, und nach drei Abbrüchen am selben Tag ist Schluss
-  const long = Array.from({ length: 199 }, (_, i) => [`Zeile ${i}`, a.name, day(0)]);
+  const long = Array.from({ length: 199 }, (_, i) => [`Zeile ${i}`, a.name, day(1)]); // erst morgen: Die Karte auf dem anderen Board steht dann in jedem Fall vorn
   for (let i = 0; i < 60; i++) await put({ id: 'viel' + i, type: 'table', x: 0, y: 900, w: 400, h: 200, z: 1, rows: 200, cols: 3, header: true, colDefs: [null, { t: 'person' }, { t: 'date', due: true }], cells: [['Was', 'Wer', 'Bis'], ...long] });
   await db.query(`UPDATE settings SET value = jsonb_build_object('day', $1::text, 'tries', 3) WHERE key = 'due_reminders'`, [day(0)]);
   await due.run(now);
