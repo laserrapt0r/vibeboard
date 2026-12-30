@@ -1071,9 +1071,9 @@ const FOLLOW_CELLS = 2e6;
 const otherSize = (a, b) => a.rows !== b.rows || a.cols !== b.cols;
 const holdTable = (step, id) => (step.stuck = step.stuck || new Set()).add(id);
 
-// until: nur, was nach diesem eigenen Schritt kam
+// until: nur, was nach diesem eigenen Schritt kam. Liefert den Umbau, wie er gleich nach ihm lautet; null: Das ist offen
 function followSteps(op, until = null) {
-  let work = 0;
+  let work = 0, there = op;
   for (const stack of [undoStack, redoStack]) {
     let held = false, x = op;
     // Dem heutigen Stand näher ist beim Zurücknehmen der spätere, beim Wiederholen der frühere
@@ -1094,7 +1094,9 @@ function followSteps(op, until = null) {
         x = y;
       }
     }
+    if (stack === undoStack) there = held ? null : x;
   }
+  return there;
 }
 
 // Eigene Umordnung und fremder Umbau op aneinander vorbei. back: op gilt für den Stand nach ihr, sonst für den davor
@@ -1115,8 +1117,11 @@ function dropOrder(id, structs, opIds) {
   const mine = undoStack.filter((s) => opIds.includes(s.orders?.get(id)?.opId));
   // Zeilen und Spalten: Fehlt nur der letzte Umbau, erkennt ihn dropUndone am Stand. Mehrere können sich in der Größe aufheben.
   if (!mine.length && opIds.length === 1 && !structs.some((st) => st.action === 'orderRows')) return;
-  if (mine.length === 1 && opIds.length === 1 && structs.length === 1) followSteps({ op: 'tstruct', id, ...structs[0] }, mine[0]);
-  else holdSteps(id);
+  if (mine.length === 1 && opIds.length === 1 && structs.length === 1) {
+    const there = followSteps({ op: 'tstruct', id, ...structs[0] }, mine[0]), same = (l) => JSON.stringify([l?.at, l?.order]);
+    // Hebt das Zurücknehmen sie nicht genau auf, war in ihr eine fremde Umordnung aufgegangen: Die Schritte davor wissen nichts von ihr
+    if (!there || same(there) !== same(TableOps.inverse(mine[0].orders.get(id))[0])) holdSteps(id, [undoStack.slice(0, undoStack.indexOf(mine[0]))]);
+  } else holdSteps(id);
   mine.forEach((s) => dropFrom(s, id));
 }
 

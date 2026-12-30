@@ -263,7 +263,8 @@ async function round(Sync, seed, opts) {
   const shuffle = opts.order && random(seed + 2); // ebenso
   const back = opts.back && random(seed + 4);
   if (opts.refuse) w.spoil = random(seed + 3);
-  const wrote = [], deleted = new Set();
+  const wrote = [], deleted = new Set(), signs = [];
+  const signOf = (name) => String.fromCharCode(0x4e00 + (signs.includes(name) ? signs.indexOf(name) : signs.push(name) - 1)); // je Zeile ein eigenes Zeichen
   let made = 0, whole = !!(opts.old || opts.refuse || opts.back);
   const say = (p, ...x) => trace.push(`${p.name} ${x.join(' ')}`);
   const act = (p) => {
@@ -305,7 +306,7 @@ async function round(Sync, seed, opts) {
       if (!name) return;
       say(p, 'Marke', name);
       // Mit Rückgängig verschieden oft markiert: Jede Zeile hat dann mehrere Stände, die nur zu ihr passen
-      p.patch([[r, m, name + '!'.repeat(back ? 1 + back(3) : 1)]]);
+      p.patch([[r, m, back ? signOf(name).repeat(1 + back(3)) : `${name}!`]]);
       wrote.push(['MARKE', name]);
     } else if (k < 11) {
       const r = 1 + rnd(p.t.rows - 1), name = [...p.sessions.keys()][0] || p.t.cells[r]?.[c];
@@ -418,8 +419,8 @@ async function round(Sync, seed, opts) {
   assert.ok(!people.some((p) => p.busy), `kommt nicht zur Ruhe: ${said()}`);
   for (const p of people) assert.strictEqual(JSON.stringify(p.t.cells), JSON.stringify(t.cells), `${p.name} zeigt etwas anderes: ${said()}`);
   assert.ok(at.every((c) => c >= 0), `Kopfzeile fehlt: ${said()}`);
-  // Zurückgenommenes führt TextOps mit Fremdem zusammen: Nur eine andere Zeile darf nicht darin stehen
-  const marked = (mark, name) => (back ? (mark.match(/[zn][AB]?\d+/g) || []).every((x) => x === name) : !mark || mark === `${name}!`);
+  // Zurückgenommenes führt TextOps mit Fremdem zusammen. Auch von einem Bruchstück muss es das Zeichen dieser Zeile sein.
+  const marked = (mark, name) => (back ? [...mark].every((x) => x === signOf(name)) : !mark || mark === `${name}!`);
   const seen = new Map();
   for (const row of t.cells.slice(1)) {
     const [name, mark, text] = at.map((c) => row[c]);
@@ -534,6 +535,33 @@ async function round(Sync, seed, opts) {
       assert.strictEqual(marks(B), 'z1: z2: z3:dann', 'der Schritt danach');
       B.d.undo();
       assert.strictEqual(said(B), 0, 'ohne Hinweis');
+    }, ['z1:', 'z2:', 'z3:erst']);
+    // Ebenso, aber in der abgelehnten war eine fremde Umordnung aufgegangen: Wo die Zeilen der Schritte davor stehen, ist dann offen
+    await run('Ordnen abgelehnt neben fremdem Ordnen', async ({ w, A, B, settle, mark }) => {
+      for (const [name, text] of [['z1', 'eins'], ['z2', 'zwei'], ['z3', 'erst'], ['z3', 'dann']]) mark(B, name, text);
+      await settle();
+      A.struct({ action: 'orderRows', at: 1, order: [0, 2, 1] });
+      A.d.act(() => A.d.tablePatch(A.t, { styles: [[1, 2, { rs: 2 }]] }));
+      B.struct({ action: 'orderRows', at: 1, order: [2, 1, 0] });
+      B.sync.flush();
+      await turn();
+      const held = posts.splice(posts.findIndex((x) => x.from === B.sync.clientId), 1)[0];
+      await (await answer(w, A))();
+      posts.push(held);
+      await settle();
+      assert.strictEqual(marks(B), 'z1:eins z3:dann z2:zwei', 'abgelehnt');
+      B.d.undo();
+      assert.strictEqual(said(B), 1, 'mit Hinweis');
+    }, ['z1:eins', 'z3:dann', 'z2:zwei']);
+    // Eine Eingabe und gleich danach Zeilen zurücknehmen: Der noch nicht gesendete Text zieht mit um
+    for (const st of [{ action: 'insertRows', at: 1, count: 1 }, { action: 'deleteRows', at: 1, count: 1 }]) await run(`${st.action} gleich zurück`, async ({ B, settle, mark }) => {
+      mark(B, 'z3', 'erst');
+      B.struct(st);
+      mark(B, 'z3', 'dann');
+      await settle();
+      B.d.undo();
+      B.d.undo();
+      assert.strictEqual(marks(B), 'z1: z2: z3:erst');
     }, ['z1:', 'z2:', 'z3:erst']);
     // Dasselbe beim Wiederholen: Es trägt eine neue Kennung
     await run('Wiederholen abgelehnt', async ({ w, B, settle, mark }) => {

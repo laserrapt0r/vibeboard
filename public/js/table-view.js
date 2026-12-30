@@ -79,7 +79,8 @@ function open(id) {
     app.cellSel = { id, r0, c0, r1: r0, c1: c0 };
     app.emit('selection');
     scheduleRender(true);
-    fitTo({ x: xs[c0], y: ys[r0], w: xs[c1 + 1] - xs[c0], h: ys[r1 + 1] - ys[r0] }, { maxZ: 1.5, pad: 200 });
+    // Beim Präsentieren bleibt die Folie stehen
+    if (!document.body.classList.contains('presenting')) fitTo({ x: xs[c0], y: ys[r0], w: xs[c1 + 1] - xs[c0], h: ys[r1 + 1] - ys[r0] }, { maxZ: 1.5, pad: 200 });
     document.getElementById('stage').focus({ preventScroll: true });
   };
 
