@@ -1,6 +1,6 @@
 // Tabelle aus Datei, Linienbrücken, Farbzeichen, gegliederte Elementliste, Abstimmungsergebnis, Notizen gruppieren
 const fs = require('fs');
-const { launch, login, BASE, TMP, boardMenu, ctxMore } = require('./lib');
+const { fileChooser, launch, login, BASE, TMP, boardMenu, ctxMore } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x)?.slice(0, 600)));
@@ -85,7 +85,7 @@ const ODS = {
   };
   const importTable = async (path) => {
     const before = new Set((await els(A)).map((e) => e.id));
-    const [chooser] = await Promise.all([A.waitForFileChooser({ timeout: 5000 }), boardMenu(A, 'Importieren', 'Tabelle aus Datei')]);
+    const chooser = await fileChooser(A, () => boardMenu(A, 'Importieren', 'Tabelle aus Datei'), { timeout: 5000 });
     await chooser.accept([path]);
     return async () => {
       await until(async () => (await els(A)).some((e) => !before.has(e.id)), 5000);

@@ -1,6 +1,6 @@
 // Fachsymbole und eigene Formenpakete: Kubernetes, IT und Technik, Elektro- und Verfahrenstechnik, Import in der Administration,
 // Bereinigung, zwei Personen (eine davon im Rückfall-Transport), Format, Exporte, Löschen eines Pakets
-const { launch, BASE } = require('./lib');
+const { fileChooser, launch, BASE } = require('./lib');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -131,7 +131,7 @@ const ARCHIVE = [
   const file = path.join(tmp, 'Test-Paket_01012026.zip');
   fs.writeFileSync(file, zip(ARCHIVE));
   const choose = async (path) => {
-    const [chooser] = await Promise.all([A.waitForFileChooser(), ev(A, () => [...document.querySelectorAll('.custom-packs button')].find((x) => /Formenpaket importieren/.test(x.textContent)).click())]);
+    const chooser = await fileChooser(A, () => ev(A, () => [...document.querySelectorAll('.custom-packs button')].find((x) => /Formenpaket importieren/.test(x.textContent)).click()));
     await chooser.accept([path]);
     // Bereit, sobald der Server alle Zeichnungen geprüft hat
     await A.waitForFunction(() => document.querySelector('.stencil-import [role=status]')?.textContent === '', { timeout: 20000 });

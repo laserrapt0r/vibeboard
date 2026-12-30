@@ -2,7 +2,7 @@
 // Rückfall-Transport, dazu jemand mit „ansehen“ und ein Gast.
 const fs = require('fs');
 const path = require('path');
-const { launch, login, BASE, TMP, FIXTURES, pickMenu, boardMenu } = require('./lib');
+const { fileChooser, launch, login, BASE, TMP, FIXTURES, pickMenu, boardMenu } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x)?.slice(0, 600)));
@@ -61,7 +61,7 @@ const press = async (p, label) => {
 };
 const attach = async (p, ...files) => {
   const at = await still(p, 'Datei anhängen');
-  const [chooser] = await Promise.all([p.waitForFileChooser(), p.mouse.click(at.x, at.y)]);
+  const chooser = await fileChooser(p, () => p.mouse.click(at.x, at.y));
   await chooser.accept(files);
 };
 const noteTexts = (p) => ev(p, () => {

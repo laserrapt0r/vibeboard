@@ -1,7 +1,7 @@
 // Ton und Video auf dem Board, Sprachnachrichten in Kommentaren, Vorlagen für ganze Bereiche und Vorlagenpakete
 const fs = require('fs');
 const path = require('path');
-const { launch, login, pickMenu, BASE, TMP } = require('./lib');
+const { fileChooser, launch, login, pickMenu, BASE, TMP } = require('./lib');
 let f = 0;
 const ok = (c, m, x) => {
   console.log((c ? 'ok  ' : 'FAIL') + ' ' + m + (c || x === undefined ? '' : ' → ' + JSON.stringify(x)?.slice(0, 600)));
@@ -93,7 +93,7 @@ const webm = (p) => ev(p, async () => {
   fs.writeFileSync(ton, wav());
   fs.writeFileSync(falsch, '<!doctype html><script>alert(1)</script>');
   const add = async (...files) => {
-    const [chooser] = await Promise.all([A.waitForFileChooser(), ev(A, async () => (await import('/js/core.js')).app.emit('pickFile'))]);
+    const chooser = await fileChooser(A, () => ev(A, async () => (await import('/js/core.js')).app.emit('pickFile')));
     await chooser.accept(files);
   };
   await add(film);
@@ -279,7 +279,7 @@ const webm = (p) => ev(p, async () => {
   await home(B);
   const importFile = async (body) => {
     fs.writeFileSync(file, body);
-    const [chooser] = await Promise.all([B.waitForFileChooser(), newMenu(B, 'Vorlagenpaket einlesen')]);
+    const chooser = await fileChooser(B, () => newMenu(B, 'Vorlagenpaket einlesen'));
     await chooser.accept([file]);
     await topButton(B, 'Einlesen');
   };
