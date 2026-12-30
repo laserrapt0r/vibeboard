@@ -150,6 +150,41 @@ const card = (id, x, y, title, o = {}) => ({ id, type: 'card', x, y, w: 300, h: 
   await tap(await center(M, 'n2'));
   ok((await sel(M)).join() === 'n2', 'Ausgeschaltet wählt Tippen wieder einzeln', await sel(M));
 
+  console.log('=== Touch: langes Drücken');
+  {
+    // Unten am Rand rückt das Menü hoch, der Finger liegt dann auf einem Eintrag. Das Loslassen darf ihn nicht auslösen, der nächste Tipp schon.
+    await core(M, (c) => c.setSelection([]));
+    const state = () => core(M, (c) => [c.app.els.size, [...c.app.sel].join(), !!document.querySelector('.context-menu'), document.querySelectorAll('.modal-back').length, JSON.stringify(c.app.session.estimation || null)].join('|'));
+    const under = (p) => M.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.menu-item')?.textContent || null, p);
+    const hold = async (p) => {
+      await touch('touchStart', [p]);
+      await wait(900);
+      const before = await state(), item = await under(p);
+      await touch('touchEnd', []);
+      await wait(500);
+      return { before, item, after: await state() };
+    };
+    for (const [what, wx, wy] of [['leere Fläche', 200, 2000], ['Notiz', 250, 250]]) {
+      await core(M, (c, x, y) => {
+        c.app.view = { z: 1, x: 200 - x, y: 640 - y };
+        c.applyView();
+      }, wx, wy);
+      await wait(400);
+      const at = await core(M, (c, x, y) => c.toScreen(x, y), wx, wy), r = await hold(at);
+      ok(r.item && /^\d+\|(n4)?\|/.test(r.before) && r.before.includes('n4') === (what === 'Notiz'), `${what}: Der Finger liegt auf einem Eintrag`, [at, r]);
+      ok(r.before === r.after && r.after.includes('|true|0|'), `${what}: Loslassen löst nichts aus, das Menü bleibt`, r);
+      await M.evaluate(() => {
+        window.clicked = null;
+        document.addEventListener('click', (e) => (window.clicked = e.target.closest('.menu-item')?.textContent || null), { capture: true, once: true });
+      });
+      await tap(at);
+      ok((await M.evaluate(() => window.clicked)) === r.item, `${what}: Danach löst ein Tipp ihn aus`, [r.item, await M.evaluate(() => window.clicked)]);
+      await M.keyboard.press('Escape');
+      await M.keyboard.press('Escape');
+      await wait(200);
+    }
+  }
+
   console.log('=== Handy: Retro und Abstimmung für Teilnehmende');
   await open(A, tid);
   await core(A, (c) => {

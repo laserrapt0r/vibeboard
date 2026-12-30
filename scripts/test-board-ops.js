@@ -1352,6 +1352,58 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       Object.assign(db, one);
     }
     {
+      // Anonymer Beitrag kopiert, Original gelöscht: Die Kopie nennt weiter niemanden. Ein Name, der schon da war, verschwindet nicht wegen etwas Verborgenem.
+      const one = { query: db.query }, look = async (t) => {
+        db.query = async () => ({ rows: [{ id: F, name: 'a.pdf', size: 7, created_at: new Date(), created_by: 9, display_name: 'P9' }] });
+        const seen = [(await files.list(t.b, '3', 'editor'))[0]?.by, (await files.list(t.b, '9', 'editor'))[0]?.by];
+        db.query = one.query;
+        return seen;
+      };
+      const quiet = (...els) => {
+        const t = make(...els);
+        t.b.elements.delete('k');
+        t.b.anonDeleted.add('a'); // So kommt ein Beitrag anonym an, ohne den Inkognito-Modus nachzuspielen
+        t.nine = Object.assign(person(t.b, 9, 'editor'), { files: new Map([[F, facts(F)]]) });
+        return t;
+      };
+      const tile = (id, o = {}) => ({ id, type: 'file', x: 2000, y: 0, w: 99, h: 99, z: 1, fileId: F, name: 'a.pdf', ...o }), kinds = { Karte: (id, o) => card(id, { x: 2000, ...field, ...o }), Kachel: tile };
+      for (const [kind, el] of Object.entries(kinds)) {
+        const t = quiet();
+        send(t.b, t.nine, { op: 'upsert', el: el('a') });
+        assert.ok(t.b.elements.get('a').anon, `${kind}: anonym`);
+        send(t.b, t.karl, { op: 'upsert', el: el('b') });
+        send(t.b, t.karl, { op: 'delete', id: 'a' });
+        assert.ok(!t.b.elements.get('b').anon, 'die Kopie trägt einen Namen');
+        assert.deepStrictEqual(await look(t), [null, 'P9'], `${kind}: Kopie ohne Original`);
+        const plain = quiet();
+        send(plain.b, plain.nine, { op: 'upsert', el: el('c') });
+        assert.deepStrictEqual(await look(plain), ['P9', 'P9'], 'Gegenprobe: nie anonym');
+      }
+      // Offen mit Namen zu sehen, dazu privat oder verborgen anonym: Für andere ändert sich nichts, bis der Beitrag selbst zu sehen ist
+      const t = quiet(tile('b'));
+      t.b.elements.set('p', { ...tile('p'), anon: true, priv: '9', privName: '' });
+      t.b.elements.set('v', { ...tile('v', { x: 50, y: 50 }), anon: true });
+      t.hide();
+      send(t.b, t.own, { op: 'patch', id: 'v', set: { x: 60 } });
+      assert.deepStrictEqual([await look(t), !!t.b.newAnonFiles], [['P9', null], false], 'verborgen und privat');
+      send(t.b, t.own, { op: 'delete', id: 'v' });
+      assert.deepStrictEqual(await look(t), ['P9', null], 'verborgen gelöscht');
+      send(t.b, t.nine, { op: 'reveal', ids: ['p'] });
+      send(t.b, t.nine, { op: 'delete', id: 'p' });
+      assert.deepStrictEqual(await look(t), [null, 'P9'], 'aufgedeckt, dann gelöscht');
+      // Nur verborgen: gemerkt, denn eine Kopie der Moderation nennte sonst den Namen. Aufdecken zählt ebenso.
+      const only = quiet();
+      send(only.b, only.own, { op: 'patch', id: 'bereich', set: { concealed: true } }, { op: 'upsert', el: tile('a', { x: 50, y: 50 }) });
+      send(only.b, only.own, { op: 'upsert', el: tile('b') });
+      assert.deepStrictEqual(await look(only), [null, 'P9'], 'Kopie aus einem verborgenen Bereich');
+      const freed = quiet(tile('b'));
+      freed.b.elements.set('v', { ...tile('v', { x: 50, y: 50 }), anon: true });
+      freed.b.elements.set('bereich', { ...freed.b.elements.get('bereich'), concealed: true });
+      freed.hide(false);
+      send(freed.b, freed.own, { op: 'delete', id: 'v' });
+      assert.deepStrictEqual(await look(freed), [null, 'P9'], 'Bereich aufgedeckt');
+    }
+    {
       // Privater Modus: Ein Anhang an einer leeren Karte ist ein Inhalt
       const t = make(card('leer', { x: 900, title: '' }), card('voll', { x: 1200, title: 'da' }));
       t.b.session.privateMode = { active: true, by: 'P1', byId: '1', startedAt: 1, anonymous: false };

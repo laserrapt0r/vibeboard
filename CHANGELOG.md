@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.71.1] – 2026-12-30
+
+### Geändert
+- **Datenschutz-Vorlage:** Sie nennt jetzt, dass der Server bei Dateien an anonymen Beiträgen speichert, wer sie hochgeladen hat.
+
+### Behoben
+- **Touch:** Ein Kontextmenü, das nach langem Drücken unter dem Finger erschien, löste beim Loslassen den Eintrag darunter aus. Jetzt bleibt es offen, und erst der nächste Tipp wählt aus.
+
+### Sicherheit
+- **Dateien an anonymen Beiträgen:** Wurde ein anonymer Beitrag mit Datei kopiert und das Original gelöscht, nannte die Dateiliste, wer die Datei hochgeladen hatte. Jetzt bleibt der Name für andere dauerhaft verborgen, sobald die Datei an einem anonymen Beitrag zu sehen war. Auf bestehenden Boards mit gelöschten anonymen Beiträgen fehlt er nach dem Update bei allen vorhandenen Dateien, denn welche davon betroffen sind, ist nicht mehr bekannt.
+- **Verborgene Bereiche:** Kam das Verbergen zusammen mit dem Löschen von Inhalten beim Server an, etwa nach einer Unterbrechung der Verbindung, konnten auch Bearbeitende das Gelöschte zurückholen. Jetzt kann das nur, wer moderiert. Dasselbe gilt für Inhalte, die zusammen mit dem Aufdecken gelöscht werden: Was andere nie gesehen haben, bleibt für sie verborgen.
+
 ## [4.71.0] – 2026-12-30
 
 ### Hinzugefügt

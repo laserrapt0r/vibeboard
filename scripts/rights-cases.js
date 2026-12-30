@@ -141,6 +141,64 @@ async function inMemory({ board, person, send, card, frame }) {
     assert.ok(back(open, open.ed).includes('GEHEIM') && back(boss, boss.own).includes('GEHEIM'), 'Gegenprobe: offen gelöscht, und für die Moderation');
   }
 
+  /* ---- Verbergen, Aufdecken und Löschen in einem Paket: Es zählt auch, was zwischendurch galt ---- */
+  {
+    const activity = require('../lib/activity'), concealReal = activity.conceal, F = 'datei-geheim', cardFile = { [`af_${F}`]: { at: 1, mime: 'application/pdf', name: 'a.pdf', size: 7 } };
+    const at = { x: 20, y: 20, w: 60, h: 40, z: 2, author: 'GEHEIM' };
+    const kinds = {
+      card: card('k', { ...at, ...cardFile }), file: { id: 'k', type: 'file', ...at, fileId: F, name: 'a.pdf' }, sticky: { id: 'k', type: 'sticky', ...at, text: 'geheim' }, text: { id: 'k', type: 'text', ...at, text: 'geheim' },
+      shape: { id: 'k', type: 'shape', shape: 'rect', ...at, text: 'geheim' }, frame: { id: 'k', type: 'frame', ...at, title: 'innen' }, comment: { id: 'k', type: 'comment', ...at, thread: [{ id: 'm', text: 'geheim', author: 'P1', uid: '1', at: 1 }] },
+      table: { id: 'k', type: 'table', ...at, rows: 1, cols: 1, cells: [['geheim']] }, pen: { id: 'k', type: 'pen', ...at, points: [[0, 0], [5, 5]] },
+      doc: { id: 'k', type: 'doc', ...at, title: 'geheim', body: { text: 'geheim', rev: 1 } }, connector: { id: 'k', type: 'connector', z: 2, author: 'GEHEIM', from: { x: 20, y: 20 }, to: { x: 60, y: 60 }, label: 'geheim' },
+      // Hängt an etwas im Bereich, liegt selbst aber daneben
+      'Linie zu Verborgenem': { id: 'k', type: 'connector', z: 2, author: 'GEHEIM', from: { id: 'anker' }, to: { x: 900, y: 900 }, label: 'geheim' }, 'Kommentar an Verborgenem': { id: 'k', type: 'comment', ...at, x: 900, anchor: { id: 'anker', dx: 1, dy: 1 }, thread: [{ id: 'm', text: 'geheim', author: 'P1', uid: '1', at: 1 }] },
+    };
+    const cover = { op: 'patch', id: 'zu', set: { concealed: true } }, open = { op: 'patch', id: 'zu', set: {}, unset: ['concealed'] }, del = (id = 'k') => ({ op: 'delete', id });
+    const out = (el) => ({ ...el, x: 2000, ...(el.from ? { from: { x: 2000, y: 0 }, to: { x: 2100, y: 0 } } : {}) });
+    const run = (el, concealed, there, ...ops) => {
+      const b = board([frame('zu', 0, { concealed }), card('anker', { x: 30, y: 30, w: 50, h: 50 }), ...(there ? [el.type === 'doc' ? require('../lib/doc-body').unpack(el, 'b') : el] : [])]), blanked = [];
+      const own = Object.assign(person(b, 1, 'owner'), { files: new Map([[F, { id: F, by: '1', open: [], name: 'a.pdf', mime: 'application/pdf', size: 7, at: 1 }]]) }), ed = person(b, 2, 'editor');
+      activity.conceal = (id, ids) => blanked.push(...ids);
+      send(b, own, ...ops);
+      activity.conceal = concealReal;
+      const kept = b.trash.get('k'), meta = b.deletedMeta?.get('k');
+      const reply = send(b, ed, { op: 'upsert', el: { ...out(el), anchor: undefined } });
+      return { kept, meta, blanked, back: b.elements.has('k'), refused: reply.blocked, b, own };
+    };
+    for (const [kind, el] of Object.entries(kinds)) {
+      const hung = kind.includes('Verborgenem'), secret = {
+        'verbergen, löschen': run(el, false, true, cover, del()), 'aufdecken, löschen': run(el, true, true, open, del()), 'verbergen, löschen, aufdecken': run(el, false, true, cover, del(), open),
+        'verbergen, Bereich löschen, löschen': run(el, false, true, cover, del('zu'), del()), 'verbergen, Anker löschen, löschen': run(el, false, true, cover, del('anker'), del()),
+        ...(kind.toLowerCase().includes('comment') || hung ? {} : {
+          'verborgen anlegen, aufdecken, löschen': run(el, true, false, { op: 'upsert', el }, open, del()), 'verborgen anlegen, hinausschieben, löschen': run(el, true, false, { op: 'upsert', el }, { op: 'upsert', el: out(el) }, del()),
+          'hineinschieben, aufdecken, löschen': run(out(el), true, true, { op: 'upsert', el }, open, del()),
+        }),
+      };
+      for (const [how, r] of Object.entries(secret)) {
+        assert.ok(r.kept?.concealed === true && !r.back && r.refused === 'concealed', `${kind}: ${how} → ${JSON.stringify([r.kept?.concealed, r.back, r.refused])}`);
+        assert.ok(!r.meta?.files || (r.meta.concealed && !r.meta.open), `${kind}: ${how}, Dateien`);
+        if (!how.startsWith('aufdecken')) assert.ok(r.blanked.includes('k'), `${kind}: ${how}, Auszug im Verlauf`);
+      }
+      const plain = run(el, false, true, del());
+      assert.ok(plain.kept?.concealed === false && plain.back && !plain.refused && !plain.blanked.length, `Gegenprobe ${kind}: offen gelöscht holt zurück, wer bearbeitet → ${JSON.stringify([plain.kept?.concealed, plain.back, plain.refused])}`);
+    }
+    // Verborgen gelöscht, dann in einem Paket ins Offene geholt und wieder gelöscht
+    const twice = run(kinds.sticky, true, true, del());
+    send(twice.b, twice.own, { op: 'upsert', el: out(kinds.sticky) }, del());
+    assert.strictEqual(twice.b.trash.get('k').concealed, true, 'zurückgeholt und gleich wieder gelöscht');
+    // Die Moderation bekommt es zurück
+    const boss = run(kinds.card, false, true, cover, del());
+    send(boss.b, boss.own, { op: 'upsert', el: kinds.card });
+    assert.ok(boss.b.elements.get('k')?.author === 'GEHEIM', 'die Moderation holt es zurück');
+    // Private Beiträge, aufgedeckt und gleich gelöscht: der eigene bleibt privat, fremde gehören danach der Moderation
+    for (const [whose, step, want] of [['1', { op: 'reveal', ids: ['k'] }, 'privat'], ['1', { op: 'privateMode', active: false }, 'privat'], ['3', { op: 'privateMode', active: false }, 'verborgen']]) {
+      const b = board([{ ...kinds.sticky, priv: whose, privName: 'x' }], { privateMode: { active: true, by: 'P1', byId: '1', startedAt: 1, anonymous: false } }), own = person(b, 1, 'owner');
+      send(b, own, step, del());
+      const kept = b.trash.get('k');
+      assert.ok(!b.elements.has('k') && (want === 'privat' ? kept === null && !b.hiddenGone?.has('k') : kept.concealed && b.hiddenGone.has('k')), `${step.op}, Beitrag von ${whose}: ${JSON.stringify(kept)}`);
+    }
+  }
+
   /* ---- Zurückgeholt durch die Moderation, auch lange danach: Prüfungen und Sprechernotizen gelten wieder ---- */
   {
     const sealed = new Set(), run = async (sql, args = []) => {

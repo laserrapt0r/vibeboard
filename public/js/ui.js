@@ -3399,11 +3399,24 @@ window.addEventListener('pointermove', (e) => press && Math.hypot(e.clientX - pr
 ['pointerup', 'pointercancel', 'contextmenu'].forEach((k) => window.addEventListener(k, endPress, true));
 window.addEventListener('pointerdown', (e) => e.pointerType === 'touch' && !e.isPrimary && endPress(), true);
 
+// Das Menü erscheint unter dem Finger. Aus dem Loslassen macht der Browser sonst einen Klick, und der löste den Eintrag darunter aus. touchend geht immer an
+// das Ziel der Berührung, auch wenn es inzwischen neu gezeichnet ist und nicht mehr auf der Seite steht: Darum hört es selbst darauf.
+let menuUnderFinger = false;
+const onRelease = (e) => {
+  if (menuUnderFinger && e.cancelable) e.preventDefault();
+};
+stage.addEventListener('touchstart', (e) => {
+  menuUnderFinger = false;
+  e.target.addEventListener('touchend', onRelease, { once: true, passive: false });
+}, { capture: true, passive: true });
+stage.addEventListener('touchend', () => {}, { passive: false }); // Ohne diesen fragt der Browser beim Loslassen nicht nach
+
 stage.addEventListener('contextmenu', (e) => {
   // Im Text, der gerade geschrieben wird, gilt das Menü des Browsers: Einfügen an der Schreibmarke, Rechtschreibung
   if (app.editing && !e.released && currentEditor().contains(e.target)) return;
   e.preventDefault();
   if (holdContextMenu(e)) return;
+  menuUnderFinger = true;
   const g = e.target.closest && e.target.closest('g[data-id]');
   // Griffe gehören zum Gewählten
   const grip = !g && e.target.closest?.('[data-handle], [data-qc]');

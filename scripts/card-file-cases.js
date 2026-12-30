@@ -146,6 +146,39 @@ async function cardFiles(tools) {
   const thief = (await state(editor)).diebin;
   check(thief && !thief[field] && (await Promise.all(routes.map(async (r) => (await get(editor, late.id, r)).status))).every((s) => s === 404), 'Kartendateien: verborgen Gelöschtes bleibt über einen alten Vermerk offen');
 
+  /* ---- Anonymer Beitrag kopiert, Original gelöscht: Niemand erfährt über die Datei, von wem er war, auch nicht nach Speichern, Version und Neuladen ---- */
+  {
+    const secret = await store(editor, 'anonym.pdf', '%PDF-1.4 anonym'), named = await store(editor, 'benannt.pdf', '%PDF-1.4 benannt');
+    const c1 = await pollClient(owner, url), c2 = await pollClient(editor, url);
+    const list = async (p, at = url) => Object.fromEntries((await p.json('GET', `${at}/files`)).files.map((f) => [f.id, f.by]));
+    const who = (l) => [secret, named].map((f) => l[f.id]), mine = (await list(editor))[named.id];
+    await send(owner, c1, { op: 'privateMode', active: false });
+    await send(editor, c2, card('mit-name', 9000, named));
+    await send(owner, c1, { op: 'privateMode', active: true, anonymous: true });
+    await send(editor, c2, card('anon-karte', 9300, secret), card('anon-benannt', 9900, named));
+    check(mine && (await list(viewer))[named.id] === mine, 'Anonyme Datei: Ein privater Beitrag lässt den Namen an anderer Stelle verschwinden');
+    await send(owner, c1, { op: 'privateMode', active: false });
+    check(who(await list(viewer)).every((x) => x === null), 'Anonyme Datei: am Original');
+    await send(owner, c1, card('kopie-karte', 9300, secret), { op: 'upsert', el: { id: 'kopie-kachel', type: 'file', x: 9600, y: 900, w: 200, h: 100, fileId: secret.id, name: 'x', z: 1 } });
+    const vers = (await owner.json('POST', `${url}/versions`, { label: 'Mit beiden' })).id;
+    await send(owner, c1, { op: 'delete', id: 'anon-karte' }, { op: 'delete', id: 'anon-benannt' });
+    const now = await state(viewer);
+    check(!now['anon-karte'] && now['kopie-karte'] && !now['kopie-karte'].anon && now['kopie-kachel'], 'Anonyme Datei: Aufbau');
+    for (const p of [owner, viewer, guest]) check(who(await list(p)).every((x) => x === null), `Anonyme Datei: ${p.name} liest ${JSON.stringify(who(await list(p)))}`);
+    check(who(await list(editor)).every((x) => x === mine), 'Anonyme Datei: Die eigene Person sieht ihren Namen');
+    const marked = async () => Number((await db.one('SELECT count(*) AS n FROM board_files WHERE board_id = $1 AND anon AND id = ANY($2::text[])', [id, [secret.id, named.id]])).n);
+    for (let i = 0; i < 100 && (await marked()) < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    check((await marked()) === 2, 'Anonyme Datei: nicht dauerhaft vermerkt');
+    // Kopien nennen an jeder Datei die Person, der die Kopie gehört, also niemanden sonst
+    const twins = [await owner.json('POST', `${url}/duplicate`, {}), await owner.json('POST', `${url}/versions/${vers}/copy`, {})].map((x) => `/api/boards/${x.id}`), me = (await list(owner, twins[0]))[secret.id];
+    check(me && me !== mine && !(await Promise.all(twins.map((at) => list(owner, at)))).some((l) => Object.values(l).includes(mine)), 'Anonyme Datei: Eine Kopie des Boards nennt sie');
+    // Zurück auf den Stand mit dem Original, dann auf einen ohne: Der Server lädt das Board dabei neu
+    const without = (await owner.json('POST', `${url}/versions`, { label: 'Nur Kopien' })).id;
+    await db.query('UPDATE board_files SET anon = false WHERE board_id = $1', [id]); // wie eine Version aus der Zeit davor
+    for (const v of [vers, without]) await owner.json('POST', `${url}/versions/${v}/restore`, {});
+    check(who(await list(viewer))[0] === null, `Anonyme Datei: nach dem Wiederherstellen ${JSON.stringify(who(await list(viewer)))}`);
+  }
+
   /* ---- Kontingent ---- */
   await admin.json('PUT', '/api/admin/settings', { collab: { storageMaxMb: 1, templateLinks: false } });
   const big = Buffer.concat([Buffer.from('%PDF-1.4 '), Buffer.alloc(700 * 1024, 120)]), { url: full } = await ownBoard(stranger, 'Voll');
