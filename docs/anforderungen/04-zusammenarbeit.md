@@ -122,6 +122,7 @@
   - Geändert in 4.68.0: Eigene Beiträge lassen sich über das Menü der Auswahl einzeln für alle aufdecken, während der Modus weiterläuft. Der Server deckt nur Beiträge der handelnden Person auf; im anonymen Modus bleiben sie ohne Namen.
   - Geändert in 4.71.3: Kommen Änderungen an privaten Beiträgen und ihr Aufdecken zusammen beim Server an, erhalten andere nur den Endstand ([REQ-MOD-010](05-moderation.md)).
   - Geändert in 4.71.4: Kommen Start, Umstellen oder Beenden des Modus und neue Beiträge zusammen beim Server an, gilt für jeden Beitrag der Modus an seiner Stelle der Reihenfolge. Ein abgelehnter Start oder Wechsel ändert daran nichts.
+  - Geändert in 4.71.5: Wird ein vorhandenes Element anonym (im anonymen Modus erstmals beschrieben, Umstellen auf anonym, Wiederherstellen einer Version), nennen auch seine bisherigen Einträge im Aktivitätsverlauf und gespeicherte Benachrichtigungen über Zuständige und Erwähnungen niemanden mehr, gleich von wem sie stammen. Das ist nicht umkehrbar und wird zusammen mit dem Element gespeichert. Früher anonym Gewordenes bleibt unverändert.
 
 ### REQ-COLLAB-010 Benachrichtigungen
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -164,6 +165,7 @@
   - Geändert in 4.55.2: Einträge, die sich wegen einer Störung der Datenbank nicht speichern lassen, versucht der Server weiter zu speichern.
   - Geändert in 4.55.3: Einträge werden je Board und in Stapeln gespeichert. Viele Änderungen auf einem Board verzögern andere Boards nicht.
   - Geändert in 4.56.1: Der Hinweis zählt alle Änderungen seit dem letzten Besuch, nicht nur die der neuesten 60 Einträge; reicht der Verlauf nicht so weit, auch weil er gekürzt wurde, nennt er „mindestens“. Kommen viele Einträge dazu, bleibt im Verlauf keine Lücke.
+  - Geändert in 4.71.5: Wird ein Element anonym, verlieren auch seine früheren Einträge den Namen, siehe REQ-COLLAB-009.
 
 ### REQ-COLLAB-012 Geführte Aufzeichnungen (Rundgänge)
 - **Seit:** 3.7.0 · **Priorität:** Kann · **Status:** umgesetzt

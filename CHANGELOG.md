@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.71.5] – 2026-12-30
+
+### Sicherheit
+- **Anonyme Beiträge:** Wer eine leere Notiz mit Namen anlegte und sie erst im anonymen privaten Modus beschrieb, stand mit dem Anlegen weiter im Aktivitätsverlauf. Beschrieb sie jemand anderes, deutete der Eintrag auf die falsche Person. Jetzt steht dort „Anonym“, sobald ein Beitrag anonym wird, bei allen seinen bisherigen Einträgen und in gespeicherten Benachrichtigungen dazu. Die Namen fehlen dann dauerhaft und lassen sich nicht wiederherstellen. Beiträge, die schon vor diesem Update anonym waren, behalten ihre bisherigen Einträge, bis der Verlauf sie nach 90 Tagen löscht.
+
 ## [4.71.4] – 2026-12-30
 
 ### Behoben
