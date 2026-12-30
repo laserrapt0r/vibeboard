@@ -251,6 +251,7 @@ Coller du texte sur plusieurs lignes dans le tableau crée automatiquement une n
 - **Paquets de modèles :** Exportez vos modèles dans un fichier et importez-les dans une autre installation. Les fichiers sont vérifiés comme tout envoi, sans service externe.
 - **Avertissement pour les liens externes :** Sur demande, la destination réelle s’affiche avant l’ouverture d’un site externe ; l’administration peut l’imposer. Désactivé par défaut.
 - **Archiver des tableaux :** Les tableaux archivés sont en lecture seule pour tous et disparaissent des vues habituelles ; ils restent lisibles, exportables et copiables, et le propriétaire peut les restaurer à tout moment.
+- **Nettoyer les tableaux inutilisés :** Sur demande, vibeboard place dans les archives ou à la corbeille les tableaux que personne n’a utilisés depuis longtemps. Les propriétaires et copropriétaires sont prévenus auparavant et peuvent les conserver. Désactivé par défaut.
 - **Mot de passe pour les liens :** Protéger le partage par lien et les liens invités par un mot de passe supplémentaire ; l’administration peut l’exiger pour les nouveaux liens. Le modifier retire l’accès à toutes les personnes entrées par le lien.
 - **Gestion partagée :** Le propriétaire peut autoriser les personnes qui modifient à gérer les participants et définir qui peut copier et exporter le contenu (pas de protection technique contre la copie, car le navigateur reçoit le contenu pour l’afficher).
 - **Copropriétaires :** Plusieurs personnes peuvent être responsables d’un tableau ; seul le propriétaire peut le supprimer, le transférer ou nommer des copropriétaires.
@@ -595,7 +596,7 @@ Sous `/admin`, réservé aux administrateurs :
   créer des équipes et des espaces de travail, autoriser les enregistrements et leur durée maximale, image de la caméra dans les enregistrements (désactivée par défaut), pièces jointes et taille maximale de fichier, audio et vidéo (activés par défaut) et leur taille maximale, messages vocaux dans les commentaires (désactivés par défaut) et leur durée maximale, conservation
   dans la corbeille, webhooks (désactivés par défaut) et si les cibles de webhooks internes sont autorisées, aperçus de liens
   et insertion depuis des adresses web (désactivés par défaut), formes personnelles de personnes et d’équipes (activées par défaut), recherche d’images (désactivée par défaut, nécessite votre propre clé), fichiers de Nextcloud et WebDAV et fonctions d’IA (désactivés par défaut, sous « Intégrations ») et hôtes dont les contenus peuvent être intégrés (aucun par défaut),
-  intégration de tableaux dans d’autres sites (désactivée par défaut), tableaux sur écrans (désactivé par défaut) et conférences (désactivées par défaut)
+  intégration de tableaux dans d’autres sites (désactivée par défaut), tableaux sur écrans (désactivé par défaut), conférences (désactivées par défaut) et la règle de nettoyage des tableaux inutilisés avec aperçu (désactivée par défaut)
 - **Conservation légale :** Placer des tableaux ou des personnes sous conservation, la lever et exporter un tableau pour un contrôle. L’export contient aussi des contenus privés et masqués que l’administration ne voit pas autrement, et figure dans le journal de sécurité. Tout administrateur peut ainsi lire intégralement n’importe quel tableau ; le contrôle repose sur le journal de sécurité. Une fois la conservation levée, les propriétaires peuvent supprimer définitivement le tableau aussitôt : le délai de 7 jours ne retient que le nettoyage automatique
 - **Serveur de messagerie :** Hôte SMTP, port, chiffrement (STARTTLS, SSL/TLS, aucun), connexion, expéditeur,
   vérification du certificat ; e-mail de test également avant l'enregistrement
@@ -816,6 +817,7 @@ Toutes les données se trouvent dans votre propre base de données PostgreSQL :
 | `audit_log` | Journal de sécurité, conservé 12 mois |
 | `settings` | Paramètres de l'instance, y compris l'accès SMTP |
 | `boards`, `board_members`, `board_visits` | Tableaux, partages, tableaux ouverts récemment (pour « depuis votre dernière visite ») |
+| `board_cleanup` | Tableaux marqués pour le nettoyage, depuis quand et quels propriétaires ont été prévenus |
 | `elements` | Un enregistrement par élément de tableau ; les images sont intégrées en taille réduite |
 | `board_versions` | États enregistrés des tableaux |
 | `notifications` | Notifications (mention, réponse, attribution), conservées 90 jours |

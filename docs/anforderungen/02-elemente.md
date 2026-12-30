@@ -138,7 +138,7 @@
     - Rückgängig nimmt nur die eigenen Zelländerungen zurück, nicht die anderer Personen.
   - Geändert in 4.12.0: Strg+C, Strg+X und Strg+V gelten bei ausgewählten Zellen für diese Zellen. Andere Programme erhalten die sichtbaren Werte als Tabellentext; Tabellentext aus Excel lässt sich einfügen; ein einzelner Wert füllt eine größere Auswahl. Innerhalb von vibeboard bleiben Formeln erhalten, und ihre Bezüge wandern mit (mit $ festgehaltene bleiben). Ohne Zellauswahl gilt Kopieren weiter für die ganze Tabelle.
   - Geändert in 4.28.0: Zellen lassen sich verbinden, siehe [REQ-ELEM-031](#req-elem-031-tabellenzellen-verbinden).
-  - Geändert in 4.71.0: Zeilen lassen sich ordnen, filtern und gruppieren, siehe [REQ-ELEM-052](#req-elem-052-tabellenzeilen-ordnen-filtern-und-gruppieren).
+  - Geändert in 4.70.0: Zeilen lassen sich ordnen, filtern und gruppieren, siehe [REQ-ELEM-052](#req-elem-052-tabellenzeilen-ordnen-filtern-und-gruppieren).
   - Geändert in 4.55.5: Hat die Tabelle schon 200 Zeilen oder 50 Spalten, sagt eine Meldung das, statt dass Einfügen und Auswerten nichts tun.
   - Geändert in 4.56.5: Zellen aus Tabellenprogrammen kommen als Text an, auch wenn das Programm ein Bild davon mitliefert. In einer gewählten Zelle gehört jedes getippte Zeichen der Zelle, auch „/“ und „?“.
   - Geändert in 4.56.7: Löscht jemand anderes Zeilen oder Spalten einer Zellauswahl, schrumpft sie auf den Rest. Bleibt nichts übrig, ist auch die Tabelle nicht mehr gewählt, und eine Meldung sagt warum.
@@ -707,7 +707,7 @@
   - Das Ansehen einer Kopie zählt am Original weder als Besuch noch als Nutzung des Links.
 
 ### REQ-ELEM-052 Tabellenzeilen ordnen, filtern und gruppieren
-- **Seit:** 4.71.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Seit:** 4.70.0 · **Priorität:** Soll · **Status:** umgesetzt
 - **Beschreibung:** Zeilen einer Tabelle lassen sich für alle ordnen. Wer nur etwas nachsehen will, filtert, gruppiert und ordnet für sich allein, ohne das Board zu ändern.
 - **Akzeptanzkriterien:**
   - **Für alle ordnen:** Das Spaltenmenü ordnet auf- oder absteigend, „Zeilen ordnen …“ nach bis zu drei Spalten. Das wirkt einmal, später Eingetragenes rückt nicht von selbst nach.

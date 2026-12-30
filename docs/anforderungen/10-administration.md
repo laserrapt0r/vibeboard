@@ -391,3 +391,14 @@
   - Jede Person kann sie ausblenden, das gilt auf allen Geräten. Ändern sich Text, Wichtigkeit oder Knopf, erscheint sie wieder; bei neuem Zeitraum nicht. Wer noch den alten Text vor sich hat, blendet nur diesen aus.
   - Entwürfe sieht nur die Administration. Laufende lassen sich beenden, alle löschen. Die Liste nennt, wie viele Personen sie ausgeblendet haben, aber nicht wer. Beendete über die neuesten 200 Ankündigungen hinaus entfallen.
   - Anlegen, Ändern, Beenden und Löschen stehen im Sicherheitsprotokoll, ohne den Text.
+
+### REQ-ADMIN-034 Regel zum Aufräumen unbenutzter Boards
+- **Seit:** 4.69.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Die Administration legt fest, ob und wann unbenutzte Boards aufgeräumt werden ([REQ-BOARD-037](08-boards-teilen.md)).
+- **Akzeptanzkriterien:**
+  - Standardmäßig aus. Einstellbar sind die Tage ohne Nutzung (30 bis 3650), die Folge (Archiv als Vorgabe, oder Papierkorb), die Tage zwischen Ankündigung und Verschieben (7 bis 60, Vorgabe 14) und der Bereich: alle Boards, ausgewählte Teams oder ausgewählte Vertraulichkeitsstufen. Ohne Auswahl wird die Regel abgelehnt. Werden alle gewählten Teams oder Stufen gelöscht, trifft sie kein Board mehr.
+  - Eine Vorschau zeigt auch vor dem Speichern, welche Boards die Regel heute träfe, und nennt bei Ausnahmen den Grund. Sie nennt Namen und Besitzer der Boards, wie die Liste der Boards in der Administration, aber keine Inhalte.
+  - Vor dem Speichern einer eingeschalteten Regel nennt eine Rückfrage die Zahl der Boards und beim Papierkorb die endgültige Löschung nach dessen Frist.
+  - Jede Änderung der Regel verwirft alle bisherigen Ankündigungen; Meldungen über schon verschobene Boards kommen trotzdem. Die Hinweisfrist beginnt dann neu.
+  - Der Lauf findet einmal am Tag ab 7 Uhr statt und verschiebt höchstens 200 Boards am Tag.
+  - Änderungen der Regel und Abrufe der Vorschau stehen im Sicherheitsprotokoll.

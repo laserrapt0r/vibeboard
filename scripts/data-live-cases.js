@@ -15,7 +15,7 @@ async function dataCases(tools) {
     return Object.assign(await login(new Person(name), `${name}@example.org`), { uid: String(u.id), email: `${name}@example.org` });
   };
   const ctx = { ...tools, make, db: require('../lib/db') };
-  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, rebuilt, assigned, reminded, formerOwners, linkedAccounts, laterAnonymous]) {
+  for (const run of [replays, imports, looseFiles, adminSettings, guestChange, signIn, lastAdmin, removal, heldAdmin, copies, tagsTogether, revokes, longLists, cutLists, manySessions, excerpts, coldBoards, bulkWrites, savedTemplates, manyReviews, leaving, dueDates, rebuilt, assigned, reminded, formerOwners, linkedAccounts, laterAnonymous, ...require('./cleanup-cases')]) {
     try {
       await run(ctx);
     } catch (e) {

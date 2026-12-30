@@ -145,6 +145,7 @@
   - Geändert in 4.55.3: Für die Meldungen in der Glocke lädt der Server keine Boards mehr. Was jemand sehen darf, entscheidet dieselbe Regel wie bei geöffneten Boards.
   - Geändert in 4.56.1: Je „@“ zählt der längste passende Name: „@Anna Müller“ benachrichtigt nicht auch Anna. Bei gleichen Namen gilt die Auswahl; Ausgewählte zählen zuerst, wenn die Grenze der Empfänger greift. Die Zahl an der Glocke lässt auch ältere ungelesene Hinweise weg, deren Element die Person nicht sehen darf.
   - Geändert in 4.68.0: Auch das Eintragen als zuständig ([REQ-PROJ-015](16-projektarbeit.md)) und bald Fälliges ([REQ-PROJ-016](16-projektarbeit.md)) benachrichtigen.
+  - Geändert in 4.69.0: Auch das Aufräumen unbenutzter Boards ([REQ-BOARD-037](08-boards-teilen.md)) benachrichtigt, vorher und danach mit je einer Meldung für alle Boards der Person.
 
 ### REQ-COLLAB-011 Aktivitätsverlauf
 - **Seit:** 3.7.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -227,6 +228,7 @@
   - Geändert in 4.55.3: Je Empfänger läuft ein Aufruf nach dem anderen, insgesamt höchstens acht zugleich. Warten mehr als 200 Aufrufe für einen Empfänger, entfallen weitere; die Meldung in der Glocke bleibt.
   - Geändert in 4.55.4: Texte von Personen wirken in Slack, Mattermost, Rocket.Chat, Teams und Matrix nicht als Auszeichnung: keine Links hinter anderem Text, keine Rundrufe an den Kanal. Lesbar bleiben sie unverändert. Das allgemeine JSON enthält sie wie eingegeben.
   - Geändert in 4.55.5: Aufrufe kommen in der Sprache der empfangenden Person an, bei einem Team in der Sprache der Person, die für den Webhook einsteht. Texte von Personen bleiben, wie sie sind. Testnachricht und Fehlergrund folgen der Sprache der testenden Person.
+  - Geändert in 4.69.0: Eigene Webhooks lassen sich auch für das Aufräumen unbenutzter Boards ([REQ-BOARD-037](08-boards-teilen.md)) abonnieren.
 
 ### REQ-COLLAB-018 Prüfungen
 - **Seit:** 4.4.0 · **Priorität:** Muss · **Status:** umgesetzt
@@ -296,7 +298,7 @@
   - Geändert in 4.67.0: Auch Rückgängig, Wiederholen und der Kartendialog senden Eingabeschritte statt des ganzen Textes, die Beschreibung von Karten eingeschlossen. Ersetzt ein Programm einen Text, behalten formatierte Wörter zwischen den geänderten Stellen ihre Formatierung.
   - Geändert in 4.68.0: Wer Zeilen oder Spalten einfügt oder löscht und dazwischen schnell in Zellen schreibt, sieht den eigenen Text weiterhin, und wiederholte Eingaben zählen auch nach dem Umzug einer Zelle nur einmal. Ändern zwei Personen zugleich Zeilen oder Spalten, trifft jede Änderung die gemeinte Zeile oder Spalte. Fügt jemand mitten in einem Bereich etwas ein, den eine andere Person gerade löscht, bleibt das Neue stehen und der Rest verschwindet. Löschen zwei dieselbe Zeile, fehlt danach nur diese eine.
   - Geändert in 4.68.0: Das gilt auch nach einer Unterbrechung: Offene Änderungen ziehen beim Wiederverbinden an die Stelle ihrer Zeile. Lässt sich nicht mehr sagen, wohin eine Änderung gehört (Tabelle als Ganzes ersetzt oder gelöscht und zurückgeholt, sehr viele Umbauten inzwischen, nach einem Neustart des Servers eine inzwischen geänderte Tabelle), oder passt eine neue Zeile oder Spalte nicht mehr hinein, wird sie nicht übernommen, und ein Hinweis erklärt es. Eine falsche Zelle trifft sie nie.
-  - Geändert in 4.71.0: Dasselbe gilt, wenn jemand Zeilen ordnet ([REQ-ELEM-052](02-elemente.md)). Lehnt der Server einen Umbau ab oder übernimmt er nur einen Teil einer Übertragung, treffen auch die Änderungen danach ihre Zeile.
+  - Geändert in 4.70.0: Dasselbe gilt, wenn jemand Zeilen ordnet ([REQ-ELEM-052](02-elemente.md)). Lehnt der Server einen Umbau ab oder übernimmt er nur einen Teil einer Übertragung, treffen auch die Änderungen danach ihre Zeile.
   - `npm run test:table-together` prüft das mit dem echten Abgleich von Server und Browser in zufälligen Abläufen mit Verzögerungen, verlorenen Antworten und Abbrüchen: Jede Eingabe muss in der Zeile stehen, für die sie gedacht war.
 
 ### REQ-COLLAB-021 Board-Chat

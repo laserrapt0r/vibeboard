@@ -248,6 +248,7 @@ Al pegar texto de varias líneas en el tablero se crea automáticamente una nota
 - **Paquetes de plantillas:** Exporta tus plantillas como archivo e impórtalas en otra instalación. Los archivos se comprueban como cualquier subida, sin ningún servicio externo.
 - **Aviso ante enlaces externos:** Si se desea, se muestra el destino real antes de abrir un sitio externo; la administración puede imponerlo. Desactivado por defecto.
 - **Archivar tableros:** Los tableros archivados son de solo lectura para todos y desaparecen de las vistas normales; se pueden seguir leyendo, exportando y copiando, y el propietario puede recuperarlos en cualquier momento.
+- **Limpiar tableros sin usar:** Si se desea, vibeboard pasa al archivo o a la papelera los tableros que nadie ha usado durante mucho tiempo. Los propietarios y copropietarios reciben antes un aviso y pueden conservarlos. Desactivado por defecto.
 - **Contraseña para enlaces:** Protege el acceso por enlace y los enlaces de invitado con una contraseña adicional; la administración puede exigirla para los enlaces nuevos. Al cambiarla, pierden el acceso quienes entraron por el enlace.
 - **Gestión compartida:** El propietario puede permitir que quienes editan gestionen a los participantes y decidir quién puede copiar y exportar el contenido (no es una protección técnica contra copia, ya que el navegador recibe el contenido para mostrarlo).
 - **Copropietarios:** Varias personas pueden responder de un tablero; solo el propietario puede eliminarlo, transferirlo o nombrar copropietarios.
@@ -592,7 +593,7 @@ En `/admin`, solo para administradores:
   crear equipos y espacios de trabajo, permitir grabaciones y su duración máxima, imagen de la cámara en las grabaciones (desactivada por defecto), archivos adjuntos y tamaño máximo de archivo, audio y vídeo (activados por defecto) y su tamaño máximo, mensajes de voz en comentarios (desactivados por defecto) y su duración máxima, conservación en la
   papelera, webhooks (desactivados por defecto) y si se permiten destinos internos de webhooks, vistas previas de enlaces
   e inserción desde direcciones web (desactivadas por defecto), formas propias de personas y equipos (activadas por defecto), búsqueda de imágenes (desactivada por defecto, requiere una clave propia), archivos de Nextcloud y WebDAV y funciones de IA (ambos desactivados por defecto, en «Integraciones») y hosts cuyo contenido se puede incrustar (ninguno por defecto),
-  inserción de tableros en otros sitios (desactivada por defecto), tableros en pantallas (desactivado por defecto) y conferencias (desactivadas por defecto)
+  inserción de tableros en otros sitios (desactivada por defecto), tableros en pantallas (desactivado por defecto), conferencias (desactivadas por defecto) y la regla de limpieza de tableros sin usar con vista previa (desactivada por defecto)
 - **Conservación legal:** Poner tableros o personas en conservación, levantarla y exportar un tablero para una revisión. La exportación incluye también contenido privado y oculto que la administración no ve de otro modo, y queda en el registro de seguridad. Así, cualquier administrador puede leer por completo cualquier tablero; el control es el registro de seguridad. Tras levantar la conservación, los propietarios pueden eliminar definitivamente el tablero de inmediato: el plazo de 7 días solo frena la limpieza automática
 - **Servidor de correo:** Host SMTP, puerto, cifrado (STARTTLS, SSL/TLS, ninguno), inicio de sesión, remitente,
   comprobación del certificado; correo de prueba también antes de guardar
@@ -813,6 +814,7 @@ Todos los datos están en tu propia base de datos PostgreSQL:
 | `audit_log` | Registro de seguridad, conservado 12 meses |
 | `settings` | Ajustes de la instancia, incluido el acceso SMTP |
 | `boards`, `board_members`, `board_visits` | Tableros, recursos compartidos, tableros abiertos recientemente (para «desde tu última visita») |
+| `board_cleanup` | Tableros marcados para la limpieza, desde cuándo y qué propietarios recibieron el aviso |
 | `elements` | Un registro por elemento del tablero; las imágenes se incrustan reducidas |
 | `board_versions` | Versiones guardadas de los tableros |
 | `notifications` | Notificaciones (mención, respuesta, asignación), conservadas 90 días |

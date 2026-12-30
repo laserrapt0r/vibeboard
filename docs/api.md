@@ -237,7 +237,8 @@ Rely on `code`. The message follows `Accept-Language` and can change. Administra
 ## Archived boards
 
 The board list includes archived boards; they have `"archived": true`. You can read them, but every change is refused with `archived`
-until the owner restores the board in the web interface. `tags`, `description`, `icon`, `status` and `classification` belong to the board and are
+until the owner restores the board in the web interface. The administration can have unused boards archived or moved to the trash automatically;
+reading or changing a board through the API counts as use, listing boards doesn’t. `tags`, `description`, `icon`, `status` and `classification` belong to the board and are
 read-only in the API. `classification` is the name of the confidentiality level or `null`. `status` is `draft`, `review`, `approved`, `done`, `outdated` or `null`; frames have the same field, and there you can change it.
 
 ## Limits

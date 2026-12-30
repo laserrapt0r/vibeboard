@@ -136,6 +136,7 @@
   - Geändert in 4.55.7: Lassen sich die letzten Änderungen gerade nicht speichern, bleibt das Board offen, und eine Meldung sagt es. Sonst fehlten sie nach dem Wiederherstellen.
   - Geändert in 4.56.2: Wer ein Board zurückholt, während abgelaufene Boards gelöscht werden oder ein anderes Fenster es endgültig löscht, behält es. War es schon gelöscht, sagt das eine Meldung.
   - Geändert in 4.56.3: Auch das endgültige Löschen nach Ablauf der Frist und mit dem Konto steht je Board im Sicherheitsprotokoll, mit dem Grund.
+  - Geändert in 4.69.0: Ein Board kann auch durch das Aufräumen unbenutzter Boards in den Papierkorb kommen, wenn die Administration das so einstellt ([REQ-BOARD-037](#req-board-037-unbenutzte-boards-aufräumen)). Die Frist beginnt dann an diesem Tag.
 
 ### REQ-BOARD-010 Einladung an Adressen ohne Konto
 - **Seit:** 4.2.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -233,6 +234,7 @@
   - Ohne Zugriff erfährt niemand, ob ein Board archiviert ist.
   - Papierkorb und Besitzwechsel durch die Administration ändern den Zustand nicht. Versionen und Vorlagen enthalten ihn nicht.
   - Geändert in 4.56.6: Das Archivieren beendet auch Retro, Besprechung, Schätzrunde, Zufallsauswahl und Umfrage; eine Umfrage mit Stimmen kommt vorher in den Verlauf. Läuft auf dem offenen Board der private Modus, nennt die Rückfrage, dass Verdecktes verdeckt bleibt.
+  - Geändert in 4.69.0: Das Aufräumen unbenutzter Boards ([REQ-BOARD-037](#req-board-037-unbenutzte-boards-aufräumen)) kann ein Board archivieren. Zurückholen zählt als Nutzung.
 
 ### REQ-BOARD-017 Kennwort für Links
 - **Seit:** 4.22.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -499,3 +501,17 @@
   - Änderungen an Mitgliedern und Boards sowie das Löschen stehen im Sicherheitsprotokoll, auch wenn sie die Folge eines gelöschten Teams oder Kontos sind.
   - Lässt sich die Übersichtsseite nicht laden, steht das dort, mit einem Knopf für einen neuen Versuch.
   - Geändert in 4.56.5: Eine unbekannte Adresse bleibt beim Hinzufügen stehen, ebenso die gewählte Rolle.
+
+### REQ-BOARD-037 Unbenutzte Boards aufräumen
+- **Seit:** 4.69.0 · **Priorität:** Soll · **Status:** umgesetzt
+- **Beschreibung:** Boards, die lange niemand benutzt hat, kommen nach einer Ankündigung ins Archiv oder in den Papierkorb. Ob und wann, legt die Administration fest ([REQ-ADMIN-034](10-administration.md)). Im Zweifel bleibt ein Board stehen.
+- **Akzeptanzkriterien:**
+  - Als Nutzung zählen Öffnen (auch über einen Link, als Gast und über die öffentliche Schnittstelle), ein durchgehend offenes Board, jede Änderung, „Behalten“ und das Zurückholen aus Archiv oder Papierkorb. Öffnet jemand eine Retro, zählt das auch für ihre Vorgängerin, deren offene Maßnahmen dort stehen. Gespeichert wird nur der Zeitpunkt, höchstens stündlich, nicht die Person. Für Boards aus der Zeit vor 4.69.0 beginnt die Zählung mit dem Update.
+  - **Ankündigung:** Besitzer und Mitbesitzer erhalten eine gesammelte Meldung in der Glocke, einen Webhook-Aufruf und, wenn eingerichtet und nicht abgeschaltet, eine E-Mail. Ohne Ankündigung wird kein Board verschoben. Die Hinweisfrist zählt nur Tage, an denen der Server lief.
+  - Die Übersicht zeigt angekündigte Boards unter „Unbenutzte Boards“, mit letzter Nutzung und dem frühesten Tag. Kein Board wird früher verschoben, als dort oder in der E-Mail steht. Beim Papierkorb steht dabei, nach wie vielen Tagen dort endgültig gelöscht wird. „Behalten“ geht einzeln und für alle; der Link in der E-Mail öffnet nur die Liste.
+  - Wer das Board in der Frist benutzt oder behält, beendet die Ankündigung. Dann beginnt alles von vorn, und die Meldung in der Glocke nennt es nicht mehr. Das gilt auch, wenn niemand mehr Besitzer ist, der die Ankündigung bekam.
+  - **Es bleibt stehen,** was unter Aufbewahrung steht ([REQ-ADMIN-030](10-administration.md)), gerade geöffnet ist, eingebettet ist, auf einem Display läuft, einen gültigen Gast- oder Vorlagenlink hat, einen synchronisierten Bereich für ein anderes Board liefert oder keinen aktiven Besitzer mit bestätigter Adresse hat.
+  - In den Papierkorb kommt ein Board nur, wenn der Hauptbesitzer ein aktives, bestätigtes Konto hat und die Ankündigung nachweislich selbst bekam: Der Mailserver hat seine E-Mail angenommen, oder er hat die Liste geöffnet. Nur er kann es dort zurückholen. Sonst kommt es ins Archiv, das auch Mitbesitzer auflösen.
+  - Nach dem Verschieben nennt eine zweite Meldung die Boards und führt ins Archiv oder in den Papierkorb. Mitbesitzer erfahren beim Papierkorb stattdessen, dass nur der Besitzer es zurückholen kann. Bricht der Server nach dem Verschieben ab, holt der nächste Lauf die Meldung nach, auch bei inzwischen geänderter Regel. Ist das Board bis dahin zurückgeholt oder endgültig gelöscht, entfällt sie. Beide Meldungen nennen nur Boards, die der Person noch gehören.
+  - Personen ohne Besitzrechte sehen die Liste nicht und erhalten keine Meldung. Behalten dürfen nur Besitzer, Mitbesitzer und die Administration; das prüft der Server.
+  - Ankündigen, Behalten und Verschieben stehen im Sicherheitsprotokoll.

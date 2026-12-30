@@ -664,6 +664,17 @@ const SEEDS = {
     await c.query(`INSERT INTO due_told VALUES (953, 'b1', 'e1', '2027-01-01')`);
     await c.query('DELETE FROM users WHERE id = 953');
     if ((await c.query('SELECT 1 FROM due_told')).rows.length) throw new Error('Vermerke zu Erinnerungen überleben das Konto');
+    // Ein lange unverändertes Board für den nächsten Schritt
+    await c.query(`INSERT INTO boards (id, name, owner_id, updated_at) VALUES ('alt54', 'Alt', 1, now() - interval '900 days')`);
+  },
+  54: async (c) => {
+    // Ein Altboard gilt nicht sofort als unbenutzt, sein Änderungsdatum bleibt
+    const { rows: [b] } = await c.query(`SELECT used_at > now() - interval '1 hour' AS fresh, updated_at < now() - interval '800 days' AS old FROM boards WHERE id = 'alt54'`);
+    if (!b.fresh || !b.old) throw new Error(`Letzte Nutzung bestehender Boards: ${JSON.stringify(b)}`);
+    for (const kind of ['board_unused', 'board_tidied', 'due_soon']) await c.query(`INSERT INTO notifications (user_id, kind, details) VALUES (1, $1, '{"boards": ["alt54"]}')`, [kind]);
+    await c.query(`INSERT INTO board_cleanup (board_id, last_day, moved_to, moved_at) VALUES ('alt54', '2027-01-01', 'trash', now())`);
+    await c.query(`DELETE FROM boards WHERE id = 'alt54'`);
+    if ((await c.query('SELECT 1 FROM board_cleanup')).rows.length) throw new Error('Ankündigung zum Aufräumen überlebt das Board');
   },
 };
 

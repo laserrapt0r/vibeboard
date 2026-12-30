@@ -1471,6 +1471,7 @@ function showUpdateBanner(version) {
 // Benachrichtigung öffnen: im selben Board ohne Neuladen zum Kommentar springen
 export function openNotification(n) {
   bell.markRead({ ids: [n.id] });
+  if (bell.openCleanup(n)) return;
   if (n.teamId) return bell.openTeamInvite();
   if (n.workspace) return n.workspace.boardId === app.boardId && !n.workspace.member ? app.emit('openShare') : bell.openWorkspaceNotice(n);
   if (n.kind === 'access_request' && n.boardId) {
