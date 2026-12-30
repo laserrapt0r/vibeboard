@@ -3258,6 +3258,15 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(play(two('', 'Bea', '', ''), two('', 'Bea', '', 'Bea'), two('A1', 'Bea', '', 'Bea'), two('A1', '', '', 'Bea')), '', 'gemeldet wird die neue, noch leere');
     assert.deepStrictEqual(as.pending.get('bx|9').items.get('t').get('nbea').add.map((x) => x.row), [2], 'gemeint ist die zweite');
     assert.strictEqual(play(two('', 'Bea', '', ''), two('', 'Bea', '', 'Bea'), wide(['', '', '', ''], ['', 'Bea', '', ''], ['', 'Bea', '', '']), wide(['', '', '', ''], ['', 'Bea', '', ''], ['Neu', 'Bea', '', ''])), 'Neu', 'darüber kam eine Zeile dazu');
+    // In einem Paket kommt darüber eine Zeile dazu und Bea in eine andere: Die Zeilen von vorher zählen danach im neuen Stand
+    const rows = (...list) => wide(...list.map(([title, p]) => [title, p, '', '']));
+    for (const [old, title] of [['Alt', 'Neu1'], ['', '']]) {
+      const start = rows([old, 'Bea'], ['C', '']), more = (name, who) => rows([name, who], [old, 'Bea'], ['C', 'Bea']);
+      assert.strictEqual(play(start, more('', ''), more(title, ''), more(title, 'Bea')).split(',').sort().join(), [title, 'C'].sort().join(), `beide neuen Zeilen: „${title}“`);
+    }
+    // Die alte Zeile geleert und neu vergeben: eine neue Aufgabe, auch solange sie noch keinen Namen hat
+    const reused = [rows(['Alt', 'Bea'], ['C', '']), rows(['Alt', 'Bea'], ['C', 'Bea']), rows(['Alt', ''], ['C', 'Bea']), rows(['', ''], ['C', 'Bea'])];
+    for (const title of ['Neu', '']) assert.strictEqual(play(...reused, rows([title, ''], ['C', 'Bea']), rows([title, 'Bea'], ['C', 'Bea'])).split(',').sort().join(), [title, 'C'].sort().join(), `alte Zeile neu vergeben: „${title}“`);
     clear();
     // Alte Zeile ausgetragen und mit Rückgängig zurück, während die Meldung zur neuen noch aussteht
     news(old('Bea', '', 'neu'), old('Bea', 'Bea', 'neu'));
