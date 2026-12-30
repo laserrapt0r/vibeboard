@@ -365,11 +365,43 @@ async function cleanupReport(ctx) {
     check((await t.state(both)) === 'archive' && (await names(p)) === 'Aufr halb' && !(await names(co)) && (await t.noticed(both)), 'Aufräumen: Vermerk weg, bevor alle es wissen');
     check((await db.query(`SELECT 1 FROM audit_log WHERE event = 'cleanup_moved' AND details->>'board' = $1`, [both])).rows.length === 1, 'Aufräumen: nach einem Abbruch fehlt das Protokoll');
     notify.cleanupNote = real.note;
+    // Zurückgeholt oder von Hand anders verschoben: Die Meldung nennt es nicht mehr. Wieder von Hand im Archiv: auch nicht, das war nicht das Aufräumen.
+    await p.json('DELETE', `/api/boards/${both}/archive`);
+    check(!(await names(p)), `Aufräumen: Meldung nach dem Zurückholen → ${await names(p)}`);
+    await p.json('POST', `/api/boards/${both}/archive`);
+    check(!(await names(p)), `Aufräumen: Meldung nach dem Archivieren von Hand → ${await names(p)}`);
+    await db.query(`UPDATE boards SET archived_at = c.moved_at FROM board_cleanup c WHERE c.board_id = boards.id AND boards.id = $1`, [both]);
+    check((await names(p)) === 'Aufr halb', 'Aufräumen: Gegenprobe, liegt noch dort');
     // Selbst eine abgeschaltete Regel lässt die Meldung nicht verfallen
     await t.put(OFF);
     await t.run(++n);
     await t.run(++n);
     check((await names(p)) === 'Aufr halb' && (await names(co)) === 'Aufr halb' && !(await t.noticed(both)), `Aufräumen: nachgeholte Meldung → ${await names(p)} / ${await names(co)}`);
+
+    // Der Server endet zwischen Glocke und E-Mail: Der nächste Lauf verschickt sie, einmal. Ist das Board bis dahin zurückgeholt, nicht mehr.
+    {
+      const [late, gone] = [await t.old(p, 'Aufr Brief'), await t.old(co, 'Aufr Brief weg')], owed = notify.owedMails, got = (who) => t.letters.filter((m) => String(m.user.id) === who.uid && m.kind === 'board_tidied');
+      await t.add(late, heir, 'owner');
+      await t.put({ days: 180 });
+      await t.run(++n);
+      await due();
+      t.letters.length = 0;
+      let asked = 0; // zu Beginn des Laufs und noch einmal nach den Meldungen
+      notify.owedMails = async () => {
+        if (asked++) throw new Error('Probe: Ende vor der E-Mail');
+        return owed();
+      };
+      await t.run(++n).catch(() => {});
+      notify.owedMails = owed;
+      check((await names(p)).includes('Aufr Brief') && !t.letters.length, 'Aufräumen: Ende vor der E-Mail, Vorbereitung');
+      await co.json('DELETE', `/api/boards/${gone}/archive`);
+      await t.put(OFF);
+      await t.run(++n);
+      check(got(p).length === 1 && got(p)[0].boards.map((b) => b.name).join() === 'Aufr Brief' && got(p)[0].own && got(heir).length === 1 && !got(co).length, `Aufräumen: nachgeholte E-Mail → ${JSON.stringify(t.letters.map((m) => [m.user.id, m.boards.map((b) => b.name)]))}`);
+      await t.run(++n);
+      check(got(p).length === 1 && got(heir).length === 1, 'Aufräumen: E-Mail doppelt');
+      await db.query('DELETE FROM boards WHERE id = ANY($1::text[])', [[late, gone]]);
+    }
 
     // Zwischen Verschieben und Meldung: zurückgeholt, endgültig gelöscht, neuer Besitzer, von Hand wieder verschoben
     const [back, erased, passed, again] = [await t.old(p, 'Aufr zurück'), await t.old(p, 'Aufr gelöscht'), await t.old(p, 'Aufr vererbt'), await t.old(p, 'Aufr nochmal')];
@@ -581,7 +613,9 @@ async function cleanupLetter({ check }) {
     // Danach: Nur der Besitzer findet es im Papierkorb
     await notify.cleanupMail({ user, kind: 'board_tidied', to: 'trash', own: true, boards: [list[0]] });
     await notify.cleanupMail({ user, kind: 'board_tidied', to: 'trash', own: false, boards: [list[3]] });
-    const [, his, other] = sent;
+    await notify.cleanupMail({ user: { ...user, locale: 'en' }, kind: 'board_tidied', to: 'trash', own: false, boards: [{ name: 'Board 3', owner: 'Anna' }, { name: 'Board 4', owner: null }] });
+    const [, his, other, named] = sent;
+    check(named[3][1].raw === '“Board 3” (owner: Anna)' && named[3][2].raw === '„Board 4“' && named[3].includes('Im Papierkorb werden sie nach 30 Tagen endgültig gelöscht.'), `Aufräumen: Besitzer und Frist → ${JSON.stringify(named)}`);
     check(his[3].at(-1).startsWith('Aus dem Papierkorb kannst du sie 30 Tage') && his[4].url.endsWith('/#papierkorb') && !other[4] && other[3].at(-1).startsWith('Nur der Besitzer kann sie') && !other[3].some((x) => String(x).includes('kannst du')), `Aufräumen: E-Mail an Mitbesitzer → ${JSON.stringify(other).slice(0, 400)}`);
   } finally {
     Object.assign(mail, { send: real.send });

@@ -174,6 +174,24 @@ const net = (p, rule = null) => p.evaluate((rule) => {
   await op(A, { op: 'discussion', action: 'stop' }, { op: 'retro', action: 'stop' }, { op: 'timer', timer: null });
   await until(B, 'Retro beendet', (c) => !c.app.session.retro?.active && !c.app.session.discussion);
 
+  console.log('=== Tabelle gelöscht, während die beendete Eingabe noch unterwegs ist');
+  await core(A, (c) => c.addElements([c.makeElement('table', 0, 0, { id: 'fort', x: 2000, y: 900, w: 300, h: 100, rows: 2, cols: 1, cells: [['Kopf'], ['']] })], { select: false }));
+  await until(B, 'Tabelle da', (c) => c.getEl('fort')?.cells?.[1]?.[0] === '');
+  await B.bringToFront();
+  await net(B, { part: '/ops', method: 'POST', delay: 4000 });
+  const lost = 'Dieser Satz in der Zelle ist lang genug, dass ihn niemand gern noch einmal schreibt.';
+  await core(B, (c) => c.startEdit('fort', { cell: [1, 0] }));
+  await B.keyboard.sendCharacter(lost);
+  await core(B, (c) => c.finishEdit());
+  ok(await core(B, (c) => !c.app.editing && !document.querySelector('.lost-text')), 'Der Editor ist zu');
+  await op(A, { op: 'delete', id: 'fort' });
+  await until(B, 'Der Text steht zum Kopieren da', (c, lost) => !c.getEl('fort') && document.querySelector('.lost-text')?.value === lost, lost);
+  await net(B);
+  await B.evaluate(() => document.querySelector('.lost-text')?.closest('.modal').querySelector('.modal-head button').click());
+  await until(B, 'Rückfrage', () => document.querySelectorAll('.modal-back').length === 2);
+  await B.evaluate(() => [...[...document.querySelectorAll('.modal-back')].pop().querySelectorAll('button')].find((x) => x.textContent === 'Schließen').click());
+  await until(B, 'geschlossen', () => !document.querySelector('.modal-back'));
+
   console.log('=== Erzwungenes Neuladen: Angefangenes bleibt kopierbar');
   await op(A, { op: 'comment', action: 'add', id: 'k1', x: 300, y: 400, text: 'Was meinst du?' });
   await until(B, 'Kommentar da', (c) => c.getEl('k1')?.thread?.length === 1);

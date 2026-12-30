@@ -647,6 +647,16 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     again.three.res.push = (msg) => raw.push(msg);
     send(again.b, again.three, { op: 'tsync', id: 'noch', field: 'text', base: start });
     assert.ok(raw.length && !JSON.stringify(raw).includes('Zwischentext'), 'der Tippverlauf bleibt verborgen');
+    // Aufdecken und im selben Paket in eine Zelle tippen: Die Bestätigung steht im Strom, andere sehen nur den Endstand
+    {
+      const t = make(), cells = [['alt', 'x']], entry = (c, i, opId) => ({ op: 'ttext', id: 'tab', cell: [0, c], ops: [{ p: 0, i }], base: t.b.opSeq, opId });
+      t.b.elements.set('tab', { id: 'tab', type: 'table', x: 0, y: 0, w: 100, h: 50, z: 1, rows: 1, cols: 2, cells, priv: '2', privName: 'P2' });
+      send(t.b, t.two, { op: 'reveal', ids: ['tab'] }, entry(0, 'Neu ', 'z1'), entry(1, 'y', 'z2'));
+      const of = (p) => p.res.got.filter((o) => (o.op === 'upsert' ? o.el.id : o.id) === 'tab');
+      assert.deepStrictEqual(t.b.elements.get('tab').cells, [['Neu alt', 'yx']]);
+      assert.deepStrictEqual(of(t.two).flatMap((o) => (o.edits || []).map((e) => e.opId)), ['z1', 'z2'], 'Bestätigung der eigenen Eingaben');
+      assert.ok(of(t.three).length === 1 && of(t.three)[0].el.cells[0][0] === 'Neu alt' && !of(t.three)[0].edits, `andere: ${JSON.stringify(of(t.three))}`);
+    }
     const locked = make({ moderation: { active: true, facilitators: ['1'], editLock: true } });
     send(locked.b, locked.two, { op: 'reveal', ids: ['meins'] });
     assert.strictEqual(locked.b.elements.get('meins').priv, '2', 'nicht während einer Bearbeitungssperre');
@@ -1280,6 +1290,44 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       assert.ok(!u.opens(u.anna) && !u.attach(u.anna), 'Karte mit Vermerk verborgen');
       send(u.b, u.own, { op: 'patch', id: 'k', set: field });
       assert.ok(u.has('k'), 'die Moderation holt den Anhang zurück');
+      // Wieder aufgedeckt gilt der Vermerk von vorher: Rückgängig holt den Anhang zurück. War die Datei inzwischen in etwas Verborgenem, nicht.
+      const undo = (t) => {
+        send(t.b, t.anna, { op: 'patch', id: 'k', set: field });
+        return t.has('k');
+      };
+      const w = make();
+      w.loosen(w.anna);
+      w.hide();
+      w.hide(false);
+      assert.ok(w.opens(w.anna) && !w.opens(w.karl) && undo(w), 'verborgen und wieder aufgedeckt');
+      const vault = (t) => send(t.b, t.own, { op: 'upsert', el: frame('zwei', 1000, { w: 400, h: 300, concealed: true }) }, { op: 'upsert', el: card('tresor', { x: 1100, y: 100 }) });
+      const secret = card('geheim', { x: 100, y: 100, ...field }), away = card('geheim', { x: 2000, ...field }), all = [key];
+      const between = {
+        'liegt noch in etwas Verborgenem': (t) => (t.hide(), send(t.b, t.own, { op: 'upsert', el: frame('zwei', 1000, { w: 400, h: 300, concealed: true }) }, { op: 'upsert', el: { ...secret, x: 1100 } }), t.hide(false)),
+        'hing verborgen an einer anderen Karte': (t) => (t.hide(), send(t.b, t.own, { op: 'upsert', el: secret }), send(t.b, t.own, { op: 'patch', id: 'geheim', set: {}, unset: all }), t.hide(false)),
+        'zugleich mit einer anderen Karte verborgen': (t) => (send(t.b, t.own, { op: 'upsert', el: away }), send(t.b, t.own, { op: 'patch', id: 'geheim', set: { x: 100, y: 100 } }, { op: 'patch', id: 'bereich', set: { concealed: true } }), send(t.b, t.own, { op: 'patch', id: 'geheim', set: {}, unset: all }), t.hide(false)),
+        'verborgen angehängt und gelöst': (t) => (t.hide(), send(t.b, t.own, { op: 'patch', id: 'k', set: field }), t.loosen(t.own), t.hide(false)),
+        // Hier ist die Karte selbst nie verborgen, oder das Verborgene lag schon da
+        'hing an etwas längst Verborgenem': (t) => (vault(t), t.hide(), send(t.b, t.own, { op: 'patch', id: 'tresor', set: field }), t.hide(false), send(t.b, t.own, { op: 'patch', id: 'tresor', set: {}, unset: all })),
+        'hing an etwas längst Verborgenem, die Karte war nie verborgen': (t) => (vault(t), send(t.b, t.own, { op: 'patch', id: 'tresor', set: field }), send(t.b, t.own, { op: 'patch', id: 'tresor', set: {}, unset: all })),
+        'in einem Paket an Verborgenes und wieder ab': (t) => (vault(t), send(t.b, t.own, { op: 'upsert', el: card('tresor', { x: 1100, y: 100, ...field }) }, { op: 'upsert', el: card('tresor', { x: 1100, y: 100 }) })),
+        'verborgen angelegt und im selben Paket gelöst': (t) => (vault(t), send(t.b, t.own, { op: 'upsert', el: { ...secret, x: 1100 } }, { op: 'upsert', el: card('geheim', { x: 1100, y: 100 }) })),
+        'verborgen angelegt und im selben Paket gelöscht': (t) => (vault(t), send(t.b, t.own, { op: 'upsert', el: { ...secret, x: 1100 } }, { op: 'delete', id: 'geheim' })),
+        'aus dem Papierkorb zurück und im selben Paket gelöst': (t) => (vault(t), send(t.b, t.own, { op: 'upsert', el: { ...secret, x: 1100 } }), send(t.b, t.own, { op: 'delete', id: 'geheim' }), send(t.b, t.anna, { op: 'patch', id: 'k', set: field }), t.loosen(t.anna), send(t.b, t.own, { op: 'upsert', el: { ...secret, x: 1100 } }, { op: 'upsert', el: card('geheim', { x: 1100, y: 100 }) })),
+        'verborgen gelöscht und zurück': (t) => (t.hide(), send(t.b, t.own, { op: 'delete', id: 'k' }), send(t.b, t.own, { op: 'upsert', el: card('k') }), t.hide(false)),
+      };
+      for (const [how, go] of Object.entries(between)) {
+        const t = make();
+        t.loosen(t.anna);
+        go(t);
+        assert.ok(t.b.elements.has('k') && !t.opens(t.anna) && !undo(t), how);
+      }
+      const z = make(card('offen', { x: 2000 }));
+      z.loosen(z.anna);
+      vault(z);
+      send(z.b, z.own, { op: 'patch', id: 'offen', set: field }, { op: 'patch', id: 'tresor', set: { title: 'x' } });
+      send(z.b, z.own, { op: 'patch', id: 'offen', set: {}, unset: all });
+      assert.ok(z.opens(z.anna) && undo(z), 'Gegenprobe: an etwas Offenem gilt der Vermerk weiter');
       // Verbergen und lösen in einem Paket
       const v = make();
       send(v.b, v.own, { op: 'patch', id: 'bereich', set: { concealed: true } }, { op: 'patch', id: 'k', set: {}, unset: [key] });
@@ -3196,6 +3244,30 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     news(old('Bea', 'Bea', ''), old('', 'Bea', ''));
     assert.strictEqual(news(old('', 'Bea', ''), old('', 'Bea', 'Neue Aufgabe')), 'Neue Aufgabe', 'Austragen der alten Zeile lässt den wartenden Hinweis stehen');
     clear();
+    // Zwei leere Zeilen: Die alte wird benannt, die neue ausgetragen. Und umgekehrt: Der Hinweis zur neuen bleibt.
+    const play = (...names) => {
+      clear();
+      let last;
+      for (let i = 1; i < names.length; i++) last = news(names[i - 1], names[i]);
+      return last;
+    };
+    const two = (a, p, b, q) => wide([a, p, '', ''], [b, q, '', '']);
+    assert.strictEqual(play(two('', 'Bea', '', ''), two('', 'Bea', '', 'Bea'), two('A1', 'Bea', '', 'Bea'), two('A1', 'Bea', '', '')), '', 'die alte Zeile heißt jetzt anders');
+    assert.strictEqual(play(two('', '', '', 'Bea'), two('', 'Bea', '', 'Bea'), two('', 'Bea', 'A1', 'Bea'), two('', '', 'A1', 'Bea')), '', 'ebenso, wenn die neue oben steht');
+    assert.strictEqual(play(two('', 'Bea', 'x', ''), two('', 'Bea', 'x', 'Bea'), two('', '', 'x', 'Bea'), two('', 'Bea', 'x', 'Bea')), 'x', 'aus der alten leeren Zeile aus- und wieder eingetragen');
+    assert.strictEqual(play(two('', 'Bea', '', ''), two('', 'Bea', '', 'Bea'), two('A1', 'Bea', '', 'Bea'), two('A1', '', '', 'Bea')), '', 'gemeldet wird die neue, noch leere');
+    assert.deepStrictEqual(as.pending.get('bx|9').items.get('t').get('nbea').add.map((x) => x.row), [2], 'gemeint ist die zweite');
+    assert.strictEqual(play(two('', 'Bea', '', ''), two('', 'Bea', '', 'Bea'), wide(['', '', '', ''], ['', 'Bea', '', ''], ['', 'Bea', '', '']), wide(['', '', '', ''], ['', 'Bea', '', ''], ['Neu', 'Bea', '', ''])), 'Neu', 'darüber kam eine Zeile dazu');
+    // In einem Paket kommt darüber eine Zeile dazu und Bea in eine andere: Die Zeilen von vorher zählen danach im neuen Stand
+    const rows = (...list) => wide(...list.map(([title, p]) => [title, p, '', '']));
+    for (const [old, title] of [['Alt', 'Neu1'], ['', '']]) {
+      const start = rows([old, 'Bea'], ['C', '']), more = (name, who) => rows([name, who], [old, 'Bea'], ['C', 'Bea']);
+      assert.strictEqual(play(start, more('', ''), more(title, ''), more(title, 'Bea')).split(',').sort().join(), [title, 'C'].sort().join(), `beide neuen Zeilen: „${title}“`);
+    }
+    // Die alte Zeile geleert und neu vergeben: eine neue Aufgabe, auch solange sie noch keinen Namen hat
+    const reused = [rows(['Alt', 'Bea'], ['C', '']), rows(['Alt', 'Bea'], ['C', 'Bea']), rows(['Alt', ''], ['C', 'Bea']), rows(['', ''], ['C', 'Bea'])];
+    for (const title of ['Neu', '']) assert.strictEqual(play(...reused, rows([title, ''], ['C', 'Bea']), rows([title, 'Bea'], ['C', 'Bea'])).split(',').sort().join(), [title, 'C'].sort().join(), `alte Zeile neu vergeben: „${title}“`);
+    clear();
     // Alte Zeile ausgetragen und mit Rückgängig zurück, während die Meldung zur neuen noch aussteht
     news(old('Bea', '', 'neu'), old('Bea', 'Bea', 'neu'));
     news(old('Bea', 'Bea', 'neu'), old('', 'Bea', 'neu'));
@@ -3215,6 +3287,24 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       news(old('Bea', 'Bea', ''), left);
       assert.strictEqual(news(left, done), 'alt', 'gleichnamige neue Zeile');
     }
+    clear();
+    // Neue Zeile eingetragen, benannt und wieder ausgetragen: Eine andere Änderung in der alten Zeile ist kein Anlass mehr
+    const back2 = [old('Bea', '', ''), old('Bea', 'Bea', ''), old('Bea', 'Bea', 'Neu'), old('Bea', '', 'Neu'), wide(['alt', 'Bea', 'erledigt', ''], ['Neu', '', '', ''])];
+    for (const names of [back2, [back2[0], back2[1], old('Bea', 'Bea', 'N'), ...back2.slice(2)]]) {
+      clear();
+      let last;
+      for (let i = 1; i < names.length; i++) last = news(names[i - 1], names[i]);
+      assert.strictEqual(last, '', 'wieder ausgetragen: kein Hinweis zur alten Zeile');
+    }
+    // Umbenannt und dann die andere, alte Zeile ausgetragen: Der Hinweis zur neuen bleibt
+    clear();
+    news(old('Bea', '', ''), old('Bea', 'Bea', ''));
+    news(old('Bea', 'Bea', ''), old('Bea', 'Bea', 'Neu'));
+    assert.strictEqual(news(old('Bea', 'Bea', 'Neu'), old('', 'Bea', 'Neu')), 'Neu', 'alte Zeile ausgetragen');
+    // Beide Zeilen vertauscht: weiter genau die neue
+    clear();
+    news(old('Bea', '', 'neu'), old('Bea', 'Bea', 'neu'));
+    assert.strictEqual(news(old('Bea', 'Bea', 'neu'), wide(['neu', 'Bea', '', ''], ['alt', 'Bea', '', ''])), 'neu', 'umsortiert, während der Hinweis aussteht');
     clear();
     // Viele Personen in langen Zeilen: Der Inhalt einer Zeile wird je Stand nur einmal gerechnet
     const crowd = (n) => ({ ...t, rows: 200, cols: 50, header: false, colDefs: [null, null, null, null, ...Array(46).fill({ t: 'person' })], cells: Array.from({ length: 200 }, (_, r) => [...Array.from({ length: 4 }, (_, c) => `${r}-${c}`.padEnd(9900, 'x')), ...Array.from({ length: 46 }, (_, c) => `P${n}-${c}`)]) });

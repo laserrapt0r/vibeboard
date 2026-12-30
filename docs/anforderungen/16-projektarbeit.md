@@ -208,6 +208,7 @@
   - Ein Name ohne ausgewählte Person zählt nur, wenn ihn genau eine Person des Boards trägt.
   - Nur wer das Board öffnen und das Element sehen darf, wird benachrichtigt. Private und verborgene Elemente, anonyme Beiträge, der Inkognito-Modus und Einträge von Gästen melden nichts. Wird das Element gelöscht oder verborgen, entfällt die Meldung.
   - Höchstens 200 Meldungen je eintragender Person und Stunde.
+  - Geändert in 4.71.6: Wird eine neue Zeile benannt und die Person dort vor dem Senden wieder ausgetragen, kommt auch dann kein Hinweis, wenn sich zugleich in einer älteren Zeile der Person etwas anderes ändert.
 
 ### REQ-PROJ-016 Erinnerung vor Fälligkeit
 - **Seit:** 4.68.0 · **Priorität:** Soll · **Status:** umgesetzt
@@ -231,6 +232,7 @@
   - Aus Bildern entfernt der Server Begleitdaten wie Aufnahmeort und Gerät, danach prüft er sie auf Schadsoftware. Bilder aus mehr als 100 000 Abschnitten lehnt er ab. JPEG-Fotos dreht der Browser vorher aufrecht und verkleinert sie auf höchstens 4096 Bildpunkte je Seite.
   - Eine Büroklammer auf der Karte nennt die Anzahl. Auf schmalen Karten weicht ihr zuerst das Datum, dann weichen die Personen. Ein Klick darauf oder das Kontextmenü (Rechtsklick, Umschalt+F10) öffnet die Liste mit Name, Größe und Zeitpunkt, auch für Betrachter und Gäste. Text, Bilder, PDF, Ton und Video zeigt der Browser direkt. Herunterladen lässt sich, was die Kopierregel des Boards erlaubt. Mit dem Finger öffnet ein Tipp die Liste, Ziehen verschiebt die Karte, langes Drücken zeigt das Menü. Alles geht auch mit der Tastatur.
   - Hängen mehrere Personen gleichzeitig Dateien an dieselbe Karte, bleibt jede erhalten. Rückgängig holt einen entfernten Anhang zurück.
+  - Geändert in 4.71.6: Rückgängig holt ihn auch zurück, wenn die Karte zwischendurch in einem verborgenen Bereich lag und wieder zu sehen ist. War die Datei dort an etwas Verborgenem, bleibt es der Moderation vorbehalten.
   - Name, Typ, Größe und Zeitpunkt setzt der Server aus der gespeicherten Datei. Die Dateiliste nennt niemanden, wenn die Datei an einem anonymen Beitrag hängt oder nirgends mehr liegt, außer der eigenen Person. Anhängen lässt sich nur, was die Person sehen darf; Unerlaubtes entfällt einzeln, der Rest der Änderung gilt.
   - Eine Datei öffnet, wer eine Karte oder Kachel mit ihr sieht. Private Karten und verborgene Bereiche geben weder die Datei noch ihren Namen preis. Wird eine Datei verborgen oder verborgen gelöscht, endet auch der Zugriff, den jemand noch vom Entfernen oder aus einem alten Stand hatte. Im privaten Modus wird eine leere Karte durch einen Anhang privat. Einbettungen und Displays zeigen keine Anhänge, die öffentliche Schnittstelle nennt Name, Typ und Größe ohne Abrufadresse.
   - Duplikate, Versionskopien und Kopien über einen Vorlagenlink bekommen eigene Dateien. Vorlagen, JSON-Dateien und in andere Boards eingefügte Karten enthalten keine; beim Einfügen, beim Export und beim Umwandeln der Karte sagt vibeboard das.

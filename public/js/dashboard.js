@@ -397,7 +397,7 @@ function setView(v) {
   }
   selection.ids.clear();
   if (v.kind !== 'unused') savePref('dashView', v); // nur vorübergehend da
-  history.replaceState(null, '', address(v));
+  history.replaceState({ view }, '', address(v));
   render();
   scrollTo({ top: 0 });
   if (v.kind === 'unused') refreshUnused();
@@ -1170,7 +1170,7 @@ function renderBanner(text) {
 
 document.getElementById('dash-search').addEventListener('input', () => {
   // Statt der Ansicht stehen die Treffer da. Ohne ihre Adresse führt ein erneuter Aufruf wieder zu ihr
-  history.replaceState(null, '', searchValue() && !BOARD_VIEWS.has(view.kind) ? '/' : address(view));
+  history.replaceState({ view }, '', searchValue() && !BOARD_VIEWS.has(view.kind) ? '/' : address(view));
   render();
   searchContents();
 });
@@ -1207,6 +1207,8 @@ document.getElementById('dash-admin').innerHTML = ICONS.settings;
 document.getElementById('dash-dark').innerHTML = ICONS.moon;
 document.getElementById('dash-dark').addEventListener('click', (e) => menu(e.currentTarget, schemeItems(me), { placement: 'bottom' }));
 document.getElementById('dash-all-templates').addEventListener('click', openAllTemplates);
+// Jede Ansicht steht auch am Eintrag im Verlauf des Browsers: „Zurück“ von einem Verweis (#unbenutzt, #archiv) führt so wieder zu ihr
+history.replaceState({ view }, '', location.href);
 window.addEventListener('hashchange', () => {
   const kind = LINKED[location.hash], invited = location.hash === '#einladungen';
   if (kind) {
@@ -1218,6 +1220,7 @@ window.addEventListener('hashchange', () => {
     if (kind === 'archive') load(true);
   }
   if (linkedWorkspace()) setView({ kind: 'workspace', id: linkedWorkspace() });
+  if (!location.hash && history.state?.view) setView(history.state.view);
   if (invited) loadInvitations();
 });
 
@@ -1230,7 +1233,7 @@ const CONFIRMED = {
 };
 const confirmResult = new URLSearchParams(location.search).get('confirm');
 if (confirmResult !== null) {
-  history.replaceState(null, '', location.pathname + location.hash);
+  history.replaceState(history.state, '', location.pathname + location.hash);
   if (Object.hasOwn(CONFIRMED, confirmResult)) toast(CONFIRMED[confirmResult], 9000);
 }
 

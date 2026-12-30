@@ -141,6 +141,22 @@ const drag = (p, title, row, col) => core(p, (c, title, row, col) => {
     await until(A, 'Zurücksetzen zeigt wieder alle', () => document.querySelectorAll('.kanban-title').length === 5);
     ok(await core(A, () => !Object.entries(localStorage).some(([k, v]) => /^vibeboard\.(kanban|timeline|matrix|cards|filter)/i.test(k) && /Kim|Alex|bericht/i.test(v))), 'Filter werden nicht gespeichert');
 
+    // Kartendialog über der Ansicht, die sich darunter neu aufbaut: Beim Schließen geht der Fokus zurück in die Ansicht, nicht auf das Board dahinter
+    await core(A, () => {
+      const edit = [...document.querySelectorAll('.kanban-card')].find((x) => x.querySelector('.kanban-title').textContent === 'Bericht').querySelector('.kanban-meta .btn:last-child');
+      window.oldEdit = edit;
+      edit.focus();
+      edit.click();
+    });
+    await until(A, 'Kartendialog über der Ansicht', () => document.querySelectorAll('.modal-back').length === 2);
+    await core(B, (c) => c.act(() => c.updateEl('k3', { points: '1' })));
+    await until(A, 'Ansicht neu aufgebaut', (c) => c.getEl('k3').points === '1' && !window.oldEdit.isConnected);
+    await A.keyboard.press('Escape');
+    await until(A, 'nur noch die Ansicht offen', () => document.querySelectorAll('.modal-back').length === 1);
+    ok(await core(A, () => !!document.querySelector('.modal-back').contains(document.activeElement)), 'Fokus in der Ansicht', await core(A, () => document.activeElement.id || document.activeElement.className || document.activeElement.tagName));
+    await core(B, (c) => c.act(() => c.updateEl('k3', { points: '' })));
+    await until(A, 'Punkte wieder weg', (c) => !c.getEl('k3').points);
+
     // Zeitleiste mit Gruppen
     await click(A, '#view-tab-timeline');
     await fill(A, '[data-focus="by:timelineBy"]', 'person');
