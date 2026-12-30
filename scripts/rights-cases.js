@@ -383,6 +383,72 @@ async function inMemory({ board, person, send, card, frame }) {
     }
   }
 
+  /* ---- Privater Modus: Beim Anlegen zählt, was an dieser Stelle des Pakets gilt. Beide Transporte, mit einem zweiten Fenster der Person. ---- */
+  {
+    const activity = require('../lib/activity'), { record } = activity, S = 'GEHEIM', at = { x: 20, y: 20, w: 60, h: 40, z: 2, author: 'erfunden' };
+    const mode = (anonymous) => ({ op: 'privateMode', active: true, anonymous }), offen = mode(false), anonym = mode(true), ende = { op: 'privateMode', active: false };
+    const running = (anonymous, byId = '2') => ({ active: true, by: `P${byId}`, byId, startedAt: 1, anonymous }), step = { op: 'retro', action: 'start', steps: ['collect'], opts: { anonymous: true } };
+    const lead = { active: true, by: 'P1', byId: '1', startedAt: 1, facilitators: ['1'], editLock: false, reserveTools: true };
+    const copy = (x) => JSON.parse(JSON.stringify(x));
+    const live = (c) => {
+      const got = [];
+      c.res = { got, write: (line) => (String(line).startsWith('data: ') && got.push(JSON.parse(String(line).slice(6))), true), writableLength: 0, once() {}, on() {}, end() {} };
+      return c;
+    };
+    const poll = (c) => ((c.res.push = (msg) => c.res.got.push(copy(msg))), c);
+    const kinds = { Notiz: { type: 'sticky', text: S }, Karte: { type: 'card', title: S, desc: '' }, Tabelle: { type: 'table', rows: 1, cols: 1, cells: [[S]] } };
+    for (const [kind, content] of Object.entries(kinds)) {
+      const el = { id: 'k', ...at, ...content }, neu = { op: 'upsert', el }, weg = { op: 'delete', id: 'k' };
+      const tippen = { op: 'ttext', id: 'k', field: content.title ? 'title' : 'text', opId: 't1', ops: [{ p: 0, i: S }] };
+      const leer = { ...el, author: 'P2', ...(content.cells ? { cells: [['']] } : content.title ? { title: '' } : { text: '' }) };
+      // want: 'offen' (für alle mit Namen), 'privat', 'anonym' (privat ohne Namen), 'gezeigt' (aufgedeckt ohne Namen)
+      const cases = [
+        ['Start', [offen, neu], 'privat'], ['anonymer Start', [anonym, neu], 'anonym'], ['Start mit der Retro', [step, neu], 'anonym'],
+        ['anonym, dann mit Namen', [anonym, offen, neu], 'privat'], ['mit Namen, dann anonym', [offen, anonym, neu], 'anonym'],
+        ['angelegt, dann anonym', [offen, neu, anonym], 'anonym'], ['anonym angelegt, dann mit Namen', [anonym, neu, offen], 'anonym'],
+        ['läuft, wird anonym', [anonym, neu], 'anonym', { pm: running(false) }], ['läuft anonym, wird offen', [offen, neu], 'privat', { pm: running(true) }],
+        ['Ende', [ende, neu], 'offen', { pm: running(false) }], ['anonymes Ende', [ende, neu], 'offen', { pm: running(true) }],
+        ['Start, Ende', [offen, neu, ende], 'offen'], ['anonymer Start, Ende', [anonym, neu, ende], 'gezeigt'], ['läuft, angelegt, Ende', [neu, ende], 'offen', { pm: running(false) }],
+        ['Start, Ende, angelegt', [anonym, ende, neu], 'offen'], ['Start, Ende, Start', [offen, ende, anonym, neu], 'anonym'], ['vor dem Start angelegt', [neu, offen], 'offen'],
+        ['Start abgelehnt', [anonym, neu], 'offen', { moderation: lead }], ['Umstellen abgelehnt', [anonym, neu], 'privat', { pm: running(false, '1') }], ['Ende abgelehnt', [ende, neu], 'privat', { pm: running(false, '1') }],
+        ['Gelöschtes zurückgeholt', [weg, offen, neu], 'offen', { before: { ...el, author: 'P2' } }], ['Privates gelöscht, nach dem Ende zurück', [weg, ende, neu], 'offen', { pm: running(false), before: { ...el, author: 'P2', priv: '2', privName: 'P2' } }],
+        ...(content.cells ? [] : [['Leeres beschrieben', [offen, neu], 'privat', { before: leer }], ['Leeres nach dem Ende beschrieben', [ende, neu], 'offen', { pm: running(false), before: leer }],
+          // So bündelt der Browser: Tippen beginnt nach dem Start kein neues Paket
+          ['Start, in Leeres getippt', [offen, tippen], 'privat', { before: leer }], ['anonymer Start, in Leeres getippt', [anonym, tippen], 'anonym', { before: leer }],
+          ['Ende, in Leeres getippt', [ende, tippen], 'offen', { pm: running(false), before: leer }], ['Start, getippt, Ende', [offen, tippen, ende], 'offen', { before: leer }]]),
+      ];
+      for (const [how, ops, want, { pm, moderation, before } = {}] of cases) {
+        const what = `${kind}, ${how}`, b = board(before ? [before] : [], { ...(pm ? { privateMode: pm } : {}), ...(moderation ? { moderation } : {}) });
+        const second = live(person(b, 2, 'editor')), own = poll(person(b, 2, 'editor')), owner = poll(person(b, 1, 'owner')), ed = live(person(b, 3, 'editor')), viewer = poll(person(b, 4, 'viewer')), log = [];
+        second.user = { ...second.user, clientId: 'c2-zweites' };
+        boards.rooms.get(b.id).set('c2-zweites', second);
+        activity.record = (id, actor, art, e) => e && !e.priv && log.push([actor.name, art, e.id]);
+        const reply = copy(send(b, own, ...ops.map((o) => (o === tippen ? { ...o, base: b.opSeq } : o))));
+        activity.record = record;
+        const now = b.elements.get('k'), hidden = want === 'privat' || want === 'anonym', nameless = want === 'anonym' || want === 'gezeigt';
+        assert.deepStrictEqual([now.priv, now.privName, !!now.anon, now.author], [hidden ? '2' : undefined, hidden ? (nameless ? '' : 'P2') : undefined, nameless, nameless ? undefined : 'P2'], `${what}: ${JSON.stringify(now)}`);
+        const last = (c, id = 'k') => c.res.got.flatMap((m) => m.ops || []).filter((o) => o.el?.id === id).at(-1)?.el;
+        const said = (c) => JSON.stringify(c.res.got.map((m) => ({ ...m, ops: (m.ops || []).filter((o) => o.el?.id === 'k' || o.id === 'k') })));
+        for (const c of [owner, ed, viewer]) {
+          assert.strictEqual(JSON.stringify(c.res.got).includes(S), !hidden, `${what}: ${c.user.name} erhält ${said(c)}`);
+          if (nameless) assert.ok(!/P2|erfunden|author|"by"/.test(said(c)), `${what}: ${c.user.name} erfährt den Namen ${said(c)}`);
+          assert.ok(last(c) && (hidden ? last(c).hidden : JSON.stringify(last(c)).includes(S) && !last(c).priv), `${what}: ${c.user.name} sieht ${said(c)}`);
+        }
+        // Die Person selbst: im zweiten Fenster ganz, im sendenden über das Kennzeichen der Antwort
+        assert.ok(JSON.stringify(last(second)).includes(S) && last(second).priv === now.priv && !!last(second).anon === nameless, `${what}: zweites Fenster ${said(second)}`);
+        const mark = (reply.marks || []).filter((m) => m.id === 'k');
+        assert.deepStrictEqual(mark, hidden ? [{ id: 'k', priv: '2', privName: now.privName, anon: nameless }] : nameless ? [{ id: 'k', anon: true }] : [], `${what}: Kennzeichen ${JSON.stringify(reply.marks)}`);
+        if (hidden || nameless) assert.ok(!log.some(([, art, id]) => id === 'k' && art !== 'deleted'), `${what}: Verlauf ${JSON.stringify(log)}`);
+        else if (!['Start, Ende', 'läuft, angelegt, Ende', 'Start, getippt, Ende'].includes(how)) assert.ok(log.some(([name, art, id]) => name === 'P2' && id === 'k' && art !== 'deleted'), `${what}: Verlauf ${JSON.stringify(log)}`);
+        // Danach endet der Modus: Alle sehen den Beitrag, ohne Namen bleibt er ohne
+        for (const c of [owner, ed, viewer]) c.res.got.length = 0;
+        send(b, owner, ende);
+        assert.ok(![...b.elements.values()].some((e) => e.priv), `${what}: nach dem Ende`);
+        if (hidden) for (const c of [owner, ed, viewer]) assert.ok(JSON.stringify(last(c)).includes(S) && !last(c).priv && (last(c).author === undefined) === nameless, `${what}: aufgedeckt, ${c.user.name} ${said(c)}`);
+      }
+    }
+  }
+
   /* ---- Zurückgeholt durch die Moderation, auch lange danach: Prüfungen und Sprechernotizen gelten wieder ---- */
   {
     const sealed = new Set(), run = async (sql, args = []) => {
@@ -1297,6 +1363,23 @@ async function live({ BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PN
     await send(owner, lead, { op: 'moderation', active: false }, { op: 'privateMode', action: 'start', active: true });
     check((await thumb(editor)) === 409, 'Vorschaubild während des privaten Modus');
     await send(owner, lead, { op: 'privateMode', active: false });
+
+    // Privater Modus und Beitrag in einem Paket: Es gilt der Modus an dieser Stelle, auch über die Schnittstellen und im Verlauf
+    {
+      const hush = `${mark}-privat`, start = { op: 'privateMode', active: true, anonymous: true }, end = { op: 'privateMode', active: false };
+      const [e1, v1] = [await pollClient(editor, url), await pollClient(viewer, url)], seen = async (p) => (await pollClient(p, url)).hello.board.elements;
+      const done = await send(editor, e1, start, note('still', 3000, hush));
+      check(done.marks?.some((m) => m.id === 'still' && m.priv && m.anon && !m.privName), `Start und Beitrag: Kennzeichen ${JSON.stringify(done.marks)}`);
+      const got = [await v1.next(), JSON.stringify(await seen(viewer)), JSON.stringify(await seen(owner)), (await viewer.call('GET', `${url}/activity`)).text];
+      check(got.every((t) => !t.includes(hush)) && (await seen(viewer)).still?.hidden && !(await seen(viewer)).still.privName, 'Start und Beitrag: andere sehen Inhalt oder Namen');
+      check((await seen(editor)).still.text === hush, 'Start und Beitrag: Die Person sieht ihren Beitrag nicht mehr');
+      check(!(await db.one("SELECT 1 FROM board_activity WHERE board_id = $1 AND element_id = 'still'", [id])), 'Start und Beitrag: im Verlauf');
+      const last = await send(editor, e1, end, note('danach', 3300, `${hush}-offen`));
+      const open = await seen(viewer);
+      check(!last.marks && open.still.text === hush && !open.still.author && open.still.anon && open.danach.text === `${hush}-offen` && !open.danach.priv && !open.danach.anon, `Ende und Beitrag: ${JSON.stringify([last.marks, open.still, open.danach])}`);
+      check((await seen(owner)).danach.text, 'Ende und Beitrag: für den Besitzer verdeckt');
+      await send(editor, e1, { op: 'delete', id: 'still' }, { op: 'delete', id: 'danach' });
+    }
 
     // Ticket einer Karte
     const c2 = await pollClient(editor, url);

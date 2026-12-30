@@ -203,6 +203,11 @@ async function cardFiles(tools) {
     const names = async (p) => { const l = await list(p); return [before, only, plain].map((f) => l[f.id]); };
     check(JSON.stringify(await names(viewer)) === JSON.stringify([null, null, mine]), `Anonyme Datei: nie gesehen, ${JSON.stringify(await names(viewer))}`);
     check((await names(editor)).every((x) => x === mine), 'Anonyme Datei: Hochladende sehen ihren Namen');
+    // Start, Beitrag und Ende in einem Paket: Hochgeladen war die Datei noch mit Namen
+    const quick = await store(editor, 'in-einem.pdf', '%PDF-1.4 in einem');
+    check((await list(editor))[quick.id] === mine, 'Anonyme Datei: in einem Paket, Gegenprobe');
+    await send(editor, d2, { op: 'privateMode', active: true, anonymous: true }, card('in-einem', 9000, quick), { op: 'privateMode', active: false });
+    check((await state(viewer))['in-einem']?.anon && (await list(viewer))[quick.id] === null, `Anonyme Datei: in einem Paket, ${JSON.stringify((await list(viewer))[quick.id])}`);
   }
 
   /* ---- Kontingent ---- */
