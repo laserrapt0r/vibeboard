@@ -139,6 +139,7 @@ BSI IT-Grundschutz.
   - Geändert in 4.28.1: Dateien, Vorschaubilder, Kommentarbilder und Tonspuren darf der Browser zwischenspeichern, fragt aber jedes Mal nach. Nach Abmelden oder Entzug der Rechte liefert er nichts mehr daraus.
   - Geändert in 4.47.0: Ton und Video liefert `…/files/:fid/media` in Teilbereichen (HTTP Range) von höchstens 2 MB, Sprachnachrichten `…/comment-voice/:iid`. Rechte und Sichtbarkeit gelten für jede Anfrage neu, der Typ stammt aus einer festen Liste. Im Speicher des Servers liegt je Anfrage höchstens ein Stück von 128 KB. Je Person laufen höchstens zwölf Auslieferungen zugleich, auf dem Server 200; weitere warten bis zu 35 s. Damit wenige Personen nicht alle Plätze halten, sind es ab 100 laufenden Auslieferungen höchstens drei je Person, für die Gäste eines Boards zusammen immer höchstens 50, und ein freier Platz geht an die Person mit den wenigsten laufenden. Dateien aus älteren Versionen, die gepackt in der Datenbank liegen, legt sie beim ersten Herunterladen ungepackt ab.
   - Geändert in 4.55.1: Während der Auslieferung prüft der Server die Rechte regelmäßig neu und bricht sie nach einem Entzug ab.
+  - Geändert in 4.71.0: `…/files/:fid/view` liefert auch PNG, JPEG, GIF und WebP, mit dem vom Server erkannten Typ, weiterhin als `attachment` mit `sandbox`. Über Zugriff auf Anhänge einer Karte ([REQ-PROJ-017](16-projektarbeit.md)) entscheidet, ob die Person die Karte sieht.
 
 ### REQ-SEC-014 Automatische Prüfung der Zugriffsrechte
 - **Seit:** 4.5.0 · **Priorität:** Muss · **Status:** umgesetzt

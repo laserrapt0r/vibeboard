@@ -1265,3 +1265,17 @@ export const ICONS = {
 
 // Ton- und Videodateien, die ein Board annimmt. Gleiche Liste in lib/files.js (MEDIA).
 export const MEDIA_ACCEPT = ',.mp4,.webm,.mov,.mp3,.m4a,.ogg,.wav';
+
+// Dokumente und, nur an Karten, Bilder. Gleiche Listen in lib/files.js (TYPES, IMAGES)
+export const FILE_ACCEPT = '.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.txt,.md,.csv,.json';
+export const PICTURE_ACCEPT = ',.png,.jpg,.jpeg,.gif,.webp';
+export const attachable = (name, media) => (FILE_ACCEPT + PICTURE_ACCEPT + (media ? MEDIA_ACCEPT : '')).split(',').some((x) => name.toLowerCase().endsWith(x));
+
+// Dateien an einer Karte: je Datei ein Feld af_<Kennung> mit den Angaben des Servers. Gleicher Wert in lib/sanitize.js.
+export const MAX_CARD_FILES = 20;
+export function attachmentsOf(el) {
+  if (el?.type !== 'card') return [];
+  return Object.entries(el).filter(([k, v]) => /^af_[A-Za-z0-9_-]{8,32}$/.test(k) && v && typeof v === 'object')
+    .map(([k, v]) => ({ fileId: k.slice(3), name: String(v.name || ''), mime: String(v.mime || ''), size: Number(v.size) || 0, at: Number(v.at) || 0 })).sort((a, b) => a.at - b.at || (a.fileId < b.fileId ? -1 : 1));
+}
+export const withoutAttachments = (el) => (el?.type === 'card' ? Object.fromEntries(Object.entries(el).filter(([k]) => !k.startsWith('af_'))) : el);

@@ -11,7 +11,7 @@ const base = () => `/api/boards/${encodeURIComponent(app.boardId)}/comment-image
 export const canAttach = () => app.canComment && (!app.guest || app.features?.guestCommentImages === true);
 export const imageFiles = (list) => [...(list || [])].filter((f) => f.type.startsWith('image/'));
 
-const load = (file) => new Promise((resolve, reject) => {
+export const load = (file) => new Promise((resolve, reject) => {
   const url = URL.createObjectURL(file);
   const img = new Image();
   const done = (fn, v) => {
@@ -22,7 +22,7 @@ const load = (file) => new Promise((resolve, reject) => {
   img.onerror = () => done(reject, new Error(T('Bild konnte nicht gelesen werden')));
   img.src = url;
 });
-const encode = (canvas, type) => new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(T('Bild konnte nicht gelesen werden')))), type, 0.85));
+export const encode = (canvas, type) => new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(T('Bild konnte nicht gelesen werden')))), type, 0.85));
 
 // Neu kodieren verkleinert große Fotos und entfernt Angaben wie den Aufnahmeort. GIFs verlören dabei ihre Bewegung und bleiben, wie sie sind.
 async function prepare(file) {

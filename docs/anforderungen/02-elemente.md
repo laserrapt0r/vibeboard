@@ -277,6 +277,7 @@
   - Geändert in 4.56.5: Wer die Seite verlässt, während etwas hochgeladen wird, wird vorher gefragt. Eine Datei, die neben der Fläche abgelegt wird, ersetzt die Seite nicht mehr.
   - Geändert in 4.56.7: Kommen von mehreren Dateien einige nicht an, nennt eine Meldung am Ende alle mit Grund und bietet einen neuen Versuch an. Endet die Sitzung während des Hochladens, geht es nach der Anmeldung mit derselben Datei weiter.
   - Geändert in 4.56.8: Wird das Bearbeiten gesperrt, während eine Datei hochgeladen oder in Seiten zerlegt wird, sagt das eine Meldung. Die Datei bleibt gespeichert und lässt sich über „Erneut versuchen“ ablegen, ohne sie noch einmal hochzuladen.
+  - Geändert in 4.71.0: Dateien lassen sich auch an Karten hängen, dort zusätzlich Bilder, siehe [REQ-PROJ-017](16-projektarbeit.md). Als Verweis, der eine Datei vor dem Entfernen bewahrt, zählen auch Karten.
 
 ### REQ-ELEM-018 Diagramme aus Tabellen
 - **Seit:** 4.4.0 · **Priorität:** Soll · **Status:** umgesetzt

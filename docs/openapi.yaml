@@ -520,6 +520,18 @@ components:
               type: object
               description: "Values of the board's custom fields by field id. Numbers such as `12.5`, dates as `YYYY-MM-DD`, choices as listed. When changing, only the named fields change; `null` removes a value."
               additionalProperties: { type: [string, number, "null"], maxLength: 500 }
+            attachments:
+              type: array
+              readOnly: true
+              maxItems: 20
+              description: Files attached to the card, oldest first. Only present if there are any. The files themselves are only available in the browser.
+              items:
+                type: object
+                required: [name, mime, size]
+                properties:
+                  name: { type: string }
+                  mime: { type: string }
+                  size: { type: integer, description: Bytes }
     Code:
       allOf:
         - $ref: "#/components/schemas/Box"

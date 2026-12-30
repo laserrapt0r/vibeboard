@@ -21,6 +21,7 @@ import './retro.js';
 import './polls.js';
 import './files.js';
 import './attachments.js';
+import './card-files.js';
 import './images.js';
 import './link-cards.js';
 import './reviews.js';

@@ -7,6 +7,7 @@ import { app, getEl, act, updateEl, rerenderAll, collectForCopy, freeLooseEnds, 
 import { signIcon, popover, closePop, showSidePanel, toggleSidePanel, currentSidePanel, renderSidePanel, tableViewItem } from './ui.js';
 import { REACTIONS, REACT_TYPES, cardTags } from './render.js';
 import { bringDocs } from './doc-copy.js';
+import { cardFilesItem } from './card-files.js';
 import { showGaps } from './json-file.js';
 
 /* ================================================================== */
@@ -25,7 +26,7 @@ function reactPicker(anchor, el, item = null) {
       closePop();
     },
   }, r)));
-  popover(anchor, item ? [row, h('button', { class: 'menu-item', onclick: () => {
+  return popover(anchor, item ? [row, h('button', { class: 'menu-item', onclick: () => {
     closePop();
     item.onClick();
   } }, h('span', { class: 'mi-icon', html: ICONS[item.icon] }), h('span', { class: 'mi-label' }, item.label))] : row);
@@ -36,7 +37,8 @@ app.on('reactMenu', (el, e) => {
   // Unsichtbarer Anker an der Mausposition
   const a = h('span', { style: { position: 'fixed', left: e.clientX + 'px', top: e.clientY + 'px', width: '1px', height: '1px' } });
   document.body.append(a);
-  reactPicker(a, el, el.type === 'table' ? tableViewItem(el) : null);
+  const pop = reactPicker(a, el, el.type === 'table' ? tableViewItem(el) : cardFilesItem(el));
+  if (!e.isTrusted) pop.querySelector('button').focus(); // mit der Tastatur geöffnet
   setTimeout(() => a.remove(), 0);
 });
 

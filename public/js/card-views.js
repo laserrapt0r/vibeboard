@@ -1,7 +1,7 @@
 // Kanban, Zeitleiste und Matrix: andere Ansichten derselben Karten. Jede Änderung landet direkt am Element auf dem Board und geht denselben
 // Weg wie jede andere, die Rechte prüft der Server. Gezählt und gefiltert wird nur, was dieser Browser ohnehin sieht. Gerechnet wird in card-groups.js.
 import { T, LOCALE } from './i18n.js';
-import { h, loadPref, savePref, modal, toast, readableOn, throttle, debounce, columnName, SVGNS } from './util.js';
+import { h, loadPref, savePref, modal, toast, readableOn, throttle, debounce, columnName, SVGNS, attachmentsOf } from './util.js';
 import { app, getEl, act, updateEl, bounds, fitTo, setSelection, isLocked, boardColumns, cardToColumn, addBoardColumn, addCardToColumn, cardBlockers } from './core.js';
 import { cardFields } from './card-fields.js';
 import { cardValues } from './render.js';
@@ -90,6 +90,7 @@ function cardNode(c, spots, ctx) {
       cardValues(c).filter((v) => v.field.show && !spots.some((s) => s.dim.id === v.field.id)).map((v) => h('span', { class: 'muted small' }, `${v.field.name}: ${v.text}`)),
       c.due ? h('span', { class: 'muted small' }, new Date(c.due + 'T00:00').toLocaleDateString(LOCALE)) : null,
       h('span', { class: 'spacer' }),
+      attachmentsOf(c).length ? h('button', { class: 'btn small', 'data-focus': c.id + ':files', 'aria-label': attachmentsOf(c).length === 1 ? T('1 Anhang ansehen') : T`${attachmentsOf(c).length} Anhänge ansehen`, onclick: () => app.emit('openCardFiles', c.id) }, `📎 ${attachmentsOf(c).length}`) : null,
       readOnly(c) ? null : h('button', { class: 'btn small', onclick: () => app.emit('editCard', c.id) }, T('Bearbeiten'))),
     spots.map(pick));
   card.addEventListener('dragstart', (e) => {

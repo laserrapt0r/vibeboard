@@ -144,6 +144,7 @@ const REASONS = {
   breakoutLead: T('Die Gruppenarbeit steuert, wer sie gestartet hat.'),
   concealed: T('Dieser Bereich ist verborgen. Nur der Besitzer oder die Moderation kann hier etwas ändern.'),
   cardField: T('Ein Wert wurde nicht übernommen: Er passt nicht mehr zum Kartenfeld. Alles andere ist gespeichert.'),
+  cardFiles: T('Eine Karte fasst höchstens 20 Dateien. Was darüber hinausgeht, wurde nicht angehängt.'),
   cardDate: T('Das Datum wurde nicht übernommen. Möglich sind Tage von 1900 bis 2199.'),
   editLock: T('Die Moderation hat das Bearbeiten gerade gesperrt.'),
   modLock: T('Dieses Element hat die Moderation für Teilnehmende gesperrt.'),

@@ -2020,7 +2020,10 @@ body.board-archived #moderation-banner, body.board-archived #private-banner { di
 .outline-tools { flex-wrap: wrap; }
 .outline-tools input { flex: 1 1 130px; min-width: 0; }
 .outline-tools select { flex: 1 1 110px; min-width: 0; }
-#world .flip-btn, #world [data-scale] { cursor: pointer !important; }
+#world .flip-btn, #world .card-files, #world [data-scale] { cursor: pointer !important; }
+#world .card-files:hover rect { fill: #e7f5ff; }
+.card-attachments { display: flex; flex-direction: column; gap: 6px; border-radius: 8px; }
+.card-attachments.dropping { outline: 3px dashed var(--accent); outline-offset: 4px; }
 #world .flip-btn:hover circle { fill: #4262ff; }
 #world [data-scale]:hover rect { stroke: #4262ff; stroke-width: 2; }
 .card-side { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }

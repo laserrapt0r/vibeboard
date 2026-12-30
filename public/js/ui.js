@@ -2,7 +2,7 @@
 import { T, LANG, LOCALE, guestName } from './i18n.js';
 import { applyBrand,
   h, append, ICONS, esc, toast, modal, promptDialog, confirmDialog, STICKY_COLORS, PALETTE, USER_COLORS, unionRect, colorName, colorSign,
-  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks, dialogTexts, copyText, copyViaField, composing } from './util.js';
+  initials, relTime, loadPref, savePref, rectsIntersect, throttle, uid, api, contrastText, readableOn, MAX_ALT, messageLabel, fontOf, boardBackground, FILE_ACCEPT, MEDIA_ACCEPT, limitField, tellMax, textBeforeImage, idleHooks, dialogTexts, copyText, copyViaField, composing, attachmentsOf } from './util.js';
 import { fieldForm } from './card-fields.js';
 import { cardValues, shownCells, sortForRender, SHAPES, renderSvgDocument, elBounds, safeLink, linkName, PRIORITIES, cardTags, ARROW_HEADS, headType, waypointsOf, cellStyle,
   headingLevel, REACTIONS, ROTATABLE, rotOf, centerOfBox, alphaOf, FADING, MIN_OPACITY, sectionedText, ROUNDABLE, renderOrder, cornerRadius, rectOf, assigneesOf, assigneeFields, MAX_ASSIGNEES, scaleState } from './render.js';
@@ -54,6 +54,7 @@ import { download, safeName, imageName, svgString, pngDataUrl, pngBlob, printFra
 import { noteFormat } from './convert.js';
 import { editNotes, mayReadNotes } from './speaker-notes.js';
 import { gapsOf, showGaps, sourceOf } from './json-file.js';
+import { cardFiles } from './card-files.js';
 import { IMAGE_ACCEPT, isImageFile } from './image-read.js';
 
 /* ================================================================== */
@@ -106,15 +107,15 @@ const PEN_COLORS = ['#1a1a1a', '#e03131', '#f08c00', '#2f9e44', '#1971c2', '#704
 const HL_COLORS = ['#f5d128', '#93d275', '#6cd8fa', '#ffcee0', '#ff9d48', '#c9b2e8'];
 
 // Bilder werden Bild-Elemente, Dokumente (PDF, Office, Text) Dateianhänge
-const FILE_ACCEPT = IMAGE_ACCEPT + ',.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.txt,.md,.csv,.json';
-const fileInput = h('input', { type: 'file', accept: FILE_ACCEPT, multiple: true, style: { display: 'none' } });
+const UPLOAD_ACCEPT = IMAGE_ACCEPT + ',' + FILE_ACCEPT;
+const fileInput = h('input', { type: 'file', accept: UPLOAD_ACCEPT, multiple: true, style: { display: 'none' } });
 document.body.append(fileInput);
 // Aus dem Kontextmenü landet die Datei an der Klickstelle, sonst in der Mitte der Ansicht
 let uploadAt = null;
 const filesAllowed = () => app.features?.files !== false;
 const pickFile = (at = null) => {
   // Ohne Dateianhänge bietet der Dialog nur Bilder an
-  fileInput.accept = filesAllowed() ? FILE_ACCEPT + (app.features?.media ? MEDIA_ACCEPT : '') : IMAGE_ACCEPT;
+  fileInput.accept = filesAllowed() ? UPLOAD_ACCEPT + (app.features?.media ? MEDIA_ACCEPT : '') : IMAGE_ACCEPT;
   uploadAt = at;
   fileInput.click();
 };
@@ -1277,7 +1278,7 @@ app.on('editCard', (id) => {
     blockerPick.disabled = !free.length;
   };
   showBlockers();
-  const own = fieldForm(el);
+  const own = fieldForm(el), attached = cardFiles(id);
   const names = [...new Set([app.user.name, ...[...app.peers.values()].map((p) => p.name), ...[...app.els.values()].filter((e) => e.type === 'card').flatMap((e) => assigneesOf(e).map((p) => p.name))].filter(Boolean))];
   const sw = swatchGrid(PALETTE.slice(6), color, (c) => {
     color = c;
@@ -1346,6 +1347,7 @@ app.on('editCard', (id) => {
   h('div', { class: 'form-row' }, h('label', {}, T('Schlüssel / Ticket'), key), h('label', {}, T('Story Points'), points)),
   h('label', {}, T('Labels (durch Komma getrennt)'), tags),
   own.box,
+  attached.box,
   h('div', { class: 'blocker-field' }, h('div', { class: 'label' }, T('Blockiert durch')), blockerChips, blockerPick),
   h('datalist', { id: 'assignee-list' }, names.map((n) => h('option', { value: n }))),
   h('datalist', { id: 'status-list' }, choices.map((n) => h('option', { value: n }))),
@@ -1371,6 +1373,7 @@ app.on('editCard', (id) => {
     onClose: () => {
       app.off('busy', showOthers);
       app.off('render', gone);
+      attached.stop();
       clearBusy('card');
     },
   });
@@ -2759,9 +2762,9 @@ async function importFile(file) {
     if (count) fitTo(selectionBounds(), { maxZ: 1 });
     toast(count === 1 ? T('1 Element importiert') : T`${count} Elemente importiert`);
     // Ob ein Anhang auf diesem Board liegt und die Person ihn verwenden darf, entscheidet der Server. Erst danach steht fest, was fehlt.
-    const files = made.filter((e) => e.type === 'file' && e.fileId).map((e) => e.id);
-    for (let i = 0; files.length && i < 100 && (app.sync.pending || app.sync.sending.length); i++) await new Promise((r) => setTimeout(r, 100));
-    gaps.files = files.filter((id) => getEl(id) && !getEl(id).fileId).length;
+    const filesOn = () => gapsOf(made.map((e) => getEl(e.id)).filter(Boolean)).files, files = filesOn();
+    for (let i = 0; files && i < 100 && (app.sync.pending || app.sync.sending.length); i++) await new Promise((r) => setTimeout(r, 100));
+    gaps.files = files - filesOn();
     await showGaps(T('Import abgeschlossen'), T('Das wurde nicht übernommen:'), gaps);
   } catch {
     toast(T('Datei konnte nicht importiert werden'));
@@ -3039,7 +3042,8 @@ export const describeEl = (el, max = 120) => {
   // Bilder: Die Beschreibung ist ihr Inhalt. Fehlt sie, sagt die Liste das, damit sie sich nachtragen lässt.
   const alt = el.type === 'image' || el.type === 'file' ? (el.alt || '').slice(0, 200) : '';
   const name = el.type === 'image' && !alt ? T('Bild ohne Beschreibung') : elementLabel(el);
-  const parts = [text, alt].filter(Boolean).join(' – ');
+  const files = attachmentsOf(el).length;
+  const parts = [text, alt, files ? (files === 1 ? T('1 Anhang') : T`${files} Anhänge`) : ''].filter(Boolean).join(' – ');
   return `${name}${parts ? `: ${parts}` : ''}`;
 };
 
@@ -3404,7 +3408,7 @@ stage.addEventListener('contextmenu', (e) => {
   // Griffe gehören zum Gewählten
   const grip = !g && e.target.closest?.('[data-handle], [data-qc]');
   const el = g ? getEl(g.dataset.id) : grip ? selectedEls()[0] : null;
-  // Betrachter: Reaktionen auf Elemente, bei Tabellen dazu die Ansicht
+  // Betrachter: Reaktionen auf Elemente, bei Tabellen dazu die Ansicht, bei Karten die Anhänge
   if (app.viewOnly) {
     if (el && !el.hidden) app.emit('reactMenu', el, e);
     return;
