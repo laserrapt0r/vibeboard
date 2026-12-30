@@ -2697,16 +2697,19 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     assert.strictEqual(news(old('Bea', 'Bea', 'Neue Aufgabe'), other), 'Neue Aufgabe', 'nicht die alte, nur geänderte Zeile');
     assert.strictEqual(news(other, { ...other, cols: 5, colDefs: [null, ...other.colDefs], cells: other.cells.map((row) => ['', ...row]) }), 'Neue Aufgabe', 'auch mit einer Spalte mehr');
     clear();
-    news(old('Bea', '', ''), old('Bea', 'Bea', ''));
-    news(old('Bea', 'Bea', ''), old('Bea', 'Bea', 'Neue Aufgabe'));
-    news(old('Bea', 'Bea', 'Neue Aufgabe'), old('Bea', '', 'Neue Aufgabe'));
-    assert.strictEqual(news(old('Bea', '', 'Neue Aufgabe'), wide(['alt', 'Bea', 'erledigt', ''], ['Neue Aufgabe', '', '', ''])), '', 'wieder ausgetragen: kein Hinweis zur alten Zeile');
+    // Umgehängt auf eine Zeile, die danach wie die alte heißt: Der Hinweis bleibt, ob die alte ausgetragen oder gelöscht wird
+    for (const [left, done] of [[old('', 'Bea', ''), wide(['alt', '', '', ''], ['alt', 'Bea', 'Neues', ''])], [wide(['', 'Bea', '', '']), wide(['alt', 'Bea', 'Neues', ''])]]) {
+      clear();
+      news(old('Bea', '', ''), old('Bea', 'Bea', ''));
+      news(old('Bea', 'Bea', ''), left);
+      assert.strictEqual(news(left, done), 'alt', 'gleichnamige neue Zeile');
+    }
     clear();
     // Viele Personen in langen Zeilen: Der Inhalt einer Zeile wird je Stand nur einmal gerechnet
     const crowd = (n) => ({ ...t, rows: 200, cols: 50, header: false, colDefs: [null, null, null, null, ...Array(46).fill({ t: 'person' })], cells: Array.from({ length: 200 }, (_, r) => [...Array.from({ length: 4 }, (_, c) => `${r}-${c}`.padEnd(9900, 'x')), ...Array.from({ length: 46 }, (_, c) => `P${n}-${c}`)]) });
-    const [c1, c2] = [crowd(1), crowd(2)], t0 = performance.now();
+    const [c1, c2] = [crowd(1), crowd(2)], t0 = process.cpuUsage(), spent = () => process.cpuUsage(t0).user / 1000; // Rechenzeit: Andere Last zählt nicht
     as.note('bx', c1, c2, '9');
-    assert.ok(performance.now() - t0 < 400, `${performance.now() - t0} ms für 9200 neue Zuständigkeiten`);
+    assert.ok(spent() < 400, `${spent()} ms für 9200 neue Zuständigkeiten`);
     clear();
     // Was vermerkt bleibt, ist begrenzt und enthält keine Inhalte
     const long = (n) => wide(...Array.from({ length: 200 }, (_, i) => [`Zeile ${i}`, n < 0 ? '' : `${n}-${i} ` + 'x'.repeat(n % 2 ? 9000 : 100), '', '']));
