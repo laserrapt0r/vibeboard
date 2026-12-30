@@ -38,6 +38,7 @@ aktualisieren → testen.
 - Verweise auf Verborgenes: `/ops` antwortet wie bei einer unbekannten Kennung (`unknownTo`). Prüfungen, Kommentar-Meldungen und Verlauf zu Gelöschtem oder Verborgenem: `seal`, `dropCommentNews`, `blankConcealed` in `lib/deleted-elements.js`, `activity.conceal`, `unseen` in `lib/notify.js`. Dateien: `boards.mayOpenFile`.
 - `ext` (Ticket einer Karte) setzt nur der Server, siehe `keepTicket` in `lib/boards.js`.
 - Zwei-Faktor-Pflicht für alle Konten: `auth.requireUser` lehnt ab (`mfa_setup`), nur Routen mit `{ setup: true }` gelten vorher. Wer `currentUser` direkt nutzt, prüft `auth.owesMfa` selbst. Fälle in `scripts/admin-cases.js` (in `test:access`).
+- Zwischenstände: Was ein Paket in `applyOps` an Schritten verteilt (Eingaben, `tpatch`, `tstruct`), geht über `list` und `toEveryone`; dort bekommt den Endstand, wer ein Element nicht durchgehend sehen durfte (`secret`, `covered`). Neue Operationen, die Inhalt ändern, rufen `noteHidden` auf.
 - Fälle zu entzogenen Rechten und Verborgenem: `scripts/rights-cases.js` (`inMemory` in `test:ops`, `live` und `accounts` in `test:access`).
 - Board-Operationen (Rechte, Umfang der Verteilung) im Speicher prüfen: `npm run test:ops`.
 - Visio-Export: `public/js/vsdx-export.js` (`npm run test:vsdx -- datei.vsdx` schreibt eine Probedatei zum Ansehen).

@@ -133,6 +133,7 @@
   - Geändert in 4.55.1: Verweist eine Änderung auf ein verborgenes Element, antwortet der Server wie bei einem, das es nicht gibt. Ein ganzes Element unter einer verborgenen Kennung lehnt er mit Hinweis ab, damit keine Arbeit verloren geht. Das gilt auch, wenn das verborgene Element inzwischen gelöscht ist: Zurückholen kann es nur, wer moderiert.
   - Geändert in 4.71.1: Kommen Verbergen oder Aufdecken und Löschen zusammen beim Server an, gilt als verborgen gelöscht, was währenddessen irgendwann verborgen war, für alle Elementarten und auch für Linien und Kommentare daran. Ein eigener privater Beitrag, aufgedeckt und gleich gelöscht, bleibt privat.
   - Geändert in 4.71.2: Startet eine Schätzrunde oder geht sie zur nächsten Karte weiter, bleibt der Titel leer, wenn die Karte am Ende des Pakets verborgen ist. Themen, die beim Start der Besprechung verborgen sind, kommen nicht hinein; werden sie im selben Paket danach verborgen, bleibt ihr Titel leer.
+  - Geändert in 4.71.3: War ein Element vor einem Paket von Änderungen oder währenddessen verborgen oder privat, erhält davon nur den Endstand, wer es nicht durchgehend sehen durfte, ohne Zwischentext und einzelne Eingaben. Wer es durchgehend sieht, erhält weiter jeden Schritt. War eine Tabelle schon vorher zu sehen, kommen eingefügte, gelöschte und umgeordnete Zeilen und Spalten ohne Text dazu, damit offene Eingaben an ihrer Stelle bleiben.
 
 ### REQ-MOD-011 Moderation und Privatmodus ohne Moderierende
 - **Seit:** 4.11.3 · **Priorität:** Muss · **Status:** umgesetzt
