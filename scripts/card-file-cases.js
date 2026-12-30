@@ -177,6 +177,20 @@ async function cardFiles(tools) {
     await db.query('UPDATE board_files SET anon = false WHERE board_id = $1', [id]); // wie eine Version aus der Zeit davor
     for (const v of [vers, without]) await owner.json('POST', `${url}/versions/${v}/restore`, {});
     check(who(await list(viewer))[0] === null, `Anonyme Datei: nach dem Wiederherstellen ${JSON.stringify(who(await list(viewer)))}`);
+    // Im anonymen privaten Modus nur hochgeladen, oder schon privat wieder gelöst oder gelöscht: Zu sehen war der Beitrag nie
+    const d1 = await pollClient(owner, url), d2 = await pollClient(editor, url), before = await store(editor, 'vorher.pdf', '%PDF-1.4 vorher'), plain = await store(editor, 'ohne-modus.pdf', '%PDF-1.4 ohne');
+    await send(owner, d1, { op: 'privateMode', active: true, anonymous: true });
+    const only = await store(editor, 'nur-hochgeladen.pdf', '%PDF-1.4 nur');
+    await send(editor, d2, card('nie-gesehen', 9000, before));
+    await send(editor, d2, { op: 'delete', id: 'nie-gesehen' });
+    await send(owner, d1, { op: 'privateMode', active: false });
+    const saved = async () => (await db.query('SELECT id FROM board_files WHERE board_id = $1 AND anon AND id = ANY($2::text[])', [id, [before.id, plain.id, only.id]])).rows.map((r) => r.id).sort().join();
+    for (let i = 0; i < 100 && (await saved()).split(',').length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    check((await saved()) === [before.id, only.id].sort().join(), 'Anonyme Datei: nie Gesehenes ist nicht dauerhaft vermerkt');
+    await send(owner, d1, ...[before, only, plain].map((f, i) => ({ op: 'upsert', el: { id: `lose-${i}`, type: 'file', x: 9000 + i * 300, y: 1200, w: 200, h: 100, fileId: f.id, name: 'x', z: 1 } })));
+    const names = async (p) => { const l = await list(p); return [before, only, plain].map((f) => l[f.id]); };
+    check(JSON.stringify(await names(viewer)) === JSON.stringify([null, null, mine]), `Anonyme Datei: nie gesehen, ${JSON.stringify(await names(viewer))}`);
+    check((await names(editor)).every((x) => x === mine), 'Anonyme Datei: Hochladende sehen ihren Namen');
   }
 
   /* ---- Kontingent ---- */

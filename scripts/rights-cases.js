@@ -199,6 +199,46 @@ async function inMemory({ board, person, send, card, frame }) {
     }
   }
 
+  /* ---- Schätzrunde und Besprechung: Einen Titel, den in diesem Paket etwas verbirgt, erfährt niemand ---- */
+  {
+    const at = { w: 100, h: 50, title: 'GEHEIM' }, inside = card('k', { x: 10, y: 10, ...at }), outside = card('k', { x: 2000, y: 10, ...at }), put = (el) => ({ op: 'upsert', el });
+    const cover = { op: 'patch', id: 'zu', set: { concealed: true } }, open = { op: 'patch', id: 'zu', set: {}, unset: ['concealed'] };
+    const start = { op: 'estimation', action: 'start', elId: 'k', deck: 'fib' }, vor = { op: 'estimation', action: 'start', elId: 'vor', deck: 'fib', queue: ['k'] }, next = { op: 'estimation', action: 'next' };
+    const talk = { op: 'discussion', action: 'start', topics: [{ id: 'vor' }, { id: 'k' }] };
+    const heard = (concealed, there, ...packets) => {
+      const b = board([frame('zu', 0, { concealed }), card('vor', { x: 3000, title: 'Vorher' }), ...there]), own = person(b, 1, 'owner'), ed = person(b, 2, 'editor'), before = ed.res.got.length;
+      for (const p of packets) send(b, own, ...p);
+      return JSON.stringify([ed.res.got.slice(before), b.session.estimation, b.session.discussion]);
+    };
+    const secret = {
+      'verborgen anlegen': [true, [], [put(inside)]], 'verbergen': [false, [inside], [cover]], 'hineinschieben': [true, [outside], [{ op: 'patch', id: 'k', set: { x: 10 } }]],
+    };
+    const ways = {
+      'Schätzrunde': (pre) => [[...pre, start]], 'nächste Karte': (pre) => [[vor], [...pre, next]], 'nächste, weil gelöscht': (pre) => [[vor], [...pre, { op: 'delete', id: 'vor' }]],
+      'nächste, weil umgewandelt': (pre) => [[vor], [...pre, put({ id: 'vor', type: 'sticky', x: 3000, y: 0, w: 99, h: 99, z: 1, text: 'x' })]], 'Besprechung': (pre) => [[...pre, talk]],
+    };
+    for (const [how, [concealed, there, pre]] of Object.entries(secret)) for (const [what, packets] of Object.entries(ways)) {
+      // In der Warteschlange stehen nur Karten, die es beim Start schon gab
+      if (what.startsWith('nächste') && !there.length) continue;
+      const known = there.length ? /"title":"GEHEIM"[^{}]*"revealed"|"id":"k","title":"GEHEIM","votes"/ : /GEHEIM/;
+      assert.ok(!known.test(heard(concealed, there, ...packets(pre))), `${what}, ${how}`);
+    }
+    for (const [what, packets] of Object.entries(ways)) assert.ok(/"title":"GEHEIM"[^{}]*"revealed"|"id":"k","title":"GEHEIM","votes"/.test(heard(false, [inside], ...packets([]))), `Gegenprobe: ${what}, offen`);
+    for (const [how, [concealed, there, pre]] of Object.entries(secret)) assert.strictEqual(JSON.parse(heard(concealed, there, [...pre, talk]))[2].topics.map((t) => t.id).join(), 'vor', `Besprechung ohne das Verborgene, ${how}`);
+    // Reihenfolge nach Stimmen: Themen sind hier Frames
+    const topic = frame('k', 0, { x: 10, y: 10, w: 100, h: 50, kind: 'topic', title: 'GEHEIM' }), open2 = frame('vor', 3000, { kind: 'topic', title: 'Vorher' }), ranked = { op: 'discussion', action: 'start', byVotes: true };
+    for (const [pre, want] of [[[put(topic), put(open2), cover], 'vor'], [[put(topic), put(open2)], 'k,vor']]) assert.strictEqual(JSON.parse(heard(false, [], [...pre, ranked]))[2].topics.map((t) => t.id).sort().join(), want, 'Themengruppen');
+    // Erst nach dem Start verborgen: Bis dahin wurde nichts verteilt
+    for (const go of [start, { ...talk, topics: [{ id: 'k' }] }]) {
+      assert.ok(!heard(false, [], [put(inside), go, cover]).includes('GEHEIM'), `${go.op}, dann verbergen`);
+      assert.ok(!heard(true, [], [put(outside), go, put(inside)]).includes('GEHEIM'), `${go.op}, dann hineinschieben`);
+    }
+    // Aufgedeckt und dann gestartet gilt wie in getrennten Paketen
+    assert.strictEqual(JSON.parse(heard(true, [inside], [open, start]))[1].title, 'GEHEIM', 'aufdecken, dann schätzen');
+    // Eine laufende Runde behält ihren Titel, wenn die Karte später verborgen wird
+    assert.strictEqual(JSON.parse(heard(false, [inside], [start], [cover, { op: 'estimation', action: 'reset' }]))[1].title, 'GEHEIM', 'laufende Runde');
+  }
+
   /* ---- Zurückgeholt durch die Moderation, auch lange danach: Prüfungen und Sprechernotizen gelten wieder ---- */
   {
     const sealed = new Set(), run = async (sql, args = []) => {

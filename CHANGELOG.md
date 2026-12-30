@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an vibeboard. Das Format folgt [Keep a Changelog]
 die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (siehe
 [REQ-OPS-001](docs/anforderungen/14-betrieb-versionierung.md)).
 
+## [4.71.2] – 2026-12-30
+
+### Sicherheit
+- **Schätzrunde und Besprechung:** Kam das Anlegen, Verschieben oder Verbergen einer Karte zusammen mit dem Start beim Server an, etwa nach einer Unterbrechung der Verbindung, erfuhren alle den Titel der verborgenen Karte, auch beim Weitergehen zur nächsten. Jetzt bleibt er leer, und verborgene Themen kommen nicht in die Besprechung.
+- **Dateien an anonymen Beiträgen:** Der Name bleibt für andere jetzt auch dann dauerhaft verborgen, wenn der Beitrag nie zu sehen war: weil er vor dem Aufdecken gelöscht oder die Datei wieder entfernt wurde, oder weil sie im anonymen privaten Modus nur hochgeladen wurde. Bisher nannte die Dateiliste ihn, sobald jemand die Datei an etwas anderes hängte.
+
 ## [4.71.1] – 2026-12-30
 
 ### Geändert

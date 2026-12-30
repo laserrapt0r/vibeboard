@@ -406,6 +406,7 @@ module.exports = async () => {
     let role = 'editor', archived = false, scanned = 0, infected = false;
     auth.requireUser = async () => ({ id: 1, role: 'user' });
     boards.access = async () => ({ board: { id: 'b1', archived }, role });
+    boards.cache.set('b1', { id: 'b1', session: {}, anonFiles: new Set() });
     scanner.configured = () => true;
     scanner.scanBuffer = async () => {
       scanned++;
@@ -453,6 +454,7 @@ module.exports = async () => {
     settings.get = keep.get;
     auth.requireUser = keep.requireUser;
     boards.access = keep.access;
+    boards.cache.delete('b1');
     Object.assign(scanner, { configured: keep.configured, scanBuffer: keep.scanBuffer });
     cloud.NET.resolve = keep.resolve;
     await nc.close();
