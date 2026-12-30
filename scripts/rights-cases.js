@@ -1661,6 +1661,26 @@ async function live({ BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PN
       });
       await restoring;
       check((await pollClient(editor, url)).hello.board.elements['v-version'].anon && gone(await rows('v-version')) && (await rows('v-fremd')).every((r) => r.user_id), `Anonym durch Wiederherstellen: ${JSON.stringify(await rows('v-version'))}`);
+      // Unter einer Kennung, die einmal anonym war, entstand inzwischen etwas Neues mit Namen: Bringt eine Version das Anonyme zurück, gehen auch dessen Namen.
+      // Ist es jetzt schon anonym, bleibt der Verlauf, wie er ist.
+      {
+        const restore = (v) => owner.json('POST', `${url}/versions/${v}/restore`, {}), save = async (label) => (await owner.json('POST', `${url}/versions`, { label })).id;
+        const without = await save('Ohne den Beitrag'), oa = await pollClient(owner, url);
+        await send(owner, oa, end);
+        await send(owner, oa, start);
+        await send(editor, await pollClient(editor, url), note('v-neu', 5400, 'anonym'), note('v-alt', 5600, 'anonym'));
+        const nameless = await save('Mit anonymem Beitrag');
+        await db.query(`INSERT INTO board_activity (board_id, user_id, user_name, user_color, kind, element_id) VALUES ($1, $2, 'Altbestand', '#123456', 'changed', 'v-alt')`, [id, uid]);
+        await restore(nameless);
+        check((await rows('v-alt')).some((r) => r.user_id && r.user_name === 'Altbestand'), 'Wiederherstellen: Altbestand anonymer Beiträge geändert');
+        await restore(without);
+        const [eb, ob] = [await pollClient(editor, url), await pollClient(owner, url)];
+        await send(owner, ob, end);
+        await send(editor, eb, note('v-neu', 5400, 'offen'));
+        check(!(await pollClient(owner, url)).hello.board.elements['v-neu'].anon && await until(async () => (await rows('v-neu')).some((r) => r.user_id)), `Kennung neu benutzt: Aufbau ${JSON.stringify(await rows('v-neu'))}`);
+        await restore(nameless);
+        check((await pollClient(editor, url)).hello.board.elements['v-neu'].anon && gone(await rows('v-neu')), `Kennung neu benutzt: ${JSON.stringify(await rows('v-neu'))}`);
+      }
       const [e2, o2] = [await pollClient(editor, url), await pollClient(owner, url)];
       await send(owner, o2, end);
       // Das Entfernen der Namen misslingt dauerhaft: Der Beitrag ist trotzdem gespeichert, die Namen sieht niemand, und sie werden nachgeholt
@@ -1684,7 +1704,7 @@ async function live({ BASE, PASSWORD, BODY, PUBLIC, STRANGER_ALLOWED, SECRET, PN
       check(gone(await rows('v-dauer')) && !(await pending()), `Namen bleiben: nachgeholt ${JSON.stringify([await rows('v-dauer'), await pending()])}`);
       await send(editor, e2, end);
       await send(owner, o2, end);
-      await send(editor, e2, ...[...blank.map((o) => o.el.id), 'v-version', 'v-dauer'].map((x) => ({ op: 'delete', id: x })));
+      await send(editor, e2, ...[...blank.map((o) => o.el.id), 'v-version', 'v-dauer', 'v-neu', 'v-alt'].map((x) => ({ op: 'delete', id: x })));
     }
 
     // Ticket einer Karte

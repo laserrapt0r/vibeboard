@@ -971,8 +971,8 @@ export function modal(title, content, { wide = false, stay = false, onClose, may
     onClose && onClose();
     // Tastatur und Bildschirmleser dorthin zurückführen, wo der Dialog geöffnet wurde
     if (opener !== document.body && reachable(opener)) opener.focus();
-    // Aus einem Menü geöffnet, das es nicht mehr gibt: auf einem Board zur Fläche, damit die Tasten dort weiter gelten
-    else if (focusLost()) document.getElementById('stage')?.focus({ preventScroll: true });
+    // Den Auslöser gibt es nicht mehr (Menü, neu gezeichnete Ansicht): zum obersten noch offenen Fenster, sonst auf einem Board zur Fläche
+    else if (focusLost()) ([...document.querySelectorAll('.modal-back')].pop()?.querySelector('.modal') || document.getElementById('stage'))?.focus({ preventScroll: true });
   };
   const ask = () => mayClose() && close();
   const onKey = (e) => {

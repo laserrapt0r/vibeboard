@@ -1300,12 +1300,20 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
       w.hide();
       w.hide(false);
       assert.ok(w.opens(w.anna) && !w.opens(w.karl) && undo(w), 'verborgen und wieder aufgedeckt');
+      const vault = (t) => send(t.b, t.own, { op: 'upsert', el: frame('zwei', 1000, { w: 400, h: 300, concealed: true }) }, { op: 'upsert', el: card('tresor', { x: 1100, y: 100 }) });
       const secret = card('geheim', { x: 100, y: 100, ...field }), away = card('geheim', { x: 2000, ...field }), all = [key];
       const between = {
         'liegt noch in etwas Verborgenem': (t) => (t.hide(), send(t.b, t.own, { op: 'upsert', el: frame('zwei', 1000, { w: 400, h: 300, concealed: true }) }, { op: 'upsert', el: { ...secret, x: 1100 } }), t.hide(false)),
         'hing verborgen an einer anderen Karte': (t) => (t.hide(), send(t.b, t.own, { op: 'upsert', el: secret }), send(t.b, t.own, { op: 'patch', id: 'geheim', set: {}, unset: all }), t.hide(false)),
         'zugleich mit einer anderen Karte verborgen': (t) => (send(t.b, t.own, { op: 'upsert', el: away }), send(t.b, t.own, { op: 'patch', id: 'geheim', set: { x: 100, y: 100 } }, { op: 'patch', id: 'bereich', set: { concealed: true } }), send(t.b, t.own, { op: 'patch', id: 'geheim', set: {}, unset: all }), t.hide(false)),
         'verborgen angehängt und gelöst': (t) => (t.hide(), send(t.b, t.own, { op: 'patch', id: 'k', set: field }), t.loosen(t.own), t.hide(false)),
+        // Hier ist die Karte selbst nie verborgen, oder das Verborgene lag schon da
+        'hing an etwas längst Verborgenem': (t) => (vault(t), t.hide(), send(t.b, t.own, { op: 'patch', id: 'tresor', set: field }), t.hide(false), send(t.b, t.own, { op: 'patch', id: 'tresor', set: {}, unset: all })),
+        'hing an etwas längst Verborgenem, die Karte war nie verborgen': (t) => (vault(t), send(t.b, t.own, { op: 'patch', id: 'tresor', set: field }), send(t.b, t.own, { op: 'patch', id: 'tresor', set: {}, unset: all })),
+        'in einem Paket an Verborgenes und wieder ab': (t) => (vault(t), send(t.b, t.own, { op: 'upsert', el: card('tresor', { x: 1100, y: 100, ...field }) }, { op: 'upsert', el: card('tresor', { x: 1100, y: 100 }) })),
+        'verborgen angelegt und im selben Paket gelöst': (t) => (vault(t), send(t.b, t.own, { op: 'upsert', el: { ...secret, x: 1100 } }, { op: 'upsert', el: card('geheim', { x: 1100, y: 100 }) })),
+        'verborgen angelegt und im selben Paket gelöscht': (t) => (vault(t), send(t.b, t.own, { op: 'upsert', el: { ...secret, x: 1100 } }, { op: 'delete', id: 'geheim' })),
+        'aus dem Papierkorb zurück und im selben Paket gelöst': (t) => (vault(t), send(t.b, t.own, { op: 'upsert', el: { ...secret, x: 1100 } }), send(t.b, t.own, { op: 'delete', id: 'geheim' }), send(t.b, t.anna, { op: 'patch', id: 'k', set: field }), t.loosen(t.anna), send(t.b, t.own, { op: 'upsert', el: { ...secret, x: 1100 } }, { op: 'upsert', el: card('geheim', { x: 1100, y: 100 }) })),
         'verborgen gelöscht und zurück': (t) => (t.hide(), send(t.b, t.own, { op: 'delete', id: 'k' }), send(t.b, t.own, { op: 'upsert', el: card('k') }), t.hide(false)),
       };
       for (const [how, go] of Object.entries(between)) {
@@ -1314,6 +1322,12 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
         go(t);
         assert.ok(t.b.elements.has('k') && !t.opens(t.anna) && !undo(t), how);
       }
+      const z = make(card('offen', { x: 2000 }));
+      z.loosen(z.anna);
+      vault(z);
+      send(z.b, z.own, { op: 'patch', id: 'offen', set: field }, { op: 'patch', id: 'tresor', set: { title: 'x' } });
+      send(z.b, z.own, { op: 'patch', id: 'offen', set: {}, unset: all });
+      assert.ok(z.opens(z.anna) && undo(z), 'Gegenprobe: an etwas Offenem gilt der Vermerk weiter');
       // Verbergen und lösen in einem Paket
       const v = make();
       send(v.b, v.own, { op: 'patch', id: 'bereich', set: { concealed: true } }, { op: 'patch', id: 'k', set: {}, unset: [key] });
@@ -3229,6 +3243,21 @@ const field = (id, type = 'text', o = {}) => ({ id, name: id, type, show: true, 
     news(old('Bea', '', ''), old('Bea', 'Bea', ''));
     news(old('Bea', 'Bea', ''), old('', 'Bea', ''));
     assert.strictEqual(news(old('', 'Bea', ''), old('', 'Bea', 'Neue Aufgabe')), 'Neue Aufgabe', 'Austragen der alten Zeile lässt den wartenden Hinweis stehen');
+    clear();
+    // Zwei leere Zeilen: Die alte wird benannt, die neue ausgetragen. Und umgekehrt: Der Hinweis zur neuen bleibt.
+    const play = (...names) => {
+      clear();
+      let last;
+      for (let i = 1; i < names.length; i++) last = news(names[i - 1], names[i]);
+      return last;
+    };
+    const two = (a, p, b, q) => wide([a, p, '', ''], [b, q, '', '']);
+    assert.strictEqual(play(two('', 'Bea', '', ''), two('', 'Bea', '', 'Bea'), two('A1', 'Bea', '', 'Bea'), two('A1', 'Bea', '', '')), '', 'die alte Zeile heißt jetzt anders');
+    assert.strictEqual(play(two('', '', '', 'Bea'), two('', 'Bea', '', 'Bea'), two('', 'Bea', 'A1', 'Bea'), two('', '', 'A1', 'Bea')), '', 'ebenso, wenn die neue oben steht');
+    assert.strictEqual(play(two('', 'Bea', 'x', ''), two('', 'Bea', 'x', 'Bea'), two('', '', 'x', 'Bea'), two('', 'Bea', 'x', 'Bea')), 'x', 'aus der alten leeren Zeile aus- und wieder eingetragen');
+    assert.strictEqual(play(two('', 'Bea', '', ''), two('', 'Bea', '', 'Bea'), two('A1', 'Bea', '', 'Bea'), two('A1', '', '', 'Bea')), '', 'gemeldet wird die neue, noch leere');
+    assert.deepStrictEqual(as.pending.get('bx|9').items.get('t').get('nbea').add.map((x) => x.row), [2], 'gemeint ist die zweite');
+    assert.strictEqual(play(two('', 'Bea', '', ''), two('', 'Bea', '', 'Bea'), wide(['', '', '', ''], ['', 'Bea', '', ''], ['', 'Bea', '', '']), wide(['', '', '', ''], ['', 'Bea', '', ''], ['Neu', 'Bea', '', ''])), 'Neu', 'darüber kam eine Zeile dazu');
     clear();
     // Alte Zeile ausgetragen und mit Rückgängig zurück, während die Meldung zur neuen noch aussteht
     news(old('Bea', '', 'neu'), old('Bea', 'Bea', 'neu'));
