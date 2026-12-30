@@ -6,6 +6,9 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/) (s
 
 ## [4.71.2] – 2026-12-30
 
+### Behoben
+- **Gleichzeitiges Arbeiten:** Kamen Tippen und Löschen desselben Elements zusammen beim Server an, etwa nach einer Unterbrechung der Verbindung, konnte es bei anderen wieder auftauchen, bis sie das Board neu luden. Jetzt verschwindet es bei allen.
+
 ### Sicherheit
 - **Schätzrunde und Besprechung:** Kam das Anlegen, Verschieben oder Verbergen einer Karte zusammen mit dem Start beim Server an, etwa nach einer Unterbrechung der Verbindung, erfuhren alle den Titel der verborgenen Karte, auch beim Weitergehen zur nächsten. Jetzt bleibt er leer, und verborgene Themen kommen nicht in die Besprechung. Dasselbe gilt für Themen, die zusammen mit dem Start gelöscht werden.
 - **Dateien an anonymen Beiträgen:** Der Name bleibt für andere jetzt auch dann dauerhaft verborgen, wenn der Beitrag nie zu sehen war: weil er vor dem Aufdecken gelöscht oder die Datei wieder entfernt wurde, oder weil sie im anonymen privaten Modus nur hochgeladen wurde, auch wenn er während der Übertragung endete. Bisher nannte die Dateiliste ihn, sobald jemand die Datei an etwas anderes hängte.
