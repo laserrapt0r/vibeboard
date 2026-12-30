@@ -375,10 +375,10 @@ const clickBtn = (p, rx) =>
   console.log('=== Handy');
   const P = await b.newPage();
   P.on('pageerror', (e) => errs.push('P ' + e.message));
-  await P.goto(BASE + '/login', { waitUntil: 'load' });
-  const cook = await A.cookies();
-  await P.setCookie(...cook);
+  // Vor dem Laden, denn das Umstellen lädt neu. Und nicht über die Anmeldung: Von dort geht es angemeldet gleich weiter
   await P.emulate({ viewport: { width: 390, height: 844, isMobile: true, hasTouch: true }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile' });
+  await P.setCookie(...(await A.cookies()));
+  await P.goto(BASE + '/', { waitUntil: 'load' });
   const hid = await openBoard(P, [
     { id: 'n', type: 'sticky', x: 0, y: 0, w: 200, h: 200, fill: '#fff9b1', text: 'x', z: 1 },
     { id: 'pf', type: 'frame', x: 0, y: 400, w: 800, h: 600, title: 'Frame 1', fill: '#ffffff', order: 1, z: 1 },
