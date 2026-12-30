@@ -2,7 +2,7 @@
 // Zwei Personen bauen eine Tabelle um und schreiben gleichzeitig hinein: echter Server-Teil (lib/boards.js), echter Abgleich im Browser (sync.js, text-sync.js),
 // dazwischen eine Leitung, die Antworten und Live-Stream beliebig verzögert, Antworten verliert und abreißt.
 // Jede Zeile trägt einen eigenen Namen. Geprüft wird nicht nur, dass alle dasselbe sehen, sondern dass jede Eingabe in der Zeile steht, für die sie gedacht war.
-// Aufruf: npm run test:table-together (RUNS=…, SEED=… für andere Abläufe)
+// Aufruf: npm run test:table-together (RUNS=…, SEED=… für andere Abläufe, KIND=… nur Arten, deren Name das enthält)
 const assert = require('assert');
 const path = require('path');
 
@@ -60,12 +60,12 @@ class World {
   }
 
   connect(p) {
-    const who = { res: { poll: true, queue: [], push: (m) => p.stream.push(copy(m)), end() {} }, user: { name: p.name, clientId: p.conn, userId: p.uid }, role: 'editor', uid: p.uid, sid: 's' };
+    const who = { res: { poll: true, queue: [], push: (m) => p.stream.push(copy(m)), end() {} }, user: { name: p.name, clientId: p.conn, userId: p.uid }, role: 'editor', uid: p.uid, sid: 's', order: !p.old };
     if (!boards.rooms.has('b')) boards.rooms.set('b', new Map());
     boards.rooms.get('b').set(p.conn, who);
     p.who = who;
     p.stream = [];
-    p.sync.dispatch({ type: 'hello', me: { userId: p.uid, clientId: p.conn }, seq: this.b.opSeq, save, ...copy(boards.structsSince(this.b, p.uid, 'editor', p.conn)), took: copy(boards.tookOf(this.b, p.conn)), board: { elements: this.table ? { t: copy(this.table) } : {} } });
+    p.sync.dispatch({ type: 'hello', me: { userId: p.uid, clientId: p.conn }, seq: this.b.opSeq, save, ...copy(boards.structsSince(this.b, p.uid, 'editor', p.conn, !p.old)), took: copy(boards.tookOf(this.b, p.conn)), board: { elements: this.table ? { t: copy(this.table) } : {} } });
   }
 
   // Der Server startet neu: Gespeichert ist die Tabelle, alles übrige Wissen ist fort
@@ -81,7 +81,11 @@ class World {
     const p = this.people.find((x) => x.sync.clientId === post.from), key = `${p.uid}|${post.body.packet}`;
     const { ops, known } = { ops: post.body.ops, known: this.notes.get(key) };
     if (known) return { ok: true, known: true, seq: known.seq, ...(known.undone.length ? { undone: known.undone } : {}), ...(known.renew ? { renew: true } : {}), save };
+    // Abgelehntes Ordnen: Der Server kann es nicht ausführen
+    const real = TableOps.applyStruct;
+    if (this.spoil) TableOps.applyStruct = (t, s) => (s.action === 'orderRows' && !this.spoil(3) ? null : real(t, s));
     const reply = copy({ ok: true, ...boards.applyOps(this.b, boards.expandPatches(this.b, ops, p.uid), { ...p.who, packet: post.body.packet, partial: !!this.partial?.(3) }), save });
+    TableOps.applyStruct = real;
     this.notes.set(key, opsSeen.noteOf(reply));
     return reply;
   }
@@ -89,8 +93,9 @@ class World {
 
 // Das Nötigste aus core.js und collab.js
 class Person {
-  constructor(world, Sync, name, uid = String(world.people.length + 1)) {
-    Object.assign(this, { world, name, uid, conn: `conn-${name}`, stream: [], replies: [], sessions: new Map(), blocked: [] });
+  // old: Seite von vor dem Update, die umgeordnete Zeilen nicht kennt
+  constructor(world, Sync, name, uid = String(world.people.length + 1), old = false) {
+    Object.assign(this, { world, name, uid, old, conn: `conn-${name}`, stream: [], replies: [], sessions: new Map(), blocked: [] });
     const s = (this.sync = new Sync('b', { id: this.uid }));
     s.renew = () => {
       s.greeting = true;
@@ -201,13 +206,16 @@ class Person {
 
 async function round(Sync, seed, opts) {
   const rnd = random(seed), trace = [], names = Array.from({ length: opts.rows || 4 }, (_, i) => `z${i}`);
-  const w = new World(names, opts.twin), A = new Person(w, Sync, 'A'), B = new Person(w, Sync, 'B', opts.twin ? '1' : '2'), people = [A, B];
+  const w = new World(names, opts.twin), A = new Person(w, Sync, 'A'), B = new Person(w, Sync, 'B', opts.twin ? '1' : '2', opts.old), people = [A, B];
   if (opts.partial) w.partial = random(seed + 1); // eigener Zufall: Die übrigen Abläufe bleiben, wie sie sind
+  const shuffle = opts.order && random(seed + 2); // ebenso
+  if (opts.refuse) w.spoil = random(seed + 3);
   const wrote = [], deleted = new Set();
-  let made = 0, whole = false;
+  let made = 0, whole = !!(opts.old || opts.refuse);
   const say = (p, ...x) => trace.push(`${p.name} ${x.join(' ')}`);
   const act = (p) => {
     if (!p.t) return;
+    if (shuffle && !p.old && !shuffle(4)) return order(p);
     const k = rnd(12), c = p.column('NAME');
     if (opts.remove && !rnd(8) && !p.busy) {
       // Gelöscht und mit Rückgängig zurückgeholt: Es gilt der Stand dieser Person
@@ -260,6 +268,16 @@ async function round(Sync, seed, opts) {
       p.t = n;
       p.sync.upsert(n, prev);
     }
+  };
+  // Zeilen ordnen: nach einer Spalte, oder ein Stück davon beliebig
+  const order = (p) => {
+    let st = TableOps.sortRows(p.t, [{ c: shuffle(p.t.cols), desc: !shuffle(2) }], 'de');
+    if (!st || !shuffle(2)) {
+      const at = 1 + shuffle(p.t.rows - 1), n = Math.min(p.t.rows - at, 2 + shuffle(5)), left = Array.from({ length: n }, (_, i) => i);
+      st = { action: 'orderRows', at, order: Array.from({ length: n }, () => left.splice(shuffle(left.length), 1)[0]) };
+    }
+    say(p, 'ordnet', st.at, st.order.join());
+    p.struct(st);
   };
   const move = async (quiet) => {
     const p = people[rnd(2)], k = rnd(quiet ? 5 : 8);
@@ -363,7 +381,11 @@ async function round(Sync, seed, opts) {
   const { Sync } = await import(path.join(__dirname, '../public/js/sync.js'));
   const RUNS = Number(process.env.RUNS) || 400, first = Number(process.env.SEED) || 1;
   const kinds = [['gleichzeitig', { steps: 14 }], ['Störungen', { steps: 14, flaky: true }], ['Rückgängig als ganzer Stand', { steps: 12, undo: 'whole' }], ['Rückgängig als Umbau', { steps: 12, undo: 'steps', flaky: true }], ['volle Tabelle', { steps: 8, rows: 198 }, 0.1],
-    ['Neustart des Servers', { steps: 14, flaky: true, restart: true }], ['gelöscht und zurückgeholt', { steps: 14, flaky: true, remove: true }], ['private Tabelle in zwei Fenstern', { steps: 14, twin: true, flaky: true }], ['gelöscht, Pakete teils unvollständig', { steps: 14, flaky: true, remove: true, partial: true }, 0]];
+    ['Neustart des Servers', { steps: 14, flaky: true, restart: true }], ['gelöscht und zurückgeholt', { steps: 14, flaky: true, remove: true }], ['private Tabelle in zwei Fenstern', { steps: 14, twin: true, flaky: true }], ['gelöscht, Pakete teils unvollständig', { steps: 14, flaky: true, remove: true, partial: true }]];
+  // Dieselben Arten noch einmal, in denen auch jemand Zeilen ordnet
+  for (const [name, opts, share = 1] of [...kinds]) kinds.push([`${name}, mit Ordnen`, { ...opts, order: true }, share / 2]);
+  kinds.push(['Ordnen wird abgelehnt', { steps: 14, order: true, refuse: true, flaky: true }], ['Ordnen neben einer alten Seite', { steps: 14, order: true, old: true, flaky: true }]);
+  const wanted = kinds.filter(([name]) => !process.env.KIND || name.includes(process.env.KIND));
   let bad = 0;
   {
     // Zelle geleert, dann Neustart des Servers: Steht dort inzwischen etwas Drittes, ist es vielleicht eine andere Zeile
@@ -373,8 +395,8 @@ async function round(Sync, seed, opts) {
     assert.deepStrictEqual(['a', '', 'neu'].map((v) => p.sync.unmoved('t', now(v))), [true, true, false], 'unverändert ist nur, was bekannt oder das Eigene ist');
     clearTimeout(p.sync.flushTimer);
   }
-  const rare = { 'Rückgängig als ganzer Stand': [8200342], 'gelöscht und zurückgeholt': [500600, 501328, 1006062, 1008341], 'volle Tabelle': [7503063], 'gelöscht, Pakete teils unvollständig': [1000805, 1001764, 4000648] };
-  for (const [name, opts, share = 1] of kinds) {
+  const rare = { 'Rückgängig als ganzer Stand': [8200342], 'gelöscht und zurückgeholt': [500600, 501328, 1006062, 1008341, 701352], 'volle Tabelle': [7503063], 'gelöscht, Pakete teils unvollständig': [1000805, 1001764, 4000648, 512497, 701352], 'Ordnen wird abgelehnt': [2243, 3979, 206922], 'Ordnen neben einer alten Seite': [560, 4030] };
+  for (const [name, opts, share = 1] of wanted) {
     const wrong = [], n = Math.ceil(RUNS * share);
     for (const seed of rare[name] || []) await round(Sync, seed, opts).catch((e) => wrong.push(e.message)); // seltene Fälle
     for (let i = 0; i < n; i++) {

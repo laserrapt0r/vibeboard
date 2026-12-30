@@ -7,6 +7,7 @@
  *            was = beim Verbinden von Zellen die bisherigen Texte [[r, c, text]] des Bereichs (siehe mergeFits)
  * Struktur:  { action: 'insertRows' | 'insertCols' | 'deleteRows' | 'deleteCols', at, count, size }
  *            size = Höhe bzw. Breite jeder eingefügten Zeile/Spalte in Pixeln
+ *            { action: 'orderRows', at, order }: Zeilen umordnen, order[i] = neue Lage der Zeile at + i im Block, gezählt ab at
  */
 (function (root) {
   'use strict';
@@ -20,6 +21,10 @@
 
   const MAX_ROWS = 200, MAX_COLS = 50, MAX_COUNT = MAX_ROWS; // MAX_COUNT: Zeilen oder Spalten je Umbau, überall dieselbe Grenze
   const countOf = (s) => Math.max(1, Math.min(MAX_COUNT, s.count | 0 || 1));
+
+  // Vollständige Umordnung: jede Zahl von 0 an genau einmal
+  const isOrder = (list) => Array.isArray(list) && list.length <= MAX_ROWS && new Set(list).size === list.length && list.every((n) => Number.isInteger(n) && n >= 0 && n < list.length);
+  const orderOf = (list) => (isOrder(list) && list.some((n, i) => n !== i) ? list : []); // leer: Es bleibt alles, wo es ist
 
   /** Größe einer Tabelle in den erlaubten Grenzen. Überall statt t.rows und t.cols benutzen, wo die Zahl eine Länge bestimmt:
    *  Gespeicherte Tabellen können aus älteren Versionen oder Importen andere Werte tragen. */
@@ -253,6 +258,7 @@
 
   // Bereiche nach einer Strukturänderung: Einfügen mitten hinein vergrößert, Löschen verkleinert
   function moveMerges(list, s, count) {
+    if (s.action === 'orderRows') return list.map(([r0, c0, r1, c1]) => [mapCell(s, r0, c0)[0], c0, mapCell(s, r1, c1)[0], c1]);
     const at = s.at | 0, i = s.action.endsWith('Rows') ? 0 : 1;
     return list.map((m) => {
       const n = [...m];
@@ -268,7 +274,19 @@
     }).filter((m) => m[2] >= m[0] && m[3] >= m[1]);
   }
 
-  // Zeilen/Spalten einfügen oder löschen; liefert null, wenn die Änderung nicht passt
+  // Risse die Umordnung eine senkrechte Verbindung auseinander?
+  const tears = (joined, s) => joined.some(([r0, , r1]) => Array.from({ length: r1 - r0 }, (_, i) => r0 + i).some((r) => mapCell(s, r + 1, 0)[0] !== mapCell(s, r, 0)[0] + 1));
+
+  /** Warum sich Zeilen nicht so ordnen lassen: 'merge' (senkrecht verbundene Zellen), 'formula' (ein Bereich umfasst nur einen Teil der Zeilen) oder null.
+   *  Der Browser fragt das vorher. Kommt eine solche Formel erst gleichzeitig dazu, bleibt ihr Bereich, wie er ist. */
+  function orderBlocked(t, s) {
+    if (tears(merges(t), s)) return 'merge';
+    const { rows, cols } = size(t);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (Formula.torn(t.cells?.[r]?.[c], s.at, s.order)) return 'formula';
+    return null;
+  }
+
+  // Zeilen/Spalten einfügen, löschen oder umordnen; liefert null, wenn die Änderung nicht passt
   function applyStruct(t, s) {
     if (!t || t.type !== 'table' || !s) return null;
     if (Array.isArray(s.gone)) return structs(lines(s)).reduce((cur, one) => cur && applyStruct(cur, one), t);
@@ -329,6 +347,16 @@
         pullIn(g);
         break;
       }
+      case 'orderRows': {
+        const at = s.at | 0;
+        if (!isOrder(s.order) || at < 0 || at + s.order.length > g.rows || tears(joined, s)) return null;
+        if (!s.order.length) return t;
+        for (const list of [g.cells, g.styles, g.rowPx]) {
+          const rows = list.slice(at, at + s.order.length);
+          rows.forEach((row, i) => (list[at + s.order[i]] = row));
+        }
+        break;
+      }
       default:
         return null;
     }
@@ -337,7 +365,7 @@
       for (const [r0, c0, r1, c1] of moveMerges(joined, s, count)) g.styles[r0][c0] = withSpan(g.styles[r0][c0], r1 - r0 + 1, c1 - c0 + 1);
     }
     // Formeln zeigen weiter auf dieselben Zellen
-    g.cells = g.cells.map((row) => row.map((v) => Formula.adjust(v, s.action, s.at | 0, count)));
+    g.cells = g.cells.map((row) => row.map((v) => Formula.adjust(v, s.action, s.at | 0, count, s.order)));
     return rebuild(t, g);
   }
 
@@ -349,7 +377,7 @@
   const OP_COST = 100; // jede Änderung für sich, auch an einer winzigen Tabelle
   function work(t, op) {
     const { rows, cols } = size(t);
-    let n = OP_COST + rows * cols;
+    let n = OP_COST + rows * cols + (op.order?.length || 0);
     if (op.op === 'tstruct') {
       for (const row of Array.isArray(t.cells) ? t.cells : []) if (Array.isArray(row)) n += formulaChars(row) + row.reduce((sum, v) => sum + (typeof v === 'string' ? v.length : 0), 0) / CHARS_PER_CELL;
     }
@@ -366,6 +394,7 @@
       case 'insertCols': return [r, c >= at ? c + count : c];
       case 'deleteRows': return r >= at && r < at + count ? null : [r >= at + count ? r - count : r, c];
       case 'deleteCols': return c >= at && c < at + count ? null : [r, c >= at + count ? c - count : c];
+      case 'orderRows': return [r >= at && r < at + s.order.length ? at + s.order[r - at] : r, c];
     }
     return [r, c];
   }
@@ -380,7 +409,7 @@
       let pos = [r, c];
       for (const s of structs) {
         pos = pos && mapCell(s, pos[0], pos[1]);
-        if (pos && text && Formula && typeof v === 'string') v = Formula.adjust(v, s.action, s.at | 0, countOf(s));
+        if (pos && text && Formula && typeof v === 'string') v = Formula.adjust(v, s.action, s.at | 0, countOf(s), s.order);
       }
       if (pos) out.push([pos[0], pos[1], v]);
     }
@@ -401,20 +430,57 @@
   }
 
   /*
-   * Gleichzeitige Umbauten. Ein Umbau als Linien: eingefügt { axis, at, count } oder gelöscht { axis, gone: [Nummern] }. So bleibt auch eine
+   * Gleichzeitige Umbauten. Ein Umbau als Linien: eingefügt { axis, at, count }, gelöscht { axis, gone: [Nummern] } oder umgeordnet { axis, at, order }. So bleibt auch eine
    * Löschung richtig, in deren Mitte jemand etwas eingefügt hat. Auch ein Umbau selbst kann so lauten: gone statt at und count.
    */
   function lines(s) {
     const axis = String(s.action).endsWith('Rows') ? 0 : 1, at = Math.max(0, s.at | 0), count = countOf(s);
+    if (s.action === 'orderRows') return ordered(at, orderOf(s.order));
     if (Array.isArray(s.gone)) return { axis, gone: [...new Set(s.gone.slice(0, MAX_COUNT).filter((n) => Number.isInteger(n) && n >= 0))].sort((a, b) => a - b) };
     return String(s.action).startsWith('delete') ? { axis, gone: Array.from({ length: count }, (_, i) => at + i) } : { axis, at, count };
   }
+
+  const ordered = (at, order) => ({ axis: 0, at: order.length ? at : 0, order });
+
+  // Umordnung x für den Stand nach y. Bei zwei Umordnungen gilt die spätere: Kam x zuerst an, bleibt davon nichts, sonst nimmt x zurück, was y tat.
+  function pastOrder(x, y, first) {
+    const n = x.order.length, end = x.at + n;
+    if (!n) return x;
+    if (y.order) {
+      const m = y.order.length;
+      if (!m || y.at >= end || y.at + m <= x.at) return x;
+      if (first) return ordered(0, []);
+      const at = Math.min(x.at, y.at), order = [];
+      for (let r = at; r < Math.max(end, y.at + m); r++) order[mapLine(y, r) - at] = mapLine(x, r) - at;
+      return ordered(at, orderOf(order));
+    }
+    // to: Zeilen des Blocks in neuer Folge
+    const to = [];
+    x.order.forEach((k, i) => (to[k] = i));
+    if (y.gone) {
+      const gone = new Set(y.gone.map((r) => r - x.at)), left = [...x.order.keys()].filter((i) => !gone.has(i)), nr = new Map(left.map((i, k) => [i, k]));
+      const order = Array(left.length);
+      to.filter((i) => !gone.has(i)).forEach((i, k) => (order[nr.get(i)] = k));
+      return ordered(x.at - before(y.gone, x.at), orderOf(order));
+    }
+    if (y.at >= end) return x;
+    if (y.at <= x.at) return ordered(x.at + y.count, x.order);
+    // Mitten hinein: Neues folgt der Zeile über ihm
+    const cut = y.at - x.at, k = x.order[cut - 1], move = (v) => (v > k ? v + y.count : v);
+    return ordered(x.at, orderOf([...x.order.slice(0, cut).map(move), ...Array.from({ length: y.count }, (_, i) => k + 1 + i), ...x.order.slice(cut).map(move)]));
+  }
+  const mapLine = (s, r) => (r >= s.at && r < s.at + s.order.length ? s.at + s.order[r - s.at] : r);
 
   const before = (gone, n) => gone.reduce((k, x) => k + (x < n ? 1 : 0), 0);
 
   // x für den Stand nach y, y gilt zuerst. ahead: Fügen beide an derselben Stelle ein, steht x vor y
   function past(x, y, ahead) {
     if (x.axis !== y.axis) return x;
+    if (x.order) return pastOrder(x, y, ahead);
+    if (y.order) {
+      if (x.gone) return { ...x, gone: x.gone.map((r) => mapLine(y, r)).sort((a, b) => a - b) };
+      return x.at <= y.at || x.at >= y.at + y.order.length ? x : { ...x, at: mapLine(y, x.at - 1) + 1 };
+    }
     if (!x.gone) {
       if (y.gone) return { ...x, at: x.at - before(y.gone, x.at) };
       return x.at < y.at || (ahead && x.at === y.at) ? x : { ...x, at: x.at + y.count };
@@ -427,7 +493,8 @@
   const cross = (first, own) => [past(first, own, true), past(own, first, false)];
 
   /** Zurück in Umbauten für applyStruct, nacheinander auszuführen; leer, wenn nichts zu tun bleibt */
-  function structs({ axis, gone, at, count }) {
+  function structs({ axis, gone, at, count, order }) {
+    if (order) return order.length ? [{ action: 'orderRows', at, order }] : [];
     const what = axis ? 'Cols' : 'Rows';
     if (!gone) return [{ action: `insert${what}`, at, count }];
     const out = [];
@@ -438,14 +505,20 @@
     return out;
   }
 
-  /** Dasselbe als ein einziger Umbau, { action, at, count } oder { action, gone } mit verstreuten (oder keinen) Zeilen */
+  /** Dasselbe als ein einziger Umbau, { action, at, count }, { action, gone } mit verstreuten (oder keinen) Zeilen oder { action, at, order } */
   function asOne(line) {
+    if (line.order) return { action: 'orderRows', at: line.at, order: line.order };
     const runs = structs(line);
     return runs.length === 1 ? { ...runs[0], gone: undefined } : { action: line.axis ? 'deleteCols' : 'deleteRows', at: 0, count: 1, gone: line.gone };
   }
 
   /** Was einen Umbau zurücknimmt, nacheinander auszuführen */
-  function inverse({ axis, gone, at, count }) {
+  function inverse({ axis, gone, at, count, order }) {
+    if (order) {
+      const back = [];
+      order.forEach((k, i) => (back[k] = i));
+      return order.length ? [{ axis, at, order: back }] : [];
+    }
     if (!gone) return [{ axis, gone: Array.from({ length: count }, (_, i) => at + i) }];
     const out = [];
     for (const n of gone) {
@@ -478,6 +551,8 @@
    * spent.n zählt den Aufwand mit.
    */
   const MAX_OPEN = 400;
+  // Zwei Löschungen vergleichen jede Zeile mit jeder, eine Umordnung liest jede einmal
+  const effort = (a, b) => (a.order || b.order ? [a, b].reduce((n, x) => n + (x.order || x.gone || [0]).length, 0) : (a.gone?.length || 1) * (b.gone?.length || 1));
   function unknownTo(log, by, sb, from = 0, spent = { n: 0 }) {
     if (sb < from) return null;
     let open = [];
@@ -491,7 +566,7 @@
       } else {
         let { own } = e;
         open = open.filter((f) => f.seq > (e.sb ?? e.seq));
-        for (const f of open) spent.n += (own.gone?.length || 1) * (f.s.gone?.length || 1);
+        for (const f of open) spent.n += effort(own, f.s);
         for (const f of open) [f.s, own] = cross(f.s, own);
         if (!e.s) for (const s of inverse(own)) open.push({ seq: e.seq, s });
         if (open.length > MAX_OPEN) return null; // nur Abgelehntes in Mengen kommt dahin
@@ -553,10 +628,33 @@
     return { struct, patch: patch.cells.length || patch.styles.length || patch.defs.length || Object.keys(patch.props).length ? patch : null };
   }
 
+  /** Zeilen, die beim Ordnen zählen: { at, count } ohne Kopfzeile und ohne leere Zeilen und Ergebniszeilen am Ende. null: nichts zu ordnen */
+  function sortBlock(t) {
+    const { rows, cols } = size(t), at = t.header !== false ? 1 : 0;
+    const text = (r, c) => cellText(t.cells?.[r]?.[c]), all = Array.from({ length: cols }, (_, c) => c);
+    let end = rows;
+    while (end > at && (all.every((c) => !text(end - 1, c).trim()) || all.some((c) => Formula.aggregates(text(end - 1, c))))) end--;
+    return end - at > 1 ? { at, count: end - at } : null;
+  }
+
+  /** Umbau, der die Zeilen nach diesen Spalten ordnet ([{ c, desc }], die erste zuerst). Bei Gleichstand bleibt die Reihenfolge. null: Es ist schon geordnet */
+  function sortRows(t, by, locale) {
+    const block = sortBlock(t);
+    if (!block) return null;
+    const calc = Formula.compute(t), collator = new Intl.Collator(locale, { numeric: true }), joined = merges(t);
+    // Verdeckte Zellen verbundener Bereiche zählen als leer
+    const keyOf = (r, c) => (rectOf(joined, r, c).slice(0, 2).join() === `${r},${c}` ? Fields.sortKey(t, calc, r, c) : { rank: 2, v: '' });
+    const rows = Array.from({ length: block.count }, (_, i) => ({ i, keys: by.map(({ c }) => keyOf(block.at + i, c)) }));
+    rows.sort((a, b) => by.reduce((n, { desc }, k) => n || Fields.compareKeys(a.keys[k], b.keys[k], collator, desc), 0) || a.i - b.i);
+    const order = Array(rows.length);
+    rows.forEach((row, k) => (order[row.i] = k));
+    return orderOf(order).length ? { action: 'orderRows', at: block.at, order } : null;
+  }
+
   /** Niemand weiß, wohin eine Zelle gewandert ist: Alles gilt als fort */
   const ALL_GONE = { action: 'deleteRows', at: 0, count: MAX_ROWS };
 
-  const api = { asSteps, ALL_GONE, asOne, inverse, relocatePatch, between, lines, cross, structs, unknownTo, size, cellText, formulaChars, work, CHARS_PER_CELL, OP_COST, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
+  const api = { MAX_ROWS, isOrder, orderBlocked, sortBlock, sortRows, asSteps, ALL_GONE, asOne, inverse, relocatePatch, between, lines, cross, structs, unknownTo, size, cellText, formulaChars, work, CHARS_PER_CELL, OP_COST, relocateCols, applyPatch, applyStruct, mapCell, relocate, fractions, merges, rectOf, cover, mergeFits, findMerges, withSpan, BORDERS, hasBorders, edge, PROPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TableOps = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

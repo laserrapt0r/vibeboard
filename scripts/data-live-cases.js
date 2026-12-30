@@ -525,11 +525,11 @@ async function rebuilt({ check, make, ownBoard }) {
   check(theirs.some((m) => m.ops?.some((o) => o.op === 'tstruct')) && !JSON.stringify(theirs).includes(packet), `Umbau: andere → ${JSON.stringify(theirs)}`);
   const again = (await connect(a, one.client)).hello;
   check(again.took.join() === packet && again.structs[0]?.id === 't' && again.structs[0].list[0].own === 'u1' && again.structFrom > 0, `Umbau: Begrüßung → ${JSON.stringify([again.took, again.structs, again.structFrom])}`);
-  // Fällt ein Teil des Pakets schon vor dem Übernehmen weg, gilt es nicht als übernommen
+  // Fällt ein Teil des Pakets schon vor dem Übernehmen weg, gilt es nicht als ganz übernommen, das zur Tabelle aber schon
   const part = key(), third = await connect(a);
   await post(third, part, insert(1, third.hello.seq, 'u2'), { op: 'patch', id: 'gibtEsNicht', set: { x: 1 }, unset: [] });
   const half = await read(third);
-  check(half.some((m) => m.type === 'took') && !JSON.stringify(half).includes(part), `Umbau: unvollständiges Paket → ${JSON.stringify(half)}`);
+  check(half.some((m) => m.type === 'took' && !m.packet && m.part === part && m.tables.join() === 't' && !m.undone.length) && (await connect(a, third.client)).hello.took.some((x) => x.part === part), `Umbau: unvollständiges Paket → ${JSON.stringify(half)}`);
   // Neu geladen (hier über den Papierkorb): Eine Zelländerung von davor trifft keine Zelle
   const before = two.hello.seq;
   await a.json('DELETE', url);
