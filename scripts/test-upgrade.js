@@ -685,6 +685,28 @@ const SEEDS = {
     const { rows: [v] } = await c.query(`INSERT INTO board_versions (board_id, name, data) VALUES ('b1', 'Neu 55', $1) RETURNING file_ids`, [JSON.stringify([card, { id: 'd', type: 'file', fileId: 'dateiEins1' }])]);
     if (v.file_ids.sort().join() !== 'datei-zwei_2,dateiEins1') throw new Error(`Dateien an Karten in einer Version: ${v.file_ids}`);
     await c.query(`DELETE FROM board_versions WHERE name = 'Neu 55'`);
+    // Für Migration 56: je Board eine Datei an einem anonymen (…a) und eine an einem Beitrag mit Namen (…n)
+    const withFile = (id, file, o = {}) => ({ id, type: 'card', title: id, [`af_${file}`]: { name: 'a' }, ...o });
+    const put = async (id, { els = [], version = null, gone = false }) => {
+      await c.query(`INSERT INTO boards (id, name, owner_id, session) VALUES ($1, $1, 1, '{}')`, [id]);
+      for (const f of ['datei-aa', 'datei-nn']) await c.query(`INSERT INTO board_files (board_id, id, name, mime, size, sha256, data, created_by) VALUES ($1, $2, 'a.pdf', 'application/pdf', 4, 'x', '\\x25504446', 1)`, [id, f]);
+      for (const e of els) await c.query('INSERT INTO elements (board_id, id, data) VALUES ($1, $2, $3)', [id, e.id, JSON.stringify(e)]);
+      if (version) await c.query(`INSERT INTO board_versions (board_id, name, kind, data) VALUES ($1, 'V', $2, $3)`, [id, version, JSON.stringify([withFile('a', 'datei-aa', { anon: true }), withFile('n', 'datei-nn')])]);
+      if (gone) await c.query(`INSERT INTO anon_deleted (board_id, element_id) VALUES ($1, 'weg')`, [id]);
+    };
+    await put('a56-da', { els: [withFile('a', 'datei-aa', { anon: true }), withFile('n', 'datei-nn')] });
+    await put('a56-kachel', { els: [{ id: 'a', type: 'file', fileId: 'datei-aa', anon: true }, withFile('n', 'datei-nn')] });
+    await put('a56-privat', { els: [withFile('a', 'datei-aa', { anon: true, priv: '1' })] });
+    await put('a56-weg', { els: [withFile('n', 'datei-nn')], gone: true });
+    await put('a56-ersetzt', { version: 'restore' });
+    await put('a56-ohne', { els: [withFile('a', 'datei-aa'), withFile('n', 'datei-nn')] });
+  },
+  56: async (c) => {
+    const rows = (await c.query(`SELECT board_id || ':' || string_agg(id, '+' ORDER BY id) AS x FROM board_files WHERE board_id LIKE 'a56-%' AND anon GROUP BY board_id ORDER BY board_id`)).rows.map((r) => r.x).join();
+    if (rows !== 'a56-da:datei-aa,a56-ersetzt:datei-aa,a56-kachel:datei-aa,a56-weg:datei-aa+datei-nn') throw new Error(`Dateien an anonymen Beiträgen: ${rows}`);
+    const data = (await c.query(`SELECT count(*)::int AS n FROM board_files WHERE board_id LIKE 'a56-%' AND encode(data, 'hex') = '25504446' AND created_by = 1`)).rows[0].n;
+    if (data !== 12) throw new Error(`Dateien nach Migration 56: ${data}`);
+    await c.query(`DELETE FROM boards WHERE id LIKE 'a56-%'`);
   },
 };
 

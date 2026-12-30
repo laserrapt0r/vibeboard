@@ -90,6 +90,7 @@
   - Ein Element verweist nur auf Dateien dieses Boards, die die Person sehen darf. Das prüft der Server beim Anlegen und bei jeder Änderung. Ein vorhandenes Element wird weder zur Datei noch von einer Datei zu etwas anderem. Während des Löschens nimmt er keine neuen Verweise auf die Datei an.
   - Geändert in 4.55.1: Eine Datei ohne Element auf dem Board können auch über ihre Kennung nur die hochladende Person, der Besitzer und wer das Element gelöscht hat abrufen. War das gelöschte Element für alle sichtbar, holt es weiterhin zurück, wer bearbeiten darf.
   - Geändert in 4.71.0: Karten mit der Datei als Anhang ([REQ-PROJ-017](16-projektarbeit.md)) zählen als Fundstelle. Beim Löschen der Datei bleiben sie stehen und verlieren nur den Anhang.
+  - Geändert in 4.71.1: War eine Datei je an einem anonymen Beitrag zu sehen, bleibt der Name für andere dauerhaft verborgen, auch wenn nur noch eine Kopie mit Namen sie zeigt. Ist der Beitrag gelöscht oder verborgen, sieht die hochladende Person ihren Namen weiter. Steckt die Datei zugleich in einem privaten oder verborgenen anonymen Beitrag und offen in einem mit Namen, ändert sich für andere nichts, bis der anonyme Beitrag selbst zu sehen ist: Sonst verriete ihn der fehlende Name. Kopien eines Boards nennen an jeder Datei die Person, der die Kopie gehört.
 
 ### REQ-UPL-009 Bilder im Web suchen
 - **Seit:** 4.42.0 · **Priorität:** Kann · **Status:** umgesetzt

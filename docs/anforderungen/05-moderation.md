@@ -131,6 +131,7 @@
   - Geändert in 4.15.0: Überquert ein Element die Bereichsgrenze, ohne dass sich ein Frame ändert, folgen Verbinder und Kommentare daran sofort. Board- und Versionskopien lassen Verbinder zu nicht mitkopierten Elementen weg.
   - Geändert in 4.45.0: Kommentare, Klebepunkte und Linien, die an Verborgenem hängen, sind mit verborgen, auch über beliebig viele Glieder (etwa ein Kommentar an einem Klebepunkt oder eine Linie an einer Linie) und unabhängig von der Reihenfolge auf dem Board.
   - Geändert in 4.55.1: Verweist eine Änderung auf ein verborgenes Element, antwortet der Server wie bei einem, das es nicht gibt. Ein ganzes Element unter einer verborgenen Kennung lehnt er mit Hinweis ab, damit keine Arbeit verloren geht. Das gilt auch, wenn das verborgene Element inzwischen gelöscht ist: Zurückholen kann es nur, wer moderiert.
+  - Geändert in 4.71.1: Kommen Verbergen oder Aufdecken und Löschen zusammen beim Server an, gilt als verborgen gelöscht, was währenddessen irgendwann verborgen war, für alle Elementarten und auch für Linien und Kommentare daran. Ein eigener privater Beitrag, aufgedeckt und gleich gelöscht, bleibt privat.
 
 ### REQ-MOD-011 Moderation und Privatmodus ohne Moderierende
 - **Seit:** 4.11.3 · **Priorität:** Muss · **Status:** umgesetzt
